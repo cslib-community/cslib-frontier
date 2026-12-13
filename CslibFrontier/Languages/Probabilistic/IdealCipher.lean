@@ -8,12 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Probabilistic.RandomPermutation
-public import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
-public import CslibFrontier.Languages.Probabilistic.Simulation
 public import CslibFrontier.Probability.Product
-public import CslibFrontier.Probability.PMF.Bind
+public import Mathlib.Data.Nat.Choose.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SuppCases
 
@@ -47,7 +45,7 @@ public section
 namespace Cslib.IdealCipher
 
 open Cslib.RandomPermutation Cslib.Probability Cslib.OracleComp
-open scoped ENNReal NNReal BigOperators
+open scoped ENNReal BigOperators
 
 variable {Key Block : Type}
 
@@ -248,36 +246,15 @@ theorem toOuterMeasure_bad_forgetfulWithBad_le {β : Type}
   · intro q ⟨c, b⟩ hb
     obtain rfl : b = false := Bool.eq_false_iff.mpr hb
     simp only [forgetfulWithBad, PMF.toOuterMeasure_map_apply, Set.preimage_ofPred_eq]
-    cases hq : cachedAnswer (c q.1) q.2 with
-    | some a => simp [RandomPermutation.forgetfulWithBad, hq, PMF.toOuterMeasure_pure_apply]
-    | none =>
-      have hpre : (fun a : Block => (a, (PermQuery.toCacheEntry ⟨q.2, a⟩ :: c q.1,
-          false || decide (a ∉ freshAnswers (c q.1) q.2)))) ⁻¹'
-          {x : Block × (Cache Block × Bool) | x.2.2 = true} =
-          {a : Block | a ∉ freshAnswers (c q.1) q.2} := by ext a; simp
-      have hcard : (Finset.univ.filter fun a : Block => a ∉ freshAnswers (c q.1) q.2).card
-          ≤ (c q.1).length := by
-        cases h_q2 : q.2 with
-        | forward x =>
-          simpa [freshAnswers, invLookup, Option.ne_none_iff_isSome] using
-            Cslib.RandomOracle.card_filter_lookup_isSome_le ((c q.1).map Prod.swap)
-        | inverse y =>
-          simpa [freshAnswers, Option.ne_none_iff_isSome] using
-            Cslib.RandomOracle.card_filter_lookup_isSome_le (c q.1)
-      simp only [RandomPermutation.forgetfulWithBad, hq]
-      rw [PMF.toOuterMeasure_map_apply, hpre, PMF.toOuterMeasure_uniformOfFintype]
+    exact (RandomPermutation.toOuterMeasure_bad_forgetfulWithBad_step_le q.2 (c q.1)).trans <| by
       gcongr
-      exact (Nat.cast_le.mpr hcard).trans (Nat.cast_le.mpr (Finset.single_le_sum
-          (fun (k : Key) _ => Nat.zero_le (List.length (c k))) (Finset.mem_univ q.1)))
+      exact Nat.cast_le.mpr (Finset.single_le_sum
+        (fun (k : Key) _ => Nat.zero_le (c k).length) (Finset.mem_univ q.1))
   · rintro q ⟨c, b⟩ _ ⟨a, c', b'⟩ hp _
     supp_cases hp [forgetfulWithBad] with ⟨⟨a₀, c₀, b₀⟩, hx, rfl, rfl, rfl⟩
-    rcases RandomPermutation.mem_support_forgetfulWithBad hx with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩
-    · simp [Function.update_eq_self]
-    · have hlen (k) : (Function.update c q.1
-          (PermQuery.toCacheEntry ⟨q.2, a₀⟩ :: c q.1) k).length =
-          (c k).length + if k = q.1 then 1 else 0 := by
-        by_cases hk : k = q.1 <;> simp [hk]
-      simp [hlen, Finset.sum_add_distrib]
+    refine sum_length_update_le ?_
+    rcases RandomPermutation.mem_support_forgetfulWithBad hx with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;>
+      simp
 
 omit [Fintype Key] in
 /-- A query step of `exactWithBad` preserves the invariant that every key's cache is a partial
@@ -294,14 +271,12 @@ theorem exactWithBad_preserve_isPartialBijection (q : Query Key Block)
   · simpa [Function.update_of_ne h] using hst k
 
 omit [Fintype Key] in
-/-- Dropping the bad flag after a step of `exactWithBad` recovers the law of `answer`, provided
-every key's cache in `st.1` is a partial bijection. -/
-theorem exactWithBad_map_fst (q : Query Key Block) (st : (Key → Cache Block) × Bool)
-    (hcache : ∀ k, IsPartialBijection (st.1 k)) :
+/-- Dropping the bad flag after a step of `exactWithBad` recovers the law of `answer`. -/
+theorem exactWithBad_map_fst (q : Query Key Block) (st : (Key → Cache Block) × Bool) :
     (exactWithBad q st).map (fun (a, st') => (a, st'.1)) = answer q st.1 := by
   simpa only [exactWithBad, answer, PMF.map_comp, Function.comp_def] using
     congrArg (PMF.map fun x => (x.1, Function.update st.1 q.1 x.2))
-      (RandomPermutation.exactWithBad_map_fst q.2 (st.1 q.1, st.2) (hcache q.1))
+      (RandomPermutation.exactWithBad_map_fst q.2 (st.1 q.1, st.2))
 
 omit [Fintype Key] in
 /-- Dropping the bad flag after a step of `forgetfulWithBad` recovers the law of
@@ -314,17 +289,14 @@ theorem forgetfulWithBad_map_fst (q : Query Key Block) (st : (Key → Cache Bloc
 
 omit [Fintype Key] in
 /-- Dropping the final bad flag after running `program` under `exactWithBad` recovers the run
-under `answer`, provided every key's initial cache is a partial bijection. -/
+under `answer`. -/
 theorem run_interpret_exactWithBad_map_fst {β : Type}
-    (program : OracleComp (Spec Key Block) β) (cache : Key → Cache Block) (bad : Bool)
-    (hcache : ∀ k, IsPartialBijection (cache k)) :
+    (program : OracleComp (Spec Key Block) β) (cache : Key → Cache Block) (bad : Bool) :
     ((OracleComp.interpret exactWithBad program).run (cache, bad)).map
       (fun (a, st') => (a, st'.1)) =
     (OracleComp.interpret answer program).run cache :=
-  OracleComp.run_interpret_map_state_of_invariant exactWithBad answer Prod.fst
-    (fun s => ∀ k, IsPartialBijection (s.1 k))
-    exactWithBad_preserve_isPartialBijection exactWithBad_map_fst
-    program (cache, bad) hcache
+  OracleComp.run_interpret_map_state exactWithBad answer Prod.fst
+    exactWithBad_map_fst program (cache, bad)
 
 omit [Fintype Key] in
 /-- Dropping the final bad flag after running `program` under `forgetfulWithBad` recovers the run
@@ -356,8 +328,7 @@ theorem abs_sub_uniformPerm_forgetful_le {β γ : Type}
         next a) c).toReal| ≤
       (Q.choose 2 : ℝ) * (Fintype.card Block : ℝ)⁻¹ := by
   rw [uniform_interpret_eq_lazy,
-    ← run_interpret_exactWithBad_map_fst program (fun _ => []) false
-        (fun _ => isPartialBijection_nil),
+    ← run_interpret_exactWithBad_map_fst program (fun _ => []) false,
     ← run_interpret_forgetfulWithBad_map_fst program (fun _ => []) false]
   simp only [pmf_norm]
   have hdiff := identicalUntilBad_exactWithBad_forgetfulWithBad.abs_sub_le

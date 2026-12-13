@@ -45,15 +45,20 @@ infrastructure.
 
 ## Main results
 
-* `packLeafSpillover_framedTriple`, `unpackLeafSpillover_framedTriple`,
-  `realizes_packLeafSpilloverGen`, `realizes_unpackLeafSpilloverGen`: `Memory.FramedTriple`
-  specifications and uniform `Realizes .exact` certificates.
+* `packLeafSpilloverGenProg_eq_pure`, `clientResult_packLeafSpilloverGenProg`,
+  `unpackLeafSpilloverGenProg_eq_pure`, `clientResult_unpackLeafSpilloverGenProg`,
+  `packLeafSpillover_framedTriple`, `unpackLeafSpillover_framedTriple`,
+  `realizes_packLeafSpilloverGen`, `realizes_unpackLeafSpilloverGen`: general `pure` and
+  `clientResult` characterizations over `PackLeafSpilloverPre`/`UnpackLeafSpilloverPre`,
+  `Memory.FramedTriple` specifications, and uniform `Realizes .exact` certificates.
 * `readLeafSlot_bounds`, `readLeafSlot_writeLeafSlot_self`,
   `readBitsAt_writeLeafSlot_of_disjoint`, `readLeafSlot_writeLeafSlot_of_disjoint`,
   `readLeafSlot_writeBitsAt_of_disjoint`, `writeLeafSlot_lt_two_pow`,
+  `memoryCost_readLeafSlotGenProg`, `memoryCost_writeLeafSlotGenProg`,
   `readLeafSlotGenProg_framedTriple`, `writeLeafSlotGenProg_framedTriple`,
   `realizes_readLeafSlotGen`, `realizes_writeLeafSlotGen`: pure 2-word slot laws,
-  `Memory.FramedTriple` specifications, and uniform `Realizes .exact` certificates.
+  exact memory-cost equations, `Memory.FramedTriple` specifications, and `Realizes .exact`
+  certificates.
 
 ## References
 
@@ -768,6 +773,100 @@ theorem realizes_unpackLeafSpilloverGen :
        dsimp only [barrettQuotEst] at hstep
        omega)
 
+private theorem packLeafSpilloverGenProg_eq_split {w q v : ℕ} {sp : LeafSpillParams}
+    (hsp_w : sp.w = w) (hw : 1 ≤ w) :
+    let m := mul1x1 w q sp.valBound
+    let ac := addCarry (2 ^ w - 1) m.1 v
+    packLeafSpilloverGenProg (sp, (q, v)) =
+      pure (splitTwoWordAt w sp.memBits ac.1 (m.2 + ac.2)) := by
+  dsimp only [packLeafSpilloverGenProg, splitTwoWordAt]
+  rw [hsp_w]
+  simp only [pure_bind, Nat.two_pow_pred_add_sub_one hw,
+    mul1x1GenProg_eq_pure, addCarryGenProg_eq_pure]
+  split_ifs <;> rfl
+
+/-- General `pure` reduction of `packLeafSpilloverGenProg` over `PackLeafSpilloverPre`
+(with word-bounded operands `sp.valBound, q, v < 2 ^ w`). -/
+theorem packLeafSpilloverGenProg_eq_pure {w q v : ℕ} {sp : LeafSpillParams} {s : Memory.State}
+    (hpre : PackLeafSpilloverPre w (sp, (q, v)) s)
+    (hV : sp.valBound < 2 ^ w) (hq : q < 2 ^ w) (hv : v < 2 ^ w) :
+    let x := q * sp.valBound + v
+    packLeafSpilloverGenProg (sp, (q, v)) =
+      pure ⟨x / 2 ^ sp.memBits, (x % 2 ^ sp.memBits) % 2 ^ w,
+        (x % 2 ^ sp.memBits) / 2 ^ w⟩ := by
+  intro x
+  have hw := hpre.2.1
+  have hk_lt := hpre.2.2.2
+  obtain ⟨hms_eq, hms_lo, hms_hi⟩ := mulAdd_two_word hw hq hV hv
+  obtain ⟨hsp1, hsp2, _, hsp4, _⟩ := splitTwoWordAt_spec hms_lo hms_hi (hms_eq.symm ▸ hk_lt)
+  rw [packLeafSpilloverGenProg_eq_split hpre.1 (by omega)]
+  congr 1
+  set out := splitTwoWordAt w sp.memBits
+    (addCarry (2 ^ w - 1) (mul1x1 w q sp.valBound).1 v).1
+    ((mul1x1 w q sp.valBound).2 + (addCarry (2 ^ w - 1) (mul1x1 w q sp.valBound).1 v).2)
+  have hlo_w : out.mLo < 2 ^ w :=
+    hsp4.trans_le (Nat.pow_le_pow_right two_pos (Nat.min_le_right _ _))
+  have hrem : out.mLo + out.mHi * 2 ^ w = x % 2 ^ sp.memBits := hsp2.trans (by rw [hms_eq])
+  have hspill : out.spill = x / 2 ^ sp.memBits := hsp1.trans (by rw [hms_eq])
+  have hlo : out.mLo = (x % 2 ^ sp.memBits) % 2 ^ w := by
+    rw [← hrem, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hlo_w]
+  have hhi : out.mHi = (x % 2 ^ sp.memBits) / 2 ^ w := by
+    rw [← hrem, Nat.add_mul_div_of_lt _ hlo_w]
+  have heta : out = ⟨out.spill, out.mLo, out.mHi⟩ := rfl
+  rw [heta, hspill, hlo, hhi]
+
+/-- General `clientResult` characterization for `packLeafSpilloverGenProg` over
+`PackLeafSpilloverPre` (at arbitrary word width `w₀`). -/
+theorem clientResult_packLeafSpilloverGenProg {w₀ w q v : ℕ} {sp : LeafSpillParams}
+    {s : Memory.State} (hpre : PackLeafSpilloverPre w (sp, (q, v)) s)
+    (hV : sp.valBound < 2 ^ w) (hq : q < 2 ^ w) (hv : v < 2 ^ w) :
+    let x := q * sp.valBound + v
+    (Memory.spec w₀).clientResult s (packLeafSpilloverGenProg (sp, (q, v))) =
+      ⟨x / 2 ^ sp.memBits, (x % 2 ^ sp.memBits) % 2 ^ w, (x % 2 ^ sp.memBits) / 2 ^ w⟩ := by
+  intro x
+  rw [packLeafSpilloverGenProg_eq_pure hpre hV hq hv, StateTransitionSpec.clientResult_pure]
+
+/-- General `pure` reduction of `unpackLeafSpilloverGenProg` over `UnpackLeafSpilloverPre`
+(assuming `sp.valBound < 2 ^ w`). -/
+theorem unpackLeafSpilloverGenProg_eq_pure {w : ℕ} {sw : LeafSpillWord} {sp : LeafSpillParams}
+    {s : Memory.State} (hpre : UnpackLeafSpilloverPre w (sp, sw) s) (hV : sp.valBound < 2 ^ w) :
+    let x := sw.spill * 2 ^ sp.memBits + (sw.mLo + sw.mHi * 2 ^ w)
+    unpackLeafSpilloverGenProg (sp, sw) = pure (x / sp.valBound, x % sp.valBound) := by
+  intro x
+  obtain ⟨rfl, hw, hmuLo, hmuHi, _, hlo, hhi, hx_V⟩ := hpre
+  have h2w : 2 ^ (2 * sp.w) = 2 ^ sp.w * 2 ^ sp.w := by rw [← Nat.pow_add, two_mul]
+  obtain ⟨hjn_eq, hjn_lo, _⟩ := joinTwoWordAt_spec hlo hhi
+    (hx_V.trans_le (h2w ▸ Nat.mul_le_mul_right _ hV.le))
+  dsimp only [unpackLeafSpilloverGenProg]
+  rw [hmuLo, hmuHi, joinTwoWordAtGenProg_eq_pure, pure_bind]
+  by_cases h1 : sp.valBound ≤ 1
+  · have hV1 : sp.valBound = 1 := Nat.le_antisymm h1
+      (Nat.pos_of_ne_zero fun h0 => by rw [h0, zero_mul] at hx_V; omega)
+    have hhi0 := Nat.lt_one_iff.mp (hi_lt_of_add_mul_two_pow_lt (hV1 ▸ hjn_eq.symm ▸ hx_V))
+    dsimp only [x]
+    rw [← hjn_eq, hV1]
+    simp [hhi0, Nat.mod_one]
+  · rw [ite_eq_right h1]
+    simp only [pure_bind, Nat.two_pow_pred_add_sub_one (by omega : 1 ≤ sp.w),
+      mul1x1GenProg_eq_pure, addCarryGenProg_eq_pure, subBorrow2x2GenProg_eq_pure]
+    have hstep := (barrett_step hw (by omega) hV hjn_lo (hjn_eq.symm ▸ hx_V)).2.2.2.2.1
+    dsimp only [barrettQuotEst] at hstep
+    rw [hjn_eq] at hstep
+    dsimp only [x]
+    split_ifs
+    all_goals simp_all only [↓reduceIte]
+
+/-- General `clientResult` characterization for `unpackLeafSpilloverGenProg` over
+`UnpackLeafSpilloverPre` (at arbitrary word width `w₀`). -/
+theorem clientResult_unpackLeafSpilloverGenProg {w₀ w : ℕ} {sw : LeafSpillWord}
+    {sp : LeafSpillParams} {s : Memory.State} (hpre : UnpackLeafSpilloverPre w (sp, sw) s)
+    (hV : sp.valBound < 2 ^ w) :
+    let x := sw.spill * 2 ^ sp.memBits + (sw.mLo + sw.mHi * 2 ^ w)
+    (Memory.spec w₀).clientResult s (unpackLeafSpilloverGenProg (sp, sw)) =
+      (x / sp.valBound, x % sp.valBound) := by
+  intro x
+  rw [unpackLeafSpilloverGenProg_eq_pure hpre hV, StateTransitionSpec.clientResult_pure]
+
 /-- `Spillover.memBits X r_sp < k` whenever `1 ≤ k` and `X < 2 ^ k`. -/
 theorem memBits_lt_of_lt_two_pow {X r_sp k : ℕ} (hk : 1 ≤ k) (hX : X < 2 ^ k) :
     Spillover.memBits X r_sp < k := by
@@ -798,16 +897,8 @@ theorem packLeafSpillover_framedTriple {w Q V n' q v : ℕ} {sp : LeafSpillParam
       Nat.mul_add_lt_mul_of_lt_of_lt hq hv⟩ : Fin (Q * V))).trans_le hsu
   obtain ⟨hms_eq, hms_lo, hms_hi⟩ := mulAdd_two_word hw (hq.trans_le hQw) hVw (hv.trans hVw)
   obtain ⟨hsp1, hsp2, _, hsp4, hsp5⟩ := splitTwoWordAt_spec hms_lo hms_hi (hms_eq.symm ▸ hk_lt)
-  have hpure : packLeafSpilloverGenProg (sp, (q, v)) =
-      pure (splitTwoWordAt w sp.memBits (addCarry (2 ^ w - 1) (mul1x1 w q V).1 v).1
-        ((mul1x1 w q V).2 + (addCarry (2 ^ w - 1) (mul1x1 w q V).1 v).2)) := by
-    dsimp only [packLeafSpilloverGenProg, splitTwoWordAt]
-    rw [hsp_w, hsp_V]
-    simp only [pure_bind, Nat.two_pow_pred_add_sub_one (by omega : 1 ≤ w),
-      mul1x1GenProg_eq_pure, addCarryGenProg_eq_pure]
-    split_ifs <;> rfl
   refine ⟨⟨hsp_w, hw, hmSp_lt, hsp_V ▸ hk_lt⟩, ?_⟩
-  rw [hpure]
+  rw [packLeafSpilloverGenProg_eq_split hsp_w (by omega), hsp_V]
   refine Memory.FramedTriple.pure ⟨rfl, ?_, ?_, hsp4, hsp5⟩
   · rw [hsp1, hms_eq, hsp_m]
     rfl
@@ -851,28 +942,12 @@ theorem unpackLeafSpillover_framedTriple {w Q V n' : ℕ}
     rfl
   have hx_V : sw.spill * 2 ^ sp.memBits + (sw.mLo + sw.mHi * 2 ^ w) < V * 2 ^ w :=
     hx_eq ▸ hwf_val.trans_le (Nat.mul_comm V (2 ^ w) ▸ Nat.mul_le_mul_right V hQw)
-  obtain ⟨hjn_eq, hjn_lo, _⟩ := joinTwoWordAt_spec hhalves.1 hhalves.2 (hx_V.trans_le
-    ((by rw [← Nat.pow_add, two_mul] : 2 ^ (2 * w) = 2 ^ w * 2 ^ w) ▸
-      Nat.mul_le_mul_right _ hVw.le))
+  have hpre : UnpackLeafSpilloverPre w (sp, sw) s :=
+    ⟨hsp_w, hw, hsp_V ▸ hsp_muLo, hsp_V ▸ hsp_muHi, hmSp_lt, hhalves.1, hhalves.2, hsp_V ▸ hx_V⟩
   have hpure : unpackLeafSpilloverGenProg (sp, sw) =
       pure (Spillover.decodeVal (k, m) / V, Spillover.decodeVal (k, m) % V) := by
-    dsimp only [unpackLeafSpilloverGenProg]
-    rw [hsp_w, hsp_V, hsp_muLo, hsp_muHi, joinTwoWordAtGenProg_eq_pure, pure_bind]
-    by_cases h1 : V ≤ 1
-    · obtain rfl : V = 1 := by omega
-      have hhi0 := Nat.lt_one_iff.mp (hi_lt_of_add_mul_two_pow_lt (hjn_eq.symm ▸ hx_V))
-      rw [← hx_eq, ← hjn_eq]
-      simp [hhi0, Nat.mod_one]
-    · rw [ite_eq_right h1]
-      simp only [pure_bind, Nat.two_pow_pred_add_sub_one (by omega : 1 ≤ w), mul1x1GenProg_eq_pure,
-        addCarryGenProg_eq_pure, subBorrow2x2GenProg_eq_pure]
-      have hstep := (barrett_step hw (by omega) hVw hjn_lo (hjn_eq.symm ▸ hx_V)).2.2.2.2.1
-      dsimp only [barrettQuotEst] at hstep
-      rw [hjn_eq, hx_eq] at hstep
-      split_ifs
-      all_goals simp_all only [↓reduceIte]
-  refine ⟨⟨hsp_w, hw, hsp_V ▸ hsp_muLo, hsp_V ▸ hsp_muHi, hmSp_lt, hhalves.1, hhalves.2,
-      hsp_V ▸ hx_V⟩,
+    simpa only [hsp_V, hx_eq] using unpackLeafSpilloverGenProg_eq_pure hpre (hsp_V ▸ hVw)
+  refine ⟨hpre,
     hpure.symm ▸ Memory.FramedTriple.pure ⟨rfl, rfl, rfl,
       Nat.div_lt_of_lt_mul (Nat.mul_comm Q V ▸ hwf_val), Nat.mod_lt _ hV1,
       by rw [Nat.mul_comm, Nat.div_add_mod]⟩⟩
@@ -982,7 +1057,7 @@ theorem writeLeafSlot_lt_two_pow {base slotBitOff mSp w mLo mHi : ℕ}
       (fun a => writeBitsAt_lt_two_pow le_rfl hmem mLo a) mHi addr
 
 /-- Parameter-free `Memory.Prog` reading a `0 ≤ a.width ≤ 2 * a.wordBits`-bit spillover slot. -/
-def readLeafSlotGenProg (a : BitAccess) : Memory.Prog (ℕ × ℕ) :=
+@[expose] def readLeafSlotGenProg (a : BitAccess) : Memory.Prog (ℕ × ℕ) :=
   if a.width = 0 then pure (0, 0)
   else if a.width ≤ a.wordBits then do
     let mLo ← readBitsAtGenProg a
@@ -996,7 +1071,7 @@ def readLeafSlotGenProg (a : BitAccess) : Memory.Prog (ℕ × ℕ) :=
 
 /-- Parameter-free `Memory.Prog` writing `(mLo, mHi)` to a `0 ≤ a.width ≤ 2 * a.wordBits`-bit
 spillover slot. -/
-def writeLeafSlotGenProg : BitAccess × (ℕ × ℕ) → Memory.Prog Unit
+@[expose] def writeLeafSlotGenProg : BitAccess × (ℕ × ℕ) → Memory.Prog Unit
   | (a, (mLo, mHi)) =>
     if a.width = 0 then pure ()
     else if a.width ≤ a.wordBits then writeBitsAtGenProg (a, mLo)
@@ -1005,6 +1080,27 @@ def writeLeafSlotGenProg : BitAccess × (ℕ × ℕ) → Memory.Prog Unit
       let nextOff ← pure (a.bitPos + a.wordBits)
       let hiBits ← pure (a.width - a.wordBits)
       writeBitsAtGenProg (⟨a.base, nextOff, hiBits, a.wordBits⟩, mHi)
+
+/-- Exact memory operation count for `readLeafSlotGenProg` (`0`, `2`, or `4`). -/
+@[simp] theorem memoryCost_readLeafSlotGenProg (a : BitAccess) (s : Memory.State) :
+    memoryCost (readLeafSlotGenProg a) s =
+      if a.width = 0 then 0 else if a.width ≤ a.wordBits then 2 else 4 := by
+  dsimp only [readLeafSlotGenProg]
+  split_ifs
+  · rw [memoryCost_pure]
+  · simp only [memoryCost_bind', memoryCost_readBitsAtGenProg, memoryCost_pure]
+  · simp only [pure_bind, memoryCost_bind', memoryCost_readBitsAtGenProg, memoryCost_pure]
+
+/-- Exact memory operation count for `writeLeafSlotGenProg` (`0`, `4`, or `8`). -/
+@[simp] theorem memoryCost_writeLeafSlotGenProg (a : BitAccess) (mLo mHi : ℕ)
+    (s : Memory.State) :
+    memoryCost (writeLeafSlotGenProg (a, (mLo, mHi))) s =
+      if a.width = 0 then 0 else if a.width ≤ a.wordBits then 4 else 8 := by
+  dsimp only [writeLeafSlotGenProg]
+  split_ifs
+  · rw [memoryCost_pure]
+  · rw [memoryCost_writeBitsAtGenProg]
+  · simp only [pure_bind, memoryCost_bind', memoryCost_writeBitsAtGenProg]
 
 /-- `readLeafSlotGenProg` returns `readLeafSlot a.base a.bitPos a.width a.wordBits s.mem`. -/
 @[simp] theorem clientResult_readLeafSlotGenProg (a : BitAccess) (s : Memory.State) :

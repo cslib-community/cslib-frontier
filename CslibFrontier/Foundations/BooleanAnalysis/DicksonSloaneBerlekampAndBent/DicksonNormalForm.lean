@@ -225,38 +225,18 @@ variable {n h : ℕ} {ε : Bool} {c : ZMod 2}
 
 theorem boolAlgDeg_dicksonNormalForm_le (n h : ℕ) (ε : Bool) (c : ZMod 2) :
     boolAlgDeg (dicksonNormalForm n h ε c) ≤ 2 := by
-  -- The hyperbolic pair sum has degree at most `2` by induction on `m`.
-  have hsum : ∀ m : ℕ,
-      boolAlgDeg (fun x : Fin n → ZMod 2 =>
-        ∑ i ∈ range m,
-          if hi : 2 * i + 1 < n then
-            x ⟨2 * i, Nat.lt_trans (Nat.lt_succ_self (2 * i)) hi⟩ * x ⟨2 * i + 1, hi⟩
-          else 0) ≤ 2 := fun m => by
-    induction m with
-    | zero => simp [boolAlgDeg_const]
-    | succ m ih =>
-      have heq : (fun x : Fin n → ZMod 2 =>
-          ∑ i ∈ range (m + 1),
-            if hi : 2 * i + 1 < n then
-              x ⟨2 * i, Nat.lt_trans (Nat.lt_succ_self (2 * i)) hi⟩ * x ⟨2 * i + 1, hi⟩
-            else 0) =
-          (fun x => ∑ i ∈ range m,
-            if hi : 2 * i + 1 < n then
-              x ⟨2 * i, Nat.lt_trans (Nat.lt_succ_self (2 * i)) hi⟩ * x ⟨2 * i + 1, hi⟩
-            else 0) +
-          (fun x => if hi : 2 * m + 1 < n then
-            x ⟨2 * m, Nat.lt_trans (Nat.lt_succ_self (2 * m)) hi⟩ * x ⟨2 * m + 1, hi⟩
-          else 0) := funext fun _ => Finset.sum_range_succ _ m
-      rw [heq]
-      refine (boolAlgDeg_add_le _ _).trans (max_le ih ?_)
-      by_cases hi : 2 * m + 1 < n
+  have hsum : boolAlgDeg (fun x : Fin n → ZMod 2 =>
+      ∑ i ∈ range h, if hi : 2 * i + 1 < n then
+        x ⟨2 * i, Nat.lt_trans (Nat.lt_succ_self (2 * i)) hi⟩ * x ⟨2 * i + 1, hi⟩
+      else 0) ≤ 2 :=
+    boolAlgDeg_sum_le (range h) _ fun i _ => by
+      by_cases hi : 2 * i + 1 < n
       · simp only [hi, ↓reduceDIte]
         exact (boolAlgDeg_mul_le _ _).trans
           (Nat.add_le_add (boolAlgDeg_coord_le_one _) (boolAlgDeg_coord_le_one _))
       · simp only [hi, ↓reduceDIte]
         rw [boolAlgDeg_const]
         exact Nat.zero_le 2
-  -- The optional trailing linear coordinate has degree at most `1 ≤ 2`.
   have hlin : boolAlgDeg (fun x : Fin n → ZMod 2 =>
       if ε then (if hε : 2 * h < n then x ⟨2 * h, hε⟩ else 0) else 0) ≤ 2 := by
     cases ε
@@ -269,19 +249,47 @@ theorem boolAlgDeg_dicksonNormalForm_le (n h : ℕ) (ε : Bool) (c : ZMod 2) :
       · simp only [↓reduceIte, hε, ↓reduceDIte]
         rw [boolAlgDeg_const]
         exact Nat.zero_le 2
-  have hdef : dicksonNormalForm n h ε c =
-      ((fun x => ∑ i ∈ range h,
-        if hi : 2 * i + 1 < n then
-          x ⟨2 * i, Nat.lt_trans (Nat.lt_succ_self (2 * i)) hi⟩ * x ⟨2 * i + 1, hi⟩
-        else 0) +
-      (fun x => if ε then (if hε : 2 * h < n then x ⟨2 * h, hε⟩ else 0) else 0)) +
-      (fun _ => c) := rfl
-  rw [hdef]
-  exact (boolAlgDeg_add_le _ _).trans
-    (max_le ((boolAlgDeg_add_le _ _).trans (max_le (hsum h) hlin))
-      (by
-        rw [boolAlgDeg_const]
-        exact Nat.zero_le 2))
+  refine (boolAlgDeg_add_le _ (fun _ => c)).trans
+    (max_le ((boolAlgDeg_add_le _ _).trans (max_le hsum hlin)) ?_)
+  rw [boolAlgDeg_const]
+  exact Nat.zero_le 2
+
+theorem dicksonNormalForm_succ (hn : 2 ≤ n) (x : Fin n → ZMod 2) :
+    dicksonNormalForm n (h + 1) ε c x =
+      x ⟨0, by omega⟩ * x ⟨1, by omega⟩ +
+      dicksonNormalForm (n - 2) h ε c (fun j => x ⟨j.val + 2, by omega⟩) := by
+  unfold dicksonNormalForm
+  rw [Finset.sum_range_succ']
+  have h01 : 2 * 0 + 1 < n := by omega
+  simp only [mul_zero, zero_add, h01, ↓reduceDIte]
+  have hsum_shift :
+      (∑ i ∈ range h, if hi : 2 * (i + 1) + 1 < n then
+        x ⟨2 * (i + 1), Nat.lt_trans (Nat.lt_succ_self (2 * (i + 1))) hi⟩ *
+          x ⟨2 * (i + 1) + 1, hi⟩
+      else 0) =
+      ∑ i ∈ range h, if hi : 2 * i + 1 < n - 2 then
+        x ⟨2 * i + 2, by omega⟩ * x ⟨2 * i + 1 + 2, by omega⟩
+      else 0 := by
+    refine sum_congr rfl fun i _ => ?_
+    by_cases hi : 2 * i + 1 < n - 2
+    · have hi' : 2 * (i + 1) + 1 < n := by omega
+      simp only [hi, hi', ↓reduceDIte]
+      congr 1
+    · have hi' : ¬ (2 * (i + 1) + 1 < n) := by omega
+      simp [hi, hi']
+  have hlin_shift :
+      (if ε then if hε : 2 * (h + 1) < n then x ⟨2 * (h + 1), hε⟩ else 0 else 0) =
+      (if ε then if hε : 2 * h < n - 2 then x ⟨2 * h + 2, by omega⟩ else 0 else 0) := by
+    cases ε
+    · rfl
+    · by_cases hε : 2 * h < n - 2
+      · have hε' : 2 * (h + 1) < n := by omega
+        simp only [↓reduceIte, hε, hε', ↓reduceDIte]
+        exact congrArg x (Fin.ext (show 2 * (h + 1) = 2 * h + 2 by omega))
+      · have hε' : ¬ (2 * (h + 1) < n) := by omega
+        simp [hε, hε']
+  rw [hsum_shift, hlin_shift]
+  ring
 
 private theorem quadPolarForm_dicksonNormalForm (u v : Fin n → ZMod 2) :
     quadPolarForm (dicksonNormalForm n h ε c) u v =
@@ -290,70 +298,38 @@ private theorem quadPolarForm_dicksonNormalForm (u v : Fin n → ZMod 2) :
           u ⟨2 * i, Nat.lt_trans (Nat.lt_succ_self (2 * i)) hi⟩ * v ⟨2 * i + 1, hi⟩ +
           u ⟨2 * i + 1, hi⟩ * v ⟨2 * i, Nat.lt_trans (Nat.lt_succ_self (2 * i)) hi⟩
         else 0 := by
-  unfold quadPolarForm dicksonNormalForm
-  have hlin0 : ∀ a b : ZMod 2, (a + b) + a + b + 0 = 0 := fun a b => by
-    fin_cases a <;> fin_cases b <;> rfl
-  have hpair : ∀ x₁ x₂ y₁ y₂ : ZMod 2,
-      (x₁ + y₁) * (x₂ + y₂) + x₁ * x₂ + y₁ * y₂ + 0 = x₁ * y₂ + x₂ * y₁ :=
-    fun x₁ x₂ y₁ y₂ => by
-      fin_cases x₁ <;> fin_cases x₂ <;> fin_cases y₁ <;> fin_cases y₂ <;> rfl
-  have hc4 : c + c + c + c = 0 := by fin_cases c <;> rfl
-  -- Linear and constant terms cancel completely in the second difference.
-  have hterm : (if ε then if hε : 2 * h < n then (u + v) ⟨2 * h, hε⟩ else 0 else 0) +
-      (if ε then if hε : 2 * h < n then u ⟨2 * h, hε⟩ else 0 else 0) +
-      (if ε then if hε : 2 * h < n then v ⟨2 * h, hε⟩ else 0 else 0) +
-      (if ε then if hε : 2 * h < n then (0 : Fin n → ZMod 2) ⟨2 * h, hε⟩ else 0 else 0) = 0 := by
+  have hdef : dicksonNormalForm n h ε c = fun x =>
+      ((∑ i ∈ range h,
+          if hi : 2 * i + 1 < n then
+            x ⟨2 * i, Nat.lt_trans (Nat.lt_succ_self (2 * i)) hi⟩ * x ⟨2 * i + 1, hi⟩
+          else 0) +
+        (if ε then (if hε : 2 * h < n then x ⟨2 * h, hε⟩ else 0) else 0)) + c := rfl
+  rw [hdef, quadPolarForm_add, quadPolarForm_const, add_zero, quadPolarForm_add]
+  have hlin_zero :
+      quadPolarForm (fun x : Fin n → ZMod 2 =>
+        if ε then (if hε : 2 * h < n then x ⟨2 * h, hε⟩ else 0) else 0) u v = 0 := by
     cases ε
-    · simp
+    · simpa using quadPolarForm_const (0 : ZMod 2) u v
     · by_cases hε : 2 * h < n
-      · simp only [↓reduceIte, hε, ↓reduceDIte, Pi.add_apply, Pi.zero_apply]
-        exact hlin0 _ _
-      · simp [hε]
-  -- Each hyperbolic monomial `x_{2i} x_{2i+1}` polarizes to `u_{2i} v_{2i+1} + u_{2i+1} v_{2i}`.
-  have hsum4 :
-      (∑ i ∈ range h, if hi : 2 * i + 1 < n then
-        (u + v) ⟨2 * i, Nat.lt_trans (Nat.lt_succ_self (2 * i)) hi⟩ * (u + v) ⟨2 * i + 1, hi⟩
-      else 0) +
-      (∑ i ∈ range h, if hi : 2 * i + 1 < n then
-        u ⟨2 * i, Nat.lt_trans (Nat.lt_succ_self (2 * i)) hi⟩ * u ⟨2 * i + 1, hi⟩
-      else 0) +
-      (∑ i ∈ range h, if hi : 2 * i + 1 < n then
-        v ⟨2 * i, Nat.lt_trans (Nat.lt_succ_self (2 * i)) hi⟩ * v ⟨2 * i + 1, hi⟩
-      else 0) +
-      (∑ i ∈ range h, if hi : 2 * i + 1 < n then
-        (0 : Fin n → ZMod 2) ⟨2 * i, Nat.lt_trans (Nat.lt_succ_self (2 * i)) hi⟩ *
-          (0 : Fin n → ZMod 2) ⟨2 * i + 1, hi⟩
-      else 0) =
-      ∑ i ∈ range h, if hi : 2 * i + 1 < n then
-        u ⟨2 * i, Nat.lt_trans (Nat.lt_succ_self (2 * i)) hi⟩ * v ⟨2 * i + 1, hi⟩ +
-        u ⟨2 * i + 1, hi⟩ * v ⟨2 * i, Nat.lt_trans (Nat.lt_succ_self (2 * i)) hi⟩
-      else 0 := by
-    simp only [← Finset.sum_add_distrib]
-    refine sum_congr rfl fun i _ => ?_
-    by_cases hi : 2 * i + 1 < n
-    · simp only [hi, ↓reduceDIte, Pi.add_apply, Pi.zero_apply, mul_zero]
-      exact hpair _ _ _ _
-    · simp [hi]
-  calc _ =
-      ((∑ i ∈ range h, if hi : 2 * i + 1 < n then
-        (u + v) ⟨2 * i, Nat.lt_trans (Nat.lt_succ_self (2 * i)) hi⟩ * (u + v) ⟨2 * i + 1, hi⟩
-      else 0) +
-      (∑ i ∈ range h, if hi : 2 * i + 1 < n then
-        u ⟨2 * i, Nat.lt_trans (Nat.lt_succ_self (2 * i)) hi⟩ * u ⟨2 * i + 1, hi⟩
-      else 0) +
-      (∑ i ∈ range h, if hi : 2 * i + 1 < n then
-        v ⟨2 * i, Nat.lt_trans (Nat.lt_succ_self (2 * i)) hi⟩ * v ⟨2 * i + 1, hi⟩
-      else 0) +
-      (∑ i ∈ range h, if hi : 2 * i + 1 < n then
-        (0 : Fin n → ZMod 2) ⟨2 * i, Nat.lt_trans (Nat.lt_succ_self (2 * i)) hi⟩ *
-          (0 : Fin n → ZMod 2) ⟨2 * i + 1, hi⟩
-      else 0)) +
-      ((if ε then if hε : 2 * h < n then (u + v) ⟨2 * h, hε⟩ else 0 else 0) +
-      (if ε then if hε : 2 * h < n then u ⟨2 * h, hε⟩ else 0 else 0) +
-      (if ε then if hε : 2 * h < n then v ⟨2 * h, hε⟩ else 0 else 0) +
-      (if ε then if hε : 2 * h < n then (0 : Fin n → ZMod 2) ⟨2 * h, hε⟩ else 0 else 0)) +
-      (c + c + c + c) := by ring
-    _ = _ := by rw [hsum4, hterm, hc4, add_zero, add_zero]
+      · simp only [↓reduceIte, hε, ↓reduceDIte]
+        have hdot : (fun x : Fin n → ZMod 2 => x ⟨2 * h, hε⟩) =
+            fun x => dotProduct x (Pi.single ⟨2 * h, hε⟩ 1) := funext fun x => by
+          simp [dotProduct, Pi.single_apply]
+        rw [hdot, quadPolarForm_dotProduct]
+      · simp only [↓reduceIte, hε, ↓reduceDIte]
+        exact quadPolarForm_const (0 : ZMod 2) u v
+  rw [hlin_zero, add_zero]
+  unfold quadPolarForm
+  simp only [← Finset.sum_add_distrib]
+  refine sum_congr rfl fun i _ => ?_
+  by_cases hi : 2 * i + 1 < n
+  · simp only [hi, ↓reduceDIte, Pi.add_apply, Pi.zero_apply, mul_zero, add_zero]
+    have hpair : ∀ x₁ x₂ y₁ y₂ : ZMod 2,
+        (x₁ + y₁) * (x₂ + y₂) + x₁ * x₂ + y₁ * y₂ = x₁ * y₂ + x₂ * y₁ :=
+      fun x₁ x₂ y₁ y₂ => by
+        fin_cases x₁ <;> fin_cases x₂ <;> fin_cases y₁ <;> fin_cases y₂ <;> rfl
+    exact hpair _ _ _ _
+  · simp [hi]
 
 theorem mem_polarRadical_dicksonNormalForm (hh : 2 * h ≤ n) (u : Fin n → ZMod 2) :
     u ∈ polarRadical (dicksonNormalForm n h ε c) (boolAlgDeg_dicksonNormalForm_le n h ε c) ↔
@@ -677,6 +653,96 @@ theorem boolWalshSum_dicksonNormalForm (hv : ValidDicksonTriple n h ε c)
       intro hadd
       exact hk (CharTwo.add_eq_zero.mp hadd)
     rw [hzero, mul_zero]
+
+theorem dicksonNormalForm_walsh_spectrum (hv : ValidDicksonTriple n h ε c) :
+    let g := dicksonNormalForm n h ε c
+    let hg := boolAlgDeg_dicksonNormalForm_le n h ε c
+    (∀ β : Fin n → ZMod 2,
+      boolWalshSum g β ≠ 0 ↔ ∀ v ∈ polarRadical g hg, g v + g 0 = dotProduct v β) ∧
+    (univ.filter fun β : Fin n → ZMod 2 => boolWalshSum g β ≠ 0).card = 2 ^ (2 * h) ∧
+    (∀ β : Fin n → ZMod 2,
+      boolWalshSum g β ≠ 0 → boolWalshSum g β ^ 2 = (2 : ℤ) ^ (2 * n - 2 * h)) := by
+  have hh : 2 * h ≤ n := hv.two_mul_le
+  let g := dicksonNormalForm n h ε c
+  have hg : boolAlgDeg g ≤ 2 := boolAlgDeg_dicksonNormalForm_le n h ε c
+  have hg_supp : ∀ β : Fin n → ZMod 2,
+      boolWalshSum g β ≠ 0 ↔
+        ∀ k : Fin (n - 2 * h),
+          β ⟨2 * h + k.val, by omega⟩ = if ε = true ∧ k.val = 0 then 1 else 0 := fun β => by
+    rw [boolWalshSum_dicksonNormalForm hv β]
+    by_cases hall : ∀ k : Fin (n - 2 * h),
+        β ⟨2 * h + k.val, by omega⟩ = if ε = true ∧ k.val = 0 then 1 else 0
+    · rw [ite_eq_left hall]
+      refine iff_of_true (mul_ne_zero (mul_ne_zero ?_ (pow_ne_zero _ (by decide))) ?_) hall
+      · rcases ZMod.eq_zero_or_one c with rfl | rfl <;> decide
+      · exact Finset.prod_ne_zero_iff.mpr fun i _ => by
+          rcases ZMod.eq_zero_or_one (β ⟨2 * i.val, by omega⟩ * β ⟨2 * i.val + 1, by omega⟩)
+            with h' | h' <;> rw [h'] <;> decide
+    · rw [ite_eq_right hall]
+      exact iff_of_false (not_not.mpr rfl) hall
+  have hg_rad_val : ∀ v ∈ polarRadical g hg,
+      g v + g 0 = if ε then if hε : 2 * h < n then v ⟨2 * h, hε⟩ else 0 else 0 := fun v hv' => by
+    have hv0 := (mem_polarRadical_dicksonNormalForm hh v).mp hv'
+    dsimp only [g, dicksonNormalForm]
+    have hsumv : (∑ i ∈ range h, if hi : 2 * i + 1 < n then
+        v ⟨2 * i, Nat.lt_trans (Nat.lt_succ_self (2 * i)) hi⟩ * v ⟨2 * i + 1, hi⟩
+      else 0) = 0 := Finset.sum_eq_zero fun i hi => by
+        have hi_lt : i < h := mem_range.mp hi
+        have hi1 : 2 * i + 1 < n := by omega
+        simp only [hi1, ↓reduceDIte]
+        rw [hv0 ⟨2 * i, Nat.lt_trans (Nat.lt_succ_self (2 * i)) hi1⟩
+          (Nat.mul_lt_mul_of_pos_left hi_lt (by decide)), zero_mul]
+    have hsum0 : (∑ i ∈ range h, if hi : 2 * i + 1 < n then
+        (0 : Fin n → ZMod 2) ⟨2 * i, Nat.lt_trans (Nat.lt_succ_self (2 * i)) hi⟩ *
+          (0 : Fin n → ZMod 2) ⟨2 * i + 1, hi⟩
+      else 0) = 0 := Finset.sum_eq_zero fun i _ => by split_ifs <;> simp
+    have hlin0 : (if ε then if hε : 2 * h < n then (0 : Fin n → ZMod 2) ⟨2 * h, hε⟩
+      else 0 else 0) = 0 := by split_ifs <;> rfl
+    rw [hsumv, hsum0, hlin0, zero_add, zero_add, zero_add, CharTwo.add_cancel_right]
+  refine ⟨fun β => ?_, ?_, fun β hne => ?_⟩
+  · rw [hg_supp β]
+    constructor
+    · intro hall v hv'
+      have hv0 := (mem_polarRadical_dicksonNormalForm hh v).mp hv'
+      have hdot : dotProduct v β =
+          ∑ k : Fin (n - 2 * h), v ⟨2 * h + k.val, by omega⟩ * β ⟨2 * h + k.val, by omega⟩ := by
+        unfold dotProduct
+        rw [fin_sum_split hh, Finset.sum_eq_zero fun j _ => by
+          rw [hv0 ⟨j.val, by omega⟩ j.isLt, zero_mul], zero_add]
+      rw [hdot, hg_rad_val v hv']
+      simp_rw [hall]
+      exact dickson_linear_term_eq_sum hv hh v
+    · intro hall k
+      let v : Fin n → ZMod 2 := Pi.single ⟨2 * h + k.val, by omega⟩ 1
+      have hv' : v ∈ polarRadical g hg := (mem_polarRadical_dicksonNormalForm hh v).mpr fun j hj =>
+        by simp [v, show j ≠ ⟨2 * h + k.val, by omega⟩ from
+          fun h' => by have := congrArg Fin.val h'; dsimp at this; omega]
+      have hgv := hall v hv'
+      rw [hg_rad_val v hv', show dotProduct v β = β ⟨2 * h + k.val, by omega⟩ by
+        simp [v, dotProduct, Pi.single_apply]] at hgv
+      rw [← hgv]
+      cases ε
+      · simp
+      · have h2h : 2 * h < n := hv.two_mul_lt
+        simp only [↓reduceIte, h2h, ↓reduceDIte, true_and, v, Pi.single_apply]
+        exact if_congr (by simp [Fin.ext_iff]) rfl rfl
+  · let tgt : Fin (n - 2 * h) → ZMod 2 := fun k => if ε = true ∧ k.val = 0 then 1 else 0
+    have hbij : (univ.filter fun β : Fin n → ZMod 2 => boolWalshSum g β ≠ 0).card =
+        (univ : Finset (Fin (2 * h) → ZMod 2)).card :=
+      Finset.card_bij (fun β _ => (finSplitLinearEquiv hh β).fst) (fun _ _ => mem_univ _)
+        (fun β₁ hβ₁ β₂ hβ₂ heq => (finSplitLinearEquiv hh).injective (Prod.ext heq
+          (funext fun k => ((hg_supp β₁).mp (mem_filter.mp hβ₁).2 k).trans
+            ((hg_supp β₂).mp (mem_filter.mp hβ₂).2 k).symm)))
+        fun a _ => ⟨(finSplitLinearEquiv hh).symm (a, tgt),
+          mem_filter.mpr ⟨mem_univ _, (hg_supp _).mpr fun k =>
+            finSplitLinearEquiv_symm_snd hh a tgt k⟩,
+          congrArg Prod.fst ((finSplitLinearEquiv hh).apply_symm_apply (a, tgt))⟩
+    rw [hbij, card_univ, Fintype.card_fun, Fintype.card_fin, ZMod.card]
+  · rw [boolWalshSum_dicksonNormalForm hv β, ite_eq_left ((hg_supp β).mp hne),
+      mul_pow, mul_pow, zmod2Sign_sq, one_mul, ← Finset.prod_pow,
+      Finset.prod_eq_one fun i _ => zmod2Sign_sq _, mul_one, ← pow_mul]
+    congr 1
+    omega
 
 theorem dicksonNormalForm_weight (hv : ValidDicksonTriple n h ε c) (hn : 1 ≤ n) :
     boolHammingWeight (dicksonNormalForm n h ε c) =

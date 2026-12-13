@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test)
 
 public import CslibFrontier.Crypto.Protocols.PIR.SelectiveFailure
+public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 public import CslibFrontier.Crypto.Protocols.SelectiveFailure.Concrete
 
 /-!
@@ -23,9 +24,10 @@ Validates the protocol-agnostic concrete bridge in
 * Row-flip attack on `((twoServer (Fin 2)).rows (Fin 2))` in `(true, false)` orientation: exact
   negated-bit guessing probability `1` (`coe_succProbability_selectiveFailureGuessGame_not`), plus
   distinguishing and guessing refutations.
-* Single-server `lagrangeShiftAttack` on Shamir PIR (`PIR.zmodShamirParams (t := 1) (k := 2)
-  (p := 5)`) in `(false, true)` orientation: exact direct guessing probability `1`, distinguishing
-  refutation, and guessing refutations.
+* Single-server `lagrangeShiftAttack` on Shamir PIR
+  (`SecretSharing.Shamir.zmodShamirParams (t := 1) (k := 2) (p := 5)`) in `(false, true)`
+  orientation: exact direct guessing probability `1`, distinguishing refutation, and guessing
+  refutations.
 -/
 
 public section
@@ -153,7 +155,8 @@ theorem rowsFlip_not_guess_succWithin (x : Fin 2 × Fin 2 → Bool) :
 /-! ### 4. Shamir PIR `lagrangeShiftAttack` in `(false, true)` orientation -/
 
 theorem shamir_guess_succProbability_eq_one :
-    let params := PIR.zmodShamirParams (t := 1) (k := 2) (p := 5) (by decide) (by decide)
+    let params :=
+      SecretSharing.Shamir.zmodShamirParams (t := 1) (k := 2) (p := 5) (by decide) (by decide)
     let P := PIR.shamir (Fin 3) params
     let x : Fin 3 → Bool := fun i => decide (i = 2)
     let dev : Fin 2 × ((Fin 3 → ZMod 5) → ZMod 5) :=
@@ -168,7 +171,8 @@ theorem shamir_guess_succProbability_eq_one :
   norm_num
 
 theorem shamir_not_indistinguishableWithin :
-    let params := PIR.zmodShamirParams (t := 1) (k := 2) (p := 5) (by decide) (by decide)
+    let params :=
+      SecretSharing.Shamir.zmodShamirParams (t := 1) (k := 2) (p := 5) (by decide) (by decide)
     let P := PIR.shamir (Fin 3) params
     let x : Fin 3 → Bool := fun i => decide (i = 2)
     let dev : Fin 2 × ((Fin 3 → ZMod 5) → ZMod 5) :=
@@ -184,7 +188,8 @@ theorem shamir_not_indistinguishableWithin :
     (w₀ := (0 : Fin 3)) (w₁ := (2 : Fin 3)) (by decide) (n := 0) (r := ()) trivial (by norm_num)
 
 theorem shamir_not_guess_succWithin :
-    let params := PIR.zmodShamirParams (t := 1) (k := 2) (p := 5) (by decide) (by decide)
+    let params :=
+      SecretSharing.Shamir.zmodShamirParams (t := 1) (k := 2) (p := 5) (by decide) (by decide)
     let P := PIR.shamir (Fin 3) params
     let x : Fin 3 → Bool := fun i => decide (i = 2)
     let dev : Fin 2 × ((Fin 3 → ZMod 5) → ZMod 5) :=

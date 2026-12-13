@@ -259,20 +259,12 @@ theorem exists_ntime_of_padded_unsat_of_fastSAT {α : Type*} {encC : α ↪ List
         ((eventually_mul_rpow_le_rpow (lt_trans hεδ hδ1) (2 : ℝ)).and
           (eventually_mul_rpow_le_rpow hδ1 (c₀ + 1)))))
   let tBound (n : ℕ) := ⌊(2 : ℝ) ^ ((n : ℝ) - (c₀ / 2) * (n : ℝ) ^ δ)⌋₊
-  let B_fin := (List.finite_length_lt Bool (max M₀ M₁)).toFinset.sup fun x =>
-    (List.finite_length_eq Bool (ℓ x)).toFinset.sup fun w =>
-      x.length + a * Φ x.length + verifyTime (x, w)
   change L ∈ NTIME encBits tBound
   rw [← hlang]
-  refine setOf_exists_mem_NTIME hℓO hVO (C := max (2 * M_sat + 2) B_fin) fun x w hw => ?_
+  refine setOf_exists_mem_NTIME_of_eventually (M₀ := max M₀ M₁) (C₀ := 2 * M_sat + 2)
+    hℓO hVO fun x w hbig hw => ?_
   set n := x.length with hn
-  by_cases hsmall : n < max M₀ M₁
-  · exact ((Finset.le_sup (f := fun w => x.length + a * Φ x.length + verifyTime (x, w))
-      (by simpa using hw)).trans ((Finset.le_sup (f := fun y =>
-        (List.finite_length_eq Bool (ℓ y)).toFinset.sup fun w =>
-          y.length + a * Φ y.length + verifyTime (y, w))
-        (by simpa using hsmall)).trans (le_max_right _ _))).trans (Nat.le_add_left _ _)
-  obtain ⟨hge0, hge1⟩ := max_le_iff.1 (Nat.le_of_not_lt hsmall)
+  obtain ⟨hge0, hge1⟩ := max_le_iff.1 (by simpa only [encBits_apply, ← hn] using hbig)
   have hpoly_sum : n + a * Φ n + (Tg (x, w) + Tc (x, w)) ≤ C_poly * Φ n ^ D_all := by
     have hΦpos : 1 ≤ Φ n := Nat.mul_pos (Nat.pow_pos (Nat.succ_pos _)) Nat.one_le_two_pow
     have hnΦ : n ≤ Φ n := (Nat.le_succ n).trans
@@ -327,10 +319,8 @@ theorem exists_ntime_of_padded_unsat_of_fastSAT {α : Type*} {encC : α ↪ List
       mul_le_mul_of_nonneg_left htarget_le_floor (Nat.cast_nonneg (α := ℝ) M_sat)] :
       ((C_poly * Φ n ^ D_all : ℕ) : ℝ) + T_sat (g (x, w)) ≤
         (2 * (M_sat : ℝ) + 2) * tBound n + M_sat)
-  have hmul := Nat.mul_le_mul_right (tBound n) (le_max_left (2 * M_sat + 2) B_fin)
-  have hMle := (by omega : M_sat ≤ 2 * M_sat + 2).trans (le_max_left _ B_fin)
   change n + a * Φ n + (Tg (x, w) + (Tc (x, w) + T_sat (g (x, w)))) ≤
-    max (2 * M_sat + 2) B_fin * tBound n + max (2 * M_sat + 2) B_fin
+    (2 * M_sat + 2) * tBound n + (2 * M_sat + 2)
   omega
 
 end Cslib.Circuits.Boolean.SymAnd

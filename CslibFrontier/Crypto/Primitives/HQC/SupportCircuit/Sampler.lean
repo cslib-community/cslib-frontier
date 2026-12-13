@@ -242,7 +242,7 @@ coherent oracle queries, and the full encoded description of the measured circui
 theorem within_supportSamplerCodes (width bits n count : ℕ) :
     OracleCircuit.Within
       ((samplerCodes (count * width) (supportSamplerCircuit width bits n count).code).map
-        fun g => OracleGateCode.gate (false, g))
+        fun g => OracleGateCode.gate ⟨false, g⟩)
       (count * width + (supportSamplerCircuit width bits n count).size + 1 + n)
       (encOracleCircuitDescription
         (samplerDescription (count * width)

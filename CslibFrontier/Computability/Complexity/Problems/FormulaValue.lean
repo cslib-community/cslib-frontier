@@ -80,6 +80,8 @@ transducer over the framed prefix token stream
   De Morgan formulas.
 * `Cslib.Complexity.encFormulaToken`, `Cslib.Complexity.encFormula`: injective prefix-token
   encoding of De Morgan formulas.
+* `Cslib.Circuits.Boolean.encDeMorganFormula`: arity-prefixed encoding of De Morgan formulas
+  pairing unary input width with `Cslib.Complexity.encFormula`.
 * `Cslib.Complexity.FormulaValueInstance`, `Cslib.Complexity.encFormulaValue`: instances and
   general encoding of the formula value problem.
 * `Cslib.Complexity.FormulaValue`: De Morgan formulas evaluating to `true`.
@@ -311,6 +313,12 @@ the framed list (`encList encFormulaToken`) of its prefix-order tokens `F.tokens
 
 theorem encFormula_apply {n : ℕ} (F : Formula Boolean.signature n) :
     encFormula F = encList encFormulaToken F.tokens := rfl
+
+/-- Binary encoding of a De Morgan Boolean formula paired with its input width: `n` in unary
+followed by the canonical prefix-token encoding `Cslib.Complexity.encFormula`. -/
+abbrev _root_.Cslib.Circuits.Boolean.encDeMorganFormula :
+    (Σ n, Formula Boolean.signature n) ↪ List Bool :=
+  encSigma encUnary fun n => encFormula (n := n)
 
 /-! ### Problem definitions and shared encoding -/
 

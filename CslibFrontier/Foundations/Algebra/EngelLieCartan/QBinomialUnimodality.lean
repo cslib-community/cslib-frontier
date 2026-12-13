@@ -37,13 +37,12 @@ representation on `⋀^k V(n - 1)` together with Hard Lefschetz from `Sl2Weyl`.
 
 ## Implementation notes
 
-* Proctor's `sl_2(ℚ)` operators `proctorE`, `proctorF`, `proctorH` act on functions on `k`-element
-  subsets of `Fin n` by swapping an element `s ∈ T` down to `s - 1 ∉ T` (with weight `s(n - s)`)
-  or up to `t + 1 ∉ T`.
-* Verification of `[E, F] = H` factors cleanly through the summand functions `proctorTermEF` /
-  `proctorTermFE`, off-diagonal cancellation (`proctorTermEF_eq_proctorTermFE_of_ne`), diagonal
-  collapse (`proctorDiag_EF_sum` / `proctorDiag_FE_sum`), and blocked-pair cancellation
-  (`proctorDiag_diff_eq`).
+* Proctor's `sl_2(ℚ)` operators `proctorE`, `proctorF`, `proctorH` are defined uniformly over
+  adjacent edges `r : Fin (n - 1)` via `proctorEdgeOp`, swapping `edgeHi r ↔ edgeLo r` with edge
+  weight `(r + 1)(n - r - 1)`.
+* Verification of `[E, F] = H` factors cleanly through the symmetric two-step summand
+  `proctorStepTerm`, off-diagonal commutation (`proctorStepTerm_comm`), diagonal cancellation
+  (`proctorStepTerm_reverse`), and telescoping (`proctorDiag_diff_eq`).
 -/
 
 public section
@@ -286,178 +285,120 @@ private lemma filter_castSucc_map_eq {S : Finset (Fin (n + 1))} (hnot : Fin.last
     have heq : (⟨x.val, hlt⟩ : Fin n).castSucc = x := Fin.ext rfl
     exact ⟨⟨x.val, hlt⟩, heq.symm ▸ hx, heq⟩
 
+private lemma card_subsets_zero (m d : ℕ) :
+    ((Finset.univ : Finset (Finset (Fin m))).filter fun S =>
+      S.card = 0 ∧ (∑ s ∈ S, s.val) = d + 0 * (0 - 1) / 2).card = qBinomCoeff m 0 d := by
+  simp only [qBinomCoeff, Nat.zero_mul, Nat.zero_div, add_zero]
+  by_cases hd0 : d = 0
+  · subst hd0
+    have hfilt : ((Finset.univ : Finset (Finset (Fin m))).filter fun S =>
+        S.card = 0 ∧ (∑ s ∈ S, s.val) = 0) = {∅} := by
+      ext S
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
+      exact ⟨fun h => Finset.card_eq_zero.mp h.left, fun h => h ▸ ⟨rfl, rfl⟩⟩
+    rw [hfilt, Finset.card_singleton, ite_eq_left rfl]
+  · rw [ite_eq_right hd0, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+    intro S _ ⟨hc, hs⟩
+    rw [Finset.card_eq_zero.mp hc, Finset.sum_empty] at hs
+    exact hd0 hs.symm
+
 /-- The number of `k`-element subsets of `Fin n` with element sum `d + k(k - 1)/2` equals
 `qBinomCoeff n k d` whenever `k ≤ n`. -/
 private lemma card_subsets_eq_qBinomCoeff :
     ∀ (n k d : ℕ), k ≤ n →
       ((Finset.univ : Finset (Finset (Fin n))).filter fun S =>
         S.card = k ∧ (∑ s ∈ S, s.val) = d + k * (k - 1) / 2).card = qBinomCoeff n k d := by
-  have hk0_case : ∀ (m d : ℕ),
-      ((Finset.univ : Finset (Finset (Fin m))).filter fun S =>
-        S.card = 0 ∧ (∑ s ∈ S, s.val) = d + 0 * (0 - 1) / 2).card = qBinomCoeff m 0 d := by
-    intro m d
-    simp only [qBinomCoeff, Nat.zero_mul, Nat.zero_div, add_zero]
-    by_cases hd0 : d = 0
-    · subst hd0
-      have hfilt : ((Finset.univ : Finset (Finset (Fin m))).filter fun S =>
-          S.card = 0 ∧ (∑ s ∈ S, s.val) = 0) = {∅} := by
-        ext S
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
-        refine ⟨fun h => Finset.card_eq_zero.mp h.left, fun h => ?_⟩
-        subst h
-        simp
-      rw [hfilt, Finset.card_singleton]
-      simp
-    · have hfilt : ((Finset.univ : Finset (Finset (Fin m))).filter fun S =>
-          S.card = 0 ∧ (∑ s ∈ S, s.val) = d) = ∅ := by
-        ext S
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.notMem_empty, iff_false]
-        intro h
-        have hS0 : S = ∅ := Finset.card_eq_zero.mp h.left
-        subst hS0
-        simp only [Finset.sum_empty] at h
-        exact hd0 h.right.symm
-      rw [hfilt, Finset.card_empty, ite_eq_right hd0]
   intro n
   induction n with
   | zero =>
     intro k d hk
     have hk0 : k = 0 := by omega
     subst hk0
-    exact hk0_case 0 d
+    exact card_subsets_zero 0 d
   | succ n ih =>
     intro k d hk
     cases k with
-    | zero => exact hk0_case (n + 1) d
+    | zero => exact card_subsets_zero (n + 1) d
     | succ k =>
       have hnk : ¬ (n < k) := by omega
       simp only [qBinomCoeff, ite_eq_right hnk]
       let A := (Finset.univ : Finset (Finset (Fin (n + 1)))).filter fun S =>
         S.card = k + 1 ∧ (∑ s ∈ S, s.val) = d + (k + 1) * (k + 1 - 1) / 2
-      let A₀ := A.filter fun S => Fin.last n ∉ S
-      let A₁ := A.filter fun S => Fin.last n ∈ S
-      have hsplit : A.card = A₀.card + A₁.card := by
-        rw [← Finset.card_union_of_disjoint
-          (Finset.disjoint_filter.mpr fun _ _ h1 h2 => h1 h2)]
-        congr 1
-        ext S
-        simp only [Finset.mem_union, Finset.mem_filter]
-        tauto
-      rw [hsplit]
+      have hsum_map : ∀ T : Finset (Fin n),
+          ∑ s ∈ T.map Fin.castSuccEmb, s.val = ∑ s ∈ T, s.val := fun T =>
+        Finset.sum_map T Fin.castSuccEmb fun s => s.val
+      rw [← Finset.card_filter_add_card_filter_not (s := A) (p := fun S => Fin.last n ∉ S)]
+      simp only [not_not]
       congr 1
       · -- Subsets not containing `Fin.last n` contribute `qBinomCoeff n (k + 1) d`.
         by_cases hkn : k + 1 ≤ n
-        · let B₀ := (Finset.univ : Finset (Finset (Fin n))).filter fun T =>
-            T.card = k + 1 ∧ (∑ s ∈ T, s.val) = d + (k + 1) * (k + 1 - 1) / 2
-          have hmap : A₀ = B₀.image (fun T => T.map Fin.castSuccEmb) := by
-            ext S
-            simp only [A₀, A, B₀, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image]
-            constructor
-            · rintro ⟨⟨hcard, hsum⟩, hnot⟩
-              let T : Finset (Fin n) := Finset.univ.filter fun i => i.castSucc ∈ S
-              have hTmap : T.map Fin.castSuccEmb = S := filter_castSucc_map_eq hnot
-              refine ⟨T, ⟨?_, ?_⟩, hTmap⟩
-              · rw [← hTmap, Finset.card_map] at hcard
-                exact hcard
-              · rw [← hTmap, Finset.sum_map] at hsum
-                exact hsum
-            · rintro ⟨T, ⟨hcard, hsum⟩, rfl⟩
-              refine ⟨⟨?_, ?_⟩, last_notMem_map_castSuccEmb T⟩
-              · rw [Finset.card_map]
-                exact hcard
-              · rw [Finset.sum_map]
-                exact hsum
-          have hinj : Function.Injective (fun T : Finset (Fin n) => T.map Fin.castSuccEmb) := by
-            intro T₁ T₂ h
-            ext i
-            have hi := Finset.ext_iff.mp h i.castSucc
-            simpa only [Finset.mem_map_equiv, Finset.mem_map, Fin.castSuccEmb_apply,
-              Fin.castSucc_inj, exists_eq_right] using hi
-          rw [hmap, Finset.card_image_of_injective _ hinj]
-          exact ih (k + 1) d hkn
-        · have hemp : A₀ = ∅ := by
-            ext S
-            simp only [A₀, A, Finset.mem_filter, Finset.mem_univ, true_and, Finset.notMem_empty,
-              iff_false]
-            rintro ⟨⟨hcard, _⟩, hnot⟩
-            have hlt : S.card < (Finset.univ : Finset (Fin (n + 1))).card :=
-              Finset.card_lt_card
-                (Finset.ssubset_univ_iff.mpr fun h => hnot (h ▸ Finset.mem_univ _))
-            rw [Finset.card_fin] at hlt
-            omega
-          rw [hemp, Finset.card_empty, qBinomCoeff_eq_zero_of_lt (by omega)]
+        · rw [← ih (k + 1) d hkn]
+          refine (Finset.card_bij (fun T _ => T.map Fin.castSuccEmb) (fun T hT => ?_)
+            (fun T₁ _ T₂ _ h => ?_) (fun S hS => ?_)).symm
+          · rcases (Finset.mem_filter.mp hT).right with ⟨hcard, hsum⟩
+            exact Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+              by rw [Finset.card_map, hcard], by rw [hsum_map, hsum]⟩,
+              last_notMem_map_castSuccEmb T⟩
+          · ext i
+            simpa only [Finset.mem_map, Fin.castSuccEmb_apply, Fin.castSucc_inj, exists_eq_right]
+              using Finset.ext_iff.mp h i.castSucc
+          · rcases Finset.mem_filter.mp hS with ⟨hSA, hnot⟩
+            rcases (Finset.mem_filter.mp hSA).right with ⟨hcard, hsum⟩
+            let T : Finset (Fin n) := Finset.univ.filter fun i => i.castSucc ∈ S
+            have hTmap : T.map Fin.castSuccEmb = S := filter_castSucc_map_eq hnot
+            refine ⟨T, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_, ?_⟩, hTmap⟩
+            · rwa [← hTmap, Finset.card_map] at hcard
+            · rwa [← hTmap, hsum_map] at hsum
+        · rw [qBinomCoeff_eq_zero_of_lt (by omega), Finset.card_eq_zero,
+            Finset.filter_eq_empty_iff]
+          intro S hSA hnot
+          have hcard := (Finset.mem_filter.mp hSA).right.left
+          have hlt : S.card < (Finset.univ : Finset (Fin (n + 1))).card :=
+            Finset.card_lt_card (Finset.ssubset_univ_iff.mpr fun h =>
+              hnot (h.symm ▸ Finset.mem_univ _))
+          rw [Finset.card_fin] at hlt
+          omega
       · -- Subsets containing `Fin.last n` contribute `qBinomCoeff n k (d - (n - k))`.
-        have htri : (k + 1) * (k + 1 - 1) / 2 = k * (k - 1) / 2 + k := by
-          have h1 : (∑ i : Fin (k + 1), i.val) = (k + 1) * (k + 1 - 1) / 2 := by
-            rw [Fin.sum_univ_eq_sum_range (fun m => m) (k + 1), Finset.sum_range_id]
-          rw [Fin.sum_univ_castSucc] at h1
-          simp only [Fin.val_castSucc, Fin.val_last] at h1
-          rw [Fin.sum_univ_eq_sum_range (fun m => m) k, Finset.sum_range_id] at h1
-          exact h1.symm
         by_cases hle : n - k ≤ d
-        · rw [ite_eq_left hle]
-          let B₁ := (Finset.univ : Finset (Finset (Fin n))).filter fun T =>
-            T.card = k ∧ (∑ s ∈ T, s.val) = (d - (n - k)) + k * (k - 1) / 2
-          have hmap : A₁ = B₁.image (fun T => insert (Fin.last n) (T.map Fin.castSuccEmb)) := by
-            ext S
-            simp only [A₁, A, B₁, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image]
-            constructor
-            · rintro ⟨⟨hcard, hsum⟩, hlast⟩
-              let S' := S.erase (Fin.last n)
-              let T : Finset (Fin n) := Finset.univ.filter fun i => i.castSucc ∈ S'
-              have hTmap : T.map Fin.castSuccEmb = S' :=
-                filter_castSucc_map_eq (Finset.notMem_erase (Fin.last n) S)
-              have hS_eq : insert (Fin.last n) (T.map Fin.castSuccEmb) = S := by
-                rw [hTmap, Finset.insert_erase hlast]
-              refine ⟨T, ⟨?_, ?_⟩, hS_eq⟩
-              · have h1 := Finset.card_erase_of_mem hlast
-                rw [hcard] at h1
-                rw [← Finset.card_map (f := Fin.castSuccEmb), hTmap]
-                dsimp only [S']
-                omega
-              · have h1 := Finset.sum_erase_add S (fun s : Fin (n + 1) => s.val) hlast
-                rw [hsum, Fin.val_last, htri] at h1
-                have h2 : ∑ s ∈ T, s.val = ∑ s ∈ S', s.val := by
-                  rw [← hTmap, Finset.sum_map]
-                  rfl
-                rw [h2]
-                dsimp only [S']
-                omega
-            · rintro ⟨T, ⟨hcard, hsum⟩, rfl⟩
-              have hnot_last : Fin.last n ∉ T.map Fin.castSuccEmb :=
-                last_notMem_map_castSuccEmb T
-              refine ⟨⟨?_, ?_⟩, Finset.mem_insert_self _ _⟩
-              · rw [Finset.card_insert_of_notMem hnot_last, Finset.card_map, hcard]
-              · rw [Finset.sum_insert hnot_last, Finset.sum_map, Fin.val_last]
-                change n + ∑ s ∈ T, s.val = _
-                rw [hsum, htri]
-                omega
-          have hinj : Function.Injective
-              (fun T : Finset (Fin n) => insert (Fin.last n) (T.map Fin.castSuccEmb)) := by
-            intro T₁ T₂ h
-            ext i
-            have hi := Finset.ext_iff.mp h i.castSucc
+        · rw [ite_eq_left hle, ← ih k (d - (n - k)) (by omega)]
+          refine (Finset.card_bij (fun T _ => insert (Fin.last n) (T.map Fin.castSuccEmb))
+            (fun T hT => ?_) (fun T₁ _ T₂ _ h => ?_) (fun S hS => ?_)).symm
+          · rcases (Finset.mem_filter.mp hT).right with ⟨hcard, hsum⟩
+            have hnot := last_notMem_map_castSuccEmb T
+            refine Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_, ?_⟩,
+              Finset.mem_insert_self _ _⟩
+            · rw [Finset.card_insert_of_notMem hnot, Finset.card_map, hcard]
+            · rw [Finset.sum_insert hnot, hsum_map, Fin.val_last, hsum, Nat.triangle_succ k]
+              omega
+          · ext i
             have hne : i.castSucc ≠ Fin.last n := Fin.castSucc_ne_last i
             simpa only [Finset.mem_insert, hne, false_or, Finset.mem_map, Fin.castSuccEmb_apply,
-              Fin.castSucc_inj, exists_eq_right] using hi
-          rw [hmap, Finset.card_image_of_injective _ hinj]
-          exact ih k (d - (n - k)) (by omega)
-        · rw [ite_eq_right hle]
-          have hemp : A₁ = ∅ := by
-            ext S
-            simp only [A₁, A, Finset.mem_filter, Finset.mem_univ, true_and, Finset.notMem_empty,
-              iff_false]
-            rintro ⟨⟨hcard, hsum⟩, hlast⟩
+              Fin.castSucc_inj, exists_eq_right] using Finset.ext_iff.mp h i.castSucc
+          · rcases Finset.mem_filter.mp hS with ⟨hSA, hlast⟩
+            rcases (Finset.mem_filter.mp hSA).right with ⟨hcard, hsum⟩
             let S' := S.erase (Fin.last n)
-            have hcard' : S'.card = k := by
-              rw [Finset.card_erase_of_mem hlast, hcard]
+            let T : Finset (Fin n) := Finset.univ.filter fun i => i.castSucc ∈ S'
+            have hTmap : T.map Fin.castSuccEmb = S' :=
+              filter_castSucc_map_eq (Finset.notMem_erase (Fin.last n) S)
+            refine ⟨T, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_, ?_⟩,
+              by rw [hTmap, Finset.insert_erase hlast]⟩
+            · have h1 := Finset.card_erase_of_mem hlast
+              rw [← Finset.card_map (f := Fin.castSuccEmb), hTmap]
+              exact h1.trans (by omega)
+            · have h1 := Finset.sum_erase_add S (fun s : Fin (n + 1) => s.val) hlast
+              rw [show S.erase (Fin.last n) = T.map Fin.castSuccEmb from hTmap.symm, hsum_map,
+                hsum, Fin.val_last, Nat.triangle_succ k] at h1
               omega
-            have hge := sum_finset_ge_min hcard'
-            have h1 := Finset.sum_erase_add S (fun s : Fin (n + 1) => s.val) hlast
-            rw [hsum, Fin.val_last, htri] at h1
-            dsimp only [S'] at hge
+        · rw [ite_eq_right hle, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+          intro S hSA hlast
+          rcases (Finset.mem_filter.mp hSA).right with ⟨hcard, hsum⟩
+          have hcard' : (S.erase (Fin.last n)).card = k := by
+            rw [Finset.card_erase_of_mem hlast, hcard]
             omega
-          rw [hemp, Finset.card_empty]
+          have hge := sum_finset_ge_min hcard'
+          have h1 := Finset.sum_erase_add S (fun s : Fin (n + 1) => s.val) hlast
+          rw [hsum, Fin.val_last, Nat.triangle_succ k] at h1
+          omega
 
 end Combinatorics
 
@@ -467,16 +408,16 @@ section ProctorRep
 
 variable {n k : ℕ}
 
+private lemma proctorSwap_card (T : {S : Finset (Fin n) // S.card = k})
+    (a b : Fin n) (ha : a ∈ T.val) (hb : b ∉ T.val) :
+    (insert b (T.val.erase a)).card = k := by
+  rw [Finset.card_insert_of_notMem fun h => hb (Finset.mem_of_mem_erase h),
+    Finset.card_erase_add_one ha, T.property]
+
 private def proctorSwap (T : {S : Finset (Fin n) // S.card = k})
     (a b : Fin n) (ha : a ∈ T.val) (hb : b ∉ T.val) :
     {S : Finset (Fin n) // S.card = k} :=
-  ⟨insert b (T.val.erase a), by
-    have hnot : b ∉ T.val.erase a := fun h => hb (Finset.mem_of_mem_erase h)
-    have hpos : 0 < k := by
-      rw [← T.property]
-      exact Finset.card_pos.mpr ⟨a, ha⟩
-    rw [Finset.card_insert_of_notMem hnot, Finset.card_erase_of_mem ha, T.property]
-    omega⟩
+  ⟨insert b (T.val.erase a), proctorSwap_card T a b ha hb⟩
 
 private lemma mem_proctorSwap_iff (T : {S : Finset (Fin n) // S.card = k})
     (a b x : Fin n) (ha : a ∈ T.val) (hb : b ∉ T.val) :
@@ -538,64 +479,36 @@ private lemma proctorSwap_comm (T : {S : Finset (Fin n) // S.card = k})
           simp [h1, h2, h3]
         · simp [h1, h2, h3, h4]
 
-private def proctorE (n k : ℕ) : Module.End ℚ ({S : Finset (Fin n) // S.card = k} → ℚ) where
-  toFun f T :=
-    ∑ s : Fin n,
-      if hs : s ∈ T.val ∧ 0 < s.val ∧ (⟨s.val - 1, by omega⟩ : Fin n) ∉ T.val then
-        ((s.val * (n - s.val) : ℕ) : ℚ) *
-          f (proctorSwap T s ⟨s.val - 1, by omega⟩ hs.left hs.right.right)
-      else 0
-  map_add' f g := by
-    ext T
-    simp only [Pi.add_apply, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun s _ => ?_
-    by_cases hs : s ∈ T.val ∧ 0 < s.val ∧ (⟨s.val - 1, by omega⟩ : Fin n) ∉ T.val
-    · rw [dite_eq_left hs, dite_eq_left hs, dite_eq_left hs, mul_add]
-    · rw [dite_eq_right hs, dite_eq_right hs, dite_eq_right hs, add_zero]
-  map_smul' c f := by
-    ext T
-    simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun s _ => ?_
-    by_cases hs : s ∈ T.val ∧ 0 < s.val ∧ (⟨s.val - 1, by omega⟩ : Fin n) ∉ T.val
-    · rw [dite_eq_left hs, dite_eq_left hs, mul_left_comm]
-    · rw [dite_eq_right hs, dite_eq_right hs, mul_zero]
+private def edgeLo {n : ℕ} (r : Fin (n - 1)) : Fin n := ⟨r.val, by omega⟩
 
-private def proctorF (n k : ℕ) : Module.End ℚ ({S : Finset (Fin n) // S.card = k} → ℚ) where
+private def edgeHi {n : ℕ} (r : Fin (n - 1)) : Fin n := ⟨r.val + 1, by omega⟩
+
+private def edgeWt (n : ℕ) (r : Fin (n - 1)) : ℚ :=
+  (((r.val + 1) * (n - (r.val + 1)) : ℕ) : ℚ)
+
+private def proctorEdgeOp (n k : ℕ) (src dst : Fin (n - 1) → Fin n) (wt : Fin (n - 1) → ℚ) :
+    Module.End ℚ ({S : Finset (Fin n) // S.card = k} → ℚ) where
   toFun f T :=
-    ∑ t : Fin n,
-      if ht : t ∈ T.val then
-        if hlt : t.val + 1 < n then
-          if hnot : (⟨t.val + 1, hlt⟩ : Fin n) ∉ T.val then
-            f (proctorSwap T t ⟨t.val + 1, hlt⟩ ht hnot)
-          else 0
-        else 0
+    ∑ r : Fin (n - 1),
+      if h : src r ∈ T.val ∧ dst r ∉ T.val then
+        wt r * f (proctorSwap T (src r) (dst r) h.left h.right)
       else 0
   map_add' f g := by
     ext T
     simp only [Pi.add_apply, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun t _ => ?_
-    by_cases ht : t ∈ T.val
-    · rw [dite_eq_left ht, dite_eq_left ht, dite_eq_left ht]
-      by_cases hlt : t.val + 1 < n
-      · rw [dite_eq_left hlt, dite_eq_left hlt, dite_eq_left hlt]
-        by_cases hnot : (⟨t.val + 1, hlt⟩ : Fin n) ∉ T.val
-        · rw [dite_eq_left hnot, dite_eq_left hnot, dite_eq_left hnot]
-        · rw [dite_eq_right hnot, dite_eq_right hnot, dite_eq_right hnot, add_zero]
-      · rw [dite_eq_right hlt, dite_eq_right hlt, dite_eq_right hlt, add_zero]
-    · rw [dite_eq_right ht, dite_eq_right ht, dite_eq_right ht, add_zero]
+    refine Finset.sum_congr rfl fun r _ => ?_
+    split_ifs <;> ring
   map_smul' c f := by
     ext T
     simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun t _ => ?_
-    by_cases ht : t ∈ T.val
-    · rw [dite_eq_left ht, dite_eq_left ht]
-      by_cases hlt : t.val + 1 < n
-      · rw [dite_eq_left hlt, dite_eq_left hlt]
-        by_cases hnot : (⟨t.val + 1, hlt⟩ : Fin n) ∉ T.val
-        · rw [dite_eq_left hnot, dite_eq_left hnot]
-        · rw [dite_eq_right hnot, dite_eq_right hnot, mul_zero]
-      · rw [dite_eq_right hlt, dite_eq_right hlt, mul_zero]
-    · rw [dite_eq_right ht, dite_eq_right ht, mul_zero]
+    refine Finset.sum_congr rfl fun r _ => ?_
+    split_ifs <;> ring
+
+private def proctorE (n k : ℕ) : Module.End ℚ ({S : Finset (Fin n) // S.card = k} → ℚ) :=
+  proctorEdgeOp n k edgeHi edgeLo (edgeWt n)
+
+private def proctorF (n k : ℕ) : Module.End ℚ ({S : Finset (Fin n) // S.card = k} → ℚ) :=
+  proctorEdgeOp n k edgeLo edgeHi (fun _ => 1)
 
 private def proctorH (n k : ℕ) : Module.End ℚ ({S : Finset (Fin n) // S.card = k} → ℚ) where
   toFun f T :=
@@ -607,427 +520,202 @@ private def proctorH (n k : ℕ) : Module.End ℚ ({S : Finset (Fin n) // S.card
     ext T
     simp [mul_left_comm]
 
-private lemma proctor_comm_H_E (n k : ℕ) :
-    (proctorH n k).comp (proctorE n k) - (proctorE n k).comp (proctorH n k) =
-      (2 : ℚ) • proctorE n k := by
+private lemma proctor_comm_H_edgeOp (n k : ℕ) (src dst : Fin (n - 1) → Fin n)
+    (wt : Fin (n - 1) → ℚ) (δ : ℤ)
+    (hδ : ∀ r : Fin (n - 1), ((src r).val : ℤ) - ((dst r).val : ℤ) = δ) :
+    (proctorH n k).comp (proctorEdgeOp n k src dst wt) -
+        (proctorEdgeOp n k src dst wt).comp (proctorH n k) =
+      ((2 * δ : ℤ) : ℚ) • proctorEdgeOp n k src dst wt := by
   apply LinearMap.ext
   intro f
   ext T
-  change proctorH n k (proctorE n k f) T - proctorE n k (proctorH n k f) T =
-    (2 : ℚ) * proctorE n k f T
-  dsimp only [proctorH, proctorE, LinearMap.coe_mk, AddHom.coe_mk]
+  change proctorH n k (proctorEdgeOp n k src dst wt f) T -
+      proctorEdgeOp n k src dst wt (proctorH n k f) T =
+    ((2 * δ : ℤ) : ℚ) * proctorEdgeOp n k src dst wt f T
+  dsimp only [proctorH, proctorEdgeOp, LinearMap.coe_mk, AddHom.coe_mk]
   simp only [Finset.mul_sum, ← Finset.sum_sub_distrib]
-  refine Finset.sum_congr rfl fun s _ => ?_
-  by_cases hs : s ∈ T.val ∧ 0 < s.val ∧ (⟨s.val - 1, by omega⟩ : Fin n) ∉ T.val
-  · rw [dite_eq_left hs, dite_eq_left hs]
-    have hsum := proctorSwap_sum T s ⟨s.val - 1, by omega⟩ hs.left hs.right.right
-    dsimp only at hsum
-    have hsum_z : ((∑ r ∈ (proctorSwap T s ⟨s.val - 1, by omega⟩ hs.left hs.right.right).val,
-        r.val : ℕ) : ℤ) = ((∑ r ∈ T.val, r.val : ℕ) : ℤ) - 1 := by omega
+  refine Finset.sum_congr rfl fun r _ => ?_
+  by_cases hr : src r ∈ T.val ∧ dst r ∉ T.val
+  · rw [dite_eq_left hr, dite_eq_left hr]
+    have hsum := proctorSwap_sum T (src r) (dst r) hr.left hr.right
+    have hsr := hδ r
+    have hsum_z : ((∑ x ∈ (proctorSwap T (src r) (dst r) hr.left hr.right).val, x.val : ℕ) : ℤ) =
+        ((∑ x ∈ T.val, x.val : ℕ) : ℤ) - δ := by omega
     rw [hsum_z]
     push_cast
     ring
-  · rw [dite_eq_right hs, dite_eq_right hs]
+  · rw [dite_eq_right hr, dite_eq_right hr]
     ring
+
+private lemma proctor_comm_H_E (n k : ℕ) :
+    (proctorH n k).comp (proctorE n k) - (proctorE n k).comp (proctorH n k) =
+      (2 : ℚ) • proctorE n k := by
+  simpa [proctorE] using proctor_comm_H_edgeOp n k edgeHi edgeLo (edgeWt n) 1 fun r => by
+    dsimp [edgeHi, edgeLo]
+    omega
 
 private lemma proctor_comm_H_F (n k : ℕ) :
     (proctorH n k).comp (proctorF n k) - (proctorF n k).comp (proctorH n k) =
       (-2 : ℚ) • proctorF n k := by
-  apply LinearMap.ext
-  intro f
-  ext T
-  change proctorH n k (proctorF n k f) T - proctorF n k (proctorH n k f) T =
-    (-2 : ℚ) * proctorF n k f T
-  dsimp only [proctorH, proctorF, LinearMap.coe_mk, AddHom.coe_mk]
-  simp only [Finset.mul_sum, ← Finset.sum_sub_distrib]
-  refine Finset.sum_congr rfl fun t _ => ?_
-  by_cases ht : t ∈ T.val
-  · rw [dite_eq_left ht, dite_eq_left ht]
-    by_cases hlt : t.val + 1 < n
-    · rw [dite_eq_left hlt, dite_eq_left hlt]
-      by_cases hnot : (⟨t.val + 1, hlt⟩ : Fin n) ∉ T.val
-      · rw [dite_eq_left hnot, dite_eq_left hnot]
-        have hsum := proctorSwap_sum T t ⟨t.val + 1, hlt⟩ ht hnot
-        dsimp only at hsum
-        have hsum_z : ((∑ r ∈ (proctorSwap T t ⟨t.val + 1, hlt⟩ ht hnot).val,
-            r.val : ℕ) : ℤ) = ((∑ r ∈ T.val, r.val : ℕ) : ℤ) + 1 := by omega
-        rw [hsum_z]
-        push_cast
-        ring
-      · rw [dite_eq_right hnot, dite_eq_right hnot]
-        ring
-    · rw [dite_eq_right hlt, dite_eq_right hlt]
-      ring
-  · rw [dite_eq_right ht, dite_eq_right ht]
-    ring
+  simpa [proctorF] using proctor_comm_H_edgeOp n k edgeLo edgeHi (fun _ => 1) (-1) fun r => by
+    dsimp [edgeHi, edgeLo]
+    omega
 
-/-- Single `(s, t)` summand of `proctorE (proctorF f) T`. -/
-private def proctorTermEF (f : {S : Finset (Fin n) // S.card = k} → ℚ)
-    (T : {S : Finset (Fin n) // S.card = k}) (s t : Fin n) : ℚ :=
-  if hs : s ∈ T.val ∧ 0 < s.val ∧ (⟨s.val - 1, by omega⟩ : Fin n) ∉ T.val then
-    let T' := proctorSwap T s ⟨s.val - 1, by omega⟩ hs.left hs.right.right
-    if ht : t ∈ T'.val then
-      if hlt : t.val + 1 < n then
-        if hnot : (⟨t.val + 1, hlt⟩ : Fin n) ∉ T'.val then
-          ((s.val * (n - s.val) : ℕ) : ℚ) * f (proctorSwap T' t ⟨t.val + 1, hlt⟩ ht hnot)
-        else 0
-      else 0
-    else 0
-  else 0
-
-/-- Single `(s, t)` summand of `proctorF (proctorE f) T`. -/
-private def proctorTermFE (f : {S : Finset (Fin n) // S.card = k} → ℚ)
-    (T : {S : Finset (Fin n) // S.card = k}) (s t : Fin n) : ℚ :=
-  if ht : t ∈ T.val then
-    if hlt : t.val + 1 < n then
-      if hnot : (⟨t.val + 1, hlt⟩ : Fin n) ∉ T.val then
-        let U' := proctorSwap T t ⟨t.val + 1, hlt⟩ ht hnot
-        if hs : s ∈ U'.val ∧ 0 < s.val ∧ (⟨s.val - 1, by omega⟩ : Fin n) ∉ U'.val then
-          ((s.val * (n - s.val) : ℕ) : ℚ) *
-            f (proctorSwap U' s ⟨s.val - 1, by omega⟩ hs.left hs.right.right)
-        else 0
-      else 0
-    else 0
-  else 0
-
-private lemma proctorTermEF_eq_proctorTermFE_of_ne
+/-- Two-step swap summand `a₁ ↦ b₁` followed by `a₂ ↦ b₂` weighted by `c`. -/
+private def proctorStepTerm (a₁ b₁ a₂ b₂ : Fin n) (c : ℚ)
     (f : {S : Finset (Fin n) // S.card = k} → ℚ)
-    (T : {S : Finset (Fin n) // S.card = k}) {s t : Fin n} (hne : s.val ≠ t.val + 1) :
-    proctorTermEF f T s t = proctorTermFE f T s t := by
-  dsimp only [proctorTermEF, proctorTermFE]
-  by_cases hs : s ∈ T.val ∧ 0 < s.val ∧ (⟨s.val - 1, by omega⟩ : Fin n) ∉ T.val
-  · rw [dite_eq_left hs]
-    let s_prev : Fin n := ⟨s.val - 1, by omega⟩
-    let T' := proctorSwap T s s_prev hs.left hs.right.right
-    have hts_prev : t ≠ s_prev := fun h => by
-      have hval := congrArg Fin.val h
-      dsimp only [s_prev] at hval
-      omega
-    by_cases ht_all : t ∈ T.val ∧ ∃ hlt : t.val + 1 < n, (⟨t.val + 1, hlt⟩ : Fin n) ∉ T.val
-    · rcases ht_all with ⟨ht, hlt, hnot⟩
-      let t_next : Fin n := ⟨t.val + 1, hlt⟩
-      rw [dite_eq_left ht, dite_eq_left hlt, dite_eq_left hnot]
-      let U' := proctorSwap T t t_next ht hnot
-      by_cases hts_eq : t = s
-      · subst hts_eq
-        have h1 : t ∉ T'.val := by
-          rw [mem_proctorSwap_iff]
-          rintro (h | ⟨hne', _⟩)
-          · have hval := congrArg Fin.val h
-            dsimp only [s_prev] at hval
-            omega
-          · exact hne' rfl
-        have h2 : t ∉ U'.val := by
-          rw [mem_proctorSwap_iff]
-          rintro (h | ⟨hne', _⟩)
-          · have hval := congrArg Fin.val h
-            dsimp only [t_next] at hval
-            omega
-          · exact hne' rfl
-        have h2' : ¬ (t ∈ U'.val ∧ 0 < t.val ∧ s_prev ∉ U'.val) := fun h => h2 h.left
-        rw [dite_eq_right h1, dite_eq_right h2']
-      · have ht_T' : t ∈ T'.val := (mem_proctorSwap_iff ..).mpr (Or.inr ⟨hts_eq, ht⟩)
-        have hs_U' : s ∈ U'.val := (mem_proctorSwap_iff ..).mpr (Or.inr ⟨Ne.symm hts_eq, hs.left⟩)
-        by_cases hcol : t_next = s_prev
-        · have h1 : t_next ∈ T'.val := hcol ▸ Finset.mem_insert_self _ _
-          have h2 : s_prev ∈ U'.val := hcol ▸ Finset.mem_insert_self _ _
-          have h2' : ¬ (s ∈ U'.val ∧ 0 < s.val ∧ s_prev ∉ U'.val) := fun h => h.right.right h2
-          rw [dite_eq_left ht_T', dite_eq_left hlt, dite_eq_right (not_not.mpr h1),
-            dite_eq_right h2']
-        · have htn_T' : t_next ∉ T'.val :=
-            (mem_proctorSwap_iff ..).not.mpr (not_or.mpr ⟨hcol, fun h => hnot h.right⟩)
-          have hsp_U' : s_prev ∉ U'.val :=
-            (mem_proctorSwap_iff ..).not.mpr
-              (not_or.mpr ⟨Ne.symm hcol, fun h => hs.right.right h.right⟩)
-          have hs_cond : s ∈ U'.val ∧ 0 < s.val ∧ s_prev ∉ U'.val :=
-            ⟨hs_U', hs.right.left, hsp_U'⟩
-          rw [dite_eq_left ht_T', dite_eq_left hlt, dite_eq_left htn_T', dite_eq_left hs_cond]
+    (T : {S : Finset (Fin n) // S.card = k}) : ℚ :=
+  if h₁ : a₁ ∈ T.val ∧ b₁ ∉ T.val then
+    let T' := proctorSwap T a₁ b₁ h₁.left h₁.right
+    if h₂ : a₂ ∈ T'.val ∧ b₂ ∉ T'.val then
+      c * f (proctorSwap T' a₂ b₂ h₂.left h₂.right)
+    else 0
+  else 0
+
+private lemma proctorStepTerm_eq_zero_of_not_second {a₁ b₁ a₂ b₂ : Fin n}
+    (hb₁a₂ : b₁ ≠ a₂) (hb₂a₁ : b₂ ≠ a₁) (c : ℚ)
+    (f : {S : Finset (Fin n) // S.card = k} → ℚ)
+    (T : {S : Finset (Fin n) // S.card = k}) (hnot : ¬ (a₂ ∈ T.val ∧ b₂ ∉ T.val)) :
+    proctorStepTerm a₁ b₁ a₂ b₂ c f T = 0 := by
+  dsimp only [proctorStepTerm]
+  split_ifs with h₁ h₂
+  · exfalso
+    have ha₂ : a₂ ∈ T.val := ((mem_proctorSwap_iff ..).mp h₂.left).resolve_left hb₁a₂.symm |>.right
+    have hb₂ : b₂ ∉ T.val := fun hb =>
+      h₂.right ((mem_proctorSwap_iff ..).mpr (Or.inr ⟨hb₂a₁, hb⟩))
+    exact hnot ⟨ha₂, hb₂⟩
+  · rfl
+  · rfl
+
+private lemma proctorStepTerm_comm {a₁ b₁ a₂ b₂ : Fin n}
+    (ha₁b₁ : a₁ ≠ b₁) (ha₂b₂ : a₂ ≠ b₂) (hb₁a₂ : b₁ ≠ a₂) (hb₂a₁ : b₂ ≠ a₁) (c : ℚ)
+    (f : {S : Finset (Fin n) // S.card = k} → ℚ)
+    (T : {S : Finset (Fin n) // S.card = k}) :
+    proctorStepTerm a₁ b₁ a₂ b₂ c f T = proctorStepTerm a₂ b₂ a₁ b₁ c f T := by
+  by_cases h₁ : a₁ ∈ T.val ∧ b₁ ∉ T.val
+  · by_cases h₂ : a₂ ∈ T.val ∧ b₂ ∉ T.val
+    · dsimp only [proctorStepTerm]
+      rw [dite_eq_left h₁, dite_eq_left h₂]
+      by_cases ha : a₁ = a₂
+      · subst ha
+        have hL : ¬ (a₁ ∈ (proctorSwap T a₁ b₁ h₁.left h₁.right).val ∧
+            b₂ ∉ (proctorSwap T a₁ b₁ h₁.left h₁.right).val) :=
+          fun h => ((mem_proctorSwap_iff ..).mp h.left).elim ha₁b₁ fun h' => h'.left rfl
+        have hR : ¬ (a₁ ∈ (proctorSwap T a₁ b₂ h₂.left h₂.right).val ∧
+            b₁ ∉ (proctorSwap T a₁ b₂ h₂.left h₂.right).val) :=
+          fun h => ((mem_proctorSwap_iff ..).mp h.left).elim ha₂b₂ fun h' => h'.left rfl
+        rw [dite_eq_right hL, dite_eq_right hR]
+      · by_cases hb : b₁ = b₂
+        · subst hb
+          have hL : ¬ (a₂ ∈ (proctorSwap T a₁ b₁ h₁.left h₁.right).val ∧
+              b₁ ∉ (proctorSwap T a₁ b₁ h₁.left h₁.right).val) :=
+            fun h => h.right (Finset.mem_insert_self _ _)
+          have hR : ¬ (a₁ ∈ (proctorSwap T a₂ b₁ h₂.left h₂.right).val ∧
+              b₁ ∉ (proctorSwap T a₂ b₁ h₂.left h₂.right).val) :=
+            fun h => h.right (Finset.mem_insert_self _ _)
+          rw [dite_eq_right hL, dite_eq_right hR]
+        · have h₂' : a₂ ∈ (proctorSwap T a₁ b₁ h₁.left h₁.right).val ∧
+              b₂ ∉ (proctorSwap T a₁ b₁ h₁.left h₁.right).val :=
+            ⟨(mem_proctorSwap_iff ..).mpr (Or.inr ⟨Ne.symm ha, h₂.left⟩),
+              (mem_proctorSwap_iff ..).not.mpr (not_or.mpr ⟨Ne.symm hb, fun h => h₂.right h.right⟩)⟩
+          have h₁' : a₁ ∈ (proctorSwap T a₂ b₂ h₂.left h₂.right).val ∧
+              b₁ ∉ (proctorSwap T a₂ b₂ h₂.left h₂.right).val :=
+            ⟨(mem_proctorSwap_iff ..).mpr (Or.inr ⟨ha, h₁.left⟩),
+              (mem_proctorSwap_iff ..).not.mpr (not_or.mpr ⟨hb, fun h => h₁.right h.right⟩)⟩
+          rw [dite_eq_left h₂', dite_eq_left h₁']
           congr 2
-          exact proctorSwap_comm T s s_prev t t_next hs.left hs.right.right ht hnot
-            (Ne.symm hts_eq) (Ne.symm hcol) ht_T' htn_T' hs_U' hsp_U'
-    · -- `ht_all` is false, so both sides vanish.
-      have hRHS0 : proctorTermFE f T s t = 0 := by
-        dsimp only [proctorTermFE]
-        by_cases ht : t ∈ T.val
-        · by_cases hlt : t.val + 1 < n
-          · by_cases hnot : (⟨t.val + 1, hlt⟩ : Fin n) ∉ T.val
-            · exact absurd ⟨ht, hlt, hnot⟩ ht_all
-            · simp only [ht, hlt, hnot, ↓reduceDIte]
-          · simp only [ht, hlt, ↓reduceDIte]
-        · simp only [ht, ↓reduceDIte]
-      change _ = proctorTermFE f T s t
-      rw [hRHS0]
-      by_cases ht_T' : t ∈ T'.val
-      · have ht_T : t ∈ T.val := by
-          simp only [T', proctorSwap, Finset.mem_insert, Finset.mem_erase] at ht_T'
-          exact (ht_T'.resolve_left hts_prev).right
-        by_cases hlt : t.val + 1 < n
-        · have htn_T : (⟨t.val + 1, hlt⟩ : Fin n) ∈ T.val := by
-            by_contra hnot
-            exact ht_all ⟨ht_T, hlt, hnot⟩
-          have htn_ne_s : (⟨t.val + 1, hlt⟩ : Fin n) ≠ s := fun h => by
-            have hval := congrArg Fin.val h
-            dsimp only at hval
-            omega
-          have htn_T' : (⟨t.val + 1, hlt⟩ : Fin n) ∈ T'.val :=
-            (mem_proctorSwap_iff ..).mpr (Or.inr ⟨htn_ne_s, htn_T⟩)
-          rw [dite_eq_left ht_T', dite_eq_left hlt, dite_eq_right (not_not.mpr htn_T')]
-        · rw [dite_eq_left ht_T', dite_eq_right hlt]
-      · rw [dite_eq_right ht_T']
-  · -- `hs` is false, so both sides vanish.
-    rw [dite_eq_right hs]
-    symm
-    by_cases ht : t ∈ T.val
-    · by_cases hlt : t.val + 1 < n
-      · by_cases hnot : (⟨t.val + 1, hlt⟩ : Fin n) ∉ T.val
-        · rw [dite_eq_left ht, dite_eq_left hlt, dite_eq_left hnot]
-          let U' := proctorSwap T t ⟨t.val + 1, hlt⟩ ht hnot
-          have hnot_s : ¬ (s ∈ U'.val ∧ 0 < s.val ∧
-              (⟨s.val - 1, by omega⟩ : Fin n) ∉ U'.val) := by
-            rintro ⟨hsU, hspos, hspU⟩
-            have hs_ne : s ≠ ⟨t.val + 1, hlt⟩ := fun h => by
-              have hval := congrArg Fin.val h
-              dsimp only at hval
-              omega
-            have hsT : s ∈ T.val := by
-              simp only [U', proctorSwap, Finset.mem_insert, Finset.mem_erase] at hsU
-              exact (hsU.resolve_left hs_ne).right
-            have hsp_ne_t : (⟨s.val - 1, by omega⟩ : Fin n) ≠ t := fun h => by
-              have hval := congrArg Fin.val h
-              dsimp only at hval
-              omega
-            have hspT : (⟨s.val - 1, by omega⟩ : Fin n) ∉ T.val := fun hmem =>
-              hspU (by
-                simp only [U', proctorSwap, Finset.mem_insert, Finset.mem_erase]
-                exact Or.inr ⟨hsp_ne_t, hmem⟩)
-            exact hs ⟨hsT, hspos, hspT⟩
-          rw [dite_eq_right hnot_s]
-        · simp only [ht, hlt, hnot, ↓reduceDIte]
-      · simp only [ht, hlt, ↓reduceDIte]
-    · simp only [ht, ↓reduceDIte]
+          exact proctorSwap_comm T a₁ b₁ a₂ b₂ h₁.left h₁.right h₂.left h₂.right ha hb
+            h₂'.left h₂'.right h₁'.left h₁'.right
+    · rw [proctorStepTerm_eq_zero_of_not_second hb₁a₂ hb₂a₁ c f T h₂, proctorStepTerm,
+        dite_eq_right h₂]
+  · rw [proctorStepTerm, dite_eq_right h₁,
+      proctorStepTerm_eq_zero_of_not_second hb₂a₁ hb₁a₂ c f T h₁]
 
-private lemma proctorDiag_EF_sum (f : {S : Finset (Fin n) // S.card = k} → ℚ)
+private lemma proctorStepTerm_reverse {a b : Fin n} (hab : a ≠ b) (c : ℚ)
+    (f : {S : Finset (Fin n) // S.card = k} → ℚ)
     (T : {S : Finset (Fin n) // S.card = k}) :
-    (∑ s : Fin n, ∑ t : Fin n, if s.val = t.val + 1 then proctorTermEF f T s t else 0) =
-      (∑ s : Fin n,
-        if s ∈ T.val ∧ 0 < s.val ∧ (⟨s.val - 1, by omega⟩ : Fin n) ∉ T.val then
-          ((s.val * (n - s.val) : ℕ) : ℚ) else 0) * f T := by
-  rw [Finset.sum_mul]
-  refine Finset.sum_congr rfl fun s _ => ?_
-  by_cases hs : s ∈ T.val ∧ 0 < s.val ∧ (⟨s.val - 1, by omega⟩ : Fin n) ∉ T.val
-  · rw [ite_eq_left hs]
-    let t₀ : Fin n := ⟨s.val - 1, by omega⟩
-    rw [Finset.sum_eq_single t₀]
-    · have hst0 : s.val = t₀.val + 1 := by
-        dsimp only [t₀]
-        omega
-      rw [ite_eq_left hst0]
-      dsimp only [proctorTermEF]
-      rw [dite_eq_left hs]
-      have ht0_mem : t₀ ∈ (proctorSwap T s t₀ hs.left hs.right.right).val :=
-        Finset.mem_insert_self _ _
-      have hlt0 : t₀.val + 1 < n := by
-        dsimp only [t₀]
-        omega
-      have hidx0 : (⟨t₀.val + 1, hlt0⟩ : Fin n) = s := Fin.ext (Nat.sub_add_cancel hs.right.left)
-      have hs_not : (⟨t₀.val + 1, hlt0⟩ : Fin n) ∉
-          (proctorSwap T s t₀ hs.left hs.right.right).val := by
-        rw [hidx0]
-        simp only [proctorSwap, Finset.mem_insert, Finset.mem_erase, not_or, not_and]
-        exact ⟨fun h => by
-          have hval := congrArg Fin.val h
-          dsimp only [t₀] at hval
-          omega, fun h _ => h rfl⟩
-      rw [dite_eq_left ht0_mem, dite_eq_left hlt0, dite_eq_left hs_not]
-      congr 2
-      exact proctorSwap_cancel T hidx0 hs.left hs.right.right ht0_mem hs_not
-    · intro t _ ht_ne
-      have hne : s.val ≠ t.val + 1 := fun h =>
-        ht_ne (Fin.ext (show t.val = s.val - 1 by omega))
-      exact ite_eq_right hne
-    · intro ht0
-      exact absurd (Finset.mem_univ t₀) ht0
-  · rw [ite_eq_right hs, zero_mul]
-    refine Finset.sum_eq_zero fun t _ => ?_
-    by_cases hst : s.val = t.val + 1
-    · rw [ite_eq_left hst]
-      dsimp only [proctorTermEF]
-      rw [dite_eq_right hs]
-    · exact ite_eq_right hst
+    proctorStepTerm a b b a c f T = if a ∈ T.val ∧ b ∉ T.val then c * f T else 0 := by
+  dsimp only [proctorStepTerm]
+  by_cases h : a ∈ T.val ∧ b ∉ T.val
+  · have h' : b ∈ (proctorSwap T a b h.left h.right).val ∧
+        a ∉ (proctorSwap T a b h.left h.right).val :=
+      ⟨Finset.mem_insert_self _ _,
+        (mem_proctorSwap_iff ..).not.mpr (not_or.mpr ⟨hab, fun h0 => h0.left rfl⟩)⟩
+    rw [dite_eq_left h, dite_eq_left h', ite_eq_left h,
+      proctorSwap_cancel T rfl h.left h.right h'.left h'.right]
+  · rw [dite_eq_right h, ite_eq_right h]
 
-private lemma proctorDiag_FE_sum (f : {S : Finset (Fin n) // S.card = k} → ℚ)
-    (T : {S : Finset (Fin n) // S.card = k}) :
-    (∑ s : Fin n, ∑ t : Fin n, if s.val = t.val + 1 then proctorTermFE f T s t else 0) =
-      (∑ t : Fin n,
-        if t ∈ T.val ∧ ∃ hlt : t.val + 1 < n, (⟨t.val + 1, hlt⟩ : Fin n) ∉ T.val then
-          (((t.val + 1) * (n - (t.val + 1)) : ℕ) : ℚ) else 0) * f T := by
-  rw [Finset.sum_comm, Finset.sum_mul]
-  refine Finset.sum_congr rfl fun t _ => ?_
-  by_cases ht_all : t ∈ T.val ∧ ∃ hlt : t.val + 1 < n, (⟨t.val + 1, hlt⟩ : Fin n) ∉ T.val
-  · rcases ht_all with ⟨ht, hlt, hnot⟩
-    rw [ite_eq_left ⟨ht, hlt, hnot⟩]
-    let s₀ : Fin n := ⟨t.val + 1, hlt⟩
-    rw [Finset.sum_eq_single s₀]
-    · have hst0 : s₀.val = t.val + 1 := rfl
-      rw [ite_eq_left hst0]
-      dsimp only [proctorTermFE]
-      rw [dite_eq_left ht, dite_eq_left hlt, dite_eq_left hnot]
-      have hs0_mem : s₀ ∈ (proctorSwap T t s₀ ht hnot).val := Finset.mem_insert_self _ _
-      have hs0_pos : 0 < s₀.val := Nat.succ_pos _
-      have hidx0 : (⟨s₀.val - 1, by omega⟩ : Fin n) = t := Fin.ext (Nat.add_sub_cancel t.val 1)
-      have ht_not : (⟨s₀.val - 1, by omega⟩ : Fin n) ∉ (proctorSwap T t s₀ ht hnot).val := by
-        rw [hidx0]
-        simp only [proctorSwap, Finset.mem_insert, Finset.mem_erase, not_or, not_and]
-        exact ⟨fun h => by
-          have hval := congrArg Fin.val h
-          dsimp only [s₀] at hval
-          omega, fun h _ => h rfl⟩
-      rw [dite_eq_left ⟨hs0_mem, hs0_pos, ht_not⟩]
-      congr 2
-      exact proctorSwap_cancel T hidx0 ht hnot hs0_mem ht_not
-    · intro s _ hs_ne
-      have hne : s.val ≠ t.val + 1 := fun h => hs_ne (Fin.ext h)
-      exact ite_eq_right hne
-    · intro hs0
-      exact absurd (Finset.mem_univ s₀) hs0
-  · rw [ite_eq_right ht_all, zero_mul]
-    refine Finset.sum_eq_zero fun s _ => ?_
-    by_cases hst : s.val = t.val + 1
-    · rw [ite_eq_left hst]
-      dsimp only [proctorTermFE]
-      by_cases ht : t ∈ T.val
-      · by_cases hlt : t.val + 1 < n
-        · by_cases hnot : (⟨t.val + 1, hlt⟩ : Fin n) ∉ T.val
-          · exact absurd ⟨ht, hlt, hnot⟩ ht_all
-          · simp only [ht, hlt, hnot, ↓reduceDIte]
-        · simp only [ht, hlt, ↓reduceDIte]
-      · simp only [ht, ↓reduceDIte]
-    · exact ite_eq_right hst
-
-/-- Blocked-pair cancellation identity showing the diagonal commutator coefficient equals
+/-- Telescoping identity showing the diagonal commutator coefficient equals
 `2 ∑ r ∈ T, r - k(n - 1)`. -/
 private lemma proctorDiag_diff_eq (T : {S : Finset (Fin n) // S.card = k}) :
-    (∑ s : Fin n,
-      if s ∈ T.val ∧ 0 < s.val ∧ (⟨s.val - 1, by omega⟩ : Fin n) ∉ T.val then
-        ((s.val * (n - s.val) : ℕ) : ℚ) else 0) -
-    (∑ t : Fin n,
-      if t ∈ T.val ∧ ∃ hlt : t.val + 1 < n, (⟨t.val + 1, hlt⟩ : Fin n) ∉ T.val then
-        (((t.val + 1) * (n - (t.val + 1)) : ℕ) : ℚ) else 0) =
+    (∑ r : Fin (n - 1), if edgeHi r ∈ T.val ∧ edgeLo r ∉ T.val then edgeWt n r else 0) -
+    (∑ r : Fin (n - 1), if edgeLo r ∈ T.val ∧ edgeHi r ∉ T.val then edgeWt n r else 0) =
     (((2 * ((∑ r ∈ T.val, r.val : ℕ) : ℤ) - (k : ℤ) * ((n : ℤ) - 1) : ℤ)) : ℚ) := by
-  let B : ℚ := ∑ r : Fin n,
-    if ∃ hlt : r.val + 1 < n, r ∈ T.val ∧ (⟨r.val + 1, hlt⟩ : Fin n) ∈ T.val then
-      (((r.val + 1) * (n - (r.val + 1)) : ℕ) : ℚ) else 0
-  have hsum1 : (∑ s : Fin n,
-      if s ∈ T.val ∧ 0 < s.val ∧ (⟨s.val - 1, by omega⟩ : Fin n) ∉ T.val then
-        ((s.val * (n - s.val) : ℕ) : ℚ) else 0) + B =
-      ∑ s ∈ T.val, ((s.val * (n - s.val) : ℕ) : ℚ) := by
-    have hB_shift : B = ∑ s : Fin n,
-        if s ∈ T.val ∧ 0 < s.val ∧ (⟨s.val - 1, by omega⟩ : Fin n) ∈ T.val then
-          ((s.val * (n - s.val) : ℕ) : ℚ) else 0 := by
-      have h1 : B = ∑ r ∈ Finset.univ.filter (fun r : Fin n =>
-          ∃ hlt : r.val + 1 < n, r ∈ T.val ∧ (⟨r.val + 1, hlt⟩ : Fin n) ∈ T.val),
-            (((r.val + 1) * (n - (r.val + 1)) : ℕ) : ℚ) := by
-        rw [Finset.sum_filter]
-      have h2 : (∑ s : Fin n,
-          if s ∈ T.val ∧ 0 < s.val ∧ (⟨s.val - 1, by omega⟩ : Fin n) ∈ T.val then
-            ((s.val * (n - s.val) : ℕ) : ℚ) else 0) =
-          ∑ s ∈ Finset.univ.filter (fun s : Fin n =>
-            s ∈ T.val ∧ 0 < s.val ∧ (⟨s.val - 1, by omega⟩ : Fin n) ∈ T.val),
-            ((s.val * (n - s.val) : ℕ) : ℚ) := by
-        rw [Finset.sum_filter]
-      rw [h1, h2]
-      refine Finset.sum_bij
-        (fun r hr => ⟨r.val + 1, (Finset.mem_filter.mp hr).right.choose⟩)
-        (fun r hr => by
-          rcases (Finset.mem_filter.mp hr).right with ⟨hlt, hrT, hr1T⟩
-          refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, hr1T, Nat.succ_pos _, ?_⟩
-          have hidx : (⟨r.val + 1 - 1, by omega⟩ : Fin n) = r :=
-            Fin.ext (Nat.add_sub_cancel r.val 1)
-          rwa [hidx])
-        (fun r₁ _ r₂ _ h => Fin.ext (by
-          have hval := congrArg Fin.val h
-          dsimp only at hval
-          omega))
-        (fun s hs => by
-          rcases (Finset.mem_filter.mp hs).right with ⟨hsT, hspos, hspT⟩
-          have hslt : s.val - 1 + 1 < n := by
-            have hsl := s.isLt
-            omega
-          have hidx : (⟨s.val - 1 + 1, hslt⟩ : Fin n) = s := Fin.ext (Nat.sub_add_cancel hspos)
-          refine ⟨⟨s.val - 1, by omega⟩,
-            Finset.mem_filter.mpr ⟨Finset.mem_univ _, hslt, hspT, hidx.symm ▸ hsT⟩,
-            Fin.ext (Nat.sub_add_cancel hspos)⟩)
-        (fun _ _ => rfl)
-    rw [hB_shift, ← Finset.sum_add_distrib]
-    have hTfilt : Finset.univ.filter (fun s : Fin n => s ∈ T.val) = T.val := by
+  have hcancel : ∀ r : Fin (n - 1),
+      (if edgeHi r ∈ T.val ∧ edgeLo r ∉ T.val then edgeWt n r else 0) -
+        (if edgeLo r ∈ T.val ∧ edgeHi r ∉ T.val then edgeWt n r else 0) =
+      (if edgeHi r ∈ T.val then edgeWt n r else 0) -
+        (if edgeLo r ∈ T.val then edgeWt n r else 0) := fun r => by
+    by_cases h1 : edgeHi r ∈ T.val <;> by_cases h2 : edgeLo r ∈ T.val <;> simp [h1, h2]
+  rw [← Finset.sum_sub_distrib, Finset.sum_congr rfl fun r _ => hcancel r, Finset.sum_sub_distrib]
+  cases n with
+  | zero =>
+    have hT0 : T.val = ∅ := Finset.eq_empty_of_isEmpty T.val
+    have hk0 : k = 0 := by rw [← T.property, hT0, Finset.card_empty]
+    simp [hT0, hk0]
+  | succ m =>
+    have hTfilt : Finset.univ.filter (fun s : Fin (m + 1) => s ∈ T.val) = T.val := by
       ext s
       simp
-    conv_rhs => rw [← hTfilt, Finset.sum_filter]
-    refine Finset.sum_congr rfl fun s _ => ?_
-    by_cases hsT : s ∈ T.val
-    · rw [ite_eq_left hsT]
-      by_cases hs0 : 0 < s.val
-      · by_cases hsp : (⟨s.val - 1, by omega⟩ : Fin n) ∈ T.val
-        · simp [hsT, hs0, hsp]
-        · simp [hsT, hs0, hsp]
-      · have hse0 : s.val = 0 := by omega
-        simp [hse0]
-    · simp [hsT]
-  have hsum2 : (∑ t : Fin n,
-      if t ∈ T.val ∧ ∃ hlt : t.val + 1 < n, (⟨t.val + 1, hlt⟩ : Fin n) ∉ T.val then
-        (((t.val + 1) * (n - (t.val + 1)) : ℕ) : ℚ) else 0) + B =
-      ∑ t ∈ T.val, (((t.val + 1) * (n - (t.val + 1)) : ℕ) : ℚ) := by
-    dsimp only [B]
-    rw [← Finset.sum_add_distrib]
-    have hTfilt : Finset.univ.filter (fun t : Fin n => t ∈ T.val) = T.val := by
-      ext t
-      simp
-    conv_rhs => rw [← hTfilt, Finset.sum_filter]
-    refine Finset.sum_congr rfl fun t _ => ?_
-    by_cases htT : t ∈ T.val
-    · rw [ite_eq_left htT]
-      by_cases hlt : t.val + 1 < n
-      · by_cases htn : (⟨t.val + 1, hlt⟩ : Fin n) ∈ T.val
-        · have h1 : ¬ (t ∈ T.val ∧ ∃ h : t.val + 1 < n, (⟨t.val + 1, h⟩ : Fin n) ∉ T.val) :=
-            fun ⟨_, _, hn⟩ => hn htn
-          have h2 : ∃ h : t.val + 1 < n, t ∈ T.val ∧ (⟨t.val + 1, h⟩ : Fin n) ∈ T.val :=
-            ⟨hlt, htT, htn⟩
-          rw [ite_eq_right h1, ite_eq_left h2, zero_add]
-        · have h1 : t ∈ T.val ∧ ∃ h : t.val + 1 < n, (⟨t.val + 1, h⟩ : Fin n) ∉ T.val :=
-            ⟨htT, hlt, htn⟩
-          have h2 : ¬ ∃ h : t.val + 1 < n, t ∈ T.val ∧ (⟨t.val + 1, h⟩ : Fin n) ∈ T.val :=
-            fun ⟨_, _, hm⟩ => htn hm
-          rw [ite_eq_left h1, ite_eq_right h2, add_zero]
-      · have htn_eq : t.val + 1 = n := by omega
-        have h1 : ¬ (t ∈ T.val ∧ ∃ h : t.val + 1 < n, (⟨t.val + 1, h⟩ : Fin n) ∉ T.val) :=
-          fun ⟨_, h, _⟩ => hlt h
-        have h2 : ¬ ∃ h : t.val + 1 < n, t ∈ T.val ∧ (⟨t.val + 1, h⟩ : Fin n) ∈ T.val :=
-          fun ⟨h, _, _⟩ => hlt h
-        rw [ite_eq_right h1, ite_eq_right h2, htn_eq, Nat.sub_self, mul_zero, Nat.cast_zero,
-          add_zero]
-    · have h1 : ¬ (t ∈ T.val ∧ ∃ h : t.val + 1 < n, (⟨t.val + 1, h⟩ : Fin n) ∉ T.val) :=
-        fun ⟨h, _⟩ => htT h
-      have h2 : ¬ ∃ h : t.val + 1 < n, t ∈ T.val ∧ (⟨t.val + 1, h⟩ : Fin n) ∈ T.val :=
-        fun ⟨_, h, _⟩ => htT h
-      rw [ite_eq_right htT, ite_eq_right h1, ite_eq_right h2, add_zero]
-  have hsub_eq : (∑ s : Fin n,
-      if s ∈ T.val ∧ 0 < s.val ∧ (⟨s.val - 1, by omega⟩ : Fin n) ∉ T.val then
-        ((s.val * (n - s.val) : ℕ) : ℚ) else 0) -
-      (∑ t : Fin n,
-        if t ∈ T.val ∧ ∃ hlt : t.val + 1 < n, (⟨t.val + 1, hlt⟩ : Fin n) ∉ T.val then
-          (((t.val + 1) * (n - (t.val + 1)) : ℕ) : ℚ) else 0) =
-      (∑ r ∈ T.val, ((r.val * (n - r.val) : ℕ) : ℚ)) -
-        (∑ r ∈ T.val, (((r.val + 1) * (n - (r.val + 1)) : ℕ) : ℚ)) := by
-    linarith
-  have hterm : ∀ r ∈ T.val,
-      ((r.val * (n - r.val) : ℕ) : ℚ) - (((r.val + 1) * (n - (r.val + 1)) : ℕ) : ℚ) =
-        2 * (r.val : ℚ) - ((n : ℚ) - 1) := fun r _ => by
-    rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_sub (Nat.le_of_lt r.isLt), Nat.cast_sub r.isLt,
-      Nat.cast_add, Nat.cast_one]
-    ring
-  rw [hsub_eq, ← Finset.sum_sub_distrib, Finset.sum_congr rfl hterm]
-  push_cast
-  sum_ring [T.property]
+    have hedgeHi : ∀ r : Fin m, edgeHi (n := m + 1) r = r.succ := fun _ => Fin.ext rfl
+    have hedgeLo : ∀ r : Fin m, edgeLo (n := m + 1) r = r.castSucc := fun _ => Fin.ext rfl
+    have hhi : (∑ r : Fin m, if edgeHi (n := m + 1) r ∈ T.val then edgeWt (m + 1) r else 0) =
+        ∑ s ∈ T.val, ((s.val * (m + 1 - s.val) : ℕ) : ℚ) := by
+      rw [← hTfilt, Finset.sum_filter, Fin.sum_univ_succ]
+      simp [hedgeHi, edgeWt]
+    have hlo : (∑ r : Fin m, if edgeLo (n := m + 1) r ∈ T.val then edgeWt (m + 1) r else 0) =
+        ∑ s ∈ T.val, (((s.val + 1) * (m + 1 - (s.val + 1)) : ℕ) : ℚ) := by
+      rw [← hTfilt, Finset.sum_filter, Fin.sum_univ_castSucc]
+      simp [hedgeLo, edgeWt]
+    change (∑ r : Fin m, if edgeHi (n := m + 1) r ∈ T.val then edgeWt (m + 1) r else 0) -
+      (∑ r : Fin m, if edgeLo (n := m + 1) r ∈ T.val then edgeWt (m + 1) r else 0) = _
+    rw [hhi, hlo, ← Finset.sum_sub_distrib]
+    have hterm : ∀ r ∈ T.val,
+        ((r.val * (m + 1 - r.val) : ℕ) : ℚ) - (((r.val + 1) * (m + 1 - (r.val + 1)) : ℕ) : ℚ) =
+          2 * (r.val : ℚ) - (m : ℚ) := fun r _ => by
+      rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_sub (Nat.le_of_lt r.isLt),
+        Nat.cast_sub r.isLt, Nat.cast_add, Nat.cast_add, Nat.cast_one]
+      ring
+    rw [Finset.sum_congr rfl hterm]
+    push_cast
+    sum_ring [T.property]
+
+private lemma edgeHi_ne_edgeLo {n : ℕ} (r : Fin (n - 1)) :
+    edgeHi (n := n) r ≠ edgeLo r := fun h => by
+  have hval := congrArg Fin.val h
+  dsimp only [edgeHi, edgeLo] at hval
+  omega
+
+private lemma proctorEdgeOp_comp (n k : ℕ)
+    (src₁ dst₁ src₂ dst₂ : Fin (n - 1) → Fin n) (wt₁ wt₂ : Fin (n - 1) → ℚ)
+    (f : {S : Finset (Fin n) // S.card = k} → ℚ)
+    (T : {S : Finset (Fin n) // S.card = k}) :
+    proctorEdgeOp n k src₁ dst₁ wt₁ (proctorEdgeOp n k src₂ dst₂ wt₂ f) T =
+      ∑ i : Fin (n - 1), ∑ j : Fin (n - 1),
+        proctorStepTerm (src₁ i) (dst₁ i) (src₂ j) (dst₂ j) (wt₁ i * wt₂ j) f T := by
+  dsimp only [proctorEdgeOp, LinearMap.coe_mk, AddHom.coe_mk]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  by_cases hi : src₁ i ∈ T.val ∧ dst₁ i ∉ T.val
+  · rw [dite_eq_left hi, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    dsimp only [proctorStepTerm]
+    rw [dite_eq_left hi]
+    split_ifs <;> ring
+  · rw [dite_eq_right hi]
+    symm
+    refine Finset.sum_eq_zero fun j _ => ?_
+    dsimp only [proctorStepTerm]
+    exact dite_eq_right hi
 
 private lemma proctor_comm_E_F (n k : ℕ) :
     (proctorE n k).comp (proctorF n k) - (proctorF n k).comp (proctorE n k) =
@@ -1036,63 +724,40 @@ private lemma proctor_comm_E_F (n k : ℕ) :
   intro f
   ext T
   change proctorE n k (proctorF n k f) T - proctorF n k (proctorE n k f) T = proctorH n k f T
-  -- Expand both double sums in terms of `proctorTermEF` and `proctorTermFE`.
-  have hEF_eq :
-      proctorE n k (proctorF n k f) T = ∑ s : Fin n, ∑ t : Fin n, proctorTermEF f T s t := by
-    dsimp only [proctorE, proctorF, LinearMap.coe_mk, AddHom.coe_mk]
-    refine Finset.sum_congr rfl fun s _ => ?_
-    by_cases hs : s ∈ T.val ∧ 0 < s.val ∧ (⟨s.val - 1, by omega⟩ : Fin n) ∉ T.val
-    · rw [dite_eq_left hs, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun t _ => ?_
-      dsimp only [proctorTermEF]
-      rw [dite_eq_left hs]
-      split_ifs <;> simp
-    · rw [dite_eq_right hs]
-      symm
-      refine Finset.sum_eq_zero fun t _ => ?_
-      dsimp only [proctorTermEF]
-      exact dite_eq_right hs
-  have hFE_eq :
-      proctorF n k (proctorE n k f) T = ∑ s : Fin n, ∑ t : Fin n, proctorTermFE f T s t := by
-    dsimp only [proctorE, proctorF, LinearMap.coe_mk, AddHom.coe_mk]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun t _ => ?_
-    by_cases ht : t ∈ T.val
-    · rw [dite_eq_left ht]
-      by_cases hlt : t.val + 1 < n
-      · rw [dite_eq_left hlt]
-        by_cases hnot : (⟨t.val + 1, hlt⟩ : Fin n) ∉ T.val
-        · rw [dite_eq_left hnot]
-          refine Finset.sum_congr rfl fun s _ => ?_
-          dsimp only [proctorTermFE]
-          rw [dite_eq_left ht, dite_eq_left hlt, dite_eq_left hnot]
-        · rw [dite_eq_right hnot]
-          symm
-          refine Finset.sum_eq_zero fun s _ => ?_
-          dsimp only [proctorTermFE]
-          rw [dite_eq_left ht, dite_eq_left hlt, dite_eq_right hnot]
-      · rw [dite_eq_right hlt]
-        symm
-        refine Finset.sum_eq_zero fun s _ => ?_
-        dsimp only [proctorTermFE]
-        rw [dite_eq_left ht, dite_eq_right hlt]
-    · rw [dite_eq_right ht]
-      symm
-      refine Finset.sum_eq_zero fun s _ => ?_
-      dsimp only [proctorTermFE]
-      rw [dite_eq_right ht]
-  -- Cancel off-diagonal terms and evaluate the diagonal difference via `proctorDiag_diff_eq`.
-  rw [hEF_eq, hFE_eq]
-  have hdiff_sum : (∑ s : Fin n, ∑ t : Fin n, proctorTermEF f T s t) -
-      (∑ s : Fin n, ∑ t : Fin n, proctorTermFE f T s t) =
-      (∑ s : Fin n, ∑ t : Fin n, if s.val = t.val + 1 then proctorTermEF f T s t else 0) -
-        (∑ s : Fin n, ∑ t : Fin n, if s.val = t.val + 1 then proctorTermFE f T s t else 0) := by
-    simp only [← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun s _ => Finset.sum_congr rfl fun t _ => ?_
-    by_cases hst : s.val = t.val + 1
-    · simp [hst]
-    · simp [hst, proctorTermEF_eq_proctorTermFE_of_ne f T hst]
-  rw [hdiff_sum, proctorDiag_EF_sum, proctorDiag_FE_sum, ← sub_mul, proctorDiag_diff_eq]
+  have hEF : proctorE n k (proctorF n k f) T =
+      ∑ r : Fin (n - 1), ∑ q : Fin (n - 1),
+        proctorStepTerm (edgeHi r) (edgeLo r) (edgeLo q) (edgeHi q) (edgeWt n r) f T := by
+    simpa only [proctorE, proctorF, mul_one] using
+      proctorEdgeOp_comp n k edgeHi edgeLo edgeLo edgeHi (edgeWt n) (fun _ => 1) f T
+  have hFE : proctorF n k (proctorE n k f) T =
+      ∑ r : Fin (n - 1), ∑ q : Fin (n - 1),
+        proctorStepTerm (edgeLo q) (edgeHi q) (edgeHi r) (edgeLo r) (edgeWt n r) f T := by
+    rw [proctorE, proctorF, proctorEdgeOp_comp, Finset.sum_comm]
+    simp only [one_mul]
+  rw [hEF, hFE, ← Finset.sum_sub_distrib]
+  have hdiag : ∀ r : Fin (n - 1),
+      (∑ q : Fin (n - 1),
+        proctorStepTerm (edgeHi r) (edgeLo r) (edgeLo q) (edgeHi q) (edgeWt n r) f T) -
+      (∑ q : Fin (n - 1),
+        proctorStepTerm (edgeLo q) (edgeHi q) (edgeHi r) (edgeLo r) (edgeWt n r) f T) =
+      ((if edgeHi r ∈ T.val ∧ edgeLo r ∉ T.val then edgeWt n r else 0) -
+        (if edgeLo r ∈ T.val ∧ edgeHi r ∉ T.val then edgeWt n r else 0)) * f T := by
+    intro r
+    rw [← Finset.sum_sub_distrib, Finset.sum_eq_single r]
+    · rw [proctorStepTerm_reverse (edgeHi_ne_edgeLo r),
+        proctorStepTerm_reverse (edgeHi_ne_edgeLo r).symm]
+      split_ifs <;> ring
+    · intro q _ hqr
+      have h3 : edgeLo (n := n) r ≠ edgeLo q := fun h => hqr (Fin.ext (congrArg Fin.val h).symm)
+      have h4 : edgeHi (n := n) q ≠ edgeHi r := fun h => by
+        have hval := congrArg Fin.val h
+        dsimp only [edgeHi] at hval
+        exact hqr (Fin.ext (by omega))
+      rw [proctorStepTerm_comm (edgeHi_ne_edgeLo r) (edgeHi_ne_edgeLo q).symm h3 h4, sub_self]
+    · intro hr
+      exact absurd (Finset.mem_univ r) hr
+  rw [Finset.sum_congr rfl fun r _ => hdiag r, ← Finset.sum_mul, Finset.sum_sub_distrib,
+    proctorDiag_diff_eq]
   rfl
 
 private def proctorSl2Rep (n k : ℕ) :
