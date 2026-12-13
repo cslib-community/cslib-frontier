@@ -17,9 +17,14 @@ import Mathlib.Tactic.FieldSimp
 # External wire bundles in the port refresh
 
 An external arc carries the old wires in source-port order. The destination accesses that
-same string through the old port bijection. Summing the two families of segment ties
-recovers the old equalities exactly. The change in arc mass gives the factor equal to
-the restored degree in the external energy estimate.
+same string through the old port bijection via `destinationSegment`.
+
+## Main results
+
+* `prod_tie` combines the equality indicators `tie` for a family of segments.
+* `contract_bundle` and `contract_bundles` recover the endpoint equalities after summing
+  over one arc or a family of arcs.
+* `external_energy_le` bounds the increase in quadratic energy by the restored degree.
 -/
 
 @[expose] public section
@@ -28,27 +33,23 @@ namespace Cslib.Circuits.Frontier.PortRefresh
 
 open Finset SixPartyLayout
 
-variable {R : Type*} [CommSemiring R] {n : ℕ} {J : Type} [Fintype J]
+variable {R : Type*} {n : ℕ} {J : Type*} [Fintype J]
 
 /-- Literal equality indicator for two bit strings. -/
-def tie {b : ℕ} (x y : BitString b) : R := if x = y then 1 else 0
+def tie [Zero R] [One R] {b : ℕ} (x y : BitString b) : R := if x = y then 1 else 0
 
 /-- All segment ties pass exactly when the complete fields agree. -/
-theorem prod_tie {I : Type} [Fintype I] (w : I → ℕ)
+theorem prod_tie [CommMonoidWithZero R] {I : Type*} [Fintype I] (w : I → ℕ)
     (x y : (i : I) → BitString (w i)) :
-    (∏ i, tie (R := R) (x i) (y i)) = if x = y then 1 else 0 := by
-  classical
-  by_cases h : x = y
-  · subst y
-    simp [tie]
-  · obtain ⟨i, hi⟩ := not_forall.mp (mt funext h)
-    rw [ite_eq_right h]
-    exact prod_eq_zero (mem_univ i) (ite_eq_right hi)
+    (∏ i, tie (R := R) (x i) (y i)) = if x = y then 1 else 0 :=
+  (Fintype.prod_boole (p := fun i => x i = y i)).trans (if_congr funext_iff.symm rfl rfl)
 
 /-- At the receiving port, use the inverse port permutation to locate the source segment. -/
 def destinationSegment (arrival : Fin n ≃ J) (w : Fin n → ℕ)
     (z : BitString (∑ i, w i)) (j : J) : BitString (w (arrival.symm j)) :=
   sliceFields w z (arrival.symm j)
+
+variable [CommSemiring R]
 
 /-- Contract one external bundle, preserving the source order at both ends. -/
 theorem contract_bundle (arrival : Fin n ≃ J) (w : Fin n → ℕ) (x : (i : Fin n) → BitString (w i))
@@ -57,7 +58,6 @@ theorem contract_bundle (arrival : Fin n ≃ J) (w : Fin n → ℕ) (x : (i : Fi
         (∏ i, tie (R := R) (x i) (sliceFields w z i)) *
         (∏ j, tie (y j) (destinationSegment arrival w z j))) =
       ∏ j, tie (x (arrival.symm j)) (y j) := by
-  classical
   let dst (t : (i : Fin n) → BitString (w i)) := ∏ j, tie (R := R) (y j) (t (arrival.symm j))
   calc
     _ = ∑ t : (i : Fin n) → BitString (w i), (if x = t then 1 else 0) * dst t := by
@@ -71,17 +71,15 @@ theorem contract_bundle (arrival : Fin n ≃ J) (w : Fin n → ℕ) (x : (i : Fi
       intro j _
       simp only [tie, eq_comm]
 
-open scoped Classical in
 /-- Bundles for different external arcs carry independent strings, even if several arcs
 join the same pair of blocks. -/
-theorem contract_bundles {E : Type} [Fintype E] (arrival : E → Fin n ≃ J)
+theorem contract_bundles {E : Type*} [Fintype E] [DecidableEq E] (arrival : E → Fin n ≃ J)
     (w : E → Fin n → ℕ) (x : (e : E) → (i : Fin n) → BitString (w e i))
     (y : (e : E) → (j : J) → BitString (w e ((arrival e).symm j))) :
     (∑ z : (e : E) → BitString (∑ i, w e i), ∏ e,
         (∏ i, tie (R := R) (x e i) (sliceFields (w e) (z e) i)) *
         (∏ j, tie (y e j) (destinationSegment (arrival e) (w e) (z e) j))) =
       ∏ e, ∏ j, tie (x e ((arrival e).symm j)) (y e j) := by
-  classical
   let term (e : E) (z : BitString (∑ i, w e i)) :=
     (∏ i, tie (R := R) (x e i) (sliceFields (w e) z i)) *
       (∏ j, tie (y e j) (destinationSegment (arrival e) (w e) z j))
@@ -90,7 +88,7 @@ theorem contract_bundles {E : Type} [Fintype E] (arrival : E → Fin n ≃ J)
 
 /-- Concatenating all source segments costs at most the restored degree times their
 old energy, for the new arc mass `n * p / d₀`. -/
-theorem external_energy_le {E : Type} [Fintype E] (w : E → Fin n → ℕ)
+theorem external_energy_le {E : Type*} [Fintype E] (w : E → Fin n → ℕ)
     {p : ℝ} (hp : 0 < p) (hn : 0 < n) {d₀ : ℕ} (hd : 0 < d₀) :
     (∑ e, ((∑ i, w e i : ℕ) : ℝ) ^ 2 / (n * p / d₀)) ≤
       d₀ * (∑ e, ∑ i, (w e i : ℝ) ^ 2 / p) := by
