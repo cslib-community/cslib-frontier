@@ -7,11 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
+import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 public import CslibFrontier.Foundations.BooleanAnalysis.KahnKalaiLinial
 public import Mathlib.Logic.Function.DependsOn
 import CslibFrontier.Foundations.BooleanAnalysis.Concentration
-import CslibFrontier.Foundations.BooleanAnalysis.Fibers
 import CslibFrontier.Foundations.BooleanAnalysis.HammingFourier
 import CslibFrontier.Foundations.BooleanAnalysis.Variance
 import CslibFrontier.Foundations.Data.Finset.Markov
