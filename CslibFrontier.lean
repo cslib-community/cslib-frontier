@@ -691,6 +691,7 @@ public import CslibFrontier.Computability.WordRAM.AddressSpace.BridgeRand
 public import CslibFrontier.Foundations.Combinatorics.StirlingBellTouchardBernoulliAndVonStaudtClausen
 public import CslibFrontier.Computability.Complexity.Fagin.Small
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.ThreeEncoding
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BaseDigits
 public import CslibFrontier.Languages.Probabilistic.QueryCount.Uniform
 public import CslibFrontier.Computability.Probabilistic.Presample
 public import CslibFrontier.MachineLearning.PACLearning.MDL

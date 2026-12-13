@@ -17,12 +17,13 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBoun
 import CslibFrontier.Computability.Circuit.Arithmetic.CircuitLowerBound
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BaseDigits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Nat.AffineBound
+import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
@@ -39,7 +40,7 @@ bounds:
    via `δ` vector-matrix multiplications on each Reed–Solomon design block
    `ConstantDepthHittingSet.block t n i` (using `Cslib.bertrandPrime` and explicit base-`q`
    digit coefficients). Enumerating grid seeds in `{0, …, n ^ c * δ} ^ (m * q)` via little-endian
-   base-`(n ^ c * δ + 1)` digit expansion (`baseDigits`, `constantDepthSeed`) produces a
+   base-`(n ^ c * δ + 1)` digit expansion (`Cslib.Radix.baseDigits`) produces a
    computable list `constantDepthHittingList c t n : List (List ℕ)` of natural-number points whose
    coordinatewise cast into **every** field `K` coincides exactly with
    `constantDepthHittingSet K c t n` (`mem_constantDepthHittingSet_iff`).
@@ -67,24 +68,19 @@ registration remain open under #891.
 
 * `Cslib.Circuits.Arithmetic.encNatPointList`: framed binary encoding of lists of natural-number
   points.
-* `Cslib.Circuits.Arithmetic.baseDigits`: little-endian length-`L` base-`B` digit expansion.
 * `Cslib.Circuits.Arithmetic.evalIMMNat`: natural-number `IMM_{ν, δ}` evaluation by vector-matrix
   multiplication.
 * `Cslib.Circuits.Arithmetic.evalConstantDepthPoint`: single-seed point generator.
-* `Cslib.Circuits.Arithmetic.constantDepthSeed`,
-  `Cslib.Circuits.Arithmetic.constantDepthHittingList`: indexed grid seed and full hitting-set
-  enumeration.
+* `Cslib.Circuits.Arithmetic.constantDepthHittingList`: full hitting-set enumeration.
 
 ## Main results
 
 * `Cslib.Circuits.Arithmetic.evalIMMNat_eq_eval_immFormula`: `evalIMMNat` agrees with
   `immFormula` over every commutative semiring.
 * `Cslib.Circuits.Arithmetic.evalConstantDepthPoint_getD_cast`: `evalConstantDepthPoint` agrees
-  with `nwGenerator` on `ConstantDepthHittingSet.block` over every field.
+  with `nwGenerator` on `ConstantDepthHittingSet.block` over every commutative semiring.
 * `Cslib.Circuits.Arithmetic.mem_constantDepthHittingSet_iff`: `constantDepthHittingList c t n`
   casts to `constantDepthHittingSet K c t n` over every field `K`.
-* `Cslib.Circuits.Arithmetic.computableInPolyTime_baseDigits`: polynomial-time base-`B` digit
-  expansion.
 * `Cslib.Circuits.Arithmetic.computableInPolyTime_evalConstantDepthPoint`: polynomial-time
   per-seed point generation.
 * `Cslib.Circuits.Arithmetic.computableInO_constantDepthHittingList`,
@@ -105,74 +101,12 @@ public section
 
 namespace Cslib.Circuits.Arithmetic
 
-open Filter Finset MvPolynomial Turing.MultiTapeTM ConstantDepthHittingSet
+open Filter Finset MvPolynomial Turing.MultiTapeTM ConstantDepthHittingSet Cslib.Radix
 
 /-- Framed list of natural-number hitting points, each encoded as a framed list of binary
 naturals (`Turing.MultiTapeTM.encNat`). -/
 abbrev encNatPointList : List (List ℕ) ↪ List Bool :=
   encList (encList encNat)
-
-/-! ### Base-`B` digit expansion for grid seeds -/
-
-/-- Little-endian base-`B` digit expansion of `idx` of exact length `L`: entry `r < L` is
-`(idx / B ^ r) % B`. -/
-def baseDigits (B L idx : ℕ) : List ℕ :=
-  ((List.range L).foldl (fun (p : ℕ × List ℕ) _ => (p.1 / B, p.2 ++ [p.1 % B])) (idx, [])).2
-
-private theorem baseDigits_foldl_spec (B idx : ℕ) :
-    ∀ k : ℕ,
-      let p := (List.range k).foldl (fun (p : ℕ × List ℕ) _ => (p.1 / B, p.2 ++ [p.1 % B]))
-        (idx, [])
-      p.1 = idx / B ^ k ∧ p.2.length = k ∧ ∀ r < k, p.2.getD r 0 = (idx / B ^ r) % B
-  | 0 => by simp
-  | k + 1 => by
-    obtain ⟨hq, hlen, hget⟩ := baseDigits_foldl_spec B idx k
-    simp only [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    set p := (List.range k).foldl (fun (p : ℕ × List ℕ) _ => (p.1 / B, p.2 ++ [p.1 % B])) (idx, [])
-    refine ⟨?_, by simp [hlen], fun r hr => ?_⟩
-    · rw [hq, Nat.div_div_eq_div_mul, ← pow_succ]
-    · by_cases hrk : r < k
-      · rw [List.getD_append _ _ _ _ (by omega)]
-        exact hget r hrk
-      · have hreq : r = k := by omega
-        subst hreq
-        rw [List.getD_append_right _ _ _ _ (by omega), hlen, Nat.sub_self, List.getD_cons_zero, hq]
-
-/-- `baseDigits B L idx` has length `L`. -/
-@[simp] theorem baseDigits_length (B L idx : ℕ) : (baseDigits B L idx).length = L :=
-  (baseDigits_foldl_spec B idx L).2.1
-
-/-- Entry `r < L` of `baseDigits B L idx` is `(idx / B ^ r) % B`. -/
-theorem getD_baseDigits {B L idx r : ℕ} (hr : r < L) :
-    (baseDigits B L idx).getD r 0 = (idx / B ^ r) % B :=
-  (baseDigits_foldl_spec B idx L).2.2 r hr
-
-/-- Every entry of `baseDigits B L idx` is strictly less than `B` when `0 < B`. -/
-theorem getD_baseDigits_lt {B L idx r : ℕ} (hB : 0 < B) (hr : r < L) :
-    (baseDigits B L idx).getD r 0 < B := by
-  rw [getD_baseDigits hr]
-  exact Nat.mod_lt _ hB
-
-/-- Every function `z : Fin L → ℕ` bounded by `< B` arises from `baseDigits B L idx` for some
-`idx < B ^ L`. -/
-theorem exists_baseDigits_eq {B : ℕ} (hB : 0 < B) :
-    ∀ {L : ℕ} (z : Fin L → ℕ), (∀ r, z r < B) →
-      ∃ idx < B ^ L, ∀ r : Fin L, (baseDigits B L idx).getD r.val 0 = z r
-  | 0, _, _ => ⟨0, by simp, fun r => r.elim0⟩
-  | L + 1, z, hz => by
-    obtain ⟨q, hq, hq_eq⟩ := exists_baseDigits_eq hB (fun r : Fin L => z r.succ)
-      fun r => hz r.succ
-    refine ⟨z 0 + B * q, ?_, fun r => ?_⟩
-    · calc z 0 + B * q < B + B * q := Nat.add_lt_add_right (hz 0) _
-        _ = B * (q + 1) := by ring
-        _ ≤ B * B ^ L := Nat.mul_le_mul_left B hq
-        _ = B ^ (L + 1) := (pow_succ' B L).symm
-    · rw [getD_baseDigits r.isLt]
-      refine Fin.cases ?_ (fun r' => ?_) r
-      · simp [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (hz 0)]
-      · rw [Fin.val_succ, pow_succ', ← Nat.div_div_eq_div_mul,
-          Nat.add_mul_div_left _ _ hB, Nat.div_eq_of_lt (hz 0), Nat.zero_add]
-        simpa only [getD_baseDigits r'.isLt] using hq_eq r'
 
 /-! ### Vector-matrix evaluation of `IMM_{ν, δ}` -/
 
@@ -286,7 +220,7 @@ def evalConstantDepthPoint (t n : ℕ) (seed : List ℕ) : List ℕ :=
   (List.range n).map fun i => evalIMMNat (dim t n) (depth t n) (blockEntries t n i seed)
 
 /-- The `idx`-th grid seed in `{0, …, n ^ c * δ} ^ (m * q)`. -/
-def constantDepthSeed (c t n idx : ℕ) : List ℕ :=
+private def constantDepthSeed (c t n idx : ℕ) : List ℕ :=
   baseDigits (n ^ c * depth t n + 1) (numVars t n * prime t n) idx
 
 /-- Full computable hitting-set list for `constantDepthHittingSet`: enumerates every grid seed
@@ -300,9 +234,10 @@ def constantDepthHittingList (c t n : ℕ) : List (List ℕ) :=
     (evalConstantDepthPoint t n seed).length = n := by
   simp [evalConstantDepthPoint]
 
-/-- Coordinate `i < n` of `evalConstantDepthPoint t n seed`, cast into any field `K`, equals
-the `i`-th coordinate of the Nisan–Wigderson generator evaluated at the corresponding seed. -/
-theorem evalConstantDepthPoint_getD_cast (K : Type*) [Field K] (t n : ℕ) (seed : List ℕ)
+/-- Coordinate `i < n` of `evalConstantDepthPoint t n seed`, cast into any commutative semiring
+`K`, equals the `i`-th coordinate of the Nisan–Wigderson generator evaluated at the corresponding
+seed. -/
+theorem evalConstantDepthPoint_getD_cast (K : Type*) [CommSemiring K] (t n : ℕ) (seed : List ℕ)
     (i : Fin n) :
     (((evalConstantDepthPoint t n seed).getD i.val 0 : ℕ) : K) =
       MvPolynomial.eval
@@ -339,7 +274,7 @@ theorem mem_constantDepthHittingSet_iff (K : Type*) [Field K] (c t n : ℕ) (x :
     let zFlat : Fin (m * q) → ℕ := fun r =>
       let ab := finProdFinEquiv.symm r
       k (ab.1, (ab.2.val : ZMod q))
-    obtain ⟨idx, hidx, hdig⟩ := exists_baseDigits_eq (B := D + 1) (Nat.succ_pos D) zFlat fun r =>
+    obtain ⟨idx, hidx, hdig⟩ := exists_baseDigits_eq (B := D + 1) zFlat fun r =>
       Nat.lt_succ_of_le (hk_le _)
     refine ⟨evalConstantDepthPoint t n (constantDepthSeed c t n idx),
       List.mem_map.2 ⟨idx, List.mem_range.2 hidx, rfl⟩, fun i => ?_⟩
@@ -414,14 +349,15 @@ open ComputableInPolyTime
 
 attribute [local fun_prop] binary_mod'
 
+@[local fun_prop]
 private theorem computableInPolyTime_dim (t : ℕ) :
     ComputableInPolyTime (dim t) encUnary encUnary := by
   have hpow : ComputableInPolyTime (fun n : ℕ => 2 ^ (Nat.log 2 n / (8 * t)))
-      encUnary encNat :=
-    binary_two_pow.comp ((unary_div_const (8 * t)).comp unary_log_two)
+      encUnary encNat := by
+    polytime
   have hmin : ComputableInPolyTime (fun n : ℕ => min (n + 1) (2 ^ (Nat.log 2 n / (8 * t))))
-      encUnary encUnary :=
-    binary_min_unary' (by polytime) hpow
+      encUnary encUnary := by
+    polytime
   refine hmin.of_enc_eq fun n => congrArg encUnary ?_
   have hle : dim t n ≤ n + 1 := by
     rcases Nat.eq_zero_or_pos n with rfl | hn
@@ -432,117 +368,50 @@ private theorem computableInPolyTime_dim (t : ℕ) :
         _ ≤ n + 1 := Nat.le_succ n
   exact (Nat.min_eq_right hle).symm
 
+@[local fun_prop]
 private theorem computableInPolyTime_depth (t : ℕ) :
-    ComputableInPolyTime (depth t) encUnary encUnary :=
-  unary_log_two.comp (unary_log_two.comp (computableInPolyTime_dim t))
+    ComputableInPolyTime (depth t) encUnary encUnary := by
+  unfold depth; polytime
 
+@[local fun_prop]
 private theorem computableInPolyTime_numVars (t : ℕ) :
-    ComputableInPolyTime (numVars t) encUnary encUnary :=
-  unary_mul' (computableInPolyTime_depth t)
-    (unary_mul' (computableInPolyTime_dim t) (computableInPolyTime_dim t))
+    ComputableInPolyTime (numVars t) encUnary encUnary := by
+  unfold numVars; polytime
 
+@[local fun_prop]
 private theorem computableInPolyTime_prime (t : ℕ) :
-    ComputableInPolyTime (prime t) encUnary encUnary :=
-  unary_bertrandPrime (B := fun n => max (numVars t n) 2)
-    (unary_max.comp ((computableInPolyTime_numVars t).prod (const 2)))
+    ComputableInPolyTime (prime t) encUnary encUnary := by
+  change ComputableInPolyTime (fun n => Cslib.bertrandPrime (max (numVars t n) 2)) encUnary encUnary
+  polytime
 
-/-- Computing little-endian base-`B` digits `baseDigits B L idx` runs in polynomial time in
-binary `B`, unary `L`, and binary `idx`. -/
-theorem computableInPolyTime_baseDigits :
-    ComputableInPolyTime (fun q : (ℕ × ℕ) × ℕ => baseDigits q.1.1 q.1.2 q.2)
-      (encProd (encProd encNat encUnary) encNat) (encList encNat) := by
-  let encIn := encProd (encProd encNat encUnary) encNat
-  let encSt := encProd encNat (encList encNat)
-  have hstep : ComputableInPolyTime
-      (fun p : (ℕ × (ℕ × List ℕ)) × ℕ => (p.1.2.1 / p.1.1, p.1.2.2 ++ [p.1.2.1 % p.1.1]))
-      (encProd (encProd encNat encSt) encUnary) encSt := by
-    polytime
-  have hfold := (foldlWith_spec (encIn := encIn) (encA := encUnary) (encB := encSt)
-    (encL := encList encUnary) (encP := encNat)
-    (par := fun q => q.1.1) (list := fun q => List.range q.1.2)
-    (init := fun q => (q.2, ([] : List ℕ)))
-    (step := fun B st _ => (st.1 / B, st.2 ++ [st.1 % B]))
-    (by polytime) (by polytime) (by polytime) hstep
-    (invariant := fun q consumed st =>
-      st.1 ≤ q.2 ∧ st.2.length = consumed.length ∧ ∀ a ∈ st.2, a ≤ q.2)
-    (fun _ => ⟨le_rfl, rfl, by simp⟩)
-    (fun q consumed st _ _ hinv => by
-      refine ⟨(Nat.div_le_self _ _).trans hinv.1, by simp [hinv.2.1], fun a ha => ?_⟩
-      simp only [List.mem_append, List.mem_singleton] at ha
-      rcases ha with ha | rfl
-      · exact hinv.2.2 a ha
-      · exact (Nat.mod_le _ _).trans hinv.1)
-    (size := fun q => 2 * (encNat q.2).length + 1 + q.1.2 * (2 * (encNat q.2).length + 1))
-    (by growth_poly)
-    (fun q consumed st hpre hinv => by
-      have hlen : st.2.length ≤ q.1.2 := by
-        rw [hinv.2.1]
-        simpa only [List.length_range] using hpre.length_le
-      have h1 : (encNat st.1).length ≤ (encNat q.2).length := length_encNat_mono hinv.1
-      have h2 : (encList encNat st.2).length ≤ q.1.2 * (2 * (encNat q.2).length + 1) :=
-        length_encList_le_mul encNat hlen fun a ha => length_encNat_mono (hinv.2.2 a ha)
-      rw [length_encProd]
-      omega)).1
-  exact hfold.snd'
+@[local fun_prop]
+private theorem computableInPolyTime_coeffNat {α : Type} {enc : α ↪ List Bool} (t : ℕ)
+    {n i j : α → ℕ} (hn : ComputableInPolyTime n enc encUnary)
+    (hi : ComputableInPolyTime i enc encUnary) (hj : ComputableInPolyTime j enc encUnary) :
+    ComputableInPolyTime (fun a => coeffNat t (n a) (i a) (j a)) enc encNat := by
+  unfold coeffNat; polytime
 
-private theorem computableInPolyTime_coeffNat (t : ℕ) :
-    ComputableInPolyTime (fun q : (ℕ × ℕ) × ℕ => coeffNat t q.1.1 q.1.2 q.2)
-      (encProd (encProd encUnary encUnary) encUnary) encNat := by
-  let encIn := encProd (encProd encUnary encUnary) encUnary
-  have h1 : ComputableInPolyTime (fun q : (ℕ × ℕ) × ℕ => q.1.2) encIn encNat :=
-    unary_to_binary.comp (fst (encProd encUnary encUnary) encUnary).snd'
-  have h2 : ComputableInPolyTime (fun q : (ℕ × ℕ) × ℕ => prime t q.1.1) encIn encNat :=
-    unary_to_binary.comp ((computableInPolyTime_prime t).comp
-      (fst (encProd encUnary encUnary) encUnary).fst')
-  have hpow : ComputableInPolyTime (fun q : (ℕ × ℕ) × ℕ => prime t q.1.1 ^ q.2) encIn encNat :=
-    binary_pow' h2 (snd (encProd encUnary encUnary) encUnary)
-  exact binary_mod' (binary_div' h1 hpow) h2
-
-private theorem computableInPolyTime_blockY (t : ℕ) :
-    ComputableInPolyTime (fun q : (ℕ × ℕ) × ℕ => blockY t q.1.1 q.1.2 q.2)
-      (encProd (encProd encUnary encUnary) encUnary) encNat := by
-  have hcoeff := computableInPolyTime_coeffNat t
-  let encIn := encProd (encProd encUnary encUnary) encUnary
+@[local fun_prop]
+private theorem computableInPolyTime_blockY {α : Type} {enc : α ↪ List Bool} (t : ℕ)
+    {n i x : α → ℕ} (hn : ComputableInPolyTime n enc encUnary)
+    (hi : ComputableInPolyTime i enc encUnary) (hx : ComputableInPolyTime x enc encUnary) :
+    ComputableInPolyTime (fun a => blockY t (n a) (i a) (x a)) enc encNat := by
+  unfold blockY
   have hterms : ComputableInPolyTime
-      (fun q : (ℕ × ℕ) × ℕ =>
-        (List.range (8 * t + 2)).map fun j => coeffNat t q.1.1 q.1.2 j * q.2 ^ j)
-      encIn (encList encNat) := by
-    refine mapWithInput (encA := encUnary) (const (List.range (8 * t + 2))) ?_
-    have hc : ComputableInPolyTime
-        (fun p : ((ℕ × ℕ) × ℕ) × ℕ => coeffNat t p.1.1.1 p.1.1.2 p.2)
-        (encProd encIn encUnary) encNat :=
-      hcoeff.comp ((fst encIn encUnary).fst'.prod (snd encIn encUnary))
-    have hx : ComputableInPolyTime (fun p : ((ℕ × ℕ) × ℕ) × ℕ => p.1.2 ^ p.2)
-        (encProd encIn encUnary) encNat :=
-      binary_pow' (unary_to_binary.comp (fst encIn encUnary).snd') (snd encIn encUnary)
-    exact binary_mul' hc hx
-  have hq : ComputableInPolyTime (fun q : (ℕ × ℕ) × ℕ => prime t q.1.1) encIn encNat :=
-    unary_to_binary.comp ((computableInPolyTime_prime t).comp
-      (fst (encProd encUnary encUnary) encUnary).fst')
-  exact binary_mod' (binary_sum.comp hterms) hq
+      (fun a => (List.range (8 * t + 2)).map fun j => coeffNat t (n a) (i a) j * x a ^ j)
+      enc (encList encNat) := by
+    polytime
+  polytime
 
-private theorem computableInPolyTime_blockEntries (t : ℕ) :
-    ComputableInPolyTime (fun q : (ℕ × List ℕ) × ℕ => blockEntries t q.1.1 q.2 q.1.2)
-      (encProd (encProd encUnary (encList encNat)) encUnary) (encList encNat) := by
-  let encIn := encProd (encProd encUnary (encList encNat)) encUnary
+@[local fun_prop]
+private theorem computableInPolyTime_blockEntries {α : Type} {enc : α ↪ List Bool} (t : ℕ)
+    {n i : α → ℕ} {seed : α → List ℕ}
+    (hn : ComputableInPolyTime n enc encUnary) (hi : ComputableInPolyTime i enc encUnary)
+    (hseed : ComputableInPolyTime seed enc (encList encNat)) :
+    ComputableInPolyTime (fun a => blockEntries t (n a) (i a) (seed a)) enc (encList encNat) := by
   unfold blockEntries
-  refine mapWithInput (encA := encUnary)
-    (range.comp ((computableInPolyTime_numVars t).comp
-      (fst (encProd encUnary (encList encNat)) encUnary).fst')) ?_
-  have hidx : ComputableInPolyTime
-      (fun p : ((ℕ × List ℕ) × ℕ) × ℕ => p.2 * prime t p.1.1.1 + blockY t p.1.1.1 p.1.2 p.2)
-      (encProd encIn encUnary) encNat := by
-    have hv : ComputableInPolyTime (fun p : ((ℕ × List ℕ) × ℕ) × ℕ => p.2 * prime t p.1.1.1)
-        (encProd encIn encUnary) encNat :=
-      unary_to_binary.comp (unary_mul' (snd encIn encUnary)
-        ((computableInPolyTime_prime t).comp (fst encIn encUnary).fst'.fst'))
-    have hy : ComputableInPolyTime
-        (fun p : ((ℕ × List ℕ) × ℕ) × ℕ => blockY t p.1.1.1 p.1.2 p.2)
-        (encProd encIn encUnary) encNat :=
-      (computableInPolyTime_blockY t).comp
-        (((fst encIn encUnary).fst'.fst'.prod (fst encIn encUnary).snd').prod (snd encIn encUnary))
-    exact binary_add' hv hy
-  exact listGetD_binary 0 (encL := encList encNat) (fst encIn encUnary).fst'.snd' hidx
+  refine mapWithInput (encA := encUnary) (by polytime) ?_
+  exact listGetD_binary 0 (encL := encList encNat) (by polytime) (by polytime)
 
 private theorem immRowStep_entry_bound {ν B k : ℕ} {entries v : List ℕ}
     (hent : ∀ e ∈ entries, e < 2 ^ B) {M : ℕ} (hv : ∀ a ∈ v, a ≤ M)
@@ -576,33 +445,17 @@ private theorem computableInPolyTime_immRowStep :
       (fun p : ((ℕ × List ℕ) × List ℕ) × ℕ => immRowStep p.1.1.1 p.1.1.2 p.1.2 p.2)
       (encProd (encProd (encProd encUnary (encList encNat)) (encList encNat)) encUnary)
       (encList encNat) := by
-  let encPar := encProd encUnary (encList encNat)
-  let enc0 := encProd (encProd encPar (encList encNat)) encUnary
-  let enc1 := encProd enc0 encUnary
-  let enc2 := encProd enc1 encUnary
+  let enc2 := encProd (encProd (encProd (encProd (encProd encUnary (encList encNat))
+    (encList encNat)) encUnary) encUnary) encUnary
   unfold immRowStep
-  refine mapWithInput (encA := encUnary)
-    (range.comp (fst (encProd encPar (encList encNat)) encUnary).fst'.fst') ?_
-  refine binary_sum.comp (mapWithInput (encA := encUnary)
-    (range.comp (fst enc0 encUnary).fst'.fst'.fst') ?_)
-  have hv := listGetDWithInput (encIn := enc2) (encA := encNat)
-    (fst enc1 encUnary).fst'.fst'.snd' (snd enc1 encUnary) 0
-  have hν : ComputableInPolyTime (fun r : (((((ℕ × List ℕ) × List ℕ) × ℕ) × ℕ) × ℕ) =>
-      r.1.1.1.1.1) enc2 encUnary := (fst enc1 encUnary).fst'.fst'.fst'.fst'
-  have hk : ComputableInPolyTime (fun r : (((((ℕ × List ℕ) × List ℕ) × ℕ) × ℕ) × ℕ) =>
-      r.1.1.2) enc2 encUnary := (fst enc1 encUnary).fst'.snd'
-  have hb : ComputableInPolyTime (fun r : (((((ℕ × List ℕ) × List ℕ) × ℕ) × ℕ) × ℕ) =>
-      r.1.2) enc2 encUnary := (fst enc1 encUnary).snd'
-  have ha : ComputableInPolyTime (fun r : (((((ℕ × List ℕ) × List ℕ) × ℕ) × ℕ) × ℕ) =>
-      r.2) enc2 encUnary := snd enc1 encUnary
-  have hidx : ComputableInPolyTime
+  refine mapWithInput (encA := encUnary) (by polytime) ?_
+  refine binary_sum.comp (mapWithInput (encA := encUnary) (by polytime) ?_)
+  have _ : ComputableInPolyTime
       (fun r : (((((ℕ × List ℕ) × List ℕ) × ℕ) × ℕ) × ℕ) =>
-        r.1.1.2 * (r.1.1.1.1.1 * r.1.1.1.1.1) + r.2 * r.1.1.1.1.1 + r.1.2) enc2 encNat :=
-    unary_to_binary.comp
-      (unary_add' (unary_add' (unary_mul' hk (unary_mul' hν hν)) (unary_mul' ha hν)) hb)
-  have he := listGetD_binary 0 (encA := encNat) (encL := encList encNat)
-    (fst enc1 encUnary).fst'.fst'.fst'.snd' hidx
-  exact binary_mul' hv he
+        r.1.1.1.1.2.getD (r.1.1.2 * (r.1.1.1.1.1 * r.1.1.1.1.1) + r.2 * r.1.1.1.1.1 + r.1.2) 0)
+      enc2 encNat :=
+    listGetD_binary 0 (encA := encNat) (encL := encList encNat) (by polytime) (by polytime)
+  polytime
 
 private theorem length_encList_imm_bound {ν δ lenE m : ℕ} {v : List ℕ}
     (hlenv : v.length = ν) (hm : m ≤ δ)
@@ -619,27 +472,20 @@ private theorem length_encList_imm_bound {ν δ lenE m : ℕ} {v : List ℕ}
       exact Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right _ hm)
   exact (hv x hx).trans_lt (hpow.trans_lt (Nat.pow_lt_pow_right one_lt_two (by omega)))
 
-private theorem computableInPolyTime_evalIMMNat :
-    ComputableInPolyTime (fun q : (ℕ × ℕ) × List ℕ => evalIMMNat q.1.1 q.1.2 q.2)
-      (encProd (encProd encUnary encUnary) (encList encNat)) encNat := by
+@[local fun_prop]
+private theorem computableInPolyTime_evalIMMNat {α : Type} {enc : α ↪ List Bool}
+    {ν δ : α → ℕ} {entries : α → List ℕ}
+    (hν : ComputableInPolyTime ν enc encUnary) (hδ : ComputableInPolyTime δ enc encUnary)
+    (hent : ComputableInPolyTime entries enc (encList encNat)) :
+    ComputableInPolyTime (fun a => evalIMMNat (ν a) (δ a) (entries a)) enc encNat := by
   let encIn := encProd (encProd encUnary encUnary) (encList encNat)
   let encPar := encProd encUnary (encList encNat)
-  have hinit : ComputableInPolyTime
-      (fun q : (ℕ × ℕ) × List ℕ => (List.range q.1.1).map fun a => if a = 0 then 1 else 0)
-      encIn (encList encNat) := by
-    refine mapWithInput (encA := encUnary)
-      (range.comp (fst (encProd encUnary encUnary) (encList encNat)).fst') ?_
-    exact ((unary_beq (snd encIn encUnary) (const 0)).ite' (const (encOut := encNat) 1)
-      (const (encOut := encNat) 0)).of_enc_eq fun p => by
-      by_cases h : p.2 = 0 <;> simp [h]
   have hfold := (foldlWith_spec (encIn := encIn) (encA := encUnary) (encB := encList encNat)
     (encL := encList encUnary) (encP := encPar)
     (par := fun q => (q.1.1, q.2)) (list := fun q => List.range q.1.2)
     (init := fun q => (List.range q.1.1).map fun a => if a = 0 then 1 else 0)
     (step := fun par v k => immRowStep par.1 par.2 v k)
-    ((fst (encProd encUnary encUnary) (encList encNat)).fst'.prod (snd _ _))
-    (range.comp (fst (encProd encUnary encUnary) (encList encNat)).snd')
-    hinit computableInPolyTime_immRowStep
+    (by polytime) (by polytime) (by polytime) computableInPolyTime_immRowStep
     (invariant := fun q consumed v =>
       v.length = q.1.1 ∧
         ∀ x ∈ v, x ≤ (max q.1.1 1 * 2 ^ (encList encNat q.2).length) ^ consumed.length)
@@ -648,7 +494,7 @@ private theorem computableInPolyTime_evalIMMNat :
       simp only [List.length_nil, pow_zero]
       split_ifs <;> omega⟩)
     (fun q consumed v k _ hinv => by
-      have hent : ∀ e ∈ q.2, e < 2 ^ (encList encNat q.2).length := fun e he =>
+      have hent' : ∀ e ∈ q.2, e < 2 ^ (encList encNat q.2).length := fun e he =>
         (Nat.lt_size_self e).trans_le (Nat.pow_le_pow_right two_pos (by
           have h := SizedListEncoding.length_elem_le (encA := encNat) (encL := encList encNat)
             q.2 e he
@@ -656,7 +502,7 @@ private theorem computableInPolyTime_evalIMMNat :
       refine ⟨by simp [immRowStep], fun x hx => ?_⟩
       simp only [List.length_append, List.length_singleton, pow_succ]
       calc x ≤ q.1.1 * ((max q.1.1 1 * 2 ^ (encList encNat q.2).length) ^ consumed.length *
-              2 ^ (encList encNat q.2).length) := immRowStep_entry_bound hent hinv.2 hx
+              2 ^ (encList encNat q.2).length) := immRowStep_entry_bound hent' hinv.2 hx
         _ ≤ max q.1.1 1 * ((max q.1.1 1 * 2 ^ (encList encNat q.2).length) ^ consumed.length *
               2 ^ (encList encNat q.2).length) := by gcongr; exact le_max_left _ _
         _ = (max q.1.1 1 * 2 ^ (encList encNat q.2).length) ^ consumed.length *
@@ -667,23 +513,16 @@ private theorem computableInPolyTime_evalIMMNat :
     (fun q consumed v hpre hinv =>
       length_encList_imm_bound hinv.1 (by simpa only [List.length_range] using hpre.length_le)
         hinv.2)).1
-  exact listGetDWithInput (encA := encNat) hfold (const 0) 0
+  exact (listGetDWithInput (encA := encNat) hfold (const 0) 0).comp
+    (show ComputableInPolyTime (fun a => ((ν a, δ a), entries a)) enc encIn by polytime)
 
 /-- Evaluating the constant-depth hitting-set generator on a single seed list runs in polynomial
 time in unary `n` and the binary-encoded seed `seed : List ℕ`. -/
 theorem computableInPolyTime_evalConstantDepthPoint (t : ℕ) :
     ComputableInPolyTime (fun p : ℕ × List ℕ => evalConstantDepthPoint t p.1 p.2)
       (encProd encUnary (encList encNat)) (encList encNat) := by
-  let encIn := encProd encUnary (encList encNat)
-  let encQ := encProd encIn encUnary
   unfold evalConstantDepthPoint
-  refine mapWithInput (encA := encUnary) (range.comp (fst encUnary (encList encNat))) ?_
-  have hdim : ComputableInPolyTime (fun q : (ℕ × List ℕ) × ℕ => dim t q.1.1) encQ encUnary :=
-    (computableInPolyTime_dim t).comp (fst encIn encUnary).fst'
-  have hdep : ComputableInPolyTime (fun q : (ℕ × List ℕ) × ℕ => depth t q.1.1) encQ encUnary :=
-    (computableInPolyTime_depth t).comp (fst encIn encUnary).fst'
-  exact (computableInPolyTime_evalIMMNat.comp ((hdim.prod hdep).prod
-    (computableInPolyTime_blockEntries t))).of_enc_eq fun _ => rfl
+  polytime
 
 /-! ### Certified subexponential-time full hitting-set enumeration -/
 
@@ -698,21 +537,15 @@ private theorem gridSize_le_two_pow_exponent (c t n : ℕ) :
   rw [constantDepthExponent, pow_mul (2 : ℕ)]
   exact Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self one_lt_two _).le _
 
+@[local fun_prop]
 private theorem computableInPolyTime_gridSide (c t : ℕ) :
     ComputableInPolyTime (fun n : ℕ => n ^ c * depth t n + 1) encUnary encNat := by
-  have hnc : ComputableInPolyTime (fun n : ℕ => n ^ c) encUnary encNat :=
-    binary_pow' unary_to_binary (const c)
-  have hδ : ComputableInPolyTime (fun n : ℕ => depth t n) encUnary encNat :=
-    unary_to_binary.comp (computableInPolyTime_depth t)
-  exact binary_add' (binary_mul' hnc hδ) (const 1)
+  polytime
 
 private theorem computableInPolyTime_constantDepthExponent (c t : ℕ) :
     ComputableInPolyTime (constantDepthExponent c t) encUnary encUnary := by
-  have hlog : ComputableInPolyTime (fun n : ℕ => Nat.log 2 (n ^ c * depth t n + 1))
-      encUnary encUnary :=
-    binary_log_two.comp (computableInPolyTime_gridSide c t)
-  exact unary_mul' (unary_add' hlog (const 1))
-    (unary_mul' (computableInPolyTime_numVars t) (computableInPolyTime_prime t))
+  unfold constantDepthExponent
+  polytime
 
 private def constantDepthHittingListCapped (c t n cap : ℕ) : List (List ℕ) :=
   (List.range (min cap ((n ^ c * depth t n + 1) ^ (numVars t n * prime t n)))).map fun idx =>
@@ -721,38 +554,23 @@ private def constantDepthHittingListCapped (c t n cap : ℕ) : List (List ℕ) :
 private theorem computableInPolyTime_constantDepthHittingListCapped (c t : ℕ) :
     ComputableInPolyTime (fun p : ℕ × ℕ => constantDepthHittingListCapped c t p.1 p.2)
       (encProd encUnary encUnary) encNatPointList := by
-  let encIn := encProd encUnary encUnary
-  let encQ := encProd encIn encUnary
-  have hside := computableInPolyTime_gridSide c t
-  have hmq : ComputableInPolyTime (fun n : ℕ => numVars t n * prime t n) encUnary encUnary :=
-    unary_mul' (computableInPolyTime_numVars t) (computableInPolyTime_prime t)
-  have hgrid : ComputableInPolyTime
-      (fun p : ℕ × ℕ => (p.1 ^ c * depth t p.1 + 1) ^ (numVars t p.1 * prime t p.1))
-      encIn encNat :=
-    binary_pow' (hside.comp (fst encUnary encUnary)) (hmq.comp (fst encUnary encUnary))
-  have hcap : ComputableInPolyTime
-      (fun p : ℕ × ℕ => min p.2 ((p.1 ^ c * depth t p.1 + 1) ^ (numVars t p.1 * prime t p.1)))
-      encIn encUnary :=
-    binary_min_unary' (snd encUnary encUnary) hgrid
-  unfold constantDepthHittingListCapped
-  refine mapWithInput (encA := encUnary) (range.comp hcap) ?_
-  have hn : ComputableInPolyTime (fun q : (ℕ × ℕ) × ℕ => q.1.1) encQ encUnary :=
-    (fst encIn encUnary).fst'
-  have hseed : ComputableInPolyTime
-      (fun q : (ℕ × ℕ) × ℕ => constantDepthSeed c t q.1.1 q.2) encQ (encList encNat) :=
-    computableInPolyTime_baseDigits.comp
-      (((hside.comp hn).prod (hmq.comp hn)).prod (unary_to_binary.comp (snd encIn encUnary)))
-  exact ((computableInPolyTime_evalConstantDepthPoint t).comp (hn.prod hseed)).of_enc_eq
-    fun _ => rfl
+  unfold constantDepthHittingListCapped constantDepthSeed
+  refine mapWithInput (encA := encUnary) (by polytime) ?_
+  have harg : ComputableInPolyTime
+      (fun q : (ℕ × ℕ) × ℕ =>
+        (q.1.1, baseDigits (q.1.1 ^ c * depth t q.1.1 + 1) (numVars t q.1.1 * prime t q.1.1) q.2))
+      (encProd (encProd encUnary encUnary) encUnary) (encProd encUnary (encList encNat)) := by
+    polytime
+  exact ((computableInPolyTime_evalConstantDepthPoint t).comp harg).of_enc_eq fun _ => rfl
 
-private theorem constantDepthExponent_le {c t n : ℕ} (ht : 1 ≤ t) (hn : 1 ≤ n) :
+private theorem constantDepthExponent_le {c t n : ℕ} (ht : 1 ≤ t) :
     constantDepthExponent c t n ≤
       96 * t * (c + 1) * (Nat.log 2 n / (8 * t) + 1) * 2 ^ (6 * (Nat.log 2 n / (8 * t))) := by
   set L := Nat.log 2 n
   set r := L / (8 * t)
   have hνr : dim t n = 2 ^ r := rfl
   have hlogD : Nat.log 2 (n ^ c * depth t n + 1) + 1 ≤ 2 * (L + 1) * (c + 1) := by
-    have hlog := Nat.log_mono_right (b := 2) (gridSize_le_two_pow (c := c) (t := t) hn)
+    have hlog := Nat.log_mono_right (b := 2) (gridSize_le_two_pow c t n)
     rw [Nat.log_pow one_lt_two] at hlog
     have h1 : 1 ≤ (L + 1) * (c + 1) := Nat.mul_pos (Nat.succ_pos L) (Nat.succ_pos c)
     nlinarith
@@ -769,8 +587,7 @@ private theorem eventually_pad_cost_le_two_pow_two_pow (C D c t : ℕ) (ht : 1 �
       C * 2 ^ (D * constantDepthExponent c t n) * (n + 1) ^ D ≤
         2 ^ 2 ^ (Nat.log 2 n / t) := by
   let K := C + D * (16 * t + 96 * t * (c + 1)) + 1
-  filter_upwards [(tendsto_log_div ht).eventually (eventually_mul_sq_le_two_pow K),
-    eventually_ge_atTop 1] with n hr hn
+  filter_upwards [(tendsto_log_div ht).eventually (eventually_mul_sq_le_two_pow K)] with n hr
   set L := Nat.log 2 n with hL
   set r := L / (8 * t)
   have hn1 : n + 1 ≤ 2 ^ (L + 2) := by
@@ -783,7 +600,7 @@ private theorem eventually_pad_cost_le_two_pow_two_pow (C D c t : ℕ) (ht : 1 �
     have hL1 : L + 1 ≤ 8 * t * (r + 1) := Nat.lt_mul_div_succ L (by omega)
     have hpos : 1 ≤ 8 * t * (r + 1) := Nat.mul_pos (by omega) (Nat.succ_pos r)
     linarith
-  have hE := constantDepthExponent_le (c := c) ht hn
+  have hE := constantDepthExponent_le (c := c) (n := n) ht
   have hr1 : r + 1 ≤ (r + 1) ^ 2 := Nat.le_self_pow two_ne_zero _
   have h8r : 8 * r ≤ L / t := (Nat.le_div_iff_mul_le (by omega)).2 <|
     (by ring : 8 * r * t = r * (8 * t)).trans_le (Nat.div_mul_le_self L (8 * t))
@@ -838,28 +655,10 @@ theorem computableInO_constantDepthHittingList_rpow (c : ℕ) {ε : ℝ} (hε : 
     ComputableInO (constantDepthHittingList c ⌈ε⁻¹⌉₊) encUnary encNatPointList
       (fun n => 2 ^ ⌈(n : ℝ) ^ ε⌉₊)
       (fun n => 2 ^ ⌈(n : ℝ) ^ ε⌉₊) := by
-  have htpos : (0 : ℝ) < ⌈ε⁻¹⌉₊ := (inv_pos.2 hε).trans_le (Nat.le_ceil _)
-  have ht : 1 ≤ ⌈ε⁻¹⌉₊ := by exact_mod_cast htpos
-  have htε : 1 / (⌈ε⁻¹⌉₊ : ℝ) ≤ ε := by
-    rw [one_div, inv_le_comm₀ htpos hε]
-    exact Nat.le_ceil _
+  obtain ⟨ht, htε⟩ := Nat.one_le_ceil_inv_and hε
   have hle : ∀ n : ℕ, 1 ≤ n → 2 ^ (Nat.log 2 n / ⌈ε⁻¹⌉₊) ≤ ⌈(n : ℝ) ^ ε⌉₊ := fun n hn => by
-    have hreal : ((2 ^ (Nat.log 2 n / ⌈ε⁻¹⌉₊) : ℕ) : ℝ) ≤ (n : ℝ) ^ ε := by
-      have h2L : ((2 ^ Nat.log 2 n : ℕ) : ℝ) ≤ n := by
-        exact_mod_cast Nat.pow_log_le_self 2 (by omega)
-      calc ((2 ^ (Nat.log 2 n / ⌈ε⁻¹⌉₊) : ℕ) : ℝ)
-          = (2 : ℝ) ^ ((Nat.log 2 n / ⌈ε⁻¹⌉₊ : ℕ) : ℝ) := by
-            rw [Real.rpow_natCast]; push_cast; rfl
-        _ ≤ (2 : ℝ) ^ ((Nat.log 2 n : ℝ) / ⌈ε⁻¹⌉₊) :=
-            Real.rpow_le_rpow_of_exponent_le one_le_two Nat.cast_div_le
-        _ = ((2 ^ Nat.log 2 n : ℕ) : ℝ) ^ (1 / (⌈ε⁻¹⌉₊ : ℝ)) := by
-            rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast, ← Real.rpow_mul (by norm_num),
-              mul_one_div]
-        _ ≤ (n : ℝ) ^ (1 / (⌈ε⁻¹⌉₊ : ℝ)) := Real.rpow_le_rpow (by positivity) h2L (by positivity)
-        _ ≤ (n : ℝ) ^ ε := Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast hn) htε
-    have hceil : ((2 ^ (Nat.log 2 n / ⌈ε⁻¹⌉₊) : ℕ) : ℝ) ≤ (⌈(n : ℝ) ^ ε⌉₊ : ℝ) :=
-      hreal.trans (Nat.le_ceil _)
-    exact_mod_cast hceil
+    have hreal := Nat.two_pow_log_div_le_rpow_of_le (a := n) (b := n) (by omega) le_rfl htε
+    exact_mod_cast hreal.trans (Nat.le_ceil _)
   refine (computableInO_constantDepthHittingList c ⌈ε⁻¹⌉₊ ht).mono 2 (fun n => ?_) (fun n => ?_)
   · rcases Nat.eq_zero_or_pos n with rfl | hn
     · norm_num
@@ -871,8 +670,6 @@ theorem computableInO_constantDepthHittingList_rpow (c : ℕ) {ε : ℝ} (hε : 
 end PolyTimeCerts
 
 /-! ### Checked boundary examples -/
-
-private example : baseDigits 3 4 19 = [1, 0, 2, 0] := by decide
 
 private example : evalIMMNat 2 2 [1, 2, 3, 4, 5, 6, 7, 8] = 19 := by decide
 

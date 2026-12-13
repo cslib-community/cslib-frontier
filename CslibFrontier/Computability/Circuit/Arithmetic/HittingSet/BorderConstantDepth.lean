@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.BorderConstantDepth
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ConstantDepth
 import CslibFrontier.Computability.Circuit.Arithmetic.BorderDeterminantal
 import CslibFrontier.Computability.Circuit.Arithmetic.PowerSeriesHensel
+import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 import Mathlib.Algebra.CharZero.Infinite
 
 /-!
@@ -556,10 +557,7 @@ private theorem border_rpow_wrap {K : Type*} [Field K] (c : ℕ) {ε : ℝ} (hε
     {P : ℕ → ℕ → Prop} (hP : ∀ t, 1 ≤ t → ∀ᶠ n in atTop, P t n) :
     ∀ᶠ n in atTop, P ⌈ε⁻¹⌉₊ n ∧
       ((constantDepthHittingSet K c ⌈ε⁻¹⌉₊ n).card : ℝ) ≤ 2 ^ ((n : ℝ) ^ ε) := by
-  have hpos : (0 : ℝ) < ⌈ε⁻¹⌉₊ := (inv_pos.mpr hε).trans_le (Nat.le_ceil _)
-  have ht : 1 ≤ ⌈ε⁻¹⌉₊ := by exact_mod_cast hpos
-  have htε : 1 / (⌈ε⁻¹⌉₊ : ℝ) ≤ ε := by
-    rw [one_div, inv_le_comm₀ hpos hε]; exact Nat.le_ceil _
+  obtain ⟨ht, htε⟩ := Nat.one_le_ceil_inv_and hε
   filter_upwards [hP _ ht, eventually_card_constantDepthHittingSet_le K c _ ht,
     eventually_ge_atTop 1] with n hp hc hn
   exact ⟨hp, hc.trans (Real.rpow_le_rpow_of_exponent_le one_le_two

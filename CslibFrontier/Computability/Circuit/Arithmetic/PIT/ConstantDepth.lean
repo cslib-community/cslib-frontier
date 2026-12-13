@@ -13,9 +13,9 @@ import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ConstantDepthGe
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Lists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
+import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Deterministic subexponential-time PIT for constant-depth arithmetic formulas and circuits
@@ -48,7 +48,8 @@ the Limaye–Srinivasan–Tavenas superpolynomial lower bound
 hardness-to-hitting-set pipeline [ChouKumarSolomon2019, Theorem 2.3], with explicit native
 multi-tape Turing-machine complexity certificates (`SUBEXP`). The stronger quasi-polynomial-time
 derandomization via border-complexity / shifted-partial-derivative refinements (cf.
-[BhattacharjeeEtAl2025, Theorem 6.1]) is beyond the scope of this module.
+[BhattacharjeeEtAl2025, Theorem 6.1]) is beyond the scope of this module. Primary-source locator
+verification and `CslibFrontierResults` registration remain tracked under #891.
 
 ## Main definitions
 
@@ -62,6 +63,15 @@ derandomization via border-complexity / shifted-partial-derivative refinements (
   `ConstantDepthFormulaPIT Δ ∈ SUBEXP encRatSPFormula` for every `Δ : ℕ`.
 * `Cslib.Circuits.Arithmetic.constantDepthSimpleCircuitPIT_mem_SUBEXP`:
   `ConstantDepthSimpleCircuitPIT Δ ∈ SUBEXP encRatSPCircuit` for every `Δ : ℕ`.
+
+## References
+
+* [N. Limaye, S. Srinivasan, S. Tavenas, *Superpolynomial lower bounds against low-depth algebraic
+  circuits*][LimayeSrinivasanTavenas2021], ECCC TR21-081 rev. 1
+* [C.-N. Chou, M. Kumar, N. Solomon, *Closure results for polynomial
+  factorization*][ChouKumarSolomon2019]
+* [S. Bhattacharjee, M. Kumar, S. Rai, V. Ramanathan, R. Saptharishi, S. Saraf, *Closure under
+  factorization from a result of Furstenberg*][BhattacharjeeEtAl2025] (unrefereed preprint)
 -/
 
 public section
@@ -195,11 +205,7 @@ private theorem eventually_poly_two_pow_le_rpow (C D N₀ : ℕ) {ε : ℝ} (hε
       C * (m + 2 ^ 2 ^ (Nat.log 2 (2 * m + 1 + N₀) / t) + 1) ^ D ≤ 2 ^ ⌈(m : ℝ) ^ ε⌉₊ := by
   intro t
   have hδ : 0 < ε / 2 := half_pos hε
-  have htpos : (0 : ℝ) < t := (inv_pos.2 hδ).trans_le (Nat.le_ceil _)
-  have ht1 : 1 ≤ t := by exact_mod_cast htpos
-  have htδ : 1 / (t : ℝ) ≤ ε / 2 := by
-    rw [one_div, inv_le_comm₀ htpos hδ]
-    exact Nat.le_ceil _
+  obtain ⟨ht1, htδ⟩ := Nat.one_le_ceil_inv_and hδ
   let M : ℕ := C + D * (t + 4) + 1
   have hlim : Tendsto (fun m : ℕ => (m : ℝ) ^ (ε / 2)) atTop atTop :=
     (tendsto_rpow_atTop hδ).comp tendsto_natCast_atTop_atTop
@@ -213,17 +219,8 @@ private theorem eventually_poly_two_pow_le_rpow (C D N₀ : ℕ) {ε : ℝ} (hε
   refine (poly_two_pow_exp_le (C := C) (D := D) (N₀ := N₀) ht1).trans
     (Nat.pow_le_pow_right two_pos ?_)
   have hk_real : ((2 ^ k : ℕ) : ℝ) ≤ (3 * m : ℝ) ^ (ε / 2) := by
-    have h2L : ((2 ^ Nat.log 2 (2 * m + 1 + N₀) : ℕ) : ℝ) ≤ (3 * m : ℝ) := by
-      exact_mod_cast (Nat.pow_log_le_self 2 (by omega)).trans hmN
-    calc ((2 ^ k : ℕ) : ℝ) = (2 : ℝ) ^ ((k : ℕ) : ℝ) := by rw [Real.rpow_natCast]; push_cast; rfl
-      _ ≤ (2 : ℝ) ^ ((Nat.log 2 (2 * m + 1 + N₀) : ℝ) / t) :=
-          Real.rpow_le_rpow_of_exponent_le one_le_two Nat.cast_div_le
-      _ = ((2 ^ Nat.log 2 (2 * m + 1 + N₀) : ℕ) : ℝ) ^ (1 / (t : ℝ)) := by
-          rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast, ← Real.rpow_mul (by norm_num),
-            mul_one_div]
-      _ ≤ (3 * m : ℝ) ^ (1 / (t : ℝ)) := Real.rpow_le_rpow (by positivity) h2L (by positivity)
-      _ ≤ (3 * m : ℝ) ^ (ε / 2) :=
-          Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast (show 1 ≤ 3 * m by omega)) htδ
+    simpa only [Nat.cast_mul, Nat.cast_ofNat] using
+      Nat.two_pow_log_div_le_rpow_of_le (a := 2 * m + 1 + N₀) (b := 3 * m) (by omega) hmN htδ
   have hexp_le : C + D * ((t + 1) * 2 ^ k + t + 3) ≤ M * 2 ^ k + M := by
     have h2k : 1 ≤ 2 ^ k := Nat.one_le_two_pow
     dsimp only [M]
@@ -261,13 +258,15 @@ private theorem findWith_hittingList_time_le {α : Type} {enc : α ↪ List Bool
           2 ^ 2 ^ (Nat.log 2 (2 * (enc a).length + 1 + N₀) / t) + 1) ^ D) S := by
   obtain ⟨Tok, Sok, hTokP, _, hokO⟩ := hok.exists_computableInO
   obtain ⟨cok, dok, hTok⟩ := hTokP.exists_le
-  obtain ⟨Ts, Ss, hTsP, hSsP, hsO⟩ := (unary_max.comp (hscale.prod (const N₀))).exists_computableInO
+  have hmax : ComputableInPolyTime (fun a => max (scale a) N₀) enc encUnary := by polytime
+  obtain ⟨Ts, Ss, hTsP, hSsP, hsO⟩ := hmax.exists_computableInO
   obtain ⟨cs, ds, hTs⟩ := hTsP.exists_le
   obtain ⟨css, dss, hSs⟩ := hSsP.exists_le
   have hlist := (computableInO_constantDepthHittingList c t ht).comp hsO
   obtain ⟨cl, hlist_len⟩ := hlist.length_le
-  obtain ⟨Te, Se, hTeP, _, hptO⟩ :=
-    (bool_not.comp (ComputableInPolyTime.beq heval (const 0))).exists_computableInO
+  have hpt : ComputableInPolyTime (fun p : α × List ℕ => !(eval p == 0))
+      (encProd enc (encList encNat)) encBool := by polytime
+  obtain ⟨Te, Se, hTeP, _, hptO⟩ := hpt.exists_computableInO
   obtain ⟨ce, de, hTe⟩ := hTeP.exists_le
   have hisSome := (ComputableInDegree.isSome (encList encNat)).inO_one.comp_linear
     (ComputableInO.findWith (enc := encList encNat) hptO (ComputableInO.of_eq fun _ => rfl) hlist)
@@ -331,8 +330,7 @@ private theorem mem_SUBEXP_of_hittingList {α : Type} {enc : α ↪ List Bool} {
   rw [mem_SUBEXP_iff]
   intro ε hε
   let t := ⌈(ε / 2)⁻¹⌉₊
-  have htpos : (0 : ℝ) < t := (inv_pos.2 (half_pos hε)).trans_le (Nat.le_ceil _)
-  have ht : 1 ≤ t := by exact_mod_cast htpos
+  obtain ⟨ht, -⟩ := Nat.one_le_ceil_inv_and (half_pos hε)
   obtain ⟨N₀, hspec⟩ := hhit t ht
   obtain ⟨C, D, S, hcomp⟩ := findWith_hittingList_time_le (c := c) (N₀ := N₀) ht hscale_le hok
     hscale heval
@@ -364,6 +362,12 @@ formula of product-depth at most `Δ` computes the formal zero polynomial belong
 `SUBEXP encRatSPFormula`. -/
 theorem constantDepthFormulaPIT_mem_SUBEXP (Δ : ℕ) :
     ConstantDepthFormulaPIT Δ ∈ SUBEXP encRatSPFormula := by
+  have _ := computableInPolyTime_spFormula_productDepth
+  have _ := computableInPolyTime_spFormula_nodeCount
+  have _ : ComputableInPolyTime (fun F : Σ n, SPFormula ℚ n => F.1) encRatSPFormula encUnary :=
+    (ComputableInPolyTime.of_eq fun _ => rfl :
+      ComputableInPolyTime (fun F : Σ n, SPFormula ℚ n => (F.1, SPFormula.toRPN F.2))
+        encRatSPFormula (encProd encUnary (encList encRatSPToken))).fst'
   refine mem_SUBEXP_of_hittingList (c := 1)
     (ok := fun F : Σ n, SPFormula ℚ n => decide (F.2.productDepth ≤ Δ))
     (scale := fun F : Σ n, SPFormula ℚ n => F.1 + F.2.nodeCount)
@@ -373,13 +377,7 @@ theorem constantDepthFormulaPIT_mem_SUBEXP (Δ : ℕ) :
       have h1 := le_length_encRatSPFormula F
       have h2 := nodeCount_le_length_encRatSPFormula F
       omega)
-    ((unary_le' computableInPolyTime_spFormula_productDepth (const Δ)).of_enc_eq fun F => by simp)
-    (unary_add' ((fst encUnary (encList encRatSPToken)).comp
-        (ComputableInPolyTime.of_eq fun _ => rfl :
-          ComputableInPolyTime (fun F : Σ n, SPFormula ℚ n => (F.1, SPFormula.toRPN F.2))
-            encRatSPFormula (encProd encUnary (encList encRatSPToken))))
-      computableInPolyTime_spFormula_nodeCount)
-    computableInPolyTime_evalSPFormula fun t ht => ?_
+    (by polytime) (by polytime) computableInPolyTime_evalSPFormula fun t ht => ?_
   obtain ⟨N₀, hN₀⟩ := eventually_atTop.1
     (eventually_hits_constantDepthHittingList_formula ℚ Δ 1 t ht)
   refine ⟨N₀, fun F => ?_⟩
@@ -411,18 +409,17 @@ theorem constantDepthSimpleCircuitPIT_mem_SUBEXP (Δ : ℕ) :
     ConstantDepthSimpleCircuitPIT Δ ∈ SUBEXP encRatSPCircuit := by
   have hview := Circuit.computableInPolyTime_arity_code (σ := sigmaPiSignature ℚ)
     (SigmaPiOp.encoding encRat) 1
-  have hok : ComputableInPolyTime
-      (fun C : Σ n, SPCircuit ℚ n => decide C.2.IsSimple && decide (C.2.productDepth ≤ Δ))
-      encRatSPCircuit encBool :=
-    bool_and' computableInPolyTime_spCircuit_isSimple
-      ((unary_le' computableInPolyTime_spCircuit_productDepth (const Δ)).of_enc_eq fun C => by simp)
-  have hsize : ComputableInPolyTime (fun C : Σ n, SPCircuit ℚ n => C.2.size)
+  have _ : ComputableInPolyTime (fun C : Σ n, SPCircuit ℚ n => C.1) encRatSPCircuit encUnary :=
+    hview.fst'
+  have _ : ComputableInPolyTime (fun C : Σ n, SPCircuit ℚ n => C.2.code) encRatSPCircuit
+      (Circuit.encCode (SigmaPiOp.encoding encRat)) := hview.snd'
+  have _ := computableInPolyTime_spCircuit_isSimple
+  have _ := computableInPolyTime_spCircuit_productDepth
+  have _ : ComputableInPolyTime (fun C : Σ n, SPCircuit ℚ n => C.2.size)
       encRatSPCircuit encUnary :=
-    ((length_list (Circuit.encGate (SigmaPiOp.encoding encRat))).comp hview.snd'.fst').of_enc_eq
+    (show ComputableInPolyTime (fun C : Σ n, SPCircuit ℚ n => C.2.code.1.length)
+        encRatSPCircuit encUnary by polytime).of_enc_eq
       fun C => congrArg encUnary (Circuit.length_code_fst C.2).symm
-  have hscale : ComputableInPolyTime (fun C : Σ n, SPCircuit ℚ n => C.1 + C.2.size + 1)
-      encRatSPCircuit encUnary :=
-    unary_add' (unary_add' hview.fst' hsize) (const 1)
   refine mem_SUBEXP_of_hittingList (c := 2 * Δ + 1)
     (ok := fun C : Σ n, SPCircuit ℚ n => decide C.2.IsSimple && decide (C.2.productDepth ≤ Δ))
     (scale := fun C : Σ n, SPCircuit ℚ n => C.1 + C.2.size + 1)
@@ -433,7 +430,7 @@ theorem constantDepthSimpleCircuitPIT_mem_SUBEXP (Δ : ℕ) :
       have h2 : C.2.size ≤ (encRatSPCircuit C).length :=
         Circuit.size_le_length_encCircuit (σ := sigmaPiSignature ℚ) (SigmaPiOp.encoding encRat) C
       omega)
-    hok hscale (computableInPolyTime_evalSPCircuitBounded Δ) fun t ht => ?_
+    (by polytime) (by polytime) (computableInPolyTime_evalSPCircuitBounded Δ) fun t ht => ?_
   obtain ⟨N₀, hN₀⟩ := eventually_atTop.1
     (eventually_hits_constantDepthHittingList_formula ℚ Δ (2 * Δ + 1) t ht)
   refine ⟨N₀, fun C => ?_⟩
@@ -487,6 +484,22 @@ private example :
       ConstantDepthFormulaPIT 0 := by
   rintro ⟨-, hΔ⟩
   simp [SPFormula.mul, SPFormula.productDepth, SPFormula.const] at hΔ
+
+/-- Positive boundary for simple circuits: a 1-gate `x₀ - x₀` circuit lies in
+`ConstantDepthSimpleCircuitPIT 0`. -/
+private example :
+    let prog : Program (sigmaPiSignature ℚ) 1 1 :=
+      (Program.empty : Program (sigmaPiSignature ℚ) 1 0).gate
+        ⟨SigmaPiOp.add 2 ![1, -1], ![Wire.input 0, Wire.input 0]⟩
+    (⟨1, ⟨prog, ![.gate 0]⟩⟩ : Σ n, SPCircuit ℚ n) ∈ ConstantDepthSimpleCircuitPIT 0 := by
+  intro prog
+  refine ⟨?_, ?_, ?_⟩
+  · intro k m h
+    fin_cases k
+    cases h
+  · simp [prog, SPCircuit.polynomial, Circuit.eval, Program.eval, Thunk.get, Program.evalVector,
+      Line.eval, sigmaPiInterpretationWith, Fin.sum_univ_two]
+  · decide
 
 /-- Simplicity boundary: a circuit whose product gate reads input `0` twice is excluded from
 `ConstantDepthSimpleCircuitPIT 1` even when its output is `0`. -/

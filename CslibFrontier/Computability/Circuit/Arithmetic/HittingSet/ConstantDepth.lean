@@ -14,6 +14,8 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.SPCircuit
 public import CslibFrontier.Computability.Circuit.Arithmetic.SetMultilinearLowerBound
 import CslibFrontier.Computability.Circuit.Arithmetic.CircuitLowerBound
 import CslibFrontier.Foundations.Combinatorics.Design.ReedSolomon
+import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
+import CslibFrontier.Foundations.Data.Nat.Radix.Digit
 import Mathlib.NumberTheory.Bertrand
 
 /-!
@@ -327,25 +329,11 @@ private theorem eventually_rootCost_lt_nodeCount (K : Type*) [Field K] (Δ c B :
 
 /-! ### The design -/
 
-/-- Two naturals below `q ^ k` with equal base-`q` digits in positions `0, …, k - 1` are equal. -/
-private theorem eq_of_div_pow_mod_eq {q : ℕ} (hq : 0 < q) :
-    ∀ {k a b : ℕ}, a < q ^ k → b < q ^ k →
-      (∀ j < k, a / q ^ j % q = b / q ^ j % q) → a = b
-  | 0, a, b, ha, hb, _ => by simp only [pow_zero] at ha hb; omega
-  | k + 1, a, b, ha, hb, h => by
-    have hmod : a % q = b % q := by simpa using h 0 (Nat.succ_pos k)
-    have hdiv : a / q = b / q := by
-      refine eq_of_div_pow_mod_eq hq
-        (Nat.div_lt_of_lt_mul (by rwa [pow_succ'] at ha))
-        (Nat.div_lt_of_lt_mul (by rwa [pow_succ'] at hb)) fun j hj => ?_
-      simpa only [Nat.div_div_eq_div_mul, ← pow_succ'] using h (j + 1) (Nat.succ_lt_succ hj)
-    rw [← Nat.div_add_mod a q, ← Nat.div_add_mod b q, hdiv, hmod]
-
 /-- The coefficient vectors of distinct blocks are distinct once `n ≤ q ^ (8t + 2)`. -/
 private theorem coeffs_injective (h : n ≤ prime t n ^ (8 * t + 2)) :
     Function.Injective (coeffs t n) := by
   intro i j hij
-  refine Fin.ext (eq_of_div_pow_mod_eq (prime_spec t n).1.pos
+  refine Fin.ext (Nat.eq_of_div_pow_mod_eq
     (i.isLt.trans_le h) (j.isLt.trans_le h) fun k hk => ?_)
   have hk' : ((i.val / prime t n ^ k % prime t n : ℕ) : ZMod (prime t n)).val =
       ((j.val / prime t n ^ k % prime t n : ℕ) : ZMod (prime t n)).val :=
@@ -376,21 +364,26 @@ private theorem eventually_le_prime_pow (ht : 1 ≤ t) :
 /-! ### Size -/
 
 /-- Upper bound on the evaluation grid size `n ^ c * depth t n + 1` in terms of `Nat.log 2 n`. -/
-theorem gridSize_le_two_pow {c t n : ℕ} (hn : 1 ≤ n) :
+theorem ConstantDepthHittingSet.gridSize_le_two_pow (c t n : ℕ) :
     n ^ c * depth t n + 1 ≤ 2 ^ ((Nat.log 2 n + 1) * (c + 1)) := by
-  set L := Nat.log 2 n
-  have hnc : n ^ c ≤ 2 ^ ((L + 1) * c) :=
-    pow_mul 2 (L + 1) c ▸ Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self one_lt_two n).le c
-  have hδ : depth t n + 1 ≤ 2 ^ (L + 1) :=
-    (depth_succ_le_dim t n).trans
-      (Nat.pow_le_pow_right two_pos ((Nat.div_le_self _ _).trans (Nat.le_succ _)))
-  have := Nat.one_le_pow c n hn
-  calc n ^ c * depth t n + 1 ≤ n ^ c * (depth t n + 1) := by nlinarith
-    _ ≤ 2 ^ ((L + 1) * c) * 2 ^ (L + 1) := Nat.mul_le_mul hnc hδ
-    _ = 2 ^ ((L + 1) * (c + 1)) := by rw [← pow_add]; ring_nf
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp only [depth, dim, Nat.log_zero_right, Nat.zero_div, pow_zero, Nat.log_one_right, mul_zero,
+      zero_add]
+    exact Nat.one_le_two_pow
+  · set L := Nat.log 2 n
+    have hnc : n ^ c ≤ 2 ^ ((L + 1) * c) :=
+      pow_mul 2 (L + 1) c ▸ Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self one_lt_two n).le c
+    have hδ : depth t n + 1 ≤ 2 ^ (L + 1) :=
+      (depth_succ_le_dim t n).trans
+        (Nat.pow_le_pow_right two_pos ((Nat.div_le_self _ _).trans (Nat.le_succ _)))
+    have := Nat.one_le_pow c n hn
+    calc n ^ c * depth t n + 1 ≤ n ^ c * (depth t n + 1) := by nlinarith
+      _ ≤ 2 ^ ((L + 1) * c) * 2 ^ (L + 1) := Nat.mul_le_mul hnc hδ
+      _ = 2 ^ ((L + 1) * (c + 1)) := by rw [← pow_add]; ring_nf
 
 /-- Upper bound on the number of seed variables `numVars t n * prime t n` in terms of `dim t n`. -/
-theorem numVars_mul_prime_le (t n : ℕ) : numVars t n * prime t n ≤ 6 * dim t n ^ 6 := by
+theorem ConstantDepthHittingSet.numVars_mul_prime_le (t n : ℕ) :
+    numVars t n * prime t n ≤ 6 * dim t n ^ 6 := by
   set ν := dim t n
   have hδν : depth t n ≤ ν := (Nat.le_succ _).trans (depth_succ_le_dim t n)
   have hm : numVars t n ≤ ν ^ 3 := by
@@ -406,7 +399,7 @@ theorem numVars_mul_prime_le (t n : ℕ) : numVars t n * prime t n ≤ 6 * dim t
 
 /-- The hitting set has at most `2 ^ 2 ^ ⌊L / t⌋` points once `48 t (c + 1) (r + 1) ≤ 2 ^ r` for
 `r = ⌊L / 8t⌋`. -/
-private theorem card_le_two_pow_two_pow (K : Type*) [Field K] (c : ℕ) (ht : 1 ≤ t) (hn : 1 ≤ n)
+private theorem card_le_two_pow_two_pow (K : Type*) [Field K] (c : ℕ) (ht : 1 ≤ t)
     (hr : 48 * t * (c + 1) * (Nat.log 2 n / (8 * t) + 1) ≤ 2 ^ (Nat.log 2 n / (8 * t))) :
     #(constantDepthHittingSet K c t n) ≤ 2 ^ 2 ^ (Nat.log 2 n / t) := by
   set L := Nat.log 2 n
@@ -415,7 +408,7 @@ private theorem card_le_two_pow_two_pow (K : Type*) [Field K] (c : ℕ) (ht : 1 
   have h1 := card_generatorHittingSet_le (immFormula K (dim t n) (depth t n)).polynomial
     (block t n) (n ^ c * depth t n)
   rw [Fintype.card_prod, Fintype.card_fin, ZMod.card] at h1
-  have hD : n ^ c * depth t n + 1 ≤ 2 ^ ((L + 1) * (c + 1)) := gridSize_le_two_pow hn
+  have hD : n ^ c * depth t n + 1 ≤ 2 ^ ((L + 1) * (c + 1)) := gridSize_le_two_pow c t n
   have hmq : numVars t n * prime t n ≤ 6 * dim t n ^ 6 := numVars_mul_prime_le t n
   have hE : (L + 1) * (c + 1) * (numVars t n * prime t n) ≤ 2 ^ (L / t) := by
     have hL1 : L + 1 ≤ 8 * t * (r + 1) := Nat.lt_mul_div_succ L (by omega)
@@ -458,20 +451,10 @@ theorem eventually_card_constantDepthHittingSet_le (K : Type*) [Field K] (c t : 
     ∀ᶠ n in atTop, ((constantDepthHittingSet K c t n).card : ℝ) ≤ 2 ^ ((n : ℝ) ^ (1 / t : ℝ)) := by
   filter_upwards [(tendsto_log_div ht).eventually
       (eventually_mul_sq_le_two_pow (48 * t * (c + 1))), eventually_ge_atTop 1] with n hr hn
-  have hcard := card_le_two_pow_two_pow K c ht hn
+  have hcard := card_le_two_pow_two_pow K c ht
     ((Nat.mul_le_mul_left _ (Nat.le_self_pow two_ne_zero _)).trans hr)
-  have hexp : ((2 ^ (Nat.log 2 n / t) : ℕ) : ℝ) ≤ (n : ℝ) ^ (1 / t : ℝ) := by
-    have ht' : (0 : ℝ) < t := by exact_mod_cast ht
-    have h2L : ((2 ^ Nat.log 2 n : ℕ) : ℝ) ≤ n := by
-      exact_mod_cast Nat.pow_log_le_self 2 (by omega)
-    calc ((2 ^ (Nat.log 2 n / t) : ℕ) : ℝ) = (2 : ℝ) ^ ((Nat.log 2 n / t : ℕ) : ℝ) := by
-          rw [Real.rpow_natCast]; push_cast; rfl
-      _ ≤ (2 : ℝ) ^ ((Nat.log 2 n : ℝ) / t) :=
-          Real.rpow_le_rpow_of_exponent_le one_le_two Nat.cast_div_le
-      _ = ((2 ^ Nat.log 2 n : ℕ) : ℝ) ^ (1 / t : ℝ) := by
-          rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast, ← Real.rpow_mul (by norm_num),
-            mul_one_div]
-      _ ≤ (n : ℝ) ^ (1 / t : ℝ) := Real.rpow_le_rpow (by positivity) h2L (by positivity)
+  have hexp : ((2 ^ (Nat.log 2 n / t) : ℕ) : ℝ) ≤ (n : ℝ) ^ (1 / t : ℝ) :=
+    Nat.two_pow_log_div_le_rpow (by omega) t
   calc ((constantDepthHittingSet K c t n).card : ℝ) ≤ ((2 ^ 2 ^ (Nat.log 2 n / t) : ℕ) : ℝ) := by
         exact_mod_cast hcard
     _ = (2 : ℝ) ^ (((2 ^ (Nat.log 2 n / t) : ℕ) : ℝ)) := by
@@ -514,14 +497,6 @@ private theorem two_rpow_rpow_le {ε : ℝ} {t : ℕ} (ht : 1 / (t : ℝ) ≤ ε
   hx.trans (Real.rpow_le_rpow_of_exponent_le one_le_two
     (Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast hn) ht))
 
-/-- `t = ⌈ε⁻¹⌉` satisfies `1 ≤ t` and `1 / t ≤ ε`. -/
-private theorem one_le_ceil_inv_and {ε : ℝ} (hε : 0 < ε) :
-    1 ≤ ⌈ε⁻¹⌉₊ ∧ 1 / (⌈ε⁻¹⌉₊ : ℝ) ≤ ε := by
-  have hpos : (0 : ℝ) < ⌈ε⁻¹⌉₊ := (inv_pos.2 hε).trans_le (Nat.le_ceil _)
-  refine ⟨by exact_mod_cast hpos, ?_⟩
-  rw [one_div, inv_le_comm₀ hpos hε]
-  exact Nat.le_ceil _
-
 /-- Finite hitting-set correctness and cardinality for formulas of fixed product-depth and
 size exponent. Over a field of characteristic zero, for every product-depth `Δ`, exponent `c`
 and real `ε > 0`, for all sufficiently large `n` the set `constantDepthHittingSet K c ⌈ε⁻¹⌉ n`
@@ -533,7 +508,7 @@ theorem eventually_isHittingSet_constantDepthHittingSet_rpow (K : Type*) [Field 
       IsHittingSet (constantDepthHittingSet K c ⌈ε⁻¹⌉₊ n)
         {p | ∃ C : SPFormula K n, C.polynomial = p ∧ C.productDepth ≤ Δ ∧ C.nodeCount ≤ n ^ c} ∧
       ((constantDepthHittingSet K c ⌈ε⁻¹⌉₊ n).card : ℝ) ≤ 2 ^ ((n : ℝ) ^ ε) := by
-  obtain ⟨ht, htε⟩ := one_le_ceil_inv_and hε
+  obtain ⟨ht, htε⟩ := Nat.one_le_ceil_inv_and hε
   filter_upwards [eventually_isHittingSet_constantDepthHittingSet K Δ c _ ht,
     eventually_card_constantDepthHittingSet_le K c _ ht, eventually_ge_atTop 1] with n hH hc hn
   exact ⟨hH, two_rpow_rpow_le htε hn hc⟩
@@ -551,7 +526,7 @@ theorem eventually_isHittingSet_constantDepthHittingSet_circuit_rpow (K : Type*)
           C.size ≤ n ^ c} ∧
       ((constantDepthHittingSet K ((c + 2) * (2 * Δ + 1)) ⌈ε⁻¹⌉₊ n).card : ℝ) ≤
         2 ^ ((n : ℝ) ^ ε) := by
-  obtain ⟨ht, htε⟩ := one_le_ceil_inv_and hε
+  obtain ⟨ht, htε⟩ := Nat.one_le_ceil_inv_and hε
   filter_upwards [eventually_isHittingSet_constantDepthHittingSet_circuit K Δ c _ ht,
     eventually_card_constantDepthHittingSet_le K ((c + 2) * (2 * Δ + 1)) _ ht,
     eventually_ge_atTop 1] with n hH hc hn
