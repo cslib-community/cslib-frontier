@@ -566,8 +566,9 @@ private theorem thresholdPost_accepting_iff {n W S Q t : ℕ}
     readBit_classicalRun_swapCodes (lt_of_le_of_lt (Nat.zero_le _) ctrBase_lt_thresholdAnswer)
       thresholdAnswer_lt_width]
   dsimp only [thresholdAnswer]
+  have hN : ctrBase n W S Q + 1 + (Q + 1) * (t + 1) ≤ thresholdWidth n W S Q t := le_rfl
   rw [(Counter.readBit_classicalRun_codes (src := fun q => regOff n W S q)
-    hsrc_lt le_rfl Y hYhigh).2 t (by omega), hcnt]
+    hsrc_lt hN Y hYhigh).2 t (by omega), hcnt]
 
 /-- **Exact `Q`-copy threshold universal simulation**: running `thresholdCodes n W S Q t` on
 `x ++ bits` yields the probability that strictly more than `t` of `Q` independent runs of
@@ -895,39 +896,36 @@ open UniversalSim
   computableInPolyTime_witnessLength := V.computableInPolyTime_witnessLength
   add_witnessLength_le := V.add_witnessLength_le
 
-/-- Appending a final NOT gate on qubit `0` complements the acceptance probability relative to
-`‖ψ‖ ^ 2`. -/
-theorem acceptProb_appendNot (V : UniformVerifierFamily) (x : List Bool)
-    (ψ : Qubits (V.witnessLength x.length)) :
-    V.appendNot.acceptProb x ψ = ‖ψ‖ ^ 2 - V.acceptProb x ψ := by
-  have hm : 0 < V.width x.length := V.width_pos x.length
-  obtain ⟨g, hg⟩ : ∃ g, GateCode.toPlacedGate? (V.width x.length) ⟨false, 0, []⟩ = some g :=
+private theorem measureProb_eval_eq_of_eq {m₁ m₂ : ℕ} (hm : m₁ = m₂)
+    {gs₁ gs₂ : List GateCode} (hg : gs₁ = gs₂) {k₁ k₂ : ℕ} (hk : k₁ = k₂)
+    (e₁ : Fin k₁ ↪ Fin m₁) (e₂ : Fin k₂ ↪ Fin m₂)
+    (he : ∀ (i : Fin k₁) (hi : i.val < k₂), (e₁ i).val = (e₂ ⟨i.val, hi⟩).val)
+    (x : List Bool) (ψ₁ : Qubits k₁) (ψ₂ : Qubits k₂) (hψ : HEq ψ₁ ψ₂) :
+    measureProb (Circuit.eval (Circuit.ofCodes m₁ gs₁) (embedState e₁ (inputState m₁ x) ψ₁))
+        (accepting m₁) =
+      measureProb (Circuit.eval (Circuit.ofCodes m₂ gs₂) (embedState e₂ (inputState m₂ x) ψ₂))
+        (accepting m₂) := by
+  subst hm hg hk
+  have he_eq : e₁ = e₂ := DFunLike.ext e₁ e₂ fun i => Fin.ext (he i i.isLt)
+  rw [he_eq, eq_of_heq hψ]
+
+private theorem measureProb_append_not {m : ℕ} (hm : 0 < m) (C : Circuit m) (ψ₀ : Qubits m) :
+    measureProb (Circuit.eval (C ++ Circuit.ofCodes m [⟨false, 0, []⟩]) ψ₀) (accepting m) =
+      ‖ψ₀‖ ^ 2 - measureProb (Circuit.eval C ψ₀) (accepting m) := by
+  obtain ⟨g, hg⟩ : ∃ g, GateCode.toPlacedGate? m ⟨false, 0, []⟩ = some g :=
     Option.isSome_iff_exists.mp (GateCode.isSome_toPlacedGate?_iff.mpr (by simp [WellFormed, hm]))
-  let flip : (Fin (V.width x.length) → Bool) → Fin (V.width x.length) → Bool :=
-    fun y => Function.update y ⟨0, hm⟩ (!y ⟨0, hm⟩)
+  let flip : (Fin m → Bool) → Fin m → Bool := fun y => Function.update y ⟨0, hm⟩ (!y ⟨0, hm⟩)
   have hflip : Function.Involutive flip := fun y => funext fun j => by
     by_cases hj : j = ⟨0, hm⟩ <;> simp [flip, hj]
-  have hket (z : Fin (V.width x.length) → Bool) : g.eval (ket z) = ket (flip z) := by
+  have hket (z : Fin m → Bool) : g.eval (ket z) = ket (flip z) := by
     simpa only [List.all_nil, Bool.xor_true] using GateCode.eval_toPlacedGate_ket hg hm z
-  have hg1 : Circuit.ofCodes (V.width x.length) [⟨false, 0, []⟩] = [g] := by
-    simp [Circuit.ofCodes, hg]
-  change measureProb
-      (Circuit.eval (Circuit.ofCodes (V.width x.length) (V.gates x.length ++ [⟨false, 0, []⟩]))
-        (embedState (V.witnessQubits x.length) (inputState (V.width x.length) x) ψ))
-      (accepting (V.width x.length)) =
-    ‖ψ‖ ^ 2 - measureProb
-      (Circuit.eval (Circuit.ofCodes (V.width x.length) (V.gates x.length))
-        (embedState (V.witnessQubits x.length) (inputState (V.width x.length) x) ψ))
-      (accepting (V.width x.length))
-  rw [Circuit.ofCodes_append, Circuit.eval_append, hg1, Circuit.eval_cons, Circuit.eval_nil]
-  set φ := Circuit.eval (Circuit.ofCodes (V.width x.length) (V.gates x.length))
-    (embedState (V.witnessQubits x.length) (inputState (V.width x.length) x) ψ)
+  have hg1 : Circuit.ofCodes m [⟨false, 0, []⟩] = [g] := by simp [Circuit.ofCodes, hg]
+  set φ := Circuit.eval C ψ₀
   have happly := g.eval_apply_of_involutive hflip hket φ
-  have hnorm : ‖φ‖ = ‖ψ‖ := by
-    rw [LinearIsometryEquiv.norm_map, LinearIsometry.norm_map]
-  have hcompl := measureProb_compl φ (accepting (V.width x.length))
+  have hnorm : ‖φ‖ = ‖ψ₀‖ := LinearIsometryEquiv.norm_map _ _
+  have hcompl := measureProb_compl φ (accepting m)
   rw [hnorm] at hcompl
-  rw [← hcompl]
+  rw [Circuit.eval_append, hg1, Circuit.eval_cons, Circuit.eval_nil, ← hcompl]
   simp only [measureProb, happly]
   refine Finset.sum_nbij' flip flip (fun y hy => ?_) (fun y hy => ?_) (fun y _ => hflip y)
     (fun y _ => hflip y) (fun y _ => rfl)
@@ -935,6 +933,21 @@ theorem acceptProb_appendNot (V : UniformVerifierFamily) (x : List Bool)
     simp [mem_accepting hm, flip, hy]
   · rw [Finset.mem_compl, mem_accepting hm] at hy
     simpa [mem_accepting hm, flip] using hy
+
+/-- Appending a final NOT gate on qubit `0` complements the acceptance probability relative to
+`‖ψ‖ ^ 2`. -/
+theorem acceptProb_appendNot (V : UniformVerifierFamily) (x : List Bool)
+    (ψ : Qubits (V.witnessLength x.length)) :
+    V.appendNot.acceptProb x ψ = ‖ψ‖ ^ 2 - V.acceptProb x ψ := by
+  have hsame := measureProb_eval_eq_of_eq
+    (rfl : V.appendNot.width x.length = V.width x.length) rfl
+    (rfl : V.appendNot.witnessLength x.length = V.witnessLength x.length)
+    (V.appendNot.witnessQubits x.length) (V.witnessQubits x.length)
+    (fun _ _ => rfl) x ψ ψ HEq.rfl
+  have hgates : V.appendNot.gates x.length = V.gates x.length ++ [⟨false, 0, []⟩] := rfl
+  rw [UniformVerifierFamily.acceptProb, UniformVerifierFamily.acceptProb, hgates,
+    Circuit.ofCodes_append, measureProb_append_not (V.appendNot.width_pos x.length),
+    LinearIsometry.norm_map, hsame]
 
 /-- **Uniform universal quantum verifier** for polynomial-time unary parameters `(W, S)`:
 on input `x` of length `n`, it expects `S n * slotWidth (W n)` witness bits encoding a `W n`-qubit
