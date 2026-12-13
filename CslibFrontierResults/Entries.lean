@@ -2415,6 +2415,12 @@ register_result "subexponential-sat" where
     Theorem11BoundedDensity.exists_theorem11Counter_boundedDensity via \
     CountingNativeEndpoint.exists_declaredCounter at sharpCountingExponent n = \
     n log(log(n + 16)) / √log(n + 16) and polynomial space."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet 6-point primary-source check by rev-ext-16745-4647a5 \
+    at e948b3dd20265d5d41a5230ec6693e02b4648761 against OpenAI2026ETH (openai/math at \
+    7ef5c0cc5ca4b0e072b7a050fca09ab24bc6fa3a, main_full_version.tex lines 30–39, 45–53, 54–85): \
+    https://github.com/cslib-community/cslib-frontier/pull/16745#issuecomment-7678376797; \
+    Automated independent agent source check, not human review."
 
 register_result "subexponential-sat-count" where
   title := "OpenAI: exact subexponential model counting for bounded-width CNF"
@@ -2438,6 +2444,13 @@ register_result "subexponential-sat-count" where
     (sharpCountingExponent). DensityBranchCounting.exists_modelCounter combines this counter with \
     clause-network contraction on one plain-CNF machine, simultaneously achieving \
     2^(A'·n / √⌊log₂(n + 2)⌋)·(L + 1)^e whenever m ≤ D n for each fixed density D."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet 6-point primary-source check by rev-ext-16745-4647a5 \
+    at e948b3dd20265d5d41a5230ec6693e02b4648761 against OpenAI2026ETH (openai/math at \
+    7ef5c0cc5ca4b0e072b7a050fca09ab24bc6fa3a, main_full_version.tex lines 73–85 and \
+    quantitative-reduction.tex lines 65–98, 350–369): \
+    https://github.com/cslib-community/cslib-frontier/pull/16745#issuecomment-7678376797; \
+    Automated independent agent source check, not human review."
 
 register_result "partial-mcsp-rp-hard" where
   title := "Hirahara: Partial MCSP is NP-hard under randomized reductions"

@@ -999,9 +999,7 @@ public theorem exists_localMapPreimageFinder_declared (k : ℕ) :
     rw [mul_assoc]
     refine ht.trans ?_
     gcongr
-    · exact (Real.rpow_le_rpow_of_exponent_le one_le_two
-        (mul_le_mul_of_nonneg_left (sharpCountingExponent_le_interpolationScale _)
-          (Nat.cast_nonneg _))).trans (Nat.le_ceil _)
+    · exact (two_pow_mul_sharpCountingExponent_le_interpolationScale A _).trans (Nat.le_ceil _)
     · exact_mod_cast hM_le q i hi
   have hspace (q : LocalMap × List Bool) (i : ℕ) (hi : i ≤ q.1.numVars) :
       S₀ (queryAt q i) ≤ a * (M q + 1) ^ b :=

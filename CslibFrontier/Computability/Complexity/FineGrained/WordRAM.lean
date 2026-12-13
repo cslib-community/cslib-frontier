@@ -130,13 +130,9 @@ theorem uniformDecidableInTimeLogWord_KSAT (k : ℕ) {δ : ℝ} (hδ : 0 < δ) :
   set Y := (encCNF φ).length + 1
   have hXZ : X ≤ ⌈K⌉₊ * Z := Nat.ceil_le.mpr <| by
     push_cast
-    have hsharp : (2 : ℝ) ^ ((A : ℝ) * SubexponentialSAT.sharpCountingExponent φ.numVars) ≤
-        (2 : ℝ) ^ ((A : ℝ) * SubexponentialSAT.interpolationScale φ.numVars) :=
-      Real.rpow_le_rpow_of_exponent_le one_le_two
-        (mul_le_mul_of_nonneg_left
-          (SubexponentialSAT.sharpCountingExponent_le_interpolationScale _) (Nat.cast_nonneg A))
-    exact hsharp.trans <| (hK φ.numVars).trans <|
-      mul_le_mul (Nat.le_ceil K) (Nat.le_ceil _) (by positivity) (by positivity)
+    exact (SubexponentialSAT.two_pow_mul_sharpCountingExponent_le_interpolationScale A _).trans <|
+      (hK φ.numVars).trans <|
+        mul_le_mul (Nat.le_ceil K) (Nat.le_ceil _) (by positivity) (by positivity)
   have h1 : C * t φ ≤ (C * c * ⌈K⌉₊ + C) * (Z * Y ^ E) :=
     calc C * t φ ≤ C * (c * (X * Y ^ E)) := Nat.mul_le_mul_left _ (ht φ)
       _ ≤ C * (c * (⌈K⌉₊ * Z * Y ^ E)) := by gcongr

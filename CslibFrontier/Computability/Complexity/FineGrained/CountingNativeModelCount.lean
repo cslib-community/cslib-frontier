@@ -61,12 +61,6 @@ namespace Cslib.Complexity.CountingNativeEndpoint
 
 open Cslib.Logic.PL Turing.MultiTapeTM SubexponentialSAT
 
-private theorem two_pow_sharp_le_interp (A n : ℕ) :
-    (2 : ℝ) ^ ((A : ℝ) * sharpCountingExponent n) ≤
-      (2 : ℝ) ^ ((A : ℝ) * interpolationScale n) :=
-  Real.rpow_le_rpow_of_exponent_le one_le_two
-    (mul_le_mul_of_nonneg_left (sharpCountingExponent_le_interpolationScale n) (Nat.cast_nonneg A))
-
 /-- General composition of `CountingNativeEndpoint.exists_declaredCounter` with any polynomial-time
 reduction `g : α → ℕ × CNF ℕ` and polynomial-time validity guard `valid : α → Bool`. -/
 public theorem exists_counter_of_polyTime_toDeclared {α : Type} {encA : α ↪ List Bool} (k : ℕ)
@@ -118,7 +112,7 @@ public theorem exists_counter_of_polyTime_toDeclared {α : Type} {encA : α ↪ 
   · have hY1 : 1 ≤ (encA x).length + 1 := Nat.le_add_left 1 _
     have hX1 : (1 : ℝ) ≤ (2 : ℝ) ^ ((A : ℝ) * interpolationScale (g x).numVars) :=
       Real.one_le_rpow (by norm_num) (mul_nonneg (Nat.cast_nonneg A) (interpolationScale_nonneg _))
-    have hsharp := two_pow_sharp_le_interp A (g x).numVars
+    have hsharp := two_pow_mul_sharpCountingExponent_le_interpolationScale A (g x).numVars
     have hW : (((encProd encUnary encCNF (g' x)).length : ℝ) + 1) ^ e₀ ≤
         ((p : ℝ) + 1) ^ e₀ * (((encA x).length : ℝ) + 1) ^ (dv + dg + 1 + q * e₀) := by
       exact_mod_cast (hpow x e₀).trans
@@ -270,7 +264,9 @@ public theorem exists_shiftedCounter_of_polyTime_toCNF {α : Type} {encA : α �
     have hle (k : ℕ) (hk : k ≤ e) : Y ^ k ≤ N * Y ^ e :=
       (Nat.pow_le_pow_right hY1 hk).trans (Nat.le_mul_of_pos_left _ hN1)
     have hsub_T := Nat.mul_le_mul
-      ((Nat.ceil_le_ceil (two_pow_sharp_le_interp A₀ (fCNF x).numVars)).trans (hK_bound hnum_le))
+      ((Nat.ceil_le_ceil
+        (two_pow_mul_sharpCountingExponent_le_interpolationScale A₀ (fCNF x).numVars)).trans
+          (hK_bound hnum_le))
       ((hφ_pow e₀).trans (Nat.mul_le_mul_left _
         (Nat.pow_le_pow_right hY1 ((Nat.le_add_left _ B₁).trans (Nat.le_add_right _ (B₁ * d₃))))))
     have hd₃ := hpair_d₃.trans (Nat.mul_le_mul_left _ (hle _ (by dsimp only [e]; omega)))

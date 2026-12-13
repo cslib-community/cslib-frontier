@@ -243,9 +243,7 @@ private theorem exists_common_dense_resources {count : Input → ℕ} {T S : Inp
     have hX : 1 ≤ X :=
       Real.one_le_rpow (by norm_num) (mul_nonneg (Nat.cast_nonneg A) (interpolationScale_nonneg _))
     have hsharp : (2 : ℝ) ^ ((A : ℝ) * sharpCountingExponent φ.numVars) ≤ X :=
-      Real.rpow_le_rpow_of_exponent_le one_le_two
-        (mul_le_mul_of_nonneg_left (sharpCountingExponent_le_interpolationScale _)
-          (Nat.cast_nonneg A))
+      two_pow_mul_sharpCountingExponent_le_interpolationScale A _
     have hYq : Y ^ q ≤ Y ^ (q + e) := pow_le_pow_right₀ hY (by omega)
     have hYe : Y ^ e ≤ Y ^ (q + e) := pow_le_pow_right₀ hY (by omega)
     have hYP : Y ^ (q + e) ≤ X * Y ^ (q + e) :=

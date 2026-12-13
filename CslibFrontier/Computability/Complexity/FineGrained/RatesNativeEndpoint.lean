@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Computability.Complexity.FineGrained.GapETH
 public import CslibFrontier.Computability.Complexity.FineGrained.SingleSubexp
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Declared
-public import CslibFrontier.Computability.PolyTime.CNF.DeclaredInput
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
 import CslibFrontier.Computability.Complexity.FineGrained.CountingNativeEndpoint
 import CslibFrontier.Computability.Complexity.FineGrained.CountingNativeModelCount
-import CslibFrontier.Computability.Complexity.FineGrained.SparseCountingScale
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -114,12 +112,7 @@ private theorem computableInSingleSubexpTime_of_sharpCountingExponent {α β : T
     SubexponentialSAT.isLittleO_interpolationScale.const_mul_left (A : ℝ),
     (ComputableInTimeO.of_computableInO hO fun _ => le_rfl).mono C (fun x =>
       (hT x).trans (by
-        have hr : (2 : ℝ) ^ ((A : ℝ) * SubexponentialSAT.sharpCountingExponent (μ x)) ≤
-            (2 : ℝ) ^ ((A : ℝ) * SubexponentialSAT.interpolationScale (μ x)) :=
-          Real.rpow_le_rpow_of_exponent_le one_le_two
-            (mul_le_mul_of_nonneg_left
-              (SubexponentialSAT.sharpCountingExponent_le_interpolationScale (μ x))
-              (Nat.cast_nonneg A))
+        have hr := SubexponentialSAT.two_pow_mul_sharpCountingExponent_le_interpolationScale A (μ x)
         gcongr)) fun _ => by positivity⟩
 
 /-- **Unconditional single-machine declared model counting.** For each fixed width `k`, one native
