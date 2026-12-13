@@ -7,9 +7,10 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierProductSectors
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierSector
 public import Mathlib.LinearAlgebra.Determinant
 public import Mathlib.LinearAlgebra.ExteriorPower.WedgePairing
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierProductSectors
 
 /-!
 # Determinant coordinates of an exterior sector
