@@ -93,21 +93,21 @@ private theorem one_sub_mul_kthSmallest_le_of_sim {ι V W α : Type*}
   set c₁ := n - k
   have hcsub : (c₁ : ℝ) = n - k := Nat.cast_sub hkn
   have hΔ_pos : 0 < Δ := zero_lt_one.trans_le hΔ_lo
-  have hpair : ∀ (t₁ t₂ : ℕ), t₁ ≠ t₂ → t₁ ≤ n → t₂ ≤ n → min t₁ t₂ ≤ c₁ → c₁ ≤ max t₁ t₂ →
-      (t₁ = 0 ∨ (t₁ : ℝ) + Δ ≤ c₁) → (t₂ = n ∨ (c₁ : ℝ) + Δ ≤ t₂) →
-      |(t₁ : ℝ) - t₂| ≤ 4 * Δ →
+  have hpair (t₁ t₂ : ℕ) (hne : t₁ ≠ t₂) (ht₁ : t₁ ≤ n) (ht₂ : t₂ ≤ n)
+      (hmin : min t₁ t₂ ≤ c₁) (hmax : c₁ ≤ max t₁ t₂) (hsep₁ : t₁ = 0 ∨ (t₁ : ℝ) + Δ ≤ c₁)
+      (hsep₂ : t₂ = n ∨ (c₁ : ℝ) + Δ ≤ t₂) (hgap : |(t₁ : ℝ) - t₂| ≤ 4 * Δ) :
       (1 - 2 * √(ε * (1 - ε))) * (√(n / Δ) + √((k : ℝ) * (n - k)) / Δ) ≤ 16 * T_bool := by
-    intro t₁ t₂ hne ht₁ ht₂ hmin hmax hsep₁ hsep₂ hgap
-    have hsep := measureProb_sim_sep e step U hψ₀ T out _ Vsim φ₀ T_bool hsim hgood
+    have hsep := measureProb_sim_sep e step U hψ₀ T out
+      (fun X y => IsApproxKthSmallestRelaxed X k Δ y) Vsim φ₀ T_bool hsim hgood
       (fun b hb y hy => kthSmallest_le_of_weight_le e hn a₀ a₁ b
         (hb ▸ hsep₁.imp_right fun h => by linarith only [h, hcsub]) hy)
       (fun b hb y hy => kthSmallest_gt_of_weight_ge e hn ha b
         (hb ▸ hsep₂.imp_right fun h => by linarith only [h, hcsub]) hy)
-    have hcore := one_sub_mul_add_le_four_mul_mul_abs_sub_of_weight Vsim hφ₀ T_bool
-      _ hne ht₁ ht₂ hsep.1 hsep.2 hε hmin hmax
     exact ((by nlinarith only [hcsub] : ((c₁ : ℝ) * (n - c₁)) = (k : ℝ) * (n - k)) ▸ approx_scale_le
       (one_sub_two_mul_sqrt_nonneg ε) (Nat.cast_nonneg n) hΔ_pos
-      (abs_pos.mpr (sub_ne_zero.mpr (by exact_mod_cast hne))) hgap hcore).trans_eq (by ring)
+      (abs_pos.mpr (sub_ne_zero.mpr (by exact_mod_cast hne))) hgap
+      (one_sub_mul_add_le_four_mul_mul_abs_sub_of_weight Vsim hφ₀ T_bool _ hne ht₁ ht₂
+        hsep.1 hsep.2 hε hmin hmax)).trans_eq (by ring)
   set d₁ := Nat.ceil Δ
   set d₂ := Nat.ceil (2 * Δ)
   have hd₁_pos := Nat.ceil_pos.mpr hΔ_pos
