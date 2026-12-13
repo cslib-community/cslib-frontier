@@ -16,9 +16,9 @@ register_result "marcus-tardos-permutation-avoiding-matrices" where
   topic := "combinatorics"
   sources := [
     { paper := MarcusTardos2004,
-      theorem := "Theorem 1, Lemmas 4–7, and Theorem 8",
-      locator := "§1 p. 2 and §2 pp. 3–4 (author PDF submatrix.pdf; published JCT-A pagination \
-        unverified)" }
+      theorem := "Theorem 1, Lemma 7 (block-size (k - 1)² + 1 variant), and Theorem 8 (linear \
+        bound)",
+      locator := "§1 p. 2 and §2 pp. 3–4 (author PDF submatrix.pdf)" }
   ]
   theorems := [
     Cslib.PermutationPattern.permutationExtremal_block_recurrence,
@@ -26,9 +26,11 @@ register_result "marcus-tardos-permutation-avoiding-matrices" where
     Cslib.PermutationPattern.card_le_permutationLinearConstant_mul_dimension,
     Cslib.PermutationPattern.card_le_permutationLinearConstant_mul_of_card_le
   ]
-  review := .recorded
-  reviewNote := "Awaiting independent non-author PR review against Marcus–Tardos author PDF \
-    submatrix.pdf (published JCT-A pagination unverified); not human review."
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-11 at commit eced5af688 by reviewer-t1-1c-wave2a (agent review, \
+    not human review) against Marcus–Tardos author PDF submatrix.pdf (SHA-256 5b8b4b32, Nov. \
+    2003: §1 Thm. 1 p. 2, §2 Lemma 7 & Thm. 8 pp. 3–4; published JCT-A pagination unverified) \
+    and all 4 Lean declarations; block-size (k - 1)² + 1 variant matches scope."
   scope := "Proves the Füredi–Hajnal conjecture / Marcus–Tardos linear extremal bound: every \
     n × n 0-1 matrix (point set S : Finset (Fin n × Fin n)) avoiding a fixed k × k permutation \
     pattern p : Equiv.Perm (Fin k) has at most permutationLinearConstant k * n entries, for all \

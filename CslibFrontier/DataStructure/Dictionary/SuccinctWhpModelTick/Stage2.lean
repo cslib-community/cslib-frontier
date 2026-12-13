@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep
--- `import all`: reads private invariant-transfer helper `step_of_inLiveTree_eq` from `Common`.
-import all CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Common
+import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Common
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!

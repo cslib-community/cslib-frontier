@@ -347,7 +347,7 @@ theorem IsWeightedInterpolant.eval_eq_zero (hα : Function.Injective α)
     ((Finset.sum_le_sum fun i hi => (le_rootMultiplicity_iff hne).2
         ((hQ.vanishes i).X_sub_C_pow_dvd_eval (mem_filter.1 hi).2)).trans
       ((Finset.sum_image fun _ _ _ _ h => hα h).symm.trans_le
-        (Polynomial.sum_rootMultiplicity_le_natDegree (Q.eval P) _))).trans
+        (Cslib.ForMathlib.Polynomial.sum_rootMultiplicity_le_natDegree (Q.eval P) _))).trans
       (hQ.weightedDegree_le.natDegree_eval_le hP)
   omega
 

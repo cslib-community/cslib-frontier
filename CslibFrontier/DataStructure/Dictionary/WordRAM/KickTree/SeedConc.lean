@@ -583,8 +583,8 @@ theorem toOuterMeasure_seed_bad_of_goodTop_le {c n_max w₀ R c_tab d b : ℕ}
       1 / ((256 * n_max ^ (SuccinctWhp.cEff c + 4) : ℕ) : ℝ≥0∞))
     (hbot : ∀ (α : Fin (2 ^ (w₀ - 1))) (t1 : DoubleTabTopSeed (c_tab + 1) d b),
       BitPackedDoubleTabulation.GoodTop (2 ^ w₀) w₀ R c_tab d b (kIndepKick n_max) W α t1 →
-      ∀ [DecidablePred (fun t2 : DoubleTabBotSeed d b b => Bad (α, (t1, t2)))],
-        (dens ({t2 : DoubleTabBotSeed d b b | Bad (α, (t1, t2))} : Finset _) : ℝ) ≤
+      ∀ [DecidablePred (fun t2 : DoubleTabBotSeed d b b => Bad ⟨α, t1, t2⟩)],
+        (dens ({t2 : DoubleTabBotSeed d b b | Bad ⟨α, t1, t2⟩} : Finset _) : ℝ) ≤
           1 / (256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 4))) :
     (PMF.uniformOfFintype (BitPackedDoubleTabulation.Seed w₀ c_tab d b b)).toOuterMeasure
       {s | Bad s} ≤ 1 / (64 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
@@ -593,28 +593,24 @@ theorem toOuterMeasure_seed_bad_of_goodTop_le {c n_max w₀ R c_tab d b : ℕ}
   · have hne : SuccinctWhp.cEff c + 3 ≠ 0 := by omega
     rw [Nat.cast_zero, zero_pow hne, mul_zero, ENNReal.div_zero (by norm_num)]
     exact le_top
-  let e := (Equiv.prodAssoc (Fin (2 ^ (w₀ - 1)))
-    (DoubleTabTopSeed (c_tab + 1) d b) (DoubleTabBotSeed d b b)).symm
+  let e := BitPackedDoubleTabulation.Seed.equivTopBot (w₀ := w₀) (c_tab := c_tab) (d := d)
+    (b_char := b) (M_out := b)
   let Good (p : Fin (2 ^ (w₀ - 1)) × DoubleTabTopSeed (c_tab + 1) d b) : Prop :=
     BitPackedDoubleTabulation.GoodTop (2 ^ w₀) w₀ R c_tab d b (kIndepKick n_max) W p.1 p.2
   have htop : (PMF.uniformOfFintype _).toOuterMeasure {p | ¬ Good p} ≤
       1 / (256 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 4)) := by
     rw [← Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_fst e (fun p => ¬ Good p)]
-    have hset : {z : BitPackedDoubleTabulation.Seed w₀ c_tab d b b | ¬ Good (e z).1} =
-        {s | ¬ BitPackedDoubleTabulation.GoodTop (2 ^ w₀) w₀ R c_tab d b (kIndepKick n_max)
-          W s.alpha s.top} := by
-      ext ⟨_, _, _⟩
-      rfl
-    rw [hset]
-    simpa only [Nat.cast_mul, Nat.cast_ofNat, Nat.cast_pow] using hm
+    exact hm.trans_eq (by
+      push_cast
+      rfl)
   have hbot_enn : ∀ p, Good p →
       (PMF.uniformOfFintype (DoubleTabBotSeed d b b)).toOuterMeasure
         {t2 | Bad (e.symm (p, t2))} ≤
         1 / (256 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 4)) := by
     rintro ⟨α, t1⟩ hp
     have hle := Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_le_of_dens_le
-      {t2 : DoubleTabBotSeed d b b | Bad (α, (t1, t2))}
-      ({t2 : DoubleTabBotSeed d b b | Bad (α, (t1, t2))} : Finset _)
+      {t2 : DoubleTabBotSeed d b b | Bad ⟨α, t1, t2⟩}
+      ({t2 : DoubleTabBotSeed d b b | Bad ⟨α, t1, t2⟩} : Finset _)
       (fun _ ht => Finset.mem_coe.mpr (Finset.mem_filter.mpr ⟨Finset.mem_univ _, ht⟩))
       (hbot α t1 hp)
     refine hle.trans_eq ?_
@@ -1115,7 +1111,7 @@ theorem toOuterMeasure_not_facConc_le {c U n_max : ℕ}
     MultiLimbDoubleTabulation.evalMultiLimb (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
       (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max) 0 5
       (SuccinctWhp.bWhp n_max) (show 0 + 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max from hs5)
-      (α, (t1, t2)) z
+      ⟨α, t1, t2⟩ z
   have hh_ind : IsKWiseIndependentHash (2 * mConc c n_max) (fun t2 (z : W₀) => H t2 z.val) :=
     MultiLimbDoubleTabulation.isKWiseIndependentHash_evalMultiLimb_of_goodTop
       hb_pos (show 0 + 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max from hs5) hcov_out hcov_in
@@ -1713,7 +1709,7 @@ private theorem cubbyConc_cond_seed1_le {c U n_max : ℕ} (hth : kickThreshold c
       (SuccinctWhp.bCharWhp n_max)) (z : Fin (2 ^ SuccinctWhp.w0Whp U)) =>
     BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
       (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
-      (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) (α, (t1, t2))
+      (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) ⟨α, t1, t2⟩
       (⟨0, Nat.two_pow_pos _⟩, z)
   have hh_ind : IsKWiseIndependentHash (2 * mConc c n_max) (fun t2 (z : W₁) => H t2 z.val) :=
     hsalted.comp (e := fun z : W₁ => (⟨0, Nat.two_pow_pos _⟩, z))

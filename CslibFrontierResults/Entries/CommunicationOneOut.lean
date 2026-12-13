@@ -6,6 +6,8 @@ Authors: Christian Reitwiessner
 
 module
 -- upstream: local-only (result registry collection)
+import CslibFrontier.Computability.Circuit.Boolean.Agreement
+import CslibFrontier.Computability.Communication.OneOutEveryArity
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Communication.OneOutLowerBound
 
@@ -33,3 +35,55 @@ register_result "communication-one-out-lower-bounds" where
     functions. Complexity counts bits on a worst-case path in a deterministic protocol. \
     The bounds have explicit additive constants and allow every natural tuple arity k. \
     The linked upper bound gives the other direction of Theorem 1.1."
+
+register_result "partial-karchmer-wigderson-depth" where
+  title := "Formula depth equals Karchmer–Wigderson communication cost for partial functions"
+  topic := "communication complexity"
+  sources := [
+    { paper := ChukhinKulikovMihajlinSmal2026, theorem := "Theorem 3.2 and Definition 3.1",
+      locator := "STOC submission 865, §3.1, printed p. 7 (PDF p. 8)" }
+  ]
+  theorems := [Cslib.Circuits.Boolean.natCast_partialFormulaDepth_eq_ecomplexity]
+  review := .agentReviewed
+  reviewNote := "codex-review-4744 checked the pinned manuscript and this correspondence at \
+    59fdab1209 in https://github.com/cslib-community/cslib-frontier/pull/4744."
+  scope := "Partial Boolean functions of positive width, including empty preimages. Formula depth \
+    counts AND and OR gates on a longest path. The game swaps the source's player convention."
+
+register_result "one-out-boolean-every-arity" where
+  title := "A linear lower bound for Boolean one-out communication at every admissible arity"
+  topic := "communication complexity"
+  sources := [
+    { paper := ChukhinKulikovMihajlinSmal2026, theorem := "Corollary 1.4 (communication)",
+      locator := "STOC submission 865, §§1.1 and 5, printed pp. 2 and 12 (PDF pp. 3 and 13)" }
+  ]
+  theorems := [Cslib.Communication.OneOut.ecomplexityFun_le_mul_oneOut]
+  scope := "Deterministic communication for Boolean functions on two finite types of size at \
+    most 2^n, for n ≥ 1 and positive k fitting both types. The original cost is at most 19 times \
+    the one-out cost plus 10 floor(log₂ n). At n = 1 there is no additive loss."
+
+register_result "agreement-formula-depth" where
+  title := "Formula-depth bounds for agreement on distinct inputs"
+  topic := "circuit complexity"
+  sources := [
+    { paper := ChukhinKulikovMihajlinSmal2026,
+      theorem := "Corollary 1.3, Corollary 1.4 (formula depth), Definition 3.3 and Remark 3.5",
+      locator := "STOC submission 865, §1.1 printed pp. 1–2 (PDF pp. 2–3), \
+        §3.2 printed pp. 7–8 (PDF pp. 8–9), §5 printed pp. 9–10 and 12 (PDF pp. 10–11 and 13)" }
+  ]
+  theorems := [
+    Cslib.Circuits.Boolean.partialFormulaDepth_agreement_le,
+    Cslib.Circuits.Boolean.partialFormulaDepth_le_agreement,
+    Cslib.Circuits.Boolean.partialFormulaDepth_le_mul,
+    Cslib.Circuits.Boolean.ecomplexity_kwRelation_agreement
+  ]
+  corollaries := [
+    Cslib.Circuits.Boolean.agreement_eq_some_iff,
+    Cslib.Circuits.Boolean.natCast_partialFormulaDepth_agreement,
+    Cslib.Circuits.Boolean.partialFormulaDepth_le_max_agreement
+  ]
+  scope := "Partial Boolean functions on n ≥ 1 bits, with k ≥ 1. Agreement's depth is at most \
+    the original depth and within 18 ceil(log₂ k) + 11 floor(log₂ n) of it. If each preimage \
+    contains at least k inputs, the original depth is also at most 19 times the agreement depth \
+    plus 11 floor(log₂ n), with zero additive loss at n = 1. The agreement KW game and the \
+    one-out KW game have equal communication complexity."

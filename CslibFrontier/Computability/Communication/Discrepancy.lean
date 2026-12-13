@@ -14,8 +14,6 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
-import CslibFrontier.Foundations.Data.BitString.Basic
-import CslibFrontier.Probability.PMF
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -69,13 +67,13 @@ error `1 / 2 - γ` send `c` bits with `(2 γ)² 2 ^ n ≤ 4 ^ c`
 * [S. Jukna, *Extremal Combinatorics*, Ch. 14][Jukna2011]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication
 
 open Finset BitString Probability
 
-variable {X Y Z : Type*}
+variable {X Y : Type*}
 
 /-! ### Discrepancy -/
 
@@ -83,7 +81,7 @@ variable {X Y Z : Type*}
 imbalance `|ν(S ∩ f⁻¹ false) - ν(S ∩ f⁻¹ true)|` of `f` on a rectangle `S = A × B`, written as the
 signed sum `|∑_{x ∈ A, y ∈ B} ν(x, y) (-1)^{f x y}|`. The results about it assume that `X` and `Y`
 are finite. -/
-noncomputable def discrepancy (ν : PMF (X × Y)) (f : X → Y → Bool) : ℝ :=
+@[expose] noncomputable def discrepancy (ν : PMF (X × Y)) (f : X → Y → Bool) : ℝ :=
   ⨆ S : Finset X × Finset Y, |∑ x ∈ S.1, ∑ y ∈ S.2, (ν (x, y)).toReal * signVal (f x y)|
 
 variable {ν : PMF (X × Y)} {f : X → Y → Bool}
