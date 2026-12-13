@@ -1250,11 +1250,7 @@ private lemma baseAdvRun_inv {B : Basis} {r : ℕ} (p : Program B r) (q : (ℕ �
         (le_trans (Nat.le_add_right _ _) le_rfl)))
       ((length_encList_drop_le encNat q.2.σL.regs r).trans (Nat.le_add_right _ _))
       (by generalize 2 ^ min q.1.1 q.1.2.size = powW; omega)
-      (by
-        set powW := 2 ^ min q.1.1 q.1.2.size
-        change powW + maxConstProg p ≤
-          maxRegList q.2.σL.regs + maxRegList q.2.auxCPU.regs + powW + maxConstProg p
-        omega)
+      (by generalize 2 ^ min q.1.1 q.1.2.size = powW; omega)
       (by generalize 2 ^ min q.1.1 q.1.2.size = powW; omega) (Nat.le_add_left 2 _) _ ih
 
 private lemma baseAdvRun_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ}
@@ -1444,14 +1440,14 @@ private lemma oracleScan_cons_spec {rem0 : List HPVFrame}
         cases hlk : codeLookup g.R st.twoPowW g.i g.code st.tau with
         | some v =>
           dsimp only
-          rw [hlk, Option.isSome_some, ite_eq_left rfl]
+          rw [Option.isSome_some, ite_eq_left rfl]
           dsimp only
           rw [ite_eq_left rfl]
           exact ⟨((length_encNat_mono (codeLookup_le_code _ _ _ _ _ _ hlk)).trans
             (length_encNat_le_encHPVFrame_code g).1).trans hmem_g, rfl, rfl⟩
         | none =>
           dsimp only
-          rw [hlk, Option.isSome_none, ite_eq_right Bool.false_ne_true]
+          rw [Option.isSome_none, ite_eq_right Bool.false_ne_true]
           by_cases hmw2 : (g.mw.hasWrite && decide (st.addr = g.mw.addr)) = true
           · rw [ite_eq_left hmw2]
             dsimp only
@@ -2425,18 +2421,22 @@ private lemma tryC1Verify_inSpace {B : Basis} {r : ℕ} (p : Program B r) :
     have _ := hregs; space [HPVRet.fail]
   have hlk : ComputableInSpace (fun q => codeLookup q.1.1.1.1.R q.1.2.2 q.1.1.1.1.i q.1.1.1.1.code
       (q.1.1.1.1.L + q.1.1.1.1.j + 1 + q.1.1.1.1.q)) encIn (encSilentOption encNat)
-      hpvBodyBudget := by
-    refine budget_comp_linear codeLookup_inSpace (f := fun q => ((q.1.1.1.1.R, q.1.2.2),
-      (q.1.1.1.1.i, q.1.1.1.1.code, q.1.1.1.1.L + q.1.1.1.1.j + 1 + q.1.1.1.1.q))) ?_
-    have _ := hregs
-    space
+      hpvBodyBudget :=
+    budget_comp_linear codeLookup_inSpace (f := fun q : (((HPVFrame × Option HPVRet) ×
+        List HPVFrame) × (ℕ × ℕ)) × (List Bool × ℕ) => ((q.1.1.1.1.R, q.1.2.2),
+      (q.1.1.1.1.i, q.1.1.1.1.code, q.1.1.1.1.L + q.1.1.1.1.j + 1 + q.1.1.1.1.q))) <| by
+      have _ := hregs
+      space
   have hsc : ComputableInSpace
       (fun q => tryC1StartCode q.1.1.1.1 q.1.2 q.1.1.1.1.auxCPU q.1.1.1.1.mw
         (q.1.1.1.1.code + 1)) encIn encOut hpvBodyBudget := by
     have hnc := nextCodeRunGuarded_inSpace (fun q => q.1.1.1.1.code + 1) <| by
-      have _ := hregs; space
-    have _ := hregs; have _ := hnc; have _ := tryC1Next_inSpace
-    space [tryC1StartCode, evalFrame, HPVRet.fail]
+      have _ := hregs
+      space
+    have _ := hregs
+    have _ := hnc
+    have _ := tryC1Next_inSpace
+    space [tryC1StartCode, evalFrame]
   have htnq := tryC1NextQ_inSpace
   have h3 : ComputableInSpace (fun q =>
       let f := q.1.1.1.1; let ret := q.1.1.1.2.getD HPVRet.fail
@@ -2483,10 +2483,20 @@ private lemma tryC1Verify_inSpace {B : Basis} {r : ℕ} (p : Program B r) :
         (q.1.1.1.2.getD HPVRet.fail).val, q.1.1.1.1.auxCPU⟩, q.1.2))
       encIn encOut hpvBodyBudget := by
     have _ := hregs; space [HPVRet.fail]
-  have _ := hregs
-  refine (budget_ite (by space) (budget_ite (by space) h3 (budget_ite (by space) h4
-    (budget_ite (by space) h5 (budget_ite (by space) h6 helse))))
-    (by space [HPVRet.fail])).of_enc_eq fun q => ?_
+  have hck : ComputableInSpace (fun q => decide (q.1.1.1.1.kind = 2))
+      encIn encBool hpvBodyBudget := by
+    have _ := hregs
+    space
+  have hc (sp : ℕ) : ComputableInSpace (fun q => decide (q.1.1.1.1.subPhase = sp))
+      encIn encBool hpvBodyBudget := by
+    have _ := hregs
+    space
+  have hnone : ComputableInSpace (fun q => (.inr HPVRet.fail, q.1.2))
+      encIn encOut hpvBodyBudget := by
+    have _ := hregs
+    space [HPVRet.fail]
+  refine (budget_ite hck (budget_ite (hc 3) h3 (budget_ite (hc 4) h4
+    (budget_ite (hc 5) h5 (budget_ite (hc 6) h6 helse)))) hnone).of_enc_eq fun q => ?_
   by_cases hk : q.1.1.1.1.kind = 2
   · by_cases hs3 : q.1.1.1.1.subPhase = 3
     · simp [hk, hs3, tryC1Verify]
@@ -2494,9 +2504,7 @@ private lemma tryC1Verify_inSpace {B : Basis} {r : ℕ} (p : Program B r) :
       · simp [hk, hs3, hs4, tryC1Verify]
       · by_cases hs5 : q.1.1.1.1.subPhase = 5
         · simp [hk, hs3, hs4, hs5, tryC1Verify]
-        · by_cases hs6 : q.1.1.1.1.subPhase = 6
-          · simp [hk, hs3, hs4, hs5, hs6, tryC1Verify]
-          · simp [hk, hs3, hs4, hs5, hs6, tryC1Verify]
+        · by_cases hs6 : q.1.1.1.1.subPhase = 6 <;> simp [hk, hs3, hs4, hs5, hs6, tryC1Verify]
   · simp [hk]
 
 private lemma tryC1Body_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ} (p : Program B r) :
