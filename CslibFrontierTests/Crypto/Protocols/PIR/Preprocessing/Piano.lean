@@ -7,18 +7,13 @@ Authors: Karn Seth
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Primitives.PRF.Invertible
-import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Basic
-import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Piano
 import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoAvailability
-import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoFailure
 import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoPRF
 import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Plinko
 import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Relocation
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Probability.ProbabilityMassFunction.Monad
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
@@ -30,7 +25,7 @@ Consolidated concrete witnesses, boundary checks, and choice-free axiom audits:
    all-`true` parity regression, primary-hint miss, `M₂ = 0` backup-exhaustion, ideal-random-set
    probabilistic failure-rate witnesses (`PianoFailure`), adaptive Lemma C.2 / without-replacement
    random-permutation Theorem C.3 witnesses (`PianoAvailability`), and PRF table instantiation,
-   correctness transport, and computational adaptive privacy witnesses (`PianoPRF`).
+   correctness transport, and word-channel computational privacy step witnesses (`PianoPRF`).
 2. Invertible PRF negative boundary (`emptyInverseIPRF`) and Plinko `c = 4, w = 2` regular-hint,
    backup-promotion, cache-hit, and post-promotion database update execution.
 3. Wang–Ren Relocation multi-step chain trace (`1 → 3 → 2`), `history.Nodup` violation

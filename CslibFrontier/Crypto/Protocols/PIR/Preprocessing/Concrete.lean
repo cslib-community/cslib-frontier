@@ -37,10 +37,12 @@ to table samplers (`pianoWithTables`) for `Cslib.Crypto.Protocols.PIR.Preprocess
   carry no encoded Turing-machine or Word-RAM running-time certificates on arbitrary `Within`
   predicates. `adaptiveServerToSeedDistinguisher` is a `noncomputable` `PMF` kernel capturing the
   exact information-theoretic experiment; the computable word-level `IsPPT` PRF reduction
-  (`pianoPrivacyDistinguisher`, `pianoPRF_adaptivePrivate`) and `pianoWithTables` correctness
+  (`pianoPrivacyDistinguisher`), an honest-answer word-channel computational privacy step toward
+  Theorems 3.2 and C.1 (`pianoPRF_adaptivePrivate`), and `pianoWithTables` correctness
   transport (`isCorrectFrom_pianoWithTables_of_canAnswerSeq`) are proved in
   `CslibFrontier/Crypto/Protocols/PIR/Preprocessing/PianoPRF.lean`.
-* **Remaining open items:** PRF-instantiated correctness failure transfer (Theorem 3.3), the
+* **Remaining open items:** computational privacy Theorems 3.2 and C.1 with a malicious-answer
+  channel, PRF-instantiated correctness failure transfer (Theorem 3.3), the
   Appendix A compacted-query `O(√n)` server algorithm, and Theorem 3.4 compressed client storage
   remain outside this module (#6041).
 
@@ -238,8 +240,9 @@ structure PianoTable (M₁ M₂ : ℕ) (Chunk Offset : Type) : Type where
 /-- Variant of `pianoIdealScheme` whose preprocessing tables `(primarySets, replOffsets,
 backupSets)` are drawn from an arbitrary table distribution `tableDist` (such as a PRF-keyed
 expansion). Information-theoretic adaptive privacy is proved below; availability-conditioned
-correctness (`isCorrectFrom_pianoWithTables_of_canAnswerSeq`) and uniform computational PRF
-instantiation (`pianoPRFScheme`, `pianoPRF_adaptivePrivate`) are proved in
+correctness (`isCorrectFrom_pianoWithTables_of_canAnswerSeq`), the uniform PRF instantiation
+(`pianoPRFScheme`), and an honest-answer word-channel computational privacy step toward
+Theorems 3.2 and C.1 (`pianoPRF_adaptivePrivate`) are proved in
 `CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoPRF`. -/
 @[expose] noncomputable def pianoWithTables (M₁ M₂ : ℕ) (Chunk Offset : Type) [Fintype Chunk]
     [DecidableEq Chunk] [Fintype Offset] [DecidableEq Offset] [Nonempty Offset]

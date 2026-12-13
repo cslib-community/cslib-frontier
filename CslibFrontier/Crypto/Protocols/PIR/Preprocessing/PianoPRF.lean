@@ -30,14 +30,14 @@ import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.Ring
 
 /-!
-# PRF-instantiated Piano PIR: table instantiation, correctness transport, and computational privacy
+# PRF-instantiated Piano PIR: tables, correctness transport, and a word-channel privacy step
 
 This module instantiates the Piano client-preprocessing PIR scheme of
 [Zhou, Park, Zheng and Shi][ZhouParkZhengShi2024] (ePrint 2023/452, 12 November 2023 revision)
 with a uniform computational pseudorandom function `PseudorandomFunctionOver inLen ℓ family`
 (`CslibFrontier.Crypto.Computational.PseudorandomFunction`), addressing the PRF instantiation,
-`pianoWithTables` correctness transport, and computational adaptive privacy reduction
-(Theorems 3.2 and C.1) tracked under #6041:
+`pianoWithTables` correctness transport, and an honest-answer word-channel computational privacy
+step toward Theorems 3.2 and C.1 (which remain open under #6041):
 
 1. **PRF-keyed hint tables and correctness transport (`pianoPRFScheme`):** evaluating `family`
    at `pianoTableBlocks (c n) (M₁ n) (M₂ n)` distinct `inLen n`-bit domain points via
@@ -48,14 +48,16 @@ with a uniform computational pseudorandom function `PseudorandomFunctionOver inL
    (`isCorrectFrom_pianoWithTables_of_canAnswerSeq`,
    `isCorrectFrom_pianoPRFScheme_of_canAnswerSeq`). Decoding `BitString.uniformList` recovers
    `uniformPianoTable` identically (`eval_decodePianoWord_uniformList`).
-2. **Computational adaptive privacy (Theorems 3.2 and C.1, pp. 8–9 & 24–26):** against any
-   uniform strict oracle-PPT adaptive server (`IsOraclePPT encBool`), the real stateful
-   `pianoPRFScheme` adaptive query game (`pianoPRFAdaptiveGame`) is computationally
-   indistinguishable from the stateless uniform-reply simulator (`pianoSimAdaptiveGame`) for every
-   database family `db` (`pianoPRF_adaptivePrivate`, `pianoPRF_adaptivePrivate_canonical`), proved
-   via `indistinguishable_prgFromPRF`, the explicit `IsPPT` word distinguisher
-   `pianoPrivacyDistinguisher` (`isPPT_pianoPrivacyDistinguisher`), and stateful simulation
-   (`ProbOracleComp.runWith_map_fst_of_invariant`).
+2. **Word-channel computational privacy step toward Theorems 3.2 and C.1 (pp. 8–9 & 24–26):**
+   against any uniform strict oracle-PPT adaptive server (`IsOraclePPT encBool`) interacting
+   through the honest-answer word channel `pianoSchemeOracle`, the real stateful `pianoPRFScheme`
+   adaptive query game (`pianoPRFAdaptiveGame`) is computationally indistinguishable from the
+   stateless uniform-reply simulator (`pianoSimAdaptiveGame`) for every database family `db`
+   (`pianoPRF_adaptivePrivate`, `pianoPRF_adaptivePrivate_canonical`), proved via
+   `PseudorandomFunctionOver.secure` on `prgFromPRFReduction`, the explicit `IsPPT` word
+   distinguisher `pianoPrivacyDistinguisher` (`isPPT_pianoPrivacyDistinguisher`), and stateful
+   simulation (`ProbOracleComp.runWith_map_fst_of_invariant`). This is a step toward Theorems 3.2
+   and C.1, not those theorems: see `## Scope` for the model boundaries.
 
 ## Main definitions
 
@@ -79,18 +81,35 @@ In namespace `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano`:
 
 ## Scope
 
-* All hardness results assume only the standard `PseudorandomFunctionOver inLen ℓ family`
-  predicate (`manual/programs-crypto-and-probability/assumptions.md`).
-* **Oracle-channel model boundary:** `pianoSchemeOracle` models a single-round-per-query oracle
+* **Step framing:** `pianoPRF_adaptivePrivate` and `pianoPRF_adaptivePrivate_canonical` are a
+  word-channel step toward Theorems 3.2 and C.1, not those theorems; Theorems 3.2 and C.1 (with a
+  malicious-answer channel and a source-checked registration) remain open under #6041.
+* **Hardness assumption and length bounds:** all hardness results assume only the standard
+  `PseudorandomFunctionOver inLen ℓ family` predicate
+  (`manual/programs-crypto-and-probability/assumptions.md`). Its lengths are bounded by the
+  theorem hypotheses: `hpts` computes the query points from unary `n` in polynomial time, which
+  bounds `inLen n` polynomially whenever `0 < pianoTableBlocks (c n) (M₁ n) (M₂ n)` (and
+  `hinLen` bounds `inLen` on `pianoPRF_adaptivePrivate_canonical`); `ℓ` is then computed from
+  the first query point (`prfOutLen_polyTime_of_query`), and at indices with
+  `pianoTableBlocks (c n) (M₁ n) (M₂ n) = 0` the real and simulated games coincide, so no
+  separate bound on `ℓ` is assumed.
+* **Honest-answer oracle channel:** `pianoSchemeOracle` models a single-round-per-query oracle
   channel (`FunctionOracleComp Unit Bool`) that feeds the honest server answer `P.answer db q`
   into `P.refresh` rather than taking an adversary-chosen answer bit after observing `q` (as
   `Scheme.realAdaptiveStep` in `Basic.lean` does), and does not place `db` on `adv`'s input tape.
-  For `pianoPRFScheme` specifically, `query` never reads `primaryParities` and `refresh` updates
-  only `primaryParities` from the reconstructed bit `β` while leaving `primarySets`,
-  `replOffsets`, `backupSets`, and `used` unchanged for every `β : Bool`; thus feeding
-  `P.answer db q` induces the exact same distribution of server queries as arbitrary malicious
-  server replies (and `eval_pianoPRFAdaptiveGame_eq_distinguishingGame` shows the game is
-  independent of `db`).
+  For `pianoPRFScheme`, `query` never reads `primaryParities` and `refresh` updates only
+  `primaryParities` from the reconstructed bit `β`, leaving `primarySets`, `replOffsets`,
+  `backupSets`, and `used` unchanged for every `β : Bool`, so malicious server replies should
+  induce the same distribution of server queries. This equivalence is argued here in prose only:
+  no malicious-answer oracle or formal equivalence theorem is stated.
+* **Post-exhaustion dummy queries:** once `used x.1 ≥ M₂`, `pianoPRFScheme` inherits
+  `pianoIdealScheme`'s fresh truly uniform dummy query `ProbComp.uniform (Fin (c n) →
+  BitString (ℓ n))` (matched by `BitString.sampleList (c * ℓ)` in the word distinguisher)
+  rather than drawing PRF-derived bits or aborting.
+* **Encodings and table materialization:** `encodePianoQuery` encodes the chunk index
+  `j : Fin c` in unary (so `c` is a unary polynomial-time schedule), and `pianoPRFTable`
+  materializes the whole flat table via `prgFromPRF` during preprocessing rather than storing
+  compressed per-hint PRF keys and re-evaluating them on demand.
 * PRF-instantiated correctness failure transfer (Theorem 3.3), the Appendix A compacted-query
   `O(√n)` Word-RAM server algorithm, and Theorem 3.4 compressed client storage remain open in the
   subsequent layers under #6041.
@@ -388,10 +407,10 @@ database `db`: valid queries run `P.query`, feed the honest server reply `P.answ
 `[]` without mutating state.
 
 For a general `Scheme P`, this feeds honest `P.answer db q` rather than an adversary-chosen answer
-bit (unlike `Scheme.realAdaptiveStep` in `Basic.lean`). For `pianoWithTables` and `pianoPRFScheme`
-specifically, `query` never reads `primaryParities` and `refresh` updates only `primaryParities`
-from `β`, so feeding `P.answer db q` produces the exact same query-view distribution as arbitrary
-malicious server answers. -/
+bit (unlike `Scheme.realAdaptiveStep` in `Basic.lean`). For `pianoWithTables` and `pianoPRFScheme`,
+`query` never reads `primaryParities` and `refresh` updates only `primaryParities` from `β`, which
+is why malicious server answers should not change the query view; no malicious-answer oracle or
+formal equivalence theorem is stated here. -/
 @[expose] noncomputable def pianoSchemeOracle (c ℓ M₁ M₂ : ℕ)
     (P : Scheme (Fin c × BitString ℓ) (HintTable M₁ M₂ (Fin c) (BitString ℓ))
       (PianoQueryRecord M₁ (Fin c) (BitString ℓ)) (Fin c → BitString ℓ) Bool)
@@ -997,24 +1016,50 @@ theorem eval_pianoUniformAdaptiveGame_eq_sim (c ℓ M₁ M₂ : ℕ → ℕ)
   simp only [uniformPianoTable, pmf_norm, ProbComp.eval_uniform]
   exact uniform_runProjectedOracle_eq_sim (adv n []) (fun _ => 0)
 
-/-- Computational adaptive privacy of PRF-instantiated Piano PIR
-([Zhou, Park, Zheng and Shi, Theorems 3.2 and C.1][ZhouParkZhengShi2024], pp. 8–9 & 24–26):
-under `PseudorandomFunctionOver inLen ℓ family`, for any unary polynomial-time parameters
-`(c, ℓ, M₁, M₂)` and distinct PRF query-point schedule `pts`, and for every database family `db`,
-the adaptive server view in `pianoPRFAdaptiveGame` is computationally indistinguishable from the
-stateless uniform simulator `pianoSimAdaptiveGame` against every uniform strict oracle-PPT
-server (`IsOraclePPT encBool`).
+/-- At an index where the padding widths and the distinguishers agree, `prgFromPRFReduction`
+agrees. -/
+private theorem prgFromPRFReduction_apply_congr {B inLen ℓ₁ ℓ₂ : ℕ → ℕ}
+    (pts : ∀ n, Fin (B n) ↪ BitString (inLen n)) {A₁ A₂ : Distinguisher} {n : ℕ}
+    (hℓ : ℓ₁ n = ℓ₂ n) (hA : A₁ n = A₂ n) :
+    prgFromPRFReduction B inLen ℓ₁ pts A₁ n = prgFromPRFReduction B inLen ℓ₂ pts A₂ n := by
+  funext aux
+  unfold prgFromPRFReduction
+  rw [hA, hℓ]
 
-`pianoPRFAdaptiveGame` interacts through `pianoSchemeOracle`, which feeds honest `P.answer db q`
-into `P.refresh` without placing `db` on `adv`'s input tape; for `pianoPRFScheme` specifically,
-`query`, `primarySets`, `replOffsets`, `backupSets`, and `used` never read `primaryParities`, so
-this query-view distribution is identical to arbitrary malicious server answers. -/
+/-- With no table blocks at index `n`, the generated word is `[]`, matching the empty uniform
+word. -/
+private theorem generatorEnsemble_prgFromPRF_of_eq_zero
+    {family : List Bool → List Bool → List Bool} {B inLen ℓ : ℕ → ℕ}
+    (hlength : ∀ key query, query.length = inLen key.length →
+      (family key query).length = ℓ key.length)
+    (pts : ∀ n, Fin (B n) ↪ BitString (inLen n)) {n : ℕ} (h0 : B n = 0) :
+    generatorEnsemble (prgFromPRF family B inLen pts) n = BitString.uniformList (B n * ℓ n) := by
+  have hnil (seed : List Bool) (hseed : seed ∈ (BitString.uniformList n).support) :
+      prgFromPRF family B inLen pts seed = [] := by
+    rw [← List.length_eq_zero_iff, length_prgFromPRF hlength,
+      BitString.length_of_mem_support_uniformList hseed, h0, zero_mul]
+  rw [h0, zero_mul, BitString.uniformList_zero, generatorEnsemble,
+    PMF.map_congr_on_support _ _ (Function.const _ []) hnil, PMF.map_const]
+
+/-- Word-channel computational adaptive privacy step for PRF-instantiated Piano PIR (toward
+[Zhou, Park, Zheng and Shi, Theorems 3.2 and C.1][ZhouParkZhengShi2024], pp. 8–9 & 24–26; not
+those theorems, which remain open under #6041): under `PseudorandomFunctionOver inLen ℓ family`,
+for unary polynomial-time parameters `(c, M₁, M₂)` and a distinct PRF query-point schedule `pts`
+computable in polynomial time from unary `n` (`hpts`, which bounds `inLen n` polynomially whenever
+`0 < pianoTableBlocks (c n) (M₁ n) (M₂ n)`), and for every database family `db`, the adaptive
+server view in `pianoPRFAdaptiveGame` is computationally indistinguishable from the stateless
+uniform simulator `pianoSimAdaptiveGame` against every uniform strict oracle-PPT server
+(`IsOraclePPT encBool`). No bound on `ℓ` is assumed: it is computed from the first query point
+whenever `0 < pianoTableBlocks (c n) (M₁ n) (M₂ n)`, and both games coincide otherwise.
+
+`pianoPRFAdaptiveGame` interacts through the honest-answer channel `pianoSchemeOracle`, which feeds
+`P.answer db q` into `P.refresh` without placing `db` on `adv`'s input tape; its relation to a
+malicious-answer channel is argued in prose only (see the module `## Scope`). -/
 theorem pianoPRF_adaptivePrivate
     {family : List Bool → List Bool → List Bool} {c ℓ M₁ M₂ inLen : ℕ → ℕ}
     (hfamily : PseudorandomFunctionOver inLen ℓ family)
     (pts : ∀ n, Fin (pianoTableBlocks (c n) (M₁ n) (M₂ n)) ↪ BitString (inLen n))
     (hc : ComputableInPolyTime c encUnary encUnary)
-    (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
     (hM₁ : ComputableInPolyTime M₁ encUnary encUnary)
     (hM₂ : ComputableInPolyTime M₂ encUnary encUnary)
     (hpts : ComputableInPolyTime
@@ -1026,27 +1071,41 @@ theorem pianoPRF_adaptivePrivate
       (pianoSimAdaptiveGame c ℓ)
       (IsOraclePPT encBool) := by
   intro adv hadv
-  have hind := indistinguishable_prgFromPRF hfamily pts hpts hℓ
-    (pianoPrivacyDistinguisher c ℓ M₁ M₂ adv)
-    (isPPT_pianoPrivacyDistinguisher hc hℓ hM₁ hM₂ hadv)
-  have heq :
-      (fun n => Game.advantage
-        (pianoPRFAdaptiveGame family c ℓ M₁ M₂ inLen pts db adv n)
-        (pianoSimAdaptiveGame c ℓ adv n)) =
-      fun n => Game.advantage
-        (distinguishingGame
-          (generatorEnsemble (prgFromPRF family (fun m => pianoTableBlocks (c m) (M₁ m) (M₂ m))
-            inLen pts) n)
-          (pianoPrivacyDistinguisher c ℓ M₁ M₂ adv n))
-        (distinguishingGame (BitString.uniformList (pianoTableBlocks (c n) (M₁ n) (M₂ n) * ℓ n))
-          (pianoPrivacyDistinguisher c ℓ M₁ M₂ adv n)) := by
-    funext n
-    rw [eval_pianoPRFAdaptiveGame_eq_distinguishingGame, eval_pianoUniformAdaptiveGame_eq_sim]
-  simpa only [heq] using hind
+  let ℓ' : ℕ → ℕ := fun n => (family (List.replicate n false)
+    ((List.ofFn fun i : Fin (pianoTableBlocks (c n) (M₁ n) (M₂ n)) => List.ofFn (pts n i)).headD
+      [])).length
+  have hℓ' : ComputableInPolyTime ℓ' encUnary encUnary :=
+    prfOutLen_polyTime_of_query hfamily.polyTime ((ComputableInPolyTime.headD []).comp hpts)
+      fun _ => rfl
+  have hsec := hfamily.secure _ (isOraclePPT_prgFromPRFReduction hpts hℓ'
+    (isPPT_pianoPrivacyDistinguisher hc hℓ' hM₁ hM₂ hadv))
+  refine negligible_of_le hsec fun n => ?_
+  dsimp only
+  rw [eval_pianoPRFAdaptiveGame_eq_distinguishingGame,
+    ← eval_pianoUniformAdaptiveGame_eq_sim c ℓ M₁ M₂ adv n]
+  rcases Nat.eq_zero_or_pos (pianoTableBlocks (c n) (M₁ n) (M₂ n)) with h0 | hpos
+  · rw [generatorEnsemble_prgFromPRF_of_eq_zero hfamily.length_eq pts h0, Game.advantage_self]
+    positivity
+  have hℓn : ℓ' n = ℓ n := by
+    simp only [ℓ', List.headD_eq_head?_getD, List.head?_eq_getElem?, List.getElem?_ofFn, hpos,
+      ↓reduceDIte, Option.getD_some]
+    simpa only [List.length_replicate] using hfamily.length_eq (List.replicate n false)
+      (List.ofFn (pts n ⟨0, hpos⟩)) (by simp only [List.length_ofFn, List.length_replicate])
+  have hR := prgFromPRFReduction_apply_congr pts hℓn
+    (A₁ := pianoPrivacyDistinguisher c ℓ' M₁ M₂ adv)
+    (A₂ := pianoPrivacyDistinguisher c ℓ M₁ M₂ adv) (by
+      funext w
+      simp only [pianoPrivacyDistinguisher, hℓn])
+  refine le_of_eq ?_
+  rw [← eval_prgRealGame, ← eval_prgIdealGame
+    (fun m => pianoTableBlocks (c m) (M₁ m) (M₂ m) * ℓ m)
+    (pianoPrivacyDistinguisher c ℓ M₁ M₂ adv) n, advantage_prgFromPRF_eq hfamily.length_eq pts]
+  unfold prfRealGame prfIdealGame
+  rw [hR]
 
 /-- Canonical-coordinate specialization of `pianoPRF_adaptivePrivate` using `pianoCoordPoints`
-whenever `pianoTableBlocks (c n) (M₁ n) (M₂ n) ≤ 2 ^ inLen n` (deriving `ComputableInPolyTime ℓ`
-automatically via `hfamily.outLen_polyTime hinLen`). -/
+whenever `pianoTableBlocks (c n) (M₁ n) (M₂ n) ≤ 2 ^ inLen n`, with `hinLen` bounding `inLen`
+polynomially (the `PseudorandomFunctionOver` length disclosure of `assumptions.md`). -/
 theorem pianoPRF_adaptivePrivate_canonical
     {family : List Bool → List Bool → List Bool} {c ℓ M₁ M₂ inLen : ℕ → ℕ}
     (hfamily : PseudorandomFunctionOver inLen ℓ family)
@@ -1060,8 +1119,7 @@ theorem pianoPRF_adaptivePrivate_canonical
       (pianoPRFAdaptiveGame family c ℓ M₁ M₂ inLen (pianoCoordPoints c M₁ M₂ inLen hcap) db)
       (pianoSimAdaptiveGame c ℓ)
       (IsOraclePPT encBool) :=
-  pianoPRF_adaptivePrivate hfamily (pianoCoordPoints c M₁ M₂ inLen hcap) hc
-    (hfamily.outLen_polyTime hinLen) hM₁ hM₂
+  pianoPRF_adaptivePrivate hfamily (pianoCoordPoints c M₁ M₂ inLen hcap) hc hM₁ hM₂
     (computableInPolyTime_pianoCoordPoints hc hM₁ hM₂ hinLen hcap) db
 
 end AdaptivePrivacy
