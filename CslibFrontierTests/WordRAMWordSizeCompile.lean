@@ -541,6 +541,23 @@ private theorem exec_constRand (isExact : Bool) {w₁ S b : ℕ} (hbf : b < 2 ^ 
 private def constLoopUntilRandCode : Code (wordBasis false) 2 :=
   .seq (.op (.const 0 2)) (.loopUntil (.eq 0 1) (.seq (.rand 0 0) (.op (.const 0 0))))
 
+private theorem exec_constLoopUntilRandBody :
+    ExecRandBounded (B := wordBasis false) 5 2 (.seq (.rand 0 0) (.op (.const 0 0)))
+      ((zeroData 2).set 0 2) (ProbComp.unifFin 2 >>= fun _ => pure (zeroData 2, 2)) := by
+  let x₁ := (zeroData 2).set 0 2
+  have hr : ExecRandBounded (B := wordBasis false) 5 2 (.rand 0 0) x₁
+      (ProbComp.unifFin 2 >>= fun k => pure (x₁.set 0 k.val, 1)) :=
+    ExecRandBounded.rand (dst := 0) (src := 0) (by simp [x₁, Fits])
+  simpa [bind_assoc] using ExecRandBounded.seq (m₂ := fun _ => pure (zeroData 2, 1)) hr
+    fun z hz => by
+      obtain ⟨k, -, rfl⟩ := Cslib.OracleComp.mem_supportWith_bind_iff.mp hz
+      have hset : (x₁.set 0 k.val).set 0 0 = zeroData 2 := by
+        ext i
+        · fin_cases i <;> simp [x₁, zeroData]
+        · rfl
+      exact ExecRandBounded.op (B := wordBasis false) (w := 5) (L := 2) (o := .const 0 0)
+        (y := zeroData 2) trivial (by rw [← hset]; simp [Op.eval, Data.put, Fits])
+
 example (out : Fin (randBidirRegs 2 2 1)) :
     let c := constLoopUntilRandCode
     let tgt := initBidir 2 (oversampleCap 2 1) 1 5
@@ -551,25 +568,11 @@ example (out : Fin (randBidirRegs 2 2 1)) :
   let x₁ := (zeroData 2).set 0 2
   have hop : ExecRandBounded (B := wordBasis false) 5 2 (.op (.const 0 2)) (zeroData 2)
       (pure (x₁, 1)) := .op trivial (by simp [Op.eval, Data.put, Fits, x₁])
-  have hbody : ExecRandBounded (B := wordBasis false) 5 2 (.seq (.rand 0 0) (.op (.const 0 0))) x₁
-      (ProbComp.unifFin 2 >>= fun _ => pure (zeroData 2, 2)) := by
-    have hr : ExecRandBounded (B := wordBasis false) 5 2 (.rand 0 0) x₁
-        (ProbComp.unifFin 2 >>= fun k => pure (x₁.set 0 k.val, 1)) :=
-      ExecRandBounded.rand (dst := 0) (src := 0) (by simp [x₁, Fits])
-    simpa [bind_assoc] using ExecRandBounded.seq (m₂ := fun _ => pure (zeroData 2, 1)) hr
-      fun z hz => by
-      obtain ⟨k, -, rfl⟩ := Cslib.OracleComp.mem_supportWith_bind_iff.mp hz
-      have hset : (x₁.set 0 k.val).set 0 0 = zeroData 2 := by
-        ext i
-        · fin_cases i <;> simp [x₁, zeroData]
-        · rfl
-      exact ExecRandBounded.op (B := wordBasis false) (w := 5) (L := 2) (o := .const 0 0)
-        (y := zeroData 2) trivial (by rw [← hset]; simp [Op.eval, Data.put, Fits])
   have hloop : ExecRandBounded (B := wordBasis false) 5 2
       (.loopUntil (.eq 0 1) (.seq (.rand 0 0) (.op (.const 0 0)))) x₁
       (ProbComp.unifFin 2 >>= fun _ => pure (zeroData 2, 5)) := by
-    simpa [bind_assoc] using hbody.loopUntil_iter (by simp [Cond.Holds, x₁, zeroData])
-      (m₂ := fun _ => pure (zeroData 2, 1)) fun z hz => by
+    simpa [bind_assoc] using exec_constLoopUntilRandBody.loopUntil_iter
+      (by simp [Cond.Holds, zeroData]) (m₂ := fun _ => pure (zeroData 2, 1)) fun z hz => by
         obtain ⟨_, -, rfl⟩ := Cslib.OracleComp.mem_supportWith_bind_iff.mp hz
         exact .loopUntil_exit (by simp [Cond.Holds, zeroData])
   have h : ExecRandBounded (B := wordBasis false) 5 2 constLoopUntilRandCode (zeroData 2)
@@ -625,22 +628,11 @@ example :
         (pure (x₁, 1)) := .op trivial (by simp [Op.eval, Data.put, Fits, x₁])
     exact (ExecCodeDistBounded.of_execRandBounded h0).congr_dist (by simp) (by simp)
   have hbody : ExecCodeDistBounded (B := wordBasis false) 5 2
-      (.seq (.rand 0 0) (.op (.const 0 0))) x₁ (PMF.pure (zeroData 2)) 2 := by
-    have hr : ExecRandBounded (B := wordBasis false) 5 2 (.rand 0 0) x₁
-        (ProbComp.unifFin 2 >>= fun k => pure (x₁.set 0 k.val, 1)) :=
-      ExecRandBounded.rand (dst := 0) (src := 0) (by simp [x₁, Fits])
-    have hseq := ExecRandBounded.seq (m₂ := fun _ => pure (zeroData 2, 1)) hr fun z hz => by
-      obtain ⟨k, -, rfl⟩ := Cslib.OracleComp.mem_supportWith_bind_iff.mp hz
-      have hset : (x₁.set 0 k.val).set 0 0 = zeroData 2 := by
-        ext i
-        · fin_cases i <;> simp [x₁, zeroData]
-        · rfl
-      exact ExecRandBounded.op (B := wordBasis false) (w := 5) (L := 2) (o := .const 0 0)
-        (y := zeroData 2) trivial (by rw [← hset]; simp [Op.eval, Data.put, Fits])
-    refine (ExecCodeDistBounded.of_execRandBounded hseq).congr_dist ?_ ?_
-    · simp only [map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_apply,
-        ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
-    · simp [ProbComp.expect_map]
+      (.seq (.rand 0 0) (.op (.const 0 0))) x₁ (PMF.pure (zeroData 2)) 2 :=
+    (ExecCodeDistBounded.of_execRandBounded exec_constLoopUntilRandBody).congr_dist (by
+      simp only [map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_apply,
+        ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const])
+      (by simp [ProbComp.expect_map])
   have hloop : ExecCodeDistBounded (B := wordBasis false) 5 2
       (.loopUntil (.eq 0 1) (.seq (.rand 0 0) (.op (.const 0 0)))) x₁ (PMF.pure (zeroData 2)) 5 :=
     (ExecCodeDistBounded.loopUntil_iter (μl := fun _ => PMF.pure (zeroData 2)) (Tl := fun _ => 1)
@@ -729,22 +721,11 @@ private theorem exec_geometricRetry (isExact : Bool) {w₁ S : ℕ} (hw₁ : 1 �
     (Or.inl ⟨by simp [Cond.Holds, s_loop, s_exit], rfl⟩)
   have hdist : Cslib.Probability.PMF.loopExit (Cond.Holds (.eq 0 1)) μ_body s_loop =
       PMF.pure s_exit := by
-    refine PMF.ext fun y => ?_
-    have hsup : ∀ z ∈ (Cslib.Probability.PMF.loopExit (Cond.Holds (.eq 0 1)) μ_body s_loop).support,
-        z = s_exit := fun z hz =>
-      (Cslib.Probability.PMF.mem_support_loopExit (by norm_num) hinv hp_exit
-        (Or.inl ⟨by simp [Cond.Holds, s_loop, s_exit], rfl⟩) hz).1.2
-    by_cases hy : y = s_exit
-    · subst hy
-      have h1sum := (Cslib.Probability.PMF.loopExit (Cond.Holds (.eq 0 1)) μ_body s_loop).tsum_coe
-      rw [tsum_eq_single s_exit fun z hz => by
-        by_contra hne
-        exact hz (hsup z ((PMF.mem_support_iff _ _).mpr hne))] at h1sum
-      simpa using h1sum
-    · have hzero : (Cslib.Probability.PMF.loopExit (Cond.Holds (.eq 0 1)) μ_body s_loop) y = 0 := by
-        by_contra hne
-        exact hy (hsup y ((PMF.mem_support_iff _ _).mpr hne))
-      simp [hzero, hy]
+    rw [← PMF.bind_pure (Cslib.Probability.PMF.loopExit (Cond.Holds (.eq 0 1)) μ_body s_loop),
+      Cslib.Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure s_exit) fun z hz =>
+        congrArg PMF.pure (Cslib.Probability.PMF.mem_support_loopExit (by norm_num) hinv hp_exit
+          (Or.inl ⟨by simp [Cond.Holds, s_loop, s_exit], rfl⟩) hz).1.2,
+      PMF.bind_const]
   have hcost : ((1 : ENNReal) + 2) / (1 / 2) + 2 = 8 := by
     rw [ENNReal.div_eq_inv_mul, one_div, inv_inv]
     norm_num

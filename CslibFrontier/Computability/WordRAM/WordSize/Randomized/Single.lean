@@ -368,9 +368,7 @@ private theorem single_execRandBounded {isExact : Bool} {r base S w₁ w₂ : �
       ProbComp.expect m' (fun z => (z.2 : ℝ≥0∞)) ≤
         singleStepFactor * ProbComp.expect m (fun z => (z.2 : ℝ≥0∞)) := by
   set L := base + packedWords S w₁ w₂
-  have hcd {x : Data r} {u : Data (singleRegs r)} (hr : SingleRel r base S w₁ w₂ x u)
-      (cd : Cond r) : (cd.rename (singleReg r)).Holds u ↔ cd.Holds x := by
-    cases cd <;> simp only [Cond.rename, Cond.Holds, hr.reg_eq]
+  have hcd := @cond_holds_single r base S w₁ w₂
   induction h generalizing tgt with
   | skip =>
     refine ⟨pure (tgt, 0), by simpa [compileCodeSingleWithRand_skip] using ExecRandBounded.skip,
@@ -687,66 +685,6 @@ theorem single_bidir_execRandBounded {isExact : Bool} {C a r base S w₁ w₂ : 
         rw [ProbComp.expect_add, ProbComp.expect_const]
         exact add_le_add hes le_rfl)
 
-private theorem singleDist_bind {isExact : Bool} {r base S w₁ w₂ : ℕ} {extra : ℝ≥0∞}
-    {tailMem : ℕ → ℕ} {c₁ : Code (wordBasis isExact) r} {c₂' : Code .exact (singleRegs r)}
-    {src : Data r} {tgt : Data (singleRegs r)} {μ₁ : PMF (Data r)} {μ₂ : Data r → PMF (Data r)}
-    {T₁ : ℝ≥0∞} {T₂ : Data r → ℝ≥0∞} {μ₁' : PMF (Data (singleRegs r))}
-    (h₁ : ExecCodeDistBounded w₁ S c₁ src μ₁ T₁) (htail : ∀ a, S ≤ a → src.mem a = tailMem a)
-    (hs₁ : ∀ u ∈ μ₁'.support,
-      SingleRel r base S w₁ w₂ (decodeSingleData r base S w₁ w₂ tailMem u) u ∧
-        ∀ a < base, u.mem a = tgt.mem a)
-    (hm₁ : μ₁'.map (decodeSingleData r base S w₁ w₂ tailMem) = μ₁)
-    (ih₂ : ∀ y ∈ μ₁.support, (∀ a, S ≤ a → y.mem a = tailMem a) →
-      ∀ u, SingleRel r base S w₁ w₂ y u →
-        ∃ μ₂', ExecCodeDistBounded w₂ (base + packedWords S w₁ w₂) c₂' u μ₂'
-            ((singleStepFactor : ℝ≥0∞) * T₂ y) ∧
-          (∀ v ∈ μ₂'.support,
-            SingleRel r base S w₁ w₂ (decodeSingleData r base S w₁ w₂ tailMem v) v ∧
-              ∀ a < base, v.mem a = u.mem a) ∧
-          μ₂'.map (decodeSingleData r base S w₁ w₂ tailMem) = μ₂ y)
-    (hextra : extra ≤ (singleStepFactor : ℝ≥0∞) * extra) :
-    let L := base + packedWords S w₁ w₂
-    let dec := decodeSingleData r base S w₁ w₂ tailMem
-    ∃ pick : Data (singleRegs r) → PMF (Data (singleRegs r)),
-      (∀ u ∈ μ₁'.support, ExecCodeDistBounded w₂ L c₂' u (pick u)
-        ((singleStepFactor : ℝ≥0∞) * T₂ (dec u))) ∧
-      (∀ v ∈ (μ₁'.bind pick).support, SingleRel r base S w₁ w₂ (dec v) v ∧
-        ∀ a < base, v.mem a = tgt.mem a) ∧
-      (μ₁'.bind pick).map dec = μ₁.bind μ₂ ∧
-      ((singleStepFactor : ℝ≥0∞) * T₁ + extra +
-          ∑' u, μ₁' u * ((singleStepFactor : ℝ≥0∞) * T₂ (dec u))) ≤
-        (singleStepFactor : ℝ≥0∞) * (T₁ + extra + ∑' y, μ₁ y * T₂ y) := by
-  classical
-  set dec := decodeSingleData r base S w₁ w₂ tailMem
-  let P (u : Data (singleRegs r)) : Prop :=
-    dec u ∈ μ₁.support ∧ SingleRel r base S w₁ w₂ (dec u) u
-  have htail_y {y} (hy : y ∈ μ₁.support) (a : ℕ) (ha : S ≤ a) : y.mem a = tailMem a :=
-    (h₁.mem_eq_of_ge y hy a ha).trans (htail a ha)
-  let pick (u : Data (singleRegs r)) : PMF (Data (singleRegs r)) :=
-    if hu : P u then (ih₂ (dec u) hu.1 (htail_y hu.1) u hu.2).choose else PMF.pure u
-  have hpick {u} (hu : u ∈ μ₁'.support) :
-      ExecCodeDistBounded w₂ (base + packedWords S w₁ w₂) c₂' u (pick u)
-          ((singleStepFactor : ℝ≥0∞) * T₂ (dec u)) ∧
-        (∀ v ∈ (pick u).support, SingleRel r base S w₁ w₂ (dec v) v ∧
-          ∀ a < base, v.mem a = u.mem a) ∧
-        (pick u).map dec = μ₂ (dec u) := by
-    have hpu : P u := ⟨hm₁ ▸ (PMF.mem_support_map_iff ..).mpr ⟨u, hu, rfl⟩, (hs₁ u hu).1⟩
-    simpa only [pick, hpu, ↓reduceDIte] using
-      (ih₂ (dec u) hpu.1 (htail_y hpu.1) u hpu.2).choose_spec
-  refine ⟨pick, fun u hu => (hpick hu).1, fun v hv => ?_, ?_, ?_⟩
-  · supp_cases hv with ⟨u, hu, hvu⟩
-    exact ⟨((hpick hu).2.1 v hvu).1,
-      fun a ha => ((hpick hu).2.1 v hvu).2 a ha |>.trans ((hs₁ u hu).2 a ha)⟩
-  · rw [PMF.map_bind, Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun u hu => (hpick hu).2.2,
-      ← hm₁]
-    exact (PMF.bind_map ..).symm
-  · have hsum : (∑' u, μ₁' u * ((singleStepFactor : ℝ≥0∞) * T₂ (dec u))) =
-        (singleStepFactor : ℝ≥0∞) * ∑' y, μ₁ y * T₂ y := by
-      rw [← hm₁, Cslib.Probability.PMF.tsum_map_mul, ← ENNReal.tsum_mul_left]
-      exact tsum_congr fun _ => by ac_rfl
-    rw [hsum, mul_add, mul_add]
-    exact add_le_add (add_le_add le_rfl hextra) le_rfl
-
 private theorem single_execCodeDistBounded {isExact : Bool} {r base S w₁ w₂ : ℕ}
     (hw₂ : 0 < w₂) (hle : w₁ ≤ w₂) (hfit : base + packedWords S w₁ w₂ ≤ 2 ^ w₂)
     {tailMem : ℕ → ℕ} {c : Code (wordBasis isExact) r} {src : Data r}
@@ -761,9 +699,20 @@ private theorem single_execCodeDistBounded {isExact : Bool} {r base S w₁ w₂ 
         (∀ u ∈ μ'.support, SingleRel r base S w₁ w₂ (dec u) u ∧
           ∀ a < base, u.mem a = tgt.mem a) ∧
         μ'.map dec = μ := by
-  have hcd {x : Data r} {u : Data (singleRegs r)} (hr : SingleRel r base S w₁ w₂ x u)
-      (cd : Cond r) : (cd.rename (singleReg r)).Holds u ↔ cd.Holds x := by
-    cases cd <;> simp only [Cond.rename, Cond.Holds, hr.reg_eq]
+  set L := base + packedWords S w₁ w₂
+  set dec := decodeSingleData r base S w₁ w₂ tailMem
+  have htail_dec (u : Data (singleRegs r)) (a : ℕ) (ha : S ≤ a) : (dec u).mem a = tailMem a := by
+    simp [dec, decodeSingleData, Nat.not_lt.mpr ha]
+  have hscale (T₁ extra : ℝ≥0∞) (μ₁ : PMF (Data r)) (T₂ : Data r → ℝ≥0∞)
+      (he : extra ≤ (singleStepFactor : ℝ≥0∞) * extra) :
+      (singleStepFactor : ℝ≥0∞) * T₁ + extra + ∑' y, μ₁ y * ((singleStepFactor : ℝ≥0∞) * T₂ y) ≤
+        (singleStepFactor : ℝ≥0∞) * (T₁ + extra + ∑' y, μ₁ y * T₂ y) := by
+    have hsum : (∑' y, μ₁ y * ((singleStepFactor : ℝ≥0∞) * T₂ y)) =
+        (singleStepFactor : ℝ≥0∞) * ∑' y, μ₁ y * T₂ y := by
+      rw [← ENNReal.tsum_mul_left]
+      exact tsum_congr fun _ => by ac_rfl
+    rw [hsum, mul_add, mul_add]
+    exact add_le_add (add_le_add le_rfl he) le_rfl
   induction h with
   | @of_execRand _ _ m hm =>
     intro tgt hrel
@@ -774,66 +723,75 @@ private theorem single_execCodeDistBounded {isExact : Bool} {r base S w₁ w₂ 
     obtain ⟨z', hz', rfl⟩ := hu
     obtain ⟨q', hq'⟩ := exists_hasTrace_of_mem_support hz'
     obtain ⟨_, _, _, ⟨hr, ht, hmem⟩, -⟩ := htr z' q' hq'
-    exact ⟨by rwa [decodeSingle_eq hr ht], hmem⟩
+    exact ⟨by dsimp only [dec]; rwa [decodeSingle_eq hr ht], hmem⟩
   | mono _ hleT ih =>
     intro tgt hrel
     obtain ⟨μ', hμ', hs, hm⟩ := ih htail tgt hrel
     exact ⟨μ', hμ'.mono (mul_le_mul_right hleT _), hs, hm⟩
-  | @seq c₁ c₂ _ _ _ _ _ h₁ _ ih₁ ih₂ =>
+  | @seq c₁ c₂ _ μ₁ μ₂ T₁ T₂ _ _ ih₁ ih₂ =>
     intro tgt hrel
     obtain ⟨μ₁', hμ₁', hs₁, hm₁⟩ := ih₁ htail tgt hrel
-    obtain ⟨pick, hc₂, hsup, hmap, hcost⟩ :=
-      singleDist_bind (extra := 0) h₁ htail hs₁ hm₁ ih₂ (by simp)
-    rw [add_zero, add_zero] at hcost
+    let Ok (u : Data (singleRegs r)) :=
+      SingleRel r base S w₁ w₂ (dec u) u ∧ ∀ a < base, u.mem a = tgt.mem a
+    obtain ⟨pick, hc₂, hsup, hmap, hsum⟩ := ExecCodeDistBy.bind_pick_of_proj
+      (leaf' := ExecRandBounded w₂ L) (T₂' := fun y => (singleStepFactor : ℝ≥0∞) * T₂ y)
+      dec Ok Ok hs₁ hm₁ fun u hu hok => by
+        obtain ⟨μ₂', hμ₂', hs₂, hm₂⟩ := ih₂ (dec u) hu (htail_dec u) u hok.1
+        exact ⟨μ₂', hμ₂', fun v hv =>
+          ⟨(hs₂ v hv).1, fun a ha => (hs₂ v hv).2 a ha |>.trans (hok.2 a ha)⟩, hm₂⟩
     exact ⟨μ₁'.bind pick, by
       rw [compileCodeSingleWithRand_seq]
-      exact (hμ₁'.seq hc₂).mono hcost, hsup, hmap⟩
+      refine (hμ₁'.seq hc₂).mono ?_
+      rw [hsum]
+      simpa only [add_zero] using hscale T₁ 0 μ₁ T₂ (by simp), hsup, hmap⟩
   | @branch_pos _ _ _ _ _ _ hc _ ih | @branch_neg _ _ _ _ _ _ hc _ ih =>
     intro tgt hrel
     obtain ⟨μ', hμ', hs, hm⟩ := ih htail tgt hrel
     refine ⟨μ', ?_, hs, hm⟩
     rw [compileCodeSingleWithRand_branch]
     first
-      | exact (hμ'.branch_pos ((hcd hrel _).mpr hc)).mono (by
+      | exact (hμ'.branch_pos ((cond_holds_single hrel _).mpr hc)).mono (by
           rw [mul_add, mul_one]
           exact add_le_add le_rfl (by norm_num [singleStepFactor]))
-      | exact (hμ'.branch_neg (mt (hcd hrel _).mp hc)).mono (by
+      | exact (hμ'.branch_neg (mt (cond_holds_single hrel _).mp hc)).mono (by
           rw [mul_add]
           exact add_le_add le_rfl (by norm_num [singleStepFactor]))
-  | @loop_iter cond body _ _ _ _ _ hc hb _ ihb ihl =>
+  | @loop_iter cond body _ μb μl Tb Tl hc _ _ ihb ihl
+  | @loopUntil_iter cond body _ μb μl Tb Tl hc _ _ ihb ihl =>
     intro tgt hrel
     obtain ⟨μb', hμb', hsb, hmb⟩ := ihb htail tgt hrel
-    obtain ⟨pick, hcl, hsup, hmap, hcost⟩ := singleDist_bind (extra := 2) hb htail hsb hmb ihl
-      (by norm_num [singleStepFactor])
-    exact ⟨μb'.bind pick, by
-      rw [compileCodeSingleWithRand_loop]
-      exact (ExecCodeDistBounded.loop_iter ((hcd hrel _).mpr hc) hμb' fun u hu => by
-        simpa only [compileCodeSingleWithRand_loop] using hcl u hu).mono hcost, hsup, hmap⟩
-  | @loopUntil_iter cond body _ _ _ _ _ hc hb _ ihb ihl =>
-    intro tgt hrel
-    obtain ⟨μb', hμb', hsb, hmb⟩ := ihb htail tgt hrel
-    obtain ⟨pick, hcl, hsup, hmap, hcost⟩ := singleDist_bind (extra := 2) hb htail hsb hmb ihl
-      (by norm_num [singleStepFactor])
-    exact ⟨μb'.bind pick, by
-      rw [compileCodeSingleWithRand_loopUntil]
-      exact (ExecCodeDistBounded.loopUntil_iter (mt (hcd hrel _).mp hc) hμb' fun u hu => by
-        simpa only [compileCodeSingleWithRand_loopUntil] using hcl u hu).mono hcost, hsup, hmap⟩
+    let Ok (u : Data (singleRegs r)) :=
+      SingleRel r base S w₁ w₂ (dec u) u ∧ ∀ a < base, u.mem a = tgt.mem a
+    obtain ⟨pick, hcl, hsup, hmap, hsum⟩ := ExecCodeDistBy.bind_pick_of_proj
+      (leaf' := ExecRandBounded w₂ L) (T₂' := fun y => (singleStepFactor : ℝ≥0∞) * Tl y)
+      dec Ok Ok hsb hmb fun u hu hok => by
+        obtain ⟨μ₂', hμ₂', hs₂, hm₂⟩ := ihl (dec u) hu (htail_dec u) u hok.1
+        exact ⟨μ₂', hμ₂', fun v hv =>
+          ⟨(hs₂ v hv).1, fun a ha => (hs₂ v hv).2 a ha |>.trans (hok.2 a ha)⟩, hm₂⟩
+    refine ⟨μb'.bind pick, ?_, hsup, hmap⟩
+    have hcost := hsum.symm ▸ hscale Tb 2 μb Tl (by norm_num [singleStepFactor])
+    first
+      | (rw [compileCodeSingleWithRand_loop]
+         exact (ExecCodeDistBounded.loop_iter ((cond_holds_single hrel _).mpr hc) hμb'
+           fun u hu => by simpa only [compileCodeSingleWithRand_loop] using hcl u hu).mono hcost)
+      | (rw [compileCodeSingleWithRand_loopUntil]
+         exact (ExecCodeDistBounded.loopUntil_iter (mt (cond_holds_single hrel _).mp hc) hμb'
+           fun u hu => by
+             simpa only [compileCodeSingleWithRand_loopUntil] using hcl u hu).mono hcost)
   | @loop_geometric cond body I Q μ_body T_body B_body p_exit _ hp_pos hp_top _ hB hinv hp_exit
       hx ihb =>
     intro tgt hrel
-    set dec := decodeSingleData r base S w₁ w₂ tailMem
     let Ok (u : Data (singleRegs r)) : Prop :=
       SingleRel r base S w₁ w₂ (dec u) u ∧ ∀ a < base, u.mem a = tgt.mem a
     have hdec_tgt : dec tgt = _ := decodeSingle_eq hrel htail
-    obtain ⟨μ', hμ', hsup, hmap⟩ := ExecCodeDist.loop_geometric_of_proj
-      (leaf' := ExecRandBounded w₂ (base + packedWords S w₁ w₂))
-      (cond := cond) (cond' := cond.rename (singleReg r))
+    obtain ⟨μ', hμ', hsup, hmap⟩ := ExecCodeDistBy.loop_geometric_of_proj
+      (leaf' := ExecRandBounded w₂ L) (cond := cond.Holds) (cond' := cond.rename (singleReg r))
       (body' := compileCodeSingleWithRand isExact (singleRandCode r) body) dec Ok
-      (fun hu => hcd hu.1 cond) (T_body' := fun z => (singleStepFactor : ℝ≥0∞) * T_body z)
+      (fun hu => cond_holds_single hu.1 cond)
+      (T_body' := fun z => (singleStepFactor : ℝ≥0∞) * T_body z)
       (B_body' := (singleStepFactor : ℝ≥0∞) * B_body) hp_pos hp_top
       (fun u hu hIu hcu => by
-        obtain ⟨ν, hν, hs, hm⟩ := ihb (dec u) hIu hcu (fun a ha => by
-          simp [dec, decodeSingleData, Nat.not_lt.mpr ha]) u hu.1
+        obtain ⟨ν, hν, hs, hm⟩ := ihb (dec u) hIu hcu (htail_dec u) u hu.1
         exact ⟨ν, hν, fun v hv => ⟨(hs v hv).1, fun a ha => (hs v hv).2 a ha |>.trans (hu.2 a ha)⟩,
           hm⟩)
       (fun z hIz hcz => mul_le_mul_right (hB z hIz hcz) _) hinv hp_exit
@@ -848,7 +806,7 @@ private theorem single_execCodeDistBounded {isExact : Bool} {r base S w₁ w₂ 
 /-- Growing-path (`w₁ ≤ w₂`) bidirectional compositional `ExecCodeDistBounded` lifting (including
 `loopUntil` and unbounded `loop_geometric`). -/
 theorem single_bidir_execCodeDistBounded {isExact : Bool} {C a r base S w₁ w₂ : ℕ}
-    (hw₂ : 2 ≤ w₂) (hle : w₁ ≤ w₂) (hC : w₁ ≤ C * w₂) (hfit : base + packedWords S w₁ w₂ ≤ 2 ^ w₂)
+    (hw₂ : 2 ≤ w₂) (hle : w₁ ≤ w₂) (hfit : base + packedWords S w₁ w₂ ≤ 2 ^ w₂)
     {c : Code (wordBasis isExact) r} {src : Data r} {tgt : Data (randBidirRegs r C a)}
     {μ_src : PMF (Data r)} {T_src : ℝ≥0∞} (htb : tgt.Bounded w₂)
     (hrel : MultiRel r (3 * oversampleCap C a) base S w₁ w₂ src (tgt.comap (Fin.castAdd r)))
@@ -869,6 +827,8 @@ theorem single_bidir_execCodeDistBounded {isExact : Bool} {C a r base S w₁ w�
   let cap := oversampleCap C a
   let D := 3 * cap
   set L := base + packedWords S w₁ w₂
+  have hcap : w₁ ≤ cap * w₂ :=
+    hle.trans (Nat.le_mul_of_pos_left w₂ (by simp [cap, oversampleCap]))
   set wSlot := Fin.castAdd r (multiScratch r D ⟨0, Nat.succ_pos _⟩)
   set t₁ := tgt.set wSlot w₂
   have hinj := bidirSingleMap_injective r cap
@@ -881,7 +841,7 @@ theorem single_bidir_execCodeDistBounded {isExact : Bool} {C a r base S w₁ w�
   let packStep (v : Data (randBidirRegs r C a)) : Data (randBidirRegs r C a) :=
     if hv : v.Bounded w₂ ∧ SingleRel r base S w₁ w₂ (decS (v.comap (bidirSingleMap r cap)))
         (v.comap (bidirSingleMap r cap)) then
-      (packAllRegsCode_exec hw₂ (cap_mul_le hC) hv.1 hv.2).choose
+      (packAllRegsCode_exec hw₂ hcap hv.1 hv.2).choose
     else v
   have hpk {s : Data (singleRegs r)} (hs : s ∈ μs.support) :
       let v := s.extend (bidirSingleMap r cap) u
@@ -897,7 +857,7 @@ theorem single_bidir_execCodeDistBounded {isExact : Bool} {C a r base S w₁ w�
     dsimp only [packStep]
     rw [dite_eq_left hv]
     simpa only [Data.comap_extend hinj] using
-      (packAllRegsCode_exec hw₂ (cap_mul_le hC) hv.1 hv.2).choose_spec
+      (packAllRegsCode_exec hw₂ hcap hv.1 hv.2).choose_spec
   have hmid : ExecCodeDistBounded w₂ L
       (.seq ((compileCodeSingleWithRand isExact (singleRandCode r) c).rename (bidirSingleMap r cap))
         (packAllRegsCode r D)) u ((μs.map fun s => s.extend (bidirSingleMap r cap) u).map packStep)
