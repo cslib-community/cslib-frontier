@@ -416,4 +416,94 @@ example :
   exact ⟨X, Y, party, net, A, S, εPPT, εRun, rPPT, rRun, Z, draw,
     hA, hWP, hWR, hwithinPPT, hwithinRun, hltP, hltR, hpos⟩
 
+example {n : ℕ} {I O N₁ R₁ N₂ R₂ Q R : Type}
+    {party : WordPort (Fin n × I) (Option O)}
+    {net : WordPort (RoutedNetQ n I N₁) (RoutedNetR O R₁)} {adv : WordPort Q R}
+    {p : Cslib.Crypto.Protocols.UC.Computational.Profile n I O N₁ R₁ Q R}
+    {t : Cslib.Crypto.Protocols.UC.Computational.Profile n I O N₂ R₂ Q R}
+    {pDum : Cslib.Crypto.Protocols.UC.Computational.Profile n I O N₁ R₁
+      (RoutedNetQ n I N₁) (RoutedNetR O R₁)}
+    {tDum : Cslib.Crypto.Protocols.UC.Computational.ConcreteProfile n I O N₂ R₂
+      (RoutedNetQ n I N₁) (RoutedNetR O R₁)
+      Cslib.Crypto.Protocols.UC.Computational.PPTEnvBudget}
+    {minCapDum : ℕ → ℕ}
+    {X : Protocol n I O N₁ R₁} {F : Protocol n I O N₂ R₂}
+    {D : ExecAdversary n I O N₂ R₂ (RoutedNetQ n I N₁) (RoutedNetR O R₁)}
+    {A : ExecAdversary n I O N₁ R₁ Q R}
+    {ε_D : ℕ → Cslib.Crypto.Protocols.UC.Computational.PPTEnvBudget → ℝ≥0}
+    (hminDum : Cslib.PolynomiallyBounded minCapDum)
+    (child : Cslib.Crypto.Protocols.UC.Computational.ConcreteWitness
+      (Cslib.Crypto.Protocols.UC.Computational.ConcreteProfile.ofPPTBudget
+        party net pDum minCapDum)
+      tDum X F (dummyAdversary n _ _) D (fun _ r => r) ε_D)
+    (hA : A.IsPPT net adv)
+    (hAR : Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded A
+      (WordInterface.net net) (WordInterface.net adv))
+    (hsim : t.Eligible adv (compSim D A))
+    (hpDum_asym : ∀ C Z, p.tester A C Z → pDum.tester (dummyAdversary n _ _) C
+      (Cslib.Crypto.Protocols.UC.absorbAdversary C A Z))
+    (ht_asym : ∀ C Z, p.tester A C Z → t.tester (compSim D A) C Z)
+    (hneg : ∀ c d (budget : ℕ → Cslib.Crypto.Protocols.UC.Computational.PPTEnvBudget),
+      Cslib.Crypto.Protocols.UC.Computational.PPTEnvBudget.IsPolynomial budget →
+      Cslib.Crypto.Negligible fun κ => ε_D κ
+        ⟨Cslib.Probability.ControlTime.gluePoly c d
+            (κ + (budget κ).queries + (budget κ).reqLen + minCapDum κ),
+          Cslib.Probability.ControlTime.gluePoly c d
+            (κ + (budget κ).queries + (budget κ).reqLen + minCapDum κ),
+          minCapDum κ, (budget κ).auxLen⟩) :
+    ∃ (minCap : ℕ → ℕ) (c d cN dN : ℕ),
+      Cslib.PolynomiallyBounded minCap ∧
+      Cslib.Crypto.Protocols.UC.Computational.Witness party adv p t X F A (compSim D A) ∧
+      Cslib.Crypto.Protocols.UC.Computational.ConcreteWitness
+        (ConcreteProfile.ofRuntime party adv p minCap)
+        (ConcreteProfile.ofRuntime party adv t minCap) X F A (compSim D A) (fun _ r => r)
+        fun κ r => ε_D κ
+          ⟨Cslib.Probability.ControlTime.gluePoly c d
+              (κ + r.env.steps + Cslib.Probability.ControlTime.gluePoly cN dN
+                (2 * Nat.card (WordInterface.exec party adv).Channel + r.env.steps + 2) +
+                minCapDum κ),
+            Cslib.Probability.ControlTime.gluePoly c d
+              (κ + r.env.steps + Cslib.Probability.ControlTime.gluePoly cN dN
+                (2 * Nat.card (WordInterface.exec party adv).Channel + r.env.steps + 2) +
+                minCapDum κ),
+            minCapDum κ, r.auxLen⟩ := by
+  obtain ⟨c, d, cR, dR, -, -, -, -, hlift⟩ :=
+    Cslib.Crypto.Protocols.UC.Computational.ConcreteWitness.of_dummy_ppt
+      child hA hAR hsim hpDum_asym ht_asym
+  let minCap : ℕ → ℕ := fun κ => Cslib.Probability.ControlTime.gluePoly cR dR
+    (2 * κ + 2 * minCapDum κ + Nat.card (Finset (Fin n)) + 2)
+  have hpoly : Cslib.PolynomiallyBounded minCap := by
+    change Cslib.PolynomiallyBounded fun κ =>
+      cR * (2 * κ + 2 * minCapDum κ + Nat.card (Finset (Fin n)) + 2 + 1) ^ dR
+    exact (Cslib.PolynomiallyBounded.const cR).mul
+      ((((((Cslib.PolynomiallyBounded.const 2).mul .id).add
+        ((Cslib.PolynomiallyBounded.const 2).mul hminDum)).add
+          (.const (Nat.card (Finset (Fin n))))).add (.const 3)).pow dR)
+  have hW_ppt := hlift minCap minCap (fun _ => le_rfl) (fun _ => le_rfl)
+  obtain ⟨cN, dN, -, -, hW_run⟩ :=
+    Cslib.Crypto.Protocols.UC.Computational.ConcreteWitness.of_pptBudget_runtime
+      hW_ppt (fun _ => le_rfl)
+  exact ⟨minCap, c, d, cN, dN, hpoly,
+    Cslib.Crypto.Protocols.UC.Computational.ConcreteWitness.toWitness_pptBudget
+      hpoly hW_ppt (hneg c d),
+    hW_run⟩
+
+example {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+    {M : ℕ → Finset (Fin n) → Cslib.Crypto.Protocols.UC.Machine I E}
+    {iI : WordInterface I} {iE : WordInterface E}
+    (cert : Cslib.Crypto.Protocols.UC.PPTCertificate M iI iE)
+    {O Q R : Type} {party : WordPort (Fin n × Bool) (Option O)} {control : WordPort Q R}
+    {Z : Cslib.Crypto.Protocols.UC.Environment n Bool O Q R} {draw : Sampler}
+    (hw : Cslib.Crypto.Protocols.UC.Computational.WithinPPTEnv
+      party control 0 ⟨1, 2, 5, 4⟩ Z draw) :
+    (∃ c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ ∀ (κ : ℕ) (C : Finset (Fin n)) (s₀ : (M κ C).State),
+      s₀ ∈ (M κ C).init.eval.support →
+      ((cert.codec κ C).enc s₀).length ≤
+        Cslib.Probability.ControlTime.gluePoly c d
+          (2 * κ + Nat.card (Finset (Fin n)) + 2)) ∧
+    Cslib.Crypto.Protocols.UC.Computational.WithinPPTEnv
+      party control 0 ⟨3, 4, 2, 4⟩ Z draw :=
+  ⟨cert.init_length_le,
+    hw.mono_bounds (by decide) (by decide) (by decide) rfl⟩
+
 end ConcreteUcComputationalTests

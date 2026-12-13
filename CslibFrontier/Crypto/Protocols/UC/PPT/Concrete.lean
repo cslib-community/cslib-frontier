@@ -63,7 +63,6 @@ interactive Turing machine UC (`[Canetti2020]`) is claimed.
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.Computational.PPTEnvBudget`,
-  `Cslib.Crypto.Protocols.UC.Computational.PPTEnvBudget.Le`,
   `Cslib.Crypto.Protocols.UC.Computational.PPTEnvBudget.IsPolynomial`: concrete query-count,
   normalized request-length, reply-cap, and auxiliary-input budget.
 * `Cslib.Crypto.Protocols.UC.Computational.WithinPPTEnv`: concrete `(queries, reqLen, replyCap,
@@ -159,13 +158,13 @@ theorem PPTCertificate.init_controlTime {n : ℕ} {ιI ιE : Type} {I : ιI → 
 theorem PPTCertificate.init_length_le {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
     {M : ℕ → Finset (Fin n) → Machine I E} {iI : WordInterface I} {iE : WordInterface E}
     (cert : PPTCertificate M iI iE) :
-    ∃ c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ ∀ (κ rc : ℕ) (C : Finset (Fin n)) (s₀ : (M κ C).State),
+    ∃ c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ ∀ (κ : ℕ) (C : Finset (Fin n)) (s₀ : (M κ C).State),
       s₀ ∈ (M κ C).init.eval.support →
       ((cert.codec κ C).enc s₀).length ≤
-        gluePoly c d (2 * κ + 2 * rc + Nat.card (Finset (Fin n)) + 2) := by
+        gluePoly c d (2 * κ + Nat.card (Finset (Fin n)) + 2) := by
   obtain ⟨tapes, states, c, d, hc, hd, hctrl⟩ := cert.init_controlTime
-  refine ⟨c, d, hc, hd, fun κ rc C s₀ hs₀ => ?_⟩
-  let p : PPTParam n := ⟨κ, rc, C⟩
+  refine ⟨c, d, hc, hd, fun κ C s₀ hs₀ => ?_⟩
+  let p : PPTParam n := ⟨κ, 0, C⟩
   have hmem : (cert.codec κ C).enc s₀ ∈
       (ProbComp.eval ((cert.codec p.secParam p.corrupted).enc <$>
         (M p.secParam p.corrupted).init)).support := by
@@ -790,9 +789,9 @@ private theorem truncateLink_concrete_bounds {n : ℕ} {ιI ιE : Type}
   refine ⟨cR * (2 * c0) ^ dR, dR * dI + 1, Nat.mul_pos hcR (pow_pos (by omega) _), by omega, ?_⟩
   intro α κ rc Q R C prog hQ hR
   let u := κ + Q + R + rc
-  let cur := gluePoly cI dI (2 * κ + 2 * rc + Nat.card (Finset (Fin n)) + 2)
+  let cur := gluePoly cI dI (2 * κ + Nat.card (Finset (Fin n)) + 2)
   have hcur : cur ≤ c0 * (u + 1) ^ dI := by
-    have hk : 2 * κ + 2 * rc + Nat.card (Finset (Fin n)) + 2 + 1 ≤ kI * (u + 1) := by
+    have hk : 2 * κ + Nat.card (Finset (Fin n)) + 2 + 1 ≤ kI * (u + 1) := by
       dsimp only [kI, u]; nlinarith
     have hpow := Nat.mul_le_mul_left cI (Nat.pow_le_pow_left hk dI)
     rw [Nat.mul_pow, ← Nat.mul_assoc] at hpow
@@ -815,7 +814,7 @@ private theorem truncateLink_concrete_bounds {n : ℕ} {ιI ιE : Type}
         fun s₀ hs₀ => ?_).mono (by rw [Nat.zero_add])
     rw [ProbOracleComp.support_sample] at hs₀
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((hrun κ rc Q R cur C prog s₀ hQ hR (hinit κ rc C s₀ hs₀)).1.mono hstep)
+      ((hrun κ rc Q R cur C prog s₀ hQ hR (hinit κ C s₀ hs₀)).1.mono hstep)
   have hbindSat : (truncateLink (M κ C) iI rc prog).QueriesSatisfy
       (fun qI => (iI.request qI).length ≤ gluePoly (cR * (2 * c0) ^ dR) (dR * dI + 1) u) := by
     change (ProbOracleComp.sample (M κ C).init >>= fun s₀ =>
@@ -824,7 +823,7 @@ private theorem truncateLink_concrete_bounds {n : ℕ} {ιI ιE : Type}
       fun s₀ hs₀ => ?_).mono (by rw [Nat.zero_add])
     rw [ProbOracleComp.support_sample] at hs₀
     exact (OracleComp.queriesSatisfy_map_iff _ _).mpr
-      ((hrun κ rc Q R cur C prog s₀ hQ hR (hinit κ rc C s₀ hs₀)).2.mono fun _ h => h.trans hstep)
+      ((hrun κ rc Q R cur C prog s₀ hQ hR (hinit κ C s₀ hs₀)).2.mono fun _ h => h.trans hstep)
   exact ⟨hbindQ, hbindSat⟩
 
 /-- **Multi-activation truncated linking extraction for `PPTCertificate`:** upgrades
@@ -1019,10 +1018,6 @@ structure PPTEnvBudget where
   auxLen : ℕ
   deriving DecidableEq
 
-/-- Componentwise order on `PPTEnvBudget`. -/
-@[expose] def PPTEnvBudget.Le (a b : PPTEnvBudget) : Prop :=
-  a.queries ≤ b.queries ∧ a.reqLen ≤ b.reqLen ∧ a.replyCap ≤ b.replyCap ∧ a.auxLen ≤ b.auxLen
-
 /-- A schedule `budget : ℕ → PPTEnvBudget` is polynomial when each of its four coordinates is
 `PolynomiallyBounded` in `κ`. -/
 structure PPTEnvBudget.IsPolynomial (budget : ℕ → PPTEnvBudget) : Prop where
@@ -1058,20 +1053,21 @@ are at most `b.reqLen`. -/
           (ProbOracleComp.runWith oracle (Z κ z) s).map Prod.fst =
             (ProbOracleComp.runWith oracle (Z' κ z) s).map Prod.fst
 
-/-- Monotonicity of `WithinPPTEnv` in `(queries, reqLen, auxLen)` when keeping `replyCap` fixed. -/
+/-- Monotonicity of `WithinPPTEnv`: monotone in `(queries, reqLen)`, antitone in `replyCap`, and
+invariant in `auxLen`. -/
 theorem WithinPPTEnv.mono_bounds {n : ℕ} {I O Q R : Type}
     {party : WordPort (Fin n × I) (Option O)} {control : WordPort Q R}
     {κ : ℕ} {b₁ b₂ : PPTEnvBudget} {Z : Environment n I O Q R} {draw : Sampler}
     (h : WithinPPTEnv party control κ b₁ Z draw)
     (hq : b₁.queries ≤ b₂.queries) (hr : b₁.reqLen ≤ b₂.reqLen)
-    (hc : b₂.replyCap = b₁.replyCap) (ha : b₁.auxLen = b₂.auxLen) :
+    (hc : b₂.replyCap ≤ b₁.replyCap) (ha : b₁.auxLen = b₂.auxLen) :
     WithinPPTEnv party control κ b₂ Z draw := by
   rcases h with ⟨haux, Z', hZ'q, hZ'r, hEq⟩
   refine ⟨ha ▸ haux, Z', fun κ' z' => (hZ'q κ' z').mono hq,
     fun κ' z' => (hZ'r κ' z').mono fun _ h => h.trans hr, ?_⟩
   intro z hz σ oracle inv hstep s hs
   exact hEq z (ha ▸ hz) oracle inv (fun q st hst x hx =>
-    ⟨(hstep q st hst x hx).1.trans hc.le, (hstep q st hst x hx).2⟩) s hs
+    ⟨(hstep q st hst x hx).1.trans hc, (hstep q st hst x hx).2⟩) s hs
 
 private theorem runWith_lowerWith_of_inv_ppt {ι : Type} {E : ι → Type} {α σ : Type}
     (I : WordInterface E) {limit : ℕ} (oracle : (q : ι) → StateT σ PMF (E q)) (inv : σ → Prop)
@@ -1525,7 +1521,7 @@ theorem ConcreteWitness.of_dummy_ppt {n : ℕ} {I O N₁ R₁ N₂ R₂ Q R : Ty
     {p : Profile n I O N₁ R₁ Q R} {t : Profile n I O N₂ R₂ Q R}
     {pDum : Profile n I O N₁ R₁ (RoutedNetQ n I N₁) (RoutedNetR O R₁)}
     {tDum : ConcreteProfile n I O N₂ R₂ (RoutedNetQ n I N₁) (RoutedNetR O R₁) ResDum₂}
-    {minCap minCap' minCapDum : ℕ → ℕ}
+    {minCapDum : ℕ → ℕ}
     {X : Protocol n I O N₁ R₁} {F : Protocol n I O N₂ R₂}
     {D : ExecAdversary n I O N₂ R₂ (RoutedNetQ n I N₁) (RoutedNetR O R₁)}
     {A : ExecAdversary n I O N₁ R₁ Q R}
@@ -1534,21 +1530,22 @@ theorem ConcreteWitness.of_dummy_ppt {n : ℕ} {I O N₁ R₁ N₂ R₂ Q R : Ty
       X F (dummyAdversary n _ _) D Φ_D ε_D)
     (hA : A.IsPPT net adv)
     (hAR : Machine.IsReplyBounded A (WordInterface.net net) (WordInterface.net adv))
-    (hsim : (ConcreteProfile.ofPPTBudget party adv t minCap').adversary (compSim D A))
-    (hmin : ∀ κ, minCap' κ ≤ minCap κ)
+    (hsim : t.Eligible adv (compSim D A))
     (hpDum_asym : ∀ C Z, p.tester A C Z → pDum.tester (dummyAdversary n _ _) C
       (absorbAdversary C A Z))
     (ht_asym : ∀ C Z, p.tester A C Z → t.tester (compSim D A) C Z) :
     ∃ c d cR dR : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ 1 ≤ cR ∧ 1 ≤ dR ∧
-      ((∀ κ, gluePoly cR dR
+      ∀ (minCap minCap' : ℕ → ℕ),
+        (∀ κ, minCap' κ ≤ minCap κ) →
+        (∀ κ, gluePoly cR dR
           (2 * κ + 2 * minCapDum κ + Nat.card (Finset (Fin n)) + 2) ≤ minCap κ) →
         ConcreteWitness (ConcreteProfile.ofPPTBudget party adv p minCap)
           (ConcreteProfile.ofPPTBudget party adv t minCap') X F A (compSim D A)
           (fun _ r => r)
           (fun κ r => ε_D κ ⟨gluePoly c d (κ + r.queries + r.reqLen + minCapDum κ),
-            gluePoly c d (κ + r.queries + r.reqLen + minCapDum κ), minCapDum κ, r.auxLen⟩)) := by
+            gluePoly c d (κ + r.queries + r.reqLen + minCapDum κ), minCapDum κ, r.auxLen⟩) := by
   obtain ⟨c, d, cR, dR, hc, hd, hcR, hdR, habs⟩ := WithinPPTEnv.absorbAdversary hA hAR
-  refine ⟨c, d, cR, dR, hc, hd, hcR, hdR, fun hcap => ?_⟩
+  refine ⟨c, d, cR, dR, hc, hd, hcR, hdR, fun minCap minCap' hmin hcap => ?_⟩
   let Φ_absorb : ℕ → PPTEnvBudget → PPTEnvBudget := fun κ r =>
     ⟨gluePoly c d (κ + r.queries + r.reqLen + minCapDum κ),
       gluePoly c d (κ + r.queries + r.reqLen + minCapDum κ), minCapDum κ, r.auxLen⟩
@@ -1573,7 +1570,7 @@ theorem concreteOneChildWitness_ppt {n : ℕ}
     {t : Profile n I O (N ⊕ RoutedNetQ n J FQ) (B ⊕ RoutedNetR K FR) Q R}
     {px : Profile n J K XQ XR (RoutedNetQ n J XQ) (RoutedNetR K XR)}
     {pf : ConcreteProfile n J K FQ FR (RoutedNetQ n J XQ) (RoutedNetR K XR) ResChild₂}
-    {minCap minCap' minCapChild : ℕ → ℕ}
+    {minCapChild : ℕ → ℕ}
     {Φ_child : ℕ → PPTEnvBudget → ResChild₂} {ε_child : ℕ → PPTEnvBudget → ℝ≥0}
     (child : ConcreteWitness
       (ConcreteProfile.ofPPTBudget sub (WordPort.sum sub subNetX) px minCapChild)
@@ -1587,14 +1584,14 @@ theorem concreteOneChildWitness_ppt {n : ℕ}
     (hAR : Machine.IsReplyBounded A
       (WordInterface.net (WordPort.sum party (WordPort.sum raw (WordPort.sum sub subNetX))))
       (WordInterface.net adv))
-    (hsim : (ConcreteProfile.ofPPTBudget party adv t minCap').adversary (compSim (hybridSim D) A))
-    (hmin : ∀ κ, minCap' κ ≤ minCap κ)
+    (hsim : t.Eligible adv (compSim (hybridSim D) A))
     (hpx_asym : ∀ C Z, p.tester A C Z →
       px.tester (dummyAdversary n _ _) C (innerTester P C A Z))
     (ht_asym : ∀ C Z, p.tester A C Z → t.tester (compSim (hybridSim D) A) C Z) :
     ∃ cA dA cRA dRA cP dP cRP dRP : ℕ,
       1 ≤ cA ∧ 1 ≤ dA ∧ 1 ≤ cRA ∧ 1 ≤ dRA ∧ 1 ≤ cP ∧ 1 ≤ dP ∧ 1 ≤ cRP ∧ 1 ≤ dRP ∧
-      (∀ rcMid : ℕ → ℕ,
+      ∀ (minCap minCap' rcMid : ℕ → ℕ),
+        (∀ κ, minCap' κ ≤ minCap κ) →
         (∀ κ, gluePoly cRA dRA
           (2 * κ + 2 * rcMid κ + Nat.card (Finset (Fin n)) + 2) ≤ minCap κ) →
         (∀ κ, gluePoly cRP dRP
@@ -1606,13 +1603,13 @@ theorem concreteOneChildWitness_ppt {n : ℕ}
           (fun κ r =>
             let mid := gluePoly cA dA (κ + r.queries + r.reqLen + rcMid κ)
             ε_child κ ⟨gluePoly cP dP (κ + mid + mid + minCapChild κ),
-              gluePoly cP dP (κ + mid + mid + minCapChild κ), minCapChild κ, r.auxLen⟩)) := by
+              gluePoly cP dP (κ + mid + mid + minCapChild κ), minCapChild κ, r.auxLen⟩) := by
   obtain ⟨cA, dA, cRA, dRA, hcA, hdA, hcRA, hdRA, habsA⟩ :=
     WithinPPTEnv.absorbAdversary hA hAR
   obtain ⟨cP, dP, cRP, dRP, hcP, hdP, hcRP, hdRP, habsP⟩ :=
     WithinPPTEnv.absorbHybrid (nq := subNetX) hparty hP hPR
   refine ⟨cA, dA, cRA, dRA, cP, dP, cRP, dRP,
-    hcA, hdA, hcRA, hdRA, hcP, hdP, hcRP, hdRP, fun rcMid hcapA hcapP => ?_⟩
+    hcA, hdA, hcRA, hdRA, hcP, hdP, hcRP, hdRP, fun minCap minCap' rcMid hmin hcapA hcapP => ?_⟩
   let Φ_absorb : ℕ → PPTEnvBudget → PPTEnvBudget := fun κ r =>
     let mid := gluePoly cA dA (κ + r.queries + r.reqLen + rcMid κ)
     ⟨gluePoly cP dP (κ + mid + mid + minCapChild κ),
@@ -1636,8 +1633,7 @@ theorem ConcreteWitness.of_pptBudget_runtime {n : ℕ} {I O N₁ R₁ N₂ R₂ 
     {Φ : ℕ → PPTEnvBudget → PPTEnvBudget} {ε : ℕ → PPTEnvBudget → ℝ≥0}
     (w : ConcreteWitness (ConcreteProfile.ofPPTBudget party control p minCap₁)
       (ConcreteProfile.ofPPTBudget party control t minCap₂) X F A S Φ ε)
-    (hmin : ∀ κ, minCap₂ κ ≤ minCap₁ κ)
-    (ht_asym : ∀ C Z, p.tester A C Z → t.tester S C Z) :
+    (hmin : ∀ κ, minCap₂ κ ≤ minCap₁ κ) :
     ∃ cN dN : ℕ, 1 ≤ cN ∧ 1 ≤ dN ∧
       ConcreteWitness (ConcreteProfile.ofRuntime party control p minCap₁)
         (ConcreteProfile.ofRuntime party control t minCap₂) X F A S
@@ -1649,7 +1645,7 @@ theorem ConcreteWitness.of_pptBudget_runtime {n : ℕ} {I O N₁ R₁ N₂ R₂ 
   obtain ⟨cN, dN, hcN, hdN, hex⟩ :=
     withinPPTEnv_of_withinRuntime (party := party) (control := control)
   refine ⟨cN, dN, hcN, hdN, w.eligible, fun κ r C Z draw h => ?_, fun κ r C Z draw h => ?_⟩
-  · exact ⟨ht_asym C Z h.1, (hmin κ).trans h.2.1, h.2.2⟩
+  · exact ⟨(w.carry κ _ C Z draw ⟨h.1, h.2.1, hex h.2.2⟩).1, (hmin κ).trans h.2.1, h.2.2⟩
   · exact w.bound κ _ C Z draw ⟨h.1, h.2.1, hex h.2.2⟩
 
 /-- Lift any `ConcreteEmulates` over `ConcreteProfile.ofPPTBudget` to
@@ -1662,9 +1658,7 @@ theorem ConcreteEmulates.of_pptBudget_runtime {n : ℕ} {I O N₁ R₁ N₂ R₂
     {Φ : ℕ → PPTEnvBudget → PPTEnvBudget} {ε : ℕ → PPTEnvBudget → ℝ≥0}
     (h : ConcreteEmulates (ConcreteProfile.ofPPTBudget party control p minCap₁)
       (ConcreteProfile.ofPPTBudget party control t minCap₂) X F Φ ε)
-    (hmin : ∀ κ, minCap₂ κ ≤ minCap₁ κ)
-    (ht_asym : ∀ A S C Z, p.Eligible control A → t.Eligible control S →
-      p.tester A C Z → t.tester S C Z) :
+    (hmin : ∀ κ, minCap₂ κ ≤ minCap₁ κ) :
     ∃ cN dN : ℕ, 1 ≤ cN ∧ 1 ≤ dN ∧
       ConcreteEmulates (ConcreteProfile.ofRuntime party control p minCap₁)
         (ConcreteProfile.ofRuntime party control t minCap₂) X F
@@ -1678,7 +1672,7 @@ theorem ConcreteEmulates.of_pptBudget_runtime {n : ℕ} {I O N₁ R₁ N₂ R₂
   refine ⟨cN, dN, hcN, hdN, fun A hA => ?_⟩
   obtain ⟨S, w⟩ := h A hA
   refine ⟨S, w.eligible, fun κ r C Z draw hr => ?_, fun κ r C Z draw hr => ?_⟩
-  · exact ⟨ht_asym A S C Z hA w.eligible hr.1, (hmin κ).trans hr.2.1, hr.2.2⟩
+  · exact ⟨(w.carry κ _ C Z draw ⟨hr.1, hr.2.1, hex hr.2.2⟩).1, (hmin κ).trans hr.2.1, hr.2.2⟩
   · exact w.bound κ _ C Z draw ⟨hr.1, hr.2.1, hex hr.2.2⟩
 
 /-! ### 6. Concrete strict-PPT adversary instantiation and `< 1` sharpness witness -/
