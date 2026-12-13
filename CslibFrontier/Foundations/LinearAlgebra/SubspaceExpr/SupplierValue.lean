@@ -7,12 +7,12 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Analysis.Convex.OneSidedDeriv
+public import CslibFrontier.Init
+public import Mathlib.Analysis.Calculus.Deriv.Basic
+public import Mathlib.Analysis.Convex.Function
 public import Mathlib.LinearAlgebra.FiniteDimensional.Defs
-public import Mathlib.LinearAlgebra.Dimension.Finite
-public import Mathlib.Order.CompleteLattice.Basic
-public import Mathlib.Topology.Constructions
-import Mathlib.Topology.Order.Lattice
+import CslibFrontier.Foundations.Analysis.Convex.OneSidedDeriv
+import Mathlib.LinearAlgebra.Dimension.Finite
 
 /-!
 # Supplier values and threshold ranks
@@ -68,7 +68,6 @@ structure SiteCone (Y : Type*) [TopologicalSpace Y] where
   tip : Y
   /-- Dilation `c • y`. -/
   dil : ℝ → Y → Y
-  dil_tip : ∀ c, dil c tip = tip
   dil_one : ∀ y, dil 1 y = y
   dil_zero : ∀ y, dil 0 y = tip
   dil_mul : ∀ c c' y, dil c (dil c' y) = dil (c * c') y
@@ -77,6 +76,11 @@ structure SiteCone (Y : Type*) [TopologicalSpace Y] where
   geo : Y → Y → ℝ → Y
   geo_self : ∀ y t, geo y y t = y
   geo_tip : ∀ y t, geo tip y t = dil t y
+
+/-- Dilation fixes the tip since the tip is the image of every site at scale zero. -/
+theorem SiteCone.dil_tip {Y : Type*} [TopologicalSpace Y] (C : SiteCone Y) (c : ℝ) :
+    C.dil c C.tip = C.tip := by
+  rw [← C.dil_zero C.tip, C.dil_mul, mul_zero]
 
 variable {K : Type*} [Field K]
 
@@ -146,10 +150,6 @@ structure SupplierValue (K : Type*) [Field K] {Y : Type*} [TopologicalSpace Y]
   val_mono_bias : ∀ {E : Type u} [AddCommGroup E] [Module K E] [FiniteDimensional K E] {σ : Type v}
     [Fintype σ] (A : σ → Submodule K E) (lab lab' : σ → Y × ℝ), ⨆ s, A s = ⊤ →
       (∀ s, (lab s).1 = (lab' s).1 ∧ (lab s).2 ≤ (lab' s).2) → val A lab ≤ val A lab'
-  /-- Adding a supplier can only increase value. -/
-  val_le_add : ∀ {E : Type u} [AddCommGroup E] [Module K E] [FiniteDimensional K E] {σ τ : Type v}
-    [Fintype σ] [Fintype τ] (A : σ → Submodule K E) (lab : σ → Y × ℝ) (A' : τ → Submodule K E)
-    (lab' : τ → Y × ℝ), ⨆ s, A s = ⊤ → val A lab ≤ val (Sum.elim A A') (Sum.elim lab lab')
   /-- Shifting every bias by `t` adds `t dim E`. -/
   val_shift : ∀ {E : Type u} [AddCommGroup E] [Module K E] [FiniteDimensional K E] {σ : Type v}
     [Fintype σ] (A : σ → Submodule K E) (lab : σ → Y × ℝ), ⨆ s, A s = ⊤ → ∀ t : ℝ,
@@ -167,6 +167,18 @@ namespace SupplierValue
 variable {Y : Type*} [TopologicalSpace Y] {C : SiteCone Y} (V : SupplierValue.{u, v, _, _} K C)
 variable {E : Type u} [AddCommGroup E] [Module K E] [FiniteDimensional K E]
 variable {σ τ : Type v} [Fintype σ] [Fintype τ]
+
+/-- Adding a block to a spanning family increases value weakly. Adding the same block
+a second time has zero gain, so the first gain is nonnegative. -/
+theorem val_le_add (A : σ → Submodule K E) (lab : σ → Y × ℝ)
+    (B : τ → Submodule K E) (m : τ → Y × ℝ) (hA : ⨆ s, A s = ⊤) :
+    V.val A lab ≤ V.val (Sum.elim A B) (Sum.elim lab m) := by
+  have h := V.val_submod A lab (Sum.elim A B) (Sum.elim lab m) B m hA
+    (fun ℓ => by rw [labSum_sumElim]; exact le_sup_left)
+  have he := V.val_congr (Sum.elim (Sum.elim A B) B) (Sum.elim (Sum.elim lab m) m)
+    (Sum.elim A B) (Sum.elim lab m) fun ℓ => by simp [labSum_sumElim]
+  rw [he, sub_self] at h
+  exact sub_nonneg.mp h
 
 /-- Enlarging the supplied subspaces can only increase value. -/
 theorem val_mono {σ' : Type v} [Fintype σ'] (A : σ → Submodule K E) (lab : σ → Y × ℝ)
@@ -495,14 +507,12 @@ private noncomputable def peakValue (K : Type*) [Field K] (C : SiteCone Y) :
     · rw [he, peak_bot k hz]
     rw [he]
     exact (mul_le_mul_of_nonneg_right (h s).2 (by positivity)).trans (le_peak k s hs)
-  val_le_add := peak_add
   val_shift A l ha t := by simpa using peak_affine A l ha id 1 t zero_le_one
   val_submod := peak_submod
 
 private def pointCone : SiteCone Unit where
   tip := ()
   dil _ _ := ()
-  dil_tip _ := rfl
   dil_one _ := rfl
   dil_zero _ := rfl
   dil_mul _ _ _ := rfl
