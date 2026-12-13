@@ -128,9 +128,71 @@ private theorem sqrt_mul_inv_lt {Q x : ℝ} (hQ : 0 ≤ Q) (hx : 0 ≤ x)
   calc √(6 * Q ^ 2 * x) < √(1 / 324) := Real.sqrt_lt_sqrt (by positivity) h
     _ = 1 / 18 := by rw [show (1 / 324 : ℝ) = (1 / 18) ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
 
-/-- **Non-trivial concrete security regime**: whenever the group order, scalar-sampling parameter
-`n`, challenge width `m`, and discrete-logarithm advantage `wDL` satisfy explicit polynomial
-margins relative to `clock`, `proxyConcreteError clock qOrd n m wDL < 1`. -/
+private theorem proxyConcreteError_m_bounds (clock m : ℕ) (hm : 18 * (clock + 2) ^ 3 < 2 ^ m) :
+    let Q : ℝ := ((clock + 2 : ℕ) : ℝ)
+    Q / 2 ^ m + 2 * Q ^ 2 / 2 ^ m < 1 / 6 ∧ Q ^ 3 / 2 ^ m < 1 / 18 := by
+  intro Q
+  have hc2 : 2 ≤ clock + 2 := by omega
+  constructor
+  · have hsum : Q / 2 ^ m + 2 * Q ^ 2 / 2 ^ m =
+        (((clock + 2) + 2 * (clock + 2) ^ 2 : ℕ) : ℝ) / 2 ^ m := by
+      simp only [Q]
+      push_cast
+      ring
+    have hm' : ((clock + 2) + 2 * (clock + 2) ^ 2) * 6 < 2 ^ m :=
+      lt_of_le_of_lt (by nlinarith) hm
+    rw [hsum, div_lt_div_iff₀ (by positivity) (by norm_num)]
+    exact_mod_cast (by simpa using hm')
+  · rw [div_lt_div_iff₀ (by positivity) (by norm_num)]
+    have hnat : ((clock + 2) ^ 3 * 18 : ℕ) < 1 * 2 ^ m := by omega
+    have hreal : (((clock + 2 : ℕ) : ℝ) ^ 3 * 18) < 2 ^ m := by
+      simpa only [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, one_mul] using
+        (by exact_mod_cast hnat : (((clock + 2) ^ 3 * 18 : ℕ) : ℝ) < ((1 * 2 ^ m : ℕ) : ℝ))
+    simpa only [Q, one_mul] using hreal
+
+private theorem proxyConcreteError_w_bounds (clock n : ℕ) (wDL : ℝ≥0)
+    (hw : (wDL : ℝ) + 1 / (2 ^ n : ℝ) < 1 / (1944 * ((clock + 2 : ℕ) : ℝ) ^ 6)) :
+    let Q : ℝ := ((clock + 2 : ℕ) : ℝ)
+    ((3 * clock + 2 : ℕ) : ℝ) / 2 ^ n < 1 / 6 ∧
+      Q * √(6 * ((wDL : ℝ) + 1 / 2 ^ n)) < 1 / 18 ∧
+      Q ^ 2 * √(6 * Q ^ 2 * ((wDL : ℝ) + 1 / 2 ^ n)) < 1 / 18 := by
+  intro Q
+  have hQ2 : (2 : ℝ) ≤ Q := by
+    simp only [Q]
+    exact_mod_cast (by omega : 2 ≤ clock + 2)
+  have hQpos : (0 : ℝ) < Q := by linarith
+  have hQ6 : 6 * Q ^ 6 * ((wDL : ℝ) + 1 / 2 ^ n) < 1 / 324 := by
+    calc 6 * Q ^ 6 * ((wDL : ℝ) + 1 / 2 ^ n)
+        < 6 * Q ^ 6 * (1 / (1944 * Q ^ 6)) := mul_lt_mul_of_pos_left hw (by positivity)
+      _ = 1 / 324 := by
+          field_simp
+          ring
+  refine ⟨?_, ?_, ?_⟩
+  · have hQ5 : (1 : ℝ) ≤ Q ^ 5 := one_le_pow₀ (by linarith)
+    have h3Q : ((3 * clock + 2 : ℕ) : ℝ) ≤ 3 * Q := by
+      have hnat : 3 * clock + 2 ≤ 3 * (clock + 2) := by omega
+      simpa only [Q, Nat.cast_mul, Nat.cast_ofNat] using
+        (by exact_mod_cast hnat : ((3 * clock + 2 : ℕ) : ℝ) ≤ ((3 * (clock + 2) : ℕ) : ℝ))
+    have hnum : ((3 * clock + 2 : ℕ) : ℝ) ≤ 6 * Q ^ 6 := by nlinarith
+    have hinv : (1 : ℝ) / 2 ^ n ≤ (wDL : ℝ) + 1 / 2 ^ n := le_add_of_nonneg_left wDL.coe_nonneg
+    have hmul : ((3 * clock + 2 : ℕ) : ℝ) * (1 / 2 ^ n) < 1 / 324 :=
+      lt_of_le_of_lt (mul_le_mul hnum hinv (by positivity) (by positivity)) hQ6
+    linarith [show ((3 * clock + 2 : ℕ) : ℝ) / 2 ^ n = _ from div_eq_mul_one_div _ _]
+  · have hQ4 : (1 : ℝ) ≤ Q ^ 4 := one_le_pow₀ (by linarith)
+    have hpow : Q ^ 2 ≤ Q ^ 6 := by nlinarith [sq_nonneg Q]
+    have hQ2_le : 6 * Q ^ 2 * ((wDL : ℝ) + 1 / 2 ^ n) < 1 / 324 :=
+      lt_of_le_of_lt (mul_le_mul_of_nonneg_right
+        (mul_le_mul_of_nonneg_left hpow (by norm_num)) (by positivity)) hQ6
+    exact sqrt_mul_inv_lt hQpos.le (by positivity) hQ2_le
+  · rw [mul_assoc 6 (Q ^ 2)]
+    refine sqrt_mul_inv_lt (sq_nonneg Q) (by positivity) ?_
+    calc 6 * (Q ^ 2) ^ 2 * (Q ^ 2 * ((wDL : ℝ) + 1 / 2 ^ n))
+        = 6 * Q ^ 6 * ((wDL : ℝ) + 1 / 2 ^ n) := by ring
+      _ < 1 / 324 := hQ6
+
+/-- **Non-trivial concrete security regime**: whenever the group order, challenge width `m`, and
+discrete-logarithm advantage `wDL` satisfy explicit polynomial margins relative to `clock`,
+`proxyConcreteError clock qOrd n m wDL < 1`. -/
 theorem proxyConcreteError_lt_one (clock qOrd n m : ℕ) (wDL : ℝ≥0)
     (hord : 12 * clock ^ 2 < qOrd)
     (hm : 18 * (clock + 2) ^ 3 < 2 ^ m)
@@ -138,57 +200,12 @@ theorem proxyConcreteError_lt_one (clock qOrd n m : ℕ) (wDL : ℝ≥0)
     proxyConcreteError clock qOrd n m wDL < 1 := by
   rw [← NNReal.coe_lt_coe, coe_proxyConcreteError, NNReal.coe_one]
   set Q : ℝ := ((clock + 2 : ℕ) : ℝ)
-  have hQ2 : (2 : ℝ) ≤ Q := by simp only [Q]; exact_mod_cast (by omega : 2 ≤ clock + 2)
-  have hQpos : (0 : ℝ) < Q := by linarith
   have hqpos : (0 : ℝ) < qOrd := by exact_mod_cast (by omega : 0 < qOrd)
   have ht1 : ((clock * (2 * clock) : ℕ) : ℝ) / qOrd < 1 / 6 := by
     rw [div_lt_div_iff₀ hqpos (by norm_num)]
     exact_mod_cast (by nlinarith : (clock * (2 * clock)) * 6 < 1 * qOrd)
-  have ht34 : Q / 2 ^ m + 2 * Q ^ 2 / 2 ^ m < 1 / 6 := by
-    have hsum : Q / 2 ^ m + 2 * Q ^ 2 / 2 ^ m =
-        (((clock + 2) + 2 * (clock + 2) ^ 2 : ℕ) : ℝ) / 2 ^ m := by
-      simp only [Q]; push_cast; ring
-    have hc2 : 2 ≤ clock + 2 := by omega
-    have hm' : ((clock + 2) + 2 * (clock + 2) ^ 2) * 6 < 2 ^ m :=
-      lt_of_le_of_lt (by nlinarith) hm
-    rw [hsum, div_lt_div_iff₀ (by positivity) (by norm_num)]
-    exact_mod_cast (by simpa using hm')
-  have hQ6 : 6 * Q ^ 6 * ((wDL : ℝ) + 1 / 2 ^ n) < 1 / 324 := by
-    calc 6 * Q ^ 6 * ((wDL : ℝ) + 1 / 2 ^ n)
-        < 6 * Q ^ 6 * (1 / (1944 * Q ^ 6)) := mul_lt_mul_of_pos_left hw (by positivity)
-      _ = 1 / 324 := by field_simp; ring
-  have ht2 : ((3 * clock + 2 : ℕ) : ℝ) / 2 ^ n < 1 / 6 := by
-    have hQ5 : (1 : ℝ) ≤ Q ^ 5 := one_le_pow₀ (by linarith)
-    have hnum : ((3 * clock + 2 : ℕ) : ℝ) ≤ 6 * Q ^ 6 := by
-      have h3Q : ((3 * clock + 2 : ℕ) : ℝ) ≤ 3 * Q := by simp only [Q]; push_cast; linarith
-      nlinarith
-    have hinv : (1 : ℝ) / 2 ^ n ≤ (wDL : ℝ) + 1 / 2 ^ n := le_add_of_nonneg_left wDL.coe_nonneg
-    have hmul : ((3 * clock + 2 : ℕ) : ℝ) * (1 / 2 ^ n) < 1 / 324 :=
-      lt_of_le_of_lt (mul_le_mul hnum hinv (by positivity) (by positivity)) hQ6
-    linarith [show ((3 * clock + 2 : ℕ) : ℝ) / 2 ^ n = _ from div_eq_mul_one_div _ _]
-  have hQ2_le : 6 * Q ^ 2 * ((wDL : ℝ) + 1 / 2 ^ n) < 1 / 324 := by
-    have hpow : Q ^ 2 ≤ Q ^ 6 := by
-      have hQ4 : (1 : ℝ) ≤ Q ^ 4 := one_le_pow₀ (by linarith)
-      calc Q ^ 2 = Q ^ 2 * 1 := (mul_one _).symm
-        _ ≤ Q ^ 2 * Q ^ 4 := mul_le_mul_of_nonneg_left hQ4 (sq_nonneg Q)
-        _ = Q ^ 6 := by ring
-    exact lt_of_le_of_lt (mul_le_mul_of_nonneg_right
-      (mul_le_mul_of_nonneg_left hpow (by norm_num)) (by positivity)) hQ6
-  have ht5 : Q * √(6 * ((wDL : ℝ) + 1 / 2 ^ n)) < 1 / 18 :=
-    sqrt_mul_inv_lt hQpos.le (by positivity) hQ2_le
-  have ht6_sub1 : Q ^ 3 / 2 ^ m < 1 / 18 := by
-    rw [div_lt_div_iff₀ (by positivity) (by norm_num)]
-    have hnat : ((clock + 2) ^ 3 * 18 : ℕ) < 1 * 2 ^ m := by omega
-    have hreal : (((clock + 2 : ℕ) : ℝ) ^ 3 * 18) < 2 ^ m := by
-      simpa only [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, one_mul] using
-        (by exact_mod_cast hnat : (((clock + 2) ^ 3 * 18 : ℕ) : ℝ) < ((1 * 2 ^ m : ℕ) : ℝ))
-    simpa only [Q, one_mul] using hreal
-  have ht6_sub2 : Q ^ 2 * √(6 * Q ^ 2 * ((wDL : ℝ) + 1 / 2 ^ n)) < 1 / 18 := by
-    rw [mul_assoc 6 (Q ^ 2)]
-    refine sqrt_mul_inv_lt (sq_nonneg Q) (by positivity) ?_
-    calc 6 * (Q ^ 2) ^ 2 * (Q ^ 2 * ((wDL : ℝ) + 1 / 2 ^ n))
-        = 6 * Q ^ 6 * ((wDL : ℝ) + 1 / 2 ^ n) := by ring
-      _ < 1 / 324 := hQ6
+  obtain ⟨ht34, ht6_sub1⟩ := proxyConcreteError_m_bounds clock m hm
+  obtain ⟨ht2, ht5, ht6_sub2⟩ := proxyConcreteError_w_bounds clock n wDL hw
   have ht6 : √(Q ^ 3 / 2 ^ m + Q ^ 2 * √(6 * Q ^ 2 * ((wDL : ℝ) + 1 / 2 ^ n))) < 1 / 3 := by
     calc √(Q ^ 3 / 2 ^ m + Q ^ 2 * √(6 * Q ^ 2 * ((wDL : ℝ) + 1 / 2 ^ n)))
         < √(1 / 9) := Real.sqrt_lt_sqrt (by positivity) (by linarith)
