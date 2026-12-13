@@ -100,7 +100,7 @@ private theorem pow_one_sub_inv_two_mul_le {q : ℕ} (hq : 0 < q) (r : ℕ) :
   have hqR : (0 : ℝ) < q := Nat.cast_pos.mpr hq
   have hα1 : 1 / (2 * (q : ℝ)) ≤ 1 := inv_two_mul_le_one hq
   have hbase : (1 - 1 / (2 * (q : ℝ))) ^ (2 * q) ≤ 1 / 2 :=
-    one_sub_pow_le_half (by positivity) hα1 (by push_cast; field_simp; rfl)
+    one_sub_pow_le_half hα1 (by push_cast; field_simp; rfl)
   rw [pow_mul]
   exact pow_le_pow_left₀ (pow_nonneg (sub_nonneg.mpr hα1) _) hbase r
 

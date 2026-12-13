@@ -11,11 +11,12 @@ public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.Mechanism.Bayesian
 public import CslibFrontier.GameTheory.Mechanism.FirstPrice
 public import CslibFrontier.GameTheory.Mechanism.LinearValuation
+public import CslibFrontier.GameTheory.Mechanism.PriorityOrder
 public import CslibFrontier.GameTheory.Mechanism.SponsoredSearch.EnvyFree
 public import CslibFrontier.GameTheory.Mechanism.SponsoredSearch.VCG
 public import CslibFrontier.GameTheory.Mechanism.VCG
 import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
-import CslibFrontier.Foundations.MeasureTheory.Integral.MonotoneBounds
+import CslibFrontier.Foundations.MeasureTheory.Integral.DyadicThresholds
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
@@ -559,69 +560,18 @@ theorem slotCtr_nonneg {μ : Fin k → ℝ} (hμ_nn : ∀ i, 0 ≤ μ i) (r : �
   · exact hμ_nn ⟨r, h⟩
   · exact le_rfl
 
-open Classical in
 /-- Number of bidders strictly beating `i` under bid profile `b`, breaking ties in favor of the
-smaller bidder index (`j` beats `i` iff `b i < b j ∨ (b j = b i ∧ j < i)`). -/
-@[expose] noncomputable def bidRank [Fintype ι] [LinearOrder ι] (b : ι → ℝ) (i : ι) : ℕ :=
-  (Finset.univ.filter fun j : ι => b i < b j ∨ (b j = b i ∧ j < i)).card
-
-private theorem bidBeat_trans [LinearOrder ι] {b : ι → ℝ} {x y z : ι}
-    (hxy : b y < b x ∨ (b x = b y ∧ x < y)) (hyz : b z < b y ∨ (b y = b z ∧ y < z)) :
-    b z < b x ∨ (b x = b z ∧ x < z) := by
-  rcases hxy with h1 | ⟨h1, h2⟩ <;> rcases hyz with h3 | ⟨h3, h4⟩
-  · exact Or.inl (h3.trans h1)
-  · exact Or.inl (h3 ▸ h1)
-  · exact Or.inl (h1.symm ▸ h3)
-  · exact Or.inr ⟨h1.trans h3, h2.trans h4⟩
-
-private theorem bidBeat_irrefl [LinearOrder ι] (b : ι → ℝ) (x : ι) :
-    ¬ (b x < b x ∨ (b x = b x ∧ x < x)) := by
-  simp
-
-private theorem bidBeat_total [LinearOrder ι] (b : ι → ℝ) {x y : ι} (hne : x ≠ y) :
-    (b y < b x ∨ (b x = b y ∧ x < y)) ∨ (b x < b y ∨ (b y = b x ∧ y < x)) := by
-  rcases lt_trichotomy (b x) (b y) with hlt | heq | hgt
-  · exact Or.inr (Or.inl hlt)
-  · rcases lt_or_gt_of_ne hne with hxy | hyx
-    · exact Or.inl (Or.inr ⟨heq, hxy⟩)
-    · exact Or.inr (Or.inr ⟨heq.symm, hyx⟩)
-  · exact Or.inl (Or.inl hgt)
-
-theorem bidRank_lt_card [Fintype ι] [LinearOrder ι] (b : ι → ℝ) (i : ι) :
-    bidRank b i < Fintype.card ι := by
-  open Classical in
-  have hsub : (Finset.univ.filter fun j : ι => b i < b j ∨ (b j = b i ∧ j < i)) ⊂ Finset.univ :=
-    Finset.ssubset_iff_subset_ne.2 ⟨Finset.filter_subset _ _, fun heq => by
-      have hmem : i ∈ Finset.univ.filter fun j : ι => b i < b j ∨ (b j = b i ∧ j < i) :=
-        heq.symm ▸ Finset.mem_univ i
-      exact bidBeat_irrefl b i (Finset.mem_filter.mp hmem).2⟩
-  simpa only [bidRank, Finset.card_univ] using Finset.card_lt_card hsub
-
-private theorem bidRank_lt_of_beat [Fintype ι] [LinearOrder ι] {b : ι → ℝ} {x y : ι}
-    (hxy : b y < b x ∨ (b x = b y ∧ x < y)) : bidRank b x < bidRank b y := by
-  open Classical in
-  refine Finset.card_lt_card (Finset.ssubset_iff_subset_ne.2 ⟨fun z hz => ?_, fun heq => ?_⟩)
-  · exact Finset.mem_filter.mpr ⟨Finset.mem_univ z,
-      bidBeat_trans (Finset.mem_filter.mp hz).2 hxy⟩
-  · have hxmem : x ∈ Finset.univ.filter fun j : ι => b x < b j ∨ (b j = b x ∧ j < x) :=
-      heq ▸ Finset.mem_filter.mpr ⟨Finset.mem_univ x, hxy⟩
-    exact bidBeat_irrefl b x (Finset.mem_filter.mp hxmem).2
-
-theorem bidRank_injective [Fintype ι] [LinearOrder ι] (b : ι → ℝ) :
-    Function.Injective (bidRank b) := by
-  intro x y hxy
-  by_contra hne
-  rcases bidBeat_total b hne with h | h
-  · exact (bidRank_lt_of_beat h).ne hxy
-  · exact (bidRank_lt_of_beat h).ne' hxy
+smaller bidder index (`PriorityOrder.rank b i`). -/
+noncomputable abbrev bidRank [Fintype ι] [LinearOrder ι] (b : ι → ℝ) (i : ι) : ℕ :=
+  PriorityOrder.rank b i
 
 /-- The canonical rank bijection `ι ≃ Fin (Fintype.card ι)` sorting bidders by decreasing bid,
 breaking ties toward smaller indices. -/
 noncomputable def bidRankEquiv [Fintype ι] [LinearOrder ι] (b : ι → ℝ) :
     ι ≃ Fin (Fintype.card ι) :=
-  Equiv.ofBijective (fun i => ⟨bidRank b i, bidRank_lt_card b i⟩) <|
+  Equiv.ofBijective (fun i => ⟨bidRank b i, PriorityOrder.rank_lt_card b i⟩) <|
     (Fintype.bijective_iff_injective_and_card _).2
-      ⟨fun _ _ h => bidRank_injective b (congrArg Fin.val h), (Fintype.card_fin _).symm⟩
+      ⟨fun _ _ h => PriorityOrder.rank_injective b (congrArg Fin.val h), (Fintype.card_fin _).symm⟩
 
 @[simp]
 theorem bidRankEquiv_apply_val [Fintype ι] [LinearOrder ι] (b : ι → ℝ) (i : ι) :
@@ -646,7 +596,8 @@ theorem gfpAssign_eq_iff [Fintype ι] [LinearOrder ι] (hk : k ≤ Fintype.card 
   constructor
   · rintro rfl; exact bidRank_gfpAssign hk b i
   · intro h
-    apply bidRank_injective b
+    apply PriorityOrder.rank_injective b
+    change bidRank b (gfpAssign hk b i) = bidRank b j
     rw [bidRank_gfpAssign hk b i, h]
 
 /-- `gfpAssign` is always an assortative assignment for `b`. -/
@@ -656,12 +607,14 @@ theorem isAssortative_gfpAssign [Fintype ι] [LinearOrder ι] (hk : k ≤ Fintyp
   · change b (gfpAssign hk b s) ≤ b (gfpAssign hk b r)
     by_contra hlt
     push Not at hlt
-    have hrank := bidRank_lt_of_beat (b := b) (Or.inl hlt)
+    have hrank : bidRank b (gfpAssign hk b s) < bidRank b (gfpAssign hk b r) :=
+      PriorityOrder.rank_lt_of_beats (s := b) (Or.inl hlt)
     rw [bidRank_gfpAssign, bidRank_gfpAssign] at hrank
     exact hrs.not_gt hrank
   · by_contra hlt
     push Not at hlt
-    have hrank := bidRank_lt_of_beat (b := b) (Or.inl hlt)
+    have hrank : bidRank b j < bidRank b (gfpAssign hk b i) :=
+      PriorityOrder.rank_lt_of_beats (s := b) (Or.inl hlt)
     rw [bidRank_gfpAssign] at hrank
     exact hj ⟨⟨bidRank b j, hrank.trans i.isLt⟩, (gfpAssign_eq_iff hk b _ j).2 rfl⟩
 
@@ -671,27 +624,24 @@ theorem bidRank_comp_strictMonoOn [Fintype ι] [LinearOrder ι] {φ : ℝ → �
     (hφ : StrictMonoOn φ s) {b : ι → ℝ} (hb : ∀ j, b j ∈ s) (i : ι) :
     bidRank (fun j => φ (b j)) i = bidRank b i := by
   open Classical in
-  simp only [bidRank]
+  unfold bidRank PriorityOrder.rank PriorityOrder.rankIn
   congr 1
   ext j
   simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-  rw [hφ.lt_iff_lt (hb i) (hb j), hφ.injOn.eq_iff (hb j) (hb i)]
+  simp only [PriorityOrder.Beats]
+  rw [hφ.lt_iff_lt (hb i) (hb j), hφ.injOn.eq_iff (hb i) (hb j)]
 
 theorem bidRank_eq_zero_iff_wins [Fintype ι] [LinearOrder ι] (b : ι → ℝ) (i : ι) :
     bidRank b i = 0 ↔ SingleParameter.Vickrey.Wins b i := by
   open Classical in
-  simp only [bidRank, Finset.card_eq_zero, Finset.filter_eq_empty_iff, SingleParameter.Vickrey.Wins]
-  constructor
-  · intro h j hji
-    have hj : ¬ (b i < b j ∨ b j = b i ∧ j < i) := h (Finset.mem_univ j)
-    push Not at hj
-    exact ⟨hj.1, fun hlt => lt_of_le_of_ne hj.1 fun heq => (hj.2 heq).not_gt hlt⟩
-  · intro h j _
-    rcases eq_or_ne j i with rfl | hji
-    · exact bidBeat_irrefl b j
-    · rintro (hlt | ⟨heq, hlt⟩)
-      · exact hlt.not_ge (h j hji).1
-      · exact ((h j hji).2 hlt).ne heq
+  rw [bidRank, PriorityOrder.rank, PriorityOrder.rankIn, Finset.card_eq_zero,
+    Finset.filter_eq_empty_iff]
+  refine ⟨fun h j _ => ⟨PriorityOrder.le_of_not_beats (h (Finset.mem_univ j)), fun hlt =>
+    (PriorityOrder.le_of_not_beats (h (Finset.mem_univ j))).lt_of_ne fun heq =>
+      h (Finset.mem_univ j) (Or.inr ⟨heq.symm, hlt⟩)⟩, ?_⟩
+  rintro h j - (hlt | ⟨heq, hji⟩)
+  · exact not_lt.2 (h j (fun he => lt_irrefl _ (he ▸ hlt))).1 hlt
+  · exact ((h j hji.ne).2 hji).ne heq.symm
 
 /-- Multi-slot GFP allocation rule in single-parameter form: bidder `i` receives the CTR of its
 bid rank `slotCtr μ (bidRank b i)`. -/
@@ -744,43 +694,32 @@ theorem gfpMechanism_one_eq_firstPrice [Fintype ι] [LinearOrder ι] :
     · rfl
   simp only [gfpMechanism, SingleParameter.FirstPrice.mechanism, halloc]
 
-/-- Raising a bidder's own bid weakly lowers its rank (giving it a weakly better slot). -/
-theorem bidRank_update_antitone [Fintype ι] [LinearOrder ι] (b : ι → ℝ) (i : ι) :
-    Antitone (fun z => bidRank (Function.update b i z) i) := by
-  intro z₁ z₂ hle
-  open Classical in
-  refine Finset.card_le_card fun j hj => ?_
-  have hj' := (Finset.mem_filter.mp hj).2
-  refine Finset.mem_filter.mpr ⟨Finset.mem_univ j, ?_⟩
-  rcases eq_or_ne j i with rfl | hji
-  · exact (bidBeat_irrefl _ _ hj').elim
-  · rw [Function.update_self, Function.update_of_ne hji] at hj' ⊢
-    rcases hj' with hlt | ⟨heq, hji_lt⟩
-    · exact Or.inl (hle.trans_lt hlt)
-    · rcases hle.eq_or_lt with rfl | hlt
-      · exact Or.inr ⟨heq, hji_lt⟩
-      · exact Or.inl (heq.symm ▸ hlt)
-
 /-- Under weakly decreasing nonnegative CTRs, `gfpAllocation μ` is a monotone allocation rule. -/
 theorem isMonotone_gfpAllocation [Fintype ι] [LinearOrder ι] {μ : Fin k → ℝ}
     (hμ : Antitone μ) (hμ_nn : ∀ i, 0 ≤ μ i) :
     SingleParameter.IsMonotone (gfpAllocation (ι := ι) μ) := fun i b _ _ _ _ _ hle =>
-  slotCtr_antitone hμ hμ_nn (bidRank_update_antitone b i hle)
+  slotCtr_antitone hμ hμ_nn (PriorityOrder.rank_update_antitone b i hle)
 
 /-- `gfpAllocation μ · i` is measurable as a function of the bid profile. -/
 theorem measurable_gfpAllocation [Fintype ι] [LinearOrder ι] (μ : Fin k → ℝ) (i : ι) :
     Measurable (fun b : ι → ℝ => gfpAllocation μ b i) := by
   have hrank : Measurable (fun b : ι → ℝ => bidRank b i) := by
     have heq : (fun b : ι → ℝ => bidRank b i) = fun b =>
-        ∑ j : ι, if b i < b j ∨ (b j = b i ∧ j < i) then (1 : ℕ) else 0 := by
+        ∑ j : ι, if b i < b j ∨ (b i = b j ∧ j < i) then (1 : ℕ) else 0 := by
       funext b
       open Classical in
-      simp only [bidRank, Finset.sum_boole, Nat.cast_id]
+      unfold bidRank PriorityOrder.rank PriorityOrder.rankIn
+      rw [Finset.sum_boole]
+      simp only [Nat.cast_id]
+      congr 1
+      ext j
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+      rfl
     rw [heq]
     refine Finset.measurable_sum Finset.univ fun j _ => ?_
-    have hset : MeasurableSet {b : ι → ℝ | b i < b j ∨ (b j = b i ∧ j < i)} :=
+    have hset : MeasurableSet {b : ι → ℝ | b i < b j ∨ (b i = b j ∧ j < i)} :=
       (measurableSet_lt (measurable_pi_apply i) (measurable_pi_apply j)).union
-        ((measurableSet_eq_fun (measurable_pi_apply j) (measurable_pi_apply i)).inter
+        ((measurableSet_eq_fun (measurable_pi_apply i) (measurable_pi_apply j)).inter
           (MeasurableSet.const (j < i)))
     exact Measurable.ite hset measurable_const measurable_const
   exact (measurable_of_countable (slotCtr μ)).comp hrank
@@ -830,8 +769,9 @@ private theorem gfpAssign_fin2_eval (a b : ℝ) :
       gfpAssign (k := 2) (by decide) ![a, b] 1 = y := by
     have hx : bidRank (![a, b] : Fin 2 → ℝ) x = 0 := (bidRank_eq_zero_iff_wins _ x).2 hw
     have hy : bidRank (![a, b] : Fin 2 → ℝ) y = 1 := by
-      have hlt : bidRank (![a, b] : Fin 2 → ℝ) y < 2 := bidRank_lt_card _ y
-      have hne := (bidRank_injective (![a, b] : Fin 2 → ℝ)).ne hxy.symm
+      have hlt : bidRank (![a, b] : Fin 2 → ℝ) y < 2 := PriorityOrder.rank_lt_card _ y
+      have hne : bidRank (![a, b] : Fin 2 → ℝ) y ≠ bidRank (![a, b] : Fin 2 → ℝ) x :=
+        (PriorityOrder.rank_injective (![a, b] : Fin 2 → ℝ)).ne hxy.symm
       omega
     exact ⟨(gfpAssign_eq_iff (k := 2) (by decide) ![a, b] 0 x).2 hx,
       (gfpAssign_eq_iff (k := 2) (by decide) ![a, b] 1 y).2 hy⟩
@@ -1323,14 +1263,17 @@ theorem interimAllocation_gfp_of_strictMonoOn {ι : Type*} [Fintype ι] [LinearO
             hjS (Finset.mem_filter.2 ⟨Finset.mem_erase.2 ⟨hji, Finset.mem_univ j⟩, hgt⟩)
     have hrank_eq : bidRank (Function.update (fun j => β (w j)) i (β v)) i = S₀.card := by
       open Classical in
-      simp only [bidRank, S₀]
-      congr 1; ext j
+      unfold bidRank PriorityOrder.rank PriorityOrder.rankIn
+      dsimp only [S₀]
+      congr 1
+      ext j
       simp only [Finset.mem_filter, Finset.mem_univ, Finset.mem_erase, true_and]
+      simp only [PriorityOrder.Beats]
       rcases eq_or_ne j i with rfl | hji
       · simp
       · rw [Function.update_self, Function.update_of_ne hji,
-          hβ.lt_iff_lt hv (hw j), hβ.injOn.eq_iff (hw j) hv]
-        simp [hji, hne j]
+          hβ.lt_iff_lt hv (hw j), hβ.injOn.eq_iff hv (hw j)]
+        simp [hji, Ne.symm (hne j)]
     rw [Finset.sum_eq_single S₀ (fun S hS hneS => by
         simp [(hmem_E S (Finset.mem_powerset.1 hS)).not.2 hneS])
       (fun habs => (habs (Finset.mem_powerset.2 (Finset.filter_subset _ _))).elim),
@@ -1810,7 +1753,7 @@ private theorem eq_gfpAssign_of_isAssortative_injective {ι : Type*} [Fintype ι
   ext i
   rw [eq_comm, gfpAssign_eq_iff]
   open Classical in
-  have hfilt : (Finset.univ.filter fun j : ι => v (σ i) < v j ∨ (v j = v (σ i) ∧ j < σ i)) =
+  have hfilt : (Finset.univ.filter fun j : ι => PriorityOrder.Beats v j (σ i)) =
       (Finset.Iio i).map σ := by
     ext j
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map, Finset.mem_Iio]
@@ -1822,11 +1765,12 @@ private theorem eq_gfpAssign_of_isAssortative_injective {ι : Type*} [Fintype ι
           by_contra hnot
           exact hlt.not_ge (hσ.antitone (le_of_not_gt hnot))
         · exact absurd hlt (hσ.unassigned_le i j hjr).not_gt
-      · exact absurd (hinj heq) hji.ne
+      · exact absurd (hinj heq.symm) hji.ne
     · rintro ⟨r, hri, rfl⟩
       exact Or.inl
         (lt_of_le_of_ne (hσ.antitone hri.le) (fun h => hri.ne (σ.injective (hinj h.symm))))
-  simp only [bidRank, hfilt, Finset.card_map, Fin.card_Iio]
+  unfold bidRank PriorityOrder.rank PriorityOrder.rankIn
+  rw [hfilt, Finset.card_map, Fin.card_Iio]
 
 /-- For an i.i.d. prior with density, almost every valuation profile has pairwise distinct
 entries. -/

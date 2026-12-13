@@ -342,8 +342,7 @@ theorem deleteLastOneCode_demonicExec {U V w N n_init base : ℕ}
     have hs_empty : Function.update s_abs u none = Dictionary.empty U := funext fun k => by
       by_cases hku : k = u
       · simp [hku, Dictionary.empty]
-      · rw [Function.update_of_ne hku]
-        exact Option.not_isSome_iff_eq_none.mp fun hk => by
+      · update_simp using Option.not_isSome_iff_eq_none.mp fun hk => by
           obtain ⟨d', hd', hd'_eq⟩ := hrec_surj k hk
           rw [Nat.lt_one_iff.mp hd'] at hd'_eq
           exact hku (Fin.ext (hd'_eq.symm.trans hd_eq))

@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Classes
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Algebra.Covering.Duality
 import CslibFrontier.Foundations.Algebra.Covering.Gauge
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Spectral points below upper functionals, and duality for tensors
@@ -80,12 +81,9 @@ theorem exists_coveredBy_pow_of_forall_le [Nonempty I] {B : Type} [Fintype B] [D
   -- η = 2^(-ε/2)
   have hη : (0 : ℝ) < 2 ^ (-(ε / 2)) := by positivity
   have hη1 : (2 : ℝ) ^ (-(ε / 2)) < 1 := Real.rpow_lt_one_of_one_lt_of_neg one_lt_two (by linarith)
-  have hinv : ((2 : ℝ) ^ (-(ε / 2)))⁻¹ = 2 ^ (ε / 2) :=
-      by rw [← Real.rpow_neg (by norm_num), neg_neg]
-  have hsq : ∀ N : ℕ, ((2 : ℝ) ^ (ε / 2)) ^ N * ((2 : ℝ) ^ (ε / 2)) ^ N = 2 ^ (ε * N) := by
-    intro N
-    rw [← mul_pow, ← Real.rpow_add (by norm_num), add_halves, Real.rpow_mul (by norm_num),
-      Real.rpow_natCast]
+  have hinv : ((2 : ℝ) ^ (-(ε / 2)))⁻¹ = 2 ^ (ε / 2) := by real_log
+  have hsq : ∀ N : ℕ, ((2 : ℝ) ^ (ε / 2)) ^ N * ((2 : ℝ) ^ (ε / 2)) ^ N = 2 ^ (ε * N) :=
+    fun N => by real_log
   have hone (t : Antisymmetrization (PartyTensor K I) (· ≤ ·)) :
       ∃ r : ℕ, (tensorCovering K I).CoveredBy t (fun _ : Fin r => 1) :=
     toAntisymmetrization_ofAntisymmetrization (· ≤ ·) t ▸

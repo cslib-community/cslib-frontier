@@ -8,7 +8,6 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Computational.Encryption.CCA
-import CslibFrontier.Crypto.Computational.Encryption.CCA.Multi
 import CslibFrontier.Crypto.Computational.Encryption.Hybrid
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Word
@@ -31,12 +30,10 @@ witnesses for the assumptions listed below:
      instances).
    * Uniform negative refutations on the plaintext-echoing DEM `idDEM _ _ m := pure m` across all
      four DEM predicates via a single shared advantage calculation (`advantage_demKeyGameOn_idDEM`).
-2. **`Encryption.WordINDCCA2`, `INDCCA2MultiOn`, `WordINDCCA2Multi`**
-   (`Encryption/CCA.lean`, `Encryption/CCA/Multi.lean`):
-   * Refutations on the complete (`idWordDecrypt` inverts `leakWordEncrypt`) plaintext-leaking
-     scheme `constKeyGen` / `leakWordEncrypt` / `idWordDecrypt` via `INDCCA2On.indcpaOn` and
-     `INDCCA2MultiOn.indcca2On` (complementing existing positive instances in
-     `CslibFrontierTests.Crypto.CCA`).
+2. **`Encryption.WordINDCCA2`** (`Encryption/CCA.lean`):
+   * Refutation on the complete (`idWordDecrypt` inverts `leakWordEncrypt`) plaintext-leaking
+     scheme `constKeyGen` / `leakWordEncrypt` / `idWordDecrypt` via `INDCCA2On.indcpaOn`
+     (complementing existing positive instances in `CslibFrontierTests.Crypto.CCA`).
 3. **`Protocols.FujisakiOkamoto.WordPKE.INDCPA`** (`Protocols/KEM/FujisakiOkamoto/Word.lean`):
    * Refutes `trivialWordPKE.INDCPA` for an efficient, ciphertext-fitting, `0`-correct word PKE,
      showing `WordPKE.INDCPA` genuinely fails even when all other FO hypotheses hold.
@@ -135,7 +132,7 @@ example (keyLen : ℕ → ℕ) :
    demOneTimeINDCPA_otpWordEncrypt,
    demOneTimeWordINDCPA_otpWordEncrypt⟩
 
-/-! ### 2. Word-level 1CCA and multi-challenge CCA2 assumptions -/
+/-! ### 2. Word-level 1CCA assumptions -/
 
 private def constKeyGen (_ : ℕ) : ProbComp (List Bool × List Bool) :=
   pure ([], [])
@@ -177,19 +174,6 @@ theorem not_indcca2On_leak {valid : ℕ → List Bool → List Bool → List Boo
 theorem not_wordINDCCA2_leak :
     ¬ WordINDCCA2 constKeyGen leakWordEncrypt idWordDecrypt :=
   not_indcca2On_leak (fun _ => rfl) idWordDecrypt
-
-/-- Whenever `valid n [] [false] [true] = true` for all `n`, `leakWordEncrypt` fails
-`INDCCA2MultiOn` for any decryption oracle. -/
-theorem not_indcca2MultiOn_leak {valid : ℕ → List Bool → List Bool → List Bool → Bool}
-    (hvalid : ∀ n, valid n [] [false] [true] = true)
-    (decrypt : ℕ → List Bool → List Bool → Option (List Bool)) :
-    ¬ INDCCA2MultiOn valid encBits encBits constKeyGen leakWordEncrypt decrypt :=
-  fun hMulti => not_indcca2On_leak hvalid decrypt hMulti.indcca2On
-
-/-- Plaintext-leaking encryption with full decryption fails `WordINDCCA2Multi`. -/
-theorem not_wordINDCCA2Multi_leak :
-    ¬ WordINDCCA2Multi constKeyGen leakWordEncrypt idWordDecrypt :=
-  not_indcca2MultiOn_leak (fun _ => rfl) idWordDecrypt
 
 /-! ### 3. Fujisaki–Okamoto `WordPKE.INDCPA` -/
 

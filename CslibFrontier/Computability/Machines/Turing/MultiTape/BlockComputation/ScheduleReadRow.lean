@@ -52,16 +52,16 @@ theorem suffix_le (k σ i : ℕ) : suffix k (σ, i) ≤ σ := by
 /-- Native suffix extraction uses space linear in actual binary schedule and interval storage. -/
 @[local fun_prop]
 theorem suffix_inSpace (k : ℕ) :
-    ComputableInSpace (suffix k) encState encNat (fun a => (encState a).length) := by
+    ComputableInSpace (suffix k) (encProd encNat encNat) encNat
+      (fun a => (encProd encNat encNat a).length) := by
   have hnext : ComputableInSpace (fun n : ℕ => n / 3 ^ (k + 1)) encNat encNat
       (fun n => (encNat n).length) := by space
   have hstates (a : ℕ × ℕ) (j : ℕ) (_hj : j ≤ a.2) :
       (encNat ((fun n : ℕ => n / 3 ^ (k + 1))^[j] a.1)).length ≤
-        (encState a).length := by
+        (encProd encNat encNat a).length := by
     have hmono := length_encNat_mono (suffix_le k a.1 j)
-    enc_len [encState, suffix] at hmono ⊢
-  exact (budget_iterate (snd encNat encNat) (fst encNat encNat) hnext hstates
-    (.refl _)).of_enc_eq fun _ => rfl
+    enc_len [suffix] at hmono ⊢
+  exact budget_iterate (snd encNat encNat) (fst encNat encNat) hnext hstates (.refl _)
 
 /-- Read one fixed head column of the actual runtime schedule row. -/
 @[expose] def row (k c : ℕ) (a : ℕ × ℕ) : SignType :=
@@ -69,11 +69,10 @@ theorem suffix_inSpace (k : ℕ) :
 
 /-- A fixed-column direction reader is native and charges actual binary input storage. -/
 theorem row_inSpace (k c : ℕ) :
-    ComputableInSpace (row k c) encState (encFinite SignType)
-      (fun a => (encState a).length) :=
-  (budget_finite (encC := encFinite SignType) signEquiv.symm (budget_finMod (by decide : 0 < 3)
-    (by space : ComputableInSpace (fun a : ℕ × ℕ => suffix k a / 3 ^ c) encState encNat
-      fun a => (encState a).length))).of_enc_eq fun _ => rfl
+    ComputableInSpace (row k c) (encProd encNat encNat) (encFinite SignType)
+      (fun a => (encProd encNat encNat a).length) :=
+  budget_finite (encC := encFinite SignType) signEquiv.symm
+    (budget_finMod (by decide : 0 < 3) (by space))
 
 /-- The complete direction row, with the input head in column zero. -/
 @[expose] def fullrow (k : ℕ) (a : ℕ × ℕ) : Option (Fin k) → SignType :=
@@ -82,8 +81,8 @@ theorem row_inSpace (k c : ℕ) :
 /-- The finite head family is fixed by the simulated machine, so its native space constant
 is independent of the runtime schedule and interval. -/
 theorem fullrow_inSpace (k : ℕ) :
-    ComputableInSpace (fullrow k) encState (encPi (encFinite SignType))
-      (fun a => (encState a).length) :=
+    ComputableInSpace (fullrow k) (encProd encNat encNat) (encPi (encFinite SignType))
+      (fun a => (encProd encNat encNat a).length) :=
   pi_linear fun head => row_inSpace k ((finSuccEquiv k).symm head)
 
 /-- The native direction family is exactly the existing functional schedule's row. -/

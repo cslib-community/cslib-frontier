@@ -560,19 +560,6 @@ private theorem minimum_eq_least {d : ℕ} {t : Tree d} (ht : t.Valid) :
     simp only [Tree.minimum, hb, Option.map_some, OrderedSet.LeastResult, Tree.mem_elements_iff ht]
     exact ⟨hm, fun z hz => (hbounds z hz).1⟩
 
-/-- `Tree.successor` on a valid tree computes `OrderedSet.least (t.elements.filter (q < ·))`. -/
-theorem successor_eq_least {d : ℕ} {t : Tree d} (ht : t.Valid) (q : ℕ) :
-    t.successor q = OrderedSet.least (t.elements.filter (q < ·)) := by
-  apply OrderedSet.LeastResult.eq_least
-  cases hs : t.successor q with
-  | none =>
-    simp only [OrderedSet.LeastResult, Finset.filter_eq_empty_iff]
-    exact fun z hz => not_lt_of_ge ((Tree.successor_elements_none_iff ht q).mp hs z hz)
-  | some y =>
-    simp only [OrderedSet.LeastResult, Finset.mem_filter]
-    obtain ⟨hy_mem, hqy, hmin⟩ := (Tree.successor_elements_some_iff ht q y).mp hs
-    exact ⟨⟨hy_mem, hqy⟩, fun z ⟨hz_mem, hqz⟩ => hmin z hz_mem hqz⟩
-
 /-- All six dynamic ordered-set operations supported by the fixed van Emde Boas dispatcher. -/
 inductive Operation where
   /-- Insert a bounded universe key into the set. -/
@@ -611,7 +598,7 @@ abbrev spec (d w : ℕ) : DataStructure.StateTransitionSpec :=
       | .member q => (s, decide (q ∈ s))
       | .erase k => (s.erase k, PUnit.unit)
       | .minimum => (s, OrderedSet.least s)
-      | .successor q => (s, OrderedSet.least (s.filter (q < ·)))
+      | .successor q => (s, OrderedSet.successor s q)
       | .predecessor q => (s, OrderedSet.predecessor s q))
     (fun _ => fun
       | .insert k => k < universeSize d
@@ -755,7 +742,7 @@ theorem program_step_spec {d w base stackBase₀ : ℕ} {s : Finset ℕ} {x : Da
       ⟨hyb, hr'.trans hx.root_eq, hstk'.trans hx.stackBase_eq, t, hvalid, rfl, hyr⟩,
       fun a _ ha_s => hfr a ha_s⟩
     dsimp only [decodeOp, nativeResultType, spec]
-    rw [← successor_eq_least hvalid q, decode_option_nat hfound hans]; rfl
+    rw [← Tree.successor_eq_successor_elements hvalid q, decode_option_nat hfound hans]; rfl
   | predecessor q =>
     obtain ⟨y, n, hn, he, hyb, hyr, hr', hstk', -, hfound, hans, hfr⟩ :=
       predecessor_call hx.bounded hvalid hrep hstk_lo hstk_fit
@@ -1027,6 +1014,22 @@ private theorem decode_option_fin_of_nat {d : ℕ} {regs : Fin 32 → ℕ}
       simp only [Option.map_some, Option.some.injEq] at h
       exact absurd (h ▸ a.isLt) hlt
 
+/-- `OrderedSet.successor` commutes with lifting `Fin n` to `ℕ`. -/
+private theorem successor_map_finVal {n : ℕ} (s : Finset (Fin n)) (q : Fin n) :
+    OrderedSet.successor (s.map Fin.valEmbedding) q.val =
+      (OrderedSet.successor s q).map Fin.val := by
+  cases hs : OrderedSet.successor s q with
+  | none =>
+    simp only [Option.map_none, OrderedSet.successor_eq_none_iff] at hs ⊢
+    intro b hb
+    obtain ⟨a, ha, rfl⟩ := Finset.mem_map.mp hb
+    exact hs a ha
+  | some a =>
+    simp only [Option.map_some, OrderedSet.successor_eq_some_iff] at hs ⊢
+    refine ⟨Finset.mem_map.mpr ⟨a, hs.1, rfl⟩, hs.2.1, fun b hb hqb => ?_⟩
+    obtain ⟨c, hc, rfl⟩ := Finset.mem_map.mp hb
+    exact hs.2.2 c hc hqb
+
 private def opOfOrderedSet {d : ℕ} : OrderedSet.Op (Fin (universeSize d)) → Operation
   | .contains q => .member q.val
   | .insert k => .insert k.val
@@ -1070,15 +1073,9 @@ private theorem orderedSet_step_spec {d w base : ℕ}
       dsimp only [decodeOrderedSetOp, orderedSetResultType, OrderedSet.step]
       rw [decode_option_fin_of_nat hdec']; rfl
     | successor q =>
-      have hfilt : (s.map Fin.valEmbedding).filter (q.val < ·) =
-          (s.filter (q < ·)).map Fin.valEmbedding := by
-        ext z
-        simp only [Finset.mem_filter, Finset.mem_map, Fin.valEmbedding_apply]
-        exact ⟨fun ⟨⟨a, ha, hza⟩, hlt⟩ => ⟨a, ⟨ha, Fin.lt_def.mpr (hza ▸ hlt)⟩, hza⟩,
-          fun ⟨a, ⟨ha, hlt⟩, hza⟩ => ⟨⟨a, ha, hza⟩, hza ▸ Fin.lt_def.mp hlt⟩⟩
       have hdec' := decode_of_map_cast (h := nativeResultType_eq _) hdec
       dsimp only [opOfOrderedSet, nativeResultType, spec] at hdec'
-      rw [hfilt, least_map_finVal] at hdec'
+      rw [successor_map_finVal] at hdec'
       dsimp only [decodeOrderedSetOp, orderedSetResultType, OrderedSet.step]
       rw [decode_option_fin_of_nat hdec']; rfl
   · refine finSetRep_iff_setRep.mpr ?_

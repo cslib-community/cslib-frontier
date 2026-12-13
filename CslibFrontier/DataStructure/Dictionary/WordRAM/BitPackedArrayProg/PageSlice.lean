@@ -20,7 +20,7 @@ This module provides overflow-free Word-RAM bit-slice addressing (`PageSliceAddr
 `pageSliceWordOff`, `pageSliceBitOff`, `pageSliceAddrProg`) for paged bit arenas whose total bit
 capacity `pageIdx * pageBits + bitInPage` may exceed `2 ^ w` while total word capacity fits in
 `w` bits, feeding `(a.base, (a.wordOff, a.bitOff))` directly into
-`ResizableSuccinct.readBitSliceGenProg` and `ResizableSuccinct.writeBitSliceGenProg`.
+`BitPackedArray.readBitSliceGenProg` and `BitPackedArray.writeBitSliceGenProg`.
 
 ## Main definitions
 

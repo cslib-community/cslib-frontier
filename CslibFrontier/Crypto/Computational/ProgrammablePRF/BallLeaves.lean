@@ -10,17 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomain
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.ToPRG
 import CslibFrontier.Crypto.Computational.GGM.Security
-import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainEfficiency
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.Product
-import CslibFrontier.Probability.UniformNat
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Probability.PMF.Marginal
 
@@ -172,7 +163,7 @@ theorem computableInPolyTime_two_pow_statBallBits {ballBits : ℕ → ℕ}
     (hballBits : ComputableInPolyTime ballBits encUnary encUnary)
     (hballs : PolynomiallyBounded fun n => 2 ^ ballBits n) :
     ComputableInPolyTime (fun n => 2 ^ statBallBits ballBits n) encUnary encUnary :=
-  computableInPolyTime_two_pow_unary (by polytime [statBallBits])
+  computableInPolyTime_two_pow_unary (by realize_ppt [statBallBits])
     (hballs.mono (.of_forall fun _ => Nat.pow_le_pow_right two_pos (min_le_left _ _)))
 
 /-- The padded balls are listed in polynomial time from unary `n`, when `ballBits` is computable
@@ -184,16 +175,12 @@ private theorem computableInPolyTime_ballPoints {ballBits : ℕ → ℕ}
       (fun n => List.ofFn fun i : Fin (2 ^ statBallBits ballBits n) =>
         List.ofFn (ballPoint ballBits n i)) encUnary (encList encBits) := by
   have hcount := computableInPolyTime_two_pow_statBallBits hballBits hballs
-  have hlist : ComputableInPolyTime (fun n => (List.range (2 ^ statBallBits ballBits n)).map
-      fun i => padTo n (BitString.binaryWord (statBallBits ballBits n) i)) encUnary
-      (encList encBits) := by
+  refine (by
     simp only [statBallBits] at hcount ⊢
-    realize_ppt
-  convert hlist using 1
-  funext n
-  apply List.ext_getElem (by simp)
-  intro i h₁ h₂
-  simp only [List.getElem_ofFn, List.getElem_map, List.getElem_range, ofFn_ballPoint]
+    realize_ppt : ComputableInPolyTime (fun n => (List.range (2 ^ statBallBits ballBits n)).map
+      fun i => padTo n (BitString.binaryWord (statBallBits ballBits n) i)) encUnary
+      (encList encBits)).of_enc_eq fun n => congrArg _ (List.ext_getElem (by simp) fun i _ _ => by
+    simp only [List.getElem_ofFn, List.getElem_map, List.getElem_range, ofFn_ballPoint])
 
 /-- The concatenated GGM leaves of all padded balls are computationally indistinguishable from a
 uniform word, for a secure length-doubling generator and a polynomially bounded number of balls

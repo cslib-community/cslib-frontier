@@ -24,35 +24,38 @@ Exercises every public declaration of `CslibFrontier.Crypto.Protocols.FRI.Johnso
 ordinary `module` client (no `import all`, zero gap-assumption premises) across four prime fields:
 
 1. **Unconditional unique-decoding (`ZMod 257`, `d = 3, m = 2, kFinal = 1, q = 6, e = 2`).**
-   Directly instantiates `weightedLineGapPerRound_of_unique`, `weightedLineGapBound_of_unique`,
-   `friCommitGame_le_of_unique` (`< 1 / 40`), `friIOP_interactiveGame_le_of_unique` (`< 1 / 11`),
-   `friIOP_rbrSound_of_unique`, `friBCS_romSoundness_bound_of_unique` (`< 1 / 3` at `t_FS = 2,
-   Q_MT = 1000, σ = 32`, instantiated on an explicit accepting-shaped client of whole-game cost
-   `198 ≤ 1000`), and `friBCS_romSoundness_bound_of_prover_verifier_of_unique` (`< 1 / 2` at
-   `t_MT = 2, t_FS = 2, L_path = 3, σ = 20`), with zero hand-rolled proximity-gap proof.
+   Directly instantiates `weightedCurveGapPerRound_of_unique`, `weightedCurveGapBound_of_unique`,
+   `friSmoothCommitGame_le_of_unique` (`< 1 / 40`),
+   `friSmoothIOP_interactiveGame_le_of_unique` (`< 1 / 11`),
+   `friSmoothIOP_rbrSound_of_unique`, `friSmoothBCS_romSoundness_bound_of_unique` (`< 1 / 3` at
+   `t_FS = 2, Q_MT = 1000, σ = 32`, instantiated on an explicit accepting-shaped client of
+   whole-game cost `198 ≤ 1000`), and `friSmoothBCS_romSoundness_bound_of_prover_verifier_of_unique`
+   (`< 1 / 2` at `t_MT = 2, t_FS = 2, L_path = 3, σ = 20`), with zero hand-rolled proximity-gap
+   proof.
 2. **Beyond-unique-decoding 3-round FRI (`ZMod 65537`, `d = 4, m = 3, kFinal = 1, q = 7, e = 5`).**
    Certifies `2 * 5 + 8 > 16` (strictly beyond unique decoding), exhibits a far word `X ^ 8` outside
-   `params65537.proximityLang 5`, discharges `weightedLineGapPerRound_of_johnson_discrete` and
-   `weightedLineGapBound_of_johnson_discrete` with exact `johnsonCurveBound` budgets
+   `params65537.proximityLang 5`, discharges `weightedCurveGapPerRound_of_johnson_discrete` and
+   `weightedCurveGapBound_of_johnson_discrete` with exact `johnsonCurveBound` budgets
    `(2610, 2204, 85)` (whose sum `4899` beats uniform `3 * 2610 = 7830`, certifying
-   `friCommitGame < 2 / 25` and `iopInteractiveGame < 1 / 8`), and proves adaptive BCS-FRI ROM
+   `friSmoothCommitGame < 2 / 25` and `iopInteractiveGame < 1 / 8`), and proves adaptive BCS-FRI ROM
    soundness strictly `< 1 / 4` (`t_FS = 2, Q_MT = 1000, σ = 32`).
 3. **Beyond-Sudan (`m = 2` required) 2-round FRI (`ZMod 998244353`, `d = 4, m = 2, kFinal = 1,
    q = 6, e = 8`).** Certifies `δ = 1 / 2 = 1 - √(1 / 4)` strictly beyond both unique decoding and
    Sudan `m = 1` in round 1, exhibits a far word `X ^ 4` outside `params998.proximityLang 8`,
-   discharges `weightedLineGapPerRound_of_johnson_discrete` with `(mRound, DRound) =`
+   discharges `weightedCurveGapPerRound_of_johnson_discrete` with `(mRound, DRound) =`
    `[(1, 3), (2, 3)]` and exact `johnsonCurveBound` budgets `(21270, 16065)` (`iopInteractiveGame <
    1 / 140`), and proves adaptive BCS-FRI ROM soundness strictly `< 1 / 25`.
 4. **Closed-form asymptotic Johnson FRI over the Goldilocks field (`ZMod (2 ^ 64 - 2 ^ 32 + 1)`,
    `d = 5, m = 2, kFinal = 1, q = 6, e = 17, mJ = 2`).** Certifies `2 * 17 + 4 > 32` and
    `17 / 32 ≤ 1 - √(1 / 8) - √(1 / 8) / 4`, exhibits a far word `X ^ 4` outside
    `paramsGoldilocks.proximityLang 17` alongside honest completeness, verifies geometric halving of
-   `friJohnsonRoundBound` (`5374771200, 2687385600`), and directly exercises
-   `weightedLineGapPerRound_of_johnson`, `weightedLineGapBound_of_johnson`,
-   `friCommitGame_le_of_johnson` (`< 1 / 10 ^ 9`), `friIOP_interactiveGame_le_of_johnson`
-   (`< 1 / 140` on universal, randomized transcript-ignoring, and prefix-dependent adaptive
-   randomized provers), `friIOP_rbrSound_of_johnson`, `friBCS_romSoundness_bound_of_johnson`
-   (`< 1 / 25`), and `friBCS_romSoundness_bound_of_prover_verifier_of_johnson` (`< 1 / 3`).
+   `friSmoothJohnsonRoundBound` (`5374771200, 2687385600`), and directly exercises
+   `weightedCurveGapPerRound_of_johnson`, `weightedCurveGapBound_of_johnson`,
+   `friSmoothCommitGame_le_of_johnson` (`< 1 / 10 ^ 9`),
+   `friSmoothIOP_interactiveGame_le_of_johnson` (`< 1 / 140` on universal, randomized
+   transcript-ignoring, and prefix-dependent adaptive randomized provers),
+   `friSmoothIOP_rbrSound_of_johnson`, `friSmoothBCS_romSoundness_bound_of_johnson`
+   (`< 1 / 25`), and `friSmoothBCS_romSoundness_bound_of_prover_verifier_of_johnson` (`< 1 / 3`).
 -/
 
 -- Exports the primitive-root and monomial far-word helpers shared with
@@ -175,10 +178,9 @@ private theorem card_filter_congr_decidable {α : Type*} (s : Finset α) (p : α
 least `2 ^ d - params.dim 0` from every codeword in `params.initialCode`, hence outside
 `params.proximityLang e` whenever `e + params.dim 0 < 2 ^ d`. -/
 public theorem monomial_far_not_mem_proximityLang {F : Type} [Field F] [DecidableEq F]
-    (params : FRIParams F) {e : ℕ} (hgap : e + params.dim 0 < 2 ^ params.d) :
+    (params : FRISmoothParams F) {e : ℕ} (hgap : e + params.dim 0 < 2 ^ params.d) :
     (fun idx : Fin (2 ^ params.d) => (params.eval 0 idx) ^ params.dim 0) ∉
       params.proximityLang e := by
-  classical
   rintro ⟨c, hc_rs, hdist⟩
   obtain ⟨p, hp_deg, hpeq⟩ := mem_reedSolomon.mp hc_rs
   let k0 : ℕ := params.dim 0
@@ -197,21 +199,22 @@ public theorem monomial_far_not_mem_proximityLang {F : Type} [Field F] [Decidabl
   let f : OracleTable params.d F := fun idx => (params.eval 0 idx) ^ k0
   let S_eq : Finset (Fin (2 ^ params.d)) :=
     Finset.univ.filter (fun j : Fin (2 ^ params.d) => f j = c j)
-  have hα_inj : Function.Injective (params.eval 0) :=
+  let α : Fin (2 ^ params.d) → F := params.eval 0
+  have hα_inj : Function.Injective α :=
     cosetEval_injective params.hg params.hω (Nat.zero_le _)
-  have himg_sub : S_eq.image (params.eval 0) ⊆ q.roots.toFinset := by
+  have himg_sub : S_eq.image α ⊆ q.roots.toFinset := by
     intro x hx
     obtain ⟨j, hj, rfl⟩ := Finset.mem_image.mp hx
     have hEq : f j = c j := (Finset.mem_filter.mp hj).2
-    have hroot : q.eval (params.eval 0 j) = 0 := by
-      have hcval : c j = p.eval (params.eval 0 j) := (congrFun hpeq j).symm
+    have hroot : q.eval (α j) = 0 := by
+      have hcval : c j = p.eval (α j) := (congrFun hpeq j).symm
       dsimp only [q]
       rw [eval_sub, eval_pow, eval_X, ← hcval]
       exact sub_eq_zero.mpr hEq
     exact Multiset.mem_toFinset.mpr ((mem_roots hq_ne).mpr hroot)
   have hS_le : S_eq.card ≤ k0 := by
     calc S_eq.card
-        = (S_eq.image (params.eval 0)).card := (Finset.card_image_of_injective S_eq hα_inj).symm
+        = (S_eq.image α).card := (Finset.card_image_of_injective S_eq hα_inj).symm
       _ ≤ q.roots.toFinset.card := Finset.card_le_card himg_sub
       _ ≤ q.roots.card := Multiset.toFinset_card_le q.roots
       _ ≤ q.natDegree := card_roots' q
@@ -229,8 +232,8 @@ public theorem monomial_far_not_mem_proximityLang {F : Type} [Field F] [Decidabl
   have hdist' : hammingDist f c ≤ e := hdist
   omega
 
-/-- The constant-zero word lies in `params.initialCode` for every `FRIParams F`. -/
-private theorem zero_mem_initialCode {F : Type} [Field F] (params : FRIParams F) :
+/-- The constant-zero word lies in `params.initialCode` for every `FRISmoothParams F`. -/
+private theorem zero_mem_initialCode {F : Type} [Field F] (params : FRISmoothParams F) :
     (fun _ : Fin (2 ^ params.d) => (0 : F)) ∈ params.initialCode := by
   refine mem_reedSolomon.mpr ⟨0, ?_, ?_⟩
   · rw [degree_zero]
@@ -239,8 +242,8 @@ private theorem zero_mem_initialCode {F : Type} [Field F] (params : FRIParams F)
     exact eval_zero
 
 /-- Parametric adaptive out-of-order accepting-shaped cheating prover (`t_FS = 2`, `t_MT = 2`,
-`params.proofOracleQueries` depth-`params.d` openings) for any `FRIParams F`. -/
-public def mkAcceptingCheater {F : Type} [Field F] [DecidableEq F] (params : FRIParams F)
+`params.proofOracleQueries` depth-`params.d` openings) for any `FRISmoothParams F`. -/
+public def mkAcceptingCheater {F : Type} [Field F] [DecidableEq F] (params : FRISmoothParams F)
     (farWord : OracleTable params.d F) :
     OracleComp (BCSROMSpec (OracleTable params.d F) (FRIChal F params.d params.q))
       (OracleTable params.d F × BCSProof (params.m + 1) F) := do
@@ -262,7 +265,7 @@ public def mkAcceptingCheater {F : Type} [Field F] [DecidableEq F] (params : FRI
       openings := List.replicate params.proofOracleQueries ⟨0, List.replicate params.d sib⟩ })
 
 public theorem isCostBounded_FS_mkAcceptingCheater {F : Type} [Field F] [DecidableEq F]
-    (params : FRIParams F) (farWord : OracleTable params.d F) :
+    (params : FRISmoothParams F) (farWord : OracleTable params.d F) :
     IsCostBounded bcsFSCost (mkAcceptingCheater params farWord) 2 :=
   IsCostBounded.liftBind (cost := bcsFSCost) (Sum.inl [false]) _ 2 fun d₀ =>
     IsCostBounded.liftBind (cost := bcsFSCost)
@@ -277,7 +280,7 @@ public theorem isCostBounded_FS_mkAcceptingCheater {F : Type} [Field F] [Decidab
           IsCostBounded.pure (cost := bcsFSCost) _ 0
 
 public theorem isCostBounded_MT_mkAcceptingCheater {F : Type} [Field F] [DecidableEq F]
-    (params : FRIParams F) (farWord : OracleTable params.d F) :
+    (params : FRISmoothParams F) (farWord : OracleTable params.d F) :
     IsCostBounded bcsMTCost (mkAcceptingCheater params farWord) 2 :=
   IsCostBounded.liftBind (cost := bcsMTCost) (Sum.inl [false]) _ 1 fun d₀ =>
     IsCostBounded.liftBind (cost := bcsMTCost)
@@ -292,7 +295,7 @@ public theorem isCostBounded_MT_mkAcceptingCheater {F : Type} [Field F] [Decidab
           IsCostBounded.pure (cost := bcsMTCost) _ 0
 
 public theorem mkAcceptingCheater_openings_le {F : Type} [Field F] [DecidableEq F]
-    (params : FRIParams F) (farWord : OracleTable params.d F)
+    (params : FRISmoothParams F) (farWord : OracleTable params.d F)
     (x : OracleTable params.d F) (prf : BCSProof (params.m + 1) F)
     (hmem : (x, prf) ∈ (mkAcceptingCheater params farWord).support) :
     ∀ op ∈ prf.openings, op.path.length ≤ params.d := by
@@ -304,15 +307,15 @@ public theorem mkAcceptingCheater_openings_le {F : Type} [Field F] [DecidableEq 
   rw [(List.mem_replicate.mp hop).2, List.length_replicate]
 
 theorem isCostBounded_soundnessProg_mkAcceptingCheater {F : Type} [Field F] [DecidableEq F]
-    (params : FRIParams F) (encSym : F → List Bool) (e : ℕ)
+    (params : FRISmoothParams F) (encSym : F → List Bool) (e : ℕ)
     (farWord : OracleTable params.d F) {Q_MT : ℕ}
     (hQ : 2 + params.proofOracleQueries * (params.d + 1) ≤ Q_MT) :
     IsCostBounded bcsMTCost
-      (bcsSoundnessProg (friIOP params) encSym (params.proximityLang e)
+      (bcsSoundnessProg (friSmoothIOP params) encSym (params.proximityLang e)
         (mkAcceptingCheater params farWord)) Q_MT :=
-  (isCostBounded_bcsMTCost_bcsSoundnessProg (friIOP params) encSym (params.proximityLang e)
+  (isCostBounded_bcsMTCost_bcsSoundnessProg (friSmoothIOP params) encSym (params.proximityLang e)
     (isCostBounded_MT_mkAcceptingCheater params farWord) fun x prf hmem =>
-      isCostBounded_bcsMTCost_friVerifyROM params encSym x prf
+      isCostBounded_bcsMTCost_friSmoothVerifyROM params encSym x prf
         (mkAcceptingCheater_openings_le params farWord x prf hmem)).mono hQ
 
 end Helpers
@@ -324,34 +327,27 @@ section Unique257
 instance instPrime257 : Fact (Nat.Prime 257) := ⟨by norm_num⟩
 
 /-- 2-folding-round, rate-`1 / 2`, `q = 6` FRI instance over `ZMod 257`. -/
-def params257 : FRIParams (ZMod 257) where
-  d := 3
-  m := 2
-  kFinal := 1
-  q := 6
-  g := 1
-  ω := 4
-  hm := by omega
-  hkPos := by omega
-  hkLe := by omega
-  hg := one_ne_zero
-  h2 := by decide
-  hω := isPrimitiveRoot_two_pow_of_neg_one (by omega) (by decide) (by decide)
+def params257 : FRISmoothParams (ZMod 257) :=
+  FRISmoothParams.binary (d := 3) (m := 2) (kFinal := 1) (q := 6) (g := 1) (ω := 4)
+    (hm := by omega) (hkPos := by omega) (hkLe := by omega)
+    (hg := one_ne_zero) (h2 := by decide)
+    (hω := isPrimitiveRoot_two_pow_of_neg_one (by omega) (by decide) (by decide))
 
--- Unconditional round-by-round soundness via `friIOP_rbrSound_of_unique` (zero gap premise).
+-- Unconditional round-by-round soundness via `friSmoothIOP_rbrSound_of_unique` (zero gap premise).
 theorem fri257_rbrSound_unconditional :
-    IOPRoundByRoundSoundness (friIOP params257) (params257.proximityLang 2)
-      (friDoomed params257 (2 ^ params257.d - 2 - 1))
-      (friGoodStep params257 (2 ^ params257.d - 2 - 1)) ∧
+    IOPRoundByRoundSoundness (friSmoothIOP params257) (params257.proximityLang 2)
+      (friSmoothDoomed params257 (2 ^ params257.d - 2 - 1))
+      (friSmoothGoodStep params257 (2 ^ params257.d - 2 - 1)) ∧
     ∀ stmt ∉ params257.proximityLang 2, ∀ pref π,
-      friDoomed params257 (2 ^ params257.d - 2 - 1) stmt pref →
+      friSmoothDoomed params257 (2 ^ params257.d - 2 - 1) stmt pref →
       (PMF.uniformOfFintype (FRIChal (ZMod 257) params257.d params257.q)).toOuterMeasure
-        {c | ¬ friGoodStep params257 (2 ^ params257.d - 2 - 1) stmt pref π c} ≤
-      friRBRError params257 2 (2 ^ (params257.d - 1)) :=
-  friIOP_rbrSound_of_unique params257 (by decide)
+        {c | ¬ friSmoothGoodStep params257 (2 ^ params257.d - 2 - 1) stmt pref π c} ≤
+      friSmoothRBRError params257 2
+        (2 ^ params257.d - 2 ^ (params257.d - params257.firstStepLog)) :=
+  friSmoothIOP_rbrSound_of_unique params257 (by decide)
 
 private theorem fri257_rbrError_eq :
-    friRBRError params257 2 (2 ^ (params257.d - 1)) =
+    friSmoothRBRError params257 2 (2 ^ params257.d - 2 ^ (params257.d - params257.firstStepLog)) =
       ((15625 : ℝ≥0∞) / (262144 : ℝ≥0∞)) := by
   have hle_nn : (4 / 257 : ℝ≥0) ≤ 15625 / 262144 := by
     rw [← NNReal.coe_le_coe]
@@ -371,8 +367,8 @@ private theorem fri257_rbrError_eq :
       congrArg ENNReal.ofNNReal hnn
   have hcard : (Fintype.card (ZMod 257) : ℝ≥0∞) = 257 := by
     simp only [ZMod.card, Nat.cast_ofNat]
-  simp only [friRBRError, friSmoothRBRError, params257, hcard,
-    (by norm_num : ((2 ^ (3 - 1) : ℕ) : ℝ≥0∞) = 4),
+  simp only [friSmoothRBRError, params257, FRISmoothParams.binary_firstStepLog, hcard,
+    (by norm_num : ((2 ^ 3 - 2 ^ (3 - 1) : ℕ) : ℝ≥0∞) = 4),
     (by norm_num : ((2 ^ 3 - 2 - 1 : ℕ) : ℝ≥0∞) = 5),
     (by norm_num : (2 : ℝ≥0∞) ^ 3 = 8), hpow]
   exact max_eq_right hle
@@ -383,20 +379,20 @@ private theorem card_friChal257 :
   norm_num [params257]
 
 /-- **Unconditional unique-decoding BCS-FRI ROM soundness (`< 1 / 3`)** over `ZMod 257`, directly
-via `friBCS_romSoundness_bound_of_unique` with zero hand-rolled gap proof (`t_FS = 2, Q_MT = 1000,
-σ = 32`, strictly exceeding the `49 * 4 = 196` verifier Merkle hash queries of depth-3 openings and
-leaving `804` prover Merkle queries). -/
+via `friSmoothBCS_romSoundness_bound_of_unique` with zero hand-rolled gap proof (`t_FS = 2,
+Q_MT = 1000, σ = 32`, strictly exceeding the `49 * 4 = 196` verifier Merkle hash queries of depth-3
+openings and leaving `804` prover Merkle queries). -/
 theorem fri257_unique_romSoundness_lt_one_third
     (P : OracleComp (BCSROMSpec (OracleTable 3 (ZMod 257)) (FRIChal (ZMod 257) 3 6))
       (OracleTable 3 (ZMod 257) × BCSProof 3 (ZMod 257)))
     (hFS : IsCostBounded bcsFSCost P 2)
     (hMT : IsCostBounded bcsMTCost
-      (bcsSoundnessProg (friIOP params257) (encZMod (p := 257)) (params257.proximityLang 2) P)
+      (bcsSoundnessProg (friSmoothIOP params257) (encZMod (p := 257)) (params257.proximityLang 2) P)
         1000) :
-    bcsSoundnessGame (friIOP params257) (encZMod (p := 257)) (params257.proximityLang 2) P 32
+    bcsSoundnessGame (friSmoothIOP params257) (encZMod (p := 257)) (params257.proximityLang 2) P 32
       true < 1 / 3 := by
   refine lt_of_le_of_lt
-    (friBCS_romSoundness_bound_of_unique params257 (by decide)
+    (friSmoothBCS_romSoundness_bound_of_unique params257 (by decide)
       (leftInverse_decZMod_encZMod 257) 32 hFS hMT) ?_
   rw [fri257_rbrError_eq, card_friChal257]
   have hnn :
@@ -425,7 +421,7 @@ theorem farWord257_not_mem :
 -- Direct instantiation of `fri257_unique_romSoundness_lt_one_third` on an explicit feasible
 -- accepting-shaped client (`2 + 49 * 4 = 198 ≤ 1000` whole-game Merkle queries).
 example :
-    bcsSoundnessGame (friIOP params257) (encZMod (p := 257)) (params257.proximityLang 2)
+    bcsSoundnessGame (friSmoothIOP params257) (encZMod (p := 257)) (params257.proximityLang 2)
       (mkAcceptingCheater params257 (fun idx => (params257.eval 0 idx) ^ 4)) 32 true < 1 / 3 :=
   fri257_unique_romSoundness_lt_one_third
     (mkAcceptingCheater params257 (fun idx => (params257.eval 0 idx) ^ 4))
@@ -434,17 +430,17 @@ example :
       (by decide : 2 + params257.proofOracleQueries * (params257.d + 1) ≤ 1000))
 
 /-- **Unconditional unique-decoding prover/verifier-split BCS-FRI ROM soundness (`< 1 / 2`)** over
-`ZMod 257`, directly via `friBCS_romSoundness_bound_of_prover_verifier_of_unique`. -/
+`ZMod 257`, directly via `friSmoothBCS_romSoundness_bound_of_prover_verifier_of_unique`. -/
 theorem fri257_unique_prover_verifier_lt_half
     (P : OracleComp (BCSROMSpec (OracleTable 3 (ZMod 257)) (FRIChal (ZMod 257) 3 6))
       (OracleTable 3 (ZMod 257) × BCSProof 3 (ZMod 257)))
     (hMT : IsCostBounded bcsMTCost P 2)
     (hFS : IsCostBounded bcsFSCost P 2)
     (hops : ∀ x prf, (x, prf) ∈ P.support → ∀ op ∈ prf.openings, op.path.length ≤ 3) :
-    bcsSoundnessGame (friIOP params257) (encZMod (p := 257)) (params257.proximityLang 2) P 20
+    bcsSoundnessGame (friSmoothIOP params257) (encZMod (p := 257)) (params257.proximityLang 2) P 20
       true < 1 / 2 := by
   refine lt_of_le_of_lt
-    (friBCS_romSoundness_bound_of_prover_verifier_of_unique params257 (by decide)
+    (friSmoothBCS_romSoundness_bound_of_prover_verifier_of_unique params257 (by decide)
       (leftInverse_decZMod_encZMod 257) 20 hMT hFS hops) ?_
   rw [fri257_rbrError_eq, card_friChal257]
   have hnn :
@@ -458,7 +454,7 @@ theorem fri257_unique_prover_verifier_lt_half
     ENNReal.coe_div (by norm_num : (67371008 : ℝ≥0) ≠ 0),
     ENNReal.coe_div (by norm_num : (1048576 : ℝ≥0) ≠ 0),
     ENNReal.coe_div (by norm_num : (2 : ℝ≥0) ≠ 0)] at hcast
-  simpa only [params257, FRIParams.proofOracleQueries,
+  simpa only [params257, FRISmoothParams.binary_proofOracleQueries,
     (by norm_num : ((2 + (2 + 1) : ℕ) : ℝ≥0∞) = 5),
     (by norm_num : ((2 + (1 + 6 * (3 * 2 + 2)) * (3 + 1) : ℕ) : ℝ≥0∞) = 198),
     (by norm_num :
@@ -467,7 +463,7 @@ theorem fri257_unique_prover_verifier_lt_half
 
 -- Direct instantiation of `fri257_unique_prover_verifier_lt_half` on the accepting-shaped client.
 example :
-    bcsSoundnessGame (friIOP params257) (encZMod (p := 257)) (params257.proximityLang 2)
+    bcsSoundnessGame (friSmoothIOP params257) (encZMod (p := 257)) (params257.proximityLang 2)
       (mkAcceptingCheater params257 (fun idx => (params257.eval 0 idx) ^ 4)) 20 true < 1 / 2 :=
   fri257_unique_prover_verifier_lt_half
     (mkAcceptingCheater params257 (fun idx => (params257.eval 0 idx) ^ 4))
@@ -478,20 +474,20 @@ example :
 -- Exact geometric unique-decoding commit error identity `∑ (2 ^ (d - (i + 1)) / 257) = ofReal ...`.
 example :
     (∑ i : Fin params257.m,
-      ((2 ^ (params257.d - (i.val + 1)) : ℕ) : ℝ≥0∞) /
+      (((params257.arity i - 1) * params257.domainSize (i.val + 1) : ℕ) : ℝ≥0∞) /
         (Fintype.card (ZMod 257) : ℝ≥0∞)) =
-    ENNReal.ofReal (friUniqueCommitError params257) :=
-  sum_friUniqueRoundEscape_eq params257
+    ENNReal.ofReal (friSmoothUniqueCommitError params257) :=
+  sum_friSmoothUniqueRoundEscape_eq params257
 
 /-- Unconditional shrinking unique-decoding commit-phase bound (`≤ 6 / 257 < 1 / 40`) via
-`friCommitGame_le_of_unique`. -/
+`friSmoothCommitGame_le_of_unique`. -/
 theorem fri257_commitGame_unique_lt_one_40th
     (P : InteractiveIOPProver 3 (ZMod 257) (FRIChal (ZMod 257) 3 6)) :
-    friCommitGame params257 (2 ^ params257.d - 2 - 1)
+    friSmoothCommitGame params257 (2 ^ params257.d - 2 - 1)
       (fun idx => (params257.eval 0 idx) ^ 4) P true < 1 / 40 := by
   refine lt_of_le_of_lt
-    (friCommitGame_le_of_unique params257 (by decide) farWord257_not_mem P) ?_
-  simp only [ZMod.card, params257]
+    (friSmoothCommitGame_le_of_unique params257 (by decide) farWord257_not_mem P) ?_
+  simp only [ZMod.card, params257, FRISmoothParams.binary_totalLog]
   have hlt : (6 / 257 : ℝ≥0) < 1 / 40 := by
     rw [← NNReal.coe_lt_coe]; push_cast; norm_num
   simpa only [ENNReal.coe_div (by norm_num : (257 : ℝ≥0) ≠ 0),
@@ -500,14 +496,14 @@ theorem fri257_commitGame_unique_lt_one_40th
     (by norm_num : ((257 : ℕ) : ℝ≥0∞) = 257)] using ENNReal.coe_lt_coe.mpr hlt
 
 /-- Unconditional summed interactive soundness (`< 1 / 11`) via
-`friIOP_interactiveGame_le_of_unique`. -/
+`friSmoothIOP_interactiveGame_le_of_unique`. -/
 theorem fri257_interactiveGame_unique_lt_one_11th
     (P : InteractiveIOPProver 3 (ZMod 257) (FRIChal (ZMod 257) 3 6)) :
-    iopInteractiveGame (friIOP params257)
+    iopInteractiveGame (friSmoothIOP params257)
       (fun idx => (params257.eval 0 idx) ^ 4) P true < 1 / 11 := by
   refine lt_of_le_of_lt
-    (friIOP_interactiveGame_le_of_unique params257 (by decide) farWord257_not_mem P) ?_
-  simp only [ZMod.card, params257]
+    (friSmoothIOP_interactiveGame_le_of_unique params257 (by decide) farWord257_not_mem P) ?_
+  simp only [ZMod.card, params257, FRISmoothParams.binary_totalLog]
   have hlt : (6 / 257 + (5 / 8) ^ 6 : ℝ≥0) < 1 / 11 := by
     rw [← NNReal.coe_lt_coe]; push_cast; norm_num
   simpa only [ENNReal.coe_add, ENNReal.coe_pow,
@@ -544,19 +540,11 @@ instance instPrime65537 : Fact (Nat.Prime 65537) := ⟨prime_65537⟩
 
 /-- 3-folding-round (`m = 3`, 4 total IOP rounds), depth-4 (`|L_0| = 16`), rate-`1 / 2`
 (`kFinal = 1`, `dim 0 = 8`), `q = 7` FRI instance over `ZMod 65537`. -/
-def params65537 : FRIParams (ZMod 65537) where
-  d := 4
-  m := 3
-  kFinal := 1
-  q := 7
-  g := 1
-  ω := 4
-  hm := by omega
-  hkPos := by omega
-  hkLe := by omega
-  hg := one_ne_zero
-  h2 := by decide
-  hω := isPrimitiveRoot_two_pow_of_neg_one (by omega) (by decide) (by decide)
+def params65537 : FRISmoothParams (ZMod 65537) :=
+  FRISmoothParams.binary (d := 4) (m := 3) (kFinal := 1) (q := 7) (g := 1) (ω := 4)
+    (hm := by omega) (hkPos := by omega) (hkLe := by omega)
+    (hg := one_ne_zero) (h2 := by decide)
+    (hω := isPrimitiveRoot_two_pow_of_neg_one (by omega) (by decide) (by decide))
 
 -- Radius `e = 5` is strictly beyond unique decoding (`2 * 5 + 8 = 18 > 16`).
 theorem params65537_beyond_unique :
@@ -580,11 +568,11 @@ private def DRound65537 : Fin 3 → ℕ
   | ⟨1, _⟩ => 2
   | ⟨2, _⟩ => 1
 
-/-- Unconditional beyond-unique-decoding `WeightedLineGapBound` for 3-round FRI over `ZMod 65537`
+/-- Unconditional beyond-unique-decoding `WeightedCurveGapBound` for 3-round FRI over `ZMod 65537`
 with exact commit budget `2610 = max(2610, 2204, 85)`. -/
 theorem weightedLineGapBound_65537 :
-    WeightedLineGapBound params65537 (2 ^ params65537.d - 5 - 1) 2610 := by
-  refine weightedLineGapBound_of_johnson_discrete params65537 (e := 5) (B_commit := 2610)
+    WeightedCurveGapBound params65537 (2 ^ params65537.d - 5 - 1) 2610 := by
+  refine weightedCurveGapBound_of_johnson_discrete params65537 (e := 5) (B_commit := 2610)
     (by decide) mRound65537 DRound65537 ?_ ?_ ?_ ?_ ?_
   · intro i; fin_cases i <;> decide
   · intro i; fin_cases i <;> decide
@@ -593,7 +581,7 @@ theorem weightedLineGapBound_65537 :
   · intro i; fin_cases i <;> decide
 
 private theorem fri65537_rbrError_eq :
-    friRBRError params65537 5 2610 = ((2610 : ℝ≥0∞) / (65537 : ℝ≥0∞)) := by
+    friSmoothRBRError params65537 5 2610 = ((2610 : ℝ≥0∞) / (65537 : ℝ≥0∞)) := by
   have hle_nn : (78125 / 2097152 : ℝ≥0) ≤ 2610 / 65537 := by
     rw [← NNReal.coe_le_coe]
     push_cast
@@ -612,7 +600,7 @@ private theorem fri65537_rbrError_eq :
       congrArg ENNReal.ofNNReal hnn
   have hcard : (Fintype.card (ZMod 65537) : ℝ≥0∞) = 65537 := by
     simp only [ZMod.card, Nat.cast_ofNat]
-  simp only [friRBRError, friSmoothRBRError, params65537, hcard,
+  simp only [friSmoothRBRError, params65537, hcard,
     (by norm_num : ((2610 : ℕ) : ℝ≥0∞) = 2610),
     (by norm_num : ((2 ^ 4 - 5 - 1 : ℕ) : ℝ≥0∞) = 10),
     (by norm_num : (2 : ℝ≥0∞) ^ 4 = 16), hpow]
@@ -632,12 +620,12 @@ theorem fri65537_johnson_romSoundness_lt_quarter
       (OracleTable 4 (ZMod 65537) × BCSProof 4 (ZMod 65537)))
     (hFS : IsCostBounded bcsFSCost P 2)
     (hMT : IsCostBounded bcsMTCost
-      (bcsSoundnessProg (friIOP params65537) (encZMod (p := 65537))
+      (bcsSoundnessProg (friSmoothIOP params65537) (encZMod (p := 65537))
         (params65537.proximityLang 5) P) 1000) :
-    bcsSoundnessGame (friIOP params65537) (encZMod (p := 65537)) (params65537.proximityLang 5)
+    bcsSoundnessGame (friSmoothIOP params65537) (encZMod (p := 65537)) (params65537.proximityLang 5)
       P 32 true < 1 / 4 := by
   refine lt_of_le_of_lt
-    (friBCS_romSoundness_bound_of_weightedLineGap params65537 weightedLineGapBound_65537
+    (friSmoothBCS_romSoundness_bound_of_weightedCurveGap params65537 weightedLineGapBound_65537
       (leftInverse_decZMod_encZMod 65537) 32 hFS hMT) ?_
   rw [fri65537_rbrError_eq, card_friChal65537]
   have hnn :
@@ -661,7 +649,7 @@ theorem fri65537_johnson_romSoundness_lt_quarter
 -- Direct instantiation of `fri65537_johnson_romSoundness_lt_quarter` on an explicit feasible
 -- accepting-shaped client (`2 + 78 * 5 = 392 ≤ 1000` whole-game Merkle queries).
 example :
-    bcsSoundnessGame (friIOP params65537) (encZMod (p := 65537)) (params65537.proximityLang 5)
+    bcsSoundnessGame (friSmoothIOP params65537) (encZMod (p := 65537)) (params65537.proximityLang 5)
       (mkAcceptingCheater params65537 (fun idx => (params65537.eval 0 idx) ^ 8)) 32 true < 1 / 4 :=
   fri65537_johnson_romSoundness_lt_quarter
     (mkAcceptingCheater params65537 (fun idx => (params65537.eval 0 idx) ^ 8))
@@ -671,18 +659,20 @@ example :
 
 private theorem sum_johnsonCurveBound_65537 :
     (∑ i : Fin params65537.m,
-      ProximityGap.johnsonCurveBound (2 ^ (params65537.d - (i.val + 1))) (mRound65537 i)
-        (params65537.dim (i.val + 1) - 1) (DRound65537 i) 1 (2 ^ params65537.d)) = 4899 := by
+      ProximityGap.johnsonCurveBound (params65537.domainSize (i.val + 1)) (mRound65537 i)
+        (params65537.dim (i.val + 1) - 1) (DRound65537 i) (params65537.arity i - 1)
+        (2 ^ params65537.d)) = 4899 := by
   decide
 
 /-- Discrete per-round Johnson commit-phase bound (`4899 / 65537 < 2 / 25`, strictly tighter than
 uniform `3 * 2610 / 65537 = 7830 / 65537 > 2 / 25`) over `ZMod 65537`. -/
 theorem fri65537_commitGame_lt_two_25ths
     (P : InteractiveIOPProver 4 (ZMod 65537) (FRIChal (ZMod 65537) 4 7)) :
-    friCommitGame params65537 (2 ^ params65537.d - 5 - 1)
+    friSmoothCommitGame params65537 (2 ^ params65537.d - 5 - 1)
       (fun idx => (params65537.eval 0 idx) ^ 8) P true < 2 / 25 := by
   refine lt_of_le_of_lt
-    (friCommitGame_le_of_johnson_discrete params65537 (e := 5) (by decide) mRound65537 DRound65537
+    (friSmoothCommitGame_le_of_johnson_discrete params65537 (e := 5) (by decide)
+      mRound65537 DRound65537
       (fun i => by fin_cases i <;> decide)
       (fun i => by fin_cases i <;> decide)
       (fun i => by fin_cases i <;> decide)
@@ -702,10 +692,10 @@ theorem fri65537_commitGame_lt_two_25ths
 `4899 / 65537 + (10 / 16) ^ 7 ≈ 0.1120 < 1 / 8`) over `ZMod 65537`. -/
 theorem fri65537_interactiveGame_lt_eighth
     (P : InteractiveIOPProver 4 (ZMod 65537) (FRIChal (ZMod 65537) 4 7)) :
-    iopInteractiveGame (friIOP params65537)
+    iopInteractiveGame (friSmoothIOP params65537)
       (fun idx => (params65537.eval 0 idx) ^ 8) P true < 1 / 8 := by
   refine lt_of_le_of_lt
-    (friIOP_interactiveGame_le_of_johnson_discrete params65537 (e := 5) (by decide)
+    (friSmoothIOP_interactiveGame_le_of_johnson_discrete params65537 (e := 5) (by decide)
       mRound65537 DRound65537
       (fun i => by fin_cases i <;> decide)
       (fun i => by fin_cases i <;> decide)
@@ -767,19 +757,11 @@ private theorem omega998_pow_eight : (929031873 : ZMod 998244353) ^ 8 = -1 := by
 
 /-- 2-folding-round, depth-4 (`|L_0| = 16`), rate-`1 / 4` (`kFinal = 1`, `dim 0 = 4`), `q = 6`
 FRI instance over the NTT prime field `ZMod 998244353`. -/
-def params998 : FRIParams (ZMod 998244353) where
-  d := 4
-  m := 2
-  kFinal := 1
-  q := 6
-  g := 1
-  ω := 929031873
-  hm := by omega
-  hkPos := by omega
-  hkLe := by omega
-  hg := one_ne_zero
-  h2 := by decide
-  hω := isPrimitiveRoot_two_pow_of_neg_one (by omega) (by decide) omega998_pow_eight
+def params998 : FRISmoothParams (ZMod 998244353) :=
+  FRISmoothParams.binary (d := 4) (m := 2) (kFinal := 1) (q := 6) (g := 1) (ω := 929031873)
+    (hm := by omega) (hkPos := by omega) (hkLe := by omega)
+    (hg := one_ne_zero) (h2 := by decide)
+    (hω := isPrimitiveRoot_two_pow_of_neg_one (by omega) (by decide) omega998_pow_eight)
 
 -- Radius `e = 8` (`δ = 1 / 2 = 1 - √(1 / 4)`) is strictly beyond unique decoding (`20 > 16`).
 theorem params998_beyond_unique :
@@ -802,11 +784,11 @@ private def DRound998 : Fin 2 → ℕ
   | ⟨0, _⟩ => 3
   | ⟨1, _⟩ => 3
 
-/-- Unconditional beyond-Sudan `WeightedLineGapBound` over `ZMod 998244353` at the exact Johnson
+/-- Unconditional beyond-Sudan `WeightedCurveGapBound` over `ZMod 998244353` at the exact Johnson
 boundary `δ = 1 - √ρ = 1 / 2`, with exact commit budget `21270 = max(21270, 16065)`. -/
 theorem weightedLineGapBound_998 :
-    WeightedLineGapBound params998 (2 ^ params998.d - 8 - 1) 21270 := by
-  refine weightedLineGapBound_of_johnson_discrete params998 (e := 8) (B_commit := 21270)
+    WeightedCurveGapBound params998 (2 ^ params998.d - 8 - 1) 21270 := by
+  refine weightedCurveGapBound_of_johnson_discrete params998 (e := 8) (B_commit := 21270)
     (by decide) mRound998 DRound998 ?_ ?_ ?_ ?_ ?_
   · intro i; fin_cases i <;> decide
   · intro i; fin_cases i <;> decide
@@ -815,7 +797,7 @@ theorem weightedLineGapBound_998 :
   · intro i; fin_cases i <;> decide
 
 private theorem fri998_rbrError_eq :
-    friRBRError params998 8 21270 = ((117649 : ℝ≥0∞) / (16777216 : ℝ≥0∞)) := by
+    friSmoothRBRError params998 8 21270 = ((117649 : ℝ≥0∞) / (16777216 : ℝ≥0∞)) := by
   have hle_nn : (21270 / 998244353 : ℝ≥0) ≤ 117649 / 16777216 := by
     rw [← NNReal.coe_le_coe]
     push_cast
@@ -834,7 +816,7 @@ private theorem fri998_rbrError_eq :
       congrArg ENNReal.ofNNReal hnn
   have hcard : (Fintype.card (ZMod 998244353) : ℝ≥0∞) = 998244353 := by
     simp only [ZMod.card, Nat.cast_ofNat]
-  simp only [friRBRError, friSmoothRBRError, params998, hcard,
+  simp only [friSmoothRBRError, params998, hcard,
     (by norm_num : ((21270 : ℕ) : ℝ≥0∞) = 21270),
     (by norm_num : ((2 ^ 4 - 8 - 1 : ℕ) : ℝ≥0∞) = 7),
     (by norm_num : (2 : ℝ≥0∞) ^ 4 = 16), hpow]
@@ -855,12 +837,12 @@ theorem fri998_johnson_romSoundness_lt_one_25th
       (OracleTable 4 (ZMod 998244353) × BCSProof 3 (ZMod 998244353)))
     (hFS : IsCostBounded bcsFSCost P 2)
     (hMT : IsCostBounded bcsMTCost
-      (bcsSoundnessProg (friIOP params998) (encZMod (p := 998244353))
+      (bcsSoundnessProg (friSmoothIOP params998) (encZMod (p := 998244353))
         (params998.proximityLang 8) P) 1000) :
-    bcsSoundnessGame (friIOP params998) (encZMod (p := 998244353)) (params998.proximityLang 8)
+    bcsSoundnessGame (friSmoothIOP params998) (encZMod (p := 998244353)) (params998.proximityLang 8)
       P 32 true < 1 / 25 := by
   refine lt_of_le_of_lt
-    (friBCS_romSoundness_bound_of_weightedLineGap params998 weightedLineGapBound_998
+    (friSmoothBCS_romSoundness_bound_of_weightedCurveGap params998 weightedLineGapBound_998
       (leftInverse_decZMod_encZMod 998244353) 32 hFS hMT) ?_
   rw [fri998_rbrError_eq, card_friChal998]
   have hnn :
@@ -884,7 +866,7 @@ theorem fri998_johnson_romSoundness_lt_one_25th
 -- Direct instantiation of `fri998_johnson_romSoundness_lt_one_25th` on an explicit feasible
 -- accepting-shaped client (`2 + 49 * 5 = 247 ≤ 1000` whole-game Merkle queries).
 example :
-    bcsSoundnessGame (friIOP params998) (encZMod (p := 998244353)) (params998.proximityLang 8)
+    bcsSoundnessGame (friSmoothIOP params998) (encZMod (p := 998244353)) (params998.proximityLang 8)
       (mkAcceptingCheater params998 (fun idx => (params998.eval 0 idx) ^ 4)) 32 true < 1 / 25 :=
   fri998_johnson_romSoundness_lt_one_25th
     (mkAcceptingCheater params998 (fun idx => (params998.eval 0 idx) ^ 4))
@@ -894,18 +876,19 @@ example :
 
 private theorem sum_johnsonCurveBound_998 :
     (∑ i : Fin params998.m,
-      ProximityGap.johnsonCurveBound (2 ^ (params998.d - (i.val + 1))) (mRound998 i)
-        (params998.dim (i.val + 1) - 1) (DRound998 i) 1 (2 ^ params998.d)) = 37335 := by
+      ProximityGap.johnsonCurveBound (params998.domainSize (i.val + 1)) (mRound998 i)
+        (params998.dim (i.val + 1) - 1) (DRound998 i) (params998.arity i - 1)
+        (2 ^ params998.d)) = 37335 := by
   decide
 
 /-- Beyond-Sudan (`m = 2`) discrete Johnson summed interactive soundness (`< 1 / 140`, from
 `(21270 + 16065) / 998244353 + (7 / 16) ^ 6 ≈ 0.00705 < 1 / 140`) over `ZMod 998244353`. -/
 theorem fri998_interactiveGame_lt_one_140th
     (P : InteractiveIOPProver 4 (ZMod 998244353) (FRIChal (ZMod 998244353) 4 6)) :
-    iopInteractiveGame (friIOP params998)
+    iopInteractiveGame (friSmoothIOP params998)
       (fun idx => (params998.eval 0 idx) ^ 4) P true < 1 / 140 := by
   refine lt_of_le_of_lt
-    (friIOP_interactiveGame_le_of_johnson_discrete params998 (e := 8) (by decide)
+    (friSmoothIOP_interactiveGame_le_of_johnson_discrete params998 (e := 8) (by decide)
       mRound998 DRound998
       (fun i => by fin_cases i <;> decide)
       (fun i => by fin_cases i <;> decide)
@@ -991,19 +974,11 @@ private theorem omegaGoldilocks_pow_16 : (64 : ZMod goldilocksP) ^ 16 = -1 := by
 
 /-- 2-folding-round, depth-5 (`|L_0| = 32`), rate-`1 / 8` (`kFinal = 1`, `dim 0 = 4`), `q = 6`
 FRI instance over the Goldilocks prime field `ZMod (2 ^ 64 - 2 ^ 32 + 1)`. -/
-def paramsGoldilocks : FRIParams (ZMod goldilocksP) where
-  d := 5
-  m := 2
-  kFinal := 1
-  q := 6
-  g := 1
-  ω := 64
-  hm := by omega
-  hkPos := by omega
-  hkLe := by omega
-  hg := one_ne_zero
-  h2 := by decide
-  hω := isPrimitiveRoot_two_pow_of_neg_one (by omega) (by decide) omegaGoldilocks_pow_16
+def paramsGoldilocks : FRISmoothParams (ZMod goldilocksP) :=
+  FRISmoothParams.binary (d := 5) (m := 2) (kFinal := 1) (q := 6) (g := 1) (ω := 64)
+    (hm := by omega) (hkPos := by omega) (hkLe := by omega)
+    (hg := one_ne_zero) (h2 := by decide)
+    (hω := isPrimitiveRoot_two_pow_of_neg_one (by omega) (by decide) omegaGoldilocks_pow_16)
 
 -- Radius `e = 17` is strictly beyond unique decoding (`2 * 17 + 4 = 38 > 32`).
 theorem paramsGoldilocks_beyond_unique :
@@ -1011,24 +986,27 @@ theorem paramsGoldilocks_beyond_unique :
   decide
 
 -- Exact evaluation of the closed-form uniform Johnson commit budget (`mJ = 2`).
-example : friJohnsonCommitBound paramsGoldilocks 2 = 5374771200 := rfl
+example : friSmoothJohnsonCommitBound paramsGoldilocks 2 = 5374771200 := rfl
 
--- Direct check of `friJohnsonEtaCommitBound` and `weightedLineGapBound_of_johnson_eta`
+-- Direct check of `friSmoothJohnsonEtaCommitBound` and `weightedCurveGapBound_of_johnson_eta`
 -- (`η = 1 / 16` at `e = 17`, since `17 / 32 ≤ 1 - √(1 / 8) - 1 / 16`).
-example : friJohnsonEtaCommitBound paramsGoldilocks (1 / 16) = 7916483719987200 := by
-  simp only [friJohnsonEtaCommitBound, paramsGoldilocks, FRIParams.dim]
+example : friSmoothJohnsonEtaCommitBound paramsGoldilocks (1 / 16) = 7916483719987200 := by
+  simp only [friSmoothJohnsonEtaCommitBound, paramsGoldilocks, FRISmoothParams.binary_firstStepLog,
+    FRISmoothParams.dim, FRISmoothParams.binary_totalLog,
+    FRISmoothParams.binary_cumLog (Nat.zero_le _)]
   exact (Nat.floor_eq_iff (by norm_num)).mpr ⟨by norm_num, by norm_num⟩
 
 example :
-    WeightedLineGapBound paramsGoldilocks 14
-      (friJohnsonEtaCommitBound paramsGoldilocks (1 / 16)) := by
-  refine weightedLineGapBound_of_johnson_eta paramsGoldilocks (e := 17) (by norm_num) ?_
+    WeightedCurveGapBound paramsGoldilocks 14
+      (friSmoothJohnsonEtaCommitBound paramsGoldilocks (1 / 16)) := by
+  refine weightedCurveGapBound_of_johnson_eta paramsGoldilocks (e := 17) (by norm_num) ?_
   have hsq : Real.sqrt ((1 : ℝ) / 8) ≤ (13 : ℝ) / 32 := by
     rw [Real.sqrt_le_iff]
     constructor <;> norm_num
   have hrate :
       ((paramsGoldilocks.dim 0 : ℝ) / (2 ^ paramsGoldilocks.d : ℝ)) = (1 : ℝ) / 8 := by
-    norm_num [paramsGoldilocks, FRIParams.dim]
+    norm_num [paramsGoldilocks, FRISmoothParams.dim, FRISmoothParams.binary_totalLog,
+      FRISmoothParams.binary_cumLog (Nat.zero_le _)]
   have h17 : ((17 : ℕ) : ℝ) / (2 ^ paramsGoldilocks.d : ℝ) = (17 : ℝ) / 32 := by
     norm_num [paramsGoldilocks]
   rw [hrate, h17]
@@ -1036,9 +1014,9 @@ example :
 
 -- Honest completeness over Goldilocks holds simultaneously with Johnson soundness.
 example (σ : ℕ) :
-    bcsHonestROMGame (friIOP paramsGoldilocks) (encZMod (p := goldilocksP))
+    bcsHonestROMGame (friSmoothIOP paramsGoldilocks) (encZMod (p := goldilocksP))
       (fun _ => 0) () σ = PMF.pure true :=
-  friBCS_honestROMGame_eq_pure_true paramsGoldilocks (encZMod (p := goldilocksP))
+  friSmoothBCS_honestROMGame_eq_pure_true paramsGoldilocks (encZMod (p := goldilocksP))
     (zero_mem_initialCode paramsGoldilocks) σ
 
 /-- Non-codeword `X ^ 4` on `L_0` (`|L_0| = 32`), at Hamming distance `≥ 28 > 17` from
@@ -1061,7 +1039,8 @@ theorem goldilocks_johnson_slack :
     constructor <;> norm_num
   have hrate :
       ((paramsGoldilocks.dim 0 : ℝ) / (2 ^ paramsGoldilocks.d : ℝ)) = (1 : ℝ) / 8 := by
-    norm_num [paramsGoldilocks, FRIParams.dim]
+    norm_num [paramsGoldilocks, FRISmoothParams.dim, FRISmoothParams.binary_totalLog,
+      FRISmoothParams.binary_cumLog (Nat.zero_le _)]
   rw [hrate]
   have h17 : ((17 : ℕ) : ℝ) / (2 ^ paramsGoldilocks.d : ℝ) = (17 : ℝ) / 32 := by
     norm_num [paramsGoldilocks]
@@ -1069,21 +1048,21 @@ theorem goldilocks_johnson_slack :
   rw [h17, h4]
   linarith
 
--- Direct check of `friIOP_rbrSound_of_johnson` (closed-form unconditional RBR soundness).
+-- Direct check of `friSmoothIOP_rbrSound_of_johnson` (closed-form unconditional RBR soundness).
 theorem friGoldilocks_rbrSound_of_johnson :
-    IOPRoundByRoundSoundness (friIOP paramsGoldilocks) (paramsGoldilocks.proximityLang 17)
-      (friDoomed paramsGoldilocks (2 ^ paramsGoldilocks.d - 17 - 1))
-      (friGoodStep paramsGoldilocks (2 ^ paramsGoldilocks.d - 17 - 1)) ∧
+    IOPRoundByRoundSoundness (friSmoothIOP paramsGoldilocks) (paramsGoldilocks.proximityLang 17)
+      (friSmoothDoomed paramsGoldilocks (2 ^ paramsGoldilocks.d - 17 - 1))
+      (friSmoothGoodStep paramsGoldilocks (2 ^ paramsGoldilocks.d - 17 - 1)) ∧
     ∀ stmt ∉ paramsGoldilocks.proximityLang 17, ∀ pref π,
-      friDoomed paramsGoldilocks (2 ^ paramsGoldilocks.d - 17 - 1) stmt pref →
+      friSmoothDoomed paramsGoldilocks (2 ^ paramsGoldilocks.d - 17 - 1) stmt pref →
       (PMF.uniformOfFintype
           (FRIChal (ZMod goldilocksP) paramsGoldilocks.d paramsGoldilocks.q)).toOuterMeasure
-        {c | ¬ friGoodStep paramsGoldilocks (2 ^ paramsGoldilocks.d - 17 - 1) stmt pref π c} ≤
-      friRBRError paramsGoldilocks 17 (friJohnsonCommitBound paramsGoldilocks 2) :=
-  friIOP_rbrSound_of_johnson paramsGoldilocks (by omega) goldilocks_johnson_slack
+        {c | ¬ friSmoothGoodStep paramsGoldilocks (2 ^ paramsGoldilocks.d - 17 - 1) stmt pref π c} ≤
+      friSmoothRBRError paramsGoldilocks 17 (friSmoothJohnsonCommitBound paramsGoldilocks 2) :=
+  friSmoothIOP_rbrSound_of_johnson paramsGoldilocks (by omega) goldilocks_johnson_slack
 
 private theorem friGoldilocks_rbrError_eq :
-    friRBRError paramsGoldilocks 17 (friJohnsonCommitBound paramsGoldilocks 2) =
+    friSmoothRBRError paramsGoldilocks 17 (friSmoothJohnsonCommitBound paramsGoldilocks 2) =
       ((117649 : ℝ≥0∞) / (16777216 : ℝ≥0∞)) := by
   have hle_nn : (5374771200 / 18446744069414584321 : ℝ≥0) ≤ 117649 / 16777216 := by
     rw [← NNReal.coe_le_coe]
@@ -1103,8 +1082,8 @@ private theorem friGoldilocks_rbrError_eq :
       congrArg ENNReal.ofNNReal hnn
   have hcard : (Fintype.card (ZMod goldilocksP) : ℝ≥0∞) = 18446744069414584321 := by
     simp only [ZMod.card, goldilocksP, Nat.cast_ofNat]
-  rw [show friJohnsonCommitBound paramsGoldilocks 2 = 5374771200 from rfl]
-  simp only [friRBRError, friSmoothRBRError, hcard, paramsGoldilocks,
+  rw [show friSmoothJohnsonCommitBound paramsGoldilocks 2 = 5374771200 from rfl]
+  simp only [friSmoothRBRError, hcard, paramsGoldilocks,
     (by norm_num : ((5374771200 : ℕ) : ℝ≥0∞) = 5374771200),
     (by norm_num : ((2 ^ 5 - 17 - 1 : ℕ) : ℝ≥0∞) = 14),
     (by norm_num : (2 : ℝ≥0∞) ^ 5 = 32), hpow]
@@ -1119,19 +1098,19 @@ private theorem card_friChalGoldilocks :
 /-- **Unconditional closed-form Johnson-bound BCS-FRI ROM soundness (`< 1 / 25`)** over Goldilocks
 at radius `e = 17 > e_uniq = 14` (`mJ = 2, t_FS = 2, Q_MT = 1000, σ = 32`, strictly exceeding the
 `49 * 6 = 294` verifier Merkle hash queries of depth-5 openings and leaving `706` prover Merkle
-queries), directly via `friBCS_romSoundness_bound_of_johnson`. -/
+queries), directly via `friSmoothBCS_romSoundness_bound_of_johnson`. -/
 theorem friGoldilocks_johnson_romSoundness_lt_one_25th
     (P : OracleComp
       (BCSROMSpec (OracleTable 5 (ZMod goldilocksP)) (FRIChal (ZMod goldilocksP) 5 6))
       (OracleTable 5 (ZMod goldilocksP) × BCSProof 3 (ZMod goldilocksP)))
     (hFS : IsCostBounded bcsFSCost P 2)
     (hMT : IsCostBounded bcsMTCost
-      (bcsSoundnessProg (friIOP paramsGoldilocks) (encZMod (p := goldilocksP))
+      (bcsSoundnessProg (friSmoothIOP paramsGoldilocks) (encZMod (p := goldilocksP))
         (paramsGoldilocks.proximityLang 17) P) 1000) :
-    bcsSoundnessGame (friIOP paramsGoldilocks) (encZMod (p := goldilocksP))
+    bcsSoundnessGame (friSmoothIOP paramsGoldilocks) (encZMod (p := goldilocksP))
       (paramsGoldilocks.proximityLang 17) P 32 true < 1 / 25 := by
   refine lt_of_le_of_lt
-    (friBCS_romSoundness_bound_of_johnson paramsGoldilocks (by omega) goldilocks_johnson_slack
+    (friSmoothBCS_romSoundness_bound_of_johnson paramsGoldilocks (by omega) goldilocks_johnson_slack
       (leftInverse_decZMod_encZMod goldilocksP) 32 hFS hMT) ?_
   rw [friGoldilocks_rbrError_eq, card_friChalGoldilocks]
   have hnn :
@@ -1164,7 +1143,7 @@ abbrev friCheaterGoldilocks :
 -- Direct instantiation of `friGoldilocks_johnson_romSoundness_lt_one_25th` on the explicit
 -- accepting-shaped adaptive client `friCheaterGoldilocks` (`2 + 49 * 6 = 296 ≤ 1000`).
 example :
-    bcsSoundnessGame (friIOP paramsGoldilocks) (encZMod (p := goldilocksP))
+    bcsSoundnessGame (friSmoothIOP paramsGoldilocks) (encZMod (p := goldilocksP))
       (paramsGoldilocks.proximityLang 17) friCheaterGoldilocks 32 true < 1 / 25 :=
   friGoldilocks_johnson_romSoundness_lt_one_25th friCheaterGoldilocks
     (isCostBounded_FS_mkAcceptingCheater paramsGoldilocks farWordGoldilocks)
@@ -1174,12 +1153,12 @@ example :
 
 /-- **End-to-end unconditional closed-form Johnson-bound BCS-FRI ROM soundness (`< 1 / 3`)** for
 the explicit adaptive out-of-order cheating prover `friCheaterGoldilocks` at digest length
-`σ = 20`, via `friBCS_romSoundness_bound_of_prover_verifier_of_johnson`. -/
+`σ = 20`, via `friSmoothBCS_romSoundness_bound_of_prover_verifier_of_johnson`. -/
 theorem friCheaterGoldilocks_romSoundness_lt_one_third :
-    bcsSoundnessGame (friIOP paramsGoldilocks) (encZMod (p := goldilocksP))
+    bcsSoundnessGame (friSmoothIOP paramsGoldilocks) (encZMod (p := goldilocksP))
       (paramsGoldilocks.proximityLang 17) friCheaterGoldilocks 20 true < 1 / 3 := by
   refine lt_of_le_of_lt
-    (friBCS_romSoundness_bound_of_prover_verifier_of_johnson paramsGoldilocks (by omega)
+    (friSmoothBCS_romSoundness_bound_of_prover_verifier_of_johnson paramsGoldilocks (by omega)
       goldilocks_johnson_slack (leftInverse_decZMod_encZMod goldilocksP) 20
       (isCostBounded_MT_mkAcceptingCheater paramsGoldilocks farWordGoldilocks)
       (isCostBounded_FS_mkAcceptingCheater paramsGoldilocks farWordGoldilocks)
@@ -1197,38 +1176,39 @@ theorem friCheaterGoldilocks_romSoundness_lt_one_third :
     ENNReal.coe_div (by norm_num : (19807040623954398381032341504 : ℝ≥0) ≠ 0),
     ENNReal.coe_div (by norm_num : (1048576 : ℝ≥0) ≠ 0),
     ENNReal.coe_div (by norm_num : (3 : ℝ≥0) ≠ 0)] at hcast
-  simpa only [paramsGoldilocks, FRIParams.proofOracleQueries,
+  simpa only [paramsGoldilocks, FRISmoothParams.binary_proofOracleQueries,
     (by norm_num : ((2 + (2 + 1) : ℕ) : ℝ≥0∞) = 5),
     (by norm_num : ((2 + (1 + 6 * (3 * 2 + 2)) * (5 + 1) : ℕ) : ℝ≥0∞) = 296),
     (by norm_num :
       ((3 * (2 + (1 + 6 * (3 * 2 + 2)) * (5 + 1)) + (2 + 1) * (2 + (2 + 1)) : ℕ) : ℝ≥0∞) = 903),
     (by norm_num : (2 : ℝ≥0∞) ^ 20 = 1048576)] using hcast
 
--- Geometric halving of `friJohnsonRoundBound` across Goldilocks folding rounds (`mJ = 2`):
--- round 0 = 5374771200 (= `friJohnsonCommitBound`), round 1 = 2687385600, sum = 8062156800.
-example : friJohnsonRoundBound paramsGoldilocks 2 ⟨0, by decide⟩ = 5374771200 :=
-  friJohnsonRoundBound_zero paramsGoldilocks 2 (by decide)
-example : friJohnsonRoundBound paramsGoldilocks 2 ⟨1, by decide⟩ = 2687385600 := rfl
+-- Geometric halving of `friSmoothJohnsonRoundBound` across Goldilocks folding rounds (`mJ = 2`):
+-- round 0 = 5374771200 (= `friSmoothJohnsonCommitBound`), round 1 = 2687385600, sum = 8062156800.
+example : friSmoothJohnsonRoundBound paramsGoldilocks 2 ⟨0, by decide⟩ = 5374771200 :=
+  friSmoothJohnsonRoundBound_zero paramsGoldilocks 2 (by decide)
+example : friSmoothJohnsonRoundBound paramsGoldilocks 2 ⟨1, by decide⟩ = 2687385600 := rfl
 example :
-    (∑ i : Fin paramsGoldilocks.m, friJohnsonRoundBound paramsGoldilocks 2 i) ≤ 8062156800 :=
-  sum_friJohnsonRoundBound_le paramsGoldilocks 2
+    (∑ i : Fin paramsGoldilocks.m, friSmoothJohnsonRoundBound paramsGoldilocks 2 i) ≤ 8062156800 :=
+  sum_friSmoothJohnsonRoundBound_le paramsGoldilocks 2
 
 private theorem friGoldilocks_commitError_lt :
-    friJohnsonCommitError paramsGoldilocks 2 < (1 : ℝ) / 1000000000 := by
-  simp only [friJohnsonCommitError, ZMod.card, paramsGoldilocks, FRIParams.dim, goldilocksP]
+    friSmoothJohnsonCommitError paramsGoldilocks 2 < (1 : ℝ) / 1000000000 := by
+  simp only [friSmoothJohnsonCommitError, ZMod.card, paramsGoldilocks, FRISmoothParams.dim,
+    FRISmoothParams.binary_totalLog, FRISmoothParams.binary_cumLog (Nat.zero_le _), goldilocksP]
   norm_num
 
 /-- Closed-form geometric Johnson commit-phase bound (`< 1 / 10 ^ 9`) over Goldilocks via
-`friCommitGame_le_of_johnson`. -/
+`friSmoothCommitGame_le_of_johnson`. -/
 theorem friGoldilocks_commitGame_lt_billionth
     (P : InteractiveIOPProver 5 (ZMod goldilocksP) (FRIChal (ZMod goldilocksP) 5 6)) :
-    friCommitGame paramsGoldilocks (2 ^ paramsGoldilocks.d - 17 - 1) farWordGoldilocks P true <
-      1 / 1000000000 := by
+    friSmoothCommitGame paramsGoldilocks (2 ^ paramsGoldilocks.d - 17 - 1)
+      farWordGoldilocks P true < 1 / 1000000000 := by
   refine lt_of_le_of_lt
-    (friCommitGame_le_of_johnson paramsGoldilocks (by omega) goldilocks_johnson_slack
+    (friSmoothCommitGame_le_of_johnson paramsGoldilocks (by omega) goldilocks_johnson_slack
       farWordGoldilocks_not_mem P) ?_
   have hof :
-      ENNReal.ofReal (friJohnsonCommitError paramsGoldilocks 2) <
+      ENNReal.ofReal (friSmoothJohnsonCommitError paramsGoldilocks 2) <
         ENNReal.ofReal ((1 : ℝ) / 1000000000) :=
     (ENNReal.ofReal_lt_ofReal_iff (by norm_num)).mpr friGoldilocks_commitError_lt
   have hrhs : ENNReal.ofReal ((1 : ℝ) / 1000000000) = (1 : ℝ≥0∞) / 1000000000 := by
@@ -1237,15 +1217,16 @@ theorem friGoldilocks_commitGame_lt_billionth
   rwa [hrhs] at hof
 
 /-- Closed-form geometric Johnson summed interactive soundness (`< 1 / 140`) over Goldilocks via
-`friIOP_interactiveGame_le_of_johnson`. -/
+`friSmoothIOP_interactiveGame_le_of_johnson`. -/
 theorem friGoldilocks_interactiveGame_lt_one_140th
     (P : InteractiveIOPProver 5 (ZMod goldilocksP) (FRIChal (ZMod goldilocksP) 5 6)) :
-    iopInteractiveGame (friIOP paramsGoldilocks) farWordGoldilocks P true < 1 / 140 := by
+    iopInteractiveGame (friSmoothIOP paramsGoldilocks) farWordGoldilocks P true < 1 / 140 := by
   refine lt_of_le_of_lt
-    (friIOP_interactiveGame_le_of_johnson paramsGoldilocks (by omega) goldilocks_johnson_slack
+    (friSmoothIOP_interactiveGame_le_of_johnson paramsGoldilocks (by omega) goldilocks_johnson_slack
       farWordGoldilocks_not_mem P) ?_
   have hcommit :
-      ENNReal.ofReal (friJohnsonCommitError paramsGoldilocks 2) ≤ (1 : ℝ≥0∞) / 1000000000 := by
+      ENNReal.ofReal (friSmoothJohnsonCommitError paramsGoldilocks 2) ≤
+        (1 : ℝ≥0∞) / 1000000000 := by
     have hof := ENNReal.ofReal_le_ofReal friGoldilocks_commitError_lt.le
     have hrhs : ENNReal.ofReal ((1 : ℝ) / 1000000000) = (1 : ℝ≥0∞) / 1000000000 := by
       rw [ENNReal.ofReal_div_of_pos (by norm_num), ENNReal.ofReal_one]
@@ -1271,7 +1252,7 @@ noncomputable def randProverGoldilocks :
   fun _ => (PMF.uniformOfFintype Bool).map fun b => if b then farWordGoldilocks else fun _ => 0
 
 example :
-    iopInteractiveGame (friIOP paramsGoldilocks) farWordGoldilocks randProverGoldilocks true <
+    iopInteractiveGame (friSmoothIOP paramsGoldilocks) farWordGoldilocks randProverGoldilocks true <
       1 / 140 :=
   friGoldilocks_interactiveGame_lt_one_140th randProverGoldilocks
 
@@ -1310,13 +1291,13 @@ theorem adaptiveProverGoldilocks_prefix_dependent :
   · exact absurd h0 (by decide)
 
 example :
-    friCommitGame paramsGoldilocks (2 ^ paramsGoldilocks.d - 17 - 1) farWordGoldilocks
+    friSmoothCommitGame paramsGoldilocks (2 ^ paramsGoldilocks.d - 17 - 1) farWordGoldilocks
       adaptiveProverGoldilocks true < 1 / 1000000000 :=
   friGoldilocks_commitGame_lt_billionth adaptiveProverGoldilocks
 
 example :
-    iopInteractiveGame (friIOP paramsGoldilocks) farWordGoldilocks adaptiveProverGoldilocks true <
-      1 / 140 :=
+    iopInteractiveGame (friSmoothIOP paramsGoldilocks) farWordGoldilocks
+      adaptiveProverGoldilocks true < 1 / 140 :=
   friGoldilocks_interactiveGame_lt_one_140th adaptiveProverGoldilocks
 
 end JohnsonGoldilocks

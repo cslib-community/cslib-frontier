@@ -12,10 +12,10 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDra
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.ComplementTransport
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.FromPolygonal
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Certificate
-import CslibFrontier.Foundations.Geometry.Polygonal.AttachmentParameters
+import CslibFrontier.Foundations.Geometry.Polygonal.Concatenate
 import CslibFrontier.Foundations.Geometry.Polygonal.Germs
-import CslibFrontier.Foundations.Topology.PathHomotopy
-import CslibFrontier.Foundations.Geometry.Polygonal.RouteInterior
+import CslibFrontier.Foundations.Topology.Path
+import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 import CslibFrontier.Tactic.LinarithCast
 
 /-!

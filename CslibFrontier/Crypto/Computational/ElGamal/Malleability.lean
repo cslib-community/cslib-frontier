@@ -169,29 +169,8 @@ def elGamalMaulAdversary {Msg : Type} (encodeMsg : F.Desc → Msg → List Bool)
     (fun n _ => encSilentOption encBits
       (some (F.add (d n, encodeMsg (d n) (msg₁ n), F.encode (d n) (F.generator (d n))))))
 
-/-- The target word of `elGamalMaulAdversary` is computable in polynomial time. -/
-private theorem computableInPolyTime_elGamalMaulTarget {Msg : Type} {encMsg : Msg ↪ List Bool}
-    {encodeMsg : F.Desc → Msg → List Bool} {d : ℕ → F.Desc} {msg₁ : ℕ → Msg}
-    (hencMsg : ComputableInPolyTime (fun p : F.Desc × Msg => encodeMsg p.1 p.2)
-      (encProd F.encDesc encMsg) encBits)
-    (hd : ComputableInPolyTime d encUnary F.encDesc)
-    (hmsg₁ : ComputableInPolyTime msg₁ encUnary encMsg) :
-    ComputableInPolyTime
-      (fun p : ℕ × List Bool => encSilentOption encBits (some (F.add (d p.1,
-        encodeMsg (d p.1) (msg₁ p.1), F.encode (d p.1) (F.generator (d p.1))))))
-      (encProd encUnary encBits) encBits := by
-  have _ := F.computableInPolyTime_add
-  have _ := F.computableInPolyTime_generator
-  realize_ppt
-
-/-- The transformation of `elGamalMaulAdversary` is computable in polynomial time. -/
-private theorem computableInPolyTime_elGamalMaul {d : ℕ → F.Desc}
-    (hd : ComputableInPolyTime d encUnary F.encDesc) :
-    ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool => F.elGamalMaulCiphertext (d p.1) p.2.2)
-      encGuessInput encBits := by
-  have _ := F.computableInPolyTime_elGamalMaulCiphertext
-  realize_ppt
+attribute [local fun_prop] computableInPolyTime_add computableInPolyTime_generator
+  computableInPolyTime_elGamalMaulCiphertext
 
 /-- `elGamalMaulAdversary` is strict oracle PPT whenever the group family, the message encoder
 and both message choices are computable in polynomial time. -/
@@ -203,9 +182,7 @@ theorem isPPT_elGamalMaulAdversary {Msg : Type} {encMsg : Msg ↪ List Bool}
     (hmsg₀ : ComputableInPolyTime msg₀ encUnary encMsg)
     (hmsg₁ : ComputableInPolyTime msg₁ encUnary encMsg) :
     (F.elGamalMaulAdversary encodeMsg d msg₀ msg₁).IsPPT encMsg :=
-  isPPT_maulAdversary (hmsg₀.comp (.fst encUnary encBits)) (hmsg₁.comp (.fst encUnary encBits))
-    (F.computableInPolyTime_elGamalMaul hd)
-    (F.computableInPolyTime_elGamalMaulTarget hencMsg hd hmsg₁)
+  isPPT_maulAdversary (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
 /-- Every honest public key of `elGamalKeyGenProb d n` frames the group description `d n`. -/
 private theorem valid_of_mem_support_elGamalKeyGenProb {Msg : Type}
@@ -316,9 +293,7 @@ theorem not_indcca2On_elGamalEncryptProb {Msg : Type} {encMsg : Msg ↪ List Boo
     (maul := fun n _ ct => F.elGamalMaulCiphertext (d n) ct)
     (target := fun n _ => encSilentOption encBits
       (some (F.add (d n, encodeMsg (d n) (msg₁ n), F.encode (d n) (F.generator (d n))))))
-    (hmsg₀.comp (.fst encUnary encBits)) (hmsg₁.comp (.fst encUnary encBits))
-    (F.computableInPolyTime_elGamalMaul hd)
-    (F.computableInPolyTime_elGamalMaulTarget hencMsg hd hmsg₁)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
     (fun n _ hkeys => F.valid_of_mem_support_elGamalKeyGenProb (hvalid n) hkeys)
     fun n bit _ hkeys _ hct => by
       obtain ⟨_, _, hx₀, hx₁, hne⟩ := hdistinct n

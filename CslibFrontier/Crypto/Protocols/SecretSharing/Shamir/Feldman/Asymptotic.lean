@@ -23,6 +23,7 @@ import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.List.GetD
 import CslibFrontier.Probability.PMF.Marginal
 
@@ -287,12 +288,8 @@ private theorem evalCoeffList_ofFn {R : Type*} [CommSemiring R] (z : R) :
       Polynomial.evalCoeffList z (List.ofFn f) = ∑ i, f i * z ^ (i : ℕ)
   | 0, f => by simp
   | m + 1, f => by
-    rw [List.ofFn_succ, Polynomial.evalCoeffList_cons, evalCoeffList_ofFn, Fin.sum_univ_succ,
-      Finset.mul_sum]
-    simp only [Fin.val_zero, pow_zero, mul_one, Fin.val_succ, pow_succ]
-    congr 1
-    refine Finset.sum_congr rfl fun i _ => ?_
-    ring
+    sum_ring [List.ofFn_succ, Polynomial.evalCoeffList_cons, evalCoeffList_ofFn,
+      Fin.sum_univ_succ, Fin.val_zero, Fin.val_succ, pow_succ]
 
 private theorem normVanishingCoeffsNat_eval_zero_of_mem {q : ℕ} [Fact q.Prime] {t : ℕ}
     {xs : List ℕ} (hlen : xs.length ≤ t) (hxs : ∀ x ∈ xs, (x : ZMod q) ≠ 0) {x : ℕ}
@@ -447,14 +444,11 @@ theorem realWordView_eq_commit_share (d : F.Desc) {Party : Type*} [Fintype Party
     · have hnd : q.val.natDegree < params.threshold :=
         (_root_.Polynomial.natDegree_lt_iff_degree_lt h0).mpr
           (_root_.Polynomial.mem_degreeLT.mp q.property)
-      rw [show (_root_.Polynomial.degreeLTEquiv _ _).symm r = q from rfl,
-        _root_.Polynomial.eval_eq_sum_range' hnd, Finset.mul_sum, ← Fin.sum_univ_eq_sum_range]
-      refine Finset.sum_congr rfl fun k _ => ?_
-      have hc : q.val.coeff k.val = r k :=
+      have hc (k : Fin params.threshold) : q.val.coeff k.val = r k :=
         congrFun ((_root_.Polynomial.degreeLTEquiv (ZMod (F.order d))
           params.threshold).apply_symm_apply r) k
-      rw [hc, pow_succ]
-      ring
+      sum_ring [show (_root_.Polynomial.degreeLTEquiv _ _).symm r = q from rfl,
+        _root_.Polynomial.eval_eq_sum_range' hnd, ← Fin.sum_univ_eq_sum_range, hc, pow_succ]
 
 end ViewSemantics
 
@@ -520,19 +514,6 @@ open scoped ENNReal NNReal
 
 variable (F : PrimeOrderGroupFamily)
 
-private theorem natCast_mul_div_two_pow_le (n t q : ℕ) :
-    (t : ℝ≥0∞) * (q : ℝ≥0∞) / 2 ^ (n + t + q.size) ≤ (2 : ℝ≥0∞)⁻¹ ^ n := by
-  have hq : (q : ℝ≥0∞) ≤ 2 ^ q.size := by exact_mod_cast (Nat.lt_size_self q).le
-  have ht : (t : ℝ≥0∞) ≤ 2 ^ t := by exact_mod_cast (Nat.lt_two_pow_self).le
-  have hX : (2 : ℝ≥0∞) ^ t * 2 ^ q.size ≠ 0 := by positivity
-  have hXt : (2 : ℝ≥0∞) ^ t * 2 ^ q.size ≠ ⊤ := by finiteness
-  calc (t : ℝ≥0∞) * q / 2 ^ (n + t + q.size)
-      ≤ (2 ^ t * 2 ^ q.size) / 2 ^ (n + t + q.size) := by gcongr
-    _ = 1 * (2 ^ t * 2 ^ q.size) / (2 ^ n * (2 ^ t * 2 ^ q.size)) := by
-        rw [one_mul, pow_add, pow_add, mul_assoc]
-    _ = 1 / 2 ^ n := ENNReal.mul_div_mul_right _ _ hX hXt
-    _ = (2 : ℝ≥0∞)⁻¹ ^ n := by rw [one_div, ENNReal.inv_pow]
-
 /-- Word-level statistical simulation of Feldman views (this module's asymptotic formulation of
 Feldman's discrete-logarithm secrecy argument): for a coalition of at most `t` nonzero nodes and
 every secret `s`, the uniform strict-PPT simulator fed only `(n, d, s • g)` outputs a view within
@@ -546,12 +527,10 @@ theorem closeTo_realWordViewDist_simViewWord (threshold : F.Desc → ℕ)
       ((2 : ℝ≥0∞)⁻¹ ^ n) := by
   have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
   rw [realWordViewDist_eq_map_simWordViewOf F d hlen hxs s, simViewWord, ProbComp.eval_map]
-  have h := ProbComp.closeTo_replicate_sampleModIndex (threshold d)
-    (n + threshold d + (F.order d).size) (F.order d)
-  rw [ProbComp.sampleModIndex_eq_sampleModNat _ (F.prime_order d).pos] at h
+  have h := ProbComp.closeTo_replicate_sampleModNat_add_size (threshold d) n (F.order d)
+  rw [one_div, ENNReal.inv_pow] at h
   simpa only [PMF.map_comp, Function.comp_def] using
-    (h.mono (natCast_mul_div_two_pow_le n (threshold d) (F.order d))).map
-      (simWordViewOf F d (threshold d) (coalition d) (F.encode d (s • F.generator d)))
+    h.map (simWordViewOf F d (threshold d) (coalition d) (F.encode d (s • F.generator d)))
 
 /-- Per-parameter word-level secret-recovery reduction (this module's asymptotic formulation of
 Feldman's discrete-logarithm secrecy argument): at every security parameter `n`, the probability

@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.Bimatrix.Basic
 public import CslibFrontier.GameTheory.Market.Basic
 public import Mathlib.Analysis.Convex.Function
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Stochastic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Matrix.Basic
@@ -483,18 +484,15 @@ omit [Fintype M] [Fintype N] in
     (hA : ∀ i j, 0 < G.A i j) (hB : ∀ i j, 0 < G.B i j) (π : M ⊕ N → ℝ) (i : M) :
     expenditure π ((bimatrixLeontiefMarket G hA hB).proportion (Sum.inl i)) =
       (G.B *ᵥ (π ∘ Sum.inr)) i := by
-  rw [expenditure_eq_sum, Fintype.sum_sum_type]
-  simp only [bimatrixLeontiefMarket, mul_zero, sum_const_zero, zero_add, mulVec, dotProduct,
-    Function.comp_apply]
-  exact sum_congr rfl fun j _ => mul_comm _ _
+  sum_ring [expenditure_eq_sum, Fintype.sum_sum_type, bimatrixLeontiefMarket, mul_zero, mulVec,
+    dotProduct, Function.comp_apply]
 
 @[simp] theorem bimatrixLeontiefMarket_cost_inr (G : BimatrixGame M N)
     (hA : ∀ i j, 0 < G.A i j) (hB : ∀ i j, 0 < G.B i j) (π : M ⊕ N → ℝ) (j : N) :
     expenditure π ((bimatrixLeontiefMarket G hA hB).proportion (Sum.inr j)) =
       ((π ∘ Sum.inl) ᵥ* G.A) j := by
-  rw [expenditure_eq_sum, Fintype.sum_sum_type]
-  simp only [bimatrixLeontiefMarket, mul_zero, sum_const_zero, add_zero, vecMul, dotProduct,
-    Function.comp_apply]
+  sum_ring [expenditure_eq_sum, Fintype.sum_sum_type, bimatrixLeontiefMarket, mul_zero, vecMul,
+    dotProduct, Function.comp_apply]
 
 /-- Normalized competitive equilibrium price predicate for `bimatrixLeontiefMarket`: `π` sums to
 `1` and supports some competitive equilibrium allocation `X`. -/
@@ -691,8 +689,7 @@ theorem bimatrixLeontiefMarket_existsUnique_equilibriumPrice_of_isNash [Nonempty
   have hP (q : N → ℝ) (i : M) : (P *ᵥ q) i = U i * (G.B *ᵥ q) i := by
     simp only [P, mulVec, dotProduct, of_apply, mul_sum, mul_assoc]
   have hQ (p : M → ℝ) (j : N) : (Q *ᵥ p) j = V j * (p ᵥ* G.A) j := by
-    simp only [Q, mulVec, vecMul, dotProduct, of_apply, mul_sum]
-    exact sum_congr rfl fun i _ => by ring
+    sum_ring [Q, mulVec, vecMul, dotProduct, of_apply]
   have hQP_nn (j j' : N) (i : M) : 0 ≤ Q j i * P i j' :=
     mul_nonneg (mul_nonneg (hV_nn j) (hA i j).le) (mul_nonneg (hU_nn i) (hB i j').le)
   obtain ⟨i₀, hi₀⟩ := hx_ms.exists_pos

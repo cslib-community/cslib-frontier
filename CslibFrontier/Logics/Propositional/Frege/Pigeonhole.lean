@@ -14,6 +14,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.Pigeonhole
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Logics.Propositional.Frege.Counting
 import CslibFrontier.Tactic.CircuitBound
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Polynomial-size Frege refutations of the pigeonhole principle
@@ -201,9 +202,7 @@ private theorem le_phpE (n D : ℕ) : 2 * (2 * n + 3) ≤ phpE n D := by
 
 private theorem le_phpW (n D : ℕ) : 1000 * n + 10000 ≤ phpW n D := by
   have hE := le_phpE n D
-  have hpow : 16 ≤ 2 ^ (2 * D + 4) := by
-    have : 2 ^ 4 ≤ 2 ^ (2 * D + 4) := Nat.pow_le_pow_right (by decide) (by omega)
-    omega
+  have hpow : 16 ≤ 2 ^ (2 * D + 4) := by nat_log
   have htt : 16 * (2 * phpE n D + 8) ≤ ttSize D (phpE n D) :=
     Nat.mul_le_mul_right _ hpow
   unfold phpW countWidth
@@ -557,10 +556,8 @@ private theorem php_refute {n D : ℕ} (hD : n + 1 ≤ 2 ^ D) :
 
 /-! ### Explicit polynomial symbol-size bound -/
 
-private theorem exists_height (m : ℕ) (hm : 1 ≤ m) : ∃ D : ℕ, m ≤ 2 ^ D ∧ 2 ^ D ≤ 2 * m := by
-  refine ⟨Nat.log 2 m + 1, (Nat.lt_pow_succ_log_self (by decide : 1 < 2) m).le, ?_⟩
-  rw [Nat.pow_succ, Nat.mul_comm]
-  exact Nat.mul_le_mul_left 2 (Nat.pow_log_le_self 2 (by omega))
+private theorem exists_height (m : ℕ) (hm : 1 ≤ m) : ∃ D : ℕ, m ≤ 2 ^ D ∧ 2 ^ D ≤ 2 * m :=
+  ⟨Nat.log 2 m + 1, by nat_log, by nat_log⟩
 
 private theorem php_size_bound {n D : ℕ} (h₂ : 2 ^ D ≤ 2 * (n + 1)) :
     phpLines n D * phpW n D ≤ 2 ^ 92 * (n + 2) ^ 20 := by

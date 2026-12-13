@@ -13,10 +13,10 @@ public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.MeasureTheory.Measure.Haar.NormedSpace
 import CslibFrontier.Foundations.Analysis.Normed.CoveringNumber
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
+import CslibFrontier.Foundations.MeasureTheory.Integral.Lebesgue.Multiplicity
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.MeasureTheory.Integral.Lebesgue.Add
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -139,13 +139,14 @@ private theorem addHaar_ball_cap_unit_le {E : Type*} [NormedAddCommGroup E]
             μ (Metric.ball 0 r) := by gcongr
 
 /-- **Sub-Gaussian Euclidean ball-cap concentration:** for any finite-dimensional real inner
-product space `E`, additive Haar measure `μ`, `r > 0`, `t ≥ 0`, and vector `u` with `‖u‖ ≤ M`,
+product space `E`, additive Haar measure `μ`, `r > 0`, `M > 0`, `t ≥ 0`, and vector `u` with
+`‖u‖ ≤ M`,
 `μ {w ∈ Metric.ball 0 r | t ≤ ⟪u, w⟫} ≤ exp (-dim E * t ^ 2 / (2 * M ^ 2 * r ^ 2)) * μ (ball 0 r)`.
 -/
 theorem addHaar_ball_cap_le {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
     [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
     (μ : Measure E) [μ.IsAddHaarMeasure]
-    {r M t : ℝ} (hr : 0 < r) (ht : 0 ≤ t) {u : E} (hu : ‖u‖ ≤ M) :
+    {r M t : ℝ} (hr : 0 < r) (hM : 0 < M) (ht : 0 ≤ t) {u : E} (hu : ‖u‖ ≤ M) :
     μ {w ∈ Metric.ball (0 : E) r | t ≤ ⟪u, w⟫} ≤
       ENNReal.ofReal (Real.exp (-(Module.finrank ℝ E : ℝ) * t ^ 2 / (2 * M ^ 2 * r ^ 2))) *
         μ (Metric.ball 0 r) := by
@@ -178,13 +179,14 @@ theorem addHaar_ball_cap_le {E : Type*} [NormedAddCommGroup E] [InnerProductSpac
       show -(Module.finrank ℝ E : ℝ) * t ^ 2 / (2 * M ^ 2 * r ^ 2) =
         -((Module.finrank ℝ E : ℝ) * t ^ 2 / (2 * M ^ 2 * r ^ 2)) by ring,
       neg_le_neg_iff]
+    have _ := hM
     gcongr
 
 /-- Translated upper-tail Euclidean ball-cap bound around an arbitrary center `v : E`. -/
 theorem addHaar_translated_ball_cap_le {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
     [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
     (μ : Measure E) [μ.IsAddHaarMeasure]
-    (v : E) {r M t : ℝ} (hr : 0 < r) (ht : 0 ≤ t) {u : E} (hu : ‖u‖ ≤ M) :
+    (v : E) {r M t : ℝ} (hr : 0 < r) (hM : 0 < M) (ht : 0 ≤ t) {u : E} (hu : ‖u‖ ≤ M) :
     μ {z ∈ Metric.ball v r | t ≤ ⟪u, z - v⟫} ≤
       ENNReal.ofReal (Real.exp (-(Module.finrank ℝ E : ℝ) * t ^ 2 / (2 * M ^ 2 * r ^ 2))) *
         μ (Metric.ball 0 r) := by
@@ -194,13 +196,13 @@ theorem addHaar_translated_ball_cap_le {E : Type*} [NormedAddCommGroup E] [Inner
     simp only [Set.mem_ofPred_eq, Set.mem_preimage, Metric.mem_ball, dist_eq_norm, sub_zero,
       neg_add_eq_sub]
   rw [hpre, measure_preimage_add]
-  exact addHaar_ball_cap_le μ hr ht hu
+  exact addHaar_ball_cap_le μ hr hM ht hu
 
 /-- Translated strict lower-tail Euclidean ball-cap bound around an arbitrary center `v : E`. -/
 theorem addHaar_translated_ball_cap_neg_lt_le {E : Type*} [NormedAddCommGroup E]
     [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
     (μ : Measure E) [μ.IsAddHaarMeasure]
-    (v : E) {r M t : ℝ} (hr : 0 < r) (ht : 0 ≤ t) {u : E} (hu : ‖u‖ ≤ M) :
+    (v : E) {r M t : ℝ} (hr : 0 < r) (hM : 0 < M) (ht : 0 ≤ t) {u : E} (hu : ‖u‖ ≤ M) :
     μ {z ∈ Metric.ball v r | ⟪u, z - v⟫ < -t} ≤
       ENNReal.ofReal (Real.exp (-(Module.finrank ℝ E : ℝ) * t ^ 2 / (2 * M ^ 2 * r ^ 2))) *
         μ (Metric.ball 0 r) := by
@@ -208,7 +210,7 @@ theorem addHaar_translated_ball_cap_neg_lt_le {E : Type*} [NormedAddCommGroup E]
       {z ∈ Metric.ball v r | t ≤ ⟪-u, z - v⟫} := fun z ⟨hz, hlt⟩ =>
     ⟨hz, by rw [inner_neg_left]; linarith⟩
   have hnorm : ‖-u‖ ≤ M := by simpa only [norm_neg] using hu
-  exact (measure_mono hsub).trans (addHaar_translated_ball_cap_le μ v hr ht hnorm)
+  exact (measure_mono hsub).trans (addHaar_translated_ball_cap_le μ v hr hM ht hnorm)
 
 /-! ### Section 2: Internal nets and isometric padding on `EuclideanSpace ℝ (Fin k)` -/
 
@@ -312,12 +314,12 @@ when some witness `v` of norm at most `R` satisfies `⟪A i, v⟫ ≥ τ₁` for
     (∀ i ∈ S, τ₁ ≤ ⟪A i, v⟫) ∧ (∀ i ∉ S, ⟪A i, v⟫ ≤ τ₀)
 
 /-- **Larsen–Nelson volume-packing bound for linearly separated `s`-subsets** [LarsenNelson2017]:
-given `d₀` vectors `A : Fin d₀ → EuclideanSpace ℝ (Fin k)` (`1 ≤ s ≤ d₀`) with
+given `d₀` vectors `A : Fin d₀ → EuclideanSpace ℝ (Fin k)` (`1 ≤ s ≤ d₀`) with `M > 0` and
 `‖A i‖ ≤ M`, if `r > 0` makes the ball-cap tail at margin `η = (τ₁ - τ₀) / 2` at most
 `s / (16 * d₀)`, then every family `ℱ` of `s`-subsets that are `(A, R, τ₁, τ₀)`-separated satisfies
 `#ℱ ≤ 2 * 2 ^ (s + s / 4) * exp (s / 4) * (4 * d₀ / s) ^ (s / 4) * ((R + r) / r) ^ k`. -/
 theorem card_isSeparatedSubset_le {d₀ k s : ℕ} (hs : 1 ≤ s) (hsd : s ≤ d₀)
-    (A : Fin d₀ → EuclideanSpace ℝ (Fin k)) {M R τ₁ τ₀ r : ℝ}
+    (A : Fin d₀ → EuclideanSpace ℝ (Fin k)) {M R τ₁ τ₀ r : ℝ} (hM : 0 < M)
     (hA : ∀ i, ‖A i‖ ≤ M) (hR : 0 ≤ R) (hτ : τ₀ < τ₁) (hr : 0 < r)
     (htail : Real.exp (-(k : ℝ) * ((τ₁ - τ₀) / 2) ^ 2 / (2 * M ^ 2 * r ^ 2)) ≤
       (s : ℝ) / (16 * d₀))
@@ -341,14 +343,6 @@ theorem card_isSeparatedSubset_le {d₀ k s : ℕ} (hs : 1 ≤ s) (hsd : s ≤ d
     ENNReal.toReal_pos
       (IsOpen.measure_pos μ Metric.isOpen_ball ⟨0, Metric.mem_ball_self hr⟩).ne'
       measure_ball_lt_top.ne
-  have hcard_ind {ι : Type} (I : Finset ι) (B : ι → Set E) (z : E)
-      [DecidablePred fun i => z ∈ B i] :
-      (#(I.filter fun i => z ∈ B i) : ℝ≥0∞) = ∑ i ∈ I, (B i).indicator 1 z := by
-    rw [Finset.card_filter, Nat.cast_sum]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    by_cases h : z ∈ B i
-    · simp only [h, ↓reduceIte, Set.indicator_of_mem h, Pi.one_apply, Nat.cast_one]
-    · simp only [h, ↓reduceIte, Set.indicator_of_notMem h, Nat.cast_zero]
   -- For each `S ∈ ℱ`, pick its witness `v S` and define the single per-coordinate bad event
   -- `badSet S i` (wrong-side deviation by at least `η`), its threshold set `bad S`, and `G S`.
   choose! v hv_norm hv_in hv_out using fun S (hS : S ∈ ℱ) => (hℱ S hS).2
@@ -366,16 +360,14 @@ theorem card_isSeparatedSubset_le {d₀ k s : ℕ} (hs : 1 ≤ s) (hsd : s ≤ d
     {z | s / 4 < #(Finset.univ.filter fun i => z ∈ badSet S i)}
   let G (S : Finset (Fin d₀)) : Set E := Metric.ball (v S) r \ bad S
   have hbad_eq (S : Finset (Fin d₀)) :
-      bad S = {z | ((s / 4 + 1 : ℕ) : ℝ≥0∞) ≤ ∑ i : Fin d₀, (badSet S i).indicator 1 z} := by
+      bad S = {z | ((s / 4 + 1 : ℕ) : ℝ≥0∞) ≤ #{i ∈ Finset.univ | z ∈ badSet S i}} := by
     ext z
-    change s / 4 < #(Finset.univ.filter fun i => z ∈ badSet S i) ↔
-      ((s / 4 + 1 : ℕ) : ℝ≥0∞) ≤ ∑ i : Fin d₀, (badSet S i).indicator 1 z
-    rw [← hcard_ind, Nat.cast_le, Nat.succ_le_iff]
+    change s / 4 < #(Finset.univ.filter fun i => z ∈ badSet S i) ↔ _
+    rw [Set.mem_ofPred_eq, Nat.cast_le, Nat.succ_le_iff]
   have hG_meas (S : Finset (Fin d₀)) : MeasurableSet (G S) := by
     refine Metric.isOpen_ball.measurableSet.diff ?_
     rw [hbad_eq]
-    exact (Finset.measurable_sum Finset.univ fun i _ =>
-      measurable_one.indicator (hbadSet_meas S i))
+    exact measurable_card_filter_mem (fun i _ => hbadSet_meas S i)
       (measurableSet_Ici (a := ((s / 4 + 1 : ℕ) : ℝ≥0∞)))
   -- Markov over all `d₀` coordinates gives `μ.real (bad S) ≤ (1 / 4) * μ.real (ball 0 r)`,
   -- hence `(1 / 2) * μ.real (ball 0 r) ≤ μ.real (G S)`.
@@ -387,20 +379,19 @@ theorem card_isSeparatedSubset_le {d₀ k s : ℕ} (hs : 1 ≤ s) (hsd : s ≤ d
           μ (Metric.ball 0 r) ≤ ENNReal.ofReal ((s : ℝ) / (16 * d₀)) * μ (Metric.ball 0 r) :=
         mul_le_mul_of_nonneg_right (ENNReal.ofReal_le_ofReal htail) zero_le
       by_cases hi : i ∈ S <;> simp only [badSet, hi, ↓reduceIte]
-      · exact (addHaar_translated_ball_cap_neg_lt_le μ (v S) hr hη.le (hA i)).trans
+      · exact (addHaar_translated_ball_cap_neg_lt_le μ (v S) hr hM hη.le (hA i)).trans
           (by rwa [hfinrank])
-      · exact (addHaar_translated_ball_cap_le μ (v S) hr hη.le (hA i)).trans
+      · exact (addHaar_translated_ball_cap_le μ (v S) hr hM hη.le (hA i)).trans
           (by rwa [hfinrank])
-    have hm : Measurable fun z => ∑ i : Fin d₀, (badSet S i).indicator (1 : E → ℝ≥0∞) z :=
-      Finset.measurable_sum Finset.univ fun i _ => measurable_one.indicator (hbadSet_meas S i)
     have hle : ((s / 4 + 1 : ℕ) : ℝ≥0∞) * μ (bad S) ≤
         (d₀ : ℝ≥0∞) * (ENNReal.ofReal ((s : ℝ) / (16 * d₀)) * μ (Metric.ball 0 r)) := by
       calc ((s / 4 + 1 : ℕ) : ℝ≥0∞) * μ (bad S)
-          ≤ ∫⁻ z, ∑ i : Fin d₀, (badSet S i).indicator 1 z ∂μ := by
-            rw [hbad_eq]; exact mul_meas_ge_le_lintegral hm _
-        _ = ∑ i : Fin d₀, μ (badSet S i) := by
-            rw [lintegral_finsetSum _ fun i _ => measurable_one.indicator (hbadSet_meas S i)]
-            exact Finset.sum_congr rfl fun i _ => lintegral_indicator_one (hbadSet_meas S i)
+          ≤ ∫⁻ z, (#{i ∈ Finset.univ | z ∈ badSet S i} : ℝ≥0∞) ∂μ := by
+            rw [hbad_eq]
+            exact mul_meas_ge_le_lintegral
+              (measurable_card_filter_mem fun i _ => hbadSet_meas S i) _
+        _ = ∑ i : Fin d₀, μ (badSet S i) :=
+            lintegral_card_filter_mem μ fun i _ => hbadSet_meas S i
         _ ≤ ∑ _i : Fin d₀, ENNReal.ofReal ((s : ℝ) / (16 * d₀)) * μ (Metric.ball 0 r) :=
             Finset.sum_le_sum fun i _ => hcap i
         _ = (d₀ : ℝ≥0∞) * (ENNReal.ofReal ((s : ℝ) / (16 * d₀)) * μ (Metric.ball 0 r)) := by
@@ -432,62 +423,45 @@ theorem card_isSeparatedSubset_le {d₀ k s : ℕ} (hs : 1 ≤ s) (hsd : s ≤ d
   -- Pointwise multiplicity bound: every `z ∈ E` lies in at most `D_max` sets `G S` (`S ∈ ℱ`),
   -- and every `G S` lies in `Metric.ball 0 (R + r)`.
   set D_max : ℕ := 2 ^ (s + s / 4) * ∑ j ∈ Finset.range (s / 4 + 1), d₀.choose j
-  have hpoint (z : E) :
-      ∑ S ∈ ℱ, (G S).indicator (1 : E → ℝ≥0∞) z ≤
-        (Metric.ball (0 : E) (R + r)).indicator (fun _ => (D_max : ℝ≥0∞)) z := by
+  have hG_sub (S : Finset (Fin d₀)) (hSℱ : S ∈ ℱ) : G S ⊆ Metric.ball (0 : E) (R + r) := by
+    intro z hzG
+    have hz : dist z (v S) < r := hzG.1
+    rw [Metric.mem_ball]
+    have hv0 : dist (v S) 0 ≤ R := by simpa only [dist_zero_right] using hv_norm S hSℱ
+    linarith only [hz, hv0, dist_triangle z (v S) 0]
+  have hmult (z : E) : #{S ∈ ℱ | z ∈ G S} ≤ D_max := by
     let hit : Finset (Finset (Fin d₀)) := ℱ.filter fun S => z ∈ G S
-    have hsum_hit : ∑ S ∈ ℱ, (G S).indicator (1 : E → ℝ≥0∞) z = (hit.card : ℝ≥0∞) :=
-      (hcard_ind ℱ G z).symm
-    rw [hsum_hit]
-    by_cases hhit : hit.Nonempty
-    · obtain ⟨S₀, hS₀⟩ := hhit
-      obtain ⟨hS₀ℱ, hzS₀, _⟩ := Finset.mem_filter.mp hS₀
-      have hz_big : z ∈ Metric.ball (0 : E) (R + r) := by
-        rw [Metric.mem_ball] at hzS₀ ⊢
-        have hv0 : dist (v S₀) 0 ≤ R := by simpa only [dist_zero_right] using hv_norm S₀ hS₀ℱ
-        linarith only [hzS₀, hv0, dist_triangle z (v S₀) 0]
-      rw [Set.indicator_of_mem hz_big]
-      let T : Finset (Fin d₀) := Finset.univ.filter fun i => τ ≤ ⟪A i, z⟫
-      have hsub_near : hit ⊆ (Finset.powersetCard s (Finset.univ : Finset (Fin d₀))).filter
-          fun S => #(S \ T) ≤ s / 4 ∧ #(T \ S) ≤ s / 4 := by
-        intro S hS
-        obtain ⟨hSℱ, hzG⟩ := Finset.mem_filter.mp hS
-        have hm : #(Finset.univ.filter fun i => z ∈ badSet S i) ≤ s / 4 :=
-          Nat.le_of_not_lt hzG.2
-        have hsub1 : S \ T ⊆ Finset.univ.filter fun i => z ∈ badSet S i := by
-          intro i hi
-          obtain ⟨hiS, hiT⟩ := Finset.mem_sdiff.mp hi
-          have hnotτ : ¬ τ ≤ ⟪A i, z⟫ := fun h => hiT (Finset.mem_filter.mpr ⟨Finset.mem_univ i, h⟩)
-          refine Finset.mem_filter.mpr ⟨Finset.mem_univ i, ?_⟩
-          simp only [badSet, hiS, ↓reduceIte]
-          exact ⟨hzG.1, by
-            rw [inner_sub_right]
-            linarith only [hnotτ, hv_in S hSℱ i hiS, hη_def, hτ_def]⟩
-        have hsub2 : T \ S ⊆ Finset.univ.filter fun i => z ∈ badSet S i := by
-          intro i hi
-          obtain ⟨hiT, hiS⟩ := Finset.mem_sdiff.mp hi
-          refine Finset.mem_filter.mpr ⟨Finset.mem_univ i, ?_⟩
-          simp only [badSet, hiS, ↓reduceIte]
-          exact ⟨hzG.1, by
-            rw [inner_sub_right]
-            linarith only [(Finset.mem_filter.mp hiT).2, hv_out S hSℱ i hiS, hη_def, hτ_def]⟩
-        exact Finset.mem_filter.mpr ⟨Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _,
-            (hℱ S hSℱ).1⟩,
-          (Finset.card_le_card hsub1).trans hm, (Finset.card_le_card hsub2).trans hm⟩
-      exact_mod_cast (Finset.card_le_card hsub_near).trans (card_subsets_near_threshold_le T)
-    · rw [Finset.not_nonempty_iff_eq_empty.mp hhit, Finset.card_empty, Nat.cast_zero]
-      exact zero_le
-  -- Double-count via Lebesgue integral over `E`, cancel `μ.real (ball 0 r)`, and bound `D_max`.
-  have hint_le : ∑ S ∈ ℱ, μ (G S) ≤ (D_max : ℝ≥0∞) * μ (Metric.ball (0 : E) (R + r)) := by
-    calc ∑ S ∈ ℱ, μ (G S)
-        = ∫⁻ z, ∑ S ∈ ℱ, (G S).indicator (1 : E → ℝ≥0∞) z ∂μ := by
-          rw [lintegral_finsetSum _ fun S _ => measurable_one.indicator (hG_meas S)]
-          exact Finset.sum_congr rfl fun S _ => (lintegral_indicator_one (hG_meas S)).symm
-      _ ≤ ∫⁻ z, (Metric.ball (0 : E) (R + r)).indicator (fun _ => (D_max : ℝ≥0∞)) z ∂μ :=
-          lintegral_mono hpoint
-      _ = (D_max : ℝ≥0∞) * μ (Metric.ball (0 : E) (R + r)) := by
-          rw [lintegral_indicator Metric.isOpen_ball.measurableSet, lintegral_const,
-            Measure.restrict_apply_univ]
+    let T : Finset (Fin d₀) := Finset.univ.filter fun i => τ ≤ ⟪A i, z⟫
+    have hsub_near : hit ⊆ (Finset.powersetCard s (Finset.univ : Finset (Fin d₀))).filter
+        fun S => #(S \ T) ≤ s / 4 ∧ #(T \ S) ≤ s / 4 := by
+      intro S hS
+      obtain ⟨hSℱ, hzG⟩ := Finset.mem_filter.mp hS
+      have hm : #(Finset.univ.filter fun i => z ∈ badSet S i) ≤ s / 4 :=
+        Nat.le_of_not_lt hzG.2
+      have hsub1 : S \ T ⊆ Finset.univ.filter fun i => z ∈ badSet S i := by
+        intro i hi
+        obtain ⟨hiS, hiT⟩ := Finset.mem_sdiff.mp hi
+        have hnotτ : ¬ τ ≤ ⟪A i, z⟫ := fun h => hiT (Finset.mem_filter.mpr ⟨Finset.mem_univ i, h⟩)
+        refine Finset.mem_filter.mpr ⟨Finset.mem_univ i, ?_⟩
+        simp only [badSet, hiS, ↓reduceIte]
+        exact ⟨hzG.1, by
+          rw [inner_sub_right]
+          linarith only [hnotτ, hv_in S hSℱ i hiS, hη_def, hτ_def]⟩
+      have hsub2 : T \ S ⊆ Finset.univ.filter fun i => z ∈ badSet S i := by
+        intro i hi
+        obtain ⟨hiT, hiS⟩ := Finset.mem_sdiff.mp hi
+        refine Finset.mem_filter.mpr ⟨Finset.mem_univ i, ?_⟩
+        simp only [badSet, hiS, ↓reduceIte]
+        exact ⟨hzG.1, by
+          rw [inner_sub_right]
+          linarith only [(Finset.mem_filter.mp hiT).2, hv_out S hSℱ i hiS, hη_def, hτ_def]⟩
+      exact Finset.mem_filter.mpr ⟨Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _,
+          (hℱ S hSℱ).1⟩,
+        (Finset.card_le_card hsub1).trans hm, (Finset.card_le_card hsub2).trans hm⟩
+    exact (Finset.card_le_card hsub_near).trans (card_subsets_near_threshold_le T)
+  -- Double-count over `E`, cancel `μ.real (ball 0 r)`, and bound `D_max`.
+  have hint_le : ∑ S ∈ ℱ, μ (G S) ≤ (D_max : ℝ≥0∞) * μ (Metric.ball (0 : E) (R + r)) :=
+    sum_measure_le_mul_measure_of_card_le μ (fun S _ => hG_meas S) hG_sub fun z _ => hmult z
   have hG_ne (S : Finset (Fin d₀)) : μ (G S) ≠ ⊤ :=
     (measure_mono (Set.sdiff_subset (t := bad S)) |>.trans_lt measure_ball_lt_top).ne
   have hball_ne : μ (Metric.ball (0 : E) (R + r)) ≠ ⊤ := measure_ball_lt_top.ne

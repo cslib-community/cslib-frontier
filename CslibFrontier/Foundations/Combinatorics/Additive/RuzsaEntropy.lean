@@ -9,17 +9,18 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.Fourier.GowersNorm
+public import CslibFrontier.Probability.Additive.RuzsaTriangle
 public import CslibFrontier.Probability.Collision
 public import CslibFrontier.Probability.Entropy
 public import Mathlib.Algebra.Group.Subgroup.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Combinatorics.Additive.Energy
 import CslibFrontier.Probability.Divergence
-import CslibFrontier.Probability.PMF.Marginal
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Analysis.Convex.Jensen
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
+import Mathlib.Combinatorics.Additive.PluenneckeRuzsa
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Abel
 import Mathlib.Tactic.FieldSimp
@@ -31,18 +32,16 @@ import Mathlib.Tactic.Ring
 # Additive Energy, Combinatorial and Entropic Ruzsa Distance, and the Gowers `U²` Bridge
 
 This module unifies additive energy (`Finset.addEnergy` from Mathlib), the Gowers `U²` uniformity
-norm (`Cslib.Fourier.gowersNorm`), combinatorial Ruzsa distance `combRuzsaDist`, and 
-discrete entropic Ruzsa distance `entropicRuzsaDist` (built directly on
+norm (`Cslib.Fourier.gowersNorm`), combinatorial Ruzsa distance `combRuzsaDist`, and the
+discrete entropic Ruzsa distance `Cslib.Probability.RuzsaTriangle.ruzsaDist` (using
 `Cslib.Probability.PMF.entropy` and `Cslib.Probability.PMF.collisionProbability`).
 
 ## Main definitions
 
 * `Cslib.Combinatorics.Additive.combRuzsaDist`: combinatorial Ruzsa distance
   `d(A, B) = log₂(|A - B| / √(|A| · |B|))` between finite subsets of an additive group.
-* `Cslib.Combinatorics.Additive.convSub`, `Cslib.Combinatorics.Additive.convAdd`: independent
-  difference and sum convolutions of discrete `PMF`s on an additive group.
-* `Cslib.Combinatorics.Additive.entropicRuzsaDist`: entropic Ruzsa distance
-  `d[X; Y] = H(X - Y) - (H(X) + H(Y)) / 2` in bits (`Real.logb 2`).
+* `Cslib.Combinatorics.Additive.convSub`: independent difference convolution of discrete `PMF`s on
+  an additive group.
 
 ## Main results
 
@@ -57,23 +56,19 @@ discrete entropic Ruzsa distance `entropicRuzsaDist` (built directly on
   * `addEnergy_eq_card_cube_mul_gowersNormPow_two`, `gowersNorm_two_indicator_pow_four`: exact
     Gowers `U²` identity `‖1_A‖_{U²}⁴ = E[A, A] / |G|³` [Gowers2001].
 * **Combinatorial Ruzsa distance:**
-  * `card_mul_card_sub_le`: Ruzsa triangle inequality `|B| · |A - C| ≤ |A - B| · |B - C|`.
   * `combRuzsaDist_nonneg`, `combRuzsaDist_comm`, `combRuzsaDist_vadd`,
     `combRuzsaDist_triangle`, `combRuzsaDist_subgroup`, `combRuzsaDist_self_eq_zero_iff`.
-* **Entropic Ruzsa distance (Tao 2010 / GGMT 2025):**
-  * `entropy_submodularity_triple`: strong subadditivity
-    `H(X, Y, Z) + H(Y) ≤ H(X, Y) + H(Y, Z)` [CoverThomas2006].
+* **Collision entropy & entropic Ruzsa translation:**
   * `neg_logb_collisionProbability_le_entropy`: collision-entropy (Rényi-2) lower bound
     `-log₂(∑ p(x)²) ≤ H(p)`.
-  * `entropicRuzsaDist_nonneg`, `entropicRuzsaDist_comm`, `entropicRuzsaDist_translate`,
-    `entropicRuzsaDist_triangle`.
+  * `ruzsaDist_translate`: left-translation invariance `d[c + X; d + Y] = d[X; Y]` for
+    `Cslib.Probability.RuzsaTriangle.ruzsaDist`.
 * **Energy–Gowers–Entropy–Ruzsa bridges:**
   * `collisionProbability_convSub_uniformOfFinset`:
     `collisionProbability(U_A - U_B) = E[A, B] / (|A|² |B|²)`.
-  * `entropicRuzsaDist_uniformOfFinset_le_combRuzsaDist`: `d[U_A; U_B] ≤ d(A, B)`.
-  * `entropicRuzsaDist_uniformOfFinset_subgroup`: `d[U_H; U_H] = 0` for any finite subgroup `H`.
-  * `logb_addEnergy_le_entropicRuzsaDist_uniformOfFinset` and
-    `logb_gowersNorm_two_le_entropicRuzsaDist`: energy and Gowers `U²` lower bounds on
+  * `ruzsaDist_uniformOfFinset_le_combRuzsaDist`: `d[U_A; U_B] ≤ d(A, B)`.
+  * `logb_addEnergy_le_ruzsaDist_uniformOfFinset` and
+    `logb_gowersNorm_two_le_ruzsaDist`: energy and Gowers `U²` lower bounds on
     `d[U_A; U_B]` and `d[U_A; U_A]`, tight on every finite subgroup.
 
 ## References
@@ -82,7 +77,7 @@ discrete entropic Ruzsa distance `entropicRuzsaDist` (built directly on
 * [W. T. Gowers, *A New Proof of Szemerédi's Theorem*][Gowers2001], Section 3.
 * I. Z. Ruzsa, *Sums of finite sets*, Number Theory: New York Seminar 1991–1995, Springer, 1996.
 * T. Tao, *Sumset and inverse sumset theory for Shannon entropy*, Combinatorics, Probability and
-  Computing 19(4):603–639, 2010, Lemma 3.2.
+  Computing 19(4):603–639, 2010.
 * W. T. Gowers, B. Green, F. Manners, T. Tao, *On a conjecture of Marton*, Ann. of Math.
   201(2):515–549, 2025, Section 2.
 -/
@@ -95,11 +90,11 @@ public section
 namespace Cslib.Combinatorics.Additive
 
 open Finset Cslib.Fourier
-open Cslib.Probability.PMF (entropy conditionalEntropy entropy_eq_sum entropy_pure entropy_prod
-  entropy_map_of_injective entropy_uniformOfFinset entropy_le_logb_card_of_support_subset
-  entropy_le_entropy_map_fst_add_entropy_map_snd conditionalEntropy_map_fst_ge
+open Cslib.Probability.PMF (entropy entropy_eq_sum entropy_map_of_injective
+  entropy_uniformOfFinset entropy_le_logb_card_of_support_subset
   collisionProbability collisionProbability_eq_sum sum_toReal
   uniformOfFinset uniformOfFinset_apply mem_support_uniformOfFinset_iff)
+open Cslib.Probability.RuzsaTriangle (ruzsaDist)
 open scoped BigOperators Pointwise _root_.Combinatorics.Additive ENNReal
 
 /-! ### Part 1. Additive Energy Bounds, Subgroup Exactness & Gowers `U²` Bridge -/
@@ -366,7 +361,7 @@ theorem card_pow_four_div_le_gowersNorm_two_indicator_pow_four [AddCommGroup G] 
 
 end AdditiveEnergy
 
-/-! ### Part 2. Combinatorial Ruzsa Triangle Inequality & Combinatorial Ruzsa Distance -/
+/-! ### Part 2. Combinatorial Ruzsa Distance -/
 
 section CombinatorialRuzsa
 
@@ -383,44 +378,6 @@ private lemma card_sub_comm_aux [AddGroup G] [DecidableEq G] (A B : Finset G) :
   · intro y hy
     obtain ⟨b, hb, a, ha, rfl⟩ := Finset.mem_sub.mp hy
     exact ⟨a - b, Finset.mem_sub.mpr ⟨a, ha, b, hb, rfl⟩, neg_sub a b⟩
-
-/-- **Ruzsa triangle inequality** in difference-metric orientation over any additive group `G`:
-`|B| · |A - C| ≤ |A - B| · |B - C|`, proved via an explicit injection
-`B × (A - C) ↪ (A - B) × (B - C)`. -/
-theorem card_mul_card_sub_le [AddGroup G] [DecidableEq G] (A B C : Finset G) :
-    #B * #(A - C) ≤ #(A - B) * #(B - C) := by
-  classical
-  have hrep : ∀ x ∈ A - C, ∃ a ∈ A, ∃ c ∈ C, a - c = x := fun x hx => Finset.mem_sub.mp hx
-  let aOf : G → G := fun x => if hx : x ∈ A - C then (hrep x hx).choose else 0
-  let cOf : G → G := fun x => if hx : x ∈ A - C then (hrep x hx).choose_spec.2.choose else 0
-  have haOf : ∀ {x}, x ∈ A - C → aOf x ∈ A := fun hx => by
-    simp only [aOf, hx, ↓reduceDIte]
-    exact (hrep _ hx).choose_spec.1
-  have hcOf : ∀ {x}, x ∈ A - C → cOf x ∈ C := fun hx => by
-    simp only [cOf, hx, ↓reduceDIte]
-    exact (hrep _ hx).choose_spec.2.choose_spec.1
-  have hdiff : ∀ {x}, x ∈ A - C → aOf x - cOf x = x := fun hx => by
-    simp only [aOf, cOf, hx, ↓reduceDIte]
-    exact (hrep _ hx).choose_spec.2.choose_spec.2
-  rw [← Finset.card_product, ← Finset.card_product]
-  refine Finset.card_le_card_of_injOn (fun p : G × G => (aOf p.2 - p.1, p.1 - cOf p.2)) ?_ ?_
-  · intro p hp
-    rcases Finset.mem_product.mp (mem_coe.mp hp) with ⟨hb, hx⟩
-    exact Finset.mem_coe.mpr (Finset.mem_product.mpr
-      ⟨Finset.sub_mem_sub (haOf hx) hb, Finset.sub_mem_sub hb (hcOf hx)⟩)
-  · intro p₁ hp₁ p₂ hp₂ heq
-    rcases Finset.mem_product.mp (mem_coe.mp hp₁) with ⟨_, hx₁⟩
-    rcases Finset.mem_product.mp (mem_coe.mp hp₂) with ⟨_, hx₂⟩
-    have h1 : aOf p₁.2 - p₁.1 = aOf p₂.2 - p₂.1 := congrArg Prod.fst heq
-    have h2 : p₁.1 - cOf p₁.2 = p₂.1 - cOf p₂.2 := congrArg Prod.snd heq
-    have hx_eq : p₁.2 = p₂.2 := by
-      calc p₁.2 = aOf p₁.2 - cOf p₁.2 := (hdiff hx₁).symm
-        _ = (aOf p₁.2 - p₁.1) + (p₁.1 - cOf p₁.2) := (sub_add_sub_cancel _ _ _).symm
-        _ = (aOf p₂.2 - p₂.1) + (p₂.1 - cOf p₂.2) := by rw [h1, h2]
-        _ = aOf p₂.2 - cOf p₂.2 := sub_add_sub_cancel _ _ _
-        _ = p₂.2 := hdiff hx₂
-    rw [hx_eq] at h2
-    exact Prod.ext (sub_left_inj.mp h2) hx_eq
 
 /-- Combinatorial Ruzsa distance between two finite subsets of an additive group:
 `d(A, B) = log₂(|A - B| / √(|A| · |B|))`. On empty inputs Lean's `Real.logb 2 0 = 0` yields `0`;
@@ -505,7 +462,9 @@ theorem combRuzsaDist_triangle [AddGroup G] [DecidableEq G] {A B C : Finset G}
   have hABpos : (0 : ℝ) < #(A - B) := by exact_mod_cast (hA.sub hB).card_pos
   have hBCpos : (0 : ℝ) < #(B - C) := by exact_mod_cast (hB.sub hC).card_pos
   have hnat : (#B : ℝ) * (#(A - C) : ℝ) ≤ (#(A - B) : ℝ) * (#(B - C) : ℝ) := by
-    exact_mod_cast card_mul_card_sub_le A B C
+    have h := Finset.ruzsa_triangle_inequality_sub_sub_sub A B C
+    rw [mul_comm #(A - C), card_sub_comm_aux C B] at h
+    exact_mod_cast h
   have hlog : Real.logb 2 ((#B : ℝ) * (#(A - C) : ℝ)) ≤
       Real.logb 2 ((#(A - B) : ℝ) * (#(B - C) : ℝ)) :=
     Real.logb_le_logb_of_le (by norm_num) (mul_pos hBpos hACpos) hnat
@@ -586,35 +545,11 @@ theorem combRuzsaDist_self_eq_zero_iff [AddGroup G] [DecidableEq G]
 
 end CombinatorialRuzsa
 
-/-! ### Part 3. Entropy Submodularity, Convolutions & Entropic Ruzsa Distance -/
+/-! ### Part 3. Collision Entropy, Difference Convolution & Translation Invariance -/
 
 section EntropyTools
 
-variable {α β γ : Type*}
-
-/-- **Strong subadditivity of discrete Shannon entropy** [CoverThomas2006]:
-for any joint distribution `ν` on `α × β × γ`,
-`H(X, Y, Z) + H(Y) ≤ H(X, Y) + H(Y, Z)`. -/
-theorem entropy_submodularity_triple [Finite α] [Finite β] [Finite γ] (ν : PMF (α × β × γ)) :
-    entropy ν + entropy (ν.map fun ⟨_, y, _⟩ => y) ≤
-      entropy (ν.map fun ⟨x, y, _⟩ => (x, y)) + entropy (ν.map fun ⟨_, y, z⟩ => (y, z)) := by
-  let joint : PMF ((α × β) × γ) := ν.map (Equiv.prodAssoc α β γ).symm
-  have hcond := conditionalEntropy_map_fst_ge joint Prod.snd
-  have hjoint : entropy joint = entropy ν :=
-    entropy_map_of_injective ν (Equiv.prodAssoc α β γ).symm.injective
-  have hfst : joint.map Prod.fst = ν.map fun ⟨x, y, _⟩ => (x, y) := by
-    rw [PMF.map_comp]
-    rfl
-  have hobs : joint.map (fun ⟨⟨_, y⟩, z⟩ => (y, z)) = ν.map fun ⟨_, y, z⟩ => (y, z) := by
-    rw [PMF.map_comp]
-    rfl
-  have hobs_fst :
-      (joint.map fun ⟨⟨_, y⟩, z⟩ => (y, z)).map Prod.fst = ν.map fun ⟨_, y, _⟩ => y := by
-    rw [hobs, PMF.map_comp]
-    rfl
-  simp only [conditionalEntropy, hjoint, hfst, hobs_fst] at hcond
-  rw [hobs] at hcond
-  linarith
+variable {α : Type*}
 
 /-- **Collision-entropy (Rényi-2) lower bound on Shannon entropy**:
 `-log₂(collisionProbability p) ≤ entropy p` for every discrete distribution on a finite type. -/
@@ -669,60 +604,16 @@ variable {G : Type*}
 noncomputable def convSub [Sub G] (μ ν : PMF G) : PMF G :=
   μ.bind fun x => ν.map fun y => x - y
 
-/-- Independent sum convolution `X + Y` of two discrete distributions on `G`. -/
-noncomputable def convAdd [Add G] (μ ν : PMF G) : PMF G :=
-  μ.bind fun x => ν.map fun y => x + y
-
 /-- Pointwise mass formula for independent difference convolution. -/
 theorem convSub_apply [Sub G] [DecidableEq G] (μ ν : PMF G) (z : G) :
     convSub μ ν z = ∑' x : G, μ x * ∑' y : G, if z = x - y then ν y else 0 := by
   simp only [convSub, PMF.bind_apply, PMF.map_apply]
   exact tsum_congr fun x => congrArg _ (tsum_congr fun y => by split_ifs <;> rfl)
 
-/-- Pointwise mass formula for independent sum convolution. -/
-theorem convAdd_apply [Add G] [DecidableEq G] (μ ν : PMF G) (z : G) :
-    convAdd μ ν z = ∑' x : G, μ x * ∑' y : G, if z = x + y then ν y else 0 := by
-  simp only [convAdd, PMF.bind_apply, PMF.map_apply]
-  exact tsum_congr fun x => congrArg _ (tsum_congr fun y => by split_ifs <;> rfl)
-
 /-- `convSub μ ν` equals pushing the independent product distribution forward along subtraction. -/
 theorem convSub_eq_map_prod [Sub G] (μ ν : PMF G) :
     convSub μ ν = (μ.bind fun x => ν.map (x, ·)).map fun p => p.1 - p.2 := by
   simp only [convSub, PMF.map_bind, PMF.map_comp, Function.comp_def]
-
-/-- Commutativity of independent sum convolution on an abelian monoid. -/
-theorem convAdd_comm [AddCommMonoid G] (μ ν : PMF G) :
-    convAdd μ ν = convAdd ν μ := by
-  classical
-  ext z
-  simp only [convAdd_apply]
-  have hswap : ∀ (p q : PMF G),
-      (∑' x : G, p x * ∑' y : G, if z = x + y then q y else 0) =
-        ∑' x : G, ∑' y : G, if z = x + y then p x * q y else 0 := by
-    intro p q
-    refine tsum_congr fun x => ?_
-    rw [← ENNReal.tsum_mul_left]
-    refine tsum_congr fun y => ?_
-    split_ifs <;> simp
-  rw [hswap μ ν, hswap ν μ, tsum_comm]
-  refine tsum_congr fun y => tsum_congr fun x => ?_
-  rw [add_comm x y, mul_comm (μ x)]
-
-/-- Difference convolution as sum convolution with the negated right distribution. -/
-theorem convSub_eq_convAdd_neg [AddGroup G] (μ ν : PMF G) :
-    convSub μ ν = convAdd μ (ν.map Neg.neg) := by
-  simp only [convSub, convAdd, PMF.map_comp, Function.comp_def, sub_eq_add_neg]
-
-/-- Left point-mass difference convolution shifts by `a - ·`. -/
-@[simp] theorem convSub_pure_left [Sub G] (a : G) (ν : PMF G) :
-    convSub (PMF.pure a) ν = ν.map (a - ·) := by
-  simp [convSub]
-
-/-- Right point-mass difference convolution shifts by `· - b`. -/
-@[simp] theorem convSub_pure_right [Sub G] (μ : PMF G) (b : G) :
-    convSub μ (PMF.pure b) = μ.map (· - b) := by
-  simp only [convSub, PMF.pure_map]
-  rfl
 
 /-- Support characterization of independent difference convolution. -/
 theorem mem_support_convSub_iff [Sub G] (μ ν : PMF G) (z : G) :
@@ -786,100 +677,10 @@ theorem support_convSub_uniformOfFinset [Sub G] [DecidableEq G] {A B : Finset G}
   rw [mem_support_convSub_iff, Finset.mem_coe, Finset.mem_sub]
   simp only [mem_support_uniformOfFinset_iff]
 
-/-- **Entropic Ruzsa distance** between two independent finite group-valued distributions, in bits:
-`d[X; Y] = H(X - Y) - (H(X) + H(Y)) / 2`. -/
-noncomputable def entropicRuzsaDist [Sub G] [Finite G] (μ ν : PMF G) : ℝ :=
-  entropy (convSub μ ν) - (entropy μ + entropy ν) / 2
-
-/-- Definitional unfolding of `entropicRuzsaDist`. -/
-theorem entropicRuzsaDist_eq [Sub G] [Finite G] (μ ν : PMF G) :
-    entropicRuzsaDist μ ν = entropy (convSub μ ν) - (entropy μ + entropy ν) / 2 := by
-  rfl
-
-private lemma convSub_neg [AddGroup G] (μ ν : PMF G) :
-    (convSub μ ν).map Neg.neg = convSub ν μ := by
-  classical
-  ext z
-  simp only [PMF.map_apply, convSub_apply]
-  have h1 : (∑' w : G, if z = -w then ∑' x : G, μ x * ∑' y : G, if w = x - y then ν y else 0
-      else 0) =
-      ∑' x : G, μ x * ∑' y : G, if -z = x - y then ν y else 0 := by
-    rw [tsum_eq_single (-z)]
-    · simp
-    · intro w hw
-      rw [ite_eq_right_iff]
-      intro hzw
-      exact False.elim (hw (by rw [hzw, neg_neg]))
-  rw [h1]
-  have hpull : ∀ (p q : PMF G) (t : G),
-      (∑' x : G, p x * ∑' y : G, if t = x - y then q y else 0) =
-        ∑' x : G, ∑' y : G, if t = x - y then p x * q y else 0 := by
-    intro p q t
-    refine tsum_congr fun x => ?_
-    rw [← ENNReal.tsum_mul_left]
-    refine tsum_congr fun y => ?_
-    split_ifs <;> simp
-  rw [hpull μ ν (-z), hpull ν μ z, tsum_comm]
-  refine tsum_congr fun y => tsum_congr fun x => ?_
-  have hiff : -z = x - y ↔ z = y - x := by
-    constructor <;> intro h
-    · rw [← neg_neg z, h, neg_sub]
-    · rw [h, neg_sub]
-  by_cases h : z = y - x
-  · simp [h, mul_comm]
-  · simp [h, mt hiff.mp h]
-
-/-- Symmetry of entropic Ruzsa distance over any finite additive group:
-`d[X; Y] = d[Y; X]`. -/
-theorem entropicRuzsaDist_comm [AddGroup G] [Finite G] (μ ν : PMF G) :
-    entropicRuzsaDist μ ν = entropicRuzsaDist ν μ := by
-  have hH : entropy (convSub μ ν) = entropy (convSub ν μ) := by
-    rw [← convSub_neg μ ν, entropy_map_of_injective _ neg_injective]
-  rw [entropicRuzsaDist, entropicRuzsaDist, hH, add_comm (entropy μ)]
-
-/-- Independent subtraction cannot lower the entropy of the left operand:
-`H(X) ≤ H(X - Y)`. -/
-theorem entropy_le_entropy_convSub_left [AddGroup G] [Finite G] (μ ν : PMF G) :
-    entropy μ ≤ entropy (convSub μ ν) := by
-  let joint : PMF (G × G) := μ.bind fun x => ν.map (x, ·)
-  have hprod : entropy joint = entropy μ + entropy ν := entropy_prod μ ν
-  have hinj : Function.Injective (fun p : G × G => (p.2, p.1 - p.2)) := by
-    intro ⟨x₁, y₁⟩ ⟨x₂, y₂⟩ h
-    simp only [Prod.mk.injEq] at h
-    rcases h with ⟨rfl, hsub⟩
-    exact Prod.ext (sub_left_inj.mp hsub) rfl
-  have hmap_ent : entropy (joint.map fun p => (p.2, p.1 - p.2)) = entropy μ + entropy ν := by
-    rw [entropy_map_of_injective joint hinj, hprod]
-  have hsubadd := entropy_le_entropy_map_fst_add_entropy_map_snd
-    (joint.map fun p => (p.2, p.1 - p.2))
-  have hfst : (joint.map fun p => (p.2, p.1 - p.2)).map Prod.fst = ν :=
-    (Probability.PMF.map_map_eq_map joint fun _ => rfl).trans
-      (Probability.PMF.map_snd_bind_pair_const μ ν)
-  have hsnd : (joint.map fun p => (p.2, p.1 - p.2)).map Prod.snd = convSub μ ν := by
-    rw [convSub_eq_map_prod, PMF.map_comp]
-    rfl
-  rw [hmap_ent, hfst, hsnd] at hsubadd
-  linarith
-
-/-- Independent subtraction cannot lower the entropy of the right operand:
-`H(Y) ≤ H(X - Y)`. -/
-theorem entropy_le_entropy_convSub_right [AddGroup G] [Finite G] (μ ν : PMF G) :
-    entropy ν ≤ entropy (convSub μ ν) := by
-  have hH : entropy (convSub μ ν) = entropy (convSub ν μ) := by
-    rw [← convSub_neg μ ν, entropy_map_of_injective _ neg_injective]
-  rw [hH]
-  exact entropy_le_entropy_convSub_left ν μ
-
-/-- Nonnegativity of entropic Ruzsa distance: `0 ≤ d[X; Y]`. -/
-theorem entropicRuzsaDist_nonneg [AddGroup G] [Finite G] (μ ν : PMF G) :
-    0 ≤ entropicRuzsaDist μ ν := by
-  rw [entropicRuzsaDist]
-  linarith [entropy_le_entropy_convSub_left μ ν, entropy_le_entropy_convSub_right μ ν]
-
 /-- Translation invariance of entropic Ruzsa distance under deterministic left shifts in any
 finite additive group: `d[c + X; d + Y] = d[X; Y]`. -/
-theorem entropicRuzsaDist_translate [AddGroup G] [Finite G] (μ ν : PMF G) (c d : G) :
-    entropicRuzsaDist (μ.map (c + ·)) (ν.map (d + ·)) = entropicRuzsaDist μ ν := by
+theorem ruzsaDist_translate [AddGroup G] [Finite G] (μ ν : PMF G) (c d : G) :
+    ruzsaDist (μ.map (c + ·)) (ν.map (d + ·)) = ruzsaDist μ ν := by
   have hconv : convSub (μ.map (c + ·)) (ν.map (d + ·)) =
       (convSub μ ν).map fun w => c + w - d := by
     simp only [convSub, PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def]
@@ -887,104 +688,10 @@ theorem entropicRuzsaDist_translate [AddGroup G] [Finite G] (μ ν : PMF G) (c d
     simp only [sub_eq_add_neg, neg_add_rev, add_assoc]
   have hinj : Function.Injective (fun w : G => c + w - d) := fun w₁ w₂ h =>
     add_left_cancel (sub_left_inj.mp h)
-  rw [entropicRuzsaDist, entropicRuzsaDist, hconv,
+  rw [ruzsaDist, ruzsaDist, ← convSub_eq_map_prod, ← convSub_eq_map_prod, hconv,
     entropy_map_of_injective _ hinj,
     entropy_map_of_injective μ (add_right_injective c),
     entropy_map_of_injective ν (add_right_injective d)]
-
-/-- Entropic Ruzsa distance from a point mass on the left: `d[δ_a; Y] = H(Y) / 2`. -/
-@[simp] theorem entropicRuzsaDist_pure_left [AddGroup G] [Finite G] (a : G) (ν : PMF G) :
-    entropicRuzsaDist (PMF.pure a) ν = entropy ν / 2 := by
-  rw [entropicRuzsaDist, convSub_pure_left, entropy_pure, zero_add,
-    entropy_map_of_injective ν (fun y₁ y₂ h => sub_right_inj.mp h)]
-  ring
-
-/-- Entropic Ruzsa distance to a point mass on the right: `d[X; δ_b] = H(X) / 2`. -/
-@[simp] theorem entropicRuzsaDist_pure_right [AddGroup G] [Finite G] (μ : PMF G) (b : G) :
-    entropicRuzsaDist μ (PMF.pure b) = entropy μ / 2 := by
-  rw [entropicRuzsaDist_comm, entropicRuzsaDist_pure_left]
-
-/-- Entropic Ruzsa distance between two point masses vanishes. -/
-theorem entropicRuzsaDist_pure_pure [AddGroup G] [Finite G] (a b : G) :
-    entropicRuzsaDist (PMF.pure a) (PMF.pure b) = 0 := by
-  simp
-
-private lemma indepTriple_marginals [Sub G] (μ ν ρ : PMF G) :
-    let τ : PMF (G × G × G) := μ.bind fun x => (ν.bind fun y => ρ.map (y, ·)).map (x, ·)
-    (τ.map fun ⟨x, y, _⟩ => x - y) = convSub μ ν ∧
-      (τ.map fun ⟨_, y, z⟩ => y - z) = convSub ν ρ ∧
-      (τ.map fun ⟨x, _, z⟩ => x - z) = convSub μ ρ := by
-  intro τ
-  refine ⟨?_, ?_, ?_⟩
-  · simp only [τ, convSub, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    exact congrArg μ.bind (funext fun x => Probability.PMF.bind_map_const ν (fun _ => ρ) (x - ·))
-  · simp only [τ, convSub, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_const]
-  · simp only [τ, convSub, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_const]
-
-/-- Submodularity difference-entropy inequality for independent distributions `X ~ μ, Y ~ ν, Z ~ ρ`
-over any finite additive group (Tao 2010 / GGMT 2025):
-`H(X - Z) + H(Y) ≤ H(X - Y) + H(Y - Z)`. -/
-theorem entropy_convSub_add_entropy_le [AddGroup G] [Finite G] (μ ν ρ : PMF G) :
-    entropy (convSub μ ρ) + entropy ν ≤ entropy (convSub μ ν) + entropy (convSub ν ρ) := by
-  let τ : PMF (G × G × G) := μ.bind fun x => (ν.bind fun y => ρ.map (y, ·)).map (x, ·)
-  obtain ⟨hμν, hνρ, hμρ⟩ := indepTriple_marginals μ ν ρ
-  let ψ : G × G × G → G × G × G := fun ⟨x, y, z⟩ => (x - y, x - z, z)
-  have hψ_inj : Function.Injective ψ := by
-    intro ⟨x₁, y₁, z₁⟩ ⟨x₂, y₂, z₂⟩ h
-    simp only [ψ, Prod.mk.injEq] at h
-    rcases h with ⟨hxy, hxz, rfl⟩
-    have hx : x₁ = x₂ := sub_left_inj.mp hxz
-    subst hx
-    exact Prod.ext rfl (Prod.ext (sub_right_inj.mp hxy) rfl)
-  have hsub := entropy_submodularity_triple (τ.map ψ)
-  have hτ_ent : entropy (τ.map ψ) = entropy μ + entropy ν + entropy ρ := by
-    rw [entropy_map_of_injective τ hψ_inj, entropy_prod, entropy_prod]
-    ring
-  have hmid : (τ.map ψ).map (fun ⟨_, b, _⟩ => b) = convSub μ ρ := by
-    rw [PMF.map_comp]
-    exact hμρ
-  have hBC : entropy ((τ.map ψ).map fun ⟨_, b, c⟩ => (b, c)) = entropy μ + entropy ρ := by
-    have hmap : (τ.map ψ).map (fun ⟨_, b, c⟩ => (b, c)) =
-        (μ.bind fun x => ρ.map (x, ·)).map fun ⟨x, z⟩ => (x - z, z) := by
-      simp only [τ, ψ, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_const]
-    have hinj : Function.Injective (fun p : G × G => (p.1 - p.2, p.2)) := by
-      intro ⟨x₁, z₁⟩ ⟨x₂, z₂⟩ h
-      simp only [Prod.mk.injEq] at h
-      rcases h with ⟨hxz, rfl⟩
-      exact Prod.ext (sub_left_inj.mp hxz) rfl
-    rw [hmap, entropy_map_of_injective _ hinj, entropy_prod]
-  have hAB : entropy ((τ.map ψ).map fun ⟨a, b, _⟩ => (a, b)) ≤
-      entropy (convSub μ ν) + entropy (convSub ν ρ) := by
-    let e : G × G → G × G := fun ⟨u, v⟩ => (u, u + v)
-    have he_inj : Function.Injective e := by
-      intro ⟨u₁, v₁⟩ ⟨u₂, v₂⟩ h
-      simp only [e, Prod.mk.injEq] at h
-      rcases h with ⟨rfl, hv⟩
-      exact Prod.ext rfl (add_left_cancel hv)
-    have hAB_eq : (τ.map ψ).map (fun ⟨a, b, _⟩ => (a, b)) =
-        (τ.map fun ⟨x, y, z⟩ => (x - y, y - z)).map e := by
-      rw [PMF.map_comp, PMF.map_comp]
-      congr 1
-      funext ⟨x, y, z⟩
-      exact Prod.ext rfl (sub_add_sub_cancel x y z).symm
-    rw [hAB_eq, entropy_map_of_injective _ he_inj]
-    have hpair := entropy_le_entropy_map_fst_add_entropy_map_snd
-      (τ.map fun ⟨x, y, z⟩ => (x - y, y - z))
-    have hfst_eq : (τ.map fun ⟨x, y, z⟩ => (x - y, y - z)).map Prod.fst = convSub μ ν :=
-      (Probability.PMF.map_map_eq_map τ fun ⟨_, _, _⟩ => rfl).trans hμν
-    have hsnd_eq : (τ.map fun ⟨x, y, z⟩ => (x - y, y - z)).map Prod.snd = convSub ν ρ :=
-      (Probability.PMF.map_map_eq_map τ fun ⟨_, _, _⟩ => rfl).trans hνρ
-    rwa [hfst_eq, hsnd_eq] at hpair
-  rw [hτ_ent, hmid, hBC] at hsub
-  linarith
-
-/-- **Entropic Ruzsa triangle inequality** (Tao 2010, Lemma 3.2; GGMT 2025, Lemma 2.2):
-for any independent distributions `μ, ν, ρ` over a finite additive group,
-`d[X; Z] ≤ d[X; Y] + d[Y; Z]`. -/
-theorem entropicRuzsaDist_triangle [AddGroup G] [Finite G] (μ ν ρ : PMF G) :
-    entropicRuzsaDist μ ρ ≤ entropicRuzsaDist μ ν + entropicRuzsaDist ν ρ := by
-  rw [entropicRuzsaDist, entropicRuzsaDist, entropicRuzsaDist]
-  linarith [entropy_convSub_add_entropy_le μ ν ρ]
 
 end EntropicRuzsa
 
@@ -1014,40 +721,30 @@ theorem collisionProbability_convSub_uniformOfFinset [AddCommGroup G] [Decidable
 
 /-- **Entropic-to-combinatorial Ruzsa bridge**: for any nonempty finite subsets `A, B` of a
 finite additive group `G`, `d[U_A; U_B] ≤ d(A, B)`. -/
-theorem entropicRuzsaDist_uniformOfFinset_le_combRuzsaDist [AddGroup G] [DecidableEq G] [Finite G]
+theorem ruzsaDist_uniformOfFinset_le_combRuzsaDist [AddGroup G] [DecidableEq G] [Finite G]
     {A B : Finset G} (hA : A.Nonempty) (hB : B.Nonempty) :
-    entropicRuzsaDist (uniformOfFinset A hA) (uniformOfFinset B hB) ≤
+    ruzsaDist (uniformOfFinset A hA) (uniformOfFinset B hB) ≤
       combRuzsaDist A B := by
-  rw [entropicRuzsaDist, combRuzsaDist_eq_sub hA hB,
+  rw [ruzsaDist, ← convSub_eq_map_prod, combRuzsaDist_eq_sub hA hB,
     entropy_uniformOfFinset A hA, entropy_uniformOfFinset B hB]
   have hle : entropy (convSub (uniformOfFinset A hA) (uniformOfFinset B hB)) ≤
       Real.logb 2 (#(A - B) : ℝ) :=
     entropy_le_logb_card_of_support_subset _ (support_convSub_uniformOfFinset hA hB).subset
   linarith
 
-/-- Any finite subgroup `H` has zero entropic self-Ruzsa distance: `d[U_H; U_H] = 0`. -/
-theorem entropicRuzsaDist_uniformOfFinset_subgroup [AddGroup G] [Finite G]
-    (H : AddSubgroup G) {s : Finset G} (hs : (s : Set G) = (H : Set G)) (hne : s.Nonempty) :
-    entropicRuzsaDist (uniformOfFinset s hne) (uniformOfFinset s hne) = 0 := by
-  classical
-  exact le_antisymm
-    ((entropicRuzsaDist_uniformOfFinset_le_combRuzsaDist hne hne).trans_eq
-      (combRuzsaDist_subgroup H hs))
-    (entropicRuzsaDist_nonneg _ _)
-
 /-- **Additive-energy lower bound on entropic Ruzsa distance**:
 `log₂(|A| · |B| · √(|A| · |B|) / E[A, B]) ≤ d[U_A; U_B]`. -/
-theorem logb_addEnergy_le_entropicRuzsaDist_uniformOfFinset [AddCommGroup G] [DecidableEq G]
+theorem logb_addEnergy_le_ruzsaDist_uniformOfFinset [AddCommGroup G] [DecidableEq G]
     [Finite G] {A B : Finset G} (hA : A.Nonempty) (hB : B.Nonempty) :
     Real.logb 2 (((#A : ℝ) * (#B : ℝ) * Real.sqrt ((#A : ℝ) * (#B : ℝ))) / (E[A, B] : ℝ)) ≤
-      entropicRuzsaDist (uniformOfFinset A hA) (uniformOfFinset B hB) := by
+      ruzsaDist (uniformOfFinset A hA) (uniformOfFinset B hB) := by
   have hApos : (0 : ℝ) < #A := by exact_mod_cast hA.card_pos
   have hBpos : (0 : ℝ) < #B := by exact_mod_cast hB.card_pos
   have hEpos : (0 : ℝ) < E[A, B] := by exact_mod_cast Finset.addEnergy_pos hA hB
   have hcol := neg_logb_collisionProbability_le_entropy
     (convSub (uniformOfFinset A hA) (uniformOfFinset B hB))
   rw [collisionProbability_convSub_uniformOfFinset hA hB] at hcol
-  rw [entropicRuzsaDist, entropy_uniformOfFinset A hA, entropy_uniformOfFinset B hB]
+  rw [ruzsaDist, ← convSub_eq_map_prod, entropy_uniformOfFinset A hA, entropy_uniformOfFinset B hB]
   have hsqrt_pos : 0 < Real.sqrt ((#A : ℝ) * (#B : ℝ)) := Real.sqrt_pos.mpr (mul_pos hApos hBpos)
   have h1 : -Real.logb 2 ((E[A, B] : ℝ) / ((#A : ℝ) ^ 2 * (#B : ℝ) ^ 2)) =
       2 * Real.logb 2 (#A : ℝ) + 2 * Real.logb 2 (#B : ℝ) - Real.logb 2 (E[A, B] : ℝ) := by
@@ -1070,18 +767,18 @@ theorem logb_addEnergy_le_entropicRuzsaDist_uniformOfFinset [AddCommGroup G] [De
 
 /-- **Gowers `U²` lower bound on entropic self-Ruzsa distance**:
 `log₂((|A| / |G|)³ / ‖1_A‖_{U²}⁴) ≤ d[U_A; U_A]`, which together with
-`entropicRuzsaDist_uniformOfFinset_le_combRuzsaDist` sandwiches `d[U_A; U_A]` between the Gowers
+`ruzsaDist_uniformOfFinset_le_combRuzsaDist` sandwiches `d[U_A; U_A]` between the Gowers
 `U²` norm and combinatorial Ruzsa distance (with equality at all three points for subgroups). -/
-theorem logb_gowersNorm_two_le_entropicRuzsaDist [AddCommGroup G] [Fintype G]
+theorem logb_gowersNorm_two_le_ruzsaDist [AddCommGroup G] [Fintype G]
     {A : Finset G} (hA : A.Nonempty) :
     Real.logb 2 (((#A : ℝ) / (Fintype.card G : ℝ)) ^ 3 /
         gowersNorm 2 (Set.indicator (A : Set G) 1) ^ 4) ≤
-      entropicRuzsaDist (uniformOfFinset A hA) (uniformOfFinset A hA) := by
+      ruzsaDist (uniformOfFinset A hA) (uniformOfFinset A hA) := by
   classical
   have hApos : (0 : ℝ) < #A := by exact_mod_cast hA.card_pos
   have hGpos : (0 : ℝ) < Fintype.card G := by exact_mod_cast Fintype.card_pos (α := G)
   have hEpos : (0 : ℝ) < E[A, A] := by exact_mod_cast Finset.addEnergy_self_pos hA
-  have hbase := logb_addEnergy_le_entropicRuzsaDist_uniformOfFinset hA hA
+  have hbase := logb_addEnergy_le_ruzsaDist_uniformOfFinset hA hA
   have hsqrt : (#A : ℝ) * (#A : ℝ) * Real.sqrt ((#A : ℝ) * (#A : ℝ)) = (#A : ℝ) ^ 3 := by
     rw [Real.sqrt_mul_self hApos.le]
     ring

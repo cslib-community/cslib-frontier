@@ -572,40 +572,23 @@ theorem wordAcceptanceGame_wordGuessingProver_eq_inv_card
         (wordAcceptanceGame P enc i y (wordGuessingProver enc sampleChallenge wordSim) n) =
       (Fintype.card (C i) : ℝ≥0)⁻¹ := by
   classical
-  have hprob : (wordAcceptanceGame P enc i y
-      (wordGuessingProver enc sampleChallenge wordSim) n) true = (Fintype.card (C i) : ℝ≥0∞)⁻¹ := by
-    rw [wordAcceptanceGame_wordGuessingProver_eq P enc sampleChallenge wordSim i y]
-    have hbound : ∀ c₀ ∈ (ProbComp.eval (sampleChallenge i)).support,
-        ((ProbComp.eval (wordSim (i, enc.statement i y, enc.challenge i c₀))).bind fun w =>
-          (PMF.uniformOfFintype (C i)).bind fun c =>
-            PMF.pure (decide (AcceptsWord P enc i y w.1 c w.2))) true =
-          (Fintype.card (C i) : ℝ≥0∞)⁻¹ := by
-      intro c₀ hc₀
-      rw [hexact c₀ hc₀]
-      have hinner : ∀ w ∈ ((simulate i y c₀).map
-          (Prod.map (enc.commitment i) (enc.response i))).support,
-          ((PMF.uniformOfFintype (C i)).bind fun c =>
-            PMF.pure (decide (AcceptsWord P enc i y w.1 c w.2))) true =
-            (Fintype.card (C i) : ℝ≥0∞)⁻¹ := by
-        intro w hw
-        obtain ⟨⟨t, z⟩, htz, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hw
-        have hiff : ∀ c, AcceptsWord P enc i y (enc.commitment i t) c (enc.response i z) ↔
-            c₀ = c := fun c => by
-          constructor
-          · rintro ⟨t', z', ht', hz', hacc'⟩
-            rw [(enc.commitment i).injective ht', (enc.response i).injective hz'] at hacc'
-            exact ((huniq c₀ hc₀ (t, z) htz c).mp hacc').symm
-          · rintro rfl
-            exact ⟨t, z, rfl, rfl, (huniq c₀ hc₀ (t, z) htz c₀).mpr rfl⟩
-        simpa only [Prod.map, decide_eq_true_iff, hiff] using
-          Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true c₀
-      exact le_antisymm
-        (Probability.PMF.bind_apply_le_on_support _ fun w hw => (hinner w hw).le)
-        (Probability.PMF.le_bind_apply_on_support _ fun w hw => (hinner w hw).ge)
-    exact le_antisymm
-      (Probability.PMF.bind_apply_le_on_support _ fun c₀ hc₀ => (hbound c₀ hc₀).le)
-      (Probability.PMF.le_bind_apply_on_support _ fun c₀ hc₀ => (hbound c₀ hc₀).ge)
-  ennreal_to_nnreal [Game.succProbability] using hprob
+  rw [wordAcceptanceGame_wordGuessingProver_eq P enc sampleChallenge wordSim i y]
+  refine Game.succProbability_bind_eq_of_support _ fun c₀ hc₀ => ?_
+  rw [hexact c₀ hc₀]
+  refine Game.succProbability_bind_eq_of_support _ fun w hw => ?_
+  obtain ⟨⟨t, z⟩, htz, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hw
+  have hiff : ∀ c, AcceptsWord P enc i y (enc.commitment i t) c (enc.response i z) ↔
+      c₀ = c := fun c => by
+    constructor
+    · rintro ⟨t', z', ht', hz', hacc'⟩
+      rw [(enc.commitment i).injective ht', (enc.response i).injective hz'] at hacc'
+      exact ((huniq c₀ hc₀ (t, z) htz c).mp hacc').symm
+    · rintro rfl
+      exact ⟨t, z, rfl, rfl, (huniq c₀ hc₀ (t, z) htz c₀).mpr rfl⟩
+  rw [Game.succProbability_eq_iff_apply_true_eq,
+    ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast]
+  simpa only [Prod.map, decide_eq_true_iff, hiff] using
+    Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true c₀
 
 end Guessing
 

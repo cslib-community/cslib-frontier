@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingMid
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingFlags
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.UnifFinZMod
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
@@ -449,8 +449,7 @@ private theorem μPre_step_inl_p0 (F : DecodablePrimeOrderGroupFamily) (desc : F
     refine (μPre_bind_mid st _ (fun ps => PMF.pure ((none : Option (List Bool)),
       bhPreFinish F desc useRand ps))
       fun _ _ _ => by simp [bhPreHandle, hef, hi, closeEval_pure]; rfl).trans ?_
-    simp only [bhMidHandle, hi, ↓reduceIte, closeEval_bind, closeEval_pure, PMF.bind_bind,
-      PMF.pure_bind]
+    uc_norm [bhMidHandle, hi, ↓reduceIte]
     exact μPre_finish_step F desc useRand st hef hI
   | send w =>
     by_cases hc : (st.inner.pendingMsg.isNone && !st.inner.senderSent && F.isElem (desc, w)) = true
@@ -476,8 +475,7 @@ private theorem μPre_step_inl_p0 (F : DecodablePrimeOrderGroupFamily) (desc : F
     · refine (μPre_bind_mid st _ (fun ps => PMF.pure ((none : Option (List Bool)),
         bhPreFinish F desc useRand ps))
         fun _ _ _ => by simp [bhPreHandle, hef, hi, hc, closeEval_pure]; rfl).trans ?_
-      simp only [bhMidHandle, hi, hc, Bool.false_eq_true, ↓reduceIte, closeEval_bind,
-        closeEval_pure, PMF.bind_bind, PMF.pure_bind]
+      uc_norm [bhMidHandle, hi, hc, Bool.false_eq_true, ↓reduceIte]
       exact μPre_finish_step F desc useRand st hef hI
 
 private theorem μPre_step_inl_party (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
@@ -518,8 +516,7 @@ private theorem μPre_step_inl_party (F : DecodablePrimeOrderGroupFamily) (desc 
           · refine PMF.bind_congr_on_support _ _ _ fun s₂ hs₂ => ?_
             supp_cases hs₂ [bhRecvDerive, closeEval_bind, closeEval_pure]
             rfl
-      · simp only [hpb, Bool.false_eq_true, ↓reduceIte, closeEval_bind, closeEval_pure,
-          PMF.pure_bind]
+      · uc_norm [hpb, Bool.false_eq_true, ↓reduceIte]
         refine (μPre_bind_mid st _ (fun ps => PMF.pure (st.inner.delivered,
           { ps with mid := { st with inner := { st.inner with recvActive := true } } }))
           fun _ _ _ => by simp [bhPreHandle, hef, hi, hi0, hpb, closeEval_pure]; rfl).trans ?_
@@ -578,8 +575,7 @@ private theorem μPre_step_net (F : DecodablePrimeOrderGroupFamily) (desc : F.De
           exact μPre_bind_mid st _ _ fun _ _ _ => by
             dsimp only [bhPreHandle]
             simp only [hef, hc, hdw, hact, Bool.false_eq_true, ↓reduceIte, closeEval_pure]
-        · simp only [hact, Bool.false_eq_true, ↓reduceIte, closeEval_bind, closeEval_pure,
-            PMF.pure_bind]
+        · uc_norm [hact, Bool.false_eq_true, ↓reduceIte]
           refine (μPre_bind_mid st _ (fun ps => PMF.pure (.net .ack,
             { ps with mid := { st with inner := { st.inner with deliveredA := some w } } }))
             fun _ _ _ => by
@@ -600,9 +596,8 @@ private theorem μPre_step_corrupt (F : DecodablePrimeOrderGroupFamily) (desc : 
   cases hbt : st.bothHonestAtSend with
   | false =>
     dsimp only [μPre, PMF.map]
-    simp only [bhPreHandle, bhMidHandle, hef, hbt, Bool.not_false, Bool.not_true, Bool.false_or,
-      Bool.false_and, Bool.false_eq_true, ↓reduceIte, closeEval_pure, PMF.bind_bind,
-      PMF.pure_bind, Function.comp_apply, PMF.bind_const]
+    uc_norm [bhPreHandle, bhMidHandle, hef, hbt, Bool.not_false, Bool.not_true, Bool.false_or,
+      Bool.false_and, Bool.false_eq_true, ↓reduceIte, PMF.bind_const]
   | true =>
     rcases st with ⟨sIn, ec, bh⟩; dsimp only at hef hbt ⊢; subst hef; subst hbt
     let inner' := if i ∈ sIn.corrupted then sIn
@@ -626,12 +621,10 @@ theorem μPre_step (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc) (useRand
         (μPre (F.order desc) y.2).map fun ps => (y.1, ps) := by
   by_cases he : st.earlyCorrupt = true
   · dsimp only [μPre, PMF.map]
-    simp only [he, Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte, PMF.pure_bind,
-      bhPreHandle, closeEval_bind]
+    uc_norm [he, Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte, bhPreHandle]
     refine PMF.bind_congr_on_support _ _ _ fun y hy => ?_
     have he' := (bhMid_flags_keep F desc useRand q st y hy).1 he
-    simp only [he', Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte, PMF.pure_bind,
-      closeEval_pure, Function.comp_apply]
+    uc_norm [he', Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
   have hef : st.earlyCorrupt = false := Bool.eq_false_iff.mpr he
   obtain ⟨hbh0, _, _, _, hbh1⟩ := hI hef
   rcases q with (⟨i, u⟩ | _) | (⟨i, u⟩ | i | nq)

@@ -150,11 +150,8 @@ class Blob:
                         try:
                             written = 0
                             while written < count:
-                                wrote = os.pwrite(descriptor, view[written:count],
-                                                  offset + done + written)
-                                if wrote <= 0:
-                                    raise OSError("short write: pwrite wrote 0 bytes")
-                                written += wrote
+                                written += os.pwrite(descriptor, view[written:count],
+                                                     offset + done + written)
                         except OSError as error:
                             raise _WriteFailed(str(error)) from None
                         done += count
@@ -232,28 +229,9 @@ def members(blob: Blob, limits: dict[str, int]) -> dict[str, tuple[int, int, int
 
 def parts(size: int, workers: int) -> list[tuple[int, int]]:
     """Split `size` bytes into at most `workers` contiguous (offset, length) parts."""
-    if size < 0:
-        raise ValueError("size must be non-negative")
-    if workers < 1:
-        raise ValueError("workers must be at least 1")
-    if size == 0:
-        return []
     count = max(1, min(workers, size // MIN_PART_BYTES))
     step = -(-size // count)
     return [(offset, min(step, size - offset)) for offset in range(0, size, step)]
-
-
-def _crc32_fd(descriptor: int, size: int) -> int:
-    """Compute CRC-32 over the first `size` bytes of `descriptor`, looping short `pread`s."""
-    crc = 0
-    offset = 0
-    while offset < size:
-        chunk = os.pread(descriptor, min(CHUNK, size - offset), offset)
-        if not chunk:
-            raise OSError(f"unexpected EOF at byte {offset} of {size}")
-        crc = zlib.crc32(chunk, crc)
-        offset += len(chunk)
-    return crc
 
 
 def fetch(repository: str, artifact_id: int, destination: Path, limits: dict[str, int], *,
@@ -276,24 +254,20 @@ def fetch(repository: str, artifact_id: int, destination: Path, limits: dict[str
                 os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o644)
             os.ftruncate(descriptor, size)
             pieces = parts(size, workers)
-            if pieces:
-                with ThreadPoolExecutor(len(pieces)) as pool:
-                    try:
-                        # In order of completion, so that the first failure stops the other parts.
-                        for result in as_completed([
-                                pool.submit(blob.copy, first + offset, length, descriptor, offset)
-                                for offset, length in pieces]):
-                            result.result()
-                    finally:
-                        # Also on an interrupt: the pool waits for its threads, which stop here.
-                        blob.stop.set()
+            with ThreadPoolExecutor(len(pieces)) as pool:
+                try:
+                    # In order of completion, so that the first failure stops the other parts.
+                    for result in as_completed([
+                            pool.submit(blob.copy, first + offset, length, descriptor, offset)
+                            for offset, length in pieces]):
+                        result.result()
+                finally:
+                    # Also on an interrupt: the pool waits for its threads, which stop here.
+                    blob.stop.set()
             blob.stop.clear()
             if size <= check_crc:
-                try:
-                    actual_crc = _crc32_fd(descriptor, size)
-                except OSError as error:
-                    raise Unavailable(f"verifying {name} failed: {error}") from None
-                need(actual_crc == crc, f"{name} does not match its checksum")
+                need(zlib.crc32(os.pread(descriptor, size, 0)) == crc,
+                     f"{name} does not match its checksum")
         except (OSError, _WriteFailed) as error:
             raise Unavailable(f"writing {name} failed: {error}") from None
         finally:

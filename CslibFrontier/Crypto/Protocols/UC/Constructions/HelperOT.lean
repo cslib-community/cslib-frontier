@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer
 public import Mathlib.Algebra.Group.Defs
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Bind
@@ -95,9 +96,11 @@ producing no output).
   `Cslib.Crypto.Protocols.UC.HelperOT.realizes_helperOT_of_helperHonest`: zero-error UC
   emulation (`advantage = 0`) against the dummy adversary and against every call-bounded adversary
   with linear simulator overhead `X * 5 + 4`, whenever `(2 : Fin 3) ∉ C`.
-* `Cslib.Crypto.Protocols.UC.HelperOT.helperOT_not_realizes_corruptHelper`,
-  `Cslib.Crypto.Protocols.UC.HelperOT.not_realizes_helperOT`: impossibility (`advantage ≥ 1 / 2`)
-  when the helper is corrupted (`C = {2}`).
+* `Cslib.Crypto.Protocols.UC.HelperOT.corruptHelperEnv_isQueryBounded`,
+  `Cslib.Crypto.Protocols.UC.HelperOT.helperOT_not_realizes_corruptHelper`,
+  `Cslib.Crypto.Protocols.UC.HelperOT.not_realizes_helperOT`: `5`-call bound for
+  `corruptHelperEnv` and impossibility (`advantage ≥ 1 / 2`) when the helper is corrupted
+  (`C = {2}`).
 
 ## References
 
@@ -566,13 +569,10 @@ private theorem closeEval_real (C : Finset (Fin 3)) (κ : ℕ)
     · rw [closeEval_corruptRouter_inr_inl_mem C (helperOTProtocol M κ C) hi x s]
       have hstep : helperOTPartyStep C i x s = (none, s) := by
         fin_cases i <;> simp_all [helperOTPartyStep]
-      simp only [helperOTProtocol, StateT.run, hstep, Machine.closeEval_pure, PMF.pure_map,
-        realStep]
-      rfl
+      uc_norm [helperOTProtocol, StateT.run, hstep, realStep]
     · exact closeEval_corruptRouter_inr_inl_notMem C (helperOTProtocol M κ C) hi x s
   · rw [closeEval_corruptRouter_inr_inr C (helperOTProtocol M κ C) q s]
-    simp only [helperOTProtocol, StateT.run, Machine.closeEval_pure, PMF.pure_map, realStep]
-    rfl
+    uc_norm [helperOTProtocol, StateT.run, realStep]
 
 /-- One activation of the ideal execution of `fot M` against `helperOTSim M`: party inputs reach
 `fotInput` directly, and network queries run the simulator against `routedPure C fotInput fotBack`.
@@ -596,14 +596,13 @@ private theorem closeEval_ideal (C : Finset (Fin 3)) (κ : ℕ)
       idealStep C q (sS, sF) := by
   rcases q with ⟨i, x⟩ | q
   · erw [closeEval_execMachine_ideal_inl (fot M) (helperOTSim M) κ C i x (sS, sF)]
-    by_cases hi : i ∈ C <;> simp only [idealStep, fot, StateT.run, hi, ↓reduceIte, pmf_norm] <;> rfl
-  · refine (congrArg Machine.closeEval
-      (execMachine_handle_inr (fot M).toProtocol (helperOTSim M) κ C q (sS, sF))).trans ?_
+    by_cases hi : i ∈ C <;> uc_norm [idealStep, fot, StateT.run, hi, ↓reduceIte]
+  · erw [execMachine_handle_inr, Machine.closeEval_map, closeEval_runFrom_liftNet]
     have horacle : (fun q t => Machine.closeEval
         (((corruptRouter C ((fot M).toProtocol κ C)).handle (.inr q)).run t)) =
         fun q t => PMF.pure (routedPure C fotInput fotBack q t) :=
       funext fun q => funext fun t => congrArg Machine.closeEval (fot_corruptRouter_inr C κ q t)
-    rw [Machine.closeEval_map, closeEval_runFrom_liftNet, horacle]
+    rw [horacle]
     rfl
 
 end Steps
@@ -1233,29 +1232,33 @@ receiver `1` chooses `b : Bool`, and the corrupted helper then runs `corruptHelp
   let _ ← queryParty 1 (.choose b)
   liftNet (corruptHelperTail M)
 
-private theorem corruptHelperEnv_polyBounded (M : Type) [AddCommGroup M] (b : Bool) :
-    (corruptHelperEnv M b).PolyBounded 5 := fun _ _ => by
-  rw [Polynomial.eval_ofNat]
+/-- Distinguishing environment `corruptHelperEnv M b` makes at most `5` calls in total. -/
+theorem corruptHelperEnv_isQueryBounded (M : Type) [AddCommGroup M] (b : Bool)
+    (κ : ℕ) (z : List Bool) :
+    OracleComp.IsQueryBounded (corruptHelperEnv M b κ z) 5 := by
+  dsimp only [corruptHelperEnv, corruptHelperTail, queryParty, queryNet, liftNet,
+    ProbOracleComp.query]
   exact .liftBind _ _ 4 fun _ => .liftBind _ _ 3 fun _ =>
     Machine.isQueryBounded_liftRightProgram _ (.liftBind _ _ 2 fun _ =>
       .liftBind _ _ 1 fun _ => .liftBind _ _ 0 fun r => by
         rcases r with _ | (_ | _ | _ | ⟨_ | _⟩ | _) <;> exact .pure _ 0)
+
+private theorem corruptHelperEnv_polyBounded (M : Type) [AddCommGroup M] (b : Bool) :
+    (corruptHelperEnv M b).PolyBounded 5 := fun κ z => by
+  rw [Polynomial.eval_ofNat]
+  exact corruptHelperEnv_isQueryBounded M b κ z
 
 private theorem eval_exec_real_corruptHelperEnv (M : Type) [AddCommGroup M] [Fintype M]
     (b : Bool) (κ : ℕ) (z : List Bool) :
     (exec (helperOTProtocol M) (dummyAdversary 3 _ _) {2}
       (corruptHelperEnv M b) κ z).eval = PMF.pure b := by
   rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
-  dsimp only [corruptHelperEnv, corruptHelperTail, queryParty, queryNet, liftNet]
-  simp only [Machine.liftRightProgram_bind, Machine.liftRightProgram_query,
-    Machine.runFrom_bind, Machine.runFrom_query]
-  dsimp only [corruptRouter, routeNet, helperOTProtocol]
-  simp only [Finset.mem_singleton, Fin.reduceEq, ↓reduceIte, pmf_norm, StateT.run_map]
-  dsimp only [helperOTPartyStep, helperOTNetStep, HelperOTState.effectiveToken, StateT.run]
-  simp only [Finset.mem_singleton, Fin.reduceEq, Option.isNone_none, decide_true, decide_false,
-    ↓reduceIte, Bool.true_and, Bool.false_or, Bool.not_false, Bool.not_true, Bool.false_eq_true,
-    Bool.xor_false, map_pure, pure_bind]
-  erw [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+  uc_norm [corruptHelperEnv, corruptHelperTail, queryParty, queryNet, liftNet, corruptRouter,
+    routeNet, helperOTProtocol, Finset.mem_singleton, Fin.reduceEq, ↓reduceIte]
+  uc_norm [helperOTPartyStep, helperOTNetStep, HelperOTState.effectiveToken, StateT.run,
+    Finset.mem_singleton, Fin.reduceEq, Option.isNone_none, decide_true, decide_false, ↓reduceIte,
+    Bool.true_and, Bool.false_or, Bool.not_false, Bool.not_true, Bool.false_eq_true,
+    Bool.xor_false]
 
 /-- The routed network port of `fot` seen by a corrupted helper (`C = {2}`) once receiver `1` has
 chosen: it never depends on the choice bit. -/
@@ -1314,26 +1317,23 @@ private theorem eval_exec_ideal_corruptHelperEnv_eq (M : Type) [AddCommGroup M]
           ((S κ {2}).runFrom (corruptHelperTail M) sS) ⟨some ⟨0, 0⟩, false, false⟩)).map
           fun ((r, _), _) => r by
     rw [this false, this true]
+  have hfot : ∀ i x (s : OTState M),
+      (((fot M).toProtocol κ {2}).handle (.inl (i, x))).run s = pure (fotInput i x s) :=
+    fun _ _ _ => rfl
   intro b
   rw [exec, Machine.eval_run_eq_bind_closeEval, eval_init_ideal S]
-  erw [PMF.bind_map]
+  uc_norm
   refine congrArg _ (funext fun sS => ?_)
-  erw [Function.comp_apply, corruptHelperEnv, Machine.runFrom_bind, Machine.runFrom_query,
-    execMachine_handle_inl_of_notMem _ _ _ _ h0,
-    show (((fot M).toProtocol κ {2}).handle (.inl (0, .send ⟨0, 0⟩))).run {} =
-      pure (none, { senderMsgs := some ⟨0, 0⟩ }) from rfl,
-    map_pure, pure_bind, Machine.runFrom_bind, Machine.runFrom_query,
-    execMachine_handle_inl_of_notMem _ _ _ _ h1,
-    show (((fot M).toProtocol κ {2}).handle (.inl (1, .choose b))).run
-      { senderMsgs := some ⟨0, 0⟩ } =
-      pure (none, fotHelperEmbed b ⟨some ⟨0, 0⟩, false, false⟩) from rfl,
-    map_pure, pure_bind]
-  dsimp only
+  uc_norm [corruptHelperEnv, queryParty]
+  erw [execMachine_handle_inl_of_notMem _ _ _ _ h0, hfot]
+  uc_norm [fotInput, Option.isNone_none, ↓reduceIte]
+  erw [execMachine_handle_inl_of_notMem _ _ _ _ h1, hfot]
+  uc_norm [fotInput, Fin.reduceEq, Option.isNone_none, ↓reduceIte]
   erw [Machine.runFrom_comp (liftAdversary (S κ {2}))
     (corruptRouter {2} ((fot M).toProtocol κ {2})),
-    Machine.runFrom_liftRight_liftRightProgram, runFrom_fot_corruptHelper, Functor.map_map,
-    Machine.closeEval_map, PMF.map_comp]
-  rfl
+    Machine.runFrom_liftRight_liftRightProgram,
+    runFrom_fot_corruptHelper κ b _ ⟨some ⟨0, 0⟩, false, false⟩]
+  uc_norm
 
 /-- **Corrupted-helper impossibility (`C = {2}`):** against `C = {2}`, no simulator achieves
 distinguishing advantage `< 1 / 2` on `corruptHelperEnv`, because `HelperOT.fot M` hides `σ`

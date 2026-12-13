@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Analysis.InnerProductSpace.NearlyOrthogonal
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.BitString.SignWord
 import CslibFrontier.Foundations.Data.Code.HammingBound
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.GCongr
@@ -145,13 +146,11 @@ theorem card_filter_mul_two_mul_sq_le [Nonempty X] {ι A : Type*} [Fintype ι] [
   set L := ({m | (1 / 2 + ε) * Fintype.card X ≤ #{x | E m x = w x}} : Finset (ι → A))
   -- cover the list by balls of radius `r` around messages pairwise farther than `r` apart
   obtain ⟨C, hCL, hCr, hcov⟩ := exists_subset_pairwise_lt_hammingDist_forall_exists_le L r
-  have hLC : (#L : ℝ) ≤ #C * V := by
-    have hsub : L ⊆ C.biUnion fun m => {m' | hammingDist m m' ≤ r} := fun m' hm' => by
-      obtain ⟨m, hm, hmm'⟩ := hcov m' hm'
-      exact mem_biUnion.2 ⟨m, hm, mem_filter.2 ⟨mem_univ _, hmm'⟩⟩
-    calc (#L : ℝ) ≤ #(C.biUnion fun m => {m' | hammingDist m m' ≤ r}) := by
-          exact_mod_cast card_le_card hsub
-      _ ≤ ∑ m ∈ C, (#{m' | hammingDist m m' ≤ r} : ℝ) := by exact_mod_cast card_biUnion_le
+  have hLC : (#L : ℝ) ≤ #C * V :=
+    calc (#L : ℝ) ≤ ∑ m ∈ C, (#{m' | hammingDist m m' ≤ r} : ℝ) := by
+          exact_mod_cast card_le_sum_card fun m' hm' =>
+            let ⟨m, hm, hmm'⟩ := hcov m' hm'
+            ⟨m, hm, mem_filter.2 ⟨mem_univ _, hmm'⟩⟩
       _ ≤ ∑ _m ∈ C, V := sum_le_sum fun m _ => hball m
       _ = #C * V := by rw [sum_const, nsmul_eq_mul]
   -- the Johnson bound on the separated messages

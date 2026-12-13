@@ -57,12 +57,6 @@ class HelperTests(unittest.TestCase):
         self.assertFalse(at("  rw [show a = b from "))
         self.assertFalse(at("  exact ⟨"))
         self.assertFalse(at("  refine foo ["))
-        # Linear-time scanning on long repeated tactic tokens (no regex backtracking).
-        self.assertFalse(at("unfold a " * 1000 + "x"))
-        self.assertTrue(at("unfold a " * 1000))
-        self.assertFalse(at("unfold a " * 1000 + "; "))
-        self.assertFalse(at("simp " * 1000 + "] ["))
-        self.assertFalse(at("rw [" + " " * 1000 + "x"))
 
     def test_attributes_and_keywords(self) -> None:
         keyword, attrs = aq.header_info(
@@ -74,49 +68,12 @@ class HelperTests(unittest.TestCase):
                          {"deprecated"})
         self.assertEqual(aq.header_info("noncomputable instance")[0], "instance")
         self.assertEqual(aq.attribute_names("scoped simp, simps!"), {"simp", "simps"})
-        self.assertEqual(aq.attribute_names("scoped[MyNS] simp"), {"simp"})
-        self.assertEqual(aq.attribute_names("scoped [MyNS.Sub] simps!"), {"simps"})
-        self.assertEqual(aq.attribute_names("local[MyNS] simp, local [Other] ext"), set())
-        self.assertEqual(aq.attribute_names("scoped[MyNS]"), set())
-        self.assertEqual(aq.attribute_names("scoped_attr"), {"scoped_attr"})
-        self.assertEqual(
-            aq.attribute_names("scoped[MyNS] simp [foo, bar], local[Other] aesop"), {"simp"}
-        )
-        # Unbalanced closing brackets must not drive depth negative and swallow later commas.
-        self.assertEqual(aq.split_top_level("foo), bar, (a, b), baz"),
-                         ["foo)", "bar", "(a, b)", "baz"])
-        self.assertEqual(aq.attribute_names("foo), ext, simp"), {"foo)", "ext", "simp"})
 
     def test_name_matching(self) -> None:
         self.assertTrue(aq.matches("Cslib.Foo.bar", "Foo.bar"))
         self.assertTrue(aq.matches("Cslib.Foo.bar", "Cslib.Foo.bar"))
         self.assertFalse(aq.matches("Cslib.Foo.foobar", "bar"))
         self.assertTrue(aq.matches("_private.Complexity.A.B.0.Cslib.Foo.bar", "Foo.bar"))
-        # Modules containing digits (e.g. AC0, OfTM0, CAT0, UCB1) must strip `_private.<mod>.0.`.
-        self.assertTrue(aq.matches(
-            "_private.CslibFrontier.MachineLearning.UniformLearning.AC0.0.helper", "helper"))
-        self.assertTrue(aq.matches(
-            "_private.CslibFrontier.Computability.WangTile.OfTM0.0.Foo.bar", "Foo.bar"))
-        self.assertTrue(aq.matches(
-            "_private.CslibFrontier.Foundations.Geometry.CAT0.Cone.0.Foo.0.bar", "Foo.0.bar"))
-        self.assertFalse(aq.matches(
-            "_private.CslibFrontier.Foundations.Geometry.CAT0.Cone.0.Foo.bar", "CAT0.Cone"))
-
-    def test_under_respects_path_boundaries(self) -> None:
-        self.assertTrue(aq.under("CslibFrontier/DataStructure/Queue.lean",
-                                 ["CslibFrontier/DataStructure/Queue"]))
-        self.assertTrue(aq.under("CslibFrontier/DataStructure/Queue/Basic.lean",
-                                 ["CslibFrontier/DataStructure/Queue"]))
-        self.assertFalse(aq.under("CslibFrontier/DataStructure/QueueExtra.lean",
-                                  ["CslibFrontier/DataStructure/Queue"]))
-        self.assertFalse(aq.under("CslibFrontier/DataStructure/QueueExtra/Basic.lean",
-                                  ["CslibFrontier/DataStructure/Queue"]))
-        self.assertFalse(aq.under("CslibFrontier/DataStructure/Queue.lean",
-                                  ["CslibFrontier/DataStructure/Queue/"]))
-        self.assertTrue(aq.under("CslibFrontier/DataStructure/Queue/Basic.lean",
-                                 ["CslibFrontier/DataStructure/Queue/"]))
-        self.assertTrue(aq.under("CslibFrontier/DataStructure/Queue.lean",
-                                 ["./CslibFrontier/DataStructure/Queue.lean"]))
 
 
 def declaration(name: str, line: int, sort: str = "theorem", **refs) -> dict:

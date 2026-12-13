@@ -34,46 +34,29 @@ open Cslib.Circuits.Boolean.Unbounded Cslib.Circuits.Frontier Cslib.Communicatio
 example (n : ℕ) (hn : 1 ≤ n) (b : Bool) :
     agreement {x | parity n x = true}
       {x | evalBit (constCircuit (n := n) (Signature.Hom.id Unbounded.signature) b) x = true} =
-      1 / 2 := by
-  have hev : evalBit (constCircuit (n := n) (Signature.Hom.id Unbounded.signature) b) =
-      fun _ => b := by
-    funext x
-    exact eval_constCircuit (φ := Signature.Hom.id Unbounded.signature) b x 0
-  rw [hev, agreement]
-  have hset : {x : BitString n | x ∈ {x | parity n x = true} ↔ x ∈ {x | b = true}} =
-      {x : BitString n | parity n x = b} := by
-    ext x
-    simp only [Set.mem_ofPred_eq]
-    cases parity n x <;> cases b <;> simp
-  rw [hset, Set.ncard_eq_toFinset_card', Set.toFinset_ofPred, parity,
-    card_filter_parityOn_eq ⟨⟨0, hn⟩, mem_univ _⟩ b, Fintype.card_fin,
-    Nat.card_eq_fintype_card, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-    Nat.cast_pow, Nat.cast_pow, Nat.cast_ofNat]
-  have hpow : (2 : ℝ) ^ n = (2 : ℝ) ^ (n - 1) * 2 := by
-    rw [← pow_succ, Nat.sub_add_cancel hn]
-  rw [hpow, ← div_div, div_self (pow_ne_zero (n - 1) two_ne_zero)]
-
-example (n : ℕ) (hn : 1 ≤ n) (b : Bool) :
+      1 / 2 ∧
     correlation {x | parity n x = true}
       {x | evalBit (constCircuit (n := n) (Signature.Hom.id Unbounded.signature) b) x = true} =
       0 := by
-  have hev : evalBit (constCircuit (n := n) (Signature.Hom.id Unbounded.signature) b) =
-      fun _ => b := by
-    funext x
-    exact eval_constCircuit (φ := Signature.Hom.id Unbounded.signature) b x 0
-  rw [correlation_eq_two_mul_agreement_sub_one, hev, agreement]
-  have hset : {x : BitString n | x ∈ {x | parity n x = true} ↔ x ∈ {x | b = true}} =
-      {x : BitString n | parity n x = b} := by
-    ext x
-    simp only [Set.mem_ofPred_eq]
-    cases parity n x <;> cases b <;> simp
-  rw [hset, Set.ncard_eq_toFinset_card', Set.toFinset_ofPred, parity,
-    card_filter_parityOn_eq ⟨⟨0, hn⟩, mem_univ _⟩ b, Fintype.card_fin,
-    Nat.card_eq_fintype_card, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-    Nat.cast_pow, Nat.cast_pow, Nat.cast_ofNat]
-  have hpow : (2 : ℝ) ^ n = (2 : ℝ) ^ (n - 1) * 2 := by
-    rw [← pow_succ, Nat.sub_add_cancel hn]
-  rw [hpow, ← div_div, div_self (pow_ne_zero (n - 1) two_ne_zero)]
+  have hag : agreement {x | parity n x = true}
+      {x | evalBit (constCircuit (n := n) (Signature.Hom.id Unbounded.signature) b) x = true} =
+      1 / 2 := by
+    have hev : evalBit (constCircuit (n := n) (Signature.Hom.id Unbounded.signature) b) =
+        fun _ => b := funext fun x =>
+      eval_constCircuit (φ := Signature.Hom.id Unbounded.signature) b x 0
+    rw [hev, agreement]
+    have hset : {x : BitString n | x ∈ {x | parity n x = true} ↔ x ∈ {x | b = true}} =
+        {x : BitString n | parity n x = b} := by
+      ext x; simp only [Set.mem_ofPred_eq]; cases parity n x <;> cases b <;> simp
+    rw [hset, Set.ncard_eq_toFinset_card', Set.toFinset_ofPred, parity,
+      card_filter_parityOn_eq ⟨⟨0, hn⟩, mem_univ _⟩ b, Fintype.card_fin,
+      Nat.card_eq_fintype_card, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+      Nat.cast_pow, Nat.cast_pow, Nat.cast_ofNat]
+    have hpow : (2 : ℝ) ^ n = (2 : ℝ) ^ (n - 1) * 2 := by
+      rw [← pow_succ, Nat.sub_add_cancel hn]
+    rw [hpow, ← div_div, div_self (pow_ne_zero (n - 1) two_ne_zero)]
+  refine ⟨hag, ?_⟩
+  rw [correlation_eq_two_mul_agreement_sub_one, hag]
   norm_num
 
 /-! ### Depth-0 dictator correlates with `majority 3` (sharp contrast with parity) -/

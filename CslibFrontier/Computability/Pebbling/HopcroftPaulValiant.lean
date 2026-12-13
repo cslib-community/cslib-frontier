@@ -11,13 +11,14 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Pebbling.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Set.Card
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Foundations.Relation.TopologicalOrder
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Convex.Deriv
-import Mathlib.Data.Fintype.Prod
 
 /-!
 # Hopcroft–Paul–Valiant universal `O_d(n / log₂ n)` black-pebbling upper bound
@@ -53,9 +54,9 @@ Paul–Tarjan–Celoni (1977) lower bound are outside this module's scope (track
 * `Cslib.Pebbling.blackPebblable_hopcroftPaulValiant_edges`: every vertex of a finite DAG with `m`
   edges and maximum in-degree `≤ d` is black-pebblable with `hpvEdgeBound (2 * d + 10) m` pebbles.
 * `Cslib.Pebbling.blackPebblingPrice_hopcroftPaulValiant`: for `1 ≤ d` and `2 ≤ n`, the black
-  pebbling price of every vertex is at most `d * (2 * d + 10) * n / log₂ n`.
+  pebbling price of every vertex is finite and satisfies `≤ d * (2 * d + 10) * n / log₂ n`.
 * `Cslib.Pebbling.blackPebblingPrice_hopcroftPaulValiant_fanInTwo`: specialization `d = 2` giving
-  `blackPebblingPrice G w ≤ 28 * n / log₂ n`.
+  finiteness and `≤ 28 * n / log₂ n`.
 
 ## References
 
@@ -112,33 +113,10 @@ private lemma hasDerivWithinAt_div_log {a x : ℝ} (ha : 1 < a) (hx : x ∈ inte
     rw [one_mul, mul_inv_cancel₀ hx0]
   exact (hsimp ▸ h).hasDerivWithinAt
 
-private lemma div_log_monoOn :
-    MonotoneOn (fun x : ℝ => x / Real.log x) (Set.Ici 4) := by
-  have hconv : Convex ℝ (Set.Ici (4 : ℝ)) := convex_Ici 4
-  have hlog_pos : ∀ x ∈ Set.Ici (4 : ℝ), 0 < Real.log x := fun x hx =>
-    Real.log_pos (by linarith [Set.mem_Ici.1 hx])
-  have hcont : ContinuousOn (fun x : ℝ => x / Real.log x) (Set.Ici 4) :=
-    continuousOn_id.div (Real.continuousOn_log.mono fun x hx => by
-      have := Set.mem_Ici.1 hx
-      simp only [Set.mem_compl_iff, Set.mem_singleton_iff]
-      linarith)
-      (fun x hx => (hlog_pos x hx).ne')
-  refine monotoneOn_of_hasDerivWithinAt_nonneg hconv hcont
-    (fun x hx => hasDerivWithinAt_div_log (by norm_num) hx) fun x hx => ?_
-  rw [interior_Ici] at hx
-  have hx4 : 4 < x := hx
-  have h1 : 1 < Real.log x := by
-    rw [Real.lt_log_iff_exp_lt (by linarith)]
-    exact Real.exp_one_lt_three.trans (by linarith)
-  exact div_nonneg (by linarith) (sq_nonneg _)
-
 private lemma div_logb_two_monoOn :
-    MonotoneOn (fun x : ℝ => x / Real.logb 2 x) (Set.Ici 4) := by
-  intro x hx y hy hxy
-  dsimp only
-  rw [div_log_eq_div_logb_mul, div_log_eq_div_logb_mul]
-  exact mul_le_mul_of_nonneg_left (div_log_monoOn hx hy hxy)
-    (Real.log_pos one_lt_two).le
+    MonotoneOn (fun x : ℝ => x / Real.logb 2 x) (Set.Ici 4) :=
+  (Real.div_logb_monoOn one_lt_two).mono fun _ hx =>
+    Real.exp_one_lt_three.le.trans (by linarith [Set.mem_Ici.1 hx])
 
 private lemma div_logb_two_concaveOn :
     ConcaveOn ℝ (Set.Ici 8) (fun x : ℝ => x / Real.logb 2 x) := by
@@ -175,12 +153,7 @@ private lemma div_logb_two_concaveOn :
     intro x hx
     rw [interior_Ici] at hx
     have hx8 : 8 < x := hx
-    have hlog8 : 2 < Real.log 8 := by
-      have h8 : Real.log 8 = 3 * Real.log 2 := by
-        rw [show (8 : ℝ) = (2 : ℝ) ^ 3 by norm_num, Real.log_pow]
-        norm_num
-      linarith [Real.log_two_gt_d9]
-    have hlogx : 2 < Real.log x := hlog8.trans (Real.log_lt_log (by norm_num) hx8)
+    have hlogx : 2 < Real.log x := by real_log [hx8, Real.log_two_gt_d9]
     have hnum : x⁻¹ * Real.log x * (2 - Real.log x) ≤ 0 :=
       mul_nonpos_of_nonneg_of_nonpos
         (mul_nonneg (inv_nonneg.2 (by linarith)) (by linarith)) (by linarith)
@@ -284,10 +257,7 @@ private lemma rpow_three_lt_of_eleven_le_logb {m : ℕ} (hL : 11 ≤ Real.logb 2
     exact pow_lt_pow_left₀ hLk hL0 (by norm_num)
   have h2k : ((k + 1 : ℕ) : ℝ) ^ 3 < (2 : ℝ) ^ k := by
     exact_mod_cast pow_three_lt_two_pow k hk11
-  have h2L : (2 : ℝ) ^ k ≤ (2 : ℝ) ^ L := by
-    rw [← Real.rpow_natCast]
-    exact Real.rpow_le_rpow_of_exponent_le (by norm_num) hkL
-  rw [Real.rpow_logb (by norm_num) (by norm_num) hm0] at h2L
+  have h2L : (2 : ℝ) ^ k ≤ (m : ℝ) := by real_log [L, Real.logb, hkL]
   linarith
 
 private lemma hpvEdgeBound_ge_succ_of_le_pow {c m : ℕ} (hc : 10 ≤ c) (hm : m ≤ 2 ^ (c - 1)) :
@@ -301,39 +271,22 @@ private lemma hpvEdgeBound_ge_succ_of_le_pow {c m : ℕ} (hc : 10 ≤ c) (hm : m
     have hlog_pos : 0 < Real.logb 2 m := Real.logb_pos one_lt_two hm1
     rw [le_div_iff₀ hlog_pos]
     by_cases hcm : c - 1 ≤ m
-    · have hlog_le : Real.logb 2 m ≤ ((c - 1 : ℕ) : ℝ) := by
-        rw [Real.logb_le_iff_le_rpow one_lt_two (by linarith)]
-        rw [Real.rpow_natCast]
-        exact_mod_cast hm
-      have hc1 : ((c - 1 : ℕ) : ℝ) = (c : ℝ) - 1 := by
-        rw [Nat.cast_sub (by omega), Nat.cast_one]
-      rw [hc1] at hlog_le
-      have hcm_r : (c : ℝ) - 1 ≤ m := by
-        rw [← hc1]
-        exact_mod_cast hcm
+    · have hlog_le : Real.logb 2 m ≤ (c : ℝ) - 1 := by
+        real_log [Real.logb, show (m : ℝ) ≤ (2 : ℝ) ^ (c - 1) by exact_mod_cast hm,
+          show ((c - 1 : ℕ) : ℝ) = (c : ℝ) - 1 by rw [Nat.cast_sub (by omega), Nat.cast_one]]
+      have hcm_r : (c : ℝ) - 1 ≤ m := by cast_linarith [show c ≤ m + 1 by omega]
       cast_nlinarith
     · have hm_lt : m < c - 1 := Nat.not_le.1 hcm
       have hsq : m ^ 2 < 2 ^ (c - 1) :=
         (Nat.pow_lt_pow_left hm_lt (by norm_num)).trans_le (Nat.sq_le_two_pow (by omega))
       have hlog_lt : 2 * Real.logb 2 m < (c : ℝ) := by
-        have hm0 : (0 : ℝ) < m := by linarith
-        have h1 : Real.logb 2 ((m : ℝ) ^ 2) < ((c - 1 : ℕ) : ℝ) := by
-          rw [Real.logb_lt_iff_lt_rpow one_lt_two (by positivity)]
-          rw [Real.rpow_natCast]
-          exact_mod_cast hsq
-        rw [Real.logb_pow] at h1
-        have hsub : c - 1 ≤ c := Nat.sub_le c 1
-        cast_linarith
+        real_log [Real.logb, show (m : ℝ) ^ 2 < (2 : ℝ) ^ (c - 1) by exact_mod_cast hsq,
+          show ((c - 1 : ℕ) : ℝ) ≤ c by exact_mod_cast Nat.sub_le c 1]
       cast_nlinarith
 
 private lemma eleven_lt_logb_two {m : ℕ} (hm : 2048 < m) :
     11 < Real.logb 2 m := by
-  have h11 : Real.logb 2 (2048 : ℝ) = 11 := by
-    rw [show (2048 : ℝ) = (2 : ℝ) ^ (11 : ℕ) by norm_num, Real.logb_pow,
-      Real.logb_self_eq_one one_lt_two]
-    norm_num
-  rw [← h11]
-  exact Real.logb_lt_logb one_lt_two (by norm_num) (by exact_mod_cast hm)
+  real_log [Real.logb, show (2048 : ℝ) < m by exact_mod_cast hm]
 
 private lemma lt_2048_of_pow_lt {d m : ℕ} (hd : 1 ≤ d) (hm : 2 ^ (2 * d + 9) < m) :
     2048 < m := by
@@ -366,10 +319,7 @@ private lemma hpvEdgeBound_half_le {c m k : ℕ} (hc : 12 ≤ c) (hm : 2048 < m)
     rw [Real.logb_div (by cast_linarith) (by norm_num), Real.logb_self_eq_one one_lt_two]
   have hL_gt11 : 11 < Real.logb 2 m := eleven_lt_logb_two hm
   have hm2_mono : (1024 : ℝ) / 10 ≤ ((m : ℝ) / 2) / (Real.logb 2 m - 1) := by
-    have h1024 : (1024 : ℝ) / Real.logb 2 1024 = 1024 / 10 := by
-      rw [show (1024 : ℝ) = (2 : ℝ) ^ (10 : ℕ) by norm_num, Real.logb_pow,
-        Real.logb_self_eq_one one_lt_two]
-      norm_num
+    have h1024 : Real.logb 2 1024 = 10 := by real_log [Real.logb]
     rw [← h1024, ← hlog2]
     exact div_logb_two_monoOn (Set.mem_Ici.2 (by norm_num))
       (Set.mem_Ici.2 (by linarith)) hm2_ge
@@ -486,10 +436,7 @@ private lemma hpvEdgeBound_step_case2a {d m m₁ m₂ u : ℕ} (hd : 1 ≤ d)
   refine Nat.le_floor ?_
   set L : ℝ := Real.logb 2 m
   have hL_gt_c1 : ((2 * d + 9 : ℕ) : ℝ) < L := by
-    have hpow : Real.logb 2 ((2 ^ (2 * d + 9) : ℕ) : ℝ) = ((2 * d + 9 : ℕ) : ℝ) := by
-      rw [Nat.cast_pow, Nat.cast_ofNat, Real.logb_pow, Real.logb_self_eq_one one_lt_two, mul_one]
-    rw [← hpow]
-    exact Real.logb_lt_logb one_lt_two (by positivity) (by exact_mod_cast hm)
+    real_log [L, Real.logb, show (2 : ℝ) ^ (2 * d + 9) < m by exact_mod_cast hm]
   have hL11 : 11 < L := eleven_lt_logb_two hm2048
   have hL0 : 0 < L := by linarith
   have hu_gt : 2 * (m : ℝ) / L < u :=
@@ -563,10 +510,7 @@ private lemma hpvEdgeBound_step_case2b {d m m₁ m₂ : ℕ} (hd : 1 ≤ d)
       linarith
   have hm_r : (2048 : ℝ) < m := by exact_mod_cast hm2048
   have hmL_ge : (2048 / 11 : ℝ) ≤ (m : ℝ) / L := by
-    have h2048 : (2048 : ℝ) / Real.logb 2 2048 = 2048 / 11 := by
-      rw [show (2048 : ℝ) = (2 : ℝ) ^ (11 : ℕ) by norm_num, Real.logb_pow,
-        Real.logb_self_eq_one one_lt_two]
-      norm_num
+    have h2048 : Real.logb 2 2048 = 11 := by real_log [Real.logb]
     rw [← h2048]
     exact div_logb_two_monoOn (Set.mem_Ici.2 (by norm_num))
       (Set.mem_Ici.2 (by linarith)) hm_r.le
@@ -1166,26 +1110,27 @@ theorem blackPebblable_hopcroftPaulValiant_edges
   exact key _ G hG hd rfl w
 
 /-- **Hopcroft–Paul–Valiant theorem** ([HopcroftPaulValiant1977]): on any finite DAG `G` with
-`n ≥ 2` vertices and maximum in-degree at most `d ≥ 1`, every vertex `w` has no-sliding black
-pebbling price at most `d * (2 * d + 10) * n / log₂ n`. -/
+`n ≥ 2` vertices and maximum in-degree at most `d ≥ 1`, every vertex `w` has finite no-sliding
+black pebbling price at most `d * (2 * d + 10) * n / log₂ n`. -/
 theorem blackPebblingPrice_hopcroftPaulValiant
     {V : Type*} [Fintype V] [DecidableEq V] {G : Digraph V}
     (hG : WellFounded G.Adj) {d : ℕ} (hd1 : 1 ≤ d) (hd : ∀ v, {u | G.Adj u v}.ncard ≤ d)
     (hn : 2 ≤ Fintype.card V) (w : V) :
-    (blackPebblingPrice G w : ℝ) ≤
-      (d : ℝ) * (2 * (d : ℝ) + 10) * (Fintype.card V : ℝ) / Real.logb 2 (Fintype.card V) := by
+    blackPebblingPrice G w ≠ ⊤ ∧
+      ((blackPebblingPrice G w).toNat : ℝ) ≤
+        (d : ℝ) * (2 * (d : ℝ) + 10) * (Fintype.card V : ℝ) / Real.logb 2 (Fintype.card V) := by
   set n : ℕ := Fintype.card V
   set m : ℕ := {p : V × V | G.Adj p.1 p.2}.ncard
+  have hle_n : blackPebblingPrice G w ≤ n := blackPebblingPrice_le_fintypeCard hG w
+  refine ⟨ne_top_of_le_ne_top (ENat.natCast_ne_top n) hle_n, ?_⟩
   have hn_pos : (0 : ℝ) < n := by cast_linarith
   have hlogn_pos : 0 < Real.logb 2 n := Real.logb_pos one_lt_two (by cast_linarith)
   have h12 : (12 : ℝ) ≤ (d : ℝ) * (2 * (d : ℝ) + 10) := by cast_nlinarith
   by_cases hn4096 : n ≤ 4096
-  · have hprice : (blackPebblingPrice G w : ℝ) ≤ n := by
-      exact_mod_cast blackPebblingPrice_le_fintypeCard hG w
+  · have hprice : ((blackPebblingPrice G w).toNat : ℝ) ≤ n :=
+      Nat.cast_le.2 (ENat.toNat_le_of_le_natCast hle_n)
     have hlogn_le : Real.logb 2 n ≤ 12 := by
-      rw [Real.logb_le_iff_le_rpow one_lt_two hn_pos]
-      have h212 : (2 : ℝ) ^ (12 : ℝ) = 4096 := by norm_num
-      cast_linarith
+      real_log [Real.logb, show (n : ℝ) ≤ 4096 by exact_mod_cast hn4096]
     refine hprice.trans ?_
     rw [le_div_iff₀ hlogn_pos]
     calc
@@ -1193,19 +1138,15 @@ theorem blackPebblingPrice_hopcroftPaulValiant
       _ ≤ (d : ℝ) * (2 * (d : ℝ) + 10) * n := by nlinarith
   · have hn_gt : 4096 < n := Nat.not_le.1 hn4096
     have hm_le_dn : m ≤ d * n := ncard_edges_le_mul hd
-    have hprice_m : blackPebblingPrice G w ≤ hpvEdgeBound (2 * d + 10) m :=
-      blackPebblingPrice_le (blackPebblable_hopcroftPaulValiant_edges hG hd w)
-    have hprice_r : (blackPebblingPrice G w : ℝ) ≤ hpvEdgeBound (2 * d + 10) m := by
-      exact_mod_cast hprice_m
+    have hprice_r : ((blackPebblingPrice G w).toNat : ℝ) ≤ hpvEdgeBound (2 * d + 10) m :=
+      Nat.cast_le.2 <| ENat.toNat_le_of_le_natCast <|
+        blackPebblingPrice_le (blackPebblable_hopcroftPaulValiant_edges hG hd w)
     by_cases hm256 : m < 256
     · have hm1 : ((hpvEdgeBound (2 * d + 10) m : ℕ) : ℝ) ≤ 256 := by
         rw [hpvEdgeBound_of_lt hm256]
         exact_mod_cast hm256
       have h4096 : (4096 : ℝ) / 12 ≤ (n : ℝ) / Real.logb 2 n := by
-        have hlog4096 : Real.logb 2 4096 = 12 := by
-          rw [show (4096 : ℝ) = (2 : ℝ) ^ (12 : ℕ) by norm_num, Real.logb_pow,
-            Real.logb_self_eq_one one_lt_two]
-          norm_num
+        have hlog4096 : Real.logb 2 4096 = 12 := by real_log [Real.logb]
         rw [← hlog4096]
         exact div_logb_two_monoOn (Set.mem_Ici.2 (by norm_num))
           (Set.mem_Ici.2 (by cast_linarith)) (by exact_mod_cast hn_gt.le)
@@ -1241,14 +1182,15 @@ theorem blackPebblingPrice_hopcroftPaulValiant
       linarith
 
 /-- **Hopcroft–Paul–Valiant fan-in-2 bound** ([HopcroftPaulValiant1977]): every vertex of a finite
-DAG on `n ≥ 2` vertices with maximum in-degree at most `2` has no-sliding black pebbling price
-at most `28 * n / log₂ n`. -/
+DAG on `n ≥ 2` vertices with maximum in-degree at most `2` has finite no-sliding black pebbling
+price at most `28 * n / log₂ n`. -/
 theorem blackPebblingPrice_hopcroftPaulValiant_fanInTwo
     {V : Type*} [Fintype V] [DecidableEq V] {G : Digraph V}
     (hG : WellFounded G.Adj) (hd : ∀ v, {u | G.Adj u v}.ncard ≤ 2)
     (hn : 2 ≤ Fintype.card V) (w : V) :
-    (blackPebblingPrice G w : ℝ) ≤
-      28 * (Fintype.card V : ℝ) / Real.logb 2 (Fintype.card V) := by
+    blackPebblingPrice G w ≠ ⊤ ∧
+      ((blackPebblingPrice G w).toNat : ℝ) ≤
+        28 * (Fintype.card V : ℝ) / Real.logb 2 (Fintype.card V) := by
   have h := blackPebblingPrice_hopcroftPaulValiant hG (by omega) hd hn w
   norm_num at h ⊢
   exact h

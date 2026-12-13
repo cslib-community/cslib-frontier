@@ -11,10 +11,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Pigeonhole.Functional
 public import CslibFrontier.Logics.Propositional.Resolution.TreeLikePigeonhole
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+public import Mathlib.Data.ENat.Basic
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Data.List.Count
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -60,8 +61,8 @@ This module completes the tree-like resolution characterization of the weak pige
 
 ## Main definitions
 
-* `Cslib.Logic.PL.CNF.minTreeSize`: minimum number of nodes in a tree-like resolution refutation of
-  a CNF formula.
+* `Cslib.Logic.PL.CNF.minTreeSize`: minimum number of nodes (`ℕ∞`) in a tree-like resolution
+  refutation of a CNF formula (`⊤` if no refutation exists).
 
 ## Main results
 
@@ -729,58 +730,47 @@ end FunctionalPigeonholeBounds
 
 section TightAsymptotics
 
-/-- The minimum number of nodes in a tree-like resolution refutation of `φ` (`0` if `φ` has no
+/-- The minimum number of nodes in a tree-like resolution refutation of `φ` (`⊤` if `φ` has no
 refutation). -/
-noncomputable def minTreeSize {V : Type*} [DecidableEq V] (φ : CNF V) : ℕ :=
-  sInf { s : ℕ | ∃ d : φ.Derivation [], d.size = s }
+noncomputable def minTreeSize {V : Type*} [DecidableEq V] (φ : CNF V) : ℕ∞ :=
+  ⨅ d : φ.Derivation [], (d.size : ℕ∞)
 
 theorem minTreeSize_le_size {V : Type*} [DecidableEq V] {φ : CNF V} (d : φ.Derivation []) :
     minTreeSize φ ≤ d.size :=
-  Nat.sInf_le ⟨d, rfl⟩
+  iInf_le (fun d : φ.Derivation [] => (d.size : ℕ∞)) d
 
-theorem le_minTreeSize_of_forall {V : Type*} [DecidableEq V] {φ : CNF V} {b : ℕ}
-    (hne : Nonempty (φ.Derivation [])) (hb : ∀ d : φ.Derivation [], b ≤ d.size) :
-    b ≤ minTreeSize φ := by
-  obtain ⟨d⟩ := hne
-  exact le_csInf ⟨d.size, d, rfl⟩ (by rintro _ ⟨d', rfl⟩; exact hb d')
+theorem le_minTreeSize_of_forall {V : Type*} [DecidableEq V] {φ : CNF V} {b : ℕ∞}
+    (hb : ∀ d : φ.Derivation [], b ≤ d.size) :
+    b ≤ minTreeSize φ :=
+  le_iInf hb
+
+theorem minTreeSize_ne_top_iff {V : Type*} [DecidableEq V] {φ : CNF V} :
+    minTreeSize φ ≠ ⊤ ↔ Nonempty (φ.Derivation []) :=
+  ENat.iInf_natCast_ne_top
 
 theorem exists_derivation_size_eq_minTreeSize {V : Type*} [DecidableEq V] {φ : CNF V}
-    (hne : Nonempty (φ.Derivation [])) : ∃ d : φ.Derivation [], d.size = minTreeSize φ := by
-  obtain ⟨d⟩ := hne
-  exact Nat.sInf_mem (s := { s : ℕ | ∃ d : φ.Derivation [], d.size = s }) ⟨d.size, d, rfl⟩
+    (hne : Nonempty (φ.Derivation [])) : ∃ d : φ.Derivation [], (d.size : ℕ∞) = minTreeSize φ :=
+  ENat.exists_eq_iInf (fun d : φ.Derivation [] => (d.size : ℕ∞))
 
-private theorem minTreeSize_eq_zero_of_satisfiable {V : Type*} [DecidableEq V] {φ : CNF V}
-    (hsat : φ.Satisfiable) : minTreeSize φ = 0 := by
-  have hemp : { s : ℕ | ∃ d : φ.Derivation [], d.size = s } = ∅ := by
-    ext s
-    simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_exists]
-    rintro d -
-    obtain ⟨σ, hσ⟩ := hsat
-    have ⟨hmem, hev⟩ := d.findsFalsifiedClause_toDecisionTree σ
-    have htrue := (eval_eq_true_iff σ _).1 hσ _ hmem
-    rw [htrue] at hev
-    exact Bool.noConfusion hev
-  simp [minTreeSize, hemp]
+/-- `minTreeSize φ = ⊤` if and only if `φ` is satisfiable. -/
+theorem minTreeSize_eq_top_iff_satisfiable {V : Type*} [DecidableEq V] {φ : CNF V} :
+    minTreeSize φ = ⊤ ↔ φ.Satisfiable := by
+  rw [← not_ne_iff, minTreeSize_ne_top_iff, ← derives_iff_nonempty_derivation,
+    derives_nil_iff_not_satisfiable, not_not]
 
 /-- **Functionality clauses do not reduce tree-like resolution size**: for all `m, n : ℕ`, the
-minimum tree-like resolution refutation size of `FPHP^m_n` equals that of `PHP^m_n` exactly. -/
+minimum tree-like resolution refutation size (`ℕ∞`) of `FPHP^m_n` equals that of `PHP^m_n`
+exactly (both `⊤` when `m ≤ n`). -/
 theorem minTreeSize_functionalPigeonhole_eq (m n : ℕ) :
-    minTreeSize (functionalPigeonhole m n) = minTreeSize (pigeonhole m n) := by
-  by_cases hnm : n < m
-  · obtain ⟨d₀, -⟩ := Derivation.exists_size_le_pow_pigeonhole hnm
-    have hnePHP : Nonempty ((pigeonhole m n).Derivation []) := ⟨d₀⟩
-    have hneFPHP : Nonempty ((functionalPigeonhole m n).Derivation []) :=
-      ⟨d₀.liftSubset fun _ hc => mem_functionalPigeonhole_of_mem_pigeonhole hc⟩
-    apply le_antisymm
-    · obtain ⟨d, hd⟩ := exists_derivation_size_eq_minTreeSize hnePHP
-      have hle := minTreeSize_le_size
-        (d.liftSubset fun _ hc => mem_functionalPigeonhole_of_mem_pigeonhole hc)
-      rwa [Derivation.size_liftSubset, hd] at hle
-    · obtain ⟨d, hd⟩ := exists_derivation_size_eq_minTreeSize hneFPHP
-      obtain ⟨d', hsz, -⟩ := Derivation.exists_size_le_pigeonhole_of_functional d
-      exact (minTreeSize_le_size d').trans (hd ▸ hsz)
-  · rw [minTreeSize_eq_zero_of_satisfiable (satisfiable_functionalPigeonhole_iff.2 (by omega)),
-      minTreeSize_eq_zero_of_satisfiable (satisfiable_pigeonhole_iff.2 (by omega))]
+    minTreeSize (functionalPigeonhole m n) = minTreeSize (pigeonhole m n) :=
+  le_antisymm
+    (le_minTreeSize_of_forall fun d =>
+      (minTreeSize_le_size (d.liftSubset fun _ hc =>
+        mem_functionalPigeonhole_of_mem_pigeonhole hc)).trans_eq
+        (congrArg Nat.cast (Derivation.size_liftSubset ..)))
+    (le_minTreeSize_of_forall fun d =>
+      let ⟨d', hsz, _⟩ := Derivation.exists_size_le_pigeonhole_of_functional d
+      (minTreeSize_le_size d').trans (ENat.natCast_le_natCast.mpr hsz))
 
 private theorem two_pow_half_mul_log_le_pow_half (n : ℕ) :
     2 ^ ((n / 2) * Nat.log 2 (n / 2 + 1)) ≤ (n / 2 + 1) ^ (n / 2) := by
@@ -868,10 +858,9 @@ private theorem eventually_logb_lower_aux {ε : ℝ} (hε : 0 < ε) :
       exact mul_le_mul_of_nonneg_right hinv.le hn_pos.le
     linarith
   have hlog_base : (1 - ε' / 2) * Real.logb 2 (n : ℝ) ≤ Real.logb 2 ((n + 1 - h : ℕ) : ℝ) := by
-    have h1 : Real.logb 2 ((n : ℝ) / (K' : ℝ)) ≤ Real.logb 2 ((n + 1 - h : ℕ) : ℝ) :=
-      Real.logb_le_logb_of_le (by norm_num) (div_pos hn_pos hK'_real_pos) hbase_real
-    rw [Real.logb_div hn_pos.ne' hK'_real_pos.ne'] at h1
-    linarith
+    have hpos : (0 : ℝ) < ((n + 1 - h : ℕ) : ℝ) :=
+      (div_pos hn_pos hK'_real_pos).trans_le hbase_real
+    real_log [Real.logb, hlogK_le, hbase_real]
   have hpow_log : Real.logb 2 (((n + 1 - h) ^ h : ℕ) : ℝ) =
       (h : ℝ) * Real.logb 2 ((n + 1 - h : ℕ) : ℝ) := by
     rw [Nat.cast_pow, Real.logb_pow]
@@ -898,38 +887,18 @@ private theorem eventually_logb_upper_aux {ε : ℝ} (hε : 0 < ε) :
   have hM := eventually_logb_two_gt (max 1 (4 / ε))
   filter_upwards [hM, Filter.eventually_ge_atTop 2] with n hlogn hn
   have hn_pos : (0 : ℝ) < (n : ℝ) := by positivity
-  have hn1_pos : (0 : ℝ) < ((n + 1 : ℕ) : ℝ) := by positivity
   have h4_le : 4 ≤ ε * Real.logb 2 (n : ℝ) := by
     have hgt : 4 / ε < Real.logb 2 (n : ℝ) := lt_of_le_of_lt (le_max_right _ _) hlogn
     have hlt := (div_lt_iff₀ hε).1 hgt
     linarith
-  have h6_le : Real.logb 2 (6 : ℝ) ≤ 3 := by
-    have hle : (6 : ℝ) ≤ (2 : ℝ) ^ (3 : ℕ) := by norm_num
-    calc Real.logb 2 (6 : ℝ) ≤ Real.logb 2 ((2 : ℝ) ^ (3 : ℕ)) :=
-          Real.logb_le_logb_of_le (by norm_num) (by norm_num) hle
-      _ = 3 := by rw [Real.logb_pow, Real.logb_self_eq_one (by norm_num)]; ring
-  have hn1_le : ((n + 1 : ℕ) : ℝ) ≤ 2 * (n : ℝ) := by
-    have : n + 1 ≤ 2 * n := by omega
-    exact_mod_cast this
-  have hlog_n1 : Real.logb 2 ((n + 1 : ℕ) : ℝ) ≤ 1 + Real.logb 2 (n : ℝ) := by
-    calc Real.logb 2 ((n + 1 : ℕ) : ℝ) ≤ Real.logb 2 (2 * (n : ℝ)) :=
-          Real.logb_le_logb_of_le (by norm_num) hn1_pos hn1_le
-      _ = Real.logb 2 2 + Real.logb 2 (n : ℝ) := Real.logb_mul (by norm_num) hn_pos.ne'
-      _ = 1 + Real.logb 2 (n : ℝ) := by rw [Real.logb_self_eq_one (by norm_num)]
-  have hexpand : Real.logb 2 ((6 * (n + 1) ^ n : ℕ) : ℝ) =
-      Real.logb 2 (6 : ℝ) + (n : ℝ) * Real.logb 2 ((n + 1 : ℕ) : ℝ) := by
-    rw [Nat.cast_mul, Nat.cast_pow, Real.logb_mul (by norm_num) (pow_pos hn1_pos n).ne',
-      Real.logb_pow]
-    norm_cast
-  rw [hexpand]
-  have h1 : (n : ℝ) * Real.logb 2 ((n + 1 : ℕ) : ℝ) ≤ (n : ℝ) + (n : ℝ) * Real.logb 2 (n : ℝ) := by
-    nlinarith
+  have hn1_le : (n : ℝ) + 1 ≤ 2 * (n : ℝ) := by cast_linarith
+  have hupper : Real.logb 2 ((6 * (n + 1) ^ n : ℕ) : ℝ) ≤
+      3 + (n : ℝ) + (n : ℝ) * Real.logb 2 (n : ℝ) := by
+    have h6 : (6 : ℝ) ≤ (2 : ℝ) ^ 3 := by norm_num
+    push_cast
+    real_log [Real.logb, h6, hn1_le]
   have h2 : (3 : ℝ) + (n : ℝ) ≤ 4 * (n : ℝ) := by cast_linarith
-  have h3 : 4 * (n : ℝ) ≤ ε * ((n : ℝ) * Real.logb 2 (n : ℝ)) := by
-    calc 4 * (n : ℝ) ≤ (ε * Real.logb 2 (n : ℝ)) * (n : ℝ) :=
-          mul_le_mul_of_nonneg_right h4_le hn_pos.le
-      _ = ε * ((n : ℝ) * Real.logb 2 (n : ℝ)) := by ring
-  linarith
+  nlinarith [mul_le_mul_of_nonneg_right h4_le hn_pos.le]
 
 /-- **Sharp `2 ^ ((1 - ε) n log₂ n)` lower bound for `PHP^m_n`** (uniformly in `m > n`): for
 every `ε > 0`, eventually in `n`, every tree-like resolution refutation of `PHP^m_n` (`m > n`)
@@ -1005,33 +974,38 @@ private theorem tendsto_logb_minTreeSize_div_aux {f : ℕ → ℕ}
 
 /-- **Exact `2 ^ ((1 + o(1)) n log₂ n)` asymptotic tree-like resolution size of `PHP^m_n`**
 [DantchevRiis2001][BeyersdorffGalesiLauria2010]: for any pigeon-count family `m : ℕ → ℕ` with
-`∀ n, n < m n`, `log₂ (minTreeSize (pigeonhole (m n) n)) / (n * log₂ n) → 1` as `n → ∞`. -/
+`∀ n, n < m n`, `log₂ ((minTreeSize (pigeonhole (m n) n)).toNat) / (n * log₂ n) → 1` as `n → ∞`
+(where `minTreeSize (pigeonhole (m n) n)` is finite by `minTreeSize_ne_top_iff`). -/
 theorem tendsto_logb_minTreeSize_div_pigeonhole {m : ℕ → ℕ} (hm : ∀ n, n < m n) :
     Filter.Tendsto
       (fun n : ℕ =>
-        Real.logb 2 (minTreeSize (pigeonhole (m n) n) : ℝ) / ((n : ℝ) * Real.logb 2 (n : ℝ)))
+        Real.logb 2 ((minTreeSize (pigeonhole (m n) n)).toNat : ℝ) /
+          ((n : ℝ) * Real.logb 2 (n : ℝ)))
       Filter.atTop (nhds 1) := by
   refine tendsto_logb_minTreeSize_div_aux (fun ε hε => ?_) (fun ε hε => ?_)
   · filter_upwards [eventually_logb_size_ge_pigeonhole hε] with n hlb
     obtain ⟨d₀, -⟩ := Derivation.exists_size_le_pow_pigeonhole (hm n)
     obtain ⟨d, hd⟩ := exists_derivation_size_eq_minTreeSize ⟨d₀⟩
-    rw [← hd]
+    rw [← hd, ENat.toNat_natCast]
     exact hlb (m n) (hm n) d
   · filter_upwards [eventually_exists_logb_size_le_pigeonhole hε] with n hub
     obtain ⟨d, hd⟩ := hub (m n) (hm n)
     obtain ⟨d_min, hd_min⟩ := exists_derivation_size_eq_minTreeSize ⟨d⟩
-    have hpos : 0 < minTreeSize (pigeonhole (m n) n) := hd_min ▸ d_min.size_pos
+    have hpos : 0 < (minTreeSize (pigeonhole (m n) n)).toNat := by
+      rw [← hd_min, ENat.toNat_natCast]
+      exact d_min.size_pos
     exact (Real.logb_le_logb_of_le (by norm_num) (Nat.cast_pos.2 hpos)
-      (Nat.cast_le.2 (minTreeSize_le_size d))).trans hd
+      (Nat.cast_le.2 (ENat.toNat_le_of_le_natCast (minTreeSize_le_size d)))).trans hd
 
 /-- **Exact `2 ^ ((1 + o(1)) n log₂ n)` asymptotic tree-like resolution size of `FPHP^m_n`**
 [DantchevRiis2001][BeyersdorffGalesiLauria2010]: for any pigeon-count family `m : ℕ → ℕ` with
-`∀ n, n < m n`, `log₂ (minTreeSize (functionalPigeonhole (m n) n)) / (n * log₂ n) → 1` as
-`n → ∞`. -/
+`∀ n, n < m n`,
+`log₂ ((minTreeSize (functionalPigeonhole (m n) n)).toNat) / (n * log₂ n) → 1` as `n → ∞`
+(where `minTreeSize (functionalPigeonhole (m n) n)` is finite by `minTreeSize_ne_top_iff`). -/
 theorem tendsto_logb_minTreeSize_div_functionalPigeonhole {m : ℕ → ℕ} (hm : ∀ n, n < m n) :
     Filter.Tendsto
       (fun n : ℕ =>
-        Real.logb 2 (minTreeSize (functionalPigeonhole (m n) n) : ℝ) /
+        Real.logb 2 ((minTreeSize (functionalPigeonhole (m n) n)).toNat : ℝ) /
           ((n : ℝ) * Real.logb 2 (n : ℝ)))
       Filter.atTop (nhds 1) := by
   simpa only [minTreeSize_functionalPigeonhole_eq] using tendsto_logb_minTreeSize_div_pigeonhole hm

@@ -37,7 +37,7 @@ public import Mathlib.Order.Partition.Finpartition
 public import Mathlib.RingTheory.Polynomial.Pochhammer
 
 import CslibFrontier.Foundations.Data.List.Blocks
-import Mathlib.Algebra.BigOperators.Ring.Finset
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Polynomial.Coeff
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
@@ -60,7 +60,6 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.NormNum.Prime
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Zify
 
 /-!
@@ -1363,23 +1362,6 @@ private theorem descPochhammer_linear_indep_int :
     · rw [Finset.sum_range_succ, htop, map_zero, zero_mul, add_zero] at hc
       exact ih c hc m (Nat.lt_succ_iff.mp hlt)
 
-private theorem poly_double_sum_comm (N : ℕ) (a : ℕ → ℤ) (b : ℕ → ℕ → ℤ)
-    (P : ℕ → Polynomial ℤ) :
-    ∑ k ∈ Finset.range (N + 1), Polynomial.C (a k) *
-        ∑ j ∈ Finset.range (N + 1), Polynomial.C (b k j) * P j =
-      ∑ j ∈ Finset.range (N + 1),
-        Polynomial.C (∑ k ∈ Finset.range (N + 1), a k * b k j) * P j := by
-  calc ∑ k ∈ Finset.range (N + 1), Polynomial.C (a k) *
-          ∑ j ∈ Finset.range (N + 1), Polynomial.C (b k j) * P j
-      = ∑ k ∈ Finset.range (N + 1), ∑ j ∈ Finset.range (N + 1),
-          Polynomial.C (a k * b k j) * P j := by
-          refine Finset.sum_congr rfl fun k _ => ?_
-          rw [Finset.mul_sum]
-          refine Finset.sum_congr rfl fun j _ => by rw [map_mul, mul_assoc]
-    _ = ∑ j ∈ Finset.range (N + 1), ∑ k ∈ Finset.range (N + 1),
-          Polynomial.C (a k * b k j) * P j := Finset.sum_comm
-    _ = _ := Finset.sum_congr rfl fun j _ => by rw [← Finset.sum_mul, map_sum]
-
 private theorem descPochhammer_eq_sum_range_le {k N : ℕ} (hk : k ≤ N) :
     descPochhammer ℤ k =
       ∑ j ∈ Finset.range (N + 1), Polynomial.C (signedStirlingFirst k j) * Polynomial.X ^ j := by
@@ -1412,8 +1394,7 @@ theorem stirling_matrix_inversion {n m N : ℕ} (hn : n ≤ N) (hm : m ≤ N) :
             signedStirlingFirst n k * (Nat.stirlingSecond k j : ℤ)) * descPochhammer ℤ j := by
       rw [descPochhammer_eq_sum_range_le hn, Finset.sum_congr rfl fun k hk => by
         rw [X_pow_eq_sum_range_le (Nat.lt_succ_iff.mp (Finset.mem_range.mp hk))]]
-      exact poly_double_sum_comm N (signedStirlingFirst n)
-        (fun k j => (Nat.stirlingSecond k j : ℤ)) (descPochhammer ℤ)
+      sum_ring [map_sum, map_mul]
     have hdelta : descPochhammer ℤ n =
         ∑ j ∈ Finset.range (N + 1),
           Polynomial.C (if n = j then (1 : ℤ) else 0) * descPochhammer ℤ j := by
@@ -1436,8 +1417,7 @@ theorem stirling_matrix_inversion {n m N : ℕ} (hn : n ≤ N) (hm : m ≤ N) :
             (Nat.stirlingSecond n k : ℤ) * signedStirlingFirst k j) * Polynomial.X ^ j := by
       rw [X_pow_eq_sum_range_le hn, Finset.sum_congr rfl fun k hk => by
         rw [descPochhammer_eq_sum_range_le (Nat.lt_succ_iff.mp (Finset.mem_range.mp hk))]]
-      exact poly_double_sum_comm N (fun k => (Nat.stirlingSecond n k : ℤ))
-        signedStirlingFirst (fun j => Polynomial.X ^ j)
+      sum_ring [map_sum, map_mul]
     have hcoeff := congrArg (fun p : Polynomial ℤ => p.coeff m) hsub
     have hsum_coeff : (∑ j ∈ Finset.range (N + 1),
         Polynomial.C (∑ k ∈ Finset.range (N + 1),
@@ -1620,21 +1600,9 @@ private theorem stirlingSecond_succ_eq_sum_choose (n k : ℕ) :
       simp only [Nat.stirlingSecond_succ_zero, mul_zero, Finset.sum_const_zero, zero_add]
       rw [Nat.stirlingSecond_one_right, Nat.stirlingSecond_one_right]
     | succ k =>
-      have hterm : ∑ j ∈ Finset.range (n + 1), n.choose j * Nat.stirlingSecond (j + 1) (k + 1) =
-          ∑ j ∈ Finset.range (n + 1),
-            n.choose j * ((k + 1) * Nat.stirlingSecond j (k + 1)) +
-          ∑ j ∈ Finset.range (n + 1), n.choose j * Nat.stirlingSecond j k := by
-        rw [← Finset.sum_add_distrib]
-        refine Finset.sum_congr rfl fun j _ => ?_
-        rw [Nat.stirlingSecond_succ_succ, mul_add]
-      have h1 : ∑ j ∈ Finset.range (n + 1),
-          n.choose j * ((k + 1) * Nat.stirlingSecond j (k + 1)) =
-          (k + 1) * Nat.stirlingSecond (n + 1) (k + 2) := by
-        rw [ih (k + 1), Finset.mul_sum]
-        refine Finset.sum_congr rfl fun j _ => by ring
-      rw [hterm, h1, ← ih k]
       conv_lhs => rw [Nat.stirlingSecond_succ_succ]
-      ring
+      rw [ih (k + 1), ih k]
+      sum_ring [Nat.stirlingSecond_succ_succ, mul_add]
 
 /-- Connects Mathlib's `Nat.bell` to both `∑_{k ≤ n} Nat.stirlingSecond n k` and the exact
 cardinality `Fintype.card (Finpartition (Finset.univ : Finset (Fin n)))`. -/
@@ -1716,10 +1684,8 @@ private theorem bellEval_add (p : ℕ) (f g : Polynomial (ZMod p)) :
     have := Polynomial.le_natDegree_of_mem_supp d hd
     have hdeg := Polynomial.natDegree_add_le f g
     omega
-  rw [bellEval_eq_sum_range p (f + g) N hfg, bellEval_eq_sum_range p f N hf,
-    bellEval_eq_sum_range p g N hg, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun d _ => ?_
-  rw [Polynomial.coeff_add, add_mul]
+  sum_ring [bellEval_eq_sum_range p (f + g) N hfg, bellEval_eq_sum_range p f N hf,
+    bellEval_eq_sum_range p g N hg, Polynomial.coeff_add]
 
 private theorem bellEval_sub (p : ℕ) (f g : Polynomial (ZMod p)) :
     bellEval p (f - g) = bellEval p f - bellEval p g := by
@@ -1737,10 +1703,8 @@ private theorem bellEval_C_mul (p : ℕ) (c : ZMod p) (f : Polynomial (ZMod p)) 
     rw [Polynomial.coeff_C_mul] at h1
     have h2 : f.coeff d ≠ 0 := right_ne_zero_of_mul h1
     exact hf d (Polynomial.mem_support_iff.mpr h2)
-  rw [bellEval_eq_sum_range p (Polynomial.C c * f) N hcf, bellEval_eq_sum_range p f N hf,
-    Finset.mul_sum]
-  refine Finset.sum_congr rfl fun d _ => ?_
-  rw [Polynomial.coeff_C_mul, mul_assoc]
+  sum_ring [bellEval_eq_sum_range p (Polynomial.C c * f) N hcf, bellEval_eq_sum_range p f N hf,
+    Polynomial.coeff_C_mul]
 
 private theorem bellEval_monomial (p : ℕ) (n : ℕ) (c : ZMod p) :
     bellEval p (Polynomial.monomial n c) = c * (Nat.bell n : ZMod p) := by
@@ -2358,23 +2322,18 @@ theorem bernoulliQ_eq_sum_stirlingSecond (n : ℕ) :
       dsimp only [Q]
       rw [Polynomial.eval_mul, Polynomial.eval_C, poly_eval_sum]
       congr 1
-      have hterm : ∑ k ∈ Finset.range (n + 1),
-            (Polynomial.C ((Nat.stirlingSecond n k : ℚ) / ((k + 1 : ℕ) : ℚ)) *
-              descPochhammer ℚ (k + 1)).eval (N : ℚ) =
-          ∑ k ∈ Finset.range (n + 1), ∑ m ∈ Finset.range N,
+      have hterm (k : ℕ) :
+          (Polynomial.C ((Nat.stirlingSecond n k : ℚ) / ((k + 1 : ℕ) : ℚ)) *
+            descPochhammer ℚ (k + 1)).eval (N : ℚ) =
+          ∑ m ∈ Finset.range N,
             (Nat.stirlingSecond n k : ℚ) * (descPochhammer ℚ k).eval (m : ℚ) := by
-        refine Finset.sum_congr rfl fun k _ => ?_
-        rw [Polynomial.eval_mul, Polynomial.eval_C, hdesc_tele k N, ← mul_assoc]
-        have hne : ((k + 1 : ℕ) : ℚ) ≠ 0 := by positivity
-        rw [div_mul_cancel₀ _ hne, Finset.mul_sum]
-      rw [hterm, Finset.sum_comm]
-      refine Finset.sum_congr rfl fun m _ => ?_
-      have hexp := congrArg (Polynomial.eval (m : ℚ))
-        (stirling_pochhammer_expansions ℚ n).right.right
-      rw [Polynomial.eval_pow, Polynomial.eval_X, poly_eval_sum] at hexp
-      rw [hexp]
-      refine Finset.sum_congr rfl fun k _ => ?_
-      rw [Polynomial.eval_mul, Polynomial.eval_C]
+        rw [Polynomial.eval_mul, Polynomial.eval_C, hdesc_tele k N, ← mul_assoc,
+          div_mul_cancel₀ _ (by positivity : ((k + 1 : ℕ) : ℚ) ≠ 0), Finset.mul_sum]
+      have hexp (m : ℕ) : (m : ℚ) ^ n = ∑ k ∈ Finset.range (n + 1),
+          (Nat.stirlingSecond n k : ℚ) * (descPochhammer ℚ k).eval (m : ℚ) := by
+        simpa [poly_eval_sum] using
+          congrArg (Polynomial.eval (m : ℚ)) (stirling_pochhammer_expansions ℚ n).right.right
+      sum_ring [hterm, hexp]
     rw [hP, hQ]
   have hcoeff := congrArg (fun p : Polynomial ℚ => p.coeff 1) hPQ
   have hP1 : P.coeff 1 = ((n + 1 : ℕ) : ℚ) * bernoulliQ n := by
@@ -3350,14 +3309,7 @@ private theorem faulhaber_p_sum_congr {p : ℕ} (hp : p.Prime) (hp5 : 5 ≤ p) :
               (r : ℚ) * (p : ℚ) * (((a * x) % p : ℕ) : ℚ) ^ (r - 1) * (((a * x) / p : ℕ) : ℚ)) =
           ((a : ℚ) ^ r - 1) * (∑ x ∈ Finset.range p, (x : ℚ) ^ r) -
           (r : ℚ) * (p : ℚ) * Srem := by
-        have hmul_out : ∑ x ∈ Finset.Icc 1 (p - 1),
-              (r : ℚ) * (p : ℚ) * (((a * x) % p : ℕ) : ℚ) ^ (r - 1) * (((a * x) / p : ℕ) : ℚ) =
-            (r : ℚ) * (p : ℚ) * Srem := by
-          dsimp only [Srem]
-          rw [Finset.mul_sum]
-          exact Finset.sum_congr rfl fun _ _ => by ring
-        simp_rw [Finset.sum_sub_distrib, ← Finset.mul_sum, hreidx, ← hsum_icc, hmul_out]
-        ring
+        sum_ring [Srem, hreidx, hsum_icc]
       rw [hsum_simp] at hsum_bin
       -- Replace `∑ x^r` by `p * B_r` modulo `p ^ (v + 2)`
       have hsub_faul : PDivBy p (v + 2)

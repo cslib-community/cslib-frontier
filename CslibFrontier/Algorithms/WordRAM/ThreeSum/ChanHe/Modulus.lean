@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Search
-import CslibFrontier.Algorithms.ThreeSum.ChanHe.SelectorBounds
+import CslibFrontier.Algorithms.ThreeSum.ChanHe.Collisions
 import CslibFrontier.Computability.GenericRAM.Signed.Fits
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 

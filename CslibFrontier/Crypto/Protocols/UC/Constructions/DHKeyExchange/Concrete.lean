@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Reduction
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Corrupted
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Corrupted
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.SupportTsum
@@ -597,14 +598,7 @@ private theorem dhRealMachine_init_bind {F : DecodablePrimeOrderGroupFamily}
              { secParam := κ }) := by
   dsimp only [dhRealMachine, corruptRouter, dhReal, compose, dhProtocol, hybridWrap,
     Machine.comp, fauthDuplex, IdealFunctionality.toProtocol]
-  simp only [bind_assoc, pure_bind, ProbComp.eval_bind, ProbComp.eval_pure]
-  erw [PMF.bind_bind]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun d _ => ?_
-  erw [PMF.bind_bind]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun x0 _ => ?_
-  erw [PMF.bind_bind]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun x1 _ => ?_
-  erw [PMF.pure_bind]
+  uc_norm
 
 /-- Against `dhReal F gen` with `dummyAdversary` at `C = ∅`, `dhKeyCheckEnv F check` succeeds with
 probability `1` whenever `check` accepts all valid Diffie–Hellman triples on `(gen κ).eval.support`.
@@ -628,8 +622,7 @@ theorem succProbability_ucDummyGame_dhReal_keyCheck_eq_one (F : DecodablePrimeOr
           (dhKeyCheckEnv F check κ aux)
           ({ desc := d, exps := { exp0 := x0 % F.order d, exp1 := x1 % F.order d } },
             { secParam := κ }))).eval = PMF.pure true := by
-      rw [dhRealMachine_fst_runFrom_keyCheckEnv F gen check aux κ hreal d hd x0 x1,
-        Machine.closeProgram_pure, ProbComp.eval_pure]
+      uc_norm [dhRealMachine_fst_runFrom_keyCheckEnv F gen check aux κ hreal d hd x0 x1]
     refine (Probability.PMF.bind_congr_on_support _ _ _ fun d hd => ?_).trans
       (PMF.bind_const (gen κ).eval (PMF.pure true))
     simp only [heval d hd, PMF.bind_const]
@@ -773,9 +766,7 @@ private theorem closeEval_fst_runFrom_query_bind {ιE : Type} {E : ιE → Type}
     Machine.closeEval (Prod.fst <$> M.runFrom (ProbOracleComp.query q >>= k) s) =
       (Machine.closeEval ((M.handle q).run s)).bind fun y =>
         Machine.closeEval (Prod.fst <$> M.runFrom (k y.1) y.2) := by
-  erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_map, Machine.closeEval_bind,
-    PMF.map_bind]
-  simp only [Machine.closeEval_map]
+  uc_norm
 
 private def keyCheckMaskEval {F : DecodablePrimeOrderGroupFamily}
     (check : F.Desc → List Bool → List Bool → List Bool → Bool)
@@ -914,14 +905,7 @@ private theorem execMachine_fkeGroup_init_bind (F : DecodablePrimeOrderGroupFami
           f (sS, { desc := d, ke := { secParam := κ, external := false, key := some k } }) := by
   dsimp only [execMachine, liftAdversary, Machine.comp, Machine.liftRight, corruptRouter,
     IdealFunctionality.toProtocol, fkeGroup]
-  simp only [↓reduceIte, bind_assoc, pure_bind, ProbComp.eval_bind, ProbComp.eval_pure]
-  erw [PMF.bind_bind]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun d _ => ?_
-  erw [PMF.bind_bind]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun k _ => ?_
-  erw [PMF.bind_bind]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun sS _ => ?_
-  erw [PMF.pure_bind]
+  uc_norm [↓reduceIte]
 
 private theorem keyCheckMaskEval_subsingleton (F : DecodablePrimeOrderGroupFamily)
     (check : F.Desc → List Bool → List Bool → List Bool → Bool) (d : F.Desc)
@@ -963,9 +947,7 @@ theorem succProbability_ucGame_fkeGroup_keyCheck_le (F : DecodablePrimeOrderGrou
     by_cases hd : d ∈ (gen κ).eval.support
     · refine mul_le_mul_of_nonneg_left ?_ zero_le
       have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
-      dsimp only [uniformKey]
-      rw [ProbComp.eval_bind, ProbComp.eval_uniform, PMF.bind_bind]
-      simp only [ProbComp.eval_pure, PMF.pure_bind]
+      simp only [uniformKey, ProbComp.eval_uniform, pmf_norm]
       have hk : ∀ c : ZMod (F.order d),
           ((S κ ∅).init.eval.bind fun sS =>
             Machine.closeEval (Prod.fst <$> (execMachine (fkeGroup F gen).toProtocol S κ ∅).runFrom

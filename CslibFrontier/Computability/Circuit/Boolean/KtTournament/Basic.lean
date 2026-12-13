@@ -16,6 +16,7 @@ public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Nat.Choose.Basic
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Order
@@ -1387,14 +1388,8 @@ theorem sum_two_pow_le_phiDegStar {t : ℕ} (d : Fin t → ℕ) (hd : ∀ i : Fi
         have hgj : (g j).val = (f j).val - 1 := by simp only [g, ↓reduceIte]
         have hgi : (g i).val = (f i).val + 1 := by simp only [g, hne.symm, ↓reduceIte]
         rw [hrest, hgj, hgi]
-        have h1 : 2 ^ (f j).val = 2 * 2 ^ ((f j).val - 1) := by
-          cases hfj : (f j).val with
-          | zero => omega
-          | succ s => simp only [Nat.add_sub_cancel, pow_succ]; ring
-        have h2 : 2 ^ ((f j).val - 1) < 2 ^ (f i).val := Nat.pow_lt_pow_right (by omega) (by omega)
-        have h4 : 2 ^ ((f i).val + 1) = 2 * 2 ^ (f i).val := by rw [pow_succ]; ring
         have hpair : 2 ^ (f j).val + 2 ^ (f i).val < 2 ^ ((f j).val - 1) + 2 ^ ((f i).val + 1) := by
-          rw [h1, h4]; omega
+          nat_log
         rw [← add_assoc, ← add_assoc]
         exact Nat.add_lt_add_right hpair _
       have hwt_bd : ∑ k : Fin t, (k.val + 1) * (f k).val ≤ t * t * t := by

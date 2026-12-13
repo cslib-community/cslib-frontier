@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.Memory
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Inequality Filter (`filterNe`)
@@ -60,12 +61,9 @@ def filterNe (args : MemScanArgs) : Memory.Prog (ℕ × ℕ) := do
 
 theorem filterNe_cost (args : MemScanArgs) (s : Memory.State) :
     memoryCost (filterNe args) s ≤ 1 + 2 * args.len := by
-  unfold filterNe
-  rw [memoryCost_bind', memoryCost_allocDirty, memoryCost_bind', memoryCost_pure, Nat.add_zero]
-  refine Nat.add_le_add_left (memoryCost_iterate_le_of filterNeStep 2 args.target (fun a t => ?_)
-    args.len ⟨args.base, s.frontier, 0⟩ ⟨s.mem, s.frontier + args.len⟩) 1
-  simp only [filterNeStep, client_simps, memoryCost_ite]
-  split_ifs <;> simp
+  have hiter := memoryCost_iterate_le_of filterNeStep 2 args.target (fun a t => by
+    prog_cost [filterNeStep]) args.len ⟨args.base, s.frontier, 0⟩ ⟨s.mem, s.frontier + args.len⟩
+  prog_cost [filterNe, clientState_allocDirty]
 
 private theorem filterNeStep_eval (target : ℕ) (st : FilterState) (t : Memory.State) :
     (Memory.spec 0).clientResult t (filterNeStep (target, st)) =
@@ -128,10 +126,9 @@ theorem filterNe_spec {w : ℕ} (args : MemScanArgs) {xs : List ℕ} {s : Memory
   have hft : Memory.FramedTriple w s (filterNe args) (1 + 2 * args.len) (Set.Ici s.frontier)
       fun r t => t.frontier = s.frontier + args.len ∧ r.1 = s.frontier ∧
         r.2 = (pre args.len).length ∧ Block.HoldsList s.frontier (pre args.len) t.mem := by
+    obtain ⟨_, _, -, -, hloop_eq, -, hfr, -, -, hcnt, -, hblk⟩ := hloop.exists_eq
     unfold filterNe
-    exact Memory.FramedTriple.mono (Memory.FramedTriple.allocDirty_bind hfit
-      (Memory.FramedTriple.call (c₂ := 0) hloop subset_rfl fun _ _ h _ =>
-        Memory.FramedTriple.pure ⟨h.1, rfl, h.2.2.2.1, h.2.2.2.2.2⟩)) (by omega) fun _ _ => id
+    framed_triple
   obtain ⟨hv, -, hm, hfr, hr1, hr2, hh⟩ := framedTriple_iff_realization.mp hft
   simp only [pre, ← hlen, List.take_length] at hr2 hh
   have := List.length_filter_le (fun v => decide (v ≠ args.target)) xs
@@ -151,9 +148,10 @@ theorem filterNe_realizes :
     ⟨rfl, le_rfl, by simp⟩
   dsimp only
   refine ⟨?_, ?_⟩
-  · split_ifs
-    · exact h.1.of_le (by omega)
-    · exact ⟨h.1.of_le (by omega), h.2.of_le (by omega), h.1.of_le (by omega)⟩
+  · rcases h with ⟨h1, h2⟩
+    split_ifs
+    · fits
+    · exact ⟨by fits, by fits, by fits⟩
   · rw [(filterNeStep_eval _ _ _).1]
     split_ifs <;> (dsimp only; omega)
 

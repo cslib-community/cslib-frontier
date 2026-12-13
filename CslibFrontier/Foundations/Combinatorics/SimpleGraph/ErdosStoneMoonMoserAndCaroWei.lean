@@ -12,6 +12,7 @@ public import Mathlib.Combinatorics.SimpleGraph.CompleteMultipartite
 public import Mathlib.Combinatorics.SimpleGraph.Girth
 public import Mathlib.Data.Rat.Floor
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Fintype.Perm
 import Mathlib.Data.Nat.Factorial.BigOperators
 import Mathlib.Tactic.Lemma
@@ -258,15 +259,10 @@ private lemma sum_caro_wei_mul_perm {V : Type u} [Fintype V] [DecidableEq V] (G 
   rw [Finset.mul_sum]
   simp_rw [h1]
   norm_cast
-  calc
-    ∑ v : V, (Finset.univ.filter fun σ : Equiv.Perm V => v ∈ permMinIndep G e σ).card
-        = ∑ v : V, ∑ σ : Equiv.Perm V, if v ∈ permMinIndep G e σ then 1 else 0 := by
-          refine Finset.sum_congr rfl fun v _ => ?_
-          rw [Finset.card_filter]
-    _ = ∑ σ : Equiv.Perm V, ∑ v : V, if v ∈ permMinIndep G e σ then 1 else 0 := Finset.sum_comm
-    _ = ∑ σ : Equiv.Perm V, (permMinIndep G e σ).card := by
-          refine Finset.sum_congr rfl fun σ _ => ?_
-          rw [← Finset.card_filter, Finset.filter_mem_eq_inter, Finset.univ_inter]
+  have hmem (σ : Equiv.Perm V) : (permMinIndep G e σ).card =
+      ∑ v : V, if v ∈ permMinIndep G e σ then 1 else 0 := by
+    rw [← Finset.card_filter, Finset.filter_mem_eq_inter, Finset.univ_inter]
+  sum_ring [Finset.card_filter, hmem]
 
 /-- Caro (1979) and Wei's (1981) rational lower bound on the independence number `α(G)`, proved
 by deterministic permutation double-counting (including `V = Empty`). -/
@@ -2247,23 +2243,15 @@ private lemma erdos_stone_min_degree : ∀ (p : ℕ), 1 ≤ p →
       have hdouble : ∑ A ∈ (Finset.univ : Finset V).powersetCard T,
           (Finset.univ.filter fun v : V => A ⊆ G.neighborFinset v).card =
             ∑ v : V, (G.degree v).choose T := by
-        calc
-          ∑ A ∈ (Finset.univ : Finset V).powersetCard T,
-              (Finset.univ.filter fun v : V => A ⊆ G.neighborFinset v).card
-              = ∑ A ∈ (Finset.univ : Finset V).powersetCard T,
-                  ∑ v : V, if A ⊆ G.neighborFinset v then 1 else 0 := by
-                refine Finset.sum_congr rfl fun A _ => Finset.card_filter _ _
-          _ = ∑ v : V, ∑ A ∈ (Finset.univ : Finset V).powersetCard T,
-                if A ⊆ G.neighborFinset v then 1 else 0 := Finset.sum_comm
-          _ = ∑ v : V, (G.degree v).choose T := by
-                refine Finset.sum_congr rfl fun v _ => ?_
-                rw [← Finset.card_filter]
-                have hfilt : ((Finset.univ : Finset V).powersetCard T).filter
-                    (fun A => A ⊆ G.neighborFinset v) = (G.neighborFinset v).powersetCard T := by
-                  ext A
-                  simp only [Finset.mem_filter, Finset.mem_powersetCard, Finset.subset_univ,
-                    true_and, and_comm]
-                rw [hfilt, Finset.card_powersetCard, SimpleGraph.degree]
+        have hrhs (v : V) : (G.degree v).choose T =
+            ∑ A ∈ (Finset.univ : Finset V).powersetCard T,
+              if A ⊆ G.neighborFinset v then 1 else 0 := by
+          rw [← Finset.card_filter, show ((Finset.univ : Finset V).powersetCard T).filter
+              (fun A => A ⊆ G.neighborFinset v) = (G.neighborFinset v).powersetCard T by
+              ext A
+              simp [Finset.mem_powersetCard, and_comm],
+            Finset.card_powersetCard, SimpleGraph.degree]
+        sum_ring [Finset.card_filter, hrhs]
       have hpow_ne : ((Finset.univ : Finset V).powersetCard T).Nonempty := by
         rw [← Finset.card_pos, Finset.card_powersetCard, Finset.card_univ]
         exact Nat.choose_pos (by nlinarith)

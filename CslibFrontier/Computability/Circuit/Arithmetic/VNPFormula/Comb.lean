@@ -13,7 +13,7 @@ public import Mathlib.Order.Interval.Finset.Nat
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import CslibFrontier.Computability.Circuit.WireNumber
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
-import CslibFrontier.Foundations.Data.MvPolynomial.HomogeneousComponent
+import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Ring
 

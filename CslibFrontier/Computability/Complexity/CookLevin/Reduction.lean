@@ -132,7 +132,9 @@ noncomputable def reduce (tm : MultiTapeTM k Bool State) (p : Polynomial ℕ) (c
 halted with output `[V (a, w)]` after `c * (|delimit (enc a) ++ w| + 1) ^ d` steps, then
 `reduce tm p c d enc a` is satisfiable exactly when `a ∈ A`. -/
 theorem reduce_mem_SAT_iff {enc : α ↪ List Bool} {A : Set α} {p : Polynomial ℕ}
-    {V : α × List Bool → Bool} (hV : IsVerifier enc p V A) {tm : MultiTapeTM k Bool State}
+    {V : α × List Bool → Bool} (hV : ∀ a, a ∈ A ↔
+      ∃ w : List Bool, w.length = p.eval (enc a).length ∧
+      V (a, w) = true) {tm : MultiTapeTM k Bool State}
     {c d : ℕ} (a : α)
     (hrun : ∀ w : List Bool, w.length = p.eval (enc a).length →
       (tm.runFrom (tm.initCfg (encProd enc encBits (a, w)))
@@ -154,7 +156,9 @@ theorem reduce_mem_SAT_iff {enc : α ↪ List Bool} {A : Set α} {p : Polynomial
 /-- `reduce_mem_SAT_iff` for a machine computing the verifier tidily within
 `c * (n + 1) ^ d` steps. -/
 theorem reduce_mem_SAT_iff_of_computesTidily {enc : α ↪ List Bool} {A : Set α} {p : Polynomial ℕ}
-    {V : α × List Bool → Bool} (hV : IsVerifier enc p V A) {tm : MultiTapeTM k Bool State}
+    {V : α × List Bool → Bool} (hV : ∀ a, a ∈ A ↔
+      ∃ w : List Bool, w.length = p.eval (enc a).length ∧
+      V (a, w) = true) {tm : MultiTapeTM k Bool State}
     {c d : ℕ} {s : α × List Bool → ℕ}
     (htm : tm.ComputesFunTidilyInTimeAndSpace (encProd enc encBits) encBool V
       (fun x => c * ((encProd enc encBits x).length + 1) ^ d) s) (a : α) :

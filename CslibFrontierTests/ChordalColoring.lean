@@ -10,17 +10,16 @@ module
 -- Executable checks reduce LexBFS and its private fuel worker.
 import all CslibFrontier.Algorithms.Lean.LexBFS.Basic
 import CslibFrontier.Algorithms.Lean.ChordalColoring.Basic
-import Mathlib.Combinatorics.SimpleGraph.CycleGraph
 import Mathlib.Combinatorics.SimpleGraph.Hasse
 
-/-! Executable coloring examples, a nonoptimal greedy order, and the empty-input and
-induced-subgraph boundaries. -/
+/-! Executable coloring examples, a nonoptimal greedy order, duplicate-input checks, and the
+empty-input and induced-subgraph boundaries. -/
 
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.ChordalColoring
 
-open SimpleGraph Cslib.Algorithms.Lean
+open SimpleGraph Cslib.Algorithms.Lean Cslib.ForMathlib.SimpleGraph
 open Cslib.Algorithms.Lean.ChordalColoring
 
 /-- Boolean adjacency of a graph with decidable adjacency. -/
@@ -45,6 +44,10 @@ example : [0, 1, 2, 3].map (chordalColoring (adjOf fan) [1, 2, 3]) = [0, 0, 1, 0
 example : [0, 1, 2, 3, 4].map (chordalColoring (adjOf fan) [4, 3, 2, 1, 0]) =
     [2, 1, 0, 1, 0] := by decide
 
+/-- Duplicate vertices do not break optimality or introduce extra colors. -/
+example : [0, 1, 2, 3, 4].map (chordalColoring (adjOf fan) [0, 1, 2, 1, 3, 4, 0]) =
+    [0, 1, 2, 1, 2] := by decide
+
 /-- An edgeless graph needs only color zero. -/
 example : (List.finRange 4).map (chordalColoring (adjOf (⊥ : SimpleGraph (Fin 4)))
     (List.finRange 4)) = [0, 0, 0, 0] := by decide
@@ -57,12 +60,13 @@ example : (List.finRange 4).map (chordalColoring (adjOf (⊤ : SimpleGraph (Fin 
 example : (List.finRange 3).map (chordalColoring (adjOf (⊤ : SimpleGraph (Fin 3))) []) =
     [0, 0, 0] := by decide
 
-/-- A bad visiting order on a four-vertex path uses three colors. -/
+/-- A bad elimination order (reverse of visiting order `[0, 3, 1, 2]`) on a four-vertex path
+uses three colors. -/
 example : (List.finRange 4).map (GreedyColoring.greedy (adjOf (pathGraph 4)) [2, 1, 3, 0]) =
     [0, 1, 2, 0] := by decide
 
 /-- That order is not a PEO, so it does not satisfy the optimality theorem's premise. -/
-example : ¬(pathGraph 4).IsPerfectEliminationOrder [2, 1, 3, 0] := by
+example : ¬IsPerfectEliminationOrder (pathGraph 4) [2, 1, 3, 0] := by
   rw [isPerfectEliminationOrder_iff_fin]
   decide
 
@@ -70,22 +74,16 @@ example : ¬(pathGraph 4).IsPerfectEliminationOrder [2, 1, 3, 0] := by
 example : (List.finRange 4).map (chordalColoring (adjOf (pathGraph 4)) (List.finRange 4)) =
     [0, 1, 0, 1] := by decide
 
-/-- Properness is available independently of chordality, including for a four-cycle. -/
-example : ((cycleGraph 4).induce {v | v ∈ ([0, 1, 2, 3] : List (Fin 4))}).Coloring ℕ :=
-  coloring [0, 1, 2, 3] (fun _ _ _ _ => decide_eq_true_iff) (by decide)
-
-private theorem fan_chordal : fan.IsChordal :=
+private theorem fan_chordal : IsChordal fan :=
   (isPerfectEliminationOrder_iff_fin.mpr (by decide) :
-    fan.IsPerfectEliminationOrder [4, 3, 2, 1, 0]).isChordal fun v => by
+    IsPerfectEliminationOrder fan [4, 3, 2, 1, 0]).isChordal fun v => by
       fin_cases v <;> simp
 
-/-- The fan instantiates the finite chromatic/clique-number equality. -/
-example : fan.chromaticNumber = fan.cliqueNum := fan_chordal.chromaticNumber_eq_cliqueNum
-
-/-- Every competing coloring of the fan uses at least three colors. -/
-example {k : ℕ} (c : (fan.induce {v | v ∈ ([0, 1, 2, 3, 4] : List (Fin 5))}).Coloring (Fin k)) :
+/-- Every competing coloring of the fan uses at least three colors (even with duplicate inputs). -/
+example {k : ℕ}
+    (c : (fan.induce {v | v ∈ ([0, 1, 2, 1, 3, 4, 0] : List (Fin 5))}).Coloring (Fin k)) :
     3 ≤ k := by
-  have h := lt_of_coloring (fun _ _ _ _ => decide_eq_true_iff) (by decide)
+  have h := lt_of_coloring (fun _ _ _ _ => decide_eq_true_iff)
     (fan_chordal.induce _) c (v := 2) (by simp)
   change 2 < k at h
   omega
@@ -100,17 +98,11 @@ example {k : ℕ} (c : (fan.induce {v | v ∈ ([1, 2, 3] : List (Fin 5))}).Color
     intro u hu v hv
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hu hv
     rcases hu with rfl | rfl | rfl <;> rcases hv with rfl | rfl | rfl <;> decide
-  have h := lt_of_coloring hadj (by decide) (fan_chordal.induce _) c (v := 2) (by simp)
+  have h := lt_of_coloring hadj (fan_chordal.induce _) c (v := 2) (by simp)
   change 1 < k at h
   omega
 
-/-- The empty graph has zero clique and chromatic numbers, with no nonemptiness assumption. -/
-example : (⊥ : SimpleGraph (Fin 0)).chromaticNumber = (⊥ : SimpleGraph (Fin 0)).cliqueNum := by
-  simp
-
 /-- Smaller colors are genuinely occupied, even when the exclusion set has a gap. -/
-example : Finset.firstMissing 4 {0, 1, 3, 4} = 2 ∧
-    (∀ n < Finset.firstMissing 4 {0, 1, 3, 4}, n ∈ ({0, 1, 3, 4} : Finset ℕ)) :=
-  ⟨by decide, fun _ hn => Finset.mem_of_lt_firstMissing hn⟩
+example : Finset.firstMissing 4 {0, 1, 3, 4} = 2 := by decide
 
 end CslibFrontierTests.ChordalColoring

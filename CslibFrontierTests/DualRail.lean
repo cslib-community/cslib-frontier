@@ -134,6 +134,17 @@ theorem halfAdder_energy (C : ℕ → ℚ) (hC : ∀ w, 9 / 10 ≤ C w ∧ C w �
   rw [show halfAdder.pairs.length = 6 from rfl]
   norm_num
 
+/-- `switchingEnergy` requires only a `Semiring`, so it can be evaluated over `ℕ` (here with unit
+capacitances and `V = 2`). -/
+theorem halfAdder_energy_nat (a b : Bool) :
+    switchingEnergy (fun _ => (1 : ℕ)) 2 halfAdder.netlist.signalCount
+        halfAdder.netlist.precharge (halfAdder.netlist.signals (encode a b) ![]) = 24 := by
+  rw [switchingEnergy, DualRailNetlist.sum_risingWires halfAdder_isWDDL
+    (halfAdder_inputsValid a b) halfAdder_stateValid]
+  simp only [ite_self, List.map_const', List.sum_const_nat]
+  rw [show halfAdder.pairs.length = 6 from rfl]
+  norm_num
+
 /-! ### A differential register -/
 
 /-- A differential register `r ← a ∧ r`: the rails `r_t`, `r_f` are flip-flops whose inputs are

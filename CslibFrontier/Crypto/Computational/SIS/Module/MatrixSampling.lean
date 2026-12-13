@@ -47,62 +47,43 @@ open Turing.MultiTapeTM Probability ProbComp
 
 private abbrev MatrixCoefficients := List (List (List ℕ))
 
-/-- Block matrix dimensions `(rows, cols)` of a structured module matrix. -/
-private structure BlockGrid where
-  /-- Number of block rows. -/
-  rows : ℕ
-  /-- Number of block columns. -/
-  cols : ℕ
-
-private enc_structure encBlockGrid : BlockGrid where
-  rows : encUnary,
-  cols : encUnary
-
-/-- Structural dimensions of a module matrix: block grid and ring degree. -/
-private structure ModuleShape where
-  /-- Block-matrix dimensions. -/
-  grid : BlockGrid
-  /-- Polynomial ring degree. -/
-  deg : ℕ
-
-private enc_structure encModuleShape : ModuleShape where
-  grid : encBlockGrid,
-  deg : encUnary
-
-/-- Expansion parameters for a structured module matrix: unary shape and binary modulus. -/
-private structure MatrixParams where
-  /-- Unary block dimensions and ring degree. -/
-  shape : ModuleShape
-  /-- Binary modulus. -/
-  modulus : ℕ
-
-private enc_structure encMatrixParams : MatrixParams where
-  shape : encModuleShape,
-  modulus : encNat
-
-/-- Sampling parameters for a structured module matrix: unary shape and unary bit width. -/
+/-- Sampling parameters for a structured module matrix: unary dimensions and unary bit width. -/
 private structure SamplerParams where
-  /-- Unary block dimensions and ring degree. -/
-  shape : ModuleShape
+  /-- Number of block rows (unary). -/
+  rows : ℕ
+  /-- Number of block columns (unary). -/
+  cols : ℕ
+  /-- Polynomial ring degree (unary). -/
+  deg : ℕ
   /-- Unary coefficient bit width for modulus `2 ^ bitWidth`. -/
   bitWidth : ℕ
 
+/-- Purely private right-nested `encProd` layout of `SamplerParams`:
+`(rows, (cols, (deg, bitWidth)))` encoded with `encUnary`, `encUnary`, `encUnary`, `encUnary`. -/
 private enc_structure encSamplerParams : SamplerParams where
-  shape : encModuleShape,
-  bitWidth : encUnary
+  rows : encUnary, cols : encUnary, deg : encUnary, bitWidth : encUnary
 
 private abbrev matrixCoefficientEncoding : MatrixCoefficients ↪ List Bool :=
   encList (encList (encList encNat))
 
-/-- Input to structured-matrix expansion: parameters and polynomial coefficient arrays. -/
+/-- Input to structured-matrix expansion: unary dimensions, binary modulus, and coefficients. -/
 private structure ExpandInput where
-  /-- Unary dimensions and binary modulus. -/
-  params : MatrixParams
+  /-- Number of block rows (unary). -/
+  rows : ℕ
+  /-- Number of block columns (unary). -/
+  cols : ℕ
+  /-- Polynomial ring degree (unary). -/
+  deg : ℕ
+  /-- Binary modulus. -/
+  modulus : ℕ
   /-- Nested polynomial coefficient lists. -/
   coeffs : MatrixCoefficients
 
+/-- Purely private right-nested `encProd` layout of `ExpandInput`:
+`(rows, (cols, (deg, (modulus, coeffs))))` encoded with `encUnary`, `encUnary`, `encUnary`,
+`encNat`, and `matrixCoefficientEncoding`. -/
 private enc_structure encExpandInput : ExpandInput where
-  params : encMatrixParams,
+  rows : encUnary, cols : encUnary, deg : encUnary, modulus : encNat,
   coeffs : matrixCoefficientEncoding
 
 private def rotationResidue (n q : ℕ) (a : List ℕ) (r s : ℕ) : ℕ :=
@@ -115,33 +96,16 @@ private def expandedRows (d k n q : ℕ) (a : MatrixCoefficients) : List (List �
 
 private theorem expandedRows_polyTime :
     ComputableInPolyTime
-      (fun a : ExpandInput =>
-        expandedRows a.params.shape.grid.rows a.params.shape.grid.cols a.params.shape.deg
-          a.params.modulus a.coeffs)
+      (fun a : ExpandInput => expandedRows a.rows a.cols a.deg a.modulus a.coeffs)
       encExpandInput (encList (encList encNat)) := by
   realize_ppt [expandedRows, rotationResidue]
 
 private def expandedWord (a : ExpandInput) : List Bool :=
-  encList (encList encNat)
-    (expandedRows a.params.shape.grid.rows a.params.shape.grid.cols a.params.shape.deg
-      a.params.modulus a.coeffs)
+  encList (encList encNat) (expandedRows a.rows a.cols a.deg a.modulus a.coeffs)
 
 private theorem expandedWord_polyTime :
     ComputableInPolyTime expandedWord encExpandInput encBits :=
   expandedRows_polyTime.of_enc_eq fun _ => rfl
-
-private def expandInputOfTuple :
-    ((((ℕ × ℕ) × ℕ) × ℕ) × MatrixCoefficients) → ExpandInput
-  | ((((d, k), n), q), coeffs) => ⟨⟨⟨⟨d, k⟩, n⟩, q⟩, coeffs⟩
-
-private theorem expandInputOfTuple_polyTime :
-    ComputableInPolyTime expandInputOfTuple
-      (encProd (encProd (encProd (encProd encUnary encUnary) encUnary) encNat)
-        (encList (encList (encList encNat)))) encExpandInput :=
-  .of_eq fun ((((d, k), n), q), coeffs) => by
-    simp only [expandInputOfTuple, encExpandInput_apply, encExpandInputFields,
-      encMatrixParams_apply, encMatrixParamsFields, encModuleShape_apply, encModuleShapeFields,
-      encBlockGrid_apply, encBlockGridFields, matrixCoefficientEncoding, encProd_apply]
 
 private theorem rotationResidue_ofFn {n q : ℕ} (hq : 0 < q)
     (a : Fin n → ZMod q) (r s : Fin n) :
@@ -163,7 +127,7 @@ private theorem rotationResidue_ofFn {n q : ℕ} (hq : 0 < q)
 
 private theorem expandedWord_ofFn {d k n q : ℕ} (hq : 0 < q)
     (A : Matrix (Fin d) (Fin k) (Fin n → ZMod q)) :
-    expandedWord ⟨⟨⟨⟨d, k⟩, n⟩, q⟩,
+    expandedWord ⟨d, k, n, q,
       List.ofFn fun i => List.ofFn fun j => List.ofFn fun l => (A i j l).val⟩ =
       ModuleSIS.encodeMatrix A := by
   unfold expandedWord expandedRows ModuleSIS.encodeMatrix SIS.encodeMatrix
@@ -191,15 +155,14 @@ theorem exists_computableInPolyTime_encodeModuleMatrix :
         expand ((((d, k), n), q),
           List.ofFn fun i => List.ofFn fun j => List.ofFn fun l => (A i j l).val) =
           ModuleSIS.encodeMatrix A :=
-  ⟨fun p => expandedWord (expandInputOfTuple p),
-    expandedWord_polyTime.comp expandInputOfTuple_polyTime,
+  ⟨fun ((((d, k), n), q), coeffs) => expandedWord ⟨d, k, n, q, coeffs⟩,
+    expandedWord_polyTime.comp (by realize_ppt),
     fun _ _ _ _ hq A => expandedWord_ofFn hq A⟩
 
 private noncomputable def sampledMatrixWord (a : SamplerParams) : ProbComp (List Bool) :=
-  (fun coefficients => expandedWord ⟨⟨a.shape, 2 ^ a.bitWidth⟩, coefficients⟩) <$>
-    OracleComp.replicate a.shape.grid.rows
-      (OracleComp.replicate a.shape.grid.cols
-        (OracleComp.replicate a.shape.deg (sampleBinaryNat a.bitWidth)))
+  (fun coefficients => expandedWord ⟨a.rows, a.cols, a.deg, 2 ^ a.bitWidth, coefficients⟩) <$>
+    OracleComp.replicate a.rows
+      (OracleComp.replicate a.cols (OracleComp.replicate a.deg (sampleBinaryNat a.bitWidth)))
 
 private theorem sampledMatrixWord_ppt :
     IsPPTOn encSamplerParams encBits sampledMatrixWord := by
@@ -214,23 +177,12 @@ private theorem eval_matrixCoefficients (d k n w : ℕ) :
   eval_replicate_of_uniform d _ _ (eval_replicate_replicate_sampleBinaryNat k n w)
 
 private theorem sampledMatrixWord_eval (d k n w : ℕ) :
-    ProbComp.eval (sampledMatrixWord ⟨⟨⟨d, k⟩, n⟩, w⟩) =
+    ProbComp.eval (sampledMatrixWord ⟨d, k, n, w⟩) =
       (PMF.uniformOfFintype (Matrix (Fin d) (Fin k) (Fin n → ZMod (2 ^ w)))).map
         ModuleSIS.encodeMatrix := by
   rw [sampledMatrixWord, ProbComp.eval_map, eval_matrixCoefficients, PMF.map_comp]
   congr 1 with A : 1
   exact expandedWord_ofFn (by positivity) A
-
-private def samplerParamsOfTuple : (((ℕ × ℕ) × ℕ) × ℕ) → SamplerParams
-  | (((d, k), n), w) => ⟨⟨⟨d, k⟩, n⟩, w⟩
-
-private theorem samplerParamsOfTuple_polyTime :
-    ComputableInPolyTime samplerParamsOfTuple
-      (encProd (encProd (encProd encUnary encUnary) encUnary) encUnary) encSamplerParams :=
-  .of_eq fun (((d, k), n), w) => by
-    simp only [samplerParamsOfTuple, encSamplerParams_apply, encSamplerParamsFields,
-      encModuleShape_apply, encModuleShapeFields, encBlockGrid_apply, encBlockGridFields,
-      encProd_apply]
 
 /-- An exact strict-PPT sampler for the existing structured module-matrix encoding at power-of-two
 moduli `2 ^ w` (for arbitrary positive binary moduli, see
@@ -244,7 +196,7 @@ theorem exists_isPPTOn_sampleEncodedModuleMatrix :
         ProbComp.eval (sample (((d, k), n), w)) =
           (PMF.uniformOfFintype (Matrix (Fin d) (Fin k) (Fin n → ZMod (2 ^ w)))).map
             ModuleSIS.encodeMatrix :=
-  ⟨fun p => sampledMatrixWord (samplerParamsOfTuple p),
-    sampledMatrixWord_ppt.preprocess samplerParamsOfTuple_polyTime, sampledMatrixWord_eval⟩
+  ⟨fun (((d, k), n), w) => sampledMatrixWord ⟨d, k, n, w⟩,
+    sampledMatrixWord_ppt.preprocess (by realize_ppt), sampledMatrixWord_eval⟩
 
 end Cslib.Crypto

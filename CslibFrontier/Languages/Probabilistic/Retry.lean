@@ -20,6 +20,7 @@ import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Option
 import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Bounded retries and independent coordinates
@@ -192,10 +193,8 @@ theorem evalWith_retry_some (fuel : ℕ) (a : α) :
       · by_cases hb : good b <;> simp [hb, hba, hba.symm]
     rw [retry_succ, evalWith_bind, PMF.bind_apply]
     refine (tsum_congr hterm).trans ?_
-    rw [tsum_add, tsum_ite_eq, ENNReal.tsum_mul_right, ← PMF.toOuterMeasure_apply, ih,
-      Finset.sum_range_succ', pow_zero]
-    simp only [pow_succ', ← Finset.mul_sum]
-    ring
+    rw [tsum_add, tsum_ite_eq, ENNReal.tsum_mul_right, ← PMF.toOuterMeasure_apply, ih]
+    sum_ring [Finset.sum_range_succ', pow_succ']
 
 variable (cost : ι → ℝ≥0∞)
 
@@ -217,9 +216,7 @@ theorem expectedCost_retry (fuel : ℕ) :
   induction fuel with
   | zero => simp
   | succ fuel ih =>
-    rw [expectedCost_retry_succ, ih, Finset.sum_range_succ', pow_zero]
-    simp only [pow_succ', ← Finset.mul_sum]
-    ring
+    sum_ring [expectedCost_retry_succ, ih, Finset.sum_range_succ', pow_succ']
 
 /-- **Expected cost of a retry loop.** If one run fails with probability at most `1 / 2`, the loop
 costs at most twice a run in expectation, whatever the fuel. -/

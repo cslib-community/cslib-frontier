@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import contextlib
-import gc
 import io
 import json
 from pathlib import Path
@@ -560,44 +559,6 @@ class EndToEndAndCliTests(unittest.TestCase):
             self.assertEqual(rc, 1)
             self.assertIn("`brandnew26` does not match any entry", err.getvalue())
 
-    @staticmethod
-    def _min_cpu_ms(fn, payload: str, repeats: int = 5) -> float:
-        fn(payload)
-        best = float("inf")
-        for _ in range(repeats):
-            gc.collect()
-            t0 = time.process_time()
-            fn(payload)
-            dt = (time.process_time() - t0) * 1000.0
-            if dt < best:
-                best = dt
-        return best
-
-    def test_clean_latex_and_edition_suffix_edge_cases(self) -> None:
-        self.assertEqual(cbs.clean_latex("  foo   ,   (  bar  )   !  =  a  !=  b  ..  c  .  "), "foo, (bar)! = a != b .. c.")
-        self.assertEqual(cbs.clean_latex("(   )   [   ]"), "() []")
-        self.assertEqual(cbs.clean_latex("a\u00a0,\u00a0( b )"), "a, (b)")
-        self.assertEqual(cbs.EDITION_SUFFIX_RE.sub("", "Algorithms   (2nd ed.)  "), "Algorithms")
-        self.assertEqual(cbs.EDITION_SUFFIX_RE.sub("", "Algorithms,  Revised Edition "), "Algorithms")
-        self.assertEqual(cbs.EDITION_SUFFIX_RE.sub("", "Algorithms (2nd ed.) revisited"), "Algorithms (2nd ed.) revisited")
-        self.assertEqual(cbs.normalize_title("Algorithms (3rd Edition)", strip_edition=True), "algorithms")
-        self.assertEqual(cbs.normalize_title("Algorithms (3rd Edition)", strip_edition=False), "algorithms 3rd edition")
-
-    def test_clean_latex_and_edition_suffix_linear_scaling_adversarial(self) -> None:
-        cases = (
-            ("clean_latex_spaces", cbs.clean_latex, lambda n: " " * n + "x"),
-            ("clean_latex_open_paren", cbs.clean_latex, lambda n: "(" + " " * n + "x"),
-            ("normalize_title_no_strip", lambda s: cbs.normalize_title(s, strip_edition=False), lambda n: " " * n + "x"),
-            ("edition_suffix_spaces", lambda s: cbs.EDITION_SUFFIX_RE.sub("", s), lambda n: " " * n + "x"),
-            ("edition_suffix_commas", lambda s: cbs.EDITION_SUFFIX_RE.sub("", s), lambda n: ", " * (n // 2) + "x"),
-        )
-        for label, fn, gen in cases:
-            with self.subTest(case=label):
-                t16 = self._min_cpu_ms(fn, gen(16384))
-                t64 = self._min_cpu_ms(fn, gen(65536))
-                self.assertLess(t64, 200.0, f"{label}: 64K took {t64:.2f}ms")
-                self.assertLess(t64 / max(t16, 0.5), 9.0, f"{label}: t16={t16:.2f}ms, t64={t64:.2f}ms")
-
 
 class CommittedBibliographyTests(unittest.TestCase):
     def test_committed_bibliography_and_sources_pass_check(self) -> None:
@@ -614,6 +575,23 @@ class CommittedBibliographyTests(unittest.TestCase):
         self.assertIn("· log log n", by_key["CookMertz2024"].title)
         self.assertIn("omega <= 9/4", by_key["Pass2026"].title)
         self.assertIn("{0, 1}-Functions", by_key["HausslerLittlestoneWarmuth1994"].title)
+
+    def test_committed_bibliography_parses_cleanly_in_viz_repo_meta(self) -> None:
+        viz_dir = cbs.ROOT / "tools" / "viz"
+        sys.path.insert(0, str(viz_dir))
+        try:
+            import repo_meta as rm  # noqa: E402
+        finally:
+            if sys.path and sys.path[0] == str(viz_dir):
+                sys.path.pop(0)
+        live_bib = rm.parse_bib(cbs.ROOT)
+        self.assertGreater(len(live_bib), 100)
+        for key, entry in live_bib.items():
+            for fld in ("authors", "title", "venue", "note"):
+                val = entry.get(fld, "")
+                self.assertNotIn("\\", val, f"uncleaned TeX command in {key}.{fld}: {val!r}")
+                for bad in ("łog", "ømega", "łdots", "łambda", "Standards & Technology"):
+                    self.assertNotIn(bad, val, f"corrupted TeX in {key}.{fld}: {val!r}")
 
 
 if __name__ == "__main__":

@@ -14,9 +14,7 @@ public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 
-import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Echelon
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.GridInjection
-import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.SymbolicGW
 import CslibFrontier.Foundations.Data.Hamming
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -309,7 +307,7 @@ private theorem linearCode_mvPoly_subset_bad_le {F ι : Type*} [Field F] [Fintyp
     simp only [MvPolynomial.coeffAddMonoidHom_apply, MvPolynomial.coeff_monomial, ↓reduceIte] at hc
     exact hφne hc
   have hP_deg : P.totalDegree ≤ d_u :=
-    mvPoly_totalDegree_sum_le E _ d_u fun e he =>
+    MvPolynomial.totalDegree_finsetSum_le fun e he =>
       (MvPolynomial.totalDegree_monomial_le e _).trans (hEdeg e he)
   have hzero : (univ.filter fun z : Fin ℓ → F => restrictMap S (uZ z) ∈ restrictCode C S) ⊆
       (Fintype.piFinset fun _ : Fin ℓ => (univ : Finset F)).filter
@@ -472,23 +470,23 @@ private theorem mds_overlap_finrank_of_le [DecidableEq ι] {C : Submodule F (ι 
     finrank F (overlapSubspace C S₁ S₂) = 2 * k - (S₁ ∩ S₂).card := by
   let diffMap : (C × C) →ₗ[F] ((S₁ ∩ S₂ : Finset ι) → F) :=
     { toFun := fun p i => p.1.val i.val - p.2.val i.val
-      map_add' := fun p q => funext fun i => by simp; ring
-      map_smul' := fun a p => funext fun i => by simp; ring }
+      map_add' := fun _ _ => funext fun _ => add_sub_add_comm ..
+      map_smul' := fun a _ => funext fun _ => (mul_sub a _ _).symm }
   have hsurj_diff : Function.Surjective diffMap := fun y => by
     obtain ⟨c, hcC, hc⟩ := (Submodule.eq_top_iff'.1 (mds_restrict_eq_top_of_le hMDS hinter)) y
-    exact ⟨(⟨c, hcC⟩, 0), funext fun i => by simpa [diffMap, restrictMap] using congrFun hc i⟩
+    exact ⟨(⟨c, hcC⟩, 0), funext fun i => (sub_zero _).trans (congrFun hc i)⟩
   let glue : LinearMap.ker diffMap →ₗ[F] overlapSubspace C S₁ S₂ :=
     { toFun := fun p =>
         ⟨fun i => if i.val ∈ S₁ then p.val.1.val i.val else p.val.2.val i.val,
-          ⟨⟨p.val.1.val, p.val.1.property, funext fun i => by simp [restrictMap, i.property]⟩,
+          ⟨⟨p.val.1.val, p.val.1.property, funext fun i => (ite_eq_left i.property).symm⟩,
            ⟨p.val.2.val, p.val.2.property, funext fun i => by
+              change p.val.2.val i.val =
+                if i.val ∈ S₁ then p.val.1.val i.val else p.val.2.val i.val
               by_cases h1 : i.val ∈ S₁
               · have hd := congrFun (LinearMap.mem_ker.1 p.property)
                   ⟨i.val, mem_inter.2 ⟨h1, i.property⟩⟩
-                simp only [diffMap, LinearMap.coe_mk, AddHom.coe_mk, Pi.zero_apply,
-                  sub_eq_zero] at hd
-                simp [restrictMap, h1, hd]
-              · simp [restrictMap, h1]⟩⟩⟩
+                exact (sub_eq_zero.1 hd).symm.trans (ite_eq_left h1).symm
+              · exact (ite_eq_right h1).symm⟩⟩⟩
       map_add' := fun p q => Subtype.ext <| funext fun i => by
         change (if i.val ∈ S₁ then p.val.1.val i.val + q.val.1.val i.val
           else p.val.2.val i.val + q.val.2.val i.val) =
@@ -502,27 +500,33 @@ private theorem mds_overlap_finrank_of_le [DecidableEq ι] {C : Submodule F (ι 
   have hglue_bij : Function.Bijective glue := by
     refine ⟨fun p q heq => Subtype.ext (Prod.ext ?_ ?_), fun v => ?_⟩
     · exact hMDS.inj_on_card_ge S₁ hS₁ (funext fun i => by
-        have := congrFun (congrArg Subtype.val heq) ⟨i.val, mem_union_left S₂ i.property⟩
-        simpa [glue, restrictMap, i.property] using this)
+        have hv := congrFun (congrArg Subtype.val heq) ⟨i.val, mem_union_left S₂ i.property⟩
+        change (if i.val ∈ S₁ then p.val.1.val i.val else p.val.2.val i.val) =
+          if i.val ∈ S₁ then q.val.1.val i.val else q.val.2.val i.val at hv
+        rwa [ite_eq_left i.property, ite_eq_left i.property] at hv)
     · exact hMDS.inj_on_card_ge S₂ hS₂ (funext fun i => by
         have hv := congrFun (congrArg Subtype.val heq) ⟨i.val, mem_union_right S₁ i.property⟩
+        change (if i.val ∈ S₁ then p.val.1.val i.val else p.val.2.val i.val) =
+          if i.val ∈ S₁ then q.val.1.val i.val else q.val.2.val i.val at hv
         by_cases h1 : i.val ∈ S₁
-        · have hp := congrFun (LinearMap.mem_ker.1 p.property) ⟨i.val, mem_inter.2 ⟨h1, i.property⟩⟩
-          have hq := congrFun (LinearMap.mem_ker.1 q.property) ⟨i.val, mem_inter.2 ⟨h1, i.property⟩⟩
-          simp only [diffMap, LinearMap.coe_mk, AddHom.coe_mk, Pi.zero_apply, sub_eq_zero] at hp hq
-          simp only [glue, LinearMap.coe_mk, AddHom.coe_mk, h1, ↓reduceIte] at hv
+        · have hp := sub_eq_zero.1 (congrFun (LinearMap.mem_ker.1 p.property)
+            ⟨i.val, mem_inter.2 ⟨h1, i.property⟩⟩)
+          have hq := sub_eq_zero.1 (congrFun (LinearMap.mem_ker.1 q.property)
+            ⟨i.val, mem_inter.2 ⟨h1, i.property⟩⟩)
+          rw [ite_eq_left h1, ite_eq_left h1] at hv
           exact hp.symm.trans (hv.trans hq)
-        · simpa [glue, restrictMap, h1] using hv)
+        · rwa [ite_eq_right h1, ite_eq_right h1] at hv)
     · obtain ⟨⟨c₁, hc₁, h1⟩, ⟨c₂, hc₂, h2⟩⟩ := v.property
       have hker : (⟨c₁, hc₁⟩, ⟨c₂, hc₂⟩) ∈ LinearMap.ker diffMap :=
         LinearMap.mem_ker.2 (funext fun i => by
           have hi := mem_inter.1 i.property
           exact sub_eq_zero.2 ((congrFun h1 ⟨i.val, hi.1⟩).trans (congrFun h2 ⟨i.val, hi.2⟩).symm))
       refine ⟨⟨(⟨c₁, hc₁⟩, ⟨c₂, hc₂⟩), hker⟩, Subtype.ext <| funext fun i => ?_⟩
+      change (if i.val ∈ S₁ then c₁ i.val else c₂ i.val) = v.val i
       by_cases h1i : i.val ∈ S₁
-      · simpa [glue, restrictMap, h1i] using congrFun h1 ⟨i.val, h1i⟩
-      · simpa [glue, restrictMap, h1i] using
-          congrFun h2 ⟨i.val, (mem_union.1 i.property).resolve_left h1i⟩
+      · exact (ite_eq_left h1i).trans (congrFun h1 ⟨i.val, h1i⟩)
+      · exact (ite_eq_right h1i).trans
+          (congrFun h2 ⟨i.val, (mem_union.1 i.property).resolve_left h1i⟩)
   have hrn := LinearMap.finrank_range_add_finrank_ker diffMap
   rw [LinearMap.range_eq_top.2 hsurj_diff, finrank_top, Module.finrank_pi, Fintype.card_coe,
     Module.finrank_prod, hMDS.finrank_eq] at hrn
@@ -778,35 +782,28 @@ private theorem mdsOverlapBound_term_le (n k t Q s : ℕ) (hQ : 1 ≤ Q) (hkt : 
   induction s with
   | zero => simp
   | succ s ih =>
-    have hc1 : (k + t).choose (s + 1) * (s + 1) = (k + t - s) * (k + t).choose s :=
-      (Nat.choose_succ_right_eq (k + t) s).trans (mul_comm _ _)
-    have hc2 : (n - (k + t)).choose (s + 1) * (s + 1) =
-        (n - (k + t) - s) * (n - (k + t)).choose s :=
-      (Nat.choose_succ_right_eq (n - (k + t)) s).trans (mul_comm _ _)
     have hrec : ((s + 1) * (s + 1)) * ((k + t).choose (s + 1) * (n - (k + t)).choose (s + 1)) =
         ((k + t - s) * (n - (k + t) - s)) * ((k + t).choose s * (n - (k + t)).choose s) := by
-      calc ((s + 1) * (s + 1)) * ((k + t).choose (s + 1) * (n - (k + t)).choose (s + 1))
-          = ((k + t).choose (s + 1) * (s + 1)) * ((n - (k + t)).choose (s + 1) * (s + 1)) := by ring
+      calc _ = ((k + t).choose (s + 1) * (s + 1)) * ((n - (k + t)).choose (s + 1) * (s + 1)) := by
+            ring
         _ = ((k + t - s) * (k + t).choose s) * ((n - (k + t) - s) * (n - (k + t)).choose s) := by
-            rw [hc1, hc2]
+            rw [Nat.choose_succ_right_eq, Nat.choose_succ_right_eq, mul_comm (k + t - s),
+              mul_comm (n - (k + t) - s)]
         _ = _ := by ring
     have hamgm : (((k + t - s) * (n - (k + t) - s) : ℕ) : ℝ) ≤ (n : ℝ) ^ 2 / 4 := by
       have hsum : ((k + t - s : ℕ) : ℝ) + ((n - (k + t) - s : ℕ) : ℝ) ≤ (n : ℝ) := by
         exact_mod_cast (by omega : (k + t - s) + (n - (k + t) - s) ≤ n)
-      push_cast; nlinarith [sq_nonneg (((k + t - s : ℕ) : ℝ) - ((n - (k + t) - s : ℕ) : ℝ))]
-    have hs1 : (1 : ℝ) ≤ ((s + 1 : ℕ) : ℝ) ^ 2 := by
-      have : (1 : ℝ) ≤ (s + 1 : ℕ) := by exact_mod_cast Nat.succ_pos s
-      nlinarith
-    have hrecR : (((s + 1 : ℕ) : ℝ) ^ 2) *
-        (((k + t).choose (s + 1) * (n - (k + t)).choose (s + 1) : ℕ) : ℝ) =
-        (((k + t - s) * (n - (k + t) - s) : ℕ) : ℝ) *
-        (((k + t).choose s * (n - (k + t)).choose s : ℕ) : ℝ) := by
-      simpa only [Nat.cast_mul, sq] using congrArg (Nat.cast (R := ℝ)) hrec
+      have h4 (x y : ℝ) (hxy : x + y ≤ n) (hx : 0 ≤ x) (hy : 0 ≤ y) : x * y ≤ (n : ℝ) ^ 2 / 4 := by
+        have hsq := pow_le_pow_left₀ (add_nonneg hx hy) hxy 2
+        have hdiff : (x + y) ^ 2 - 4 * (x * y) = (x - y) ^ 2 := by ring
+        linarith only [hsq, hdiff, sq_nonneg (x - y)]
+      rw [Nat.cast_mul]
+      exact h4 _ _ hsum (Nat.cast_nonneg _) (Nat.cast_nonneg _)
     have hle1 : (((k + t).choose (s + 1) * (n - (k + t)).choose (s + 1) : ℕ) : ℝ) ≤
         (((k + t - s) * (n - (k + t) - s) : ℕ) : ℝ) *
           (((k + t).choose s * (n - (k + t)).choose s : ℕ) : ℝ) := by
-      nlinarith [show (0 : ℝ) ≤ (((k + t).choose (s + 1) * (n - (k + t)).choose (s + 1) : ℕ) : ℝ)
-        by positivity]
+      exact_mod_cast (hrec ▸ Nat.le_mul_of_pos_left _
+        (Nat.mul_pos (Nat.succ_pos s) (Nat.succ_pos s)))
     have hle2 : (((k + t).choose (s + 1) * (n - (k + t)).choose (s + 1) : ℕ) : ℝ) ≤
         ((n : ℝ) ^ 2 / 4) * (((k + t).choose s * (n - (k + t)).choose s : ℕ) : ℝ) :=
       hle1.trans (mul_le_mul_of_nonneg_right hamgm (Nat.cast_nonneg _))
@@ -926,19 +923,19 @@ theorem mds_close_fraction_gt [Fintype F] [DecidableEq F] {C : Submodule F (ι �
     Finset.sum_le_univ_sum_of_nonneg fun w => sq_nonneg _
   have hcs : (∑ w ∈ Close, (mdsAgreeCount C (k + t) w : ℝ)) ^ 2 ≤
       (Close.card : ℝ) * ∑ w ∈ Close, (mdsAgreeCount C (k + t) w : ℝ) ^ 2 := by
-    let f : (ι → F) → ℝ := fun w => mdsAgreeCount C (k + t) w
-    have hnn : (0 : ℝ) ≤ ∑ x ∈ Close, ∑ y ∈ Close, (f x - f y) ^ 2 :=
-      Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
-    have hcross : ∑ x ∈ Close, ∑ y ∈ Close, (2 * f x * f y) = 2 * (∑ x ∈ Close, f x) ^ 2 := by
-      have h1 : ∀ x ∈ Close, ∑ y ∈ Close, (2 * f x * f y) = 2 * f x * ∑ y ∈ Close, f y :=
-        fun x _ => (Finset.mul_sum _ _ _).symm
-      rw [Finset.sum_congr rfl h1, ← Finset.sum_mul, ← Finset.mul_sum, sq]; ring
-    have hexp : ∑ x ∈ Close, ∑ y ∈ Close, (f x - f y) ^ 2 =
-        2 * (Close.card : ℝ) * ∑ x ∈ Close, f x ^ 2 - 2 * (∑ x ∈ Close, f x) ^ 2 := by
-      simp_rw [sub_sq, Finset.sum_add_distrib, Finset.sum_sub_distrib, Finset.sum_const,
-        nsmul_eq_mul, hcross, ← Finset.mul_sum]
-      ring
-    linarith
+    by_cases hE : Close = ∅
+    · simp [hE]
+    · let f : (ι → F) → ℝ := fun w => mdsAgreeCount C (k + t) w
+      have hnn : (0 : ℝ) ≤ ∑ x ∈ Close, ((Close.card : ℝ) * f x - ∑ y ∈ Close, f y) ^ 2 :=
+        Finset.sum_nonneg fun _ _ => sq_nonneg _
+      have hexp : ∑ x ∈ Close, ((Close.card : ℝ) * f x - ∑ y ∈ Close, f y) ^ 2 =
+          (Close.card : ℝ) *
+            ((Close.card : ℝ) * ∑ x ∈ Close, f x ^ 2 - (∑ x ∈ Close, f x) ^ 2) := by
+        simp only [sub_sq, mul_pow, mul_assoc, Finset.sum_sub_distrib, Finset.sum_add_distrib,
+          ← Finset.mul_sum, ← Finset.sum_mul, Finset.sum_const, nsmul_eq_mul]
+        ring
+      exact sub_nonneg.1 (nonneg_of_mul_nonneg_right (hexp ▸ hnn)
+        (Nat.cast_pos.2 (Finset.card_pos.2 (Finset.ne_empty_iff_nonempty.1 hE))))
   rw [hsum1] at hcs
   have hsum2_lt : ∑ w ∈ Close, (mdsAgreeCount C (k + t) w : ℝ) ^ 2 <
       (μ ^ 2 + μ * mdsOverlapBound n k t Q) * (Q : ℝ) ^ n := by
@@ -1045,10 +1042,12 @@ private theorem mds_avg_contradiction {c n Q : ℕ} (hc : 1 ≤ c) (hQ : 0 < Q)
   have hQpos : (0 : ℝ) < Q := Nat.cast_pos.2 hQ
   have hcpos : (0 : ℝ) < c := Nat.cast_pos.2 hc
   have hpi_mul : α * (Q : ℝ) ^ (2 * n + 1) < (Q : ℝ) ^ (n + 1) * T := by
-    have h1 := (lt_div_iff₀ (by positivity : (0 : ℝ) < (Q : ℝ) ^ n)).1 hpi
-    have hpow : (Q : ℝ) ^ (2 * n + 1) = (Q : ℝ) ^ (n + 1) * (Q : ℝ) ^ n := by
-      rw [← pow_add]; congr 1; omega
-    rw [hpow]; nlinarith [show (0 : ℝ) < (Q : ℝ) ^ (n + 1) by positivity]
+    have h1 := (lt_div_iff₀ (pow_pos hQpos n)).1 hpi
+    calc α * (Q : ℝ) ^ (2 * n + 1)
+        = (Q : ℝ) ^ (n + 1) * (α * (Q : ℝ) ^ n) := by
+          rw [show 2 * n + 1 = (n + 1) + n by omega, pow_add]
+          ring
+      _ < (Q : ℝ) ^ (n + 1) * T := mul_lt_mul_of_pos_left h1 (pow_pos hQpos (n + 1))
   have hpow2 : (Q : ℝ) ^ (2 * n + 1) = (Q : ℝ) * (Q : ℝ) ^ (2 * n) := by rw [pow_succ']
   have hcomb : (β * Q) * G + (Q : ℝ) * B = β * (Q : ℝ) ^ (2 * n + 1) + (1 - β) * (Q : ℝ) * B := by
     rw [hpow2, ← hGood_eq]; ring
@@ -1056,7 +1055,7 @@ private theorem mds_avg_contradiction {c n Q : ℕ} (hc : 1 ≤ c) (hQ : 0 < Q)
     rw [hpow2]
     calc (c : ℝ) * ((1 - β) * (Q : ℝ) * B) = (1 - β) * (Q : ℝ) * ((c : ℝ) * B) := by ring
       _ ≤ (1 - β) * (Q : ℝ) * (Q : ℝ) ^ (2 * n) :=
-          mul_le_mul_of_nonneg_left hBad_le (by nlinarith)
+          mul_le_mul_of_nonneg_left hBad_le (mul_nonneg (sub_nonneg.2 hβ_le) hQpos.le)
       _ = (1 - β) * ((Q : ℝ) * (Q : ℝ) ^ (2 * n)) := by ring
   have h2 := mul_le_mul_of_nonneg_right hbal (show (0 : ℝ) ≤ (Q : ℝ) ^ (2 * n + 1) by positivity)
   have hstrict := mul_lt_mul_of_pos_left hpi_mul hcpos
@@ -1291,9 +1290,15 @@ theorem mds_proximityGap_lower_bound_of_far {C : Submodule F (ι → F)} {k t : 
   have hQ1pos : (0 : ℝ) < (Q : ℝ) - 1 := by
     have : (2 : ℝ) ≤ Q := by exact_mod_cast hQ2
     linarith
-  have hsimp : (Q : ℝ) * (1 - 1 / (Q : ℝ)) = (Q : ℝ) - 1 := by field_simp
-  have h1 := (lt_div_iff₀ (by positivity : (0 : ℝ) < (Q : ℝ) ^ n)).1 hgt
-  nlinarith
+  have hsimp : (Q : ℝ) * (1 - 1 / (Q : ℝ)) = (Q : ℝ) - 1 := by
+    rw [mul_sub, mul_one, mul_one_div_cancel hQpos.ne']
+  have h1 := (lt_div_iff₀ (pow_pos hQpos n)).1 hgt
+  have hmul := mul_lt_mul_of_pos_left h1 hQ1pos
+  have hrhs : (Q : ℝ) ^ n * ((Q : ℝ) * ((1 - 1 / (Q : ℝ)) * (μ / (μ + mdsOverlapBound n k t Q)))) =
+      ((Q : ℝ) - 1) * (μ / (μ + mdsOverlapBound n k t Q) * (Q : ℝ) ^ n) := by
+    rw [← mul_assoc (Q : ℝ), hsimp]
+    ring
+  linarith
 
 /-- Helper: downward binomial ratio `C(n, k + s₀) ≤ n ^ (t - s₀) * C(n, k + t)`. -/
 private theorem choose_le_pow_mul_choose {n k s₀ t : ℕ} (hs : s₀ ≤ t) (htn : k + t ≤ n) :

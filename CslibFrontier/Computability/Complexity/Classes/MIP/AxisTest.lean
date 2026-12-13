@@ -175,7 +175,7 @@ private def checkValues (p x : ℕ) (values : List ℕ) : Bool :=
 
 /-- Read the field value, slope and intercept from the proof, then check the axis equation mod `p`.
 The verifier uses `p.size` bits of each table value. -/
-def checkAxisAt (p i : ℕ) (point : List ℕ) : WordOracleComp Unit Bool := do
+def checkAxisAt (p i : ℕ) (point : List ℕ) : FunctionOracleComp Unit Bool := do
   let values ← ProofWord.readValues (axisKeys i point) p.size
   pure (checkValues p (point.getD i 0) values)
 
@@ -359,7 +359,7 @@ private theorem closeTo_sampleAxisChallenge (n p precision : ℕ) [hzero : NeZer
     rfl
 
 /-- A strict oracle program for the point-versus-axis-line check over dyadic random coins. -/
-noncomputable def axisRound (n p precision : ℕ) : WordOracleComp Unit Bool := do
+noncomputable def axisRound (n p precision : ℕ) : FunctionOracleComp Unit Bool := do
   let challenge ← ProbOracleComp.sample (sampleAxisChallenge n p precision)
   checkAxisAt p challenge.1 challenge.2
 

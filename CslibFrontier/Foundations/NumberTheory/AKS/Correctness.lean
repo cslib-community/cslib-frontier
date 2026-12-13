@@ -11,10 +11,10 @@ public import CslibFrontier.Foundations.NumberTheory.AKS.Introspective
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Data.Nat.Choose.Central
 import Mathlib.Data.Sym.Card
 import Mathlib.NumberTheory.Cyclotomic.PrimitiveRoots
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-!
 # Correctness of the AKS primality test
@@ -293,16 +293,13 @@ theorem prime_of_passes {n r : ℕ} (hn : 2 ≤ n)
     hup.trans (max_le (hmk i j (by omega) (by omega)) (hmk i' j' (by omega) (by omega)))
   -- But `n^{⌊√t⌋} ≤ n^{√t} = 2^{√t log₂ n} < 2^{B + 1} ≤ C(2B, B)`.
   have hreal : (n : ℝ) ^ k < 2 ^ (B + 1) := by
-    calc
-      (n : ℝ) ^ k = (n : ℝ) ^ (k : ℝ) := (Real.rpow_natCast _ _).symm
-      _ ≤ (n : ℝ) ^ Real.sqrt t :=
-        Real.rpow_le_rpow_of_exponent_le (by cast_linarith) Real.nat_sqrt_le_real_sqrt
-      _ = (2 : ℝ) ^ (Real.logb 2 n * Real.sqrt t) := by
-        rw [Real.rpow_mul zero_le_two, Real.rpow_logb two_pos (by norm_num) (by cast_linarith)]
-      _ < (2 : ℝ) ^ ((B + 1 : ℕ) : ℝ) :=
-        Real.rpow_lt_rpow_of_exponent_lt one_lt_two <| (mul_comm _ _).trans_lt
-          (by simpa using Nat.lt_floor_add_one (Real.sqrt t * Real.logb 2 n))
-      _ = 2 ^ (B + 1) := Real.rpow_natCast _ _
+    have hn1 : (1 : ℝ) ≤ n := by cast_linarith
+    have hlt : Real.sqrt t * Real.log n < ((B : ℝ) + 1) * Real.log 2 := by
+      have h1 := mul_lt_mul_of_pos_right
+        (show Real.sqrt t * Real.logb 2 n < (B : ℝ) + 1 from Nat.lt_floor_add_one _)
+        (Real.log_pos one_lt_two)
+      rwa [mul_assoc, Real.logb, div_mul_cancel₀ _ (Real.log_pos one_lt_two).ne'] at h1
+    real_log [hlt, (Real.nat_sqrt_le_real_sqrt : (k : ℝ) ≤ Real.sqrt t)]
   exact absurd (by exact_mod_cast hreal : n ^ k < 2 ^ (B + 1))
     (not_lt.mpr ((two_pow_succ_le_centralBinom hB3).trans hcard))
 

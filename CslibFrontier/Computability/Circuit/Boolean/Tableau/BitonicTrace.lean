@@ -8,48 +8,40 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Algorithms.Lean.Sort.Bitonic.XorLayer
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Nondeterministic
-import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Layered
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
-import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
 
 /-!
-# Flat Bitonic Sorting Network and Memory-Checked `NTIME(2^m)` Trace Equivalence
+# Memory-Checked `NTIME(2^m)` Trace Equivalence via Bitonic Sorting
 
 This module provides the combinatorial core of Williams's Fact 3.1 quasilinear succinct 3-CNF
-reduction for `NTIME(2^n)` ([Williams2014]):
+reduction for `NTIME(2^n)` ([Williams2014]), reusing the parallel XOR-mask Batcher bitonic sorting
+network from `CslibFrontier.Algorithms.Lean.Sort.Bitonic.XorLayer`
+(`Cslib.BitonicSort.numBitonicLayers`, `Cslib.BitonicSort.bitonicLayerParams`,
+`Cslib.BitonicSort.bitonicDir`, `Cslib.BitonicSort.xorBitonicLayer`,
+`Cslib.BitonicSort.xorBitonicSort`).
 
-1. **Flat iterative Bitonic sorting network (`bitonicLayers`, `flatBitonicLayer`,
-   `flatBitonicSort`):** Lists the `m * (m + 1) / 2` layers `(stage, h)` (`0 ≤ h ≤ stage < m`)
-   acting on `Fin (2 ^ m) → α` by local partner swaps between `i` and `i ± 2 ^ h` with direction
-   bit `(i / 2 ^ (stage + 1)) % 2 == 0`. We prove exact pointwise equivalence with
-   `Cslib.BitonicSort.sort`, immediately inheriting `flatBitonicSort_perm` and
-   `monotone_flatBitonicSort` from `Cslib.BitonicSort`.
-2. **Memory-checked `2^m`-step NTM trace (`BitonicTraceWitness`,
-   `acceptsAtTime_iff_exists_bitonicTraceWitness`):** For any finite `k`-work-tape `MultiTapeNTM`,
-   input `x : List Bool`, and `m ≥ 1` with `x.length + 2 ≤ 2 ^ m`, a computation path of length
-   `2 ^ m - 1` ending halted with output `[true]` exists if and only if there exists a
-   `BitonicTraceWitness` satisfying purely local step, input-read, Bitonic-layer, and sorted
-   adjacent-memory constraints.
+For any `k`-work-tape `MultiTapeNTM`, input `x : List Bool`, and `m ≥ 1`, a computation path of
+length `2 ^ m - 1` ending halted with output `[true]` exists if and only if there exists a
+`BitonicTraceWitness` satisfying purely local step, input-read, XOR-mask Bitonic-layer, and sorted
+adjacent-memory constraints.
 
 ## Main definitions
 
-* `Cslib.Circuits.Boolean.Tableau.bitonicLayers`: the `m * (m + 1) / 2` `(stage, h)` pairs of a
-  `2 ^ m`-wire Bitonic sorting network.
-* `Cslib.Circuits.Boolean.Tableau.flatBitonicLayer`,
-  `Cslib.Circuits.Boolean.Tableau.flatBitonicSort`: flat layerwise Bitonic comparison and full sort.
 * `Cslib.Circuits.Boolean.Tableau.outView`, `Cslib.Circuits.Boolean.Tableau.outViewStep`:
   3-state finite automaton tracking whether the write-only output tape is `[]`, `[true]`, or other.
-* `Cslib.Circuits.Boolean.Tableau.ValidTrans`: finite type of valid running or halting transitions
-  of a `MultiTapeNTM`.
-* `Cslib.Circuits.Boolean.Tableau.TapeRec`, `Cslib.Circuits.Boolean.Tableau.BitonicTraceWitness`,
-  `Cslib.Circuits.Boolean.Tableau.BitonicTraceWitness.Valid`: memory-checked trace witnesses.
+* `Cslib.Circuits.Boolean.Tableau.inputSymAt`: symbol on the read-only input tape at a shifted
+  position.
+* `Cslib.Circuits.Boolean.Tableau.ValidTrans`: type of valid running or halting transitions of a
+  `MultiTapeNTM`.
+* `Cslib.Circuits.Boolean.Tableau.TapeRec`, `Cslib.Circuits.Boolean.Tableau.tapeRecKey`,
+  `Cslib.Circuits.Boolean.Tableau.BitonicTraceWitness`,
+  `Cslib.Circuits.Boolean.Tableau.BitonicTraceWitness.Valid`: work-tape records, their
+  lexicographic `(pos, time)` sorting key, and memory-checked trace witnesses.
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.Tableau.flatBitonicSort_perm`,
-  `Cslib.Circuits.Boolean.Tableau.monotone_flatBitonicSort`: multiset preservation and monotonicity
-  of `flatBitonicSort`.
 * `Cslib.Circuits.Boolean.Tableau.acceptsAtTime_iff_exists_bitonicTraceWitness`: exact equivalence
   between `2 ^ m - 1`-step accepting NTM computation paths and valid `BitonicTraceWitness`es.
 
@@ -65,261 +57,7 @@ namespace Cslib.Circuits.Boolean.Tableau
 
 open Turing MultiTapeNTM Cslib.BitonicSort
 
-/-! ### Part 1: Flat Layerwise Bitonic Sorting Network -/
-
-/-- The `m * (m + 1) / 2` layers `(stage, h)` of a `2 ^ m`-wire Bitonic sorting network, in
-execution order (`stage = 0, ..., m - 1`, and for each `stage`, `h = stage, stage - 1, ..., 0`). -/
-@[expose] def bitonicLayers : ℕ → List (ℕ × ℕ)
-  | 0 => []
-  | d + 1 => bitonicLayers d ++ (List.range (d + 1)).map (fun s => (d, d - s))
-
-theorem length_bitonicLayers (m : ℕ) : (bitonicLayers m).length = m * (m + 1) / 2 := by
-  induction m with
-  | zero => rfl
-  | succ d ih =>
-    simp only [bitonicLayers, List.length_append, List.length_map, List.length_range, ih]
-    have hmul : (d + 1) * (d + 2) = d * (d + 1) + 2 * (d + 1) := by
-      rw [Nat.mul_add, Nat.mul_comm (d + 1) d, Nat.mul_comm (d + 1) 2]
-    rw [hmul, Nat.add_mul_div_left _ _ (by omega)]
-
-theorem mem_bitonicLayers_bounds {m stage h : ℕ} (hmem : (stage, h) ∈ bitonicLayers m) :
-    h ≤ stage ∧ stage < m := by
-  induction m with
-  | zero => cases hmem
-  | succ d ih =>
-    simp only [bitonicLayers, List.mem_append, List.mem_map, List.mem_range] at hmem
-    rcases hmem with h1 | ⟨s, hs, heq⟩
-    · obtain ⟨h1a, h1b⟩ := ih h1
-      exact ⟨h1a, Nat.lt_succ_of_lt h1b⟩
-    · injection heq with hs1 hs2
-      subst hs1; subst hs2
-      exact ⟨Nat.sub_le d s, Nat.lt_succ_self d⟩
-
-theorem tri_add_lt_length_bitonicLayers {m d h : ℕ} (hd : d < m) (hh : h ≤ d) :
-    d * (d + 1) / 2 + (d - h) < (bitonicLayers m).length := by
-  have hstep : (bitonicLayers (d + 1)).length = d * (d + 1) / 2 + (d + 1) := by
-    simp only [bitonicLayers, List.length_append, List.length_map, List.length_range,
-      length_bitonicLayers]
-  have hmono : (bitonicLayers (d + 1)).length ≤ (bitonicLayers m).length := by
-    rw [length_bitonicLayers, length_bitonicLayers]
-    exact Nat.div_le_div_right (Nat.mul_le_mul hd (by omega))
-  omega
-
-theorem bitonicLayers_getElem_tri {m d h : ℕ} (hd : d < m) (hh : h ≤ d) :
-    (bitonicLayers m)[d * (d + 1) / 2 + (d - h)]'(tri_add_lt_length_bitonicLayers hd hh) =
-      (d, h) := by
-  induction m with
-  | zero => omega
-  | succ k ih =>
-    simp only [bitonicLayers]
-    by_cases hdk : d < k
-    · rw [List.getElem_append_left (tri_add_lt_length_bitonicLayers hdk hh)]
-      exact ih hdk
-    · have hdeq : d = k := by omega
-      subst hdeq
-      rw [List.getElem_append_right (by rw [length_bitonicLayers]; omega)]
-      simp only [length_bitonicLayers, Nat.add_sub_cancel_left, List.getElem_map,
-        List.getElem_range]
-      congr 1; omega
-
-theorem exists_tri_of_lt_length_bitonicLayers {m ℓ : ℕ} (hℓ : ℓ < (bitonicLayers m).length) :
-    ∃ d h : ℕ, d < m ∧ h ≤ d ∧ ℓ = d * (d + 1) / 2 + (d - h) := by
-  induction m with
-  | zero => simp only [length_bitonicLayers] at hℓ; omega
-  | succ k ih =>
-    by_cases hk : ℓ < (bitonicLayers k).length
-    · obtain ⟨d, h, hd, hh, heq⟩ := ih hk
-      exact ⟨d, h, Nat.lt_succ_of_lt hd, hh, heq⟩
-    · simp only [bitonicLayers, List.length_append, List.length_map, List.length_range] at hℓ
-      rw [length_bitonicLayers] at hℓ hk
-      let s := ℓ - k * (k + 1) / 2
-      exact ⟨k, k - s, Nat.lt_succ_self k, Nat.sub_le k s, by dsimp only [s]; omega⟩
-
-/-- Partner index of `i < 2 ^ m` at bit position `h < m`: flips bit `h` (adding `2 ^ h` if bit `h`
-is `0`, subtracting `2 ^ h` if bit `h` is `1`). -/
-@[expose] def bitonicPartner (h i : ℕ) : ℕ :=
-  if (i / 2 ^ h) % 2 = 0 then i + 2 ^ h else i - 2 ^ h
-
-private theorem bitonicPartner_eq_partner (h i : ℕ) : bitonicPartner h i = partner h i := by
-  dsimp only [bitonicPartner, partner]
-  rw [Nat.testBit_eq_decide_div_mod_eq]
-  split_ifs <;> simp_all
-
-theorem bitonicPartner_lt {m h i : ℕ} (hh : h < m) (hi : i < 2 ^ m) :
-    bitonicPartner h i < 2 ^ m :=
-  bitonicPartner_eq_partner h i ▸ partner_lt hh hi
-
-theorem bitonicPartner_eq_xor (h i : ℕ) : bitonicPartner h i = i ^^^ 2 ^ h := by
-  have hsub : ∀ j : ℕ, j.testBit h = true → j - 2 ^ h = j ^^^ 2 ^ h := fun j hj =>
-    Nat.eq_of_testBit_eq fun b => by
-      rw [Nat.testBit_sub_two_pow hj, Nat.testBit_xor, Nat.testBit_two_pow]
-      rcases eq_or_ne b h with rfl | hne
-      · simp [hj]
-      · simp [hne, hne.symm]
-  rw [bitonicPartner_eq_partner, partner]
-  cases hb : i.testBit h
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    have hjb : (i ^^^ 2 ^ h).testBit h = true := by
-      rw [Nat.testBit_xor, hb, Nat.testBit_two_pow_self]
-      rfl
-    have heq : (i ^^^ 2 ^ h) - 2 ^ h = i := by
-      rw [hsub _ hjb, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
-    have hge : 2 ^ h ≤ i ^^^ 2 ^ h := Nat.ge_two_pow_of_testBit hjb
-    omega
-  · simp only [↓reduceIte]
-    exact hsub i hb
-
-/-- Single flat Bitonic comparison layer at `(stage, h)` with global direction flag `globalAsc`
-(when `stage + 1 = m`, all pairs use `globalAsc`; when `stage + 1 < m`, direction alternates by
-`(i / 2 ^ (stage + 1)) % 2 = 0`). -/
-@[expose] def flatBitonicLayer {α κ : Type*} [LinearOrder κ] (key : α → κ) {m : ℕ}
-    (stage h : ℕ) (globalAsc : Bool) (arr : Fin (2 ^ m) → α) : Fin (2 ^ m) → α :=
-  fun i =>
-    if hh : h < m then
-      let asc : Bool :=
-        if stage + 1 = m then globalAsc else decide ((i.val / 2 ^ (stage + 1)) % 2 = 0)
-      let p : Fin (2 ^ m) := ⟨bitonicPartner h i.val, bitonicPartner_lt hh i.isLt⟩
-      if (i.val / 2 ^ h) % 2 = 0 then
-        let swap := if asc then decide (key (arr p) < key (arr i))
-                    else decide (¬key (arr p) < key (arr i))
-        if swap then arr p else arr i
-      else
-        let swap := if asc then decide (key (arr i) < key (arr p))
-                    else decide (¬key (arr i) < key (arr p))
-        if swap then arr p else arr i
-    else
-      arr i
-
-/-- Run a list of `(stage, h)` flat Bitonic layers in sequence. -/
-@[expose] def flatBitonicRun {α κ : Type*} [LinearOrder κ] (key : α → κ) {m : ℕ}
-    (layers : List (ℕ × ℕ)) (globalAsc : Bool) (arr : Fin (2 ^ m) → α) : Fin (2 ^ m) → α :=
-  layers.foldl (fun cur lh => flatBitonicLayer key lh.1 lh.2 globalAsc cur) arr
-
-/-- Full flat Bitonic sort of `2 ^ m` elements in ascending order (`globalAsc = true`). -/
-@[expose] def flatBitonicSort {α κ : Type*} [LinearOrder κ] (key : α → κ) {m : ℕ}
-    (arr : Fin (2 ^ m) → α) : Fin (2 ^ m) → α :=
-  flatBitonicRun key (bitonicLayers m) true arr
-
-private theorem flatBitonicRun_append {α κ : Type*} [LinearOrder κ] (key : α → κ) {m : ℕ}
-    (l₁ l₂ : List (ℕ × ℕ)) (asc : Bool) (arr : Fin (2 ^ m) → α) :
-    flatBitonicRun key (l₁ ++ l₂) asc arr =
-      flatBitonicRun key l₂ asc (flatBitonicRun key l₁ asc arr) :=
-  List.foldl_append
-
-/-- Equivalence between `Fin (arity d)` and `Fin (2 ^ d)`. -/
-private def finArityEquiv (d : ℕ) : Fin (arity d) ≃ Fin (2 ^ d) :=
-  finCongr (arity_eq_two_pow d)
-
-/-- Pointwise agreement between `flatBitonicRun` on `bitonicLayers m` and `Cslib.BitonicSort.sort`,
-proved by bridging each flat layer directly to `Cslib.BitonicSort.cmpRun_schedule`. -/
-private theorem flatBitonicRun_eq_sort {α κ : Type*} [LinearOrder κ] (key : α → κ)
-    {m : ℕ} (asc : Bool) (arr : Fin (2 ^ m) → α) (i : Fin (2 ^ m)) :
-    flatBitonicRun key (bitonicLayers m) asc arr i =
-      BitonicSort.sort key m asc (arr ∘ finArityEquiv m) ((finArityEquiv m).symm i) := by
-  have hsch : ∀ n, schedule n = (bitonicLayers n).map fun p => (p.1 + 1, p.2) := fun n => by
-    induction n with
-    | zero => rfl
-    | succ d ih =>
-      rw [schedule_succ, mergeLayers, bitonicLayers, List.map_append, ← ih]
-      refine congrArg _ (List.ext_getElem (by simp) fun k h1 h2 => ?_)
-      simp only [List.getElem_map, List.getElem_reverse, List.length_range, List.getElem_range]
-      rfl
-  have hlayer : ∀ {stage h : ℕ} (hh : h ≤ stage) (hs : stage < m)
-      (cur : Fin (2 ^ m) → α) (A : ℕ → α) (hA : ∀ j : Fin (2 ^ m), A j.val = cur j)
-      (j : Fin (2 ^ m)),
-      flatBitonicLayer key stage h asc cur j =
-        swapLayer h (cmpFlag key (dirFn m asc) (stage + 1) h A) A j.val := by
-    intro stage h hh hs cur A hA j
-    have hhm : h < m := Nat.lt_of_le_of_lt hh hs
-    have htb : ∀ k w : ℕ, (w / 2 ^ k % 2 = 0) ↔ w.testBit k = false := fun k w => by
-      rw [Nat.testBit_eq_decide_div_mod_eq]; simp only [decide_eq_false_iff_not]; omega
-    have hlow_tb : (low h j.val).testBit (stage + 1) = j.val.testBit (stage + 1) := by
-      dsimp only [low]
-      split_ifs with hb
-      · rw [Nat.testBit_sub_two_pow hb, decide_eq_true (by omega), Bool.and_true]
-      · rfl
-    have hdir :
-        (if stage + 1 = m then asc else decide (j.val / 2 ^ (stage + 1) % 2 = 0)) =
-          dirFn m asc (stage + 1) (low h j.val) := by
-      dsimp only [dirFn]
-      by_cases hm : stage + 1 = m
-      · simp [hm]
-      · rw [ite_eq_right hm, ite_eq_right (by omega), hlow_tb, Bool.eq_iff_iff]
-        simp only [decide_eq_true_eq, Bool.not_eq_true', htb]
-    have hAp : A (partner h j.val) =
-        cur ⟨bitonicPartner h j.val, bitonicPartner_lt hhm j.isLt⟩ := by
-      rw [hA ⟨partner h j.val, partner_lt hhm j.isLt⟩]
-      exact congrArg cur (Fin.ext (bitonicPartner_eq_partner h j.val).symm)
-    dsimp only [flatBitonicLayer, swapLayer, swapSource, cmpFlag]
-    rw [dite_eq_left hhm, hdir]
-    by_cases h0 : j.val / 2 ^ h % 2 = 0
-    · have hb : j.val.testBit h = false := (htb h j.val).1 h0
-      have hlow : low h j.val = j.val := by simp [low, hb]
-      have hpart : j.val + 2 ^ h = partner h j.val := by simp [partner, hb]
-      simp only [h0, ↓reduceIte, hlow, hpart]
-      cases dirFn m asc (stage + 1) j.val <;>
-        by_cases hcmp : key (cur ⟨bitonicPartner h j.val, bitonicPartner_lt hhm j.isLt⟩) <
-          key (cur j) <;>
-        simp [hcmp, hAp, hA j]
-    · have hb : j.val.testBit h = true := Bool.eq_true_of_not_eq_false (mt (htb h j.val).2 h0)
-      have hlow : low h j.val = partner h j.val := by simp [low, partner, hb]
-      have hhi : partner h j.val + 2 ^ h = j.val := by
-        simp [partner, hb, Nat.sub_add_cancel (Nat.ge_two_pow_of_testBit hb)]
-      simp only [h0, ↓reduceIte, hlow, hhi]
-      cases dirFn m asc (stage + 1) (partner h j.val) <;>
-        by_cases hcmp : key (cur j) <
-          key (cur ⟨bitonicPartner h j.val, bitonicPartner_lt hhm j.isLt⟩) <;>
-        simp [hcmp, hAp, hA j]
-  have hrun : ∀ (ls : List (ℕ × ℕ)) (_ : ∀ p ∈ ls, p.2 ≤ p.1 ∧ p.1 < m)
-      (cur : Fin (2 ^ m) → α) (A : ℕ → α) (_ : ∀ j : Fin (2 ^ m), A j.val = cur j)
-      (j : Fin (2 ^ m)),
-      flatBitonicRun key ls asc cur j =
-        cmpRun key (dirFn m asc) (ls.map fun p => (p.1 + 1, p.2)) A j.val := by
-    intro ls
-    induction ls with
-    | nil => intro _ _ _ hA j; exact (hA j).symm
-    | cons p tl ih =>
-      intro hls cur A hA j
-      obtain ⟨hp_le, hp_lt⟩ := hls p List.mem_cons_self
-      rw [flatBitonicRun, List.foldl_cons, List.map_cons, cmpRun]
-      exact ih (fun q hq => hls q (List.mem_cons_of_mem _ hq)) _ _
-        (fun k => (hlayer hp_le hp_lt cur A hA k).symm) j
-  let A : ℕ → α := fun w => if h : w < 2 ^ m then arr ⟨w, h⟩ else arr ⟨0, Nat.two_pow_pos m⟩
-  have hcomp : A ∘ (Fin.val : Fin (arity m) → ℕ) = arr ∘ finArityEquiv m := funext fun u => by
-    have hu : u.val < 2 ^ m := arity_eq_two_pow m ▸ u.isLt
-    simp only [Function.comp_apply, A, dite_eq_left hu, finArityEquiv, finCongr_apply]; rfl
-  rw [hrun _ (fun _ hp => mem_bitonicLayers_bounds hp) arr A (fun j => dite_eq_left j.isLt) i,
-    ← hsch m]
-  have hcmp := congrFun (cmpRun_schedule key m asc A) ((finArityEquiv m).symm i)
-  rw [hcomp] at hcmp
-  simpa only [Function.comp_apply, finArityEquiv, finCongr_symm, finCongr_apply, Fin.val_cast]
-    using hcmp
-
-private theorem perm_ofFn_cast {α : Type*} {n₁ n₂ : ℕ} (h : n₁ = n₂) (f : Fin n₂ → α) :
-    (List.ofFn (f ∘ Fin.cast h)).Perm (List.ofFn f) := by
-  subst h; exact List.Perm.refl _
-
-/-- `flatBitonicSort` preserves the multiset of complete records. -/
-theorem flatBitonicSort_perm {α κ : Type*} [LinearOrder κ] (key : α → κ) {m : ℕ}
-    (arr : Fin (2 ^ m) → α) :
-    (List.ofFn (flatBitonicSort key arr)).Perm (List.ofFn arr) := by
-  have heq : flatBitonicSort key arr =
-      BitonicSort.sort key m true (arr ∘ finArityEquiv m) ∘ (finArityEquiv m).symm :=
-    funext fun i => flatBitonicRun_eq_sort key true arr i
-  rw [heq]
-  exact ((perm_ofFn_cast (arity_eq_two_pow m).symm _).trans
-    (BitonicSort.sort_perm key m true (arr ∘ finArityEquiv m))).trans
-    (perm_ofFn_cast (arity_eq_two_pow m) _)
-
-/-- `flatBitonicSort` orders keys monotonically. -/
-theorem monotone_flatBitonicSort {α κ : Type*} [LinearOrder κ] (key : α → κ) {m : ℕ}
-    (arr : Fin (2 ^ m) → α) :
-    Monotone (key ∘ flatBitonicSort key arr) := by
-  intro i j hij
-  simp only [Function.comp_apply, flatBitonicSort, flatBitonicRun_eq_sort]
-  exact BitonicSort.monotone_sort key m (arr ∘ finArityEquiv m) hij
-
-/-! ### Part 2: Finite Automaton for Output `[true]` and Valid NTM Transitions -/
+/-! ### Finite Automaton for Output `[true]` and Valid NTM Transitions -/
 
 /-- Three-state summary of the write-only output tape: `0` = `[]`, `1` = `[true]`, `2` = other. -/
 @[expose] def outView : List Bool → Fin 3
@@ -430,7 +168,7 @@ structure BitonicTraceWitness {k : ℕ} {State : Type*} (ntm : MultiTapeNTM k Bo
   /-- Shifted work-tape head position (`pos + 2 ^ m`) for each tape `j` and step. -/
   workPos : Fin k → Fin (2 ^ m) → Fin (2 ^ (m + 1))
   /-- Intermediate tape-record arrays across all layers of the bitonic sorting network. -/
-  sortLayer : Fin k → Fin ((bitonicLayers m).length + 1) → Fin (2 ^ m) → TapeRec m
+  sortLayer : Fin k → Fin (numBitonicLayers m + 1) → Fin (2 ^ m) → TapeRec m
 
 /-- Purely local validity predicate for `BitonicTraceWitness`. -/
 structure BitonicTraceWitness.Valid {k : ℕ} {State : Type*} {ntm : MultiTapeNTM k Bool State}
@@ -455,9 +193,12 @@ structure BitonicTraceWitness.Valid {k : ℕ} {State : Type*} {ntm : MultiTapeNT
   layer0 : ∀ (j : Fin k) (t : Fin (2 ^ m)),
     w.sortLayer j 0 t =
       ⟨w.workPos j t, t, (w.trans t).workSyms j, (w.trans t).writtenSym j⟩
-  layer_step : ∀ (j : Fin k) (ℓ : Fin (bitonicLayers m).length),
-    let lh := (bitonicLayers m)[ℓ.val]
-    w.sortLayer j ℓ.succ = flatBitonicLayer tapeRecKey lh.1 lh.2 true (w.sortLayer j ℓ.castSucc)
+  layer_step : ∀ (j : Fin k) (ℓ : Fin (numBitonicLayers m)),
+    let p := (bitonicLayerParams m)[ℓ.val]'(ℓ.isLt.trans_eq (length_bitonicLayerParams m).symm)
+    w.sortLayer j ℓ.succ =
+      xorBitonicLayer tapeRecKey m (bitonicDir m true p.1) (p.1 - p.2)
+        (Nat.lt_of_le_of_lt (Nat.sub_le _ _) (mem_bitonicLayerParams_lt (List.getElem_mem _)).1)
+        (w.sortLayer j ℓ.castSucc)
   sorted_first : ∀ j : Fin k,
     (w.sortLayer j (Fin.last _) ⟨0, Nat.two_pow_pos m⟩).readSym = none
   sorted_adj : ∀ (j : Fin k) (u : ℕ) (hu : u + 1 < 2 ^ m),
@@ -557,11 +298,12 @@ private theorem ValidTrans.apply_of_halted {k : ℕ} {State : Type*}
   · funext j; simp only [Action.apply_workTapePos, haw, SignType.coe_zero, add_zero]
   · simp only [Action.apply_output, hao, Option.toList_none, List.append_nil]
 
-/-- The local first/adjacent memory checks on `flatBitonicSort tapeRecKey init` hold if and only
-if every record's `readSym` equals the last `writtenSym` at the same position before its step. -/
+/-- The local first/adjacent memory checks on `xorBitonicSort tapeRecKey m true init` hold if and
+only if every record's `readSym` equals the last `writtenSym` at the same position before its
+step. -/
 private theorem sorted_mem_checks_iff {m : ℕ} (init : Fin (2 ^ m) → TapeRec m)
     (htime : ∀ t, (init t).time = t) :
-    let sorted := flatBitonicSort tapeRecKey init
+    let sorted := xorBitonicSort tapeRecKey m true init
     ((sorted ⟨0, Nat.two_pow_pos m⟩).readSym = none ∧
      ∀ (u : ℕ) (hu : u + 1 < 2 ^ m),
        let prev := sorted ⟨u, by omega⟩
@@ -572,7 +314,8 @@ private theorem sorted_mem_checks_iff {m : ℕ} (init : Fin (2 ^ m) → TapeRec 
         lastWriteAt (fun s => (init s).pos) (fun s => (init s).writtenSym)
           (init t).pos t.val t.isLt.le := by
   intro sorted
-  have hperm : (List.ofFn sorted).Perm (List.ofFn init) := flatBitonicSort_perm tapeRecKey init
+  have hperm : (List.ofFn sorted).Perm (List.ofFn init) :=
+    xorBitonicSort_perm tapeRecKey m true init
   have hsorted_eq : ∀ u, sorted u = init (sorted u).time := fun u => by
     obtain ⟨t, ht⟩ := List.mem_ofFn.1 (hperm.subset (List.mem_ofFn.2 ⟨u, rfl⟩))
     rw [← ht, htime]
@@ -586,7 +329,7 @@ private theorem sorted_mem_checks_iff {m : ℕ} (init : Fin (2 ^ m) → TapeRec 
     have hmono : Monotone (fun u => tapeRecKey (init (e u))) := fun u v huv => by
       dsimp only
       rw [← he_eq u, ← he_eq v]
-      exact monotone_flatBitonicSort tapeRecKey init huv
+      exact monotone_xorBitonicSort tapeRecKey m init huv
     refine hmono.strictMono_of_injective fun u v huv => e.injective (Fin.ext ?_)
     have hmod := congrArg (· % 2 ^ m) huv
     simpa only [tapeRecKey, htime, Nat.mul_add_mod_self_right,
@@ -719,8 +462,9 @@ theorem acceptsAtTime_iff_exists_bitonicTraceWitness {k : ℕ} {State : Type*}
       fun j t => Int.toNat_of_nonneg (hpos_range j t).1
     let initLayer : Fin k → Fin (2 ^ m) → TapeRec m := fun j t =>
       ⟨wPos j t, t, (tr t).workSyms j, (tr t).writtenSym j⟩
-    let layers : Fin k → Fin ((bitonicLayers m).length + 1) → Fin (2 ^ m) → TapeRec m :=
-      fun j ℓ => flatBitonicRun tapeRecKey ((bitonicLayers m).take ℓ.val) true (initLayer j)
+    let layers : Fin k → Fin (numBitonicLayers m + 1) → Fin (2 ^ m) → TapeRec m :=
+      fun j ℓ =>
+        applyBitonicLayers tapeRecKey m true ((bitonicLayerParams m).take ℓ.val) (initLayer j)
     have hcell_inv : ∀ (j : Fin k) (z : ℤ) (t : Fin (2 ^ m)),
         (hcfg t).workTapes j z =
           lastWriteAt (fun s => (hcfg s).workTapePos j) (fun s => (tr s).writtenSym j)
@@ -736,8 +480,9 @@ theorem acceptsAtTime_iff_exists_bitonicTraceWitness {k : ℕ} {State : Type*}
           let prev := layers j (Fin.last _) ⟨u, by omega⟩
           let curr := layers j (Fin.last _) ⟨u + 1, hu⟩
           curr.readSym = if curr.pos = prev.pos then prev.writtenSym else none := fun j => by
-      have hlast_eq : layers j (Fin.last _) = flatBitonicSort tapeRecKey (initLayer j) := by
-        dsimp only [layers, flatBitonicSort]; rw [Fin.val_last, List.take_length]
+      have hlast_eq : layers j (Fin.last _) = xorBitonicSort tapeRecKey m true (initLayer j) := by
+        dsimp only [layers, xorBitonicSort]
+        rw [Fin.val_last, ← length_bitonicLayerParams, List.take_length]
       rw [hlast_eq]
       refine (sorted_mem_checks_iff (initLayer j) (fun _ => rfl)).2 fun t => ?_
       dsimp only [initLayer]
@@ -767,20 +512,19 @@ theorem acceptsAtTime_iff_exists_bitonicTraceWitness {k : ℕ} {State : Type*}
           dsimp only; omega
         in_read := fun t => by dsimp only; rw [htr_in, inputSymAt_eq_cfg_inputSymbol]
         layer0 := fun j t => rfl
-        layer_step := fun j ℓ => by
-          dsimp only [layers]
-          rw [Fin.val_succ, Fin.val_castSucc, List.take_succ_eq_append_getElem ℓ.isLt,
-            flatBitonicRun_append]
-          rfl
+        layer_step := fun j ℓ =>
+          applyBitonicLayers_take_succ tapeRecKey m true (initLayer j) ℓ _
         sorted_first := fun j => (hmem j).1
         sorted_adj := fun j => (hmem j).2 }⟩
   · -- Soundness: reconstruct an accepting `2 ^ m - 1`-step `ComputationPath` from a valid witness
     rintro ⟨w, hv⟩
     have hsort_eq : ∀ j : Fin k,
-        w.sortLayer j (Fin.last _) = flatBitonicSort tapeRecKey (w.sortLayer j 0) := fun j => by
-      have hrec : ∀ (ℓ : ℕ) (hℓ : ℓ ≤ (bitonicLayers m).length),
+        w.sortLayer j (Fin.last _) = xorBitonicSort tapeRecKey m true (w.sortLayer j 0) :=
+      fun j => by
+      have hrec : ∀ (ℓ : ℕ) (hℓ : ℓ ≤ numBitonicLayers m),
           w.sortLayer j ⟨ℓ, Nat.lt_succ_of_le hℓ⟩ =
-            flatBitonicRun tapeRecKey ((bitonicLayers m).take ℓ) true (w.sortLayer j 0) := by
+            applyBitonicLayers tapeRecKey m true ((bitonicLayerParams m).take ℓ)
+              (w.sortLayer j 0) := by
         intro ℓ
         induction ℓ with
         | zero => intro _; rfl
@@ -788,12 +532,10 @@ theorem acceptsAtTime_iff_exists_bitonicTraceWitness {k : ℕ} {State : Type*}
           intro hℓ
           change w.sortLayer j (⟨ℓ, hℓ⟩ : Fin _).succ = _
           rw [hv.layer_step j ⟨ℓ, hℓ⟩,
-            show (⟨ℓ, hℓ⟩ : Fin _).castSucc = ⟨ℓ, Nat.lt_succ_of_le (Nat.le_of_succ_le hℓ)⟩
-              from rfl, ih (Nat.le_of_succ_le hℓ), List.take_succ_eq_append_getElem hℓ,
-            flatBitonicRun_append]
-          rfl
-      rw [show Fin.last (bitonicLayers m).length = ⟨(bitonicLayers m).length, Nat.lt_succ_self _⟩
-        from rfl, hrec _ le_rfl, flatBitonicSort, List.take_length]
+            applyBitonicLayers_take_succ tapeRecKey m true (w.sortLayer j 0) ⟨ℓ, hℓ⟩]
+          exact congrArg _ (ih (Nat.le_of_succ_le hℓ))
+      rw [show Fin.last (numBitonicLayers m) = ⟨numBitonicLayers m, Nat.lt_succ_self _⟩ from rfl,
+        hrec _ le_rfl, xorBitonicSort, List.take_of_length_le (length_bitonicLayerParams m).le]
     have hread_wk_at : ∀ (j : Fin k) (t : Fin (2 ^ m)),
         (w.trans t).workSyms j =
           lastWriteAt (w.workPos j) (fun s => (w.trans s).writtenSym j)

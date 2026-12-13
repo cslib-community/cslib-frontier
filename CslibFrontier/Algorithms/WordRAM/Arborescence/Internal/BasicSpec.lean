@@ -66,8 +66,7 @@ public theorem copyWordsProg_spec {w : ℕ} (a : CopyArgs) (s₀ : Memory.State)
     (fun k hk idx s ⟨hidx, hfr, hdst, hsrc⟩ => by
       subst idx
       have hsrc_eq := hsrc k hk
-      refine ⟨by dsimp only [CopyStepSafe]; exact ⟨hfit_src.of_le (by omega),
-          hfit_dst.of_le (by omega), hfit_len.of_le (by omega)⟩,
+      refine ⟨by dsimp only [CopyStepSafe]; exact ⟨by fits, by fits, by fits⟩,
         ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · unfold copyStep
         dsimp only
@@ -110,13 +109,13 @@ private theorem zeroWordsProg_spec {w : ℕ} (a : ZeroArgs) (s₀ : Memory.State
     (fun x => a.dst ≤ x ∧ x < a.dst + a.len)
     (fun k hk idx s ⟨hidx, hfr, hz⟩ => by
       subst idx
-      refine ⟨by dsimp only [ZeroStepSafe]; exact ⟨hfit_dst.of_le (by omega),
-          hfit_len.of_le (by omega)⟩,
+      refine ⟨by dsimp only [ZeroStepSafe]; exact ⟨by fits, by fits⟩,
         ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · unfold zeroStep
         dsimp only
-        exact validHistory_write_bind
-          (by rw [hfr]; omega) (fits_zero w) (validHistory_pure w _ _)
+        valid_prog
+        · rw [hfr]; omega
+        · exact fits_zero w
       · prog_cost [zeroStep]
       · simp [zeroStep, client_simps]
       · intro x hx
@@ -172,8 +171,7 @@ public theorem argMinArrayProg_spec {w n : ℕ} (predBase costBase : ℕ)
         dsimp only [a]
         rw [clientState_bind_read, clientState_bind_read]
         split_ifs <;> rfl
-      refine ⟨by dsimp only [ArgMinStepSafe, a]; exact ⟨h2, hfit_p.of_le (by omega),
-          hfit_c.of_le (by omega), hfit_n.of_le (by omega)⟩,
+      refine ⟨by dsimp only [ArgMinStepSafe, a]; exact ⟨h2, by fits, by fits, by fits⟩,
         ?_, ?_, by rw [hst], fun _ _ => by rw [hst], ?_⟩
       · unfold argMinStep
         dsimp only [a]
@@ -237,9 +235,7 @@ public theorem writeCandidate_spec {w ws n pred cost : ℕ} {t : Memory.State} (
         r = x.val + 1 ∧ t' = ⟨Function.update
           (Function.update t.mem (candPredBase ws n + x.val) pred)
           (candCostBase ws n + x.val) cost, t.frontier⟩ := by
-  apply Memory.FramedTriple.write_bind_of_mem (by region_omega) hp (by region_omega)
-  apply Memory.FramedTriple.write_bind_of_mem (by region_omega) hc (by region_omega)
-  exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
+  framed_triple
 
 /-- A scan that writes the flag and cost for its current candidate fills both arrays with
 at most `budget * n` memory accesses and preserves the allocation frontier. -/
@@ -494,12 +490,12 @@ private theorem hasCycleFromProg_spec {w n parentBase : ℕ} (x : Fin n) (f : Pa
         dsimp only
         rw [clientState_bind_read]
         split_ifs <;> rfl
-      refine ⟨by dsimp only [HasCycleStepSafe]; exact ⟨h1, hfit_p.of_le (by omega),
-          hfit_n.of_le (by omega)⟩,
+      refine ⟨by dsimp only [HasCycleStepSafe]; exact ⟨h1, by fits, by fits⟩,
         ?_, ?_, by rw [hst], fun _ _ => by rw [hst], ?_⟩
       · unfold hasCycleStep
         dsimp only
-        exact validHistory_read_bind (by omega) (by split_ifs <;> trivial)
+        valid_prog
+        omega
       · prog_cost [hasCycleStep]
       · unfold hasCycleStep
         dsimp only
@@ -560,7 +556,7 @@ public theorem findCycleProg_spec {w n parentBase : ℕ} (r : Fin n) (f : Parent
         dsimp only
         simp only [client_simps]
         repeat (split_ifs <;> simp only [client_simps, hc_s])
-      refine ⟨by dsimp only [FindCycleOuterStepSafe]; exact ⟨h1, hfit_n.of_le (by omega), hcyc.1⟩,
+      refine ⟨by dsimp only [FindCycleOuterStepSafe]; exact ⟨h1, by fits, hcyc.1⟩,
         ?_, ?_, by rw [hst], fun _ _ => by rw [hst], ?_⟩
       · unfold findCycleOuterStep
         valid_prog [hcyc.2.1] with [hcyc.2.2.2.1]
@@ -645,14 +641,11 @@ public theorem cycleMaskProg_spec {w n parentBase maskBase : ℕ} (f : ParentTab
       have hmem_cur : s.mem (parentBase + cur) = (f[curFin.val]).val := by
         rw [hcur]
         exact hpar_s curFin
-      refine ⟨by dsimp only [CycleMaskStepSafe, cm]; exact ⟨h1, hfit_p.of_le (by omega),
-          hfit_m.of_le (by omega), hfit_n.of_le (by omega)⟩,
+      refine ⟨by dsimp only [CycleMaskStepSafe, cm]; exact ⟨h1, by fits, by fits, by fits⟩,
         ?_, ?_, ?_, ?_, ?_⟩
       · unfold cycleMaskStep
         dsimp only [cm]
-        exact validHistory_read_bind (by rw [hfr, hzero.2.2.2.1]; omega)
-          (validHistory_write_bind (by rw [hfr, hzero.2.2.2.1]; omega) h1
-            (validHistory_pure w _ _))
+        valid_prog <;> rw [hfr, hzero.2.2.2.1] <;> omega
       · prog_cost [cycleMaskStep, cm]
       · simp [cycleMaskStep, cm, client_simps]
       · intro addr haddr

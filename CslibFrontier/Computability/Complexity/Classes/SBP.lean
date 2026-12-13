@@ -23,7 +23,9 @@ SBP was introduced by [Böhler, Glaßer and Meister][BoehlerGlasserMeister2006].
 [Watson, Definition 2][Watson2012]: a #P count is at least a binary FP threshold on
 members and strictly less than half the threshold on nonmembers. The threshold may
 be zero; `mem_SBP_iff_exists_pos_threshold` shows that requiring positivity is equivalent.
-These are verifier counts, without a proved nondeterministic counting-machine equivalence.
+The definition uses verifier-based `#P` counts; the equivalence with native counting machines is
+proved in `CslibFrontier.Computability.Complexity.Classes.SharpP.Characterization`
+(`Cslib.Complexity.mem_SharpP_iff_exists_machine`).
 The containments and union closure below are elementary counting-algebra consequences;
 `MA ⊆ SBP` (`Cslib.Complexity.MA_subset_SBP`) and `SBP ⊆ AM` (`Cslib.Complexity.SBP_subset_AM`)
 are proved in `CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Amplification` and

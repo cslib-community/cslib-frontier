@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
-public import Mathlib.Data.List.Range
 
 /-!
 # Bounded search for a missing natural number
@@ -24,34 +23,37 @@ the search succeeds. This operation is shared by sequential and distributed grap
 
 ## Main results
 
+* `Finset.firstMissing_lt`: the result always lies in `{0, …, bound}`.
 * `Finset.firstMissing_notMem`: the result is missing whenever the bound is at least the
   cardinality of the excluded set.
+* `Finset.mem_of_lt_firstMissing`: minimality characterization—every natural number below the
+  result lies in the excluded set.
 -/
 
 public section
 
 namespace Finset
 
-/-- The smallest natural number in `{0, …, Δ}` not belonging to `used` (defaulting to `0` when all
-`Δ + 1` values lie in `used`, which never occurs when `used.card ≤ Δ`). -/
-@[expose] def firstMissing (Δ : ℕ) (used : Finset ℕ) : ℕ :=
-  ((List.range (Δ + 1)).find? fun c => decide (c ∉ used)).getD 0
+/-- The smallest natural number in `{0, …, bound}` not belonging to `used` (defaulting to `0` when
+all `bound + 1` values lie in `used`, which never occurs when `used.card ≤ bound`). -/
+@[expose] def firstMissing (bound : ℕ) (used : Finset ℕ) : ℕ :=
+  ((List.range (bound + 1)).find? fun c => decide (c ∉ used)).getD 0
 
-/-- `firstMissing Δ used` always lies in `{0, …, Δ}`. -/
-theorem firstMissing_lt (Δ : ℕ) (used : Finset ℕ) : firstMissing Δ used < Δ + 1 := by
+/-- `firstMissing bound used` always lies in `{0, …, bound}`. -/
+theorem firstMissing_lt (bound : ℕ) (used : Finset ℕ) : firstMissing bound used < bound + 1 := by
   unfold firstMissing
-  cases h : (List.range (Δ + 1)).find? (fun c => decide (c ∉ used)) with
-  | none => exact Nat.succ_pos Δ
+  cases h : (List.range (bound + 1)).find? (fun c => decide (c ∉ used)) with
+  | none => exact Nat.succ_pos bound
   | some c => exact List.mem_range.1 (List.mem_of_find?_eq_some h)
 
-/-- Whenever at most `Δ` colors are excluded (`used.card ≤ Δ`), `firstMissing Δ used` is absent
-from `used`. -/
-theorem firstMissing_notMem {Δ : ℕ} {used : Finset ℕ} (hcard : used.card ≤ Δ) :
-    firstMissing Δ used ∉ used := by
+/-- Whenever at most `bound` values are excluded (`used.card ≤ bound`), `firstMissing bound used`
+is absent from `used`. -/
+theorem firstMissing_notMem {bound : ℕ} {used : Finset ℕ} (hcard : used.card ≤ bound) :
+    firstMissing bound used ∉ used := by
   unfold firstMissing
-  cases h : (List.range (Δ + 1)).find? (fun c => decide (c ∉ used)) with
+  cases h : (List.range (bound + 1)).find? (fun c => decide (c ∉ used)) with
   | none =>
-    have hle := Finset.card_le_card (s := Finset.range (Δ + 1)) fun c hc => by
+    have hle := Finset.card_le_card (s := Finset.range (bound + 1)) fun c hc => by
       simpa using List.find?_eq_none.1 h c (List.mem_range.2 (Finset.mem_range.1 hc))
     rw [Finset.card_range] at hle
     omega

@@ -55,10 +55,7 @@ at `1`. `HasDerivAt.deriv` turns each into an equation for
 with `BitString.totalStableInfluence_eq_sum` and compute its Fourier coefficients. The
 restatement of Proposition 2.51 for noise sensitivity, `d/dδ NS_δ[f] = I[f]` at `δ = 0`, is not
 stated separately. Its claim that `NS_δ[f]` increases on `[0, 1/2]` for Boolean `f` is
-`BitString.noiseSensitivity_mono` (`Noise.lean`). The checked clients in
-[CslibFrontierTests/BooleanAnalysisStableInfluence.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisStableInfluence.lean)
-compute these for the character `χ_{0,1}` on three coordinates, whose stability `ρ ^ 2` has
-derivative `2ρ`: zero, its level-one weight, at `0` and two, its total influence, at `1`.
+`BitString.noiseSensitivity_mono` (`Noise.lean`).
 
 ## Main definitions
 

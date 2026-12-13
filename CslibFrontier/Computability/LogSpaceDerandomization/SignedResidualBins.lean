@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.RoutedHierarchyBins
 import Mathlib.Tactic.Linarith
 import CslibFrontier.Computability.LogSpaceDerandomization.TrueSampleMeans
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Signed residuals and bounded routed-bin evaluation
@@ -180,13 +181,7 @@ theorem residualSample_eq_raw
         (fun x y => f * ((dens {s | Ya s y} : ℝ) / dens {s | Nt s y}) * N (s, u) x y)
         (fun x z => (f / L.π) * F (s, t) x z)
         (fun z y => b * ((dens {s | Ya s y} : ℝ) / dens {s | Yt s y}) * B u z y) x y := by
-  simp only [residualSample, binProductRecipe, negativeRecipe, CorrectionRowRecipe.residual,
-    mul_sum]
-  rw [sum_congr rfl fun z _ => (by ring :
-    b * ((dens {s | Ya s y} : ℝ) / dens {s | Yt s y}) * (f / L.π) * (F (s, t) x z * B u z y) =
-      (f / L.π * F (s, t) x z) *
-        (b * ((dens {s | Ya s y} : ℝ) / dens {s | Yt s y}) * B u z y))]
-  ring
+  sum_ring [residualSample, binProductRecipe, negativeRecipe, CorrectionRowRecipe.residual]
 
 /-- All three signed means follow from primitive laws on the actual tuples. This is the mean
 of one bin sample: the direct and product terms carry the cutoff `k` at scale `b`, and the

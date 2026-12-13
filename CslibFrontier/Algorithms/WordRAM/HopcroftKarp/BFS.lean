@@ -391,8 +391,7 @@ private theorem BfsInv.of_discover {inst : SparseInstance} {bOff : ℕ}
             hmate := h.hmate.of_outside fun a ha => hout a (by omega)
             hdM := hdM', hq_next := hq_next', hle_eq := h.hle_eq, hqt_bound := hbound'
             hq_pre := fun i hi => by
-              update_simp [hmem]
-              exact h.hq_pre i hi
+              update_simp [hmem] using h.hq_pre i hi
             hrk := (hregs rk (by decide) (by decide)).trans h.hrk
             hrf := (hregs rfound (by decide) (by decide)).trans h.hrf
             hqh := (hregs qHead (by decide) (by decide)).trans h.hqh
@@ -413,7 +412,6 @@ private theorem exec_bfsEdgeLoop {w bOff : ℕ} {inst : SparseInstance}
   intro sF
   have hoff_succ : inst.offset (u.val + 1) = inst.offset u.val + (inst.adj u).length :=
     inst.offset_succ u.isLt
-  refine WP.exists_execWithin ?_
   wram_fold (fun rest y => ∃ i s', i + rest.length = (inst.adj u).length ∧
       rest = (inst.adj u).drop i ∧ rest.foldl (hkBfsStep inst.graph mate j u) s' = sF ∧
       y.regs idx = inst.offset u.val + i ∧ BfsInv inst bOff mate j qh le queued s' y ∧
@@ -436,12 +434,10 @@ private theorem exec_bfsEdgeLoop {w bOff : ℕ} {inst : SparseInstance}
     have hoff_u1_le := inst.offset_le_numEdges (u.val + 1)
     have hle_eq := hy.hle_eq
     have hedge_y : m (bOff + inst.m + 1 + (inst.offset u.val + i)) = rv.val := by
-      rw [← Data.havoc_mem bfsEdgeBody x v m, hget]
-      exact hy.hcsr.hedge u hi_lt
+      simpa only [Data.havoc_mem, hget] using hy.hcsr.hedge u hi_lt
     have hmate_v :
         m (bOff + inst.m + 1 + inst.numEdges + rv.val) = encodeOptFin (vget mate rv) := by
-      rw [← Data.havoc_mem bfsEdgeBody x v m]
-      exact hy.hmate rv
+      update_simp using hy.hmate rv
     refine ⟨by rw [hlim, hoff_succ]; omega, ?_⟩
     wram_exec * -split [bfsEdgeBody, hinv.hb.hbEdges, hinv.hb.hbColMate, hidx_y, hedge_y, hmate_v]
     cases hmv : vget mate rv with
@@ -456,8 +452,7 @@ private theorem exec_bfsEdgeLoop {w bOff : ℕ} {inst : SparseInstance}
       have hw_lt := w₀.isLt
       have hdist_w : m (bOff + inst.m + 1 + inst.numEdges + inst.r + inst.m + w₀.val) =
           encodeDist (vget s'.dist w₀) := by
-        rw [← Data.havoc_mem bfsEdgeBody x v m]
-        exact hy.hdM w₀
+        update_simp using hy.hdM w₀
       wram_exec * -split [encodeOptFin, hinv.hb.hrm, ne_of_lt hw_lt, hinv.hb.hbDist, hdist_w]
       cases hdw : vget s'.dist w₀ with
       | none =>
@@ -498,7 +493,6 @@ private theorem exec_bfsFrontierLoop {w bOff : ℕ} {inst : SparseInstance}
       BfsInv inst bOff mate j le le [] sF y ∧
       BfsWorkFrame inst bOff y.mem x.mem := by
   intro sF
-  refine WP.exists_execWithin ?_
   wram_fold (fun rest y => ∃ qh' s', BfsInv inst bOff mate j qh' le rest s' y ∧
       hkBfsLayer inst.graph inst.adj mate j rest s' = sF ∧ BfsWorkFrame inst bOff y.mem x.mem)
     over frontier cost (fun u => 18 * (inst.adj u).length + 9)
@@ -519,14 +513,12 @@ private theorem exec_bfsFrontierLoop {w bOff : ℕ} {inst : SparseInstance}
     refine ⟨by rw [hle]; omega, ?_⟩
     have hu_lt := u.isLt
     have hq_u : m (bOff + inst.m + 1 + inst.numEdges + inst.r + 2 * inst.m + qh') = u.val := by
-      rw [← Data.havoc_mem bfsVertexBody x v m]
-      simpa using hy.hq_pre 0 (Nat.zero_lt_succ _)
+      simpa only [Data.havoc_mem, Nat.add_zero, List.getElem_cons_zero] using
+        hy.hq_pre 0 (Nat.zero_lt_succ _)
     have hoff_u : m (bOff + u.val) = inst.offset u.val := by
-      rw [← Data.havoc_mem bfsVertexBody x v m]
-      exact hy.hcsr.hoff hu_lt.le
+      update_simp using hy.hcsr.hoff hu_lt.le
     have hoff_u1 : m (bOff + u.val + 1) = inst.offset (u.val + 1) := by
-      rw [← Data.havoc_mem bfsVertexBody x v m]
-      simpa [Nat.add_assoc] using hy.hcsr.hoff hu_lt
+      simpa only [Data.havoc_mem, Nat.add_assoc] using hy.hcsr.hoff hu_lt
     have hq_us : QueueSlice inst bOff (qh' + 1) us (Data.havoc bfsVertexBody x v m).mem :=
       fun i hi => by
         simpa [Nat.add_assoc, Nat.add_comm 1 i] using hy.hq_pre (i + 1) (Nat.succ_lt_succ hi)

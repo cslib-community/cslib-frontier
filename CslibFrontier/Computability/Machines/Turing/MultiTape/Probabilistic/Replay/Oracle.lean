@@ -271,7 +271,9 @@ theorem take_oracleRepliesFrom (g : List Bool → Bool)
     | succ fuel =>
       simp only [oracleRepliesFrom, List.take_succ_cons, Nat.succ_min_succ, ih]
 
-private theorem replyStep_oracleBit (g : List Bool → Bool)
+/-- Feeding the pending-query answer of `g` (and `false` when no query is pending) into
+`replyStep` agrees with `answerStep` against the one-bit oracle `q ↦ [g q.2]`. -/
+theorem replyStep_oracleBit (g : List Bool → Bool)
     (cfg : FiniteConfig k Bool Control Operation) :
     machine.replyStep cfg
       (if (machine.pendingQuery cfg).isSome then g (machine.pendingRequest cfg) else false) =

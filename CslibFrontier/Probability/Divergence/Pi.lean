@@ -21,6 +21,7 @@ import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Tensorization and mixture bounds for Kullback–Leibler divergence
@@ -281,11 +282,9 @@ theorem mutualInfo_bind_mul_log_two_le_sum_sum_klDiv [Fintype V] [Finite X]
     (hsupp : ∀ v ∈ μ.support, ∀ w ∈ μ.support, (P v).support ⊆ (P w).support) :
     mutualInfo (μ.bind fun v => (P v).map (·, v)) * Real.log 2 ≤
       ∑ v, ∑ w, (μ v).toReal * (μ w).toReal * (klDiv (P v).toMeasure (P w).toMeasure).toReal := by
-  rw [Finset.sum_comm]
   refine (le_sum_toReal_mul_of_support μ fun w hw =>
     mutualInfo_bind_mul_log_two_le_sum_klDiv μ P fun v hv => hsupp v hv w hw).trans_eq ?_
-  simp_rw [Finset.mul_sum]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
+  sum_ring
 
 end MixtureKL
 
