@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Foundations.Data.Nat.Clog
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Tactic.Push
 
@@ -46,19 +47,6 @@ namespace Finset
 
 variable {α β : Type*}
 
-/-- One halving step costs one level of `⌈log₂ (· + 1)⌉`: if `2 r' ≤ r` and `r ≥ 1`, then
-`⌈log₂ (r' + 1)⌉ + 1 ≤ ⌈log₂ (r + 1)⌉`. -/
-private theorem clog_succ_add_one_le {r r' : ℕ} (h : 2 * r' ≤ r) (hr : 0 < r) :
-    Nat.clog 2 (r' + 1) + 1 ≤ Nat.clog 2 (r + 1) := by
-  set K := Nat.clog 2 (r + 1)
-  have hK : 0 < K := Nat.clog_pos one_lt_two (by omega)
-  have hle : r + 1 ≤ 2 ^ K := Nat.le_pow_clog one_lt_two _
-  obtain ⟨K', hK'⟩ : ∃ K', K = K' + 1 := ⟨K - 1, by omega⟩
-  rw [hK', pow_succ] at hle
-  have : r' + 1 ≤ 2 ^ K' := by omega
-  have := Nat.clog_le_of_le_pow this
-  omega
-
 /-- **The halving cover.** For a Boolean matrix `M` on rows `R` and columns `C`, either some list
 of at most `⌈log₂ (|R| + 1)⌉` columns of `C` has, for every row of `R`, a column where that row
 is `false`, or some list of at most `⌈log₂ (|C| + 1)⌉` rows of `R` has, for every column of `C`, a
@@ -85,9 +73,8 @@ theorem exists_cover_zero_or_one (M : α → β → Bool) (R : Finset α) (C : F
         card_filter_add_card_filter_not (s := R) (p := fun a => M a c = true)
     rcases ih (#R' + #C) (by omega) R' C rfl with ⟨cs, hcs, hlen, hcov⟩ | ⟨rs, hrs, hlen, hcov⟩
     · refine .inl ⟨c :: cs, by simpa using ⟨hc, hcs⟩, ?_, fun a ha => ?_⟩
-      · have := clog_succ_add_one_le (r' := #R') (by omega) hR0
-        simp only [List.length_cons]
-        omega
+      · exact (Nat.add_le_add_right hlen 1).trans
+          (Nat.clog_add_one_le_of_le_div one_lt_two (by omega) (by omega))
       · cases hac : M a c
         · exact ⟨c, by simp, hac⟩
         · obtain ⟨c', hc', h'⟩ := hcov a (by simp [R', ha, hac])
@@ -115,9 +102,8 @@ theorem exists_cover_zero_or_one (M : α → β → Bool) (R : Finset α) (C : F
     rcases ih (#R + #C') (by omega) R C' rfl with ⟨cs, hcs, hlen, hcov⟩ | ⟨rs, hrs, hlen, hcov⟩
     · exact .inl ⟨cs, fun c hc => (mem_filter.1 (hcs c hc)).1, hlen, hcov⟩
     · refine .inr ⟨a :: rs, by simpa using ⟨ha, hrs⟩, ?_, fun c hc => ?_⟩
-      · have := clog_succ_add_one_le (r' := #C') (by omega) hC0
-        simp only [List.length_cons]
-        omega
+      · exact (Nat.add_le_add_right hlen 1).trans
+          (Nat.clog_add_one_le_of_le_div one_lt_two (by omega) (by omega))
       · cases hac : M a c
         · obtain ⟨a', ha', h'⟩ := hcov c (by simp [C', hc, hac])
           exact ⟨a', by simp [ha'], h'⟩
