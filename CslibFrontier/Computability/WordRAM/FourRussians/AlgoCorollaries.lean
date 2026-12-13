@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.FourRussians.Witnesses
 public import CslibFrontier.Computability.WordRAM.FourRussians.AlgoReduce
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
-import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Computability.WordRAM.InputArray
 
 /-!
 # Friendly `L = w` & Log-Space Four-Russians Corollaries and End-to-End Witness
@@ -50,62 +50,6 @@ open scoped ENNReal
 
 /-! ## §1. Friendly `L = w` & Log-Space Corollaries -/
 
-/-- Bound `1 + 2 ^ ((min δ 1 / max Cw 1) * w)` by `3 * (max M 1) ^ δ` when `w ≤ logWidth Cw M`. -/
-private theorem two_pow_logWidth_rpow_le {w Cw M : ℕ} {δ : ℝ} (hδ : 0 < δ)
-    (hw : w ≤ logWidth Cw M) :
-    (1 : ℝ) + (2 : ℝ) ^ ((min δ 1 / (max Cw 1 : ℕ)) * (w : ℝ)) ≤
-      3 * (max M 1 : ℝ) ^ δ := by
-  let δ' := min δ 1
-  let Cw' := max Cw 1
-  have hCw' : (0 : ℝ) < (Cw' : ℝ) := by exact_mod_cast (by omega : 0 < Cw')
-  have hδ'0 : 0 < δ' := lt_min hδ zero_lt_one
-  have hδ'1 : δ' ≤ 1 := min_le_right δ 1
-  have hδ'δ : δ' ≤ δ := min_le_left δ 1
-  have hw_le : (w : ℝ) ≤ (Cw' : ℝ) * ((Nat.log 2 M + 1 : ℕ) : ℝ) := by
-    have h1 : w ≤ Cw' * (Nat.log 2 M + 1) :=
-      hw.trans (Nat.mul_le_mul_right _ (le_max_left _ _))
-    exact_mod_cast h1
-  have hexp_le : (δ' / (Cw' : ℝ)) * (w : ℝ) ≤ δ' * ((Nat.log 2 M + 1 : ℕ) : ℝ) := by
-    calc (δ' / (Cw' : ℝ)) * (w : ℝ)
-        ≤ (δ' / (Cw' : ℝ)) * ((Cw' : ℝ) * ((Nat.log 2 M + 1 : ℕ) : ℝ)) :=
-          mul_le_mul_of_nonneg_left hw_le (by positivity)
-      _ = δ' * ((Nat.log 2 M + 1 : ℕ) : ℝ) := by field_simp
-  have hpow2 : (2 : ℝ) ^ ((δ' / (Cw' : ℝ)) * (w : ℝ)) ≤ 2 * (max M 1 : ℝ) ^ δ := by
-    have hmono : (2 : ℝ) ^ ((δ' / (Cw' : ℝ)) * (w : ℝ)) ≤
-        (2 : ℝ) ^ (δ' * ((Nat.log 2 M + 1 : ℕ) : ℝ)) :=
-      Real.rpow_le_rpow_of_exponent_le (by norm_num) hexp_le
-    have hrw : (2 : ℝ) ^ (δ' * ((Nat.log 2 M + 1 : ℕ) : ℝ)) =
-        ((2 : ℝ) ^ (Nat.log 2 M + 1 : ℕ)) ^ δ' := by
-      rw [← Real.rpow_natCast (2 : ℝ) (Nat.log 2 M + 1), ← Real.rpow_mul (by norm_num), mul_comm]
-    have hlogM : 2 ^ (Nat.log 2 M + 1) ≤ 2 * max M 1 := by
-      rcases Nat.lt_or_ge M 2 with hM | hM
-      · have hlog0 : Nat.log 2 M = 0 := by
-          rcases (by omega : M = 0 ∨ M = 1) with rfl | rfl <;> decide
-        rw [hlog0]
-        omega
-      · have := Nat.pow_log_le_self 2 (by omega : M ≠ 0)
-        rw [pow_succ']
-        omega
-    have hbase : (2 : ℝ) ^ (Nat.log 2 M + 1 : ℕ) ≤ 2 * (max M 1 : ℝ) := by
-      exact_mod_cast hlogM
-    have hpow_b : ((2 : ℝ) ^ (Nat.log 2 M + 1 : ℕ)) ^ δ' ≤ (2 * (max M 1 : ℝ)) ^ δ' :=
-      Real.rpow_le_rpow (by positivity) hbase hδ'0.le
-    have hmul : (2 * (max M 1 : ℝ)) ^ δ' = (2 : ℝ) ^ δ' * (max M 1 : ℝ) ^ δ' :=
-      Real.mul_rpow (by positivity) (by positivity)
-    have h2d : (2 : ℝ) ^ δ' ≤ 2 := by
-      simpa only [Real.rpow_one] using
-        Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2) hδ'1
-    have hMd : (max M 1 : ℝ) ^ δ' ≤ (max M 1 : ℝ) ^ δ :=
-      Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast (by omega : 1 ≤ max M 1)) hδ'δ
-    calc (2 : ℝ) ^ ((δ' / (Cw' : ℝ)) * (w : ℝ))
-        ≤ ((2 : ℝ) ^ (Nat.log 2 M + 1 : ℕ)) ^ δ' := hmono.trans_eq hrw
-      _ ≤ (2 * (max M 1 : ℝ)) ^ δ' := hpow_b
-      _ = (2 : ℝ) ^ δ' * (max M 1 : ℝ) ^ δ' := hmul
-      _ ≤ 2 * (max M 1 : ℝ) ^ δ := mul_le_mul h2d hMd (by positivity) (by norm_num)
-  have h1le : (1 : ℝ) ≤ (max M 1 : ℝ) ^ δ :=
-    Real.one_le_rpow (by exact_mod_cast (by omega : 1 ≤ max M 1)) hδ.le
-  linarith
-
 private theorem friendly_rpow_pair {C cMax val₁ val₂ w Cw M : ℕ} {δ : ℝ} (hδ : 0 < δ)
     (hw_log : w ≤ logWidth Cw M)
     (h0 : ((val₁ : ℕ) : ℝ) ≤ (C : ℝ) * ((2 : ℝ) ^ ((cMax + 1) * 0) +
@@ -114,15 +58,14 @@ private theorem friendly_rpow_pair {C cMax val₁ val₂ w Cw M : ℕ} {δ : ℝ
         (2 : ℝ) ^ ((min δ 1 / (max Cw 1 : ℕ)) * (w : ℝ)))) :
     ((val₁ : ℕ) : ℝ) ≤ ((3 * C : ℕ) : ℝ) * (max M 1 : ℝ) ^ δ ∧
     ((val₂ : ℕ) : ℝ) ≤ ((3 * C : ℕ) : ℝ) * (max M 1 : ℝ) ^ δ := by
-  have hrpow := two_pow_logWidth_rpow_le hδ hw_log
   simp only [Nat.mul_zero, pow_zero] at h0
-  exact ⟨by cast_nlinarith [h0.1, hrpow], by cast_nlinarith [h0.2, hrpow]⟩
+  exact ⟨bound_of_logWidth hδ hw_log h0.1, bound_of_logWidth hδ hw_log h0.2⟩
 
 /-- Friendly space-bounded corollary setting compatible-operation bit cap `Lc = 0` and friendly
 bit cap `Lf = L` (with no restriction on `F.qCompat`): when `L ≤ logWidth Cw M`, extra space and
-build time are `≤ C * (max M 1) ^ δ`, and `capMixedCode 0 L c` lifts when `max (aMax * L) wMin ≤ w`
-and `Fits w (M + extra L)`. Here `1 ≤ Cw` is the non-vacuous regime (`Cw = 0` gives
-`logWidth 0 M = 0`, forcing `L = 0`). -/
+build time are `≤ C * (max M 1) ^ δ` (`Cw = 0` gives `logWidth 0 M = 0`, restricting this size
+estimate to `L = 0`), while the execution clause has no `logWidth` guard and lifts
+`capMixedCode 0 L c` whenever `max (aMax * L) wMin ≤ w` and `Fits w (M + extra L)`. -/
 theorem elimFriendly_space_execBounded (F : MixedOpFamily) {r : ℕ}
     (c : Code (F.toBasis .standard none none) r) (Cw : ℕ) {δ : ℝ} (hδ : 0 < δ) :
     ∃ (rAux aMax wMin K C : ℕ) (extra build : ℕ → ℕ)
@@ -178,8 +121,9 @@ private theorem elimMixed_widthOne_execBounded (F : MixedOpFamily)
 
 /-- Full-word (`Lc = 0`, `Lf = w`) specialization for any `MixedOpFamily` whose friendly
 operations satisfy `FullWordFriendly`: under `w ≤ logWidth Cw M`, extra space and build time are
-`≤ C * (max M 1) ^ δ`, and `capMixedCode 0 w c` lifts when `wMin ≤ w` and `Fits w (M + extra w)`
-(`1 ≤ Cw` is the non-vacuous regime since `Cw = 0` forces `w = 0`). -/
+`≤ C * (max M 1) ^ δ` (`Cw = 0` gives `logWidth 0 M = 0`, restricting this extra-space/build
+estimate to `w = 0`), while the execution clause has no `logWidth` guard and lifts
+`capMixedCode 0 w c` whenever `wMin ≤ w` and `Fits w (M + extra w)`. -/
 theorem elimFriendly_fullWord_execBounded (F : MixedOpFamily)
     (h1 : ∀ j, FullWordFriendly (F.friendly j)) {r : ℕ}
     (c : Code (F.toBasis .standard none none) r) (Cw : ℕ) {δ : ℝ} (hδ : 0 < δ) :
@@ -240,7 +184,8 @@ private theorem fullWord_build_le_time {cMax C b val T : ℕ} {ε w : ℝ}
 
 /-- Full-word (`Lc = 0`, `Lf = w`) corollary when working space `M ≤ T`: under `w ≤ logWidth Cw M`,
 `wMin ≤ w`, `M ≤ T`, and `Fits w (M + extra w)`, extra space is `≤ C * (max M 1) ^ δ` and total
-time is `≤ C * (T + 1)` (`1 ≤ Cw` is the non-vacuous regime since `Cw = 0` forces `w = 0`). -/
+time is `≤ C * (T + 1)`. Both the extra-space estimate and the execution clause guard on
+`w ≤ logWidth Cw M`, so `1 ≤ Cw` is the non-vacuous regime (`Cw = 0` restricts both to `w = 0`). -/
 theorem elimFriendly_fullWord_of_space_le_time (F : MixedOpFamily)
     (h1 : ∀ j, FullWordFriendly (F.friendly j)) {r : ℕ}
     (c : Code (F.toBasis .standard none none) r) (Cw : ℕ) {δ : ℝ} (hδ : 0 < δ) :
@@ -283,7 +228,8 @@ theorem elimFriendly_fullWord_of_space_le_time (F : MixedOpFamily)
 
 /-- Full-word (`Lc = 0`, `Lf = w`) corollary under `w ≤ logWidth Cw M` for extra space
 (`≤ C * (max M 1) ^ δ`) and `w ≤ logWidth Ct T`, `wMin ≤ w`, `Fits w (M + extra w)` for total time
-`≤ C * (T + 1)` (`1 ≤ Cw` and `1 ≤ Ct` form the non-vacuous regime). -/
+`≤ C * (T + 1)`: `Cw = 0` restricts only the extra-space estimate to `w = 0`, while `Ct = 0`
+restricts the execution-time guard `w ≤ logWidth Ct T` to `w = 0`. -/
 theorem elimFriendly_fullWord_of_logTime (F : MixedOpFamily)
     (h1 : ∀ j, FullWordFriendly (F.friendly j)) {r : ℕ}
     (c : Code (F.toBasis .standard none none) r) (Cw Ct : ℕ) {δ : ℝ} (hδ : 0 < δ) :
@@ -330,8 +276,9 @@ theorem elimFriendly_fullWord_of_logTime (F : MixedOpFamily)
 
 /-- Randomized full-word (`Lc = 0`, `Lf = w`) corollary via `elimMixed_execCodeDist_of_lowering`
 when every friendly operation satisfies `FullWordFriendly`, guarding `opOk` operations and requiring
-`w ≤ logWidth Cw M` for the `extra`/`build` bounds and `wMin ≤ w`, `Fits w (M + extra w)` for
-execution (`1 ≤ Cw` is the non-vacuous regime since `Cw = 0` forces `w = 0`). -/
+`w ≤ logWidth Cw M` for the `extra`/`build` estimates (`Cw = 0` restricts those estimates to
+`w = 0`), while the distributional execution clause has no `logWidth` guard and applies whenever
+`wMin ≤ w` and `Fits w (M + extra w)`. -/
 theorem elimFriendly_fullWord_execCodeDist (F : MixedOpFamily)
     (h1 : ∀ j, FullWordFriendly (F.friendly j)) {r : ℕ}
     (c : Code (F.toBasis .standard none none) r) (Cw : ℕ) {δ : ℝ} (hδ : 0 < δ) :
@@ -1026,31 +973,17 @@ private theorem arrayPopcountParams_execBounded {rAux w : ℕ} {input : List ℕ
       (arrayPopcountParamsCode.rename (liftParamsReg 6 rAux)) (.init input)
       (y0.extend (liftParamsReg 6 rAux) (.init input)) 6 := by
     simpa only [hcom] using hp.rename hinj
-  let d := (y0.extend (liftParamsReg 6 rAux) (.init input)).set ⟨9, by omega⟩ w
+  let d := (y0.extend (liftParamsReg 6 rAux) (.init input)).set ⟨6 + 3, by omega⟩ w
   have hd : ExecBounded w (input.length + 1)
       (.seq (arrayPopcountParamsCode.rename (liftParamsReg 6 rAux))
         (.op (.alu .width ⟨9, by omega⟩ Fin.elim0))) (.init input) d 7 :=
     hp'.seq (.alu (v := w) rfl Nat.lt_two_pow_self)
-  have hmem : d.mem = (Data.init input : Data 6).mem := rfl
-  have hreg : ∀ i : Fin 10, i.val ≠ 9 → d.regs (liftParamsReg 6 rAux i) = y0.regs i :=
-    fun i hi => by
-      have hne : liftParamsReg 6 rAux i ≠ ⟨9, by omega⟩ :=
-        ne_of_apply_ne Fin.val (by
-          simp only [liftParamsReg, Fin.val_castLE]
-          omega)
-      rw [Data.set_regs, Function.update_of_ne hne]
-      exact hinj.extend_apply y0.regs (Data.init input : Data (6 + (4 + rAux))).regs i
-  refine ⟨d, hd, hd.bounded (Data.Bounded.init hif),
-    fun i => (hreg (Fin.castAdd 4 i) (Nat.ne_of_lt (i.isLt.trans (by decide)))).trans (by
-      fin_cases i <;> rfl),
-    (hreg ⟨6, by omega⟩ (show (6 : ℕ) ≠ 9 by decide)).trans rfl,
-    (hreg ⟨7, by omega⟩ (show (7 : ℕ) ≠ 9 by decide)).trans rfl,
-    (hreg ⟨8, by omega⟩ (show (8 : ℕ) ≠ 9 by decide)).trans rfl,
-    rfl, fun _ _ => rfl, fun addr haddr => ?_⟩
-  rcases addr with _ | k
-  · omega
-  · have hnone : input[k]? = none := List.getElem?_eq_none (by omega)
-    simp only [hmem, Data.init_mem_succ, List.getD_eq_getElem?_getD, hnone, Option.getD_none]
+  obtain ⟨hdbd, hdr, hdlc, hdlf, hdm, hdw, hdmem⟩ :=
+    liftParamsReg_width_post (r := 6) (rAux := rAux) (w := w) (Lc := 0) (Lf := w)
+      (M := input.length + 1) (hp'.bounded (Data.Bounded.init hif)) rfl
+      (fun i => by fin_cases i <;> rfl) rfl rfl rfl
+  exact ⟨d, hd, hdbd, hdr, hdlc, hdlf, hdm, hdw, fun _ _ => by rw [hdmem],
+    fun addr haddr => hdmem ▸ Data.init_mem_of_length_lt (r := 6) (by omega)⟩
 
 private theorem arrayPopcount_fits_extra {Cw C₀ n w ex : ℕ} (hw3 : 3 ≤ w)
     (hw_log : w ≤ logWidth Cw (n + 1))
@@ -1087,9 +1020,10 @@ within `n + 1 + extra w` space (`extra w ≤ C * (max M 1) ^ δ` when `w ≤ log
 depend on `Cw` and `δ`. Admissible executions require `w ≤ logWidth Cw (n + 1)`, the
 threshold `wMin ≤ w`, fitting input words (`InputFits w input`), and `Fits w (n * w)`
 (`n * w < 2 ^ w`), discharging table addressability `Fits w (n + 1 + extra w)` internally.
-Non-vacuous `Cw` choices require `2 ≤ Cw`: for `Cw ≤ 1`, `3 ≤ wMin ≤ w` and
-`w ≤ logWidth Cw (n + 1)` force `3 ≤ n` and `2 ^ w ≤ 2 * n + 2 < 3 * n ≤ n * w`, contradicting
-`Fits w (n * w)` (the `Cw = 2` regime is witnessed inline). -/
+Non-vacuous `Cw` choices for the execution clause require `2 ≤ Cw`: for `Cw ≤ 1`,
+`3 ≤ wMin ≤ w` and `w ≤ logWidth Cw (n + 1)` force `3 ≤ n` and
+`2 ^ w ≤ 2 * n + 2 < 3 * n ≤ n * w`, contradicting `Fits w (n * w)` (the `Cw = 2` regime is
+witnessed inline). -/
 theorem arrayPopcount_standard (Cw : ℕ) {δ : ℝ} (hδ : 0 < δ) :
     ∃ (rTot wMin C : ℕ) (extra : ℕ → ℕ) (out : Fin rTot) (code : Code .standard rTot),
       (∀ {w M : ℕ}, w ≤ logWidth Cw M →
@@ -1194,7 +1128,7 @@ private example :
         3 * (max 4 1 : ℝ) ^ (1 / 2 : ℝ) ∧
       ∃ (rAux : ℕ) (compiled : Code .standard (2 + (4 + rAux))), ¬compiled.ReadsWidth :=
   ⟨by decide, by decide, by decide, rfl, popcountBitOp_le 4 ⟨13, by decide⟩,
-    two_pow_logWidth_rpow_le (w := 4) (Cw := 2) (M := 4) (δ := 1 / 2) (by norm_num) (by decide),
+    two_pow_logWidth_rpow_le (L := 4) (Cw := 2) (M := 4) (δ := 1 / 2) (by norm_num) (by decide),
     match elimFriendly_fullWord_of_logTime popcountFamily
       (Fin.forall_fin_one.mpr popcountBitOp_fullWordFriendly)
       (.op (.alu (.inr (0 : Fin (0 + 1))) 0 ![1, 0])) 1 1 (by norm_num : (0 : ℝ) < 1 / 2) with
