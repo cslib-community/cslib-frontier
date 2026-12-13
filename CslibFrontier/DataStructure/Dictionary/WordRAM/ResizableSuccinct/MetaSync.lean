@@ -303,27 +303,27 @@ theorem writeCompDT_effect {metaBase itemBase U V w N m_items r val : ℕ}
 
 /-- Writing a dense quotient at `itemBase` (`metaBase + offCompItems ≤ itemBase`) preserves all
 metadata views at `metaBase`. -/
-theorem writeCompQuot_meta_frame {metaBase itemBase U V w N m_items d q : ℕ}
-    (hw : 0 < w) (hitem : metaBase + offCompItems U w N ≤ itemBase) (hd : d < m_items)
+theorem writeCompQuot_meta_frame {metaBase itemBase U V w N d q : ℕ}
+    (hw : 0 < w) (hitem : metaBase + offCompItems U w N ≤ itemBase)
     (mem : ℕ → ℕ) :
     let mem' := writeCompQuot itemBase U V w N mem d q
     compLmAt metaBase U w N mem' = compLmAt metaBase U w N mem ∧
     compGmAt metaBase U w N mem' = compGmAt metaBase U w N mem ∧
     compTDAt metaBase U w N mem' = compTDAt metaBase U w N mem ∧
     compDTAt metaBase U w N mem' = compDTAt metaBase U w N mem :=
-  compMeta_congr hw fun _ _ ha => writeCompQuot_outside hw hd mem (by omega)
+  compMeta_congr hw fun _ _ ha => writeCompQuot_outside hw (Nat.lt_succ_self d) mem (by omega)
 
 /-- Writing a dense value at `itemBase` (`metaBase + offCompItems ≤ itemBase`) preserves all
 metadata views at `metaBase`. -/
-theorem writeCompVal_meta_frame {metaBase itemBase U V w N m_items d v : ℕ}
-    (hw : 0 < w) (hitem : metaBase + offCompItems U w N ≤ itemBase) (hd : d < m_items)
+theorem writeCompVal_meta_frame {metaBase itemBase U V w N d v : ℕ}
+    (hw : 0 < w) (hitem : metaBase + offCompItems U w N ≤ itemBase)
     (mem : ℕ → ℕ) :
     let mem' := writeCompVal itemBase U V w N mem d v
     compLmAt metaBase U w N mem' = compLmAt metaBase U w N mem ∧
     compGmAt metaBase U w N mem' = compGmAt metaBase U w N mem ∧
     compTDAt metaBase U w N mem' = compTDAt metaBase U w N mem ∧
     compDTAt metaBase U w N mem' = compDTAt metaBase U w N mem :=
-  compMeta_congr hw fun _ _ ha => writeCompVal_outside hw hd mem (by omega)
+  compMeta_congr hw fun _ _ ha => writeCompVal_outside hw (Nat.lt_succ_self d) mem (by omega)
 
 /-! ## Section 2: Circular-Window State-Transition Specifications -/
 

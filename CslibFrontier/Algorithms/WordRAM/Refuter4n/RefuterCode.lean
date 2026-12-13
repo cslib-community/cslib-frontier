@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Ryan Anderson. All rights reserved.
+Copyright (c) 2026 Ryan Anderson, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Ryan Anderson
+Authors: Ryan Anderson, Samuel Schlesinger
 -/
 
 module
@@ -11,23 +11,22 @@ public import CslibFrontier.Algorithms.WordRAM.Refuter4n.FamilyCode
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.RunCode
 public import CslibFrontier.Computability.WordRAM.Function
 import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterSearch
-import CslibFrontier.Computability.WordRAM.Call
-import CslibFrontier.Computability.WordRAM.Notation
-import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
-import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
+import CslibFrontier.Computability.WordRAM.Notation -- shake: keep
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Tactic.FinIndex
 
 /-!
-# The packed `4n - 9d` refuter as one Word-RAM program
+# The packed `4n - 9d` refuter as one uniform Word-RAM program
 
-For a framed evaluator `ev` of a function `f : BooleanFunction n` (`FramedEvaluator`) and a number
-`d`, `refuterCode d ev` is one fixed standard-basis Word-RAM program: the run of the refuter of
-issue `#4322` (Milestone 4) on the input words of a circuit (`runCode` of `RunCode`), then the
-search of an input on which the circuit and `f` disagree. The program is an
-explicit `Code` term built from `ev` and `d`; it is fixed before a circuit is chosen, and reads
-the circuit, with its sizes, from the input in the format `encode` of `InputLayout`. All
-statements are in the library's Word-RAM cost model (`Cslib.WordRAM.ExecWithin`: every instruction
-is charged), for the packed table-based implementation proved equal to the search of `refute`.
+For a uniform framed evaluator `ev : FramedEvaluator f r` of a Boolean function family
+`f : ∀ n, BooleanFunction n`, `refuterCode ev` is one fixed standard-basis Word-RAM program
+uniform across all input lengths `n`, dimensions `d`, and circuits `C`: it unpacks `d` from
+`encodeInput d C := encode C ++ [d]`, runs the gate-elimination loop `runCode` on `encode C`, and
+then searches the `2 ^ d` candidates of the terminal affine family for an input on which `C` and
+`f n` disagree. The program is an explicit `Code` term built from `ev` alone; it depends on
+neither `n`, `d`, nor `C`. All statements are in the library's Word-RAM cost model
+(`Cslib.WordRAM.ExecWithin`: every instruction is charged), for the packed table-based
+implementation proved equal to the search of `refute`.
 
 **One result word.** The runner returns one word. `resultWord` is `0` when the search finds no
 point, and `2 * pointWord x + 1` for the point `x`: bit `0` is the success flag, the bits above it
@@ -37,54 +36,62 @@ no hypothesis on `f` or on the size of the circuit); a set flag comes with an ac
 (`refuter_result_of_flag`), and under the refuter hypotheses the flag is set
 (`refuter_result_of_disperser`).
 
-**Program.** The register file has `48 + r` registers: the search in the first `48`
-(`searchBank`), the evaluator in the last `r`. The search computes the family of the terminal
-state (`familyCode`), sets up the loop, and runs `2 ^ d` iterations of: the code of the
-candidate (`candidateCode d`), the two loads of the call (the point word and the base of the
-window), the evaluator, the copy of its value, and the comparison with a latch. The loop does not
-stop at the first disagreement: the latch keeps it, so later iterations change nothing. The
-evaluator window starts at the end `runEnd C` of the workspace of the run, an address that the
-program computes from the sizes in the input.
+**Input and prelude.** `encodeInput d C := encode C ++ [d]` places `d` immediately past `encode C`,
+at cell `4 + 3 * C.size = (encodeInput d C).length`. An 8-instruction prelude (`unpackDimCode`)
+loads `d` into register `48` (`savedDim r`), zeroes cell `4 + 3 * C.size`, decrements cell `0` to
+`(encode C).length = 3 + 3 * C.size`, and zeroes its scratch registers, leaving memory identical to
+`Data.init (encode C)` so `runCode` runs unchanged.
+
+**Program.** The register file has `49 + r` registers: the search in the first `48`
+(`searchBank`), `d` saved in register `48` (`savedDim`), and the evaluator in the last `r`
+(`evalBank`). After `runCode` and `familyCode`, `searchSetup` copies `d` into `SReg.dim`, computes
+`SReg.limit := 1 <<< d = 2 ^ d` and the evaluator window base `runEnd C`, and runs `2 ^ d`
+iterations of: `candidateCode`, the three loads of the call (input length, point word, and window
+base), the evaluator, the copy of its value, and the comparison with a latch. The loop does not
+stop at the first disagreement: the latch keeps it, so later iterations change nothing.
 
 **Preservation.** The loop is `FramedEvaluator.exec_loop`. A call keeps every register outside
 the bank of the evaluator and every memory cell outside its window (`FramedEvaluator.CallPost`),
-so the image of the terminal state, the input and the registers of the search survive each call.
+so the image of the terminal state, the input, and the registers of the search survive each call.
 
-**Admitted widths.** `RefuterFits d ev C w` is `FitsWidth C w` (the run), `d < w` (the immediates
-`d - 1`, `2 ^ d - 1` and `2 ^ d`, and the index of a candidate) and the fit of the address
-`runEnd C + ev.space` of the end of the evaluator window. Every circuit has such a width
-(`inputAdmissible_refuter`).
+**Admitted widths.** `RefuterFits d ev C w` is `FitsWidth C w` (the run), `d < w` (the shift
+`1 <<< d = 2 ^ d` and the index of a candidate), and `Fits w (runEnd C + ev.space n)`. Every
+`(d, C)` has such a width (`inputAdmissible_refuter`).
 
-**Bound.** `refuterTime d ev C = refuterOverhead C + 2 ^ d * (ev.cost + perCandidate C)`: the
-instructions charged once (the run with every step and choice, the family, the setup of the
-loop, the last loop test), plus, for each of the `2 ^ d` indices, one evaluator call and its
-setup (the point, the value of the circuit, the two loads, the copy, the comparison and latch,
-the loop test). `ev.cost` is a parameter: no polynomial-time evaluator is claimed here, and the
-program is one per `n`, `f`, evaluator and `d`.
+**Bound.** `refuterTime d ev C = refuterOverhead C + 2 ^ d * (ev.cost n + perCandidate C)`: the
+instructions charged once (the 8-instruction prelude, the run with every step and choice, the
+family, the 22 instructions of `searchSetup`, and the 2 of the last loop test), plus, for each of
+the `2 ^ d` indices, one evaluator call and its setup (`pointTime`, `circuitEvalTime`, 3 loads,
+11 copy+latch, and 2 loop test).
 
 ## Main definitions
 
+* `Cslib.Algorithms.WordRAM.Refuter4n.RefuterInstance`: a uniform refuter input `(n, d, C)`.
+* `Cslib.Algorithms.WordRAM.Refuter4n.encodeInput`: the uniform input words `encode C ++ [d]`.
 * `Cslib.Algorithms.WordRAM.Refuter4n.resultWord`: the result word of a search.
 * `Cslib.Algorithms.WordRAM.Refuter4n.searchBank`, `SReg.result`: the bank of the search and its
   result register.
-* `Cslib.Algorithms.WordRAM.Refuter4n.refuterCode`: the program.
+* `Cslib.Algorithms.WordRAM.Refuter4n.refuterCode`: the uniform program.
 * `Cslib.Algorithms.WordRAM.Refuter4n.RefuterFits`: the admitted widths.
 * `Cslib.Algorithms.WordRAM.Refuter4n.refuterOverhead`, `perCandidate`, `refuterTime`: the
   instruction bounds.
 
 ## Main results
 
+* `Cslib.Algorithms.WordRAM.Refuter4n.encodeInput_injective`,
+  `Cslib.Algorithms.WordRAM.Refuter4n.inputFits_encodeInput`: injectivity and word fit of the
+  uniform input layout.
 * `Cslib.Algorithms.WordRAM.Refuter4n.testBit_zero_resultWord`, `resultWord_shiftRight_one`: the
   result word.
-* `Cslib.Algorithms.WordRAM.Refuter4n.exec_refuterCode`: the program leaves the result word of
-  `refuteSearch` within `refuterTime d ev C` instructions.
-* `Cslib.Algorithms.WordRAM.Refuter4n.computesInTime_refuter`: the runner, through
-  `Code.computesInTime_program`.
+* `Cslib.Algorithms.WordRAM.Refuter4n.exec_refuterCode`: the uniform program leaves the result word
+  of `refuteSearch` within `refuterTime d ev C` instructions.
+* `Cslib.Algorithms.WordRAM.Refuter4n.computesInTime_refuter`: the uniform runner across all
+  `n`, `d`, and `C`, through `Code.computesInTime_program`.
 * `Cslib.Algorithms.WordRAM.Refuter4n.refuter_result_of_flag`: a set flag comes with a point of
   disagreement, for every `f` and `C`.
 * `Cslib.Algorithms.WordRAM.Refuter4n.refuter_result_of_disperser`: under the refuter hypotheses
   the result word holds a point of disagreement.
-* `Cslib.Algorithms.WordRAM.Refuter4n.inputAdmissible_refuter`: every circuit has an admitted
+* `Cslib.Algorithms.WordRAM.Refuter4n.inputAdmissible_refuter`: every `(d, C)` has an admitted
   width.
 -/
 
@@ -95,17 +102,70 @@ namespace Cslib.Algorithms.WordRAM.Refuter4n
 open Cslib.WordRAM Cslib.Circuits Cslib.Circuits.Boolean.AffineDisperser4n
 open Cslib.Circuits.Boolean.AffineDisperserCore Cslib.Circuits.Boolean.SemiCircuit Cslib.BitString
 
-variable {n r : ℕ} {f : BooleanFunction n}
+/-! ### Uniform input layout -/
+
+/-- The uniform Word-RAM input for dimension `d` and circuit `C`: the circuit words `encode C`
+followed by `d`. -/
+@[expose] def encodeInput {n : ℕ} (d : ℕ) (C : Circuit (fullSignature 2 Bool) n 1) : List ℕ :=
+  encode C ++ [d]
+
+/-- Length of `encodeInput d C`. -/
+theorem length_encodeInput {n : ℕ} (d : ℕ) (C : Circuit (fullSignature 2 Bool) n 1) :
+    (encodeInput d C).length = 4 + 3 * C.size := by
+  rw [encodeInput, List.length_append, List.length_singleton, length_encode]
+  omega
+
+/-- An input instance to the uniform `4n - 9d` refuter: an input arity `arity`, an affine
+dimension `dim`, and a single-output full-basis `B₂` circuit `circuit`. -/
+structure RefuterInstance where
+  /-- Number of circuit inputs `n`. -/
+  arity : ℕ
+  /-- Affine disperser dimension `d`. -/
+  dim : ℕ
+  /-- Candidate single-output full-basis `B₂` circuit `C`. -/
+  circuit : Circuit (fullSignature 2 Bool) arity 1
+
+/-- **Faithful uniform input layout.** The input words determine `(n, d, C)`. -/
+theorem encodeInput_injective :
+    Function.Injective (fun a : RefuterInstance => encodeInput a.dim a.circuit) := by
+  rintro ⟨n₁, d₁, C₁⟩ ⟨n₂, d₂, C₂⟩ h
+  simp only [encodeInput] at h
+  have henc : encode C₁ = encode C₂ := List.append_inj_left' h rfl
+  have hd : [d₁] = [d₂] := List.append_inj_right' h rfl
+  have hd' : d₁ = d₂ := (List.cons.inj hd).1
+  have hn : n₁ = n₂ := by
+    have hhead := congrArg List.head? henc
+    simpa [encode] using hhead
+  subst hn
+  subst hd'
+  exact congrArg (RefuterInstance.mk n₁ d₁) (encode_injective henc)
+
+/-- At an admitted width (`FitsWidth C w` and `d < w`), `encodeInput d C` fits in `w`-bit words. -/
+theorem inputFits_encodeInput {n : ℕ} (d : ℕ) (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ}
+    (hw : FitsWidth C w) (hdw : d < w) : InputFits w (encodeInput d C) := by
+  have hi := inputFits_encode C hw
+  have hwe := fits_workEnd C hw
+  refine ⟨?_, fun v hv => ?_⟩
+  · change (encodeInput d C).length < 2 ^ w
+    rw [length_encodeInput]
+    have : 4 + 3 * C.size ≤ workEnd C := by
+      simp only [workEnd, layout, Layout.top, nameBound, eqnBound]
+      omega
+    exact lt_of_le_of_lt this hwe
+  · rw [encodeInput, List.mem_append, List.mem_singleton] at hv
+    rcases hv with hv | rfl
+    · exact hi.2 v hv
+    · exact Nat.lt_of_lt_of_le Nat.lt_two_pow_self (Nat.pow_le_pow_right Nat.zero_lt_two hdw.le)
 
 /-! ### The result word -/
 
 /-- **One result word**: `0` when the search finds no point, and `2 * pointWord x + 1` for the
 point `x`. Bit `0` is the success flag and the bits above it are the packed point. -/
-@[expose] def resultWord : Option (BitString n) → ℕ
+@[expose] def resultWord {n : ℕ} : Option (BitString n) → ℕ
   | none => 0
   | some x => 2 * pointWord x + 1
 
-private theorem resultWord_lt (o : Option (BitString n)) : resultWord o < 2 ^ (n + 1) := by
+private theorem resultWord_lt {n : ℕ} (o : Option (BitString n)) : resultWord o < 2 ^ (n + 1) := by
   cases o with
   | none => exact Nat.two_pow_pos _
   | some x =>
@@ -114,14 +174,15 @@ private theorem resultWord_lt (o : Option (BitString n)) : resultWord o < 2 ^ (n
     omega
 
 /-- Bit `0` of the result word is the success flag. -/
-theorem testBit_zero_resultWord (o : Option (BitString n)) :
+theorem testBit_zero_resultWord {n : ℕ} (o : Option (BitString n)) :
     (resultWord o).testBit 0 = o.isSome := by
   cases o with
   | none => simp [resultWord]
   | some x => simp [resultWord, Nat.testBit_zero]
 
 /-- The bits above the flag are the packed point. -/
-theorem resultWord_shiftRight_one (x : BitString n) : resultWord (some x) >>> 1 = pointWord x := by
+theorem resultWord_shiftRight_one {n : ℕ} (x : BitString n) :
+    resultWord (some x) >>> 1 = pointWord x := by
   rw [resultWord, Nat.shiftRight_eq_div_pow]
   omega
 
@@ -131,8 +192,6 @@ namespace SReg
 
 /-- The base address of the evaluator window. -/
 private abbrev evalBase : Fin 48 := 38
-/-- The number of candidates. -/
-private abbrev limit : Fin 48 := 40
 /-- Whether a disagreement was found. -/
 private abbrev found : Fin 48 := 41
 /-- The result word. -/
@@ -143,34 +202,64 @@ private abbrev evalOut : Fin 48 := 45
 end SReg
 
 /-- The bank of the search in the register file of the refuter: the first `48` registers. -/
-@[expose] def searchBank (r : ℕ) : Fin 48 → Fin (48 + r) := Fin.castAdd r
+@[expose] def searchBank (r : ℕ) : Fin 48 → Fin (49 + r) := Fin.castLE (by omega)
+
+/-- The register holding the unpacked dimension `d` across `runCode` and `familyCode`. -/
+private abbrev savedDim (r : ℕ) : Fin (49 + r) := ⟨48, by omega⟩
 
 /-- The bank of the evaluator in the register file of the refuter: the last `r` registers. -/
-private def evalBank (r : ℕ) : Fin r → Fin (48 + r) := Fin.natAdd 48
+private def evalBank (r : ℕ) : Fin r → Fin (49 + r) := Fin.natAdd 49
 
-private theorem searchBank_ne_evalBank (j : Fin 48) (k : Fin r) :
-    searchBank r j ≠ evalBank r k :=
-  Fin.castAdd_ne_natAdd j k
+private theorem searchBank_injective (r : ℕ) : Function.Injective (searchBank r) :=
+  Fin.castLE_injective _
+
+private theorem searchBank_ne_savedDim {r : ℕ} (j : Fin 48) : searchBank r j ≠ savedDim r := by
+  fin_index [searchBank]
+
+private theorem searchBank_ne_evalBank {r : ℕ} (j : Fin 48) (k : Fin r) :
+    searchBank r j ≠ evalBank r k := by
+  fin_index [searchBank, evalBank]
 
 private abbrev q0 : Fin 48 := 0
 private abbrev q1 : Fin 48 := 1
 private abbrev q2 : Fin 48 := 2
 private abbrev q3 : Fin 48 := 3
 
-/-! ### The programs -/
+/-! ### The uniform programs -/
+
+/-- Unpack `d` from cell `4 + 3 * C.size` into `savedDim r`, zero cell `4 + 3 * C.size`, restore
+cell `0` to `(encode C).length = 3 + 3 * C.size`, and zero scratch registers `0..2`. -/
+private def unpackDimCode (r : ℕ) : Code .standard (49 + r) :=
+  let u0 := searchBank r 0
+  let u1 := searchBank r 1
+  let u2 := searchBank r 2
+  .seq (.op (.load u1 u0)) <|
+  .seq (.op (.load (savedDim r) u1)) <|
+  .seq (.op (.store u1 u0)) <|
+  .seq (.op (.const u2 1)) <|
+  .seq (.op (.bin .sub u1 u1 u2)) <|
+  .seq (.op (.store u0 u1)) <|
+  .seq (.op (.const u1 0)) <|
+  .op (.const u2 0)
 
 open SReg in
-/-- The base of the evaluator window (the end of the workspace of the run), the index `0`, the
-number `2 ^ d` of candidates, and the empty result. -/
-private def searchSetup (d : ℕ) : Code .standard 48 := ram[
+/-- The base of the evaluator window (`runEnd C`), the index `0`, the empty result, and `q1 = 1`
+for computing `limit = 1 <<< dim`. -/
+private def searchSetupBase : Code .standard 48 := ram[
   q0 ← numE + argN; q1 ← #1; q0 ← q0 + q1; q1 ← #11;
   if q0 < q1 then [ q0 ← q1 ] else [ q0 ← q0 ];
   q2 ← argN + argN; q2 ← q2 + q2; q2 ← q2 + argN; q1 ← #5; q2 ← q2 + q1; q2 ← base + q2;
   q2 ← q2 + numE; q2 ← q2 + numIn; evalBase ← q2 + q0;
-  index ← #0; limit ← #(2 ^ d); found ← #0; result ← #0 ]
+  index ← #0; found ← #0; result ← #0; q1 ← #1 ]
 
-/-- The family, then the setup of the search loop. -/
-private def searchInit (d : ℕ) : Code .standard 48 := .seq familyCode (searchSetup d)
+/-- Load `SReg.dim` from `savedDim r` and compute `SReg.limit := 1 <<< SReg.dim = 2 ^ d`. -/
+private def searchSetupDim (r : ℕ) : Code .standard (49 + r) :=
+  .seq (.op (.copy (searchBank r SReg.dim) (savedDim r)))
+    (.op (.bin .shiftLeft (searchBank r SReg.limit) (searchBank r q1) (searchBank r SReg.dim)))
+
+/-- The family, then the uniform setup of the search loop. -/
+private def searchInit (r : ℕ) : Code .standard (49 + r) :=
+  .seq ((Code.seq familyCode searchSetupBase).rename (searchBank r)) (searchSetupDim r)
 
 open SReg in
 /-- The comparison of the two values, and the latch: the first disagreement sets the result word
@@ -179,74 +268,172 @@ private def latchCode : Code .standard 48 := ram[
   q0 ← value ^^^ evalOut; q1 ← #1; q2 ← q1 - found; q0 ← q0 &&& q2; q3 ← point + point;
   q3 ← q3 + q1; q3 ← q0 * q3; result ← result + q3; found ← found ||| q0; index ← index + q1 ]
 
-/-- The two loads of a call: the point word and the base of the window. -/
-private def loadCode (ev : FramedEvaluator n f r) : Code .standard (48 + r) :=
+/-- The three loads of an evaluator call: input length `n`, point word, and window base. -/
+private def loadCode {r : ℕ} {f : ∀ n, BooleanFunction n} (ev : FramedEvaluator f r) :
+    Code .standard (49 + r) :=
+  .seq (.op (.copy (evalBank r ev.len) (searchBank r SReg.numIn))) <|
   .seq (.op (.copy (evalBank r ev.inp) (searchBank r SReg.point)))
     (.op (.copy (evalBank r ev.base) (searchBank r SReg.evalBase)))
 
-/-- The code of the candidate, then the two loads of the call. -/
-private def prepCode (d : ℕ) (ev : FramedEvaluator n f r) : Code .standard (48 + r) :=
-  .seq ((candidateCode d).rename (searchBank r)) (loadCode ev)
+/-- The uniform code of one candidate, then the three loads of the call. -/
+private def prepCode {r : ℕ} {f : ∀ n, BooleanFunction n} (ev : FramedEvaluator f r) :
+    Code .standard (49 + r) :=
+  .seq (candidateCode.rename (searchBank r)) (loadCode ev)
 
 /-- The copy of the value of the evaluator, then the latch. -/
-private def contCode (ev : FramedEvaluator n f r) : Code .standard (48 + r) :=
+private def contCode {r : ℕ} {f : ∀ n, BooleanFunction n} (ev : FramedEvaluator f r) :
+    Code .standard (49 + r) :=
   .seq (.op (.copy (searchBank r SReg.evalOut) (evalBank r ev.out)))
     (latchCode.rename (searchBank r))
 
-/-- **The search as code**, for the evaluator `ev` and the number `d`: the family of the terminal
-state and the setup of the loop, then, for each of the `2 ^ d` indices, the code of the
-candidate, the two loads of the call, the evaluator in its own bank, the copy of its value and
-the latch. The loop does not stop at the first disagreement: it keeps it. -/
-private def searchCode (d : ℕ) (ev : FramedEvaluator n f r) : Code .standard (48 + r) :=
-  .seq ((searchInit d).rename (searchBank r))
+/-- **The uniform search as code**, for the evaluator `ev`: the family of the terminal state and
+the setup of the loop, then, for each of the `2 ^ d` indices, `candidateCode`, the three loads of
+the call, the evaluator in its own bank, the copy of its value and the latch. -/
+private def searchCode {r : ℕ} {f : ∀ n, BooleanFunction n} (ev : FramedEvaluator f r) :
+    Code .standard (49 + r) :=
+  .seq (searchInit r)
     (.loop (.lt (searchBank r SReg.index) (searchBank r SReg.limit))
-      (.seq (prepCode d ev) (.seq (ev.code.rename (evalBank r)) (contCode ev))))
+      (.seq (prepCode ev) (.seq (ev.code.rename (evalBank r)) (contCode ev))))
 
-/-- **The refuter as code**, one explicit program for the evaluator `ev` and the number `d`: the
-run `runCode` of the refuter in the first `32` registers, then the search. -/
-def refuterCode (d : ℕ) (ev : FramedEvaluator n f r) : Code .standard (48 + r) :=
-  .seq (runCode.rename (searchBank r ∘ stepBank)) (searchCode d ev)
+/-- **The uniform refuter as code**, one explicit program for the evaluator `ev`, independent of
+`n`, `d`, and `C`: unpack `d`, run `runCode` in the first `32` registers, then run the search. -/
+def refuterCode {r : ℕ} {f : ∀ n, BooleanFunction n} (ev : FramedEvaluator f r) :
+    Code .standard (49 + r) :=
+  .seq (unpackDimCode r)
+    (.seq (runCode.rename (searchBank r ∘ stepBank)) (searchCode ev))
 
-/-- **Admitted widths** of the refuter for the circuit `C`: the widths of the run (`FitsWidth`:
-`w ≥ n + C.size + 2` and `w ≥ 7`), more than `d` bits (the immediates `d - 1`, `2 ^ d - 1` and
-`2 ^ d`, and the index of a candidate), and the address of the end of the evaluator window, which
-starts at the end `runEnd C` of the workspace of the run. -/
-@[expose] def RefuterFits (d : ℕ) (ev : FramedEvaluator n f r)
+/-- **Admitted widths** of the refuter for `(d, C)`: the widths of the run (`FitsWidth`:
+`w ≥ n + C.size + 2` and `w ≥ 7`), more than `d` bits (the shift `1 <<< d = 2 ^ d` and the index
+of a candidate), and the address of the end of the evaluator window `runEnd C + ev.space n`. -/
+@[expose] def RefuterFits {n r : ℕ} {f : ∀ n, BooleanFunction n} (d : ℕ) (ev : FramedEvaluator f r)
     (C : Circuit (fullSignature 2 Bool) n 1) (w : ℕ) : Prop :=
-  FitsWidth C w ∧ d < w ∧ Fits w (runEnd C + ev.space)
+  FitsWidth C w ∧ d < w ∧ Fits w (runEnd C + ev.space n)
 
-/-- **The instructions charged once**, in the library's Word-RAM cost model: reading the circuit
-and the run of the refuter with every step and choice (`runTime`), the family of the terminal
-state (`familyTime`), the `20` instructions of the setup of the search loop (the base of the
-evaluator window, the index, the limit `2 ^ d` and the empty result) and the `2` of the last
-loop test. -/
-@[expose] def refuterOverhead (C : Circuit (fullSignature 2 Bool) n 1) : ℕ :=
-  runTime C + familyTime (nameBound C) (eqnBound C) + 22
+/-- **The instructions charged once**, in the library's Word-RAM cost model: the `8`-instruction
+prelude unpacking `d`, reading the circuit and the run of the refuter (`runTime`), the family of
+the terminal state (`familyTime`), the `22` instructions of `searchSetup` (base of the evaluator
+window, index, `dim`, `limit = 1 <<< dim`, and empty result) and the `2` of the last loop test. -/
+@[expose] def refuterOverhead {n : ℕ} (C : Circuit (fullSignature 2 Bool) n 1) : ℕ :=
+  runTime C + familyTime (nameBound C) (eqnBound C) + 32
 
 /-- **The instructions charged per candidate besides the evaluator call**: the point word
-(`pointTime`), the value of the circuit at the point (`circuitEvalTime`), and `15` more: the two
-loads of the call (`2`), the copy of the value with the comparison, the latch and the next index
+(`pointTime`), the value of the circuit at the point (`circuitEvalTime`), and `16` more: the three
+loads of the call (`3`), the copy of the value with the comparison, the latch and the next index
 (`11`), and the loop test (`2`). -/
-@[expose] def perCandidate (C : Circuit (fullSignature 2 Bool) n 1) : ℕ :=
-  pointTime (nameBound C) n + circuitEvalTime C.size + 15
+@[expose] def perCandidate {n : ℕ} (C : Circuit (fullSignature 2 Bool) n 1) : ℕ :=
+  pointTime (nameBound C) n + circuitEvalTime C.size + 16
 
-/-- **The instruction bound of `refuterCode d ev`**, in the library's Word-RAM cost model: the
+/-- **The instruction bound of `refuterCode ev`**, in the library's Word-RAM cost model: the
 overhead, plus the number `2 ^ d` of evaluator calls times the cost of one call and its setup. -/
-@[expose] def refuterTime (d : ℕ) (ev : FramedEvaluator n f r)
+@[expose] def refuterTime {n r : ℕ} {f : ∀ n, BooleanFunction n} (d : ℕ) (ev : FramedEvaluator f r)
     (C : Circuit (fullSignature 2 Bool) n 1) : ℕ :=
-  refuterOverhead C + 2 ^ d * (ev.cost + perCandidate C)
+  refuterOverhead C + 2 ^ d * (ev.cost n + perCandidate C)
 
-/-! ### The setup and the latch -/
+/-! ### The prelude, setup, and latch -/
 
-/-- The family of the terminal state, then the setup of the search loop. -/
-private theorem exec_searchInit (d : ℕ) (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ}
-    (hw : FitsWidth C w) (hdw : d < w) (x : Data 48) {P : PackedState}
+/-- Unpacking `d` from `Data.init (encodeInput d C)` leaves `d` in `savedDim r`, zeroes every
+register in `searchBank r`, and turns memory into `(Data.init (encode C)).mem`. -/
+private theorem exec_unpackDimCode (r : ℕ) {n : ℕ} (d : ℕ)
+    (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : FitsWidth C w) :
+    ∃ y, ExecWithin w (unpackDimCode r) (.init (encodeInput d C)) y 8 ∧
+      y.mem = (Data.init (encode C) : Data (49 + r)).mem ∧
+      y.regs (savedDim r) = d ∧
+      ∀ j : Fin 48, y.regs (searchBank r j) = 0 := by
+  have hwe := fits_workEnd C hw
+  have h1 : Fits w 1 := fits_one (Nat.ne_of_gt (Nat.lt_of_lt_of_le (Nat.zero_lt_succ 6) hw.2))
+  have hlen : (encode C).length = 3 + 3 * C.size := length_encode C
+  have hlenI : (encodeInput d C).length = 4 + 3 * C.size := length_encodeInput d C
+  have hfit3 : Fits w (3 + 3 * C.size) := by
+    have hle : 3 + 3 * C.size ≤ workEnd C := by
+      simp only [workEnd, layout, Layout.top, nameBound, eqnBound]
+      omega
+    fits
+  have hm0 : (Data.init (encodeInput d C) : Data (49 + r)).mem 0 = 4 + 3 * C.size := by
+    simp [hlenI]
+  have hmd : (Data.init (encodeInput d C) : Data (49 + r)).mem (4 + 3 * C.size) = d := by
+    rw [show 4 + 3 * C.size = (3 + 3 * C.size) + 1 by omega]
+    simp [encodeInput, ← hlen]
+  have hsub : 4 + 3 * C.size - 1 = 3 + 3 * C.size := by omega
+  wram_exec * [unpackDimCode, searchBank, Data.init_regs, hm0, hmd, h1, hsub, hfit3]
+  refine ⟨?_, by wram_simp [searchBank, Data.init_regs], fun j => ?_⟩
+  · funext a
+    rcases a with _ | a
+    · wram_simp [Data.init_mem_zero, hlen]
+    · by_cases ha : a = 3 + 3 * C.size
+      · subst ha
+        have hsucc : 3 + 3 * C.size + 1 = 4 + 3 * C.size := by omega
+        conv_lhs => rw [hsucc]
+        wram_simp
+        rw [Data.init_mem_succ, List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
+        rfl
+      · wram_simp
+        simp only [Data.init_mem_succ, encodeInput, List.getD_eq_getElem?_getD]
+        by_cases hlt : a < 3 + 3 * C.size
+        · rw [List.getElem?_append_left (by omega)]
+        · have hnoneI : (encode C ++ [d]).length ≤ a := by
+            rw [List.length_append, List.length_singleton, hlen]
+            omega
+          rw [List.getElem?_eq_none hnoneI, List.getElem?_eq_none (by omega)]
+  · by_cases h2 : j = 2
+    · subst h2
+      wram_simp [searchBank]
+    · by_cases h1j : j = 1
+      · subst h1j
+        wram_simp [searchBank]
+      · have hne2 : searchBank r j ≠ searchBank r 2 := (searchBank_injective r).ne h2
+        have hne1 : searchBank r j ≠ searchBank r 1 := (searchBank_injective r).ne h1j
+        have hned : searchBank r j ≠ savedDim r := searchBank_ne_savedDim j
+        wram_simp [hne2, hne1, hned, Data.init_regs]
+
+/-- The family of the terminal state, then the uniform setup of the search loop. -/
+private theorem exec_searchInit (r : ℕ) {n : ℕ} (d : ℕ) (C : Circuit (fullSignature 2 Bool) n 1)
+    {w : ℕ} (hw : FitsWidth C w) (hdw : d < w) (x : Data (49 + r)) {P : PackedState}
     {S : Boolean.AffineDisperser4n.State n}
     (hI : Stored (layout C) P x.mem) (hR : Rep (nameBound C) (eqnBound C) P S)
     (hS : S.Valid fun x => C.eval fullInterpretation x 0) (hterm : chooseStep? S = none)
-    (hb : x.regs SReg.base = (layout C).base) (hN : x.regs SReg.argN = nameBound C)
-    (hE : x.regs SReg.numE = eqnBound C) (hn : x.regs SReg.numIn = n) :
-    ∃ y, ExecWithin w (searchInit d) x y (familyTime (nameBound C) (eqnBound C) + 20) ∧
+    (hb : x.regs (searchBank r SReg.base) = (layout C).base)
+    (hN : x.regs (searchBank r SReg.argN) = nameBound C)
+    (hE : x.regs (searchBank r SReg.numE) = eqnBound C)
+    (hn : x.regs (searchBank r SReg.numIn) = n)
+    (hdim : x.regs (savedDim r) = d) :
+    ∃ y, ExecWithin w (searchInit r) x y (familyTime (nameBound C) (eqnBound C) + 22) ∧
+      Stored (layout C) P y.mem ∧ (∀ a < (layout C).base, y.mem a = x.mem a) ∧
+      (⟨y.regs (searchBank r SReg.free), y.regs (searchBank r SReg.fixed),
+        y.regs (searchBank r SReg.pin₁), y.regs (searchBank r SReg.row₁),
+        y.regs (searchBank r SReg.pin₂), y.regs (searchBank r SReg.row₂)⟩ : FamilyWords) =
+          pFamilyWords (nameBound C) (eqnBound C) P ∧
+      y.regs (searchBank r SReg.free) < 2 ^ nameBound C ∧
+      y.regs (searchBank r SReg.fixed) < 2 ^ nameBound C ∧
+      y.regs (searchBank r SReg.pin₁) < 2 ^ nameBound C ∧
+      y.regs (searchBank r SReg.pin₂) < 2 ^ nameBound C ∧
+      y.regs (searchBank r SReg.base) = (layout C).base ∧
+      y.regs (searchBank r SReg.argN) = nameBound C ∧
+      y.regs (searchBank r SReg.numE) = eqnBound C ∧
+      y.regs (searchBank r SReg.numIn) = n ∧
+      y.regs (searchBank r SReg.evalBase) = runEnd C ∧
+      y.regs (searchBank r SReg.index) = 0 ∧
+      y.regs (searchBank r SReg.dim) = d ∧
+      y.regs (searchBank r SReg.limit) = 2 ^ d ∧
+      y.regs (searchBank r SReg.found) = 0 ∧
+      y.regs (searchBank r SReg.result) = 0 := by
+  have hinj := searchBank_injective r
+  have hfe := fits_runEnd C hw
+  have hre : runEnd C = (layout C).base + 5 + 5 * nameBound C + eqnBound C + n +
+      max (eqnBound C + nameBound C + 1) 11 := rfl
+  rw [hre] at hfe
+  obtain ⟨y₁, e₁, I₁, m₁, W₁, lf, lx, lp₁, lp₂, b₁, N₁, E₁, n₁⟩ :=
+    exec_familyCode (w := w) (x.comap (searchBank r)) hb hN hE hn hw.1 (by fits) hI hR hS hterm
+  obtain ⟨y₂', e₂', m₂', B₂', i₂', f₂', R₂', q1₂'⟩ : ∃ y, ExecWithin w searchSetupBase y₁ y 20 ∧
+      y.mem = y₁.mem ∧ y.regs SReg.evalBase = runEnd C ∧ y.regs SReg.index = 0 ∧
+      y.regs SReg.found = 0 ∧ y.regs SReg.result = 0 ∧ y.regs q1 = 1 := by
+    wram_exec * [searchSetupBase, b₁, N₁, E₁, n₁]
+    all_goals
+      refine ⟨rfl, ?_, by wram_simp, by wram_simp, by wram_simp, by wram_simp⟩
+      wram_simp
+      rw [hre]
+      omega
+  have hbase : ∃ y, ExecWithin w (Code.seq familyCode searchSetupBase) (x.comap (searchBank r)) y
+        (familyTime (nameBound C) (eqnBound C) + 20) ∧
       Stored (layout C) P y.mem ∧ (∀ a < (layout C).base, y.mem a = x.mem a) ∧
       (⟨y.regs SReg.free, y.regs SReg.fixed, y.regs SReg.pin₁, y.regs SReg.row₁,
         y.regs SReg.pin₂, y.regs SReg.row₂⟩ : FamilyWords) =
@@ -255,27 +442,31 @@ private theorem exec_searchInit (d : ℕ) (C : Circuit (fullSignature 2 Bool) n 
       y.regs SReg.pin₁ < 2 ^ nameBound C ∧ y.regs SReg.pin₂ < 2 ^ nameBound C ∧
       y.regs SReg.base = (layout C).base ∧ y.regs SReg.argN = nameBound C ∧
       y.regs SReg.numE = eqnBound C ∧ y.regs SReg.numIn = n ∧
-      y.regs SReg.evalBase = runEnd C ∧ y.regs SReg.index = 0 ∧ y.regs SReg.limit = 2 ^ d ∧
-      y.regs SReg.found = 0 ∧ y.regs SReg.result = 0 := by
-  have hfe := fits_runEnd C hw
-  have hre : runEnd C = (layout C).base + 5 + 5 * nameBound C + eqnBound C + n +
-      max (eqnBound C + nameBound C + 1) 11 := rfl
-  rw [hre] at hfe
-  obtain ⟨y₁, e₁, I₁, m₁, W₁, lf, lx, lp₁, lp₂, b₁, N₁, E₁, n₁⟩ := exec_familyCode (w := w) x hb hN
-    hE hn hw.1 (by fits) hI hR hS hterm
-  have f₄ : Fits w (2 ^ d) := Nat.pow_lt_pow_right (by decide) hdw
-  obtain ⟨y₂, e₂, m₂, B₂, i₂, L₂, f₂, R₂⟩ : ∃ y, ExecWithin w (searchSetup d) y₁ y 20 ∧
-      y.mem = y₁.mem ∧ y.regs SReg.evalBase = runEnd C ∧ y.regs SReg.index = 0 ∧
-      y.regs SReg.limit = 2 ^ d ∧ y.regs SReg.found = 0 ∧ y.regs SReg.result = 0 := by
-    wram_exec * [searchSetup, b₁, N₁, E₁, n₁]
-    all_goals exact ⟨rfl, by wram_simp; rw [hre]; omega, by wram_simp, by wram_simp, by wram_simp,
-      by wram_simp⟩
-  -- `searchSetup` writes the registers `0` to `2` and `38` to `42` only, so `regs_frame` reads
-  -- the family and the image registers of `y₂` off `y₁` through `e₂`
-  refine ⟨y₂, e₁.seq e₂, m₂ ▸ I₁, fun a ha => by rw [m₂]; exact m₁ a (.inl (by omega)),
-    by rw [← W₁]; congr 1 <;> regs_frame, by regs_frame, by regs_frame, by regs_frame,
-    by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame, B₂, i₂, L₂, f₂,
-    R₂⟩
+      y.regs SReg.evalBase = runEnd C ∧ y.regs SReg.index = 0 ∧
+      y.regs SReg.found = 0 ∧ y.regs SReg.result = 0 ∧ y.regs q1 = 1 := by
+    refine ⟨y₂', e₁.seq e₂', m₂' ▸ I₁, fun a ha => m₂' ▸ m₁ a (.inl (by omega)), ?_,
+      by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
+      by regs_frame, by regs_frame, by regs_frame, B₂', i₂', f₂', R₂', q1₂'⟩
+    rw [← W₁]
+    congr 1 <;> regs_frame
+  obtain ⟨y₂, e₂, ⟨I₂, m₂, W₂, lf₂, lx₂, lp₁₂, lp₂₂, b₂, N₂, E₂, n₂, B₂, i₂, f₂, R₂, q1₂⟩, hfr₂⟩ :=
+    ExecWithin.rename_post hinj hbase
+  have hdim₂ : y₂.regs (savedDim r) = d :=
+    (hfr₂ (savedDim r) fun j => searchBank_ne_savedDim j).trans hdim
+  have hpowFit : Fits w (2 ^ d) := Nat.pow_lt_pow_right (by decide) hdw
+  have hsd := searchBank_ne_savedDim (r := r)
+  dsimp only [Data.comap, Function.comp_apply] at lf₂ lx₂ lp₁₂ lp₂₂ b₂ N₂ E₂ n₂ B₂ i₂ f₂ R₂ q1₂
+  apply WP.exists_execWithin
+  unfold searchInit
+  wram_call e₂
+  wram_exec * [searchSetupDim, hdim₂, q1₂, Nat.one_shiftLeft, hpowFit]
+  refine ⟨I₂, m₂, ?_,
+    by wram_simp [lf₂], by wram_simp [lx₂], by wram_simp [lp₁₂], by wram_simp [lp₂₂],
+    by wram_simp [b₂], by wram_simp [N₂], by wram_simp [E₂], by wram_simp [n₂],
+    by wram_simp [B₂], by wram_simp [i₂], by wram_simp, by wram_simp,
+    by wram_simp [f₂], by wram_simp [R₂]⟩
+  rw [← W₂]
+  congr 1
 
 /-- The comparison, the latch and the next index. -/
 private theorem exec_latchCode {w R pt i : ℕ} {v o fd : Bool} (x : Data 48)
@@ -298,28 +489,40 @@ private theorem exec_latchCode {w R pt i : ℕ} {v o fd : Bool} (x : Data 48)
       wram_exec * [latchCode, hv, ho, hf, hR, hp, hi, Nat.zero_xor, Nat.xor_zero,
         Nat.xor_self, Nat.zero_and, Nat.and_zero, Nat.and_self, Nat.zero_or, Nat.or_zero,
         Nat.or_self, Nat.zero_mul, Nat.one_mul, Nat.add_zero]
-      exact ⟨rfl, by
-        wram_simp
+      refine ⟨rfl, ?_, ?_, by wram_simp⟩
+      · wram_simp
         first
-          | (change _ = R + 1 * (2 * pt + 1); omega)
-          | (change _ = R + 0 * (2 * pt + 1); omega), by wram_simp; rfl, by wram_simp⟩
+          | change _ = R + 1 * (2 * pt + 1)
+            omega
+          | change _ = R + 0 * (2 * pt + 1)
+            omega
+      · wram_simp
+        rfl
   exact ⟨y, hy, hm, hR', hf', hi', fun j h₁ h₂ h₃ h₄ => hy.regs_eq (hc j h₁ h₂ h₃ h₄)⟩
 
-/-- The two loads of a call. -/
-private theorem exec_loadCode (ev : FramedEvaluator n f r) {w : ℕ} (x : Data (48 + r)) :
-    ∃ y, ExecWithin w (loadCode ev) x y 2 ∧ y.mem = x.mem ∧
+/-- The three loads of a call. -/
+private theorem exec_loadCode {r : ℕ} {f : ∀ n, BooleanFunction n} (ev : FramedEvaluator f r)
+    {w : ℕ} (x : Data (49 + r)) :
+    ∃ y, ExecWithin w (loadCode ev) x y 3 ∧ y.mem = x.mem ∧
+      y.regs (evalBank r ev.len) = x.regs (searchBank r SReg.numIn) ∧
       y.regs (evalBank r ev.inp) = x.regs (searchBank r SReg.point) ∧
       y.regs (evalBank r ev.base) = x.regs (searchBank r SReg.evalBase) ∧
       ∀ j : Fin 48, y.regs (searchBank r j) = x.regs (searchBank r j) := by
   have hsb := searchBank_ne_evalBank (r := r)
-  have hne : evalBank r ev.inp ≠ evalBank r ev.base := fun h =>
-    ev.inp_ne_base (Fin.natAdd_injective r 48 h)
-  refine ⟨_, ExecWithin.copy.seq ExecWithin.copy, rfl, ?_, ?_, fun j => ?_⟩ <;>
-    simp only [Data.set_regs, Function.update_apply, hne, hsb, ↓reduceIte]
+  have hli : evalBank r ev.len ≠ evalBank r ev.inp := fun h =>
+    ev.len_ne_inp (Fin.natAdd_injective r 49 h)
+  have hlb : evalBank r ev.len ≠ evalBank r ev.base := fun h =>
+    ev.len_ne_base (Fin.natAdd_injective r 49 h)
+  have hib : evalBank r ev.inp ≠ evalBank r ev.base := fun h =>
+    ev.inp_ne_base (Fin.natAdd_injective r 49 h)
+  refine ⟨_, ExecWithin.copy.seq (ExecWithin.copy.seq ExecWithin.copy), rfl, ?_, ?_, ?_,
+    fun j => ?_⟩ <;>
+    simp only [Data.set_regs, Function.update_apply, hli, hlb, hib, hsb, ↓reduceIte]
 
 /-- The copy of the value of the evaluator, then the latch. -/
-private theorem exec_contCode (ev : FramedEvaluator n f r) {w R pt i : ℕ} {v o fd : Bool}
-    (t : Data (48 + r)) (hv : t.regs (searchBank r SReg.value) = v.toNat)
+private theorem exec_contCode {r : ℕ} {f : ∀ n, BooleanFunction n} (ev : FramedEvaluator f r)
+    {n w R pt i : ℕ} {v o fd : Bool}
+    (t : Data (49 + r)) (hv : t.regs (searchBank r SReg.value) = v.toNat)
     (ho : t.regs (evalBank r ev.out) = o.toNat)
     (hf : t.regs (searchBank r SReg.found) = fd.toNat)
     (hR : t.regs (searchBank r SReg.result) = R) (hp : t.regs (searchBank r SReg.point) = pt)
@@ -329,12 +532,12 @@ private theorem exec_contCode (ev : FramedEvaluator n f r) {w R pt i : ℕ} {v o
       z.regs (searchBank r SReg.result) = R + ((v != o) && !fd).toNat * (2 * pt + 1) ∧
       z.regs (searchBank r SReg.found) = (fd || (v != o)).toNat ∧
       z.regs (searchBank r SReg.index) = i + 1 ∧
-      ∀ j : Fin 48, SReg.Kept j → j.val ≤ 40 → j ≠ SReg.index →
+      ∀ j : Fin 48, SReg.Kept j → (j.val ≤ 40 ∨ j = SReg.dim) → j ≠ SReg.index →
         z.regs (searchBank r j) = t.regs (searchBank r j) := by
-  have hinj : Function.Injective (searchBank r) := Fin.castAdd_injective 48 r
+  have hinj := searchBank_injective r
   have hfR : Fits w (R + (pt + pt + 1)) := by
     have h₁ : 2 ^ (n + 1) = 2 ^ n * 2 := pow_succ 2 n
-    have h₂ : 2 ^ (n + 2) = 2 ^ n * 4 := by rw [pow_add]; rfl
+    have h₂ : 2 ^ (n + 2) = 2 ^ n * 4 := pow_add 2 n 2
     have h₃ : (2 : ℕ) ^ (n + 2) ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) hw
     change _ < 2 ^ w
     omega
@@ -348,8 +551,10 @@ private theorem exec_contCode (ev : FramedEvaluator n f r) {w R pt i : ℕ} {v o
       ((hz₁ _ (by decide)).trans hf) ((hz₁ _ (by decide)).trans hR)
       ((hz₁ _ (by decide)).trans hp) ((hz₁ _ (by decide)).trans hi) hfR hfi)
   refine ⟨z, ExecWithin.copy.seq g, m, R', f', i', fun j h₁ h₂ h₃ => ?_⟩
-  have ne : ∀ k : Fin 48, 40 < k.val → j ≠ k := fun k hk h => by subst h; omega
-  exact (k j h₁ (ne _ (by decide)) (ne _ (by decide)) h₃).trans (hz₁ j (ne _ (by decide)))
+  rcases h₂ with h₂ | rfl
+  · have ne : ∀ k : Fin 48, 40 < k.val → j ≠ k := fun k hk => by fin_index
+    exact (k j h₁ (ne _ (by decide)) (ne _ (by decide)) h₃).trans (hz₁ j (ne _ (by decide)))
+  · exact (k SReg.dim h₁ (by decide) (by decide) h₃).trans (hz₁ SReg.dim (by decide))
 
 /-! ### The search -/
 
@@ -359,58 +564,66 @@ private theorem find?_take_succ {α : Type*} (p : α → Bool) (l : List α) {i 
   rw [List.take_add_one, List.find?_append, List.getElem?_eq_getElem hi]
   cases (l.take i).find? p <;> by_cases h : p l[i] = true <;> simp [h]
 
-/-- **The search on the Word-RAM.** From data whose memory holds the image of a packed state that
-represents a valid terminal state `S` of the refuter on `C`, with the input `encode C` below it
-and the four registers of the image set, at every admitted width `searchCode d ev` leaves in
-the register `searchBank r SReg.result` the result word of `findCounterexample C f d S`. -/
-private theorem exec_searchCode (ev : FramedEvaluator n f r) (d : ℕ)
-    (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : RefuterFits d ev C w)
-    (x : Data (48 + r)) {P : PackedState} {S : Boolean.AffineDisperser4n.State n}
+/-- **The uniform search on the Word-RAM.** From data whose memory holds the image of a packed
+state that represents a valid terminal state `S` of the refuter on `C`, with the input `encode C`
+below it, the four registers of the image set, and `d` in `savedDim r`, at every admitted width
+`searchCode ev` leaves in `searchBank r SReg.result` the result word of
+`findCounterexample C (f n) d S`. -/
+private theorem exec_searchCode {n r : ℕ} {f : ∀ n, BooleanFunction n} (ev : FramedEvaluator f r)
+    (d : ℕ) (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : RefuterFits d ev C w)
+    (x : Data (49 + r)) {P : PackedState} {S : Boolean.AffineDisperser4n.State n}
     (hI : Stored (layout C) P x.mem) (hR : Rep (nameBound C) (eqnBound C) P S)
     (hS : S.Valid fun x => C.eval fullInterpretation x 0) (hterm : chooseStep? S = none)
     (hb : x.regs (searchBank r SReg.base) = (layout C).base)
     (hN : x.regs (searchBank r SReg.argN) = nameBound C)
     (hE : x.regs (searchBank r SReg.numE) = eqnBound C)
     (hn : x.regs (searchBank r SReg.numIn) = n)
+    (hdim : x.regs (savedDim r) = d)
     (hin : ∀ a < (layout C).base, x.mem a = (Data.init (encode C) : Data 48).mem a) :
-    ∃ y, ExecWithin w (searchCode d ev) x y
-        (familyTime (nameBound C) (eqnBound C) + 22 + 2 ^ d * (ev.cost + perCandidate C)) ∧
-      y.regs (searchBank r SReg.result) = resultWord (findCounterexample C f d S) := by
+    ∃ y, ExecWithin w (searchCode ev) x y
+        (familyTime (nameBound C) (eqnBound C) + 24 + 2 ^ d * (ev.cost n + perCandidate C)) ∧
+      y.regs (searchBank r SReg.result) = resultWord (findCounterexample C (f n) d S) := by
   obtain ⟨hwC, hdw, hspace⟩ := hw
-  have hinj : Function.Injective (searchBank r) := Fin.castAdd_injective 48 r
+  have hinj := searchBank_injective r
   have hP := hR.codeOK hS
+  have hnw : n + 2 ≤ w := le_trans (by change n + 2 ≤ n + C.size + 2; omega) hwC.1
+  have htop : (layout C).top ≤ runEnd C := Nat.le_add_right _ _
+  have hbase_le : (layout C).base ≤ runEnd C := by
+    have hbt : (layout C).base ≤ (layout C).top := by
+      simp only [Layout.top]
+      omega
+    exact hbt.trans htop
   -- the family and the setup
-  obtain ⟨y₂, e₂, ⟨I₂, m₂, W₂, lf, lx, lp₁, lp₂, b₂, N₂, E₂, n₂, B₂, i₂, L₂, f₂, R₂⟩, -⟩ :=
-    ExecWithin.rename_post hinj
-      (exec_searchInit d C hwC hdw (x.comap (searchBank r)) hI hR hS hterm hb hN hE hn)
+  obtain ⟨y₂, e₂, I₂, m₂, W₂, lf, lx, lp₁, lp₂, b₂, N₂, E₂, n₂, B₂, i₂, d₂, L₂, f₂, R₂⟩ :=
+    exec_searchInit r d C hwC hdw x hI hR hS hterm hb hN hE hn hdim
   -- the candidates
   let cands := candidates d S
-  let p : BitString n → Bool := fun x => C.eval fullInterpretation x 0 != f x
+  let p : BitString n → Bool := fun x => C.eval fullInterpretation x 0 != f n x
   have hcand := hR.candidates_eq hS hterm d
   have hlen : cands.length = 2 ^ d := by simpa using congrArg List.length hcand
   have hpoint : ∀ i (hi : i < 2 ^ d), pCandidateWord (nameBound C) P
       ((pFamilyWords (nameBound C) (eqnBound C) P).assign (nameBound C) d i) =
         pointWord (cands[i]'(hlen ▸ hi)) := fun i hi => by
-    have h := List.getElem_of_eq hcand (i := i) (by rw [List.length_map]; exact hlen ▸ hi)
+    have h := List.getElem_of_eq hcand (i := i) (by simpa only [List.length_map] using hlen ▸ hi)
     simp only [List.getElem_map, List.getElem_range] at h
     exact h.symm
   -- the loop
-  let Inv (i : ℕ) (y : Data (48 + r)) : Prop :=
+  let Inv (i : ℕ) (y : Data (49 + r)) : Prop :=
     Stored (layout C) P y.mem ∧ (∀ a < (layout C).base, y.mem a = x.mem a) ∧
-      (∀ j : Fin 48, SReg.Kept j ∧ j.val ≤ 40 ∧ j ≠ SReg.index →
+      (∀ j : Fin 48, SReg.Kept j ∧ (j.val ≤ 40 ∨ j = SReg.dim) ∧ j ≠ SReg.index →
         y.regs (searchBank r j) = y₂.regs (searchBank r j)) ∧
       y.regs (searchBank r SReg.found) = ((cands.take i).find? p).isSome.toNat ∧
       y.regs (searchBank r SReg.result) = resultWord ((cands.take i).find? p)
-  obtain ⟨y₃, e₃, ⟨-, -, -, -, R₃⟩, -⟩ := ev.exec_loop (g := evalBank r)
-    (Fin.natAdd_injective r 48) (w := w) (N := 2 ^ d)
-    (tPrep := pointTime (nameBound C) n + circuitEvalTime C.size + 2) (tCont := 11)
-    (by have := hwC.1; simp only [nameBound] at this; omega) Inv
+  obtain ⟨y₃, e₃, ⟨-, -, -, -, R₃⟩, -⟩ := ev.exec_loop (n := n) (g := evalBank r)
+    (Fin.natAdd_injective r 49) (w := w) (N := 2 ^ d)
+    (tPrep := pointTime (nameBound C) n + circuitEvalTime C.size + 3) (tCont := 11)
+    (Nat.le_of_succ_le hnw) Inv
     (fun y hy => (hy.2.2.1 SReg.limit (by decide)).trans L₂)
     (fun y hy hlt => by
       obtain ⟨Iy, iny, ky, fy, Ry⟩ := hy
       generalize hi : y.regs (searchBank r SReg.index) = i at hlt fy Ry ⊢
       have hil : i < cands.length := hlen ▸ hlt
-      -- the candidate, then the two loads
+      -- the candidate, then the three loads
       obtain ⟨a₁, g₁, ⟨ma, pa, va, ka⟩, -⟩ := ExecWithin.rename_post hinj
         (exec_candidateCode d C (y.comap (searchBank r)) cands[i] hwC hdw hlt
           ((ky _ (by decide)).trans b₂) ((ky _ (by decide)).trans N₂)
@@ -421,13 +634,16 @@ private theorem exec_searchCode (ev : FramedEvaluator n f r) (d : ℕ)
           ((ky _ (by decide)).trans (congrArg FamilyWords.row₁ W₂))
           ((ky _ (by decide)).trans (congrArg FamilyWords.pin₂ W₂))
           ((ky _ (by decide)).trans (congrArg FamilyWords.row₂ W₂)) hi
+          ((ky _ (by decide)).trans d₂) ((ky _ (by decide)).trans L₂)
           (congrArg FamilyWords.free W₂ ▸ lf) (congrArg FamilyWords.fixed W₂ ▸ lx)
           (congrArg FamilyWords.pin₁ W₂ ▸ lp₁) (congrArg FamilyWords.pin₂ W₂ ▸ lp₂) Iy hP
           (fun a ha => (iny a ha).trans (hin a ha)) (hpoint i hlt))
-      obtain ⟨a₃, g₃, m₃, inp₃, base₃, s₃⟩ := exec_loadCode ev (w := w) a₁
+      obtain ⟨a₃, g₃, m₃, len₃, inp₃, base₃, s₃⟩ := exec_loadCode ev (w := w) a₁
       have hb₃ : a₃.regs (evalBank r ev.base) = runEnd C := base₃.trans
         ((ka _ (by decide) (by decide) (by decide)).trans ((ky _ (by decide)).trans B₂))
-      refine ⟨a₃, cands[i], g₁.seq g₃, hb₃ ▸ hspace, inp₃.trans pa, fun t ht => ?_⟩
+      have hlen₃ : a₃.regs (evalBank r ev.len) = n := len₃.trans
+        ((ka _ (by decide) (by decide) (by decide)).trans ((ky _ (by decide)).trans n₂))
+      refine ⟨a₃, cands[i], g₁.seq g₃, hb₃ ▸ hspace, hlen₃, inp₃.trans pa, fun t ht => ?_⟩
       -- after the call: the copy of the value, then the latch
       have hts : ∀ j : Fin 48, t.regs (searchBank r j) = a₁.regs (searchBank r j) := fun j =>
         (ht.regs_eq _ fun k h => searchBank_ne_evalBank j k h.symm).trans (s₃ j)
@@ -436,79 +652,100 @@ private theorem exec_searchCode (ev : FramedEvaluator n f r) (d : ℕ)
           change c < a₃.regs (evalBank r ev.base)
           rw [hb₃]
           exact hc))).trans (congrFun m₃ c)).trans (congrFun ma c)
-      obtain ⟨z, gz, mz, Rz, fz, iz, kz⟩ := exec_contCode ev (w := w) t ((hts _).trans va)
+      obtain ⟨z, gz, mz, Rz, fz, iz, kz⟩ := exec_contCode ev (n := n) (w := w) t ((hts _).trans va)
         ht.result ((hts _).trans ((ka _ (by decide) (by decide) (by decide)).trans fy))
         ((hts _).trans ((ka _ (by decide) (by decide) (by decide)).trans Ry)) ((hts _).trans pa)
         ((hts _).trans ((ka _ (by decide) (by decide) (by decide)).trans hi))
-        (resultWord_lt _) (equivFin n cands[i]).isLt
-        (by have := hwC.1; simp only [nameBound] at this; omega)
+        (resultWord_lt _) (equivFin n cands[i]).isLt hnw
         (Nat.lt_of_le_of_lt hlt (Nat.pow_lt_pow_right (by decide) hdw))
       refine ⟨z, gz, ⟨?_, fun a ha => ?_, fun j hj => ?_, ?_, ?_⟩, iz⟩
       · exact Iy.of_eq_below_of_codeOK hP (hR.length_pairs_le hS) fun c hc =>
-          (congrFun mz c).trans (hmt c (by simp only [runEnd]; omega))
-      · exact (congrFun mz a).trans
-          ((hmt a (by simp only [runEnd, Layout.top]; omega)).trans (iny a ha))
-      · have ne : ∀ k : Fin 48, 40 < k.val → j ≠ k := fun k hk h => by subst h; omega
+          (congrFun mz c).trans (hmt c (lt_of_lt_of_le hc htop))
+      · exact (congrFun mz a).trans ((hmt a (lt_of_lt_of_le ha hbase_le)).trans (iny a ha))
+      · have hnePV : j ≠ SReg.point ∧ j ≠ SReg.value := by
+          rcases hj.2.1 with h40 | rfl
+          · exact ⟨Fin.ne_of_lt (Nat.lt_of_le_of_lt h40 (by decide)),
+              Fin.ne_of_lt (Nat.lt_of_le_of_lt h40 (by decide))⟩
+          · decide
         exact (kz j hj.1 hj.2.1 hj.2.2).trans ((hts j).trans
-          ((ka j hj.1 (ne _ (by decide)) (ne _ (by decide))).trans (ky j hj)))
+          ((ka j hj.1 hnePV.1 hnePV.2).trans (ky j hj)))
       · rw [fz, find?_take_succ p cands hil]
         cases (cands.take i).find? p <;> by_cases hp : p cands[i] = true <;> simp_all [p]
       · rw [Rz, find?_take_succ p cands hil]
         cases (cands.take i).find? p <;> by_cases hp : p cands[i] = true <;>
           simp_all [p, resultWord])
-    (s := y₂) (by rw [show y₂.regs (searchBank r SReg.index) = 0 from i₂]; exact Nat.zero_le _)
-    ⟨I₂, m₂, fun _ _ => rfl, by rw [show y₂.regs (searchBank r SReg.index) = 0 from i₂,
-      show y₂.regs (searchBank r SReg.found) = 0 from f₂]; rfl,
-      by rw [show y₂.regs (searchBank r SReg.index) = 0 from i₂,
-        show y₂.regs (searchBank r SReg.result) = 0 from R₂]; rfl⟩
+    (s := y₂) (i₂.symm ▸ Nat.zero_le _)
+    ⟨I₂, m₂, fun _ _ => rfl, by simp [i₂, f₂], by simp [i₂, R₂, resultWord]⟩
   refine ⟨y₃, (e₂.seq e₃).mono ?_, ?_⟩
   · rw [show y₂.regs (searchBank r SReg.index) = 0 from i₂, Nat.sub_zero]
-    have : pointTime (nameBound C) n + circuitEvalTime C.size + 2 + ev.cost + 11 + 2 =
-        ev.cost + perCandidate C := by
+    have : pointTime (nameBound C) n + circuitEvalTime C.size + 3 + ev.cost n + 11 + 2 =
+        ev.cost n + perCandidate C := by
       simp only [perCandidate]
       omega
     rw [this]
     omega
   · rw [R₃, findCounterexample_eq_find?, ← hlen, List.take_length]
 
-/-! ### The refuter -/
+/-! ### The uniform refuter -/
 
-/-- **The refuter on the Word-RAM.** At every admitted width, the fixed program `refuterCode d ev`
-runs from the input `encode C` in at most `refuterTime d ev C` instructions, in the library's
-Word-RAM cost model, and leaves in the register `searchBank r SReg.result` the result word of the
-search `refuteSearch` of the refuter: `0` if it finds no point, and `2 * pointWord x + 1` for the
-point `x` it returns. No hypothesis on `f` or on the size of `C` is needed for this. -/
-theorem exec_refuterCode (ev : FramedEvaluator n f r) (d : ℕ)
-    (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : RefuterFits d ev C w) :
-    ∃ y, ExecWithin w (refuterCode d ev) (.init (encode C)) y (refuterTime d ev C) ∧
-      y.regs (searchBank r SReg.result) = resultWord (refuteSearch C f d) := by
+/-- **The uniform refuter on the Word-RAM.** At every admitted width, the single fixed program
+`refuterCode ev` (independent of `n`, `d`, and `C`) runs from the input `encodeInput d C` in at
+most `refuterTime d ev C` instructions, in the library's Word-RAM cost model, and leaves in
+`searchBank r SReg.result` the result word of `refuteSearch C (f n) d`: `0` if it finds no point,
+and `2 * pointWord x + 1` for the point `x` it returns. No hypothesis on `f` or on the size of `C`
+is needed for this. -/
+theorem exec_refuterCode {n r : ℕ} {f : ∀ n, BooleanFunction n} (ev : FramedEvaluator f r)
+    (d : ℕ) (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : RefuterFits d ev C w) :
+    ∃ y, ExecWithin w (refuterCode ev) (.init (encodeInput d C)) y (refuterTime d ev C) ∧
+      y.regs (searchBank r SReg.result) = resultWord (refuteSearch C (f n) d) := by
   have hinj : Function.Injective (searchBank r ∘ stepBank) :=
-    (Fin.castAdd_injective 48 r).comp stepBank_injective
-  obtain ⟨y, P, ey, hI, hR, hb, hN, hE, hn, hin, -⟩ := exec_runCode C hw.1
-  have hy := Data.comap_extend hinj y (.init (encode C))
-  rw [← hy] at hb hN hE hn
+    (searchBank_injective r).comp stepBank_injective
+  obtain ⟨y₀, e₀, hm₀, hdim₀, hregs₀⟩ := exec_unpackDimCode r d C hw.1
+  have hcomap : y₀.comap (searchBank r ∘ stepBank) = Data.init (encode C) := by
+    refine Data.ext ?_ hm₀
+    funext j
+    exact hregs₀ (stepBank j)
+  obtain ⟨y₁', P, ey₁', hI, hR, hb, hN, hE, hn, hin, -⟩ := exec_runCode C hw.1
+  have ey₁'₀ : ExecWithin w runCode (y₀.comap (searchBank r ∘ stepBank)) y₁' (runTime C) := by
+    rw [hcomap]
+    exact ey₁'
+  obtain ⟨y₁, e₁, ⟨hI₁, hR₁, hb₁, hN₁, hE₁, hn₁, hin₁⟩, hfr₁⟩ :=
+    ExecWithin.rename_post hinj
+      (Q := fun z => Stored (layout C) P z.mem ∧
+        Rep (nameBound C) (eqnBound C) P
+          (refuterLoop (initialState C) (refuterMeasure (initialState C))) ∧
+        z.regs Reg.base = (layout C).base ∧ z.regs Reg.argN = nameBound C ∧
+        z.regs Reg.numE = eqnBound C ∧ z.regs Reg.numIn = n ∧
+        ∀ a < (layout C).base, z.mem a = (Data.init (encode C) : Data 32).mem a)
+      ⟨y₁', ey₁'₀, hI, hR, hb, hN, hE, hn, hin⟩
+  have hdim₁ : y₁.regs (savedDim r) = d :=
+    (hfr₁ (savedDim r) fun j => searchBank_ne_savedDim (stepBank j)).trans hdim₀
   obtain ⟨hterm, hV, -, -⟩ := refuterLoop_valid (initialState_valid fun x => funext fun i =>
     congrArg (C.eval fullInterpretation x) (Fin.eq_zero i)) (refuterMeasure (initialState C)) le_rfl
-  obtain ⟨y₂, e₂, hres⟩ := exec_searchCode ev d C hw
-    (y.extend (searchBank r ∘ stepBank) (.init (encode C))) hI hR hV hterm hb hN hE hn hin
-  exact ⟨y₂, ((ey.rename hinj).seq e₂).mono (by simp only [refuterTime, refuterOverhead]; omega),
-    hres⟩
+  obtain ⟨y₂, e₂, hres⟩ := exec_searchCode ev d C hw y₁ hI₁ hR₁ hV hterm hb₁ hN₁ hE₁ hn₁ hdim₁ hin₁
+  refine ⟨y₂, (e₀.seq (e₁.seq e₂)).mono ?_, hres⟩
+  simp only [refuterTime, refuterOverhead]
+  omega
 
-/-- **The refuter as a Word-RAM program with one result word.** For a framed evaluator `ev` of `f`
-and a number `d`, the fixed program `(refuterCode d ev).program` computes, on the input `encode C`
-of every circuit `C` and at every admitted width, the result word of the search of the refuter
-within `refuterTime d ev C + 1` instructions, in the library's Word-RAM cost model (the `+ 1` is
-the final halt). The program is fixed before the circuit is chosen. -/
-theorem computesInTime_refuter (ev : FramedEvaluator n f r) (d : ℕ) :
-    ((refuterCode d ev).program (searchBank r SReg.result)).ComputesInTime (fun _ => encode)
-      (fun C _ => refuterTime d ev C + 1) (RefuterFits d ev)
-      (fun C => resultWord (refuteSearch C f d)) :=
-  (refuterCode d ev).computesInTime_program (searchBank r SReg.result)
-    fun C _ hw _ => exec_refuterCode ev d C hw
+/-- **The uniform refuter as a Word-RAM program with one result word.** For a uniform framed
+evaluator `ev` of `f`, `(refuterCode ev).program (searchBank r SReg.result)` computes, across all
+`n`, `d`, and `C` on input `encodeInput d C` at every admitted width, the result word of
+`refuteSearch C (f n) d` within `refuterTime d ev C + 1` instructions (the `+ 1` is the final
+halt). -/
+theorem computesInTime_refuter {r : ℕ} {f : ∀ n, BooleanFunction n} (ev : FramedEvaluator f r) :
+    ((refuterCode ev).program (searchBank r SReg.result)).ComputesInTime
+      (α := RefuterInstance)
+      (fun _ a => encodeInput a.dim a.circuit)
+      (fun a _ => refuterTime a.dim ev a.circuit + 1)
+      (fun a w => RefuterFits a.dim ev a.circuit w)
+      (fun a => resultWord (refuteSearch a.circuit (f a.arity) a.dim)) :=
+  (refuterCode ev).computesInTime_program (searchBank r SReg.result)
+    fun a _ hw _ => exec_refuterCode ev a.dim a.circuit hw
 
 /-- **A set flag comes with a disagreement.** Whatever `f` and `C` are, if bit `0` of the result
 word of the search is set, the word holds a point on which `C` and `f` disagree. -/
-theorem refuter_result_of_flag {d : ℕ} (C : Circuit (fullSignature 2 Bool) n 1)
+theorem refuter_result_of_flag {n d : ℕ} {f : BooleanFunction n}
+    (C : Circuit (fullSignature 2 Bool) n 1)
     (h : (resultWord (refuteSearch C f d)).testBit 0 = true) :
     ∃ x, resultWord (refuteSearch C f d) = 2 * pointWord x + 1 ∧
       C.eval fullInterpretation x 0 ≠ f x := by
@@ -519,17 +756,22 @@ theorem refuter_result_of_flag {d : ℕ} (C : Circuit (fullSignature 2 Bool) n 1
 /-- **Success under the refuter hypotheses, read off the result word.** For a `d`-affine disperser
 `f` and a circuit with `C.size + 9 d < 4 n`, the result word of the search has its flag set and
 holds a point on which `C` and `f` disagree. -/
-theorem refuter_result_of_disperser {d : ℕ} (hf : IsAffineDisperser f d)
+theorem refuter_result_of_disperser {n d : ℕ} {f : BooleanFunction n}
+    (hf : IsAffineDisperser f d)
     (C : Circuit (fullSignature 2 Bool) n 1) (hC : C.size + 9 * d < 4 * n) :
     ∃ x, resultWord (refuteSearch C f d) = 2 * pointWord x + 1 ∧
       C.eval fullInterpretation x 0 ≠ f x :=
   refuter_result_of_flag C ((testBit_zero_resultWord _).trans (refuteSearch_isSome C f hf hC))
 
-/-- Every circuit has an admitted width at which its input fits. -/
-theorem inputAdmissible_refuter (ev : FramedEvaluator n f r) (d : ℕ) :
-    InputAdmissible (fun _ => encode) (RefuterFits d ev) := fun C => by
-  refine ⟨nameBound C + 7 + d + (runEnd C + ev.space), ⟨⟨by omega, by omega⟩, by omega, ?_⟩,
-    inputFits_encode C ⟨by omega, by omega⟩⟩
+/-- Every `(n, d, C)` has an admitted width at which its input fits. -/
+theorem inputAdmissible_refuter {r : ℕ} {f : ∀ n, BooleanFunction n} (ev : FramedEvaluator f r) :
+    InputAdmissible (α := RefuterInstance)
+      (fun _ a => encodeInput a.dim a.circuit) (fun a w => RefuterFits a.dim ev a.circuit w) := by
+  rintro ⟨n, d, C⟩
+  have h1 : FitsWidth C (nameBound C + 7 + d + (runEnd C + ev.space n)) := ⟨by omega, by omega⟩
+  have h2 : d < nameBound C + 7 + d + (runEnd C + ev.space n) := by omega
+  refine ⟨nameBound C + 7 + d + (runEnd C + ev.space n), ⟨h1, h2, ?_⟩,
+    inputFits_encodeInput d C h1 h2⟩
   exact Nat.lt_of_le_of_lt (Nat.le_add_left _ _) Nat.lt_two_pow_self
 
 end Cslib.Algorithms.WordRAM.Refuter4n

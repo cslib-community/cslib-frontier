@@ -37,11 +37,13 @@ over `Cslib.Crypto.Protocols.Signcryption` (`SDSS1` and `SDSS2`):
 
 ## Scope
 
-Fixed-group concrete experiments (`ProbComp`); polynomial-time Turing encodings (`IsPPT`),
-random-oracle rewinding, and full adaptive EUF-CMA / IND-CCA2 games are out of scope (`#5285`,
-`#11120`). Note `sdss1ForkExperiment` and `sdss2ForkExperiment` check `g ≠ 0` in the winning
-condition (matching `ProxySignature.dlogRecoveryGame`) so `g = 0` cannot vacuously match DL
-challenges.
+Fixed-group concrete experiments (`ProbComp`); random-oracle rewinding and full adaptive EUF-CMA /
+IND-CCA2 games are out of scope (`#5293`). The certified word-level two-fork discrete-log
+extractors (`sdss1ExtractDLAdversaryWord`, `sdss2ExtractDLAdversaryWord`) and asymptotic
+`PrimeOrderGroupFamily.DiscreteLog` extraction steps are in
+`CslibFrontier/Crypto/Protocols/Signcryption/Security.lean`. Note `sdss1ForkExperiment` and
+`sdss2ForkExperiment` check `g ≠ 0` in the winning condition (matching
+`ProxySignature.dlogRecoveryGame`) so `g = 0` cannot vacuously match DL challenges.
 
 ## Main definitions
 
@@ -257,13 +259,17 @@ theorem sdss2ForkExperiment_eq {q : ℕ} [NeZero q] {G : Type}
           tr.s₁ * tr.r₁ ≠ tr.s₂ * tr.r₂)) := by
   simp only [sdss2ForkExperiment]
 
-/-- Discrete-log extractor induced by an `SDSS1` two-fork adversary via `extractSK1`. -/
+/-- Fixed-group discrete-log extractor induced by an `SDSS1` two-fork adversary via `extractSK1`
+(certified at the word level via `Cslib.Crypto.Protocols.Signcryption.sdss1ExtractDLAdversaryWord`
+in `CslibFrontier/Crypto/Protocols/Signcryption/Security.lean`). -/
 @[expose] def sdss1ExtractDLAdversary {q : ℕ} {G : Type}
     (A : G → ProbComp (ForkTranscript q)) (yA : G) : ProbComp (ZMod q) := do
   let tr ← A yA
   return extractSK1 tr.r₁ tr.s₁ tr.r₂ tr.s₂
 
-/-- Discrete-log extractor induced by an `SDSS2` two-fork adversary via `extractSK2`. -/
+/-- Fixed-group discrete-log extractor induced by an `SDSS2` two-fork adversary via `extractSK2`
+(certified at the word level via `Cslib.Crypto.Protocols.Signcryption.sdss2ExtractDLAdversaryWord`
+in `CslibFrontier/Crypto/Protocols/Signcryption/Security.lean`). -/
 @[expose] def sdss2ExtractDLAdversary {q : ℕ} {G : Type}
     (A : G → ProbComp (ForkTranscript q)) (yA : G) : ProbComp (ZMod q) := do
   let tr ← A yA
@@ -291,8 +297,11 @@ private theorem succProbability_forkExperiment_le_dl {q : ℕ} [Fact q.Prime] {G
   rw [decide_eq_true_eq] at hwin ⊢
   exact smul_left_injective (ZMod q) hwin.1 (hextract (x • g) tr hwin.2)
 
-/-- Pointwise `SDSS1` two-fork discrete-log bound: when `xB ≠ 0`, `sdss1ForkExperiment` succeeds
-with probability at most `dlAdvantage q g (sdss1ExtractDLAdversary A)`. -/
+/-- Pointwise `SDSS1` two-fork discrete-log bound (fixed-group step; see
+`Cslib.Crypto.Protocols.Signcryption.DiscreteLog.negligible_sdss1ForkGame` in
+`CslibFrontier/Crypto/Protocols/Signcryption/Security.lean` for the word-level asymptotic step):
+when `xB ≠ 0`, `sdss1ForkExperiment` succeeds with probability at most
+`dlAdvantage q g (sdss1ExtractDLAdversary A)`. -/
 theorem succProbability_sdss1ForkExperiment_le {q : ℕ} [Fact q.Prime] {G : Type}
     [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
     (g : G) (xB : ZMod q) (hxB : xB ≠ 0) (A : G → ProbComp (ForkTranscript q)) :
@@ -304,8 +313,11 @@ theorem succProbability_sdss1ForkExperiment_le {q : ℕ} [Fact q.Prime] {G : Typ
     (fun tr => extractSK1 tr.r₁ tr.s₁ tr.r₂ tr.s₂)
     (fun _ _ ⟨heq, hs⟩ => extractSK1_smul_eq hxB hs heq) A
 
-/-- Pointwise `SDSS2` two-fork discrete-log bound: when `xB ≠ 0`, `sdss2ForkExperiment` succeeds
-with probability at most `dlAdvantage q g (sdss2ExtractDLAdversary A)`. -/
+/-- Pointwise `SDSS2` two-fork discrete-log bound (fixed-group step; see
+`Cslib.Crypto.Protocols.Signcryption.DiscreteLog.negligible_sdss2ForkGame` in
+`CslibFrontier/Crypto/Protocols/Signcryption/Security.lean` for the word-level asymptotic step):
+when `xB ≠ 0`, `sdss2ForkExperiment` succeeds with probability at most
+`dlAdvantage q g (sdss2ExtractDLAdversary A)`. -/
 theorem succProbability_sdss2ForkExperiment_le {q : ℕ} [Fact q.Prime] {G : Type}
     [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
     (g : G) (xB : ZMod q) (hxB : xB ≠ 0) (A : G → ProbComp (ForkTranscript q)) :

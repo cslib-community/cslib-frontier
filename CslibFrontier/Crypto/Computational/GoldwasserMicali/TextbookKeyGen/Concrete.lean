@@ -97,7 +97,7 @@ open scoped ENNReal NNReal
 
 /-- Event game that outputs `true` iff `sampleNonresidueModPrime n p` returns a value failing
 `isNonresidueModPrime p`. -/
-noncomputable def qnrSampleFailGame (p n : ℕ) : Game :=
+@[expose] noncomputable def qnrSampleFailGame (p n : ℕ) : Game :=
   (ProbComp.eval (sampleNonresidueModPrime n p)).map fun a => !isNonresidueModPrime p a
 
 /-- For any odd prime `p > 2`, `sampleNonresidueModPrime n p` fails `isNonresidueModPrime p` with
@@ -112,7 +112,7 @@ theorem succProbability_qnrSampleFailGame_le {p : ℕ} [Fact p.Prime] (hp : 2 < 
 
 /-- Concrete single-bit decryption-error game for `textbookKeyGen gen`: run a plaintext-choosing
 program `chooseMsg n pk` to select `m`, encrypt `m`, and accept iff `decrypt sk ct ≠ m`. -/
-noncomputable def textbookDecryptErrorGame (gen : ℕ → ProbComp ModulusDesc)
+@[expose] noncomputable def textbookDecryptErrorGame (gen : ℕ → ProbComp ModulusDesc)
     (chooseMsg : ℕ → List Bool → ProbComp Bool) (n : ℕ) : Game :=
   ProbComp.eval do
     let keys ← textbookKeyGen gen n
@@ -123,7 +123,7 @@ noncomputable def textbookDecryptErrorGame (gen : ℕ → ProbComp ModulusDesc)
 /-- Concrete multi-bit decryption-error game for `textbookKeyGen gen`: run a word-choosing program
 `chooseWord n pk` to select `bits`, encrypt via `encryptWord`, and accept iff
 `decryptWord sk ct ≠ bits`. -/
-noncomputable def textbookWordDecryptErrorGame (gen : ℕ → ProbComp ModulusDesc)
+@[expose] noncomputable def textbookWordDecryptErrorGame (gen : ℕ → ProbComp ModulusDesc)
     (chooseWord : ℕ → List Bool → ProbComp (List Bool)) (n : ℕ) : Game :=
   ProbComp.eval do
     let keys ← textbookKeyGen gen n
@@ -202,7 +202,7 @@ theorem succWithin_textbookWordDecryptErrorGame (gen : ℕ → ProbComp ModulusD
 
 /-- Decryption-error game for a fixed key pair `(⟨p * q, z⟩, ⟨p, q⟩)` and plaintext chooser
 `chooseMsg`. -/
-noncomputable def fixedKeyDecryptErrorGame (d : ModulusDesc) (z : ℕ)
+@[expose] noncomputable def fixedKeyDecryptErrorGame (d : ModulusDesc) (z : ℕ)
     (chooseMsg : ℕ → List Bool → ProbComp Bool) (n : ℕ) : Game :=
   ProbComp.eval do
     let pk := encProd encNat encNat (d.p * d.q, z)
@@ -251,7 +251,7 @@ theorem succProbability_fixedKeyDecryptErrorGame_of_isSquare (d : ModulusDesc) {
 /-- Bitwise multi-bit chosen-message adversary exploiting a public parameter `z ∈ jacobiNegSet`:
 submits `([false], [true])` and checks `jacobiSym` on the first ciphertext frame. -/
 @[expose] def wordJacobiAttackAdversary : Encryption.WordAdversary where
-  choose _ pk := pure (([false], [true]), undelimit pk)
+  choose _ pk := pure { msg₀ := [false], msg₁ := [true], state := undelimit pk }
   guess _ state ct :=
     pure (decide (jacobiSym (ofBits ((frames ct).headD []) : ℤ) (ofBits state) = -1))
 
@@ -284,7 +284,6 @@ theorem advantage_wordJacobiAttackAdversary_eq_one (maxLen : ℕ → ℕ) (d : M
     rw [Encryption.publicKeyGameOn, Encryption.publicKeyGame, Encryption.publicKeyGameOn]
     cases bit <;>
       simp only [pmf_norm, wordJacobiAttackAdversary, jacobiAttackAdversary,
-        Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁, Encryption.ChoiceOut.state,
         Encryption.validBoundedWords, List.length_singleton, beq_self_eq_true,
         decide_eq_true hlen, Bool.true_and, Bool.false_eq_true, ↓reduceIte, encryptWord,
         encryptBits, List.mapM_cons, List.mapM_nil, frames_encList, List.map_cons, List.map_nil,
@@ -313,12 +312,12 @@ private noncomputable def qrGlue :
   fun ⟨⟨n, Ny⟩, choice⟩ => do
     let bit ← ProbComp.uniform Bool
     (fun ct => (bit, ct)) <$> encrypt n (encProd encNat encNat Ny)
-      (if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice)
+      (if bit then choice.msg₁ else choice.msg₀)
 
 private def qrPrepGuess :
     ((ℕ × ℕ × ℕ) × Encryption.ChoiceOut Bool) × (Bool × List Bool) →
       ℕ × List Bool × List Bool :=
-  fun ⟨⟨⟨n, _⟩, choice⟩, ⟨_, ct⟩⟩ => (n, Encryption.ChoiceOut.state choice, ct)
+  fun ⟨⟨⟨n, _⟩, choice⟩, ⟨_, ct⟩⟩ => (n, choice.state, ct)
 
 private def qrPost :
     (((ℕ × ℕ × ℕ) × Encryption.ChoiceOut Bool) × (Bool × List Bool)) × Bool → Bool :=

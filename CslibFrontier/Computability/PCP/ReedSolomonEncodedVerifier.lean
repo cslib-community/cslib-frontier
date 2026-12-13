@@ -42,7 +42,7 @@ external queries. The program bounds apply to arbitrary encodings and replies.
 A single finite address set covers the proof channel across all runs. A table of fixed-width
 replies on just those addresses preserves the decision distribution for every fixed input word.
 For root ranks at most seven, the decision distribution agrees with the codec-backed
-`reedSolomonWordOracleCheck` against every fixed word oracle. For any input codeword,
+`reedSolomonFunctionOracleCheck` against every fixed function oracle. For any input codeword,
 a fixed proof gives perfect completeness. For arbitrary fixed replies, the rejection
 probability bounds the decoded input's relative distance to the code up to a rank-dependent
 factor. At every rank, the decision distribution agrees with the field-valued check
@@ -52,7 +52,7 @@ above rank seven remains open in #10719.
 
 ## Main definitions
 
-* `reedSolomonEncodedOracleCheck`: sample, compile and check a leaf through a word oracle.
+* `reedSolomonEncodedOracleCheck`: sample, compile and check a leaf through a function oracle.
 * `reedSolomonEncodedOracleCheckOnTape`: use a supplied tape for the traversal before checking.
 * `reedSolomonEncodedOracleCheckOnTapeShifted`: test a monomial multiple using bounded data
   replies and a proof for the multiplied word.
@@ -77,11 +77,11 @@ above rank seven remains open in #10719.
 * `exists_proofAddresses_reedSolomonEncodedOracleCheck`: a bounded cover of proof addresses.
 * `exists_proofTable_reedSolomonEncodedOracleCheck`: bounded proof storage preserving fixed runs.
 * `run_reedSolomonEncodedOracleCheck_of_small`: terminal membership of the decoded input word.
-* `run_reedSolomonEncodedOracleCheck_eq_wordOracleCheck_of_small`: terminal-root agreement.
+* `run_reedSolomonEncodedOracleCheck_eq_functionOracleCheck_of_small`: terminal-root agreement.
 * `eval_run_reedSolomonEncodedOracleCheck_of_large`: decision law after one descent.
 * `eval_run_reedSolomonEncodedOracleCheck_eq_onTape`: averaging fixed-tape checks
   recovers the randomized verifier.
-* `eval_run_reedSolomonEncodedOracleCheck_eq_wordOracleCheck_of_finrank_le_seven`: agreement
+* `eval_run_reedSolomonEncodedOracleCheck_eq_functionOracleCheck_of_finrank_le_seven`: agreement
   through the first recursive rank.
 * `eval_run_reedSolomonEncodedOracleCheck_eq_structuredRandomCheck`: agreement at every rank
   with the field-valued verifier on the decoded structured proof.
@@ -105,32 +105,32 @@ open Probability Turing.MultiTapeTM
 open scoped Polynomial
 
 private def checkEncodedPath (width : ℕ) (table : List (List (List Bool)))
-    (path : ReedSolomonEncodedPath) : WordOracleComp Bool Bool :=
+    (path : ReedSolomonEncodedPath) : FunctionOracleComp Bool Bool :=
   reedSolomonLeafOracleCheck table
     (ReedSolomonLeafRequestPlan.ofPathFrames width table path.frames path.basis)
 
 /-- Sample the path before querying, then compile and check the sampled leaf. False request
 tags read the input word and true tags read the proof. -/
 noncomputable def reedSolomonEncodedOracleCheck (width : ℕ) (table : List (List (List Bool)))
-    (parent : List (List Bool)) : WordOracleComp Bool Bool := do
+    (parent : List (List Bool)) : FunctionOracleComp Bool Bool := do
   let path ← ProbOracleComp.sample (sampleReedSolomonEncodedPath width table parent)
   checkEncodedPath width table path
 
 /-- Replay the traversal from the supplied tape, then read and check the selected leaf.
 False request tags read the input word and true tags read the proof. -/
 def reedSolomonEncodedOracleCheckOnTape (width : ℕ) (table : List (List (List Bool)))
-    (parent : List (List Bool)) (tape : List Bool) : WordOracleComp Bool Bool :=
+    (parent : List (List Bool)) (tape : List Bool) : FunctionOracleComp Bool Bool :=
   checkEncodedPath width table ((replayReedSolomonEncodedPath width table parent).run tape).1
 
 private def routedReedSolomonReply {Op : Type} (inputChannel proofChannel : Op)
     (width : ℕ) (transform : List Bool → List Bool → List Bool) (q : Bool × List Bool) :
-    WordOracleComp Op (List Bool) :=
+    FunctionOracleComp Op (List Bool) :=
   if q.1 then List.take width <$> ProbOracleComp.query (proofChannel, q.2)
   else transform q.2 <$> (List.take width <$> ProbOracleComp.query (inputChannel, q.2))
 
 private def checkEncodedOnTapeWithTransform {Op : Type} (inputChannel proofChannel : Op)
     (width : ℕ) (table : List (List (List Bool))) (parent : List (List Bool)) (tape : List Bool)
-    (transform : List Bool → List Bool → List Bool) : WordOracleComp Op Bool :=
+    (transform : List Bool → List Bool → List Bool) : FunctionOracleComp Op Bool :=
   ProbOracleComp.simulate (routedReedSolomonReply inputChannel proofChannel width transform)
     (reedSolomonEncodedOracleCheckOnTape width table parent tape)
 
@@ -138,7 +138,7 @@ private def checkEncodedOnTapeWithTransform {Op : Type} (inputChannel proofChann
 Each forwarded request keeps its payload and consumes at most `width` bits of the reply. -/
 def reedSolomonEncodedOracleCheckOnTapeWithChannels {Op : Type} (inputChannel proofChannel : Op)
     (width : ℕ) (table : List (List (List Bool))) (parent : List (List Bool)) (tape : List Bool) :
-    WordOracleComp Op Bool :=
+    FunctionOracleComp Op Bool :=
   checkEncodedOnTapeWithTransform inputChannel proofChannel width table parent tape (fun _ r => r)
 
 private def powerShiftWord (width : ℕ) (table : List (List (List Bool))) (exponent : ℕ)
@@ -150,7 +150,7 @@ supplied binary exponent. Proof replies certify this multiplied word. Both reads
 the coordinate width, and the data reply is capped again after multiplication. -/
 def reedSolomonEncodedOracleCheckOnTapeShifted {Op : Type} (inputChannel proofChannel : Op)
     (width : ℕ) (table : List (List (List Bool))) (parent : List (List Bool)) (tape : List Bool)
-    (exponent : ℕ) : WordOracleComp Op Bool :=
+    (exponent : ℕ) : FunctionOracleComp Op Bool :=
   checkEncodedOnTapeWithTransform inputChannel proofChannel width table parent tape
     (powerShiftWord width table exponent)
 
@@ -160,7 +160,7 @@ pp. 594–595. Only when the original check accepts does the second check read i
 def reedSolomonEncodedOracleCheckOnTapePaired {Op : Type}
     (inputChannel proofChannel shiftedProofChannel : Op) (width : ℕ)
     (table : List (List (List Bool))) (parent : List (List Bool)) (tape : List Bool)
-    (exponent : ℕ) : WordOracleComp Op Bool := do
+    (exponent : ℕ) : FunctionOracleComp Op Bool := do
   if ← reedSolomonEncodedOracleCheckOnTapeWithChannels inputChannel proofChannel
       width table parent tape then
     reedSolomonEncodedOracleCheckOnTapeShifted inputChannel shiftedProofChannel
@@ -298,7 +298,7 @@ theorem run_reedSolomonEncodedOracleCheck_of_small {w k : ℕ} (hw : 2 ≤ w) (h
 
 /-- On a root of dimension at most six, the encoded and codec-backed verifiers have the
 same run against any fixed word replies. Both stop immediately at the root and check its word. -/
-theorem run_reedSolomonEncodedOracleCheck_eq_wordOracleCheck_of_small {w : ℕ} (hw : 2 ≤ w)
+theorem run_reedSolomonEncodedOracleCheck_eq_functionOracleCheck_of_small {w : ℕ} (hw : 2 ≤ w)
     {tab : List (List (List Bool))}
     (htab : BinaryField.IsMulTable (BinaryField.basis (by omega : w ≠ 0)) tab)
     (bases : ReedSolomonBases (BinaryField w)) (L : Submodule (ZMod 2) (BinaryField w))
@@ -306,12 +306,13 @@ theorem run_reedSolomonEncodedOracleCheck_eq_wordOracleCheck_of_small {w : ℕ} 
     let B := BinaryField.basis (by omega : w ≠ 0)
     let parent := List.ofFn fun i => List.ofFn (BinaryField.basisEquivBits B (bases L i).val)
     (reedSolomonEncodedOracleCheck w tab parent).run (fun a => pure (reply a)) =
-      (reedSolomonWordOracleCheck B bases L).run (fun a => pure (reply a)) := by
+      (reedSolomonFunctionOracleCheck B bases L).run (fun a => pure (reply a)) := by
   intro B parent
   have hlength : parent.length ≤ 6 := by simpa only [parent, List.length_ofFn] using hsmall
   rw [reedSolomonEncodedOracleCheck, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
     sampleReedSolomonEncodedPath_of_small _ _ hlength, pure_bind,
-    run_reedSolomonWordOracleCheck, AdditiveReedSolomonPath.sampler, dite_eq_left hsmall, pure_bind]
+    run_reedSolomonFunctionOracleCheck, AdditiveReedSolomonPath.sampler, dite_eq_left hsmall,
+        pure_bind]
   have hleaf := run_reedSolomonLeafOracleCheck_ofPathFrames hw htab
     (AdditiveReedSolomonPath.leaf (bases := bases) hsmall) (bases L) reply
   dsimp only at hleaf
@@ -515,7 +516,7 @@ enc_structure enc : ReedSolomonModulusInput where
   modulus : encBits, basisWords : (encList encBits)
 
 /-- Compute the table from the supplied modulus, then run the encoded verifier. -/
-noncomputable def verify (input : ReedSolomonModulusInput) : WordOracleComp Bool Bool :=
+noncomputable def verify (input : ReedSolomonModulusInput) : FunctionOracleComp Bool Bool :=
   reedSolomonEncodedOracleCheck (input.modulus.length - 1)
     (BinaryField.powerMulTable input.modulus) input.basisWords
 
@@ -805,7 +806,7 @@ private theorem eval_run_reedSolomonEncodedOracleCheck_eq_basisRandomCheck {w k 
 codec-backed verifier have the same decision distribution for all fixed replies.
 A rank-seven root splits into terminal children, where the decision depends only
 on the evaluation subspace. The child basis order may therefore differ. -/
-theorem eval_run_reedSolomonEncodedOracleCheck_eq_wordOracleCheck_of_finrank_le_seven
+theorem eval_run_reedSolomonEncodedOracleCheck_eq_functionOracleCheck_of_finrank_le_seven
     {w : ℕ} (hw : 2 ≤ w) {table : List (List (List Bool))}
     (htable : BinaryField.IsMulTable (BinaryField.basis (by omega : w ≠ 0)) table)
     (bases : ReedSolomonBases (BinaryField w)) (L : Submodule (ZMod 2) (BinaryField w))
@@ -813,17 +814,18 @@ theorem eval_run_reedSolomonEncodedOracleCheck_eq_wordOracleCheck_of_finrank_le_
     let B := BinaryField.basis (by omega : w ≠ 0)
     let parent := List.ofFn fun i => List.ofFn (BinaryField.basisEquivBits B (bases L i).val)
     ProbComp.eval ((reedSolomonEncodedOracleCheck w table parent).run (fun q => pure (reply q))) =
-      ProbComp.eval ((reedSolomonWordOracleCheck B bases L).run (fun q => pure (reply q))) := by
+      ProbComp.eval ((reedSolomonFunctionOracleCheck B bases L).run (fun q => pure (reply q))) := by
   let B := BinaryField.basis (by omega : w ≠ 0)
   let encode := fun x => List.ofFn (BinaryField.basisEquivBits B x)
   let parent := List.ofFn (encode ∘ Subtype.val ∘ bases L)
   let k := finrank (ZMod 2) L
   change ProbComp.eval ((reedSolomonEncodedOracleCheck w table parent).run
     (fun q => pure (reply q))) =
-      ProbComp.eval ((reedSolomonWordOracleCheck B bases L).run (fun q => pure (reply q)))
+      ProbComp.eval ((reedSolomonFunctionOracleCheck B bases L).run (fun q => pure (reply q)))
   by_cases hroot : k ≤ 6
   · exact congrArg ProbComp.eval
-      (run_reedSolomonEncodedOracleCheck_eq_wordOracleCheck_of_small hw htable bases L hroot reply)
+      (run_reedSolomonEncodedOracleCheck_eq_functionOracleCheck_of_small hw htable bases L hroot
+          reply)
   have hk : 7 ≤ k := by omega
   have hk' : 5 ≤ k := by omega
   let split := reedSolomonSplitOfSubmodule bases L hk
@@ -833,18 +835,20 @@ theorem eval_run_reedSolomonEncodedOracleCheck_eq_wordOracleCheck_of_finrank_le_
       (answer : Bool × List Bool → List Bool)
       (hbasis : child = List.ofFn (encode ∘ Subtype.val ∘ basis)) :
       ProbComp.eval ((reedSolomonEncodedOracleCheck w table child).run (fun q => pure (answer q))) =
-        ProbComp.eval ((reedSolomonWordOracleCheck B bases S).run (fun q => pure (answer q))) := by
+        ProbComp.eval
+            ((reedSolomonFunctionOracleCheck B bases S).run (fun q => pure (answer q))) := by
     rw [hbasis]
     have hS : finrank (ZMod 2) S ≤ 6 := by
       rwa [finrank_eq_card_basis basis, Fintype.card_fin]
     apply congrArg ProbComp.eval
     exact (run_reedSolomonEncodedOracleCheck_of_small hw hd htable basis answer).trans
       ((run_reedSolomonEncodedOracleCheck_of_small hw hS htable (bases S) answer).symm.trans
-        (run_reedSolomonEncodedOracleCheck_eq_wordOracleCheck_of_small hw htable bases S hS answer))
+        (run_reedSolomonEncodedOracleCheck_eq_functionOracleCheck_of_small hw htable bases S hS
+            answer))
   rw [show ProbComp.eval ((reedSolomonEncodedOracleCheck w table parent).run
     (fun q => pure (reply q))) = _
       from eval_run_reedSolomonEncodedOracleCheck_of_split B htable (bases L) hk reply,
-    eval_run_reedSolomonWordOracleCheck_of_large B htable bases L hk reply]
+    eval_run_reedSolomonFunctionOracleCheck_of_large B htable bases L hk reply]
   congr 1
   funext row
   cases row <;> simp only [Bool.false_eq_true, ite_false, ite_true] <;> congr 1 <;> funext label
@@ -1104,7 +1108,7 @@ theorem exists_reedSolomon_close_of_paired_rejection {Op : Type} {w k : ℕ} (hw
     let parent := List.ofFn (encode ∘ Subtype.val ∘ basis)
     let word := fun z : L => BinaryField.fieldOfBits B (reply (inputChannel, encode z.val))
     let coins := BitString.uniformList (reedSolomonTapeBudget k)
-    let rejection := fun check : List Bool → WordOracleComp Op Bool =>
+    let rejection := fun check : List Bool → FunctionOracleComp Op Bool =>
       (coins.bind fun tape => ProbComp.eval ((check tape).run (fun q => pure (reply q)))) false
     let factor := (880 : ℝ≥0∞) ^ Nat.clog 2 (k - 5)
     factor * rejection (fun tape => reedSolomonEncodedOracleCheckOnTapePaired inputChannel
@@ -1120,7 +1124,7 @@ theorem exists_reedSolomon_close_of_paired_rejection {Op : Type} {w k : ℕ} (hw
     inputChannel shiftedProofChannel w table parent tape exponent
   let paired := fun tape => reedSolomonEncodedOracleCheckOnTapePaired
     inputChannel proofChannel shiftedProofChannel w table parent tape exponent
-  let law (check : List Bool → WordOracleComp Op Bool) (tape : List Bool) :=
+  let law (check : List Bool → FunctionOracleComp Op Bool) (tape : List Bool) :=
     ProbComp.eval ((check tape).run (fun q => pure (reply q)))
   have hpairEval (tape : List Bool) : law paired tape =
       (law original tape).bind (fun b => if b then law shifted tape else PMF.pure false) := by

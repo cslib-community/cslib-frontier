@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Logics.FirstOrder.Interpretation.Constants
 public import CslibFrontier.Logics.FirstOrder.Ordered.DomainInterpretation
-public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple
 
 /-!
 # Numeric certificates for ordered interpretations
@@ -53,7 +53,7 @@ value [Immerman1999, Proposition 3.5].
   Exercise 1.33 and the paragraph after it, and Proposition 3.5.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.FO.Ordered
 
@@ -89,7 +89,7 @@ variable {I : DomainInterpretation L L' k} (C : I.Certificate)
 
 /-- The relational interpretation of the ordered target language: the domain and relations of
 `I`, with the certificate's order and `BIT`. -/
-def toInterpretation :
+@[expose] def toInterpretation :
     Interpretation (language L) (relationalLanguage L') (Fin k) where
   domain := I.domain
   rel
@@ -127,7 +127,7 @@ theorem val_rank_value (hI : I.Admissible) (c : NumericFunction 0) :
 variable [L'.IsRelational]
 
 /-- The interpreted ordered structure, with the certificate's constants. -/
-@[instance_reducible]
+@[expose, instance_reducible]
 noncomputable def modelStructure (hI : I.Admissible) :
     (language L').Structure (C.toInterpretation.Model (Fin M.size)) :=
   letI := C.constants.modelStructure (C.constants_valid hI (M := M))
@@ -175,7 +175,8 @@ noncomputable def modelEquiv (hI : I.Admissible) :
 /-- `C.modelEquiv hI` maps a domain tuple to its rank in `I.map hI M`. -/
 theorem modelEquiv_apply (hI : I.Admissible)
     (x : C.toInterpretation.Model (Fin M.size)) :
-    C.modelEquiv hI x = I.rank M x.val x.property :=
+    C.modelEquiv hI x = I.rank M x.val x.property := by
+  dsimp only [modelEquiv]
   rfl
 
 variable {α : Type*}

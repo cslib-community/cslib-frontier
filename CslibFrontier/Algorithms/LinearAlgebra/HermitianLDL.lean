@@ -11,7 +11,6 @@ public import CslibFrontier.Algorithms.LinearAlgebra.GaussianRational
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.LinearAlgebra.Matrix.PosDef
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
-import Mathlib.Analysis.Complex.Order
 
 /-!
 # Positive semidefiniteness of Hermitian matrices over `ℚ(i)`, with witnesses
@@ -86,7 +85,8 @@ theorem star_dotProduct_smul_one_sub_mulVec (c : ℝ) (S : Matrix n n ℂ) (v : 
     star v ⬝ᵥ (((c : ℂ) • 1 - Sᴴ * S) *ᵥ v) =
       ((c * ‖WithLp.toLp 2 v‖ ^ 2 - ‖WithLp.toLp 2 (S *ᵥ v)‖ ^ 2 : ℝ) : ℂ) := by
   have h (w : n → ℂ) : star w ⬝ᵥ w = ((‖WithLp.toLp 2 w‖ ^ 2 : ℝ) : ℂ) := by
-    simpa using EuclideanSpace.star_dotProduct_self_eq_norm_sq (WithLp.toLp 2 w)
+    simpa using
+      Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq (WithLp.toLp 2 w)
   rw [sub_mulVec, smul_mulVec, one_mulVec, ← mulVec_mulVec, dotProduct_sub, dotProduct_smul,
     dotProduct_mulVec, ← star_mulVec, h, h]
   push_cast

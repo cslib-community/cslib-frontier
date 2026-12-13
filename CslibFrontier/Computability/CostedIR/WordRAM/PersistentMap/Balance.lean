@@ -39,7 +39,8 @@ height bounds (`AVLTree.balanced_and_height_balance`), and side-parameterized ro
 
 ## Main results
 
-- `MapAVL.toList_balance`: `AVLTree.balance` preserves the in-order entry list.
+- `MapAVL.toList_balance`, `MapAVL.toList_balanceAt`: `AVLTree.balance` and `AVLTree.balanceAt`
+  preserve the in-order entry list.
 - `MapAVL.rebuildBalance_spec`: upwards zipper rebalancing preserves `MapAVL.Valid`, updates
   `numNodes` by `δ`, and refines `mSetVal` up to `MapEquiv`.
 - `balanceCode_preserves`, `balanceCode_not_readsWidth`, `balanceCode_isRandFree`,
@@ -95,7 +96,8 @@ theorem toList_balance (kv : α × β) (l r : MapAVL α β) :
   all_goals simp [toList_rotateRight, toList_rotateLeft, toList_mkNode, toList_node',
     List.append_assoc]
 
-private theorem toList_balanceAt (right : Bool) (kv : α × β) (child sibling : MapAVL α β) :
+/-- `AVLTree.balanceAt` preserves the in-order entry list. -/
+theorem toList_balanceAt (right : Bool) (kv : α × β) (child sibling : MapAVL α β) :
     MapAVL.toList (AVLTree.balanceAt right kv child sibling) =
       if right then sibling.toList ++ kv :: child.toList
       else child.toList ++ kv :: sibling.toList := by

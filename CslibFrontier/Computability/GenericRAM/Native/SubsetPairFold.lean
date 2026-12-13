@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.GenericRAM.Native.IndexFold
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Foundations.Combinatorics.SubsetPairCount
 public import CslibFrontier.Foundations.Data.BitString.Combination
 public import CslibFrontier.Foundations.Data.BitString.Support
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
@@ -42,7 +42,9 @@ steps without materializing exponentially many subsets.
 
 * `Cslib.GenericRAM.SubsetPairFold.pascalTable`, `Cslib.GenericRAM.SubsetPairFold.subsetPairCount`:
   dynamic-programming Pascal table and executable count `C_q`.
-* `Cslib.GenericRAM.SubsetPairFold.DecodedPair`, `Cslib.GenericRAM.SubsetPairFold.unrankSubsetPair`,
+* `Cslib.GenericRAM.SubsetPairFold.DecodedPair`, `Cslib.GenericRAM.SubsetPairFold.SubsetPairParams`,
+  `Cslib.GenericRAM.SubsetPairFold.SubsetPairQuery`, `Cslib.GenericRAM.SubsetPairFold.LoopAcc`,
+  `Cslib.GenericRAM.SubsetPairFold.unrankSubsetPair`,
   `Cslib.GenericRAM.SubsetPairFold.ValidSubsetPair`,
   `Cslib.GenericRAM.SubsetPairFold.unrankValidSubsetPair`,
   `Cslib.GenericRAM.SubsetPairFold.validSubsetPairEquiv`: `(E, U)` unranker and bijection (via
@@ -106,31 +108,26 @@ def bucketStep (rowN : List ℕ) (state : ℕ × Option (ℕ × ℕ)) (s : ℕ) 
 def findBucket (n q j : ℕ) (table : List (List ℕ)) : Option (ℕ × ℕ) :=
   ((List.range (min q n + 1)).foldl (bucketStep (table.getD n [])) (j, none)).2
 
-/-- State `((k, r), bits)` of combinatorial unranking `unrankCombStep`. -/
-abbrev UnrankCombState : Type := (ℕ × ℕ) × List Bool
-
-/-- Remaining weight and rank pair `(k, r)` of `UnrankCombState`. -/
-abbrev UnrankCombState.kr (state : UnrankCombState) : ℕ × ℕ := state.1
-
-/-- Remaining weight `k` of `UnrankCombState`. -/
-abbrev UnrankCombState.k (state : UnrankCombState) : ℕ := state.kr.1
-
-/-- Remaining rank `r` of `UnrankCombState`. -/
-abbrev UnrankCombState.r (state : UnrankCombState) : ℕ := state.kr.2
-
-/-- Accumulated indicator bit list `bits` of `UnrankCombState`. -/
-abbrev UnrankCombState.bits (state : UnrankCombState) : List Bool := state.2
+/-- State of combinatorial unranking `unrankCombStep`. -/
+structure UnrankCombState where
+  /-- Remaining Hamming weight `k` to place. -/
+  k : ℕ
+  /-- Remaining combinatorial rank `r < C(m, k)`. -/
+  r : ℕ
+  /-- Accumulated indicator bit prefix `bits`. -/
+  bits : List Bool
+  deriving DecidableEq, Inhabited
 
 /-- One step of combinatorial unranking of rank `r < C(n, k)` into an `n`-bit indicator. -/
 def unrankCombStep (table : List (List ℕ)) (state : UnrankCombState) (m : ℕ) :
     UnrankCombState :=
   let c := (table.getD m []).getD state.k 0
-  if state.r < c then ((state.k, state.r), state.bits ++ [false])
-  else ((state.k - 1, state.r - c), state.bits ++ [true])
+  if state.r < c then ⟨state.k, state.r, state.bits ++ [false]⟩
+  else ⟨state.k - 1, state.r - c, state.bits ++ [true]⟩
 
 /-- Unrank `r < C(n, k)` using `table = pascalTable n` into a length-`n` weight-`k` bit list. -/
 def unrankComb (n k r : ℕ) (table : List (List ℕ)) : List Bool :=
-  ((List.range n).reverse.foldl (unrankCombStep table) ((k, r), [])).2
+  ((List.range n).reverse.foldl (unrankCombStep table) ⟨k, r, []⟩).bits
 
 /-- One step of scattering low-order bits of `uMask` onto the `true` entries of `indE`. -/
 def scatterStep (state : ℕ × List Bool) (bitE : Bool) : ℕ × List Bool :=
@@ -353,7 +350,7 @@ private theorem findBucket_of_le {n q j : ℕ} (hj : subsetPairCount n q ≤ j) 
   simp only [hnot, ↓reduceIte] at hspec; simp only [Internal.findBucket, hspec]
 
 private theorem foldl_unrankCombStep_eq {N m : ℕ} (hm : m ≤ N) (k r : ℕ) (acc : List Bool) :
-    ((List.range m).reverse.foldl (Internal.unrankCombStep (pascalTable N)) ((k, r), acc)).2 =
+    ((List.range m).reverse.foldl (Internal.unrankCombStep (pascalTable N)) ⟨k, r, acc⟩).bits =
       acc ++ unrankCombination m k r := by
   induction m generalizing k r acc with
   | zero => simp [unrankCombination]
@@ -614,20 +611,35 @@ theorem existsUnique_unrankSubsetPair (n q : ℕ) {E U : Finset (Fin n)}
 /-- Encoding for unary `(n, q)` dimension/degree parameters. -/
 abbrev encParams : (ℕ × ℕ) ↪ List Bool := encProd encUnary encUnary
 
-/-- Input tuple `((n, q), j)` for `unrankSubsetPair`. -/
-abbrev SubsetPairQuery : Type := (ℕ × ℕ) × ℕ
+/-- Unary dimension and degree-bound parameters `(dim, deg)` for subset-pair queries and folds. -/
+@[ext] structure SubsetPairParams where
+  /-- Ambient dimension `n` (number of coordinates in `Fin n`). -/
+  dim : ℕ
+  /-- Subset cardinality bound `q` (`#E ≤ q`). -/
+  deg : ℕ
+  deriving DecidableEq, Inhabited
 
-/-- Dimension/degree pair `(n, q)` of a `SubsetPairQuery`. -/
-abbrev SubsetPairQuery.params (p : SubsetPairQuery) : ℕ × ℕ := p.1
+/-- Encoding of `SubsetPairParams`, encoding `(dim, deg)` in unary as
+`encProd encUnary encUnary`. -/
+enc_structure encSubsetPairParams : SubsetPairParams where
+  dim : encUnary, deg : encUnary
 
-/-- Dimension `n` of a `SubsetPairQuery`. -/
-abbrev SubsetPairQuery.dim (p : SubsetPairQuery) : ℕ := p.params.1
+/-- Input query for `unrankSubsetPair`, pairing unary `(dim, deg)` parameters with a binary rank
+`index`. -/
+structure SubsetPairQuery extends SubsetPairParams where
+  /-- Binary rank index `j`. -/
+  index : ℕ
+  deriving DecidableEq, Inhabited
 
-/-- Degree bound `q` of a `SubsetPairQuery`. -/
-abbrev SubsetPairQuery.deg (p : SubsetPairQuery) : ℕ := p.params.2
+/-- Encoding of `SubsetPairQuery`, framing `encSubsetPairParams` before the binary rank `index`
+(`encProd (encProd encUnary encUnary) encNat`). -/
+enc_structure encSubsetPairQuery : SubsetPairQuery where
+  toSubsetPairParams : encSubsetPairParams, index : encNat
 
-/-- Binary rank index `j` of a `SubsetPairQuery`. -/
-abbrev SubsetPairQuery.index (p : SubsetPairQuery) : ℕ := p.2
+/-- Private encoding of `Internal.UnrankCombState` with unary `k`, binary `r`, and raw bit list
+`bits`. -/
+private enc_structure encUnrankCombState : Internal.UnrankCombState where
+  k : encUnary, r : encNat, bits : encBits
 
 /-- Encoding of `DecodedPair`, encoding `(indE, indU, negSign)` in field order as
 `encProd encBits (encProd encBits encBool)`. -/
@@ -750,35 +762,36 @@ private theorem computableInPolyTime_bucketStep :
 
 private theorem computableInPolyTime_findBucket :
     ComputableInPolyTime
-      (fun p : ((ℕ × ℕ) × ℕ) × List (List ℕ) => Internal.findBucket p.1.1.1 p.1.1.2 p.1.2 p.2)
-      (encProd (encProd encParams encNat) encPascalTable)
+      (fun p : SubsetPairQuery × List (List ℕ) =>
+        Internal.findBucket p.1.dim p.1.deg p.1.index p.2)
+      (encProd encSubsetPairQuery encPascalTable)
       (encSilentOption (encProd encUnary encNat)) := by
-  let encTab := encList (encList encNat); let encIn := encProd (encProd encParams encNat) encTab
+  let encTab := encList (encList encNat); let encIn := encProd encSubsetPairQuery encTab
   let encSt := encProd encNat (encSilentOption (encProd encUnary encNat))
-  have hp1 := fst (encProd encParams encNat) encTab
-  have hn := hp1.fst'.fst'; have hq := hp1.fst'.snd'
+  have hn : ComputableInPolyTime (fun p : SubsetPairQuery × List (List ℕ) => p.1.dim)
+      encIn encUnary := by fun_prop
   have hpar := (listGetD (encA := encList encNat) []).comp
-    ((snd (encProd encParams encNat) encTab).prod hn)
-  have humin : ComputableInPolyTime (fun p : ℕ × ℕ => min p.1 p.2)
-      (encProd encUnary encUnary) encUnary := by fun_prop
-  have hlist := range.comp (unary_add.comp ((humin.comp (hq.prod hn)).prod (const 1)))
+    ((snd encSubsetPairQuery encTab).prod hn)
+  have hlist : ComputableInPolyTime
+      (fun p : SubsetPairQuery × List (List ℕ) => List.range (min p.1.deg p.1.dim + 1))
+      encIn (encList encUnary) := by fun_prop
   have hinit : ComputableInPolyTime
-      (fun p : ((ℕ × ℕ) × ℕ) × List (List ℕ) => (p.1.2, (none : Option (ℕ × ℕ)))) encIn encSt :=
-    hp1.snd'.prod (const none)
+      (fun p : SubsetPairQuery × List (List ℕ) => (p.1.index, (none : Option (ℕ × ℕ))))
+      encIn encSt := by fun_prop
   have hfold := foldlWith (encA := encUnary) (encL := encList encUnary) (encP := encList encNat)
     (encB := encSt) hpar hlist hinit computableInPolyTime_bucketStep
     (B := fun p => 6 * (encIn p).length + 6) (((PolyBounded.const 6).mul .self).add (.const 6))
     (fun p i hi => by
       dsimp only [Function.comp_apply] at hi ⊢
       rw [List.length_range] at hi; rw [List.take_range, Nat.min_eq_left hi]
-      have hj_le : (encNat p.1.2).length ≤ (encIn p).length :=
-        (length_le_encProd_right encParams encNat p.1).trans (length_le_encProd_left _ _ p)
-      have hn_le : p.1.1.1 ≤ (encIn p).length := by
-        have h12 := (length_le_encProd_left encParams encNat p.1).trans
-          (length_le_encProd_left (encProd encParams encNat) encTab p)
+      have hj_le : (encNat p.1.index).length ≤ (encIn p).length :=
+        (encSubsetPairQuery_index_length_le p.1).trans (length_le_encProd_left _ _ p)
+      have hn_le : p.1.dim ≤ (encIn p).length := by
+        have h12 := (encSubsetPairQuery_toSubsetPairParams_length_le p.1).trans
+          (length_le_encProd_left encSubsetPairQuery encTab p)
         simpa only [encUnary_apply, List.length_replicate] using
-          (length_le_encProd_left encUnary encUnary p.1.1).trans h12
-      exact length_bucketState_le (p.2.getD p.1.1.1 []) p.1.1.1 p.1.2 i (encIn p).length
+          (encSubsetPairParams_dim_length_le p.1.toSubsetPairParams).trans h12
+      exact length_bucketState_le (p.2.getD p.1.dim []) p.1.dim p.1.index i (encIn p).length
         (by omega) hj_le hn_le)
   exact hfold.snd'
 
@@ -790,40 +803,39 @@ the table. -/
         Internal.unrankComb n k rank table)
       (encProd (encProd encParams encNat) encPascalTable) encBits := by
   let encTab := encList (encList encNat); let encIn := encProd (encProd encParams encNat) encTab
-  let encSt := encProd (encProd encUnary encNat) encBits
   have hp1 := fst (encProd encParams encNat) encTab
   have hstep : ComputableInPolyTime
-      (fun q : (List (List ℕ) × ((ℕ × ℕ) × List Bool)) × ℕ =>
+      (fun q : (List (List ℕ) × Internal.UnrankCombState) × ℕ =>
         Internal.unrankCombStep q.1.1 q.1.2 q.2)
-      (encProd (encProd encTab encSt) encUnary) encSt := by
-    have htab := (fst (encProd encTab encSt) encUnary).fst'
-    have hst := (fst (encProd encTab encSt) encUnary).snd'
-    have hm := snd (encProd encTab encSt) encUnary
-    have hk := hst.fst'.fst'; have hr := hst.fst'.snd'; have hbits := hst.snd'
+      (encProd (encProd encTab encUnrankCombState) encUnary) encUnrankCombState := by
+    have htab := (fst (encProd encTab encUnrankCombState) encUnary).fst'
+    have hst := (fst (encProd encTab encUnrankCombState) encUnary).snd'
+    have hk := encUnrankCombState_k_polyTime hst
+    have hr := encUnrankCombState_r_polyTime hst
+    have hbits := encUnrankCombState_bits_polyTime hst
     have hc := (listGetD (encA := encNat) 0).comp
-      (((listGetD (encA := encList encNat) []).comp (htab.prod hm)).prod hk)
-    dsimp only [encSt]
+      (((listGetD (encA := encList encNat) []).comp
+        (htab.prod (snd (encProd encTab encUnrankCombState) encUnary))).prod hk)
     simpa only [Internal.unrankCombStep, Function.comp_def, decide_eq_true_eq] using
-      (binary_lt' hr hc).ite ((hk.prod hr).prod (bitsAppend hbits (const [false])))
-        (((unary_sub.comp (hk.prod (const 1))).prod
-          (binary_sub' hr hc)).prod (bitsAppend hbits (const [true])))
-  have hinit : ComputableInPolyTime
-      (fun p : ((ℕ × ℕ) × ℕ) × List (List ℕ) => ((p.1.1.2, p.1.2), ([] : List Bool)))
-      encIn encSt := (hp1.fst'.snd'.prod hp1.snd').prod (const [])
-  refine (foldlWith_of_bounded_growth (encIn := encIn) (encP := encTab) (encA := encUnary)
-    (encL := encList encUnary) (encB := encSt) (par := Prod.snd)
-    (list := fun p => (List.range p.1.1.1).reverse) (init := fun p => ((p.1.1.2, p.1.2), []))
-    (step := Internal.unrankCombStep) (snd (encProd encParams encNat) encTab)
-    (listReverseWithInput (range.comp hp1.fst'.fst')) hinit hstep
-    (growth := fun _ => 1) (.const 1) fun p state m _ => ?_).snd'
-  simp only [encSt, Internal.unrankCombStep, Internal.UnrankCombState.k,
-    Internal.UnrankCombState.r, Internal.UnrankCombState.kr,
-    Internal.UnrankCombState.bits]; split_ifs
+      (binary_lt' hr hc).ite
+        (encUnrankCombState_mk_polyTime hk hr (bitsAppend hbits (const [false])))
+        (encUnrankCombState_mk_polyTime (unary_sub.comp (hk.prod (const 1)))
+          (binary_sub' hr hc) (bitsAppend hbits (const [true])))
+  refine encUnrankCombState_bits_polyTime
+    (foldlWith_of_bounded_growth (encIn := encIn) (encP := encTab) (encA := encUnary)
+      (encL := encList encUnary) (encB := encUnrankCombState) (par := Prod.snd)
+      (list := fun p => (List.range p.1.1.1).reverse) (init := fun p => ⟨p.1.1.2, p.1.2, []⟩)
+      (step := Internal.unrankCombStep) (snd (encProd encParams encNat) encTab)
+      (listReverseWithInput (range.comp hp1.fst'.fst'))
+      (encUnrankCombState_mk_polyTime hp1.fst'.snd' hp1.snd' (const [])) hstep
+      (growth := fun _ => 1) (.const 1) fun p state m _ => ?_)
+  simp only [Internal.unrankCombStep, encUnrankCombState_apply, encUnrankCombStateFields]
+  split_ifs
   · enc_len
-  · have : (encNat (state.1.2 - (p.2.getD m []).getD state.1.1 0)).length ≤
-        (encNat state.1.2).length := by
+  · have : (encNat (state.r - (p.2.getD m []).getD state.k 0)).length ≤
+        (encNat state.r).length := by
       simpa [Nat.size_eq_bits_len] using
-        Nat.size_le_size (Nat.sub_le state.1.2 ((p.2.getD m []).getD state.1.1 0))
+        Nat.size_le_size (Nat.sub_le state.r ((p.2.getD m []).getD state.k 0))
     enc_len
 
 private theorem computableInPolyTime_scatterMask :
@@ -851,16 +863,16 @@ private theorem computableInPolyTime_scatterMask :
 @[fun_prop, program_certificate] theorem unrankSubsetPair_polyTime :
     ComputableInPolyTime
       (fun p : SubsetPairQuery => unrankSubsetPair p.dim p.deg p.index)
-      (encProd encParams encNat) encDecodedPair := by
-  let encIn := encProd encParams encNat
-  have hn_in := (fst encParams encNat).fst'; have htab := pascalTable_polyTime.comp hn_in
+      encSubsetPairQuery encDecodedPair := by
+  have hn_in : ComputableInPolyTime (fun p : SubsetPairQuery => p.dim)
+      encSubsetPairQuery encUnary := by fun_prop
+  have htab := pascalTable_polyTime.comp hn_in
   have hfb := computableInPolyTime_findBucket.comp (id'.prod htab)
-  have hrepF : ComputableInPolyTime (fun n : ℕ => List.replicate n false) encUnary encBits := by
-    fun_prop
-  have hzeros := hrepF.comp hn_in
+  have hzeros : ComputableInPolyTime (fun p : SubsetPairQuery => List.replicate p.dim false)
+      encSubsetPairQuery encBits := by fun_prop
   have hfall := encDecodedPair_mk_polyTime hzeros hzeros (const (encOut := encBool) false)
-  have hq_fst := fst encIn (encProd encUnary encNat)
-  have hq_snd := snd encIn (encProd encUnary encNat)
+  have hq_fst := fst encSubsetPairQuery (encProd encUnary encNat)
+  have hq_snd := snd encSubsetPairQuery (encProd encUnary encNat)
   have hq_pow := binary_two_pow.comp hq_snd.fst'
   have hq_indE := unrankComb_polyTime.comp
     ((((hn_in.comp hq_fst).prod hq_snd.fst').prod (binary_div.comp (hq_snd.snd'.prod hq_pow))).prod
@@ -905,7 +917,7 @@ theorem subsetPairCountCertificate_isPolynomial : subsetPairCountCertificate.IsP
 noncomputable def unrankSubsetPairCertificate :
     NativeCertificate (fun p : SubsetPairQuery =>
       unrankSubsetPair p.dim p.deg p.index)
-      (encProd encParams encNat) encDecodedPair :=
+      encSubsetPairQuery encDecodedPair :=
   NativeCertificate.ofPolyTime unrankSubsetPair_polyTime
 
 /-- `unrankSubsetPairCertificate` has polynomial time and workspace bounds. -/
@@ -918,34 +930,36 @@ section Streaming
 
 variable {α β : Type}
 
-/-- Persistent streaming state `(index, ((n, q), acc))` of `SubsetPairFold`. -/
-abbrev LoopState (β : Type) : Type := ℕ × ((ℕ × ℕ) × β)
+/-- Retained streaming accumulator of `SubsetPairFold`, pairing invariant unary `(dim, deg)`
+parameters with the caller's fold accumulator `acc`. -/
+@[ext (flat := false)] structure LoopAcc (β : Type) extends SubsetPairParams where
+  /-- Caller's running fold accumulator. -/
+  acc : β
+  deriving DecidableEq, Inhabited
 
-/-- Retained `((n, q), acc)` payload of a `SubsetPairFold` state. -/
-abbrev LoopState.payload (s : LoopState β) : (ℕ × ℕ) × β := s.2
-
-/-- Retained accumulator encoding pairing unary `(n, q)` parameters with the caller's `encB`. -/
-abbrev encLoopAcc (encB : β ↪ List Bool) : ((ℕ × ℕ) × β) ↪ List Bool := encProd encParams encB
+/-- Retained accumulator encoding framing `encSubsetPairParams` before the caller's `encB`
+(`encProd (encProd encUnary encUnary) encB`). -/
+enc_structure encLoopAcc (encB : β ↪ List Bool) : LoopAcc β where
+  toSubsetPairParams : encSubsetPairParams, acc : encB
 
 /-- Per-index round body for `IndexFold.run`, retaining `(n, q)` and decoding `j` on the fly. -/
-def indexBody (body : DecodedPair × β → β) (p : ℕ × ((ℕ × ℕ) × β)) : (ℕ × ℕ) × β :=
-  let (j, (n, q), acc) := p
-  ((n, q), body (unrankSubsetPair n q j, acc))
+def indexBody (body : DecodedPair × β → β) (p : ℕ × LoopAcc β) : LoopAcc β :=
+  ⟨p.2.toSubsetPairParams, body (unrankSubsetPair p.2.dim p.2.deg p.1, p.2.acc)⟩
 
 /-- Streaming prefix after `m` binary-indexed steps of `IndexFold.run`. -/
-def runPrefix (body : DecodedPair × β → β) (n q m : ℕ) (initial : β) : ℕ × ((ℕ × ℕ) × β) :=
-  IndexFold.run (indexBody body) m ((n, q), initial)
+def runPrefix (body : DecodedPair × β → β) (n q m : ℕ) (initial : β) : ℕ × LoopAcc β :=
+  IndexFold.run (indexBody body) m ⟨⟨n, q⟩, initial⟩
 
 /-- Stream all `subsetPairCount n q` valid `(E, U)` subset pairs through `IndexFold.run`. -/
 def run (body : DecodedPair × β → β) (n q : ℕ) (initial : β) : β :=
-  (LoopState.payload (runPrefix body n q (subsetPairCount n q) initial)).2
+  (runPrefix body n q (subsetPairCount n q) initial).2.acc
 
 @[simp] theorem runPrefix_index (body : DecodedPair × β → β) (n q m : ℕ) (initial : β) :
     (runPrefix body n q m initial).1 = m := IndexFold.run_index _ _ _
 
-/-- The retained unary parameter pair `(n, q)` is invariant across all streaming prefixes. -/
+/-- The retained unary parameter record `⟨n, q⟩` is invariant across all streaming prefixes. -/
 @[simp] theorem runPrefix_params (body : DecodedPair × β → β) (n q m : ℕ) (initial : β) :
-    (LoopState.payload (runPrefix body n q m initial)).1 = (n, q) := by
+    (runPrefix body n q m initial).2.toSubsetPairParams = ⟨n, q⟩ := by
   induction m with
   | zero => rfl
   | succ m ih =>
@@ -953,17 +967,19 @@ def run (body : DecodedPair × β → β) (n q : ℕ) (initial : β) : β :=
 
 /-- Every prefix accumulator equals the ordered range fold over decoded indices `0, …, m - 1`. -/
 theorem runPrefix_acc (body : DecodedPair × β → β) (n q m : ℕ) (initial : β) :
-    (LoopState.payload (runPrefix body n q m initial)).2 =
+    (runPrefix body n q m initial).2.acc =
       (List.range m).foldl (fun acc j => body (unrankSubsetPair n q j, acc)) initial := by
   induction m with
   | zero => rfl
   | succ m ih =>
     have hst : runPrefix body n q m initial =
-        (m, ((n, q), (List.range m).foldl (fun acc j => body (unrankSubsetPair n q j, acc))
-          initial)) :=
-      Prod.ext (runPrefix_index body n q m initial) (Prod.ext (runPrefix_params _ n q m initial) ih)
+        (m, ⟨⟨n, q⟩, (List.range m).foldl (fun acc j => body (unrankSubsetPair n q j, acc))
+          initial⟩) :=
+      Prod.ext (runPrefix_index body n q m initial)
+        (LoopAcc.ext (runPrefix_params _ n q m initial) ih)
     simp only [runPrefix, IndexFold.run_succ, IndexFold.step, indexBody, List.range_succ,
-      List.foldl_append, List.foldl_cons, List.foldl_nil] at hst ⊢; rw [hst]
+      List.foldl_append, List.foldl_cons, List.foldl_nil] at hst ⊢
+    rw [hst]
 
 /-- `SubsetPairFold.run` agrees with folding over `List.range (subsetPairCount n q)`. -/
 theorem run_eq_foldl_range (body : DecodedPair × β → β) (n q : ℕ) (initial : β) :
@@ -1037,8 +1053,11 @@ noncomputable def indexBodyCertificate {body : DecodedPair × β → β}
     NativeCertificate (indexBody body) (encProd encNat (encLoopAcc encB)) (encLoopAcc encB) :=
   let cIdx := NativeCertificate.linear (ComputableInO.fst encNat (encLoopAcc encB))
   let cLoop := NativeCertificate.linear (ComputableInO.snd encNat (encLoopAcc encB))
-  let cParams := NativeCertificate.fst cLoop
-  cParams.prod (cb.comp ((unrankSubsetPairCertificate.comp (cParams.prod cIdx)).prod (.snd cLoop)))
+  let cParams := cLoop.post (encLoopAcc_toSubsetPairParams_inO encB)
+  let cQuery := (cParams.prod cIdx).post encSubsetPairQuery_mk_deg.inO_one
+  let cAcc := cLoop.post (encLoopAcc_acc_inO encB)
+  (cParams.prod (cb.comp ((unrankSubsetPairCertificate.comp cQuery).prod cAcc))).post
+    (encLoopAcc_mk_deg encB).inO_one
 
 /-- Native certificate for `SubsetPairFold.run`, built on `IndexFold.certificate`. -/
 noncomputable def certificate {encIn : α ↪ List Bool} {dim deg : α → ℕ}
@@ -1048,9 +1067,11 @@ noncomputable def certificate {encIn : α ↪ List Bool} {dim deg : α → ℕ}
     (cb : NativeCertificate body (encProd encDecodedPair encB) encB) :
     NativeCertificate (fun a => run body (dim a) (deg a) (initial a)) encIn encB :=
   let cCount := subsetPairCountCertificate.comp (cn.prod cq)
-  let cInit := (cn.prod cq).prod ci
-  NativeCertificate.snd (NativeCertificate.snd
-    (IndexFold.certificate cCount cInit (indexBodyCertificate cb)))
+  let cInit := (((cn.prod cq).post encSubsetPairParams_mk_deg.inO_one).prod ci).post
+    (encLoopAcc_mk_deg encB).inO_one
+  (NativeCertificate.snd
+    (IndexFold.certificate cCount cInit (indexBodyCertificate cb))).post
+    (encLoopAcc_acc_inO encB)
 
 end Streaming
 
@@ -1073,8 +1094,8 @@ private theorem exists_decodeOverhead :
       (∀ n q, subsetPairCountCertificate.time (n, q) ≤ f (n + q) ∧
         subsetPairCountCertificate.space (n, q) ≤ f (n + q)) ∧
       (∀ n q j, j ≤ subsetPairCount n q →
-        unrankSubsetPairCertificate.time ((n, q), j) ≤ f (n + q) ∧
-        unrankSubsetPairCertificate.space ((n, q), j) ≤ f (n + q)) := by
+        unrankSubsetPairCertificate.time ⟨⟨n, q⟩, j⟩ ≤ f (n + q) ∧
+        unrankSubsetPairCertificate.space ⟨⟨n, q⟩, j⟩ ≤ f (n + q)) := by
   obtain ⟨c₁, d₁, h₁⟩ := subsetPairCountCertificate_isPolynomial.1.exists_le
   obtain ⟨c₂, d₂, h₂⟩ := subsetPairCountCertificate_isPolynomial.2.exists_le
   obtain ⟨c₃, d₃, h₃⟩ := unrankSubsetPairCertificate_isPolynomial.1.exists_le
@@ -1090,10 +1111,11 @@ private theorem exists_decodeOverhead :
     have hj_len : (encNat j).length ≤ (encNat (subsetPairCount n q)).length := by
       simpa [Nat.size_eq_bits_len] using Nat.size_le_size hj
     have := hj_len.trans (length_encNat_subsetPairCount_le n q)
-    have hlen : (encProd encParams encNat ((n, q), j)).length + 1 ≤ 6 * (n + q) + 5 := by
-      enc_len [encParams]
-    have := (h₃ ((n, q), j)).trans (Nat.mul_le_mul_left c₃ (Nat.pow_le_pow_left hlen d₃))
-    have := (h₄ ((n, q), j)).trans (Nat.mul_le_mul_left c₄ (Nat.pow_le_pow_left hlen d₄)); omega
+    have hlen : (encSubsetPairQuery ⟨⟨n, q⟩, j⟩).length + 1 ≤ 6 * (n + q) + 5 := by
+      enc_len [encSubsetPairQuery_apply, encSubsetPairQueryFields, encSubsetPairParams_apply,
+        encSubsetPairParamsFields]
+    have := (h₃ ⟨⟨n, q⟩, j⟩).trans (Nat.mul_le_mul_left c₃ (Nat.pow_le_pow_left hlen d₃))
+    have := (h₄ ⟨⟨n, q⟩, j⟩).trans (Nat.mul_le_mul_left c₄ (Nat.pow_le_pow_left hlen d₄)); omega
 
 /-- Polynomial overhead in `n + q` for `subsetPairCount`, unranking, and index maintenance. -/
 noncomputable def decodeOverhead : ℕ → ℕ := exists_decodeOverhead.choose
@@ -1111,12 +1133,12 @@ theorem computableInO {encIn : α ↪ List Bool} {dim deg : α → ℕ}
     (cb : NativeCertificate body (encProd encDecodedPair encB) encB) (R Q B : α → ℕ)
     (hR : ∀ a j, j ≤ subsetPairCount (dim a) (deg a) →
       cb.time (unrankSubsetPair (dim a) (deg a) j,
-        (LoopState.payload (runPrefix body (dim a) (deg a) j (initial a))).2) ≤ R a)
+        (runPrefix body (dim a) (deg a) j (initial a)).2.acc) ≤ R a)
     (hQ : ∀ a j, j ≤ subsetPairCount (dim a) (deg a) →
       cb.space (unrankSubsetPair (dim a) (deg a) j,
-        (LoopState.payload (runPrefix body (dim a) (deg a) j (initial a))).2) ≤ Q a)
+        (runPrefix body (dim a) (deg a) j (initial a)).2.acc) ≤ Q a)
     (hB : ∀ a j, j ≤ subsetPairCount (dim a) (deg a) →
-      (encB (LoopState.payload (runPrefix body (dim a) (deg a) j (initial a))).2).length ≤ B a) :
+      (encB (runPrefix body (dim a) (deg a) j (initial a)).2.acc).length ≤ B a) :
     ComputableInO (fun a => run body (dim a) (deg a) (initial a)) encIn encB
       (fun a => (encIn a).length + cn.time a + cq.time a + ci.time a +
         decodeOverhead (dim a + deg a) +
@@ -1124,7 +1146,8 @@ theorem computableInO {encIn : α ↪ List Bool} {dim deg : α → ℕ}
       (fun a => (encIn a).length + cn.space a + cq.space a + ci.space a +
         decodeOverhead (dim a + deg a) + B a + Q a) := by
   let cCount := subsetPairCountCertificate.comp (cn.prod cq)
-  let cInit := (cn.prod cq).prod ci
+  let cInit := (((cn.prod cq).post encSubsetPairParams_mk_deg.inO_one).prod ci).post
+    (encLoopAcc_mk_deg encB).inO_one
   let cStep : NativeCertificate (indexBody body) (encProd encNat (encLoopAcc encB))
     (encLoopAcc encB) := indexBodyCertificate cb
   let BLoop (a : α) := 4 * (dim a + deg a) + 3 + B a
@@ -1133,47 +1156,45 @@ theorem computableInO {encIn : α ↪ List Bool} {dim deg : α → ℕ}
   have hspec := exists_decodeOverhead.choose_spec
   rw [← show decodeOverhead = exists_decodeOverhead.choose from rfl] at hspec
   rcases hspec with ⟨_, hsq_all, hcnt_all, hunr_all⟩
-  have hparams (a : α) (j : ℕ) :
-      (runPrefix body (dim a) (deg a) j (initial a)).2.1 = (dim a, deg a) :=
-    runPrefix_params body (dim a) (deg a) j (initial a)
   have hB_loop : ∀ a j, j ≤ subsetPairCount (dim a) (deg a) →
       (encLoopAcc encB (runPrefix body (dim a) (deg a) j (initial a)).2).length ≤ BLoop a := by
     intro a j hj
-    have : (encB (runPrefix body (dim a) (deg a) j (initial a)).2.2).length ≤ B a := hB a j hj
-    enc_len [encLoopAcc, encParams, hparams, BLoop]
+    have : (encB (runPrefix body (dim a) (deg a) j (initial a)).2.acc).length ≤ B a := hB a j hj
+    enc_len [encLoopAcc_apply, encLoopAccFields, encSubsetPairParams_apply,
+      encSubsetPairParamsFields, runPrefix_params, BLoop]
   have hlenP : ∀ a j, j ≤ subsetPairCount (dim a) (deg a) →
       (encProd encNat (encLoopAcc encB) (runPrefix body (dim a) (deg a) j (initial a))).length ≤
         8 * (dim a + deg a) + 6 + B a := by
     intro a j hj
     have h1 := IndexFold.length_run_le (encB := encLoopAcc encB) (indexBody body)
-      ((dim a, deg a), initial a) hj (hB_loop a j hj)
+      ⟨⟨dim a, deg a⟩, initial a⟩ hj (hB_loop a j hj)
     have := length_encNat_subsetPairCount_le (dim a) (deg a)
     dsimp only [runPrefix]; simp only [BLoop] at h1; omega
   have hR_loop : ∀ a j, j ≤ subsetPairCount (dim a) (deg a) →
       cStep.time (runPrefix body (dim a) (deg a) j (initial a)) ≤ RLoop a := by
     intro a j hj; have := hlenP a j hj; have := (hunr_all (dim a) (deg a) j hj).1; have := hR a j hj
-    dsimp only [cStep, indexBodyCertificate, RLoop,
-      SubsetPairQuery.dim, SubsetPairQuery.deg, SubsetPairQuery.index, SubsetPairQuery.params]
-    simp only [NativeCertificate.prod_time, NativeCertificate.comp_time, NativeCertificate.fst_time,
-      NativeCertificate.snd_time, NativeCertificate.linear_time, runPrefix_index, hparams]
+    dsimp only [cStep, indexBodyCertificate, RLoop]
+    simp only [NativeCertificate.post_time, NativeCertificate.prod_time,
+      NativeCertificate.comp_time, NativeCertificate.linear_time, Function.comp_apply,
+      runPrefix_index, runPrefix_params]
     linarith
   have hQ_loop : ∀ a j, j ≤ subsetPairCount (dim a) (deg a) →
       cStep.space (runPrefix body (dim a) (deg a) j (initial a)) ≤ QLoop a := by
     intro a j hj; have := hlenP a j hj; have := (hunr_all (dim a) (deg a) j hj).2; have := hQ a j hj
-    dsimp only [cStep, indexBodyCertificate, QLoop,
-      SubsetPairQuery.dim, SubsetPairQuery.deg, SubsetPairQuery.index, SubsetPairQuery.params]
-    simp only [NativeCertificate.prod_space, NativeCertificate.comp_space,
-      NativeCertificate.fst_space, NativeCertificate.snd_space, NativeCertificate.linear_space,
-      runPrefix_index, hparams]
+    dsimp only [cStep, indexBodyCertificate, QLoop]
+    simp only [NativeCertificate.post_space, NativeCertificate.prod_space,
+      NativeCertificate.comp_space, NativeCertificate.linear_space, Function.comp_apply,
+      runPrefix_index, runPrefix_params]
     linarith
   clear_value cStep
   have hfold := IndexFold.computableInO cCount cInit cStep RLoop QLoop BLoop hR_loop hQ_loop hB_loop
   have hproj : ComputableInO (fun a => run body (dim a) (deg a) (initial a)) encIn encB _ _ :=
-    (ComputableInO.snd encParams encB).comp_linear
+    (encLoopAcc_acc_inO encB).comp_linear
       ((ComputableInO.snd encNat (encLoopAcc encB)).comp_linear hfold)
   refine hproj.mono 128 (fun a => ?_) (fun a => ?_)
   · dsimp only [cCount, cInit, BLoop, RLoop]
-    simp only [NativeCertificate.comp_time, NativeCertificate.prod_time, Function.comp_apply]
+    simp only [NativeCertificate.post_time, NativeCertificate.comp_time,
+      NativeCertificate.prod_time, Function.comp_apply]
     have := (hcnt_all (dim a) (deg a)).1; have := length_encNat_subsetPairCount_le (dim a) (deg a)
     have := hsq_all (dim a + deg a)
     have : dim a + deg a + 1 ≤ (dim a + deg a + 1) ^ 2 := by
@@ -1189,7 +1210,8 @@ theorem computableInO {encIn : α ↪ List Bool} {dim deg : α → ℕ}
     have hmul := Nat.mul_le_mul_left (subsetPairCount (dim a) (deg a) + 1) hstep_le
     rw [Nat.mul_left_comm] at hmul; dsimp only [L] at hmul; omega
   · dsimp only [cCount, cInit, BLoop, QLoop]
-    simp only [NativeCertificate.comp_space, NativeCertificate.prod_space, Function.comp_apply]
+    simp only [NativeCertificate.post_space, NativeCertificate.comp_space,
+      NativeCertificate.prod_space, Function.comp_apply]
     have := (hcnt_all (dim a) (deg a)).2; have := length_encNat_subsetPairCount_le (dim a) (deg a)
     have := hsq_all (dim a + deg a)
     have : dim a + deg a + 1 ≤ (dim a + deg a + 1) ^ 2 := by

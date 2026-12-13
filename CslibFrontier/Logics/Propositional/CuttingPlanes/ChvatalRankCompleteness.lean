@@ -269,7 +269,7 @@ private theorem inCGRound_one_forbidIneq_univ {V : Type*} [Fintype V] {Γ : Set 
   have hJM : J.lhs a = (M : ℤ) * ((forbidIneq univ a).bound - 1) := by
     rw [Ineq.lhs_of_coeff_eq_smul a hcoeff, forbidIneq_lhs_self]
   have hdiv : J.div M = forbidIneq univ a :=
-    Ineq.div_eq_of hMpos hcoeff (by linarith) (by linarith)
+    Ineq.div_eq_of hcoeff (by linarith) (by linarith)
   have hdvd : ∀ v : V, (M : ℤ) ∣ J.coeff v := fun v => by
     rw [hcoeff, Finsupp.smul_apply, smul_eq_mul]
     exact dvd_mul_right _ _
@@ -311,7 +311,7 @@ private theorem inCGRound_forbidIneq_of_insert {V : Type*} [DecidableEq V] {Γ :
   have hdiv : (forbidIneq (insert u S) (Function.update a u false) +
       forbidIneq (insert u S) (Function.update a u true)).div 2 = forbidIneq S a := by
     rw [hsum]
-    refine Ineq.div_eq_of two_pos hcoeff ?_ ?_
+    refine Ineq.div_eq_of hcoeff ?_ ?_
     · simp; omega
     · simp
   exact hdiv ▸ (h0.add h1).div 2 two_pos hdvd
@@ -610,7 +610,7 @@ private theorem inCGRound_subCliqueIneq {n : ℕ} :
       have hchoose_le : c ≤ m.choose k := by nlinarith
       have hchoose_lt : m.choose k < 2 * c := by nlinarith
       have hdiv : (∑ T ∈ P, subCliqueIneq T).div c = subCliqueIneq S := by
-        refine Ineq.div_eq_of hcpos hcoeff ?_ ?_
+        refine Ineq.div_eq_of hcoeff ?_ ?_
         · rw [hbound]
           change (c : ℤ) * (-1 - 1) < -(m.choose k : ℤ)
           omega
@@ -749,12 +749,11 @@ theorem inCGRound_cliqueIneq_iff {n r : ℕ} :
         (by simpa using Nat.succ_le_of_lt hn) (by simpa using hle)
 
 /-- Exact Chvátal–Gomory rank `Nat.clog 2 (n - 1)` of `cliqueIneq n` over `edgeCliqueSys n`. -/
-theorem inCGRound_cliqueIneq_clog {n : ℕ} (hn : 1 ≤ n) :
+theorem inCGRound_cliqueIneq_clog {n : ℕ} :
     InCGRound (edgeCliqueSys n) (Nat.clog 2 (n - 1)) (cliqueIneq n) ∧
       ∀ r < Nat.clog 2 (n - 1), ¬ InCGRound (edgeCliqueSys n) r (cliqueIneq n) := by
-  have hiff : ∀ r : ℕ, n ≤ 2 ^ r + 1 ↔ Nat.clog 2 (n - 1) ≤ r := fun r => by
-    rw [Nat.clog_le_iff_le_pow (by decide : 1 < 2)]
-    omega
+  have hiff : ∀ r : ℕ, n ≤ 2 ^ r + 1 ↔ Nat.clog 2 (n - 1) ≤ r := fun r =>
+    ((Nat.clog_le_iff_le_pow (by decide : 1 < 2)).trans Nat.sub_le_iff_le_add).symm
   refine ⟨inCGRound_cliqueIneq_iff.2 ((hiff _).2 le_rfl), fun r hr hder => ?_⟩
   have hle := (hiff r).1 (inCGRound_cliqueIneq_iff.1 hder)
   omega
@@ -767,7 +766,7 @@ theorem inCGRound_pigeonhole_pincer {m n : ℕ} (hnm : n < m) :
   set r : ℕ := Nat.clog 2 (m - 1)
   constructor
   · have hclique : InCGRound (edgeCliqueSys m) r (cliqueIneq m) :=
-      (inCGRound_cliqueIneq_clog (by omega : 1 ≤ m)).1
+      inCGRound_cliqueIneq_clog.1
     have hhole : ∀ j : Fin n,
         InCGRound (CNF.pigeonhole m n).toIneqs r ((cliqueIneq m).relabel fun i => (i, j)) := by
       intro j
@@ -946,7 +945,7 @@ private theorem sum_degIneq_coeff (k : ℕ) :
 
 private theorem sum_degIneq_div_two (k : ℕ) :
     (∑ u : Fin (2 * k + 1), degIneq u).div 2 = blossomIneq k := by
-  refine Ineq.div_eq_of two_pos (sum_degIneq_coeff k) ?_ ?_
+  refine Ineq.div_eq_of (sum_degIneq_coeff k) ?_ ?_
   · simp [degIneq, blossomIneq]; omega
   · simp [degIneq, blossomIneq]
 
@@ -1032,7 +1031,7 @@ private theorem derivableInSize_subCliqueIneq {n : ℕ} {P : Finset (Fin n)} (hP
     have hdiv_eq : (#P • subCliqueIneq P +
         ∑ i ∈ P, (Ineq.contra + (Ineq.leOne i + Ineq.leOne a)) + Ineq.leOne a).div (#P + 1) =
         subCliqueIneq (cons a P ha) := by
-      refine Ineq.div_eq_of (Nat.succ_pos _) hcoeff ?_ ?_
+      refine Ineq.div_eq_of hcoeff ?_ ?_
       · rw [hbound]
         change ((#P + 1 : ℕ) : ℤ) * (-1 - 1) < -(2 * (#P : ℤ) + 1)
         push_cast
@@ -1139,7 +1138,6 @@ theorem refutableInSize_and_cgRank_countTwo (k : ℕ) :
     exact ⟨(DerivableInSize.hyp hmem).mono (by decide),
       (InCGRound.hyp hmem).mono_round (Nat.zero_le _), fun h => by omega⟩
   · have hk1 : 1 ≤ k := hk
-    have h2k : 1 ≤ 2 * k := by omega
     refine ⟨?_, ?_, fun _ => ?_⟩
     · have hdeg : ∀ u : Fin (2 * k + 1),
           DerivableInSize (CNF.countTwo (2 * k + 1)).toIneqs (degIneq u)
@@ -1175,7 +1173,7 @@ theorem refutableInSize_and_cgRank_countTwo (k : ℕ) :
       have hdeg : ∀ J ∈ degreeOneMatchingSys (2 * k + 1),
           InCGRound (CNF.countTwo (2 * k + 1)).toIneqs r J := by
         rintro _ ⟨u, rfl⟩
-        have hcl := (inCGRound_cliqueIneq_clog h2k).1
+        have hcl := (inCGRound_cliqueIneq_clog (n := 2 * k)).1
         exact (relabel_cliqueIneq_starEdge u ▸ hcl.relabel (starEdge u)).mono_set
           (relabel_edgeCliqueSys_subset_countTwo u)
       have hblossom : InCGRound (CNF.countTwo (2 * k + 1)).toIneqs (r + 1) (blossomIneq k) :=

@@ -23,8 +23,9 @@ the empty rope report a miss. A stale cached length is followed, as `Rope.get?` 
 within `21 * records + 7 * length + 10`. A stale cached length does not affect the traversal.
 
 `ofListCode` builds ropes from input blocks within `7 * n + 113 * k + 17` instructions, and
-`toListCode` reads the elements back. The records end at `A + n + 7 * k - 5`, the input is
-unchanged, and the call stack stays within `3 * ⌈log₂ k⌉` words.
+`toListCode` reads the elements back. The records end at `A + n + 7 * k - 5` for `k ≥ 1` (and
+`A + 2` for `k = 0`), the input is unchanged, and the call stack stays within `3 * ⌈log₂ k⌉`
+words.
 
 `foldlCode` and `foldrCode` fold the same rope with three steps whose contracts are proved here:
 the maximum in a register, a step that keeps the element, and the maximum in a memory word. The
@@ -94,8 +95,9 @@ example : stale.get? 1 = some 12 ∧ stale.toList[1]? = some 11 := by decide
 
 /-! ### Traversal -/
 
+/-- Put the root at `0`, the output at `40` and the stack at `30`; unused memory holds `91`. -/
 private def traversal (mem : List ℕ) : Data 14 :=
-  ⟨![0, 40, 30, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], fun a => mem.getD a 0⟩
+  ⟨![0, 40, 30, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], fun a => mem.getD a 91⟩
 
 -- Five records and five elements: `141` instructions against the bound `21 * 5 + 7 * 5 + 10`.
 #guard match toListCode.eval 8 20 (traversal sampleMem) with
@@ -105,17 +107,20 @@ private def traversal (mem : List ℕ) : Data 14 :=
 
 -- The stack stays within `structuralHeight + 1 = 3` words below the output.
 #guard match toListCode.eval 8 20 (traversal sampleMem) with
-  | some (y, _) => y.mem 32 == 0 && (List.range 30).all fun b => y.mem b == sampleMem.getD b 0
+  | some (y, _) => y.mem 32 == 91 &&
+      (List.range 7).all (fun i => y.mem (33 + i) == 91) &&
+      (List.range 30).all fun b => y.mem b == sampleMem.getD b 91
   | none => false
 
 -- The stale length cache is not read: all three elements are written in order.
 #guard match toListCode.eval 8 20 (traversal staleMem) with
-  | some (y, _) => (List.range 3).map (fun q => y.mem (40 + q)) == stale.toList
+  | some (y, _) => (List.range 3).map (fun q => y.mem (40 + q)) == stale.toList &&
+      (List.range 7).all (fun i => y.mem (33 + i) == 91)
   | none => false
 
 -- The empty rope writes nothing.
 #guard match toListCode.eval 8 20 (traversal [0, 0]) with
-  | some (y, t) => y.regs ToListReg.rOut == 40 && t == 22
+  | some (y, t) => y.regs ToListReg.rOut == 40 && t == 22 && y.mem 31 == 91 && y.mem 40 == 91
   | none => false
 
 /-! ### Construction -/
@@ -365,5 +370,8 @@ private def sharedMem : List ℕ := [2, 4, 1, 5, 5, 1, 2, 10, 11]
 #guard match (mapCode succStep 0).eval 8 40 (mapping 20 fun a => [0, 0].getD a 0) with
   | some (y, t) => t == 34 && y.mem 20 == 21 && y.mem 21 == 0 && y.mem 22 == 0
   | none => false
+
+example : ¬(mapCode succStep 0).ReadsWidth ∧ (mapCode succStep 0).size = succStep.code.size + 70 :=
+  ⟨not_readsWidth_mapCode (by decide) 0, mapCode_size succStep 0⟩
 
 end CslibFrontierTests.RopeWordRAM

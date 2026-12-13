@@ -41,7 +41,10 @@ both directions of Fourier inversion in one object.
 * `Cslib.Fourier.sum_fourierCoeff_mul_char`: Fourier inversion `∑ χ, f̂(χ) * χ x = f x`.
 * `Cslib.Fourier.fourierCoeff_sum_mul_char`: dual inversion on a character expansion.
 * `Cslib.Fourier.sum_fourierCoeff_mul_conj`: Plancherel identity.
+* `Cslib.Fourier.expect_translate_mul_conj`: Plancherel autocorrelation identity.
 * `Cslib.Fourier.sum_norm_sq_fourierCoeff`: Parseval identity `∑ χ, ‖f̂(χ)‖² = 𝔼 x, ‖f x‖²`.
+* `Cslib.Fourier.exists_addChar_ne_one`: every nontrivial finite abelian group admits a nontrivial
+  complex additive character.
 -/
 
 public section
@@ -208,6 +211,17 @@ theorem sum_fourierCoeff_mul_conj (f g : G → ℂ) :
   congr 1
   exact Finset.sum_congr rfl fun x _ => by rw [map_mul, Complex.conj_conj, mul_comm]
 
+/-- **Plancherel autocorrelation identity** over any finite abelian group `G`:
+`𝔼 u, f (u + z₁) * conj (f (u + z₂)) = ∑ χ, ‖f̂(χ)‖² * (χ z₁ * conj (χ z₂))`. -/
+theorem expect_translate_mul_conj (f : G → ℂ) (z₁ z₂ : G) :
+    𝔼 u : G, f (u + z₁) * conj (f (u + z₂)) =
+      ∑ χ : AddChar G ℂ, ((‖fourierCoeff f χ‖ ^ 2 : ℝ) : ℂ) * (χ z₁ * conj (χ z₂)) := by
+  rw [← sum_fourierCoeff_mul_conj]
+  refine Finset.sum_congr rfl fun χ _ => ?_
+  rw [fourierCoeff_translate, fourierCoeff_translate, map_mul, ← Complex.normSq_eq_norm_sq,
+    ← Complex.mul_conj]
+  ring
+
 /-- **Parseval identity** over any finite abelian group `G`:
 `∑ χ, ‖f̂(χ)‖² = 𝔼 x, ‖f x‖²`. -/
 theorem sum_norm_sq_fourierCoeff (f : G → ℂ) :
@@ -228,5 +242,15 @@ theorem fourierL1_eq_sum (f : G → ℂ) :
 @[simp]
 theorem fourierL1_zero : fourierL1 (0 : G → ℂ) = 0 := by
   simp [fourierL1]
+
+/-- Every nontrivial finite additive abelian group admits a nontrivial complex additive character
+(by Pontryagin duality `AddChar.card_eq`). -/
+theorem exists_addChar_ne_one (H : Type*) [AddCommGroup H] [Finite H] [Nontrivial H] :
+    ∃ ψ : AddChar H ℂ, ψ ≠ 1 := by
+  cases nonempty_fintype H
+  have hcard : 1 < Fintype.card (AddChar H ℂ) := by
+    rw [AddChar.card_eq]
+    exact Fintype.one_lt_card
+  exact Fintype.exists_ne_of_one_lt_card hcard 1
 
 end Cslib.Fourier

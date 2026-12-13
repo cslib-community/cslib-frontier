@@ -479,6 +479,7 @@ jobs:
       # commit, skipping modules that `.lake` already has (scripts/cache/README.md). Skip when an
       # exact PR-base or exact `main`-revision handoff already installed the newest `main` build.
       - name: Restore build outputs from the remote cache
+        id: remote-cache
         if: >-
           vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
           steps.pr-handoff.outputs.restored != 'true' &&
@@ -493,6 +494,22 @@ jobs:
           COMPLEXITYLIB_CACHE_BASE_FIRST: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' }}
           COMPLEXITYLIB_CACHE_EXTRA_URLS: ${{ vars.BUMP_CACHE_BUCKET != '' && (github.ref == 'refs/heads/bump/next' || github.event_name == 'pull_request' && github.base_ref == 'bump/next') && format('https://storage.googleapis.com/{0}', vars.BUMP_CACHE_BUCKET) || '' }}
         run: scripts/cache/get-missing.sh
+      # Only a cold hosted PR whose ordinary mirrors all missed needs this last resort.
+      # Keep GH_TOKEN out of the network cache reader. A normal miss leaves the build unchanged.
+      - name: Recover a cold PR from the main publication
+        id: pr-publication
+        if: >-
+          github.event_name == 'pull_request' && github.base_ref == 'main' &&
+          runner.environment == 'github-hosted' && steps.remote-cache.outputs.miss == 'true' &&
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
+          vars.DISABLE_BUILD_HANDOFF != 'true' && vars.DISABLE_BUILD_HANDOFF != '1' &&
+          vars.DISABLE_PR_BUILD_HANDOFF != 'true' && vars.DISABLE_PR_BUILD_HANDOFF != '1'
+        timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DISABLE_BUILD_HANDOFF: ${{ vars.DISABLE_BUILD_HANDOFF }}
+          DISABLE_PR_BUILD_HANDOFF: ${{ vars.DISABLE_PR_BUILD_HANDOFF }}
+        run: python3 -B scripts/cache_handoff.py restore --pr-publication
       # The first build of `main` on new pins has no snapshot, and the commit that landed the bump
       # is a new revision, so none of its ancestors has outputs on those pins anywhere. CI on
       # `bump/next` built nearly the same sources on the same pins and published them to the bump
@@ -1143,7 +1160,8 @@ jobs:
 
   # Fast pull-request advisory job: surfaces source and PR-description notices in under a minute
   # (with a completed job summary, annotations and logs) instead of waiting for `source-checks`'s
-  # Python test suite or the end of `lean-checks`. Non-blocking and excluded from `ci-checks`.
+  # Python test suite or the end of `lean-checks`. Excluded from `ci-checks`; only the `PR title`
+  # step can fail it.
   pr-notices:
     if: github.event_name == 'pull_request'
     name: PR advisory notices
@@ -1151,6 +1169,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Advisory only: tactic blocks on lines a pull request adds or changes that repeat a block
@@ -1217,3 +1236,24 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/check_quality_pass.py --event "$GITHUB_EVENT_PATH" --base "$BASE" --github
+      # Not advisory: a title outside the `AGENTS.md` format fails this job, which `ci-checks` does
+      # not need. Reads the current title through the API, since a re-run reuses the original event
+      # payload. `pr-title.yml` runs the same check when a title is edited (#13766).
+      - name: "PR title"
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          set -e
+          if ! TITLE=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .title); then
+            echo "::warning::Could not fetch the current PR title; checking the title from the event."
+            TITLE=$EVENT_TITLE
+          fi
+          if ! grep -Eq '^(feat|fix|doc|style|refactor|test|chore|perf|ci)(\([^)]+\))?: [^ ].*[^.]$' <<<"$TITLE"; then
+            echo "PR title must look like 'feat(Scope): description' with no trailing period."
+            echo "Got: $TITLE"
+            echo "After fixing the title, re-run this job once the workflow run completes, or push a commit."
+            exit 1
+          fi

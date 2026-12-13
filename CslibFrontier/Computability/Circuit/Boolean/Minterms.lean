@@ -28,6 +28,7 @@ linear bound in the number of assignments, including all constants and negations
 
 * `Cslib.Circuits.Boolean.eval_mintermCircuit`: the output is the indicator of the input's index.
 * `Cslib.Circuits.Boolean.size_mintermCircuit_add_three_le`: at most `4 * 2 ^ n - 3` gates.
+* `Cslib.Circuits.Boolean.synthesis_mintermCircuit`: shares this table on available wires.
 
 ## References
 
@@ -96,5 +97,17 @@ theorem size_mintermCircuit_add_three_le (n : ℕ) :
   | succ n ih =>
     have := size_mintermExtension_le n
     circuit_bound [mintermCircuit, pow_succ]
+
+/-- Synthesize all equality indicators of an available word, sharing prefix minterms. -/
+theorem synthesis_mintermCircuit {a k : ℕ} (s : Set (BooleanFunction a))
+    (bits : BitString a → BitString k) (hb : ∀ i, (fun x => bits x i) ∈ s) :
+    Synthesis interpretation s
+      (Set.range fun w : BitString k => fun x => decide (bits x = w))
+      (4 * 2 ^ k - 3) := by
+  refine (Synthesis.circuit (I := interpretation) (s := s) (mintermCircuit k)
+    (fun i x => bits x i) hb).mono .rfl ?_ ?_
+  · rintro _ ⟨w, rfl⟩
+    exact ⟨BitString.equivFin k w, funext fun _ => by simp⟩
+  · exact Nat.le_sub_of_add_le (size_mintermCircuit_add_three_le k)
 
 end Cslib.Circuits.Boolean
