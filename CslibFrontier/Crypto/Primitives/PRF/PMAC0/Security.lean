@@ -17,12 +17,15 @@ import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -66,7 +69,8 @@ and equation (6.28), printed p. 244, and §7.3, printed pp. 263–266).
 * `Cslib.Crypto.PRF.pmac0TaggedWordValid`: the domain test for the inner wrapper.
 * `Cslib.Crypto.PRF.pmac0DigestReductionAt`: inner-table simulation at supplied parameters.
 * `Cslib.Crypto.PRF.pmac0DigestReduction`: the security-level specialization.
-* `Cslib.Crypto.PRF.pmac0OuterReduction`: the outer-oracle distinguisher.
+* `Cslib.Crypto.PRF.pmac0OuterReductionAt`: outer simulation at supplied parameters.
+* `Cslib.Crypto.PRF.pmac0OuterReduction`: the security-level specialization.
 * `Cslib.Crypto.PRF.pmac0RealWordGame`: the real flat-word experiment with three private keys.
 * `Cslib.Crypto.PRF.pmac0ResidueWordValid`: the inner PRF domain of encoded residues.
 
@@ -82,6 +86,8 @@ and equation (6.28), printed p. 244, and §7.3, printed pp. 263–266).
   probability at most `1 / p + 1 / 2 ^ n` on distinct valid requests.
 * `Cslib.Crypto.PRF.isOraclePPTOn_pmac0DigestReductionOn` and
   `Cslib.Crypto.PRF.isOraclePPT_pmac0DigestReduction`: uniform strict oracle PPT.
+* `Cslib.Crypto.PRF.isOraclePPTOn_pmac0InnerReductionOn`: strict oracle PPT for the
+  sampled-parameter inner challenger on encoded residues.
 * `Cslib.Crypto.PRF.isQueryBounded_pmac0DigestReductionAt` and
   `Cslib.Crypto.PRF.isQueryBounded_pmac0DigestReduction`: at most `Q * ℓ` tagged calls.
 * `Cslib.Crypto.PRF.queriesSatisfy_pmac0DigestReduction`: preserve tagged request invariants.
@@ -90,15 +96,18 @@ and equation (6.28), printed p. 244, and §7.3, printed pp. 263–266).
   `Cslib.Crypto.PRF.runState_pmac0DigestReduction`: simulation with shared inner oracle state.
 * `Cslib.Crypto.PRF.run_pmac0OuterReduction`: a shared lazy inner table and capped outer
   replies.
-* `Cslib.Crypto.PRF.isQueryBounded_pmac0OuterReduction`: at most one outer call per request.
-* `Cslib.Crypto.PRF.isOraclePPT_pmac0OuterReduction`: strict oracle PPT with unary width
+* `Cslib.Crypto.PRF.isQueryBounded_pmac0OuterReductionAt` and
+  `Cslib.Crypto.PRF.isQueryBounded_pmac0OuterReduction`: at most one outer call per request.
+* `Cslib.Crypto.PRF.isOraclePPTOn_pmac0OuterReductionOn` and
+  `Cslib.Crypto.PRF.isOraclePPT_pmac0OuterReduction`: strict oracle PPT with unary width
   schedules.
 * `Cslib.Crypto.PRF.queriesSatisfy_pmac0DigestReduction_tagged`: canonical fixed-width
   requests.
 * `Cslib.Crypto.PRF.eval_pmac0DigestReduction_idealRun`: the decision law with a uniform table.
 * `Cslib.Crypto.PRF.queriesSatisfy_pmac0MaskReduction_residue`: fixed-width residue queries.
 * `Cslib.Crypto.PRF.eval_hashThenPRFWordRealGame_pmac0DigestReduction`: the three-key game law.
-* `Cslib.Crypto.PRF.withSetup_realInner_eq_pmac0RealWordGame`: the same game law over a setup law.
+* `Cslib.Crypto.PRF.withSetup_realPRF_eq_pmac0RealWordGame`: the real inner PRF
+  gives the PMAC0 game over a shared setup law.
 * `Cslib.Crypto.PRF.withSetup_idealInner_eq_realOuter`: the next hybrid over the same setup law.
 * `Cslib.Crypto.PRF.eval_pmac0RealWordGame_congr_inner`: the real game only evaluates residues.
 * `Cslib.Crypto.PRF.eval_prfRealGame_pmac0OuterReduction`: the real outer experiment
@@ -107,6 +116,8 @@ and equation (6.28), printed p. 244, and §7.3, printed pp. 263–266).
   samples independent uniform inner and outer tables.
 * `Cslib.Crypto.PRF.advantage_prfIdealGame_pmac0OuterReduction_le`: the adaptive collision
   bound when switching to a uniform function on valid messages.
+* `Cslib.Crypto.PRF.advantage_withSetup_prfIdealGame_pmac0OuterReductionAt_le`:
+  the expected digest collision bound over sampled public parameters.
 * `Cslib.Crypto.PRF.pmac0Mask_multiQueryGame_le`: the mask collision bound with one sampling
   error.
 * `Cslib.Crypto.PRF.advantage_pmac0MaskInner_le`: the comparison with the ideal table on the
@@ -114,7 +125,9 @@ and equation (6.28), printed p. 244, and §7.3, printed pp. 263–266).
 * `Cslib.Crypto.PRF.advantage_pmac0DigestInner_le`: the inner switch for the real game.
 * `Cslib.Crypto.PRF.advantage_pmac0RealWordGame_le`: the pointwise two-reduction bound.
 * `Cslib.Crypto.PRF.pmac0Word_indistinguishable`: the fair-bit PMAC0 word game's uniform
-  security.
+  security with deterministic parameter schedules.
+* `Cslib.Crypto.PRF.advantage_withSetup_pmac0RealWordGame_le`: the finite advantage
+  bound under a shared public setup.
 -/
 
 public section
@@ -205,18 +218,19 @@ theorem pmac0TaggedWordValid_iff {p ℓ width : ℕ} [NeZero p] {word : List Boo
     simp [UHF.count_take_xorHashTaggedWord i.isLt.le, UHF.drop_xorHashTaggedWord i.isLt.le,
       i.isLt, ZMod.val_lt block]
 
-/-- The scheduled test runs in polynomial time with a binary modulus, unary cap and unary
-residue width. -/
-theorem computableInPolyTime_pmac0TaggedWordValid {p ℓ width : ℕ → ℕ}
-    (hp : ComputableInPolyTime p encUnary encNat)
-    (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
-    (hwidth : ComputableInPolyTime width encUnary encUnary) :
+/-- The tagged test runs in polynomial time when its encoded input supplies a binary
+modulus, unary cap and unary residue width in polynomial time. -/
+theorem computableInPolyTime_pmac0TaggedWordValid {α : Type} {enc : α ↪ List Bool}
+    {p ℓ width : α → ℕ}
+    (hp : ComputableInPolyTime p enc encNat)
+    (hℓ : ComputableInPolyTime ℓ enc encUnary)
+    (hwidth : ComputableInPolyTime width enc encUnary) :
     ComputableInPolyTime (fun x => pmac0TaggedWordValid (p x.1) (ℓ x.1) (width x.1) x.2)
-      (encProd encUnary encBits) encBool := by
+      (encProd enc encBits) encBool := by
   have _ : ComputableInPolyTime
-      (fun x : ℕ × List Bool =>
+      (fun x : α × List Bool =>
         BitString.binaryWord (width x.1) (BitString.binaryValue (x.2.drop (ℓ x.1))))
-      (encProd encUnary encBits) encBits :=
+      (encProd enc encBits) encBits :=
     Complexity.binaryWord_polyTime (by realize_ppt) (by realize_ppt)
   realize_ppt [pmac0TaggedWordValid]
 
@@ -260,7 +274,8 @@ theorem isUniversalHash_pmac0MaskWordHash (p ℓ width n : ℕ) [Fact p.Prime] (
   rw [PMF.toOuterMeasure_map_apply] at hmeasure
   rw [← one_div (p : ℝ≥0∞)]
   have hUniform := isUniversalHash_pmac0MaskedWord p ℓ width hcap word word' hne
-  simpa only [event, Set.preimage, Set.mem_ofPred_eq, pmac0MaskWordHash, ZMod.val_natCast]
+  simpa only [event, Set.preimage, Set.mem_ofPred_eq, pmac0MaskWordHash,
+    pmac0MaskWordHashOn, ZMod.val_natCast]
     using hmeasure.trans (add_le_add hUniform le_rfl)
 
 end
@@ -348,37 +363,34 @@ private structure DigestCaller (α : Type) where
 private enc_structure encDigestCaller (α : Type) (enc : α ↪ List Bool) : DigestCaller α where
   input : enc, key : encBits
 
-/-- Strict oracle-PPT certification of the PMAC0 digest reduction with explicit input encoding.
-The certificate works for arbitrary inner oracle reply lengths. -/
+/-- Strict oracle-PPT certification of the PMAC0 digest reduction. The outer evaluator and the
+test share the encoded input. The certificate works for arbitrary inner oracle reply lengths. -/
 theorem isOraclePPTOn_pmac0DigestReductionOn {α : Type} {enc : α ↪ List Bool}
     {level p ℓ width digestWidth outWidth : α → ℕ}
-    {outer : List Bool → List Bool → List Bool}
+    {outer : α → List Bool → List Bool → List Bool}
     (hlevel : ComputableInPolyTime level enc encUnary)
     (hp : ComputableInPolyTime p enc encNat)
     (hℓ : ComputableInPolyTime ℓ enc encUnary)
     (hw : ComputableInPolyTime width enc encUnary)
     (hd : ComputableInPolyTime digestWidth enc encUnary)
     (hout : ComputableInPolyTime outWidth enc encUnary)
-    (houter : ComputableInPolyTime (fun x : List Bool × List Bool => outer x.1 x.2)
-      (encProd encBits encBits) encBits)
+    (houter : ComputableInPolyTime (fun (input, key, query) => outer input key query)
+      (encKeyedWordInput enc) encBits)
     {A : α → FunctionOracleComp Unit Bool} (hA : IsOraclePPTOn enc encBool A) :
     IsOraclePPTOn enc encBool
       (fun input => pmac0DigestReductionAt (level input) (p input) (ℓ input) (width input)
-        (digestWidth input) (outWidth input) outer (A input)) := by
+        (digestWidth input) (outWidth input) (outer input) (A input)) := by
   have hhandler :
       IsOraclePPTOn (encProd (encDigestCaller α enc) (encProd (encFinEnum Unit) encBits)) encBits
       (fun x => pmac0DigestHandler (p x.1.input) (ℓ x.1.input) (width x.1.input)
-        (digestWidth x.1.input) (outWidth x.1.input) outer x.1.key x.2) := by
+        (digestWidth x.1.input) (outWidth x.1.input) (outer x.1.input) x.1.key x.2) := by
     have _ := computableInPolyTime_pmac0MessageWordValid hp hℓ hw
     have _ := isOraclePPTOn_pmac0DigestQueries hℓ hw hd
-    have _ : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool =>
-        prfOracle outer x.1 x.2.1 x.2.2) (encProd encUnary (encProd encBits encBits)) encBits :=
-      computableInPolyTime_prfOracle_comp houter (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    realize_ppt [pmac0DigestHandler]
+    realize_ppt [pmac0DigestHandler, prfOracle]
   have hsim : IsOraclePPTOn (encDigestCaller α enc) encBool (fun c =>
       ProbOracleComp.simulate
         (pmac0DigestHandler (p c.input) (ℓ c.input) (width c.input)
-          (digestWidth c.input) (outWidth c.input) outer c.key) (A c.input)) :=
+          (digestWidth c.input) (outWidth c.input) (outer c.input) c.key) (A c.input)) :=
     hA.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit)
       (prepare := fun c : DigestCaller α => c.input) (by realize_ppt) hhandler
   have _ := hsim.preprocess (input := encProd enc encBits)
@@ -399,8 +411,35 @@ theorem isOraclePPT_pmac0DigestReduction {p ℓ width digestWidth outWidth : ℕ
     {A : OracleDistinguisher} (hA : IsOraclePPT encBool A) :
     IsOraclePPT encBool (pmac0DigestReduction p ℓ width digestWidth outWidth outer A) := by
   have hlevel := ComputableInPolyTime.fst encUnary encBits
-  exact (isOraclePPTOn_pmac0DigestReductionOn hlevel (hp.comp hlevel) (hℓ.comp hlevel)
-    (hw.comp hlevel) (hd.comp hlevel) (hout.comp hlevel) houter hA.on).isOraclePPT
+  exact (isOraclePPTOn_pmac0DigestReductionOn (outer := fun _ => outer)
+    hlevel (hp.comp hlevel) (hℓ.comp hlevel) (hw.comp hlevel) (hd.comp hlevel) (hout.comp hlevel)
+    (houter.comp (ComputableInPolyTime.snd _ _)) hA.on).isOraclePPT
+
+/-- The inner PRF reduction for PMAC0 is strict oracle PPT when the level and public
+parameters are computed from the test's encoded input. It samples the mask and outer
+keys independently and forwards only the digest prefix of each inner reply. -/
+theorem isOraclePPTOn_pmac0InnerReductionOn {α : Type} {enc : α ↪ List Bool}
+    {level p ℓ width digestWidth outWidth : α → ℕ}
+    {outer : α → List Bool → List Bool → List Bool}
+    (hlevel : ComputableInPolyTime level enc encUnary)
+    (hp : ComputableInPolyTime p enc encNat)
+    (hℓ : ComputableInPolyTime ℓ enc encUnary)
+    (hwidth : ComputableInPolyTime width enc encUnary)
+    (hdigest : ComputableInPolyTime digestWidth enc encUnary)
+    (hout : ComputableInPolyTime outWidth enc encUnary)
+    (houter : ComputableInPolyTime (fun (input, key, query) => outer input key query)
+      (encKeyedWordInput enc) encBits)
+    {A : α → FunctionOracleComp Unit Bool} (hA : IsOraclePPTOn enc encBool A) :
+    IsOraclePPTOn enc encBool
+      (fun input => hashThenPRFWordReductionAt (pmac0MaskKeyWidth (p input) (level input))
+        (digestWidth input) (pmac0TaggedWordValid (p input) (ℓ input) (width input))
+        (pmac0MaskWordHashOn p ℓ width input)
+        (pmac0DigestReductionAt (level input) (p input) (ℓ input) (width input)
+          (digestWidth input) (outWidth input) (outer input) (A input))) :=
+  isOraclePPTOn_hashThenPRFWordReductionOn (by realize_ppt [pmac0MaskKeyWidth]) hdigest
+    (computableInPolyTime_pmac0TaggedWordValid hp hℓ hwidth)
+    (computableInPolyTime_pmac0MaskWordHashOn hp hℓ hwidth)
+    (isOraclePPTOn_pmac0DigestReductionOn hlevel hp hℓ hwidth hdigest hout houter hA)
 
 /-- A deterministic inner oracle can truncate its replies to the digest width. -/
 theorem run_pmac0DigestReduction_take_reply (p ℓ width digestWidth outWidth : ℕ → ℕ)
@@ -514,14 +553,19 @@ private noncomputable def pmac0OuterHandler (p ℓ width digestWidth outWidth : 
     else
       pure ([], cache)
 
-/-- Simulate the PMAC0 word interface against the outer challenger, sampling inner
-tagged replies lazily in one private cache. Valid messages send one digest and the
-reply is capped at `outWidth n`. Invalid messages return `[]`. -/
-noncomputable def pmac0OuterReduction (p ℓ width digestWidth outWidth : ℕ → ℕ)
-    (A : OracleDistinguisher) : OracleDistinguisher := fun n aux =>
+/-- Simulate PMAC0 against the outer challenger at the supplied parameters.
+One private cache supplies the lazy inner table. A valid message sends one digest and
+reads the declared prefix of the reply. An invalid message receives the empty word. -/
+noncomputable def pmac0OuterReductionAt (p ℓ width digestWidth outWidth : ℕ)
+    (A : FunctionOracleComp Unit Bool) : FunctionOracleComp Unit Bool :=
   Prod.fst <$> (OracleComp.interpret (OracleComp.sumHandler
     (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-    (pmac0OuterHandler (p n) (ℓ n) (width n) (digestWidth n) (outWidth n))) (A n aux)).run []
+    (pmac0OuterHandler p ℓ width digestWidth outWidth)) A).run []
+
+/-- Specialize the PMAC0 outer simulation to parameters scheduled by security level. -/
+noncomputable def pmac0OuterReduction (p ℓ width digestWidth outWidth : ℕ → ℕ)
+    (A : OracleDistinguisher) : OracleDistinguisher :=
+  fun n aux => pmac0OuterReductionAt (p n) (ℓ n) (width n) (digestWidth n) (outWidth n) (A n aux)
 
 /-- Run the outer reduction against an oracle on digest words. The adversary's valid
 messages share one lazy table of uniform tagged replies. A valid message sends its
@@ -543,7 +587,7 @@ theorem run_pmac0OuterReduction (p ℓ width digestWidth outWidth : ℕ → ℕ)
       (fun {_} program => program.run oracle) :=
     .mk' (fun a => ProbOracleComp.run_pure a oracle)
       (fun program next => ProbOracleComp.run_bind program next oracle)
-  simp only [pmac0OuterReduction, ProbOracleComp.run_map]
+  simp only [pmac0OuterReduction, pmac0OuterReductionAt, ProbOracleComp.run_map]
   apply congrArg (Functor.map Prod.fst)
   rw [OracleComp.map_run_interpret hrun, ProbOracleComp.runState]
   congr 2 with q cache
@@ -579,14 +623,15 @@ private theorem pmac0TagStep_growth {digestWidth : ℕ} {req : Unit × List Bool
     hvalues result hresult
   simpa only [encBits_apply, Nat.add_assoc] using hgrowth
 
-private theorem isPPTOn_pmac0SampledDigest {ℓ width digestWidth : ℕ → ℕ}
-    (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
-    (hwidth : ComputableInPolyTime width encUnary encUnary)
-    (hdigest : ComputableInPolyTime digestWidth encUnary encUnary) :
-    IsPPTOn (encProd (encProd encUnary encBits) pmac0TagCacheEncoding)
+private theorem isPPTOn_pmac0SampledDigest {α : Type} {enc : α ↪ List Bool}
+    {ℓ width digestWidth : α → ℕ}
+    (hℓ : ComputableInPolyTime ℓ enc encUnary)
+    (hwidth : ComputableInPolyTime width enc encUnary)
+    (hdigest : ComputableInPolyTime digestWidth enc encUnary) :
+    IsPPTOn (encProd (encProd enc encBits) pmac0TagCacheEncoding)
       (encProd encBits pmac0TagCacheEncoding) (fun x =>
         (pmac0SampledDigest (ℓ x.1.1) (width x.1.1) (digestWidth x.1.1) x.1.2).run x.2) := by
-  let messageEncoding := encProd encUnary encBits
+  let messageEncoding := encProd enc encBits
   let input := encProd messageEncoding pmac0TagCacheEncoding
   have hstep : IsPPTOn (encHandlerCall input (encFinEnum Unit) pmac0TagCacheEncoding)
       (encProd encBits pmac0TagCacheEncoding)
@@ -599,7 +644,7 @@ private theorem isPPTOn_pmac0SampledDigest {ℓ width digestWidth : ℕ → ℕ}
       (by realize_ppt) hstep (by realize_ppt) (fun _ _ => True) (fun _ => trivial) ?_ ?_
   · have hwidthBound : PolyBounded
         (fun x => (encProd input encBits x).length) (fun x => digestWidth x.1.1.1) :=
-      (by realize_ppt : ComputableInPolyTime (fun x : ((ℕ × List Bool) × _) × List Bool =>
+      (by realize_ppt : ComputableInPolyTime (fun x : ((α × List Bool) × _) × List Bool =>
         digestWidth x.1.1.1) (encProd input encBits) encUnary).polyBounded
     growth_poly
   · intro x req cache _ result hresult
@@ -625,17 +670,17 @@ private theorem pmac0SampledDigest_growth {ℓ width digestWidth : ℕ} {word : 
     (fun s => (pmac0TagCacheEncoding s).length) (fun _ _ _ hz => pmac0TagStep_growth hz)
     cache result hresult
 
-private theorem isOraclePPTOn_pmac0OuterHandler {p ℓ width digestWidth outWidth : ℕ → ℕ}
-    (hp : ComputableInPolyTime p encUnary encNat)
-    (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
-    (hwidth : ComputableInPolyTime width encUnary encUnary)
-    (hdigest : ComputableInPolyTime digestWidth encUnary encUnary)
-    (hout : ComputableInPolyTime outWidth encUnary encUnary) :
-    IsOraclePPTOn
-      (encHandlerCall (encProd encUnary encBits) (encFinEnum Unit) pmac0TagCacheEncoding)
+private theorem isOraclePPTOn_pmac0OuterHandler {α : Type} {enc : α ↪ List Bool}
+    {p ℓ width digestWidth outWidth : α → ℕ}
+    (hp : ComputableInPolyTime p enc encNat)
+    (hℓ : ComputableInPolyTime ℓ enc encUnary)
+    (hwidth : ComputableInPolyTime width enc encUnary)
+    (hdigest : ComputableInPolyTime digestWidth enc encUnary)
+    (hout : ComputableInPolyTime outWidth enc encUnary) :
+    IsOraclePPTOn (encHandlerCall enc (encFinEnum Unit) pmac0TagCacheEncoding)
       (encProd encBits pmac0TagCacheEncoding) (fun x =>
-        (pmac0OuterHandler (p x.1.1) (ℓ x.1.1) (width x.1.1)
-          (digestWidth x.1.1) (outWidth x.1.1) x.2.1).run x.2.2) := by
+        (pmac0OuterHandler (p x.1) (ℓ x.1) (width x.1)
+          (digestWidth x.1) (outWidth x.1) x.2.1).run x.2.2) := by
   have hvalid := computableInPolyTime_pmac0MessageWordValid hp hℓ hwidth
   have hsample := isPPTOn_pmac0SampledDigest hℓ hwidth hdigest
   realize_ppt [pmac0OuterHandler, StateT.run, encHandlerCall, pmac0TagCacheEncoding]
@@ -655,9 +700,31 @@ private theorem pmac0OuterHandler_growth {p ℓ width digestWidth outWidth : ℕ
   · supp_cases hresult
     exact Nat.le_add_right _ _
 
-/-- The outer reduction is uniform strict oracle PPT with a binary modulus schedule and
-unary block cap, block width, digest width and reply cap. Each simulated message adds at most
-one cache entry per block and reads only the declared prefix of the outer reply. -/
+/-- The outer reduction is strict oracle PPT in the explicit input encoding. Each
+simulated message adds at most one cache entry per block and reads only the declared
+prefix of the outer reply. -/
+theorem isOraclePPTOn_pmac0OuterReductionOn {α : Type} {enc : α ↪ List Bool}
+    {p ℓ width digestWidth outWidth : α → ℕ}
+    (hp : ComputableInPolyTime p enc encNat)
+    (hℓ : ComputableInPolyTime ℓ enc encUnary)
+    (hwidth : ComputableInPolyTime width enc encUnary)
+    (hdigest : ComputableInPolyTime digestWidth enc encUnary)
+    (hout : ComputableInPolyTime outWidth enc encUnary)
+    {A : α → FunctionOracleComp Unit Bool} (hA : IsOraclePPTOn enc encBool A) :
+    IsOraclePPTOn enc encBool (fun input =>
+      pmac0OuterReductionAt (p input) (ℓ input) (width input) (digestWidth input) (outWidth input)
+        (A input)) := by
+  have hrun := hA.run_interpret_preprocess_open_of_bounded_growth
+    (operationEncoding := encFinEnum Unit)
+    (handler := fun x req cache => (pmac0OuterHandler (p x) (ℓ x) (width x)
+      (digestWidth x) (outWidth x) req).run cache)
+    (prepare := id) (growth := fun x _ => ℓ x * (4 * (ℓ x + width x) + 2 * digestWidth x + 3))
+    ComputableInPolyTime.id' (isOraclePPTOn_pmac0OuterHandler hp hℓ hwidth hdigest hout)
+    (ComputableInPolyTime.const []) (fun _ _ => True) (fun _ => trivial) (by growth_poly)
+    (fun _ _ _ _ _ hresult => ⟨trivial, pmac0OuterHandler_growth hresult⟩)
+  exact hrun.map (ComputableInPolyTime.fst encBool pmac0TagCacheEncoding)
+
+/-- The strict oracle-PPT outer reduction specialized to security-level schedules. -/
 theorem isOraclePPT_pmac0OuterReduction {p ℓ width digestWidth outWidth : ℕ → ℕ}
     (hp : ComputableInPolyTime p encUnary encNat)
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
@@ -666,23 +733,15 @@ theorem isOraclePPT_pmac0OuterReduction {p ℓ width digestWidth outWidth : ℕ 
     (hout : ComputableInPolyTime outWidth encUnary encUnary)
     {A : OracleDistinguisher} (hA : IsOraclePPT encBool A) :
     IsOraclePPT encBool (pmac0OuterReduction p ℓ width digestWidth outWidth A) := by
-  have hrun := hA.on.run_interpret_preprocess_open_of_bounded_growth
-    (operationEncoding := encFinEnum Unit)
-    (handler := fun x req cache => (pmac0OuterHandler (p x.1) (ℓ x.1) (width x.1)
-      (digestWidth x.1) (outWidth x.1) req).run cache)
-    (prepare := id) (growth := fun x _ =>
-      ℓ x.1 * (4 * (ℓ x.1 + width x.1) + 2 * digestWidth x.1 + 3))
-    ComputableInPolyTime.id' (isOraclePPTOn_pmac0OuterHandler hp hℓ hwidth hdigest hout)
-    (ComputableInPolyTime.const []) (fun _ _ => True) (fun _ => trivial) (by growth_poly)
-    (fun _ _ _ _ _ hresult => ⟨trivial, pmac0OuterHandler_growth hresult⟩)
-  exact (hrun.map (ComputableInPolyTime.fst encBool pmac0TagCacheEncoding)).isOraclePPT
+  have hlevel := ComputableInPolyTime.fst encUnary encBits
+  exact (isOraclePPTOn_pmac0OuterReductionOn (hp.comp hlevel) (hℓ.comp hlevel)
+    (hwidth.comp hlevel) (hdigest.comp hlevel) (hout.comp hlevel) hA.on).isOraclePPT
 
-/-- The outer reduction forwards at most one digest per message. Private table draws
+/-- A valid message sends one digest to the outer challenger. Private table draws
 and malformed messages consume no outer calls. -/
-theorem isQueryBounded_pmac0OuterReduction (p ℓ width digestWidth outWidth : ℕ → ℕ)
-    {A : OracleDistinguisher} {n Q : ℕ} {aux : List Bool}
-    (hQ : (A n aux).IsQueryBounded Q) :
-    (pmac0OuterReduction p ℓ width digestWidth outWidth A n aux).IsQueryBounded Q := by
+theorem isQueryBounded_pmac0OuterReductionAt (p ℓ width digestWidth outWidth : ℕ)
+    {A : FunctionOracleComp Unit Bool} {Q : ℕ} (hQ : A.IsQueryBounded Q) :
+    (pmac0OuterReductionAt p ℓ width digestWidth outWidth A).IsQueryBounded Q := by
   refine ProbOracleComp.IsCostBounded.run_interpret_map_fst (fun req cache => ?_) hQ []
   simp only [pmac0OuterHandler, StateT.run]
   split_ifs
@@ -690,6 +749,13 @@ theorem isQueryBounded_pmac0OuterReduction (p ℓ width digestWidth outWidth : �
     simp only [Functor.map_map, OracleComp.isCostBounded_map_iff]
     exact ProbOracleComp.IsQueryBounded.query ((), digest)
   · exact OracleComp.IsCostBounded.pure _ 1
+
+/-- The scheduled outer reduction preserves the test's query bound. -/
+theorem isQueryBounded_pmac0OuterReduction (p ℓ width digestWidth outWidth : ℕ → ℕ)
+    {A : OracleDistinguisher} {n Q : ℕ} {aux : List Bool}
+    (hQ : (A n aux).IsQueryBounded Q) :
+    (pmac0OuterReduction p ℓ width digestWidth outWidth A n aux).IsQueryBounded Q :=
+  isQueryBounded_pmac0OuterReductionAt (p n) (ℓ n) (width n) (digestWidth n) (outWidth n) hQ
 
 end
 
@@ -755,6 +821,18 @@ section
 
 open Cslib.Probability
 
+/-- Recognize the fixed-width binary encodings of residues modulo `p`. -/
+@[expose] def pmac0ResidueWordValid (p width : ℕ) (word : List Bool) : Bool :=
+  word.length == width && decide (BitString.binaryValue word < p)
+
+private theorem pmac0MaskWordHash_residue_of_tagged {p ℓ width : ℕ → ℕ} {n : ℕ}
+    (hfit : p n ≤ 2 ^ width n) (key word : List Bool)
+    (hword : pmac0TaggedWordValid (p n) (ℓ n) (width n) word = true) :
+    let query := pmac0MaskWordHash p ℓ width n key word
+    query.length = width n ∧ BitString.binaryValue query < p n := by
+  simp only [pmac0TaggedWordValid, Bool.and_eq_true, decide_eq_true_eq] at hword
+  exact pmac0MaskWordHash_width_and_residue hfit (Nat.zero_lt_of_lt hword.1.2) key word
+
 /-- The inner challenger receives only fixed-width encodings of residues.
 This holds for any message adversary and any replies from the inner challenger. -/
 theorem queriesSatisfy_pmac0MaskReduction_residue {p ℓ width digestWidth : ℕ → ℕ}
@@ -766,8 +844,27 @@ theorem queriesSatisfy_pmac0MaskReduction_residue {p ℓ width digestWidth : ℕ
   refine queriesSatisfy_hashThenPRFWordReduction _ _ _ _ A n aux
     (P := fun word => word.length = width n ∧ BitString.binaryValue word < p n)
     fun key word _ hword => ?_
-  simp only [pmac0TaggedWordValid, Bool.and_eq_true, decide_eq_true_eq] at hword
-  exact pmac0MaskWordHash_width_and_residue hfit (Nat.zero_lt_of_lt hword.1.2) key word
+  exact pmac0MaskWordHash_residue_of_tagged hfit key word hword
+
+private theorem queriesSatisfy_pmac0ResidueGuard_eq_length {p width : ℕ}
+    {B : FunctionOracleComp Unit Bool}
+    (hB : B.QueriesSatisfy (fun q => q.2.length = width ∧ BitString.binaryValue q.2 < p)) :
+    B.QueriesSatisfy (fun q => pmac0ResidueWordValid p width q.2 = (q.2.length == width)) :=
+  hB.mono fun q ⟨hlen, hres⟩ => by simp [pmac0ResidueWordValid, hlen, hres]
+
+private theorem queriesSatisfy_pmac0MaskReductionAt_guard
+    {p ℓ width : ℕ} (n digestWidth : ℕ) (A : FunctionOracleComp Unit Bool)
+    (hfit : p ≤ 2 ^ width) :
+    (hashThenPRFWordReductionAt (pmac0MaskKeyWidth p n) digestWidth
+      (pmac0TaggedWordValid p ℓ width)
+      (pmac0MaskWordHash (fun _ => p) (fun _ => ℓ) (fun _ => width) n) A).QueriesSatisfy
+        (fun q => pmac0ResidueWordValid p width q.2 = (q.2.length == width)) := by
+  refine queriesSatisfy_pmac0ResidueGuard_eq_length ?_
+  refine queriesSatisfy_hashThenPRFWordReductionAt _ _ _ _ A
+    (P := fun word => word.length = width ∧ BitString.binaryValue word < p)
+    fun key word _ hword => ?_
+  exact pmac0MaskWordHash_residue_of_tagged
+    (p := fun _ => p) (ℓ := fun _ => ℓ) (width := fun _ => width) (n := n) hfit key word hword
 
 /-- The flat-word PMAC0 game samples independent fair-bit words for the mask, inner and
 outer keys. The evaluator interprets the mask modulo `p n`, XORs the inner evaluations
@@ -865,35 +962,67 @@ theorem eval_hashThenPRFWordRealGame_pmac0DigestReduction
     List.take_append_of_le_length hreply]
 
 
-/-- With sampled public parameters at one security level, the real inner experiment and
-the word PMAC0 experiment use the same descriptor for the test and its query guard.
-The equality assumes the declared digest prefix is present on encoded residues for
-each descriptor in the support of the setup law. -/
-theorem withSetup_realInner_eq_pmac0RealWordGame {α : Type}
-    (setup : PMF α) (n : ℕ) (p ℓ width digestWidth outWidth : α → ℕ)
-    (inner outer : List Bool → List Bool → List Bool) (A : α → FunctionOracleComp Unit Bool)
+/-- The real inner PRF challenger on encoded residues implements the PMAC0 word game
+over shared sampled public parameters. The reductions consume the same descriptor
+as the test and read only the declared digest prefix of each oracle reply. -/
+theorem withSetup_realPRF_eq_pmac0RealWordGame {α : Type} (setup : PMF α) (n : ℕ)
+    (p ℓ width digestWidth outWidth : α → ℕ) (inner outer : α → List Bool → List Bool → List Bool)
+    (A : α → FunctionOracleComp Unit Bool)
     (hfit : ∀ input ∈ setup.support, p input ≤ 2 ^ width input)
     (hinner : ∀ input ∈ setup.support, ∀ key query, key.length = n → query.length = width input →
-      BitString.binaryValue query < p input → digestWidth input ≤ (inner key query).length) :
-    Game.withSetup setup (fun input => do
-      let maskKey ← BitString.sampleList (pmac0MaskKeyWidth (p input) n)
-      let innerKey ← BitString.sampleList n
-      (pmac0DigestReductionAt n (p input) (ℓ input) (width input) (digestWidth input)
-        (outWidth input) outer (A input)).run
-        fun req => pure (if pmac0TaggedWordValid (p input) (ℓ input) (width input) req.2 then
-          hashThenPRF (pmac0MaskWordHash (fun _ => p input) (fun _ => ℓ input)
-            (fun _ => width input) n) inner (maskKey, innerKey) req.2 else [])) =
+      BitString.binaryValue query < p input → digestWidth input ≤ (inner input key query).length) :
+    let B input := pmac0DigestReductionAt n (p input) (ℓ input) (width input)
+      (digestWidth input) (outWidth input) (outer input) (A input)
+    let C input := hashThenPRFWordReductionAt (pmac0MaskKeyWidth (p input) n) (digestWidth input)
+      (pmac0TaggedWordValid (p input) (ℓ input) (width input))
+      (pmac0MaskWordHashOn p ℓ width input) (B input)
+    Game.withSetup setup (fun input =>
+      prfRealGameOn (fun _ => pmac0ResidueWordValid (p input) (width input))
+        (inner input) (fun _ _ => C input) n) =
     Game.withSetup setup (fun input =>
       pmac0RealWordGame (fun _ => p input) (fun _ => ℓ input) (fun _ => width input)
-        (fun _ => digestWidth input) (fun _ => outWidth input) inner outer
-        (fun _ _ => A input) n) := by
+        (fun _ => digestWidth input) (fun _ => outWidth input)
+        (inner input) (outer input) (fun _ _ => A input) n) := by
+  intro B C
   unfold Game.withSetup
   refine PMF.bind_congr_on_support _ _ _ fun input hinput => ?_
-  simpa only [hashThenPRFWordRealGame, pmac0DigestReduction] using
-    eval_hashThenPRFWordRealGame_pmac0DigestReduction
-      (p := fun _ => p input) (ℓ := fun _ => ℓ input) (width := fun _ => width input)
-      (digestWidth := fun _ => digestWidth input) (outWidth := fun _ => outWidth input)
-      inner outer (fun _ _ => A input) n (hfit input hinput) (hinner input hinput)
+  have hguard := queriesSatisfy_pmac0MaskReductionAt_guard (ℓ := ℓ input) n
+    (digestWidth input) (B input) (hfit input hinput)
+  rw [eval_prfRealGameOn_congr (valid' := fun _ word => word.length == width input) hguard,
+    eval_prfRealGameOn_length_eq]
+  let keyLen (k : ℕ) := pmac0MaskKeyWidth (p input) k
+  let outLen (_ : ℕ) := digestWidth input
+  let valid (_ : ℕ) := pmac0TaggedWordValid (p input) (ℓ input) (width input)
+  let mask := pmac0MaskWordHash (fun _ => p input) (fun _ => ℓ input) (fun _ => width input)
+  let digest : OracleDistinguisher := fun _ _ => B input
+  let capped (key query : List Bool) := (inner input key query).take (digestWidth input)
+  have hprefix (key query : List Bool) (hk : key.length = n) (hw : query.length = width input)
+      (hr : BitString.binaryValue query < p input) :
+      digestWidth input ≤ (capped key query).length := by
+    simp [capped, List.length_take, hinner input hinput key query hk hw hr]
+  calc
+    _ = ProbComp.eval (prfRealGame (fun _ => width input) (inner input)
+        (hashThenPRFWordReduction keyLen outLen valid mask digest) n) := by
+      simp only [prfRealGame, C, keyLen, outLen, valid, mask, digest,
+        run_hashThenPRFWordReductionAt, run_hashThenPRFWordReduction_capped, pmac0MaskWordHash,
+        pmac0MaskWordHashOn]
+    _ = _ := by
+      rw [← prfRealGame_hashThenPRFWordReduction_take_reply
+        keyLen (fun _ => width input) outLen valid mask (inner input) digest n]
+      rw [eval_prfRealGame_hashThenPRFWordReduction (keyLen := keyLen)
+        (inLen := fun _ => width input) (outLen := outLen) valid mask capped n
+        (fun key word _ hword =>
+          (pmac0MaskWordHash_residue_of_tagged (p := fun _ => p input) (ℓ := fun _ => ℓ input)
+            (width := fun _ => width input) (n := n)
+            (hfit input hinput) key word hword).1)
+        (fun _ _ _ _ _ _ => List.length_take_le _ _) digest]
+      refine (eval_hashThenPRFWordRealGame_pmac0DigestReduction
+        (p := fun _ => p input) (ℓ := fun _ => ℓ input) (width := fun _ => width input)
+        (digestWidth := fun _ => digestWidth input) (outWidth := fun _ => outWidth input)
+        capped (outer input) (fun _ _ => A input) n (hfit input hinput) hprefix).trans ?_
+      exact (eval_pmac0RealWordGame_congr_inner (inner' := capped) (outer input)
+        (fun _ _ => A input) n (hfit input hinput)
+        (fun _ _ _ _ _ => by simp [capped, List.take_take])).symm
 
 end
 
@@ -954,24 +1083,25 @@ theorem eval_prfRealGame_pmac0OuterReduction (p ℓ width digestWidth outWidth :
 random table gives the real outer challenge for the same descriptor and test. -/
 theorem withSetup_idealInner_eq_realOuter {α : Type}
     (setup : PMF α) (n : ℕ) (p ℓ width digestWidth outWidth : α → ℕ)
-    (outer : List Bool → List Bool → List Bool) (A : α → FunctionOracleComp Unit Bool) :
+    (outer : α → List Bool → List Bool → List Bool) (A : α → FunctionOracleComp Unit Bool) :
     Game.withSetup setup (fun input =>
       Prod.fst <$> hashThenPRFWordIdealRun (fun _ => digestWidth input)
         (fun _ => pmac0TaggedWordValid (p input) (ℓ input) (width input))
         (fun _ _ =>
           pmac0DigestReductionAt n (p input) (ℓ input) (width input) (digestWidth input)
-            (outWidth input) outer (A input))
+            (outWidth input) (outer input) (A input))
         (n, [])) =
     Game.withSetup setup (fun input =>
-      prfRealGame (fun _ => digestWidth input) outer
-        (pmac0OuterReduction (fun _ => p input) (fun _ => ℓ input) (fun _ => width input)
-          (fun _ => digestWidth input) (fun _ => outWidth input) (fun _ _ => A input)) n) := by
+      prfRealGame (fun _ => digestWidth input) (outer input)
+        (fun _ _ => pmac0OuterReductionAt (p input) (ℓ input) (width input) (digestWidth input)
+          (outWidth input) (A input)) n) := by
   unfold Game.withSetup
   refine PMF.bind_congr_on_support _ _ _ fun input _ => ?_
-  simpa only [ProbComp.eval_map, hashThenPRFWordIdealRun, pmac0DigestReduction] using
+  simpa only [ProbComp.eval_map, hashThenPRFWordIdealRun, prfRealGame, pmac0DigestReduction,
+    pmac0OuterReduction] using
     (eval_prfRealGame_pmac0OuterReduction (fun _ => p input) (fun _ => ℓ input)
       (fun _ => width input) (fun _ => digestWidth input) (fun _ => outWidth input)
-      outer (fun _ _ => A input) n).symm
+      (outer input) (fun _ _ => A input) n).symm
 
 /-- The ideal outer experiment first chooses an independent tagged inner table and
 a uniform function on digests. It evaluates the composed table on each valid message
@@ -1044,6 +1174,34 @@ theorem advantage_prfIdealGame_pmac0OuterReduction_le (p ℓ width digestWidth o
   simpa only [ε, ENNReal.coe_mul, ENNReal.coe_natCast, ENNReal.coe_inv εne, div_eq_mul_inv]
     using ENNReal.coe_le_coe.mpr h
 
+
+/-- The collision term for the sampled-setup ideal-outer game is the expectation of
+the descriptor's unordered-pair term divided by its digest range size. Both games
+pass the same sampled descriptor to the test. The query bound may depend on that
+descriptor and is required on the support of the setup law. -/
+theorem advantage_withSetup_prfIdealGame_pmac0OuterReductionAt_le {α : Type}
+    (setup : PMF α) (n : ℕ) (p ℓ width digestWidth outWidth Q : α → ℕ)
+    (A : α → FunctionOracleComp Unit Bool)
+    (hQ : ∀ input ∈ setup.support, (A input).IsQueryBounded (Q input)) :
+    (Game.advantage
+      (Game.withSetup setup (fun input =>
+        prfIdealGame (fun _ => digestWidth input) (fun _ => outWidth input)
+          (fun _ _ => pmac0OuterReductionAt (p input) (ℓ input) (width input) (digestWidth input)
+            (outWidth input) (A input)) n))
+      (Game.withSetup setup (fun input =>
+        Prod.fst <$> hashThenPRFWordIdealRun (fun _ => outWidth input)
+          (fun _ => pmac0MessageWordValid (p input) (ℓ input) (width input))
+          (fun _ _ => A input) (n, []))) : ℝ≥0∞) ≤
+      ∑' input, setup input *
+        (((Q input).choose 2 : ℕ) / (Fintype.card (BitString (digestWidth input)) : ℝ≥0∞)) := by
+  unfold Game.withSetup
+  refine (Game.coe_advantage_bind_le_tsum setup _ _).trans ?_
+  refine Probability.PMF.tsum_mul_mono_support setup fun input hinput => ?_
+  simpa only [ProbComp.eval_map, prfIdealGame, pmac0OuterReduction] using
+    advantage_prfIdealGame_pmac0OuterReduction_le (fun _ => p input) (fun _ => ℓ input)
+      (fun _ => width input) (fun _ => digestWidth input) (fun _ => outWidth input)
+      (fun _ _ => A input) n (Q input) (hQ input hinput)
+
 end
 
 /-! ## Multi-query bound for the PMAC0 inner mask -/
@@ -1075,7 +1233,7 @@ private theorem closeTo_pmac0Mask_multiQueryGame (p ℓ width : ℕ → ℕ) (n 
         BitString.ofList (width n) (pmac0MaskedWord ⟨p n, ℓ n, width n, mask.val, m⟩) =
           BitString.ofList (width n) (pmac0MaskedWord ⟨p n, ℓ n, width n, mask.val, m'⟩))))
   simp only [PMF.bind_map, Function.comp_def, ZMod.val_natCast] at hwin
-  simp only [hashThenPRFWordHash, pmac0MaskWordHash]
+  simp only [hashThenPRFWordHash, pmac0MaskWordHash, pmac0MaskWordHashOn]
   convert hwin using 1
   congr 1
 
@@ -1225,6 +1383,153 @@ theorem advantage_pmac0DigestInner_le
     exact_mod_cast Game.advantage_le_one _ _
   exact hadv.trans (hloss.trans (le_add_left (le_add_right le_rfl)))
 
+/-- Replacing the ideal inner PRF challenger on encoded residues by the real outer challenger
+costs the expected mask-collision and fair-bit mask-sampling terms. Each supported descriptor
+supplies both the tested modulus and the query bound. -/
+private theorem advantage_withSetup_idealInnerPRF_le {α : Type}
+    (setup : PMF α) (n : ℕ) (p ℓ width digestWidth outWidth Q : α → ℕ)
+    (outer : α → List Bool → List Bool → List Bool) (A : α → FunctionOracleComp Unit Bool)
+    (hprime : ∀ input ∈ setup.support, (p input).Prime)
+    (hfit : ∀ input ∈ setup.support, p input ≤ 2 ^ width input)
+    (hQ : ∀ input ∈ setup.support, (A input).IsQueryBounded (Q input)) :
+    let B input := pmac0DigestReductionAt n (p input) (ℓ input) (width input)
+      (digestWidth input) (outWidth input) (outer input) (A input)
+    let C input := hashThenPRFWordReductionAt (pmac0MaskKeyWidth (p input) n) (digestWidth input)
+      (pmac0TaggedWordValid (p input) (ℓ input) (width input))
+      (pmac0MaskWordHashOn p ℓ width input) (B input)
+    (Game.advantage
+      (Game.withSetup setup (fun input =>
+        prfIdealGameOn (fun _ => pmac0ResidueWordValid (p input) (width input))
+          (fun _ => digestWidth input) (fun _ _ => C input) n))
+      (Game.withSetup setup (fun input => prfRealGame (fun _ => digestWidth input) (outer input)
+        (fun _ _ => pmac0OuterReductionAt (p input) (ℓ input) (width input) (digestWidth input)
+          (outWidth input) (A input)) n)) : ℝ≥0∞) ≤
+      ∑' input, setup input *
+        ((((Q input * ℓ input).choose 2 : ℕ) : ℝ≥0∞) / p input + 1 / 2 ^ n) := by
+  intro B C
+  rw [← withSetup_idealInner_eq_realOuter setup n p ℓ width digestWidth outWidth outer A]
+  unfold Game.withSetup
+  refine (Game.coe_advantage_bind_le_tsum setup _ _).trans ?_
+  refine Probability.PMF.tsum_mul_mono_support setup fun input hinput => ?_
+  rw [eval_prfIdealGameOn_congr (valid' := fun _ word => word.length == width input)
+    (queriesSatisfy_pmac0MaskReductionAt_guard (ℓ := ℓ input) n (digestWidth input)
+      (B input) (hfit input hinput)), eval_prfIdealGameOn_length_eq]
+  by_cases hover : p input < ℓ input ∧ 0 < Q input
+  · refine le_trans ?_ ((one_le_pmac0MaskPairTerm_of_modulus_lt_cap
+      (hprime input hinput).pos hover.1 hover.2).trans (le_add_right le_rfl))
+    exact_mod_cast Game.advantage_le_one _ _
+  let P : ℕ → ℕ := fun _ => p input
+  let L : ℕ → ℕ := fun _ => ℓ input
+  let W : ℕ → ℕ := fun _ => width input
+  let D : ℕ → ℕ := fun _ => digestWidth input
+  let digest := pmac0DigestReduction P L W D (fun _ => outWidth input) (outer input)
+    (fun _ _ => A input)
+  let keyLen : ℕ → ℕ := fun k => pmac0MaskKeyWidth (P k) k
+  let valid : ℕ → List Bool → Bool := fun k => pmac0TaggedWordValid (P k) (L k) (W k)
+  let H := pmac0MaskWordHash P L W
+  let : Fact (P n).Prime := ⟨hprime input hinput⟩
+  have hDigest := isQueryBounded_pmac0DigestReductionAt n (p input) (ℓ input) (width input)
+    (digestWidth input) (outWidth input) (outer input) (hQ input hinput)
+  let guess := hashThenPRFWordIdealQueries D valid digest (n, [])
+  have hlength (ms : List (List Bool)) :=
+    length_le_of_mem_support_hashThenPRFWordIdealQueries (outLen := D) (valid := valid)
+      (A := digest) (n := n) (aux := []) (ms := ms) hDigest
+  have hIdeal := advantage_prfIdealGame_hashThenPRFWordReduction_le
+    (keyLen := keyLen) (inLen := W) (outLen := D) valid H n
+    (fun key word _ hword => (pmac0MaskWordHash_residue_of_tagged (p := P) (ℓ := L)
+      (width := W) (n := n) (hfit input hinput) key word hword).1) digest
+  have hMask : UHF.multiQueryGame pure (fun k _ => valid k)
+      (hashThenPRFWordHash keyLen W H) (fun _ => guess) n true ≤
+      (((Q input * L n).choose 2 : ℕ) : ℝ≥0∞) / p input + 1 / 2 ^ n := by
+    by_cases hcap : ℓ input ≤ p input
+    · exact pmac0Mask_multiQueryGame_le P L W n (Q input * L n) hcap (hfit input hinput)
+        guess hlength
+    have hzero : Q input = 0 := Nat.eq_zero_of_not_pos (fun h => hover ⟨Nat.lt_of_not_ge hcap, h⟩)
+    have hnone := UHF.succProbability_multiQueryGame_le_of_isUniversalHash pure
+      (fun k _ => valid k) (hashThenPRFWordHash keyLen W H) (fun _ => guess) n
+      (Q := 0) (ε := 1) (fun _ _ _ _ _ _ _ => PMF.toOuterMeasure_le_one _ _)
+      (fun _ _ ms hms => by simpa only [hzero, Nat.zero_mul] using hlength ms hms)
+    refine le_trans ?_ zero_le
+    simpa [Game.coe_succProbability_ennreal] using ENNReal.coe_le_coe.mpr hnone
+  simpa only [B, C, keyLen, valid, H, digest, P, L, W, D, prfIdealGame,
+    hashThenPRFWordIdealRun, ProbComp.eval_map, run_hashThenPRFWordReduction_capped,
+    run_hashThenPRFWordReductionAt, pmac0MaskWordHash, pmac0MaskWordHashOn,
+    pmac0DigestReduction] using hIdeal.trans hMask
+
+end
+
+/-! ## Quantitative PMAC0 comparison with sampled public parameters -/
+
+section
+
+open Cslib.Probability Turing.MultiTapeTM
+open scoped ENNReal NNReal
+
+/-- The game triangle inequality in the codomain of the statistical bounds. -/
+private theorem coe_advantage_triangle (first middle last : Game) :
+    (Game.advantage first last : ℝ≥0∞) ≤
+      (Game.advantage first middle : ℝ≥0∞) + (Game.advantage middle last : ℝ≥0∞) := by
+  rw [← ENNReal.coe_add]
+  exact ENNReal.coe_le_coe.mpr (Game.advantage_triangle first middle last)
+
+/-- At a fixed security level with sampled public parameters, PMAC0's word-game advantage
+is bounded by the inner residue-domain and outer PRF advantages under the same setup law plus
+the expected collision and mask-sampling losses. Each PRF advantage compares the games after
+averaging over the sampled descriptor. The query bound may depend on the descriptor.
+For a block cap above the modulus, either the query budget is zero or the mask-collision
+term already bounds the advantage of the inner switch. -/
+theorem advantage_withSetup_pmac0RealWordGame_le {α : Type}
+    (setup : PMF α) (n : ℕ) (p ℓ width digestWidth outWidth Q : α → ℕ)
+    (inner outer : α → List Bool → List Bool → List Bool) (A : α → FunctionOracleComp Unit Bool)
+    (hprime : ∀ input ∈ setup.support, (p input).Prime)
+    (hfit : ∀ input ∈ setup.support, p input ≤ 2 ^ width input)
+    (hinner : ∀ input ∈ setup.support, ∀ key query, key.length = n → query.length = width input →
+      BitString.binaryValue query < p input → digestWidth input ≤ (inner input key query).length)
+    (hQ : ∀ input ∈ setup.support, (A input).IsQueryBounded (Q input)) :
+    let digestTest input := pmac0DigestReductionAt n (p input) (ℓ input) (width input)
+      (digestWidth input) (outWidth input) (outer input) (A input)
+    let innerTest input := hashThenPRFWordReductionAt (pmac0MaskKeyWidth (p input) n)
+      (digestWidth input) (pmac0TaggedWordValid (p input) (ℓ input) (width input))
+      (pmac0MaskWordHashOn p ℓ width input) (digestTest input)
+    let outerTest input := pmac0OuterReductionAt (p input) (ℓ input) (width input)
+      (digestWidth input) (outWidth input) (A input)
+    let realGame := Game.withSetup setup (fun input =>
+      pmac0RealWordGame (fun _ => p input) (fun _ => ℓ input) (fun _ => width input)
+        (fun _ => digestWidth input) (fun _ => outWidth input)
+        (inner input) (outer input) (fun _ _ => A input) n)
+    let idealGame := Game.withSetup setup (fun input =>
+      Prod.fst <$> hashThenPRFWordIdealRun (fun _ => outWidth input)
+        (fun _ => pmac0MessageWordValid (p input) (ℓ input) (width input))
+        (fun _ _ => A input) (n, []))
+    let innerReal := Game.withSetup setup (fun input =>
+      prfRealGameOn (fun _ => pmac0ResidueWordValid (p input) (width input))
+        (inner input) (fun _ _ => innerTest input) n)
+    let innerIdeal := Game.withSetup setup (fun input =>
+      prfIdealGameOn (fun _ => pmac0ResidueWordValid (p input) (width input))
+        (fun _ => digestWidth input) (fun _ _ => innerTest input) n)
+    let outerReal := Game.withSetup setup (fun input =>
+      prfRealGame (fun _ => digestWidth input) (outer input) (fun _ _ => outerTest input) n)
+    let outerIdeal := Game.withSetup setup (fun input =>
+      prfIdealGame (fun _ => digestWidth input) (fun _ => outWidth input)
+        (fun _ _ => outerTest input) n)
+    (Game.advantage realGame idealGame : ℝ≥0∞) ≤
+      (Game.advantage innerReal innerIdeal : ℝ≥0∞) + (Game.advantage outerReal outerIdeal : ℝ≥0∞) +
+      (∑' input, setup input *
+        ((((Q input * ℓ input).choose 2 : ℕ) : ℝ≥0∞) / p input + 1 / 2 ^ n)) +
+      ∑' input, setup input *
+        (((Q input).choose 2 : ℕ) / (Fintype.card (BitString (digestWidth input)) : ℝ≥0∞)) := by
+  intro digestTest innerTest outerTest realGame idealGame innerReal innerIdeal outerReal outerIdeal
+  rw [← (show innerReal = realGame from withSetup_realPRF_eq_pmac0RealWordGame
+    setup n p ℓ width digestWidth outWidth inner outer A hfit hinner)]
+  have hmask := advantage_withSetup_idealInnerPRF_le setup n p ℓ width digestWidth outWidth Q
+    outer A hprime hfit hQ
+  have hdigest := advantage_withSetup_prfIdealGame_pmac0OuterReductionAt_le
+    setup n p ℓ width digestWidth outWidth Q A hQ
+  refine (coe_advantage_triangle _ innerIdeal _).trans ?_
+  refine (add_le_add le_rfl ((coe_advantage_triangle _ outerReal _).trans (add_le_add hmask
+    ((coe_advantage_triangle _ outerIdeal _).trans (add_le_add le_rfl hdigest))))).trans_eq ?_
+  ac_rfl
+
 end
 
 /-! ## Uniform PMAC0 word security -/
@@ -1233,10 +1538,6 @@ section
 
 open Cslib.Probability Turing.MultiTapeTM
 open scoped ENNReal NNReal
-
-/-- Recognize the fixed-width binary encodings of residues modulo `p`. -/
-@[expose] def pmac0ResidueWordValid (p width : ℕ) (word : List Bool) : Bool :=
-  word.length == width && decide (BitString.binaryValue word < p)
 
 private theorem advantage_prfGames_eq_on_pmac0Residues (p width digestWidth : ℕ → ℕ)
     (inner : List Bool → List Bool → List Bool) (B : OracleDistinguisher) (n : ℕ)
@@ -1249,12 +1550,10 @@ private theorem advantage_prfGames_eq_on_pmac0Residues (p width digestWidth : �
       (ProbComp.eval (prfRealGameOn (fun k => pmac0ResidueWordValid (p k) (width k)) inner B n))
       (ProbComp.eval (prfIdealGameOn (fun k => pmac0ResidueWordValid (p k) (width k))
         digestWidth B n)) := by
-  let residue k := pmac0ResidueWordValid (p k) (width k)
-  have hAgree : (B n []).QueriesSatisfy (fun q => (q.2.length == width n) = residue n q.2) :=
-    hB.mono fun q ⟨hlen, hres⟩ => by simp [residue, pmac0ResidueWordValid, hlen, hres]
-  rw [← eval_prfRealGameOn_length_eq, ← eval_prfIdealGameOn_length_eq,
-    eval_prfRealGameOn_congr (valid' := residue) hAgree,
-    eval_prfIdealGameOn_congr (valid' := residue) hAgree]
+  have hAgree := queriesSatisfy_pmac0ResidueGuard_eq_length hB
+  rw [eval_prfRealGameOn_congr (valid' := fun k word => word.length == width k) hAgree,
+    eval_prfIdealGameOn_congr (valid' := fun k word => word.length == width k) hAgree,
+    eval_prfRealGameOn_length_eq, eval_prfIdealGameOn_length_eq]
 
 /-- A pointwise word-game bound toward (6.28) of [BonehShoup2023], v0.6, §6.11.
 The inner and outer PRF advantages are measured on the explicit reductions. The encoded
@@ -1289,13 +1588,9 @@ theorem advantage_pmac0RealWordGame_le {p ℓ width digestWidth outWidth : ℕ �
   rw [← eval_pmac0DigestReduction_idealRun, ← eval_prfRealGame_pmac0OuterReduction] at hInner
   have hOuter :=
     advantage_prfIdealGame_pmac0OuterReduction_le p ℓ width digestWidth outWidth A n Q hQ
-  have htriangle (first middle last : Game) :
-      (Game.advantage first last : ℝ≥0∞) ≤
-        (Game.advantage first middle : ℝ≥0∞) + (Game.advantage middle last : ℝ≥0∞) := by
-    rw [← ENNReal.coe_add]
-    exact ENNReal.coe_le_coe.mpr (Game.advantage_triangle first middle last)
-  refine (htriangle _ (ProbComp.eval (prfRealGame digestWidth outer outerTest n)) _).trans ?_
-  refine (add_le_add hInner ((htriangle _
+  refine (coe_advantage_triangle _
+    (ProbComp.eval (prfRealGame digestWidth outer outerTest n)) _).trans ?_
+  refine (add_le_add hInner ((coe_advantage_triangle _
     (ProbComp.eval (prfIdealGame digestWidth outWidth outerTest n)) _).trans
       (add_le_add le_rfl hOuter))).trans_eq ?_
   ac_rfl

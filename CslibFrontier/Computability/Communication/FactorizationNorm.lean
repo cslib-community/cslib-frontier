@@ -143,19 +143,12 @@ theorem gamma2Approx_patternFun_ge_of_isDualPoly {n k d : ℕ} (hk : 1 ≤ k) {�
       rw [Fintype.expect_eq_sum_div_card, hdual.l1_eq_one]
       simp
     rwa [hexp] at h1
-  have hcard :
-      (Fintype.card (Fin n → Fin k → Bool) : ℝ) *
-        (Fintype.card ((Fin n → Fin k) × (Fin n → Bool)) : ℝ) =
-      (2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n := by
-    simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-      Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
-    rw [← pow_mul, mul_comm k n, mul_pow]
-    ring
+  obtain ⟨hcardX, hcardY⟩ := card_patternSides_real n k
   have hspec_prod :
       Real.sqrt ((Fintype.card (Fin n → Fin k → Bool) : ℝ) *
         (Fintype.card ((Fin n → Fin k) × (Fin n → Bool)) : ℝ)) * ‖Ψ‖ ≤
       ((2 : ℝ) ^ (n * k) * (k : ℝ) ^ n) / Real.sqrt ((k : ℝ) ^ (d + 1)) := by
-    rw [hcard, l2_opNorm_patternMatrix_eq hk ψ, ← mul_assoc,
+    rw [hcardX, hcardY, l2_opNorm_patternMatrix_eq hk ψ, ← mul_assoc,
       Real.mul_self_sqrt (by positivity)]
     calc (2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n * patternSpectralMax n k ψ
         ≤ (2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n *
