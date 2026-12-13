@@ -96,12 +96,7 @@ theorem searchProblem_recoverSpectral_failure_le (p q : I)
         2 * exp (-(n : ℝ)) + 2 * n * exp (-(gap p q) ^ 2 * n / 2) := by
   apply searchProblem_failure_le_of_fixedLabels p q prior (fun G => recoverSpectral p q G)
   intro g
-  have hrecover (ω : Coins n) :
-      @recoverSpectral n p q (sample ω) (fun _ _ => Classical.propDecidable _) =
-        recoverSpectral p q (sample ω) :=
-    congrArg (fun d : DecidableRel (sample ω).Adj => @recoverSpectral n p q (sample ω) d)
-      (Subsingleton.elim _ _)
-  simp only [hrecover]
+  simp only [← recoverSpectral_eq_classical]
   exact coinLaw_recoverSpectral_failure_le p q g hsize
 
 open scoped Classical in

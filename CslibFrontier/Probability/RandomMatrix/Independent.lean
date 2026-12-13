@@ -137,7 +137,7 @@ theorem pi_opNorm_symmetric_gt_le {n : ℕ} {α : (Fin n × Fin n) → Type*}
     congr 2
     field_simp [hL.ne']
   have hbound := toOuterMeasure_opNorm_gt_le_of_quadratic_tail (pi p) M hsymm
-    (q := 16) (by norm_num) (by positivity : 0 ≤ 7 * c * sqrt (n : ℝ) / 8) htail
+    (q := 16) (by norm_num) htail
   norm_num only [Nat.cast_ofNat] at hbound
   rw [show (7 * c * sqrt n / 8) / ((7 : ℝ) / 8) = c * sqrt n by ring] at hbound
   have hsize : (33 : ℝ) ^ n ≤ exp ((7 : ℝ) / 2 * n) := by

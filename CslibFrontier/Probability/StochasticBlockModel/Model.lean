@@ -132,7 +132,7 @@ theorem sum_coin_mul_centeredBitVal (r : I) :
   ring
 
 /-- A centered Bernoulli indicator has oscillation at most one, independently of `r`. -/
-theorem abs_centeredBitVal_sub_le_one (r : I) (a b : Bool) :
+theorem abs_centeredBitVal_sub_le_one (r : ℝ) (a b : Bool) :
     |(BitString.bitVal ℝ a - r) - (BitString.bitVal ℝ b - r)| ≤ 1 := by
   rw [sub_sub_sub_cancel_right]
   cases a <;> cases b <;> norm_num

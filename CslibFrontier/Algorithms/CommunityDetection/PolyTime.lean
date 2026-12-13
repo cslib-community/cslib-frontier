@@ -54,7 +54,7 @@ open Filter Real BitString Probability Probability.StochasticBlockModel Turing.M
 open scoped Topology unitInterval
 
 private theorem choose_integer_parameters (p q : I) (hpq : (q : ℝ) < p) :
-    ∃ D c : ℕ, 32 ≤ (D : ℝ) * gap p q ∧ c ≤ D ^ 2 ∧
+    ∃ D c : ℕ, 32 ≤ (D : ℝ) * gap p q ∧
       |(D : ℝ) ^ 2 * midpoint p q - c| ≤ 1 := by
   have hd : 0 < gap p q := by dsimp [gap]; linarith
   obtain ⟨D, hD⟩ := exists_nat_gt (32 / gap p q)
@@ -64,16 +64,8 @@ private theorem choose_integer_parameters (p q : I) (hpq : (q : ℝ) < p) :
     have hq := q.property.1
     dsimp [Cslib.Probability.StochasticBlockModel.midpoint]
     linarith
-  have hm₁ : midpoint p q ≤ 1 := by
-    have hp := p.property.2
-    have hq := q.property.2
-    dsimp [Cslib.Probability.StochasticBlockModel.midpoint]
-    linarith
-  refine ⟨D, ⌊(D : ℝ) ^ 2 * midpoint p q⌋₊, hlarge.le, ?_, ?_⟩
-  · apply Nat.floor_le_of_le
-    simpa only [Nat.cast_pow, mul_one] using
-      mul_le_mul_of_nonneg_left hm₁ (sq_nonneg (D : ℝ))
-  · exact Nat.abs_sub_floor_le (mul_nonneg (sq_nonneg (D : ℝ)) hm₀)
+  exact ⟨D, ⌊(D : ℝ) ^ 2 * midpoint p q⌋₊, hlarge.le,
+    Nat.abs_sub_floor_le (mul_nonneg (sq_nonneg (D : ℝ)) hm₀)⟩
 
 private theorem power_size_parameters {D n : ℕ} {d : ℝ}
     (hD : 0 < D) (hgap : 32 ≤ (D : ℝ) * d) (hd : d ≤ 1 / 2)
@@ -120,7 +112,6 @@ open scoped Classical in
 private theorem recoverInput_correct_on_good_events {n : ℕ}
     (params : PowerParameters) (p q : I) (g : Fin n → Bool) (ω : Coins n)
     (hresolution : 32 ≤ (params.resolution : ℝ) * gap p q)
-    (hcenter_le : params.center ≤ params.resolution ^ 2)
     (hcenter : |(params.resolution : ℝ) ^ 2 * midpoint p q - params.center| ≤ 1)
     (hsize : 2 * params.resolution ^ 2 + 25 * params.resolution ^ 3 ≤ n)
     (hnoise : ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (noise p q g ω)‖ ≤ (5 / 2) * sqrt n)
@@ -135,14 +126,8 @@ private theorem recoverInput_correct_on_good_events {n : ℕ}
     norm_num [h] at hresolution
   have hd : gap p q ≤ 1 / 2 := by dsimp [gap]; linarith [p.property.2, q.property.1]
   obtain ⟨_, hbudget⟩ := power_size_parameters hD hresolution hd hsize
-  simp only [recoverInput_ofGraph, List.getD_ofFn]
-  have hrecover :
-      @recoverPower n params (sample ω) (fun _ _ => Classical.propDecidable _) =
-        recoverPower params (sample ω) :=
-    congrArg (fun d : DecidableRel (sample ω).Adj => @recoverPower n params (sample ω) d)
-      (Subsingleton.elim _ _)
-  simp only [hrecover]
-  exact recoverPower_sample_eq_or_not_of_bounds params p q g ω hcenter_le hcenter
+  simp only [recoverInput_ofGraph, List.getD_ofFn, ← recoverPower_eq_classical]
+  exact recoverPower_sample_eq_or_not_of_bounds params p q g ω hcenter
     ((5 / 2) * sqrt n) hnoise (by linarith) hbudget hmargin
 
 open scoped Classical in
@@ -152,7 +137,6 @@ sufficient inequalities. Its runtime certificate is unconditional and supplied b
 theorem recoverInput_failure_le {n : ℕ} (params : PowerParameters) (p q : I)
     (prior : PMF (Fin n → Bool))
     (hresolution : 32 ≤ (params.resolution : ℝ) * gap p q)
-    (hcenter_le : params.center ≤ params.resolution ^ 2)
     (hcenter : |(params.resolution : ℝ) ^ 2 * midpoint p q - params.center| ≤ 1)
     (hsize : 2 * params.resolution ^ 2 + 25 * params.resolution ^ 3 ≤ n) :
     ((searchProblem p q prior).experiment
@@ -166,7 +150,7 @@ theorem recoverInput_failure_le {n : ℕ} (params : PowerParameters) (p q : I)
   apply coinLaw_failure_le_of_noise_margin p q g _ hd.le
   intro ω hnoise hmargin hfail
   exact hfail (recoverInput_correct_on_good_events params p q g ω hresolution
-    hcenter_le hcenter hsize hnoise hmargin)
+    hcenter hsize hnoise hmargin)
 
 open scoped Classical in
 /-- For each fixed real pair `p > q`, one native strict PPT program with two finite integer
@@ -181,7 +165,7 @@ theorem exists_recoverInput_ppt_tendsto_failure (p q : I) (hpq : (q : ℝ) < p) 
           (fun G => PMF.pure (fun i : Fin n =>
             (recoverInput params (DenseGraphInput.ofGraph G)).getD i.val false)) false)
           atTop (𝓝 0) := by
-  obtain ⟨D, c, hresolution, hcenter_le, hcenter⟩ := choose_integer_parameters p q hpq
+  obtain ⟨D, c, hresolution, hcenter⟩ := choose_integer_parameters p q hpq
   let params : PowerParameters := ⟨D, c⟩
   refine ⟨params, (computableInPolyTime_recoverInput params).isPPTOn, ?_⟩
   intro prior
@@ -190,7 +174,7 @@ theorem exists_recoverInput_ppt_tendsto_failure (p q : I) (hpq : (q : ℝ) < p) 
   filter_upwards [eventually_ge_atTop (2 * D ^ 2 + 25 * D ^ 3)] with n hn
   intro g ω hnoise hmargin
   exact recoverInput_correct_on_good_events params p q g ω hresolution
-    hcenter_le hcenter hn hnoise hmargin
+    hcenter hn hnoise hmargin
 
 open scoped Classical in
 -- Non-vacuity check: at p = 3/4, q = 1/4, D = 128, c = 8192, n = 52461568, failure is < 1.
@@ -203,7 +187,7 @@ private example (prior : PMF (Fin 52461568 → Bool)) :
       1 := by
   intro within between
   have h := recoverInput_failure_le ⟨128, 8192⟩ within between prior
-    (by norm_num [gap, within, between]) (by norm_num)
+    (by norm_num [gap, within, between])
     (by norm_num [Cslib.Probability.StochasticBlockModel.midpoint, within, between]) (by norm_num)
   refine h.trans_lt ?_
   norm_num [gap, within, between]

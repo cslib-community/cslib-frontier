@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Algorithms.CommunityDetection.Cleanup
 public import CslibFrontier.Probability.StochasticBlockModel.Model
 public import CslibFrontier.Foundations.Data.BitString.SignWord
 public import Mathlib.Analysis.CStarAlgebra.Matrix
+import CslibFrontier.Algorithms.CommunityDetection.Cleanup
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.EigenvectorPerturbation
 import Mathlib.Analysis.Matrix.Hermitian
 import Mathlib.Tactic.Linarith
@@ -91,6 +91,12 @@ The known probabilities are public parameters; the hidden labels are not inputs.
 noncomputable def recoverSpectral (p q : I) (G : SimpleGraph (Fin n))
     [DecidableRel G.Adj] : Fin n → Bool :=
   cleanup (shiftedCenteredAdjacency p q G) (spectralLabels p q G)
+
+/-- Spectral recovery is independent of the adjacency decidability instance. -/
+theorem recoverSpectral_eq_classical (p q : I) (G : SimpleGraph (Fin n))
+    (d : DecidableRel G.Adj) :
+    @recoverSpectral n p q G d = @recoverSpectral n p q G (Classical.decRel _) :=
+  congrArg (fun d : DecidableRel G.Adj => @recoverSpectral n p q G d) (Subsingleton.elim _ _)
 
 /-- A small centered-noise operator norm makes the leading eigenvector approximate the
 normalized hidden sign vector, up to its unavoidable sign ambiguity. -/

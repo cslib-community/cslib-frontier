@@ -69,7 +69,7 @@ theorem recoveredVector_alignment {n : ℕ} (M : Matrix (Fin n) (Fin n) ℤ) {k 
     rw [hw]
     exact toLp_powerVector M (c.steps + 1) c.seed
   rw [hwcast, NormedSpace.normalize]
-  exact exists_sign_normalize_sub_sq_le_of_growth hv hz (Nat.cast_pos.mpr hk)
+  exact exists_sign_normalize_sub_sq_le_of_growth hv hz (Nat.cast_ne_zero.mpr hk.ne')
     (by rw [hzT]; exact hresidual y) hgrowth'
 
 end Cslib.Algorithms.IntegerPower

@@ -154,7 +154,7 @@ theorem exists_sign_normalize_sub_sq_le_of_relative_error {z v : E}
 the input norm into normalized squared distance at most `8 (r/k)²` from one of the two
 unit directions of the rank-one part. -/
 theorem exists_sign_normalize_sub_sq_le_of_growth {y z v : E}
-    (hv : ‖v‖ = 1) (hz : z ≠ 0) {a k r : ℝ} (hk : 0 < k)
+    (hv : ‖v‖ = 1) (hz : z ≠ 0) {a k r : ℝ} (hk : k ≠ 0)
     (herror : ‖z - a • v‖ ≤ r * ‖y‖)
     (hgain : k ^ 2 * ‖y‖ ^ 2 ≤ 4 * ‖z‖ ^ 2) :
     ∃ s : ℝ, (s = 1 ∨ s = -1) ∧
@@ -166,18 +166,20 @@ theorem exists_sign_normalize_sub_sq_le_of_growth {y z v : E}
     exact ⟨s, hs, (by simpa using hdist : ‖‖z‖⁻¹ • z - s • v‖ ^ 2 ≤ 0).trans (by positivity)⟩
   · have hr : 0 ≤ r := nonneg_of_mul_nonneg_left ((norm_nonneg _).trans herror)
       (norm_pos_iff.mpr hy)
-    have hnormgain : k * ‖y‖ ≤ 2 * ‖z‖ := by
-      apply (sq_le_sq₀ (mul_nonneg hk.le (norm_nonneg _)) (by positivity)).mp
-      nlinarith [hgain]
-    have hrelative : ‖z - a • v‖ ≤ (2 * (r / k)) * ‖z‖ := by
+    have hkpos : 0 < |k| := abs_pos.mpr hk
+    have hnormgain : |k| * ‖y‖ ≤ 2 * ‖z‖ := by
+      apply (sq_le_sq₀ (mul_nonneg hkpos.le (norm_nonneg _)) (by positivity)).mp
+      nlinarith [hgain, sq_abs k]
+    have hrelative : ‖z - a • v‖ ≤ (2 * (r / |k|)) * ‖z‖ := by
       calc ‖z - a • v‖ ≤ r * ‖y‖ := herror
-        _ = (r / k) * (k * ‖y‖) := by field_simp
-        _ ≤ (r / k) * (2 * ‖z‖) :=
-          mul_le_mul_of_nonneg_left hnormgain (div_nonneg hr hk.le)
+        _ = (r / |k|) * (|k| * ‖y‖) := by field_simp
+        _ ≤ (r / |k|) * (2 * ‖z‖) :=
+          mul_le_mul_of_nonneg_left hnormgain (div_nonneg hr hkpos.le)
         _ = _ := by ring
     obtain ⟨s, hs, hdist⟩ := exists_sign_normalize_sub_sq_le_of_relative_error hv hz
-      (by positivity : 0 ≤ 2 * (r / k)) hrelative
-    exact ⟨s, hs, by nlinarith only [hdist]⟩
+      (by positivity : 0 ≤ 2 * (r / |k|)) hrelative
+    have hsq : (r / |k|) ^ 2 = (r / k) ^ 2 := by rw [div_pow, div_pow, sq_abs]
+    exact ⟨s, hs, by nlinarith only [hdist, hsq]⟩
 
 namespace LinearMap
 

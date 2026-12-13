@@ -7,9 +7,10 @@ Authors: Sam
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.IntegerPower.Approximation
 public import CslibFrontier.Algorithms.PlantedClique.Algorithm
 public import CslibFrontier.Algorithms.PlantedClique.Indicator
+public import Mathlib.Analysis.CStarAlgebra.Matrix
+import CslibFrontier.Algorithms.IntegerPower.Approximation
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.RankOnePerturbation
 
 /-!

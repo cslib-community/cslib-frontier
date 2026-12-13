@@ -20,9 +20,9 @@ import Mathlib.Tactic.Positivity
 # Deterministic correctness with integer centering
 
 The integer matrix `B = D² A - c (J-I)` differs from `D²` times the ideal shifted centered
-matrix by `(D² m-c) J + (c-D² p) I`, where `m=(p+q)/2`. If `c` approximates `D² m` within one
-and lies in `[0,D²]`, this additional perturbation has operator norm at most `n+D²`.
-The same quantity bounds the change in every true-label row margin.
+matrix by `(D² m-c) J + (c-D² p) I`, where `m=(p+q)/2`. When `D * gap ≥ 2` and `c` approximates
+`D² m` within one, `c ≤ D²` holds automatically and this additional perturbation has operator norm
+at most `n+D²`. The same quantity bounds the change in every true-label row margin.
 
 The shared integer power search therefore gives approximate labels whenever the squared total
 residual is at most `gap / 64` times the squared growth threshold `D n`. Its sign rounding then
@@ -106,7 +106,7 @@ private theorem integerMatrix_residual_le (params : PowerParameters) (p q : I)
 residual and true-label margins are explicit; the distributional analysis proves these premises
 with probability tending to one for fixed `p > q`. -/
 theorem recoverPower_sample_eq_or_not_of_bounds (params : PowerParameters) (p q : I)
-    (g : Fin n → Bool) (ω : Coins n) (hc : params.center ≤ params.resolution ^ 2)
+    (g : Fin n → Bool) (ω : Coins n)
     (hcenter : |(params.resolution : ℝ) ^ 2 * midpoint p q - params.center| ≤ 1)
     (r : ℝ) (hnoise : ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (noise p q g ω)‖ ≤ r)
     (hDgap : 2 ≤ (params.resolution : ℝ) * gap p q)
@@ -126,6 +126,11 @@ theorem recoverPower_sample_eq_or_not_of_bounds (params : PowerParameters) (p q 
   have hD : 0 < params.resolution := Nat.pos_of_ne_zero fun h => by norm_num [h] at hDgap
   have hd : 0 < gap p q := pos_of_mul_pos_right (by linarith) (Nat.cast_nonneg _)
   have hd1 : gap p q ≤ 1 := by dsimp [gap]; linarith [p.property.2, q.property.1]
+  have hmid : midpoint p q < 1 := by
+    dsimp [Probability.StochasticBlockModel.midpoint, gap] at hd ⊢
+    linarith [p.property.2]
+  have hc : params.center ≤ params.resolution ^ 2 :=
+    center_le_resolution_sq params hD hmid (by linarith [(abs_le.mp hcenter).1])
   have hS : 0 < S := by positivity
   have hn : 0 < n := Nat.pos_of_ne_zero fun h => by
     have : 0 < S * r + S := by positivity
@@ -142,19 +147,17 @@ theorem recoverPower_sample_eq_or_not_of_bounds (params : PowerParameters) (p q 
     have h := mul_le_mul_of_nonneg_right hDgap (by positivity : 0 ≤ (params.resolution : ℝ) * n)
     dsimp only [a, S]
     nlinarith only [h, hkR]
+  let T := Matrix.toEuclideanCLM (𝕜 := ℝ) (M.map (Int.castRingHom ℝ))
   have hv : ‖v‖ = 1 := norm_normalize_signWord g
   have hresidual (y : EuclideanSpace ℝ (Fin n)) :
-      ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (M.map (Int.castRingHom ℝ)) y -
-        (a * inner ℝ v y) • v‖ ≤ R * ‖y‖ :=
+      ‖T y - (a * inner ℝ v y) • v‖ ≤ R * ‖y‖ :=
     integerMatrix_residual_le params p q g ω hn hc hcenter hnoise y
-  have hgain : 2 * ((k : ℝ) ^ 2 / 4) ≤
-      ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (M.map (Int.castRingHom ℝ)) v‖ ^ 2 := by
-    have hsig : ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (M.map (Int.castRingHom ℝ)) v - a • v‖ ≤ R := by
+  have hgain : 2 * ((k : ℝ) ^ 2 / 4) ≤ ‖T v‖ ^ 2 := by
+    have hsig : ‖T v - a • v‖ ≤ R := by
       simpa only [real_inner_self_eq_norm_sq, hv, one_pow, mul_one] using hresidual v
-    have htri := norm_sub_norm_le (a • v)
-      (Matrix.toEuclideanCLM (𝕜 := ℝ) (M.map (Int.castRingHom ℝ)) v)
+    have htri := norm_sub_norm_le (a • v) (T v)
     rw [norm_smul_of_nonneg (by positivity : 0 ≤ a), hv, mul_one, norm_sub_rev] at htri
-    nlinarith [sq_nonneg (‖Matrix.toEuclideanCLM (𝕜 := ℝ) (M.map (Int.castRingHom ℝ)) v‖ - k)]
+    nlinarith [sq_nonneg (‖T v‖ - k)]
   have hM : (M.map (Int.castRingHom ℝ)).IsHermitian :=
     Matrix.IsHermitian.ext fun i j => by
       simp [M, integerMatrix, Matrix.map_apply, eq_comm, (sample ω).adj_comm]
@@ -165,8 +168,7 @@ theorem recoverPower_sample_eq_or_not_of_bounds (params : PowerParameters) (p q 
   simp only [signRound_normalize, Fintype.card_fin] at herr
   refine cleanup_eq_or_not_of_margin hg'
     (fun i j => abs_integerMatrix_le params (sample ω) hc i j) fun i => ?_
-  have he := (abs_le.mp (abs_integerMatrix_margin_sub_le params p q (sample ω) g
-    hc hcenter i)).1
+  have he := (abs_le.mp (abs_integerMatrix_margin_sub_le params p q (sample ω) g hcenter i)).1
   have ht := mul_lt_mul_of_pos_left (hmargin i) hS
   have hcost := mul_le_mul_of_nonneg_left herr (by positivity : 0 ≤ 2 * S)
   have hSr : 0 ≤ S * r := by positivity

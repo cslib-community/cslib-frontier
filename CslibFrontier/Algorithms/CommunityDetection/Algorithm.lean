@@ -58,4 +58,10 @@ and zero coordinates mean `false`. -/
     [DecidableRel G.Adj] : Fin n → Bool :=
   cleanup ((integerMatrix params G).map (Int.castRingHom ℝ)) (powerLabels params G)
 
+/-- Integer-power recovery is independent of the adjacency decidability instance. -/
+theorem recoverPower_eq_classical (params : PowerParameters) (G : SimpleGraph (Fin n))
+    (d : DecidableRel G.Adj) :
+    @recoverPower n params G d = @recoverPower n params G (Classical.decRel _) :=
+  congrArg (fun d : DecidableRel G.Adj => @recoverPower n params G d) (Subsingleton.elim _ _)
+
 end Cslib.Algorithms.CommunityDetection

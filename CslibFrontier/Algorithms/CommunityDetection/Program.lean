@@ -116,8 +116,7 @@ theorem recoverInput_ofGraph (params : PowerParameters) {n : ℕ} (G : SimpleGra
     List.ofFn (recoverPower params (DenseGraphInput.ofGraph G).graph) at h
   simp only [show (DenseGraphInput.ofGraph G).vertexCount = n from rfl,
     DenseGraphInput.graph_ofGraph] at h
-  exact h.trans (congrArg (fun d : DecidableRel G.Adj =>
-    List.ofFn (@recoverPower n params G d)) (Subsingleton.elim _ _))
+  exact h.trans (congrArg List.ofFn (recoverPower_eq_classical params G _))
 
 /-- One native multitape machine computes community labels in polynomial time on every dense
 input. Dimensions vary at runtime; matrix entries and every intermediate integer use binary

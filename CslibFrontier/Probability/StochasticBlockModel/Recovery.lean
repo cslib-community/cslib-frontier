@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.StochasticBlockModel.Model
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.Analysis.SpecialFunctions.Exp
-public import Mathlib.Topology.Instances.ENNReal.Lemmas
 import CslibFrontier.Probability.StochasticBlockModel.RandomMatrix
 import CslibFrontier.Probability.StochasticBlockModel.Concentration
 import CslibFrontier.Probability.PMF.Event

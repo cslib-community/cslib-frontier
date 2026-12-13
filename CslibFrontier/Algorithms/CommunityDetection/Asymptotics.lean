@@ -56,12 +56,7 @@ theorem tendsto_searchProblem_recoverSpectral_failure (p q : I)
     (fun _ G => recoverSpectral p q G) prior hpq
   filter_upwards [hsize] with n hn
   intro g ω hnoise hmargin
-  have hrecover :
-      @recoverSpectral n p q (sample ω) (fun _ _ => Classical.propDecidable _) =
-        recoverSpectral p q (sample ω) :=
-    congrArg (fun d : DecidableRel (sample ω).Adj => @recoverSpectral n p q (sample ω) d)
-      (Subsingleton.elim _ _)
-  simp only [hrecover]
+  rw [← recoverSpectral_eq_classical]
   exact recoverSpectral_sample_eq_or_not p q g ω hn hnoise hmargin
 
 end Cslib.Algorithms.CommunityDetection

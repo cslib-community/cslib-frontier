@@ -91,8 +91,7 @@ output reads specify the meanings of these representations.
 The finite native theorem `recoverInput_failure_le` assumes
 
 $$
-Dd\ge32,\qquad 0\le c\le D^2,\qquad |D^2m-c|\le1,
-\qquad n\ge2D^2+25D^3,
+Dd\ge32,\qquad |D^2m-c|\le1,\qquad n\ge2D^2+25D^3,
 $$
 
 where $m=(p+q)/2$. It bounds the actual program's failure by
@@ -358,10 +357,11 @@ $$
 c=\left\lfloor D^2m\right\rfloor,\qquad m=\frac{p+q}{2}.
 $$
 
-Lean uses the Archimedean property to choose $D$ and Mathlib's natural-floor lemmas to prove
-$0\le c\le D^2$ and $|D^2m-c|\le1$. Only these two finite naturals are stored in the program's
-`PowerParameters`. Their existence is proved for each fixed real pair $p>q$; no rationality or
-computable-real representation is required of that pair.
+Lean uses the Archimedean property to choose $D$ and Mathlib's natural-floor lemma to prove
+$|D^2m-c|\le1$ (the bound $c\le D^2$ then follows automatically from $D>0$ and $m<1$). Only these
+two finite naturals are stored in the program's `PowerParameters`. Their existence is proved for
+each fixed real pair $p>q$; no rationality or computable-real representation is required of that
+pair.
 
 ### Exact integer computation
 
