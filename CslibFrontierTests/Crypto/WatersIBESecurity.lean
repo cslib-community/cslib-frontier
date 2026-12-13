@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.WatersIBE.Scheme
 public import CslibFrontier.Crypto.Computational.WatersIBE.Security
 public import CslibFrontierTests.Crypto.PrimeFieldGroups
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import Mathlib.Tactic.NormNum.Prime

@@ -9,52 +9,20 @@ module
 
 public import CslibFrontier.Crypto.Computational.WatersIBE.Scheme
 public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Probabilistic.Oracle
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
-import CslibFrontier.Computability.Probabilistic.OracleSimulation
-import CslibFrontier.Computability.Probabilistic.PPT
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Traverse
-import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Crypto.Game
-import CslibFrontier.Crypto.Game.Hop
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
-import CslibFrontier.Languages.Probabilistic.Traverse
-import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Languages.Probabilistic.UntilBad
-import CslibFrontier.Probability.IID
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Probability.Uniform.ZModSMul
-import CslibFrontier.Probability.StatisticalDistance
-import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.PPT
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.ZMod.Basic
 
 /-!
 # Adaptive-ID IND-ID-CPA Security of Waters IBE under Decision BDH
@@ -106,148 +74,6 @@ open Cslib Probability Turing.MultiTapeTM Encryption WatersIBE
 open scoped ENNReal NNReal
 
 namespace WatersIBE
-
-/-! ### Group-Order Bound from Decision BDH -/
-
-/-- Trivial Decision BDH distinguisher testing whether the candidate target element is the
-identity `0 ∈ GT`. -/
-private noncomputable def dbdhZeroDistinguisher (P : PairingGroupFamily) : P.DBDHDistinguisher :=
-  fun _ d _ _ _ _ z => pure (decide (P.GT.encode d z = P.GT.encode d 0))
-
-private theorem isPPT_dbdhZeroDistinguisher (P : PairingGroupFamily) :
-    (dbdhZeroDistinguisher P).IsPPT := by
-  let E := P.encDBDHInput
-  have hd : ComputableInPolyTime (fun x : P.DBDHInput => x.groupParameters) E P.G₀.encDesc :=
-    P.encDBDHInput_groupParameters_polyTime ComputableInPolyTime.id'
-  have hz : ComputableInPolyTime
-      (fun x : P.DBDHInput => P.GT.encode x.groupParameters x.candidateTarget) E encBits :=
-    P.encDBDHInput_candidateTarget_polyTime ComputableInPolyTime.id'
-  have hzero : ComputableInPolyTime (fun x : P.DBDHInput => P.GT.encode x.groupParameters 0)
-      E encBits := P.GT.computableInPolyTime_encode_zero hd
-  have hcheck : ComputableInPolyTime
-      (fun x : P.DBDHInput => decide (P.GT.encode x.groupParameters x.candidateTarget =
-        P.GT.encode x.groupParameters 0)) E encBool :=
-    (hz.beq hzero).of_enc_eq fun x => congrArg encBool <| by
-      simp only [beq_eq_decide]
-  exact hcheck.isPPTOn
-
-private theorem bind_uniform_decide_mul3_eq_zero (q : ℕ) [Fact (Nat.Prime q)] :
-    ((PMF.uniformOfFintype (ZMod q)).bind fun a : ZMod q =>
-      (PMF.uniformOfFintype (ZMod q)).bind fun b : ZMod q =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun c : ZMod q =>
-          PMF.pure (decide (a * b * c = 0))) true =
-      (q : ℝ≥0∞)⁻¹ + (1 - (q : ℝ≥0∞)⁻¹) *
-        ((PMF.uniformOfFintype (ZMod q)).bind fun a : ZMod q =>
-          (PMF.uniformOfFintype (ZMod q)).bind fun b : ZMod q =>
-            PMF.pure (decide (a * b = 0))) true := by
-  let u := PMF.uniformOfFintype (ZMod q)
-  have hinner (a b : ZMod q) :
-      ((u.bind fun c => PMF.pure (decide (a * b * c = 0))) true) =
-        (q : ℝ≥0∞)⁻¹ + (1 - (q : ℝ≥0∞)⁻¹) * (PMF.pure (decide (a * b = 0)) true) := by
-    by_cases hab : a * b = 0
-    · simp only [hab, zero_mul, decide_true, PMF.bind_const, PMF.pure_apply, ↓reduceIte, mul_one]
-      have hle : (q : ℝ≥0∞)⁻¹ ≤ 1 := ENNReal.inv_le_one.mpr
-        (by exact_mod_cast (Fact.out : Nat.Prime q).one_lt.le)
-      exact (add_tsub_cancel_of_le hle).symm
-    · simp only [hab, decide_false, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, mul_zero,
-        add_zero, mul_eq_zero, false_or]
-      symm
-      simpa only [u, ZMod.card, eq_comm] using
-        _root_.Cslib.Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod q)
-  have hsum1 (f : ZMod q → ℝ≥0∞) : (∑' a, u a * ((q : ℝ≥0∞)⁻¹ + (1 - (q : ℝ≥0∞)⁻¹) * f a)) =
-      (q : ℝ≥0∞)⁻¹ + (1 - (q : ℝ≥0∞)⁻¹) * ∑' a, u a * f a := by
-    have hmul : (fun a => u a * ((q : ℝ≥0∞)⁻¹ + (1 - (q : ℝ≥0∞)⁻¹) * f a)) =
-        fun a => u a * (q : ℝ≥0∞)⁻¹ + (1 - (q : ℝ≥0∞)⁻¹) * (u a * f a) := by
-      funext a; ring
-    rw [hmul, tsum_add, ENNReal.tsum_mul_right, u.tsum_coe,
-      one_mul, ENNReal.tsum_mul_left]
-  have hstep (a : ZMod q) :
-      ((u.bind fun b => u.bind fun c => PMF.pure (decide (a * b * c = 0))) true) =
-        (q : ℝ≥0∞)⁻¹ + (1 - (q : ℝ≥0∞)⁻¹) *
-          ((u.bind fun b => PMF.pure (decide (a * b = 0))) true) := by
-    rw [PMF.bind_apply, PMF.bind_apply]
-    simp_rw [hinner]
-    exact hsum1 (fun b => PMF.pure (decide (a * b = 0)) true)
-  rw [PMF.bind_apply]
-  change (∑' a, u a *
-    ((u.bind fun b => u.bind fun c => PMF.pure (decide (a * b * c = 0))) true)) = _
-  simp_rw [hstep]
-  rw [hsum1 (fun a => (u.bind fun b => PMF.pure (decide (a * b = 0))) true)]
-  rfl
-
-private theorem inv_le_two_mul_advantage_dbdhZero (P : PairingGroupFamily)
-    (d : ℕ → P.G₀.Desc) (n : ℕ) :
-    ((P.G₀.order (d n) : ℝ≥0))⁻¹ ≤
-      2 * Game.advantage (P.dbdhRealGame (fun k => PMF.pure (d k)) (dbdhZeroDistinguisher P) n)
-        (P.dbdhRandomGame (fun k => PMF.pure (d k)) (dbdhZeroDistinguisher P) n) := by
-  let q := P.G₀.order (d n)
-  let _ : Fact (Nat.Prime q) := ⟨P.G₀.prime_order (d n)⟩
-  let u := PMF.uniformOfFintype (ZMod q)
-  set p2 := ((u.bind fun a => u.bind fun b => PMF.pure (decide (a * b = 0))) true) with hp2
-  have hinj (a : P.GT.Carrier (d n)) :
-      (P.GT.encode (d n) a = P.GT.encode (d n) 0) ↔ a = 0 :=
-    (P.GT.encode_injective (d n)).eq_iff
-  have hreal :
-      (P.dbdhRealGame (fun k => PMF.pure (d k)) (dbdhZeroDistinguisher P) n) true =
-        (q : ℝ≥0∞)⁻¹ + (1 - (q : ℝ≥0∞)⁻¹) * p2 := by
-    simp only [PairingGroupFamily.dbdhRealGame, Game.withSetup, eval_dbdhRealExperiment,
-      dbdhZeroDistinguisher, ProbComp.eval_pure, PMF.pure_bind, hinj, smul_eq_zero,
-      P.GT.generator_ne_zero, or_false]
-    exact bind_uniform_decide_mul3_eq_zero q
-  have hrand :
-      (P.dbdhRandomGame (fun k => PMF.pure (d k)) (dbdhZeroDistinguisher P) n) true =
-        (q : ℝ≥0∞)⁻¹ := by
-    simp only [PairingGroupFamily.dbdhRandomGame, Game.withSetup, eval_dbdhRandomExperiment,
-      dbdhZeroDistinguisher, ProbComp.eval_pure, PMF.pure_bind, hinj, smul_eq_zero,
-      P.GT.generator_ne_zero, or_false, PMF.bind_const]
-    simpa only [ZMod.card, eq_comm] using
-      _root_.Cslib.Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod q)
-  have hp2_ge : (q : ℝ≥0∞)⁻¹ ≤ p2 := by
-    rw [hp2, PMF.bind_apply]
-    refine le_trans ?_ (le_tsum (fun a => u a * ((u.bind fun b =>
-      PMF.pure (decide (a * b = 0))) true)) (0 : ZMod q))
-    simp only [zero_mul, decide_true, PMF.bind_const, PMF.pure_apply, ↓reduceIte, mul_one,
-      u, PMF.uniformOfFintype_apply, ZMod.card, le_refl]
-  have hp2_top : p2 ≠ ⊤ :=
-    ne_top_of_le_ne_top ENNReal.one_ne_top (PMF.coe_le_one _ _)
-  have hdiff_enn : (q : ℝ≥0∞)⁻¹ ≤ 2 * ((1 - (q : ℝ≥0∞)⁻¹) * p2) := by
-    have hq2 : (2 : ℝ≥0∞) ≤ q := by exact_mod_cast (P.G₀.prime_order (d n)).two_le
-    have hinv_le : (q : ℝ≥0∞)⁻¹ ≤ 2⁻¹ := ENNReal.inv_le_inv.mpr hq2
-    have hhalf : (2⁻¹ : ℝ≥0∞) ≤ 1 - (q : ℝ≥0∞)⁻¹ := by
-      have h12 : (2⁻¹ : ℝ≥0∞) + 2⁻¹ = 1 := by
-        rw [← two_mul, ENNReal.mul_inv_cancel (by norm_num) (by norm_num)]
-      have hle : (q : ℝ≥0∞)⁻¹ + 2⁻¹ ≤ 1 := h12 ▸ add_le_add_left hinv_le 2⁻¹
-      exact ENNReal.le_sub_of_add_le_right (ENNReal.inv_ne_top.mpr (by
-        exact_mod_cast (P.G₀.prime_order (d n)).ne_zero))
-        ((add_comm ((q : ℝ≥0∞)⁻¹) (2⁻¹ : ℝ≥0∞)) ▸ hle)
-    calc
-      (q : ℝ≥0∞)⁻¹ = 2 * (2⁻¹ * (q : ℝ≥0∞)⁻¹) := by
-          rw [← mul_assoc, ENNReal.mul_inv_cancel (by norm_num) (by norm_num), one_mul]
-      _ ≤ 2 * ((1 - (q : ℝ≥0∞)⁻¹) * p2) := by gcongr
-  have hrem_top : (1 - (q : ℝ≥0∞)⁻¹) * p2 ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.sub_ne_top ENNReal.one_ne_top) hp2_top
-  have hadv : ((1 - (q : ℝ≥0∞)⁻¹) * p2).toNNReal =
-      Game.advantage (P.dbdhRealGame (fun k => PMF.pure (d k)) (dbdhZeroDistinguisher P) n)
-        (P.dbdhRandomGame (fun k => PMF.pure (d k)) (dbdhZeroDistinguisher P) n) := by
-    apply NNReal.eq
-    rw [Game.coe_advantage]
-    unfold Game.succProbability
-    rw [hreal, hrand, ENNReal.toNNReal_add (hrand ▸ PMF.apply_ne_top _ _) hrem_top,
-      NNReal.coe_add, add_sub_cancel_left, abs_of_nonneg (NNReal.coe_nonneg _)]
-  rw [← hadv]
-  have hinv_toNNReal : ((P.G₀.order (d n) : ℝ≥0))⁻¹ = ((q : ℝ≥0∞)⁻¹).toNNReal := by
-    simp [q, ENNReal.toNNReal_inv]
-  rw [hinv_toNNReal, ← ENNReal.toNNReal_ofNat, ← ENNReal.toNNReal_mul]
-  exact ENNReal.toNNReal_mono (ENNReal.mul_ne_top ENNReal.ofNat_ne_top hrem_top) hdiff_enn
-
-/-- **Expected inverse group order is negligible under deterministic `DecisionBDH`**: testing
-whether `candidateTarget = 0` gives advantage at least `(2 * q)⁻¹`. -/
-private theorem negligible_inv_order_of_decisionBDH (P : PairingGroupFamily) {d : ℕ → P.G₀.Desc}
-    (hDBDH : P.DecisionBDH (fun n => PMF.pure (d n))) :
-    Negligible fun n => ((P.G₀.order (d n) : ℝ≥0))⁻¹ :=
-  negligible_of_le
-    ((hDBDH (dbdhZeroDistinguisher P) (isPPT_dbdhZeroDistinguisher P)).const_mul 2)
-    (inv_le_two_mul_advantage_dbdhZero P d)
 
 /-! ### Bellare–Ristenpart Waters Hash Counting Lemmas -/
 
@@ -547,13 +373,8 @@ private theorem card_watersSeedZero_pair_le {L m len : ℕ}
     by_cases hi : i = j <;> [exact hi ▸ hjt; exact hπ' i hi]
   have hcardTarget : (Finset.univ : Finset ({i : Fin len // i ≠ j} → Fin m)).card =
       m ^ (len - 1) := by
-    rw [Finset.card_univ, Fintype.card_fun, Fintype.card_fin]
-    have hsub : Fintype.card {i : Fin len // i ≠ j} = len - 1 := by
-      rw [Fintype.card_subtype_compl, Fintype.card_fin]
-      have h1 : Fintype.card {i : Fin len // i = j} = 1 :=
-        Fintype.card_unique
-      rw [h1]
-    rw [hsub]
+    rw [Finset.card_univ, Fintype.card_fun, Fintype.card_fin,
+      Fintype.card_subtype_compl, Fintype.card_fin, Fintype.card_unique]
   rw [← hcardTarget]
   cases hb1 : id1[j.val] with
   | false =>
@@ -566,7 +387,8 @@ private theorem card_watersSeedZero_pair_le {L m len : ℕ}
           watersSeedZero L m len id1 p ∧ watersSeedZero L m len id2 p) =
         Finset.univ.filter fun p : Fin L × Fin m × (Fin len → Fin m) =>
           watersSeedZero L m len id2 p ∧ watersSeedZero L m len id1 p := by
-      ext p; simp [and_comm]
+      ext p
+      simp [and_comm]
     rw [hswap]
     exact Finset.card_le_card_of_injOn π (fun _ _ => Finset.mem_univ _) (hinj h2 h1 hb2 hb1)
 
@@ -2108,7 +1930,7 @@ private theorem eval_ite {α : Type} (p : Prop) [Decidable p] (a b : ProbComp α
 
 private theorem eval_run_interpret_sumHandler {S α : Type}
     (h : Unit × List Bool → StateT S ProbComp (List Bool))
-    (prog : WordOracleComp Unit α) (s : S) :
+    (prog : FunctionOracleComp Unit α) (s : S) :
     ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m)) h) prog).run s).eval =
     (OracleComp.interpret
@@ -2143,7 +1965,7 @@ private theorem eval_run_interpret_sumHandler {S α : Type}
 private theorem closeTo_interpret_sumHandler {S α : Type}
     (h1 h2 : Unit × List Bool → StateT S PMF (List Bool)) {ε : ℝ≥0}
     (hstep : ∀ req st, CloseTo ((h1 req).run st) ((h2 req).run st) (ε : ℝ≥0∞))
-    {prog : WordOracleComp Unit α} {Q : ℕ} (hq : ProbOracleComp.IsQueryBounded prog Q)
+    {prog : FunctionOracleComp Unit α} {Q : ℕ} (hq : ProbOracleComp.IsQueryBounded prog Q)
     (s0 : S) :
     CloseTo
       ((OracleComp.interpret
@@ -2478,7 +2300,7 @@ private theorem runWith_eq_run_interpret {ι σ α : Type} {spec : OracleSpec ι
 
 private theorem probOracleComp_runWith_eq_run_interpret {S α : Type}
     (oracle : Unit × List Bool → StateT S PMF (List Bool))
-    (prog : WordOracleComp Unit α) (s : S) :
+    (prog : FunctionOracleComp Unit α) (s : S) :
     ProbOracleComp.runWith oracle prog s =
       (OracleComp.interpret
         (OracleComp.sumHandler (fun m => StateT.lift (PMF.uniformOfFintype (Fin (m + 1)))) oracle)
@@ -3622,7 +3444,8 @@ private theorem identicalUntilBad_watersSim_realLogging (P : PairingGroupFamily)
 
 private theorem aborted_eq_any_realLogging (P : PairingGroupFamily) (dn : P.G₀.Desc)
     (len kIdx m xH : ℕ) (xT : List ℕ) (msk : List Bool) :
-    ∀ {α : Type} (prog : WordOracleComp Unit α) (st : WatersSimState) (res : α × WatersSimState),
+    ∀ {α : Type} (prog : FunctionOracleComp Unit α) (st : WatersSimState)
+      (res : α × WatersSimState),
       st.aborted = st.queried.any (fun q => q.length == len &&
         (watersSimFMod (P.G₀.order dn) kIdx m xH xT q == 0)) →
       res ∈ ((OracleComp.interpret
@@ -3675,7 +3498,7 @@ private theorem aborted_eq_any_realLogging (P : PairingGroupFamily) (dn : P.G₀
 
 private theorem map_queried_run_interpret_realLogging (P : PairingGroupFamily) (dn : P.G₀.Desc)
     (len kIdx m xH : ℕ) (xT : List ℕ) (msk : List Bool) {α : Type}
-    (prog : WordOracleComp Unit α) (st : WatersSimState) :
+    (prog : FunctionOracleComp Unit α) (st : WatersSimState) :
     PMF.map (fun x : α × WatersSimState => (x.1, x.2.queried))
         ((OracleComp.interpret
           (OracleComp.sumHandler (fun m => StateT.lift (PMF.uniformOfFintype (Fin (m + 1))))
@@ -3731,7 +3554,7 @@ private theorem queried_len_le_of_isQueryBounded {S α : Type}
     (h : Unit × List Bool → StateT S PMF (List Bool))
     (hstep : ∀ req st x, x ∈ ((h req).run st).support →
       (qlist x.2).length ≤ (qlist st).length + 1)
-    {prog : WordOracleComp Unit α} {Q : ℕ} (hq : ProbOracleComp.IsQueryBounded prog Q) :
+    {prog : FunctionOracleComp Unit α} {Q : ℕ} (hq : ProbOracleComp.IsQueryBounded prog Q) :
     ∀ (s : S) (res : α × S),
       res ∈ ((OracleComp.interpret
         (OracleComp.sumHandler (fun m => StateT.lift (PMF.uniformOfFintype (Fin (m + 1)))) h)
@@ -3925,12 +3748,12 @@ private theorem watersSimBody_eq_realLogging (P : PairingGroupFamily)
   have hterm := watersSim_term_eq_realLogging P d ℓ M_bound isElemT adv bit n a b c kIdx xH xT
     yH yT out1 out2
   dsimp only at hterm
+  simp only [mul_ite, mul_zero] at hterm
   simp only [mul_ite, mul_zero, eq_comm (a := true)]
-  conv_lhs =>
-    arg 1
-    rw [heqv.1, show caller.kIdx = kIdx.val from rfl, show caller.mMod = m from rfl,
-      show caller.xH = xH.val from rfl, show caller.xT = xTList from rfl]
-  simpa only [mul_ite, mul_zero] using hterm
+  refine Eq.trans ?_ hterm
+  refine ite_congr ?_ (fun _ => rfl) (fun _ => rfl)
+  rw [heqv.1]
+  rfl
 
 private noncomputable def watersOutcomeStep (P : PairingGroupFamily)
     (d : ℕ → P.G₀.Desc) (ℓ : ℕ → ℕ) (isElemT : P.G₀.Desc × List Bool → Bool)
@@ -4618,29 +4441,28 @@ private theorem waters_decouple_window (P : PairingGroupFamily)
       ((watersIBEUnifGame P d ℓ isElemT adv true n) true).toReal| ≤
     |((watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv false n) true).toReal -
       ((watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv true n) true).toReal| + (δ : ℝ)
-  have hb1 : (γ : ℝ) * (((watersIBEUnifGame P d ℓ isElemT adv false n) true).toReal -
-      ((watersIBEUnifGame P d ℓ isElemT adv true n) true).toReal) ≤
-      ((watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv false n) true).toReal -
-      ((watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv true n) true).toReal +
-        (δ : ℝ) := by
-    have ha := (hreal true).2; have hb := (hreal false).1; have hs := hδS false
-    dsimp only [L, m, γ, δ] at ha hb hs ⊢
-    rw [sub_mul] at hb; rw [mul_sub]; linarith
-  have hb2 : (γ : ℝ) * (((watersIBEUnifGame P d ℓ isElemT adv true n) true).toReal -
-      ((watersIBEUnifGame P d ℓ isElemT adv false n) true).toReal) ≤
-      ((watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv true n) true).toReal -
-      ((watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv false n) true).toReal +
-        (δ : ℝ) := by
-    have ha := (hreal false).2; have hb := (hreal true).1; have hs := hδS true
-    dsimp only [L, m, γ, δ] at ha hb hs ⊢
-    rw [sub_mul] at hb; rw [mul_sub]; linarith
+  have hb (b₁ b₂ : Bool) :
+      (γ : ℝ) * (((watersIBEUnifGame P d ℓ isElemT adv b₁ n) true).toReal -
+        ((watersIBEUnifGame P d ℓ isElemT adv b₂ n) true).toReal) ≤
+      ((watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv b₁ n) true).toReal -
+        ((watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv b₂ n) true).toReal +
+          (δ : ℝ) := by
+    have ha := (hreal b₂).2
+    have hb' := (hreal b₁).1
+    have hs := hδS b₁
+    dsimp only [L, m, γ, δ] at ha hb' hs ⊢
+    rw [sub_mul] at hb'
+    rw [mul_sub]
+    linarith
   rcases le_total ((watersIBEUnifGame P d ℓ isElemT adv false n) true).toReal
       ((watersIBEUnifGame P d ℓ isElemT adv true n) true).toReal with hle | hle
   · rw [abs_of_nonpos (sub_nonpos.mpr hle), neg_sub]
+    have h1 := hb true false
     linarith [neg_le_abs (((watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv false n)
       true).toReal - ((watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv true n)
       true).toReal)]
   · rw [abs_of_nonneg (sub_nonneg.mpr hle)]
+    have h1 := hb false true
     linarith [le_abs_self (((watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv false n)
       true).toReal - ((watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv true n)
       true).toReal)]
@@ -4688,7 +4510,7 @@ private theorem waters_group_order_eventually_gt (P : PairingGroupFamily) {d : �
     (hDBDH : P.DecisionBDH fun n => PMF.pure (d n)) (C D : ℕ) :
     ∀ᶠ n in Filter.atTop, C * (n + 1) ^ D < P.G₀.order (d n) := by
   have hneg := negligible_iff_eventually_lt_inv_pow.mp
-    (negligible_inv_order_of_decisionBDH P hDBDH) (D + 1)
+    hDBDH.negligible_inv_order (D + 1)
   filter_upwards [hneg, Filter.eventually_ge_atTop (C * 2 ^ D + 1)] with n hlt hn
   have hq_pos : (0 : ℝ≥0) < P.G₀.order (d n) := by exact_mod_cast (P.G₀.prime_order (d n)).pos
   have hn_pos : (0 : ℝ≥0) < n := by exact_mod_cast (by omega : 1 ≤ n)
@@ -5012,17 +4834,20 @@ private theorem waters_ibe_sumFreq_exists (P : PairingGroupFamily)
     (le_max_right dL dQ)))
   have hp1 : 1 ≤ (n + 1) ^ max dL dQ := Nat.one_le_pow _ _ (Nat.succ_pos n)
   dsimp only [Q] at h2
+  have hcast (k₀ : ℕ) :
+      (2 * ((k₀ + ℓ n + B.Q_choose n + B.Q_guess n : ℕ) : ℝ≥0)) ≤
+        ((2 * (k₀ + cL + cQ) * (n + 1) ^ max dL dQ : ℕ) : ℝ≥0) := by
+    rw [← Nat.cast_two, ← Nat.cast_mul]
+    exact_mod_cast (by nlinarith :
+      2 * (k₀ + ℓ n + B.Q_choose n + B.Q_guess n) ≤ 2 * (k₀ + cL + cQ) * (n + 1) ^ max dL dQ)
   have herr1' : (2 * ((4 + ℓ n + B.Q_choose n + B.Q_guess n : ℕ) : ℝ≥0)) / 2 ^ n ≤
-      ((8 * (n + 1) ^ k : ℕ) : ℝ≥0)⁻¹ := by
-    have hnum : (2 * ((4 + ℓ n + B.Q_choose n + B.Q_guess n : ℕ) : ℝ≥0)) ≤
-        ((2 * (4 + cL + cQ) * (n + 1) ^ max dL dQ : ℕ) : ℝ≥0) := by
-      rw [← Nat.cast_two, ← Nat.cast_mul]; exact_mod_cast (by nlinarith :
-        2 * (4 + ℓ n + B.Q_choose n + B.Q_guess n) ≤ 2 * (4 + cL + cQ) * (n + 1) ^ max dL dQ)
-    exact (div_le_div_of_nonneg_right hnum (by positivity)).trans
+      ((8 * (n + 1) ^ k : ℕ) : ℝ≥0)⁻¹ :=
+    (div_le_div_of_nonneg_right (hcast 4) (by positivity)).trans
       (by simpa only [zero_add, mul_one] using herr1)
   have hLm_le : Cslib.Probability.dyadicSize (ℓ n) * Cslib.Probability.dyadicSize (M_bound n) ≤
       cLm * (n + 1) ^ dLm :=
-    (Nat.mul_le_mul (hDyLb n) (hDyMb n)).trans_eq (by rw [pow_add]; dsimp only [cLm, dLm]; ring)
+    (Nat.mul_le_mul (hDyLb n) (hDyMb n)).trans_eq
+      ((Nat.mul_mul_mul_comm ..).trans (congrArg (cLm * ·) (pow_add ..).symm))
   have hq_lt : (Cslib.Probability.dyadicSize (ℓ n) + ℓ n + 1) *
       Cslib.Probability.dyadicSize (M_bound n) < P.G₀.order (d n) := by
     have hp' : 1 ≤ (n + 1) ^ max dDyL dL := Nat.one_le_pow _ _ (Nat.succ_pos n)
@@ -5032,15 +4857,12 @@ private theorem waters_ibe_sumFreq_exists (P : PairingGroupFamily)
       (le_max_right dDyL dL)))
     have hsumL : Cslib.Probability.dyadicSize (ℓ n) + ℓ n + 1 ≤
         (cDyL + cL + 1) * (n + 1) ^ max dDyL dL := by nlinarith
-    exact lt_of_le_of_lt ((Nat.mul_le_mul hsumL (hDyMb n)).trans_eq (by rw [pow_add]; ring)) hord
+    exact lt_of_le_of_lt ((Nat.mul_le_mul hsumL (hDyMb n)).trans_eq
+      ((Nat.mul_mul_mul_comm ..).trans (congrArg (_ * ·) (pow_add ..).symm))) hord
   have herr2' : 2 * (((1 + ℓ n + B.Q_choose n + B.Q_guess n : ℕ) : ℝ) / 2 ^ n) ≤
       (((8 * (cLm + 1) * (n + 1) ^ (dLm + k) : ℕ) : ℝ))⁻¹ := by
-    have hnum2 : (2 * ((1 + ℓ n + B.Q_choose n + B.Q_guess n : ℕ) : ℝ≥0)) ≤
-        ((2 * (1 + cL + cQ) * (n + 1) ^ max dL dQ : ℕ) : ℝ≥0) := by
-      rw [← Nat.cast_two, ← Nat.cast_mul]; exact_mod_cast (by nlinarith :
-        2 * (1 + ℓ n + B.Q_choose n + B.Q_guess n) ≤ 2 * (1 + cL + cQ) * (n + 1) ^ max dL dQ)
     have hR := NNReal.coe_le_coe.mpr
-      ((div_le_div_of_nonneg_right hnum2 (by positivity)).trans herr2)
+      ((div_le_div_of_nonneg_right (hcast 1) (by positivity)).trans herr2)
     simpa only [← mul_div_assoc, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_ofNat,
       NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_inv] using hR
   exact waters_dbdh_step_at_n P M_bound hisElem_sound B k cLm dLm n hq_lt
