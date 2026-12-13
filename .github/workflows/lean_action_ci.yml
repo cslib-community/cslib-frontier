@@ -5,6 +5,10 @@ on:
     branches:
       - main
   pull_request:
+    # Include `ready_for_review` so drafts run `lean-checks` as soon as they are marked ready.
+    # Omit `edited` and `labeled` so unrelated description edits or labels (e.g. `queue-freeze`)
+    # do not trigger `cancel-in-progress` against an active PR build.
+    types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
   workflow_dispatch:
 
@@ -52,7 +56,9 @@ jobs:
       - id: cold-cache
         if: >-
           steps.select.outputs.lean == 'true' &&
-          (github.event_name == 'pull_request' && github.base_ref != 'bump/next' ||
+          (github.event_name == 'pull_request' && github.base_ref != 'bump/next' &&
+             (!github.event.pull_request.draft && github.base_ref == 'main' ||
+              contains(github.event.pull_request.labels.*.name, 'run-ci')) ||
            github.event_name == 'merge_group') &&
           vars.DISABLE_COLD_CACHE_GATE != 'true' && vars.DISABLE_COLD_CACHE_GATE != '1' &&
           vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
@@ -214,7 +220,9 @@ jobs:
     if: >-
       needs.select-checks.outputs.lean == 'true' &&
       needs.select-checks.outputs.cold_cache != 'false' &&
-      (github.event_name == 'pull_request' && github.base_ref != 'bump/next' ||
+      (github.event_name == 'pull_request' && github.base_ref != 'bump/next' &&
+         (!github.event.pull_request.draft && github.base_ref == 'main' ||
+          contains(github.event.pull_request.labels.*.name, 'run-ci')) ||
        github.event_name == 'merge_group') &&
       vars.DISABLE_COLD_CACHE_GATE != 'true' && vars.DISABLE_COLD_CACHE_GATE != '1' &&
       vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
@@ -239,7 +247,17 @@ jobs:
 
   lean-checks:
     needs: [select-checks, cold-cache-gate]
-    if: ${{ !cancelled() && needs.select-checks.result == 'success' && needs.select-checks.outputs.lean == 'true' }}
+    # Draft and stacked (base != main, bump/next) PRs skip `lean-checks` unless labeled `run-ci`;
+    # `source-checks` and `pr-notices` still run, and `ci-checks` stays fail-closed until a
+    # `ready_for_review` or `main`-targeting run completes `lean-checks`.
+    if: >-
+      ${{ !cancelled() &&
+          needs.select-checks.result == 'success' &&
+          needs.select-checks.outputs.lean == 'true' &&
+          (github.event_name != 'pull_request' ||
+           (!github.event.pull_request.draft &&
+            (github.base_ref == 'main' || github.base_ref == 'bump/next')) ||
+           contains(github.event.pull_request.labels.*.name, 'run-ci')) }}
     # Pushes to `main` run on MAIN_BUILD_RUNNER, merge groups on MERGE_GROUP_RUNNER, pull requests
     # from branches of this repository on PR_BUILD_RUNNER, and `workflow_dispatch` runs on
     # `refs/heads/bump/next` on BUMP_BUILD_RUNNER when set; larger runners are billed even in
@@ -510,6 +528,27 @@ jobs:
           DISABLE_BUILD_HANDOFF: ${{ vars.DISABLE_BUILD_HANDOFF }}
           DISABLE_PR_BUILD_HANDOFF: ${{ vars.DISABLE_PR_BUILD_HANDOFF }}
         run: python3 -B scripts/cache_handoff.py restore --pr-publication
+      # Stop a same-repo hosted PR before a multi-hour cold build when every cache source
+      # (pr-handoff, Actions snapshot, remote mirrors, and main publication) missed on pins that
+      # already have a cached `.lake/packages` entry. Pin-bump PRs (packages-cache miss),
+      # `bump/next` PRs, fork PRs (which do not receive repository variables), pushes, and merge
+      # groups are excluded. Set ALLOW_COLD_PR_BUILD=true to override.
+      - name: Fail fast on total PR cache miss
+        if: >-
+          github.event_name == 'pull_request' && github.base_ref == 'main' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          runner.environment == 'github-hosted' &&
+          steps.packages-cache.outputs.cache-hit == 'true' &&
+          steps.pr-handoff.outputs.restored != 'true' &&
+          (steps.remote-cache.outputs.miss == 'true' || steps.remote-cache.outcome == 'failure') &&
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
+          vars.ALLOW_COLD_PR_BUILD != 'true' && vars.ALLOW_COLD_PR_BUILD != '1'
+        run: |
+          if [ -d .lake/build/lib/lean/CslibFrontier ] || { [ -n "${LAKE_CACHE_DIR:-}" ] && [ -d "$LAKE_CACHE_DIR" ]; }; then
+            exit 0
+          fi
+          echo "::error title=PR build cache unavailable::No root build outputs or main publication cache were restored; stopping before a multi-hour cold build. Re-run once a cache source recovers, or set ALLOW_COLD_PR_BUILD=true."
+          exit 1
       # The first build of `main` on new pins has no snapshot, and the commit that landed the bump
       # is a new revision, so none of its ancestors has outputs on those pins anywhere. CI on
       # `bump/next` built nearly the same sources on the same pins and published them to the bump

@@ -591,6 +591,78 @@ class HandoffOrderingTests(unittest.TestCase):
         self.assertIn("steps.main-handoff.outputs.restored != 'true'", remote_step["if"])
         self.assertNotIn("steps.ancestor-handoff", remote_step["if"])
 
+    def test_draft_and_stacked_prs_gate_lean_checks_and_cold_miss_fails_fast(self):
+        text = WORKFLOW.read_text()
+        trigger = "\n".join(
+            line for line in text.split("jobs:\n", 1)[0].splitlines()
+            if not line.lstrip().startswith("#")
+        )
+        self.assertIn("types: [opened, synchronize, reopened, ready_for_review]", trigger)
+        self.assertNotIn("labeled", trigger)
+        self.assertNotIn("edited", trigger)
+
+        lean_lines = job_lines(text, "lean-checks")
+        lean_header = " ".join(
+            line.strip() for line in lean_lines[:lean_lines.index("    steps:")]
+            if not line.lstrip().startswith("#")
+        )
+        for fragment in (
+            "github.event_name != 'pull_request'",
+            "!github.event.pull_request.draft",
+            "github.base_ref == 'main' || github.base_ref == 'bump/next'",
+            "contains(github.event.pull_request.labels.*.name, 'run-ci')",
+        ):
+            self.assertIn(fragment, lean_header)
+
+        steps = job_steps(text, "lean-checks")
+        names = [step.get("name") for step in steps]
+        pub_idx = names.index("Recover a cold PR from the main publication")
+        guard_idx = names.index("Fail fast on total PR cache miss")
+        build_idx = names.index("lake build")
+        self.assertLess(pub_idx, guard_idx)
+        self.assertLess(guard_idx, build_idx)
+        guard = steps[guard_idx]
+        self.assertNotIn("continue-on-error", guard)
+        for fragment in (
+            "github.event_name == 'pull_request'",
+            "github.base_ref == 'main'",
+            "github.event.pull_request.head.repo.full_name == github.repository",
+            "runner.environment == 'github-hosted'",
+            "steps.packages-cache.outputs.cache-hit == 'true'",
+            "steps.pr-handoff.outputs.restored != 'true'",
+            "steps.remote-cache.outputs.miss == 'true'",
+            "steps.remote-cache.outcome == 'failure'",
+            "vars.ALLOW_COLD_PR_BUILD != 'true'",
+        ):
+            self.assertIn(fragment, guard["if"])
+
+        with tempfile.TemporaryDirectory(prefix="cold-miss-guard-") as tmp:
+            root = Path(tmp)
+            base_env = {k: v for k, v in os.environ.items() if k != "LAKE_CACHE_DIR"}
+            # Total miss: fails fast with an Actions error annotation.
+            miss = subprocess.run(
+                ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", guard["run"]],
+                cwd=root, env=base_env, capture_output=True, text=True,
+            )
+            self.assertEqual(miss.returncode, 1)
+            self.assertIn("::error title=PR build cache unavailable::", miss.stdout)
+            # Publication cache seeded via LAKE_CACHE_DIR: allowed to proceed.
+            pub_dir = root / ".lake/pr-cache-123"
+            pub_dir.mkdir(parents=True)
+            pub_hit = subprocess.run(
+                ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", guard["run"]],
+                cwd=root, env={**base_env, "LAKE_CACHE_DIR": str(pub_dir)},
+                capture_output=True, text=True,
+            )
+            self.assertEqual(pub_hit.returncode, 0, pub_hit.stdout + pub_hit.stderr)
+            # Restored root build outputs in .lake/build/lib/lean/CslibFrontier: allowed.
+            (root / ".lake/build/lib/lean/CslibFrontier").mkdir(parents=True)
+            build_hit = subprocess.run(
+                ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", guard["run"]],
+                cwd=root, env=base_env, capture_output=True, text=True,
+            )
+            self.assertEqual(build_hit.returncode, 0, build_hit.stdout + build_hit.stderr)
+
 
 class SplitLakeRestoreTests(unittest.TestCase):
     """The two `.lake` entries of #9913 and the opt-in handoff-first order of their restores."""

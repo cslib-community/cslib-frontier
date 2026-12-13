@@ -214,6 +214,8 @@ CI_ONLY = {
         "main-targeting PRs only; restores the merge-group artifact for the checked-out base parent",
     "Recover a cold PR from the main publication":
         "optional GitHub Actions publication on a hosted PR after the remote cache missed",
+    "Fail fast on total PR cache miss":
+        "hosted main-targeting pull requests only; stops before a cold build when all CI caches miss",
     "Restore build outputs from the remote cache":
         "CI cache; check.sh runs scripts/cache/ensure.sh",
     "Restore validated merge-group build outputs":
