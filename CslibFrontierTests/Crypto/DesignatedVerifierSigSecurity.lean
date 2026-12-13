@@ -7,8 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Crypto.Computational.DesignatedVerifierSig
-public import CslibFrontierTests.Crypto.PrimeFieldGroups
+import CslibFrontier.Crypto.Computational.DesignatedVerifierSig
+import CslibFrontierTests.Crypto.PrimeFieldGroups
 import CslibFrontier.Tactic.Negligible
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
@@ -24,7 +24,7 @@ explicit `IsOraclePPT` adaptive forger, and a concrete `Q = 1` adaptive distingu
 of `advantage_dvsROMSign_simSign_le`.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.DesignatedVerifierSigSecurity
 
@@ -37,29 +37,29 @@ open scoped NNReal
 /-! ### Concrete word-level signing, verification, and fork extraction on `ZMod 7` -/
 
 /-- Prime modulus `7` for concrete `primeFields` smoke tests. -/
-@[expose] def d7 : primeFields.Desc := ⟨7, by decide⟩
+private def d7 : primeFields.Desc := ⟨7, by decide⟩
 
 /-- Sample public key `(pkS = 3, pkV = 5)` in `ZMod 7`. -/
-@[expose] def samplePK7 : DVSPublicKey :=
+private def samplePK7 : DVSPublicKey :=
   ⟨primeFields.encode d7 (3 : ZMod 7), primeFields.encode d7 (5 : ZMod 7)⟩
 
 /-- Sample secret key `(skS = 3, pkS = 3, pkV = 5)` in `ZMod 7`. -/
-@[expose] noncomputable def sampleSK7 : DVSSecretKey :=
+private noncomputable def sampleSK7 : DVSSecretKey :=
   ⟨primeFields.encScalar d7 3, primeFields.encode d7 (3 : ZMod 7),
     primeFields.encode d7 (5 : ZMod 7)⟩
 
 /-- Sample signing randomness `(r = 2, cSim = 4, sSim = 6)` mod `7`. -/
-@[expose] def sampleRand7 : Rand (primeFields.order d7) := ⟨2, 4, 6⟩
+private def sampleRand7 : Rand (primeFields.order d7) := ⟨2, 4, 6⟩
 
 /-- Sample random-oracle answer word representing `5`. -/
-@[expose] def roAnswer5 : List Bool := [true, false, true]
+private def roAnswer5 : List Bool := [true, false, true]
 
 /-- Sample real DVS signature word for `skS = 3`, `sampleRand7`, and `roAnswer5`. -/
-@[expose] noncomputable def realSig7 : List Bool :=
+private noncomputable def realSig7 : List Bool :=
   primeFields.dvsSignWords d7 sampleSK7 sampleRand7 roAnswer5
 
 /-- Sample simulated DVS signature word for `skV = 5`, `sampleRand7`, and `roAnswer5`. -/
-@[expose] noncomputable def simSig7 : List Bool :=
+private noncomputable def simSig7 : List Bool :=
   primeFields.dvsSimSignWords d7 (primeFields.encScalar d7 5) sampleRand7 roAnswer5
 
 example :
@@ -79,38 +79,40 @@ example :
   rw [dvsSigWordDecoder.decode_enc]
 
 /-- Real signatures produced by `dvsSignWords` pass `dvsVerifyBits` under matching RO output. -/
-theorem realSig7_verifies : primeFields.dvsVerifyBits d7 realSig7 roAnswer5 = true := by
+private theorem realSig7_verifies : primeFields.dvsVerifyBits d7 realSig7 roAnswer5 = true := by
   dsimp only [realSig7, PrimeOrderGroupFamily.dvsSignWords, PrimeOrderGroupFamily.dvsVerifyBits]
   rw [dvsSigWordDecoder.decode_enc]
   decide
 
 /-- Real signatures are rejected by `dvsVerifyBits` under mismatched RO output. -/
-theorem realSig7_rejects_wrong_ro : primeFields.dvsVerifyBits d7 realSig7 [false] = false := by
+private theorem realSig7_rejects_wrong_ro :
+    primeFields.dvsVerifyBits d7 realSig7 [false] = false := by
   dsimp only [realSig7, PrimeOrderGroupFamily.dvsSignWords, PrimeOrderGroupFamily.dvsVerifyBits]
   rw [dvsSigWordDecoder.decode_enc]
   decide
 
 /-- Simulated signatures produced by `dvsSimSignWords` pass `dvsVerifyBits` on matching RO. -/
-theorem simSig7_verifies : primeFields.dvsVerifyBits d7 simSig7 roAnswer5 = true := by
+private theorem simSig7_verifies : primeFields.dvsVerifyBits d7 simSig7 roAnswer5 = true := by
   dsimp only [simSig7, PrimeOrderGroupFamily.dvsSimSignWords, PrimeOrderGroupFamily.dvsVerifyBits]
   rw [dvsSigWordDecoder.decode_enc]
   decide
 
 /-- Simulated signatures are rejected by `dvsVerifyBits` under mismatched RO output. -/
-theorem simSig7_rejects_wrong_ro : primeFields.dvsVerifyBits d7 simSig7 [false] = false := by
+private theorem simSig7_rejects_wrong_ro :
+    primeFields.dvsVerifyBits d7 simSig7 [false] = false := by
   dsimp only [simSig7, PrimeOrderGroupFamily.dvsSimSignWords, PrimeOrderGroupFamily.dvsVerifyBits]
   rw [dvsSigWordDecoder.decode_enc]
   decide
 
 /-- First concrete accepting signature transcript over `ZMod 7` (`c₁=2, s₁=0, c₂=1, s₂=0`). -/
-@[expose] def forkSig1 : DVSSigWord := ⟨[false, true], [], [true], []⟩
+private def forkSig1 : DVSSigWord := ⟨[false, true], [], [true], []⟩
 
 /-- Second concrete accepting signature transcript over `ZMod 7` (`c₁'=4, s₁'=6, c₂'=3, s₂'=3`). -/
-@[expose] def forkSig2 : DVSSigWord :=
+private def forkSig2 : DVSSigWord :=
   ⟨[false, false, true], [false, true, true], [true, true], [true, true]⟩
 
 /-- When `side = false`, `dvsForkOutput` extracts signer secret `skS = 3` (`[true, true]`). -/
-theorem forkSig_extract_false :
+private theorem forkSig_extract_false :
     primeFields.dvsForkOutput d7 false (1, [true], encDVSSigWord forkSig1)
       (1, [false], encDVSSigWord forkSig2) = [true, true] := by
   dsimp only [PrimeOrderGroupFamily.dvsForkOutput]
@@ -119,7 +121,7 @@ theorem forkSig_extract_false :
 
 /-- When `side = true`, `dvsForkOutput` extracts verifier secret `skV = 5`
 (`101` in LSB binary). -/
-theorem forkSig_extract_true :
+private theorem forkSig_extract_true :
     primeFields.dvsForkOutput d7 true (1, [true], encDVSSigWord forkSig1)
       (1, [false], encDVSSigWord forkSig2) = [true, false, true] := by
   dsimp only [PrimeOrderGroupFamily.dvsForkOutput]
