@@ -46,8 +46,8 @@ attains `2^n - 1` with `L = ⊤`, now using images of sets under the letters ins
   of whose states are reachable (`M.toNFA.reverse.toDFA` in Mathlib) gives a DFA for `L(M)ᴿ`
   whose reachable part has exactly `stateComplexity L(M)ᴿ` states, i.e. is minimal.
 * `DFA.stateComplexity_accepts_reverse_le`, `Language.stateComplexity_reverse_le`: the reversal
-  of a language accepted by a complete DFA with `n` states, or of state complexity `n`, has state
-  complexity at most `2^n` [Yu1997, §5.1.2, p. 102].
+  of a language accepted by a complete DFA with `n` states, or of state complexity at most `n`,
+  has state complexity at most `2^n` [Yu1997, §5.1.2, p. 102].
 * `Language.exists_stateComplexity_reverse_eq`: over three distinct letters, for every `n ≥ 2`
   some language of state complexity `n` has a reversal of state complexity `2^n`.
 * `NFA.stateComplexity_accepts_le`, `Language.exists_nfa_stateComplexity_eq`: the subset
