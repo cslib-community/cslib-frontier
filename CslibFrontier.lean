@@ -7144,6 +7144,7 @@ public import CslibFrontier.Crypto.Protocols.HashChainAuth
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.DeleteLast
 public import CslibFrontier.Computability.Distributed.RingElection.Anonymous.Waves
 public import CslibFrontier.GameTheory.Mechanism.Taxation
+public import CslibFrontier.Crypto.Computational.KurosawaDesmedt.Concrete
 public import CslibFrontier.Crypto.Primitives.Garbling.CircuitInvertersPPT
 public import CslibFrontier.Computability.CostedIR.Turing
 public import CslibFrontier.Languages.Probabilistic.QueriesWith
