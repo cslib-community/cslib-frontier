@@ -22,7 +22,7 @@ theorem count_spec :
     (ComputableInPolySpace.of_polyTime (ComputableInPolyTime.const 0))
     (ComputableInPolySpace.of_polyTime (by fun_prop))
     (fun _ k a => a = k) (fun _ => rfl) (fun _ _ _ _ h => congrArg (· + 1) h)
-    ComputableInPolyTime.id'.tidy.polyBounded_length
+    ComputableInPolyTime.id'.polyBounded_length
   intro n k a hk ha
   rw [ha]
   exact length_encNat_mono hk
@@ -31,7 +31,7 @@ theorem count_spec :
 def copyFlag (p : ℕ × Bool) : Bool := p.1.fold (fun _ _ _ => p.2) false
 
 theorem copyFlag_computable :
-    ComputableInPolySpace copyFlag (encPair encNat encBool) encBool := by
+    ComputableInPolySpace copyFlag (encProd encNat encBool) encBool := by
   apply ComputableInPolySpace.natFold
     (step := fun p _ _ => p.2) (ComputableInPolyTime.fst encNat encBool)
     (ComputableInPolySpace.of_polyTime (ComputableInPolyTime.const false))

@@ -4,10 +4,14 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Christian Reitwiessner
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Circuit.Boolean.DenseRestrictionPredictor
-import Mathlib.Tactic
 
 /-! Lemma 6.2 of submission 865 on a one-row instance. -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.CircuitDenseRestrictionPredictor
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.Communication
@@ -27,8 +31,10 @@ private noncomputable def cellProtocol :
 private theorem cellProtocol_solves :
     cellProtocol.Solves (composeKW g₁) Set.univ Set.univ := by
   intro A _ B _
-  have hA : A = fun _ _ => A 0 0 := funext fun i => funext fun j => by fin_cases i; fin_cases j; rfl
-  have hB : B = fun _ _ => B 0 0 := funext fun i => funext fun j => by fin_cases i; fin_cases j; rfl
+  have hA : A = fun _ _ => A 0 0 := funext fun i => funext fun j => by
+    rw [Fin.eq_zero i, Fin.eq_zero j]
+  have hB : B = fun _ _ => B 0 0 := funext fun i => funext fun j => by
+    rw [Fin.eq_zero i, Fin.eq_zero j]
   rw [hA, hB]
   cases A 0 0 <;> cases B 0 0 <;> simp [cellProtocol, composeKW, g₁]
 

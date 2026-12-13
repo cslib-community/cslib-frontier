@@ -7,18 +7,17 @@ Authors: OpenAI
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Driver
-public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Spec
-import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Initialization
+public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Program
+import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Driver
+import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Native
+import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Agreement
 import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.GuardPolyTime
-import CslibFrontier.Computability.PolyTime.CSP.Vars
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Algorithms.Lean.EdgeCSP.Solver.Rows
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.OptionMatch
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Bool
 
 /-!
 # Native polynomial-time complete optimization
@@ -34,24 +33,32 @@ public section
 namespace Cslib.Complexity.CSP.EdgeSolver.Program
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM
+open scoped Cslib.Complexity.CSP.EdgeAugmenting Cslib.Complexity.CSP.EdgeForest
 
-/-- Current original occurrence bits are framed, followed by the stopped flag. -/
-abbrev encOptimizeState := encPair (encList encBool) encBool
+private theorem initial_buffer (F : CSP Table ℕ) (h : checkModel F = true) :
+    (incidenceList F).map (initial F) = (initialRows F).flatten :=
+  Solver.materialize_labels F (initialRows F) (by simp [initialRows])
+    (fun i => (initialRows_spec F h i).2)
+
+private theorem computableInPolyTime_initialBuffer : ComputableInPolyTime
+    (fun F : CSP Table ℕ => (initialRows F).flatten) (encCSP encTable encNat)
+    (encList encBool) := by
+  have hr := encTable_rows_deg.computableInPolyTime
+  have hm : ComputableInPolyTime initialRows (encCSP encTable encNat)
+      (encList (encList encBool)) := by
+    unfold initialRows
+    fun_prop
+  simpa only [List.flatten_eq_flatMap] using
+    ComputableInPolyTime.flatMapWithInput hm (ComputableInPolyTime.snd _ _)
 
 private def checkedStep (F : CSP Table ℕ) (state : OptimizeState) : OptimizeState :=
-  if state.2 then state else
-    (safeImprove ⟨F, state.1⟩).elim (state.1, true) fun bits => (bits, false)
+  if state.stopped then state else
+    (safeImprove ⟨F, state.labels⟩).elim ⟨state.labels, true⟩ fun bits => ⟨bits, false⟩
 
 private theorem poly_checkedStep : ComputableInPolyTime
     (fun p : CSP Table ℕ × OptimizeState => checkedStep p.1 p.2)
-    (encPair (encCSP encTable encNat) encOptimizeState) encOptimizeState := by
-  unfold checkedStep
-  have hm := EdgeForest.encInput_mk_deg.computableInPolyTime
-  have hi := computableInPolyTime_safeImprove.comp
-    (show ComputableInPolyTime
-      (fun p : CSP Table ℕ × OptimizeState => EdgeForest.Input.mk p.1 p.2.1)
-      (encPair (encCSP encTable encNat) encOptimizeState) EdgeForest.encInput from by fun_prop)
-  fun_prop
+    (encProd (encCSP encTable encNat) encOptimizeState) encOptimizeState := by
+  fun_prop [checkedStep]
 
 private theorem checkedStep_growth (F : CSP Table ℕ) (state : OptimizeState) :
     (encOptimizeState (checkedStep F state)).length ≤ (encOptimizeState state).length +
@@ -62,21 +69,15 @@ private theorem checkedStep_growth (F : CSP Table ℕ) (state : OptimizeState) :
   | false =>
     cases hi : safeImprove ⟨F, bits⟩ with
     | none =>
-      simp [checkedStep, hi, encOptimizeState, encBool_apply]
+      simp [checkedStep, hi, encOptimizeState_apply, encOptimizeStateFields, encBool_apply]
     | some out =>
       have hw := safeImprove_width ⟨F, bits⟩ hi
-      have ho : (CSP.occurrences F).length = (incidenceList F).length := by
-        simp [occurrences_eq_map_incidenceList]
-      simp only [checkedStep, Bool.false_eq_true, ↓reduceIte, hi, Option.elim_some]
-      simp only [encOptimizeState, length_encPair]
-      have hlen : (encList encBool out).length = 3 * out.length := by
-        simp [length_encList, encBool_apply, Nat.mul_comm]
-      simp only [hlen, encBool_apply, List.length_cons, List.length_nil]
-      dsimp only at hw
-      omega
+      enc_len [checkedStep, Bool.false_eq_true, ↓reduceIte, hi, Option.elim_some,
+        encOptimizeState_apply, encOptimizeStateFields, length_encList_encBool,
+        occurrences_eq_map_incidenceList, List.length_map] at hw ⊢
 
 private def ValidState (F : CSP Table ℕ) (state : OptimizeState) : Prop :=
-  ∃ f : OccurrenceLabeling F Bool, ValidLabeling Table.sem f ∧ state.1 = buffer f
+  ∃ f : OccurrenceLabeling F Bool, ValidLabeling Table.sem f ∧ state.labels = buffer f
 
 private theorem checkedStep_eq (F : CSP Table ℕ) (state : OptimizeState)
     (hF : EdgeInstance F) (hM : EdgeInstance.EvenConstraints Table.sem F)
@@ -103,14 +104,10 @@ private theorem optimizeStep_valid (F : CSP Table ℕ) (state : OptimizeState)
   | true => exact ⟨f, hf, rfl⟩
   | false =>
     have hs := Solver.improve_spec (F.contractionMeasure + 1) F f (by omega) hF hf hM
+    simp only [optimizeStep, Bool.false_eq_true, ↓reduceIte, improve_eq_source F f hF hf hM]
     cases he : Solver.improve (F.contractionMeasure + 1) F f with
-    | none =>
-      exact ⟨f, hf, by simp only [optimizeStep, Bool.false_eq_true, ↓reduceIte,
-        improve_eq_source F f hF hf hM, he, Option.map_none]⟩
-    | some g =>
-      rw [he] at hs
-      exact ⟨g, hs.1, by simp only [optimizeStep, Bool.false_eq_true, ↓reduceIte,
-        improve_eq_source F f hF hf hM, he, Option.map_some]⟩
+    | none => exact ⟨f, hf, rfl⟩
+    | some g => exact ⟨g, (he ▸ hs).1, rfl⟩
 
 private theorem checked_iterate_eq (F : CSP Table ℕ) (state : OptimizeState)
     (hF : EdgeInstance F) (hM : EdgeInstance.EvenConstraints Table.sem F)
@@ -130,7 +127,7 @@ private theorem checked_iterate_eq (F : CSP Table ℕ) (state : OptimizeState)
 /-- The complete optimizer is ordinary native polynomial-time in the full framed original
 input, including every raw malformed explicit table and every binary label bit. -/
 theorem computableInPolyTime_optimize : ComputableInPolyTime optimize
-    (encCSP encTable encNat) (encOption (encList encBool)) := by
+    (encCSP encTable encNat) (encSilentOption (encList encBool)) := by
   have hv := computableInPolyTime_vars encTable encNat
   have huniq : ComputableInPolyTime (fun F : CSP Table ℕ => F.vars.eraseDups)
       (encCSP encTable encNat) (encList encNat) := by
@@ -141,7 +138,7 @@ theorem computableInPolyTime_optimize : ComputableInPolyTime optimize
       (fun F : CSP Table ℕ => F.vars.eraseDups.length + 1) (encCSP encTable encNat) encUnary := by
     fun_prop
   have hinit : ComputableInPolyTime
-      (fun F : CSP Table ℕ => ((initialRows F).flatten, false))
+      (fun F : CSP Table ℕ => (⟨(initialRows F).flatten, false⟩ : OptimizeState))
       (encCSP encTable encNat) encOptimizeState := by
     have hi := computableInPolyTime_initialBuffer
     fun_prop
@@ -152,28 +149,23 @@ theorem computableInPolyTime_optimize : ComputableInPolyTime optimize
     fun_prop
   have hloop : ComputableInPolyTime
       (fun F : CSP Table ℕ => (checkedStep F)^[F.vars.eraseDups.length + 1]
-        ((initialRows F).flatten, false)) (encCSP encTable encNat) encOptimizeState := by
-    apply ComputableInPolyTime.of_tidy
-    apply ComputableTidilyInPolyTime.iterateWithInput_of_bounded_growth hcount.tidy hinit.tidy
-      poly_checkedStep.tidy
+        ⟨(initialRows F).flatten, false⟩) (encCSP encTable encNat) encOptimizeState := by
+    apply ComputableInPolyTime.iterateWithInput_of_bounded_growth hcount hinit
+      poly_checkedStep
     refine ⟨?_, checkedStep_growth⟩
     simpa only [encUnary_apply, List.length_replicate] using hg.polyBounded_length
   have hguard := computableInPolyTime_checkModel
   have hresult := hguard.ite'
-    ((ComputableInPolyTime.optionSome (encList encBool)).comp hloop.fst')
+    ((ComputableInPolyTime.optionSome (encList encBool)).comp
+      (encOptimizeState_labels_polyTime hloop))
     (ComputableInPolyTime.const none)
   apply hresult.of_enc_eq
   intro F
   by_cases hm : checkModel F = true
-  · have model := checkModel_sound F hm
-    have hi := initial_buffer F hm
-    have he := checked_iterate_eq F (buffer (initial F), false) model.1 model.2
-      ⟨initial F, initial_valid F hm, rfl⟩ (F.vars.eraseDups.length + 1)
-    simp only [optimize, hm, ↓reduceIte, Function.comp_def]
-    rw [← hi, he]
+  · obtain ⟨hF, hM⟩ := checkModel_sound F hm
+    simp only [optimize, hm, ↓reduceIte, Function.comp_def, ← initial_buffer F hm,
+      checked_iterate_eq F ⟨buffer (initial F), false⟩ hF hM ⟨initial F, initial_valid F hm, rfl⟩]
   · simp [optimize, hm]
-
-attribute [local fun_prop] EdgeAugmenting.poly_inconsistentWith
 
 /-- The native decision routine supplies every model check internally and charges the full
 complete framed CSP, with no input-validity premise in the runtime certificate. -/
@@ -181,15 +173,8 @@ theorem computableInPolyTime_decideSAT : ComputableInPolyTime decideSAT
     (encCSP encTable encNat) encBool := by
   have ho := computableInPolyTime_optimize
   have hv := computableInPolyTime_vars encTable encNat
-  have hbody : ComputableInPolyTime
-      (fun p : CSP Table ℕ × List Bool => !p.1.vars.any (EdgeAugmenting.inconsistent p.1 p.2))
-      (encPair (encCSP encTable encNat) (encList encBool)) encBool := by fun_prop
-  have h := ComputableInPolyTime.optionElimWithInput
-    (body := fun F bits => !F.vars.any (EdgeAugmenting.inconsistent F bits))
-    ho (ComputableInPolyTime.const false) hbody
-  apply h.of_enc_eq
-  intro F
   unfold decideSAT
-  cases optimize F <;> rfl
+  option_match_to_elim
+  fun_prop
 
 end Cslib.Complexity.CSP.EdgeSolver.Program

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Layered
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Encoded sizes of layered Boolean circuits
@@ -39,21 +40,24 @@ open Turing.MultiTapeTM
 /-- Exact node length: tags and framing cost ten bits; the first binary reference is framed. -/
 theorem length_encNode (node : Node) :
     (encNode node).length =
-      10 + 2 * (encNat node.code.2.1).length + (encNat node.code.2.2).length := by
-  change (encPair (encPair encBool encBool) (encPair encNat encNat) node.code).length = _
-  simp only [length_encPair, encBool_apply, List.length_singleton]
-  omega
+      let (_, first, second) := node.code
+      10 + 2 * (encNat first).length + (encNat second).length := by
+  change (encProd (encProd encBool encBool) (encProd encNat encNat) node.code).length = _
+  rcases node.code with ⟨⟨_, _⟩, first, second⟩
+  enc_len [List.length_singleton]
 
 /-- Valid references have logarithmic binary encodings; the bound also covers constants. -/
 theorem length_encNode_le {node : Node} {width : ℕ} (h : node.Valid width) :
     (encNode node).length ≤ 10 + 3 * (Nat.log2 width + 1) := by
-  have hfirst : node.code.2.1 ≤ width := by
-    cases node <;> simp only [Node.Valid, Node.code] at h ⊢ <;> omega
-  have hsecond : node.code.2.2 ≤ width := by
-    cases node <;> simp only [Node.Valid, Node.code] at h ⊢ <;> omega
+  rw [length_encNode]
+  rcases hcode : node.code with ⟨_, first, second⟩
+  have hfirst : first ≤ width := by
+    cases node <;> simp only [Node.Valid, Node.code, Prod.mk.injEq] at h hcode <;> omega
+  have hsecond : second ≤ width := by
+    cases node <;> simp only [Node.Valid, Node.code, Prod.mk.injEq] at h hcode <;> omega
   have hleft := length_encNat_le_log2 hfirst
   have hright := length_encNat_le_log2 hsecond
-  rw [length_encNode]
+  dsimp only
   omega
 
 /-- A well-formed schedule of bounded width has bounded complete encoding, including every
@@ -81,7 +85,7 @@ theorem WellFormed.length_encList_le {inputCount width : ℕ} {layers : List (Li
         _ ≤ layer.length * (2 * (10 + 3 * (Nat.log2 width + 1)) + 1) := hhead
         _ ≤ width * (2 * (10 + 3 * (Nat.log2 width + 1)) + 1) := by gcongr
         _ = _ := by ring
-    simp only [encList_cons, List.length_append, length_frame, List.length_cons]
+    simp only [encList_cons, List.length_append, length_delimit, List.length_cons]
     nlinarith
 
 end Cslib.Circuits.Boolean.Layered

@@ -1,0 +1,166 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger, Erik Demaine. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger, Erik Demaine
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Computational.CBCMAC
+public import CslibFrontier.Crypto.Primitives.UHF.PrefixFreePRF
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.Negligible
+
+/-!
+# Computational universal hashing from CBC-MAC
+
+This proves the CBC-MAC case of [BonehShoup2023], v0.6, Corollary 7.5 (printed p. 260).
+The collision game includes the empty word. The prefix-free wrapper appends one block before
+querying the CBC oracle, so its queries are in the nonempty CBC domain. Composing the batch
+wrapper with the CBC-to-PRF reduction gives an explicit distinguisher and a birthday bound.
+The single-pair bound applies it to a two-message batch. The cascade case is in
+`CslibFrontier/Crypto/Primitives/UHF/Cascade.lean`.
+
+## Main definitions
+
+* `Cslib.Crypto.UHF.cbcMacMultiQueryReduction`: the composed base-PRF distinguisher.
+
+## Main results
+
+* `Cslib.Crypto.PseudorandomFunction.isMultiQueryUHF_cbcMac`: asymptotic multi-query UHF security.
+* `Cslib.Crypto.PseudorandomFunction.isComputationalUHF_cbcMac`: asymptotic single-pair security.
+* `Cslib.Crypto.UHF.isOraclePPT_cbcMacMultiQueryReduction`: strict oracle PPT for the composition.
+* `Cslib.Crypto.UHF.succProbability_multiQueryGame_cbcMac_le`: the concrete CBC comparison,
+  using the library's Theorem 6.3 error term and the exact pair count from Theorem 7.4.
+* `Cslib.Crypto.UHF.succProbability_collisionGame_cbcMac_le`: the two-message specialization.
+-/
+
+public section
+
+namespace Cslib.Crypto
+
+open Probability Turing.MultiTapeTM
+open Cslib.Crypto.PRF (boundedBlockWordValid nonemptyBlockWordValid
+  boundedBlockWordValid_spec computableInPolyTime_boundedBlockWordValid)
+open scoped NNReal
+
+namespace UHF
+
+/-- Compose the prefix-free batch collision wrapper with the base-PRF reduction for CBC-MAC
+on the domain with one extra block. -/
+@[expose]
+def cbcMacMultiQueryReduction (ℓ Q : ℕ → ℕ)
+    (guessBatch : ℕ × ℕ → ProbComp (List (List Bool))) : OracleDistinguisher :=
+  cbcMacToPrfDistinguisher (fun n => ℓ n + 1)
+    (prefixFreeBatchReduction id id Q (boundedBlockWordValid id ℓ) guessBatch)
+
+/-- The composed CBC-MAC distinguisher is strict oracle PPT whenever the guesser is strict
+PPT and the block and query caps are polynomial-time computable in unary. -/
+theorem isOraclePPT_cbcMacMultiQueryReduction {ℓ Q : ℕ → ℕ}
+    {guessBatch : ℕ × ℕ → ProbComp (List (List Bool))}
+    (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
+    (hQ : ComputableInPolyTime Q encUnary encUnary)
+    (hGuess : IsPPTOn (encProd encUnary encUnary) (encList encBits) guessBatch) :
+    IsOraclePPT encBool (cbcMacMultiQueryReduction ℓ Q guessBatch) :=
+  isOraclePPT_cbcMacToPrfDistinguisher (hℓ.unary_add' (ComputableInPolyTime.const 1))
+    (isOraclePPT_prefixFreeBatchReduction ComputableInPolyTime.id' ComputableInPolyTime.id'
+      hQ (computableInPolyTime_boundedBlockWordValid ComputableInPolyTime.id' hℓ) hGuess)
+
+/-- The concrete CBC-MAC bound from [BonehShoup2023], v0.6, Corollary 7.5 (printed p. 260).
+The CBC term is `Q² * (ℓ + 1)² / (2 * 2^n)` as in (7.10). For the reply collisions,
+the bound uses the exact pair count `Q.choose 2` from (7.9). At parameter zero the only valid
+word is empty. If the query cap exceeds the block alphabet at positive width,
+the CBC term already bounds the probability by one. -/
+theorem succProbability_multiQueryGame_cbcMac_le
+    {family : List Bool → List Bool → List Bool}
+    (hlen : ∀ key query : List Bool, query.length = key.length →
+      (family key query).length = key.length)
+    (ℓ Q : ℕ → ℕ) (guessBatch : ℕ × ℕ → ProbComp (List (List Bool))) {n : ℕ}
+    (hBudget : ∀ guesses ∈ (ProbComp.eval (guessBatch (n, n))).support, guesses.length ≤ Q n) :
+    Game.succProbability (multiQueryGame pure (fun _ d => boundedBlockWordValid id ℓ d)
+      (fun _ d (key : BitString d) => cbcMacFamily family (List.ofFn key)) guessBatch n) ≤
+    Game.advantage
+      (ProbComp.eval (prfRealGame id family (cbcMacMultiQueryReduction ℓ Q guessBatch) n))
+      (ProbComp.eval (prfIdealGame id id (cbcMacMultiQueryReduction ℓ Q guessBatch) n)) +
+      (Q n : ℝ≥0) ^ 2 * (ℓ n + 1 : ℝ≥0) ^ 2 / (2 * 2 ^ n) + (Q n).choose 2 / (2 : ℝ≥0) ^ n := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · rw [multiQueryGame_eq_pure_false_of_zero_width
+      (valid := fun _ d => boundedBlockWordValid id ℓ d)
+      (fun _ hw => (boundedBlockWordValid_spec.mp hw).1)]
+    simp [Game.succProbability]
+  by_cases hSmallAlphabet : 2 ^ n < Q n
+  · have hNat : 2 ^ n ≤ Q n * (ℓ n + 1) :=
+      hSmallAlphabet.le.trans (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
+    have hSize : (2 : ℝ≥0) ^ n ≤ (Q n : ℝ≥0) * (ℓ n + 1 : ℝ≥0) := by exact_mod_cast hNat
+    have hTwo : (2 : ℝ≥0) ≤ 2 ^ n := le_self_pow₀ one_le_two hn.ne'
+    have hCBC : (1 : ℝ≥0) ≤ (Q n : ℝ≥0) ^ 2 * (ℓ n + 1 : ℝ≥0) ^ 2 / (2 * 2 ^ n) := by
+      rw [le_div_iff₀ (by positivity), one_mul, ← mul_pow, pow_two]
+      exact mul_le_mul (hTwo.trans hSize) hSize (by positivity) (by positivity)
+    refine (Game.succProbability_le_one _).trans (hCBC.trans ?_)
+    exact (le_add_of_nonneg_left zero_le).trans (le_add_of_nonneg_right zero_le)
+  let batch := prefixFreeBatchReduction id id Q (boundedBlockWordValid id ℓ) guessBatch
+  have hBatch := succProbability_multiQueryGame_le_prefixFreeBatchReduction
+    (width := id) (outLen := id) (oracleValid := nonemptyBlockWordValid id (fun k => ℓ k + 1))
+    (cbcMacFamily family) guessBatch n hBudget (Nat.le_of_not_gt hSmallAlphabet)
+    (PRF.nonemptyBlockWordValid_append (width := id) hn)
+    (fun hk hl hr _ heq => by
+      subst n
+      exact cbcMacFamily_append_congr family
+        (boundedBlockWordValid_spec.mp hl).1 (boundedBlockWordValid_spec.mp hr).1 heq)
+  have hCBC := advantage_cbcMac_le hlen (fun k => ℓ k + 1) batch
+    (isQueryBounded_prefixFreeBatchReduction id id Q (boundedBlockWordValid id ℓ) guessBatch n [])
+    (isPrefixFreeOn_prefixFreeBatchReduction guessBatch n n
+      (fun _ hw => (boundedBlockWordValid_spec.mp hw).1))
+  refine hBatch.trans (add_le_add ?_ le_rfl)
+  simpa only [cbcMacMultiQueryReduction, batch, Nat.cast_add, Nat.cast_one] using hCBC
+
+/-- The single-pair CBC-MAC bound from [BonehShoup2023], v0.6, Corollary 7.5 (printed p. 260).
+The collision guess is presented to the multi-query reduction as a batch with `Q = 2`. -/
+theorem succProbability_collisionGame_cbcMac_le
+    {family : List Bool → List Bool → List Bool}
+    (hlen : ∀ key query : List Bool, query.length = key.length →
+      (family key query).length = key.length)
+    (ℓ : ℕ → ℕ) (guess : ℕ × ℕ → ProbComp (CollisionGuess (List Bool))) (n : ℕ) :
+    let reduction := cbcMacMultiQueryReduction ℓ (fun _ => 2)
+      (fun p => collisionPairToBatch (guess p))
+    Game.succProbability (collisionGame pure (fun _ d => boundedBlockWordValid id ℓ d)
+      (fun _ d (key : BitString d) => cbcMacFamily family (List.ofFn key)) guess n) ≤
+    Game.advantage
+      (ProbComp.eval (prfRealGame id family reduction n))
+      (ProbComp.eval (prfIdealGame id id reduction n)) +
+      (2 : ℝ≥0) ^ 2 * (ℓ n + 1 : ℝ≥0) ^ 2 / (2 * 2 ^ n) + 1 / (2 : ℝ≥0) ^ n := by
+  simpa only [multiQueryGame_collisionPairToBatch, Nat.choose_self,
+    Nat.cast_one, Nat.cast_ofNat] using
+    succProbability_multiQueryGame_cbcMac_le hlen ℓ (fun _ => 2)
+      (fun p => collisionPairToBatch (guess p)) (n := n)
+      (fun _ hm => (length_of_mem_support_collisionPairToBatch hm).le)
+
+end UHF
+
+/-- The CBC-MAC case of [BonehShoup2023], v0.6, Corollary 7.5 (printed p. 260), for batches.
+CBC-MAC on zero to `ℓ n` whole blocks is a multi-query UHF under a length-preserving secure
+PRF. The word model uses uniform `n`-bit keys and a unary polynomial-time block cap. -/
+theorem PseudorandomFunction.isMultiQueryUHF_cbcMac
+    {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunction family)
+    {ℓ : ℕ → ℕ} (hℓ : ComputableInPolyTime ℓ encUnary encUnary) :
+    UHF.IsMultiQueryUHF encUnary encBits pure (fun _ d => boundedBlockWordValid id ℓ d)
+      (fun _ d (key : BitString d) => cbcMacFamily family (List.ofFn key)) := by
+  apply Game.Indistinguishable.of_negligible_succProbability
+  intro guessBatch hGuess
+  obtain ⟨Q, hQ, hBudget⟩ := UHF.exists_computableInPolyTime_batchQueryCap hGuess
+  have hBase := hF.secure _ (UHF.isOraclePPT_cbcMacMultiQueryReduction hℓ hQ hGuess)
+  negligible using fun n =>
+    UHF.succProbability_multiQueryGame_cbcMac_le hF.length_eq ℓ Q guessBatch (hBudget n)
+
+/-- The CBC-MAC case of [BonehShoup2023], v0.6, Corollary 7.5 (printed p. 260), for
+single-pair adversaries. A secure length-preserving PRF gives a computational UHF on zero to
+`ℓ n` whole blocks, with uniform `n`-bit keys and a unary polynomial-time block cap. -/
+theorem PseudorandomFunction.isComputationalUHF_cbcMac
+    {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunction family)
+    {ℓ : ℕ → ℕ} (hℓ : ComputableInPolyTime ℓ encUnary encUnary) :
+    UHF.IsComputationalUHF encUnary encBits pure (fun _ d => boundedBlockWordValid id ℓ d)
+      (fun _ d (key : BitString d) => cbcMacFamily family (List.ofFn key)) :=
+  (hF.isMultiQueryUHF_cbcMac hℓ).isComputationalUHF
+
+end Cslib.Crypto

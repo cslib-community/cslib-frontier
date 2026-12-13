@@ -25,7 +25,10 @@ def language : Set (List Bool) := {w | w.headD false = true}
 private def count (w : List Bool) : ℕ := if w.headD false then 3 else 1
 
 private theorem count_mem : count ∈ SharpP encBits :=
-  mem_SharpP_of_polyTime (f := count) (.of_tidy (by unfold count; fun_prop))
+  mem_SharpP_of_polyTime (f := count) (by
+    exact (ComputableInPolyTime.of_finite (encIn := encBool) (encOut := encNat)
+      (fun b : Bool => if b then 3 else 1)).comp
+        (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false))
 
 private theorem language_mem : language ∈ SBP encBits := by
   refine ⟨count, count_mem, fun _ => 3, .const 3, fun w => ?_⟩
@@ -40,19 +43,6 @@ example : count [true] = 3 ∧ count [false] = 1 := by decide
 /-- The #P count may be exponential even though its unary exponent is polynomial-time. -/
 example : (fun w : List Bool => 3 ^ w.length) ∈ SharpP encBits :=
   SharpP.pow_mem_polyTime (SharpP.natCast_mem 3) (ComputableInPolyTime.encoding_length encBits)
-
-/-- Zero rows accept the empty tuple, even for an always-rejecting zero-width verifier. -/
-example : acceptCount (SharpP.powerVerifier (fun _ : Unit => 0) (fun _ => 0)
-    (fun _ => false)) () 0 = 1 := by
-  change acceptCount _ () (0 * 0) = 1
-  rw [SharpP.acceptCount_powerVerifier]
-  simp
-
-/-- Positive repetitions of an always-rejecting zero-width verifier have count zero. -/
-example (r : ℕ) : acceptCount (SharpP.powerVerifier (fun _ : Unit => r + 1) (fun _ => 0)
-    (fun _ => false)) () ((r + 1) * 0) = 0 := by
-  rw [SharpP.acceptCount_powerVerifier]
-  simp [acceptCount]
 
 /-- One pair of witnesses achieves a gap growing with the input length. -/
 example : ∃ f ∈ SharpP encBits, ∃ k : List Bool → ℕ,

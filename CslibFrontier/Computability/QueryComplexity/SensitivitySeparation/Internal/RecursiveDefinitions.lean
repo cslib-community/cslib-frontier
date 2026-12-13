@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveProfiles
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Tournament
-public import Mathlib.Data.Fintype.Prod
 
 /-!
 # Superquadratic sensitivity separation: recursive definitions
@@ -31,6 +30,7 @@ row `i` satisfies the target predicate and that, for each out-neighbour `j` of `
 
 ## Main results
 
+* `recursiveChild_apply`: evaluating `recursiveChild x j c` at `a` gives `x ((j, c), a)`.
 * `recursiveFamily_eq_true_iff`: a next-level predicate accepts iff some row clause holds.
 * `recursiveFamily_nested`: the construction preserves nested families.
 * `recursiveFamily_zero`: if `0 < r` and every child predicate rejects the all-false input, so does
@@ -44,7 +44,7 @@ row `i` satisfies the target predicate and that, for each out-neighbour `j` of `
   [Schlesinger2026Sensitivity] at revision add0aca8ee0d71e68969f2cb45cf91554a50f787.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.QueryComplexity.SensitivitySeparation
 
@@ -57,17 +57,23 @@ def recursiveChild {k r : ℕ} {I : Type}
     (x : ((Fin k × Fin r) × I) → Bool) (j : Fin k) (c : Fin r) : I → Bool :=
   fun a => x ((j, c), a)
 
+/-- Coordinatewise evaluation of `recursiveChild`. -/
+@[simp] theorem recursiveChild_apply {k r : ℕ} {I : Type}
+    (x : ((Fin k × Fin r) × I) → Bool) (j : Fin k) (c : Fin r) (a : I) :
+    recursiveChild x j c a = x ((j, c), a) := by
+  rfl
+
 /-- The reversed gate index among all indices except the final target index. -/
 def gateIndex {h : ℕ} (q : Fin h) : Fin (h + 1) := (Fin.rev q).castSucc
 
 /-- Every gate index lies strictly below the target index `Fin.last h`. -/
-theorem gateIndex_lt_last {h : ℕ} (q : Fin h) : gateIndex q < Fin.last h :=
-  Fin.castSucc_lt_last _
+theorem gateIndex_lt_last {h : ℕ} (q : Fin h) : gateIndex q < Fin.last h := by
+  exact Fin.castSucc_lt_last _
 
 /-- `gateIndex` is antitone: `q ≤ q'` implies `gateIndex q' ≤ gateIndex q`. -/
 private theorem gateIndex_antitone {h : ℕ} {q q' : Fin h} (hqq : q ≤ q') :
-    gateIndex q' ≤ gateIndex q := by
-  exact Fin.rev_le_rev.mpr hqq
+    gateIndex q' ≤ gateIndex q :=
+  Fin.rev_le_rev.mpr hqq
 
 /-- `gateIndex` is strictly antitone: `q < q'` implies `gateIndex q' < gateIndex q`. -/
 theorem gateIndex_strictAnti {h : ℕ} {q q' : Fin h} (hqq : q < q') :
@@ -88,7 +94,6 @@ def recursiveFamily {k r h : ℕ} {I : Type} (T : Tournament k)
     (q : Fin h) (x : ((Fin k × Fin r) × I) → Bool) : Bool :=
   decide (∃ i, rowClause T label F q x i = true)
 
-open scoped Classical in
 /-- The clause of row `i` at index `q` holds iff `F (Fin.last h)` accepts every child `(i, c)` and
 `F (gateIndex q)` rejects the child `(j, label i j)` for every out-neighbour `j` of `i`. -/
 theorem rowClause_eq_true_iff {k r h : ℕ} {I : Type} (T : Tournament k)
@@ -97,6 +102,7 @@ theorem rowClause_eq_true_iff {k r h : ℕ} {I : Type} (T : Tournament k)
     rowClause T label F q x i = true ↔
       (∀ c, F (Fin.last h) (recursiveChild x i c) = true) ∧
       ∀ j, T.Adj i j → F (gateIndex q) (recursiveChild x j (label i j)) = false := by
+  classical
   simp only [rowClause, decide_eq_true_eq]
 
 /-- The next-level predicate at index `q` accepts `x` iff some row clause holds at `x`. -/
@@ -142,13 +148,10 @@ theorem recursiveFamily_zero {k r h : ℕ} {I : Type} (T : Tournament k)
     recursiveFamily T label F q (fun _ => false) = false := by
   rw [recursiveFamily_eq_false_iff]
   intro i
-  cases hi : rowClause T label F q (fun _ => false) i
-  · rfl
-  · have ht := ((rowClause_eq_true_iff T label F q (fun _ => false) i).mp hi).1
-      (⟨0, hr⟩ : Fin r)
-    have hz := hzero (Fin.last h)
-    change F (Fin.last h) (fun _ => false) = true at ht
-    simp [hz] at ht
+  by_contra hne
+  have ht := ((rowClause_eq_true_iff T label F q (fun _ => false) i).mp
+    (Bool.eq_true_of_not_eq_false hne)).1 ⟨0, hr⟩
+  exact Bool.false_ne_true ((hzero (Fin.last h)).symm.trans ht)
 
 end Internal
 

@@ -7,14 +7,16 @@ Authors: OpenAI, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Basic
+public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Defs
+import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Basic
 
 /-!
 # Superquadratic sensitivity separation: reindex
 
 Transport `reindex e f` of a Boolean function `f` along an equivalence `e : I ≃ J` of coordinate
-types. Global sensitivity and pointwise block sensitivity are invariant under reindexing, which
-allows functions on structured coordinate types to be moved onto an ordinary finite Boolean cube.
+types. Pointwise and global sensitivity and pointwise block sensitivity are invariant under
+reindexing, which allows functions on structured coordinate types to be moved onto an ordinary
+finite Boolean cube.
 
 ## Main definitions
 
@@ -22,6 +24,9 @@ allows functions on structured coordinate types to be moved onto an ordinary fin
 
 ## Main results
 
+* `reindex_apply`: evaluating `reindex e f` pulls back along `e`.
+* `reindex_symm`: reindexing along `e` and then `e.symm` recovers `f`.
+* `sensitivityAt_reindex`: pointwise sensitivity is preserved under reindexing.
 * `sensitivity_reindex`: `sensitivity (reindex e f) = sensitivity f`.
 * `blockSensitivityAt_reindex`: the block sensitivity of `reindex e f` at `x` equals the block
   sensitivity of `f` at `fun i => x (e i)`.
@@ -34,13 +39,9 @@ allows functions on structured coordinate types to be moved onto an ordinary fin
   [Schlesinger2026Sensitivity] at revision add0aca8ee0d71e68969f2cb45cf91554a50f787.
 -/
 
-@[expose] public section
+public section
 
-namespace Cslib.QueryComplexity.SensitivitySeparation
-
-noncomputable section
-
-namespace Internal
+namespace Cslib.QueryComplexity.SensitivitySeparation.Internal
 
 variable {I J : Type}
 
@@ -48,18 +49,22 @@ variable {I J : Type}
 def reindex (e : I ≃ J) (f : (I → Bool) → Bool) : (J → Bool) → Bool :=
   fun x => f (fun i => x (e i))
 
+/-- Evaluating `reindex e f` at `x` evaluates `f` at `fun i => x (e i)`. -/
+@[simp] theorem reindex_apply (e : I ≃ J) (f : (I → Bool) → Bool) (x : J → Bool) :
+    reindex e f x = f (fun i => x (e i)) := by
+  rfl
+
 /-- Reindexing along `e` and then along `e.symm` recovers the original function. -/
-private theorem reindex_symm (e : I ≃ J) (f : (I → Bool) → Bool) :
-    reindex e.symm (reindex e f) = f := by
-  funext x
-  simp [reindex]
+@[simp] theorem reindex_symm (e : I ≃ J) (f : (I → Bool) → Bool) :
+    reindex e.symm (reindex e f) = f :=
+  funext fun _ => by simp [reindex]
 
 section Finite
 variable [Fintype I] [Fintype J]
 
 /-- The sensitivity of `reindex e f` at `x` equals the sensitivity of `f` at the pullback
 `fun i => x (e i)`. -/
-private theorem sensitivityAt_reindex (e : I ≃ J) (f : (I → Bool) → Bool) (x : J → Bool) :
+theorem sensitivityAt_reindex (e : I ≃ J) (f : (I → Bool) → Bool) (x : J → Bool) :
     sensitivityAt (reindex e f) x = sensitivityAt f (fun i => x (e i)) := by
   classical
   have hs : (Finset.univ.filter fun j =>
@@ -68,24 +73,18 @@ private theorem sensitivityAt_reindex (e : I ≃ J) (f : (I → Bool) → Bool) 
         f (BitString.flipOn {i} (fun a => x (e a))) ≠ f (fun a => x (e a))) := by
     ext i
     simp only [Finset.mem_map_equiv, Equiv.symm_symm, Finset.mem_filter,
-      Finset.mem_univ, true_and]
-    change f (fun a => BitString.flipOn {e i} x (e a)) ≠ f (fun a => x (e a)) ↔ _
+      Finset.mem_univ, true_and, reindex_apply]
     rw [BitString.flipOn_reindex_singleton]
   simpa only [sensitivityAt, Finset.card_map] using congrArg Finset.card hs
 
 /-- Reindexing preserves sensitivity: `sensitivity (reindex e f) = sensitivity f`. -/
 theorem sensitivity_reindex (e : I ≃ J) (f : (I → Bool) → Bool) :
     sensitivity (reindex e f) = sensitivity f := by
-  apply Nat.le_antisymm
-  · apply sensitivity_le
-    intro x
-    rw [sensitivityAt_reindex]
+  refine Nat.le_antisymm (sensitivity_le _ fun x => ?_) (sensitivity_le _ fun x => ?_)
+  · rw [sensitivityAt_reindex]
     exact sensitivityAt_le_sensitivity f _
-  · apply sensitivity_le
-    intro x
-    have h := sensitivityAt_le_sensitivity (reindex e f) (fun j => x (e.symm j))
-    rw [sensitivityAt_reindex] at h
-    simpa only [Equiv.symm_apply_apply] using h
+  · have h := sensitivityAt_le_sensitivity (reindex e f) (fun j => x (e.symm j))
+    simpa only [sensitivityAt_reindex, Equiv.symm_apply_apply] using h
 
 /-- The block sensitivity of `f` at the pullback `fun i => x (e i)` is at most the block sensitivity
 of `reindex e f` at `x`. -/
@@ -93,20 +92,16 @@ private theorem blockSensitivityAt_le_reindex (e : I ≃ J) (f : (I → Bool) �
     (x : J → Bool) :
     blockSensitivityAt f (fun i => x (e i)) ≤ blockSensitivityAt (reindex e f) x := by
   classical
-  apply blockSensitivityAt_le
-  intro blocks hd hb
+  refine blockSensitivityAt_le _ _ fun blocks hd hb => ?_
   have h := le_blockSensitivityAt_of_family (reindex e f) x
     (fun B : blocks => B.val.map e.toEmbedding)
-    (fun B => (hb B.val B.property).1.map (f := e.toEmbedding))
-    (by
-      intro A B hAB
-      apply (Finset.disjoint_map e.toEmbedding).mpr
-      exact hd A.val A.property B.val B.property (fun h => hAB (Subtype.ext h)))
-    (by
-      intro B
-      change f (fun i => BitString.flipOn (B.val.map e.toEmbedding) x (e i)) ≠ _
+    (fun B => (hb B.val B.property).1.map)
+    (fun A B hAB => (Finset.disjoint_map e.toEmbedding).mpr
+      (hd A.val A.property B.val B.property fun h => hAB (Subtype.ext h)))
+    fun B => by
+      simp only [reindex_apply]
       rw [BitString.flipOn_reindex]
-      exact (hb B.val B.property).2)
+      exact (hb B.val B.property).2
   simpa only [Fintype.card_coe] using h
 
 /-- The block sensitivity of `reindex e f` at `x` equals the block sensitivity of `f` at the
@@ -114,14 +109,10 @@ pullback `fun i => x (e i)`. -/
 theorem blockSensitivityAt_reindex (e : I ≃ J) (f : (I → Bool) → Bool)
     (x : J → Bool) :
     blockSensitivityAt (reindex e f) x = blockSensitivityAt f (fun i => x (e i)) := by
-  apply Nat.le_antisymm
-  · have h := blockSensitivityAt_le_reindex e.symm (reindex e f) (fun i => x (e i))
-    simpa only [Equiv.apply_symm_apply, reindex_symm] using h
-  · exact blockSensitivityAt_le_reindex e f x
+  refine Nat.le_antisymm ?_ (blockSensitivityAt_le_reindex e f x)
+  have h := blockSensitivityAt_le_reindex e.symm (reindex e f) (fun i => x (e i))
+  simpa only [Equiv.apply_symm_apply, reindex_symm] using h
 
 end Finite
-end Internal
 
-end
-
-end Cslib.QueryComplexity.SensitivitySeparation
+end Cslib.QueryComplexity.SensitivitySeparation.Internal

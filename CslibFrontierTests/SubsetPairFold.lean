@@ -24,9 +24,9 @@ example : pascalTable 0 = [[1]] ∧
 
 -- 2. Boundary cases `n = 0` (`q = 0`, `q = 3`) and `q = 0` (`n = 4, q = 0`): `C_q = 1`.
 example : subsetPairCount 0 0 = 1 ∧ subsetPairCount 0 3 = 1 ∧ subsetPairCount 4 0 = 1 ∧
-    (List.range (subsetPairCount 0 3)).map (unrankSubsetPair 0 3) = [([], [], false)] ∧
+    (List.range (subsetPairCount 0 3)).map (unrankSubsetPair 0 3) = [⟨[], [], false⟩] ∧
     (List.range (subsetPairCount 4 0)).map (unrankSubsetPair 4 0) =
-      [([false, false, false, false], [false, false, false, false], false)] := by decide
+      [⟨[false, false, false, false], [false, false, false, false], false⟩] := by decide
 
 -- 3. `n = 3, q = 2`: `1 + 6 + 12 = 19` valid `(E, U)` pairs, duplicate-free and exhaustive.
 private def boolWords3 : List (List Bool) :=
@@ -36,7 +36,7 @@ private def boolWords3 : List (List Bool) :=
 private def expectedValid3_2 : List DecodedPair :=
   boolWords3.flatMap fun e => if e.count true ≤ 2 then
     (boolWords3.filter fun u => (List.range 3).all fun i => !u.getD i false || e.getD i false).map
-      fun u => (e, u, (e.count true - u.count true) % 2 == 1) else []
+      fun u => ⟨e, u, (e.count true - u.count true) % 2 == 1⟩ else []
 
 example : subsetPairCount 3 0 = 1 ∧ subsetPairCount 3 1 = 7 ∧ subsetPairCount 3 2 = 19 ∧
     expectedValid3_2.length = 19 ∧
@@ -49,8 +49,8 @@ example : subsetPairCount 3 0 = 1 ∧ subsetPairCount 3 1 = 7 ∧ subsetPairCoun
 example : subsetPairCount 3 5 = 27 ∧ Cslib.subsetPairCount 3 5 = 27 ∧
     subsetPairCount 3 2 = Cslib.subsetPairCount 3 2 ∧
     ((List.range (subsetPairCount 3 5)).map (unrankSubsetPair 3 5)).Nodup ∧
-    unrankSubsetPair 3 2 19 = ([false, false, false], [false, false, false], false) ∧
-    unrankSubsetPair 3 2 100 = ([false, false, false], [false, false, false], false) :=
+    unrankSubsetPair 3 2 19 = ⟨[false, false, false], [false, false, false], false⟩ ∧
+    unrankSubsetPair 3 2 100 = ⟨[false, false, false], [false, false, false], false⟩ :=
   ⟨by rw [subsetPairCount_eq]; decide, by decide, subsetPairCount_eq 3 2,
     by decide, by decide, by decide⟩
 
@@ -63,11 +63,12 @@ private def innerCubeCount (e : List Bool) : ℤ :=
   (boolWords3.filter fun x => (List.range 3).all fun i => !e.getD i false || x.getD i false).length
 
 private def mobiusStep3 (p : DecodedPair × ℤ) : ℤ :=
-  let t := innerCubeCount p.1.1 * testPoly3 p.1.2.1
-  if p.1.2.2 then p.2 - t else p.2 + t
+  let t := innerCubeCount p.1.indE * testPoly3 p.1.indU
+  if p.1.negSign then p.2 - t else p.2 + t
 
 example :
-    SubsetPairFold.run (fun p : DecodedPair × ℤ => if p.1.2.2 then p.2 - 1 else p.2 + 1) 3 2 0 = 1 ∧
+    SubsetPairFold.run (fun p : DecodedPair × ℤ => if p.1.negSign then p.2 - 1 else p.2 + 1)
+        3 2 0 = 1 ∧
     (boolWords3.map testPoly3).sum = 40 ∧
     SubsetPairFold.run mobiusStep3 3 2 0 = 40 ∧
     SubsetPairFold.run mobiusStep3 3 1 0 = 16 := by decide
@@ -78,23 +79,23 @@ example : ComputableInPolyTime
     encParams encNat := by unfold encParams; fun_prop
 
 example : ComputableInPolyTime
-    (fun p : (ℕ × ℕ) × ℕ => let d := unrankSubsetPair p.1.1 p.1.2 p.2; d.1.zipWith Bool.xor d.2.1)
-    (encPair encParams encNat) encBits := by
-  have hunr : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => unrankSubsetPair p.1.1 p.1.2 p.2)
-      (encPair encParams encNat) encDecodedPair := by fun_prop
+    (fun p : SubsetPairQuery =>
+      let d := unrankSubsetPair p.dim p.deg p.index; d.indE.zipWith Bool.xor d.indU)
+    encSubsetPairQuery encBits := by
+  have hunr : ComputableInPolyTime
+      (fun p : SubsetPairQuery => unrankSubsetPair p.dim p.deg p.index)
+      encSubsetPairQuery encDecodedPair := by fun_prop
   exact ComputableInPolyTime.bitsZipWithInput Bool.xor
-    ((ComputableInPolyTime.fst encBits (encPair encBits encBool)).comp hunr)
-    ((ComputableInPolyTime.fst encBits encBool).comp
-      ((ComputableInPolyTime.snd encBits (encPair encBits encBool)).comp hunr))
+    (encDecodedPair_indE_polyTime hunr) (encDecodedPair_indU_polyTime hunr)
 
 -- 7. Concrete `SubsetPairFold.computableInO` and polynomial live-workspace instantiation.
 private noncomputable def parityCallbackCert :
-    NativeCertificate (fun p : DecodedPair × Bool => Bool.xor p.1.2.2 p.2)
-      (encPair encDecodedPair encBool) encBool :=
-  NativeCertificate.ofPolyTime (by unfold encDecodedPair; fun_prop)
+    NativeCertificate (fun p : DecodedPair × Bool => Bool.xor p.1.negSign p.2)
+      (encProd encDecodedPair encBool) encBool :=
+  NativeCertificate.ofPolyTime (by fun_prop)
 
 example : ∃ T S, ComputableInO (fun p : ℕ × ℕ =>
-      SubsetPairFold.run (fun x : DecodedPair × Bool => Bool.xor x.1.2.2 x.2) p.1 p.2 false)
+      SubsetPairFold.run (fun x : DecodedPair × Bool => Bool.xor x.1.negSign x.2) p.1 p.2 false)
       encParams encBool T S ∧ PolyBounded (fun p : ℕ × ℕ => (encParams p).length) S := by
   let cn := NativeCertificate.linear (ComputableInO.fst encUnary encUnary)
   let cq := NativeCertificate.linear (ComputableInO.snd encUnary encUnary)
@@ -103,10 +104,11 @@ example : ∃ T S, ComputableInO (fun p : ℕ × ℕ =>
   obtain ⟨ct, dt, hct⟩ := hcb_poly.1.exists_le; obtain ⟨cs, ds, hcs⟩ := hcb_poly.2.exists_le
   let boundIn (p : ℕ × ℕ) : ℕ := 8 * p.1 + 8
   have hlen_in : ∀ (p : ℕ × ℕ) (j : ℕ) (acc : Bool),
-      (encPair encDecodedPair encBool (unrankSubsetPair p.1 p.2 j, acc)).length ≤ boundIn p := by
+      (encProd encDecodedPair encBool (unrankSubsetPair p.1 p.2 j, acc)).length ≤ boundIn p := by
     intro p j acc
-    simp only [encDecodedPair, length_encPair, encBits_apply, length_fst_unrankSubsetPair,
-      length_snd_unrankSubsetPair, encBool_apply, List.length_singleton, boundIn]; omega
+    simp only [encDecodedPair_apply, encDecodedPairFields, length_encProd, encBits_apply,
+      length_fst_unrankSubsetPair, length_snd_unrankSubsetPair, encBool_apply,
+      List.length_singleton, boundIn]; omega
   refine ⟨_, _, SubsetPairFold.computableInO cn cq ci parityCallbackCert
     (fun p => ct * (boundIn p + 1) ^ dt) (fun p => cs * (boundIn p + 1) ^ ds) (fun _ => 1)
     (fun p j _ => (hct _).trans (Nat.mul_le_mul_left ct
@@ -116,10 +118,29 @@ example : ∃ T S, ComputableInO (fun p : ℕ × ℕ =>
     (fun _ _ _ => by simp [encBool_apply]), ?_⟩
   have hp1 : PolyBounded (fun p : ℕ × ℕ => (encParams p).length) Prod.fst :=
     PolyBounded.self.mono fun p => by
-      simp only [encParams, length_encPair, encUnary_apply, List.length_replicate]; omega
+      simp only [encParams, length_encProd, encUnary_apply, List.length_replicate]; omega
   have hboundIn : PolyBounded (fun p : ℕ × ℕ => (encParams p).length) boundIn :=
     ((PolyBounded.const 8).mul hp1).add (.const 8)
   exact SubsetPairFold.polyBounded_space_of_polyBounded cn cq ci
     (NativeCertificate.linear_isPolynomial _) (NativeCertificate.linear_isPolynomial _)
     (NativeCertificate.const_isPolynomial false) (.const 1)
     (NativeCertificate.polyBounded_pow_of_polyBounded hboundIn cs ds)
+
+/-- `encDecodedPair` produces the exact bit-string of the former tuple encoding
+`encProd encBits (encProd encBits encBool)`. -/
+example (d : DecodedPair) :
+    encDecodedPair d = encProd encBits (encProd encBits encBool) (d.indE, d.indU, d.negSign) :=
+  rfl
+
+/-- `encSubsetPairParams`, `encSubsetPairQuery`, and `encLoopAcc` preserve the exact bit-strings of
+the former tuple encodings `encProd encUnary encUnary`,
+`encProd (encProd encUnary encUnary) encNat`, and `encProd (encProd encUnary encUnary) encB`. -/
+example (p : SubsetPairParams) :
+    encSubsetPairParams p = encProd encUnary encUnary (p.dim, p.deg) := rfl
+
+example (q : SubsetPairQuery) :
+    encSubsetPairQuery q = encProd (encProd encUnary encUnary) encNat ((q.dim, q.deg), q.index) :=
+  rfl
+
+example {β : Type} (encB : β ↪ List Bool) (s : LoopAcc β) :
+    encLoopAcc encB s = encProd (encProd encUnary encUnary) encB ((s.dim, s.deg), s.acc) := rfl

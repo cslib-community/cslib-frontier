@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.SharpP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 import Mathlib.Data.List.GetD
 
 /-!
@@ -26,9 +27,11 @@ instance, the positions it queries, and its verdict on the instance, the random 
 bits read. It is nonadaptive, as in Arora and Barak: the positions depend on the instance and the
 random string, not on the bits read. A proof is a finite string, and a position past its end reads
 as `false`. The verifier is polynomial-time (`PCPVerifier.PolyTime`) when all three functions are
-computable in polynomial time, the numbers in binary. Time is measured in the length of the whole
-input of each function, which includes the random string; when `r` is bounded by a polynomial, as
-for all the usual classes, this is time polynomial in the length of the encoded instance.
+computable in polynomial time, with the number of random bits in unary and queried positions in
+binary. Encoding the coin count in unary enforces that a polynomial-time verifier can toss at most
+`poly(|enc a|)` coins even when `r` is superpolynomial, so `queries` and `verdict` (whose time is
+measured in the length of `(a, ρ)` and the bits read) always run in time polynomial in the length
+of the encoded instance.
 
 `PCP r q enc` follows Arora and Barak in allowing constant factors: a problem is in it when, for
 some constants `c` and `d`, a polynomial-time verifier uses at most `c * r n` random bits and at
@@ -44,7 +47,8 @@ stages in `Cslib.PCP`.
 ## Main definitions
 
 * `Cslib.Complexity.PCPVerifier`, with `PCPVerifier.accepts` and `PCPVerifier.PolyTime`.
-* `Cslib.Complexity.IsPCPVerifier`: completeness, soundness and the bound on queries.
+* `Cslib.Complexity.IsPCPVerifier`: the bounds on random bits and queries, completeness and
+  soundness.
 * `Cslib.Complexity.PCP`.
 
 ## Main results
@@ -92,12 +96,22 @@ def accepts (V : PCPVerifier α) (a : α) (π ρ : List Bool) : Bool :=
   V.verdict ((a, ρ), answers π (V.queries (a, ρ)))
 
 /-- A verifier is polynomial-time, with respect to the encoding `enc` of instances, when its
-number of random bits, its queries and its verdict are computable in polynomial time, the numbers
-in binary. -/
-def PolyTime (enc : α ↪ List Bool) (V : PCPVerifier α) : Prop :=
-  ComputableInPolyTime V.coins enc encNat ∧
-    ComputableInPolyTime V.queries (encPair enc encBits) (encList encNat) ∧
-    ComputableInPolyTime V.verdict (encPair (encPair enc encBits) encBits) encBool
+number of random bits (in unary), its queried positions (in binary) and its verdict are computable
+in polynomial time. Measuring `coins` in unary ensures `V.coins a ≤ poly(|enc a|)`, so the combined
+input `(a, ρ)` to `queries` and `verdict` has length polynomial in `|enc a|`. -/
+structure PolyTime (enc : α ↪ List Bool) (V : PCPVerifier α) : Prop where
+  /-- The number of random bits is computable in polynomial time, in unary. -/
+  coins : ComputableInPolyTime V.coins enc encUnary
+  /-- The queried positions are computable in polynomial time, in binary. -/
+  queries : ComputableInPolyTime V.queries (encProd enc encBits) (encList encNat)
+  /-- The verdict is computable in polynomial time. -/
+  verdict : ComputableInPolyTime V.verdict (encProd (encProd enc encBits) encBits) encBool
+
+/-- Every polynomial-time PCP verifier uses at most polynomially many random bits in the encoded
+instance length, regardless of the external randomness parameter `r`. -/
+theorem PolyTime.exists_coins_le_poly {enc : α ↪ List Bool} {V : PCPVerifier α}
+    (hV : V.PolyTime enc) : ∃ c d : ℕ, ∀ a, V.coins a ≤ c * ((enc a).length + 1) ^ d := by
+  simpa only [encUnary_apply, List.length_replicate] using hV.coins.polyBounded_length.exists_le
 
 end PCPVerifier
 
@@ -105,12 +119,20 @@ end PCPVerifier
 whose encoding has length `n`: every member of `A` has a proof that is accepted for every random
 string, and for every non-member, every proof is accepted for at most half of the random strings.
 The random strings on an instance `a` are those of length `V.coins a`. -/
-def IsPCPVerifier (enc : α ↪ List Bool) (r q : ℕ → ℕ) (V : PCPVerifier α) (A : Set α) : Prop :=
-  (∀ a, V.coins a ≤ r (enc a).length) ∧
-    (∀ a (ρ : List Bool), ρ.length = V.coins a → (V.queries (a, ρ)).length ≤ q (enc a).length) ∧
-    (∀ a ∈ A, ∃ π : List Bool, ∀ ρ : List Bool, ρ.length = V.coins a → V.accepts a π ρ = true) ∧
-    ∀ a ∉ A, ∀ π : List Bool,
-      2 * acceptCount (fun x => V.accepts x.1 π x.2) a (V.coins a) ≤ 2 ^ V.coins a
+structure IsPCPVerifier (enc : α ↪ List Bool) (r q : ℕ → ℕ) (V : PCPVerifier α) (A : Set α) :
+    Prop where
+  /-- At most `r n` random bits on an instance whose encoding has length `n`. -/
+  coins_le : ∀ a, V.coins a ≤ r (enc a).length
+  /-- At most `q n` queries on an instance whose encoding has length `n`. -/
+  length_queries_le :
+    ∀ a (ρ : List Bool), ρ.length = V.coins a → (V.queries (a, ρ)).length ≤ q (enc a).length
+  /-- Completeness: every member of `A` has a proof accepted for every random string. -/
+  complete :
+    ∀ a ∈ A, ∃ π : List Bool, ∀ ρ : List Bool, ρ.length = V.coins a → V.accepts a π ρ = true
+  /-- Soundness: on a non-member, every proof is accepted for at most half of the random
+  strings. -/
+  sound : ∀ a ∉ A, ∀ π : List Bool,
+    2 * acceptCount (fun x => V.accepts x.1 π x.2) a (V.coins a) ≤ 2 ^ V.coins a
 
 /-- The class `PCP(r, q)` with respect to the encoding `enc` of instances: the problems with a
 polynomial-time verifier using `O(r n)` random bits and `O(q n)` queries on instances whose
@@ -129,11 +151,11 @@ theorem mem_PCP {r q : ℕ → ℕ} {A : Set α} : A ∈ PCP r q enc ↔
 
 theorem IsPCPVerifier.mono_randomness {r r' q : ℕ → ℕ} {V : PCPVerifier α} {A : Set α}
     (hr : ∀ n, r n ≤ r' n) (h : IsPCPVerifier enc r q V A) : IsPCPVerifier enc r' q V A :=
-  ⟨fun a => (h.1 a).trans (hr _), h.2⟩
+  { h with coins_le a := (h.coins_le a).trans (hr _) }
 
 theorem IsPCPVerifier.mono_queries {r q q' : ℕ → ℕ} {V : PCPVerifier α} {A : Set α}
     (hq : ∀ n, q n ≤ q' n) (h : IsPCPVerifier enc r q V A) : IsPCPVerifier enc r q' V A :=
-  ⟨h.1, fun a ρ hρ => (h.2.1 a ρ hρ).trans (hq _), h.2.2⟩
+  { h with length_queries_le a ρ hρ := (h.length_queries_le a ρ hρ).trans (hq _) }
 
 /-- More randomness gives a larger class. -/
 theorem PCP_mono_randomness {r r' q : ℕ → ℕ} (hr : ∀ n, r n ≤ r' n) :

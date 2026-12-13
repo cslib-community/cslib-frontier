@@ -30,7 +30,7 @@ independent and is not logged.
 ## References
 
 Adapted from Computability/Probabilistic/QueryBounds.lean on the cslib `crypto` branch at
-`5ff69ca93402e7c947208dc56396d6d86203ccd8`, using the current word-oracle realization contract.
+`5ff69ca93402e7c947208dc56396d6d86203ccd8`, using the current function-oracle realization contract.
 -/
 
 public section
@@ -42,7 +42,7 @@ The same machine polynomial bounds the number of external queries and the length
 The certificate is an equality of executions, so the bounds pass through every logged execution. -/
 theorem IsOraclePPTOn.query_bounds {Operation α β : Type} [DecidableEq Operation]
     {input : α ↪ List Bool} {output : β ↪ List Bool}
-    {program : α → WordOracleComp Operation β} (h : IsOraclePPTOn input output program) :
+    {program : α → FunctionOracleComp Operation β} (h : IsOraclePPTOn input output program) :
     ∃ c d : ℕ, ∀ a, (program a).IsQueryBounded (c * ((input a).length + 1) ^ d) ∧
       (program a).QueriesSatisfy fun request =>
         request.2.length ≤ c * ((input a).length + 1) ^ d := by
@@ -60,15 +60,11 @@ theorem IsOraclePPTOn.query_bounds {Operation α β : Type} [DecidableEq Operati
     rw [h a (State × OracleComp.Transcript (fun _ : Operation × List Bool => List Bool))
       (OracleComp.withTranscript oracle) (s, [])] at hmem
     exact ⟨hcalls.length_transcript_le oracle hmem, hsize.forall_mem_transcript oracle hmem⟩
-  have hcalls' : ProbOracleComp.IsQueryBounded (output <$> program a)
-      (c * ((input a).length + 1) ^ d) :=
-    ProbOracleComp.isQueryBounded_of_length_transcript_le fun State oracle s s' result
-      transcript hmem => (hrun State oracle s s' result transcript hmem).1
-  have hsize' : ProbOracleComp.QueriesSatisfy
-      (fun request => request.2.length ≤ c * ((input a).length + 1) ^ d) (output <$> program a) :=
-    ProbOracleComp.queriesSatisfy_of_forall_mem_transcript fun State oracle s s' result
-      transcript hmem => (hrun State oracle s s' result transcript hmem).2
-  exact ⟨(OracleComp.isCostBounded_map_iff _ _ _).mp hcalls',
-    (OracleComp.queriesSatisfy_map_iff _ _).mp hsize'⟩
+  exact ⟨(OracleComp.isCostBounded_map_iff _ _ _).mp
+      (ProbOracleComp.isQueryBounded_of_length_transcript_le fun State oracle s s' result
+        transcript hmem => (hrun State oracle s s' result transcript hmem).1),
+    (OracleComp.queriesSatisfy_map_iff _ _).mp
+      (ProbOracleComp.queriesSatisfy_of_forall_mem_transcript fun State oracle s s' result
+        transcript hmem => (hrun State oracle s s' result transcript hmem).2)⟩
 
 end Cslib.Probability

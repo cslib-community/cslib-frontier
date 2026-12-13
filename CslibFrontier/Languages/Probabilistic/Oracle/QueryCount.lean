@@ -45,6 +45,8 @@ reply type is empty, no oracle exists, and the condition on executions holds vac
 
 * `Cslib.ProbOracleComp.isCostBounded_sample`: private samples cost nothing.
 * `Cslib.ProbOracleComp.isCostBounded_interpret_query`: budgets of programs without private coins.
+* `Cslib.ProbOracleComp.IsCostBounded.run_interpret`: stateful simulations preserve external
+  budgets when each request respects its assigned cost.
 * `Cslib.ProbOracleComp.isCostBounded_iff_transcript_cost_le`: the structural budget is the budget
   of every logged execution.
 -/
@@ -55,7 +57,11 @@ namespace Cslib.ProbOracleComp
 
 open OracleComp
 
-variable {Query α β : Type} {spec : Query → Type}
+universe u
+
+section
+
+variable {Query : Type u} {α β : Type} {spec : Query → Type}
 
 /-- The program makes at most `n` external queries on every path, whatever its private samples and
 the replies. Private samples are free. -/
@@ -74,8 +80,8 @@ theorem isCostBounded_sample (cost : Query → ℕ) (program : ProbComp α) :
   | pure a => exact .pure a 0
   | query_bind n cont ih =>
     have hquery : sample (spec := spec) (OracleComp.query n) = OracleComp.query (Sum.inl n) :=
-      OracleComp.interpret_query _ _
-    rw [sample_bind, hquery]
+      OracleComp.substitute_query _ _
+    rw [sample_freeMBind, hquery]
     simpa using (IsCostBounded.query (Sum.inl n)).bind fun a => ih a
 
 /-- A single external query costs its cost. -/
@@ -131,6 +137,30 @@ theorem QueriesSatisfy.of_forall {p : Query → Prop} (hp : ∀ q, p q)
     (program : ProbOracleComp spec α) : program.QueriesSatisfy p :=
   OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> simp [hp]) program
 
+end
+
+variable {Query α β : Type} {spec : Query → Type}
+
+/-- A `ProbOracleComp` with external cost budget `n`, run through a stateful `ProbOracleComp`
+handler whose call `q` has target cost at most `cost q`, has target cost at most `n` (private
+coin draws via `StateT.lift (sample (ProbComp.unifFin m))` cost zero). -/
+theorem IsCostBounded.run_interpret {Query' : Type} {spec' : Query' → Type} {σ : Type}
+    {cost : Query → ℕ} {cost' : Query' → ℕ}
+    {handler : (q : Query) → StateT σ (ProbOracleComp spec') (spec q)}
+    (hhandler : ∀ q s,
+      IsCostBounded (Sum.elim (fun _ => 0) cost') ((handler q).run s) (cost q))
+    {program : ProbOracleComp spec α} {n : ℕ}
+    (h : IsCostBounded (Sum.elim (fun _ => 0) cost) program n) (s : σ) :
+    IsCostBounded (Sum.elim (fun _ => 0) cost')
+      ((OracleComp.interpret
+        (OracleComp.sumHandler (fun m => StateT.lift (sample (ProbComp.unifFin m))) handler)
+        program).run s) n := by
+  refine OracleComp.IsCostBounded.run_interpret (fun q st => ?_) h s
+  rcases q with m | q
+  · simpa [OracleComp.sumHandler, StateT.run_lift] using
+      (isCostBounded_sample cost' (ProbComp.unifFin m)).bind fun a => .pure (a, st) 0
+  · exact hhandler q st
+
 /-! ### Logged executions -/
 
 /-- Against every stateful oracle, the external queries recorded on a supported run cost at most
@@ -147,12 +177,13 @@ theorem transcript_cost_le {cost : Query → ℕ} {program : ProbOracleComp spec
     supp_cases hmem [runWith_pure]
     simp
   | liftBind q cont n _ ih =>
-    supp_cases hmem [ProbOracleComp.runWith, OracleComp.runWith, interpret_bind,
-      OracleComp.interpret_query, StateT.run_bind] with ⟨⟨a, middle, seen⟩, hfirst, hrest⟩
+    supp_cases hmem [ProbOracleComp.runWith, OracleComp.runWith_bind,
+      OracleComp.runWith_query]
+      with ⟨⟨a, middle, seen⟩, hfirst, hrest⟩
     cases q with
     | inl k =>
       supp_cases hfirst [sumHandler, StateT.run_lift] with ⟨_, -, rfl, rfl, rfl⟩
-      simpa using ih a hrest
+      simpa using ih _ hrest
     | inr q =>
       supp_cases hfirst [sumHandler, StateT.run, withTranscript]
         with ⟨⟨answer, next⟩, -, rfl, rfl, rfl⟩

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import Mathlib.LinearAlgebra.Dimension.OrzechProperty
 import Mathlib.Data.Finset.BooleanAlgebra
 
@@ -54,12 +55,12 @@ theorem finrank_lowDegree (D : ℕ) :
     finrank K (lowDegree K ι D) = #{S : Finset ι | #S ≤ D} := by
   classical
   have hli := (linearIndependent_monomial (K := K) (ι := ι)).comp
-    (fun S : {S : Finset ι // #S ≤ D} => S.1) Subtype.val_injective
-  have hrange : Set.range (fun S : {S : Finset ι // #S ≤ D} => monomial K S.1) =
+    (fun S : {S : Finset ι // #S ≤ D} => S.val) Subtype.val_injective
+  have hrange : Set.range (fun S : {S : Finset ι // #S ≤ D} => monomial K S.val) =
       monomial K '' {S | #S ≤ D} := by
     ext f
     simp
-  change LinearIndependent K (fun S : {S : Finset ι // #S ≤ D} => monomial K S.1) at hli
+  change LinearIndependent K (fun S : {S : Finset ι // #S ≤ D} => monomial K S.val) at hli
   have hdim := (linearIndependent_iff_card_eq_finrank_span.mp hli).symm
   rw [Set.finrank, hrange, ← lowDegree] at hdim
   simpa only [Fintype.card_subtype] using hdim
@@ -71,12 +72,8 @@ theorem card_sub_finrank_lowDegree_le {D E : ℕ} (h : Fintype.card ι ≤ D + E
     2 ^ Fintype.card ι - finrank K (lowDegree K ι D) ≤
       #{S : Finset ι | #S ≤ E} := by
   classical
-  rw [finrank_lowDegree]
-  have hpartition := card_filter_add_card_filter_not (s := (univ : Finset (Finset ι)))
-    (p := fun S => #S ≤ D)
-  have htotal : 2 ^ Fintype.card ι = Fintype.card (Finset ι) := by
-    simp
-  rw [htotal, ← card_univ, ← hpartition, Nat.add_sub_cancel_left]
+  rw [finrank_lowDegree, show 2 ^ Fintype.card ι = #(univ : Finset (Finset ι)) by simp,
+    ← card_filter_not]
   apply card_le_card_of_injOn (fun S => Sᶜ)
   · intro S hS
     have hlarge : ¬ #S ≤ D := (mem_filter.1 hS).2

@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Logics.FirstOrder.Problems.CNF
 public import CslibFrontier.Logics.FirstOrder.Problems.Coloring
-import CslibFrontier.Tactic.FirstOrder
+import CslibFrontier.Foundations.Data.Set.Card
+import CslibFrontier.Tactic.FirstOrder.Simp
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -63,7 +64,7 @@ encoded formulas and graphs, is `Cslib.Complexity.SAT.toThreeColoring`.
 * [N. Immerman, *Descriptive Complexity*][Immerman1999]
 -/
 
-@[expose] public section
+public section
 
 universe w
 
@@ -84,8 +85,9 @@ def orGate (u v : Fin 3) : Fin 3 × Fin 3 × Fin 3 :=
 
 /-- The coloring of the six vertices of the clause gadget for inputs colored `u`, `v`, `w`. -/
 def gadgetColor (u v w : Fin 3) : Fin 6 → Fin 3 :=
-  ![(orGate u v).1, (orGate u v).2.1, (orGate u v).2.2, (orGate (orGate u v).2.2 w).1,
-    (orGate (orGate u v).2.2 w).2.1, (orGate (orGate u v).2.2 w).2.2]
+  let ⟨c₀, c₁, c₂⟩ := orGate u v
+  let ⟨c₃, c₄, c₅⟩ := orGate c₂ w
+  ![c₀, c₁, c₂, c₃, c₄, c₅]
 
 /-- The edges of the clause gadget with inputs `u`, `v`, `w` and palette `t`, `f`, `b` are
 properly colored by `g`: vertices `0, 1, 2` and `3, 4, 5` are triangles, `0` is joined to `u`,
@@ -101,15 +103,6 @@ private theorem gadgetProper_gadgetColor :
       GadgetProper u v w (gadgetColor u v w) 1 2 := by
   decide
 
-private theorem fin_three_eq_of_ne :
-    ∀ x y z w : Fin 3, x ≠ w → y ≠ w → x ≠ y → z ≠ x → z ≠ y → z = w := by
-  intro x y z w
-  fin_cases x <;> fin_cases y <;> fin_cases z <;> fin_cases w <;> decide
-
-private theorem fin_three_eq {x y z w : Fin 3} (hx : x ≠ w) (hy : y ≠ w) (hxy : x ≠ y) (hzx : z ≠ x)
-    (hzy : z ≠ y) : z = w :=
-  fin_three_eq_of_ne x y z w hx hy hxy hzx hzy
-
 /-- **The gadget forces the clause**: in a proper coloring with palette `t`, `f`, `b`, some input
 of the gadget has the color `t` of true, if all inputs are colored `t` or `f`. -/
 private theorem gadget_forces {t f b u v w : Fin 3} {g : Fin 6 → Fin 3} (hu : u = t ∨ u = f)
@@ -119,8 +112,8 @@ private theorem gadget_forces {t f b u v w : Fin 3} {g : Fin 6 → Fin 3} (hu : 
   simp only [not_or] at hne
   rw [hu.resolve_left hne.1, hv.resolve_left hne.2.1, hw.resolve_left hne.2.2] at h
   obtain ⟨h0, h1, h01, h02, h12, h23, h4, h34, h35, h45, h5f, -⟩ := h
-  have hg2 : g 2 = f := fin_three_eq h0 h1 h01 (Ne.symm h02) (Ne.symm h12)
-  exact h5f (fin_three_eq (hg2 ▸ h23.symm) h4 h34 (Ne.symm h35) (Ne.symm h45))
+  have hg2 : g 2 = f := FO.graph.eq_third_color h0 h1 h01 (Ne.symm h02) (Ne.symm h12)
+  exact h5f (FO.graph.eq_third_color (hg2 ▸ h23.symm) h4 h34 (Ne.symm h35) (Ne.symm h45))
 
 /-! ### The graph of a CNF structure -/
 
@@ -147,11 +140,13 @@ private def ColoringTag.toSum : ColoringTag → Fin 3 ⊕ Bool ⊕ (Fin 6 × (Fi
   | .lit p => .inr (.inl p)
   | .gadget g ps => .inr (.inr (g, ps))
 
-/-- There are finitely many vertex tags in `ColoringTag`. -/
-instance : Finite ColoringTag := by
-  refine Finite.of_injective ColoringTag.toSum ?_
+private theorem ColoringTag.toSum_injective : Function.Injective ColoringTag.toSum := by
   intro a b h
   cases a <;> cases b <;> simp_all [ColoringTag.toSum]
+
+/-- There are finitely many vertex tags in `ColoringTag`. -/
+instance : Finite ColoringTag :=
+  Finite.of_injective ColoringTag.toSum ColoringTag.toSum_injective
 
 /-- The coordinates of the vertices: none for the palette, the variable of a literal vertex, and
 the clause and the three literal variables of a gadget vertex. -/
@@ -186,9 +181,7 @@ noncomputable def gadgetDomain (ps : Fin 3 → Bool) : cnf.Formula (Fin 4) :=
 
 private theorem realize_gadgetDomain (ps : Fin 3 → Bool) (d : Fin 4 → M) :
     (gadgetDomain ps).Realize d ↔ GadgetDomain ps d := by
-  simp only [gadgetDomain, Formula.realize_inf, Formula.realize_iInf, Formula.realize_rel₂,
-    Term.realize_var, Formula.realize_iAlls, Formula.realize_imp, Formula.realize_iSup,
-    Sum.elim_inl, Sum.elim_inr, GadgetDomain]
+  fo_simp [gadgetDomain, GadgetDomain]
   refine and_congr Iff.rfl ⟨fun h ⟨p, y⟩ hl => ?_, fun h e p hp => ?_⟩
   · obtain ⟨i, hi⟩ := h (fun _ => y) p hl
     refine ⟨i, ?_⟩
@@ -231,12 +224,11 @@ noncomputable def coloringEdges : (u : ColoringTag) →
 /-- The formula of the edges between vertices of kinds `u` and `w`, in both directions. -/
 noncomputable def coloringAdj (u w : ColoringTag) :
     cnf.Formula (u.Coord ⊕ w.Coord) :=
-  Template.listFormula (coloringEdges u) w ⊔
-    (Template.listFormula (coloringEdges w) u).relabel Sum.swap
+  Template.symmListFormula coloringEdges u w
 
 /-- **The graph of a CNF structure**, a tagged interpretation: the edges are those of
 `coloringEdges`, in both directions. -/
-noncomputable def coloringInterpretation :
+@[expose] noncomputable def coloringInterpretation :
     TaggedInterpretation cnf Language.graph ColoringTag ColoringTag.Coord where
   domain
     | .gadget _ ps => gadgetDomain ps
@@ -246,13 +238,12 @@ noncomputable def coloringInterpretation :
 
 /-- An edge from `a` to `c` given by a template of the kind of `a`. -/
 private def Edge (a c : coloringInterpretation.Model M) : Prop :=
-  ∃ τ ∈ coloringEdges a.1, τ.Holds a.2.1 c.toSigma
+  ∃ τ ∈ coloringEdges a.1, τ.Holds a.2.val c.toSigma
 
 private theorem relMap_adj_iff (a c : coloringInterpretation.Model M) :
     RelMap adj ![a, c] ↔ Edge a c ∨ Edge c a := by
-  rw [relMap_binaryRel (F := coloringAdj) (fun _ => rfl), coloringAdj, Formula.realize_sup,
-    Template.realize_listFormula, Formula.realize_relabel, Sum.elim_swap,
-    Template.realize_listFormula]
+  rw [relMap_binaryRel (F := coloringAdj) (fun _ => rfl), coloringAdj,
+    Template.realize_symmListFormula]
   rfl
 
 private theorem colorable_iff_edge :
@@ -316,19 +307,9 @@ private theorem exists_litColor_eq_zero {A : M → Prop} (hA : Satisfies A) {ps 
     litColor A (ps 0) (d 1) = 0 ∨ litColor A (ps 1) (d 2) = 0 ∨ litColor A (ps 2) (d 3) = 0 := by
   obtain ⟨l, hl, hA⟩ := (satisfies_iff A).1 hA (d 0)
   obtain ⟨i, rfl⟩ := hd.2 l hl
-  have h : litColor A (ps i) (d i.succ) = 0 := by
-    unfold litColor
-    split_ifs with h
-    · rfl
-    · exact absurd hA h
+  have h : litColor A (ps i) (d i.succ) = 0 := ite_eq_left hA
   fin_cases i
-  · exact .inl h
-  · exact .inr (.inl h)
-  · exact .inr (.inr h)
-
-private theorem gadgetDomain_of_realize {g : Fin 6} {ps : Fin 3 → Bool} {d : Fin 4 → M}
-    (hd : (coloringInterpretation.domain (.gadget g ps)).Realize d) : GadgetDomain ps d :=
-  (realize_gadgetDomain ps d).1 hd
+  exacts [.inl h, .inr (.inl h), .inr (.inr h)]
 
 omit [cnf.Structure M] in
 private theorem colorOf_ne_of_comp_some {A : M → Prop} {c : Fin 3} {w : ColoringTag}
@@ -360,8 +341,7 @@ private theorem colorOf_ne_of_edge {A : M → Prop} (hA : Satisfies A) (hgood : 
     rcases hτ with rfl | rfl | rfl
     · exact (by decide : (0 : Fin 3) ≠ 1)
     · exact (by decide : (0 : Fin 3) ≠ 2)
-    · exact absurd ((congrArg (Formula.Realize badSentence) (Subsingleton.elim _ default)).mp
-        (Formula.realize_relabel.1 hg)) hgood
+    · exact absurd ((Sentence.realize_relabel_empty badSentence x).1 hg) hgood
   | falseV =>
     simp only [coloringEdges, List.mem_cons, List.not_mem_nil, or_false] at hτ
     subst hτ
@@ -377,7 +357,7 @@ private theorem colorOf_ne_of_edge {A : M → Prop} (hA : Satisfies A) (hgood : 
       · exact colorOf_ne_of_comp_some hcomp (litColor_true_ne_false A (x 0))
       · exact litColor_ne_two A true (x 0)
   | gadget g ps =>
-    have hd := gadgetDomain_of_realize hx
+    have hd := (realize_gadgetDomain ps x).1 hx
     have hP := gadgetProper_gadgetColor _ _ _ (litColor_ne_two A (ps 0) (x 1))
       (litColor_ne_two A (ps 1) (x 2)) (litColor_ne_two A (ps 2) (x 3))
       (exists_litColor_eq_zero hA hd)
@@ -402,29 +382,32 @@ private theorem colorOf_ne_of_edge {A : M → Prop} (hA : Satisfies A) (hgood : 
       · exact h5f
       · exact h5b
 
-/-- A clause with between one and three literals is listed by some triple of its literals. -/
-private theorem exists_triple_of_encard_le_three {α : Type*} {S : Set α} (hne : S.Nonempty)
-    (h3 : S.encard ≤ 3) : ∃ l : Fin 3 → α, (∀ i, l i ∈ S) ∧ ∀ m ∈ S, ∃ i, l i = m := by
-  have hfin : S.Finite := Set.finite_of_encard_le_coe h3
-  have hn : S.encard = S.ncard := hfin.cast_ncard_eq.symm
-  have h0 : S.ncard ≠ 0 := (Set.ncard_pos hfin).2 hne |>.ne'
-  have h3' : S.ncard ≤ 3 := by
-    have := hn ▸ h3
-    exact_mod_cast this
-  obtain h | h | h : S.ncard = 1 ∨ S.ncard = 2 ∨ S.ncard = 3 := by omega
-  · obtain ⟨a, rfl⟩ := Set.encard_eq_one.1 (by rw [hn, h]; rfl)
-    exact ⟨![a, a, a], fun i => by fin_cases i <;> rfl, fun m hm => ⟨0, by simpa using hm.symm⟩⟩
-  · obtain ⟨a, b, -, rfl⟩ := Set.encard_eq_two.1 (by rw [hn, h]; rfl)
-    refine ⟨![a, b, b], fun i => by fin_cases i <;> simp, fun m hm => ?_⟩
-    rcases hm with rfl | rfl
-    · exact ⟨0, rfl⟩
-    · exact ⟨1, rfl⟩
-  · obtain ⟨a, b, e, -, -, -, rfl⟩ := Set.encard_eq_three.1 (by rw [hn, h]; rfl)
-    refine ⟨![a, b, e], fun i => by fin_cases i <;> simp, fun m hm => ?_⟩
-    rcases hm with rfl | rfl | rfl
-    · exact ⟨0, rfl⟩
-    · exact ⟨1, rfl⟩
-    · exact ⟨2, rfl⟩
+/-- Every proper edge-coloring of the graph restricts to a proper coloring of each clause gadget. -/
+private theorem gadgetProper_of_edge_coloring {f : coloringInterpretation.Model M → Fin 3}
+    (hf : ∀ a c, Edge a c → f a ≠ f c) {ps : Fin 3 → Bool} {d : Fin 4 → M}
+    (hdom : ∀ g : Fin 6, (coloringInterpretation.domain (.gadget g ps)).Realize d) :
+    GadgetProper (f (litVertex (ps 0) (d 1))) (f (litVertex (ps 1) (d 2)))
+      (f (litVertex (ps 2) (d 3))) (fun g => f ⟨.gadget g ps, d, hdom g⟩)
+      (f falseVertex) (f baseVertex) := by
+  let G : Fin 6 → coloringInterpretation.Model M := fun g => ⟨.gadget g ps, d, hdom g⟩
+  refine ⟨hf (G 0) _ ⟨_, List.mem_cons_self, formula_realize_top, _, rfl, Template.compat_const⟩,
+    hf (G 1) _ ⟨_, List.mem_cons_self, formula_realize_top, _, rfl, Template.compat_const⟩,
+    hf (G 0) (G 1) ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, formula_realize_top, _, rfl,
+      Template.compat_id⟩,
+    hf (G 0) (G 2) ⟨_, List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self),
+      formula_realize_top, _, rfl, Template.compat_id⟩,
+    hf (G 1) (G 2) ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, formula_realize_top, _, rfl,
+      Template.compat_id⟩,
+    hf (G 2) (G 3) ⟨_, List.mem_cons_self, formula_realize_top, _, rfl, Template.compat_id⟩,
+    hf (G 4) _ ⟨_, List.mem_cons_self, formula_realize_top, _, rfl, Template.compat_const⟩,
+    hf (G 3) (G 4) ⟨_, List.mem_cons_self, formula_realize_top, _, rfl, Template.compat_id⟩,
+    hf (G 3) (G 5) ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, formula_realize_top, _, rfl,
+      Template.compat_id⟩,
+    hf (G 4) (G 5) ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, formula_realize_top, _, rfl,
+      Template.compat_id⟩,
+    hf (G 5) _ ⟨_, List.mem_cons_self, formula_realize_top, _, rfl, fun j => j.elim0⟩,
+    hf (G 5) _ ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, formula_realize_top, _, rfl,
+      fun j => j.elim0⟩⟩
 
 /-- **A three-coloring gives a satisfying assignment**: the clauses of the structure are those of
 a satisfiable 3-CNF structure. -/
@@ -439,9 +422,7 @@ private theorem satisfies_of_colorable {f : coloringInterpretation.Model M → F
     hf _ _ ⟨_, List.mem_cons_self, formula_realize_top, _, rfl, fun j => j.elim0⟩
   have hgood : ¬M ⊨ badSentence := fun hbad => hf trueVertex trueVertex
     ⟨_, List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self),
-      Formula.realize_relabel.2
-        ((congrArg (Formula.Realize badSentence) (Subsingleton.elim _ default)).mpr hbad),
-      _, rfl, fun j => j.elim0⟩ rfl
+      (Sentence.realize_relabel_empty badSentence _).2 hbad, _, rfl, fun j => j.elim0⟩ rfl
   obtain ⟨h3, hne⟩ := not_not.1 ((not_congr realize_badSentence).1 hgood)
   have hlitB (p : Bool) (x : M) : f (litVertex p x) ≠ f baseVertex := by
     cases p
@@ -452,12 +433,11 @@ private theorem satisfies_of_colorable {f : coloringInterpretation.Model M → F
       f (litVertex p x) = f trueVertex ∨ f (litVertex p x) = f falseVertex := by
     by_contra h
     simp only [not_or] at h
-    exact hlitB p x (fin_three_eq hTB hFB hTF h.1 h.2)
+    exact hlitB p x (FO.graph.eq_third_color hTB hFB hTF h.1 h.2)
   have hneg (x : M) : f (litVertex true x) ≠ f (litVertex false x) :=
-    hf _ _ ⟨_, List.mem_cons_self, formula_realize_top, _, rfl,
-      fun j i hj => by cases Option.some.inj hj; rfl⟩
+    hf _ _ ⟨_, List.mem_cons_self, formula_realize_top, _, rfl, Template.compat_id⟩
   refine ⟨h3, fun x => f (litVertex true x) = f trueVertex, (satisfies_iff _).2 fun c => ?_⟩
-  obtain ⟨l, hl, hsurj⟩ := exists_triple_of_encard_le_three (hne c) (h3 c)
+  obtain ⟨l, hl, hsurj⟩ := Set.exists_triple_of_encard_le_three (hne c) (h3 c)
   let ps : Fin 3 → Bool := fun i => (l i).1
   let d : Fin 4 → M := ![c, (l 0).2, (l 1).2, (l 2).2]
   have hd : GadgetDomain ps d := by
@@ -468,42 +448,16 @@ private theorem satisfies_of_colorable {f : coloringInterpretation.Model M → F
       fin_cases i <;> rfl
   have hdom (g : Fin 6) : (coloringInterpretation.domain (.gadget g ps)).Realize d :=
     (realize_gadgetDomain ps d).2 hd
-  let G : Fin 6 → coloringInterpretation.Model M := fun g => ⟨.gadget g ps, d, hdom g⟩
-  have hP : GadgetProper (f (litVertex (ps 0) (d 1))) (f (litVertex (ps 1) (d 2)))
-      (f (litVertex (ps 2) (d 3))) (fun g => f (G g)) (f falseVertex) (f baseVertex) := by
-    refine ⟨hf (G 0) _ ⟨_, List.mem_cons_self, formula_realize_top, _, rfl, fun j i hj => ?_⟩,
-      hf (G 1) _ ⟨_, List.mem_cons_self, formula_realize_top, _, rfl, fun j i hj => ?_⟩,
-      hf (G 0) (G 1) ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, formula_realize_top, _, rfl,
-        fun j i hj => ?_⟩,
-      hf (G 0) (G 2) ⟨_, List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self),
-        formula_realize_top, _, rfl, fun j i hj => ?_⟩,
-      hf (G 1) (G 2) ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, formula_realize_top, _, rfl,
-        fun j i hj => ?_⟩,
-      hf (G 2) (G 3) ⟨_, List.mem_cons_self, formula_realize_top, _, rfl, fun j i hj => ?_⟩,
-      hf (G 4) _ ⟨_, List.mem_cons_self, formula_realize_top, _, rfl, fun j i hj => ?_⟩,
-      hf (G 3) (G 4) ⟨_, List.mem_cons_self, formula_realize_top, _, rfl, fun j i hj => ?_⟩,
-      hf (G 3) (G 5) ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, formula_realize_top, _, rfl,
-        fun j i hj => ?_⟩,
-      hf (G 4) (G 5) ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, formula_realize_top, _, rfl,
-        fun j i hj => ?_⟩,
-      hf (G 5) _ ⟨_, List.mem_cons_self, formula_realize_top, _, rfl, fun j => j.elim0⟩,
-      hf (G 5) _ ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, formula_realize_top, _, rfl,
-        fun j => j.elim0⟩⟩ <;>
-    cases Option.some.inj hj <;> rfl
+  have hP := gadgetProper_of_edge_coloring hf hdom
   obtain ⟨i, hi⟩ : ∃ i : Fin 3, f (litVertex (ps i) (d i.succ)) = f trueVertex := by
     rcases gadget_forces (hlit _ _) (hlit _ _) (hlit _ _) hP with h | h | h
-    · exact ⟨0, h⟩
-    · exact ⟨1, h⟩
-    · exact ⟨2, h⟩
+    exacts [⟨0, h⟩, ⟨1, h⟩, ⟨2, h⟩]
   have hli : l i = (ps i, d i.succ) := by fin_cases i <;> rfl
   refine ⟨l i, hl i, ?_⟩
   rw [hli]
   change f (litVertex true (d i.succ)) = f trueVertex ↔ ps i = true
-  cases hp : ps i
-  · rw [hp] at hi
-    exact iff_of_false (fun h => hneg _ (h.trans hi.symm)) Bool.false_ne_true
-  · rw [hp] at hi
-    exact iff_of_true hi rfl
+  cases hp : ps i <;> rw [hp] at hi
+  exacts [iff_of_false (fun h => hneg _ (h.trans hi.symm)) Bool.false_ne_true, iff_of_true hi rfl]
 
 /-- **The graph of a CNF structure is three-colorable exactly when the structure is a satisfiable
 3-CNF structure.** -/
@@ -530,8 +484,7 @@ private theorem not_edge_self (hgood : ¬M ⊨ badSentence) (a : coloringInterpr
     rcases hτ with rfl | rfl | rfl
     · simp at ht
     · simp at ht
-    · exact hgood ((congrArg (Formula.Realize badSentence) (Subsingleton.elim _ default)).mp
-        (Formula.realize_relabel.1 hg))
+    · exact hgood ((Sentence.realize_relabel_empty badSentence x).1 hg)
   | falseV =>
     simp only [coloringEdges, List.mem_cons, List.not_mem_nil, or_false] at hτ
     subst hτ
@@ -578,46 +531,31 @@ def coloringSubsingleton : Interpretation cnf Language.graph Unit where
     | .adj => ∼(cnf.pos.formula₂ (.var (0, ())) (.var (0, ())) ⊔
         cnf.neg.formula₂ (.var (0, ())) (.var (0, ())))
 
-private theorem coloringSubsingleton_rel_adj :
-    coloringSubsingleton.rel adj = ∼(cnf.pos.formula₂ (.var (0, ())) (.var (0, ())) ⊔
-      cnf.neg.formula₂ (.var (0, ())) (.var (0, ()))) :=
-  rfl
-
 private theorem colorable_coloringSubsingleton_iff [Subsingleton M] [Nonempty M] :
     graph.Colorable 3 (coloringSubsingleton.Model M) ↔ IsThreeCNF M ∧ Satisfiable M := by
   obtain ⟨e⟩ := ‹Nonempty M›
-  have hv (v : coloringSubsingleton.Model M) : v.1 () = e := Subsingleton.elim _ _
+  have hv (v : coloringSubsingleton.Model M) : v.val () = e := Subsingleton.elim _ _
   have hadj (v w : coloringSubsingleton.Model M) :
       RelMap adj ![v, w] ↔ ¬(RelMap cnf.pos ![e, e] ∨ RelMap cnf.neg ![e, e]) := by
-    fo_simp [hv]
-  have hsat : Satisfiable M ↔ RelMap cnf.pos ![e, e] ∨ RelMap cnf.neg ![e, e] := by
-    constructor
-    · rintro ⟨A, hA⟩
-      obtain ⟨x, ⟨h, -⟩ | ⟨h, -⟩⟩ := hA e
-      · exact .inl (Subsingleton.elim x e ▸ h)
-      · exact .inr (Subsingleton.elim x e ▸ h)
-    · rintro (h | h)
-      · exact ⟨fun _ => True, fun c => ⟨e, .inl ⟨Subsingleton.elim e c ▸ h, trivial⟩⟩⟩
-      · exact ⟨fun _ => False, fun c => ⟨e, .inr ⟨Subsingleton.elim e c ▸ h, id⟩⟩⟩
-  rw [and_iff_right isThreeCNF_of_subsingleton]
+    rw [Interpretation.relMap_model]
+    fo_simp [coloringSubsingleton, hv]
+  rw [and_iff_right isThreeCNF_of_subsingleton, satisfiable_subsingleton_iff e]
   constructor
   · rintro ⟨f, hf⟩
     by_contra h
     let v : coloringSubsingleton.Model M := ⟨fun _ => e, formula_realize_top⟩
-    exact hf v v ((hadj v v).2 (fun h' => h (hsat.2 h'))) rfl
+    exact hf v v ((hadj v v).2 h) rfl
   · intro h
-    exact ⟨fun _ => 0, fun v w hvw => absurd (hsat.1 h) ((hadj v w).1 hvw)⟩
+    exact ⟨fun _ => 0, fun v w hvw => absurd h ((hadj v w).1 hvw)⟩
 
 /-- On a satisfiable structure with at most one element, the graph has no edge. -/
 private theorem simpleGraph_coloringSubsingleton [Subsingleton M] [Nonempty M] (h : Satisfiable M) :
     coloringSubsingleton.Model M ⊨ Theory.simpleGraph := by
   obtain ⟨e⟩ := ‹Nonempty M›
   have hno (v w : coloringSubsingleton.Model M) : ¬RelMap adj ![v, w] := by
-    fo_simp [Subsingleton.elim (v.1 ()) e]
-    obtain ⟨A, hA⟩ := h
-    obtain ⟨x, ⟨hx, -⟩ | ⟨hx, -⟩⟩ := hA e
-    · exact .inl (Subsingleton.elim x e ▸ hx)
-    · exact .inr (Subsingleton.elim x e ▸ hx)
+    rw [Interpretation.relMap_model]
+    fo_simp [coloringSubsingleton, Subsingleton.elim (v.val ()) e]
+    exact (satisfiable_subsingleton_iff e).1 h
   rw [Theory.simpleGraph_model_iff]
   exact ⟨⟨fun a h => hno a a h⟩, ⟨fun a c h => (hno a c h).elim⟩⟩
 
@@ -630,8 +568,7 @@ theorem reduces_ThreeSAT_ThreeColorable : Reduces ThreeSAT.{w} graph.ThreeColora
     coloringInterpretation coloringSubsingleton
     (fun M _ _ => colorable_coloringInterpretation_iff.symm) (fun M _ hM => ?_)
   rcases isEmpty_or_nonempty M with hM' | hM'
-  · have : IsEmpty (coloringSubsingleton.Model M) := ⟨fun x => isEmptyElim (x.1 ())⟩
-    exact iff_of_true ⟨isThreeCNF_of_isEmpty, satisfiable_of_isEmpty⟩
+  · exact iff_of_true ⟨isThreeCNF_of_isEmpty, satisfiable_of_isEmpty⟩
       (graph.colorable_of_isEmpty (M := coloringSubsingleton.Model M))
   · exact colorable_coloringSubsingleton_iff.symm
 
@@ -645,11 +582,9 @@ theorem reduces_ThreeSAT_SimpleThreeColorable :
       colorable_coloringInterpretation_iff.2 h⟩,
       fun h => colorable_coloringInterpretation_iff.1 h.2⟩) (fun M _ hM => ?_)
   rcases isEmpty_or_nonempty M with hM' | hM'
-  · have : IsEmpty (coloringSubsingleton.Model M) := ⟨fun x => isEmptyElim (x.1 ())⟩
-    refine iff_of_true ⟨isThreeCNF_of_isEmpty, satisfiable_of_isEmpty⟩ ⟨?_,
-      graph.colorable_of_isEmpty (M := coloringSubsingleton.Model M)⟩
-    rw [Theory.simpleGraph_model_iff]
-    exact ⟨⟨fun a => (this.false a).elim⟩, ⟨fun a => (this.false a).elim⟩⟩
+  · exact iff_of_true ⟨isThreeCNF_of_isEmpty, satisfiable_of_isEmpty⟩
+      ⟨graph.simpleGraph_of_isEmpty (M := coloringSubsingleton.Model M),
+        graph.colorable_of_isEmpty (M := coloringSubsingleton.Model M)⟩
   · exact ⟨fun h => ⟨simpleGraph_coloringSubsingleton h.2,
       colorable_coloringSubsingleton_iff.2 h⟩, fun h => colorable_coloringSubsingleton_iff.1 h.2⟩
 

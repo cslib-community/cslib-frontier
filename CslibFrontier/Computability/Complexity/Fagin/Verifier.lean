@@ -11,8 +11,8 @@ public import CslibFrontier.Logics.FirstOrder.Encoding
 public import CslibFrontier.Logics.SecondOrder.Existential
 public import CslibFrontier.Computability.Complexity.Classes.NP
 public import Mathlib.SetTheory.Cardinal.NatCard
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
+import CslibFrontier.Logics.FirstOrder.Encoding.PolyTime
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Existential second-order definable classes are in NP
@@ -123,7 +123,7 @@ private theorem position_lt (N : ℕ) (i : Φ.Var) {idx : ℕ} (h : idx < N ^ �
   unfold position
   calc ℓ.block i * N ^ ℓ.degree + idx < (ℓ.block i + 1) * N ^ ℓ.degree := by
         rw [Nat.add_mul, Nat.one_mul]; omega
-    _ ≤ ℓ.blocks * N ^ ℓ.degree := Nat.mul_le_mul_right _ (ℓ.block i).2
+    _ ≤ ℓ.blocks * N ^ ℓ.degree := Nat.mul_le_mul_right _ (ℓ.block i).isLt
 
 /-- Positions determine the relation variable and the index of the tuple. -/
 theorem position_injective (N : ℕ) {i j : Φ.Var} {idx idx' : ℕ} (h : idx < N ^ ℓ.degree)
@@ -197,8 +197,8 @@ variable [L.IsRelational] (v : Vocabulary L)
 /-- The expansion of the decoded structure by the relations read from a certificate. -/
 @[instance_reducible]
 def expansion (a : EncodedStructure) (N : ℕ) (w : List Bool) :
-    (L.sum (varLanguage Φ.arity)).Structure (Fin a.1) :=
-  @sumStructure _ _ _ (v.decode a) (varLanguage.structure (ℓ.certRel a.1 N w))
+    (L.sum (varLanguage Φ.arity)).Structure (Fin a.card) :=
+  @sumStructure _ _ _ (v.decode a) (varLanguage.structure (ℓ.certRel a.card N w))
 
 /-- The position of a variable in the environment: bound variables are numbered, and a sentence
 has no free variables. -/
@@ -224,17 +224,17 @@ def relBit (a : EncodedStructure) (N : ℕ) (w : List Bool) {l : ℕ}
     (R : (L.sum (varLanguage Φ.arity)).Relations l) (idx : ℕ) : Bool :=
   match R with
   | .inl r => (v.table a ⟨_, r⟩).getD idx false
-  | .inr r => w.getD (ℓ.position N r.1 idx) false
+  | .inr r => w.getD (ℓ.position N r.val idx) false
 
 /-- The evaluator of the first-order part on an input `a` of encoded length `N`, a certificate
-`w`, and an environment of bound variables: quantifiers range over the `a.1` elements. -/
+`w`, and an environment of bound variables: quantifiers range over the `a.card` elements. -/
 def eval (a : EncodedStructure) (N : ℕ) (w : List Bool) :
     ∀ {k : ℕ}, (L.sum (varLanguage Φ.arity)).BoundedFormula Empty k → List ℕ → Bool
   | _, .falsum, _ => false
   | _, .equal t₁ t₂, σ => termValue σ t₁ == termValue σ t₂
-  | _, .rel R ts, σ => ℓ.relBit v a N w R (termsIndex a.1 σ ts)
+  | _, .rel R ts, σ => ℓ.relBit v a N w R (termsIndex a.card σ ts)
   | _, .imp φ ψ, σ => !eval a N w φ σ || eval a N w ψ σ
-  | _, .all φ, σ => (List.range a.1).all fun x => eval a N w φ (σ ++ [x])
+  | _, .all φ, σ => (List.range a.card).all fun x => eval a N w φ (σ ++ [x])
 
 /-- The verifier: the input is well formed and the first-order part holds in the expansion of the
 decoded structure by the certificate relations. -/
@@ -247,19 +247,19 @@ section Correctness
 
 variable {v} {a : EncodedStructure} {N : ℕ} {w : List Bool}
 
-private theorem termValue_ofFn {k : ℕ} (xs : Fin k → Fin a.1)
+private theorem termValue_ofFn {k : ℕ} (xs : Fin k → Fin a.card)
     (t : (L.sum (varLanguage Φ.arity)).Term (Empty ⊕ Fin k)) :
     termValue (Φ := Φ) (List.ofFn fun j => (xs j : ℕ)) t =
-      Fin.val (Sum.elim (default : Empty → Fin a.1) xs (FO.termVar t)) := by
+      Fin.val (Sum.elim (default : Empty → Fin a.card) xs (FO.termVar t)) := by
   unfold termValue
   rcases FO.termVar t with e | i
   · exact e.elim
   · simp [varPos]
 
-private theorem termsIndex_ofFn {k : ℕ} (xs : Fin k → Fin a.1) :
+private theorem termsIndex_ofFn {k : ℕ} (xs : Fin k → Fin a.card) :
     ∀ {l : ℕ} (ts : Fin l → (L.sum (varLanguage Φ.arity)).Term (Empty ⊕ Fin k)),
-      termsIndex (Φ := Φ) a.1 (List.ofFn fun j => (xs j : ℕ)) ts =
-        tupleIndex fun j => Sum.elim (default : Empty → Fin a.1) xs (FO.termVar (ts j))
+      termsIndex (Φ := Φ) a.card (List.ofFn fun j => (xs j : ℕ)) ts =
+        tupleIndex fun j => Sum.elim (default : Empty → Fin a.card) xs (FO.termVar (ts j))
   | 0, _ => by simp [termsIndex, tupleIndex_apply]
   | l + 1, ts => by
     rw [termsIndex, termsIndex_ofFn xs, termValue_ofFn, tupleIndex_apply, tupleIndex_apply,
@@ -270,15 +270,15 @@ private theorem termsIndex_ofFn {k : ℕ} (xs : Fin k → Fin a.1) :
     ring
 
 theorem relBit_eq_true_iff {l : ℕ} (R : (L.sum (varLanguage Φ.arity)).Relations l)
-    (y : Fin l → Fin a.1) :
+    (y : Fin l → Fin a.card) :
     ℓ.relBit v a N w R (tupleIndex y) = true ↔ (ℓ.expansion v a N w).RelMap R y := by
   rcases R with r | r
   · exact Iff.rfl
-  · change _ ↔ y ∘ Fin.cast r.2 ∈ ℓ.certRel a.1 N w r.1
+  · change _ ↔ y ∘ Fin.cast r.property ∈ ℓ.certRel a.card N w r.val
     simp only [certRel, Set.mem_ofPred_eq, relBit, tupleIndex_comp_cast]
 
-private theorem ofFn_val_snoc {k : ℕ} (xs : Fin k → Fin a.1) (x : Fin a.1) :
-    (List.ofFn fun j => ((Fin.snoc xs x : Fin (k + 1) → Fin a.1) j : ℕ)) =
+private theorem ofFn_val_snoc {k : ℕ} (xs : Fin k → Fin a.card) (x : Fin a.card) :
+    (List.ofFn fun j => ((Fin.snoc xs x : Fin (k + 1) → Fin a.card) j : ℕ)) =
       (List.ofFn fun j => (xs j : ℕ)) ++ [(x : ℕ)] := by
   rw [List.ofFn_succ', List.concat_eq_append]
   simp
@@ -286,7 +286,7 @@ private theorem ofFn_val_snoc {k : ℕ} (xs : Fin k → Fin a.1) (x : Fin a.1) :
 /-- **The evaluator decides truth** of the first-order part in the expansion of the decoded
 structure by the certificate relations. -/
 theorem eval_eq_true_iff :
-    ∀ {k : ℕ} (φ : (L.sum (varLanguage Φ.arity)).BoundedFormula Empty k) (xs : Fin k → Fin a.1),
+    ∀ {k : ℕ} (φ : (L.sum (varLanguage Φ.arity)).BoundedFormula Empty k) (xs : Fin k → Fin a.card),
       ℓ.eval v a N w φ (List.ofFn fun j => (xs j : ℕ)) = true ↔
         (letI := ℓ.expansion v a N w; φ.Realize default xs)
   | _, .falsum, _ => by simp [eval, BoundedFormula.Realize]
@@ -312,7 +312,7 @@ theorem eval_eq_true_iff :
     constructor
     · intro h x
       rw [← eval_eq_true_iff φ, ofFn_val_snoc]
-      exact h x x.2
+      exact h x x.isLt
     · intro h x hx
       have := (eval_eq_true_iff φ (Fin.snoc xs ⟨x, hx⟩)).2 (h ⟨x, hx⟩)
       rwa [ofFn_val_snoc] at this
@@ -321,19 +321,19 @@ theorem eval_eq_true_iff :
 evaluator accepts. -/
 theorem eval_matrix_eq_true_iff :
     ℓ.eval v a N w Φ.matrix [] = true ↔
-      (letI := ℓ.expansion v a N w; Fin a.1 ⊨ Φ.matrix) := by
+      (letI := ℓ.expansion v a N w; Fin a.card ⊨ Φ.matrix) := by
   have := ℓ.eval_eq_true_iff (v := v) (a := a) (N := N) (w := w) Φ.matrix default
   rwa [List.ofFn_zero] at this
 
 /-- **A decoded structure satisfies the sentence exactly when some certificate is accepted**, for
 certificate lengths computed from any positive `N` at least the cardinality. -/
-theorem realize_iff_exists_certificate (hn : a.1 ≤ N) (hN : 0 < N) :
-    (letI := v.decode a; Φ.Realize (Fin a.1)) ↔
+theorem realize_iff_exists_certificate (hn : a.card ≤ N) (hN : 0 < N) :
+    (letI := v.decode a; Φ.Realize (Fin a.card)) ↔
       ∃ w : List Bool, w.length = ℓ.blocks * N ^ ℓ.degree ∧ ℓ.eval v a N w Φ.matrix [] = true := by
   let _ := v.decode a
   constructor
   · rintro ⟨R, hR⟩
-    refine ⟨ℓ.certificate a.1 N R, ℓ.length_certificate a.1 N R, ?_⟩
+    refine ⟨ℓ.certificate a.card N R, ℓ.length_certificate a.card N R, ?_⟩
     rw [eval_matrix_eq_true_iff]
     have hw := ℓ.certRel_certificate hn hN R
     revert hR
@@ -341,16 +341,16 @@ theorem realize_iff_exists_certificate (hn : a.1 ≤ N) (hN : 0 < N) :
     rw [hw]
     exact id
   · rintro ⟨w, -, hw⟩
-    exact ⟨ℓ.certRel a.1 N w, (eval_matrix_eq_true_iff ℓ).1 hw⟩
+    exact ⟨ℓ.certRel a.card N w, (eval_matrix_eq_true_iff ℓ).1 hw⟩
 
 /-- The verifier accepts an input with some certificate of the prescribed length exactly when the
 input is well formed and its decoded structure satisfies the sentence. -/
 theorem exists_verifier_eq_true_iff (a : EncodedStructure) :
     (∃ w : List Bool, w.length = ℓ.polynomial.eval (encStructure a).length ∧
         ℓ.verifier v (a, w) = true) ↔
-      v.WellFormed a ∧ (letI := v.decode a; Φ.Realize (Fin a.1)) := by
+      v.WellFormed a ∧ (letI := v.decode a; Φ.Realize (Fin a.card)) := by
   have hN : 0 < (encStructure a).length := by
-    simp only [encStructure, length_encPair]; omega
+    simp only [encStructure_apply, encStructureFields, length_encProd]; omega
   rw [realize_iff_exists_certificate ℓ (card_le_length_encStructure a) hN]
   simp only [verifier, Bool.and_eq_true, v.checkShape_eq_true_iff, eval_polynomial]
   constructor
@@ -363,9 +363,11 @@ theorem exists_verifier_eq_true_iff (a : EncodedStructure) :
 class defined by the sentence. -/
 theorem isVerifier {K : Set (Bundled.{0} L.Structure)}
     (hK : ∀ (M : Bundled.{0} L.Structure) [Finite M], M ∈ K ↔ Φ.Realize M) :
-    IsVerifier encStructure ℓ.polynomial (ℓ.verifier v) (v.queryLanguage K) := by
+    ∀ a, a ∈ v.queryLanguage K ↔
+      ∃ w : List Bool, w.length = ℓ.polynomial.eval (encStructure a).length ∧ (ℓ.verifier v)
+      (a, w) = true := by
   intro a
-  have : Finite (v.decoded a) := inferInstanceAs (Finite (Fin a.1))
+  have : Finite (v.decoded a) := inferInstanceAs (Finite (Fin a.card))
   rw [exists_verifier_eq_true_iff, Vocabulary.mem_queryLanguage, hK (v.decoded a)]
   rfl
 
@@ -378,32 +380,6 @@ section PolyTime
 open ComputableInPolyTime
 
 variable {v} {γ : Type} {encIn : γ ↪ List Bool}
-
-omit [L.IsRelational] in
-/-- Reading a table of the input is polynomial-time. -/
-@[fun_prop]
-theorem _root_.Cslib.Logic.Vocabulary.computableInPolyTime_table (r : Σ n, L.Relations n)
-    {a : γ → EncodedStructure} (ha : ComputableInPolyTime a encIn encStructure) :
-    ComputableInPolyTime (fun x => v.table (a x) r) encIn encBits :=
-  listGetDWithInput ((snd encUnary (encList encBits)).comp ha) (const (v.index r)) []
-
-/-- The cardinality of the input, in unary. -/
-private theorem computableInPolyTime_card {a : γ → EncodedStructure}
-    (ha : ComputableInPolyTime a encIn encStructure) :
-    ComputableInPolyTime (fun x => (a x).1) encIn encUnary :=
-  (fst encUnary (encList encBits)).comp ha
-
-omit [L.IsRelational] in
-/-- Checking well-formedness is polynomial-time. -/
-@[fun_prop]
-theorem _root_.Cslib.Logic.Vocabulary.computableInPolyTime_checkShape :
-    ComputableInPolyTime v.checkShape encStructure encBool := by
-  unfold Vocabulary.checkShape
-  refine bool_and' (unary_beq' ((length_list encBits).comp (snd encUnary (encList encBits)))
-    (const v.count)) (allConst _ fun i _ => unary_beq' ?_ ?_)
-  · exact length_bits_comp (listGetDWithInput (snd encUnary (encList encBits))
-      (const (i : ℕ)) [])
-  · exact (unary_pow _).comp (computableInPolyTime_card id')
 
 @[fun_prop]
 theorem computableInPolyTime_termValue {k : ℕ} {σ : γ → List ℕ}
@@ -431,11 +407,10 @@ theorem computableInPolyTime_relBit {l : ℕ}
     (hN : ComputableInPolyTime N encIn encUnary)
     (hw : ComputableInPolyTime w encIn encBits)
     (hidx : ComputableInPolyTime idx encIn encUnary) :
-    ComputableInPolyTime (fun x => ℓ.relBit v (a x) (N x) (w x) R (idx x)) encIn encBool :=
-  match R with
-  | .inl r => bitsGetDWithInput (v.computableInPolyTime_table ⟨_, r⟩ ha) hidx false
-  | .inr r => bitsGetDWithInput hw (unary_add'
-      (unary_mul' (const (ℓ.block r.1 : ℕ)) ((unary_pow _).comp hN)) hidx) false
+    ComputableInPolyTime (fun x => ℓ.relBit v (a x) (N x) (w x) R (idx x)) encIn encBool := by
+  cases R with
+  | inl r => polytime [relBit]
+  | inr r => polytime [relBit, Layout.position]
 
 /-- **The evaluator is polynomial-time** for each fixed formula, by induction on the formula. The
 input type is generalized, as the body of a quantifier takes the current element as well. -/
@@ -450,30 +425,21 @@ theorem computableInPolyTime_eval {k : ℕ}
     ComputableInPolyTime (fun x => ℓ.eval v (a x) (N x) (w x) φ (σ x)) encIn encBool := by
   induction φ generalizing γ with
   | falsum => exact const false
-  | equal t₁ t₂ =>
-    exact unary_beq' (computableInPolyTime_termValue hσ t₁)
-      (computableInPolyTime_termValue hσ t₂)
+  | equal t₁ t₂ => polytime [eval]
   | rel R ts =>
     exact ℓ.computableInPolyTime_relBit R ha hN hw
-      (computableInPolyTime_termsIndex (computableInPolyTime_card ha) hσ ts)
+      (computableInPolyTime_termsIndex (by polytime) hσ ts)
   | imp φ ψ ih₁ ih₂ =>
-    exact bool_or.comp ((bool_not.comp (ih₁ ha hN hw hσ)).prod (ih₂ ha hN hw hσ))
+    polytime [eval]
   | all φ ih =>
-    exact allWithInput (range.comp (computableInPolyTime_card ha))
-      (ih (ha.comp (fst encIn encUnary))
-        (hN.comp (fst encIn encUnary))
-        (hw.comp (fst encIn encUnary))
-        (listAppend' (hσ.comp (fst encIn encUnary))
-          (cons' (snd encIn encUnary) (const []))))
+    exact allWithInput (by polytime)
+      (ih (by polytime) (by polytime) (by polytime) (by polytime))
 
 /-- **The verifier is polynomial-time.** -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime (ℓ.verifier v) (encPair encStructure encBits) encBool :=
-  bool_and' (v.computableInPolyTime_checkShape.comp (fst encStructure encBits))
-    (ℓ.computableInPolyTime_eval Φ.matrix (fst encStructure encBits)
-      ((encoding_length encStructure).comp (fst encStructure encBits))
-      (snd encStructure encBits) (const []))
+    ComputableInPolyTime (ℓ.verifier v) (encProd encStructure encBits) encBool := by
+  polytime [verifier]
 
 end PolyTime
 
@@ -488,7 +454,7 @@ the finite structures satisfying `Φ`, with respect to the encoding of structure
 vocabulary. -/
 theorem queryLanguage_mem_NP : v.queryLanguage {M | Φ.Realize M} ∈ NP encStructure :=
   let ℓ := Layout.ofFinite Φ
-  ⟨ℓ.polynomial, ℓ.verifier v, ℓ.computableInPolyTime_verifier,
+  mem_NP.2 ⟨ℓ.polynomial, ℓ.verifier v, ℓ.computableInPolyTime_verifier,
     ℓ.isVerifier fun _ _ => Iff.rfl⟩
 
 end Sentence
@@ -502,6 +468,6 @@ theorem Definable.queryLanguage_mem_NP {L : Language.{u, v}} [L.IsRelational] (v
     v.queryLanguage K ∈ NP encStructure :=
   let ⟨Φ, hΦ⟩ := hK
   let ℓ := Sentence.Layout.ofFinite Φ
-  ⟨ℓ.polynomial, ℓ.verifier v, ℓ.computableInPolyTime_verifier, ℓ.isVerifier hΦ⟩
+  mem_NP.2 ⟨ℓ.polynomial, ℓ.verifier v, ℓ.computableInPolyTime_verifier, ℓ.isVerifier hΦ⟩
 
 end Cslib.Logic.ESO

@@ -9,22 +9,16 @@ module
 
 public import CslibFrontier.Computability.Complexity.FineGrained.Exponents
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Tabulate
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import Mathlib.Data.Nat.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 
 /-!
-# The strong exponential time hypothesis implies the orthogonal vectors hypothesis
+# Williams's split-and-list transfer from Orthogonal Vectors to SAT
 
 The split-and-list reduction of Williams [Williams2005] (`Cslib.Complexity.toOV`) splits the `n`
 distinct variables of a formula with `m` clauses into halves of `⌊n / 2⌋` and `⌈n / 2⌉` variables.
@@ -39,21 +33,21 @@ satisfy the formula. So the formula is satisfiable exactly when the instance `to
 The reduction writes its output of about `2 ^ ⌈n / 2⌉ m` bits within time `2 ^ ⌈n / 2⌉` times a
 polynomial in the length of the encoded formula
 (`Cslib.Complexity.exists_computableInO_toOV`). The vectors are streamed to the output one
-at a time (`Turing.MultiTapeTM.ComputableTidilyInTimeAndSpace.iterate_unary_stream_sum`);
+at a time (`Turing.MultiTapeTM.ComputableInBigO.tabulate`, which wraps
+`Turing.MultiTapeTM.ComputableInTimeAndSpace.iterate_unary_stream_sum`);
 accumulating them in a list would cost time quadratic in the number of vectors. Then a decider
 for `OV` within time `N ^ (2 - ε)` times a polynomial in the dimension, on `N` vectors, decides
-`SAT` within time `2 ^ ((1 - ε / 2) n)` times a polynomial, for `0 < ε ≤ 1`
-(`Cslib.Complexity.DecidableInTimeO.decidableInExpTime_SAT`), and the strong exponential time
-hypothesis implies the orthogonal vectors hypothesis (`Cslib.Complexity.OVH_of_SETH`).
+unrestricted `SAT` within time `2 ^ ((1 - min ε 1 / 2) n)` times a polynomial, for `ε > 0`
+(`Cslib.Complexity.DecidableInTimeO.decidableInExpTime_SAT`). Contrapositively, if unrestricted
+`SAT` is not decidable at any exponential rate below `1`, the orthogonal vectors hypothesis holds
+(`Cslib.Complexity.OVH_of_not_decidableInExpTime_SAT`).
 
 The orthogonal vectors hypothesis is stated with a polynomial factor in the dimension. Its form for
-dimension `c log N`, which follows from the strong exponential time hypothesis with the
-sparsification lemma, is not proved here.
-
-**The hypothesis is refuted.** `Cslib.Complexity.CountingNativeEndpoint.not_SETH` proves that
-`SETH` is false, so `Cslib.Complexity.OVH_of_SETH` holds vacuously and gives no evidence for `OVH`,
-which this library neither proves nor refutes. The reduction from a fast `OV` decider to a fast
-`SAT` decider is unconditional.
+dimension `c log N` is not proved here. Williams derives `OVH` from the strong exponential time
+hypothesis, which concerns `k`-SAT for fixed widths `k`.
+`Cslib.Complexity.CountingNativeEndpoint.not_SETH` refutes that hypothesis, so this module does
+not state the implication from it. The premise of `OVH_of_not_decidableInExpTime_SAT`, about
+unrestricted `SAT`, is not refuted, and the library neither proves nor refutes `OVH`.
 
 ## Main definitions
 
@@ -68,7 +62,8 @@ which this library neither proves nor refutes. The reduction from a fast `OV` de
   `2 ^ ⌈n / 2⌉` times a polynomial.
 * `Cslib.Complexity.DecidableInTimeO.decidableInExpTime_SAT`: a fast `OV` decider gives a fast
   `SAT` decider.
-* `Cslib.Complexity.OVH_of_SETH`: `SETH → OVH`.
+* `Cslib.Complexity.OVH_of_not_decidableInExpTime_SAT`: if unrestricted `SAT` is not decidable at
+  any exponential rate `< 1`, then `OVH` holds.
 
 ## References
 
@@ -127,8 +122,8 @@ end OV
 
 /-- **The split-and-list reduction** [Williams2005]: the vectors of the assignments of the first
 `⌊n / 2⌋` and of the last `⌈n / 2⌉` of the `n` distinct variables of a formula. -/
-def toOV (φ : CNF ℕ) : List (List Bool) × List (List Bool) :=
-  (OV.halfVectors φ (OV.firstVars φ), OV.halfVectors φ (OV.secondVars φ))
+def toOV (φ : CNF ℕ) : OVInstance :=
+  ⟨OV.halfVectors φ (OV.firstVars φ), OV.halfVectors φ (OV.secondVars φ)⟩
 
 namespace OV
 
@@ -202,15 +197,16 @@ theorem toOV_mem_OV_iff (φ : CNF ℕ) : toOV φ ∈ OV ↔ φ ∈ SAT := by
 
 /-! ### Sizes -/
 
-theorem length_toOV_fst (φ : CNF ℕ) : (toOV φ).1.length = 2 ^ (φ.numVars / 2) := by
+theorem length_toOV_left (φ : CNF ℕ) : (toOV φ).left.length = 2 ^ (φ.numVars / 2) := by
   rw [toOV, OV.length_halfVectors, OV.length_firstVars]
 
-theorem length_toOV_snd (φ : CNF ℕ) : (toOV φ).2.length = 2 ^ (φ.numVars - φ.numVars / 2) := by
+theorem length_toOV_right (φ : CNF ℕ) :
+    (toOV φ).right.length = 2 ^ (φ.numVars - φ.numVars / 2) := by
   rw [toOV, OV.length_halfVectors, OV.length_secondVars]
 
 /-- The dimension is at most a bound on the lengths of all vectors. -/
-theorem OV.dim_le {p : List (List Bool) × List (List Bool)} {b : ℕ}
-    (h : ∀ v ∈ p.1 ++ p.2, v.length ≤ b) : OV.dim p ≤ b :=
+theorem OV.dim_le {p : OVInstance} {b : ℕ}
+    (h : ∀ v ∈ p.left ++ p.right, v.length ≤ b) : OV.dim p ≤ b :=
   listMax_le h
 
 /-- The vectors of `toOV φ` have one coordinate for each clause. -/
@@ -221,39 +217,6 @@ theorem OV.dim_toOV_le (φ : CNF ℕ) : OV.dim (toOV φ) ≤ φ.length :=
 
 /-! ### Running time -/
 
-/-- `2 ^ h` in unary, by doubling `1` repeatedly. -/
-private theorem unary_two_pow {γ : Type} {encIn : γ ↪ List Bool} {h : γ → ℕ} {Th Sh : γ → ℕ}
-    (hh : ComputableInO h encIn encNat Th Sh) :
-    ComputableInO (fun x => 2 ^ h x) encIn encUnary
-      (fun x => Th x + (encIn x).length +
-        (h x + 1) * (2 * 2 ^ h x + 2 ^ h x + ((encNat (h x)).length + 1) ^ 2))
-      fun x => Sh x + (encIn x).length + 2 * 2 ^ h x + 2 ^ h x + (encNat (h x)).length := by
-  have hid : ComputableInO (fun m : ℕ => m) encUnary encUnary (fun m => (encUnary m).length)
-      fun m => (encUnary m).length := ComputableInO.of_linear (.of_eq fun _ => rfl)
-  have hdouble : ComputableInO (fun m : ℕ => 2 * m) encUnary encUnary
-      (fun m => (encUnary m).length + (encUnary m).length)
-      fun m => (encUnary m).length + (encUnary m).length :=
-    ComputableInO.append hid hid fun m => by
-      simp only [encUnary_apply, two_mul, List.replicate_add]
-  have hiter (k : ℕ) : (fun m : ℕ => 2 * m)^[k] 1 = 2 ^ k := by
-    induction k with
-    | zero => rfl
-    | succ k ih => rw [Function.iterate_succ_apply', ih, pow_succ, mul_comm]
-  have h := ComputableInO.iterate hh (ComputableInO.const 1) hdouble
-    (R := fun x => 2 * 2 ^ h x) (Q := fun x => 2 * 2 ^ h x) (B := fun x => 2 ^ h x)
-    (fun x k hk => by
-      simp only [hiter, encUnary_apply, List.length_replicate]
-      have := Nat.pow_le_pow_right (by norm_num : 0 < 2) hk
-      omega)
-    (fun x k hk => by
-      simp only [hiter, encUnary_apply, List.length_replicate]
-      have := Nat.pow_le_pow_right (by norm_num : 0 < 2) hk
-      omega)
-    (fun x k hk => by
-      simp only [hiter, encUnary_apply, List.length_replicate]
-      exact Nat.pow_le_pow_right (by norm_num) hk)
-  exact h.of_enc_eq fun x => by rw [hiter]
-
 namespace OV
 
 /-- The states of the stream of vectors: a formula, a list of variables, and the number of the
@@ -261,7 +224,7 @@ next assignment. -/
 abbrev StreamState : Type := (CNF ℕ × List ℕ) × ℕ
 
 /-- Stream states encoded as framed tuples. -/
-abbrev encStreamState : StreamState ↪ List Bool := encPair (encPair encCNF (encList encNat)) encNat
+abbrev encStreamState : StreamState ↪ List Bool := encProd (encProd encCNF (encList encNat)) encNat
 
 open ComputableInPolyTime in
 /-- Computing the vector of a numbered assignment is polynomial-time. -/
@@ -274,62 +237,8 @@ theorem computableInPolyTime_clauseVector :
     funext s
     simp only [clauseVector, satisfiesOn, bitsAssignment_eq_getD, List.idxOf_lt_length_iff]
   rw [e]
-  let encC := encList (encPair encNat encBool)
-  let encL := encPair encNat encBool
-  have hbits : ComputableInPolyTime
-      (fun p : (StreamState × Clause ℕ) × Literal ℕ => p.1.1.2.bits)
-      (encPair (encPair encStreamState encC) encL) encBits :=
-    (of_eq (encIn := encNat) (encOut := encBits) fun _ => rfl).comp
-      (by unfold encStreamState; fun_prop)
-  have hidx : ComputableInPolyTime
-      (fun p : (StreamState × Clause ℕ) × Literal ℕ => p.1.1.1.2.idxOf p.2.1)
-      (encPair (encPair encStreamState encC) encL) encUnary :=
-    idxOfWithInput (by unfold encStreamState; fun_prop) (by unfold encL; fun_prop)
-  have hget : ComputableInPolyTime
-      (fun p : (StreamState × Clause ℕ) × Literal ℕ =>
-        p.1.1.2.bits.getD (p.1.1.1.2.idxOf p.2.1) false)
-      (encPair (encPair encStreamState encC) encL) encBool :=
-    bitsGetDWithInput hbits hidx false
-  have hlen : ComputableInPolyTime
-      (fun p : (StreamState × Clause ℕ) × Literal ℕ => p.1.1.1.2.length)
-      (encPair (encPair encStreamState encC) encL) encUnary :=
-    (length_list encNat).comp (by unfold encStreamState; fun_prop)
-  have hp22 : ComputableInPolyTime
-      (fun p : (StreamState × Clause ℕ) × Literal ℕ => p.2.2)
-      (encPair (encPair encStreamState encC) encL) encBool :=
-    by unfold encL; fun_prop
-  have hlit : ComputableInPolyTime
-      (fun p : (StreamState × Clause ℕ) × Literal ℕ =>
-        decide (p.1.1.1.2.idxOf p.2.1 < p.1.1.1.2.length) &&
-          p.1.1.2.bits.getD (p.1.1.1.2.idxOf p.2.1) false == p.2.2)
-      (encPair (encPair encStreamState encC) encL) encBool :=
-    bool_and' (unary_lt' hidx hlen) (hget.beq hp22)
-  exact mapToBitsWithInput (by unfold encStreamState encCNF; fun_prop)
-    (bool_not.comp (anyWithInput (snd encStreamState encC) hlit))
-
-private theorem stream_bound {cF a S P b k C : ℕ} (hs : S ≤ b) (hP : b + 1 ≤ P)
-    (ha : a + cF + 1 ≤ C) : cF * (S + 1) + k * (a * P) + b + 1 ≤ C * ((k + 1) * P + 1) := by
-  have h₁ : cF * (S + 1) ≤ cF * P := Nat.mul_le_mul_left _ (by omega)
-  have h₂ : k * (a * P) = a * (k * P) := by ring
-  have h₃ : C * ((k + 1) * P + 1) = C * (k * P) + C * P + C := by ring
-  have h₄ : a * (k * P) ≤ C * (k * P) := Nat.mul_le_mul_right _ (by omega)
-  have h₅ : (cF + 1) * P ≤ C * P := Nat.mul_le_mul_right _ (by omega)
-  have h₆ : (cF + 1) * P = cF * P + P := by ring
-  omega
-
-private theorem stream_space_bound {cF a S P b k C : ℕ} (hs : S ≤ b) (hP : b + 1 ≤ P)
-    (ha : a + cF + 1 ≤ C) : cF * (S + 1) + a * P + b + 1 ≤ C * ((k + 1) * P + 1) := by
-  have h₁ : cF * (S + 1) ≤ cF * P := Nat.mul_le_mul_left _ (by omega)
-  have h₃ : C * ((k + 1) * P + 1) = C * (k * P) + C * P + C := by ring
-  have h₅ : (a + cF + 1) * P ≤ C * P := Nat.mul_le_mul_right _ ha
-  have h₆ : (a + cF + 1) * P = a * P + cF * P + P := by ring
-  omega
-
-private theorem iterate_next (s : StreamState) (i : ℕ) :
-    (fun s : StreamState => (s.1, s.2 + 1))^[i] s = (s.1, s.2 + i) := by
-  induction i with
-  | zero => rfl
-  | succ i ih => rw [Function.iterate_succ_apply', ih, Nat.add_assoc]
+  have : ComputableInPolyTime Nat.bits encNat encBits := of_eq fun _ => rfl
+  polytime
 
 /-- **Streaming the vectors of a half of the variables**: the vectors of the `2 ^ |half φ|`
 assignments numbered on `half φ`, each wrapped by `wrap`, followed by `fin`, are written within
@@ -342,84 +251,37 @@ theorem exists_computableInO_stream {half : CNF ℕ → List ℕ}
     ∃ e, ComputableInO (fun φ => ((halfVectors φ (half φ)).map wrap).flatten ++ fin) encCNF
       encBits (fun φ => 2 ^ (half φ).length * ((encCNF φ).length + 1) ^ e)
       fun φ => 2 ^ (half φ).length * ((encCNF φ).length + 1) ^ e := by
-  -- the rounds
-  obtain ⟨dN, _, hN_deg⟩ :=
-    (show ComputableInPolyTime (fun s : StreamState => (s.1, s.2 + 1)) encStreamState
-      encStreamState by fun_prop).exists_degree
-  obtain ⟨tN, sN, ⟨cN, htN⟩, ⟨cN', hsN⟩, hN⟩ := Internal.NormalForm.degree hN_deg
-  obtain ⟨dE, _, hE_deg⟩ :=
-    (hwrap.comp computableInPolyTime_clauseVector).exists_degree
-  obtain ⟨tE, sE, ⟨cE, htE⟩, ⟨cE', hsE⟩, hE⟩ := Internal.NormalForm.degree hE_deg
-  obtain ⟨cF, hF⟩ := Internal.NormalForm.linear
-    (ComputableInDegree.const (encIn := encStreamState) (encMid := encBits) fin)
-  set D := dN + dE + 1
+  -- the stream, by `ComputableInBigO.tabulate`, within `O((k + 1) (B x + 1) ^ D)` for `k` rounds
+  obtain ⟨D, c, hc⟩ := ComputableInBigO.tabulate (encP := encProd encCNF (encList encNat))
+    (hwrap.comp computableInPolyTime_clauseVector) fin
   set B : StreamState × ℕ → ℕ := fun x =>
-    2 * (encPair encCNF (encList encNat) x.1.1).length + 1 + (encNat (x.1.2 + x.2)).length
-  have hstate : ∀ x : StreamState × ℕ, ∀ i ≤ x.2,
-      (encStreamState ((fun s : StreamState => (s.1, s.2 + 1))^[i] x.1)).length ≤ B x := by
-    intro x i hi
-    rw [iterate_next]
-    have : (encNat (x.1.2 + i)).length ≤ (encNat (x.1.2 + x.2)).length := by
-      simpa only [encNat_apply, Nat.size_eq_bits_len] using
-        Nat.size_le_size (show x.1.2 + i ≤ x.1.2 + x.2 by omega)
-    simp only [encStreamState, length_encPair, B] at this ⊢
+    2 * (encProd encCNF (encList encNat) x.1.1).length + 1 + (encNat (x.1.2 + x.2)).length
+  have hT (x : StreamState × ℕ) :
+      (x.2 + 1) * ((encProd encCNF (encList encNat) x.1.1).length + Nat.size (x.1.2 + x.2) + 1) ^ D
+        ≤ (x.2 + 1) * (B x + 1) ^ D := by
+    refine Nat.mul_le_mul_left _ (Nat.pow_le_pow_left ?_ D)
+    have : (encNat (x.1.2 + x.2)).length = Nat.size (x.1.2 + x.2) := Nat.size_eq_bits_len _
+    simp only [B]
     omega
-  have hpowN (x : StreamState × ℕ) (s : StreamState) (hs : (encStreamState s).length ≤ B x) :
-      (encStreamState s).length + 1 ≤ (B x + 1) := by omega
-  have hD (x : StreamState × ℕ) (d : ℕ) (hd : d ≤ D) : (B x + 1) ^ d ≤ (B x + 1) ^ D := by gcongr
-  obtain ⟨c, h⟩ := ComputableTidilyInTimeAndSpace.iterate_unary_stream_sum hN hE hF
-    (R := fun x _ => (cN + cE + 3) * (B x + 1) ^ D) (Q := fun x => (cN' + cE') * (B x + 1) ^ D)
-    (B := B)
-    (fun x i hi => by
-      have h₁ := hstate x i hi.le
-      have h₂ := hstate x (i + 1) hi
-      have h₃ := (htN ((fun s : StreamState => (s.1, s.2 + 1))^[i] x.1)).trans
-        (Nat.mul_le_mul_left cN ((Nat.pow_le_pow_left (hpowN x _ h₁) dN).trans
-          (hD x dN (by omega))))
-      have h₄ := (htE ((fun s : StreamState => (s.1, s.2 + 1))^[i] x.1)).trans
-        (Nat.mul_le_mul_left cE ((Nat.pow_le_pow_left (hpowN x _ h₁) dE).trans
-          (hD x dE (by omega))))
-      have h₅ : B x + 1 ≤ (B x + 1) ^ D := Nat.le_self_pow (by omega) _
-      nlinarith)
-    (fun x i hi => by
-      have h₁ := hstate x i hi.le
-      have h₃ := (hsN ((fun s : StreamState => (s.1, s.2 + 1))^[i] x.1)).trans
-        (Nat.mul_le_mul_left cN' ((Nat.pow_le_pow_left (hpowN x _ h₁) dN).trans
-          (hD x dN (by omega))))
-      have h₄ := (hsE ((fun s : StreamState => (s.1, s.2 + 1))^[i] x.1)).trans
-        (Nat.mul_le_mul_left cE' ((Nat.pow_le_pow_left (hpowN x _ h₁) dE).trans
-          (hD x dE (by omega))))
-      nlinarith)
-    hstate
-  -- the stream, within `O((k + 1) (B x + 1) ^ D)` for `k` rounds
-  have hsum (x : StreamState × ℕ) : ∑ i ∈ Finset.range x.2, (cN + cE + 3) * (B x + 1) ^ D =
-      x.2 * ((cN + cE + 3) * (B x + 1) ^ D) := by simp
-  have hB1 (x : StreamState × ℕ) : B x + 1 ≤ (B x + 1) ^ D := Nat.le_self_pow (by omega) _
   have hstream : ComputableInO (fun x : StreamState × ℕ =>
       ((List.range x.2).map fun i => wrap (clauseVector x.1.1.1 x.1.1.2 (x.1.2 + i))).flatten ++
         fin)
-      (encPair encStreamState encUnary) encBits (fun x => (x.2 + 1) * (B x + 1) ^ D)
+      (encProd encStreamState encUnary) encBits (fun x => (x.2 + 1) * (B x + 1) ^ D)
       fun x => (x.2 + 1) * (B x + 1) ^ D := by
-    refine (ComputableInO.of_bounds h.computableInTimeAndSpace
-      (c * (cF + cN + cE + cN' + cE' + 6)) (fun x => ?_)
-      (fun x => ?_) (fun x => ?_)).of_enc_eq fun x => ?_
-    · have hs := hstate x x.2 le_rfl
-      rw [hsum, Nat.mul_assoc]
-      exact Nat.mul_le_mul_left c (stream_bound hs (hB1 x) (by omega))
-    · have hs := hstate x x.2 le_rfl
-      rw [Nat.mul_assoc]
-      exact Nat.mul_le_mul_left c (stream_space_bound hs (hB1 x) (by omega))
-    · refine (h.computableInTimeAndSpace.length_le x).trans ?_
-      have hs := hstate x x.2 le_rfl
-      rw [hsum, Nat.mul_assoc]
-      exact Nat.mul_le_mul_left c (stream_bound hs (hB1 x) (by omega))
-    · simp only [iterate_next, Function.comp_apply, encBits_apply]
+    refine (ComputableInBigO.with_output_bound ⟨c, hc.mono (fun x => ?_) (fun x => ?_)⟩
+      ⟨c, fun x => (hc.length_le x).trans ?_⟩).of_enc_eq fun x => ?_
+    · exact Nat.mul_le_mul_left c (Nat.add_le_add_right (hT x) 1)
+    · refine Nat.mul_le_mul_left c (Nat.add_le_add_right ((Nat.le_mul_of_pos_left _
+        (Nat.succ_pos x.2)).trans (hT x)) 1)
+    · exact Nat.mul_le_mul_left c (Nat.add_le_add_right (hT x) 1)
+    · simp [List.flatMap_def, encBits_apply]
   -- the start of the stream: the state and the number of rounds in unary
   obtain ⟨d₀, _, hp₀⟩ := (show ComputableInPolyTime (fun φ : CNF ℕ => ((φ, half φ), 0))
     encCNF encStreamState by fun_prop).exists_degree
   obtain ⟨d₁, _, hp₁⟩ :=
-    ((ComputableInPolyTime.length_list_binary encNat).comp hhalf).exists_degree
-  have h := hstream.comp (hp₀.inO.prod (unary_two_pow hp₁.inO))
+    (show ComputableInPolyTime (fun φ => (half φ).length) encCNF encUnary from
+      (ComputableInPolyTime.length_list encNat).comp hhalf).exists_degree
+  have h := hstream.comp (hp₀.inO.prod (ComputableInO.unary_two_pow.comp hp₁.inO))
   -- the bounds
   obtain ⟨cv, dv, hV⟩ := hhalf.polyBounded_length.exists_le
   set Bb : CNF ℕ → ℕ := fun φ => (2 * cv + 8) * ((encCNF φ).length + 1) ^ (dv + 1)
@@ -431,8 +293,7 @@ theorem exists_computableInO_stream {half : CNF ℕ → List ℕ}
     have h₄ : ((encCNF φ).length + 1) ^ dv ≤ ((encCNF φ).length + 1) ^ (dv + 1) :=
       Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_succ dv)
     have h₅ := Nat.mul_le_mul_left cv h₄
-    simp only [B, Bb, length_encPair, Nat.zero_add, encNat_two_pow, List.length_append,
-      List.length_replicate, List.length_singleton] at h₁ h₂ h₃ h₅ ⊢
+    simp only [B, Bb, length_encProd, Nat.zero_add, length_encNat_two_pow] at h₁ h₂ h₃ h₅ ⊢
     nlinarith
   have hBbP : PolyBounded (fun φ => (encCNF φ).length) Bb := by growth_poly
   have hL (j : ℕ) : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length)
@@ -440,79 +301,45 @@ theorem exists_computableInO_stream {half : CNF ℕ → List ℕ}
   have hL₁ : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length) fun φ => (encCNF φ).length + 1 :=
     .of_forall_le 1 1 fun φ => by simp
   have hP : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length)
-      fun φ => 2 * ((Bb φ + 1) ^ D + 3 * ((encCNF φ).length + 1)) := by growth_poly
+      fun φ => 2 * ((Bb φ + 1) ^ D + (encCNF φ).length + 1) := by growth_poly
   have hQ : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length)
-      fun φ => 2 * (((encCNF φ).length + 1) ^ d₀ + ((encCNF φ).length + 1) ^ d₁ +
-        ((encCNF φ).length + 1) + ((encCNF φ).length + 1) ^ 3) := by growth_poly
+      fun φ => 2 * (((encCNF φ).length + 1) ^ d₀ + ((encCNF φ).length + 1) ^ d₁) := by growth_poly
   obtain ⟨c, e, hT⟩ := exists_le_mul_two_pow_of_polyBounded (μ := fun φ => (half φ).length)
     (T := fun φ => ((encCNF φ).length + 1) ^ d₀ + (((encCNF φ).length + 1) ^ d₁ +
-        (encCNF φ).length + ((half φ).length + 1) * (2 * 2 ^ (half φ).length +
-          2 ^ (half φ).length + ((encNat (half φ).length).length + 1) ^ 2)) +
+        ((half φ).length + 1) * 2 ^ (half φ).length) +
         (2 ^ (half φ).length + 1) * (B (((φ, half φ), 0), 2 ^ (half φ).length) + 1) ^ D +
-      (((encCNF φ).length + 1) ^ d₀ + (((encCNF φ).length + 1) ^ d₁ + (encCNF φ).length +
-        2 * 2 ^ (half φ).length + 2 ^ (half φ).length + (encNat (half φ).length).length) +
+      (((encCNF φ).length + 1) ^ d₀ + (((encCNF φ).length + 1) ^ d₁ + 2 ^ (half φ).length) +
         (2 ^ (half φ).length + 1) * (B (((φ, half φ), 0), 2 ^ (half φ).length) + 1) ^ D))
     hP hQ fun φ => by
       have h₁ := Nat.mul_le_mul_left (2 ^ (half φ).length + 1)
         (Nat.pow_le_pow_left (Nat.add_le_add_right (hBb φ) 1) D)
       have h₂ := hlen φ
-      have h₃ := (Universal.length_encNat_le (half φ).length).trans h₂
-      have h₄ : ((half φ).length + 1) * ((encNat (half φ).length).length + 1) ^ 2 ≤
-          ((encCNF φ).length + 1) ^ 3 := by
-        rw [pow_succ' _ 2]
-        exact Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left (by omega) 2)
-      have h₇ : (encCNF φ).length + 1 ≤ ((encCNF φ).length + 1) ^ 3 := Nat.le_self_pow (by omega)
-        _
       generalize (B (((φ, half φ), 0), 2 ^ (half φ).length) + 1) ^ D = X at h₁ ⊢
       generalize (Bb φ + 1) ^ D = Y at h₁ ⊢
-      generalize ((encNat (half φ).length).length + 1) ^ 2 = K₂ at h₄ ⊢
-      generalize (encNat (half φ).length).length = K at h₃ ⊢
-      generalize ((encCNF φ).length + 1) ^ 3 = L₃ at h₄ h₇ ⊢
       generalize ((encCNF φ).length + 1) ^ d₀ = L₀
       generalize ((encCNF φ).length + 1) ^ d₁ = L₁
       generalize 2 ^ (half φ).length = N at h₁ ⊢
-      generalize (encCNF φ).length = L at h₂ h₃ h₇ ⊢
-      generalize (half φ).length = n at h₂ h₄ ⊢
-      have h₆ : (n + 1) * (3 * N) ≤ (N + 1) * (3 * (L + 1)) :=
-        calc (n + 1) * (3 * N) ≤ (L + 1) * (3 * (N + 1)) :=
-              Nat.mul_le_mul (by omega) (by omega)
-          _ = (N + 1) * (3 * (L + 1)) := by ring
-      have h₈ : 3 * N ≤ (N + 1) * (3 * (L + 1)) := by nlinarith
-      have e₁ : (n + 1) * (2 * N + N + K₂) = (n + 1) * (3 * N) + (n + 1) * K₂ := by ring
-      have e₂ : (N + 1) * (2 * (Y + 3 * (L + 1))) = 2 * ((N + 1) * Y) +
-          2 * ((N + 1) * (3 * (L + 1))) := by ring
-      omega
+      generalize (encCNF φ).length = L at h₂ ⊢
+      generalize (half φ).length = n at h₂ ⊢
+      have h₆ : (n + 1) * N + N ≤ (N + 1) * (2 * (L + 1)) := by nlinarith
+      nlinarith
   refine ⟨e, (h.mono c (fun φ => ?_) fun φ => ?_).of_enc_eq fun φ => ?_⟩
   all_goals try
-    have := hT φ
-    have e : c * (2 ^ (half φ).length * ((encCNF φ).length + 1) ^ e + 1) =
+    have hTφ := hT φ
+    have h2 : 1 ≤ 2 ^ (half φ).length := Nat.one_le_two_pow
+    have he : c * (2 ^ (half φ).length * ((encCNF φ).length + 1) ^ e + 1) =
       c * 2 ^ (half φ).length * ((encCNF φ).length + 1) ^ e + c := by ring
-    simp only [Function.comp_apply] at this ⊢
+    simp only [Function.comp_apply] at hTφ ⊢
     omega
   simp [halfVectors, Function.comp_def]
 
-open ComputableInPolyTime in
 theorem computableInPolyTime_firstVars :
     ComputableInPolyTime firstVars encCNF (encList encNat) := by
-  have hvars := SAT.computableInPolyTime_distinctVars
-  have hdiv := unary_div_const 2
-  have h : ComputableInPolyTime (fun φ => (φ.distinctVars.reverse.drop
-      (φ.distinctVars.length - φ.distinctVars.length / 2)).reverse)
-      encCNF (encList encNat) :=
-    listReverseWithInput ((dropUnary (encA := encNat)).comp
-      ((listReverseWithInput hvars).prod (by fun_prop)))
-  convert h using 1
-  funext φ
-  simp [firstVars, ← List.reverse_take]
+  polytime [firstVars]
 
-open ComputableInPolyTime in
 theorem computableInPolyTime_secondVars :
     ComputableInPolyTime secondVars encCNF (encList encNat) := by
-  have hvars := SAT.computableInPolyTime_distinctVars
-  have hdiv := unary_div_const 2
-  exact (dropUnary (encA := encNat)).comp (hvars.prod
-    (show ComputableInPolyTime (fun φ => φ.distinctVars.length / 2) encCNF
-      encUnary by fun_prop))
+  polytime [secondVars]
 
 theorem length_firstVars_le (φ : CNF ℕ) : (firstVars φ).length ≤ (encCNF φ).length := by
   rw [length_firstVars]
@@ -532,24 +359,22 @@ theorem exists_computableInO_toOV : ∃ e, ComputableInO toOV encCNF encOV
     fun φ => 2 ^ (φ.numVars - φ.numVars / 2) * ((encCNF φ).length + 1) ^ e := by
   obtain ⟨e₁, h₁⟩ := OV.exists_computableInO_stream OV.computableInPolyTime_firstVars
     OV.length_firstVars_le
-    (wrap := fun v => ((Turing.MultiTapeTM.frame v).map fun b => [true, b]).flatten)
+    (wrap := fun v => ((Cslib.Encoding.delimit v).map fun b => [true, b]).flatten)
     (by fun_prop) [false]
   obtain ⟨e₂, h₂⟩ := OV.exists_computableInO_stream OV.computableInPolyTime_secondVars
-    OV.length_secondVars_le (wrap := Turing.MultiTapeTM.frame) (bitsFrame encBits) []
+    OV.length_secondVars_le (wrap := Cslib.Encoding.delimit) (bitsFrame encBits) []
   have hfm (l : List (List Bool)) (g : Bool → List Bool) :
       l.flatten.flatMap g = (l.map (·.flatMap g)).flatten := by
-    induction l with
-    | nil => rfl
-    | cons a l ih => simp [List.flatMap_append, ih]
+    induction l <;> simp [List.flatMap_append, *]
   have hencList (L : List (List Bool)) :
-      encList encBits L = (L.map Turing.MultiTapeTM.frame).flatten := by
+      encList encBits L = (L.map Cslib.Encoding.delimit).flatten := by
     induction L with
     | nil => rfl
     | cons v L ih => rw [encList_cons, ih]; rfl
   have h := h₁.append h₂ (g := toOV) (encOut := encOV) fun φ => by
-    rw [encOV, encPair_apply, hencList, hencList]
-    simp only [toOV, encBits_apply, List.append_nil]
-    rw [Turing.MultiTapeTM.frame, hfm, List.map_map]
+    rw [encOV_apply, encOVFields, encProd_apply, hencList, hencList]
+    simp only [toOV, encBits_apply, List.append_nil, Turing.MultiTapeTM.delimit_eq,
+      hfm, List.map_map]
     rfl
   refine ⟨e₁ + e₂, h.mono 2 (fun φ => ?_) fun φ => ?_⟩ <;>
   · simp only [OV.length_firstVars, OV.length_secondVars]
@@ -572,7 +397,7 @@ polynomial in the dimension, on instances of `N` vectors, gives a decider for `S
 variables, for `0 < ε ≤ 1`; for `ε > 1` it gives the exponent `1 / 2` of the reduction. -/
 theorem DecidableInTimeO.decidableInExpTime_SAT {ε : ℝ} (hε : 0 < ε) {e : ℕ}
     (h : DecidableInTimeO OV encOV
-      fun p => ((p.1.length + p.2.length : ℕ) : ℝ) ^ (2 - ε) * (OV.dim p + 1) ^ e) :
+      fun p => ((p.left.length + p.right.length : ℕ) : ℝ) ^ (2 - ε) * (OV.dim p + 1) ^ e) :
     DecidableInExpTime SAT encCNF CNF.numVars (1 - min ε 1 / 2) := by
   obtain ⟨g, t, c, hg, hgOV, ht⟩ := h.exists_computableInO
   obtain ⟨E, hred⟩ := exists_computableInO_toOV
@@ -606,17 +431,17 @@ theorem DecidableInTimeO.decidableInExpTime_SAT {ε : ℝ} (hε : 0 < ε) {e : �
     rw [one_mul, Real.rpow_natCast] at this
     exact mul_le_mul_of_nonneg_right this (by positivity)
   -- the decider on the reduced instance
-  have hN : ((toOV φ).1.length + (toOV φ).2.length : ℕ) ≤ 2 * 2 ^ (φ.numVars - φ.numVars / 2) := by
-    rw [length_toOV_fst, length_toOV_snd]
+  set N := (toOV φ).left.length + (toOV φ).right.length
+  have hN : N ≤ 2 * 2 ^ (φ.numVars - φ.numVars / 2) := by
+    simp only [N, length_toOV_left, length_toOV_right]
     have : 2 ^ (φ.numVars / 2) ≤ 2 ^ (φ.numVars - φ.numVars / 2) :=
       Nat.pow_le_pow_right (by norm_num) (by omega)
     omega
-  have hN₁ : (1 : ℝ) ≤ ((toOV φ).1.length + (toOV φ).2.length : ℕ) := by
-    rw [length_toOV_fst]
+  have hN₁ : (1 : ℝ) ≤ (N : ℝ) := by
+    simp only [N, length_toOV_left]
     exact_mod_cast Nat.one_le_two_pow.trans (Nat.le_add_right _ _)
-  have hpowN : (((toOV φ).1.length + (toOV φ).2.length : ℕ) : ℝ) ^ (2 - ε) ≤ 8 * X := by
-    calc (((toOV φ).1.length + (toOV φ).2.length : ℕ) : ℝ) ^ (2 - ε)
-        ≤ (((toOV φ).1.length + (toOV φ).2.length : ℕ) : ℝ) ^ (2 - ε₀) :=
+  have hpowN : (N : ℝ) ^ (2 - ε) ≤ 8 * X := by
+    calc (N : ℝ) ^ (2 - ε) ≤ (N : ℝ) ^ (2 - ε₀) :=
           Real.rpow_le_rpow_of_exponent_le hN₁ (by linarith [min_le_left ε 1])
       _ ≤ ((2 * 2 ^ (φ.numVars - φ.numVars / 2) : ℕ) : ℝ) ^ (2 - ε₀) :=
           Real.rpow_le_rpow (by positivity) (by exact_mod_cast hN) (by linarith)
@@ -634,7 +459,7 @@ theorem DecidableInTimeO.decidableInExpTime_SAT {ε : ℝ} (hε : 0 < ε) {e : �
   have hdim : ((OV.dim (toOV φ) : ℝ) + 1) ^ e ≤ (((encCNF φ).length : ℝ) + 1) ^ e := by
     refine pow_le_pow_left₀ (by positivity) ?_ e
     have := (OV.dim_toOV_le φ).trans
-      (length_le_length_encList (encList (encPair encNat encBool)) φ)
+      (length_le_length_encList (encList (encProd encNat encBool)) φ)
     have : (OV.dim (toOV φ) : ℝ) ≤ (encCNF φ).length := by exact_mod_cast this
     linarith
   have hT₂ : (t (toOV φ) : ℝ) ≤ c * (8 * X * (((encCNF φ).length : ℝ) + 1) ^ e) + c := by
@@ -656,17 +481,14 @@ theorem DecidableInTimeO.decidableInExpTime_SAT {ε : ℝ} (hε : 0 < ε) {e : �
   rw [Nat.cast_add, show ((3 + 9 * c : ℕ) : ℝ) = 3 + 9 * (c : ℝ) by push_cast; ring]
   nlinarith
 
-/-- **The strong exponential time hypothesis implies the orthogonal vectors hypothesis**
-[Williams2005]. -/
-theorem OVH_of_SETH (h : SETH) : OVH := by
+/-- If unrestricted `SAT` is not decidable at any exponential rate strictly below `1`, then the
+orthogonal vectors hypothesis `OVH` holds [Williams2005]. -/
+theorem OVH_of_not_decidableInExpTime_SAT
+    (hSAT : ∀ δ : ℝ, δ < 1 → ¬DecidableInExpTime SAT encCNF CNF.numVars δ) : OVH := by
   intro ε hε e hOV
-  have hSAT := hOV.decidableInExpTime_SAT hε
-  have hδ : 0 < min ε 1 / 2 := half_pos (lt_min hε one_pos)
-  obtain ⟨k, hk⟩ := h _ hδ
-  refine hk ?_
-  rw [KSAT_eq_inter k (KSAT_subset_SAT k) le_rfl]
-  refine hSAT.inter (computableInPolyTime_all_length_le k) ?_
-  have : min ε 1 / 2 ≤ 1 / 2 := div_le_div_of_nonneg_right (min_le_right ε 1) zero_le_two
-  linarith
+  have hδ : 1 - min ε 1 / 2 < 1 := by
+    have : 0 < min ε 1 / 2 := half_pos (lt_min hε one_pos)
+    linarith
+  exact hSAT (1 - min ε 1 / 2) hδ (hOV.decidableInExpTime_SAT hε)
 
 end Cslib.Complexity

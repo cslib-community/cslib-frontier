@@ -12,9 +12,9 @@ public import CslibFrontier.Computability.Circuit.Boolean.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.CodeComposition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Circuit.Boolean.Encoding.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Polynomial-time generation of NAND-augmented circuits
@@ -34,17 +34,11 @@ The circuit encoding records its input count in unary and its wire indices in bi
 * [C. Gentry, *Fully Homomorphic Encryption Using Ideal Lattices*, Section 2][Gentry2009]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Homomorphic
 
-open Cslib.Circuits Cslib.Circuits.Boolean
-open Turing.MultiTapeTM ComputableInPolyTime
-
-private theorem code_wiring_right (n : ℕ) :
-    (Circuit.wiring signature (Fin.natAdd n : Fin n → Fin (n + n))).code =
-      ([], (List.range n).map (fun i => n + i)) :=
-  Circuit.code_wiring_eq_map fun _ => rfl
+open Cslib.Circuits Cslib.Circuits.Boolean Turing.MultiTapeTM
 
 private def augmentCode (n : ℕ) (code : List (Op × List ℕ) × List ℕ) :
     List (Op × List ℕ) × List ℕ :=
@@ -56,31 +50,9 @@ private theorem code_augmentNand {n : ℕ} (D : Circuit signature n 1) :
     (augmentNand D).code = augmentCode n D.code := by
   unfold augmentNand Circuit.parallel
   rw [← compCode_code, ← appendCode_code, ← compCode_code, ← compCode_code,
-    Circuit.code_wiring_castAdd, code_wiring_right]
+    Circuit.code_wiring_castAdd,
+    Circuit.code_wiring_eq_map (f := (Fin.natAdd n : Fin n → Fin (n + n))) fun _ => rfl]
   rfl
-
-private theorem computableInPolyTime_augmentCode {α : Type} {enc : α ↪ List Bool}
-    {n : α → ℕ} {code : α → List (Op × List ℕ) × List ℕ}
-    (hn : ComputableInPolyTime n enc encUnary)
-    (hcode : ComputableInPolyTime code enc encCode) :
-    ComputableInPolyTime (fun a => augmentCode (n a) (code a)) enc encCode := by
-  have hnBinary := unary_to_binary.comp hn
-  have hindices : ComputableInPolyTime (fun a => List.range (n a))
-      enc (encList encNat) := by
-    simpa only [Function.comp_def, List.map_id'] using
-      unary_to_binary.map.comp (range.comp hn)
-  have hleft : ComputableInPolyTime (fun a => ([], List.range (n a)))
-      enc encCode := (const []).prod hindices
-  have hright : ComputableInPolyTime
-      (fun a => ([], (List.range (n a)).map (fun i => n a + i))) enc encCode := by
-    apply ComputableInPolyTime.prod (const [])
-    apply mapWithInput hindices
-    exact binary_add.comp ((hnBinary.comp (fst _ _)).prod (snd _ _))
-  unfold augmentCode
-  apply computableInPolyTime_compCode (by fun_prop) (const _)
-  apply computableInPolyTime_appendCode (by fun_prop)
-  · exact computableInPolyTime_compCode (by fun_prop) hcode hleft
-  · exact computableInPolyTime_compCode (by fun_prop) hcode hright
 
 /-- Generate the concrete NAND augmentation in uniform polynomial time. The input arity and
 all gates, wire indices and output references are read and written through `encCircuit 1`. -/
@@ -88,14 +60,12 @@ all gates, wire indices and output references are read and written through `encC
     ComputableInPolyTime
       (fun D : Σ n, Circuit signature n 1 => ⟨D.1 + D.1, augmentNand D.2⟩)
       (encCircuit 1) (encCircuit 1) := by
-  have hview : ComputableInPolyTime
-      (fun D : Σ n, Circuit signature n 1 => (D.1, D.2.code))
-      (encCircuit 1) (encPair encUnary encCode) := .of_eq fun _ => rfl
-  have hn := hview.fst'
-  have hcode := computableInPolyTime_augmentCode hn hview.snd'
-  have hcount : ComputableInPolyTime (fun D : Σ n, Circuit signature n 1 => D.1 + D.1)
-      (encCircuit 1) encUnary := by fun_prop
-  exact (hcount.prod hcode).of_enc_eq (fun D => by
-    simp only [encCircuit_apply, code_augmentNand])
+  have haug : ComputableInPolyTime
+      (fun p : ℕ × (List (Op × List ℕ) × List ℕ) => (p.1 + p.1, augmentCode p.1 p.2))
+      (encProd encUnary encCode) (encProd encUnary encCode) := by
+    have _ := ComputableInPolyTime.range_binary
+    realize_ppt [augmentCode]
+  exact (haug.comp (Boolean.computableInPolyTime_arity_code 1)).of_enc_eq fun D => by
+    simp only [encCircuit_apply, code_augmentNand, Function.comp_apply]
 
 end Cslib.Crypto.Homomorphic

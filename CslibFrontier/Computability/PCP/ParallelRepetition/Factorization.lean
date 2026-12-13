@@ -50,13 +50,22 @@ provides. Its conclusion is the premise of strategy extraction,
 
 ## Main results
 
+* `Cslib.PCP.ParallelRepetition.aliceWeight`, `Cslib.PCP.ParallelRepetition.bobWeight`,
+  `Cslib.PCP.ParallelRepetition.ite_prod_aliceWeight_ne_top`,
+  `Cslib.PCP.ParallelRepetition.ite_prod_bobWeight_ne_top`,
+  `Cslib.PCP.ParallelRepetition.sum_ite_reveal_mul_prod`,
+  `Cslib.PCP.ParallelRepetition.map_condLaw_with_tuples_apply`,
+  `Cslib.PCP.ParallelRepetition.map_condLaw_halves_apply`: shared free-coordinate
+  factorization weights, finiteness, bit-sum reduction, and generic product-form factorization used
+  here and in `CslibFrontier/Computability/PCP/ParallelRepetition/Projection.lean`.
 * `Cslib.PCP.ParallelRepetition.exists_map_condLaw_apply_eq_mul`: the product form (5.5) of the
   conditioned law.
 * `Cslib.PCP.ParallelRepetition.isEmbeddable_map_condLaw_tuples`: the exact embedding of the second
   stage.
-* `Cslib.PCP.ParallelRepetition.isEmbeddable_filter_questions_of_shared`: an embedding of the first
+* `Cslib.PCP.ParallelRepetition.isEmbeddable_filter_questions_of_apply_eq_mul`,
+  `Cslib.PCP.ParallelRepetition.isEmbeddable_filter_questions_of_shared`: an embedding of the first
   stage gives an embedding of the questions of `G` in the conditioned repetition, with the same
-  error.
+  error, for an arbitrary factorizing shared observable and for `shared`.
 
 ## References
 
@@ -83,30 +92,64 @@ open Classical in
 /-- Alice's factor at a free coordinate `i ≠ j` whose revealed half is `h`, as a function of her
 question there. If `h` is her question `x'`, her question must be `x'`; if `h` is Bob's question
 `y'`, the factor is the mass of the pair `(x, y')`. -/
-private noncomputable def aliceWeight : X ⊕ Y → X → ℝ≥0∞
+noncomputable def aliceWeight : X ⊕ Y → X → ℝ≥0∞
   | .inl x', x => if x = x' then 1 else 0
   | .inr y', x => G.questions (x, y')
 
 open Classical in
 /-- Bob's factor at a free coordinate `i ≠ j` whose revealed half is `h`, as a function of his
 question there. -/
-private noncomputable def bobWeight : X ⊕ Y → Y → ℝ≥0∞
+noncomputable def bobWeight : X ⊕ Y → Y → ℝ≥0∞
   | .inl x', y => G.questions (x', y)
   | .inr y', y => if y = y' then 1 else 0
 
-private theorem aliceWeight_ne_top (h : X ⊕ Y) (x : X) : aliceWeight G h x ≠ ∞ := by
+@[simp] theorem aliceWeight_inl [DecidableEq X] (x' x : X) :
+    aliceWeight G (.inl x') x = if x = x' then 1 else 0 := by
+  simp only [aliceWeight]
+  split_ifs <;> rfl
+
+@[simp] theorem aliceWeight_inr (y' : Y) (x : X) :
+    aliceWeight G (.inr y') x = G.questions (x, y') := by
+  rw [aliceWeight]
+
+@[simp] theorem bobWeight_inl (x' : X) (y : Y) :
+    bobWeight G (.inl x') y = G.questions (x', y) := by
+  rw [bobWeight]
+
+@[simp] theorem bobWeight_inr [DecidableEq Y] (y' y : Y) :
+    bobWeight G (.inr y') y = if y = y' then 1 else 0 := by
+  simp only [bobWeight]
+  split_ifs <;> rfl
+
+theorem aliceWeight_ne_top (h : X ⊕ Y) (x : X) : aliceWeight G h x ≠ ∞ := by
   cases h with
   | inl x' =>
     simp only [aliceWeight]
     split_ifs <;> simp
   | inr y' => exact PMF.apply_ne_top _ _
 
-private theorem bobWeight_ne_top (h : X ⊕ Y) (y : Y) : bobWeight G h y ≠ ∞ := by
+theorem bobWeight_ne_top (h : X ⊕ Y) (y : Y) : bobWeight G h y ≠ ∞ := by
   cases h with
   | inl x' => exact PMF.apply_ne_top _ _
   | inr y' =>
     simp only [bobWeight]
     split_ifs <;> simp
+
+/-- A masked product of Alice's free-coordinate weights is finite. -/
+theorem ite_prod_aliceWeight_ne_top {n : ℕ} {C : Finset (Fin n)} {j : {i // i ∉ C}}
+    {p : Prop} [Decidable p] (sh : {i : {i // i ∉ C} // i ≠ j} → X ⊕ Y) (xs : Fin n → X) :
+    (if p then ∏ i : {i : {i // i ∉ C} // i ≠ j}, aliceWeight G (sh i) (xs i) else 0) ≠ ∞ := by
+  split_ifs
+  · exact ENNReal.prod_ne_top fun _ _ => aliceWeight_ne_top G _ _
+  · exact ENNReal.zero_ne_top
+
+/-- A masked product of Bob's free-coordinate weights is finite. -/
+theorem ite_prod_bobWeight_ne_top {n : ℕ} {C : Finset (Fin n)} {j : {i // i ∉ C}}
+    {p : Prop} [Decidable p] (sh : {i : {i // i ∉ C} // i ≠ j} → X ⊕ Y) (ys : Fin n → Y) :
+    (if p then ∏ i : {i : {i // i ∉ C} // i ≠ j}, bobWeight G (sh i) (ys i) else 0) ≠ ∞ := by
+  split_ifs
+  · exact ENNReal.prod_ne_top fun _ _ => bobWeight_ne_top G _ _
+  · exact ENNReal.zero_ne_top
 
 open Classical in
 /-- At a free coordinate `i ≠ j`, the mass of the pair `p` times the number of bits that reveal the
@@ -130,141 +173,18 @@ private theorem mul_sum_reveal (h : X ⊕ Y) (p : X × Y) :
       simp
     · simp [hy, Ne.symm hy]
 
-end Weights
-
-/-! ### The product form of the conditioned law -/
-
-section Factors
-
-variable {n : ℕ} {C : Finset (Fin n)} (G : TwoProverGame X Y A B)
-  (ha : (Fin n → X) → Fin n → A) (hb : (Fin n → Y) → Fin n → B) (j : {i // i ∉ C})
-
-open Classical in
-/-- Alice's factor of the conditioned law: her question at `j` is `x`, her questions and answers on
-`C` are those in `s`, and her questions at the other free coordinates have the weights
-`aliceWeight` of the halves in `s`. -/
-private noncomputable def aliceFactor : X × Shared X Y A B C j → (Fin n → X) → ℝ≥0∞ :=
-  fun (x, s) xs =>
-    if xs j = x ∧ ∀ i : C, (s.questions i).1 = xs i ∧ (s.answers i).1 = ha xs i then
-      ∏ i : {i : {i // i ∉ C} // i ≠ j}, aliceWeight G (s.halves i) (xs i)
-    else 0
-
-open Classical in
-/-- Bob's factor of the conditioned law. -/
-private noncomputable def bobFactor : Y × Shared X Y A B C j → (Fin n → Y) → ℝ≥0∞ :=
-  fun (y, t) ys =>
-    if ys j = y ∧ ∀ i : C, (t.questions i).2 = ys i ∧ (t.answers i).2 = hb ys i then
-      ∏ i : {i : {i // i ∉ C} // i ≠ j}, bobWeight G (t.halves i) (ys i)
-    else 0
-
-private theorem aliceFactor_ne_top (a : X × Shared X Y A B C j) (xs : Fin n → X) :
-    aliceFactor G ha j a xs ≠ ∞ := by
-  obtain ⟨x, s⟩ := a
-  simp only [aliceFactor]
-  split_ifs
-  · exact ENNReal.prod_ne_top fun i _ => aliceWeight_ne_top G _ _
-  · exact ENNReal.zero_ne_top
-
-private theorem bobFactor_ne_top (b : Y × Shared X Y A B C j) (ys : Fin n → Y) :
-    bobFactor G hb j b ys ≠ ∞ := by
-  obtain ⟨y, t⟩ := b
-  simp only [bobFactor]
-  split_ifs
-  · exact ENNReal.prod_ne_top fun i _ => bobWeight_ne_top G _ _
-  · exact ENNReal.zero_ne_top
-
-variable [Fintype X] [Fintype Y]
-
-open Classical in
-/-- The common factor of the conditioned law: both parties hold the same `S`, which wins `C`; the
-mass of the pair at `j` and of the pairs on `C`; and the normalization. The `2` counts the values of
-the bit at `j`, which `S` forgets. -/
-private noncomputable def pairFactor :
-    X × Shared X Y A B C j → Y × Shared X Y A B C j → ℝ≥0∞ :=
-  fun (x, s) (y, t) =>
-    if s = t ∧ ∀ i : C,
-        G.accepts (s.questions i).1 (s.questions i).2 (s.answers i).1 (s.answers i).2 then
-      2 * (2 ^ #Cᶜ)⁻¹ * (∑' ω, (winsOnSample G C ha hb).indicator (sampleLaw G C) ω)⁻¹ *
-        G.questions (x, y) * ∏ i : C, G.questions (s.questions i)
-    else 0
-
-variable {G ha hb}
-
-/-- The masses of the conditioned law of `(((x_j, S), (y_j, S)), (x, y))`. -/
-private theorem map_condLaw_apply
-    (hC : ∃ q ∈ G.winsOn ha hb C, q ∈ (G.pow n).questions.support) (x : X)
-    (s : Shared X Y A B C j) (y : Y) (t : Shared X Y A B C j) (xs : Fin n → X)
-    (ys : Fin n → Y) :
-    ((condLaw G C ha hb hC).map fun ω =>
-      ((((ω.2 j).1, shared ha hb j ω), ((ω.2 j).2, shared ha hb j ω)),
-        (Prod.fst ∘ ω.2, Prod.snd ∘ ω.2))) (((x, s), (y, t)), (xs, ys)) =
-      pairFactor G ha hb j (x, s) (y, t) * aliceFactor G ha j (x, s) xs *
-        bobFactor G hb j (y, t) ys := by
+/-- Summing a question-pair product over free-coordinate bits matching the revealed halves `sh`
+outside `C ∪ {j}` factors into the common factor on `C ∪ {j}` and the Alice and Bob weight
+products on the remaining free coordinates. -/
+theorem sum_ite_reveal_mul_prod {n : ℕ} {C : Finset (Fin n)}
+    (j : {i // i ∉ C}) (sh : {i : {i // i ∉ C} // i ≠ j} → X ⊕ Y) (q : Fin n → X × Y)
+    (norm : ℝ≥0∞) {p : ({i // i ∉ C} → Bool) → Prop} [DecidablePred p]
+    (hp : ∀ d, p d ↔ ∀ i, sh i = reveal (d i) (q i)) :
+    (∑ d : {i // i ∉ C} → Bool,
+      if p d then (2 ^ #Cᶜ)⁻¹ * (∏ i, G.questions (q i)) * norm else 0) =
+      2 * (2 ^ #Cᶜ)⁻¹ * norm * G.questions (q j) * (∏ i : C, G.questions (q i)) *
+        (∏ i, aliceWeight G (sh i) (q i).1) * (∏ i, bobWeight G (sh i) (q i).2) := by
   classical
-  -- Write the question tuples as the components of one tuple of pairs `q`.
-  obtain ⟨q, rfl, rfl⟩ : ∃ q : Fin n → X × Y, Prod.fst ∘ q = xs ∧ Prod.snd ∘ q = ys :=
-    ⟨fun i => (xs i, ys i), rfl, rfl⟩
-  obtain ⟨sq, sh, sa⟩ := s
-  -- A sample with the pairs `q` has a mass that does not depend on its bits.
-  have hcond : ∀ d, condLaw G C ha hb hC (d, q) =
-      (if q ∈ winsOnPairs G C ha hb then (2 ^ #Cᶜ)⁻¹ * ∏ i, G.questions (q i) else 0) *
-        (∑' ω, (winsOnSample G C ha hb).indicator (sampleLaw G C) ω)⁻¹ := by
-    intro d
-    rw [condLaw, PMF.filter_apply, Set.indicator_apply, sampleLaw_apply]
-    rfl
-  rw [PMF.map_apply, tsum_fintype, Fintype.sum_prod_type, Finset.sum_comm]
-  simp only [Prod.mk.injEq]
-  -- Only the pairs `q` contribute.
-  rw [Finset.sum_eq_single q]
-  rotate_left
-  · intro q' _ hq'
-    refine Finset.sum_eq_zero fun d _ => ite_eq_right ?_
-    rintro ⟨-, hxs, hys⟩
-    exact hq' (funext fun i => Prod.ext (congrFun hxs i).symm (congrFun hys i).symm)
-  · intro h
-    exact absurd (Finset.mem_univ _) h
-  simp only [hcond, and_true, pairFactor, aliceFactor, bobFactor, Function.comp_apply]
-  -- Unless Alice's, Bob's and the common conditions hold, both sides vanish.
-  by_cases hA : (q j).1 = x ∧ ∀ i : C, (sq i).1 = (q i).1 ∧ (sa i).1 = ha (Prod.fst ∘ q) i
-  swap
-  · rw [ite_eq_right hA, mul_zero, zero_mul]
-    refine Finset.sum_eq_zero fun d _ => ite_eq_right ?_
-    rintro ⟨⟨rfl, hs⟩, -⟩
-    simp only [shared, revealed, Shared.ofRevealed, Shared.mk.injEq] at hs
-    obtain ⟨rfl, -, rfl⟩ := hs
-    exact hA ⟨rfl, fun i => ⟨rfl, rfl⟩⟩
-  by_cases hB : (q j).2 = y ∧
-      ∀ i : C, (t.questions i).2 = (q i).2 ∧ (t.answers i).2 = hb (Prod.snd ∘ q) i
-  swap
-  · rw [ite_eq_right hB, mul_zero]
-    refine Finset.sum_eq_zero fun d _ => ite_eq_right ?_
-    rintro ⟨-, rfl, rfl⟩
-    exact hB ⟨rfl, fun i => ⟨rfl, rfl⟩⟩
-  obtain ⟨rfl, hAC⟩ := hA
-  obtain ⟨rfl, hBC⟩ := hB
-  by_cases hst : (⟨sq, sh, sa⟩ : Shared X Y A B C j) = t
-  swap
-  · have hP : ¬((⟨sq, sh, sa⟩ : Shared X Y A B C j) = t ∧
-        ∀ i : C, G.accepts (sq i).1 (sq i).2 (sa i).1 (sa i).2) := fun h => hst h.1
-    rw [ite_eq_right hP, zero_mul, zero_mul]
-    refine Finset.sum_eq_zero fun d _ => ite_eq_right ?_
-    rintro ⟨⟨-, hs⟩, -, ht⟩
-    exact hst (hs.trans ht.symm)
-  subst hst
-  -- Now `S` holds the pairs and the answers on `C`, and only its halves depend on the bits.
-  have hsq : sq = fun i : C => q i := funext fun i => Prod.ext (hAC i).1 (hBC i).1
-  have hsa : sa = answers C ha hb q := funext fun i => Prod.ext (hAC i).2 (hBC i).2
-  subst hsq hsa
-  have hW : q ∈ winsOnPairs G C ha hb ↔
-      ∀ i : C, G.accepts (q i).1 (q i).2 (ha (Prod.fst ∘ q) i) (hb (Prod.snd ∘ q) i) :=
-    ⟨fun h i => h i i.2, fun h i hi => h ⟨i, hi⟩⟩
-  simp only [shared, revealed, Shared.ofRevealed, Shared.mk.injEq, answers, hW, true_and, and_true,
-    and_self, funext_iff, implies_true, ↓reduceIte]
-  by_cases hacc : ∀ i : C, G.accepts (q i).1 (q i).2 (ha (Prod.fst ∘ q) i) (hb (Prod.snd ∘ q) i)
-  swap
-  · simp only [hacc, ↓reduceIte, zero_mul, ite_self, Finset.sum_const_zero]
-  simp only [hacc, implies_true, ↓reduceIte, Prod.mk.eta]
-  -- The bits at the free coordinates other than `j` are determined by the halves of `S`.
   have hbits (φ : {i : {i // i ∉ C} // i ≠ j} → Bool → ℝ≥0∞) :
       ∑ d : {i // i ∉ C} → Bool, ∏ i, φ i (d i) = 2 * ∏ i, ∑ b, φ i b := by
     rw [Fintype.sum_equiv (Equiv.piSplitAt j fun _ => Bool) (fun d => ∏ i, φ i (d i))
@@ -272,13 +192,15 @@ private theorem map_condLaw_apply
     dsimp only
     rw [Fintype.prod_sum, Finset.sum_const, Finset.card_univ, Fintype.card_bool, nsmul_eq_mul,
       Nat.cast_ofNat]
-  have hsum (c : ℝ≥0∞) : ∑ d : {i // i ∉ C} → Bool,
-      (if ∀ i, sh i = reveal (d i) (q i) then c else 0) =
-        2 * (∏ i, ∑ b : Bool, if sh i = reveal b (q i) then 1 else 0) * c := by
+  have hsum (c : ℝ≥0∞) : ∑ d : {i // i ∉ C} → Bool, (if p d then c else 0) =
+      2 * (∏ i, ∑ b : Bool, if sh i = reveal b (q i) then 1 else 0) * c := by
+    have hcongr : ∑ d : {i // i ∉ C} → Bool, (if p d then c else 0) =
+        ∑ d : {i // i ∉ C} → Bool, (if ∀ i, sh i = reveal (d i) (q i) then c else 0) :=
+      Finset.sum_congr rfl fun d _ => by simp only [hp d]
+    rw [hcongr]
     simp only [← boole_mul _ c, ← Finset.sum_mul, ← Fintype.prod_boole]
     exact congrArg (· * c) (hbits fun i b => if sh i = reveal b (q i) then 1 else 0)
   rw [hsum]
-  -- Each pair splits into Alice's and Bob's factors.
   have hprod : (∏ i, G.questions (q i)) *
       ∏ i : {i : {i // i ∉ C} // i ≠ j}, (∑ b : Bool, if sh i = reveal b (q i) then 1 else 0) =
         (∏ i : C, G.questions (q i)) * G.questions (q j) *
@@ -288,13 +210,130 @@ private theorem map_condLaw_apply
       Fintype.prod_eq_mul_prod_subtype_ne (fun i : {i // i ∉ C} => G.questions (q i)) j,
       ← Finset.prod_mul_distrib, mul_assoc, mul_assoc, ← Finset.prod_mul_distrib, mul_assoc]
     simp only [mul_sum_reveal]
-  calc _ = 2 * (2 ^ #Cᶜ)⁻¹ * (∑' ω, (winsOnSample G C ha hb).indicator (sampleLaw G C) ω)⁻¹ *
-        ((∏ i, G.questions (q i)) * ∏ i : {i : {i // i ∉ C} // i ≠ j},
-          ∑ b : Bool, if sh i = reveal b (q i) then 1 else 0) := by
-        ring
-    _ = _ := by
-        rw [hprod]
-        ring
+  calc 2 * (∏ i : {i : {i // i ∉ C} // i ≠ j},
+          ∑ b : Bool, if sh i = reveal b (q i) then 1 else 0) *
+          ((2 ^ #Cᶜ)⁻¹ * (∏ i, G.questions (q i)) * norm)
+      = 2 * (2 ^ #Cᶜ)⁻¹ * norm * ((∏ i, G.questions (q i)) *
+          ∏ i : {i : {i // i ∉ C} // i ≠ j},
+            ∑ b : Bool, if sh i = reveal b (q i) then 1 else 0) := by ring
+    _ = _ := by rw [hprod]; ring
+
+end Weights
+
+/-! ### The product form of the conditioned law -/
+
+section Factors
+
+variable {n : ℕ} {C : Finset (Fin n)} {G : TwoProverGame X Y A B}
+  {ha : (Fin n → X) → Fin n → A} {hb : (Fin n → Y) → Fin n → B} (j : {i // i ∉ C})
+  [Fintype X] [Fintype Y]
+
+/-- Pointwise mass of `condLaw` paired with the separated question tuples `(xs, ys)` and an
+arbitrary observable `f`: only the single pair tuple `q` with `(Prod.fst ∘ q, Prod.snd ∘ q) =
+(xs, ys)` contributes, leaving a sum over the free-coordinate bits `d`. -/
+theorem map_condLaw_with_tuples_apply {Z : Type*} [DecidableEq Z]
+    (hC : ∃ q ∈ G.winsOn ha hb C, q ∈ (G.pow n).questions.support)
+    (f : Sample X Y C → Z) (z : Z) (q : Fin n → X × Y) :
+    ((condLaw G C ha hb hC).map fun ω => (f ω, (Prod.fst ∘ ω.2, Prod.snd ∘ ω.2)))
+        (z, (Prod.fst ∘ q, Prod.snd ∘ q)) =
+      ∑ d : {i // i ∉ C} → Bool,
+        if z = f (d, q) then
+          (winsOnPairs G C ha hb).indicator (fun q => (2 ^ #Cᶜ)⁻¹ * ∏ i, G.questions (q i)) q *
+            (∑' ω, (winsOnSample G C ha hb).indicator (sampleLaw G C) ω)⁻¹
+        else 0 := by
+  classical
+  have hcond : ∀ d, condLaw G C ha hb hC (d, q) =
+      (winsOnPairs G C ha hb).indicator (fun q => (2 ^ #Cᶜ)⁻¹ * ∏ i, G.questions (q i)) q *
+        (∑' ω, (winsOnSample G C ha hb).indicator (sampleLaw G C) ω)⁻¹ := fun d => by
+    rw [condLaw_apply, Set.indicator_apply, Set.indicator_apply, mem_winsOnSample, sampleLaw_apply]
+  rw [PMF.map_apply, tsum_fintype, Fintype.sum_prod_type, Finset.sum_comm]
+  simp only [Prod.mk.injEq]
+  refine (Finset.sum_eq_single_of_mem q (Finset.mem_univ _) fun q' _ hq' => ?_).trans ?_
+  · refine Finset.sum_eq_zero fun d _ => ite_eq_right ?_
+    rintro ⟨-, hxs, hys⟩
+    exact hq' (funext fun i => Prod.ext (congrFun hxs i).symm (congrFun hys i).symm)
+  simp only [hcond, and_true]
+
+/-- Generic product-form factorization of `condLaw` for any shared observable `S` carrying the
+question pairs on `C` and revealed halves outside `C ∪ {j}`. -/
+theorem map_condLaw_halves_apply {σ : Type*} [DecidableEq σ]
+    (hC : ∃ q ∈ G.winsOn ha hb C, q ∈ (G.pow n).questions.support)
+    (S : Sample X Y C → σ) (qs : σ → C → X × Y)
+    (halves : σ → {i : {i // i ∉ C} // i ≠ j} → X ⊕ Y)
+    (pC : σ → Prop) (pA : X → σ → (Fin n → X) → Prop) (pB : Y → σ → (Fin n → Y) → Prop)
+    [DecidablePred pC] [∀ x s, DecidablePred (pA x s)] [∀ y t, DecidablePred (pB y t)]
+    (hiff : ∀ (d : {i // i ∉ C} → Bool) (q : Fin n → X × Y) (x : X) (s : σ) (y : Y),
+      (x = (q j).1 ∧ y = (q j).2 ∧ s = S (d, q) ∧ q ∈ winsOnPairs G C ha hb) ↔
+        pC s ∧ pA x s (Prod.fst ∘ q) ∧ pB y s (Prod.snd ∘ q) ∧
+          ∀ i, halves s i = reveal (d i) (q i))
+    (hqs : ∀ (q : Fin n → X × Y) (x : X) (s : σ) (y : Y),
+      pC s → pA x s (Prod.fst ∘ q) → pB y s (Prod.snd ∘ q) →
+        x = (q j).1 ∧ y = (q j).2 ∧ qs s = fun i : C => q i)
+    (x : X) (s : σ) (y : Y) (t : σ) (xs : Fin n → X) (ys : Fin n → Y) :
+    ((condLaw G C ha hb hC).map fun ω =>
+      ((((ω.2 j).1, S ω), ((ω.2 j).2, S ω)), (Prod.fst ∘ ω.2, Prod.snd ∘ ω.2)))
+        (((x, s), (y, t)), (xs, ys)) =
+      (if s = t ∧ pC s then
+        2 * (2 ^ #Cᶜ)⁻¹ * (∑' ω, (winsOnSample G C ha hb).indicator (sampleLaw G C) ω)⁻¹ *
+          G.questions (x, y) * ∏ i : C, G.questions (qs s i) else 0) *
+      (if pA x s xs then
+        ∏ i : {i : {i // i ∉ C} // i ≠ j}, aliceWeight G (halves s i) (xs i) else 0) *
+      (if pB y t ys then
+        ∏ i : {i : {i // i ∉ C} // i ≠ j}, bobWeight G (halves t i) (ys i) else 0) := by
+  classical
+  obtain ⟨q, rfl, rfl⟩ : ∃ q : Fin n → X × Y, Prod.fst ∘ q = xs ∧ Prod.snd ∘ q = ys :=
+    ⟨fun i => (xs i, ys i), rfl, rfl⟩
+  rw [map_condLaw_with_tuples_apply hC]
+  simp only [Prod.mk.injEq, Function.comp_apply]
+  by_cases hst : s = t
+  swap
+  · rw [ite_eq_right (show ¬(s = t ∧ pC s) from fun h => hst h.1), zero_mul, zero_mul]
+    refine Finset.sum_eq_zero fun d _ => ite_eq_right ?_
+    rintro ⟨⟨-, hs⟩, -, ht⟩
+    exact hst (hs.trans ht.symm)
+  subst hst
+  by_cases hcond : pC s ∧ pA x s (Prod.fst ∘ q) ∧ pB y s (Prod.snd ∘ q)
+  swap
+  · have hrhs : (if s = s ∧ pC s then
+        2 * (2 ^ #Cᶜ)⁻¹ * (∑' ω, (winsOnSample G C ha hb).indicator (sampleLaw G C) ω)⁻¹ *
+          G.questions (x, y) * ∏ i : C, G.questions (qs s i) else 0) *
+        (if pA x s (Prod.fst ∘ q) then
+          ∏ i : {i : {i // i ∉ C} // i ≠ j}, aliceWeight G (halves s i) (q i).1 else 0) *
+        (if pB y s (Prod.snd ∘ q) then
+          ∏ i : {i : {i // i ∉ C} // i ≠ j}, bobWeight G (halves s i) (q i).2 else 0) = 0 := by
+      by_cases h1 : pC s <;> by_cases h2 : pA x s (Prod.fst ∘ q) <;>
+        by_cases h3 : pB y s (Prod.snd ∘ q)
+      · exact False.elim (hcond ⟨h1, h2, h3⟩)
+      all_goals simp [h1, h2, h3]
+    rw [hrhs]
+    refine Finset.sum_eq_zero fun d _ => ?_
+    split_ifs with hmatch
+    · by_cases hW : q ∈ winsOnPairs G C ha hb
+      · obtain ⟨h1, h2, h3, -⟩ := (hiff d q x s y).mp ⟨hmatch.1.1, hmatch.2.1, hmatch.1.2, hW⟩
+        exact False.elim (hcond ⟨h1, h2, h3⟩)
+      · rw [Set.indicator_of_notMem hW, zero_mul]
+    · rfl
+  obtain ⟨hC', hA', hB'⟩ := hcond
+  obtain ⟨hx, hy, hqseq⟩ := hqs q x s y hC' hA' hB'
+  simp only [hC', hA', hB', hqseq, true_and, ↓reduceIte]
+  have hsum : (∑ d : {i // i ∉ C} → Bool,
+      if (x = (q j).1 ∧ s = S (d, q)) ∧ y = (q j).2 ∧ s = S (d, q) then
+        (winsOnPairs G C ha hb).indicator (fun q => (2 ^ #Cᶜ)⁻¹ * ∏ i, G.questions (q i)) q *
+          (∑' ω, (winsOnSample G C ha hb).indicator (sampleLaw G C) ω)⁻¹
+      else 0) =
+      ∑ d : {i // i ∉ C} → Bool,
+        if s = S (d, q) ∧ q ∈ winsOnPairs G C ha hb then
+          (2 ^ #Cᶜ)⁻¹ * (∏ i, G.questions (q i)) *
+            (∑' ω, (winsOnSample G C ha hb).indicator (sampleLaw G C) ω)⁻¹
+        else 0 := by
+    refine Finset.sum_congr rfl fun d _ => ?_
+    by_cases hs : s = S (d, q) <;> by_cases hW' : q ∈ winsOnPairs G C ha hb <;>
+      simp [hx, hy, hs, hW', Set.indicator_of_mem, Set.indicator_of_notMem]
+  rw [hsum, hx, hy, Prod.mk.eta]
+  exact sum_ite_reveal_mul_prod G j (halves s) q _ fun d => by
+    have h := hiff d q (q j).1 s (q j).2
+    simp only [true_and, hx ▸ hA', hy ▸ hB', hC'] at h
+    exact h
 
 /-- **The product form (5.5) of the conditioned law** [Holenstein, proof of Lemma 6.4,
 (6.17)–(6.19), and (5.5)][Holenstein2009]. Under `W_C`, the mass of
@@ -313,10 +352,39 @@ theorem exists_map_condLaw_apply_eq_mul
           ((((ω.2 j).1, shared ha hb j ω), ((ω.2 j).2, shared ha hb j ω)),
             (Prod.fst ∘ ω.2, Prod.snd ∘ ω.2))) ((a, b), (x, y)) =
           c a b * f a x * g b y := by
-  refine ⟨pairFactor G ha hb j, aliceFactor G ha j, bobFactor G hb j, aliceFactor_ne_top G ha j,
-    bobFactor_ne_top G hb j, ?_⟩
+  classical
+  let pC (s : Shared X Y A B C j) : Prop :=
+    ∀ i : C, G.accepts (s.questions i).1 (s.questions i).2 (s.answers i).1 (s.answers i).2
+  let pA (x : X) (s : Shared X Y A B C j) (xs : Fin n → X) : Prop :=
+    xs j = x ∧ ∀ i : C, (s.questions i).1 = xs i ∧ (s.answers i).1 = ha xs i
+  let pB (y : Y) (t : Shared X Y A B C j) (ys : Fin n → Y) : Prop :=
+    ys j = y ∧ ∀ i : C, (t.questions i).2 = ys i ∧ (t.answers i).2 = hb ys i
+  refine ⟨fun (x, s) (y, t) =>
+      if s = t ∧ pC s then
+        2 * (2 ^ #Cᶜ)⁻¹ * (∑' ω, (winsOnSample G C ha hb).indicator (sampleLaw G C) ω)⁻¹ *
+          G.questions (x, y) * ∏ i : C, G.questions (s.questions i) else 0,
+    fun (x, s) xs => if pA x s xs then ∏ i, aliceWeight G (s.halves i) (xs i) else 0,
+    fun (y, t) ys => if pB y t ys then ∏ i, bobWeight G (t.halves i) (ys i) else 0,
+    fun (_, s) xs => ite_prod_aliceWeight_ne_top G s.halves xs,
+    fun (_, t) ys => ite_prod_bobWeight_ne_top G t.halves ys, ?_⟩
   rintro ⟨x, s⟩ ⟨y, t⟩ xs ys
-  exact map_condLaw_apply j hC x s y t xs ys
+  refine map_condLaw_halves_apply j hC (shared ha hb j) Shared.questions Shared.halves pC pA pB
+    (fun d q x' s' y' => ?_) (fun q x' s' y' _ hA' hB' => ?_) x s y t xs ys
+  · rcases s' with ⟨sq, sh, sa⟩
+    constructor
+    · rintro ⟨rfl, rfl, hs, hW⟩
+      simp only [shared, revealed, Shared.ofRevealed, Shared.mk.injEq] at hs
+      obtain ⟨rfl, rfl, rfl⟩ := hs
+      exact ⟨fun i => (mem_winsOnPairs G C ha hb q).mp hW i i.property,
+        ⟨rfl, fun _ => ⟨rfl, rfl⟩⟩, ⟨rfl, fun _ => ⟨rfl, rfl⟩⟩, fun _ => rfl⟩
+    · rintro ⟨hC', ⟨hx, hAC⟩, ⟨hy, hBC⟩, hsh⟩
+      have hsq : sq = fun i : C => q i := funext fun i => Prod.ext (hAC i).1 (hBC i).1
+      have hsa : sa = answers C ha hb q := funext fun i => Prod.ext (hAC i).2 (hBC i).2
+      subst hsq hsa
+      refine ⟨hx.symm, hy.symm, ?_, (mem_winsOnPairs G C ha hb q).mpr fun i hi => hC' ⟨i, hi⟩⟩
+      simp only [shared, revealed, Shared.ofRevealed, Shared.mk.injEq, true_and, and_true]
+      exact funext hsh
+  · exact ⟨hA'.1.symm, hB'.1.symm, funext fun i => Prod.ext (hA'.2 i).1 (hB'.2 i).1⟩
 
 /-- **The second stage of Holenstein's embedding** [Holenstein, proof of Lemma 6.4, (6.17)–(6.19)
 and Lemma 5.4][Holenstein2009]. Under `W_C`, the law of `((x_j, S), (y_j, S))` embeds exactly in
@@ -339,6 +407,41 @@ theorem isEmbeddable_map_condLaw_tuples [Fintype A] [Fintype B]
   rw [PMF.map_comp] at h
   exact h
 
+/-- **Second stage and composition for an arbitrary shared observable**
+[Holenstein, proof of Lemma 6.4, (6.17)–(6.19) and Lemma 5.4][Holenstein2009]:
+if under `W_C` the joint law of `(((x_j, S), (y_j, S)), (x, y))` factors in the product form (5.5),
+then any embedding of `P₀` in `((x_j, y_j), (S, S))` composes with Lemma 5.4 and forgetting `S` to
+yield an embedding of `P₀` in the conditioned repetition questions `((x_j, y_j), (x, y))` with the
+same error `ε`. -/
+theorem isEmbeddable_filter_questions_of_apply_eq_mul {σ : Type*} [Fintype σ]
+    (hC : ∃ q ∈ G.winsOn ha hb C, q ∈ (G.pow n).questions.support)
+    (S : Sample X Y C → σ) (c : X × σ → Y × σ → ℝ≥0∞)
+    (f : X × σ → (Fin n → X) → ℝ≥0∞) (g : Y × σ → (Fin n → Y) → ℝ≥0∞)
+    (hf : ∀ a x, f a x ≠ ∞) (hg : ∀ b y, g b y ≠ ∞)
+    (hJ : ∀ a b x y,
+      ((condLaw G C ha hb hC).map fun ω =>
+        ((((ω.2 j).1, S ω), ((ω.2 j).2, S ω)), (Prod.fst ∘ ω.2, Prod.snd ∘ ω.2)))
+        ((a, b), (x, y)) = c a b * f a x * g b y)
+    {P₀ : PMF (X × Y)} {ε : ℝ}
+    (h : IsEmbeddable P₀ ((condLaw G C ha hb hC).map fun ω => (ω.2 j, (S ω, S ω))) ε) :
+    IsEmbeddable P₀
+      (((G.pow n).questions.filter (G.winsOn ha hb C) hC).map fun (x, y) => ((x j, y j), (x, y)))
+      ε := by
+  have h₂ : IsEmbeddable (((condLaw G C ha hb hC).map fun ω =>
+      (ω.2 j, (S ω, S ω))).map fun ((x, y), (s, t)) => ((x, s), (y, t)))
+      ((condLaw G C ha hb hC).map fun ω =>
+        ((((ω.2 j).1, S ω), ((ω.2 j).2, S ω)), (Prod.fst ∘ ω.2, Prod.snd ∘ ω.2))) 0 := by
+    have hraw := isEmbeddable_map_fst_of_apply_eq_mul _ c f g hf hg hJ
+    rw [PMF.map_comp] at hraw ⊢
+    exact hraw
+  have h₃ := (h.trans h₂).map (fun (_ : X) (su : σ × (Fin n → X)) => su.2)
+    (fun (_ : Y) (tv : σ × (Fin n → Y)) => tv.2)
+  rw [add_zero] at h₃
+  convert h₃ using 2
+  rw [← map_condLaw_questions hC]
+  simp only [PMF.map_comp]
+  rfl
+
 /-- **The two stages of Holenstein's embedding, composed** [Holenstein, proof of
 Lemma 6.4][Holenstein2009]. Let `S = shared j`. If a law `P₀` embeds with error `ε` in the law of
 `((x_j, y_j), (S, S))` under `W_C`, as Corollary 5.3 (`isEmbeddable_diag_of_dist_le`) provides, then
@@ -352,22 +455,8 @@ theorem isEmbeddable_filter_questions_of_shared [Fintype A] [Fintype B]
     IsEmbeddable P₀
       (((G.pow n).questions.filter (G.winsOn ha hb C) hC).map fun (x, y) => ((x j, y j), (x, y)))
       ε := by
-  -- The second stage, from the regrouped output of the first.
-  have h₂ : IsEmbeddable (((condLaw G C ha hb hC).map fun ω =>
-      (ω.2 j, (shared ha hb j ω, shared ha hb j ω))).map fun ((x, y), (s, t)) => ((x, s), (y, t)))
-      ((condLaw G C ha hb hC).map fun ω =>
-        ((((ω.2 j).1, shared ha hb j ω), ((ω.2 j).2, shared ha hb j ω)),
-          (Prod.fst ∘ ω.2, Prod.snd ∘ ω.2))) 0 := by
-    rw [PMF.map_comp]
-    exact isEmbeddable_map_condLaw_tuples j hC
-  -- Compose, and forget `S`.
-  have h₃ := (h.trans h₂).map (fun (_ : X) (su : Shared X Y A B C j × (Fin n → X)) => su.2)
-    (fun (_ : Y) (tv : Shared X Y A B C j × (Fin n → Y)) => tv.2)
-  rw [add_zero] at h₃
-  convert h₃ using 2
-  rw [← map_condLaw_questions hC]
-  simp only [PMF.map_comp]
-  rfl
+  obtain ⟨c, f, g, hf, hg, hJ⟩ := exists_map_condLaw_apply_eq_mul j hC
+  exact isEmbeddable_filter_questions_of_apply_eq_mul j hC (shared ha hb j) c f g hf hg hJ h
 
 end Factors
 

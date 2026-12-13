@@ -7,9 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.USTCON.Reader.Correct
+public import CslibFrontier.Computability.Complexity.Problems.USTCON
 public import CslibFrontier.Computability.USTCON.Reader.Encode
-import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 
 /-!
@@ -33,11 +32,12 @@ frames (`Cslib.USTCON.Reader.inv_run`). As `D` and `T` are `O(log n)`, the encod
 * `Cslib.USTCON.Reader.length_encState_run_le`: they have logarithmically many bits.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.USTCON.Reader
 
 open Turing MultiTapeTM Cslib.RotationMap Cslib.Reachability.Reingold Cslib.Complexity
+open scoped Cslib.USTCON.Reader
 
 variable (I : USTCONInstance)
 
@@ -65,18 +65,19 @@ structure Bounds (q : State) : Prop where
   frames : q.ev.frames.length ≤ depthOf I + 1
 
 /-- The parameters of the walks. -/
-def WalkParams (q : State) : Prop :=
+@[expose] def WalkParams (q : State) : Prop :=
   q.n = I.n ∧ q.s = I.s ∧ q.t = I.t ∧ q.depth = depthOf I ∧ q.len = lenOf I
 
 /-- The facts of each phase that keep the bounds. -/
-def Phase (q : State) : Prop :=
+@[expose] def Phase (q : State) : Prop :=
   match q.ctl with
   | .hdrN => q = { init with cnt := q.cnt }
   | .hdrS => q = { init with ctl := .hdrS, n := I.n, cnt := q.cnt } ∧ q.cnt ≤ I.s
   | .hdrT => q = { init with ctl := .hdrT, n := I.n, s := I.s, cnt := q.cnt } ∧ q.cnt ≤ I.t
   | .size =>
-    q = { headerState I with cnt := q.cnt, depth := q.depth, len := q.len } ∧
-      q.depth + 16 * Nat.size q.cnt = depthOf I ∧ q.len + 4168 * Nat.size q.cnt = lenOf I
+    q = { headerState I.n I.s I.t with cnt := q.cnt, depth := q.depth, len := q.len } ∧
+      q.depth + depthStep * Nat.size q.cnt = depthOf I ∧
+      q.len + walkLengthStep * Nat.size q.cnt = lenOf I
   | .start => WalkParams I q
   | .fill =>
     WalkParams I q ∧ q.ev.vertex = ((I.s : ℕ), (I.s : ℕ)) ∧ q.ev.lower.length ≤ depthOf I ∧
@@ -93,7 +94,7 @@ def Phase (q : State) : Prop :=
   | .done => True
 
 /-- **The invariant of the run**: the bounds, and the facts of the phase. -/
-def Inv (q : State) : Prop :=
+@[expose] def Inv (q : State) : Prop :=
   Bounds I q ∧ Phase I q
 
 variable {I}
@@ -116,21 +117,14 @@ private theorem div_pow_sub_succ {c T j : ℕ} (hj : j ≠ 0) (hjT : j ≤ T) :
 local macro "bound_tac" : tactic =>
   `(tactic| first | (dsimp only; omega) | simp)
 
-/-- The bit read in the header of the number of vertices. -/
-private theorem readBit_hdrN {i : ℕ} (hi : i ≤ I.n) :
-    machine.readBit I.encode { init with cnt := i } = decide (i < I.n) := by
-  rw [readBit_of_addr (A := i) rfl, USTCONInstance.getD_encode_n _ hi]
-
 private theorem inv_hdrN {i : ℕ} (hi : i ≤ I.n) :
     Inv I (step { init with cnt := i } (machine.readBit I.encode { init with cnt := i })).1 := by
   have hn := I.n_pos
-  rw [readBit_hdrN hi]
-  by_cases hlt : i < I.n
+  rw [readBit_of_addr (A := i) rfl, USTCONInstance.getD_encode_n _ hi]
+  rcases hi.lt_or_eq with hlt | rfl
   · simp only [step, init, hlt, decide_true, ite_true]
     exact ⟨by constructor <;> bound_tac, rfl⟩
-  · have hi' : i = I.n := by omega
-    subst hi'
-    simp only [step, init, lt_irrefl, decide_false, Bool.false_eq_true, ite_false]
+  · simp only [step, init, lt_irrefl, decide_false, Bool.false_eq_true, ite_false]
     exact ⟨by constructor <;> bound_tac, rfl, Nat.zero_le _⟩
 
 private theorem inv_hdrS {i : ℕ} (hi : i ≤ I.s) :
@@ -139,12 +133,10 @@ private theorem inv_hdrS {i : ℕ} (hi : i ≤ I.s) :
   have hn := I.n_pos
   have hs := I.s.isLt
   rw [readBit_of_addr (A := I.n + 1 + i) rfl, USTCONInstance.getD_encode_s _ hi]
-  by_cases hlt : i < I.s
+  rcases hi.lt_or_eq with hlt | rfl
   · simp only [step, init, hlt, decide_true, ite_true]
     exact ⟨by constructor <;> bound_tac, rfl, hlt⟩
-  · have hi' : i = I.s := by omega
-    subst hi'
-    simp only [step, init, lt_irrefl, decide_false, Bool.false_eq_true, ite_false]
+  · simp only [step, init, lt_irrefl, decide_false, Bool.false_eq_true, ite_false]
     exact ⟨by constructor <;> bound_tac, rfl, Nat.zero_le _⟩
 
 private theorem inv_hdrT {i : ℕ} (hi : i ≤ I.t) :
@@ -154,23 +146,22 @@ private theorem inv_hdrT {i : ℕ} (hi : i ≤ I.t) :
   have hs := I.s.isLt
   have ht := I.t.isLt
   rw [readBit_of_addr (A := I.n + 1 + I.s + 1 + i) rfl, USTCONInstance.getD_encode_t _ hi]
-  by_cases hlt : i < I.t
+  rcases hi.lt_or_eq with hlt | rfl
   · simp only [step, init, hlt, decide_true, ite_true]
     exact ⟨by constructor <;> bound_tac, rfl, hlt⟩
-  · have hi' : i = I.t := by omega
-    subst hi'
-    simp only [step, init, lt_irrefl, decide_false, Bool.false_eq_true, ite_false]
-    refine ⟨⟨le_rfl, le_rfl, by bound_tac, by bound_tac, ?_, ?_, by bound_tac, by bound_tac,
-      by bound_tac, by bound_tac, by bound_tac, by bound_tac, by bound_tac⟩, rfl, ?_, ?_⟩
-    · simp only [depthOf, depth]; omega
-    · simp only [lenOf, walkLength, depth]; omega
-    · simp only [depthOf, depth]; ring
-    · simp only [lenOf, walkLength, depth]; ring
+  · simp only [step, init, lt_irrefl, decide_false, Bool.false_eq_true, ite_false]
+    exact ⟨⟨le_rfl, le_rfl, by bound_tac, by bound_tac,
+      (Nat.le_add_right _ _).trans (depthBase_add_depthStep_mul _).le,
+      (Nat.le_add_right _ _).trans (walkLengthBase_add_walkLengthStep_mul _).le,
+      by bound_tac, by bound_tac, by bound_tac, by bound_tac, by bound_tac, by bound_tac,
+      by bound_tac⟩, rfl, depthBase_add_depthStep_mul _, walkLengthBase_add_walkLengthStep_mul _⟩
 
-private theorem inv_size {m d l : ℕ} (hm : m ≤ I.n) (hd : d + 16 * Nat.size m = depthOf I)
-    (hl : l + 4168 * Nat.size m = lenOf I) :
-    Inv I (step { headerState I with cnt := m, depth := d, len := l }
-      (machine.readBit I.encode { headerState I with cnt := m, depth := d, len := l })).1 := by
+private theorem inv_size {m d l : ℕ} (hm : m ≤ I.n)
+    (hd : d + depthStep * Nat.size m = depthOf I)
+    (hl : l + walkLengthStep * Nat.size m = lenOf I) :
+    Inv I (step { headerState I.n I.s I.t with cnt := m, depth := d, len := l }
+      (machine.readBit I.encode
+        { headerState I.n I.s I.t with cnt := m, depth := d, len := l })).1 := by
   have hn := I.n_pos
   have hs := I.s.isLt
   have ht := I.t.isLt
@@ -180,8 +171,10 @@ private theorem inv_size {m d l : ℕ} (hm : m ≤ I.n) (hd : d + 16 * Nat.size 
     simp only [step, headerState, init, ite_true]
     exact ⟨by constructor <;> bound_tac, rfl, rfl, rfl, hd, hl⟩
   · have hsz := Nat.size_div_two_add_one hm₀.ne'
-    simp only [step, headerState, init, hm₀.ne', ite_false]
-    refine ⟨by constructor <;> bound_tac, rfl, ?_, ?_⟩ <;> dsimp only <;> omega
+    dsimp only [depthStep, walkLengthStep] at hd hl
+    simp only [step, headerState, init, hm₀.ne', ite_false, depthStep, walkLengthStep]
+    refine ⟨by constructor <;> bound_tac, rfl, ?_, ?_⟩ <;>
+      dsimp only [depthStep, walkLengthStep] <;> omega
 
 private theorem inv_start {q : State} (hb : Bounds I q) (hc : q.ctl = .start)
     (hp : WalkParams I q) :
@@ -190,24 +183,23 @@ private theorem inv_start {q : State} (hb : Bounds I q) (hc : q.ctl = .start)
   have hsn := I.s.isLt
   rw [readBit_of_addr_none (by simp [addr, hc])]
   simp only [step, hc]
-  exact ⟨⟨hb.cnt, hb.n, hb.s, hb.t, hb.depth, hb.len, hb.c, hb.c, hl.le,
-    by dsimp only; omega, by dsimp only; omega, by simp, by simp⟩,
+  exact ⟨{ hb with
+      w := hb.c, j := hl.le, v₁ := (by dsimp only; omega), v₂ := (by dsimp only; omega),
+      lower := (by simp), frames := (by simp) },
     ⟨hn, hs, ht, hd, hl⟩, by simp [hs], by simp, rfl, rfl, hl⟩
 
 private theorem inv_fill {q : State} (hb : Bounds I q) (hc : q.ctl = .fill) (hp : WalkParams I q)
     (hv : q.ev.vertex = ((I.s : ℕ), (I.s : ℕ))) (hlow : q.ev.lower.length ≤ depthOf I)
     (hfr : q.ev.frames = []) (hw : q.w = q.c) (hj : q.j = lenOf I) :
     Inv I (step q (machine.readBit I.encode q)).1 := by
-  have hp' := hp
-  obtain ⟨hn, hs, ht, hd, hl⟩ := hp
+  have ⟨_, _, _, hd, _⟩ := hp
   rw [readBit_of_addr_none (by simp [addr, hc])]
   by_cases hlen : q.ev.lower.length = q.depth
   · simp only [step, hc, hlen, ite_true]
-    exact ⟨⟨hb.cnt, hb.n, hb.s, hb.t, hb.depth, hb.len, hb.c, hb.w, hb.j, hb.v₁, hb.v₂, hb.lower,
-      hb.frames⟩, hp', by rw [hlen, hd], hfr, by simp [hw, hj]⟩
+    exact ⟨{ hb with cnt := hb.cnt }, hp, by rw [hlen, hd], hfr, by simp [hw, hj]⟩
   · simp only [step, hc, hlen, ite_false]
-    refine ⟨⟨hb.cnt, hb.n, hb.s, hb.t, hb.depth, hb.len, hb.c, hb.w, hb.j, hb.v₁, hb.v₂, ?_,
-      hb.frames⟩, hp', hv, ?_, hfr, hw, hj⟩ <;> simp only [List.length_cons] <;> omega
+    refine ⟨{ hb with lower := ?_ }, hp, hv, ?_, hfr, hw, hj⟩ <;>
+      simp only [List.length_cons] <;> omega
 
 private theorem inv_next {q : State} (hb : Bounds I q) (hc : q.ctl = .next) (hp : WalkParams I q)
     (hlow : q.ev.lower.length = depthOf I) (hfr : q.ev.frames = [])
@@ -216,15 +208,13 @@ private theorem inv_next {q : State} (hb : Bounds I q) (hc : q.ctl = .next) (hp 
   rw [readBit_of_addr_none (by simp [addr, hc])]
   by_cases hj : q.j = 0
   · simp only [step, hc, hj, ite_true]
-    exact ⟨⟨hb.cnt, hb.n, hb.s, hb.t, hb.depth, hb.len, hb.c, hb.w, Nat.zero_le _, hb.v₁, hb.v₂,
-      hb.lower, hb.frames⟩, hp, hlow, hfr, rfl, by simpa [hj] using hw⟩
+    exact ⟨{ hb with j := Nat.zero_le _ }, hp, hlow, hfr, rfl, by simpa [hj] using hw⟩
   · simp only [step, hc, hj, ite_false]
     have hjT := hb.j
-    refine ⟨⟨hb.cnt, hb.n, hb.s, hb.t, hb.depth, hb.len, hb.c,
-      (Nat.div_le_self _ _).trans hb.w, by dsimp only; omega, hb.v₁, hb.v₂, hb.lower,
-      by simp⟩, hp, by simp [hlow], by dsimp only; omega, ?_⟩
-    simp only [hw]
-    exact div_pow_sub_succ hj hjT
+    refine ⟨{ hb with
+        w := (Nat.div_le_self _ _).trans hb.w, j := (by dsimp only; omega), frames := (by simp) },
+      hp, by simp [hlow], by dsimp only; omega, ?_⟩
+    simpa only [hw] using div_pow_sub_succ hj hjT
 
 private theorem inv_eval {q : State} (hb : Bounds I q) (hc : q.ctl = .eval) (hp : WalkParams I q)
     (hlen : q.ev.lower.length + q.ev.frames.length = depthOf I + 1) (hj : q.j < lenOf I)
@@ -233,8 +223,7 @@ private theorem inv_eval {q : State} (hb : Bounds I q) (hc : q.ctl = .eval) (hp 
   by_cases hfr : q.ev.frames = []
   · simp only [step, hc, hfr, ite_true]
     have hlow : q.ev.lower.length = depthOf I + 1 := by simpa [hfr] using hlen
-    refine ⟨⟨hb.cnt, hb.n, hb.s, hb.t, hb.depth, hb.len, hb.c, hb.w, hb.j, hb.v₁, hb.v₂,
-      by simp [hlow], by simp⟩, hp, by simp [hlow], rfl, hw⟩
+    exact ⟨{ hb with lower := (by simp [hlow]), frames := (by simp) }, hp, by simp [hlow], rfl, hw⟩
   · simp only [step, hc, hfr, ite_false]
     have hsum := length_lower_add_length_frames_reingoldEvalStep base baseEquiv
       (slotRot q.n (machine.readBit I.encode q)) q.ev
@@ -242,30 +231,24 @@ private theorem inv_eval {q : State} (hb : Bounds I q) (hc : q.ctl = .eval) (hp 
       (P := fun v : ℕ × ℕ ↦ v.1 < I.n ∧ v.2 < I.n)
       (rotG := slotRot q.n (machine.readBit I.encode q))
       (fun v b hv ↦ by rw [hp.1]; exact slotRotN_lt hv.1 hv.2 _ _) (s := q.ev) ⟨hb.v₁, hb.v₂⟩
-    refine ⟨⟨hb.cnt, hb.n, hb.s, hb.t, hb.depth, hb.len, hb.c, hb.w, hb.j, hv.1, hv.2,
-      by dsimp only; omega, by dsimp only; omega⟩, hp, by dsimp only; omega, hj, hw⟩
+    exact ⟨{ hb with
+        v₁ := hv.1, v₂ := hv.2, lower := (by dsimp only; omega), frames := (by dsimp only; omega) },
+      hp, by dsimp only; omega, hj, hw⟩
 
 private theorem inv_check {q : State} (hb : Bounds I q) (hc : q.ctl = .check) (hp : WalkParams I q)
     (hw : q.w = q.c / numLabels ^ lenOf I) :
     Inv I (step q (machine.readBit I.encode q)).1 := by
   rw [readBit_of_addr_none (by simp [addr, hc])]
-  by_cases hw₀ : q.w ≠ 0
+  rcases eq_or_ne q.w 0 with hw₀ | hw₀
+  · by_cases hvt : q.ev.vertex.1 = q.t
+    · simp only [step, hc, hw₀, hvt, ne_eq, not_true_eq_false, ite_false, ite_true]
+      exact ⟨{ hb with w := Nat.zero_le _ }, trivial⟩
+    · simp only [step, hc, hw₀, hvt, ne_eq, not_true_eq_false, ite_false]
+      have hlt := ((Nat.div_eq_zero_iff).mp (hw.symm.trans hw₀)).resolve_left
+        (pow_pos numLabels_pos _).ne'
+      exact ⟨{ hb with c := hlt, w := Nat.zero_le _ }, hp⟩
   · simp only [step, hc, hw₀, ne_eq, not_false_eq_true, ite_true]
-    exact ⟨⟨hb.cnt, hb.n, hb.s, hb.t, hb.depth, hb.len, hb.c, hb.w, hb.j, hb.v₁, hb.v₂, hb.lower,
-      hb.frames⟩, trivial⟩
-  · have hw₀' : q.w = 0 := by simpa using hw₀
-    by_cases hvt : q.ev.vertex.1 = q.t
-    · simp only [step, hc, hw₀', hvt, ne_eq, not_true_eq_false, ite_false, ite_true]
-      exact ⟨⟨hb.cnt, hb.n, hb.s, hb.t, hb.depth, hb.len, hb.c, Nat.zero_le _, hb.j, hb.v₁, hb.v₂,
-        hb.lower, hb.frames⟩, trivial⟩
-    · simp only [step, hc, hw₀', hvt, ne_eq, not_true_eq_false, ite_false]
-      have hlt : q.c < numLabels ^ lenOf I := by
-        rw [hw₀', eq_comm, Nat.div_eq_zero_iff] at hw
-        rcases hw with h | h
-        · exact absurd h (pow_pos numLabels_pos _).ne'
-        · exact h
-      exact ⟨⟨hb.cnt, hb.n, hb.s, hb.t, hb.depth, hb.len, hlt, Nat.zero_le _, hb.j, hb.v₁, hb.v₂,
-        hb.lower, hb.frames⟩, hp⟩
+    exact ⟨{ hb with cnt := hb.cnt }, trivial⟩
 
 /-- **The invariant is kept by a step.** -/
 private theorem inv_step {q : State} (h : Inv I q) (hd : q.ctl ≠ .done) :
@@ -306,17 +289,6 @@ theorem inv_run (k : ℕ) : Inv I (machine.run I.encode k).state := by
 
 /-! ### The size of the states -/
 
-/-- The encoded labels of a list, each by its rank. -/
-private theorem length_encList_finEnum_le {α : Type} [FinEnum α] (l : List α) :
-    (encList (encFinEnum α) l).length ≤ l.length * (2 * Nat.card α + 1) := by
-  rw [length_encList]
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    have := length_encFinEnum_lt a
-    simp only [List.map_cons, List.sum_cons, List.length_cons]
-    nlinarith
-
 /-- The counters have at most `65 T + 1` binary digits, as `B ≤ 2 ^ 65`. -/
 private theorem size_le_of_le_pow {x T : ℕ} (h : x ≤ numLabels ^ T) : Nat.size x ≤ 65 * T + 1 := by
   refine (Nat.size_le_size h).trans (Nat.size_le.2 ?_)
@@ -325,14 +297,10 @@ private theorem size_le_of_le_pow {x T : ℕ} (h : x ≤ numLabels ^ T) : Nat.si
     _ < 2 ^ (65 * T + 1) := Nat.pow_lt_pow_right (by norm_num) (by omega)
 
 /-- There are ten control states. -/
-private theorem card_ctl : Nat.card Ctl = 10 := by
-  rw [Nat.card_eq_fintype_card]
-  rfl
+private theorem card_ctl : Nat.card Ctl = 10 := Nat.card_eq_fintype_card
 
 /-- There are seven program counters. -/
-private theorem card_pc : Nat.card ReingoldPc = 7 := by
-  rw [Nat.card_eq_fintype_card]
-  rfl
+private theorem card_pc : Nat.card ReingoldPc = 7 := Nat.card_eq_fintype_card
 
 /-- There are `257 ^ 8` labels. -/
 private theorem natCard_label : Nat.card Label = 257 ^ 8 := by
@@ -351,38 +319,32 @@ of binary digits of `n`, plus one. -/
 private theorem length_encState_le_of_bounds {q : State} (hb : Bounds I q) :
     (encState q).length ≤ stateConst * (Nat.size I.n + 1) := by
   set a := Nat.size I.n
-  have hD : depthOf I = 16 * a + 524 := rfl
-  have hT : lenOf I = 4168 * a + 136240 := by simp only [lenOf, walkLength, depth]; ring
-  have hle {x : ℕ} (hx : x ≤ I.n) : (encNat x).length ≤ a := by
-    rw [length_encNat_eq_size]; exact Nat.size_le_size hx
-  have h₁ := hle hb.cnt
-  have h₂ := hle hb.n
-  have h₃ := hle hb.s
-  have h₄ := hle hb.t
-  have h₅ := hle hb.v₁.le
-  have h₆ := hle hb.v₂.le
-  have h₇ : (encNat q.depth).length ≤ 16 * a + 524 :=
-    (length_encNat_le_self _).trans (hD ▸ hb.depth)
-  have h₈ : (encNat q.len).length ≤ 4168 * a + 136240 :=
-    (length_encNat_le_self _).trans (hT ▸ hb.len)
-  have h₉ : (encNat q.j).length ≤ 4168 * a + 136240 :=
-    (length_encNat_le_self _).trans (hT ▸ hb.j)
-  have h₁₀ : (encNat q.c).length ≤ 65 * (4168 * a + 136240) + 1 := by
+  have hD : depthOf I = depthStep * a + depthBase := rfl
+  have hT : lenOf I = walkLengthStep * a + walkLengthBase := by
+    rw [lenOf, ← walkLengthBase_add_walkLengthStep_mul, add_comm]
+  have hle {x : ℕ} (hx : x ≤ I.n) : (encNat x).length ≤ a :=
+    length_encNat_eq_size x ▸ Nat.size_le_size hx
+  have h_fields : _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ :=
+    ⟨hle hb.cnt, hle hb.n, hle hb.s, hle hb.t, hle hb.v₁.le, hle hb.v₂.le⟩
+  have h_dlj : _ ∧ _ ∧ _ := ⟨(length_encNat_le_self _).trans (hD ▸ hb.depth),
+    (length_encNat_le_self _).trans (hT ▸ hb.len), (length_encNat_le_self _).trans (hT ▸ hb.j)⟩
+  have h₁₀ : (encNat q.c).length ≤ 65 * (walkLengthStep * a + walkLengthBase) + 1 := by
     rw [length_encNat_eq_size, ← hT]; exact size_le_of_le_pow hb.c
-  have h₁₁ : (encNat q.w).length ≤ 65 * (4168 * a + 136240) + 1 := by
+  have h₁₁ : (encNat q.w).length ≤ 65 * (walkLengthStep * a + walkLengthBase) + 1 := by
     rw [length_encNat_eq_size, ← hT]; exact size_le_of_le_pow hb.w
   have h₁₂ : (encCtl q.ctl).length ≤ 10 := card_ctl ▸ (length_encFinEnum_lt _).le
-  have h₁₃ : (encList encLab q.ev.lower).length ≤ (16 * a + 525) * (2 * Nat.card Label + 1) :=
-    (length_encList_finEnum_le _).trans (Nat.mul_le_mul_right _ (by have := hb.lower; omega))
+  have h₁₃ : (encList encLab q.ev.lower).length ≤
+      (depthStep * a + (depthBase + 1)) * (2 * 257 ^ 8 + 1) :=
+    (length_encList_le encLab _ fun a _ => (length_encFinEnum_lt a).le).trans
+      (Nat.mul_le_mul (by have := hb.lower; omega) (congrArg (2 * · + 1) natCard_label).le)
   have h₁₄ : (encList encFrame q.ev.frames).length ≤
-      (16 * a + 525) * (2 * Nat.card (ReingoldPc × Label) + 1) :=
-    (length_encList_finEnum_le _).trans (Nat.mul_le_mul_right _ (by have := hb.frames; omega))
-  rw [natCard_label] at h₁₃
-  rw [card_frame] at h₁₄
+      (depthStep * a + (depthBase + 1)) * (2 * (7 * 257 ^ 8) + 1) :=
+    (length_encList_le encFrame _ fun a _ => (length_encFinEnum_lt a).le).trans
+      (Nat.mul_le_mul (by have := hb.frames; omega) (congrArg (2 * · + 1) card_frame).le)
   refine (length_encState_le q).trans ?_
   rw [stateConst, mul_assoc]
-  apply Nat.mul_le_mul_left
-  nlinarith
+  dsimp only [depthBase, depthStep, walkLengthBase, walkLengthStep] at *
+  exact Nat.mul_le_mul_left _ (by omega)
 
 /-- **The states along the run have logarithmically many bits.** -/
 theorem length_encState_run_le (k : ℕ) :

@@ -1,0 +1,142 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Characterization
+import CslibFrontier.Crypto.Protocols.PerfectSecrecy.ShannonCiphers
+import CslibFrontier.Probability.PMF.Map
+import Cslib.Crypto.Protocols.PerfectSecrecy.OneTimePad
+import Mathlib.Data.ZMod.Defs
+
+/-!
+# Characterizations of perfect security and Boneh–Shoup §2.1 ciphers: checked instances
+
+Checks for `CslibFrontier.Crypto.Protocols.PerfectSecrecy.Characterization` and
+`CslibFrontier.Crypto.Protocols.PerfectSecrecy.ShannonCiphers`:
+* counting criterion (`N_c = 2`, `N_c = 1` on `otp` and additive OTP over `ZMod 6`, failure on
+  the identity cipher);
+* necessity of full support in Theorem 2.4 (`idCipher` under point-mass vs. uniform message law);
+* concrete evaluation and sharpness boundaries for the variable-length one-time pad (`0 < L`
+  sharp) and the substitution cipher (`2 ≤ L` and `Nontrivial α` both sharp).
+-/
+
+set_option linter.privateModule false
+
+namespace CslibFrontierTests.Crypto.PerfectSecrecy
+
+open Cslib Cslib.Probability.PMF Cslib.Crypto.Protocols.PerfectSecrecy
+
+/-! ### The counting criterion and the identity cipher -/
+
+/-- A cipher with `N_c = 2`: the key is two bits and only the first is used, so for each message
+two keys give each ciphertext. -/
+example : (EncScheme.ofPure (uniformOfFintype (Bool × Bool))
+    (fun k (m : Bool) => xor k.1 m) (fun k c => xor k.1 c)
+    (fun k m => by cases k.1 <;> cases m <;> rfl)).CiphertextIndist :=
+  (EncScheme.ciphertextIndist_ofPure_uniformOfFintype_iff _ _ _).mpr fun c => ⟨2, fun m => by
+    rw [Nat.card_eq_fintype_card, Fintype.card_subtype]; revert m c; decide⟩
+
+/-- The one-time pad `otp` through the criterion `N_c = 1`, with the key `c ⊕ m`. -/
+example (l : ℕ) : (otp l).CiphertextIndist :=
+  EncScheme.ciphertextIndist_ofPure_uniformOfFintype_of_existsUnique _ _ _ fun m c =>
+    ⟨c ^^^ m, by simp only [BitVec.xor_assoc, BitVec.xor_self, BitVec.xor_zero],
+      fun k (hk : k ^^^ m = c) => by
+        subst hk; simp only [BitVec.xor_assoc, BitVec.xor_self, BitVec.xor_zero]⟩
+
+/-- The identity cipher on one bit, with a single key. -/
+private noncomputable def idCipher : EncScheme Bool Unit Bool :=
+  .ofPure (uniformOfFintype Unit) (fun _ m => m) (fun _ c => c) fun _ _ => rfl
+
+private theorem idCipher_ciphertextDist (m : Bool) : idCipher.ciphertextDist m = PMF.pure m :=
+  (EncScheme.ciphertextDist_ofPure ..).trans (PMF.map_const _ m)
+
+private theorem not_ciphertextIndist_idCipher : ¬ idCipher.CiphertextIndist := fun h => by
+  simpa [idCipher_ciphertextDist] using DFunLike.congr_fun (h false true) false
+
+/-- The counting criterion rejects `idCipher`: `true` encrypts to `true` under one key and `false`
+under none. -/
+example : ¬ idCipher.CiphertextIndist := by
+  rw [idCipher, EncScheme.ciphertextIndist_ofPure_uniformOfFintype_iff]
+  rintro h
+  obtain ⟨N, hN⟩ := h true
+  have h₁ := hN true
+  have h₂ := hN false
+  rw [Nat.card_eq_fintype_card, Fintype.card_subtype] at h₁ h₂
+  exact absurd (h₁.trans h₂.symm) (by decide)
+
+/-- Theorem 2.3 contrapositively: `{true}` separates `true` from `false` under `idCipher`. -/
+example : ¬ idCipher.CiphertextIndist := fun h => by
+  have := (EncScheme.ciphertextIndist_iff_forall_toOuterMeasure _).mp h {true} true false
+  simp [idCipher_ciphertextDist] at this
+
+/-! ### Full support in Theorem 2.4 -/
+
+/-- Under the point-mass message law at `false`, message and ciphertext of `idCipher` are
+independent even though `idCipher` is not perfectly secure: full support cannot be dropped. -/
+example (m c : Bool) : idCipher.jointDist (PMF.pure false) (m, c) =
+    PMF.pure false m * idCipher.marginalCiphertextDist (PMF.pure false) c := by
+  have hmarg : idCipher.marginalCiphertextDist (PMF.pure false) = PMF.pure false :=
+    (PMF.pure_bind false idCipher.ciphertextDist).trans (idCipher_ciphertextDist false)
+  rw [EncScheme.jointDist_eq, hmarg, idCipher_ciphertextDist]
+  cases m <;> cases c <;> simp
+
+/-- Under the uniform message law on `Bool` (full support), message and ciphertext of `idCipher`
+are dependent. -/
+example : ¬ ∀ m c, idCipher.jointDist (uniformOfFintype Bool) (m, c) =
+    uniformOfFintype Bool m * idCipher.marginalCiphertextDist (uniformOfFintype Bool) c :=
+  mt (EncScheme.ciphertextIndist_iff_jointDist_eq_mul _ _ fun m => by simp).mpr
+    not_ciphertextIndist_idCipher
+
+/-! ### Boneh–Shoup §2.1 example ciphers and sharpness boundaries -/
+
+/-- Over `ZMod 6` every ciphertext of `additiveOTP` has probability `1/6`, and `N_c = 1` holds. -/
+example (m c : ZMod 6) :
+    (additiveOTP (ZMod 6)).ciphertextDist m c = 1 / 6 ∧
+      (additiveOTP (ZMod 6)).CiphertextIndist :=
+  ⟨by rw [additiveOTP_ciphertextDist_eq_uniform, uniformOfFintype_apply, ZMod.card, one_div,
+        Nat.cast_ofNat],
+    EncScheme.ciphertextIndist_ofPure_uniformOfFintype_of_existsUnique _ _ _ fun m' c' =>
+      ⟨-m' + c', by simp, fun k hk => by rw [← hk]; simp⟩⟩
+
+/-- Key `101`, word `11`: `varXor` encrypts to `01` and decrypts back to `11`. -/
+example : (varXor 3 ![true, false, true] ⟨[true, true], by simp⟩).val = [false, true] ∧
+    varXor 3 ![true, false, true] ⟨[false, true], by simp⟩ = ⟨[true, true], by simp⟩ := by
+  have h : (⟨[false, true], by simp⟩ : {w : List Bool // w.length ≤ 3}) =
+      varXor 3 ![true, false, true] ⟨[true, true], by simp⟩ :=
+    Subtype.ext (by rw [coe_varXor]; decide)
+  exact ⟨by rw [coe_varXor]; decide, by rw [h, varXor_varXor]⟩
+
+/-- For `L ≥ 1`, a 1-bit ciphertext has probability `1/2` under a 1-bit message; with `L = 0`
+key bits the cipher is perfectly secure (`0 < L` cannot be dropped). -/
+example (L : ℕ) (hL : 1 ≤ L) (b c : Bool) :
+    (variableLengthOTP L).ciphertextDist ⟨[b], by simpa using hL⟩ ⟨[c], by simpa using hL⟩ =
+        1 / 2 ∧
+      (variableLengthOTP 0).CiphertextIndist := by
+  refine ⟨?_, (variableLengthOTP_ciphertextIndist_iff 0).mpr rfl⟩
+  rw [← map_apply_of_injective _ Subtype.val_injective, variableLengthOTP_ciphertextDist_map_val,
+    List.length_singleton, BitString.uniformList_succ, BitString.uniformList_zero]
+  simp only [PMF.pure_map]
+  change ((uniformOfFintype Bool).bind (PMF.pure ∘ fun bit => [bit])) [c] = 1 / 2
+  rw [PMF.bind_pure_comp, map_apply_of_injective _ (fun _ _ h => List.singleton_injective h),
+    uniformOfFintype_apply, Fintype.card_bool, one_div, Nat.cast_ofNat]
+
+/-- Substitution cipher: `00` never encrypts to `01` on `Fin 2`, while length `1` (`Bool`) and a
+1-letter alphabet (`Unit`) are perfectly secure (`2 ≤ L` and `Nontrivial α` cannot be dropped). -/
+example : (substitutionCipher (Fin 2) 2).ciphertextDist (fun _ => 0) ![0, 1] = 0 ∧
+    (substitutionCipher Bool 1).CiphertextIndist ∧
+    (substitutionCipher Unit 2).CiphertextIndist := by
+  refine ⟨?_, ?_, fun m₀ m₁ => by rw [Subsingleton.elim m₀ m₁]⟩
+  · rw [PMF.apply_eq_zero_iff]
+    intro hc
+    have := (substitutionCipher_apply_eq_iff hc 0 1).mpr rfl
+    simp at this
+  · refine (EncScheme.ciphertextIndist_ofPure_uniformOfFintype_iff _ _ _).mpr fun c =>
+      ⟨1, fun m => ?_⟩
+    rw [Nat.card_eq_fintype_card, Fintype.card_subtype]; revert m c; decide
+
+end CslibFrontierTests.Crypto.PerfectSecrecy

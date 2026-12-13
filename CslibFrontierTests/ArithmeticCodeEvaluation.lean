@@ -22,7 +22,7 @@ private abbrev eGate := Circuit.encGate (ArithOp.encoding F4.encoding)
 example : ComputableInPolyTime
     (fun p : List F × List (ArithOp F × List ℕ) =>
       evalCode (arithInterpretation F) 0 p.1 p.2)
-    (encPair (encList F4.encoding) (encList eGate)) (encList F4.encoding) :=
+    (encProd (encList F4.encoding) (encList eGate)) (encList F4.encoding) :=
   Arithmetic.computableInPolyTime_evalCode (.fst _ _) (.snd _ _)
 
 -- A runtime-length family actually executes all gates, including repeated/shared inputs.
@@ -77,7 +77,7 @@ example : evalCode (arithInterpretation F) 0 [] [(.const theta, [2 ^ 100])] = [t
 example : ComputableInPolyTime
     (fun p : (List F × List (ArithOp F × List ℕ)) × ℕ =>
       (evalCode (arithInterpretation F) 0 p.1.1 p.1.2).getD p.2 0)
-    (encPair (encPair (encList F4.encoding) (encList eGate)) encNat) F4.encoding :=
+    (encProd (encProd (encList F4.encoding) (encList eGate)) encNat) F4.encoding :=
   Arithmetic.computableInPolyTime_evalOutput ((ComputableInPolyTime.fst _ _).fst')
     ((ComputableInPolyTime.fst _ _).snd') (.snd _ _)
 

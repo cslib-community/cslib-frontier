@@ -44,7 +44,7 @@ def unaryRecon (p : ℕ × ℕ) : ℕ :=
   (p.1 - p.2) + min p.1 p.2
 
 theorem unaryRecon_deg :
-    ComputableInDegree unaryRecon (encPair encUnary encUnary) encUnary 2 1 := by
+    ComputableInDegree unaryRecon (encProd encUnary encUnary) encUnary 2 1 := by
   unfold unaryRecon
   fun_prop (disch := first | apply le_refl | lia)
 
@@ -62,11 +62,11 @@ def checkPythagorean (p : (ℕ × ℕ) × ℕ) : Bool :=
 
 theorem checkPythagorean_deg :
     ComputableInDegree checkPythagorean
-      (encPair (encPair encNat encNat) encNat) encBool 3 0 := by
-  have hp := ComputableInDegree.fst (encPair encNat encNat) encNat
+      (encProd (encProd encNat encNat) encNat) encBool 3 0 := by
+  have hp := ComputableInDegree.fst (encProd encNat encNat) encNat
   have ha := hp.fst'
   have hb := hp.snd'
-  have hc := ComputableInDegree.snd (encPair encNat encNat) encNat
+  have hc := ComputableInDegree.snd (encProd encNat encNat) encNat
   have ha2 := computableInDegree_mul.comp (ha.prod ha)
   have hb2 := computableInDegree_mul.comp (hb.prod hb)
   have hc2 := computableInDegree_mul.comp (hc.prod hc)

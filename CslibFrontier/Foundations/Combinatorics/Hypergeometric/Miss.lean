@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Analysis.SpecialFunctions.Exp
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Nat.Choose
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Tactic.Linarith
@@ -39,12 +40,10 @@ namespace Cslib
 
 open Finset
 
-/-- **Missing a set, exponential form**: `C(n - u, ℓ) ≤ C(n, ℓ) exp (-u ℓ / n)`, for `u ≤ n`. -/
-theorem choose_sub_le_choose_mul_exp {n u : ℕ} (hu : u ≤ n) (ℓ : ℕ) :
+/-- **Missing a set, exponential form**: `C(n - u, ℓ) ≤ C(n, ℓ) exp (-u ℓ / n)`, for `0 < n`
+and `u ≤ n`. -/
+theorem choose_sub_le_choose_mul_exp {n u : ℕ} (hn : 0 < n) (hu : u ≤ n) (ℓ : ℕ) :
     ((n - u).choose ℓ : ℝ) ≤ n.choose ℓ * Real.exp (-(u * ℓ / n)) := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · obtain rfl : u = 0 := Nat.le_zero.1 hu
-    simp
   have hnR : (0 : ℝ) < n := by exact_mod_cast hn
   have hcast : ((n - u : ℕ) : ℝ) = n - u := by push_cast [hu]; ring
   have h : ((n - u).choose ℓ : ℝ) * (n : ℝ) ^ ℓ ≤ n.choose ℓ * ((n : ℝ) - u) ^ ℓ := by
@@ -57,13 +56,8 @@ theorem choose_sub_le_choose_mul_exp {n u : ℕ} (hu : u ≤ n) (ℓ : ℕ) :
   have hbase : 0 ≤ 1 - (u : ℝ) / n := by
     rw [sub_nonneg, div_le_one hnR]
     exact_mod_cast hu
-  have hexp : (1 - (u : ℝ) / n) ^ ℓ ≤ Real.exp (-(u * ℓ / n)) := by
-    calc (1 - (u : ℝ) / n) ^ ℓ ≤ Real.exp (-(u / n)) ^ ℓ :=
-          pow_le_pow_left₀ hbase (Real.one_sub_le_exp_neg _) ℓ
-      _ = Real.exp (-(u * ℓ / n)) := by
-          rw [← Real.exp_nat_mul]
-          congr 1
-          ring
+  have hexp : (1 - (u : ℝ) / n) ^ ℓ ≤ Real.exp (-(u * ℓ / n)) :=
+    Real.one_sub_pow_le_exp (by linarith) (by ring_nf; rfl)
   rw [hratio] at h
   have hpow : (0 : ℝ) < (n : ℝ) ^ ℓ := by positivity
   have h' : ((n - u).choose ℓ : ℝ) ≤ n.choose ℓ * (1 - u / n) ^ ℓ := by
@@ -78,19 +72,15 @@ theorem card_filter_disjoint_powersetCard {s U : Finset α} (hU : U ⊆ s) (ℓ 
   rw [← card_sdiff_of_subset hU, ← card_powersetCard]
   congr 1
   ext J
-  simp only [mem_filter, mem_powersetCard, subset_sdiff]
-  constructor
-  · rintro ⟨⟨hJ, hc⟩, hd⟩
-    exact ⟨⟨hJ, hd.symm⟩, hc⟩
-  · rintro ⟨⟨hJ, hd⟩, hc⟩
-    exact ⟨⟨hJ, hc⟩, hd.symm⟩
+  simp [subset_sdiff, disjoint_comm, and_right_comm]
 
-/-- **Few subsets miss a fixed set**: at most a `exp (-#U ℓ / #s)` fraction of the `ℓ`-subsets of
-`s` are disjoint from `U ⊆ s`. -/
-theorem card_filter_disjoint_powersetCard_le {s U : Finset α} (hU : U ⊆ s) (ℓ : ℕ) :
+/-- **Few subsets miss a fixed set**: for nonempty `s` and `U ⊆ s`, at most an
+`exp (-#U ℓ / #s)` fraction of the `ℓ`-subsets of `s` are disjoint from `U`. -/
+theorem card_filter_disjoint_powersetCard_le {s U : Finset α} (hs : s.Nonempty) (hU : U ⊆ s)
+    (ℓ : ℕ) :
     (#{J ∈ s.powersetCard ℓ | Disjoint U J} : ℝ) ≤
       #(s.powersetCard ℓ) * Real.exp (-(#U * ℓ / #s)) := by
   rw [card_filter_disjoint_powersetCard hU, card_powersetCard]
-  exact choose_sub_le_choose_mul_exp (card_le_card hU) ℓ
+  exact choose_sub_le_choose_mul_exp hs.card_pos (card_le_card hU) ℓ
 
 end Cslib

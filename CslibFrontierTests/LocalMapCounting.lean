@@ -20,19 +20,40 @@ reductions, preimage counting, and self-reduction preimage finding (Corollary C.
 
 namespace CslibFrontierTests.LocalMapCounting
 
-open Cslib.Complexity Cslib.Logic.PL
+open Cslib.Complexity Cslib.Logic.PL Turing.MultiTapeTM
+
+/-- `encLocalOutput` and `encLocalMap` preserve the former tuple encodings identically. -/
+example (scope : List ℕ) (accepts : List (List Bool)) :
+    encLocalOutput ⟨scope, accepts⟩ =
+      encProd (encList encNat) (encList (encList encBool)) (scope, accepts) := rfl
+
+example (numVars : ℕ) (outputs : List LocalOutput) :
+    encLocalMap ⟨numVars, outputs⟩ =
+      encProd encUnary (encList encLocalOutput) (numVars, outputs) := rfl
+
+example (numVars : ℕ) (outputs : List LocalOutput) :
+    encLocalMap ⟨numVars, outputs⟩ =
+      encProd encUnary (encList (encProd (encList encNat) (encList (encList encBool))))
+        (numVars, outputs.map fun c => (c.scope, c.accepts)) := by
+  simp only [encLocalMap_apply, encLocalMapFields, encProd_apply]
+  congr 1
+  induction outputs with
+  | nil => rfl
+  | cons c cs ih =>
+    simp only [List.map_cons, encList_cons, ih]
+    rfl
 
 /-- Local output computing `x₀ ^^ x₁` on scope `[0, 1]` (accepting `[0, 1]` and `[1, 0]`). -/
 def xor01 : LocalOutput :=
-  ([0, 1], [[false, true], [true, false]])
+  ⟨[0, 1], [[false, true], [true, false]]⟩
 
 /-- Local output computing `x₁ && x₂` on scope `[1, 2]` (accepting pattern `[1, 1]`). -/
 def and12 : LocalOutput :=
-  ([1, 2], [[true, true]])
+  ⟨[1, 2], [[true, true]]⟩
 
 /-- A 2-local map `G : {0, 1}³ → {0, 1}²` given by `G(x₀, x₁, x₂) = (x₀ ^^ x₁, x₁ && x₂)`. -/
 def map3to2 : LocalMap :=
-  (3, [xor01, and12])
+  ⟨3, [xor01, and12]⟩
 
 /-! ### 1. Validity and Evaluation on Concrete Maps -/
 
@@ -50,19 +71,19 @@ example :
 
 -- A 1-local map `G : {0, 1}² → {0, 1}²` with constant-zero outputs (`satTable = []`).
 def zeroMap : LocalMap :=
-  (2, [([0], []), ([0], [])])
+  ⟨2, [⟨[0], []⟩, ⟨[0], []⟩]⟩
 
 -- Preimage counts and CSP / declared-CNF reductions on `[false, false]` (3 preimages),
 -- `[false, true]` (1 preimage), mismatched target `[true]` (0 preimages), and `zeroMap`.
 example :
     map3to2.preimageCount [false, false] = 3 ∧
     (map3to2.toCSP [false, false]).modelCountOn LocalMap.cspSem (Finset.range 3) = 3 ∧
-    (LocalMap.toDeclaredCNF 2 (map3to2, [false, false])).2.modelCountOn (Finset.range 3) = 3 ∧
+    (LocalMap.toDeclaredCNF 2 (map3to2, [false, false])).formula.modelCountOn (Finset.range 3) = 3 ∧
     map3to2.preimageCount [false, true] = 1 ∧
     (map3to2.toCSP [false, true]).modelCountOn LocalMap.cspSem (Finset.range 3) = 1 ∧
-    (LocalMap.toDeclaredCNF 2 (map3to2, [false, true])).2.modelCountOn (Finset.range 3) = 1 ∧
+    (LocalMap.toDeclaredCNF 2 (map3to2, [false, true])).formula.modelCountOn (Finset.range 3) = 1 ∧
     map3to2.preimageCount [true] = 0 ∧
-    (LocalMap.toDeclaredCNF 2 (map3to2, [true])).2.modelCountOn (Finset.range 3) = 0 ∧
+    (LocalMap.toDeclaredCNF 2 (map3to2, [true])).formula.modelCountOn (Finset.range 3) = 0 ∧
     zeroMap.Valid 1 = true ∧
     zeroMap.preimageCount [true, true] = 0 ∧
     zeroMap.preimageCount [false, false] = 4 := by

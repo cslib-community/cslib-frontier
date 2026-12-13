@@ -57,17 +57,14 @@ def lsbValue : List Bool → ℕ
   | b :: w => b.toNat + 2 * lsbValue w
 
 /-- Increment keeps the length. -/
-@[simp] theorem length_increment : ∀ w, (increment w).length = w.length
-  | [] => rfl
-  | false :: _ => rfl
-  | true :: w => by simp [increment, length_increment w]
+@[simp] theorem length_increment : ∀ w, (increment w).length = w.length := by
+  intro w
+  fun_induction increment w <;> simp_all
 
 /-- Iterated increment keeps the length. -/
 @[simp] theorem length_iterate_increment (j : ℕ) (w : List Bool) :
-    (increment^[j] w).length = w.length := by
-  induction j generalizing w with
-  | zero => rfl
-  | succ j ih => rw [Function.iterate_succ_apply, ih, length_increment]
+    (increment^[j] w).length = w.length :=
+  congrFun (Function.iterate_invariant (f := increment) (funext length_increment) j) w
 
 /-- A word of length `m` has value below `2 ^ m`. -/
 theorem lsbValue_lt : ∀ w, lsbValue w < 2 ^ w.length

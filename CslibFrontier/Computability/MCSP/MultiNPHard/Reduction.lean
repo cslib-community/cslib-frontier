@@ -106,44 +106,35 @@ namespace Reduction
 
 /-! ### Yes- and no-instances of `GapSetCover 3` -/
 
-/-- A yes-instance of `GapSetCover 3` is a coverable system with optimum at most `k`. -/
-theorem mem_yes_iff {S : SetSystem} {k : ℕ} :
-    (S, k) ∈ (GapSetCover 3).yes ↔ S.Coverable ∧ S.optCoverSize ≤ k :=
+/-- A yes-instance of `GapSetCover 3` is a coverable system with optimum at most `x.budget`. -/
+theorem mem_yes_iff {x : SetCoverInstance} :
+    x ∈ (GapSetCover 3).yes ↔ x.system.Coverable ∧ x.system.optCoverSize ≤ x.budget :=
   mem_yes_GapSetCoverFn
 
-/-- A no-instance of `GapSetCover 3` is a coverable system with optimum at least `3k`, for a
-positive `k`. -/
-theorem mem_no_iff {S : SetSystem} {k : ℕ} :
-    (S, k) ∈ (GapSetCover 3).no ↔ S.Coverable ∧ 3 * k ≤ S.optCoverSize ∧ 0 < k := by
+/-- A no-instance of `GapSetCover 3` is a coverable system with optimum at least `3 * x.budget`,
+for a positive `x.budget`. -/
+theorem mem_no_iff {x : SetCoverInstance} :
+    x ∈ (GapSetCover 3).no ↔
+      x.system.Coverable ∧ 3 * x.budget ≤ x.system.optCoverSize ∧ 0 < x.budget := by
   rw [GapSetCover, mem_no_GapSetCoverFn]
-  refine and_congr_right fun _ => and_congr (by exact_mod_cast Iff.rfl) ?_
-  constructor
-  · intro h
-    by_contra hk
-    rw [show k = 0 by omega] at h
-    norm_num at h
-  · intro hk
-    have : (0 : ℝ) < k := by exact_mod_cast hk
-    linarith
+  refine and_congr_right fun _ => and_congr (by exact_mod_cast Iff.rfl)
+    ⟨fun h => Nat.pos_of_ne_zero fun hk => by norm_num [hk] at h,
+      fun hk => by linarith [(Nat.cast_pos (α := ℝ)).mpr hk]⟩
 
 /-- The optimum of a coverable system is at most its number of sets. -/
 private theorem optCoverSize_le_length {S : SetSystem} (hS : S.Coverable) :
-    S.optCoverSize ≤ S.sets.length := by
-  obtain ⟨C, hC⟩ := hS
-  refine (SetSystem.optCoverSize_le (C := univ) fun u hu => ?_).trans_eq
-    (card_univ.trans (Fintype.card_fin _))
-  obtain ⟨i, -, hi⟩ := hC u hu
-  exact ⟨i, mem_univ _, hi⟩
+    S.optCoverSize ≤ S.sets.length :=
+  let ⟨C, hC⟩ := hS
+  (SetSystem.optCoverSize_le hC).trans ((card_le_univ C).trans_eq (Fintype.card_fin _))
 
 /-- A no-instance of `GapSetCover 3` has a nonempty ground list: the empty family covers an empty
-one at cost `0 < 3k`. -/
-theorem ground_ne_nil_of_mem_no {S : SetSystem} {k : ℕ} (hno : (S, k) ∈ (GapSetCover 3).no) :
-    S.ground ≠ [] := by
+one at cost `0 < 3 * x.budget`. -/
+theorem ground_ne_nil_of_mem_no {x : SetCoverInstance} (hno : x ∈ (GapSetCover 3).no) :
+    x.system.ground ≠ [] := by
   obtain ⟨-, hopt, hk⟩ := mem_no_iff.mp hno
   intro hS
-  have hnil : S.IsCover ∅ := fun u hu => by simp [hS] at hu
-  have h0 := SetSystem.optCoverSize_le hnil
-  simp only [card_empty] at h0
+  have : x.system.optCoverSize ≤ 0 :=
+    SetSystem.optCoverSize_le (C := ∅) fun _ hu => by simp [hS] at hu
   omega
 
 /-! ### Positions and parameters -/
@@ -156,25 +147,18 @@ are not in the ground list give no position, so they are ignored. -/
 theorem mem_residues {S : SetSystem} {i : Fin S.sets.length} {j : ℕ} :
     j ∈ residues S i ↔ ∃ h : j < S.ground.length, S.ground[j] ∈ S.sets[i] := by
   simp only [residues, mem_filter, mem_range]
-  constructor
-  · rintro ⟨h, hj⟩
-    exact ⟨h, by rwa [List.getD_eq_getElem _ _ h] at hj⟩
-  · rintro ⟨h, hj⟩
-    exact ⟨h, by rwa [List.getD_eq_getElem _ _ h]⟩
+  exact ⟨fun ⟨h, hj⟩ => ⟨h, by rwa [List.getD_eq_getElem _ _ h] at hj⟩,
+    fun ⟨h, hj⟩ => ⟨h, by rwa [List.getD_eq_getElem _ _ h]⟩⟩
 
 /-- **Relabelling.** The sets `C` cover every position of the ground list exactly when they cover
 `S`. A repeated ground element repeats a covering obligation, and set elements outside the ground
 list play no part on either side. -/
 theorem forall_residues_iff (S : SetSystem) (C : Finset (Fin S.sets.length)) :
     (∀ u < S.ground.length, ∃ i ∈ C, u ∈ residues S i) ↔ S.IsCover C := by
-  constructor
-  · intro h u hu
-    obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hu
-    obtain ⟨i, hi, hji⟩ := h j hj
-    exact ⟨i, hi, (mem_residues.mp hji).2⟩
-  · intro h u hu
-    obtain ⟨i, hi, hui⟩ := h _ (List.getElem_mem hu)
-    exact ⟨i, hi, mem_residues.mpr ⟨hu, hui⟩⟩
+  refine ⟨fun h u hu => ?_, fun h u hu =>
+    (h _ (List.getElem_mem hu)).imp fun i ⟨hi, hui⟩ => ⟨hi, mem_residues.mpr ⟨hu, hui⟩⟩⟩
+  obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hu
+  exact (h j hj).imp fun i ⟨hi, hji⟩ => ⟨hi, (mem_residues.mp hji).2⟩
 
 /-- `N + t + 4`, for `N` ground positions and `t` sets. -/
 @[expose] def bound (S : SetSystem) : ℕ :=
@@ -188,9 +172,7 @@ private theorem three_le_size (S : SetSystem) : 3 ≤ Nat.size (bound S) :=
   Nat.lt_size.mpr (by simp only [bound]; omega)
 
 theorem eighteen_le_arity (S : SetSystem) : 18 ≤ arity S := by
-  have := three_le_size S
-  simp only [arity]
-  omega
+  exact Nat.mul_le_mul_left 6 (three_le_size S)
 
 instance (S : SetSystem) : NeZero (arity S) :=
   ⟨by have := eighteen_le_arity S; omega⟩
@@ -208,13 +190,9 @@ theorem bound_pow_six_lt (S : SetSystem) : bound S ^ 6 < 2 ^ arity S := by
 /-- `2^p` is at most `64 (N + t + 4)^6`. -/
 theorem two_pow_arity_le (S : SetSystem) : 2 ^ arity S ≤ 64 * bound S ^ 6 := by
   have h3 := three_le_size S
-  have hle : 2 ^ (Nat.size (bound S) - 1) ≤ bound S := Nat.lt_size.mp (by omega)
   have h2 : 2 ^ Nat.size (bound S) ≤ 2 * bound S := by
-    calc 2 ^ Nat.size (bound S) = 2 * 2 ^ (Nat.size (bound S) - 1) := by
-          rw [← pow_succ']
-          congr 1
-          omega
-      _ ≤ 2 * bound S := Nat.mul_le_mul_left 2 hle
+    rw [show Nat.size (bound S) = (Nat.size (bound S) - 1) + 1 by omega, pow_succ']
+    exact Nat.mul_le_mul_left 2 (Nat.lt_size.mp (by omega))
   calc 2 ^ arity S = (2 ^ Nat.size (bound S)) ^ 6 := by rw [arity, Nat.mul_comm, pow_mul]
     _ ≤ (2 * bound S) ^ 6 := Nat.pow_le_pow_left h2 6
     _ = 64 * bound S ^ 6 := by ring
@@ -239,17 +217,18 @@ changes nothing that matters, since a cover never needs more than the `t` sets. 
 @[expose] def fallback : Instance :=
   Instance.ofFunction 1 1 1 fun x _ => x 0
 
-/-- **The reduction**, as a function of the instance `(S, k)` and the random string `r`: for a
+/-- **The reduction**, as a function of the instance `x` and the random string `r`: for a
 nonempty ground list, `ofTable` of the first `2^p` bits of `r`, read as `false` past its end. -/
-@[expose] noncomputable def reduce : (SetSystem × ℕ) × List Bool → Instance
-  | ((S, k), r) => if S.ground = [] then fallback else ofTable S k fun y => r.getD y false
+@[expose] noncomputable def reduce : SetCoverInstance × List Bool → Instance
+  | (x, r) => if x.system.ground = [] then fallback
+    else ofTable x.system x.budget fun y => r.getD y false
 
-theorem reduce_of_ground_eq_nil {S : SetSystem} (h : S.ground = []) (k : ℕ) (r : List Bool) :
-    reduce ((S, k), r) = fallback := by
+theorem reduce_of_ground_eq_nil {x : SetCoverInstance} (h : x.system.ground = []) (r : List Bool) :
+    reduce (x, r) = fallback := by
   simp [reduce, h]
 
-theorem reduce_of_ground_ne_nil {S : SetSystem} (h : S.ground ≠ []) (k : ℕ) (r : List Bool) :
-    reduce ((S, k), r) = ofTable S k fun y => r.getD y false := by
+theorem reduce_of_ground_ne_nil {x : SetCoverInstance} (h : x.system.ground ≠ []) (r : List Bool) :
+    reduce (x, r) = ofTable x.system x.budget fun y => r.getD y false := by
   simp [reduce, h]
 
 theorem ofTable_mem_iff {S : SetSystem} {k : ℕ} {T : Fin (2 ^ arity S) → Bool} :
@@ -264,7 +243,7 @@ theorem ofTable_mem_iff {S : SetSystem} {k : ℕ} {T : Fin (2 ^ arity S) → Boo
 
 /-- **Positivity.** Every output instance has positive arity, number of outputs and threshold, as
 Definition 1 asks: the template has the non-input gate function `¬x₀`. -/
-theorem reduce_positive (x : (SetSystem × ℕ) × List Bool) : (reduce x).Positive := by
+theorem reduce_positive (x : SetCoverInstance × List Bool) : (reduce x).Positive := by
   obtain ⟨⟨S, k⟩, r⟩ := x
   by_cases hS : S.ground = []
   · rw [reduce_of_ground_eq_nil hS]
@@ -278,40 +257,39 @@ theorem reduce_positive (x : (SetSystem × ℕ) × List Bool) : (reduce x).Posit
     refine mem_nonInputComponents.mpr ⟨⟨_, rfl⟩, fun i h => ?_⟩
     have := congrFun h fun _ => false
     simp [Window.template_equivFin] at this
-  have hpos := card_pos.mpr ⟨_, hmem⟩
-  refine ⟨(eighteen_le_arity S).trans_lt' (by norm_num), Nat.succ_pos _, ?_⟩
-  change 0 < _ + _
-  omega
+  exact ⟨(eighteen_le_arity S).trans_lt' (by norm_num), Nat.succ_pos _,
+    Nat.add_pos_left (card_pos.mpr ⟨_, hmem⟩) _⟩
 
 /-! ### Correctness -/
 
 variable [Boolean.DeMorganBasis I]
 
 /-- **Completeness**, for every random string. A yes-instance of `GapSetCover 3` maps to a
-yes-instance of Multi-MCSP: the at most `min k t` sets of an optimal cover give `T` as an OR of
-windows. -/
-theorem reduce_mem_of_yes {S : SetSystem} {k : ℕ} (hyes : (S, k) ∈ (GapSetCover 3).yes)
-    (r : List Bool) : reduce ((S, k), r) ∈ MultiMCSP I := by
+yes-instance of Multi-MCSP: the at most `min x.budget t` sets of an optimal cover give `T` as an OR
+of windows. -/
+theorem reduce_mem_of_yes {x : SetCoverInstance} (hyes : x ∈ (GapSetCover 3).yes)
+    (r : List Bool) : reduce (x, r) ∈ MultiMCSP I := by
   obtain ⟨hcov, hopt⟩ := mem_yes_iff.mp hyes
-  by_cases hS : S.ground = []
+  by_cases hS : x.system.ground = []
   · rw [reduce_of_ground_eq_nil hS, fallback, ofFunction_mem_iff]
-    have h := ecomplexity_wiring (I := I) (fun _ : Fin 1 => (0 : Fin 1))
-    exact h.le.trans zero_le
+    exact (ecomplexity_wiring (I := I) fun _ : Fin 1 => (0 : Fin 1)).le.trans zero_le
   rw [reduce_of_ground_ne_nil hS, ofTable_mem_iff]
   obtain ⟨C, hC, hcard⟩ := SetSystem.exists_isCover_optCoverSize hcov
-  have hCt : #C ≤ S.sets.length := (card_le_univ C).trans_eq (Fintype.card_fin _)
+  have hCt : #C ≤ x.system.sets.length := (card_le_univ C).trans_eq (Fintype.card_fin _)
   refine (Window.ecomplexity_append_le _ _ C (Window.lift_cover (List.length_pos_iff.mpr hS) _ C
-    ((forall_residues_iff S C).mpr hC))).trans (Nat.cast_le.mpr ?_)
-  have : #C - 1 ≤ min k S.sets.length := (Nat.sub_le _ _).trans (le_min (hcard ▸ hopt) hCt)
+    ((forall_residues_iff x.system C).mpr hC))).trans (Nat.cast_le.mpr ?_)
+  have : #C - 1 ≤ min x.budget x.system.sets.length :=
+    (Nat.sub_le _ _).trans (le_min (hcard ▸ hopt) hCt)
   omega
 
 open scoped Classical in
 /-- **Soundness, as a count of tables.** For a no-instance of `GapSetCover 3`, at most a third of
 the tables give a yes-instance of Multi-MCSP. -/
 theorem three_mul_card_ofTable_mem_le {S : SetSystem} {k : ℕ}
-    (hno : (S, k) ∈ (GapSetCover 3).no) :
+    (hno : (⟨S, k⟩ : SetCoverInstance) ∈ (GapSetCover 3).no) :
     3 * #{T : Fin (2 ^ arity S) → Bool | ofTable S k T ∈ MultiMCSP I} ≤ 2 ^ 2 ^ arity S := by
   obtain ⟨hcov, hopt', hk1⟩ := mem_no_iff.mp hno
+  dsimp only at hcov hopt' hk1
   -- The optimum is at most the number of sets, so `min k t = k`.
   have hoptt := optCoverSize_le_length hcov
   have hmin : min k S.sets.length = k := min_eq_left (by omega)
@@ -320,8 +298,7 @@ theorem three_mul_card_ofTable_mem_le {S : SetSystem} {k : ℕ}
   have hmiss : ∀ B : Finset (Fin S.sets.length), #B ≤ k + 1 →
       ∃ u < S.ground.length, ∀ i ∈ B, u ∉ residues S i := by
     intro B hB
-    by_contra h
-    push Not at h
+    by_contra! h
     have := SetSystem.optCoverSize_le ((forall_residues_iff S B).mp h)
     omega
   have hM := bound_pow_six_lt S
@@ -329,30 +306,25 @@ theorem three_mul_card_ofTable_mem_le {S : SetSystem} {k : ℕ}
   have hNb : S.ground.length ≤ bound S := by simp only [bound]; omega
   have htb : S.sets.length ≤ bound S := by simp only [bound]; omega
   have hb2 : bound S ≤ bound S ^ 6 := Nat.le_self_pow (by norm_num) _
-  have ht : S.sets.length ≤ 2 ^ arity S := by omega
   have h64 : 64 ≤ 2 ^ arity S :=
     (Nat.pow_le_pow_right (by norm_num) (eighteen_le_arity S)).trans' (by norm_num)
   have hd : arity S * (5 * k + 5) ≤ 2 ^ arity S / S.ground.length := by
     rw [Nat.le_div_iff_mul_le hN]
-    have hkb : 5 * k + 5 ≤ 5 * bound S := by omega
     calc arity S * (5 * k + 5) * S.ground.length
         ≤ (6 * bound S) * (5 * bound S) * bound S :=
-          Nat.mul_le_mul (Nat.mul_le_mul (arity_le S) hkb) hNb
+          Nat.mul_le_mul (Nat.mul_le_mul (arity_le S) (by omega)) hNb
       _ = 30 * bound S ^ 3 := by ring
       _ ≤ bound S ^ 6 := by
-          have : 30 ≤ bound S ^ 3 := by
+          have h30 : 30 ≤ bound S ^ 3 := by
             calc 30 ≤ 4 ^ 3 := by norm_num
               _ ≤ bound S ^ 3 := Nat.pow_le_pow_left hb 3
-          calc 30 * bound S ^ 3 ≤ bound S ^ 3 * bound S ^ 3 := Nat.mul_le_mul_right _ this
+          calc 30 * bound S ^ 3 ≤ bound S ^ 3 * bound S ^ 3 := Nat.mul_le_mul_right _ h30
             _ = bound S ^ 6 := by ring
       _ ≤ 2 ^ arity S := hM.le
-  have hcount := Window.three_mul_card_cheap_lift_le (I := I) hN (residues S) k hmiss ht
-    (by omega) h64 hd
-  refine (Nat.mul_le_mul_left 3 (card_le_card fun T hT => ?_)).trans hcount
-  rw [mem_filter] at hT ⊢
-  refine ⟨mem_univ _, ?_⟩
-  have := ofTable_mem_iff.mp hT.2
-  rwa [hmin] at this
+  exact (Nat.mul_le_mul_left 3 (card_le_card (monotone_filter_right _ fun T _ hT =>
+    hmin ▸ ofTable_mem_iff.mp hT))).trans
+    (Window.three_mul_card_cheap_lift_le (I := I) hN (residues S) k hmiss (by omega)
+      (by omega) h64 hd)
 
 /-! ### The randomized reduction -/
 
@@ -364,50 +336,32 @@ theorem seedLength_eval (n : ℕ) : seedLength.eval n = 64 * (n + 4) ^ 6 := by
   simp [seedLength]
 
 /-- The random string covers the table: `2^p ≤ 64 (n + 4)^6` for an input of length `n`. -/
-theorem two_pow_arity_le_seedLength (S : SetSystem) (k : ℕ) :
-    2 ^ arity S ≤ seedLength.eval (encSetCover (S, k)).length := by
+theorem two_pow_arity_le_seedLength (x : SetCoverInstance) :
+    2 ^ arity x.system ≤ seedLength.eval (encSetCover x).length := by
   rw [seedLength_eval]
-  have hN := length_le_length_encList encNat S.ground
-  have ht := length_le_length_encList (encList encNat) S.sets
-  have hS : S.ground.length + S.sets.length ≤ (encSetSystem S).length := by
-    rw [encSetSystem_apply, encSetSystemFields, length_encPair]
-    simp only [encNatSetList] at ht ⊢
-    omega
-  have henc : S.ground.length + S.sets.length ≤ (encSetCover (S, k)).length :=
-    hS.trans (length_le_encPair_left _ _ (S, k))
-  refine (two_pow_arity_le S).trans (Nat.mul_le_mul_left 64 (Nat.pow_le_pow_left ?_ 6))
-  simp only [bound]
-  omega
+  have hN := length_le_length_encList encNat x.system.ground
+  have ht := length_le_length_encList (encList encNat) x.system.sets
+  have hleft := encSetCover_system_length_le x
+  rw [encSetSystem_apply, encSetSystemFields, length_encProd] at hleft
+  simp only [encNatSetList] at ht hleft
+  exact (two_pow_arity_le x.system).trans
+    (Nat.mul_le_mul_left 64 (Nat.pow_le_pow_left (by simp only [bound]; omega) 6))
 
 open scoped Classical in
 /-- At most a third of the random strings give a yes-instance on a no-instance. -/
-theorem three_mul_card_reduce_mem_le {S : SetSystem} {k : ℕ} (hno : (S, k) ∈ (GapSetCover 3).no)
-    {q : ℕ} (hq : 2 ^ arity S ≤ q) :
-    3 * #{r : Fin q → Bool | reduce ((S, k), List.ofFn r) ∈ MultiMCSP I} ≤ 2 ^ q := by
+theorem three_mul_card_reduce_mem_le {x : SetCoverInstance} (hno : x ∈ (GapSetCover 3).no)
+    {q : ℕ} (hq : 2 ^ arity x.system ≤ q) :
+    3 * #{r : Fin q → Bool | reduce (x, List.ofFn r) ∈ MultiMCSP I} ≤ 2 ^ q := by
+  obtain ⟨S, k⟩ := x
   have hS := ground_ne_nil_of_mem_no hno
   -- The table is the first `2^p` bits of the random string.
-  have htable (l : List Bool) :
-      (fun y : Fin (2 ^ arity S) => l.getD y false) =
-        fun y : Fin (2 ^ arity S) => (l.take (2 ^ arity S)).getD y false :=
-    funext fun y => by
-      rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
-        List.getElem?_take_of_lt y.isLt]
   let g : List Bool → Prop := fun l => ofTable S k (fun y => l.getD y false) ∈ MultiMCSP I
-  have hcard : #{r : Fin q → Bool | reduce ((S, k), List.ofFn r) ∈ MultiMCSP I} =
-      2 ^ (q - 2 ^ arity S) * #{T : Fin (2 ^ arity S) → Bool | g (List.ofFn T)} := by
-    refine Eq.trans ?_ (BitString.card_filter_take hq g)
-    congr 1
-    ext r
-    simp only [mem_filter, mem_univ, true_and, g, reduce_of_ground_ne_nil hS]
-    rw [htable (List.ofFn r)]
-  have hofFn : #{T : Fin (2 ^ arity S) → Bool | g (List.ofFn T)} =
-      #{T : Fin (2 ^ arity S) → Bool | ofTable S k T ∈ MultiMCSP I} := by
-    congr 1
-    ext T
-    have hT : (fun y : Fin (2 ^ arity S) => (List.ofFn T).getD y false) = T :=
-      funext fun y => by rw [List.getD_eq_getElem _ _ (by simp), List.getElem_ofFn]
-    simp only [mem_filter, mem_univ, true_and, g, hT]
-  rw [hcard, hofFn]
+  have hcard : #{r : Fin q → Bool | reduce (⟨S, k⟩, List.ofFn r) ∈ MultiMCSP I} =
+      2 ^ (q - 2 ^ arity S) * #{T : Fin (2 ^ arity S) → Bool | ofTable S k T ∈ MultiMCSP I} := by
+    simpa only [g, reduce_of_ground_ne_nil hS, List.getD_eq_getElem?_getD,
+      List.getElem?_take_of_lt, Fin.is_lt, List.getElem?_ofFn, ↓reduceDIte,
+      Option.getD_some] using BitString.card_filter_take hq g
+  rw [hcard]
   calc 3 * (2 ^ (q - 2 ^ arity S) * #{T : Fin (2 ^ arity S) → Bool | ofTable S k T ∈ MultiMCSP I})
       = 2 ^ (q - 2 ^ arity S) * (3 * #{T : Fin (2 ^ arity S) → Bool |
           ofTable S k T ∈ MultiMCSP I}) := by ring
@@ -425,26 +379,24 @@ constants. Soundness uses the library's union bound in place of the source's Lem
 `MultiMCSP.rpReducible_gapSetCover` discharges the running-time hypothesis. -/
 theorem rpReducible_of_computableInPolyTime
     (hpoly : Turing.MultiTapeTM.ComputableInPolyTime reduce
-      (Turing.MultiTapeTM.encPair encSetCover Turing.MultiTapeTM.encBits) encInstance) :
+      (Cslib.Encoding.encProd encSetCover Turing.MultiTapeTM.encBits) encInstance) :
     PromiseProblem.RPReducible encSetCover encInstance (GapSetCover 3)
       ((PromiseProblem.ofSet (MultiMCSP I)).restrict {x | x.Positive}) := by
   classical
   refine PromiseProblem.rpReducible_iff_exists_seeded.mpr
-    ⟨seedLength, reduce, hpoly, fun ⟨S, k⟩ hyes r => ?_, fun ⟨S, k⟩ hno => ?_⟩
+    ⟨seedLength, reduce, hpoly, fun x hyes r => ?_, fun x hno => ?_⟩
   · exact Set.mem_inter (reduce_mem_of_yes hyes _) (reduce_positive _)
-  · set q := seedLength.eval (encSetCover (S, k)).length
-    have hbad : 3 * #{r : Fin q → Bool | reduce ((S, k), List.ofFn r) ∈ MultiMCSP I} ≤ 2 ^ q :=
-      three_mul_card_reduce_mem_le hno (two_pow_arity_le_seedLength S k)
-    have hsplit : #{r : Fin q → Bool | reduce ((S, k), List.ofFn r) ∈ MultiMCSP I} +
-        #{r : Fin q → Bool | reduce ((S, k), List.ofFn r) ∉ MultiMCSP I} = 2 ^ q := by
+  · set q := seedLength.eval (encSetCover x).length
+    have hbad : 3 * #{r : Fin q → Bool | reduce (x, List.ofFn r) ∈ MultiMCSP I} ≤ 2 ^ q :=
+      three_mul_card_reduce_mem_le hno (two_pow_arity_le_seedLength x)
+    have hsplit : #{r : Fin q → Bool | reduce (x, List.ofFn r) ∈ MultiMCSP I} +
+        #{r : Fin q → Bool | reduce (x, List.ofFn r) ∉ MultiMCSP I} = 2 ^ q := by
       rw [card_filter_add_card_filter_not, card_univ, Fintype.card_fun, Fintype.card_bool,
         Fintype.card_fin]
-    have hgood : #{r : Fin q → Bool | reduce ((S, k), List.ofFn r) ∉ MultiMCSP I} ≤
-        #{r : Fin q → Bool | reduce ((S, k), List.ofFn r) ∈
+    have hgood : #{r : Fin q → Bool | reduce (x, List.ofFn r) ∉ MultiMCSP I} ≤
+        #{r : Fin q → Bool | reduce (x, List.ofFn r) ∈
           ((PromiseProblem.ofSet (MultiMCSP I)).restrict {x | x.Positive}).no} :=
-      card_le_card fun r hr => by
-        rw [mem_filter] at hr ⊢
-        exact ⟨hr.1, Set.mem_inter hr.2 (reduce_positive _)⟩
+      card_le_card (monotone_filter_right _ fun r _ hr => Set.mem_inter hr (reduce_positive _))
     omega
 
 end Reduction

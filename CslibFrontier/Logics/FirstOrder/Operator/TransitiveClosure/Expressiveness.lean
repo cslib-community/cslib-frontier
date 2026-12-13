@@ -64,11 +64,11 @@ reflexive–transitive closure of the edge relation. -/
 theorem exists_formula_reflTransGen :
     ∃ φ : Operator.Formula Language.graph shape [] (Fin 2), φ.wellFormed policy = true ∧
       ∀ (M : Type u) [Language.graph.Structure M] (a b : M),
-        φ.Realize interpretation Operator.RelEnv.empty ![a, b] ↔
+        φ.Realize interpretation ScopedEnv.empty ![a, b] ↔
           Relation.ReflTransGen (fun x y : M => RelMap adj ![x, y]) a b := by
   have : Operator.Definable (L := Language.graph) policy
       (fun X : CategoryTheory.Bundled.{u} Language.graph.Structure => X)
-      (fun _ => interpretation) (fun _ => Operator.RelEnv.empty)
+      (fun _ => interpretation) (fun _ => ScopedEnv.empty)
       (fun X v => Relation.ReflTransGen
         (fun us vs : Fin 1 → X => RelMap adj ![us 0, vs 0])
         (fun j => ((fun _ => Term.var 0) j : Language.graph.Term (Fin 2)).realize v)
@@ -86,7 +86,7 @@ theorem exists_formula_not_fo_equivalent :
     ∃ φ : Operator.Formula Language.graph shape [] (Fin 2), φ.wellFormed policy = true ∧
       ¬ ∃ ψ : Language.graph.Formula (Fin 2), ∀ (M : Type u) [Finite M]
         [Language.graph.Structure M] (v : Fin 2 → M),
-        ψ.Realize v ↔ φ.Realize interpretation Operator.RelEnv.empty v := by
+        ψ.Realize v ↔ φ.Realize interpretation ScopedEnv.empty v := by
   obtain ⟨φ, hwf, hφ⟩ := exists_formula_reflTransGen.{u}
   refine ⟨φ, hwf, fun ⟨ψ, hψ⟩ => Locality.not_exists_formula_reflTransGen.{u}
     ⟨ψ, fun M _ _ a b => (hψ M ![a, b]).trans (hφ M a b)⟩⟩

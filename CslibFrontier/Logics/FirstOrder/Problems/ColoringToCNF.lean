@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Logics.FirstOrder.Problems.CNF
 public import CslibFrontier.Logics.FirstOrder.Problems.Coloring
-import CslibFrontier.Tactic.FirstOrder
+import CslibFrontier.Foundations.Data.Set.Card
+import CslibFrontier.Tactic.FirstOrder.Simp
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -50,7 +51,7 @@ interreducible.
 * [M. R. Garey and D. S. Johnson, *Computers and Intractability*][GareyJohnson1979]
 -/
 
-@[expose] public section
+public section
 
 universe w
 
@@ -75,11 +76,14 @@ private def ColoringClauseTag.toSum : ColoringClauseTag → Fin 3 ⊕ Unit ⊕ F
   | .vertex => .inr (.inl ())
   | .edge c => .inr (.inr c)
 
-/-- There are finitely many element tags in `ColoringClauseTag`. -/
-instance : Finite ColoringClauseTag := by
-  refine Finite.of_injective ColoringClauseTag.toSum ?_
+private theorem ColoringClauseTag.toSum_injective :
+    Function.Injective ColoringClauseTag.toSum := by
   intro a b h
   cases a <;> cases b <;> simp_all [ColoringClauseTag.toSum]
+
+/-- There are finitely many element tags in `ColoringClauseTag`. -/
+instance : Finite ColoringClauseTag :=
+  Finite.of_injective ColoringClauseTag.toSum ColoringClauseTag.toSum_injective
 
 /-- The coordinates of the elements: the vertex of a variable or of a vertex clause, and the two
 ends of the edge of an edge clause. -/
@@ -127,10 +131,10 @@ private def varElt (c : Fin 3) (v : M) : cnfInterpretation.Model M :=
 private theorem clauseSatisfied_iff' (A : cnfInterpretation.Model M → Prop)
     (e : cnfInterpretation.Model M) :
     ClauseSatisfied A e ↔
-      (∃ τ ∈ coloringClauseTemplates e.1 true, τ.guard.Realize e.2.1 ∧
-        ∃ y hy, τ.Compat e.2.1 y ∧ A ⟨τ.target, y, hy⟩) ∨
-      (∃ τ ∈ coloringClauseTemplates e.1 false, τ.guard.Realize e.2.1 ∧
-        ∃ y hy, τ.Compat e.2.1 y ∧ ¬A ⟨τ.target, y, hy⟩) :=
+      (∃ τ ∈ coloringClauseTemplates e.1 true, τ.guard.Realize e.2.val ∧
+        ∃ y hy, τ.Compat e.2.val y ∧ A ⟨τ.target, y, hy⟩) ∨
+      (∃ τ ∈ coloringClauseTemplates e.1 false, τ.guard.Realize e.2.val ∧
+        ∃ y hy, τ.Compat e.2.val y ∧ ¬A ⟨τ.target, y, hy⟩) :=
   clauseSatisfied_iff_of_templates cnfInterpretation_rel_lit A e
 
 /-- Every vertex has a color under a satisfying assignment. -/
@@ -139,13 +143,9 @@ private theorem exists_color {A : cnfInterpretation.Model M → Prop} (hA : Sati
   rcases (clauseSatisfied_iff' A ⟨.vertex, fun _ => v, formula_realize_top⟩).1 (hA _) with
     ⟨τ, hτ, -, y, hy, hc, ha⟩ | ⟨τ, hτ, -⟩
   · simp only [coloringClauseTemplates, List.mem_cons, List.not_mem_nil, or_false] at hτ
-    rcases hτ with rfl | rfl | rfl
-    · obtain rfl : y = fun _ => v := funext fun j => hc j j rfl
-      exact ⟨0, ha⟩
-    · obtain rfl : y = fun _ => v := funext fun j => hc j j rfl
-      exact ⟨1, ha⟩
-    · obtain rfl : y = fun _ => v := funext fun j => hc j j rfl
-      exact ⟨2, ha⟩
+    rcases hτ with rfl | rfl | rfl <;>
+      obtain rfl : y = fun _ => v := funext fun j => hc j j rfl
+    exacts [⟨0, ha⟩, ⟨1, ha⟩, ⟨2, ha⟩]
   · simp [coloringClauseTemplates] at hτ
 
 /-- The assignment of a coloring: `x(v, c)` is true when `v` has the color `c`. -/
@@ -169,11 +169,9 @@ theorem satisfiable_cnfInterpretation_iff :
     · simp [coloringClauseTemplates] at hτ
     · simp only [coloringClauseTemplates, List.mem_cons, List.not_mem_nil, or_false] at hτ
       rcases hτ with rfl | rfl
-      · have hy' : y = fun _ => u := funext fun j => hc j 0 rfl
-        subst hy'
+      · obtain rfl : y = fun _ => u := funext fun j => hc j 0 rfl
         exact ha (hf u)
-      · have hy' : y = fun _ => v := funext fun j => hc j 1 rfl
-        subst hy'
+      · obtain rfl : y = fun _ => v := funext fun j => hc j 1 rfl
         exact ha (hfuv ▸ hf v)
   · rintro ⟨f, hf⟩
     refine ⟨coloringAssignment f, fun ⟨t, d, hd⟩ => ?_⟩
@@ -182,12 +180,12 @@ theorem satisfiable_cnfInterpretation_iff :
     | var c =>
       by_cases h : f (d 0) = c
       · exact .inl ⟨_, List.mem_singleton.2 rfl, formula_realize_top, d, hd,
-          fun j i hj => by cases Option.some.inj hj; rfl, h⟩
+          Template.compat_id, h⟩
       · exact .inr ⟨_, List.mem_singleton.2 rfl, formula_realize_top, d, hd,
-          fun j i hj => by cases Option.some.inj hj; rfl, h⟩
+          Template.compat_id, h⟩
     | vertex =>
       refine .inl ⟨⟨.var (f (d 0)), ⊤, some⟩, ?_, formula_realize_top, d, formula_realize_top,
-        fun j i hj => by cases Option.some.inj hj; rfl, rfl⟩
+        Template.compat_id, rfl⟩
       simp only [coloringClauseTemplates, List.mem_cons, List.not_mem_nil, or_false]
       generalize f (d 0) = c
       fin_cases c <;> simp
@@ -195,20 +193,11 @@ theorem satisfiable_cnfInterpretation_iff :
       have huv : RelMap adj ![d 0, d 1] := Formula.realize_rel₂.1 hd
       by_cases h : f (d 0) = c
       · refine .inr ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, formula_realize_top,
-          fun _ => d 1, formula_realize_top, fun j i hj => by cases Option.some.inj hj; rfl, ?_⟩
+          fun _ => d 1, formula_realize_top, Template.compat_const, ?_⟩
         change ¬f (d 1) = c
         exact fun h' => hf _ _ huv (h.trans h'.symm)
       · exact .inr ⟨_, List.mem_cons_self, formula_realize_top, fun _ => d 0,
-          formula_realize_top, fun j i hj => by cases Option.some.inj hj; rfl, h⟩
-
-private theorem encard_le_three_of_subset {α : Type*} {s : Set α} {a b c : α}
-    (h : s ⊆ {a, b, c}) : s.encard ≤ 3 := by
-  refine (Set.encard_le_encard h).trans ?_
-  refine (Set.encard_insert_le _ _).trans ?_
-  have := Set.encard_insert_le ({c} : Set α) b
-  rw [Set.encard_singleton] at this
-  calc ({b, c} : Set α).encard + 1 ≤ 1 + 1 + 1 := by gcongr
-    _ = 3 := by norm_num
+          formula_realize_top, Template.compat_const, h⟩
 
 /-- **The CNF structure of the colorings of a graph is a 3-CNF structure.** -/
 theorem isThreeCNF_cnfInterpretation : IsThreeCNF (cnfInterpretation.Model M) := by
@@ -219,44 +208,36 @@ theorem isThreeCNF_cnfInterpretation : IsThreeCNF (cnfInterpretation.Model M) :=
     exact ⟨τ, hτ, y, hy, hc⟩
   cases t with
   | var c =>
-    refine encard_le_three_of_subset (a := (true, ⟨.var c, d, hd⟩)) (b := (false, ⟨.var c, d, hd⟩))
-      (c := (false, ⟨.var c, d, hd⟩)) fun ⟨b, e⟩ hl => ?_
+    refine Set.encard_le_three_of_subset (true, ⟨.var c, d, hd⟩) (false, ⟨.var c, d, hd⟩)
+      (false, ⟨.var c, d, hd⟩) fun ⟨b, e⟩ hl => ?_
     obtain ⟨τ, hτ, y, hy, hc⟩ := hlit _ hl
     obtain rfl := List.mem_singleton.1 hτ
-    have he : e = ⟨.var c, d, hd⟩ := Model.ext_toSigma (hy.trans (by
+    obtain rfl : e = ⟨.var c, d, hd⟩ := Model.ext_toSigma (hy.trans (by
       congr 1
       exact funext fun j => hc j j rfl))
-    subst he
     cases b <;> simp
   | vertex =>
-    refine encard_le_three_of_subset (a := (true, varElt 0 (d 0))) (b := (true, varElt 1 (d 0)))
-      (c := (true, varElt 2 (d 0))) fun ⟨b, e⟩ hl => ?_
+    refine Set.encard_le_three_of_subset (true, varElt 0 (d 0)) (true, varElt 1 (d 0))
+      (true, varElt 2 (d 0)) fun ⟨b, e⟩ hl => ?_
     obtain ⟨τ, hτ, y, hy, hc⟩ := hlit _ hl
     cases b
     · simp [coloringClauseTemplates] at hτ
     · simp only [coloringClauseTemplates, List.mem_cons, List.not_mem_nil, or_false] at hτ
-      rcases hτ with rfl | rfl | rfl
-      · obtain rfl : y = fun _ => d 0 :=
-          funext fun j => (hc j j rfl).trans (congrArg d (Subsingleton.elim _ _))
-        exact .inl (Prod.ext rfl (Model.ext_toSigma hy))
-      · obtain rfl : y = fun _ => d 0 :=
-          funext fun j => (hc j j rfl).trans (congrArg d (Subsingleton.elim _ _))
-        exact .inr (.inl (Prod.ext rfl (Model.ext_toSigma hy)))
-      · obtain rfl : y = fun _ => d 0 :=
-          funext fun j => (hc j j rfl).trans (congrArg d (Subsingleton.elim _ _))
-        exact .inr (.inr (Prod.ext rfl (Model.ext_toSigma hy)))
+      rcases hτ with rfl | rfl | rfl <;> obtain rfl : y = fun _ => d 0 :=
+        funext fun j => (hc j j rfl).trans (congrArg d (Subsingleton.elim _ _))
+      exacts [.inl (Prod.ext rfl (Model.ext_toSigma hy)),
+        .inr (.inl (Prod.ext rfl (Model.ext_toSigma hy))),
+        .inr (.inr (Prod.ext rfl (Model.ext_toSigma hy)))]
   | edge c =>
-    refine encard_le_three_of_subset (a := (false, varElt c (d 0))) (b := (false, varElt c (d 1)))
-      (c := (false, varElt c (d 1))) fun ⟨b, e⟩ hl => ?_
+    refine Set.encard_le_three_of_subset (false, varElt c (d 0)) (false, varElt c (d 1))
+      (false, varElt c (d 1)) fun ⟨b, e⟩ hl => ?_
     obtain ⟨τ, hτ, y, hy, hc⟩ := hlit _ hl
     cases b
     · simp only [coloringClauseTemplates, List.mem_cons, List.not_mem_nil, or_false] at hτ
       rcases hτ with rfl | rfl
-      · have hy' : y = fun _ => d 0 := funext fun j => hc j 0 rfl
-        subst hy'
+      · obtain rfl : y = fun _ => d 0 := funext fun j => hc j 0 rfl
         exact .inl (Prod.ext rfl (Model.ext_toSigma hy))
-      · have hy' : y = fun _ => d 1 := funext fun j => hc j 1 rfl
-        subst hy'
+      · obtain rfl : y = fun _ => d 1 := funext fun j => hc j 1 rfl
         exact .inr (.inl (Prod.ext rfl (Model.ext_toSigma hy)))
     · simp [coloringClauseTemplates] at hτ
 
@@ -274,22 +255,16 @@ private theorem threeSat_cnfSubsingleton_iff [Subsingleton M] [Nonempty M] :
     (IsThreeCNF (cnfSubsingleton.Model M) ∧ Satisfiable (cnfSubsingleton.Model M)) ↔
       Colorable 3 M := by
   obtain ⟨v⟩ := ‹Nonempty M›
-  have hpos (e e' : cnfSubsingleton.Model M) :
-      RelMap cnf.pos ![e, e'] ↔ ¬RelMap adj ![v, v] := by
-    fo_simp [Subsingleton.elim (e.1 ()) v]
-  have hneg (e e' : cnfSubsingleton.Model M) : ¬RelMap cnf.neg ![e, e'] := id
-  have : Subsingleton (cnfSubsingleton.Model M) :=
-    ⟨fun x y => Interpretation.Model.ext (Subsingleton.elim _ _)⟩
-  rw [and_iff_right (isThreeCNF_of_subsingleton (M := cnfSubsingleton.Model M))]
-  constructor
-  · rintro ⟨A, hA⟩
-    obtain ⟨y, ⟨h, -⟩ | ⟨h, -⟩⟩ := hA ⟨fun _ => v, formula_realize_top⟩
-    · exact ⟨fun _ => 0, fun x y hxy => absurd (by rwa [Subsingleton.elim x v,
-        Subsingleton.elim y v] at hxy) ((hpos _ _).1 h)⟩
-    · exact (hneg _ _ h).elim
-  · rintro ⟨f, hf⟩
-    have hv : ¬RelMap adj ![v, v] := fun h => hf v v h rfl
-    exact ⟨fun _ => True, fun e => ⟨e, .inl ⟨(hpos _ _).2 hv, trivial⟩⟩⟩
+  let e₀ : cnfSubsingleton.Model M := ⟨fun _ => v, formula_realize_top⟩
+  have hpos : RelMap cnf.pos ![e₀, e₀] ↔ ¬RelMap adj ![v, v] := by
+    rw [Interpretation.relMap_model]
+    fo_simp [cnfSubsingleton, e₀]
+  have hneg : ¬RelMap cnf.neg ![e₀, e₀] := id
+  rw [and_iff_right (isThreeCNF_of_subsingleton (M := cnfSubsingleton.Model M)),
+    satisfiable_subsingleton_iff e₀, or_iff_left hneg, hpos]
+  exact ⟨fun hv => ⟨fun _ => 0, fun x y hxy =>
+      absurd (by rwa [Subsingleton.elim x v, Subsingleton.elim y v] at hxy) hv⟩,
+    fun ⟨_, hf⟩ h => hf v v h rfl⟩
 
 /-- **3COL reduces to 3SAT by an order-free first-order interpretation.** -/
 theorem reduces_ThreeColorable_ThreeSAT : Reduces ThreeColorable.{w} ThreeSAT.{w} := by
@@ -298,8 +273,7 @@ theorem reduces_ThreeColorable_ThreeSAT : Reduces ThreeColorable.{w} ThreeSAT.{w
       satisfiable_cnfInterpretation_iff.2 h⟩, fun h => satisfiable_cnfInterpretation_iff.1 h.2⟩)
     (fun M _ hM => ?_)
   rcases isEmpty_or_nonempty M with hM' | hM'
-  · have : IsEmpty (cnfSubsingleton.Model M) := ⟨fun x => isEmptyElim (x.1 ())⟩
-    exact iff_of_true colorable_of_isEmpty
+  · exact iff_of_true colorable_of_isEmpty
       ⟨isThreeCNF_of_isEmpty (M := cnfSubsingleton.Model M),
         satisfiable_of_isEmpty (M := cnfSubsingleton.Model M)⟩
   · exact threeSat_cnfSubsingleton_iff.symm

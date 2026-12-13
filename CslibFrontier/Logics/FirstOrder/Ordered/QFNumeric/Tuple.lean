@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Logics.FirstOrder.Ordered.QFNumeric
 public import CslibFrontier.Logics.FirstOrder.Ordered.Tuple
 import CslibFrontier.Logics.FirstOrder.Ordered.TupleSuccessor
-import CslibFrontier.Logics.FirstOrder.QuantifierFree
 import CslibFrontier.Tactic.FirstOrder
 
 /-!
@@ -70,6 +69,18 @@ private def onTupleTerm {β : Type*} {k m : ℕ} (i : Fin k) :
   | .func (.inl .max) _ => max
   | .func (.inr f) _ => Empty.elim f
 
+private theorem lexEquiv_const_eq {β : Type*} {k n : ℕ} [Fact (2 ≤ n)] (hk : 0 < k)
+    (v : β → Fin k → Fin n) (t : qfNumericLanguage.Term (β × Fin k))
+    (t' : qfNumericLanguage.Term (β ⊕ Fin 0)) (tup : Fin k → Fin n)
+    (ht : (fun _ : Fin k => t.realize (fun p => v p.1 p.2)) = tup)
+    (hrank : letI : Fact (2 ≤ n ^ k) := ⟨(Fact.out : 2 ≤ n).trans (Nat.le_pow hk)⟩
+      lexRank tup = (t'.realize (Sum.elim (fun b => lexEquiv (v b)) default)).val) :
+    letI : Fact (2 ≤ n ^ k) := ⟨(Fact.out : 2 ≤ n).trans (Nat.le_pow hk)⟩
+    lexEquiv (fun _ : Fin k => t.realize (fun p => v p.1 p.2)) =
+      t'.realize (Sum.elim (fun b => lexEquiv (v b)) default) := by
+  let : Fact (2 ≤ n ^ k) := ⟨(Fact.out : 2 ≤ n).trans (Nat.le_pow hk)⟩
+  exact Fin.ext ((congrArg lexRank ht).trans hrank)
+
 private theorem lexEquiv_realize_onTupleTerm {β : Type*} {k n : ℕ} [Fact (2 ≤ n)] (hk : 0 < k)
     (v : β → Fin k → Fin n) (t : qfNumericLanguage.Term (β ⊕ Fin 0)) :
     letI : Fact (2 ≤ n ^ k) := ⟨(Fact.out : 2 ≤ n).trans (Nat.le_pow hk)⟩
@@ -85,44 +96,15 @@ private theorem lexEquiv_realize_onTupleTerm {β : Type*} {k n : ℕ} [Fact (2 �
     rcases f with f | f
     · cases f with
       | zero =>
-        have hts : ts = Fin.elim0 := Subsingleton.elim _ _
-        subst hts
-        apply Fin.ext
-        have hzero :
-            (fun i : Fin k => (zero : qfNumericLanguage.Term (β × Fin k)).realize
-              (fun p => v p.1 p.2)) = tupleZero (n := n) (k := k) := by
-          funext i
-          apply Fin.ext
-          exact realize_zero_val _
-        have hrhs :
-            ((Term.func (L := qfNumericLanguage) (.inl EndpointFunction.zero) Fin.elim0).realize
-              (Sum.elim (fun b => lexEquiv (v b)) (default : Fin 0 → Fin (n ^ k)))).val = 0 := by
-          rw [← zero_eq]
-          exact realize_zero_val _
-        refine Eq.trans ?_ hrhs.symm
-        change lexRank (fun i : Fin k =>
-          (zero : qfNumericLanguage.Term (β × Fin k)).realize (fun p => v p.1 p.2)) = 0
-        rw [hzero, lexRank_tupleZero]
+        cases Subsingleton.elim ts Fin.elim0
+        exact lexEquiv_const_eq hk v zero _ tupleZero
+          (funext fun _ => Fin.ext (realize_zero_val _))
+          (lexRank_tupleZero.trans (by rw [← zero_eq, realize_zero_val]))
       | max =>
-        have hts : ts = Fin.elim0 := Subsingleton.elim _ _
-        subst hts
-        apply Fin.ext
-        have hmax :
-            (fun i : Fin k => (max : qfNumericLanguage.Term (β × Fin k)).realize
-              (fun p => v p.1 p.2)) = tupleMax (n := n) (k := k) := by
-          funext i
-          apply Fin.ext
-          exact realize_max_val _
-        have hrhs :
-            ((Term.func (L := qfNumericLanguage) (.inl EndpointFunction.max) Fin.elim0).realize
-              (Sum.elim (fun b => lexEquiv (v b)) (default : Fin 0 → Fin (n ^ k)))).val =
-              n ^ k - 1 := by
-          rw [← max_eq]
-          exact realize_max_val _
-        refine Eq.trans ?_ hrhs.symm
-        change lexRank (fun i : Fin k =>
-          (max : qfNumericLanguage.Term (β × Fin k)).realize (fun p => v p.1 p.2)) = n ^ k - 1
-        rw [hmax, lexRank_tupleMax]
+        cases Subsingleton.elim ts Fin.elim0
+        exact lexEquiv_const_eq hk v max _ tupleMax
+          (funext fun _ => Fin.ext (realize_max_val _))
+          (lexRank_tupleMax.trans (by rw [← max_eq, realize_max_val]))
     · exact Empty.elim f
 
 /-- Coordinatewise equality of `k`-tuples of terms. -/
@@ -155,11 +137,11 @@ private noncomputable def tupleSucc {α : Type*} {k : ℕ}
 
 private theorem isQF_tupleEq {α : Type*} {k : ℕ}
     (s t : Fin k → qfNumericLanguage.Term α) : (tupleEq s t).IsQF := by
-  unfold tupleEq; fo_qf
+  fo_qf [tupleEq]
 
 private theorem isQF_tupleLt {α : Type*} {k : ℕ}
     (s t : Fin k → qfNumericLanguage.Term α) : (tupleLt s t).IsQF := by
-  unfold tupleLt; fo_qf
+  fo_qf [tupleLt]
 
 private theorem isQF_tupleLe {α : Type*} {k : ℕ}
     (s t : Fin k → qfNumericLanguage.Term α) : (tupleLe s t).IsQF :=
@@ -167,7 +149,7 @@ private theorem isQF_tupleLe {α : Type*} {k : ℕ}
 
 private theorem isQF_tupleSucc {α : Type*} {k : ℕ}
     (s t : Fin k → qfNumericLanguage.Term α) : (tupleSucc s t).IsQF := by
-  unfold tupleSucc; fo_qf
+  fo_qf [tupleSucc]
 
 private theorem realize_tupleEq {α : Type*} {k n : ℕ} [Fact (2 ≤ n)]
     (s t : Fin k → qfNumericLanguage.Term α) (w : α → Fin n) :
@@ -242,23 +224,16 @@ theorem isQF_onFullTuple {β : Type*} {k : ℕ} {φ : qfNumericLanguage.Formula 
     (h : φ.IsQF) : (onFullTuple k φ).IsQF := by
   rw [onFullTuple]
   induction h with
-  | falsum =>
-    rw [onBoundedFullTuple]
-    exact BoundedFormula.isQF_bot
+  | falsum => exact BoundedFormula.isQF_bot
   | of_isAtomic ha =>
     cases ha with
-    | equal t₁ t₂ =>
-      change (onBoundedFullTuple k (.equal t₁ t₂)).IsQF
-      rw [onBoundedFullTuple]
-      exact isQF_tupleEq _ _
+    | equal => exact isQF_tupleEq _ _
     | rel R ts =>
       change (onBoundedFullTuple k (.rel R ts)).IsQF
-      rcases R with R | R <;> cases R <;> rw [onBoundedFullTuple]
+      rcases R with ⟨⟨⟩⟩ | ⟨⟨⟩⟩
       · exact isQF_tupleLe _ _
       · exact isQF_tupleSucc _ _
-  | imp _ _ ih₁ ih₂ =>
-    rw [onBoundedFullTuple]
-    exact ih₁.imp ih₂
+  | imp _ _ ih₁ ih₂ => exact ih₁.imp ih₂
 
 /-- **Quantifier-free `qfNumericLanguage` block translation preserves truth** on `Fin n` for `2 ≤ n`
 and positive tuple dimension `0 < k`. -/
