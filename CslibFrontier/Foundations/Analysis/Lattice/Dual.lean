@@ -132,33 +132,24 @@ theorem dualSubmodule_smul {E : Type*} [NormedAddCommGroup E] [InnerProductSpace
     simpa only [innerₗ_apply_apply, inner_smul_left, inner_smul_right,
       RCLike.conj_to_real, ← mul_assoc, mul_inv_cancel₀ hc, one_mul] using hu y hy
 
+private theorem smul_eq_comap {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (L : Submodule ℤ E) {c : ℝ} (hc : c ≠ 0) :
+    c • L = ZLattice.comap ℝ L (LinearEquiv.smulOfNeZero ℝ E c⁻¹ (inv_ne_zero hc)).toLinearMap := by
+  ext x
+  simp only [Submodule.mem_smul_pointwise_iff_exists, ZLattice.comap, Submodule.mem_comap,
+    LinearMap.coe_restrictScalars, LinearEquiv.coe_toLinearMap, LinearEquiv.smulOfNeZero_apply]
+  exact ⟨fun ⟨y, hy, hcy⟩ ↦ by rwa [← hcy, inv_smul_smul₀ hc],
+    fun hx ↦ ⟨c⁻¹ • x, hx, smul_inv_smul₀ hc x⟩⟩
+
 /-- Scaling a discrete `ℤ`-submodule by any real scalar preserves discreteness. -/
 theorem discreteTopology_smul {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     (L : Submodule ℤ E) [DiscreteTopology L] (c : ℝ) :
     DiscreteTopology (c • L : Submodule ℤ E) := by
   by_cases hc : c = 0
-  · have hbot : c • L = ⊥ := by
-      rw [hc, eq_bot_iff]
-      intro x hx
-      obtain ⟨y, _, rfl⟩ := (Submodule.mem_smul_pointwise_iff_exists _ _ _).mp hx
-      rw [zero_smul]
-      exact Submodule.zero_mem ⊥
-    rw [hbot]
+  · rw [hc, zero_smul, Submodule.zero_eq_bot]
     infer_instance
-  · rw [discreteTopology_iff_isOpen_singleton]
-    intro w
-    let f : ↥(c • L) → L := fun z ↦ ⟨c⁻¹ • (z : E), by
-      obtain ⟨y, hy, hzy⟩ := (Submodule.mem_smul_pointwise_iff_exists (z : E) c L).mp z.property
-      rwa [← hzy, inv_smul_smul₀ hc]⟩
-    have hf_cont : Continuous f :=
-      (continuous_const.smul continuous_subtypeVal).subtype_mk _
-    have hf_inj : Function.Injective f := fun _ _ h ↦
-      Subtype.ext (smul_right_injective E (inv_ne_zero hc) (congrArg Subtype.val h))
-    have hpre : f ⁻¹' {f w} = {w} := by
-      ext z
-      exact ⟨fun hz ↦ hf_inj hz, fun hz ↦ by rw [hz]; rfl⟩
-    rw [← hpre]
-    exact (isOpen_discrete {f w}).preimage hf_cont
+  · rw [smul_eq_comap L hc]
+    exact ZLattice.comap_discreteTopology ℝ L (continuous_const_smul c⁻¹) (LinearEquiv.injective _)
 
 /-- Scaling a full-rank `ℤ`-lattice by a nonzero real scalar yields a full-rank `ℤ`-lattice. -/
 theorem isZLattice_smul {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
@@ -166,20 +157,8 @@ theorem isZLattice_smul {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     [DiscreteTopology (c • L : Submodule ℤ E)] :
     IsZLattice ℝ (c • L) := by
   constructor
-  rw [eq_top_iff]
-  intro x _
-  have hx : c⁻¹ • x ∈ Submodule.span ℝ (L : Set E) := by
-    rw [IsZLattice.span_top]
-    trivial
-  have hmem : c • (c⁻¹ • x) ∈ Submodule.span ℝ ((c • L : Submodule ℤ E) : Set E) := by
-    refine Submodule.span_induction (fun y hy ↦ ?_) ?_ (fun a b _ _ ha hb ↦ ?_)
-      (fun r a _ ha ↦ ?_) hx
-    · exact Submodule.subset_span
-        ((Submodule.mem_smul_pointwise_iff_exists _ _ _).mpr ⟨y, hy, rfl⟩)
-    · rw [smul_zero]; exact Submodule.zero_mem _
-    · rw [smul_add]; exact Submodule.add_mem _ ha hb
-    · rw [smul_comm]; exact Submodule.smul_mem _ r ha
-  rwa [smul_inv_smul₀ hc] at hmem
+  rw [smul_eq_comap L hc]
+  exact ZLattice.comap_span_top ℝ L IsZLattice.span_top (by simp)
 
 /-- Scaling a full-rank discrete lattice by a nonzero real scalar `c` scales its covolume under
 any additive Haar measure `μ` by `|c| ^ finrank ℝ E`. -/
@@ -192,22 +171,12 @@ theorem covolume_smul {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
   have : IsZLattice ℝ (c • L) := isZLattice_smul L hc
   let b := Free.chooseBasis ℤ L
   let φ : E ≃ₗ[ℝ] E := LinearEquiv.smulOfNeZero ℝ E c hc
-  let eZ : L ≃ₗ[ℤ] ↥(c • L) :=
-    { toFun := fun v ↦ ⟨c • (v : E),
-        (Submodule.mem_smul_pointwise_iff_exists _ _ _).mpr ⟨(v : E), v.property, rfl⟩⟩
-      invFun := fun w ↦ ⟨c⁻¹ • (w : E), by
-        obtain ⟨y, hy, hwy⟩ := (Submodule.mem_smul_pointwise_iff_exists _ _ _).mp w.property
-        rwa [← hwy, inv_smul_smul₀ hc]⟩
-      map_add' := fun u v ↦ Subtype.ext (smul_add c (u : E) (v : E))
-      map_smul' := fun k v ↦ Subtype.ext <| by
-        change c • (k • (v : E)) = k • (c • (v : E))
-        rw [← Int.cast_smul_eq_zsmul ℝ, ← Int.cast_smul_eq_zsmul ℝ, smul_comm]
-      left_inv := fun v ↦ Subtype.ext (inv_smul_smul₀ hc (v : E))
-      right_inv := fun w ↦ Subtype.ext (smul_inv_smul₀ hc (w : E)) }
-  let b' := b.map eZ
+  let b' : Basis _ ℤ ↥(c • L) :=
+    (b.ofZLatticeComap ℝ L (LinearEquiv.smulOfNeZero ℝ E c⁻¹ (inv_ne_zero hc))).map
+      (LinearEquiv.ofEq _ _ (smul_eq_comap L hc).symm)
   have hb' : b'.ofZLatticeBasis ℝ = (b.ofZLatticeBasis ℝ).map φ := by
     ext i
-    simp [b', eZ, φ, Basis.ofZLatticeBasis_apply]
+    simp [b', φ, Basis.ofZLatticeBasis_apply, Units.smul_def]
   have himg : φ '' ZSpan.fundamentalDomain (b.ofZLatticeBasis ℝ) =
       c • ZSpan.fundamentalDomain (b.ofZLatticeBasis ℝ) := by
     ext x
@@ -323,16 +292,16 @@ theorem dualSubmodule_span_matrix_orthonormalBasis
   rw [hrange_b, LinearMap.BilinForm.dualSubmodule_span_of_basis (innerₗ E) innerₗ_nondegenerate b,
     hdual]
 
-/-- In `EuclideanSpace ℝ (Fin n)`, the inner-product dual of the lattice spanned by the columns of
+/-- In `EuclideanSpace ℝ ι`, the inner-product dual of the lattice spanned by the columns of
 an invertible real matrix `B` is spanned by the columns of `(B⁻¹)ᵀ`. -/
 theorem dualSubmodule_span_matrix_cols
-    {n : ℕ} {B : Matrix (Fin n) (Fin n) ℝ} (hB : B.det ≠ 0) :
-    LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin n)))
-      (Submodule.span ℤ (Set.range fun j : Fin n ↦ WithLp.toLp 2 (fun i ↦ B i j))) =
-    Submodule.span ℤ (Set.range fun j : Fin n ↦ WithLp.toLp 2 (fun i ↦ (B⁻¹)ᵀ i j)) := by
-  let e := EuclideanSpace.basisFun (Fin n) ℝ
-  have hcol (M : Matrix (Fin n) (Fin n) ℝ) (j : Fin n) :
-      WithLp.toLp 2 (fun i ↦ M i j) = ∑ i : Fin n, M i j • e i := by
+    {ι : Type*} [Fintype ι] [DecidableEq ι] {B : Matrix ι ι ℝ} (hB : B.det ≠ 0) :
+    LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ ι))
+      (Submodule.span ℤ (Set.range fun j : ι ↦ WithLp.toLp 2 (fun i ↦ B i j))) =
+    Submodule.span ℤ (Set.range fun j : ι ↦ WithLp.toLp 2 (fun i ↦ (B⁻¹)ᵀ i j)) := by
+  let e := EuclideanSpace.basisFun ι ℝ
+  have hcol (M : Matrix ι ι ℝ) (j : ι) :
+      WithLp.toLp 2 (fun i ↦ M i j) = ∑ i : ι, M i j • e i := by
     ext i
     simp [e, EuclideanSpace.basisFun_apply, Pi.single_apply]
   simpa only [hcol] using dualSubmodule_span_matrix_orthonormalBasis e hB

@@ -53,8 +53,6 @@ bounds live alongside their consuming theorems in `Gaussian.ShiftBounds`, `Gauss
   characterizations of `η_ε(L)` against `ρ_{1/s}(L* \ {0})` in all dimensions (including zero).
 * `ZLattice.smoothingParameter_anti` and `ZLattice.smoothingParameter_strictAnti`: monotonicity
   (and strict monotonicity in positive dimension) in `ε`.
-* `ZLattice.gaussianMass_smul_zero`: scaling of centered Gaussian mass under nonzero real
-  dilation `c • M`.
 * `ZLattice.smoothingParameter_smul`: scaling `η_ε(c • L) = |c| * η_ε(L)` for `c ≠ 0` and `ε > 0`.
 * `ZLattice.smoothingParameter_le_sqrt_div_minimum_dual`: Micciancio–Regev Lemma 3.2,
   `η_{2^{-n}}(L) ≤ √n / λ₁(L*)` for every full-rank discrete lattice in positive dimension `n ≥ 1`.
@@ -127,10 +125,7 @@ theorem smoothingParameter_eq_zero_of_subsingleton [Subsingleton E] {ε : ℝ} (
     simp only [Set.mem_ofPred_eq, Set.mem_Ioi, dualMass_eq_zero_of_subsingleton L s, hε, and_true]
   rw [smoothingParameter, hset, csInf_Ioi]
 
-/-- Scaling a `ℤ`-submodule by a nonzero real scalar `c` scales the width of its centered Gaussian
-mass by `|c|⁻¹`. -/
-theorem gaussianMass_smul_zero {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
-    (M : Submodule ℤ E) {c : ℝ} (hc : c ≠ 0) (s : ℝ) :
+private theorem gaussianMass_smul_zero (M : Submodule ℤ E) {c : ℝ} (hc : c ≠ 0) (s : ℝ) :
     gaussianMass (c • M) s 0 = gaussianMass M (s / |c|) 0 := by
   let e : M ≃ ↥(c • M) :=
     { toFun := fun v ↦ ⟨c • (v : E),
@@ -182,14 +177,9 @@ private theorem exists_dual_ne_zero [Nontrivial E] :
     ∃ w : LinearMap.BilinForm.dualSubmodule (innerₗ E) L, w ≠ 0 := by
   let D := LinearMap.BilinForm.dualSubmodule (innerₗ E) L
   have : DiscreteTopology D := discreteTopology_dualSubmodule L
-  have hlat : IsZLattice ℝ D := isZLattice_dualSubmodule L
-  by_contra h
-  push Not at h
-  have hbot : Submodule.span ℝ (D : Set E) = ⊥ := by
-    rw [Submodule.span_eq_bot]
-    intro x hx
-    exact congrArg Subtype.val (h ⟨x, hx⟩)
-  exact bot_ne_top (hbot.symm.trans hlat.span_top)
+  have : IsZLattice ℝ D := isZLattice_dualSubmodule L
+  obtain ⟨w, hwD, hw0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot (ne_bot D)
+  exact ⟨⟨w, hwD⟩, fun h ↦ hw0 (congrArg Subtype.val h)⟩
 
 private theorem dualMass_antitone {s₁ s₂ : ℝ} (hs₁ : 0 < s₁) (h : s₁ ≤ s₂) :
     gaussianMass (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (1 / s₂) 0 - 1 ≤
@@ -481,14 +471,8 @@ theorem smoothingParameter_le_sqrt_div_minimum_dual [Nontrivial E] :
   have hnpos : 0 < finrank ℝ E := Module.finrank_pos
   let D := LinearMap.BilinForm.dualSubmodule (innerₗ E) L
   have : DiscreteTopology D := discreteTopology_dualSubmodule L
-  have hDne : D ≠ ⊥ := by
-    obtain ⟨w, hw⟩ := exists_dual_ne_zero L
-    intro hbot
-    apply hw
-    apply Subtype.ext
-    have hmem : (w : E) ∈ (⊥ : Submodule ℤ E) := hbot ▸ w.property
-    exact (Submodule.mem_bot ℤ).mp hmem
-  have ha : 0 < minimum D := minimum_pos hDne
+  have : IsZLattice ℝ D := isZLattice_dualSubmodule L
+  have ha : 0 < minimum D := minimum_pos (ne_bot D)
   let s := Real.sqrt (finrank ℝ E) / minimum D
   have hs : 0 < s := div_pos (Real.sqrt_pos.mpr (Nat.cast_pos.mpr hnpos)) ha
   have hgap : ∀ w : D, w ≠ 0 → minimum D ≤ ‖(w : E)‖ := fun w hw ↦
@@ -537,22 +521,17 @@ theorem sqrt_log_div_minimum_dual_le_smoothingParameter [Nontrivial E] {ε : ℝ
       rw [two_smul]
       exact eq_neg_iff_add_eq_zero.mp heq
     exact hw0 ((smul_eq_zero.mp h2).resolve_left two_ne_zero)
-  have hsum : Summable (fun z : ↥{z : D | z ≠ 0} ↦ gaussianWeight (1 / η) (z : E)) := by
-    simpa only [Function.comp_def, sub_zero] using
-      (summable_gaussianWeight D (1 / η) (one_div_pos.mpr hη_pos) 0).subtype (· ∈ {z : D | z ≠ 0})
   have hpair_le : ∑ z ∈ ({wp, wn} : Finset ↥{z : D | z ≠ 0}), gaussianWeight (1 / η) (z : E) ≤
       ε := by
     rw [← hat]
-    exact hsum.sum_le_tsum {wp, wn} (fun _ _ ↦ (gaussianWeight_pos _ _).le)
+    exact (summable_dual_nonzero L hη_pos).sum_le_tsum {wp, wn}
+      (fun _ _ ↦ (gaussianWeight_pos _ _).le)
   have hpair_eq :
       ∑ z ∈ ({wp, wn} : Finset ↥{z : D | z ≠ 0}), gaussianWeight (1 / η) (z : E) =
         2 * Real.exp (-Real.pi * (minimum D * η) ^ 2) := by
     rw [Finset.sum_pair hne]
     change gaussianWeight (1 / η) w + gaussianWeight (1 / η) (-w) = _
-    simp only [gaussianWeight, norm_neg, hwnorm]
-    have harg : -Real.pi * minimum D ^ 2 / (1 / η) ^ 2 = -Real.pi * (minimum D * η) ^ 2 := by
-      field_simp [hη_pos.ne']
-    rw [harg]
+    rw [gaussianWeight_one_div, gaussianWeight_one_div, norm_neg, hwnorm, mul_pow, ← mul_assoc]
     ring
   rw [hpair_eq] at hpair_le
   have hexp_ge : 2 / ε ≤ Real.exp (Real.pi * (minimum D * η) ^ 2) := by

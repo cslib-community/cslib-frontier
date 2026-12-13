@@ -147,53 +147,39 @@ private theorem minimum_mul_successiveMinimum_dual_le_of_finrank_eq_one
     minimum L *
       successiveMinimum (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (finrank ℝ E) ≤
       (finrank ℝ E : ℝ) := by
-  classical
   let D := LinearMap.BilinForm.dualSubmodule (innerₗ E) L
-  let b := (Free.chooseBasis ℤ L).ofZLatticeBasis ℝ
-  have hcard : Fintype.card (Free.ChooseBasisIndex ℤ L) = 1 := by
-    rw [← finrank_eq_card_basis b, hn]
-  have : Unique (Free.ChooseBasisIndex ℤ L) :=
-    (Fintype.card_eq_one_iff_nonempty_unique.mp hcard).some
-  let i₀ : Free.ChooseBasisIndex ℤ L := default
-  let bD := LinearMap.BilinForm.dualBasis (innerₗ E) innerₗ_nondegenerate b
-  have hvL : b i₀ ∈ L := by
-    simp only [b, Basis.ofZLatticeBasis_apply]
-    exact ((Free.chooseBasis ℤ L) i₀).property
-  have hwD : bD i₀ ∈ D := by
-    have hspan : Submodule.span ℤ (Set.range b) = L := (Free.chooseBasis ℤ L).ofZLatticeBasis_span ℝ
-    have hdual : D = Submodule.span ℤ (Set.range bD) :=
-      (congrArg (LinearMap.BilinForm.dualSubmodule (innerₗ E)) hspan.symm).trans
-        (LinearMap.BilinForm.dualSubmodule_span_of_basis (innerₗ E) innerₗ_nondegenerate b)
-    rw [hdual]
-    exact Submodule.subset_span ⟨i₀, rfl⟩
-  have hinner : ⟪bD i₀, b i₀⟫ = 1 := by
-    simpa only [innerₗ_apply_apply, ↓reduceIte] using
-      LinearMap.BilinForm.apply_dualBasis_left innerₗ_nondegenerate b i₀ i₀
-  have hcol : bD i₀ = b.repr (bD i₀) i₀ • b i₀ := by
-    have hsum := (b.sum_repr (bD i₀)).symm
-    rwa [Finset.sum_eq_single i₀ (fun j _ hj ↦ absurd (Subsingleton.elim j i₀) hj)
-      (fun h ↦ absurd (Finset.mem_univ i₀) h)] at hsum
-  have hnorm_prod : ‖b i₀‖ * ‖bD i₀‖ = 1 := by
-    have h1 : b.repr (bD i₀) i₀ * ‖b i₀‖ ^ 2 = 1 := by
-      rw [← real_inner_self_eq_norm_sq, ← real_inner_smul_left, ← hcol, hinner]
-    have hpos : 0 < ‖b i₀‖ := norm_pos_iff.mpr (b.ne_zero i₀)
-    have hr_pos : 0 < b.repr (bD i₀) i₀ := by nlinarith [sq_pos_of_pos hpos]
-    rw [hcol, norm_smul, Real.norm_eq_abs, abs_of_pos hr_pos]
-    nlinarith
-  have hli : LinearIndependent ℝ (fun _ : Fin 1 ↦ bD i₀) := by
-    rw [Fintype.linearIndependent_iff]
-    intro g hg i
-    rw [Fin.sum_univ_one] at hg
-    fin_cases i
-    exact (smul_eq_zero.mp hg).resolve_right (bD.ne_zero i₀)
-  have hmin : minimum L ≤ ‖b i₀‖ := minimum_le_norm hvL (b.ne_zero i₀)
-  have hsucc : successiveMinimum D 1 ≤ ‖bD i₀‖ :=
-    successiveMinimum_le_of_linearIndependent hli (fun _ ↦ hwD) (norm_nonneg _) (fun _ ↦ le_rfl)
-  rw [hn, Nat.cast_one]
+  have : DiscreteTopology D := discreteTopology_dualSubmodule L
+  have : IsZLattice ℝ D := isZLattice_dualSubmodule L
+  have : ProperSpace E := FiniteDimensional.proper ℝ E
+  have : Nontrivial E := Module.nontrivial_of_finrank_pos (R := ℝ) (M := E) (by omega)
+  obtain ⟨v, hvL, hv0, hvnorm⟩ := exists_norm_eq_minimum (ne_bot L)
+  have hspan : Submodule.span ℝ {v} = ⊤ :=
+    Submodule.eq_top_of_finrank_eq (by rw [finrank_span_singleton hv0, hn])
+  have hvpos : 0 < ‖v‖ := norm_pos_iff.mpr hv0
+  let w : E := (‖v‖ ^ 2)⁻¹ • v
+  have hw0 : w ≠ 0 := smul_ne_zero (inv_ne_zero (sq_pos_of_pos hvpos).ne') hv0
+  have hwD : w ∈ D := fun u hu ↦ by
+    obtain ⟨r, rfl⟩ := Submodule.mem_span_singleton.mp (hspan ▸ Submodule.mem_top : u ∈ _)
+    set k : ℤ := ⌊r⌋
+    have hfr : r - k = 0 := by
+      by_contra hne
+      have hmem : (r - k) • v ∈ L := by
+        simpa only [sub_smul, Int.cast_smul_eq_zsmul] using L.sub_mem hu (L.smul_mem k hvL)
+      have hle := minimum_le_norm hmem (smul_ne_zero hne hv0)
+      rw [← hvnorm, norm_smul, Real.norm_eq_abs, abs_of_nonneg (sub_nonneg.mpr (Int.floor_le r))]
+        at hle
+      nlinarith [Int.lt_floor_add_one r]
+    refine Submodule.mem_one.mpr ⟨k, ?_⟩
+    rw [sub_eq_zero.mp hfr]
+    simp only [w, innerₗ_apply_apply, real_inner_smul_left, real_inner_smul_right,
+      real_inner_self_eq_norm_sq, algebraMap_int_eq, eq_intCast]
+    field_simp [hvpos.ne']
+  rw [hn, Nat.cast_one, successiveMinimum_one D (ne_bot D), ← hvnorm]
   calc
-    minimum L * successiveMinimum D 1 ≤ ‖b i₀‖ * ‖bD i₀‖ :=
-      mul_le_mul hmin hsucc (successiveMinimum_nonneg D 1) (norm_nonneg _)
-    _ = 1 := hnorm_prod
+    ‖v‖ * minimum D ≤ ‖v‖ * ‖w‖ := mul_le_mul_of_nonneg_left (minimum_le_norm hwD hw0) hvpos.le
+    _ = 1 := by
+      rw [norm_smul, Real.norm_eq_abs, abs_of_pos (inv_pos.mpr (sq_pos_of_pos hvpos))]
+      field_simp [hvpos.ne']
 
 /-- Poisson lower bound on `gaussianMass L s c` for vectors `c` orthogonal to all short dual
 lattice vectors: if `W` is a real subspace containing `{w ∈ L* | ‖w‖ ≤ c₂ * (1 / s) * √n}` with
@@ -216,55 +202,37 @@ private theorem gaussianMass_gt_of_mem_orthogonal_dual
   let D := LinearMap.BilinForm.dualSubmodule (innerₗ E) L
   have : DiscreteTopology D := discreteTopology_dualSubmodule L
   have : IsZLattice ℝ D := isZLattice_dualSubmodule L
-  let T : Set D := {w : D | (w : E) ∉ W}
   let Tail : Set D := {w : D | c₂ * (1 / s) * Real.sqrt (finrank ℝ E) < ‖(w : E) - 0‖}
   have hs' : 0 < 1 / s := one_div_pos.mpr hs
-  have hsumD : Summable (fun w : D ↦ gaussianWeight (1 / s) (w : E)) := by
-    simpa only [sub_zero] using summable_gaussianWeight D (1 / s) hs' 0
-  let f : D → ℂ := fun w ↦
-    (gaussianWeight (1 / s) (w : E) : ℂ) * (Real.fourierChar (-⟪c, (w : E)⟫) : ℂ)
-  have hsum_f : Summable f := summable_norm_iff.mp <| by
-    simpa only [f, norm_mul, Complex.norm_real, Real.norm_of_nonneg (gaussianWeight_pos _ _).le,
-      Circle.norm_coe, mul_one] using hsumD
-  have hre_eq : gaussianMass L s c =
-      s ^ finrank ℝ E / covolume L volume * ∑' w : D, (f w).re := by
-    have hp := congrArg Complex.re (gaussianMass_eq_tsum_dual L s hs c)
-    rw [Complex.ofReal_re, ← Complex.ofReal_pow, ← Complex.ofReal_div, Complex.re_ofReal_mul] at hp
-    rw [hp]
-    congr 1
-    exact Complex.reCLM.map_tsum hsum_f
+  have hsumD : Summable (fun w : D ↦ gaussianWeight (1 / s) ((w : E) - 0)) :=
+    summable_gaussianWeight D (1 / s) hs' 0
+  have hsum_cos : Summable (fun w : D ↦
+      gaussianWeight (1 / s) (w : E) * Real.cos (2 * Real.pi * ⟪c, (w : E)⟫)) :=
+    Summable.of_norm_bounded (by simpa only [sub_zero] using hsumD) fun w ↦ by
+      rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (gaussianWeight_pos _ _).le]
+      exact mul_le_of_le_one_right (gaussianWeight_pos _ _).le (Real.abs_cos_le_one _)
   have hpt (w : D) :
-      gaussianWeight (1 / s) (w : E) -
-        2 * T.indicator (fun z : D ↦ gaussianWeight (1 / s) (z : E)) w ≤ (f w).re := by
-    simp only [f, Complex.re_ofReal_mul]
-    by_cases hw : (w : E) ∈ W
-    · have hcw : ⟪c, (w : E)⟫ = 0 :=
-        real_inner_comm (w : E) c ▸ (Submodule.mem_orthogonal W c).mp hc (w : E) hw
-      simp [Set.indicator_of_notMem (show w ∉ T from fun h ↦ h hw), hcw]
-    · rw [Set.indicator_of_mem (show w ∈ T from hw)]
-      have h1 := Circle.norm_coe (Real.fourierChar (-⟪c, (w : E)⟫)) ▸
-        Complex.abs_re_le_norm (Real.fourierChar (-⟪c, (w : E)⟫) : ℂ)
-      nlinarith [(abs_le.mp h1).1, gaussianWeight_pos (1 / s) (w : E)]
-  have hT_sub : T ⊆ Tail := fun w hw ↦ by
-    simpa only [Tail, Set.mem_ofPred_eq, sub_zero] using
-      lt_of_not_ge fun hle ↦ hw (hW (w : E) w.property hle)
-  have hT_lt : (∑' w : T, gaussianWeight (1 / s) (w : E)) <
-      (c₂ * Real.sqrt (2 * Real.pi * Real.exp 1) * Real.exp (-Real.pi * c₂ ^ 2)) ^ finrank ℝ E *
-        gaussianMass D (1 / s) 0 := by
-    have hsumTail : Summable (fun w : Tail ↦ gaussianWeight (1 / s) ((w.val : E) - 0)) := by
-      simpa only [Function.comp_def, sub_zero] using hsumD.subtype (· ∈ Tail)
-    exact ((hsumD.subtype (· ∈ T)).tsum_le_tsum_of_inj (Set.inclusion hT_sub)
-      (Set.inclusion_injective hT_sub) (fun _ _ ↦ (gaussianWeight_pos _ _).le)
-      (fun w ↦ by simp only [sub_zero]; rfl) hsumTail).trans_lt
-      (tsum_gaussianWeight_norm_sub_gt_lt D (1 / s) hs' 0 c₂ hc₂)
-  have hsum_lhs : gaussianMass D (1 / s) 0 - 2 * ∑' w : T, gaussianWeight (1 / s) (w : E) ≤
-      ∑' w : D, (f w).re := by
-    have hts := Summable.tsum_le_tsum hpt (hsumD.sub ((hsumD.indicator T).mul_left 2))
-      (Complex.reCLM.summable hsum_f)
-    rw [Summable.tsum_sub hsumD ((hsumD.indicator T).mul_left 2), tsum_mul_left,
-      ← tsum_subtype T (fun z : D ↦ gaussianWeight (1 / s) (z : E))] at hts
-    simpa only [gaussianMass, sub_zero] using hts
-  rw [hre_eq, gaussianMass_zero_poisson_eq L s hs]
+      gaussianWeight (1 / s) ((w : E) - 0) -
+        2 * Tail.indicator (fun z : D ↦ gaussianWeight (1 / s) ((z : E) - 0)) w ≤
+        gaussianWeight (1 / s) (w : E) * Real.cos (2 * Real.pi * ⟪c, (w : E)⟫) := by
+    by_cases hw : w ∈ Tail
+    · rw [Set.indicator_of_mem hw, sub_zero]
+      nlinarith [Real.neg_one_le_cos (2 * Real.pi * ⟪c, (w : E)⟫),
+        gaussianWeight_pos (1 / s) (w : E)]
+    · have hle : ‖(w : E)‖ ≤ c₂ * (1 / s) * Real.sqrt (finrank ℝ E) := by
+        simpa only [Tail, Set.mem_ofPred_eq, sub_zero, not_lt] using hw
+      have hcw : ⟪c, (w : E)⟫ = 0 :=
+        real_inner_comm (w : E) c ▸ (Submodule.mem_orthogonal W c).mp hc (w : E)
+          (hW (w : E) w.property hle)
+      simp [Set.indicator_of_notMem hw, hcw]
+  have hsum_lhs : gaussianMass D (1 / s) 0 -
+      2 * ∑' w : Tail, gaussianWeight (1 / s) ((w.val : E) - 0) ≤
+      ∑' w : D, gaussianWeight (1 / s) (w : E) * Real.cos (2 * Real.pi * ⟪c, (w : E)⟫) := by
+    have hts := Summable.tsum_le_tsum hpt (hsumD.sub ((hsumD.indicator Tail).mul_left 2)) hsum_cos
+    rwa [Summable.tsum_sub hsumD ((hsumD.indicator Tail).mul_left 2), tsum_mul_left,
+      ← tsum_subtype Tail] at hts
+  have hTail := tsum_gaussianWeight_norm_sub_gt_lt D (1 / s) hs' 0 c₂ hc₂
+  rw [gaussianMass_eq_tsum_dual_cos L s hs c, gaussianMass_zero_poisson_eq L s hs]
   have hfactor : 0 < s ^ finrank ℝ E / covolume L volume :=
     div_pos (pow_pos hs _) (covolume_pos L volume)
   nlinarith
@@ -310,52 +278,35 @@ theorem minimum_mul_successiveMinimum_dual_le
     obtain ⟨s, hs_gt, hs_lt⟩ := exists_between hgap
     have hs : 0 < s := (div_pos (by positivity) hsucc_pos).trans hs_gt
     have h2R₁ : 2 * ((3 / 5 : ℝ) * s * Real.sqrt (finrank ℝ E)) < minimum L := by
-      have h1 := (lt_div_iff₀ (by positivity : 0 < 2 * (3 / 5 : ℝ) * Real.sqrt (finrank ℝ E))).mp
-        hs_lt
-      linarith
+      linarith [(lt_div_iff₀ (by positivity : 0 < 2 * (3 / 5 : ℝ) * Real.sqrt (finrank ℝ E))).mp
+        hs_lt]
     have hR₂ : (5 / 6 : ℝ) * (1 / s) * Real.sqrt (finrank ℝ E) <
         successiveMinimum D (finrank ℝ E) := by
-      have h1 := (div_lt_iff₀ hsucc_pos).mp hs_gt
-      have h2 : (5 / 6 : ℝ) * (1 / s) * Real.sqrt (finrank ℝ E) * s =
-          (5 / 6 : ℝ) * Real.sqrt (finrank ℝ E) := by
-        field_simp [hs.ne']
-      nlinarith
+      rw [mul_one_div, mul_comm _ (Real.sqrt _), ← mul_div_assoc, div_lt_iff₀ hs]
+      linarith [(div_lt_iff₀ hsucc_pos).mp hs_gt]
     let W := Submodule.span ℝ
       {w : E | w ∈ D ∧ ‖w‖ ≤ (5 / 6 : ℝ) * (1 / s) * Real.sqrt (finrank ℝ E)}
     have hW_ne_top : W ≠ ⊤ := span_short_ne_top_of_lt_successiveMinimum D (by positivity) hR₂
     obtain ⟨u₀, hu₀, hu₀0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot
       (fun hbot ↦ hW_ne_top (W.orthogonal_eq_bot_iff.mp hbot))
-    let c : E := (minimum L / 2) • (‖u₀‖⁻¹ • u₀)
+    let c : E := (minimum L / (2 * ‖u₀‖)) • u₀
     have hc_norm : ‖c‖ = minimum L / 2 := by
-      rw [norm_smul, norm_smul, Real.norm_eq_abs, Real.norm_eq_abs,
-        abs_of_pos (half_pos hmin_pos), abs_of_pos (inv_pos.mpr (norm_pos_iff.mpr hu₀0)),
-        inv_mul_cancel₀ (norm_ne_zero_iff.mpr hu₀0), mul_one]
-    have htail_lt : gaussianMass L s c <
-        ((3 / 5 : ℝ) * Real.sqrt (2 * Real.pi * Real.exp 1) *
-          Real.exp (-Real.pi * (3 / 5 : ℝ) ^ 2)) ^ finrank ℝ E * gaussianMass L s 0 := by
-      have huniv : {z : L | (3 / 5 : ℝ) * s * Real.sqrt (finrank ℝ E) < ‖(z : E) - c‖} =
-          Set.univ := by
-        ext z
-        simp only [Set.mem_ofPred_eq, Set.mem_univ, iff_true]
-        by_cases hz : (z : E) = 0
-        · rw [hz, zero_sub, norm_neg, hc_norm]; linarith
-        · have hmin_z := minimum_le_norm z.property hz
-          have htri : ‖(z : E)‖ ≤ ‖(z : E) - c‖ + ‖c‖ := by
-            simpa only [sub_add_cancel] using norm_add_le ((z : E) - c) c
-          linarith
-      have htail := tsum_gaussianWeight_norm_sub_gt_lt L s hs c (3 / 5 : ℝ) hc₁
-      rwa [huniv, tsum_univ (fun z : L ↦ gaussianWeight s ((z : E) - c))] at htail
+      have hu0 : 0 < ‖u₀‖ := norm_pos_iff.mpr hu₀0
+      rw [norm_smul, Real.norm_eq_abs, abs_of_pos (by positivity)]
+      field_simp
+    have htail_lt := tsum_gaussianWeight_norm_sub_gt_lt L s hs c (3 / 5 : ℝ) hc₁
+    have huniv : {z : L | (3 / 5 : ℝ) * s * Real.sqrt (finrank ℝ E) < ‖(z : E) - c‖} =
+        Set.univ := by
+      refine Set.eq_univ_iff_forall.mpr fun z ↦ ?_
+      change (3 / 5 : ℝ) * s * Real.sqrt (finrank ℝ E) < ‖(z : E) - c‖
+      by_cases hz : (z : E) = 0
+      · simp [hz, hc_norm]; linarith
+      · linarith [minimum_le_norm z.property hz, norm_sub_norm_le (z : E) c]
+    rw [huniv, tsum_univ (fun z : L ↦ gaussianWeight s ((z : E) - c))] at htail_lt
     have hlow_gt := gaussianMass_gt_of_mem_orthogonal_dual L hs hc₂ (W := W)
-      (fun w hw hwn ↦ Submodule.subset_span ⟨hw, hwn⟩)
-      (c := c) (Wᗮ.smul_mem _ (Wᗮ.smul_mem _ hu₀))
-    have hA₁_pow := pow_le_pow_of_le_one
-      (by positivity : 0 ≤ (3 / 5 : ℝ) * Real.sqrt (2 * Real.pi * Real.exp 1) *
-        Real.exp (-Real.pi * (3 / 5 : ℝ) ^ 2))
-      (banaszczykConstant_lt_one hc₁).le hn2
-    have hA₂_pow := pow_le_pow_of_le_one
-      (by positivity : 0 ≤ (5 / 6 : ℝ) * Real.sqrt (2 * Real.pi * Real.exp 1) *
-        Real.exp (-Real.pi * (5 / 6 : ℝ) ^ 2))
-      (banaszczykConstant_lt_one hc₂).le hn2
+      (fun w hw hwn ↦ Submodule.subset_span ⟨hw, hwn⟩) (c := c) (Wᗮ.smul_mem _ hu₀)
+    have hA₁ := pow_le_pow_of_le_one (by positivity) (banaszczykConstant_lt_one hc₁).le hn2
+    have hA₂ := pow_le_pow_of_le_one (by positivity) (banaszczykConstant_lt_one hc₂).le hn2
     have h1lt := lt_of_mul_lt_mul_right (hlow_gt.trans htail_lt) (gaussianMass_pos L s hs 0).le
     linarith [banaszczyk_pair_sq_lt_one]
 
