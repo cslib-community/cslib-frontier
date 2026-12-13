@@ -3957,6 +3957,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.Glob
 public import CslibFrontier.Probability.Distributional.Distinguishing
 public import CslibFrontier.Probability.Minimax
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
+public import CslibFrontier.Foundations.Probability.Gaussian.PeriodicFlattening
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.QueryMeasurement
 public import CslibFrontier.Crypto.Protocols.MAC.OneTime
 public import CslibFrontier.Computability.Automata.DPDA.StoreLanguage
@@ -4652,6 +4653,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Modulus
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Unlinkability.Protocol
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.FairCoin.Clocked
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bool
+public import CslibFrontier.Foundations.Probability.Gaussian.StripInvariance
 public import CslibFrontier.Probability.Fooling.CohenPolyPRG.ExpanderWalk.BlockDecomposition
 public import CslibFrontier.Crypto.Computational.LinearHomomorphicSig.Security.ExtractionBound
 public import CslibFrontier.Foundations.Data.Code.ListDecoding.CertificateBound
