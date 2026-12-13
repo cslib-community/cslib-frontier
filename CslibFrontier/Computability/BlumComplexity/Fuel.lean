@@ -87,7 +87,8 @@ theorem computablePred_mem_evalnFuel :
     ComputablePred fun (((c, n), k) : (Code × ℕ) × ℕ) => k ∈ evalnFuel c n := by
   have hc : Computable fun x : (Code × ℕ) × ℕ => x.1.1 := Computable.fst.comp Computable.fst
   have hn : Computable fun x : (Code × ℕ) × ℕ => x.1.2 := Computable.snd.comp Computable.fst
-  refine ((computablePred_evaln_isSome Computable.snd hc hn).and ?_).of_eq fun x =>
+  refine (ForMathlib.ComputablePred.and
+    (computablePred_evaln_isSome Computable.snd hc hn) ?_).of_eq fun x =>
     mem_evalnFuel_iff.symm
   refine ComputablePred.forall_lt
     (p := fun (x : (Code × ℕ) × ℕ) j => (Code.evaln j x.1.1 x.1.2).isSome = false) ?_

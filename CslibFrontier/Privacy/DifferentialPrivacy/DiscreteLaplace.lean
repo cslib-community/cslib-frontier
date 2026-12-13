@@ -11,8 +11,8 @@ public import CslibFrontier.Privacy.DifferentialPrivacy.Basic
 public import CslibFrontier.Privacy.DifferentialPrivacy.Sensitivity
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Analysis.SpecificLimits.Basic
 
 /-!
 # The geometric mechanism and the discrete Laplace distribution
@@ -173,24 +173,18 @@ theorem twoSidedGeometric_toOuterMeasure_le_natAbs (h0 : 0 ≤ α) (h1 : α < 1)
     (hm : m ≠ 0) :
     (twoSidedGeometric α h0 h1).toOuterMeasure {z | m ≤ z.natAbs} =
       ENNReal.ofReal (2 * α ^ m / (1 + α)) := by
-  have : 0 ≤ 1 - α := by linarith
-  set C := (1 - α) / (1 + α) with hC
-  rw [toOuterMeasure_eq_ofReal_tsum (f := fun z : ℤ => C * α ^ z.natAbs) (fun z => by positivity)
-    (hasSum_mul_pow_natAbs h0 h1).summable _ (twoSidedGeometric_apply h0 h1)]
+  have hset : {z : ℤ | m ≤ z.natAbs} = Set.Ici (m : ℤ) ∪ Set.Iic (-(m : ℤ)) :=
+    Set.ext fun z => by
+      simp only [Set.mem_ofPred_eq, Set.mem_union, Set.mem_Ici, Set.mem_Iic]
+      omega
+  have hdisj : Disjoint (Set.Ici (m : ℤ)) (Set.Iic (-(m : ℤ))) :=
+    Set.disjoint_left.2 fun z h1 h2 => by
+      simp only [Set.mem_Ici, Set.mem_Iic] at h1 h2
+      omega
+  rw [hset, Probability.PMF.toOuterMeasure_union_of_disjoint _ hdisj,
+    twoSidedGeometric_toOuterMeasure_Ici h0 h1 m, twoSidedGeometric_toOuterMeasure_Iic h0 h1 m,
+    ← ENNReal.ofReal_add (by positivity) (by positivity)]
   congr 1
-  set F : ℕ → ℝ := fun n => if m ≤ n then C * α ^ n else 0
-  have hA : HasSum F (C * α ^ m * (1 - α)⁻¹) := hasSum_ite_le_mul_pow h0 h1 C m
-  have hB : HasSum (fun n => F (n + 1)) (C * α ^ m * (1 - α)⁻¹) := by
-    simpa [F, Nat.pos_of_ne_zero hm, Nat.not_succ_le_zero, hm] using (hasSum_nat_add_iff' 1).mpr hA
-  have h := HasSum.of_nat_of_neg_add_one
-    (f := {z : ℤ | m ≤ z.natAbs}.indicator (fun z => C * α ^ z.natAbs))
-    (by simpa [Set.indicator_apply, F] using hA)
-    (by simpa only [Set.indicator_apply, Set.mem_ofPred_eq,
-      show ∀ n : ℕ, (-((n : ℤ) + 1)).natAbs = n + 1 by omega, F] using hB)
-  rw [h.tsum_eq, hC]
-  have : (1 - α) ≠ 0 := by linarith
-  have : (1 + α) ≠ 0 := by linarith
-  field_simp
   ring
 
 end Geometric

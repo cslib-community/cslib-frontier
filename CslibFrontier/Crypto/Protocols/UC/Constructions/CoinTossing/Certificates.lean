@@ -7,12 +7,10 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
+public import CslibFrontier.Crypto.Protocols.UC.RuntimeConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Sampling
 
 /-!
@@ -31,9 +29,10 @@ constant-bounded encoded state (`≤ 25` bits). The strict-PPT certificate `coin
 composes with every strict-PPT adversary via
 `PPTCertificate.isPPT_comp_of_replyBounded_boundedState`. Pointwise output-law equality for every
 adversary (`eval_exec_coinToss_compSim_eq`) reuses `eval_exec_coinToss_eq`, `exec_eq_exec_dummy`,
-and `exec_compSim` with no repeated probability proof; `coinToss_witness` and `coinToss_emulatesOn`
-derive the weaker `Computational.Close` component (sampled indistinguishability for strict-PPT
-auxiliary-input samplers) via `Computational.Close.of_eval_eq`.
+and `exec_compSim` with no repeated probability proof; `coinToss_concreteWitness` and
+`coinToss_concreteEmulates` package this as zero-error concrete runtime security via
+`Computational.ConcreteWitness.of_eval_eq`, from which `coinToss_witness` and `coinToss_emulatesOn`
+recover asymptotic security via `toWitness_runtime` / `toEmulatesOn_runtime`.
 
 Scoped to this library's static-corruption, two-party, single-session, pull-based word model with
 uniform strict-PPT certificates covering the simulator, composed adversary, and admitted testers
@@ -49,6 +48,8 @@ selective delivery/abort are model assumptions, with zero computational hardness
   `coinTossRealNetPort`.
 * `Cslib.Crypto.Protocols.UC.coinTossTarget`: unrestricted ideal-world `Computational.Profile` at
   `coinTossIdealNetPort`.
+* `Cslib.Crypto.Protocols.UC.coinTossRuntimeSource`,
+  `Cslib.Crypto.Protocols.UC.coinTossRuntimeTarget`: `RuntimeBudget`-indexed concrete profiles.
 
 ## Main results
 
@@ -60,8 +61,11 @@ selective delivery/abort are model assumptions, with zero computational hardness
   strict-PPT adversary yields a strict-PPT ideal adversary with no extra admission restriction.
 * `Cslib.Crypto.Protocols.UC.eval_exec_coinToss_compSim_eq`: exact pointwise `PMF` equality between
   real and black-box simulated executions for arbitrary `A`, `C`, `Z`, `κ`, and `z`.
+* `Cslib.Crypto.Protocols.UC.coinToss_concreteWitness`,
+  `Cslib.Crypto.Protocols.UC.coinToss_concreteEmulates`: zero-error `RuntimeBudget`-indexed
+  `Computational.ConcreteWitness` and `Computational.ConcreteEmulates` for `coinTossProtocol`.
 * `Cslib.Crypto.Protocols.UC.coinToss_witness`: `Computational.Witness` for `compSim coinTossSim`
-  (deriving `Computational.Close` from `eval_exec_coinToss_compSim_eq`).
+  (derived from `coinToss_concreteWitness` via `Computational.ConcreteWitness.toWitness_runtime`).
 * `Cslib.Crypto.Protocols.UC.coinToss_emulatesOn`: headline uniform strict-PPT
   `Computational.EmulatesOn` theorem for arbitrary control port `ctl : WordPort Q R`.
 -/
@@ -116,7 +120,7 @@ private theorem isOraclePPTOn_lowerWith_of_fairCoins {α : Type} {out : α ↪ L
   have : Finite CoinTossOutput := finite_coinTossOutput
   have : Finite CoinTossStatus := finite_coinTossStatus
   have hbindFin : ∀ {β : Type} [Finite β] {mid : β ↪ List Bool}
-      {first : ℕ → WordOracleComp Unit β} {cont : β → ProbOracleComp FcoinRoutedSpec α},
+      {first : ℕ → FunctionOracleComp Unit β} {cont : β → ProbOracleComp FcoinRoutedSpec α},
       IsOraclePPTOn (Operation := Unit) encUnary mid first →
       (∀ b, IsOraclePPTOn (Operation := Unit) encUnary out
         (fun limit => ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) limit
@@ -279,33 +283,67 @@ theorem eval_exec_coinToss_compSim_eq {Q R : Type}
   rw [exec_eq_exec_dummy coinTossProtocol A, exec_compSim]
   exact eval_exec_coinToss_eq C (absorbAdversary C A Z) κ z
 
+/-- Concrete `RuntimeBudget`-indexed real-world profile for `coinTossProtocol` over control port
+`ctl : WordPort Q R`. -/
+@[expose] def coinTossRuntimeSource {Q R : Type} (ctl : WordPort Q R) :
+    Computational.ConcreteProfile 2 CoinTossInput CoinTossOutput CoinTossFullNetQ CoinTossFullNetR
+      Q R Computational.RuntimeBudget :=
+  Computational.ConcreteProfile.ofRuntime coinTossPartyPort ctl (coinTossSource Q R) (fun _ => 0)
+
+/-- Concrete `RuntimeBudget`-indexed ideal-world profile for `fcoin` over control port
+`ctl : WordPort Q R`. -/
+@[expose] def coinTossRuntimeTarget {Q R : Type} (ctl : WordPort Q R) :
+    Computational.ConcreteProfile 2 CoinTossInput CoinTossOutput
+      CoinTossBackdoor (Option CoinTossStatus) Q R Computational.RuntimeBudget :=
+  Computational.ConcreteProfile.ofRuntime coinTossPartyPort ctl (coinTossTarget Q R) (fun _ => 0)
+
+/-- Zero-error `RuntimeBudget`-indexed `Computational.ConcreteWitness` certifying
+`compSim coinTossSim A` for any eligible adversary `A` over arbitrary control port
+`ctl : WordPort Q R`, with identity cost transformer (#11047, #8377). -/
+theorem coinToss_concreteWitness {Q R : Type} (ctl : WordPort Q R)
+    {A : ExecAdversary 2 CoinTossInput CoinTossOutput CoinTossFullNetQ CoinTossFullNetR Q R}
+    (hA : (coinTossSource Q R).Eligible ctl A) :
+    Computational.ConcreteWitness (coinTossRuntimeSource ctl) (coinTossRuntimeTarget ctl)
+      coinTossProtocol fcoin.toProtocol A (compSim coinTossSim A)
+      (fun _ b => b) (fun _ _ => 0) :=
+  Computational.ConcreteWitness.of_eval_eq ⟨isPPT_compSim_coinTossSim ctl hA.1, trivial⟩
+    (fun _ _ _ _ _ h => h) (eval_exec_coinToss_compSim_eq A)
+
+/-- Zero-error `RuntimeBudget`-indexed `Computational.ConcreteEmulates` of `fcoin.toProtocol` by
+`coinTossProtocol` over arbitrary control port `ctl : WordPort Q R`, with identity cost
+transformer (#11047, #8377). -/
+theorem coinToss_concreteEmulates {Q R : Type} (ctl : WordPort Q R) :
+    Computational.ConcreteEmulates (coinTossRuntimeSource ctl) (coinTossRuntimeTarget ctl)
+      coinTossProtocol fcoin.toProtocol (fun _ b => b) (fun _ _ => 0) :=
+  fun _ hA => ⟨compSim coinTossSim _, coinToss_concreteWitness ctl hA⟩
+
 /-- Explicit uniform strict-PPT `Computational.Witness` certifying `compSim coinTossSim A` for any
 eligible adversary `A` over arbitrary control port `ctl : WordPort Q R`, with zero hardness
 assumption and unrestricted admission profiles (#8377, #5293; static-corruption, two-party,
-pull-based word model, not ITM UC [Canetti2020]). Its `Computational.Close` field is discharged via
-`Computational.Close.of_eval_eq` from the stronger pointwise equality
-`eval_exec_coinToss_compSim_eq`. -/
+pull-based word model, not ITM UC [Canetti2020]). Derived from `coinToss_concreteWitness` via
+`Computational.ConcreteWitness.toWitness_runtime`. -/
 theorem coinToss_witness {Q R : Type} (ctl : WordPort Q R)
     {A : ExecAdversary 2 CoinTossInput CoinTossOutput CoinTossFullNetQ CoinTossFullNetR Q R}
     (hA : (coinTossSource Q R).Eligible ctl A) :
     Computational.Witness coinTossPartyPort ctl (coinTossSource Q R) (coinTossTarget Q R)
       coinTossProtocol fcoin.toProtocol A (compSim coinTossSim A) :=
-  ⟨⟨isPPT_compSim_coinTossSim ctl hA.1, trivial⟩,
-    fun _ _ hZ => ⟨hZ.1, trivial⟩,
-    fun C Z _ => Computational.Close.of_eval_eq (eval_exec_coinToss_compSim_eq A C Z)⟩
+  (coinToss_concreteWitness ctl hA).toWitness_runtime (.const 0) fun _ _ =>
+    Cslib.Crypto.negligible_zero
 
-/-- Uniform strict-PPT computational UC emulation (`Computational.EmulatesOn`, proved via exact
-pointwise equality `eval_exec_coinToss_compSim_eq`) of `fcoin.toProtocol` by the commitment-hybrid
-Blum coin-tossing protocol `coinTossProtocol` over an arbitrary control port `ctl : WordPort Q R`
-(including `coinTossRealNetPort`), with zero computational hardness assumption and unrestricted
-profiles `coinTossSource` / `coinTossTarget` (#8377, #5293). Holds in this library's
-static-corruption, two-party, single-session, pull-based word model (certifying the simulator,
-composed adversary, and testers; ideal `fcom` and selective delivery/abort are model assumptions);
-no equivalence with polynomial-time ITM UC ([Canetti2020]) is claimed. -/
+/-- Uniform strict-PPT computational UC emulation (`Computational.EmulatesOn`, derived from
+`coinToss_concreteEmulates` via `Computational.ConcreteEmulates.toEmulatesOn_runtime`) of
+`fcoin.toProtocol` by the commitment-hybrid Blum coin-tossing protocol `coinTossProtocol` over an
+arbitrary control port `ctl : WordPort Q R` (including `coinTossRealNetPort`), with zero
+computational hardness assumption and unrestricted profiles `coinTossSource` / `coinTossTarget`
+(#8377, #5293). Holds in this library's static-corruption, two-party, single-session, pull-based
+word model (certifying the simulator, composed adversary, and testers; ideal `fcom` and selective
+delivery/abort are model assumptions); no equivalence with polynomial-time ITM UC ([Canetti2020])
+is claimed. -/
 theorem coinToss_emulatesOn {Q R : Type} (ctl : WordPort Q R) :
     Computational.EmulatesOn coinTossPartyPort ctl (coinTossSource Q R) (coinTossTarget Q R)
       coinTossProtocol fcoin.toProtocol :=
-  fun A hA => ⟨compSim coinTossSim A, coinToss_witness ctl hA⟩
+  (coinToss_concreteEmulates ctl).toEmulatesOn_runtime (.const 0) fun _ _ =>
+    Cslib.Crypto.negligible_zero
 
 end Cslib.Crypto.Protocols.UC
 

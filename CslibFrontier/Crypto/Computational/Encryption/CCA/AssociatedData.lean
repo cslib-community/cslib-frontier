@@ -190,10 +190,10 @@ structure ADCCA2AdversaryOf (Msg AD : Type) where
   /-- Phase 1: given the unary security parameter `n` and encoded public key `pk`, make decryption
   queries, choose two challenge messages `msg₀` and `msg₁` together with challenge associated data
   `ad : AD`, and save a state word `state`. -/
-  choose : ℕ → List Bool → WordOracleComp Unit (ADChoiceOut Msg AD)
+  choose : ℕ → List Bool → FunctionOracleComp Unit (ADChoiceOut Msg AD)
   /-- Phase 2: given `n`, the saved state word, and the challenge ciphertext `ct`, make decryption
   queries (where querying `(ct, encAD ad)` is rejected) and output a guess bit. -/
-  guess : ℕ → List Bool → List Bool → WordOracleComp Unit Bool
+  guess : ℕ → List Bool → List Bool → FunctionOracleComp Unit Bool
 
 /-- Uniform strict oracle PPT admissibility of both stages of an `ADCCA2AdversaryOf Msg AD` with
 respect to message encoding `encMsg` and associated-data encoding `encAD`. -/
@@ -270,7 +270,7 @@ trivial associated data `() : Unit`. -/
 @[expose] def CCA2AdversaryOf.toADUnit {Msg : Type} (adversary : CCA2AdversaryOf Msg) :
     ADCCA2AdversaryOf Msg Unit where
   choose n pk :=
-    (fun p => ⟨ChoiceOut.msg₀ p, ChoiceOut.msg₁ p, (), ChoiceOut.state p⟩) <$>
+    (fun p => ⟨p.msg₀, p.msg₁, (), p.state⟩) <$>
       adversary.choose n pk
   guess := adversary.guess
 
@@ -470,10 +470,10 @@ theorem INDCCA2ADOf.indcca2ADOn {Msg AD Out : Type} {encMsg : Msg ↪ List Bool}
 
 /-! ### From 1CCA-AD security to 1CCA security at fixed associated data -/
 
-/-- Wrap every word-oracle query `req.2` of `program` as
+/-- Wrap every function-oracle query `req.2` of `program` as
 `encProd encBits encBits (req.2, encAD ad₀)`. -/
 private noncomputable def frameADProgram {α AD : Type} (encAD : AD ↪ List Bool) (ad₀ : AD)
-    (program : WordOracleComp Unit α) : WordOracleComp Unit α :=
+    (program : FunctionOracleComp Unit α) : FunctionOracleComp Unit α :=
   ProbOracleComp.simulate
     (fun req => ProbOracleComp.query ((), encProd encBits encBits (req.2, encAD ad₀))) program
 
@@ -485,14 +485,14 @@ noncomputable def CCA2AdversaryOf.toADFramed {Msg AD : Type}
     ADCCA2AdversaryOf Msg AD where
   choose n pk :=
     frameADProgram encAD ad₀
-      ((fun p => ⟨ChoiceOut.msg₀ p, ChoiceOut.msg₁ p, ad₀, ChoiceOut.state p⟩) <$>
+      ((fun p => ⟨p.msg₀, p.msg₁, ad₀, p.state⟩) <$>
         adversary.choose n pk)
   guess n state ct :=
     frameADProgram encAD ad₀ (adversary.guess n state ct)
 
 private theorem isOraclePPTOn_frameADProgram {γ α AD : Type} {input : γ ↪ List Bool}
     {output : α ↪ List Bool} (encAD : AD ↪ List Bool) (ad₀ : AD)
-    {program : γ → WordOracleComp Unit α} (hprog : IsOraclePPTOn input output program) :
+    {program : γ → FunctionOracleComp Unit α} (hprog : IsOraclePPTOn input output program) :
     IsOraclePPTOn input output (fun a => frameADProgram encAD ad₀ (program a)) := by
   simpa [frameADProgram] using hprog.simulate_guardedQueries
     (operationEncoding := encUnit) (valid := fun _ => true)
@@ -513,7 +513,7 @@ private theorem runWith_frameADProgram {α State AD : Type}
     (oracle₁ oracle₂ : Unit × List Bool → StateT State PMF (List Bool))
     (hstep : ∀ req s,
       oracle₁ ((), encProd encBits encBits (req.2, encAD ad₀)) s = oracle₂ req s)
-    (program : WordOracleComp Unit α) (s : State) :
+    (program : FunctionOracleComp Unit α) (s : State) :
     ProbOracleComp.runWith oracle₁ (frameADProgram encAD ad₀ program) s =
       ProbOracleComp.runWith oracle₂ program s := by
   rw [frameADProgram, ProbOracleComp.runWith_simulate]
@@ -551,10 +551,9 @@ theorem eval_cca2ADGameOn_toADFramed {Msg AD Out : Type}
     simp [cca2ADPhase1Oracle, cca2Phase1Oracle, encProd_apply, encBits_apply,
       undelimit_delimit_append, dropDelimited_delimit_append, hdec keys hkeys]
   rw [runWith_frameADProgram encAD ad₀ _ _ hp1, ProbOracleComp.runWith_map]
-  simp only [PMF.bind_map, Function.comp_def, Prod.map, id_eq, ChoiceOut.msg₀, ChoiceOut.msg₁,
-    ChoiceOut.state, ChoiceOut.msgs]
+  simp only [PMF.bind_map, Function.comp_def, Prod.map, id_eq]
   congr 1 with choiceOut : 1
-  cases valid n keys.1 choiceOut.1.1.1 choiceOut.1.1.2
+  cases valid n keys.1 choiceOut.1.msg₀ choiceOut.1.msg₁
   · simp
   · simp only [↓reduceIte, henc keys hkeys]
     congr 1 with ct : 1

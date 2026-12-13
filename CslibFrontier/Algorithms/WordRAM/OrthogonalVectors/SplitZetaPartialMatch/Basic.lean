@@ -144,9 +144,9 @@ instance : DecidablePred (· ∈ PartialMatch) := fun I =>
 @[expose] def sharpPartialMatch (I : PartialMatchInstance) : List ℕ :=
   I.queries.map fun u => I.db.countP fun x => decide (MatchesWildcard x u)
 
-/-- Exact per-query orthogonal-vector counts on canonical `(A, B)`. -/
-@[expose] def sharpOV (p : List (List Bool) × List (List Bool)) : List ℕ :=
-  p.snd.map fun b => p.fst.countP fun a => decide (OV.Orthogonal a b)
+/-- Exact per-query orthogonal-vector counts on `p : OVInstance`. -/
+@[expose] def sharpOV (p : OVInstance) : List ℕ :=
+  p.right.map fun b => p.left.countP fun a => decide (OV.Orthogonal a b)
 
 /-! ## 2. Dimension-doubling reduction `pmToOV : PartialMatch → OV` -/
 
@@ -173,9 +173,9 @@ instance : DecidablePred (· ∈ PartialMatch) := fun I =>
 
 /-- Dimension-doubling reduction `PartialMatch(n, d) → OV(n, 2d)` using data dimension
 `d = pmDataDim I`. -/
-@[expose] def pmToOV (I : PartialMatchInstance) : List (List Bool) × List (List Bool) :=
+@[expose] def pmToOV (I : PartialMatchInstance) : OVInstance :=
   let d := pmDataDim I
-  (I.db.map (pmEmbedPoint d), I.queries.map (pmEmbedQuery d))
+  ⟨I.db.map (pmEmbedPoint d), I.queries.map (pmEmbedQuery d)⟩
 
 /-! ## 3. Flat Word-RAM encodings and width admissibility -/
 
@@ -225,18 +225,18 @@ abbrev PartialMatchInstance.AutoFitsWidth (I : PartialMatchInstance) (w : ℕ) :
   Fits w I.autoWordBound
 
 /-- Flat Word-RAM encoding `[d, |A|, |B|] ++ flat(A) ++ flat(B)` for `#OV` (`d = OV.dim p`). -/
-@[expose] def encodeOVFlat (p : List (List Bool) × List (List Bool)) : List ℕ :=
+@[expose] def encodeOVFlat (p : OVInstance) : List ℕ :=
   let d := OV.dim p
-  [d, p.fst.length, p.snd.length] ++
-    (p.fst.flatMap fun a => (List.range d).map fun k => (a.getD k false).toNat) ++
-    (p.snd.flatMap fun b => (List.range d).map fun k => (b.getD k false).toNat)
+  [d, p.left.length, p.right.length] ++
+    (p.left.flatMap fun a => (List.range d).map fun k => (a.getD k false).toNat) ++
+    (p.right.flatMap fun b => (List.range d).map fun k => (b.getD k false).toNat)
 
 /-- Word-size envelope for native Yates `#OV` on `p`. -/
-@[expose] def ovZetaWordBound (p : List (List Bool) × List (List Bool)) : ℕ :=
-  8 * (2 ^ OV.dim p + (p.fst.length + p.snd.length + 1) * (OV.dim p + 2) + 32)
+@[expose] def ovZetaWordBound (p : OVInstance) : ℕ :=
+  8 * (2 ^ OV.dim p + (p.left.length + p.right.length + 1) * (OV.dim p + 2) + 32)
 
 /-- Width admissibility predicate for native Yates `#OV`. -/
-abbrev OVFitsWidth (p : List (List Bool) × List (List Bool)) (w : ℕ) : Prop :=
+abbrev OVFitsWidth (p : OVInstance) (w : ℕ) : Prop :=
   Fits w (ovZetaWordBound p)
 
 section FlatEncodings
@@ -258,8 +258,8 @@ section FlatEncodings
   ring
 
 /-- Length of the flat `#OV` encoding `encodeOVFlat p`. -/
-@[simp] theorem length_encodeOVFlat (p : List (List Bool) × List (List Bool)) :
-    (encodeOVFlat p).length = 3 + (p.fst.length + p.snd.length) * OV.dim p := by
+@[simp] theorem length_encodeOVFlat (p : OVInstance) :
+    (encodeOVFlat p).length = 3 + (p.left.length + p.right.length) * OV.dim p := by
   simp only [encodeOVFlat, List.length_append, List.length_cons, List.length_nil,
     List.length_flatMap, List.length_map, List.length_range, List.map_const', List.sum_replicate,
     smul_eq_mul]
@@ -310,9 +310,9 @@ theorem PartialMatchInstance.autoInputFits (I : PartialMatchInstance) {w : ℕ}
     (fun u k => by cases u.getD k .star <;> decide)
 
 /-- Every width satisfying `OVFitsWidth p w` admits `encodeOVFlat p`. -/
-theorem ovInputFits (p : List (List Bool) × List (List Bool)) {w : ℕ}
+theorem ovInputFits (p : OVInstance) {w : ℕ}
     (hfit : OVFitsWidth p w) : InputFits w (encodeOVFlat p) :=
-  inputFits_flatEncoding _ p.fst p.snd _ _ hfit (by simp)
+  inputFits_flatEncoding _ p.left p.right _ _ hfit (by simp)
     (fun v hv => by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hv
       rcases hv with rfl | rfl | rfl <;> omega)

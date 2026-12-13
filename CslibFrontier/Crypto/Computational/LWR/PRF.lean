@@ -63,7 +63,7 @@ endpoints):
 
 ## Main definitions
 
-* `Cslib.Crypto.LWRRomAdversary`, `Cslib.Crypto.lwrRomWordOracle`,
+* `Cslib.Crypto.LWRRomAdversary`, `Cslib.Crypto.lwrRomFunctionOracle`,
   `Cslib.Crypto.lwrRomWordRealGame`, `Cslib.Crypto.lwrRomWordIdealGame`: word-level two-oracle
   (`H` on `false`, `O` on `true`) random-oracle PRF games for `F_s(x) = ⌊(p/q) · ⟨H(x), s⟩⌉`.
 * `Cslib.Crypto.lwrRomWordDistinguisher`: uniform strict PPT `Q`-sample Module-LWR (`n = 1`)
@@ -105,7 +105,7 @@ endpoints):
   inspected locally (ePrint anti-bot gate), so internal BLMR '13 theorem/page locators remain
   unverified.
 * For the ROM PRF, queries are fixed-width `inLen κ`-bit words with `encList encNat` /
-  `encNat` wire encodings (`lwrRomWordOracle`), rejecting malformed words with `[]`.
+  `encNat` wire encodings (`lwrRomFunctionOracle`), rejecting malformed words with `[]`.
 
 ## References
 
@@ -180,12 +180,12 @@ section ROMPRF
 
 /-- Adaptive word-level adversary with a unary security parameter, auxiliary word, and two channels:
 `false` queries the random oracle `H(x)` and `true` queries the keyed/ideal oracle `O(x)`. -/
-abbrev LWRRomAdversary : Type := ℕ → List Bool → WordOracleComp Bool Bool
+abbrev LWRRomAdversary : Type := ℕ → List Bool → FunctionOracleComp Bool Bool
 
 /-- Word-level two-oracle interface for `H : BitString inLen → Fin d → ZMod q` (on channel `false`)
 and `O : BitString inLen → ZMod p` (on channel `true`). Valid queries are `inLen`-bit words;
 malformed queries receive `[]`. -/
-@[expose] def lwrRomWordOracle (inLen d q p : ℕ) (H : BitString inLen → Fin d → ZMod q)
+@[expose] def lwrRomFunctionOracle (inLen d q p : ℕ) (H : BitString inLen → Fin d → ZMod q)
     (O : BitString inLen → ZMod p) : Bool × List Bool → List Bool
   | (false, x) =>
     if x.length = inLen then
@@ -201,7 +201,7 @@ malformed queries receive `[]`. -/
   (secretLaw κ).bind fun s =>
     (PMF.uniformOfFintype (BitString (inLen κ) → Fin (d κ) → ZMod (q κ))).bind fun H =>
       ProbComp.eval ((A κ []).run fun req =>
-        pure (lwrRomWordOracle (inLen κ) (d κ) (q κ) (p κ) H
+        pure (lwrRomFunctionOracle (inLen κ) (d κ) (q κ) (p κ) H
           (fun x => ZMod.modulusSwitch (p κ) (H x ⬝ᵥ s)) req))
 
 /-- Ideal ROM PRF game: independent uniform random oracle `H` and uniform random function `F`
@@ -211,7 +211,7 @@ malformed queries receive `[]`. -/
   (PMF.uniformOfFintype (BitString (inLen κ) → Fin (d κ) → ZMod (q κ))).bind fun H =>
     (PMF.uniformOfFintype (BitString (inLen κ) → ZMod (p κ))).bind fun F =>
       ProbComp.eval ((A κ []).run fun req =>
-        pure (lwrRomWordOracle (inLen κ) (d κ) (q κ) (p κ) H F req))
+        pure (lwrRomFunctionOracle (inLen κ) (d κ) (q κ) (p κ) H F req))
 
 private def lwrRomWordCacheStep (inLen : ℕ) (rows : List (List ℕ)) (flat : List ℕ)
     (req : Bool × List Bool) (cache : List (List Bool × ℕ)) :
@@ -496,7 +496,7 @@ private theorem lwrCacheStep_none {inLen Q d q p : ℕ}
     (lwrSamplesVec samples) op cache.length hkt)
 
 private theorem lwrRomWordCache_eq_lazy {inLen Q d q p : ℕ} [NeZero q] [NeZero p]
-    (dist : PMF ((Fin d → ZMod q) × ZMod p)) {prog : WordOracleComp Bool Bool} {rem : ℕ}
+    (dist : PMF ((Fin d → ZMod q) × ZMod p)) {prog : FunctionOracleComp Bool Bool} {rem : ℕ}
     (hrem : prog.IsQueryBounded rem) :
     ∀ (cache : List (List Bool × ℕ)) (pre : Fin Q → (Fin d → ZMod q) × ZMod p),
       cache.length + rem ≤ Q →
@@ -523,7 +523,7 @@ private theorem lwrRomWordCache_eq_lazy {inLen Q d q p : ℕ} [NeZero q] [NeZero
       exact ih r cache pre (by simp at hk; omega) hinv
     | inr request =>
       rcases request with ⟨op, req⟩
-      have hq : (OracleComp.query (Sum.inr (op, req)) : WordOracleComp Bool (List Bool)) =
+      have hq : (OracleComp.query (Sum.inr (op, req)) : FunctionOracleComp Bool (List Bool)) =
           ProbOracleComp.query (op, req) := rfl
       rw [hq]
       conv_lhs =>
@@ -590,7 +590,7 @@ private theorem lwrRomWordPRF_eq_lwr_core {Q d q p inLen : ℕ} [NeZero q] [NeZe
         (A κ [])).run [])) =
     (PMF.pi fun _ : BitString inLen => dist).bind (fun table =>
       ProbComp.eval ((A κ []).run fun req =>
-        pure (lwrRomWordOracle inLen d q p
+        pure (lwrRomFunctionOracle inLen d q p
           (fun x => (table x).1) (fun x => (table x).2) req))) := by
   have hcache := lwrRomWordCache_eq_lazy (inLen := inLen) (Q := Q) dist hQ []
     (fun _ => ((0 : Fin d → ZMod q), (0 : ZMod p))) (by simp) (fun _ _ h => by simp at h)
@@ -619,12 +619,12 @@ private theorem lwrRomWordPRF_eq_lwr_core {Q d q p inLen : ℕ} [NeZero q] [NeZe
   rw [hlhs, hcache, ← RandomOracle.interpret_prob_eq_lazy (fun _ : BitString inLen => dist)
     (ProbOracleComp.simulate (lwrWordQuery inLen d q p) (A κ []))]
   refine congrArg (PMF.bind _) (funext fun table => ?_)
-  have hpure : (fun req => pure (lwrRomWordOracle inLen d q p
+  have hpure : (fun req => pure (lwrRomFunctionOracle inLen d q p
       (fun x => (table x).1) (fun x => (table x).2) req) :
         Bool × List Bool → ProbComp (List Bool)) =
       fun req => (lwrWordQuery inLen d q p req).run fun x => pure (table x) := by
     funext ⟨op, x⟩
-    dsimp only [lwrRomWordOracle, lwrWordQuery, lwrReply]
+    dsimp only [lwrRomFunctionOracle, lwrWordQuery, lwrReply]
     cases op <;> by_cases hx : x.length = inLen <;>
       simp [hx, ProbOracleComp.run_map, ProbOracleComp.run_query, lwrReply]
   rw [hpure, ← ProbOracleComp.run_simulate, ProbOracleComp.eval_run]

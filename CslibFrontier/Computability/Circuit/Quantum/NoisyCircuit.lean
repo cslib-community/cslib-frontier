@@ -13,13 +13,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.Parallel
 public import CslibFrontier.Computability.Circuit.Quantum.PhaseGates
 public import CslibFrontier.Foundations.Quantum.DensityMatrix
 public import CslibFrontier.Foundations.Quantum.Measurement
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 import CslibFrontier.Tactic.SumRing
 
@@ -174,56 +168,6 @@ theorem sum_depolWeight {lam : ℝ} : ∑ e : PauliError, depolWeight lam e = 1 
   ring
 
 /-! ### Section 2: Indexed disjoint-wire tensor products and Pauli noise layers -/
-
-/-- Indexed generalization of `Circuit.matrix_flatMap_mapWires`: placing arbitrary circuits `C a`
-on pairwise disjoint embeddings `e a` yields the tensor-product matrix entry. -/
-private theorem Circuit.matrix_flatMap_mapWires_indexed {α : Type*} {m N : ℕ}
-    (L : List α) (e : α → (Fin m ↪ Fin N)) (C : α → Circuit m)
-    (hL : L.Pairwise fun a b => ∀ i j, e a i ≠ e b j) (y x : Fin N → Bool) :
-    (Circuit.matrix (L.flatMap fun a => Circuit.mapWires (e a) (C a)) :
-        Matrix (Fin N → Bool) (Fin N → Bool) ℂ) y x =
-      if ∀ q, (∀ a ∈ L, ∀ i, e a i ≠ q) → y q = x q then
-        (L.map fun a => (Circuit.matrix (C a) : Matrix _ _ ℂ) (y ∘ e a) (x ∘ e a)).prod
-      else 0 := by
-  induction L generalizing y x with
-  | nil =>
-    simp only [List.flatMap_nil, Circuit.matrix_nil, OneMemClass.coe_one, Matrix.one_apply,
-      List.not_mem_nil, IsEmpty.forall_iff, implies_true, true_implies, List.map_nil, List.prod_nil,
-      funext_iff]
-  | cons a L ih =>
-    obtain ⟨ha, hL⟩ := List.pairwise_cons.mp hL
-    rw [List.flatMap_cons, Circuit.matrix_append, Submonoid.coe_mul, Matrix.mul_apply]
-    simp only [ih hL, Circuit.matrix_mapWires, ite_mul, zero_mul, mul_ite, mul_zero, ← ite_and]
-    let z₀ (q : Fin N) : Bool := if ∃ i, e a i = q then y q else x q
-    have hdisj (b : α) (hb : b ∈ L) (i j : Fin m) : e b i ≠ e a j :=
-      fun h => ha b hb j i h.symm
-    rw [Finset.sum_eq_single z₀]
-    · have hz₀a : z₀ ∘ e a = y ∘ e a := funext fun i => ite_eq_left ⟨i, rfl⟩
-      have hz₀x : AgreeOff (e a) z₀ x := fun q hq =>
-        ite_eq_right (fun ⟨i, hi⟩ => hq i hi)
-      have hcond : (∀ q, (∀ b ∈ L, ∀ i, e b i ≠ q) → y q = z₀ q) ↔
-          ∀ q, (∀ b ∈ a :: L, ∀ i, e b i ≠ q) → y q = x q :=
-        ⟨fun h q hq => (h q fun b hb => hq b (List.mem_cons_of_mem _ hb)).trans
-            (ite_eq_right fun ⟨i, hi⟩ => hq a List.mem_cons_self i hi),
-          fun h q hq => by
-            by_cases hq' : ∃ i, e a i = q
-            · exact (ite_eq_left hq').symm
-            · exact (h q (List.forall_mem_cons.mpr ⟨forall_not_of_not_exists hq', hq⟩)).trans
-                (ite_eq_right hq').symm⟩
-      simp only [hz₀x, true_and, hcond, hz₀a, List.map_cons, List.prod_cons]
-      split_ifs
-      · have hz₀L (b : α) (hb : b ∈ L) : z₀ ∘ e b = x ∘ e b :=
-          funext fun i => ite_eq_right fun ⟨j, hj⟩ => hdisj b hb i j hj.symm
-        rw [List.map_congr_left fun b hb => by rw [hz₀L b hb], mul_comm]
-      · rfl
-    · intro z _ hz
-      refine ite_eq_right fun ⟨h₁, h₂⟩ => hz <| funext fun q => ?_
-      dsimp only [z₀]
-      split_ifs with hq
-      · obtain ⟨i, rfl⟩ := hq
-        exact (h₂ _ fun b hb j => hdisj b hb j i).symm
-      · exact h₁ q (forall_not_of_not_exists hq)
-    · exact fun h => absurd (Finset.mem_univ z₀) h
 
 /-- Sequential composition of two indexed circuits on the same pairwise disjoint embeddings
 merges wire-by-wire. -/
@@ -785,7 +729,8 @@ private theorem pairEmb_apply (M : ℕ) (r : Fin M) (q : Fin 2) :
 @[simp] theorem pairEmb_one (M : ℕ) (r : Fin M) :
     pairEmb M r 1 = ⟨M + r.val, by omega⟩ := rfl
 
-private theorem pairEmb_disjoint {M : ℕ} {r₁ r₂ : Fin M} (hne : r₁ ≠ r₂) (q₁ q₂ : Fin 2) :
+/-- Distinct pair embeddings act on disjoint wires. -/
+theorem pairEmb_disjoint {M : ℕ} {r₁ r₂ : Fin M} (hne : r₁ ≠ r₂) (q₁ q₂ : Fin 2) :
     pairEmb M r₁ q₁ ≠ pairEmb M r₂ q₂ := by
   intro h
   rw [pairEmb_apply, pairEmb_apply] at h
@@ -795,7 +740,8 @@ private theorem pairEmb_disjoint {M : ℕ} {r₁ r₂ : Fin M} (hne : r₁ ≠ r
   · have hv := congrArg Fin.val h; dsimp only at hv; omega
   · have hv := congrArg Fin.val h; dsimp only at hv; exact hne (Fin.ext (by omega))
 
-private theorem pairEmb_surj (M : ℕ) (q : Fin (M + M)) :
+/-- Every wire in `Fin (M + M)` lies in the range of some `pairEmb M r`. -/
+theorem pairEmb_surj (M : ℕ) (q : Fin (M + M)) :
     ∃ (r : Fin M) (b : Fin 2), pairEmb M r b = q := by
   by_cases hq : q.val < M
   · exact ⟨⟨q.val, hq⟩, 0, Fin.ext rfl⟩

@@ -35,30 +35,34 @@ of the bit. This file gives the instances and their arithmetic, which the anchor
   `e`, `p` is prime, `6 * ops * D + 1 ≤ p` (so that the soundness error of the machine is at most
   `1 / 3`), the round degrees of `e` are at most `D < p`, all variables of `e`, the bound ones
   included, are among `xs`, and the point and the bit are in range.
-* **Children.** A subformula of `e` (`Cslib.Complexity.QBFProtocol.IsChild`) with any point and
-  any bit is an instance with the same parameters
-  (`Cslib.Complexity.QBFProtocol.ValueInstance.child`). The value is computed from the values of
+* **Children.** Any formula (in particular, a subformula of `e`) with any point gives an instance
+  with the same parameters and bit (`Cslib.Complexity.QBFProtocol.ValueInstance.child`), with value
+  `Cslib.Complexity.QBFProtocol.ValueInstance.childValue`. The value is computed from the values of
   the children by the equations of `Cslib.Logic.PL.ArithQBF.eval`
   (`Cslib.Complexity.QBFProtocol.ValueInstance.value_not`, `.value_bin`, `.value_op`), where an
   operator binding `v` sets `v` to `0` and to `1` in the point
   (`Cslib.Complexity.QBFProtocol.ValueInstance.setPoint`).
 
-The machine locates the children in a stream of tokens by `Cslib.Complexity.QBFProtocol.firstLen`,
-where the first complete formula of a list of tokens ends, which is computable in polynomial time
-(`Cslib.Complexity.QBFProtocol.computableInPolyTime_firstLen`).
+The machine locates the children in a stream of tokens by `Cslib.Complexity.QBFProtocol.firstLen`
+(defined in `CslibFrontier.Computability.Complexity.Classes.IP.TQBF.Tokens`), where the first
+complete formula of a list of tokens ends; this file shows that scan is computable in polynomial
+time (`Cslib.Complexity.QBFProtocol.computableInPolyTime_firstLen`).
 
 ## Main definitions
 
 * `Cslib.Complexity.QBFProtocol.ValueInstance`, `Cslib.Complexity.QBFProtocol.padUnary`
 * `Cslib.Complexity.QBFProtocol.ValueInstance.ValidFor`
-* `Cslib.Complexity.QBFProtocol.ValueInstance.value`, `Cslib.Complexity.QBFProtocol.IsChild`
-* `Cslib.Complexity.QBFProtocol.firstLen`
+* `Cslib.Complexity.QBFProtocol.ValueInstance.value`,
+  `Cslib.Complexity.QBFProtocol.ValueInstance.child`,
+  `Cslib.Complexity.QBFProtocol.ValueInstance.childValue`,
+  `Cslib.Complexity.QBFProtocol.ValueInstance.setPoint`
 
 ## Main results
 
 * `Cslib.Complexity.QBFProtocol.ValueInstance.value_op`: the value of an operator from the values
   of its body.
-* `Cslib.Complexity.QBFProtocol.computableInPolyTime_firstLen`: the scan is polynomial-time.
+* `Cslib.Complexity.QBFProtocol.computableInPolyTime_firstLen`: the `firstLen` scan is
+  polynomial-time.
 
 ## References
 

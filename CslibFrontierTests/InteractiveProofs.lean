@@ -83,7 +83,7 @@ example (P : Prover Unit) :
   ⟨acceptProb_guessingRound_le_half rfl P, acceptProb_guessingRound_alwaysSecond _⟩
 
 -- Zero repetitions accept every prover; empty certificate accepted when witness length is `0`.
-example (round : WordOracleComp Unit Bool) (P : Prover Unit) (a : List Bool) :
+example (round : FunctionOracleComp Unit Bool) (P : Prover Unit) (a : List Bool) :
     acceptProb (sequentialRepeat 0 round) P = 1 ∧
     acceptProb (npVerifier encBits 0 (fun _ => true) a) (Prover.const []) = 1 :=
   ⟨by simp [sequentialRepeat, acceptProb], by rw [acceptProb_npVerifier_const (by simp)]; rfl⟩

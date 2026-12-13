@@ -137,7 +137,6 @@ example : ComputableInSpace machine.emit (encProd encState (encSilentOption encB
 example {α β : Type} (enc : α ↪ List Bool) (encOut : β ↪ List Bool)
     (f : α → β) (time S : α → ℕ)
     (hhalt : ∀ a, machine.halted (machine.run (enc a) (time a)) = true)
-    (hpre : ∀ a, ∀ t < time a, machine.halted (machine.run (enc a) t) = false)
     (hf : ∀ a, encOut (f a) = machine.output (enc a) (time a))
     (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
     (hsize : ∃ c, ∀ a, ∀ t ≤ time a,
@@ -156,6 +155,6 @@ example {α β : Type} (enc : α ↪ List Bool) (encOut : β ↪ List Bool)
     (QueryMachine.withCalls_halted_inSpace caller reader request resume encCaller encCallee
       (ComputableInSpace.of_finite _))
     (QueryMachine.withCalls_finish_inSpace caller reader request resume encCaller encCallee
-      (ComputableInSpace.of_finite _)) time hhalt hpre hf S hlog hsize
+      (ComputableInSpace.of_finite _)) time hhalt hf S hlog hsize
 
 end CslibFrontierTests.QueryMachineCall

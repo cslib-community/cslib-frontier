@@ -75,7 +75,7 @@ uniform strict-PPT word reduction `reduceSearchToDecisionWord` using approximate
   (May 2, 2009 author PDF, `https://cims.nyu.edu/~regev/papers/qcrypto.pdf`), Section 2 (p. 15)
   and Lemma 4.2 (p. 31). `primeDecisionLWE_of_primeSearchLWE` is framed as an unregistered
   average-case step after Lemma 4.2 (no `CslibFrontierResults/` registration is claimed; the
-  worst-case search Lemma 4.2 remains open):
+  worst-case search Lemma 4.2 remains open, tracked in #1213):
   1. **Uniform secret and average-case distinguisher:** Regev's Lemma 4.2 takes an all-secret
      distinguisher with gap exponentially close to `1` (obtained from an average-case
      distinguisher via Lemma 4.1 on a non-negligible fraction of good secrets) and concludes a
@@ -1029,7 +1029,10 @@ private theorem searchGame_exact_false_le {n m q : ℕ} [Fact (Nat.Prime q)]
     · by_cases hg : g = s j <;> simpa [p, estimatorLaw, hg] using hnot (some (j, g))
   have hE (o : Option (Fin n × ZMod q)) :
       (μ.toOuterMeasure (E o)).toReal ≤ 2 * Real.exp (-(N * |pR - pU| ^ 2) / 8) := by
-    have h := Probability.PMF.iid_bool_count_far_le (N := N) (estimatorLaw noise D s o)
+    rcases Nat.eq_zero_or_pos N with rfl | hN
+    · simp only [Nat.cast_zero, zero_mul, neg_zero, zero_div, Real.exp_zero, mul_one]
+      linarith [PMF.toOuterMeasure_toReal_le_one μ (E o)]
+    have h := Probability.PMF.iid_bool_count_far_le (N := N) hN (estimatorLaw noise D s o)
       (ε := N * |pR - pU| / 4) (by positivity)
     change ((PMF.pi fun _ : Fin N => estimatorLaw noise D s o).toOuterMeasure
       {x | N * |pR - pU| / 4 ≤ |(trueCount x : ℝ) - N * p o|}).toReal ≤ _ at h
@@ -1038,9 +1041,8 @@ private theorem searchGame_exact_false_le {n m q : ℕ} [Fact (Nat.Prime q)]
       PMF.toOuterMeasure_map_apply] at h
     refine h.trans_eq ?_
     congr 2
-    rcases eq_or_ne (N : ℝ) 0 with hN | hN
-    · simp [hN]
-    · field_simp; ring
+    have hN0 : (N : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hN.ne'
+    field_simp; ring
   calc (μ.toOuterMeasure _).toReal
       ≤ (μ.toOuterMeasure (⋃ o ∈ Finset.univ, E o)).toReal := PMF.toOuterMeasure_toReal_mono μ hpre
     _ ≤ ∑ o, (μ.toOuterMeasure (E o)).toReal :=
@@ -1255,8 +1257,8 @@ private theorem not_primeSearchLWE_of_nonnegl_advantage (n m q : ℕ → ℕ)
 
 /-- Average-case search-to-decision step for prime-modulus LWE after `[Regev2009]` Lemma 4.2
 (p. 31, May 2, 2009 author PDF), under the novel uniform-secret negligible-success assumption
-`PrimeSearchLWE` (worst-case Lemma 4.2 remains open; no `CslibFrontierResults/` registration is
-claimed).
+`PrimeSearchLWE` (worst-case Lemma 4.2 remains open, tracked in #1213; no `CslibFrontierResults/`
+registration is claimed).
 
 When `n`, `m`, and `q` (`q` prime) are computable in unary polynomial time and `PrimeSearchLWE`
 holds across all unary polynomial-time sample schedules `M`, `PrimeDecisionLWE n m q noise` follows

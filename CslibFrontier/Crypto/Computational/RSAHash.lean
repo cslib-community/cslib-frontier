@@ -14,7 +14,6 @@ public import CslibFrontier.Crypto.Computational.RSAUnitInversion
 public import Mathlib.Data.Nat.Dist
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -288,39 +287,18 @@ theorem succProbability_collisionGameFor_rsaHash_le_rsaUnitInversionGame (gen : 
         (collisionGameFor (Param := RSAHashKey) (Digest := fun _ => ℕ)
           (rsaHashSetup gen) rsaHash validRSAHashInput A n) ≤
       Game.succProbability (rsaUnitInversionGame gen (rsaHashToRSA A) n) := by
-  rw [rsaUnitInversionGame_eq]
-  dsimp only [collisionGameFor, Game.withSetup, collisionExperiment, rsaHashSetup, rsaHashToRSA]
+  rw [rsaUnitInversionGame_eq_uniform_challenge]
+  dsimp only [collisionGameFor, Game.withSetup, collisionExperiment, rsaHashSetup, rsaHashToRSA,
+    RSADesc.unitResidue]
   simp only [pmf_norm]
-  refine Game.succProbability_bind_mono_on_support (gen n) fun desc hdesc => ?_
-  have hinj := (rsaEval_bijective_fin desc).injective
-  have hchal (x : (ZMod desc.modulus)ˣ) :
-      desc.publicKey.eval (desc.unitResidue x) = desc.unitResidue (x ^ desc.e) := by
-    ext
-    simp only [RSAPublicKey.val_eval, RSADesc.unitResidue, rsaEval, Units.val_pow_eq_pow_val,
-      ← ZMod.val_natCast, Nat.cast_pow, ZMod.natCast_zmod_val]
-  have hwin (x : (ZMod desc.modulus)ˣ) (r : Fin desc.modulus) :
-      r = desc.unitResidue x ↔
-        rsaEval desc.modulus desc.e r = (desc.unitResidue (x ^ desc.e) : ℕ) := by
-    rw [← hinj.eq_iff, hchal, Fin.ext_iff, RSAPublicKey.val_eval]
-  let G : (ZMod desc.modulus)ˣ → PMF Bool := fun y =>
-    (A n ⟨desc.publicKey, (y : ZMod desc.modulus).val⟩).eval.bind fun pair =>
-      PMF.pure (decide (rsaEval desc.modulus desc.e (rsaHashRoot desc.modulus desc.e
-        (y : ZMod desc.modulus).val (rsaHashDecoder.decode pair.1).1
-        (rsaHashDecoder.decode pair.1).2 (rsaHashDecoder.decode pair.2).1
-        (rsaHashDecoder.decode pair.2).2) = (y : ZMod desc.modulus).val))
-  refine le_of_le_of_eq
-    (b := Game.succProbability ((PMF.uniformOfFintype (ZMod desc.modulus)ˣ).bind G)) ?_
-    (congrArg Game.succProbability (PMF.uniformOfFintype_bind_bijective
-      (rsaEval_bijective_units desc) (k := G) fun x => ?_).symm)
-  · refine Game.succProbability_bind_mono_on_support _ fun y _ =>
+  refine Game.succProbability_bind_mono_on_support (gen n) fun desc hdesc =>
+    Game.succProbability_bind_mono_on_support _ fun y _ =>
       Game.succProbability_bind_mono_on_support _ fun pair _ => ?_
-    by_cases hcoll : isCollisionFor (Param := RSAHashKey) (Digest := fun _ => ℕ) rsaHash
-        validRSAHashInput n ⟨desc.publicKey, (y : ZMod desc.modulus).val⟩ pair.1 pair.2 = true
-    · simp only [hcoll, rsaEval_rsaHashRoot_of_isCollisionFor desc (hprime desc hdesc)
-        (ZMod.val_lt _) (ZMod.val_coe_unit_coprime y) hcoll, decide_true, le_rfl]
-    · simp [Game.succProbability, Bool.eq_false_iff.mpr hcoll]
-  · simp only [G, hwin, hchal]
-    rfl
+  by_cases hcoll : isCollisionFor (Param := RSAHashKey) (Digest := fun _ => ℕ) rsaHash
+      validRSAHashInput n ⟨desc.publicKey, (y : ZMod desc.modulus).val⟩ pair.1 pair.2 = true
+  · simp only [hcoll, rsaEval_rsaHashRoot_of_isCollisionFor desc (hprime desc hdesc)
+      (ZMod.val_lt _) (ZMod.val_coe_unit_coprime y) hcoll, decide_true, le_rfl]
+  · simp [Game.succProbability, Bool.eq_false_iff.mpr hcoll]
 
 /-- **The bound (10.3)** ([BonehShoup2023], Theorem 10.7, p. 417): at every security parameter
 `n` where `e` is prime for every key in the support of `gen n`, the success probability of a

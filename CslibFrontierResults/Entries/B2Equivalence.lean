@@ -19,21 +19,14 @@ register_result "b2-formula-balancing-and-nc1-equivalence" where
   topic := "circuit complexity"
   sources := [
     { paper := Jukna2012,
-      theorem := "Section 6.1 Lemma 6.1 (Formula Balancing Lemma) and Section 6.8 Theorems \
-        6.27–6.29 (Khrapchenko / Yablonskii parity formula lower and upper bounds)",
-      locator := "author draft bool-V7.pdf (SHA-256 c8eef126), §6.1 printed pp. 157–158 \
-        (PDF pp. 164–165) & §6.8 printed pp. 177–178 (PDF pp. 184–185)" },
-    { paper := AroraBarak09,
-      theorem := "Chapter 6, Definition 6.21 and Exercise 10 (polynomial-size formulas \
-        characterize nonuniform NC¹)",
-      locator := "public web draft book.pdf (2007-01-08, SHA-256 da088178), Ch. 6 printed \
-        p. 109 (PDF p. 125) & p. 114 (PDF p. 130)" },
-    { paper := Spira1971,
-      theorem := unverified,
-      locator := unverified },
-    { paper := Khrapchenko1971,
-      theorem := unverified,
-      locator := unverified }
+      theorem := "Section 6.1 Lemma 6.1 (Formula Balancing Lemma, B₂ analogue) and Section 6.8 \
+        Theorem 6.28 (De Morgan parity leaf-size lower bound L(⊕_n) ≥ n²)",
+      locator := "author draft bool-V7.pdf (SHA-256 c8eef12631c393e1), §6.1 printed pp. 157–160 \
+        (Lem. 6.1 pp. 158–160; PDF pp. 164–167) & §6.8 printed p. 177 (PDF p. 184)" },
+    { paper := AroraBarak07,
+      theorem := "Chapter 6 Exercise 10 (polynomial-size formulas characterize nonuniform NC¹)",
+      locator := "public web draft book.pdf (2007-01-08, SHA-256 da0881782a35bde6), Ch. 6 \
+        Ex. 10 printed p. 114 (PDF p. 130)" }
   ]
   theorems := [
     Cslib.Circuits.Boolean.exists_b2Formula_depthWith_le_four_mul_clog,
@@ -44,14 +37,23 @@ register_result "b2-formula-balancing-and-nc1-equivalence" where
     Cslib.Circuits.Boolean.b2FormulaDepth_parity_two_pow,
     Cslib.Circuits.Boolean.sq_b2FormulaSize_parity_le_formulaSize
   ]
-  review := .recorded
-  reviewNote := "Open-access drafts for Jukna2012 (bool-V7.pdf, SHA-256 c8eef126, §6.1 & §6.8) \
-    and AroraBarak09 (book.pdf 2007-01-08, SHA-256 da088178, Ch. 6 Def. 6.21 & Ex. 10) inspected \
-    by author for locator recording; original conference/journal papers Spira1971 and \
-    Khrapchenko1971 are paywalled/unavailable locally and left unverified; awaits independent \
-    non-author source check."
+  review := .agentReviewed
+  reviewNote := "Independent non-author audit by reviewer-t1-1c-shard6 on 2026-12-11. Checked \
+    opened definitions (binaryB2Cost, b2FormulaDepth, b2FormulaSize, FormulaPolyB2) and all 7 \
+    registered theorems in B2Equivalence.lean against open-access Jukna2012 author draft \
+    bool-V7.pdf (https://web.vu.lt/mif/s.jukna/boolean/bool-V7.pdf, SHA-256 c8eef12631c393e1, \
+    §6.1 pp. 157–160 & §6.8 Thm. 6.28 p. 177) and AroraBarak07 web draft \
+    (https://theory.cs.princeton.edu/complexity/book.pdf, 2007-01-08, SHA-256 da0881782a35bde6, \
+    Ch. 6 Ex. 10 p. 114; bibKey corrected from AroraBarak09). Paywalled historical originals \
+    Spira1971 and Khrapchenko1971 were not inspected and are omitted from sources; agent review \
+    is not human review."
   scope := "Formalizes formulas over the full binary basis B₂ (fullSignature 2 Bool) with \
     binaryB2Cost depth (constants and unary ops free, genuinely binary gates cost 1) and leaf \
-    size, proving Spira balancing (depth ≤ 4 ⌈log₂ L⌉), polynomial De Morgan simulation, \
-    FormulaPolyB2 = FormulaPoly = NC 1, and exact parity leaf-size (n vs. n²) and depth \
-    (k vs. 2k at n = 2^k) separations."
+    size, proving Spira-style balancing (depth ≤ 4 ⌈log₂ L⌉ over B₂; Jukna §6.1 Lem. 6.1 proves \
+    1.82 log₂ L for De Morgan formulas while §6.1 p. 157 notes balancing over any finite complete \
+    basis), polynomial De Morgan simulation, FormulaPolyB2 = FormulaPoly = NC 1 (nonuniform NC¹ \
+    as in AroraBarak07 Ch. 6 Ex. 10, contrasting with logspace-uniform NC in §6.5.1 Def. 6.21), \
+    and exact parity leaf-size (n vs. n², using Khrapchenko's lower bound Jukna §6.8 Thm. 6.28; \
+    general Khrapchenko Thm. 6.27 lives in KhrapchenkoDepth.lean and Yablonskii's upper bound \
+    Thm. 6.29 is not registered here) and depth (k vs. 2k at n = 2^k) separations. Historical \
+    originals Spira1971 and Khrapchenko1971 are paywalled and not inspected locally."
