@@ -114,7 +114,7 @@ private theorem waters_decouple_bit_bound (P : PairingGroupFamily)
           watersOutcomePMF_support_spec P hisElem_sound B b n hsupp hr1
         have : NeZero L := ⟨(lt_of_le_of_lt (Nat.zero_le _) hL).ne'⟩
         have : NeZero m := ⟨hm.ne'⟩
-        have hw := goodWatersSeed_prob_window hq hm hL hqm hident hnq hqlen
+        have hw := goodWatersSeed_prob_window hq hL hqm hident hnq hqlen
         simp only [hr1, ↓reduceIte, mul_one]
         rw [mul_comm ((γ - δ : ℝ≥0) : ℝ≥0∞), mul_comm (γ : ℝ≥0∞)]
         exact ⟨by gcongr; exact hw.1, by gcongr; exact hw.2⟩

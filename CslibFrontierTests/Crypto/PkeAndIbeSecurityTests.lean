@@ -1192,9 +1192,7 @@ private theorem bit7_bad_msg :
 private theorem frames_encBits (l : List (List Bool)) :
     frames (Encoding.encList encBits l) = l := by
   rw [frames_encList]
-  induction l with
-  | nil => rfl
-  | cons a t ih => simp only [List.map_cons, encBits_apply, ih]
+  exact List.map_id l
 
 example :
     watersDecryptEncoded primePairing (fun _ => d7) 0

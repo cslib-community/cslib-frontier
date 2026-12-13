@@ -202,7 +202,7 @@ theorem watersAdvBounds_exists (P : PairingGroupFamily) {d : ℕ → P.G₀.Desc
 
 /-- Evaluating `watersHashWord` on `zH • g :: List.ofFn (zT · • g)` yields the encoded group
 element with exponent `zH + watersSumXT (List.ofFn (fun i => (zT i).val)) ident`. -/
-theorem watersHashWord_ofFn_smul (F : PrimeOrderGroupFamily) (dn : F.Desc) {len : ℕ}
+private theorem watersHashWord_ofFn_smul (F : PrimeOrderGroupFamily) (dn : F.Desc) {len : ℕ}
     (zH : ZMod (F.order dn)) (zT : Fin len → ZMod (F.order dn)) (ident : List Bool) :
     watersHashWord F dn
       (F.encode dn (zH • F.generator dn) ::

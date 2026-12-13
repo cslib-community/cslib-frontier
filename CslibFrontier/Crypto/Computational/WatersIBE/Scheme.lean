@@ -194,6 +194,7 @@ theorem watersTypedHash_smul {G : Type} [AddCommGroup G] {q : ℕ} [Module (ZMod
   watersTypedHash_smul_aux g (head : ZMod q) tail ident
 
 /-- Typed Waters setup sampling exponents via `sampleExp`. -/
+@[expose]
 noncomputable def typedSetup (P : PairingGroupFamily) (d : P.G₀.Desc) (ℓ n : ℕ) :
     ProbComp (TypedMPK P d × TypedMSK P d) := do
   let a ← P.G₀.sampleExp n d
@@ -213,6 +214,7 @@ noncomputable def typedSetup (P : PairingGroupFamily) (d : P.G₀.Desc) (ℓ n :
 
 /-- Typed Waters key extraction on fixed-length bitstrings `{ id : List Bool // id.length = ℓ }`.
 -/
+@[expose]
 noncomputable def typedKeyGen (P : PairingGroupFamily) (d : P.G₀.Desc) (ℓ n : ℕ)
     (msk : TypedMSK P d) (ident : { w : List Bool // w.length = ℓ }) : ProbComp (TypedSK P d) := do
   let r ← P.G₀.sampleExp n d
@@ -221,6 +223,7 @@ noncomputable def typedKeyGen (P : PairingGroupFamily) (d : P.G₀.Desc) (ℓ n 
   return ⟨msk.secretElem + rz • h0, rz • P.G₀.generator d⟩
 
 /-- Typed Waters encryption of `m : P.GT.Carrier d`. -/
+@[expose]
 noncomputable def typedEncrypt (P : PairingGroupFamily) (d : P.G₀.Desc) (ℓ n : ℕ)
     (mpk : TypedMPK P d) (ident : { w : List Bool // w.length = ℓ }) (m : P.GT.Carrier d) :
     ProbComp (TypedCiphertext P d) := do

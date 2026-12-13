@@ -91,8 +91,7 @@ structure WatersSimState where
   queried : List (List Bool)
   deriving DecidableEq
 
-/-- Canonical product encoding of `WatersSimState`. -/
-enc_structure encWatersSimState : WatersSimState where
+private enc_structure encWatersSimState : WatersSimState where
   aborted : encBool,
   queried : (encList encBits)
 
@@ -121,8 +120,7 @@ structure WatersSimCaller (P : PairingGroupFamily) where
   /-- Encoded `G₀`-side Waters hash parameter list `u'_0 :: u₀`. -/
   u0Words : List (List Bool)
 
-/-- Canonical product encoding of `WatersSimCaller P`. -/
-enc_structure encWatersSimCaller (P : PairingGroupFamily) : WatersSimCaller P where
+private enc_structure encWatersSimCaller (P : PairingGroupFamily) : WatersSimCaller P where
   secParam : encUnary,
   desc : (P.G₀.encDesc),
   rightZeroWord : encBits,

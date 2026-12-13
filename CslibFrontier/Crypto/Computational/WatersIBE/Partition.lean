@@ -75,7 +75,7 @@ def watersSumXT (xT : List ℕ) (ident : List Bool) : ℕ :=
   (ident.zip xT).foldl (fun acc p => if p.1 then acc + p.2 else acc) 0
 
 @[simp]
-theorem watersSumXT_nil (xT : List ℕ) : watersSumXT xT [] = 0 := rfl
+private theorem watersSumXT_nil (xT : List ℕ) : watersSumXT xT [] = 0 := rfl
 
 private theorem list_foldl_watersSum_shift (xs : List (Bool × ℕ)) (acc : ℕ) :
     xs.foldl (fun a (p : Bool × ℕ) => if p.1 then a + p.2 else a) acc =
@@ -88,7 +88,7 @@ private theorem list_foldl_watersSum_shift (xs : List (Bool × ℕ)) (acc : ℕ)
     | false => exact ih acc
     | true => simp only [↓reduceIte, zero_add]; rw [ih (acc + x.2), ih x.2]; omega
 
-theorem watersSumXT_cons (b : Bool) (hd : ℕ) (tl : List ℕ) (rest : List Bool) :
+private theorem watersSumXT_cons (b : Bool) (hd : ℕ) (tl : List ℕ) (rest : List Bool) :
     watersSumXT (hd :: tl) (b :: rest) = (if b then hd else 0) + watersSumXT tl rest := by
   unfold watersSumXT
   simp only [List.zip_cons_cons, List.foldl_cons]
@@ -577,7 +577,7 @@ private theorem uniformOfFintype_triple_bool {A B C : Type} [Fintype A] [Fintype
 probability that `goodWatersSeedPred` holds lies in `[γ - δ, γ]` with `γ = (L * m)⁻¹` and
 `δ = Q / (L * m²)`. -/
 theorem goodWatersSeed_prob_window {L m len q Q : ℕ} [NeZero L] [NeZero m]
-    (hq : (L + len + 1) * m < q) (hm : 0 < m) (hL : len < L) (hqm : Q ≤ m)
+    (hq : (L + len + 1) * m < q) (hL : len < L) (hqm : Q ≤ m)
     {ident : List Bool} (hident : ident.length = len)
     {queried : List (List Bool)} (hnq : ¬queried.contains ident) (hqlen : queried.length ≤ Q) :
     let γ : ℝ≥0 := ((L * m : ℕ) : ℝ≥0)⁻¹
@@ -589,6 +589,7 @@ theorem goodWatersSeed_prob_window {L m len q Q : ℕ} [NeZero L] [NeZero m]
             ident queried) true
     (((γ - δ : ℝ≥0) : ℝ≥0∞) ≤ prob ∧ prob ≤ (γ : ℝ≥0∞)) := by
   intro γ δ prob
+  have hm : 0 < m := NeZero.pos m
   have hLpos : 0 < L := lt_of_le_of_lt (Nat.zero_le _) hL
   have hc := goodWatersSeed_filter_card hq hm hL hident hnq hqlen
   have hprob : prob =
