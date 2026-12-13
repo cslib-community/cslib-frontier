@@ -4865,6 +4865,15 @@ W. T. Gowers, Ben Green, Freddie Manners and Terence Tao.
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass.
 Cited in [RuzsaTriangle.lean](../CslibFrontier/Probability/Additive/RuzsaTriangle.lean) alongside [tao2010](#tao2010) for finite-group entropic Ruzsa distance (`ruzsaDist`, `condRuzsaDist`, `sameCondRuzsaDist`) and the entropic Ruzsa triangle inequality (`ruzsaDist_triangle`, `condRuzsaDist_triangle`, `sameCondRuzsaDist_triangle`).
 
+<a id="grandjeanpoupet2015"></a>
+## grandjeanpoupet2015
+
+Anaël Grandjean and Victor Poupet.
+"Comparing 1D and 2D Real Time on Cellular Automata."
+[*STACS 2015*, LIPIcs 30, 367–378](https://doi.org/10.4230/LIPIcs.STACS.2015.367) (bibliography key `GrandjeanPoupet2015`).
+Checked [arXiv:1610.00331v1, §2](https://arxiv.org/html/1610.00331v1#S2) for Definitions 1–3 on the local rule, parallel input, observation at the origin and the two clocks.
+[Cellular.lean](../CslibFrontier/Computability/Automata/Cellular.lean) specializes these definitions to the standard one-dimensional neighborhood.
+
 <a id="granotskorinkapov1990"></a>
 ## granotskorinkapov1990
 
@@ -11402,7 +11411,7 @@ Erkam Uzun, Simon P. Chung, Vladimir Kolesnikov, Alexandra Boldyreva, and Wenke 
 "Fuzzy Labeled Private Set Intersection with Applications to Private Real-Time Biometric Search."
 *30th USENIX Security Symposium (USENIX Security 21)*, pp. 911–928, USENIX Association, 2021 (bibliography key `UzunChungKolesnikovBoldyrevaLee2021`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or section locators are asserted here.
-Motivated the original additive-only BFV Hamming distance, masked label release, decrypted-view server privacy, and sharpness formalization in [FuzzyLabeledPSI/Basic.lean](../CslibFrontier/Crypto/Protocols/FuzzyLabeledPSI/Basic.lean) (`bfvHammingEval`, `bfvHammingEval_correct`, `flpsiServerLaw`, `flpsi_label_correct`, `flpsi_decryptedView_server_privacy`, `flpsi_unitMask_leaks`, `flpsi_zeroMask_releases_label`, `flpsi_composite_t_leaks`).
+Motivated the original additive-only BFV Hamming distance, masked label release, decrypted-view server privacy, and sharpness formalization in [FuzzyLabeledPSI/Basic.lean](../CslibFrontier/Crypto/Protocols/FuzzyLabeledPSI/Basic.lean) (`bfvHammingEval`, `bfvHammingEval_correct`, `flpsiServerLaw`, `flpsi_label_correct`, `flpsi_decryptedView_server_privacy`, `flpsi_unitMask_leaks`, `flpsi_zeroMask_releases_label`, `flpsi_composite_t_leaks`) and the LSH bit-sampling FNMR/FMR, execution-level decrypted-view server privacy, and single-coordinate query privacy formalization in [FuzzyLabeledPSI.lean](../CslibFrontier/Crypto/Protocols/FuzzyLabeledPSI.lean) (`flpsiFNMR`, `flpsi_fnmr_le`, `flpsi_fmr_candidate_le`, `flpsi_postVerify_fmr_zero`, `flpsiQueryLaw`, `flpsiExecLaw`, `flpsiExecLaw_label_correct`, `flpsiExecLaw_decryptedView_server_privacy`, `queryCoord_oneTime_indistinguishable_of_moduleLWEWith`).
 
 <a id="vadhan2006"></a>
 ## vadhan2006

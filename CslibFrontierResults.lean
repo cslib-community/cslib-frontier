@@ -244,6 +244,7 @@ import CslibFrontierResults.Entries.MarcusTardos
 import CslibFrontierResults.Entries.DFSWordRAM
 import CslibFrontierResults.Entries.CarterWegman
 import CslibFrontierResults.Entries.CircuitImbalance
+import CslibFrontierResults.Entries.WeightedProduct
 import CslibFrontierResults.Entries.ODonnellMargulisRusso
 import CslibFrontierResults.Entries.LocalityBarrierMajority
 import CslibFrontierResults.Entries.SmolenskyExtensions
@@ -415,6 +416,7 @@ import CslibFrontierResults.Entries.SzemerediTrotter
 import CslibFrontierResults.Entries.EhrenfeuchtTestSet
 import CslibFrontierResults.Entries.InvertingOntoFunctionsSAT
 import CslibFrontierResults.Entries.InvertingOntoFunctionsMachines
+import CslibFrontierResults.Entries.DollarPad
 import CslibFrontierResults.Entries.PermOBDDAndAffineSubspaceMCSP
 import CslibFrontierResults.Entries.MarkovMixingLowerBounds
 import CslibFrontierResults.Entries.FredmanMinPlus
@@ -465,6 +467,7 @@ import CslibFrontierResults.Entries.BooleanAggregation
 import CslibFrontierResults.Entries.SemanticPolynomialCalculus
 import CslibFrontierResults.Entries.RegularityConditions
 import CslibFrontierResults.Entries.SL2F4OreCommutator
+import CslibFrontierResults.Entries.TriangleSupportDensity
 import CslibFrontierResults.Entries.LupanovRectifier
 import CslibFrontierResults.Entries.IrregularMooreBound
 import CslibFrontierResults.Entries.OperatorScalingDecision
