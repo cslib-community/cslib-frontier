@@ -1688,7 +1688,7 @@ private theorem findRank_stop_exists {W c : ℕ} (F : LocalCatForest W c) (σ : 
   by_cases hlt : goal < (F.treeFinset σ).card
   · obtain ⟨t, ⟨ht, hdir, hcnt⟩, huniq⟩ := F.existsUnique_tourStep_of_rank σ hlt
     have ht_le : t ≤ 2 * K := by
-      have := F.step_le_two_mul_enterCount ht hdir
+      have := F.step_le_two_mul_enterCount hdir
       rw [hcnt] at this
       omega
     refine ⟨t, ht_le, ht.le, fun r hr => ⟨fun ⟨hd', hc'⟩ => ?_, fun ⟨hr0, hn', hd'⟩ => ?_⟩,

@@ -1033,19 +1033,41 @@ theorem enterCount_full_tree (τ : Fin c → Bool) :
         rw [show t - 1 + 1 = t by omega, hteq]⟩
   rw [hbij, Finset.card_erase_of_mem (F.mem_treeFinset.mpr (F.root_inTree τ))]
 
-/-- **Step bound by pre-order rank**: every entering state `t < 2 * |treeFinset τ|` satisfies
+/-- **Step bound by pre-order rank**: for every `t : ℕ`, any entering state at step `t` satisfies
 `t ≤ 2 * enterCount ((none, τ), true) t`. In particular, reaching any rank `r < K` takes fewer
 than `2 * K` Euler-tour steps even when `|treeFinset τ|` is exponentially large. -/
 theorem step_le_two_mul_enterCount {τ : Fin c → Bool} {t : ℕ}
-    (ht : t < 2 * (F.treeFinset τ).card)
     (hdir : (F.tourNext^[t] ((none, τ), true)).2 = true) :
     t ≤ 2 * F.enterCount ((none, τ), true) t := by
   classical
   set N := (F.treeFinset τ).card
   set x₀ : Vertex W c × Bool := ((none, τ), true)
+  obtain ⟨hret, _, hinj, _⟩ := F.tourNext_tree_spec τ
+  suffices hbase : ∀ t < 2 * N, (F.tourNext^[t] x₀).2 = true → t ≤ 2 * F.enterCount x₀ t by
+    have hNpos : 0 < N := Finset.card_pos.mpr ⟨_, F.mem_treeFinset.mpr (F.root_inTree τ)⟩
+    have hent_period : ∀ m, F.enterCount x₀ (2 * N + m) = N + F.enterCount x₀ m := fun m => by
+      induction m with
+      | zero =>
+        rw [show 2 * N + 0 = (2 * N - 1) + 1 by omega, enterCount, enterCount,
+          show 2 * N - 1 + 1 = 2 * N by omega, hret, F.enterCount_full_tree]
+        simp only [↓reduceIte]
+        omega
+      | succ m ih =>
+        rw [← Nat.add_assoc, enterCount, enterCount, ih,
+          show 2 * N + m + 1 = (m + 1) + 2 * N by omega, Function.iterate_add_apply, hret]
+        exact Nat.add_assoc _ _ _
+    induction t using Nat.strong_induction_on with
+    | _ t ih =>
+      by_cases ht : t < 2 * N
+      · exact hbase t ht hdir
+      · have hdir' : (F.tourNext^[t - 2 * N] x₀).2 = true := by
+          rwa [show t = (t - 2 * N) + 2 * N by omega, Function.iterate_add_apply, hret] at hdir
+        have := ih (t - 2 * N) (by omega) hdir'
+        have := (show 2 * N + (t - 2 * N) = t by omega) ▸ hent_period (t - 2 * N)
+        omega
+  intro t ht hdir
   rcases Nat.eq_zero_or_pos t with rfl | htpos
   · omega
-  obtain ⟨_, _, hinj, _⟩ := F.tourNext_tree_spec τ
   obtain ⟨hend, _, _, hord⟩ := F.tourNext_subtree_spec (none, τ) (F.root_inTree τ)
   rw [F.subtreeFinset_root] at hend hord
   have ht_lt : t < 2 * N - 1 := by
