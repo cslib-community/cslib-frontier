@@ -2813,6 +2813,7 @@ public import CslibFrontier.Computability.Kolmogorov.RandomAccessKT
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.VerifierPasting
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 public import CslibFrontier.Foundations.Quantum.Algebra.MaxEntangled
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SelectorFieldScan
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed.HybridCert
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.HeaderBkt
 public import CslibFrontier.Languages.Electrical.IbisText
