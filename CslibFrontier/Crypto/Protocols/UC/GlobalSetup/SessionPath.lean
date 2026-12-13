@@ -80,16 +80,17 @@ theorem disjoint_subtree_iff :
 theorem disjoint_of_root_ne (h : p.root ≠ q.root) : Disjoint (subtree p) (subtree q) :=
   Set.disjoint_left.mpr fun _ hp hq => h (hp.1.trans hq.1.symm)
 
+private theorem child_not_mem (p : SessionPath Root Label) {i j : Label} (h : i ≠ j) :
+    p.child i ∉ (p.child j).subtree := by
+  rintro ⟨_, xs, hx⟩
+  simp only [child, List.append_assoc, List.cons_append, List.nil_append,
+    List.append_cancel_left_eq, List.cons.injEq] at hx
+  exact h hx.1.symm
+
 /-- Distinct child labels separate every pair of descendants, at any depths. -/
 theorem disjoint_children (p : SessionPath Root Label) {i j : Label} (h : i ≠ j) :
-    Disjoint (subtree (child p i)) (subtree (child p j)) := by
-  refine Set.disjoint_left.mpr fun r hr hs => ?_
-  obtain ⟨xs, hx⟩ := hr.2
-  obtain ⟨ys, hy⟩ := hs.2
-  have he := hx.trans hy.symm
-  simp only [child, List.append_assoc, List.cons_append, List.nil_append,
-    List.append_cancel_left_eq, List.cons.injEq] at he
-  exact h he.1
+    Disjoint (subtree (child p i)) (subtree (child p j)) :=
+  disjoint_subtree_iff.mpr ⟨child_not_mem p h, child_not_mem p h.symm⟩
 
 end SessionPath
 

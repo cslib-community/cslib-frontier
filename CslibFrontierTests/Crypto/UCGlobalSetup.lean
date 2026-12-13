@@ -394,14 +394,18 @@ private def flagSetup (writer : Pos) : GlobalSetup (Stamped Pos Calls) := fun _ 
     | .component i => seen || decide (i = writer)
     | _ => seen) }
 
-private def readFlag (report : Bool) : GlobalProtocol 2 Unit Bool Unit Unit (Inside roles Calls) :=
+private abbrev flagRoles (w : Pos) : Set Pos := {w, some 1}
+private abbrev childSlots := flagRoles none
+
+private def readFlag (w : Pos) (report : Bool) :
+    GlobalProtocol 2 Unit Bool Unit Unit (Inside (flagRoles w) Calls) :=
   fun _ _ => {
     State := Unit
     init := pure ()
     handle
       | .inl (i, _) => if i = 1 then StateT.lift (do
-          let seen ← ProbOracleComp.query (spec := Inside roles Calls)
-            (⟨some 1, Set.mem_univ _⟩, ())
+          let seen ← ProbOracleComp.query (spec := Inside (flagRoles w) Calls)
+            (⟨some 1, by simp [flagRoles]⟩, ())
           return some (report && seen)) else pure none
       | .inr _ => pure () }
 
@@ -448,36 +452,41 @@ private theorem flag_eval {Q R : Type} (w : Pos) (b : Bool) (C : Finset (Fin 2))
   simp only [Function.comp_apply]
   erw [PMF.pure_bind, hr s, Machine.closeEval_pure, PMF.pure_map]
 
-private def alice : ↥(outside roles id {0}) :=
+private def alice : ↥(outside (flagRoles (some 0)) id {0}) :=
   ⟨.component (some 0), fun _ => ⟨0, by simp, rfl⟩⟩
 
 -- The surrounding computation can use corrupt Alice's position directly. No simulator
 -- can change honest Bob's answer.
 example (g : Polynomial ℕ) (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0)
     (κ : ℕ) (hε : ε 1 2 κ < 1) :
-    ¬ AuthEmulatesWithin (flagSetup (some 0)) id (readFlag true) (readFlag false) g ε := by
+    ¬ AuthEmulatesWithin (flagSetup (some 0)) id
+      (readFlag (some 0) true) (readFlag (some 0) false) g ε := by
   intro h
   obtain ⟨_, _, _, _, ha⟩ := h.dummy
   have ht := ha {0} (observe alice) 2 (observe_bound alice) κ []
   have hev (b : Bool) (S : GlobalAdversary 2 networkQ networkR networkQ networkR Raw) :=
-    flag_eval (some 0) b {0} (bindTarget (B := Raw) (inside roles) (readFlag b)) S
-      (bindEnv (install (outside roles id {0})) (observe alice)) κ () rfl
+    flag_eval (some 0) b {0}
+      (bindTarget (B := Raw) (inside (flagRoles (some 0))) (readFlag (some 0) b)) S
+      (bindEnv (install (outside (flagRoles (some 0)) id {0})) (observe alice)) κ () rfl
         (fun _ => by cases b <;> rfl)
   rw [gAdvantage, hev, hev, Game.advantage_pure_true_left] at ht
   apply (not_le_of_gt hε)
   simpa [Game.failProbability] using ht
 
+private theorem writer_reserved : none ∈ childSlots := by simp [childSlots, flagRoles]
+
 -- Reserve the only writable position for the functionality. Even when both parties
 -- are corrupt, every permitted setup call leaves the flag false.
 private theorem flag_hidden (C : Finset (Fin 2))
-    (Z : GlobalEnvironment 2 Unit Bool networkQ networkR (Inside (outside roles id C) Calls))
+    (Z : GlobalEnvironment 2 Unit Bool networkQ networkR (Inside (outside childSlots id C) Calls))
     (κ : ℕ) (z : List Bool) :
-    let run := fun b => GlobalExec (flagSetup none) (bindTarget (inside roles) (readFlag b))
-      (gDummyAdversary 2 _ _ Raw) C (bindEnv (install (outside roles id C)) Z) κ z
+    let run := fun b => GlobalExec (flagSetup none)
+      (bindTarget (inside childSlots) (readFlag none b))
+      (gDummyAdversary 2 _ _ Raw) C (bindEnv (install (outside childSlots id C)) Z) κ z
     run true = run false := by
   let M := fun b => (shareRight (routeCorrupt C
-    (bindTarget (B := Raw) (inside roles) (readFlag b) κ C))).comp (flagSetup none κ)
-  let P := bindEnv (B := Raw) (install (outside roles id C)) Z κ z
+    (bindTarget (B := Raw) (inside childSlots) (readFlag none b) κ C))).comp (flagSetup none κ)
+  let P := bindEnv (B := Raw) (install (outside childSlots id C)) Z κ z
   dsimp only
   rw [gExec_dummyAdversary, gExec_dummyAdversary, ← Machine.run_comp, ← Machine.run_comp]
   change (M true).run P = (M false).run P
@@ -486,7 +495,7 @@ private theorem flag_hidden (C : Finset (Fin 2))
     (Prod.fst <$> (M false).runFrom P ((), false))
   rw [← bind_pure_comp, ← bind_pure_comp]
   have hr := queriesSatisfy_rename (B := Raw) (L := execSpec 2 Unit Bool networkQ networkR)
-    (install (outside roles id C)) (Z κ z)
+    (install (outside childSlots id C)) (Z κ z)
   refine Machine.runFrom_intertwine (M true) (M false) _
     (fun s t => s = ((), false) ∧ t = ((), false)) P hr ((), false) ((), false)
     ⟨rfl, rfl⟩ (fun x => pure x.1) (fun x => pure x.1) (fun _ _ _ _ => rfl) ?_
@@ -505,62 +514,77 @@ private theorem flag_hidden (C : Finset (Fin 2))
     rcases c with _ | _ | (_ | i)
     · exact ih false ((), false) ((), false) ⟨rfl, rfl⟩
     · exact ih false ((), false) ((), false) ⟨rfl, rfl⟩
-    · exact (no_access_of_unowned (owner := id) (i := none) rfl roles C
-        ((outside_iff_access (Set.mem_univ none) id C).mp hc)).elim
+    · exact (no_access_of_unowned (owner := id) (i := none) rfl childSlots C
+        ((outside_iff_access writer_reserved id C).mp hc)).elim
     · exact ih false ((), false) ((), false) ⟨rfl, rfl⟩
 
 private theorem no_gap {p q : ProbComp Bool} (h : p = q) :
     Game.advantage p.eval q.eval ≤ 0 := by rw [h, Game.advantage_self]
 
 private theorem flag_secure :
-    AuthEmulatesWithin (flagSetup none) id (readFlag true) (readFlag false)
+    AuthEmulatesWithin (flagSetup none) id (readFlag none true) (readFlag none false)
       (Polynomial.X * (1 + 2) + (1 + 1)) (fun _ _ _ => 0) := by
-  suffices h : AuthEmulatesDummyWithin (flagSetup none) id (readFlag true) (readFlag false)
+  suffices h : AuthEmulatesDummyWithin (flagSetup none) id
+      (readFlag none true) (readFlag none false)
       1 (fun _ _ => 0) from h.emulates
-  refine ⟨fun κ C => gDummyAdversary 2 _ _ (Inside (access roles id C) Calls) κ C,
-    fun κ C => gDummyAdversary_polyBounded 2 _ _ (Inside (access roles id C) Calls) κ C, ?_⟩
+  refine ⟨fun κ C => gDummyAdversary 2 _ _ (Inside (access childSlots id C) Calls) κ C,
+    fun κ C => gDummyAdversary_polyBounded 2 _ _ (Inside (access childSlots id C) Calls) κ C, ?_⟩
   intro C Z pZ hZ κ z
-  have hd : routeAccess (D := roles) (owner := id) (B := Calls)
-      (fun k c => gDummyAdversary 2 networkQ networkR (Inside (access roles id c) Calls) k c) =
+  have hd : routeAccess (D := childSlots) (owner := id) (B := Calls)
+      (fun k c => gDummyAdversary 2 networkQ networkR (Inside (access childSlots id c) Calls) k c) =
       gDummyAdversary 2 networkQ networkR Raw := by
     funext k c
     exact congrFun (congrFun (bindAdv_dummy (n := 2) (U := networkQ)
-      (V := networkR) (B := Raw) (install (access roles id c))) k) c
+      (V := networkR) (B := Raw) (install (access childSlots id c))) k) c
   rw [hd, gAdvantage]
   exact no_gap (flag_hidden C Z κ z)
+
+-- A further replacement keeps its error when the application uses only its own stamp.
+example {ψ : GlobalProtocol 2 Unit Bool Unit Unit (Inside childSlots Calls)}
+    {g : Polynomial ℕ} {δ : ℕ → ℝ≥0}
+    (h : AuthEmulatesWithin (flagSetup none) id (readFlag none false) ψ g (fun _ _ => δ))
+    (A : ScopedAdv childSlots id Unit Bool networkQ networkR Calls)
+    {pA : Polynomial ℕ} (hA : A.PolyBounded pA) :
+    ∃ S : ScopedAdv childSlots id Unit Bool networkQ networkR Calls,
+      (∃ pS, S.PolyBounded pS) ∧ ∀ C (Z : GlobalEnvironment 2 Unit Bool Unit Bool Calls)
+        pZ, Z.PolyBounded pZ → ∀ κ z,
+          gAdvantage (flagSetup none) (bindTarget (inside childSlots) (readFlag none true))
+            (bindTarget (inside childSlots) ψ) (routeAccess A) (routeAccess S) C
+            (bindEnv (Prod.mk .environment) Z) κ z ≤ δ κ := by
+  obtain ⟨S, pS, hs, _, he⟩ := (flag_secure.trans h).application A hA
+  exact ⟨S, ⟨pS, hs⟩, fun C Z pZ hz κ z => by simpa using he C Z pZ hz κ z⟩
 
 -- Without authenticated binding, the environment can forge the functionality's stamp.
 example (g : Polynomial ℕ) (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0)
     (κ : ℕ) (hε : ε 1 2 κ < 1) :
-    ¬ GEmulatesWithin (flagSetup none) (bindTarget (inside roles) (readFlag true))
-      (bindTarget (inside roles) (readFlag false)) g ε := by
+    ¬ GEmulatesWithin (flagSetup none) (bindTarget (inside childSlots) (readFlag none true))
+      (bindTarget (inside childSlots) (readFlag none false)) g ε := by
   intro h
   obtain ⟨_, _, _, _, ha⟩ := h.gEmulatesDummyWithin
   let w : Caller Pos := .component none
   have ht := ha ∅ (observe w) 2 (observe_bound w) κ []
   have hev (b : Bool) (S : GlobalAdversary 2 networkQ networkR networkQ networkR Raw) :=
-    flag_eval none b ∅ (bindTarget (B := Raw) (inside roles) (readFlag b)) S (observe w)
+    flag_eval none b ∅ (bindTarget (B := Raw) (inside childSlots) (readFlag none b)) S (observe w)
       κ () rfl (fun _ => by cases b <;> rfl)
   rw [gAdvantage, hev, hev, Game.advantage_pure_true_left] at ht
   apply (not_le_of_gt hε)
   simpa [Game.failProbability] using ht
 
--- Give the parent the same functionality position. It sets the flag and then polls Bob.
-private abbrev writes := ({none} : Set Pos)
-
-private def poke : GlobalHybridProtocol 2 Unit Bool Unit Unit Unit Bool (Inside writes Calls) :=
+-- The parent calls the setup at its own position and then polls Bob.
+private def poke (w : Pos) :
+    GlobalHybridProtocol 2 Unit Bool Unit Unit Unit Bool (Inside {w} Calls) :=
   fun _ _ => {
     State := Unit
     init := pure ()
     handle
       | .inl _ => StateT.lift (do
-          let _ ← ProbOracleComp.query (spec := partySpec 2 Unit Bool ⊕ₒ Inside writes Calls)
-            (.inr (⟨none, rfl⟩, ()))
-          ProbOracleComp.query (spec := partySpec 2 Unit Bool ⊕ₒ Inside writes Calls)
+          let _ ← ProbOracleComp.query (spec := partySpec 2 Unit Bool ⊕ₒ Inside {w} Calls)
+            (.inr (⟨w, rfl⟩, ()))
+          ProbOracleComp.query (spec := partySpec 2 Unit Bool ⊕ₒ Inside {w} Calls)
             (.inl (1, ())))
       | .inr _ => pure () }
 
-private theorem poke_bound : poke.PolyBounded 2 := fun _ _ => by
+private theorem poke_bound (w : Pos) : (poke w).PolyBounded 2 := fun _ _ => by
   rw [Polynomial.eval_ofNat]
   refine ⟨OracleComp.IsCostBounded.pure _ 2, fun q s => ?_⟩
   rcases q with p | _
@@ -570,9 +594,18 @@ private theorem poke_bound : poke.PolyBounded 2 := fun _ _ => by
       ((OracleComp.IsCostBounded.query _).bind fun _ => OracleComp.IsCostBounded.query _)
   · exact OracleComp.IsCostBounded.pure _ 2
 
+-- With a separate parent position the same child proof gives zero error under composition.
+example : ∃ g, AuthEmulatesWithin (flagSetup none) id
+    (GlobalPort.compose (poke (some 0)) (readFlag none true))
+    (GlobalPort.compose (poke (some 0)) (readFlag none false)) g (fun _ _ _ => 0) := by
+  refine ⟨_, flag_secure.compose (poke_bound (some 0)) ?_⟩
+  simp [Set.disjoint_singleton_right, flagRoles]
+
+-- Give the parent the same functionality position instead.
+private abbrev writes := ({none} : Set Pos)
 private abbrev parentQ := RoutedNetQ 2 Unit (Unit ⊕ networkQ)
 private abbrev parentR := RoutedNetR Bool (Unit ⊕ networkR)
-private abbrev publicCalls := Inside (outside (roles ∪ writes) id ∅) Calls
+private abbrev publicCalls := Inside (outside (childSlots ∪ writes) id ∅) Calls
 
 private def poll : GlobalEnvironment 2 Unit Bool parentQ parentR publicCalls :=
   fun _ _ => do
@@ -583,14 +616,15 @@ private def poll : GlobalEnvironment 2 Unit Bool parentQ parentR publicCalls :=
 -- The child has zero error, yet the composites are perfectly distinguishable. The parent
 -- is bounded and the only missing hypothesis of the replacement theorem is disjointness.
 example :
-    AuthEmulatesWithin (flagSetup none) id (readFlag true) (readFlag false)
+    AuthEmulatesWithin (flagSetup none) id (readFlag none true) (readFlag none false)
       (Polynomial.X * (1 + 2) + (1 + 1)) (fun _ _ _ => 0) ∧
-    poke.PolyBounded 2 ∧ ¬ Disjoint roles writes ∧
+    (poke none).PolyBounded 2 ∧ ¬ Disjoint childSlots writes ∧
     ∀ g (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) κ, ε 1 1 κ < 1 →
       ¬ AuthEmulatesWithin (flagSetup none) id
-      (GlobalPort.compose poke (readFlag true)) (GlobalPort.compose poke (readFlag false))
+      (GlobalPort.compose (poke none) (readFlag none true))
+      (GlobalPort.compose (poke none) (readFlag none false))
       g ε := by
-  refine ⟨flag_secure, poke_bound, fun h => Set.disjoint_left.mp h (Set.mem_univ none) rfl, ?_⟩
+  refine ⟨flag_secure, poke_bound none, fun h => Set.disjoint_left.mp h writer_reserved rfl, ?_⟩
   intro g ε κ hε h
   obtain ⟨_, _, _, _, ha⟩ := h.dummy
   have hz : poll.PolyBounded 1 := by
@@ -600,9 +634,9 @@ example :
     exact (OracleComp.IsCostBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
   have ht := ha ∅ poll 1 hz κ []
   have hev (b : Bool) (S : GlobalAdversary 2 parentQ parentR parentQ parentR Raw) :=
-    flag_eval none b ∅ (bindTarget (B := Raw) (inside (roles ∪ writes))
-      (GlobalPort.compose poke (readFlag b))) S
-      (bindEnv (install (outside (roles ∪ writes) id ∅)) poll) κ ((), ()) rfl
+    flag_eval none b ∅ (bindTarget (B := Raw) (inside (childSlots ∪ writes))
+      (GlobalPort.compose (poke none) (readFlag none b))) S
+      (bindEnv (install (outside (childSlots ∪ writes) id ∅)) poll) κ ((), ()) rfl
       (fun _ => by cases b <;> rfl)
   rw [gAdvantage, hev, hev, Game.advantage_pure_true_left] at ht
   apply (not_le_of_gt hε)
@@ -654,11 +688,11 @@ example (p : Path) (owner : Path → Option (Fin 1)) {G : GlobalSetup Log} {g : 
       (GlobalPort.compose (outerAt (p.child true)) φ)
       (Polynomial.X * (g.comp (Polynomial.X + 1) + 1 + 2) + (g.comp (Polynomial.X + 1) + 1 + 1))
       (fun pA pZ => ε 1 (absorbPoly (absorbPoly pZ pA) 2)) := by
-  have hd := SessionPath.disjoint_children p (i := false) (j := true) (by decide)
   have ho : (outerAt (p.child true)).PolyBounded 2 :=
     bindOuter_polyBounded (B := Inside {p.child true} Calls) _ xorWithCoin_polyBounded
-  exact h.compose ho (hd.mono (Set.singleton_subset_iff.mpr (SessionPath.mem_subtree _))
-    (Set.singleton_subset_iff.mpr (SessionPath.mem_subtree _)))
+  exact h.compose_children (p := p) (i := false) (j := true) ho id (by decide)
+    (by rintro _ rfl; exact SessionPath.mem_subtree _)
+    (by rintro _ rfl; exact SessionPath.mem_subtree _)
 
 -- Two composed branches fit under their root. A different deployment needs no
 -- information about the choices of labels or the depths of either branch.

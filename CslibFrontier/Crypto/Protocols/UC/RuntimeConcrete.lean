@@ -15,6 +15,7 @@ import CslibFrontier.Crypto.Protocols.UC.MachineClosenessConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -297,10 +298,9 @@ theorem exists_queryBounded_equiv_of_withinEnvControlTime
   refine ⟨Z', fun _ z => ?_, fun _ z => ?_, fun z hz σ oracle inv hstep s hs => ?_⟩
   · have hsimB : OracleComp.IsQueryBounded (ProbOracleComp.simulate lift
         (M.runOracle b.steps (encEnvParam ⟨κ, rc, z⟩))) (2 * b.steps) := by
-      rw [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-      exact (isQueryBounded_ptm_runFrom M _ _).interpret fun
-        | .inl m => OracleComp.IsCostBounded.query (Sum.inl m)
-        | .inr _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
+      apply ProbOracleComp.isQueryBounded_simulate_withSamples _ (isQueryBounded_ptm_runFrom M _ _)
+      intro q
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr hsimB
   · have hsimExt : ProbOracleComp.IsQueryBounded (ProbOracleComp.simulate lift
         (M.runOracle b.steps (encEnvParam ⟨κ, rc, z⟩))) b.steps := by
