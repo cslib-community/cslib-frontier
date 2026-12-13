@@ -1418,7 +1418,7 @@ private lemma oracleScan_cons_spec {rem0 : List HPVFrame}
       · rw [ite_eq_left h2]
         cases hlk : codeLookup g.R st.twoPowW g.i g.code st.tau with
         | some v =>
-          simp only [Option.isSome_some, ↓reduceIte, hrem]
+          simp only [Option.isSome_some, ↓reduceIte]
           exact ⟨((length_encNat_mono (codeLookup_le_code _ _ _ _ _ _ hlk)).trans
             (length_encNat_le_encHPVFrame_code g).1).trans hmem_g, rfl, rfl⟩
         | none =>
@@ -1426,7 +1426,7 @@ private lemma oracleScan_cons_spec {rem0 : List HPVFrame}
           by_cases hmw2 : (g.mw.hasWrite && decide (st.addr = g.mw.addr)) = true
           · rw [ite_eq_left hmw2]
             dsimp only
-            rw [ite_eq_left rfl, hrem]
+            rw [ite_eq_left rfl]
             exact ⟨(length_encNat_le_encHPVFrame_code g).2.trans hmem_g, rfl, rfl⟩
           · rw [ite_eq_right hmw2]
             dsimp only
@@ -1438,11 +1438,11 @@ private lemma oracleScan_cons_spec {rem0 : List HPVFrame}
           by_cases hmw1 : (g.mw.hasWrite && decide (st.addr = g.mw.addr)) = true
           · rw [ite_eq_left hmw1]
             dsimp only
-            rw [ite_eq_left rfl, hrem]
+            rw [ite_eq_left rfl]
             exact ⟨(length_encNat_le_encHPVFrame_code g).2.trans hmem_g, rfl, rfl⟩
           · rw [ite_eq_right hmw1]
             dsimp only
-            rw [ite_eq_left rfl, hrem]
+            rw [ite_eq_left rfl]
             exact ⟨Nat.zero_le _, rfl, rfl⟩
         · rw [ite_eq_right h1]
           dsimp only

@@ -2837,13 +2837,6 @@ private lemma tryC2_inner_midOk_calls {B : Basis} {r : ℕ} {p : Program B r} {w
   have hr2_ok_iff : r2.ok = (evalHPV p w x (.c2 L (L + j) (i + 2) (σL.toCPU r) mw' ::
       oracleEnv r (2 ^ w) l) (L + j + 1) R targetA B2 (σM1.toCPU r)).ok := by
     simpa [HPVRet.toEval, hsav3_env] using congrArg EvalRet.ok hr2_eq
-  suffices hsub : ∃ res, HPVCalls p (x, T_root) (wFrameCap p w T_root) (wRetCap p w T_root)
-      (nRootCap p w T_root) l ((sav3, some r2), (w, 2 ^ w))
-      (nRootCap p w T_root - cost encHPVFrame l) (res, (w, 2 ^ w)) ∧
-      RetBounded p w res ∧ res.endCPU.ValidRegs r ∧
-      res.toEval r = _ from
-    let ⟨res, hrc, hrbd, hrvr, hreq⟩ := hsub
-    ⟨res, hpvCalls_call hw (by omega) hbf' hc'1 hc'2 hr2_calls hrc le_rfl, hrbd, hrvr, hreq⟩
   by_cases hr2ok : r2.ok = true
   · have hsav4_bd : FrameBounded p w T_root (hpvBudgetMax T_root) (nRootCap p w T_root)
         { sav3 with layerActive := false, subPhase := 4, auxCPU := r2.endCPU } :=
@@ -2876,7 +2869,8 @@ private lemma tryC2_inner_midOk_calls {B : Basis} {r : ℕ} {p : Program B r} {w
       rw [ite_eq_right (by rw [hev2_ok]; decide)]
       split_ifs <;> first | exact hev2_ok | rfl
     have hrok : (res.toEval r).ok = true := hitem_eq ▸ hres_ok
-    refine ⟨res, hcomb_calls, hcomb_bd, hcomb_vr, ?_⟩
+    refine ⟨res, hpvCalls_call hw (by omega) hbf' hc'1 hc'2 hr2_calls hcomb_calls le_rfl,
+      hcomb_bd, hcomb_vr, ?_⟩
     dsimp only
     rw [firstOkFrom, ite_eq_left hjLt, ite_eq_left hres_ok, hitem_eq, ite_eq_left hrok]
   · have hr2f : r2.ok = false := Bool.eq_false_iff.mpr hr2ok
@@ -2888,7 +2882,10 @@ private lemma tryC2_inner_midOk_calls {B : Basis} {r : ℕ} {p : Program B r} {w
       rw [hbody3]
       simp only [combineRet, hr2f, Bool.not_false, ↓reduceIte]
       dsimp only [tryC2Next, tryC1Start, tryC1Init, sav3, tryC2Frame]
-    exact hOnFail (sav3, some r2) hsav3_bd hr2_bd hcomb_fail hfail_item
+    obtain ⟨res, hnxt_calls, hnxt_bd, hnxt_vr, hnxt_eq⟩ :=
+      hOnFail (sav3, some r2) hsav3_bd hr2_bd hcomb_fail hfail_item
+    exact ⟨res, hpvCalls_call hw (by omega) hbf' hc'1 hc'2 hr2_calls hnxt_calls le_rfl,
+      hnxt_bd, hnxt_vr, hnxt_eq⟩
 
 private lemma tryC2_inner_onFail {B : Basis} {r : ℕ} {p : Program B r} {w : ℕ}
     {x : List Bool} {T_root : ℕ} {l : List HPVFrame}

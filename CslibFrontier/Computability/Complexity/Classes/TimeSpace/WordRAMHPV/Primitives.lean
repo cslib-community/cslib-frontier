@@ -486,9 +486,11 @@ theorem interpChecked_lt_two_pow {B : Basis} {w : ℕ} {f : B.Op} {args : List �
   | some x =>
     rw [hb] at hi
     dsimp only at hi
-    split_ifs at hi with hlt
-    · exact (Option.some.inj hi) ▸ hlt
-    · cases hi
+    by_cases hlt : x < 2 ^ w
+    · simp only [hlt, ↓reduceIte, Option.some.injEq] at hi
+      exact hi ▸ hlt
+    · simp only [hlt, ↓reduceIte] at hi
+      cases hi
 
 private lemma stepAdvanceTM_wordsLt_op {B : Basis} {r w twoPowW lv : ℕ} {p : Program B r}
     {s : TMCPU} (o : Op B r) (hp : p[s.pc]? = some (.op o)) (htp : twoPowW = 2 ^ w)
