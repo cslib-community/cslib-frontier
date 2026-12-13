@@ -8,19 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.KZG.Scheme
-public import CslibFrontier.Crypto.Game
-public import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Crypto.Computational.DiscreteLog.Extract
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Asymptotic t-SDH and KZG Evaluation-Binding Security
@@ -275,8 +269,7 @@ section Reduction
 private def evalEquivocationWordExtract (P : PairingGroupFamily) (d : P.G₀.Desc)
     (w : EvalEquivocationWord) : TSDHOutputWord :=
   let q := P.G₀.order d
-  let diff := (w.value₂ + q - w.value₁ % q) % q
-  let invDiff := kzgInvModPrime q diff
+  let invDiff := PrimeOrderGroupFamily.extractNatOrZero q w.value₂ 1 w.value₁ 0
   let negProof₂ := P.G₀.smul (d, q - 1, w.proof₂)
   let diffProof := P.G₀.add (d, w.proof₁, negProof₂)
   ⟨w.point, P.G₀.smul (d, invDiff, diffProof)⟩
@@ -286,13 +279,9 @@ private theorem evalEquivocationWordExtract_encode (P : PairingGroupFamily) (d :
     evalEquivocationWordExtract P d (EvalEquivocation.encode d e) =
       TSDHOutput.encode d ⟨e.point, kzgExtractTrapdoor e.value₁ e.proof₁ e.value₂ e.proof₂⟩ := by
   have : Fact (Nat.Prime (P.G₀.order d)) := ⟨P.G₀.prime_order d⟩
-  let diff := (e.value₂.val + P.G₀.order d - e.value₁.val % P.G₀.order d) % P.G₀.order d
-  have hdiff : (diff : ZMod (P.G₀.order d)) = e.value₂ - e.value₁ := by
-    simpa only [diff, ZMod.natCast_zmod_val] using
-      ZMod.natCast_add_sub_mod_eq_sub (P.G₀.order d) e.value₂.val e.value₁.val
-  have hinv : ((kzgInvModPrime (P.G₀.order d) diff : ℕ) : ZMod (P.G₀.order d)) =
-      (e.value₂ - e.value₁)⁻¹ := by
-    rw [kzgInvModPrime_eq_inv, hdiff]
+  have hinv : ((PrimeOrderGroupFamily.extractNatOrZero (P.G₀.order d) e.value₂.val 1
+      e.value₁.val 0 : ℕ) : ZMod (P.G₀.order d)) = (e.value₂ - e.value₁)⁻¹ := by
+    simp [PrimeOrderGroupFamily.extractNatOrZero_cast]
   unfold evalEquivocationWordExtract
   dsimp only [EvalEquivocation.encode, TSDHOutput.encode, kzgExtractTrapdoor]
   rw [P.G₀.smul_encode, ZMod.natCast_self_sub_one, neg_one_smul, P.G₀.add_encode, ← sub_eq_add_neg,
@@ -303,31 +292,10 @@ private theorem computableInPolyTime_evalEquivocationWordExtract (P : PairingGro
       (fun p : P.TSDHInput × EvalEquivocationWord =>
         evalEquivocationWordExtract P p.1.groupParameters p.2)
       (encProd P.encTSDHInput encEvalEquivocationWord) encTSDHOutputWord := by
-  unfold evalEquivocationWordExtract
-  let Q := encProd P.encTSDHInput encEvalEquivocationWord
-  have hd : ComputableInPolyTime
-      (fun p : P.TSDHInput × EvalEquivocationWord => p.1.groupParameters) Q P.G₀.encDesc :=
-    encTSDHInput_groupParameters_polyTime P (by fun_prop)
-  have hq := P.G₀.computableInPolyTime_order.comp hd
-  have hv₁ : ComputableInPolyTime (fun p : P.TSDHInput × EvalEquivocationWord => p.2.value₁)
-      Q encNat := by fun_prop
-  have hv₂ : ComputableInPolyTime (fun p : P.TSDHInput × EvalEquivocationWord => p.2.value₂)
-      Q encNat := by fun_prop
-  have hdiff := ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.binary_sub' (ComputableInPolyTime.binary_add' hv₂ hq)
-      (ComputableInPolyTime.binary_mod' hv₁ hq)) hq
-  have hinv := computableInPolyTime_kzgInvModPrime hq hdiff
-  have hp₁ : ComputableInPolyTime (fun p : P.TSDHInput × EvalEquivocationWord => p.2.proof₁)
-      Q encBits := by fun_prop
-  have hp₂ : ComputableInPolyTime (fun p : P.TSDHInput × EvalEquivocationWord => p.2.proof₂)
-      Q encBits := by fun_prop
-  have hneg₂ := P.G₀.computableInPolyTime_smul.comp
-    (hd.prod ((ComputableInPolyTime.binary_sub' hq (.const 1)).prod hp₂))
-  have hsub := P.G₀.computableInPolyTime_add.comp (hd.prod (hp₁.prod hneg₂))
-  have hw := P.G₀.computableInPolyTime_smul.comp (hd.prod (hinv.prod hsub))
-  have hpt : ComputableInPolyTime (fun p : P.TSDHInput × EvalEquivocationWord => p.2.point)
-      Q encNat := by fun_prop
-  exact (encTSDHOutputWord_mk_polyTime hpt hw).of_enc_eq fun _ => rfl
+  have _ := P.G₀.computableInPolyTime_order
+  have _ := P.G₀.computableInPolyTime_add
+  have _ := P.G₀.computableInPolyTime_smul
+  realize_ppt [evalEquivocationWordExtract]
 
 /-- Converting an evaluation-binding adversary to a `t`-SDH adversary via `evalBindingToTSDH`
 preserves uniform strict PPT. -/

@@ -9,12 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.KZG
 public import CslibFrontierTests.Crypto.KZG
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -206,30 +202,14 @@ theorem not_evalBindingSecure_const (P : PairingGroupFamily) (d : P.G₀.Desc) (
           (honestGuessOneAdversary P) n).succProbability + (1 / 2 ^ n : ℝ≥0) := by
     have hadv := P.evalBindingGame_honest_ideal_advantage_le (fun _ => PMF.pure d) (fun _ => deg)
       (honestGuessOneAdversary P) n
-    have htri :
-        (P.evalBindingGame (P.kzgIdealSetup (fun _ => PMF.pure d) (fun _ => deg))
-          (honestGuessOneAdversary P) n).succProbability ≤
-        (P.evalBindingGame (P.kzgHonestSetup (fun _ => PMF.pure d) (fun _ => deg))
-          (honestGuessOneAdversary P) n).succProbability + (1 / 2 ^ n : ℝ≥0) := by
-      have h1 :
-          (P.evalBindingGame (P.kzgIdealSetup (fun _ => PMF.pure d) (fun _ => deg))
-            (honestGuessOneAdversary P) n).succProbability ≤
-          (P.evalBindingGame (P.kzgHonestSetup (fun _ => PMF.pure d) (fun _ => deg))
-            (honestGuessOneAdversary P) n).succProbability +
-          Game.advantage
-            (P.evalBindingGame (P.kzgHonestSetup (fun _ => PMF.pure d) (fun _ => deg))
-              (honestGuessOneAdversary P) n)
-            (P.evalBindingGame (P.kzgIdealSetup (fun _ => PMF.pure d) (fun _ => deg))
-              (honestGuessOneAdversary P) n) := by
-        have htri0 := Game.advantage_triangle
-          (P.evalBindingGame (P.kzgIdealSetup (fun _ => PMF.pure d) (fun _ => deg))
-            (honestGuessOneAdversary P) n)
-          (P.evalBindingGame (P.kzgHonestSetup (fun _ => PMF.pure d) (fun _ => deg))
-            (honestGuessOneAdversary P) n)
-          (PMF.pure false)
-        rw [Game.advantage_pure_false, Game.advantage_pure_false,
-          Game.advantage_comm (P.evalBindingGame (P.kzgIdealSetup _ _) _ _), add_comm] at htri0
-        exact htri0
+    let gHon := P.evalBindingGame (P.kzgHonestSetup (fun _ => PMF.pure d) (fun _ => deg))
+      (honestGuessOneAdversary P) n
+    let gId := P.evalBindingGame (P.kzgIdealSetup (fun _ => PMF.pure d) (fun _ => deg))
+      (honestGuessOneAdversary P) n
+    have htri : gId.succProbability ≤ gHon.succProbability + (1 / 2 ^ n : ℝ≥0) := by
+      have h1 : gId.succProbability ≤ gHon.succProbability + Game.advantage gHon gId := by
+        simpa only [Game.advantage_pure_false, Game.advantage_comm gId gHon, add_comm] using
+          Game.advantage_triangle gId gHon (PMF.pure false)
       exact h1.trans (add_le_add le_rfl hadv)
     have hlow : (1 : ℝ≥0∞) / (Fintype.card (ZMod (P.G₀.order d)) : ℝ≥0∞) ≤
         (P.evalBindingGame (P.kzgIdealSetup (fun _ => PMF.pure d) (fun _ => deg))
