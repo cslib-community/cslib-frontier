@@ -42,7 +42,8 @@ of `voleItH5Move_rom_knowledgeSoundness_bound` over `Cslib.BinaryField 4` (`|F| 
 * **Ideal-commitment model:** `VoleItHCommit` commits `(w, v, uTrees)` directly in a single
   depth-0 round-0 oracle leaf rather than parsing raw BAVC wire-format openings or deriving
   `(w, v)` from `uTrees`. Consequently, `uTrees` consistency is checked by `H_vh` in parallel
-  with the QuickSilver check on `(w, v)`, not yet algebraically tied to `(w, v)`.
+  with the QuickSilver check on `(w, v)`, not yet algebraically tied to `(w, v)` (tracked in
+  #4987).
 * **Consistency vs. witness-only bounds:** `voleItHDoomedWith` and `voleItHGoodStepWith` enforce
   *both* `uTrees` consistency (`∀ i j, com.uTrees i = com.uTrees j`) and `voleItHRel x com.w` on
   doomed accepting transcripts (`voleItH5MoveIOPWith_extract_consistent_of_doomed`), so
@@ -57,17 +58,21 @@ of `voleItH5Move_rom_knowledgeSoundness_bound` over `Cslib.BinaryField 4` (`|F| 
   special case than general probabilistic or state-restoration knowledge soundness (open in #6042
   and #5293).
 * **Grinding:** `voleItH5MoveGrindingIOP` models single-shot verifier rejection of raw `λ`-bit
-  challenges failing `grindingAccepted`, not Fiat–Shamir grinding amplification.
+  challenges failing `grindingAccepted`, not Fiat–Shamir grinding amplification (tracked in #4987).
 * **Batching schedule:** Move 2 samples `(vhKey, χ)` jointly with a full-randomness vector
   `χ : Fin t → F`; compact-seed `ZKHash` batching and separate-round `chall1`/`chall2` scheduling
-  are not modeled here.
+  are not modeled here (tracked in #4987).
+* **Single-type challenge packing:** `VoleItHChal` packs both rounds' challenges (`vhKey`, `chi`,
+  `delta`) into one record because `PublicCoinIOP` uses a single `Chal` type across rounds; each
+  round ignores its unused fields, while `Fintype.card (VoleItHChal ...)` reflects all three
+  fields in the `(t_FS + 2)² / |Chal|` BCS challenge-collision term.
 * **Source correspondence:** explicit-constant bounds in the style of [BaumBMRS2023] and
   [BaumEtAl2025FAEST]; exact theorem-number and constant locators are not verified.
 
 ## Main definitions
 
 * `Cslib.Crypto.FAEST.VoleItHStmt`, `voleItHRel`, `VoleItHCommit`, `VoleItHReply`, `VoleItHSym`,
-  `VoleItHChal`, `chalVhKey`, `chalChi`, `chalDelta`, `voleItHBatchPoly`.
+  `VoleItHChal`, `voleItHChalEquiv`, `voleItHBatchPoly`.
 * `Cslib.Crypto.FAEST.voleItH5MoveIOPWith`, `voleItH5MoveIOP`, `grindingDecode`,
   `voleItH5MoveGrindingIOP`, `voleItHIopExtract`.
 * `Cslib.Crypto.FAEST.voleItHDoomedWith`, `voleItHGoodStepWith`, `voleItHDoomed`,
@@ -78,8 +83,7 @@ of `voleItH5Move_rom_knowledgeSoundness_bound` over `Cslib.BinaryField 4` (`|F| 
 * `Cslib.Crypto.FAEST.natDegree_voleItHBatchPoly_le`, `coeff_voleItHBatchPoly`.
 * `Cslib.Crypto.FAEST.voleItH5MoveIOPWith_complete`, `voleItH5MoveIOP_complete`,
   `voleItH5MoveGrindingIOP_complete`.
-* `Cslib.Crypto.FAEST.voleItHDoomedWith_nil`, `voleItHDoomedWith_step`,
-  `voleItH5MoveIOPWith_extract_consistent_of_doomed`,
+* `Cslib.Crypto.FAEST.voleItH5MoveIOPWith_extract_consistent_of_doomed`,
   `voleItH5MoveIOPWith_rbr_knowledgeSoundness`, `voleItH5MoveIOP_rbr_knowledgeSoundness`,
   `voleItH5MoveGrindingIOP_rbr_knowledgeSoundness`.
 * `Cslib.Crypto.FAEST.voleItH5MoveIOPWith_rbr_escape_le`, `voleItH5MoveIOP_rbr_escape_le`,
@@ -116,6 +120,12 @@ structure VoleItHStmt (F : Type) [CommSemiring F] (n t d_zk : ℕ) where
   /-- Uniform total-degree cap `deg(F_i) ≤ d_zk`. -/
   hdeg : ∀ i : Fin t, (constraints i).totalDegree ≤ d_zk
 
+/-- Computable `DecidableEq` instance for `VoleItHStmt` derived from `[DecidableEq F]`. -/
+instance instDecidableEqVoleItHStmt {F : Type} [CommSemiring F] [DecidableEq F]
+    {n t d_zk : ℕ} : DecidableEq (VoleItHStmt F n t d_zk) := fun a b =>
+  decidable_of_iff (∀ i, a.constraints i = b.constraints i)
+    ⟨fun h => by cases a; cases b; congr; exact funext h, fun h i => by rw [h]⟩
+
 /-- Witness relation for `VoleItHStmt`: all `t` constraint polynomials vanish on `w`. -/
 @[expose] def voleItHRel {F : Type} [CommSemiring F] {n t d_zk : ℕ}
     (x : VoleItHStmt F n t d_zk) (w : Fin n → F) : Prop :=
@@ -141,19 +151,38 @@ structure VoleItHReply (F Y : Type) (d_zk : ℕ) where
 abbrev VoleItHSym (F X Y : Type) (n τ d_zk : ℕ) : Type :=
   VoleItHCommit F X n τ ⊕ VoleItHReply F Y d_zk
 
-/-- Verifier public-coin challenge triple `(vhKey, χ, cDelta)`. -/
-abbrev VoleItHChal (F K_vh : Type) (t : ℕ) (C : Type) : Type := K_vh × (Fin t → F) × C
+/-- Verifier public-coin challenge record carrying the consistency-hash key `vhKey`, the
+QuickSilver linear-batching vector `chi`, and the final VOLE challenge element `delta`. -/
+@[ext]
+structure VoleItHChal (F K_vh : Type) (t : ℕ) (C : Type) where
+  /-- Consistency-hash key sampled in Move 2. -/
+  vhKey : K_vh
+  /-- QuickSilver linear-batching vector `χ` sampled in Move 2. -/
+  chi : Fin t → F
+  /-- Final VOLE challenge element sampled in Move 4. -/
+  delta : C
+  deriving DecidableEq
 
-/-- Extract the consistency-hash key from a `VoleItHChal` triple. -/
-@[expose] def chalVhKey {F K_vh C : Type} {t : ℕ} (c : VoleItHChal F K_vh t C) : K_vh := c.1
+/-- Canonical equivalence between `VoleItHChal F K_vh t C` and `K_vh × (Fin t → F) × C`. -/
+@[expose] def voleItHChalEquiv (F K_vh : Type) (t : ℕ) (C : Type) :
+    VoleItHChal F K_vh t C ≃ K_vh × (Fin t → F) × C where
+  toFun c := (c.vhKey, (c.chi, c.delta))
+  invFun
+    | (k, (χ, cd)) => ⟨k, χ, cd⟩
+  left_inv _ := rfl
+  right_inv _ := rfl
 
-/-- Extract the QuickSilver linear-batching vector `χ` from a `VoleItHChal` triple. -/
-@[expose] def chalChi {F K_vh C : Type} {t : ℕ} (c : VoleItHChal F K_vh t C) : Fin t → F :=
-  c.2.1
+/-- Canonical `Fintype` instance for `VoleItHChal`. -/
+instance instFintypeVoleItHChal {F K_vh C : Type} {t : ℕ}
+    [Fintype F] [Fintype K_vh] [Fintype C] :
+    Fintype (VoleItHChal F K_vh t C) :=
+  Fintype.ofEquiv _ (voleItHChalEquiv F K_vh t C).symm
 
-/-- Extract the final VOLE challenge element `cDelta : C` from a `VoleItHChal` triple. -/
-@[expose] def chalDelta {F K_vh C : Type} {t : ℕ} (c : VoleItHChal F K_vh t C) : C :=
-  c.2.2
+/-- `Nonempty` instance for `VoleItHChal`. -/
+instance instNonemptyVoleItHChal {F K_vh C : Type} {t : ℕ}
+    [Nonempty F] [Nonempty K_vh] [Nonempty C] :
+    Nonempty (VoleItHChal F K_vh t C) :=
+  Nonempty.map (voleItHChalEquiv F K_vh t C).symm inferInstance
 
 section Algebra
 
@@ -191,17 +220,17 @@ theorem coeff_voleItHBatchPoly {n t d_zk : ℕ} (x : VoleItHStmt F n t d_zk)
     if hj : j.val = 0 then Sum.inl { w := w, v := v0, uTrees := fun _ => u0 }
     else
       let c0 := pref ⟨0, by have := j.isLt; omega⟩
-      let P := voleItHBatchPoly x (chalChi c0) w v0
-      Sum.inr { uTilde := H_vh (chalVhKey c0) u0, qsReply := fun k => P.coeff k.val }
+      let P := voleItHBatchPoly x c0.chi w v0
+      Sum.inr { uTilde := H_vh c0.vhKey u0, qsReply := fun k => P.coeff k.val }
   queries _ _ := [(0, 0), (1, 0)]
   decide x chals answers :=
     match answers with
     | [Sum.inl com, Sum.inr rep] =>
       let c0 := chals 0
-      decide (∀ i : Fin τ, H_vh (chalVhKey c0) (com.uTrees i) = rep.uTilde) &&
-      match decode (chalDelta (chals 1)) with
+      decide (∀ i : Fin τ, H_vh c0.vhKey (com.uTrees i) = rep.uTilde) &&
+      match decode (chals 1).delta with
       | some pt =>
-        decide ((voleItHBatchPoly x (chalChi c0) com.w com.v).eval pt =
+        decide ((voleItHBatchPoly x c0.chi com.w com.v).eval pt =
           qsPolySum d_zk rep.qsReply pt)
       | none => false
     | _ => false
@@ -213,12 +242,12 @@ theorem coeff_voleItHBatchPoly {n t d_zk : ℕ} (x : VoleItHStmt F n t d_zk)
   | Sum.inl com => com.w
   | Sum.inr _ => 0
 
-/-- Completeness of `voleItH5MoveIOPWith` whenever `decode` accepts `chalDelta (chals 1)`. -/
+/-- Completeness of `voleItH5MoveIOPWith` whenever `decode` accepts `(chals 1).delta`. -/
 theorem voleItH5MoveIOPWith_complete [DecidableEq F] {X Y K_vh C : Type} [DecidableEq Y]
     {n t τ d_zk : ℕ} (H_vh : K_vh → X → Y) (decode : C → Option F) (v0 : Fin n → F) (u0 : X)
     {x : VoleItHStmt F n t d_zk} {w : Fin n → F} (hw : voleItHRel x w)
     (chals : Fin 2 → VoleItHChal F K_vh t C)
-    (hdec : ∃ pt, decode (chalDelta (chals 1)) = some pt) :
+    (hdec : ∃ pt, decode (chals 1).delta = some pt) :
     iopVerify (voleItH5MoveIOPWith (t := t) (τ := τ) (d_zk := d_zk) H_vh decode v0 u0)
       x chals (iopProverOracles
         (voleItH5MoveIOPWith (t := t) (τ := τ) (d_zk := d_zk) H_vh decode v0 u0)
@@ -228,8 +257,8 @@ theorem voleItH5MoveIOPWith_complete [DecidableEq F] {X Y K_vh C : Type} [Decida
     List.map_nil, prefixChallenges, Fin.val_zero, Fin.val_one, ↓reduceDIte, Nat.one_ne_zero,
     Bool.and_eq_true, decide_eq_true_eq, hpt]
   refine ⟨fun _ => rfl, ?_⟩
-  have hdeg := natDegree_voleItHBatchPoly_le x (chalChi (chals 0)) w v0
-  have htop : (voleItHBatchPoly x (chalChi (chals 0)) w v0).coeff d_zk = 0 := by
+  have hdeg := natDegree_voleItHBatchPoly_le x (chals 0).chi w v0
+  have htop : (voleItHBatchPoly x (chals 0).chi w v0).coeff d_zk = 0 := by
     rw [coeff_voleItHBatchPoly]
     exact Finset.sum_eq_zero fun i _ => by rw [hw i, mul_zero]
   rw [Polynomial.eval_eq_sum_range' (Nat.lt_succ_of_le hdeg), Finset.sum_range_succ, htop,
@@ -242,10 +271,10 @@ private def voleItHStep0Aux {X Y K_vh C : Type} {n t τ d_zk : ℕ} (checkTrees 
   match π₀ 0 with
   | Sum.inr _ => True
   | Sum.inl com =>
-    (∃ i j : Fin τ, H_vh (chalVhKey c₀) (com.uTrees i) ≠ H_vh (chalVhKey c₀) (com.uTrees j)) ∨
+    (∃ i j : Fin τ, H_vh c₀.vhKey (com.uTrees i) ≠ H_vh c₀.vhKey (com.uTrees j)) ∨
     ((checkTrees = true → ∀ i j : Fin τ, com.uTrees i = com.uTrees j) ∧
       (voleItHRel x com.w ∨
-        ∑ i : Fin t, chalChi c₀ i * MvPolynomial.eval com.w (x.constraints i) ≠ 0))
+        ∑ i : Fin t, c₀.chi i * MvPolynomial.eval com.w (x.constraints i) ≠ 0))
 
 private def voleItHStep1Aux {X Y K_vh C : Type} {n t τ d_zk : ℕ} (checkTrees : Bool)
     (H_vh : K_vh → X → Y) (decode : C → Option F) (x : VoleItHStmt F n t d_zk)
@@ -253,11 +282,11 @@ private def voleItHStep1Aux {X Y K_vh C : Type} {n t τ d_zk : ℕ} (checkTrees 
     (c₀ c₁ : VoleItHChal F K_vh t C) : Prop :=
   match π₀ 0, π₁ 0 with
   | Sum.inl com, Sum.inr rep =>
-    (∃ i : Fin τ, H_vh (chalVhKey c₀) (com.uTrees i) ≠ rep.uTilde) ∨
+    (∃ i : Fin τ, H_vh c₀.vhKey (com.uTrees i) ≠ rep.uTilde) ∨
     ((checkTrees = true → ∀ i j : Fin τ, com.uTrees i = com.uTrees j) ∧
       (voleItHRel x com.w ∨
-        ¬ ∃ pt, decode (chalDelta c₁) = some pt ∧
-          (voleItHBatchPoly x (chalChi c₀) com.w com.v).eval pt =
+        ¬ ∃ pt, decode c₁.delta = some pt ∧
+          (voleItHBatchPoly x c₀.chi com.w com.v).eval pt =
             qsPolySum d_zk rep.qsReply pt))
   | _, _ => True
 
@@ -341,7 +370,7 @@ private theorem extract_of_doomed_aux [DecidableEq F] {X Y K_vh C : Type} [Decid
       rcases hdom with ⟨i, hi⟩ | ⟨hcons, hrel | hbad⟩
       · exact absurd (hvh i) hi
       · exact ⟨com, rfl, hcons, hrel⟩
-      · cases hdec : decode (chalDelta (chals 1)) with
+      · cases hdec : decode (chals 1).delta with
         | none => simp only [hdec, Bool.false_eq_true] at hqs
         | some pt =>
           simp only [hdec, decide_eq_true_eq] at hqs
@@ -464,13 +493,13 @@ samples a raw `λ`-bit final challenge and rejects unless `grindingAccepted pCha
   voleItHGoodStepWith H_vh (grindingDecode pChal ι) x pref π c
 
 /-- Completeness of `voleItH5MoveGrindingIOP` conditioned on `grindingAccepted` holding on
-`chalDelta (chals 1)`. -/
+`(chals 1).delta`. -/
 theorem voleItH5MoveGrindingIOP_complete [DecidableEq F] {X Y K_vh : Type} [DecidableEq Y]
     {n t τ d_zk : ℕ} (pChal : ChallengeParams) (H_vh : K_vh → X → Y)
     (ι : BitString pChal.nonGrindingBits ↪ F) (v0 : Fin n → F) (u0 : X)
     {x : VoleItHStmt F n t d_zk} {w : Fin n → F} (hw : voleItHRel x w)
     (chals : Fin 2 → VoleItHChal F K_vh t (BitString pChal.securityBits))
-    (hgrind : grindingAccepted pChal (chalDelta (chals 1)) = true) :
+    (hgrind : grindingAccepted pChal (chals 1).delta = true) :
     iopVerify (voleItH5MoveGrindingIOP (t := t) (τ := τ) (d_zk := d_zk) pChal H_vh ι v0 u0)
       x chals (iopProverOracles
         (voleItH5MoveGrindingIOP (t := t) (τ := τ) (d_zk := d_zk) pChal H_vh ι v0 u0)
@@ -500,11 +529,11 @@ private theorem toOuterMeasure_batch_eq_zero_le
     {K_vh C : Type} [Fintype K_vh] [Nonempty K_vh] [Fintype C] [Nonempty C]
     {n t d_zk : ℕ} (x : VoleItHStmt F n t d_zk) {w : Fin n → F} (hrel : ¬ voleItHRel x w) :
     (PMF.uniformOfFintype (VoleItHChal F K_vh t C)).toOuterMeasure
-        {c | ∑ i : Fin t, chalChi c i * MvPolynomial.eval w (x.constraints i) = 0} ≤
+        {c | ∑ i : Fin t, c.chi i * MvPolynomial.eval w (x.constraints i) = 0} ≤
       (Fintype.card F : ℝ≥0∞)⁻¹ := by
   obtain ⟨i₀, hi₀⟩ := not_forall.mp hrel
   let e : VoleItHChal F K_vh t C ≃ (Fin t → F) × (K_vh × C) :=
-    ⟨fun ⟨k, χ, cd⟩ => (χ, (k, cd)), fun ⟨χ, (k, cd)⟩ => (k, χ, cd),
+    ⟨fun ⟨k, χ, cd⟩ => (χ, (k, cd)), fun ⟨χ, (k, cd)⟩ => ⟨k, χ, cd⟩,
       fun _ => rfl, fun _ => rfl⟩
   refine (le_of_eq (PMF.toOuterMeasure_uniformOfFintype_fst e
     (fun χ => ∑ i : Fin t, χ i * MvPolynomial.eval w (x.constraints i) = 0))).trans ?_
@@ -535,12 +564,12 @@ private theorem step0_escape_true_le
         exact hc.2 ⟨fun _ => hcons, Or.inr hnz⟩
     · obtain ⟨i₀, j₀, hne⟩ := by simpa only [not_forall] using hcons
       have hsub : {c : VoleItHChal F K_vh t C | ¬ voleItHStep0Aux true H_vh x π c} ⊆
-          {c | H_vh c.1 (com.uTrees i₀) = H_vh c.1 (com.uTrees j₀)} := fun c hc => by
+          {c | H_vh c.vhKey (com.uTrees i₀) = H_vh c.vhKey (com.uTrees j₀)} := fun c hc => by
         simp only [Set.mem_ofPred_eq, voleItHStep0Aux, h0, not_or, not_exists, not_not] at hc
         exact hc.1 i₀ j₀
       refine (MeasureTheory.measure_mono hsub).trans ?_
       refine (le_of_eq (PMF.toOuterMeasure_uniformOfFintype_fst
-        (Equiv.refl (K_vh × (Fin t → F) × C))
+        (voleItHChalEquiv F K_vh t C)
         (fun k => H_vh k (com.uTrees i₀) = H_vh k (com.uTrees j₀)))).trans ?_
       exact (hU _ _ hne).trans (le_max_left _ _)
 
@@ -581,8 +610,8 @@ private theorem step1_escape_aux_le
     | inr rep =>
       simp only [voleItHStep0Aux, h0] at hdom
       rcases hdom with ⟨i₀, j₀, hvhNe⟩ | ⟨hcons, hrel | hnz⟩
-      · have hrepNe : ∃ i : Fin τ, H_vh (chalVhKey c₀) (com.uTrees i) ≠ rep.uTilde := by
-          by_cases hi : H_vh (chalVhKey c₀) (com.uTrees i₀) = rep.uTilde
+      · have hrepNe : ∃ i : Fin τ, H_vh c₀.vhKey (com.uTrees i) ≠ rep.uTilde := by
+          by_cases hi : H_vh c₀.vhKey (com.uTrees i₀) = rep.uTilde
           · exact ⟨j₀, fun hj => hvhNe (hi.trans hj.symm)⟩
           · exact ⟨i₀, hi⟩
         simp [voleItHStep1Aux, h0, h1, hrepNe]
@@ -592,11 +621,12 @@ private theorem step1_escape_aux_le
             simp only [voleItHStep1Aux, h0, h1]; exact Or.inr ⟨hcons, Or.inl hrel⟩)
         simp [hempty]
       · let e : VoleItHChal F K_vh t C ≃ C × (K_vh × (Fin t → F)) :=
-          (Equiv.prodAssoc _ _ _).symm.trans (Equiv.prodComm _ _)
+          ⟨fun ⟨k, χ, cd⟩ => (cd, (k, χ)), fun ⟨cd, (k, χ)⟩ => ⟨k, χ, cd⟩,
+            fun _ => rfl, fun _ => rfl⟩
         have hsub : {c : VoleItHChal F K_vh t C |
               ¬ voleItHStep1Aux checkTrees H_vh decode x π₀ π c₀ c} ⊆
             {c | ∃ pt, decode (e c).1 = some pt ∧
-              (voleItHBatchPoly x (chalChi c₀) com.w com.v).eval pt =
+              (voleItHBatchPoly x c₀.chi com.w com.v).eval pt =
                 qsPolySum d_zk rep.qsReply pt} := fun c hc => by
           simp only [Set.mem_ofPred_eq, voleItHStep1Aux, h0, h1, not_or] at hc
           by_contra hno
@@ -604,7 +634,7 @@ private theorem step1_escape_aux_le
         refine (MeasureTheory.measure_mono hsub).trans ?_
         refine (le_of_eq (PMF.toOuterMeasure_uniformOfFintype_fst e (fun cd =>
           ∃ pt, decode cd = some pt ∧
-            (voleItHBatchPoly x (chalChi c₀) com.w com.v).eval pt =
+            (voleItHBatchPoly x c₀.chi com.w com.v).eval pt =
               qsPolySum d_zk rep.qsReply pt))).trans ?_
         exact hqs (natDegree_voleItHBatchPoly_le x _ _ _)
           (by rwa [coeff_voleItHBatchPoly]) rep.qsReply
@@ -724,7 +754,7 @@ the `uTrees`-consistent RBR bound). -/
 theorem voleItH5MoveWith_rom_knowledgeSoundness_bound [DecidableEq F]
     {X Y K_vh C : Type} [DecidableEq Y] [DecidableEq K_vh] [DecidableEq C]
     [Fintype K_vh] [Nonempty K_vh] [Fintype C] [Nonempty C]
-    {n t τ d_zk : ℕ} [DecidableEq (VoleItHStmt F n t d_zk)]
+    {n t τ d_zk : ℕ}
     (H_vh : K_vh → X → Y) (decode : C → Option F) {ε_qs : ℝ≥0∞}
     (hqs : ∀ {P : Polynomial F}, P.natDegree ≤ d_zk → P.coeff d_zk ≠ 0 → ∀ a : Fin d_zk → F,
       (PMF.uniformOfFintype C).toOuterMeasure
@@ -762,7 +792,7 @@ theorem voleItH5MoveWith_rom_knowledgeSoundness_bound [DecidableEq F]
 theorem voleItH5Move_rom_knowledgeSoundness_bound [DecidableEq F]
     {X Y K_vh C : Type} [DecidableEq Y] [DecidableEq K_vh] [DecidableEq C]
     [Fintype K_vh] [Nonempty K_vh] [Fintype C] [Nonempty C]
-    {n t τ d_zk : ℕ} [DecidableEq (VoleItHStmt F n t d_zk)]
+    {n t τ d_zk : ℕ}
     (H_vh : K_vh → X → Y) (ι : C ↪ F)
     (v0 : Fin n → F) (u0 : X) {encSym : VoleItHSym F X Y n τ d_zk → List Bool}
     {decSym : List Bool → VoleItHSym F X Y n τ d_zk} (hdec : Function.LeftInverse decSym encSym)
@@ -789,7 +819,7 @@ theorem voleItH5Move_rom_knowledgeSoundness_bound [DecidableEq F]
 `voleItH5MoveGrindingIOP` (`ε_rbr = max |F|⁻¹ (d_zk / 2 ^ λ)`). -/
 theorem voleItH5MoveGrinding_rom_knowledgeSoundness_bound [DecidableEq F]
     {X Y K_vh : Type} [DecidableEq Y] [DecidableEq K_vh] [Fintype K_vh] [Nonempty K_vh]
-    {n t τ d_zk : ℕ} [DecidableEq (VoleItHStmt F n t d_zk)] (pChal : ChallengeParams)
+    {n t τ d_zk : ℕ} (pChal : ChallengeParams)
     (H_vh : K_vh → X → Y) (ι : BitString pChal.nonGrindingBits ↪ F)
     (v0 : Fin n → F) (u0 : X) {encSym : VoleItHSym F X Y n τ d_zk → List Bool}
     {decSym : List Bool → VoleItHSym F X Y n τ d_zk} (hdec : Function.LeftInverse decSym encSym)
@@ -825,12 +855,6 @@ private abbrev BF4 : Type := BinaryField 4
 private theorem bf4_card : Fintype.card BF4 = 16 := by
   rw [BinaryField.card (by decide : (4 : ℕ) ≠ 0)]
   norm_num
-
-@[instance_reducible]
-private noncomputable def instDecidableEqBf4Stmt : DecidableEq (VoleItHStmt BF4 1 1 1) :=
-  Classical.decEq _
-
-attribute [local instance] instDecidableEqBf4Stmt
 
 private noncomputable def bf4Bits : BF4 ≃+ BitString 4 :=
   BinaryField.equivBits (by decide)
@@ -964,7 +988,7 @@ private theorem merkleVerifyProg_zero_mem_support (e r : List Bool)
   exact ⟨(r, bf4Tr2), hr, by simp⟩
 
 private theorem bf4FakeVerify_mem_support :
-    let c0 : VoleItHChal BF4 Unit 1 BF4 := ((), 0, 0)
+    let c0 : VoleItHChal BF4 Unit 1 BF4 := ⟨(), 0, 0⟩
     (true, (bf4Tr2, [((bf4Stmt, [bf4R0, bf4R1], [c0]), c0), ((bf4Stmt, [bf4R0], []), c0)])) ∈
       ((OracleComp.interpret (bcsMemoize 16)
         (bcsVerifyROM bf4IOP bf4EncSym bf4Stmt bf4FakePrf)).run (bf4Tr2, [])).support := by
@@ -974,7 +998,7 @@ private theorem bf4FakeVerify_mem_support :
   have hlk1 : bf4Tr2.lookup bf4Enc1 = some bf4R1 := by simp [bf4Tr2]
   have hdec_ok : bf4IOP.decide bf4Stmt ![c0, c0]
       [Sum.inl bf4FakeCom, Sum.inr bf4FakeRep] = true := by
-    simp [bf4IOP, voleItH5MoveIOP, voleItH5MoveIOPWith, chalChi, chalDelta, c0,
+    simp [bf4IOP, voleItH5MoveIOP, voleItH5MoveIOPWith, c0,
       qsPolySum, bf4FakeRep, voleItHBatchPoly]
   have hop_mem : (true, bf4Tr2) ∈
       ((OracleComp.interpret (Cslib.memoize (fun _ => BitString.uniformList 16))
@@ -1045,7 +1069,8 @@ private example :
     exact ⟨(true, (bf4Tr2, _)), ⟨((bf4Stmt, bf4FakePrf), (bf4Tr2, [])), bf4FakeProver_mem_support,
       (true, (bf4Tr2, _)), bf4FakeVerify_mem_support, Prod.ext (by simp [hex, hnot]) rfl⟩, rfl⟩
   · have hchal : Fintype.card (VoleItHChal BF4 Unit 1 BF4) = 256 := by
-      simp [VoleItHChal, bf4_card]
+      rw [Fintype.card_congr (voleItHChalEquiv BF4 Unit 1 BF4)]
+      simp [bf4_card]
     have hnn : (2 : NNReal) * (16⁻¹ + 2 * 256⁻¹) + 4 * (16 * (2 ^ 16)⁻¹) < 1 := by
       norm_num
     simp only [bf4_card, hchal, Nat.zero_add, Nat.reduceAdd, Nat.reduceMul, Nat.cast_ofNat,
@@ -1087,19 +1112,19 @@ private example :
       (Function.Embedding.refl BF4) bf4Stmt [] π (voleItHDoomedWith_nil _ _ _)⟩
   have hset : {c : VoleItHChal BF4 Bool 1 BF4 |
         ¬ voleItHGoodStep H (Function.Embedding.refl BF4) bf4Stmt [] π c} =
-      {c | c.1 = false} := by
+      {c | c.vhKey = false} := by
     ext ⟨k, χ, cd⟩
     cases k
     · simp [voleItHGoodStep, voleItHGoodStepWith, voleItHGoodStepAux, voleItHStep0Aux,
-        π, H, chalVhKey]
+        π, H]
     · simp only [Set.mem_ofPred_eq, voleItHGoodStep, voleItHGoodStepWith, voleItHGoodStepAux,
-        voleItHStep0Aux, π, H, chalVhKey, Bool.true_and, Bool.true_eq_false,
+        voleItHStep0Aux, π, H, Bool.true_and, Bool.true_eq_false,
         iff_false, not_not]
       exact Or.inl ⟨0, 1, by decide⟩
   dsimp only [lhs]
   rw [hset]
   exact (PMF.toOuterMeasure_uniformOfFintype_fst
-    (Equiv.refl (Bool × (Fin 1 → BF4) × BF4)) (fun k => k = false)).trans hfalse_prob
+    (voleItHChalEquiv BF4 Bool 1 BF4) (fun k => k = false)).trans hfalse_prob
 
 end NonVacuity
 
