@@ -72,8 +72,7 @@ in an unknown variable order, over any field of characteristic zero
 * `Cslib.Circuits.Arithmetic.isHittingSet_genROABPHittingSet`,
   `Cslib.Circuits.Arithmetic.exists_mem_genROABPHittingSet_eval_ne_zero`: hitting-set correctness
   for unknown-order ROABPs over any `[Field F] [CharZero F]`.
-* `Cslib.Circuits.Arithmetic.exists_computableInO_genROABPHittingSet`,
-  `Cslib.Circuits.Arithmetic.exists_computableInBigO_genROABPHittingSet`: native multi-tape
+* `Cslib.Circuits.Arithmetic.exists_computableInO_genROABPHittingSet`: native multi-tape
   quasipolynomial time, workspace, and encoded-output bounds on unary `(n, w, δ)`.
 
 ## References
@@ -100,42 +99,35 @@ abbrev encNatPointList : List (List ℕ) ↪ List Bool :=
   encList (encList encNat)
 
 /-- Lower bound `2 n² w⁸ + δ + 1` for the prime selected in the ROABP hitting set. -/
-@[expose]
-def roabpPrimeBound (n w δ : ℕ) : ℕ :=
+private def roabpPrimeBound (n w δ : ℕ) : ℕ :=
   2 * n * (w ^ 2) ^ 4 * n + δ + 1
 
-/-- Computable trial-division search finding the least prime `≥ roabpPrimeBound n w δ` within
-the Bertrand window `[roabpPrimeBound n w δ, 2 * roabpPrimeBound n w δ]`. -/
-@[expose]
+/-- Computable trial-division search finding the least prime `≥ 2 n² w⁸ + δ + 1` within the
+Bertrand window `[2 n² w⁸ + δ + 1, 2 (2 n² w⁸ + δ + 1)]`. -/
 def computeROABPPrime (n w δ : ℕ) : ℕ :=
   let b := roabpPrimeBound n w δ
   ((List.range (2 * b + 1)).find? fun q => decide (b ≤ q) && decide q.Prime).getD 0
 
 /-- One extension round for parameter lists over `0, …, p - 1`: keep the empty list and prepend
 every `x < p` to every list in `acc`. -/
-@[expose]
-def levelListsStep (p : ℕ) (acc : List (List ℕ)) : List (List ℕ) :=
+private def levelListsStep (p : ℕ) (acc : List (List ℕ)) : List (List ℕ) :=
   [] :: (List.range p).flatMap fun x => acc.map (x :: ·)
 
 /-- Computable enumeration of all parameter lists of length at most `L` with entries below `p`. -/
-@[expose]
 def levelListsList (p L : ℕ) : List (List ℕ) :=
   (levelListsStep p)^[L] [[]]
 
 /-- Computable evaluation of `levelWeight p B a i` by folding `x ^ (i + 1) % p` (or `1` at
 `p = 0`) over `a.reverse`. -/
-@[expose]
 def evalLevelWeight (p B : ℕ) (a : List ℕ) (i : ℕ) : ℕ :=
   a.reverse.foldl (fun acc x => B * acc + if p = 0 then 1 else x ^ (i + 1) % p) 1
 
 /-- A single `n`-coordinate hitting-set point `(τ ^ evalLevelWeight p B a i)_{i < n}`. -/
-@[expose]
 def genROABPPoint (n p B : ℕ) (a : List ℕ) (τ : ℕ) : List ℕ :=
   (List.range n).map fun i => τ ^ evalLevelWeight p B a i
 
 /-- Computable quasipolynomial hitting-set generator for width-`w` unknown-order ROABPs in `n`
 variables with layer degrees at most `δ`. -/
-@[expose]
 def genROABPHittingSet (n w δ : ℕ) : List (List ℕ) :=
   let p := computeROABPPrime n w δ
   let B := n * δ * p + 1
@@ -221,7 +213,7 @@ private theorem length_levelListsStep (p : ℕ) (acc : List (List ℕ)) :
   simp [levelListsStep, List.length_flatMap, List.sum_replicate, Nat.add_comm]
 
 /-- `levelListsList p L` has at most `(L + 1) * max 1 p ^ L` entries. -/
-theorem length_levelListsList_le_max (p L : ℕ) :
+private theorem length_levelListsList_le_max (p L : ℕ) :
     (levelListsList p L).length ≤ (L + 1) * max 1 p ^ L := by
   induction L with
   | zero => simp [levelListsList]
@@ -840,16 +832,6 @@ theorem exists_computableInO_genROABPHittingSet :
       _ ≤ (C₀ + 1) * (Q ^ (21 * D * L1) + 1) :=
           Nat.mul_le_mul (Nat.le_succ C₀) (Nat.le_succ _)
 
-/-- Uncharged `ComputableInBigO` form of `exists_computableInO_genROABPHittingSet`. -/
-theorem exists_computableInBigO_genROABPHittingSet :
-    ∃ C : ℕ, ComputableInBigO
-      (fun q : ℕ × ℕ × ℕ => let (n, w, δ) := q; genROABPHittingSet n w δ)
-      encROABPParams encNatPointList
-      (fun q => let (n, w, δ) := q; (n + w + δ + 2) ^ (C * (Nat.clog 2 n + 1)))
-      (fun q => let (n, w, δ) := q; (n + w + δ + 2) ^ (C * (Nat.clog 2 n + 1))) :=
-  let ⟨C, h⟩ := exists_computableInO_genROABPHittingSet
-  ⟨C, h.computableInBigO⟩
-
 /-- On positive parameters `1 ≤ n`, `1 ≤ w`, `1 ≤ δ`, the additive quasipolynomial bound
 `(n + w + δ + 2) ^ (C * (Nat.clog 2 n + 1))` is bounded by the multiplicative form
 `(n * w * δ + 2) ^ (2 * C * (Nat.clog 2 n + 1))`. -/
@@ -885,7 +867,8 @@ theorem additive_quasipoly_le_mul {n w δ C : ℕ} (hn : 1 ≤ n) (hw : 1 ≤ w)
 -- Boundary check (`n = 0`): for zero variables, `Nat.clog 2 0 = 0`, `T = 1`, and the generator
 -- emits the single empty point `[[]]`.
 private example (w δ : ℕ) : genROABPHittingSet 0 w δ = [[]] := by
-  simp [genROABPHittingSet, levelListsList, genROABPPoint]
+  dsimp only [genROABPHittingSet, levelListsList, genROABPPoint]
+  simp
 
 -- Non-vacuity check (`n = 1, w = 1, δ = 1` over `ℚ`): `genROABPHittingSet 1 1 1` hits the
 -- nonzero width-1 degree-1 ROABP polynomial `X 0 - 1` (showing that the generated set contains
