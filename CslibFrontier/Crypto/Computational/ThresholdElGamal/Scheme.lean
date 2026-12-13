@@ -7,19 +7,13 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Interpolation
-public import CslibFrontier.Crypto.Computational.ElGamal.Decodable
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ThresholdElGamal
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Repeat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Word-Level Threshold ElGamal Scheme, Efficiency Certificates, and Algebraic Bridges
@@ -94,25 +88,8 @@ enc_structure encThresholdParams : ThresholdParams where
 with evaluation points `1, ..., params.numParties`. -/
 @[expose] def ThresholdParams.shamirParams (F : PrimeOrderGroupFamily) (d : F.Desc)
     (params : ThresholdParams) (h : params.Valid F d) :
-    Shamir.Params (ZMod (F.order d)) (Fin params.numParties) where
-  threshold := params.threshold - 1
-  threshold_lt_card := by
-    rw [Fintype.card_fin]
-    have := h.1
-    have := h.2.1
-    omega
-  point i := (i.val + 1 : ℕ)
-  point_injective i j hij := by
-    have hi : i.val + 1 < F.order d := lt_of_le_of_lt i.isLt h.2.2
-    have hj : j.val + 1 < F.order d := lt_of_le_of_lt j.isLt h.2.2
-    have hval := congrArg ZMod.val hij
-    rw [ZMod.val_natCast, ZMod.val_natCast, Nat.mod_eq_of_lt hi, Nat.mod_eq_of_lt hj] at hval
-    exact Fin.ext (by omega)
-  point_nonzero i hz := by
-    have hi : i.val + 1 < F.order d := lt_of_le_of_lt i.isLt h.2.2
-    have hval := congrArg ZMod.val hz
-    rw [ZMod.val_natCast, Nat.mod_eq_of_lt hi, ZMod.val_zero] at hval
-    omega
+    Shamir.Params (ZMod (F.order d)) (Fin params.numParties) :=
+  Shamir.zmodShamirParams (Nat.lt_of_lt_of_le (Nat.sub_lt h.1 Nat.one_pos) h.2.1) h.2.2
 
 /-- A single party's secret share `(party, secretShare)` where `party` is its `1`-based evaluation
 point `i + 1`. -/
@@ -221,7 +198,7 @@ theorem evalPolyMod_cast_eq_share (F : PrimeOrderGroupFamily) (d : F.Desc)
     (evalPolyMod (F.order d) (sk :: rList) (i.val + 1) : ZMod (F.order d)) =
       Shamir.share (params.shamirParams F d h)
         (fun j => (rList[j.val]'(by
-          dsimp only [ThresholdParams.shamirParams] at j
+          dsimp only [ThresholdParams.shamirParams, Shamir.zmodShamirParams] at j
           exact lt_of_lt_of_eq j.isLt hr.symm) : ZMod (F.order d))) (sk : ZMod (F.order d)) i := by
   have h1 : (evalPolyMod (F.order d) (sk :: rList) (i.val + 1) : ZMod (F.order d)) =
       (sk : ZMod (F.order d)) + ((i.val + 1 : ℕ) : ZMod (F.order d)) *
@@ -231,52 +208,33 @@ theorem evalPolyMod_cast_eq_share (F : PrimeOrderGroupFamily) (d : F.Desc)
     rw [foldl_horner_cast, ← List.foldr_reverse]
     simp only [Nat.cast_zero, List.reverse_reverse, List.foldr_cons]
   rw [h1, foldr_horner_eq_sum, Shamir.share, Shamir.Polynomial.sharingPolynomial_eval]
-  dsimp only [ThresholdParams.shamirParams]
+  dsimp only [ThresholdParams.shamirParams, Shamir.zmodShamirParams]
   congr 2
   rw [Shamir.Polynomial.eval_tailPolynomial]
   refine Fintype.sum_equiv (Fin.castOrderIso hr).toEquiv _ _ fun k => ?_
   rfl
 
 /-- `evalPolyMod (F.order d) coeffs x` is computable in polynomial time. -/
+@[fun_prop]
 theorem computableInPolyTime_evalPolyMod (F : PrimeOrderGroupFamily) {α : Type}
     {enc : α ↪ List Bool} {d : α → F.Desc} {coeffs : α → List ℕ} {x : α → ℕ}
     (hd : ComputableInPolyTime d enc F.encDesc)
     (hc : ComputableInPolyTime coeffs enc (encList encNat))
     (hx : ComputableInPolyTime x enc encNat) :
     ComputableInPolyTime (fun a => evalPolyMod (F.order (d a)) (coeffs a) (x a)) enc encNat := by
-  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat :=
-    F.computableInPolyTime_order_comp hd
-  have hrev : ComputableInPolyTime (fun a => (coeffs a).reverse) enc (encList encNat) :=
-    ComputableInPolyTime.listReverseWithInput hc
-  have hordStep : ComputableInPolyTime
-      (fun p : ((F.Desc × ℕ) × ℕ) × ℕ => F.order p.1.1.1)
-      (encProd (encProd (encProd F.encDesc encNat) encNat) encNat) encNat :=
-    F.computableInPolyTime_order_comp (by fun_prop)
-  have hxStep : ComputableInPolyTime (fun p : ((F.Desc × ℕ) × ℕ) × ℕ => p.1.1.2)
-      (encProd (encProd (encProd F.encDesc encNat) encNat) encNat) encNat := by fun_prop
-  have haccStep : ComputableInPolyTime (fun p : ((F.Desc × ℕ) × ℕ) × ℕ => p.1.2)
-      (encProd (encProd (encProd F.encDesc encNat) encNat) encNat) encNat := by fun_prop
-  have hcStep : ComputableInPolyTime (fun p : ((F.Desc × ℕ) × ℕ) × ℕ => p.2)
-      (encProd (encProd (encProd F.encDesc encNat) encNat) encNat) encNat := by fun_prop
-  have hstep : ComputableInPolyTime
-      (fun p : ((F.Desc × ℕ) × ℕ) × ℕ => (p.2 + p.1.1.2 * p.1.2) % F.order p.1.1.1)
-      (encProd (encProd (encProd F.encDesc encNat) encNat) encNat) encNat :=
-    ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.binary_add' hcStep (ComputableInPolyTime.binary_mul' hxStep haccStep))
-      hordStep
-  have hfold := ComputableInPolyTime.foldlWith_of_bounded_growth
+  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat := by realize_ppt
+  unfold evalPolyMod
+  refine ComputableInPolyTime.foldlWith_of_bounded_growth
     (encA := encNat) (encL := encList encNat) (encB := encNat)
     (encP := encProd F.encDesc encNat)
     (par := fun a => (d a, x a)) (list := fun a => (coeffs a).reverse) (init := fun _ => 0)
     (step := fun p acc c => (c + p.2 * acc) % F.order p.1)
-    (hd.prod hx) hrev (.const 0) hstep
-    (growth := fun a => (encNat (F.order (d a))).length)
-    hq.polyBounded_length
-    (fun a acc c _ => by
-      have hlt := Nat.mod_lt (c + x a * acc) (F.prime_order (d a)).pos
-      simp only [encNat_apply, Nat.size_eq_bits_len]
-      exact (Nat.size_le_size hlt.le).trans (Nat.le_add_left _ _))
-  exact hfold.of_enc_eq fun _ => rfl
+    (by realize_ppt) (by realize_ppt) (.const 0) (by realize_ppt)
+    (growth := fun a => (encNat (F.order (d a))).length) hq.polyBounded_length ?_
+  intro a acc c _
+  have hlt := Nat.mod_lt (c + x a * acc) (F.prime_order (d a)).pos
+  simp only [encNat_apply, Nat.size_eq_bits_len]
+  exact (Nat.size_le_size hlt.le).trans (Nat.le_add_left _ _)
 
 /-- Deal a full `(t, n)` threshold key bundle from coefficient list `coeffs = [sk, a_1, ...]`. -/
 @[expose] def dealKeySharesWord (F : PrimeOrderGroupFamily) (d : F.Desc)
@@ -288,6 +246,7 @@ theorem computableInPolyTime_evalPolyMod (F : PrimeOrderGroupFamily) {α : Type}
   ⟨⟨d, params, jointKey, verifyKeys⟩, shares⟩
 
 /-- `dealKeySharesWord` is computable in polynomial time. -/
+@[fun_prop]
 theorem computableInPolyTime_dealKeySharesWord (F : PrimeOrderGroupFamily) {α : Type}
     {enc : α ↪ List Bool} {d : α → F.Desc} {params : α → ThresholdParams}
     {coeffs : α → List ℕ}
@@ -296,47 +255,8 @@ theorem computableInPolyTime_dealKeySharesWord (F : PrimeOrderGroupFamily) {α :
     (hc : ComputableInPolyTime coeffs enc (encList encNat)) :
     ComputableInPolyTime (fun a => dealKeySharesWord F (d a) (params a) (coeffs a)) enc
       (encKeyBundle F.Desc F.encDesc) := by
-  have hn : ComputableInPolyTime (fun a => (params a).numParties) enc encUnary := by fun_prop
-  have hrange : ComputableInPolyTime (fun a => List.range (params a).numParties) enc
-      (encList encUnary) := ComputableInPolyTime.range.comp hn
-  have hparties : ComputableInPolyTime (fun a => (List.range (params a).numParties).map (· + 1))
-      enc (encList encNat) :=
-    ComputableInPolyTime.mapWith (encP := encUnit) (encA := encUnary) (encB := encNat)
-      (ComputableInPolyTime.unary_to_binary.comp
-        (ComputableInPolyTime.unary_add' (ComputableInPolyTime.snd encUnit encUnary) (.const 1)))
-      (.const ()) hrange
-  have hshares : ComputableInPolyTime
-      (fun a => ((List.range (params a).numParties).map (· + 1)).map
-        fun p => (⟨p, evalPolyMod (F.order (d a)) (coeffs a) p⟩ : PartyShare))
-      enc (encList encPartyShare) := by
-    have hpar : ComputableInPolyTime (fun a => (d a, coeffs a)) enc
-        (encProd F.encDesc (encList encNat)) := hd.prod hc
-    have hevalStep : ComputableInPolyTime
-        (fun q : (F.Desc × List ℕ) × ℕ => evalPolyMod (F.order q.1.1) q.1.2 q.2)
-        (encProd (encProd F.encDesc (encList encNat)) encNat) encNat :=
-      computableInPolyTime_evalPolyMod F (by fun_prop) (by fun_prop) (by fun_prop)
-    have hstep : ComputableInPolyTime
-        (fun q : (F.Desc × List ℕ) × ℕ =>
-          (⟨q.2, evalPolyMod (F.order q.1.1) q.1.2 q.2⟩ : PartyShare))
-        (encProd (encProd F.encDesc (encList encNat)) encNat) encPartyShare :=
-      ComputableInPolyTime.of_enc_eq ((ComputableInPolyTime.snd _ _).prod hevalStep) fun _ => rfl
-    exact ComputableInPolyTime.mapWith hstep hpar hparties
-  have hhead : ComputableInPolyTime (fun a => (coeffs a).headD 0) enc encNat :=
-    ComputableInPolyTime.listHeadDWithInput hc (.const 0)
-  have hjoint : ComputableInPolyTime
-      (fun a => F.encodeElGamalPublicKey (d a, (coeffs a).headD 0)) enc encBits :=
-    F.computableInPolyTime_encodeElGamalPublicKey.comp (hd.prod hhead)
-  have hvkStep : ComputableInPolyTime
-      (fun q : F.Desc × PartyShare => F.encodeElGamalPublicKey (q.1, q.2.secretShare))
-      (encProd F.encDesc encPartyShare) encBits :=
-    F.computableInPolyTime_encodeElGamalPublicKey.comp
-      ((by fun_prop : ComputableInPolyTime Prod.fst _ _).prod (by fun_prop))
-  have hvks := ComputableInPolyTime.mapWith hvkStep hd hshares
-  have hpk : ComputableInPolyTime
-      (fun a => (dealKeySharesWord F (d a) (params a) (coeffs a)).publicKey)
-      enc (encPublicKey F.Desc F.encDesc) :=
-    ComputableInPolyTime.of_enc_eq (hd.prod (hp.prod (hjoint.prod hvks))) fun _ => rfl
-  exact ComputableInPolyTime.of_enc_eq (hpk.prod hshares) fun _ => rfl
+  have _ := F.computableInPolyTime_encodeElGamalPublicKey
+  realize_ppt [dealKeySharesWord]
 
 /-- Probabilistic `(t, n)` threshold key generation using `F.sampleExp`. -/
 @[expose] noncomputable def thresholdKeyGenWord (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
@@ -345,19 +265,12 @@ theorem computableInPolyTime_dealKeySharesWord (F : PrimeOrderGroupFamily) {α :
   pure (dealKeySharesWord F (d n) (params n) coeffs)
 
 /-- `thresholdKeyGenWord` is uniform strict PPT whenever `d` and `params` are polynomial-time. -/
+@[fun_prop]
 theorem isPPTOn_thresholdKeyGenWord (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
     {params : ℕ → ThresholdParams} (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hp : ComputableInPolyTime params encUnary encThresholdParams) :
     IsPPTOn encUnary (encKeyBundle F.Desc F.encDesc) (thresholdKeyGenWord F d params) := by
-  have ht : ComputableInPolyTime (fun n => (params n).threshold) encUnary encUnary := by fun_prop
-  have hrep : IsPPTOn encUnary (encList encNat)
-      (fun n => OracleComp.replicate (params n).threshold (F.sampleExp n (d n))) :=
-    (F.isPPTOn_sampleExp .id' hd).replicate ht
-  have hdeal := computableInPolyTime_dealKeySharesWord F
-    (hd.comp (ComputableInPolyTime.fst encUnary (encList encNat)))
-    (hp.comp (ComputableInPolyTime.fst encUnary (encList encNat)))
-    (ComputableInPolyTime.snd encUnary (encList encNat))
-  exact hrep.bind_with hdeal.isPPTOn
+  realize_ppt [thresholdKeyGenWord]
 
 /-! ## Homomorphism, partial decryption, and threshold decryption -/
 
@@ -375,17 +288,15 @@ theorem addCiphertextWord_encode (F : PrimeOrderGroupFamily) (d : F.Desc)
   simp only [addCiphertextWord, F.add_encode]
 
 /-- `addCiphertextWord` is computable in polynomial time. -/
+@[fun_prop]
 theorem computableInPolyTime_addCiphertextWord (F : PrimeOrderGroupFamily) {α : Type}
     {enc : α ↪ List Bool} {d : α → F.Desc} {ct₁ ct₂ : α → Ciphertext}
     (hd : ComputableInPolyTime d enc F.encDesc)
     (h1 : ComputableInPolyTime ct₁ enc encCiphertext)
     (h2 : ComputableInPolyTime ct₂ enc encCiphertext) :
     ComputableInPolyTime (fun a => addCiphertextWord F (d a) (ct₁ a) (ct₂ a)) enc
-      encCiphertext :=
-  ComputableInPolyTime.of_enc_eq
-    ((F.computableInPolyTime_add_comp hd (by fun_prop) (by fun_prop)).prod
-      (F.computableInPolyTime_add_comp hd (by fun_prop) (by fun_prop)))
-    fun _ => rfl
+      encCiphertext := by
+  realize_ppt [addCiphertextWord]
 
 /-- Party `sh.party`'s word-level partial decryption `sh.secretShare • ct.ephemeral`. -/
 @[expose] def partialDecryptWord (F : PrimeOrderGroupFamily) (d : F.Desc) (sh : PartyShare)
@@ -400,17 +311,15 @@ theorem partialDecryptWord_encode (F : PrimeOrderGroupFamily) (d : F.Desc) (sh :
   simp only [partialDecryptWord, partialDecrypt, F.smul_encode]
 
 /-- `partialDecryptWord` is computable in polynomial time. -/
+@[fun_prop]
 theorem computableInPolyTime_partialDecryptWord (F : PrimeOrderGroupFamily) {α : Type}
     {enc : α ↪ List Bool} {d : α → F.Desc} {sh : α → PartyShare} {ct : α → Ciphertext}
     (hd : ComputableInPolyTime d enc F.encDesc)
     (hsh : ComputableInPolyTime sh enc encPartyShare)
     (hct : ComputableInPolyTime ct enc encCiphertext) :
     ComputableInPolyTime (fun a => partialDecryptWord F (d a) (sh a) (ct a)) enc
-      encDecryptionShare :=
-  ComputableInPolyTime.of_enc_eq
-    ((by fun_prop : ComputableInPolyTime (fun a => (sh a).party) enc encNat).prod
-      (F.computableInPolyTime_smul_comp hd (by fun_prop) (by fun_prop)))
-    fun _ => rfl
+      encDecryptionShare := by
+  realize_ppt [partialDecryptWord]
 
 /-- Word-level partial decryptions are additive in the encoded ciphertext. -/
 theorem partialDecryptWord_add (F : PrimeOrderGroupFamily) (d : F.Desc) (sh : PartyShare)
@@ -440,37 +349,8 @@ def combineDecryptionsWord (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
       (PrimeOrderGroupFamily.lagrangeWeightNat (F.order d) (shares.map DecryptionShare.party) · 0))
     (F.smul (d, 0, F.encode d (F.generator d)))
 
-private theorem computableInPolyTime_combineStep (F : DecodablePrimeOrderGroupFamily) :
-    ComputableInPolyTime
-      (fun q : ((F.Desc × List ℕ) × List Bool) × DecryptionShare =>
-        combineStep F q.1.1.1
-          (PrimeOrderGroupFamily.lagrangeWeightNat (F.order q.1.1.1) q.1.1.2 · 0)
-          q.1.2 q.2)
-      (encProd (encProd (encProd F.encDesc (encList encNat)) encBits) encDecryptionShare)
-      encBits := by
-  let E := encProd (encProd (encProd F.encDesc (encList encNat)) encBits) encDecryptionShare
-  have hd : ComputableInPolyTime
-      (fun q : ((F.Desc × List ℕ) × List Bool) × DecryptionShare => q.1.1.1) E F.encDesc := by
-    fun_prop
-  have hz : ComputableInPolyTime
-      (fun q : ((F.Desc × List ℕ) × List Bool) × DecryptionShare =>
-        F.smul (q.1.1.1, 0, F.encode q.1.1.1 (F.generator q.1.1.1))) E encBits :=
-    (F.toPrimeOrderGroupFamily.computableInPolyTime_encode_zero hd).of_enc_eq fun q => by
-      simp [F.smul_encode]
-  have hw := PrimeOrderGroupFamily.computableInPolyTime_lagrangeWeightNat hd
-    (by fun_prop : ComputableInPolyTime
-      (fun q : ((F.Desc × List ℕ) × List Bool) × DecryptionShare => q.1.1.2) E (encList encNat))
-    (by fun_prop : ComputableInPolyTime
-      (fun q : ((F.Desc × List ℕ) × List Bool) × DecryptionShare => q.2.party) E encNat)
-    (.const 0)
-  have hword : ComputableInPolyTime
-      (fun q : ((F.Desc × List ℕ) × List Bool) × DecryptionShare => q.2.shareElem) E encBits := by
-    fun_prop
-  have he := (F.computableInPolyTime_isElem_app hd hword).ite' hword hz
-  exact F.computableInPolyTime_add_comp hd (by fun_prop)
-    (F.computableInPolyTime_smul_comp hd hw he)
-
 /-- `combineDecryptionsWord` is computable in polynomial time on arbitrary share lists. -/
+@[fun_prop]
 theorem computableInPolyTime_combineDecryptionsWord (F : DecodablePrimeOrderGroupFamily)
     {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc}
     {shares : α → List DecryptionShare}
@@ -478,13 +358,14 @@ theorem computableInPolyTime_combineDecryptionsWord (F : DecodablePrimeOrderGrou
     (hsh : ComputableInPolyTime shares enc (encList encDecryptionShare)) :
     ComputableInPolyTime (fun a => combineDecryptionsWord F (d a) (shares a)) enc encBits := by
   obtain ⟨c, k, hlen⟩ := F.toPrimeOrderGroupFamily.exists_length_encode_le
-  have hnodes : ComputableInPolyTime
-      (fun a => (shares a).map DecryptionShare.party) enc (encList encNat) := by fun_prop
-  have hzero : ComputableInPolyTime
-      (fun a => F.smul (d a, 0, F.encode (d a) (F.generator (d a)))) enc encBits := by
-    refine (F.toPrimeOrderGroupFamily.computableInPolyTime_encode_zero hd).of_enc_eq fun a => ?_
-    simp [F.smul_encode]
-  have hfold := (ComputableInPolyTime.foldlWith_spec
+  have hzero_gen : ∀ {β : Type} {e : β ↪ List Bool} {f : β → F.Desc},
+      ComputableInPolyTime f e F.encDesc →
+      ComputableInPolyTime (fun b => F.smul (f b, 0, F.encode (f b) (F.generator (f b))))
+        e encBits := fun hf =>
+    (F.toPrimeOrderGroupFamily.computableInPolyTime_encode_zero hf).of_enc_eq fun b => by
+      simp [F.smul_encode]
+  unfold combineDecryptionsWord
+  refine (ComputableInPolyTime.foldlWith_spec
     (encP := encProd F.encDesc (encList encNat)) (encA := encDecryptionShare)
     (encL := encList encDecryptionShare) (encB := encBits)
     (par := fun a => (d a, (shares a).map DecryptionShare.party))
@@ -492,30 +373,28 @@ theorem computableInPolyTime_combineDecryptionsWord (F : DecodablePrimeOrderGrou
     (init := fun a => F.smul (d a, 0, F.encode (d a) (F.generator (d a))))
     (step := fun p acc s =>
       combineStep F p.1 (PrimeOrderGroupFamily.lagrangeWeightNat (F.order p.1) p.2 · 0) acc s)
-    (hd.prod hnodes) hsh hzero (computableInPolyTime_combineStep F)
+    (by realize_ppt) hsh (hzero_gen hd)
+    (by
+      have _ := F.computableInPolyTime_isElem
+      have _ := @hzero_gen
+      realize_ppt [combineStep])
     (fun a _ state => state ∈ Set.range (F.encode (d a)))
     (fun a => ⟨0, by simp [F.smul_encode]⟩)
-    (fun a _ _ s _ hmem => by
-      obtain ⟨g, hg⟩ := hmem
+    (fun a _ _ s _ ⟨g, hg⟩ => by
       have helem : ∃ x : F.Carrier (d a),
           F.encode (d a) x =
             if F.isElem (d a, s.shareElem) then s.shareElem
             else F.smul (d a, 0, F.encode (d a) (F.generator (d a))) := by
         split_ifs with his
-        · obtain ⟨x, _, hx⟩ := F.exists_decode_eq_some_of_isElem his
-          exact ⟨x, hx⟩
+        · obtain ⟨x, _, hx⟩ := F.exists_decode_eq_some_of_isElem his; exact ⟨x, hx⟩
         · exact ⟨0, by simp [F.smul_encode]⟩
       obtain ⟨x, hx⟩ := helem
       refine ⟨g + (PrimeOrderGroupFamily.lagrangeWeightNat (F.order (d a))
           ((shares a).map DecryptionShare.party) s.party 0 : ZMod (F.order (d a))) • x, ?_⟩
       simp only [combineStep]
       rw [← hx, ← hg, F.smul_encode, F.add_encode])
-    (size := fun a => c * ((F.encDesc (d a)).length + 1) ^ k)
-    ((PolyBounded.const c).mul ((hd.polyBounded_length.add (.const 1)).pow k))
-    (fun a _ _ _ hmem => by
-      obtain ⟨g, hg⟩ := hmem
-      simpa [← hg] using hlen (d a) g)).1
-  exact hfold.of_enc_eq fun _ => rfl
+    (size := fun a => c * ((F.encDesc (d a)).length + 1) ^ k) (by growth_poly)
+    (fun a _ _ _ ⟨g, hg⟩ => by simpa [← hg] using hlen (d a) g)).1
 
 private theorem foldl_combineShares_encode (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (w : ℕ → ℕ) (elems : List (ℕ × F.Carrier d)) (g : F.Carrier d) :
@@ -554,17 +433,15 @@ theorem combineDecryptionsWord_encode (F : DecodablePrimeOrderGroupFamily) (d : 
   F.add (d, ct.body, F.smul (d, F.order d - 1, combineDecryptionsWord F d shares))
 
 /-- `thresholdDecryptWord` is computable in polynomial time. -/
+@[fun_prop]
 theorem computableInPolyTime_thresholdDecryptWord (F : DecodablePrimeOrderGroupFamily)
     {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc}
     {shares : α → List DecryptionShare} {ct : α → Ciphertext}
     (hd : ComputableInPolyTime d enc F.encDesc)
     (hsh : ComputableInPolyTime shares enc (encList encDecryptionShare))
     (hct : ComputableInPolyTime ct enc encCiphertext) :
-    ComputableInPolyTime (fun a => thresholdDecryptWord F (d a) (shares a) (ct a)) enc encBits :=
-  F.computableInPolyTime_add_comp hd (by fun_prop)
-    (F.computableInPolyTime_smul_comp hd
-      (ComputableInPolyTime.binary_sub' (F.computableInPolyTime_order_comp hd) (.const 1))
-      (computableInPolyTime_combineDecryptionsWord F hd hsh))
+    ComputableInPolyTime (fun a => thresholdDecryptWord F (d a) (shares a) (ct a)) enc encBits := by
+  realize_ppt [thresholdDecryptWord]
 
 /-- `combineDecryptionsWord` on any `Nodup` coalition list `sList` equals encoded algebraic
 `combineDecryptions`. -/
