@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Probability.IID
+import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Languages.Probabilistic.UniformNat.Support
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.StatisticalDistance.Product
@@ -35,11 +36,14 @@ nested binds, the shape their clients use.
   draws, with loss at most `3 / 2 ^ n`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_iid_sampleExp_le`: the same for `m` draws,
   as a tuple `PMF.iid`, with loss at most `m / 2 ^ n`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_replicate_sampleExp`: sampling `t` exponents via
+  `F.sampleExp (n + t) d` is within statistical distance `1 / 2 ^ n` of uniform canonical residues.
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_sampleExp_of_eq_of_ne`: two `ZMod q`-indexed
   game families agreeing off a single bad point have advantage at most `q⁻¹ + 1 / 2 ^ n` under
   `sampleExp`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.lt_order_of_mem_support_sampleExp`: every exponent in the
-  support of `sampleExp n d` is strictly less than `F.order d`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.lt_order_of_mem_support_sampleExp`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.mem_support_sampleExp_of_lt`: the support of
+  `sampleExp n d` is exactly the canonical residues `< F.order d`.
 -/
 
 public section
@@ -141,6 +145,19 @@ theorem advantage_bind_iid_sampleExp_le (n : ℕ) (d : F.Desc) (m : ℕ)
     ← ENNReal.coe_mul, mul_one_div] at h
   exact ENNReal.coe_le_coe.1 h
 
+/-- Sampling `t` independent exponents via `F.sampleExp (n + t) d` is within statistical distance
+`1 / 2 ^ n` of the canonical representatives of a uniform vector in `Fin t → ZMod (F.order d)`. -/
+theorem closeTo_replicate_sampleExp (n t : ℕ) (d : F.Desc) :
+    CloseTo
+      (ProbComp.eval (OracleComp.replicate t (F.sampleExp (n + t) d)))
+      ((PMF.uniformOfFintype (Fin t → ZMod (F.order d))).map fun σ =>
+        List.ofFn fun j => (σ j).val)
+      (1 / 2 ^ n : ℝ≥0) := by
+  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
+  simpa only [sampleExp, Turing.MultiTapeTM.encNat_apply, Nat.size_eq_bits_len,
+    ENNReal.coe_div (pow_ne_zero n two_ne_zero), ENNReal.coe_one, ENNReal.coe_pow,
+    ENNReal.coe_ofNat] using (ProbComp.closeTo_replicate_sampleModNat_add_size t n (F.order d)).symm
+
 /-- Two `ZMod (F.order d)`-indexed game families that agree outside a single point `x₀` have
 `Game.advantage` at most `(F.order d)⁻¹ + 1 / 2 ^ n` under `F.sampleExp n d`. -/
 theorem advantage_bind_sampleExp_of_eq_of_ne (n : ℕ) (d : F.Desc) (x₀ : ZMod (F.order d))
@@ -177,5 +194,17 @@ theorem lt_order_of_mem_support_sampleExp {n : ℕ} {d : F.Desc} {a : ℕ}
     (ha : a ∈ (ProbComp.eval (F.sampleExp n d)).support) :
     a < F.order d :=
   ProbComp.lt_of_mem_support_sampleModNat (F.prime_order d).pos ha
+
+/-- Every canonical exponent `r < F.order d` lies in the support of `F.sampleExp n d`, because
+`F.order d < 2 ^ |encNat (F.order d)| ≤ 2 ^ (n + |encNat (F.order d)|)` and `r % F.order d = r`. -/
+theorem mem_support_sampleExp_of_lt (n : ℕ) (d : F.Desc) {r : ℕ} (hr : r < F.order d) :
+    r ∈ (ProbComp.eval (F.sampleExp n d)).support := by
+  have hord : F.order d < 2 ^ (Turing.MultiTapeTM.encNat (F.order d)).length := by
+    simpa only [Turing.MultiTapeTM.encNat_apply, ← Nat.size_eq_bits_len] using
+      Nat.lt_size_self (F.order d)
+  simp only [sampleExp, ProbComp.sampleModNat, ProbComp.eval_map, PMF.mem_support_map_iff]
+  exact ⟨r, (ProbComp.mem_support_sampleBinaryNat_iff _ r).mpr
+    ((hr.trans hord).trans_le (Nat.pow_le_pow_right (by omega) (Nat.le_add_left _ _))),
+    Nat.mod_eq_of_lt hr⟩
 
 end Cslib.Crypto.PrimeOrderGroupFamily

@@ -19,7 +19,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 
 The sum of the first `n` answers, as a procedure with a loop and as a system, and the value of a
 complete binary tree of `nand` gates, as a system of one procedure and a leaf. A raw procedure
-repeats a request until its reply is true.
+repeats a request until its reply is true. A child call returns a binary word of
+input-dependent length to its waiting caller.
 -/
 
 public section
@@ -338,5 +339,65 @@ example : awaitTrue.RunsTo () (fun _ (n : ℕ) => (decide (0 < n), n + 1))
   refine .ask (z := ()) (q := ()) rfl trivial ?_
   refine .ask (z := ()) (q := ()) rfl trivial ?_
   exact .ret rfl
+
+section VariableAnswers
+
+private abbrev encNatFrame := encProd encBool encNat
+private abbrev encNatControl := encProd encNatFrame (encSilentOption encNat)
+private abbrev encNatRegs :=
+  encProd (encProd encNatControl (encList encNatFrame)) encUnit
+private abbrev encNatResult :=
+  encProd (encSum (encProd encNatFrame encNatFrame) encNat) encUnit
+
+private def numericBody :
+    ((((Bool × ℕ) × Option ℕ) × List (Bool × ℕ)) × Unit) × ℕ →
+      (((Bool × ℕ) × (Bool × ℕ)) ⊕ ℕ) × Unit
+  | (((((flag, n), answer), _), _), _) =>
+    let value := if flag then
+      answer.elim (Sum.inl ((true, n), (false, n))) Sum.inr
+    else .inr n
+    (value, ())
+
+private theorem numericBody_space :
+    ComputableInSpace numericBody (encProd encNatRegs encNat) encNatResult
+      fun (reg, a) => (encNatRegs reg).length + Nat.log2 (encNat a).length := by
+  have hr := budget_registers (encR := encNatRegs) (encA := encNat) (.refl _)
+  have hc := hr.fst'.fst'
+  have hf := hc.fst'
+  have hv := hf.snd'
+  have ho := hc.snd'
+  have hcall := budget_sumInl (encC := encNat)
+    (budget_prod hf (budget_prod (budget_const (encB := encBool) false) hv))
+  have hresume := budget_sumInr (encB := encProd encNatFrame encNatFrame)
+    (budget_optionGetD 0 ho)
+  have hreturn := budget_sumInr (encB := encProd encNatFrame encNatFrame) hv
+  refine (budget_prod (budget_ite hf.fst' (budget_ite (budget_optionIsSome ho) hresume hcall)
+    hreturn) (budget_const (encB := encUnit) ())).of_enc_eq ?_
+  rintro ⟨⟨⟨⟨⟨flag, n⟩, answer⟩, _⟩, _⟩, _⟩
+  cases flag <;> cases answer <;> rfl
+
+private theorem numericCalls (n : ℕ) : Calls numericBody encNatFrame encUnit n
+    (3 + (encNat n).length) [] (((true, n), none), ()) (4 + (encNat n).length) (n, ())
+    (fun v => v = n) := by
+  have hf (flag : Bool) : (encNatFrame (flag, n)).length ≤ 3 + (encNat n).length := by
+    simp [encNatFrame, encBool_apply]
+    omega
+  refine .call (r₁ := (n, ())) (n₁ := 0) (n₂ := 0) rfl (hf true) (Nat.zero_le _)
+    (.ret rfl (hf false) (Nat.zero_le _) rfl) (.ret rfl (hf true) (Nat.zero_le _) rfl) ?_
+    (Nat.zero_le _)
+  have := hf true
+  omega
+
+-- A child can return a binary word of input-dependent length, and its caller reads that answer.
+example : ComputableInSpace (fun n => (n, ())) encNat (encProd encNat encUnit)
+    fun n => 4 * (encNat n).length + 7 + Nat.log2 (encNat n).length := by
+  have hi : ComputableInSpace (fun n => ((true, n), ())) encNat (encProd encNatFrame encUnit)
+      fun n => (encNat n).length :=
+    budget_prod (budget_prod (budget_const true) (budget_id (.refl _))) (budget_const ())
+  have h := recWithCalls (b := fun n => (encNat n).length) hi numericBody_space
+    (fun a v (h : v = a) => h ▸ le_rfl) numericCalls
+  exact h.mono_le fun _ => by omega
+
+end VariableAnswers
 
 end CslibFrontierTests.Procedures

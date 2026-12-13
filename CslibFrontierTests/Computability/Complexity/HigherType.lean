@@ -7,8 +7,6 @@ Authors: Edward Lockhart
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Complexity.HigherType.FunctionOracleMachine
-import CslibFrontier.Computability.Complexity.HigherType.SecondOrderPoly
 import CslibFrontier.Computability.Complexity.HigherType.Type2PolyTime
 import CslibFrontier.Init
 
@@ -105,6 +103,29 @@ theorem singleQueryMachine_turingTime :
       (tInit := fun n => n) (tStep := id) (tResume := id)
       Cslib.PolynomiallyBounded.id Cslib.PolynomiallyBounded.id Cslib.PolynomiallyBounded.id
     exact ⟨Q, hQ⟩⟩
+
+-- External-`module` transparency checks: `encOracleAction`, `turingStepCharge`, and
+-- `turingCostFrom` unfold definitionally without `import all`, ruling out padded-codeword
+-- and identically-zero replacements.
+example :
+    encOracleAction encNat (.halt 5) = false :: encNat 5 ∧
+    encOracleAction encNat (.compute 3) = true :: false :: encNat 3 ∧
+    encOracleAction encNat (.query 2 4) = true :: true :: encProd encNat encNat (2, 4) :=
+  ⟨rfl, rfl, rfl⟩
+
+example {State : Type} (M : FunctionOracleMachine State) (tStep tResume f : ℕ → ℕ)
+    (fuel : ℕ) (rs : RunState State) :
+    M.turingCostFrom tStep tResume f 0 rs = 0 ∧
+      M.turingCostFrom tStep tResume f (fuel + 1) rs =
+        M.turingStepCharge tStep tResume f rs +
+          M.turingCostFrom tStep tResume f fuel (M.stepRunState f rs) :=
+  ⟨rfl, rfl⟩
+
+example :
+    let f : ℕ → ℕ := fun n => n * n + 1
+    singleQueryMachine.turingCostFrom id id f 2 (singleQueryMachine.initialRunState 5) = 34 ∧
+      singleQueryMachine.turingCostFrom id id f 3 (singleQueryMachine.initialRunState 5) = 34 :=
+  ⟨rfl, rfl⟩
 
 end CslibFrontierTests.Computability.Complexity.HigherType.FunctionOracleMachine
 

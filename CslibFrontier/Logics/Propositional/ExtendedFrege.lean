@@ -11,7 +11,6 @@ public import Cslib.Computability.Circuit.Boolean.Basic
 public import CslibFrontier.Logics.Propositional.Frege.Completeness
 public import CslibFrontier.Logics.Propositional.Frege.Resolution
 import CslibFrontier.Computability.Circuit.FanIn
-import CslibFrontier.Computability.Circuit.Program
 
 /-!
 # Extended Frege proofs
@@ -186,6 +185,88 @@ theorem RefutableInSize.not_exists_eval {Γ : List (Formula V)} {s : ℕ} (h : R
   have := hL.eval hbot hσ
   simp at this
 
+private theorem mem_atoms_of_mem_atoms_subst_var_comp {α β : Type*} {f : α → β}
+    (hf : Function.Injective f) {ψ : Formula α} {v : α}
+    (hv : f v ∈ (ψ.subst (var ∘ f)).atoms) : v ∈ ψ.atoms := by
+  obtain ⟨a, ha, hva⟩ := (Frege.mem_atoms_subst_iff _ ψ (f v)).1 hv
+  simp only [Function.comp_apply, Proposition.atoms, List.mem_singleton] at hva
+  exact hf hva ▸ ha
+
+/-- **Injective atom relabelling with hypothesis/target change for Extended Frege**: mapping an
+injective `f : α → β` across proof lines preserves `EF.IsProof` for any new hypotheses `Γ'` and
+target `φ'` containing the mapped hypotheses `Γ` and avoiding `f v` whenever `v` is fresh for `Γ`
+and `φ`. -/
+theorem IsProof.mapAtoms_to {α β : Type*} {f : α → β} (hf : Function.Injective f)
+    {Γ L : List (Formula α)} {φ : Formula α} (h : IsProof Γ φ L)
+    {Γ' : List (Formula β)} {φ' : Formula β}
+    (hΓ_sub : ∀ γ ∈ Γ, γ.subst (var ∘ f) ∈ Γ')
+    (hΓ_fresh : ∀ v, (∀ γ ∈ Γ, v ∉ γ.atoms) → v ∉ φ.atoms → ∀ γ' ∈ Γ', f v ∉ γ'.atoms)
+    (hφ_fresh : ∀ v, (∀ γ ∈ Γ, v ∉ γ.atoms) → v ∉ φ.atoms → f v ∉ φ'.atoms) :
+    IsProof Γ' φ' (L.map (Proposition.subst (var ∘ f))) := by
+  induction h with
+  | nil => exact .nil
+  | hyp _ hψ ih => exact ih.hyp (hΓ_sub _ hψ)
+  | ax _ hax ih => exact ih.ax (hax.subst _)
+  | mp _ h₁ h₂ ih => exact ih.mp (List.mem_map_of_mem h₁) (List.mem_map_of_mem h₂)
+  | @ext L₀ v ψ _ hvψ hvΓ hvφ hvL ih =>
+    simp only [List.map_cons, Frege.subst_iff]
+    refine ih.ext (fun hv => hvψ (mem_atoms_of_mem_atoms_subst_var_comp hf hv))
+      (hΓ_fresh v hvΓ hvφ) (hφ_fresh v hvΓ hvφ) ?_
+    intro χ' hχ' hv
+    obtain ⟨χ, hχ, rfl⟩ := List.mem_map.1 hχ'
+    exact hvL χ hχ (mem_atoms_of_mem_atoms_subst_var_comp hf hv)
+
+/-- **Injective atom relabelling for Extended Frege**: mapping an injective `f : α → β` across
+hypotheses, target, and proof lines preserves `EF.IsProof`. -/
+theorem IsProof.mapAtoms {α β : Type*} {f : α → β} (hf : Function.Injective f)
+    {Γ L : List (Formula α)} {φ : Formula α} (h : IsProof Γ φ L) :
+    IsProof (Γ.map (Proposition.subst (var ∘ f))) (φ.subst (var ∘ f))
+      (L.map (Proposition.subst (var ∘ f))) := by
+  refine h.mapAtoms_to hf (fun _ hγ => List.mem_map_of_mem hγ) (fun v hvΓ _ γ' hγ' hv => ?_)
+    (fun v _ hvφ hv => hvφ (mem_atoms_of_mem_atoms_subst_var_comp hf hv))
+  obtain ⟨γ, hγ, rfl⟩ := List.mem_map.1 hγ'
+  exact hvΓ γ hγ (mem_atoms_of_mem_atoms_subst_var_comp hf hv)
+
+/-- **Linear-size partial constant substitution for closed `EF` proofs**: in any `EF` proof of a
+target formula `φ` from no hypotheses (`Γ = []`), substituting Boolean constants (`⊤` / `⊥`) on
+any subset of the target atoms `φ.atoms` (leaving all other atoms unchanged) yields a valid
+`EF` proof of `φ.subst σ` of symbol size at most `3 * proofSize L`. -/
+theorem IsProof.subst_const {V : Type*} {φ : Formula V} {L : List (Formula V)}
+    (h : IsProof [] φ L) (σ : V → Formula V)
+    (hconst : ∀ v, σ v = var v ∨ (v ∈ φ.atoms ∧ ∃ b : Bool, σ v = boolConst b)) :
+    IsProof [] (φ.subst σ) (L.map (Proposition.subst σ)) ∧
+      proofSize (L.map (Proposition.subst σ)) ≤ 3 * proofSize L := by
+  have hnotmem : ∀ (ψ : Formula V) (v : V), v ∉ φ.atoms → v ∉ ψ.atoms →
+      v ∉ (ψ.subst σ).atoms := by
+    intro ψ v hvφ hvψ hmem
+    obtain ⟨a, ha, hva⟩ := (Frege.mem_atoms_subst_iff σ ψ v).1 hmem
+    rcases hconst a with hvar | ⟨-, b, hb⟩
+    · rw [hvar, Proposition.atoms, List.mem_singleton] at hva
+      exact hvψ (hva ▸ ha)
+    · rw [hb, atoms_boolConst] at hva
+      cases hva
+  have hproof : IsProof [] (φ.subst σ) (L.map (Proposition.subst σ)) := by
+    induction h with
+    | nil => exact .nil
+    | hyp _ hψ _ => cases hψ
+    | ax _ hax ih => exact ih.ax (hax.subst σ)
+    | mp _ h₁ h₂ ih => exact ih.mp (List.mem_map_of_mem h₁) (List.mem_map_of_mem h₂)
+    | @ext L₀ v ψ _ hvψ _ hvφ hvL ih =>
+      simp only [List.map_cons, Frege.subst_iff]
+      have hσv : (var v).subst σ = var v := (hconst v).elim id fun ⟨hm, _⟩ => absurd hm hvφ
+      rw [hσv]
+      refine ih.ext (hnotmem ψ v hvφ hvψ) (by simp) (hnotmem φ v hvφ hvφ) ?_
+      intro χ' hχ'
+      obtain ⟨χ, hχ, rfl⟩ := List.mem_map.1 hχ'
+      exact hnotmem χ v hvφ (hvL χ hχ)
+  have hM : ∀ v, (σ v).size ≤ 3 := fun v => by
+    rcases hconst v with hvar | ⟨-, b, hb⟩
+    · rw [hvar]; simp [Proposition.size]
+    · rw [hb]; exact size_boolConst_le b
+  have hsize := Frege.proofSize_map_subst_le (L := L) (fun _ _ a _ => hM a)
+  rw [show max 1 3 = 3 from rfl, mul_comm] at hsize
+  exact ⟨hproof, hsize⟩
+
 end EF
 
 /-! ### Embedding Frege into Extended Frege, completeness, and CNF refutations -/
@@ -278,6 +359,21 @@ def gateFormula {n g : ℕ} (w : Wire n g → V)
   | .and, ws => .and (var (w (ws 0))) (var (w (ws 1)))
   | .or, ws => .or (var (w (ws 0))) (var (w (ws 1)))
 
+@[simp] theorem gateFormula_const_false {n g : ℕ} (w : Wire n g → V) (ws : Fin 0 → Wire n g) :
+    gateFormula w ⟨.const false, ws⟩ = ⊥ := by rfl
+
+@[simp] theorem gateFormula_const_true {n g : ℕ} (w : Wire n g → V) (ws : Fin 0 → Wire n g) :
+    gateFormula w ⟨.const true, ws⟩ = ⊤ := by rfl
+
+@[simp] theorem gateFormula_not {n g : ℕ} (w : Wire n g → V) (ws : Fin 1 → Wire n g) :
+    gateFormula w ⟨.not, ws⟩ = Proposition.neg (var (w (ws 0))) := by rfl
+
+@[simp] theorem gateFormula_and {n g : ℕ} (w : Wire n g → V) (ws : Fin 2 → Wire n g) :
+    gateFormula w ⟨.and, ws⟩ = .and (var (w (ws 0))) (var (w (ws 1))) := by rfl
+
+@[simp] theorem gateFormula_or {n g : ℕ} (w : Wire n g → V) (ws : Fin 2 → Wire n g) :
+    gateFormula w ⟨.or, ws⟩ = .or (var (w (ws 0))) (var (w (ws 1))) := by rfl
+
 /-- Evaluating `gateFormula w line` under `σ` agrees with `Boolean.interpretation` on the wire
 values `a ↦ σ (w (line.wires a))`. -/
 @[simp] theorem eval_gateFormula {n g : ℕ} (w : Wire n g → V)
@@ -356,8 +452,21 @@ theorem proofSize_circuitExtLines_le {n g : ℕ} (w : Wire n g → V)
     simp only [circuitExtLines, proofSize_cons, Formula.size_iff, Proposition.size]
     omega
 
+/-- Every individual wire-extension line in `circuitExtLines w p` has symbol size at most `11`. -/
+theorem size_mem_circuitExtLines_le {n g : ℕ} (w : Wire n g → V)
+    (p : Program Boolean.signature n g) {χ : Formula V} (hχ : χ ∈ circuitExtLines w p) :
+    χ.size ≤ 11 := by
+  induction p with
+  | empty => simp [circuitExtLines] at hχ
+  | @gate k q line ih =>
+    rcases List.mem_cons.1 hχ with rfl | hχ
+    · have hgate := size_gateFormula_le (w ∘ Wire.castSucc) line
+      simp only [Formula.size_iff, Proposition.size]
+      omega
+    · exact ih (w ∘ Wire.castSucc) hχ
+
 /-- Every atom occurring in `circuitExtLines w p` lies in `Set.range w`. -/
-private theorem mem_range_of_mem_atoms_circuitExtLines {n g : ℕ} {w : Wire n g → V}
+theorem mem_range_of_mem_atoms_circuitExtLines {n g : ℕ} {w : Wire n g → V}
     {p : Program Boolean.signature n g} {χ : Formula V} (hχ : χ ∈ circuitExtLines w p) {v : V}
     (hv : v ∈ χ.atoms) : ∃ u : Wire n g, v = w u := by
   induction p with

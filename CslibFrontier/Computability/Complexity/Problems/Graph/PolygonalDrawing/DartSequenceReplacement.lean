@@ -33,15 +33,15 @@ theorem exists_dartSequenceRoute_segment_embedding {G : Graph} (D : PolygonalDra
     (hedges : Function.Injective fun i => (path i).1) :
     let p := D.dartSequenceRoute path
     ∃ label : Fin p.segments ↪ D.SegmentIndex,
-      (∀ k, ∃ i, (label k).1 = (path i).1) ∧
+      (∀ k, ∃ i, (label k).edge = (path i).1) ∧
       ∀ k, (p.point k.castSucc = D.segmentStart (label k) ∧
           p.point k.succ = D.segmentFinish (label k)) ∨
         (p.point k.castSucc = D.segmentFinish (label k) ∧
           p.point k.succ = D.segmentStart (label k)) := by
   intro p
   obtain ⟨e, he⟩ := D.exists_dartSequenceRoute_segment_equiv path hstep
-  let originals : ((i : Fin (n + 1)) × Fin (D.route (path i).1).segments) ↪ D.SegmentIndex :=
-    Function.Embedding.sigmaMap ⟨fun i => (path i).1, hedges⟩ (fun _ => Function.Embedding.refl _)
+  let originals := (Function.Embedding.sigmaMap ⟨fun i => (path i).1, hedges⟩
+    (fun _ => Function.Embedding.refl _)).trans D.segmentIndexEquiv.symm.toEmbedding
   let label : Fin p.segments ↪ D.SegmentIndex := e.symm.toEmbedding.trans originals
   have hends (k : Fin p.segments) :
       (p.point k.castSucc = D.segmentStart (label k) ∧
@@ -86,7 +86,7 @@ theorem HasRegularContacts.exists_dartSequenceRoute_replacement {G : Graph}
   have hstep (i : Fin n) : (path i.castSucc).reverse.vertex = (path i.succ).vertex :=
     (hto i.castSucc).trans ((congrArg site (Fin.ext rfl)).trans (hfrom i.succ).symm)
   obtain ⟨label, hlabel, hends⟩ := D.exists_dartSequenceRoute_segment_embedding path hstep hedges
-  have hline (k : Fin p.segments) : (label k).1 ∉ keep := by
+  have hline (k : Fin p.segments) : (label k).edge ∉ keep := by
     obtain ⟨i, hi⟩ := hlabel k
     rw [hi]
     exact hkeep i
@@ -137,7 +137,7 @@ theorem HasRegularContacts.exists_dartSequenceRoute_replacement {G : Graph}
     obtain ⟨k, hkz⟩ := Set.mem_iUnion.mp haz
     let l : D.SegmentIndex := ⟨a.val, k⟩
     have distinct (t : Fin p.segments) : l ≠ label t := fun h =>
-      hline t (congrArg Sigma.fst h ▸ a.property)
+      hline t (congrArg SegmentIndex.edge h ▸ a.property)
     have hthird : z ∈ openSegment ℝ (D.segmentStart l) (D.segmentFinish l) := by
       apply mem_openSegment_of_ne_left_right _ _ hkz
       · intro he

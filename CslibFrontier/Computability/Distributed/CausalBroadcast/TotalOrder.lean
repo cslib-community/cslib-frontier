@@ -8,88 +8,44 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Distributed.CausalBroadcast.Causal
+public import CslibFrontier.Computability.Distributed.CausalBroadcast.TotalOrder.FLPReduction
+public import CslibFrontier.Computability.Distributed.CausalBroadcast.TotalOrder.Sequencer
 public import CslibFrontier.Foundations.Data.List.Sort
-public import Cslib.Computability.Distributed.FLP.Impossibility
-import Cslib.Computability.Distributed.FLP.FairScheduler
-import Mathlib.Data.Finset.Max
-import Mathlib.Data.List.Dedup
 
 /-!
 # One-Shot and Slot-Trace Total-Order Broadcast Steps and `Cslib.FLP` Reduction
 
-This module formalizes one-shot initial-broadcast and discrete-time slot-trace steps toward #7297
-for asynchronous crash-fault Total-Order (Atomic) Broadcast, its reductions to and from Consensus,
-and its fault-tolerance contrast against single-group Causal Broadcast (after Hadzilacos and Toueg
-[HadzilacosToueg1994], §§3.1, 3.4, 3.8–3.9, 7.1–7.2, and Chandra and Toueg [ChandraToueg1996], §§4,
-7, 7.1).
+This module re-exports the one-shot asynchronous Total-Order Broadcast model
+(`TotalOrder.Model`), its reduction to `Cslib.FLP` Consensus and `f ≥ 1` impossibility
+(`TotalOrder.FLPReduction`), and the `0`-fault deterministic sequencer (`TotalOrder.Sequencer`),
+and establishes:
 
-1. **One-Shot Asynchronous Crash-Fault Broadcast Model (`TotalOrderBroadcastAlg`):**
-   Models deterministic event-driven asynchronous broadcast algorithms over process set `P` in
-   which each process receives one initial broadcast input `inp p : V` at `start`, with labelled
-   transition system (`TotalOrderBroadcastAlg.lts`), schedule fairness (`BcastProcFair`,
-   `BcastFairRun`), and crash count (`bcastNumProcFaulty`) aligned directly with
-   `Cslib.FLP.Algorithm`. Defines one-shot `Validity`, `Integrity`, `Agreement`,
-   `SolvesReliableBroadcast`, non-uniform `TotalOrder` ([HadzilacosToueg1994], §3.4, p. 13;
-   [ChandraToueg1996], §7, p. 248), `UniformTotalOrder` ([HadzilacosToueg1994], §3.8, p. 15), and
-   `SolvesTotalOrderBroadcast`.
-
-2. **One-Shot Reduction to `Cslib.FLP` Consensus (`consensusOfTotalOrderBroadcast`) and
-   `f ≥ 1` Impossibility Step (`not_exists_oneShotTotalOrderBroadcast_ge_one`):**
-   Adapts any `f`-resilient one-shot `TotalOrderBroadcastAlg P M S Bool` into an `f`-resilient
-   `Cslib.FLP.Algorithm P M S` (`consensusOfTotalOrderBroadcast_consensus`, after
-   [HadzilacosToueg1994], §7.2.1, Figure 13 & Theorem 13, p. 58; [ChandraToueg1996], §7, p. 249) by
-   deciding the payload of the first delivered message, and invokes
-   `Cslib.FLP.Consensus.ge_one_not_exists` to rule out `f ≥ 1` crash-resilient
-   `TotalOrderBroadcastAlg` for `2 ≤ Fintype.card P` and `[Nontrivial V]`
-   (`not_exists_oneShotTotalOrderBroadcast_ge_one`).
-   Paired with the `0`-fault deterministic sequencer `zeroFaultTotalOrderAlg`
-   (`zeroFaultTotalOrderAlg_solves`), `exists_oneShotTotalOrderBroadcast_iff_eq_zero` characterizes
-   one-shot solvability as `t = 0`.
-
-3. **Abstract Slot-Trace Reduction Step from Consensus + Reliable Broadcast
+1. **Exact `t = 0` Solvability Characterization (`exists_oneShotTotalOrderBroadcast_iff_eq_zero`)**
+   combining `not_exists_oneShotTotalOrderBroadcast_ge_one` and `zeroFaultTotalOrderAlg_solves`.
+2. **Abstract Slot-Trace Reduction Step from Consensus + Reliable Broadcast
    (`ConsensusSlotExec`, `totalOrderBroadcast_of_consensusSlotExec`):**
    Models the batch-delivery reduction of [ChandraToueg1996], §7.1 (Figure 7, Lemmas 7.1.2–7.1.5 &
    Theorem 7.1.6, pp. 249–252) and [HadzilacosToueg1994], §7.2.2 (Figure 14 & Theorem 14,
-   pp. 60–63) over `[LinearOrder Msg]` (`canonicalBatch`, `runConsensusSlots`) at the abstract
-   discrete-time (`t : ℕ`) subprotocol-execution level (`ConsensusSlotExec`), proving duplicate
-   freedom, uniform integrity, uniform total order, agreement, and validity.
-
-4. **Single-Group Causal vs. One-Shot Total-Order Fault-Tolerance Dichotomy Step
+   pp. 60–63) over `[LinearOrder Msg]` (`canonicalBatch`, `runConsensusSlots`), proving duplicate
+   freedom, uniform integrity (`ConsensusSlotExec.integrity`), uniform total order
+   (`ConsensusSlotExec.uniformTotalOrder`), agreement (`ConsensusSlotExec.agreement`), and validity
+   (`ConsensusSlotExec.validity`).
+3. **Single-Group Causal vs. One-Shot Total-Order Fault-Tolerance Dichotomy Step
    (`causal_vs_oneShotTotalOrder_dichotomy`):**
    Contrasts `∀ t < Fintype.card P` solvability of `BSSSolvesAtomicMulticastCausalBroadcast` against
    `t = 0`-only solvability of one-shot `TotalOrderBroadcastAlg` for `2 ≤ Fintype.card P` and
    `[Nontrivial V]`.
 
-## Model scope relative to primary sources
-
-1. **Single initial broadcast per process in `TotalOrderBroadcastAlg`:** Following
-   `Cslib.FLP.Algorithm`, each process `p : P` receives one initial broadcast input `inp p : V` at
-   initialization (`TotalOrderBroadcastAlg.start`) rather than dynamic multi-shot `broadcast(m)`
-   invocations; dynamic multi-shot `TotalOrderBroadcastAlg` remains open under #7297.
-2. **Discrete-time modular subprotocol interface in `ConsensusSlotExec`:**
-   `ConsensusSlotExec` and `totalOrderBroadcast_of_consensusSlotExec` work over an arbitrary
-   multi-shot message type `Msg` with `[LinearOrder Msg]` and broadcast sets
-   `correctBcast ⊆ bcast : Set Msg`, axiomatizing subprotocol execution traces (`rDelivered`,
-   `decidedBatches`, `Proposed`, `faulty_eventually_halted`) rather than transforming executable
-   network `Algorithm`s (and leaving failure-detector classes of [ChandraToueg1996] §§3, 5–6 out of
-   scope).
-
 ## Main definitions
 
-* `Cslib.Distributed.CausalBroadcast.BcastMsg`,
-  `Cslib.Distributed.CausalBroadcast.NetEnvelope`,
+* `Cslib.Distributed.CausalBroadcast.BcastMsg`, `Cslib.Distributed.CausalBroadcast.NetEnvelope`,
   `Cslib.Distributed.CausalBroadcast.BcastEvent`,
   `Cslib.Distributed.CausalBroadcast.BcastProcState`,
-  `Cslib.Distributed.CausalBroadcast.BcastState`: message, envelope, event, and state structures for
-  one-shot asynchronous crash-fault broadcast algorithms.
-* `Cslib.Distributed.CausalBroadcast.TotalOrderBroadcastAlg`: deterministic one-shot asynchronous
-  broadcast algorithm and its `lts`, `AdmissibleRun`, `Validity`, `Integrity`, `Agreement`,
-  `TotalOrder`, `UniformTotalOrder`, `SolvesReliableBroadcast`, and `SolvesTotalOrderBroadcast`
-  predicates.
-* `Cslib.Distributed.CausalBroadcast.consensusOfTotalOrderBroadcast`: `Cslib.FLP.Algorithm P M S`
-  adapter reducing binary consensus to one-shot `TotalOrderBroadcastAlg`.
-* `Cslib.Distributed.CausalBroadcast.zeroFaultTotalOrderAlg`: deterministic fixed-sequencer
-  one-shot algorithm solving `0`-fault `SolvesTotalOrderBroadcast`.
+  `Cslib.Distributed.CausalBroadcast.BcastState`,
+  `Cslib.Distributed.CausalBroadcast.TotalOrderBroadcastAlg`,
+  `Cslib.Distributed.CausalBroadcast.consensusOfTotalOrderBroadcast`,
+  `Cslib.Distributed.CausalBroadcast.zeroFaultTotalOrderAlg`: re-exported from `TotalOrder.Model`,
+  `TotalOrder.FLPReduction`, and `TotalOrder.Sequencer`.
 * `Cslib.Distributed.CausalBroadcast.canonicalBatch`,
   `Cslib.Distributed.CausalBroadcast.runConsensusSlots`: executable canonical `[LinearOrder Msg]`
   batch-delivery engine for sequential consensus slots.
@@ -98,23 +54,21 @@ and its fault-tolerance contrast against single-group Causal Broadcast (after Ha
 
 ## Main results
 
-* `Cslib.Distributed.CausalBroadcast.consensusOfTotalOrderBroadcast_consensus`: any `f`-resilient
-  one-shot `TotalOrderBroadcastAlg` over `Bool` yields an `f`-resilient `Cslib.FLP.Algorithm`.
-* `Cslib.Distributed.CausalBroadcast.uniformTotalOrder_of_solvesTotalOrderBroadcast`: for one-shot
-  `TotalOrderBroadcastAlg`, non-uniform `SolvesTotalOrderBroadcast f` implies `UniformTotalOrder`
-  across all reachable configurations.
-* `Cslib.Distributed.CausalBroadcast.not_exists_oneShotTotalOrderBroadcast_ge_one`: impossibility
-  step for `f ≥ 1` crash-resilient one-shot `TotalOrderBroadcastAlg` when `2 ≤ Fintype.card P` and
-  `[Nontrivial V]`, proved via `Cslib.FLP.Consensus.ge_one_not_exists`.
-* `Cslib.Distributed.CausalBroadcast.zeroFaultTotalOrderAlg_solves` and
-  `Cslib.Distributed.CausalBroadcast.exists_oneShotTotalOrderBroadcast_iff_eq_zero`: `0`-fault
-  one-shot sequencer solvability and exact `t = 0` characterization for `2 ≤ Fintype.card P`.
-* `Cslib.Distributed.CausalBroadcast.canonicalBatch_ext` and
-  `Cslib.Distributed.CausalBroadcast.runConsensusSlots_nodup`: canonical set-to-sequence batch
-  uniqueness and duplicate-free multi-slot execution.
-* `Cslib.Distributed.CausalBroadcast.totalOrderBroadcast_of_consensusSlotExec`: abstract slot-trace
-  reduction step proving duplicate freedom, uniform integrity, uniform total order, agreement, and
-  validity for any `ConsensusSlotExec`.
+* `Cslib.Distributed.CausalBroadcast.consensusOfTotalOrderBroadcast_consensus`,
+  `Cslib.Distributed.CausalBroadcast.uniformTotalOrder_of_solvesTotalOrderBroadcast`,
+  `Cslib.Distributed.CausalBroadcast.not_exists_oneShotTotalOrderBroadcast_ge_one`,
+  `Cslib.Distributed.CausalBroadcast.zeroFaultTotalOrderAlg_solves`: re-exported from
+  `TotalOrder.FLPReduction` and `TotalOrder.Sequencer`.
+* `Cslib.Distributed.CausalBroadcast.exists_oneShotTotalOrderBroadcast_iff_eq_zero`: exact `t = 0`
+  solvability characterization for `2 ≤ Fintype.card P`.
+* `Cslib.Distributed.CausalBroadcast.canonicalBatch_ext`,
+  `Cslib.Distributed.CausalBroadcast.runConsensusSlots_nodup`,
+  `Cslib.Distributed.CausalBroadcast.ConsensusSlotExec.integrity`,
+  `Cslib.Distributed.CausalBroadcast.ConsensusSlotExec.uniformTotalOrder`,
+  `Cslib.Distributed.CausalBroadcast.ConsensusSlotExec.agreement`,
+  `Cslib.Distributed.CausalBroadcast.ConsensusSlotExec.validity`,
+  `Cslib.Distributed.CausalBroadcast.totalOrderBroadcast_of_consensusSlotExec`: slot-trace
+  reduction from Consensus + Reliable Broadcast to Total-Order Broadcast.
 * `Cslib.Distributed.CausalBroadcast.causal_vs_oneShotTotalOrder_dichotomy`: fault-tolerance
   dichotomy step contrasting `∀ t < Fintype.card P` single-group atomic-multicast causal broadcast
   against `t = 0`-only one-shot total-order broadcast.
@@ -134,1621 +88,11 @@ public section
 
 namespace Cslib.Distributed.CausalBroadcast
 
-open Cslib Cslib.ωSequence Multiset Set
+open Cslib
 
 universe u v
 
-/-! ### Part 1: Asynchronous Crash-Fault Total-Order Broadcast Model -/
-
-/-- A broadcast message `(sender, payload)` initiated by `sender` with body `payload`. -/
-@[ext]
-structure BcastMsg (P V : Type*) where
-  /-- Originating broadcaster process. -/
-  sender : P
-  /-- Broadcast message payload. -/
-  payload : V
-  deriving @[expose] DecidableEq
-
-/-- An outgoing network message addressed to `dest` carrying protocol payload `body`. -/
-@[ext]
-structure NetEnvelope (P M : Type*) where
-  /-- Recipient process identity. -/
-  dest : P
-  /-- Protocol message content. -/
-  body : M
-  deriving @[expose] DecidableEq
-
-/-- An event delivered to `dest` in a `TotalOrderBroadcastAlg`: `Sum.inl v` delivers `dest`'s
-initial broadcast input `v : V`, and `Sum.inr m` delivers an in-flight protocol message `m : M`. -/
-@[ext]
-structure BcastEvent (P M V : Type*) where
-  /-- Recipient process identity. -/
-  dest : P
-  /-- Either initial broadcast value `Sum.inl v` or protocol message `Sum.inr m`. -/
-  evt : V ⊕ M
-  deriving @[expose] DecidableEq
-
-/-- Per-process configuration in a `TotalOrderBroadcastAlg`, pairing internal protocol state `state`
-with the append-only chronological list `delivered` of A-delivered broadcast messages. -/
-@[ext]
-structure BcastProcState (P S V : Type*) where
-  /-- Internal protocol state of the process. -/
-  state : S
-  /-- Chronological sequence of broadcast messages delivered at this process so far. -/
-  delivered : List (BcastMsg P V)
-  deriving @[expose] DecidableEq
-
-/-- Global network configuration of a `TotalOrderBroadcastAlg`: unordered multiset `msgs` of pending
-events/messages in transit and per-process local states `proc`. -/
-structure BcastState (P M S V : Type*) where
-  /-- Unordered multiset of pending input triggers and in-flight network messages. -/
-  msgs : Multiset (BcastEvent P M V)
-  /-- Local state of each process. -/
-  proc : P → BcastProcState P S V
-
-/-- Specification of a deterministic asynchronous message-passing broadcast algorithm over process
-set `P`, network message type `M`, local state type `S`, and broadcast payload type `V`.
-
-Mirrors `Cslib.FLP.Algorithm`: protocol transitions depend only on the incoming `BcastEvent` and
-the recipient's internal `state : S`, never on the specification log `delivered`. -/
-structure TotalOrderBroadcastAlg (P M S V : Type*) where
-  /-- Initial internal state of each process `p : P`. -/
-  init : P → S
-  /-- Updated internal state of `e.dest` upon receiving event `e`. -/
-  next : BcastEvent P M V → S → S
-  /-- Network messages emitted by `e.dest` upon receiving event `e`. -/
-  send : BcastEvent P M V → S → Multiset (NetEnvelope P M)
-  /-- Broadcast messages newly delivered to `e.dest` upon receiving event `e`. -/
-  deliver : BcastEvent P M V → S → List (BcastMsg P V)
-
-/-- Action label of `TotalOrderBroadcastAlg.lts`: `some e` processes event `e`, and `none` is a
-stuttering step (matching `Cslib.FLP.Action`). -/
-abbrev BcastAction (P M V : Type*) := Option (BcastEvent P M V)
-
-namespace TotalOrderBroadcastAlg
-
-section Model
-
-variable {P M S V : Type*}
-
-/-- Initial global configuration for input assignment `inp : P → V`: one initial trigger
-`⟨p, Sum.inl (inp p)⟩` per process `p : P` and empty delivery logs. -/
-@[expose]
-def start [Fintype P] (π : TotalOrderBroadcastAlg P M S V) (inp : P → V) : BcastState P M S V where
-  msgs := Multiset.map (fun p => ⟨p, Sum.inl (inp p)⟩) Finset.univ.val
-  proc := fun p => ⟨π.init p, []⟩
-
-/-- Global state transition when `e.dest` receives `e` in state `s`. -/
-@[expose]
-def recvEvent [DecidableEq P] [DecidableEq M] [DecidableEq V]
-    (π : TotalOrderBroadcastAlg P M S V) (e : BcastEvent P M V) (s : BcastState P M S V) :
-    BcastState P M S V :=
-  let p := e.dest
-  let st := (s.proc p).state
-  { msgs := s.msgs.erase e + (π.send e st).map (fun env => ⟨env.dest, Sum.inr env.body⟩)
-    proc := fun q =>
-      if q = p then ⟨π.next e st, (s.proc p).delivered ++ π.deliver e st⟩
-      else s.proc q }
-
-/-- Labelled transition system of `π`, with stuttering step `none` matching
-`Cslib.FLP.Algorithm`. -/
-@[expose]
-def lts [DecidableEq P] [DecidableEq M] [DecidableEq V]
-    (π : TotalOrderBroadcastAlg P M S V) : LTS (BcastState P M S V) (BcastAction P M V) where
-  Tr s act s' := match act with
-    | some e => e ∈ s.msgs ∧ s' = π.recvEvent e s
-    | none => s' = s
-
-/-- Reachability from `π.start inp`. -/
-@[expose]
-def Reachable [Fintype P] [DecidableEq P] [DecidableEq M] [DecidableEq V]
-    (π : TotalOrderBroadcastAlg P M S V) (inp : P → V) (s : BcastState P M S V) : Prop :=
-  π.lts.CanReach (π.start inp) s
-
-/-- Process `p` crashes (`BcastProcFaulty`) in `(ss, xs)` iff from some time `k` onward there is an
-undelivered event addressed to `p` while `p` never processes another event (matching
-`Cslib.FLP.ProcFaulty`). -/
-@[expose]
-def BcastProcFaulty (p : P) (ss : ωSequence (BcastState P M S V))
-    (xs : ωSequence (BcastAction P M V)) : Prop :=
-  ∃ k, (∃ e ∈ (ss k).msgs, e.dest = p) ∧ ∀ j, k ≤ j → ∀ e', xs j = some e' → e'.dest ≠ p
-
-/-- Process `p` is fair/correct (`BcastProcFair`) in `(ss, xs)` iff every event in `msgs` addressed
-to `p` is eventually processed by `p` (matching `Cslib.FLP.ProcFair`). -/
-@[expose]
-def BcastProcFair (p : P) (ss : ωSequence (BcastState P M S V))
-    (xs : ωSequence (BcastAction P M V)) : Prop :=
-  ∀ e, e.dest = p → ∀ k, e ∈ (ss k).msgs → ∃ j, k ≤ j ∧ xs j = some e
-
-/-- An infinite run is fair iff every process is either crash-faulty or fair
-(matching `Cslib.FLP.FairRun`). -/
-@[expose]
-def BcastFairRun (ss : ωSequence (BcastState P M S V))
-    (xs : ωSequence (BcastAction P M V)) : Prop :=
-  ∀ p, BcastProcFaulty p ss xs ∨ BcastProcFair p ss xs
-
-/-- Number of crash-faulty processes in `(ss, xs)` (matching `Cslib.FLP.numProcFaulty`). -/
-@[expose]
-noncomputable def bcastNumProcFaulty (ss : ωSequence (BcastState P M S V))
-    (xs : ωSequence (BcastAction P M V)) : ℕ :=
-  {p | BcastProcFaulty p ss xs}.ncard
-
-/-- An infinite execution `(ss, xs)` of `π` on input `inp` is `f`-admissible iff it starts at
-`π.start inp`, follows `π.lts`, is fair, and has at most `f` crash-faulty processes
-(matching `Cslib.FLP.Algorithm.AdmissibleRun`). -/
-@[expose]
-def AdmissibleRun [Fintype P] [DecidableEq P] [DecidableEq M] [DecidableEq V]
-    (π : TotalOrderBroadcastAlg P M S V) (inp : P → V) (f : ℕ)
-    (ss : ωSequence (BcastState P M S V)) (xs : ωSequence (BcastAction P M V)) : Prop :=
-  ss 0 = π.start inp ∧ π.lts.OmegaExecution ss xs ∧
-    BcastFairRun ss xs ∧ bcastNumProcFaulty ss xs ≤ f
-
-/-- One-shot broadcast validity on `TotalOrderBroadcastAlg` (after [HadzilacosToueg1994], §3.1,
-p. 10; [ChandraToueg1996], §4, p. 238): in every `f`-admissible run, every correct (`BcastProcFair`)
-process `p` eventually delivers its own initial broadcast `⟨p, inp p⟩`. -/
-@[expose]
-def Validity [Fintype P] [DecidableEq P] [DecidableEq M] [DecidableEq V]
-    (π : TotalOrderBroadcastAlg P M S V) (f : ℕ) : Prop :=
-  ∀ inp ss xs, π.AdmissibleRun inp f ss xs →
-    ∀ p, BcastProcFair p ss xs → ∃ k, ⟨p, inp p⟩ ∈ ((ss k).proc p).delivered
-
-/-- One-shot broadcast integrity on `TotalOrderBroadcastAlg` (after [HadzilacosToueg1994], §3.1,
-p. 10; [ChandraToueg1996], §4, p. 238): in every `f`-admissible run, every correct process delivers
-each message at most once (`Nodup`), and every delivered message `m` equals the initial broadcast
-`⟨m.sender, inp m.sender⟩` of its sender. -/
-@[expose]
-def Integrity [Fintype P] [DecidableEq P] [DecidableEq M] [DecidableEq V]
-    (π : TotalOrderBroadcastAlg P M S V) (f : ℕ) : Prop :=
-  ∀ inp ss xs, π.AdmissibleRun inp f ss xs →
-    ∀ p, BcastProcFair p ss xs → ∀ k,
-      ((ss k).proc p).delivered.Nodup ∧
-        ∀ m ∈ ((ss k).proc p).delivered, m = ⟨m.sender, inp m.sender⟩
-
-/-- One-shot broadcast agreement on `TotalOrderBroadcastAlg` (after [HadzilacosToueg1994], §3.1,
-p. 10; [ChandraToueg1996], §4, p. 238): in every `f`-admissible run, if a correct process `p`
-delivers `m`, then every correct process `q` eventually delivers `m`. -/
-@[expose]
-def Agreement [Fintype P] [DecidableEq P] [DecidableEq M] [DecidableEq V]
-    (π : TotalOrderBroadcastAlg P M S V) (f : ℕ) : Prop :=
-  ∀ inp ss xs, π.AdmissibleRun inp f ss xs →
-    ∀ p q, BcastProcFair p ss xs → BcastProcFair q ss xs →
-      ∀ m k, m ∈ ((ss k).proc p).delivered → ∃ k', m ∈ ((ss k').proc q).delivered
-
-/-- Non-uniform total-order delivery on one-shot `TotalOrderBroadcastAlg` (after
-[HadzilacosToueg1994], §3.4, p. 13; [ChandraToueg1996], §7, p. 248): in every `f`-admissible run, if
-two correct processes `p` and `q` both deliver `m₁` and `m₂`, then `p` delivers `m₁` before `m₂` iff
-`q` delivers `m₁` before `m₂`. -/
-@[expose]
-def TotalOrder [Fintype P] [DecidableEq P] [DecidableEq M] [DecidableEq V]
-    (π : TotalOrderBroadcastAlg P M S V) (f : ℕ) : Prop :=
-  ∀ inp ss xs, π.AdmissibleRun inp f ss xs →
-    ∀ p q, BcastProcFair p ss xs → BcastProcFair q ss xs →
-      ∀ m₁ m₂ k₁ k₂,
-        m₁ ∈ ((ss k₁).proc p).delivered → m₂ ∈ ((ss k₁).proc p).delivered →
-        m₁ ∈ ((ss k₂).proc q).delivered → m₂ ∈ ((ss k₂).proc q).delivered →
-        (((ss k₁).proc p).delivered.idxOf m₁ < ((ss k₁).proc p).delivered.idxOf m₂ ↔
-          ((ss k₂).proc q).delivered.idxOf m₁ < ((ss k₂).proc q).delivered.idxOf m₂)
-
-/-- Uniform total-order delivery on one-shot `TotalOrderBroadcastAlg` (after [HadzilacosToueg1994],
-§3.8, p. 15): in every reachable global configuration `s`, for any two processes `p` and `q`
-(faulty or correct) that have both delivered `m₁` and `m₂`, `p` delivered `m₁` before `m₂` iff `q`
-delivered `m₁` before `m₂`. -/
-@[expose]
-def UniformTotalOrder [Fintype P] [DecidableEq P] [DecidableEq M] [DecidableEq V]
-    (π : TotalOrderBroadcastAlg P M S V) : Prop :=
-  ∀ inp s, π.Reachable inp s →
-    ∀ p q m₁ m₂,
-      m₁ ∈ (s.proc p).delivered → m₂ ∈ (s.proc p).delivered →
-      m₁ ∈ (s.proc q).delivered → m₂ ∈ (s.proc q).delivered →
-      ((s.proc p).delivered.idxOf m₁ < (s.proc p).delivered.idxOf m₂ ↔
-        (s.proc q).delivered.idxOf m₁ < (s.proc q).delivered.idxOf m₂)
-
-/-- One-shot `f`-resilient reliable broadcast specification on `TotalOrderBroadcastAlg` (after
-[HadzilacosToueg1994], §3.1). -/
-@[expose]
-def SolvesReliableBroadcast [Fintype P] [DecidableEq P] [DecidableEq M] [DecidableEq V]
-    (π : TotalOrderBroadcastAlg P M S V) (f : ℕ) : Prop :=
-  π.Validity f ∧ π.Integrity f ∧ π.Agreement f
-
-/-- One-shot `f`-resilient total-order (atomic) broadcast specification on `TotalOrderBroadcastAlg`
-(after [HadzilacosToueg1994], §3.4; [ChandraToueg1996], §7). -/
-@[expose]
-def SolvesTotalOrderBroadcast [Fintype P] [DecidableEq P] [DecidableEq M] [DecidableEq V]
-    (π : TotalOrderBroadcastAlg P M S V) (f : ℕ) : Prop :=
-  π.SolvesReliableBroadcast f ∧ π.TotalOrder f
-
-private theorem tr_delivered_prefix [DecidableEq P] [DecidableEq M] [DecidableEq V]
-    (π : TotalOrderBroadcastAlg P M S V) {s s' : BcastState P M S V} {act : BcastAction P M V}
-    (htr : π.lts.Tr s act s') (p : P) :
-    (s.proc p).delivered <+: (s'.proc p).delivered := by
-  cases act with
-  | none =>
-    simp only [lts] at htr
-    rw [htr]
-  | some e =>
-    rcases htr with ⟨_, rfl⟩
-    simp only [recvEvent]
-    by_cases hp : p = e.dest
-    · subst hp; simp [List.prefix_append]
-    · simp [hp]
-
-private theorem mTr_delivered_prefix [DecidableEq P] [DecidableEq M] [DecidableEq V]
-    (π : TotalOrderBroadcastAlg P M S V) {s s' : BcastState P M S V}
-    {xl : List (BcastAction P M V)} (hmtr : π.lts.MTr s xl s') (p : P) :
-    (s.proc p).delivered <+: (s'.proc p).delivered := by
-  induction hmtr with
-  | refl => exact List.prefix_refl _
-  | stepL htr _ ih => exact (π.tr_delivered_prefix htr p).trans ih
-
-end Model
-
-end TotalOrderBroadcastAlg
-
-/-! ### Part 2: Reduction 1 — Total-Order Broadcast → `Cslib.FLP` Consensus & Impossibility -/
-
-section FLPReduction
-
-variable {P M S : Type*}
-
-/-- Convert a `BcastEvent P M Bool` into the isomorphic `Cslib.FLP.Message P M`. -/
-private def bcastEventToFLP (e : BcastEvent P M Bool) : Cslib.FLP.Message P M :=
-  ⟨e.dest, e.evt⟩
-
-private theorem bcastEventToFLP_injective : Function.Injective (@bcastEventToFLP P M) := by
-  intro a b h
-  cases a; cases b
-  cases h
-  rfl
-
-/-- One-shot initial-broadcast reduction adapter from `TotalOrderBroadcastAlg P M S Bool` to
-`Cslib.FLP.Algorithm P M S` (toward #7297, after [HadzilacosToueg1994], §7.2.1, Figure 13, p. 58
-and [ChandraToueg1996], §7, p. 249): each process `p` broadcasts its initial boolean input `inp p`
-upon receiving `⟨p, Sum.inl (inp p)⟩` and decides the payload of the first message delivered in its
-local delivery log (latched write-once by `Cslib.FLP.Algorithm.recvMsg`). -/
-@[expose]
-def consensusOfTotalOrderBroadcast (π : TotalOrderBroadcastAlg P M S Bool) :
-    Cslib.FLP.Algorithm P M S where
-  init := π.init
-  next m ps := π.next ⟨m.dest, m.msg⟩ ps.state
-  send m ps :=
-    (π.send ⟨m.dest, m.msg⟩ ps.state).map (fun env => ⟨env.dest, Sum.inr env.body⟩)
-  out m ps := ((π.deliver ⟨m.dest, m.msg⟩ ps.state).head?).map BcastMsg.payload
-
-private def projFLPState (s : BcastState P M S Bool) : Cslib.FLP.State P M S where
-  msgs := s.msgs.map bcastEventToFLP
-  proc p := ⟨(s.proc p).state, ((s.proc p).delivered.head?).map BcastMsg.payload⟩
-
-private theorem projFLPState_start [Fintype P] (π : TotalOrderBroadcastAlg P M S Bool)
-    (inp : P → Bool) :
-    projFLPState (π.start inp) = (consensusOfTotalOrderBroadcast π).start inp := by
-  simp [projFLPState, TotalOrderBroadcastAlg.start, Cslib.FLP.Algorithm.start,
-    consensusOfTotalOrderBroadcast, bcastEventToFLP, Function.comp_def]
-
-private theorem projFLPState_recvEvent [DecidableEq P] [DecidableEq M]
-    (π : TotalOrderBroadcastAlg P M S Bool)
-    (e : BcastEvent P M Bool) (s : BcastState P M S Bool) :
-    projFLPState (π.recvEvent e s) =
-      (consensusOfTotalOrderBroadcast π).recvMsg (bcastEventToFLP e) (projFLPState s) := by
-  have herase : (s.msgs.erase e).map bcastEventToFLP =
-      (s.msgs.map bcastEventToFLP).erase (bcastEventToFLP e) :=
-    Multiset.map_erase bcastEventToFLP bcastEventToFLP_injective e s.msgs
-  rcases e with ⟨ed, eev⟩
-  simp only [projFLPState, TotalOrderBroadcastAlg.recvEvent, Cslib.FLP.Algorithm.recvMsg,
-    consensusOfTotalOrderBroadcast, bcastEventToFLP, Multiset.map_add,
-    Multiset.map_map, Function.comp_def, herase]
-  congr 1
-  funext q
-  by_cases hq : q = ed
-  · subst hq
-    simp only [↓reduceIte]
-    congr 1
-    have hhead : ∀ l₁ l₂ : List (BcastMsg P Bool),
-        Option.map BcastMsg.payload (l₁ ++ l₂).head? =
-          if (Option.map BcastMsg.payload l₁.head?).isNone = true then
-            Option.map BcastMsg.payload l₂.head?
-          else Option.map BcastMsg.payload l₁.head? :=
-      fun l₁ _ => by cases l₁ <;> rfl
-    exact hhead _ _
-  · simp [hq]
-
-private def bcastStepOpt {V : Type*} [DecidableEq P] [DecidableEq M] [DecidableEq V]
-    (π : TotalOrderBroadcastAlg P M S V)
-    (s : BcastState P M S V) : BcastAction P M V → BcastState P M S V
-  | some e => π.recvEvent e s
-  | none => s
-
-/-- Crash-faultiness is invariant across runs whose pending message multisets and action streams
-are related by a destination-preserving event map `f`. -/
-private theorem msgSim_faulty_iff {St₁ St₂ E₁ E₂ : Type*}
-    {msgs₁ : St₁ → Multiset E₁} {dest₁ : E₁ → P}
-    {msgs₂ : St₂ → Multiset E₂} {dest₂ : E₂ → P}
-    {f : E₁ → E₂} (hf_dest : ∀ e, dest₂ (f e) = dest₁ e)
-    {ss₁ : ωSequence St₁} {xs₁ : ωSequence (Option E₁)}
-    {ss₂ : ωSequence St₂} {xs₂ : ωSequence (Option E₂)}
-    (hmsgs : ∀ k, msgs₂ (ss₂ k) = (msgs₁ (ss₁ k)).map f)
-    (hxs : ∀ k, xs₂ k = (xs₁ k).map f) (p : P) :
-    (∃ k, (∃ e ∈ msgs₁ (ss₁ k), dest₁ e = p) ∧
-        ∀ j, k ≤ j → ∀ e', xs₁ j = some e' → dest₁ e' ≠ p) ↔
-    (∃ k, (∃ m ∈ msgs₂ (ss₂ k), dest₂ m = p) ∧
-        ∀ j, k ≤ j → ∀ m', xs₂ j = some m' → dest₂ m' ≠ p) := by
-  constructor
-  · rintro ⟨k, ⟨e, he, hdest⟩, hstop⟩
-    refine ⟨k, ⟨f e, hmsgs k ▸ Multiset.mem_map_of_mem f he, (hf_dest e).trans hdest⟩,
-      fun j hkj m' hxj => ?_⟩
-    rw [hxs j, Option.map_eq_some_iff] at hxj
-    obtain ⟨e', hxj', rfl⟩ := hxj
-    exact (hf_dest e').symm ▸ hstop j hkj e' hxj'
-  · rintro ⟨k, ⟨m, hm, hdest⟩, hstop⟩
-    rw [hmsgs k, Multiset.mem_map] at hm
-    obtain ⟨e, he, rfl⟩ := hm
-    exact ⟨k, ⟨e, he, (hf_dest e).symm.trans hdest⟩, fun j hkj e' hxj =>
-      (hf_dest e') ▸ hstop j hkj (f e') (by rw [hxs j, hxj]; rfl)⟩
-
-/-- Process fairness is invariant across runs whose pending message multisets and action streams
-are related by an injective destination-preserving event map `f`. -/
-private theorem msgSim_fair_iff {St₁ St₂ E₁ E₂ : Type*}
-    {msgs₁ : St₁ → Multiset E₁} {dest₁ : E₁ → P}
-    {msgs₂ : St₂ → Multiset E₂} {dest₂ : E₂ → P}
-    {f : E₁ → E₂} (hf_inj : Function.Injective f) (hf_dest : ∀ e, dest₂ (f e) = dest₁ e)
-    {ss₁ : ωSequence St₁} {xs₁ : ωSequence (Option E₁)}
-    {ss₂ : ωSequence St₂} {xs₂ : ωSequence (Option E₂)}
-    (hmsgs : ∀ k, msgs₂ (ss₂ k) = (msgs₁ (ss₁ k)).map f)
-    (hxs : ∀ k, xs₂ k = (xs₁ k).map f) (p : P) :
-    (∀ e, dest₁ e = p → ∀ k, e ∈ msgs₁ (ss₁ k) → ∃ j, k ≤ j ∧ xs₁ j = some e) ↔
-    (∀ m, dest₂ m = p → ∀ k, m ∈ msgs₂ (ss₂ k) → ∃ j, k ≤ j ∧ xs₂ j = some m) := by
-  constructor
-  · intro hf m hdest k hm
-    rw [hmsgs k, Multiset.mem_map] at hm
-    obtain ⟨e, he, rfl⟩ := hm
-    obtain ⟨j, hkj, hxj⟩ := hf e ((hf_dest e).symm.trans hdest) k he
-    exact ⟨j, hkj, by rw [hxs j, hxj]; rfl⟩
-  · intro hf e hdest k he
-    obtain ⟨j, hkj, hxj⟩ :=
-      hf (f e) ((hf_dest e).trans hdest) k (hmsgs k ▸ Multiset.mem_map_of_mem f he)
-    rw [hxs j, Option.map_eq_some_iff] at hxj
-    obtain ⟨e', hxj', hfe⟩ := hxj
-    exact ⟨j, hkj, hf_inj hfe ▸ hxj'⟩
-
-/-- Transfer `AdmissibleRun` along equivalences of crash-faultiness and process fairness. -/
-private theorem bcastAdmissible_of_equiv {V : Type*}
-    [Fintype P] [DecidableEq P] [DecidableEq M] [DecidableEq V]
-    {π : TotalOrderBroadcastAlg P M S V} {inp : P → V} {f : ℕ}
-    {ss : ωSequence (BcastState P M S V)} {xs : ωSequence (BcastAction P M V)}
-    {P_faulty P_fair : P → Prop}
-    (h0 : ss 0 = π.start inp) (he : π.lts.OmegaExecution ss xs)
-    (hfair_run : ∀ p, P_faulty p ∨ P_fair p) (hnum : {p | P_faulty p}.ncard ≤ f)
-    (hfault : ∀ p, P_faulty p ↔ TotalOrderBroadcastAlg.BcastProcFaulty p ss xs)
-    (hfair : ∀ p, P_fair p ↔ TotalOrderBroadcastAlg.BcastProcFair p ss xs) :
-    π.AdmissibleRun inp f ss xs := by
-  refine ⟨h0, he, fun p => (hfair_run p).imp (hfault p).mp (hfair p).mp, ?_⟩
-  have hset : {p | TotalOrderBroadcastAlg.BcastProcFaulty p ss xs} = {p | P_faulty p} := by
-    ext p; exact (hfault p).symm
-  simpa [TotalOrderBroadcastAlg.bcastNumProcFaulty, hset] using hnum
-
-/-- Lift an infinite execution of a `Cslib.FLP.Algorithm` back to a `TotalOrderBroadcastAlg` along
-a state projection `proj` and an injective destination-preserving event embedding `mapEvt` with
-left partial inverse `unEvt`. -/
-private theorem liftFLPToBcast {M' V : Type*}
-    [DecidableEq P] [DecidableEq M] [DecidableEq M'] [DecidableEq V]
-    {a : Cslib.FLP.Algorithm P M' S} {π : TotalOrderBroadcastAlg P M S V}
-    {mapEvt : BcastEvent P M V → Cslib.FLP.Message P M'}
-    (hmap_inj : Function.Injective mapEvt) (hmap_dest : ∀ e, (mapEvt e).dest = e.dest)
-    (unEvt : Cslib.FLP.Message P M' → Option (BcastEvent P M V))
-    (hun : ∀ e, unEvt (mapEvt e) = some e)
-    (proj : BcastState P M S V → Cslib.FLP.State P M' S)
-    (hproj_msgs : ∀ s, (proj s).msgs = s.msgs.map mapEvt)
-    (hproj_step : ∀ e s, proj (π.recvEvent e s) = a.recvMsg (mapEvt e) (proj s))
-    {s₀ : BcastState P M S V} {ss : ωSequence (Cslib.FLP.State P M' S)}
-    {xs : ωSequence (Cslib.FLP.Action P M')}
-    (h0 : ss 0 = proj s₀) (he : a.lts.OmegaExecution ss xs) :
-    ∃ ss_b xs_b,
-      ss_b 0 = s₀ ∧
-      (∀ k, xs_b k = (xs k).bind unEvt) ∧
-      (∀ k, ss k = proj (ss_b k)) ∧
-      π.lts.OmegaExecution ss_b xs_b ∧
-      (∀ p, Cslib.FLP.ProcFaulty p ss xs ↔ TotalOrderBroadcastAlg.BcastProcFaulty p ss_b xs_b) ∧
-      (∀ p, Cslib.FLP.ProcFair p ss xs ↔ TotalOrderBroadcastAlg.BcastProcFair p ss_b xs_b) := by
-  let xs_b : ωSequence (BcastAction P M V) := xs.map (·.bind unEvt)
-  let ss_b : ωSequence (BcastState P M S V) :=
-    ωSequence.mk (Nat.rec s₀ fun k acc => bcastStepOpt π acc (xs_b k))
-  have hproj : ∀ k, ss k = proj (ss_b k) := by
-    intro k
-    induction k with
-    | zero => exact h0
-    | succ k ih =>
-      have htr := he k
-      cases hact : xs k with
-      | none =>
-        rw [hact] at htr
-        have heq := Cslib.FLP.Algorithm.tr_none htr
-        simpa [ss_b, xs_b, ωSequence.get_map, bcastStepOpt, hact, ← heq] using ih
-      | some m =>
-        rw [hact] at htr
-        rcases htr with ⟨hmem, hstep⟩
-        rw [ih, hproj_msgs, Multiset.mem_map] at hmem
-        obtain ⟨e, _, rfl⟩ := hmem
-        rw [hstep, ih, ← hproj_step e (ss_b k)]
-        simp [ss_b, xs_b, ωSequence.get_map, bcastStepOpt, hact, hun e]
-  have hstep : ∀ k, xs k = (xs_b k).map mapEvt ∧ π.lts.Tr (ss_b k) (xs_b k) (ss_b (k + 1)) := by
-    intro k
-    have htr := he k
-    cases hact : xs k with
-    | none =>
-      simp [xs_b, ss_b, ωSequence.get_map, hact, TotalOrderBroadcastAlg.lts, bcastStepOpt]
-    | some m =>
-      rw [hact] at htr
-      rcases htr with ⟨hmem, _⟩
-      rw [hproj k, hproj_msgs, Multiset.mem_map] at hmem
-      obtain ⟨e, he_mem, rfl⟩ := hmem
-      have hxk : xs_b k = some e := by simp [xs_b, ωSequence.get_map, hact, hun e]
-      exact ⟨by simp [hxk], hxk ▸ ⟨he_mem, by simp [ss_b, bcastStepOpt, hxk]⟩⟩
-  have hmsgs : ∀ k, (ss k).msgs = (ss_b k).msgs.map mapEvt := fun k => by
-    rw [hproj k, hproj_msgs]
-  exact ⟨ss_b, xs_b, rfl, fun _ => rfl, hproj, fun k => (hstep k).2,
-    fun p => (msgSim_faulty_iff hmap_dest hmsgs (fun k => (hstep k).1) p).symm,
-    fun p => (msgSim_fair_iff hmap_inj hmap_dest hmsgs (fun k => (hstep k).1) p).symm⟩
-
-/-- Extend any finite execution `a.lts.MTr s₀ xl s` of a `Cslib.FLP.Algorithm` to an infinite
-execution where every process is `Cslib.FLP.ProcFair`. -/
-private theorem flp_fair_extension {M' : Type*} [DecidableEq P] [DecidableEq M']
-    (a : Cslib.FLP.Algorithm P M' S) {s₀ s : Cslib.FLP.State P M' S}
-    {xl : List (Cslib.FLP.Action P M')} (hmtr : a.lts.MTr s₀ xl s) :
-    ∃ ss xs_tail, ss 0 = s₀ ∧ ss xl.length = s ∧
-      a.lts.OmegaExecution ss (xl ++ω xs_tail) ∧
-      ∀ p, Cslib.FLP.ProcFair p ss (xl ++ω xs_tail) := by
-  obtain ⟨ss_tail, he_tail, hs0_tail, _, _, _, hfair_tail⟩ :=
-    Cslib.FLP.FairScheduler.fair_omegaExecution
-      (Cslib.FLP.PseudoConsensus.simpleDeliver_fair (a := a) Set.univ) s trivial
-  let xs_tail := (a.fairSegActions (a.simpleDeliver Set.univ) Set.univ s).flatten
-  obtain ⟨ss_full, he_full, hs0_full, hsK_full, hdrop_ss⟩ :=
-    LTS.OmegaExecution.append hmtr he_tail hs0_tail
-  have hfair_full : ∀ p, Cslib.FLP.ProcFair p ss_full (xl ++ω xs_tail) := by
-    intro p
-    rw [← Cslib.FLP.Algorithm.drop_procFair_iff he_full p xl.length, hdrop_ss,
-      ωSequence.drop_append_ωSequence]
-    exact hfair_tail p (Set.mem_univ p)
-  exact ⟨ss_full, xs_tail, hs0_full, hsK_full, he_full, hfair_full⟩
-
-private theorem liftAdmissibleRun [Fintype P] [DecidableEq P] [DecidableEq M]
-    (π : TotalOrderBroadcastAlg P M S Bool) {inp : P → Bool} {f : ℕ}
-    {ss : ωSequence (Cslib.FLP.State P M S)} {xs : ωSequence (Cslib.FLP.Action P M)}
-    (hadm : (consensusOfTotalOrderBroadcast π).AdmissibleRun inp f ss xs) :
-    ∃ ss_b xs_b,
-      (∀ k, ss k = projFLPState (ss_b k)) ∧
-      π.AdmissibleRun inp f ss_b xs_b ∧
-      (∀ p, Cslib.FLP.ProcFair p ss xs ↔ TotalOrderBroadcastAlg.BcastProcFair p ss_b xs_b) := by
-  rcases hadm with ⟨hs0, he, hfair_run, hnum⟩
-  obtain ⟨ss_b, xs_b, hs0_b, _, hproj, he_b, hfault, hfair⟩ := liftFLPToBcast
-    bcastEventToFLP_injective (fun _ => rfl) (fun m => some ⟨m.dest, m.msg⟩) (fun ⟨_, _⟩ => rfl)
-    projFLPState (fun _ => rfl) (projFLPState_recvEvent π)
-    (hs0.trans (projFLPState_start π inp).symm) he
-  exact ⟨ss_b, xs_b, hproj, bcastAdmissible_of_equiv hs0_b he_b hfair_run hnum hfault hfair, hfair⟩
-
-/-- One-shot initial-broadcast reduction step from `TotalOrderBroadcastAlg` to binary Consensus in
-`Cslib.FLP` (toward #7297, after [HadzilacosToueg1994], §7.2.1, Figure 13 & Theorem 13, p. 58 and
-[ChandraToueg1996], §7, p. 249): for every fault bound `f : ℕ`, if `π` solves `f`-resilient
-one-shot `SolvesTotalOrderBroadcast` over `Bool`, then `consensusOfTotalOrderBroadcast π` solves
-`f`-resilient `Cslib.FLP.Algorithm.Consensus`. -/
-theorem consensusOfTotalOrderBroadcast_consensus [Fintype P] [DecidableEq P] [DecidableEq M]
-    {π : TotalOrderBroadcastAlg P M S Bool} {f : ℕ}
-    (hπ : π.SolvesTotalOrderBroadcast f) :
-    (consensusOfTotalOrderBroadcast π).Consensus f := by
-  obtain ⟨⟨hval, hint, hagr⟩, htot⟩ := hπ
-  let a := consensusOfTotalOrderBroadcast π
-  refine ⟨?_, ?_⟩
-  · intro inp s ⟨xl, hmtr⟩
-    obtain ⟨ss, xs_tail, hs0, hsK, he, hfair_all⟩ := flp_fair_extension a hmtr
-    have hadmf : a.AdmissibleRun inp f ss (xl ++ω xs_tail) :=
-      Cslib.FLP.AdmissibleRun.fault_mono (Nat.zero_le f)
-        (Cslib.FLP.AdmissibleRun.fault_zero.mpr ⟨hs0, he, hfair_all⟩)
-    obtain ⟨ss_b, xs_b, hproj, hadm_b, hfair_iff⟩ := liftAdmissibleRun π hadmf
-    have he_b : π.lts.OmegaExecution ss_b xs_b := hadm_b.2.1
-    have hfair_b : ∀ p, TotalOrderBroadcastAlg.BcastProcFair p ss_b xs_b := fun p =>
-      (hfair_iff p).mp (hfair_all p)
-    let K := xl.length
-    have hextract_head : ∀ p b, s.ProcDecided p b →
-        ∃ d, ((ss_b K).proc p).delivered.head? = some d ∧ d.payload = b := by
-      intro p b hdec
-      rw [← hsK, hproj K] at hdec
-      simp only [Cslib.FLP.State.ProcDecided, projFLPState, Option.map_eq_some_iff] at hdec
-      exact hdec
-    refine ⟨?_, ?_⟩
-    · rintro b₁ b₂ ⟨⟨p₁, hp₁⟩, ⟨p₂, hp₂⟩⟩
-      obtain ⟨d₁, hd₁_head, rfl⟩ := hextract_head p₁ b₁ hp₁
-      obtain ⟨d₂, hd₂_head, rfl⟩ := hextract_head p₂ b₂ hp₂
-      have hd₁_mem_K : d₁ ∈ ((ss_b K).proc p₁).delivered := List.mem_of_head? hd₁_head
-      have hd₂_mem_K : d₂ ∈ ((ss_b K).proc p₂).delivered := List.mem_of_head? hd₂_head
-      obtain ⟨K₁, hd₁_p₂⟩ :=
-        hagr inp ss_b xs_b hadm_b p₁ p₂ (hfair_b p₁) (hfair_b p₂) d₁ K hd₁_mem_K
-      obtain ⟨K₂, hd₂_p₁⟩ :=
-        hagr inp ss_b xs_b hadm_b p₂ p₁ (hfair_b p₂) (hfair_b p₁) d₂ K hd₂_mem_K
-      -- At a common later time `M_idx`, both logs start with their decided heads and contain
-      -- both heads, so total order forces `d₁ = d₂`.
-      let M_idx := max K (max K₁ K₂)
-      have hpref : ∀ p k, k ≤ M_idx →
-          ((ss_b k).proc p).delivered <+: ((ss_b M_idx).proc p).delivered :=
-        fun p _ hk => π.mTr_delivered_prefix (he_b.extract_mTr hk) p
-      have hhead : ∀ p d, ((ss_b K).proc p).delivered.head? = some d →
-          ∃ l, ((ss_b M_idx).proc p).delivered = d :: l := fun p d h => by
-        obtain ⟨t, ht⟩ := hpref p K (Nat.le_max_left _ _)
-        obtain ⟨l, hl⟩ := List.head?_eq_some_iff.mp h
-        exact ⟨l ++ t, by rw [← ht, hl, List.cons_append]⟩
-      obtain ⟨l₁, hl₁⟩ := hhead p₁ d₁ hd₁_head
-      obtain ⟨l₂, hl₂⟩ := hhead p₂ d₂ hd₂_head
-      have hd₂_M₁ := (hpref p₁ K₂ (by omega)).subset hd₂_p₁
-      have hd₁_M₂ := (hpref p₂ K₁ (by omega)).subset hd₁_p₂
-      by_cases hdeq : d₁ = d₂
-      · rw [hdeq]
-      · have hord := htot inp ss_b xs_b hadm_b p₁ p₂ (hfair_b p₁) (hfair_b p₂)
-          d₁ d₂ M_idx M_idx (by simp [hl₁]) hd₂_M₁ hd₁_M₂ (by simp [hl₂])
-        rw [hl₁, hl₂] at hord
-        simp [List.idxOf_cons_ne, hdeq, Ne.symm hdeq] at hord
-    · rintro b ⟨p, hp⟩
-      obtain ⟨d, hd_head, rfl⟩ := hextract_head p b hp
-      have hd_mem : d ∈ ((ss_b K).proc p).delivered := List.mem_of_head? hd_head
-      have hd_eq := (hint inp ss_b xs_b hadm_b p (hfair_b p) K).2 d hd_mem
-      exact ⟨d.sender, (congrArg BcastMsg.payload hd_eq).symm⟩
-  · intro inp ss xs hadm p
-    rcases hadm.2.2.1 p with hfaulty | hfair
-    · exact Or.inl hfaulty
-    · right
-      obtain ⟨ss_b, xs_b, hproj, hadm_b, hfair_iff⟩ := liftAdmissibleRun π hadm
-      obtain ⟨k, hk_mem⟩ := hval inp ss_b xs_b hadm_b p ((hfair_iff p).mp hfair)
-      cases hl : ((ss_b k).proc p).delivered with
-      | nil => simp [hl] at hk_mem
-      | cons d₀ rest =>
-        refine ⟨k, d₀.payload, ?_⟩
-        rw [hproj k]
-        change (((ss_b k).proc p).delivered.head?).map BcastMsg.payload = some d₀.payload
-        simp [hl]
-
-/-- Restrict a `TotalOrderBroadcastAlg P M S V` along two distinct values `v₀ ≠ v₁ : V` to obtain a
-boolean `TotalOrderBroadcastAlg P M S Bool`. -/
-private def comapBoolPayload {V : Type*} [DecidableEq V] (v₀ v₁ : V)
-    (π : TotalOrderBroadcastAlg P M S V) : TotalOrderBroadcastAlg P M S Bool where
-  init := π.init
-  next e st := π.next ⟨e.dest, e.evt.map (fun b => if b then v₁ else v₀) id⟩ st
-  send e st := π.send ⟨e.dest, e.evt.map (fun b => if b then v₁ else v₀) id⟩ st
-  deliver e st :=
-    (π.deliver ⟨e.dest, e.evt.map (fun b => if b then v₁ else v₀) id⟩ st).map
-      (fun m => ⟨m.sender, decide (m.payload = v₁)⟩)
-
-private theorem solvesTotalOrderBroadcast_comapBoolPayload [Fintype P]
-    [DecidableEq P] [DecidableEq M]
-    {V : Type*} [DecidableEq V] {v₀ v₁ : V} (hne : v₀ ≠ v₁)
-    {π : TotalOrderBroadcastAlg P M S V} {f : ℕ}
-    (hπ : π.SolvesTotalOrderBroadcast f) :
-    (comapBoolPayload v₀ v₁ π).SolvesTotalOrderBroadcast f := by
-  let enc : Bool → V := fun b => if b then v₁ else v₀
-  let dec : V → Bool := fun v => decide (v = v₁)
-  have hdec_enc : ∀ b, dec (enc b) = b := by
-    intro b; cases b <;> simp [enc, dec, hne]
-  let mapEvt : BcastEvent P M Bool → BcastEvent P M V :=
-    fun e => ⟨e.dest, e.evt.map enc id⟩
-  have hmapEvt_inj : Function.Injective mapEvt := by
-    rintro ⟨d₁, e₁⟩ ⟨d₂, e₂⟩ h
-    simp only [mapEvt, BcastEvent.mk.injEq] at h
-    rw [h.1, Sum.map_injective.2 ⟨Function.LeftInverse.injective hdec_enc,
-      Function.injective_id⟩ h.2]
-  let mapMsg : BcastMsg P V → BcastMsg P Bool := fun m => ⟨m.sender, dec m.payload⟩
-  let πB := comapBoolPayload v₀ v₁ π
-  have hlift : ∀ inp ssB xsB, πB.AdmissibleRun inp f ssB xsB →
-      ∃ ssV xsV, π.AdmissibleRun (enc ∘ inp) f ssV xsV ∧
-        (∀ k p, ((ssB k).proc p).delivered = (((ssV k).proc p).delivered).map mapMsg) ∧
-        (∀ p, TotalOrderBroadcastAlg.BcastProcFair p ssB xsB ↔
-          TotalOrderBroadcastAlg.BcastProcFair p ssV xsV) := by
-    intro inp ssB xsB ⟨hs0B, heB, hfairRunB, hnumB⟩
-    let xsV : ωSequence (BcastAction P M V) := xsB.map (Option.map mapEvt)
-    let ssV : ωSequence (BcastState P M S V) :=
-      ωSequence.mk (Nat.rec (π.start (enc ∘ inp)) fun k acc => bcastStepOpt π acc (xsV k))
-    have hsim : ∀ k, (ssV k).msgs = (ssB k).msgs.map mapEvt ∧
-        ∀ p, ((ssB k).proc p).state = ((ssV k).proc p).state ∧
-          ((ssB k).proc p).delivered = (((ssV k).proc p).delivered).map mapMsg := by
-      intro k
-      induction k with
-      | zero =>
-        rw [hs0B]
-        simp [ssV, TotalOrderBroadcastAlg.start, πB, comapBoolPayload, mapEvt, Function.comp_def]
-      | succ k ih =>
-        obtain ⟨hmsgs_k, hproc_k⟩ := ih
-        have htrB := heB k
-        cases hact : xsB k with
-        | none =>
-          rw [hact] at htrB
-          simp only [TotalOrderBroadcastAlg.lts] at htrB
-          simpa [ssV, xsV, ωSequence.get_map, bcastStepOpt, hact, htrB] using ⟨hmsgs_k, hproc_k⟩
-        | some e =>
-          rw [hact] at htrB
-          rcases htrB with ⟨_, hstepB⟩
-          have hssV_succ : ssV (k + 1) = π.recvEvent (mapEvt e) (ssV k) := by
-            simp [ssV, xsV, ωSequence.get_map, hact, bcastStepOpt]
-          have herase := Multiset.map_erase mapEvt hmapEvt_inj e (ssB k).msgs
-          have hst_eq : ((ssB k).proc e.dest).state = ((ssV k).proc e.dest).state :=
-            (hproc_k e.dest).1
-          rw [hssV_succ, hstepB]
-          simp only [TotalOrderBroadcastAlg.recvEvent, πB, comapBoolPayload]
-          refine ⟨?_, fun q => ?_⟩
-          · rw [← hmsgs_k] at herase
-            simp [Multiset.map_add, Multiset.map_map, Function.comp_def, herase, hst_eq, mapEvt,
-              enc]
-          · by_cases hq : q = e.dest
-            · subst hq; simp [hst_eq, (hproc_k e.dest).2, mapEvt, mapMsg, enc, dec]
-            · simp [hq, mapEvt, hproc_k q]
-    have hxsV : ∀ k, xsV k = (xsB k).map mapEvt := fun _ => rfl
-    have heV : π.lts.OmegaExecution ssV xsV := by
-      intro k
-      have htrB := heB k
-      cases hact : xsB k with
-      | none => simp [ssV, xsV, ωSequence.get_map, hact, TotalOrderBroadcastAlg.lts, bcastStepOpt]
-      | some e =>
-        rw [hact] at htrB
-        have hxk : xsV k = some (mapEvt e) := by simp [xsV, ωSequence.get_map, hact]
-        rw [hxk]
-        exact ⟨(hsim k).1 ▸ Multiset.mem_map_of_mem mapEvt htrB.1,
-          by simp [ssV, bcastStepOpt, hxk]⟩
-    have hfair_iff : ∀ p, TotalOrderBroadcastAlg.BcastProcFair p ssB xsB ↔
-        TotalOrderBroadcastAlg.BcastProcFair p ssV xsV :=
-      msgSim_fair_iff (dest₁ := BcastEvent.dest) (dest₂ := BcastEvent.dest)
-        hmapEvt_inj (fun _ => rfl) (fun k => (hsim k).1) hxsV
-    have hfault_iff : ∀ p, TotalOrderBroadcastAlg.BcastProcFaulty p ssB xsB ↔
-        TotalOrderBroadcastAlg.BcastProcFaulty p ssV xsV :=
-      msgSim_faulty_iff (dest₁ := BcastEvent.dest) (dest₂ := BcastEvent.dest) (f := mapEvt)
-        (fun _ => rfl) (fun k => (hsim k).1) hxsV
-    exact ⟨ssV, xsV, bcastAdmissible_of_equiv rfl heV hfairRunB hnumB hfault_iff hfair_iff,
-      fun k p => ((hsim k).2 p).2, hfair_iff⟩
-  obtain ⟨⟨hval, hint, hagr⟩, htot⟩ := hπ
-  have hmapMsg_inj_on : ∀ (inp : P → Bool) {m₁ m₂ : BcastMsg P V},
-      m₁ = ⟨m₁.sender, enc (inp m₁.sender)⟩ →
-      m₂ = ⟨m₂.sender, enc (inp m₂.sender)⟩ →
-      mapMsg m₁ = mapMsg m₂ → m₁ = m₂ := by
-    intro inp m₁ m₂ hm₁ hm₂ heq
-    have hs : m₁.sender = m₂.sender := congrArg (BcastMsg.sender (P := P) (V := Bool)) heq
-    rw [hm₁, hm₂, hs]
-  refine ⟨⟨?_, ?_, ?_⟩, ?_⟩
-  · intro inp ssB xsB hadmB p hfairB
-    obtain ⟨ssV, xsV, hadmV, hdel_eq, hfair_iff⟩ := hlift inp ssB xsB hadmB
-    obtain ⟨k, hk⟩ := hval (enc ∘ inp) ssV xsV hadmV p ((hfair_iff p).mp hfairB)
-    refine ⟨k, ?_⟩
-    rw [hdel_eq k p, List.mem_map]
-    exact ⟨⟨p, enc (inp p)⟩, hk, by simp [mapMsg, hdec_enc]⟩
-  · intro inp ssB xsB hadmB p hfairB k
-    obtain ⟨ssV, xsV, hadmV, hdel_eq, hfair_iff⟩ := hlift inp ssB xsB hadmB
-    obtain ⟨hnodupV, hintV⟩ := hint (enc ∘ inp) ssV xsV hadmV p ((hfair_iff p).mp hfairB) k
-    rw [hdel_eq k p]
-    refine ⟨?_, ?_⟩
-    · rw [List.nodup_map_iff_inj_on hnodupV]
-      intro m₁ hm₁ m₂ hm₂ heq
-      exact hmapMsg_inj_on inp (hintV m₁ hm₁) (hintV m₂ hm₂) heq
-    · intro mB hmB
-      rw [List.mem_map] at hmB
-      obtain ⟨mV, hmV, rfl⟩ := hmB
-      have hmV_eq := hintV mV hmV
-      conv_lhs => rw [hmV_eq]
-      simp [mapMsg, hdec_enc]
-  · intro inp ssB xsB hadmB p q hfairP hfairQ mB k hmB
-    obtain ⟨ssV, xsV, hadmV, hdel_eq, hfair_iff⟩ := hlift inp ssB xsB hadmB
-    rw [hdel_eq k p, List.mem_map] at hmB
-    obtain ⟨mV, hmV, rfl⟩ := hmB
-    obtain ⟨k', hk'⟩ := hagr (enc ∘ inp) ssV xsV hadmV p q
-      ((hfair_iff p).mp hfairP) ((hfair_iff q).mp hfairQ) mV k hmV
-    refine ⟨k', ?_⟩
-    rw [hdel_eq k' q, List.mem_map]
-    exact ⟨mV, hk', rfl⟩
-  · intro inp ssB xsB hadmB p q hfairP hfairQ m₁ m₂ k₁ k₂ hm₁P hm₂P hm₁Q hm₂Q
-    obtain ⟨ssV, xsV, hadmV, hdel_eq, hfair_iff⟩ := hlift inp ssB xsB hadmB
-    have hfairPV := (hfair_iff p).mp hfairP
-    have hfairQV := (hfair_iff q).mp hfairQ
-    obtain ⟨_, hintPV⟩ := hint (enc ∘ inp) ssV xsV hadmV p hfairPV k₁
-    obtain ⟨_, hintQV⟩ := hint (enc ∘ inp) ssV xsV hadmV q hfairQV k₂
-    rw [hdel_eq k₁ p] at hm₁P hm₂P ⊢
-    rw [hdel_eq k₂ q] at hm₁Q hm₂Q ⊢
-    rw [List.mem_map] at hm₁P hm₂P hm₁Q hm₂Q
-    obtain ⟨u₁, hu₁P, rfl⟩ := hm₁P
-    obtain ⟨u₂, hu₂P, rfl⟩ := hm₂P
-    obtain ⟨w₁, hw₁Q, hw₁_eq⟩ := hm₁Q
-    obtain ⟨w₂, hw₂Q, hw₂_eq⟩ := hm₂Q
-    have hw₁_u₁ : w₁ = u₁ :=
-      hmapMsg_inj_on inp (hintQV w₁ hw₁Q) (hintPV u₁ hu₁P) hw₁_eq
-    have hw₂_u₂ : w₂ = u₂ :=
-      hmapMsg_inj_on inp (hintQV w₂ hw₂Q) (hintPV u₂ hu₂P) hw₂_eq
-    have hu₁Q : u₁ ∈ ((ssV k₂).proc q).delivered := hw₁_u₁ ▸ hw₁Q
-    have hu₂Q : u₂ ∈ ((ssV k₂).proc q).delivered := hw₂_u₂ ▸ hw₂Q
-    have hidx_map : ∀ (l : List (BcastMsg P V))
-        (hl : ∀ m ∈ l, m = ⟨m.sender, enc (inp m.sender)⟩) (x : BcastMsg P V) (hx : x ∈ l),
-        (l.map mapMsg).idxOf (mapMsg x) = l.idxOf x := by
-      intro l hl x hx
-      induction l with
-      | nil => cases hx
-      | cons hd tl ih =>
-        by_cases hxeq : hd = x
-        · subst hxeq; simp
-        · have hmap_ne : mapMsg hd ≠ mapMsg x := fun hcontra =>
-            hxeq (hmapMsg_inj_on inp (hl hd List.mem_cons_self) (hl x hx) hcontra)
-          have htl_mem : x ∈ tl := List.mem_of_ne_of_mem (Ne.symm hxeq) hx
-          rw [List.map_cons, List.idxOf_cons_ne _ hmap_ne, List.idxOf_cons_ne _ hxeq,
-            ih (fun m hm => hl m (List.mem_cons_of_mem hd hm)) htl_mem]
-    rw [hidx_map _ hintPV u₁ hu₁P, hidx_map _ hintPV u₂ hu₂P,
-      hidx_map _ hintQV u₁ hu₁Q, hidx_map _ hintQV u₂ hu₂Q]
-    exact htot (enc ∘ inp) ssV xsV hadmV p q hfairPV hfairQV u₁ u₂ k₁ k₂ hu₁P hu₂P hu₁Q hu₂Q
-
-/-- One-shot initial-broadcast impossibility step for `f ≥ 1` crash faults (toward #7297, after
-[HadzilacosToueg1994], §7.2.1, Corollary 2, p. 58 and [ChandraToueg1996], §7, observation (1),
-p. 249): for any finite process set `P` with `2 ≤ Fintype.card P`, any nontrivial payload type `V`,
-and any fault bound `1 ≤ f`, there is no deterministic asynchronous `f`-resilient one-shot
-`TotalOrderBroadcastAlg`.
-
-Proved by reducing binary Consensus to one-shot `TotalOrderBroadcastAlg` via
-`consensusOfTotalOrderBroadcast` and applying `Cslib.FLP.Consensus.ge_one_not_exists` directly. -/
-theorem not_exists_oneShotTotalOrderBroadcast_ge_one [Fintype P] [DecidableEq P] [DecidableEq M]
-    {V : Type*} [DecidableEq V] [Nontrivial V]
-    (hc : 2 ≤ Fintype.card P) {f : ℕ} (hf : 1 ≤ f) :
-    ¬ ∃ π : TotalOrderBroadcastAlg P M S V, π.SolvesTotalOrderBroadcast f := by
-  rintro ⟨π, hπ⟩
-  obtain ⟨v₀, v₁, hne⟩ := exists_pair_ne V
-  have hbool := solvesTotalOrderBroadcast_comapBoolPayload hne hπ
-  have hcons := consensusOfTotalOrderBroadcast_consensus hbool
-  exact Cslib.FLP.Consensus.ge_one_not_exists (P := P) (M := M) (S := S) hc hf ⟨_, hcons⟩
-
-/-- One-shot initial-broadcast uniformity step via `Cslib.FLP.FairScheduler` (toward #7297): in
-purely asynchronous crash-stop message passing, non-uniform `SolvesTotalOrderBroadcast f` on a
-one-shot `TotalOrderBroadcastAlg` implies `UniformTotalOrder` on all reachable configurations,
-because any finite reachable prefix extends to a `0`-fault admissible run in which every process is
-`BcastProcFair`. -/
-theorem uniformTotalOrder_of_solvesTotalOrderBroadcast [Fintype P] [DecidableEq P] [DecidableEq M]
-    {V : Type*} [DecidableEq V] {π : TotalOrderBroadcastAlg P M S V} {f : ℕ}
-    (hπ : π.SolvesTotalOrderBroadcast f) :
-    π.UniformTotalOrder := by
-  intro inp s ⟨xl, hmtr⟩ p q m₁ m₂ hm₁p hm₂p hm₁q hm₂q
-  let aWrap : Cslib.FLP.Algorithm P (V ⊕ M) S :=
-    { init := π.init
-      next := fun m ps => match m.msg with
-        | Sum.inl _ => ps.state
-        | Sum.inr ev => π.next ⟨m.dest, ev⟩ ps.state
-      send := fun m ps => match m.msg with
-        | Sum.inl _ => 0
-        | Sum.inr ev =>
-          (π.send ⟨m.dest, ev⟩ ps.state).map (fun env => ⟨env.dest, Sum.inr (Sum.inr env.body)⟩)
-      out := fun _ _ => none }
-  let toWrapMsg : BcastEvent P M V → Cslib.FLP.Message P (V ⊕ M) :=
-    fun e => ⟨e.dest, Sum.inr e.evt⟩
-  let unWrapEvt : Cslib.FLP.Message P (V ⊕ M) → Option (BcastEvent P M V)
-    | ⟨dest, Sum.inr ev⟩ => some ⟨dest, ev⟩
-    | _ => none
-  let toWrapState : BcastState P M S V → Cslib.FLP.State P (V ⊕ M) S :=
-    fun st => ⟨st.msgs.map toWrapMsg, fun r => ⟨(st.proc r).state, none⟩⟩
-  have htoWrap_inj : Function.Injective toWrapMsg := by
-    rintro ⟨d₁, e₁⟩ ⟨d₂, e₂⟩ h; cases h; rfl
-  have htoWrap_step : ∀ e st,
-      toWrapState (π.recvEvent e st) = aWrap.recvMsg (toWrapMsg e) (toWrapState st) := by
-    intro e st
-    have herase := Multiset.map_erase toWrapMsg htoWrap_inj e st.msgs
-    simp only [toWrapMsg, toWrapState, TotalOrderBroadcastAlg.recvEvent,
-      Cslib.FLP.Algorithm.recvMsg, aWrap, Multiset.map_add, Multiset.map_map,
-      Function.comp_def, herase]
-    congr 1; funext r; by_cases hr : r = e.dest <;> simp [hr]
-  have hmtr_map : ∀ {s₁ s₂ : BcastState P M S V} {acts : List (BcastAction P M V)},
-      π.lts.MTr s₁ acts s₂ →
-      aWrap.lts.MTr (toWrapState s₁) (acts.map (Option.map toWrapMsg)) (toWrapState s₂) := by
-    intro s₁ s₂ acts hm
-    induction hm with
-    | refl => exact LTS.MTr.refl
-    | @stepL _ act _ _ _ htr _ ih =>
-      refine LTS.MTr.stepL ?_ ih
-      cases act with
-      | none => exact congrArg toWrapState htr
-      | some e =>
-        rcases htr with ⟨he_in, rfl⟩
-        exact ⟨Multiset.mem_map_of_mem toWrapMsg he_in, htoWrap_step e _⟩
-  obtain ⟨ss_w, xs_tail_w, hs0_w, _, he_w, hfair_w⟩ := flp_fair_extension aWrap (hmtr_map hmtr)
-  obtain ⟨ss_full, xs_full, hs0_full, hxs_full, _, he_full, hfault_iff, hfair_iff⟩ :=
-    liftFLPToBcast htoWrap_inj (fun _ => rfl) unWrapEvt (fun ⟨_, _⟩ => rfl)
-      toWrapState (fun _ => rfl) htoWrap_step hs0_w he_w
-  have : π.lts.Deterministic := ⟨fun _ act _ _ h₁ h₂ => by
-    cases act with
-    | none => exact h₁.trans h₂.symm
-    | some _ => exact h₁.2.trans h₂.2.symm⟩
-  have hsK_full : ss_full xl.length = s := by
-    have h1 := he_full.extract_mTr (Nat.zero_le xl.length)
-    have hextr : xs_full.extract 0 xl.length = xl := by
-      refine List.ext_getElem (by simp [ωSequence.length_extract]) fun i hi _ => ?_
-      have hi' : i < (xl.map (Option.map toWrapMsg)).length := by
-        simpa [ωSequence.length_extract] using hi
-      rw [ωSequence.get_extract (by simpa [ωSequence.length_extract] using hi),
-        Nat.zero_add, hxs_full, ωSequence.get_append_left i _ _ hi', List.getElem_map]
-      cases xl[i] with
-      | none => rfl
-      | some e => cases e; rfl
-    rw [hs0_full, hextr] at h1
-    exact LTS.Deterministic.eq_of_mTr h1 hmtr
-  have hnum_le : Cslib.FLP.numProcFaulty ss_w (xl.map (Option.map toWrapMsg) ++ω xs_tail_w) ≤ f :=
-    le_trans
-      (by simpa [Nat.card_eq_fintype_card] using
-        Cslib.FLP.numProcFaulty_le_not_procFair (ps := Set.univ) fun r _ => hfair_w r)
-      (Nat.zero_le f)
-  have hadm_full : π.AdmissibleRun inp f ss_full xs_full :=
-    bcastAdmissible_of_equiv hs0_full he_full (fun r => Or.inr (hfair_w r)) hnum_le
-      hfault_iff hfair_iff
-  rw [← hsK_full] at hm₁p hm₂p hm₁q hm₂q ⊢
-  exact hπ.2 inp ss_full xs_full hadm_full p q ((hfair_iff p).mp (hfair_w p))
-    ((hfair_iff q).mp (hfair_w q)) m₁ m₂ xl.length xl.length hm₁p hm₂p hm₁q hm₂q
-
-end FLPReduction
-
-/-! ### Part 3: Zero-Fault Deterministic Sequencer Algorithm (`f = 0`) -/
-
-section ZeroFaultSequencer
-
-/-- Entry in a process's sequencer reorder buffer pairing sequence `slot` with `item`. -/
-@[ext]
-structure SlotEntry (P V : Type*) where
-  /-- Assigned sequence number. -/
-  slot : ℕ
-  /-- Broadcast message assigned to `slot`. -/
-  item : BcastMsg P V
-  deriving @[expose] DecidableEq
-
-/-- Result of draining consecutive available slots from a sequencer reorder buffer. -/
-@[ext]
-structure DrainResult (P V : Type*) where
-  /-- Updated next-undelivered slot index. -/
-  nextDeliver : ℕ
-  /-- Broadcast messages newly drained in slot order. -/
-  delivered : List (BcastMsg P V)
-  deriving @[expose] DecidableEq
-
-/-- Protocol message type of `zeroFaultTotalOrderAlg`: processes send `propose item` to the fixed
-`leader`, and `leader` broadcasts `ordered slot item` to all processes. -/
-inductive SeqMsg (P V : Type*) where
-  /-- Process proposes its initial `BcastMsg` to `leader`. -/
-  | propose (item : BcastMsg P V)
-  /-- Sequencer `leader` assigns `slot` to `item` and broadcasts it to all processes. -/
-  | ordered (slot : ℕ) (item : BcastMsg P V)
-  deriving @[expose] DecidableEq
-
-/-- Local state of each process in `zeroFaultTotalOrderAlg`. -/
-@[ext]
-structure SeqState (P V : Type*) where
-  /-- Next sequence number to be assigned by `leader` (unused at non-leaders). -/
-  nextSlot : ℕ
-  /-- Next consecutive slot index this process is waiting to deliver. -/
-  nextDeliver : ℕ
-  /-- Buffer of received `SlotEntry` records from `leader`. -/
-  buf : List (SlotEntry P V)
-  deriving @[expose] DecidableEq
-
-/-- Look up the first item assigned to `slot` in `buf`. -/
-@[expose]
-def lookupSlot {P V : Type*} : ℕ → List (SlotEntry P V) → Option (BcastMsg P V)
-  | _, [] => none
-  | slot, entry :: rest =>
-    if entry.slot = slot then some entry.item else lookupSlot slot rest
-
-/-- Drain consecutive slots `k, k + 1, …` available in `buf` for up to `fuel` steps. -/
-@[expose]
-def drainConsecutive {P V : Type*} : ℕ → ℕ → List (SlotEntry P V) → DrainResult P V
-  | k, 0, _ => ⟨k, []⟩
-  | k, fuel + 1, buf =>
-    match lookupSlot k buf with
-    | none => ⟨k, []⟩
-    | some item =>
-      let res := drainConsecutive (k + 1) fuel buf
-      ⟨res.nextDeliver, item :: res.delivered⟩
-
-/-- One-shot deterministic `0`-fault fixed-sequencer algorithm (`leader : P`) on
-`TotalOrderBroadcastAlg` (toward #7297):
-1. Upon receiving initial input `Sum.inl v` at `p`, `p` sends `SeqMsg.propose ⟨p, v⟩` to `leader`.
-2. Upon receiving `SeqMsg.propose item` at `leader`, `leader` assigns `slot := st.nextSlot`,
-   increments `nextSlot`, and sends `SeqMsg.ordered slot item` to every `q : P`.
-3. Upon receiving `SeqMsg.ordered slot item` at `q`, `q` buffers `⟨slot, item⟩` and delivers all
-   consecutive available slots starting at `st.nextDeliver`. -/
-@[expose]
-def zeroFaultTotalOrderAlg {P V : Type*} [Fintype P] [DecidableEq P] (leader : P) :
-    TotalOrderBroadcastAlg P (SeqMsg P V) (SeqState P V) V where
-  init _ := ⟨0, 0, []⟩
-  next e st := match e.evt with
-    | Sum.inl _ => st
-    | Sum.inr (.propose _) =>
-      if e.dest = leader then ⟨st.nextSlot + 1, st.nextDeliver, st.buf⟩ else st
-    | Sum.inr (.ordered slot item) =>
-      let buf' : List (SlotEntry P V) := ⟨slot, item⟩ :: st.buf
-      let res := drainConsecutive st.nextDeliver (buf'.length + 1) buf'
-      ⟨st.nextSlot, res.nextDeliver, buf'⟩
-  send e st := match e.evt with
-    | Sum.inl v => {⟨leader, .propose ⟨e.dest, v⟩⟩}
-    | Sum.inr (.propose item) =>
-      if e.dest = leader then
-        Finset.univ.val.map (fun q => ⟨q, .ordered st.nextSlot item⟩)
-      else 0
-    | Sum.inr (.ordered _ _) => 0
-  deliver e st := match e.evt with
-    | Sum.inl _ => []
-    | Sum.inr (.propose _) => []
-    | Sum.inr (.ordered slot item) =>
-      let buf' : List (SlotEntry P V) := ⟨slot, item⟩ :: st.buf
-      (drainConsecutive st.nextDeliver (buf'.length + 1) buf').delivered
-
-/-! ### Reorder-buffer drain lemmas -/
-
-private theorem mem_of_lookupSlot_eq_some {P V : Type*} {slot : ℕ} {item : BcastMsg P V}
-    {buf : List (SlotEntry P V)} (hl : lookupSlot slot buf = some item) :
-    ⟨slot, item⟩ ∈ buf := by
-  induction buf with
-  | nil => simp [lookupSlot] at hl
-  | cons hd tl ih =>
-    simp only [lookupSlot] at hl
-    by_cases hs : hd.slot = slot
-    · simp only [hs, ↓reduceIte, Option.some.injEq] at hl
-      cases hd; cases hs; cases hl; exact List.mem_cons_self
-    · simp only [hs, ↓reduceIte] at hl
-      exact List.mem_cons_of_mem _ (ih hl)
-
-private theorem drainConsecutive_spec {P V : Type*} {log : List (BcastMsg P V)}
-    {buf : List (SlotEntry P V)}
-    (hbuf : ∀ entry ∈ buf, ∃ h : entry.slot < log.length, log[entry.slot] = entry.item) :
-    ∀ k fuel, k ≤ log.length →
-      let res := drainConsecutive k fuel buf
-      res.nextDeliver ≤ log.length ∧
-      log.take k ++ res.delivered = log.take res.nextDeliver ∧
-      (lookupSlot res.nextDeliver buf = none ∨
-        (res.nextDeliver = k + fuel ∧
-          ∀ j, k ≤ j → j < k + fuel → (lookupSlot j buf).isSome)) := by
-  intro k fuel hkle
-  induction fuel generalizing k with
-  | zero =>
-    refine ⟨hkle, by simp [drainConsecutive], Or.inr ⟨by simp [drainConsecutive], ?_⟩⟩
-    intro j hkj hjlt
-    omega
-  | succ fuel ih =>
-    simp only [drainConsecutive]
-    cases hl : lookupSlot k buf with
-    | none =>
-      exact ⟨hkle, by simp, Or.inl hl⟩
-    | some item =>
-      simp only
-      obtain ⟨hk_lt, hlog_k⟩ : ∃ h : k < log.length, log[k] = item :=
-        hbuf _ (mem_of_lookupSlot_eq_some hl)
-      obtain ⟨hle', htake', hstop'⟩ := ih (k + 1) (by omega)
-      refine ⟨hle', ?_, ?_⟩
-      · have htake_succ : log.take (k + 1) = log.take k ++ [item] := by
-          rw [List.take_add_one, List.getElem?_eq_getElem hk_lt, Option.toList_some, hlog_k]
-        calc log.take k ++ item :: (drainConsecutive (k + 1) fuel buf).delivered
-            = (log.take k ++ [item]) ++ (drainConsecutive (k + 1) fuel buf).delivered := by simp
-          _ = log.take (k + 1) ++ (drainConsecutive (k + 1) fuel buf).delivered := by
-              rw [← htake_succ]
-          _ = log.take (drainConsecutive (k + 1) fuel buf).nextDeliver := htake'
-      · rcases hstop' with hnone | ⟨heq, hall⟩
-        · exact Or.inl hnone
-        · refine Or.inr ⟨by omega, fun j hkj hjlt => ?_⟩
-          by_cases hjk : j = k
-          · subst hjk; simp [hl]
-          · exact hall j (by omega) (by omega)
-
-private theorem drainConsecutive_stops_none {P V : Type*} {log : List (BcastMsg P V)}
-    {buf : List (SlotEntry P V)}
-    (hbuf : ∀ entry ∈ buf, ∃ h : entry.slot < log.length, log[entry.slot] = entry.item)
-    {k : ℕ} (hkle : k ≤ log.length) :
-    lookupSlot (drainConsecutive k (buf.length + 1) buf).nextDeliver buf = none := by
-  obtain ⟨_, _, hstop⟩ := drainConsecutive_spec hbuf k (buf.length + 1) hkle
-  rcases hstop with hnone | ⟨_, hall⟩
-  · exact hnone
-  · exfalso
-    let rng := (List.range (buf.length + 1)).map (fun i => k + i)
-    have hnodup_rng : rng.Nodup :=
-      List.Nodup.map (fun x y (h : k + x = k + y) => by omega) List.nodup_range
-    have hsub : rng.toFinset ⊆ (buf.map SlotEntry.slot).toFinset := by
-      intro j hj
-      rw [List.mem_toFinset] at hj ⊢
-      simp only [rng, List.mem_map, List.mem_range] at hj
-      obtain ⟨i, hi, rfl⟩ := hj
-      obtain ⟨item, hl⟩ := Option.isSome_iff_exists.mp (hall (k + i) (by omega) (by omega))
-      exact List.mem_map.mpr ⟨⟨k + i, item⟩, mem_of_lookupSlot_eq_some hl, rfl⟩
-    have hcard_le := Finset.card_le_card hsub
-    rw [List.toFinset_card_of_nodup hnodup_rng] at hcard_le
-    have hlen_rng : rng.length = buf.length + 1 := by simp [rng]
-    have hcard_buf : (buf.map SlotEntry.slot).toFinset.card ≤ buf.length := by
-      simpa using List.toFinset_card_le (buf.map SlotEntry.slot)
-    omega
-
-private theorem lookupSlot_isSome_of_mem {P V : Type*} {slot : ℕ} {item : BcastMsg P V}
-    {buf : List (SlotEntry P V)} (hmem : ⟨slot, item⟩ ∈ buf) :
-    (lookupSlot slot buf).isSome := by
-  induction buf with
-  | nil => cases hmem
-  | cons hd tl ih =>
-    simp only [lookupSlot]
-    by_cases hs : hd.slot = slot
-    · simp [hs]
-    · simp only [hs, ↓reduceIte]
-      rcases List.mem_cons.mp hmem with rfl | htl
-      · exact absurd rfl hs
-      · exact ih htl
-
-/-! ### Sequencer invariant and shadow log -/
-
-/-- Global inductive invariant for `zeroFaultTotalOrderAlg leader` on input assignment `inp`,
-relating a reachable global state `s` to the sequencer's shadow sequence log `log`. -/
-private structure SeqInv {P V : Type*} [DecidableEq P] [DecidableEq V]
-    (leader : P) (inp : P → V)
-    (s : BcastState P (SeqMsg P V) (SeqState P V) V)
-    (log : List (BcastMsg P V)) : Prop where
-  /-- The sequencer's assigned log contains no duplicate broadcast messages. -/
-  log_nodup : log.Nodup
-  /-- Every assigned message in `log` carries the initial input of its sender. -/
-  log_wf : ∀ item ∈ log, item = ⟨item.sender, inp item.sender⟩
-  /-- The sequencer's `nextSlot` counter equals `log.length`. -/
-  nextSlot_eq : (s.proc leader).state.nextSlot = log.length
-  /-- Each process `p`'s single message resides in exactly one of: its initial input trigger, a
-  pending `propose` to `leader`, or the assigned shadow `log`. -/
-  msg_conservation : ∀ p : P,
-    Multiset.count ⟨p, Sum.inl (inp p)⟩ s.msgs +
-      Multiset.count ⟨leader, Sum.inr (.propose ⟨p, inp p⟩)⟩ s.msgs +
-      (if ⟨p, inp p⟩ ∈ log then 1 else 0) = 1
-  /-- Every in-flight event is an initial trigger, a `propose` addressed to `leader`, or a valid
-  `ordered` assignment matching `log`. -/
-  msgs_wf : ∀ e ∈ s.msgs,
-    (∃ p, e = ⟨p, Sum.inl (inp p)⟩) ∨
-    (∃ p, e = ⟨leader, Sum.inr (.propose ⟨p, inp p⟩)⟩) ∨
-    (∃ q slot item, e = ⟨q, Sum.inr (.ordered slot item)⟩ ∧
-      ∃ h : slot < log.length, log[slot] = item)
-  /-- Every reorder-buffer entry at every process agrees with `log`. -/
-  buf_wf : ∀ q, ∀ entry ∈ (s.proc q).state.buf,
-    ∃ h : entry.slot < log.length, log[entry.slot] = entry.item
-  /-- Each process's `nextDeliver` slot index does not exceed `log.length`. -/
-  nextDeliver_le : ∀ q, (s.proc q).state.nextDeliver ≤ log.length
-  /-- Each process's delivery log equals the drained prefix `log.take nextDeliver`. -/
-  delivered_eq : ∀ q, (s.proc q).delivered = log.take (s.proc q).state.nextDeliver
-
-/-- Advance the sequencer shadow log across one action: append `item` when `leader` processes a
-`propose item` event, and leave `log` unchanged on all other events and stuttering steps. -/
-private def seqStepLog {P V : Type*} [DecidableEq P] (leader : P)
-    (log : List (BcastMsg P V)) : BcastAction P (SeqMsg P V) V → List (BcastMsg P V)
-  | some ⟨dest, Sum.inr (.propose item)⟩ =>
-    if dest = leader then log ++ [item] else log
-  | _ => log
-
-/-- Shadow sequence log accumulated after the first `k` actions of an infinite schedule `xs`. -/
-private def seqRunLog {P V : Type*} [DecidableEq P] (leader : P)
-    (xs : ωSequence (BcastAction P (SeqMsg P V) V)) : ℕ → List (BcastMsg P V) :=
-  Nat.rec [] (fun k acc => seqStepLog leader acc (xs k))
-
-/-- Dichotomy for `seqStepLog`: each action either leaves `log` unchanged or is a `propose`
-delivered to `leader` that appends `propItem`. -/
-private theorem seqStepLog_cases {P V : Type*} [DecidableEq P] (leader : P)
-    (log : List (BcastMsg P V)) (act : BcastAction P (SeqMsg P V) V) :
-    seqStepLog leader log act = log ∨
-      ∃ propItem, act = some ⟨leader, Sum.inr (.propose propItem)⟩ ∧
-        seqStepLog leader log act = log ++ [propItem] := by
-  rcases act with _ | ⟨dest, _ | (propItem | _)⟩
-  · exact Or.inl rfl
-  · exact Or.inl rfl
-  · by_cases hdl : dest = leader
-    · exact Or.inr ⟨propItem, hdl ▸ rfl, by simp [seqStepLog, hdl]⟩
-    · exact Or.inl (by simp [seqStepLog, hdl])
-  · exact Or.inl rfl
-
-/-- The shadow sequence log grows only by appending along a schedule `xs`. -/
-private theorem seqRunLog_prefix {P V : Type*} [DecidableEq P] (leader : P)
-    (xs : ωSequence (BcastAction P (SeqMsg P V) V)) {k₁ k₂ : ℕ} (hle : k₁ ≤ k₂) :
-    seqRunLog leader xs k₁ <+: seqRunLog leader xs k₂ := by
-  obtain ⟨d, rfl⟩ : ∃ d, k₂ = k₁ + d := ⟨k₂ - k₁, by omega⟩
-  induction d with
-  | zero => exact List.prefix_refl _
-  | succ d ih =>
-    refine (ih (Nat.le_add_right k₁ d)).trans ?_
-    change seqRunLog leader xs (k₁ + d) <+:
-      seqStepLog leader (seqRunLog leader xs (k₁ + d)) (xs (k₁ + d))
-    rcases seqStepLog_cases leader (seqRunLog leader xs (k₁ + d)) (xs (k₁ + d)) with
-      heq | ⟨_, _, heq⟩ <;> rw [heq]
-    exact List.prefix_append _ _
-
-/-- Base case: `SeqInv` holds in the initial configuration `start inp` with an empty shadow log. -/
-private theorem seqInv_start {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
-    (leader : P) (inp : P → V) :
-    SeqInv leader inp ((zeroFaultTotalOrderAlg (V := V) leader).start inp) [] where
-  log_nodup := List.nodup_nil
-  log_wf := by simp
-  nextSlot_eq := rfl
-  msg_conservation p := by
-    have hcnt1 :
-        Multiset.count ⟨p, Sum.inl (inp p)⟩
-          ((zeroFaultTotalOrderAlg (V := V) leader).start inp).msgs = 1 := by
-      simp only [TotalOrderBroadcastAlg.start]
-      rw [Multiset.count_map_eq_count'
-        (fun q : P => (⟨q, Sum.inl (inp q)⟩ : BcastEvent P (SeqMsg P V) V))
-        Finset.univ.val (fun a b h => (BcastEvent.mk.inj h).1) p]
-      exact Multiset.count_eq_one_of_mem Finset.univ.nodup
-        (Finset.mem_def.mp (Finset.mem_univ p))
-    have hcnt2 :
-        Multiset.count ⟨leader, Sum.inr (.propose ⟨p, inp p⟩)⟩
-          ((zeroFaultTotalOrderAlg (V := V) leader).start inp).msgs = 0 :=
-      Multiset.count_eq_zero.mpr (by simp [TotalOrderBroadcastAlg.start])
-    simp [hcnt1, hcnt2]
-  msgs_wf e he := by
-    simp only [TotalOrderBroadcastAlg.start, Multiset.mem_map] at he
-    obtain ⟨p, _, rfl⟩ := he
-    exact Or.inl ⟨p, rfl⟩
-  buf_wf q entry hmem := by simp [TotalOrderBroadcastAlg.start, zeroFaultTotalOrderAlg] at hmem
-  nextDeliver_le q := by simp [TotalOrderBroadcastAlg.start, zeroFaultTotalOrderAlg]
-  delivered_eq q := by simp [TotalOrderBroadcastAlg.start, zeroFaultTotalOrderAlg]
-
-/-! ### Per-action preservation of `SeqInv` -/
-
-/-- Preservation of `SeqInv` when process `p₀` receives its initial input trigger `Sum.inl (inp p₀)`
-and sends `propose ⟨p₀, inp p₀⟩` to `leader`. -/
-private theorem seqInv_step_initInput {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
-    {leader p₀ : P} {inp : P → V} {s : BcastState P (SeqMsg P V) (SeqState P V) V}
-    {log : List (BcastMsg P V)} (hinv : SeqInv leader inp s log)
-    (he_mem : ⟨p₀, Sum.inl (inp p₀)⟩ ∈ s.msgs) :
-    SeqInv leader inp
-      ((zeroFaultTotalOrderAlg (V := V) leader).recvEvent ⟨p₀, Sum.inl (inp p₀)⟩ s) log := by
-  have hproc : ((zeroFaultTotalOrderAlg (V := V) leader).recvEvent
-      ⟨p₀, Sum.inl (inp p₀)⟩ s).proc = s.proc := by
-    funext q; by_cases hq : q = p₀ <;> simp [zeroFaultTotalOrderAlg,
-      TotalOrderBroadcastAlg.recvEvent, hq]
-  exact
-    { log_nodup := hinv.log_nodup
-      log_wf := hinv.log_wf
-      nextSlot_eq := hproc ▸ hinv.nextSlot_eq
-      msg_conservation := fun p => by
-        have hc := hinv.msg_conservation p
-        have hpos := Multiset.count_pos.mpr he_mem
-        simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent,
-          Multiset.map_singleton, Multiset.count_add, Multiset.count_singleton]
-        by_cases hpp₀ : p = p₀
-        · subst hpp₀
-          rw [Multiset.count_erase_self, Multiset.count_erase_of_ne (by simp)]
-          simp; omega
-        · rw [Multiset.count_erase_of_ne (by simp [hpp₀]), Multiset.count_erase_of_ne (by simp)]
-          simp [hpp₀]; omega
-      msgs_wf := fun e' he' => by
-        simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent,
-          Multiset.map_singleton, Multiset.mem_add, Multiset.mem_singleton] at he'
-        rcases he' with he' | rfl
-        · exact hinv.msgs_wf e' (Multiset.mem_of_mem_erase he')
-        · exact Or.inr (Or.inl ⟨p₀, rfl⟩)
-      buf_wf := hproc ▸ hinv.buf_wf
-      nextDeliver_le := hproc ▸ hinv.nextDeliver_le
-      delivered_eq := hproc ▸ hinv.delivered_eq }
-
-/-- Preservation of `SeqInv` when `leader` receives `propose ⟨p₀, inp p₀⟩`, assigns it the next
-sequence slot, broadcasts `.ordered` to every process, and appends it to the shadow log. -/
-private theorem seqInv_step_propose {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
-    {leader p₀ : P} {inp : P → V} {s : BcastState P (SeqMsg P V) (SeqState P V) V}
-    {log : List (BcastMsg P V)} (hinv : SeqInv leader inp s log)
-    (he_mem : ⟨leader, Sum.inr (.propose ⟨p₀, inp p₀⟩)⟩ ∈ s.msgs) :
-    SeqInv leader inp
-      ((zeroFaultTotalOrderAlg (V := V) leader).recvEvent
-        ⟨leader, Sum.inr (.propose ⟨p₀, inp p₀⟩)⟩ s)
-      (log ++ [⟨p₀, inp p₀⟩]) := by
-  let newItem : BcastMsg P V := ⟨p₀, inp p₀⟩
-  have hnot_in_log : newItem ∉ log := by
-    intro hin
-    have hc := hinv.msg_conservation p₀
-    have hpos : Multiset.count ⟨leader, Sum.inr (.propose newItem)⟩ s.msgs ≥ 1 :=
-      Multiset.count_pos.mpr he_mem
-    simp only [newItem, hin, ↓reduceIte] at hc hpos
-    omega
-  have hlog_ext : ∀ {sl : ℕ} {it : BcastMsg P V},
-      (∃ h : sl < log.length, log[sl] = it) →
-      ∃ h : sl < (log ++ [newItem]).length, (log ++ [newItem])[sl] = it := fun ⟨hsl, hit⟩ =>
-    ⟨by simp only [List.length_append, List.length_singleton]; omega,
-      by simpa [List.getElem_append_left hsl] using hit⟩
-  refine
-    { log_nodup := by
-        rw [List.nodup_append]
-        refine ⟨hinv.log_nodup, List.nodup_singleton newItem, fun a ha b hb hab => ?_⟩
-        simp only [List.mem_singleton] at hb
-        rw [hab, hb] at ha
-        exact hnot_in_log ha
-      log_wf := fun it hit => by
-        rcases List.mem_append.mp hit with hit | hit
-        · exact hinv.log_wf it hit
-        · simp only [List.mem_singleton] at hit; subst hit; rfl
-      nextSlot_eq := by
-        simp [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hinv.nextSlot_eq]
-      msg_conservation := fun p => by
-        have hc := hinv.msg_conservation p
-        have hpos := Multiset.count_pos.mpr he_mem
-        simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, ↓reduceIte,
-          Multiset.map_map, Function.comp_def, Multiset.count_add]
-        rw [Multiset.count_eq_zero_of_notMem (s := Multiset.map _ _) (by simp),
-          Multiset.count_eq_zero_of_notMem (s := Multiset.map _ _) (by simp)]
-        by_cases hpp₀ : p = p₀
-        · subst hpp₀
-          rw [Multiset.count_erase_self, Multiset.count_erase_of_ne (by simp)]
-          simp only [newItem, hnot_in_log, ↓reduceIte] at hc
-          simp only [List.mem_append, List.mem_singleton, or_true, ↓reduceIte]
-          omega
-        · rw [Multiset.count_erase_of_ne (by simp),
-            Multiset.count_erase_of_ne (by simp [hpp₀])]
-          simpa [hpp₀] using hc
-      msgs_wf := fun e' he' => by
-        simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, ↓reduceIte,
-          Multiset.map_map, Function.comp_def, Multiset.mem_add, Multiset.mem_map] at he'
-        rcases he' with he' | ⟨q, _, rfl⟩
-        · rcases hinv.msgs_wf e' (Multiset.mem_of_mem_erase he') with
-            h1 | h2 | ⟨q, sl, it, rfl, hslot⟩
-          · exact Or.inl h1
-          · exact Or.inr (Or.inl h2)
-          · exact Or.inr (Or.inr ⟨q, sl, it, rfl, hlog_ext hslot⟩)
-        · refine Or.inr (Or.inr ⟨q, (s.proc leader).state.nextSlot, newItem, rfl, ?_, ?_⟩)
-          · simp [hinv.nextSlot_eq]
-          · simp [newItem, hinv.nextSlot_eq]
-      buf_wf := fun q entry hmem => by
-        by_cases hq : q = leader <;>
-          simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hq,
-            ↓reduceIte] at hmem <;>
-          exact hlog_ext (hinv.buf_wf _ entry hmem)
-      nextDeliver_le := fun q => by
-        have hnd := hinv.nextDeliver_le q
-        by_cases hq : q = leader <;>
-          simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent,
-            List.length_append, List.length_singleton, hq, ↓reduceIte] <;>
-          (try subst hq) <;> omega
-      delivered_eq := fun q => by
-        by_cases hq : q = leader <;>
-          simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, List.append_nil,
-            hq, ↓reduceIte] <;>
-          (try subst hq) <;>
-          exact (hinv.delivered_eq _).trans
-            (List.take_append_of_le_length (hinv.nextDeliver_le _)).symm }
-
-/-- Preservation of `SeqInv` when process `q₀` receives `ordered slot item`, buffers it, and drains
-consecutive available slots from `q₀.buf`. -/
-private theorem seqInv_step_ordered {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
-    {leader q₀ : P} {inp : P → V} {s : BcastState P (SeqMsg P V) (SeqState P V) V}
-    {log : List (BcastMsg P V)} {slot : ℕ} {item : BcastMsg P V}
-    (hinv : SeqInv leader inp s log) (hslot : slot < log.length) (hlog : log[slot] = item) :
-    SeqInv leader inp
-      ((zeroFaultTotalOrderAlg (V := V) leader).recvEvent
-        ⟨q₀, Sum.inr (.ordered slot item)⟩ s) log := by
-  let buf' : List (SlotEntry P V) := ⟨slot, item⟩ :: (s.proc q₀).state.buf
-  have hbuf'_wf :
-      ∀ entry ∈ buf', ∃ h : entry.slot < log.length, log[entry.slot] = entry.item := by
-    intro entry hmem
-    rcases List.mem_cons.mp hmem with rfl | htl
-    · exact ⟨hslot, hlog⟩
-    · exact hinv.buf_wf q₀ entry htl
-  obtain ⟨hres_le, hres_take, _⟩ :=
-    drainConsecutive_spec hbuf'_wf (s.proc q₀).state.nextDeliver (buf'.length + 1)
-      (hinv.nextDeliver_le q₀)
-  refine
-    { log_nodup := hinv.log_nodup
-      log_wf := hinv.log_wf
-      nextSlot_eq := by
-        by_cases h : leader = q₀ <;>
-          simpa [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, h]
-            using hinv.nextSlot_eq
-      msg_conservation := fun p => by
-        simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent,
-          Multiset.map_zero, add_zero]
-        have hne1 : (⟨p, Sum.inl (inp p)⟩ : BcastEvent P (SeqMsg P V) V) ≠
-            ⟨q₀, Sum.inr (.ordered slot item)⟩ := by simp
-        have hne2 : (⟨leader, Sum.inr (.propose ⟨p, inp p⟩)⟩ : BcastEvent P (SeqMsg P V) V) ≠
-            ⟨q₀, Sum.inr (.ordered slot item)⟩ := by simp
-        rw [Multiset.count_erase_of_ne hne1, Multiset.count_erase_of_ne hne2]
-        exact hinv.msg_conservation p
-      msgs_wf := fun e' he' => by
-        simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent,
-          Multiset.map_zero, add_zero] at he'
-        exact hinv.msgs_wf e' (Multiset.mem_of_mem_erase he')
-      buf_wf := fun q entry hmem => by
-        rcases eq_or_ne q q₀ with rfl | hqq₀
-        · simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent,
-            ↓reduceIte] at hmem
-          exact hbuf'_wf entry hmem
-        · simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hqq₀,
-            ↓reduceIte] at hmem
-          exact hinv.buf_wf q entry hmem
-      nextDeliver_le := fun q => by
-        rcases eq_or_ne q q₀ with rfl | hqq₀
-        · simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, ↓reduceIte]
-          exact hres_le
-        · simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hqq₀, ↓reduceIte]
-          exact hinv.nextDeliver_le q
-      delivered_eq := fun q => by
-        rcases eq_or_ne q q₀ with rfl | hqq₀
-        · simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, ↓reduceIte]
-          exact (hinv.delivered_eq q) ▸ hres_take
-        · simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hqq₀, ↓reduceIte]
-          exact hinv.delivered_eq q }
-
-/-- Single-step preservation of `SeqInv` along any transition of `zeroFaultTotalOrderAlg leader`. -/
-private theorem seqInv_step {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
-    {leader : P} {inp : P → V} {s s' : BcastState P (SeqMsg P V) (SeqState P V) V}
-    {act : BcastAction P (SeqMsg P V) V} {log : List (BcastMsg P V)}
-    (hinv : SeqInv leader inp s log)
-    (htr : (zeroFaultTotalOrderAlg (V := V) leader).lts.Tr s act s') :
-    SeqInv leader inp s' (seqStepLog leader log act) := by
-  cases act with
-  | none =>
-    simp only [TotalOrderBroadcastAlg.lts] at htr
-    subst htr
-    exact hinv
-  | some e =>
-    rcases htr with ⟨he_mem, rfl⟩
-    rcases hinv.msgs_wf e he_mem with
-      ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, _, rfl, hslot_lt, hlog_s⟩
-    · exact seqInv_step_initInput hinv he_mem
-    · simpa [seqStepLog] using seqInv_step_propose hinv he_mem
-    · exact seqInv_step_ordered hinv hslot_lt hlog_s
-
-/-- `SeqInv` holds at every step `k` of an infinite execution starting at `start inp`. -/
-private theorem seqInv_runLog {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
-    {leader : P} {inp : P → V}
-    {ss : ωSequence (BcastState P (SeqMsg P V) (SeqState P V) V)}
-    {xs : ωSequence (BcastAction P (SeqMsg P V) V)}
-    (hs0 : ss 0 = (zeroFaultTotalOrderAlg (V := V) leader).start inp)
-    (he : (zeroFaultTotalOrderAlg (V := V) leader).lts.OmegaExecution ss xs) (k : ℕ) :
-    SeqInv leader inp (ss k) (seqRunLog leader xs k) := by
-  induction k with
-  | zero => simpa [seqRunLog, ← hs0] using seqInv_start leader inp
-  | succ k ih => exact seqInv_step ih (he k)
-
-/-! ### Fairness, buffer monotonicity, and eventual slot delivery -/
-
-/-- In any `0`-admissible run, the faulty set is empty, so every process is `BcastProcFair`. -/
-private theorem bcastProcFair_of_admissibleZero {P M S V : Type*}
-    [Fintype P] [DecidableEq P] [DecidableEq M] [DecidableEq V]
-    {π : TotalOrderBroadcastAlg P M S V} {inp : P → V}
-    {ss : ωSequence (BcastState P M S V)} {xs : ωSequence (BcastAction P M V)}
-    (hadm : π.AdmissibleRun inp 0 ss xs) (r : P) :
-    TotalOrderBroadcastAlg.BcastProcFair r ss xs := by
-  rcases hadm with ⟨_, _, hfair_run, hnum⟩
-  have hzero : {q | TotalOrderBroadcastAlg.BcastProcFaulty q ss xs} = ∅ :=
-    (Set.ncard_eq_zero (s := {q | TotalOrderBroadcastAlg.BcastProcFaulty q ss xs})).mp
-      (Nat.eq_zero_of_le_zero hnum)
-  rcases hfair_run r with hfaulty | hfair
-  · exact False.elim ((Set.eq_empty_iff_forall_notMem.mp hzero r) hfaulty)
-  · exact hfair
-
-/-- Each process's reorder buffer `buf` is monotone (append-only) along any execution of
-`zeroFaultTotalOrderAlg leader`. -/
-private theorem seqBuf_mono {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
-    {leader : P} {ss : ωSequence (BcastState P (SeqMsg P V) (SeqState P V) V)}
-    {xs : ωSequence (BcastAction P (SeqMsg P V) V)}
-    (he : (zeroFaultTotalOrderAlg (V := V) leader).lts.OmegaExecution ss xs)
-    {k₁ k₂ : ℕ} (hle : k₁ ≤ k₂) (q : P) (entry : SlotEntry P V)
-    (hmem : entry ∈ ((ss k₁).proc q).state.buf) :
-    entry ∈ ((ss k₂).proc q).state.buf := by
-  obtain ⟨d, rfl⟩ : ∃ d, k₂ = k₁ + d := ⟨k₂ - k₁, by omega⟩
-  induction d with
-  | zero => exact hmem
-  | succ d ih =>
-    have hmem_d := ih (Nat.le_add_right k₁ d)
-    have htr := he (k₁ + d)
-    cases hact : xs (k₁ + d) with
-    | none =>
-      rw [hact] at htr
-      simp only [TotalOrderBroadcastAlg.lts] at htr
-      rwa [← Nat.add_assoc, htr]
-    | some e =>
-      rw [hact] at htr
-      rcases htr with ⟨_, hstep⟩
-      rw [← Nat.add_assoc, hstep]
-      rcases e with ⟨dest, _ | (_ | ⟨_, _⟩)⟩
-      · by_cases hqd : q = dest <;>
-          simpa [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hqd] using hmem_d
-      · rcases eq_or_ne q dest with rfl | hqd
-        · by_cases hdl : q = leader <;>
-            simpa [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hdl] using hmem_d
-        · simpa [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hqd] using hmem_d
-      · rcases eq_or_ne q dest with rfl | hqe
-        · simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, ↓reduceIte]
-          exact List.mem_cons_of_mem _ hmem_d
-        · simpa [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hqe] using hmem_d
-
-/-- Every slot `i` appearing in `seqRunLog leader xs N` had its `ordered` message enqueued to
-process `q` at some earlier step `t < N`. -/
-private theorem seqRunLog_ordered_sent {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
-    {leader : P} {inp : P → V}
-    {ss : ωSequence (BcastState P (SeqMsg P V) (SeqState P V) V)}
-    {xs : ωSequence (BcastAction P (SeqMsg P V) V)}
-    (hs0 : ss 0 = (zeroFaultTotalOrderAlg (V := V) leader).start inp)
-    (he : (zeroFaultTotalOrderAlg (V := V) leader).lts.OmegaExecution ss xs)
-    (q : P) (N i : ℕ) (hi : i < (seqRunLog leader xs N).length) :
-    ∃ t < N, ⟨q, Sum.inr (.ordered i (seqRunLog leader xs N)[i])⟩ ∈ (ss (t + 1)).msgs := by
-  induction N generalizing i with
-  | zero => simp [seqRunLog] at hi
-  | succ n ihn =>
-    have hpref_n := seqRunLog_prefix leader xs (Nat.le_succ n)
-    by_cases hin : i < (seqRunLog leader xs n).length
-    · obtain ⟨t, ht_lt, hmsg⟩ := ihn i hin
-      obtain ⟨_, htail⟩ := hpref_n
-      have hget_eq : (seqRunLog leader xs (n + 1))[i] = (seqRunLog leader xs n)[i] := by
-        simp only [← htail, List.getElem_append_left hin]
-      exact ⟨t, by omega, hget_eq ▸ hmsg⟩
-    · rcases seqStepLog_cases leader (seqRunLog leader xs n) (xs n) with
-        heq | ⟨propItem, hact, hlog_succ⟩
-      · change i < (seqStepLog leader (seqRunLog leader xs n) (xs n)).length at hi
-        rw [heq] at hi; omega
-      · have hlog_succ' : seqRunLog leader xs (n + 1) = seqRunLog leader xs n ++ [propItem] :=
-          hlog_succ
-        have hi_eq : i = (seqRunLog leader xs n).length := by
-          rw [hlog_succ', List.length_append, List.length_singleton] at hi; omega
-        subst hi_eq
-        have hget_item : (seqRunLog leader xs (n + 1))[(seqRunLog leader xs n).length] = propItem :=
-          by simp [hlog_succ']
-        have htr_n := he n
-        rw [hact] at htr_n
-        rcases htr_n with ⟨_, hstep_n⟩
-        have hns := (seqInv_runLog hs0 he n).nextSlot_eq
-        refine ⟨n, Nat.lt_succ_self n, ?_⟩
-        rw [hget_item, hstep_n]
-        simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent,
-          ↓reduceIte, hns, Multiset.mem_add, Multiset.mem_map]
-        exact Or.inr ⟨⟨q, .ordered (seqRunLog leader xs n).length propItem⟩,
-          ⟨q, Finset.mem_def.mp (Finset.mem_univ q), rfl⟩, rfl⟩
-
-/-- Core liveness helper: in any `0`-admissible run, every message assigned a slot
-`m < (seqRunLog leader xs K).length` is eventually delivered at every process `q`. -/
-private theorem zeroFaultTotalOrderAlg_eventually_delivers_slot
-    {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
-    {leader : P} {inp : P → V}
-    {ss : ωSequence (BcastState P (SeqMsg P V) (SeqState P V) V)}
-    {xs : ωSequence (BcastAction P (SeqMsg P V) V)}
-    (hadm : (zeroFaultTotalOrderAlg (V := V) leader).AdmissibleRun inp 0 ss xs)
-    (K m : ℕ) (hm : m < (seqRunLog leader xs K).length) (q : P) :
-    ∃ k', (seqRunLog leader xs K)[m] ∈ ((ss k').proc q).delivered := by
-  have hfair_q := bcastProcFair_of_admissibleZero hadm q
-  rcases hadm with ⟨hs0, he, _, _⟩
-  have hex_recv : ∀ i : Fin (m + 1),
-      ∃ j, xs j =
-          some ⟨q, Sum.inr (.ordered i.val ((seqRunLog leader xs K)[i.val]'(by omega)))⟩ := by
-    intro i
-    obtain ⟨t, _, hmsg⟩ := seqRunLog_ordered_sent hs0 he q K i.val (by omega)
-    obtain ⟨j, _, hxj⟩ := hfair_q _ rfl (t + 1) hmsg
-    exact ⟨j, hxj⟩
-  choose jFn hjFn using hex_recv
-  obtain ⟨iMax, _, hiMax⟩ :=
-    Finset.exists_max_image (Finset.univ : Finset (Fin (m + 1))) jFn Finset.univ_nonempty
-  let jStar := jFn iMax
-  have htr_star := he jStar
-  rw [hjFn iMax] at htr_star
-  rcases htr_star with ⟨_, hstep_star⟩
-  have hinv_star := seqInv_runLog hs0 he jStar
-  have hinv_next := seqInv_runLog hs0 he (jStar + 1)
-  let itemMax := (seqRunLog leader xs K)[iMax.val]'(by omega)
-  let bufStar : List (SlotEntry P V) := ⟨iMax.val, itemMax⟩ :: ((ss jStar).proc q).state.buf
-  have hall_in_bufStar : ∀ i : Fin (m + 1), (lookupSlot i.val bufStar).isSome := by
-    intro i
-    have hij_le : jFn i ≤ jStar := hiMax i (Finset.mem_univ i)
-    by_cases hlt : jFn i < jStar
-    · have htr_i := he (jFn i)
-      rw [hjFn i] at htr_i
-      rcases htr_i with ⟨_, hstep_i⟩
-      have hin_next : ⟨i.val, (seqRunLog leader xs K)[i.val]'(by omega)⟩ ∈
-          ((ss (jFn i + 1)).proc q).state.buf := by
-        rw [hstep_i]
-        simp [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent]
-      have hin_jStar := seqBuf_mono he (Nat.succ_le_of_lt hlt) q _ hin_next
-      exact lookupSlot_isSome_of_mem (List.mem_cons_of_mem _ hin_jStar)
-    · have hxs_eq : xs (jFn i) = xs jStar := congrArg xs (by omega : jFn i = jStar)
-      rw [hjFn i, hjFn iMax] at hxs_eq
-      simp only [Option.some.injEq, BcastEvent.mk.injEq, Sum.inr.injEq,
-        SeqMsg.ordered.injEq] at hxs_eq
-      have hi_eq : i = iMax := Fin.ext hxs_eq.2.1
-      subst hi_eq
-      exact lookupSlot_isSome_of_mem List.mem_cons_self
-  have hbufStar_eq : ((ss (jStar + 1)).proc q).state.buf = bufStar := by
-    rw [hstep_star]
-    simp [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, bufStar, itemMax]
-  have hstepLog_star : seqRunLog leader xs (jStar + 1) = seqRunLog leader xs jStar := by
-    change seqStepLog leader (seqRunLog leader xs jStar) (xs jStar) = seqRunLog leader xs jStar
-    rw [hjFn iMax]
-    rfl
-  have hbufStar_wf : ∀ entry ∈ bufStar,
-      ∃ h : entry.slot < (seqRunLog leader xs jStar).length,
-        (seqRunLog leader xs jStar)[entry.slot] = entry.item := by
-    rw [← hstepLog_star, ← hbufStar_eq]
-    exact hinv_next.buf_wf q
-  have hnone_res := drainConsecutive_stops_none hbufStar_wf (hinv_star.nextDeliver_le q)
-  let resNext := (drainConsecutive ((ss jStar).proc q).state.nextDeliver
-    (bufStar.length + 1) bufStar).nextDeliver
-  have hm_lt_res : m < resNext := by
-    by_contra hge
-    have hisSome := hall_in_bufStar ⟨resNext, by omega⟩
-    change (lookupSlot resNext bufStar).isSome = true at hisSome
-    rw [hnone_res] at hisSome
-    cases hisSome
-  have hnd_star1 : ((ss (jStar + 1)).proc q).state.nextDeliver = resNext := by
-    rw [hstep_star]
-    simp [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, bufStar, itemMax, resNext]
-  have hres_le_len : resNext ≤ (seqRunLog leader xs (jStar + 1)).length :=
-    hnd_star1 ▸ hinv_next.nextDeliver_le q
-  have hprefK := seqRunLog_prefix leader xs (Nat.le_max_left K (jStar + 1))
-  have hprefJ := seqRunLog_prefix leader xs (Nat.le_max_right K (jStar + 1))
-  have hm_lt_j : m < (seqRunLog leader xs (jStar + 1)).length := by omega
-  have hget_eq : (seqRunLog leader xs K)[m] = (seqRunLog leader xs (jStar + 1))[m] :=
-    (hprefK.getElem hm).trans (hprefJ.getElem hm_lt_j).symm
-  refine ⟨jStar + 1, ?_⟩
-  rw [hinv_next.delivered_eq q, hnd_star1, hget_eq]
-  have htake_get :
-      ((seqRunLog leader xs (jStar + 1)).take resNext)[m]'(by simp; omega) =
-        (seqRunLog leader xs (jStar + 1))[m] :=
-    List.getElem_take
-  rw [← htake_get]
-  exact List.getElem_mem _
-
-/-! ### Broadcast specification properties for `zeroFaultTotalOrderAlg` -/
-
-/-- One-shot `Validity` (`0` faults) for `zeroFaultTotalOrderAlg leader`. -/
-private theorem zeroFaultTotalOrderAlg_validity
-    {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V] (leader : P) :
-    (zeroFaultTotalOrderAlg (V := V) leader).Validity 0 := by
-  intro inp ss xs hadm p _
-  have hfair_p := bcastProcFair_of_admissibleZero hadm p
-  have hfair_l := bcastProcFair_of_admissibleZero hadm leader
-  have hs0 := hadm.1
-  have he := hadm.2.1
-  have hin0 : (⟨p, Sum.inl (inp p)⟩ : BcastEvent P (SeqMsg P V) V) ∈ (ss 0).msgs := by
-    rw [hs0]
-    simp only [TotalOrderBroadcastAlg.start, Multiset.mem_map]
-    exact ⟨p, Finset.mem_def.mp (Finset.mem_univ p), rfl⟩
-  obtain ⟨j₁, _, hxj₁⟩ := hfair_p _ rfl 0 hin0
-  have hprop_in :
-      (⟨leader, Sum.inr (.propose ⟨p, inp p⟩)⟩ : BcastEvent P (SeqMsg P V) V) ∈
-        (ss (j₁ + 1)).msgs := by
-    have htr₁ := he j₁
-    rw [hxj₁] at htr₁
-    rcases htr₁ with ⟨_, hstep₁⟩
-    rw [hstep₁]
-    simp [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent]
-  obtain ⟨j₂, _, hxj₂⟩ := hfair_l _ rfl (j₁ + 1) hprop_in
-  have hlog_j₂ : seqRunLog leader xs (j₂ + 1) = seqRunLog leader xs j₂ ++ [⟨p, inp p⟩] := by
-    change seqStepLog leader (seqRunLog leader xs j₂) (xs j₂) =
-      seqRunLog leader xs j₂ ++ [⟨p, inp p⟩]
-    rw [hxj₂]
-    simp [seqStepLog]
-  have hm_lt : (seqRunLog leader xs j₂).length < (seqRunLog leader xs (j₂ + 1)).length := by
-    simp [hlog_j₂]
-  have hget_m : (seqRunLog leader xs (j₂ + 1))[(seqRunLog leader xs j₂).length] = ⟨p, inp p⟩ := by
-    simp [hlog_j₂]
-  obtain ⟨k', hk'⟩ := zeroFaultTotalOrderAlg_eventually_delivers_slot hadm
-    (j₂ + 1) (seqRunLog leader xs j₂).length hm_lt p
-  exact ⟨k', hget_m ▸ hk'⟩
-
-/-- One-shot `Integrity` (`0` faults) for `zeroFaultTotalOrderAlg leader`. -/
-private theorem zeroFaultTotalOrderAlg_integrity
-    {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V] (leader : P) :
-    (zeroFaultTotalOrderAlg (V := V) leader).Integrity 0 := by
-  rintro inp ss xs ⟨hs0, he, _, _⟩ p _ k
-  have hinv_k := seqInv_runLog hs0 he k
-  rw [hinv_k.delivered_eq p]
-  exact ⟨hinv_k.log_nodup.take, fun m hm => hinv_k.log_wf m (List.mem_of_mem_take hm)⟩
-
-/-- One-shot `Agreement` (`0` faults) for `zeroFaultTotalOrderAlg leader`. -/
-private theorem zeroFaultTotalOrderAlg_agreement
-    {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V] (leader : P) :
-    (zeroFaultTotalOrderAlg (V := V) leader).Agreement 0 := by
-  intro inp ss xs hadm p q _ _ m k hm
-  rw [(seqInv_runLog hadm.1 hadm.2.1 k).delivered_eq p] at hm
-  obtain ⟨idx, hidx, rfl⟩ := List.getElem_of_mem (List.mem_of_mem_take hm)
-  exact zeroFaultTotalOrderAlg_eventually_delivers_slot hadm k idx hidx q
-
-/-- Non-uniform `TotalOrder` (`0` faults) for `zeroFaultTotalOrderAlg leader`. -/
-private theorem zeroFaultTotalOrderAlg_totalOrder
-    {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V] (leader : P) :
-    (zeroFaultTotalOrderAlg (V := V) leader).TotalOrder 0 := by
-  rintro inp ss xs ⟨hs0, he, _, _⟩ p q _ _ m₁ m₂ k₁ k₂ hm₁p hm₂p hm₁q hm₂q
-  have hpref_p : ((ss k₁).proc p).delivered <+: seqRunLog leader xs (max k₁ k₂) := by
-    rw [(seqInv_runLog hs0 he k₁).delivered_eq p]
-    exact (List.take_prefix _ _).trans (seqRunLog_prefix leader xs (Nat.le_max_left k₁ k₂))
-  have hpref_q : ((ss k₂).proc q).delivered <+: seqRunLog leader xs (max k₁ k₂) := by
-    rw [(seqInv_runLog hs0 he k₂).delivered_eq q]
-    exact (List.take_prefix _ _).trans (seqRunLog_prefix leader xs (Nat.le_max_right k₁ k₂))
-  rw [hpref_p.idxOf_eq_of_mem hm₁p, hpref_p.idxOf_eq_of_mem hm₂p,
-    hpref_q.idxOf_eq_of_mem hm₁q, hpref_q.idxOf_eq_of_mem hm₂q]
-
-/-- One-shot `0`-fault solvability step (toward #7297): `zeroFaultTotalOrderAlg leader` satisfies
-`SolvesTotalOrderBroadcast 0` on any finite process set `P`. -/
-theorem zeroFaultTotalOrderAlg_solves {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
-    (leader : P) :
-    (zeroFaultTotalOrderAlg (V := V) leader).SolvesTotalOrderBroadcast 0 :=
-  ⟨⟨zeroFaultTotalOrderAlg_validity leader,
-    zeroFaultTotalOrderAlg_integrity leader,
-    zeroFaultTotalOrderAlg_agreement leader⟩,
-   zeroFaultTotalOrderAlg_totalOrder leader⟩
+/-! ### Exact `t = 0` One-Shot Solvability Characterization -/
 
 /-- Exact `t = 0` crash-fault solvability characterization step for one-shot
 `TotalOrderBroadcastAlg` (toward #7297): on any finite process set `P` with `2 ≤ Fintype.card P` and
@@ -1769,8 +113,6 @@ theorem exists_oneShotTotalOrderBroadcast_iff_eq_zero {P : Type u} {V : Type v}
     obtain ⟨leader⟩ := hne
     exact ⟨SeqMsg P V, SeqState P V, inferInstance, zeroFaultTotalOrderAlg leader,
       zeroFaultTotalOrderAlg_solves leader⟩
-
-end ZeroFaultSequencer
 
 /-! ### Part 4: Reduction 2 — Sequential Consensus Slots → Total-Order Broadcast -/
 
@@ -2022,7 +364,6 @@ private theorem ct_lemma_7_1_2 (E : ConsensusSlotExec P Msg F) :
     have hall_prop : ∀ q ∉ F, ∃ t_q batch_q, E.Proposed q k t_q batch_q := by
       intro q hq
       obtain ⟨hlen_p, hne_p, hmem_p⟩ := E.propose_spec p k t_p batch_p hprop_p
-      -- First, `q` reaches a time `t₁` with `k ≤ (E.decidedBatches q t₁).length`.
       have hex_t₁ : ∃ t₁, k ≤ (E.decidedBatches q t₁).length := by
         cases k with
         | zero => exact ⟨0, Nat.zero_le _⟩
@@ -2033,7 +374,6 @@ private theorem ct_lemma_7_1_2 (E : ConsensusSlotExec P Msg F) :
           obtain ⟨t₁, ht₁⟩ := hdec_k' q hq
           exact ⟨t₁, Nat.succ_le_of_lt ht₁⟩
       obtain ⟨t₁, ht₁⟩ := hex_t₁
-      -- Pick a message `m₀ ∈ batch_p`; by RB-Agreement, `q` eventually R-delivers `m₀` at `t₂`.
       obtain ⟨m₀, hm₀_in⟩ := List.exists_mem_of_ne_nil batch_p hne_p
       obtain ⟨hm₀_r, hm₀_not_a⟩ := (hmem_p m₀).mp hm₀_in
       obtain ⟨t₂, hm₀_rq⟩ := E.rb_agreement p hp q hq m₀ t_p hm₀_r
@@ -2057,6 +397,101 @@ private theorem ct_lemma_7_1_2 (E : ConsensusSlotExec P Msg F) :
           ha_eq.symm ▸ hm₀_not_a
         exact E.task3_fair q hq T k heq_k ⟨m₀, hm₀_rT, hm₀_undeliv⟩
     exact ⟨hall_prop, E.cons_termination k hall_prop⟩
+
+/-- **Uniform Integrity** for `ConsensusSlotExec`: every A-delivered message was broadcast. -/
+theorem integrity (E : ConsensusSlotExec P Msg F) (p : P) (t : ℕ) (m : Msg)
+    (hm : m ∈ E.aDelivered p t) : m ∈ E.bcast := by
+  obtain ⟨batch, hbatch_mem, hm_in⟩ := (mem_runConsensusSlots _ m).mp hm
+  obtain ⟨k, hk_lt, rfl⟩ := List.getElem_of_mem hbatch_mem
+  obtain ⟨r, t_r, propBatch, hprop, hiff⟩ := E.cons_validity p t k hk_lt
+  have hm_prop : m ∈ propBatch := (hiff m).mp hm_in
+  have hm_rdeliv : m ∈ E.rDelivered r t_r :=
+    (((E.propose_spec r k t_r propBatch hprop).2.2 m).mp hm_prop).1
+  exact E.rb_integrity r t_r m hm_rdeliv
+
+/-- **Uniform Total Order** for `ConsensusSlotExec`: any two processes (faulty or correct) that
+both A-deliver `m₁` and `m₂` deliver them in the exact same order. -/
+theorem uniformTotalOrder (E : ConsensusSlotExec P Msg F) (p q : P) (t₁ t₂ : ℕ) (m₁ m₂ : Msg)
+    (hm₁p : m₁ ∈ E.aDelivered p t₁) (hm₂p : m₂ ∈ E.aDelivered p t₁)
+    (hm₁q : m₁ ∈ E.aDelivered q t₂) (hm₂q : m₂ ∈ E.aDelivered q t₂) :
+    (E.aDelivered p t₁).idxOf m₁ < (E.aDelivered p t₁).idxOf m₂ ↔
+      (E.aDelivered q t₂).idxOf m₁ < (E.aDelivered q t₂).idxOf m₂ := by
+  rcases le_total (E.decidedBatches p t₁).length (E.decidedBatches q t₂).length with hle | hge
+  · have hpref := E.aDelivered_prefix_of_length_le hle
+    rw [hpref.idxOf_eq_of_mem hm₁p, hpref.idxOf_eq_of_mem hm₂p]
+  · have hpref := E.aDelivered_prefix_of_length_le hge
+    rw [hpref.idxOf_eq_of_mem hm₁q, hpref.idxOf_eq_of_mem hm₂q]
+
+/-- **Agreement** for `ConsensusSlotExec`: if a correct process `p ∉ F` A-delivers `m`, then every
+correct process `q ∉ F` eventually A-delivers `m`. -/
+theorem agreement (E : ConsensusSlotExec P Msg F) {p q : P} (hp : p ∉ F) (hq : q ∉ F)
+    {m : Msg} {t₁ : ℕ} (hm : m ∈ E.aDelivered p t₁) :
+    ∃ t₂, m ∈ E.aDelivered q t₂ := by
+  obtain ⟨batch, hbatch_mem, hm_in⟩ := (mem_runConsensusSlots _ m).mp hm
+  obtain ⟨k, hk_lt, rfl⟩ := List.getElem_of_mem hbatch_mem
+  obtain ⟨t₀, _, b₀, hp₀⟩ := E.decide_requires_propose p t₁ k hk_lt
+  obtain ⟨_, hdec_k⟩ := E.ct_lemma_7_1_2 k ⟨p, hp, t₀, b₀, hp₀⟩
+  obtain ⟨t₂, ht₂_lt⟩ := hdec_k q hq
+  refine ⟨t₂, (mem_runConsensusSlots _ m).mpr
+    ⟨(E.decidedBatches q t₂)[k], List.getElem_mem _,
+      (E.cons_agreement p q t₁ t₂ k hk_lt ht₂_lt m).mp hm_in⟩⟩
+
+/-- **Validity** for `ConsensusSlotExec` ([ChandraToueg1996], Lemma 7.1.4–7.1.5, pp. 251–252):
+every message broadcast by a correct process (`m ∈ E.correctBcast`) is eventually A-delivered by
+every correct process `p ∉ F`. -/
+theorem validity [Finite P] (E : ConsensusSlotExec P Msg F) {m : Msg} (hm_cb : m ∈ E.correctBcast)
+    {p : P} (hp : p ∉ F) : ∃ t, m ∈ E.aDelivered p t := by
+  classical
+  cases nonempty_fintype P
+  by_contra hnever_p
+  push Not at hnever_p
+  have hnever_all : ∀ q ∉ F, ∀ t, m ∉ E.aDelivered q t := fun q hq t hm_q =>
+    let ⟨t_p, hm_p⟩ := E.agreement hq hp hm_q
+    hnever_p t_p hm_p
+  choose tauFn htauFn using fun q : P =>
+    if hq : q ∉ F then (E.rb_validity m hm_cb q hq).imp fun _ hτ _ => hτ
+    else ⟨0, fun hc => absurd hc hq⟩
+  choose kFaultyFn hkFaultyFn using fun r : P =>
+    if hr : r ∈ F then (E.faulty_eventually_halted r hr).imp fun _ hK _ => hK
+    else ⟨0, fun hc => absurd hc hr⟩
+  let K_F : ℕ := Finset.univ.sup kFaultyFn
+  let K_C : ℕ := Finset.univ.sup (fun q => (E.decidedBatches q (tauFn q)).length) + 1
+  let K_star : ℕ := max K_F K_C
+  have hp_reaches : ∀ n : ℕ, ∃ t, n ≤ (E.decidedBatches p t).length := fun n => by
+    induction n with
+    | zero => exact ⟨0, Nat.zero_le _⟩
+    | succ k ihk =>
+      obtain ⟨t_k, ht_k⟩ := ihk
+      let T := max t_k (tauFn p)
+      have hlen_T : k ≤ (E.decidedBatches p T).length :=
+        le_trans ht_k (E.decidedBatches_prefix p (Nat.le_max_left _ _)).length_le
+      by_cases hgt : k < (E.decidedBatches p T).length
+      · exact ⟨T, Nat.succ_le_of_lt hgt⟩
+      · obtain ⟨t_prop, b_prop, hprop_k⟩ :=
+          E.task3_fair p hp T k (by omega)
+            ⟨m, E.rDelivered_mono p (Nat.le_max_right _ _) (htauFn p hp), hnever_p T⟩
+        obtain ⟨t_next, ht_next⟩ := (E.ct_lemma_7_1_2 k ⟨p, hp, t_prop, b_prop, hprop_k⟩).2 p hp
+        exact ⟨t_next, Nat.succ_le_of_lt ht_next⟩
+  obtain ⟨t_star, ht_star⟩ := hp_reaches (K_star + 1)
+  obtain ⟨r, t_r, batch_r, hprop_r, hiff_r⟩ :=
+    E.cons_validity p t_star K_star (Nat.lt_of_succ_le ht_star)
+  have hr_not_F : r ∉ F := fun hrF =>
+    hkFaultyFn r hrF K_star
+      (le_trans (Finset.le_sup (f := kFaultyFn) (Finset.mem_univ r)) (Nat.le_max_left K_F K_C))
+      t_r batch_r hprop_r
+  obtain ⟨hlen_r, _, hmem_r⟩ := E.propose_spec r K_star t_r batch_r hprop_r
+  have hgt_tau_len : (E.decidedBatches r (tauFn r)).length < K_star :=
+    lt_of_lt_of_le (Nat.lt_succ_of_le (Finset.le_sup
+      (f := fun q => (E.decidedBatches q (tauFn q)).length) (Finset.mem_univ r)))
+      (Nat.le_max_right K_F K_C)
+  have htau_le_tr : tauFn r ≤ t_r := by
+    by_contra hlt
+    have := (E.decidedBatches_prefix r (Nat.le_of_not_ge hlt)).length_le
+    omega
+  exact hnever_p t_star ((mem_runConsensusSlots _ m).mpr
+    ⟨(E.decidedBatches p t_star)[K_star], List.getElem_mem _,
+      (hiff_r m).mpr ((hmem_r m).mpr
+        ⟨E.rDelivered_mono r htau_le_tr (htauFn r hr_not_F), hnever_all r hr_not_F t_r⟩)⟩)
 
 end ConsensusSlotExec
 
@@ -2084,115 +519,9 @@ theorem totalOrderBroadcast_of_consensusSlotExec {P Msg : Type*} [Finite P] [Lin
       ((E.aDelivered p t₁).idxOf m₁ < (E.aDelivered p t₁).idxOf m₂ ↔
         (E.aDelivered q t₂).idxOf m₁ < (E.aDelivered q t₂).idxOf m₂)) ∧
     (∀ p ∉ F, ∀ q ∉ F, ∀ m t₁, m ∈ E.aDelivered p t₁ → ∃ t₂, m ∈ E.aDelivered q t₂) ∧
-    (∀ m ∈ E.correctBcast, ∀ p ∉ F, ∃ t, m ∈ E.aDelivered p t) := by
-  have hutot : ∀ p q t₁ t₂ m₁ m₂,
-      m₁ ∈ E.aDelivered p t₁ → m₂ ∈ E.aDelivered p t₁ →
-      m₁ ∈ E.aDelivered q t₂ → m₂ ∈ E.aDelivered q t₂ →
-      ((E.aDelivered p t₁).idxOf m₁ < (E.aDelivered p t₁).idxOf m₂ ↔
-        (E.aDelivered q t₂).idxOf m₁ < (E.aDelivered q t₂).idxOf m₂) := by
-    intro p q t₁ t₂ m₁ m₂ hm₁p hm₂p hm₁q hm₂q
-    rcases le_total (E.decidedBatches p t₁).length (E.decidedBatches q t₂).length with hle | hge
-    · have hpref := E.aDelivered_prefix_of_length_le hle
-      rw [hpref.idxOf_eq_of_mem hm₁p, hpref.idxOf_eq_of_mem hm₂p]
-    · have hpref := E.aDelivered_prefix_of_length_le hge
-      rw [hpref.idxOf_eq_of_mem hm₁q, hpref.idxOf_eq_of_mem hm₂q]
-  have hagr : ∀ p ∉ F, ∀ q ∉ F, ∀ m t₁, m ∈ E.aDelivered p t₁ → ∃ t₂, m ∈ E.aDelivered q t₂ := by
-    intro p hp q hq m t₁ hm
-    obtain ⟨batch, hbatch_mem, hm_in⟩ := (mem_runConsensusSlots _ m).mp hm
-    obtain ⟨k, hk_lt, rfl⟩ := List.getElem_of_mem hbatch_mem
-    obtain ⟨t₀, _, b₀, hp₀⟩ := E.decide_requires_propose p t₁ k hk_lt
-    obtain ⟨_, hdec_k⟩ := E.ct_lemma_7_1_2 k ⟨p, hp, t₀, b₀, hp₀⟩
-    obtain ⟨t₂, ht₂_lt⟩ := hdec_k q hq
-    refine ⟨t₂, ?_⟩
-    have hm_in_q_batch : m ∈ (E.decidedBatches q t₂)[k] :=
-      (E.cons_agreement p q t₁ t₂ k hk_lt ht₂_lt m).mp hm_in
-    exact (mem_runConsensusSlots _ m).mpr
-      ⟨(E.decidedBatches q t₂)[k], List.getElem_mem _, hm_in_q_batch⟩
-  refine ⟨fun p t => runConsensusSlots_nodup _, ?_, hutot, hagr, ?_⟩
-  · intro p t m hm
-    obtain ⟨batch, hbatch_mem, hm_in⟩ := (mem_runConsensusSlots _ m).mp hm
-    obtain ⟨k, hk_lt, rfl⟩ := List.getElem_of_mem hbatch_mem
-    obtain ⟨r, t_r, propBatch, hprop, hiff⟩ := E.cons_validity p t k hk_lt
-    have hm_prop : m ∈ propBatch := (hiff m).mp hm_in
-    have hm_rdeliv : m ∈ E.rDelivered r t_r :=
-      (((E.propose_spec r k t_r propBatch hprop).2.2 m).mp hm_prop).1
-    exact E.rb_integrity r t_r m hm_rdeliv
-  · cases nonempty_fintype P
-    intro m hm_cb p hp
-    by_contra hnever_p
-    push Not at hnever_p
-    have hnever_all : ∀ q ∉ F, ∀ t, m ∉ E.aDelivered q t := by
-      intro q hq t hm_q
-      obtain ⟨t_p, hm_p⟩ := hagr q hq p hp m t hm_q
-      exact hnever_p t_p hm_p
-    have hex_tau : ∀ q : P, ∃ τ : ℕ, q ∉ F → m ∈ E.rDelivered q τ := by
-      intro q
-      by_cases hq : q ∉ F
-      · obtain ⟨τ, hτ⟩ := E.rb_validity m hm_cb q hq
-        exact ⟨τ, fun _ => hτ⟩
-      · exact ⟨0, fun hc => absurd hc hq⟩
-    choose tauFn htauFn using hex_tau
-    have hex_kf :
-        ∀ r : P, ∃ K_r : ℕ, r ∈ F → ∀ k, K_r ≤ k → ∀ t batch, ¬ E.Proposed r k t batch := by
-      intro r
-      by_cases hr : r ∈ F
-      · obtain ⟨K_r, hK_r⟩ := E.faulty_eventually_halted r hr
-        exact ⟨K_r, fun _ => hK_r⟩
-      · exact ⟨0, fun hc => absurd hc hr⟩
-    choose kFaultyFn hkFaultyFn using hex_kf
-    let K_F : ℕ := Finset.univ.sup kFaultyFn
-    let K_C : ℕ := Finset.univ.sup (fun q => (E.decidedBatches q (tauFn q)).length) + 1
-    let K_star : ℕ := max K_F K_C
-    have hp_reaches : ∀ n : ℕ, ∃ t, n ≤ (E.decidedBatches p t).length := by
-      intro n
-      induction n with
-      | zero => exact ⟨0, Nat.zero_le _⟩
-      | succ k ihk =>
-        obtain ⟨t_k, ht_k⟩ := ihk
-        let T := max t_k (tauFn p)
-        have hlen_T : k ≤ (E.decidedBatches p T).length :=
-          le_trans ht_k (E.decidedBatches_prefix p (Nat.le_max_left _ _)).length_le
-        by_cases hgt : k < (E.decidedBatches p T).length
-        · exact ⟨T, Nat.succ_le_of_lt hgt⟩
-        · have heq_k : (E.decidedBatches p T).length = k := by omega
-          have hm_rT : m ∈ E.rDelivered p T :=
-            E.rDelivered_mono p (Nat.le_max_right _ _) (htauFn p hp)
-          have hm_not_aT : m ∉ runConsensusSlots (E.decidedBatches p T) := hnever_p T
-          obtain ⟨t_prop, b_prop, hprop_k⟩ :=
-            E.task3_fair p hp T k heq_k ⟨m, hm_rT, hm_not_aT⟩
-          obtain ⟨_, hdec_k⟩ := E.ct_lemma_7_1_2 k ⟨p, hp, t_prop, b_prop, hprop_k⟩
-          obtain ⟨t_next, ht_next⟩ := hdec_k p hp
-          exact ⟨t_next, Nat.succ_le_of_lt ht_next⟩
-    obtain ⟨t_star, ht_star⟩ := hp_reaches (K_star + 1)
-    have hk_lt : K_star < (E.decidedBatches p t_star).length := by omega
-    obtain ⟨r, t_r, batch_r, hprop_r, hiff_r⟩ := E.cons_validity p t_star K_star hk_lt
-    have hr_not_F : r ∉ F := by
-      intro hrF
-      have hge_Kr : kFaultyFn r ≤ K_star :=
-        le_trans (Finset.le_sup (f := kFaultyFn) (Finset.mem_univ r)) (Nat.le_max_left K_F K_C)
-      exact hkFaultyFn r hrF K_star hge_Kr t_r batch_r hprop_r
-    obtain ⟨hlen_r, _, hmem_r⟩ := E.propose_spec r K_star t_r batch_r hprop_r
-    have hgt_tau_len : (E.decidedBatches r (tauFn r)).length < K_star := by
-      have hle_sup : (E.decidedBatches r (tauFn r)).length ≤
-          Finset.univ.sup (fun q => (E.decidedBatches q (tauFn q)).length) :=
-        Finset.le_sup (f := fun q => (E.decidedBatches q (tauFn q)).length) (Finset.mem_univ r)
-      have hKC_le : K_C ≤ K_star := Nat.le_max_right K_F K_C
-      omega
-    have htau_lt_tr : tauFn r < t_r := by
-      by_contra hge
-      have htr_le : t_r ≤ tauFn r := by omega
-      have hlen_le := (E.decidedBatches_prefix r htr_le).length_le
-      omega
-    have hm_in_r : m ∈ E.rDelivered r t_r :=
-      E.rDelivered_mono r (Nat.le_of_lt htau_lt_tr) (htauFn r hr_not_F)
-    have hm_not_ar : m ∉ runConsensusSlots (E.decidedBatches r t_r) :=
-      hnever_all r hr_not_F t_r
-    have hm_in_batch : m ∈ batch_r := (hmem_r m).mpr ⟨hm_in_r, hm_not_ar⟩
-    have hm_in_dec : m ∈ (E.decidedBatches p t_star)[K_star] := (hiff_r m).mpr hm_in_batch
-    have hm_in_adeliv : m ∈ E.aDelivered p t_star :=
-      (mem_runConsensusSlots _ m).mpr
-        ⟨(E.decidedBatches p t_star)[K_star], List.getElem_mem _, hm_in_dec⟩
-    exact hnever_p t_star hm_in_adeliv
+    (∀ m ∈ E.correctBcast, ∀ p ∉ F, ∃ t, m ∈ E.aDelivered p t) :=
+  ⟨fun _ _ => runConsensusSlots_nodup _, E.integrity, E.uniformTotalOrder,
+    fun _ hp _ hq _ _ hm => E.agreement hp hq hm, fun _ hm _ hp => E.validity hm hp⟩
 
 end ConsensusToTotalOrder
 

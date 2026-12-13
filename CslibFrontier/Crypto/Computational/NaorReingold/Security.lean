@@ -13,21 +13,14 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 public import CslibFrontier.Crypto.Computational.ElGamal.KDF
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomOracle
 import CslibFrontier.Computability.Probabilistic.LinearHash
-import CslibFrontier.Computability.Probabilistic.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Statistical
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Presample
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -103,10 +96,9 @@ Theorem 4.1, Lemma 4.2, Construction 4.2, Theorem 4.3, and Remark 4.2):
 
 ## Ideal-sampling steps
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_naorReingoldWordGame_le_ideal`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_naorReingoldWordGame_ideal`: the quantitative
-  DDH reduction bound and asymptotic security for `naorReingoldWordRealGame`, whose keys are drawn
-  exactly uniformly. `DDH.negligible_naorReingoldProbGame` consumes them.
+* `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_naorReingoldWordGame_ideal`: asymptotic
+  security for `naorReingoldWordRealGame`, whose keys are drawn exactly uniformly. Consumed by
+  `DDH.negligible_naorReingoldProbGame` and `CslibFrontier/Crypto/Protocols/OPRF/FIPR/PRF.lean`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_naorReingoldHashedGame_ideal`,
   `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_naorReingoldHashedGame_ideal_const`:
   asymptotic security of the hashed bit-string PRF for `naorReingoldHashedRealGame`, whose
@@ -141,7 +133,7 @@ private instance carrier_finite (F : PrimeOrderGroupFamily) (d : F.Desc) : Finit
 `n + (F.encDesc d).length` statistical slack bits so that the statistical error
 `1 / 2 ^ (n + |encDesc d|)` offsets polynomial query counts depending on `|encDesc d|`
 (original). -/
-noncomputable def sampleNaorReingoldExp (n : ℕ) (d : F.Desc) : ProbComp ℕ :=
+@[expose] noncomputable def sampleNaorReingoldExp (n : ℕ) (d : F.Desc) : ProbComp ℕ :=
   F.sampleExp (n + (F.encDesc d).length) d
 
 /-- Every value supported by `sampleNaorReingoldExp` is strictly less than `F.order d`. -/
@@ -321,12 +313,12 @@ private theorem multiDDHRandomTupleLaw_naorReingoldWordLevelTest (F : PrimeOrder
 abbrev NaorReingoldCache := List (List Bool × (List Bool × List Bool))
 
 /-- Encoding of `NaorReingoldCache`. -/
-def naorReingoldCacheEncoding : NaorReingoldCache ↪ List Bool :=
+@[expose] def naorReingoldCacheEncoding : NaorReingoldCache ↪ List Bool :=
   encList (encProd encBits (encProd encBits encBits))
 
 /-- Executable rerandomized pair sampler for `naorReingoldFrontierOracle`: draw two exponents via
 `sampleNaorReingoldExp` and apply `ddhFixedUWordRerandomize`. -/
-noncomputable def sampleNaorReingoldPair (n : ℕ) (d : F.Desc) (u v w : List Bool) :
+@[expose] noncomputable def sampleNaorReingoldPair (n : ℕ) (d : F.Desc) (u v w : List Bool) :
     ProbComp (List Bool × List Bool) := do
   let σ ← F.sampleNaorReingoldExp n d
   let τ ← F.sampleNaorReingoldExp n d
@@ -336,7 +328,7 @@ noncomputable def sampleNaorReingoldPair (n : ℕ) (d : F.Desc) (u v w : List Bo
 4.18(b); [NaorReingold2004], Theorem 4.1): on a valid `m`-bit query, memoize a freshly
 rerandomized DDH pair on `query.take k`, select the `query[k]` child, and evaluate the remaining
 suffix with `naorReingoldWordSuffix`. Malformed queries return `[]` without modifying the cache. -/
-noncomputable def naorReingoldFrontierOracle (n m k : ℕ) (d : F.Desc) (u v w : List Bool)
+@[expose] noncomputable def naorReingoldFrontierOracle (n m k : ℕ) (d : F.Desc) (u v w : List Bool)
     (αs : List ℕ) (query : List Bool) : StateT NaorReingoldCache ProbComp (List Bool) :=
   fun cache =>
     if query.length = m then do
@@ -351,7 +343,7 @@ distinguisher `adv` that reads the group parameters directly: sample a hybrid le
 `k ← sampleDyadicIndex (inLen n)`, draw suffix exponents `αs`, and run `adv n d` against
 `naorReingoldFrontierOracle`, given the encodings of the three DDH elements, from an empty cache
 ([BonehShoup2023], Exercises 10.4(b) & 10.11; [NaorReingold2004], Theorem 4.1). -/
-noncomputable def naorReingoldDescToDDHDistinguisher (inLen : ℕ → ℕ)
+@[expose] noncomputable def naorReingoldDescToDDHDistinguisher (inLen : ℕ → ℕ)
     (adv : ℕ → F.Desc → FunctionOracleComp Unit Bool) : F.DDHDistinguisher :=
   fun n d u v w => do
     let m := inLen n
@@ -367,7 +359,7 @@ noncomputable def naorReingoldDescToDDHDistinguisher (inLen : ℕ → ℕ)
 
 /-- `naorReingoldDescToDDHDistinguisher` for an `OracleDistinguisher`, which reads the encoded
 group parameters `F.encDesc d`. -/
-noncomputable def naorReingoldToDDHDistinguisher (inLen : ℕ → ℕ)
+@[expose] noncomputable def naorReingoldToDDHDistinguisher (inLen : ℕ → ℕ)
     (adversary : OracleDistinguisher) : F.DDHDistinguisher :=
   F.naorReingoldDescToDDHDistinguisher inLen fun n d => adversary n (F.encDesc d)
 
@@ -1068,29 +1060,6 @@ private theorem advantage_naorReingoldDescGame_le (F : PrimeOrderGroupFamily)
     exact hstep_err d d_mem α β γ i
   game_trans using [hEqReal, hAdvRealApprox, le_rfl, hAdvRandomApprox,
       advantage_exactDDHRandom_le F setup m (adv n) n]
-
-/-- Ideal-sampling step toward [BonehShoup2023], Exercise 10.4 (p. 424), not the cited result:
-in `naorReingoldWordRealGame`, whose keys are drawn exactly uniformly from `ZMod (F.order d)`, if
-`adversary` makes at most `Q d` queries on `d ∈ (setup n).support` with modular-sampling slack
-bounded by `ε`, then its PRF distinguishing advantage is at most `dyadicSize (inLen n)` times the
-single-challenge DDH advantage of `naorReingoldToDDHDistinguisher` plus `2 * ε` plus the
-setup-averaged inverse group order. With the fair-coin keys of `naorReingoldProbRealGame` the bound
-gains the term of `advantage_naorReingoldProbRealGame_wordRealGame_le`. -/
-theorem advantage_naorReingoldWordGame_le_ideal (setup : ℕ → PMF F.Desc) (inLen : ℕ → ℕ)
-    (adversary : OracleDistinguisher) (n : ℕ) (Q : F.Desc → ℕ) {ε : ℝ≥0}
-    (hQ : ∀ d ∈ (setup n).support, (adversary n (F.encDesc d)).IsQueryBounded (Q d))
-    (hε : ∀ d ∈ (setup n).support,
-      ((inLen n + 2 * Q d : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ (n + (F.encDesc d).length) ≤ ε) :
-    Game.advantage
-      (F.naorReingoldWordRealGame setup inLen adversary n)
-      (F.naorReingoldWordIdealGame setup inLen adversary n) ≤
-      (dyadicSize (inLen n) : ℝ≥0) *
-        (Game.advantage
-          (F.ddhRealGame setup (F.naorReingoldToDDHDistinguisher inLen adversary) n)
-          (F.ddhRandomGame setup (F.naorReingoldToDDHDistinguisher inLen adversary) n) +
-          2 * ε +
-          (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal) :=
-  advantage_naorReingoldDescGame_le F setup inLen (fun n d => adversary n (F.encDesc d)) n Q hQ hε
 
 /-- Drawing the `m + 1` Naor–Reingold exponents from the modular-sampling law instead of exactly
 uniformly changes the distribution of any continuation `detRun` by at most `(m + 1) / 2 ^ n`. -/

@@ -7,11 +7,11 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.Uniform
 public import Cslib.Crypto.Protocols.SecretSharing.Shamir
+public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
+import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.Polynomial.Degree.Lemmas
 
 /-!
 # Shamir Secret-Sharing Algebraic Homomorphisms, Multiplicative Property, and Marginal Uniformity
@@ -60,8 +60,9 @@ identities at zero, and unauthorized-coalition marginal uniformity ([Shamir1979]
   and coefficient vector.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.interpTailPolynomial`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.interpCoeffs`,
-  `Cslib.Crypto.Protocols.SecretSharing.Shamir.shareZeroRestrictHom`: Lagrange tail interpolation
-  and zero-secret coalition restriction homomorphism.
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.shareZeroRestrictHom`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.zmodShamirParams`: Lagrange tail interpolation,
+  zero-secret coalition restriction homomorphism, and canonical `ZMod p` evaluation points.
 
 ## Main results
 
@@ -82,8 +83,11 @@ identities at zero, and unauthorized-coalition marginal uniformity ([Shamir1979]
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.eval_sharingPolynomial_mul`: multiplicative
   property of Shamir shares for $2t < |\text{Party}|$.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.share_interpCoeffs`,
-  `Cslib.Crypto.Protocols.SecretSharing.Shamir.uniformOfFintype_map_restrict_share`: Lagrange share
-  interpolation and marginal uniformity of unauthorized coalitions ($|I| \le t$).
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.interpCoeffs_restrict_share`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.uniformOfFintype_map_restrict_share`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.uniformOfFintype_map_interpCoeffs`: Lagrange share
+  interpolation, exact recovery on `t`-party coalitions, and marginal uniformity of unauthorized
+  coalitions ($|I| \le t$).
 
 ## References
 
@@ -464,13 +468,20 @@ theorem interpTailPolynomial_eval (params : Params F Party) (I : Finset Party)
     _root_.Lagrange.eval_interpolate_at_node _ (points_injOn_attach params I)
       (Finset.mem_attach I i)
 
-theorem interpTailPolynomial_degree_lt (params : Params F Party) (I : Finset Party)
-    (hI : I.card ≤ params.threshold) (y : F) (σ : I → F) :
-    (interpTailPolynomial params I y σ).degree < params.threshold := by
+/-- The interpolating tail polynomial `interpTailPolynomial params I y σ` has degree strictly less
+than `I.card`. -/
+theorem interpTailPolynomial_degree_lt_card (params : Params F Party) (I : Finset Party)
+    (y : F) (σ : I → F) :
+    (interpTailPolynomial params I y σ).degree < I.card := by
   classical
   rw [interpTailPolynomial]
-  exact (_root_.Lagrange.degree_interpolate_lt _ (points_injOn_attach params I)).trans_le
-    (by simp [hI])
+  exact (_root_.Lagrange.degree_interpolate_lt _ (points_injOn_attach params I)).trans_eq
+    (by simp)
+
+theorem interpTailPolynomial_degree_lt (params : Params F Party) (I : Finset Party)
+    (hI : I.card ≤ params.threshold) (y : F) (σ : I → F) :
+    (interpTailPolynomial params I y σ).degree < params.threshold :=
+  (interpTailPolynomial_degree_lt_card params I y σ).trans_le (by simp [hI])
 
 /-- Coefficient vector in `Randomness params` interpolating target shares `σ : I → F` on an
 unauthorized coalition `I` (`I.card ≤ params.threshold`) for secret `y : F`. -/
@@ -493,6 +504,30 @@ coalition member `i : I`. -/
     share params (interpCoeffs params I hI y σ) y i = σ i := by
   rw [share, Polynomial.sharingPolynomial_eval, tailPolynomial_interpCoeffs,
     interpTailPolynomial_eval, mul_div_cancel₀ _ (params.point_nonzero i), add_sub_cancel]
+
+/-- On an exact `params.threshold`-party coalition `J`, `interpCoeffs` is a left inverse to
+restricting `share params · y` to `J`. -/
+theorem interpCoeffs_restrict_share (params : Params F Party) {J : Finset Party}
+    (hJ : J.card = params.threshold) (y : F) (r : Randomness params) :
+    interpCoeffs params J hJ.le y (fun j : J => share params r y j) = r := by
+  classical
+  have hinj : Set.InjOn (fun j : J => params.point j.val) ↑(Finset.univ : Finset J) :=
+    fun a _ b _ h => Subtype.ext (params.point_injective h)
+  have hpoly : Polynomial.tailPolynomial params.threshold r =
+      Polynomial.tailPolynomial params.threshold
+        (interpCoeffs params J hJ.le y fun j : J => share params r y j) := by
+    rw [tailPolynomial_interpCoeffs]
+    refine (_root_.Lagrange.eq_interpolate hinj (by
+      simpa [hJ] using Polynomial.tailPolynomial_degree_lt params.threshold r)).trans ?_
+    refine (congrArg (_root_.Lagrange.interpolate Finset.univ (fun j : J => params.point j.val))
+      ?_).trans
+      (_root_.Lagrange.eq_interpolate hinj (by
+        simpa [hJ] using interpTailPolynomial_degree_lt params J hJ.le y _)).symm
+    funext j
+    rw [interpTailPolynomial_eval, share, Polynomial.sharingPolynomial_eval,
+      add_sub_cancel_left, mul_div_cancel_left₀ _ (params.point_nonzero j.val)]
+  exact (_root_.Polynomial.degreeLTEquiv F params.threshold).symm.injective
+    (Subtype.ext hpoly.symm)
 
 /-- Additive group homomorphism restricting a zero-secret Shamir sharing to a coalition `I`. -/
 noncomputable def shareZeroRestrictHom (params : Params F Party) (I : Finset Party) :
@@ -528,5 +563,47 @@ theorem uniformOfFintype_map_restrict_share [Fintype F] [DecidableEq Party]
     Cslib.Probability.PMF.uniformOfFintype_map_addHom (shareZeroRestrictHom params I)
       (shareZeroRestrictHom_surjective params I hI),
     PMF.uniformOfFintype_map_equiv]
+
+/-- Equivalence between `Randomness params` and shares on any exact `params.threshold`-party
+coalition `J` for a fixed secret `y`. -/
+private noncomputable def randomnessEquivShares (params : Params F Party) {J : Finset Party}
+    (hJ : J.card = params.threshold) (y : F) :
+    Randomness params ≃ (J → F) where
+  toFun r j := share params r y j
+  invFun σ := interpCoeffs params J hJ.le y σ
+  left_inv := interpCoeffs_restrict_share params hJ y
+  right_inv σ := funext (share_interpCoeffs params J hJ.le y σ)
+
+/-- Mapping the uniform distribution on shares of an exact `params.threshold`-party coalition `J`
+through `interpCoeffs` produces the uniform distribution on `Randomness params`. -/
+theorem uniformOfFintype_map_interpCoeffs [Fintype F] [DecidableEq Party]
+    (params : Params F Party) {J : Finset Party} (hJ : J.card = params.threshold) (y : F) :
+    (PMF.uniformOfFintype (J → F)).map (interpCoeffs params J hJ.le y) =
+      PMF.uniformOfFintype (Randomness params) :=
+  Cslib.Probability.PMF.uniformOfFintype_map_equiv (randomnessEquivShares params hJ y).symm
+
+/-- Canonical Shamir parameters for `k` parties over `ZMod p` using evaluation points `1, …, k`
+when `t < k < p` for a prime `p`. -/
+@[expose] def zmodShamirParams {t k p : ℕ} [Fact p.Prime] (htk : t < k) (hkp : k < p) :
+    Params (ZMod p) (Fin k) where
+  threshold := t
+  threshold_lt_card := by simpa using htk
+  point s := ((s.val + 1 : ℕ) : ZMod p)
+  point_injective := by
+    intro s₁ s₂ h
+    have hv := congrArg ZMod.val h
+    rw [ZMod.val_natCast_of_lt (by omega), ZMod.val_natCast_of_lt (by omega)] at hv
+    exact Fin.ext (by omega)
+  point_nonzero s := by
+    intro h
+    have hv := congrArg ZMod.val h
+    rw [ZMod.val_natCast_of_lt (by omega), ZMod.val_zero] at hv
+    omega
+
+@[simp] theorem threshold_zmodShamirParams {t k p : ℕ} [Fact p.Prime] (htk : t < k) (hkp : k < p) :
+    (zmodShamirParams htk hkp).threshold = t := rfl
+
+@[simp] theorem point_zmodShamirParams {t k p : ℕ} [Fact p.Prime] (htk : t < k) (hkp : k < p)
+    (s : Fin k) : (zmodShamirParams htk hkp).point s = ((s.val + 1 : ℕ) : ZMod p) := rfl
 
 end Cslib.Crypto.Protocols.SecretSharing.Shamir

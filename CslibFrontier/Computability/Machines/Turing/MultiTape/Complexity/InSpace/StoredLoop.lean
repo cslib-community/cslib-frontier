@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord.Native
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.QueryLoop
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.Recompute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
@@ -456,22 +455,19 @@ theorem _root_.Turing.MultiTapeTM.ComputableInSpace.loopWith {α ρ : Type} {enc
     rw [h₃]
     omega
 
-/-- **A loop over stored registers and the input, from an invariant with a variant.** As
-`Turing.MultiTapeTM.ComputableInSpace.loopWith`, with the registers of every round replaced by an
-invariant `Inv a m r` of the registers `r` on the input `a`, indexed by a variant `m`: it holds
-at the start, a round keeps it with a smaller variant, it bounds the budget of the body, and
-where the body stops it determines the registers as `f a`. Then `f` is computable within space
-`O(S + B + log n)`. -/
-theorem _root_.Turing.MultiTapeTM.ComputableInSpace.loopWith_of_invariant {α ρ : Type}
-    {encA : α ↪ List Bool} {encR : ρ ↪ List Bool} {step : ρ × α → Option ρ} {init f : α → ρ}
+/-- **Existential form of `loopWith_of_invariant`**: returns the halting register state `f : α → ρ`
+satisfying the invariant and stopping condition, computable within space `O(S + B + log n)`. -/
+theorem _root_.Turing.MultiTapeTM.ComputableInSpace.exists_loopWith_of_invariant {α ρ : Type}
+    {encA : α ↪ List Bool} {encR : ρ ↪ List Bool} {step : ρ × α → Option ρ} {init : α → ρ}
     {S B : α → ℕ} {T : ρ × α → ℕ} (Inv : α → ℕ → ρ → Prop)
     (hinit : ComputableInSpace init encA encR S)
     (hstep : ComputableInSpace step (encProd encR encA) (encSilentOption encR) T)
     (h0 : ∀ a, ∃ m, Inv a m (init a))
     (hround : ∀ a m r r', Inv a m r → step (r, a) = some r' → ∃ m' < m, Inv a m' r')
-    (hstop : ∀ a m r, Inv a m r → step (r, a) = none → r = f a)
     (hT : ∀ a m r, Inv a m r → T (r, a) ≤ B a) :
-    ComputableInSpace f encA encR fun a => S a + B a + Nat.log2 (encA a).length := by
+    ∃ f : α → ρ,
+      ComputableInSpace f encA encR (fun a => S a + B a + Nat.log2 (encA a).length) ∧
+      (∀ a, ∃ m, Inv a m (f a)) ∧ ∀ a, step (f a, a) = none := by
   classical
   -- a round that stays at the registers where the body stops
   let G (a : α) (r : ρ) : ρ := (step (r, a)).getD r
@@ -500,14 +496,35 @@ theorem _root_.Turing.MultiTapeTM.ComputableInSpace.loopWith_of_invariant {α ρ
             exact hinv j (by omega)
   choose m₀ hm₀ using h0
   choose N hN hlt hinv using fun a => hex a (m₀ a) (init a) (hm₀ a)
-  refine (ComputableInSpace.loopWith (fun a j => (G a)^[j] (init a)) N hinit hstep
-    (fun _ => rfl) (fun a j hj => ?_) hN fun a j hj => ?_).of_enc_eq fun a => ?_
+  refine ⟨fun a => (G a)^[N a] (init a),
+    ComputableInSpace.loopWith (fun a j => (G a)^[j] (init a)) N hinit hstep
+      (fun _ => rfl) (fun a j hj => ?_) hN fun a j hj => ?_,
+    fun a => hinv a (N a) le_rfl, hN⟩
   · obtain ⟨r', hr'⟩ := Option.isSome_iff_exists.mp (hlt a j hj)
     rw [Function.iterate_succ_apply', hr']
     simp only [G, hr', Option.getD_some]
   · obtain ⟨m', hm'⟩ := hinv a j hj
     exact hT a m' _ hm'
-  · obtain ⟨m', hm'⟩ := hinv a (N a) le_rfl
-    rw [hstop a m' _ hm' (hN a)]
+
+/-- **A loop over stored registers and the input, from an invariant with a variant.** As
+`Turing.MultiTapeTM.ComputableInSpace.loopWith`, with the registers of every round replaced by an
+invariant `Inv a m r` of the registers `r` on the input `a`, indexed by a variant `m`: it holds
+at the start, a round keeps it with a smaller variant, it bounds the budget of the body, and
+where the body stops it determines the registers as `f a`. Then `f` is computable within space
+`O(S + B + log n)`. -/
+theorem _root_.Turing.MultiTapeTM.ComputableInSpace.loopWith_of_invariant {α ρ : Type}
+    {encA : α ↪ List Bool} {encR : ρ ↪ List Bool} {step : ρ × α → Option ρ} {init f : α → ρ}
+    {S B : α → ℕ} {T : ρ × α → ℕ} (Inv : α → ℕ → ρ → Prop)
+    (hinit : ComputableInSpace init encA encR S)
+    (hstep : ComputableInSpace step (encProd encR encA) (encSilentOption encR) T)
+    (h0 : ∀ a, ∃ m, Inv a m (init a))
+    (hround : ∀ a m r r', Inv a m r → step (r, a) = some r' → ∃ m' < m, Inv a m' r')
+    (hstop : ∀ a m r, Inv a m r → step (r, a) = none → r = f a)
+    (hT : ∀ a m r, Inv a m r → T (r, a) ≤ B a) :
+    ComputableInSpace f encA encR fun a => S a + B a + Nat.log2 (encA a).length := by
+  obtain ⟨g, hg, hinv, hst⟩ := exists_loopWith_of_invariant Inv hinit hstep h0 hround hT
+  exact hg.of_enc_eq fun a => by
+    obtain ⟨m, hm⟩ := hinv a
+    rw [hstop a m _ hm (hst a)]
 
 end Turing.MultiTapeTM.StoredLoop

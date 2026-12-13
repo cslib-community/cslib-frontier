@@ -1,0 +1,1147 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.BitonicCNF
+import Mathlib.Data.Nat.Size
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Ring
+
+/-!
+# Constant-width 3-CNF clause generator for `NTIME(n)`
+
+Defines the explicit 3-CNF clause generators `LinTable.indepClauseAt` (depending only on `n`) and
+`LinTable.inputClauseAt` (2 unit clauses per input bit), together with `LinTable.formula : CNF ℕ`,
+proves that every framed clause under `encCNF` has exact constant bit-length `24 * B(n) + 55`, and
+establishes the exact bit-length and clause-index formula for `encCNF (tbl.formula x)`.
+
+## Main definitions
+
+* `Cslib.Complexity.TimeSpace.LinTable.indepClauseAt`: input-independent 3-CNF clause at `idx`.
+* `Cslib.Complexity.TimeSpace.LinTable.inputClauseAt`: input-bit 3-CNF clause at `(p, b, sub)`.
+* `Cslib.Complexity.TimeSpace.LinTable.formula`: constant-width 3-CNF formula for input `x`.
+* `Cslib.Complexity.TimeSpace.LinTable.frameClause`: framed `encCNF` encoding of a single clause.
+* `Cslib.Complexity.TimeSpace.LinTable.IsBandClause`: predicate certifying exact 3-literal clause
+  width with every variable in `[2 ^ B, 2 ^ (B + 1) - 1]`.
+
+## Main results
+
+* `Cslib.Complexity.TimeSpace.LinTable.isBandClause_of_mem_formula`,
+  `Cslib.Complexity.TimeSpace.LinTable.length_eq_three_of_mem_formula`: every clause of `formula x`
+  has exact length `3` and variables in `[2 ^ B(n), 2 ^ (B(n) + 1) - 1]`.
+* `Cslib.Complexity.TimeSpace.LinTable.length_encCNF_formula`: exact bit-length of
+  `encCNF (formula x)`.
+* `Cslib.Complexity.TimeSpace.LinTable.getD_encCNF_formula`: `O(1)`-clause indexing of
+  `encCNF (formula x)`.
+-/
+
+public section
+
+namespace Cslib.Complexity.TimeSpace
+
+open _root_.Turing _root_.Turing.MultiTapeTM
+open Cslib.Circuits.Boolean.Tableau Cslib.BitonicSort Cslib.Logic.PL Cslib.Complexity
+
+namespace LinTable
+
+variable (tbl : LinTable)
+
+/-! ### Part 1: Modular 3-CNF clause sub-block generators -/
+
+/-- Auxiliary 3-clause gadget enforcing `o ↔ (a && !b)`. -/
+@[expose] def andNotCl (n : ℕ) (a b o : ℕ) (off : ℕ) : Clause ℕ :=
+  if off == 0 then binCl (o, false) (a, true)
+  else if off == 1 then binCl (o, false) (b, false)
+  else if off == 2 then triCl (a, false) (b, true) (o, true)
+  else tbl.tautCl n
+
+/-- Auxiliary 3-clause gadget enforcing `o ↔ (a && (b == target))`. -/
+@[expose] def andEqBoolCl (n : ℕ) (a b o : ℕ) (target : Bool) (off : ℕ) : Clause ℕ :=
+  if target then tbl.andCl n a b o off else tbl.andNotCl n a b o off
+
+/-- Shared 20-clause per-bit half-adder and 3-way guarded head-movement gadget (`c < 20`):
+computes `incS = p0 ^^ incC0`, `incC1 = p0 && incC0`, `decS = p1 ^^ decC0`,
+`decC1 = p1 && decC0`, and guards `stF → (p0 = p1)`, `incF → (incS = p1)`,
+`decF → (decS = p0)`. -/
+@[expose] def headStepCl (n p0 p1 incC0 incC1 incS decC0 decC1 decS stF incF decF c : ℕ) :
+    Clause ℕ :=
+  if c < 4 then tbl.xorCl n p0 incC0 incS c
+  else if c < 7 then tbl.andCl n p0 incC0 incC1 (c - 4)
+  else if c < 11 then tbl.xorCl n p1 decC0 decS (c - 7)
+  else if c < 14 then tbl.andCl n p1 decC0 decC1 (c - 11)
+  else if c < 16 then tbl.guardEqCl n (stF, false) p0 p1 (c - 14)
+  else if c < 18 then tbl.guardEqCl n (incF, false) incS p1 (c - 16)
+  else if c < 20 then tbl.guardEqCl n (decF, false) decS p0 (c - 18)
+  else tbl.tautCl n
+
+/-- Sub-block 0: transitions 1-hot, `init_state`, `accept_state`, `step_state`, and `outV`
+(`blk ∈ {0, 1, 2}`). Per-step width `S0 = numTr * (numTr + 16) + 6`. -/
+@[expose] def blk0PerStep : ℕ := tbl.numTr * (tbl.numTr + 16) + 6
+
+/-- Total number of clauses in Sub-block 0 at input length `n`. -/
+@[expose] def blk0Size (n : ℕ) : ℕ := 2 ^ tbl.m n * tbl.blk0PerStep
+
+/-- Output-view 1-hot, initial (`outV 0 = 0`), and accepting (`outV (W - 1) = 1`) clauses (`c < 6`)
+for step `t` in Sub-block 0. -/
+@[expose] def blk0OutVCl (n t c : ℕ) : Clause ℕ :=
+  let W := 2 ^ tbl.m n
+  if c == 0 then
+    triCl (tbl.varIdx n t 2 0 0 0, true) (tbl.varIdx n t 2 0 0 1, true)
+      (tbl.varIdx n t 2 0 0 2, true)
+  else if c == 1 then
+    binCl (tbl.varIdx n t 2 0 0 0, false) (tbl.varIdx n t 2 0 0 1, false)
+  else if c == 2 then
+    binCl (tbl.varIdx n t 2 0 0 0, false) (tbl.varIdx n t 2 0 0 2, false)
+  else if c == 3 then
+    binCl (tbl.varIdx n t 2 0 0 1, false) (tbl.varIdx n t 2 0 0 2, false)
+  else if c == 4 && (t == 0) then unitCl (tbl.varIdx n t 2 0 0 0, true)
+  else if c == 5 && (t + 1 == W) then unitCl (tbl.varIdx n t 2 0 0 1, true)
+  else tbl.tautCl n
+
+/-- Clause `idx` of Sub-block 0 (transitions, state steps, and output view). -/
+@[expose] def blk0Cl (n idx : ℕ) : Clause ℕ :=
+  let W := 2 ^ tbl.m n
+  let N := tbl.numTr
+  let t := idx / tbl.blk0PerStep
+  let r := idx % tbl.blk0PerStep
+  if t < W then
+    if r < 5 * N then
+      tbl.oneHotCl n t 0 1 N (r / 5) (r % 5)
+    else if r < 6 * N then
+      let a := r - 5 * N
+      if t == 0 && !(tbl.initOk.getD a false) then
+        unitCl (tbl.varIdx n t 0 0 0 a, false)
+      else tbl.tautCl n
+    else if r < 7 * N then
+      let a := r - 6 * N
+      if (t + 1 == W) && !(tbl.acceptOk.getD a false) then
+        unitCl (tbl.varIdx n t 0 0 0 a, false)
+      else tbl.tautCl n
+    else if r < 7 * N + N * N then
+      let q := r - 7 * N
+      let a := q / N
+      let b := q % N
+      if (t + 1 < W) && !(tbl.stepStateOk.getD (a * N + b) false) then
+        binCl (tbl.varIdx n t 0 0 0 a, false) (tbl.varIdx n (t + 1) 0 0 0 b, false)
+      else tbl.tautCl n
+    else if r < 7 * N + N * N + 6 then
+      tbl.blk0OutVCl n t (r - (7 * N + N * N))
+    else
+      let q := r - (7 * N + N * N + 6)
+      let v' := q % 3
+      let q1 := q / 3
+      let a := q1 % N
+      let v := q1 / N
+      if (t + 1 < W) && (v < 3) && !(tbl.outStepOk.getD ((v * N + a) * 3 + v') false) then
+        triCl (tbl.varIdx n t 2 0 0 v, false) (tbl.varIdx n t 0 0 0 a, false)
+          (tbl.varIdx n (t + 1) 2 0 0 v', false)
+      else tbl.tautCl n
+  else tbl.tautCl n
+
+/-- Sub-block 1: `inDir` & `inSym` link from `trBit`, `init_inPos`, and binary clamped `step_inPos`
+(`blk ∈ {3, 4, 5}`). Per-step width `5 * numTr + 28 * (m + 1) + 24`. -/
+@[expose] def blk1PerStep (n : ℕ) : ℕ := 5 * tbl.numTr + 28 * (tbl.m n + 1) + 24
+
+/-- Total number of clauses in Sub-block 1 at input length `n`. -/
+@[expose] def blk1Size (n : ℕ) : ℕ := 2 ^ tbl.m n * tbl.blk1PerStep n
+
+/-- Control, boundary-flag, carry-in, and overflow-guard clauses (`c < 24`) for step `t` of
+Sub-block 1. -/
+@[expose] def blk1CtrlCl (n t c : ℕ) : Clause ℕ :=
+  let m := tbl.m n
+  let W := 2 ^ m
+  let d0 := tbl.varIdx n t 4 0 0 0
+  let d1 := tbl.varIdx n t 4 0 0 1
+  let d2 := tbl.varIdx n t 4 0 0 2
+  let inZ := tbl.varIdx n t 5 0 0 (m + 1)
+  let inM := tbl.varIdx n t 5 0 1 (m + 1)
+  let d0Z := tbl.varIdx n t 5 0 6 3
+  let d2M := tbl.varIdx n t 5 0 6 4
+  let st1 := tbl.varIdx n t 5 0 6 5
+  let stF := tbl.varIdx n t 5 0 6 0
+  let incF := tbl.varIdx n t 5 0 6 1
+  let decF := tbl.varIdx n t 5 0 6 2
+  if c == 0 then unitCl (tbl.varIdx n t 5 0 0 0, true)
+  else if c == 1 then unitCl (tbl.varIdx n t 5 0 1 0, true)
+  else if c == 2 then unitCl (tbl.varIdx n t 5 0 2 0, true)
+  else if c == 3 then unitCl (tbl.varIdx n t 5 0 4 0, true)
+  else if c == 4 && (t + 1 < W) then
+    binCl (incF, false) (tbl.varIdx n t 5 0 2 (m + 1), false)
+  else if c == 5 && (t + 1 < W) then
+    binCl (decF, false) (tbl.varIdx n t 5 0 4 (m + 1), false)
+  else if (6 ≤ c) && (c < 9) then tbl.andCl n d0 inZ d0Z (c - 6)
+  else if (9 ≤ c) && (c < 12) then tbl.andCl n d2 inM d2M (c - 9)
+  else if (12 ≤ c) && (c < 15) then tbl.orCl n d1 d0Z st1 (c - 12)
+  else if (15 ≤ c) && (c < 18) then tbl.orCl n st1 d2M stF (c - 15)
+  else if (18 ≤ c) && (c < 21) then tbl.andNotCl n d2 inM incF (c - 18)
+  else tbl.andNotCl n d0 inZ decF (c - 21)
+
+/-- Per-bit input-head initialization, boundary prefix checks, and binary clamped step clauses
+(`c < 28`) for step `t`, bit `b < m + 1` in Sub-block 1. -/
+@[expose] def blk1BitCl (n t b c : ℕ) : Clause ℕ :=
+  let m := tbl.m n
+  let W := 2 ^ m
+  if b < m + 1 then
+    let ip0 := tbl.varIdx n t 3 0 0 b
+    let ip1 := tbl.varIdx n (t + 1) 3 0 0 b
+    if c == 0 then
+      if t == 0 then unitCl (ip0, b == 0) else tbl.tautCl n
+    else if (1 ≤ c) && (c < 4) then
+      tbl.andNotCl n (tbl.varIdx n t 5 0 0 b) ip0 (tbl.varIdx n t 5 0 0 (b + 1)) (c - 1)
+    else if (4 ≤ c) && (c < 7) then
+      tbl.andEqBoolCl n (tbl.varIdx n t 5 0 1 b) ip0 (tbl.varIdx n t 5 0 1 (b + 1))
+        ((n + 1).testBit b) (c - 4)
+    else if t + 1 < W then
+      tbl.headStepCl n ip0 ip1 (tbl.varIdx n t 5 0 2 b) (tbl.varIdx n t 5 0 2 (b + 1))
+        (tbl.varIdx n t 5 0 3 b) (tbl.varIdx n t 5 0 4 b) (tbl.varIdx n t 5 0 4 (b + 1))
+        (tbl.varIdx n t 5 0 5 b) (tbl.varIdx n t 5 0 6 0) (tbl.varIdx n t 5 0 6 1)
+        (tbl.varIdx n t 5 0 6 2) (c - 7)
+    else tbl.tautCl n
+  else tbl.tautCl n
+
+/-- Clause `idx` of Sub-block 1 (input direction, symbol, and clamped head movement). -/
+@[expose] def blk1Cl (n idx : ℕ) : Clause ℕ :=
+  let m := tbl.m n
+  let W := 2 ^ m
+  let N := tbl.numTr
+  let P := tbl.blk1PerStep n
+  let t := idx / P
+  let r := idx % P
+  if t < W then
+    if r < 3 * N then
+      let a := r / 3
+      let d := r % 3
+      binCl (tbl.varIdx n t 0 0 0 a, false)
+        (tbl.varIdx n t 4 0 0 d, tbl.inDirOk.getD (a * 3 + d) false)
+    else if r < 4 * N then
+      let a := r - 3 * N
+      binCl (tbl.varIdx n t 0 0 0 a, false)
+        (tbl.varIdx n t 4 0 0 3, tbl.inRead0.getD a false)
+    else if r < 5 * N then
+      let a := r - 4 * N
+      binCl (tbl.varIdx n t 0 0 0 a, false)
+        (tbl.varIdx n t 4 0 0 4, tbl.inRead1.getD a false)
+    else if r < 5 * N + 24 then
+      tbl.blk1CtrlCl n t (r - 5 * N)
+    else
+      let q := r - (5 * N + 24)
+      tbl.blk1BitCl n t (q / 28) (q % 28)
+  else tbl.tautCl n
+
+/-- Sub-block 2: `wkDir`, `init_workPos`, and `step_workPos` (`blk ∈ {6, 7}`). -/
+@[expose] def blk2PerStep (n : ℕ) : ℕ := 3 * tbl.numTr + 22 * (tbl.m n + 1) + 4
+
+/-- Total number of clauses in Sub-block 2 at input length `n`. -/
+@[expose] def blk2Size (n : ℕ) : ℕ := tbl.k * 2 ^ tbl.m n * tbl.blk2PerStep n
+
+/-- Carry-in and overflow-guard clauses (`c < 4`) for work tape `j`, step `t` in Sub-block 2. -/
+@[expose] def blk2CtrlCl (n j t c : ℕ) : Clause ℕ :=
+  let m := tbl.m n
+  let W := 2 ^ m
+  if c == 0 then unitCl (tbl.varIdx n t 7 j 0 0, true)
+  else if c == 1 then unitCl (tbl.varIdx n t 7 j 2 0, true)
+  else if c == 2 && (t + 1 < W) then
+    binCl (tbl.varIdx n t 6 j 1 2, false) (tbl.varIdx n t 7 j 0 (m + 1), false)
+  else if c == 3 && (t + 1 < W) then
+    binCl (tbl.varIdx n t 6 j 1 0, false) (tbl.varIdx n t 7 j 2 (m + 1), false)
+  else tbl.tautCl n
+
+/-- Per-bit work-head initialization and binary step clauses (`c < 22`) for work tape `j`,
+step `t`, bit `b < m + 1` in Sub-block 2. -/
+@[expose] def blk2BitCl (n j t b c : ℕ) : Clause ℕ :=
+  let m := tbl.m n
+  let W := 2 ^ m
+  if b < m + 1 then
+    let wp0 := tbl.varIdx n t 6 j 0 b
+    let wp1 := tbl.varIdx n (t + 1) 6 j 0 b
+    if c == 0 then
+      if t == 0 then unitCl (wp0, b == m) else tbl.tautCl n
+    else if t + 1 < W then
+      tbl.headStepCl n wp0 wp1 (tbl.varIdx n t 7 j 0 b) (tbl.varIdx n t 7 j 0 (b + 1))
+        (tbl.varIdx n t 7 j 1 b) (tbl.varIdx n t 7 j 2 b) (tbl.varIdx n t 7 j 2 (b + 1))
+        (tbl.varIdx n t 7 j 3 b) (tbl.varIdx n t 6 j 1 1) (tbl.varIdx n t 6 j 1 2)
+        (tbl.varIdx n t 6 j 1 0) (c - 1)
+    else tbl.tautCl n
+  else tbl.tautCl n
+
+/-- Clause `idx` of Sub-block 2 (work-tape head directions and binary movement). -/
+@[expose] def blk2Cl (n idx : ℕ) : Clause ℕ :=
+  let m := tbl.m n
+  let W := 2 ^ m
+  let N := tbl.numTr
+  let P := tbl.blk2PerStep n
+  let jt := idx / P
+  let r := idx % P
+  let j := jt / W
+  let t := jt % W
+  if (j < tbl.k) && (t < W) then
+    if r < 3 * N then
+      let a := r / 3
+      let d := r % 3
+      binCl (tbl.varIdx n t 0 0 0 a, false)
+        (tbl.varIdx n t 6 j 1 d, tbl.wkDirOk.getD ((j * N + a) * 3 + d) false)
+    else if r < 3 * N + 4 then
+      tbl.blk2CtrlCl n j t (r - 3 * N)
+    else
+      let q := r - (3 * N + 4)
+      tbl.blk2BitCl n j t (q / 22) (q % 22)
+  else tbl.tautCl n
+
+/-- Sub-block 3: work-tape `layer0` initialization (`blk = 8, tape = j < k, layer = 0`). -/
+@[expose] def blk3PerStep (n : ℕ) : ℕ := 3 * (tbl.m n + 1) + 4 * tbl.numTr
+
+/-- Total number of clauses in Sub-block 3 at input length `n`. -/
+@[expose] def blk3Size (n : ℕ) : ℕ := tbl.k * 2 ^ tbl.m n * tbl.blk3PerStep n
+
+/-- Clause `idx` of Sub-block 3 (work-tape layer-0 record initialization). -/
+@[expose] def blk3Cl (n idx : ℕ) : Clause ℕ :=
+  let m := tbl.m n
+  let W := 2 ^ m
+  let N := tbl.numTr
+  let P := tbl.blk3PerStep n
+  let jt := idx / P
+  let r := idx % P
+  let j := jt / W
+  let t := jt % W
+  if (j < tbl.k) && (t < W) then
+    if r < 3 * (m + 1) then
+      let b := r / 3
+      let c := r % 3
+      if c == 0 then
+        if b < m then unitCl (tbl.varIdx n t 8 j 0 b, t.testBit b) else tbl.tautCl n
+      else tbl.eqCl n (tbl.varIdx n t 8 j 0 (m + b)) (tbl.varIdx n t 6 j 0 b) (c - 1)
+    else
+      let q := r - 3 * (m + 1)
+      let a := q / 4
+      let c := q % 4
+      let ti := j * N + a
+      let tr := tbl.varIdx n t 0 0 0 a
+      if c == 0 then
+        binCl (tr, false) (tbl.varIdx n t 8 j 0 (2 * m + 1), tbl.wkRead0.getD ti false)
+      else if c == 1 then
+        binCl (tr, false) (tbl.varIdx n t 8 j 0 (2 * m + 2), tbl.wkRead1.getD ti false)
+      else if c == 2 then
+        binCl (tr, false) (tbl.varIdx n t 8 j 0 (2 * m + 3), tbl.wkWrite0.getD ti false)
+      else
+        binCl (tr, false) (tbl.varIdx n t 8 j 0 (2 * m + 4), tbl.wkWrite1.getD ti false)
+  else tbl.tautCl n
+
+/-- Sub-block 4: input-tape `layer0` initialization (`blk = 8, tape = k, layer = 0`), except the
+`2 * n` bit-dependent `writtenSym` clauses for `p < n` (supplied by `inputClauseAt`). -/
+@[expose] def blk4PerStep (n : ℕ) : ℕ := 5 * (tbl.m n + 2) + 14
+
+/-- Total number of clauses in Sub-block 4 at input length `n`. -/
+@[expose] def blk4Size (n : ℕ) : ℕ := 2 ^ tbl.m n * tbl.blk4PerStep n
+
+/-- Per-bit input-tape layer-0 time and position clauses (`c < 5`) for wire pair `(p, W + p)`,
+bit `b < m + 2` in Sub-block 4. -/
+@[expose] def blk4BitCl (n p b c : ℕ) : Clause ℕ :=
+  let m := tbl.m n
+  let W := 2 ^ m
+  let W2 := 2 ^ (m + 1)
+  let L := m + 1
+  if c == 0 then
+    if b < L then unitCl (tbl.varIdx n p 8 tbl.k 0 b, false) else tbl.tautCl n
+  else if c == 1 then
+    let posVal := if p < n then p + 1 else W2 + p
+    unitCl (tbl.varIdx n p 8 tbl.k 0 (L + b), posVal.testBit b)
+  else if c == 2 then
+    if b < L then unitCl (tbl.varIdx n (W + p) 8 tbl.k 0 b, (p + 1).testBit b)
+    else unitCl (tbl.varIdx n (W + p) 8 tbl.k 0 (L + L), false)
+  else
+    if b < L then
+      tbl.eqCl n (tbl.varIdx n (W + p) 8 tbl.k 0 (L + b)) (tbl.varIdx n p 3 0 0 b) (c - 3)
+    else tbl.tautCl n
+
+/-- Input-tape layer-0 read/written symbol clauses (`c < 14`) for wire pair `(p, W + p)` in
+Sub-block 4. -/
+@[expose] def blk4SymCl (n p c : ℕ) : Clause ℕ :=
+  let m := tbl.m n
+  let W := 2 ^ m
+  let L := m + 1
+  let inS0 := tbl.varIdx n p 4 0 0 3
+  let inS1 := tbl.varIdx n p 4 0 0 4
+  if c == 0 then unitCl (tbl.varIdx n p 8 tbl.k 0 (2 * L + 1), false)
+  else if c == 1 then unitCl (tbl.varIdx n p 8 tbl.k 0 (2 * L + 2), false)
+  else if c == 2 then
+    if n ≤ p then unitCl (tbl.varIdx n p 8 tbl.k 0 (2 * L + 3), false) else tbl.tautCl n
+  else if c == 3 then
+    if n ≤ p then unitCl (tbl.varIdx n p 8 tbl.k 0 (2 * L + 4), false) else tbl.tautCl n
+  else if (4 ≤ c) && (c < 6) then
+    tbl.eqCl n (tbl.varIdx n (W + p) 8 tbl.k 0 (2 * L + 1)) inS0 (c - 4)
+  else if (6 ≤ c) && (c < 8) then
+    tbl.eqCl n (tbl.varIdx n (W + p) 8 tbl.k 0 (2 * L + 2)) inS1 (c - 6)
+  else if (8 ≤ c) && (c < 10) then
+    tbl.eqCl n (tbl.varIdx n (W + p) 8 tbl.k 0 (2 * L + 3)) inS0 (c - 8)
+  else if (10 ≤ c) && (c < 12) then
+    tbl.eqCl n (tbl.varIdx n (W + p) 8 tbl.k 0 (2 * L + 4)) inS1 (c - 10)
+  else tbl.tautCl n
+
+/-- Clause `idx` of Sub-block 4 (input-tape layer-0 record initialization). -/
+@[expose] def blk4Cl (n idx : ℕ) : Clause ℕ :=
+  let m := tbl.m n
+  let W := 2 ^ m
+  let P := tbl.blk4PerStep n
+  let p := idx / P
+  let r := idx % P
+  if p < W then
+    if r < 5 * (m + 2) then tbl.blk4BitCl n p (r / 5) (r % 5)
+    else tbl.blk4SymCl n p (r - 5 * (m + 2))
+  else tbl.tautCl n
+
+/-- Per-bit comparator prefix clauses (`csel < 13`) for a Bitonic comparator `(i, p)` at layer
+`ℓ` and bit `sub < 2 * L + 1`. -/
+@[expose] def sortCmpCl (n tape L ℓ i p sub csel : ℕ) : Clause ℕ :=
+  let a := tbl.varIdx n p 8 tape ℓ sub
+  let b := tbl.varIdx n i 8 tape ℓ sub
+  let eqv := tbl.varIdx n i 10 tape ℓ sub
+  let ltS := tbl.varIdx n i 11 tape ℓ sub
+  let eqL := tbl.varIdx n i 11 tape ℓ (2 * L + 1 + sub)
+  let lt0 := tbl.varIdx n i 9 tape ℓ sub
+  let lt1 := tbl.varIdx n i 9 tape ℓ (sub + 1)
+  if csel < 4 then tbl.xnorCl n a b eqv csel
+  else if csel < 7 then tbl.andNotCl n b a ltS (csel - 4)
+  else if csel < 10 then tbl.andCl n eqv lt0 eqL (csel - 7)
+  else tbl.orCl n ltS eqL lt1 (csel - 10)
+
+/-- Conditional-swap clauses (`csel < 8`) routing layer `ℓ` wires `(i, p)` into layer `ℓ + 1`
+under swap control `sw`. -/
+@[expose] def sortSwapCl (n tape ℓ i p sw sub csel : ℕ) : Clause ℕ :=
+  let li := tbl.varIdx n i 8 tape ℓ sub
+  let lp := tbl.varIdx n p 8 tape ℓ sub
+  let ni := tbl.varIdx n i 8 tape (ℓ + 1) sub
+  let np := tbl.varIdx n p 8 tape (ℓ + 1) sub
+  if csel < 2 then tbl.guardEqCl n (sw, false) ni lp csel
+  else if csel < 4 then tbl.guardEqCl n (sw, true) ni li (csel - 2)
+  else if csel < 6 then tbl.guardEqCl n (sw, false) np li (csel - 4)
+  else if csel < 8 then tbl.guardEqCl n (sw, true) np lp (csel - 6)
+  else tbl.tautCl n
+
+/-- Unified Bitonic sorting network clause generator for tape `tape` of log-width `L` (`2 ^ L`
+wires). Uses `blk = 8` (records), `blk = 9` (`lt` and `swap`), `blk = 10` (`eqv`), `blk = 11`
+(`ltS` and `eqL`). -/
+@[expose] def sortCl (n tape L stage h i sub csel : ℕ) : Clause ℕ :=
+  let WL := 2 ^ L
+  if (tape < tbl.rTape) && (stage < L) && (h ≤ stage) && (i < WL) && (!i.testBit h) &&
+      (sub < 2 * L + 5) then
+    let ℓ := stage * (stage + 1) / 2 + (stage - h)
+    let p := i ^^^ 2 ^ h
+    let asc := (stage + 1 == L) || (!i.testBit (stage + 1))
+    let sw := tbl.varIdx n i 9 tape ℓ (2 * L + 2)
+    if csel < 13 then
+      if sub < 2 * L + 1 then tbl.sortCmpCl n tape L ℓ i p sub csel else tbl.tautCl n
+    else if csel < 16 then
+      if sub == 0 then
+        if csel == 13 then unitCl (tbl.varIdx n i 9 tape ℓ 0, false)
+        else if csel == 14 then
+          binCl (sw, false) (tbl.varIdx n i 9 tape ℓ (2 * L + 1), asc)
+        else
+          binCl (sw, true) (tbl.varIdx n i 9 tape ℓ (2 * L + 1), !asc)
+      else tbl.tautCl n
+    else
+      tbl.sortSwapCl n tape ℓ i p sw sub (csel - 16)
+  else tbl.tautCl n
+
+/-- Adjacent-pair position-equality and memory-consistency clauses (`csel ≥ 2`) comparing sorted
+wires `u` and `u + 1` at layer `Llast = L * (L + 1) / 2`. -/
+@[expose] def adjStepCl (n tape L u sub csel : ℕ) : Clause ℕ :=
+  let Llast := L * (L + 1) / 2
+  let p0 := tbl.varIdx n u 8 tape Llast (L + sub)
+  let p1 := tbl.varIdx n (u + 1) 8 tape Llast (L + sub)
+  let be := tbl.varIdx n u 12 tape 0 sub
+  let pe0 := tbl.varIdx n u 12 tape 1 sub
+  let pe1 := tbl.varIdx n u 12 tape 1 (sub + 1)
+  let same := tbl.varIdx n u 12 tape 1 (L + 1)
+  let r0 := tbl.varIdx n (u + 1) 8 tape Llast (2 * L + 1)
+  let r1 := tbl.varIdx n (u + 1) 8 tape Llast (2 * L + 2)
+  let w0 := tbl.varIdx n u 8 tape Llast (2 * L + 3)
+  let w1 := tbl.varIdx n u 8 tape Llast (2 * L + 4)
+  if csel == 2 then
+    if sub == 0 then unitCl (tbl.varIdx n u 12 tape 1 0, true) else tbl.tautCl n
+  else if (3 ≤ csel) && (csel < 7) then tbl.xnorCl n p0 p1 be (csel - 3)
+  else if (7 ≤ csel) && (csel < 10) then tbl.andCl n pe0 be pe1 (csel - 7)
+  else if sub == 0 then
+    if (10 ≤ csel) && (csel < 12) then tbl.guardEqCl n (same, false) r0 w0 (csel - 10)
+    else if (12 ≤ csel) && (csel < 14) then tbl.guardEqCl n (same, false) r1 w1 (csel - 12)
+    else if csel == 14 then binCl (same, true) (r0, false)
+    else if csel == 15 then binCl (same, true) (r1, false)
+    else tbl.tautCl n
+  else tbl.tautCl n
+
+/-- Unified sorted-adjacency clause generator for tape `tape` of log-width `L` (`2 ^ L` wires).
+Uses `blk = 8` (final sorted layer `L * (L + 1) / 2`) and `blk = 12` (`be` and `pe`). -/
+@[expose] def adjCl (n tape L u sub csel : ℕ) : Clause ℕ :=
+  let WL := 2 ^ L
+  let Llast := L * (L + 1) / 2
+  if (tape < tbl.rTape) && (u < WL) && (sub < L + 1) then
+    if csel == 0 then
+      if (u == 0) && (sub == 0) then unitCl (tbl.varIdx n 0 8 tape Llast (2 * L + 1), false)
+      else tbl.tautCl n
+    else if csel == 1 then
+      if (u == 0) && (sub == 0) then unitCl (tbl.varIdx n 0 8 tape Llast (2 * L + 2), false)
+      else tbl.tautCl n
+    else if u + 1 < WL then tbl.adjStepCl n tape L u sub csel
+    else tbl.tautCl n
+  else tbl.tautCl n
+
+/-- Sub-block 5A: Bitonic sort for all `k` work tapes (`L = m`). -/
+@[expose] def blk5aSize (n : ℕ) : ℕ :=
+  let m := tbl.m n
+  tbl.k * m * m * 2 ^ m * (2 * m + 5) * 24
+
+/-- Clause `idx` of Sub-block 5A (Bitonic sorting network for all `k` work tapes). -/
+@[expose] def blk5aCl (n idx : ℕ) : Clause ℕ :=
+  let m := tbl.m n
+  let W := 2 ^ m
+  let S := 2 * m + 5
+  let csel := idx % 24
+  let q1 := idx / 24
+  let sub := q1 % S
+  let q2 := q1 / S
+  let i := q2 % W
+  let q3 := q2 / W
+  let h := q3 % m
+  let q4 := q3 / m
+  let stage := q4 % m
+  let j := q4 / m
+  if j < tbl.k then tbl.sortCl n j m stage h i sub csel else tbl.tautCl n
+
+/-- Sub-block 5B: Bitonic sort for the input tape (`tape = k, L = m + 1`). -/
+@[expose] def blk5bSize (n : ℕ) : ℕ :=
+  let L := tbl.m n + 1
+  L * L * 2 ^ L * (2 * L + 5) * 24
+
+/-- Clause `idx` of Sub-block 5B (Bitonic sorting network for the input tape). -/
+@[expose] def blk5bCl (n idx : ℕ) : Clause ℕ :=
+  let L := tbl.m n + 1
+  let WL := 2 ^ L
+  let S := 2 * L + 5
+  let csel := idx % 24
+  let q1 := idx / 24
+  let sub := q1 % S
+  let q2 := q1 / S
+  let i := q2 % WL
+  let q3 := q2 / WL
+  let h := q3 % L
+  let stage := q3 / L
+  tbl.sortCl n tbl.k L stage h i sub csel
+
+/-- Sub-block 6A: sorted-adjacency for all `k` work tapes (`L = m`). -/
+@[expose] def blk6aSize (n : ℕ) : ℕ := tbl.k * 2 ^ tbl.m n * (tbl.m n + 1) * 16
+
+/-- Clause `idx` of Sub-block 6A (sorted-adjacency memory checks for all `k` work tapes). -/
+@[expose] def blk6aCl (n idx : ℕ) : Clause ℕ :=
+  let m := tbl.m n
+  let W := 2 ^ m
+  let csel := idx % 16
+  let q1 := idx / 16
+  let sub := q1 % (m + 1)
+  let q2 := q1 / (m + 1)
+  let u := q2 % W
+  let j := q2 / W
+  if j < tbl.k then tbl.adjCl n j m u sub csel else tbl.tautCl n
+
+/-- Sub-block 6B: sorted-adjacency for the input tape (`tape = k, L = m + 1`). -/
+@[expose] def blk6bSize (n : ℕ) : ℕ := 2 ^ (tbl.m n + 1) * (tbl.m n + 2) * 16
+
+/-- Clause `idx` of Sub-block 6B (sorted-adjacency memory checks for the input tape). -/
+@[expose] def blk6bCl (n idx : ℕ) : Clause ℕ :=
+  let L := tbl.m n + 1
+  let WL := 2 ^ L
+  let csel := idx % 16
+  let q1 := idx / 16
+  let sub := q1 % (L + 1)
+  let u := q1 / (L + 1)
+  if u < WL then tbl.adjCl n tbl.k L u sub csel else tbl.tautCl n
+
+/-- Total number of input-independent clauses at input length `n`. -/
+@[expose] def numIndepClauses (n : ℕ) : ℕ :=
+  tbl.blk0Size n + tbl.blk1Size n + tbl.blk2Size n + tbl.blk3Size n + tbl.blk4Size n +
+    tbl.blk5aSize n + tbl.blk5bSize n + tbl.blk6aSize n + tbl.blk6bSize n
+
+/-- Input-independent clause `idx < tbl.numIndepClauses n` at input length `n`. -/
+@[expose] def indepClauseAt (n idx : ℕ) : Clause ℕ :=
+  let o1 := tbl.blk0Size n
+  let o2 := o1 + tbl.blk1Size n
+  let o3 := o2 + tbl.blk2Size n
+  let o4 := o3 + tbl.blk3Size n
+  let o5 := o4 + tbl.blk4Size n
+  let o6 := o5 + tbl.blk5aSize n
+  let o7 := o6 + tbl.blk5bSize n
+  let o8 := o7 + tbl.blk6aSize n
+  if idx < o1 then tbl.blk0Cl n idx
+  else if idx < o2 then tbl.blk1Cl n (idx - o1)
+  else if idx < o3 then tbl.blk2Cl n (idx - o2)
+  else if idx < o4 then tbl.blk3Cl n (idx - o3)
+  else if idx < o5 then tbl.blk4Cl n (idx - o4)
+  else if idx < o6 then tbl.blk5aCl n (idx - o5)
+  else if idx < o7 then tbl.blk5bCl n (idx - o6)
+  else if idx < o8 then tbl.blk6aCl n (idx - o7)
+  else tbl.blk6bCl n (idx - o8)
+
+/-- Input-bit clause (`sub ∈ {0, 1}`) fixing wire `p`'s `writtenSym` at input-sort `layer 0` to
+`some b`. -/
+@[expose] def inputClauseAt (n p : ℕ) (b : Bool) (sub : ℕ) : Clause ℕ :=
+  let L := tbl.m n + 1
+  if p < 2 ^ tbl.m n then
+    if sub == 0 then unitCl (tbl.varIdx n p 8 tbl.k 0 (2 * L + 3), true)
+    else unitCl (tbl.varIdx n p 8 tbl.k 0 (2 * L + 4), b)
+  else tbl.tautCl n
+
+/-- Full constant-width 3-CNF formula for input `x`: `indepClauses` followed by `2 * x.length`
+bit-dependent unit clauses. -/
+@[expose] def formula (x : List Bool) : CNF ℕ :=
+  (List.range (tbl.numIndepClauses x.length)).map (tbl.indepClauseAt x.length) ++
+    (List.range (2 * x.length)).map fun idx =>
+      tbl.inputClauseAt x.length (idx / 2) (x.getD (idx / 2) false) (idx % 2)
+
+/-- Framed `encCNF` bit encoding of a single clause. -/
+@[expose] def frameClause (cl : Clause ℕ) : List Bool :=
+  delimit (encList (encProd encNat encBool) cl)
+
+/-! ### Part 2: Exact constant-width encoding length & random-access bit formula -/
+
+/-- Predicate asserting a clause has 3 literals whose variables all lie in the band
+`[2 ^ B, 2 ^ (B + 1) - 1]`. -/
+@[expose] def IsBandClause (B : ℕ) (cl : Clause ℕ) : Prop :=
+  ∃ l₀ l₁ l₂, cl = [l₀, l₁, l₂] ∧
+    (2 ^ B ≤ l₀.1 ∧ l₀.1 < 2 ^ (B + 1)) ∧
+    (2 ^ B ≤ l₁.1 ∧ l₁.1 < 2 ^ (B + 1)) ∧
+    (2 ^ B ≤ l₂.1 ∧ l₂.1 < 2 ^ (B + 1))
+
+theorem IsBandClause.length_eq_three {B : ℕ} {cl : Clause ℕ} (h : IsBandClause B cl) :
+    cl.length = 3 := by
+  obtain ⟨_, _, _, rfl, -⟩ := h
+  rfl
+
+theorem IsBandClause.length_frameClause {B : ℕ} {cl : Clause ℕ} (h : IsBandClause B cl) :
+    (frameClause cl).length = clauseBitWidth B := by
+  obtain ⟨l₀, l₁, l₂, rfl, h0, h1, h2⟩ := h
+  exact length_frame_encClause_eq h0 h1 h2
+
+private theorem varIdx_in_band (n wire blk tape layer sub : ℕ)
+    (hw : wire < 2 ^ (tbl.m n + 1)) (hb : blk < rBlk) (ht : tape < tbl.rTape)
+    (hl : layer < tbl.rLay n) (hs : sub < tbl.rSub n) :
+    2 ^ tbl.varBitWidth n ≤ tbl.varIdx n wire blk tape layer sub ∧
+      tbl.varIdx n wire blk tape layer sub < 2 ^ (tbl.varBitWidth n + 1) := by
+  have hr := tbl.rawVar_lt_maxRawVar n hw hb ht hl hs
+  have hsz : tbl.maxRawVar n < 2 ^ tbl.varBitWidth n := Nat.lt_size_self _
+  have hpow : 2 ^ (tbl.varBitWidth n + 1) = 2 ^ tbl.varBitWidth n + 2 ^ tbl.varBitWidth n := by
+    rw [pow_succ]; ring
+  dsimp only [varIdx]; omega
+
+private theorem padVar_in_band (n : ℕ) :
+    2 ^ tbl.varBitWidth n ≤ tbl.padVar n ∧ tbl.padVar n < 2 ^ (tbl.varBitWidth n + 1) := by
+  have hpos : 0 < 2 ^ tbl.varBitWidth n := Nat.two_pow_pos _
+  have hpow : 2 ^ (tbl.varBitWidth n + 1) = 2 ^ tbl.varBitWidth n + 2 ^ tbl.varBitWidth n := by
+    rw [pow_succ]; ring
+  dsimp only [padVar]; omega
+
+private theorem isBand_tautCl (n : ℕ) : IsBandClause (tbl.varBitWidth n) (tbl.tautCl n) :=
+  ⟨_, _, _, rfl, tbl.padVar_in_band n, tbl.padVar_in_band n, tbl.padVar_in_band n⟩
+
+private theorem isBand_unitCl {B : ℕ} {l : Literal ℕ}
+    (h : 2 ^ B ≤ l.1 ∧ l.1 < 2 ^ (B + 1)) : IsBandClause B (unitCl l) :=
+  ⟨l, l, l, rfl, h, h, h⟩
+
+private theorem isBand_binCl {B : ℕ} {l₀ l₁ : Literal ℕ}
+    (h0 : 2 ^ B ≤ l₀.1 ∧ l₀.1 < 2 ^ (B + 1)) (h1 : 2 ^ B ≤ l₁.1 ∧ l₁.1 < 2 ^ (B + 1)) :
+    IsBandClause B (binCl l₀ l₁) :=
+  ⟨l₀, l₁, l₁, rfl, h0, h1, h1⟩
+
+private theorem isBand_triCl {B : ℕ} {l₀ l₁ l₂ : Literal ℕ}
+    (h0 : 2 ^ B ≤ l₀.1 ∧ l₀.1 < 2 ^ (B + 1)) (h1 : 2 ^ B ≤ l₁.1 ∧ l₁.1 < 2 ^ (B + 1))
+    (h2 : 2 ^ B ≤ l₂.1 ∧ l₂.1 < 2 ^ (B + 1)) : IsBandClause B (triCl l₀ l₁ l₂) :=
+  ⟨l₀, l₁, l₂, rfl, h0, h1, h2⟩
+
+private theorem isBand_ite' {B : ℕ} {P : Prop} [Decidable P] {p q : Clause ℕ}
+    (hp : IsBandClause B p) (hq : IsBandClause B q) : IsBandClause B (if P then p else q) := by
+  by_cases h : P
+  · simpa only [h, ↓reduceIte] using hp
+  · simpa only [h, ↓reduceIte] using hq
+
+private theorem isBand_ite {B : ℕ} {P : Prop} [Decidable P] {p q : Clause ℕ}
+    (hp : P → IsBandClause B p) (hq : ¬P → IsBandClause B q) :
+    IsBandClause B (if P then p else q) := by
+  by_cases h : P
+  · simpa only [h, ↓reduceIte] using hp h
+  · simpa only [h, ↓reduceIte] using hq h
+
+private theorem isBand_xorCl (n : ℕ) {a b s : ℕ}
+    (ha : 2 ^ tbl.varBitWidth n ≤ a ∧ a < 2 ^ (tbl.varBitWidth n + 1))
+    (hb : 2 ^ tbl.varBitWidth n ≤ b ∧ b < 2 ^ (tbl.varBitWidth n + 1))
+    (hs : 2 ^ tbl.varBitWidth n ≤ s ∧ s < 2 ^ (tbl.varBitWidth n + 1)) (off : ℕ) :
+    IsBandClause (tbl.varBitWidth n) (tbl.xorCl n a b s off) :=
+  isBand_ite' (isBand_triCl ha hb hs) <| isBand_ite' (isBand_triCl ha hb hs) <|
+  isBand_ite' (isBand_triCl ha hb hs) <| isBand_ite' (isBand_triCl ha hb hs) (tbl.isBand_tautCl n)
+
+private theorem isBand_xnorCl (n : ℕ) {a b e : ℕ}
+    (ha : 2 ^ tbl.varBitWidth n ≤ a ∧ a < 2 ^ (tbl.varBitWidth n + 1))
+    (hb : 2 ^ tbl.varBitWidth n ≤ b ∧ b < 2 ^ (tbl.varBitWidth n + 1))
+    (he : 2 ^ tbl.varBitWidth n ≤ e ∧ e < 2 ^ (tbl.varBitWidth n + 1)) (off : ℕ) :
+    IsBandClause (tbl.varBitWidth n) (tbl.xnorCl n a b e off) :=
+  isBand_ite' (isBand_triCl ha hb he) <| isBand_ite' (isBand_triCl ha hb he) <|
+  isBand_ite' (isBand_triCl ha hb he) <| isBand_ite' (isBand_triCl ha hb he) (tbl.isBand_tautCl n)
+
+private theorem isBand_andCl (n : ℕ) {a b o : ℕ}
+    (ha : 2 ^ tbl.varBitWidth n ≤ a ∧ a < 2 ^ (tbl.varBitWidth n + 1))
+    (hb : 2 ^ tbl.varBitWidth n ≤ b ∧ b < 2 ^ (tbl.varBitWidth n + 1))
+    (ho : 2 ^ tbl.varBitWidth n ≤ o ∧ o < 2 ^ (tbl.varBitWidth n + 1)) (off : ℕ) :
+    IsBandClause (tbl.varBitWidth n) (tbl.andCl n a b o off) :=
+  isBand_ite' (isBand_binCl ho ha) <| isBand_ite' (isBand_binCl ho hb) <|
+  isBand_ite' (isBand_triCl ha hb ho) (tbl.isBand_tautCl n)
+
+private theorem isBand_andNotCl (n : ℕ) {a b o : ℕ}
+    (ha : 2 ^ tbl.varBitWidth n ≤ a ∧ a < 2 ^ (tbl.varBitWidth n + 1))
+    (hb : 2 ^ tbl.varBitWidth n ≤ b ∧ b < 2 ^ (tbl.varBitWidth n + 1))
+    (ho : 2 ^ tbl.varBitWidth n ≤ o ∧ o < 2 ^ (tbl.varBitWidth n + 1)) (off : ℕ) :
+    IsBandClause (tbl.varBitWidth n) (tbl.andNotCl n a b o off) :=
+  isBand_ite' (isBand_binCl ho ha) <| isBand_ite' (isBand_binCl ho hb) <|
+  isBand_ite' (isBand_triCl ha hb ho) (tbl.isBand_tautCl n)
+
+private theorem isBand_andEqBoolCl (n : ℕ) {a b o : ℕ}
+    (ha : 2 ^ tbl.varBitWidth n ≤ a ∧ a < 2 ^ (tbl.varBitWidth n + 1))
+    (hb : 2 ^ tbl.varBitWidth n ≤ b ∧ b < 2 ^ (tbl.varBitWidth n + 1))
+    (ho : 2 ^ tbl.varBitWidth n ≤ o ∧ o < 2 ^ (tbl.varBitWidth n + 1)) (t : Bool) (off : ℕ) :
+    IsBandClause (tbl.varBitWidth n) (tbl.andEqBoolCl n a b o t off) :=
+  isBand_ite' (tbl.isBand_andCl n ha hb ho off) (tbl.isBand_andNotCl n ha hb ho off)
+
+private theorem isBand_orCl (n : ℕ) {a b o : ℕ}
+    (ha : 2 ^ tbl.varBitWidth n ≤ a ∧ a < 2 ^ (tbl.varBitWidth n + 1))
+    (hb : 2 ^ tbl.varBitWidth n ≤ b ∧ b < 2 ^ (tbl.varBitWidth n + 1))
+    (ho : 2 ^ tbl.varBitWidth n ≤ o ∧ o < 2 ^ (tbl.varBitWidth n + 1)) (off : ℕ) :
+    IsBandClause (tbl.varBitWidth n) (tbl.orCl n a b o off) :=
+  isBand_ite' (isBand_binCl ha ho) <| isBand_ite' (isBand_binCl hb ho) <|
+  isBand_ite' (isBand_triCl ho ha hb) (tbl.isBand_tautCl n)
+
+private theorem isBand_guardEqCl (n : ℕ) {g : Literal ℕ} {a b : ℕ}
+    (hg : 2 ^ tbl.varBitWidth n ≤ g.1 ∧ g.1 < 2 ^ (tbl.varBitWidth n + 1))
+    (ha : 2 ^ tbl.varBitWidth n ≤ a ∧ a < 2 ^ (tbl.varBitWidth n + 1))
+    (hb : 2 ^ tbl.varBitWidth n ≤ b ∧ b < 2 ^ (tbl.varBitWidth n + 1)) (off : ℕ) :
+    IsBandClause (tbl.varBitWidth n) (tbl.guardEqCl n g a b off) :=
+  isBand_ite' (isBand_triCl hg ha hb) <| isBand_ite' (isBand_triCl hg ha hb) (tbl.isBand_tautCl n)
+
+private theorem isBand_eqCl (n : ℕ) {a b : ℕ}
+    (ha : 2 ^ tbl.varBitWidth n ≤ a ∧ a < 2 ^ (tbl.varBitWidth n + 1))
+    (hb : 2 ^ tbl.varBitWidth n ≤ b ∧ b < 2 ^ (tbl.varBitWidth n + 1)) (off : ℕ) :
+    IsBandClause (tbl.varBitWidth n) (tbl.eqCl n a b off) :=
+  isBand_ite' (isBand_binCl ha hb) <| isBand_ite' (isBand_binCl ha hb) (tbl.isBand_tautCl n)
+
+private theorem isBand_headStepCl (n : ℕ)
+    {p0 p1 incC0 incC1 incS decC0 decC1 decS stF incF decF : ℕ}
+    (hp0 : 2 ^ tbl.varBitWidth n ≤ p0 ∧ p0 < 2 ^ (tbl.varBitWidth n + 1))
+    (hp1 : 2 ^ tbl.varBitWidth n ≤ p1 ∧ p1 < 2 ^ (tbl.varBitWidth n + 1))
+    (hic0 : 2 ^ tbl.varBitWidth n ≤ incC0 ∧ incC0 < 2 ^ (tbl.varBitWidth n + 1))
+    (hic1 : 2 ^ tbl.varBitWidth n ≤ incC1 ∧ incC1 < 2 ^ (tbl.varBitWidth n + 1))
+    (his : 2 ^ tbl.varBitWidth n ≤ incS ∧ incS < 2 ^ (tbl.varBitWidth n + 1))
+    (hdc0 : 2 ^ tbl.varBitWidth n ≤ decC0 ∧ decC0 < 2 ^ (tbl.varBitWidth n + 1))
+    (hdc1 : 2 ^ tbl.varBitWidth n ≤ decC1 ∧ decC1 < 2 ^ (tbl.varBitWidth n + 1))
+    (hds : 2 ^ tbl.varBitWidth n ≤ decS ∧ decS < 2 ^ (tbl.varBitWidth n + 1))
+    (hst : 2 ^ tbl.varBitWidth n ≤ stF ∧ stF < 2 ^ (tbl.varBitWidth n + 1))
+    (hin : 2 ^ tbl.varBitWidth n ≤ incF ∧ incF < 2 ^ (tbl.varBitWidth n + 1))
+    (hde : 2 ^ tbl.varBitWidth n ≤ decF ∧ decF < 2 ^ (tbl.varBitWidth n + 1)) (c : ℕ) :
+    IsBandClause (tbl.varBitWidth n)
+      (tbl.headStepCl n p0 p1 incC0 incC1 incS decC0 decC1 decS stF incF decF c) :=
+  isBand_ite' (tbl.isBand_xorCl n hp0 hic0 his _) <|
+  isBand_ite' (tbl.isBand_andCl n hp0 hic0 hic1 _) <|
+  isBand_ite' (tbl.isBand_xorCl n hp1 hdc0 hds _) <|
+  isBand_ite' (tbl.isBand_andCl n hp1 hdc0 hdc1 _) <|
+  isBand_ite' (tbl.isBand_guardEqCl n hst hp0 hp1 _) <|
+  isBand_ite' (tbl.isBand_guardEqCl n hin his hp1 _) <|
+  isBand_ite' (tbl.isBand_guardEqCl n hde hds hp0 _) (tbl.isBand_tautCl n)
+
+private theorem eight_lt_rLay (n : ℕ) : 8 < (tbl.m n + 3) * (tbl.m n + 3) := by
+  nlinarith
+
+private theorem vBand (n wire blk tape layer sub : ℕ)
+    (hw : wire < 2 ^ (tbl.m n + 1) := by omega) (hb : blk < 16 := by omega)
+    (ht : tape < tbl.k + 1 := by omega)
+    (hl : layer < (tbl.m n + 3) * (tbl.m n + 3) := by
+      first | omega | exact lt_trans (by omega) (tbl.eight_lt_rLay n))
+    (hs : sub < 6 * tbl.m n + tbl.numTr + 24 := by omega) :
+    2 ^ tbl.varBitWidth n ≤ tbl.varIdx n wire blk tape layer sub ∧
+      tbl.varIdx n wire blk tape layer sub < 2 ^ (tbl.varBitWidth n + 1) :=
+  tbl.varIdx_in_band n wire blk tape layer sub hw hb ht hl hs
+
+/-- Syntax-directed discharge for `IsBandClause` goals over `LinTable` clause gadgets. -/
+local macro "band_step" : tactic => `(tactic|
+  first
+  | with_reducible apply isBand_ite'
+  | with_reducible apply isBand_unitCl
+  | with_reducible apply isBand_binCl
+  | with_reducible apply isBand_triCl
+  | with_reducible apply LinTable.isBand_tautCl
+  | with_reducible apply LinTable.isBand_xorCl
+  | with_reducible apply LinTable.isBand_xnorCl
+  | with_reducible apply LinTable.isBand_andCl
+  | with_reducible apply LinTable.isBand_andNotCl
+  | with_reducible apply LinTable.isBand_andEqBoolCl
+  | with_reducible apply LinTable.isBand_orCl
+  | with_reducible apply LinTable.isBand_guardEqCl
+  | with_reducible apply LinTable.isBand_eqCl
+  | with_reducible apply LinTable.isBand_headStepCl
+  | exact LinTable.vBand ..)
+
+private theorem isBand_oneHotCl (n wire blkHot blkOr len idx csel : ℕ)
+    (hw : wire < 2 ^ (tbl.m n + 1)) (hbh : blkHot < rBlk) (hbo : blkOr < rBlk)
+    (hlen : len ≤ tbl.rSub n) :
+    IsBandClause (tbl.varBitWidth n) (tbl.oneHotCl n wire blkHot blkOr len idx csel) := by
+  dsimp only [rBlk, rSub] at hbh hbo hlen
+  dsimp only [oneHotCl]
+  refine isBand_ite (fun _ => isBand_ite (fun _ => ?_) (fun _ => ?_)) (fun _ => tbl.isBand_tautCl n)
+  · repeat band_step
+  · repeat band_step
+
+private theorem isBand_blk0Cl (n idx : ℕ) :
+    IsBandClause (tbl.varBitWidth n) (tbl.blk0Cl n idx) := by
+  have hpow : 2 ^ (tbl.m n + 1) = 2 ^ tbl.m n * 2 := pow_succ 2 (tbl.m n)
+  dsimp only [blk0Cl, blk0OutVCl]
+  set t := idx / tbl.blk0PerStep
+  set r := idx % tbl.blk0PerStep
+  have hrmod : r < tbl.blk0PerStep := Nat.mod_lt _ (by dsimp only [blk0PerStep]; omega)
+  refine isBand_ite (fun ht => ?_) (fun _ => tbl.isBand_tautCl n)
+  refine isBand_ite (fun _ => tbl.isBand_oneHotCl n t 0 1 tbl.numTr (r / 5) (r % 5) (by omega)
+      (by decide) (by decide) (by dsimp only [rSub]; omega)) (fun _ => ?_)
+  refine isBand_ite (fun _ => by repeat band_step) (fun _ => ?_)
+  refine isBand_ite (fun _ => by repeat band_step) (fun _ => ?_)
+  refine isBand_ite (fun h4 => isBand_ite (fun hstep => ?_) (fun _ => tbl.isBand_tautCl n))
+    (fun _ => isBand_ite (fun _ => by repeat band_step)
+      (fun h5 => isBand_ite (fun hstep => ?_) (fun _ => tbl.isBand_tautCl n)))
+  · have hNpos : 0 < tbl.numTr := by nlinarith
+    have ha : (r - 7 * tbl.numTr) / tbl.numTr < tbl.numTr := Nat.div_lt_of_lt_mul (by omega)
+    have hb : (r - 7 * tbl.numTr) % tbl.numTr < tbl.numTr := Nat.mod_lt _ hNpos
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hstep
+    repeat band_step
+  · have hNpos : 0 < tbl.numTr := by dsimp only [blk0PerStep] at hrmod; nlinarith
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hstep
+    have hv' : (r - (7 * tbl.numTr + tbl.numTr * tbl.numTr + 6)) % 3 < 3 := Nat.mod_lt _ (by omega)
+    have ha : (r - (7 * tbl.numTr + tbl.numTr * tbl.numTr + 6)) / 3 % tbl.numTr < tbl.numTr :=
+      Nat.mod_lt _ hNpos
+    repeat band_step
+
+private theorem isBand_blk1Cl (n idx : ℕ) :
+    IsBandClause (tbl.varBitWidth n) (tbl.blk1Cl n idx) := by
+  have hm := tbl.two_le_m n
+  have hpow : 2 ^ (tbl.m n + 1) = 2 ^ tbl.m n * 2 := pow_succ 2 (tbl.m n)
+  dsimp only [blk1Cl, blk1CtrlCl, blk1BitCl]
+  set r := idx % tbl.blk1PerStep n
+  refine isBand_ite (fun _ => ?_) (fun _ => tbl.isBand_tautCl n)
+  refine isBand_ite (fun _ => ?_) (fun _ => ?_)
+  · have ha : r / 3 < tbl.numTr := Nat.div_lt_of_lt_mul (by omega)
+    have hd : r % 3 < 3 := Nat.mod_lt _ (by omega)
+    repeat band_step
+  refine isBand_ite (fun _ => by repeat band_step) (fun _ => ?_)
+  refine isBand_ite (fun _ => by repeat band_step) (fun _ => ?_)
+  refine isBand_ite (fun _ => by repeat band_step) (fun _ => ?_)
+  refine isBand_ite (fun _ => ?_) (fun _ => tbl.isBand_tautCl n)
+  refine isBand_ite' (by repeat band_step) <| isBand_ite' (by repeat band_step) <|
+    isBand_ite' (by repeat band_step) (isBand_ite (fun _ => by repeat band_step)
+      (fun _ => tbl.isBand_tautCl n))
+
+private theorem isBand_blk2Cl (n idx : ℕ) :
+    IsBandClause (tbl.varBitWidth n) (tbl.blk2Cl n idx) := by
+  have hm := tbl.two_le_m n
+  have hpow : 2 ^ (tbl.m n + 1) = 2 ^ tbl.m n * 2 := pow_succ 2 (tbl.m n)
+  dsimp only [blk2Cl, blk2CtrlCl, blk2BitCl]
+  refine isBand_ite (fun hjt => ?_) (fun _ => tbl.isBand_tautCl n)
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hjt
+  obtain ⟨hj, ht⟩ := hjt
+  refine isBand_ite (fun _ => ?_) (fun _ => ?_)
+  · have ha : idx % tbl.blk2PerStep n / 3 < tbl.numTr := Nat.div_lt_of_lt_mul (by omega)
+    have hd : idx % tbl.blk2PerStep n % 3 < 3 := Nat.mod_lt _ (by omega)
+    repeat band_step
+  refine isBand_ite (fun _ => by repeat band_step) (fun _ => ?_)
+  refine isBand_ite (fun _ => ?_) (fun _ => tbl.isBand_tautCl n)
+  exact isBand_ite' (by repeat band_step)
+    (isBand_ite (fun _ => by repeat band_step) (fun _ => tbl.isBand_tautCl n))
+
+private theorem isBand_blk3Cl (n idx : ℕ) :
+    IsBandClause (tbl.varBitWidth n) (tbl.blk3Cl n idx) := by
+  have hpow : 2 ^ (tbl.m n + 1) = 2 ^ tbl.m n * 2 := pow_succ 2 (tbl.m n)
+  dsimp only [blk3Cl]
+  refine isBand_ite (fun hjt => ?_) (fun _ => tbl.isBand_tautCl n)
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hjt
+  obtain ⟨hj, ht⟩ := hjt
+  refine isBand_ite (fun _ => ?_) (fun hr => ?_)
+  · have hb : idx % tbl.blk3PerStep n / 3 < tbl.m n + 1 := Nat.div_lt_of_lt_mul (by omega)
+    repeat band_step
+  · have hmod : idx % tbl.blk3PerStep n < tbl.blk3PerStep n :=
+      Nat.mod_lt _ (by dsimp only [blk3PerStep]; omega)
+    have ha : (idx % tbl.blk3PerStep n - 3 * (tbl.m n + 1)) / 4 < tbl.numTr := by
+      dsimp only [blk3PerStep] at hmod hr ⊢
+      exact Nat.div_lt_of_lt_mul (by omega)
+    repeat band_step
+
+private theorem isBand_blk4Cl (n idx : ℕ) :
+    IsBandClause (tbl.varBitWidth n) (tbl.blk4Cl n idx) := by
+  have hpow : 2 ^ (tbl.m n + 1) = 2 ^ tbl.m n * 2 := pow_succ 2 (tbl.m n)
+  dsimp only [blk4Cl, blk4BitCl, blk4SymCl]
+  refine isBand_ite (fun _ => isBand_ite (fun _ => ?_) (fun _ => by repeat band_step))
+    (fun _ => tbl.isBand_tautCl n)
+  have hb : idx % tbl.blk4PerStep n / 5 < tbl.m n + 2 := Nat.div_lt_of_lt_mul (by omega)
+  repeat band_step
+
+private theorem isBand_sortCl (n tape L stage h i sub csel : ℕ) (hL : L ≤ tbl.m n + 1) :
+    IsBandClause (tbl.varBitWidth n) (tbl.sortCl n tape L stage h i sub csel) := by
+  dsimp only [sortCl, sortCmpCl, sortSwapCl]
+  refine isBand_ite (fun hcond => ?_) (fun _ => tbl.isBand_tautCl n)
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
+  obtain ⟨⟨⟨⟨⟨htape, hst⟩, hh⟩, hi⟩, _⟩, hsub⟩ := hcond
+  dsimp only [rTape] at htape
+  have hWL : 2 ^ L ≤ 2 ^ (tbl.m n + 1) := Nat.pow_le_pow_right (by omega) hL
+  have hp_lt : i ^^^ 2 ^ h < 2 ^ L := by
+    simpa only [Nat.shiftLeft_eq, one_mul] using xor_pow_two_lt hi (by omega : h < L)
+  have hℓ_lt : stage * (stage + 1) / 2 + (stage - h) + 1 < (tbl.m n + 3) * (tbl.m n + 3) := by
+    have := Nat.div_le_self (stage * (stage + 1)) 2
+    have := Nat.sub_le stage h
+    nlinarith
+  refine isBand_ite (fun _ => isBand_ite (fun _ => by repeat band_step)
+      (fun _ => tbl.isBand_tautCl n))
+    (fun _ => isBand_ite (fun _ => by repeat band_step) (fun _ => by repeat band_step))
+
+private theorem isBand_adjCl (n tape L u sub csel : ℕ) (hL : L ≤ tbl.m n + 1) :
+    IsBandClause (tbl.varBitWidth n) (tbl.adjCl n tape L u sub csel) := by
+  dsimp only [adjCl, adjStepCl]
+  refine isBand_ite (fun hcond => ?_) (fun _ => tbl.isBand_tautCl n)
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
+  obtain ⟨⟨htape, hu⟩, hsub⟩ := hcond
+  dsimp only [rTape] at htape
+  have hWL : 2 ^ L ≤ 2 ^ (tbl.m n + 1) := Nat.pow_le_pow_right (by omega) hL
+  have hm := tbl.two_le_m n
+  have hlast_lt : L * (L + 1) / 2 < (tbl.m n + 3) * (tbl.m n + 3) := by
+    have := Nat.div_le_self (L * (L + 1)) 2
+    nlinarith
+  exact isBand_ite' (by repeat band_step) <| isBand_ite' (by repeat band_step) <|
+    isBand_ite (fun _ => by repeat band_step) (fun _ => tbl.isBand_tautCl n)
+
+theorem isBand_indepClauseAt (n idx : ℕ) :
+    IsBandClause (tbl.varBitWidth n) (tbl.indepClauseAt n idx) :=
+  isBand_ite' (tbl.isBand_blk0Cl n _) <|
+  isBand_ite' (tbl.isBand_blk1Cl n _) <|
+  isBand_ite' (tbl.isBand_blk2Cl n _) <|
+  isBand_ite' (tbl.isBand_blk3Cl n _) <|
+  isBand_ite' (tbl.isBand_blk4Cl n _) <|
+  isBand_ite' (isBand_ite' (tbl.isBand_sortCl n _ (tbl.m n) _ _ _ _ _ (Nat.le_succ _))
+    (tbl.isBand_tautCl n)) <|
+  isBand_ite' (tbl.isBand_sortCl n tbl.k (tbl.m n + 1) _ _ _ _ _ le_rfl) <|
+  isBand_ite' (isBand_ite' (tbl.isBand_adjCl n _ (tbl.m n) _ _ _ (Nat.le_succ _))
+    (tbl.isBand_tautCl n)) <|
+  isBand_ite' (tbl.isBand_adjCl n tbl.k (tbl.m n + 1) _ _ _ le_rfl) (tbl.isBand_tautCl n)
+
+theorem isBand_inputClauseAt (n p : ℕ) (b : Bool) (sub : ℕ) :
+    IsBandClause (tbl.varBitWidth n) (tbl.inputClauseAt n p b sub) := by
+  have hpow : 2 ^ (tbl.m n + 1) = 2 ^ tbl.m n * 2 := pow_succ 2 (tbl.m n)
+  dsimp only [inputClauseAt]
+  refine isBand_ite (fun hp => ?_) (fun _ => tbl.isBand_tautCl n)
+  exact isBand_ite' (isBand_unitCl (tbl.vBand n p 8 tbl.k 0 _))
+    (isBand_unitCl (tbl.vBand n p 8 tbl.k 0 _))
+
+private theorem IsBandClause.length_encClause {B : ℕ} {cl : Clause ℕ} (h : IsBandClause B cl) :
+    (encList (encProd encNat encBool) cl).length = 12 * B + 27 := by
+  have hf := h.length_frameClause
+  rw [frameClause, length_delimit, clauseBitWidth] at hf
+  exact Nat.eq_of_mul_eq_mul_left (by decide : 0 < 2) (Nat.add_right_cancel (hf.trans (by ring)))
+
+/-- Every clause in `tbl.formula x` is a 3-literal band clause in `[2 ^ B(n), 2 ^ (B(n) + 1) - 1]`,
+where `n = x.length`. -/
+theorem isBandClause_of_mem_formula (x : List Bool) {cl : Clause ℕ} (hcl : cl ∈ tbl.formula x) :
+    IsBandClause (tbl.varBitWidth x.length) cl := by
+  simp only [formula, List.mem_append, List.mem_map, List.mem_range] at hcl
+  rcases hcl with ⟨idx, _, rfl⟩ | ⟨idx, _, rfl⟩
+  · exact tbl.isBand_indepClauseAt x.length idx
+  · exact tbl.isBand_inputClauseAt x.length _ _ _
+
+/-- Every clause in `tbl.formula x` has exact length `3`. -/
+theorem length_eq_three_of_mem_formula (x : List Bool) {cl : Clause ℕ}
+    (hcl : cl ∈ tbl.formula x) : cl.length = 3 :=
+  (tbl.isBandClause_of_mem_formula x hcl).length_eq_three
+
+/-- Exact bit-length of `encCNF (tbl.formula x)`. -/
+theorem length_encCNF_formula (x : List Bool) :
+    (encCNF (tbl.formula x)).length =
+      (tbl.numIndepClauses x.length + 2 * x.length) *
+        clauseBitWidth (tbl.varBitWidth x.length) := by
+  rw [encCNF, length_encList_of_forall _ _ fun _ hcl =>
+    (tbl.isBandClause_of_mem_formula x hcl).length_encClause]
+  simp only [formula, List.length_append, List.length_map, List.length_range, clauseBitWidth]
+  ring
+
+/-- Exact bit lookup at position `q < (encCNF (tbl.formula x)).length` via a single clause. -/
+theorem getD_encCNF_formula (x : List Bool) {q : ℕ} (hq : q < (encCNF (tbl.formula x)).length) :
+    let W := clauseBitWidth (tbl.varBitWidth x.length)
+    let cIdx := q / W
+    let bitOff := q % W
+    (encCNF (tbl.formula x)).getD q false =
+      if cIdx < tbl.numIndepClauses x.length then
+        (frameClause (tbl.indepClauseAt x.length cIdx)).getD bitOff false
+      else
+        let j := cIdx - tbl.numIndepClauses x.length
+        (frameClause (tbl.inputClauseAt x.length (j / 2) (x.getD (j / 2) false) (j % 2))).getD
+          bitOff false := by
+  set W := clauseBitWidth (tbl.varBitWidth x.length)
+  have hW : 2 * (12 * tbl.varBitWidth x.length + 27) + 1 = W := by
+    dsimp only [W, clauseBitWidth]; omega
+  have hWpos : 0 < W := by dsimp only [W, clauseBitWidth]; omega
+  have hc_lt : q / W < tbl.numIndepClauses x.length + 2 * x.length := by
+    rw [Nat.div_lt_iff_lt_mul hWpos]; rwa [tbl.length_encCNF_formula x] at hq
+  dsimp only
+  rw [List.getD_eq_getElem?_getD, encCNF,
+    getElem?_encList_of_forall _ _ (fun _ hcl =>
+      (tbl.isBandClause_of_mem_formula x hcl).length_encClause), hW]
+  by_cases hc : q / W < tbl.numIndepClauses x.length
+  · rw [ite_eq_left hc, formula,
+      List.getElem?_append_left (by simp only [List.length_map, List.length_range]; exact hc),
+      List.getElem?_map, List.getElem?_range hc, Option.map_some, Option.bind_some,
+      List.getD_eq_getElem?_getD]
+    rfl
+  · rw [ite_eq_right hc, formula,
+      List.getElem?_append_right (by simp only [List.length_map, List.length_range]; omega)]
+    simp only [List.length_map, List.length_range]
+    rw [List.getElem?_map, List.getElem?_range (by omega), Option.map_some, Option.bind_some,
+      List.getD_eq_getElem?_getD]
+    rfl
+
+/-- Asymptotic quasilinear upper bound on `numIndepClauses n`:
+`O((n + 2) * (log₂ (n + 2) + 1) ^ 3)`. -/
+theorem exists_numIndepClauses_le :
+    ∃ C : ℕ, ∀ n, tbl.numIndepClauses n ≤ C * (n + 2) * (Nat.log2 (n + 2) + 1) ^ 3 := by
+  let K0 := tbl.c₁ + tbl.c₂ + 4
+  let A := K0.size + 5
+  let B0 := tbl.blk0PerStep + (5 * tbl.numTr + 28 * A + 24) +
+    tbl.k * (3 * tbl.numTr + 22 * A + 4) + tbl.k * (3 * A + 4 * tbl.numTr) +
+    (5 * A + 14) + tbl.k * A ^ 2 * (2 * A + 5) * 24 +
+    2 * A ^ 2 * (2 * A + 5) * 24 + tbl.k * A * 16 + 2 * A * 16
+  refine ⟨2 * K0 * (B0 + 1), fun n => ?_⟩
+  set L := Nat.log2 (n + 2) + 1
+  have hL1 : 1 ≤ L := Nat.succ_pos _
+  have hL13 : L ≤ L ^ 3 :=
+    (Nat.le_self_pow two_ne_zero L).trans (Nat.pow_le_pow_right hL1 (by decide))
+  have h1L3 : 1 ≤ L ^ 3 := hL1.trans hL13
+  have hmA : tbl.m n + 2 ≤ A * L := by
+    have := tbl.m_le_log2 n
+    dsimp only [A, K0, L]
+    nlinarith
+  have hcube (x : ℕ) (hx : x ≤ A * L) :
+      x * x * (2 * x + 5) ≤ A ^ 2 * (2 * A + 5) * L ^ 3 :=
+    calc x * x * (2 * x + 5)
+        ≤ (A * L * (A * L)) * ((2 * A + 5) * L) :=
+          Nat.mul_le_mul (Nat.mul_le_mul hx hx) (by nlinarith)
+      _ = A ^ 2 * (2 * A + 5) * L ^ 3 := by ring
+  have hmul3 (c x y : ℕ) (h : x ≤ y * L ^ 3) : c * x ≤ c * y * L ^ 3 := by
+    rw [mul_assoc]
+    exact Nat.mul_le_mul_left c h
+  have hper : tbl.blk0PerStep + tbl.blk1PerStep n + tbl.k * tbl.blk2PerStep n +
+      tbl.k * tbl.blk3PerStep n + tbl.blk4PerStep n +
+      tbl.k * (tbl.m n * tbl.m n * (2 * tbl.m n + 5)) * 24 +
+      2 * ((tbl.m n + 1) * (tbl.m n + 1) * (2 * (tbl.m n + 1) + 5)) * 24 +
+      tbl.k * (tbl.m n + 1) * 16 + 2 * (tbl.m n + 2) * 16 ≤ B0 * L ^ 3 := by
+    dsimp only [blk1PerStep, blk2PerStep, blk3PerStep, blk4PerStep, B0]
+    have h0 : tbl.blk0PerStep ≤ tbl.blk0PerStep * L ^ 3 := Nat.le_mul_of_pos_right _ h1L3
+    have h2 := hmul3 tbl.k (3 * tbl.numTr + 22 * (tbl.m n + 1) + 4)
+      (3 * tbl.numTr + 22 * A + 4) (by nlinarith)
+    have h3 := hmul3 tbl.k (3 * (tbl.m n + 1) + 4 * tbl.numTr)
+      (3 * A + 4 * tbl.numTr) (by nlinarith)
+    have h5a := Nat.mul_le_mul_right 24
+      (hmul3 tbl.k _ (A ^ 2 * (2 * A + 5)) (hcube (tbl.m n) (by omega)))
+    have h5b := hcube (tbl.m n + 1) (by omega)
+    have h6a := Nat.mul_le_mul_right 16 (hmul3 tbl.k (tbl.m n + 1) A (by nlinarith))
+    nlinarith
+  have heq : tbl.numIndepClauses n = 2 ^ tbl.m n *
+      (tbl.blk0PerStep + tbl.blk1PerStep n + tbl.k * tbl.blk2PerStep n +
+        tbl.k * tbl.blk3PerStep n + tbl.blk4PerStep n +
+        tbl.k * (tbl.m n * tbl.m n * (2 * tbl.m n + 5)) * 24 +
+        2 * ((tbl.m n + 1) * (tbl.m n + 1) * (2 * (tbl.m n + 1) + 5)) * 24 +
+        tbl.k * (tbl.m n + 1) * 16 + 2 * (tbl.m n + 2) * 16) := by
+    dsimp only [numIndepClauses, blk0Size, blk1Size, blk2Size, blk3Size, blk4Size,
+      blk5aSize, blk5bSize, blk6aSize, blk6bSize]
+    rw [pow_succ]
+    ring
+  calc tbl.numIndepClauses n ≤ 2 ^ tbl.m n * (B0 * L ^ 3) := heq ▸ Nat.mul_le_mul_left _ hper
+    _ ≤ (2 * K0 * (n + 2)) * ((B0 + 1) * L ^ 3) :=
+        Nat.mul_le_mul (tbl.two_pow_m_le n) (Nat.mul_le_mul_right _ (Nat.le_succ _))
+    _ = 2 * K0 * (B0 + 1) * (n + 2) * L ^ 3 := by ring
+
+/-- Upper bound `varBitWidth n = O(log₂ (n + 2) + 1)`. -/
+theorem exists_varBitWidth_le :
+    ∃ C : ℕ, ∀ n, tbl.varBitWidth n + 1 ≤ C * (Nat.log2 (n + 2) + 1) := by
+  let K0 := tbl.c₁ + tbl.c₂ + 4
+  let A := K0.size + 5
+  have hm_le (n : ℕ) : tbl.m n + 3 ≤ (A + 1) * (Nat.log2 (n + 2) + 1) := by
+    have := tbl.m_le_log2 n
+    have h1 : 1 ≤ Nat.log2 (n + 2) + 1 := by omega
+    dsimp only [A, K0]; nlinarith
+  let Kconst := rBlk * tbl.rTape * (A + 1) ^ 2 * (6 * (A + 1) + tbl.numTr + 24)
+  refine ⟨2 * K0 + Kconst.size + 4 * (A + 1) + 10, fun n => ?_⟩
+  set L := Nat.log2 (n + 2) + 1
+  have hL1 : 1 ≤ L := by dsimp only [L]; omega
+  have h2m : 2 ^ (tbl.m n + 1) ≤ 2 ^ (L + (K0.size + 4)) := by
+    apply Nat.pow_le_pow_right (by omega)
+    have := tbl.m_le_log2 n; dsimp only [L, K0]; omega
+  have hmL : tbl.m n + 3 ≤ (A + 1) * L := hm_le n
+  have hrl : tbl.rLay n ≤ (A + 1) ^ 2 * L ^ 2 := by
+    dsimp only [rLay]
+    calc (tbl.m n + 3) * (tbl.m n + 3) ≤ ((A + 1) * L) * ((A + 1) * L) := Nat.mul_le_mul hmL hmL
+      _ = (A + 1) ^ 2 * L ^ 2 := by ring
+  have hrs : tbl.rSub n ≤ (6 * (A + 1) + tbl.numTr + 24) * L := by
+    dsimp only [rSub]; nlinarith
+  have hL3 : L ^ 3 ≤ 2 ^ (3 * L) := by
+    have hL2pow : L ≤ 2 ^ L := Nat.lt_two_pow_self.le
+    calc L ^ 3 ≤ (2 ^ L) ^ 3 := Nat.pow_le_pow_left hL2pow 3
+      _ = 2 ^ (3 * L) := by rw [← pow_mul, mul_comm]
+  have hmax : tbl.maxRawVar n < 2 ^ (L + (K0.size + 4) + Kconst.size + 3 * L) := by
+    have hKc := Nat.lt_size_self Kconst
+    have hprod : tbl.maxRawVar n ≤ 2 ^ (L + (K0.size + 4)) * Kconst * L ^ 3 := by
+      dsimp only [maxRawVar, Kconst]
+      calc 2 ^ (tbl.m n + 1) * rBlk * tbl.rTape * tbl.rLay n * tbl.rSub n
+          ≤ 2 ^ (L + (K0.size + 4)) * rBlk * tbl.rTape * ((A + 1) ^ 2 * L ^ 2) *
+              ((6 * (A + 1) + tbl.numTr + 24) * L) := by gcongr
+        _ = 2 ^ (L + (K0.size + 4)) *
+              (rBlk * tbl.rTape * (A + 1) ^ 2 * (6 * (A + 1) + tbl.numTr + 24)) * L ^ 3 := by ring
+    have hlt : 2 ^ (L + (K0.size + 4)) * Kconst * L ^ 3 <
+        2 ^ (L + (K0.size + 4)) * 2 ^ Kconst.size * 2 ^ (3 * L) := by
+      have h1 : 2 ^ (L + (K0.size + 4)) * Kconst <
+          2 ^ (L + (K0.size + 4)) * 2 ^ Kconst.size :=
+        Nat.mul_lt_mul_of_pos_left hKc (Nat.two_pow_pos _)
+      exact (Nat.mul_lt_mul_of_pos_right h1 (by positivity)).trans_le
+        (Nat.mul_le_mul_left _ hL3)
+    have hpow_eq : 2 ^ (L + (K0.size + 4) + Kconst.size + 3 * L) =
+        2 ^ (L + (K0.size + 4)) * 2 ^ Kconst.size * 2 ^ (3 * L) := by
+      rw [pow_add, pow_add]
+    rw [hpow_eq]; exact hprod.trans_lt hlt
+  have hsz : tbl.varBitWidth n ≤ L + (K0.size + 4) + Kconst.size + 3 * L :=
+    Nat.size_le.2 hmax
+  have hK0sz : K0.size ≤ K0 := Nat.size_le.2 Nat.lt_two_pow_self
+  nlinarith
+
+/-- Quasilinear encoded length bound
+`|encCNF (tbl.formula x)| ≤ C * (|x| + 2) * (log₂ (|x| + 2) + 1) ^ 4`. -/
+theorem exists_length_encCNF_formula_le :
+    ∃ C : ℕ, ∀ x, (encCNF (tbl.formula x)).length ≤
+      C * (x.length + 2) * (Nat.log2 (x.length + 2) + 1) ^ 4 := by
+  obtain ⟨C₁, hC₁⟩ := tbl.exists_numIndepClauses_le
+  obtain ⟨C₂, hC₂⟩ := tbl.exists_varBitWidth_le
+  refine ⟨(C₁ + 2) * (24 * C₂ + 55), fun x => ?_⟩
+  rw [tbl.length_encCNF_formula x]
+  set L := Nat.log2 (x.length + 2) + 1
+  have hL1 : 1 ≤ L := by dsimp only [L]; omega
+  have h1L3 : 1 ≤ L ^ 3 := Nat.one_le_pow 3 L hL1
+  have h1 : tbl.numIndepClauses x.length ≤ C₁ * (x.length + 2) * L ^ 3 := hC₁ x.length
+  have h2 : tbl.varBitWidth x.length + 1 ≤ C₂ * L := hC₂ x.length
+  have hcnt : tbl.numIndepClauses x.length + 2 * x.length ≤ (C₁ + 2) * (x.length + 2) * L ^ 3 := by
+    have h2x : 2 * x.length ≤ 2 * (x.length + 2) * L ^ 3 := by nlinarith
+    nlinarith
+  have hw : clauseBitWidth (tbl.varBitWidth x.length) ≤ (24 * C₂ + 55) * L := by
+    dsimp only [clauseBitWidth]; nlinarith
+  calc (tbl.numIndepClauses x.length + 2 * x.length) * clauseBitWidth (tbl.varBitWidth x.length)
+      ≤ ((C₁ + 2) * (x.length + 2) * L ^ 3) * ((24 * C₂ + 55) * L) := Nat.mul_le_mul hcnt hw
+    _ = (C₁ + 2) * (24 * C₂ + 55) * (x.length + 2) * L ^ 4 := by ring
+
+end LinTable
+
+end Cslib.Complexity.TimeSpace
