@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.DHPSI
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable
-public import CslibFrontier.Crypto.Computational.UnitSampling
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lex
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -25,17 +23,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
-import CslibFrontier.Computability.Probabilistic.PPT.Extension
-import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Foundations.Data.List.Sort
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
 
 /-!
 # Word-level Diffie–Hellman private set intersection over decodable groups
@@ -48,9 +38,9 @@ intersection (`DHPSI.lean`, classically attributed to Meadows (1986) and Huberma
 Input sets of arbitrary bit strings `List Bool` and sets of encoded group elements are normalized
 into strictly lexicographically sorted duplicate-free lists (`dhpsiCanonWords`), making wire
 messages permutation- and duplicate-invariant representations of `Finset` messages in polynomial
-time. Blinding keys are drawn as units modulo `F.order d` via `dhpsiSampleUnitExp` (applying
-`UnitSampling.unitOrOne` to `F.sampleExp` reduced modulo `F.order d`), within
-`1 / 2 ^ n + (F.order d)⁻¹` of uniform units.
+time. Blinding keys are sampled with `PrimeOrderGroupFamily.sampleNonzeroExp` (from
+`CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp`), within `1 / 2 ^ n` of uniform
+units modulo `F.order d`.
 
 ## Main definitions
 
@@ -61,8 +51,6 @@ time. Blinding keys are drawn as units modulo `F.order d` via `dhpsiSampleUnitEx
 * `Cslib.Crypto.Protocols.DHPSI.DHPSIDoubleBlindedWord`,
   `Cslib.Crypto.Protocols.DHPSI.DHPSIServerResponseWord`: word-level message structures using
   `enc_structure`.
-* `Cslib.Crypto.Protocols.DHPSI.dhpsiSampleUnitExp`: uniform strict-PPT nonzero unit exponent
-  sampler modulo `F.order d`.
 * `Cslib.Crypto.Protocols.DHPSI.dhpsiBlindWord`,
   `Cslib.Crypto.Protocols.DHPSI.dhpsiQueryHashes`,
   `Cslib.Crypto.Protocols.DHPSI.dhpsiClientRound1Word`,
@@ -76,11 +64,10 @@ time. Blinding keys are drawn as units modulo `F.order d` via `dhpsiSampleUnitEx
 
 * `Cslib.Crypto.Protocols.DHPSI.dhpsiCanonWords_toFinset`,
   `Cslib.Crypto.Protocols.DHPSI.dhpsiCanonWords_eq_of_toFinset_eq`,
+  `Cslib.Crypto.Protocols.DHPSI.dhpsiCanonWords_eq_self_of_pairwise`,
+  `Cslib.Crypto.Protocols.DHPSI.dhpsiCanonWords_idem`,
   `Cslib.Crypto.Protocols.DHPSI.computableInPolyTime_dhpsiCanonWords`: canonical word-set
   invariants and polynomial-time computability.
-* `Cslib.Crypto.Protocols.DHPSI.isPPTOn_dhpsiSampleUnitExp`,
-  `Cslib.Crypto.Protocols.DHPSI.advantage_bind_dhpsiSampleUnitExp_le`: efficiency and statistical
-  closeness to uniform `(ZMod (F.order d))ˣ`.
 * `Cslib.Crypto.Protocols.DHPSI.isOraclePPTOn_dhpsiClientRound1Word`,
   `Cslib.Crypto.Protocols.DHPSI.isOraclePPTOn_dhpsiServerRound2Word`,
   `Cslib.Crypto.Protocols.DHPSI.computableInPolyTime_dhpsiClientFinalizeWord`,
@@ -104,7 +91,7 @@ open scoped NNReal
 /-! ### Canonical lexicographic word-set normalization -/
 
 /-- Insert a bit string into a strictly lexicographically sorted duplicate-free accumulator list. -/
-@[expose] def insertSortedBits (acc : List (List Bool)) (x : List Bool) : List (List Bool) :=
+private def insertSortedBits (acc : List (List Bool)) (x : List Bool) : List (List Bool) :=
   if x ∈ acc then acc
   else
     let k := acc.countP fun y => decide (y ≤ x) && !decide (y = x)
@@ -151,7 +138,14 @@ private theorem insertSortedBits_eq_insertSortedUnique {acc : List (List Bool)}
 /-- Canonical strictly lexicographically sorted duplicate-free representation of a list of bit
 strings. Two lists yield the same canonical list if and only if they have the same `toFinset`. -/
 @[expose] def dhpsiCanonWords (xs : List (List Bool)) : List (List Bool) :=
-  xs.foldl insertSortedBits []
+  xs.foldl (fun acc x =>
+    if x ∈ acc then acc
+    else
+      let k := acc.countP fun y => decide (y ≤ x) && !decide (y = x)
+      acc.take k ++ x :: acc.drop k) []
+
+private theorem dhpsiCanonWords_eq_foldl (xs : List (List Bool)) :
+    dhpsiCanonWords xs = xs.foldl insertSortedBits [] := rfl
 
 private theorem dhpsiCanonWords_inv (xs : List (List Bool)) :
     (dhpsiCanonWords xs).Pairwise (· < ·) ∧ (∀ z, z ∈ dhpsiCanonWords xs ↔ z ∈ xs) ∧
@@ -161,11 +155,11 @@ private theorem dhpsiCanonWords_inv (xs : List (List Bool)) :
         (∀ z, z ∈ l.foldl insertSortedBits acc ↔ z ∈ acc ∨ z ∈ l) ∧
         (l.foldl insertSortedBits acc).length ≤ acc.length + l.length by
     obtain ⟨hpw, hmem, hlen⟩ := h xs [] List.Pairwise.nil
-    refine ⟨hpw, fun z => by simpa [dhpsiCanonWords] using hmem z, ?_, ?_⟩
+    refine ⟨hpw, fun z => by simpa [dhpsiCanonWords_eq_foldl] using hmem z, ?_, ?_⟩
     · intro z hz
-      dsimp [dhpsiCanonWords] at hz
+      rw [dhpsiCanonWords_eq_foldl] at hz
       exact ((hmem z).mp hz).resolve_left (by simp)
-    · simpa [dhpsiCanonWords] using hlen
+    · simpa [dhpsiCanonWords_eq_foldl] using hlen
   intro l
   induction l with
   | nil => intro acc hacc; exact ⟨hacc, fun _ => by simp, Nat.le_refl _⟩
@@ -217,6 +211,16 @@ theorem dhpsiCanonWords_eq_of_toFinset_eq {xs₁ xs₂ : List (List Bool)}
       rw [mem_dhpsiCanonWords, mem_dhpsiCanonWords, ← List.mem_toFinset,
         ← List.mem_toFinset (a := x), h]
 
+/-- Canonical sorting leaves any strictly sorted word list unchanged. -/
+theorem dhpsiCanonWords_eq_self_of_pairwise {xs : List (List Bool)} (h : xs.Pairwise (· < ·)) :
+    dhpsiCanonWords xs = xs :=
+  eq_of_pairwise_lt_mem_iff (pairwise_dhpsiCanonWords xs) h fun _ => mem_dhpsiCanonWords
+
+/-- Canonical sorting is idempotent. -/
+@[simp] theorem dhpsiCanonWords_idem (xs : List (List Bool)) :
+    dhpsiCanonWords (dhpsiCanonWords xs) = dhpsiCanonWords xs :=
+  dhpsiCanonWords_eq_self_of_pairwise (pairwise_dhpsiCanonWords xs)
+
 private theorem computableInPolyTime_insertSortedBits :
     ComputableInPolyTime (fun p : List (List Bool) × List Bool => insertSortedBits p.1 p.2)
       (encProd (encList encBits) encBits) (encList encBits) := by
@@ -259,7 +263,9 @@ private theorem computableInPolyTime_insertSortedBits :
     inv (fun _ => ⟨List.Pairwise.nil, fun _ h => by cases h⟩) ?_ hsize ?_
   · rintro c acc a ha ⟨hpw, hsub⟩
     have heq := insertSortedBits_eq_insertSortedUnique hpw a
-    refine ⟨heq ▸ hpw.insertSortedUnique a, fun z hz => ?_⟩
+    refine ⟨(show (insertSortedBits acc a).Pairwise (· < ·) from heq ▸ hpw.insertSortedUnique a),
+      fun z hz => ?_⟩
+    change z ∈ insertSortedBits acc a at hz
     rw [heq, List.mem_insertSortedUnique] at hz
     exact hz.elim (fun e => e ▸ ha) (hsub z)
   · rintro c acc ⟨hpw, hsub⟩
@@ -268,7 +274,7 @@ private theorem computableInPolyTime_insertSortedBits :
       exact (Finset.card_le_card (Finset.subset_iff.mpr fun z hz =>
         List.mem_toFinset.mpr (hsub z (List.mem_toFinset.mp hz)))).trans (List.toFinset_card_le _)
     exact length_encList_le_mul encBits hcard fun z hz =>
-      SizedListEncoding.length_elem_le (xs c) z (hsub z hz)
+      SizedListEncoding.length_elem_le (encA := encBits) (xs c) z (hsub z hz)
 
 /-- Canonical strictly sorted intersection of two word lists. -/
 @[expose] def dhpsiCanonInter (xs ys : List (List Bool)) : List (List Bool) :=
@@ -360,57 +366,6 @@ section WordAlgorithms
 
 variable (F : DecodablePrimeOrderGroupFamily)
 
-/-- Sample an approximate uniform nonzero unit exponent modulo `F.order d` in uniform strict PPT,
-mapping any non-unit draw to `1`. -/
-@[expose] noncomputable def dhpsiSampleUnitExp (n : ℕ) (d : F.Desc) : ProbComp ℕ :=
-  (fun r => unitOrOne (F.order d) (r % F.order d)) <$> F.sampleExp n d
-
-/-- Every exponent returned by `dhpsiSampleUnitExp` is coprime to `F.order d`. -/
-theorem coprime_of_mem_support_dhpsiSampleUnitExp {n : ℕ} {d : F.Desc} {e : ℕ}
-    (he : e ∈ (ProbComp.eval (dhpsiSampleUnitExp F n d)).support) :
-    e.Coprime (F.order d) := by
-  simp only [dhpsiSampleUnitExp, ProbComp.eval_map, PMF.mem_support_map_iff] at he
-  rcases he with ⟨r, _, rfl⟩
-  exact coprime_unitOrOne (F.order d) (r % F.order d)
-
-/-- `dhpsiSampleUnitExp` is uniform strict PPT whenever `n` and `d` are computable in polynomial
-time. -/
-@[program_certificate] theorem isPPTOn_dhpsiSampleUnitExp {γ : Type} {encIn : γ ↪ List Bool}
-    {n : γ → ℕ} {d : γ → F.Desc}
-    (hn : ComputableInPolyTime n encIn encUnary)
-    (hd : ComputableInPolyTime d encIn F.encDesc) :
-    IsPPTOn encIn encNat (fun c => dhpsiSampleUnitExp F (n c) (d c)) := by
-  refine ((F.isPPTOn_sampleExp hn hd).map_with ?_).congr fun _ => rfl
-  have hp := ComputableInPolyTime.id' (encIn := encProd encIn encNat)
-  exact computableInPolyTime_unitOrOne (F.computableInPolyTime_order_comp (hd.comp hp.fst'))
-    (hp.snd'.binary_mod' (F.computableInPolyTime_order_comp (hd.comp hp.fst')))
-
-/-- Replacing a `dhpsiSampleUnitExp n d` draw by a uniform unit in `(ZMod (F.order d))ˣ` changes
-`Game.advantage` by at most `1 / 2 ^ n + (F.order d)⁻¹`. -/
-theorem advantage_bind_dhpsiSampleUnitExp_le (n : ℕ) (d : F.Desc) (k : ℕ → Game) :
-    Game.advantage ((ProbComp.eval (dhpsiSampleUnitExp F n d)).bind k)
-      ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun u =>
-        k (u : ZMod (F.order d)).val) ≤ 1 / 2 ^ n + (F.order d : ℝ≥0)⁻¹ := by
-  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
-  let k' : ZMod (F.order d) → Game := fun x => k (unitOrOne (F.order d) x.val)
-  have h1 : Game.advantage ((ProbComp.eval (dhpsiSampleUnitExp F n d)).bind k)
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind k') ≤ 1 / 2 ^ n := by
-    simpa only [dhpsiSampleUnitExp, ProbComp.eval_map, PMF.bind_map, Function.comp_def, k',
-      ZMod.val_natCast] using F.advantage_bind_sampleExp_le n d k'
-  have h2 : Game.advantage ((PMF.uniformOfFintype (ZMod (F.order d))).bind k')
-      ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun u =>
-        k (u : ZMod (F.order d)).val) ≤ (F.order d : ℝ≥0)⁻¹ := by
-    have h := Game.advantage_bind_units_le (F.order d) k'
-    have htot : (F.order d - (F.order d).totient : ℕ) = 1 := by
-      rw [Nat.totient_prime (F.prime_order d)]
-      have := (F.prime_order d).one_le; omega
-    have heq : ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun u => k' u) =
-        ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun u =>
-          k (u : ZMod (F.order d)).val) :=
-      congrArg (PMF.bind _) (funext fun u => congrArg k (unitOrOne_val_coe_unit u))
-    simpa only [htot, Nat.cast_one, one_div, heq] using h
-  exact (Game.advantage_triangle _ _ _).trans (add_le_add h1 h2)
-
 /-- Word-level blinding of one encoded element `w` by exponent `e`: applies `F.smul (d, e, w)` on
 canonical elements and maps invalid words to `F.encode d 0`. -/
 @[expose] def dhpsiBlindWord (d : F.Desc) (e : ℕ) (w : List Bool) : List Bool :=
@@ -477,10 +432,10 @@ abbrev encDHPSIHashPairs : List (List Bool × List Bool) ↪ List Bool :=
 /-- Query the word random oracle `H` on each canonical item of `xs`, truncating each reply to
 `limit` bits and returning `(x, H(x))` pairs. -/
 @[expose] def dhpsiQueryHashes (limit : ℕ) (xs : List (List Bool)) :
-    WordOracleComp Unit (List (List Bool × List Bool)) :=
+    FunctionOracleComp Unit (List (List Bool × List Bool)) :=
   (dhpsiCanonWords xs).mapM fun x => (x, ·) <$> (List.take limit <$> ProbOracleComp.query ((), x))
 
-private theorem map_zip_mapM_eq {Operation α β : Type} (f : α → WordOracleComp Operation β) :
+private theorem map_zip_mapM_eq {Operation α β : Type} (f : α → FunctionOracleComp Operation β) :
     ∀ l : List α,
       (fun r => l.zip r) <$> l.mapM f = l.mapM fun x => (x, ·) <$> f x
   | [] => by simp
@@ -528,13 +483,13 @@ theorem isOraclePPTOn_dhpsiQueryHashes {γ : Type} {encIn : γ ↪ List Bool}
 /-- Word-level client Round 1: query `H` on `dhpsiCanonWords A`, blind by `α`, and sort
 canonically. -/
 @[expose] def dhpsiClientRound1Word (limit : ℕ) (d : F.Desc) (α : ℕ)
-    (A : List (List Bool)) : WordOracleComp Unit (List (List Bool)) := do
+    (A : List (List Bool)) : FunctionOracleComp Unit (List (List Bool)) := do
   let hA ← dhpsiQueryHashes limit A
   return dhpsiBlindWords F d α (hA.map Prod.snd)
 
 /-- Word-level server Round 2: double-blind `msg₁` by `β` and blind hashed `B` items by `β`. -/
 @[expose] def dhpsiServerRound2Word (limit : ℕ) (d : F.Desc) (β : ℕ)
-    (msg₁ B : List (List Bool)) : WordOracleComp Unit DHPSIServerResponseWord := do
+    (msg₁ B : List (List Bool)) : FunctionOracleComp Unit DHPSIServerResponseWord := do
   let hB ← dhpsiQueryHashes limit B
   return ⟨dhpsiDoubleBlindWords F d β msg₁, dhpsiBlindWords F d β (hB.map Prod.snd)⟩
 

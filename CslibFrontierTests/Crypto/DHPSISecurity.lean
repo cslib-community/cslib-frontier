@@ -4,12 +4,16 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann
 -/
 
-import CslibFrontier.Crypto.Protocols.DHPSI.Security
-import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
+module
+-- upstream: local-only (tests)
+
+public import CslibFrontier.Crypto.Protocols.DHPSI.Security
+public import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
+import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
 import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Computability.Probabilistic.QueryBounds
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Tactic.PPT
-import CslibFrontierTests.Crypto.PrimeOrderGroupFixture
 
 /-!
 # Tests and non-vacuity checks for word-level `DH-PSI` security
@@ -23,28 +27,29 @@ Covers:
    an explicit adaptive ROM distinguisher `server2BrokenEnv`.
 -/
 
+public section
+
 namespace CslibFrontierTests.Crypto.DHPSISecurity
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.DHPSI Cslib.Probability
-open CslibFrontierTests.Crypto.PrimeOrderGroupFixture
 open Turing.MultiTapeTM OracleComp
 open scoped NNReal
 
 /-! ### 1. Concrete Schnorr-group fixture and word-level RO boundary tests -/
 
 /-- Valid Schnorr group parameters `(23, 11, 2)`: subgroup of order `11` modulo `23`. -/
-private def d23 : schnorrDecodableGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by decide, by decide, by decide, by decide, by decide⟩⟩
+@[expose] def d23 : schnorrDecodableGroups.Desc :=
+  ⟨23, 11, 2, by decide, by decide, by decide, by decide, by decide⟩
 
 /-- Order of `d23` is definitionally `11`. -/
 private theorem order_d23 : schnorrDecodableGroups.order d23 = 11 := rfl
 
 /-- Concrete generator of `d23` in `Carrier d23`. -/
-private def g23 : schnorrDecodableGroups.Carrier d23 :=
+@[expose] def g23 : schnorrDecodableGroups.Carrier d23 :=
   schnorrDecodableGroups.generator d23
 
 /-- Deterministic collision-free hash function on four 2-bit inputs into `d23`. -/
-private def toyH (w : List Bool) : schnorrDecodableGroups.Carrier d23 :=
+@[expose] def toyH (w : List Bool) : schnorrDecodableGroups.Carrier d23 :=
   match w with
   | [false] => (1 : ZMod (schnorrDecodableGroups.order d23)) • g23
   | [false, true] => (2 : ZMod (schnorrDecodableGroups.order d23)) • g23
@@ -53,19 +58,19 @@ private def toyH (w : List Bool) : schnorrDecodableGroups.Carrier d23 :=
   | _ => 0
 
 /-- Toy client unit key `3 ∈ (ZMod (order d23))ˣ`. -/
-private def toyAlpha : (ZMod (schnorrDecodableGroups.order d23))ˣ :=
+@[expose] def toyAlpha : (ZMod (schnorrDecodableGroups.order d23))ˣ :=
   ZMod.unitOfCoprime 3 (by decide)
 
 /-- Toy server unit key `5 ∈ (ZMod (order d23))ˣ`. -/
-private def toyBeta : (ZMod (schnorrDecodableGroups.order d23))ˣ :=
+@[expose] def toyBeta : (ZMod (schnorrDecodableGroups.order d23))ˣ :=
   ZMod.unitOfCoprime 5 (by decide)
 
 /-- Client input list with out-of-order and duplicate entries. -/
-private def toyClientInput : List (List Bool) :=
+@[expose] def toyClientInput : List (List Bool) :=
   [[true, false], [false], [true, false]]
 
 /-- Server input list with out-of-order entries. -/
-private def toyServerInput : List (List Bool) :=
+@[expose] def toyServerInput : List (List Bool) :=
   [[true, true], [true, false], [false, true]]
 
 /-- Oracle witness verifying `toyH` has no cross-set collisions on `toyClientInput` and
@@ -87,11 +92,6 @@ private theorem toyH_noCrossCollision :
   · exact absurd (congrArg ZMod.val (hinj hxy)) (by decide)
   · rfl
   · exact absurd (congrArg ZMod.val (hinj hxy)) (by decide)
-
-/-- Canonical sorting is idempotent. -/
-private theorem dhpsiCanonWords_idem (ws : List (List Bool)) :
-    dhpsiCanonWords (dhpsiCanonWords ws) = dhpsiCanonWords ws :=
-  dhpsiCanonWords_eq_of_toFinset_eq (by simp [dhpsiCanonWords_toFinset])
 
 /-- Deterministic RO execution of `dhpsiClientRound1Word` and 2-message `dhpsiClientFinalizeWord`
 recovers canonical `[[true, false]]`. -/
@@ -225,7 +225,7 @@ theorem negative_collision_induces_false_positive :
 /-- Adaptive distinguisher input phase: samples `r ← {0,1}^{n+1}` privately (without calling the RO)
 and sets `clientSet = [false :: r, true :: r]`, `serverSet = []`, `state = r`. -/
 private noncomputable def server2BrokenChoose (n : ℕ) (_d : schnorrDecodableGroups.Desc) :
-    WordOracleComp Unit DHPSIChoice := do
+    FunctionOracleComp Unit DHPSIChoice := do
   let r ← ProbOracleComp.sample (BitString.sampleList (n + 1))
   return ⟨[false :: r, true :: r], [], r⟩
 
@@ -233,7 +233,7 @@ private noncomputable def server2BrokenChoose (n : ℕ) (_d : schnorrDecodableGr
 whether any nonzero exponent `k + 1 ∈ {1, ..., 10}` blinds the hashes to `inp.view.clientMsg`. -/
 private noncomputable def server2BrokenGuess
     (inp : DHPSIGuessInput schnorrDecodableGroups.Desc DHPSIServerView2) :
-    WordOracleComp Unit Bool := do
+    FunctionOracleComp Unit Bool := do
   let h ← dhpsiQueryHashes (dhpsiHashLen schnorrDecodableGroups d23)
     [false :: inp.state, true :: inp.state]
   return (List.range 10).any fun k =>
@@ -269,80 +269,18 @@ private theorem server2BrokenEnv_isPPT :
     · refine ComputableInPolyTime.anyConst (List.range 10) fun k _ => ?_
       refine ComputableInPolyTime.decide_eq' ?_ (by fun_prop)
       exact computableInPolyTime_dhpsiBlindWords schnorrDecodableGroups
-        (ComputableInPolyTime.const d23) (ComputableInPolyTime.const (k + 1)) (by fun_prop)
+        (ComputableInPolyTime.const d23) (ComputableInPolyTime.const (k + 1))
+        ((ComputableInPolyTime.map (ComputableInPolyTime.snd encBits encBits)).comp
+          (ComputableInPolyTime.snd _ _))
     · simp [server2BrokenEnv, server2BrokenGuess, PMF.map]
 
 /-- Canonical sorting leaves `[false :: r, true :: r]` unchanged. -/
 private theorem dhpsiCanonWords_false_true (r : List Bool) :
-    dhpsiCanonWords [false :: r, true :: r] = [false :: r, true :: r] := by
-  have hlt : false :: r < true :: r := List.Lex.rel (by decide)
-  have hle : false :: r ≤ true :: r := hlt.le
-  have hne : false :: r ≠ true :: r := hlt.ne
-  have hnt : true :: r ∉ [false :: r] := by simp [hne.symm]
-  simp [dhpsiCanonWords, insertSortedBits, hnt, hle, hne]
-
-/-- Reducing the exponent modulo `F.order d` preserves `dhpsiBlindWord`. -/
-private theorem dhpsiBlindWord_mod (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (e : ℕ)
-    (w : List Bool) : dhpsiBlindWord F d (e % F.order d) w = dhpsiBlindWord F d e w := by
-  by_cases helem : F.isElem (d, w) = true
-  · obtain ⟨g, _, rfl⟩ := F.exists_decode_eq_some_of_isElem helem
-    simp [dhpsiBlindWord, helem, F.smul_encode, ZMod.natCast_mod]
-  · have hf : F.isElem (d, w) = false := Bool.eq_false_iff.mpr helem
-    simp [dhpsiBlindWord, hf]
-
-/-- One step of `memoize` changes the cache length by at most `1`. -/
-private theorem length_runWith_memoize_le {Query Digest β : Type} [BEq Query]
-    (ν : Query → PMF Digest) {p : ProbOracleComp (fun _ : Query => Digest) β} {q : ℕ}
-    (hb : p.IsQueryBounded q) {st st' : List (Query × Digest)} {res : β}
-    (hmem : (res, st') ∈ (ProbOracleComp.runWith (memoize ν) p st).support) :
-    st'.length ≤ st.length + q := by
-  induction hb generalizing st with
-  | pure a n =>
-    simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-    rcases hmem with ⟨_, rfl⟩
-    omega
-  | liftBind op cont k hcont ih =>
-    cases op with
-    | inl m =>
-      rw [← ProbOracleComp.sample_unifFin m] at hmem
-      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-        PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hmem
-      rcases hmem with ⟨⟨a, s₁⟩, ⟨_, _, hpair⟩, htail⟩
-      cases hpair
-      simpa only [Sum.elim_inl, add_zero] using ih a htail
-    | inr qry =>
-      rw [show OracleComp.query (Sum.inr qry) = ProbOracleComp.query qry from rfl] at hmem
-      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-        PMF.mem_support_bind_iff] at hmem
-      rcases hmem with ⟨⟨ans, s₁⟩, hqmem, htail⟩
-      dsimp only at hqmem htail
-      have hs₁ : s₁.length ≤ st.length + 1 := by
-        unfold memoize at hqmem
-        split at hqmem
-        · simp only [PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hqmem
-          rcases hqmem with ⟨_, rfl⟩; omega
-        · simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff,
-            PMF.mem_support_pure_iff, Prod.mk.injEq] at hqmem
-          rcases hqmem with ⟨_, _, _, rfl⟩; simp
-      have htail' := ih ans htail
-      simp only [Sum.elim_inr]
-      omega
-
-/-- Binding against `memoize ν` on an uncached query draws directly from `ν q`. -/
-private theorem memoize_bind_none {Query Digest α : Type} [BEq Query]
-    (ν : Query → PMF Digest) {q : Query} {c : List (Query × Digest)} (h : c.lookup q = none)
-    (f : Digest × List (Query × Digest) → PMF α) :
-    (memoize ν q c).bind f = (ν q).bind fun v => f (v, (q, v) :: c) := by
-  simp [memoize, h, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
-    PMF.pure_bind]
-
-/-- Binding against `memoize ν` on a cached query returns the cached answer without mutating the
-cache. -/
-private theorem memoize_bind_some {Query Digest α : Type} [BEq Query]
-    (ν : Query → PMF Digest) {q : Query} {c : List (Query × Digest)} {v : Digest}
-    (h : c.lookup q = some v) (f : Digest × List (Query × Digest) → PMF α) :
-    (memoize ν q c).bind f = f (v, c) := by
-  simp [memoize, h, PMF.monad_pure_eq_pure, PMF.pure_bind]
+    dhpsiCanonWords [false :: r, true :: r] = [false :: r, true :: r] :=
+  dhpsiCanonWords_eq_self_of_pairwise (by
+    simp only [List.pairwise_cons, List.Pairwise.nil, List.mem_cons, List.not_mem_nil, or_false,
+      forall_eq, and_true, false_implies, implies_true]
+    exact List.Lex.rel (by decide : false < true))
 
 /-- Running `dhpsiQueryHashes (dhpsiHashLen F d) [x, y]` with `x < y` on fresh queries `(x, y)`
 draws two independent uniform group elements and appends them to the cache. -/
@@ -356,22 +294,20 @@ private theorem runWith_dhpsiROOracle_two_fresh (F : DecodablePrimeOrderGroupFam
           let w₀ := F.encode d (t₀ • F.generator d)
           let w₁ := F.encode d (t₁ • F.generator d)
           ([(x, w₀), (y, w₁)], (((), y), w₁) :: (((), x), w₀) :: st) := by
-  have hny : y ∉ [x] := by simp [hlt.ne.symm]
-  have hcanon : dhpsiCanonWords [x, y] = [x, y] := by
-    simp [dhpsiCanonWords, insertSortedBits, hny, hlt.le, hlt.ne]
+  have hcanon : dhpsiCanonWords [x, y] = [x, y] :=
+    dhpsiCanonWords_eq_self_of_pairwise (by simp [hlt])
   have hnePair : (((), y) == ((), x)) = false := beq_false_of_ne (by simp [hlt.ne.symm])
   simp only [dhpsiQueryHashes, hcanon, List.mapM_cons, List.mapM_nil, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
     dhpsiROOracle, PMF.bind_bind, PMF.pure_bind, PMF.bind_map, PMF.map_comp,
-    Function.comp_def]
-  rw [memoize_bind_none _ hx]
-  simp only [PMF.bind_map]
+    Function.comp_def, memoize_of_none _ _ _ hx, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
   congr 1; funext t₀
   dsimp only [Function.comp_apply, Prod.map_apply, id_eq]
   have hlookup : ((((), x), F.encode d (t₀ • F.generator d)) :: st).lookup ((), y) = none := by
     rw [List.lookup_cons, hnePair]; exact hy
-  rw [memoize_bind_none _ hlookup]
-  simp only [Function.comp_def, Prod.map_apply, id_eq, PMF.bind_bind, PMF.pure_bind,
+  rw [memoize_of_none _ _ _ hlookup]
+  simp only [Function.comp_def, Prod.map_apply, id_eq, PMF.monad_bind_eq_bind,
+    PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind,
     List.take_of_length_le (length_encode_le_dhpsiHashLen F d _), PMF.map]
 
 /-- Running `dhpsiQueryHashes (dhpsiHashLen F d) [x, y]` when `((), x)` and `((), y)` are already
@@ -383,16 +319,13 @@ private theorem runWith_dhpsiROOracle_two_cached (F : DecodablePrimeOrderGroupFa
     (hw₀ : w₀.length ≤ dhpsiHashLen F d) (hw₁ : w₁.length ≤ dhpsiHashLen F d) :
     ProbOracleComp.runWith (dhpsiROOracle F d)
       (dhpsiQueryHashes (dhpsiHashLen F d) [x, y]) st = PMF.pure ([(x, w₀), (y, w₁)], st) := by
-  have hny : y ∉ [x] := by simp [hlt.ne.symm]
-  have hcanon : dhpsiCanonWords [x, y] = [x, y] := by
-    simp [dhpsiCanonWords, insertSortedBits, hny, hlt.le, hlt.ne]
+  have hcanon : dhpsiCanonWords [x, y] = [x, y] :=
+    dhpsiCanonWords_eq_self_of_pairwise (by simp [hlt])
   simp only [dhpsiQueryHashes, hcanon, List.mapM_cons, List.mapM_nil, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-    dhpsiROOracle, PMF.bind_bind, PMF.pure_bind, Function.comp_def, ← PMF.bind_pure_comp]
-  rw [memoize_bind_some _ hx]
-  simp only [Prod.map_apply, id_eq]
-  rw [memoize_bind_some _ hy]
-  simp [List.take_of_length_le hw₀, List.take_of_length_le hw₁]
+    dhpsiROOracle, PMF.bind_bind, PMF.pure_bind, Function.comp_def, ← PMF.bind_pure_comp,
+    memoize_of_some _ _ _ _ hx, memoize_of_some _ _ _ _ hy, PMF.monad_pure_eq_pure,
+    Prod.map_apply, id_eq, List.take_of_length_le hw₀, List.take_of_length_le hw₁]
 
 /-- In `dhpsiServer2RealGame` on `fun _ => PMF.pure d23`, `server2BrokenEnv` succeeds with
 probability `1`. -/
@@ -472,15 +405,10 @@ private theorem succProbability_real_server2Broken (n : ℕ) :
   simp only [PMF.mem_support_map_iff, hg, PMF.mem_support_pure_iff] at hb
   rcases hb with ⟨⟨res, _⟩, hres, rfl⟩
   cases hres
-  have hcop : α.Coprime 11 :=
-    coprime_of_mem_support_dhpsiSampleUnitExp schnorrDecodableGroups hα
-  have hmodpos : 0 < α % 11 := Nat.pos_of_ne_zero fun h0 => by
-    have hdvd : 11 ∣ α := Nat.dvd_of_mod_eq_zero h0
-    have h11 : 11 ∣ 1 := hcop.symm.dvd_of_dvd_mul_left (dvd_mul_of_dvd_left hdvd 1)
-    omega
-  refine List.any_eq_true.mpr ⟨α % 11 - 1, List.mem_range.mpr (by omega), decide_eq_true ?_⟩
-  rw [show α % 11 - 1 + 1 = α % schnorrDecodableGroups.order d23 by rw [order_d23]; omega]
-  simp only [dhpsiBlindWords, List.map_cons, List.map_nil, dhpsiBlindWord_mod]
+  obtain ⟨_, hαlt⟩ := schnorrDecodableGroups.mem_support_sampleNonzeroExp n d23 hα
+  rw [order_d23] at hαlt
+  refine List.any_eq_true.mpr ⟨α - 1, List.mem_range.mpr (by omega), decide_eq_true ?_⟩
+  rw [show α - 1 + 1 = α by omega]
 
 /-- Every matching pair `(t₀, t₁)` in `ZMod (order d23) × ZMod (order d23)` for a fixed
 `clientMsg` covers at most `4` values for each `k ∈ range 10`, yielding at most `40` out of
@@ -667,7 +595,8 @@ private theorem uniformList_guess_le (n : ℕ) (view : DHPSIServerView2)
 /-- Ideal-game acceptance probability against `server2BrokenEnv` is bounded by query budget over
 `2 ^ (n + 1)` plus `40 / 121`. -/
 private theorem succProbability_ideal_server2Broken_le
-    {S : DHPSIServerSimInput2 schnorrDecodableGroups.Desc → WordOracleComp Unit DHPSIServerView2}
+    {S : DHPSIServerSimInput2 schnorrDecodableGroups.Desc →
+      FunctionOracleComp Unit DHPSIServerView2}
     {c d : ℕ} (hqb : ∀ n, (S ⟨n, d23, [], 2⟩).IsQueryBounded
       (c * ((encDHPSIServerSimInput2 schnorrDecodableGroups.encDesc
         ⟨n, d23, [], 2⟩).length + 1) ^ d)) (n : ℕ) :
@@ -713,7 +642,7 @@ private theorem succProbability_ideal_server2Broken_le
                 (S ⟨n, d23, [], 2⟩) []).support
             · have hlen : p.2.length ≤ Q := by
                 simpa only [List.length_nil, zero_add] using
-                  length_runWith_memoize_le _ (hqb n) hp
+                  runWith_dhpsiROOracle_length_le schnorrDecodableGroups d23 (hqb n) [] hp
               exact mul_le_mul_of_nonneg_left (uniformList_guess_le n p.1 p.2 hlen) (by positivity)
             · have hz : (ProbOracleComp.runWith (dhpsiROOracle schnorrDecodableGroups d23)
                   (S ⟨n, d23, [], 2⟩) []) p = 0 :=
