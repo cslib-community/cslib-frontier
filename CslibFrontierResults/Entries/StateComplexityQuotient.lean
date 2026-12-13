@@ -32,11 +32,11 @@ register_result "state-complexity-quotients" where
   ]
   review := .recorded
   scope := "Defines the quotients by a language L \\ M = {y | ∃ x ∈ L, x ++ y ∈ M} \
-    (Language.leftQuotientBy) and M / L = {y | ∃ x ∈ L, y ++ x ∈ M} \
-    (Language.rightQuotientBy). Left quotient: for M accepted by a Mathlib DFA with n states, or \
-    of state complexity n, and arbitrary L, L \\ M has state complexity at most 2^n - 1 (via the \
-    nonempty sets DFA.quotStates; for L = ∅ the quotient is empty). Tightness for every n ≥ 2 \
-    over three distinct letters, with L = ⊤ and the same witness as the reversal entry (rotation, \
-    swap of 0 and 1, and n - 1 ↦ 0), is ours; the chapter gives no witness. Right quotient: \
-    M / L has state complexity at most that of M, for arbitrary L and M, and M / {ε} = M shows \
-    the bound is attained."
+    (Language.leftQuotientBy M L) and M / L = {y | ∃ x ∈ L, y ++ x ∈ M} (Language.rightQuotientBy \
+    M L). Left quotient: for M accepted by a Mathlib DFA with n states, or of state complexity at \
+    most n, and arbitrary L, L \\ M has state complexity at most 2^n - 1 (via the nonempty sets \
+    DFA.quotStates; for L = ∅ the quotient is empty). Tightness for every n ≥ 1 over three \
+    distinct letters uses L = ⊤; for n ≥ 2 the witness is the one of the reversal entry \
+    (rotation, swap of 0 and 1, and n - 1 ↦ 0) and is ours, as the chapter gives no witness, and \
+    for n = 1 it is M = ⊤. Right quotient: M / L has state complexity at most that of M, for \
+    arbitrary L and M, and M / {ε} = M shows the bound is attained."

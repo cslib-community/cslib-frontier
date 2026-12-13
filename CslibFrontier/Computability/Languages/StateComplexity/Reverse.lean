@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Computability.Languages.StateComplexity
 public import Mathlib.Computability.NFA
 public import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Fintype.Powerset
-import Mathlib.GroupTheory.OrderOfElement
 import Mathlib.GroupTheory.Perm.Closure
+import CslibFrontier.Foundations.GroupTheory.Perm.Fin
 import Mathlib.GroupTheory.Perm.Fin
 
 /-!
@@ -76,6 +75,11 @@ variable {α : Type u} {σ : Type v} (M : DFA α σ)
 /-- The states from which `M` accepts the reversal of `x`. -/
 def revStates (x : List α) : Set σ :=
   {q | M.evalFrom q x.reverse ∈ M.accept}
+
+@[simp]
+theorem mem_revStates {x : List α} {q : σ} :
+    q ∈ M.revStates x ↔ M.evalFrom q x.reverse ∈ M.accept :=
+  Iff.rfl
 
 /-- The left quotient of the reversal of `L(M)` at `x` is determined by `M.revStates x`. -/
 theorem leftQuotient_reverse_accepts (x : List α) :
@@ -158,18 +162,24 @@ namespace Language
 
 variable {α : Type u} {L : Language α}
 
-/-- **State complexity of reversal** [Yu1997, §5.1.2, p. 102]: a language of state complexity
-`n` has a reversal of state complexity at most `2^n`. -/
-theorem stateComplexity_reverse_le {n : ℕ} (hL : L.stateComplexity = n) :
-    L.reverse.stateComplexity ≤ 2 ^ n := by
+/-- A language of state complexity at most `n` is accepted by `L.toDFA`, which has at most `n`
+states. -/
+private theorem exists_fintype_card_range_leftQuotient_le {n : ℕ} (hL : L.stateComplexity ≤ n) :
+    ∃ _ : Fintype (Set.range L.leftQuotient), Fintype.card (Set.range L.leftQuotient) ≤ n := by
   rw [stateComplexity_eq_encard] at hL
-  have hfin : (Set.range L.leftQuotient).Finite := Set.finite_of_encard_eq_coe hL
-  let := hfin.fintype
-  have hcard : Fintype.card (Set.range L.leftQuotient) = n := by
-    rw [Set.encard_eq_coe_toFinset_card, Set.toFinset_card] at hL
-    exact_mod_cast hL
+  let := (Set.finite_of_encard_le_coe hL).fintype
+  refine ⟨this, ?_⟩
+  rw [Set.encard_eq_coe_toFinset_card, Set.toFinset_card] at hL
+  exact_mod_cast hL
+
+/-- **State complexity of reversal** [Yu1997, §5.1.2, p. 102]: a language of state complexity
+at most `n` has a reversal of state complexity at most `2^n`. -/
+theorem stateComplexity_reverse_le {n : ℕ} (hL : L.stateComplexity ≤ n) :
+    L.reverse.stateComplexity ≤ 2 ^ n := by
+  obtain ⟨_, hc⟩ := exists_fintype_card_range_leftQuotient_le hL
   have := DFA.stateComplexity_accepts_reverse_le L.toDFA
-  rwa [L.accepts_toDFA, hcard] at this
+  rw [L.accepts_toDFA] at this
+  exact this.trans (by exact_mod_cast Nat.pow_le_pow_right two_pos hc)
 
 end Language
 
@@ -180,7 +190,7 @@ namespace Language
 variable {α : Type u}
 
 /-- The left quotient `L \ M = {y | ∃ x ∈ L, x ++ y ∈ M}` of `M` by the language `L`. -/
-def leftQuotientBy (L M : Language α) : Language α :=
+def leftQuotientBy (M L : Language α) : Language α :=
   {y | ∃ x ∈ L, x ++ y ∈ M}
 
 /-- The right quotient `M / L = {y | ∃ x ∈ L, y ++ x ∈ M}` of `M` by the language `L`. -/
@@ -190,7 +200,7 @@ def rightQuotientBy (M L : Language α) : Language α :=
 variable {L M : Language α}
 
 @[simp]
-theorem mem_leftQuotientBy {y : List α} : y ∈ L.leftQuotientBy M ↔ ∃ x ∈ L, x ++ y ∈ M :=
+theorem mem_leftQuotientBy {y : List α} : y ∈ M.leftQuotientBy L ↔ ∃ x ∈ L, x ++ y ∈ M :=
   Iff.rfl
 
 @[simp]
@@ -229,9 +239,14 @@ variable {α : Type u} {σ : Type v} (M : DFA α σ)
 def quotStates (L : Language α) (z : List α) : Set σ :=
   {q | ∃ x ∈ L, M.eval (x ++ z) = q}
 
+@[simp]
+theorem mem_quotStates {L : Language α} {z : List α} {q : σ} :
+    q ∈ M.quotStates L z ↔ ∃ x ∈ L, M.eval (x ++ z) = q :=
+  Iff.rfl
+
 /-- The left quotient of `L \ L(M)` at `z` is determined by `M.quotStates L z`. -/
 theorem leftQuotient_leftQuotientBy_accepts (L : Language α) (z : List α) :
-    (L.leftQuotientBy M.accepts).leftQuotient z = ⨆ q ∈ M.quotStates L z, M.acceptsFrom q := by
+    (M.accepts.leftQuotientBy L).leftQuotient z = ⨆ q ∈ M.quotStates L z, M.acceptsFrom q := by
   ext y
   simp only [mem_leftQuotient, mem_leftQuotientBy, Language.mem_iSup, exists_prop]
   constructor
@@ -250,13 +265,13 @@ theorem leftQuotient_leftQuotientBy_accepts (L : Language α) (z : List α) :
 language accepted by a complete DFA with `n` states by an arbitrary language has state complexity
 at most `2^n - 1`. -/
 theorem stateComplexity_leftQuotientBy_accepts_le [Fintype σ] (L : Language α) :
-    (L.leftQuotientBy M.accepts).stateComplexity ≤ 2 ^ Fintype.card σ - 1 := by
+    (M.accepts.leftQuotientBy L).stateComplexity ≤ 2 ^ Fintype.card σ - 1 := by
   classical
   have hcard : Fintype.card {S : Set σ // S ≠ ∅} = 2 ^ Fintype.card σ - 1 := by
     rw [Fintype.card_subtype_compl, Fintype.card_set, Fintype.card_subtype_eq]
   by_cases hL : ∃ x, x ∈ L
   · obtain ⟨x₀, hx₀⟩ := hL
-    have := stateComplexity_le_of_forall_exists (L := L.leftQuotientBy M.accepts)
+    have := stateComplexity_le_of_forall_exists (L := M.accepts.leftQuotientBy L)
       (fun S : {S : Set σ // S ≠ ∅} => ⨆ q ∈ S.val, M.acceptsFrom q)
       fun z => ⟨⟨M.quotStates L z, Set.ne_empty_iff_nonempty.mpr ⟨_, x₀, hx₀, rfl⟩⟩,
         M.leftQuotient_leftQuotientBy_accepts L z⟩
@@ -264,10 +279,10 @@ theorem stateComplexity_leftQuotientBy_accepts_le [Fintype σ] (L : Language α)
     refine this.trans (le_of_eq ?_)
     norm_cast
   · push Not at hL
-    have h0 : L.leftQuotientBy M.accepts = 0 := by
+    have h0 : M.accepts.leftQuotientBy L = 0 := by
       ext y
       exact ⟨fun ⟨x, hx, _⟩ => (hL x hx).elim, fun h => h.elim⟩
-    have := stateComplexity_le_of_forall_exists (L := L.leftQuotientBy M.accepts)
+    have := stateComplexity_le_of_forall_exists (L := M.accepts.leftQuotientBy L)
       (fun _ : Unit => (0 : Language α)) fun z => ⟨(), by rw [h0]; ext y; exact Iff.rfl⟩
     refine this.trans ?_
     have hc : 1 ≤ Fintype.card σ := Fintype.card_pos_iff.mpr ⟨M.start⟩
@@ -285,18 +300,16 @@ namespace Language
 variable {α : Type u} {L M : Language α}
 
 /-- **State complexity of the left quotient** [Yu1997, §5.1, p. 97]: the left quotient of a
-language of state complexity `n` by an arbitrary language has state complexity at most
+language of state complexity at most `n` by an arbitrary language has state complexity at most
 `2^n - 1`. -/
-theorem stateComplexity_leftQuotientBy_le {n : ℕ} (hM : M.stateComplexity = n) :
-    (L.leftQuotientBy M).stateComplexity ≤ 2 ^ n - 1 := by
-  rw [stateComplexity_eq_encard] at hM
-  have hfin : (Set.range M.leftQuotient).Finite := Set.finite_of_encard_eq_coe hM
-  let := hfin.fintype
-  have hcard : Fintype.card (Set.range M.leftQuotient) = n := by
-    rw [Set.encard_eq_coe_toFinset_card, Set.toFinset_card] at hM
-    exact_mod_cast hM
+theorem stateComplexity_leftQuotientBy_le {n : ℕ} (hM : M.stateComplexity ≤ n) :
+    (M.leftQuotientBy L).stateComplexity ≤ 2 ^ n - 1 := by
+  obtain ⟨_, hc⟩ := exists_fintype_card_range_leftQuotient_le hM
   have := DFA.stateComplexity_leftQuotientBy_accepts_le M.toDFA L
-  rwa [M.accepts_toDFA, hcard] at this
+  rw [M.accepts_toDFA] at this
+  refine this.trans ?_
+  have := Nat.sub_le_sub_right (Nat.pow_le_pow_right two_pos hc) 1
+  exact_mod_cast this
 
 end Language
 
@@ -305,15 +318,6 @@ namespace DFA.RevWitness
 open Language Equiv
 
 variable {α : Type u}
-
-private theorem val_finRotate {n : ℕ} (q : Fin n) : (finRotate n q).val = (q.val + 1) % n := by
-  obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by have := q.isLt; omega⟩
-  rw [coe_finRotate]
-  split_ifs with h
-  · subst h
-    simp
-  · have := Fin.val_lt_last h
-    rw [Nat.mod_eq_of_lt (by omega)]
 
 private theorem add_mod_eq_pred_iff {k i i' : ℕ} (hi : i < k) (hi' : i' < k) :
     (i' + (k - 1 - i)) % k = k - 1 ↔ i' = i := by
@@ -367,7 +371,7 @@ private theorem val_evalFrom_replicate_a (q : Fin n) (j : ℕ) :
   induction j with
   | zero => simp [Nat.mod_eq_of_lt q.isLt]
   | succ j ih =>
-    rw [List.replicate_succ', evalFrom_append_singleton, step_a, val_finRotate, ih,
+    rw [List.replicate_succ', evalFrom_append_singleton, step_a, val_finRotate_eq_mod, ih,
       Nat.mod_add_mod, Nat.add_assoc]
 
 /-- The word `a^(n-1-p)` is accepted exactly from the state `p`. -/
@@ -589,20 +593,20 @@ private theorem imgRealized (hab : a ≠ b) (hca : c ≠ a) (hcb : c ≠ b) (S :
 
 /-- The left quotient of the witness language by `⊤` has state complexity `2^n - 1`. -/
 private theorem stateComplexity_leftQuotientBy_dfa (hab : a ≠ b) (hca : c ≠ a) (hcb : c ≠ b) :
-    ((⊤ : Language α).leftQuotientBy (dfa a b hn).accepts).stateComplexity = 2 ^ n - 1 := by
+    ((dfa a b hn).accepts.leftQuotientBy ⊤).stateComplexity = 2 ^ n - 1 := by
   refine le_antisymm (by simpa using stateComplexity_leftQuotientBy_accepts_le (dfa a b hn) ⊤) ?_
   have hw : ∀ S : {S : Set (Fin n) // S ≠ ∅}, ∃ z, (dfa a b hn).quotStates ⊤ z = S.val :=
     fun S => imgRealized hab hca hcb S.val (Set.ne_empty_iff_nonempty.mp S.property)
   choose w hw using hw
   have key : ∀ (z : List α) (q : Fin n), List.replicate (n - 1 - q.val) a ∈
-      ((⊤ : Language α).leftQuotientBy (dfa a b hn).accepts).leftQuotient z ↔
+      ((dfa a b hn).accepts.leftQuotientBy ⊤).leftQuotient z ↔
         q ∈ (dfa a b hn).quotStates ⊤ z := by
     intro z q
     rw [leftQuotient_leftQuotientBy_accepts]
     simp only [Language.mem_iSup, exists_prop, replicate_mem_acceptsFrom_iff]
     exact ⟨fun ⟨p, hp, hpq⟩ => hpq ▸ hp, fun hq => ⟨q, hq, rfl⟩⟩
   have := le_stateComplexity_of_injective
-    (L := (⊤ : Language α).leftQuotientBy (dfa a b hn).accepts) w fun S S' h => by
+    (L := (dfa a b hn).accepts.leftQuotientBy ⊤) w fun S S' h => by
       simp only [Function.comp_apply] at h
       refine Subtype.ext ?_
       rw [← hw S, ← hw S']
@@ -630,14 +634,25 @@ theorem exists_stateComplexity_reverse_eq {α : Type u} {a b c : α} (hab : a �
 
 open DFA.RevWitness in
 /-- **Tightness of the left quotient bound**: over an alphabet with three distinct letters, for
-every `n ≥ 2` there is a language `M` of state complexity `n` whose left quotient by `⊤` has
-state complexity `2^n - 1`. The bound is [Yu1997, §5.1, p. 97]; the witness is ours. -/
+every `n ≥ 1` there is a language `M` of state complexity `n` whose left quotient by `⊤` has
+state complexity `2^n - 1`. The bound is [Yu1997, §5.1, p. 97]; the witness for `n ≥ 2` is ours,
+and for `n = 1` it is `M = ⊤`. -/
 theorem exists_stateComplexity_leftQuotientBy_eq {α : Type u} {a b c : α} (hab : a ≠ b)
-    (hca : c ≠ a) (hcb : c ≠ b) {n : ℕ} (hn : 2 ≤ n) :
+    (hca : c ≠ a) (hcb : c ≠ b) {n : ℕ} (hn : 1 ≤ n) :
     ∃ L M : Language α, M.stateComplexity = n ∧
-      (L.leftQuotientBy M).stateComplexity = 2 ^ n - 1 := by
+      (M.leftQuotientBy L).stateComplexity = 2 ^ n - 1 := by
   classical
-  exact ⟨⊤, (dfa a b hn).accepts, stateComplexity_dfa,
+  rcases Nat.lt_or_ge n 2 with h1 | h2
+  · obtain rfl : n = 1 := by omega
+    have hle := stateComplexity_le_of_forall_exists (L := (⊤ : Language α))
+      (fun _ : Unit => ⊤) fun x => ⟨(), by ext; exact ⟨fun _ => trivial, fun _ => trivial⟩⟩
+    have htop : (⊤ : Language α).stateComplexity = 1 :=
+      le_antisymm (by simpa using hle) (one_le_stateComplexity _)
+    have hq : (⊤ : Language α).leftQuotientBy ⊤ = ⊤ := by
+      ext y
+      exact ⟨fun _ => trivial, fun _ => ⟨[], trivial, trivial⟩⟩
+    exact ⟨⊤, ⊤, by rw [htop]; rfl, by rw [hq, htop]; rfl⟩
+  exact ⟨⊤, (dfa a b h2).accepts, stateComplexity_dfa,
     stateComplexity_leftQuotientBy_dfa hab hca hcb⟩
 
 end Language
