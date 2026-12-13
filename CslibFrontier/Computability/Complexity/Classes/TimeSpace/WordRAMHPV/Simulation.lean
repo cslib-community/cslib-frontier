@@ -16,7 +16,6 @@ public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMHP
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMHPV.Potential
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FrameRecursion
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredLoop
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Foundations.Data.Nat.Log2
@@ -3143,9 +3142,8 @@ private lemma tryC2_inner_calls {B : Basis} {r : ℕ} {p : Program B r} {w : ℕ
     let hOnFail := tryC2_inner_onFail hjLt hPref
       (fun c' av' aux' mw' hj1 hav' hauv' hauw' haul' hmww' hpref' hc'1 hc'2 hbf' =>
         tryC2_inner_calls hw hEval hOra hlmem hL2 hRT htAw hB6 hBT hσv hσw hσl hBM
-          (by simpa only [Nat.mul_add] using hPot) hi6
-          hOuterNext rem (j + 1) av' aux' mw' (by omega) hj1 hav' hauv' hauw' haul' hmww'
-          hpref' c' hc'1 hc'2 hbf') hOuterNext
+          (by simpa only [Nat.mul_add] using hPot) hi6 hOuterNext rem (j + 1) av' aux' mw'
+          (by omega) hj1 hav' hauv' hauw' haul' hmww' hpref' c' hc'1 hc'2 hbf') hOuterNext
     obtain ⟨res, hrc, hreq⟩ := stepMidSplit_calls (f := f) (c0 := (f, some r1)) (Bleft := i + 2)
       (onFail := tryC2Next)
       (onOk := fun g σM1 mw' =>
@@ -3167,10 +3165,8 @@ private lemma tryC2_inner_calls {B : Basis} {r : ℕ} {p : Program B r} {w : ℕ
             (g := tryC2Frame L R targetA budget σL i j f'.auxVal f'.auxCPU f'.mw)
             hk hL hR hT hB hS hI hJ hAB hCode hQ rfl rfl rfl))
           (by
-            have hsm' := hsm
-            simp only [f, tryC2Frame] at hsm'
-            simp only [tryC2Item, hsm', Option.elim_none]
-            rfl))
+            simp only [f, tryC2Frame] at hsm
+            simp [tryC2Item, hsm, Option.elim_none, EvalRet.fail]))
       (fun f' σM1 mw' hk hL hR hT hB hS hI hJ hAB hCode hQ hav' _ _ _ _
           hmv hmw hml hmww' hsm_eq c' hc'1 hc'2 hbf' =>
         tryC2_inner_midOk_calls hw hEval hlmem hjLt hRT htAw hBT hσv hσw hσl hmv hmw hml hmww'
