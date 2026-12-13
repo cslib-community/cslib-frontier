@@ -211,16 +211,22 @@ theorem gAbsorbAdversary_bind {AQ AR : Type} (f : Q → R) (C : Finset (Fin n))
   exact Machine.link_simulate_left big small id (onRight (B := B) _ f)
     (onRight (B := B) _ f) (id_map _).symm hstep (Z κ z)
 
+private theorem rename_comp {P α : Type} (L : ι → Type) (f : Q → R) (g : P → Q)
+    (p : ProbOracleComp (L ⊕ₒ (fun x => B (f (g x)))) α) :
+    rename (B := B) L f (rename (B := fun x => B (f x)) L g p) =
+      rename (B := B) L (f ∘ g) p := by
+  simp only [rename, ProbOracleComp.simulate_simulate]
+  congr 1
+  funext q
+  cases q <;> simp [onRight]
+
 /-- Nesting two environment views stamps requests with the composed map. -/
 theorem bindEnv_comp {P AQ AR : Type} (f : Q → R) (g : P → Q)
     (Z : GlobalEnvironment n In Out AQ AR (fun p => B (f (g p)))) :
     bindEnv (B := B) f (bindEnv (B := fun x => B (f x)) g Z) =
       bindEnv (B := B) (f ∘ g) Z := by
   funext κ z
-  simp only [bindEnv, rename, ProbOracleComp.simulate_simulate]
-  congr 1
-  funext q
-  cases q <;> simp [onRight]
+  exact rename_comp (B := B) _ f g (Z κ z)
 
 private theorem rename_isBounded {α : Type} (f : Q → R)
     (p : ProbOracleComp (L ⊕ₒ (fun q => B (f q))) α)
@@ -307,12 +313,10 @@ theorem bindAdv_comp {AQ AR : Type} {I J K : Type} {D : K → Type} (f : J → K
     bindAdv (B := D) f (bindAdv (B := fun j => D (f j)) g A) =
       bindAdv (B := D) (f ∘ g) A := by
   funext κ C
-  simp only [bindAdv, StateT.run, rename, ProbOracleComp.simulate_simulate]
+  simp only [bindAdv, StateT.run]
   congr 1
   funext q s
-  congr 1
-  funext i
-  cases i <;> simp [onRight]
+  exact rename_comp (B := D) _ f g (((A κ C).handle q).run s)
 
 /-- Two consecutive hybrid bindings act by the composite request map. -/
 theorem bindOuter_comp {I J K : Type} {D : K → Type} (f : J → K) (g : I → J)
@@ -320,12 +324,10 @@ theorem bindOuter_comp {I J K : Type} {D : K → Type} (f : J → K) (g : I → 
     bindOuter (B := D) f (bindOuter (B := fun j => D (f j)) g ρ) =
       bindOuter (B := D) (f ∘ g) ρ := by
   funext κ C
-  simp only [bindOuter, StateT.run, rename, ProbOracleComp.simulate_simulate]
+  simp only [bindOuter, StateT.run]
   congr 1
   funext q s
-  congr 1
-  funext i
-  cases i <;> simp [onRight]
+  exact rename_comp (B := D) _ f g (((ρ κ C).handle q).run s)
 
 /-- A dummy adversary only relays network calls, so any global binding has the same effect. -/
 theorem bindAdv_dummy (f : Q → R) :
