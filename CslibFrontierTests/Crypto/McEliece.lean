@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.McEliece.FiniteOW
 public import CslibFrontier.Crypto.Protocols.McEliece.WordEquivalence
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 
 /-!
 # McEliece and Niederreiter Algebraic Core and OW-CPA Security Tests
@@ -246,7 +245,6 @@ def hamming7Code : FiniteCode 4 3 7 where
   decode := hamming7Decode
   synDecode := hamming7SynDecode
   orth := G7_mul_H7_transpose
-  rankG := rank_eq_of_right_inv G7 R7 (by decide)
   rankH := rank_eq_of_right_inv H7 Q7 (by decide)
   dim_add := rfl
   hdec := hamming7Decode_spec
@@ -345,7 +343,6 @@ def hamming7WordParams : WordCodeParams where
   decodeWord := hamming7DecodeWord
   synDecodeWord := hamming7SynDecodeWord
   dim_poly := ComputableInPolyTime.const 4
-  codim_poly := ComputableInPolyTime.const 3
   blockLen_poly := ComputableInPolyTime.const 7
   weight_poly := ComputableInPolyTime.const 1
   genMatWord_poly := ComputableInPolyTime.const (matToBits G7)

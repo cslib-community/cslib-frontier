@@ -12,26 +12,16 @@ public import CslibFrontier.Computability.Probabilistic.Sampling.FisherYates
 public import CslibFrontier.Computability.Probabilistic.Sampling.SubsetUnranking
 public import CslibFrontier.Crypto.Protocols.McEliece.GF2LinAlg
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Adaptive
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.Retry
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Foundations.Data.BitString.Support
-import CslibFrontier.Languages.Probabilistic.Retry
-import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.NonsingularMatrix
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 
 /-!
 # Strict-PPT Samplers for `GL_k(𝔽₂)`, `Sₙ`, and Weight-`t` Error Words
@@ -49,14 +39,11 @@ weight-`t` error words of length `n`.
 * `Cslib.Crypto.Protocols.McEliece.permFromList`: decoder from `List ℕ` to `Equiv.Perm (Fin n)`.
 * `Cslib.Crypto.Protocols.McEliece.samplePermList`: strict-PPT permutation-list sampler via
   iterating `fyBatch` for `fuel` batches.
-* `Cslib.Crypto.Protocols.McEliece.vecOfSupport`,
-  `Cslib.Crypto.Protocols.McEliece.uniformWeightVecPMF`: support indicator in `Fin n → ZMod 2` and
-  uniform distribution over Hamming-weight-`t` vectors.
+* `Cslib.Crypto.Protocols.McEliece.uniformWeightVecPMF`: uniform distribution over
+  Hamming-weight-`t` vectors in `Fin n → ZMod 2`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.McEliece.isFullRankBits_square_iff_isUnit_det`: equivalence between
-  `isFullRankBits` and matrix invertibility over `ZMod 2`.
 * `Cslib.Crypto.Protocols.McEliece.mem_support_sampleGLBits`,
   `Cslib.Crypto.Protocols.McEliece.closeTo_sampleGLBits_uniform`,
   `Cslib.Crypto.Protocols.McEliece.isPPTOn_sampleGLBits`: support, `(3 / 4) ^ fuel` TV-distance
@@ -81,7 +68,7 @@ open scoped ENNReal NNReal BigOperators
 
 section GLBits
 
-theorem isFullRankBits_square_iff_isUnit_det (k : ℕ) (Mbits : List Bool) :
+private theorem isFullRankBits_square_iff_isUnit_det (k : ℕ) (Mbits : List Bool) :
     isFullRankBits k k Mbits = true ↔ IsUnit (matFromBits k k Mbits).det := by
   rw [isFullRankBits_eq_true_iff]
   set A := matFromBits k k Mbits
@@ -228,67 +215,62 @@ private theorem totalConditionedSome_sampleGLOpt (k : ℕ) :
     (totalConditionedSome (sampleGLOpt k)).map
         (fun o => matFromBits k k (o.elim (permMatBits k (List.range k)) id)) =
       (PMF.uniformOfFintype (GL (Fin k) (ZMod 2))).map Units.val := by
-  have hmap_opt := map_sampleGLOpt_eq k
-  have hgood : ∃ o ∈ ({o : Option (List Bool) | o.isSome = true} : Set _),
+  let s : Set (Option (Matrix (Fin k) (Fin k) (ZMod 2))) := {o | o.isSome = true}
+  let g : Matrix (Fin k) (Fin k) (ZMod 2) → Option (Matrix (Fin k) (Fin k) (ZMod 2)) :=
+    fun A => if A.det = 1 then some A else none
+  have h1 : some (1 : Matrix (Fin k) (Fin k) (ZMod 2)) ∈
+      ((ProbComp.eval (sampleGLOpt k)).map (Option.map (matFromBits k k))).support :=
+    (map_sampleGLOpt_eq k) ▸ (PMF.mem_support_map_iff ..).mpr
+      ⟨1, Probability.PMF.mem_support_uniformOfFintype _, by simp⟩
+  have hset1 : ({o : Option (List Bool) | o.isSome = true} : Set _) =
+      Option.map (matFromBits k k) ⁻¹' s := Set.ext fun o => by cases o <;> simp [s]
+  have hset2 : g ⁻¹' s = {A | A.det = 1} :=
+    Set.ext fun A => by by_cases h : A.det = 1 <;> simp [s, g, h]
+  have hgood' : ∃ o ∈ Option.map (matFromBits k k) ⁻¹' s,
       o ∈ (ProbComp.eval (sampleGLOpt k)).support := by
-    have hmem : some (1 : Matrix (Fin k) (Fin k) (ZMod 2)) ∈
-        ((ProbComp.eval (sampleGLOpt k)).map (Option.map (matFromBits k k))).support :=
-      hmap_opt ▸ (PMF.mem_support_map_iff ..).mpr
-        ⟨1, Probability.PMF.mem_support_uniformOfFintype _, by simp⟩
-    obtain ⟨o, ho, heq⟩ := (PMF.mem_support_map_iff ..).mp hmem
-    exact ⟨o, by cases o <;> simp at heq ⊢, ho⟩
-  have hden : (ProbComp.eval (sampleGLOpt k)).toOuterMeasure {o | o.isSome = true} =
-      (Fintype.card (GL (Fin k) (ZMod 2)) : ℝ≥0∞) *
+    obtain ⟨o₀, ho₀, h1o⟩ := (PMF.mem_support_map_iff ..).mp h1
+    exact ⟨o₀, by cases o₀ <;> simp [s] at h1o ⊢, ho₀⟩
+  have hfb : matFromBits k k (permMatBits k (List.range k)) = 1 := by
+    rw [← permOfEquiv_one k, matFromBits_permMatBits]; simp
+  have hfn : (fun o => matFromBits k k (o.elim (permMatBits k (List.range k)) id)) =
+      (fun o => o.elim 1 id) ∘ Option.map (matFromBits k k) := funext fun o => by
+    cases o <;> simp [hfb]
+  rw [totalConditionedSome_of_exists _ (hset1.symm ▸ hgood'), conditionedSome, hfn, ← PMF.map_comp,
+    show (ProbComp.eval (sampleGLOpt k)).filter {o | o.isSome = true} (hset1.symm ▸ hgood') =
+      (ProbComp.eval (sampleGLOpt k)).filter (Option.map (matFromBits k k) ⁻¹' s) hgood' from by
+      ext o; simp [PMF.filter_apply, hset1],
+    ← Probability.PMF.filter_map _ (Option.map (matFromBits k k)) s ⟨some 1, by simp [s], h1⟩
+      hgood']
+  simp only [map_sampleGLOpt_eq k]
+  rw [Probability.PMF.filter_map _ g s (h' := ⟨1, by simp [s, g],
+    Probability.PMF.mem_support_uniformOfFintype _⟩)]
+  have hden : (PMF.uniformOfFintype (Matrix (Fin k) (Fin k) (ZMod 2))).toOuterMeasure
+      {A | A.det = 1} = (Fintype.card (GL (Fin k) (ZMod 2)) : ℝ≥0∞) *
         (Fintype.card (Matrix (Fin k) (Fin k) (ZMod 2)) : ℝ≥0∞)⁻¹ := by
-    have himg : Finset.univ.image (Units.val : GL (Fin k) (ZMod 2) → _) =
-        ({x : Matrix (Fin k) (Fin k) (ZMod 2) | x ∈ ({A | A.det = 1} : Set _)} : Finset _) := by
-      ext A
-      simp only [Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_filter, Set.mem_ofPred_eq,
-        ← isUnit_iff_eq_one, ← Matrix.isUnit_iff_isUnit_det]
-      rfl
-    have hpre1 : Option.map (matFromBits k k) ⁻¹' {o | o.isSome = true} =
-        {o | o.isSome = true} := Set.ext fun o => by cases o <;> simp
-    have hpre2 : (fun A : Matrix (Fin k) (Fin k) (ZMod 2) =>
-        if A.det = 1 then some A else none) ⁻¹' {o | o.isSome = true} =
-        {A | A.det = 1} := Set.ext fun A => by by_cases h : A.det = 1 <;> simp [h]
-    rw [← hpre1, ← PMF.toOuterMeasure_map_apply, hmap_opt, PMF.toOuterMeasure_map_apply, hpre2,
-      PMF.toOuterMeasure_uniformOfFintype, ← himg,
-      Finset.card_image_of_injective _ (fun _ _ h => Units.ext h), Finset.card_univ]
-  rw [totalConditionedSome_of_exists _ hgood, conditionedSome]
+    rw [PMF.toOuterMeasure_uniformOfFintype, ← Finset.card_univ (α := GL (Fin k) (ZMod 2)),
+      ← Finset.card_image_of_injective Finset.univ
+        (fun (_ _ : GL (Fin k) (ZMod 2)) h => Units.ext h),
+      show Finset.univ.image (Units.val : GL (Fin k) (ZMod 2) → _) =
+          ({x | x ∈ ({A | A.det = 1} : Set _)} : Finset _) from Finset.ext fun A => by
+        simp only [Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_filter,
+          Set.mem_ofPred_eq, ← isUnit_iff_eq_one, ← Matrix.isUnit_iff_isUnit_det]; rfl]
   ext A
-  have hnum : (((ProbComp.eval (sampleGLOpt k)).filter {o | o.isSome = true} hgood).map
-        (fun o => matFromBits k k (o.elim (permMatBits k (List.range k)) id))) A =
-      ((ProbComp.eval (sampleGLOpt k)).map (Option.map (matFromBits k k))) (some A) /
-        (ProbComp.eval (sampleGLOpt k)).toOuterMeasure {o | o.isSome = true} := by
-    rw [PMF.map_apply, PMF.map_apply]
-    simp_rw [PMF.filter_apply, ← PMF.toOuterMeasure_apply, div_eq_mul_inv, ← ite_zero_mul,
-      ENNReal.tsum_mul_right]
-    refine congrArg (· * _) (tsum_congr fun o => ?_)
-    cases o <;> simp
-  rw [hnum, hmap_opt, hden, PMF.map_apply, PMF.map_apply]
+  rw [PMF.map_comp, PMF.map_apply, PMF.map_apply, tsum_eq_single A fun B hBA => by
+    by_cases hB : B.det = 1 <;> simp [g, hB, Ne.symm hBA, PMF.filter_apply, hset2]]
   by_cases hA : A.det = 1
   · let g₀ : GL (Fin k) (ZMod 2) :=
       ((Matrix.isUnit_iff_isUnit_det A).mpr (isUnit_iff_eq_one.mpr hA)).unit
-    have hg₀ : g₀.val = A := rfl
-    rw [tsum_eq_single A (fun B hBA => by by_cases hB : B.det = 1 <;> simp [hB, Ne.symm hBA]),
-      tsum_eq_single g₀ (fun g hg => by
-        simp [show A ≠ g.val from fun h => hg (Units.ext (by rw [hg₀, ← h]))])]
-    simp only [hA, hg₀, ↓reduceIte, PMF.uniformOfFintype_apply]
-    rw [ENNReal.div_eq_inv_mul,
-      ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
-        (Or.inr (ENNReal.inv_ne_zero.mpr (ENNReal.natCast_ne_top _))),
-      inv_inv, mul_right_comm, mul_assoc,
-      ENNReal.inv_mul_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero) (ENNReal.natCast_ne_top _),
-      mul_one]
-  · rw [tsum_eq_zero_iff.mpr fun B => by
-        by_cases hB : B.det = 1
-        · simp [hB, show A ≠ B from fun h => hA (h ▸ hB)]
-        · simp [hB],
-      tsum_eq_zero_iff.mpr fun g => by
-        have hne : A ≠ g.val := fun h =>
-          hA (isUnit_iff_eq_one.mp (h ▸ (Matrix.isUnit_iff_isUnit_det g.val).mp g.isUnit))
-        simp [hne],
-      ENNReal.zero_div]
+    rw [tsum_eq_single g₀ fun u hu => by simp [show A ≠ u.val from fun h => hu (Units.ext h.symm)]]
+    simp only [show g₀.val = A from rfl, ↓reduceIte, PMF.uniformOfFintype_apply,
+      PMF.filter_apply, hset2, ← PMF.toOuterMeasure_apply, hden, Function.comp_apply, g, hA,
+      Option.elim_some, id_eq, Set.indicator_of_mem (show A ∈ ({A | A.det = 1} : Set _) from hA)]
+    rw [ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
+        (Or.inr (ENNReal.inv_ne_zero.mpr (ENNReal.natCast_ne_top _))), inv_inv, mul_left_comm,
+      ENNReal.inv_mul_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
+        (ENNReal.natCast_ne_top _), mul_one]
+  · have hne (u : GL (Fin k) (ZMod 2)) : A ≠ u.val := fun h =>
+      hA (isUnit_iff_eq_one.mp (h ▸ (Matrix.isUnit_iff_isUnit_det u.val).mp u.isUnit))
+    simp [PMF.filter_apply, hset2, hA, hne]
 
 /-- **Exponential closeness of `sampleGLBits` to uniform `GL_k(𝔽₂)`:** for every `k` and `fuel`,
 `sampleGLBits k fuel` is within statistical distance `(3 / 4) ^ fuel` of `GL (Fin k) (ZMod 2)`. -/
@@ -642,17 +624,17 @@ end PermBits
 section WeightBits
 
 /-- Convert a subset `S : Finset (Fin n)` to its indicator vector in `Fin n → ZMod 2`. -/
-def vecOfSupport (n : ℕ) (S : Finset (Fin n)) : Fin n → ZMod 2 :=
+private def vecOfSupport (n : ℕ) (S : Finset (Fin n)) : Fin n → ZMod 2 :=
   fun i => if i ∈ S then 1 else 0
 
-@[simp] theorem hammingNorm_vecOfSupport {n : ℕ} (S : Finset (Fin n)) :
+private theorem hammingNorm_vecOfSupport {n : ℕ} (S : Finset (Fin n)) :
     hammingNorm (vecOfSupport n S) = S.card := by
   simp only [hammingNorm, vecOfSupport, ne_eq, ite_eq_right_iff, one_ne_zero, imp_false,
     Decidable.not_not]
   rw [Finset.card_filter]
   simp
 
-theorem vecOfSupport_supportOfList (n : ℕ) (w : List Bool) :
+private theorem vecOfSupport_supportOfList (n : ℕ) (w : List Bool) :
     vecOfSupport n (Cslib.BitString.supportOfList n w) = vecFromBits n w := by
   ext i
   simp only [vecOfSupport, Cslib.BitString.mem_supportOfList, vecFromBits]
@@ -679,7 +661,7 @@ theorem hammingNorm_eq_of_mem_uniformWeightVecPMF {n t : ℕ} (ht : t ≤ n) {e 
     (he : e ∈ (uniformWeightVecPMF n t ht).support) : hammingNorm e = t := by
   rw [uniformWeightVecPMF, PMF.mem_support_map_iff] at he
   obtain ⟨S, _, rfl⟩ := he
-  simpa using S.property
+  simpa [hammingNorm_vecOfSupport] using S.property
 
 /-- **Statistical distance bound for `sampleSubsetProgram`:** mapped to `Fin n → ZMod 2`,
 `sampleSubsetProgram n t width` is within `ENNReal.ofReal ((n.choose t : ℝ) / 2 ^ width)` of

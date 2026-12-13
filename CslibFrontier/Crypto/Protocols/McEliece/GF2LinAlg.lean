@@ -15,16 +15,8 @@ public import Mathlib.Data.Matrix.Mul
 public import Mathlib.LinearAlgebra.Matrix.Permutation
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ZModLinAlg
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Foundations.Data.BitString.List
-import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Foundations.Data.Code.ParityCheck
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
-import Mathlib.LinearAlgebra.Matrix.ToLin
 
 /-!
 # Polynomial-Time Word-Level Linear Algebra over `𝔽₂`
@@ -47,7 +39,7 @@ vectors `[col_j(A) | e_j]`, this module computes in polynomial time:
 * `Cslib.Crypto.Protocols.McEliece.matFromBits`, `Cslib.Crypto.Protocols.McEliece.matToBits`,
   `Cslib.Crypto.Protocols.McEliece.vecFromBits`, `Cslib.Crypto.Protocols.McEliece.vecToBits`:
   conversions between row-major `List Bool` words and matrices/vectors over `ZMod 2`.
-* `Cslib.Crypto.Protocols.McEliece.vecXorBits`, `Cslib.Crypto.Protocols.McEliece.transposeBits`,
+* `Cslib.Crypto.Protocols.McEliece.vecXorBits`,
   `Cslib.Crypto.Protocols.McEliece.vecMatBits`,
   `Cslib.Crypto.Protocols.McEliece.permMatBits`: polynomial-time word-level vector, matrix, and
   permutation operations (binary matrix multiplication reuses `Cslib.Matrix.mulBinary _ _ _ 1`).
@@ -105,7 +97,7 @@ open _root_.Matrix BitString Turing.MultiTapeTM Cslib.Complexity.ZModLinAlg
     (vecToBits v).length = n := by
   simp [vecToBits]
 
-theorem matFromBits_apply (r c : ℕ) (w : List Bool) (i : Fin r) (j : Fin c) :
+private theorem matFromBits_apply (r c : ℕ) (w : List Bool) (i : Fin r) (j : Fin c) :
     matFromBits r c w i j = bitEquiv.symm (w.getD (i.val * c + j.val) false) := by
   rw [matFromBits, Cslib.Matrix.ofBinary_apply, Cslib.Matrix.binaryEntry]
   have h1 : listRow 1 (i.val * c + j.val) w = [w.getD (i.val * c + j.val) false] := by
@@ -189,14 +181,15 @@ theorem wordHash_eq {r c : ℕ} {Mbits vbits : List Bool} (hv : vbits.length = c
   simp only [dotProduct, map_sum, map_mul]
 
 /-- Transpose an `r × c` row-major matrix word into a `c × r` row-major word. -/
-@[expose] def transposeBits (r c : ℕ) (Mbits : List Bool) : List Bool :=
+private def transposeBits (r c : ℕ) (Mbits : List Bool) : List Bool :=
   (List.range c).flatMap fun j => (List.range r).map fun i => Mbits.getD (i * c + j) false
 
-@[simp] theorem length_transposeBits (r c : ℕ) (Mbits : List Bool) :
+@[simp] private theorem length_transposeBits (r c : ℕ) (Mbits : List Bool) :
     (transposeBits r c Mbits).length = c * r := by
   simp [transposeBits, List.length_flatMap, List.map_const', List.sum_replicate]
 
-theorem getD_transposeBits {r c : ℕ} (Mbits : List Bool) {j i : ℕ} (hj : j < c) (hi : i < r) :
+private theorem getD_transposeBits {r c : ℕ} (Mbits : List Bool) {j i : ℕ} (hj : j < c)
+    (hi : i < r) :
     (transposeBits r c Mbits).getD (j * r + i) false = Mbits.getD (i * c + j) false := by
   have hrow : listRow r j (transposeBits r c Mbits) =
       (List.range r).map fun i => Mbits.getD (i * c + j) false := by
@@ -209,14 +202,14 @@ theorem getD_transposeBits {r c : ℕ} (Mbits : List Bool) {j i : ℕ} (hj : j <
     List.getElem_map, List.getElem_range] at hget
   exact hget.symm
 
-theorem matFromBits_transposeBits (r c : ℕ) (Mbits : List Bool) :
+private theorem matFromBits_transposeBits (r c : ℕ) (Mbits : List Bool) :
     matFromBits c r (transposeBits r c Mbits) = (matFromBits r c Mbits).transpose := by
   ext j i
   rw [Matrix.transpose_apply, matFromBits_apply, matFromBits_apply,
     getD_transposeBits Mbits j.isLt i.isLt]
 
 /-- Row-vector matrix product `m ᵥ* G` on words. -/
-@[expose] def vecMatBits (r c : ℕ) (Gbits mbits : List Bool) : List Bool :=
+def vecMatBits (r c : ℕ) (Gbits mbits : List Bool) : List Bool :=
   Cslib.BitString.LinearHash.wordHash c (transposeBits r c Gbits) mbits
 
 @[simp] theorem length_vecMatBits (r c : ℕ) (Gbits mbits : List Bool) :
@@ -664,23 +657,6 @@ private theorem split_colAug_basis_counts {r c : ℕ} {Mbits : List Bool}
   change Bp.length = r ∧ Bk.length = c - r
   omega
 
-theorem length_dualMatrixBits {r c : ℕ} {Mbits : List Bool}
-    (hrank : (matFromBits r c Mbits).rank = r) :
-    (dualMatrixBits r c Mbits).length = (c - r) * c := by
-  have hcounts := (split_colAug_basis_counts hrank).2
-  have hB := isPivotBasis_colAugBasis r c Mbits
-  unfold dualMatrixBits
-  rw [List.length_flatMap]
-  have hmap : (((colAugBasis r c Mbits).filter (fun pr => decide (r ≤ pr.index))).map
-      (fun pr => (zmodVecToBits (pr.row.drop r)).length)) = List.replicate (c - r) c := by
-    apply List.ext_getElem (by simp [hcounts])
-    intro i hi _
-    simp only [List.length_map] at hi
-    have hmem := (List.mem_filter.mp (List.getElem_mem hi)).1
-    have hlen := (hB.1 _ hmem).2.1
-    simp [hlen]
-  rw [hmap, List.sum_replicate, smul_eq_mul]
-
 private theorem dualMatrixBits_row {r c : ℕ} {Mbits : List Bool}
     (hrank : (matFromBits r c Mbits).rank = r) (i : Fin (c - r)) :
     (fun j => matFromBits (c - r) c (dualMatrixBits r c Mbits) i j) =
@@ -919,8 +895,7 @@ theorem computableInPolyTime_vecXorBits {u v : α → List Bool}
   (bitsZipWith Bool.xor).comp (hu.prod hv)
 
 /-- Transposing a matrix word is polynomial time. -/
-@[fun_prop]
-theorem computableInPolyTime_transposeBits {r c : α → ℕ} {Mbits : α → List Bool}
+private theorem computableInPolyTime_transposeBits {r c : α → ℕ} {Mbits : α → List Bool}
     (hr : ComputableInPolyTime r input encUnary)
     (hc : ComputableInPolyTime c input encUnary)
     (hM : ComputableInPolyTime Mbits input encBits) :
@@ -944,9 +919,9 @@ theorem computableInPolyTime_vecMatBits {r c : α → ℕ} {Gbits mbits : α →
     (hc : ComputableInPolyTime c input encUnary)
     (hG : ComputableInPolyTime Gbits input encBits)
     (hm : ComputableInPolyTime mbits input encBits) :
-    ComputableInPolyTime (fun a => vecMatBits (r a) (c a) (Gbits a) (mbits a)) input encBits := by
-  unfold vecMatBits
-  fun_prop
+    ComputableInPolyTime (fun a => vecMatBits (r a) (c a) (Gbits a) (mbits a)) input encBits :=
+  Cslib.BitString.LinearHash.computableInPolyTime_wordHash hc
+    (computableInPolyTime_transposeBits hr hc hG) hm
 
 /-- Row-major matrix bit encoding of a permutation list is polynomial time. -/
 @[fun_prop]
