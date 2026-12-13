@@ -24,6 +24,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PPT
@@ -32,8 +33,8 @@ import CslibFrontier.Tactic.PPT
 # Word-level warrant-based Schnorr proxy signatures in the random-oracle model
 
 This module gives the word-level algorithms, polynomial-time and strict-PPT certificates,
-completeness, cross-proxy hijacking rejection, word extraction helpers, shared random-oracle
-games, and rogue-original-signer attack refutation for the two-Schnorr Kim–Park–Won (ICICS 1997)
+completeness, original-signer word extractor, shared random-oracle games, and
+rogue-original-signer attack refutation for the two-Schnorr Kim–Park–Won (ICICS 1997)
 warrant-based proxy signature scheme (`Cslib.Crypto.Protocols.ProxySignature`).
 
 ## Security scope and KPW97 / BPW03 nuances
@@ -51,7 +52,7 @@ warrant-based proxy signature scheme (`Cslib.Crypto.Protocols.ProxySignature`).
 * **Fresh-`(w, m)` outsider reuse of delegated warrants (out of scope)**: when both `O` and `P`
   are honest and delegations remain confidential (`ProxySign(w, m)` oracle only), preventing
   outsider forgeries on fresh messages under an *already delegated* `(w, K)` requires a `ProxySign`
-  simulator and `skP` extraction (`proxyExtractSignerSk`), left out of scope here.
+  simulator and `skP` extraction, left out of scope here.
 * **Lack of proxy protection against a dishonest original signer (`not_proxyProtected_kpw97`)**:
   because `proxyPubKey Hw pkO pkP w K = K + Hw w pkP K • pkO + pkP` leaves `+ pkP` unweighted, an
   original signer knowing `skO` (without `skP`) wins the proxy-protection game with probability `1`
@@ -81,10 +82,6 @@ warrant-based proxy signature scheme (`Cslib.Crypto.Protocols.ProxySignature`).
 
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.proxyVerifyWord_honest`,
   `eval_proxyVerifyROM_honest_eq_one`: honest completeness of word delegation and proxy signing.
-* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.proxyVerifyDelegationWord_hijack_eq_false`,
-  `proxyVerifyWord_hijack_eq_false`: word-level cross-proxy hijacking rejection.
-* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.proxyExtractOriginalSk_smul_eq`,
-  `proxyExtractSignerSk_smul_eq`: word-level two-fork extraction bridges.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.exists_closeTo_wordProxyWarrantEufCmaGame`:
   reduction of native forgers to call-bounded typed-game forgers with sampling slack.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.succProbability_originalSignerCancellation_eq_one`,
@@ -247,12 +244,6 @@ variable (F : DecodablePrimeOrderGroupFamily)
     (del : Delegation (F.Carrier d) (List Bool) (F.order d)) : WordDelegation :=
   ⟨del.warrant, F.encode d del.commitK, F.toPrimeOrderGroupFamily.encScalar d del.respSigma⟩
 
-/-- Encode a typed `Protocols.ProxySignature.ProxySig` as a `WordProxySig`. -/
-@[expose] def encodeProxySig (d : F.Desc) (sig : ProxySig (F.Carrier d) (List Bool) (F.order d)) :
-    WordProxySig :=
-  ⟨sig.warrant, F.encode d sig.commitK, F.encode d sig.sigR,
-    F.toPrimeOrderGroupFamily.encScalar d sig.sigS⟩
-
 /-- Derived proxy public key word `commitK + (ofBits hwOut) • pkO + pkP`. -/
 @[expose] def proxyPubKeyWord (input : F.Desc × List Bool × List Bool × List Bool × List Bool) :
     List Bool :=
@@ -267,14 +258,11 @@ variable (F : DecodablePrimeOrderGroupFamily)
       F.encode d (K + (ofBits hwOut : ZMod (F.order d)) • uO + uP) := by
   simp only [proxyPubKeyWord, F.smul_encode, F.add_encode]
 
-/-- Encoding of `(d, pkO, pkP, commitK, hwOut)` for `proxyPubKeyWord`. -/
-abbrev encProxyPubKeyWordInput :
-    (F.Desc × List Bool × List Bool × List Bool × List Bool) ↪ List Bool :=
-  encProd F.encDesc (encProd encBits (encProd encBits (encProd encBits encBits)))
-
 /-- `proxyPubKeyWord` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_proxyPubKeyWord :
-    ComputableInPolyTime F.proxyPubKeyWord (F.encProxyPubKeyWordInput) encBits := by
+    ComputableInPolyTime F.proxyPubKeyWord
+      (encProd F.encDesc (encProd encBits (encProd encBits (encProd encBits encBits))))
+      encBits := by
   fun_prop [proxyPubKeyWord]
 
 /-- Deterministic word delegation from commitment coins `kBits` and challenge word `hwOut`. -/
@@ -293,15 +281,12 @@ abbrev encProxyPubKeyWordInput :
         ⟨warrant, k • F.generator d, k + (ofBits hwOut : ZMod (F.order d)) * xO⟩ := by
   simp [proxyDelegateCoins, encodeDelegation]
 
-/-- Encoding of `(d, skO, warrant, kBits, hwOut)` for `proxyDelegateCoins`. -/
-abbrev encProxyDelegateCoinsInput :
-    (F.Desc × List Bool × List Bool × List Bool × List Bool) ↪ List Bool :=
-  encProd F.encDesc (encProd encBits (encProd encBits (encProd encBits encBits)))
-
 /-- `proxyDelegateCoins` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_proxyDelegateCoins :
-    ComputableInPolyTime F.proxyDelegateCoins F.encProxyDelegateCoinsInput encWordDelegation := by
-  let E := F.encProxyDelegateCoinsInput
+    ComputableInPolyTime F.proxyDelegateCoins
+      (encProd F.encDesc (encProd encBits (encProd encBits (encProd encBits encBits))))
+      encWordDelegation := by
+  let E := encProd F.encDesc (encProd encBits (encProd encBits (encProd encBits encBits)))
   have hc : ComputableInPolyTime
       (fun p : F.Desc × List Bool × List Bool × List Bool × List Bool =>
         F.toPrimeOrderGroupFamily.schnorrCommitBits (p.1, p.2.2.2.1)) E encBits :=
@@ -497,76 +482,6 @@ theorem proxyVerifyWord_honest (d : F.Desc) (xO xP k r : ZMod (F.order d))
         deriveProxySk]
     rw [hs, add_smul, mul_smul, add_smul, add_smul, mul_smul]
 
-/-- Word-level delegation challenge separation: a delegation valid against challenge `hwP` fails
-`proxyVerifyDelegationWord` for any challenge `hwE` distinct from `hwP` modulo `q` when `uO ≠ 0`. -/
-theorem proxyVerifyDelegationWord_hijack_eq_false (d : F.Desc) {uO : F.Carrier d} (huO : uO ≠ 0)
-    (del : WordDelegation) (hwP hwE : List Bool)
-    (hdel : F.proxyVerifyDelegationWord (d, F.encode d uO, del, hwP) = true)
-    (hdiff : (ofBits hwE : ZMod (F.order d)) ≠ ofBits hwP) :
-    F.proxyVerifyDelegationWord (d, F.encode d uO, del, hwE) = false := by
-  by_contra hbad
-  rw [Bool.not_eq_false] at hbad
-  obtain ⟨K₁, hK₁, h₁⟩ := (F.proxyVerifyDelegationWord_encode d uO del hwP).mp hdel
-  obtain ⟨K₂, hK₂, h₂⟩ := (F.proxyVerifyDelegationWord_encode d uO del hwE).mp hbad
-  have hK : K₁ = K₂ := F.encode_injective d (hK₁.symm.trans hK₂)
-  subst hK
-  have hsub : ((ofBits hwE : ZMod (F.order d)) - ofBits hwP) • uO = 0 := by
-    rw [sub_smul, sub_eq_zero]
-    exact add_left_cancel (h₂.symm.trans h₁)
-  rcases smul_eq_zero.mp hsub with hc | hu
-  · exact hdiff (sub_eq_zero.mp hc)
-  · exact huO hu
-
-/-- Word-level cross-proxy hijacking rejection for signatures: naively signing `del` (valid against
-`hwP`) under `skE` (`pkE = xE • g`) fails `proxyVerifyWord` under `(uO, xE • g)` whenever `hwE`
-differs from `hwP` modulo `q`, `uO ≠ 0`, and `hmOut` is nonzero modulo `q`. -/
-theorem proxyVerifyWord_hijack_eq_false (d : F.Desc) {uO : F.Carrier d} (huO : uO ≠ 0)
-    (xE r : ZMod (F.order d)) (del : WordDelegation) (hwP hwE hmOut : List Bool)
-    (hdel : F.proxyVerifyDelegationWord (d, F.encode d uO, del, hwP) = true)
-    (hdiff : (ofBits hwE : ZMod (F.order d)) ≠ ofBits hwP)
-    (hm : (ofBits hmOut : ZMod (F.order d)) ≠ 0) :
-    let skProxyE := F.proxyDeriveSkWord (d, F.toPrimeOrderGroupFamily.encScalar d xE, del)
-    let sigE := F.proxySignCoins
-      (d, skProxyE, del, F.toPrimeOrderGroupFamily.encScalar d r, hmOut)
-    F.proxyVerifyWord (d, F.encode d uO, F.encode d (xE • F.generator d), sigE, hwE, hmOut) =
-      false := by
-  by_contra hbad
-  rw [Bool.not_eq_false] at hbad
-  obtain ⟨K₁, hK₁, h₁⟩ := (F.proxyVerifyDelegationWord_encode d uO del hwP).mp hdel
-  obtain ⟨K₂, R₂, hK₂, hR₂, h₂⟩ :=
-    (F.proxyVerifyWord_encode d uO (xE • F.generator d) _ hwE hmOut).mp hbad
-  have hK : K₁ = K₂ := F.encode_injective d (hK₁.symm.trans hK₂)
-  have hR : r • F.generator d = R₂ := F.encode_injective d (by simpa [proxySignCoins] using hR₂)
-  subst hK hR
-  have hresp : (ofBits (F.proxyDeriveSkWord (d, F.toPrimeOrderGroupFamily.encScalar d xE, del)) :
-      ZMod (F.order d)) = (ofBits del.respSigma : ZMod (F.order d)) + xE := by
-    simp [proxyDeriveSkWord, PrimeOrderGroupFamily.encScalar]
-  have hs : (ofBits (F.proxySignCoins (d, F.proxyDeriveSkWord
-      (d, F.toPrimeOrderGroupFamily.encScalar d xE, del), del,
-      F.toPrimeOrderGroupFamily.encScalar d r, hmOut)).sigS : ZMod (F.order d)) =
-      r + (ofBits hmOut : ZMod (F.order d)) * ((ofBits del.respSigma : ZMod (F.order d)) + xE) := by
-    simp only [proxySignCoins, PrimeOrderGroupFamily.schnorrRespondBits,
-      PrimeOrderGroupFamily.encScalar, Function.Embedding.coeFn_mk, encNat_apply,
-      ofBits_bits, ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul, ZMod.natCast_zmod_val]
-    have hresp' : (ofBits (F.proxyDeriveSkWord (d, xE.val.bits, del)) : ZMod (F.order d)) =
-        (ofBits del.respSigma : ZMod (F.order d)) + xE := hresp
-    rw [hresp']
-  rw [hs, add_smul, mul_smul] at h₂
-  have hsmul : (ofBits hmOut : ZMod (F.order d)) •
-      (((ofBits del.respSigma : ZMod (F.order d)) + xE) • F.generator d) =
-      (ofBits hmOut : ZMod (F.order d)) •
-        (K₁ + (ofBits hwE : ZMod (F.order d)) • uO + xE • F.generator d) :=
-    add_left_cancel h₂
-  have hcancel := congrArg (fun x => (ofBits hmOut : ZMod (F.order d))⁻¹ • x) hsmul
-  simp only [inv_smul_smul₀ hm, add_smul, h₁] at hcancel
-  have hsub : ((ofBits hwP : ZMod (F.order d)) - ofBits hwE) • uO = 0 := by
-    rw [sub_smul, sub_eq_zero]
-    have hadd := add_right_cancel (b := xE • F.generator d) hcancel
-    exact add_left_cancel hadd
-  rcases smul_eq_zero.mp hsub with hc | hu
-  · exact hdiff (sub_eq_zero.mp hc).symm
-  · exact huO hu
-
 /-- Word extractor for original signer secret `skO` from two delegations or two proxy secrets
 sharing `(K, uP)` at distinct `Hw` challenges `(c₁, c₂)`. -/
 @[expose] def proxyExtractOriginalSk (d : F.Desc) (c₁ s₁ c₂ s₂ : List Bool) : List Bool :=
@@ -588,101 +503,13 @@ sharing `(K, uP)` at distinct `Hw` challenges `(c₁, c₂)`. -/
     (ComputableInPolyTime.bitsToNat.comp hc₂) (ComputableInPolyTime.bitsToNat.comp hs₂)
   exact (ComputableInPolyTime.natBits.comp hex).of_enc_eq fun _ => rfl
 
-/-- Two accepting `proxyVerifyDelegationWord` delegations with the same `commitK` and distinct
-`Hw` challenges extract `skO` satisfying `skO • g = uO`. -/
-theorem proxyExtractOriginalSk_smul_eq (d : F.Desc) {uO : F.Carrier d}
-    {del₁ del₂ : WordDelegation} {c₁ c₂ : List Bool}
-    (hc : (ofBits c₁ : ZMod (F.order d)) ≠ ofBits c₂)
-    (hk : del₁.commitK = del₂.commitK)
-    (h₁ : F.proxyVerifyDelegationWord (d, F.encode d uO, del₁, c₁) = true)
-    (h₂ : F.proxyVerifyDelegationWord (d, F.encode d uO, del₂, c₂) = true) :
-    (ofBits (F.proxyExtractOriginalSk d c₁ del₁.respSigma c₂ del₂.respSigma) :
-        ZMod (F.order d)) • F.generator d = uO := by
-  obtain ⟨K₁, hK₁, heq₁⟩ := (F.proxyVerifyDelegationWord_encode d uO del₁ c₁).mp h₁
-  obtain ⟨K₂, hK₂, heq₂⟩ := (F.proxyVerifyDelegationWord_encode d uO del₂ c₂).mp h₂
-  have hK : K₁ = K₂ := F.encode_injective d (hK₁.symm.trans (hk.trans hK₂))
-  subst hK
-  simp only [proxyExtractOriginalSk, ofBits_bits, PrimeOrderGroupFamily.extractNat_cast hc]
-  have hdiff : ((ofBits c₁ : ZMod (F.order d)) - ofBits c₂)⁻¹ *
-      ((ofBits del₁.respSigma : ZMod (F.order d)) - ofBits del₂.respSigma) =
-      Protocols.ProxySignature.extractOriginalSk
-        (G := F.Carrier d) (W := List Bool) (q := F.order d)
-        (ofBits c₁) (ofBits c₂)
-        ⟨del₁.warrant, K₁, ofBits del₁.respSigma⟩
-        ⟨del₂.warrant, K₁, ofBits del₂.respSigma⟩ := rfl
-  rw [hdiff]
-  exact Protocols.ProxySignature.extractOriginalSk_smul_eq_pkO (g := F.generator d) (pkO := uO)
-    hc rfl
-    (by simp [Protocols.ProxySignature.verifyDelegationWith, SigmaProtocol.schnorr,
-      SigmaProtocol.linear, heq₁])
-    (by simp [Protocols.ProxySignature.verifyDelegationWith, SigmaProtocol.schnorr,
-      SigmaProtocol.linear, heq₂])
-
-/-- Word extractor for proxy signer key `skP` from two accepting `WordProxySig`s sharing
-`(warrant, commitK, sigR)` with distinct `Hm` challenges and a valid delegation `del` matching
-`(sig₁.warrant, sig₁.commitK)` (`extractProxySignerSk`). -/
-@[expose] def proxyExtractSignerSk (d : F.Desc) (del : WordDelegation)
-    (e₁ s₁ e₂ s₂ : List Bool) : List Bool :=
-  let skProxy := PrimeOrderGroupFamily.extractNat (F.order d) (ofBits e₁) (ofBits s₁)
-    (ofBits e₂) (ofBits s₂)
-  ((skProxy + (F.order d - ofBits del.respSigma % F.order d)) % F.order d).bits
-
-/-- Extracting from two accepting `WordProxySig`s sharing `(warrant, commitK, sigR)` at
-distinct `Hm` challenges together with a valid delegation `del` recovers `uP`. -/
-theorem proxyExtractSignerSk_smul_eq (d : F.Desc) {uO uP : F.Carrier d}
-    {del : WordDelegation} {hwOut : List Bool}
-    (hdel : F.proxyVerifyDelegationWord (d, F.encode d uO, del, hwOut) = true)
-    {e₁ e₂ : List Bool} {sig₁ sig₂ : WordProxySig}
-    (he : (ofBits e₁ : ZMod (F.order d)) ≠ ofBits e₂)
-    (hdw : sig₁.warrant = del.warrant) (hdk : sig₁.commitK = del.commitK)
-    (hw : sig₁.warrant = sig₂.warrant) (hk : sig₁.commitK = sig₂.commitK)
-    (hr : sig₁.sigR = sig₂.sigR)
-    (h₁ : F.proxyVerifyWord (d, F.encode d uO, F.encode d uP, sig₁, hwOut, e₁) = true)
-    (h₂ : F.proxyVerifyWord (d, F.encode d uO, F.encode d uP, sig₂, hwOut, e₂) = true) :
-    (ofBits (F.proxyExtractSignerSk d del e₁ sig₁.sigS e₂ sig₂.sigS) :
-        ZMod (F.order d)) • F.generator d = uP := by
-  obtain ⟨Kd, hKd, hd_eq⟩ := (F.proxyVerifyDelegationWord_encode d uO del hwOut).mp hdel
-  obtain ⟨K₁, R₁, hK₁, hR₁, hp₁⟩ := (F.proxyVerifyWord_encode d uO uP sig₁ hwOut e₁).mp h₁
-  obtain ⟨K₂, R₂, hK₂, hR₂, hp₂⟩ := (F.proxyVerifyWord_encode d uO uP sig₂ hwOut e₂).mp h₂
-  have hKd1 : Kd = K₁ := F.encode_injective d (hKd.symm.trans (hdk.symm.trans hK₁))
-  have hK12 : K₁ = K₂ := F.encode_injective d (hK₁.symm.trans (hk.trans hK₂))
-  have hR12 : R₁ = R₂ := F.encode_injective d (hR₁.symm.trans (hr.trans hR₂))
-  subst hKd1 hK12 hR12
-  have hneg : (((F.order d - ofBits del.respSigma % F.order d : ℕ) : ZMod (F.order d))) =
-      -(ofBits del.respSigma : ZMod (F.order d)) := by
-    rw [Nat.cast_sub (Nat.mod_lt _ (F.prime_order d).pos).le, ZMod.natCast_self, zero_sub,
-      ZMod.natCast_mod]
-  simp only [proxyExtractSignerSk, ofBits_bits, ZMod.natCast_mod, Nat.cast_add,
-    PrimeOrderGroupFamily.extractNat_cast he, hneg, ← sub_eq_add_neg]
-  have hext := Protocols.ProxySignature.extractProxySignerSk_smul_eq_pkP
-    (g := F.generator d) (Hw := fun _ _ _ => (ofBits hwOut : ZMod (F.order d)))
-    (pkO := uO) (pkP := uP)
-    (del := ⟨del.warrant, Kd, ofBits del.respSigma⟩)
-    (sig₁ := ⟨sig₁.warrant, Kd, R₁, ofBits sig₁.sigS⟩)
-    (sig₂ := ⟨sig₂.warrant, Kd, R₁, ofBits sig₂.sigS⟩)
-    (by simp [Protocols.ProxySignature.verifyDelegation,
-      Protocols.ProxySignature.verifyDelegationWith, SigmaProtocol.schnorr,
-      SigmaProtocol.linear, hd_eq])
-    he hdw rfl hw rfl rfl
-    (by
-      simp only [verifyProxySigWith, SigmaProtocol.schnorr, SigmaProtocol.linear, proxyPubKey,
-        LinearMap.toSpanSingleton_apply, id, decide_eq_true_eq]
-      rw [hp₁]
-      simp [smul_add, add_assoc])
-    (by
-      simp only [verifyProxySigWith, SigmaProtocol.schnorr, SigmaProtocol.linear, proxyPubKey,
-        LinearMap.toSpanSingleton_apply, id, decide_eq_true_eq]
-      rw [hp₂]
-      simp [smul_add, add_assoc])
-  simpa [extractProxySignerSk, extractProxySk, linearExtract] using hext
-
 /-! ### Sampled native ROM oracle programs -/
 
-/-- Native sampled warrant delegation oracle program (`WordOracleComp Unit WordDelegation`):
+/-- Native sampled warrant delegation oracle program (`FunctionOracleComp Unit (List Bool)`):
 samples `k ← sampleExp n d`, queries `proxyHwPoint (warrant, pkP, K)` for `Hw`, and computes
 `respSigma`. -/
 @[expose] noncomputable def proxyDelegateROM (n : ℕ) (d : F.Desc) (m : ℕ)
-    (skO pkP warrant : List Bool) : WordOracleComp Unit (List Bool) := do
+    (skO pkP warrant : List Bool) : FunctionOracleComp Unit (List Bool) := do
   let k ← ProbOracleComp.sample (F.sampleExp n d)
   let kBits := (k % F.order d).bits
   let commitK := F.toPrimeOrderGroupFamily.schnorrCommitBits (d, kBits)
@@ -697,11 +524,11 @@ theorem isOraclePPTOn_proxyDelegateROM :
         F.proxyDelegateROM p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2) := by
   ppt [DecodablePrimeOrderGroupFamily.proxyDelegateROM]
 
-/-- Native sampled proxy signing oracle program (`WordOracleComp Unit (List Bool)`): samples
+/-- Native sampled proxy signing oracle program (`FunctionOracleComp Unit (List Bool)`): samples
 `r ← sampleExp n d`, queries `proxyHmPoint` for `Hm`, and returns `encWordProxySig`. -/
 @[expose] noncomputable def proxySignROM (n : ℕ) (d : F.Desc) (m : ℕ)
     (skProxy : List Bool) (del : WordDelegation) (msg : List Bool) :
-    WordOracleComp Unit (List Bool) := do
+    FunctionOracleComp Unit (List Bool) := do
   let r ← ProbOracleComp.sample (F.sampleExp n d)
   let rBits := (r % F.order d).bits
   let sigR := F.toPrimeOrderGroupFamily.schnorrCommitBits (d, rBits)
@@ -720,7 +547,7 @@ theorem isOraclePPTOn_proxySignROM :
 /-- Native proxy signature verification oracle program: queries `proxyHwPoint` and `proxyHmPoint`
 and invokes `proxyVerifyWord`. -/
 @[expose] noncomputable def proxyVerifyROM (d : F.Desc) (m : ℕ)
-    (pkO pkP msg sigWord : List Bool) : WordOracleComp Unit Bool := do
+    (pkO pkP msg sigWord : List Bool) : FunctionOracleComp Unit Bool := do
   let sig := decodeWordProxySig.decode sigWord
   let hwOut ← List.take m <$>
     ProbOracleComp.query ((), proxyHwPoint (sig.warrant, pkP, sig.commitK))
@@ -728,15 +555,12 @@ and invokes `proxyVerifyWord`. -/
     ProbOracleComp.query ((), proxyHmPoint (sig.warrant, sig.commitK, msg, sig.sigR))
   return F.proxyVerifyWord (d, pkO, pkP, sig, hwOut, hmOut)
 
-/-- Encoding of `(d, m, pkO, pkP, msg, sigWord)` for `proxyVerifyROM`. -/
-abbrev encProxyVerifyROMInput :
-    (F.Desc × ℕ × List Bool × List Bool × List Bool × List Bool) ↪ List Bool :=
-  encProd F.encDesc
-    (encProd encUnary (encProd encBits (encProd encBits (encProd encBits encBits))))
-
 /-- `proxyVerifyROM` is uniformly strict oracle-PPT. -/
 theorem isOraclePPTOn_proxyVerifyROM :
-    IsOraclePPTOn F.encProxyVerifyROMInput encBool
+    IsOraclePPTOn
+      (encProd F.encDesc
+        (encProd encUnary (encProd encBits (encProd encBits (encProd encBits encBits)))))
+      encBool
       (fun p : F.Desc × ℕ × List Bool × List Bool × List Bool × List Bool =>
         F.proxyVerifyROM p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2) := by
   ppt [DecodablePrimeOrderGroupFamily.proxyVerifyROM]
@@ -763,6 +587,17 @@ theorem isOraclePPTOn_proxyVerifyROM :
     (F.proxySignCoins (d, skProxy, del, rBits, hmOut)).sigR =
       F.toPrimeOrderGroupFamily.schnorrCommitBits (d, rBits) := rfl
 
+private theorem oracle_mem_support_lookup {Query : Type} [DecidableEq Query] {m : ℕ} {q : Query}
+    {tr : List (Query × BitString m)} {res : BitString m × List (Query × BitString m)}
+    (h : res ∈ ((oracle (BitString m) q).run tr).support) :
+    @List.lookup _ _ instBEqOfDecidableEq q res.2 = some res.1 ∧
+      ∀ k v, @List.lookup _ _ instBEqOfDecidableEq k tr = some v →
+        @List.lookup _ _ instBEqOfDecidableEq k res.2 = some v := by
+  have h' := @RandomOracle.mem_support_memoize_lookup Query (BitString m)
+    instBEqOfDecidableEq inferInstance (fun _ => PMF.uniformOfFintype (BitString m))
+    q tr res.2 res.1 h
+  exact ⟨h'.1, h'.2.1⟩
+
 /-- Native ROM completeness: for any scalars `xO, xP`, warrant, and message, running
 `proxyDelegateROM`, deriving `skProxy`, running `proxySignROM`, and verifying with `proxyVerifyROM`
 against a shared lazy random oracle accepts with probability `1`. -/
@@ -783,8 +618,7 @@ theorem eval_proxyVerifyROM_honest_eq_one (n : ℕ) (d : F.Desc) (m : ℕ)
   dsimp only
   simp only [proxyDelegateROM, proxySignROM, proxyVerifyROM, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_sample, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-    ProbOracleComp.runWith_pure, PMF.map_comp, PMF.bind_map, PMF.map_bind, PMF.pure_map,
-    PMF.bind_bind, PMF.pure_bind, Function.comp_def, Prod.map_fst, Prod.map_snd, id_eq,
+    ProbOracleComp.runWith_pure, pmf_norm, Function.comp_def, Prod.map_fst, Prod.map_snd, id_eq,
     decodeWordDelegation.decode_enc, decodeWordProxySig.decode_enc,
     proxyDelegateCoins_warrant, proxyDelegateCoins_commitK,
     proxySignCoins_warrant, proxySignCoins_commitK, proxySignCoins_sigR]
@@ -817,9 +651,9 @@ theorem eval_proxyVerifyROM_honest_eq_one (n : ℕ) (d : F.Desc) (m : ℕ)
     PMF.bind_eq_pure_of_forall_mem_support fun x hx =>
       PMF.bind_eq_pure_of_forall_mem_support fun r _ =>
         PMF.bind_eq_pure_of_forall_mem_support fun y hy => ?_
-  have hxw := lookup_of_mem_support_oracle hx
-  have hym := lookup_of_mem_support_oracle hy
-  have hyw := (lookup_mono_of_mem_support_oracle hy).1 _ _ hxw
+  have hxw := (oracle_mem_support_lookup hx).1
+  have hym := (oracle_mem_support_lookup hy).1
+  have hyw := (oracle_mem_support_lookup hy).2 _ _ hxw
   simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
   rw [run_oracle_of_lookup_eq_some hyw, PMF.pure_bind,
     run_oracle_of_lookup_eq_some hym, PMF.pure_bind]
@@ -870,14 +704,14 @@ theorem isPPTOn_proxyWarrantNativeKeyGen :
   exact hout.isPPTOn
 
 /-- Ideal encoded key distribution for the warrant-unforgeability game. -/
-@[expose] noncomputable def proxyWarrantIdealKeyGen (d : F.Desc) :
+private noncomputable def proxyWarrantIdealKeyGen (d : F.Desc) :
     PMF (List Bool × List Bool) := do
   let o ← F.toPrimeOrderGroupFamily.schnorrIdealKeyGen d
   let p ← F.toPrimeOrderGroupFamily.schnorrIdealKeyGen d
   return (encProxyWarrantKeys ⟨o.1, p.1, p.2⟩, encProd encBits encBits (o.2, p.1))
 
 /-- Replacing native key generation by ideal key generation loses at most `2 / 2 ^ n`. -/
-theorem closeTo_proxyWarrantNativeKeyGen (n : ℕ) (d : F.Desc) :
+private theorem closeTo_proxyWarrantNativeKeyGen (n : ℕ) (d : F.Desc) :
     CloseTo (ProbComp.eval (F.proxyWarrantNativeKeyGen n d)) (F.proxyWarrantIdealKeyGen d)
       (2 / 2 ^ n : ℝ≥0) := by
   unfold proxyWarrantNativeKeyGen proxyWarrantIdealKeyGen
@@ -928,7 +762,7 @@ shared tagged random oracle on channel `true`, and outputs `(msg, sigWord)`. It 
 @[expose] noncomputable def wordProxyWarrantEufCmaGame {SK Digest : Type} [Fintype Digest]
     [Nonempty Digest] (digestEncoding : Digest ↪ List Bool)
     (scheme : ROMSignature.Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) Digest)
-    (forger : List Bool → WordOracleComp Bool (List Bool × List Bool)) : Game :=
+    (forger : List Bool → FunctionOracleComp Bool (List Bool × List Bool)) : Game :=
   worldGame scheme (fun pk => routeWordProgram digestEncoding (forger pk))
     (fun verified msig pairs =>
       verified && !(pairs.map Prod.fst).contains (decodeWordProxySig.decode msig.2).warrant)
@@ -958,7 +792,7 @@ wins `wordProxyWarrantEufCmaGame` with negligible probability. -/
     !(delLog.contains (decodeWordProxySig.decode msig.2).warrant)
 
 /-- Equivalence between `typedProxyWarrantEufCmaGame` and `worldGame` with warrant freshness. -/
-theorem typedProxyWarrantEufCmaGame_eq_worldGame {PK SK : Type} {m : ℕ}
+private theorem typedProxyWarrantEufCmaGame_eq_worldGame {PK SK : Type} {m : ℕ}
     (scheme : ROMSignature.Scheme PK SK (List Bool) (List Bool) (List Bool) (BitString m))
     (forger : Forger PK (List Bool) (List Bool) (List Bool) (BitString m)) :
     typedProxyWarrantEufCmaGame scheme forger = (do
@@ -1021,7 +855,7 @@ theorem callBounded_proxyWarrantDecodedForger (d : F.Desc) {m : ℕ}
 
 /-- Ideal representation bridge between `proxyWarrantEncodedROMScheme` and
 `proxyWarrantWordROMScheme`. -/
-theorem eufCmaGame_proxyWarrantEncodedROMScheme_eq (d : F.Desc) (m : ℕ)
+private theorem eufCmaGame_proxyWarrantEncodedROMScheme_eq (d : F.Desc) (m : ℕ)
     (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (BitString m)) :
     typedProxyWarrantEufCmaGame
         (F.proxyWarrantEncodedROMScheme d m (F.proxyWarrantIdealKeyGen d)
@@ -1086,7 +920,7 @@ where
     decodeProxyWarrantKeys.decode_enc k
 
 /-- Native adaptive delegation sampling pays `1 / 2 ^ n` per delegation call, preserving state. -/
-theorem closeTo_runWith_proxyWarrantEncodedROMScheme (d : F.Desc) (n m : ℕ)
+private theorem closeTo_runWith_proxyWarrantEncodedROMScheme (d : F.Desc) (n m : ℕ)
     (keyLaw : PMF (List Bool × List Bool)) (sk : List Bool)
     {α : Type}
     (program : OracleComp (ForgerSpec (List Bool) (List Bool) (List Bool) (BitString m)) α)
@@ -1115,7 +949,7 @@ theorem closeTo_runWith_proxyWarrantEncodedROMScheme (d : F.Desc) (n m : ℕ)
         (PMF.uniformOfFintype (ZMod (F.order d)))) sk (Sum.inr word) st)
 
 /-- Statistical transport from `proxyWarrantNativeROMScheme` to `proxyWarrantWordROMScheme`. -/
-theorem closeTo_eufCmaGame_proxyWarrantNativeROMScheme (d : F.Desc) (n m : ℕ)
+private theorem closeTo_eufCmaGame_proxyWarrantNativeROMScheme (d : F.Desc) (n m : ℕ)
     (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (BitString m))
     {Qs Qro : ℕ} (hA : A.CallBounded Qs Qro) :
     CloseTo
@@ -1158,7 +992,7 @@ theorem exists_closeTo_wordProxyWarrantEufCmaGame
     (description : ℕ → F.Desc)
     (hdescription : PolynomiallyBounded fun n => (F.encDesc (description n)).length)
     (width : ℕ → ℕ)
-    {program : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)}
+    {program : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
     (hprogram : IsOraclePPT (encProd encBits encBits) program) :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
       (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ),
@@ -1210,7 +1044,7 @@ and `P` generates `(pkP, skP)`; an adversary receiving `encProd encBits (encProd
 (pkO, skO, pkP)` (without `skP`) and random-oracle access wins when its output `(msg, sigWord)`
 passes `proxyVerifyROM`. -/
 @[expose] noncomputable def wordProxyProtectionGame (d : F.Desc) (m n : ℕ)
-    (forger : List Bool → WordOracleComp Bool (List Bool × List Bool)) :
+    (forger : List Bool → FunctionOracleComp Bool (List Bool × List Bool)) :
     Game := do
   let o ← ProbComp.eval (F.toPrimeOrderGroupFamily.schnorrSigKeyGen n d)
   let p ← ProbComp.eval (F.toPrimeOrderGroupFamily.schnorrSigKeyGen n d)
@@ -1227,7 +1061,7 @@ Boldyreva, Palacio, and Warinschi, ACM CCS 2003 / J. Cryptology 2012): decodes `
 sets `commitK = 0 - pkP` so `+ pkP` cancels out of `proxyPubKeyWord`, then answers
 `Hw(w, pkP, commitK)` with `skForge = c * skO` and signs with `sigR = 0`, never using `skP`. -/
 @[expose] noncomputable def originalSignerCancellationForger (d : F.Desc) (m : ℕ)
-    (keysWord : List Bool) : WordOracleComp Bool (List Bool × List Bool) := do
+    (keysWord : List Bool) : FunctionOracleComp Bool (List Bool × List Bool) := do
   let (_, skO, pkP) := (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode keysWord
   let zeroPt := F.toPrimeOrderGroupFamily.schnorrCommitBits (d, [])
   let commitK := F.add (d, zeroPt, F.smul (d, F.order d - 1, pkP))
@@ -1243,7 +1077,7 @@ theorem isOraclePPTOn_originalSignerCancellationForger :
       (fun p : F.Desc × ℕ × List Bool =>
         F.originalSignerCancellationForger p.1 p.2.1 p.2.2) := by
   let core : F.Desc × ℕ × List Bool × List Bool →
-      WordOracleComp Bool (List Bool × List Bool) := fun p => do
+      FunctionOracleComp Bool (List Bool × List Bool) := fun p => do
     let zeroPt := F.toPrimeOrderGroupFamily.schnorrCommitBits (p.1, [])
     let commitK := F.add (p.1, zeroPt, F.smul (p.1, F.order p.1 - 1, p.2.2.2))
     let hwOut ← List.take p.2.1 <$>
@@ -1281,7 +1115,8 @@ theorem succProbability_originalSignerCancellation_eq_one (d : F.Desc) (m n : �
       (F.originalSignerCancellationForger d m)) = 1 := by
   suffices h : F.wordProxyProtectionGame d m n
       (F.originalSignerCancellationForger d m) = PMF.pure true by
-    simp [Game.succProbability, h]
+    rw [Game.succProbability, h]
+    simp
   unfold wordProxyProtectionGame
   simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
   refine PMF.bind_eq_pure_of_forall_mem_support fun o ho =>
@@ -1291,19 +1126,18 @@ theorem succProbability_originalSignerCancellation_eq_one (d : F.Desc) (m n : �
   obtain ⟨kP, _, rfl⟩ := by
     simpa [PrimeOrderGroupFamily.schnorrSigKeyGen, ProbComp.eval_bind, ProbComp.eval_pure] using hp
   dsimp only
-  simp only [originalSignerCancellationForger, proxyVerifyROM,
-    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_map,
-    ProbOracleComp.runWith_pure, PMF.map_comp, PMF.bind_map, PMF.bind_bind, PMF.pure_bind,
-    Function.comp_def, Prod.map_fst, Prod.map_snd, id_eq,
+  simp only [originalSignerCancellationForger, proxyVerifyROM, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_query, ProbOracleComp.runWith_map, ProbOracleComp.runWith_pure,
+    pmf_norm, Function.comp_def, Prod.map_fst, Prod.map_snd, id_eq,
     (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode_enc,
     decodeWordProxySig.decode_enc]
   refine PMF.bind_eq_pure_of_forall_mem_support fun cW hcW =>
     PMF.bind_eq_pure_of_forall_mem_support fun eM heM => ?_
   have hcWlu : @List.lookup (List Bool) (BitString m) instBEqOfDecidableEq _ cW.2 = some cW.1 :=
-    lookup_of_mem_support_oracle hcW
+    (oracle_mem_support_lookup hcW).1
   have heMlu : @List.lookup (List Bool) (BitString m) instBEqOfDecidableEq _ eM.2 = some eM.1 :=
-    lookup_of_mem_support_oracle heM
-  have hcWlu' := (lookup_mono_of_mem_support_oracle heM).1 _ _ hcWlu
+    (oracle_mem_support_lookup heM).1
+  have hcWlu' := (oracle_mem_support_lookup heM).2 _ _ hcWlu
   rw [run_oracle_of_lookup_eq_some hcWlu', PMF.pure_bind,
     run_oracle_of_lookup_eq_some heMlu, PMF.pure_bind]
   have hzero : F.toPrimeOrderGroupFamily.schnorrCommitBits (d, []) = F.encode d 0 := by
@@ -1358,7 +1192,7 @@ polynomial time (including any constant group `d`). -/
 theorem not_proxyProtected_kpw97 {description : ℕ → F.Desc}
     (hdesc : ComputableInPolyTime description encUnary F.encDesc)
     {width : ℕ → ℕ} (hwidth : ComputableInPolyTime width encUnary encUnary) :
-    ¬ (∀ forger : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool),
+    ¬ (∀ forger : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool),
         IsOraclePPT (encProd encBits encBits) forger →
         Negligible fun n => Game.succProbability
           (F.wordProxyProtectionGame (description n) (width n) n (forger n))) := by

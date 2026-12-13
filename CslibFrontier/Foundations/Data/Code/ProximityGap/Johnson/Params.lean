@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Bounds
 public import Mathlib.Analysis.Real.Sqrt
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -182,13 +183,11 @@ private theorem johnson_curve_params_gap {n k e m r : ℕ}
     have hsq1 : (1 : ℝ) ≤ Real.sqrt ((n : ℝ) * k) := (Nat.one_le_cast.2 hk).trans hk_sqrt
     have hlt := Nat.ceil_lt_add_one (a := (1 + 1 / (2 * (m : ℝ))) * Real.sqrt ((n : ℝ) * k))
       (by positivity)
-    have hm1 : (1 : ℝ) ≤ m := Nat.one_le_cast.2 hm
-    have hhalf : 1 / (2 * (m : ℝ)) ≤ 1 / 2 := (div_le_iff₀ (by positivity)).2 (by linarith)
+    have hhalf : 1 / (2 * (m : ℝ)) ≤ 1 / 2 := (div_le_iff₀ (by positivity)).2 (by cast_linarith)
     have ht_up : (t₀ : ℝ) ≤ (5 / 2) * Real.sqrt ((n : ℝ) * k) := by
       linarith [mul_le_mul_of_nonneg_right (add_le_add_right hhalf 1) (Real.sqrt_nonneg (n * k))]
-    have hD_le : (D : ℝ) ≤ (m' : ℝ) * t₀ := by exact_mod_cast (show D ≤ m' * t₀ by omega)
     have := mul_le_mul_of_nonneg_left ht_up hm'R.le
-    rw [hsqnk_eq] at this; linarith
+    rw [hsqnk_eq] at this; cast_linarith [show D ≤ m' * t₀ by omega]
   have hDY_upper : (maxYDeg (k - 1) D : ℝ) ≤ 5 * (m' : ℝ) / Real.sqrt ρ := by
     rcases Nat.eq_or_lt_of_le hk with rfl | hk2
     · have hρ1 : (n : ℝ) * Real.sqrt ρ = 1 / Real.sqrt ρ := by
@@ -200,9 +199,9 @@ private theorem johnson_curve_params_gap {n k e m r : ℕ}
       exact div_le_div_of_nonneg_right (by linarith) hsqρ_pos.le
     · have hmulR : ((k - 1 : ℕ) : ℝ) * (maxYDeg (k - 1) D : ℝ) ≤ D := by
         exact_mod_cast mul_maxYDeg_le (k - 1) D
-      have hk2' : (k : ℝ) ≤ 2 * ((k - 1 : ℕ) : ℝ) := by exact_mod_cast (by omega : k ≤ 2 * (k - 1))
       have h1 : (k : ℝ) / 2 * (maxYDeg (k - 1) D : ℝ) ≤ (5 / 2) * m' * n * Real.sqrt ρ :=
-        (mul_le_mul_of_nonneg_right (by linarith) (by positivity)).trans (hmulR.trans hD_upper)
+        (mul_le_mul_of_nonneg_right (by cast_linarith [show k ≤ 2 * (k - 1) by omega])
+          (by positivity)).trans (hmulR.trans hD_upper)
       rw [le_div_iff₀ hsqρ_pos]
       have h2 := mul_le_mul_of_nonneg_right h1 hsqρ_pos.le
       have hsqeq : (5 / 2) * (m' : ℝ) * n * Real.sqrt ρ * Real.sqrt ρ = (5 / 2) * m' * k := by
@@ -220,9 +219,9 @@ private theorem johnson_curve_params_gap {n k e m r : ℕ}
       exact_mod_cast Nat.div_mul_le_self (R_eq * r * maxYDeg (k - 1) D) (C_mon - R_eq)
     have hReq_up : (R_eq : ℝ) ≤ (3 / 4) * (n : ℝ) * (m' : ℝ) ^ 2 := by
       have h2Req := two_mul_cast_mul_div_two_le n m'
-      have hm2 : (2 : ℝ) ≤ m' := by exact_mod_cast (show 2 ≤ m' by omega)
       have hle := mul_le_mul_of_nonneg_left
-        (mul_le_mul_of_nonneg_left (by linarith : (m' : ℝ) + 1 ≤ 3 / 2 * m') hm'R.le) hnR.le
+        (mul_le_mul_of_nonneg_left
+          (by cast_linarith [show 2 ≤ m' by omega] : (m' : ℝ) + 1 ≤ 3 / 2 * m') hm'R.le) hnR.le
       have hring : (n : ℝ) * ((m' : ℝ) * (3 / 2 * m')) = 2 * ((3 / 4) * n * m' ^ 2) := by ring
       linarith
     have hfrac : (r : ℝ) * ((R_eq : ℝ) * (maxYDeg (k - 1) D : ℝ)) / ((C_mon - R_eq : ℕ) : ℝ) ≤

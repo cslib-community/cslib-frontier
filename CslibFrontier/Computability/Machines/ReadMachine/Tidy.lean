@@ -123,11 +123,13 @@ abbrev inLen (encS : σ ↪ List Bool) (p : (σ × ℕ) × Option Bool) : ℕ :=
 
 /-- The space budget of a step. -/
 abbrev spaceB (encS : σ ↪ List Bool) (S : σ → ℕ) (p : (σ × ℕ) × Option Bool) : ℕ :=
-  S p.1.1 + inLen encS p
+  let ((q, _), _) := p
+  S q + inLen encS p
 
 /-- The time budget of a step. -/
 abbrev timeB (encS : σ ↪ List Bool) (T S : σ → ℕ) (p : (σ × ℕ) × Option Bool) : ℕ :=
-  (p.1.2 + 1) * (T p.1.1 + S p.1.1 + inLen encS p + 1) ^ 2
+  let ((q, pos), _) := p
+  (pos + 1) * (T q + S q + inLen encS p + 1) ^ 2
 
 theorem spaceB_le_timeB (p : (σ × ℕ) × Option Bool) : spaceB encS S p ≤ timeB encS T S p := by
   simp only [spaceB, timeB]
@@ -159,46 +161,21 @@ theorem budget_proj :
 
 /-- The time of a comparison with the head position is within the time budget. -/
 theorem lt_bigOLe {u : (σ × ℕ) × Option Bool → ℕ} (h : u ≼ spaceB encS S) :
-    (fun p => (p.1.2 + 1) * (u p + 1) ^ 2) ≼ timeB encS T S := by
+    (fun ((q, pos), a) => (pos + 1) * (u ((q, pos), a) + 1) ^ 2) ≼ timeB encS T S := by
   obtain ⟨c, hc⟩ := h
-  refine ⟨(c + 1) ^ 2, fun p => ?_⟩
-  have h₁ : u p + 1 ≤ (c + 1) * (T p.1.1 + S p.1.1 + inLen encS p + 1) := by
-    have := hc p; simp only [spaceB] at this; nlinarith
-  have h₂ := Nat.pow_le_pow_left h₁ 2
+  refine ⟨(c + 1) ^ 2, fun ((q, pos), a) => ?_⟩
+  have h₁ : u ((q, pos), a) + 1 ≤ (c + 1) * (T q + S q + inLen encS ((q, pos), a) + 1) := by
+    have := hc ((q, pos), a); simp only [spaceB] at this; nlinarith
   simp only [timeB]
-  calc (p.1.2 + 1) * (u p + 1) ^ 2
-      ≤ (p.1.2 + 1) * ((c + 1) * (T p.1.1 + S p.1.1 + inLen encS p + 1)) ^ 2 := by gcongr
-    _ = (c + 1) ^ 2 * ((p.1.2 + 1) * (T p.1.1 + S p.1.1 + inLen encS p + 1) ^ 2) := by ring
+  calc (pos + 1) * (u ((q, pos), a) + 1) ^ 2
+      ≤ (pos + 1) * ((c + 1) * (T q + S q + inLen encS ((q, pos), a) + 1)) ^ 2 := by gcongr
+    _ = (c + 1) ^ 2 * ((pos + 1) * (T q + S q + inLen encS ((q, pos), a) + 1) ^ 2) := by ring
     _ ≤ _ := by nlinarith
 
 /-- A square of something within the space budget is within the time budget. -/
 theorem sq_bigOLe {u : (σ × ℕ) × Option Bool → ℕ} (h : u ≼ spaceB encS S) :
     (fun p => (u p + 1) ^ 2) ≼ timeB encS T S :=
   (BigOLe.of_le fun _ => Nat.le_mul_of_pos_left _ (by omega)).trans (lt_bigOLe h)
-
-/-- The step of the simulating machine, written with its components. -/
-def stepBy (m : ReadMachine σ) (p : (σ × ℕ) × Option Bool) : (σ × ℕ) × SignType × List Bool :=
-  let isN := (m.addr p.1.1).isNone
-  let A₁ := (m.addr p.1.1).getD 0 + 1
-  let e := decide (p.1.2 = A₁)
-  let l := decide (p.1.2 < A₁)
-  let b := (fun q : Bool × Bool × Option Bool => if q.1 then false else if q.2.1 then
-    q.2.2.getD false else false) (isN, e, p.2)
-  let r := m.step p.1.1 b
-  let cond := (fun q : Bool × Bool × Bool × Option Bool × Bool =>
-    q.1 || q.2.1 || (q.2.2.1 && q.2.2.2.1.isNone && !q.2.2.2.2))
-      (isN, e, l, p.2, decide (p.1.2 = 0))
-  if cond then ((r.1, p.1.2), 0, r.2)
-  else if l then ((p.1.1, p.1.2 + 1), 1, [])
-  else ((p.1.1, p.1.2 - 1), -1, [])
-
-theorem stepBy_eq (p : (σ × ℕ) × Option Bool) : stepBy m p = (m.toStepMachine).step p.1 p.2 := by
-  obtain ⟨⟨q, pos⟩, a⟩ := p
-  simp only [stepBy, toStepMachine, stepAt]
-  rcases m.addr q with _ | A
-  · simp
-  · rcases a with _ | a <;> by_cases h₁ : pos = A + 1 <;> by_cases h₂ : pos < A + 1 <;>
-      by_cases h₀ : pos = 0 <;> simp [h₁, h₂, h₀]
 
 /-- The time bound of a state of the simulating machine. -/
 abbrev stateT (encS : σ ↪ List Bool) (T S : σ → ℕ) (q : σ × ℕ) : ℕ :=
@@ -264,12 +241,12 @@ theorem toStepMachine_resourceCertificate (hhalt : ComputableInO m.halt encS enc
       (.add hpair.length_le (.const 1 _))
     -- the bit read and the step of the read machine
     have hb := budget_finite (encD := encBool)
-      (fun q : Bool × Bool × Option Bool => if q.1 then false else if q.2.1
-        then q.2.2.getD false else false) (budget_prod hisN (budget_prod he ha)) hst
+      (fun (isN, e, a) => if isN then false else if e then a.getD false else false)
+      (budget_prod hisN (budget_prod he ha)) hst
     have hr := budget_comp hstep (budget_prod hq hb) hT hS
     have hz := budget_comp_linear natIsZero hpos hst
-    have hc := budget_finite (encD := encBool) (fun q : Bool × Bool × Bool × Option Bool × Bool =>
-      q.1 || q.2.1 || (q.2.2.1 && q.2.2.2.1.isNone && !q.2.2.2.2))
+    have hc := budget_finite (encD := encBool)
+      (fun (isN, e, l, a, isZ) => isN || e || (l && (a.isNone && !isZ)))
       (budget_prod hisN (budget_prod he (budget_prod hl (budget_prod ha hz)))) hst
     -- the three results
     have hres₁ := budget_prod (encB := encProd encS encNat) (budget_prod (fst' hr) hpos)
@@ -285,16 +262,19 @@ theorem toStepMachine_resourceCertificate (hhalt : ComputableInO m.halt encS enc
       (budget_prod (encB := encSign) (budget_const (-1 : SignType) hin hst)
         (budget_const (encB := encBits) ([] : List Bool) hin hst))
     have hall := budget_ite hc hres₁ (budget_ite hl hres₂ hres₃)
-    refine ((hall.of_enc_eq fun p => by rw [← stepBy_eq]; rfl).mono 4 (fun p => ?_)
-      fun p => ?_)
-    · have := inLen_le (encS := encS) p
-      simp only [timeB, stateT]
-      have h : T p.1.1 + S p.1.1 + inLen encS p + 1 ≤
-          T p.1.1 + S p.1.1 + 2 * (encProd encS encNat p.1).length + 4 := by omega
-      have := Nat.mul_le_mul_left (p.1.2 + 1) (Nat.pow_le_pow_left h 2)
+    refine ((hall.of_enc_eq (by
+      rintro ⟨⟨q, pos⟩, a⟩
+      dsimp only [toStepMachine]
+      split_ifs <;> rfl)).mono 4
+      (fun ((q, pos), a) => ?_) fun ((q, pos), a) => ?_)
+    · have := inLen_le (encS := encS) ((q, pos), a)
+      simp only [timeB, stateT] at this ⊢
+      have h : T q + S q + inLen encS ((q, pos), a) + 1 ≤
+          T q + S q + 2 * (encProd encS encNat (q, pos)).length + 4 := by omega
+      have := Nat.mul_le_mul_left (pos + 1) (Nat.pow_le_pow_left h 2)
       omega
-    · have := inLen_le (encS := encS) p
-      simp only [spaceB, stateS]
+    · have := inLen_le (encS := encS) ((q, pos), a)
+      simp only [spaceB, stateS] at this ⊢
       omega
 
 /-- **The simulating step machine has a resource certificate** for some time bound, if the halting

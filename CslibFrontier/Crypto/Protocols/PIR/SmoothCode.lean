@@ -79,21 +79,21 @@ variable (C : (ι → Bool) → P → Γ) (coins : ι → ProbComp R) (Q : ι �
 theorem eval_run_ofDecoder (x : ι → Bool) (i : ι) :
     ProbComp.eval ((ofDecoder C coins Q output).run x i) =
       decodeLaw (nonadaptive (coins i) (Q i) (output i)) (C x) := by
-  rw [Scheme.eval_run, decodeLaw_nonadaptive, ofDecoder, ProbComp.eval_map, PMF.map_comp]
+  rw [IndexedScheme.eval_run, decodeLaw_nonadaptive, ofDecoder, ProbComp.eval_map, PMF.map_comp]
   rfl
 
 /-- The query of the server `k` is the `k`-th position read by the decoder. -/
 theorem eval_serverQuery_ofDecoder (k : Fin q) (i : ι) :
     ProbComp.eval ((ofDecoder C coins Q output).serverQuery k i) =
       (ProbComp.eval (coins i)).map fun r => Q i r k := by
-  rw [Scheme.eval_serverQuery, ofDecoder, ProbComp.eval_map, PMF.map_comp]
+  rw [IndexedScheme.eval_serverQuery, ofDecoder, ProbComp.eval_map, PMF.map_comp]
   rfl
 
 /-- The scheme of a decoder is perfectly correct exactly when the decoder decodes every codeword
 with probability one. -/
 theorem isCorrect_ofDecoder_iff : (ofDecoder C coins Q output).IsCorrect ↔
     ∀ x i, decodeLaw (nonadaptive (coins i) (Q i) (output i)) (C x) = PMF.pure (x i) := by
-  rw [Scheme.isCorrect_iff_eval_run]
+  rw [IndexedScheme.isCorrect_iff_eval_run]
   simp only [eval_run_ofDecoder]
 
 /-- The scheme of a decoder is perfectly private exactly when the law of each position read does
@@ -101,7 +101,7 @@ not depend on the index. -/
 theorem isPrivate_ofDecoder_iff : (ofDecoder C coins Q output).IsPrivate ↔
     ∀ k i i', (ProbComp.eval (coins i)).map (fun r => Q i r k) =
       (ProbComp.eval (coins i')).map fun r => Q i' r k := by
-  rw [Scheme.isPrivate_iff]
+  rw [IndexedScheme.isPrivate_iff]
   simp only [eval_serverQuery_ofDecoder]
 
 /-- **The scheme of a perfectly smooth decoder is private** [Yekhanin, Lemma 6.2][Yekhanin2012]:

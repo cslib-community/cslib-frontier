@@ -25,6 +25,7 @@ import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Forking
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Probability.HockeyStick
@@ -32,11 +33,14 @@ import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Rewinding
 import CslibFrontier.Probability.UniformNat
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Algebra.Order.Chebyshev
 
@@ -301,28 +305,6 @@ private def pairPatchEquiv {H : Type} {q : ℕ} (gW : Fin q) :
         simp [h1, hne]
       · simp [h1]
 
-private theorem map_equiv_uniformOfFintype {α β : Type} [Fintype α] [Fintype β]
-    [Nonempty α] [Nonempty β] (e : α ≃ β) :
-    PMF.map e (PMF.uniformOfFintype α) = PMF.uniformOfFintype β := by
-  ext b
-  rw [PMF.map_apply, tsum_eq_single (e.symm b) fun a ha => by
-    simp [show b ≠ e a from fun heq => ha (by rw [heq, Equiv.symm_apply_apply])]]
-  simp only [Equiv.apply_symm_apply, ↓reduceIte, PMF.uniformOfFintype_apply,
-    Fintype.card_congr e]
-
-private theorem uniformOfFintype_prod {α β : Type} [Fintype α] [Fintype β]
-    [Nonempty α] [Nonempty β] :
-    PMF.uniformOfFintype (α × β) =
-      (PMF.uniformOfFintype α).bind fun a =>
-        (PMF.uniformOfFintype β).bind fun b => PMF.pure (a, b) := by
-  ext ⟨a, b⟩
-  simp only [PMF.uniformOfFintype_apply, PMF.bind_apply, PMF.pure_apply, Fintype.card_prod,
-    Nat.cast_mul, ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.2 Fintype.card_ne_zero))
-      (Or.inr (Nat.cast_ne_zero.2 Fintype.card_ne_zero))]
-  rw [tsum_eq_single a fun a' ha' => by simp [ha'.symm]]
-  rw [tsum_eq_single b fun b' hb' => by simp [hb'.symm]]
-  simp
-
 private theorem uniform_patchAnswers_bind {H : Type} [Fintype H] [Nonempty H] {q : ℕ}
     (gW : Fin q) {β : Type} (f : (Fin q → H) → PMF β) :
     (PMF.uniformOfFintype (Fin q → H)).bind f =
@@ -333,22 +315,17 @@ private theorem uniform_patchAnswers_bind {H : Type} [Fintype H] [Nonempty H] {q
   let e : ((Fin q → H) × H × (Fin q → H)) ≃ ((Fin q → H) × H × (Fin q → H)) :=
     (Equiv.prodCongr (Equiv.refl _) (Equiv.prodCongr (Equiv.refl _) (shiftFinEquiv gW))).trans
       (pairPatchEquiv gW)
-  have hmap := map_equiv_uniformOfFintype e
-  have hfst : PMF.map Prod.fst (PMF.uniformOfFintype ((Fin q → H) × H × (Fin q → H))) =
-      PMF.uniformOfFintype (Fin q → H) := by
-    rw [uniformOfFintype_prod, PMF.map_bind]
-    simp [PMF.map_bind, PMF.bind_const]
   calc (PMF.uniformOfFintype (Fin q → H)).bind f
       = (PMF.map Prod.fst (PMF.map e
           (PMF.uniformOfFintype ((Fin q → H) × H × (Fin q → H))))).bind f := by
-          rw [hmap, hfst]
+          rw [PMF.uniformOfFintype_map_equiv e, PMF.uniformOfFintype_prod_map_fst]
     _ = ((PMF.uniformOfFintype ((Fin q → H) × H × (Fin q → H))).map fun x => (e x).1).bind f := by
           rw [PMF.map_comp]; rfl
     _ = _ := by
-          rw [uniformOfFintype_prod, PMF.bind_map, PMF.bind_bind]
+          rw [← PMF.uniformOfFintype_prod, PMF.bind_map, PMF.bind_bind]
           refine congrArg _ (funext fun pre => ?_)
-          rw [uniformOfFintype_prod]
-          simp only [PMF.bind_bind, PMF.pure_bind]
+          rw [← PMF.uniformOfFintype_prod]
+          simp only [pmf_norm, Function.comp_def]
           refine congrArg _ (funext fun t => congrArg _ (funext fun r => ?_))
           refine congrArg f (funext fun i => ?_)
           simp only [e, Equiv.trans_apply, Equiv.prodCongr_apply, Prod.map_apply,
@@ -400,19 +377,6 @@ private theorem isQueryBounded_patch {H α : Type} (gW : ℕ) (pre : List H) (t 
     · exact (OracleComp.IsCostBounded.liftBind pt _ 0 fun _ => .pure _ 0).mono (by decide)
   exact (hq.run_interpret hhandler 0).mono (by simp)
 
-private theorem runWithAnswers_query_eq {Query H : Type} (default : H) (q : Query) (ans : List H) :
-    OracleComp.runWithAnswers default (OracleComp.query q) ans = (ans.getD 0 default, [q]) := by
-  simp only [OracleComp.query, PFunctor.FreeM.lift, OracleComp.runWithAnswers]
-  cases ans <;> rfl
-
-private theorem runWithAnswers_query_bind {Query H α : Type} (default : H) (q : Query)
-    (cont : H → OracleComp (fun _ : Query => H) α) (ans : List H) :
-    OracleComp.runWithAnswers default (OracleComp.query q >>= cont) ans =
-      ((OracleComp.runWithAnswers default (cont (ans.getD 0 default)) (ans.drop 1)).1,
-        q :: (OracleComp.runWithAnswers default (cont (ans.getD 0 default)) (ans.drop 1)).2) := by
-  rw [OracleComp.runWithAnswers_bind, runWithAnswers_query_eq]
-  simp
-
 private theorem spliceTail_gt {H : Type} {gW idx : ℕ} (hgt : gW < idx) (pre rem : List H)
     (t : H) : spliceTail gW idx pre t rem = rem := by
   unfold spliceTail
@@ -445,10 +409,10 @@ private theorem runWithAnswers_patchHandler {H α : Type} (gW : ℕ) (pre : List
       rw [hst, OracleComp.runWithAnswers_pure, List.length_nil, List.drop_zero]
       have hsp := spliceTail_cons_lt h1 pre hgW t default rem
       rcases ih (pre.getD idx default) (idx + 1) rem with ⟨hval, hqs⟩
-      refine ⟨by simpa only [runWithAnswers_query_bind, hsp, List.getD_cons_zero,
-        List.drop_succ_cons, List.drop_zero] using hval, ?_⟩
-      simp only [runWithAnswers_query_bind, hsp, List.getD_cons_zero, List.drop_succ_cons,
-        List.drop_zero, List.nil_append]
+      refine ⟨by simpa only [OracleComp.runWithAnswers_query_bind, hsp, List.headD_cons,
+        List.tail_cons] using hval, ?_⟩
+      simp only [OracleComp.runWithAnswers_query_bind, hsp, List.headD_cons, List.tail_cons,
+        List.nil_append]
       rw [show gW + 1 - idx = (gW + 1 - (idx + 1)) + 1 by omega, List.drop_succ_cons]
       exact hqs
     · by_cases h2 : idx = gW
@@ -459,25 +423,25 @@ private theorem runWithAnswers_patchHandler {H α : Type} (gW : ℕ) (pre : List
         have hsp : spliceTail idx idx pre t rem = t :: rem := by simp [spliceTail]
         rcases ih t (idx + 1) rem with ⟨hval, hqs⟩
         rw [spliceTail_gt (by omega) pre rem t] at hval hqs
-        refine ⟨by simpa only [runWithAnswers_query_bind, hsp, List.getD_cons_zero,
-          List.drop_succ_cons, List.drop_zero] using hval, ?_⟩
-        simp only [runWithAnswers_query_bind, hsp, List.getD_cons_zero, List.drop_succ_cons,
-          List.drop_zero, Nat.sub_self, List.nil_append] at hqs ⊢
+        refine ⟨by simpa only [OracleComp.runWithAnswers_query_bind, hsp, List.headD_cons,
+          List.tail_cons] using hval, ?_⟩
+        simp only [OracleComp.runWithAnswers_query_bind, hsp, List.headD_cons, List.tail_cons,
+          Nat.sub_self, List.nil_append] at hqs ⊢
         rw [show idx + 1 - idx = 1 by omega, List.drop_succ_cons, List.drop_zero]
         exact hqs
       · have hgt : gW < idx := by omega
         have hst : StateT.run (patchHandler gW pre t default pt) idx =
             (fun c => (c, idx + 1)) <$> OracleComp.query pt := by
           simp [StateT.run, patchHandler, h1, h2]
-        rw [hst, OracleComp.runWithAnswers_map, runWithAnswers_query_eq]
+        rw [hst, OracleComp.runWithAnswers_map_query]
         have hsp := spliceTail_gt hgt pre rem t
-        rcases ih (rem.getD 0 default) (idx + 1) (rem.drop 1) with ⟨hval, hqs⟩
-        rw [spliceTail_gt (by omega) pre (rem.drop 1) t] at hval hqs
-        refine ⟨by simpa only [runWithAnswers_query_bind, hsp, List.length_singleton] using hval,
-          ?_⟩
-        simp only [runWithAnswers_query_bind, hsp, show gW + 1 - idx = 0 by omega,
+        rcases ih (rem.headD default) (idx + 1) rem.tail with ⟨hval, hqs⟩
+        rw [spliceTail_gt (by omega) pre rem.tail t] at hval hqs
+        refine ⟨by simpa only [OracleComp.runWithAnswers_query_bind, hsp, List.length_singleton,
+          ← List.drop_one] using hval, ?_⟩
+        simp only [OracleComp.runWithAnswers_query_bind, hsp, show gW + 1 - idx = 0 by omega,
           show gW + 1 - (idx + 1) = 0 by omega, List.drop_zero, List.length_singleton,
-          List.cons_append, List.nil_append] at hqs ⊢
+          ← List.drop_one, List.cons_append, List.nil_append] at hqs ⊢
         exact congrArg (_ :: ·) hqs
 
 private theorem runWithAnswers_eq_of_take {Query H α : Type} (default : H)
@@ -490,15 +454,16 @@ private theorem runWithAnswers_eq_of_take {Query H α : Type} (default : H)
     intro _ _ _; simp [OracleComp.runWithAnswers_pure]
   | liftBind pt cont n _ ih =>
     intro ans₁ ans₂ htake
-    have h0 : ans₁.getD 0 default = ans₂.getD 0 default := by
+    have h0 : ans₁.headD default = ans₂.headD default := by
       have hget : ans₁[0]? = ans₂[0]? := by
         have h1 : (ans₁.take (n + 1))[0]? = (ans₂.take (n + 1))[0]? := congrArg (·[0]?) htake
         simpa [List.getElem?_take] using h1
-      simp only [List.getD_eq_getElem?_getD, hget]
-    have hdrop : (ans₁.drop 1).take n = (ans₂.drop 1).take n := by
+      simp only [List.headD_eq_head?_getD, List.head?_eq_getElem?, hget]
+    have hdrop : ans₁.tail.take n = ans₂.tail.take n := by
+      rw [← List.drop_one, ← List.drop_one]
       simpa only [List.take_drop, Nat.add_comm] using congrArg (List.drop 1) htake
-    simp only [runWithAnswers_query_bind, h0]
-    exact congrArg (fun r => (r.1, pt :: r.2)) (ih (ans₂.getD 0 default) hdrop)
+    simp only [OracleComp.runWithAnswers_query_bind, h0]
+    exact congrArg (fun r => (r.1, pt :: r.2)) (ih (ans₂.headD default) hdrop)
 
 private theorem patchAnswers_take_eq {H : Type} {q : ℕ} (gW : Fin q) (pre : Fin q → H)
     (t : H) (r : Fin q → H) :
@@ -1803,7 +1768,7 @@ private theorem eval_proxyForkE2_eq {k : ℕ} {Control : Type}
       pre t₁,
     F.eval_proxyForkInnerBranch_eq machine c e keyC keyD n m d uO uP xP coins trs htrs gW
       pre t₂]
-  simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
+  simp only [pmf_norm, Function.comp_def]
   rfl
 
 private theorem forkProgE2Patch_valid_spec (d : F.Desc) {m : ℕ}
@@ -2125,9 +2090,8 @@ private theorem twiceE2_le_eval_proxyForkE2 (d : F.Desc) {m k : ℕ} {Control : 
     have hev := F.eval_proxyForkE2_eq machine c e keyC keyD n m d uO uP xP coins trs htrs gW
     dsimp only at hev
     rw [hev]
-    simp only [Rewinding.twice, first, challenge, answer, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.bind_map, PMF.map_bind, PMF.map_comp,
-      PMF.bind_apply, Probability.PMF.map_apply_true]
+    simp only [Rewinding.twice, first, challenge, answer, pmf_norm, PMF.bind_apply,
+      Probability.PMF.map_apply_true]
     refine Probability.PMF.tsum_mul_mono_support _ fun pre _ => ?_
     refine Probability.PMF.tsum_mul_mono_support _ fun t₁ _ => ?_
     refine Probability.PMF.tsum_mul_mono_support _ fun t₂ _ => ?_
@@ -2146,12 +2110,10 @@ private theorem twiceE2_le_eval_proxyForkE2 (d : F.Desc) {m k : ℕ} {Control : 
           ZMod (F.order d)) = xO :=
         F.extractE2_of_twice d machine c e keyC keyD n hm xO xP coins trs gW
           pre r₁ r₁' r₂ r₂' t₁ t₂ hne h1 h2
-      dsimp only [Function.comp_def]
       simp only [h1, h2, bne_iff_ne.mpr hne, Bool.and_self, PMF.pure_apply, ↓reduceIte,
         decide_eq_true_eq, hext, le_rfl]
     · have hf : (ok pre t₁ (r₁, r₁') && ok pre t₂ (r₂, r₂') && (t₁ != t₂)) = false :=
         Bool.eq_false_iff.mpr hc
-      dsimp only [Function.comp_def]
       rw [hf]
       simp only [PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
   exact ENNReal.toReal_mono (PMF.apply_ne_top _ _) hle
@@ -2248,7 +2210,7 @@ private theorem prob_order2HitAt_avg_le (d : F.Desc) {m k : ℕ} {Control : Type
         (fun r => F.order2HitAt d A (uO, uP, xP) coins trs gW
           (patchAnswers gW pt.1 pt.2 r))) true := by
     rw [PMF.map, uniform_patchAnswers_bind gW]
-    simp only [μ, first, PMF.bind_bind, PMF.bind_map, Function.comp_def]
+    simp only [μ, first, pmf_norm, Function.comp_def]
     rfl
   let frk : (Fin (B + 2) → BitString m) × BitString m → ℝ := fun pt =>
     ((Forking.fork (PMF.pure ()) (OracleComp.forkingAlgorithm (fun _ : Fin m => false)
@@ -2278,9 +2240,7 @@ private theorem prob_order2HitAt_avg_le (d : F.Desc) {m k : ℕ} {Control : Type
       (fun _ : Fin m => false) (B + 2)
       (F.forkProgE2Patch d A (uO, uP, xP) coins trs gW.val (List.ofFn pt.1) pt.2))).map
       Option.isSome) = Rewinding.once first challenge answer ok := by
-    simp only [μ, Rewinding.once, first, challenge, answer, ok, onTapesE2, Forking.fork,
-      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.bind_map,
-      PMF.map_bind, PMF.pure_bind, PMF.pure_map]
+    simp only [μ, Rewinding.once, first, challenge, answer, ok, onTapesE2, Forking.fork, pmf_norm]
     rfl
   have honce :
       ∑ pt, (μ pt).toReal * frk pt = (Rewinding.once first challenge answer ok true).toReal := by
@@ -2405,13 +2365,6 @@ private theorem prob_order2Hit_sum_le (d : F.Desc) {m k : ℕ} {Control : Type}
   linarith [hsum, hconst, hsqrt]
 
 /-! ### Reduction to `discreteLogGame` and asymptotic `ProxyWarrantEUFCMA` security -/
-
-private theorem summable_toReal_mul_bounded {α : Type*} (μ : PMF α) {f : α → ℝ} {B : ℝ}
-    (h0 : ∀ a, 0 ≤ f a) (hB : ∀ a, f a ≤ B) :
-    Summable fun a => (μ a).toReal * f a :=
-  Summable.of_nonneg_of_le (fun a => mul_nonneg ENNReal.toReal_nonneg (h0 a))
-    (fun a => mul_le_mul_of_nonneg_left (hB a) ENNReal.toReal_nonneg)
-    ((Probability.PMF.summable_toReal μ).mul_right B)
 
 private noncomputable def proxySampleLaw (d : F.Desc) (n m B : ℕ) :
     PMF (ZMod (F.order d) × ZMod (F.order d) × List Bool ×
@@ -2552,7 +2505,7 @@ private theorem ideal_proxyForkKeyGame_eq_bind_sampleLaw {k : ℕ} {Control : Ty
   intro m B Q D
   unfold proxyForkKeyGame proxySampleLaw PrimeOrderGroupFamily.schnorrIdealKeyGen
   simp only [BitString.eval_sampleList, eval_replicate_schnorrSimulatedTranscript,
-    ProbComp.eval_sampleDyadicIndex, PMF.bind_bind, PMF.bind_map, Function.comp_def]
+    ProbComp.eval_sampleDyadicIndex, pmf_norm, Function.comp_def]
   refine congrArg _ (funext fun xO => ?_)
   rw [PMF.bind_comm]
   refine congrArg _ (funext fun xP => ?_)
@@ -2648,25 +2601,6 @@ private theorem ideal_fork_pt_le {k : ℕ} {Control : Type}
         2⁻¹ * ((D : ℝ)⁻¹ * ((Q : ℝ) * wE1)) by ring]
   exact hcomb
 
-private theorem ideal_fork_inner_le_one (Q : ℕ) (w1 : ℝ) (w2 : Fin Q → ℝ)
-    (hw1 : w1 ≤ 1) (hw2 : ∀ gW, w2 gW ≤ 1) :
-    let D := Probability.dyadicSize Q
-    (Q : ℝ) / (2 * D : ℝ) * w1 + (1 / (2 * D : ℝ)) * ∑ gW : Fin Q, w2 gW ≤ 1 := by
-  intro D
-  have hDpos : (0 : ℝ) < D := Nat.cast_pos.mpr (Probability.dyadicSize_pos Q)
-  have hQltD : (Q : ℝ) < D := by exact_mod_cast Probability.lt_dyadicSize Q
-  have hsum2 : ∑ gW : Fin Q, w2 gW ≤ Q :=
-    (Finset.sum_le_sum (s := Finset.univ) fun gW _ => hw2 gW).trans_eq (by simp)
-  have ht1 : (Q : ℝ) / (2 * D : ℝ) * w1 ≤ (Q : ℝ) / (2 * D : ℝ) :=
-    mul_le_of_le_one_right (by positivity) hw1
-  have ht2 : 1 / (2 * D : ℝ) * ∑ gW : Fin Q, w2 gW ≤ (Q : ℝ) / (2 * D : ℝ) := by
-    calc 1 / (2 * D : ℝ) * ∑ gW : Fin Q, w2 gW ≤ 1 / (2 * D : ℝ) * Q :=
-          mul_le_mul_of_nonneg_left hsum2 (by positivity)
-      _ = (Q : ℝ) / (2 * D : ℝ) := by ring
-  have hsumQ : (Q : ℝ) / (2 * D : ℝ) + (Q : ℝ) / (2 * D : ℝ) = (Q : ℝ) / D := by ring
-  have hle1 : (Q : ℝ) / D ≤ 1 := (div_le_one hDpos).mpr hQltD.le
-  linarith
-
 private theorem proxySampleLaw_ideal_lower_bounds {k : ℕ} {Control : Type}
     (machine : Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (width : ℕ → ℕ) (n : ℕ) (d : F.Desc) :
@@ -2704,32 +2638,27 @@ private theorem proxySampleLaw_ideal_lower_bounds {k : ℕ} {Control : Type}
       List (List Bool × BitString m × List Bool) → ℝ :=
     fun (xO, xP, tape, trs) => (Q : ℝ) / (2 * D : ℝ) * wE1 (xO, xP, tape, trs) +
       (1 / (2 * D : ℝ)) * ∑ gW : Fin Q, wE2 (xO, xP, tape, trs) gW
-  have hs1 := summable_toReal_mul_bounded (F.proxySampleLaw d n m B) (f := wE1) (B := 1)
-    (fun ⟨_, _, _, _⟩ => ENNReal.toReal_nonneg)
-    fun ⟨_, _, _, _⟩ => Probability.PMF.toReal_apply_le_one _ _
-  have hs2 := summable_toReal_mul_bounded (F.proxySampleLaw d n m B)
-    (f := fun s => ∑ gW : Fin Q, wE2 s gW) (B := (Q : ℝ))
-    (fun ⟨_, _, _, _⟩ => Finset.sum_nonneg fun _ _ => ENNReal.toReal_nonneg)
-    fun ⟨_, _, _, _⟩ => (Finset.sum_le_sum (s := Finset.univ) fun gW _ =>
+  have hs1 := Probability.PMF.summable_toReal_mul_of_abs_le (F.proxySampleLaw d n m B) wE1 (C := 1)
+    fun ⟨_, _, _, _⟩ _ => by
+      rw [abs_of_nonneg ENNReal.toReal_nonneg]; exact Probability.PMF.toReal_apply_le_one _ _
+  have hs2 := Probability.PMF.summable_toReal_mul_of_abs_le (F.proxySampleLaw d n m B)
+    (fun s => ∑ gW : Fin Q, wE2 s gW) (C := Q) fun ⟨_, _, _, _⟩ _ => by
+    rw [abs_of_nonneg (Finset.sum_nonneg fun _ _ => ENNReal.toReal_nonneg)]
+    exact (Finset.sum_le_sum fun gW _ =>
       Probability.PMF.toReal_apply_le_one _ true (α := Bool)).trans_eq (by simp)
+  have hfun : (fun s => (F.proxySampleLaw d n m B s).toReal * inner s) =
+      fun s => ((Q : ℝ) / (2 * D : ℝ)) * ((F.proxySampleLaw d n m B s).toReal * wE1 s) +
+        (1 / (2 * D : ℝ)) * ((F.proxySampleLaw d n m B s).toReal * ∑ gW : Fin Q, wE2 s gW) := by
+    funext s; simp only [inner]; ring
   have hid_le : (∑' s, (F.proxySampleLaw d n m B s).toReal * inner s) ≤ wAdv := by
     dsimp only [wAdv]
     rw [Game.coe_succProbability, F.ideal_proxyForkKeyGame_eq_bind_sampleLaw,
       Probability.PMF.bind_apply_toReal_tsum]
     refine Summable.tsum_le_tsum (fun ⟨xO, xP, tape, trs⟩ => mul_le_mul_of_nonneg_left
         (F.ideal_fork_pt_le machine c e keyC keyD m n Q d xO xP tape trs) ENNReal.toReal_nonneg)
-      (summable_toReal_mul_bounded _ (fun ⟨xO, xP, tape, trs⟩ => add_nonneg
-          (mul_nonneg (by positivity) ENNReal.toReal_nonneg)
-          (mul_nonneg (by positivity) (Finset.sum_nonneg fun _ _ => ENNReal.toReal_nonneg)))
-        fun ⟨xO, xP, tape, trs⟩ => ideal_fork_inner_le_one Q (wE1 (xO, xP, tape, trs))
-          (wE2 (xO, xP, tape, trs)) (Probability.PMF.toReal_apply_le_one _ _)
-          fun _ => Probability.PMF.toReal_apply_le_one _ _)
-      (summable_toReal_mul_bounded _ (fun _ => ENNReal.toReal_nonneg)
-        fun _ => Probability.PMF.toReal_apply_le_one _ _)
-  have hfun : (fun s => (F.proxySampleLaw d n m B s).toReal * inner s) =
-      fun s => ((Q : ℝ) / (2 * D : ℝ)) * ((F.proxySampleLaw d n m B s).toReal * wE1 s) +
-        (1 / (2 * D : ℝ)) * ((F.proxySampleLaw d n m B s).toReal * ∑ gW : Fin Q, wE2 s gW) := by
-    funext s; simp only [inner]; ring
+      (hfun ▸ (hs1.mul_left _).add (hs2.mul_left _))
+      (Probability.PMF.summable_toReal_mul_of_abs_le _ _ (C := 1) fun _ _ => by
+        rw [abs_of_nonneg ENNReal.toReal_nonneg]; exact Probability.PMF.toReal_apply_le_one _ _)
   rw [hfun, (hs1.mul_left _).tsum_add (hs2.mul_left _), tsum_mul_left, tsum_mul_left] at hid_le
   have h10 : 0 ≤ ((Q : ℝ) / (2 * D : ℝ)) * ∑' s, (F.proxySampleLaw d n m B s).toReal * wE1 s :=
     mul_nonneg (by positivity) (tsum_nonneg fun _ => mul_nonneg ENNReal.toReal_nonneg
@@ -2835,9 +2764,11 @@ private theorem tsum_nested_sqrt_e2_le {α : Type*} (μ : PMF α) (Q : ℕ) {m :
   have hinner := tsum_sqrt_le μ (f := fun s => (Q : ℝ) * ∑ gW : Fin Q, wE2 s gW)
     (B := (Q : ℝ) ^ 2) hmid0 hmidB (by positivity)
   have hs_a := (Probability.PMF.summable_toReal μ).mul_right ((Q : ℝ) ^ 3 / 2 ^ m)
-  have hs_b := (summable_toReal_mul_bounded μ (fun _ => Real.sqrt_nonneg _)
-    (fun s => (Real.sqrt_le_sqrt (hmidB s)).trans_eq
-      (Real.sqrt_sq (Nat.cast_nonneg _)))).mul_left ((Q : ℝ) ^ 2)
+  have hs_b := (Probability.PMF.summable_toReal_mul_of_abs_le μ
+    (fun s => √((Q : ℝ) * ∑ gW : Fin Q, wE2 s gW)) (C := Q) fun s _ => by
+      rw [abs_of_nonneg (Real.sqrt_nonneg _)]
+      exact (Real.sqrt_le_sqrt (hmidB s)).trans_eq (Real.sqrt_sq (Nat.cast_nonneg _))).mul_left
+    ((Q : ℝ) ^ 2)
   have hfun1 : (fun s => (μ s).toReal *
       ((Q : ℝ) ^ 3 / 2 ^ m + (Q : ℝ) ^ 2 * √((Q : ℝ) * ∑ gW : Fin Q, wE2 s gW))) =
       fun s => (μ s).toReal * ((Q : ℝ) ^ 3 / 2 ^ m) +
@@ -2851,18 +2782,6 @@ private theorem tsum_nested_sqrt_e2_le {α : Type*} (μ : PMF α) (Q : ℕ) {m :
   refine houter.trans (Real.sqrt_le_sqrt (add_le_add le_rfl (mul_le_mul_of_nonneg_left
     (hinner.trans (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left hW (Nat.cast_nonneg _))))
     (by positivity))))
-
-private theorem tsum_toReal_mul_mono_support {α : Type*} (μ : PMF α) {f g : α → ℝ} {Bf Bg : ℝ}
-    (hf0 : ∀ a, 0 ≤ f a) (hfB : ∀ a, f a ≤ Bf) (hg0 : ∀ a, 0 ≤ g a) (hgB : ∀ a, g a ≤ Bg)
-    (h : ∀ a ∈ μ.support, f a ≤ g a) :
-    ∑' a, (μ a).toReal * f a ≤ ∑' a, (μ a).toReal * g a := by
-  refine (summable_toReal_mul_bounded μ hf0 hfB).tsum_le_tsum (fun a => ?_)
-    (summable_toReal_mul_bounded μ hg0 hgB)
-  by_cases ha : a ∈ μ.support
-  · exact mul_le_mul_of_nonneg_left (h a ha) ENNReal.toReal_nonneg
-  · have hzero : (μ a).toReal = 0 := by
-      rw [PMF.mem_support_iff, not_not] at ha; simp [ha]
-    simp [hzero]
 
 private theorem tsum_wonProb_proxySample_le {k : ℕ} {Control : Type}
     (n : ℕ) (d : F.Desc) (width : ℕ → ℕ) (hm : 2 ^ width n ≤ F.order d)
@@ -2882,60 +2801,52 @@ private theorem tsum_wonProb_proxySample_le {k : ℕ} {Control : Type}
         √((Q : ℝ) ^ 3 / 2 ^ m + (Q : ℝ) ^ 2 * √(6 * (Q : ℝ) ^ 2 * wAdv)) := by
   intro m B Q A wAdv
   let μ := F.proxySampleLaw d n m B
-  let wE1 : ZMod (F.order d) × ZMod (F.order d) × List Bool ×
-      List (List Bool × BitString m × List Bool) → ℝ :=
-    fun (xO, xP, coins, trs) =>
-      ((ProbComp.eval (F.proxyForkE1 machine c e keyC keyD m d n (encProxyWarrantKeys
-        ⟨F.encode d (xO • F.generator d), F.encode d (xP • F.generator d),
-          F.toPrimeOrderGroupFamily.encScalar d xP⟩)
-        coins (trs.map transcriptWords))).map
-        (fun g => decide ((ofBits g : ZMod (F.order d)) = xO)) true).toReal
-  let wE2 : ZMod (F.order d) × ZMod (F.order d) × List Bool ×
-      List (List Bool × BitString m × List Bool) → Fin Q → ℝ :=
-    fun (xO, xP, coins, trs) gW =>
-      ((ProbComp.eval (F.proxyForkE2 machine c e keyC keyD m d n (encProxyWarrantKeys
-        ⟨F.encode d (xO • F.generator d), F.encode d (xP • F.generator d),
-          F.toPrimeOrderGroupFamily.encScalar d xP⟩)
-        coins (trs.map transcriptWords) gW.val)).map
-        (fun g => decide ((ofBits g : ZMod (F.order d)) = xO)) true).toReal
+  let mkK (xO xP : ZMod (F.order d)) := encProxyWarrantKeys
+    ⟨F.encode d (xO • F.generator d), F.encode d (xP • F.generator d),
+      F.toPrimeOrderGroupFamily.encScalar d xP⟩
+  let wE1 (s : ZMod (F.order d) × ZMod (F.order d) × List Bool ×
+      List (List Bool × BitString m × List Bool)) : ℝ :=
+    ((ProbComp.eval (F.proxyForkE1 machine c e keyC keyD m d n (mkK s.1 s.2.1)
+      s.2.2.1 (s.2.2.2.map transcriptWords))).map
+      (fun g => decide ((ofBits g : ZMod (F.order d)) = s.1)) true).toReal
+  let wE2 (s : ZMod (F.order d) × ZMod (F.order d) × List Bool ×
+      List (List Bool × BitString m × List Bool)) (gW : Fin Q) : ℝ :=
+    ((ProbComp.eval (F.proxyForkE2 machine c e keyC keyD m d n (mkK s.1 s.2.1)
+      s.2.2.1 (s.2.2.2.map transcriptWords) gW.val)).map
+      (fun g => decide ((ofBits g : ZMod (F.order d)) = s.1)) true).toReal
   let c0 : ℝ := (Q : ℝ) / 2 ^ m + 2 * (Q : ℝ) ^ 2 / 2 ^ m
-  let boundFn := fun s => c0 + (Q : ℝ) * √(wE1 s) +
-    √((Q : ℝ) ^ 3 / 2 ^ m + (Q : ℝ) ^ 2 * √((Q : ℝ) * ∑ gW : Fin Q, wE2 s gW))
-  have hsum2_le (s) : ∑ gW : Fin Q, wE2 s gW ≤ Q :=
-    (Finset.sum_le_sum (s := Finset.univ) fun gW _ =>
-      Probability.PMF.toReal_apply_le_one _ true (α := Bool)).trans_eq (by simp)
-  have htop_le (s) :
-      √((Q : ℝ) ^ 3 / 2 ^ m + (Q : ℝ) ^ 2 * √((Q : ℝ) * ∑ gW : Fin Q, wE2 s gW)) ≤
-        √(2 * (Q : ℝ) ^ 3) :=
-    Real.sqrt_le_sqrt (proxy_e2_inner_le Q m _ (hsum2_le s))
+  let f2 s := √((Q : ℝ) ^ 3 / 2 ^ m + (Q : ℝ) ^ 2 * √((Q : ℝ) * ∑ gW : Fin Q, wE2 s gW))
+  let boundFn s := c0 + (Q : ℝ) * √(wE1 s) + f2 s
+  have htop_le (s) : f2 s ≤ √(2 * (Q : ℝ) ^ 3) :=
+    Real.sqrt_le_sqrt (proxy_e2_inner_le Q m _
+      ((Finset.sum_le_sum fun gW _ =>
+        Probability.PMF.toReal_apply_le_one _ true (α := Bool)).trans_eq (by simp)))
+  have hs1 := (Probability.PMF.summable_toReal μ).mul_right c0
+  have hs2 := (Probability.PMF.summable_toReal_mul_of_abs_le μ (fun s => √(wE1 s)) (C := 1)
+    fun _ _ => by
+      rw [abs_of_nonneg (Real.sqrt_nonneg _)]
+      exact Real.sqrt_le_one.mpr (Probability.PMF.toReal_apply_le_one _ _)).mul_left (Q : ℝ)
+  have hs3 := Probability.PMF.summable_toReal_mul_of_abs_le μ f2 (C := √(2 * (Q : ℝ) ^ 3))
+    fun s _ => by rw [abs_of_nonneg (Real.sqrt_nonneg _)]; exact htop_le s
+  have hfun : (fun s => (μ s).toReal * boundFn s) = fun s =>
+      (μ s).toReal * c0 + (Q : ℝ) * ((μ s).toReal * √(wE1 s)) + (μ s).toReal * f2 s := by
+    funext s; simp only [boundFn]; ring
   have hpt : _ ≤ ∑' s, (μ s).toReal * boundFn s :=
-    tsum_toReal_mul_mono_support μ (fun _ => ENNReal.toReal_nonneg)
-      (fun _ => Probability.PMF.toReal_apply_le_one _ _) (fun _ => by positivity)
-      (fun s => add_le_add (add_le_add le_rfl (mul_le_of_le_one_right (Nat.cast_nonneg _)
-        (Real.sqrt_le_one.mpr (Probability.PMF.toReal_apply_le_one _ _)))) (htop_le s))
-      (fun s hs => F.wonProb_proxySample_le machine c e keyC keyD n d hm hs)
+    Probability.PMF.tsum_toReal_mul_mono_support μ
+      (Probability.PMF.summable_toReal_mul_of_abs_le μ _ (C := 1) fun _ _ => by
+        rw [abs_of_nonneg ENNReal.toReal_nonneg]; exact Probability.PMF.toReal_apply_le_one _ _)
+      (hfun ▸ (hs1.add hs2).add hs3)
+      fun s hs => F.wonProb_proxySample_le machine c e keyC keyD n d hm hs
   have hlower := F.proxySampleLaw_ideal_lower_bounds machine c e keyC keyD width n d
   have he1_tsum : ∑' s, (μ s).toReal * √(wE1 s) ≤ √(6 * wAdv) :=
     (tsum_sqrt_le μ (f := wE1) (B := 1) (fun _ => ENNReal.toReal_nonneg)
       (fun _ => Probability.PMF.toReal_apply_le_one _ _) (by norm_num)).trans
       (Real.sqrt_le_sqrt hlower.1)
-  have he2_tsum :
-      (∑' s, (μ s).toReal * √((Q : ℝ) ^ 3 / 2 ^ m +
-        (Q : ℝ) ^ 2 * √((Q : ℝ) * ∑ gW : Fin Q, wE2 s gW))) ≤
+  have he2_tsum : ∑' s, (μ s).toReal * f2 s ≤
       √((Q : ℝ) ^ 3 / 2 ^ m + (Q : ℝ) ^ 2 * √(6 * (Q : ℝ) ^ 2 * wAdv)) :=
     (tsum_nested_sqrt_e2_le μ Q wE2 (fun _ _ => ENNReal.toReal_nonneg)
       (fun _ _ => Probability.PMF.toReal_apply_le_one _ _) hlower.2).trans_eq
       (by congr 4; dsimp only [Q, B, wAdv]; push_cast; ring)
-  have hs1 := (Probability.PMF.summable_toReal μ).mul_right c0
-  have hs2 := (summable_toReal_mul_bounded μ (f := fun s => √(wE1 s)) (B := 1)
-    (fun ⟨_, _, _, _⟩ => Real.sqrt_nonneg _)
-    fun ⟨_, _, _, _⟩ => Real.sqrt_le_one.mpr (Probability.PMF.toReal_apply_le_one _ _)).mul_left
-    (Q : ℝ)
-  have hs3 := summable_toReal_mul_bounded μ (fun _ => Real.sqrt_nonneg _) htop_le
-  have hfun : (fun s => (μ s).toReal * boundFn s) = fun s => (μ s).toReal * c0 +
-      (Q : ℝ) * ((μ s).toReal * √(wE1 s)) + (μ s).toReal *
-        √((Q : ℝ) ^ 3 / 2 ^ m + (Q : ℝ) ^ 2 * √((Q : ℝ) * ∑ gW : Fin Q, wE2 s gW)) := by
-    funext s; simp only [boundFn]; ring
   rw [hfun, (hs1.add hs2).tsum_add hs3, hs1.tsum_add hs2, tsum_mul_right,
     Probability.PMF.tsum_toReal, one_mul, tsum_mul_left] at hpt
   have he1_mul := mul_le_mul_of_nonneg_left he1_tsum (Nat.cast_nonneg Q)
@@ -2976,7 +2887,7 @@ private theorem succProbability_typedProxy_ideal_le {k : ℕ} {Control : Type}
           fun r => r.1.won := by
     dsimp only [A]
     simp only [proxySampleLaw, proxyWarrantDecodedForger, savedCoinForger,
-      PMF.bind_bind, PMF.bind_map, Function.comp_def]
+      pmf_norm, Function.comp_def]
     have h2B : B + B = 2 * B := (two_mul B).symm
     rw [h2B]
   rw [hlaw] at hbase
@@ -3008,7 +2919,7 @@ theorem succProbability_wordProxyWarrantEufCmaGame_le
     (description : ℕ → F.Desc)
     (hdescription : PolynomiallyBounded fun n => (F.encDesc (description n)).length)
     (width : ℕ → ℕ)
-    {program : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)}
+    {program : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
     (hprogram : IsOraclePPT (encProd encBits encBits) program) :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
       (machine : Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ),
@@ -3111,8 +3022,7 @@ theorem DiscreteLog.warrantEufCma_proxyNativeROMScheme
         (2 * savedCoinBudget c e keyC keyD n) : ℝ) / F.order (description n) ≤
         savedCoinBudget c e keyC keyD n * (2 * savedCoinBudget c e keyC keyD n) / 2 ^ width n :=
       div_le_div_of_nonneg_left (by positivity) (by positivity) (by exact_mod_cast hwq n)
-    push_cast at hstep ⊢
-    linarith [hstep, hq]
+    cast_linarith [hstep, hq]
   negligible using hbound
 
 end PrimeOrderGroupFamily

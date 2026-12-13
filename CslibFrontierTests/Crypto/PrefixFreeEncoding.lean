@@ -9,6 +9,9 @@ module
 public import CslibFrontier.Crypto.Primitives.BlockCipher.LengthPrependedCBCMAC
 public import CslibFrontier.Crypto.Primitives.PRF.PrefixFreeEncoding
 public import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
+import CslibFrontier.Crypto.Computational.CBCMAC
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.StopBitEncoding
 
 /-!
 # Tests for Deterministic Prefix-Free Encodings
@@ -23,7 +26,7 @@ public section
 
 namespace CslibFrontierTests.Crypto.PrefixFreeEncoding
 
-open Cslib Cslib.Crypto Cslib.Crypto.PRF Cslib.Probability
+open Cslib Cslib.Crypto Cslib.Crypto.PRF Cslib.Probability Turing.MultiTapeTM
 
 private def blk01 : BitString 2 := fun i => decide (i.val = 1)
 private def blk10 : BitString 2 := fun i => decide (i.val = 0)
@@ -34,6 +37,24 @@ example :
     stopBitEncode [blk01, blk10] =
       [Fin.snoc (α := fun _ => Bool) blk01 false, Fin.snoc (α := fun _ => Bool) blk10 true] ∧
     ¬ (stopBitEncode [blk01] <+: stopBitEncode [blk01, blk10]) := by
+  decide
+
+/-- CBC-MAC with `n`-bit cipher blocks can use stop bits on `(n - 1)`-bit payload blocks. -/
+example {F : List Bool → List Bool → List Bool} (hF : PseudorandomFunction F) :
+    PseudorandomFunctionOn (nonemptyBlockWordValid (fun n => n - 1) (fun _ => 2)) id
+      (fun key query => cbcMacFamily F key (stopBitEncodeWord (key.length - 1) query)) := by
+  have hCBC := hF.prefixFreePRF_cbcMac (ComputableInPolyTime.const 2)
+  exact hCBC.precompose_stopBitEncodeWord ComputableInPolyTime.id'
+
+/-- The word client marks complete blocks and rejects empty, incomplete and over-cap payloads.
+The encoded over-cap payload is also rejected by the target domain. -/
+example :
+    let valid := nonemptyBlockWordValid (fun n => n - 1) (fun _ => 2) 3
+    let overCap := [false, true, true, false, false, true]
+    valid [false, true, true, false] = true ∧
+      stopBitEncodeWord 2 [false, true, true, false] = [false, true, false, true, false, true] ∧
+      valid [false, true, true] = false ∧ valid [] = false ∧ valid overCap = false ∧
+      nonemptyBlockWordValid id (fun _ => 2) 3 (stopBitEncodeWord 2 overCap) = false := by
   decide
 
 /-- Counterexample: `stopBitEncode` on unrestricted `List (BitString n)` fails
@@ -122,5 +143,29 @@ example : freshBatchBlock (n := 1) [[fun _ => false], [fun _ => true]] = none :=
 /-- info: 'Cslib.Crypto.PRF.isPrefixFreeEncoding_stopBitEncode' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in
 #print axioms isPrefixFreeEncoding_stopBitEncode
+
+private def acceptsSingleBit (_ : ℕ) (q : List Bool) : Bool := decide (q = [false])
+
+/-- The forwarding guard accepts every request. The identity encoding needs to be prefix-free
+only on the singleton valid domain. In particular the guard also forwards the empty word. -/
+example {F : List Bool → List Bool → List Bool}
+    (hF : PrefixFreePseudorandomFunctionOn acceptsSingleBit id F) :
+    PseudorandomFunctionOn acceptsSingleBit id F := by
+  refine hF.precompose_prefixFreeEncoding_of_guard (guard := fun _ _ => true)
+    (encode := fun _ => id) (ComputableInPolyTime.const true)
+    (ComputableInPolyTime.snd encUnary encBits) (fun _ _ _ => rfl) (fun _ _ _ => rfl) ?_
+  intro n
+  refine IsPrefixFreeEncoding.iff_forall_prefix.mpr ⟨?_, ?_⟩
+  · intro q
+    have h : q.val = [false] := of_decide_eq_true q.property
+    simp [h]
+  · intro q r _
+    exact Subtype.ext ((of_decide_eq_true q.property : q.val = [false]).trans
+      (of_decide_eq_true r.property : r.val = [false]).symm)
+
+/-- The identity encoding fails prefix-freeness on the forwarding domain. -/
+example :
+    ¬ IsPrefixFreeEncoding (fun q : {_q : List Bool // true = true} => q.val) :=
+  fun h => h.ne_nil ⟨[], rfl⟩ rfl
 
 end CslibFrontierTests.Crypto.PrefixFreeEncoding

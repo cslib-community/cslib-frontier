@@ -35,6 +35,7 @@ Divide-and-conquer multiplication of coefficient lists uses these splits.
 ## Main results
 
 * `Polynomial.eval_ofCoeffList`: evaluation is Horner's rule.
+* `Polynomial.evalCoeffList_headD_add_tail`: peeling the constant term from `evalCoeffList`.
 * `Polynomial.natDegree_ofCoeffList_le`: the degree is at most the length of the list less one.
 * `Polynomial.ofCoeffList_coeffsBelow`: low coefficients determine a polynomial of small degree.
 * `Polynomial.ofCoeffList_append`: concatenation is a shifted sum.
@@ -58,6 +59,13 @@ def evalCoeffList (z : R) (l : List R) : R := l.foldr (fun a acc => a + z * acc)
 /-- Horner's step: `a :: l` evaluates to `a + z * evalCoeffList z l`. -/
 @[simp] theorem evalCoeffList_cons (z a : R) (l : List R) :
     evalCoeffList z (a :: l) = a + z * evalCoeffList z l := rfl
+
+/-- Peeling the constant coefficient from `evalCoeffList`, with `0` for the empty list. -/
+theorem evalCoeffList_headD_add_tail (z : R) (l : List R) :
+    evalCoeffList z l = l.headD 0 + z * evalCoeffList z l.tail := by
+  cases l with
+  | nil => simp
+  | cons a l => simp [evalCoeffList_cons]
 
 /-- The value of the polynomial with coefficient list `l` is given by Horner's rule. -/
 theorem eval_ofCoeffList {R : Type*} [CommSemiring R] (z : R) (l : List R) :

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Lists
 
@@ -24,6 +25,7 @@ public section
 namespace Turing.MultiTapeTM.ComputableInSpace
 
 /-- Measure the binary width of a runtime natural in linear encoded-input space. -/
+@[fun_prop]
 theorem natSize :
     ComputableInSpace Nat.size encNat encNat (fun n => (encNat n).length) := by
   have hlen := (of_inO ComputableInO.lengthNat).weaken

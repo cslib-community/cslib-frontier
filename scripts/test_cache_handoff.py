@@ -77,6 +77,7 @@ class HandoffTests(unittest.TestCase):
                     "GITHUB_EVENT_NAME": "merge_group", "GITHUB_RUN_ID": "101",
                     "GITHUB_RUN_ATTEMPT": "1", "RUNNER_OS": "Linux", "RUNNER_ARCH": "X64",
                     "ImageOS": "ubuntu24", "ImageVersion": "20261017.1",
+                    "PACKAGES_CACHE_OUTCOME": "success", "PACKAGES_CACHE_HIT": "true",
                     "GITHUB_OUTPUT": str(self.base / "outputs")}
         self.build = self.root / ".lake/build"
         (self.build / "lib/lean").mkdir(parents=True)
@@ -186,6 +187,62 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaises(handoff.Rejected):
             self.pack()
         self.assertFalse((self.base / "outputs").exists())
+
+    def test_pack_requires_restored_packages_cache(self):
+        # Local dependency builds (cache miss, partway download failure, step failure, skipped,
+        # or missing env wiring) must never stage a handoff or emit artifact-name (#9983).
+        rejected_cases = (
+            {"PACKAGES_CACHE_OUTCOME": "success", "PACKAGES_CACHE_HIT": ""},
+            {"PACKAGES_CACHE_OUTCOME": "success", "PACKAGES_CACHE_HIT": "false"},
+            {"PACKAGES_CACHE_OUTCOME": "success", "PACKAGES_CACHE_HIT": "1"},
+            {"PACKAGES_CACHE_OUTCOME": "success", "PACKAGES_CACHE_HIT": "TRUE"},
+            {"PACKAGES_CACHE_OUTCOME": "failure", "PACKAGES_CACHE_HIT": ""},
+            {"PACKAGES_CACHE_OUTCOME": "failure", "PACKAGES_CACHE_HIT": "true"},
+            {"PACKAGES_CACHE_OUTCOME": "skipped", "PACKAGES_CACHE_HIT": ""},
+            {"PACKAGES_CACHE_OUTCOME": "", "PACKAGES_CACHE_HIT": "true"},
+            {"PACKAGES_CACHE_OUTCOME": None, "PACKAGES_CACHE_HIT": "true"},
+            {"PACKAGES_CACHE_OUTCOME": "success", "PACKAGES_CACHE_HIT": None},
+            {"PACKAGES_CACHE_OUTCOME": None, "PACKAGES_CACHE_HIT": None},
+        )
+        for index, overrides in enumerate(rejected_cases):
+            with self.subTest(overrides=overrides):
+                env = dict(self.env)
+                for key, value in overrides.items():
+                    if value is None:
+                        env.pop(key, None)
+                    else:
+                        env[key] = value
+                gh_output = self.base / f"outputs-reject-{index}"
+                env["GITHUB_OUTPUT"] = str(gh_output)
+                out_dir = self.base / f"packed-reject-{index}"
+                with self.assertRaisesRegex(handoff.Rejected, "Actions packages cache"):
+                    handoff.pack(self.root, out_dir, env)
+                self.assertFalse(out_dir.exists())
+                self.assertFalse(gh_output.exists())
+
+        # CLI treats the rejection as a non-fatal warning and leaves artifact-name unset.
+        cli_output = self.base / "outputs-cli-miss"
+        cli_dir = self.base / "packed-cli-miss"
+        cli_env = {**self.env, "PACKAGES_CACHE_OUTCOME": "success", "PACKAGES_CACHE_HIT": "",
+                   "GITHUB_OUTPUT": str(cli_output), "GITHUB_ACTIONS": "true"}
+        with patch.object(handoff, "ROOT", self.root), \
+                patch.dict(os.environ, cli_env, clear=True), \
+                patch("sys.argv", ["cache_handoff.py", "pack", "--output", str(cli_dir)]), \
+                contextlib.redirect_stdout(io.StringIO()) as stdout:
+            self.assertEqual(handoff.main(), 0)
+        self.assertIn("::warning title=Build handoff unavailable::", stdout.getvalue())
+        self.assertIn("Actions packages cache", stdout.getvalue())
+        self.assertFalse(cli_dir.exists())
+        self.assertFalse(cli_output.exists())
+
+        # Normal case: restored packages cache allows packing; consumers do not need those vars.
+        name = self.pack()
+        self.assertIn(f"artifact-name={name}\n", (self.base / "outputs").read_text())
+        restore_env = {k: v for k, v in self.env.items()
+                       if k not in ("PACKAGES_CACHE_OUTCOME", "PACKAGES_CACHE_HIT")}
+        restore_env.update({"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/main"})
+        with contextlib.redirect_stdout(io.StringIO()):
+            handoff.restore(self.root, restore_env, api=self.api, downloader=self.download)
 
     @unittest.skipUnless(shutil.which("pigz"), "parallel gzip is optional")
     def test_parallel_and_fallback_compression_write_the_same_tar(self):
@@ -368,6 +425,59 @@ class HandoffTests(unittest.TestCase):
         self.assertIn(f"limits {handoff.MAX_FILES} files / 1 bytes", str(error.exception))
         self.assertIn("omitted 2 setup/archive files / 12 bytes", str(error.exception))
         self.assertFalse(self.output.exists())
+
+    def test_pack_warns_at_75_and_90_percent_of_limits(self):
+        # Pad the payload to an exact 75-byte and 90-byte-friendly size via a single file.
+        shutil.rmtree(self.build)
+        (self.build / "lib/lean").mkdir(parents=True)
+        payload = self.build / "lib/lean/Sample.olean"
+        cases = (
+            (74, 100, False, None),
+            (75, 100, False, "Build handoff WARNING: unpacked size (MAX_BYTES) is 75 / 100 bytes "
+                            "(75.0%, >= 75% threshold)"),
+            (89, 100, False, "Build handoff WARNING: unpacked size (MAX_BYTES) is 89 / 100 bytes "
+                            "(89.0%, >= 75% threshold)"),
+            (90, 100, False, "Build handoff CRITICAL: unpacked size (MAX_BYTES) is 90 / 100 bytes "
+                            "(90.0%, >= 90% threshold)"),
+            (90, 100, True, "::warning title=Build handoff critically near unpacked size "
+                           "(MAX_BYTES) limit::Build handoff CRITICAL: unpacked size (MAX_BYTES) "
+                           "is 90 / 100 bytes (90.0%25, >= 90%25 threshold)"),
+            (75, 100, True, "::warning title=Build handoff approaching unpacked size "
+                           "(MAX_BYTES) limit::Build handoff WARNING: unpacked size (MAX_BYTES) "
+                           "is 75 / 100 bytes (75.0%25, >= 75%25 threshold)"),
+        )
+        for idx, (size, limit, in_actions, expected) in enumerate(cases):
+            with self.subTest(size=size, in_actions=in_actions):
+                payload.write_bytes(b"x" * size)
+                out_dir = self.base / f"warn-out-{idx}"
+                env = {**self.env, "GITHUB_ACTIONS": "true" if in_actions else "false"}
+                with patch.object(handoff, "MAX_BYTES", limit), \
+                     contextlib.redirect_stdout(io.StringIO()) as stdout:
+                    handoff.pack(self.root, out_dir, env)
+                text = stdout.getvalue()
+                if expected is None:
+                    self.assertNotIn("MAX_BYTES", text)
+                    self.assertNotIn("WARNING", text)
+                    self.assertNotIn("CRITICAL", text)
+                else:
+                    self.assertIn(expected, text)
+                    if size < 90:
+                        self.assertNotIn("CRITICAL", text)
+
+        # File-count and compressed-archive limits emit the same early warnings.
+        payload.write_bytes(b"x" * 10)
+        with patch.object(handoff, "MAX_FILES", 1), \
+             contextlib.redirect_stdout(io.StringIO()) as stdout:
+            handoff.pack(self.root, self.base / "warn-files", {**self.env, "GITHUB_ACTIONS": "false"})
+        self.assertIn("Build handoff CRITICAL: file count (MAX_FILES) is 1 / 1 files",
+                      stdout.getvalue())
+        compressed = (self.base / "warn-files/build.tar.gz").stat().st_size
+        with patch.object(handoff, "MAX_ARCHIVE_BYTES", compressed), \
+             contextlib.redirect_stdout(io.StringIO()) as stdout:
+            handoff.pack(self.root, self.base / "warn-archive",
+                         {**self.env, "GITHUB_ACTIONS": "false"})
+        self.assertIn("Build handoff CRITICAL: archive size (MAX_ARCHIVE_BYTES)",
+                      stdout.getvalue())
 
     def test_omitted_files_alone_do_not_make_a_nonempty_payload(self):
         shutil.rmtree(self.build)
@@ -992,11 +1102,22 @@ class HandoffTests(unittest.TestCase):
         download.assert_not_called()
 
     def test_limits_hold_a_measured_full_build(self):
-        # Full build measured on 2026-11-21 (`merge_group` handoff); limits must keep headroom.
-        files, unpacked, packed = 172_812, 7_531_960_728, 2_637_860_662
+        # Run 48884876956 stopped before compression. Packed size is from run 48075972995.
+        files, unpacked, packed = 325_690, 23_509_446_583, 6_097_680_084
         self.assertGreaterEqual(handoff.MAX_FILES, 2 * files)
         self.assertGreaterEqual(handoff.MAX_BYTES, 2 * unpacked)
         self.assertGreaterEqual(handoff.MAX_ARCHIVE_BYTES, 2 * packed)
+
+    def test_insufficient_staging_space_keeps_the_existing_build(self):
+        self.pack()
+        old = self.build / "lib/lean/Example.olean"
+        old.write_bytes(b"old")
+        with patch.object(shutil, "disk_usage") as usage:
+            usage.return_value.free = 0
+            with self.assertRaisesRegex(handoff.Rejected, "Insufficient handoff space"):
+                self.restore()
+        self.assertEqual(old.read_bytes(), b"old")
+        self.assertEqual(list(self.build.parent.iterdir()), [self.build])
 
     def test_cross_image_version_on_same_os_shares_handoff(self):
         self.pack()
@@ -1390,6 +1511,84 @@ class AncestorHandoffTests(unittest.TestCase):
         self.handoff(1)
         return {**self.env, "GITHUB_EVENT_NAME": "pull_request", "GITHUB_BASE_REF": "main",
                 "GITHUB_REF": "refs/pull/1/merge"}
+
+    def test_cold_pr_publication_rechecks_main_and_imports_only_verified_archives(self):
+        env = dict(self.pr_merge(), RUNNER_ENVIRONMENT="github-hosted",
+                   GITHUB_ENV=str(self.base / "env"), GH_TOKEN="read-only")
+        sha = self.chain[2]  # A previous push, not the current base or the feature branch.
+        name = f"lake-publication-{sha}-1"
+        self.api.add(sha, 301, name, event="push", head_branch="main")
+        side = self.git("rev-parse", "HEAD^2")
+        run = self.api.runs[sha][0]
+
+        def api(url, **kwargs):
+            if "status=success" in url:
+                return {"workflow_runs": [{"head_sha": side}, run]}
+            return self.api(url, **kwargs)
+
+        def download(repo, number, artifact, directory, timeout):
+            self.assertEqual((repo, number, artifact), (REPOSITORY, 301, name))
+            mapping = f"r0/cslib-community/complexitylib/tc/lean-toolchain/{sha}.jsonl"
+            archive = "a0/cslib-community/complexitylib/0000000000000002.art"
+            for path, body in [(mapping, '"2026-03-17"\n["0000000000000001","0000000000000002.ltar"]\n'),
+                               (archive, "module")]:
+                (directory / path).parent.mkdir(parents=True)
+                (directory / path).write_text(body)
+            (directory / "publication.json").write_text(json.dumps({
+                "version": 1, "revision": sha, "toolchain": "lean-toolchain",
+                "files": {p: handoff.digest(directory / p) for p in (mapping, archive)}}))
+            return directory / archive
+
+        def recover(fetch=download):
+            handoff.restore_publication(self.root, env, api=api, downloader=fetch)
+
+        for key, value in (("RUNNER_ENVIRONMENT", "self-hosted"), ("CACHE_RECOVERY_GENERATION", "1"),
+                           ("DISABLE_PR_BUILD_HANDOFF", "1"), ("DISABLE_CACHE_RESTORE", "1")):
+            with patch.dict(env, {key: value}), self.assertRaises(handoff.Rejected):
+                recover(self.fail)
+        for key, value in (("event", "pull_request"), ("head_branch", "side"),
+                           ("conclusion", "failure"), ("head_repository", {"id": 1})):
+            with patch.dict(run, {key: value}), self.assertRaises(handoff.Rejected):
+                recover(self.fail)
+
+        def rerun(*args, **kwargs):
+            download(*args, **kwargs)
+            run["run_attempt"] += 1
+
+        def replaced(*args, **kwargs):
+            download(*args, **kwargs)
+            self.api.artifacts[301]["id"] += 1
+
+        def corrupt(*args, **kwargs):
+            download(*args, **kwargs).write_bytes(b"wrong")
+
+        with patch.dict(self.api.artifacts[301]), self.assertRaises(handoff.Rejected):
+            recover(replaced)
+
+        with patch.dict(run), self.assertRaises(handoff.Rejected):
+            recover(rerun)
+        with self.assertRaisesRegex(ValueError, "digest mismatch"):
+            recover(corrupt)
+        with patch.object(handoff, "bounded_run") as lake:
+            lake.return_value.returncode = 124
+            with self.assertRaises(handoff.Rejected):
+                recover()
+            self.assertFalse(Path(env["GITHUB_ENV"]).exists())
+            self.assertFalse(Path(lake.call_args.kwargs["env"]["LAKE_CACHE_DIR"]).exists())
+
+        def unstage(args, **kwargs):
+            self.assertEqual(args[:3], ["lake", "cache", "unstage"])
+            self.assertNotIn("GH_TOKEN", kwargs["env"])
+            self.assertEqual((Path(args[3]) / "0000000000000002.ltar").read_text(), "module")
+            self.assertTrue((Path(args[3]) / "outputs.jsonl").is_file())
+            return subprocess.CompletedProcess(args, 0)
+
+        with patch.object(handoff, "bounded_run", side_effect=unstage) as lake:
+            recover()
+            cache = lake.call_args.kwargs["env"]["LAKE_CACHE_DIR"]
+            self.assertEqual(Path(env["GITHUB_ENV"]).read_text(), f"LAKE_CACHE_DIR={cache}\n")
+        (self.build / "lib/lean/CslibFrontier").mkdir()
+        recover(self.fail)
 
     def test_pr_restores_only_the_checked_out_main_parent_even_in_a_depth_one_checkout(self):
         env = self.pr_merge()

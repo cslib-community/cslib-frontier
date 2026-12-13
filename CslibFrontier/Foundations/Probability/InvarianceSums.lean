@@ -25,6 +25,7 @@ import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Foundations.Probability.LevyDistance
 import CslibFrontier.Foundations.Probability.SmoothTests
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # The Invariance Principle for sums of random variables
@@ -284,18 +285,12 @@ private theorem hasLaw_sum_pi_map_gaussianReal {σ : ι → ℝ} (hσ : ∑ i, �
 /-- `9/2 · a^(1/4) ≤ 6 γ^(1/4)` when `0 ≤ a ≤ 3 γ`, as `3^(1/4) ≤ 4/3`. -/
 private theorem nine_div_two_mul_rpow_le {a γ : ℝ} (ha : 0 ≤ a) (h : a ≤ 3 * γ) :
     9 / 2 * a ^ (1 / 4 : ℝ) ≤ 6 * γ ^ (1 / 4 : ℝ) := by
-  have hγ : 0 ≤ γ := by linarith
-  have h4 : (1 / 4 : ℝ) = ((4 : ℕ) : ℝ)⁻¹ := by norm_num
-  have h3 : (3 : ℝ) ^ (1 / 4 : ℝ) ≤ 4 / 3 :=
-    h4.symm ▸ (Real.rpow_le_rpow zero_le_three (by norm_num : (3 : ℝ) ≤ (4 / 3) ^ 4)
-      (inv_nonneg.2 (Nat.cast_nonneg 4))).trans_eq
-      (Real.pow_rpow_inv_natCast (by positivity) (Nat.succ_ne_zero 3))
-  calc 9 / 2 * a ^ (1 / 4 : ℝ) ≤ 9 / 2 * (3 * γ) ^ (1 / 4 : ℝ) :=
-        mul_le_mul_of_nonneg_left (Real.rpow_le_rpow ha h (by norm_num)) (by norm_num)
-    _ = 9 / 2 * 3 ^ (1 / 4 : ℝ) * γ ^ (1 / 4 : ℝ) := by
-        rw [Real.mul_rpow (by norm_num) hγ, mul_assoc]
-    _ ≤ 9 / 2 * (4 / 3) * γ ^ (1 / 4 : ℝ) := by gcongr
-    _ = 6 * γ ^ (1 / 4 : ℝ) := by norm_num
+  rcases ha.eq_or_lt with rfl | ha_pos
+  · have hγ : 0 ≤ γ := by linarith
+    rw [Real.zero_rpow (by norm_num), mul_zero]
+    positivity
+  · have hγ : 0 < γ := by linarith
+    real_log [h, show (3 : ℝ) ^ 5 ≤ 2 ^ 8 by norm_num]
 
 /-- **Corollary 11.62** [O'Donnell, Corollary 11.62][ODonnell2014]: in the setting of the
 Berry–Esseen Theorem, let `X₁, …, Xₙ` be independent real random variables with laws `μ i` in

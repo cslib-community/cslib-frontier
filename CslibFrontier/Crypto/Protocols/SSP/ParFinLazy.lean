@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.SSP.Basic
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Lazy initialization equivalence for parallel SSP packages
@@ -21,8 +23,9 @@ combinator over an arbitrary `[DecidableEq SID]` (specializing definitionally to
   on any adaptive client program has the same output distribution as running eager `SSP.parFin M`.
 * `Cslib.Crypto.Protocols.SSP.touchedSessions_transcript_card_le`,
   `Cslib.Crypto.Protocols.SSP.mem_support_parFinLazy_touched_card_le`, and
-  `Cslib.Crypto.Protocols.SSP.mem_support_parFinLazy_init_touched_card_le`: any `b`-query-bounded
-  client touches or initializes at most `b` distinct sessions in `SID`.
+  `Cslib.Crypto.Protocols.SSP.mem_support_parFinLazy_init_touched_card_le`: any client making at
+  most `b` external session queries (counting private coin samples at cost `0`) touches or
+  initializes at most `b` distinct sessions in `SID`.
 * `Cslib.Crypto.Protocols.SSP.eval_run_parFinLazy_eq_parFin_alloc`: for a homogeneous family
   `fun _ : SID => M₀` and any `b`-query-bounded program over `dynSessionSpec SID E`, first-touch
   slot allocation (`allocMachine`) reduces `parFinLazy` to eager `SSP.parFin` over `Fin (b + 1)`
@@ -112,18 +115,14 @@ theorem isBounded_parFinLazy {SID : Type} [DecidableEq SID] {ιE : Type} {E : ι
     have hinit : OracleComp.IsQueryBounded
         (ProbOracleComp.sample (spec := OracleSpec.empty) (M sid).init) t :=
       Machine.isQueryBounded_sample (hM sid).1
-    refine (hinit.bind fun st =>
-      ((hM sid).2 q st).bind fun x =>
-        OracleComp.IsCostBounded.pure (x.1, Function.update s sid (some x.2)) 0).mono ?_
-    omega
+    exact (hinit.bind fun st => ((hM sid).2 q st).bind_pure).mono (by omega)
   | some st =>
     simp only [pure_bind]
-    exact (((hM sid).2 q st).bind fun x =>
-      OracleComp.IsCostBounded.pure (x.1, Function.update s sid (some x.2)) 0).mono (by omega)
+    exact ((hM sid).2 q st).bind_pure.mono (by omega)
 
 /-- The `Finset SID` of session identifiers queried along a transcript over
 `probOracleSpec (dynSessionSpec SID E)`. -/
-def touchedSessions {SID : Type} [DecidableEq SID] {ιE : Type} {E : ιE → Type}
+@[expose] def touchedSessions {SID : Type} [DecidableEq SID] {ιE : Type} {E : ιE → Type}
     (t : OracleComp.Transcript (probOracleSpec (dynSessionSpec SID E))) : Finset SID :=
   (t.filterMap fun entry =>
     match entry.fst with
@@ -147,21 +146,33 @@ to `sid` appears in the transcript `t`. -/
   · rintro ⟨q, r, hmem⟩
     exact ⟨⟨Sum.inr (sid, q), r⟩, hmem, rfl⟩
 
-/-- Along any supported run of a `b`-query-bounded program against a stateful oracle over
-`probOracleSpec (dynSessionSpec SID E)`, the `Finset SID` of touched session IDs has cardinality at
-most `b`. -/
+/-- Along any supported run of a program making at most `b` external calls (counting private coin
+samples at cost `0`) against a stateful oracle over `probOracleSpec (dynSessionSpec SID E)`, the
+`Finset SID` of touched session IDs has cardinality at most `b`. -/
 theorem touchedSessions_transcript_card_le {SID : Type} [DecidableEq SID]
     {ιE : Type} {E : ιE → Type} {State γ : Type}
     {prog : ProbOracleComp (dynSessionSpec SID E) γ} {b : ℕ}
-    (hprog : OracleComp.IsQueryBounded prog b)
+    (hprog : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1)) prog b)
     (oracle : (q : ℕ ⊕ (SID × ιE)) → StateT State PMF (probOracleSpec (dynSessionSpec SID E) q))
     {s s' : State} {res : γ}
     {t : OracleComp.Transcript (probOracleSpec (dynSessionSpec SID E))}
     (hmem : (res, s', t) ∈
       ((OracleComp.interpret (OracleComp.withTranscript oracle) prog).run (s, [])).support) :
-    (touchedSessions t).card ≤ b :=
-  ((List.toFinset_card_le _).trans (List.length_filterMap_le _ t)).trans
-    (hprog.length_transcript_le oracle hmem)
+    (touchedSessions t).card ≤ b := by
+  have hlen : ∀ l : OracleComp.Transcript (probOracleSpec (dynSessionSpec SID E)),
+      (l.filterMap fun entry =>
+        match entry.fst with
+        | .inl _ => none
+        | .inr (sid, _) => some sid).length =
+      (l.map fun entry => Sum.elim (fun _ => 0) (fun _ => 1) entry.1).sum := by
+    intro l
+    induction l with
+    | nil => rfl
+    | cons e l ih =>
+      rcases e with ⟨_ | ⟨sid, q⟩, r⟩
+      · simp [ih]
+      · simp [ih, Nat.add_comm]
+  exact (List.toFinset_card_le _).trans (hlen t ▸ hprog.transcript_cost_le oracle hmem)
 
 /-- An activation of `parFinLazy M` on session `sid` takes the current state of `sid`, sampling
 `(M sid).init` on first touch, runs the activation of `M sid` from it, and stores the result. -/
@@ -224,19 +235,18 @@ theorem mem_support_parFinLazy_touched_card_le {SID : Type} [DecidableEq SID]
       have hle : (insert sid S₀).card ≤ S₀.card + 1 := Finset.card_insert_le sid S₀
       omega
 
-/-- Starting from the initial all-`none` state of `parFinLazy M`, any supported run of a
-`b`-query-bounded program leaves at most `b` distinct sessions initialized. -/
+/-- Starting from the initial all-`none` state of `parFinLazy M`, any supported run of a program
+making at most `b` external calls (counting private coin samples at cost `0`) leaves at most `b`
+distinct sessions initialized. -/
 theorem mem_support_parFinLazy_init_touched_card_le {SID : Type} [DecidableEq SID]
     {ιE : Type} {E : ιE → Type} (M : SID → Machine OracleSpec.empty E) {γ : Type}
     {prog : ProbOracleComp (dynSessionSpec SID E) γ} {b : ℕ}
-    (hprog : OracleComp.IsQueryBounded prog b)
+    (hprog : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1)) prog b)
     {res : γ} {s' : (parFinLazy M).State}
     (hmem : (res, s') ∈ (Machine.closeEval ((parFinLazy M).runFrom prog (fun _ => none))).support) :
     ∃ S : Finset SID, S.card ≤ b ∧ ∀ sid, (s' sid).isSome → sid ∈ S := by
-  have hcost : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1)) prog b :=
-    hprog.of_le fun q => by cases q <;> simp
   obtain ⟨S, _, hcard, hnone⟩ :=
-    mem_support_parFinLazy_touched_card_le M hcost ∅ _ (fun _ _ => rfl) hmem
+    mem_support_parFinLazy_touched_card_le M hprog ∅ _ (fun _ _ => rfl) hmem
   refine ⟨S, by simpa using hcard, fun sid hsome => ?_⟩
   by_contra hnot
   simp [hnone sid hnot] at hsome
@@ -272,35 +282,32 @@ theorem run_parFinLazy_eq_parFin {m : ℕ} {ιE : Type} {E : ιE → Type} {α :
     | some st =>
       -- An initialized session: the activation commutes with sampling the table.
       have hst (t : (j : Fin m) → (M j).State) : fill s t j = st := by simp [fill, hs]
-      simp only [Option.elim_some, Machine.closeEval_pure, PMF.pure_bind, hst]
-      exact PMF.bind_comm _ _ _
+      simp only [Option.elim_some, Machine.closeEval_pure, pmf_norm, hst]
+      pmf_swap
     | none =>
       -- A first touch: the fresh initial state becomes coordinate `j` of a resampled table.
       have hupd (t : (j : Fin m) → (M j).State) (x : (M j).State) :
           fill s (Function.update t j x) = Function.update (fill s t) j ((s j).getD x) :=
         funext fun i => Function.apply_update (fun i (o : (M i).State) => (s i).getD o) t j x i
       conv_rhs => rw [← ProbComp.eval_bind_pi_update _ j]
-      simp only [Option.elim_none, Machine.closeEval_sample, PMF.bind_bind, PMF.pure_bind, hupd, hs,
-        Option.getD_none, Function.update_self, Function.update_idem, ← PMF.bind_pure_comp,
-        Function.comp_def]
-      refine congrArg _ (funext fun x => ?_)
-      exact PMF.bind_comm _ _ _
+      simp only [Option.elim_none, Machine.closeEval_sample, pmf_norm, hupd, hs,
+        Option.getD_none, Function.update_self, Function.update_idem, ← PMF.bind_pure_comp]
+      pmf_swap
   have heager : (fun q t => Machine.closeEval (((parFin M).handle q).run t)) = eager :=
     funext fun _ => funext fun _ => Machine.closeEval_map _ _
   rw [eval_run_eq_runWith_of_pure_init (parFinLazy M) (fun _ => none) (ProbComp.eval_pure _),
     eval_run_eq_runWith, heager]
-  have hfst := congrArg (PMF.map Prod.fst)
-    (ProbOracleComp.runWith_simulation _ eager relate hStep program (fun _ => none))
-  simp only [relate, fill, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_map,
-    Option.getD_none] at hfst
-  refine Eq.trans ?_ hfst
-  exact (congrArg (PMF.bind _) (funext fun x : α × _ => PMF.map_const _ x.1)).symm
+  have hfst :=
+    ProbOracleComp.runWith_map_fst_simulation _ eager relate hStep program (fun _ => none)
+  simp only [relate, fill, PMF.bind_map, Function.comp_def, Option.getD_none] at hfst
+  exact hfst
 
 /-! ### Finite first-touch allocator and lazy-vs-eager equivalence -/
 
 section Allocator
 
-private def allocSlot {SID : Type} [DecidableEq SID] (m : ℕ) (seen : List SID) (sid : SID) :
+/-- First-touch slot allocator mapping dynamic `sid : SID` into `Fin (m + 1)` using `seen`. -/
+@[expose] def allocSlot {SID : Type} [DecidableEq SID] (m : ℕ) (seen : List SID) (sid : SID) :
     Fin (m + 1) × List SID :=
   match seen.idxOf? sid with
   | some k => if hk : k < m + 1 then (⟨k, hk⟩, seen) else (Fin.last m, seen)
@@ -311,7 +318,7 @@ private def allocSlot {SID : Type} [DecidableEq SID] (m : ℕ) (seen : List SID)
 /-- First-touch allocator translating dynamic queries over `dynSessionSpec SID E` into fixed-arity
 queries over `SSP.sessionSpec (m + 1) E`. Up to `m` distinct session identifiers receive sequential
 indices `0, ..., m - 1`, and `Fin.last m` serves as an unreachable fallback slot. -/
-def allocMachine (SID : Type) [DecidableEq SID] (m : ℕ) {ιE : Type} (E : ιE → Type) :
+@[expose] def allocMachine (SID : Type) [DecidableEq SID] (m : ℕ) {ιE : Type} (E : ιE → Type) :
     Machine (sessionSpec (m + 1) E) (dynSessionSpec SID E) where
   State := List SID
   init := pure []
@@ -540,18 +547,14 @@ private theorem closeEval_runFrom_parFinLazy_eq_alloc {SID : Type} [DecidableEq 
             (hinv.unseen_none sid hnot).symm)
           (fun st' => allocInv_insert_fresh hinv hnot hlt st') (by simp; omega)
 
-/-- **Lazy-vs-eager finite reindexing equivalence:** running `parFinLazy (fun _ => M₀)` on any
-`b`-query-bounded dynamic-SID program gives the exact same output distribution as running eager
-`SSP.parFin (fun (_ : Fin (b + 1)) => M₀)` on the first-touch reindexed program
-`(allocMachine SID b E).link prog`. -/
-theorem eval_run_parFinLazy_eq_parFin_alloc {SID : Type} [DecidableEq SID]
+/-- Variant of `eval_run_parFinLazy_eq_parFin_alloc` requiring only a cost bound on non-coin
+oracle queries (`Sum.elim (fun _ => 0) (fun _ => 1)`). -/
+theorem eval_run_parFinLazy_eq_parFin_alloc_of_costBounded {SID : Type} [DecidableEq SID]
     {ιE : Type} {E : ιE → Type} (M₀ : Machine OracleSpec.empty E) (b : ℕ) {γ : Type}
     {prog : ProbOracleComp (dynSessionSpec SID E) γ}
-    (hprog : OracleComp.IsQueryBounded prog b) :
+    (hprog : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1)) prog b) :
     ((parFinLazy fun _ : SID => M₀).run prog).eval =
       ((parFin fun _ : Fin (b + 1) => M₀).run ((allocMachine SID b E).link prog)).eval := by
-  have hcost : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1)) prog b :=
-    hprog.of_le fun q => by cases q <;> simp
   have hinit : AllocInv M₀ b ([] : List SID) (fun _ => none) (fun _ => none) :=
     ⟨List.nodup_nil, Nat.zero_le b, fun _ _ => rfl, fun k hk => by simp at hk, fun _ _ _ => rfl⟩
   have hcomp : ((parFinLazy fun _ : SID => M₀).run prog).eval =
@@ -562,8 +565,21 @@ theorem eval_run_parFinLazy_eq_parFin_alloc {SID : Type} [DecidableEq SID]
         pure ([], fun _ => none) := by
       simp [Machine.comp, allocMachine, parFinLazy]
     erw [hL, hR, ProbOracleComp.sample_pure, ProbOracleComp.sample_pure, pure_bind, pure_bind]
-    exact closeEval_runFrom_parFinLazy_eq_alloc M₀ b hcost [] _ _ hinit (by simp)
+    exact closeEval_runFrom_parFinLazy_eq_alloc M₀ b hprog [] _ _ hinit (by simp)
   rw [hcomp, Machine.run_comp, run_parFinLazy_eq_parFin]
+
+/-- **Lazy-vs-eager finite reindexing equivalence:** running `parFinLazy (fun _ => M₀)` on any
+`b`-query-bounded dynamic-SID program gives the exact same output distribution as running eager
+`SSP.parFin (fun (_ : Fin (b + 1)) => M₀)` on the first-touch reindexed program
+`(allocMachine SID b E).link prog`. -/
+theorem eval_run_parFinLazy_eq_parFin_alloc {SID : Type} [DecidableEq SID]
+    {ιE : Type} {E : ιE → Type} (M₀ : Machine OracleSpec.empty E) (b : ℕ) {γ : Type}
+    {prog : ProbOracleComp (dynSessionSpec SID E) γ}
+    (hprog : OracleComp.IsQueryBounded prog b) :
+    ((parFinLazy fun _ : SID => M₀).run prog).eval =
+      ((parFin fun _ : Fin (b + 1) => M₀).run ((allocMachine SID b E).link prog)).eval :=
+  eval_run_parFinLazy_eq_parFin_alloc_of_costBounded M₀ b
+    (hprog.of_le fun q => by cases q <;> simp)
 
 end Allocator
 

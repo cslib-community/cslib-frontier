@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Comp
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FaceDartColors
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Forward
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.VertexParityWords
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
 
 /-!
 # Connectivity cases for polygonal Hanani–Tutte
@@ -34,6 +35,8 @@ public section
 
 namespace Cslib.Complexity.Graph.PolygonalDrawing
 
+open Cslib.ForMathlib.SimpleGraph (IsVertexConnected)
+
 private theorem reach_declared {G : Graph} (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
     {V : Set ℕ} {K : SimpleGraph V} (hK : ∀ {x y}, K.Adj x y → G.toSimpleGraph.Adj x.val y.val)
     (T : Finset ({w | w ∈ G.vertices} : Set ℕ))
@@ -44,25 +47,17 @@ private theorem reach_declared {G : Graph} (hG : ∀ v ∈ G.incidenceVertices, 
       (T : Set ({w | w ∈ G.vertices} : Set ℕ))ᶜ).Reachable
       ⟨⟨x.val, hx⟩, hT x hx⟩
       ⟨⟨y.val, hy⟩, hT y hy⟩ := by
-  let declare (z : V) (hz : z.val ∈ G.vertices) :
-      ↥((T : Set ({w | w ∈ G.vertices} : Set ℕ))ᶜ) :=
-    ⟨⟨z.val, hz⟩, hT z hz⟩
-  obtain ⟨p⟩ := h
-  have lift {a b : V} (q : K.Walk a b) (ha : a.val ∈ G.vertices) (hb : b.val ∈ G.vertices) :
-      (G.induced.induce
-        (T : Set ({w | w ∈ G.vertices} : Set ℕ))ᶜ).Reachable (declare a ha) (declare b hb) := by
-    induction q with
-    | nil => exact .rfl
-    | @cons a b _ hab q ih =>
-      obtain ⟨d, _, hd⟩ := Dart.exists_of_adj (hK hab)
-      have hb' : b.val ∈ G.vertices := hd ▸ RotationSystem.vertex_mem hG d.reverse
-      have step : (G.induced.induce
-          (T : Set ({w | w ∈ G.vertices} : Set ℕ))ᶜ).Adj (declare a ha) (declare b hb') := hK hab
-      exact step.reachable.trans (ih hb' hb)
-  exact lift p hx hy
+  let P (z : V) : Prop := ∃ hz : z.val ∈ G.vertices,
+    (G.induced.induce (T : Set ({w | w ∈ G.vertices} : Set ℕ))ᶜ).Reachable
+      ⟨⟨x.val, hx⟩, hT x hx⟩ ⟨⟨z.val, hz⟩, hT z hz⟩
+  suffices P y from this.2
+  refine h.imp_of_adj (P := P) (fun a b hab ⟨_, hra⟩ => ?_) ⟨hx, .rfl⟩
+  obtain ⟨d, _, hd⟩ := Dart.exists_of_adj (hK hab)
+  have hb : b.val ∈ G.vertices := hd ▸ RotationSystem.vertex_mem hG d.reverse
+  exact ⟨hb, hra.trans (SimpleGraph.Adj.reachable (G := G.induced.induce _) (hK hab))⟩
 
 private theorem exists_small_separator {V : Type*} {K : SimpleGraph V} {k : ℕ}
-    (hsize : (k : ℕ∞) < ENat.card V) (h : ¬ K.IsVertexConnected k) :
+    (hsize : (k : ℕ∞) < ENat.card V) (h : ¬ IsVertexConnected K k) :
     ∃ (x y : V) (T : Finset V), K.IsVertexSeparator x y T ∧ T.card < k := by
   rw [SimpleGraph.isVertexConnected_iff_forall_isVertexSeparator] at h
   push Not at h
@@ -95,11 +90,11 @@ private theorem HasRegularContacts.exists_numericalGenusZero_of_connected_of_thr
   classical
   let V : Set ℕ := {w | w ∈ G.vertices}
   let K := G.induced
-  by_cases hthree : K.IsVertexConnected 3
+  by_cases hthree : IsVertexConnected K 3
   · exact hD.exists_numericalGenusZero_of_isVertexConnected hR hsimple hvertices hG heven
       hthree hopposite
   have htwoCard : (2 : ℕ∞) < ENat.card V := (by decide : (2 : ℕ∞) < 3).trans hsize
-  by_cases htwo : K.IsVertexConnected 2
+  by_cases htwo : IsVertexConnected K 2
   · obtain ⟨x, y, T, hT, hcard⟩ := exists_small_separator (k := 3) hsize hthree
     have hne : x ≠ y := by
       intro he

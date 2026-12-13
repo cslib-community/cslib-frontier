@@ -8,11 +8,13 @@ module
 -- upstream: candidate (Mathlib, Hessians of the generic permanent)
 
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.HessianDeterminant
+import CslibFrontier.Foundations.GroupTheory.Perm.Counting
 import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import Mathlib.LinearAlgebra.Matrix.ToLinearEquiv
 import Mathlib.Tactic.Module
 import CslibFrontier.Tactic.LRATTauto
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # The Mignon–Ressayre Hessian of the permanent
@@ -148,11 +150,8 @@ private theorem rank_of_ite_sandwich (o : ι) {p s : K} (hN : (Fintype.card ι :
       (p • ((J - 1) * Matrix.of (fun r c => u (r, c)) * (J - 1)) +
         s • ((D * (J - 1) * D) * Matrix.of (fun r c => u (r, c)) * (D * (J - 1) * D))) r c := by
     intro u r c
-    simp only [hH, Matrix.mulVec, dotProduct, Fintype.sum_prod_type, Matrix.add_apply,
-      Matrix.smul_apply, Matrix.mul_apply, Matrix.of_apply, smul_eq_mul, hA, hB,
-      Finset.sum_mul, Finset.mul_sum, add_mul, Finset.sum_add_distrib]
-    refine congrArg₂ (· + ·) ?_ ?_ <;> rw [Finset.sum_comm] <;>
-      exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
+    sum_ring [hH, Matrix.mulVec, dotProduct, Fintype.sum_prod_type, Matrix.add_apply,
+      Matrix.smul_apply, Matrix.mul_apply, Matrix.of_apply, smul_eq_mul, hA, hB]
   have hinj : Function.Injective H.mulVec := fun u w huw => by
     have hX := sandwich_eq_zero hJJ hJDJ hDD hN hp hps (X := Matrix.of fun r c => (u - w) (r, c))
       (Matrix.ext fun r c => (hmul (u - w) r c).symm.trans (by simp [Matrix.mulVec_sub, huw]))
@@ -187,8 +186,8 @@ theorem eval_permanent_mignonRessayrePoint (o : ι) :
   have hterm : ∀ σ : Perm ι, (if σ o = o then 1 - (Fintype.card ι : K) else 1) =
       1 + (-(Fintype.card ι : K)) * (if σ o = o then 1 else 0) := fun σ => by
     split_ifs <;> ring
-  have hcard : #{σ : Perm ι | σ o = o} = (Fintype.card ι - 1).factorial := by
-    simpa using Perm.card_filter_forall_eq_self {o}
+  have hcard : #{σ : Perm ι | σ o = o} = (Fintype.card ι - 1).factorial :=
+    Perm.card_filter_apply_eq o o
   have : Nonempty ι := ⟨o⟩
   have hN : Fintype.card ι ≠ 0 := Fintype.card_ne_zero
   rw [Finset.sum_congr rfl fun σ _ => hterm σ, Finset.sum_add_distrib, ← Finset.mul_sum,
@@ -199,20 +198,11 @@ theorem eval_permanent_mignonRessayrePoint (o : ι) :
 private theorem card_perm_two (r c r' c' : ι) :
     #{σ : Perm ι | c ≠ c' ∧ σ c = r ∧ σ c' = r'} =
       if r = r' ∨ c' = c then 0 else (Fintype.card ι - 2).factorial := by
-  split_ifs with h
-  · rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-    rintro σ - ⟨hcc, hr, hr'⟩
-    rcases h with h | h
-    · exact hcc (σ.injective (hr.trans (h.trans hr'.symm)))
-    · exact hcc h.symm
-  · obtain ⟨hrr, hcc⟩ := not_or.1 h
-    have := Perm.card_filter_forall_eq_of_injOn {c, c'} (fun i => if i = c then r else r') (by
-      intro x hx y hy hxy
-      simp only [coe_insert, coe_singleton, Set.mem_insert_iff, Set.mem_singleton_iff] at hx hy
-      rcases hx with hx | hx <;> rcases hy with hy | hy <;> rw [hx, hy] at hxy ⊢ <;>
-        simp [hrr, hcc, Ne.symm hrr] at hxy ⊢)
-    rw [card_pair (Ne.symm hcc)] at this
-    exact (congrArg Finset.card (Finset.ext fun _ => by simp [hcc, Ne.symm hcc])).trans this
+  by_cases hcc : c = c'
+  · subst hcc; simp
+  · have hne : c' ≠ c := Ne.symm hcc
+    simpa only [hcc, hne, ne_eq, not_false_eq_true, true_and, or_false] using
+      Perm.card_filter_apply_eq_and_apply_eq hcc r r'
 
 private theorem card_perm_three (o r c r' c' : ι) :
     #{σ : Perm ι | (c ≠ c' ∧ σ c = r ∧ σ c' = r') ∧ (o ≠ c ∧ o ≠ c' ∧ σ o = o)} =

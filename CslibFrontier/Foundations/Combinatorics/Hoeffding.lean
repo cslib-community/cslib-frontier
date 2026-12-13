@@ -18,11 +18,12 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 /-!
 # Hoeffding's inequality for random bit strings
 
-Fix real weights `a : ι → ℝ`. For all but a `2 exp (-2 t² / ∑ i, a i ^ 2)` fraction of the bit
-strings `x : ι → Bool`, the centred weighted sum `∑ i, a i * (x i - 1 / 2)` has absolute value
-less than `t` (`card_filter_le_abs_sum_mul_sub_half_le`). This is Hoeffding's inequality for a
-weighted sum of independent unbiased bits, in counting form. With the weights `±1` on a finite set
-`R` and `0` elsewhere, it bounds the binomial tail: for all but a `2 exp (-2 t² / |R|)` fraction of
+Fix real weights `a : ι → ℝ` with `0 < ∑ i, a i ^ 2`. For all but a
+`2 exp (-2 t² / ∑ i, a i ^ 2)` fraction of the bit strings `x : ι → Bool`, the centred weighted
+sum `∑ i, a i * (x i - 1 / 2)` has absolute value less than `t`
+(`card_filter_le_abs_sum_mul_sub_half_le`). This is Hoeffding's inequality for a weighted sum of
+independent unbiased bits, in counting form. With the weights `±1` on a nonempty finite set `R`
+and `0` elsewhere, it bounds the binomial tail: for all but a `2 exp (-2 t² / |R|)` fraction of
 the strings, the number of true coordinates of `x` in `R` is within `t` of `|R| / 2`
 (`card_filter_le_abs_card_filter_sub_half_le`). Read with the signs `signVal b = 1 - 2 b`, it
 bounds a weighted sum of uniform random signs: `|∑ i, a i * signVal (x i)| ≥ t` on at most a
@@ -50,6 +51,8 @@ strings of `exp (s ∑ i, a i (x i - 1 / 2))` factors over the coordinates, and 
 * `Cslib.BitString.sum_exp_mul_card_filter_sub_half`: the exponential moment of a bit count.
 * `Cslib.BitString.card_filter_le_card_filter_sub_half_le`: the one-sided tail bound for a bit
   count.
+* `Cslib.BitString.card_filter_add_le_card_agree_le`: Hoeffding's inequality for agreement with a
+  fixed Boolean function.
 * `Cslib.BitString.card_filter_le_abs_card_filter_sub_half_le`: Hoeffding's inequality for a bit
   count.
 
@@ -87,14 +90,16 @@ theorem sum_exp_mul_sum_mul_sub_half (a : ι → ℝ) (s : ℝ) :
     prod_congr rfl fun i _ => hcoord i, prod_mul_distrib, prod_const, card_univ]
 
 /-- **McDiarmid's inequality for random bit strings**, in counting form: if `f` has bounded
-differences `c`, at most an `exp (-2 t² / ∑ i, c i ^ 2)` fraction of the bit strings `x` have
-`f x ≥ 𝔼 y, f y + t`. This is `HasBoundedDifferences.pi_ge_mean_add` for independent uniform
-bits, bridged through `Probability.PMF.card_filter_pi_le_of_toOuterMeasure_le`. -/
+differences `c` with `0 < ∑ i, c i ^ 2`, at most an `exp (-2 t² / ∑ i, c i ^ 2)` fraction of the
+bit strings `x` have `f x ≥ 𝔼 y, f y + t`. This is `HasBoundedDifferences.pi_ge_mean_add` for
+independent uniform bits, bridged through `Probability.PMF.card_filter_pi_le_of_toOuterMeasure_le`.
+-/
 theorem card_filter_expect_add_le_le {f : (ι → Bool) → ℝ} {c : ι → ℝ}
-    (hf : Probability.HasBoundedDifferences (α := fun _ : ι => Bool) f c) {t : ℝ} (ht : 0 ≤ t) :
+    (hf : Probability.HasBoundedDifferences (α := fun _ : ι => Bool) f c)
+    (hc : 0 < ∑ i, c i ^ 2) {t : ℝ} (ht : 0 ≤ t) :
     (#{x : ι → Bool | (𝔼 y, f y) + t ≤ f x} : ℝ) ≤
       2 ^ Fintype.card ι * exp (-(2 * t ^ 2 / ∑ i, c i ^ 2)) := by
-  have h := hf.pi_ge_mean_add (fun _ => Probability.PMF.uniformOfFintype Bool) ht
+  have h := hf.pi_ge_mean_add (fun _ => Probability.PMF.uniformOfFintype Bool) hc ht
   rw [Probability.PMF.sum_pi_uniformOfFintype_toReal_mul] at h
   simp only [neg_mul, neg_div] at h
   simpa only [Fintype.card_bool, Nat.cast_ofNat] using
@@ -120,49 +125,55 @@ private theorem sum_pi_uniform_mul_sum_mul_sub_half (a : ι → ℝ) :
   simp only [Fintype.sum_bool, Probability.PMF.uniformOfFintype_apply, Fintype.card_bool]
   norm_num
 
-/-- **The weighted one-sided tail bound.** At most an `exp (-2 t² / ∑ i, a i ^ 2)` fraction of the
-bit strings `x` have centred weighted sum `∑ i, a i * (x i - 1 / 2)` at least `t`. This is
-McDiarmid's inequality `HasBoundedDifferences.pi_ge_mean_add` for independent uniform bits. -/
-theorem card_filter_le_sum_mul_sub_half_le (a : ι → ℝ) {t : ℝ} (ht : 0 ≤ t) :
+/-- **The weighted one-sided tail bound.** For weights `a` with `0 < ∑ i, a i ^ 2`, at most an
+`exp (-2 t² / ∑ i, a i ^ 2)` fraction of the bit strings `x` have centred weighted sum
+`∑ i, a i * (x i - 1 / 2)` at least `t`. This is McDiarmid's inequality
+`HasBoundedDifferences.pi_ge_mean_add` for independent uniform bits. -/
+theorem card_filter_le_sum_mul_sub_half_le (a : ι → ℝ) (ha : 0 < ∑ i, a i ^ 2)
+    {t : ℝ} (ht : 0 ≤ t) :
     (#{x : ι → Bool | t ≤ ∑ i, a i * (((x i).toNat : ℝ) - 1 / 2)} : ℝ) ≤
       2 ^ Fintype.card ι * exp (-(2 * t ^ 2 / ∑ i, a i ^ 2)) := by
   have h := (hasBoundedDifferences_sum_mul_sub_half a).pi_ge_mean_add
-    (fun _ => Probability.PMF.uniformOfFintype Bool) ht
+    (fun _ => Probability.PMF.uniformOfFintype Bool) (by simpa only [sq_abs] using ha) ht
   rw [sum_pi_uniform_mul_sum_mul_sub_half, zero_add] at h
   simp only [sq_abs, neg_mul, neg_div] at h
   simpa only [Fintype.card_bool, Nat.cast_ofNat] using
     Probability.PMF.card_filter_pi_le_of_toOuterMeasure_le _ h
 
 /-- The two-sided Hoeffding bound for a weighted bit sum, with upper bounds `c i` on the
-absolute weights. -/
+absolute weights satisfying `0 < ∑ i, c i ^ 2`. -/
 theorem card_filter_le_abs_sum_mul_sub_half_le_of_abs_le (a c : ι → ℝ)
-    (hc : ∀ i, |a i| ≤ c i) {t : ℝ} (ht : 0 ≤ t) :
+    (hc : ∀ i, |a i| ≤ c i) (hc_pos : 0 < ∑ i, c i ^ 2) {t : ℝ} (ht : 0 ≤ t) :
     (#{x : ι → Bool | t ≤ |∑ i, a i * (((x i).toNat : ℝ) - 1 / 2)|} : ℝ) ≤
       2 * 2 ^ Fintype.card ι * exp (-(2 * t ^ 2 / ∑ i, c i ^ 2)) := by
   have hdiff : Probability.HasBoundedDifferences
       (fun x : ι → Bool => ∑ i, a i * (((x i).toNat : ℝ) - 1 / 2)) c :=
     fun x i b => (hasBoundedDifferences_sum_mul_sub_half a x i b).trans (hc i)
-  have h := hdiff.pi_abs_sub_mean_ge (fun _ => Probability.PMF.uniformOfFintype Bool) ht
+  have h := hdiff.pi_abs_sub_mean_ge (fun _ => Probability.PMF.uniformOfFintype Bool) hc_pos ht
   rw [sum_pi_uniform_mul_sum_mul_sub_half] at h
   simp only [sub_zero, neg_mul, neg_div] at h
   have hcard := Probability.PMF.card_filter_pi_le_of_toOuterMeasure_le _ h
   simp only [Fintype.card_bool, Nat.cast_ofNat] at hcard
   linarith
 
-/-- **Hoeffding's inequality for weighted bit sums.** At most a `2 exp (-2 t² / ∑ i, a i ^ 2)`
-fraction of the bit strings `x` have a centred weighted sum `∑ i, a i * (x i - 1 / 2)` of
-absolute value at least `t`. This is `HasBoundedDifferences.pi_abs_sub_mean_ge`. -/
-theorem card_filter_le_abs_sum_mul_sub_half_le (a : ι → ℝ) {t : ℝ} (ht : 0 ≤ t) :
+/-- **Hoeffding's inequality for weighted bit sums.** For weights `a` with `0 < ∑ i, a i ^ 2`, at
+most a `2 exp (-2 t² / ∑ i, a i ^ 2)` fraction of the bit strings `x` have a centred weighted sum
+`∑ i, a i * (x i - 1 / 2)` of absolute value at least `t`. This is
+`HasBoundedDifferences.pi_abs_sub_mean_ge`. -/
+theorem card_filter_le_abs_sum_mul_sub_half_le (a : ι → ℝ) (ha : 0 < ∑ i, a i ^ 2)
+    {t : ℝ} (ht : 0 ≤ t) :
     (#{x : ι → Bool | t ≤ |∑ i, a i * (((x i).toNat : ℝ) - 1 / 2)|} : ℝ) ≤
       2 * 2 ^ Fintype.card ι * exp (-(2 * t ^ 2 / ∑ i, a i ^ 2)) := by
   simpa only [sq_abs] using
-    card_filter_le_abs_sum_mul_sub_half_le_of_abs_le a (fun i => |a i|) (fun _ => le_rfl) ht
+    card_filter_le_abs_sum_mul_sub_half_le_of_abs_le a (fun i => |a i|) (fun _ => le_rfl)
+      (by simpa only [sq_abs] using ha) ht
 
-/-- **Hoeffding's inequality for weighted sums of signs.** At most a
-`2 exp (-t² / (2 ∑ i, a i ^ 2))` fraction of the bit strings `x` have a weighted sign sum
+/-- **Hoeffding's inequality for weighted sums of signs.** For weights `a` with `0 < ∑ i, a i ^ 2`,
+at most a `2 exp (-t² / (2 ∑ i, a i ^ 2))` fraction of the bit strings `x` have a weighted sign sum
 `∑ i, a i * signVal (x i)` of absolute value at least `t`. Since `signVal b = -2 (b - 1 / 2)`,
 this is `card_filter_le_abs_sum_mul_sub_half_le` for the weights `-2 a i`. -/
-theorem card_filter_le_abs_sum_mul_signVal_le (a : ι → ℝ) {t : ℝ} (ht : 0 ≤ t) :
+theorem card_filter_le_abs_sum_mul_signVal_le (a : ι → ℝ) (ha : 0 < ∑ i, a i ^ 2)
+    {t : ℝ} (ht : 0 ≤ t) :
     (#{x : ι → Bool | t ≤ |∑ i, a i * signVal (x i)|} : ℝ) ≤
       2 * 2 ^ Fintype.card ι * exp (-(t ^ 2 / (2 * ∑ i, a i ^ 2))) := by
   have hsum (x : ι → Bool) :
@@ -172,7 +183,7 @@ theorem card_filter_le_abs_sum_mul_signVal_le (a : ι → ℝ) {t : ℝ} (ht : 0
     rw [mul_sum, mul_sum]
     exact sum_congr rfl fun i _ => by ring
   simpa only [hsum, hsq, mul_div_mul_left _ _ (two_ne_zero' ℝ)] using
-    card_filter_le_abs_sum_mul_sub_half_le (fun i => -2 * a i) ht
+    card_filter_le_abs_sum_mul_sub_half_le (fun i => -2 * a i) (by rw [hsq]; positivity) ht
 
 /-- The signed indicator weights of `R`: `1` (if `c = true`) or `-1` (if `c = false`) on `R`, and
 `0` elsewhere. -/
@@ -206,20 +217,54 @@ theorem sum_exp_mul_card_filter_sub_half (R : Finset ι) (c : Bool) (s : ℝ) :
   rw [sum_exp_mul_sum_mul_sub_half, prod_congr rfl fun i _ => hcosh i, prod_ite_mem, univ_inter,
     prod_const]
 
-/-- **The one-sided tail bound.** At most an `exp (-2 t² / |R|)` fraction of the bit strings `x`
-have at least `|R| / 2 + t` coordinates in `R` equal to `c`. -/
-theorem card_filter_le_card_filter_sub_half_le (R : Finset ι) (c : Bool) {t : ℝ} (ht : 0 ≤ t) :
+/-- **The one-sided tail bound.** For a nonempty set `R`, at most an `exp (-2 t² / |R|)` fraction
+of the bit strings `x` have at least `|R| / 2 + t` coordinates in `R` equal to `c`. -/
+theorem card_filter_le_card_filter_sub_half_le (R : Finset ι) (hR : R.Nonempty) (c : Bool)
+    {t : ℝ} (ht : 0 ≤ t) :
     (#{x : ι → Bool | t ≤ (#{i ∈ R | x i = c} : ℝ) - #R / 2} : ℝ) ≤
       2 ^ Fintype.card ι * exp (-(2 * t ^ 2 / #R)) := by
   simpa only [← card_filter_sub_half_eq_sum R c, sum_sq_signed_indicator R c] using
-    card_filter_le_sum_mul_sub_half_le (signedIndicator R c) ht
+    card_filter_le_sum_mul_sub_half_le (signedIndicator R c)
+      (by rw [sum_sq_signed_indicator]; exact Nat.cast_pos.mpr hR.card_pos) ht
 
-/-- **Hoeffding's inequality.** At most a `2 exp (-2 t² / |R|)` fraction of the bit strings `x`
-have a number of true coordinates in `R` that differs from `|R| / 2` by at least `t`. -/
-theorem card_filter_le_abs_card_filter_sub_half_le (R : Finset ι) {t : ℝ} (ht : 0 ≤ t) :
+/-- **Hoeffding's inequality.** For a nonempty set `R`, at most a `2 exp (-2 t² / |R|)` fraction of
+the bit strings `x` have a number of true coordinates in `R` that differs from `|R| / 2` by at
+least `t`. -/
+theorem card_filter_le_abs_card_filter_sub_half_le (R : Finset ι) (hR : R.Nonempty)
+    {t : ℝ} (ht : 0 ≤ t) :
     (#{x : ι → Bool | t ≤ |(#{i ∈ R | x i = true} : ℝ) - #R / 2|} : ℝ) ≤
       2 * 2 ^ Fintype.card ι * exp (-(2 * t ^ 2 / #R)) := by
   simpa only [← card_filter_sub_half_eq_sum R true, sum_sq_signed_indicator R true] using
-    card_filter_le_abs_sum_mul_sub_half_le (signedIndicator R true) ht
+    card_filter_le_abs_sum_mul_sub_half_le (signedIndicator R true)
+      (by rw [sum_sq_signed_indicator]; exact Nat.cast_pos.mpr hR.card_pos) ht
+
+/-- **Agreement with a random Boolean function concentrates.** For a fixed `g : ι → Bool` on a
+nonempty finite domain `ι` and `t ≥ 0`, at most an `exp (-2 t² / |ι|)` fraction of the functions
+`f : ι → Bool` agree with `g` on at least `|ι| / 2 + t` inputs. The agreement count is that of the
+false coordinates of `f xor g`, a uniformly random bit string of length `|ι|`, so this is
+Hoeffding's inequality (`card_filter_le_card_filter_sub_half_le`). -/
+theorem card_filter_add_le_card_agree_le [Nonempty ι] (g : ι → Bool) {t : ℝ} (ht : 0 ≤ t) :
+    (#{f : ι → Bool | (Fintype.card ι : ℝ) / 2 + t ≤ #{x | g x = f x}} : ℝ) ≤
+      2 ^ Fintype.card ι * exp (-(2 * t ^ 2 / Fintype.card ι)) := by
+  have h := card_filter_le_card_filter_sub_half_le (ι := ι) univ univ_nonempty false ht
+  let e : (ι → Bool) ≃ (ι → Bool) :=
+    { toFun := fun f x => f x ^^ g x
+      invFun := fun f x => f x ^^ g x
+      left_inv := fun f => by funext x; simp
+      right_inv := fun f => by funext x; simp }
+  have hagree (f : ι → Bool) :
+      #{x | g x = f x} = #{x ∈ (univ : Finset ι) | e f x = false} := by
+    refine congrArg _ (filter_congr fun x _ => ?_)
+    change g x = f x ↔ (f x ^^ g x) = false
+    cases f x <;> cases g x <;> simp
+  have hcard : #{f : ι → Bool | (Fintype.card ι : ℝ) / 2 + t ≤ #{x | g x = f x}} =
+      #{y : ι → Bool |
+        t ≤ (#{x ∈ (univ : Finset ι) | y x = false} : ℝ) - #(univ : Finset ι) / 2} := by
+    refine card_equiv e fun f => ?_
+    rw [mem_filter, mem_filter]
+    simp only [mem_univ, true_and, hagree, card_univ]
+    constructor <;> intro h <;> linarith
+  rw [hcard]
+  simpa only [card_univ] using h
 
 end Cslib.BitString

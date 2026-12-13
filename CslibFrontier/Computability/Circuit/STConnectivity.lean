@@ -19,6 +19,10 @@ undirected simple graph on `Fin N`, with one bit for each unordered pair of dist
 [Karchmer and Wigderson][KarchmerWigderson1990]. The `N` vertices include `s` and `t`. Adding
 edges keeps `t` reachable, so the function is monotone. When `s = t` it is constantly `true`.
 
+`Cslib.Complexity.USTCON` asks the same question as a set of instances, each carrying its graph as
+an adjacency matrix together with `s` and `t`. Here `N`, `s` and `t` are fixed and the input is one
+bit per unordered pair of vertices, the form in which circuit lower bounds are stated.
+
 ## Main definitions
 
 * `Cslib.BitString.Graph.stConnectivity`: the undirected st-connectivity function.

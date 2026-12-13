@@ -31,49 +31,40 @@ namespace Cslib.TreeEval.Ary.Packed.RawController
 
 open Reader
 
-/-- Runtime modulus, fan-in and register width: `(modulus, fanIn, width)`. -/
-abbrev Params := ℕ × ℕ × ℕ
+/-- Runtime modulus, fan-in and register width. -/
+structure Params where
+  /-- The field modulus `p` of runtime parameters. -/
+  modulus : ℕ
+  /-- The fan-in `d` of runtime parameters. -/
+  fanIn : ℕ
+  /-- The register width `r` of runtime parameters. -/
+  width : ℕ
+  deriving DecidableEq
 
-/-- The field modulus `p` of runtime parameters. -/
-abbrev Params.modulus (par : Params) : ℕ := par.1
+/-- Round, child, undo phase, coefficient and target, with binary natural indices,
+matching the fields of `Ary.Iter.Frame`. -/
+structure Frame where
+  /-- The unit-round counter of a raw frame. -/
+  round : ℕ
+  /-- The child index of a raw frame. -/
+  child : ℕ
+  /-- The undo phase of a raw frame. -/
+  undo : Bool
+  /-- The call coefficient of a raw frame. -/
+  coeff : ℕ
+  /-- The target register of a raw frame. -/
+  target : ℕ
+  deriving DecidableEq
 
-/-- The fan-in `d` of runtime parameters. -/
-abbrev Params.fanIn (par : Params) : ℕ := par.2.1
-
-/-- The register width `r` of runtime parameters. -/
-abbrev Params.width (par : Params) : ℕ := par.2.2
-
-/-- Round, child, undo phase, coefficient and target, with binary natural indices:
-`(round, child, undo, coeff, target)`, matching the fields of `Ary.Iter.Frame`. -/
-abbrev Frame := ℕ × ℕ × Bool × ℕ × ℕ
-
-/-- The unit-round counter of a raw frame. -/
-abbrev Frame.round (fr : Frame) : ℕ := fr.1
-
-/-- The child index of a raw frame. -/
-abbrev Frame.child (fr : Frame) : ℕ := fr.2.1
-
-/-- The undo phase of a raw frame. -/
-abbrev Frame.undo (fr : Frame) : Bool := fr.2.2.1
-
-/-- The call coefficient of a raw frame. -/
-abbrev Frame.coeff (fr : Frame) : ℕ := fr.2.2.2.1
-
-/-- The target register of a raw frame. -/
-abbrev Frame.target (fr : Frame) : ℕ := fr.2.2.2.2
-
-/-- One global bank, its continuation stack and a call coefficient/target or return:
-`(bank, stack, mode)`. -/
-abbrev State := List ℕ × List Frame × Option (ℕ × ℕ)
-
-/-- The flat register bank of a raw state. -/
-abbrev State.bank (q : State) : List ℕ := q.1
-
-/-- The continuation stack of a raw state. -/
-abbrev State.stack (q : State) : List Frame := q.2.1
-
-/-- The mode of a raw state: a call coefficient and target, or `none` for a return. -/
-abbrev State.mode (q : State) : Option (ℕ × ℕ) := q.2.2
+/-- One global bank, its continuation stack and a call coefficient/target or return. -/
+structure State where
+  /-- The flat register bank of a raw state. -/
+  bank : List ℕ
+  /-- The continuation stack of a raw state. -/
+  stack : List Frame
+  /-- The mode of a raw state: a call coefficient and target, or `none` for a return. -/
+  mode : Option (ℕ × ℕ)
+  deriving DecidableEq
 
 /-- Row-major bank position, matching the existing finite-product equivalence. -/
 def index (r t i : ℕ) : ℕ := i + r * t
@@ -197,23 +188,37 @@ def point (d r t : ℕ) (bank : List ℕ) : List ℕ :=
   let target := t % (d + 1)
   bank.drop ((target + 1) * r) ++ bank.take (target * r)
 
-/-- Node requests use tag zero; gate-extension requests use tag one and carry one point.
-The final natural is the requested output chunk; zero begins a vector-reading subroutine. -/
-abbrev Need := ℕ × List ℕ × List ℕ × ℕ
+/-- Node requests use `tag = 0`; gate-extension requests use `tag = 1` and carry one `point`.
+`chunk` is the requested output chunk; zero begins a vector-reading subroutine. -/
+structure Need where
+  /-- Request kind tag: `0` for a node request, `1` for a gate-extension request. -/
+  tag : ℕ
+  /-- Root-to-node path of child indices. -/
+  path : List ℕ
+  /-- Child-register evaluation point (empty for node requests). -/
+  point : List ℕ
+  /-- Requested output chunk index (`0` begins a vector-reading subroutine). -/
+  chunk : ℕ
+  deriving DecidableEq
 
 /-- Request only the external data needed by the current control step. -/
 def needCore (d r : ℕ) (q : State) : Option Need :=
   match q.mode with
-  | some _ => some (0, path q.stack, [], 0)
+  | some _ => some ⟨0, path q.stack, [], 0⟩
   | none => match q.stack with
     | [] => none
     | fr :: st =>
       if fr.undo || decide (fr.child + 1 < d) then none
-      else some (1, path st, point d r fr.target q.bank, 0)
+      else some ⟨1, path st, point d r fr.target q.bank, 0⟩
 
-/-- A node reply has tag zero for invalid, one for a leaf, or two for a gate. The payload is
-one packed value or one gate-extension value, never a table of assignments. -/
-abbrev Reply := ℕ × List ℕ
+/-- A node or gate-extension reply returned to the raw controller. -/
+structure Reply where
+  /-- Node-kind tag: `0` for invalid (or a gate-extension reply), `1` for a leaf, or `2` for a
+  gate. -/
+  tag : ℕ
+  /-- One packed leaf value or one gate-extension value, never a table of assignments. -/
+  values : List ℕ
+  deriving DecidableEq
 
 /-- Check the padding needed by native register transformations. Malformed states can be
 rejected before a transformation expands a short list of zeros into full-width residues. -/
@@ -261,35 +266,35 @@ theorem validBank_subBank (p d r t c : ℕ) (values bank : List ℕ)
 
 /-- Start one round using the counter's unit, without retaining an enumeration of units. -/
 def beginRound (p d r round c t : ℕ) (bank : List ℕ) (stack : List Frame) : State :=
-  (scaleBank p r (reg d t 0) (round + 1) bank,
-    (round, 0, false, c, t) :: stack, some (1, reg d t 0))
+  ⟨scaleBank p r (reg d t 0) (round + 1) bank,
+    ⟨round, 0, false, c, t⟩ :: stack, some (1, reg d t 0)⟩
 
 /-- The arithmetic/control step, after any required reply has returned. -/
 def stepCore (p d r : ℕ) (reply : Reply) (q : State) : State :=
   match q.mode with
   | some (c, t) =>
-    if reply.1 = 1 then (addBank p r t c reply.2 q.bank, q.stack, none)
-    else if reply.1 = 2 then
-      if p - 1 = 0 then (q.bank, q.stack, none)
+    if reply.tag = 1 then ⟨addBank p r t c reply.values q.bank, q.stack, none⟩
+    else if reply.tag = 2 then
+      if p - 1 = 0 then ⟨q.bank, q.stack, none⟩
       else beginRound p d r 0 c t q.bank q.stack
-    else (q.bank, q.stack, none)
+    else ⟨q.bank, q.stack, none⟩
   | none => match q.stack with
     | [] => q
-    | (round, child, undo, c, t) :: st =>
+    | ⟨round, child, undo, c, t⟩ :: st =>
       if undo then
         let bank := scaleBank p r (reg d t child) (unitInv p round) q.bank
         if child + 1 < d then
-          (bank, (round, child + 1, true, c, t) :: st,
-            some (p - 1, reg d t (child + 1)))
+          ⟨bank, ⟨round, child + 1, true, c, t⟩ :: st,
+            some (p - 1, reg d t (child + 1))⟩
         else if round + 1 < p - 1 then beginRound p d r (round + 1) c t bank st
-        else (bank, st, none)
+        else ⟨bank, st, none⟩
       else
         if child + 1 < d then
-          (scaleBank p r (reg d t (child + 1)) (round + 1) q.bank,
-            (round, child + 1, false, c, t) :: st, some (1, reg d t (child + 1)))
+          ⟨scaleBank p r (reg d t (child + 1)) (round + 1) q.bank,
+            ⟨round, child + 1, false, c, t⟩ :: st, some (1, reg d t (child + 1))⟩
         else
-          (subBank p r t c reply.2 q.bank, (round, 0, true, c, t) :: st,
-            some (p - 1, reg d t 0))
+          ⟨subBank p r t c reply.values q.bank, ⟨round, 0, true, c, t⟩ :: st,
+            some (p - 1, reg d t 0)⟩
 
 /-- Reject malformed storage without transforming it. -/
 def step (p d r : ℕ) (reply : Reply) (q : State) : State :=
@@ -297,7 +302,7 @@ def step (p d r : ℕ) (reply : Reply) (q : State) : State :=
 
 /-- Typed continuation frames are represented by their five small control fields. -/
 def ofFrame {p d : ℕ} (fr : Ary.Iter.Frame (ZMod p) d) : Frame :=
-  (fr.round, fr.child.val, fr.undo, fr.coeff.val, fr.target.val)
+  ⟨fr.round, fr.child.val, fr.undo, fr.coeff.val, fr.target.val⟩
 
 /-- The raw mode uses the same return/call convention as the existing controller. -/
 def ofMode {p d : ℕ} (mode : Ary.Iter.Mode (ZMod p) d) : Option (ℕ × ℕ) :=
@@ -307,7 +312,7 @@ def ofMode {p d : ℕ} (mode : Ary.Iter.Mode (ZMod p) d) : Option (ℕ × ℕ) :
 
 /-- The canonical raw representation has one bank and no saved banks in its frames. -/
 noncomputable def ofCfg {p d r : ℕ} (q : Ary.Iter.Cfg (ZMod p) d r) : State :=
-  (ofRegs q.regs, q.stack.map ofFrame, ofMode q.mode)
+  ⟨ofRegs q.regs, q.stack.map ofFrame, ofMode q.mode⟩
 
 /-- Reading an individual raw frame uses the existing finite index types. -/
 def toFrame {p d : ℕ} (hd : 0 < d) (fr : Frame) : Ary.Iter.Frame (ZMod p) d :=
@@ -328,8 +333,7 @@ def toCfg (p d r : ℕ) (hd : 0 < d) (q : State) : Ary.Iter.Cfg (ZMod p) d r :=
     (fr : Ary.Iter.Frame (ZMod p) d) : toFrame hd (ofFrame fr) = fr := by
   cases fr with
   | mk round child undo coeff target =>
-    simp only [toFrame, ofFrame, Frame.round, Frame.child, Frame.undo, Frame.coeff,
-      Frame.target, Nat.mod_eq_of_lt child.isLt, Nat.mod_eq_of_lt target.isLt,
+    simp only [toFrame, ofFrame, Nat.mod_eq_of_lt child.isLt, Nat.mod_eq_of_lt target.isLt,
       ZMod.natCast_zmod_val]
 
 @[simp] theorem toMode_ofMode {p d : ℕ} [NeZero p] (mode : Ary.Iter.Mode (ZMod p) d) :
@@ -343,14 +347,13 @@ def toCfg (p d r : ℕ) (hd : 0 < d) (q : State) : Ary.Iter.Cfg (ZMod p) d r :=
 theorem toCfg_ofCfg {p d r : ℕ} [NeZero p] (hd : 0 < d)
     (q : Ary.Iter.Cfg (ZMod p) d r) : toCfg p d r hd (ofCfg q) = q := by
   cases q
-  simp only [toCfg, ofCfg, State.bank, State.stack, State.mode, toRegs_ofRegs, List.map_map,
+  simp only [toCfg, ofCfg, toRegs_ofRegs, List.map_map,
     Function.comp_def, toFrame_ofFrame, List.map_id_fun', id_eq, toMode_ofMode]
 
 /-- The stack-derived request path is the existing controller's path. -/
 theorem path_ofFrame {p d : ℕ} (st : List (Ary.Iter.Frame (ZMod p) d)) :
     path (st.map ofFrame) = (Ary.Iter.path st).map Fin.val := by
-  simp only [path, Ary.Iter.path, List.map_reverse, List.map_map, Function.comp_def, ofFrame,
-    Frame.child]
+  simp only [path, Ary.Iter.path, List.map_reverse, List.map_map, Function.comp_def, ofFrame]
 
 /-- Canonical field banks satisfy the executable padding guard. -/
 theorem validBank_ofRegs {p d r : ℕ} (hp : 2 ≤ p)
@@ -364,8 +367,8 @@ theorem validBank_ofRegs {p d r : ℕ} (hp : 2 ≤ p)
 /-- A returned leaf changes only its target bank and returns to its continuation. -/
 theorem step_call_leaf (p d r c t : ℕ) (values bank : List ℕ) (stack : List Frame)
     (hvalid : validBank p d r bank = true) :
-    step p d r (1, values) (bank, stack, some (c, t)) =
-      (addBank p r t c values bank, stack, none) := by
+    step p d r ⟨1, values⟩ ⟨bank, stack, some (c, t)⟩ =
+      ⟨addBank p r t c values bank, stack, none⟩ := by
   simp only [step, hvalid, ↓reduceIte, stepCore]
 
 /-- The concrete raw leaf transition implements the existing iterative controller's leaf step. -/
@@ -378,15 +381,15 @@ theorem toCfg_step_call_leaf {p d r b : ℕ} [Fact p.Prime] (hd : 0 < d)
     (hread : read (Ary.Iter.path st) = .leaf v)
     (hvalues : ∀ i : Fin r, (values.getD i 0 : ZMod p) = e v i) :
     toCfg p d r hd
-      (step p d r (1, values) (ofCfg (⟨S, st, .call c t⟩ : Ary.Iter.Cfg (ZMod p) d r))) =
+      (step p d r ⟨1, values⟩ (ofCfg (⟨S, st, .call c t⟩ : Ary.Iter.Cfg (ZMod p) d r))) =
       Ary.Iter.step hd e E us read ⟨S, st, .call c t⟩ := by
   rw [Ary.Iter.step_call_leaf hd e E us read S st c t v hread]
   change toCfg p d r hd
-    (step p d r (1, values) (ofRegs S, st.map ofFrame, some (c.val, t.val))) = _
+    (step p d r ⟨1, values⟩ ⟨ofRegs S, st.map ofFrame, some (c.val, t.val)⟩) = _
   rw [step_call_leaf _ _ _ _ _ _ _ _ (validBank_ofRegs (Fact.out : p.Prime).two_le S)]
   have hregs := toRegs_addBank (p := p) (ofRegs S) values (length_ofRegs S) t c.val
   rw [toRegs_ofRegs, ZMod.natCast_zmod_val, funext hvalues] at hregs
-  simp only [toCfg, State.bank, State.stack, toMode, hregs, List.map_map, Function.comp_def,
+  simp only [toCfg, toMode, hregs, List.map_map, Function.comp_def,
     toFrame_ofFrame, List.map_id_fun', id_eq]
 
 /-- A counter-numbered raw round starts the same typed round when its unit is the supplied
@@ -400,9 +403,9 @@ theorem toCfg_beginRound {p d r : ℕ} [Fact p.Prime] (hd : 0 < d)
       Ary.Iter.beginRound hd us round c t (toRegs p d r bank) st := by
   let child : Fin d := ⟨0, hd⟩
   have hscale := hunit ▸ toRegs_scaleBank (p := p) bank hlen (Ary.reg t child) (round + 1)
-  simp only [beginRound, toCfg, State.bank, State.stack, State.mode, List.map_cons, List.map_map,
+  simp only [beginRound, toCfg, List.map_cons, List.map_map,
     Function.comp_def, toFrame_ofFrame, List.map_id_fun', id_eq]
-  simp only [toFrame, Frame.round, Frame.child, Frame.undo, Frame.coeff, Frame.target, toMode,
+  simp only [toFrame, toMode,
     Ary.Iter.beginRound, child, reg_eq t child, hscale, Nat.zero_mod, Nat.mod_eq_of_lt t.isLt,
     ZMod.natCast_zmod_val, Nat.cast_one, Nat.mod_eq_of_lt (Ary.reg t child).isLt]
 

@@ -25,7 +25,8 @@ declarations). The examples verify:
 4. semantic query-budget soundness (`Comp.isCostBounded_eval`) and result-size soundness
    (`Comp.fits_eval_at`) on a non-trivial `.nat`-returning sampler, an external query, pure vs.
    sampler prefixes, and an `iter` loop (`Comp.queriesAt` multiplied by iteration count);
-5. exact `PMF` distribution of a two-coin sampler of syntactic weight one via `Comp.eval`,
+5. result-size soundness when a scan predicate performs runtime-bounded iteration;
+6. exact `PMF` distribution of a two-coin sampler of syntactic weight one via `Comp.eval`,
    `IfaceInterp.coinOnly`, and `ProbComp.interpret_unifFin`.
 -/
 
@@ -141,7 +142,32 @@ example :
     (fun _ _ => by omega) hs .nil
   have hLoop := loopQ.isCostBounded_eval OI₀ II (fun _ => 1) (fun _ => 5) (fun _ => 3)
     (fun _ _ => by omega) hs (.cons 1 .nil)
-  exact ⟨rfl, rfl, rfl, hPure, hSamp, hLoop, Comp.fits_eval_at hO hI afterSample 1 .nil trivial⟩
+  have hBodies : afterSample.HasStaticBodies := by
+    simp [afterSample, k, Comp.HasStaticBodies, Comp.IsStatic, Expr.IsStatic, Expr.v0]
+  exact ⟨rfl, rfl, rfl, hPure, hSamp, hLoop,
+    Comp.fits_eval_at hO hI afterSample hBodies 1 .nil trivial⟩
+
+/-- A scan predicate can use runtime-bounded iteration even in a bind continuation.
+The result-size bound for marking the first matching entry uses the static mark expression. -/
+example {ι : Type} {T : OracleSpec ι}
+    (II : IfaceInterp S (IfaceSig.coinOnly (SampSig.empty B)) T)
+    (hO : OI.SizeHonest) (hI : II.SizeHonest) :
+    let I := IfaceSig.coinOnly (SampSig.empty B)
+    let p : Comp O I [.nat] .bool :=
+      .bind (.ret .unit) (.ret (.whileB .v1 (.bool true) (.some .v0)))
+    let xs : Expr O [] (.list .nat) := .cons (.nat 1) .nil
+    let find : Comp O I [] (.opt .nat) := .findM 1 xs p
+    let any : Comp O I [] .bool := .anyM 1 xs p
+    let mark : Comp O I [] (.prod .bool (.list .nat)) :=
+      .consumeFirstM 1 xs p (.add .v0 (.nat 1))
+    ¬ p.HasStaticBodies ∧ find.HasStaticBodies ∧ any.HasStaticBodies ∧
+      mark.eval OI II .nil = pure (true, [2]) ∧
+      ∀ y ∈ (mark.eval OI II .nil).support,
+        (Ty.prod .bool (.list .nat)).Fits S (mark.costAt OI .nil) y := by
+  intro I p xs find any mark
+  refine ⟨by simp [p, Comp.HasStaticBodies, Comp.IsStatic, Expr.IsStatic],
+    trivial, trivial, rfl, ?_⟩
+  exact mark.fits_eval_at hO hI (by refine ⟨trivial, trivial⟩) 0 .nil trivial
 
 /-- Under `IfaceInterp.coinOnly`, a two-coin sampler of syntactic weight `1` evaluates via
 `Comp.eval` and `ProbComp.interpret_unifFin` to a `1/4, 1/2, 1/4` distribution on `{0, 1, 2}`. -/

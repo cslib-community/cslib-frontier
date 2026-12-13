@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Communication.Lifting.Gadget
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Combinatorics.Janson
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -52,7 +51,7 @@ spread `r ≥ 16 #F (D + 1)`, which still allows gadget size polynomial in `n`.
   BPP*][GoosPitassiWatson2017]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication.Lifting
 
@@ -62,7 +61,7 @@ variable {n m : ℕ}
 
 /-- `X` is `τ`-dense on the coordinates `F`: for every nonempty `I ⊆ F` and every assignment `α`,
 at most a `τ ^ (-#I)` fraction of `X` agrees with `α` on `I`. -/
-def IsDense (τ : ℝ) (F : Finset (Fin n)) (X : Finset (Fin n → Fin m)) : Prop :=
+@[expose] def IsDense (τ : ℝ) (F : Finset (Fin n)) (X : Finset (Fin n → Fin m)) : Prop :=
   ∀ I ⊆ F, I.Nonempty → ∀ α : Fin n → Fin m,
     (#(X.filter fun x => ∀ i ∈ I, x i = α i) : ℝ) * τ ^ #I ≤ #X
 

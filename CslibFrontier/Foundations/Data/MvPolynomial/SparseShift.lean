@@ -7,7 +7,7 @@ Authors: Aviv Bar Natan
 module
 -- upstream: candidate (Mathlib, partial derivatives of translated sparse polynomials)
 
-public import CslibFrontier.Foundations.Data.MvPolynomial.IteratedPDerivSpan
+public import CslibFrontier.Foundations.Data.MvPolynomial.PartialDerivatives
 public import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 public import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.Dimension.Finite
@@ -158,7 +158,8 @@ theorem finrank_iteratedPDerivSpan_homogeneousComponent_shift_le {p : MvPolynomi
       w • ((↑) : b → MvPolynomial σ K) := funext fun x => by
     have hc : (∏ i, (X ((idx x).2 i) + C (u ((idx x).2 i)) : MvPolynomial σ K)).coeff 0 =
         ∏ i, u ((idx x).2 i) := by simp [← constantCoeff_eq]
-    rw [homogeneousComponent_mul (hstart x), homogeneousComponent_iteratedPDeriv,
+    rw [Cslib.ForMathlib.MvPolynomial.homogeneousComponent_mul (hstart x),
+      homogeneousComponent_iteratedPDeriv,
       Nat.sub_add_cancel (hk x), ← hh, show iteratedPDeriv (idx x).2 h = x from hidx x, hc]
     rfl
   have hFam' : LinearIndependent K fun x : b =>

@@ -24,18 +24,15 @@ import Mathlib.Tactic.NormNum.Prime
 Exercises the public theorems and explicit reductions of
 `CslibFrontier.Crypto.Computational.ProxySignature.{Scheme, ForkPass, Security}`:
 
-* Concrete `d23` (`q = 11`, `m = 3`) completeness (`eval_proxyVerifyROM_honest_eq_one`), word
-  roundtrip (`encodeProxySig` / `decodeWordProxySig` / `encodeDelegation` /
-  `decodeWordDelegation`), malformed commitment rejection (`proxyVerifyWord`), and two-fork
-  original-signer secret extraction (`proxyExtractOriginalSk`).
+* Concrete `d23` (`q = 11`, `m = 3`) completeness (`eval_proxyVerifyROM_honest_eq_one`),
+  malformed commitment rejection (`proxyVerifyWord`), and two-fork original-signer secret
+  extraction (`proxyExtractOriginalSk`).
 * Malicious-proxy warrant EUF-CMA (`ProxyWarrantEUFCMA`) for `schnorrDecodableGroups` via
-  `DiscreteLog.warrantEufCma_proxyNativeROMScheme`, direct client checks on
-  `succProbability_wordProxyWarrantEufCmaGame_le` and `isPPTOn_proxyForkingAdversary`, and an
-  explicit strict oracle-PPT forger querying both random oracles.
+  `DiscreteLog.warrantEufCma_proxyNativeROMScheme` and an explicit strict oracle-PPT forger
+  querying both random oracles.
 * Unconditional parameter discharge via Bertrand primes on an additive prime-field instantiation
   `decodablePrimeFields : DecodablePrimeOrderGroupFamily`, leaving only `DiscreteLog`.
-* Dishonest original-signer proxy-protection counterexample via `not_proxyProtected_kpw97` and
-  `succProbability_originalSignerCancellation_eq_one` (winning with probability `1`).
+* Dishonest original-signer proxy-protection counterexample via `not_proxyProtected_kpw97`.
 -/
 
 set_option linter.privateModule false
@@ -52,7 +49,7 @@ open scoped NNReal
 /-! ### Concrete `d23` (`q = 11`, `m = 3`) native ROM and word-codec checks -/
 
 private def d23 : schnorrDecodableGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 example : 2 ^ 3 ≤ schnorrDecodableGroups.order d23 := by decide
 
@@ -74,20 +71,6 @@ example (d : schnorrDecodableGroups.Desc)
       Prod.fst) true = 1 :=
   schnorrDecodableGroups.eval_proxyVerifyROM_honest_eq_one 5 d 3 xO xP [true] [false, true]
 
--- Word-level delegation and proxy-signature codecs roundtrip cleanly.
-example (d : schnorrDecodableGroups.Desc)
-    (del : ProxySignature.Delegation (schnorrDecodableGroups.Carrier d)
-      (List Bool) (schnorrDecodableGroups.order d))
-    (sig : ProxySignature.ProxySig (schnorrDecodableGroups.Carrier d)
-      (List Bool) (schnorrDecodableGroups.order d)) :
-    decodeWordDelegation.decode
-        (encWordDelegation (schnorrDecodableGroups.encodeDelegation d del)) =
-      schnorrDecodableGroups.encodeDelegation d del ∧
-    decodeWordProxySig.decode
-        (encWordProxySig (schnorrDecodableGroups.encodeProxySig d sig)) =
-      schnorrDecodableGroups.encodeProxySig d sig :=
-  ⟨decodeWordDelegation.decode_enc _, decodeWordProxySig.decode_enc _⟩
-
 -- Non-canonical group word `Nat.bits 32` is rejected cleanly by `proxyVerifyWord`.
 example (pkO pkP : List Bool) (hwOut hmOut : List Bool) :
     schnorrDecodableGroups.proxyVerifyWord
@@ -107,13 +90,13 @@ example :
 /-! ### Explicit malicious-proxy warrant-EUF-CMA client over `schnorrDecodableGroups` -/
 
 private noncomputable def warrantForgerCore (p : List Bool × List Bool) :
-    WordOracleComp Bool (List Bool × List Bool) := do
+    FunctionOracleComp Bool (List Bool × List Bool) := do
   let hwOut ← List.take 3 <$> ProbOracleComp.query (true, proxyHwPoint ([true], p.2, p.1))
   let _ ← List.take 3 <$> ProbOracleComp.query (true, proxyHmPoint ([true], p.1, [false], p.2))
   return ([true], encWordProxySig ⟨[true], p.1, p.2, hwOut⟩)
 
 private noncomputable def warrantForger (_n : ℕ) (keysWord : List Bool) :
-    WordOracleComp Bool (List Bool × List Bool) :=
+    FunctionOracleComp Bool (List Bool × List Bool) :=
   let keys := decodeProxyWarrantKeys.decode keysWord
   warrantForgerCore (keys.pkO, keys.pkP)
 
@@ -144,41 +127,6 @@ example (description : ℕ → schnorrDecodableGroups.Desc)
   have hsec : schnorrDecodableGroups.ProxyWarrantEUFCMA description width :=
     hDL.warrantEufCma_proxyNativeROMScheme hdescription hwidth hwq hchallenge
   exact ⟨hsec, hsec.negligible_succProbability warrantForger warrantForger_ppt⟩
-
--- Direct client check for `succProbability_wordProxyWarrantEufCmaGame_le` and
--- `isPPTOn_proxyForkingAdversary`.
-example (description : ℕ → schnorrDecodableGroups.Desc)
-    (hdescription : PolynomiallyBounded fun n =>
-      (schnorrDecodableGroups.encDesc (description n)).length)
-    (width : ℕ → ℕ) (hwidth : ComputableInPolyTime width encUnary encUnary)
-    (hwq : ∀ n, 2 ^ width n ≤ schnorrDecodableGroups.order (description n)) :
-    ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
-      (machine : Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ),
-      IsPPTOn (encProd encUnary (encProd schnorrDecodableGroups.encDesc encBits)) encBits
-        (fun p => schnorrDecodableGroups.proxyForkingAdversary
-          machine c e keyC keyD width p.1 p.2) ∧
-      ∀ n,
-        let d := description n
-        let m := width n
-        let B := savedCoinBudget c e keyC keyD n
-        let Q := B + 2
-        let wDL := (Game.succProbability
-          (schnorrDecodableGroups.toPrimeOrderGroupFamily.discreteLogGame
-          (fun k => PMF.pure (description k))
-          (schnorrDecodableGroups.proxyForkingAdversary machine c e keyC keyD width) n) : ℝ)
-        (Game.succProbability (wordProxyWarrantEufCmaGame (encBitString m)
-          (schnorrDecodableGroups.proxyWarrantNativeROMScheme n d m)
-          (warrantForger n)) : ℝ) ≤
-          (B * (2 * B) : ℝ) / schnorrDecodableGroups.order d + (3 * B + 2 : ℝ) / 2 ^ n +
-            (Q : ℝ) / 2 ^ m + 2 * (Q : ℝ) ^ 2 / 2 ^ m +
-            (Q : ℝ) * √(6 * (wDL + 1 / 2 ^ n)) +
-            √((Q : ℝ) ^ 3 / 2 ^ m + (Q : ℝ) ^ 2 * √(6 * (Q : ℝ) ^ 2 * (wDL + 1 / 2 ^ n))) := by
-  obtain ⟨k, Control, _, machine, c, e, keyC, keyD, hbound⟩ :=
-    schnorrDecodableGroups.succProbability_wordProxyWarrantEufCmaGame_le
-      description hdescription width warrantForger_ppt
-  refine ⟨k, Control, inferInstance, machine, c, e, keyC, keyD,
-    schnorrDecodableGroups.isPPTOn_proxyForkingAdversary machine c e keyC keyD width hwidth,
-    fun n => hbound n (hwq n)⟩
 
 /-! ### Unconditional parameter instantiation via Bertrand primes -/
 
@@ -275,29 +223,11 @@ example (hDL : decodablePrimeFields.DiscreteLog fun n => PMF.pure (bertrandPrime
 /-! ### Dishonest original-signer proxy-protection break (`KPW97` cancellation attack) -/
 
 example :
-    ¬ (∀ forger : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool),
+    ¬ (∀ forger : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool),
         IsOraclePPT (encProd encBits encBits) forger →
         Negligible fun n => Game.succProbability
           (schnorrDecodableGroups.wordProxyProtectionGame d23 3 n (forger n))) :=
   schnorrDecodableGroups.not_proxyProtected_kpw97
     (ComputableInPolyTime.const d23) (ComputableInPolyTime.const 3)
-
-example :
-    Game.succProbability (schnorrDecodableGroups.wordProxyProtectionGame d23 3 5
-      (schnorrDecodableGroups.originalSignerCancellationForger d23 3)) = 1 ∧
-    IsOraclePPT (encProd encBits encBits)
-      (fun _ keys => schnorrDecodableGroups.originalSignerCancellationForger d23 3 keys) := by
-  refine ⟨schnorrDecodableGroups.succProbability_originalSignerCancellation_eq_one d23 3 5, ?_⟩
-  have hprep : ComputableInPolyTime (fun p : ℕ × List Bool => (d23, 3, p.2))
-      (encProd encUnary encBits)
-      (encProd schnorrDecodableGroups.encDesc (encProd encUnary encBits)) := by
-    fun_prop
-  exact (schnorrDecodableGroups.isOraclePPTOn_originalSignerCancellationForger.preprocess
-    hprep).isOraclePPT.congr fun _ _ _ _ _ => rfl
-
-example (n : ℕ) :
-    Game.succProbability (decodablePrimeFields.wordProxyProtectionGame (bertrandPrime n) n n
-      (decodablePrimeFields.originalSignerCancellationForger (bertrandPrime n) n)) = 1 :=
-  decodablePrimeFields.succProbability_originalSignerCancellation_eq_one (bertrandPrime n) n n
 
 end CslibFrontierTests.Crypto.ProxySignatureSecurity

@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # QUADEQ is NP-complete
@@ -123,9 +124,7 @@ theorem length_vars_le (F : QuadSystem ℕ) : F.vars.length ≤ (encoding F).len
     simp [List.length_flatMap, Nat.mul_comm]
   have he (e : QuadEquation ℕ) : e.vars.length ≤ (encQuadEquation encNat e).length := by
     have := length_le_length_encList (encProd encNat encNat) e.terms
-    simp only [QuadEquation.vars, hterms, encQuadEquation_apply, encQuadEquationFields,
-      length_encProd]
-    omega
+    enc_len [QuadEquation.vars, hterms, encQuadEquation_apply, encQuadEquationFields]
   calc F.vars.length = (F.map fun e => e.vars.length).sum := by
         simp only [QuadSystem.vars, List.length_flatMap]
     _ ≤ (F.map fun e => (encQuadEquation encNat e).length).sum := List.sum_le_sum fun e _ => he e
@@ -134,8 +133,9 @@ theorem length_vars_le (F : QuadSystem ℕ) : F.vars.length ≤ (encoding F).len
 /-- `QUADEQ.verifier` verifies `QUADEQ` with certificates as long as the encoded system: a
 satisfying assignment, listed along the occurrences, is a prefix the verifier accepts whatever
 padding follows it. -/
-theorem isVerifier : IsVerifier encoding Polynomial.X verifier QUADEQ := by
-  refine IsVerifier.of_padding (fun F w _ h => ⟨_, (verifier_eq_true_iff F w).1 h⟩)
+theorem isVerifier : ∀ a, a ∈ QUADEQ ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encoding a).length ∧ verifier (a, w) = true := by
+  refine mem_iff_exists_certificate_of_padding (fun F w _ h => ⟨_, (verifier_eq_true_iff F w).1 h⟩)
     fun F ⟨a, ha⟩ => ?_
   refine ⟨F.vars.map a, by simpa using length_vars_le F, fun k => (verifier_eq_true_iff ..).2 ?_⟩
   exact (QuadSystem.holds_congr fun _ hv => assignment_vars_map_append F a _ hv).2 ha
@@ -149,7 +149,7 @@ theorem computableInPolyTime_verifier :
 
 /-- `QUADEQ` belongs to `NP`. -/
 theorem mem_NP : QUADEQ ∈ NP encoding :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end QUADEQ
 

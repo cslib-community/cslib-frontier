@@ -10,9 +10,13 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.Enumerative.InclusionExclusion
 import Mathlib.Data.Fintype.Lattice
+import Mathlib.Data.Nat.Choose.Sum
 
 /-!
-# Inclusion–exclusion for injective self-maps
+# Inclusion–exclusion for finite sets and self-maps
+
+The alternating sum over the nonempty subsets of a finite set is its nonemptiness indicator,
+over any ring (`Finset.sum_powerset_erase_neg_one_pow_card`).
 
 On a finite type `V`, a self-map `w : V → V` is injective iff it is surjective
 (`Finite.injective_iff_surjective`), that is, it misses no element of `V`. Applying the
@@ -24,6 +28,7 @@ of maps satisfying `P` with range in `S` (`Finset.card_filter_injective_eq_sum_p
 
 ## Main results
 
+* `Finset.sum_powerset_erase_neg_one_pow_card`: inclusion–exclusion over the nonempty subsets.
 * `Finset.card_filter_injective_eq_sum_powerset`: inclusion–exclusion over `S ⊆ V` for injective
   self-maps `w : V → V` satisfying `P w`.
 
@@ -36,6 +41,21 @@ of maps satisfying `P` with range in `S` (`Finset.card_filter_injective_eq_sum_p
 public section
 
 namespace Finset
+
+/-- The alternating sum over nonempty subsets is the nonemptiness indicator, over any ring. -/
+theorem sum_powerset_erase_neg_one_pow_card {κ R : Type*} [DecidableEq κ] [Ring R]
+    (S : Finset κ) :
+    ∑ U ∈ S.powerset.erase ∅, (-1 : R) ^ (U.card + 1) =
+      if S.Nonempty then 1 else 0 := by
+  by_cases hS : S = ∅
+  · simp [hS]
+  have hpow := congrArg (Int.cast : ℤ → R)
+    (sum_powerset_neg_one_pow_card_of_nonempty (ne_empty_iff_nonempty.mp hS))
+  push_cast at hpow
+  rw [← sum_erase_add _ _ (empty_mem_powerset S), card_empty, pow_zero] at hpow
+  rw [ite_eq_left (ne_empty_iff_nonempty.mp hS)]
+  simp only [pow_succ, mul_neg_one, sum_neg_distrib]
+  rw [eq_neg_of_add_eq_zero_left hpow, neg_neg]
 
 variable {V : Type*} [Fintype V] [DecidableEq V]
 

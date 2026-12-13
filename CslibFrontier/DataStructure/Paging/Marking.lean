@@ -16,8 +16,8 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPowerset
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -784,11 +784,8 @@ theorem trackerExpectedCost_le_two_mul_harmonic_mul_scheduleCost {k : ℕ} (hk :
     (hv : (problem α k).ValidSchedule s₀ reqs offStates) :
     trackerExpectedCost k (initTracker s₀) reqs ≤
       2 * harmonic k * ((problem α k).scheduleCost s₀ reqs offStates : ℚ) := by
-  have h2 : (cleanCount k (initTracker s₀) reqs : ℚ) ≤
-      2 * ((problem α k).scheduleCost s₀ reqs offStates : ℚ) := by
-    exact_mod_cast cleanCount_le_two_mul_scheduleCost hk hs₀ hv
-  linarith [trackerExpectedCost_le_harmonic_mul_cleanCount hk hs₀ reqs,
-    mul_le_mul_of_nonneg_left h2 (harmonic_nonneg k)]
+  cast_nlinarith [trackerExpectedCost_le_harmonic_mul_cleanCount hk hs₀ reqs,
+    cleanCount_le_two_mul_scheduleCost hk hs₀ hv, harmonic_nonneg k]
 
 /-- **FKLMSY Theorem 1 (`ℝ≥0∞` cost bound)** [FiatKarpLubyMcGeochSleatorYoung1991]: for every
 admissible initial cache `s₀` (`|s₀| ≤ k`), request sequence `reqs`, and valid offline schedule

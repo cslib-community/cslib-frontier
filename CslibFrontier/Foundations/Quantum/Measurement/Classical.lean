@@ -92,6 +92,11 @@ noncomputable def classicalDensityBranch (f : ι → A) (y : A) :
     Matrix ι ι ℂ →ₗ[ℂ] Matrix ι ι ℂ :=
   densityConj (outcomeProjection f y)
 
+/-- The classical density branch is matrix conjugation by the fiber projector. -/
+theorem classicalDensityBranch_eq_densityConj (f : ι → A) (y : A) :
+    classicalDensityBranch f y = densityConj (outcomeProjection f y) := by
+  rfl
+
 /-- A branch masks both matrix indices by the declared readout, not by the whole basis index. -/
 theorem classicalDensityBranch_apply (f : ι → A) (y : A) (ρ : Matrix ι ι ℂ) (i j : ι) :
     classicalDensityBranch f y ρ i j = if f i = y ∧ f j = y then ρ i j else 0 := by
