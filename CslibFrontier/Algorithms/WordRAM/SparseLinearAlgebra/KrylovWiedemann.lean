@@ -56,11 +56,14 @@ encodings and `O(n + m)` scratch memory across all prime characteristics `p ≥ 
 * `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.encodeProjectedKrylovInput`,
   `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.encodeAdaptiveInput`: contiguous `List ℕ` input
   encodings for `State.init`.
-* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.projectedKrylovStepOutput`,
+* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.projectedKrylovStepVec`,
+  `projectedKrylovStepStatus`,
+  `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.projectedKrylovStepOutput`,
   `decodeProjectedKrylovStatus`, `decodeProjectedKrylovVec`,
-  `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.adaptiveKrylovOutput`,
+  `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.adaptiveKrylovVec`,
+  `adaptiveKrylovStatus`, `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.adaptiveKrylovOutput`,
   `decodeAdaptiveStatus`, `decodeAdaptiveDeg`, `decodeAdaptiveVec`, `decodeAdaptivePoly`:
-  canonical `< p` output word-list specifications and decoders.
+  canonical `< p` output word-list specifications, helper evaluations, and decoders.
 * `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.spmvTime`, `projectedKrylovStepTime`,
   `adaptiveKrylovTime`: closed-form upper `WordRAM` instruction bounds.
 * `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.projectedKrylovStepProgram`,
@@ -78,7 +81,9 @@ encodings and `O(n + m)` scratch memory across all prime characteristics `p ≥ 
 * `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.exists_invertible_krylov_blind_of_card_lt`:
   all-field oblivious projection lower bound showing that fewer than `n` fixed functionals cannot
   separate degree-2 sparse invertible systems over any field (including `ZMod 2`).
-* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.decodeAdaptiveDeg_adaptiveKrylovOutput`,
+* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.decodeAdaptiveStatus_adaptiveKrylovOutput`,
+  `decodeAdaptiveVec_adaptiveKrylovOutput`,
+  `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.decodeAdaptiveDeg_adaptiveKrylovOutput`,
   `decodeAdaptivePoly_adaptiveKrylovOutput`,
   `decodeAdaptiveStatus_adaptiveKrylovOutput_eq_one_iff`,
   `decodeAdaptiveStatus_adaptiveKrylovOutput_eq_two_iff`,
@@ -96,6 +101,8 @@ encodings and `O(n + m)` scratch memory across all prime characteristics `p ≥ 
 ## Intermediate deterministic step (not a Wiedemann headline; #13029)
 
 * `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.projectedKrylovStepOutput_sol_of_status_eq_one`,
+  `decodeProjectedKrylovStatus_projectedKrylovStepOutput`,
+  `decodeProjectedKrylovVec_projectedKrylovStepOutput`,
   `projectedKrylovStepOutput_kernel_of_status_eq_two`,
   `projectedKrylovStepOutput_status_eq_one_of_isKrylovSeparating`,
   `projectedKrylovStepOutput_status_eq_two_of_isKrylovSeparating`,
@@ -366,19 +373,23 @@ theorem exists_invertible_krylov_blind_of_card_lt {K : Type*} [Field K] [Decidab
 
 /-! ## Output specification and decoding theorems -/
 
-private noncomputable def adaptiveKrylovVec (S : SparseModPSystem) [Fact S.modulus.Prime] :
+/-- Canonical solution or kernel witness vector produced by `adaptiveKrylovOutput`. -/
+@[expose] noncomputable def adaptiveKrylovVec (S : SparseModPSystem) [Fact S.modulus.Prime] :
     Fin S.dim → ZMod S.modulus :=
   let f := minpolyVec S.toMatrix S.toRhs
   let z := (Polynomial.aeval S.toMatrix f.divX).mulVec S.toRhs
   if f.coeff 0 = 0 then z else (-f.coeff 0)⁻¹ • z
 
-private noncomputable def adaptiveKrylovStatus (S : SparseModPSystem) [Fact S.modulus.Prime] : ℕ :=
+/-- Status code (`1` = solved, `2` = nonzero kernel witness) produced by `adaptiveKrylovOutput`. -/
+@[expose] noncomputable def adaptiveKrylovStatus (S : SparseModPSystem) [Fact S.modulus.Prime] :
+    ℕ :=
   if (minpolyVec S.toMatrix S.toRhs).coeff 0 = 0 then 2 else 1
 
 /-- Canonical output word list `[status, deg, x_0, …, x_{n-1}, c_0, …, c_deg]` returned by
 `adaptiveKrylovProgram` under `Cslib.WordRAM.ExecutesList`, with every vector entry and every
 minimal-polynomial coefficient canonical `< S.modulus`. -/
-noncomputable def adaptiveKrylovOutput (S : SparseModPSystem) [Fact S.modulus.Prime] : List ℕ :=
+@[expose] noncomputable def adaptiveKrylovOutput (S : SparseModPSystem) [Fact S.modulus.Prime] :
+    List ℕ :=
   let f := minpolyVec S.toMatrix S.toRhs
   adaptiveKrylovStatus S :: f.natDegree ::
     ((List.finRange S.dim).map (fun i => (adaptiveKrylovVec S i).val) ++
@@ -413,12 +424,14 @@ theorem adaptiveKrylovOutput_length (S : SparseModPSystem) [Fact S.modulus.Prime
   simp [adaptiveKrylovOutput]
   omega
 
-private theorem decodeAdaptiveStatus_adaptiveKrylovOutput (S : SparseModPSystem)
+/-- Decoding the status word of `adaptiveKrylovOutput S` recovers `adaptiveKrylovStatus S`. -/
+theorem decodeAdaptiveStatus_adaptiveKrylovOutput (S : SparseModPSystem)
     [Fact S.modulus.Prime] :
     decodeAdaptiveStatus (adaptiveKrylovOutput S) = adaptiveKrylovStatus S := by
   simp [decodeAdaptiveStatus, adaptiveKrylovOutput]
 
-private theorem decodeAdaptiveVec_adaptiveKrylovOutput (S : SparseModPSystem)
+/-- Decoding the vector slice of `adaptiveKrylovOutput S` recovers `adaptiveKrylovVec S`. -/
+theorem decodeAdaptiveVec_adaptiveKrylovOutput (S : SparseModPSystem)
     [Fact S.modulus.Prime] :
     decodeAdaptiveVec S (adaptiveKrylovOutput S) = adaptiveKrylovVec S := by
   funext i
@@ -635,7 +648,7 @@ def adaptiveKrylovCode : Code .standard 32 :=
 
 /-- Compiled flat `WordRAM` program for unconditional deterministic coordinate-adaptive Krylov
 solving, halting with the base address of the length-prefixed canonical output list in `rOut`. -/
-def adaptiveKrylovProgram : Program .standard 32 :=
+@[expose] def adaptiveKrylovProgram : Program .standard 32 :=
   adaptiveKrylovCode.program rOut
 
 /-! ## Instruction-count arithmetic and execution proofs -/

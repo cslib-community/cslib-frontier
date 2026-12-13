@@ -40,7 +40,8 @@ injection / `andList` elimination, and negated-disjunction projection.
   sizes and lower/upper bounds.
 * `Cslib.Logic.PL.Frege.derivesIn_andList_of_forall`,
   `Cslib.Logic.PL.Frege.derivesIn_listConnective_mem`,
-  `Cslib.Logic.PL.Frege.derivesIn_not_orList_imp_not_mem`: `DerivesIn` list-connective combinators.
+  `Cslib.Logic.PL.Frege.derivesIn_orList_elim_of_forall`,
+  `Cslib.Logic.PL.Frege.derivesIn_not_orList_imp_not_mem`: `DerivesIn` combinators.
 -/
 
 public section
@@ -162,6 +163,31 @@ theorem size_andList_le {V : Type*} {M : ℕ} {xs : List (Formula V)}
   omega
 
 /-! ### `DerivesIn` list-connective combinators -/
+
+/-- Derive `⊥ → T` (ex falso quodlibet) in `Frege` of symbol size `≤ 20 * (T.size + 3)`. -/
+private theorem derivesIn_efq {V : Type*} (Γ : List (Formula V)) (T : Formula V) :
+    DerivesIn Γ (imp ⊥ T) (20 * (T.size + 3)) :=
+  ((DerivesIn.dAx (.k ⊥ (Proposition.neg T))).trans (DerivesIn.dAx (.dne T))).mono
+    (by simp only [Proposition.size]; omega)
+
+/-- Disjunction elimination over `orList xs` in `Frege` with explicit symbol-size bound. -/
+theorem derivesIn_orList_elim_of_forall {V : Type*} {Γ : List (Formula V)} {T : Formula V}
+    (xs : List (Formula V)) (M : ℕ)
+    (h : ∀ x ∈ xs, DerivesIn Γ (imp x T) M) :
+    DerivesIn Γ (imp (orList xs) T)
+      (xs.length * (M + 10 * ((orList xs).size + T.size + 3)) + 20 * (T.size + 3)) := by
+  induction xs with
+  | nil =>
+    exact (derivesIn_efq Γ T).mono (by simp)
+  | cons x ys ih =>
+    have hstep := (DerivesIn.dAx (Γ := Γ) (.orElim x (orList ys) T)).dMp2
+      (h x List.mem_cons_self) (ih fun y hy => h y (List.mem_cons_of_mem _ hy))
+    refine hstep.mono ?_
+    have hmono : ys.length * (M + 10 * ((orList ys).size + T.size + 3)) ≤
+        ys.length * (M + 10 * ((orList (x :: ys)).size + T.size + 3)) :=
+      Nat.mul_le_mul_left _ (by simp only [orList, Proposition.size]; omega)
+    simp only [orList, Proposition.size, List.length_cons, Nat.add_mul, one_mul] at hmono ⊢
+    omega
 
 /-- Given `Frege` proofs of every `φ ∈ fs` of symbol size at most `M`, derive `andList fs` by
 folding `Frege.IsAxiom.andIntro` in at most

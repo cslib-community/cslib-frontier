@@ -54,7 +54,7 @@ example : IsSmoothDist (3 / 4 : ℝ) (bregmanProject (3 / 4) wSample1) ∧
   have hsm := bregmanProject_isSmoothDist (by norm_num : (0 : ℝ) < 3 / 4) (by norm_num) hw
   have hkl0 := klDiv_nonneg (fun _ => by dsimp only [pUniform1]; norm_num)
     (bregmanProject_pos (by norm_num : (0 : ℝ) < 3 / 4) (by norm_num) hw) hp.2 hsm.2
-  have hpyth := klDiv_pythagorean (by norm_num : (0 : ℝ) < 3 / 4) (by norm_num) hp hw
+  have hpyth := klDiv_pythagorean (by norm_num : (0 : ℝ) < 3 / 4) hp hw
   exact ⟨hsm, hkl0, hpyth⟩
 
 /-- Boundary witnesses for `IsSmoothDist` at `δ' = 0` and `δ' = 1`: uniform is both `0`-smooth
@@ -139,8 +139,7 @@ example : 1 ≤ bregmanRounds (1 / 16) (1 / 8) ∧
   have hbound :=
     bregmanRounds_le (δ' := 1 / 16) (ε := 1 / 8) (by norm_num) (by norm_num) (by norm_num)
   have hround :=
-    (two_mul_log_lt_sq_mul_bregmanRounds (δ' := 1 / 16) (ε := 1 / 8) (by norm_num)
-      (by norm_num)).le
+    (two_mul_log_lt_sq_mul_bregmanRounds (δ' := 1 / 16) (ε := 1 / 8) (by norm_num)).le
   have hlt : (bregmanRounds (1 / 16) (1 / 8) : ℝ) ≤ 514 := by
     norm_num at hbound
     linarith
@@ -473,5 +472,8 @@ example :
     exact hle.trans_eq (by norm_num)
   · exact not_isHardCoreMeasure_subcubeParityWitness 2 0 1 (by decide) hs
       (by norm_num) (by norm_num) M
+
+example : bregmanProject (-1 : ℝ) (fun _ : BitString 1 => (0 : ℝ)) = fun _ => 1 / 2 := by
+  simpa using bregmanProject_of_not (n := 1) (δ' := -1) (w := fun _ => 0) (by norm_num)
 
 end CslibFrontierTests.Computability.Circuit.Boolean.HardCore.Holenstein
