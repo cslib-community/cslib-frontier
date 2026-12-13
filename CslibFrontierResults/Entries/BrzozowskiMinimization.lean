@@ -26,7 +26,12 @@ register_result "brzozowski-minimization" where
     DFA.toNFA_reverse_toDFA_accepts,
     DFA.eval_toNFA_reverse_toDFA
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by rev-ext-16569-9571b8 at commit \
+    36bd3c1fa6 against the pinned Yu1997 scan (SHA-256 10c9ada5), §4.3, Theorem 4.9 and its \
+    proof (pp. 94–95); \
+    https://github.com/cslib-community/cslib-frontier/pull/16569#issuecomment-7673695096; agent \
+    review is not human review."
   scope := "Yu's γ (reversal to an NFA with the accepting states as start set) and τ (subset \
     construction keeping only reachable subsets) are Mathlib's NFA.reverse and NFA.toDFA applied \
     to DFA.toNFA; the reachable part of τ(γ(A)) is the range of its eval map. For a Mathlib DFA \

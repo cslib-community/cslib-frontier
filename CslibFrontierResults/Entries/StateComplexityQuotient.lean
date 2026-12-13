@@ -30,7 +30,12 @@ register_result "state-complexity-quotients" where
     DFA.leftQuotient_leftQuotientBy_accepts,
     Language.rightQuotientBy_one
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by rev-ext-16569-9571b8 at commit \
+    36bd3c1fa6 against the pinned Yu1997 scan (SHA-256 10c9ada5), §4.2, pp. 90–91 (quotient \
+    definitions) and §5.1, p. 97; \
+    https://github.com/cslib-community/cslib-frontier/pull/16569#issuecomment-7673695096; agent \
+    review is not human review."
   scope := "Defines the quotients by a language L \\ M = {y | ∃ x ∈ L, x ++ y ∈ M} \
     (Language.leftQuotientBy M L) and M / L = {y | ∃ x ∈ L, y ++ x ∈ M} (Language.rightQuotientBy \
     M L). Left quotient: for M accepted by a Mathlib DFA with n states, or of state complexity at \

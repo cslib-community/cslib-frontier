@@ -633,9 +633,9 @@ theorem exists_stateComplexity_reverse_eq {α : Type u} {a b c : α} (hab : a �
 
 open DFA.RevWitness in
 /-- **Tightness of the left quotient bound**: over an alphabet with three distinct letters, for
-every `n ≥ 1` there is a language `M` of state complexity `n` whose left quotient by `⊤` has
-state complexity `2^n - 1`. The bound is [Yu1997, §5.1, p. 97]; the witness for `n ≥ 2` is ours,
-and for `n = 1` it is `M = ⊤`. -/
+every `n ≥ 1` there are languages `L` and `M`, with `M` of state complexity `n`, such that the
+left quotient `L \ M` has state complexity `2^n - 1`; the proof takes `L = ⊤`. The bound is
+[Yu1997, §5.1, p. 97]; the witness for `n ≥ 2` is ours, and for `n = 1` it is `M = ⊤`. -/
 theorem exists_stateComplexity_leftQuotientBy_eq {α : Type u} {a b c : α} (hab : a ≠ b)
     (hca : c ≠ a) (hcb : c ≠ b) {n : ℕ} (hn : 1 ≤ n) :
     ∃ L M : Language α, M.stateComplexity = n ∧

@@ -17,8 +17,8 @@ register_result "state-complexity-reversal" where
   sources := [
     { paper := Yu1997,
       theorem := "§5.1.2, closing remark on reversal (upper bound 2^n, reached for all n by \
-        Leiss's example)",
-      locator := "Vol. 1, Ch. 2, §5.1.2, p. 102" }
+        Leiss's example for all n > 0)",
+      locator := "Vol. 1, Ch. 2, §5.1, p. 97; §5.1.2, pp. 102–103" }
   ]
   theorems := [
     DFA.stateComplexity_accepts_reverse_le,
@@ -28,7 +28,12 @@ register_result "state-complexity-reversal" where
   corollaries := [
     DFA.leftQuotient_reverse_accepts
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by rev-ext-16569-9571b8 at commit \
+    36bd3c1fa6 against the pinned Yu1997 scan (SHA-256 10c9ada5), §5.1, p. 97 and §5.1.2, pp. \
+    102–103 (closing remark, Fig. 18); \
+    https://github.com/cslib-community/cslib-frontier/pull/16569#issuecomment-7673695096; agent \
+    review is not human review."
   scope := "Upper bound: for a Mathlib DFA with n states, the reversal of its language has at \
     most 2^n left quotients; equivalently, a language of state complexity at most n has a \
     reversal of state complexity at most 2^n. The chapter states this as clear, and the proof \
