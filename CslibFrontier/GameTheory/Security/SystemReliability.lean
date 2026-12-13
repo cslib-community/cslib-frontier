@@ -14,10 +14,7 @@ public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Convex.Function
 public import Mathlib.Basic.NNReal.Basic
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
-import Mathlib.Analysis.Calculus.Deriv.Slope
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -1017,14 +1014,15 @@ theorem isPureNash_bestShotGame_champion {xBar : ι → ℝ≥0} {iStar : ι}
     nlinarith [hVal i, hMono (xBar i).coe_nonneg (xBar iStar).coe_nonneg (hMax i),
       mul_nonneg (hCost i) (xBar i).coe_nonneg]
 
-/-- **Single-contributor support of nonzero best-shot pure Nash equilibria** ([Varian2004], §3.3,
-pp. 4–5): every pure Nash equilibrium `x` of `R.bestShotGame` with `bestShot x > 0` concentrates
-all effort on a single agent `k`, setting `x = Pi.single k (xBar k)`. -/
+/-- **Single-contributor support of best-shot pure Nash equilibria** ([Varian2004], §3.3,
+pp. 4–5): every pure Nash equilibrium `x` of `R.bestShotGame` concentrates all effort on a single
+agent `k`, setting `x = Pi.single k (xBar k)` (including the all-zero equilibrium when
+`xBar k = 0`). -/
 theorem exists_eq_single_of_isPureNash_bestShotGame [Nonempty ι] {xBar : ι → ℝ≥0}
     (hConc : StrictConcaveOn ℝ (Set.Ici 0) R.prob)
     (hVal : ∀ i, 0 < R.val i) (hCost : ∀ i, 0 < R.unitCost i)
     (hOpt : ∀ i, IsStandaloneOpt R.prob (R.val i) (R.unitCost i) (xBar i))
-    {x : ι → ℝ≥0} (hx : R.bestShotGame.IsPureNash x) (_hpos : 0 < bestShot x) :
+    {x : ι → ℝ≥0} (hx : R.bestShotGame.IsPureNash x) :
     ∃ k, x = Pi.single k (xBar k) := by
   obtain ⟨k, _, hk⟩ := exists_mem_eq_sup univ univ_nonempty x
   have hx_k : x k = bestShot x := hk.symm
