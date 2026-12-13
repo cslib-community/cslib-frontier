@@ -42,6 +42,7 @@ turns each argument edge into a self-loop.
 * `isLeast_related` identifies the relation computed in step 1.
 * `solve_eq_true_iff_homogeneous_and_acyclic` gives the tests in steps 2 and 3.
 * `solve_eq_true_iff` proves correctness via Proposition 1.
+* `solve_eq_isSome_unify` proves agreement with the library unifier.
 * `computableInPolyTime_solve` and `mem_P` bound the cost in binary input bits
   given a polynomial-time procedure for `symbolTag`.
 
@@ -184,7 +185,7 @@ private theorem mem_paths [DecidableEq (L.Term α)] (ns : List (L.Term α))
 
 `#eval` can be slow even on small inputs. Forward chaining scans transitivity rules for
 every triple of subterm occurrences. For small examples with decidable equality, use
-`(Cslib.TermRewriting.unify p.lhs p.rhs).isSome`.
+`(Cslib.TermRewriting.unify p.lhs p.rhs).isSome` (see `solve_eq_isSome_unify`).
 
 Keeping the pairs as terms lets us use the polynomial-time bound on Horn forward chaining
 directly. Deduplication and renumbering would require separate correctness and cost proofs. -/
@@ -218,6 +219,11 @@ theorem solve_eq_true_iff (p : UnificationInstance L α) :
   obtain ⟨hl, hr, closed⟩ := nodes_spec p
   exact (solve_eq_true_iff_homogeneous_and_acyclic code p).trans
     (mem_unifiable_iff_of_isLeast p _ hl hr closed (isLeast_related code p)).symm
+
+/-- The decider accepts exactly when the library unifier succeeds. -/
+theorem solve_eq_isSome_unify [DecidableEq α] [∀ n, DecidableEq (L.Functions n)]
+    (p : UnificationInstance L α) : solve code p = (unify p.lhs p.rhs).isSome := by
+  rw [Bool.eq_iff_iff, solve_eq_true_iff, mem_unifiable_iff_unify]
 
 /-! ### Polynomial time in the length of the two encoded terms -/
 

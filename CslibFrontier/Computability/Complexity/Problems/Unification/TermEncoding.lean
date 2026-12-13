@@ -76,7 +76,7 @@ theorem computableInPolyTime_root :
     ComputableInPolyTime root (encTerm code) (encSymbol code) := by
   have h : ComputableInPolyTime (encTerm code) (encTerm code) encBits := .of_eq fun _ => rfl
   refine (ComputableInPolyTime.undelimit.comp h).of_enc_eq fun t => ?_
-  cases t <;> simp [encTerm, termCode, root, Term.listEncode, encSymbol, encBits,
+  cases t <;> simp [encTerm, termCode, Term.listEncode, encSymbol, encBits,
     Cslib.Encoding.undelimit_delimit_append]
 
 -- Operate on words, so no inverse to the numbering is needed. On an
@@ -108,7 +108,7 @@ private theorem decode_eq (xs : List (α ⊕ (Σ n, L.Functions n))) :
 
 private theorem listEncode_eq (t : L.Term α) :
     t.listEncode = root t :: (children t).flatMap Term.listEncode := by
-  cases t <;> simp [Term.listEncode, root, children, List.flatMap_map]
+  cases t <;> simp [Term.listEncode, List.ofFn_eq_map, List.flatMap_map]
 
 -- Visit each node, then its children from left to right, then the remaining trees.
 -- Equal occurrences of a subterm name the same vertex.
@@ -198,7 +198,8 @@ theorem computableInPolyTime_children :
   cases t with
   | var => rfl
   | @func n f ts =>
-    simp only [Function.comp_apply, children, Term.listEncode, List.tail_cons]
+    simp only [Function.comp_apply, children_func, List.ofFn_eq_map, Term.listEncode,
+      List.tail_cons]
     rw [← List.flatMap_map ts Term.listEncode, Term.listDecode_encode_list]
 
 attribute [local fun_prop] listEncode_polyTime decode_polyTime
@@ -217,6 +218,6 @@ theorem computableInPolyTime_isVar :
     ComputableInPolyTime isVar (encTerm code) encBool := by
   have h := htag.comp (computableInPolyTime_root code)
   refine (binary_le' h (.const 0)).of_enc_eq fun t => ?_
-  cases t <;> simp [root, symbolTag]
+  cases t <;> simp [symbolTag]
 
 end Cslib.Complexity.Unification

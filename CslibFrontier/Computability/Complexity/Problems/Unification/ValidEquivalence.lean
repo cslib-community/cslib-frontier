@@ -101,10 +101,10 @@ private theorem of_subst (nodes : List (L.Term α)) (σ : α → L.Term α) :
   symm _ _ _ _ := Eq.symm
   trans _ _ _ _ _ _ := Eq.trans
   args x _ y _ h := by
-    cases x <;> cases y <;> simp only [children, List.zip_nil_left, List.zip_nil_right,
-      List.not_mem_nil, false_implies, implies_true]
+    cases x <;> cases y <;> simp only [children_var, children_func, List.zip_nil_left,
+      List.zip_nil_right, List.not_mem_nil, false_implies, implies_true]
     obtain ⟨rfl, _, ht⟩ := Term.func.inj h
-    simp only [List.zip_map', List.forall_mem_map]
+    simp only [List.ofFn_eq_map, List.zip_map', List.forall_mem_map]
     exact fun i _ => congrFun (eq_of_heq ht) i
   homogeneous x _ y _ h := by
     have hroot := congrArg root h
@@ -115,11 +115,9 @@ private theorem of_subst (nodes : List (L.Term α)) (σ : α → L.Term α) :
     apply Relation.acyclic_of_rank (f := fun x => termSize (x.subst σ))
     rintro x y ⟨_, _, t, _, u, hu, hx, hy⟩
     rw [hx, ← hy]
-    cases t with
-    | var => simp [children] at hu
-    | @func n f ts =>
-      obtain ⟨i, _, rfl⟩ := List.mem_map.mp hu
-      exact termSize_lt_termSize_func f (fun j => (ts j).subst σ) i
+    obtain ⟨i, hi⟩ := mem_children_iff_atPos?.mp hu
+    exact termSize_lt_of_mem_children
+      (mem_children_iff_atPos?.mpr ⟨i, atPos?_subst_of_atPos? σ hi⟩)
 
 -- A topological numbering may assign different ranks to different members
 -- of a class. Use one representative per class to make the rank constant.
@@ -178,16 +176,16 @@ private theorem lift_values (h : ValidEquivalence nodes same)
     simp only [choose, dite_eq_left hs]
     obtain ⟨m, g, us, hu, he, hz⟩ := hs.some_mem
     have hh := h.homogeneous _ ht _ hu he
-    simp only [isVar_func, Bool.false_eq_true, false_or, root, Sum.inr.injEq,
+    simp only [isVar_func, Bool.false_eq_true, false_or, root_func, Sum.inr.injEq,
       Sigma.mk.inj_iff] at hh
     obtain ⟨rfl, rfl⟩ := hh
     rw [hz]
     congr 1
     funext i
     have args := h.args _ ht _ hu he
-    simp only [children, List.zip_map', List.forall_mem_map] at args
-    exact (hv (ts i) (closed _ ht _ (by simp [children]))
-      (us i) (closed _ hu _ (by simp [children])) (args i (List.mem_finRange i))).symm
+    simp only [children_func, List.ofFn_eq_map, List.zip_map', List.forall_mem_map] at args
+    exact (hv (ts i) (closed _ ht _ (by simp))
+      (us i) (closed _ hu _ (by simp)) (args i (List.mem_finRange i))).symm
 
 -- Extend the valuation one level at a time. Keep all values below the
 -- current level, so applications just assigned have their final arguments.
@@ -197,7 +195,7 @@ private theorem realize (h : ValidEquivalence nodes same)
   obtain ⟨level, bound, agree, strict⟩ := h.exists_level
   have lower {n : ℕ} {f : L.Functions n} {ts : Fin n → L.Term α}
       (ht : Term.func f ts ∈ nodes) (i : Fin n) : level (ts i) < level (.func f ts) :=
-    strict _ ht _ (by simp [children]) (closed _ ht _ (by simp [children]))
+    strict _ ht _ (by simp) (closed _ ht _ (by simp))
   have stage (k : ℕ) : ∃ v : L.Term α → L.Term α,
       (∀ x ∈ nodes, ∀ y ∈ nodes, same x y → v x = v y) ∧
       ∀ {n} (f : L.Functions n) (ts : Fin n → L.Term α), Term.func f ts ∈ nodes →
@@ -228,7 +226,7 @@ private theorem realize (h : ValidEquivalence nodes same)
     | var => rfl
     | func f ts ih =>
       rw [app f ts hx (bound _ hx), Term.subst]
-      exact congrArg (Term.func f) (funext fun i => ih i (closed _ hx _ (by simp [children])))
+      exact congrArg (Term.func f) (funext fun i => ih i (closed _ hx _ (by simp)))
   exact ⟨σ, fun x hx y hy he => (eval x hx).trans ((hv x hx y hy he).trans (eval y hy).symm)⟩
 
 end ValidEquivalence
