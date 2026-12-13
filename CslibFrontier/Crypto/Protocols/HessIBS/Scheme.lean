@@ -8,11 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.HessIBS
-public import CslibFrontier.Crypto.Computational.Pairing.BLS
+public import CslibFrontier.Crypto.Computational.Pairing.Decodable
 public import CslibFrontier.Crypto.Computational.SchnorrProtocol
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -27,8 +28,10 @@ In the `PairingGroupFamily` conventions, `P.G₀` plays the role of the identity
 group (`G₁` in `Params`), `P.G₁` plays the role of the master-public-key group (`G₂` in `Params`),
 and `P.GT` is the target group. Every description `d : P.G₀.Desc` yields fixed parameters
 `toParams P d` whose pairing is left-nondegenerate at `g₂` (`leftNondegenerate_toParams`).
-The Fiat–Shamir hash oracle `H₂` binds `(id, msg, r)` via `encodeHashPoint` so that equal-index
-forks automatically share the target identity, message, and pairing commitment.
+The Fiat–Shamir hash oracle `H₂` binds `(id, msg, r)` via `encodeHashPoint` (an identity-bound
+variant of Hess's `h(m, r)` over an asymmetric Type-3 pairing with fixed `p₁ = g₀` and `sampleExp`
+setup/nonce sampling) so that equal-index forks automatically share the target identity, message,
+and pairing commitment.
 
 ## Main definitions
 
@@ -44,10 +47,6 @@ forks automatically share the target identity, message, and pairing commitment.
   `Cslib.Crypto.Protocols.HessIBS.hessVerifyCheckWord`,
   `Cslib.Crypto.Protocols.HessIBS.hessExtractKeyWord`:
   word-level master setup, key extraction, signing, verification, and fork extraction.
-* `Cslib.Crypto.Protocols.HessIBS.hessExtractOracleWord`,
-  `Cslib.Crypto.Protocols.HessIBS.hessSignOracleWord`,
-  `Cslib.Crypto.Protocols.HessIBS.hessVerifyOracleWord`:
-  word-level random-oracle algorithms over two hash channels (`false` for `H₁`, `true` for `H₂`).
 
 ## Main results
 
@@ -57,10 +56,7 @@ forks automatically share the target identity, message, and pairing commitment.
   `Cslib.Crypto.Protocols.HessIBS.computableInPolyTime_hessSignCoreWord`,
   `Cslib.Crypto.Protocols.HessIBS.computableInPolyTime_hessRecoverCommitWord`,
   `Cslib.Crypto.Protocols.HessIBS.computableInPolyTime_hessVerifyCheckWord`,
-  `Cslib.Crypto.Protocols.HessIBS.computableInPolyTime_hessExtractKeyWord`,
-  `Cslib.Crypto.Protocols.HessIBS.isOraclePPTOn_hessExtractOracleWord`,
-  `Cslib.Crypto.Protocols.HessIBS.isOraclePPTOn_hessSignOracleWord`,
-  `Cslib.Crypto.Protocols.HessIBS.isOraclePPTOn_hessVerifyOracleWord`:
+  `Cslib.Crypto.Protocols.HessIBS.computableInPolyTime_hessExtractKeyWord`:
   uniform strict-PPT and polynomial-time certificates for every word-level algorithm.
 * `Cslib.Crypto.Protocols.HessIBS.hessVerifyCheckWord_iff_verify`,
   `Cslib.Crypto.Protocols.HessIBS.hessVerifyCheckWord_hessSignCoreWord`,
@@ -70,7 +66,9 @@ forks automatically share the target identity, message, and pairing commitment.
 ## References
 
 * Florian Hess, *Efficient Identity Based Signature Schemes Based on Pairings*, Selected Areas in
-  Cryptography (SAC 2002), 2003.
+  Cryptography (SAC 2002), LNCS 2595, 2003. No `references.bib` or `register_result` entry is
+  added here (primary-source bibliography and registry verification remain open under `#5293` and
+  `#640`).
 -/
 
 public section
@@ -142,21 +140,6 @@ abbrev encDescFourWords (P : PairingGroupFamily) :
     P.G₀.Desc × List Bool × List Bool × List Bool × List Bool ↪ List Bool :=
   encProd P.G₀.encDesc (encProd encBits (encProd encBits encWordPair))
 
-/-- Encoding of `(d, width, msk, id)` for bounded-reply oracle extraction. -/
-abbrev encHessExtractOracleInput (P : PairingGroupFamily) :
-    P.G₀.Desc × ℕ × List Bool × List Bool ↪ List Bool :=
-  encProd P.G₀.encDesc (encProd encUnary encWordPair)
-
-/-- Encoding of `(n, d, width, sk, id, msg)` for bounded-reply oracle signing. -/
-abbrev encHessSignOracleInput (P : PairingGroupFamily) :
-    ℕ × P.G₀.Desc × ℕ × List Bool × List Bool × List Bool ↪ List Bool :=
-  encProd encUnary (encProd P.G₀.encDesc (encProd encUnary encWordTriple))
-
-/-- Encoding of `(d, width, mpk, id, msg, sig)` for bounded-reply oracle verification. -/
-abbrev encHessVerifyOracleInput (P : PairingGroupFamily) :
-    P.G₀.Desc × ℕ × List Bool × List Bool × List Bool × List Bool ↪ List Bool :=
-  encProd P.G₀.encDesc (encProd encUnary (encProd encBits encWordTriple))
-
 /-- Total pair decoder for framing pairs of bitstrings. -/
 @[expose] def hessPairDecoder : Decoder encWordPair :=
   Decoder.bits.pair Decoder.bits
@@ -181,13 +164,6 @@ private theorem ofBits_encScalar_cast (P : PairingGroupFamily) (d : P.G₀.Desc)
     (ofBits (P.G₀.encScalar d v) : ZMod (P.G₀.order d)) = v := by
   have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
   rw [ofBits_encScalar, ZMod.natCast_zmod_val]
-
-private theorem natCast_order_sub_mod (P : PairingGroupFamily) (d : P.G₀.Desc) (k : ℕ) :
-    ((P.G₀.order d - k % P.G₀.order d : ℕ) : ZMod (P.G₀.order d)) =
-      -(k : ZMod (P.G₀.order d)) := by
-  have hpos : 0 < P.G₀.order d := (P.G₀.prime_order d).pos
-  have hle : k % P.G₀.order d ≤ P.G₀.order d := le_of_lt (Nat.mod_lt k hpos)
-  rw [Nat.cast_sub hle, ZMod.natCast_self, zero_sub, ZMod.natCast_mod]
 
 /-! ### Canonical signature and hash-point encodings -/
 
@@ -431,8 +407,9 @@ theorem hessRecoverCommitWord_encode (P : PairingGroupFamily) (d : P.G₀.Desc)
         (P.G₀.encode d u) (P.G₀.encScalar d v) =
       P.GT.encode d ((toParams P d).pair u (toParams P d).g₂ -
         v • (toParams P d).pair qid mpk) := by
+  have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
   simp only [hessRecoverCommitWord, P.pairEncoded_encode, P.GT.smul_encode, P.GT.add_encode,
-    natCast_order_sub_mod, ofBits_encScalar_cast, neg_smul, ← sub_eq_add_neg, toParams]
+    ZMod.natCast_sub_mod_eq_neg, ofBits_encScalar_cast, neg_smul, ← sub_eq_add_neg, toParams]
 
 /-- Word-level signature verification predicate given the signature word and expected `H₂`
 challenge word: checks canonical pair framing, `G₀` membership of `u`, and challenge match. -/
@@ -488,19 +465,6 @@ theorem computableInPolyTime_hessExtractKeyWord (P : PairingGroupFamily) :
     ComputableInPolyTime.binary_modInv' (by fun_prop) (by fun_prop)
   realize_ppt [hessExtractKeyWord, encDescFourWords, encWordPair]
 
-private theorem modInv_zmod_eq_inv {q : ℕ} [Fact q.Prime] {dv : ℕ}
-    (hdv : (dv : ZMod q) ≠ 0) :
-    (BinaryGcd.modInv dv q : ZMod q) = (dv : ZMod q)⁻¹ := by
-  have hq : 0 < q := (Fact.out : q.Prime).pos
-  have hcop : Nat.Coprime dv q := by
-    rw [Nat.coprime_comm]
-    refine (Fact.out : q.Prime).coprime_iff_not_dvd.mpr fun hdvd => hdv ?_
-    exact (ZMod.natCast_eq_zero_iff dv q).mpr hdvd
-  have hmul : ((dv * BinaryGcd.modInv dv q : ℕ) : ZMod q) = ((1 : ℕ) : ZMod q) :=
-    (ZMod.natCast_eq_natCast_iff _ _ _).mpr (BinaryGcd.mul_modInv_modEq_one hq hcop)
-  push_cast at hmul
-  exact eq_inv_of_mul_eq_one_right hmul
-
 /-- On canonical inputs with `v₁ ≠ v₂`, `hessExtractKeyWord` computes
 `P.G₀.encode d (extractKey ⟨u₁, v₁⟩ ⟨u₂, v₂⟩)`. -/
 theorem hessExtractKeyWord_encode (P : PairingGroupFamily) (d : P.G₀.Desc)
@@ -508,83 +472,23 @@ theorem hessExtractKeyWord_encode (P : PairingGroupFamily) (d : P.G₀.Desc)
     hessExtractKeyWord P d (P.G₀.encode d u₁) (P.G₀.encScalar d v₁)
         (P.G₀.encode d u₂) (P.G₀.encScalar d v₂) =
       P.G₀.encode d (extractKey ⟨u₁, v₁⟩ ⟨u₂, v₂⟩) := by
-  have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  have hqpos : 0 < P.G₀.order d := (P.G₀.prime_order d).pos
-  have hdvCast :
-      (((ofBits (P.G₀.encScalar d v₁) % P.G₀.order d +
-          (P.G₀.order d - ofBits (P.G₀.encScalar d v₂) % P.G₀.order d)) %
-          P.G₀.order d : ℕ) : ZMod (P.G₀.order d)) = v₁ - v₂ := by
+  have hprime := P.G₀.prime_order d
+  have : NeZero (P.G₀.order d) := ⟨hprime.ne_zero⟩
+  set dv := (ofBits (P.G₀.encScalar d v₁) % P.G₀.order d +
+    (P.G₀.order d - ofBits (P.G₀.encScalar d v₂) % P.G₀.order d)) % P.G₀.order d
+  have hdvCast : (dv : ZMod (P.G₀.order d)) = v₁ - v₂ := by
     rw [ZMod.natCast_mod, Nat.cast_add, ZMod.natCast_mod, ofBits_encScalar_cast,
-      natCast_order_sub_mod, ofBits_encScalar_cast, ← sub_eq_add_neg]
-  have hdvNe :
-      (((ofBits (P.G₀.encScalar d v₁) % P.G₀.order d +
-          (P.G₀.order d - ofBits (P.G₀.encScalar d v₂) % P.G₀.order d)) %
-          P.G₀.order d : ℕ) : ZMod (P.G₀.order d)) ≠ 0 := by
-    rw [hdvCast]
-    exact sub_ne_zero.mpr hv
-  have hinv := modInv_zmod_eq_inv hdvNe
-  rw [hdvCast] at hinv
-  have hqm1 : ((P.G₀.order d - 1 : ℕ) : ZMod (P.G₀.order d)) = -1 := by
-    rw [Nat.cast_sub (Nat.succ_le_of_lt hqpos), ZMod.natCast_self, Nat.cast_one, zero_sub]
-  simp only [hessExtractKeyWord, P.G₀.smul_encode, P.G₀.add_encode, hinv, hqm1, neg_smul,
+      ZMod.natCast_sub_mod_eq_neg, ofBits_encScalar_cast, ← sub_eq_add_neg]
+  have hdvPos : 1 ≤ dv := Nat.pos_of_ne_zero fun h0 =>
+    sub_ne_zero.mpr hv (by rw [← hdvCast, h0, Nat.cast_zero])
+  have hinv : (BinaryGcd.modInv dv (P.G₀.order d) : ZMod (P.G₀.order d)) = (v₁ - v₂)⁻¹ := by
+    rw [← hdvCast]
+    exact BinaryGcd.natCast_modInv_eq_inv_of_prime hprime hdvPos (Nat.mod_lt _ hprime.pos)
+  unfold hessExtractKeyWord
+  dsimp only
+  change P.G₀.smul (d, BinaryGcd.modInv dv (P.G₀.order d), _) = _
+  simp only [P.G₀.smul_encode, P.G₀.add_encode, hinv, ZMod.natCast_self_sub_one, neg_smul,
     one_smul, ← sub_eq_add_neg, extractKey]
-
-/-! ### Oracle-PPT word-level extraction, signing, and verification -/
-
-/-- Oracle-PPT word-level key extraction querying `H₁` on channel `false` and reading at most
-`width` reply bits. -/
-@[expose] def hessExtractOracleWord (P : PairingGroupFamily) (d : P.G₀.Desc) (width : ℕ)
-    (mskWord id : List Bool) : FunctionOracleComp Bool (List Bool) := do
-  let qidWord ← List.take width <$> ProbOracleComp.query (false, id)
-  return hessExtractWord P d mskWord qidWord
-
-/-- Oracle-PPT word-level signing querying `H₂` on channel `true` and reading at most `width`
-reply bits. -/
-@[expose] noncomputable def hessSignOracleWord (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
-    (width : ℕ) (skWord id msg : List Bool) : FunctionOracleComp Bool (List Bool) := do
-  let k ← ProbOracleComp.sample (P.G₀.sampleExp n d)
-  let rWord := hessCommitWord P d k
-  let vWord ← List.take width <$> ProbOracleComp.query (true, encodeHashPoint id msg rWord)
-  return hessSignCoreWord P d skWord k vWord
-
-/-- Oracle-PPT word-level verification querying `H₁` on channel `false` and `H₂` on `true`,
-reading at most `width` reply bits from each query. -/
-@[expose] def hessVerifyOracleWord (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) (width : ℕ)
-    (mpkWord id msg sigWord : List Bool) : FunctionOracleComp Bool Bool := do
-  let uv := hessPairDecoder.decode sigWord
-  let qidWord ← List.take width <$> ProbOracleComp.query (false, id)
-  let rWord := hessRecoverCommitWord P.toPairingGroupFamily d mpkWord qidWord uv.1 uv.2
-  let h₂Word ← List.take width <$> ProbOracleComp.query (true, encodeHashPoint id msg rWord)
-  return hessVerifyCheckWord P d sigWord h₂Word
-
-/-- `hessExtractOracleWord` is uniformly strict oracle-PPT. -/
-theorem isOraclePPTOn_hessExtractOracleWord (P : PairingGroupFamily) :
-    IsOraclePPTOn (encHessExtractOracleInput P) encBits
-      (fun p : P.G₀.Desc × ℕ × List Bool × List Bool =>
-        hessExtractOracleWord P p.1 p.2.1 p.2.2.1 p.2.2.2) := by
-  have _ := computableInPolyTime_hessExtractWord P
-  realize_ppt [hessExtractOracleWord, encHessExtractOracleInput, encWordPair]
-
-/-- `hessSignOracleWord` is uniformly strict oracle-PPT. -/
-theorem isOraclePPTOn_hessSignOracleWord (P : PairingGroupFamily) :
-    IsOraclePPTOn (encHessSignOracleInput P) encBits
-      (fun p : ℕ × P.G₀.Desc × ℕ × List Bool × List Bool × List Bool =>
-        hessSignOracleWord P p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2) := by
-  have _ := computableInPolyTime_hessCommitWord P
-  have _ := computableInPolyTime_hessSignCoreWord P
-  realize_ppt [hessSignOracleWord, encodeHashPoint, encHessSignOracleInput, encWordTriple,
-    encWordPair]
-
-/-- `hessVerifyOracleWord` is uniformly strict oracle-PPT. -/
-theorem isOraclePPTOn_hessVerifyOracleWord (P : DecodablePairingGroupFamily) :
-    IsOraclePPTOn (encHessVerifyOracleInput P.toPairingGroupFamily) encBool
-      (fun p : P.G₀.Desc × ℕ × List Bool × List Bool × List Bool × List Bool =>
-        hessVerifyOracleWord P p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2) := by
-  have _ := hessPairDecoder.computableInPolyTime
-  have _ := computableInPolyTime_hessRecoverCommitWord P.toPairingGroupFamily
-  have _ := computableInPolyTime_hessVerifyCheckWord P
-  realize_ppt [hessVerifyOracleWord, encodeHashPoint, encHessVerifyOracleInput, encWordTriple,
-    encWordPair]
 
 /-! ### Word-level verification equivalence, completeness, and fork extraction -/
 

@@ -1,38 +1,36 @@
 /-
 Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Phillipp Schoppmann, Samuel Schlesinger
 -/
 
 module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Protocols.HessIBS.Security
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.PPT
-import CslibFrontierTests.Crypto.PrimeFieldGroups
-import Mathlib.Tactic.NormNum.Prime
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontierTests.Crypto.Pairing
 
 /-!
 # Word-level Hess IBS and asymptotic EUF-ID-CMA security clients
 
 An ordinary `module` client of `CslibFrontier.Crypto.Protocols.HessIBS.Scheme` and
-`CslibFrontier.Crypto.Protocols.HessIBS.Security`:
+`CslibFrontier.Crypto.Protocols.HessIBS.Security` over the shared `ZMod p` pairing fixture
+`CslibFrontierTests.Crypto.Pairing`:
 
-1. **Decodable pairing fixture:** constructs `primeDecodableFields` and `primeDecodablePairing`
-   over the additive prime-order groups `ZMod p` from `CslibFrontierTests.Crypto.PrimeFieldGroups`.
-2. **Concrete word-level Hess IBS execution and encoding boundaries on `ZMod 7`:** exercises
-   `encodeSig` / `decodeSig` round-trips, rejection of non-canonical bit encodings
-   (`[true, false]`) and out-of-range residues (`Nat.bits 8` modulo `7`), signing and verification
-   correctness (`hessVerifyCheckWord_hessSignCoreWord`), wrong-challenge / tampered-signature
-   rejection, and word-level fork key extraction (`hessExtractKeyWord_of_fork`).
-3. **Asymptotic `CoCDH.hessIBSEufIdCma` instantiation:** instantiates `CoCDH.hessIBSEufIdCma`
-   both generically for any polynomial-time computable description sequence and concretely on
-   `fun _ => d7`.
-4. **Unconditional fixed-group nonvacuity witness:** constructs a zero-query `IsOraclePPTOn`
-   forger `zeroSigForger` that outputs `([], [], encodeSig P d ⟨0, 0⟩)`, proves its exact winning
+1. **Concrete word-level Hess IBS execution and encoding boundaries on `ZMod 7`:** exercises
+   rejection of non-canonical bit encodings (`[true, false]`) and out-of-range residues
+   (`Nat.bits 8` modulo `7`), signing and verification correctness
+   (`hessVerifyCheckWord_hessSignCoreWord`), wrong-challenge rejection, and word-level fork key
+   extraction (`hessExtractKeyWord_of_fork`).
+2. **Non-trivial adaptive `HessIBSForger.IsOraclePPT` witness:** constructs `adaptiveHessForger`,
+   which reads `(n, d, mpkWord)` and issues dependent queries across all four channels of
+   `HessOracleOp` (`.hashId`, `.extract`, `.sign`, `.hashMsg`), certifying its `IsOraclePPT`
+   membership.
+3. **Unconditional fixed-group nonvacuity witness:** constructs a zero-query `IsOraclePPT` forger
+   `zeroSigForger` outputting `([], [], encodeSig P d ⟨0, 0⟩)`, proves its exact winning
    probability in `hessIBSEufIdCmaGame` is `(P.G₀.order d : ℝ≥0)⁻¹` for every security parameter
    `n`, and derives `not_hessIBSEufIdCma_const : ¬ HessIBSEufIdCma P (fun _ => d)`.
 -/
@@ -47,89 +45,14 @@ open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.PrimeOrderGroupFamily
 open Cslib.Crypto.PairingGroupFamily Cslib.Crypto.DecodablePairingGroupFamily
 open Cslib.Crypto.Protocols Cslib.Crypto.Protocols.HessIBS Cslib.Crypto.Protocols.ROMSignature
 open Turing.MultiTapeTM CslibFrontierTests.Crypto.PrimeFieldGroups
+open CslibFrontierTests.Crypto.Pairing
 open scoped ENNReal NNReal
-
-/-! ### Decodable pairing fixture over `primeFields` -/
-
-private def primeDecode (p : PrimeDesc) (w : List Bool) : Option (ZMod p.val) :=
-  if w == ((ofBits w % p.val).bits) then some (ofBits w : ZMod p.val) else none
-
-private theorem primeDecode_encode (p : PrimeDesc) (x : ZMod p.val) :
-    primeDecode p (primeFields.encode p x) = some x := by
-  have : NeZero p.val := ⟨p.property.ne_zero⟩
-  have hxlt : x.val < p.val := ZMod.val_lt x
-  simp only [primeDecode, ofBits_bits, Nat.mod_eq_of_lt hxlt, beq_self_eq_true,
-    ↓reduceIte, ZMod.natCast_zmod_val]
-
-private theorem primeEncode_eq_of_decode_eq_some {p : PrimeDesc} {w : List Bool} {x : ZMod p.val}
-    (h : primeDecode p w = some x) : w = primeFields.encode p x := by
-  have : NeZero p.val := ⟨p.property.ne_zero⟩
-  simp only [primeDecode] at h
-  split at h
-  · rename_i heq
-    rw [Option.some.injEq] at h
-    have hw : w = (ofBits w % p.val).bits := beq_iff_eq.mp heq
-    have hval : x.val = ofBits w % p.val := by rw [← h, ZMod.val_natCast]
-    simpa only [primeFields, hval] using hw
-  · cases h
-
-private theorem computableInPolyTime_primeIsElem :
-    ComputableInPolyTime (fun p : PrimeDesc × List Bool => (primeDecode p.1 p.2).isSome)
-      (encProd encPrime encBits) encBool := by
-  have h1 : ComputableInPolyTime (fun p : PrimeDesc × List Bool => p.1)
-      (encProd encPrime encBits) encPrime := by fun_prop
-  have h2 : ComputableInPolyTime (fun p : PrimeDesc × List Bool => p.2)
-      (encProd encPrime encBits) encBits := by fun_prop
-  have hmodBits :
-      ComputableInPolyTime (fun p : PrimeDesc × List Bool => ((ofBits p.2 % p.1.val).bits))
-        (encProd encPrime encBits) encBits :=
-    ((Decoder.nat.computableInPolyTime.comp h2).binary_mod'
-      (computableInPolyTime_val.comp h1)).encoding_comp
-  refine (h2.beq hmodBits).of_enc_eq fun p => ?_
-  dsimp only [primeDecode]
-  cases hbeq : p.2 == ((ofBits p.2 % p.1.val).bits) <;> simp
-
-private abbrev primeDecodableFields : DecodablePrimeOrderGroupFamily where
-  toPrimeOrderGroupFamily := primeFields
-  decode := primeDecode
-  decode_encode := primeDecode_encode
-  encode_eq_of_decode_eq_some := primeEncode_eq_of_decode_eq_some
-  computableInPolyTime_isElem := computableInPolyTime_primeIsElem
-
-private def primePairEncoded : PrimeDesc × List Bool × List Bool → List Bool
-  | (p, x, y) => ((ofBits x * ofBits y) % p.val).bits
-
-private abbrev primeDecodablePairing : DecodablePairingGroupFamily :=
-  DecodablePairingGroupFamily.ofDecodable primeDecodableFields primeFields.self primeFields.self
-    (fun d => LinearMap.mul (ZMod d.val) (ZMod d.val))
-    (fun _ => by simp [primeDecodableFields, primeFields, self])
-    primePairEncoded
-    (fun p u v => by
-      have : NeZero p.val := ⟨p.property.ne_zero⟩
-      simp [primePairEncoded, primeFields, self, primeDecodableFields, ofBits_bits, ZMod.val_mul])
-    (by
-      have hp := ComputableInPolyTime.id' (encIn := encDescBitsPair encPrime)
-      exact (ComputableInPolyTime.binary_mod'
-        (ComputableInPolyTime.binary_mul'
-          (Decoder.nat.computableInPolyTime.comp hp.snd'.fst')
-          (Decoder.nat.computableInPolyTime.comp hp.snd'.snd'))
-        (computableInPolyTime_val.comp hp.fst')).encoding_comp)
-
-private abbrev d7 : PrimeDesc := ⟨7, by norm_num⟩
 
 private instance instFintypePrimeCarrier (p : PrimeDesc) :
     Fintype (primeDecodablePairing.G₀.Carrier p) :=
   @ZMod.fintype p.val ⟨p.property.ne_zero⟩
 
 /-! ### Concrete `ZMod 7` word-level execution and encoding boundaries -/
-
--- Canonical signature round-trip on `d7`.
-example :
-    let sig : HessIBS.Signature (primeDecodablePairing.G₀.Carrier d7)
-        (primeDecodablePairing.G₀.order d7) := ⟨(4 : ZMod 7), (5 : ZMod 7)⟩
-    decodeSig primeDecodablePairing d7
-      (encodeSig primeDecodablePairing.toPairingGroupFamily d7 sig) = some sig :=
-  decodeSig_encodeSig primeDecodablePairing d7 ⟨(4 : ZMod 7), (5 : ZMod 7)⟩
 
 -- Non-canonical `u` component (`[true, false]` represents `1` with trailing zero) is rejected by
 -- `isValidSig` and `decodeSig`, and out-of-range scalar (`Nat.bits 8`) is likewise rejected.
@@ -187,23 +110,24 @@ example :
   exact hessExtractKeyWord_of_fork primeDecodablePairing d7 (3 : ZMod 7) (2 : ZMod 7)
     h1.2 h2.2 (h1.1.trans h2.1.symm) (by decide : (5 : ZMod 7) ≠ 2)
 
-/-! ### Asymptotic `CoCDH.hessIBSEufIdCma` instantiation -/
+/-! ### Non-trivial adaptive `HessIBSForger.IsOraclePPT` witness -/
 
--- Generic computable-description instantiation on `primeDecodablePairing`.
-example (description : ℕ → primeDecodablePairing.G₀.Desc)
-    (hdesc : ComputableInPolyTime description encUnary primeDecodablePairing.G₀.encDesc)
-    (hCoCDH : primeDecodablePairing.G₀.CoCDH primeDecodablePairing.G₁
-      fun n => PMF.pure (description n)) :
-    HessIBSEufIdCma primeDecodablePairing description :=
-  CoCDH.hessIBSEufIdCma primeDecodablePairing hCoCDH hdesc
+/-- Adaptive word-level Hess IBS forger that reads `(n, d, mpkWord)` and issues dependent queries
+across all four channels of `HessOracleOp` (`.hashId`, `.extract`, `.sign`, `.hashMsg`). -/
+private def adaptiveHessForger (P : PairingGroupFamily) : HessIBSForger P :=
+  fun n d mpkWord => do
+    let id₁ := List.take (n + 1) mpkWord
+    let qid ← List.take 4 <$> ProbOracleComp.query (.hashId, id₁)
+    let sk ← List.take 4 <$> ProbOracleComp.query (.extract, qid)
+    let sig ← List.take 4 <$> ProbOracleComp.query (.sign, encWordPair (qid, sk))
+    let chal ← List.take 4 <$>
+      ProbOracleComp.query (.hashMsg, encodeHashPoint id₁ sig (P.G₀.encode d 0))
+    return (sig, chal, encWordPair (P.G₀.encode d 0, []))
 
--- Concrete constant-description instantiation (`fun _ => d7`, where `ComputableInPolyTime` is
--- discharged by `ComputableInPolyTime.const`; `CoCDH` itself fails on fixed groups, as shown
--- directly below for `HessIBSEufIdCma`).
-example
-    (hCoCDH : primeDecodablePairing.G₀.CoCDH primeDecodablePairing.G₁ fun _ => PMF.pure d7) :
-    HessIBSEufIdCma primeDecodablePairing (fun _ => d7) :=
-  CoCDH.hessIBSEufIdCma primeDecodablePairing hCoCDH (ComputableInPolyTime.const d7)
+private theorem isOraclePPT_adaptiveHessForger (P : PairingGroupFamily) :
+    (adaptiveHessForger P).IsOraclePPT := by
+  unfold HessIBSForger.IsOraclePPT
+  realize_ppt [adaptiveHessForger, encodeHashPoint, encHessInput, encWordTriple, encWordPair]
 
 /-! ### Unconditional fixed-group nonvacuity witness for `HessIBSEufIdCma` -/
 
@@ -213,9 +137,8 @@ wins with exact probability `1 / q` in any group of order `q`. -/
 private def zeroSigForger (P : PairingGroupFamily) : HessIBSForger P :=
   fun _ d _ => pure ([], [], encodeSig P d ⟨0, 0⟩)
 
-private theorem isOraclePPTOn_zeroSigForger (P : PairingGroupFamily) :
-    IsOraclePPTOn (encHessInput P) encWordTriple
-      (fun x : ℕ × P.G₀.Desc × List Bool => zeroSigForger P x.1 x.2.1 x.2.2) := by
+private theorem isOraclePPT_zeroSigForger (P : PairingGroupFamily) :
+    (zeroSigForger P).IsOraclePPT := by
   have hd : ComputableInPolyTime (fun x : ℕ × P.G₀.Desc × List Bool => x.2.1)
       (encHessInput P) P.G₀.encDesc := by
     dsimp only [encHessInput]; fun_prop
@@ -240,7 +163,7 @@ private theorem isOraclePPTOn_zeroSigForger (P : PairingGroupFamily) :
         (([] : List Bool), ([] : List Bool), encodeSig P x.2.1 ⟨0, 0⟩))
       (encHessInput P) encWordTriple :=
     hnil.prod (hnil.prod hsig)
-  unfold zeroSigForger
+  unfold HessIBSForger.IsOraclePPT zeroSigForger
   fun_prop
 
 private theorem succProbability_hessIBSEufIdCmaGame_zeroSigForger
@@ -281,7 +204,7 @@ theorem not_hessIBSEufIdCma_const (P : DecodablePairingGroupFamily) (d : P.G₀.
     ¬ HessIBSEufIdCma P (fun _ => d) := by
   intro hsec
   have hneg := hsec (zeroSigForger P.toPairingGroupFamily)
-    (isOraclePPTOn_zeroSigForger P.toPairingGroupFamily)
+    (isOraclePPT_zeroSigForger P.toPairingGroupFamily)
   simp only [succProbability_hessIBSEufIdCmaGame_zeroSigForger] at hneg
   exact not_negligible_const
     (inv_ne_zero (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero)) hneg
