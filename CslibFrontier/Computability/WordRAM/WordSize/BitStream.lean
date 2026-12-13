@@ -1663,7 +1663,7 @@ def maskTailCode : Code .exact 10 :=
 
 /-- Pure memory update zeroing trailing bits `[N * w₁, packedWords N w₁ w₂ * w₂)` anchored at
 `base` when `(N * w₁) % w₂ ≠ 0`, and leaving `mem` unchanged otherwise. -/
-@[expose] def clearTailMem (base N w₁ w₂ : ℕ) (mem : ℕ → ℕ) : ℕ → ℕ :=
+def clearTailMem (base N w₁ w₂ : ℕ) (mem : ℕ → ℕ) : ℕ → ℕ :=
   let rem := (N * w₁) % w₂
   if 0 < rem then
     Function.update mem (base + (N * w₁) / w₂) (mem (base + (N * w₁) / w₂) &&& (2 ^ rem - 1))
@@ -1671,12 +1671,11 @@ def maskTailCode : Code .exact 10 :=
     mem
 
 /-- `clearTailMem` leaves words outside `[base, base + packedWords N w₁ w₂)` untouched, preserves
-word boundedness and every bit below `N * w₁`, and establishes `TrailingZero`. -/
-theorem clearTailMem_spec {base N w₁ w₂ : ℕ} (hw₂ : 0 < w₂) {mem : ℕ → ℕ}
-    (hmem : ∀ addr, mem addr < 2 ^ w₂) :
+per-word boundedness and every bit below `N * w₁`, and establishes `TrailingZero`. -/
+theorem clearTailMem_spec {base N w₁ w₂ : ℕ} (hw₂ : 0 < w₂) (mem : ℕ → ℕ) :
     (∀ addr, addr < base → clearTailMem base N w₁ w₂ mem addr = mem addr) ∧
     (∀ addr, base + packedWords N w₁ w₂ ≤ addr → clearTailMem base N w₁ w₂ mem addr = mem addr) ∧
-    (∀ addr, clearTailMem base N w₁ w₂ mem addr < 2 ^ w₂) ∧
+    (∀ addr, mem addr < 2 ^ w₂ → clearTailMem base N w₁ w₂ mem addr < 2 ^ w₂) ∧
     (∀ bit < N * w₁, readBit base w₂ (clearTailMem base N w₁ w₂ mem) bit =
       readBit base w₂ mem bit) ∧
     TrailingZero base N w₁ w₂ (clearTailMem base N w₁ w₂ mem) := by
@@ -1687,14 +1686,14 @@ theorem clearTailMem_spec {base N w₁ w₂ : ℕ} (hw₂ : 0 < w₂) {mem : ℕ
       rw [packedWords_eq_div_add_ite hw₂, ite_eq_right_iff.mpr (fun hn => by omega)]
     refine ⟨fun a ha =>
         Function.update_of_ne (Nat.ne_of_lt (Nat.lt_of_lt_of_le ha (Nat.le_add_right _ _))) _ _,
-      fun a ha => Function.update_of_ne (by omega) _ _, fun a => ?_, fun bit hbit => ?_,
+      fun a ha => Function.update_of_ne (by omega) _ _, fun a ha => ?_, fun bit hbit => ?_,
       fun bit hlo hhi => ?_⟩
     · rcases eq_or_ne a (base + (N * w₁) / w₂) with rfl | hne
       · rw [Function.update_self]
         exact (Nat.and_two_pow_sub_one_lt _ _).trans_le
           (Nat.pow_le_pow_right two_pos (Nat.le_of_lt (Nat.mod_lt _ hw₂)))
       · rw [Function.update_of_ne hne]
-        exact hmem a
+        exact ha
     · rw [readBit_eq_testBit hw₂, readBit_eq_testBit hw₂]
       rcases eq_or_ne (bit / w₂) ((N * w₁) / w₂) with hq | hq
       · have hmod : bit % w₂ < rem := by stride_omega
@@ -1706,7 +1705,8 @@ theorem clearTailMem_spec {base N w₁ w₂ : ℕ} (hw₂ : 0 < w₂) {mem : ℕ
         stride_omega
       have hmod : rem ≤ bit % w₂ := by stride_omega
       simp [hq, show ¬bit % w₂ < rem by omega]
-  · refine ⟨fun _ _ => rfl, fun _ _ => rfl, hmem, fun _ _ => rfl, fun bit hlo hhi => ?_⟩
+  · refine ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ ha => ha, fun _ _ => rfl,
+      fun bit hlo hhi => ?_⟩
     have hdm := Nat.div_add_mod (N * w₁) w₂
     have hend : packedWords N w₁ w₂ * w₂ = N * w₁ := by
       rw [packedWords_eq_div_add_ite hw₂,
@@ -1714,23 +1714,15 @@ theorem clearTailMem_spec {base N w₁ w₂ : ℕ} (hw₂ : 0 < w₂) {mem : ℕ
       omega
     omega
 
-/-- Clearing the tail at `N ≥ S` does not disturb any logical word `i < S` once the backing words
-below `base + packedWords S w₁ w₂` agree. -/
-theorem readWord_clearTailMem_eq {base N S w₁ w₂ i : ℕ} {mem₀ mem₁ : ℕ → ℕ}
-    (hw₂ : 0 < w₂) (hSN : S ≤ N) (hi : i < S) (hm₁ : ∀ a, mem₁ a < 2 ^ w₂)
-    (hagree : ∀ a < base + packedWords S w₁ w₂, mem₁ a = mem₀ a) :
-    readWord base w₁ w₂ (clearTailMem base N w₁ w₂ mem₁) i = readWord base w₁ w₂ mem₀ i := by
-  have hcs := clearTailMem_spec (base := base) (N := N) (w₁ := w₁) hw₂ hm₁
+/-- Clearing the tail at `N` leaves every logical word `i < N` unchanged. -/
+theorem readWord_clearTailMem_eq {base N w₁ w₂ i : ℕ} (hw₂ : 0 < w₂) (mem : ℕ → ℕ) (hi : i < N) :
+    readWord base w₁ w₂ (clearTailMem base N w₁ w₂ mem) i = readWord base w₁ w₂ mem i := by
   refine Nat.eq_of_testBit_eq fun j => ?_
   rw [testBit_readWord, testBit_readWord]
   by_cases hj : j < w₁
-  · have hbS : i * w₁ + j < S * w₁ := by stride_omega
-    have hdlt := bit_div_lt_packedWords hw₂ hbS
-    simp only [hj, decide_true, Bool.true_and]
-    exact (hcs.2.2.2.1 _ (by stride_omega)).trans (by
-      rw [readBit_eq_testBit hw₂, readBit_eq_testBit hw₂]
-      exact congrArg (fun v => v.testBit ((i * w₁ + j) % w₂))
-        (hagree _ (Nat.add_lt_add_left hdlt base)))
+  · simp only [hj, decide_true, Bool.true_and]
+    exact (clearTailMem_spec (base := base) (N := N) (w₁ := w₁) hw₂ mem).2.2.2.1
+      (i * w₁ + j) (by stride_omega)
   · simp [hj]
 
 /-- `packedEndCode` executes in at most `18` instructions under any frontier `L` (no memory access)

@@ -116,7 +116,7 @@ private theorem liftMaskTail_exec {base N w₁ w₂ L_peak : ℕ} {x : RData 12}
       y.regs 0 = x.regs 0 ∧ y.regs 9 = x.regs 9 ∧ y.regs 10 = x.regs 10 := by
   obtain ⟨z, hz, hzm, hz0, hz9⟩ :=
     maskTailCode_execBounded (x := x.toData.comap embed12) hw₂ (hx.1.comap _) hr3 hr5
-  have hcs := clearTailMem_spec (base := base) (N := N) (w₁ := w₁) hw₂ hx.1.2
+  have hcs := clearTailMem_spec (base := base) (N := N) (w₁ := w₁) hw₂ x.mem
   obtain ⟨hrun, hyb, hym, hyf, hin, hout⟩ := liftEnd_exec hx hLp (by omega) hz fun a ha =>
     (congrFun hzm a).trans ((hcs.2.1 a (hfr ▸ ha)).trans (hx.zero_above ha))
   exact ⟨_, hrun, hyb, hym.trans hzm, hyf, (hin 0).trans hz0, (hin 9).trans hz9,
@@ -217,18 +217,18 @@ theorem growWordCode_exec {base S w₁ w₂ : ℕ} {src : ℕ → ℕ} {x : RDat
       (hf8r 9 (by decide) (by decide) (by decide) (by decide) (by decide)).trans h79,
       (hf8r 10 (by decide) (by decide) (by decide) (by decide) (by decide)).trans h710,
       fun y hyb hym hyf hy0 hy9 hy10 => ?_⟩
-  have hcs := clearTailMem_spec (base := base) (N := S + 1) (w₁ := w₁) hw₂ hx8.1.2
+  have hcs := clearTailMem_spec (base := base) (N := S + 1) (w₁ := w₁) hw₂ x₈.mem
   have hlt : ∀ a < base + packedWords S w₁ w₂, x₈.mem a = x.mem a := fun a ha =>
     (hdem.1 a (by omega)).trans (congrFun hm7 a)
   refine ⟨hyb, hyf.trans (by omega), hy0, hy9, hy10,
     ⟨readWord base w₁ w₂ y.mem S, readWord_lt base w₁ w₂ y.mem S, fun i hi => ?_,
-      fun a _ _ => hym ▸ hcs.2.2.1 a, hym ▸ hcs.2.2.2.2⟩,
+      fun a _ _ => hym ▸ hcs.2.2.1 a (hx8.1.2 a), hym ▸ hcs.2.2.2.2⟩,
     fun a ha => (congrFun hym a).trans ((hcs.1 a ha).trans (hlt a (by omega)))⟩
   rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp hi) with rfl | hlti
   · simp
-  · rw [Function.update_of_ne hlti.ne, hym]
-    exact (readWord_clearTailMem_eq hw₂ (Nat.le_succ S) hlti hx8.1.2 hlt).trans
-      (hpack.read_eq i hlti)
+  · rw [Function.update_of_ne hlti.ne, hym, readWord_clearTailMem_eq hw₂ x₈.mem hi,
+      readWord_congr hw₂ (fun a _ ha => hlt a ha) hlti]
+    exact hpack.read_eq i hlti
 
 /-- `shrinkWordCode` retreats the physical frontier from `base + packedWords (S + 1) w₁ w₂` to
 `base + packedWords S w₁ w₂` (peak frontier `base + packedWords (S + 1) w₁ w₂`) in at most
@@ -280,7 +280,8 @@ theorem shrinkWordCode_exec {base S w₁ w₂ : ℕ} {src : ℕ → ℕ} {x : RD
   refine ⟨hx8, hf8, by omega, by simpa [shrinkPost] using h70, by simpa [shrinkPost] using h73,
     by simpa [shrinkPost] using h75, by simpa [shrinkPost] using h79,
     by simpa [shrinkPost] using h710, fun y hyb hym hyf hy0 hy9 hy10 => ?_⟩
-  have hcs := clearTailMem_spec (base := base) (N := S) (w₁ := w₁) hw₂ hx8.1.2
+  have hcs := clearTailMem_spec (base := base) (N := S) (w₁ := w₁) hw₂
+    (shrinkPost 11 4 7 2 x₇).mem
   have hlt (a : ℕ) (ha : a < base + packedWords S w₁ w₂) :
       (shrinkPost 11 4 7 2 x₇).mem a = x.mem a := by
     simp only [shrinkPost]
@@ -288,10 +289,9 @@ theorem shrinkWordCode_exec {base S w₁ w₂ : ℕ} {src : ℕ → ℕ} {x : RD
     exact congrFun hm7 a
   exact ⟨hyb, hyf.trans hf8, hy0, hy9, hy10,
     ⟨fun i hi => by
-      rw [hym]
-      exact (readWord_clearTailMem_eq hw₂ le_rfl hi hx8.1.2 hlt).trans
-        (hpack.read_eq i (Nat.lt_succ_of_lt hi)),
-      fun a _ _ => hym ▸ hcs.2.2.1 a, hym ▸ hcs.2.2.2.2⟩,
+      rw [hym, readWord_clearTailMem_eq hw₂ _ hi, readWord_congr hw₂ (fun a _ ha => hlt a ha) hi]
+      exact hpack.read_eq i (Nat.lt_succ_of_lt hi),
+      fun a _ _ => hym ▸ hcs.2.2.1 a (hx8.1.2 a), hym ▸ hcs.2.2.2.2⟩,
     fun a ha => (congrFun hym a).trans ((hcs.1 a ha).trans (hlt a (by omega)))⟩
 
 end Cslib.WordRAM.WordSize
