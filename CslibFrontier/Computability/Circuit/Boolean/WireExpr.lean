@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+import CslibFrontier.Foundations.Data.List.Counting
 import Mathlib.Data.List.GetD
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Algebra.Order.Group.Nat
@@ -38,17 +39,6 @@ target index and search limit.
 @[expose] public section
 
 namespace Cslib.Circuits.Boolean
-
-/-- Flat-mapping a list through lists of bounded length. -/
-private theorem length_flatMap_le_mul {α β : Type*} (l : List α) (g : α → List β) {B : ℕ}
-    (h : ∀ x ∈ l, (g x).length ≤ B) : (l.flatMap g).length ≤ l.length * B := by
-  induction l with
-  | nil => simp
-  | cons x l ih =>
-    rw [List.flatMap_cons, List.length_append, List.length_cons, Nat.succ_mul]
-    have h₁ := h x List.mem_cons_self
-    have h₂ := ih fun y hy => h y (List.mem_cons_of_mem x hy)
-    omega
 
 /-! ### Wire expressions -/
 
@@ -268,7 +258,7 @@ theorem length_cands_le : ∀ (f : WireExpr), f.Nondeg → ∀ y n, (f.cands y n
     simp only [cands, fanout]
     split_ifs with hR
     · exact length_cands_le lo (h.1 hR) _ _
-    · refine (length_flatMap_le_mul (B := hi.fanout) _ _ fun s _ => ?_).trans (by simp)
+    · refine (List.length_flatMap_le (k := hi.fanout) fun s _ => ?_).trans (by simp)
       rw [List.length_map]
       exact length_cands_le hi (h.2 hR) _ _
   | cond R c lo hi, h, y, n => by
@@ -276,7 +266,7 @@ theorem length_cands_le : ∀ (f : WireExpr), f.Nondeg → ∀ y n, (f.cands y n
     exact Nat.add_le_add (length_cands_le lo h.1 _ _) (length_cands_le hi h.2 _ _)
   | comp f g, h, y, n => by
     simp only [cands, fanout]
-    exact (length_flatMap_le_mul _ _ fun z _ => length_cands_le g h.2 z n).trans
+    exact (List.length_flatMap_le fun z _ => length_cands_le g h.2 z n).trans
       (Nat.mul_le_mul_right _ (length_cands_le f h.1 _ _))
   | table l, _, y, n => by
     simp only [cands, fanout, List.length_append, List.length_singleton]
@@ -485,7 +475,7 @@ theorem length_cands_le : ∀ (s : SubstExpr), s.Nondeg → ∀ y n, (s.cands y 
     exact Nat.add_le_add (length_cands_le lo h.1 _ _) (length_cands_le hi h.2 _ _)
   | bind s t, h, y, n => by
     simp only [cands, fanout]
-    exact (length_flatMap_le_mul _ _ fun z _ => length_cands_le s h.1 z n).trans
+    exact (List.length_flatMap_le fun z _ => length_cands_le s h.1 z n).trans
       (Nat.mul_le_mul_right _ (length_cands_le t h.2 _ _))
 
 /-- **Structural preimage bound** for substitutions. -/
