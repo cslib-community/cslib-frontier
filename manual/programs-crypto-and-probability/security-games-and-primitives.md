@@ -2080,25 +2080,6 @@ key-dependent challenge messages, then applies all three identities and the fina
 Production seed/XOF expansion, the biased sampler, Theorem 6.4's salted Fujisaki–Okamoto/QROM
 argument, IND-CCA2 and complete HQC-KEM security remain out of scope.
 
-Import [`HQC/Concrete.lean`](../../CslibFrontier/Crypto/Computational/HQC/Concrete.lean) for
-scheduled concrete security interfaces and boundary refutations built atop `HQC/INDCPA.lean` and
-`HQC/DQCSD.lean`. `HQCConcreteParams` packages positive scheduled `PKEParams` with `ωₑ = ωᵣ` and
-`0 < ℓ < n`, `nativeQuantum_mixedTwo_indistinguishableWithin` and
-`nativeQuantum_mixedThree_indistinguishableWithin` bridge the two fixed-parity concrete native-quantum
-DQCSD bounds (`NativeQuantumTwoDQCSDPWithin` / `NativeQuantumThreeDQCSDPTWithin`) to the fair
-parity-mixture ensembles with averaged error `(ε false + ε true) / 2`, and
-`cpaAdvantage_toExplicitCoinPKE_eq_two_mul_indCpaAdvantage` equates left-or-right
-`ExplicitCoinPKE.cpaAdvantage` to `2 * indCpaAdvantage`. Conditional concrete reduction steps
-(`indCpa_indistinguishableWithin_of_reduction_le` and
-`indCpa_indistinguishableWithin_of_branch_reduction_le`) compose resource bounds on the induced
-`twoDQCSDDistinguisher` / `threeDQCSDDistinguisher` families (encoded-circuit and PPT reduction
-certificates connecting `HqcTwoStageFamily` directly to canonical `NativeQuantum` premises remain
-separate work), `pkeCorrect_of_weight_bound` proves `PKE.Correct` whenever `2 * ω * ωᵣ + ωₑ ≤ Δ`,
-and Sections 4–5 formalize exact-`1` concrete IND-CPA adversaries (`witnessRecoveryAdversary`,
-`zeroMaskAdversary`, `zeroSecretAdversary`), an explicit 3-bit parity quantum circuit
-`parity3Family` breaking the fair parity-mixture native-quantum assumptions at `fullWeightHQCParams`
-(`advantage = 1 / 2`), and `not_decoderCorrects_of_ell_eq_n`.
-
 Import [`HQC/Correctness.lean`](../../CslibFrontier/Crypto/Primitives/HQC/Correctness.lean) for
 the decryption-failure bridge from Definition 6.2.1 and Equations (11), (13) and (14), §6.2.2,
 pp. 64–65. The definition, Equations (11)/(13), and the source's exact-failure sentence are on
