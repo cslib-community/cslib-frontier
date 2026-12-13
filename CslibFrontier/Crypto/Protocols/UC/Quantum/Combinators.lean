@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Machine
 public import CslibFrontier.Crypto.Protocols.UC.Composition
 import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 
 /-!

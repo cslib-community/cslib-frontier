@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.Device
 public import CslibFrontier.Crypto.Protocols.UC.Machine
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
