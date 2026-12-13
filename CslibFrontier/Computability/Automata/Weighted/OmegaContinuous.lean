@@ -610,7 +610,7 @@ theorem Series.fullStar_smul_one (c : F) :
     rfl
   | cons a w =>
     simp only [hpow, Pi.smul_apply, Series.one, List.cons_ne_nil, ↓reduceIte, smul_eq_mul,
-      _root_.mul_zero, ωSum_zero]
+      MulZeroClass.mul_zero, ωSum_zero]
 
 /-- Conway's sum-star identity for formal power series over an ω-continuous semiring:
 `(f + g)* = f* · (g · f*)*`. -/
@@ -666,7 +666,7 @@ theorem Series.fullStar_eq_mul_kstar (f : Series F Ω) :
     | cons a w =>
       change f (a :: w) = f [] * Series.one (a :: w) + Series.ne f (a :: w)
       rw [Series.one, Series.ne]
-      simp only [List.cons_ne_nil, ↓reduceIte, _root_.mul_zero, zero_add]
+      simp only [List.cons_ne_nil, ↓reduceIte, MulZeroClass.mul_zero, zero_add]
   conv_lhs => rw [hsplit, Series.fullStar_add]
   rw [Series.fullStar_smul_one,
     Series.fullStar_eq_kstar (Series.isProper_mul_left (Series.isProper_ne f) _)]
