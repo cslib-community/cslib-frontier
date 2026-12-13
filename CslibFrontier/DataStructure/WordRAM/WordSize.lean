@@ -83,6 +83,10 @@ Word-RAM data-structure interfaces while packing `S` logical `w₁`-bit words ti
 * `Cslib.DataStructure.WordRAM.WordSize.adjustDynamicProgram`, `dynamicProgramToStandard`,
   `bidirDynamicRep`, `adjustDynamicCertificate`: fixed-memory `DynamicProgram` and
   `DynamicCertificate` wrappers.
+* `Cslib.WordRAM.SubroutineCode.bindLastInitParam`,
+  `Cslib.WordRAM.SubroutineBase.bindLastInitParam`,
+  `Cslib.DataStructure.WordRAM.StateTransitionImpl.bindLastInitParam`: basis-parametric
+  compositional trailing-parameter binding combinators.
 * `Cslib.DataStructure.WordRAM.WordSize.adjustSubroutineCode`, `adjustStateTransition`: uniform
   deterministic `SubroutineCode` and `StateTransitionImpl` wrappers.
 
@@ -91,6 +95,7 @@ Word-RAM data-structure interfaces while packing `S` logical `w₁`-bit words ti
 * `Cslib.DataStructure.WordRAM.WordSize.packSelectedRegs_exec`,
   `Cslib.DataStructure.WordRAM.WordSize.unpackSelectedRegs_exec`,
   `Cslib.DataStructure.WordRAM.WordSize.packedEndReg_exec`,
+  `Cslib.DataStructure.WordRAM.WordSize.packedEndWithWidthRule_isRegOnlyCode`,
   `Cslib.DataStructure.WordRAM.WordSize.packedEndWithWidthRule_exec`,
   `Cslib.DataStructure.WordRAM.WordSize.uniformSpanPrefix_execBounded`,
   `Cslib.DataStructure.WordRAM.WordSize.uniformAllocSpan_exec`,
@@ -105,6 +110,166 @@ Word-RAM data-structure interfaces while packing `S` logical `w₁`-bit words ti
 
 public section
 
+namespace Cslib.WordRAM
+
+/-- Eliminate the trailing initialization parameter `Fin.last k_init` of a `SubroutineCode` by
+prepending a 2-register initializer rule `initRule` (writing the bound parameter into
+`P.initParams (Fin.last k_init)` using `P.curReg` as scratch) to `allocSpan` and `initSetup`,
+leaving `code` untouched. -/
+@[expose] def SubroutineCode.bindLastInitParam {B : Basis} {r k_init : ℕ}
+    (P : SubroutineCode B r (k_init + 1)) (initRule : Code B 2) : SubroutineCode B r k_init where
+  allocSpan := .seq
+    (initRule.rename (fun | 0 => P.initParams (Fin.last k_init) | 1 => P.curReg : Fin 2 → Fin r))
+    P.allocSpan
+  initSetup := .seq
+    (initRule.rename (fun | 0 => P.initParams (Fin.last k_init) | 1 => P.curReg : Fin 2 → Fin r))
+    P.initSetup
+  code := P.code
+  frontierReg := P.frontierReg
+  baseReg := P.baseReg
+  initParams j := P.initParams (Fin.castSucc j)
+  curReg := P.curReg
+  zeroReg := P.zeroReg
+  oneReg := P.oneReg
+  incCur := P.incCur
+  input := P.input
+  output := P.output
+
+/-- Shared `span_exec` transport across `SubroutineCode.bindLastInitParam`, reused by deterministic
+and randomized certificate combinators. -/
+theorem SubroutineCode.bindLastInitParam_span_exec {B : Basis} {r k_init w base space spanTime v
+    T_init : ℕ} {P : SubroutineCode B r (k_init + 1)} {params : Fin k_init → ℕ}
+    (hcl : [P.curReg, P.zeroReg, P.oneReg, P.baseReg, P.frontierReg].Nodup)
+    (hpc : ∀ j, P.initParams j ∉ [P.curReg, P.zeroReg, P.oneReg])
+    {initRule : Code B 2}
+    (hinit : ∀ x : Data 2, x.Bounded w →
+      ∃ y, ExecWithin w initRule x y T_init ∧ y.mem = x.mem ∧ y.regs 0 = v)
+    (hlast_fr : P.initParams (Fin.last k_init) ≠ P.frontierReg)
+    (hlast_par : ∀ j : Fin k_init,
+      P.initParams (Fin.last k_init) ≠ P.initParams (Fin.castSucc j))
+    (hspan : ∀ {x : Data r}, x.Bounded w → x.regs P.frontierReg = base →
+      (∀ j, x.regs (P.initParams j) = Fin.snoc (α := fun _ => ℕ) params v j) →
+      ∃ x₁, ExecWithin w P.allocSpan x x₁ spanTime ∧ x₁.mem = x.mem ∧
+        x₁.regs P.baseReg = base ∧ x₁.regs P.frontierReg = base + space ∧
+        ∀ j, x₁.regs (P.initParams j) = Fin.snoc (α := fun _ => ℕ) params v j)
+    {x : Data r} (hx : x.Bounded w) (hfr : x.regs P.frontierReg = base)
+    (hpar : ∀ j, x.regs ((P.bindLastInitParam initRule).initParams j) = params j) :
+    ∃ x₁, ExecWithin w (P.bindLastInitParam initRule).allocSpan x x₁ (T_init + spanTime) ∧
+      x₁.mem = x.mem ∧ x₁.regs P.baseReg = base ∧ x₁.regs P.frontierReg = base + space ∧
+      ∀ j, x₁.regs ((P.bindLastInitParam initRule).initParams j) = params j := by
+  simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at hcl hpc
+  obtain ⟨x', hx', hx'b, hm', hv', hout⟩ :=
+    WordSize.runWidthRule_execWithin (hpc (Fin.last k_init)).1 hinit hx
+  obtain ⟨x₁, hx₁, hm₁, hb₁, hfr₁, hpar₁⟩ := hspan hx'b
+    ((hout P.frontierReg hlast_fr.symm (Ne.symm hcl.1.2.2.2)).trans hfr)
+    (Fin.lastCases (by simpa using hv') fun j => by
+      simpa using (hout _ (hlast_par j).symm (hpc (Fin.castSucc j)).1).trans (hpar j))
+  exact ⟨x₁, hx'.seq hx₁, hm₁.trans hm', hb₁, hfr₁,
+    fun j => by simpa [SubroutineCode.bindLastInitParam] using hpar₁ (Fin.castSucc j)⟩
+
+/-- Shared `initSetup` prefix transport across `SubroutineCode.bindLastInitParam`, yielding an
+intermediate state `x'` ready for `P.initSetup`. -/
+theorem SubroutineCode.bindLastInitParam_setup_args {B : Basis} {r k_init w base space v
+    T_init : ℕ} {P : SubroutineCode B r (k_init + 1)} {params : Fin k_init → ℕ}
+    (hcl : [P.curReg, P.zeroReg, P.oneReg, P.baseReg, P.frontierReg].Nodup)
+    (hpc : ∀ j, P.initParams j ∉ [P.curReg, P.zeroReg, P.oneReg])
+    {initRule : Code B 2}
+    (hinit : ∀ x : Data 2, x.Bounded w →
+      ∃ y, ExecWithin w initRule x y T_init ∧ y.mem = x.mem ∧ y.regs 0 = v)
+    (hlast_base : P.initParams (Fin.last k_init) ≠ P.baseReg)
+    (hlast_fr : P.initParams (Fin.last k_init) ≠ P.frontierReg)
+    (hlast_par : ∀ j : Fin k_init,
+      P.initParams (Fin.last k_init) ≠ P.initParams (Fin.castSucc j))
+    {x₁ : Data r} (hx₁ : x₁.Bounded w) (hb₁ : x₁.regs P.baseReg = base)
+    (hfr₁ : x₁.regs P.frontierReg = base + space)
+    (hpar₁ : ∀ j, x₁.regs ((P.bindLastInitParam initRule).initParams j) = params j)
+    (hz₁ : ∀ a ∈ (Block.mk base space).footprint, x₁.mem a = 0) :
+    ∃ x', ExecWithin w
+        (initRule.rename
+          (fun | 0 => P.initParams (Fin.last k_init) | 1 => P.curReg : Fin 2 → Fin r))
+        x₁ x' T_init ∧
+      x'.Bounded w ∧ x'.mem = x₁.mem ∧ x'.regs P.baseReg = base ∧
+      x'.regs P.frontierReg = base + space ∧
+      (∀ j, x'.regs (P.initParams j) = Fin.snoc (α := fun _ => ℕ) params v j) ∧
+      ∀ a ∈ (Block.mk base space).footprint, x'.mem a = 0 := by
+  simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at hcl hpc
+  obtain ⟨x', hx', hx'b, hm', hv', hout⟩ :=
+    WordSize.runWidthRule_execWithin (hpc (Fin.last k_init)).1 hinit hx₁
+  refine ⟨x', hx', hx'b, hm',
+    (hout P.baseReg hlast_base.symm (Ne.symm hcl.1.2.2.1)).trans hb₁,
+    (hout P.frontierReg hlast_fr.symm (Ne.symm hcl.1.2.2.2)).trans hfr₁,
+    Fin.lastCases (by simpa using hv') fun j => by
+      simpa using (hout _ (hlast_par j).symm (hpc (Fin.castSucc j)).1).trans (hpar₁ j),
+    fun a ha => (congrFun hm' a).trans (hz₁ a ha)⟩
+
+/-- Eliminate the trailing initialization parameter `Fin.last k_init` of any `SubroutineBase` via a
+write-free 2-register initializer rule `initRule`, preserving `space`, `charge`, `rep`, and `code`.
+-/
+@[expose] def SubroutineBase.bindLastInitParam {B : Basis} {r k_init w base v T_init : ℕ}
+    {State : Type*} {O : Type*} {Result : O → Type*} {valid : State → O → Prop}
+    {P : SubroutineCode B r (k_init + 1)} {params : Fin k_init → ℕ} {s₀ : State}
+    (C : SubroutineBase P Result valid w base (Fin.snoc params v) s₀)
+    (initRule : Code B 2)
+    (hinit : ∀ x : Data 2, x.Bounded w →
+      ∃ y, ExecWithin w initRule x y T_init ∧ y.mem = x.mem ∧ y.regs 0 = v)
+    (hlast_base : P.initParams (Fin.last k_init) ≠ P.baseReg)
+    (hlast_fr : P.initParams (Fin.last k_init) ≠ P.frontierReg)
+    (hlast_par : ∀ j : Fin k_init,
+      P.initParams (Fin.last k_init) ≠ P.initParams (Fin.castSucc j)) :
+    SubroutineBase (P.bindLastInitParam initRule) Result valid w base params s₀ where
+  space := C.space
+  spanTime := T_init + C.spanTime
+  setupTime := T_init + C.setupTime
+  initPotential := C.initPotential
+  charge := C.charge
+  rep := C.rep
+  potential := C.potential
+  encode := C.encode
+  argMatch := C.argMatch
+  decode := C.decode
+  bounded := C.bounded
+  arguments_fit := C.arguments_fit
+  encode_matches := C.encode_matches
+  rep_supported := C.rep_supported
+  potential_supported := C.potential_supported
+  clear_nodup := C.clear_nodup
+  params_not_clear j := C.params_not_clear (Fin.castSucc j)
+  incCur_eval := C.incCur_eval
+  span_exec hx hfr hpar := P.bindLastInitParam_span_exec C.clear_nodup C.params_not_clear hinit
+    hlast_fr hlast_par C.span_exec hx hfr hpar
+  setup_exec hx₁ hb₁ hfr₁ hpar₁ hz₁ := by
+    obtain ⟨x', hx', hx'b, hm', hb', hfr', hpar', hz'⟩ :=
+      P.bindLastInitParam_setup_args C.clear_nodup C.params_not_clear hinit hlast_base hlast_fr
+        hlast_par hx₁ hb₁ hfr₁ hpar₁ hz₁
+    obtain ⟨y, hy, hfry, hrep, hpot, hmod⟩ := C.setup_exec hx'b hb' hfr' hpar' hz'
+    exact ⟨y, hx'.seq hy, hfry, hrep, hpot, hm' ▸ hmod⟩
+
+end Cslib.WordRAM
+
+universe u v z
+
+/-- Eliminate the trailing initialization parameter `Fin.last k_init` of any `StateTransitionImpl`
+via a write-free 2-register initializer rule `initRule`, preserving `space`, `charge`, `rep`, and
+`code` across arbitrary bases `B`. -/
+@[expose] def Cslib.DataStructure.WordRAM.StateTransitionImpl.bindLastInitParam
+    {B : Cslib.WordRAM.Basis} {r_ds k_init w base v T_init : ℕ}
+    {P : Cslib.WordRAM.SubroutineCode B r_ds (k_init + 1)}
+    {D : Cslib.DataStructure.StateTransitionSpec.{u, v, z}}
+    {params : Fin k_init → ℕ} {s₀ : D.State}
+    (C : Cslib.DataStructure.WordRAM.StateTransitionImpl P D w base (Fin.snoc params v) s₀)
+    (initRule : Cslib.WordRAM.Code B 2)
+    (hinit : ∀ x : Cslib.WordRAM.Data 2, x.Bounded w →
+      ∃ y, Cslib.WordRAM.ExecWithin w initRule x y T_init ∧ y.mem = x.mem ∧ y.regs 0 = v)
+    (hlast_base : P.initParams (Fin.last k_init) ≠ P.baseReg)
+    (hlast_fr : P.initParams (Fin.last k_init) ≠ P.frontierReg)
+    (hlast_par : ∀ j : Fin k_init,
+      P.initParams (Fin.last k_init) ≠ P.initParams (Fin.castSucc j)) :
+    Cslib.DataStructure.WordRAM.StateTransitionImpl (P.bindLastInitParam initRule) D w base params
+      s₀ where
+  toSubroutineBase :=
+    C.toSubroutineBase.bindLastInitParam initRule hinit hlast_base hlast_fr hlast_par
+  step_exec := C.step_exec
+
 namespace Cslib.DataStructure.WordRAM.WordSize
 
 open Cslib.WordRAM Cslib.WordRAM.WordSize
@@ -116,8 +281,6 @@ open Cslib.DataStructure Cslib.DataStructure.WordRAM
 
 attribute [local wram_arith] multiScratchCount multiRegs bidirRegs multiStepFactor
   Cslib.WordRAM.Multiword.Exact.divModSteps
-
-universe u v z
 
 /-! ## §1. Shared bidirectional lane layout and register-only I/O bridge -/
 
@@ -783,6 +946,12 @@ def packedEndWithWidthRule {n : ℕ} (pBase pFrontier pCur p0 p1 : Fin n) (initW
   packedEndFiveReg pBase pFrontier pCur p0 p1
     (initW.rename (fun | 0 => p0 | 1 => p1 : Fin 2 → Fin n))
 
+/-- `packedEndWithWidthRule` performs only register instructions whenever `initW` does. -/
+theorem packedEndWithWidthRule_isRegOnlyCode {n : ℕ} (pBase pFrontier pCur p0 p1 : Fin n)
+    {initW : Code .exact 2} (hreg : IsRegOnlyCode initW) :
+    IsRegOnlyCode (packedEndWithWidthRule pBase pFrontier pCur p0 p1 initW) :=
+  packedEndFiveReg_isRegOnlyCode (isRegOnlyCode_rename _ _ hreg)
+
 /-- Execute `packedEndWithWidthRule` in `T_w + 19` instructions using only the five registers
 `[pCur, p0, p1, pBase, pFrontier]`. -/
 theorem packedEndWithWidthRule_exec {n w₂ base N w₁ T_w : ℕ} {pBase pFrontier pCur p0 p1 : Fin n}
@@ -879,7 +1048,7 @@ private theorem uniformInitPrefix_exec {r d k_init base w₁ w₂ : ℕ} (fronti
   obtain ⟨u₁, h1, hz₁, hm₁, hp₁⟩ := exec_clearCode (w := w₂) clearDs x
   have hp₁_ge (i : Fin (multiRegs r d + r)) (hi : r * d ≤ i.val) : u₁.regs i = x.regs i :=
     hp₁ i fun hm => let ⟨k, hk⟩ := List.mem_ofFn.mp hm
-      absurd k.isLt (by have := congrArg Fin.val hk; dsimp at this; omega)
+      absurd (congrArg Fin.val hk ▸ hi) (Nat.not_le_of_lt k.isLt)
   have hlimb_z (i : Fin r) (j : _) (hj : j ∈ multiLimbList r d i) :
       u₁.regs (Fin.castAdd r j) = 0 :=
     let ⟨k, hk⟩ := List.mem_ofFn.mp hj
@@ -889,9 +1058,10 @@ private theorem uniformInitPrefix_exec {r d k_init base w₁ w₂ : ℕ} (fronti
       (hp₁_ge _ (by simp [multiBaseReg])).trans hb, (hp₁_ge _ (by simp [multiWidthReg])).trans hw,
       fun i j hj => by simpa [hlimb_z i j hj] using Nat.zero_lt_of_lt (one_lt_radix hw₂),
       fun i => value_eq_zero_of_forall fun j hj => hlimb_z i j hj,
-      packedMem_zero (by omega) fun _ hlo hhi => by rw [packedWords_zero] at hhi; omega⟩
+      packedMem_zero (by omega) fun _ hlo hhi =>
+        absurd (by simpa [packedWords_zero] using hhi) (Nat.not_lt_of_ge hlo)⟩
   have hl₁_par (j : Fin k_init) : u₁.regs (lane r d (initParams j)) = params j :=
-    (hp₁_ge _ (by dsimp [lane]; wram_omega)).trans (hpar j)
+    (hp₁_ge _ (by fin_index [lane, multiRegs])).trans (hpar j)
   have hmem_fit : ∀ i ∈ List.ofFn initParams, Fits w₁ (u₁.regs (lane r d i)) := fun _ hi =>
     let ⟨j, hj⟩ := List.mem_ofFn.mp hi
     hj ▸ hl₁_par j ▸ hparams_w₁ j
@@ -903,11 +1073,9 @@ private theorem uniformInitPrefix_exec {r d k_init base w₁ w₂ : ℕ} (fronti
       (fun hi => by simpa only [updateFromLanes, hi, ↓reduceIte] using fits_zero w₁),
       fun _ => fits_zero w₁⟩,
     dite (frontierReg ∈ List.ofFn initParams)
-      (fun hi => by
-        obtain ⟨j, hj⟩ := List.mem_ofFn.mp hi
-        simpa only [updateFromLanes, hi, ↓reduceIte] using
-          (hj ▸ hl₁_par j).trans (hpar_frontier j hj))
-      (fun hi => by simp only [updateFromLanes, hi, ↓reduceIte]),
+      (fun hi => match List.mem_ofFn.mp hi with
+        | ⟨j, hj⟩ => (ite_eq_left hi).trans ((hj ▸ hl₁_par j).trans (hpar_frontier j hj)))
+      (fun hi => ite_eq_right hi),
     fun j => by simp [updateFromLanes, hl₁_par j], rfl⟩
 
 /-- Zero-memory-access bound on `P.allocSpan` from `srcBase = 0` (`frontierReg = 0`), required to

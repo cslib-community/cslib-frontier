@@ -90,8 +90,8 @@ requires canonical result words, with any conversion justified by a paid
 * `Cslib.DataStructure.WordRAM.StateTransitionImpl.toRandomized`: canonical embedding of any
   relational `Cslib.DataStructure.WordRAM.StateTransitionImpl` into
   `Cslib.DataStructure.WordRAM.Randomized.StateTransitionImpl`.
-* `Cslib.DataStructure.WordRAM.Randomized.StateTransitionImpl.mapSimulates`, `toStandard`,
-  `bindLastInitParam`: basis transport and trailing-initialization-parameter elimination.
+* `Cslib.DataStructure.WordRAM.Randomized.StateTransitionImpl.mapSimulates`, `toStandard`: basis
+  transport from `Basis.exact` to `Basis.standard`.
 
 ## Main results
 
@@ -1304,55 +1304,6 @@ theorem seq_expected_amortized_ofFn (C : StateTransitionImpl P D w base params s
   exact ⟨ν₀, ν_final, T_ops, he_init, hex, hseed_final, hrep_final,
     SeedCoupled.init_amortized_le ν₀ (fun p => C.potential p.1 p.2)
       (fun p hp => let ⟨_, _, hpot, _⟩ := hsupp₀ p hp; hpot) hamort⟩
-
-/-- Eliminate the trailing initialization parameter `Fin.last k_init` of any
-`Randomized.StateTransitionImpl` via a write-free 2-register initializer rule `initRule`,
-preserving `Seed`, `seedLaw`, `seedSlack`, `singleState`, `space`, `charge`, `rep`, and `code`
-across arbitrary bases `B`. -/
-noncomputable def bindLastInitParam {v T_init : ℕ}
-    {P : SubroutineCode B r_ds (k_init + 1)}
-    (C : StateTransitionImpl P D w base (Fin.snoc params v) s₀)
-    (initRule : Code B 2)
-    (hinit : ∀ x : Data 2, x.Bounded w →
-      ∃ y, ExecWithin w initRule x y T_init ∧ y.mem = x.mem ∧ y.regs 0 = v)
-    (hlast_base : P.initParams (Fin.last k_init) ≠ P.baseReg)
-    (hlast_fr : P.initParams (Fin.last k_init) ≠ P.frontierReg)
-    (hlast_par : ∀ j : Fin k_init,
-      P.initParams (Fin.last k_init) ≠ P.initParams (Fin.castSucc j)) :
-    StateTransitionImpl (P.bindLastInitParam initRule) D w base params s₀ where
-  Seed := C.Seed
-  seedLaw := C.seedLaw
-  seedSlack := C.seedSlack
-  seedSlack_ne_top := C.seedSlack_ne_top
-  space := C.space
-  spanTime := T_init + C.spanTime
-  setupTime := (T_init : ℝ≥0∞) + C.setupTime
-  initPotential := C.initPotential
-  charge := C.charge
-  rep := C.rep
-  potential := C.potential
-  encode := C.encode
-  argMatch := C.argMatch
-  decode := C.decode
-  singleState := C.singleState
-  bounded := C.bounded
-  arguments_fit := C.arguments_fit
-  encode_matches := C.encode_matches
-  rep_supported := C.rep_supported
-  potential_supported := C.potential_supported
-  clear_nodup := C.clear_nodup
-  params_not_clear j := C.params_not_clear (Fin.castSucc j)
-  incCur_eval := C.incCur_eval
-  span_exec hx hfr hpar := P.bindLastInitParam_span_exec C.clear_nodup C.params_not_clear hinit
-    hlast_fr hlast_par C.span_exec hx hfr hpar
-  setup_exec hx₁ hb₁ hfr₁ hpar₁ hz₁ := by
-    obtain ⟨x', hx', hx'b, hm', hb', hfr', hpar', hz'⟩ :=
-      P.bindLastInitParam_setup_args C.clear_nodup C.params_not_clear hinit hlast_base hlast_fr
-        hlast_par hx₁ hb₁ hfr₁ hpar₁ hz₁
-    obtain ⟨ν₀, hy, hseed, hsupp⟩ := C.setup_exec hx'b hb' hfr' hpar' hz'
-    exact ⟨ν₀, (ExecCodeDist.of_execWithin hx').seq_pure hy, hseed, fun p hp =>
-      let ⟨hfrp, hrep, hpot, hmod⟩ := hsupp p hp; ⟨hfrp, hrep, hpot, hm' ▸ hmod⟩⟩
-  step_exec := C.step_exec
 
 end Cslib.DataStructure.WordRAM.Randomized.StateTransitionImpl
 

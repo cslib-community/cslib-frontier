@@ -31,8 +31,8 @@ together with re-exports of the limb conversion (`Compile.Limbs`), growing singl
 
 * `bidirSingleMap_injective`, `unpackAllRegsCode_isRegOnlyCode`, `unpackAllRegsCode_exec`,
   `packAllRegsCode_isRegOnlyCode`, `packAllRegsCode_exec`, `compileCodeWithRand_def`,
-  `compileCodeWithRand_execBounded`, `compileCode_execBounded`, `runWidthRule_execBounded`,
-  `doubleWidthInit_isRegOnlyCode`, `doubleWidthInit_exec`.
+  `compileCodeWithRand_execBounded`, `compileCode_execBounded`, `runWidthRule_execWithin`,
+  `runWidthRule_execBounded`, `doubleWidthInit_isRegOnlyCode`, `doubleWidthInit_exec`.
 -/
 
 public section
@@ -442,6 +442,31 @@ theorem execWithin_mem_eq_of_isRegOnlyCode {B : Basis} {r w T : ℕ} {c : Code B
   let ⟨_, _, hex⟩ := ExecBounded.of_execWithin_regOnly (L := 0) hreg h
   funext fun a => hex.mem_eq_of_ge (Nat.zero_le a)
 
+/-- Execute a write-free 2-register width rule `initW : Code B 2` renamed onto distinct registers
+`(d, s)`, setting `v.regs d = v₀` while preserving memory and every register outside `{d, s}`. -/
+theorem runWidthRule_execWithin {B : Basis} {n w v₀ T_w : ℕ} {d s : Fin n} (hne : d ≠ s)
+    {initW : Code B 2}
+    (hinit : ∀ x : Data 2, x.Bounded w →
+      ∃ y, ExecWithin w initW x y T_w ∧ y.mem = x.mem ∧ y.regs 0 = v₀)
+    {u : Data n} (hu : u.Bounded w) :
+    ∃ v, ExecWithin w (initW.rename (fun | 0 => d | 1 => s : Fin 2 → Fin n)) u v T_w ∧
+      v.Bounded w ∧ v.mem = u.mem ∧ v.regs d = v₀ ∧
+      ∀ q, q ≠ d → q ≠ s → v.regs q = u.regs q := by
+  let emb : Fin 2 → Fin n | 0 => d | 1 => s
+  have hinj : Function.Injective emb := by
+    rintro ⟨a, ha⟩ ⟨b, hb⟩ hab
+    match a, b with
+    | 0, 0 | 1, 1 => rfl
+    | 0, 1 => exact absurd hab hne
+    | 1, 0 => exact absurd hab.symm hne
+  obtain ⟨z, hz, hzm, hz0⟩ := hinit (u.comap emb) (hu.comap _)
+  have hren := hz.rename hinj
+  refine ⟨z.extend emb u, hren, hren.bounded hu, hzm,
+    (hinj.extend_apply z.regs u.regs 0).trans hz0, fun q hqd hqs =>
+      Data.extend_regs_of_forall_ne z u q fun ⟨k, hk⟩ h => match k with
+        | 0 => hqd h.symm
+        | 1 => hqs h.symm⟩
+
 /-- Execute a register-only 2-register width rule `initW : Code B 2` renamed onto distinct
 registers `(d, s)` under an arbitrary address bound `L`, setting `v.regs d = v₀` while preserving
 memory and every register outside `{d, s}`. -/
@@ -452,20 +477,11 @@ theorem runWidthRule_execBounded {B : Basis} {n w v₀ T_w L : ℕ} {d s : Fin n
     ∃ v, ExecBounded w L (initW.rename (fun | 0 => d | 1 => s : Fin 2 → Fin n)) u v T_w ∧
       v.Bounded w ∧ v.mem = u.mem ∧ v.regs d = v₀ ∧
       ∀ q, q ≠ d → q ≠ s → v.regs q = u.regs q := by
-  let emb : Fin 2 → Fin n | 0 => d | 1 => s
-  have hinj : Function.Injective emb := by
-    rintro ⟨a, ha⟩ ⟨b, hb⟩ hab
-    match a, b with
-    | 0, 0 | 1, 1 => rfl
-    | 0, 1 => exact absurd hab hne
-    | 1, 0 => exact absurd hab.symm hne
-  obtain ⟨z, hz, hz0⟩ := hinit (u.comap emb) (hu.comap _)
-  have hren := (ExecBounded.of_execWithin_regOnly (L := L) hreg hz).rename hinj
-  refine ⟨z.extend emb u, hren, hren.bounded hu, execWithin_mem_eq_of_isRegOnlyCode hreg hz,
-    (hinj.extend_apply z.regs u.regs 0).trans hz0, fun q hqd hqs =>
-      Data.extend_regs_of_forall_ne z u q fun ⟨k, hk⟩ h => match k with
-        | 0 => hqd h.symm
-        | 1 => hqs h.symm⟩
+  obtain ⟨v, hv, hvb, hvm, hv0, hout⟩ := runWidthRule_execWithin hne
+    (fun x hx => let ⟨y, hy, hy0⟩ := hinit x hx
+      ⟨y, hy, execWithin_mem_eq_of_isRegOnlyCode hreg hy, hy0⟩) hu
+  exact ⟨v, ExecBounded.of_execWithin_regOnly (isRegOnlyCode_rename _ _ hreg) hv, hvb, hvm, hv0,
+    hout⟩
 
 /-- Standard 2-instruction register-only width rule setting register `0` to `2 * w₂` on target width
 `w₂` (`3 ≤ w₂`). -/
@@ -478,7 +494,7 @@ theorem doubleWidthInit_isRegOnlyCode : IsRegOnlyCode doubleWidthInit :=
 
 /-- Execute `doubleWidthInit` in `2` steps on any width `3 ≤ w₂`, setting register `0` to `2 * w₂`
 without modifying memory. -/
-theorem doubleWidthInit_exec {w₂ : ℕ} (hw₂ : 3 ≤ w₂) (x : Data 2) (_ : x.Bounded w₂) :
+theorem doubleWidthInit_exec {w₂ : ℕ} (hw₂ : 3 ≤ w₂) (x : Data 2) :
     ∃ y, ExecWithin w₂ doubleWidthInit x y 2 ∧ y.mem = x.mem ∧ y.regs 0 = 2 * w₂ := by
   let x1 := x.set 0 w₂
   have h1 : ExecWithin (B := .exact) w₂ (.op (.exactWidth 0)) x x1 1 :=

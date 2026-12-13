@@ -90,6 +90,10 @@ Scope note (tracked under `#13297`):
 * `Cslib.DataStructure.WordRAM.WordSize.RandStateSetupHyp`, `RandStateStepHyp`, `OblivSetupHyp`,
   `OblivStepsHyp`: shared `HasExecRandBounded` hypothesis abbreviations for the uniform randomized
   certificate wrappers (`OblivStepsHyp` delegates to `ObliviousSequenceImpl.HasStepsBy`).
+* `Cslib.DataStructure.WordRAM.Randomized.StateTransitionImpl.bindLastInitParam`,
+  `Cslib.DataStructure.WordRAM.Randomized.ExecStepsBy.bindLastInitParam`,
+  `Cslib.DataStructure.WordRAM.Randomized.ObliviousSequenceImpl.bindLastInitParam`:
+  basis-parametric compositional trailing-parameter binding combinators.
 * `Cslib.DataStructure.WordRAM.WordSize.wrapRandBidirBody`, `adjustRandSubroutineCode`,
   `adjustRandStateTransition`, `adjustObliviousSequence`: uniform bidirectional word-size wrappers
   for randomized fixed-memory `StateTransitionImpl` and `ObliviousSequenceImpl`.
@@ -107,6 +111,132 @@ Scope note (tracked under `#13297`):
 -/
 
 public section
+
+open scoped ENNReal
+
+namespace Cslib.DataStructure.WordRAM.Randomized
+
+open Cslib.WordRAM
+open Cslib.DataStructure.SeedCoupled (SeqOutcome)
+
+universe u v z
+
+/-- Eliminate the trailing initialization parameter `Fin.last k_init` of any
+`Randomized.StateTransitionImpl` via a write-free 2-register initializer rule `initRule`,
+preserving `Seed`, `seedLaw`, `seedSlack`, `singleState`, `space`, `charge`, `rep`, and `code`
+across arbitrary bases `B`. -/
+@[expose] noncomputable def StateTransitionImpl.bindLastInitParam
+    {B : Basis} {r_ds k_init w base v T_init : ℕ}
+    {P : SubroutineCode B r_ds (k_init + 1)}
+    {D : Cslib.DataStructure.StateTransitionSpec.{u, v, z}}
+    {params : Fin k_init → ℕ} {s₀ : D.State}
+    (C : StateTransitionImpl P D w base (Fin.snoc params v) s₀)
+    (initRule : Code B 2)
+    (hinit : ∀ x : Data 2, x.Bounded w →
+      ∃ y, ExecWithin w initRule x y T_init ∧ y.mem = x.mem ∧ y.regs 0 = v)
+    (hlast_base : P.initParams (Fin.last k_init) ≠ P.baseReg)
+    (hlast_fr : P.initParams (Fin.last k_init) ≠ P.frontierReg)
+    (hlast_par : ∀ j : Fin k_init,
+      P.initParams (Fin.last k_init) ≠ P.initParams (Fin.castSucc j)) :
+    StateTransitionImpl (P.bindLastInitParam initRule) D w base params s₀ where
+  Seed := C.Seed
+  seedLaw := C.seedLaw
+  seedSlack := C.seedSlack
+  seedSlack_ne_top := C.seedSlack_ne_top
+  space := C.space
+  spanTime := T_init + C.spanTime
+  setupTime := (T_init : ℝ≥0∞) + C.setupTime
+  initPotential := C.initPotential
+  charge := C.charge
+  rep := C.rep
+  potential := C.potential
+  encode := C.encode
+  argMatch := C.argMatch
+  decode := C.decode
+  singleState := C.singleState
+  bounded := C.bounded
+  arguments_fit := C.arguments_fit
+  encode_matches := C.encode_matches
+  rep_supported := C.rep_supported
+  potential_supported := C.potential_supported
+  clear_nodup := C.clear_nodup
+  params_not_clear j := C.params_not_clear (Fin.castSucc j)
+  incCur_eval := C.incCur_eval
+  span_exec hx hfr hpar := P.bindLastInitParam_span_exec C.clear_nodup C.params_not_clear hinit
+    hlast_fr hlast_par C.span_exec hx hfr hpar
+  setup_exec hx₁ hb₁ hfr₁ hpar₁ hz₁ := by
+    obtain ⟨x', hx', hx'b, hm', hb', hfr', hpar', hz'⟩ :=
+      P.bindLastInitParam_setup_args C.clear_nodup C.params_not_clear hinit hlast_base hlast_fr
+        hlast_par hx₁ hb₁ hfr₁ hpar₁ hz₁
+    obtain ⟨ν₀, hy, hseed, hsupp⟩ := C.setup_exec hx'b hb' hfr' hpar' hz'
+    exact ⟨ν₀, (ExecCodeDist.of_execWithin hx').seq_pure hy, hseed, fun p hp =>
+      let ⟨hfrp, hrep, hpot, hmod⟩ := hsupp p hp
+      ⟨hfrp, hrep, hpot, hm' ▸ hmod⟩⟩
+  step_exec := C.step_exec
+
+/-- Transport an `ExecStepsBy` derivation across `SubroutineCode.bindLastInitParam` (which leaves
+`P.code` and `P.input` unchanged). -/
+theorem ExecStepsBy.bindLastInitParam {B : Basis} {r_ds k_init : ℕ}
+    {step : Code B r_ds → Data r_ds → PMF (Data r_ds) → ℝ≥0∞ → Prop}
+    {P : SubroutineCode B r_ds (k_init + 1)} (initRule : Code B 2)
+    {S : Cslib.DataStructure.ObliviousSequenceSpec.{u, v}}
+    {Latent : Type z} {w base space : ℕ}
+    {encode : S.Op → Fin r_ds → ℕ}
+    {decode : (o : S.Op) → (Fin r_ds → ℕ) → Option (S.Result o)}
+    {ops : List S.Op}
+    {ν ν_final : PMF (SeqOutcome Latent S.Result (Data r_ds))} {T_ops : ℝ≥0∞}
+    (h : ExecStepsBy step P S Latent w base space encode decode ops ν ν_final T_ops) :
+    ExecStepsBy step (P.bindLastInitParam initRule) S Latent w base space encode decode
+      ops ν ν_final T_ops := by
+  induction h with
+  | nil ν => exact .nil ν
+  | cons hs _ ih => exact .cons hs ih
+
+/-- Eliminate the trailing initialization parameter `Fin.last k_init` of any
+`Randomized.ObliviousSequenceImpl` via a write-free 2-register initializer rule `initRule`,
+preserving `Latent`, `space`, `charge`, `initInv`, and `code` across arbitrary bases `B`. -/
+@[expose] noncomputable def ObliviousSequenceImpl.bindLastInitParam
+    {B : Basis} {r_ds k_init w base v T_init : ℕ}
+    {P : SubroutineCode B r_ds (k_init + 1)}
+    {S : Cslib.DataStructure.ObliviousSequenceSpec.{u, v}}
+    {params : Fin k_init → ℕ}
+    (C : ObliviousSequenceImpl.{u, v, z} P S w base (Fin.snoc params v))
+    (initRule : Code B 2)
+    (hinit : ∀ x : Data 2, x.Bounded w →
+      ∃ y, ExecWithin w initRule x y T_init ∧ y.mem = x.mem ∧ y.regs 0 = v)
+    (hlast_base : P.initParams (Fin.last k_init) ≠ P.baseReg)
+    (hlast_fr : P.initParams (Fin.last k_init) ≠ P.frontierReg)
+    (hlast_par : ∀ j : Fin k_init,
+      P.initParams (Fin.last k_init) ≠ P.initParams (Fin.castSucc j)) :
+    ObliviousSequenceImpl.{u, v, z} (P.bindLastInitParam initRule) S w base params where
+  Latent := C.Latent
+  space := C.space
+  spanTime := T_init + C.spanTime
+  setupTime := (T_init : ℝ≥0∞) + C.setupTime
+  initPotential := C.initPotential
+  charge := C.charge
+  initInv := C.initInv
+  encode := C.encode
+  decode := C.decode
+  bounded := C.bounded
+  clear_nodup := C.clear_nodup
+  params_not_clear j := C.params_not_clear (Fin.castSucc j)
+  incCur_eval := C.incCur_eval
+  span_exec hx hfr hpar := P.bindLastInitParam_span_exec C.clear_nodup C.params_not_clear hinit
+    hlast_fr hlast_par C.span_exec hx hfr hpar
+  setup_exec hx₁ hb₁ hfr₁ hpar₁ hz₁ := by
+    obtain ⟨x', hx', hx'b, hm', hb', hfr', hpar', hz'⟩ :=
+      P.bindLastInitParam_setup_args C.clear_nodup C.params_not_clear hinit hlast_base hlast_fr
+        hlast_par hx₁ hb₁ hfr₁ hpar₁ hz₁
+    obtain ⟨ν₀, hy, hinv, hsupp⟩ := C.setup_exec hx'b hb' hfr' hpar' hz'
+    exact ⟨ν₀, (ExecCodeDist.of_execWithin hx').seq_pure hy, hinv, fun t ht =>
+      let ⟨htb, hfrt, hmod⟩ := hsupp t ht
+      ⟨htb, hfrt, hm' ▸ hmod⟩⟩
+  steps_exec ops ν₀ hv hinv :=
+    let ⟨νf, T, hex, hc, hcost⟩ := C.steps_exec ops ν₀ hv hinv
+    ⟨νf, T, hex.bindLastInitParam initRule, hc, hcost⟩
+
+end Cslib.DataStructure.WordRAM.Randomized
 
 namespace Cslib.DataStructure.WordRAM.WordSize
 
@@ -756,8 +886,9 @@ noncomputable abbrev adjustAndReduceRandStateTransition {isExact : Bool}
     (laneInput_lift_only hin_only)
     (fun o _ _ h => laneDecode_congr_outPairs cert.decode o h)
     (subInitParamsCompat hpar_inj rfl rfl rfl)
-    (FitsLayout.of_bound (base := base) (by omega) (by fits)
-      (by rw [fits_iff] at hfit_total; omega))
+    (FitsLayout.of_bound (base := base) (by omega) (by fits) (by
+      rw [fits_iff] at hfit_total
+      omega))
     hfit_total (spanTimePhys := srcSpanTime + 20)
     (fun hx hfr hpar => uniformAllocSpanPhys_exec L' srcSpacePhys (by omega) hfit_end hsrcSpan hx
       hfr hpar)
@@ -878,8 +1009,9 @@ noncomputable abbrev adjustAndReduceRandStateTransitionWithWidthRule {isExact : 
     (laneInput_lift_only hin_only)
     (fun o _ _ h => laneDecode_congr_outPairs cert.decode o h)
     ((subInitParamsCompat (w₁ := w₁) hpar_inj rfl rfl rfl).bindLastInitParam initW)
-    (FitsLayout.of_bound (base := base) (by omega) (by fits)
-      (by rw [fits_iff] at hfit_total; omega))
+    (FitsLayout.of_bound (base := base) (by omega) (by fits) (by
+      rw [fits_iff] at hfit_total
+      omega))
     hfit_total (spanTimePhys := srcSpanTime + (T_w + 19))
     (fun hx hfr hpar => uniformAllocSpanPhysWithWidthRule_exec L' initW srcSpacePhys hreg
       (by omega) hinitW hfit_end hsrcSpan hx hfr hpar)
@@ -1277,8 +1409,9 @@ noncomputable abbrev adjustAndReduceObliviousSequence {isExact : Bool}
     (laneInput_lift_only hin_only)
     (fun o _ _ h => laneDecode_congr_outPairs cert.decode o h)
     (subInitParamsCompat hpar_inj rfl rfl rfl)
-    (FitsLayout.of_bound (base := base) (by omega) (by fits)
-      (by rw [fits_iff] at hfit_total; omega))
+    (FitsLayout.of_bound (base := base) (by omega) (by fits) (by
+      rw [fits_iff] at hfit_total
+      omega))
     hfit_total (spanTimePhys := srcSpanTime + 20)
     (fun hx hfr hpar => uniformAllocSpanPhys_exec L' srcSpacePhys (by omega) hfit_end hsrcSpan hx
       hfr hpar)
@@ -1405,8 +1538,9 @@ noncomputable abbrev adjustAndReduceObliviousSequenceWithWidthRule {isExact : Bo
     (laneInput_lift_only hin_only)
     (fun o _ _ h => laneDecode_congr_outPairs cert.decode o h)
     ((subInitParamsCompat (w₁ := w₁) hpar_inj rfl rfl rfl).bindLastInitParam initW)
-    (FitsLayout.of_bound (base := base) (by omega) (by fits)
-      (by rw [fits_iff] at hfit_total; omega))
+    (FitsLayout.of_bound (base := base) (by omega) (by fits) (by
+      rw [fits_iff] at hfit_total
+      omega))
     hfit_total (spanTimePhys := srcSpanTime + (T_w + 19))
     (fun hx hfr hpar => uniformAllocSpanPhysWithWidthRule_exec L' initW srcSpacePhys hreg
       (by omega) hinitW hfit_end hsrcSpan hx hfr hpar)

@@ -40,6 +40,8 @@ access bounds (`SpanAccessHyp`, `hsetup_acc`, `hstep_acc`).
   `Cslib.DataStructure.WordRAM.WordSize.liftSubroutineLayoutUniform`: shared uniform
   `SubroutineLayout` and physical-span helpers reused by randomized register-reduction composition
   in `CslibFrontier.DataStructure.WordRAM.WordSizeRand`.
+* `Cslib.DataStructure.WordRAM.RegisterReduce.InitParamsCompat.bindLastInitParam`:
+  `InitParamsCompat` transport across `SubroutineCode.bindLastInitParam`.
 * `Cslib.DataStructure.WordRAM.WordSize.adjustAndReduceDynamicCertificate`: bidirectional word-size
   adjustment chained with `RegisterReduce.reduceDynamicCertificate`.
 * `Cslib.DataStructure.WordRAM.WordSize.adjustAndReduceStateTransition`: uniform runtime-`w₁`
@@ -50,6 +52,23 @@ access bounds (`SpanAccessHyp`, `hsetup_acc`, `hstep_acc`).
 -/
 
 public section
+
+/-- `SubroutineCode.bindLastInitParam` preserves `InitParamsCompat` on the remaining `k_init`
+parameters across arbitrary bases `B`. -/
+theorem Cslib.DataStructure.WordRAM.RegisterReduce.InitParamsCompat.bindLastInitParam
+    {B : Cslib.WordRAM.Basis} {r_ds k_init base space v : ℕ}
+    {P : Cslib.WordRAM.SubroutineCode B r_ds (k_init + 1)} {params : Fin k_init → ℕ}
+    (initRule : Cslib.WordRAM.Code B 2)
+    (h : Cslib.DataStructure.WordRAM.RegisterReduce.InitParamsCompat P base space
+      (Fin.snoc params v)) :
+    Cslib.DataStructure.WordRAM.RegisterReduce.InitParamsCompat
+      (P.bindLastInitParam initRule) base space params :=
+  ⟨fun j₁ j₂ heq => by
+      simpa [Cslib.WordRAM.SubroutineCode.bindLastInitParam] using h.1 j₁.castSucc j₂.castSucc heq,
+   fun j heq => by
+      simpa [Cslib.WordRAM.SubroutineCode.bindLastInitParam] using h.2.1 j.castSucc heq,
+   fun j heq => by
+      simpa [Cslib.WordRAM.SubroutineCode.bindLastInitParam] using h.2.2 j.castSucc heq⟩
 
 namespace Cslib.DataStructure.WordRAM.WordSize
 

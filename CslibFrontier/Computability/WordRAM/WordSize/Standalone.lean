@@ -2270,7 +2270,7 @@ theorem compileDoubleCode_execBounded {isExact : Bool} {r base S w₂ n : ℕ}
       ∀ addr < base, y.mem addr = tgt.mem addr := by
   obtain ⟨y, hy, hyb, hry, hym⟩ := compileWithWidthRule_execBounded (C := 2) (w₁ := 2 * w₂)
     doubleWidthInit_isRegOnlyCode (by omega) le_rfl hfit htb
-    (fun x hx => let ⟨y, hy, _, hy0⟩ := doubleWidthInit_exec hw₂ x hx; ⟨y, hy, hy0⟩)
+    (fun x _ => let ⟨y, hy, _, hy0⟩ := doubleWidthInit_exec hw₂ x; ⟨y, hy, hy0⟩)
     hbase hsrc_lt hlimb_b hlimb_v hpack h
   rw [ite_eq_right (show ¬(2 * w₂ ≤ w₂) by omega)] at hy
   exact ⟨y, hy.mono (by omega), hyb, hry, hym⟩

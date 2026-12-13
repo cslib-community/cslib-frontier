@@ -503,7 +503,7 @@ example (isExact : Bool) :
       Nonempty (StateTransitionImpl P_std oneSpec w₂ base Fin.elim0 .unit)) := by
   refine ⟨fun w₂ base hw₂ hfit => ?_, fun w₂ base hw₂ hfit => ?_⟩
   · let cert := (mkAdjDet isExact (2 * w₂) w₂ 2 base (by omega) (by omega) le_rfl
-      hfit).bindLastInitParam doubleWidthInit (doubleWidthInit_exec hw₂)
+      hfit).bindLastInitParam doubleWidthInit (fun x _ => doubleWidthInit_exec hw₂ x)
       (by
         dsimp only [adjustSubroutineCode, adjustSubroutineCodeWith, uniformInitParams]
         simpa only [Fin.snoc_last] using (subWidthReg_disjoint 6 6).1)
@@ -520,7 +520,7 @@ example (isExact : Bool) :
     exact ⟨cert, y, hy, hrep⟩
   · exact ⟨(mkAdjDet isExact (2 * w₂) w₂ 2 base (by omega) (by omega) le_rfl
       hfit).toStandard.bindLastInitParam (doubleWidthInit.mapSimulates .exactStandard)
-      (fun x hx => let ⟨y, hy, hm, h0⟩ := doubleWidthInit_exec hw₂ x hx
+      (fun x _ => let ⟨y, hy, hm, h0⟩ := doubleWidthInit_exec hw₂ x
         ⟨y, hy.mapSimulates .exactStandard, hm, h0⟩)
       (by
         dsimp only [SubroutineCode.toStandard, SubroutineCode.mapSimulates, adjustSubroutineCode,
@@ -655,7 +655,7 @@ example (isExact : Bool) (C : ℕ) :
     let cert := adjustAndReduceStateTransitionWithWidthRule (C := 2) (base := base) (w₂ := w₂)
       (sixRegDetCert isExact (2 * w₂) hw₁') layout6to5 doubleWidthInit
       (constTwoSpacePhys (n := 5) (by omega)) doubleWidthInit_isRegOnlyCode hw₂' le_rfl
-      (fun x hx => let ⟨y, hy, _, hy0⟩ := doubleWidthInit_exec hw₂ x hx; ⟨y, hy, hy0⟩) hfit
+      (fun x _ => let ⟨y, hy, _, hy0⟩ := doubleWidthInit_exec hw₂ x; ⟨y, hy, hy0⟩) hfit
       (fun _ j => j.elim0) (fun j₁ => j₁.elim0) (fun j => j.elim0)
       (fun _ hfr _ => by
         obtain ⟨he, hm, hb, hf, _⟩ := constTwoSpacePhys_exec (n := 5) (by omega) hw₂' hfr
@@ -1020,7 +1020,7 @@ example (isExact : Bool) (C a : ℕ) :
     obtain ⟨ν₀, hcd, _, _⟩ := cert.initFresh_exec hx₀ hfr₀ hpar₀ (fun _ _ => rfl)
     exact ⟨cert, ν₀, hcd⟩
   · exact ⟨(mkAdjRand isExact (2 * w₂) w₂ 2 a base (by omega) (by omega) le_rfl
-      hfit).bindLastInitParam doubleWidthInit (doubleWidthInit_exec hw₂)
+      hfit).bindLastInitParam doubleWidthInit (fun x _ => doubleWidthInit_exec hw₂ x)
       (by
         dsimp only [adjustRandSubroutineCode, adjustSubroutineCodeWith, uniformInitParams]
         simpa only [Fin.snoc_last] using (subWidthReg_disjoint 6 (3 * oversampleCap 2 a)).1)
@@ -1098,7 +1098,7 @@ example (isExact : Bool) (C a : ℕ) :
     let cert := adjustAndReduceRandStateTransitionWithWidthRule (C := 2) (a := a) (base := base)
       (w₂ := w₂) (sixRegRandCert isExact (2 * w₂) hw₁') layout6to5 doubleWidthInit
       (constTwoSpacePhys (n := 5) (by omega)) doubleWidthInit_isRegOnlyCode hw₂' le_rfl
-      (fun x hx => let ⟨y, hy, _, hy0⟩ := doubleWidthInit_exec hw₂ x hx; ⟨y, hy, hy0⟩) hfit
+      (fun x _ => let ⟨y, hy, _, hy0⟩ := doubleWidthInit_exec hw₂ x; ⟨y, hy, hy0⟩) hfit
       (fun _ j => j.elim0) (fun j₁ => j₁.elim0) (fun j => j.elim0)
       (fun _ hfr _ => by
         obtain ⟨he, hm, hb, hf, _⟩ := constTwoSpacePhys_exec (n := 5) (by omega) hw₂' hfr
@@ -1480,7 +1480,7 @@ example (isExact : Bool) (C a : ℕ) :
     obtain ⟨ν₀, hcd, hinv, _⟩ := cert.initFresh_exec hx₀ hfr₀ hpar₀ (fun _ _ => rfl)
     exact ⟨cert, ν₀, hcd, hinv⟩
   · exact ⟨(mkAdjObliv isExact (2 * w₂) w₂ 2 a base (by omega) (by omega) le_rfl
-      hfit).bindLastInitParam doubleWidthInit (doubleWidthInit_exec hw₂)
+      hfit).bindLastInitParam doubleWidthInit (fun x _ => doubleWidthInit_exec hw₂ x)
       (by
         dsimp only [adjustRandSubroutineCode, adjustSubroutineCodeWith, uniformInitParams]
         simpa only [Fin.snoc_last] using (subWidthReg_disjoint 6 (3 * oversampleCap 2 a)).1)
@@ -1503,7 +1503,7 @@ example (isExact : Bool) (C a : ℕ) :
     let cert := adjustAndReduceObliviousSequenceWithWidthRule (C := 2) (a := a) (base := base)
       (w₂ := w₂) (sixRegOblivCert isExact (2 * w₂) hw₁') layout6to5 doubleWidthInit
       (constTwoSpacePhys (n := 5) (by omega)) doubleWidthInit_isRegOnlyCode hw₂' le_rfl
-      (fun x hx => let ⟨y, hy, _, hy0⟩ := doubleWidthInit_exec hw₂ x hx; ⟨y, hy, hy0⟩) hfit
+      (fun x _ => let ⟨y, hy, _, hy0⟩ := doubleWidthInit_exec hw₂ x; ⟨y, hy, hy0⟩) hfit
       (fun _ j => j.elim0) (fun j₁ => j₁.elim0) (fun j => j.elim0)
       (fun _ hfr _ => by
         obtain ⟨he, hm, hb, hf, _⟩ := constTwoSpacePhys_exec (n := 5) (by omega) hw₂' hfr
