@@ -425,9 +425,11 @@ theorem CNF.exists_greedy_parityRowSystem_branch_schedule {β : ℕ} (hβ : 1 �
 /-! ### 4. Unconditional polylogarithmic schedule discharge for `B ≤ C_B * (Nat.clog 2 n) ^ β_B` -/
 
 /-- Coefficient for the polynomial bound on `initialRowWeightBound B m` when
-`B ≤ C_B * (Nat.clog 2 n) ^ β_B` and `m ≤ B * n`. -/
+`B ≤ C_B * (Nat.clog 2 n) ^ β_B` and `m ≤ B * n`. The cubic factor is
+`(⌈log₂ C_B⌉ + β_B + 2) ^ 3`: `m ≤ C_B * (⌈log₂ n⌉) ^ β_B * n` contributes
+`⌈log₂ C_B⌉` to `⌊log₂ m⌋`. -/
 def CNF.initialRowWeightCoeff (C_B β_B : ℕ) : ℕ :=
-  320000 * C_B ^ 2 * (C_B + β_B + 2) ^ 3
+  320000 * C_B ^ 2 * (Nat.clog 2 C_B + β_B + 2) ^ 3
 
 /-- **Section 6.1 & 6.3 ($D_0 \le C \cdot (\lceil \log_2 n \rceil)^{2\beta_B + 3}$):**
 when `2 ≤ n`, `m ≤ B * n`, and `B ≤ C_B * (Nat.clog 2 n) ^ β_B`, the initial parity-row weight bound
@@ -442,19 +444,19 @@ theorem CNF.initialRowWeightBound_le_mul_pow_clog {n m B C_B β_B : ℕ}
   have hn_pow : n ≤ 2 ^ lam := Nat.le_pow_clog one_lt_two n
   have hlam_pow : lam ^ β_B ≤ 2 ^ (lam * β_B) :=
     (Nat.pow_le_pow_left lam.lt_two_pow_self.le β_B).trans_eq (pow_mul 2 lam β_B).symm
-  have hCB_pow : C_B ≤ 2 ^ (C_B * lam) := C_B.lt_two_pow_self.le.trans
-    (Nat.pow_le_pow_right two_pos (Nat.le_mul_of_pos_right C_B hlam1))
-  have hm_pow : m ≤ 2 ^ ((C_B + β_B + 1) * lam) := by
+  have hCB_pow : C_B ≤ 2 ^ (Nat.clog 2 C_B * lam) := (Nat.le_pow_clog one_lt_two C_B).trans
+    (Nat.pow_le_pow_right two_pos (Nat.le_mul_of_pos_right (Nat.clog 2 C_B) hlam1))
+  have hm_pow : m ≤ 2 ^ ((Nat.clog 2 C_B + β_B + 1) * lam) := by
     calc m ≤ B * n := hm
       _ ≤ C_B * lam ^ β_B * n := Nat.mul_le_mul_right n hB
-      _ ≤ 2 ^ (C_B * lam) * 2 ^ (lam * β_B) * 2 ^ lam := by gcongr
-      _ = 2 ^ ((C_B + β_B + 1) * lam) := by rw [← pow_add, ← pow_add]; ring_nf
-  have hlog : Nat.log 2 m + 1 ≤ (C_B + β_B + 2) * lam := by
+      _ ≤ 2 ^ (Nat.clog 2 C_B * lam) * 2 ^ (lam * β_B) * 2 ^ lam := by gcongr
+      _ = 2 ^ ((Nat.clog 2 C_B + β_B + 1) * lam) := by rw [← pow_add, ← pow_add]; ring_nf
+  have hlog : Nat.log 2 m + 1 ≤ (Nat.clog 2 C_B + β_B + 2) * lam := by
     linarith [(Nat.log_mono_right hm_pow).trans_eq (Nat.log_pow one_lt_two _)]
   unfold initialRowWeightBound CNF.initialRowWeightCoeff
   calc 320000 * B ^ 2 * (Nat.log 2 m + 1) ^ 3
-      ≤ 320000 * (C_B * lam ^ β_B) ^ 2 * ((C_B + β_B + 2) * lam) ^ 3 := by gcongr
-    _ = 320000 * C_B ^ 2 * (C_B + β_B + 2) ^ 3 * lam ^ (2 * β_B + 3) := by
+      ≤ 320000 * (C_B * lam ^ β_B) ^ 2 * ((Nat.clog 2 C_B + β_B + 2) * lam) ^ 3 := by gcongr
+    _ = 320000 * C_B ^ 2 * (Nat.clog 2 C_B + β_B + 2) ^ 3 * lam ^ (2 * β_B + 3) := by
         rw [pow_add]; ring
 
 /-- Canonical Section 5.5 & 6.3 heavy-variable branching threshold

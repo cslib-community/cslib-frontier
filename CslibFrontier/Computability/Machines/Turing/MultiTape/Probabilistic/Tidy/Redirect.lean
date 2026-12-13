@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OutputToTape
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.RunsWords
 public import Cslib.Foundations.Data.Fin.Tuple
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.MarkWork.ExtendTapes
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WordsCfg
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 import CslibFrontier.Probability.PMF.Bind
@@ -246,18 +247,9 @@ private theorem runFrom_markFlag (write : Option Bool)
     (markFlag k write).runFrom
       ⟨some (markFlag k write).q₀, ip, Fin.append WS ![vip, flag], fun _ => 0, out⟩ 2 =
       ⟨none, ip, Fin.append WS ![vip, Function.update flag (-1) write], fun _ => 0, out⟩ := by
-  let cfg : Cfg (k + 2) Bool MarkWorkState x :=
-    ⟨some (markWork Bool write).q₀, ip, Fin.append WS ![vip, flag], fun _ => 0, out⟩
-  have hone : oneTapeCfg (Fin.natAdd k 1) cfg =
-      ⟨some (markWork Bool write).q₀, ip, fun _ => flag, fun _ => 0, out⟩ := by
-    tm_step [oneTapeCfg, cfg]
-  change (markFlag k write).runFrom cfg 2 = _
-  rw [markFlag, runFrom_tapeEmb, hone, runFrom_markWork, embed_tapeEmb]
-  refine Cfg.ext rfl rfl ?_ ?_ rfl
-  · simpa [cfg] using
-      MultiTapeTM.update_append_flag WS vip flag (Function.update flag (-1) write)
-  · funext l
-    simp [cfg, Function.update_apply]
+  rw [markFlag, runFrom_markWork_tapeEmb _ _ _ rfl]
+  congr 1
+  simpa using MultiTapeTM.update_append_flag WS vip flag (Function.update flag (-1) write)
 
 /-- If `machine` transforms `ws₀` to `ws₁ a` and emits `emit a` on input `w`, then
 `machine.inputFromWord mark` transforms `Fin.append ws₀ ![w, []]` to `Fin.append (ws₁ a) ![w, []]`

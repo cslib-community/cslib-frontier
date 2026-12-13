@@ -246,10 +246,11 @@ def git_head_info(repo: Path) -> tuple[str, int]:
             ["git", "-C", str(repo), "log", "-1", "--format=%H %ct"],
             text=True,
             stderr=subprocess.DEVNULL,
+            timeout=30,
         ).strip()
         sha, ts = out.split()
         return sha, int(ts)
-    except Exception:
+    except (OSError, subprocess.SubprocessError, ValueError):
         return "main", 0
 
 

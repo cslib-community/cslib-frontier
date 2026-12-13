@@ -165,11 +165,11 @@ example : eColor_blue_payload? .blue = some () := rfl
 example : eWrap_wrap_field1? (.wrap 0 false) = some false := rfl
 
 example : ComputableInDegree eLabel_count_matches eLabel encBool 1 0 := by fun_prop
-example : ComputableInDegree eLabel_eval_field1? eLabel (encOption encBits) 1 1 := by fun_prop
+example : ComputableInDegree eLabel_eval_field1? eLabel (encSilentOption encBits) 1 1 := by fun_prop
 example : ComputableInSpace eLabel_eval_payload? eLabel
-    (encOption (encProd encUnary encBits)) (fun v => (eLabel v).length) := by fun_prop
+    (encSilentOption (encProd encUnary encBits)) (fun v => (eLabel v).length) := by fun_prop
 example : ComputableInPolyTime (fun p : Unit × Label => eLabel_eval_field1? p.2)
-    (encProd encUnit eLabel) (encOption encBits) :=
+    (encProd encUnit eLabel) (encSilentOption encBits) :=
   eLabel_eval_field1?_polyTime.comp (ComputableInDegree.snd encUnit eLabel).computableInPolyTime
 
 /-! Hosted transition probe. Keep registration local: existential resource/output degrees

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 public import CslibFrontier.Foundations.Data.BitString.Binary
 public import CslibFrontier.Foundations.Data.BitString.List
+import CslibFrontier.Foundations.Data.BitString.Counter
 
 /-!
 # Reading words as numbers through `lsbValue`
@@ -27,6 +28,8 @@ clients depend on it.
 * `Turing.MultiTapeTM.ofBits_ofFn`: reading a finite bit string gives its index under
   `Cslib.BitString.equivFin`.
 * `Turing.MultiTapeTM.ofBits_replicate_false`: an all-`false` word reads as zero.
+* `Turing.MultiTapeTM.ofBits_replicate_true`: an all-`true` word of length `n` reads as
+  `2 ^ n - 1`.
 * `Turing.MultiTapeTM.ofBits_lt_two_pow`, `Turing.MultiTapeTM.ofBits_injective_of_length_eq`: a
   word of length `m` reads below `2 ^ m`, and words of one length are determined by their values.
 * `Turing.MultiTapeTM.ofBits_append`: reading a concatenation shifts the second word past the first.
@@ -52,6 +55,10 @@ theorem ofBits_ofFn {n : ℕ} (bits : Cslib.BitString n) :
 /-- An all-`false` word reads as zero. -/
 theorem ofBits_replicate_false (n : ℕ) : ofBits (List.replicate n false) = 0 := by
   rw [ofBits_eq_lsbValue, Cslib.BitString.lsbValue_replicate_false]
+
+/-- An all-`true` word of length `n` reads as `2 ^ n - 1`. -/
+theorem ofBits_replicate_true (n : ℕ) : ofBits (List.replicate n true) + 1 = 2 ^ n := by
+  rw [ofBits_eq_lsbValue, Cslib.BitString.lsbValue_replicate_true]
 
 /-- A word of length `m` reads as a number below `2 ^ m`. -/
 theorem ofBits_lt_two_pow (w : List Bool) : ofBits w < 2 ^ w.length := by

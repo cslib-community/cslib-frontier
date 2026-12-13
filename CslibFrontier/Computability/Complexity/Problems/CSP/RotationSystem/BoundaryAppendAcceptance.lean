@@ -11,15 +11,17 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.ScopeJoin
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Probe
 import CslibFrontier.Computability.Complexity.Problems.CSP.IncidencePrefix
+import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.AppendScope
 import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.AppendScopeIndex
 import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Nullary
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateTransport
 import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Relabel
 import CslibFrontier.Foundations.Data.List.Blocks
-import CslibFrontier.Foundations.Data.List.OfFnPositions
 import CslibFrontier.Foundations.GroupTheory.Perm.Fin
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.OfFn
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateLookup
+import CslibFrontier.Logics.Propositional.CSP.Occurrence.Nullary
 
 /-!
 # Acceptance of the executed ordered-boundary append table
@@ -339,7 +341,7 @@ private theorem scopeJoin_no_right_probe (F H : CSP Rel V) (r : Rel) {m : ℕ}
       (H ++ [Constraint.mk r (List.ofFn y)])).Occurrence) :
     o.1.val ≠ F.length + 1 + H.length := by
   obtain ⟨a, rfl⟩ := (scopeJoinSourceEquiv F H r x y).surjective o
-  have hc := congrArg Prod.fst (record_scopeJoinSourceEquiv F H r x y a)
+  have hc := congrArg OccurrenceRecord.constraint (record_scopeJoinSourceEquiv F H r x y a)
   dsimp only [Occurrence.record] at hc
   rcases a with (o | i) | (o | i)
   · have := o.1.isLt; dsimp only at hc; omega

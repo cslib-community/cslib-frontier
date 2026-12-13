@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear
 import CslibFrontier.Computability.Circuit.Program
+import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # A dictionary of small factors for a syntactically multilinear circuit
@@ -173,13 +175,11 @@ variable {p V t}
 private theorem card_sdiff_lt {w : Wire n g} {j : Fin g} (ht : 0 < t) (h : Eligible p V t w j) :
     (p.scope V w \ p.scope V (.gate j)).card < t := by
   obtain ⟨hsub, hlev, -⟩ := h
-  rw [Finset.card_sdiff_of_subset hsub]
   have h1 := Nat.div_add_mod (p.scope V w).card t
   have h2 := Nat.div_add_mod (p.scope V (.gate j)).card t
   have h3 := Nat.mod_lt (p.scope V w).card ht
-  have h4 := Finset.card_le_card hsub
   rw [hlev] at h2
-  omega
+  finset_card
 
 /-- A large wire has positive level. -/
 private theorem one_le_level {w : Wire n g} (ht : 0 < t) (h : t < (p.scope V w).card) :
@@ -540,23 +540,18 @@ private theorem card_termsAt (ht : 0 < t) (hp : p.IsDecomposableAt (· = .mul))
       cases op with
       | const c => simp [stopTerms]
       | add =>
+        have hB_one : B ≤ B ^ 1 := (pow_one B).symm.le
         have h1 (c : Fin 2) : B ^ 2 * Multiset.card
             (if Stops p V t (level p V t w) (a c) then termsAt p V t m (a c) else 0) ≤
               B ^ (2 * level p V t w) := by
           split_ifs with hs
           · obtain ⟨h, hl⟩ := hchild (a c) hs
             split_ifs at h with hsm
-            · calc B ^ 2 * Multiset.card (termsAt p V t m (a c))
-                  = B * (B * Multiset.card (termsAt p V t m (a c))) := by ring
-                _ ≤ B * B ^ 1 := Nat.mul_le_mul_left _ h
-                _ = B ^ 2 := by ring
-                _ ≤ B ^ (2 * level p V t w) := Nat.pow_le_pow_right hB1 (by omega)
+            · rw [sq, mul_assoc]
+              nat_log
             · have := hl (not_le.mp hsm)
-              calc B ^ 2 * Multiset.card (termsAt p V t m (a c))
-                  = B * (B * Multiset.card (termsAt p V t m (a c))) := by ring
-                _ ≤ B * B ^ (2 * level p V t (a c)) := Nat.mul_le_mul_left _ h
-                _ = B ^ (2 * level p V t (a c) + 1) := by ring
-                _ ≤ B ^ (2 * level p V t w) := Nat.pow_le_pow_right hB1 (by omega)
+              rw [sq, mul_assoc]
+              nat_log
           · simp
         simp only [stopTerms, Fin.sum_univ_two, Multiset.card_add, mul_add]
         have := h1 0
@@ -590,9 +585,7 @@ private theorem card_termsAt (ht : 0 < t) (hp : p.IsDecomposableAt (· = .mul))
                 Multiset.card (termsAt p V t m (a 1)))
               = (B * Multiset.card (termsAt p V t m (a 0))) *
                   (B * Multiset.card (termsAt p V t m (a 1))) := by ring
-            _ ≤ _ * _ := Nat.mul_le_mul h0 h1
-            _ = _ := (pow_add _ _ _).symm
-            _ ≤ B ^ (2 * level p V t w) := Nat.pow_le_pow_right hB1 hexp
+            _ ≤ B ^ (2 * level p V t w) := by nat_log
             _ ≤ 2 * B ^ (2 * level p V t w) := by omega
         · simp
     -- Sum over the gates.

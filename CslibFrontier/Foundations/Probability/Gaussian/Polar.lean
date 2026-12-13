@@ -18,7 +18,8 @@ import Mathlib.MeasureTheory.Integral.IntegralEqImproper
 
 The product of two standard Gaussian measures becomes a radial weight
 `r exp (-r² / 2) / (2π)` times Lebesgue measure in the angle. This lets one integrate the angular
-section of a planar event at each radius. Integrating the radial weight over a tail gives
+section of a planar event at each radius. Comparing these angular lengths at almost every positive
+radius orders the event probabilities. Integrating the radial weight over a tail gives
 `exp (-a² / 2) / (2π)`.
 -/
 
@@ -68,6 +69,34 @@ private theorem gaussianPDFReal_mul_polar (r φ : ℝ) :
   rw [← add_div, ← neg_add, mul_pow, mul_pow, ← mul_add, add_comm (cos φ ^ 2),
     sin_sq_add_cos_sq, mul_one]
 
+/-- Length of the angles in `(-π, π)` whose polar point at radius `r` belongs to `A`. -/
+@[expose] noncomputable def polarAngularLength (A : Set (ℝ × ℝ)) (r : ℝ) : ℝ :=
+  ∫ φ in Ioo (-π) π, A.indicator (fun _ => (1 : ℝ)) (r * cos φ, r * sin φ)
+
+private theorem integrable_polarDensity {A : Set (ℝ × ℝ)} (hA : MeasurableSet A) :
+    Integrable (fun p : ℝ × ℝ => planarGaussianRadialWeight p.1 *
+      A.indicator (fun _ => (1 : ℝ)) (p.1 * cos p.2, p.1 * sin p.2))
+      ((volume.restrict (Ioi 0)).prod (volume.restrict (Ioo (-π) π))) := by
+  refine (integrable_planarGaussianRadialWeight.integrableOn.norm.mul_prod
+    (integrable_const (1 : ℝ))).mono' ?_ (ae_of_all _ fun p => ?_)
+  · have hrad : Measurable planarGaussianRadialWeight := by
+      unfold planarGaussianRadialWeight
+      fun_prop
+    exact ((hrad.comp measurable_fst).mul
+      ((measurable_const.indicator hA).comp
+        continuous_polarCoord_symm.measurable)).aestronglyMeasurable
+  · rw [norm_mul, mul_one]
+    exact mul_le_of_le_one_right (norm_nonneg _)
+      ((norm_indicator_le_norm_self _ _).trans_eq norm_one)
+
+/-- The angular slice length of a measurable event is integrable against the radial weight. -/
+theorem integrableOn_planarGaussianRadialWeight_mul_polarAngularLength
+    {A : Set (ℝ × ℝ)} (hA : MeasurableSet A) :
+    IntegrableOn (fun r => planarGaussianRadialWeight r * polarAngularLength A r) (Ioi 0) := by
+  rw [IntegrableOn]
+  simpa only [polarAngularLength, integral_const_mul] using
+    (integrable_polarDensity hA).integral_prod_left
+
 /-- The standard planar Gaussian probability of an event integrates the angular section of the
 event against the radial weight. -/
 theorem measureReal_prod_gaussianReal_polar {A : Set (ℝ × ℝ)} (hA : MeasurableSet A) :
@@ -90,25 +119,30 @@ theorem measureReal_prod_gaussianReal_polar {A : Set (ℝ × ℝ)} (hA : Measura
           ac_rfl
       _ = _ := by
         rw [Measure.volume_eq_prod]
-        have hf_int : IntegrableOn f (Ioi (0 : ℝ) ×ˢ Ioo (-π) π) (volume.prod volume) := by
+        rw [setIntegral_prod _ (by
           rw [IntegrableOn, ← Measure.prod_restrict]
-          refine (integrable_planarGaussianRadialWeight.integrableOn.norm.mul_prod
-            (integrable_const (1 : ℝ))).mono' ?_ (ae_of_all _ fun p => ?_)
-          · have hrad : Measurable planarGaussianRadialWeight := by
-              unfold planarGaussianRadialWeight
-              fun_prop
-            exact ((hrad.comp measurable_fst).mul
-              ((measurable_const.indicator hA).comp
-                continuous_polarCoord_symm.measurable)).aestronglyMeasurable
-          · simp only [f, norm_mul, mul_one]
-            exact mul_le_of_le_one_right (norm_nonneg _)
-              ((norm_indicator_le_norm_self _ _).trans_eq norm_one)
-        rw [setIntegral_prod _ hf_int]
+          exact integrable_polarDensity hA)]
         exact setIntegral_congr_fun measurableSet_Ioi fun r _ => by
           dsimp only [f]
           rw [integral_const_mul]
   · exact ((measurable_gaussianPDF 0 1).comp measurable_fst).mul
       ((measurable_gaussianPDF 0 1).comp measurable_snd)
   · exact ae_of_all _ fun _ => ENNReal.mul_lt_top gaussianPDF_lt_top gaussianPDF_lt_top
+
+/-- Planar Gaussian event probabilities are ordered by almost-everywhere comparison of angular
+slice lengths. -/
+theorem measureReal_prod_gaussianReal_le_of_polarAngularLength_le
+    {A B : Set (ℝ × ℝ)} (hA : MeasurableSet A) (hB : MeasurableSet B)
+    (h : ∀ᵐ r ∂(volume.restrict (Ioi 0)), polarAngularLength A r ≤ polarAngularLength B r) :
+    ((gaussianReal 0 1).prod (gaussianReal 0 1)).real A ≤
+      ((gaussianReal 0 1).prod (gaussianReal 0 1)).real B := by
+  rw [measureReal_prod_gaussianReal_polar hA, measureReal_prod_gaussianReal_polar hB]
+  refine integral_mono_ae (integrableOn_planarGaussianRadialWeight_mul_polarAngularLength hA)
+    (integrableOn_planarGaussianRadialWeight_mul_polarAngularLength hB) ?_
+  filter_upwards [ae_restrict_mem measurableSet_Ioi, h] with r hr hab
+  have hr' : 0 ≤ r := le_of_lt hr
+  apply mul_le_mul_of_nonneg_left hab
+  unfold planarGaussianRadialWeight
+  positivity
 
 end ProbabilityTheory

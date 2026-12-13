@@ -17,12 +17,12 @@ import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Field.GeomSum
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Distributional Prefix-Free Set-Separator Codes
@@ -374,13 +374,8 @@ private theorem expected_length_encOf_le {S : ℕ} {A B : Finset (Fin S)} (hdisj
       _ = 2 + 2 * (k : ℝ) +
             2 * (∑ s ∈ Finset.range (L - k), ∑ θ, (cbPMF θ).toReal * fail (2 ^ (k + s)) θ) +
             (S + 1 : ℝ) * (∑ θ, (cbPMF θ).toReal * fail T θ) := by
-          simp only [mul_add, Finset.sum_add_distrib]
-          simp only [← Finset.sum_mul, sum_toReal cbPMF, one_mul,
-            mul_left_comm _ (2 : ℝ), mul_left_comm _ (S + 1 : ℝ), ← Finset.mul_sum]
-          congr 2
-          congr 1
-          simp_rw [Finset.mul_sum]
-          exact Finset.sum_comm
+          conv_rhs => arg 1; arg 1; rw [← mul_one (2 + 2 * (k : ℝ)), ← sum_toReal cbPMF]
+          sum_ring [mul_add]
   have htail_sum : ∑ s ∈ Finset.range (L - k), (∑ θ, (cbPMF θ).toReal * fail (2 ^ (k + s)) θ) ≤
       2 := by
     have hterm_le : ∀ s ∈ Finset.range (L - k),
@@ -456,9 +451,7 @@ theorem exists_prefixFree_separator_code (S : ℕ)
   have havg : ∑ θ, (cbPMF θ).toReal * score θ ≤ bound := by
     calc ∑ θ, (cbPMF θ).toReal * score θ
         = ∑ ab, (μ ab).toReal *
-            (∑ θ, (cbPMF θ).toReal * ((encOf θ ab).length : ℝ)) := by
-          simp only [score, Finset.mul_sum, mul_left_comm ((cbPMF _).toReal)]
-          exact Finset.sum_comm
+            (∑ θ, (cbPMF θ).toReal * ((encOf θ ab).length : ℝ)) := by sum_ring [score]
       _ ≤ ∑ ab, (μ ab).toReal * (2 * ((ab.1.card + ab.2.card : ℕ) : ℝ) + 7) := by
           refine Finset.sum_le_sum fun ab _ => ?_
           by_cases hab : ab ∈ μ.support

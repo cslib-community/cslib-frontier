@@ -63,12 +63,11 @@ theorem interp_forward : interp.Forward := by
   | _, _, .cap c => Gadgets.Wire.cap c
 
 /-- Every cell expansion preserves its open interface. -/
-@[expose] def expandOpenSim {a b : List Color} (g : Cell a b) :
-    OpenSim interp Prim.interp (gen g) (expand g) := by
-  cases g with
-  | source cs n => exact OpenSim.genOfVerts _ _ rfl
-  | cap c =>
-    exact (OpenSim.genOfVerts (I := interp) (I' := Prim.interp)
+@[expose] def expandOpenSim : {a b : List Color} → (g : Cell a b) →
+    OpenSim interp Prim.interp (gen g) (expand g)
+  | _, _, .source _ _ => OpenSim.genOfVerts _ _ rfl
+  | _, _, .cap c =>
+    (OpenSim.genOfVerts (I := interp) (I' := Prim.interp)
       (.cap c) (Gadgets.Wire.generator [c, c] [] c) rfl).trans (Gadgets.Wire.capOpenSim c)
 
 /-- Cell expansions are plane drawings. -/

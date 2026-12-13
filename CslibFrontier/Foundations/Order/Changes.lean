@@ -13,6 +13,8 @@ public import Mathlib.Data.List.Chain
 public import Mathlib.Order.Monotone.Basic
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Foundations.Data.Finset.CardCover
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Order.Interval.Finset.Nat
 import Mathlib.Data.List.Sort
 
@@ -133,19 +135,13 @@ theorem ChangesAtMost.pi [Preorder α] {ι : Type*} [Fintype ι] {β : ι → Ty
     ChangesAtMost (fun a i => f i a) (∑ i, T i) := by
   classical
   intro z hz S hS
-  have hsub : S ⊆ Finset.univ.biUnion fun i => S.filter fun k => f i (z k) ≠ f i (z (k + 1)) :=
-    fun k hk => by
-      obtain ⟨i, hi⟩ : ∃ i, f i (z k) ≠ f i (z (k + 1)) := by
-        by_contra! hno
-        exact hS k hk (funext hno)
-      exact Finset.mem_biUnion.mpr ⟨i, Finset.mem_univ i, Finset.mem_filter.mpr ⟨hk, hi⟩⟩
-  calc S.card
-      ≤ (Finset.univ.biUnion fun i => S.filter fun k => f i (z k) ≠ f i (z (k + 1))).card :=
-        Finset.card_le_card hsub
-    _ ≤ ∑ i : ι, (S.filter fun k => f i (z k) ≠ f i (z (k + 1))).card :=
-        Finset.card_biUnion_le
-    _ ≤ ∑ i : ι, T i :=
-        Finset.sum_le_sum fun i _ => hf i z hz _ fun _ hk => (Finset.mem_filter.mp hk).2
+  refine Finset.card_le_sum_of_forall_exists
+    (fun i => S.filter fun k => f i (z k) ≠ f i (z (k + 1))) (fun k hk => ?_)
+    fun i _ => hf i z hz _ fun _ hk => (Finset.mem_filter.mp hk).2
+  obtain ⟨i, hi⟩ : ∃ i, f i (z k) ≠ f i (z (k + 1)) := by
+    by_contra! hno
+    exact hS k hk (funext hno)
+  exact ⟨i, Finset.mem_univ i, Finset.mem_filter.mpr ⟨hk, hi⟩⟩
 
 /-- A tuple of functions indexed by a finite set changes at most the sum of the individual
 change bounds. -/
@@ -308,11 +304,9 @@ theorem ChangesAtMost.exists_sorted_group {ι κ : Type*} (P : Finset ι) (Q : F
       _ ≤ ∑ _q ∈ Q, T :=
           Finset.sum_le_sum fun q hq => card_nonconstant_groups_le (hΨ q hq) hz L G
       _ = T * Q.card := by rw [Finset.sum_const, Nat.nsmul_eq_mul, mul_comm]
-  obtain ⟨g, hg, hgood⟩ := Finset.exists_le_of_sum_le (s := Finset.range G)
-    (f := fun g => G * (Q.filter fun q => bad g q).card) (g := fun _ => T * Q.card)
-    ⟨0, Finset.mem_range.mpr hG⟩ (by
-      rw [← Finset.mul_sum, Finset.sum_const, Finset.card_range, Nat.nsmul_eq_mul]
-      exact Nat.mul_le_mul_left _ hsum)
+  obtain ⟨g, hg, hgood⟩ := Finset.exists_le_of_sum_le_card_mul (s := Finset.range G)
+    (f := fun g => G * (Q.filter fun q => bad g q).card) ⟨0, Finset.mem_range.mpr hG⟩
+    (by rw [← Finset.mul_sum, Finset.card_range]; exact Nat.mul_le_mul_left _ hsum)
   have hgG : g < G := Finset.mem_range.mp hg
   refine ⟨grp g, fun p hp => (hmem p).mp (List.mem_of_mem_drop (List.mem_of_mem_take
     (List.mem_toFinset.mp hp))), Q.filter fun q => bad g q, Finset.filter_subset _ _,

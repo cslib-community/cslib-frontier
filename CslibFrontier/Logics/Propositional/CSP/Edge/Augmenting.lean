@@ -75,9 +75,10 @@ theorem findPair_none {P : Occurrence F × Occurrence F → Prop} [DecidablePred
 
 instance (sem : Rel → List Bool → Bool) (f g : OccurrenceLabeling F Bool)
     (a : Occurrence F × Occurrence F) : Decidable (RepairMove sem f g a) :=
-  inferInstanceAs (Decidable (a.1.1 = a.2.1 ∧ a.1 ≠ a.2 ∧ g a.1 ≠ f a.1 ∧ g a.2 ≠ f a.2 ∧
-    ¬ Inconsistent f a.1.var ∧ Inconsistent g a.1.var ∧
-    ValidLabeling sem (flipOn {a.1, a.2} g)))
+  let (o, p) := a
+  inferInstanceAs (Decidable (o.1 = p.1 ∧ o ≠ p ∧ g o ≠ f o ∧ g p ≠ f p ∧
+    ¬ Inconsistent f o.var ∧ Inconsistent g o.var ∧
+    ValidLabeling sem (flipOn {o, p} g)))
 
 /-- Clocked first phase. The second output counts exchanges. No choice or partner operation
 occurs in this routine; an exhausted clock returns its current labeling. -/
@@ -157,9 +158,10 @@ theorem exists_start_ne (h : EdgeInstance F) {sem : Rel → List Bool → Bool}
 
 instance (sem : Rel → List Bool → Bool) (g current : OccurrenceLabeling F Bool)
     (v : V) (a : Occurrence F × Occurrence F) : Decidable (WalkMove sem g current v a) :=
-  inferInstanceAs (Decidable (a.1.var = v ∧ a.1.1 = a.2.1 ∧ a.1 ≠ a.2 ∧
-    current a.1 ≠ g a.1 ∧ current a.2 ≠ g a.2 ∧
-    ValidLabeling sem (flipOn {a.1, a.2} current)))
+  let (o, p) := a
+  inferInstanceAs (Decidable (o.var = v ∧ o.1 = p.1 ∧ o ≠ p ∧
+    current o ≠ g o ∧ current p ≠ g p ∧
+    ValidLabeling sem (flipOn {o, p} current)))
 
 /-- Clocked second phase. It extends the current trail by one local exchange and stops on the
 first original defect reached. The scan and recursion contain no noncomputable choice. -/

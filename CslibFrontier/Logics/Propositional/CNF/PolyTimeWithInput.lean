@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.CNF.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time relabelling by a renaming computed from the input
@@ -29,7 +29,7 @@ public section
 
 namespace Cslib.Logic.PL
 
-open Turing.MultiTapeTM ComputableInPolyTime
+open Turing.MultiTapeTM
 
 /-- Relabelling a formula that is computed from the input by a renaming computed from the input
 is polynomial-time. -/
@@ -38,12 +38,6 @@ theorem CNF.computableInPolyTime_relabelWithInput {α V W : Type} {encIn : α �
     (hφ : ComputableInPolyTime φ encIn (encCNFOver encV))
     (hf : ComputableInPolyTime (fun p : α × V => f p.1 p.2) (encProd encIn encV) encW) :
     ComputableInPolyTime (fun a => (φ a).relabel (f a)) encIn (encCNFOver encW) := by
-  unfold CNF.relabel Clause.relabel
-  refine mapWithInput (f := fun a c => c.map (Prod.map (f a) id)) hφ ?_
-  refine mapWithInput (f := fun (p : α × Clause V) (l : V × Bool) => Prod.map (f p.1) id l)
-    (ComputableInPolyTime.snd _ _) ?_
-  exact (hf.comp (((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)).prod
-    ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)))).prod
-    ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _))
+  polytime [CNF.relabel, Clause.relabel, Prod.map]
 
 end Cslib.Logic.PL

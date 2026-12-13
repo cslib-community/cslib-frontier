@@ -112,6 +112,48 @@ example (p : PMF α) (q : PMF β) (r : PMF γ) (f : α → β → γ → δ) :
       r.bind fun c => q.bind fun b => p.map fun a => f a b c := by
   pmf_swap
 
+-- Single-branch structure matchers (`fun ⟨a, b⟩ => ...`, including nested tuples) are reduced by
+-- structure eta along the spine so inner maps and binds still align.
+example (p : PMF α) (J : PMF (β × γ)) (proj : α → δ) (post : (β × γ) × δ → Bool) :
+    (p.bind fun a => J.map fun ⟨y, y'⟩ => post ((y, y'), proj a)) =
+      (J.bind fun ⟨y, y'⟩ => (p.map proj).map fun x => ((y, y'), x)).map post := by
+  pmf_swap
+
+-- Dead binds (`PMF.bind_const`) on either side are eliminated while closing the equation.
+example (p : PMF α) (q : PMF β) (r : PMF γ) (f : α → γ → δ) :
+    (p.bind fun a => q.bind fun _ => r.map fun c => f a c) =
+      r.bind fun c => p.map fun a => f a c := by
+  pmf_swap
+
+-- Deep dead-bind elimination and trailing `PMF.bind_pure`: a sample whose outcome disappears only
+-- after reassociating maps and projecting a pair is dropped cleanly.
+example (p : PMF α) (q : PMF β) :
+    ((p.bind fun a => q.map (a, ·)).map fun xy => (xy.2, xy.1)).map Prod.fst = q := by
+  pmf_swap
+
+-- Nested 3-tuple destructuring combined with dead-bind elimination and trailing `PMF.map`.
+example {ε : Type} (μ : PMF α) (px : α → PMF β) (py : α → PMF γ) (u : PMF δ)
+    (obs : α → γ → ε) :
+    (((μ.bind fun τ => (px τ).bind fun x => (py τ).map fun y => (τ, x, y)).map
+        fun ⟨τ, _, y⟩ => obs τ y).bind fun o => u.map fun v => (o, v)) =
+      (μ.bind fun τ => ((py τ).bind fun y => u.map fun v => (obs τ y, v)).map (τ, ·)).map
+        Prod.snd := by
+  pmf_swap
+
+-- A live sample whose value is genuinely used on one side is never dropped as a dead bind.
+/--
+error: pmf_swap: the two sides have no independent sample in common.
+Left side samples:
+  p
+Right side samples:
+  q
+A sample can move to the front only when its distribution does not depend on earlier samples.
+-/
+#guard_msgs in
+example (p : PMF α) (q : PMF β) (a₀ : α) (f : α → β → γ) :
+    (p.bind fun a => PMF.pure (f a)) = q.bind fun _ => PMF.pure (f a₀) := by
+  pmf_swap
+
 -- A terminal head reduction can close the equation without peeling another sample.
 example (x : α) (f : α → PMF β) : (PMF.pure x).bind f = f x := by
   pmf_swap
@@ -243,7 +285,7 @@ example (p : PMF α) (q : PMF β) (f : α → β → PMF γ) :
 
 -- The stateless oracle runner of `Crypto/Game/UntilBad.lean` commutes with independent samples.
 open Cslib.Probability Cslib.Crypto in
-example (o : List Bool → List Bool) (prog : WordOracleComp Unit α) (p : PMF β) (q : PMF γ)
+example (o : List Bool → List Bool) (prog : FunctionOracleComp Unit α) (p : PMF β) (q : PMF γ)
     (next : β → γ → α → Game) :
     (p.bind fun b => Game.runStatelessOracle o prog fun a => q.bind fun c => next b c a) =
       q.bind fun c => p.bind fun b => Game.runStatelessOracle o prog (next b c) := by
@@ -326,5 +368,114 @@ example (p : PMF α) (q : PMF β) (f : α → β → PMF Bool) :
     (p.bind fun a => q.bind fun b => f a b) true =
       (q.bind fun b => p.bind fun a => f a b) true := by
   pmf_hoist (occ := 2) q
+
+-- `pmf_hoist` also moves independent draws past single-branch structure matchers.
+example (J : PMF (α × β)) (q : PMF γ) (f : α → β → γ → Bool) :
+    (J.bind fun ⟨a, b⟩ => q.map fun c => f a b c) true =
+      (q.bind fun c => J.bind fun ⟨a, b⟩ => PMF.pure (f a b c)) true := by
+  pmf_hoist q
+
+-- Deep identity-bind (`PMF.bind_pure`) eliminates a nested dead sample and 4-tuple destructuring.
+example (P : PMF (α × β × γ)) (cond : α → PMF β) :
+    (P.bind fun ⟨c, a, b⟩ => (cond c).map fun a' => (c, a, b, a')).map
+      (fun ⟨c, a, b, _⟩ => (c, a, b)) = P := by
+  pmf_swap
+
+-- Duplicate-sampler dead-bind elimination drops an extra dead copy of a distribution still drawn
+-- elsewhere on the same side.
+example (p q r : PMF α) (f : α → α → β) :
+    let ν := p.bind fun x => q.bind fun y => r.map fun z => (x, y, z)
+    ν.map (fun (x, y, z) => (f x y, z)) =
+      (ν.map fun (x, y, _) => f x y).bind fun u => r.map (u, ·) := by
+  intro ν
+  pmf_swap
+
+-- Point-free identity binds `p.bind PMF.pure` and `p.bind pure` are eliminated directly.
+example (p : PMF α) : p.bind PMF.pure = p := by
+  pmf_swap
+
+example (p : PMF α) : (p.bind pure) = p := by
+  pmf_swap
+
+-- Disjoint 5-vs-4 chains do not exhaust `searchBudget` via symmetric dead-bind interleavings;
+-- they fail cleanly with `noCommonSample`.
+/--
+error: pmf_swap: the two sides have no independent sample in common.
+Left side samples:
+  p
+  p
+  p
+  p
+  p
+Right side samples:
+  q
+  q
+  q
+  q
+A sample can move to the front only when its distribution does not depend on earlier samples.
+-/
+#guard_msgs in
+example (p q : PMF α) (f : α → α → α → α → α → PMF β) (g : α → α → α → α → PMF β) :
+    (p.bind fun a => p.bind fun b => p.bind fun c => p.bind fun d => p.bind fun e =>
+      f a b c d e) =
+      q.bind fun w => q.bind fun x => q.bind fun y => q.bind fun z => g w x y z := by
+  pmf_swap
+
+/-! ## Universe polymorphism, `ProbComp.eval`, depth-0 hoist, and `let`/`match` spines -/
+
+section UniversePoly
+
+universe u v w
+
+-- Universe-polymorphic `pmf_swap` across distinct universes `u ≠ v ≠ w`.
+example {A : Type u} {B : Type v} {C : Type w}
+    (p : PMF A) (q : PMF B) (f : A → B → PMF C) :
+    (p.bind fun a => q.bind fun b => f a b) =
+      q.bind fun b => p.bind fun a => f a b := by
+  pmf_swap
+
+-- Universe-polymorphic `pmf_hoist` with `PMF.bind_map` across distinct universes `u ≠ v ≠ w`.
+example {A : Type u} {B : Type v} {C : Type w}
+    (p : PMF A) (q : PMF B) (g : B → C) (f : A → C → PMF Bool) :
+    (p.bind fun a => (q.map g).bind fun c => f a c) true =
+      (q.bind fun b => p.bind fun a => f a (g b)) true := by
+  pmf_hoist q
+
+end UniversePoly
+
+-- `ProbComp.eval` bind/map/pure normalization through direct `mkConst` builders.
+example (m₁ : Cslib.ProbComp α) (m₂ : Cslib.ProbComp β) (g : α → γ) (f : γ → β → δ) :
+    Cslib.ProbComp.eval (do
+      let y ← m₂
+      let x ← g <$> m₁
+      pure (f x y)) =
+      (Cslib.ProbComp.eval m₁).bind fun a =>
+        (Cslib.ProbComp.eval m₂).map fun y => f (g a) y := by
+  pmf_swap
+
+-- Depth-0 identity hoist (`s.head == q.head`) with `let` and single-branch `match` spine stripping.
+example (p : PMF α) (q : PMF (β × γ)) (f g : α → β → γ → PMF δ)
+    (h : ∀ a b c, f a b c = g a b c) :
+    (let r := p; r.bind fun a => q.bind fun ⟨b, c⟩ => f a b c) =
+      p.bind fun a => q.bind fun ⟨b, c⟩ => g a b c := by
+  pmf_swap with a bc
+  exact h a bc.1 bc.2
+
+-- Beta-exposed `no_index` metadata at depth 1 (`pmf_swap`, `pmf_hoist`) and depth 0
+-- (`pmf_swap with`).
+example (p : PMF ℕ) (q : PMF Bool) (f : ℕ → Bool → PMF ℕ) :
+    (p.bind fun a => (fun _ : Unit => no_index (q.bind fun b => f a b)) ()) =
+      q.bind fun b => p.bind fun a => f a b := by
+  pmf_swap
+
+example (q : PMF Bool) (f g : Bool → PMF ℕ) (h : ∀ b, f b = g b) :
+    ((fun _ : Unit => no_index (q.bind f)) ()) = q.bind g := by
+  pmf_swap with b
+  exact h b
+
+example (p : PMF ℕ) (q : PMF Bool) (f : ℕ → Bool → PMF Bool) :
+    (p.bind fun a => (fun _ : Unit => no_index (q.bind fun b => f a b)) ()) true =
+      (q.bind fun b => p.bind fun a => f a b) true := by
+  pmf_hoist q
 
 end CslibFrontierTests.PMFSwap

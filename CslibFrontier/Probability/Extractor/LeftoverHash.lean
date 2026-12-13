@@ -11,6 +11,8 @@ public import CslibFrontier.Probability.Extractor.Basic
 public import CslibFrontier.Probability.BitString.LinearHash
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Probability.MinEntropy.LeftoverHash
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 
 /-!
@@ -129,18 +131,12 @@ theorem IsUniversalHash.isStrongExtractor_of_entropy_div
     have hb := one_add_mul_self_le_rpow_one_add (s := 1) (by norm_num) hu
     norm_num only [mul_one, one_add_one_eq_two] at hb
     have h_exp : (k : ℝ) - (k : ℝ) / δ ≤ 1 - δ⁻¹ := by
-      have hkn : (1 : ℝ) ≤ k := by exact_mod_cast Nat.one_le_iff_ne_zero.mpr hk
       rw [div_eq_mul_inv]
-      nlinarith
-    calc
-      (2 : ℝ) ^ ((k : ℝ) - (k : ℝ) / δ) ≤ 2 ^ (1 - δ⁻¹) :=
-        Real.rpow_le_rpow_of_exponent_le (by norm_num) h_exp
-      _ = 2 / 2 ^ δ⁻¹ := by rw [Real.rpow_sub (by norm_num), Real.rpow_one]
-      _ ≤ 2 / (1 + δ⁻¹) := by gcongr
-      _ ≤ 2 * δ := by
-        apply (div_le_iff₀ (by positivity : 0 < 1 + δ⁻¹)).2
-        rw [mul_add, mul_one, mul_assoc, mul_inv_cancel₀ hδ.ne']
-        linarith
+      cast_nlinarith only [Nat.one_le_iff_ne_zero.mpr hk, hu]
+    have h1 : (1 : ℝ) ≤ δ * (1 + δ⁻¹) := by
+      rw [mul_add, mul_one, mul_inv_cancel₀ hδ.ne']
+      linarith
+    real_log [h_exp, hb, h1]
   refine (hhash.isStrongExtractor (by finiteness) ((k : ℝ) / δ)).mono le_rfl ?_
   have hcard : (Fintype.card (BitString k) : ℝ) = (2 : ℝ) ^ k := by simp
   rw [hcard, ENNReal.toReal_ofReal (by positivity)]

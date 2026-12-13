@@ -43,6 +43,8 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 
 ### Parallel, external-memory and distributed models
 
+- **Ordered byte streams** ([#11891](https://github.com/cslib-community/cslib-frontier/issues/11891)): Fair-loss delivery progress, framing across split and coalesced reads, and correspondence to deployed TCP.
+
 - **Parallel algorithms:** Work–span semantics for a parallel language or PRAM model whose computation DAGs feed the unit-time DAG scheduling bounds of `Algorithms/Lean/Scheduling/Brent.lean`, followed by prefix scan, sorting and graph primitives with both work and span bounds.
   State processor access, synchronization and scheduling overhead explicitly, including work stealing (Blumofe–Leiserson).
 - **Memory hierarchies:** External-memory and ideal-cache models with explicit capacity and block-size parameters, with scanning, B-tree operations, blocked matrix multiplication and cache-oblivious sorting as clients.

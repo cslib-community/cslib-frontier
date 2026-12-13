@@ -82,7 +82,8 @@ theorem isPolyTime_endpoint {graph : Input → Graph C} {halfEdge : Input → �
       input encUnary := by
   have hedge := isPolyTime_edgeAt hgraph hhalfEdge.fst' fallback
   unfold endpoint
-  exact hhalfEdge.snd'.ite (Edge.isPolyTime_dst hedge) (Edge.isPolyTime_src hedge)
+  exact hhalfEdge.snd'.ite (Edge.encoding_dst_polyTime enc hedge)
+    (Edge.encoding_src_polyTime enc hedge)
 
 /-- Cloud enumeration charges each endpoint lookup and the entire filtered output. -/
 @[fun_prop]

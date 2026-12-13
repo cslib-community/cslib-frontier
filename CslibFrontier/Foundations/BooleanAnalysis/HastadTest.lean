@@ -72,11 +72,9 @@ coefficients of the function, as `BitString.hastadAcceptance_parityOn` does for 
 soundness bound takes `hg : ∀ x, |g x| ≤ 1` and `h : ∀ i, stableInfluence (1 - ε) i g ≤ ε`, for
 `0 ≤ ε ≤ δ ≤ 1`. Proposition 7.46's bound `BitString.oddBlrAcceptance_le_of_fourierCoeff_le`
 takes any `M ≥ 0` above the odd coefficients. The checked clients in
-[CslibFrontierTests/BooleanAnalysisHastadTest.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisHastadTest.lean)
-compute dictators, constants, odd and even parities, (7.4) at a `[-1, 1]`-valued constant,
-soundness for a concrete constant and for a hypothetical `f`, and the NAND of two bits, which
-passes the Odd BLR test with probability `3/8` although its odd coefficients are `-1/2`, the
-counterexample to the bound with a negative maximum.
+[CslibFrontierTests/BooleanAnalysis.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysis.lean)
+check the NAND of two bits, which passes the Odd BLR test with probability `3/8` although its
+odd coefficients are `-1/2`, the counterexample to the bound with a negative maximum.
 
 ## Main definitions
 

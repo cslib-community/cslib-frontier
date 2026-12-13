@@ -53,7 +53,7 @@ Open `Cslib.Logic.PL.CSP`. `Logic.PL.CSP.IsDictatorVsNoNotables` is a structure:
 `Logic.PL.CSP.IsDictatorVsNoNotables.exists_error_satFraction` for Boolean functions, rather than
 unfolding it, and `Logic.PL.CSP.IsDictatorVsNoNotables.of_le` to lower `β`. The error `err` of
 `exists_error` is chosen before `n` (Remark 7.39). The checked clients in
-[CslibFrontierTests/BooleanAnalysisHastadTest.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisHastadTest.lean)
+[CslibFrontierTests/BooleanAnalysis.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysis.lean)
 show that the definition is not trivial: the empty test, of value `1` on every function, is not
 such a test, and neither is the Odd BLR test for any `α < 1`, since large odd parities pass it.
 

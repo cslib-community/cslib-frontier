@@ -22,7 +22,8 @@ finite-key Definition 2.1 of [Aggarwal2026] in two orthogonal directions:
    (`AccessStructure.threshold`), all-party sharing (`AccessStructure.all`), upward closures
    (`AccessStructure.ofSets`), preimages under share assignments (`AccessStructure.pullback`),
    lattice operations (`AccessStructure.inter`, `AccessStructure.union`), duals
-   (`AccessStructure.dual`), and minimal authorized sets (`AccessStructure.IsMinimalAuthorized`).
+   (`AccessStructure.dual`), minimal authorized sets (`AccessStructure.IsMinimalAuthorized`),
+   and relevant parties (`AccessStructure.IsRelevant`).
 2. **Source-class secret sharing (`SourceClass`, `AccessScheme`):** deterministic sharing and
    reconstruction maps paired with a class `SourceClass Key := Set (PMF Key)` of allowed key
    distributions, generalizing [Aggarwal2026], Definition 2.1 (stated there for threshold
@@ -39,6 +40,8 @@ Bridges to and from upstream `Cslib.Crypto.Protocols.SecretSharing.Scheme` are p
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.SecretSharing.AccessStructure`: monotone access structure on `Party`.
+* `Cslib.Crypto.Protocols.SecretSharing.AccessStructure.IsRelevant`: relevant (essential) party
+  predicate.
 * `Cslib.Crypto.Protocols.SecretSharing.AccessStructure.threshold`,
   `Cslib.Crypto.Protocols.SecretSharing.AccessStructure.all`,
   `Cslib.Crypto.Protocols.SecretSharing.AccessStructure.ofSets`,
@@ -108,6 +111,11 @@ theorem not_authorized_of_subset (A : AccessStructure Party) {s t : Finset Party
 party set is authorized. -/
 @[expose] def IsNontrivial (A : AccessStructure Party) [Fintype Party] : Prop :=
   ¬ A.authorized ∅ ∧ A.authorized Finset.univ
+
+/-- A participant `i` is *relevant* (essential) in `A` if adding `i` turns some unauthorized
+coalition `s` into an authorized coalition `insert i s`. -/
+@[expose] def IsRelevant [DecidableEq Party] (A : AccessStructure Party) (i : Party) : Prop :=
+  ∃ s : Finset Party, ¬ A.authorized s ∧ A.authorized (insert i s)
 
 /-- Every authorized coalition contains a minimally authorized sub-coalition. -/
 theorem exists_minimalAuthorized_subset (A : AccessStructure Party) {s : Finset Party}
@@ -302,6 +310,13 @@ theorem view_apply (scheme : AccessScheme Secret Key Party Share) (s : Finset Pa
 @[expose] noncomputable def viewDist (scheme : AccessScheme Secret Key Party Share)
     (P : PMF Key) (s : Finset Party) (secret : Secret) : PMF ((i : s) → Share i.val) :=
   AccessStructure.viewDistOf P scheme.share s secret
+
+/-- The view distribution of a coalition `s` is the share distribution restricted to `s`. -/
+theorem viewDist_eq_map_shareDist (scheme : AccessScheme Secret Key Party Share)
+    (P : PMF Key) (s : Finset Party) (secret : Secret) :
+    scheme.viewDist P s secret = (scheme.shareDist P secret).map s.restrict := by
+  rw [viewDist, AccessStructure.viewDistOf, shareDist, PMF.map_comp]
+  rfl
 
 /-- Authorized coalitions reconstruct the secret from their view. -/
 theorem reconstruct_view_eq_secret (scheme : AccessScheme Secret Key Party Share)

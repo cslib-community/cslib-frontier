@@ -8,9 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Randomized
+public import Cslib.Foundations.Data.Nat.PolynomialBound
+public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.ENat.IInf
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Unbounded-error communication
@@ -40,6 +44,7 @@ The sign-rank characterizes the unbounded-error complexity of Boolean functions;
 * `Cslib.Communication.PrivateCoin.SolvesUnbounded`: solving a relation with unbounded error.
 * `Cslib.Communication.PrivateCoin.uppComplexity`,
   `Cslib.Communication.PrivateCoin.uppComplexityFun`: unbounded-error communication complexity.
+* `Cslib.Communication.UPPCC`: the polylogarithmic unbounded-error communication complexity class.
 
 ## Main results
 
@@ -80,11 +85,9 @@ theorem errorProb_eq_card (P : PrivateCoin a b X Y Z) (R : X → Y → Z → Pro
     P.errorProb R x y =
       (#{r : BitString a × BitString b | ¬R x y (P.run (x, r.1) (y, r.2))} : ℝ) /
         (2 ^ a * 2 ^ b) := by
-  rw [errorProb, PMF.toOuterMeasure_apply_toReal]
-  simp only [PMF.uniformOfFintype_apply, Fintype.card_prod, BitString.card, Set.mem_ofPred_eq]
-  rw [← Finset.sum_boole, Finset.sum_div]
-  refine Finset.sum_congr rfl fun r _ => ?_
-  split_ifs <;> simp [ENNReal.toReal_inv]
+  simp only [errorProb, PMF.toOuterMeasure_apply_toReal, PMF.uniformOfFintype_apply_toReal,
+    Fintype.card_prod, BitString.card, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat,
+    Set.mem_ofPred_eq, ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
 
 /-- A private-coin protocol solves `R` on `A × B` with *unbounded error* when on every pair of
 inputs from `A × B` its output is related to them with probability more than `1 / 2`, that is, its
@@ -133,14 +136,10 @@ theorem SolvesUnbounded.exists_solves (h : P.SolvesUnbounded R A B) :
   have hN : (0 : ℝ) < 2 ^ a * 2 ^ b := by positivity
   rw [div_lt_iff₀ hN] at hlt
   -- `k < 2 ^ a * 2 ^ b / 2` forces `2 k + 1 ≤ 2 ^ a * 2 ^ b`.
-  have hk : 2 * k + 1 ≤ 2 ^ a * 2 ^ b := by
-    have : (2 * k : ℝ) < 2 ^ a * 2 ^ b := by linarith
-    have : 2 * k < 2 ^ a * 2 ^ b := by exact_mod_cast this
-    omega
-  have hk' : (2 * k + 1 : ℝ) ≤ 2 ^ a * 2 ^ b := by exact_mod_cast hk
+  have hk : 2 * k < 2 ^ a * 2 ^ b := by exact_mod_cast (by linarith : (2 * k : ℝ) < 2 ^ a * 2 ^ b)
   rw [div_le_iff₀ hN]
   field_simp
-  linarith
+  cast_linarith
 
 theorem uppComplexity_le_depth (h : P.SolvesUnbounded R A B) : uppComplexity R A B ≤ P.depth :=
   ENat.iInf₂_subtype_natCast_le h
@@ -161,7 +160,7 @@ infimum of the private-coin complexities with error `ε` over all `ε < 1 / 2`
 theorem uppComplexity_eq_iInf :
     uppComplexity R A B = ⨅ (ε : ℝ) (_ : ε < 1 / 2), ecomplexity ε R A B := by
   refine le_antisymm (le_iInf₂ fun ε hε =>
-    ENat.iInf₂_subtype_natCast_mono fun _ _ _ hP => hP.solvesUnbounded hε) ?_
+    le_ecomplexity_iff.mpr fun _ _ _ hP => uppComplexity_le_depth (hP.solvesUnbounded hε)) ?_
   refine le_uppComplexity_iff.mpr fun a b P hP => ?_
   obtain ⟨ε, hε, h⟩ := hP.exists_solves
   exact (iInf₂_le ε hε).trans (ecomplexity_le_depth h)
@@ -215,6 +214,12 @@ theorem uppComplexityFun_comap_le (f : X → Y → Z) (g : X' → X) (h : Y' →
   simpa using this
 
 end PrivateCoin
+
+/-- The communication complexity class `UPP^{cc}` of families of two-party Boolean functions
+computable with unbounded-error private-coin communication cost polylogarithmic in `n`. -/
+@[expose] def UPPCC : Set (∀ n, BitString n → BitString n → Bool) :=
+  {F | ∃ p : ℕ → ℕ, PolynomiallyBounded p ∧
+    ∀ n, PrivateCoin.uppComplexityFun (F n) ≤ (p (Nat.clog 2 n + 1) : ℕ∞)}
 
 end Cslib.Communication
 

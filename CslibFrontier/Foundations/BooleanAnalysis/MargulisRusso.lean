@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.BiasedFourier
 public import Mathlib.Analysis.Calculus.Deriv.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.Deriv.Comp
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 
@@ -78,13 +79,6 @@ naming a pivotal coordinate: `BitString.exists_update_ne_of_nonconstant` finds `
 `CslibFrontier.Foundations.BooleanAnalysis.Bernoulli`, which pairs every vector with its flip at
 `i`; `BitString.bernoulliWeight_pos` gives positive mask weights for `0 < p < 1`.
 
-Checked clients differentiate the product of two bits (slope `2p`), a dictator (slope `1`, also
-in the influence form) and the dictator read as a sign (slope `-2` in `p`, in the derivative form,
-and slope `1` in `μ`, in the book's form, where its coefficient on `{0}` is `σ`); they find a
-pivotal coordinate of the AND of two bits, show that its probability is strictly increasing with
-`Pr_{1/4} < Pr_{1/2}`, and check the helpers on small instances, in
-[`CslibFrontierTests/BooleanAnalysisMargulisRusso.lean`](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisMargulisRusso.lean).
-
 ## Main results
 
 * `Cslib.BitString.hasDerivAt_bernoulliAverage`: the Margulis–Russo Formula in its classical
@@ -129,13 +123,7 @@ theorem hasDerivAt_bernoulliAverage (h : (ι → Bool) → ℝ) (p : ℝ) :
   have hsum := HasDerivAt.fun_sum (u := univ) fun s _ =>
     (HasDerivAt.fun_finsetProd (u := univ) fun j _ => hw j s).mul_const (h s)
   refine hsum.congr_deriv ?_
-  -- the derivative, regrouped by coordinate
-  simp only [smul_eq_mul, sum_mul]
-  rw [sum_comm]
-  refine sum_congr rfl fun i _ => ?_
-  rw [sum_prod_erase_mul_ite_mul_eq_bernoulliAverage]
-  congr 1 with x
-  ring
+  sum_ring [smul_eq_mul, sum_prod_erase_mul_ite_mul_eq_bernoulliAverage, bernoulliAverage]
 
 /-- The derivative in `p` of the `p`-biased expectation of `h` is `-2 ∑ᵢ 𝔼_p[Dᵢ h]`. With
 `μ = 1 - 2p`, this is the step `d/dμ 𝔼[h^{(p)}] = ∑ᵢ 𝔼[D_{x_i} h^{(p)}]` of the proof of (8.8)

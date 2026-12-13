@@ -10,6 +10,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Pol
 import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.UnaryMachines
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Append
+import Mathlib.Data.List.Flatten
 
 /-!
 # Direct plain list primitives

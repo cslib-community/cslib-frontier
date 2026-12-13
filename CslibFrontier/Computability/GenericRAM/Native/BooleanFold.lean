@@ -11,10 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.GenericRAM.Native.IndexFold
 public import CslibFrontier.Foundations.Data.BitString.Binary
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListToBits
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 
 /-!
@@ -46,17 +44,12 @@ The actual machine has polynomial time and charged workspace in their complete p
 theorem decoder_polyTime :
     ComputableInPolyTime (fun p : ℕ × ℕ => lowBits p.1 p.2)
       (encProd encUnary encNat) encBits := by
-  have hw := ComputableInPolyTime.fst encUnary encNat
-  have hv := ComputableInPolyTime.snd encUnary encNat
-  have hl := ComputableInPolyTime.range.comp hw
-  have hf : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => p.1.2.testBit p.2)
+  have _ : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => p.1.2.testBit p.2)
       (encProd (encProd encUnary encNat) encUnary) encBool :=
-    ComputableInPolyTime.binary_testBit
-      (hv.comp (ComputableInPolyTime.fst (encProd encUnary encNat) encUnary))
-      (ComputableInPolyTime.snd (encProd encUnary encNat) encUnary)
-  have hm := ComputableInPolyTime.mapWithInput (f := fun p i => p.2.testBit i)
-    (encB := encBool) hl hf
-  simpa only [lowBits, Function.comp_def] using ComputableInPolyTime.listToBits.comp hm
+    ComputableInPolyTime.binary_testBit (by polytime) (by polytime)
+  exact ComputableInPolyTime.listToBits.comp (by polytime :
+    ComputableInPolyTime (fun p : ℕ × ℕ => (List.range p.1).map fun i => p.2.testBit i)
+      (encProd encUnary encNat) (encList encBool))
 
 /-- Bounds selected from the direct fixed decoder machine; the machine is uniform in both
 runtime width and index. This is not a separate finite machine for every width. -/
@@ -109,9 +102,16 @@ def clock : NativeCertificate (fun n : ℕ => 2 ^ n) encUnary encNat where
 
 variable {β : Type}
 
+/-- Retained runtime width of a streaming `BooleanFold` state `(index, (width, acc))`. -/
+abbrev width (s : ℕ × (ℕ × β)) : ℕ := s.2.1
+
+/-- Retained captured accumulator of a streaming `BooleanFold` state `(index, (width, acc))`. -/
+abbrev accumulator (s : ℕ × (ℕ × β)) : β := s.2.2
+
 /-- Decode the current index, retain the runtime dimension and invoke the full captured body. -/
 def visit (body : (ℕ × List Bool) × β → β) (p : ℕ × (ℕ × β)) : ℕ × β :=
-  (p.2.1, body ((p.2.1, lowBits p.2.1 p.1), p.2.2))
+  let (j, (n, acc)) := p
+  (n, body ((n, lowBits n j), acc))
 
 /-- A prefix of the streaming assignment traversal, retaining width and captured accumulator. -/
 def runPrefix (body : (ℕ × List Bool) × β → β) (n j : ℕ) (initial : β) : ℕ × (ℕ × β) :=
@@ -123,7 +123,7 @@ def run (body : (ℕ × List Bool) × β → β) (n : ℕ) (initial : β) : ℕ 
 
 /-- The dimension is preserved at every prefix, independent of the body. -/
 @[simp] theorem prefix_width (body : (ℕ × List Bool) × β → β) (n j : ℕ) (initial : β) :
-    (runPrefix body n j initial).2.1 = n := by
+    width (runPrefix body n j initial) = n := by
   induction j with
   | zero => rfl
   | succ j ih =>
@@ -133,16 +133,16 @@ def run (body : (ℕ × List Bool) × β → β) (n : ℕ) (initial : β) : ℕ 
 
 /-- Every prefix visits the decoded words in increasing index order. -/
 theorem prefix_accumulator (body : (ℕ × List Bool) × β → β) (n j : ℕ) (initial : β) :
-    (runPrefix body n j initial).2.2 =
+    accumulator (runPrefix body n j initial) =
       (List.range j).foldl (fun acc i => body ((n, lowBits n i), acc)) initial := by
   induction j with
   | zero => rfl
   | succ j ih =>
     change (IndexFold.run (visit body) (j + 1) (n, initial)).2.2 = _
     rw [IndexFold.run_succ]
-    change body (((runPrefix body n j initial).2.1,
-      lowBits (runPrefix body n j initial).2.1 (runPrefix body n j initial).1),
-      (runPrefix body n j initial).2.2) = _
+    change body ((width (runPrefix body n j initial),
+      lowBits (width (runPrefix body n j initial)) (runPrefix body n j initial).1),
+      accumulator (runPrefix body n j initial)) = _
     rw [prefix_width, show (runPrefix body n j initial).1 = j from IndexFold.run_index _ _ _, ih]
     simp [List.range_succ, List.foldl_append]
 
@@ -150,7 +150,7 @@ theorem prefix_accumulator (body : (ℕ × List Bool) × β → β) (n j : ℕ) 
 word of length `n` exactly once in that enumeration's order. The right side is
 specification-only. -/
 theorem run_accumulator (body : (ℕ × List Bool) × β → β) (n : ℕ) (initial : β) :
-    (run body n initial).2.2 =
+    accumulator (run body n initial) =
       (enumList n).foldl (fun acc word => body ((n, word), acc)) initial := by
   rw [run, prefix_accumulator]
   have h := List.foldl_map (f := lowBits n) (g := fun acc word => body ((n, word), acc))
@@ -174,13 +174,11 @@ variable {encB : β ↪ List Bool}
 /-- The full live state contains the binary index, retained unary width and accumulator.
 No word list or exponential history contributes to this prefix bound. -/
 theorem length_prefix_le (body : (ℕ × List Bool) × β → β) (n j B : ℕ) (initial : β)
-    (hj : j ≤ 2 ^ n) (hB : (encB (runPrefix body n j initial).2.2).length ≤ B) :
+    (hj : j ≤ 2 ^ n) (hB : (encB (accumulator (runPrefix body n j initial))).length ≤ B) :
     (encStreamState encB (runPrefix body n j initial)).length ≤ 4 * n + 4 + B := by
-  simp only [length_encProd, prefix_width, encUnary_apply, List.length_replicate]
   have hi : (runPrefix body n j initial).1 = j := IndexFold.run_index _ _ _
-  rw [hi]
   have hn := length_encNat_le_of_le_two_pow hj
-  omega
+  enc_len [prefix_width, accumulator, hi] at hB ⊢
 
 /-- The decoded word itself always has the declared runtime dimension, even on arbitrary
 indices. This bounds temporary callback input as well as the persistent state. -/
@@ -194,10 +192,8 @@ theorem prepare_polyTime :
     ComputableInPolyTime (fun p : ℕ × (ℕ × β) =>
       ((p.2.1, lowBits p.2.1 p.1), p.2.2))
       (encStreamState encB) (encCallbackInput encB) := by
-  have hs := ComputableInPolyTime.snd encNat (encProd encUnary encB)
-  have hn := hs.fst'
-  have hi := ComputableInPolyTime.fst encNat (encProd encUnary encB)
-  exact (hn.prod (decoder_polyTime.comp (hn.prod hi))).prod hs.snd'
+  have _ := decoder_polyTime
+  polytime [encStreamState, encCallbackInput]
 
 /-- Construct the actual native captured callback, retaining width outside the user body.
 Only the supplied body's certificate is assumed; decoder/preparation efficiency is proved here. -/
@@ -250,7 +246,7 @@ theorem certificate_bounds {α : Type} {encIn : α ↪ List Bool}
     (hcn : cn.IsPolynomial) (hci : ci.IsPolynomial) (hcb : cb.IsPolynomial)
     {B : α → ℕ} (hB : PolyBounded (fun a => (encIn a).length) B)
     (hstate : ∀ a j, j ≤ 2 ^ dimension a →
-      (encB (runPrefix body (dimension a) j (initial a)).2.2).length ≤ B a) :
+      (encB (accumulator (runPrefix body (dimension a) j (initial a)))).length ≤ B a) :
     PolyBounded (fun a => (encIn a).length) (certificate cn ci cb).space ∧
       ∃ T : α → ℕ, PolyBounded (fun a => (encIn a).length) T ∧
         ∀ a, (certificate cn ci cb).time a ≤ (2 ^ dimension a + 1) * T a := by
@@ -304,11 +300,9 @@ theorem certificate_bounds {α : Type} {encIn : α ↪ List Bool}
   · refine (((((((PolyBounded.const 2).mul hcn.2).add hdim).add .self).add hci.2).add
       (NativeCertificate.polyBounded_pow_of_polyBounded hS cs ds)).add
         (hS.add (hdim.add (.const 1)))).mono fun a => ?_
-    rw [hspace a]
-    simp only [encUnary_apply, List.length_replicate, length_encNat_two_pow]
     have := hmaxRS a
     have := hmaxS a
-    omega
+    enc_len [hspace a, length_encNat_two_pow]
   · exact ((((((PolyBounded.const 2).mul hcn.1).add hdim).add .self).add hci.1).add
       (((NativeCertificate.polyBounded_pow_of_polyBounded hS ct dt).add hS).add
         (((hdim.add (.const 1)).add (.const 1)).pow 2)))
@@ -322,7 +316,6 @@ theorem certificate_bounds {α : Type} {encIn : α ↪ List Bool}
       exact Nat.add_le_add (Nat.add_le_add (hmaxRT a) (hmaxS a)) le_rfl
     refine le_trans (le_of_eq ?_) (add_mul_le_mul_add (N := 2 ^ dimension a)
       (X := 2 * cn.time a + dimension a + (encIn a).length + ci.time a) hY)
-    rw [htime a, encUnary_apply, List.length_replicate]
-    omega
+    enc_len [htime a]
 
 end Cslib.GenericRAM.BooleanFold

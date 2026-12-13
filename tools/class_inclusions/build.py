@@ -490,12 +490,15 @@ def load_exact_links(index: dict) -> dict[str, str]:
 def library_facts(grid: dict[str, str], theorems: dict[str, tuple[str, str]]):
     """`(A, relation, B, declaration)` for every library theorem between classes of `grid`."""
     label = {token: name for name, token in grid.items()}
-    pattern = re.compile(r"(.+?)_(%s)_(.+)$" % "|".join(RELATIONS))
+    sep_re = re.compile(r"_(%s)_" % "|".join(re.escape(rel) for rel in RELATIONS))
     facts = []
     for name in sorted(theorems):
-        match = pattern.fullmatch(name)
-        if match and match[1] in label and match[3] in label:
-            facts.append((label[match[1]], match[2], label[match[3]], name))
+        match = sep_re.search(name, 1)
+        if not match:
+            continue
+        lhs, rel, rhs = name[:match.start()], match.group(1), name[match.end():]
+        if rhs and lhs in label and rhs in label:
+            facts.append((label[lhs], rel, label[rhs], name))
     for entry in EXTRA:
         a, relation, b, applied = entry[:4]
         optional = len(entry) > 4 and bool(entry[4])

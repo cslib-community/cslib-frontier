@@ -30,42 +30,36 @@ variable {Rel V : Type} [DecidableEq V]
 
 /-- Move the first distinct boundary marker to the end by a positive cyclic shift. -/
 noncomputable def Witness.rotateCons {F : CSP Rel V} {p : V} {ports : List V}
-    (w : Witness F (p :: ports)) (hn : (p :: ports).Nodup) : Witness F (ports ++ [p]) := by
+    (w : Witness F (p :: ports)) (hn : (p :: ports).Nodup) : Witness F (ports ++ [p]) :=
   let v : Fin (ports.length + 1) → V := Fin.cons p ports.get
   have hword : List.ofFn v = p :: ports := by rw [List.ofFn_cons, List.ofFn_get]
-  let wfn : Witness F (List.ofFn v) := ⟨w.certificate, by rw [hword]; exact w.accepted⟩
-  let h := wfn.rotateOfFn (by rw [hword]; exact hn)
+  let wfn : Witness F (List.ofFn v) := ⟨w.certificate, hword.symm ▸ w.accepted⟩
+  let h := wfn.rotateOfFn (hword.symm ▸ hn)
   have hout : List.ofFn (v ∘ finRotate (ports.length + 1)) = ports ++ [p] := by
     rw [List.ofFn_cons_finRotate, List.ofFn_get]
-  refine ⟨h.certificate, ?_⟩
-  rw [← hout]
-  exact h.accepted
+  ⟨h.certificate, hout ▸ h.accepted⟩
 
 /-- Moving the first boundary marker to the end uses exactly the shared raw cyclic table.
 The original constructor and its distinctness premise are unchanged. -/
 theorem Witness.rotateCons_certificate {F : CSP Rel V} {p : V} {ports : List V}
     (w : Witness F (p :: ports)) (hn : (p :: ports).Nodup) :
     (w.rotateCons hn).certificate =
-      rotateBoundaryCertificate F.occurrences.length (ports.length + 1) w.certificate := by
-  unfold Witness.rotateCons
-  rw [Witness.rotateOfFn_certificate]
+      rotateBoundaryCertificate F.occurrences.length (ports.length + 1) w.certificate :=
+  Witness.rotateOfFn_certificate _ _
 
 /-- Move the final distinct boundary marker to the front by the inverse cyclic shift. -/
 noncomputable def Witness.unrotateSnoc {F : CSP Rel V} {p : V} {ports : List V}
-    (w : Witness F (ports ++ [p])) (hn : (ports ++ [p]).Nodup) : Witness F (p :: ports) := by
+    (w : Witness F (ports ++ [p])) (hn : (ports ++ [p]).Nodup) : Witness F (p :: ports) :=
   let v : Fin (ports.length + 1) → V := Fin.cons p ports.get
   let s := v ∘ finRotate (ports.length + 1)
   have hword : List.ofFn s = ports ++ [p] := by rw [List.ofFn_cons_finRotate, List.ofFn_get]
-  let wfn : Witness F (List.ofFn s) := ⟨w.certificate, by rw [hword]; exact w.accepted⟩
-  let h := wfn.unrotateOfFn (by rw [hword]; exact hn)
-  have hc : s ∘ (finRotate (ports.length + 1)).symm = v := by
-    funext j
-    exact congrArg v ((finRotate (ports.length + 1)).apply_symm_apply j)
+  let wfn : Witness F (List.ofFn s) := ⟨w.certificate, hword.symm ▸ w.accepted⟩
+  let h := wfn.unrotateOfFn (hword.symm ▸ hn)
   have hout : List.ofFn (s ∘ (finRotate (ports.length + 1)).symm) = p :: ports := by
+    have hc : s ∘ (finRotate (ports.length + 1)).symm = v :=
+      funext fun j => congrArg v ((finRotate (ports.length + 1)).apply_symm_apply j)
     rw [hc, List.ofFn_cons, List.ofFn_get]
-  refine ⟨h.certificate, ?_⟩
-  rw [← hout]
-  exact h.accepted
+  ⟨h.certificate, hout ▸ h.accepted⟩
 
 /-- The existing last-to-first constructor emits the complete raw RIGHT table, including
 exact short-boundary identity. Only its original boundary-distinctness premise is used. -/
@@ -73,37 +67,27 @@ theorem Witness.unrotateSnoc_certificate {F : CSP Rel V} {p : V} {ports : List V
     (w : Witness F (ports ++ [p])) (hn : (ports ++ [p]).Nodup) :
     (w.unrotateSnoc hn).certificate =
       rotateBoundaryCertificateRight F.occurrences.length (ports.length + 1)
-        w.certificate := by
-  unfold Witness.unrotateSnoc
-  rw [Witness.unrotateOfFn_certificate]
+        w.certificate :=
+  Witness.unrotateOfFn_certificate _ _
 
 /-- Delete any selected distinct boundary position, retaining the precise original order
 of every survivor. The original body, including closed/nullary components, is unchanged.
 The recursion is on the actual valid position; this is static template preprocessing. -/
 noncomputable def Witness.forgetAt (k : ℕ) {F : CSP Rel V} {ports : List V}
     (w : Witness F ports) (hn : ports.Nodup) (hk : k < ports.length) :
-    Witness F (ports.eraseIdx k) := by
-  induction k generalizing ports with
-  | zero =>
-    cases ports with
-    | nil => exact (Nat.not_lt_zero _ hk).elim
-    | cons p ports => exact w.forgetHead hn.of_cons
-  | succ k ih =>
-    cases ports with
-    | nil => exact (Nat.not_lt_zero _ hk).elim
-    | cons p ports =>
-      have hk' : k < ports.length := by simpa only [List.length_cons, Nat.succ_lt_succ_iff] using hk
-      have hnr : (ports ++ [p]).Nodup :=
-        hn.perm (List.perm_append_comm (l₁ := [p]) (l₂ := ports))
-      let wr := w.rotateCons hn
-      let h := ih wr hnr (by simp only [List.length_append, List.length_singleton]; omega)
-      have hword : (ports ++ [p]).eraseIdx k = ports.eraseIdx k ++ [p] :=
-        List.eraseIdx_append_of_lt_length hk' [p]
-      let h' : Witness F (ports.eraseIdx k ++ [p]) :=
-        ⟨h.certificate, by rw [← hword]; exact h.accepted⟩
-      have hn' : (ports.eraseIdx k ++ [p]).Nodup := by
-        rw [← hword]
-        exact hnr.eraseIdx k
-      exact h'.unrotateSnoc hn'
+    Witness F (ports.eraseIdx k) :=
+  match k, ports, w, hn, hk with
+  | _, [], _, _, hk => (Nat.not_lt_zero _ hk).elim
+  | 0, _ :: _, w, hn, _ => w.forgetHead hn.of_cons
+  | k + 1, p :: ports, w, hn, hk =>
+    have hk' : k < ports.length := Nat.lt_of_succ_lt_succ hk
+    have hnr : (ports ++ [p]).Nodup :=
+      hn.perm (List.perm_append_comm (l₁ := [p]) (l₂ := ports))
+    let h := (w.rotateCons hn).forgetAt k hnr
+      (by simp only [List.length_append, List.length_singleton]; omega)
+    have hword : (ports ++ [p]).eraseIdx k = ports.eraseIdx k ++ [p] :=
+      List.eraseIdx_append_of_lt_length hk' [p]
+    let h' : Witness F (ports.eraseIdx k ++ [p]) := ⟨h.certificate, hword ▸ h.accepted⟩
+    h'.unrotateSnoc (hword ▸ hnr.eraseIdx k)
 
 end Cslib.Complexity.CSP.OrderedBoundary

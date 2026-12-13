@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Cubic
 public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Foundations.Data.Nat.Card
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LRATTauto
 
 /-!
@@ -699,7 +700,6 @@ private theorem U2CompressState.exists_merge {n k d₀ : ℕ} {c : Circuit σ (n
   let rest := (st.dirty.erase B).erase B'
   have hrest_sub : rest ⊆ (st.cmp.blocks.erase B).erase B' :=
     Finset.erase_subset_erase _ (Finset.erase_subset_erase _ st.dirty_sub)
-  have hle_rest : rest ⊆ st.dirty := (Finset.erase_subset _ _).trans (Finset.erase_subset _ _)
   have hstep (dirty' : Finset (List (Vertex c))) (hsub : dirty' ⊆ insert (B ++ B') rest)
       (hrest : rest ⊆ dirty') (hcard_d : dirty'.card + 1 ≤ st.dirty.card + E_join.ncard)
       (hnew : B ++ B' ∉ dirty' →
@@ -717,18 +717,12 @@ private theorem U2CompressState.exists_merge {n k d₀ : ℕ} {c : Circuit σ (n
   by_cases hmark : (B ∈ st.dirty ∨ B' ∈ st.dirty) ∨ 2 ≤ E_join.ncard
   · refine hstep (insert (B ++ B') rest) Subset.rfl (Finset.subset_insert _ _) ?_
       (fun h => (h (Finset.mem_insert_self _ _)).elim)
-    have hle_ins : (insert (B ++ B') rest).card ≤ rest.card + 1 := Finset.card_insert_le _ _
-    rcases hmark with hdirty | hm2
-    · have hlt : rest.card < st.dirty.card := Finset.card_lt_card <|
-        Finset.ssubset_iff_subset_ne.mpr ⟨hle_rest, fun h => by
-          rcases hdirty with h' | h' <;> rw [← h] at h' <;> simp [rest] at h'⟩
-      omega
-    · have := Finset.card_le_card hle_rest; omega
+    rcases hmark with (hdirty | hdirty) | hm2 <;> finset_card [st.dirty, {B}, {B'}, {B ++ B'}]
   · push Not at hmark
     obtain ⟨⟨hBn, hB'n⟩, hm_lt⟩ := hmark
     have hm1 : E_join.ncard = 1 := by omega
-    have := Finset.card_le_card hle_rest
-    refine hstep rest (Finset.subset_insert _ _) Subset.rfl (by omega) fun _ => ?_
+    refine hstep rest (Finset.subset_insert _ _) Subset.rfl
+      (by finset_card [st.dirty, {B}, {B'}]) fun _ => ?_
     rw [show {v : Vertex c | v ∈ B ++ B'} = {v | v ∈ B} ∪ {v | v ∈ B'} from
       Set.ext fun _ => List.mem_append]
     rcases st.clean B hB hBn with hwB | hbB <;> rcases st.clean B' hB' hB'n with hwB' | hbB'
