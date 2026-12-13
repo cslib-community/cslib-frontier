@@ -426,18 +426,22 @@ private theorem embedState_combinedQAdv {n W S a : ℕ}
             simp only [hlen_xb, qAdvOff, witLen] at hwit ⊢; omega)]
   · rw [readBit_of_le _ (not_lt.mp hp), readBit_of_le _ (not_lt.mp hp)]
 
-private theorem measureProb_eval_eq_of_eq {m₁ m₂ : ℕ} (hm : m₁ = m₂)
-    {gs₁ gs₂ : List GateCode} (hg : gs₁ = gs₂) {k₁ k₂ : ℕ} (hk : k₁ = k₂)
-    (e₁ : Fin k₁ ↪ Fin m₁) (e₂ : Fin k₂ ↪ Fin m₂)
-    (he : ∀ (i : Fin k₁) (hi : i.val < k₂), (e₁ i).val = (e₂ ⟨i.val, hi⟩).val)
-    (x : List Bool) (ψ₁ : Qubits k₁) (ψ₂ : Qubits k₂) (hψ : HEq ψ₁ ψ₂) :
-    measureProb (Circuit.eval (Circuit.ofCodes m₁ gs₁) (embedState e₁ (inputState m₁ x) ψ₁))
-        (accepting m₁) =
-      measureProb (Circuit.eval (Circuit.ofCodes m₂ gs₂) (embedState e₂ (inputState m₂ x) ψ₂))
-        (accepting m₂) := by
-  subst hm hg hk
-  have he_eq : e₁ = e₂ := DFunLike.ext e₁ e₂ fun i => Fin.ext (he i i.isLt)
-  rw [he_eq, eq_of_heq hψ]
+private theorem eval_setupCodes_qAdv {n W S a : ℕ} (hna : n + a ≤ W)
+    {x : List Bool} (hx : x.length = n) (gs : List GateCode) (φ : Qubits a)
+    (hqAdv : qAdvOff n W S + a ≤ qWidth n W S a := by
+      simp only [qWidth, qSc0, qHAncOff, qRegOff]; omega) :
+    let N := qWidth n W S a
+    let X0 := inputState N (x ++ Universal.encodeCircuit W S gs)
+    Circuit.eval (Circuit.ofCodes N (setupCodes n W S a))
+        (embedState (blockEmb (qAdvOff n W S) hqAdv) X0 φ) =
+      embedState (blockEmb (qRegOff n W S a) (qLayout n W S a).reg_end) X0
+        (embedState (blockEmb n hna) (inputState W x) φ) := by
+  intro N X0
+  rw [embedState_eq_sum, embedState_eq_sum, map_sum]
+  refine Finset.sum_congr rfl fun z _ => ?_
+  rw [map_smul, embedState_ket, Circuit.eval_ofCodes_ket (isClassical_setupCodes hna),
+    classicalRun_setupCodes_glue hna hx (Universal.length_encodeCircuit _ _ _).le z,
+    embedState_ket, embedState_ket]
 
 /-- Exact simulation of any non-uniform `W n`-qubit circuit `gs` on quantum advice `φ` by
 `universalQuantumVerifier`. -/
@@ -453,8 +457,6 @@ theorem acceptProb_universalQuantumVerifier (W S a : ℕ → ℕ)
       measureProb (Circuit.eval (Circuit.ofCodes (W x.length) gs)
         (embedState (blockEmb x.length (hna x.length)) (inputState (W x.length) x) φ))
         (accepting (W x.length)) := by
-  let N := qWidth x.length (W x.length) (S x.length) (a x.length)
-  let X0 := inputState N (x ++ Universal.encodeCircuit (W x.length) (S x.length) gs)
   have hlen_xb :
       (x ++ Universal.encodeCircuit (W x.length) (S x.length) gs).length =
         qAdvOff x.length (W x.length) (S x.length) := by
@@ -462,22 +464,8 @@ theorem acceptProb_universalQuantumVerifier (W S a : ℕ → ℕ)
   have hemb_eq := embedState_combinedQAdv
     ((universalQuantumVerifier W S a hW_pt hS_pt ha_pt hna hW_pos).add_witnessLength_le x.length)
     rfl gs φ
-  have hsetup :
-      Circuit.eval
-          (Circuit.ofCodes N (setupCodes x.length (W x.length) (S x.length) (a x.length)))
-          (embedState (blockEmb (qAdvOff x.length (W x.length) (S x.length)) _) X0 φ) =
-        embedState
-          (blockEmb (qRegOff x.length (W x.length) (S x.length) (a x.length))
-            (qLayout x.length (W x.length) (S x.length) (a x.length)).reg_end)
-          X0
-          (embedState (blockEmb x.length (hna x.length)) (inputState (W x.length) x) φ) := by
-    rw [embedState_eq_sum, embedState_eq_sum, map_sum]
-    refine Finset.sum_congr rfl fun z _ => ?_
-    rw [map_smul, embedState_ket, Circuit.eval_ofCodes_ket (isClassical_setupCodes (hna x.length)),
-      classicalRun_setupCodes_glue (hna x.length) rfl (Universal.length_encodeCircuit _ _ _).le z,
-      embedState_ket, embedState_ket]
-  dsimp only at hemb_eq
-  dsimp only [N, X0] at hsetup
+  have hsetup := eval_setupCodes_qAdv (hna x.length) rfl gs φ
+  dsimp only at hemb_eq hsetup
   have hLHS :
       (universalQuantumVerifier W S a hW_pt hS_pt ha_pt hna hW_pos).acceptProb x
           (combinedQAdv (W x.length) (S x.length) (a x.length) gs φ) =
@@ -493,7 +481,14 @@ theorem acceptProb_universalQuantumVerifier (W S a : ℕ → ℕ)
               (combinedQAdv (W x.length) (S x.length) (a x.length) gs φ)))
           (accepting (qWidth x.length (W x.length) (S x.length) (a x.length))) := by
     rw [UniformVerifierFamily.acceptProb]
-    exact measureProb_eval_eq_of_eq rfl rfl rfl _ _ (fun _ _ => rfl) x _ _ HEq.rfl
+    exact UniversalSim.measureProb_eval_eq_of_eq
+      (rfl : (universalQuantumVerifier W S a hW_pt hS_pt ha_pt hna hW_pos).width x.length =
+        qWidth x.length (W x.length) (S x.length) (a x.length))
+      (rfl : (universalQuantumVerifier W S a hW_pt hS_pt ha_pt hna hW_pos).gates x.length =
+        qSimCodes x.length (W x.length) (S x.length) (a x.length))
+      (rfl : (universalQuantumVerifier W S a hW_pt hS_pt ha_pt hna hW_pos).witnessLength x.length =
+        witLen (W x.length) (S x.length) (a x.length))
+      _ _ (fun _ _ => rfl) x _ _ HEq.rfl
   rw [hLHS, hemb_eq, qSimCodes, List.append_assoc, Circuit.ofCodes_append, Circuit.eval_append,
     hsetup]
   refine UniversalSim.measureProb_codes_embedState_swap_encodeCircuit (hW_pos x.length)
@@ -502,7 +497,7 @@ theorem acceptProb_universalQuantumVerifier (W S a : ℕ → ℕ)
       (x ++ Universal.encodeCircuit (W x.length) (S x.length) gs))
     (fun i hi => ?_) (fun j hj => ?_) (fun k hk => ?_) _
   · rw [readBit_inputState (hlen_xb.le.trans (by
-        simp [N, qWidth, qSc0, qHAncOff, qRegOff]; omega)),
+        simp [qWidth, qSc0, qHAncOff, qRegOff]; omega)),
       List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
       List.getElem?_append_right (by omega)]
     simp only [Nat.add_sub_cancel_left]

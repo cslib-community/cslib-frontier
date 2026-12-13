@@ -881,6 +881,22 @@ theorem measureProb_codes_embedState_swap_encodeCircuit {N witOff regOff hAncOff
   rw [measureProb_codes_embedState_swap hW hreg0 L (Universal.validCircuit_encodeCircuit hgs)
     X0 hXwit hXhAnc hXsc ψ, Universal.decodeCircuit_encodeCircuit hlen hgs]
 
+/-- Congruence lemma for `measureProb (Circuit.eval (Circuit.ofCodes m gs) ...)` under
+definitional equalities of register width, gate list, witness length, witness embedding, and
+witness state, avoiding `Qubits` / `PiLp` typeclass unfolding during rewriting. -/
+theorem measureProb_eval_eq_of_eq {m₁ m₂ : ℕ} (hm : m₁ = m₂)
+    {gs₁ gs₂ : List GateCode} (hg : gs₁ = gs₂) {k₁ k₂ : ℕ} (hk : k₁ = k₂)
+    (e₁ : Fin k₁ ↪ Fin m₁) (e₂ : Fin k₂ ↪ Fin m₂)
+    (he : ∀ (i : Fin k₁) (hi : i.val < k₂), (e₁ i).val = (e₂ ⟨i.val, hi⟩).val)
+    (x : List Bool) (ψ₁ : Qubits k₁) (ψ₂ : Qubits k₂) (hψ : HEq ψ₁ ψ₂) :
+    measureProb (Circuit.eval (Circuit.ofCodes m₁ gs₁) (embedState e₁ (inputState m₁ x) ψ₁))
+        (accepting m₁) =
+      measureProb (Circuit.eval (Circuit.ofCodes m₂ gs₂) (embedState e₂ (inputState m₂ x) ψ₂))
+        (accepting m₂) := by
+  subst hm hg hk
+  have he_eq : e₁ = e₂ := DFunLike.ext e₁ e₂ fun i => Fin.ext (he i i.isLt)
+  rw [he_eq, eq_of_heq hψ]
+
 end UniversalSim
 
 /-! ### 5. Uniform universal verifier families -/
@@ -896,19 +912,6 @@ open UniversalSim
   computableInPolyTime_witnessLength := V.computableInPolyTime_witnessLength
   add_witnessLength_le := V.add_witnessLength_le
 
-private theorem measureProb_eval_eq_of_eq {m₁ m₂ : ℕ} (hm : m₁ = m₂)
-    {gs₁ gs₂ : List GateCode} (hg : gs₁ = gs₂) {k₁ k₂ : ℕ} (hk : k₁ = k₂)
-    (e₁ : Fin k₁ ↪ Fin m₁) (e₂ : Fin k₂ ↪ Fin m₂)
-    (he : ∀ (i : Fin k₁) (hi : i.val < k₂), (e₁ i).val = (e₂ ⟨i.val, hi⟩).val)
-    (x : List Bool) (ψ₁ : Qubits k₁) (ψ₂ : Qubits k₂) (hψ : HEq ψ₁ ψ₂) :
-    measureProb (Circuit.eval (Circuit.ofCodes m₁ gs₁) (embedState e₁ (inputState m₁ x) ψ₁))
-        (accepting m₁) =
-      measureProb (Circuit.eval (Circuit.ofCodes m₂ gs₂) (embedState e₂ (inputState m₂ x) ψ₂))
-        (accepting m₂) := by
-  subst hm hg hk
-  have he_eq : e₁ = e₂ := DFunLike.ext e₁ e₂ fun i => Fin.ext (he i i.isLt)
-  rw [he_eq, eq_of_heq hψ]
-
 private theorem measureProb_append_not {m : ℕ} (hm : 0 < m) (C : Circuit m) (ψ₀ : Qubits m) :
     measureProb (Circuit.eval (C ++ Circuit.ofCodes m [⟨false, 0, []⟩]) ψ₀) (accepting m) =
       ‖ψ₀‖ ^ 2 - measureProb (Circuit.eval C ψ₀) (accepting m) := by
@@ -920,12 +923,13 @@ private theorem measureProb_append_not {m : ℕ} (hm : 0 < m) (C : Circuit m) (�
   have hket (z : Fin m → Bool) : g.eval (ket z) = ket (flip z) := by
     simpa only [List.all_nil, Bool.xor_true] using GateCode.eval_toPlacedGate_ket hg hm z
   have hg1 : Circuit.ofCodes m [⟨false, 0, []⟩] = [g] := by simp [Circuit.ofCodes, hg]
+  rw [Circuit.eval_append, hg1, Circuit.eval_cons, Circuit.eval_nil]
   set φ := Circuit.eval C ψ₀
   have happly := g.eval_apply_of_involutive hflip hket φ
   have hnorm : ‖φ‖ = ‖ψ₀‖ := LinearIsometryEquiv.norm_map _ _
   have hcompl := measureProb_compl φ (accepting m)
   rw [hnorm] at hcompl
-  rw [Circuit.eval_append, hg1, Circuit.eval_cons, Circuit.eval_nil, ← hcompl]
+  rw [← hcompl]
   simp only [measureProb, happly]
   refine Finset.sum_nbij' flip flip (fun y hy => ?_) (fun y hy => ?_) (fun y _ => hflip y)
     (fun y _ => hflip y) (fun y _ => rfl)
@@ -940,7 +944,8 @@ theorem acceptProb_appendNot (V : UniformVerifierFamily) (x : List Bool)
     (ψ : Qubits (V.witnessLength x.length)) :
     V.appendNot.acceptProb x ψ = ‖ψ‖ ^ 2 - V.acceptProb x ψ := by
   have hsame := measureProb_eval_eq_of_eq
-    (rfl : V.appendNot.width x.length = V.width x.length) rfl
+    (rfl : V.appendNot.width x.length = V.width x.length)
+    (rfl : V.gates x.length = V.gates x.length)
     (rfl : V.appendNot.witnessLength x.length = V.witnessLength x.length)
     (V.appendNot.witnessQubits x.length) (V.witnessQubits x.length)
     (fun _ _ => rfl) x ψ ψ HEq.rfl
