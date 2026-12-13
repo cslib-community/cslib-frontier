@@ -198,19 +198,25 @@ theorem utility_archerTardosMechanism [DecidableEq ι] (q : (ι → ℝ) → ι 
       ∫ x in Set.Ioi (c i), q (Function.update c i x) i := by
   simp only [CostMechanism.utility, archerTardosMechanism, archerTardosPayment]; ring
 
-/-- With nonnegative work, Archer–Tardos payments are individually rational. -/
+/-- With nonnegative work and an integrable tail, Archer–Tardos payments are individually
+rational. -/
 theorem archerTardosMechanism_isIR [DecidableEq ι] {q : (ι → ℝ) → ι → ℝ}
-    (hq0 : ∀ c ∈ posCosts, ∀ i, 0 ≤ q c i) :
-    (archerTardosMechanism q).IsIR := fun c hc i =>
-  utility_archerTardosMechanism q i c ▸ setIntegral_nonneg measurableSet_Ioi fun _ hx =>
-    hq0 _ (update_mem_posCosts hc i ((hc i).trans hx)) i
+    (hq0 : ∀ c ∈ posCosts, ∀ i, 0 ≤ q c i) (hint : HasIntegrableTail q) :
+    (archerTardosMechanism q).IsIR := fun c hc i => by
+  rw [utility_archerTardosMechanism]
+  exact (integral_zero (μ := volume.restrict (Set.Ioi (c i))) (G := ℝ)).symm.trans_le <|
+    setIntegral_mono_on (integrableOn_zero (μ := volume) (s := Set.Ioi (c i)))
+      (hint c hc i (c i) (hc i)) measurableSet_Ioi fun _ hx =>
+        hq0 _ (update_mem_posCosts hc i ((hc i).trans hx)) i
 
-/-- With nonnegative work, Archer–Tardos payments are nonnegative on positive cost profiles. -/
+/-- With nonnegative work and an integrable tail, Archer–Tardos payments are nonnegative on
+positive cost profiles. -/
 theorem archerTardosPayment_nonneg [DecidableEq ι] {q : (ι → ℝ) → ι → ℝ}
-    (hq0 : ∀ c ∈ posCosts, ∀ i, 0 ≤ q c i) {c : ι → ℝ} (hc : c ∈ posCosts) (i : ι) :
+    (hq0 : ∀ c ∈ posCosts, ∀ i, 0 ≤ q c i) (hint : HasIntegrableTail q) {c : ι → ℝ}
+    (hc : c ∈ posCosts) (i : ι) :
     0 ≤ archerTardosPayment q c i :=
   add_nonneg (mul_nonneg (hc i).le (hq0 c hc i))
-    (utility_archerTardosMechanism q i c ▸ archerTardosMechanism_isIR hq0 c hc i)
+    (utility_archerTardosMechanism q i c ▸ archerTardosMechanism_isIR hq0 hint c hc i)
 
 /-- Finite-interval payment identity for any DSIC cost mechanism: on `0 < a ≤ b`,
 `(p(a) - a q(a)) - (p(b) - b q(b)) = ∫ x in Ioc a b, q(x)`. -/
@@ -497,10 +503,14 @@ theorem lexOptMechanism_isDSIC [LinearOrder (J → M)] [Nontrivial M] {w : J →
     (lexOptMechanism (M := M) (J := J) w).IsDSIC :=
   archerTardosMechanism_isDSIC (lexOptWork_isAntitoneWork hw) (lexOptWork_hasIntegrableTail hw)
 
-/-- **Individual rationality of `lexOptMechanism`**. -/
-theorem lexOptMechanism_isIR [LinearOrder (J → M)] {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) :
+/-- **Individual rationality of `lexOptMechanism`**: for `m ≥ 2` related machines and nonnegative
+job weights, exact makespan minimization with fixed tie-breaking and Archer–Tardos payments is
+individually rational. -/
+theorem lexOptMechanism_isIR [LinearOrder (J → M)] [Nontrivial M] {w : J → ℝ}
+    (hw : ∀ j, 0 ≤ w j) :
     (lexOptMechanism (M := M) (J := J) w).IsIR :=
-  archerTardosMechanism_isIR fun c _ i => work_nonneg hw (lexOptAlloc w c) i
+  archerTardosMechanism_isIR (fun c _ i => work_nonneg hw (lexOptAlloc w c) i)
+    (lexOptWork_hasIntegrableTail hw)
 
 end RelatedMachines
 

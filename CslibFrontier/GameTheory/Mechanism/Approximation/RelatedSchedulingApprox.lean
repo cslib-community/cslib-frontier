@@ -1781,11 +1781,14 @@ theorem coupledRoundMechanism_isDSIC {M J : Type*} [Fintype M] [LinearOrder M] [
     (coupledRoundMechanism (M := M) (J := J) w).IsDSIC :=
   archerTardosMechanism_isDSIC (fracWork_isAntitoneWork hw) (fracWork_hasIntegrableTail hw)
 
-/-- **Theorem 12.8 (individual rationality)** ([Lavi2007], §12.2.1, pp. 307–308). -/
-theorem coupledRoundMechanism_isIR {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
+/-- **Theorem 12.8 (individual rationality)** ([Lavi2007], §12.2.1, pp. 307–308): for `m ≥ 2`
+related machines and nonnegative job weights, `coupledRoundMechanism w` is individually
+rational. -/
+theorem coupledRoundMechanism_isIR {M J : Type*} [Fintype M] [LinearOrder M] [Nontrivial M]
     [Fintype J] [LinearOrder J] {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) :
     (coupledRoundMechanism (M := M) (J := J) w).IsIR :=
-  archerTardosMechanism_isIR fun _ hc i => fracWork_nonneg hw hc i
+  archerTardosMechanism_isIR (fun _ hc i => fracWork_nonneg hw hc i)
+    (fracWork_hasIntegrableTail hw)
 
 /-! ### Exercise 12.3: Natural Deterministic Greedy Rounding of Definition 12.4 -/
 
@@ -3221,11 +3224,13 @@ theorem aasMechanism_isDSIC {M J : Type*} [Fintype M] [LinearOrder M] [Nontrivia
     (aasMechanism (M := M) (J := J) w).IsDSIC :=
   archerTardosMechanism_isDSIC (aasWork_isAntitoneWork hw) (aasWork_hasIntegrableTail hw)
 
-/-- **Theorem 12.11 (individual rationality)** ([Lavi2007], §12.2.1, p. 309). -/
-theorem aasMechanism_isIR {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
+/-- **Theorem 12.11 (individual rationality)** ([Lavi2007], §12.2.1, p. 309): for `m ≥ 2`
+related machines and nonnegative job weights, `aasMechanism w` is individually rational. -/
+theorem aasMechanism_isIR {M J : Type*} [Fintype M] [LinearOrder M] [Nontrivial M]
     [Fintype J] [LinearOrder J] {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) :
     (aasMechanism (M := M) (J := J) w).IsIR :=
-  archerTardosMechanism_isIR fun c _ i => work_nonneg hw (aasAlloc w c) i
+  archerTardosMechanism_isIR (fun c _ i => work_nonneg hw (aasAlloc w c) i)
+    (aasWork_hasIntegrableTail hw)
 
 end AndelmanAzarSorani
 

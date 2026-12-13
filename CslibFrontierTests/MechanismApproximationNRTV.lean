@@ -29,7 +29,8 @@ Concrete non-vacuous witnesses exercising:
      and `α = 1 < 3/2`.
 2. **Archer–Tardos & related-machine scheduling** (`RelatedScheduling`):
    * Explicit threshold work rule `q(c) = if c ≤ 2 then 1 else 0` whose Archer–Tardos payment at
-     `c = 1` equals the critical threshold `2`.
+     `c = 1` equals the critical threshold `2`, instantiating `archerTardosMechanism_isDSIC`,
+     `archerTardosMechanism_isIR`, and `archerTardosPayment_nonneg`.
    * Concrete `2`-machine, `2`-job related-machine instance instantiating `lexOptMechanism_isDSIC`,
      `lexOptMechanism_isIR`, and exact makespan `optRelatedMakespan = 2`.
 -/
@@ -286,6 +287,34 @@ public theorem thresholdWork_archerTardos_payment :
     rw [hIoc, hIoi, add_zero]
   rw [archerTardosPayment, hint_eq]
   norm_num [thresholdWork]
+
+/-- `thresholdWork` is nonnegative, antitone, and has an integrable tail, yielding a concrete
+witness for `archerTardosMechanism_isDSIC`, `archerTardosMechanism_isIR`, and
+`archerTardosPayment_nonneg`. -/
+public theorem thresholdWork_archerTardos_dsic_ir :
+    (archerTardosMechanism thresholdWork).IsDSIC ∧
+      (archerTardosMechanism thresholdWork).IsIR ∧
+      0 ≤ archerTardosPayment thresholdWork (fun _ => 1) () := by
+  have hq0 : ∀ c ∈ posCosts, ∀ i : Unit, 0 ≤ thresholdWork c i := fun c _ _ => by
+    dsimp [thresholdWork]; split_ifs <;> norm_num
+  have hanti : IsAntitoneWork thresholdWork := fun c _ _ x _ y _ hxy => by
+    change (if y ≤ 2 then (1 : ℝ) else 0) ≤ if x ≤ 2 then 1 else 0
+    split_ifs <;> linarith
+  have hint : HasIntegrableTail thresholdWork := fun c hc _ a ha => by
+    have haB : a ≤ max a 2 := le_max_left a 2
+    have hIoc : IntegrableOn (fun x => thresholdWork (Function.update c () x) ())
+        (Set.Ioc a (max a 2)) volume :=
+      ((hanti c hc ()).mono fun _ ht =>
+        ha.trans_le (Set.uIcc_of_le haB ▸ ht).1).intervalIntegrable.1
+    exact Set.Ioc_union_Ioi_eq_Ioi haB ▸ hIoc.union
+      ((integrableOn_zero (μ := volume) (s := Set.Ioi (max a 2))).congr_fun
+        (fun x hx => by
+          have hgt : ¬ x ≤ 2 := not_le.2 ((le_max_right a 2).trans_lt hx)
+          simp [thresholdWork, hgt]) measurableSet_Ioi)
+  have hc1 : (fun _ : Unit => (1 : ℝ)) ∈ posCosts := fun _ => zero_lt_one
+  exact ⟨archerTardosMechanism_isDSIC hanti hint,
+    archerTardosMechanism_isIR hq0 hint,
+    archerTardosPayment_nonneg hq0 hint hc1 ()⟩
 
 /-- Non-vacuous `2`-machine, `2`-job related-machine witness (`w = ![1, 2]`, `c = ![1, 2]`):
 `lexOptMechanism` is DSIC and IR, and achieves exact `optRelatedMakespan = 2`. -/
