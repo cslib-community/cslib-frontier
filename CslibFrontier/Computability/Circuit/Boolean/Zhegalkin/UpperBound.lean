@@ -138,8 +138,8 @@ theorem exists_circuit_of_andCost_le_bound {n M : ℕ} {f : BooleanFunction n}
   -- Inductive run across stages `q₀ = 0 .. M / s` (`Q = M / s + 1` stages).
   let Q := M / s + 1
   let stageTC (q₀ : ℕ) : ℕ :=
-    (∑ up ∈ (zhegPairIdx d s p).filter (fun up => (up.2.1.val / 2) / s = q₀),
-        (#(pairedCols (hasZhegCol d s) p up.1 up.2.1 up.2.2) - 1)) +
+    (∑ up ∈ (zhegPairIdx d s p).filter (fun up => (up.row₁.val / 2) / s = q₀),
+        (#(pairedCols (hasZhegCol d s) p up.sec up.row₁ up.row₂) - 1)) +
       (∑ r ∈ (zhegOddIdx d s p).filter (fun r => (r.val / 2) / s = q₀),
         (#(oddCols (hasZhegCol d s) p r) - 1)) +
       (∑ _ ∈ (univ : Finset (Fin M)).filter (fun i => i.val / s = q₀), (2 * (p + s) + 1)) +
@@ -184,22 +184,11 @@ theorem exists_circuit_of_andCost_le_bound {n M : ℕ} {f : BooleanFunction n}
   -- Sum the stage gate budgets and compare with `totalBound n M s p` and `k`.
   have hpair_sum :
       (∑ q₀ ∈ range Q,
-        ∑ up ∈ (zhegPairIdx d s p).filter (fun up => (up.2.1.val / 2) / s = q₀),
-          (#(pairedCols (hasZhegCol d s) p up.1 up.2.1 up.2.2) - 1)) ≤
+        ∑ up ∈ (zhegPairIdx d s p).filter (fun up => (up.row₁.val / 2) / s = q₀),
+          (#(pairedCols (hasZhegCol d s) p up.sec up.row₁ up.row₂) - 1)) ≤
       (M * (M + 2 * n)) / (2 * s) := by
-    have hmaps : ∀ up ∈ zhegPairIdx d s p, (up.2.1.val / 2) / s ∈ range Q := fun up _ =>
-      mem_range.mpr (hdiv_Q (by omega))
-    rw [sum_fiberwise_of_maps_to hmaps]
-    have h₁ : ∑ up ∈ zhegPairIdx d s p,
-          (#(pairedCols (hasZhegCol d s) p up.1 up.2.1 up.2.2) - 1) ≤
-        ∑ u ∈ range ((2 * M) ⌈/⌉ p), ∑ pair : Fin (2 * M) × Fin (2 * M),
-          #(pairedCols (hasZhegCol d s) p u pair.1 pair.2) :=
-      ((sum_le_sum_of_subset (filter_subset _ _)).trans
-        (sum_le_sum fun _ _ => Nat.sub_le _ _)).trans_eq (sum_product _ _ _)
-    apply (Nat.le_div_iff_mul_le (Nat.mul_pos two_pos hs)).mpr
-    have h₂ := two_mul_sum_card_pairedCols_le (hasZhegCol d s) hp
-    have h₃ := mul_sum_hasZhegCol_le d s
-    nlinarith only [h₁, h₂, h₃]
+    rw [sum_fiberwise_of_maps_to fun up _ => mem_range.mpr (hdiv_Q (by omega))]
+    exact sum_card_pairedCols_sub_one_le_div (hasZhegCol d s) hs (mul_sum_hasZhegCol_le d s)
   have hodd_sum :
       (∑ q₀ ∈ range Q,
         ∑ r ∈ (zhegOddIdx d s p).filter (fun r => (r.val / 2) / s = q₀),

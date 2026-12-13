@@ -47,8 +47,8 @@ private theorem hadamard_one (q r : Bool) : h₁.eval (ket ![q, r]) =
 
 /-- Prepare a negative-phase response, query once, and interfere the address amplitudes. -/
 @[expose] def parityProgram : OracleCircuit :=
-  [.gate (false, ⟨true, 0, []⟩), .gate (false, ⟨true, 1, []⟩), .query,
-    .gate (false, ⟨true, 1, []⟩), .gate (false, ⟨true, 0, []⟩)]
+  [.gate ⟨false, ⟨true, 0, []⟩⟩, .gate ⟨false, ⟨true, 1, []⟩⟩, .query,
+    .gate ⟨false, ⟨true, 1, []⟩⟩, .gate ⟨false, ⟨true, 0, []⟩⟩]
 
 private theorem parityProgram_toCircuit (H : (Fin 1 → Bool) → Fin 1 → Bool) :
     OracleCircuit.toCircuit 2 H parityProgram =

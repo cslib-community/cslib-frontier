@@ -402,9 +402,9 @@ invocation given the pair transcript `tr : OrderedPair m → Bool × Bool`. -/
   (fun i =>
     m • ((x i).1 * (x i).2) +
       ((orderedPairs m).map fun p =>
-        if p.val.1 = i then (tr p).1 else if p.val.2 = i then (tr p).2 else 0).sum,
-   fun i => ((orderedPairs m).map fun p => if p.val.1 = i then [(tr p).1] else []).flatten,
-   fun i => ((orderedPairs m).map fun p => if p.val.2 = i then [(tr p).2] else []).flatten)
+        if p.first = i then (tr p).1 else if p.second = i then (tr p).2 else 0).sum,
+   fun i => ((orderedPairs m).map fun p => if p.first = i then [(tr p).1] else []).flatten,
+   fun i => ((orderedPairs m).map fun p => if p.second = i then [(tr p).2] else []).flatten)
 
 /-- Deterministic extraction of `(ot_c_delta, ot_a_delta)` from one simulated `multiPartyMulSim m I`
 invocation composed with `twoPartyMulSim`. -/
@@ -416,10 +416,10 @@ invocation composed with `twoPartyMulSim`. -/
   let rSim := MultiPartyMul.tildeR (MultiPartyMul.pivotParty I) x₀ y₀ r
   (fun i =>
     ((orderedPairs m).map fun p =>
-      if p.val.1 = i then [MultiPartyMul.matrixOfCoins x₀ rSim i p.val.2] else []).flatten,
+      if p.first = i then [MultiPartyMul.matrixOfCoins x₀ rSim i p.second] else []).flatten,
    fun i =>
     ((orderedPairs m).map fun p =>
-      if p.val.2 = i then [MultiPartyMul.matrixOfCoins x₀ rSim i p.val.1] else []).flatten)
+      if p.second = i then [MultiPartyMul.matrixOfCoins x₀ rSim i p.first] else []).flatten)
 
 /-- Step 2 word-level accumulator tracking per-party wire lists and $\text{OT}_1^4$ sender coins
 and oracle answers. -/

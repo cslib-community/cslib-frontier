@@ -87,7 +87,7 @@ It is open.
 * [E. Kushilevitz and N. Nisan, *Communication Complexity*][KushilevitzNisan1997]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication
 
@@ -98,7 +98,7 @@ variable {X Y Z : Type*}
 /-- The communication matrix of a Boolean function `f` over `R`: rows are indexed by Alice's
 inputs, columns by Bob's inputs, and the entry at `x` and `y` is `1` if `f x y` and `0`
 otherwise. -/
-def communicationMatrix (R : Type*) [Zero R] [One R] (f : X → Y → Bool) : Matrix X Y R :=
+@[expose] def communicationMatrix (R : Type*) [Zero R] [One R] (f : X → Y → Bool) : Matrix X Y R :=
   Matrix.of fun x y => if f x y then 1 else 0
 
 @[simp] theorem communicationMatrix_apply (R : Type*) [Zero R] [One R] (f : X → Y → Bool) (x : X)
@@ -298,7 +298,7 @@ theorem clog_rank_le_ecomplexity [Finite Y] (R : Type*) [CommSemiring R]
 Boolean function `f` on finite sets has communication complexity at most `c (⌊log₂ r⌋ + 1) ^ c`,
 where `r` is the rank of its communication matrix over `ℝ`. The rank bound
 `clog_rank_le_ecomplexity` is the converse inequality up to rounding; the conjecture is open. -/
-def LogRankConjecture : Prop :=
+@[expose] def LogRankConjecture : Prop :=
   ∃ c : ℕ, ∀ (X Y : Type) [Fintype X] [Fintype Y] (f : X → Y → Bool),
     Protocol.ecomplexity (fun x y b => f x y = b) Set.univ Set.univ ≤
       ((c * (Nat.log 2 (communicationMatrix ℝ f).rank + 1) ^ c : ℕ) : ℕ∞)
@@ -307,7 +307,7 @@ def LogRankConjecture : Prop :=
 
 /-- The sign matrix of a Boolean function `f` over `R`: rows are indexed by Alice's inputs,
 columns by Bob's inputs, and the entry at `x` and `y` is `-1` if `f x y` and `1` otherwise. -/
-def signMatrix (R : Type*) [One R] [Neg R] (f : X → Y → Bool) : Matrix X Y R :=
+@[expose] def signMatrix (R : Type*) [One R] [Neg R] (f : X → Y → Bool) : Matrix X Y R :=
   Matrix.of fun x y => if f x y then -1 else 1
 
 /-- The entries of the sign matrix. -/
