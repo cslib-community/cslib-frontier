@@ -319,8 +319,8 @@ private theorem classicalRun_setupCodes_glue {n W S a : ℕ} (hna : n + a ≤ W)
           simp only [N, qWidth, qSc0, qHAncOff, qRegOff]; omega
         rw [hsub, h1, readBit_of_lt Xz hilt,
           show (⟨qAdvOff n W S + j, hilt⟩ : Fin N) =
-            blockEmb (qAdvOff n W S) hqAdv ⟨j, hj⟩ from Fin.ext (by simp [Nat.add_comm]),
-          glue_apply_emb]
+            blockEmb (qAdvOff n W S) hqAdv ⟨j, hj⟩ from Fin.ext (by simp [Nat.add_comm])]
+        dsimp only [Xz]; rw [glue_apply_emb]
         exact congrArg z (Fin.ext (by simp only [qRegOff]; omega))
       · rw [ite_eq_right hp_qAdv, ite_eq_right hp_qReg_n]
         by_cases hp_reg : qRegOff n W S a ≤ p ∧ p < qRegOff n W S a + W
@@ -332,8 +332,8 @@ private theorem classicalRun_setupCodes_glue {n W S a : ℕ} (hna : n + a ≤ W)
             rw [h1, hXz_hi p hp_reg.1, Bool.false_xor, hXz_lo _ hpn, dite_eq_right (by omega),
               ← readBit_fin (inputState W x), readBit_inputState (by omega)]
           · rw [hcopy.2 p (fun i hi h => hpn (by omega)), hXz_hi p hp_reg.1,
-              dite_eq_right (by omega), ← readBit_fin (inputState W x),
-              readBit_inputState_of_le (by omega)]
+              dite_eq_right (fun h => hp_qReg_n ⟨p - qRegOff n W S a - n, by omega, by omega⟩),
+              ← readBit_fin (inputState W x), readBit_inputState_of_le (by dsimp only; omega)]
         · rw [dite_eq_right hp_reg, hcopy.2 p (fun i hi h => hp_reg ⟨by omega, by omega⟩),
             readBit_of_lt Xz hpN]
           dsimp only [Xz]
@@ -395,12 +395,16 @@ by an `a n`-qubit quantum advice state. -/
     fun_prop
   add_witnessLength_le n := by simp only [qWidth, qSc0, qHAncOff, qRegOff, qAdvOff, witLen]; omega
 
+private theorem combinedQAdv_bound (W S a : ℕ) :
+    S * Universal.slotWidth W + a ≤ witLen W S a := by
+  dsimp only [witLen]
+  omega
+
 /-- Combined advice state for `universalQuantumVerifier`: encoded circuit `gs` in basis form
 tensored with the `a n`-qubit advice state `φ`. -/
 @[expose] noncomputable def combinedQAdv (W S a : ℕ) (gs : List GateCode) (φ : Qubits a) :
     Qubits (witLen W S a) :=
-  embedState (blockEmb (S * Universal.slotWidth W)
-    (by dsimp only [witLen]; omega : S * Universal.slotWidth W + a ≤ witLen W S a))
+  embedState (blockEmb (S * Universal.slotWidth W) (combinedQAdv_bound W S a))
     (inputState (witLen W S a) (Universal.encodeCircuit W S gs)) φ
 
 theorem norm_combinedQAdv {W S a : ℕ} (gs : List GateCode) {φ : Qubits a} (hφ : ‖φ‖ = 1) :
@@ -420,15 +424,14 @@ private theorem embedState_combinedQAdv {n W S a : ℕ}
   have hlen_xb : (x ++ Universal.encodeCircuit W S gs).length = qAdvOff n W S := by
     simp [qAdvOff, Universal.length_encodeCircuit, hx]
   have h_lhs : combinedQAdv W S a gs φ =
-      ∑ z, φ.ofLp z • ket (glue (blockEmb (S * Universal.slotWidth W)
-        (by dsimp only [witLen]; omega : S * Universal.slotWidth W + a ≤ witLen W S a))
+      ∑ z, φ.ofLp z • ket (glue (blockEmb (S * Universal.slotWidth W) (combinedQAdv_bound W S a))
         z (inputState (witLen W S a) (Universal.encodeCircuit W S gs))) := by
     rw [combinedQAdv, embedState_eq_sum]
   rw [h_lhs, map_sum, embedState_eq_sum]
   refine Finset.sum_congr rfl fun z _ => ?_
   rw [map_smul]
   refine congrArg (φ.ofLp z • ·) ?_
-  rw [embedState_ket, embedState_ket]
+  rw [embedState_ket]
   congr 1
   refine funext_readBit fun p => ?_
   by_cases hp : p < N
@@ -758,13 +761,13 @@ private theorem measureProb_widen_qAdv {n w₁ w₂ q₁ q₂ : ℕ} (hw₁ : 0 
   have hmap : Circuit.ofCodes w₂ gs = Circuit.mapWires e0 (Circuit.ofCodes w₁ gs) := by
     have h := Circuit.ofCodes_map_shift (by omega : 0 + w₁ ≤ w₂) hgs
     rwa [show GateCode.shift 0 = id from funext GateCode.shift_zero, List.map_id] at h
-  have hemb : embedState (blockEmb n hq₂) (inputState w₂ x) φ' =
-      embedState e0 (fun _ => false) (embedState (blockEmb n hq₁) (inputState w₁ x) φ) := by
+  have hemb : embedState (blockEmb x.length hq₂) (inputState w₂ x) φ' =
+      embedState e0 (fun _ => false) (embedState (blockEmb x.length hq₁) (inputState w₁ x) φ) := by
     have h_lhs : (embedState (blockEmb 0 (by omega)) (fun _ => false) φ : Qubits q₂) =
         ∑ u, φ.ofLp u • ket (glue (blockEmb 0 (by omega)) u (fun _ => false)) :=
       embedState_eq_sum _ _ _
-    have h_rhs : embedState (blockEmb n hq₁) (inputState w₁ x) φ =
-        ∑ u, φ.ofLp u • ket (glue (blockEmb n hq₁) u (inputState w₁ x)) :=
+    have h_rhs : embedState (blockEmb x.length hq₁) (inputState w₁ x) φ =
+        ∑ u, φ.ofLp u • ket (glue (blockEmb x.length hq₁) u (inputState w₁ x)) :=
       embedState_eq_sum _ _ _
     dsimp only [φ']
     rw [h_lhs, map_sum, h_rhs, map_sum]
@@ -893,16 +896,18 @@ theorem BQPWithClassicalAdvice_subset_QMAWithClassicalAdvice (enc : α ↪ List 
     BQPWithClassicalAdvice enc ⊆ QMAWithClassicalAdvice enc := by
   rintro A ⟨V, adv, hV⟩
   refine ⟨V, V.witnessLength, fun _ => 0, fun n => (Nat.add_zero _).symm, adv, fun a => ?_⟩
-  have hket (n : ℕ) : ((Nat.add_zero (V.witnessLength n)).symm.symm ▸
-      tensorQubits (ket (adv n)) (ket (default : Fin 0 → Bool))) = ket (adv n) := by
-    refine cast_qubits_eq (Nat.add_zero (V.witnessLength n)).symm.symm _ _ fun z => ?_
-    have hz : (z ∘ Fin.cast (Nat.add_zero (V.witnessLength n))) ∘ Fin.natAdd (V.witnessLength n) =
-        default := Subsingleton.elim _ _
-    have h1 : (ket (default : Fin 0 → Bool)).ofLp default = 1 := by simp [ket_apply]
-    rw [tensorQubits_apply, hz, h1, mul_one]
-    exact congrArg (ket (adv n)).ofLp (funext fun j => congrArg z (Fin.ext rfl))
   refine ⟨fun ha => ⟨ket default, norm_ket _, ?_⟩, fun ha φ hφ => ?_⟩
-  · rw [hket]
+  · have hket : ((Nat.add_zero (V.witnessLength (enc a).length)).symm.symm ▸
+        tensorQubits (ket (adv (enc a).length)) (ket (default : Fin 0 → Bool))) =
+        ket (adv (enc a).length) := by
+      refine cast_qubits_eq (Nat.add_zero (V.witnessLength (enc a).length)).symm.symm _ _
+        fun z => ?_
+      have hz : (z ∘ Fin.cast (Nat.add_zero (V.witnessLength (enc a).length))) ∘
+          Fin.natAdd (V.witnessLength (enc a).length) = default := Subsingleton.elim _ _
+      have h1 : (ket (default : Fin 0 → Bool)).ofLp default = 1 := by simp [ket_apply]
+      rw [tensorQubits_apply, hz, h1, mul_one]
+      exact congrArg (ket (adv (enc a).length)).ofLp (funext fun j => congrArg z (Fin.ext rfl))
+    rw [hket]
     exact (hV a).1 ha
   · have hφ_eq : φ = φ.ofLp default • ket default := by
       ext z
@@ -918,7 +923,8 @@ theorem BQPWithClassicalAdvice_subset_QMAWithClassicalAdvice (enc : α ↪ List 
         fun z => ?_
       have hz : (z ∘ Fin.cast (Nat.add_zero (V.witnessLength (enc a).length))) ∘
           Fin.natAdd (V.witnessLength (enc a).length) = default := Subsingleton.elim _ _
-      simp only [tensorQubits_apply, hz, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, mul_comm]
+      simp only [tensorQubits_apply, hz, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul]
+      rw [mul_comm _ (φ.ofLp default)]
       exact congrArg (fun f => φ.ofLp default * (ket (adv (enc a).length)).ofLp f)
         (funext fun j => congrArg z (Fin.ext rfl))
     rw [htens, V.acceptProb_smul, hnorm, one_pow, one_mul]
@@ -955,7 +961,8 @@ theorem BQPQPoly_subset_QMAQPoly (enc : α ↪ List Bool) :
         fun z => ?_
       have hz : (z ∘ Fin.cast (Nat.add_zero (V.witnessLength (enc a).length))) ∘
           Fin.natAdd (V.witnessLength (enc a).length) = default := Subsingleton.elim _ _
-      simp only [tensorQubits_apply, hz, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, mul_comm]
+      simp only [tensorQubits_apply, hz, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul]
+      rw [mul_comm _ (φ.ofLp default)]
       exact congrArg (fun f => φ.ofLp default * (ψ (enc a).length).ofLp f)
         (funext fun j => congrArg z (Fin.ext rfl))
     rw [htens, V.acceptProb_smul, hnorm, one_pow, one_mul]
