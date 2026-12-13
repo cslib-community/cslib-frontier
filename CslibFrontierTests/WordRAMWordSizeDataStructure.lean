@@ -36,11 +36,15 @@ Plain-`module` instantiation checks (without `import all`) covering growing (`w�
   via `saturatingDecode`), and growing/shrinking chaining via `adjustAndReduceRandStateTransition`,
   `adjustAndReduceRandStateTransitionWithWidthRule`, `adjustAndReduceObliviousSequence`, and
   `adjustAndReduceObliviousSequenceWithWidthRule`.
-* Resizable deterministic `StateTransitionImpl` (both empty and nonempty `k_init = 1`,
-  `inRegs = [0]` witnesses, exercising the `w₂ < w₁ →` guard in the growing regime and the
-  `w₁ < w₂ →` guard in the shrinking regime) and base-zero register-count reduction via
-  `adjustAndReduceRStateTransitionBaseZero`, plus randomized adaptive-adversary flat-`RProgram`
-  sequence lifting and `[.halt 0]` stub rejection with a nontrivial decoder.
+* Resizable deterministic `StateTransitionImpl` with genuine uniformity witnesses (a single
+  compiled `SubroutineCode` quantified over `(w₁, w₂, base)` for general-`base`
+  `adjustRStateTransition`, over `(w₁, w₂)` including `spaceBound = 0` and `w₁ = 0` for
+  `adjustRStateTransitionBaseZero` and `adjustAndReduceRStateTransitionBaseZero`, trailing-width
+  elimination via `Resizable.StateTransitionImpl.bindLastInitParam` with `doubleWidthInit` (both
+  before and after `.toStandard`) and `adjustAndReduceRStateTransitionBaseZeroWithWidthRule` at
+  `resPhysRegs 0 0 1 = 3`, plus nonempty `k_init = 1`, `inRegs = [0]` witnesses), and randomized
+  adaptive-adversary flat-`RProgram` sequence lifting and `[.halt 0]` stub rejection with a
+  nontrivial decoder.
 -/
 
 namespace CslibFrontierTests.WordRAMWordSizeDataStructure
@@ -1690,49 +1694,264 @@ private theorem twoRegR_hout_fit {isExact : Bool} {w₁ w₂ : ℕ} (hw₁ : 2 �
   rw [rdemonic_unique 0 hex hdet]
   simpa [RData.set] using fits_of_lt_four hw₂ (by decide)
 
-private abbrev mkAdjR (isExact : Bool) (w₁ w₂ C base : ℕ) (hw₁ : 2 ≤ w₁) (hw₂ : 2 ≤ w₂)
-    (hC : w₁ ≤ C * w₂) (hw₁_fit : Fits w₂ w₁) (hfit₀ : w₁ < w₂ → Fits w₁ 1)
-    (hpeak : w₁ < w₂ → Fits w₁ 2) :=
-  Resizable.WordSize.adjustRStateTransition (C := C) (base := base) (w₂ := w₂)
+private def mkRInitData1 {B : Basis} {r : ℕ} (P : Resizable.SubroutineCode B r 1)
+    (base w₁ : ℕ) : RData r :=
+  ⟨fun q => if q = P.initParams (Fin.last 0) then w₁ else 0, fun _ => 0, base⟩
+
+private theorem mkRInitData1_pre {B : Basis} {r w₂ base w₁ : ℕ}
+    (P : Resizable.SubroutineCode B r 1) (hbase : Fits w₂ base) (hw₁_fit : Fits w₂ w₁) :
+    (mkRInitData1 P base w₁).Bounded w₂ ∧
+      ∀ j, (mkRInitData1 P base w₁).regs (P.initParams j) =
+        Fin.snoc (α := fun _ => ℕ) Fin.elim0 w₁ j :=
+  ⟨⟨⟨fun q => by
+      change Fits w₂ (if q = P.initParams (Fin.last 0) then w₁ else 0)
+      split_ifs
+      · exact hw₁_fit
+      · exact fits_zero w₂,
+    fun _ => fits_zero w₂⟩, hbase, fun _ _ => rfl⟩,
+   Fin.lastCases (by simp only [mkRInitData1, ↓reduceIte, Fin.snoc_last]) fun j => j.elim0⟩
+
+private abbrev mkAdjRWith (baseZero isExact : Bool) (w₁ w₂ C base : ℕ) (hw₁ : 2 ≤ w₁)
+    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hbase : if baseZero then base = 0 else 1 ≤ 1)
+    (hfit₀ : w₁ < w₂ → Fits w₁ 1) (hpeak : w₁ < w₂ → Fits w₁ 2) :=
+  Resizable.WordSize.adjustRStateTransitionWith (C := C) (base := base) (w₂ := w₂) baseZero
     (twoRegRCert isExact w₁ hw₁) [] [0]
     (by simp [twoRegRSub, RCode.IsRandFree]) (by simp [twoRegRSub, RCode.IsRandFree])
-    hw₂ hC (fun _ => hw₁_fit) (fun _ j => j.elim0) hfit₀ (fun hlt {_} _ _ => hpeak hlt)
+    hw₂ hC hbase (fun _ j => j.elim0) hfit₀ (fun hlt {_} _ _ => hpeak hlt)
     (fun _ h => by simp [twoRegRSub] at h) (fun _ h => nomatch h)
     (fun _ {_} _ _ _ h => by simp [twoRegRSub] at h) (fun _ _ _ h => by simp [h 0 (by simp)])
     (fun _ => twoRegR_hout_fit (isExact := isExact) hw₁ hw₂)
 
+private abbrev mkAdjR (isExact : Bool) (w₁ w₂ C base : ℕ) (hw₁ : 2 ≤ w₁) (hw₂ : 2 ≤ w₂)
+    (hC : w₁ ≤ C * w₂) :=
+  mkAdjRWith false isExact w₁ w₂ C base hw₁ hw₂ hC le_rfl
+
 private abbrev mkAdjRedR (isExact : Bool) (w₁ w₂ C : ℕ) (hw₁ : 2 ≤ w₁) (hw₂ : 2 ≤ w₂)
-    (hC : w₁ ≤ C * w₂) (hw₁_fit : Fits w₂ w₁) (hfit₀ : w₁ < w₂ → Fits w₁ 1)
-    (hpeak : w₁ < w₂ → Fits w₁ 2) :=
-  Resizable.WordSize.adjustAndReduceRStateTransitionBaseZero (C := C) (w₂ := w₂)
-    (twoRegRCert isExact w₁ hw₁) [] [0] List.nodup_nil
-    (by simp [twoRegRSub, RCode.IsRandFree]) (by simp [twoRegRSub, RCode.IsRandFree])
-    hw₂ hC (fun _ => hw₁_fit) (fun _ j => j.elim0) hfit₀ (fun hlt {_} _ _ => hpeak hlt)
-    (fun _ h => by simp [twoRegRSub] at h) (fun _ h => nomatch h)
-    (fun _ {_} _ _ _ h => by simp [twoRegRSub] at h) (fun _ _ _ h => by simp [h 0 (by simp)])
-    (fun _ => twoRegR_hout_fit (isExact := isExact) hw₁ hw₂)
+    (hC : w₁ ≤ C * w₂) (hfit₀ : w₁ < w₂ → Fits w₁ 1) (hpeak : w₁ < w₂ → Fits w₁ 2) :=
+  Resizable.WordSize.reduceRLaneBaseZero (twoRegRCert isExact w₁ hw₁)
+    (mkAdjRWith true isExact w₁ w₂ C 0 hw₁ hw₂ hC rfl hfit₀ hpeak) [] [0] List.nodup_nil
+    rfl rfl rfl rfl (fun _ h => by simp [twoRegRSub] at h) (fun _ h => nomatch h)
 
 /-- Resizable deterministic `adjustRStateTransition` and `adjustAndReduceRStateTransitionBaseZero`
 across both bases for growing (`2 → 4`, `C = 1`) and shrinking (`5 → 3`, `C = 2`, discharging the
 `w₁ < w₂ →` source-width fit guards vacuously), plus `.toStandard`. -/
 example (isExact : Bool) :
-    let grow := mkAdjR isExact 2 4 1 1 (by decide) (by decide) (by decide) (by decide)
+    let grow := mkAdjR isExact 2 4 1 1 (by decide) (by decide) (by decide)
       (fun _ => by decide) (fun _ => by decide)
-    let shrink := (mkAdjR isExact 5 3 2 1 (by decide) (by decide) (by decide) (by decide)
+    let shrink := (mkAdjR isExact 5 3 2 1 (by decide) (by decide) (by decide)
       (fun h => absurd h (by decide)) (fun h => absurd h (by decide))).toStandard
-    let growR := mkAdjRedR isExact 2 4 1 (by decide) (by decide) (by decide) (by decide)
+    let growR := mkAdjRedR isExact 2 4 1 (by decide) (by decide) (by decide)
       (fun _ => by decide) (fun _ => by decide)
-    let shrinkR := (mkAdjRedR isExact 5 3 2 (by decide) (by decide) (by decide) (by decide)
+    let shrinkR := (mkAdjRedR isExact 5 3 2 (by decide) (by decide) (by decide)
       (fun h => absurd h (by decide)) (fun h => absurd h (by decide))).toStandard
     grow.spaceBound .unit = 1 ∧ grow.peakSpaceBound .unit .unit = 1 ∧
       shrink.spaceBound .unit = 2 ∧ shrink.peakSpaceBound .unit .unit = 4 ∧
-      Resizable.RegisterReduce.resPhysRegs 0 0 1 = 3 ∧
+      Resizable.RegisterReduce.resPhysRegs 1 0 1 = 3 ∧
       growR.spaceBound .unit = packedWords 1 2 4 + (rBidirRegs 2 1 + 1) ∧
       growR.peakSpaceBound .unit .unit = packedWords 2 2 4 + (rBidirRegs 2 1 + 1) ∧
       shrinkR.spaceBound .unit = packedWords 1 5 3 + (rBidirRegs 2 2 + 1) ∧
       shrinkR.peakSpaceBound .unit .unit = packedWords 2 5 3 + (rBidirRegs 2 2 + 1) :=
   ⟨by cases isExact <;> decide, by cases isExact <;> decide,
     by cases isExact <;> decide, by cases isExact <;> decide, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- Genuine `(w₁, w₂, base)` uniformity witness for `adjustRSubroutineCode` and
+`adjustRStateTransition`: a single compiled `SubroutineCode` executes `init_exec` across all valid
+`(w₁, w₂, base)` (covering both growing and shrinking regimes), plus `.toStandard`. -/
+example (isExact : Bool) (C : ℕ) :
+    let P := Resizable.WordSize.adjustRSubroutineCode isExact C (twoRegRSub isExact) [] [0]
+    ∀ w₁ w₂ base, 2 ≤ w₁ → 2 ≤ w₂ → w₁ ≤ C * w₂ → Fits w₂ w₁ →
+      Fits w₂ (base + packedWords 1 w₁ w₂) →
+      ∃ cert : Resizable.StateTransitionImpl P oneSpec w₂ base (Fin.snoc Fin.elim0 w₁) .unit,
+        Nonempty (Resizable.StateTransitionImpl P.toStandard oneSpec w₂ base
+          (Fin.snoc Fin.elim0 w₁) .unit) ∧
+        ∃ y, RDemonicExec w₂ (base + cert.spaceBound .unit) P.initCode
+          (mkRInitData1 P base w₁) cert.initTime (· = y) ∧ cert.rep .unit y := by
+  intro P w₁ w₂ base hw₁ hw₂ hC hw₁_fit hfit₀
+  let cert := mkAdjR isExact w₁ w₂ C base hw₁ hw₂ hC
+    (fun _ => fits_of_lt_four hw₁ (by decide)) (fun _ => fits_of_lt_four hw₁ (by decide))
+  obtain ⟨hx₀, hpar⟩ := mkRInitData1_pre P (hfit₀.of_le (Nat.le_add_right _ _)) hw₁_fit
+  obtain ⟨y, hy, hrep, _, _⟩ := cert.init_exec hx₀ rfl hpar hfit₀
+  exact ⟨cert, ⟨cert.toStandard⟩, y, hy, hrep⟩
+
+private abbrev zeroSpec : StateTransitionSpec.{0, 0, 0} where
+  State := Unit
+  Op := Unit
+  Result _ := ℕ
+  valid _ _ := True
+  step _ _ s' a := s' = .unit ∧ a = 0
+
+private def zeroSpaceRSub (isExact : Bool) : Resizable.SubroutineCode (wordBasis isExact) 1 0 where
+  baseReg := 0
+  initParams := ⟨Fin.elim0, fun i => i.elim0⟩
+  input _ := false
+  input_baseReg_false := rfl
+  initCode := .op (.const 0 0)
+  code := .op (.const 0 0)
+
+private abbrev zeroSpaceRCert (isExact : Bool) (w₁ : ℕ) :
+    Resizable.StateTransitionImpl (zeroSpaceRSub isExact) zeroSpec w₁ 0 Fin.elim0 .unit where
+  spaceBound _ := 0
+  peakSpaceBound _ _ := 0
+  initTime := 1
+  charge _ _ := 1
+  rep _ x := x.Bounded w₁ ∧ x.frontier = 0 ∧ x.regs 0 = 0
+  encode _ _ := 0
+  argMatch _ _ := True
+  decode _ regs := some (regs 0)
+  bounded hr := hr.1
+  frontier_le hr := ⟨Nat.zero_le _, by omega, hr.2.2⟩
+  rep_supported hreg hfr _ hb' hr := ⟨hb', hfr.trans hr.2.1, (hreg 0 rfl).trans hr.2.2⟩
+  potential_supported _ _ _ _ := rfl
+  arguments_fit _ _ _ h := by simp [zeroSpaceRSub] at h
+  encode_matches _ _ := trivial
+  init_exec {x₀} hx₀ hfr₀ _ _ :=
+    ⟨x₀.set 0 0, RDemonicExec.const (B := wordBasis isExact) (d := 0) (v := 0) (by omega)
+      (fits_zero w₁), ⟨hx₀.set (fits_zero w₁), hfr₀, rfl⟩, le_rfl,
+      fun _ h => absurd h (Nat.not_lt_zero _)⟩
+  step_exec _ hr _ _ _ :=
+    ⟨⟨fun _ => 0, fun _ => 0, 0⟩, .unit, 0, 1,
+      (RDemonicExec.const (B := wordBasis isExact) (d := 0) (v := 0) (by omega)
+        (fits_zero w₁)).mono le_rfl fun z hz => by
+        subst hz
+        ext q
+        · fin_cases q
+          rfl
+        · exact hr.1.zero_above (by omega)
+        · exact hr.2.1,
+      ⟨rfl, rfl⟩, rfl,
+      ⟨⟨⟨fun _ => fits_zero w₁, fun _ => fits_zero w₁⟩, fits_zero w₁, fun _ _ => rfl⟩, rfl, rfl⟩,
+      fun _ h => absurd h (Nat.not_lt_zero _), le_rfl⟩
+
+private theorem zeroSpaceR_hout_fit {isExact : Bool} {w₁ w₂ : ℕ}
+    {s : zeroSpec.State} {x : RData 1} (o : zeroSpec.Op) {y : RData 1} {n : ℕ}
+    (hr : (zeroSpaceRCert isExact w₁).rep s x) (_ : zeroSpec.valid s o)
+    (_ : (zeroSpaceRCert isExact w₁).argMatch o x.regs)
+    (hex : RDemonicExec w₁ 0 (zeroSpaceRSub isExact).code x n (· = y))
+    (i : Fin 1) (hi : i ∈ ([0] : List (Fin 1))) : Fits w₂ (y.regs i) := by
+  simp only [List.mem_singleton] at hi
+  subst hi
+  have hd := RDemonicExec.const (B := wordBasis isExact) (w := w₁) (L_peak := 0)
+    (x := x) (d := 0) (v := 0) (by omega) (fits_zero w₁)
+  rw [rdemonic_unique 0 hex hd]
+  exact fits_zero w₂
+
+private abbrev mkZeroAdjR (isExact : Bool) (C w₁ w₂ : ℕ) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) :=
+  Resizable.WordSize.adjustRStateTransitionBaseZero (C := C) (w₂ := w₂)
+    (zeroSpaceRCert isExact w₁) [] [0] trivial trivial hw₂ hC
+    (fun _ j => j.elim0) (fun _ => fits_zero w₁) (fun _ {_} _ _ => fits_zero w₁)
+    (fun _ h => by simp [zeroSpaceRSub] at h) (fun _ h => nomatch h)
+    (fun _ {_} _ _ _ h => by simp [zeroSpaceRSub] at h)
+    (fun _ _ _ h => by simp [h 0 (by simp)]) (fun _ => zeroSpaceR_hout_fit)
+
+/-- Genuine `(w₁, w₂)` uniformity witness for `adjustRStateTransitionBaseZero` and
+`adjustAndReduceRStateTransitionBaseZero` with `spaceBound = 0` (including `w₁ = 0`). -/
+example (isExact : Bool) (C : ℕ) :
+    let P := Resizable.WordSize.adjustRSubroutineCodeBaseZero isExact C (zeroSpaceRSub isExact)
+      [] [0]
+    let PR := Resizable.RegisterReduce.reduceResizableSubroutineCode exactAdditiveSimExact P
+      [] [Resizable.WordSize.rLane 1 C 0]
+    ∀ w₁ w₂, 2 ≤ w₂ → w₁ ≤ C * w₂ → Fits w₂ w₁ → Fits w₂ (rBidirRegs 1 C + 1) →
+      (∃ cert : Resizable.StateTransitionImpl P zeroSpec w₂ 0 (Fin.snoc Fin.elim0 w₁) .unit,
+        ∃ y, RDemonicExec w₂ 0 P.initCode
+          (mkRInitData1 P 0 w₁) cert.initTime (· = y) ∧ cert.rep .unit y) ∧
+      (∃ red : Resizable.StateTransitionImpl PR zeroSpec w₂ 0 (Fin.snoc Fin.elim0 w₁) .unit,
+        ∃ yR, RDemonicExec w₂ (rBidirRegs 1 C + 1) PR.initCode
+          (mkRInitData1 PR 0 w₁) red.initTime (· = yR) ∧ red.rep .unit yR) := by
+  intro P PR w₁ w₂ hw₂ hC hw₁_fit hfitR
+  let cert := mkZeroAdjR isExact C w₁ w₂ hw₂ hC
+  let red := Resizable.WordSize.reduceRLaneBaseZero (zeroSpaceRCert isExact w₁) cert [] [0]
+    List.nodup_nil rfl rfl rfl rfl (fun _ h => by simp [zeroSpaceRSub] at h) (fun _ h => nomatch h)
+  have hsp : cert.spaceBound .unit = 0 := packedWords_zero w₁ w₂
+  have hspR : 0 + red.spaceBound .unit = rBidirRegs 1 C + 1 := by
+    change 0 + (packedWords 0 w₁ w₂ + (rBidirRegs 1 C + 1)) = rBidirRegs 1 C + 1
+    rw [packedWords_zero, Nat.zero_add, Nat.zero_add]
+  obtain ⟨hx₀, hpar⟩ := mkRInitData1_pre P (fits_zero w₂) hw₁_fit
+  obtain ⟨hxR, hparR⟩ := mkRInitData1_pre PR (fits_zero w₂) hw₁_fit
+  obtain ⟨y, hy, hrep, _, _⟩ := cert.init_exec hx₀ rfl hpar
+    (by
+      rw [Nat.zero_add, hsp]
+      exact fits_zero w₂)
+  obtain ⟨yR, hyR, hrepR, _, _⟩ := red.init_exec hxR rfl hparR (hspR ▸ hfitR)
+  exact ⟨⟨cert, y, by
+      rw [Nat.zero_add, hsp] at hy
+      exact hy, hrep⟩,
+    ⟨red, yR, hspR ▸ hyR, hrepR⟩⟩
+
+private theorem isRegOnlyCode_mapSimulates {B B' : Basis} {r : ℕ} (φ : B.Simulates B')
+    {c : Code B r} (h : IsRegOnlyCode c) : IsRegOnlyCode (c.mapSimulates φ) := by
+  induction c with
+  | op o => cases o <;> exact h
+  | skip | rand _ _ => exact h
+  | seq _ _ ih₁ ih₂ | branch _ _ _ ih₁ ih₂ => exact ⟨ih₁ h.1, ih₂ h.2⟩
+  | loop _ _ ih | loopUntil _ _ ih => exact ih h
+
+/-- Width-rule elimination via `Resizable.StateTransitionImpl.bindLastInitParam` with
+`doubleWidthInit` (`w₁ = 2 * w₂`, zero extra init parameters): single `SubroutineCode` across all
+`(w₂, base)` with `3 ≤ w₂` (both before and after `.toStandard`), plus
+`adjustAndReduceRStateTransitionBaseZeroWithWidthRule` at `resPhysRegs 0 0 1 = 3` physical
+registers. -/
+example (isExact : Bool) :
+    let Pbase := Resizable.WordSize.adjustRSubroutineCode isExact 2 (twoRegRSub isExact) [] [0]
+    let P := Pbase.bindLastInitParam (Resizable.WordSize.rBaseReg 2 2) doubleWidthInit
+    let Pstd := Pbase.toStandard.bindLastInitParam (Resizable.WordSize.rBaseReg 2 2)
+      (doubleWidthInit.mapSimulates .exactStandard)
+    let P0 := (Resizable.WordSize.adjustRSubroutineCodeBaseZero isExact 2 (twoRegRSub isExact) []
+      [0]).bindLastInitParam (Resizable.WordSize.rBaseReg 2 2) doubleWidthInit
+    let PR0 := Resizable.RegisterReduce.reduceResizableSubroutineCode exactAdditiveSimExact P0
+      [] [Resizable.WordSize.rLane 2 2 0]
+    Resizable.RegisterReduce.resPhysRegs 0 0 1 = 3 ∧
+      (∀ w₂ base, 3 ≤ w₂ → Fits w₂ (base + packedWords 1 (2 * w₂) w₂) →
+        (∃ cert : Resizable.StateTransitionImpl P oneSpec w₂ base Fin.elim0 .unit,
+          Nonempty (Resizable.StateTransitionImpl P.toStandard oneSpec w₂ base Fin.elim0 .unit) ∧
+          ∃ y, RDemonicExec w₂ (base + cert.spaceBound .unit) P.initCode
+            ⟨fun _ => 0, fun _ => 0, base⟩ cert.initTime (· = y) ∧ cert.rep .unit y) ∧
+        ∃ certS : Resizable.StateTransitionImpl Pstd oneSpec w₂ base Fin.elim0 .unit,
+          ∃ yS, RDemonicExec w₂ (base + certS.spaceBound .unit) Pstd.initCode
+            ⟨fun _ => 0, fun _ => 0, base⟩ certS.initTime (· = yS) ∧ certS.rep .unit yS) ∧
+      ∀ w₂, 3 ≤ w₂ → Fits w₂ (packedWords 1 (2 * w₂) w₂ + (rBidirRegs 2 2 + 1)) →
+        ∃ red : Resizable.StateTransitionImpl PR0 oneSpec w₂ 0 Fin.elim0 .unit,
+          ∃ yR, RDemonicExec w₂ (packedWords 1 (2 * w₂) w₂ + (rBidirRegs 2 2 + 1)) PR0.initCode
+            ⟨fun _ => 0, fun _ => 0, 0⟩ red.initTime (· = yR) ∧ red.rep .unit yR := by
+  intro Pbase P Pstd P0 PR0
+  refine ⟨rfl, fun w₂ base hw₂ hfit₀ => ?_, fun w₂ hw₂ hfitR => ?_⟩
+  · let raw := mkAdjR isExact (2 * w₂) w₂ 2 base (by omega) (by omega) le_rfl
+      (fun h => absurd h (by omega)) (fun h => absurd h (by omega))
+    let cert := raw.bindLastInitParam (Resizable.WordSize.rBaseReg 2 2) doubleWidthInit
+      doubleWidthInit_isRegOnlyCode
+      (Resizable.WordSize.rUniformInitParams_ne_rBaseReg 2 (twoRegRSub isExact).initParams)
+      (fun x _ => let ⟨y, hy, _, hv⟩ := doubleWidthInit_exec hw₂ x; ⟨y, hy, hv⟩)
+    let certS := raw.toStandard.bindLastInitParam (Resizable.WordSize.rBaseReg 2 2)
+      (doubleWidthInit.mapSimulates .exactStandard)
+      (isRegOnlyCode_mapSimulates .exactStandard doubleWidthInit_isRegOnlyCode)
+      (Resizable.WordSize.rUniformInitParams_ne_rBaseReg 2 (twoRegRSub isExact).initParams)
+      (fun x _ => let ⟨y, hy, _, hv⟩ := doubleWidthInit_exec hw₂ x
+        ⟨y, hy.mapSimulates .exactStandard, hv⟩)
+    have hx₀ : RData.Bounded w₂ (⟨fun _ => 0, fun _ => 0, base⟩ : RData (rBidirRegs 2 2)) :=
+      ⟨⟨fun _ => fits_zero w₂, fun _ => fits_zero w₂⟩, hfit₀.of_le (Nat.le_add_right _ _),
+        fun _ _ => rfl⟩
+    obtain ⟨y, hy, hrep, _, _⟩ := cert.init_exec hx₀ rfl (fun j => j.elim0) hfit₀
+    obtain ⟨yS, hyS, hrepS, _, _⟩ := certS.init_exec hx₀ rfl (fun j => j.elim0) hfit₀
+    exact ⟨⟨cert, ⟨cert.toStandard⟩, y, hy, hrep⟩, certS, yS, hyS, hrepS⟩
+  · let red := Resizable.WordSize.adjustAndReduceRStateTransitionBaseZeroWithWidthRule (C := 2)
+      (w₂ := w₂) (twoRegRCert isExact (2 * w₂) (by omega)) [] [0] doubleWidthInit List.nodup_nil
+      (by simp [twoRegRSub, RCode.IsRandFree]) (by simp [twoRegRSub, RCode.IsRandFree])
+      doubleWidthInit_isRegOnlyCode (by omega) le_rfl
+      (fun x _ => let ⟨y, hy, _, hv⟩ := doubleWidthInit_exec hw₂ x; ⟨y, hy, hv⟩)
+      (fun _ j => j.elim0) (fun h => absurd h (by omega)) (fun h {_} _ _ => absurd h (by omega))
+      (fun _ h => by simp [twoRegRSub] at h) (fun _ h => nomatch h)
+      (fun _ {_} _ _ _ h => by simp [twoRegRSub] at h) (fun _ _ _ h => by simp [h 0 (by simp)])
+      (fun _ => twoRegR_hout_fit (isExact := isExact) (by omega) (by omega))
+    have hxR : RData.Bounded w₂
+        (⟨fun _ => 0, fun _ => 0, 0⟩ : RData (Resizable.RegisterReduce.resPhysRegs 0 0 1)) :=
+      ⟨⟨fun _ => fits_zero w₂, fun _ => fits_zero w₂⟩, fits_zero w₂, fun _ _ => rfl⟩
+    have hspR : red.spaceBound .unit = packedWords 1 (2 * w₂) w₂ + (rBidirRegs 2 2 + 1) := rfl
+    obtain ⟨yR, hyR, hrepR, _, _⟩ := red.init_exec hxR rfl (fun j => j.elim0)
+      (by
+        rw [Nat.zero_add, hspR]
+        exact hfitR)
+    exact ⟨red, yR, by
+      rw [Nat.zero_add, hspR] at hyR
+      exact hyR, hrepR⟩
 
 private abbrev storeBitRSpec : StateTransitionSpec.{0, 0, 0} where
   State := ℕ
@@ -1857,8 +2076,7 @@ initialization-parameter packing and lane round-tripping in growing (`2 → 4`, 
 shrinking (`5 → 3`, `C = 2`) regimes, plus `adjustAndReduceRStateTransitionBaseZero`. -/
 example (isExact : Bool) :
     let mk (w₁ w₂ C base : ℕ) (hw₁ : 2 ≤ w₁) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
-        (hw₁_fit : w₂ < w₁ → Fits w₂ w₁) (hfit : w₁ < w₂ → Fits w₁ 1)
-        (hpar : w₁ < w₂ → ∀ _ : Fin 1, Fits w₁ 1)
+        (hfit : w₁ < w₂ → Fits w₁ 1) (hpar : w₁ < w₂ → ∀ _ : Fin 1, Fits w₁ 1)
         (hin : w₂ < w₁ → ∀ {s} (o), storeBitRSpec.valid s o →
           ∀ i, (paramRSub isExact).input i = true →
             Fits w₂ ((paramRCert isExact w₁ hw₁).encode o i))
@@ -1869,24 +2087,24 @@ example (isExact : Bool) :
       Resizable.WordSize.adjustRStateTransition (C := C) (base := base) (w₂ := w₂)
         (paramRCert isExact w₁ hw₁) [0] [0]
         (by simp [paramRSub, RCode.IsRandFree]) (by simp [paramRSub, RCode.IsRandFree])
-        hw₂ hC hw₁_fit hpar hfit (fun h {_} _ _ => hfit h)
+        hw₂ hC le_rfl hpar hfit (fun h {_} _ _ => hfit h)
         (fun i hi => by fin_cases i <;> simp_all [paramRSub])
         (fun i hi => by simp_all [paramRSub]) (fun h {s} => hin h (s := s))
         (fun _ _ _ h => by simp [h 0 (by simp)]) hout
     let red := Resizable.WordSize.adjustAndReduceRStateTransitionBaseZero (C := 2) (w₂ := 3)
       (paramRCert isExact 5 (by decide)) [0] [0] (by simp)
       (by simp [paramRSub, RCode.IsRandFree]) (by simp [paramRSub, RCode.IsRandFree])
-      (by decide) (by decide) (fun _ => by decide) (fun h => absurd h (by decide))
+      (by decide) (by decide) (fun h => absurd h (by decide))
       (fun h => absurd h (by decide)) (fun h {_} _ _ => absurd h (by decide))
       (fun i hi => by fin_cases i <;> simp_all [paramRSub])
       (fun i hi => by simp_all [paramRSub])
       (fun _ {_} o hv i hi => paramR_hin_fit (by decide) o hv isExact i hi)
       (fun _ _ _ h => by simp [h 0 (by simp)])
       (fun _ => paramR_hout_fit (isExact := isExact) (w₁ := 5) (w₂ := 3) (by decide) (by decide))
-    (mk 2 4 1 1 (by decide) (by decide) (by decide) (fun h => absurd h (by decide))
+    (mk 2 4 1 1 (by decide) (by decide) (by decide)
         (fun _ => by decide) (fun _ _ => by decide) (fun h => absurd h (by decide))
         (fun h => absurd h (by decide))).spaceBound 1 = 1 ∧
-      (mk 5 3 2 1 (by decide) (by decide) (by decide) (fun _ => by decide)
+      (mk 5 3 2 1 (by decide) (by decide) (by decide)
         (fun h => absurd h (by decide)) (fun h => absurd h (by decide))
         (fun _ {_} o hv i hi => paramR_hin_fit (w₂ := 3) (by decide) o hv isExact i hi)
         (fun _ => paramR_hout_fit (isExact := isExact) (w₁ := 5) (w₂ := 3) (by decide)

@@ -29,14 +29,14 @@ Word-RAM data-structure interfaces while packing `S` logical `w₁`-bit words ti
 `packedWords S w₁ w₂ = (S * w₁ + w₂ - 1) / w₂` contiguous `w₂`-bit words:
 
 1. **Shared single-word lane bridge (`lane`, `packSelectedRegs`, `unpackSelectedRegs`,
-   `packedEndReg`, `packedEndWithWidthRule`, `setFrontierFromLimb`, `uniformSpanPrefix`,
-   `uniformAllocSpan`):** Reuses the upper `r` registers `Fin.natAdd (multiRegs r d) i` of
-   `multiRegs r d + r` as caller-facing single-word I/O and initialization-parameter lanes, leaving
-   the multi-limb logical registers, base register, and logical-width register (`subWidthReg`) in
-   the persistent prefix `[0, r * d + 2)`. Inputs and outputs transported across those lanes fit in
-   `min w₁ w₂` bits; `unpackSelectedRegs` writes `min (src.regs i) (2 ^ w₂ - 1)` (matching
-   `src.regs i` whenever `Fits w₂ (src.regs i)`). Shared initialization helpers also back the
-   randomized fixed-memory and register-reduced wrappers.
+   `packedEndReg`, `packedEndWithWidthRule`, `setFrontierFromLimb`, `uniformInitPrefix`,
+   `uniformSpanPrefix`, `uniformAllocSpan`):** Reuses the upper `r` registers
+   `Fin.natAdd (multiRegs r d) i` of `multiRegs r d + r` as caller-facing single-word I/O and
+   initialization-parameter lanes, leaving the multi-limb logical registers, base register, and
+   logical-width register (`subWidthReg`) in the persistent prefix `[0, r * d + 2)`. Inputs and
+   outputs transported across those lanes fit in `min w₁ w₂` bits; `unpackSelectedRegs` writes
+   `min (src.regs i) (2 ^ w₂ - 1)` (matching `src.regs i` whenever `Fits w₂ (src.regs i)`). Shared
+   initialization helpers also back the randomized fixed-memory and register-reduced wrappers.
 2. **Standalone `DynamicProgram` and `DynamicCertificate` (`adjustDynamicProgram`,
    `dynamicProgramToStandard`, `initBidirData`, `adjustDynamicCertificate`,
    `adjustDynamicCertificate_amortized`, `adjustDynamicCertificate_bound`):** Keeps register count
@@ -73,9 +73,9 @@ Word-RAM data-structure interfaces while packing `S` logical `w₁`-bit words ti
   `fixedDecode`, `fixedRep`, `initBidirData`, `laneInput`, `laneEncode`, `laneArgMatch`,
   `laneDecode`: shared bidirectional multi-limb/lane representation and register-only I/O bridge.
 * `Cslib.DataStructure.WordRAM.WordSize.subWidthReg`, `uniformInitParams`, `SpanAccessHyp`,
-  `packedEndReg`, `packedEndWithWidthRule`, `setFrontierFromLimb`, `uniformSpanPrefix`,
-  `uniformAllocSpan`, `uniformInitSetupWith`: shared uniform runtime initialization and width-rule
-  gadgets.
+  `packedEndReg`, `packedEndWithWidthRule`, `setFrontierFromLimb`, `uniformInitPrefix`,
+  `uniformSpanPrefix`, `uniformAllocSpan`, `uniformInitSetupWith`: shared uniform runtime
+  initialization and width-rule gadgets.
 * `Cslib.DataStructure.WordRAM.WordSize.wrapBidirBodyWith`: shared deterministic/randomized body
   builder parameterized by limb count `d` and body compiler `compile`.
 * `Cslib.DataStructure.WordRAM.WordSize.adjustSubroutineCodeWith`: shared deterministic/randomized
@@ -97,6 +97,8 @@ Word-RAM data-structure interfaces while packing `S` logical `w₁`-bit words ti
   `Cslib.DataStructure.WordRAM.WordSize.packedEndReg_exec`,
   `Cslib.DataStructure.WordRAM.WordSize.packedEndWithWidthRule_isRegOnlyCode`,
   `Cslib.DataStructure.WordRAM.WordSize.packedEndWithWidthRule_exec`,
+  `Cslib.DataStructure.WordRAM.WordSize.uniformInitPrefix_isRegOnlyCode`,
+  `Cslib.DataStructure.WordRAM.WordSize.uniformInitPrefix_exec`,
   `Cslib.DataStructure.WordRAM.WordSize.uniformSpanPrefix_execBounded`,
   `Cslib.DataStructure.WordRAM.WordSize.uniformAllocSpan_exec`,
   `Cslib.DataStructure.WordRAM.WordSize.wrapBidirBody_execBounded`: bounded execution rules for
@@ -1021,19 +1023,22 @@ theorem setFrontierFromLimb_exec {r d base S N w₁ w₂ : ℕ} (frontierReg : F
 /-- Uniform register-only initialization prefix clearing all `r * d` logical limbs and packing
 `initParams` from caller-facing lanes (`r * d + packSteps d k_init` steps), leaving `subBaseReg`
 and `subWidthReg` untouched. -/
-private def uniformInitPrefix (r d k_init : ℕ) (initParams : Fin k_init → Fin r) :
+def uniformInitPrefix (r d k_init : ℕ) (initParams : Fin k_init → Fin r) :
     Code .exact (multiRegs r d + r) :=
   .seq (clearCode (List.ofFn (Fin.castLE (show r * d ≤ multiRegs r d + r by wram_omega))))
     (packSelectedRegs r d (List.ofFn initParams))
 
-private theorem uniformInitPrefix_isRegOnlyCode (r d k_init : ℕ) (initParams : Fin k_init → Fin r) :
+/-- `uniformInitPrefix` executes only register instructions. -/
+theorem uniformInitPrefix_isRegOnlyCode (r d k_init : ℕ) (initParams : Fin k_init → Fin r) :
     IsRegOnlyCode (uniformInitPrefix r d k_init initParams) :=
   ⟨isRegOnly_clearCode _, packSelectedRegs_isRegOnlyCode r d _⟩
 
-private theorem uniformInitPrefix_exec {r d k_init base w₁ w₂ : ℕ} (frontierReg : Fin r)
+/-- Execute `uniformInitPrefix` in `uniformInitPrefixSteps r d k_init` register-only steps,
+producing a `MultiRel` state with empty logical memory, `initParams` loaded from caller lanes, and
+every remaining logical register set to `0`. -/
+theorem uniformInitPrefix_exec {r d k_init base w₁ w₂ : ℕ}
     (initParams : Fin k_init → Fin r) {params : Fin k_init → ℕ} (hw₂ : 2 ≤ w₂)
     (hcap : 2 ^ w₁ ≤ radix w₂ ^ d) (hparams_w₁ : ∀ j, Fits w₁ (params j))
-    (hpar_frontier : ∀ j, initParams j = frontierReg → params j = 0)
     {x : Data (multiRegs r d + r)} (hx : x.Bounded w₂) (hb : x.regs (subBaseReg r d) = base)
     (hw : x.regs (subWidthReg r d) = w₁)
     (hpar : ∀ j, x.regs (lane r d (initParams j)) = params j) :
@@ -1042,7 +1047,8 @@ private theorem uniformInitPrefix_exec {r d k_init base w₁ w₂ : ℕ} (fronti
         (uniformInitPrefixSteps r d k_init) ∧
       u.Bounded w₂ ∧ u.mem = x.mem ∧
       MultiRel r d base 0 w₁ w₂ xVirt (u.comap (Fin.castAdd r)) ∧
-      xVirt.Bounded w₁ ∧ xVirt.regs frontierReg = 0 ∧ (∀ j, xVirt.regs (initParams j) = params j) ∧
+      xVirt.Bounded w₁ ∧ (∀ i, i ∉ List.ofFn initParams → xVirt.regs i = 0) ∧
+      (∀ j, xVirt.regs (initParams j) = params j) ∧
       xVirt.mem = fun _ => 0 := by
   let clearDs := List.ofFn (Fin.castLE (show r * d ≤ multiRegs r d + r by wram_omega))
   obtain ⟨u₁, h1, hz₁, hm₁, hp₁⟩ := exec_clearCode (w := w₂) clearDs x
@@ -1072,11 +1078,7 @@ private theorem uniformInitPrefix_exec {r d k_init base w₁ w₂ : ℕ} (fronti
       (fun hi => by simpa only [updateFromLanes, hi, ↓reduceIte] using hmem_fit i hi)
       (fun hi => by simpa only [updateFromLanes, hi, ↓reduceIte] using fits_zero w₁),
       fun _ => fits_zero w₁⟩,
-    dite (frontierReg ∈ List.ofFn initParams)
-      (fun hi => match List.mem_ofFn.mp hi with
-        | ⟨j, hj⟩ => (ite_eq_left hi).trans ((hj ▸ hl₁_par j).trans (hpar_frontier j hj)))
-      (fun hi => ite_eq_right hi),
-    fun j => by simp [updateFromLanes, hl₁_par j], rfl⟩
+    fun _ hi => ite_eq_right hi, fun j => by simp [updateFromLanes, hl₁_par j], rfl⟩
 
 /-- Zero-memory-access bound on `P.allocSpan` from `srcBase = 0` (`frontierReg = 0`), required to
 lift `P.allocSpan` uniformly at runtime without touching memory outside `[base, base + packed)`. -/
@@ -1124,10 +1126,14 @@ theorem uniformSpanPrefix_execBounded {isExact : Bool}
     simpa [uniformInitParams] using hpar (Fin.castSucc j)
   have hpar_w₁ j : Fits w₁ (params j) :=
     (lt_or_ge w₁ w₂).elim (fun h => hparams_w₁ h j) fun h => (hpar_j j ▸ hx.1 _).mono h
-  obtain ⟨u, xV, hpre, hub, hum, hru, hxVb, hxVf, hxVp, hxVm⟩ :=
-    uniformInitPrefix_exec P.frontierReg P.initParams hw₂
-      (two_pow_le_radix_pow (width_le_three_mul_half hw₂ hcap_le)) hpar_w₁ hpar_frontier hx hb
+  obtain ⟨u, xV, hpre, hub, hum, hru, hxVb, hxV0, hxVp, hxVm⟩ :=
+    uniformInitPrefix_exec P.initParams hw₂
+      (two_pow_le_radix_pow (width_le_three_mul_half hw₂ hcap_le)) hpar_w₁ hx hb
       (by simpa [uniformInitParams] using hpar (Fin.last k_init)) hpar_j
+  have hxVf : xV.regs P.frontierReg = 0 := dite (P.frontierReg ∈ List.ofFn P.initParams)
+    (fun hi => let ⟨j, hj⟩ := List.mem_ofFn.mp hi
+      hj ▸ (hxVp j).trans (hpar_frontier j hj))
+    (hxV0 _)
   obtain ⟨x₁, ⟨n, hn, hse⟩, hx₁m, hx₁b, hx₁f, hx₁p⟩ := hspan_exec hxVb hxVf hxVp
   obtain ⟨v, ⟨m, hm, hex⟩, hvb, hrv, hmv⟩ := compileCode_execBounded hw₂ hcap_le
     (by simpa [packedWords_zero] using (hb ▸ hx.1 (subBaseReg r (3 * cap))).le) hub hru
