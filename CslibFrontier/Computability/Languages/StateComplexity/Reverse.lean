@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.StateComplexity
+public import Mathlib.Computability.NFA
 public import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.GroupTheory.OrderOfElement
@@ -42,6 +43,10 @@ attains `2^n - 1` with `L = ⊤`, now using images of sets under the letters ins
 
 ## Main results
 
+* `DFA.toNFA_reverse_toDFA_accepts`, `DFA.stateComplexity_reverse_eq_encard_range`:
+  Brzozowski's observation [Yu1997, §4.3, Theorem 4.9]. Determinizing the reversal of a DFA all
+  of whose states are reachable (`M.toNFA.reverse.toDFA` in Mathlib) gives a DFA for `L(M)ᴿ`
+  whose reachable part has exactly `stateComplexity L(M)ᴿ` states, i.e. is minimal.
 * `DFA.stateComplexity_accepts_reverse_le`, `Language.stateComplexity_reverse_le`: the reversal
   of a language accepted by a complete DFA with `n` states, or of state complexity `n`, has state
   complexity at most `2^n` [Yu1997, §5.1.2, p. 102].
@@ -92,6 +97,50 @@ theorem revStates_eq_of_leftQuotient_eq (hM : ∀ q, ∃ u, M.eval u = q) {x x' 
   rw [leftQuotient_reverse_accepts, leftQuotient_reverse_accepts] at h1
   change M.eval u.reverse.reverse ∈ M.revStates x ↔ M.eval u.reverse.reverse ∈ M.revStates x' at h1
   rwa [List.reverse_reverse] at h1
+
+/-- The subset automaton of the reversed automaton, Yu's `τ(γ(M))`, is in the state
+`M.revStates x` after reading `x`. -/
+theorem eval_toNFA_reverse_toDFA (x : List α) :
+    M.toNFA.reverse.toDFA.eval x = M.revStates x := by
+  induction x using List.reverseRecOn with
+  | nil =>
+    ext q
+    exact Iff.rfl
+  | append_singleton x a ih =>
+    rw [eval_append_singleton, ih]
+    ext q
+    change q ∈ M.toNFA.reverse.stepSet _ a ↔ _
+    simp only [NFA.mem_stepSet, NFA.reverse_step, toNFA_step, Set.mem_ofPred_eq,
+      Set.mem_singleton_iff]
+    change (∃ t, M.evalFrom t x.reverse ∈ M.accept ∧ t = M.step q a) ↔
+      M.evalFrom q (x ++ [a]).reverse ∈ M.accept
+    rw [List.reverse_append, List.reverse_singleton, List.singleton_append, evalFrom_cons]
+    exact ⟨fun ⟨t, ht, hq⟩ => hq ▸ ht, fun h => ⟨_, h, rfl⟩⟩
+
+/-- Yu's `τ(γ(M))` accepts the reversal of `L(M)`. -/
+theorem toNFA_reverse_toDFA_accepts : M.toNFA.reverse.toDFA.accepts = M.accepts.reverse := by
+  ext x
+  rw [NFA.toDFA_correct, NFA.mem_accepts_reverse, toNFA_correct]
+  exact Iff.rfl
+
+/-- **Brzozowski's minimization** [Yu1997, §4.3, Theorem 4.9]: if every state of `M` is
+reachable, the reachable part of the subset automaton of the reversed automaton, which accepts
+`L(M)ᴿ`, has exactly as many states as a minimal complete DFA for `L(M)ᴿ`. -/
+theorem stateComplexity_reverse_eq_encard_range (hM : ∀ q, ∃ u, M.eval u = q) :
+    M.accepts.reverse.stateComplexity = (Set.range M.toNFA.reverse.toDFA.eval).encard := by
+  have hev : M.toNFA.reverse.toDFA.eval = M.revStates := funext M.eval_toNFA_reverse_toDFA
+  have hrange : Set.range M.accepts.reverse.leftQuotient =
+      (fun S : Set σ => ({y | M.eval y.reverse ∈ S} : Language α)) '' Set.range M.revStates := by
+    rw [← Set.range_comp]
+    congr 1
+    funext x
+    exact M.leftQuotient_reverse_accepts x
+  rw [hev, stateComplexity_eq_encard, hrange]
+  refine Set.InjOn.encard_image ?_
+  rintro _ ⟨x, rfl⟩ _ ⟨x', rfl⟩ h
+  refine M.revStates_eq_of_leftQuotient_eq hM ?_
+  rw [leftQuotient_reverse_accepts, leftQuotient_reverse_accepts]
+  exact h
 
 /-- **State complexity of reversal** [Yu1997, §5.1.2, p. 102]: the reversal of a language
 accepted by a complete DFA with `n` states has state complexity at most `2^n`. -/
