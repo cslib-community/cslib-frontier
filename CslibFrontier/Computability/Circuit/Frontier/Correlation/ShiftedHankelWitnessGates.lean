@@ -479,7 +479,7 @@ private theorem eventually_witness_rows {d b : ℕ} (hd : 1 ≤ d) (K : ℕ)
         (c : Circuit σ (N + w) 1), c.FanInAtMost 2 →
         c.multiarySize ≤ K * N →
         (d : ℝ) * ((c.multiarySize : ℝ) - w - N) ≤ 90001 / 50000 * N →
-        ∀ δ : ℝ, 0 ≤ δ →
+        ∀ δ : ℝ,
         (∑ x : Fin N → Bool,
           (({y : Fin w → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
             δ * 2 ^ N →
@@ -497,7 +497,9 @@ private theorem eventually_witness_rows {d b : ℕ} (hd : 1 ≤ d) (K : ℕ)
   filter_upwards [eventually_ge_atTop M, eventually_ge_atTop 100000000,
     eventually_const_le_mul 2 hγ, eventually_const_le_mul (2 * (b + 2 : ℝ))
       (show 0 < γ ^ 2 by positivity)] with m hm hm' hmγ hmγ'
-  intro u hu N w σ I Acc C hf hK hs δ hδ ht
+  intro u hu N w σ I Acc C hf hK hs δ ht
+  have hδ : 0 ≤ δ := nonneg_of_mul_nonneg_left
+    ((Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _).trans ht) (by positivity)
   obtain ⟨c, heval, hf', hmulti, htotal⟩ := C.exists_eval_eq_multiarySize_size_le I
   have hfan := hf' 2 hf
   rw [← heval] at ht ⊢
@@ -546,7 +548,7 @@ private theorem eventually_witness_rows_linearDegreeRate {d b : ℕ} (hd : 1 ≤
         (c : Circuit σ (N + w) 1), c.FanInAtMost 2 →
         c.multiarySize ≤ K * N →
         (d : ℝ) * ((c.multiarySize : ℝ) - w - N) ≤ 90001 / 50000 * N →
-        ∀ δ : ℝ, 0 ≤ δ →
+        ∀ δ : ℝ,
         (∑ x : Fin N → Bool,
           (({y : Fin w → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
             δ * 2 ^ N →
@@ -567,7 +569,9 @@ private theorem eventually_witness_rows_linearDegreeRate {d b : ℕ} (hd : 1 ≤
     eventually_const_le_mul 2 hγ, eventually_const_le_mul (5 * (b + 3 : ℝ)) hγ,
     eventually_const_le_mul (2 * (b + 3 : ℝ))
       (show 0 < (1 / 100000000 : ℝ) ^ 2 by positivity)] with m hm hm' hmγ hmsparse hmbalanced
-  intro u hu N w σ I Acc C hf hK hs δ hδ ht
+  intro u hu N w σ I Acc C hf hK hs δ ht
+  have hδ : 0 ≤ δ := nonneg_of_mul_nonneg_left
+    ((Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _).trans ht) (by positivity)
   obtain ⟨c, heval, hf', hmulti, htotal⟩ := C.exists_eval_eq_multiarySize_size_le I
   have hfan := hf' 2 hf
   rw [← heval] at ht ⊢
@@ -659,7 +663,7 @@ private theorem eventually_witness_family_of_rows {d b : ℕ} (hd : b = witnessS
         (c : Circuit σ (N + w) 1), c.FanInAtMost 2 →
         c.multiarySize ≤ K * N →
         (d : ℝ) * ((c.multiarySize : ℝ) - w - N) ≤ 90001 / 50000 * N →
-        ∀ δ : ℝ, 0 ≤ δ →
+        ∀ δ : ℝ,
         (∑ x : Fin N → Bool,
           (({y : Fin w → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
             δ * 2 ^ N →
@@ -669,7 +673,7 @@ private theorem eventually_witness_family_of_rows {d b : ℕ} (hd : b = witnessS
       (Acc : Set Bool) (c : Circuit σ (N + w) 1), c.FanInAtMost 2 →
       c.multiarySize ≤ K * N →
       (d : ℝ) * ((c.multiarySize : ℝ) - w - N) ≤ 90001 / 50000 * N →
-      ∀ δ : ℝ, 0 ≤ δ →
+      ∀ δ : ℝ,
       (∑ x : Fin N → Bool,
         (({y : Fin w → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
           δ * 2 ^ N →
@@ -686,7 +690,7 @@ private theorem eventually_witness_family_of_rows {d b : ℕ} (hd : b = witnessS
         (Acc : Set Bool) (c : Circuit σ (N + w) 1), c.FanInAtMost 2 →
         c.multiarySize ≤ K * N →
         (d : ℝ) * ((c.multiarySize : ℝ) - w - N) ≤ 90001 / 50000 * N →
-        ∀ δ : ℝ, 0 ≤ δ →
+        ∀ δ : ℝ,
         (∑ x : Fin N → Bool,
           (({y : Fin w → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
             δ * 2 ^ N →
@@ -704,12 +708,13 @@ correlation after existentially hiding any number of inputs, provided the mean o
 `choose (a - 1) d` is small. Here `a` counts accepting witnesses and subtraction saturates
 at zero. The mean vanishes for pointwise ambiguity at most `d`. The explicit target depends
 on `d`. The linear cap `K` is fixed, the hidden length `w` is arbitrary and unary gates are free. -/
-theorem eventually_abs_correlation_shiftedHankelWitnessFamily_le {d : ℕ} (hd : 1 ≤ d) (K : ℕ) :
+private theorem eventually_abs_correlation_shiftedHankelWitnessFamily_le
+    {d : ℕ} (hd : 1 ≤ d) (K : ℕ) :
     ∀ᶠ N : ℕ in atTop, ∀ (w : ℕ) (σ : Signature.{v}) (I : Interpretation σ Bool)
       (Acc : Set Bool) (c : Circuit σ (N + w) 1), c.FanInAtMost 2 →
       c.multiarySize ≤ K * N →
       (d : ℝ) * ((c.multiarySize : ℝ) - w - N) ≤ 90001 / 50000 * N →
-      ∀ δ : ℝ, 0 ≤ δ →
+      ∀ δ : ℝ,
       (∑ x : Fin N → Bool,
         (({y : Fin w → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
           δ * 2 ^ N →
@@ -725,13 +730,13 @@ theorem eventually_abs_correlation_shiftedHankelWitnessFamily_le {d : ℕ} (hd :
 /-- The same explicit witness-family theorem with residual exponent linear rather than quadratic
 in `d` before accounting for the shift width. Its exact constant improves the preceding residual
 bound for `3334 ≤ d`; the two estimates are combined pointwise below. -/
-theorem eventually_abs_correlation_shiftedHankelWitnessFamily_le_linearDegreeRate
+private theorem eventually_abs_correlation_shiftedHankelWitnessFamily_le_linearDegreeRate
     {d : ℕ} (hd : 1 ≤ d) (K : ℕ) :
     ∀ᶠ N : ℕ in atTop, ∀ (w : ℕ) (σ : Signature.{v}) (I : Interpretation σ Bool)
       (Acc : Set Bool) (c : Circuit σ (N + w) 1), c.FanInAtMost 2 →
       c.multiarySize ≤ K * N →
       (d : ℝ) * ((c.multiarySize : ℝ) - w - N) ≤ 90001 / 50000 * N →
-      ∀ δ : ℝ, 0 ≤ δ →
+      ∀ δ : ℝ,
       (∑ x : Fin N → Bool,
         (({y : Fin w → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
           δ * 2 ^ N →
@@ -756,7 +761,7 @@ theorem eventually_abs_correlation_shiftedHankelWitnessFamily_le_best
       (Acc : Set Bool) (c : Circuit σ (N + w) 1), c.FanInAtMost 2 →
       c.multiarySize ≤ K * N →
       (d : ℝ) * ((c.multiarySize : ℝ) - w - N) ≤ 9 / 5 * N →
-      ∀ δ : ℝ, 0 ≤ δ →
+      ∀ δ : ℝ,
       (∑ x : Fin N → Bool,
         (({y : Fin w → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
           δ * 2 ^ N →
@@ -771,10 +776,10 @@ theorem eventually_abs_correlation_shiftedHankelWitnessFamily_le_best
   filter_upwards [eventually_abs_correlation_shiftedHankelWitnessFamily_le hd K,
     eventually_abs_correlation_shiftedHankelWitnessFamily_le_linearDegreeRate hd K]
       with N hquadratic hlinear
-  intro w σ I Acc c hf hK hs δ hδ ht
+  intro w σ I Acc c hf hK hs δ ht
   have hs' : (d : ℝ) * ((c.multiarySize : ℝ) - w - N) ≤ 90001 / 50000 * N := by
     linarith [Nat.cast_nonneg (α := ℝ) N]
-  exact le_min (hquadratic w σ I Acc c hf hK hs' δ hδ ht)
-    (hlinear w σ I Acc c hf hK hs' δ hδ ht)
+  exact le_min (hquadratic w σ I Acc c hf hK hs' δ ht)
+    (hlinear w σ I Acc c hf hK hs' δ ht)
 
 end Cslib.Circuits.Frontier

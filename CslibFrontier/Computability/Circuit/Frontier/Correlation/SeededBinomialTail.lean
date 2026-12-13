@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.BinomialTail
 import CslibFrontier.Computability.Circuit.Frontier.Correlation.BoundedWitnesses
-public import CslibFrontier.Computability.Circuit.Frontier.Correlation.SeededCut
+import CslibFrontier.Computability.Circuit.Frontier.Correlation.SeededCut
 
 /-!
 # Binomial witness tails after fixing visible seed bits
@@ -21,10 +21,8 @@ specializing or rebuilding the circuit.
 
 ## Main results
 
-* `Network.abs_correlation_fixedSuffix_le_of_binomialTail` bounds a fixed visible-seed slice
-  from the feasible-state tail of one network cut.
-* `abs_correlation_quadForm_fixedSuffix_le_of_witnessTail` pays instead with the accepting-witness
-  tail of a circuit whose genuinely hidden input length remains arbitrary.
+* `abs_correlation_seededQuadForms_le_of_witnessTail` averages the accepting-witness tail over
+  visible seeds while keeping both the circuit cut and genuinely hidden inputs fixed.
 -/
 
 public section
@@ -35,56 +33,20 @@ open Set Matrix
 
 variable {V E : Type*} [Finite E]
 
-private theorem binomial_choose_sum_width_fixedSuffix (w d : ℕ) :
-    (∑ j ∈ Finset.range (d + 1), (2 ^ w : ℕ).choose j) ≤ 2 ^ ((w + 1) * d) := by
-  calc
-    _ ≤ ∑ _j ∈ Finset.range (d + 1), (2 ^ w : ℕ) ^ d := by
-      refine Finset.sum_le_sum fun j hj => (Nat.choose_le_pow _ _).trans ?_
-      exact Nat.pow_le_pow_right (by positivity) (Nat.le_of_lt_succ (Finset.mem_range.mp hj))
-    _ ≤ _ := by
-      rw [Finset.sum_const, smul_eq_mul, Finset.card_range, pow_mul, pow_succ, mul_pow,
-        mul_comm]
-      exact Nat.mul_le_mul_left _ (Nat.lt_two_pow_self (n := d))
-
-private theorem binomialTail_of_gap_fixedSuffix {a N K B r δ T : ℝ} {d w : ℕ}
-    (ha : |a| ≤ 1) (hn : 0 < N) (hk : 0 < K) (hr : 0 ≤ r)
-    (hb : B ≤ 2 ^ ((w + 1) * d)) (hB : 0 ≤ B)
-    (hT : T ≤ δ * N) (ht : 0 ≤ T)
-    (hgap : 2 ^ ((w + 1) * d + d + 3) ≤ r ^ 2 * K)
-    (hc : |a| * N ≤ 2 * T +
-      2 * √(B * (N * 2 ^ d + (2 ^ (d + 1) - 1) * T) * N / K)) :
-    |a| ≤ 2 * δ + r := by
-  by_cases hδ : 1 ≤ 2 * δ
-  · exact ha.trans (hδ.trans (le_add_of_nonneg_right hr))
-  let M := N * 2 ^ d + (2 ^ (d + 1) - 1) * T
-  have hm : M ≤ 2 ^ (d + 1) * N := by
-    have h2 : 2 * T ≤ N := by
-      linarith only [hT, mul_lt_mul_of_pos_right (lt_of_not_ge hδ) hn]
-    unfold M
-    rw [pow_succ]
-    linarith only [ht, mul_le_mul_of_nonneg_left h2 (by positivity : (0 : ℝ) ≤ 2 ^ d)]
-  have hs : 2 * √(B * M * N / K) ≤ r * N := by
-    apply le_of_mul_le_mul_left _ (by norm_num : (0 : ℝ) < 2⁻¹)
-    rw [← mul_assoc, inv_mul_cancel₀ (by norm_num : (2 : ℝ) ≠ 0), one_mul]
-    apply Real.sqrt_le_iff.mpr
-    refine ⟨by positivity, (div_le_iff₀ hk).mpr ?_⟩
-    calc
-      B * M * N ≤ (2 ^ ((w + 1) * d) * (2 ^ (d + 1) * N)) * N := by
-        apply mul_le_mul_of_nonneg_right _ hn.le
-        exact (mul_le_mul_of_nonneg_left hm hB).trans
-          (mul_le_mul_of_nonneg_right hb (by positivity))
-      _ = 2 ^ ((w + 1) * d + d + 3) * (N ^ 2 / 4) := by
-        rw [pow_add _ _ 3, pow_add, pow_succ]
-        ring
-      _ ≤ r ^ 2 * K * (N ^ 2 / 4) := mul_le_mul_of_nonneg_right hgap (by positivity)
-      _ = _ := by ring
-  apply le_of_mul_le_mul_right _ hn
-  rw [add_mul, mul_assoc]
-  exact hc.trans (add_le_add (mul_le_mul_of_nonneg_left hT (by norm_num)) hs)
+private def Network.fixSuffix {n k : ℕ} (N : Network Bool (Fin (n + k)) V E)
+    (z : Fin k → Bool) : Network Bool (Fin n) V E where
+  toMultigraph := N.toMultigraph
+  site i := N.site (Fin.castAdd k i)
+  Constraint v x α := N.Constraint v (Fin.append x z) α
+  constraint_congr v x x' α α' hx hα :=
+    N.constraint_congr v _ _ α α' (fun i hi => by
+      induction i using Fin.addCases with
+      | left j => simpa only [Fin.append_left] using hx j hi
+      | right j => simp only [Fin.append_right]) hα
 
 /-- Charge the degree-`d` binomial tail on one visible-seed slice of a fixed network cut.
 The cut, crossing-state type and data partition are independent of the fixed suffix. -/
-theorem Network.abs_correlation_fixedSuffix_le_of_binomialTail {n k : ℕ}
+private theorem Network.abs_correlation_fixedSuffix_le_of_binomialTail {n k : ℕ}
     (N : Network Bool (Fin (n + k)) V E) (L : Set V) (z : Fin k → Bool)
     (Q : Matrix (Fin n) (Fin n) (ZMod 2)) {d : ℕ} (hd : 0 < d) {δ r : ℝ} (hr : 0 ≤ r)
     (ht : (∑ x : Fin n → Bool,
@@ -94,57 +56,23 @@ theorem Network.abs_correlation_fixedSuffix_le_of_binomialTail {n k : ℕ}
       r ^ 2 * 2 ^ (Q + Qᵀ).cutRank (Fin.castAdd k ⁻¹' N.readIn L)) :
     |correlation {x | BitString.quadForm Q x}
       {x | Fin.append x z ∈ N.accepted}| ≤ 2 * δ + r := by
-  classical
-  let := Fintype.ofFinite ↥(N.edgeCut L)
-  let D : Set (Fin n) := Fin.castAdd k ⁻¹' N.readIn L
-  let A := fun x : Fin n → Bool => (N.feasibleCutStates L (Fin.append x z)).toFinset
-  have ha (x) : (A x).card = (N.feasibleCutStates L (Fin.append x z)).ncard := by
-    rw [ncard_eq_toFinset_card']
-  have he (x) : Fin.append x z ∈ N.accepted ↔ (A x).card ≠ 0 := by
-    rw [ha, ← Nat.pos_iff_ne_zero, Set.ncard_pos]
-    exact ⟨fun ⟨α, hα⟩ => ⟨_, α, hα, rfl⟩, fun ⟨_, α, hα, _⟩ => ⟨α, hα⟩⟩
-  have hrect (s : N.edgeCut L → Bool) :
-      ∃ (U : Set (D → Bool)) (W : Set (↥Dᶜ → Bool)),
-        {x | s ∈ A x} = rectangle D U W := by
-    let R := {x : Fin n → Bool | s ∈ N.feasibleCutStates L (Fin.append x z)}
-    refine ⟨D.domRestrict '' R, Dᶜ.domRestrict '' R, ?_⟩
-    ext x
-    simp only [Set.mem_ofPred_eq, A, Set.mem_toFinset]
-    constructor
-    · intro hx
-      exact ⟨⟨x, hx, rfl⟩, x, hx, rfl⟩
-    rintro ⟨⟨a, haR, hax⟩, b, hbR, hbx⟩
-    rw [N.mem_feasibleCutStates_iff L s]
-    refine ⟨⟨Fin.append a z, domRestrict_eq_domRestrict_iff.mpr ?_, haR⟩,
-      ⟨Fin.append b z, domRestrict_eq_domRestrict_iff.mpr ?_, hbR⟩⟩
-    · apply eqOn_append_right_of_eqOn_preimage z
-      exact domRestrict_eq_domRestrict_iff.mp hax
-    · apply eqOn_append_right_of_eqOn_preimage z
-      intro i hi
-      apply domRestrict_eq_domRestrict_iff.mp hbx
-      simpa only [D, Set.mem_compl_iff, Set.mem_preimage] using hi
-  have H := abs_correlation_quadForm_le_of_binomialTail Q D
-    {x | Fin.append x z ∈ N.accepted} A he hrect hd
-  simp only [ha, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-    Set.fintypeCard_eq_ncard, Nat.cast_pow, Nat.cast_ofNat] at H
-  dsimp only [D] at H ⊢
-  refine binomialTail_of_gap_fixedSuffix
-    (B := ∑ j ∈ Finset.range (d + 1),
-      ((2 ^ (N.edgeCut L).ncard).choose j : ℝ))
-    (T := ∑ x : Fin n → Bool,
-      (((N.feasibleCutStates L (Fin.append x z)).ncard - 1).choose d : ℝ))
-    (r := r) (δ := δ) (abs_correlation_le_one _ _) (by positivity) (by positivity)
-    hr ?_ (by positivity) ht (by positivity) hgap (H.trans ?_)
-  · exact_mod_cast binomial_choose_sum_width_fixedSuffix (N.edgeCut L).ncard d
-  · have hcoef : (2 : ℝ) ^ d - 1 ≤ 2 ^ (d + 1) - 1 := by
-      rw [pow_succ]
-      linarith [show (0 : ℝ) ≤ 2 ^ d by positivity]
-    gcongr
+  have hstates (x : Fin n → Bool) :
+      (N.fixSuffix z).feasibleCutStates L x = N.feasibleCutStates L (Fin.append x z) := rfl
+  have hread : (N.fixSuffix z).readIn L = Fin.castAdd k ⁻¹' N.readIn L := rfl
+  have hcut : (N.fixSuffix z).edgeCut L = N.edgeCut L := rfl
+  have haccepted : (N.fixSuffix z).accepted = {x | Fin.append x z ∈ N.accepted} := rfl
+  rw [← haccepted]
+  apply (N.fixSuffix z).abs_correlation_le_of_binomialTail L Q hd hr
+  · simp_rw [hstates]
+    rw [Fintype.card_fin]
+    exact ht
+  · rw [hcut, hread]
+    exact hgap
 
 /-- Charge the accepting-witness tail on one fixed visible-seed slice of a circuit. The cut is
 chosen in the network that hides only the final `t` witness inputs, so neither the cut nor its
 crossing-state space depends on the seed `z`. -/
-theorem abs_correlation_quadForm_fixedSuffix_le_of_witnessTail {σ : Signature}
+private theorem abs_correlation_quadForm_fixedSuffix_le_of_witnessTail {σ : Signature}
     {n k t d : ℕ} (c : Circuit σ ((n + k) + t) 1) (I : Interpretation σ Bool)
     (Acc : Set Bool) (L : Set (Compiler.Vertex c)) (z : Fin k → Bool)
     (Q : Matrix (Fin n) (Fin n) (ZMod 2)) (hd : 0 < d) {δ r : ℝ} (hr : 0 ≤ r)
