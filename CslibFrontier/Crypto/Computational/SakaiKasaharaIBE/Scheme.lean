@@ -8,11 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
+public import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 public import CslibFrontier.Crypto.Computational.Pairing
 public import CslibFrontier.Crypto.Computational.SakaiKasaharaIBE
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure -- shake: keep
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Word-level Sakai–Kasahara identity-based encryption algorithms and completeness
@@ -41,7 +43,6 @@ distributions, and `skDecrypt` recovers the encoded target-group element word
 * `Cslib.Crypto.SakaiKasaharaIBE.skKeyGen`, `Cslib.Crypto.SakaiKasaharaIBE.skExtract`,
   `Cslib.Crypto.SakaiKasaharaIBE.skEncryptWord`, `Cslib.Crypto.SakaiKasaharaIBE.skEncrypt`,
   `Cslib.Crypto.SakaiKasaharaIBE.skDecrypt`: word-level Sakai–Kasahara IBE algorithms.
-* `Cslib.Crypto.SakaiKasaharaIBE.subGT`: polynomial-time subtraction in `P.GT`.
 
 ## Main results
 
@@ -51,9 +52,11 @@ distributions, and `skDecrypt` recovers the encoded target-group element word
   `Cslib.Crypto.SakaiKasaharaIBE.isPPTOn_skEncrypt`,
   `Cslib.Crypto.SakaiKasaharaIBE.computableInPolyTime_skDecrypt`: uniform polynomial-time and
   strict-PPT certificates.
-* `Cslib.Crypto.SakaiKasaharaIBE.skDecrypt_skEncryptWord`,
-  `Cslib.Crypto.SakaiKasaharaIBE.skDecrypt_skEncrypt`: word-level decryption completeness
-  recovering `P.GT.encode d ((mNat : ZMod q) • gT)` whenever `(s + idTag : ZMod q) ≠ 0`.
+* `Cslib.Crypto.SakaiKasaharaIBE.skExtract_eq_encode`,
+  `Cslib.Crypto.SakaiKasaharaIBE.skDecrypt_skEncryptWord`,
+  `Cslib.Crypto.SakaiKasaharaIBE.skDecrypt_skEncrypt`: extraction agreement and word-level
+  decryption completeness recovering `P.GT.encode d ((mNat : ZMod q) • gT)` whenever
+  `(s + idTag : ZMod q) ≠ 0`.
 -/
 
 public section
@@ -141,33 +144,7 @@ enc_structure encCiphertextWord : CiphertextWord where
 theorem isPPTOn_skKeyGen (P : PairingGroupFamily) :
     IsPPTOn (encProd encUnary P.G₀.encDesc) (encProd (encPublicKey P) (encSecretKey P))
       (fun input => skKeyGen P input.1 input.2) := by
-  have hunit := P.G₀.isPPTOn_sampleNonzeroExp
-    (ComputableInPolyTime.fst encUnary P.G₀.encDesc)
-    (ComputableInPolyTime.snd encUnary P.G₀.encDesc)
-  have hexp : IsPPTOn (encProd (encProd encUnary P.G₀.encDesc) encNat) encNat
-      (fun p => P.G₀.sampleExp p.1.1 p.1.2) :=
-    P.G₀.isPPTOn_sampleExp
-      ((ComputableInPolyTime.fst encUnary P.G₀.encDesc).comp (ComputableInPolyTime.fst _ _))
-      ((ComputableInPolyTime.snd encUnary P.G₀.encDesc).comp (ComputableInPolyTime.fst _ _))
-  let encIn := encProd (encProd (encProd encUnary P.G₀.encDesc) encNat) encNat
-  have hid := ComputableInPolyTime.id' (encIn := encIn)
-  have hd := hid.fst'.fst'.snd'
-  have hβ := hid.fst'.snd'
-  have hs := hid.snd'
-  have hg₁ := P.G₀.computableInPolyTime_smul_comp hd hβ
-    (P.G₀.computableInPolyTime_encode_generator hd)
-  have hpkW := P.G₁.toFamily.computableInPolyTime_smul_comp hd hs
-    (P.G₁.computableInPolyTime_encode_generator hd)
-  have hpk : ComputableInPolyTime
-      (fun p : ((ℕ × P.G₀.Desc) × ℕ) × ℕ => (skKeyGenPair P p.1.1.2 p.1.2 p.2).1)
-      encIn (encPublicKey P) :=
-    encPublicKey_mk_polyTime P hd hg₁ hpkW
-  have hsk : ComputableInPolyTime
-      (fun p : ((ℕ × P.G₀.Desc) × ℕ) × ℕ => (skKeyGenPair P p.1.1.2 p.1.2 p.2).2)
-      encIn (encSecretKey P) :=
-    encSecretKey_mk_polyTime P hd hβ hs
-  unfold skKeyGen
-  exact IsPPTOn.bind_with hunit (IsPPTOn.bind_with hexp (hpk.prod hsk).isPPTOn)
+  realize_ppt [skKeyGen, skKeyGenPair]
 
 /-- Deterministic word-level identity key extraction: `((s + idTag)⁻¹ * β) • g₀` when
 `s + idTag ≢ 0 (mod q)` and `0` otherwise. -/
@@ -182,75 +159,30 @@ theorem isPPTOn_skKeyGen (P : PairingGroupFamily) :
 @[fun_prop] theorem computableInPolyTime_skExtract (P : PairingGroupFamily) :
     ComputableInPolyTime (fun p : SecretKey P × ℕ => skExtract P p.1 p.2)
       (encProd (encSecretKey P) encNat) encBits := by
-  let encIn := encProd (encSecretKey P) encNat
-  have hid := ComputableInPolyTime.id' (encIn := encIn)
-  have hd := encSecretKey_desc_polyTime P hid.fst'
-  have hβ := encSecretKey_βNat_polyTime P hid.fst'
-  have hs := encSecretKey_sNat_polyTime P hid.fst'
-  have hm := hid.snd'
-  have hq := P.G₀.computableInPolyTime_order_comp hd
-  have hdenom := ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_add' hs hm) hq
-  have hexp := ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.binary_mul' (ComputableInPolyTime.binary_modInv' hdenom hq) hβ) hq
-  have hzero : ComputableInPolyTime (fun p : SecretKey P × ℕ => P.G₀.encode p.1.desc 0)
-      encIn encBits := by
-    have heq : (fun p : SecretKey P × ℕ => P.G₀.encode p.1.desc 0) =
-        fun p => P.G₀.smul (p.1.desc, P.G₀.order p.1.desc,
-          P.G₀.encode p.1.desc (P.G₀.generator p.1.desc)) := by
-      funext p; rw [P.G₀.smul_encode, ZMod.natCast_self, zero_smul]
-    rw [heq]
-    exact P.G₀.computableInPolyTime_smul_comp hd hq (P.G₀.computableInPolyTime_encode_generator hd)
-  have hnonzero := P.G₀.computableInPolyTime_smul_comp hd hexp
-    (P.G₀.computableInPolyTime_encode_generator hd)
-  exact (ComputableInPolyTime.decide_eq' hdenom (ComputableInPolyTime.const 0)).ite_decide
-    hzero hnonzero
+  realize_ppt [skExtract]
 
-theorem skExtract_eq_encode (P : PairingGroupFamily) (sk : SecretKey P) (idTag : ℕ)
-    (hne : ((sk.sNat + idTag : ℕ) : ZMod (P.G₀.order sk.desc)) ≠ 0) :
+theorem skExtract_eq_encode (P : PairingGroupFamily) (sk : SecretKey P) (idTag : ℕ) :
     skExtract P sk idTag = P.G₀.encode sk.desc
       ((toParams P sk.desc (sk.βNat : ZMod (P.G₀.order sk.desc))).extractKey
         (sk.sNat : ZMod (P.G₀.order sk.desc)) (idTag : ZMod (P.G₀.order sk.desc))) := by
   have hprime := P.G₀.prime_order sk.desc
   have hpos : 0 < P.G₀.order sk.desc := hprime.pos
-  have hd0 : (sk.sNat + idTag) % P.G₀.order sk.desc ≠ 0 := by
-    intro h0
-    apply hne
-    exact (ZMod.natCast_eq_zero_iff (sk.sNat + idTag) (P.G₀.order sk.desc)).mpr
-      (Nat.dvd_of_mod_eq_zero h0)
-  have hcop : Nat.Coprime ((sk.sNat + idTag) % P.G₀.order sk.desc) (P.G₀.order sk.desc) :=
-    (hprime.coprime_iff_not_dvd.mpr
-      (Nat.not_dvd_of_pos_of_lt (Nat.pos_of_ne_zero hd0) (Nat.mod_lt _ hpos))).symm
-  have hinv := BinaryGcd.modInv_eq_zmod_inv_val
-    (a := (sk.sNat + idTag) % P.G₀.order sk.desc) hpos hcop
   unfold skExtract Params.extractKey toParams
-  simp only [hd0, ↓reduceIte, P.G₀.smul_encode, ZMod.natCast_mod, Nat.cast_mul]
-  congr 1
-  rw [hinv, ZMod.natCast_zmod_val, ZMod.natCast_mod, Nat.cast_add, smul_smul]
-
-/-- Subtraction in `P.GT` via `a + (q - 1) • b`. -/
-@[expose] def subGT (P : PairingGroupFamily) (d : P.G₀.Desc) (a b : List Bool) : List Bool :=
-  P.GT.add (d, a, P.GT.smul (d, P.G₀.order d - 1, b))
-
-theorem subGT_encode (P : PairingGroupFamily) (d : P.G₀.Desc) (x y : P.GT.Carrier d) :
-    subGT P d (P.GT.encode d x) (P.GT.encode d y) = P.GT.encode d (x - y) := by
-  have hpos : 0 < P.G₀.order d := (P.G₀.prime_order d).pos
-  unfold subGT
-  rw [P.GT.smul_encode, P.GT.add_encode]
-  congr 1
-  rw [Nat.cast_sub hpos, Nat.cast_one, ZMod.natCast_self, zero_sub, neg_smul, one_smul,
-    sub_eq_add_neg]
-
-@[fun_prop] theorem computableInPolyTime_subGT (P : PairingGroupFamily) {α : Type}
-    {enc : α ↪ List Bool} {d : α → P.G₀.Desc} {a b : α → List Bool}
-    (hd : ComputableInPolyTime d enc P.G₀.encDesc)
-    (ha : ComputableInPolyTime a enc encBits)
-    (hb : ComputableInPolyTime b enc encBits) :
-    ComputableInPolyTime (fun x => subGT P (d x) (a x) (b x)) enc encBits := by
-  unfold subGT
-  have hqSub := ComputableInPolyTime.binary_sub'
-    (P.G₀.computableInPolyTime_order_comp hd) (ComputableInPolyTime.const 1)
-  exact P.GT.toFamily.computableInPolyTime_add_comp hd ha
-    (P.GT.toFamily.computableInPolyTime_smul_comp hd hqSub hb)
+  dsimp only
+  split_ifs with hd0
+  · have hz : (sk.sNat : ZMod (P.G₀.order sk.desc)) + (idTag : ZMod (P.G₀.order sk.desc)) = 0 := by
+      rw [← Nat.cast_add]
+      exact (ZMod.natCast_eq_zero_iff (sk.sNat + idTag) (P.G₀.order sk.desc)).mpr
+        (Nat.dvd_of_mod_eq_zero hd0)
+    rw [hz, inv_zero, zero_smul]
+  · have hcop : Nat.Coprime ((sk.sNat + idTag) % P.G₀.order sk.desc) (P.G₀.order sk.desc) :=
+      (hprime.coprime_iff_not_dvd.mpr
+        (Nat.not_dvd_of_pos_of_lt (Nat.pos_of_ne_zero hd0) (Nat.mod_lt _ hpos))).symm
+    have hinv := BinaryGcd.modInv_eq_zmod_inv_val
+      (a := (sk.sNat + idTag) % P.G₀.order sk.desc) hpos hcop
+    simp only [P.G₀.smul_encode, ZMod.natCast_mod, Nat.cast_mul]
+    congr 1
+    rw [hinv, ZMod.natCast_zmod_val, ZMod.natCast_mod, Nat.cast_add, smul_smul]
 
 /-- Deterministic word-level encryption of an encoded target-group element `mWord` to `idTag`
 using randomness `rNat`. -/
@@ -267,22 +199,7 @@ using randomness `rNat`. -/
     ComputableInPolyTime
       (fun p : PublicKey P × ℕ × ℕ × List Bool => skEncryptWord P p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encProd (encPublicKey P) (encProd encNat (encProd encNat encBits))) encCiphertextWord := by
-  let encIn := encProd (encPublicKey P) (encProd encNat (encProd encNat encBits))
-  have hid := ComputableInPolyTime.id' (encIn := encIn)
-  have hd := encPublicKey_desc_polyTime P hid.fst'
-  have hg₁ := encPublicKey_g₁Word_polyTime P hid.fst'
-  have hpk := encPublicKey_pkWord_polyTime P hid.fst'
-  have hidTag := hid.snd'.fst'
-  have hr := hid.snd'.snd'.fst'
-  have hm := hid.snd'.snd'.snd'
-  have hg₂ := P.G₁.computableInPolyTime_encode_generator hd
-  have hbase := P.G₁.toFamily.computableInPolyTime_add_comp hd hpk
-    (P.G₁.toFamily.computableInPolyTime_smul_comp hd hidTag hg₂)
-  have hu := P.G₁.toFamily.computableInPolyTime_smul_comp hd hr hbase
-  have hpair := P.computableInPolyTime_pairEncoded.comp (hd.prod (hg₁.prod hg₂))
-  have hmask := P.GT.toFamily.computableInPolyTime_smul_comp hd hr hpair
-  have hv := P.GT.toFamily.computableInPolyTime_add_comp hd hm hmask
-  exact encCiphertextWord_mk_polyTime hu hv
+  realize_ppt [skEncryptWord]
 
 theorem skEncryptWord_eq (P : PairingGroupFamily) (d : P.G₀.Desc)
     (β s : ZMod (P.G₀.order d)) (idTag rNat : ℕ) (m : P.GT.Carrier d) :
@@ -308,37 +225,20 @@ congruent modulo `q` induce identical ciphertext distributions; `skDecrypt` reco
 theorem isPPTOn_skEncrypt (P : PairingGroupFamily) :
     IsPPTOn (encProd encUnary (encProd (encPublicKey P) (encProd encNat encNat)))
       encCiphertextWord (fun input => skEncrypt P input.1 input.2.1 input.2.2.1 input.2.2.2) := by
-  let encIn := encProd encUnary (encProd (encPublicKey P) (encProd encNat encNat))
-  have hid := ComputableInPolyTime.id' (encIn := encIn)
-  have hd := encPublicKey_desc_polyTime P hid.snd'.fst'
-  have hr := P.G₀.isPPTOn_sampleExp hid.fst' hd
-  let encOut := encProd encIn encNat
-  have hq := ComputableInPolyTime.id' (encIn := encOut)
-  have hqd := hd.comp hq.fst'
-  have hm := P.GT.toFamily.computableInPolyTime_smul_comp hqd hq.fst'.snd'.snd'.snd'
-    (P.GT.computableInPolyTime_encode_generator hqd)
-  have hres := (computableInPolyTime_skEncryptWord P).comp
-    (hq.fst'.snd'.fst'.prod (hq.fst'.snd'.snd'.fst'.prod (hq.snd'.prod hm)))
-  exact IsPPTOn.bind_with hr hres.isPPTOn
+  realize_ppt [skEncrypt, skEncryptWord]
 
 /-- Deterministic word-level decryption returning the encoded `P.GT` message element word (for
 exponent-encoded ciphertexts from `skEncrypt`, `P.GT.encode d ((mNat : ZMod q) • gT)` rather than
 `mNat`). -/
 @[expose] def skDecrypt (P : PairingGroupFamily) (pk : PublicKey P) (skWord : List Bool)
     (ct : CiphertextWord) : List Bool :=
-  subGT P pk.desc ct.vWord (P.pairEncoded (pk.desc, skWord, ct.uWord))
+  P.GT.toFamily.wordSub pk.desc ct.vWord (P.pairEncoded (pk.desc, skWord, ct.uWord))
 
 @[fun_prop] theorem computableInPolyTime_skDecrypt (P : PairingGroupFamily) :
     ComputableInPolyTime (fun p : PublicKey P × List Bool × CiphertextWord =>
       skDecrypt P p.1 p.2.1 p.2.2)
       (encProd (encPublicKey P) (encProd encBits encCiphertextWord)) encBits := by
-  let encIn := encProd (encPublicKey P) (encProd encBits encCiphertextWord)
-  have hid := ComputableInPolyTime.id' (encIn := encIn)
-  have hd := encPublicKey_desc_polyTime P hid.fst'
-  have hu := encCiphertextWord_uWord_polyTime hid.snd'.snd'
-  have hv := encCiphertextWord_vWord_polyTime hid.snd'.snd'
-  have hpair := P.computableInPolyTime_pairEncoded.comp (hd.prod (hid.snd'.fst'.prod hu))
-  exact computableInPolyTime_subGT P hd hv hpair
+  realize_ppt [skDecrypt]
 
 /-! ### Decryption completeness -/
 
@@ -353,7 +253,8 @@ theorem skDecrypt_skEncryptWord (P : PairingGroupFamily) (d : P.G₀.Desc)
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   intro pk skWord
   rw [skEncryptWord_eq]
-  simp only [skDecrypt, pk, skWord, P.pairEncoded_encode, subGT_encode]
+  simp only [skDecrypt, pk, skWord, P.pairEncoded_encode]
+  rw [P.GT.toFamily.wordSub_encode]
   congr 1
   simpa [Params.decrypt, Params.mpk, toParams] using
     (toParams P d β).decrypt_encrypt hne (rNat : ZMod (P.G₀.order d)) m
@@ -370,18 +271,10 @@ theorem skDecrypt_skEncrypt (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
     (hne : ((sk.sNat + idTag : ℕ) : ZMod (P.G₀.order d)) ≠ 0) :
     skDecrypt P pk (skExtract P sk idTag) ct =
       P.GT.encode d ((mNat : ZMod (P.G₀.order d)) • P.GT.generator d) := by
-  simp only [skKeyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff] at hk
-  rcases hk with ⟨β, _, s, _, hpksk⟩
-  obtain ⟨rfl, rfl⟩ := Prod.ext_iff.mp hpksk
-  simp only [skEncrypt, skKeyGenPair, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at he
-  rcases he with ⟨r, _, hct⟩
-  subst hct
-  dsimp only [skKeyGenPair] at hne ⊢
-  rw [skExtract_eq_encode P ⟨d, β, s⟩ idTag hne, P.G₀.smul_encode, P.G₁.smul_encode,
-    P.GT.smul_encode]
-  simpa [skKeyGenPair, P.G₀.smul_encode, P.G₁.smul_encode, Nat.cast_add] using
+  supp_cases hk [skKeyGen, skKeyGenPair] with ⟨β, -, s, -, rfl, rfl⟩
+  supp_cases he [skEncrypt] with ⟨r, -, rfl⟩
+  rw [skExtract_eq_encode, P.G₀.smul_encode, P.G₁.smul_encode, P.GT.smul_encode]
+  simpa [P.G₀.smul_encode, P.G₁.smul_encode, Nat.cast_add] using
     skDecrypt_skEncryptWord P d (β : ZMod (P.G₀.order d)) (s : ZMod (P.G₀.order d))
       idTag r ((mNat : ZMod (P.G₀.order d)) • P.GT.generator d)
       (by simpa [Nat.cast_add] using hne)

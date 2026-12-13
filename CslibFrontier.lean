@@ -4592,7 +4592,6 @@ public import CslibFrontier.Computability.Communication.ViewProtocol.Discrepancy
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePiPrimitives
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness
 public import CslibFrontier.Computability.Complexity.Classes.AverageCase.SharpP
-public import CslibFrontier.Crypto.Computational.SakaiKasaharaIBE.BDHI
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.RotationSystemsEulerGenusHeawoodFiveColorAndGrinberg.Grinberg46
 public import CslibFrontier.Foundations.Data.BitString.ZModSpace
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.PlaneReachability

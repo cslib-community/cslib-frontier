@@ -7,42 +7,54 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
+public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.QDBDHI
 public import CslibFrontier.Crypto.Computational.Encryption.IdentityBased
 public import CslibFrontier.Crypto.Computational.SakaiKasaharaIBE.Scheme
-public import CslibFrontier.Crypto.Computational.SakaiKasaharaIBE.BDHI
-public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
+public import CslibFrontier.Foundations.Control.Monad.Memoize
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Interactive.Security.Repeat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure -- shake: keep
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Computability.Probabilistic.Oracle.Time
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Repeat
+import CslibFrontier.Crypto.Computational.BonehBoyenSig.QSDH
+import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
+import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Languages.Probabilistic.Memoize.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
+import CslibFrontier.Languages.Probabilistic.RandomOracle.AnswerList
+import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# Selective-ID ROM security step for Sakai–Kasahara IBE under `DecisionBDHIHard`
+# Selective-ID ROM security step for Sakai–Kasahara IBE under `PairingGroupFamily.QDBDHI`
 
 Original word-level selective-identity Random Oracle Model (`IND-sID-CPA`) security reduction
-(`skSelectiveROMGame`, `SKSelectiveROMSecure`) for Sakai–Kasahara identity-based encryption over an
-asymmetric `P : PairingGroupFamily` under the **novel** word-level assumption `DecisionBDHIHard`
-(`CslibFrontier/Crypto/Computational/SakaiKasaharaIBE/BDHI.lean`). No implication in either
-direction between `DecisionBDHIHard` and textbook decisional `ℓ`-BDHI (Boneh–Boyen 2004 /
-Chen–Cheng 2005) is formalized here; accordingly, the theorems below are presented as original
-steps under `DecisionBDHIHard`, not as cited textbook endpoints.
+(`skSelectiveROMGame`, `SKSelectiveROMSecure`, `skSelectiveROMSecure_of_qdbdhi`) for
+Sakai–Kasahara identity-based encryption over an asymmetric `P : PairingGroupFamily` directly
+under the library-novel asymmetric `q`-DBDHI assumption `PairingGroupFamily.QDBDHI`
+(`CslibFrontier/Crypto/Computational/DodisYampolskiyVRF/QDBDHI.lean`), quantified over
+polynomially bounded degree schedules. No implication in either direction between
+`PairingGroupFamily.QDBDHI` and textbook symmetric `ℓ`-BDHI (Boneh–Boyen 2004 / Chen–Cheng 2005)
+is formalized here; accordingly, the results below are presented as original steps under
+`PairingGroupFamily.QDBDHI`, not as cited textbook endpoints.
 
 ## Adversary model and exponent-encoded message convention
 
 Adversaries are instances of the shared three-stage selective IBE interface
 `Cslib.Crypto.Encryption.SelectiveIBEAdversaryOf ℕ Bool` with uniform strict-(oracle)-PPT
 predicate `SelectiveIBEAdversaryOf.IsPPT encNat`
-(`CslibFrontier/Crypto/Computational/Encryption/IdentityBased.lean`): `target`
-commits to `(idStar, st₀)` before setup, and `choose` / `guess` query channel `false` (lazy RO
+(`CslibFrontier/Crypto/Computational/Encryption/IdentityBased.lean`): `target` commits to
+`(idStar, st₀)` before setup, and `choose` / `guess` query channel `false` (lazy RO
 `H₁ : ID → ZMod q`) and channel `true` (`Extract`, logging whether `idStar` was queried).
 
 Challenge messages are natural-number scalars `(m₀, m₁) : ℕ × ℕ` encoded into the target group
@@ -53,23 +65,27 @@ rather than the integer `mNat` itself.
 
 ## Main definitions
 
+* `Cslib.Crypto.SakaiKasaharaIBE.RealROMState`,
+  `Cslib.Crypto.SakaiKasaharaIBE.realLookupOrSample`,
+  `Cslib.Crypto.SakaiKasaharaIBE.realROHandler`: lazy random-oracle and extraction handler state
+  and transitions for the real selective-ID game.
 * `Cslib.Crypto.SakaiKasaharaIBE.skSelectiveROMGame`,
   `Cslib.Crypto.SakaiKasaharaIBE.SKSelectiveROMSecure`: two-world selective-ID ROM security
   experiment (exponent-encoded target-group messages) and asymptotic security predicate against
   `SelectiveIBEAdversaryOf ℕ Bool`.
-* `Cslib.Crypto.SakaiKasaharaIBE.bdhiAdversary`: uniform strict-PPT reduction to
-  `DecisionBDHIHard`.
+* `Cslib.Crypto.SakaiKasaharaIBE.qdbdhiAdversary`: uniform strict-PPT `PairingGroupFamily.QDBDHI`
+  distinguisher built via `r`-rerandomization and Sakai–Kasahara polynomial simulation.
 
 ## Main results
 
-* `Cslib.Crypto.SakaiKasaharaIBE.isPPT_bdhiAdversary`: uniform strict-PPT certificate for
-  `bdhiAdversary`.
+* `Cslib.Crypto.SakaiKasaharaIBE.isPPT_qdbdhiAdversary`: uniform strict-PPT certificate for
+  `qdbdhiAdversary`.
 * `Cslib.Crypto.SakaiKasaharaIBE.advantage_skSelectiveROM_le_bounded`: concrete hybrid advantage
-  bound against `DecisionBDHIHard`.
-* `Cslib.Crypto.SakaiKasaharaIBE.DecisionBDHIHard.skSelectiveROMSecure`,
-  `Cslib.Crypto.SakaiKasaharaIBE.DecisionBDHIHard.skSelectiveROMSecure_of_pow_le`: asymptotic
-  `SKSelectiveROMSecure` results (exponent-encoded target-group messages) under the novel
-  assumption `DecisionBDHIHard`.
+  bound against `PairingGroupFamily.qDbdhiRealGame` / `qDbdhiRandomGame` and expected inverse
+  group order.
+* `Cslib.Crypto.SakaiKasaharaIBE.skSelectiveROMSecure_of_qdbdhi`: asymptotic `SKSelectiveROMSecure`
+  step (exponent-encoded target-group messages) under `PairingGroupFamily.QDBDHI` for polynomially
+  bounded degrees.
 -/
 
 public section
@@ -77,38 +93,43 @@ public section
 namespace Cslib.Crypto.SakaiKasaharaIBE
 
 open Probability Turing.MultiTapeTM Encryption
-open BonehBoyenSig (polyProd polyDivLinear qsdhPowers)
+open BonehBoyenSig (polyProd polyDivLinear)
 open scoped ENNReal NNReal Cslib.Probability.PMF
 
 /-! ### Selective-ID ROM security game -/
 
-/-- State of the real RO + extraction handler: `(roCache, queriedTarget)`. -/
-abbrev RealROMState := List (List Bool × ℕ) × Bool
+/-- State of the real RO + extraction handler: association-list cache mapping queried identities
+to sampled natural tags, together with a flag recording whether `Extract(idStar)` was queried. -/
+structure RealROMState where
+  /-- Association list mapping queried identities to sampled tags. -/
+  cache : List (List Bool × ℕ)
+  /-- Whether extraction was queried on the target identity `idStar`. -/
+  queriedTarget : Bool
 
-/-- Bit-string encoding of `RealROMState`. -/
-@[expose] def encRealROMState : RealROMState ↪ List Bool :=
-  encProd (encList (encProd encBits encNat)) encBool
+/-- Private bit-string encoding of `RealROMState`. -/
+private enc_structure encRealROMState : RealROMState where
+  cache : (encList (encProd encBits encNat)),
+  queriedTarget : encBool
 
-/-- Lazy RO lookup/sample helper returning a tag `< q` (via `P.G₀.sampleExp`). -/
+/-- Lazy RO lookup/sample helper returning a tag `< q` (via `Cslib.memoize` and
+`P.G₀.sampleExp`). -/
 @[expose] noncomputable def realLookupOrSample (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
     (idWord : List Bool) (cache : List (List Bool × ℕ)) :
     ProbComp (ℕ × List (List Bool × ℕ)) :=
-  match cache.find? (fun e => idWord == e.1) with
-  | some (_, w) => pure (w, cache)
-  | none => (fun w => (w, (idWord, w) :: cache)) <$> P.G₀.sampleExp n d
+  Cslib.memoize (fun _ : List Bool => P.G₀.sampleExp n d) idWord cache
 
 /-- Real-world combined RO (`false`) and key-extraction (`true`) oracle handler. -/
 @[expose] noncomputable def realROHandler (P : PairingGroupFamily) (n : ℕ) (idStar : List Bool)
     (sk : SecretKey P) (req : Bool × List Bool) (st : RealROMState) :
     ProbComp (List Bool × RealROMState) :=
   if req.1 then
-    if req.2 == idStar then pure ([], (st.1, true))
+    if req.2 == idStar then pure ([], ⟨st.cache, true⟩)
     else do
-      let (w, c') ← realLookupOrSample P n sk.desc req.2 st.1
-      return (skExtract P sk w, (c', st.2))
+      let (w, c') ← realLookupOrSample P n sk.desc req.2 st.cache
+      return (skExtract P sk w, ⟨c', st.queriedTarget⟩)
   else do
-    let (w, c') ← realLookupOrSample P n sk.desc req.2 st.1
-    return (encNat w, (c', st.2))
+    let (w, c') ← realLookupOrSample P n sk.desc req.2 st.cache
+    return (encNat w, ⟨c', st.queriedTarget⟩)
 
 /-- Experiment `bit` of selective-ID ROM `IND-sID-CPA` for word-level Sakai–Kasahara IBE with
 exponent-encoded target-group messages (`mNat ↦ mNat • gT` in `P.GT`, where `m₀ ≡ m₁ [MOD q]`
@@ -122,15 +143,15 @@ against `SelectiveIBEAdversaryOf ℕ Bool`. -/
   let (pk, sk) ← ProbComp.eval (skKeyGen P n d)
   let (chOut, s₁) ← ProbComp.eval
     ((ProbOracleComp.runState (A.choose n st₀ (encPublicKey P pk))
-      (realROHandler P n idStar sk)).run ([], false))
+      (realROHandler P n idStar sk)).run ⟨[], false⟩)
   let ((m₀, m₁), st₁) := chOut
-  let (wStar, c₂) ← ProbComp.eval (realLookupOrSample P n d idStar s₁.1)
+  let (wStar, c₂) ← ProbComp.eval (realLookupOrSample P n d idStar s₁.cache)
   let mNat := if bit then m₁ else m₀
   let ct ← ProbComp.eval (skEncrypt P n pk wStar mNat)
   let (b', s₃) ← ProbComp.eval
     ((ProbOracleComp.runState (A.guess n st₁ (encCiphertextWord ct))
-      (realROHandler P n idStar sk)).run (c₂, s₁.2))
-  return (b' && !s₃.2)
+      (realROHandler P n idStar sk)).run ⟨c₂, s₁.queriedTarget⟩)
+  return (b' && !s₃.queriedTarget)
 
 /-- Selective-ID Random Oracle Model (`IND-sID-CPA`) security for word-level Sakai–Kasahara IBE
 with exponent-encoded target-group messages (`mNat ↦ mNat • gT` in `P.GT`) against uniform
@@ -142,40 +163,47 @@ strict-(oracle)-PPT `SelectiveIBEAdversaryOf ℕ Bool` adversaries. -/
       Game.advantage (skSelectiveROMGame P setup A false n)
         (skSelectiveROMGame P setup A true n)
 
-/-! ### Direct strict-PPT `DecisionBDHIHard` reduction -/
+/-! ### Direct strict-PPT `PairingGroupFamily.QDBDHI` reduction -/
 
-/-- Deterministic simulated RO (`false`) and extraction (`true`) handler using pre-sampled
-`(wStar, deltas)` and quotient evaluation from `inp.g₁Powers`. -/
-@[expose] def simROHandler (P : PairingGroupFamily) (cap : ℕ) (inp : BDHIInput P)
+/-- Private word-level `r`-rerandomized BDHI bundle used internally by `qdbdhiAdversary`. -/
+private structure BdhiWordInput (P : PairingGroupFamily) where
+  desc : P.G₀.Desc
+  g₁Powers : List (List Bool)
+  uWord : List Bool
+  wWord : List Bool
+  candWord : List Bool
+
+private enc_structure encBdhiWordInput (P : PairingGroupFamily) : BdhiWordInput P where
+  desc : P.G₀.encDesc,
+  g₁Powers : (encList encBits),
+  uWord : encBits,
+  wWord : encBits,
+  candWord : encBits
+
+/-- Private deterministic simulated RO (`false`) and extraction (`true`) handler using
+pre-sampled `(wStar, deltas)` and quotient evaluation from `inp.g₁Powers`. -/
+private def simROHandler (P : PairingGroupFamily) (cap : ℕ) (inp : BdhiWordInput P)
     (idStar : List Bool) (wStar : ℕ) (deltas f : List ℕ) (deg : ℕ)
     (req : Bool × List Bool) (st : RealROMState) : List Bool × RealROMState :=
   let q := P.G₀.order inp.desc
-  if req.1 then
-    if req.2 == idStar then ([], (st.1, true))
-    else
-      match st.1.find? (fun e => req.2 == e.1) with
-      | some (_, Δ) =>
-        (P.G₀.evalPowers cap inp.desc (polyDivLinear q Δ f).1 inp.g₁Powers, st)
-      | none =>
-        if st.1.length < deg then
-          let Δ := deltas.getD st.1.length 0 % q
-          (P.G₀.evalPowers cap inp.desc (polyDivLinear q Δ f).1 inp.g₁Powers,
-            ((req.2, Δ) :: st.1, st.2))
-        else ([], st)
+  if req.2 == idStar then
+    if req.1 then ([], ⟨st.cache, true⟩)
+    else (encNat (wStar % q), st)
   else
-    if req.2 == idStar then (encNat (wStar % q), st)
-    else
-      match st.1.find? (fun e => req.2 == e.1) with
-      | some (_, Δ) => (encNat ((wStar % q + Δ) % q), st)
-      | none =>
-        if st.1.length < deg then
-          let Δ := deltas.getD st.1.length 0 % q
-          (encNat ((wStar % q + Δ) % q), ((req.2, Δ) :: st.1, st.2))
-        else ([], st)
+    let reply (Δ : ℕ) : List Bool :=
+      if req.1 then P.G₀.evalPowers cap inp.desc (polyDivLinear q Δ f).1 inp.g₁Powers
+      else encNat ((wStar % q + Δ) % q)
+    match st.cache.find? (fun e => req.2 == e.1) with
+    | some (_, Δ) => (reply Δ, st)
+    | none =>
+      if st.cache.length < deg then
+        let Δ := deltas.getD st.cache.length 0 % q
+        (reply Δ, ⟨(req.2, Δ) :: st.cache, st.queriedTarget⟩)
+      else ([], st)
 
-/-- Deterministic challenge ciphertext constructed from a `DecisionBDHIHard` tuple
+/-- Private deterministic challenge ciphertext constructed from a rerandomized BDHI tuple
 `(wWord, candWord)` and polynomial coefficients `f`. -/
-@[expose] def bdheChallengeCt (P : PairingGroupFamily) (cap : ℕ) (inp : BDHIInput P)
+private def bdhiChallengeCt (P : PairingGroupFamily) (cap : ℕ) (inp : BdhiWordInput P)
     (f : List ℕ) (mNat : ℕ) : CiphertextWord :=
   let d := inp.desc
   let mWord := P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d))
@@ -184,8 +212,9 @@ strict-(oracle)-PPT `SelectiveIBEAdversaryOf ℕ Bool` adversaries. -/
     P.pairEncoded (d, tailWord, inp.wWord))
   ⟨inp.wWord, P.GT.add (d, mWord, mask)⟩
 
-/-- Deterministic master public key `pkSim = ⟨d, P.G₀.evalPowers ... f, α•g₁ - wStar•g₁⟩`. -/
-@[expose] def simPublicKey (P : PairingGroupFamily) (cap : ℕ) (inp : BDHIInput P)
+/-- Private deterministic simulated master public key
+`⟨d, evalPowers ... f, α • g₁ - wStar • g₁⟩`. -/
+private def simPublicKey (P : PairingGroupFamily) (cap : ℕ) (inp : BdhiWordInput P)
     (wStar : ℕ) (f : List ℕ) : PublicKey P :=
   let d := inp.desc
   let q := P.G₀.order d
@@ -193,471 +222,280 @@ strict-(oracle)-PPT `SelectiveIBEAdversaryOf ℕ Bool` adversaries. -/
   let negW := P.G₁.smul (d, q - wStar % q, P.G₁.toFamily.encode d (P.G₁.generator d))
   ⟨d, g₁Word, P.G₁.add (d, inp.uWord, negW)⟩
 
-/-- Direct uniform strict-PPT `DecisionBDHIHard` distinguisher built from `A` and bit `bit`. -/
-@[expose] noncomputable def bdhiAdversary (P : PairingGroupFamily) (deg : ℕ → ℕ)
-    (bit : Bool) (A : SelectiveIBEAdversaryOf ℕ Bool) : BDHIAdversary P := fun n inp => do
-  let (idStar, st₀) ← A.target n
-  let β ← P.G₀.sampleNonzeroExp n inp.desc
-  let wStar ← P.G₀.sampleExp n inp.desc
-  let deltas ← OracleComp.replicate (deg n) (P.G₀.sampleExp n inp.desc)
-  let d := inp.desc
-  let q := P.G₀.order d
-  let cap := P.G₀.elemLenBound d
-  let f := polyProd q β deltas
-  let pkSim := simPublicKey P cap inp wStar f
-  if inp.uWord == P.G₁.toFamily.encode d 0 ∨ f.headD 0 % q = 0 ∨
-      pkSim.g₁Word == P.G₀.encode d 0 then
+/-- Private Boolean abort guard for the polynomial simulation (`α = 0`, `f(0) = 0`, or
+`f(α) = 0`). -/
+private def bdhiBadGuard (P : PairingGroupFamily) (inp : BdhiWordInput P)
+    (pkSim : PublicKey P) (f : List ℕ) : Bool :=
+  inp.uWord == P.G₁.toFamily.encode inp.desc 0 ||
+    decide (f.headD 0 % P.G₀.order inp.desc = 0) ||
+    pkSim.g₁Word == P.G₀.encode inp.desc 0
+
+/-- Private two-stage simulation tail of `qdbdhiAdversary` after sampling `(idStar, st₀, r, β,
+wStar, deltas)`. -/
+private structure QdbdhiCtx (P : PairingGroupFamily) where
+  secParam : ℕ
+  inp : BdhiWordInput P
+  idStar : List Bool
+  st₀ : List Bool
+  β : ℕ
+  wStar : ℕ
+  deltas : List ℕ
+
+private enc_structure encQdbdhiCtx (P : PairingGroupFamily) : QdbdhiCtx P where
+  secParam : encUnary,
+  inp : (encBdhiWordInput P),
+  idStar : encBits,
+  st₀ : encBits,
+  β : encNat,
+  wStar : encNat,
+  deltas : (encList encNat)
+
+private noncomputable def qdbdhiTail (P : PairingGroupFamily) (deg : ℕ → ℕ) (bit : Bool)
+    (A : SelectiveIBEAdversaryOf ℕ Bool) (x : QdbdhiCtx P) : ProbComp Bool :=
+  let q := P.G₀.order x.inp.desc
+  let cap := P.G₀.elemLenBound x.inp.desc
+  let f := polyProd q x.β x.deltas
+  let pkSim := simPublicKey P cap x.inp x.wStar f
+  if bdhiBadGuard P x.inp pkSim f then
     return false
-  else
-    let (chOut, s₁) ← (ProbOracleComp.runState (A.choose n st₀ (encPublicKey P pkSim))
-      (fun req st => pure (simROHandler P cap inp idStar wStar deltas f (deg n) req st))).run
-      ([], false)
-    let ((m₀, m₁), st₁) := chOut
-    let mNat := if bit then m₁ else m₀
-    let ct := bdheChallengeCt P cap inp f mNat
-    let (b', s₂) ← (ProbOracleComp.runState (A.guess n st₁ (encCiphertextWord ct))
-      (fun req st => pure (simROHandler P cap inp idStar wStar deltas f (deg n) req st))).run s₁
-    return (b' && !s₂.2)
+  else do
+    let (chOut, s₁) ← (ProbOracleComp.runState (A.choose x.secParam x.st₀ (encPublicKey P pkSim))
+      (fun req st => pure (simROHandler P cap x.inp x.idStar x.wStar x.deltas f
+        (deg x.secParam) req st))).run ⟨[], false⟩
+    let mNat := if bit then chOut.1.2 else chOut.1.1
+    let ct := bdhiChallengeCt P cap x.inp f mNat
+    let (b', s₂) ← (ProbOracleComp.runState (A.guess x.secParam chOut.2 (encCiphertextWord ct))
+      (fun req st => pure (simROHandler P cap x.inp x.idStar x.wStar x.deltas f
+        (deg x.secParam) req st))).run s₁
+    return (b' && !s₂.queriedTarget)
 
-/-! ### Uniform strict-PPT certificates for `bdhiAdversary` -/
+/-- Direct uniform strict-PPT `PairingGroupFamily.QDBDHI` distinguisher built from `A` and
+challenge bit `bit`, using nonzero `r`-rerandomization `(wWord, candWord) := (r • g₁, r • T)`. -/
+noncomputable def qdbdhiAdversary (P : PairingGroupFamily) (deg : ℕ → ℕ)
+    (bit : Bool) (A : SelectiveIBEAdversaryOf ℕ Bool) : P.QDBDHIDistinguisher :=
+  fun n d powers₀ u₁ T => do
+    let (idStar, st₀) ← A.target n
+    let r ← P.G₀.sampleNonzeroExp n d
+    let β ← P.G₀.sampleNonzeroExp n d
+    let wStar ← P.G₀.sampleExp n d
+    let deltas ← OracleComp.replicate (deg n) (P.G₀.sampleExp n d)
+    let inp : BdhiWordInput P :=
+      ⟨d, powers₀.map (P.G₀.encode d), P.G₁.encode d u₁,
+        P.G₁.smul (d, r, P.G₁.toFamily.encode d (P.G₁.generator d)),
+        P.GT.smul (d, r, P.GT.encode d T)⟩
+    qdbdhiTail P deg bit A ⟨n, inp, idStar, st₀, β, wStar, deltas⟩
 
-private abbrev BdhiCtx (P : PairingGroupFamily) :=
-  ((((ℕ × BDHIInput P) × (List Bool × List Bool)) × ℕ) × ℕ) × List ℕ
+/-! ### Uniform strict-PPT certificate for `qdbdhiAdversary` -/
 
-private abbrev encBdhiCtx (P : PairingGroupFamily) : BdhiCtx P ↪ List Bool :=
-  encProd (encProd (encProd (encProd (encProd encUnary (encBDHIInput P))
-    (encProd encBits encBits)) encNat) encNat) (encList encNat)
+private structure SimRoPar (P : PairingGroupFamily) where
+  inp : BdhiWordInput P
+  idStar : List Bool
+  wStar : ℕ
+  deltas : List ℕ
+  f : List ℕ
+  deg : ℕ
 
-private abbrev SimRoPar (P : PairingGroupFamily) :=
-  BDHIInput P × List Bool × ℕ × List ℕ × List ℕ × ℕ
-
-private abbrev encSimRoPar (P : PairingGroupFamily) : SimRoPar P ↪ List Bool :=
-  encProd (encBDHIInput P)
-    (encProd encBits (encProd encNat
-      (encProd (encList encNat) (encProd (encList encNat) encUnary))))
-
-private theorem computableInPolyTime_listTail_nat :
-    ComputableInPolyTime (fun l : List ℕ => l.tail) (encList encNat) (encList encNat) :=
-  ((ComputableInPolyTime.dropUnary (encA := encNat)).comp
-    (ComputableInPolyTime.id'.prod (ComputableInPolyTime.const (encOut := encUnary) 1))).of_enc_eq
-    fun l => congrArg (encList encNat) (by cases l <;> simp)
-
-private theorem computableInPolyTime_listHeadD_nat :
-    ComputableInPolyTime (fun l : List ℕ => l.headD 0) (encList encNat) encNat :=
-  (ComputableInPolyTime.listGetDWithInput (ComputableInPolyTime.id' (encIn := encList encNat))
-    (ComputableInPolyTime.const (encOut := encUnary) 0) 0).of_enc_eq fun l =>
-    congrArg encNat (by cases l <;> rfl)
+private enc_structure encSimRoPar (P : PairingGroupFamily) : SimRoPar P where
+  inp : (encBdhiWordInput P),
+  idStar : encBits,
+  wStar : encNat,
+  deltas : (encList encNat),
+  f : (encList encNat),
+  deg : encUnary
 
 private theorem computableInPolyTime_simPublicKey (P : PairingGroupFamily) :
-    ComputableInPolyTime (fun x : BdhiCtx P =>
-      simPublicKey P (P.G₀.elemLenBound x.1.1.1.1.2.desc) x.1.1.1.1.2 x.1.2
-        (polyProd (P.G₀.order x.1.1.1.1.2.desc) x.1.1.2 x.2))
-      (encBdhiCtx P) (encPublicKey P) := by
-  let encIn := encBdhiCtx P
-  have hid := ComputableInPolyTime.id' (encIn := encIn)
-  have hinp := hid.fst'.fst'.fst'.fst'.snd'
-  have hd := encBDHIInput_desc_polyTime P hinp
-  have hg₁ := encBDHIInput_g₁Powers_polyTime P hinp
-  have hu := encBDHIInput_uWord_polyTime P hinp
-  have hβ := hid.fst'.fst'.snd'
-  have hw := hid.fst'.snd'
-  have hdel := hid.snd'
-  have hq := P.G₀.computableInPolyTime_order_comp hd
-  have hcap := P.G₀.computableInPolyTime_elemLenBound hd
-  have hf := BonehBoyenSig.computableInPolyTime_polyProd hq hβ hdel
-  have hg₁Sim := P.G₀.computableInPolyTime_evalPowers hcap hd hf hg₁
-  have hnegW := P.G₁.toFamily.computableInPolyTime_smul_comp hd
-    (ComputableInPolyTime.binary_sub' hq (ComputableInPolyTime.binary_mod' hw hq))
-    (P.G₁.computableInPolyTime_encode_generator hd)
-  exact encPublicKey_mk_polyTime P hd hg₁Sim
-    (P.G₁.toFamily.computableInPolyTime_add_comp hd hu hnegW)
+    ComputableInPolyTime (fun x : QdbdhiCtx P =>
+      simPublicKey P (P.G₀.elemLenBound x.inp.desc) x.inp x.wStar
+        (polyProd (P.G₀.order x.inp.desc) x.β x.deltas))
+      (encQdbdhiCtx P) (encPublicKey P) := by
+  realize_ppt [simPublicKey]
 
-private theorem computableInPolyTime_bdheChallengeCt (P : PairingGroupFamily) :
+private theorem computableInPolyTime_bdhiChallengeCt (P : PairingGroupFamily) :
     ComputableInPolyTime
-      (fun x : BDHIInput P × List ℕ × ℕ =>
-        bdheChallengeCt P (P.G₀.elemLenBound x.1.desc) x.1 x.2.1 x.2.2)
-      (encProd (encBDHIInput P) (encProd (encList encNat) encNat)) encCiphertextWord := by
-  let encIn := encProd (encBDHIInput P) (encProd (encList encNat) encNat)
-  have hid := ComputableInPolyTime.id' (encIn := encIn)
-  have hinp := hid.fst'
-  have hd := encBDHIInput_desc_polyTime P hinp
-  have hg₁ := encBDHIInput_g₁Powers_polyTime P hinp
-  have hw := encBDHIInput_wWord_polyTime P hinp
-  have hc := encBDHIInput_candWord_polyTime P hinp
-  have hf := hid.snd'.fst'
-  have hm := hid.snd'.snd'
-  have hcap := P.G₀.computableInPolyTime_elemLenBound hd
-  have hmW := P.GT.toFamily.computableInPolyTime_smul_comp hd hm
-    (P.GT.computableInPolyTime_encode_generator hd)
-  have htail := P.G₀.computableInPolyTime_evalPowers hcap hd
-    (computableInPolyTime_listTail_nat.comp hf) hg₁
-  have hc₀ := computableInPolyTime_listHeadD_nat.comp hf
-  have hmask := P.GT.toFamily.computableInPolyTime_add_comp hd
-    (P.GT.toFamily.computableInPolyTime_smul_comp hd hc₀ hc)
-    (P.computableInPolyTime_pairEncoded.comp (hd.prod (htail.prod hw)))
-  exact encCiphertextWord_mk_polyTime hw
-    (P.GT.toFamily.computableInPolyTime_add_comp hd hmW hmask)
+      (fun x : BdhiWordInput P × List ℕ × ℕ =>
+        bdhiChallengeCt P (P.G₀.elemLenBound x.1.desc) x.1 x.2.1 x.2.2)
+      (encProd (encBdhiWordInput P) (encProd (encList encNat) encNat)) encCiphertextWord := by
+  realize_ppt [bdhiChallengeCt]
 
-private theorem computableInPolyTime_simROHandler_core (P : PairingGroupFamily) :
+private theorem computableInPolyTime_simROHandler (P : PairingGroupFamily) :
     ComputableInPolyTime
       (fun q : SimRoPar P × (Bool × List Bool) × RealROMState =>
-        simROHandler P (P.G₀.elemLenBound q.1.1.desc) q.1.1 q.1.2.1 q.1.2.2.1 q.1.2.2.2.1
-          q.1.2.2.2.2.1 q.1.2.2.2.2.2 q.2.1 q.2.2)
+        simROHandler P (P.G₀.elemLenBound q.1.inp.desc) q.1.inp q.1.idStar q.1.wStar
+          q.1.deltas q.1.f q.1.deg q.2.1 q.2.2)
       (encHandlerCall (encSimRoPar P) encBool encRealROMState)
       (encProd encBits encRealROMState) := by
-  let encIn := encHandlerCall (encSimRoPar P) encBool encRealROMState
-  have hid := ComputableInPolyTime.id' (encIn := encIn)
-  have hpar := hid.fst'
-  have hinp := hpar.fst'
-  have hd := encBDHIInput_desc_polyTime P hinp
-  have hg₁ := encBDHIInput_g₁Powers_polyTime P hinp
-  have hidStar := hpar.snd'.fst'
-  have hw := hpar.snd'.snd'.fst'
-  have hdel := hpar.snd'.snd'.snd'.fst'
-  have hf := hpar.snd'.snd'.snd'.snd'.fst'
-  have hdeg := hpar.snd'.snd'.snd'.snd'.snd'
-  have hq := P.G₀.computableInPolyTime_order_comp hd
-  have hcap := P.G₀.computableInPolyTime_elemLenBound hd
-  have hreq1 := hid.snd'.fst'.fst'
-  have hreq2 := hid.snd'.fst'.snd'
-  have hst1 : ComputableInPolyTime (fun x : SimRoPar P × (Bool × List Bool) × RealROMState =>
-      x.2.2.1) encIn (encList (encProd encBits encNat)) := hid.snd'.snd'.fst'
-  have hst2 : ComputableInPolyTime (fun x : SimRoPar P × (Bool × List Bool) × RealROMState =>
-      x.2.2.2) encIn encBool := hid.snd'.snd'.snd'
-  have hst := hst1.prod hst2
-  have hlen := (ComputableInPolyTime.length (encProd encBits encNat)).comp hst1
-  have hfound : ComputableInPolyTime (fun x : SimRoPar P × (Bool × List Bool) × RealROMState =>
-      x.2.2.1.find? (fun e => x.2.1.2 == e.1))
-      encIn (encOption (encProd encBits encNat)) := by fun_prop
-  have hΔ_hit := (ComputableInPolyTime.optionGetDWithInput hfound
-    (ComputableInPolyTime.const (([] : List Bool), 0))).snd'
-  have hΔ_miss := ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.listGetDWithInput hdel hlen 0) hq
-  have hEval {Δ : SimRoPar P × (Bool × List Bool) × RealROMState → ℕ}
-      (hΔ : ComputableInPolyTime Δ encIn encNat) :=
-    P.G₀.computableInPolyTime_evalPowers hcap hd
-      (BonehBoyenSig.computableInPolyTime_polyDivLinear hq hΔ hf).fst' hg₁
-  have hwq := ComputableInPolyTime.binary_mod' hw hq
-  have hTag {Δ : SimRoPar P × (Bool × List Bool) × RealROMState → ℕ}
-      (hΔ : ComputableInPolyTime Δ encIn encNat) :=
-    ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_add' hwq hΔ) hq
-  have hExtHit := (hEval hΔ_hit).prod hst
-  have hExtMiss := (ComputableInPolyTime.unary_lt.comp (hlen.prod hdeg)).ite_decide
-    ((hEval hΔ_miss).prod (((hreq2.prod hΔ_miss).cons' hst1).prod hst2))
-    ((ComputableInPolyTime.const ([] : List Bool)).prod hst)
-  have hisSome : ComputableInPolyTime (fun x : SimRoPar P × (Bool × List Bool) × RealROMState =>
-      (x.2.2.1.find? (fun e => x.2.1.2 == e.1)).isSome) encIn encBool := by fun_prop
-  have hExt := (ComputableInPolyTime.decide_eq' hreq2 hidStar).ite_decide
-    ((ComputableInPolyTime.const ([] : List Bool)).prod
-      (hst1.prod (ComputableInPolyTime.const true)))
-    (hisSome.ite' hExtHit hExtMiss)
-  have hRoHit := ((ComputableInPolyTime.encoding_comp (hTag hΔ_hit)).prod hst)
-  have hRoMiss := (ComputableInPolyTime.unary_lt.comp (hlen.prod hdeg)).ite_decide
-    ((ComputableInPolyTime.encoding_comp (hTag hΔ_miss)).prod
-      (((hreq2.prod hΔ_miss).cons' hst1).prod hst2))
-    ((ComputableInPolyTime.const ([] : List Bool)).prod hst)
-  have hRo := (ComputableInPolyTime.decide_eq' hreq2 hidStar).ite_decide
-    ((ComputableInPolyTime.encoding_comp hwq).prod hst)
-    (hisSome.ite' hRoHit hRoMiss)
-  exact (hreq1.ite' hExt hRo).of_enc_eq fun q => by
-    unfold simROHandler
-    cases h1 : q.2.1.1 <;> cases hfd : q.2.2.1.find? (fun e => q.2.1.2 == e.1) <;>
-      by_cases h2 : q.2.1.2 = q.1.2.1 <;>
-      simp [h2, encRealROMState, encProd_apply, encBool_apply]
+  realize_ppt [simROHandler, encHandlerCall]
 
-private theorem simROHandler_growth (P : PairingGroupFamily) (cap : ℕ) (inp : BDHIInput P)
+private theorem simROHandler_growth (P : PairingGroupFamily) (cap : ℕ) (inp : BdhiWordInput P)
     (idStar : List Bool) (wStar : ℕ) (deltas f : List ℕ) (degVal : ℕ)
     (req : Bool × List Bool) (st : RealROMState) :
     (encRealROMState (simROHandler P cap inp idStar wStar deltas f degVal req st).2).length ≤
       (encRealROMState st).length +
         (8 * req.2.length + 4 * (encNat (P.G₀.order inp.desc)).length + 16) := by
-  rcases st with ⟨cache, flag⟩
   have hq : 0 < P.G₀.order inp.desc := (P.G₀.prime_order inp.desc).pos
-  have hmod_le (x : ℕ) : (encNat (x % P.G₀.order inp.desc)).length ≤
-      (encNat (P.G₀.order inp.desc)).length := by
-    simpa only [encNat_apply, Nat.size_eq_bits_len] using
-      Nat.size_le_size (Nat.mod_lt x hq).le
   have hcons (Δ : ℕ) :
-      (encRealROMState ((req.2, Δ % P.G₀.order inp.desc) :: cache, flag)).length ≤
-        (encRealROMState (cache, flag)).length +
+      (encRealROMState ⟨(req.2, Δ % P.G₀.order inp.desc) :: st.cache, st.queriedTarget⟩).length ≤
+        (encRealROMState st).length +
           (8 * req.2.length + 4 * (encNat (P.G₀.order inp.desc)).length + 16) := by
-    have hm := hmod_le Δ
-    simp only [encRealROMState, length_encProd, encList_cons, List.length_append, length_delimit,
-      encBits_apply]
-    omega
-  have htrue : (encRealROMState (cache, true)).length ≤
-      (encRealROMState (cache, flag)).length +
+    have hm : (encNat (Δ % P.G₀.order inp.desc)).length ≤ (encNat (P.G₀.order inp.desc)).length :=
+      length_encNat_mono (Nat.mod_lt Δ hq).le
+    enc_len [encRealROMState_apply]
+  have htrue : (encRealROMState ⟨st.cache, true⟩).length ≤
+      (encRealROMState st).length +
         (8 * req.2.length + 4 * (encNat (P.G₀.order inp.desc)).length + 16) := by
-    simp only [encRealROMState, length_encProd, encBool_apply, List.length_singleton]
-    omega
-  cases h1 : req.1 <;> cases h2 : (req.2 == idStar)
-  · simp only [simROHandler, h1, h2, ↓reduceIte, Bool.false_eq_true]
-    cases (cache, flag).1.find? (fun e => req.2 == e.1) with
-    | none => split_ifs <;> [exact hcons _; exact Nat.le_add_right _ _]
+    enc_len [encRealROMState_apply]
+  unfold simROHandler
+  dsimp only
+  by_cases h1 : (req.2 == idStar) = true
+  · simp only [h1, ↓reduceIte]
+    cases req.1
+    · exact Nat.le_add_right _ _
+    · exact htrue
+  · simp only [h1, Bool.false_eq_true, ↓reduceIte]
+    cases st.cache.find? (fun e => req.2 == e.1) with
     | some _ => exact Nat.le_add_right _ _
-  · simp only [simROHandler, h1, h2, ↓reduceIte, Bool.false_eq_true]
-    exact Nat.le_add_right _ _
-  · simp only [simROHandler, h1, h2, ↓reduceIte, Bool.false_eq_true]
-    cases (cache, flag).1.find? (fun e => req.2 == e.1) with
-    | none => split_ifs <;> [exact hcons _; exact Nat.le_add_right _ _]
-    | some _ => exact Nat.le_add_right _ _
-  · simpa [simROHandler, h1, h2] using htrue
+    | none =>
+      dsimp only
+      by_cases hlt : st.cache.length < degVal
+      · simp only [hlt, ↓reduceIte]; exact hcons _
+      · simp only [hlt, ↓reduceIte]; exact Nat.le_add_right _ _
 
 private theorem isPPTOn_simRunStage {β : Type} {output : β ↪ List Bool}
     {prog : ℕ × List Bool × List Bool → FunctionOracleComp Bool β}
-    (P : PairingGroupFamily)
-    (hprog : IsOraclePPTOn encGuessInput output prog)
+    (P : PairingGroupFamily) (hprog : IsOraclePPTOn encGuessInput output prog)
     {Caller : Type} {encC : Caller ↪ List Bool}
     (prepare : Caller → ℕ × List Bool × List Bool)
     (hprepare : ComputableInPolyTime prepare encC encGuessInput)
-    (parFn : Caller → SimRoPar P)
-    (hpar : ComputableInPolyTime parFn encC (encSimRoPar P))
+    (parFn : Caller → SimRoPar P) (hpar : ComputableInPolyTime parFn encC (encSimRoPar P))
     (initial : Caller → RealROMState)
     (hinitial : ComputableInPolyTime initial encC encRealROMState) :
     IsPPTOn encC (encProd output encRealROMState) (fun a =>
       let p := parFn a
-      let cap := P.G₀.elemLenBound p.1.desc
       ((ProbOracleComp.runState (prog (prepare a)) fun req st =>
-        pure (simROHandler P cap p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2 req st)).run
-        (initial a))) := by
-  let handler : Caller → Bool × List Bool → RealROMState → ProbComp (List Bool × RealROMState) :=
-    fun a req st =>
-      let p := parFn a
-      pure (simROHandler P (P.G₀.elemLenBound p.1.desc) p.1 p.2.1 p.2.2.1
-        p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2 req st)
+        pure (simROHandler P (P.G₀.elemLenBound p.inp.desc) p.inp p.idStar p.wStar
+          p.deltas p.f p.deg req st)).run (initial a))) := by
   have hhandler : IsPPTOn (encHandlerCall encC encBool encRealROMState)
-      (encProd encBits encRealROMState) (fun ⟨caller, req, st⟩ => handler caller req st) := by
-    let encH := encHandlerCall encC encBool encRealROMState
-    have hid := ComputableInPolyTime.id' (encIn := encH)
-    have hcomp := (computableInPolyTime_simROHandler_core P).comp
-      ((hpar.comp hid.fst').prod hid.snd')
-    exact hcomp.isPPTOn
+      (encProd encBits encRealROMState) (fun ⟨a, req, st⟩ =>
+        let p := parFn a
+        pure (simROHandler P (P.G₀.elemLenBound p.inp.desc) p.inp p.idStar p.wStar
+          p.deltas p.f p.deg req st)) := by
+    have _ := computableInPolyTime_simROHandler P
+    have _ := hpar
+    realize_ppt [encHandlerCall]
   let growth (a : Caller) (w : List Bool) : ℕ :=
-    8 * w.length + 4 * (encNat (P.G₀.order (parFn a).1.desc)).length + 16
-  refine (hprog.run_interpret_preprocess_of_bounded_growth hprepare hhandler hinitial
-    (fun _ _ => True) (fun _ => trivial) (growth := growth) ?_ fun a req st _ res hres => ?_)
-  · let encG := encProd encC encBits
-    have hid := ComputableInPolyTime.id' (encIn := encG)
-    have hd := encBDHIInput_desc_polyTime P (hpar.comp hid.fst').fst'
-    have hordLen : ComputableInPolyTime (fun x : Caller × List Bool =>
-        (encNat (P.G₀.order (parFn x.1).1.desc)).length) encG encUnary :=
-      (ComputableInPolyTime.encoding_length encNat).comp (P.G₀.computableInPolyTime_order_comp hd)
-    have hwLen : ComputableInPolyTime (fun x : Caller × List Bool => x.2.length) encG encUnary :=
-      (ComputableInPolyTime.length encBool).comp hid.snd'
-    exact (((PolyBounded.const 8).mul hwLen.polyBounded).add
-      ((PolyBounded.const 4).mul hordLen.polyBounded)).add (.const 16)
-  · rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres
-    subst hres
+    8 * w.length + 4 * (encNat (P.G₀.order (parFn a).inp.desc)).length + 16
+  refine hprog.run_interpret_preprocess_of_bounded_growth hprepare hhandler hinitial
+    (fun _ _ => True) (fun _ => trivial) (growth := growth) ?_ fun a req st _ res hres => ?_
+  · have hordLen : ComputableInPolyTime (fun x : Caller × List Bool =>
+        (encNat (P.G₀.order (parFn x.1).inp.desc)).length) (encProd encC encBits) encUnary := by
+      have _ := hpar; realize_ppt
+    have hwLen : ComputableInPolyTime (fun x : Caller × List Bool => x.2.length)
+        (encProd encC encBits) encUnary := by realize_ppt
+    have _ := hordLen.polyBounded
+    have _ := hwLen.polyBounded
+    dsimp only [growth]
+    growth_poly
+  · supp_cases hres
     exact ⟨trivial, simROHandler_growth P _ _ _ _ _ _ _ req st⟩
 
-private theorem isPPTOn_bdhiStageOne (P : PairingGroupFamily) (deg : ℕ → ℕ)
-    (hdeg : ComputableInPolyTime deg encUnary encUnary)
-    (A : SelectiveIBEAdversaryOf ℕ Bool) (hA : A.IsPPT encNat) :
-    IsPPTOn (encBdhiCtx P) (encProd (encChoiceOut encNat) encRealROMState) (fun x =>
-      let d := x.1.1.1.1.2.desc; let q := P.G₀.order d; let cap := P.G₀.elemLenBound d
-      let f := polyProd q x.1.1.2 x.2
-      let pkSim := simPublicKey P cap x.1.1.1.1.2 x.1.2 f
-      (ProbOracleComp.runState (A.choose x.1.1.1.1.1 x.1.1.1.2.2 (encPublicKey P pkSim))
-        (fun req st => pure (simROHandler P cap x.1.1.1.1.2 x.1.1.1.2.1 x.1.2 x.2 f
-          (deg x.1.1.1.1.1) req st))).run ([], false)) := by
-  let encIn := encBdhiCtx P
-  have hid := ComputableInPolyTime.id' (encIn := encIn)
-  have hd := encBDHIInput_desc_polyTime P hid.fst'.fst'.fst'.fst'.snd'
-  have hq := P.G₀.computableInPolyTime_order_comp hd
-  have hf := BonehBoyenSig.computableInPolyTime_polyProd hq hid.fst'.fst'.snd' hid.snd'
-  have hpk := (ComputableInPolyTime.of_eq (f := encPublicKey P) (encOut := encBits)
-    fun _ => rfl).comp (computableInPolyTime_simPublicKey P)
-  have hprep : ComputableInPolyTime (fun x : BdhiCtx P =>
-      (x.1.1.1.1.1, (x.1.1.1.2.2, encPublicKey P (simPublicKey P (P.G₀.elemLenBound
-        x.1.1.1.1.2.desc) x.1.1.1.1.2 x.1.2 (polyProd (P.G₀.order x.1.1.1.1.2.desc)
-          x.1.1.2 x.2))))) encIn encGuessInput :=
-    hid.fst'.fst'.fst'.fst'.fst'.prod (hid.fst'.fst'.fst'.snd'.snd'.prod hpk)
-  have hpar : ComputableInPolyTime (fun x : BdhiCtx P =>
-      ((x.1.1.1.1.2, (x.1.1.1.2.1, (x.1.2, (x.2,
-        (polyProd (P.G₀.order x.1.1.1.1.2.desc) x.1.1.2 x.2, deg x.1.1.1.1.1))))) : SimRoPar P))
-      encIn (encSimRoPar P) :=
-    hid.fst'.fst'.fst'.fst'.snd'.prod (hid.fst'.fst'.fst'.snd'.fst'.prod
-      (hid.fst'.snd'.prod (hid.snd'.prod (hf.prod (hdeg.comp hid.fst'.fst'.fst'.fst'.fst')))))
-  have hinit : ComputableInPolyTime (fun _ : BdhiCtx P => (([] : List (List Bool × ℕ)), false))
-      encIn encRealROMState :=
-    (ComputableInPolyTime.const []).prod (ComputableInPolyTime.const false)
-  exact isPPTOn_simRunStage P hA.choose _ hprep _ hpar _ hinit
-
-private theorem isPPTOn_bdhiStageTwo (P : PairingGroupFamily) (deg : ℕ → ℕ)
+private theorem isPPTOn_qdbdhiTail (P : PairingGroupFamily) (deg : ℕ → ℕ)
     (hdeg : ComputableInPolyTime deg encUnary encUnary) (bit : Bool)
     (A : SelectiveIBEAdversaryOf ℕ Bool) (hA : A.IsPPT encNat) :
-    IsPPTOn (encProd (encBdhiCtx P) (encProd (encChoiceOut encNat) encRealROMState))
-      (encProd encBool encRealROMState) (fun q =>
-        let x := q.1; let chOut := q.2.1; let s₁ := q.2.2
-        let d := x.1.1.1.1.2.desc; let cap := P.G₀.elemLenBound d
-        let f := polyProd (P.G₀.order d) x.1.1.2 x.2
-        let mNat := if bit then chOut.1.2 else chOut.1.1
-        let ct := bdheChallengeCt P cap x.1.1.1.1.2 f mNat
-        (ProbOracleComp.runState (A.guess x.1.1.1.1.1 chOut.2 (encCiphertextWord ct))
-          (fun req st => pure (simROHandler P cap x.1.1.1.1.2 x.1.1.1.2.1 x.1.2 x.2 f
-            (deg x.1.1.1.1.1) req st))).run s₁) := by
-  let encIn := encProd (encBdhiCtx P) (encProd (encChoiceOut encNat) encRealROMState)
-  have hid := ComputableInPolyTime.id' (encIn := encIn)
-  have hx := hid.fst'
-  have hch := hid.snd'.fst'
-  have hq := P.G₀.computableInPolyTime_order_comp
-    (encBDHIInput_desc_polyTime P hx.fst'.fst'.fst'.fst'.snd')
-  have hf := BonehBoyenSig.computableInPolyTime_polyProd hq hx.fst'.fst'.snd' hx.snd'
-  have hmNat : ComputableInPolyTime (fun q : BdhiCtx P × ((ℕ × ℕ) × List Bool) × RealROMState =>
-      if bit then q.2.1.1.2 else q.2.1.1.1) encIn encNat := by
-    cases bit <;> [exact hch.fst'.fst'; exact hch.fst'.snd']
-  have hct := (ComputableInPolyTime.of_eq (f := encCiphertextWord) (encOut := encBits)
-    fun _ => rfl).comp ((computableInPolyTime_bdheChallengeCt P).comp
-      (hx.fst'.fst'.fst'.fst'.snd'.prod (hf.prod hmNat)))
-  have hprep : ComputableInPolyTime (fun q : BdhiCtx P × ((ℕ × ℕ) × List Bool) × RealROMState =>
-      (q.1.1.1.1.1.1, (q.2.1.2, encCiphertextWord (bdheChallengeCt P
-        (P.G₀.elemLenBound q.1.1.1.1.1.2.desc) q.1.1.1.1.1.2
-        (polyProd (P.G₀.order q.1.1.1.1.1.2.desc) q.1.1.1.2 q.1.2)
-        (if bit then q.2.1.1.2 else q.2.1.1.1))))) encIn encGuessInput :=
-    hx.fst'.fst'.fst'.fst'.fst'.prod (hch.snd'.prod hct)
-  have hpar : ComputableInPolyTime (fun q : BdhiCtx P × ((ℕ × ℕ) × List Bool) × RealROMState =>
-      ((q.1.1.1.1.1.2, (q.1.1.1.1.2.1, (q.1.1.2, (q.1.2,
-        (polyProd (P.G₀.order q.1.1.1.1.1.2.desc) q.1.1.1.2 q.1.2, deg q.1.1.1.1.1.1))))) :
-        SimRoPar P)) encIn (encSimRoPar P) :=
-    hx.fst'.fst'.fst'.fst'.snd'.prod (hx.fst'.fst'.fst'.snd'.fst'.prod
-      (hx.fst'.snd'.prod (hx.snd'.prod (hf.prod (hdeg.comp hx.fst'.fst'.fst'.fst'.fst')))))
-  exact isPPTOn_simRunStage P hA.guess _ hprep _ hpar _ hid.snd'.snd'
-
-private theorem isPPTOn_bdhiGuard (P : PairingGroupFamily) :
-    ComputableInPolyTime (fun x : BdhiCtx P =>
-      let d := x.1.1.1.1.2.desc; let q := P.G₀.order d; let cap := P.G₀.elemLenBound d
-      let f := polyProd q x.1.1.2 x.2; let pkSim := simPublicKey P cap x.1.1.1.1.2 x.1.2 f
-      x.1.1.1.1.2.uWord == P.G₁.toFamily.encode d 0 || decide (f.headD 0 % q = 0) ||
-        pkSim.g₁Word == P.G₀.encode d 0) (encBdhiCtx P) encBool := by
-  let encIn := encBdhiCtx P
-  have hid := ComputableInPolyTime.id' (encIn := encIn)
-  have hinp := hid.fst'.fst'.fst'.fst'.snd'
-  have hd := encBDHIInput_desc_polyTime P hinp
-  have hu := encBDHIInput_uWord_polyTime P hinp
-  have hq := P.G₀.computableInPolyTime_order_comp hd
-  have hf := BonehBoyenSig.computableInPolyTime_polyProd hq hid.fst'.fst'.snd' hid.snd'
+    IsPPTOn (encQdbdhiCtx P) encBool (qdbdhiTail P deg bit A) := by
   have hpk := computableInPolyTime_simPublicKey P
-  have hcond1 := ComputableInPolyTime.beq hu (P.G₁.computableInPolyTime_encode_zero hd)
-  have hc₀ := ComputableInPolyTime.binary_mod'
-    (computableInPolyTime_listHeadD_nat.comp hf) hq
-  have hcond2 := ComputableInPolyTime.decide_eq' hc₀ (ComputableInPolyTime.const 0)
-  have hpkG₁ := encPublicKey_g₁Word_polyTime P hpk
-  have hcond3 := ComputableInPolyTime.beq hpkG₁ (P.G₀.computableInPolyTime_encode_zero hd)
-  exact (ComputableInPolyTime.bool_or.comp
-    (hcond1.prod (ComputableInPolyTime.bool_or.comp (hcond2.prod hcond3)))).of_enc_eq
-    fun _ => by simp only [Function.comp_apply, Bool.or_assoc]
+  have hct := computableInPolyTime_bdhiChallengeCt P
+  have hpar1 : ComputableInPolyTime (fun x : QdbdhiCtx P =>
+      (⟨x.inp, x.idStar, x.wStar, x.deltas,
+        polyProd (P.G₀.order x.inp.desc) x.β x.deltas, deg x.secParam⟩ : SimRoPar P))
+      (encQdbdhiCtx P) (encSimRoPar P) := by realize_ppt
+  have hstage1 : IsPPTOn (encQdbdhiCtx P) (encProd (encChoiceOut encNat) encRealROMState) (fun x =>
+      let q := P.G₀.order x.inp.desc; let cap := P.G₀.elemLenBound x.inp.desc
+      let f := polyProd q x.β x.deltas; let pkSim := simPublicKey P cap x.inp x.wStar f
+      (ProbOracleComp.runState (A.choose x.secParam x.st₀ (encPublicKey P pkSim))
+        (fun req st => pure (simROHandler P cap x.inp x.idStar x.wStar x.deltas f
+          (deg x.secParam) req st))).run ⟨[], false⟩) :=
+    isPPTOn_simRunStage P hA.choose
+      (fun x => (x.secParam, x.st₀, encPublicKey P (simPublicKey P (P.G₀.elemLenBound x.inp.desc)
+        x.inp x.wStar (polyProd (P.G₀.order x.inp.desc) x.β x.deltas))))
+      (by realize_ppt [encGuessInput]) _ hpar1 (fun _ => ⟨[], false⟩) (by realize_ppt)
+  have hprep2 : ComputableInPolyTime
+      (fun p : QdbdhiCtx P × ChoiceOut ℕ × RealROMState =>
+        (p.1.secParam, p.2.1.2, encCiphertextWord (bdhiChallengeCt P
+          (P.G₀.elemLenBound p.1.inp.desc) p.1.inp
+          (polyProd (P.G₀.order p.1.inp.desc) p.1.β p.1.deltas)
+          (if bit then p.2.1.1.2 else p.2.1.1.1))))
+      (encProd (encQdbdhiCtx P) (encProd (encChoiceOut encNat) encRealROMState)) encGuessInput := by
+    have _ : ComputableInPolyTime (fun p : QdbdhiCtx P × ChoiceOut ℕ × RealROMState =>
+        if bit then p.2.1.1.2 else p.2.1.1.1)
+        (encProd (encQdbdhiCtx P) (encProd (encChoiceOut encNat) encRealROMState)) encNat := by
+      cases bit <;> dsimp only [encChoiceOut] <;> realize_ppt
+    dsimp only [encGuessInput, encChoiceOut]
+    realize_ppt
+  have hstage2 : IsPPTOn (encProd (encQdbdhiCtx P) (encProd (encChoiceOut encNat) encRealROMState))
+      (encProd encBool encRealROMState) (fun p =>
+      let x := p.1; let chOut := p.2.1; let s₁ := p.2.2
+      let q := P.G₀.order x.inp.desc; let cap := P.G₀.elemLenBound x.inp.desc
+      let f := polyProd q x.β x.deltas
+      let ct := bdhiChallengeCt P cap x.inp f (if bit then chOut.1.2 else chOut.1.1)
+      (ProbOracleComp.runState (A.guess x.secParam chOut.2 (encCiphertextWord ct))
+        (fun req st => pure (simROHandler P cap x.inp x.idStar x.wStar x.deltas f
+          (deg x.secParam) req st))).run s₁) :=
+    isPPTOn_simRunStage P hA.guess _ hprep2
+      (fun p => ⟨p.1.inp, p.1.idStar, p.1.wStar, p.1.deltas,
+        polyProd (P.G₀.order p.1.inp.desc) p.1.β p.1.deltas, deg p.1.secParam⟩)
+      (hpar1.comp (by fun_prop)) (fun p => p.2.2) (by fun_prop)
+  have hguard : ComputableInPolyTime (fun x : QdbdhiCtx P =>
+      let f := polyProd (P.G₀.order x.inp.desc) x.β x.deltas
+      bdhiBadGuard P x.inp (simPublicKey P (P.G₀.elemLenBound x.inp.desc) x.inp x.wStar f) f)
+      (encQdbdhiCtx P) encBool := by
+    realize_ppt [bdhiBadGuard]
+  exact ((ComputableInPolyTime.const (encIn := encQdbdhiCtx P) false).isPPTOn.cond hguard
+    (IsPPTOn.bind_with hstage1 (IsPPTOn.bind_with hstage2 (by realize_ppt))))
 
-private theorem isPPTOn_bdhiTail (P : PairingGroupFamily) (deg : ℕ → ℕ)
+/-- The reduction `qdbdhiAdversary` is uniform strict-PPT whenever `deg` is computable in
+polynomial time in unary and `A` is uniform strict-(oracle)-PPT. -/
+theorem isPPT_qdbdhiAdversary (P : PairingGroupFamily) (deg : ℕ → ℕ)
     (hdeg : ComputableInPolyTime deg encUnary encUnary) (bit : Bool)
     (A : SelectiveIBEAdversaryOf ℕ Bool) (hA : A.IsPPT encNat) :
-    IsPPTOn (encBdhiCtx P) encBool (fun x =>
-      let n := x.1.1.1.1.1; let inp := x.1.1.1.1.2
-      let idStar := x.1.1.1.2.1; let st₀ := x.1.1.1.2.2
-      let β := x.1.1.2; let wStar := x.1.2; let deltas := x.2
-      let d := inp.desc; let q := P.G₀.order d; let cap := P.G₀.elemLenBound d
-      let f := polyProd q β deltas; let pkSim := simPublicKey P cap inp wStar f
-      if inp.uWord == P.G₁.toFamily.encode d 0 ∨ f.headD 0 % q = 0 ∨
-          pkSim.g₁Word == P.G₀.encode d 0 then return false
-      else do
-        let (chOut, s₁) ← (ProbOracleComp.runState (A.choose n st₀ (encPublicKey P pkSim))
-          (fun req st => pure (simROHandler P cap inp idStar wStar deltas f (deg n) req st))).run
-          ([], false)
-        let ((m₀, m₁), st₁) := chOut
-        let mNat := if bit then m₁ else m₀
-        let ct := bdheChallengeCt P cap inp f mNat
-        let (b', s₂) ← (ProbOracleComp.runState (A.guess n st₁ (encCiphertextWord ct))
-          (fun req st => pure (simROHandler P cap inp idStar wStar deltas f (deg n) req st))).run s₁
-        return (b' && !s₂.2)) := by
-  have hret : IsPPTOn (encProd (encProd (encBdhiCtx P)
-      (encProd (encChoiceOut encNat) encRealROMState)) (encProd encBool encRealROMState))
-      encBool (fun p => return (p.2.1 && !p.2.2.2)) := by
-    let encR := encProd (encProd (encBdhiCtx P) (encProd (encChoiceOut encNat) encRealROMState))
-      (encProd encBool encRealROMState)
-    have hidR := ComputableInPolyTime.id' (encIn := encR)
-    exact (ComputableInPolyTime.bool_and.comp
-      (hidR.snd'.fst'.prod (ComputableInPolyTime.bool_not.comp hidR.snd'.snd'.snd'))).isPPTOn
-  have hrun : IsPPTOn (encBdhiCtx P) encBool (fun x => do
-      let d := x.1.1.1.1.2.desc; let q := P.G₀.order d; let cap := P.G₀.elemLenBound d
-      let f := polyProd q x.1.1.2 x.2
-      let pkSim := simPublicKey P cap x.1.1.1.1.2 x.1.2 f
-      let (chOut, s₁) ← (ProbOracleComp.runState
-        (A.choose x.1.1.1.1.1 x.1.1.1.2.2 (encPublicKey P pkSim))
-        (fun req st => pure (simROHandler P cap x.1.1.1.1.2 x.1.1.1.2.1 x.1.2 x.2 f
-          (deg x.1.1.1.1.1) req st))).run ([], false)
-      let ((m₀, m₁), st₁) := chOut
-      let mNat := if bit then m₁ else m₀
-      let ct := bdheChallengeCt P cap x.1.1.1.1.2 f mNat
-      let (b', s₂) ← (ProbOracleComp.runState (A.guess x.1.1.1.1.1 st₁ (encCiphertextWord ct))
-        (fun req st => pure (simROHandler P cap x.1.1.1.1.2 x.1.1.1.2.1 x.1.2 x.2 f
-          (deg x.1.1.1.1.1) req st))).run s₁
-      return (b' && !s₂.2)) :=
-    IsPPTOn.bind_with (isPPTOn_bdhiStageOne P deg hdeg A hA)
-      (IsPPTOn.bind_with (isPPTOn_bdhiStageTwo P deg hdeg bit A hA) hret)
-  have hfalseBranch : IsPPTOn (encBdhiCtx P) encBool (fun _ => pure false) :=
-    (ComputableInPolyTime.const (encIn := encBdhiCtx P) false).isPPTOn
-  exact (hfalseBranch.cond (isPPTOn_bdhiGuard P) hrun).congr fun x => by
-    dsimp only
-    by_cases h : x.1.1.1.1.2.uWord == P.G₁.toFamily.encode x.1.1.1.1.2.desc 0 ∨
-        (polyProd (P.G₀.order x.1.1.1.1.2.desc) x.1.1.2 x.2).headD 0 %
-          P.G₀.order x.1.1.1.1.2.desc = 0 ∨
-        (simPublicKey P (P.G₀.elemLenBound x.1.1.1.1.2.desc) x.1.1.1.1.2 x.1.2
-          (polyProd (P.G₀.order x.1.1.1.1.2.desc) x.1.1.2 x.2)).g₁Word ==
-            P.G₀.encode x.1.1.1.1.2.desc 0
-    · have htrue : (x.1.1.1.1.2.uWord == P.G₁.toFamily.encode x.1.1.1.1.2.desc 0 ||
-          decide ((polyProd (P.G₀.order x.1.1.1.1.2.desc) x.1.1.2 x.2).headD 0 %
-            P.G₀.order x.1.1.1.1.2.desc = 0) ||
-          (simPublicKey P (P.G₀.elemLenBound x.1.1.1.1.2.desc) x.1.1.1.1.2 x.1.2
-            (polyProd (P.G₀.order x.1.1.1.1.2.desc) x.1.1.2 x.2)).g₁Word ==
-              P.G₀.encode x.1.1.1.1.2.desc 0) = true := by
-        simpa [Bool.or_eq_true, decide_eq_true_eq, or_assoc] using h
-      simp only [h, ↓reduceIte, htrue]
-    · have hfalse : (x.1.1.1.1.2.uWord == P.G₁.toFamily.encode x.1.1.1.1.2.desc 0 ||
-          decide ((polyProd (P.G₀.order x.1.1.1.1.2.desc) x.1.1.2 x.2).headD 0 %
-            P.G₀.order x.1.1.1.1.2.desc = 0) ||
-          (simPublicKey P (P.G₀.elemLenBound x.1.1.1.1.2.desc) x.1.1.1.1.2 x.1.2
-            (polyProd (P.G₀.order x.1.1.1.1.2.desc) x.1.1.2 x.2)).g₁Word ==
-              P.G₀.encode x.1.1.1.1.2.desc 0) = false := by
-        simpa [Bool.or_eq_true, decide_eq_true_eq, and_assoc] using h
-      simp only [h, ↓reduceIte, hfalse, Bool.false_eq_true]
+    (qdbdhiAdversary P deg bit A).IsPPT := by
+  have _ := P.encQDBDHIInput_secParam_polyTime .id'
+  have _ := P.encQDBDHIInput_groupParameters_polyTime .id'
+  have _ := P.encQDBDHIInput_leftOne_polyTime .id'
+  have _ := P.encQDBDHIInput_targetChallenge_polyTime .id'
+  have _ := P.encQDBDHIInput_powers₀_bits
+  have _ := hA.target
+  have _ := isPPTOn_qdbdhiTail P deg hdeg bit A hA
+  realize_ppt [PairingGroupFamily.QDBDHIDistinguisher.IsPPT, qdbdhiAdversary]
 
-/-- The reduction `bdhiAdversary` is uniform strict-PPT whenever `deg` is computable in
-polynomial time and `A` is uniform strict-(oracle)-PPT. -/
-theorem isPPT_bdhiAdversary (P : PairingGroupFamily) (deg : ℕ → ℕ)
-    (hdeg : ComputableInPolyTime deg encUnary encUnary) (bit : Bool)
-    (A : SelectiveIBEAdversaryOf ℕ Bool) (hA : A.IsPPT encNat) :
-    (bdhiAdversary P deg bit A).IsPPT := by
-  let enc0 := encProd encUnary (encBDHIInput P)
-  have hid0 := ComputableInPolyTime.id' (encIn := enc0)
-  have htarget := hA.target.preprocess hid0.fst'
-  let enc1 := encProd enc0 (encProd encBits encBits)
-  have hid1 := ComputableInPolyTime.id' (encIn := enc1)
-  have hβ := P.G₀.isPPTOn_sampleNonzeroExp hid1.fst'.fst'
-    (encBDHIInput_desc_polyTime P hid1.fst'.snd')
-  let enc2 := encProd enc1 encNat
-  have hid2 := ComputableInPolyTime.id' (encIn := enc2)
-  have hw := P.G₀.isPPTOn_sampleExp hid2.fst'.fst'.fst'
-    (encBDHIInput_desc_polyTime P hid2.fst'.fst'.snd')
-  let enc3 := encProd enc2 encNat
-  have hid3 := ComputableInPolyTime.id' (encIn := enc3)
-  have hdeltas := IsPPTOn.replicate
-    (P.G₀.isPPTOn_sampleExp hid3.fst'.fst'.fst'.fst'
-      (encBDHIInput_desc_polyTime P hid3.fst'.fst'.fst'.snd'))
-    (hdeg.comp hid3.fst'.fst'.fst'.fst')
-  unfold BDHIAdversary.IsPPT bdhiAdversary
-  exact IsPPTOn.bind_with htarget
-    (IsPPTOn.bind_with hβ (IsPPTOn.bind_with hw
-      (IsPPTOn.bind_with hdeltas (isPPTOn_bdhiTail P deg hdeg bit A hA))))
+/-! ### Algebraic lemmas for polynomial simulation -/
 
-/-! ### Algebraic lemmas for BDHI polynomial simulation -/
+/-- Encoded `QDBDHI` power list `[g₀, α • g₀, ..., α^degVal • g₀]`. -/
+private noncomputable abbrev qdbdhiPowersWords (P : PairingGroupFamily) (d : P.G₀.Desc)
+    (degVal : ℕ) (α : ZMod (P.G₀.order d)) : List (List Bool) :=
+  (List.ofFn fun i : Fin (degVal + 1) => (α ^ i.val) • P.G₀.generator d).map (P.G₀.encode d)
 
-private theorem evalCoeffList_zero_eq (q : ℕ) (cs : List ℕ) :
-    Polynomial.evalCoeffList (0 : ZMod q) (cs.map Nat.cast) = (cs.headD 0 : ZMod q) := by
-  cases cs <;> simp
+/-- Word-level rerandomized BDHI bundle constructed from scalars `(α, r, cand)`. -/
+private noncomputable def mkBdhiInput (P : PairingGroupFamily) (d : P.G₀.Desc) (degVal : ℕ)
+    (α r cand : ZMod (P.G₀.order d)) : BdhiWordInput P :=
+  ⟨d, qdbdhiPowersWords P d degVal α, P.G₁.encode d (α • P.G₁.generator d),
+    P.G₁.encode d (r • P.G₁.generator d), P.GT.encode d (cand • P.GT.generator d)⟩
 
-private theorem evalCoeffList_head_add_mul_tail (q : ℕ) (cs : List ℕ) (x : ZMod q) :
-    Polynomial.evalCoeffList x (cs.map Nat.cast) =
-      (cs.headD 0 : ZMod q) + x * Polynomial.evalCoeffList x (cs.tail.map Nat.cast) := by
-  cases cs <;> simp
+/-- Unit `∏ m ∈ deltas, (α + m)` in `(ZMod q)ˣ` when no factor vanishes. -/
+private noncomputable def deltaUnitProd {q : ℕ} [Fact q.Prime] (α : ZMod q) (deltas : List ℕ)
+    (hbad : ∀ m ∈ deltas, α + (m : ZMod q) ≠ 0) : (ZMod q)ˣ :=
+  Units.mk0 (deltas.map fun m : ℕ => α + (m : ZMod q)).prod
+    (List.prod_ne_zero fun h0 => by
+      obtain ⟨m, hm, hm0⟩ := List.mem_map.mp h0
+      exact hbad m hm hm0)
+
+private theorem evalCoeffList_polyProd_eq_mul_deltaUnitProd {q : ℕ} [Fact q.Prime]
+    (uβ : (ZMod q)ˣ) (α : ZMod q) (deltas : List ℕ)
+    (hbad : ∀ m ∈ deltas, α + (m : ZMod q) ≠ 0) :
+    Polynomial.evalCoeffList α ((polyProd q (uβ : ZMod q).val deltas).map Nat.cast) =
+      ((uβ * deltaUnitProd α deltas hbad : (ZMod q)ˣ) : ZMod q) := by
+  rw [BonehBoyenSig.evalCoeffList_polyProd (Fact.out : q.Prime).pos, Units.val_mul,
+    ZMod.natCast_zmod_val]
+  rfl
 
 private theorem polyDivLinear_rem_zmod_eq_zero {q β Δ : ℕ} (hq : 0 < q) (deltas : List ℕ)
     (hmem : ∃ m ∈ deltas, (m : ZMod q) = (Δ : ZMod q)) :
@@ -674,14 +512,12 @@ private theorem polyDivLinear_rem_zmod_eq_zero {q β Δ : ℕ} (hq : 0 < q) (del
 private theorem evalPowers_polyProd_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (degVal β : ℕ)
     (α : ZMod (P.G₀.order d)) (deltas : List ℕ) (hlen : deltas.length ≤ degVal) :
     P.G₀.evalPowers (P.G₀.elemLenBound d) d (polyProd (P.G₀.order d) β deltas)
-      (qsdhPowers P d degVal α) =
+      (qdbdhiPowersWords P d degVal α) =
       P.G₀.encode d (Polynomial.evalCoeffList α
-        ((polyProd (P.G₀.order d) β deltas).map Nat.cast) • P.G₀.generator d) := by
-  have hlen' : (polyProd (P.G₀.order d) β deltas).length ≤ (qsdhPowers P d degVal α).length := by
-    rw [BonehBoyenSig.length_qsdhPowers]
-    exact (BonehBoyenSig.polyProd_length_le _ _ _).trans (Nat.add_le_add_right hlen 1)
-  exact P.G₀.evalPowers_eq_encode (P.G₀.elemLenBound d) d (P.G₀.length_encode_le_elemLenBound d)
-    _ _ α (P.G₀.generator d) hlen' fun i hi => BonehBoyenSig.getElem_qsdhPowers P d degVal α _
+        ((polyProd (P.G₀.order d) β deltas).map Nat.cast) • P.G₀.generator d) :=
+  P.G₀.evalPowers_ofFn (P.G₀.elemLenBound d) d (P.G₀.length_encode_le_elemLenBound d) α
+    (P.G₀.generator d) (degVal + 1) _
+    ((BonehBoyenSig.polyProd_length_le _ _ _).trans (Nat.add_le_add_right hlen 1))
 
 private theorem evalPowers_polyDivLinear_eq (P : PairingGroupFamily) (d : P.G₀.Desc)
     (degVal β Δ : ℕ) (α : ZMod (P.G₀.order d)) (deltas : List ℕ) (hlen : deltas.length ≤ degVal)
@@ -689,285 +525,208 @@ private theorem evalPowers_polyDivLinear_eq (P : PairingGroupFamily) (d : P.G₀
     (hne : α + (Δ : ZMod (P.G₀.order d)) ≠ 0) :
     let q := P.G₀.order d
     let f := polyProd q β deltas
-    P.G₀.evalPowers (P.G₀.elemLenBound d) d (polyDivLinear q Δ f).1 (qsdhPowers P d degVal α) =
+    P.G₀.evalPowers (P.G₀.elemLenBound d) d (polyDivLinear q Δ f).1
+      (qdbdhiPowersWords P d degVal α) =
       P.G₀.encode d (((α + (Δ : ZMod q))⁻¹ * Polynomial.evalCoeffList α (f.map Nat.cast)) •
         P.G₀.generator d) := by
   have hq : 0 < P.G₀.order d := (P.G₀.prime_order d).pos
   have hlen' : (polyDivLinear (P.G₀.order d) Δ (polyProd (P.G₀.order d) β deltas)).1.length ≤
-      (qsdhPowers P d degVal α).length := by
-    rw [BonehBoyenSig.length_qsdhPowers]
-    exact (BonehBoyenSig.polyDivLinear_quot_length_le _).trans
+      degVal + 1 :=
+    (BonehBoyenSig.polyDivLinear_quot_length_le _).trans
       ((BonehBoyenSig.polyProd_length_le _ _ _).trans (Nat.add_le_add_right hlen 1))
-  have hpow := P.G₀.evalPowers_eq_encode (P.G₀.elemLenBound d) d
-    (P.G₀.length_encode_le_elemLenBound d)
-    (polyDivLinear (P.G₀.order d) Δ (polyProd (P.G₀.order d) β deltas)).1
-    (qsdhPowers P d degVal α) α (P.G₀.generator d) hlen'
-    fun i hi => BonehBoyenSig.getElem_qsdhPowers P d degVal α _
   dsimp only
-  rw [hpow]
+  rw [P.G₀.evalPowers_ofFn (P.G₀.elemLenBound d) d (P.G₀.length_encode_le_elemLenBound d) α
+    (P.G₀.generator d) (degVal + 1) _ hlen']
   congr 2
   have hev := BonehBoyenSig.evalCoeffList_polyDivLinear (m := Δ) hq
     (polyProd (P.G₀.order d) β deltas) α
-  have hrem := polyDivLinear_rem_zmod_eq_zero (β := β) hq deltas hmem
-  rw [hrem, add_zero] at hev
+  rw [polyDivLinear_rem_zmod_eq_zero (β := β) hq deltas hmem, add_zero] at hev
   rw [hev, ← mul_assoc, inv_mul_cancel₀ hne, one_mul]
 
 private theorem simPublicKey_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (degVal β : ℕ)
-    (α wStar r : ZMod (P.G₀.order d)) (candWord : List Bool) (deltas : List ℕ)
-    (hlen : deltas.length ≤ degVal) :
-    let inp : BDHIInput P := ⟨d, qsdhPowers P d degVal α,
-      P.G₁.encode d (α • P.G₁.generator d), P.G₁.encode d (r • P.G₁.generator d), candWord⟩
+    (α wStar r cand : ZMod (P.G₀.order d)) (deltas : List ℕ) (hlen : deltas.length ≤ degVal) :
     let q := P.G₀.order d
     let f := polyProd q β deltas
-    simPublicKey P (P.G₀.elemLenBound d) inp wStar.val f =
+    simPublicKey P (P.G₀.elemLenBound d) (mkBdhiInput P d degVal α r cand) wStar.val f =
       ⟨d, P.G₀.encode d (Polynomial.evalCoeffList α (f.map Nat.cast) • P.G₀.generator d),
         P.G₁.encode d ((α - wStar) • P.G₁.generator d)⟩ := by
   have hwlt : wStar.val < P.G₀.order d := ZMod.val_lt wStar
-  dsimp only [simPublicKey]
+  dsimp only [simPublicKey, mkBdhiInput]
   congr 1
   · exact evalPowers_polyProd_eq P d degVal β α deltas hlen
   · simp only [P.G₁.smul_encode, P.G₁.add_encode, Nat.mod_eq_of_lt hwlt,
       Nat.cast_sub hwlt.le, ZMod.natCast_self, ZMod.natCast_zmod_val, zero_sub]
     rw [← add_smul, sub_eq_add_neg]
 
-private theorem bdheChallengeCt_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (degVal β mNat : ℕ)
+private theorem bdhiChallengeCt_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (degVal β mNat : ℕ)
     (α r cand : ZMod (P.G₀.order d)) (deltas : List ℕ) (hlen : deltas.length ≤ degVal) :
-    let inp : BDHIInput P := ⟨d, qsdhPowers P d degVal α,
-      P.G₁.encode d (α • P.G₁.generator d), P.G₁.encode d (r • P.G₁.generator d),
-      P.GT.encode d (cand • P.GT.generator d)⟩
     let q := P.G₀.order d
     let f := polyProd q β deltas
-    bdheChallengeCt P (P.G₀.elemLenBound d) inp f mNat =
+    bdhiChallengeCt P (P.G₀.elemLenBound d) (mkBdhiInput P d degVal α r cand) f mNat =
       ⟨P.G₁.encode d (r • P.G₁.generator d),
         P.GT.encode d (((mNat : ZMod q) + (f.headD 0 : ZMod q) * cand +
           r * Polynomial.evalCoeffList α (f.tail.map Nat.cast)) • P.GT.generator d)⟩ := by
-  have hlen' : (polyProd (P.G₀.order d) β deltas).tail.length ≤
-      (qsdhPowers P d degVal α).length := by
-    rw [BonehBoyenSig.length_qsdhPowers, List.length_tail]
-    have h2 := BonehBoyenSig.polyProd_length_le (P.G₀.order d) β deltas
-    omega
-  have htailPow := P.G₀.evalPowers_eq_encode (P.G₀.elemLenBound d) d
-    (P.G₀.length_encode_le_elemLenBound d) (polyProd (P.G₀.order d) β deltas).tail
-    (qsdhPowers P d degVal α) α (P.G₀.generator d) hlen'
-    fun i hi => BonehBoyenSig.getElem_qsdhPowers P d degVal α _
-  unfold bdheChallengeCt
+  have hlen' : (polyProd (P.G₀.order d) β deltas).tail.length ≤ degVal + 1 := by
+    have := BonehBoyenSig.polyProd_length_le (P.G₀.order d) β deltas
+    rw [List.length_tail]; omega
+  unfold bdhiChallengeCt mkBdhiInput
   dsimp only
-  rw [htailPow, P.pairEncoded_encode, P.pair_smul_smul, P.pair_generator]
+  rw [P.G₀.evalPowers_ofFn (P.G₀.elemLenBound d) d (P.G₀.length_encode_le_elemLenBound d) α
+    (P.G₀.generator d) (degVal + 1) _ hlen', P.pairEncoded_encode, P.pair_smul_smul,
+    P.pair_generator]
   simp only [P.GT.smul_encode, P.GT.add_encode, smul_smul]
   congr 2
   rw [← add_smul, ← add_smul]
-  congr 1
-  ring
+  congr 1; ring
 
 private theorem bad_guard_iff (P : PairingGroupFamily) (d : P.G₀.Desc) (degVal : ℕ)
     (uβ : (ZMod (P.G₀.order d))ˣ) (α wStar r cand : ZMod (P.G₀.order d))
     (deltas : List ℕ) (hlen : deltas.length ≤ degVal) :
     let q := P.G₀.order d
     have : Fact q.Prime := ⟨P.G₀.prime_order d⟩
-    let inp : BDHIInput P := ⟨d, qsdhPowers P d degVal α,
-      P.G₁.encode d (α • P.G₁.generator d), P.G₁.encode d (r • P.G₁.generator d),
-      P.GT.encode d (cand • P.GT.generator d)⟩
+    let inp := mkBdhiInput P d degVal α r cand
     let f := polyProd q (uβ : ZMod q).val deltas
     let pkSim := simPublicKey P (P.G₀.elemLenBound d) inp wStar.val f
-    (inp.uWord == P.G₁.toFamily.encode d 0 ∨ f.headD 0 % q = 0 ∨
-        pkSim.g₁Word == P.G₀.encode d 0) ↔
+    bdhiBadGuard P inp pkSim f = true ↔
       (α = 0 ∨ (∃ m ∈ deltas, (m : ZMod q) = 0) ∨ (∃ m ∈ deltas, α + (m : ZMod q) = 0)) := by
   have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   have hq : 0 < P.G₀.order d := (P.G₀.prime_order d).pos
-  have hpk := simPublicKey_eq P d degVal (uβ : ZMod (P.G₀.order d)).val α wStar r
-    (P.GT.encode d (cand • P.GT.generator d)) deltas hlen
-  dsimp only at hpk ⊢
-  have hc1 : ((P.G₁.encode d (α • P.G₁.generator d) == P.G₁.toFamily.encode d 0) = true) ↔
-      α = 0 := by
-    have h0 : P.G₁.toFamily.encode d 0 = P.G₁.encode d ((0 : ZMod (P.G₀.order d)) •
-        P.G₁.generator d) := by rw [zero_smul]
-    rw [beq_iff_eq, h0, (P.G₁.toFamily.encode_injective d).eq_iff,
-      (P.G₁.toFamily.smul_generator_injective d).eq_iff]
-  have hc2 : (polyProd (P.G₀.order d) (uβ : ZMod (P.G₀.order d)).val deltas).headD 0 %
-      P.G₀.order d = 0 ↔ ∃ m ∈ deltas, (m : ZMod (P.G₀.order d)) = 0 := by
-    rw [← Nat.dvd_iff_mod_eq_zero, ← ZMod.natCast_eq_zero_iff, ← evalCoeffList_zero_eq,
-      BonehBoyenSig.evalCoeffList_polyProd hq, ZMod.natCast_zmod_val, mul_eq_zero,
-      or_iff_right uβ.ne_zero, List.prod_eq_zero_iff]
-    simp
-  have hc3 : ((simPublicKey P (P.G₀.elemLenBound d)
-        ⟨d, qsdhPowers P d degVal α, P.G₁.encode d (α • P.G₁.generator d),
-          P.G₁.encode d (r • P.G₁.generator d), P.GT.encode d (cand • P.GT.generator d)⟩
-        wStar.val (polyProd (P.G₀.order d) (uβ : ZMod (P.G₀.order d)).val deltas)).g₁Word ==
-      P.G₀.encode d 0) = true ↔ ∃ m ∈ deltas, α + (m : ZMod (P.G₀.order d)) = 0 := by
-    rw [hpk, beq_iff_eq]
-    have h0 : P.G₀.encode d 0 = P.G₀.encode d ((0 : ZMod (P.G₀.order d)) • P.G₀.generator d) := by
-      rw [zero_smul]
-    rw [h0, (P.G₀.encode_injective d).eq_iff, (P.G₀.smul_generator_injective d).eq_iff,
-      BonehBoyenSig.evalCoeffList_polyProd hq, ZMod.natCast_zmod_val, mul_eq_zero,
-      or_iff_right uβ.ne_zero, List.prod_eq_zero_iff]
-    simp
-  simp only [hc1, hc2, hc3]
+  have hpk := simPublicKey_eq P d degVal (uβ : ZMod (P.G₀.order d)).val α wStar r cand deltas hlen
+  have h0₁ : P.G₁.encode d 0 =
+      P.G₁.encode d ((0 : ZMod (P.G₀.order d)) • P.G₁.generator d) := by rw [zero_smul]
+  have h0₀ : P.G₀.encode d 0 =
+      P.G₀.encode d ((0 : ZMod (P.G₀.order d)) • P.G₀.generator d) := by rw [zero_smul]
+  have hhead0 : Polynomial.evalCoeffList (0 : ZMod (P.G₀.order d))
+      ((polyProd (P.G₀.order d) (uβ : ZMod (P.G₀.order d)).val deltas).map Nat.cast) =
+      ((polyProd (P.G₀.order d) (uβ : ZMod (P.G₀.order d)).val deltas).headD 0 :
+        ZMod (P.G₀.order d)) := by
+    rw [Polynomial.evalCoeffList_headD_add_tail, zero_mul, add_zero]
+    cases polyProd (P.G₀.order d) (uβ : ZMod (P.G₀.order d)).val deltas <;> simp
+  dsimp only
+  rw [bdhiBadGuard, hpk]
+  change ((P.G₁.encode d (α • P.G₁.generator d) == P.G₁.encode d 0) ||
+    decide ((polyProd (P.G₀.order d) (uβ : ZMod (P.G₀.order d)).val deltas).headD 0 %
+      P.G₀.order d = 0) ||
+    (P.G₀.encode d (Polynomial.evalCoeffList α
+      ((polyProd (P.G₀.order d) (uβ : ZMod (P.G₀.order d)).val deltas).map Nat.cast) •
+      P.G₀.generator d) == P.G₀.encode d 0)) = true ↔ _
+  simp only [Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq, or_assoc]
+  rw [h0₁, h0₀, (P.G₁.encode_injective d).eq_iff,
+    (P.G₁.toFamily.smul_generator_injective d).eq_iff, (P.G₀.encode_injective d).eq_iff,
+    (P.G₀.smul_generator_injective d).eq_iff, ← Nat.dvd_iff_mod_eq_zero,
+    ← ZMod.natCast_eq_zero_iff, ← hhead0, BonehBoyenSig.evalCoeffList_polyProd hq,
+    BonehBoyenSig.evalCoeffList_polyProd hq, ZMod.natCast_zmod_val, mul_eq_zero, mul_eq_zero,
+    or_iff_right uβ.ne_zero, or_iff_right uβ.ne_zero, List.prod_eq_zero_iff, List.prod_eq_zero_iff]
+  simp
 
-/-! ### Random-game hiding (`bdhiRandomGame false = bdhiRandomGame true`) -/
+private theorem skEncryptWord_encoded (P : PairingGroupFamily) (d : P.G₀.Desc)
+    (β s wStar r' : ZMod (P.G₀.order d)) (mNat : ℕ) :
+    let pk := (skKeyGenPair P d β.val s.val).1
+    let mWord := P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d))
+    let ct := skEncryptWord P pk wStar.val r'.val mWord
+    (∃ u : P.G₁.Carrier d, ct.uWord = P.G₁.encode d u) ∧
+      ∃ v : P.GT.Carrier d, ct.vWord = P.GT.encode d v := by
+  refine ⟨⟨r' • (s • P.G₁.generator d + wStar • P.G₁.generator d), ?_⟩,
+    ⟨(mNat : ZMod (P.G₀.order d)) • P.GT.generator d + (r' * β) • P.GT.generator d, ?_⟩⟩
+  · simp [skEncryptWord, skKeyGenPair, P.G₁.smul_encode, P.G₁.add_encode]
+  · simp [skEncryptWord, skKeyGenPair, P.G₀.smul_encode, P.GT.smul_encode, P.GT.add_encode,
+      P.pairEncoded_encode, map_smul, P.pair_generator, smul_smul]
 
-private theorem bdhiAdversary_eval_z (P : PairingGroupFamily) (deg : ℕ → ℕ)
-    (A : SelectiveIBEAdversaryOf ℕ Bool) (n : ℕ) (d : P.G₀.Desc)
-    (α r z : ZMod (P.G₀.order d)) (b : Bool) :
-    ProbComp.eval (bdhiAdversary P deg b A n ⟨d, qsdhPowers P d (deg n) α,
-      P.G₁.encode d (α • P.G₁.generator d), P.G₁.encode d (r • P.G₁.generator d),
-      P.GT.encode d (z • P.GT.generator d)⟩) =
-    (ProbComp.eval (A.target n)).bind fun idSt =>
-      (ProbComp.eval (P.G₀.sampleNonzeroExp n d)).bind fun β =>
-      (ProbComp.eval (P.G₀.sampleExp n d)).bind fun wStar =>
-      (ProbComp.eval (OracleComp.replicate (deg n) (P.G₀.sampleExp n d))).bind fun deltas =>
-        let cap := P.G₀.elemLenBound d
-        let f := polyProd (P.G₀.order d) β deltas
-        let inp₀ : BDHIInput P := ⟨d, qsdhPowers P d (deg n) α,
-          P.G₁.encode d (α • P.G₁.generator d), P.G₁.encode d (r • P.G₁.generator d), []⟩
-        let pkSim := simPublicKey P cap inp₀ wStar f
-        if inp₀.uWord == P.G₁.toFamily.encode d 0 ∨ f.headD 0 % P.G₀.order d = 0 ∨
-            pkSim.g₁Word == P.G₀.encode d 0 then PMF.pure false
-        else
-          (ProbComp.eval ((ProbOracleComp.runState
-            (A.choose n idSt.2 (encPublicKey P pkSim))
-            (fun req st => pure (simROHandler P cap inp₀ idSt.1 wStar deltas f
-              (deg n) req st))).run ([], false))).bind fun (chOut, s₁) =>
-            let inp : BDHIInput P := ⟨d, qsdhPowers P d (deg n) α,
-              P.G₁.encode d (α • P.G₁.generator d), P.G₁.encode d (r • P.G₁.generator d),
-              P.GT.encode d (z • P.GT.generator d)⟩
-            let mNat := if b then chOut.1.2 else chOut.1.1
-            let ct := bdheChallengeCt P cap inp f mNat
-            (ProbComp.eval ((ProbOracleComp.runState
-              (A.guess n chOut.2 (encCiphertextWord ct))
-              (fun req st => pure (simROHandler P cap inp₀ idSt.1 wStar deltas f
-                (deg n) req st))).run s₁)).bind fun (b', s₂) =>
-              PMF.pure (b' && !s₂.2) := by
+/-! ### Random-game bit independence (`qDbdhiRandomGame false = qDbdhiRandomGame true`) -/
+
+private theorem qDbdhiRandomGame_false_eq_true (P : PairingGroupFamily) (deg : ℕ → ℕ)
+    (setup : ℕ → PMF P.G₀.Desc) (A : SelectiveIBEAdversaryOf ℕ Bool) (n : ℕ) :
+    P.qDbdhiRandomGame deg setup (qdbdhiAdversary P deg false A) n =
+      P.qDbdhiRandomGame deg setup (qdbdhiAdversary P deg true A) n := by
   have hite (c : Prop) [Decidable c] (x y : ProbComp Bool) :
       ProbComp.eval (if c then x else y) = if c then ProbComp.eval x else ProbComp.eval y := by
     split_ifs <;> rfl
-  unfold bdhiAdversary
-  simp only [hite, ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.eval_runState]
-  rfl
-
-private theorem bdhiRandomGame_comm_z (P : PairingGroupFamily) (deg : ℕ → ℕ)
-    (A : SelectiveIBEAdversaryOf ℕ Bool) (n : ℕ) (d : P.G₀.Desc)
-    (α r : ZMod (P.G₀.order d)) (b : Bool) :
-    ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun z =>
-      ProbComp.eval (bdhiAdversary P deg b A n ⟨d, qsdhPowers P d (deg n) α,
-        P.G₁.encode d (α • P.G₁.generator d), P.G₁.encode d (r • P.G₁.generator d),
-        P.GT.encode d (z • P.GT.generator d)⟩)) =
-    ((ProbComp.eval (A.target n)).bind fun idSt =>
-      (ProbComp.eval (P.G₀.sampleNonzeroExp n d)).bind fun β =>
-      (ProbComp.eval (P.G₀.sampleExp n d)).bind fun wStar =>
-      (ProbComp.eval (OracleComp.replicate (deg n) (P.G₀.sampleExp n d))).bind fun deltas =>
-        let cap := P.G₀.elemLenBound d
-        let f := polyProd (P.G₀.order d) β deltas
-        let inp₀ : BDHIInput P := ⟨d, qsdhPowers P d (deg n) α,
-          P.G₁.encode d (α • P.G₁.generator d), P.G₁.encode d (r • P.G₁.generator d), []⟩
-        let pkSim := simPublicKey P cap inp₀ wStar f
-        if inp₀.uWord == P.G₁.toFamily.encode d 0 ∨ f.headD 0 % P.G₀.order d = 0 ∨
-            pkSim.g₁Word == P.G₀.encode d 0 then PMF.pure false
-        else
-          (ProbComp.eval ((ProbOracleComp.runState
-            (A.choose n idSt.2 (encPublicKey P pkSim))
-            (fun req st => pure (simROHandler P cap inp₀ idSt.1 wStar deltas f
-              (deg n) req st))).run ([], false))).bind fun (chOut, s₁) =>
-          (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun z =>
-            let inp : BDHIInput P := ⟨d, qsdhPowers P d (deg n) α,
-              P.G₁.encode d (α • P.G₁.generator d), P.G₁.encode d (r • P.G₁.generator d),
-              P.GT.encode d (z • P.GT.generator d)⟩
-            let mNat := if b then chOut.1.2 else chOut.1.1
-            let ct := bdheChallengeCt P cap inp f mNat
-            (ProbComp.eval ((ProbOracleComp.runState
-              (A.guess n chOut.2 (encCiphertextWord ct))
-              (fun req st => pure (simROHandler P cap inp₀ idSt.1 wStar deltas f
-                (deg n) req st))).run s₁)).bind fun (b', s₂) =>
-              PMF.pure (b' && !s₂.2)) := by
-  simp_rw [bdhiAdversary_eval_z]
-  rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (P.G₀.order d)))]
-  refine PMF.bind_congr_on_support _ _ _ fun idSt _ => ?_
-  rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (P.G₀.order d)))]
-  refine PMF.bind_congr_on_support _ _ _ fun β _ => ?_
-  rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (P.G₀.order d)))]
-  refine PMF.bind_congr_on_support _ _ _ fun wStar _ => ?_
-  rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (P.G₀.order d)))]
-  refine PMF.bind_congr_on_support _ _ _ fun deltas _ => ?_
-  by_cases hguard :
-      (P.G₁.encode d (α • P.G₁.generator d) == P.G₁.toFamily.encode d 0) = true ∨
-        (polyProd (P.G₀.order d) β deltas).headD 0 % P.G₀.order d = 0 ∨
-          ((simPublicKey P (P.G₀.elemLenBound d)
-              ⟨d, qsdhPowers P d (deg n) α, P.G₁.encode d (α • P.G₁.generator d),
-                P.G₁.encode d (r • P.G₁.generator d), []⟩ wStar
-              (polyProd (P.G₀.order d) β deltas)).g₁Word == P.G₀.encode d 0) = true
-  · simp only [hguard, ↓reduceIte, PMF.bind_const]
-  · simp only [hguard, ↓reduceIte]
-    rw [PMF.bind_comm]
-
-private theorem bdhiRandomGame_false_eq_true (P : PairingGroupFamily) (deg : ℕ → ℕ)
-    (setup : ℕ → PMF P.G₀.Desc) (A : SelectiveIBEAdversaryOf ℕ Bool) (n : ℕ) :
-    bdhiRandomGame P deg setup (bdhiAdversary P deg false A) n =
-      bdhiRandomGame P deg setup (bdhiAdversary P deg true A) n := by
-  unfold bdhiRandomGame
-  simp only [PMF.monad_bind_eq_bind]
-  refine PMF.bind_congr_on_support _ _ _ fun d _ => ?_
+  unfold PairingGroupFamily.qDbdhiRandomGame qdbdhiAdversary qdbdhiTail
+  simp only [hite, PMF.monad_bind_eq_bind, ProbComp.eval_bind, ProbComp.eval_pure,
+    ProbOracleComp.eval_runState]
+  peel_binds d α
   have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  refine PMF.bind_congr_on_support _ _ _ fun α _ => ?_
-  refine PMF.bind_congr_on_support _ _ _ fun r _ => ?_
-  rw [bdhiRandomGame_comm_z P deg A n d α r false, bdhiRandomGame_comm_z P deg A n d α r true]
-  refine PMF.bind_congr_on_support _ _ _ fun idSt _ => ?_
-  refine PMF.bind_congr_on_support _ _ _ fun β _ => ?_
-  refine PMF.bind_congr_on_support _ _ _ fun wStar _ => ?_
-  refine PMF.bind_congr_on_support _ _ _ fun deltas hmem => ?_
-  by_cases hguard :
-      (P.G₁.encode d (α • P.G₁.generator d) == P.G₁.toFamily.encode d 0) = true ∨
-        (polyProd (P.G₀.order d) β deltas).headD 0 % P.G₀.order d = 0 ∨
-          ((simPublicKey P (P.G₀.elemLenBound d)
-              ⟨d, qsdhPowers P d (deg n) α, P.G₁.encode d (α • P.G₁.generator d),
-                P.G₁.encode d (r • P.G₁.generator d), []⟩ wStar
-              (polyProd (P.G₀.order d) β deltas)).g₁Word == P.G₀.encode d 0) = true
-  · simp only [hguard, ↓reduceIte]
-  · simp only [hguard, ↓reduceIte]
-    refine PMF.bind_congr_on_support _ _ _ fun ⟨chOut, s₁⟩ _ => ?_
-    have hc₀ : (polyProd (P.G₀.order d) β deltas).headD 0 % P.G₀.order d ≠ 0 :=
-      fun h0 => hguard (Or.inr (Or.inl h0))
-    have hc₀z : ((polyProd (P.G₀.order d) β deltas).headD 0 : ZMod (P.G₀.order d)) ≠ 0 :=
-      fun h0 => hc₀ (Nat.mod_eq_zero_of_dvd ((ZMod.natCast_eq_zero_iff _ _).mp h0))
+  pmf_hoist (ProbComp.eval (A.target n))
+  peel_binds idSt
+  pmf_hoist (ProbComp.eval (P.G₀.sampleNonzeroExp n d))
+  peel_binds r β
+  pmf_hoist (ProbComp.eval (P.G₀.sampleExp n d))
+  peel_binds wStar
+  pmf_hoist (ProbComp.eval (OracleComp.replicate (deg n) (P.G₀.sampleExp n d)))
+  peel_binds deltas
+  have hr0 : (r : ZMod (P.G₀.order d)) ≠ 0 :=
+    P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n d r_mem
+  have hdeltas : deltas.length ≤ deg n := by
+    rw [ProbComp.eval_replicate_iid] at deltas_mem
+    supp_cases deltas_mem with ⟨v, -, rfl⟩
+    exact List.length_ofFn.le
+  simp only [P.G₁.smul_encode, P.GT.smul_encode, smul_smul]
+  let inp0 : BdhiWordInput P := mkBdhiInput P d (deg n) α (r : ZMod (P.G₀.order d)) 0
+  let f := polyProd (P.G₀.order d) β deltas
+  let pkSim := simPublicKey P (P.G₀.elemLenBound d) inp0 wStar f
+  let ro := fun req st => PMF.pure (simROHandler P (P.G₀.elemLenBound d) inp0 idSt.1 wStar deltas
+    f (deg n) req st)
+  let run (b : Bool) (z : ZMod (P.G₀.order d)) : Game :=
+    if bdhiBadGuard P inp0 pkSim f then PMF.pure false
+    else
+      (ProbOracleComp.runWith ro (A.choose n idSt.2 (encPublicKey P pkSim)) ⟨[], false⟩).bind
+        fun chOutS =>
+          let ct := bdhiChallengeCt P (P.G₀.elemLenBound d)
+            (mkBdhiInput P d (deg n) α (r : ZMod (P.G₀.order d)) ((r : ZMod (P.G₀.order d)) * z))
+            f (if b then chOutS.1.1.2 else chOutS.1.1.1)
+          (ProbOracleComp.runWith ro (A.guess n chOutS.1.2 (encCiphertextWord ct)) chOutS.2).bind
+            fun res => PMF.pure (res.1 && !res.2.queriedTarget)
+  change ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind (run false)) =
+    (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind (run true)
+  dsimp only [run]
+  by_cases hg : bdhiBadGuard P inp0 pkSim f = true
+  · simp [hg]
+  · simp only [hg, Bool.false_eq_true, ↓reduceIte]
+    have hc₀ : (f.headD 0 : ZMod (P.G₀.order d)) ≠ 0 := fun h0 =>
+      hg (by
+        have hmod := Nat.mod_eq_zero_of_dvd ((ZMod.natCast_eq_zero_iff _ _).mp h0)
+        simp only [bdhiBadGuard, inp0, mkBdhiInput, hmod, decide_true, Bool.or_true, Bool.true_or])
+    pmf_hoist (ProbOracleComp.runWith ro (A.choose n idSt.2 (encPublicKey P pkSim)) ⟨[], false⟩)
+    peel_binds chOutS
     let shift : ZMod (P.G₀.order d) :=
-      ((polyProd (P.G₀.order d) β deltas).headD 0 : ZMod (P.G₀.order d))⁻¹ *
-        ((chOut.1.1 : ZMod (P.G₀.order d)) - (chOut.1.2 : ZMod (P.G₀.order d)))
-    have hshift : (PMF.uniformOfFintype (ZMod (P.G₀.order d))).map (· + shift) =
-        PMF.uniformOfFintype (ZMod (P.G₀.order d)) :=
-      PMF.uniformOfFintype_map_equiv (Equiv.addRight shift)
-    conv_rhs => rw [← hshift, PMF.bind_map]
-    refine PMF.bind_congr_on_support _ _ _ fun z _ => ?_
-    dsimp only [Function.comp_def]
-    have hdeltas : deltas.length ≤ deg n := by
-      rw [ProbComp.eval_replicate_iid, PMF.mem_support_map_iff] at hmem
-      rcases hmem with ⟨v, _, rfl⟩
-      simp
-    have hct0 := bdheChallengeCt_eq P d (deg n) β chOut.1.1 α r z deltas hdeltas
-    have hct1 := bdheChallengeCt_eq P d (deg n) β chOut.1.2 α r (z + shift) deltas hdeltas
-    have hct_eq : bdheChallengeCt P (P.G₀.elemLenBound d)
-        ⟨d, qsdhPowers P d (deg n) α, P.G₁.encode d (α • P.G₁.generator d),
-          P.G₁.encode d (r • P.G₁.generator d), P.GT.encode d (z • P.GT.generator d)⟩
-        (polyProd (P.G₀.order d) β deltas) chOut.1.1 =
-        bdheChallengeCt P (P.G₀.elemLenBound d)
-        ⟨d, qsdhPowers P d (deg n) α, P.G₁.encode d (α • P.G₁.generator d),
-          P.G₁.encode d (r • P.G₁.generator d),
-          P.GT.encode d ((z + shift) • P.GT.generator d)⟩
-        (polyProd (P.G₀.order d) β deltas) chOut.1.2 := by
-      rw [hct0, hct1]; congr 3; dsimp only [shift]
-      rw [mul_add, ← mul_assoc, mul_inv_cancel₀ hc₀z, one_mul]; ring
-    simp only [Bool.false_eq_true, ↓reduceIte, hct_eq]
+      ((f.headD 0 : ZMod (P.G₀.order d)) * (r : ZMod (P.G₀.order d)))⁻¹ *
+        ((chOutS.1.1.1 : ZMod (P.G₀.order d)) - (chOutS.1.1.2 : ZMod (P.G₀.order d)))
+    relabel_uniform (Equiv.addRight shift) with z
+    have hct : bdhiChallengeCt P (P.G₀.elemLenBound d)
+        (mkBdhiInput P d (deg n) α (r : ZMod (P.G₀.order d)) ((r : ZMod (P.G₀.order d)) * z))
+        f chOutS.1.1.1 =
+      bdhiChallengeCt P (P.G₀.elemLenBound d)
+        (mkBdhiInput P d (deg n) α (r : ZMod (P.G₀.order d))
+          ((r : ZMod (P.G₀.order d)) * (z + shift))) f chOutS.1.1.2 := by
+      rw [bdhiChallengeCt_eq P d (deg n) β _ α _ _ deltas hdeltas,
+        bdhiChallengeCt_eq P d (deg n) β _ α _ _ deltas hdeltas]
+      congr 3
+      have hlin : (f.headD 0 : ZMod (P.G₀.order d)) * ((r : ZMod (P.G₀.order d)) * shift) =
+          (chOutS.1.1.1 : ZMod (P.G₀.order d)) - (chOutS.1.1.2 : ZMod (P.G₀.order d)) := by
+        dsimp only [shift]
+        rw [← mul_assoc, mul_inv_cancel_left₀ (mul_ne_zero hc₀ hr0)]
+      linear_combination -hlin
+    simp only [Equiv.coe_addRight, hct]
 
-/-! ### Statistical closeness helpers and Hop 1 (idealizing `sampleExp` / `sampleNonzeroExp`) -/
+/-! ### Statistical closeness helpers and Hop 1 (real to ideal `RandomOracle.answer`) -/
+
+private theorem closeTo_natCast_val {q : ℕ} {μ : PMF ℕ} {ν : PMF (ZMod q)}
+    {ε : ℝ≥0∞} (hclose : CloseTo (μ.map (Nat.cast : ℕ → ZMod q)) ν ε)
+    (hlt : ∀ w ∈ μ.support, w < q) :
+    CloseTo μ (ν.map ZMod.val) ε := by
+  have hm : (μ.map (Nat.cast : ℕ → ZMod q)).map ZMod.val = μ := by
+    rw [PMF.map_comp, ← PMF.bind_pure_comp]
+    conv_rhs => rw [← PMF.bind_pure μ]
+    exact PMF.bind_congr_on_support _ _ _ fun w hw => by
+      simp [ZMod.val_natCast_of_lt (hlt w hw)]
+  simpa only [hm] using hclose.map ZMod.val
 
 private theorem closeTo_sampleExp_uniformVal (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) :
     CloseTo (ProbComp.eval (F.sampleExp n d))
-      ((PMF.uniformOfFintype (ZMod (F.order d))).map ZMod.val) (1 / 2 ^ n : ℝ≥0) := by
+      ((PMF.uniformOfFintype (ZMod (F.order d))).map ZMod.val) (1 / 2 ^ n : ℝ≥0) :=
   have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
-  have hm : ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).map
-      ZMod.val = ProbComp.eval (F.sampleExp n d) := by
-    rw [PMF.map_comp, ← PMF.bind_pure_comp]
-    conv_rhs => rw [← PMF.bind_pure (ProbComp.eval (F.sampleExp n d))]
-    refine PMF.bind_congr_on_support _ _ _ fun w hw => ?_
-    simp [ZMod.val_natCast_of_lt (F.lt_order_of_mem_support_sampleExp hw)]
-  simpa only [hm] using (F.closeTo_uniform_sampleExp n d).symm.map ZMod.val
+  closeTo_natCast_val (F.closeTo_uniform_sampleExp n d).symm
+    fun _ hw => F.lt_order_of_mem_support_sampleExp hw
 
 private theorem closeTo_sampleNonzeroExp_uniformVal (F : PrimeOrderGroupFamily) (n : ℕ)
     (d : F.Desc) :
@@ -976,117 +735,166 @@ private theorem closeTo_sampleNonzeroExp_uniformVal (F : PrimeOrderGroupFamily) 
         fun u : (ZMod (F.order d))ˣ => (u : ZMod (F.order d)).val)
       (1 / 2 ^ n : ℝ≥0) := by
   have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
-  have hm : ((ProbComp.eval (F.sampleNonzeroExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).map
-      ZMod.val = ProbComp.eval (F.sampleNonzeroExp n d) := by
-    rw [PMF.map_comp, ← PMF.bind_pure_comp]
-    conv_rhs => rw [← PMF.bind_pure (ProbComp.eval (F.sampleNonzeroExp n d))]
-    refine PMF.bind_congr_on_support _ _ _ fun w hw => ?_
-    simp [ZMod.val_natCast_of_lt (F.mem_support_sampleNonzeroExp n d hw).2]
-  simpa only [hm, PMF.map_comp, Function.comp_def] using
-    (F.closeTo_sampleNonzeroExp_units n d).map ZMod.val
+  simpa only [PMF.map_comp, Function.comp_def] using
+    closeTo_natCast_val (F.closeTo_sampleNonzeroExp_units n d)
+      fun _ hw => (F.mem_support_sampleNonzeroExp n d hw).2
 
-private theorem closeTo_runState_of_closeTo {β : Type} {prog : FunctionOracleComp Bool β} {Q : ℕ}
-    (hQ : prog.IsQueryBounded Q)
-    (O₁ : Bool × List Bool → StateT RealROMState ProbComp (List Bool))
-    (O₂ : Bool × List Bool → StateT RealROMState PMF (List Bool))
-    {ε : ℝ≥0∞} (hclose : ∀ req st, CloseTo (ProbComp.eval (O₁ req st)) (O₂ req st) ε)
-    (s : RealROMState) :
-    CloseTo (ProbComp.eval ((ProbOracleComp.runState prog O₁).run s))
-      (ProbOracleComp.runWith O₂ prog s) (Q * ε) := by
-  rw [ProbOracleComp.eval_runState, ProbOracleComp.runWith_eq_run_interpret,
-    ProbOracleComp.runWith_eq_run_interpret]
-  have hsim := OracleComp.closeTo_run_interpret_simulation
-    (Sum.elim (fun _ : ℕ => 0) (fun _ : Bool × List Bool => 1))
-    (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m))
-      fun q s => ProbComp.eval (O₁ q s))
-    (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m)) O₂)
-    PMF.pure ε (fun q st => by
-      cases q with
-      | inl m =>
-        simp only [OracleComp.sumHandler, PMF.map, PMF.pure_bind, Prod.mk.eta, PMF.bind_pure,
-          Function.comp_def, Sum.elim_inl, Nat.cast_zero, zero_mul]
-        exact CloseTo.refl _
-      | inr req =>
-        simp only [OracleComp.sumHandler, Sum.elim_inr, Nat.cast_one, one_mul, PMF.pure_bind]
-        simpa [PMF.map, PMF.bind_pure, Function.comp_def] using hclose req st)
-    prog hQ s
-  simpa only [PMF.map, Prod.mk.eta, PMF.bind_pure, PMF.pure_bind, Function.comp_def] using hsim
+private theorem closeTo_sampleNonzeroExp_uniform (F : PrimeOrderGroupFamily) (n : ℕ)
+    (d : F.Desc) :
+    CloseTo (PMF.uniformOfFintype (ZMod (F.order d)))
+      ((ProbComp.eval (F.sampleNonzeroExp n d)).map (Nat.cast : ℕ → ZMod (F.order d)))
+      ((F.order d : ℝ≥0)⁻¹ + 1 / 2 ^ n : ℝ≥0) := by
+  refine (Game.closeTo_iff_forall_advantage_bind_le.mpr fun test => ?_).symm
+  rw [PMF.bind_map]
+  exact F.advantage_bind_sampleNonzeroExp_le n d test
 
-private noncomputable def idealLookupOrSample (q : ℕ) [NeZero q] (idWord : List Bool)
-    (cache : List (List Bool × ℕ)) : PMF (ℕ × List (List Bool × ℕ)) :=
-  match cache.find? (fun e => idWord == e.1) with
-  | some (_, w) => PMF.pure (w, cache)
-  | none =>
-    ((PMF.uniformOfFintype (ZMod q)).map ZMod.val).map fun w => (w, (idWord, w) :: cache)
+/-- Canonical `ZMod q` uniform distribution on `ℕ` (via `ZMod.val`). -/
+private noncomputable abbrev unifVal (q : ℕ) [NeZero q] : PMF ℕ :=
+  (PMF.uniformOfFintype (ZMod q)).map ZMod.val
+
+/-- State of the mathematical ideal random oracle (`RandomOracle.Cache`) + target-extraction flag.
+-/
+private abbrev IdealROMState := RandomOracle.Cache (fun _ : List Bool => ℕ) × Bool
 
 private noncomputable def idealROHandler (P : PairingGroupFamily) (idStar : List Bool)
-    (sk : SecretKey P) (req : Bool × List Bool) (st : RealROMState) :
-    PMF (List Bool × RealROMState) :=
+    (sk : SecretKey P) (req : Bool × List Bool) (st : IdealROMState) :
+    PMF (List Bool × IdealROMState) :=
   have : NeZero (P.G₀.order sk.desc) := ⟨(P.G₀.prime_order sk.desc).ne_zero⟩
   if req.1 then
     if req.2 == idStar then PMF.pure ([], (st.1, true))
     else
-      (idealLookupOrSample (P.G₀.order sk.desc) req.2 st.1).map fun (w, c') =>
-        (skExtract P sk w, (c', st.2))
+      (RandomOracle.answer (fun _ => unifVal (P.G₀.order sk.desc)) req.2 st.1).map
+        fun (w, c') => (skExtract P sk w, (c', st.2))
   else
-    (idealLookupOrSample (P.G₀.order sk.desc) req.2 st.1).map fun (w, c') =>
-      (encNat w, (c', st.2))
-
-private theorem closeTo_realLookupOrSample_ideal (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
-    (idWord : List Bool) (cache : List (List Bool × ℕ)) :
-    have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-    CloseTo (ProbComp.eval (realLookupOrSample P n d idWord cache))
-      (idealLookupOrSample (P.G₀.order d) idWord cache) (1 / 2 ^ n : ℝ≥0) := by
-  have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-  unfold realLookupOrSample idealLookupOrSample
-  cases cache.find? (fun e => idWord == e.1) with
-  | some p => exact (CloseTo.refl _).mono zero_le
-  | none =>
-    simpa only [ProbComp.eval_map] using
-      (closeTo_sampleExp_uniformVal P.G₀ n d).map fun w => (w, (idWord, w) :: cache)
-
-private theorem closeTo_realROHandler_ideal (P : PairingGroupFamily) (n : ℕ)
-    (idStar : List Bool) (sk : SecretKey P) (req : Bool × List Bool) (st : RealROMState) :
-    CloseTo (ProbComp.eval (realROHandler P n idStar sk req st))
-      (idealROHandler P idStar sk req st) (1 / 2 ^ n : ℝ≥0) := by
-  have : NeZero (P.G₀.order sk.desc) := ⟨(P.G₀.prime_order sk.desc).ne_zero⟩
-  unfold realROHandler idealROHandler
-  split_ifs with h1 h2
-  · exact (CloseTo.refl _).mono zero_le
-  · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map]
-    exact (closeTo_realLookupOrSample_ideal P n sk.desc req.2 st.1).map
-      fun (w, c') => (skExtract P sk w, (c', st.2))
-  · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map]
-    exact (closeTo_realLookupOrSample_ideal P n sk.desc req.2 st.1).map
+    (RandomOracle.answer (fun _ => unifVal (P.G₀.order sk.desc)) req.2 st.1).map
       fun (w, c') => (encNat w, (c', st.2))
 
-private noncomputable def skRealInner (P : PairingGroupFamily) (A : SelectiveIBEAdversaryOf ℕ Bool)
-    (bit : Bool) (n : ℕ) (d : P.G₀.Desc) (idStar st₀ : List Bool) : Game := do
+private theorem closeTo_bind_map_right {α β γ : Type*} {μ : PMF α} {ν : PMF β} {ε δ : ℝ≥0∞}
+    {m : β → α} (h₁ : CloseTo μ (ν.map m) ε) {f : α → PMF γ} {g : β → PMF γ}
+    (h₂ : ∀ b ∈ ν.support, CloseTo (f (m b)) (g b) δ) :
+    CloseTo (μ.bind f) (ν.bind g) (ε + δ) := by
+  have h : CloseTo (μ.bind f) ((ν.map m).bind f) ε := h₁.bind_left f
+  rw [PMF.bind_map] at h
+  exact h.trans (CloseTo.bind_right ν h₂)
+
+private theorem closeTo_bind_map_left {α β γ : Type*} {μ : PMF α} {ν : PMF β} {ε δ : ℝ≥0∞}
+    {m : α → β} (h₁ : CloseTo (μ.map m) ν ε) {f : α → PMF γ} {g : β → PMF γ}
+    (h₂ : ∀ a ∈ μ.support, CloseTo (f a) (g (m a)) δ) :
+    CloseTo (μ.bind f) (ν.bind g) (δ + ε) := by
+  have h : CloseTo ((μ.map m).bind g) (ν.bind g) ε := h₁.bind_left g
+  rw [PMF.bind_map] at h
+  exact (CloseTo.bind_right μ h₂).trans h
+
+private noncomputable def idealListROHandler (P : PairingGroupFamily) (idStar : List Bool)
+    (sk : SecretKey P) (req : Bool × List Bool) (st : RealROMState) :
+    PMF (List Bool × RealROMState) :=
+  have : NeZero (P.G₀.order sk.desc) := ⟨(P.G₀.prime_order sk.desc).ne_zero⟩
+  if req.1 then
+    if req.2 == idStar then PMF.pure ([], ⟨st.cache, true⟩)
+    else
+      (Cslib.memoize (fun _ => unifVal (P.G₀.order sk.desc)) req.2 st.cache).map fun (w, c') =>
+        (skExtract P sk w, ⟨c', st.queriedTarget⟩)
+  else
+    (Cslib.memoize (fun _ => unifVal (P.G₀.order sk.desc)) req.2 st.cache).map fun (w, c') =>
+      (encNat w, ⟨c', st.queriedTarget⟩)
+
+private theorem closeTo_realROHandler_idealList (P : PairingGroupFamily) (n : ℕ)
+    (idStar : List Bool) (sk : SecretKey P) (req : Bool × List Bool) (st : RealROMState) :
+    CloseTo (ProbComp.eval (realROHandler P n idStar sk req st))
+      (idealListROHandler P idStar sk req st) (1 / 2 ^ n : ℝ≥0) := by
+  have : NeZero (P.G₀.order sk.desc) := ⟨(P.G₀.prime_order sk.desc).ne_zero⟩
+  have hmem := closeTo_memoize (fun _ => ProbComp.eval (P.G₀.sampleExp n sk.desc))
+    (fun _ => unifVal (P.G₀.order sk.desc)) req.2 st.cache
+    (closeTo_sampleExp_uniformVal P.G₀ n sk.desc)
+  unfold realROHandler idealListROHandler
+  split_ifs with h1 h2
+  · exact (CloseTo.refl _).mono zero_le
+  · have hlhs : ProbComp.eval (do
+          let (w, c') ← realLookupOrSample P n sk.desc req.2 st.cache
+          return (skExtract P sk w, (⟨c', st.queriedTarget⟩ : RealROMState))) =
+        (Cslib.memoize (fun _ => ProbComp.eval (P.G₀.sampleExp n sk.desc)) req.2 st.cache).map
+          fun (w, c') => (skExtract P sk w, (⟨c', st.queriedTarget⟩ : RealROMState)) := by
+      rw [realLookupOrSample, ProbComp.eval_bind, ProbComp.eval_memoize]
+      simp [PMF.map, ProbComp.eval_pure, Function.comp_def]
+    rw [hlhs]
+    exact hmem.map fun (w, c') =>
+      (skExtract P sk w, RealROMState.mk c' st.queriedTarget)
+  · have hlhs : ProbComp.eval (do
+          let (w, c') ← realLookupOrSample P n sk.desc req.2 st.cache
+          return (encNat w, (⟨c', st.queriedTarget⟩ : RealROMState))) =
+        (Cslib.memoize (fun _ => ProbComp.eval (P.G₀.sampleExp n sk.desc)) req.2 st.cache).map
+          fun (w, c') => (encNat w, (⟨c', st.queriedTarget⟩ : RealROMState)) := by
+      rw [realLookupOrSample, ProbComp.eval_bind, ProbComp.eval_memoize]
+      simp [PMF.map, ProbComp.eval_pure, Function.comp_def]
+    rw [hlhs]
+    exact hmem.map fun (w, c') =>
+      (encNat w, RealROMState.mk c' st.queriedTarget)
+
+private theorem idealListROHandler_map_ofList (P : PairingGroupFamily) (idStar : List Bool)
+    (sk : SecretKey P) (req : Bool × List Bool) (st : RealROMState) :
+    (idealListROHandler P idStar sk req st).map
+        (fun x => (x.1, (RandomOracle.ofList x.2.cache, x.2.queriedTarget))) =
+      idealROHandler P idStar sk req (RandomOracle.ofList st.cache, st.queriedTarget) := by
+  have : NeZero (P.G₀.order sk.desc) := ⟨(P.G₀.prime_order sk.desc).ne_zero⟩
+  have hm := RandomOracle.memoize_map_ofList (fun _ => unifVal (P.G₀.order sk.desc)) req.2 st.cache
+  unfold idealListROHandler idealROHandler
+  split_ifs with h1 h2
+  · simp [pmf_norm]
+  · simp only [← hm, pmf_norm]
+  · simp only [← hm, pmf_norm]
+
+private theorem skKeyGenPair_encoded (P : PairingGroupFamily) (d : P.G₀.Desc)
+    (uβ : (ZMod (P.G₀.order d))ˣ) (s : ZMod (P.G₀.order d)) :
+    let pk := (skKeyGenPair P d (uβ : ZMod (P.G₀.order d)).val s.val).1
+    pk.desc = d ∧ (∃ x : P.G₀.Carrier d, pk.g₁Word = P.G₀.encode d x) ∧
+      ∃ y : P.G₁.Carrier d, pk.pkWord = P.G₁.encode d y :=
+  ⟨rfl, ⟨(uβ : ZMod (P.G₀.order d)) • P.G₀.generator d, by simp [skKeyGenPair, P.G₀.smul_encode]⟩,
+    ⟨s • P.G₁.generator d, by simp [skKeyGenPair, P.G₁.smul_encode]⟩⟩
+
+private def QueryBoundedAt (P : PairingGroupFamily) (A : SelectiveIBEAdversaryOf ℕ Bool)
+    (n : ℕ) (d : P.G₀.Desc) (st₀ : List Bool) (deg₁ deg₂ : ℕ) : Prop :=
+  ∀ pk : PublicKey P, pk.desc = d →
+    (∃ x : P.G₀.Carrier d, pk.g₁Word = P.G₀.encode d x) →
+    (∃ y : P.G₁.Carrier d, pk.pkWord = P.G₁.encode d y) →
+    (A.choose n st₀ (encPublicKey P pk)).IsQueryBounded deg₁ ∧
+    ∀ {σ : Type} (s₀ : σ) (oracle : Bool × List Bool → StateT σ PMF (List Bool))
+      (out₁ : ChoiceOut ℕ) (st₁ : σ),
+      (out₁, st₁) ∈ (ProbOracleComp.runWith oracle
+        (A.choose n st₀ (encPublicKey P pk)) s₀).support →
+      ∀ ct : CiphertextWord,
+        (∃ u : P.G₁.Carrier d, ct.uWord = P.G₁.encode d u) →
+        (∃ v : P.GT.Carrier d, ct.vWord = P.GT.encode d v) →
+        (A.guess n out₁.2 (encCiphertextWord ct)).IsQueryBounded deg₂
+
+private noncomputable def skRealInner (P : PairingGroupFamily)
+    (A : SelectiveIBEAdversaryOf ℕ Bool) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
+    (idStar st₀ : List Bool) : Game := do
   let (pk, sk) ← ProbComp.eval (skKeyGen P n d)
   let (chOut, s₁) ← ProbComp.eval
     ((ProbOracleComp.runState (A.choose n st₀ (encPublicKey P pk))
-      (realROHandler P n idStar sk)).run ([], false))
+      (realROHandler P n idStar sk)).run ⟨[], false⟩)
   let ((m₀, m₁), st₁) := chOut
-  let (wStar, c₂) ← ProbComp.eval (realLookupOrSample P n d idStar s₁.1)
+  let (wStar, c₂) ← ProbComp.eval (realLookupOrSample P n d idStar s₁.cache)
   let mNat := if bit then m₁ else m₀
   let ct ← ProbComp.eval (skEncrypt P n pk wStar mNat)
   let (b', s₃) ← ProbComp.eval
     ((ProbOracleComp.runState (A.guess n st₁ (encCiphertextWord ct))
-      (realROHandler P n idStar sk)).run (c₂, s₁.2))
-  return (b' && !s₃.2)
+      (realROHandler P n idStar sk)).run ⟨c₂, s₁.queriedTarget⟩)
+  return (b' && !s₃.queriedTarget)
 
 private noncomputable def skIdealExpInner (P : PairingGroupFamily)
-    (A : SelectiveIBEAdversaryOf ℕ Bool)
-    (bit : Bool) (n : ℕ) (d : P.G₀.Desc) (idStar st₀ : List Bool) : Game :=
+    (A : SelectiveIBEAdversaryOf ℕ Bool) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
+    (idStar st₀ : List Bool) : Game :=
   have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
   do
   let uβ ← PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ
   let s ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-  let (pk, sk) := skKeyGenPair P d (uβ : ZMod (P.G₀.order d)).val s.val
+  let pk := (skKeyGenPair P d (uβ : ZMod (P.G₀.order d)).val s.val).1
+  let sk : SecretKey P := ⟨d, (uβ : ZMod (P.G₀.order d)).val, s.val⟩
   let (chOut, s₁) ← ProbOracleComp.runWith (idealROHandler P idStar sk)
-    (A.choose n st₀ (encPublicKey P pk)) ([], false)
+    (A.choose n st₀ (encPublicKey P pk)) (fun _ => none, false)
   let ((m₀, m₁), st₁) := chOut
-  let (wStar, c₂) ← idealLookupOrSample (P.G₀.order d) idStar s₁.1
+  let (wStar, c₂) ← RandomOracle.answer (fun _ => unifVal (P.G₀.order d)) idStar s₁.1
   let mNat := if bit then m₁ else m₀
   let mWord := P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d))
   let r' ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
@@ -1095,326 +903,189 @@ private noncomputable def skIdealExpInner (P : PairingGroupFamily)
     (A.guess n st₁ (encCiphertextWord ct)) (c₂, s₁.2)
   return (b' && !s₃.2)
 
-private theorem closeTo_skRealTail_idealTail (P : PairingGroupFamily)
+private noncomputable def skIdealListInner (P : PairingGroupFamily)
     (A : SelectiveIBEAdversaryOf ℕ Bool) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
-    (idStar st₀ : List Bool)
-    (deg₁ deg₂ : ℕ) (uβ : (ZMod (P.G₀.order d))ˣ) (s : ZMod (P.G₀.order d))
-    (hq₁ : let pk := (skKeyGenPair P d (uβ : ZMod (P.G₀.order d)).val s.val).1
-      (A.choose n st₀ (encPublicKey P pk)).IsQueryBounded deg₁)
-    (hq₂ : ∀ st₁ ct, (∃ u : P.G₁.Carrier d, ct.uWord = P.G₁.encode d u) →
-      (∃ v : P.GT.Carrier d, ct.vWord = P.GT.encode d v) →
-      (∃ chOut s₁, (chOut, s₁) ∈ (ProbOracleComp.runWith
-        (idealROHandler P idStar ⟨d, (uβ : ZMod (P.G₀.order d)).val, s.val⟩)
-        (A.choose n st₀ (encPublicKey P
-          (skKeyGenPair P d (uβ : ZMod (P.G₀.order d)).val s.val).1)) ([], false)).support ∧
-        st₁ = chOut.2) →
-      (A.guess n st₁ (encCiphertextWord ct)).IsQueryBounded deg₂) :
-    let q := P.G₀.order d
-    have : NeZero q := ⟨(P.G₀.prime_order d).ne_zero⟩
-    let (pk, sk) := skKeyGenPair P d (uβ : ZMod q).val s.val
-    CloseTo
-      (do
-        let (chOut, s₁) ← ProbComp.eval ((ProbOracleComp.runState
-          (A.choose n st₀ (encPublicKey P pk)) (realROHandler P n idStar sk)).run ([], false))
-        let ((m₀, m₁), st₁) := chOut
-        let (wStar, c₂) ← ProbComp.eval (realLookupOrSample P n d idStar s₁.1)
-        let mNat := if bit then m₁ else m₀
-        let ct ← ProbComp.eval (skEncrypt P n pk wStar mNat)
-        let (b', s₃) ← ProbComp.eval ((ProbOracleComp.runState
-          (A.guess n st₁ (encCiphertextWord ct)) (realROHandler P n idStar sk)).run (c₂, s₁.2))
-        return (b' && !s₃.2))
-      (do
-        let (chOut, s₁) ← ProbOracleComp.runWith (idealROHandler P idStar sk)
-          (A.choose n st₀ (encPublicKey P pk)) ([], false)
-        let ((m₀, m₁), st₁) := chOut
-        let (wStar, c₂) ← idealLookupOrSample q idStar s₁.1
-        let mNat := if bit then m₁ else m₀
-        let mWord := P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d))
-        let r' ← PMF.uniformOfFintype (ZMod q)
-        let ct := skEncryptWord P pk wStar r'.val mWord
-        let (b', s₃) ← ProbOracleComp.runWith (idealROHandler P idStar sk)
-          (A.guess n st₁ (encCiphertextWord ct)) (c₂, s₁.2)
-        return (b' && !s₃.2))
-      (((deg₁ + deg₂ + 2 : ℕ) : ℝ≥0∞) * ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞)) := by
+    (idStar st₀ : List Bool) : Game :=
+  have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
+  do
+  let uβ ← PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ
+  let s ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+  let pk := (skKeyGenPair P d (uβ : ZMod (P.G₀.order d)).val s.val).1
+  let sk : SecretKey P := ⟨d, (uβ : ZMod (P.G₀.order d)).val, s.val⟩
+  let (chOut, s₁) ← ProbOracleComp.runWith (idealListROHandler P idStar sk)
+    (A.choose n st₀ (encPublicKey P pk)) ⟨[], false⟩
+  let ((m₀, m₁), st₁) := chOut
+  let (wStar, c₂) ← Cslib.memoize (fun _ => unifVal (P.G₀.order d)) idStar s₁.cache
+  let mNat := if bit then m₁ else m₀
+  let mWord := P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d))
+  let r' ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+  let ct := skEncryptWord P pk wStar r'.val mWord
+  let (b', s₃) ← ProbOracleComp.runWith (idealListROHandler P idStar sk)
+    (A.guess n st₁ (encCiphertextWord ct)) ⟨c₂, s₁.queriedTarget⟩
+  return (b' && !s₃.queriedTarget)
+
+private theorem skIdealListInner_eq_idealExpInner (P : PairingGroupFamily)
+    (A : SelectiveIBEAdversaryOf ℕ Bool) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
+    (idStar st₀ : List Bool) :
+    skIdealListInner P A bit n d idStar st₀ = skIdealExpInner P A bit n d idStar st₀ := by
   have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
   let q := P.G₀.order d
-  let ε : ℝ≥0∞ := (1 / 2 ^ n : ℝ≥0)
+  let toIdeal (st : RealROMState) : IdealROMState :=
+    (RandomOracle.ofList st.cache, st.queriedTarget)
+  unfold skIdealListInner skIdealExpInner
+  peel_binds uβ s
   let pk := (skKeyGenPair P d (uβ : ZMod q).val s.val).1
-  let sk := (skKeyGenPair P d (uβ : ZMod q).val s.val).2
-  have hc1 := closeTo_runState_of_closeTo hq₁ (realROHandler P n idStar sk)
-    (idealROHandler P idStar sk) (closeTo_realROHandler_ideal P n idStar sk) ([], false)
-  have hsum : (deg₁ : ℝ≥0∞) * ε + ((deg₂ + 2 : ℕ) : ℝ≥0∞) * ε =
-      ((deg₁ + deg₂ + 2 : ℕ) : ℝ≥0∞) * ε := by
-    simp only [Nat.cast_add, add_mul]; ring
-  refine (hc1.bind (δ := ((deg₂ + 2 : ℕ) : ℝ≥0∞) * ε) fun ⟨chOut, s₁⟩ hsupp => ?_).mono
-    (le_of_eq hsum)
+  let sk : SecretKey P := ⟨d, (uβ : ZMod q).val, s.val⟩
+  have hsim {β : Type} (prog : FunctionOracleComp Bool β) (st : RealROMState) :
+      (ProbOracleComp.runWith (idealListROHandler P idStar sk) prog st).map
+          (fun x => (x.1, toIdeal x.2)) =
+        ProbOracleComp.runWith (idealROHandler P idStar sk) prog (toIdeal st) := by
+    have h := ProbOracleComp.runWith_simulation (idealListROHandler P idStar sk)
+      (idealROHandler P idStar sk) (fun s => PMF.pure (toIdeal s))
+      (fun req s => by simpa only [PMF.pure_bind, PMF.map, Function.comp_def, pmf_norm] using
+        idealListROHandler_map_ofList P idStar sk req s) prog st
+    simpa only [PMF.pure_bind, PMF.map, Function.comp_def, pmf_norm] using h
+  have h1 := hsim (A.choose n st₀ (encPublicKey P pk)) ⟨[], false⟩
+  rw [show toIdeal ⟨[], false⟩ = (fun _ => none, false) from rfl] at h1
   dsimp only
-  have hsum2 : ε + (ε + (deg₂ : ℝ≥0∞) * ε) = ((deg₂ + 2 : ℕ) : ℝ≥0∞) * ε := by
-    simp only [Nat.cast_add, add_mul]; ring
-  refine ((closeTo_realLookupOrSample_ideal P n d idStar s₁.1).bind
-    (δ := ε + (deg₂ : ℝ≥0∞) * ε) fun ⟨wStar, c₂⟩ _ => ?_).mono (le_of_eq hsum2)
-  dsimp only
-  let mNat := if bit then chOut.1.2 else chOut.1.1
+  rw [← h1]
+  simp only [pmf_norm]
+  peel_binds chOutS
+  rw [← RandomOracle.memoize_map_ofList (fun _ => unifVal q) idStar chOutS.2.cache]
+  simp only [pmf_norm]
+  peel_binds wc r'
+  let mNat := if bit then chOutS.1.1.2 else chOutS.1.1.1
   let mWord := P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d))
-  have henc : CloseTo (ProbComp.eval (skEncrypt P n pk wStar mNat))
-      ((PMF.uniformOfFintype (ZMod q)).map fun r' : ZMod q =>
-        skEncryptWord P pk wStar r'.val mWord) ε := by
-    dsimp only [pk, mWord, q]
-    simpa only [skEncrypt, skKeyGenPair, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map,
-      PMF.bind_bind, PMF.pure_bind, Function.comp_def] using
-      (closeTo_sampleExp_uniformVal P.G₀ n d).map fun r =>
-        skEncryptWord P (skKeyGenPair P d (uβ : ZMod (P.G₀.order d)).val s.val).1 wStar r
-          (P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d)))
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  have hrw :
-      ((PMF.uniformOfFintype (ZMod q)).bind fun r' : ZMod q =>
-        (ProbOracleComp.runWith (idealROHandler P idStar sk)
-          (A.guess n chOut.2 (encCiphertextWord (skEncryptWord P pk wStar r'.val mWord)))
-          (c₂, s₁.2)).bind fun (b', s₃) => PMF.pure (b' && !s₃.2)) =
-      ((PMF.uniformOfFintype (ZMod q)).map fun r' : ZMod q =>
-        skEncryptWord P pk wStar r'.val mWord).bind fun ct =>
-        (ProbOracleComp.runWith (idealROHandler P idStar sk)
-          (A.guess n chOut.2 (encCiphertextWord ct)) (c₂, s₁.2)).bind
-          fun (b', s₃) => PMF.pure (b' && !s₃.2) := by
-    rw [PMF.bind_map]
-    rfl
-  dsimp only [pk, sk, mNat, mWord, q, skKeyGenPair] at hrw ⊢
-  rw [hrw]
-  refine henc.bind (δ := (deg₂ : ℝ≥0∞) * ε) fun ct hct_mem => ?_
-  rw [PMF.mem_support_map_iff] at hct_mem
-  rcases hct_mem with ⟨r', _, rfl⟩
-  have hct : (∃ u : P.G₁.Carrier d, (skEncryptWord P pk wStar r'.val mWord).uWord =
-        P.G₁.encode d u) ∧
-      ∃ v : P.GT.Carrier d, (skEncryptWord P pk wStar r'.val mWord).vWord = P.GT.encode d v := by
-    refine ⟨⟨r' • (s • P.G₁.generator d + (wStar : ZMod q) • P.G₁.generator d), ?_⟩,
-      ⟨(mNat : ZMod q) • P.GT.generator d + (r' * (uβ : ZMod q)) • P.GT.generator d, ?_⟩⟩
-    · simp [skEncryptWord, pk, skKeyGenPair, P.G₁.smul_encode, P.G₁.add_encode]
-    · simp [skEncryptWord, pk, skKeyGenPair, mWord, P.G₀.smul_encode, P.GT.smul_encode,
-        P.GT.add_encode, P.pairEncoded_encode, map_smul, P.pair_generator, smul_smul]
-  have hguess := closeTo_runState_of_closeTo (hq₂ chOut.2 _ hct.1 hct.2 ⟨chOut, s₁, hsupp, rfl⟩)
-    (realROHandler P n idStar sk) (idealROHandler P idStar sk)
-    (closeTo_realROHandler_ideal P n idStar sk) (c₂, s₁.2)
-  dsimp only [sk, skKeyGenPair] at hguess
-  simpa only [← PMF.bind_pure_comp, Function.comp_def] using hguess.map fun res => res.1 && !res.2.2
+  let ct := skEncryptWord P pk wc.1 r'.val mWord
+  have h2 := congrArg (PMF.map fun x : Bool × IdealROMState => x.1 && !x.2.2)
+    (hsim (A.guess n chOutS.1.2 (encCiphertextWord ct)) ⟨wc.2, chOutS.2.queriedTarget⟩)
+  simpa only [toIdeal, PMF.map, Function.comp_def, pmf_norm] using h2
 
 private theorem closeTo_skRealInner_idealInner (P : PairingGroupFamily)
     (A : SelectiveIBEAdversaryOf ℕ Bool) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
-    (idStar st₀ : List Bool)
-    (deg₁ deg₂ : ℕ)
-    (hq₁ : ∀ uβ : (ZMod (P.G₀.order d))ˣ, ∀ s : ZMod (P.G₀.order d),
-      let pk := (skKeyGenPair P d (uβ : ZMod (P.G₀.order d)).val s.val).1
-      (A.choose n st₀ (encPublicKey P pk)).IsQueryBounded deg₁)
-    (hq₂ : ∀ uβ : (ZMod (P.G₀.order d))ˣ, ∀ s : ZMod (P.G₀.order d),
-      ∀ st₁ ct, (∃ u : P.G₁.Carrier d, ct.uWord = P.G₁.encode d u) →
-        (∃ v : P.GT.Carrier d, ct.vWord = P.GT.encode d v) →
-        (∃ chOut s₁, (chOut, s₁) ∈ (ProbOracleComp.runWith
-          (idealROHandler P idStar ⟨d, (uβ : ZMod (P.G₀.order d)).val, s.val⟩)
-          (A.choose n st₀ (encPublicKey P
-            (skKeyGenPair P d (uβ : ZMod (P.G₀.order d)).val s.val).1)) ([], false)).support ∧
-          st₁ = chOut.2) →
-        (A.guess n st₁ (encCiphertextWord ct)).IsQueryBounded deg₂) :
+    (idStar st₀ : List Bool) (deg₁ deg₂ : ℕ)
+    (hq : QueryBoundedAt P A n d st₀ deg₁ deg₂) :
     CloseTo (skRealInner P A bit n d idStar st₀) (skIdealExpInner P A bit n d idStar st₀)
       (((deg₁ + deg₂ + 4 : ℕ) : ℝ≥0∞) * ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞)) := by
+  rw [← skIdealListInner_eq_idealExpInner]
   have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
+  let q := P.G₀.order d
   let ε : ℝ≥0∞ := (1 / 2 ^ n : ℝ≥0)
-  unfold skRealInner skIdealExpInner skKeyGen
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-  have hsum : ε + ((deg₁ + deg₂ + 3 : ℕ) : ℝ≥0∞) * ε =
-      ((deg₁ + deg₂ + 4 : ℕ) : ℝ≥0∞) * ε := by
-    simp only [Nat.cast_add, add_mul]; ring
-  let F : ℕ → ℕ → Game := fun β s =>
-    (ProbOracleComp.runWith (idealROHandler P idStar ⟨d, β, s⟩)
-      (A.choose n st₀ ((encPublicKey P) (skKeyGenPair P d β s).1)) ([], false)).bind fun c1 =>
-      (idealLookupOrSample (P.G₀.order d) idStar c1.2.1).bind fun w1 =>
-        (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun r' =>
-          (ProbOracleComp.runWith (idealROHandler P idStar ⟨d, β, s⟩)
-            (A.guess n c1.1.2 (encCiphertextWord
-              (skEncryptWord P (skKeyGenPair P d β s).1 w1.1 r'.val
-                (P.GT.smul (d, if bit = true then c1.1.1.2 else c1.1.1.1,
-                  P.GT.encode d (P.GT.generator d))))))
-            (w1.2, c1.2.2)).bind fun g1 => PMF.pure (g1.1 && !g1.2.2)
-  have hrw₁ :
-      ((PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ).bind fun uβ =>
-        (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun s =>
-          F (uβ : ZMod (P.G₀.order d)).val s.val) =
-      ((PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ).map fun u : (ZMod (P.G₀.order d))ˣ =>
-        (u : ZMod (P.G₀.order d)).val).bind fun β =>
-        ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).map ZMod.val).bind fun s => F β s := by
-    conv_rhs =>
-      rw [PMF.bind_map]
-      dsimp only [Function.comp_def]
-      arg 2; ext uβ
-      rw [PMF.bind_map]
-    rfl
-  change CloseTo _
-    ((PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ).bind fun uβ =>
-      (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun s =>
-        F (uβ : ZMod (P.G₀.order d)).val s.val) _
-  rw [hrw₁]
-  refine ((closeTo_sampleNonzeroExp_uniformVal P.G₀ n d).bind
-    (δ := ((deg₁ + deg₂ + 3 : ℕ) : ℝ≥0∞) * ε) fun β hβ => ?_).mono (le_of_eq hsum)
-  rw [PMF.mem_support_map_iff] at hβ
-  rcases hβ with ⟨uβ, _, rfl⟩
-  have hsum2 : ε + ((deg₁ + deg₂ + 2 : ℕ) : ℝ≥0∞) * ε =
-      ((deg₁ + deg₂ + 3 : ℕ) : ℝ≥0∞) * ε := by
-    simp only [Nat.cast_add, add_mul]; ring
-  refine ((closeTo_sampleExp_uniformVal P.G₀ n d).bind
-    (δ := ((deg₁ + deg₂ + 2 : ℕ) : ℝ≥0∞) * ε) fun s hs => ?_).mono (le_of_eq hsum2)
-  rw [PMF.mem_support_map_iff] at hs
-  rcases hs with ⟨sz, _, rfl⟩
-  exact closeTo_skRealTail_idealTail P A bit n d idStar st₀ deg₁ deg₂ uβ sz
-    (hq₁ uβ sz) (hq₂ uβ sz)
+  unfold skRealInner skIdealListInner skKeyGen
+  simp only [pmf_norm, ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.eval_runState]
+  have hnorm : ε + (ε + ((deg₁ : ℝ≥0∞) * ε + (ε + (ε + (deg₂ : ℝ≥0∞) * ε)))) =
+      ((deg₁ + deg₂ + 4 : ℕ) : ℝ≥0∞) * ε := by simp only [Nat.cast_add, add_mul]; ring
+  refine (closeTo_bind_map_right (closeTo_sampleNonzeroExp_uniformVal P.G₀ n d)
+    fun uβ _ => closeTo_bind_map_right (closeTo_sampleExp_uniformVal P.G₀ n d) fun s _ => ?_).mono
+      (le_of_eq hnorm)
+  let pk := (skKeyGenPair P d (uβ : ZMod q).val s.val).1
+  let sk : SecretKey P := ⟨d, (uβ : ZMod q).val, s.val⟩
+  have ⟨hpd, hpg, hppk⟩ := skKeyGenPair_encoded P d uβ s
+  have hpd' : pk.desc = d := rfl
+  have ⟨hq₁, hq₂⟩ := hq pk hpd hpg hppk
+  have hc₁ := ProbOracleComp.closeTo_runWith_of_isQueryBounded
+    (closeTo_realROHandler_idealList P n idStar sk) hq₁ ⟨[], false⟩
+  refine hc₁.bind fun ⟨chOut, s₁⟩ hsupp => ?_
+  have hcLookup : CloseTo (ProbComp.eval (realLookupOrSample P n d idStar s₁.cache))
+      (Cslib.memoize (fun _ => unifVal q) idStar s₁.cache) ε := by
+    rw [realLookupOrSample, ProbComp.eval_memoize]
+    exact closeTo_memoize (fun _ => ProbComp.eval (P.G₀.sampleExp n d))
+      (fun _ => unifVal q) idStar s₁.cache (closeTo_sampleExp_uniformVal P.G₀ n d)
+  refine hcLookup.bind fun ⟨wStar, c₂⟩ _ => ?_
+  let mNat := if bit then chOut.1.2 else chOut.1.1
+  let mWord := P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d))
+  have hcEnc : CloseTo (ProbComp.eval (skEncrypt P n pk wStar mNat))
+      ((PMF.uniformOfFintype (ZMod q)).map fun r' : ZMod q =>
+        skEncryptWord P pk wStar r'.val mWord) ε := by
+    have h := (closeTo_sampleExp_uniformVal P.G₀ n d).map fun r => skEncryptWord P pk wStar r mWord
+    simp only [PMF.map, Function.comp_def, pmf_norm] at h
+    unfold skEncrypt
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map, Function.comp_def, pmf_norm]
+    exact h
+  refine closeTo_bind_map_right hcEnc fun r' _ => ?_
+  have ⟨hu, hv⟩ := skEncryptWord_encoded P d uβ s (wStar : ZMod q) r' mNat
+  have hct_eq : skEncryptWord P pk (wStar : ZMod q).val r'.val mWord =
+      skEncryptWord P pk wStar r'.val mWord := by
+    unfold skEncryptWord
+    dsimp only [pk, skKeyGenPair]
+    simp only [P.G₁.smul_encode, ZMod.natCast_zmod_val]
+  rw [hct_eq] at hu hv
+  have hqG := hq₂ ⟨[], false⟩ (idealListROHandler P idStar sk) chOut s₁ hsupp
+    (skEncryptWord P pk wStar r'.val mWord) hu hv
+  have hc₂ := ProbOracleComp.closeTo_runWith_of_isQueryBounded
+    (closeTo_realROHandler_idealList P n idStar sk) hqG ⟨c₂, s₁.queriedTarget⟩
+  have hmap := hc₂.map fun res => res.1 && !res.2.queriedTarget
+  simp only [PMF.map, Function.comp_def, pmf_norm] at hmap
+  exact hmap
 
-/-! ### Hop 2 (lazy ROM to eager `wStar` and `deltas`) -/
+/-! ### Hop 2a (lazy `RandomOracle.answer` to eager `wStar`) -/
 
 private noncomputable def eagerWStarHandler (P : PairingGroupFamily) (idStar : List Bool)
     (sk : SecretKey P) (wStar : ZMod (P.G₀.order sk.desc))
     (req : Bool × List Bool) (st : RealROMState) : PMF (List Bool × RealROMState) :=
   have : NeZero (P.G₀.order sk.desc) := ⟨(P.G₀.prime_order sk.desc).ne_zero⟩
-  if req.1 then
-    if req.2 == idStar then PMF.pure ([], (st.1, true))
-    else
-      (idealLookupOrSample (P.G₀.order sk.desc) req.2 st.1).map fun (w, c') =>
-        (skExtract P sk w, (c', st.2))
+  if req.2 == idStar then
+    if req.1 then PMF.pure ([], ⟨st.cache, true⟩)
+    else PMF.pure (encNat wStar.val, st)
   else
-    if req.2 == idStar then PMF.pure (encNat wStar.val, st)
-    else
-      (idealLookupOrSample (P.G₀.order sk.desc) req.2 st.1).map fun (w, c') =>
-        (encNat w, (c', st.2))
+    (Cslib.memoize (fun _ => unifVal (P.G₀.order sk.desc)) req.2 st.cache).map fun (w, c') =>
+      (if req.1 then skExtract P sk w else encNat w, ⟨c', st.queriedTarget⟩)
 
-private theorem find?_filter_ne_idStar (idStar : List Bool) (c : List (List Bool × ℕ))
-    {k : List Bool} (hk : (k == idStar) = false) :
-    (c.filter (fun e => e.1 != idStar)).find? (fun e => k == e.1) =
-      c.find? (fun e => k == e.1) := by
-  induction c with
-  | nil => rfl
-  | cons p c ih =>
-    by_cases hp : p.1 != idStar
-    · simp only [List.filter_cons, hp, ↓reduceIte, List.find?_cons]
-      cases k == p.1 <;> [exact ih; rfl]
-    · simp only [List.filter_cons, hp, Bool.false_eq_true, ↓reduceIte]
-      have hne : (k == p.1) = false := by
-        simp only [bne_iff_ne, ne_eq, Decidable.not_not] at hp
-        simpa [hp] using hk
-      simp only [List.find?_cons, hne]
-      exact ih
+private noncomputable def preloadWStar (q : ℕ) [NeZero q] (idStar : List Bool)
+    (st : IdealROMState) : PMF (ℕ × IdealROMState) :=
+  (RandomOracle.answer (fun _ => unifVal q) idStar st.1).map fun (w, c') => (w, (c', st.2))
 
-private theorem find?_idStar_cons_ne {idStar k : List Bool} (hk : (k == idStar) = false)
-    (w : ℕ) (c : List (List Bool × ℕ)) :
-    ((k, w) :: c).find? (fun e => idStar == e.1) = c.find? (fun e => idStar == e.1) := by
-  have hk' : (idStar == k) = false :=
-    beq_false_of_ne fun h => Bool.false_ne_true (hk.symm.trans (beq_iff_eq.mpr h.symm))
-  simp [hk']
-
-private noncomputable def relateWStar (q : ℕ) [NeZero q] (idStar : List Bool)
-    (st : RealROMState) : PMF (ZMod q × RealROMState) :=
-  let c' := st.1.filter (fun e => e.1 != idStar)
-  match st.1.find? (fun e => idStar == e.1) with
-  | some (_, w) => PMF.pure ((w : ZMod q), (c', st.2))
-  | none => (PMF.uniformOfFintype (ZMod q)).map fun wStar => (wStar, (c', st.2))
-
-private theorem idealROHandler_step_wStar (P : PairingGroupFamily) (idStar : List Bool)
-    (sk : SecretKey P) (req : Bool × List Bool) (st : RealROMState)
-    (hinv : ∀ e ∈ st.1, e.2 < P.G₀.order sk.desc) :
+private theorem preloadWStar_step (P : PairingGroupFamily) (idStar : List Bool)
+    (sk : SecretKey P) (req : Bool × List Bool) (st : IdealROMState) :
     let q := P.G₀.order sk.desc
     have : NeZero q := ⟨(P.G₀.prime_order sk.desc).ne_zero⟩
     ((idealROHandler P idStar sk req st).bind fun (a, s') =>
-      (relateWStar q idStar s').map fun (wStar, t') => (a, wStar, t')) =
-    ((relateWStar q idStar st).bind fun (wStar, t) =>
-      (eagerWStarHandler P idStar sk wStar req t).map fun (a, t') => (a, wStar, t')) := by
+      (preloadWStar q idStar s').map fun p => (a, p)) =
+    ((preloadWStar q idStar st).bind fun (wStar, t) =>
+      (idealROHandler P idStar sk req t).map fun (a, t') => (a, (wStar, t'))) := by
   have : NeZero (P.G₀.order sk.desc) := ⟨(P.G₀.prime_order sk.desc).ne_zero⟩
   let q := P.G₀.order sk.desc
-  have hcase_ne (hk : (req.2 == idStar) = false) (f : ℕ → List Bool) :
-      ((idealLookupOrSample q req.2 st.1).bind fun (w, c') =>
-        (relateWStar q idStar (c', st.2)).map fun (wStar, t') => (f w, wStar, t')) =
-      ((relateWStar q idStar st).bind fun (wStar, t) =>
-        (idealLookupOrSample q req.2 t.1).map fun (w, c') => (f w, wStar, (c', t.2))) := by
-    unfold idealLookupOrSample relateWStar
-    dsimp only
-    cases hfd_id : st.1.find? (fun e => idStar == e.1)
-    · simp only [PMF.bind_map, PMF.map_comp, Function.comp_def]
-      rw [find?_filter_ne_idStar idStar st.1 hk]
-      cases st.1.find? (fun e => req.2 == e.1) with
-      | some p => simp [hfd_id, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-      | none =>
-        have hne' : (req.2 != idStar) = true := by simpa [bne_iff_ne, beq_iff_eq] using hk
-        simp only [PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind]
-        simp only [List.filter_cons, hne', ↓reduceIte, find?_idStar_cons_ne hk, hfd_id,
-          PMF.bind_bind, PMF.pure_bind]
-        rw [PMF.bind_comm]
-    · simp only [PMF.pure_bind, PMF.map_comp, Function.comp_def]
-      rw [find?_filter_ne_idStar idStar st.1 hk]
-      cases st.1.find? (fun e => req.2 == e.1) with
-      | some p => simp [hfd_id, PMF.pure_bind]
-      | none =>
-        have hne' : (req.2 != idStar) = true := by simpa [bne_iff_ne, beq_iff_eq] using hk
-        simp [hne', find?_idStar_cons_ne hk, hfd_id, PMF.map, PMF.bind_bind, PMF.pure_bind]
-  unfold idealROHandler eagerWStarHandler
+  unfold idealROHandler preloadWStar
   by_cases h1 : req.1 <;> by_cases h2 : req.2 == idStar
-  · simp only [h1, h2, ↓reduceIte, PMF.pure_bind, PMF.map]
-    unfold relateWStar
-    cases st.1.find? (fun e => idStar == e.1) <;> simp [Function.comp_def]
-  · simp only [h1, h2, ↓reduceIte, Bool.false_eq_true]
-    simpa [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def] using
-      hcase_ne (Bool.eq_false_iff.mpr h2) (skExtract P sk)
-  · simp only [h1, h2, ↓reduceIte, Bool.false_eq_true]
-    have hnone_id : st.1.find? (fun e => req.2 == e.1) = st.1.find? (fun e => idStar == e.1) := by
-      rw [beq_iff_eq.mp h2]
-    unfold idealLookupOrSample relateWStar
-    rw [hnone_id]
-    cases hf : st.1.find? (fun e => idStar == e.1) with
-    | some p =>
-      have hp : p ∈ st.1 := List.mem_of_find?_eq_some hf
-      have hlt : p.2 < q := hinv p hp
-      simp [hf, PMF.pure_bind, PMF.map, ZMod.val_natCast_of_lt hlt]
-    | none =>
-      have hflt (w : ℕ) : ((req.2, w) :: st.1).filter (fun e => e.1 != idStar) =
-          st.1.filter (fun e => e.1 != idStar) := by
-        have hid : (req.2 != idStar) = false := by simp [beq_iff_eq.mp h2]
-        simp [hid]
-      have hbeq : (idStar == req.2) = true := by rw [beq_iff_eq] at h2 ⊢; exact h2.symm
-      simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-      refine PMF.bind_congr_on_support _ _ _ fun wStar _ => ?_
-      rw [List.find?_cons, hbeq]
-      simp [beq_iff_eq.mp h2]
-  · simp only [h1, h2, ↓reduceIte, Bool.false_eq_true]
-    simpa [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def] using
-      hcase_ne (Bool.eq_false_iff.mpr h2) encNat
+  · simp [h1, h2, PMF.map, pmf_norm]
+  · have hcomm := congrArg (PMF.map fun p : (ℕ × ℕ) × RandomOracle.Cache (fun _ : List Bool => ℕ) =>
+        (skExtract P sk p.1.1, (p.1.2, (p.2, st.2))))
+      (RandomOracle.answer_comm (fun _ => unifVal q) req.2 idStar st.1)
+    simpa [h1, h2, pmf_norm] using hcomm
+  · have hcomm := congrArg (PMF.map fun p : (ℕ × ℕ) × RandomOracle.Cache (fun _ : List Bool => ℕ) =>
+        (encNat p.1.1, (p.1.2, (p.2, st.2))))
+      (RandomOracle.answer_comm (fun _ => unifVal q) req.2 idStar st.1)
+    simpa [h1, h2, pmf_norm] using hcomm
+  · have hcomm := congrArg (PMF.map fun p : (ℕ × ℕ) × RandomOracle.Cache (fun _ : List Bool => ℕ) =>
+        (encNat p.1.1, (p.1.2, (p.2, st.2))))
+      (RandomOracle.answer_comm (fun _ => unifVal q) req.2 idStar st.1)
+    simpa [h1, h2, pmf_norm] using hcomm
 
-private theorem idealROHandler_inv_lt (P : PairingGroupFamily) (idStar : List Bool)
-    (sk : SecretKey P) (req : Bool × List Bool) (st : RealROMState)
-    (hinv : ∀ e ∈ st.1, e.2 < P.G₀.order sk.desc) (a : List Bool) (s' : RealROMState)
-    (hmem : (a, s') ∈ (idealROHandler P idStar sk req st).support) :
-    ∀ e ∈ s'.1, e.2 < P.G₀.order sk.desc := by
+private def embedWStarState (idStar : List Bool) (wStar : ℕ) (st : RealROMState) : IdealROMState :=
+  (Function.update (RandomOracle.ofList st.cache) idStar (some wStar), st.queriedTarget)
+
+private theorem eagerWStarHandler_step_embed (P : PairingGroupFamily) (idStar : List Bool)
+    (sk : SecretKey P) (wStar : ZMod (P.G₀.order sk.desc)) (req : Bool × List Bool)
+    (st : RealROMState) :
+    (eagerWStarHandler P idStar sk wStar req st).map
+        (fun x => (x.1, embedWStarState idStar wStar.val x.2)) =
+      idealROHandler P idStar sk req (embedWStarState idStar wStar.val st) := by
   have : NeZero (P.G₀.order sk.desc) := ⟨(P.G₀.prime_order sk.desc).ne_zero⟩
-  have hlu (k : List Bool) {w : ℕ} {c' : List (List Bool × ℕ)}
-      (hc : (w, c') ∈ (idealLookupOrSample (P.G₀.order sk.desc) k st.1).support) :
-      ∀ e ∈ c', e.2 < P.G₀.order sk.desc := by
-    unfold idealLookupOrSample at hc
-    cases hfd : st.1.find? (fun e => k == e.1) with
-    | some p =>
-      simp only [hfd, PMF.mem_support_pure_iff] at hc
-      cases hc; exact hinv
-    | none =>
-      simp only [hfd, PMF.mem_support_map_iff] at hc
-      rcases hc with ⟨w', ⟨z, _, rfl⟩, hpair⟩
-      cases hpair
-      intro e he
-      rcases List.mem_cons.mp he with rfl | he
-      · exact ZMod.val_lt z
-      · exact hinv e he
-  unfold idealROHandler at hmem
-  split_ifs at hmem with h1 h2
-  · simp only [PMF.mem_support_pure_iff] at hmem; cases hmem; exact hinv
-  · simp only [PMF.mem_support_map_iff] at hmem
-    rcases hmem with ⟨⟨w, c'⟩, hc, heq⟩; cases heq; exact hlu req.2 hc
-  · simp only [PMF.mem_support_map_iff] at hmem
-    rcases hmem with ⟨⟨w, c'⟩, hc, heq⟩; cases heq; exact hlu req.2 hc
+  let q := P.G₀.order sk.desc
+  unfold eagerWStarHandler idealROHandler embedWStarState
+  by_cases hEq : req.2 = idStar
+  · subst hEq
+    cases req.1 <;> simp [RandomOracle.answer, pmf_norm]
+  · have hbeq : (req.2 == idStar) = false := beq_false_of_ne hEq
+    have hm := RandomOracle.memoize_map_ofList (fun _ => unifVal q) req.2 st.cache
+    have hu := RandomOracle.answer_update_of_ne (fun _ => unifVal q) hEq wStar.val
+      (RandomOracle.ofList st.cache)
+    dsimp only [q] at hm hu
+    cases req.1 <;> simp only [hbeq, Bool.false_eq_true, ↓reduceIte, hu, ← hm, pmf_norm]
 
 private noncomputable def skEagerWStarInner (P : PairingGroupFamily)
-    (A : SelectiveIBEAdversaryOf ℕ Bool)
-    (bit : Bool) (n : ℕ) (d : P.G₀.Desc) (idStar st₀ : List Bool) : Game :=
+    (A : SelectiveIBEAdversaryOf ℕ Bool) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
+    (idStar st₀ : List Bool) : Game :=
   have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
   do
   let uβ ← PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ
@@ -1423,197 +1094,14 @@ private noncomputable def skEagerWStarInner (P : PairingGroupFamily)
   let sk : SecretKey P := ⟨d, (uβ : ZMod (P.G₀.order d)).val, s.val⟩
   let wStar ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
   let (chOut, s₁) ← ProbOracleComp.runWith (eagerWStarHandler P idStar sk wStar)
-    (A.choose n st₀ (encPublicKey P pk)) ([], false)
-  let ((m₀, m₁), st₁) := chOut
-  let mNat := if bit then m₁ else m₀
+    (A.choose n st₀ (encPublicKey P pk)) ⟨[], false⟩
+  let mNat := if bit then chOut.1.2 else chOut.1.1
   let mWord := P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d))
   let r' ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
   let ct := skEncryptWord P pk wStar.val r'.val mWord
   let (b', s₃) ← ProbOracleComp.runWith (eagerWStarHandler P idStar sk wStar)
-    (A.guess n st₁ (encCiphertextWord ct)) s₁
-  return (b' && !s₃.2)
-
-private theorem idealROHandler_preserves_idStar (P : PairingGroupFamily) (idStar : List Bool)
-    (sk : SecretKey P) (wStar : ZMod (P.G₀.order sk.desc)) (req : Bool × List Bool)
-    (st : RealROMState)
-    (h2 : st.1.find? (fun e => idStar == e.1) = some (idStar, wStar.val)) (a : List Bool)
-    (s' : RealROMState) (hs' : (a, s') ∈ (idealROHandler P idStar sk req st).support) :
-    s'.1.find? (fun e => idStar == e.1) = some (idStar, wStar.val) := by
-  have : NeZero (P.G₀.order sk.desc) := ⟨(P.G₀.prime_order sk.desc).ne_zero⟩
-  unfold idealROHandler at hs'
-  split_ifs at hs' with ha hb
-  · simp only [PMF.mem_support_pure_iff] at hs'; cases hs'; exact h2
-  · simp only [PMF.mem_support_map_iff] at hs'
-    rcases hs' with ⟨⟨w, c'⟩, hc, heq⟩; cases heq
-    unfold idealLookupOrSample at hc
-    cases hfd : st.1.find? (fun e => req.2 == e.1) with
-    | some _ => simp only [hfd, PMF.mem_support_pure_iff] at hc; cases hc; exact h2
-    | none =>
-      simp only [hfd, PMF.mem_support_map_iff] at hc
-      rcases hc with ⟨w', _, hpair⟩; cases hpair
-      rwa [find?_idStar_cons_ne (Bool.eq_false_iff.mpr hb)]
-  · simp only [PMF.mem_support_map_iff] at hs'
-    rcases hs' with ⟨⟨w, c'⟩, hc, heq⟩; cases heq
-    by_cases hb' : req.2 == idStar
-    · simp only [idealLookupOrSample, beq_iff_eq.mp hb'] at hc
-      have h2' : st.1.find? (fun e => idStar == e.1) = some (idStar, wStar.val) := h2
-      rw [h2'] at hc
-      simp only [PMF.mem_support_pure_iff] at hc; cases hc; exact h2
-    · unfold idealLookupOrSample at hc
-      cases hfd : st.1.find? (fun e => req.2 == e.1) with
-      | some _ => simp only [hfd, PMF.mem_support_pure_iff] at hc; cases hc; exact h2
-      | none =>
-        simp only [hfd, PMF.mem_support_map_iff] at hc
-        rcases hc with ⟨w', _, hpair⟩; cases hpair
-        rwa [find?_idStar_cons_ne (Bool.eq_false_iff.mpr hb')]
-
-private theorem runWith_ideal_guess_eq_eagerWStar (P : PairingGroupFamily) (idStar : List Bool)
-    (sk : SecretKey P) (wStar : ZMod (P.G₀.order sk.desc)) {β : Type}
-    (prog : FunctionOracleComp Bool β) (c : List (List Bool × ℕ)) (flag : Bool)
-    (hinv : ∀ e ∈ c, e.2 < P.G₀.order sk.desc)
-    (hfind : c.find? (fun e => idStar == e.1) = some (idStar, wStar.val)) :
-    (ProbOracleComp.runWith (idealROHandler P idStar sk) prog (c, flag)).map
-        (fun res => (res.1, (res.2.1.filter (fun e => e.1 != idStar), res.2.2))) =
-      ProbOracleComp.runWith (eagerWStarHandler P idStar sk wStar) prog
-        (c.filter (fun e => e.1 != idStar), flag) := by
-  have : NeZero (P.G₀.order sk.desc) := ⟨(P.G₀.prime_order sk.desc).ne_zero⟩
-  let q := P.G₀.order sk.desc
-  let inv : RealROMState → Prop := fun st =>
-    (∀ e ∈ st.1, e.2 < q) ∧ st.1.find? (fun e => idStar == e.1) = some (idStar, wStar.val)
-  let rel : RealROMState → PMF RealROMState := fun st =>
-    PMF.pure (st.1.filter (fun e => e.1 != idStar), st.2)
-  have hsim := ProbOracleComp.runWith_simulation_of_invariant (idealROHandler P idStar sk)
-    (eagerWStarHandler P idStar sk wStar) rel inv
-    (fun req st ⟨h1, h2⟩ a s' hs' =>
-      ⟨idealROHandler_inv_lt P idStar sk req st h1 a s' hs',
-        idealROHandler_preserves_idStar P idStar sk wStar req st h2 a s' hs'⟩)
-    (fun req st ⟨h1, h2⟩ => by
-      have hst := idealROHandler_step_wStar P idStar sk req st h1
-      have hst' : ((idealROHandler P idStar sk req st).bind fun (a, s') =>
-            PMF.pure (a, wStar, (s'.1.filter (fun e => e.1 != idStar), s'.2))) =
-          ((relateWStar q idStar st).bind fun (w', t) =>
-            (eagerWStarHandler P idStar sk w' req t).map fun (a, t') => (a, w', t')) := by
-        rw [← hst]
-        refine PMF.bind_congr_on_support _ _ _ fun ⟨a, s'⟩ hs' => ?_
-        have hs'_find := idealROHandler_preserves_idStar P idStar sk wStar req st h2 a s' hs'
-        dsimp only [relateWStar]
-        rw [hs'_find]
-        simp
-      dsimp only [relateWStar] at hst'
-      rw [h2] at hst'
-      simpa only [rel, PMF.pure_bind, PMF.map, PMF.bind_bind, PMF.bind_pure,
-        Function.comp_def, ZMod.natCast_zmod_val, Prod.mk.eta] using
-        congrArg (PMF.map fun x : List Bool × ZMod q × RealROMState => (x.1, x.2.2)) hst')
-    prog (c, flag) ⟨hinv, hfind⟩
-  simpa only [rel, PMF.map_id, PMF.bind_pure, PMF.pure_bind, PMF.map, Function.comp_def] using hsim
-
-private theorem skIdealExpInner_readIdStar_eq (P : PairingGroupFamily)
-    (A : SelectiveIBEAdversaryOf ℕ Bool) (bit : Bool) (n : ℕ) (d : P.G₀.Desc) (idStar : List Bool)
-    (pk : PublicKey P) (sk : SecretKey P) (hsk : sk.desc = d)
-    (chOut : (ℕ × ℕ) × List Bool) (s₁ : RealROMState)
-    (hs₁ : ∀ e ∈ s₁.1, e.2 < P.G₀.order d) :
-    have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-    let q := P.G₀.order d
-    ((idealLookupOrSample q idStar s₁.1).bind fun (wStar, c₂) =>
-      let mNat := if bit then chOut.1.2 else chOut.1.1
-      let mWord := P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d))
-      (PMF.uniformOfFintype (ZMod q)).bind fun r' =>
-        let ct := skEncryptWord P pk wStar r'.val mWord
-        (ProbOracleComp.runWith (idealROHandler P idStar sk)
-          (A.guess n chOut.2 (encCiphertextWord ct)) (c₂, s₁.2)).bind
-          fun (b', s₃) => PMF.pure (b' && !s₃.2)) =
-    ((relateWStar q idStar s₁).bind fun (wStar, t₁) =>
-      let mNat := if bit then chOut.1.2 else chOut.1.1
-      let mWord := P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d))
-      (PMF.uniformOfFintype (ZMod q)).bind fun r' =>
-        let ct := skEncryptWord P pk wStar.val r'.val mWord
-        (ProbOracleComp.runWith (eagerWStarHandler P idStar sk (hsk ▸ wStar))
-          (A.guess n chOut.2 (encCiphertextWord ct)) t₁).bind
-          fun (b', s₃) => PMF.pure (b' && !s₃.2)) := by
-  subst hsk
-  have : NeZero (P.G₀.order sk.desc) := ⟨(P.G₀.prime_order sk.desc).ne_zero⟩
-  let q := P.G₀.order sk.desc
-  have hg (wStar : ZMod q) (c₂ : List (List Bool × ℕ)) (hc₂ : ∀ e ∈ c₂, e.2 < q)
-      (hfind : c₂.find? (fun e => idStar == e.1) = some (idStar, wStar.val))
-      (hcfilt : c₂.filter (fun e => e.1 != idStar) = s₁.1.filter (fun e => e.1 != idStar)) :
-      ∀ ct,
-      (ProbOracleComp.runWith (idealROHandler P idStar sk)
-          (A.guess n chOut.2 (encCiphertextWord ct)) (c₂, s₁.2)).bind
-          (fun (b', s₃) => PMF.pure (b' && !s₃.2)) =
-      (ProbOracleComp.runWith (eagerWStarHandler P idStar sk wStar)
-          (A.guess n chOut.2 (encCiphertextWord ct))
-          (s₁.1.filter (fun e => e.1 != idStar), s₁.2)).bind
-          (fun (b', s₃) => PMF.pure (b' && !s₃.2)) := by
-    intro ct
-    have hge := congrArg (PMF.bind · (fun (b', s₃) => PMF.pure (b' && !s₃.2)))
-      (runWith_ideal_guess_eq_eagerWStar P idStar sk wStar
-        (A.guess n chOut.2 (encCiphertextWord ct)) c₂ s₁.2 hc₂ hfind)
-    simpa [PMF.bind_map, Function.comp_def, hcfilt] using hge
-  unfold idealLookupOrSample relateWStar
-  cases hfd : s₁.1.find? (fun e => idStar == e.1) with
-  | some p =>
-    have hp : p ∈ s₁.1 := List.mem_of_find?_eq_some hfd
-    have hlt : p.2 < q := hs₁ p hp
-    have hidEq : idStar = p.1 := by simpa using List.find?_some hfd
-    have hp_eq : p = (idStar, p.2) := Prod.ext hidEq.symm rfl
-    simp only [PMF.pure_bind, ZMod.val_natCast_of_lt hlt]
-    refine PMF.bind_congr_on_support _ _ _ fun r' _ => ?_
-    exact hg (p.2 : ZMod q) s₁.1 hs₁
-      (by rw [ZMod.val_natCast_of_lt hlt, ← hp_eq]; exact hfd) rfl _
-  | none =>
-    simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-    refine PMF.bind_congr_on_support _ _ _ fun wStar _ => ?_
-    refine PMF.bind_congr_on_support _ _ _ fun r' _ => ?_
-    have hc₂ : ∀ e ∈ (idStar, wStar.val) :: s₁.1, e.2 < q := fun e he => by
-      rcases List.mem_cons.mp he with rfl | he
-      · exact ZMod.val_lt wStar
-      · exact hs₁ e he
-    have hfind' : ((idStar, wStar.val) :: s₁.1).find? (fun e => idStar == e.1) =
-        some (idStar, wStar.val) := by simp
-    have hcfilt : ((idStar, wStar.val) :: s₁.1).filter (fun e => e.1 != idStar) =
-        s₁.1.filter (fun e => e.1 != idStar) := by simp
-    exact hg wStar ((idStar, wStar.val) :: s₁.1) hc₂ hfind' hcfilt _
-
-private theorem skIdealExpInner_read_comm (P : PairingGroupFamily)
-    (A : SelectiveIBEAdversaryOf ℕ Bool) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
-    (idStar st₀ : List Bool)
-    (uβ : (ZMod (P.G₀.order d))ˣ) (s : ZMod (P.G₀.order d)) :
-    have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-    let q := P.G₀.order d
-    let pk := (skKeyGenPair P d (uβ : ZMod q).val s.val).1
-    let sk : SecretKey P := ⟨d, (uβ : ZMod q).val, s.val⟩
-    ((ProbOracleComp.runWith (idealROHandler P idStar sk)
-        (A.choose n st₀ (encPublicKey P pk)) ([], false)).bind fun (chOut, s₁) =>
-      (idealLookupOrSample q idStar s₁.1).bind fun (wStar, c₂) =>
-        let mNat := if bit then chOut.1.2 else chOut.1.1
-        let mWord := P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d))
-        (PMF.uniformOfFintype (ZMod q)).bind fun r' =>
-          let ct := skEncryptWord P pk wStar r'.val mWord
-          (ProbOracleComp.runWith (idealROHandler P idStar sk)
-            (A.guess n chOut.2 (encCiphertextWord ct)) (c₂, s₁.2)).bind
-            fun (b', s₃) => PMF.pure (b' && !s₃.2)) =
-    (((ProbOracleComp.runWith (idealROHandler P idStar sk)
-        (A.choose n st₀ (encPublicKey P pk)) ([], false)).bind fun x =>
-      (relateWStar q idStar x.2).map fun x_1 => (x.1, x_1)).bind
-        fun (chOut, wStar, t₁) =>
-          let mNat := if bit then chOut.1.2 else chOut.1.1
-          let mWord := P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d))
-          (PMF.uniformOfFintype (ZMod q)).bind fun r' =>
-            let ct := skEncryptWord P pk wStar.val r'.val mWord
-            (ProbOracleComp.runWith (eagerWStarHandler P idStar sk wStar)
-              (A.guess n chOut.2 (encCiphertextWord ct)) t₁).bind
-              fun (b', s₃) => PMF.pure (b' && !s₃.2)) := by
-  have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-  let q := P.G₀.order d
-  let pk := (skKeyGenPair P d (uβ : ZMod q).val s.val).1
-  let sk : SecretKey P := ⟨d, (uβ : ZMod q).val, s.val⟩
-  simp only [PMF.bind_map, Function.comp_def, PMF.bind_bind]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨chOut, s₁⟩ hs₁ => ?_
-  exact skIdealExpInner_readIdStar_eq P A bit n d idStar pk sk rfl chOut s₁
-    (ProbOracleComp.runWith_invariant (idealROHandler P idStar sk)
-      (fun st => ∀ e ∈ st.1, e.2 < q) (idealROHandler_inv_lt P idStar sk)
-      (A.choose n st₀ (encPublicKey P pk)) ([], false) (fun _ hx => by simp at hx)
-      chOut s₁ hs₁)
+    (A.guess n chOut.2 (encCiphertextWord ct)) s₁
+  return (b' && !s₃.queriedTarget)
 
 private theorem skIdealExpInner_eq_eagerWStar (P : PairingGroupFamily)
     (A : SelectiveIBEAdversaryOf ℕ Bool) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
@@ -1622,49 +1110,66 @@ private theorem skIdealExpInner_eq_eagerWStar (P : PairingGroupFamily)
   have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
   let q := P.G₀.order d
   unfold skIdealExpInner skEagerWStarInner
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  refine PMF.bind_congr_on_support _ _ _ fun uβ _ => ?_
-  refine PMF.bind_congr_on_support _ _ _ fun s _ => ?_
+  peel_binds uβ s
   let pk := (skKeyGenPair P d (uβ : ZMod q).val s.val).1
   let sk : SecretKey P := ⟨d, (uβ : ZMod q).val, s.val⟩
-  let O' : Bool × List Bool → StateT (ZMod q × RealROMState) PMF (List Bool) :=
-    fun req ⟨wStar, st⟩ => (eagerWStarHandler P idStar sk wStar req st).map fun (a, t') =>
-      (a, (wStar, t'))
-  have hsim1 := ProbOracleComp.runWith_simulation_of_invariant (idealROHandler P idStar sk) O'
-    (relateWStar q idStar) (fun st => ∀ e ∈ st.1, e.2 < q) (idealROHandler_inv_lt P idStar sk)
-    (fun req st hinv => idealROHandler_step_wStar P idStar sk req st hinv)
-    (A.choose n st₀ (encPublicKey P pk)) ([], false) (fun _ hx => by simp at hx)
-  have hrel0 : relateWStar q idStar ([], false) =
-      (PMF.uniformOfFintype (ZMod q)).map fun wStar => (wStar, ([], false)) := by
-    simp [relateWStar]
-  rw [hrel0, PMF.bind_map] at hsim1
-  have hrw := skIdealExpInner_read_comm P A bit n d idStar st₀ uβ s
-  dsimp only [q, pk, sk] at hrw
-  change ((ProbOracleComp.runWith (idealROHandler P idStar sk)
-      (A.choose n st₀ (encPublicKey P pk)) ([], false)).bind fun (chOut, s₁) =>
-    (idealLookupOrSample q idStar s₁.1).bind fun (wStar, c₂) =>
-      let mNat := if bit then chOut.1.2 else chOut.1.1
-      let mWord := P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d))
-      (PMF.uniformOfFintype (ZMod q)).bind fun r' =>
-        let ct := skEncryptWord P pk wStar r'.val mWord
-        (ProbOracleComp.runWith (idealROHandler P idStar sk)
-          (A.guess n chOut.2 (encCiphertextWord ct)) (c₂, s₁.2)).bind
-          fun (b', s₃) => PMF.pure (b' && !s₃.2)) = _
-  rw [hrw, hsim1]
-  simp only [Function.comp_def, PMF.bind_bind]
-  refine PMF.bind_congr_on_support _ _ _ fun wStar _ => ?_
-  have hsim2 := ProbOracleComp.runWith_simulation
-    (eagerWStarHandler P idStar sk wStar) O' (fun st => PMF.pure (wStar, st))
-    (fun req st => by simp [O', PMF.pure_bind, ← PMF.bind_pure_comp, Function.comp_def])
-    (A.choose n st₀ (encPublicKey P pk)) ([], false)
-  have hsim2' :
-      ProbOracleComp.runWith O' (A.choose n st₀ (encPublicKey P pk)) (wStar, ([], false)) =
+  let O' : Bool × List Bool → StateT (ℕ × IdealROMState) PMF (List Bool) :=
+    fun req ⟨w, st⟩ => (idealROHandler P idStar sk req st).map fun (a, t') => (a, (w, t'))
+  have hpre := ProbOracleComp.runWith_simulation (idealROHandler P idStar sk) O'
+    (preloadWStar q idStar) (preloadWStar_step P idStar sk)
+    (A.choose n st₀ (encPublicKey P pk)) (fun _ => none, false)
+  have hpre0 : preloadWStar q idStar (fun _ => none, false) =
+      (PMF.uniformOfFintype (ZMod q)).map fun wStar =>
+        (wStar.val, embedWStarState idStar wStar.val ⟨[], false⟩) := by
+    simp [preloadWStar, RandomOracle.answer, unifVal, embedWStarState, pmf_norm]
+  have hlift (wStar : ZMod q) :
+      ProbOracleComp.runWith O' (A.choose n st₀ (encPublicKey P pk))
+        (wStar.val, embedWStarState idStar wStar.val ⟨[], false⟩) =
       (ProbOracleComp.runWith (eagerWStarHandler P idStar sk wStar)
-        (A.choose n st₀ (encPublicKey P pk)) ([], false)).map
-        fun (chOut, st) => (chOut, (wStar, st)) := by
-    simpa only [PMF.pure_bind, PMF.map, PMF.bind_bind, Function.comp_def] using hsim2.symm
-  rw [hsim2', PMF.bind_map]
-  dsimp only [pk, sk, Function.comp_def]
+        (A.choose n st₀ (encPublicKey P pk)) ⟨[], false⟩).map
+        fun (chOut, st) => (chOut, (wStar.val, embedWStarState idStar wStar.val st)) := by
+    have hsim := ProbOracleComp.runWith_simulation (eagerWStarHandler P idStar sk wStar) O'
+      (fun st => PMF.pure (wStar.val, embedWStarState idStar wStar.val st))
+      (fun req st => by
+        simp only [O', PMF.pure_bind, ← eagerWStarHandler_step_embed P idStar sk wStar req st,
+          PMF.map, Function.comp_def, pmf_norm])
+      (A.choose n st₀ (encPublicKey P pk)) ⟨[], false⟩
+    simpa only [PMF.pure_bind, PMF.map, Function.comp_def, pmf_norm] using hsim.symm
+  have hguess (wStar : ZMod q) (chOut : ChoiceOut ℕ) (s₁ : RealROMState) (ct : CiphertextWord) :
+      (ProbOracleComp.runWith (idealROHandler P idStar sk)
+        (A.guess n chOut.2 (encCiphertextWord ct))
+        (embedWStarState idStar wStar.val s₁)).map (fun x => x.1 && !x.2.2) =
+      (ProbOracleComp.runWith (eagerWStarHandler P idStar sk wStar)
+        (A.guess n chOut.2 (encCiphertextWord ct)) s₁).map
+        (fun x => x.1 && !x.2.queriedTarget) := by
+    have hsim := ProbOracleComp.runWith_simulation (eagerWStarHandler P idStar sk wStar)
+      (idealROHandler P idStar sk) (fun st => PMF.pure (embedWStarState idStar wStar.val st))
+      (fun req st => by
+        simpa only [PMF.pure_bind, PMF.map, Function.comp_def, pmf_norm] using
+          eagerWStarHandler_step_embed P idStar sk wStar req st)
+      (A.guess n chOut.2 (encCiphertextWord ct)) s₁
+    simpa only [PMF.pure_bind, embedWStarState, PMF.map, Function.comp_def, pmf_norm] using
+      (congrArg (PMF.map fun x : Bool × IdealROMState => x.1 && !x.2.2) hsim).symm
+  trans (((ProbOracleComp.runWith (idealROHandler P idStar sk)
+      (A.choose n st₀ (encPublicKey P pk)) (fun _ => none, false)).bind fun x =>
+      (preloadWStar q idStar x.2).map (x.1, ·)).bind fun (chOut, wStar, t₁) =>
+      let mWord := P.GT.smul (d, if bit then chOut.1.2 else chOut.1.1,
+        P.GT.toFamily.encode d (P.GT.generator d))
+      (PMF.uniformOfFintype (ZMod q)).bind fun r' =>
+        (ProbOracleComp.runWith (idealROHandler P idStar sk)
+          (A.guess n chOut.2 (encCiphertextWord (skEncryptWord P pk wStar r'.val mWord))) t₁).map
+          fun x => x.1 && !x.2.2)
+  · simp only [preloadWStar, PMF.map, Function.comp_def, pmf_norm]
+    rfl
+  · rw [hpre, hpre0]
+    simp only [pmf_norm]
+    peel_binds wStar
+    rw [hlift wStar]
+    simp only [pmf_norm]
+    peel_binds chOutS r'
+    exact hguess wStar chOutS.1 chOutS.2 _
+
+/-! ### Hop 2b (eager `wStar` to eager `deltas` via reverse-tape simulation) -/
 
 private def eagerDeltaROHandler (P : PairingGroupFamily) (d : P.G₀.Desc)
     (uβ : (ZMod (P.G₀.order d))ˣ) (α wStar : ZMod (P.G₀.order d)) (idStar : List Bool)
@@ -1672,794 +1177,492 @@ private def eagerDeltaROHandler (P : PairingGroupFamily) (d : P.G₀.Desc)
     List Bool × RealROMState :=
   let q := P.G₀.order d
   let sk : SecretKey P := ⟨d, (uβ : ZMod q).val, (α - wStar).val⟩
-  if req.1 then
-    if req.2 == idStar then ([], (st.1, true))
-    else
-      match st.1.find? (fun e => req.2 == e.1) with
-      | some (_, Δ) => (skExtract P sk ((wStar.val + Δ) % q), st)
-      | none =>
-        if st.1.length < degVal then
-          let Δ := deltas.getD st.1.length 0 % q
-          (skExtract P sk ((wStar.val + Δ) % q), ((req.2, Δ) :: st.1, st.2))
-        else ([], st)
+  if req.2 == idStar then
+    if req.1 then ([], ⟨st.cache, true⟩)
+    else (encNat wStar.val, st)
   else
-    if req.2 == idStar then (encNat wStar.val, st)
-    else
-      match st.1.find? (fun e => req.2 == e.1) with
-      | some (_, Δ) => (encNat ((wStar.val + Δ) % q), st)
-      | none =>
-        if st.1.length < degVal then
-          let Δ := deltas.getD st.1.length 0 % q
-          (encNat ((wStar.val + Δ) % q), ((req.2, Δ) :: st.1, st.2))
-        else ([], st)
+    let reply (Δ : ℕ) : List Bool :=
+      if req.1 then skExtract P sk ((wStar.val + Δ) % q)
+      else encNat ((wStar.val + Δ) % q)
+    match st.cache.find? (fun e => req.2 == e.1) with
+    | some (_, Δ) => (reply Δ, st)
+    | none =>
+      if st.cache.length < degVal then
+        let Δ := deltas.getD st.cache.length 0 % q
+        (reply Δ, ⟨(req.2, Δ) :: st.cache, st.queriedTarget⟩)
+      else ([], st)
 
-private theorem iid_map_listOfFn_succ {α : Type} (μ : PMF α) (k : ℕ) :
-    (PMF.iid μ (k + 1)).map List.ofFn =
-      μ.bind fun x => ((PMF.iid μ k).map List.ofFn).map fun xs => x :: xs := by
-  simp [PMF.iid, PMF.map, PMF.bind_bind, PMF.pure_bind, List.ofFn_succ]
+private noncomputable def relTape (q : ℕ) [NeZero q] (wStar : ZMod q) (degVal : ℕ)
+    (st : RealROMState) : PMF (RealROMState × List ℕ) :=
+  let cΔ := st.cache.map fun e => (e.1, ((e.2 : ZMod q) - wStar).val)
+  let used := cΔ.reverse.map Prod.snd
+  ((PMF.iid (unifVal q) (degVal - st.cache.length)).map List.ofFn).map fun rest =>
+    (⟨cΔ, st.queriedTarget⟩, used ++ rest)
 
-private theorem find?_map_val {q : ℕ} (wStar : ZMod q) (c : List (List Bool × ℕ))
-    (k : List Bool) :
-    (c.map fun e : List Bool × ℕ => (e.1, ((e.2 : ZMod q) - wStar).val)).find?
-      (fun e => k == e.1) =
-    (c.find? (fun e => k == e.1)).map
-      (fun e => (e.1, ((e.2 : ZMod q) - wStar).val)) := by
-  induction c with
-  | nil => rfl
-  | cons p c ih =>
-    simp only [List.map_cons, List.find?_cons]
-    cases k == p.1 <;> [exact ih; rfl]
-
-private theorem eagerWStarHandler_step_cache (P : PairingGroupFamily) (idStar : List Bool)
-    (sk : SecretKey P) (wStar : ZMod (P.G₀.order sk.desc)) (req : Bool × List Bool)
-    (c : List (List Bool × ℕ)) (flag : Bool) {a : List Bool} {s₁ : RealROMState}
-    (ha : (a, s₁) ∈ (eagerWStarHandler P idStar sk wStar req (c, flag)).support) :
-    s₁.1 = c ∨ ∃ w, w < P.G₀.order sk.desc ∧ s₁.1 = (req.2, w) :: c := by
-  have : NeZero (P.G₀.order sk.desc) := ⟨(P.G₀.prime_order sk.desc).ne_zero⟩
-  have hlu {reply : ℕ → List Bool}
-      (h : (a, s₁) ∈ ((idealLookupOrSample (P.G₀.order sk.desc) req.2 c).map
-        fun x => (reply x.1, (x.2, flag))).support) :
-      s₁.1 = c ∨ ∃ w, w < P.G₀.order sk.desc ∧ s₁.1 = (req.2, w) :: c := by
-    unfold idealLookupOrSample at h
-    cases hfd : c.find? (fun e => req.2 == e.1) <;> simp only [hfd] at h
-    · rw [PMF.mem_support_map_iff] at h; rcases h with ⟨⟨w, c'⟩, hw, hp⟩; cases hp
-      rw [PMF.mem_support_map_iff] at hw; rcases hw with ⟨w₂, hw₂, hc'⟩; cases hc'
-      rw [PMF.mem_support_map_iff] at hw₂; rcases hw₂ with ⟨z, _, rfl⟩
-      exact Or.inr ⟨z.val, ZMod.val_lt z, rfl⟩
-    · simp only [PMF.mem_support_map_iff, PMF.mem_support_pure_iff] at h
-      rcases h with ⟨_, rfl, hp⟩; cases hp; exact Or.inl rfl
-  cases h1 : req.1 <;> cases h2 : (req.2 == idStar)
-  · simp only [eagerWStarHandler, h1, h2, Bool.false_eq_true, ↓reduceIte] at ha; exact hlu ha
-  · simp only [eagerWStarHandler, h1, h2, Bool.false_eq_true, ↓reduceIte,
-      PMF.mem_support_pure_iff] at ha; cases ha; exact Or.inl rfl
-  · simp only [eagerWStarHandler, h1, h2, Bool.false_eq_true, ↓reduceIte] at ha; exact hlu ha
-  · simp only [eagerWStarHandler, h1, h2, ↓reduceIte, PMF.mem_support_pure_iff] at ha
-    cases ha; exact Or.inl rfl
-
-private theorem eagerWStarHandler_suffix (P : PairingGroupFamily) (idStar : List Bool)
-    (sk : SecretKey P) (wStar : ZMod (P.G₀.order sk.desc)) {β : Type}
-    {prog : FunctionOracleComp Bool β} {rem : ℕ} (hrem : prog.IsQueryBounded rem)
-    {c : List (List Bool × ℕ)} {flag : Bool} {res : β} {s' : RealROMState}
-    (hs : (res, s') ∈ (ProbOracleComp.runWith (eagerWStarHandler P idStar sk wStar)
-      prog (c, flag)).support) :
-    ∃ pfx, s'.1 = pfx ++ c := by
-  have : NeZero (P.G₀.order sk.desc) := ⟨(P.G₀.prime_order sk.desc).ne_zero⟩
-  rw [ProbOracleComp.runWith_eq_run_interpret] at hs
-  induction hrem generalizing c flag res s' with
-  | pure a _ =>
-    rw [OracleComp.interpret_pure, StateT.run_pure] at hs
-    simp only [Pure.pure, PMF.mem_support_pure_iff] at hs
-    cases hs; exact ⟨[], rfl⟩
-  | liftBind qReq cont _ _ ih =>
-    rw [OracleComp.run_interpret_bind, OracleComp.run_interpret_query] at hs
-    simp only [Bind.bind] at hs
-    rw [PMF.mem_support_bind_iff] at hs
-    rcases hs with ⟨⟨a, s₁⟩, ha, hrest⟩
-    obtain ⟨pfx', hpfx'⟩ := ih a hrest
-    cases qReq with
-    | inl m =>
-      dsimp only [OracleComp.sumHandler, StateT.lift] at ha
-      simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure] at ha
-      change (a, s₁) ∈ ((ProbComp.unifOracle m).map (·, (c, flag))).support at ha
-      rw [PMF.mem_support_map_iff] at ha
-      rcases ha with ⟨_, _, hpair⟩; cases hpair; exact ⟨pfx', hpfx'⟩
-    | inr req =>
-      simp only [OracleComp.sumHandler] at ha
-      rcases eagerWStarHandler_step_cache P idStar sk wStar req c flag ha with
-        hs₁ | ⟨w, _, hs₁⟩
-      · rw [hs₁] at hpfx'; exact ⟨pfx', hpfx'⟩
-      · rw [hs₁] at hpfx'; exact ⟨pfx' ++ [(req.2, w)], by simpa [List.append_assoc] using hpfx'⟩
-
-private def newDeltas (q : ℕ) (wStar : ZMod q) (c s : List (List Bool × ℕ)) : List ℕ :=
-  (s.take (s.length - c.length)).reverse.map fun e => ((e.2 : ZMod q) - wStar).val
-
-private theorem newDeltas_self {q : ℕ} (wStar : ZMod q) (c : List (List Bool × ℕ)) :
-    newDeltas q wStar c c = [] := by
-  simp [newDeltas]
-
-private theorem newDeltas_cons {q : ℕ} (wStar : ZMod q) (e : List Bool × ℕ)
-    (c s : List (List Bool × ℕ)) (hs : ∃ pfx, s = pfx ++ e :: c) :
-    newDeltas q wStar c s = ((e.2 : ZMod q) - wStar).val :: newDeltas q wStar (e :: c) s := by
-  rcases hs with ⟨pfx, rfl⟩
-  have h1 : (pfx ++ e :: c).length - c.length = pfx.length + 1 := by simp; omega
-  have h2 : (pfx ++ e :: c).length - (e :: c).length = pfx.length := by simp
-  have ht1 : (pfx ++ e :: c).take (pfx.length + 1) = pfx ++ [e] := by
-    rw [List.take_append]; simp [List.take_succ_cons]
-  have ht2 : (pfx ++ e :: c).take pfx.length = pfx := by simp
-  rw [newDeltas, newDeltas]
-  simp only [h1, h2, ht1, ht2, List.map_cons, List.reverse_append,
-    List.reverse_cons, List.reverse_nil, List.nil_append, List.singleton_append]
-
-private theorem newDeltas_nil_length {q : ℕ} (wStar : ZMod q) (s : List (List Bool × ℕ)) :
-    (newDeltas q wStar [] s).length = s.length := by
-  simp [newDeltas]
-
-private theorem runWith_eagerWStar_eq_eagerDeltas_miss (P : PairingGroupFamily) (d : P.G₀.Desc)
-    [NeZero (P.G₀.order d)]
+private theorem relTape_step (P : PairingGroupFamily) (d : P.G₀.Desc)
     (uβ : (ZMod (P.G₀.order d))ˣ) (α wStar : ZMod (P.G₀.order d)) (idStar : List Bool)
-    (degVal : ℕ) (req : Bool × List Bool) {β : Type} (cont : List Bool → FunctionOracleComp Bool β)
-    (c : List (List Bool × ℕ)) (flag : Bool) (rem : ℕ) (pre : List ℕ)
-    (hpre : pre.length = c.length) (hc : ∀ e ∈ c, e.2 < P.G₀.order d)
-    (hlen : c.length + (rem + 1) ≤ degVal) (_hnone : c.find? (fun e => req.2 == e.1) = none)
-    (_hne : (req.2 == idStar) = false) (reply : ℕ → List Bool)
-    (hcont : ∀ a, (cont a).IsQueryBounded rem)
-    (ih : ∀ r c' flag' pre', pre'.length = c'.length → (∀ e ∈ c', e.2 < P.G₀.order d) →
-      c'.length + rem ≤ degVal →
-      let q := P.G₀.order d
-      let unif := (PMF.uniformOfFintype (ZMod q)).map ZMod.val
-      let sk : SecretKey P := ⟨d, (uβ : ZMod q).val, (α - wStar).val⟩
-      ((OracleComp.interpret (OracleComp.sumHandler
-          (fun m => StateT.lift (ProbComp.unifOracle m))
-          (eagerWStarHandler P idStar sk wStar)) (cont r)).run (c', flag')).bind
-        (fun (res, s') =>
-          let cs' := s'.1.map fun e => (e.1, ((e.2 : ZMod q) - wStar).val)
-          ((PMF.iid unif (degVal - s'.1.length)).map List.ofFn).map fun rest =>
-            (res, (cs', s'.2), pre' ++ newDeltas q wStar c' s'.1 ++ rest)) =
-      ((PMF.iid unif (degVal - c'.length)).map List.ofFn).bind fun rest =>
-        let deltas := pre' ++ rest
-        let c₀ := c'.map fun e => (e.1, ((e.2 : ZMod q) - wStar).val)
-        ((OracleComp.interpret (OracleComp.sumHandler
-          (fun m => StateT.lift (ProbComp.unifOracle m))
-          fun req st => PMF.pure (eagerDeltaROHandler P d uβ α wStar idStar deltas
-            degVal req st)) (cont r)).run (c₀, flag')).map
-          fun (res, st') => (res, st', deltas)) :
-    (((PMF.uniformOfFintype (ZMod (P.G₀.order d))).map ZMod.val).bind fun w =>
-      ((OracleComp.interpret (OracleComp.sumHandler
-          (fun m => StateT.lift (ProbComp.unifOracle m))
-          (eagerWStarHandler P idStar
-            ⟨d, (uβ : ZMod (P.G₀.order d)).val, (α - wStar).val⟩ wStar)) (cont (reply w))).run
-        ((req.2, w) :: c, flag)).bind fun (res, sf) =>
-          let csf := sf.1.map fun e => (e.1, ((e.2 : ZMod (P.G₀.order d)) - wStar).val)
-          ((PMF.iid ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).map ZMod.val)
-              (degVal - sf.1.length)).map List.ofFn).map fun rest =>
-            (res, (csf, sf.2), pre ++ newDeltas (P.G₀.order d) wStar c sf.1 ++ rest)) =
-    ((PMF.iid ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).map ZMod.val)
-        (degVal - c.length)).map List.ofFn).bind fun rest =>
-      let deltas := pre ++ rest
-      let c₀ := c.map fun e => (e.1, ((e.2 : ZMod (P.G₀.order d)) - wStar).val)
-      let Δ := deltas.getD c₀.length 0 % P.G₀.order d
-      ((OracleComp.interpret (OracleComp.sumHandler
-        (fun m => StateT.lift (ProbComp.unifOracle m))
-        fun req st => PMF.pure (eagerDeltaROHandler P d uβ α wStar idStar deltas
-          degVal req st)) (cont (reply ((wStar.val + Δ) % P.G₀.order d)))).run
-        ((req.2, Δ) :: c₀, flag)).map fun (res, sf) => (res, sf, deltas) := by
-  let q := P.G₀.order d
-  let unif := (PMF.uniformOfFintype (ZMod q)).map ZMod.val
-  let sk : SecretKey P := ⟨d, (uβ : ZMod q).val, (α - wStar).val⟩
-  have hshift : (PMF.uniformOfFintype (ZMod q)).map (fun Δ : ZMod q => (wStar + Δ).val) = unif := by
-    simpa [unif, PMF.map_comp, Function.comp_def] using congrArg (PMF.map ZMod.val)
-      (PMF.uniformOfFintype_map_equiv (Equiv.addLeft wStar))
-  have hsub : degVal - c.length = (degVal - (c.length + 1)) + 1 := by omega
-  dsimp only [unif] at hshift
-  conv_lhs => arg 1; rw [← hshift]
-  rw [PMF.bind_map]
-  conv_rhs =>
-    rw [hsub, iid_map_listOfFn_succ unif (degVal - (c.length + 1))]
-    dsimp only [unif]
-    rw [PMF.bind_map, PMF.bind_bind]
-  dsimp only [Function.comp_def]
-  refine PMF.bind_congr_on_support _ _ _ fun Δ _ => ?_
-  have hΔ : ((((wStar + Δ).val : ℕ) : ZMod q) - wStar).val = Δ.val := by simp
-  have hc' : ∀ e ∈ (req.2, (wStar + Δ).val) :: c, e.2 < P.G₀.order d := fun e he =>
-    (List.mem_cons.mp he).elim (fun h => h ▸ ZMod.val_lt _) (hc e)
-  have hih := ih (reply (wStar + Δ).val) ((req.2, (wStar + Δ).val) :: c) flag (pre ++ [Δ.val])
-    (by simp [hpre]) hc' (by simp only [List.length_cons]; omega)
-  dsimp only [q] at hih
-  rw [List.map_cons, hΔ] at hih
-  refine Eq.trans (PMF.bind_congr_on_support _ _ _ fun ⟨res, sf⟩ hsf => ?_) (hih.trans ?_)
-  · have hsuf := eagerWStarHandler_suffix P idStar sk wStar (hcont (reply (wStar + Δ).val)) (by
-      simpa only [ProbOracleComp.runWith_eq_run_interpret] using hsf)
-    have hnd := newDeltas_cons wStar (req.2, (wStar + Δ).val) c sf.1 hsuf
-    dsimp only [q] at hnd ⊢
-    rw [hnd]
-    simp only [hΔ, List.append_assoc, List.cons_append, List.nil_append]
-  · conv_rhs => rw [PMF.bind_map]
-    dsimp only [q, Function.comp_def, List.length_cons]
-    refine PMF.bind_congr_on_support _ _ _ fun rest _ => ?_
-    have hget : (pre ++ Δ.val :: rest).getD
-        (c.map fun e => (e.1, ((e.2 : ZMod q) - wStar).val)).length 0 % q = Δ.val := by
-      rw [List.length_map, List.getD_eq_getElem?_getD,
-        List.getElem?_append_right hpre.le, hpre, Nat.sub_self]
-      simp [Nat.mod_eq_of_lt (ZMod.val_lt Δ)]
-    have hadd : (wStar.val + Δ.val) % q = (wStar + Δ).val := by rw [← ZMod.val_add]
-    dsimp only [q] at hget hadd
-    simp only [List.append_assoc, List.singleton_append, hget, hadd]
-
-private theorem runWith_eagerWStar_eq_eagerDeltas_hit (P : PairingGroupFamily) (d : P.G₀.Desc)
-    (uβ : (ZMod (P.G₀.order d))ˣ) (α wStar : ZMod (P.G₀.order d)) (idStar : List Bool)
-    (degVal : ℕ) (req : Bool × List Bool) {β : Type} (cont : List Bool → FunctionOracleComp Bool β)
-    (c : List (List Bool × ℕ)) (flag flag' : Bool) (rem : ℕ) (pre : List ℕ)
-    (hpre : pre.length = c.length) (hc : ∀ e ∈ c, e.2 < P.G₀.order d)
-    (hlen : c.length + rem ≤ degVal) (reply : List Bool) (hmatch : ∀ deltas,
-      eagerDeltaROHandler P d uβ α wStar idStar deltas degVal req
-        (c.map fun e => (e.1, ((e.2 : ZMod (P.G₀.order d)) - wStar).val), flag) =
-      (reply, (c.map fun e => (e.1, ((e.2 : ZMod (P.G₀.order d)) - wStar).val), flag')))
-    (ih : ∀ r c' flag₁ pre', pre'.length = c'.length → (∀ e ∈ c', e.2 < P.G₀.order d) →
-      c'.length + rem ≤ degVal →
-      let q := P.G₀.order d
-      let unif := (PMF.uniformOfFintype (ZMod q)).map ZMod.val
-      let sk : SecretKey P := ⟨d, (uβ : ZMod q).val, (α - wStar).val⟩
-      ((OracleComp.interpret (OracleComp.sumHandler
-          (fun m => StateT.lift (ProbComp.unifOracle m))
-          (eagerWStarHandler P idStar sk wStar)) (cont r)).run (c', flag₁)).bind
-        (fun (res, s') =>
-          let cs' := s'.1.map fun e => (e.1, ((e.2 : ZMod q) - wStar).val)
-          ((PMF.iid unif (degVal - s'.1.length)).map List.ofFn).map fun rest =>
-            (res, (cs', s'.2), pre' ++ newDeltas q wStar c' s'.1 ++ rest)) =
-      ((PMF.iid unif (degVal - c'.length)).map List.ofFn).bind fun rest =>
-        let deltas := pre' ++ rest
-        let c₀ := c'.map fun e => (e.1, ((e.2 : ZMod q) - wStar).val)
-        ((OracleComp.interpret (OracleComp.sumHandler
-          (fun m => StateT.lift (ProbComp.unifOracle m))
-          fun req st => PMF.pure (eagerDeltaROHandler P d uβ α wStar idStar deltas
-            degVal req st)) (cont r)).run (c₀, flag₁)).map
-          fun (res, st') => (res, st', deltas)) :
+    (degVal : ℕ) (req : Bool × List Bool) (st : RealROMState)
+    (hlen : st.cache.length < degVal) (hc : ∀ e ∈ st.cache, e.2 < P.G₀.order d) :
     have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
     let q := P.G₀.order d
-    let unif := (PMF.uniformOfFintype (ZMod q)).map ZMod.val
     let sk : SecretKey P := ⟨d, (uβ : ZMod q).val, (α - wStar).val⟩
-    ((OracleComp.interpret (OracleComp.sumHandler
-        (fun m => StateT.lift (ProbComp.unifOracle m))
-        (eagerWStarHandler P idStar sk wStar)) (cont reply)).run (c, flag')).bind
-      (fun (res, sf) =>
-        let csf := sf.1.map fun e => (e.1, ((e.2 : ZMod q) - wStar).val)
-        ((PMF.iid unif (degVal - sf.1.length)).map List.ofFn).map fun rest =>
-          (res, (csf, sf.2), pre ++ newDeltas q wStar c sf.1 ++ rest)) =
-    ((PMF.iid unif (degVal - c.length)).map List.ofFn).bind fun rest =>
-      let deltas := pre ++ rest
-      let c₀ := c.map fun e => (e.1, ((e.2 : ZMod q) - wStar).val)
-      let st' := (eagerDeltaROHandler P d uβ α wStar idStar deltas degVal req (c₀, flag)).2
-      let a := (eagerDeltaROHandler P d uβ α wStar idStar deltas degVal req (c₀, flag)).1
-      ((OracleComp.interpret (OracleComp.sumHandler
-        (fun m => StateT.lift (ProbComp.unifOracle m))
-        fun req st => PMF.pure (eagerDeltaROHandler P d uβ α wStar idStar deltas
-          degVal req st)) (cont a)).run st').map
-        fun (res, sf) => (res, sf, deltas) := by
-  dsimp only
-  refine (ih reply c flag' pre hpre hc hlen).trans ?_
-  refine PMF.bind_congr_on_support _ _ _ fun rest _ => ?_
-  rw [hmatch (pre ++ rest)]
-
-private theorem runWith_eagerWStar_eq_eagerDeltas_inr (P : PairingGroupFamily) (d : P.G₀.Desc)
-    (uβ : (ZMod (P.G₀.order d))ˣ) (α wStar : ZMod (P.G₀.order d)) (idStar : List Bool)
-    (degVal : ℕ) {β : Type} (req : Bool × List Bool)
-    (cont : List Bool → FunctionOracleComp Bool β) (c : List (List Bool × ℕ)) (flag : Bool)
-    (n : ℕ) (pre : List ℕ) (hpre : pre.length = c.length)
-    (hc : ∀ e ∈ c, e.2 < P.G₀.order d) (hlen : c.length + (n + 1) ≤ degVal)
-    (hcont : ∀ a, (cont a).IsQueryBounded n)
-    (ih : ∀ a c₁ flag₁ pre₁, pre₁.length = c₁.length → (∀ e ∈ c₁, e.2 < P.G₀.order d) →
-      c₁.length + n ≤ degVal →
-      ((ProbOracleComp.runWith (eagerWStarHandler P idStar
-          ⟨d, (uβ : ZMod (P.G₀.order d)).val, (α - wStar).val⟩ wStar) (cont a) (c₁, flag₁)).bind
-        fun (res, s') =>
-          let cs' := s'.1.map fun e => (e.1, ((e.2 : ZMod (P.G₀.order d)) - wStar).val)
-          ((PMF.iid ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).map ZMod.val)
-              (degVal - s'.1.length)).map List.ofFn).map fun rest =>
-            (res, (cs', s'.2), pre₁ ++ newDeltas (P.G₀.order d) wStar c₁ s'.1 ++ rest)) =
-      ((PMF.iid ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).map ZMod.val)
-          (degVal - c₁.length)).map List.ofFn).bind fun rest =>
-        let deltas := pre₁ ++ rest
-        let c₀ := c₁.map fun e => (e.1, ((e.2 : ZMod (P.G₀.order d)) - wStar).val)
-        (ProbOracleComp.runWith (fun req st => PMF.pure (eagerDeltaROHandler P d uβ α wStar
-          idStar deltas degVal req st)) (cont a) (c₀, flag₁)).map fun (res, st') =>
-          (res, st', deltas)) :
-    have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-    let q := P.G₀.order d
-    let unif := (PMF.uniformOfFintype (ZMod q)).map ZMod.val
-    let sk : SecretKey P := ⟨d, (uβ : ZMod q).val, (α - wStar).val⟩
-    ((eagerWStarHandler P idStar sk wStar req (c, flag)).bind fun (a, s₁) =>
-      ((OracleComp.interpret (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m))
-        (eagerWStarHandler P idStar sk wStar)) (cont a)).run s₁).bind fun (res, s') =>
-          let c' := s'.1.map fun e => (e.1, ((e.2 : ZMod q) - wStar).val)
-          ((PMF.iid unif (degVal - s'.1.length)).map List.ofFn).map fun rest =>
-            (res, (c', s'.2), pre ++ newDeltas q wStar c s'.1 ++ rest)) =
-    ((PMF.iid unif (degVal - c.length)).map List.ofFn).bind fun rest =>
-      let deltas := pre ++ rest
-      let c₀ := c.map fun e => (e.1, ((e.2 : ZMod q) - wStar).val)
-      ((PMF.pure (eagerDeltaROHandler P d uβ α wStar idStar deltas degVal req (c₀, flag))).bind
-        fun (a, s₁) =>
-        ((OracleComp.interpret (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m))
-          fun req st => PMF.pure (eagerDeltaROHandler P d uβ α wStar idStar deltas degVal req st))
-          (cont a)).run s₁).map fun (res, st') => (res, st', deltas)) := by
+    ((eagerWStarHandler P idStar sk wStar req st).bind fun (a, s') =>
+      (relTape q wStar degVal s').map fun t' => (a, t')) =
+    ((relTape q wStar degVal st).bind fun (stΔ, deltas) =>
+      let res := eagerDeltaROHandler P d uβ α wStar idStar deltas degVal req stΔ
+      PMF.pure (res.1, (res.2, deltas))) := by
   have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
   let q := P.G₀.order d
   let sk : SecretKey P := ⟨d, (uβ : ZMod q).val, (α - wStar).val⟩
-  simp only [PMF.pure_bind]
-  have hlt_deg : c.length < degVal := by omega
+  let cΔ := st.cache.map fun e => (e.1, ((e.2 : ZMod q) - wStar).val)
   have hsub_add (w : ℕ) (hw : w < q) : (wStar.val + ((w : ZMod q) - wStar).val) % q = w := by
     have h1 : ((wStar.val + ((w : ZMod q) - wStar).val : ℕ) : ZMod q) = (w : ZMod q) := by
       simp only [Nat.cast_add, ZMod.natCast_zmod_val, add_sub_cancel]
     rw [← ZMod.val_natCast (n := q), h1, ZMod.val_natCast_of_lt hw]
-  let ih' := fun (r : List Bool) (c' : List (List Bool × ℕ)) (flag' : Bool) (pre' : List ℕ)
-      (hp' : pre'.length = c'.length) (hc' : ∀ e ∈ c', e.2 < P.G₀.order d)
-      (hl' : c'.length + n ≤ degVal) => by
-    simpa only [ProbOracleComp.runWith_eq_run_interpret] using ih r c' flag' pre' hp' hc' hl'
-  cases h1 : req.1 <;> cases h2 : (req.2 == idStar)
-  · simp only [eagerWStarHandler, h1, h2, Bool.false_eq_true, ↓reduceIte, idealLookupOrSample]
-    cases hfd : c.find? (fun e => req.2 == e.1) with
+  unfold eagerWStarHandler eagerDeltaROHandler
+  by_cases hEq : (req.2 == idStar) = true
+  · cases req.1 <;> simp [hEq, relTape, PMF.map, pmf_norm]
+  · simp only [hEq, Bool.false_eq_true, ↓reduceIte]
+    have hlk : cΔ.lookup req.2 =
+        (st.cache.lookup req.2).map fun w : ℕ => ((w : ZMod q) - wStar).val :=
+      List.lookup_map_snd st.cache (fun w : ℕ => ((w : ZMod q) - wStar).val) req.2
+    cases hfd : st.cache.find? (fun e => req.2 == e.1) with
     | some p =>
-      rw [PMF.bind_map, PMF.pure_bind]
-      exact runWith_eagerWStar_eq_eagerDeltas_hit P d uβ α wStar idStar degVal req cont c flag flag
-        n pre hpre hc (by omega) (encNat p.2) (fun deltas => by
-          dsimp only [q] at hsub_add
-          simp only [eagerDeltaROHandler, h1, h2, Bool.false_eq_true, ↓reduceIte, find?_map_val,
-            hfd, Option.map_some, hsub_add p.2 (hc p (List.mem_of_find?_eq_some hfd))]) ih'
-    | none =>
-      dsimp
-      rw [PMF.bind_map, PMF.bind_map]
-      dsimp only [Function.comp_def]
-      refine (runWith_eagerWStar_eq_eagerDeltas_miss P d uβ α wStar idStar degVal req cont c
-        flag n pre hpre hc hlen hfd h2 encNat hcont ih').trans ?_
+      have hlu : st.cache.lookup req.2 = some p.2 := by
+        simp only [List.lookup_eq_map_find?, hfd, Option.map_some]
+      have hfdΔ : (cΔ.find? (fun e => req.2 == e.1)).map Prod.snd =
+          some ((p.2 : ZMod q) - wStar).val := by
+        simp only [← List.lookup_eq_map_find?, hlk, hlu, Option.map_some]
+      obtain ⟨p', hp', hp'2⟩ := Option.map_eq_some_iff.mp hfdΔ
+      simp only [Cslib.memoize_of_some _ _ _ _ hlu, relTape, pmf_norm]
       refine PMF.bind_congr_on_support _ _ _ fun rest _ => ?_
-      simp [eagerDeltaROHandler, h1, h2, hfd, hlt_deg]
-  · simp only [eagerWStarHandler, h1, h2, Bool.false_eq_true, ↓reduceIte, PMF.pure_bind]
-    exact runWith_eagerWStar_eq_eagerDeltas_hit P d uβ α wStar idStar degVal req cont c flag flag
-      n pre hpre hc (by omega) (encNat wStar.val) (fun deltas => by
-        simp [eagerDeltaROHandler, h1, h2]) ih'
-  · simp only [eagerWStarHandler, h1, h2, Bool.false_eq_true, ↓reduceIte, idealLookupOrSample]
-    cases hfd : c.find? (fun e => req.2 == e.1) with
-    | some p =>
-      rw [PMF.bind_map, PMF.pure_bind]
-      exact runWith_eagerWStar_eq_eagerDeltas_hit P d uβ α wStar idStar degVal req cont c flag flag
-        n pre hpre hc (by omega) (skExtract P sk p.2) (fun deltas => by
-          dsimp only [q, sk] at hsub_add ⊢
-          simp only [eagerDeltaROHandler, h1, h2, Bool.false_eq_true, ↓reduceIte, find?_map_val,
-            hfd, Option.map_some, hsub_add p.2 (hc p (List.mem_of_find?_eq_some hfd))]) ih'
+      simp only [cΔ] at hp'
+      rw [hp']
+      dsimp only
+      rw [hp'2, hsub_add p.2 (hc p (List.mem_of_find?_eq_some hfd))]
+      rfl
     | none =>
-      dsimp
-      rw [PMF.bind_map, PMF.bind_map]
-      dsimp only [Function.comp_def]
-      refine (runWith_eagerWStar_eq_eagerDeltas_miss P d uβ α wStar idStar degVal req cont c
-        flag n pre hpre hc hlen hfd h2 (skExtract P sk) hcont ih').trans ?_
+      have hlu : st.cache.lookup req.2 = none := by
+        rw [List.lookup_eq_map_find?, hfd]
+        rfl
+      have hfdΔ : cΔ.find? (fun e => req.2 == e.1) = none :=
+        Option.map_eq_none_iff.mp (by
+          rw [← List.lookup_eq_map_find?, hlk, hlu]
+          rfl)
+      have hsub : degVal - st.cache.length = (degVal - (st.cache.length + 1)) + 1 := by omega
+      have hsucc : (PMF.iid (unifVal q) ((degVal - (st.cache.length + 1)) + 1)).map List.ofFn =
+          (unifVal q).bind fun x =>
+            ((PMF.iid (unifVal q) (degVal - (st.cache.length + 1))).map List.ofFn).map
+              (x :: ·) := by simp [PMF.iid, pmf_norm, List.ofFn_succ]
+      rw [Cslib.memoize_of_none _ _ _ hlu]
+      simp only [relTape]
+      conv_rhs => rw [hsub, hsucc]
+      simp only [unifVal, pmf_norm]
+      relabel_uniform ← (Equiv.addLeft wStar) with Δ
       refine PMF.bind_congr_on_support _ _ _ fun rest _ => ?_
-      simp [eagerDeltaROHandler, h1, h2, hfd, hlt_deg, sk]
-  · simp only [eagerWStarHandler, h1, h2, ↓reduceIte, PMF.pure_bind]
-    exact runWith_eagerWStar_eq_eagerDeltas_hit P d uβ α wStar idStar degVal req cont c flag true
-      n pre hpre hc (by omega) [] (fun deltas => by simp [eagerDeltaROHandler, h1, h2]) ih'
+      have hΔ : ((((wStar + Δ).val : ℕ) : ZMod q) - wStar).val = Δ.val := by simp
+      have hget : (cΔ.reverse.map Prod.snd ++ Δ.val :: List.ofFn rest).getD cΔ.length 0 % q =
+          Δ.val := by
+        rw [← show (cΔ.reverse.map Prod.snd).length = cΔ.length by simp,
+          List.getD_append_cons_length, Nat.mod_eq_of_lt (ZMod.val_lt Δ)]
+      have hadd : (wStar.val + Δ.val) % q = (wStar + Δ).val := by rw [← ZMod.val_add]
+      have hltΔ : cΔ.length < degVal := by simpa [cΔ] using hlen
+      dsimp only [q] at hget hadd
+      simp only [cΔ] at hfdΔ hltΔ hget ⊢
+      rw [hfdΔ]
+      simp only [Equiv.coe_addLeft, hltΔ, ↓reduceIte, hget, hadd, hΔ, List.map_cons,
+        List.reverse_cons, List.map_append, List.map_nil, List.singleton_append, List.append_assoc,
+        Function.comp_def]
 
-private theorem runWith_eagerWStar_eq_eagerDeltas (P : PairingGroupFamily) (d : P.G₀.Desc)
+private theorem eagerWStarHandler_step_inv (P : PairingGroupFamily) (idStar : List Bool)
+    (sk : SecretKey P) (wStar : ZMod (P.G₀.order sk.desc)) (req : Bool × List Bool)
+    (st : RealROMState) (hc : ∀ e ∈ st.cache, e.2 < P.G₀.order sk.desc)
+    {a : List Bool} {s' : RealROMState}
+    (hs : (a, s') ∈ (eagerWStarHandler P idStar sk wStar req st).support) :
+    s'.cache.length ≤ st.cache.length + 1 ∧ ∀ e ∈ s'.cache, e.2 < P.G₀.order sk.desc := by
+  have : NeZero (P.G₀.order sk.desc) := ⟨(P.G₀.prime_order sk.desc).ne_zero⟩
+  unfold eagerWStarHandler at hs
+  by_cases hEq : (req.2 == idStar) = true
+  · simp only [hEq, ↓reduceIte] at hs
+    supp_cases hs <;> exact ⟨Nat.le_succ _, hc⟩
+  · simp only [hEq, Bool.false_eq_true, ↓reduceIte] at hs
+    supp_cases hs with ⟨⟨w, c'⟩, hmem, -, rfl⟩
+    refine ⟨RandomOracle.length_le_of_mem_support_memoize _ _ _ hmem,
+      (RandomOracle.memoize_invariant (fun _ => unifVal (P.G₀.order sk.desc))
+        (fun _ v => v < P.G₀.order sk.desc) req.2 st.cache (fun e he => hc e he)
+        (fun v hv => by supp_cases hv with ⟨z, -, rfl⟩; exact ZMod.val_lt z)
+        (w, c') hmem).2⟩
+
+private theorem runWith_relTape (P : PairingGroupFamily) (d : P.G₀.Desc)
     (uβ : (ZMod (P.G₀.order d))ˣ) (α wStar : ZMod (P.G₀.order d)) (idStar : List Bool)
     (degVal : ℕ) {β : Type} (prog : FunctionOracleComp Bool β) (rem : ℕ)
-    (hrem : prog.IsQueryBounded rem) (c : List (List Bool × ℕ)) (flag : Bool) (pre : List ℕ)
-    (hpre : pre.length = c.length) (hc : ∀ e ∈ c, e.2 < P.G₀.order d)
-    (hlen : c.length + rem ≤ degVal) :
+    (hrem : prog.IsQueryBounded rem) (st : RealROMState)
+    (hlen : st.cache.length + rem ≤ degVal) (hc : ∀ e ∈ st.cache, e.2 < P.G₀.order d) :
     have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
     let q := P.G₀.order d
-    let unif := (PMF.uniformOfFintype (ZMod q)).map ZMod.val
     let sk : SecretKey P := ⟨d, (uβ : ZMod q).val, (α - wStar).val⟩
-    ((ProbOracleComp.runWith (eagerWStarHandler P idStar sk wStar) prog (c, flag)).bind
-      fun (res, s') =>
-        let c' := s'.1.map fun e => (e.1, ((e.2 : ZMod q) - wStar).val)
-        ((PMF.iid unif (degVal - s'.1.length)).map List.ofFn).map fun rest =>
-          (res, (c', s'.2), pre ++ newDeltas q wStar c s'.1 ++ rest)) =
-    ((PMF.iid unif (degVal - c.length)).map List.ofFn).bind fun rest =>
-      let deltas := pre ++ rest
-      let c₀ := c.map fun e => (e.1, ((e.2 : ZMod q) - wStar).val)
-      (ProbOracleComp.runWith (fun req st => PMF.pure (eagerDeltaROHandler P d uβ α wStar idStar
-        deltas degVal req st)) prog (c₀, flag)).map fun (res, st') => (res, st', deltas) := by
+    ((ProbOracleComp.runWith (eagerWStarHandler P idStar sk wStar) prog st).bind fun (res, s') =>
+      (relTape q wStar degVal s').map fun t' => (res, t')) =
+    ((relTape q wStar degVal st).bind fun (stΔ, deltas) =>
+      (ProbOracleComp.runWith (fun req s => PMF.pure (eagerDeltaROHandler P d uβ α wStar idStar
+        deltas degVal req s)) prog stΔ).map fun (res, st') => (res, (st', deltas))) := by
   have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
   let q := P.G₀.order d
-  let unif := (PMF.uniformOfFintype (ZMod q)).map ZMod.val
+  let sk : SecretKey P := ⟨d, (uβ : ZMod q).val, (α - wStar).val⟩
   simp only [ProbOracleComp.runWith_eq_run_interpret]
-  induction hrem generalizing c flag pre with
-  | pure a n => simp [newDeltas_self, PMF.pure_bind, ← PMF.bind_pure_comp]
-  | liftBind qReq cont n hcont ih =>
+  induction hrem generalizing st with
+  | pure a _ => simp [PMF.map, pmf_norm]
+  | liftBind qReq cont n _ ih =>
     rw [OracleComp.run_interpret_bind, OracleComp.run_interpret_query]
     cases qReq with
     | inl m =>
       simp only [Sum.elim_inl, Nat.add_zero] at hlen
-      dsimp only [OracleComp.sumHandler, StateT.lift]
-      simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_map,
-        Function.comp_def, PMF.bind_bind, PMF.pure_bind]
+      simp only [OracleComp.sumHandler, StateT.lift, pmf_norm]
       conv_rhs =>
-        arg 2; ext rest
+        arg 2; ext t
         rw [OracleComp.run_interpret_bind, OracleComp.run_interpret_query]
-        dsimp only [OracleComp.sumHandler, StateT.lift]
-        simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind, PMF.bind_map,
-          Function.comp_def, PMF.bind_bind, PMF.pure_bind]
-      conv_rhs => rw [PMF.bind_comm _ (ProbComp.unifOracle m)]
-      refine PMF.bind_congr_on_support _ _ _ fun x _ => ?_
-      have hcomm := ih x c flag pre hpre hc hlen
-      simpa only [← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind, Function.comp_def] using
-        hcomm
+        simp only [OracleComp.sumHandler, StateT.lift, pmf_norm]
+      pmf_swap with x
+      exact ih x st hlen hc
     | inr req =>
       simp only [Sum.elim_inr] at hlen
       conv_rhs =>
-        arg 2; ext rest
+        arg 2; ext t
         rw [OracleComp.run_interpret_bind, OracleComp.run_interpret_query]
-        simp only [OracleComp.sumHandler, PMF.monad_bind_eq_bind, PMF.map_bind]
-      simp only [OracleComp.sumHandler, PMF.monad_bind_eq_bind, PMF.bind_bind]
-      exact runWith_eagerWStar_eq_eagerDeltas_inr P d uβ α wStar idStar degVal req cont c flag _
-        pre hpre hc hlen hcont (fun a c₁ flag₁ pre₁ hp₁ hc₁ hlen₁ => by
-          simpa only [ProbOracleComp.runWith_eq_run_interpret] using
-            ih a c₁ flag₁ pre₁ hp₁ hc₁ hlen₁)
+        simp only [OracleComp.sumHandler, pmf_norm]
+      simp only [OracleComp.sumHandler, pmf_norm]
+      trans ((eagerWStarHandler P idStar sk wStar req st).bind fun (a, s₁) =>
+          (relTape q wStar degVal s₁).bind fun (stΔ₁, deltas) =>
+            ((OracleComp.interpret (OracleComp.sumHandler
+              (fun m => StateT.lift (ProbComp.unifOracle m))
+              fun req s => PMF.pure (eagerDeltaROHandler P d uβ α wStar idStar deltas degVal req s))
+              (cont a)).run stΔ₁).map fun (res, st') => (res, (st', deltas)))
+      · refine PMF.bind_congr_on_support _ _ _ fun ⟨a, s₁⟩ hs₁ => ?_
+        obtain ⟨hl1, hc1⟩ := eagerWStarHandler_step_inv P idStar sk wStar req st hc hs₁
+        exact ih a s₁ (by omega) hc1
+      · have hst := relTape_step P d uβ α wStar idStar degVal req st (by omega) hc
+        have hcongr := congrArg (fun μ => μ.bind fun (a, (stΔ₁, deltas)) =>
+            ((OracleComp.interpret (OracleComp.sumHandler
+              (fun m => StateT.lift (ProbComp.unifOracle m))
+              fun req s => PMF.pure (eagerDeltaROHandler P d uβ α wStar idStar deltas degVal req s))
+              (cont a)).run stΔ₁).map fun (res, st') => (res, (st', deltas))) hst
+        simpa only [pmf_norm] using hcongr
 
-private theorem eagerWStarHandler_length_le (P : PairingGroupFamily) (idStar : List Bool)
+private theorem eagerWStarHandler_length_lt (P : PairingGroupFamily) (idStar : List Bool)
     (sk : SecretKey P) (wStar : ZMod (P.G₀.order sk.desc)) {β : Type}
     {prog : FunctionOracleComp Bool β} {rem : ℕ} (hrem : prog.IsQueryBounded rem)
-    (c : List (List Bool × ℕ)) (flag : Bool) (hc : ∀ e ∈ c, e.2 < P.G₀.order sk.desc)
+    (st : RealROMState) (hc : ∀ e ∈ st.cache, e.2 < P.G₀.order sk.desc)
     {res : β} {s' : RealROMState}
     (hs : (res, s') ∈ (ProbOracleComp.runWith (eagerWStarHandler P idStar sk wStar)
-      prog (c, flag)).support) :
-    s'.1.length ≤ c.length + rem ∧ ∀ e ∈ s'.1, e.2 < P.G₀.order sk.desc := by
-  have : NeZero (P.G₀.order sk.desc) := ⟨(P.G₀.prime_order sk.desc).ne_zero⟩
+      prog st).support) :
+    s'.cache.length ≤ st.cache.length + rem ∧ ∀ e ∈ s'.cache, e.2 < P.G₀.order sk.desc := by
   rw [ProbOracleComp.runWith_eq_run_interpret] at hs
-  induction hrem generalizing c flag res s' with
-  | pure a n =>
+  induction hrem generalizing st res s' with
+  | pure a _ =>
     rw [OracleComp.interpret_pure, StateT.run_pure] at hs
-    simp only [Pure.pure, PMF.mem_support_pure_iff] at hs
-    cases hs; exact ⟨Nat.le_add_right _ _, hc⟩
+    supp_cases hs; exact ⟨Nat.le_add_right _ _, hc⟩
   | liftBind qReq cont n _ ih =>
     rw [OracleComp.run_interpret_bind, OracleComp.run_interpret_query] at hs
-    simp only [Bind.bind] at hs
-    rw [PMF.mem_support_bind_iff] at hs
-    rcases hs with ⟨⟨a, s₁⟩, ha, hrest⟩
+    supp_cases hs with ⟨⟨a, s₁⟩, ha, hrest⟩
     cases qReq with
     | inl m =>
-      dsimp only [OracleComp.sumHandler, StateT.lift] at ha
-      simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure] at ha
-      change (a, s₁) ∈ ((ProbComp.unifOracle m).map (·, (c, flag))).support at ha
-      rw [PMF.mem_support_map_iff] at ha
-      rcases ha with ⟨_, _, hpair⟩; cases hpair
-      have hind := ih a c flag hc hrest
-      simp only [Sum.elim_inl, Nat.add_zero]
-      exact hind
+      simp only [OracleComp.sumHandler, StateT.lift] at ha
+      supp_cases ha
+      simpa using ih a s₁ hc hrest
     | inr req =>
-      simp only [Sum.elim_inr]
       simp only [OracleComp.sumHandler] at ha
-      have hstep : s₁.1.length ≤ c.length + 1 ∧ ∀ e ∈ s₁.1, e.2 < P.G₀.order sk.desc := by
-        rcases eagerWStarHandler_step_cache P idStar sk wStar req c flag ha with
-          hs₁ | ⟨w, hw, hs₁⟩ <;> rw [hs₁]
-        · exact ⟨Nat.le_add_right _ _, hc⟩
-        · exact ⟨by simp, fun e he => (List.mem_cons.mp he).elim (· ▸ hw) (hc e)⟩
-      have hind := ih a s₁.1 s₁.2 hstep.2 hrest
-      exact ⟨hind.1.trans (by omega), hind.2⟩
+      obtain ⟨hl1, hc1⟩ := eagerWStarHandler_step_inv P idStar sk wStar req st hc ha
+      obtain ⟨hl2, hc2⟩ := ih a s₁ hc1 hrest
+      exact ⟨by simp only [Sum.elim_inr]; omega, hc2⟩
+
+private noncomputable def skEagerDeltaBody (P : PairingGroupFamily)
+    (A : SelectiveIBEAdversaryOf ℕ Bool) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
+    (idStar st₀ : List Bool) (degVal : ℕ) (uβ : (ZMod (P.G₀.order d))ˣ)
+    (α wStar r' : ZMod (P.G₀.order d)) (deltas : List ℕ) : Game :=
+  let pk := (skKeyGenPair P d (uβ : ZMod (P.G₀.order d)).val (α - wStar).val).1
+  (ProbOracleComp.runWith (fun req st => PMF.pure
+    (eagerDeltaROHandler P d uβ α wStar idStar deltas degVal req st))
+    (A.choose n st₀ (encPublicKey P pk)) ⟨[], false⟩).bind fun (chOut, s₁) =>
+    let mWord := P.GT.smul (d, if bit then chOut.1.2 else chOut.1.1,
+      P.GT.toFamily.encode d (P.GT.generator d))
+    let ct := skEncryptWord P pk wStar.val r'.val mWord
+    (ProbOracleComp.runWith (fun req st => PMF.pure
+      (eagerDeltaROHandler P d uβ α wStar idStar deltas degVal req st))
+      (A.guess n chOut.2 (encCiphertextWord ct)) s₁).bind fun (b', s₃) =>
+      PMF.pure (b' && !s₃.queriedTarget)
 
 private noncomputable def skEagerDeltasInner (P : PairingGroupFamily)
-    (A : SelectiveIBEAdversaryOf ℕ Bool)
-    (bit : Bool) (n : ℕ) (d : P.G₀.Desc) (idStar st₀ : List Bool) (degVal : ℕ) : Game :=
+    (A : SelectiveIBEAdversaryOf ℕ Bool) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
+    (idStar st₀ : List Bool) (degVal : ℕ) : Game :=
   have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
   do
   let q := P.G₀.order d
   let uβ ← PMF.uniformOfFintype (ZMod q)ˣ
-  let α ← PMF.uniformOfFintype (ZMod q)
   let wStar ← PMF.uniformOfFintype (ZMod q)
-  let deltas ← (PMF.iid ((PMF.uniformOfFintype (ZMod q)).map ZMod.val) degVal).map List.ofFn
-  let (pk, _) := skKeyGenPair P d (uβ : ZMod q).val (α - wStar).val
-  let (chOut, s₁) ← ProbOracleComp.runWith
-    (fun req st => PMF.pure (eagerDeltaROHandler P d uβ α wStar idStar deltas degVal req st))
-    (A.choose n st₀ (encPublicKey P pk)) ([], false)
-  let ((m₀, m₁), st₁) := chOut
-  let mNat := if bit then m₁ else m₀
-  let mWord := P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d))
+  let α ← PMF.uniformOfFintype (ZMod q)
+  let deltas ← (PMF.iid (unifVal q) degVal).map List.ofFn
   let r' ← PMF.uniformOfFintype (ZMod q)
-  let ct := skEncryptWord P pk wStar.val r'.val mWord
-  let (b', s₃) ← ProbOracleComp.runWith
-    (fun req st => PMF.pure (eagerDeltaROHandler P d uβ α wStar idStar deltas degVal req st))
-    (A.guess n st₁ (encCiphertextWord ct)) s₁
-  return (b' && !s₃.2)
-
-private theorem skEagerWStarInner_guess_eq_eagerDeltas (P : PairingGroupFamily)
-    (A : SelectiveIBEAdversaryOf ℕ Bool) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
-    (idStar st₀ : List Bool)
-    (deg₁ deg₂ degVal : ℕ) (hdeg : deg₁ + deg₂ ≤ degVal)
-    (uβ : (ZMod (P.G₀.order d))ˣ) (α wStar : ZMod (P.G₀.order d))
-    (hq₁ : let pk := (skKeyGenPair P d (uβ : ZMod (P.G₀.order d)).val (α - wStar).val).1
-      (A.choose n st₀ (encPublicKey P pk)).IsQueryBounded deg₁)
-    (hq₂ : ∀ st₁ ct, (∃ u : P.G₁.Carrier d, ct.uWord = P.G₁.encode d u) →
-      (∃ v : P.GT.Carrier d, ct.vWord = P.GT.encode d v) →
-      (∃ chOut s₁, (chOut, s₁) ∈ (ProbOracleComp.runWith
-        (eagerWStarHandler P idStar ⟨d, (uβ : ZMod (P.G₀.order d)).val, (α - wStar).val⟩ wStar)
-        (A.choose n st₀ (encPublicKey P
-          (skKeyGenPair P d (uβ : ZMod (P.G₀.order d)).val (α - wStar).val).1))
-        ([], false)).support ∧ st₁ = chOut.2) →
-      (A.guess n st₁ (encCiphertextWord ct)).IsQueryBounded deg₂)
-    (chOut : (ℕ × ℕ) × List Bool) (s₁ : RealROMState) (pre : List ℕ)
-    (hpre : pre.length = s₁.1.length)
-    (hs₁ : (chOut, s₁) ∈ (ProbOracleComp.runWith
-      (eagerWStarHandler P idStar ⟨d, (uβ : ZMod (P.G₀.order d)).val, (α - wStar).val⟩ wStar)
-      (A.choose n st₀ (encPublicKey P
-        (skKeyGenPair P d (uβ : ZMod (P.G₀.order d)).val (α - wStar).val).1))
-      ([], false)).support) :
-    have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-    let q := P.G₀.order d
-    let unif := (PMF.uniformOfFintype (ZMod q)).map ZMod.val
-    let pk := (skKeyGenPair P d (uβ : ZMod q).val (α - wStar).val).1
-    let sk : SecretKey P := ⟨d, (uβ : ZMod q).val, (α - wStar).val⟩
-    let c' := s₁.1.map fun e => (e.1, ((e.2 : ZMod q) - wStar).val)
-    let mNat := if bit then chOut.1.2 else chOut.1.1
-    let mWord := P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d))
-    (PMF.uniformOfFintype (ZMod q)).bind (fun r' =>
-      let ct := skEncryptWord P pk wStar.val r'.val mWord
-      (ProbOracleComp.runWith (eagerWStarHandler P idStar sk wStar)
-        (A.guess n chOut.2 (encCiphertextWord ct)) s₁).bind fun (b', s₃) =>
-        PMF.pure (b' && !s₃.2)) =
-    ((PMF.iid unif (degVal - s₁.1.length)).map List.ofFn).bind fun rest =>
-      let deltas := pre ++ rest
-      (PMF.uniformOfFintype (ZMod q)).bind fun r' =>
-        let ct := skEncryptWord P pk wStar.val r'.val mWord
-        (ProbOracleComp.runWith (fun req st => PMF.pure (eagerDeltaROHandler P d uβ α wStar
-          idStar deltas degVal req st))
-          (A.guess n chOut.2 (encCiphertextWord ct)) (c', s₁.2)).bind fun (b', s₃) =>
-          PMF.pure (b' && !s₃.2) := by
-  have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-  let q := P.G₀.order d
-  let unif := (PMF.uniformOfFintype (ZMod q)).map ZMod.val
-  let pk := (skKeyGenPair P d (uβ : ZMod q).val (α - wStar).val).1
-  let sk : SecretKey P := ⟨d, (uβ : ZMod q).val, (α - wStar).val⟩
-  have hinv := eagerWStarHandler_length_le P idStar sk wStar hq₁ [] false
-    (fun _ hx => by simp at hx) hs₁
-  simp only [List.length_nil, Nat.zero_add] at hinv
-  dsimp only [q, unif, pk, sk]
-  rw [PMF.bind_comm ((PMF.iid ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).map ZMod.val)
-    (degVal - s₁.1.length)).map List.ofFn)]
-  refine PMF.bind_congr_on_support _ _ _ fun r' _ => ?_
-  let mNat := if bit then chOut.1.2 else chOut.1.1
-  let mWord := P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d))
-  let ct := skEncryptWord P pk wStar.val r'.val mWord
-  have hct : (∃ u : P.G₁.Carrier d, ct.uWord = P.G₁.encode d u) ∧
-      ∃ v : P.GT.Carrier d, ct.vWord = P.GT.encode d v := by
-    refine ⟨⟨r' • ((α - wStar) • P.G₁.generator d + wStar • P.G₁.generator d),
-        by simp [ct, skEncryptWord, pk, skKeyGenPair, P.G₁.smul_encode, P.G₁.add_encode]⟩,
-      ⟨(mNat : ZMod q) • P.GT.generator d +
-          (r' * (uβ : ZMod q)) • P.GT.generator d,
-        by simp [ct, skEncryptWord, pk, skKeyGenPair, mWord, P.G₀.smul_encode, P.GT.smul_encode,
-          P.GT.add_encode, P.pairEncoded_encode, map_smul, P.pair_generator, smul_smul]⟩⟩
-  have hqGuess := hq₂ chOut.2 ct hct.1 hct.2 ⟨chOut, s₁, hs₁, rfl⟩
-  have h2 := runWith_eagerWStar_eq_eagerDeltas P d uβ α wStar idStar degVal
-    (A.guess n chOut.2 (encCiphertextWord ct)) deg₂ hqGuess s₁.1 s₁.2 pre hpre hinv.2
-    (by omega)
-  have hpost := congrArg (PMF.map fun (res : Bool × RealROMState × List ℕ) => res.1)
-    (congrArg (PMF.map fun (b', st, dl) => (b' && !st.2, st, dl)) h2)
-  dsimp only [q, unif, pk, sk, mNat, mWord, ct] at hpost ⊢
-  simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, PMF.bind_const] at hpost
-  simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-  exact hpost
+  skEagerDeltaBody P A bit n d idStar st₀ degVal uβ α wStar r' deltas
 
 private theorem skEagerWStarInner_eq_eagerDeltas (P : PairingGroupFamily)
     (A : SelectiveIBEAdversaryOf ℕ Bool) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
-    (idStar st₀ : List Bool)
-    (deg₁ deg₂ degVal : ℕ) (hdeg : deg₁ + deg₂ ≤ degVal)
-    (hq₁ : ∀ uβ : (ZMod (P.G₀.order d))ˣ, ∀ s : ZMod (P.G₀.order d),
-      let pk := (skKeyGenPair P d (uβ : ZMod (P.G₀.order d)).val s.val).1
-      (A.choose n st₀ (encPublicKey P pk)).IsQueryBounded deg₁)
-    (hq₂ : ∀ uβ : (ZMod (P.G₀.order d))ˣ, ∀ s wStar : ZMod (P.G₀.order d),
-      ∀ st₁ ct, (∃ u : P.G₁.Carrier d, ct.uWord = P.G₁.encode d u) →
-        (∃ v : P.GT.Carrier d, ct.vWord = P.GT.encode d v) →
-        (∃ chOut s₁, (chOut, s₁) ∈ (ProbOracleComp.runWith
-          (eagerWStarHandler P idStar ⟨d, (uβ : ZMod (P.G₀.order d)).val, s.val⟩ wStar)
-          (A.choose n st₀ (encPublicKey P
-            (skKeyGenPair P d (uβ : ZMod (P.G₀.order d)).val s.val).1)) ([], false)).support ∧
-          st₁ = chOut.2) →
-        (A.guess n st₁ (encCiphertextWord ct)).IsQueryBounded deg₂) :
+    (idStar st₀ : List Bool) (deg₁ deg₂ degVal : ℕ) (hdeg : deg₁ + deg₂ ≤ degVal)
+    (hq : QueryBoundedAt P A n d st₀ deg₁ deg₂) :
     skEagerWStarInner P A bit n d idStar st₀ =
       skEagerDeltasInner P A bit n d idStar st₀ degVal := by
   have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
   let q := P.G₀.order d
-  let unif := (PMF.uniformOfFintype (ZMod q)).map ZMod.val
-  unfold skEagerWStarInner skEagerDeltasInner
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  refine PMF.bind_congr_on_support _ _ _ fun uβ _ => ?_
-  rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod q))]
-  have hshift : ∀ wStar : ZMod q,
-      (PMF.uniformOfFintype (ZMod q)).map (· - wStar) = PMF.uniformOfFintype (ZMod q) :=
-    fun wStar => PMF.uniformOfFintype_map_equiv (Equiv.subRight wStar)
-  conv_lhs =>
-    arg 2; ext wStar
-    arg 1; rw [← hshift wStar]
-  conv_lhs =>
-    arg 2; ext wStar
-    rw [PMF.bind_map]
-    dsimp only [Function.comp_def]
-  rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod q))]
-  refine PMF.bind_congr_on_support _ _ _ fun α _ => ?_
-  refine PMF.bind_congr_on_support _ _ _ fun wStar _ => ?_
+  unfold skEagerWStarInner skEagerDeltasInner skEagerDeltaBody
+  simp only [pmf_norm]
+  peel_binds uβ
+  pmf_hoist (occ := 2) (PMF.uniformOfFintype (ZMod (P.G₀.order d)))
+  peel_binds wStar
+  relabel_uniform ← (Equiv.subRight wStar) with α
   let pk := (skKeyGenPair P d (uβ : ZMod q).val (α - wStar).val).1
   let sk : SecretKey P := ⟨d, (uβ : ZMod q).val, (α - wStar).val⟩
-  have h1 := runWith_eagerWStar_eq_eagerDeltas P d uβ α wStar idStar degVal
-    (A.choose n st₀ (encPublicKey P pk)) deg₁ (hq₁ uβ (α - wStar)) [] false [] rfl
-    (fun _ hx => by simp at hx) (by simp; omega)
-  simp only [List.length_nil, Nat.sub_zero, List.nil_append, List.map_nil] at h1
-  trans
-      (((ProbOracleComp.runWith (eagerWStarHandler P idStar sk wStar)
-          (A.choose n st₀ (encPublicKey P pk)) ([], false)).bind fun (chOut, s₁) =>
-        let c' := s₁.1.map fun e => (e.1, ((e.2 : ZMod q) - wStar).val)
-        ((PMF.iid unif (degVal - s₁.1.length)).map List.ofFn).map fun rest =>
-          (chOut, (c', s₁.2), newDeltas q wStar [] s₁.1 ++ rest)).bind fun (chOut, st₁, deltas) =>
-        let mNat := if bit then chOut.1.2 else chOut.1.1
-        let mWord := P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d))
-        (PMF.uniformOfFintype (ZMod q)).bind fun r' =>
-          let ct := skEncryptWord P pk wStar.val r'.val mWord
-          (ProbOracleComp.runWith (fun req st => PMF.pure (eagerDeltaROHandler P d uβ α wStar
-            idStar deltas degVal req st))
-            (A.guess n chOut.2 (encCiphertextWord ct)) st₁).bind fun (b', s₃) =>
-            PMF.pure (b' && !s₃.2))
-  · simp only [PMF.bind_map, Function.comp_def, PMF.bind_bind]
+  change ((ProbOracleComp.runWith (eagerWStarHandler P idStar sk wStar)
+      (A.choose n st₀ (encPublicKey P pk)) ⟨[], false⟩).bind fun (chOut, s₁) =>
+      let mWord := P.GT.smul (d, if bit then chOut.1.2 else chOut.1.1,
+        P.GT.toFamily.encode d (P.GT.generator d))
+      (PMF.uniformOfFintype (ZMod q)).bind fun r' =>
+        (ProbOracleComp.runWith (eagerWStarHandler P idStar sk wStar)
+          (A.guess n chOut.2 (encCiphertextWord (skEncryptWord P pk wStar.val r'.val mWord)))
+          s₁).bind fun (b', s₃) => PMF.pure (b' && !s₃.queriedTarget)) = _
+  have ⟨hpd, hpg, hppk⟩ := skKeyGenPair_encoded P d uβ (α - wStar)
+  have ⟨hq₁, hq₂⟩ := hq pk hpd hpg hppk
+  have h1 := runWith_relTape P d uβ α wStar idStar degVal
+    (A.choose n st₀ (encPublicKey P pk)) deg₁ hq₁ ⟨[], false⟩
+    (by simpa using Nat.le_trans (Nat.le_add_right deg₁ deg₂) hdeg) (by simp)
+  have hrel0 : relTape q wStar degVal ⟨[], false⟩ =
+      ((PMF.iid (unifVal q) degVal).map List.ofFn).map fun deltas => (⟨[], false⟩, deltas) := by
+    simp [relTape]
+  dsimp only at h1
+  rw [hrel0, PMF.bind_map] at h1
+  trans (((ProbOracleComp.runWith (eagerWStarHandler P idStar sk wStar)
+      (A.choose n st₀ (encPublicKey P pk)) ⟨[], false⟩).bind fun (chOut, s₁) =>
+      (relTape q wStar degVal s₁).map fun t₁ => (chOut, t₁)).bind fun (chOut, stΔ₁, deltas) =>
+      let mWord := P.GT.smul (d, if bit then chOut.1.2 else chOut.1.1,
+        P.GT.toFamily.encode d (P.GT.generator d))
+      (PMF.uniformOfFintype (ZMod q)).bind fun r' =>
+        (ProbOracleComp.runWith (fun req st => PMF.pure (eagerDeltaROHandler P d uβ α wStar
+          idStar deltas degVal req st))
+          (A.guess n chOut.2 (encCiphertextWord (skEncryptWord P pk wStar.val r'.val mWord)))
+          stΔ₁).bind fun (b', s₃) => PMF.pure (b' && !s₃.queriedTarget))
+  · simp only [pmf_norm]
     refine PMF.bind_congr_on_support _ _ _ fun ⟨chOut, s₁⟩ hs₁ => ?_
-    simpa only [PMF.bind_map, Function.comp_def] using
-      skEagerWStarInner_guess_eq_eagerDeltas P A bit n d idStar st₀ deg₁ deg₂ degVal hdeg
-        uβ α wStar (hq₁ uβ (α - wStar)) (hq₂ uβ (α - wStar) wStar) chOut s₁
-        (newDeltas q wStar [] s₁.1) (newDeltas_nil_length wStar s₁.1) hs₁
-  · rw [h1, PMF.bind_bind]
-    refine PMF.bind_congr_on_support _ _ _ fun deltas _ => ?_
-    rw [PMF.bind_map]
-    rfl
+    obtain ⟨hl1, hc1⟩ := eagerWStarHandler_length_lt P idStar sk wStar hq₁ ⟨[], false⟩
+      (by simp) hs₁
+    pmf_swap with r'
+    let mNat := if bit then chOut.1.2 else chOut.1.1
+    let ct := skEncryptWord P pk wStar.val r'.val
+      (P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d)))
+    have ⟨hu, hv⟩ := skEncryptWord_encoded P d uβ (α - wStar) wStar r' mNat
+    have hqG := hq₂ ⟨[], false⟩ (eagerWStarHandler P idStar sk wStar) chOut s₁ hs₁ ct hu hv
+    have h2 := runWith_relTape P d uβ α wStar idStar degVal
+      (A.guess n chOut.2 (encCiphertextWord ct)) deg₂ hqG s₁
+      (Nat.add_le_add_right (by simpa using hl1) deg₂ |>.trans hdeg) hc1
+    have hpost := congrArg (PMF.map fun x : Bool × RealROMState × List ℕ =>
+      x.1 && !x.2.1.queriedTarget) h2
+    have hlhs (b' : Bool) (s₃ : RealROMState) :
+        (relTape (P.G₀.order d) wStar degVal s₃).map (fun t => b' && !t.1.queriedTarget) =
+          PMF.pure (b' && !s₃.queriedTarget) := by
+      simp [relTape, PMF.map, Function.comp_def, PMF.bind_const, pmf_norm]
+    simp only [pmf_norm, hlhs] at hpost
+    simp only [PMF.map, Function.comp_def, pmf_norm] at hpost
+    exact hpost
+  · rw [h1]
+    simp only [pmf_norm]
+    pmf_swap
 
-/-! ### Hop 3 (eager `deltas` vs `bdhiRealGame` via `Bad` event) -/
+/-! ### Hop 3 (eager `deltas` vs `bdhiIdealInner` via `Bad` event) -/
 
 private theorem eagerDelta_eq_simROHandler_step (P : PairingGroupFamily) (d : P.G₀.Desc)
     (degVal : ℕ) (uβ : (ZMod (P.G₀.order d))ˣ) (α wStar r cand : ZMod (P.G₀.order d))
     (idStar : List Bool) (deltas : List ℕ) (hlen : deltas.length = degVal)
     (hbad1 : ∀ m ∈ deltas, α + (m : ZMod (P.G₀.order d)) ≠ 0)
-    (req : Bool × List Bool) (st : RealROMState) (hstLen : st.1.length < degVal)
-    (hstMem : ∀ e ∈ st.1, ∃ m ∈ deltas, (m : ZMod (P.G₀.order d)) = (e.2 : ZMod (P.G₀.order d))) :
+    (req : Bool × List Bool) (st : RealROMState) (hstLen : st.cache.length < degVal)
+    (hstMem : ∀ e ∈ st.cache,
+      ∃ m ∈ deltas, (m : ZMod (P.G₀.order d)) = (e.2 : ZMod (P.G₀.order d))) :
+    have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
     let q := P.G₀.order d
-    let uProd : (ZMod q)ˣ := Units.mk0 (deltas.map fun (m : ℕ) => α + (m : ZMod q)).prod
-      (List.prod_ne_zero fun h0 => by
-        rw [List.mem_map] at h0; rcases h0 with ⟨m, hm, hm0⟩; exact hbad1 m hm hm0)
-    let inp : BDHIInput P := ⟨d, qsdhPowers P d degVal α,
-      P.G₁.encode d (α • P.G₁.generator d), P.G₁.encode d (r • P.G₁.generator d),
-      P.GT.encode d (cand • P.GT.generator d)⟩
     let f := polyProd q (uβ : ZMod q).val deltas
-    simROHandler P (P.G₀.elemLenBound d) inp idStar wStar.val deltas f degVal req st =
-      eagerDeltaROHandler P d (uβ * uProd) α wStar idStar deltas degVal req st := by
+    simROHandler P (P.G₀.elemLenBound d) (mkBdhiInput P d degVal α r cand)
+        idStar wStar.val deltas f degVal req st =
+      eagerDeltaROHandler P d (uβ * deltaUnitProd α deltas hbad1) α wStar idStar deltas degVal
+        req st := by
   have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  have hq : 0 < P.G₀.order d := (P.G₀.prime_order d).pos
   let q := P.G₀.order d
-  let uProd : (ZMod q)ˣ := Units.mk0 (deltas.map fun (m : ℕ) => α + (m : ZMod q)).prod
-    (List.prod_ne_zero fun h0 => by
-      rw [List.mem_map] at h0; rcases h0 with ⟨m, hm, hm0⟩; exact hbad1 m hm hm0)
   let f := polyProd q (uβ : ZMod q).val deltas
-  have hprod_eq : Polynomial.evalCoeffList α (f.map Nat.cast) =
-      ((uβ * uProd : (ZMod q)ˣ) : ZMod q) := by
-    rw [BonehBoyenSig.evalCoeffList_polyProd hq, Units.val_mul, ZMod.natCast_zmod_val]; rfl
+  have hprod_eq := evalCoeffList_polyProd_eq_mul_deltaUnitProd uβ α deltas hbad1
   have hExtEq (Δ : ℕ) (hΔ : ∃ m ∈ deltas, (m : ZMod q) = (Δ : ZMod q)) :
-      P.G₀.evalPowers (P.G₀.elemLenBound d) d (polyDivLinear q Δ f).1 (qsdhPowers P d degVal α) =
-        skExtract P ⟨d, ((uβ * uProd : (ZMod q)ˣ) : ZMod q).val, (α - wStar).val⟩
-          ((wStar.val + Δ) % q) := by
+      P.G₀.evalPowers (P.G₀.elemLenBound d) d (polyDivLinear q Δ f).1
+        (qdbdhiPowersWords P d degVal α) =
+      skExtract P ⟨d, ((uβ * deltaUnitProd α deltas hbad1 : (ZMod q)ˣ) : ZMod q).val,
+        (α - wStar).val⟩ ((wStar.val + Δ) % q) := by
     rcases hΔ with ⟨m, hm, hmEq⟩
     have hne : α + (Δ : ZMod q) ≠ 0 := by rw [← hmEq]; exact hbad1 m hm
-    have hne' : ((((α - wStar).val + ((wStar.val + Δ) % q) : ℕ) : ZMod q)) ≠ 0 := by
-      have hcast :
-          ((((α - wStar).val + ((wStar.val + Δ) % q) : ℕ) : ZMod q)) = α + (Δ : ZMod q) := by
-        simp only [Nat.cast_add, ZMod.natCast_mod, ZMod.natCast_zmod_val]; ring
-      rw [hcast]; exact hne
-    rw [evalPowers_polyDivLinear_eq P d degVal (uβ : ZMod q).val Δ α deltas hlen.le ⟨m, hm, hmEq⟩
-      hne, skExtract_eq_encode P _ _ hne']
-    have hcast' :
-        (((α - wStar).val : ZMod q) + (((wStar.val + Δ) % q : ℕ) : ZMod q)) =
-          α + (Δ : ZMod q) := by
+    rw [evalPowers_polyDivLinear_eq P d degVal (uβ : ZMod q).val Δ α deltas hlen.le
+      ⟨m, hm, hmEq⟩ hne, skExtract_eq_encode]
+    have hcast : ((α - wStar).val : ZMod q) + (((wStar.val + Δ) % q : ℕ) : ZMod q) =
+        α + (Δ : ZMod q) := by
       simp only [ZMod.natCast_mod, Nat.cast_add, ZMod.natCast_zmod_val]; ring
-    dsimp only [f] at hprod_eq
     simp only [toParams, Params.extractKey, smul_smul]
-    rw [hcast', hprod_eq, ZMod.natCast_zmod_val, mul_comm]
-  unfold simROHandler eagerDeltaROHandler
-  cases h1 : req.1 <;> cases h2 : (req.2 == idStar)
-  · simp [Nat.mod_eq_of_lt (ZMod.val_lt wStar)]
-  · simp [Nat.mod_eq_of_lt (ZMod.val_lt wStar)]
-  · simp only [↓reduceIte, Bool.false_eq_true]
-    cases hfd : st.1.find? (fun e => req.2 == e.1) with
-    | some p => exact congrArg (·, st) (hExtEq p.2 (hstMem p (List.mem_of_find?_eq_some hfd)))
+    rw [hcast]
+    simp only [hprod_eq, ZMod.natCast_zmod_val]
+  unfold simROHandler eagerDeltaROHandler mkBdhiInput
+  dsimp only
+  rw [Nat.mod_eq_of_lt (ZMod.val_lt wStar)]
+  by_cases hEq : (req.2 == idStar) = true
+  · simp only [hEq, ↓reduceIte]
+  · simp only [hEq, Bool.false_eq_true, ↓reduceIte]
+    cases hfd : st.cache.find? (fun e => req.2 == e.1) with
+    | some p =>
+      cases req.1
+      · rfl
+      · simp only [↓reduceIte]
+        exact congrArg (·, st) (hExtEq p.2 (hstMem p (List.mem_of_find?_eq_some hfd)))
     | none =>
-      have hlt_d : st.1.length < deltas.length := hlen ▸ hstLen
-      have hmem : ∃ m ∈ deltas, (m : ZMod q) = ((deltas.getD st.1.length 0 % q : ℕ) : ZMod q) :=
-        ⟨deltas[st.1.length], List.getElem_mem hlt_d, by
+      have hlt_d : st.cache.length < deltas.length := hlen ▸ hstLen
+      have hmem : ∃ m ∈ deltas, (m : ZMod q) = ((deltas.getD st.cache.length 0 % q : ℕ) : ZMod q) :=
+        ⟨deltas[st.cache.length], List.getElem_mem hlt_d, by
           rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt_d]
           simp [ZMod.natCast_mod]⟩
       simp only [hstLen, ↓reduceIte]
-      exact congrArg (·, ((req.2, deltas.getD st.1.length 0 % q) :: st.1, st.2))
-        (hExtEq (deltas.getD st.1.length 0 % q) hmem)
-  · simp
+      cases req.1
+      · rfl
+      · simp only [↓reduceIte]
+        exact congrArg
+          (·, RealROMState.mk ((req.2, deltas.getD st.cache.length 0 % q) :: st.cache)
+            st.queriedTarget)
+          (hExtEq (deltas.getD st.cache.length 0 % q) hmem)
 
 private theorem eagerDeltaROHandler_step_inv (P : PairingGroupFamily) (d : P.G₀.Desc)
     (u : (ZMod (P.G₀.order d))ˣ) (α wStar : ZMod (P.G₀.order d)) (idStar : List Bool)
     (deltas : List ℕ) (degVal : ℕ) (hlen : deltas.length = degVal) (req : Bool × List Bool)
-    (c : List (List Bool × ℕ)) (flag : Bool)
-    (hcMem : ∀ e ∈ c, ∃ m ∈ deltas, (m : ZMod (P.G₀.order d)) = (e.2 : ZMod (P.G₀.order d))) :
-    let out := eagerDeltaROHandler P d u α wStar idStar deltas degVal req (c, flag)
-    out.2.1.length ≤ c.length + 1 ∧
-      ∀ e ∈ out.2.1, ∃ m ∈ deltas, (m : ZMod (P.G₀.order d)) = (e.2 : ZMod (P.G₀.order d)) := by
-  intro out
-  cases h1 : req.1 <;> cases h2 : (req.2 == idStar) <;>
-    simp only [out, eagerDeltaROHandler, h1, h2, Bool.false_eq_true, ↓reduceIte]
-  · cases hfd : c.find? (fun e => req.2 == e.1)
-    · by_cases hlt' : c.length < degVal <;> simp only [hlt', ↓reduceIte]
-      · refine ⟨by simp, fun e he => ?_⟩
+    (st : RealROMState)
+    (hcMem : ∀ e ∈ st.cache,
+      ∃ m ∈ deltas, (m : ZMod (P.G₀.order d)) = (e.2 : ZMod (P.G₀.order d))) :
+    let out := eagerDeltaROHandler P d u α wStar idStar deltas degVal req st
+    out.2.cache.length ≤ st.cache.length + 1 ∧
+      ∀ e ∈ out.2.cache, ∃ m ∈ deltas, (m : ZMod (P.G₀.order d)) = (e.2 : ZMod (P.G₀.order d)) := by
+  unfold eagerDeltaROHandler
+  dsimp only
+  by_cases hEq : (req.2 == idStar) = true
+  · simp only [hEq, ↓reduceIte]
+    cases req.1 <;> exact ⟨Nat.le_succ _, hcMem⟩
+  · simp only [hEq, Bool.false_eq_true, ↓reduceIte]
+    cases st.cache.find? (fun e => req.2 == e.1) with
+    | some _ => exact ⟨Nat.le_succ _, hcMem⟩
+    | none =>
+      dsimp only
+      by_cases hlt : st.cache.length < degVal
+      · simp only [hlt, ↓reduceIte]
+        refine ⟨by simp, fun e he => ?_⟩
         rcases List.mem_cons.mp he with rfl | he
-        · exact ⟨deltas[c.length], List.getElem_mem (hlen ▸ hlt'), by
-            rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hlen ▸ hlt')]
+        · exact ⟨deltas[st.cache.length], List.getElem_mem (hlen ▸ hlt), by
+            rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hlen ▸ hlt)]
             simp [ZMod.natCast_mod]⟩
         · exact hcMem e he
-      · exact ⟨Nat.le_add_right _ _, hcMem⟩
-    · exact ⟨Nat.le_add_right _ _, hcMem⟩
-  · exact ⟨Nat.le_add_right _ _, hcMem⟩
-  · cases hfd : c.find? (fun e => req.2 == e.1)
-    · by_cases hlt' : c.length < degVal <;> simp only [hlt', ↓reduceIte]
-      · refine ⟨by simp, fun e he => ?_⟩
-        rcases List.mem_cons.mp he with rfl | he
-        · exact ⟨deltas[c.length], List.getElem_mem (hlen ▸ hlt'), by
-            rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hlen ▸ hlt')]
-            simp [ZMod.natCast_mod]⟩
-        · exact hcMem e he
-      · exact ⟨Nat.le_add_right _ _, hcMem⟩
-    · exact ⟨Nat.le_add_right _ _, hcMem⟩
-  · exact ⟨Nat.le_add_right _ _, hcMem⟩
+      · simp only [hlt, ↓reduceIte]
+        exact ⟨Nat.le_succ _, hcMem⟩
 
 private theorem simROHandler_eq_eagerDeltaROHandler_run (P : PairingGroupFamily) (d : P.G₀.Desc)
     (degVal : ℕ) (uβ : (ZMod (P.G₀.order d))ˣ) (α wStar r cand : ZMod (P.G₀.order d))
     (idStar : List Bool) (deltas : List ℕ) (hlen : deltas.length = degVal)
     (hbad1 : ∀ m ∈ deltas, α + (m : ZMod (P.G₀.order d)) ≠ 0)
     {β : Type} (prog : FunctionOracleComp Bool β) (rem : ℕ) (hrem : prog.IsQueryBounded rem)
-    (c : List (List Bool × ℕ)) (flag : Bool) (hc : c.length + rem ≤ degVal)
-    (hcMem : ∀ e ∈ c, ∃ m ∈ deltas, (m : ZMod (P.G₀.order d)) = (e.2 : ZMod (P.G₀.order d))) :
+    (st : RealROMState) (hc : st.cache.length + rem ≤ degVal)
+    (hcMem : ∀ e ∈ st.cache,
+      ∃ m ∈ deltas, (m : ZMod (P.G₀.order d)) = (e.2 : ZMod (P.G₀.order d))) :
+    have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
     let q := P.G₀.order d
-    have : Fact q.Prime := ⟨P.G₀.prime_order d⟩
-    let uProd : (ZMod q)ˣ := Units.mk0 (deltas.map fun (m : ℕ) => α + (m : ZMod q)).prod
-      (List.prod_ne_zero fun h0 => by
-        rw [List.mem_map] at h0; rcases h0 with ⟨m, hm, hm0⟩; exact hbad1 m hm hm0)
-    let inp : BDHIInput P := ⟨d, qsdhPowers P d degVal α,
-      P.G₁.encode d (α • P.G₁.generator d), P.G₁.encode d (r • P.G₁.generator d),
-      P.GT.encode d (cand • P.GT.generator d)⟩
     let f := polyProd q (uβ : ZMod q).val deltas
-    ProbOracleComp.runWith (fun req st => PMF.pure (simROHandler P (P.G₀.elemLenBound d) inp
-        idStar wStar.val deltas f degVal req st)) prog (c, flag) =
-      ProbOracleComp.runWith (fun req st => PMF.pure (eagerDeltaROHandler P d (uβ * uProd) α
-        wStar idStar deltas degVal req st)) prog (c, flag) := by
+    ProbOracleComp.runWith (fun req s => PMF.pure (simROHandler P (P.G₀.elemLenBound d)
+        (mkBdhiInput P d degVal α r cand) idStar wStar.val deltas f degVal req s)) prog st =
+      ProbOracleComp.runWith (fun req s => PMF.pure (eagerDeltaROHandler P d
+        (uβ * deltaUnitProd α deltas hbad1) α wStar idStar deltas degVal req s)) prog st := by
   have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   dsimp only
   rw [ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_eq_run_interpret]
-  induction hrem generalizing c flag with
-  | pure a n => rfl
+  induction hrem generalizing st with
+  | pure _ _ => rfl
   | liftBind qReq cont n _ ih =>
     rw [OracleComp.run_interpret_bind, OracleComp.run_interpret_query,
       OracleComp.run_interpret_bind, OracleComp.run_interpret_query]
     cases qReq with
     | inl m =>
       simp only [Sum.elim_inl, Nat.add_zero] at hc
-      dsimp only [OracleComp.sumHandler, StateT.lift]
-      simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
-      exact PMF.bind_congr_on_support _ _ _ fun x _ => ih x c flag hc hcMem
+      simp only [OracleComp.sumHandler, StateT.lift, pmf_norm]
+      exact PMF.bind_congr_on_support _ _ _ fun x _ => ih x st hc hcMem
     | inr req =>
       simp only [Sum.elim_inr] at hc
       simp only [OracleComp.sumHandler]
-      have hlt : c.length < degVal := by omega
-      have hstep := eagerDelta_eq_simROHandler_step P d degVal uβ α wStar r cand idStar deltas
-        hlen hbad1 req (c, flag) hlt hcMem
-      dsimp only at hstep
-      rw [hstep]
-      let uProd : (ZMod (P.G₀.order d))ˣ := Units.mk0
-        (deltas.map fun (m : ℕ) => α + (m : ZMod (P.G₀.order d))).prod
-        (List.prod_ne_zero fun h0 => by
-          rw [List.mem_map] at h0; rcases h0 with ⟨m, hm, hm0⟩; exact hbad1 m hm hm0)
-      let out := eagerDeltaROHandler P d (uβ * uProd) α wStar idStar deltas degVal req (c, flag)
-      obtain ⟨hlen2, hmem2⟩ := eagerDeltaROHandler_step_inv P d (uβ * uProd) α wStar idStar
-        deltas degVal hlen req c flag hcMem
-      simp only [PMF.monad_bind_eq_bind, PMF.pure_bind]
-      exact ih out.1 out.2.1 out.2.2 (by dsimp only [out]; omega) hmem2
+      rw [eagerDelta_eq_simROHandler_step P d degVal uβ α wStar r cand idStar deltas hlen hbad1
+        req st (by omega) hcMem]
+      obtain ⟨hlen2, hmem2⟩ := eagerDeltaROHandler_step_inv P d
+        (uβ * deltaUnitProd α deltas hbad1) α wStar idStar deltas degVal hlen req st hcMem
+      simp only [pmf_norm]
+      exact ih _ _ (by omega) hmem2
+
+private theorem eagerDeltaROHandler_length_mem_le (P : PairingGroupFamily) (d : P.G₀.Desc)
+    (uβ : (ZMod (P.G₀.order d))ˣ) (α wStar : ZMod (P.G₀.order d)) (idStar : List Bool)
+    (deltas : List ℕ) (degVal : ℕ) (hlen : deltas.length = degVal)
+    {β : Type} {prog : FunctionOracleComp Bool β} {rem : ℕ} (hrem : prog.IsQueryBounded rem)
+    (st : RealROMState)
+    (hcMem : ∀ e ∈ st.cache,
+      ∃ m ∈ deltas, (m : ZMod (P.G₀.order d)) = (e.2 : ZMod (P.G₀.order d)))
+    {res : β} {s' : RealROMState}
+    (hs : (res, s') ∈ (ProbOracleComp.runWith (fun req s => PMF.pure
+      (eagerDeltaROHandler P d uβ α wStar idStar deltas degVal req s)) prog st).support) :
+    s'.cache.length ≤ st.cache.length + rem ∧
+      ∀ e ∈ s'.cache, ∃ m ∈ deltas, (m : ZMod (P.G₀.order d)) = (e.2 : ZMod (P.G₀.order d)) := by
+  rw [ProbOracleComp.runWith_eq_run_interpret] at hs
+  induction hrem generalizing st res s' with
+  | pure _ _ =>
+    rw [OracleComp.interpret_pure, StateT.run_pure] at hs
+    supp_cases hs; exact ⟨Nat.le_add_right _ _, hcMem⟩
+  | liftBind qReq cont n _ ih =>
+    rw [OracleComp.run_interpret_bind, OracleComp.run_interpret_query] at hs
+    supp_cases hs with ⟨⟨a, s₁⟩, ha, hrest⟩
+    cases qReq with
+    | inl m =>
+      simp only [OracleComp.sumHandler, StateT.lift] at ha
+      supp_cases ha
+      simpa using ih a s₁ hcMem hrest
+    | inr req =>
+      simp only [OracleComp.sumHandler] at ha
+      rw [← Prod.eta (eagerDeltaROHandler P d uβ α wStar idStar deltas degVal req st)] at ha
+      supp_cases ha
+      obtain ⟨hl1, hm1⟩ := eagerDeltaROHandler_step_inv P d uβ α wStar idStar deltas degVal
+        hlen req st hcMem
+      obtain ⟨hl2, hm2⟩ := ih _ (eagerDeltaROHandler P d uβ α wStar idStar deltas degVal req st).2
+        hm1 hrest
+      exact ⟨by simp only [Sum.elim_inr]; omega, hm2⟩
+
+private noncomputable def bdhiSimBody (P : PairingGroupFamily)
+    (A : SelectiveIBEAdversaryOf ℕ Bool) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
+    (idStar st₀ : List Bool) (degVal : ℕ) (α r : ZMod (P.G₀.order d)) (β wStar : ℕ)
+    (deltas : List ℕ) : Game :=
+  let q := P.G₀.order d
+  let inp := mkBdhiInput P d degVal α r (r * α⁻¹)
+  let cap := P.G₀.elemLenBound d
+  let f := polyProd q β deltas
+  let pkSim := simPublicKey P cap inp wStar f
+  if bdhiBadGuard P inp pkSim f then PMF.pure false
+  else
+    (ProbOracleComp.runWith
+      (fun req st => PMF.pure (simROHandler P cap inp idStar wStar deltas f degVal req st))
+      (A.choose n st₀ (encPublicKey P pkSim)) ⟨[], false⟩).bind fun (chOut, s₁) =>
+      let mNat := if bit then chOut.1.2 else chOut.1.1
+      let ct := bdhiChallengeCt P cap inp f mNat
+      (ProbOracleComp.runWith
+        (fun req st => PMF.pure (simROHandler P cap inp idStar wStar deltas f degVal req st))
+        (A.guess n chOut.2 (encCiphertextWord ct)) s₁).bind fun (b', s₂) =>
+        PMF.pure (b' && !s₂.queriedTarget)
 
 private noncomputable def bdhiIdealInner (P : PairingGroupFamily)
-    (A : SelectiveIBEAdversaryOf ℕ Bool)
-    (bit : Bool) (n : ℕ) (d : P.G₀.Desc) (idStar st₀ : List Bool) (degVal : ℕ) : Game :=
+    (A : SelectiveIBEAdversaryOf ℕ Bool) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
+    (idStar st₀ : List Bool) (degVal : ℕ) : Game :=
   have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
   do
   let q := P.G₀.order d
@@ -2467,1070 +1670,430 @@ private noncomputable def bdhiIdealInner (P : PairingGroupFamily)
   let r ← PMF.uniformOfFintype (ZMod q)
   let uβ ← PMF.uniformOfFintype (ZMod q)ˣ
   let wStar ← PMF.uniformOfFintype (ZMod q)
-  let deltas ← (PMF.iid ((PMF.uniformOfFintype (ZMod q)).map ZMod.val) degVal).map List.ofFn
-  let inp : BDHIInput P := ⟨d, qsdhPowers P d degVal α,
-    P.G₁.encode d (α • P.G₁.generator d), P.G₁.encode d (r • P.G₁.generator d),
-    P.GT.encode d ((r * α⁻¹) • P.GT.generator d)⟩
-  let cap := P.G₀.elemLenBound d
-  let f := polyProd q (uβ : ZMod q).val deltas
-  let pkSim := simPublicKey P cap inp wStar.val f
-  if inp.uWord == P.G₁.toFamily.encode d 0 ∨ f.headD 0 % q = 0 ∨
-      pkSim.g₁Word == P.G₀.encode d 0 then PMF.pure false
-  else
-    let (chOut, s₁) ← ProbOracleComp.runWith
-      (fun req st => PMF.pure (simROHandler P cap inp idStar wStar.val deltas f degVal req st))
-      (A.choose n st₀ (encPublicKey P pkSim)) ([], false)
-    let ((m₀, m₁), st₁) := chOut
-    let mNat := if bit then m₁ else m₀
-    let ct := bdheChallengeCt P cap inp f mNat
-    let (b', s₂) ← ProbOracleComp.runWith
-      (fun req st => PMF.pure (simROHandler P cap inp idStar wStar.val deltas f degVal req st))
-      (A.guess n st₁ (encCiphertextWord ct)) s₁
-    PMF.pure (b' && !s₂.2)
-
-open Classical in
-private theorem closeTo_bind_off_event {α β : Type} (μ : PMF α) (bad : Set α)
-    (f g : α → PMF β) (h : ∀ a ∈ μ.support, a ∉ bad → f a = g a) :
-    CloseTo (μ.bind f) (μ.bind g) (μ.toOuterMeasure bad) := by
-  let pF := μ.bind fun a => (f a).map (a, ·)
-  let pG := μ.bind fun a => (g a).map (a, ·)
-  have h1 : CloseTo pF pG (pF.toOuterMeasure {p : α × β | p.1 ∈ bad}) := by
-    refine CloseTo.of_le_off_event {p : α × β | p.1 ∈ bad} fun ⟨a, b⟩ ha => ?_
-    change a ∉ bad at ha
-    simp only [pF, pG, PMF.bind_apply]
-    refine tsum_le_tsum fun a₁ => ?_
-    by_cases h1 : a₁ = a
-    · rw [h1]
-      by_cases hmem : a ∈ μ.support
-      · rw [h a hmem ha]
-      · simp only [PMF.mem_support_iff, not_not] at hmem; simp [hmem]
-    · simp [PMF.map_apply, Ne.symm h1]
-  have hprob : pF.toOuterMeasure {p : α × β | p.1 ∈ bad} = μ.toOuterMeasure bad := by
-    simp only [pF, PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_map_apply]
-    refine tsum_congr fun a => ?_
-    by_cases ha : a ∈ bad
-    · have huniv : (Prod.mk a ⁻¹' {p : α × β | p.1 ∈ bad}) = Set.univ := by ext; simp [ha]
-      rw [PMF.toOuterMeasure_apply]
-      simp [huniv, ha]
-    · have hempty : (Prod.mk a ⁻¹' {p : α × β | p.1 ∈ bad}) = ∅ := by ext; simp [ha]
-      simp [hempty, ha]
-  have hmp (p : PMF β) : PMF.map (fun x => x) p = p := PMF.map_id p
-  rw [hprob] at h1
-  simpa [pF, pG, PMF.map_bind, PMF.map_comp, Function.comp_def, hmp] using
-    h1.map Prod.snd
-
-open Classical in
-private theorem iid_exists_prob_le {γ : Type} (μ : PMF γ) (P : γ → Prop) (k : ℕ) :
-    (PMF.iid μ k).toOuterMeasure {v : Fin k → γ | ∃ i, P (v i)} ≤
-      (k : ℝ≥0∞) * μ.toOuterMeasure {x | P x} := by
-  induction k with
-  | zero => simp
-  | succ k ih =>
-    rw [PMF.iid, PMF.monad_bind_eq_bind, PMF.toOuterMeasure_bind_apply]
-    have hstep (x : γ) :
-        ((PMF.iid μ k).map (Fin.cons x)).toOuterMeasure {v | ∃ i, P (v i)} ≤
-          (if P x then (1 : ℝ≥0∞) else 0) + (k : ℝ≥0∞) * μ.toOuterMeasure {y | P y} := by
-      rw [PMF.toOuterMeasure_map_apply]
-      by_cases hx : P x
-      · simp only [hx, ↓reduceIte]
-        exact (PMF.toOuterMeasure_le_one _ _).trans le_self_add
-      · simp only [hx, ↓reduceIte, zero_add]
-        have hsub : (Fin.cons x ⁻¹' {v : Fin (k + 1) → γ | ∃ i, P (v i)}) ⊆
-            {v' : Fin k → γ | ∃ j, P (v' j)} := by
-          intro v' hv'
-          rcases hv' with ⟨i, hi⟩
-          cases i using Fin.cases with
-          | zero => exact absurd hi hx
-          | succ j => exact ⟨j, hi⟩
-        exact (MeasureTheory.measure_mono hsub).trans ih
-    calc ∑' x, μ x * ((PMF.iid μ k).map (Fin.cons x)).toOuterMeasure {v | ∃ i, P (v i)}
-        ≤ ∑' x, (μ x * (if P x then (1 : ℝ≥0∞) else 0) +
-            μ x * ((k : ℝ≥0∞) * μ.toOuterMeasure {y | P y})) := by
-          refine tsum_le_tsum fun x => ?_
-          rw [← mul_add]
-          exact mul_le_mul_right (hstep x) (μ x)
-      _ = μ.toOuterMeasure {x | P x} + (k : ℝ≥0∞) * μ.toOuterMeasure {y | P y} := by
-          rw [tsum_add, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul,
-            PMF.toOuterMeasure_apply]
-          congr 1
-          refine tsum_congr fun x => ?_
-          by_cases hx : P x <;> simp [hx]
-      _ = ((k + 1 : ℕ) : ℝ≥0∞) * μ.toOuterMeasure {x | P x} := by
-          rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_comm]
-
-private theorem badEvent_cond_prob_le (q degVal : ℕ) [Fact q.Prime] (α : ZMod q) :
-    ((PMF.iid (PMF.uniformOfFintype (ZMod q)) degVal).map fun v =>
-      (α, List.ofFn fun i => (v i).val)).toOuterMeasure
-      {p | p.1 = 0 ∨ (∃ m ∈ p.2, (m : ZMod q) = 0) ∨ (∃ m ∈ p.2, p.1 + (m : ZMod q) = 0)} ≤
-    (if α = 0 then (1 : ℝ≥0∞) else 0) +
-      ((degVal : ℝ≥0∞) * ((1 : ℝ≥0∞) / q) + (degVal : ℝ≥0∞) * ((1 : ℝ≥0∞) / q)) := by
-  have hunif_sing (c : ZMod q) :
-      (PMF.uniformOfFintype (ZMod q)).toOuterMeasure {x | x = c} = (1 : ℝ≥0∞) / q := by
-    rw [show {x : ZMod q | x = c} = {c} from rfl, PMF.toOuterMeasure_apply_singleton,
-      PMF.uniformOfFintype_apply, ZMod.card, one_div]
-  rw [PMF.toOuterMeasure_map_apply]
-  by_cases hα : α = 0
-  · simp only [hα, ↓reduceIte]
-    exact (PMF.toOuterMeasure_le_one _ _).trans le_self_add
-  · simp only [hα, ↓reduceIte, zero_add]
-    have hsub : (fun v : Fin degVal → ZMod q => (α, List.ofFn fun i => (v i).val)) ⁻¹'
-        {p | p.1 = 0 ∨ (∃ m ∈ p.2, (m : ZMod q) = 0) ∨ (∃ m ∈ p.2, p.1 + (m : ZMod q) = 0)} ⊆
-        {v | ∃ i, v i = 0} ∪ {v | ∃ i, α + v i = 0} := by
-      intro v hv
-      rcases hv with h0 | ⟨m, hm, hm0⟩ | ⟨m, hm, hm0⟩
-      · exact absurd h0 hα
-      · left
-        rw [List.mem_ofFn] at hm
-        rcases hm with ⟨i, rfl⟩
-        exact ⟨i, by simpa [ZMod.natCast_zmod_val] using hm0⟩
-      · right
-        rw [List.mem_ofFn] at hm
-        rcases hm with ⟨i, rfl⟩
-        exact ⟨i, by simpa [ZMod.natCast_zmod_val] using hm0⟩
-    refine (MeasureTheory.measure_mono hsub).trans ((MeasureTheory.measure_union_le _ _).trans ?_)
-    have h1 := iid_exists_prob_le (PMF.uniformOfFintype (ZMod q)) (fun x => x = 0) degVal
-    have h2 := iid_exists_prob_le (PMF.uniformOfFintype (ZMod q)) (fun x => α + x = 0) degVal
-    rw [hunif_sing 0] at h1
-    have hs2 : {x : ZMod q | α + x = 0} = {x | x = -α} := by
-      ext x
-      rw [Set.mem_ofPred_eq, Set.mem_ofPred_eq, add_comm, add_eq_zero_iff_eq_neg]
-    rw [hs2, hunif_sing (-α)] at h2
-    exact add_le_add h1 h2
+  let deltas ← (PMF.iid (unifVal q) degVal).map List.ofFn
+  bdhiSimBody P A bit n d idStar st₀ degVal α r (uβ : ZMod q).val wStar.val deltas
 
 private theorem badEvent_prob_le (q degVal : ℕ) [Fact q.Prime] :
     let law : PMF (ZMod q × List ℕ) :=
       (PMF.uniformOfFintype (ZMod q)).bind fun α =>
-        ((PMF.iid ((PMF.uniformOfFintype (ZMod q)).map ZMod.val) degVal).map List.ofFn).map
-          fun deltas => (α, deltas)
+        ((PMF.iid (unifVal q) degVal).map List.ofFn).map fun deltas => (α, deltas)
     law.toOuterMeasure {p | p.1 = 0 ∨ (∃ m ∈ p.2, (m : ZMod q) = 0) ∨
         (∃ m ∈ p.2, p.1 + (m : ZMod q) = 0)} ≤
       ((2 * degVal + 1 : ℕ) : ℝ≥0∞) / q := by
   intro law
+  have hunif (c : ZMod q) :
+      (PMF.uniformOfFintype (ZMod q)).toOuterMeasure {x | x = c} = (1 : ℝ≥0∞) / q := by
+    rw [show {x : ZMod q | x = c} = {c} from rfl, PMF.toOuterMeasure_apply_singleton,
+      PMF.uniformOfFintype_apply, ZMod.card, one_div]
+  have hiid (c : ZMod q) :
+      (PMF.iid (PMF.uniformOfFintype (ZMod q)) degVal).toOuterMeasure {v | ∃ i, v i = c} ≤
+        (degVal : ℝ≥0∞) * ((1 : ℝ≥0∞) / q) := by
+    rw [← PMF.piFin_const]
+    refine (PMF.toOuterMeasure_piFin_exists_le _ fun _ => {x | x = c}).trans_eq ?_
+    simp only [hunif, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
   have hlaw : law = ((PMF.uniformOfFintype (ZMod q)).bind fun α =>
       (PMF.iid (PMF.uniformOfFintype (ZMod q)) degVal).map fun v =>
         (α, List.ofFn fun i => (v i).val)) := by
-    simp [law, PMF.iid_map, PMF.map_comp, Function.comp_def]
+    simp [law, unifVal, PMF.iid_map, pmf_norm]
+  have hcond (α : ZMod q) :
+      ((PMF.iid (PMF.uniformOfFintype (ZMod q)) degVal).map fun v =>
+        (α, List.ofFn fun i => (v i).val)).toOuterMeasure
+        {p | p.1 = 0 ∨ (∃ m ∈ p.2, (m : ZMod q) = 0) ∨ (∃ m ∈ p.2, p.1 + (m : ZMod q) = 0)} ≤
+      (if α = 0 then (1 : ℝ≥0∞) else 0) +
+        ((degVal : ℝ≥0∞) * ((1 : ℝ≥0∞) / q) + (degVal : ℝ≥0∞) * ((1 : ℝ≥0∞) / q)) := by
+    rw [PMF.toOuterMeasure_map_apply]
+    by_cases hα : α = 0
+    · simp only [hα, ↓reduceIte]; exact (PMF.toOuterMeasure_le_one _ _).trans le_self_add
+    · simp only [hα, ↓reduceIte, zero_add]
+      have hsub : (fun v : Fin degVal → ZMod q => (α, List.ofFn fun i => (v i).val)) ⁻¹'
+          {p | p.1 = 0 ∨ (∃ m ∈ p.2, (m : ZMod q) = 0) ∨ (∃ m ∈ p.2, p.1 + (m : ZMod q) = 0)} ⊆
+          {v | ∃ i, v i = 0} ∪ {v | ∃ i, v i = -α} := by
+        rintro v (h0 | ⟨m, hm, hm0⟩ | ⟨m, hm, hm0⟩)
+        · exact absurd h0 hα
+        · obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hm
+          exact Or.inl ⟨i, by simpa [ZMod.natCast_zmod_val] using hm0⟩
+        · obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hm
+          exact Or.inr ⟨i, eq_neg_of_add_eq_zero_right (by simpa [ZMod.natCast_zmod_val] using hm0)⟩
+      exact (MeasureTheory.measure_mono hsub).trans
+        ((MeasureTheory.measure_union_le _ _).trans (add_le_add (hiid 0) (hiid (-α))))
   rw [hlaw, PMF.toOuterMeasure_bind_apply]
-  have hunif0 :
-      (PMF.uniformOfFintype (ZMod q)).toOuterMeasure {x | x = 0} = (1 : ℝ≥0∞) / q := by
-    rw [show {x : ZMod q | x = 0} = {0} from rfl, PMF.toOuterMeasure_apply_singleton,
-      PMF.uniformOfFintype_apply, ZMod.card, one_div]
   calc ∑' α, (PMF.uniformOfFintype (ZMod q)) α *
         ((PMF.iid (PMF.uniformOfFintype (ZMod q)) degVal).map _).toOuterMeasure _
       ≤ ∑' α, ((PMF.uniformOfFintype (ZMod q)) α * (if α = 0 then (1 : ℝ≥0∞) else 0) +
           (PMF.uniformOfFintype (ZMod q)) α *
-            ((degVal : ℝ≥0∞) * ((1 : ℝ≥0∞) / q) + (degVal : ℝ≥0∞) * ((1 : ℝ≥0∞) / q))) := by
-        refine tsum_le_tsum fun α => ?_
-        rw [← mul_add]
-        exact mul_le_mul_right (badEvent_cond_prob_le q degVal α) _
+            ((degVal : ℝ≥0∞) * ((1 : ℝ≥0∞) / q) + (degVal : ℝ≥0∞) * ((1 : ℝ≥0∞) / q))) :=
+        tsum_le_tsum fun α => by rw [← mul_add]; gcongr; exact hcond α
     _ = ((1 : ℝ≥0∞) / q) +
         ((degVal : ℝ≥0∞) * ((1 : ℝ≥0∞) / q) + (degVal : ℝ≥0∞) * ((1 : ℝ≥0∞) / q)) := by
         rw [tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
         congr 1
-        rw [← hunif0, PMF.toOuterMeasure_apply]
-        refine tsum_congr fun a => ?_
-        by_cases ha : a = 0 <;> simp [ha]
+        rw [← hunif 0, PMF.toOuterMeasure_apply]
+        exact tsum_congr fun a => by by_cases ha : a = 0 <;> simp [ha]
     _ = ((2 * degVal + 1 : ℕ) : ℝ≥0∞) / q := by
-        simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one, div_eq_mul_inv]
-        ring
+        simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one, div_eq_mul_inv]; ring
 
-private theorem eagerDeltaROHandler_length_mem_le (P : PairingGroupFamily) (d : P.G₀.Desc)
-    (uβ : (ZMod (P.G₀.order d))ˣ) (α wStar : ZMod (P.G₀.order d)) (idStar : List Bool)
-    (deltas : List ℕ) (degVal : ℕ) (hlen : deltas.length = degVal)
-    {β : Type} {prog : FunctionOracleComp Bool β} {rem : ℕ} (hrem : prog.IsQueryBounded rem)
-    (c : List (List Bool × ℕ)) (flag : Bool)
-    (hcMem : ∀ e ∈ c, ∃ m ∈ deltas, (m : ZMod (P.G₀.order d)) = (e.2 : ZMod (P.G₀.order d)))
-    {res : β} {s' : RealROMState}
-    (hs : (res, s') ∈ (ProbOracleComp.runWith (fun req st => PMF.pure
-      (eagerDeltaROHandler P d uβ α wStar idStar deltas degVal req st)) prog (c, flag)).support) :
-    s'.1.length ≤ c.length + rem ∧
-      ∀ e ∈ s'.1, ∃ m ∈ deltas, (m : ZMod (P.G₀.order d)) = (e.2 : ZMod (P.G₀.order d)) := by
-  rw [ProbOracleComp.runWith_eq_run_interpret] at hs
-  induction hrem generalizing c flag res s' with
-  | pure a n =>
-    rw [OracleComp.interpret_pure, StateT.run_pure] at hs
-    simp only [Pure.pure, PMF.mem_support_pure_iff] at hs
-    cases hs; exact ⟨Nat.le_add_right _ _, hcMem⟩
-  | liftBind qReq cont n _ ih =>
-    rw [OracleComp.run_interpret_bind, OracleComp.run_interpret_query] at hs
-    simp only [Bind.bind] at hs
-    rw [PMF.mem_support_bind_iff] at hs
-    rcases hs with ⟨⟨a, s₁⟩, ha, hrest⟩
-    cases qReq with
-    | inl m =>
-      simp only [Sum.elim_inl, Nat.add_zero]
-      dsimp only [OracleComp.sumHandler, StateT.lift] at ha
-      simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure] at ha
-      change (a, s₁) ∈ ((ProbComp.unifOracle m).map (·, (c, flag))).support at ha
-      rw [PMF.mem_support_map_iff] at ha
-      rcases ha with ⟨_, _, hpair⟩; cases hpair; exact ih a c flag hcMem hrest
-    | inr req =>
-      simp only [Sum.elim_inr]
-      simp only [OracleComp.sumHandler, PMF.mem_support_pure_iff] at ha
-      obtain ⟨rfl, rfl⟩ := Prod.ext_iff.mp ha
-      obtain ⟨hlen1, hmem1⟩ := eagerDeltaROHandler_step_inv P d uβ α wStar idStar deltas degVal
-        hlen req c flag hcMem
-      have hind := ih _ _ _ hmem1 hrest
-      exact ⟨hind.1.trans (by omega), hind.2⟩
-
-private theorem bdheChallengeCt_eq_skEncryptWord (P : PairingGroupFamily) (d : P.G₀.Desc)
+private theorem bdhiChallengeCt_eq_skEncryptWord (P : PairingGroupFamily) (d : P.G₀.Desc)
     (degVal mNat : ℕ) (uβ : (ZMod (P.G₀.order d))ˣ) (α r wStar : ZMod (P.G₀.order d))
     (deltas : List ℕ) (hlen : deltas.length = degVal)
     (hbad1 : ∀ m ∈ deltas, α + (m : ZMod (P.G₀.order d)) ≠ 0) (hα : α ≠ 0) :
     have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
     let q := P.G₀.order d
-    let uProd : (ZMod q)ˣ := Units.mk0 (deltas.map fun (m : ℕ) => α + (m : ZMod q)).prod
-      (List.prod_ne_zero fun h0 => by
-        rw [List.mem_map] at h0; rcases h0 with ⟨m, hm, hm0⟩; exact hbad1 m hm hm0)
-    let pk := (skKeyGenPair P d ((uβ * uProd : (ZMod q)ˣ) : ZMod q).val (α - wStar).val).1
-    let inp : BDHIInput P := ⟨d, qsdhPowers P d degVal α,
-      P.G₁.encode d (α • P.G₁.generator d), P.G₁.encode d (r • P.G₁.generator d),
-      P.GT.encode d ((r * α⁻¹) • P.GT.generator d)⟩
+    let pk := (skKeyGenPair P d
+      ((uβ * deltaUnitProd α deltas hbad1 : (ZMod q)ˣ) : ZMod q).val (α - wStar).val).1
     let f := polyProd q (uβ : ZMod q).val deltas
     let mWord := P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d))
-    let ct := skEncryptWord P pk wStar.val (r * α⁻¹).val mWord
-    bdheChallengeCt P (P.G₀.elemLenBound d) inp f mNat = ct ∧
-      (∃ u : P.G₁.Carrier d, ct.uWord = P.G₁.encode d u) ∧
-      (∃ v : P.GT.Carrier d, ct.vWord = P.GT.encode d v) := by
+    bdhiChallengeCt P (P.G₀.elemLenBound d) (mkBdhiInput P d degVal α r (r * α⁻¹)) f mNat =
+      skEncryptWord P pk wStar.val (r * α⁻¹).val mWord := by
   have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  have hq : 0 < P.G₀.order d := (P.G₀.prime_order d).pos
   let q := P.G₀.order d
-  let uProd : (ZMod q)ˣ := Units.mk0 (deltas.map fun (m : ℕ) => α + (m : ZMod q)).prod
-    (List.prod_ne_zero fun h0 => by
-      rw [List.mem_map] at h0; rcases h0 with ⟨m, hm, hm0⟩; exact hbad1 m hm hm0)
-  let pk := (skKeyGenPair P d ((uβ * uProd : (ZMod q)ˣ) : ZMod q).val (α - wStar).val).1
   let f := polyProd q (uβ : ZMod q).val deltas
-  have hprod_eq : Polynomial.evalCoeffList α (f.map Nat.cast) =
-      ((uβ * uProd : (ZMod q)ˣ) : ZMod q) := by
-    rw [BonehBoyenSig.evalCoeffList_polyProd hq, Units.val_mul, ZMod.natCast_zmod_val]; rfl
-  have hev := evalCoeffList_head_add_mul_tail q f α
-  refine ⟨?_, ⟨r • P.G₁.generator d, ?_⟩,
-    ⟨((mNat : ZMod q) + r * α⁻¹ * ((uβ * uProd : (ZMod q)ˣ) : ZMod q)) • P.GT.generator d, ?_⟩⟩
-  · rw [bdheChallengeCt_eq P d degVal (uβ : ZMod q).val mNat α r (r * α⁻¹) deltas hlen.le]
-    have hev' : (f.headD 0 : ZMod q) * (r * α⁻¹) +
-        r * Polynomial.evalCoeffList α (f.tail.map Nat.cast) =
-        r * α⁻¹ * ((uβ * uProd : (ZMod q)ˣ) : ZMod q) := by
-      calc (f.headD 0 : ZMod q) * (r * α⁻¹) +
-            r * Polynomial.evalCoeffList α (f.tail.map Nat.cast)
-          = (f.headD 0 : ZMod q) * (r * α⁻¹) +
-              r * (α⁻¹ * α) * Polynomial.evalCoeffList α (f.tail.map Nat.cast) := by
-            rw [inv_mul_cancel₀ hα, mul_one]
-        _ = r * α⁻¹ * Polynomial.evalCoeffList α (f.map Nat.cast) := by rw [hev]; ring
-        _ = r * α⁻¹ * ((uβ * uProd : (ZMod q)ˣ) : ZMod q) := by rw [hprod_eq]
-    simp only [skEncryptWord, skKeyGenPair, P.G₀.smul_encode, P.G₁.smul_encode,
-      P.G₁.add_encode, P.GT.smul_encode, P.GT.add_encode, P.pairEncoded_encode, map_smul,
-      LinearMap.smul_apply, P.pair_generator, smul_smul, ZMod.natCast_zmod_val, ← add_smul,
-      sub_add_cancel]
-    congr 1
-    · congr 1; rw [mul_assoc, inv_mul_cancel₀ hα, mul_one]
-    · dsimp only [f] at hev'; rw [add_assoc, hev']
-  · simp only [skEncryptWord, skKeyGenPair, P.G₁.smul_encode, P.G₁.add_encode, smul_smul,
-      ZMod.natCast_zmod_val, ← add_smul, sub_add_cancel]
-    rw [mul_assoc, inv_mul_cancel₀ hα, mul_one]
-  · simp only [skEncryptWord, skKeyGenPair, P.G₀.smul_encode, P.GT.smul_encode,
-      P.GT.add_encode, P.pairEncoded_encode, map_smul, LinearMap.smul_apply, P.pair_generator,
-      ZMod.natCast_zmod_val]
-    rw [smul_smul, add_smul]
+  have hprod_eq := evalCoeffList_polyProd_eq_mul_deltaUnitProd uβ α deltas hbad1
+  have hev : Polynomial.evalCoeffList α (f.map Nat.cast) =
+      (f.headD 0 : ZMod q) + α * Polynomial.evalCoeffList α (f.tail.map Nat.cast) := by
+    rw [Polynomial.evalCoeffList_headD_add_tail α (f.map Nat.cast)]
+    cases f <;> simp
+  dsimp only
+  rw [bdhiChallengeCt_eq P d degVal (uβ : ZMod q).val mNat α r (r * α⁻¹) deltas hlen.le]
+  have hev' : (f.headD 0 : ZMod q) * (r * α⁻¹) +
+      r * Polynomial.evalCoeffList α (f.tail.map Nat.cast) =
+      r * α⁻¹ * ((uβ * deltaUnitProd α deltas hbad1 : (ZMod q)ˣ) : ZMod q) := by
+    calc (f.headD 0 : ZMod q) * (r * α⁻¹) +
+          r * Polynomial.evalCoeffList α (f.tail.map Nat.cast)
+        = (f.headD 0 : ZMod q) * (r * α⁻¹) +
+            r * (α⁻¹ * α) * Polynomial.evalCoeffList α (f.tail.map Nat.cast) := by
+          rw [inv_mul_cancel₀ hα, mul_one]
+      _ = r * α⁻¹ * Polynomial.evalCoeffList α (f.map Nat.cast) := by rw [hev]; ring
+      _ = r * α⁻¹ * ((uβ * deltaUnitProd α deltas hbad1 : (ZMod q)ˣ) : ZMod q) := by rw [hprod_eq]
+  simp only [skEncryptWord, skKeyGenPair, P.G₀.smul_encode, P.G₁.smul_encode,
+    P.G₁.add_encode, P.GT.smul_encode, P.GT.add_encode, P.pairEncoded_encode, map_smul,
+    LinearMap.smul_apply, P.pair_generator, smul_smul, ZMod.natCast_zmod_val, ← add_smul,
+    sub_add_cancel]
+  congr 1
+  · congr 1; rw [mul_assoc, inv_mul_cancel₀ hα, mul_one]
+  · rw [add_assoc, hev']
 
 private theorem skEagerDeltas_pointwise_eq_bdhiIdeal (P : PairingGroupFamily)
     (A : SelectiveIBEAdversaryOf ℕ Bool) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
-    (idStar st₀ : List Bool)
-    (deg₁ deg₂ degVal stBound : ℕ) (hdeg : deg₁ + deg₂ ≤ degVal)
+    (idStar st₀ : List Bool) (deg₁ deg₂ degVal : ℕ) (hdeg : deg₁ + deg₂ ≤ degVal)
     (α r wStar : ZMod (P.G₀.order d)) (uβ : (ZMod (P.G₀.order d))ˣ)
     (deltas : List ℕ) (hlen : deltas.length = degVal)
     (hgood : ¬ (α = 0 ∨ (∃ m ∈ deltas, (m : ZMod (P.G₀.order d)) = 0) ∨
       (∃ m ∈ deltas, α + (m : ZMod (P.G₀.order d)) = 0)))
-    (hq₁ : ∀ pk : PublicKey P, pk.desc = d →
-      (∃ x : P.G₀.Carrier d, pk.g₁Word = P.G₀.encode d x) →
-      (∃ y : P.G₁.Carrier d, pk.pkWord = P.G₁.encode d y) →
-      (A.choose n st₀ (encPublicKey P pk)).IsQueryBounded deg₁ ∧
-      ∀ (O : Bool × List Bool → StateT RealROMState PMF (List Bool)) chOut s₁,
-        (chOut, s₁) ∈ (ProbOracleComp.runWith O (A.choose n st₀ (encPublicKey P pk))
-          ([], false)).support → chOut.2.length ≤ stBound)
-    (hq₂ : ∀ st₁ : List Bool, st₁.length ≤ stBound → ∀ ct : CiphertextWord,
-      (∃ u : P.G₁.Carrier d, ct.uWord = P.G₁.encode d u) →
-      (∃ v : P.GT.Carrier d, ct.vWord = P.GT.encode d v) →
-      (A.guess n st₁ (encCiphertextWord ct)).IsQueryBounded deg₂)
-    [Fact (P.G₀.order d).Prime] :
+    (hq : QueryBoundedAt P A n d st₀ deg₁ deg₂) [Fact (P.G₀.order d).Prime] :
     let q := P.G₀.order d
     let hbad1 : ∀ m ∈ deltas, α + (m : ZMod q) ≠ 0 :=
       fun m hm h => hgood (Or.inr (Or.inr ⟨m, hm, h⟩))
-    let uProd : (ZMod q)ˣ := Units.mk0 (deltas.map fun (m : ℕ) => α + (m : ZMod q)).prod
-      (List.prod_ne_zero fun h0 => by
-        rw [List.mem_map] at h0; rcases h0 with ⟨m, hm, hm0⟩; exact hbad1 m hm hm0)
-    let pk := (skKeyGenPair P d ((uβ * uProd : (ZMod q)ˣ) : ZMod q).val (α - wStar).val).1
-    let inp : BDHIInput P := ⟨d, qsdhPowers P d degVal α,
-      P.G₁.encode d (α • P.G₁.generator d), P.G₁.encode d (r • P.G₁.generator d),
-      P.GT.encode d ((r * α⁻¹) • P.GT.generator d)⟩
-    let cap := P.G₀.elemLenBound d
-    let f := polyProd q (uβ : ZMod q).val deltas
-    let pkSim := simPublicKey P cap inp wStar.val f
-    ((ProbOracleComp.runWith (fun req st => PMF.pure (eagerDeltaROHandler P d (uβ * uProd) α
-        wStar idStar deltas degVal req st))
-      (A.choose n st₀ (encPublicKey P pk)) ([], false)).bind fun (chOut, s₁) =>
-      let ((m₀, m₁), st₁) := chOut
-      let mNat := if bit then m₁ else m₀
-      let mWord := P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d))
-      let ct := skEncryptWord P pk wStar.val (r * α⁻¹).val mWord
-      (ProbOracleComp.runWith (fun req st => PMF.pure (eagerDeltaROHandler P d (uβ * uProd) α
-        wStar idStar deltas degVal req st))
-        (A.guess n st₁ (encCiphertextWord ct)) s₁).bind fun (b', s₃) =>
-        PMF.pure (b' && !s₃.2)) =
-    (if inp.uWord == P.G₁.toFamily.encode d 0 ∨ f.headD 0 % q = 0 ∨
-        pkSim.g₁Word == P.G₀.encode d 0 then PMF.pure false
-    else
-      (ProbOracleComp.runWith (fun req st => PMF.pure
-        (simROHandler P cap inp idStar wStar.val deltas f degVal req st))
-        (A.choose n st₀ (encPublicKey P pkSim)) ([], false)).bind fun (chOut, s₁) =>
-        let ((m₀, m₁), st₁) := chOut
-        let mNat := if bit then m₁ else m₀
-        let ct := bdheChallengeCt P cap inp f mNat
-        (ProbOracleComp.runWith (fun req st => PMF.pure
-          (simROHandler P cap inp idStar wStar.val deltas f degVal req st))
-          (A.guess n st₁ (encCiphertextWord ct)) s₁).bind fun (b', s₂) =>
-          PMF.pure (b' && !s₂.2)) := by
-  have hq : 0 < P.G₀.order d := (P.G₀.prime_order d).pos
+    skEagerDeltaBody P A bit n d idStar st₀ degVal (uβ * deltaUnitProd α deltas hbad1)
+      α wStar (r * α⁻¹) deltas =
+    bdhiSimBody P A bit n d idStar st₀ degVal α r (uβ : ZMod q).val wStar.val deltas := by
   let q := P.G₀.order d
   have hα : α ≠ 0 := fun h => hgood (Or.inl h)
   have hbad1 : ∀ m ∈ deltas, α + (m : ZMod q) ≠ 0 :=
     fun m hm h => hgood (Or.inr (Or.inr ⟨m, hm, h⟩))
-  let uProd : (ZMod q)ˣ := Units.mk0 (deltas.map fun (m : ℕ) => α + (m : ZMod q)).prod
-    (List.prod_ne_zero fun h0 => by
-      rw [List.mem_map] at h0; rcases h0 with ⟨m, hm, hm0⟩; exact hbad1 m hm hm0)
-  let pk := (skKeyGenPair P d ((uβ * uProd : (ZMod q)ˣ) : ZMod q).val (α - wStar).val).1
-  let inp : BDHIInput P := ⟨d, qsdhPowers P d degVal α, P.G₁.encode d (α • P.G₁.generator d),
-    P.G₁.encode d (r • P.G₁.generator d), P.GT.encode d ((r * α⁻¹) • P.GT.generator d)⟩
+  let u := uβ * deltaUnitProd α deltas hbad1
+  let pk := (skKeyGenPair P d (u : ZMod q).val (α - wStar).val).1
+  let inp := mkBdhiInput P d degVal α r (r * α⁻¹)
   let cap := P.G₀.elemLenBound d
   let f := polyProd q (uβ : ZMod q).val deltas
   let pkSim := simPublicKey P cap inp wStar.val f
-  have hguard : ¬ (inp.uWord == P.G₁.toFamily.encode d 0 ∨ f.headD 0 % q = 0 ∨
-      pkSim.g₁Word == P.G₀.encode d 0) := by
-    dsimp only [inp, f, pkSim, cap]
-    exact mt (bad_guard_iff P d degVal uβ α wStar r (r * α⁻¹) deltas hlen.le).mp hgood
-  have hnot_if : ∀ {α : Type} (c : Prop) [Decidable c] (t e : α), ¬ c → (if c then t else e) = e :=
-    fun c _ t e hc => ite_eq_right_iff.mpr fun h => absurd h hc
-  dsimp only [q, hbad1, uProd, inp, cap, f]
-  rw [hnot_if _ _ _ hguard]
+  have hguard : bdhiBadGuard P inp pkSim f = false :=
+    Bool.eq_false_iff.mpr
+      (mt (bad_guard_iff P d degVal uβ α wStar r (r * α⁻¹) deltas hlen.le).mp hgood)
   have hpk : pkSim = pk := by
     dsimp only [pkSim, cap, inp, f]
-    rw [simPublicKey_eq P d degVal (uβ : ZMod q).val α wStar r
-      (P.GT.encode d ((r * α⁻¹) • P.GT.generator d)) deltas hlen.le]
-    have hprod_eq : Polynomial.evalCoeffList α (f.map Nat.cast) =
-        ((uβ * uProd : (ZMod q)ˣ) : ZMod q) := by
-      rw [BonehBoyenSig.evalCoeffList_polyProd hq, Units.val_mul, ZMod.natCast_zmod_val]; rfl
-    dsimp only [f] at hprod_eq
-    rw [hprod_eq]
-    simp only [pk, skKeyGenPair, P.G₀.smul_encode, P.G₁.smul_encode, ZMod.natCast_zmod_val]
-  have hpk_well := hq₁ pk rfl
-    ⟨((uβ * uProd : (ZMod q)ˣ) : ZMod q) • P.G₀.generator d,
-      by simp [pk, skKeyGenPair, P.G₀.smul_encode]⟩
-    ⟨(α - wStar) • P.G₁.generator d, by simp [pk, skKeyGenPair, P.G₁.smul_encode]⟩
-  have hch_eq := simROHandler_eq_eagerDeltaROHandler_run P d degVal uβ α wStar r (r * α⁻¹)
-    idStar deltas hlen hbad1 (A.choose n st₀ (encPublicKey P pk)) deg₁ hpk_well.1
-    [] false (by simp; omega) (fun _ hx => by simp at hx)
-  dsimp only [pkSim, cap, inp, f] at hpk
-  conv_rhs => rw [hpk]
-  rw [hch_eq]
+    rw [simPublicKey_eq P d degVal (uβ : ZMod q).val α wStar r (r * α⁻¹) deltas hlen.le,
+      evalCoeffList_polyProd_eq_mul_deltaUnitProd uβ α deltas hbad1]
+    simp [pk, u, skKeyGenPair, P.G₀.smul_encode, P.G₁.smul_encode]
+  have ⟨hpd, hpg, hppk⟩ := skKeyGenPair_encoded P d u (α - wStar)
+  have ⟨hq₁, hq₂⟩ := hq pk hpd hpg hppk
+  unfold skEagerDeltaBody bdhiSimBody
+  dsimp only [q, hbad1, u, pk, inp, cap, f, pkSim] at hguard hpk hq₁ hq₂ ⊢
+  simp only [hguard, Bool.false_eq_true, ↓reduceIte]
+  rw [hpk,
+    simROHandler_eq_eagerDeltaROHandler_run P d degVal uβ α wStar r (r * α⁻¹) idStar deltas hlen
+      hbad1 (A.choose n st₀ (encPublicKey P pk)) deg₁ hq₁ ⟨[], false⟩ (by simp; omega) (by simp)]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨chOut, s₁⟩ hs₁ => ?_
-  have hs₁_inv := eagerDeltaROHandler_length_mem_le P d (uβ * uProd) α wStar idStar deltas
-    degVal hlen hpk_well.1 [] false (fun _ hx => by simp at hx) hs₁
-  have hst₁_len : chOut.2.length ≤ stBound := hpk_well.2 _ chOut s₁ hs₁
+  obtain ⟨hl1, hm1⟩ := eagerDeltaROHandler_length_mem_le P d u α wStar idStar deltas degVal hlen
+    hq₁ ⟨[], false⟩ (by simp) hs₁
   let mNat := if bit then chOut.1.2 else chOut.1.1
-  obtain ⟨hct_eq, hct_u, hct_v⟩ :=
-    bdheChallengeCt_eq_skEncryptWord P d degVal mNat uβ α r wStar deltas hlen hbad1 hα
-  rw [hct_eq]
-  have hqG := hq₂ chOut.2 hst₁_len _ hct_u hct_v
-  simp only [List.length_nil, Nat.zero_add] at hs₁_inv
-  rw [simROHandler_eq_eagerDeltaROHandler_run P d degVal uβ α wStar r (r * α⁻¹) idStar
-    deltas hlen hbad1 (A.guess n chOut.2 (encCiphertextWord _)) deg₂ hqG s₁.1 s₁.2
-    (by omega) hs₁_inv.2]
-
-private theorem skEagerDeltas_eq_bdhiIdeal_on_good (P : PairingGroupFamily)
-    (A : SelectiveIBEAdversaryOf ℕ Bool) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
-    (idStar st₀ : List Bool)
-    (deg₁ deg₂ degVal stBound : ℕ) (hdeg : deg₁ + deg₂ ≤ degVal)
-    (α : ZMod (P.G₀.order d)) (deltas : List ℕ) (hlen : deltas.length = degVal)
-    (hgood : ¬ (α = 0 ∨ (∃ m ∈ deltas, (m : ZMod (P.G₀.order d)) = 0) ∨
-      (∃ m ∈ deltas, α + (m : ZMod (P.G₀.order d)) = 0)))
-    (hq₁ : ∀ pk : PublicKey P, pk.desc = d →
-      (∃ x : P.G₀.Carrier d, pk.g₁Word = P.G₀.encode d x) →
-      (∃ y : P.G₁.Carrier d, pk.pkWord = P.G₁.encode d y) →
-      (A.choose n st₀ (encPublicKey P pk)).IsQueryBounded deg₁ ∧
-      ∀ (O : Bool × List Bool → StateT RealROMState PMF (List Bool)) chOut s₁,
-        (chOut, s₁) ∈ (ProbOracleComp.runWith O (A.choose n st₀ (encPublicKey P pk))
-          ([], false)).support → chOut.2.length ≤ stBound)
-    (hq₂ : ∀ st₁ : List Bool, st₁.length ≤ stBound → ∀ ct : CiphertextWord,
-      (∃ u : P.G₁.Carrier d, ct.uWord = P.G₁.encode d u) →
-      (∃ v : P.GT.Carrier d, ct.vWord = P.GT.encode d v) →
-      (A.guess n st₁ (encCiphertextWord ct)).IsQueryBounded deg₂) :
-    have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-    let q := P.G₀.order d
-    ((PMF.uniformOfFintype (ZMod q)ˣ).bind fun uβ =>
-      (PMF.uniformOfFintype (ZMod q)).bind fun wStar =>
-        let (pk, _) := skKeyGenPair P d (uβ : ZMod q).val (α - wStar).val
-        (ProbOracleComp.runWith (fun req st => PMF.pure
-          (eagerDeltaROHandler P d uβ α wStar idStar deltas degVal req st))
-          (A.choose n st₀ (encPublicKey P pk)) ([], false)).bind fun (chOut, s₁) =>
-          let ((m₀, m₁), st₁) := chOut
-          let mNat := if bit then m₁ else m₀
-          let mWord := P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d))
-          (PMF.uniformOfFintype (ZMod q)).bind fun r' =>
-            let ct := skEncryptWord P pk wStar.val r'.val mWord
-            (ProbOracleComp.runWith (fun req st => PMF.pure
-              (eagerDeltaROHandler P d uβ α wStar idStar deltas degVal req st))
-              (A.guess n st₁ (encCiphertextWord ct)) s₁).bind fun (b', s₃) =>
-              PMF.pure (b' && !s₃.2)) =
-    ((PMF.uniformOfFintype (ZMod q)).bind fun r =>
-      (PMF.uniformOfFintype (ZMod q)ˣ).bind fun uβ =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun wStar =>
-          let inp : BDHIInput P := ⟨d, qsdhPowers P d degVal α,
-            P.G₁.encode d (α • P.G₁.generator d), P.G₁.encode d (r • P.G₁.generator d),
-            P.GT.encode d ((r * α⁻¹) • P.GT.generator d)⟩
-          let cap := P.G₀.elemLenBound d
-          let f := polyProd q (uβ : ZMod q).val deltas
-          let pkSim := simPublicKey P cap inp wStar.val f
-          if inp.uWord == P.G₁.toFamily.encode d 0 ∨ f.headD 0 % q = 0 ∨
-              pkSim.g₁Word == P.G₀.encode d 0 then PMF.pure false
-          else
-            (ProbOracleComp.runWith (fun req st => PMF.pure
-              (simROHandler P cap inp idStar wStar.val deltas f degVal req st))
-              (A.choose n st₀ (encPublicKey P pkSim)) ([], false)).bind fun (chOut, s₁) =>
-              let ((m₀, m₁), st₁) := chOut
-              let mNat := if bit then m₁ else m₀
-              let ct := bdheChallengeCt P cap inp f mNat
-              (ProbOracleComp.runWith (fun req st => PMF.pure
-                (simROHandler P cap inp idStar wStar.val deltas f degVal req st))
-                (A.guess n st₁ (encCiphertextWord ct)) s₁).bind fun (b', s₂) =>
-                PMF.pure (b' && !s₂.2)) := by
-  have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  let q := P.G₀.order d
-  have hα : α ≠ 0 := fun h => hgood (Or.inl h)
-  have hbad1 : ∀ m ∈ deltas, α + (m : ZMod q) ≠ 0 :=
-    fun m hm h => hgood (Or.inr (Or.inr ⟨m, hm, h⟩))
-  let uProd : (ZMod q)ˣ := Units.mk0 (deltas.map fun (m : ℕ) => α + (m : ZMod q)).prod
-    (List.prod_ne_zero fun h0 => by
-      rw [List.mem_map] at h0; rcases h0 with ⟨m, hm, hm0⟩; exact hbad1 m hm hm0)
-  have huβShift : (PMF.uniformOfFintype (ZMod q)ˣ).map (· * uProd) =
-      PMF.uniformOfFintype (ZMod q)ˣ :=
-    PMF.uniformOfFintype_map_equiv (Equiv.mulRight uProd)
-  have hrShift : (PMF.uniformOfFintype (ZMod q)).map (· * α⁻¹) =
-      PMF.uniformOfFintype (ZMod q) :=
-    PMF.uniformOfFintype_map_equiv (Equiv.mulRight₀ α⁻¹ (inv_ne_zero hα))
-  dsimp only [q]
-  conv_lhs =>
-    rw [← huβShift, PMF.bind_map]
-    dsimp only [Function.comp_def]
-    arg 2; ext uβ
-    arg 2; ext wStar
-    dsimp only [skKeyGenPair]
-    arg 2; ext chOutS
-    rw [← hrShift, PMF.bind_map]
-    dsimp only [Function.comp_def]
-  conv_lhs =>
-    arg 2; ext uβ; arg 2; ext wStar
-    rw [PMF.bind_comm]
-  conv_lhs => arg 2; ext uβ; rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod q))]
-  rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod q)ˣ)]
-  refine PMF.bind_congr_on_support _ _ _ fun r _ => ?_
-  refine PMF.bind_congr_on_support _ _ _ fun uβ _ => ?_
-  refine PMF.bind_congr_on_support _ _ _ fun wStar _ => ?_
-  exact skEagerDeltas_pointwise_eq_bdhiIdeal P A bit n d idStar st₀ deg₁ deg₂ degVal stBound
-    hdeg α r wStar uβ deltas hlen hgood hq₁ hq₂
-
-private theorem skEagerDeltasInner_eq_law_bind (P : PairingGroupFamily)
-    (A : SelectiveIBEAdversaryOf ℕ Bool) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
-    (idStar st₀ : List Bool)
-    (degVal : ℕ) :
-    have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-    let q := P.G₀.order d
-    let unif := (PMF.uniformOfFintype (ZMod q)).map ZMod.val
-    let law : PMF (ZMod q × List ℕ) := (PMF.uniformOfFintype (ZMod q)).bind fun α =>
-      ((PMF.iid unif degVal).map List.ofFn).map fun deltas => (α, deltas)
-    skEagerDeltasInner P A bit n d idStar st₀ degVal = law.bind fun (α, deltas) =>
-      (PMF.uniformOfFintype (ZMod q)ˣ).bind fun uβ =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun wStar =>
-          let (pk, _) := skKeyGenPair P d (uβ : ZMod q).val (α - wStar).val
-          (ProbOracleComp.runWith (fun req st => PMF.pure
-            (eagerDeltaROHandler P d uβ α wStar idStar deltas degVal req st))
-            (A.choose n st₀ (encPublicKey P pk)) ([], false)).bind fun (chOut, s₁) =>
-            let ((m₀, m₁), st₁) := chOut
-            let mNat := if bit then m₁ else m₀
-            let mWord := P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d))
-            (PMF.uniformOfFintype (ZMod q)).bind fun r' =>
-              let ct := skEncryptWord P pk wStar.val r'.val mWord
-              (ProbOracleComp.runWith (fun req st => PMF.pure
-                (eagerDeltaROHandler P d uβ α wStar idStar deltas degVal req st))
-                (A.guess n st₁ (encCiphertextWord ct)) s₁).bind fun (b', s₃) =>
-                PMF.pure (b' && !s₃.2) := by
-  have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-  unfold skEagerDeltasInner
-  simp only [PMF.monad_bind_eq_bind, PMF.bind_map, PMF.bind_bind, Function.comp_def]
-  rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ)]
-  refine PMF.bind_congr_on_support _ _ _ fun α _ => ?_
-  conv_lhs =>
-    arg 2; ext uβ
-    rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (P.G₀.order d)))]
-  rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ)]
-  rfl
-
-private theorem bdhiIdealInner_eq_law_bind (P : PairingGroupFamily)
-    (A : SelectiveIBEAdversaryOf ℕ Bool)
-    (bit : Bool) (n : ℕ) (d : P.G₀.Desc) (idStar st₀ : List Bool) (degVal : ℕ) :
-    have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-    let q := P.G₀.order d
-    let unif := (PMF.uniformOfFintype (ZMod q)).map ZMod.val
-    let law : PMF (ZMod q × List ℕ) := (PMF.uniformOfFintype (ZMod q)).bind fun α =>
-      ((PMF.iid unif degVal).map List.ofFn).map fun deltas => (α, deltas)
-    bdhiIdealInner P A bit n d idStar st₀ degVal = law.bind fun (α, deltas) =>
-      (PMF.uniformOfFintype (ZMod q)).bind fun r =>
-        (PMF.uniformOfFintype (ZMod q)ˣ).bind fun uβ =>
-          (PMF.uniformOfFintype (ZMod q)).bind fun wStar =>
-            let inp : BDHIInput P := ⟨d, qsdhPowers P d degVal α,
-              P.G₁.encode d (α • P.G₁.generator d), P.G₁.encode d (r • P.G₁.generator d),
-              P.GT.encode d ((r * α⁻¹) • P.GT.generator d)⟩
-            let cap := P.G₀.elemLenBound d
-            let f := polyProd q (uβ : ZMod q).val deltas
-            let pkSim := simPublicKey P cap inp wStar.val f
-            if inp.uWord == P.G₁.toFamily.encode d 0 ∨ f.headD 0 % q = 0 ∨
-                pkSim.g₁Word == P.G₀.encode d 0 then PMF.pure false
-            else
-              (ProbOracleComp.runWith (fun req st => PMF.pure
-                (simROHandler P cap inp idStar wStar.val deltas f degVal req st))
-                (A.choose n st₀ (encPublicKey P pkSim)) ([], false)).bind fun (chOut, s₁) =>
-                let ((m₀, m₁), st₁) := chOut
-                let mNat := if bit then m₁ else m₀
-                let ct := bdheChallengeCt P cap inp f mNat
-                (ProbOracleComp.runWith (fun req st => PMF.pure
-                  (simROHandler P cap inp idStar wStar.val deltas f degVal req st))
-                  (A.guess n st₁ (encCiphertextWord ct)) s₁).bind fun (b', s₂) =>
-                  PMF.pure (b' && !s₂.2) := by
-  have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-  unfold bdhiIdealInner
-  simp only [PMF.monad_bind_eq_bind, PMF.bind_map, PMF.bind_bind, Function.comp_def]
-  refine PMF.bind_congr_on_support _ _ _ fun α _ => ?_
-  conv_lhs =>
-    arg 2; ext r; arg 2; ext uβ
-    rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (P.G₀.order d)))]
-  conv_lhs =>
-    arg 2; ext r
-    rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ)]
-  rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (P.G₀.order d)))]
+  rw [bdhiChallengeCt_eq_skEncryptWord P d degVal mNat uβ α r wStar deltas hlen hbad1 hα]
+  have ⟨hu, hv⟩ := skEncryptWord_encoded P d u (α - wStar) wStar (r * α⁻¹) mNat
+  have hqG := hq₂ ⟨[], false⟩ _ chOut s₁ hs₁ _ hu hv
+  rw [simROHandler_eq_eagerDeltaROHandler_run P d degVal uβ α wStar r (r * α⁻¹) idStar deltas hlen
+    hbad1 (A.guess n chOut.2 (encCiphertextWord _)) deg₂ hqG s₁ (by simp at hl1; omega) hm1]
 
 private theorem closeTo_skEagerDeltasInner_bdhiIdealInner (P : PairingGroupFamily)
     (A : SelectiveIBEAdversaryOf ℕ Bool) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
-    (idStar st₀ : List Bool)
-    (deg₁ deg₂ degVal stBound : ℕ) (hdeg : deg₁ + deg₂ ≤ degVal)
-    (hq₁ : ∀ pk : PublicKey P, pk.desc = d →
-      (∃ x : P.G₀.Carrier d, pk.g₁Word = P.G₀.encode d x) →
-      (∃ y : P.G₁.Carrier d, pk.pkWord = P.G₁.encode d y) →
-      (A.choose n st₀ (encPublicKey P pk)).IsQueryBounded deg₁ ∧
-      ∀ (O : Bool × List Bool → StateT RealROMState PMF (List Bool)) chOut s₁,
-        (chOut, s₁) ∈ (ProbOracleComp.runWith O (A.choose n st₀ (encPublicKey P pk))
-          ([], false)).support → chOut.2.length ≤ stBound)
-    (hq₂ : ∀ st₁ : List Bool, st₁.length ≤ stBound → ∀ ct : CiphertextWord,
-      (∃ u : P.G₁.Carrier d, ct.uWord = P.G₁.encode d u) →
-      (∃ v : P.GT.Carrier d, ct.vWord = P.GT.encode d v) →
-      (A.guess n st₁ (encCiphertextWord ct)).IsQueryBounded deg₂) :
+    (idStar st₀ : List Bool) (deg₁ deg₂ degVal : ℕ) (hdeg : deg₁ + deg₂ ≤ degVal)
+    (hq : QueryBoundedAt P A n d st₀ deg₁ deg₂) :
     CloseTo (skEagerDeltasInner P A bit n d idStar st₀ degVal)
       (bdhiIdealInner P A bit n d idStar st₀ degVal)
       (((2 * degVal + 1 : ℕ) : ℝ≥0∞) / P.G₀.order d) := by
   have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   let q := P.G₀.order d
-  let unif := (PMF.uniformOfFintype (ZMod q)).map ZMod.val
   let law : PMF (ZMod q × List ℕ) :=
     (PMF.uniformOfFintype (ZMod q)).bind fun α =>
-      ((PMF.iid unif degVal).map List.ofFn).map fun deltas => (α, deltas)
-  rw [skEagerDeltasInner_eq_law_bind, bdhiIdealInner_eq_law_bind]
-  have hbad := badEvent_prob_le q degVal
-  refine (closeTo_bind_off_event law
+      ((PMF.iid (unifVal q) degVal).map List.ofFn).map fun deltas => (α, deltas)
+  let bad : Set (ZMod q × List ℕ) :=
     {p | p.1 = 0 ∨ (∃ m ∈ p.2, (m : ZMod q) = 0) ∨ (∃ m ∈ p.2, p.1 + (m : ZMod q) = 0)}
-    _ _ fun ⟨α, deltas⟩ hmem hgood => ?_).mono hbad
-  have hlen : deltas.length = degVal := by
-    simp only [law, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hmem
-    rcases hmem with ⟨α', _, deltas', ⟨v, _, rfl⟩, heq⟩
-    cases heq; simp
-  exact skEagerDeltas_eq_bdhiIdeal_on_good P A bit n d idStar st₀ deg₁ deg₂ degVal stBound
-    hdeg α deltas hlen hgood hq₁ hq₂
+  have hlhs : skEagerDeltasInner P A bit n d idStar st₀ degVal = law.bind fun (α, deltas) =>
+      (PMF.uniformOfFintype (ZMod q)).bind fun r' =>
+        (PMF.uniformOfFintype (ZMod q)ˣ).bind fun uβ =>
+          (PMF.uniformOfFintype (ZMod q)).bind fun wStar =>
+            skEagerDeltaBody P A bit n d idStar st₀ degVal uβ α wStar r' deltas := by
+    unfold skEagerDeltasInner; simp only [law, pmf_norm]; pmf_swap
+  have hrhs : bdhiIdealInner P A bit n d idStar st₀ degVal = law.bind fun (α, deltas) =>
+      (PMF.uniformOfFintype (ZMod q)).bind fun r =>
+        (PMF.uniformOfFintype (ZMod q)ˣ).bind fun uβ =>
+          (PMF.uniformOfFintype (ZMod q)).bind fun wStar =>
+            bdhiSimBody P A bit n d idStar st₀ degVal α r (uβ : ZMod q).val wStar.val deltas := by
+    unfold bdhiIdealInner; simp only [law, pmf_norm]; pmf_swap
+  rw [hlhs, hrhs]
+  classical
+  have hsum_le : (∑' p, law p * if p ∈ bad then (1 : ℝ≥0∞) else 0) ≤
+      ((2 * degVal + 1 : ℕ) : ℝ≥0∞) / q := by
+    rw [show (∑' p, law p * if p ∈ bad then (1 : ℝ≥0∞) else 0) = law.toOuterMeasure bad by
+      rw [PMF.toOuterMeasure_apply]
+      exact tsum_congr fun p => by by_cases hp : p ∈ bad <;> simp [hp]]
+    exact badEvent_prob_le q degVal
+  refine (CloseTo.bind_right_tsum law fun ⟨α, deltas⟩ hmem => ?_).mono hsum_le
+  by_cases hbad : (α, deltas) ∈ bad
+  · simp only [hbad, ↓reduceIte]
+    exact Game.closeTo_iff_advantage_le.mpr (Game.advantage_le_one _ _)
+  · simp only [hbad, ↓reduceIte]
+    have hlen : deltas.length = degVal := by
+      simp only [law] at hmem
+      supp_cases hmem with ⟨_, v, ⟨u, -, rfl⟩, -, rfl⟩
+      exact List.length_ofFn
+    have hα : α ≠ 0 := fun h => hbad (Or.inl h)
+    have hbad1 : ∀ m ∈ deltas, α + (m : ZMod q) ≠ 0 :=
+      fun m hm h => hbad (Or.inr (Or.inr ⟨m, hm, h⟩))
+    have hEq :
+        ((PMF.uniformOfFintype (ZMod q)).bind fun r' =>
+          (PMF.uniformOfFintype (ZMod q)ˣ).bind fun uβ =>
+            (PMF.uniformOfFintype (ZMod q)).bind fun wStar =>
+              skEagerDeltaBody P A bit n d idStar st₀ degVal uβ α wStar r' deltas) =
+        ((PMF.uniformOfFintype (ZMod q)).bind fun r =>
+          (PMF.uniformOfFintype (ZMod q)ˣ).bind fun uβ =>
+            (PMF.uniformOfFintype (ZMod q)).bind fun wStar =>
+              bdhiSimBody P A bit n d idStar st₀ degVal α r
+                (uβ : ZMod q).val wStar.val deltas) := by
+      relabel_uniform ← (Equiv.mulRight₀ α⁻¹ (inv_ne_zero hα)) with r
+      relabel_uniform ← (Equiv.mulRight (deltaUnitProd α deltas hbad1)) with uβ
+      peel_binds wStar
+      exact skEagerDeltas_pointwise_eq_bdhiIdeal P A bit n d idStar st₀ deg₁ deg₂ degVal hdeg
+        α r wStar uβ deltas hlen hbad hq
+    exact hEq ▸ CloseTo.refl _
 
-private noncomputable def bdhiRealInner (P : PairingGroupFamily)
-    (A : SelectiveIBEAdversaryOf ℕ Bool)
-    (bit : Bool) (deg : ℕ → ℕ) (n : ℕ) (d : P.G₀.Desc) (idStar st₀ : List Bool) : Game := do
+/-! ### Hop 4 (`bdhiIdealInner` vs `qDbdhiRealGame`) and concrete/asymptotic theorems -/
+
+private noncomputable def qDbdhiRealInner (P : PairingGroupFamily)
+    (A : SelectiveIBEAdversaryOf ℕ Bool) (bit : Bool) (deg : ℕ → ℕ) (n : ℕ) (d : P.G₀.Desc)
+    (idStar st₀ : List Bool) : Game := do
   let q := P.G₀.order d
   let α ← PMF.uniformOfFintype (ZMod q)
-  let r ← PMF.uniformOfFintype (ZMod q)
+  let r ← ProbComp.eval (P.G₀.sampleNonzeroExp n d)
   let β ← ProbComp.eval (P.G₀.sampleNonzeroExp n d)
   let wStar ← ProbComp.eval (P.G₀.sampleExp n d)
   let deltas ← ProbComp.eval (OracleComp.replicate (deg n) (P.G₀.sampleExp n d))
-  let inp : BDHIInput P := ⟨d, qsdhPowers P d (deg n) α,
-    P.G₁.encode d (α • P.G₁.generator d), P.G₁.encode d (r • P.G₁.generator d),
-    P.GT.encode d ((r * α⁻¹) • P.GT.generator d)⟩
-  let cap := P.G₀.elemLenBound d
-  let f := polyProd q β deltas
-  let pkSim := simPublicKey P cap inp wStar f
-  if inp.uWord == P.G₁.toFamily.encode d 0 ∨ f.headD 0 % q = 0 ∨
-      pkSim.g₁Word == P.G₀.encode d 0 then PMF.pure false
-  else
-    let (chOut, s₁) ← ProbOracleComp.runWith
-      (fun req st => PMF.pure (simROHandler P cap inp idStar wStar deltas f (deg n) req st))
-      (A.choose n st₀ (encPublicKey P pkSim)) ([], false)
-    let ((m₀, m₁), st₁) := chOut
-    let mNat := if bit then m₁ else m₀
-    let ct := bdheChallengeCt P cap inp f mNat
-    let (b', s₂) ← ProbOracleComp.runWith
-      (fun req st => PMF.pure (simROHandler P cap inp idStar wStar deltas f (deg n) req st))
-      (A.guess n st₁ (encCiphertextWord ct)) s₁
-    PMF.pure (b' && !s₂.2)
+  bdhiSimBody P A bit n d idStar st₀ (deg n) α (r : ZMod q) β wStar deltas
 
-private theorem closeTo_bdhiIdealInner_realInner (P : PairingGroupFamily)
+private theorem closeTo_bdhiIdealInner_qDbdhiRealInner (P : PairingGroupFamily)
     (A : SelectiveIBEAdversaryOf ℕ Bool) (bit : Bool) (deg : ℕ → ℕ) (n : ℕ) (d : P.G₀.Desc)
     (idStar st₀ : List Bool) :
     CloseTo (bdhiIdealInner P A bit n d idStar st₀ (deg n))
-      (bdhiRealInner P A bit deg n d idStar st₀)
-      (((deg n + 2 : ℕ) : ℝ≥0∞) * ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞)) := by
+      (qDbdhiRealInner P A bit deg n d idStar st₀)
+      (((deg n + 3 : ℕ) : ℝ≥0∞) * ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) + (P.G₀.order d : ℝ≥0∞)⁻¹) := by
   have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-  let q := P.G₀.order d; let ε : ℝ≥0∞ := (1 / 2 ^ n : ℝ≥0)
-  have hsum : ε + (ε + (deg n : ℝ≥0∞) * ε) =
-      (((deg n + 2 : ℕ) : ℝ≥0∞) * ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞)) := by
-    dsimp only [ε]; simp only [Nat.cast_add, Nat.cast_ofNat, add_mul]; ring
-  unfold bdhiIdealInner bdhiRealInner
+  have hq0 : (P.G₀.order d : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero
+  unfold bdhiIdealInner qDbdhiRealInner
   simp only [PMF.monad_bind_eq_bind]
-  let F : ZMod q → ZMod q → ℕ → ℕ → List ℕ → Game := fun α r β wStar deltas =>
-    let inp : BDHIInput P := ⟨d, qsdhPowers P d (deg n) α,
-      P.G₁.encode d (α • P.G₁.generator d), P.G₁.encode d (r • P.G₁.generator d),
-      P.GT.encode d ((r * α⁻¹) • P.GT.generator d)⟩
-    let cap := P.G₀.elemLenBound d; let f := polyProd q β deltas
-    let pkSim := simPublicKey P cap inp wStar f
-    if inp.uWord == P.G₁.toFamily.encode d 0 ∨ f.headD 0 % q = 0 ∨
-        pkSim.g₁Word == P.G₀.encode d 0 then PMF.pure false
-    else
-      (ProbOracleComp.runWith (fun req st => PMF.pure
-        (simROHandler P cap inp idStar wStar deltas f (deg n) req st))
-        (A.choose n st₀ (encPublicKey P pkSim)) ([], false)).bind fun (chOut, s₁) =>
-        let ((m₀, m₁), st₁) := chOut
-        let ct := bdheChallengeCt P cap inp f (if bit then m₁ else m₀)
-        (ProbOracleComp.runWith (fun req st => PMF.pure
-          (simROHandler P cap inp idStar wStar deltas f (deg n) req st))
-          (A.guess n st₁ (encCiphertextWord ct)) s₁).bind fun (b', s₂) => PMF.pure (b' && !s₂.2)
-  refine (CloseTo.bind_right _ fun α _ => CloseTo.bind_right _ fun r _ => ?_).mono
-    (le_of_eq hsum)
-  have hβ := (closeTo_sampleNonzeroExp_uniformVal P.G₀ n d).symm
-  have hw := (closeTo_sampleExp_uniformVal P.G₀ n d).symm
-  have hdel := CloseTo.iid_replicate (closeTo_sampleExp_uniformVal P.G₀ n d).symm (deg n)
-  have hmap :
-      ((PMF.uniformOfFintype (ZMod q)ˣ).bind fun uβ => (PMF.uniformOfFintype (ZMod q)).bind
-        fun wStar => ((PMF.iid ((PMF.uniformOfFintype (ZMod q)).map ZMod.val) (deg n)).map
-          List.ofFn).bind fun deltas => F α r (uβ : ZMod q).val wStar.val deltas) =
-      ((PMF.uniformOfFintype (ZMod q)ˣ).map fun u : (ZMod q)ˣ => (u : ZMod q).val).bind
-        fun β => ((PMF.uniformOfFintype (ZMod q)).map ZMod.val).bind fun wStar =>
-          ((PMF.iid ((PMF.uniformOfFintype (ZMod q)).map ZMod.val) (deg n)).map
-            List.ofFn).bind fun deltas => F α r β wStar deltas := by
-    conv_rhs => rw [PMF.bind_map]; dsimp only [Function.comp_def]; arg 2; ext uβ; rw [PMF.bind_map]
-    rfl
-  change CloseTo ((PMF.uniformOfFintype (ZMod q)ˣ).bind fun uβ =>
-    (PMF.uniformOfFintype (ZMod q)).bind fun wStar => ((PMF.iid
-      ((PMF.uniformOfFintype (ZMod q)).map ZMod.val) (deg n)).map List.ofFn).bind
-      fun deltas => F α r (uβ : ZMod q).val wStar.val deltas) _ _
-  rw [hmap]
-  refine hβ.bind (δ := ε + (deg n : ℝ≥0∞) * ε) fun β _ => ?_
-  refine hw.bind (δ := (deg n : ℝ≥0∞) * ε) fun wStar _ => ?_
-  refine (hdel.bind (δ := 0) fun deltas _ => ?_).mono (le_of_eq (add_zero _))
-  exact CloseTo.refl _
+  peel_binds α
+  generalize bdhiSimBody P A bit n d idStar st₀ (deg n) α = B
+  have hstep :
+      CloseTo
+        ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun r =>
+          (PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ).bind fun uβ =>
+            (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun wStar =>
+              ((PMF.iid (unifVal (P.G₀.order d)) (deg n)).map List.ofFn).bind fun deltas =>
+                B r (uβ : ZMod (P.G₀.order d)).val wStar.val deltas)
+        ((ProbComp.eval (P.G₀.sampleNonzeroExp n d)).bind fun r =>
+          (ProbComp.eval (P.G₀.sampleNonzeroExp n d)).bind fun β =>
+            (ProbComp.eval (P.G₀.sampleExp n d)).bind fun wStar =>
+              (ProbComp.eval (OracleComp.replicate (deg n) (P.G₀.sampleExp n d))).bind fun deltas =>
+                B (r : ZMod (P.G₀.order d)) β wStar deltas)
+        ((((P.G₀.order d : ℝ≥0)⁻¹ + 1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) +
+          ((((deg n : ℝ≥0∞) * ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) + 0) +
+            ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞)) + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞))) := by
+    refine closeTo_bind_map_right (closeTo_sampleNonzeroExp_uniform P.G₀ n d) fun r _ => ?_
+    refine closeTo_bind_map_left (closeTo_sampleNonzeroExp_uniformVal P.G₀ n d).symm fun uβ _ => ?_
+    refine closeTo_bind_map_left (closeTo_sampleExp_uniformVal P.G₀ n d).symm fun wStar _ => ?_
+    exact (CloseTo.iid_replicate (closeTo_sampleExp_uniformVal P.G₀ n d).symm (deg n)).bind
+      fun deltas _ => CloseTo.refl _
+  refine hstep.mono (le_of_eq ?_)
+  simp only [ENNReal.coe_add, ENNReal.coe_inv hq0, ENNReal.coe_natCast, Nat.cast_add, add_mul]
+  ring
 
-private theorem skSelectiveROMGame_eq_bind (P : PairingGroupFamily)
+private theorem qDbdhiRealGame_eq_bind (P : PairingGroupFamily) (deg : ℕ → ℕ)
     (setup : ℕ → PMF P.G₀.Desc) (A : SelectiveIBEAdversaryOf ℕ Bool) (bit : Bool) (n : ℕ) :
-    skSelectiveROMGame P setup A bit n = (setup n).bind fun d =>
+    P.qDbdhiRealGame deg setup (qdbdhiAdversary P deg bit A) n = (setup n).bind fun d =>
       (ProbComp.eval (A.target n)).bind fun ⟨idStar, st₀⟩ =>
-        skRealInner P A bit n d idStar st₀ := rfl
-
-private theorem bdhiRealGame_eq_bind (P : PairingGroupFamily) (deg : ℕ → ℕ)
-    (setup : ℕ → PMF P.G₀.Desc) (A : SelectiveIBEAdversaryOf ℕ Bool) (bit : Bool) (n : ℕ) :
-    bdhiRealGame P deg setup (bdhiAdversary P deg bit A) n = (setup n).bind fun d =>
-      (ProbComp.eval (A.target n)).bind fun ⟨idStar, st₀⟩ =>
-        bdhiRealInner P A bit deg n d idStar st₀ := by
+        qDbdhiRealInner P A bit deg n d idStar st₀ := by
   have hite (c : Prop) [Decidable c] (x y : ProbComp Bool) :
-      ProbComp.eval (if c then x else y) =
-        if c then ProbComp.eval x else ProbComp.eval y := by
+      ProbComp.eval (if c then x else y) = if c then ProbComp.eval x else ProbComp.eval y := by
     split_ifs <;> rfl
-  unfold bdhiRealGame bdhiAdversary bdhiRealInner
-  refine PMF.bind_congr_on_support _ _ _ fun d _ => ?_
-  simp only [hite, PMF.monad_bind_eq_bind, ProbComp.eval_bind,
-    ProbComp.eval_pure, ProbOracleComp.eval_runState]
-  conv_lhs =>
-    arg 2; ext α
-    rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (P.G₀.order d)))]
-  rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (P.G₀.order d)))]
+  unfold PairingGroupFamily.qDbdhiRealGame qdbdhiAdversary qdbdhiTail qDbdhiRealInner bdhiSimBody
+  simp only [hite, pmf_norm, ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.eval_runState,
+    P.G₁.smul_encode, P.GT.smul_encode, smul_smul]
+  peel_binds d
+  pmf_swap
 
 private theorem advantage_skSelectiveROM_bit_le (P : PairingGroupFamily) (deg : ℕ → ℕ)
     (setup : ℕ → PMF P.G₀.Desc) (A : SelectiveIBEAdversaryOf ℕ Bool) (bit : Bool) (n : ℕ)
-    (deg₁ deg₂ stBound : ℕ) (hdeg : deg₁ + deg₂ ≤ deg n)
-    (qMin : ℝ≥0) (hqMin : 0 < qMin)
-    (horder : ∀ d ∈ (setup n).support, qMin ≤ (P.G₀.order d : ℝ≥0))
-    (hq₁ : ∀ d ∈ (setup n).support, ∀ idStar st₀,
-      (idStar, st₀) ∈ (ProbComp.eval (A.target n)).support →
-      ∀ pk : PublicKey P, pk.desc = d →
-        (∃ x : P.G₀.Carrier d, pk.g₁Word = P.G₀.encode d x) →
-        (∃ y : P.G₁.Carrier d, pk.pkWord = P.G₁.encode d y) →
-        (A.choose n st₀ (encPublicKey P pk)).IsQueryBounded deg₁ ∧
-        ∀ (O : Bool × List Bool → StateT RealROMState PMF (List Bool)) chOut s₁,
-          (chOut, s₁) ∈ (ProbOracleComp.runWith O (A.choose n st₀ (encPublicKey P pk))
-            ([], false)).support → chOut.2.length ≤ stBound)
-    (hq₂ : ∀ d ∈ (setup n).support, ∀ st₁ : List Bool, st₁.length ≤ stBound →
-      ∀ ct : CiphertextWord,
-        (∃ u : P.G₁.Carrier d, ct.uWord = P.G₁.encode d u) →
-        (∃ v : P.GT.Carrier d, ct.vWord = P.GT.encode d v) →
-        (A.guess n st₁ (encCiphertextWord ct)).IsQueryBounded deg₂) :
+    (deg₁ deg₂ : ℕ) (hdeg : deg₁ + deg₂ ≤ deg n)
+    (hq : ∀ d ∈ (setup n).support, ∀ t ∈ (ProbComp.eval (A.target n)).support,
+      QueryBoundedAt P A n d t.2 deg₁ deg₂) :
     Game.advantage (skSelectiveROMGame P setup A bit n)
-      (bdhiRealGame P deg setup (bdhiAdversary P deg bit A) n) ≤
-    ((2 * deg n + 6 : ℕ) : ℝ≥0) / 2 ^ n + ((2 * deg n + 1 : ℕ) : ℝ≥0) / qMin := by
+        (P.qDbdhiRealGame deg setup (qdbdhiAdversary P deg bit A) n) ≤
+      ((2 * deg n + 7 : ℕ) : ℝ≥0) / 2 ^ n +
+        ((2 * deg n + 2 : ℕ) : ℝ≥0) *
+          (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal := by
+  rw [show skSelectiveROMGame P setup A bit n = (setup n).bind fun d =>
+      (ProbComp.eval (A.target n)).bind fun ⟨idStar, st₀⟩ =>
+        skRealInner P A bit n d idStar st₀ from rfl,
+    qDbdhiRealGame_eq_bind]
+  refine P.G₀.advantage_bind_le_add_mul_expected_inv_order (setup n) _ _ _ _ fun d hd => ?_
+  have hq0 : (P.G₀.order d : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero
   rw [← ENNReal.coe_le_coe, ← Game.closeTo_iff_coe_advantage_le]
-  rw [skSelectiveROMGame_eq_bind, bdhiRealGame_eq_bind]
-  refine (CloseTo.bind_right (setup n) fun d hd =>
-    CloseTo.bind_right (ProbComp.eval (A.target n)) fun ⟨idStar, st₀⟩ ht => ?_).mono le_rfl
-  have hc₁ := closeTo_skRealInner_idealInner P A bit n d idStar st₀ deg₁ deg₂
-    (fun uβ s => (hq₁ d hd idStar st₀ ht
-      (skKeyGenPair P d (uβ : ZMod (P.G₀.order d)).val s.val).1 rfl
-      ⟨(uβ : ZMod (P.G₀.order d)) • P.G₀.generator d,
-        by simp [skKeyGenPair, P.G₀.smul_encode]⟩
-      ⟨s • P.G₁.generator d, by simp [skKeyGenPair, P.G₁.smul_encode]⟩).1)
-    (fun uβ s st₁ ct hu hv ⟨chOut, s₁, _, hst⟩ =>
-      hq₂ d hd st₁ (hst ▸ (hq₁ d hd idStar st₀ ht
-        (skKeyGenPair P d (uβ : ZMod (P.G₀.order d)).val s.val).1 rfl
-        ⟨(uβ : ZMod (P.G₀.order d)) • P.G₀.generator d,
-          by simp [skKeyGenPair, P.G₀.smul_encode]⟩
-        ⟨s • P.G₁.generator d, by simp [skKeyGenPair, P.G₁.smul_encode]⟩).2 _ chOut s₁ ‹_›)
-        ct hu hv)
-  have hc₂ := skIdealExpInner_eq_eagerWStar P A bit n d idStar st₀
-  have hc₃ := skEagerWStarInner_eq_eagerDeltas P A bit n d idStar st₀ deg₁ deg₂ (deg n) hdeg
-    (fun uβ s => (hq₁ d hd idStar st₀ ht
-      (skKeyGenPair P d (uβ : ZMod (P.G₀.order d)).val s.val).1 rfl
-      ⟨(uβ : ZMod (P.G₀.order d)) • P.G₀.generator d,
-        by simp [skKeyGenPair, P.G₀.smul_encode]⟩
-      ⟨s • P.G₁.generator d, by simp [skKeyGenPair, P.G₁.smul_encode]⟩).1)
-    (fun uβ s wStar st₁ ct hu hv ⟨chOut, s₁, _, hst⟩ =>
-      hq₂ d hd st₁ (hst ▸ (hq₁ d hd idStar st₀ ht
-        (skKeyGenPair P d (uβ : ZMod (P.G₀.order d)).val s.val).1 rfl
-        ⟨(uβ : ZMod (P.G₀.order d)) • P.G₀.generator d,
-          by simp [skKeyGenPair, P.G₀.smul_encode]⟩
-        ⟨s • P.G₁.generator d, by simp [skKeyGenPair, P.G₁.smul_encode]⟩).2 _ chOut s₁ ‹_›)
-        ct hu hv)
-  have hc₄ := closeTo_skEagerDeltasInner_bdhiIdealInner P A bit n d idStar st₀ deg₁ deg₂
-    (deg n) stBound hdeg
-    (fun pk hpk1 hpk2 hpk3 => hq₁ d hd idStar st₀ ht pk hpk1 hpk2 hpk3) (hq₂ d hd)
-  have hc₅ := closeTo_bdhiIdealInner_realInner P A bit deg n d idStar st₀
-  rw [hc₂, hc₃] at hc₁
-  refine ((hc₁.trans hc₄).trans hc₅).mono ?_
-  have hqle : ((2 * deg n + 1 : ℕ) : ℝ≥0∞) / P.G₀.order d ≤
-      ((2 * deg n + 1 : ℕ) : ℝ≥0∞) / (qMin : ℝ≥0∞) := by
-    gcongr; exact ENNReal.coe_le_coe.mpr (horder d hd)
-  calc _ ≤ (((deg n + 4 : ℕ) : ℝ≥0∞) * ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) +
-        (((deg n + 2 : ℕ) : ℝ≥0∞) * ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞))) +
-        ((2 * deg n + 1 : ℕ) : ℝ≥0∞) / (qMin : ℝ≥0∞) := by
-          rw [add_assoc, add_comm (((2 * deg n + 1 : ℕ) : ℝ≥0∞) / _), ← add_assoc]
+  peel_binds t
+  have h1 := closeTo_skRealInner_idealInner P A bit n d t.1 t.2 deg₁ deg₂ (hq d hd t t_mem)
+  have h2 := skIdealExpInner_eq_eagerWStar P A bit n d t.1 t.2
+  have h3 := skEagerWStarInner_eq_eagerDeltas P A bit n d t.1 t.2 deg₁ deg₂ (deg n) hdeg
+    (hq d hd t t_mem)
+  have h4 := closeTo_skEagerDeltasInner_bdhiIdealInner P A bit n d t.1 t.2 deg₁ deg₂ (deg n) hdeg
+    (hq d hd t t_mem)
+  have h5 := closeTo_bdhiIdealInner_qDbdhiRealInner P A bit deg n d t.1 t.2
+  rw [h2, h3] at h1
+  game_trans (bdhiIdealInner P A bit n d t.1 t.2 (deg n))
+    using [h1.trans h4, h5]
+  have hcast : ((deg₁ + deg₂ + 4 : ℕ) : ℝ≥0∞) ≤ ((deg n + 4 : ℕ) : ℝ≥0∞) := by
+    exact_mod_cast Nat.add_le_add_right hdeg 4
+  calc _ ≤ ((deg n + 4 : ℕ) : ℝ≥0∞) * ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) +
+        ((2 * deg n + 1 : ℕ) : ℝ≥0∞) / P.G₀.order d +
+        (((deg n + 3 : ℕ) : ℝ≥0∞) * ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) + (P.G₀.order d : ℝ≥0∞)⁻¹) := by
           gcongr
     _ = _ := by
-          simp only [ENNReal.coe_add, ENNReal.coe_div hqMin.ne', ENNReal.coe_natCast,
-            one_div, ← add_mul, ← Nat.cast_add]
-          rw [show (deg n + 4 + (deg n + 2) : ℕ) = 2 * deg n + 6 by omega]
-          simp [div_eq_mul_inv]
+          simp only [ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_inv hq0, ENNReal.coe_natCast,
+            ENNReal.coe_ofNat, ENNReal.coe_one, div_eq_mul_inv, Nat.cast_add, Nat.cast_mul,
+            Nat.cast_ofNat]
+          ring
 
-/-- Concrete security reduction for selective-ID ROM Sakai–Kasahara IBE: for any security parameter
-`n` at which all queries of `A.choose` and `A.guess` are bounded by `deg₁ n + deg₂ n ≤ deg n` and
-all descriptors in `(setup n).support` have prime order at least `qMin`, the IND-sID-CPA advantage
-of `A` is bounded by the two `bdhiAdversary` advantages plus the dyadic and `1 / qMin` losses. -/
+/-- Concrete security reduction for selective-ID ROM Sakai–Kasahara IBE against
+`PairingGroupFamily.QDBDHI`: for any security parameter `n` at which all `choose`/`guess` queries
+of `A` are bounded by `deg₁ + deg₂ ≤ deg n`, the IND-sID-CPA advantage of `A` is bounded by the
+two `qdbdhiAdversary` advantages plus the dyadic and expected inverse-order losses. -/
 theorem advantage_skSelectiveROM_le_bounded (P : PairingGroupFamily) (deg : ℕ → ℕ)
     (setup : ℕ → PMF P.G₀.Desc) (A : SelectiveIBEAdversaryOf ℕ Bool) (n : ℕ)
-    (deg₁ deg₂ stBound : ℕ) (hdeg : deg₁ + deg₂ ≤ deg n)
-    (qMin : ℝ≥0) (hqMin : 0 < qMin)
-    (horder : ∀ d ∈ (setup n).support, qMin ≤ (P.G₀.order d : ℝ≥0))
-    (hq₁ : ∀ d ∈ (setup n).support, ∀ idStar st₀,
-      (idStar, st₀) ∈ (ProbComp.eval (A.target n)).support →
+    (deg₁ deg₂ : ℕ) (hdeg : deg₁ + deg₂ ≤ deg n)
+    (hq : ∀ d ∈ (setup n).support, ∀ t ∈ (ProbComp.eval (A.target n)).support,
       ∀ pk : PublicKey P, pk.desc = d →
         (∃ x : P.G₀.Carrier d, pk.g₁Word = P.G₀.encode d x) →
         (∃ y : P.G₁.Carrier d, pk.pkWord = P.G₁.encode d y) →
-        (A.choose n st₀ (encPublicKey P pk)).IsQueryBounded deg₁ ∧
-        ∀ (O : Bool × List Bool → StateT RealROMState PMF (List Bool)) chOut s₁,
-          (chOut, s₁) ∈ (ProbOracleComp.runWith O (A.choose n st₀ (encPublicKey P pk))
-            ([], false)).support → chOut.2.length ≤ stBound)
-    (hq₂ : ∀ d ∈ (setup n).support, ∀ st₁ : List Bool, st₁.length ≤ stBound →
-      ∀ ct : CiphertextWord,
-        (∃ u : P.G₁.Carrier d, ct.uWord = P.G₁.encode d u) →
-        (∃ v : P.GT.Carrier d, ct.vWord = P.GT.encode d v) →
-        (A.guess n st₁ (encCiphertextWord ct)).IsQueryBounded deg₂) :
+        (A.choose n t.2 (encPublicKey P pk)).IsQueryBounded deg₁ ∧
+        ∀ {σ : Type} (s₀ : σ) (oracle : Bool × List Bool → StateT σ PMF (List Bool))
+          (out₁ : ChoiceOut ℕ) (st₁ : σ),
+          (out₁, st₁) ∈ (ProbOracleComp.runWith oracle
+            (A.choose n t.2 (encPublicKey P pk)) s₀).support →
+          ∀ ct : CiphertextWord,
+            (∃ u : P.G₁.Carrier d, ct.uWord = P.G₁.encode d u) →
+            (∃ v : P.GT.Carrier d, ct.vWord = P.GT.encode d v) →
+            (A.guess n out₁.2 (encCiphertextWord ct)).IsQueryBounded deg₂) :
     Game.advantage (skSelectiveROMGame P setup A false n)
         (skSelectiveROMGame P setup A true n) ≤
-      Game.advantage (bdhiRealGame P deg setup (bdhiAdversary P deg false A) n)
-        (bdhiRandomGame P deg setup (bdhiAdversary P deg false A) n) +
-      Game.advantage (bdhiRealGame P deg setup (bdhiAdversary P deg true A) n)
-        (bdhiRandomGame P deg setup (bdhiAdversary P deg true A) n) +
-      ((4 * deg n + 12 : ℕ) : ℝ≥0) / 2 ^ n + ((4 * deg n + 2 : ℕ) : ℝ≥0) / qMin := by
-  have hF := advantage_skSelectiveROM_bit_le P deg setup A false n deg₁ deg₂ stBound hdeg
-    qMin hqMin horder hq₁ hq₂
-  have hT := advantage_skSelectiveROM_bit_le P deg setup A true n deg₁ deg₂ stBound hdeg
-    qMin hqMin horder hq₁ hq₂
-  have hrand : Game.advantage (bdhiRandomGame P deg setup (bdhiAdversary P deg false A) n)
-      (bdhiRandomGame P deg setup (bdhiAdversary P deg true A) n) = 0 := by
-    rw [bdhiRandomGame_false_eq_true, Game.advantage_self]
-  calc Game.advantage (skSelectiveROMGame P setup A false n)
-        (skSelectiveROMGame P setup A true n)
-      ≤ Game.advantage (skSelectiveROMGame P setup A false n)
-          (bdhiRealGame P deg setup (bdhiAdversary P deg false A) n) +
-        (Game.advantage (bdhiRealGame P deg setup (bdhiAdversary P deg false A) n)
-          (bdhiRandomGame P deg setup (bdhiAdversary P deg false A) n) +
-        (Game.advantage (bdhiRandomGame P deg setup (bdhiAdversary P deg false A) n)
-          (bdhiRandomGame P deg setup (bdhiAdversary P deg true A) n) +
-        (Game.advantage (bdhiRandomGame P deg setup (bdhiAdversary P deg true A) n)
-          (bdhiRealGame P deg setup (bdhiAdversary P deg true A) n) +
-        Game.advantage (bdhiRealGame P deg setup (bdhiAdversary P deg true A) n)
-          (skSelectiveROMGame P setup A true n)))) := by
-        refine (Game.advantage_triangle _
-          (bdhiRealGame P deg setup (bdhiAdversary P deg false A) n) _).trans
-          (add_le_add le_rfl ?_)
-        refine (Game.advantage_triangle _
-          (bdhiRandomGame P deg setup (bdhiAdversary P deg false A) n) _).trans
-          (add_le_add le_rfl ?_)
-        refine (Game.advantage_triangle _
-          (bdhiRandomGame P deg setup (bdhiAdversary P deg true A) n) _).trans
-          (add_le_add le_rfl ?_)
-        exact Game.advantage_triangle _
-          (bdhiRealGame P deg setup (bdhiAdversary P deg true A) n) _
-    _ ≤ _ := by
-        rw [hrand, zero_add, Game.advantage_comm (bdhiRandomGame _ _ _ _ n),
-          Game.advantage_comm (bdhiRealGame _ _ _ _ n) (skSelectiveROMGame _ _ _ _ n)]
-        calc _ ≤ (((2 * deg n + 6 : ℕ) : ℝ≥0) / 2 ^ n + ((2 * deg n + 1 : ℕ) : ℝ≥0) / qMin) +
-            (Game.advantage (bdhiRealGame P deg setup (bdhiAdversary P deg false A) n)
-              (bdhiRandomGame P deg setup (bdhiAdversary P deg false A) n) +
-            (Game.advantage (bdhiRealGame P deg setup (bdhiAdversary P deg true A) n)
-              (bdhiRandomGame P deg setup (bdhiAdversary P deg true A) n) +
-            (((2 * deg n + 6 : ℕ) : ℝ≥0) / 2 ^ n + ((2 * deg n + 1 : ℕ) : ℝ≥0) / qMin))) := by
-              gcongr
-          _ = _ := by
-              simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat]
-              ring
+      Game.advantage (P.qDbdhiRealGame deg setup (qdbdhiAdversary P deg false A) n)
+        (P.qDbdhiRandomGame deg setup (qdbdhiAdversary P deg false A) n) +
+      Game.advantage (P.qDbdhiRealGame deg setup (qdbdhiAdversary P deg true A) n)
+        (P.qDbdhiRandomGame deg setup (qdbdhiAdversary P deg true A) n) +
+      ((4 * deg n + 14 : ℕ) : ℝ≥0) / 2 ^ n +
+      ((4 * deg n + 4 : ℕ) : ℝ≥0) *
+        (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal := by
+  have hF := advantage_skSelectiveROM_bit_le P deg setup A false n deg₁ deg₂ hdeg hq
+  have hT := advantage_skSelectiveROM_bit_le P deg setup A true n deg₁ deg₂ hdeg hq
+  have hrand : Game.advantage
+      (P.qDbdhiRandomGame deg setup (qdbdhiAdversary P deg false A) n)
+      (P.qDbdhiRandomGame deg setup (qdbdhiAdversary P deg true A) n) = 0 := by
+    rw [qDbdhiRandomGame_false_eq_true, Game.advantage_self]
+  game_trans
+    (P.qDbdhiRealGame deg setup (qdbdhiAdversary P deg false A) n),
+    (P.qDbdhiRandomGame deg setup (qdbdhiAdversary P deg false A) n),
+    (P.qDbdhiRandomGame deg setup (qdbdhiAdversary P deg true A) n),
+    (P.qDbdhiRealGame deg setup (qdbdhiAdversary P deg true A) n)
+    using [hF, le_rfl, hrand.le, (Game.advantage_comm _ _).le, Game.advantage_comm _ _ ▸ hT]
+  simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat]
+  ring_nf; rfl
 
-/-- Private bounded-query helper for `DecisionBDHIHard.skSelectiveROMSecure`. -/
-private theorem skSelectiveROMSecure_bounded (P : PairingGroupFamily)
-    (setup : ℕ → PMF P.G₀.Desc) (hbdhi : DecisionBDHIHard P setup)
-    (A : SelectiveIBEAdversaryOf ℕ Bool) (hA : A.IsPPT encNat)
-    (deg₁ deg₂ stBound : ℕ → ℕ)
-    (hpoly₁ : PolynomiallyBounded deg₁) (hpoly₂ : PolynomiallyBounded deg₂)
-    (qMin : ℕ → ℝ≥0) (hqMinPos : ∀ n, 0 < qMin n) (hqMinNeg : Negligible fun n => 1 / qMin n)
-    (horder : ∀ n, ∀ d ∈ (setup n).support, qMin n ≤ (P.G₀.order d : ℝ≥0))
-    (hq₁ : ∀ n, ∀ d ∈ (setup n).support, ∀ idStar st₀,
-      (idStar, st₀) ∈ (ProbComp.eval (A.target n)).support →
-      ∀ pk : PublicKey P, pk.desc = d →
-        (∃ x : P.G₀.Carrier d, pk.g₁Word = P.G₀.encode d x) →
-        (∃ y : P.G₁.Carrier d, pk.pkWord = P.G₁.encode d y) →
-        (A.choose n st₀ (encPublicKey P pk)).IsQueryBounded (deg₁ n) ∧
-        ∀ (O : Bool × List Bool → StateT RealROMState PMF (List Bool)) chOut s₁,
-          (chOut, s₁) ∈ (ProbOracleComp.runWith O (A.choose n st₀ (encPublicKey P pk))
-            ([], false)).support → chOut.2.length ≤ stBound n)
-    (hq₂ : ∀ n, ∀ d ∈ (setup n).support, ∀ st₁ : List Bool, st₁.length ≤ stBound n →
-      ∀ ct : CiphertextWord,
-        (∃ u : P.G₁.Carrier d, ct.uWord = P.G₁.encode d u) →
-        (∃ v : P.GT.Carrier d, ct.vWord = P.GT.encode d v) →
-        (A.guess n st₁ (encCiphertextWord ct)).IsQueryBounded (deg₂ n)) :
-    Negligible fun n =>
-      Game.advantage (skSelectiveROMGame P setup A false n)
-        (skSelectiveROMGame P setup A true n) := by
-  obtain ⟨c₁, k₁, hc₁⟩ := polynomiallyBounded_iff_le.mp hpoly₁
-  obtain ⟨c₂, k₂, hc₂⟩ := polynomiallyBounded_iff_le.mp hpoly₂
-  let k := max k₁ k₂
-  let deg : ℕ → ℕ := fun n => (c₁ + c₂) * (n + 1) ^ k + 1
-  have hdeg_poly : PolynomiallyBounded deg := by dsimp [deg]; fun_prop
-  have hdeg_pt : ComputableInPolyTime deg encUnary encUnary := by
-    dsimp [deg]
-    exact ComputableInPolyTime.unary_add'
-      (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const (c₁ + c₂))
-        ((ComputableInPolyTime.unary_pow k).comp
-          (ComputableInPolyTime.unary_add' ComputableInPolyTime.id'
-            (ComputableInPolyTime.const 1))))
-      (ComputableInPolyTime.const 1)
-  have hdeg_pos : ∀ n, 1 ≤ deg n := fun n => Nat.le_add_left 1 _
-  have hdeg_sum (n : ℕ) : deg₁ n + deg₂ n ≤ deg n := by
-    have hp₁ : (n + 1) ^ k₁ ≤ (n + 1) ^ k :=
-      Nat.pow_le_pow_right (Nat.succ_pos n) (le_max_left _ _)
-    have hp₂ : (n + 1) ^ k₂ ≤ (n + 1) ^ k :=
-      Nat.pow_le_pow_right (Nat.succ_pos n) (le_max_right _ _)
-    have h1 := (hc₁ n).trans (Nat.mul_le_mul_left c₁ hp₁)
-    have h2 := (hc₂ n).trans (Nat.mul_le_mul_left c₂ hp₂)
-    dsimp [deg]
-    nlinarith
-  have hadvF := hbdhi deg hdeg_poly hdeg_pos (bdhiAdversary P deg false A)
-    (isPPT_bdhiAdversary P deg hdeg_pt false A hA)
-  have hadvT := hbdhi deg hdeg_poly hdeg_pos (bdhiAdversary P deg true A)
-    (isPPT_bdhiAdversary P deg hdeg_pt true A hA)
-  have hdyad : Negligible fun n : ℕ => (((4 * deg n + 12 : ℕ) : ℝ≥0) / 2 ^ n) := by
-    have hpow : Negligible fun n : ℕ => ((1 / 2 : ℝ≥0) ^ n) :=
-      negligible_geometric (by norm_num : (1 / 2 : ℝ≥0) < 1)
-    have hpoly4 : PolynomiallyBounded (fun n => 4 * deg n + 12) := by
-      dsimp [deg]; fun_prop
-    simpa only [div_eq_mul_inv, one_mul, inv_pow, mul_comm] using
-      hpow.mul_polynomiallyBounded hpoly4
-  have hqLoss : Negligible fun n : ℕ => (((4 * deg n + 2 : ℕ) : ℝ≥0) / qMin n) := by
-    have hpoly4' : PolynomiallyBounded (fun n => 4 * deg n + 2) := by
-      dsimp [deg]; fun_prop
-    simpa only [div_eq_mul_inv, one_mul, mul_one, mul_comm] using
-      hqMinNeg.mul_polynomiallyBounded hpoly4'
-  negligible using fun n =>
-    advantage_skSelectiveROM_le_bounded P deg setup A n (deg₁ n) (deg₂ n) (stBound n)
-      (hdeg_sum n) (qMin n) (hqMinPos n) (horder n) (hq₁ n) (hq₂ n)
-
-private theorem exists_poly_query_bounds_choose (P : PairingGroupFamily)
-    (setup : ℕ → PMF P.G₀.Desc) (A : SelectiveIBEAdversaryOf ℕ Bool) (hA : A.IsPPT encNat)
-    (hsetupLen : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support,
-      (P.G₀.encDesc d).length ≤ c * (n + 1) ^ k) :
-    ∃ deg₁ : ℕ → ℕ, PolynomiallyBounded deg₁ ∧
-      ∀ n, ∀ d ∈ (setup n).support, ∀ idStar st₀,
-        (idStar, st₀) ∈ (ProbComp.eval (A.target n)).support →
-        ∀ pk : PublicKey P, pk.desc = d →
-          (∃ x : P.G₀.Carrier d, pk.g₁Word = P.G₀.encode d x) →
-          (∃ y : P.G₁.Carrier d, pk.pkWord = P.G₁.encode d y) →
-          (A.choose n st₀ (encPublicKey P pk)).IsQueryBounded (deg₁ n) ∧
-          ∀ (O : Bool × List Bool → StateT RealROMState PMF (List Bool)) chOut s₁,
-            (chOut, s₁) ∈ (ProbOracleComp.runWith O (A.choose n st₀ (encPublicKey P pk))
-              ([], false)).support → chOut.2.length ≤ deg₁ n := by
-  obtain ⟨c_s, k_s, hs⟩ := hsetupLen
-  obtain ⟨c_0, k_0, h0⟩ := PrimeOrderGroupFamily.exists_length_encode_le P.G₀
-  obtain ⟨c_1, k_1, h1⟩ := PrimeOrderGroupFamily.exists_length_encode_le P.G₁.toFamily
-  obtain ⟨c_t, k_t, ht⟩ := hA.target.length_le
-  obtain ⟨t₁, ht₁_poly, hcomp₁⟩ :=
-    isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn.mp hA.choose
-  obtain ⟨c₁, k₁, hc₁⟩ := ht₁_poly.exists_le
-  let descB (n : ℕ) := c_s * (n + 1) ^ k_s
-  let g0B (n : ℕ) := c_0 * (descB n + 1) ^ k_0
-  let g1B (n : ℕ) := c_1 * (descB n + 1) ^ k_1
-  let st0B (n : ℕ) := c_t * (n + 1) ^ k_t
-  let pkB (n : ℕ) := 2 * descB n + 4 * g0B n + 2 * g1B n + 6
-  let stage1B (n : ℕ) := 2 * n + 4 * st0B n + 2 * pkB n + 6
-  let deg₁ (n : ℕ) := c₁ * (stage1B n + 1) ^ k₁
-  refine ⟨deg₁, by dsimp [deg₁, stage1B, pkB, st0B, g0B, g1B, descB]; fun_prop, ?_⟩
-  intro n d hd idStar st₀ htar pk hpkd ⟨x, hxg⟩ ⟨y, hyp⟩
-  have hdl : (P.G₀.encDesc d).length ≤ descB n := hs n d hd
-  have hst0 : st₀.length ≤ st0B n := by
-    have hlen := ht n (idStar, st₀) htar
-    simp only [length_encProd, encBits_apply, encUnary_apply, List.length_replicate] at hlen ⊢
-    dsimp [st0B]; omega
-  have hpkl : (encPublicKey P pk).length ≤ pkB n := by
-    have hx_le : pk.g₁Word.length ≤ g0B n := by
-      rw [hxg]; exact (h0 d x).trans (Nat.mul_le_mul_left c_0
-        (Nat.pow_le_pow_left (Nat.add_le_add_right hdl 1) k_0))
-    have hy_le : pk.pkWord.length ≤ g1B n := by
-      rw [hyp]; exact (h1 d y).trans (Nat.mul_le_mul_left c_1
-        (Nat.pow_le_pow_left (Nat.add_le_add_right hdl 1) k_1))
-    rw [encPublicKey_apply]
-    simp only [encPublicKeyFields, length_encProd, encBits_apply, hpkd]
-    dsimp [pkB]; omega
-  have hstage1 : (encGuessInput (n, st₀, encPublicKey P pk)).length ≤ stage1B n := by
-    simp only [encGuessInput, length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
-    dsimp only [stage1B]; omega
-  have ht1_le : t₁ (n, st₀, encPublicKey P pk) ≤ deg₁ n :=
-    (hc₁ _).trans (Nat.mul_le_mul_left c₁
-      (Nat.pow_le_pow_left (Nat.add_le_add_right hstage1 1) k₁))
-  refine ⟨(hcomp₁.isQueryBounded (n, st₀, encPublicKey P pk)).mono ht1_le, ?_⟩
-  intro O chOut s₁ hmem
-  have hcl := hcomp₁.length_le (n, st₀, encPublicKey P pk) O ([], false) s₁ hmem
-  simp only [encChoiceOut, length_encProd, encBits_apply] at hcl
-  omega
-
-private theorem exists_poly_query_bounds_guess (P : PairingGroupFamily)
-    (setup : ℕ → PMF P.G₀.Desc) (A : SelectiveIBEAdversaryOf ℕ Bool) (hA : A.IsPPT encNat)
-    (hsetupLen : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support,
-      (P.G₀.encDesc d).length ≤ c * (n + 1) ^ k)
-    (stBound : ℕ → ℕ) (hstPoly : PolynomiallyBounded stBound) :
-    ∃ deg₂ : ℕ → ℕ, PolynomiallyBounded deg₂ ∧
-      ∀ n, ∀ d ∈ (setup n).support, ∀ st₁ : List Bool, st₁.length ≤ stBound n →
-        ∀ ct : CiphertextWord,
-          (∃ u : P.G₁.Carrier d, ct.uWord = P.G₁.encode d u) →
-          (∃ v : P.GT.Carrier d, ct.vWord = P.GT.encode d v) →
-          (A.guess n st₁ (encCiphertextWord ct)).IsQueryBounded (deg₂ n) := by
-  obtain ⟨c_s, k_s, hs⟩ := hsetupLen
-  obtain ⟨c_1, k_1, h1⟩ := PrimeOrderGroupFamily.exists_length_encode_le P.G₁.toFamily
-  obtain ⟨c_T, k_T, hT⟩ := PrimeOrderGroupFamily.exists_length_encode_le P.GT.toFamily
-  obtain ⟨t₂, ht₂_poly, hcomp₂⟩ :=
-    isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn.mp hA.guess
-  obtain ⟨c₂, k₂, hc₂⟩ := ht₂_poly.exists_le
-  let descB (n : ℕ) := c_s * (n + 1) ^ k_s
-  let g1B (n : ℕ) := c_1 * (descB n + 1) ^ k_1
-  let gTB (n : ℕ) := c_T * (descB n + 1) ^ k_T
-  let ctB (n : ℕ) := 2 * g1B n + gTB n + 2
-  let stage2B (n : ℕ) := 2 * n + 4 * stBound n + 2 * ctB n + 6
-  let deg₂ (n : ℕ) := c₂ * (stage2B n + 1) ^ k₂
-  refine ⟨deg₂, by dsimp [deg₂, stage2B, ctB, g1B, gTB, descB]; fun_prop, ?_⟩
-  intro n d hd st₁ hst₁ ct ⟨u, hu⟩ ⟨v, hv⟩
-  have hdl : (P.G₀.encDesc d).length ≤ descB n := hs n d hd
-  have hu_le : ct.uWord.length ≤ g1B n := by
-    rw [hu]; exact (h1 d u).trans (Nat.mul_le_mul_left c_1
-      (Nat.pow_le_pow_left (Nat.add_le_add_right hdl 1) k_1))
-  have hv_le : ct.vWord.length ≤ gTB n := by
-    rw [hv]; exact (hT d v).trans (Nat.mul_le_mul_left c_T
-      (Nat.pow_le_pow_left (Nat.add_le_add_right hdl 1) k_T))
-  have hctl : (encCiphertextWord ct).length ≤ ctB n := by
-    rw [encCiphertextWord_apply]
-    simp only [encCiphertextWordFields, length_encProd, encBits_apply]
-    dsimp [ctB]; omega
-  have hstage2 : (encGuessInput (n, st₁, encCiphertextWord ct)).length ≤ stage2B n := by
-    simp only [encGuessInput, length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
-    dsimp only [stage2B]; omega
-  have ht2_le : t₂ (n, st₁, encCiphertextWord ct) ≤ deg₂ n :=
-    (hc₂ _).trans (Nat.mul_le_mul_left c₂
-      (Nat.pow_le_pow_left (Nat.add_le_add_right hstage2 1) k₂))
-  exact (hcomp₂.isQueryBounded (n, st₁, encCiphertextWord ct)).mono ht2_le
-
-private theorem exists_poly_query_bounds (P : PairingGroupFamily)
-    (setup : ℕ → PMF P.G₀.Desc) (A : SelectiveIBEAdversaryOf ℕ Bool) (hA : A.IsPPT encNat)
-    (hsetupLen : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support,
-      (P.G₀.encDesc d).length ≤ c * (n + 1) ^ k) :
-    ∃ (deg₁ deg₂ stBound : ℕ → ℕ),
-      PolynomiallyBounded deg₁ ∧ PolynomiallyBounded deg₂ ∧
-      (∀ n, ∀ d ∈ (setup n).support, ∀ idStar st₀,
-        (idStar, st₀) ∈ (ProbComp.eval (A.target n)).support →
-        ∀ pk : PublicKey P, pk.desc = d →
-          (∃ x : P.G₀.Carrier d, pk.g₁Word = P.G₀.encode d x) →
-          (∃ y : P.G₁.Carrier d, pk.pkWord = P.G₁.encode d y) →
-          (A.choose n st₀ (encPublicKey P pk)).IsQueryBounded (deg₁ n) ∧
-          ∀ (O : Bool × List Bool → StateT RealROMState PMF (List Bool)) chOut s₁,
-            (chOut, s₁) ∈ (ProbOracleComp.runWith O (A.choose n st₀ (encPublicKey P pk))
-              ([], false)).support → chOut.2.length ≤ stBound n) ∧
-      (∀ n, ∀ d ∈ (setup n).support, ∀ st₁ : List Bool, st₁.length ≤ stBound n →
-        ∀ ct : CiphertextWord,
-          (∃ u : P.G₁.Carrier d, ct.uWord = P.G₁.encode d u) →
-          (∃ v : P.GT.Carrier d, ct.vWord = P.GT.encode d v) →
-          (A.guess n st₁ (encCiphertextWord ct)).IsQueryBounded (deg₂ n)) := by
-  obtain ⟨deg₁, hp₁, hq₁⟩ := exists_poly_query_bounds_choose P setup A hA hsetupLen
-  obtain ⟨deg₂, hp₂, hq₂⟩ := exists_poly_query_bounds_guess P setup A hA hsetupLen deg₁ hp₁
-  exact ⟨deg₁, deg₂, deg₁, hp₁, hp₂, hq₁, hq₂⟩
-
-/-- Original selective-ID ROM `IND-sID-CPA` security step under the novel assumption
-`DecisionBDHIHard`: for any polynomially sized parameter setup whose prime order `q` has
-negligible reciprocal `1 / qMin n`, word-level Sakai–Kasahara IBE with exponent-encoded
+/-- Original selective-ID ROM `IND-sID-CPA` security step under the library-novel asymmetric
+`PairingGroupFamily.QDBDHI` assumption (quantified over polynomially bounded degree schedules):
+for any polynomially sized parameter setup, word-level Sakai–Kasahara IBE with exponent-encoded
 target-group messages (`mNat ↦ mNat • gT` in `P.GT`, where `skDecrypt` recovers the `P.GT`
 element word `P.GT.encode d ((mNat : ZMod q) • gT)`) satisfies `SKSelectiveROMSecure`. -/
-theorem DecisionBDHIHard.skSelectiveROMSecure (P : PairingGroupFamily)
-    (setup : ℕ → PMF P.G₀.Desc) (hbdhi : DecisionBDHIHard P setup)
+theorem skSelectiveROMSecure_of_qdbdhi (P : PairingGroupFamily)
+    (setup : ℕ → PMF P.G₀.Desc)
+    (hQDBDHI : ∀ deg : ℕ → ℕ, PolynomiallyBounded deg → P.QDBDHI deg setup)
     (hsetupLen : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support,
-      (P.G₀.encDesc d).length ≤ c * (n + 1) ^ k)
-    (qMin : ℕ → ℝ≥0) (hqMinPos : ∀ n, 0 < qMin n) (hqMinNeg : Negligible fun n => 1 / qMin n)
-    (horder : ∀ n, ∀ d ∈ (setup n).support, qMin n ≤ (P.G₀.order d : ℝ≥0)) :
+      (P.G₀.encDesc d).length ≤ c * (n + 1) ^ k) :
     SKSelectiveROMSecure P setup := by
   intro A hA
-  obtain ⟨deg₁, deg₂, stBound, hp₁, hp₂, hq₁, hq₂⟩ :=
-    exists_poly_query_bounds P setup A hA hsetupLen
-  exact skSelectiveROMSecure_bounded P setup hbdhi A hA deg₁ deg₂ stBound hp₁ hp₂
-    qMin hqMinPos hqMinNeg horder hq₁ hq₂
-
-/-- Step corollary of `DecisionBDHIHard.skSelectiveROMSecure` (exponent-encoded target-group
-messages, under the novel assumption `DecisionBDHIHard`) for setups with `2 ^ n ≤ P.G₀.order d`. -/
-theorem DecisionBDHIHard.skSelectiveROMSecure_of_pow_le (P : PairingGroupFamily)
-    (setup : ℕ → PMF P.G₀.Desc) (hbdhi : DecisionBDHIHard P setup)
-    (hsetupLen : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support,
-      (P.G₀.encDesc d).length ≤ c * (n + 1) ^ k)
-    (hpow : ∀ n, ∀ d ∈ (setup n).support, 2 ^ n ≤ P.G₀.order d) :
-    SKSelectiveROMSecure P setup := by
-  refine hbdhi.skSelectiveROMSecure P setup hsetupLen (fun n => (2 : ℝ≥0) ^ n)
-    (fun n => by positivity) ?_ fun n d hd => ?_
-  · have h : Negligible fun n : ℕ => ((1 / 2 : ℝ≥0) ^ n) :=
-      negligible_geometric (by norm_num : (1 / 2 : ℝ≥0) < 1)
-    simpa only [one_div_pow] using h
-  · exact_mod_cast hpow n d hd
+  obtain ⟨c_s, k_s, hs⟩ := hsetupLen
+  obtain ⟨c₀, k₀, h0⟩ := P.G₀.exists_length_encode_le
+  obtain ⟨c₁, k₁, h1⟩ := P.G₁.toFamily.exists_length_encode_le
+  obtain ⟨cT, kT, hT⟩ := P.GT.toFamily.exists_length_encode_le
+  let descB (n : ℕ) := c_s * (n + 1) ^ k_s
+  let pkLen (n : ℕ) := 2 * descB n + 4 * (c₀ * (descB n + 1) ^ k₀) +
+    2 * (c₁ * (descB n + 1) ^ k₁) + 6
+  let ctLen (n : ℕ) := 2 * (c₁ * (descB n + 1) ^ k₁) + cT * (descB n + 1) ^ kT + 2
+  obtain ⟨Q₁, Q₂, hQ₁, hQ₂, hbounds⟩ :=
+    hA.exists_poly_query_bounds (pkLen := pkLen) (ctLen := ctLen)
+      (by dsimp [pkLen, descB]; fun_prop) (by dsimp [ctLen, descB]; fun_prop)
+  obtain ⟨c_1, k_1, hc1⟩ := polynomiallyBounded_iff_le.mp hQ₁
+  obtain ⟨c_2, k_2, hc2⟩ := polynomiallyBounded_iff_le.mp hQ₂
+  let k := max k_1 k_2
+  let deg : ℕ → ℕ := fun n => (c_1 + c_2) * (n + 1) ^ k + 1
+  have hdeg_poly : PolynomiallyBounded deg := by dsimp [deg]; fun_prop
+  have hdeg_pt : ComputableInPolyTime deg encUnary encUnary := by realize_ppt [deg]
+  have hdeg_sum (n : ℕ) : Q₁ n + Q₂ n ≤ deg n := by
+    have h1' := (hc1 n).trans (Nat.mul_le_mul_left c_1 (Nat.pow_le_pow_right (Nat.succ_pos n)
+      (le_max_left k_1 k_2)))
+    have h2' := (hc2 n).trans (Nat.mul_le_mul_left c_2 (Nat.pow_le_pow_right (Nat.succ_pos n)
+      (le_max_right k_1 k_2)))
+    dsimp [deg]; nlinarith
+  have hadvF := hQDBDHI deg hdeg_poly (qdbdhiAdversary P deg false A)
+    (isPPT_qdbdhiAdversary P deg hdeg_pt false A hA)
+  have hadvT := hQDBDHI deg hdeg_poly (qdbdhiAdversary P deg true A)
+    (isPPT_qdbdhiAdversary P deg hdeg_pt true A hA)
+  have hinv := (hQDBDHI (fun _ => 0) (by fun_prop)).negligible_expected_inv_order
+  have hq (n : ℕ) (d : P.G₀.Desc) (hd : d ∈ (setup n).support) (t : List Bool × List Bool)
+      (ht : t ∈ (ProbComp.eval (A.target n)).support) :
+      QueryBoundedAt P A n d t.2 (Q₁ n) (Q₂ n) := by
+    intro pk hpkd ⟨x, hxg⟩ ⟨y, hyp⟩
+    have hdl : (P.G₀.encDesc d).length ≤ descB n := hs n d hd
+    have hpkLen : (encPublicKey P pk).length ≤ pkLen n := by
+      have hx' : (P.G₀.encode d x).length ≤ c₀ * (descB n + 1) ^ k₀ :=
+        (h0 d x).trans (Nat.mul_le_mul_left c₀
+          (Nat.pow_le_pow_left (Nat.add_le_add_right hdl 1) k₀))
+      have hy' : (P.G₁.encode d y).length ≤ c₁ * (descB n + 1) ^ k₁ :=
+        (h1 d y).trans (Nat.mul_le_mul_left c₁
+          (Nat.pow_le_pow_left (Nat.add_le_add_right hdl 1) k₁))
+      dsimp only [pkLen]; enc_len [encPublicKey_apply, hpkd, hxg, hyp]
+    obtain ⟨hC, hG⟩ := hbounds n n le_rfl t ht (encPublicKey P pk) hpkLen
+    refine ⟨hC, fun s₀ oracle out₁ st₁ hout ct ⟨u, hu⟩ ⟨v, hv⟩ => hG s₀ oracle out₁ st₁ hout
+      (encCiphertextWord ct) ?_⟩
+    have hu' : (P.G₁.encode d u).length ≤ c₁ * (descB n + 1) ^ k₁ :=
+      (h1 d u).trans (Nat.mul_le_mul_left c₁ (Nat.pow_le_pow_left (Nat.add_le_add_right hdl 1) k₁))
+    have hv' : (P.GT.encode d v).length ≤ cT * (descB n + 1) ^ kT :=
+      (hT d v).trans (Nat.mul_le_mul_left cT (Nat.pow_le_pow_left (Nat.add_le_add_right hdl 1) kT))
+    dsimp only [ctLen]; enc_len [encCiphertextWord_apply, hu, hv]
+  negligible using fun n =>
+    advantage_skSelectiveROM_le_bounded P deg setup A n (Q₁ n) (Q₂ n) (hdeg_sum n) (hq n)
 
 end Cslib.Crypto.SakaiKasaharaIBE
