@@ -4221,6 +4221,7 @@ public import CslibFrontier.Computability.PolyTime.CSP.OneHot
 public import CslibFrontier.Algorithms.WordRAM.Recursive.Reverse
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Compression
+public import CslibFrontier.Computability.QueryComplexity.ApproximateDegree.DualComposition.Barycentric
 public import CslibFrontier.Computability.WordRAM.PointerMachine.Representation
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.Char2AdditiveFold
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.MSBProgram
@@ -12041,6 +12042,7 @@ public import CslibFrontier.Algorithms.Lean.MaxFlow.Dinitz
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.DescFactorialExp
 public import CslibFrontier.Computability.Circuit.Arithmetic.ROABP.SplitRank
 public import CslibFrontier.Computability.Communication.Protocol.Balancing
+public import CslibFrontier.Computability.QueryComplexity.ApproximateDegree.DualComposition.Operator
 public import CslibFrontier.Foundations.Data.List.Finset
 public import CslibFrontier.Computability.Communication.ViewProtocol
 public import CslibFrontier.MachineLearning.OnlineLearning.EntropicFTRL

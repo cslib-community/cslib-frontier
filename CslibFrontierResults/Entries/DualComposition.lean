@@ -32,16 +32,18 @@ register_result "sherstov-bun-thaler-dual-composition-and-or" where
     Cslib.QueryComplexity.approxDegree_le_iff_isApproxByDegree,
     Cslib.QueryComplexity.lt_approxDegree_of_isDualPoly,
     Cslib.QueryComplexity.exists_isDualPoly_of_lt_approxDegree,
+    Cslib.QueryComplexity.isDualPoly_dualComp_andOfOr_explicit,
+    Cslib.QueryComplexity.isDualPoly_dualComp_tribes_explicit,
+    Cslib.QueryComplexity.mul_le_two_hundred_mul_approxDegree_andOfOr_sq,
+    Cslib.QueryComplexity.mul_le_two_hundred_mul_approxDegree_tribes_sq
+  ]
+  corollaries := [
     Cslib.QueryComplexity.sum_abs_dualComp,
     Cslib.QueryComplexity.fourierCoeff_dualComp_eq_zero,
     Cslib.QueryComplexity.isDualPoly_dualComp_and,
     Cslib.QueryComplexity.isDualPoly_dualComp_or,
     Cslib.QueryComplexity.isDualPoly_orDualPoly,
-    Cslib.QueryComplexity.isDualPoly_andDualPoly,
-    Cslib.QueryComplexity.isDualPoly_dualComp_andOfOr_explicit,
-    Cslib.QueryComplexity.isDualPoly_dualComp_tribes_explicit,
-    Cslib.QueryComplexity.mul_le_two_hundred_mul_approxDegree_andOfOr_sq,
-    Cslib.QueryComplexity.mul_le_two_hundred_mul_approxDegree_tribes_sq
+    Cslib.QueryComplexity.isDualPoly_andDualPoly
   ]
   review := .agentReviewed
   reviewNote := "Independent non-author audit by reviewer-t1-1c-shard6 on 2026-12-11. Checked \
