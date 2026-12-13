@@ -57,9 +57,9 @@ private abbrev constToyParams (_ : ℕ) : Params := toyParams
 
 private instance (κ : ℕ) : NeZero (constToyParams κ).q := ⟨Nat.succ_ne_zero 16⟩
 
-private def constZeroHash : CompressedHashFamily constToyParams := fun _ _ => 0
+private def constZeroHash (κ : ℕ) : Hash (constToyParams κ) := fun _ => 0
 
-private theorem constZeroHash_isPolyTime : constZeroHash.IsPolyTime :=
+private theorem constZeroHash_isPolyTime : HashFamily.IsPolyTime constToyParams constZeroHash :=
   ComputableInPolyTime.const (polyResidues (0 : Fin toyParams.n → ZMod toyParams.q))
 
 private def toyForger : CompressedForger constToyParams := fun _ _ => pure ([], toySig)
@@ -95,21 +95,21 @@ theorem growingParams_valid (κ : ℕ) :
     by simp [growingParams], by simp [growingParams]; omega⟩,
     by simp [growingParams]; omega⟩
 
-/-- `growingParams` is polynomial-time computable in `encCompressedParams` (unary dimensions,
+/-- `growingParams` is polynomial-time computable in `encParams` (unary dimensions,
 binary exponential modulus and masking bound). -/
 theorem growingParams_polyTime :
-    ComputableInPolyTime growingParams encUnary encCompressedParams := by
+    ComputableInPolyTime growingParams encUnary encParams := by
   have hsuccU : ComputableInPolyTime (fun κ => κ + 1) encUnary encUnary := by polytime
   have hpow : ComputableInPolyTime (fun κ => 2 ^ (κ + 1)) encUnary encNat := by polytime
   have hq : ComputableInPolyTime (fun κ => 4 * 2 ^ (κ + 1) + 1) encUnary encNat := by polytime
   have hγ₁ : ComputableInPolyTime (fun κ => 2 * 2 ^ (κ + 1)) encUnary encNat := by polytime
-  exact encCompressedParams_mk_polyTime hsuccU hq hsuccU hsuccU
+  exact encParams_mk_polyTime hsuccU hq hsuccU hsuccU
     (ComputableInPolyTime.const 1) hγ₁ (ComputableInPolyTime.const 2)
     (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 1)
 
 /-- Non-trivial hash family on `growingParams` reading every diagonal entry of `w₁` and the first
 `κ + 1` bits of `msg`. -/
-private def growingHash : CompressedHashFamily growingParams := fun κ ⟨w₁, msg⟩ j =>
+private def growingHash (κ : ℕ) : Hash (growingParams κ) := fun ⟨w₁, msg⟩ j =>
   ((w₁ j j + if msg.getD j.val false then 1 else 0 : ℤ) : ZMod (growingParams κ).q)
 
 private theorem growingParams_one_ne_zero (κ : ℕ) : (1 : ZMod (growingParams κ).q) ≠ 0 := by
@@ -127,40 +127,40 @@ theorem growingHash_reads_inputs (κ : ℕ) :
         growingHash κ (fun _ _ => 0, [false]) ⟨0, Nat.succ_pos κ⟩ := by
   simp [growingHash, growingParams_one_ne_zero κ]
 
+private def hashInputDecoder : Decoder encHashInputWords :=
+  Decoder.pair (Decoder.list (Decoder.list Decoder.intBin)) Decoder.bits
+
 /-- `growingHash` is a uniform deterministic polynomial-time commitment hash family on
 `growingParams`. -/
-theorem growingHash_isPolyTime : growingHash.IsPolyTime := by
+theorem growingHash_isPolyTime : HashFamily.IsPolyTime growingParams growingHash := by
   have hP := growingParams_polyTime
-  have hsec : ComputableInPolyTime (fun x : CompressedHashInput growingParams => x.secParam)
-      (encCompressedHashInput growingParams) encUnary :=
-    encCompressedHashInput_secParam_polyTime growingParams ComputableInPolyTime.id'
-  have hhigh : ComputableInPolyTime
-      (fun x : CompressedHashInput growingParams => encodeIntVec x.highBits)
-      (encCompressedHashInput growingParams) encBits :=
-    encCompressedHashInput_highBits_polyTime growingParams ComputableInPolyTime.id'
-  have hmsg : ComputableInPolyTime (fun x : CompressedHashInput growingParams => x.msg)
-      (encCompressedHashInput growingParams) encBits :=
-    encCompressedHashInput_msg_polyTime growingParams ComputableInPolyTime.id'
-  have hrows : ComputableInPolyTime
-      (fun x : CompressedHashInput growingParams =>
-        (Decoder.list (Decoder.list Decoder.intBin)).decode (encodeIntVec x.highBits))
-      (encCompressedHashInput growingParams) encCompressedIntVec := by
-    polytime
+  have hwords : ComputableInPolyTime (HashInput.words (P := growingParams))
+      (encHashInput growingParams) (encProd encUnary encBits) :=
+    ComputableInPolyTime.of_eq fun _ => rfl
+  have _ : ComputableInPolyTime (fun x : HashInput growingParams => x.secParam)
+      (encHashInput growingParams) encUnary := hwords.fst'
+  have _ : ComputableInPolyTime
+      (fun x : HashInput growingParams => hashInputDecoder.decode x.words.2)
+      (encHashInput growingParams) encHashInputWords :=
+    hashInputDecoder.computableInPolyTime.comp hwords.snd'
   have hnat : ComputableInPolyTime
-      (fun x : CompressedHashInput growingParams =>
+      (fun x : HashInput growingParams =>
+        let (rows, msg) := hashInputDecoder.decode x.words.2
         (List.range (growingParams x.secParam).n).map fun j =>
-          ((((((Decoder.list (Decoder.list Decoder.intBin)).decode
-            (encodeIntVec x.highBits)).getD j []).getD j 0) +
-            if x.msg.getD j false then 1 else 0) % ((growingParams x.secParam).q : ℤ)).toNat)
-      (encCompressedHashInput growingParams) (encList encNat) := by
+          ((((rows.getD j []).getD j 0) +
+            if msg.getD j false then 1 else 0) % ((growingParams x.secParam).q : ℤ)).toNat)
+      (encHashInput growingParams) (encList encNat) := by
     polytime
   refine hnat.of_enc_eq fun x => congrArg (encList encNat) ?_
+  have hdec : hashInputDecoder.decode x.words.2 = (intVecLists x.highBits, x.msg) :=
+    Decoder.decode_enc hashInputDecoder _
+  simp only [hdec]
   refine List.ext_getElem (by simp [polyResidues]) fun j hj _ => ?_
   have hjn : j < (growingParams x.secParam).n := by simpa [polyResidues] using hj
   have hjk : j < (growingParams x.secParam).k := hjn
   simp only [List.getElem_map, List.getElem_range, polyResidues, List.getElem_ofFn, growingHash,
-    encodeIntVec, Decoder.decode_enc, intVecList, List.getD_eq_getElem?_getD, List.getElem?_ofFn,
-    hjn, hjk, dite_true, Option.getD_some, ZMod.toNat_emod_eq_val]
+    intVecLists, List.getD_eq_getElem?_getD, List.getElem?_ofFn, hjn, hjk, dite_true,
+    Option.getD_some, ZMod.toNat_emod_eq_val]
   rfl
 
 /-- Non-trivial compressed key-only forger on `growingParams` reading both the public matrix `pk.A`
@@ -244,7 +244,7 @@ theorem growing_distinguisher_isPPT :
 /-- Direct uniform strict-PPT instantiation of `compressedSelfTargetReduction` on the growing
 exponential-modulus parameter family with input-reading `growingForger`. -/
 theorem growing_selfTargetReduction_isPPT :
-    CompressedSelfTargetSolver.IsPPT fun κ =>
+    SelfTargetSolver.IsPPT growingParams fun κ =>
       compressedSelfTargetReduction (growingParams κ) (κ + 1) (growingForger κ) :=
   isPPT_compressedSelfTargetReduction growingParams_polyTime (by polytime) growingForger_isPPT
 
@@ -354,7 +354,7 @@ private instance (κ : ℕ) : NeZero (constZeroTauParams κ).q := ⟨Nat.succ_ne
 
 private def zeroCandidate : SelfTargetCandidate zeroTauParams := ⟨[], 0, 0, 0⟩
 
-private def zeroSolver : CompressedSelfTargetSolver constZeroTauParams :=
+private def zeroSolver : SelfTargetSolver constZeroTauParams :=
   fun _ _ => pure zeroCandidate
 
 /-- **`FixedHashSelfTargetMSIS` is not vacuous:** at `τ = 0` with the constant-zero hash, the
@@ -375,9 +375,9 @@ theorem not_fixedHashSelfTargetMSIS_constZero :
     simp only [selfTargetGame, selfTargetExperiment, constZeroTauParams, zeroSolver,
       ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, hsol, decide_true,
       PMF.bind_const, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
-  have hB : zeroSolver.IsPPT :=
-    (ComputableInPolyTime.const (SelfTargetCandidateResidues.ofTyped zeroCandidate)).isPPTOn.congr
-      fun _ => rfl
+  have hB : SelfTargetSolver.IsPPT constZeroTauParams zeroSolver :=
+    (ComputableInPolyTime.const
+      (encodeSelfTargetCandidate zeroTauParams zeroCandidate)).isPPTOn.congr fun _ => rfl
   exact not_negligible_const one_ne_zero ((h zeroSolver hB).congr hwin)
 
 end CslibFrontierTests.Crypto.MLDSACompressedKeyOnlyPolyTime

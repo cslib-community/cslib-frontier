@@ -147,13 +147,8 @@ open Turing.MultiTapeTM
 theorem Input.computableInPolyTime_secParam {α : Type} {input : α ↪ List Bool}
     {m d n q : ℕ → ℕ} [∀ κ, NeZero (q κ)] {g : α → Input m d n q}
     (hg : ComputableInPolyTime g input (encInput m d n q)) :
-    ComputableInPolyTime (fun x => (g x).secParam) input encUnary := by
-  have hwords : ComputableInPolyTime
-      (fun x => ((g x).secParam, encodeSample ((g x).matrix, (g x).target)))
-      input (encProd encUnary encBits) :=
-    (ComputableInPolyTime.of_eq (f := Input.words) fun _ => rfl).comp hg
-  have _ := hwords.fst'
-  realize_ppt
+    ComputableInPolyTime (fun x => (g x).secParam) input encUnary :=
+  ((ComputableInPolyTime.of_eq (f := Input.words) fun _ => rfl).comp hg).fst'
 
 /-- Decoding the sample word `(encodeMatrix (g x).matrix, flattened (g x).target)` of a computed
 Module-LWE input. -/
