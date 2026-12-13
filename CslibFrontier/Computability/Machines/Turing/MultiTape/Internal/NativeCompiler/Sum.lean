@@ -40,9 +40,9 @@ namespace Turing.MultiTapeTM.Internal.NativeCompiler
 /-- Extract an optional payload, using the explicit default on `none`. -/
 @[expose] def optionGetD {Alpha : Type*} (default : Alpha)
     (enc : Alpha ↪ List Bool) :
-    NativeCompiler (fun value : Option Alpha => value.getD default) (encSilentOption enc) enc := by
+    NativeCompiler (fun value : Option Alpha => value.getD default) (encSilentOption enc) enc :=
   let fallback := const (encSilentOption enc) encBits (enc default)
-  exact (ite (optionIsSomeTest enc) (optionPayload enc) fallback).ofOutputEq
+  (ite (optionIsSomeTest enc) (optionPayload enc) fallback).ofOutputEq
     fun value => by cases value <;> rfl
 
 /-- Test whether a standard encoded list is empty. -/
@@ -62,9 +62,9 @@ frame parser's total empty-word result, which is replaced by `listHeadD`. -/
 /-- First list element, or the explicit default on the empty list. -/
 @[expose] def listHeadD {Alpha : Type*} (default : Alpha)
     (enc : Alpha ↪ List Bool) :
-    NativeCompiler (fun list : List Alpha => list.headD default) (encList enc) enc := by
+    NativeCompiler (fun list : List Alpha => list.headD default) (encList enc) enc :=
   let fallback := const (encList enc) encBits (enc default)
-  exact (ite (listIsEmpty enc) fallback (listHeadPayload enc)).ofOutputEq fun list => by
+  (ite (listIsEmpty enc) fallback (listHeadPayload enc)).ofOutputEq fun list => by
     cases list <;> simp [encList_cons, undelimit_delimit_append]
 
 /-- Unary-indexed list access, including the direct suffix scan and total head default. -/
@@ -79,20 +79,20 @@ frame parser's total empty-word result, which is replaced by `listHeadD`. -/
 @[expose] def sumLeftD {Alpha Beta : Type*} (default : Alpha)
     (encLeft : Alpha ↪ List Bool) (encRight : Beta ↪ List Bool) :
     NativeCompiler (Sum.elim id (Function.const Beta default))
-      (encSum encLeft encRight) encLeft := by
+      (encSum encLeft encRight) encLeft :=
   let tag := boolToTest.comp (sumTag encLeft encRight)
   let payload := sumPayload encLeft encRight
   let fallback := const (encSum encLeft encRight) encBits (encLeft default)
-  exact (ite tag fallback payload).ofOutputEq fun value => by cases value <;> rfl
+  (ite tag fallback payload).ofOutputEq fun value => by cases value <;> rfl
 
 /-- Extract a right payload, using the explicit default on left inputs. -/
 @[expose] def sumRightD {Alpha Beta : Type*} (default : Beta)
     (encLeft : Alpha ↪ List Bool) (encRight : Beta ↪ List Bool) :
     NativeCompiler (Sum.elim (Function.const Alpha default) id)
-      (encSum encLeft encRight) encRight := by
+      (encSum encLeft encRight) encRight :=
   let tag := boolToTest.comp (sumTag encLeft encRight)
   let payload := sumPayload encLeft encRight
   let fallback := const (encSum encLeft encRight) encBits (encRight default)
-  exact (ite tag payload fallback).ofOutputEq fun value => by cases value <;> rfl
+  (ite tag payload fallback).ofOutputEq fun value => by cases value <;> rfl
 
 end Turing.MultiTapeTM.Internal.NativeCompiler

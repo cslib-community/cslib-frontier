@@ -13,6 +13,7 @@ import CslibFrontier.Algorithms.Lean.MaxFlow.Menger
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Finset.Sort
 import Mathlib.Order.RelClasses
+import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity
 
 /-!
 # A crossing-parity pairing from vertex connectivity
@@ -29,6 +30,8 @@ by flipping the original order by crossing parity.
 
 public section
 
+open Cslib.ForMathlib.SimpleGraph (IsVertexConnected)
+
 namespace Cslib.Complexity.Graph.ClosedPassages
 
 open Cslib.Algorithms.Lean.MaxFlow
@@ -44,7 +47,7 @@ private theorem exists_crossing_parity_pairing_of_isVertexConnected {G : Graph}
     (hvertices : Set.InjOn D.vertex {w | w ∈ G.vertices})
     (hdeclared : ∀ e : Dart G, e.vertex ∈ G.vertices)
     (heven : D.EvenCrossings (fun _ => False))
-    (hconn : G.induced.IsVertexConnected 3)
+    (hconn : IsVertexConnected G.induced 3)
     {v : ℕ} (ports : Fin 4 → Dart G) (hports : ∀ i, (ports i).vertex = v)
     (haway : ∀ i, (ports i).reverse.vertex ≠ v)
     (hdistinct : Function.Injective fun i => (ports i).reverse.vertex) :
@@ -134,7 +137,7 @@ private theorem anchoredCrossingParity_eq_of_increasing {r : RotationSystem G}
     (hvertices : Set.InjOn D.vertex {w | w ∈ G.vertices})
     (hdeclared : ∀ e : Dart G, e.vertex ∈ G.vertices)
     (heven : D.EvenCrossings (fun _ => False))
-    (hconn : G.induced.IsVertexConnected 3)
+    (hconn : IsVertexConnected G.induced 3)
     {v : ℕ}
     (hopposite : Function.Injective fun d : {d : Dart G // d.vertex = v} =>
       d.val.reverse.vertex)
@@ -243,7 +246,7 @@ private theorem isStrictTotalOrder_crossingParity_of_isVertexConnected {r : Rota
     (hvertices : Set.InjOn D.vertex {w | w ∈ G.vertices})
     (hdeclared : ∀ e : Dart G, e.vertex ∈ G.vertices)
     (heven : D.EvenCrossings (fun _ => False))
-    (hconn : G.induced.IsVertexConnected 3)
+    (hconn : IsVertexConnected G.induced 3)
     {v : ℕ}
     (hopposite : Function.Injective fun d : {d : Dart G // d.vertex = v} =>
       d.val.reverse.vertex)
@@ -325,7 +328,7 @@ theorem exists_crossingParity_rank_of_isVertexConnected {r : RotationSystem G}
     (hvertices : Set.InjOn D.vertex {w | w ∈ G.vertices})
     (hdeclared : ∀ e : Dart G, e.vertex ∈ G.vertices)
     (heven : D.EvenCrossings (fun _ => False))
-    (hconn : G.induced.IsVertexConnected 3)
+    (hconn : IsVertexConnected G.induced 3)
     {v : ℕ}
     (hopposite : Function.Injective fun d : {d : Dart G // d.vertex = v} =>
       d.val.reverse.vertex)

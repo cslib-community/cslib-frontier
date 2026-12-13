@@ -82,4 +82,19 @@ private theorem isUnbiased_w₂ : IsUnbiased w₂ 2 := by
 example (τ : ℕ) (hτ : τ < 4) : IsProjection (wordPoly ℚ w₂ τ) (imm ℚ 4 3) :=
   isProjection_wordPoly_imm isUnbiased_w₂ le_rfl (by simpa [w₂, Fin.sum_univ_three] using hτ)
 
+/-! ### Words and greedy unbiased words -/
+
+example : wordPos w₂ = {0, 2} ∧ wordNeg w₂ = {1} ∧ (wordPos w₂)ᶜ = {1} := by
+  refine ⟨by decide, by decide, ?_⟩
+  rw [compl_wordPos]
+  decide
+
+example : greedyWord 7 10 3 0 = 7 ∧ greedyWord 7 10 3 1 = -10 ∧ greedyWord 7 10 3 2 = 7 := by
+  decide
+
+/-- The greedy word over `{7, -10}` is `10`-unbiased, and over `{0, 0}` is `0`-unbiased. -/
+example (d : ℕ) : IsUnbiased (greedyWord 7 (10 : ℕ) d) 10 ∧
+    IsUnbiased (greedyWord 0 (0 : ℕ) d) 0 :=
+  ⟨isUnbiased_greedyWord (by decide) (by decide), isUnbiased_greedyWord le_rfl (by decide)⟩
+
 end CslibFrontierTests.ArithmeticWordPolynomial

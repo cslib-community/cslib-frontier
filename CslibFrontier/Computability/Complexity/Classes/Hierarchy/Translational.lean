@@ -17,6 +17,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
+import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Log.Base
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
@@ -169,13 +171,11 @@ private theorem eventually_polylog_le_chain {a : ℕ} (ha : 1 ≤ a) (p k : ℕ)
   filter_upwards [eventually_ge_atTop (2 ^ (2 * (a + 1) ^ k))] with n hn
   set L := Nat.log 2 n + 1 with hL
   have hLM : 2 * (a + 1) ^ k ≤ L := (Nat.le_log_of_pow_le one_lt_two hn).trans (Nat.le_succ _)
-  have hn2 : n + 1 ≤ 2 ^ L := Nat.lt_pow_succ_log_self (by norm_num) n
-  have hpowL : (n + 1) ^ a ≤ 2 ^ (a * L) := by rw [pow_mul']; exact Nat.pow_le_pow_left hn2 a
+  have hpowL : (n + 1) ^ a ≤ 2 ^ (a * L) := by nat_log
   have hlog : Nat.log 2 ((n + 1) ^ a + 1) + 1 ≤ (a + 1) * L := by
     have h2 : 2 ≤ 2 ^ (a * L) := Nat.le_self_pow (Nat.mul_pos (by omega) (by omega)).ne' 2
     have hlt : (n + 1) ^ a + 1 < 2 ^ (a * L + 1) := by rw [pow_succ]; omega
-    have h3 : Nat.log 2 ((n + 1) ^ a + 1) < a * L + 1 :=
-      Nat.log_lt_of_lt_pow (Nat.succ_ne_zero _) hlt
+    have h3 : Nat.log 2 ((n + 1) ^ a + 1) < a * L + 1 := by nat_log
     rw [Nat.add_mul, one_mul]; omega
   have hchain : (n + 1) * L ^ (k + 1) ≤ chain p (2 ^ p * (k + 1)) n :=
     calc (n + 1) * L ^ (k + 1) ≤ (n + 1) * (iterSqrtLog p n ^ 2 ^ p) ^ (k + 1) :=
@@ -240,22 +240,19 @@ private theorem eventually_iterSqrtLog_pow_le (p : ℕ) {a : ℕ} {ε : ℝ}
       (le_div_iff₀ (Real.log_pos one_lt_two)).1 (by simpa [Real.logb] using Real.natLog_le_logb n 2)
     nlinarith [Real.one_sub_inv_le_log_of_pos (two_pos : (0 : ℝ) < 2),
       Nat.cast_nonneg (α := ℝ) (Nat.log 2 n)]
-  have hr : (iterSqrtLog p n : ℝ) ^ 2 ^ p ≤ 4 ^ 2 ^ p * ((Nat.log 2 n : ℝ) + 1) := by
-    exact_mod_cast iterSqrtLog_pow_le p n
-  have hr0 : (0 : ℝ) ≤ iterSqrtLog p n := Nat.cast_nonneg _
-  have hexp : ((2 ^ p : ℕ) : ℝ) * δ = (a : ℝ) := by rw [hδdef]; push_cast; field_simp
-  calc (iterSqrtLog p n : ℝ) ^ a = (iterSqrtLog p n : ℝ) ^ (((2 ^ p : ℕ) : ℝ) * δ) := by
-        rw [hexp, Real.rpow_natCast]
-    _ = ((iterSqrtLog p n : ℝ) ^ 2 ^ p) ^ δ := by
-        rw [Real.rpow_mul hr0, Real.rpow_natCast]
-    _ ≤ (K * Real.log n) ^ δ := by
-        refine Real.rpow_le_rpow (by positivity) (hr.trans ?_) hδ0
-        calc (4 : ℝ) ^ 2 ^ p * ((Nat.log 2 n : ℝ) + 1) ≤ 4 ^ 2 ^ p * (3 * Real.log n) := by gcongr
-          _ = K * Real.log n := by ring
-    _ = K ^ δ * Real.log n ^ δ := Real.mul_rpow (by positivity) hlog0.le
-    _ ≤ Real.log n ^ (ε - δ) * Real.log n ^ δ :=
-        mul_le_mul_of_nonneg_right hK (Real.rpow_nonneg hlog0.le _)
-    _ = Real.log n ^ ε := by rw [← Real.rpow_add hlog0]; congr 1; ring
+  have hr : (iterSqrtLog p n : ℝ) ^ 2 ^ p ≤ K * Real.log n :=
+    (by exact_mod_cast iterSqrtLog_pow_le p n : _ ≤ 4 ^ 2 ^ p * ((Nat.log 2 n : ℝ) + 1)).trans
+      (by nlinarith [pow_pos (by norm_num : (0 : ℝ) < 4) (2 ^ p)])
+  have hr0 : (0 : ℝ) < iterSqrtLog p n := Nat.cast_pos.mpr (one_le_iterSqrtLog p n)
+  have hK0 : 0 < K := by positivity
+  have hrδ : (iterSqrtLog p n : ℝ) ^ a ≤ (K * Real.log n) ^ δ := by
+    have hexp : ((2 ^ p : ℕ) : ℝ) * δ = (a : ℝ) := by
+      rw [hδdef]
+      push_cast
+      field_simp
+    rw [← Real.rpow_natCast, ← hexp, Real.rpow_mul hr0.le, Real.rpow_natCast]
+    exact Real.rpow_le_rpow (by positivity) hr hδ0
+  real_log [hrδ, hK]
 
 /-- **Deterministic time hierarchy below every power of the logarithm.** For every integer
 `a ≥ 1` and real `ε > 0`, if `g n ≥ n ^ a * (log n) ^ ε` for all large `n`, then
@@ -316,25 +313,17 @@ private theorem eventually_polylog_le_expChain {q : ℕ} (hq : 1 ≤ q) (k : ℕ
   set L := Nat.log 2 (n + 1) with hL
   have h2n : 2 ≤ 2 ^ n :=
     Nat.le_self_pow (by have := @Nat.one_le_two_pow (2 * q); omega) 2
-  have hLq : 2 * q ≤ L := Nat.le_log_of_pow_le (by norm_num) (by omega)
+  have hLq : 2 * q ≤ L := by nat_log
   have hM : L + 1 ≤ 2 * (q * (L / q)) := by
     have h1 := Nat.div_add_mod L q
     have h2 := Nat.mod_lt L (by omega : 0 < q)
     omega
   have hlogn : Nat.log 2 (2 ^ n + 1) + 1 ≤ n + 1 :=
     Nat.succ_le_of_lt (Nat.log_lt_of_lt_pow (Nat.succ_ne_zero _) (by rw [pow_succ]; omega))
-  have hpow : (n + 1) ^ k ≤ 2 ^ (2 * q * k * (L / q)) := by
-    calc (n + 1) ^ k ≤ (2 ^ (L + 1)) ^ k :=
-          Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self (by norm_num) _).le k
-      _ ≤ (2 ^ (2 * (q * (L / q)))) ^ k :=
-          Nat.pow_le_pow_left (Nat.pow_le_pow_right two_pos hM) k
-      _ = 2 ^ (2 * q * k * (L / q)) := by rw [← pow_mul]; congr 1; ring
+  have : n + 1 ≤ 2 ^ (L + 1) := (Nat.lt_pow_succ_log_self (by norm_num) (n + 1)).le
+  have : (L + 1) * k ≤ 2 * q * k * (L / q) := by nlinarith
   have hchain : n + 1 + 2 * q * k * (L / q) ≤ expChain q (2 * q * k) n := le_expChain q _ n
-  calc (2 ^ n + 1) * (Nat.log 2 (2 ^ n + 1) + 1) ^ k ≤ (2 * 2 ^ n) * (n + 1) ^ k :=
-        Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left hlogn k)
-    _ ≤ 2 * 2 ^ n * 2 ^ (2 * q * k * (L / q)) := Nat.mul_le_mul_left _ hpow
-    _ = 2 ^ (n + 1 + 2 * q * k * (L / q)) := by rw [pow_add, pow_succ]; ring
-    _ ≤ _ := Nat.pow_le_pow_right two_pos hchain
+  nat_log
 
 /-- **Deterministic exponential-time hierarchy with a root gap.** For every `q ≥ 1`,
 `DTIME (2 ^ n) ⊊ DTIME (2 ^ (n + ⌊log₂ (n + 1)⌋ / q))`; the gap factor
@@ -378,20 +367,14 @@ private theorem eventually_two_pow_log_div_le {q : ℕ} (hq : 1 ≤ q) {ε : ℝ
   filter_upwards [Cslib.eventually_mul_rpow_le_rpow hε ((2 : ℝ) ^ (1 / (q : ℝ))),
     eventually_ge_atTop 1] with n hT hn
   set x : ℝ := ((2 ^ (Nat.log 2 (n + 1) / q) : ℕ) : ℝ)
-  have hx0 : 0 ≤ x := Nat.cast_nonneg _
+  have hx0 : 0 < x := by positivity
+  have hn0 : (0 : ℝ) < n := by positivity
   have hxq : x ^ q ≤ 2 * n := by
+    have : (Nat.log 2 (n + 1) / q) * q ≤ Nat.log 2 (n + 1) := Nat.div_mul_le_self _ _
+    have h1 : (2 ^ (Nat.log 2 (n + 1) / q)) ^ q ≤ n + 1 := by nat_log
     dsimp only [x]
-    exact_mod_cast calc
-      (2 ^ (Nat.log 2 (n + 1) / q)) ^ q ≤ 2 ^ Nat.log 2 (n + 1) := by
-        rw [← pow_mul]
-        exact Nat.pow_le_pow_right two_pos (Nat.div_mul_le_self _ _)
-      _ ≤ n + 1 := Nat.pow_log_le_self 2 (Nat.succ_ne_zero n)
-      _ ≤ 2 * n := by omega
-  calc x = (x ^ q) ^ (1 / (q : ℝ)) := by
-        rw [← Real.rpow_natCast, ← Real.rpow_mul hx0, mul_one_div_cancel hq0.ne', Real.rpow_one]
-    _ ≤ (2 * n) ^ (1 / (q : ℝ)) := Real.rpow_le_rpow (pow_nonneg hx0 _) hxq (by positivity)
-    _ = 2 ^ (1 / (q : ℝ)) * (n : ℝ) ^ (1 / (q : ℝ)) := Real.mul_rpow (by norm_num) (by positivity)
-    _ ≤ (n : ℝ) ^ ε := hT
+    exact_mod_cast h1.trans (by omega : n + 1 ≤ 2 * n)
+  real_log [hxq, hT]
 
 /-- **Deterministic exponential-time hierarchy below every power of `n`.** For every real
 `ε > 0`, if `g n ≥ 2 ^ n * n ^ ε` for all large `n`, then `DTIME (2 ^ n) ⊊ DTIME g`; at

@@ -7,9 +7,9 @@ Authors: Stefan Langerman
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.AVLTree.PointerMachine.Insert
-public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Search
-public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Lookup
+public import CslibFrontier.DataStructure.AVLTree.PointerMachine.Representation
+public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Update
+import CslibFrontier.DataStructure.SearchTree.PointerMachine.Lookup
 
 /-!
 # Memory represented by a linked AVL dictionary
@@ -150,5 +150,24 @@ theorem stores_insert_updatePayload {regs : ℕ} {encode : ℕ → M.Value}
       change k ∈ (AVLTree.insert (s.data 0) original).elements
       rw [elements_insert]
       exact Finset.mem_insert_of_mem old
+
+/-- The output dictionary implements a total-memory update and preserves client registers. -/
+structure WriteResult {regs : ℕ} (encode : ℕ → M.Value)
+    (s t : State M (layout 2 (regs + 2))) (tree : BinaryTree (Label M 2))
+    (avl : AVLTree M.Value) (memory : M.Value → M.Value) : Prop where
+  /-- Heap records implement the output tree. -/
+  rep : Represents t.heap none tree
+  /-- Keys and height caches match functional AVL insertion. -/
+  matched : Matches encode 1 tree (AVLTree.insert (s.data 0) avl)
+  /-- Distinct tree positions have distinct addresses. -/
+  distinct : AddressesDistinct tree
+  /-- The scalar payloads implement the written total memory. -/
+  stored : Stores (encode 0) tree (Function.update memory (s.data 0) (s.data 3))
+  /-- Pointer one tracks the resulting root. -/
+  root : t.ptr 1 = SearchTree.PointerMachine.root tree
+  /-- The operation allocates at most one node. -/
+  space : s.heap.length ≤ t.heap.length ∧ t.heap.length ≤ s.heap.length + 1
+  /-- Only scalar search/height scratch registers may change. -/
+  data : ∀ i, i ≠ 1 → i ≠ 2 → t.data i = s.data i
 
 end Cslib.DataStructure.AVLTree.PointerMachine.Dictionary

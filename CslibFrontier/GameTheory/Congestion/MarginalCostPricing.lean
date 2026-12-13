@@ -9,13 +9,13 @@ module
 
 public import CslibFrontier.GameTheory.Congestion.BeckmannPotential
 public import Mathlib.Analysis.Calculus.Deriv.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Analysis.Convex.Slope
 import Mathlib.Topology.Algebra.Monoid
 import Mathlib.Topology.Order.Compact
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Marginal cost pricing and Pigouvian taxes in nonatomic routing
@@ -435,10 +435,8 @@ theorem IsOptimal.cost_eq_of_isWardrop_withTaxes [DecidableEq K] [Finite E] {c' 
   have hf_tax : (G.withTaxes τ).IsWardrop f := hf.isWardrop_withTaxes_pigouvianTax hderiv
   have htax_cost : ∀ h : P → ℝ, (G.withTaxes τ).cost h = G.cost h + ∑ e, G.edgeFlow h e * τ e := by
     intro h
-    rw [(G.withTaxes τ).cost_eq_sum_edgeFlow, G.cost_eq_sum_edgeFlow, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun e _ => ?_
-    simp only [withTaxes_eq_withLatency, withLatency_edgeFlow, withLatency_latency]
-    ring
+    sum_ring [NonatomicCongestionGame.cost_eq_sum_edgeFlow, withTaxes_eq_withLatency,
+      withLatency_edgeFlow, withLatency_latency]
   have htax_eq : ∑ e, G.edgeFlow g e * τ e = ∑ e, G.edgeFlow f e * τ e := by
     refine Finset.sum_congr rfl fun e _ => ?_
     rcases eq_or_ne (G.edgeFlow g e) (G.edgeFlow f e) with heq | hne

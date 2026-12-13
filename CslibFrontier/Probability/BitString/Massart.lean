@@ -14,7 +14,6 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpExpect
 import CslibFrontier.Probability.BitString.Rademacher
-import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
 # Massart's finite-class lemma
@@ -129,17 +128,13 @@ private theorem le_two_mul_sqrt_of_forall_le {x c d : ℝ} (hc : 0 ≤ c) (hd : 
     linarith
 
 /-- **Massart's lemma** [Massart2000, Lemma 5.2] [MohriRostamizadehTalwalkar2018, Theorem 3.7]:
-if the vectors `a j : κ → ℝ`, `j : ι`, have Euclidean norm at most `r`, then the expected maximum
-of their correlations with a uniformly random sign vector is at most `r √(2 log |ι|)`.
-
-For empty `ι` the maximum is `0` by the convention `⨆ j ∈ ∅ = 0` for real numbers, and so is the
-bound. -/
-theorem expect_ciSup_sum_mul_signVal_le {ι κ : Type*} [Fintype ι] [Fintype κ] [DecidableEq κ]
-    (a : ι → κ → ℝ) {r : ℝ} (hr : 0 ≤ r) (ha : ∀ j, ∑ i, a j i ^ 2 ≤ r ^ 2) :
+for a nonempty finite index type `ι`, if the vectors `a j : κ → ℝ`, `j : ι`, have Euclidean norm
+at most `r`, then the expected maximum of their correlations with a uniformly random sign vector is
+at most `r √(2 log |ι|)`. -/
+theorem expect_ciSup_sum_mul_signVal_le {ι κ : Type*} [Fintype ι] [Nonempty ι] [Fintype κ]
+    [DecidableEq κ] (a : ι → κ → ℝ) {r : ℝ} (hr : 0 ≤ r) (ha : ∀ j, ∑ i, a j i ^ 2 ≤ r ^ 2) :
     𝔼 σ : κ → Bool, ⨆ j, ∑ i, a j i * signVal (σ i) ≤
       r * √(2 * Real.log (Fintype.card ι)) := by
-  rcases isEmpty_or_nonempty ι with hι | hι
-  · simp
   have hN : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.2 Fintype.card_pos
   have key (t : ℝ) (ht : 0 < t) :
       𝔼 σ : κ → Bool, ⨆ j, ∑ i, a j i * signVal (σ i) ≤

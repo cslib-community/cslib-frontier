@@ -10,11 +10,12 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.IP
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
 public import CslibFrontier.Crypto.Computational.Commitment
-public import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+public import CslibFrontier.Languages.Probabilistic.Oracle.Simulation -- shake: keep
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import Mathlib.Data.List.GetD
 
 /-!
@@ -581,9 +582,9 @@ def twoRoundStep (reply1 reply2 : List Bool → List Bool) (q : List Bool)
   else if s.round == 1 then (reply2 (BitString.listRow 3 0 q), ⟨2, BitString.listRow 3 0 q⟩)
   else ([], s)
 
-/-- Run a `WordOracleComp Unit` program against `twoRoundStep` inside `ProbComp`. -/
+/-- Run a `FunctionOracleComp Unit` program against `twoRoundStep` inside `ProbComp`. -/
 def runTwoRound {α : Type} (reply1 reply2 : List Bool → List Bool)
-    (prog : WordOracleComp Unit α) (s : TwoRoundState) : ProbComp (α × TwoRoundState) :=
+    (prog : FunctionOracleComp Unit α) (s : TwoRoundState) : ProbComp (α × TwoRoundState) :=
   (OracleComp.interpret (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifFin n))
     (fun q state => pure (twoRoundStep reply1 reply2 q.2 state))) prog).run s
 
@@ -591,13 +592,13 @@ def runTwoRound {α : Type} (reply1 reply2 : List Bool → List Bool)
     (a : α) (s : TwoRoundState) : runTwoRound reply1 reply2 (pure a) s = pure (a, s) := rfl
 
 theorem runTwoRound_bind {α β : Type} (reply1 reply2 : List Bool → List Bool)
-    (prog : WordOracleComp Unit α) (next : α → WordOracleComp Unit β) (s : TwoRoundState) :
+    (prog : FunctionOracleComp Unit α) (next : α → FunctionOracleComp Unit β) (s : TwoRoundState) :
     runTwoRound reply1 reply2 (prog >>= next) s =
       (runTwoRound reply1 reply2 prog s >>= fun x => runTwoRound reply1 reply2 (next x.1) x.2) := by
   simp only [runTwoRound, interp_norm]
 
 theorem runTwoRound_map {α β : Type} (reply1 reply2 : List Bool → List Bool)
-    (f : α → β) (prog : WordOracleComp Unit α) (s : TwoRoundState) :
+    (f : α → β) (prog : FunctionOracleComp Unit α) (s : TwoRoundState) :
     runTwoRound reply1 reply2 (f <$> prog) s =
       Prod.map f id <$> runTwoRound reply1 reply2 prog s := by
   simp only [runTwoRound, interp_norm]; rfl
@@ -614,7 +615,7 @@ theorem runTwoRound_map {α β : Type} (reply1 reply2 : List Bool → List Bool)
   simp only [runTwoRound, ProbOracleComp.interpret_query]; rfl
 
 theorem eval_runTwoRound {α : Type} (reply1 reply2 : List Bool → List Bool)
-    (prog : WordOracleComp Unit α) (s : TwoRoundState) :
+    (prog : FunctionOracleComp Unit α) (s : TwoRoundState) :
     ProbComp.eval (runTwoRound reply1 reply2 prog s) =
       ProbOracleComp.runWith
         (fun q state => PMF.pure (twoRoundStep reply1 reply2 q.2 state)) prog s := by
@@ -678,7 +679,7 @@ noncomputable def gmwProver (generator : List Bool → List Bool) (s m : ℕ)
       PMF.pure (step.1, (step.2, some coins))
 
 theorem run_gmwProver_fst {α : Type} (generator : List Bool → List Bool) (s m : ℕ)
-    (φ : CNF ℕ) (w : List Bool) (prog : WordOracleComp Unit α) :
+    (φ : CNF ℕ) (w : List Bool) (prog : FunctionOracleComp Unit α) :
     ((gmwProver generator s m φ w).run prog (gmwProver generator s m φ w).init).map Prod.fst =
       ProbComp.eval (do
         let coins ← sampleHonestCoins s φ w
@@ -693,38 +694,30 @@ theorem run_gmwProver_fst {α : Type} (generator : List Bool → List Bool) (s m
       let step := twoRoundStep (honestReply1 generator m φ state.2)
         (honestReply2 s φ state.2) q.2 state.1
       PMF.pure (step.1, (step.2, state.2))
-  have hmap := congrArg (PMF.map Prod.fst) <|
-    ProbOracleComp.runWith_simulation P.respond oracle' relate
-      (fun q state => by
-        rcases state with ⟨st, _ | coins⟩ <;>
-          simp [P, gmwProver, relate, oracle', PMF.bind_map, Function.comp_def])
-      prog P.init
-  have hlhs : ((ProbOracleComp.runWith P.respond prog P.init).bind
-        (fun (a, s') => (relate s').map (a, ·))).map Prod.fst =
-      (P.run prog P.init).map Prod.fst := by
-    have hconst (x : α × P.State) : PMF.map (fun _ => x.1) (relate x.2) = PMF.pure x.1 :=
-      PMF.map_const _ _
-    simp only [pmf_norm, Prover.run, hconst]; rfl
-  rw [← hlhs, hmap]
+  have hmap := ProbOracleComp.runWith_map_fst_simulation P.respond oracle' relate
+    (fun q state => by
+      rcases state with ⟨st, _ | coins⟩ <;>
+        simp [P, gmwProver, relate, oracle', PMF.bind_map, Function.comp_def])
+    prog P.init
+  rw [Prover.run, hmap]
   simp only [pmf_norm, P, gmwProver, relate]
   congr 1 with coins : 1
-  have hstate_fst := congrArg (PMF.map Prod.fst) <| ProbOracleComp.runWith_map_state
+  rw [← ProbOracleComp.runWith_map_fst_of_represent
     (fun q st => PMF.pure (twoRoundStep (honestReply1 generator m φ coins)
-        (honestReply2 s φ coins) q.2 st))
-    oracle' (fun st => (st, coins)) (fun q st => by simp [oracle']) prog .init
-  simp only [PMF.map_comp, Function.comp_def] at hstate_fst
-  rw [← hstate_fst, eval_runTwoRound]
+      (honestReply2 s φ coins) q.2 st))
+    oracle' (fun st => (st, coins)) (fun q st => by simp [oracle']) prog .init,
+    eval_runTwoRound]
 
 /-- The PPT program realizing the honest GMW prover's interaction with a verifier `prog`. -/
 noncomputable def gmwInteract (generator : List Bool → List Bool) (s m : ℕ) (φ : CNF ℕ)
-    (w : List Bool) (prog : WordOracleComp Unit (List Bool)) : ProbComp (List Bool) := do
+    (w : List Bool) (prog : FunctionOracleComp Unit (List Bool)) : ProbComp (List Bool) := do
   let coins ← sampleHonestCoins s φ w
   let p ← runTwoRound (honestReply1 generator m φ coins)
     (honestReply2 s φ coins) prog .init
   return p.1
 
 theorem eval_gmwInteract (generator : List Bool → List Bool) (s m : ℕ) (φ : CNF ℕ)
-    (w : List Bool) (prog : WordOracleComp Unit (List Bool)) :
+    (w : List Bool) (prog : FunctionOracleComp Unit (List Bool)) :
     ProbComp.eval (gmwInteract generator s m φ w prog) =
       ((gmwProver generator s m φ w).run prog
         (gmwProver generator s m φ w).init).map Prod.fst := by
@@ -733,7 +726,7 @@ theorem eval_gmwInteract (generator : List Bool → List Bool) (s m : ℕ) (φ :
 /-- The two-round GMW verifier for a problem reduced to `ThreeSAT` by `f`, at security parameter
 `n` (using Naor commitments with seed length `n + 7`). -/
 noncomputable def gmwVerifier {α : Type} (generator : List Bool → List Bool) (length : ℕ → ℕ)
-    (f : α → CNF ℕ) (n : ℕ) (a : α) : WordOracleComp Unit Bool := do
+    (f : α → CNF ℕ) (n : ℕ) (a : α) : FunctionOracleComp Unit Bool := do
   let φ := f a; let s := n + 7; let m := length s; let K := totalLen φ
   let r ← ProbOracleComp.sample (BitString.sampleList m)
   let commitReply ← List.take (K * m) <$> ProbOracleComp.query ((), r)

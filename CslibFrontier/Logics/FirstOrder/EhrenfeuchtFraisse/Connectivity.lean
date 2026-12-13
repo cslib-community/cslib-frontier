@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.FirstOrder.EhrenfeuchtFraisse.DefinedGraph
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
 import CslibFrontier.Tactic.FirstOrder.Simp
 import Mathlib.Data.Finset.Sort
 
@@ -213,12 +214,9 @@ private theorem not_stepTwoGraph_fin_connected_of_even {m : ℕ} (hm : Even m) :
     intro x y h
     rw [stepTwoGraph_adj_fin_iff] at h
     omega
-  have h01 := hc.preconnected ⟨0, by omega⟩ ⟨1, by omega⟩
-  rw [SimpleGraph.reachable_iff_reflTransGen] at h01
-  have key : ∀ y, Relation.ReflTransGen (stepTwoGraph (Fin (t + t))).Adj ⟨0, by omega⟩ y →
-      (y : ℕ) % 2 = 0 := fun y hy =>
-    (Relation.reflTransGen_le_of_le hpar ⟨0, by omega⟩ y hy).symm
-  exact absurd (key _ h01) (by simp)
+  have h01 := (hc.preconnected ⟨0, by omega⟩ ⟨1, by omega⟩).apply_eq_of_adj
+    (f := fun x : Fin (t + t) => (x : ℕ) % 2) fun _ _ h => hpar _ _ h
+  simp at h01
 
 /-- The step-two graph on `Fin m` is connected exactly when `m` is odd. -/
 theorem stepTwoGraph_fin_connected_iff {m : ℕ} : (stepTwoGraph (Fin m)).Connected ↔ Odd m :=

@@ -72,24 +72,24 @@ variable {X : Type} (D N cap : ℕ) (first : X) (next : X → X) (last : X → B
 
 /-- A frame: the current message and reply, the capped sum over the earlier messages, and the
 maximum over the earlier replies to the current message. -/
-abbrev Frame (X : Type) := X × X × ℕ × ℕ
-
-/-- The current reply of a frame of the evaluator. -/
-abbrev Frame.reply {X : Type} (f : Frame X) : X := f.2.1
-
-/-- The capped sum over the earlier messages, in a frame of the evaluator. -/
-abbrev Frame.total {X : Type} (f : Frame X) : ℕ := f.2.2.1
-
-/-- The maximum over the earlier replies to the current message, in a frame of the evaluator. -/
-abbrev Frame.best {X : Type} (f : Frame X) : ℕ := f.2.2.2
+structure Frame (X : Type) where
+  /-- The current message of a frame of the evaluator. -/
+  message : X
+  /-- The current reply of a frame of the evaluator. -/
+  reply : X
+  /-- The capped sum over the earlier messages, in a frame of the evaluator. -/
+  total : ℕ
+  /-- The maximum over the earlier replies to the current message, in a frame of the evaluator. -/
+  best : ℕ
+  deriving DecidableEq, Inhabited
 
 /-- The messages and replies leading to the node of a stack, the most recent first. -/
-def history (st : List (Frame X)) : List (X × X) := st.map fun f => (f.1, f.reply)
+def history (st : List (Frame X)) : List (X × X) := st.map fun f => (f.message, f.reply)
 
 @[simp] theorem history_nil : history ([] : List (Frame X)) = [] := rfl
 
 @[simp] theorem history_cons (f : Frame X) (st : List (Frame X)) :
-    history (f :: st) = (f.1, f.reply) :: history st := rfl
+    history (f :: st) = (f.message, f.reply) :: history st := rfl
 
 @[simp] theorem length_history (st : List (Frame X)) : (history st).length = st.length :=
   List.length_map _
@@ -109,13 +109,13 @@ returns the sum. A value returned into the empty stack is a fixed point. -/
 def step : List (Frame X) × Option ℕ → List (Frame X) × Option ℕ
   | (st, none) =>
     if st.length = D then (st, some (min cap (leaf (history st))))
-    else ((first, first, min cap (leaf (history st)), 0) :: st, none)
+    else (⟨first, first, min cap (leaf (history st)), 0⟩ :: st, none)
   | ([], some v) => ([], some v)
-  | ((u, w, s, a) :: st, some v) =>
+  | (⟨u, w, s, a⟩ :: st, some v) =>
     if last w then
       if last u then (st, some (min cap (s + max a v)))
-      else ((next u, first, min cap (s + max a v), 0) :: st, none)
-    else ((u, next w, s, max a v) :: st, none)
+      else (⟨next u, first, min cap (s + max a v), 0⟩ :: st, none)
+    else (⟨u, next w, s, max a v⟩ :: st, none)
 
 /-- The number of steps to evaluate a node with `n` rounds to go. -/
 def time : ℕ → ℕ
@@ -157,9 +157,9 @@ theorem iterate_step_node (n : ℕ) (st : List (Frame X)) (hst : st.length + n =
     set M := partialMax N cap first next leaf n (history st)
     -- one reply: the child returns its value, which updates the maximum and moves on
     have hreply (i j : ℕ) (hi : i < N) (hj : j < N) :
-        F^[T] ((next^[i] first, next^[j] first, S i, M i j) :: st, none) =
-          if j + 1 < N then ((next^[i] first, next^[j + 1] first, S i, M i (j + 1)) :: st, none)
-          else if i + 1 < N then ((next^[i + 1] first, next^[0] first, S (i + 1), M (i + 1) 0) ::
+        F^[T] (⟨next^[i] first, next^[j] first, S i, M i j⟩ :: st, none) =
+          if j + 1 < N then (⟨next^[i] first, next^[j + 1] first, S i, M i (j + 1)⟩ :: st, none)
+          else if i + 1 < N then (⟨next^[i + 1] first, next^[0] first, S (i + 1), M (i + 1) 0⟩ ::
             st, none)
           else (st, some (S N)) := by
       rw [Function.iterate_succ_apply', ih _ (by simp only [List.length_cons]; lia)]
@@ -183,16 +183,16 @@ theorem iterate_step_node (n : ℕ) (st : List (Frame X)) (hst : st.length + n =
         · rw [ite_eq_left (by lia : i + 1 = N), ite_eq_right hi', show i + 1 = N by lia]
     -- the replies to one message
     have hmessage (i : ℕ) (hi : i < N) (j : ℕ) (hj : j < N) :
-        F^[j * T] ((next^[i] first, next^[0] first, S i, M i 0) :: st, none) =
-          ((next^[i] first, next^[j] first, S i, M i j) :: st, none) := by
+        F^[j * T] (⟨next^[i] first, next^[0] first, S i, M i 0⟩ :: st, none) =
+          (⟨next^[i] first, next^[j] first, S i, M i j⟩ :: st, none) := by
       induction j with
       | zero => rw [Nat.zero_mul]; rfl
       | succ j ihj =>
         rw [Nat.succ_mul, Nat.add_comm, Function.iterate_add_apply, ihj (by lia),
           hreply i j hi (by lia), ite_eq_left hj]
     have hmessages (i : ℕ) (hi : i < N) :
-        F^[N * T] ((next^[i] first, next^[0] first, S i, M i 0) :: st, none) =
-          if i + 1 < N then ((next^[i + 1] first, next^[0] first, S (i + 1), M (i + 1) 0) ::
+        F^[N * T] (⟨next^[i] first, next^[0] first, S i, M i 0⟩ :: st, none) =
+          if i + 1 < N then (⟨next^[i + 1] first, next^[0] first, S (i + 1), M (i + 1) 0⟩ ::
             st, none)
           else (st, some (S N)) := by
       obtain ⟨N', rfl⟩ : ∃ N', N = N' + 1 := ⟨N - 1, by lia⟩
@@ -200,14 +200,14 @@ theorem iterate_step_node (n : ℕ) (st : List (Frame X)) (hst : st.length + n =
         hreply i N' hi (by lia), ite_eq_right (by lia)]
     -- all the messages
     have hall (i : ℕ) (hi : i < N) :
-        F^[i * (N * T)] ((next^[0] first, next^[0] first, S 0, M 0 0) :: st, none) =
-          ((next^[i] first, next^[0] first, S i, M i 0) :: st, none) := by
+        F^[i * (N * T)] (⟨next^[0] first, next^[0] first, S 0, M 0 0⟩ :: st, none) =
+          (⟨next^[i] first, next^[0] first, S i, M i 0⟩ :: st, none) := by
       induction i with
       | zero => rw [Nat.zero_mul]; rfl
       | succ i ihi =>
         rw [Nat.succ_mul, Nat.add_comm, Function.iterate_add_apply, ihi (by lia),
           hmessages i (by lia), ite_eq_left hi]
-    have hstart : F (st, none) = ((next^[0] first, next^[0] first, S 0, M 0 0) :: st, none) := by
+    have hstart : F (st, none) = (⟨next^[0] first, next^[0] first, S 0, M 0 0⟩ :: st, none) := by
       simp only [F, step, show st.length ≠ D by lia, ite_false]
       simp [S, partialSum, M, partialMax]
     have htime : time N (n + 1) = N * T + (N - 1) * (N * T) + 1 := by
@@ -255,7 +255,7 @@ structure Good (P : X → Prop) (state : List (Frame X) × Option ℕ) : Prop wh
   /-- At most `D` frames. -/
   length : state.1.length ≤ D
   /-- The frames store messages and replies satisfying `P`, and numbers at most `cap`. -/
-  frames : ∀ f ∈ state.1, P f.1 ∧ P f.reply ∧ f.total ≤ cap ∧ f.best ≤ cap
+  frames : ∀ f ∈ state.1, P f.message ∧ P f.reply ∧ f.total ≤ cap ∧ f.best ≤ cap
   /-- The returned value is at most `cap`. -/
   value : ∀ v ∈ state.2, v ≤ cap
 

@@ -8,12 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Cooperative.FacilityLocationCostSharing
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -185,10 +185,9 @@ theorem flTightInstance_flCostShareScheme_sum (m k : ℕ) [NeZero m] (hk : 1 ≤
     ∑ j : Fin m ⊕ Fin k, (flTightInstance m k).flCostShareScheme.share Finset.univ j =
       ((m : ℝ) + (k : ℝ)) * (1 + 3 / ((k : ℝ) + 1)) := by
   set t : ℝ := 1 + 3 / ((k : ℝ) + 1)
-  have hk_ge : (1 : ℝ) ≤ k := by exact_mod_cast hk
-  have hk1_pos : (0 : ℝ) < (k : ℝ) + 1 := by linarith
+  have hk1_pos : (0 : ℝ) < (k : ℝ) + 1 := by positivity
   have ht_gt : 1 < t := by dsimp only [t]; linarith [div_pos (by norm_num : (0 : ℝ) < 3) hk1_pos]
-  have hdiv : 3 / ((k : ℝ) + 1) ≤ 2 := (div_le_iff₀ hk1_pos).2 (by linarith)
+  have hdiv : 3 / ((k : ℝ) + 1) ≤ 2 := (div_le_iff₀ hk1_pos).2 (by cast_linarith only [hk])
   have ht_le3 : t ≤ 3 := by dsimp only [t]; linarith
   have hopen_eq (i : Fin m) : (flTightInstance m k).openTime i Finset.univ = t := by
     refine ((flTightInstance m k).eq_openTime_of_sum_max_eq
@@ -362,9 +361,7 @@ private theorem sliceCoalition_cost {k m : ℕ} [NeZero k] [NeZero m]
         (k : ℝ) - 1 = ∑ _a ∈ punctureCoalition i b, (1 : ℝ) := by
             rw [Finset.sum_const, nsmul_eq_mul, mul_one, card_punctureCoalition]
         _ ≤ _ := Finset.sum_le_sum hterm
-    have hF_ge1 : (1 : ℝ) ≤ (F'.card : ℝ) := Nat.one_le_cast.2 hF'.card_pos
-    have hm_le : (matched.card : ℝ) ≤ (F'.card : ℝ) := Nat.cast_le.2 Finset.card_image_le
-    linarith
+    cast_linarith [hF'.card_pos, show matched.card ≤ F'.card from Finset.card_image_le]
 
 /-- Self-inverse bijection `(b, x) ↦ (Function.update b i x, b i)` on `(Fin k → Fin m) × Fin m`. -/
 private def swapCoordEquiv {k m : ℕ} (i : Fin k) :
@@ -488,9 +485,9 @@ theorem not_exists_crossMonotone_isBudgetBalanced {γ : ℝ} (hγ : 1 / 3 < γ) 
       (m : ℝ) * ((k : ℝ) + 3) + (k : ℝ) * ((k : ℝ) + 2) :=
     (mul_le_mul_of_nonneg_right (flHardInstance_budgetBalance_le hcm hbb) hk_pos.le).trans_eq
       (by field_simp [hk_pos.ne'])
-  have hm_ge : (k : ℝ) * ((k : ℝ) + 2) < (m : ℝ) := by exact_mod_cast Nat.lt_succ_self _
   have hm_pos : (0 : ℝ) < (m : ℝ) := Nat.cast_pos.mpr (Nat.succ_pos _)
-  nlinarith [mul_lt_mul_of_pos_right hcoeff hm_pos, sq_nonneg (k : ℝ)]
+  cast_nlinarith [mul_lt_mul_of_pos_right hcoeff hm_pos, sq_nonneg (k : ℝ),
+    show k * (k + 2) < m from Nat.lt_succ_self _]
 
 end FacilityLocationInstance
 

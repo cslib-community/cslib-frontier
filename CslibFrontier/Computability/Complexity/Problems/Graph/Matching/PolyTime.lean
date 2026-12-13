@@ -38,6 +38,7 @@ public section
 namespace Cslib.Complexity.Graph
 
 open Cslib.Logic.PL Turing.MultiTapeTM
+open scoped Cslib.Complexity.CSP
 
 attribute [local fun_prop] computableInPolyTime_edgeList
 attribute [local fun_prop] CSP.EdgeAugmenting.poly_records CSP.EdgeAugmenting.poly_readWith
@@ -116,7 +117,7 @@ attribute [local fun_prop] computableInPolyTime_coversVertices
 
 /-- Constructive perfect-matching search is native polynomial-time on complete raw graphs. -/
 theorem computableInPolyTime_perfectMatching :
-    ComputableInPolyTime perfectMatching encGraph (encOption encMatching) := by
+    ComputableInPolyTime perfectMatching encGraph (encSilentOption encMatching) := by
   polytime [perfectMatching]
 
 /-- Full perfect-matching decision is native polynomial-time on complete raw graphs. -/

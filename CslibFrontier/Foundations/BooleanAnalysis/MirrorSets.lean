@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Fibers
 public import CslibFrontier.Foundations.BooleanAnalysis.CoordinateSampling
 public import CslibFrontier.Foundations.BooleanAnalysis.LightPatterns
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 
@@ -180,9 +181,7 @@ private theorem fiber_completion_density (X : Finset (ι → Bool)) (s x : ι �
       rw [projectionAverage_uniformDensity_fiber X s x hX R u]
       calc
         _ ≤ (2 : ℝ) ^ uniformDeficit (coordinateFiber X s x) * (2 : ℝ) ^ (-194 * k) := by gcongr
-        _ = (2 : ℝ) ^ (uniformDeficit (coordinateFiber X s x) - 194 * k) := by
-          rw [← Real.rpow_add two_pos, neg_mul, ← sub_eq_add_neg]
-        _ ≤ _ := Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
+        _ ≤ _ := by real_log
     · positivity
     · exact le_rfl
   have he := expect_le_expect (s := univ) (fun u _ => hpoint u)
@@ -308,8 +307,7 @@ private theorem guidingDensity_le (Y : Finset (ι → Bool)) {k : ℝ} (hk : 0 �
   unfold guidingDensity
   split_ifs with h hy
   · rw [div_le_iff₀ (lt_of_lt_of_le (by positivity) h)]
-    calc (1 : ℝ) = (2 : ℝ) ^ k * (2 : ℝ) ^ (-k) := by
-          rw [← Real.rpow_add two_pos, add_neg_cancel, Real.rpow_zero]
+    calc (1 : ℝ) = (2 : ℝ) ^ k * (2 : ℝ) ^ (-k) := by real_log
       _ ≤ (2 : ℝ) ^ k * coordinateDensity Y P x := by gcongr
   · simp only [zero_div]; positivity
   · exact Real.one_le_rpow (by norm_num) hk
@@ -389,10 +387,7 @@ private theorem guidingDensity_small_event (Y : Finset (ι → Bool)) {k : ℝ} 
       rw [mul_expect]
       exact expect_le_expect fun y _ =>
         mul_le_mul_of_nonneg_right (guidingDensity_le Y hk P x y) (hf y)
-    have he : (2 : ℝ) ^ k * (2 : ℝ) ^ (-k - 6) = 1 / 64 := by
-      have hexp : k + (-k - 6) = (-6 : ℝ) := by ring
-      rw [← Real.rpow_add two_pos, hexp]
-      norm_num
+    have he : (2 : ℝ) ^ k * (2 : ℝ) ^ (-k - 6) = 1 / 64 := by real_log
     rw [ite_eq_left hsmall]
     linarith [hcap.trans ((mul_le_mul_of_nonneg_left hsmall (by positivity)).trans_eq he)]
   · rw [ite_eq_right hsmall]; linarith
@@ -482,10 +477,7 @@ theorem exists_mirror_set (X Y : Finset (ι → Bool)) (hX : X.Nonempty)
   have hxpos : (0 : ℝ) < X.card := by exact_mod_cast hX.card_pos
   have hxcount := (uniformDeficit_le_iff hX).mp hdef
   have hprod : (4 * (2 : ℝ) ^ k) * (2 : ℝ) ^ ((Fintype.card ι : ℝ) - (2 * k + 2)) =
-      (2 : ℝ) ^ ((Fintype.card ι : ℝ) - k) := by
-    have h4 : (4 : ℝ) = (2 : ℝ) ^ (2 : ℝ) := by norm_num
-    rw [h4, ← Real.rpow_add two_pos, ← Real.rpow_add two_pos]
-    exact congrArg ((2 : ℝ) ^ ·) (by ring)
+      (2 : ℝ) ^ ((Fintype.card ι : ℝ) - k) := by real_log
   have hcard : (2 : ℝ) ^ ((Fintype.card ι : ℝ) - (2 * k + 2)) ≤ A.card := by
     have hh := (le_div_iff₀ hxpos).mp (hm.trans hb)
     rw [← mul_le_mul_iff_right₀ (show 0 < 4 * (2 : ℝ) ^ k by positivity), hprod]

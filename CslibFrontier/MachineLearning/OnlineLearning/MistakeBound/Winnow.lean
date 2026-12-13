@@ -10,6 +10,7 @@ module
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Algebra.Order.Floor.Semiring
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 
 /-!
@@ -343,7 +344,7 @@ theorem winnow_invariant {α θ : ℝ} (hα : 1 ≤ α) (tie : Bool) (R : Finset
       have hR := mul_prod_le_prod_winnowPromote hα hw (monotoneDisjunction_eq_true.mp hy)
       refine ⟨u + 1, v, ?_, ?_, ?_⟩
       · simp [hpred, hm]; omega
-      · push_cast; linarith
+      · cast_linarith
       · rw [pow_succ, mul_assoc]
         exact (mul_le_mul_of_nonneg_left hR (pow_nonneg (zero_le_one.trans hα) u)).trans hprod
     · -- an elimination step: the total weight drops by at least `θ`
@@ -351,7 +352,7 @@ theorem winnow_invariant {α θ : ℝ} (hα : 1 ≤ α) (tie : Bool) (R : Finset
       rw [prod_winnowEliminate (monotoneDisjunction_eq_false.mp hy)] at hprod
       refine ⟨u, v + 1, ?_, ?_, hprod⟩
       · simp [hpred, hm]; omega
-      · push_cast; linarith [le_winnowScore_of_winnowPredict_eq_true hpred]
+      · cast_linarith [le_winnowScore_of_winnowPredict_eq_true hpred]
 
 /-- **Littlestone's Theorem 7** [Littlestone1988, §5]: if every example of `S` is labelled by the
 monotone disjunction of the `k` variables in `R`, `α > 1` and `θ ≥ 1 / α`, then WINNOW1 makes at
@@ -390,9 +391,8 @@ mistakes. -/
 theorem mistakes_winnow_two_le (hn : 1 ≤ n) (tie : Bool) (R : Finset (Fin n))
     (S : List ((Fin n → Bool) × Bool)) (hS : ∀ p ∈ S, monotoneDisjunction R p.1 = p.2) :
     (mistakes (winnow 2 n tie) S : ℝ) ≤ 2 * R.card * (Real.logb 2 n + 1) + 1 := by
-  have hn' : (1 : ℝ) ≤ n := by exact_mod_cast hn
   simpa [div_self (by positivity : (n : ℝ) ≠ 0)] using
-    mistakes_winnow_le (α := 2) (θ := n) one_lt_two (by linarith) tie R S hS
+    mistakes_winnow_le (α := 2) (θ := n) one_lt_two (by cast_linarith) tie R S hS
 
 /-- Theorem 7 with `θ = n / α` [Littlestone1988, §5]: at most `α k log_α n + α` mistakes. -/
 theorem mistakes_winnow_le_div {α : ℝ} (hα : 1 < α) (hn : 1 ≤ n) (tie : Bool)
@@ -413,13 +413,12 @@ theorem mistakes_winnow_two_div_card_le (tie : Bool) (R : Finset (Fin n)) (hR : 
     (S : List ((Fin n → Bool) × Bool)) (hS : ∀ p ∈ S, monotoneDisjunction R p.1 = p.2) :
     (mistakes (winnow 2 (n / R.card) tie) S : ℝ) ≤
       2 * R.card * Real.logb 2 (n / R.card) + 3 * R.card := by
-  have hk : (1 : ℝ) ≤ R.card := by exact_mod_cast hR
-  have hkn : (R.card : ℝ) ≤ n := by
-    exact_mod_cast (Finset.card_le_univ R).trans_eq (Fintype.card_fin n)
+  have hkn : R.card ≤ n := (Finset.card_le_univ R).trans_eq (Fintype.card_fin n)
   have hθ : 1 ≤ 2 * ((n : ℝ) / R.card) := by
-    rw [mul_div_assoc', le_div_iff₀ (by linarith)]; linarith
+    rw [mul_div_assoc', le_div_iff₀ (by cast_linarith)]
+    cast_linarith
   have h := mistakes_winnow_le (α := 2) one_lt_two hθ tie R S hS
-  rw [div_div_cancel₀ (by linarith : (n : ℝ) ≠ 0)] at h
+  rw [div_div_cancel₀ (by cast_linarith : (n : ℝ) ≠ 0)] at h
   linarith
 
 /-- Theorem 7 as a mistake bound for the class of disjunctions of exactly `k` of the `n`

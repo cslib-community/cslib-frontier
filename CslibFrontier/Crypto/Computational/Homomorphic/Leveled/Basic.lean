@@ -9,12 +9,14 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Padding
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain
 public import CslibFrontier.Crypto.Computational.Homomorphic.Layered
-public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Encoding
+import CslibFrontier.Tactic.EncLen
 
 /-!
-# A depth-budgeted homomorphic scheme
+# Encodings, sizes and construction for depth-budgeted homomorphic encryption
 
 For a depth budget `B`, generate `2 * B + 1` independent base keys and encrypt each secret
 under the next public key. Evaluation compiles the circuit and pads its schedule with identity
@@ -22,11 +24,13 @@ refresh layers to exactly `2 * B` transitions. All permitted circuits therefore 
 final key, including circuits with no gates. Output selection requires no further transition.
 
 The public artifact contains only public keys and encrypted links. The private artifact contains
-the two endpoint secrets. A leading ciphertext bit selects the initial secret for fresh
-encryptions and the final secret for evaluated ciphertexts. This adapts Gentry's leveled
-construction to `Scheme.Correct`, which requires the same decryption algorithm for both forms.
-The tag does not claim to hide whether a ciphertext is fresh or evaluated. There is no encrypted
-link from the final key back to the initial key.
+only the two endpoint secrets. Both use existing framed encodings and total polynomial-time
+decoders; `publicKeyLengthBound` bounds the bit length of serialized public artifacts directly in
+terms of the chain depth, link width, key length and ciphertext length. A leading ciphertext bit
+selects the initial secret for fresh encryptions and the final secret for evaluated ciphertexts.
+This adapts Gentry's leveled construction to `Scheme.Correct`, which requires the same decryption
+algorithm for both forms. The tag does not claim to hide whether a ciphertext is fresh or
+evaluated. There is no encrypted link from the final key back to the initial key.
 
 All algorithms are total. Decryption executes the supplied decryption circuit on a padded or
 truncated input, rather than relying on unspecified behavior of the base decryption algorithm
@@ -49,11 +53,23 @@ for the fixed-start scheme evaluator `(scheme D budget).evaluate` itself.
 
 ## Main definitions
 
+* `Cslib.Crypto.Homomorphic.Leveled.encPublicKey`: public keys and encrypted links.
+* `Cslib.Crypto.Homomorphic.Leveled.publicKeyDecoder`: total public-artifact decoding.
+* `Cslib.Crypto.Homomorphic.Leveled.encSecretKey`: the two endpoint secrets.
+* `Cslib.Crypto.Homomorphic.Leveled.secretKeyDecoder`: total private-artifact decoding.
+* `Cslib.Crypto.Homomorphic.Leveled.encChooseCoinsInput`: seeded message-selection input
+  `((1ⁿ, pk), tape)`.
+* `Cslib.Crypto.Homomorphic.Leveled.publicKeyLengthBound`: the serialized artifact length bound.
 * `Cslib.Crypto.Homomorphic.Leveled.keyPair`: serialize the public and private artifacts.
 * `Cslib.Crypto.Homomorphic.Leveled.evaluateCircuit`: pad and evaluate a raw circuit schedule.
 * `Cslib.Crypto.Homomorphic.Leveled.evaluateHop`: evaluate one depth-bounded hop starting at an
   offset along the public key chain.
 * `Cslib.Crypto.Homomorphic.Leveled.scheme`: the actual depth-budgeted encryption scheme.
+
+## Main results
+
+* `Cslib.Crypto.Homomorphic.Leveled.publicKeyLengthBound_mono`: monotonicity of the bound.
+* `Cslib.Crypto.Homomorphic.Leveled.length_encPublicKey_le`: the structural length estimate.
 
 ## References
 
@@ -67,7 +83,84 @@ for the fixed-start scheme evaluator `(scheme D budget).evaluate` itself.
 
 namespace Cslib.Crypto.Homomorphic.Leveled
 
-open Circuits Circuits.Boolean
+open Circuits Circuits.Boolean Turing.MultiTapeTM
+
+/-! ### Encodings and serialized sizes -/
+
+/-- Encode every public key and adjacent encrypted link, with no unencrypted secret key. -/
+def encPublicKey :
+    (List (List Bool) × List (List (List Bool))) ↪ List Bool :=
+  encProd (encList encBits) (encList (encList encBits))
+
+/-- Decode every public string; framing errors retain the standard total-decoder behavior. -/
+def publicKeyDecoder : Decoder encPublicKey :=
+  (Decoder.bits.list).pair (Decoder.bits.list.list)
+
+/-- Encode the initial and final secret, independently of the length of the public key chain. -/
+def encSecretKey : (List Bool × List Bool) ↪ List Bool := encProd encBits encBits
+
+/-- Decode the two private endpoint secrets from any bit string. -/
+def secretKeyDecoder : Decoder encSecretKey := Decoder.bits.pair Decoder.bits
+
+@[simp] theorem publicKeyDecoder_decode_enc (keys : List (List Bool))
+    (links : List (List (List Bool))) :
+    publicKeyDecoder.decode (encPublicKey (keys, links)) = (keys, links) :=
+  publicKeyDecoder.decode_enc _
+
+@[simp] theorem secretKeyDecoder_decode_enc (first last : List Bool) :
+    secretKeyDecoder.decode (encSecretKey (first, last)) = (first, last) :=
+  secretKeyDecoder.decode_enc _
+
+/-- The private representation charges the framing of its first endpoint. -/
+@[simp] theorem length_encSecretKey (first last : List Bool) :
+    (encSecretKey (first, last)).length = 2 * first.length + 1 + last.length := by
+  simp [encSecretKey]
+
+/-- Seeded input `((1ⁿ, pk), tape)` of a message-selection evaluator: the unary security parameter
+`n` is framed before the public-key word `pk`, the pair `(1ⁿ, pk)` is framed again, and the raw
+coin tape `tape` follows unframed, with no tag bits. -/
+abbrev encChooseCoinsInput : (ℕ × List Bool) × List Bool ↪ List Bool :=
+  encProd (encProd encUnary encBits) encBits
+
+/-- Explicit upper bound on the bit length of a serialized leveled public key
+`encPublicKey (pks, links)` with `depth + 1` base public keys of length at most `pkBound` and
+`depth` encrypted links each consisting of at most `width` base ciphertexts of length at most
+`ctBound`. -/
+def publicKeyLengthBound (depth width pkBound ctBound : ℕ) : ℕ :=
+  2 * ((depth + 1) * (2 * pkBound + 1)) + 1 +
+    depth * (2 * (width * (2 * ctBound + 1)) + 1)
+
+/-- `publicKeyLengthBound` is monotone in all four parameters. -/
+theorem publicKeyLengthBound_mono {d₁ d₂ w₁ w₂ p₁ p₂ c₁ c₂ : ℕ}
+    (hd : d₁ ≤ d₂) (hw : w₁ ≤ w₂) (hp : p₁ ≤ p₂) (hc : c₁ ≤ c₂) :
+    publicKeyLengthBound d₁ w₁ p₁ c₁ ≤ publicKeyLengthBound d₂ w₂ p₂ c₂ := by
+  unfold publicKeyLengthBound
+  gcongr
+
+/-- Explicit bit-length bound for `encPublicKey (pks, links)` whenever the key list and link table
+satisfy the stated length caps. -/
+theorem length_encPublicKey_le (depth width pkBound ctBound : ℕ)
+    (pks : List (List Bool)) (links : List (List (List Bool)))
+    (hpks_len : pks.length ≤ depth + 1)
+    (hpks : ∀ pk ∈ pks, pk.length ≤ pkBound)
+    (hlinks_len : links.length ≤ depth)
+    (hlinks : ∀ link ∈ links, link.length ≤ width ∧ ∀ ct ∈ link, ct.length ≤ ctBound) :
+    (encPublicKey (pks, links)).length ≤ publicKeyLengthBound depth width pkBound ctBound := by
+  have hpks_enc : (encList encBits pks).length ≤ (depth + 1) * (2 * pkBound + 1) :=
+    (Turing.MultiTapeTM.length_encList_le encBits pks hpks).trans
+      (Nat.mul_le_mul_right _ hpks_len)
+  have hlink_enc (link : List (List Bool)) (hlink : link ∈ links) :
+      (encList encBits link).length ≤ width * (2 * ctBound + 1) :=
+    (Turing.MultiTapeTM.length_encList_le encBits link (hlinks link hlink).2).trans
+      (Nat.mul_le_mul_right _ (hlinks link hlink).1)
+  have hlinks_enc :
+      (encList (encList encBits) links).length ≤
+        depth * (2 * (width * (2 * ctBound + 1)) + 1) :=
+    (Turing.MultiTapeTM.length_encList_le (encList encBits) links hlink_enc).trans
+      (Nat.mul_le_mul_right _ hlinks_len)
+  enc_len [encPublicKey, publicKeyLengthBound]
+
+/-! ### Depth-budgeted scheme construction -/
 
 /-- Public keys and encrypted links are public; only the endpoint secrets are retained privately.
 The intermediate secrets used to construct the links are omitted from both artifacts. -/

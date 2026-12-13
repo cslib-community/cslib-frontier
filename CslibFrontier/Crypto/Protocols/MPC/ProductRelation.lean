@@ -11,7 +11,10 @@ public import CslibFrontier.Crypto.Protocols.MPC.Beaver
 public import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Foundations.Data.Code.ReedSolomon
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformBound
+import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Verifying Additive-Share Product Relations (Protocol 23.5 and Lemma 23.1)
@@ -217,21 +220,13 @@ Lemma 23.1. -/
 
 theorem discrepancyPoly_natDegree_le (d₁ d₂ : PartyDeal q m) (hm : 2 * m < q) :
     (discrepancyPoly d₁ d₂).natDegree ≤ 2 * m := by
-  refine le_trans (Polynomial.natDegree_sub_le _ _) (max_le ?_ ?_)
-  · calc ((d₁.polyA + d₂.polyA) * (d₁.polyB + d₂.polyB)).natDegree
-        ≤ (d₁.polyA + d₂.polyA).natDegree + (d₁.polyB + d₂.polyB).natDegree :=
-          Polynomial.natDegree_mul_le
-      _ ≤ m + m := add_le_add
-          (le_trans (Polynomial.natDegree_add_le _ _)
-            (max_le (interpPoly_natDegree_le d₁.a (by omega))
-              (interpPoly_natDegree_le d₂.a (by omega))))
-          (le_trans (Polynomial.natDegree_add_le _ _)
-            (max_le (interpPoly_natDegree_le d₁.b (by omega))
-              (interpPoly_natDegree_le d₂.b (by omega))))
-      _ = 2 * m := by omega
-  · exact le_trans (Polynomial.natDegree_add_le _ _)
-      (max_le (interpPoly_natDegree_le d₁.c (by omega))
-        (interpPoly_natDegree_le d₂.c (by omega)))
+  have := interpPoly_natDegree_le d₁.a (by omega)
+  have := interpPoly_natDegree_le d₂.a (by omega)
+  have := interpPoly_natDegree_le d₁.b (by omega)
+  have := interpPoly_natDegree_le d₂.b (by omega)
+  have := interpPoly_natDegree_le d₁.c (by omega)
+  have := interpPoly_natDegree_le d₂.c (by omega)
+  nat_degree [discrepancyPoly, PartyDeal.polyA, PartyDeal.polyB, PartyDeal.polyC]
 
 theorem discrepancyPoly_ne_zero_of_not_productRelations {d₁ d₂ : PartyDeal q m} (hm : 2 * m < q)
     (hnot : ¬ ProductRelations d₁.triples d₂.triples) :
@@ -448,9 +443,7 @@ theorem eval_honestProtocol_eq_pure {q m : ℕ} [Fact (Nat.Prime q)] (hm : 2 * m
       (ProbComp.eval (deal t₁ t₂)).bind fun _ => PMF.pure (true, true) := by
     rw [ProbComp.eval_bind]
     refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun dd hdd => ?_
-    simp only [deal, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hdd
-    obtain ⟨e₁, -, a02, -, b02, -, rfl⟩ := hdd
+    supp_cases hdd [deal] with ⟨e₁, a02, b02, rfl⟩
     ext y
     rw [honestPartiesRun, ProbComp.eval_bind]
     exact Cslib.Probability.PMF.bind_apply_of_forall _ fun r => by

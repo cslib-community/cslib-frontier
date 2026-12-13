@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Code.Justesen
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitList
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.Space
 
 /-!
 # Wozencraft bit selection in native space
@@ -65,15 +66,10 @@ theorem bitWith_inSpace {encContext : Context ↪ List Bool}
       (fun p : BitInput Context =>
         wozencraftBitWith (mul p.context) p.point p.evaluation p.half p.bit)
       (encBitInput encContext) encBool (fun p => (encBitInput encContext p).length) := by
-  have h := budget_id (BigOLe.refl fun p => (encBitInput encContext p).length)
-  have hctx := encBitInput_context_budget encContext h
-  have hp := encBitInput_point_budget encContext h
-  have ha := encBitInput_evaluation_budget encContext h
-  have hzero := budget_natIsZero (encBitInput_half_budget encContext h)
-  have hprod := budget_comp_linear hmul (budget_prod hctx (budget_prod hp ha))
-  have hword := budget_comp_linear listToBits (budget_ite hzero ha hprod)
-  have hbit := encBitInput_bit_budget encContext h
-  exact (budget_comp_linear (bitsGetD false) (budget_prod hword hbit)).of_enc_eq fun p => by
-    simp only [wozencraftBitWith, decide_eq_true_eq]
+  have := budget_comp_linear listToBits (by space : ComputableInSpace
+      (fun p : BitInput Context =>
+        if p.half = 0 then p.evaluation else mul p.context p.point p.evaluation)
+      (encBitInput encContext) (encList encBool) fun p => (encBitInput encContext p).length)
+  space [wozencraftBitWith]
 
 end Turing.Wozencraft

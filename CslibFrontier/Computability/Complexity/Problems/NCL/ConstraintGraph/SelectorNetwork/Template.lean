@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Cells
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Replacement.Enumeration
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Encoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Portable local implementation templates
@@ -83,12 +82,6 @@ namespace WireRef
 @[expose] def resolve (C : TemplateContext) (r : WireRef) : ℕ :=
   if r.boundary then C.boundaryNames.getD r.index 0 else C.privateBase + r.index
 
-private theorem computableInPolyTime_resolve :
-    ComputableInPolyTime (fun p : TemplateContext × WireRef => resolve p.1 p.2)
-      (encProd encTemplateContext encWireRef) encUnary := by
-  unfold resolve
-  fun_prop
-
 end WireRef
 
 namespace Template
@@ -108,46 +101,18 @@ private theorem computableInPolyTime_instantiateVertex :
   simp only [List.map_map, Function.comp_def, WeightedPort.map, WeightedPort.reorient,
     Port.map, Port.reorient]
   apply encVertex_mk_polyTime
-  · change ComputableInPolyTime (fun p : TemplateContext × Vertex WireRef =>
-        p.2.ports.map fun q =>
-          (⟨Port.mk (WireRef.resolve p.1 q.port.edge)
-            ((p.1.reverse && decide (WireRef.resolve p.1 q.port.edge = p.1.anchor)) ^^ q.port.dir),
-              q.weight⟩ : WeightedPort ℕ)) _ _
-    apply ComputableInPolyTime.mapWithInput
-      (encA := encWeightedPort encWireRef) (by fun_prop)
-    have hp : ComputableInPolyTime
-        (fun p : (TemplateContext × Vertex WireRef) × (WeightedPort WireRef) =>
-          (p.1.1, p.2.port.edge))
-        (encProd (encProd encTemplateContext (encVertex encWireRef))
-          (encWeightedPort encWireRef)) (encProd encTemplateContext encWireRef) := by
-      fun_prop
-    have hr := WireRef.computableInPolyTime_resolve.comp hp
-    fun_prop
-  · fun_prop
-
-private theorem computableInPolyTime_mapVertices :
-    ComputableInPolyTime
-      (fun p : TemplateContext × List (Vertex WireRef) => p.2.map (instantiateVertex p.1))
-      (encProd encTemplateContext (encList (encVertex encWireRef)))
-      (encList (encVertex encUnary)) := by
-  apply ComputableInPolyTime.mapWithInput
-    (f := fun (p : TemplateContext × List (Vertex WireRef)) v => instantiateVertex p.1 v)
-    (ComputableInPolyTime.snd encTemplateContext (encList (encVertex encWireRef)))
-  have hf := ComputableInPolyTime.fst
-    (encProd encTemplateContext (encList (encVertex encWireRef))) (encVertex encWireRef)
-  have hh := hf.fst'.prod
-    (ComputableInPolyTime.snd
-      (encProd encTemplateContext (encList (encVertex encWireRef))) (encVertex encWireRef))
-  simpa only [Function.comp_def] using computableInPolyTime_instantiateVertex.comp hh
+  · exact ComputableInPolyTime.mapWithInput (encA := encWeightedPort encWireRef)
+      (by polytime) (by polytime [WireRef.resolve])
+  · polytime
 
 /-- Portable-template emission is polynomial-time in its structural data and unary addresses. -/
 theorem computableInPolyTime_instantiate :
     ComputableInPolyTime (fun p : Template × TemplateContext => instantiate p.1 p.2)
       (encProd encTemplate encTemplateContext) (encList (encVertex encUnary)) := by
-  have hv := encTemplate_vertices_polyTime
-    (ComputableInPolyTime.fst encTemplate encTemplateContext)
-  simpa only [instantiate, Function.comp_def] using computableInPolyTime_mapVertices.comp
-    ((ComputableInPolyTime.snd encTemplate encTemplateContext).prod hv)
+  have _ := computableInPolyTime_instantiateVertex
+  exact ComputableInPolyTime.mapWithInput
+    (f := fun (p : Template × TemplateContext) v => instantiateVertex p.2 v)
+    (by polytime) (by polytime)
 
 end Template
 

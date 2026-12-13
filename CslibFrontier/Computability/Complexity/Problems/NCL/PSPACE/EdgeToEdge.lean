@@ -8,11 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.NCL.PSPACE.Edge
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Directional edge-to-edge NCL is in PSPACE
@@ -81,15 +79,11 @@ private theorem witness_iff (x : EdgeInput) : x ∈ AndOrNCLEdgeToEdge ↔
 
 private theorem computableInPolyTime_configWitness :
     ComputableInPolyTime configWitness witnessEncoding encAndOrNCL := by
-  have hw := (bits_encList_polyTime encBool).1.comp
+  have _ := (bits_encList_polyTime encBool).1.comp
     (ComputableInPolyTime.snd encAndOrNCLEdgeToEdge encBits)
-  have hn : ComputableInPolyTime (fun q : WitnessInput => q.2.length / 2)
-      witnessEncoding encUnary := by
-    unfold witnessEncoding
-    fun_prop
-  exact encAndOrNCL_mk_polyTime (by unfold witnessEncoding; fun_prop)
-    (ComputableInPolyTime.listTakeWithInput hw hn) (ComputableInPolyTime.listDropWithInput hw hn)
+  polytime [configWitness, witnessEncoding]
 
+@[local fun_prop]
 private theorem computableInPolyTime_checkPort {α : Type} {enc : α ↪ List Bool}
     {g : α → AndOrGraph} {p : α → Port ℕ} {s : α → List Bool}
     (hg : ComputableInPolyTime g enc encAndOrGraph)
@@ -107,9 +101,7 @@ theorem AndOrNCLEdgeToEdge_mem_PSPACE : AndOrNCLEdgeToEdge ∈ PSPACE encAndOrNC
   have hred : PolyTimeReducible witnessEncoding encAndOrNCL (configWitness ⁻¹' AndOrNCL) AndOrNCL :=
     ⟨configWitness, hc, fun _ => Iff.rfl⟩
   have hg : ComputableInPolyTime guard witnessEncoding encBool := by
-    unfold guard
-    apply ComputableInPolyTime.bool_and' <;> apply computableInPolyTime_checkPort <;>
-      unfold witnessEncoding at * <;> fun_prop
+    polytime [guard, witnessEncoding]
   have hgSpace : {q | guard q = true} ∈ PSPACE witnessEncoding :=
     ⟨_, .of_polyTime hg, fun _ => Iff.rfl⟩
   have hw : witness ∈ PSPACE witnessEncoding :=

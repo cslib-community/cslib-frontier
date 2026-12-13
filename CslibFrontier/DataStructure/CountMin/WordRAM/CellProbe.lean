@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.CountMin.WordRAM.Spec
 public import CslibFrontier.DataStructure.CellProbe.OfWordRAM
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Cell-probe bridge for the deterministic Word-RAM Count-Min sketch
@@ -84,20 +85,12 @@ def initData (base d w₀ M : ℕ) : Data rCM where
   mem _ := 0
 
 private theorem initData_bounded {w base d w₀ M : ℕ}
-    (hw₀ : 0 < w₀) (hM : M ≤ w₀) (hw : 2 * w₀ ≤ w) (hfit : Fits w (base + sketchSpace d M)) :
+    (_hw₀ : 0 < w₀) (hM : M ≤ w₀) (hw : 2 * w₀ ≤ w) (hfit : Fits w (base + sketchSpace d M)) :
     (initData base d w₀ M).Bounded w := by
-  have hd : Fits w d := hfit.of_le (by rw [sketchSpace_eq]; omega)
-  have hw0_fit : Fits w w₀ := by
-    change w₀ < 2 ^ w
-    exact Nat.lt_two_pow_self.trans (Nat.pow_lt_pow_right (by omega) (by omega))
+  rw [sketchSpace_eq] at hfit
   refine ⟨fun i => ?_, fun _ => fits_zero w⟩
   dsimp only [initData]
-  split_ifs
-  · exact hfit.of_le (Nat.le_add_right base _)
-  · exact hd
-  · exact hw0_fit
-  · exact hw0_fit.of_le hM
-  · exact fits_zero w
+  split_ifs <;> fits [Nat.le_mul_of_pos_right d (Nat.succ_pos (2 ^ M))]
 
 private theorem initData_frontier (base d w₀ M : ℕ) :
     (initData base d w₀ M).regs subroutineCode.toStandard.frontierReg = base := by

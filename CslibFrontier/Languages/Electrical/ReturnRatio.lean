@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Languages.Electrical.NetlistCertificate
 public import CslibFrontier.Algorithms.LinearAlgebra.GainMarginCertificate
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Loops named in a netlist: the return ratio of a controlled source
@@ -193,14 +194,8 @@ private theorem transferFunction_select {k m p : ℕ} (S : LTISystem (Fin k) (Fi
     (hB : ∀ r, T.B r 0 = S.B r j) (hC : ∀ r, T.C 0 r = κ * S.C i r)
     (hD : T.D 0 0 = κ * S.D i j) (s : ℂ) :
     T.transferFunction s 0 0 = κ * S.transferFunction s i j := by
-  simp only [LTISystem.transferFunction, Matrix.add_apply, Matrix.mul_apply, Matrix.map_apply, hA,
-    hB, hC, hD, map_mul, mul_add, Finset.mul_sum]
-  congr 1
-  refine Finset.sum_congr rfl fun l _ => ?_
-  rw [Finset.sum_mul, Finset.sum_mul, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun r _ => ?_
-  rw [show (algebraMap ℝ ℂ) κ = (κ : ℂ) from rfl]
-  ring
+  sum_ring [LTISystem.transferFunction, Matrix.add_apply, Matrix.mul_apply, Matrix.map_apply,
+    hA, hB, hC, hD, map_mul, show (algebraMap ℝ ℂ) κ = (κ : ℂ) from rfl]
 
 namespace LoopCert
 
