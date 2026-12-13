@@ -20,11 +20,21 @@ points. Their tables form a compact set at each dimension, including when distan
 unlinked vertices are unspecified. The two half-length identities are closed conditions and
 identify the chosen point with the midpoint in every realization.
 
+## Main definitions
+
+* `midpointTermTables` records leaf distances and midpoint identities.
+* `pullMidpointTable` substitutes terms for leaves.
+* `midpointSliceLabels` pairs the two slices at each retained word.
+
 ## Main results
 
 * `isCompact_midpointTermTables` extends compactness to all iterated midpoints.
-* `PowerRealizable.compact_midpoint_grids` supplies compact nonempty grids.
+* `PowerRealizable.nonempty_midpointTermTables` supplies grids for any realizable power.
 * `pullMidpointTable_mem_of_linked_slices` averages linked slices.
+
+## References
+
+* [OpenAI2026HamiltonianPermanent], proof of Lemma 6.4.
 -/
 
 deriving instance Countable for FreeMagma
@@ -40,7 +50,7 @@ namespace HadamardClass
 variable {A : Type*} {M : HadamardClass}
 
 /-- Evaluate a binary tree by taking midpoints in a CAT(0) space. -/
-@[expose] noncomputable def evalMidpoint {Y : Type*} [MetricSpace Y] [CompleteCAT0Space Y]
+private noncomputable def evalMidpoint {Y : Type*} [MetricSpace Y] [CompleteCAT0Space Y]
     (f : A → Y) : FreeMagma A → Y
   | .of x => f x
   | .mul p q => mid (evalMidpoint f p) (evalMidpoint f q)
@@ -134,14 +144,10 @@ theorem isCompact_midpointTermTables [Countable A] (M : HadamardClass)
   exact (dist_triangle _ (f (.of o)) _).trans
     (add_le_add (by rw [dist_comm]; exact rad u) (rad v))
 
-/-- The compact nonempty space of midpoint-labelled grids in a fixed dimension used in the
-proof of Lemma 6.4. Membership prescribes distances only for linked pairs of vertices. -/
-theorem PowerRealizable.compact_midpoint_grids [Finite A] {d : A → A → ℝ}
+/-- A realization of each power supplies a table of all formal midpoint distances. -/
+theorem PowerRealizable.nonempty_midpointTermTables {d : A → A → ℝ}
     (h : M.PowerRealizable d) (a b : A) (n : ℕ) :
-    IsCompact (M.midpointTermTables (M.midpointPowerTables d a b n)) ∧
-      (M.midpointTermTables (M.midpointPowerTables d a b n)).Nonempty := by
-  refine ⟨isCompact_midpointTermTables M
-    (isCompact_midpointPowerTables M d a b n), ?_⟩
+    (M.midpointTermTables (M.midpointPowerTables d a b n)).Nonempty := by
   obtain ⟨t, ht⟩ := h.nonempty_midpointPowerTables a b n
   obtain ⟨u, hu, _⟩ := ht.1.exists_midpointTermTable ht
   exact ⟨u, hu⟩
