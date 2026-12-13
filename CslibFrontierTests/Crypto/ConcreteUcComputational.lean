@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Realize
+import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Languages.Probabilistic.UniformNat
@@ -226,5 +227,98 @@ example :
   have hch : Nat.choose 8 2 = 28 := by decide
   simp only [roCommitConcreteDummyError, id_eq, hch]
   norm_num
+
+example :
+    ∃ (X Y : Cslib.Crypto.Protocols.UC.Protocol 1 Bool Bool Unit Unit)
+      (party : Cslib.Crypto.Protocols.UC.WordPort (Fin 1 × Bool) (Option Bool))
+      (net : Cslib.Crypto.Protocols.UC.WordPort
+        (Cslib.Crypto.Protocols.UC.RoutedNetQ 1 Bool Unit)
+        (Cslib.Crypto.Protocols.UC.RoutedNetR Bool Unit))
+      (A S : _) (c d cN dN : ℕ),
+      let pPPT := Cslib.Crypto.Protocols.UC.Computational.ConcreteProfile.ofPPTBudget
+        party net (Cslib.Crypto.Protocols.UC.Computational.Profile.all net) (fun _ => 3)
+      let pRun := Cslib.Crypto.Protocols.UC.Computational.ConcreteProfile.ofRuntime
+        party net (Cslib.Crypto.Protocols.UC.Computational.Profile.all net) (fun _ => 3)
+      1 ≤ c ∧ 1 ≤ d ∧ 1 ≤ cN ∧ 1 ≤ dN ∧
+      Cslib.Crypto.Protocols.UC.Adversary.IsPPT A net net ∧
+      A ≠ Cslib.Crypto.Protocols.UC.dummyAdversary 1 _ _ ∧
+      Cslib.Crypto.Protocols.UC.Computational.ConcreteWitness pPPT pPPT X Y A S (fun _ r => r)
+        (fun κ r =>
+          (Cslib.Probability.ControlTime.gluePoly c d (κ + r.queries + r.reqLen + 3) : ℝ≥0) *
+            ((1 : ℝ≥0) / 4)) ∧
+      Cslib.Crypto.Protocols.UC.Computational.ConcreteWitness pRun pRun X Y A S (fun _ r => r)
+        (fun κ r =>
+          (Cslib.Probability.ControlTime.gluePoly c d
+            (κ + r.env.steps + Cslib.Probability.ControlTime.gluePoly cN dN
+              (2 * Nat.card
+                (Cslib.Crypto.Protocols.UC.WordInterface.exec party net).Channel +
+                r.env.steps + 2) + 3) : ℝ≥0) *
+            ((1 : ℝ≥0) / 4)) ∧
+      ∃ (Z : _) (draw : _)
+        (budgetPPT : ℕ → Cslib.Crypto.Protocols.UC.Computational.PPTEnvBudget)
+        (budgetRun : ℕ → Cslib.Crypto.Protocols.UC.Computational.RuntimeBudget),
+        Z.IsPPT party net ∧
+        (∀ κ, Cslib.Crypto.Protocols.UC.Computational.WithinPPTEnv
+          party net κ (budgetPPT κ) Z draw) ∧
+        (∀ κ, Cslib.Crypto.Protocols.UC.Computational.WithinRuntime
+          party net κ (budgetRun κ) Z draw) ∧
+        (∀ S' κ,
+          Cslib.Crypto.Game.advantage
+            (Cslib.Crypto.Protocols.UC.Computational.sampled
+              (Cslib.Crypto.Protocols.UC.exec X A ∅ Z) draw κ)
+            (Cslib.Crypto.Protocols.UC.Computational.sampled
+              (Cslib.Crypto.Protocols.UC.exec Y S' ∅ Z) draw κ) = (1 : ℝ≥0) / 4) ∧
+        (∀ Φ, ¬ Cslib.Crypto.Protocols.UC.Computational.ConcreteEmulates
+          pPPT pPPT X Y Φ (fun _ _ => (1 : ℝ≥0) / 5)) ∧
+        (∀ Φ, ¬ Cslib.Crypto.Protocols.UC.Computational.ConcreteEmulates
+          pRun pRun X Y Φ (fun _ _ => (1 : ℝ≥0) / 5)) ∧
+        ¬ Cslib.Crypto.Protocols.UC.Computational.EmulatesOn party net
+          (Cslib.Crypto.Protocols.UC.Computational.Profile.all net)
+          (Cslib.Crypto.Protocols.UC.Computational.Profile.all net) X Y := by
+  obtain ⟨X, Y, party, net, A, S, c, d, cN, dN, hc, hd, hcN, hdN, hA, hne,
+    hWP, hWR, Z, draw, budgetPPT, budgetRun, hZ, _, _, _, hwithinPPT, _, _, hwithinRun,
+    hadv, _, _, hnotCE_ppt, _, hnotCE_run, _, hnotE⟩ :=
+    Cslib.Crypto.Protocols.UC.Computational.exists_ppt_concreteWitness_sharpness
+      2 1 (by decide) (by decide)
+  have hquarter : ((1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ 2 = (1 : ℝ≥0) / 4 := by norm_num
+  have hlt : ((1 : ℝ≥0) / 5) < ((1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ 2 := by norm_num
+  refine ⟨X, Y, party, net, A, S, c, d, cN, dN, hc, hd, hcN, hdN, hA, hne,
+    ?_, ?_, Z, draw, budgetPPT, budgetRun, hZ, hwithinPPT, hwithinRun,
+    fun S' κ => (hadv S' κ).trans hquarter,
+    fun Φ => hnotCE_ppt Φ (fun _ _ => (1 : ℝ≥0) / 5) ⟨0, hlt⟩,
+    fun Φ => hnotCE_run Φ (fun _ _ => (1 : ℝ≥0) / 5) ⟨0, hlt⟩,
+    hnotE⟩
+  · simpa only [hquarter] using hWP
+  · simpa only [hquarter] using hWR
+
+example :
+    ∃ (X Y : Cslib.Crypto.Protocols.UC.Protocol 1 Bool Bool Unit Unit)
+      (party : Cslib.Crypto.Protocols.UC.WordPort (Fin 1 × Bool) (Option Bool))
+      (net : Cslib.Crypto.Protocols.UC.WordPort
+        (Cslib.Crypto.Protocols.UC.RoutedNetQ 1 Bool Unit)
+        (Cslib.Crypto.Protocols.UC.RoutedNetR Bool Unit))
+      (A S εPPT εRun rPPT rRun Z draw : _),
+      let pPPT := Cslib.Crypto.Protocols.UC.Computational.ConcreteProfile.ofPPTBudget
+        party net (Cslib.Crypto.Protocols.UC.Computational.Profile.all net) (fun _ => 3)
+      let pRun := Cslib.Crypto.Protocols.UC.Computational.ConcreteProfile.ofRuntime
+        party net (Cslib.Crypto.Protocols.UC.Computational.Profile.all net) (fun _ => 3)
+      Cslib.Crypto.Protocols.UC.Adversary.IsPPT A net net ∧
+      Cslib.Crypto.Protocols.UC.Computational.ConcreteWitness
+        pPPT pPPT X Y A S (fun _ r => r) εPPT ∧
+      Cslib.Crypto.Protocols.UC.Computational.ConcreteWitness
+        pRun pRun X Y A S (fun _ r => r) εRun ∧
+      Cslib.Crypto.Protocols.UC.Computational.WithinPPTEnv party net 0 rPPT Z draw ∧
+      Cslib.Crypto.Protocols.UC.Computational.WithinRuntime party net 0 rRun Z draw ∧
+      εPPT 0 rPPT < 1 ∧ εRun 0 rRun < 1 ∧
+      0 < Cslib.Crypto.Game.advantage
+        (Cslib.Crypto.Protocols.UC.Computational.sampled
+          (Cslib.Crypto.Protocols.UC.exec X A ∅ Z) draw 0)
+        (Cslib.Crypto.Protocols.UC.Computational.sampled
+          (Cslib.Crypto.Protocols.UC.exec Y S ∅ Z) draw 0) := by
+  obtain ⟨X, Y, party, net, A, S, εPPT, εRun, rPPT, rRun, Z, draw,
+    hA, hWP, hWR, hwithinPPT, _, hwithinRun, _, hltP, hltR, hpos⟩ :=
+    Cslib.Crypto.Protocols.UC.Computational.exists_ppt_concreteWitness_lt_one
+  exact ⟨X, Y, party, net, A, S, εPPT, εRun, rPPT, rRun, Z, draw,
+    hA, hWP, hWR, hwithinPPT, hwithinRun, hltP, hltR, hpos⟩
 
 end ConcreteUcComputationalTests
