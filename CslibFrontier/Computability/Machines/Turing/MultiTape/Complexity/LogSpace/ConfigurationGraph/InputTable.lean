@@ -61,12 +61,12 @@ private theorem reachesOut_count {u v y : ℕ}
     (hregs : ∀ r ∈ [w.length, u, v, y], r ≤ S) (h2 : 2 ≤ S) :
     (inputCountTableProgram bound query value).ReachesOut (delimit w)
       ((inputCountTableProgram bound query value).Active S)
-      (10, [w.length, u, v, y]) (16, [w.length, u, v, count u v]) [] := by
+      ⟨10, [w.length, u, v, y]⟩ ⟨16, [w.length, u, v, count u v]⟩ [] := by
   let P := inputCountTableProgram bound query value
   let sym := symbolCode w[query.eval [w.length, u, v, y]]?
   have hcode : P.CodeAt 10 (readSymbolCode 10 3 15 (reg 0) query) := codeAt_of_prefix ⟨_, rfl⟩
   have hr : P.ReachesOut (delimit w) (P.Active S)
-      (10, [w.length, u, v, y]) (15, [w.length, u, v, sym]) [] := by
+      ⟨10, [w.length, u, v, y]⟩ ⟨15, [w.length, u, v, sym]⟩ [] := by
     simpa [sym] using reachesOut_readSymbolCode hcode rfl hregs
   have hb : ∀ r ∈ [w.length, u, v, sym], r ≤ S :=
     forall_mem_four_le (hregs _ (by simp)) (hregs _ (by simp)) (hregs _ (by simp))
@@ -80,7 +80,7 @@ private theorem reachesOut_entry {u v y : ℕ}
     (hregs : ∀ r ∈ [w.length, u, v, y], r ≤ S) (h2 : 2 ≤ S) :
     (inputCountTableProgram bound query value).ReachesOut (delimit w)
       ((inputCountTableProgram bound query value).Active S)
-      (10, [w.length, u, v, y]) (9, [w.length, u, v, count u v])
+      ⟨10, [w.length, u, v, y]⟩ ⟨9, [w.length, u, v, count u v]⟩
       [decide (0 < count u v), decide (1 < count u v)] := by
   let P := inputCountTableProgram bound query value
   let c := count u v
@@ -89,14 +89,14 @@ private theorem reachesOut_entry {u v y : ℕ}
       ((hcount u v).trans h2)
   have hr := reachesOut_count (bound := bound) hvalue hregs h2
   have hfirst : P.ReachesOut (delimit w) (P.Active S)
-      (16, [w.length, u, v, c]) (19, [w.length, u, v, c]) [decide (0 < c)] := by
+      ⟨16, [w.length, u, v, c]⟩ ⟨19, [w.length, u, v, c]⟩ [decide (0 < c)] := by
     refine ReachesOut.lt (show P.instr 16 = _ from rfl) hb ?_
     simp only [eval_const, eval_reg, List.getD_cons_zero, List.getD_cons_succ]
     by_cases h : 0 < c
     · simpa [h] using ReachesOut.emit (show P.instr 17 = _ from rfl) hb (ReachesOut.refl _)
     · simpa [h] using ReachesOut.emit (show P.instr 18 = _ from rfl) hb (ReachesOut.refl _)
   have hsecond : P.ReachesOut (delimit w) (P.Active S)
-      (19, [w.length, u, v, c]) (9, [w.length, u, v, c]) [decide (1 < c)] := by
+      ⟨19, [w.length, u, v, c]⟩ ⟨9, [w.length, u, v, c]⟩ [decide (1 < c)] := by
     refine ReachesOut.lt (show P.instr 19 = _ from rfl) hb ?_
     simp only [eval_const, eval_reg, List.getD_cons_zero, List.getD_cons_succ]
     by_cases h : 1 < c
@@ -109,7 +109,7 @@ private theorem reachesOut_row (hL : w.length ≤ S) (hN : N ≤ S) (h2 : 2 ≤ 
     {u x y : ℕ} (hu : u < N) (hx : x ≤ N) (hy : y ≤ 2) :
     ∃ y' ≤ 2, (inputCountTableProgram bound query value).ReachesOut (delimit w)
       ((inputCountTableProgram bound query value).Active S)
-      (7, [w.length, u, x, y]) (6, [w.length, u, N, y'])
+      ⟨7, [w.length, u, x, y]⟩ ⟨6, [w.length, u, N, y']⟩
       ((List.range N).flatMap fun v => [decide (0 < count u v), decide (1 < count u v)]) := by
   have hcode : (inputCountTableProgram bound query value).CodeAt 7
       (forCode 7 2 bound 10 6) := codeAt_of_prefix ⟨_, rfl⟩
@@ -135,7 +135,7 @@ include hbound hvalue hcount in
 private theorem reachesOut_table (hL : w.length ≤ S) (hN : N ≤ S) (h2 : 2 ≤ S) :
     ∃ regs, (inputCountTableProgram bound query value).ReachesOut (delimit w)
       ((inputCountTableProgram bound query value).Active S)
-      (4, [w.length, 0, 0, 0]) (22, regs) (List.twoBitTable N count) ∧
+      ⟨4, [w.length, 0, 0, 0]⟩ ⟨22, regs⟩ (List.twoBitTable N count) ∧
       ∀ r ∈ regs, r ≤ S := by
   have hcode : (inputCountTableProgram bound query value).CodeAt 4
       (forCode 4 1 bound 7 22) := codeAt_of_prefix ⟨_, rfl⟩
@@ -166,7 +166,7 @@ theorem reachesOut_inputCountTableProgram
     ∃ regs, (inputCountTableProgram bound query value).ReachesOut (delimit w)
       ((inputCountTableProgram bound query value).Active S)
       (inputCountTableProgram bound query value).init
-      (22, regs) (List.twoBitTable N count) ∧ ∀ r ∈ regs, r ≤ S := by
+      ⟨22, regs⟩ (List.twoBitTable N count) ∧ ∀ r ∈ regs, r ≤ S := by
   have hcode : (inputCountTableProgram bound query value).CodeAt 0 Words.headerCode :=
     codeAt_of_prefix ⟨_, rfl⟩
   have hh := Words.reachesOut_header (w := w) (k := 0) hcode (by

@@ -15,11 +15,8 @@ public import Mathlib.Topology.Compactness.Compact
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Probability.PMF.Simplex
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Lavi–Swamy LP-Based Randomized Truthful-in-Expectation Mechanisms
@@ -37,8 +34,9 @@ ensures that for every real weight vector `w : κ → ℝ` some integral outcome
 lies in the convex hull of `{embed ω | ω : Ω}`,
 and hence is realized in expectation by a distribution `μ : PMF Ω`
 (`exists_convex_decomposition_of_integralityGap`, proved algebraically via Farkas' lemma
-`Matrix.exists_nonneg_mulVec_eq_iff`). Under downward closure of `embed`, verifying the gap on
-nonnegative weights suffices for all real weights (`integralityGap_of_nonneg_approx`).
+`Cslib.ForMathlib.Matrix.exists_nonneg_mulVec_eq_iff`). Under downward closure of `embed`,
+verifying the gap on nonnegative weights suffices for all real weights
+(`integralityGap_of_nonneg_approx`).
 
 Combining convex decomposition with a fractional VCG mechanism on `P` yields the **Lavi–Swamy
 randomized mechanism**: on reported valuations `b`, it computes a fractional welfare maximizer
@@ -138,7 +136,7 @@ theorem exists_convex_decomposition_of_integralityGap (embed : Ω → κ → ℝ
   let A : Matrix (κ ⊕ Unit) Ω ℝ := Sum.elim (fun k ω => embed ω k) (fun _ _ => 1)
   let b : κ ⊕ Unit → ℝ := Sum.elim ((1 / α) • x) (fun _ => 1)
   obtain ⟨μ, hμ_nonneg, hAμ⟩ : ∃ μ : Ω → ℝ, 0 ≤ μ ∧ A *ᵥ μ = b := by
-    rw [Matrix.exists_nonneg_mulVec_eq_iff]
+    rw [Cslib.ForMathlib.Matrix.exists_nonneg_mulVec_eq_iff]
     intro y hy
     obtain ⟨ω₀, hω₀⟩ := hgap (fun k => -y (.inl k))
     have hω₀_ge : 0 ≤ ∑ k, y (.inl k) * embed ω₀ k + y (.inr ()) := by

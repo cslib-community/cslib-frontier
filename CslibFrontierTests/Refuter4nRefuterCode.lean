@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Ryan Anderson. All rights reserved.
+Copyright (c) 2026 Ryan Anderson, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Ryan Anderson
+Authors: Ryan Anderson, Samuel Schlesinger
 -/
 
 module
@@ -9,7 +9,7 @@ module
 
 import CslibFrontier.Algorithms.WordRAM.Refuter4n.RefuterCode
 meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.RefuterCode
-import CslibFrontier.Computability.WordRAM.Notation
+import CslibFrontier.Computability.WordRAM.Notation -- shake: keep
 import CslibFrontier.Computability.WordRAM.Structured.FastEval
 meta import CslibFrontier.Computability.WordRAM.Structured.FastEval
 import CslibFrontier.Computability.WordRAM.SymbolicExec
@@ -19,18 +19,19 @@ import CslibFrontierTests.Refuter4nCircuits
 meta import CslibFrontierTests.Refuter4nCircuits
 
 /-!
-# Tests for the packed `4n - 9d` refuter as one Word-RAM program
+# Tests for the packed `4n - 9d` refuter as one uniform Word-RAM program
 
-`refuterCode d ev` is executed with `Code.eval` from the input words `encode C` of small
-circuits, with concrete evaluators, and the result register is compared with the result word of
-the search `refuteSearch` of the refuter.
+`refuterCode ev` is executed with `Code.eval` from the uniform input words `encodeInput d C` of
+small circuits, with concrete uniform evaluators, and the result register is compared with the
+result word of `refuteSearch`.
 
-* `refIs` runs the program at an admitted width (`RefuterFits`, decided) and
-  checks the result word against `resultWord (refuteSearch C f d)` and the expected word, the
-  instruction count against `refuterTime d ev C`, and that the input cells are intact.
-* The evaluators: `constEvaluator n b` for the constant function `b` (one instruction, no
-  workspace) and `bitEvaluator n` for `x ↦ x 0` on `n + 1` bits (a one-cell window that it
-  overwrites with the point, so the window is dirty from the second call on).
+* `refIs` runs the single uniform program at an admitted width (`RefuterFits`, decided) and
+  checks the result word against `resultWord (refuteSearch C (f n) d)` and the expected word, the
+  instruction count against `refuterTime d ev C`, and that the circuit cells `1..3+3*C.size` are
+  intact.
+* The evaluators: `constEvaluator b` for the constant family `b` (one instruction, no workspace)
+  and `bitEvaluator` for `x ↦ x 0` (`false` at `n = 0`; a one-cell window that it overwrites with
+  the point, so the window is dirty from the second call on).
 * The circuits (the shared fixtures of `CslibFrontierTests.Refuter4nCircuits`, and `and1Circuit`
   and `auxCircuit` here) cover four of the five cases of the family of the terminal state
   (`caseOf`): a constant output, a parameter output with a pivot, an auxiliary output over no
@@ -51,58 +52,76 @@ open Cslib.Algorithms.WordRAM.Refuter4n
 open CslibFrontierTests.Refuter4nCircuits (projCircuit constCircuit xor3Circuit and3Circuit
   degCircuit swapCircuit pairAndCircuit)
 
-/-! ### Evaluators -/
+/-! ### Uniform evaluators -/
 
-/-- The registers of the test evaluators: the point, the base, the result and a scratch. -/
-abbrev eInp : Fin 4 := 0
-abbrev eBase : Fin 4 := 1
-abbrev eOut : Fin 4 := 2
-abbrev eTmp : Fin 4 := 3
+/-- The registers of the test evaluators: the point, the base, the result, a scratch and length. -/
+abbrev eInp : Fin 5 := 0
+abbrev eBase : Fin 5 := 1
+abbrev eOut : Fin 5 := 2
+abbrev eTmp : Fin 5 := 3
+abbrev eLen : Fin 5 := 4
 
 /-- The constant `b`. -/
-def constCode (b : Bool) : Code .standard 4 := ram[ eOut ← #b.toNat ]
+def constCode (b : Bool) : Code .standard 5 := ram[ eOut ← #b.toNat ]
 
-/-- The constant function `b` in one instruction: the point in register `0`, the (unused) base in
-register `1`, the result in register `2`. -/
-def constEvaluator (n : ℕ) (b : Bool) : FramedEvaluator n (fun _ => b) 4 where
+/-- The constant family `b` in one instruction: the point in register `0`, the (unused) base in
+register `1`, the result in register `2`, and length in register `4`. -/
+def constEvaluator (b : Bool) : FramedEvaluator (fun _ _ => b) 5 where
   code := constCode b
+  len := 4
   inp := 0
   base := 1
   out := 2
-  space := 0
-  cost := 1
+  space _ := 0
+  cost _ := 1
+  len_ne_inp := by decide
+  len_ne_base := by decide
   inp_ne_base := by decide
-  space_le_cost := Nat.zero_le _
-  exec := @fun w x s hw _ _ => by
+  space_le_cost _ := Nat.zero_le _
+  exec := @fun w n x s hw _ _ _ => by
     have hb : Fits w b.toNat :=
       Nat.lt_of_le_of_lt (Bool.toNat_le b) (Nat.one_lt_two_pow (by omega))
     refine WP.exists_execWithin ?_
     wram_exec [constCode, hb]
-    exact ⟨by wram_simp, by wram_simp, by wram_simp, Modifies.refl _ _⟩
+    exact ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp, Modifies.refl _ _⟩
+
+/-- The first bit of the point (`false` at `n = 0`). -/
+def firstBit : ∀ n, BooleanFunction n
+  | 0, _ => false
+  | _ + 1, x => x 0
 
 /-- The first bit of the point, through a one-cell window that the code overwrites. -/
-def bitCode : Code .standard 4 := ram[
+def bitCode : Code .standard 5 := ram[
   *eBase ← eInp; eTmp ← #1; eOut ← *eBase; eOut ← eOut &&& eTmp ]
 
-/-- `x ↦ x 0` on `n + 1` bits: four instructions and a window of one cell. -/
-def bitEvaluator (n : ℕ) : FramedEvaluator (n + 1) (fun x => x 0) 4 where
+/-- `firstBit` across all lengths: four instructions and a window of one cell. -/
+def bitEvaluator : FramedEvaluator firstBit 5 where
   code := bitCode
+  len := 4
   inp := 0
   base := 1
   out := 2
-  space := 1
-  cost := 4
+  space _ := 1
+  cost _ := 4
+  len_ne_inp := by decide
+  len_ne_base := by decide
   inp_ne_base := by decide
-  space_le_cost := by decide
-  exec := @fun w x s hw _ hx => by
+  space_le_cost _ := by decide
+  exec := @fun w n x s hw _ _ hx => by
     have h1 : Fits w 1 := Nat.one_lt_two_pow (by omega)
-    have hbit : pointWord x &&& 1 = (x 0).toNat := by
-      rw [← Nat.shiftRight_zero (n := pointWord x), Nat.shiftRight_and_one]
-      exact congrArg Bool.toNat (testBit_equivFin x 0)
+    have hbit : pointWord x &&& 1 = (firstBit n x).toNat := by
+      cases n with
+      | zero =>
+        have h0 : pointWord x < 1 := (equivFin 0 x).isLt
+        have : pointWord x = 0 := by omega
+        simp [firstBit]
+      | succ m =>
+        rw [← Nat.shiftRight_zero (n := pointWord x), Nat.shiftRight_and_one]
+        exact congrArg Bool.toNat (testBit_equivFin x 0)
     have hf : Fits w (pointWord x &&& 1) := Nat.lt_of_le_of_lt Nat.and_le_right h1
     refine WP.exists_execWithin ?_
     wram_exec [bitCode, hx, h1, hf]
-    refine ⟨by wram_simp; exact hbit, by wram_simp, by wram_simp,
+    refine ⟨by wram_simp; exact hbit, by wram_simp, by wram_simp, by wram_simp,
       Modifies.block_iff.2 fun a ha => ?_⟩
     dsimp only at ha
     have hne : a ≠ s.regs 1 := by omega
@@ -121,7 +140,7 @@ def and1Circuit : Circuit (fullSignature 2 Bool) 3 1 :=
 
 /-- `RefuterFits` is decided from its own definition (and that of `FitsWidth`), so the checks run
 at exactly the widths the theorems admit. -/
-instance {n r : ℕ} {f : BooleanFunction n} (d : ℕ) (ev : FramedEvaluator n f r)
+instance {n r : ℕ} {f : ∀ n, BooleanFunction n} (d : ℕ) (ev : FramedEvaluator f r)
     (C : Circuit (fullSignature 2 Bool) n 1) (w : ℕ) : Decidable (RefuterFits d ev C w) := by
   unfold RefuterFits FitsWidth
   infer_instance
@@ -141,24 +160,24 @@ def caseOf {n : ℕ} (C : Circuit (fullSignature 2 Bool) n 1) : ℕ :=
     else if (terminal C).gates.card = 0 then 2
     else if (findAndOnPair (terminal C)).isSome then 3 else 4
 
-/-- Run `refuterCode d ev` on the input of `C` at width `w`: the width is admitted, the result
-register holds `word` equal to `resultWord (refuteSearch C f d)`, the count is within
-`refuterTime d ev C`, and the input cells are intact. -/
-def refIs {n r : ℕ} {f : BooleanFunction n} (d : ℕ) (ev : FramedEvaluator n f r)
+/-- Run the uniform `refuterCode ev` on `encodeInput d C` at width `w`: the width is admitted, the
+result register holds `word` equal to `resultWord (refuteSearch C (f n) d)`, the count is within
+`refuterTime d ev C`, and the circuit input cells `1 .. (layout C).base - 1` are intact. -/
+def refIs {n r : ℕ} {f : ∀ n, BooleanFunction n} (d : ℕ) (ev : FramedEvaluator f r)
     (C : Circuit (fullSignature 2 Bool) n 1) (w fuel word : ℕ) : Bool :=
-  let rw := resultWord (refuteSearch C f d)
-  let x₀ : Data (48 + r) := .init (encode C)
+  let rw := resultWord (refuteSearch C (f n) d)
+  let x₀ : Data (49 + r) := .init (encodeInput d C)
   rw == word && decide (RefuterFits d ev C w) &&
-  match (refuterCode d ev).eval w fuel x₀ with
+  match (refuterCode ev).eval w fuel x₀ with
   | some (y, t) => y.regs (searchBank r SReg.result) == rw &&
       decide (t ≤ refuterTime d ev C) &&
-      (List.range (layout C).base).all (fun a => y.mem a == x₀.mem a)
+      (List.range ((layout C).base - 1)).all (fun a => y.mem (a + 1) == x₀.mem (a + 1))
   | none => false
 
 /-- The result word of the run, and its instruction count. -/
-def refRun {n r : ℕ} {f : BooleanFunction n} (d : ℕ) (ev : FramedEvaluator n f r)
+def refRun {n r : ℕ} {f : ∀ n, BooleanFunction n} (d : ℕ) (ev : FramedEvaluator f r)
     (C : Circuit (fullSignature 2 Bool) n 1) (w fuel : ℕ) : Option (ℕ × ℕ) :=
-  ((refuterCode d ev).eval w fuel (.init (encode C) : Data (48 + r))).map fun yt =>
+  ((refuterCode ev).eval w fuel (.init (encodeInput d C) : Data (49 + r))).map fun yt =>
     (yt.1.regs (searchBank r SReg.result), yt.2)
 
 /-- Three XOR lines on `3` bits: `g₀ = x₀ ⊕ x₁`, `g₁ = x₀ ⊕ x₁`, `g₂ = g₀ ⊕ g₁`. The output of
@@ -181,32 +200,32 @@ def auxCircuit : Circuit (fullSignature 2 Bool) 3 1 :=
   caseOf and1Circuit, caseOf and3Circuit, caseOf pairAndCircuit, caseOf swapCircuit,
   caseOf auxCircuit] == [1, 0, 1, 1, 4, 0, 0, 1, 2]
 
-/-! ### Runs
+/-! ### Uniform runs
 
 The result word is `0` when the search finds no point and `2 * pointWord x + 1` otherwise. -/
 
 -- no line (the circuit loop runs no iteration), a parameter output; no input, a constant output
 -- (`d = 0, 1`); one XOR line (`d = 0, 2, 3`); a degenerate line; one AND line (the minimal gate)
-#guard refIs 1 (constEvaluator 2 true) projCircuit 7 200 1 &&
-  refIs 2 (bitEvaluator 1) projCircuit 7 200 0 &&
-  refIs 0 (constEvaluator 0 false) constCircuit 7 200 1 &&
-  refIs 1 (constEvaluator 0 false) constCircuit 7 200 1 &&
-  refIs 0 (bitEvaluator 2) xor3Circuit 7 200 0 &&
-  refIs 2 (bitEvaluator 2) xor3Circuit 7 200 7 &&
-  refIs 3 (constEvaluator 3 true) xor3Circuit 7 200 1 &&
-  refIs 1 (constEvaluator 2 false) degCircuit 7 200 0 &&
-  refIs 1 (constEvaluator 3 true) and1Circuit 7 200 1 &&
-  refIs 2 (bitEvaluator 2) and1Circuit 7 200 0
+#guard refIs 1 (constEvaluator true) projCircuit 7 200 1 &&
+  refIs 2 bitEvaluator projCircuit 7 200 0 &&
+  refIs 0 (constEvaluator false) constCircuit 7 200 1 &&
+  refIs 1 (constEvaluator false) constCircuit 7 200 1 &&
+  refIs 0 bitEvaluator xor3Circuit 7 200 0 &&
+  refIs 2 bitEvaluator xor3Circuit 7 200 7 &&
+  refIs 3 (constEvaluator true) xor3Circuit 7 200 1 &&
+  refIs 1 (constEvaluator false) degCircuit 7 200 0 &&
+  refIs 1 (constEvaluator true) and1Circuit 7 200 1 &&
+  refIs 2 bitEvaluator and1Circuit 7 200 0
 
 -- runs with pair steps, and an auxiliary output over no gates (`findAffineRepCode`)
-#guard refIs 1 (constEvaluator 4 true) and3Circuit 9 200 1 &&
-  refIs 1 (bitEvaluator 3) pairAndCircuit 10 200 9 &&
-  refIs 0 (constEvaluator 3 false) swapCircuit 9 200 0 &&
-  refIs 0 (constEvaluator 3 true) auxCircuit 8 200 1 &&
-  refIs 1 (bitEvaluator 2) auxCircuit 8 200 3
+#guard refIs 1 (constEvaluator true) and3Circuit 9 200 1 &&
+  refIs 1 bitEvaluator pairAndCircuit 10 200 9 &&
+  refIs 0 (constEvaluator false) swapCircuit 9 200 0 &&
+  refIs 0 (constEvaluator true) auxCircuit 8 200 1 &&
+  refIs 1 bitEvaluator auxCircuit 8 200 3
 
 -- the instruction count of one run, and its bound
-#guard (refRun 1 (constEvaluator 2 true) projCircuit 7 200).map (·.2) == some 832 &&
-  refuterTime 1 (constEvaluator 2 true) projCircuit == 233626
+#guard (refRun 1 (constEvaluator true) projCircuit 7 200).map (·.2) == some 844 &&
+  refuterTime 1 (constEvaluator true) projCircuit == 233638
 
 end CslibFrontierTests.Refuter4nRefuterCode

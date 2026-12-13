@@ -190,13 +190,14 @@ private theorem isTypical_read_of_info (hb : CAT0.IsBalanced β) (c : ℕ) {t : 
       (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)) hn
 
 open Classical in
-/-- **Atypical reports are rare**: with `⌊r / (2H)⌋` read letters and `1 ≤ t`, at most a fraction
-`2 exp (-(t - 1)² / (2 r))` of the batches have atypical reports. -/
-theorem card_not_isTypical_le (hb : CAT0.IsBalanced β) (r : ℕ) {t : ℝ} (ht : 1 ≤ t) :
+/-- **Atypical reports are rare**: with `0 < r`, `⌊r / (2H)⌋` read letters, and `1 ≤ t`, at most a
+fraction `2 exp (-(t - 1)² / (2 r))` of the batches have atypical reports. -/
+theorem card_not_isTypical_le (hb : CAT0.IsBalanced β) (r : ℕ) (hr : 0 < r) {t : ℝ} (ht : 1 ≤ t) :
     (#{y : Fin r → Fin n | ¬IsTypical β (readCount β r) t
         (read β (readCount β r) y)} : ℝ) ≤
       2 * exp (-(t - 1) ^ 2 / (2 * r)) * (n : ℝ) ^ r := by
   classical
+  have : Nonempty (Fin r) := Fin.pos_iff_nonempty.mp hr
   let c := readCount β r
   let p := uniformOfFintype (Fin n)
   let score := letterInfo β c (r := r)

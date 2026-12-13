@@ -103,7 +103,8 @@ private theorem computable_elig {T : ℕ → ℕ → ℕ} (hT : Computable₂ T)
     Primrec.unpair.to_comp.comp (Computable.fst.comp Computable.snd)
   have hy : Computable fun q : ℕ × ℕ × ℕ => q.2.2 := Computable.snd.comp Computable.snd
   refine @ComputablePred.decide _ _ _ (fun _ => Classical.dec _)
-    ((ComputablePred.nat_le (Computable.fst.comp hu) (Computable.snd.comp hu)).and ?_)
+    (ForMathlib.ComputablePred.and
+      (ComputablePred.nat_le (Computable.fst.comp hu) (Computable.snd.comp hu)) ?_)
   exact (Φ.computablePred_cost_le.comp ((((Computable.ofNat Code).comp
     (Computable.fst.comp hu)).pair hy).pair (hT.comp (Computable.snd.comp hu) hy))).not
 

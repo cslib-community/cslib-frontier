@@ -44,6 +44,7 @@ public section
 namespace Cslib.Lorentzian
 
 open Finset Matrix MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (linearSubst linearSubst_one)
 open scoped BigOperators
 
 section StrictClosure
@@ -343,7 +344,7 @@ yields strictly positive coefficients on every degree-`d` monomial. -/
 private lemma linearSubst_pos_isAllPosCoeff
     {d : ℕ} {P : MvPolynomial σ ℝ} (hdeg : P.IsHomogeneous d) (hnn : ∀ α, 0 ≤ P.coeff α)
     (hne : P ≠ 0) {A : Matrix σ σ ℝ} (hA : ∀ i j, 0 < A i j) :
-    IsAllPosCoeff d (MvPolynomial.linearSubst A P) := by
+    IsAllPosCoeff d (linearSubst A P) := by
   classical
   refine ⟨isHomogeneous_linearSubst A hdeg, fun β hβ => ?_⟩
   obtain ⟨α₀, hα₀⟩ := MvPolynomial.support_nonempty.mpr hne
@@ -351,11 +352,11 @@ private lemma linearSubst_pos_isAllPosCoeff
     lt_of_le_of_ne (hnn α₀) (Ne.symm (MvPolynomial.mem_support_iff.mp hα₀))
   have hdegα₀ : ∑ i : σ, α₀ i = d :=
     (finsupp_weight_one_eq_sum α₀).symm.trans (hdeg (MvPolynomial.mem_support_iff.mp hα₀))
-  have hlin_pos : ∀ i : σ, IsAllPosCoeff 1 (MvPolynomial.linearSubst A (MvPolynomial.X i)) := by
+  have hlin_pos : ∀ i : σ, IsAllPosCoeff 1 (linearSubst A (MvPolynomial.X i)) := by
     intro i
-    have hval : MvPolynomial.linearSubst A (MvPolynomial.X i) =
+    have hval : linearSubst A (MvPolynomial.X i) =
         ∑ j : σ, MvPolynomial.C (A i j) * MvPolynomial.X j := by
-      unfold MvPolynomial.linearSubst
+      unfold linearSubst
       rw [MvPolynomial.aeval_X]
     rw [hval]
     refine ⟨MvPolynomial.IsHomogeneous.sum Finset.univ _ _ fun j _ => by
@@ -379,10 +380,10 @@ private lemma linearSubst_pos_isAllPosCoeff
     simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
     exact hA i j₀
   have hprod_pos :
-      IsAllPosCoeff d (∏ i : σ, (MvPolynomial.linearSubst A (MvPolynomial.X i)) ^ α₀ i) := by
+      IsAllPosCoeff d (∏ i : σ, (linearSubst A (MvPolynomial.X i)) ^ α₀ i) := by
     have hgen : ∀ s : Finset σ,
         IsAllPosCoeff (∑ i ∈ s, α₀ i)
-          (∏ i ∈ s, (MvPolynomial.linearSubst A (MvPolynomial.X i)) ^ α₀ i) := by
+          (∏ i ∈ s, (linearSubst A (MvPolynomial.X i)) ^ α₀ i) := by
       intro s
       induction s using Finset.induction_on with
       | empty =>
@@ -398,19 +399,19 @@ private lemma linearSubst_pos_isAllPosCoeff
         exact isAllPosCoeff_mul hpi ih
     simpa only [hdegα₀] using hgen Finset.univ
   have hmon_pos :
-      0 < (MvPolynomial.linearSubst A (MvPolynomial.monomial α₀ (P.coeff α₀))).coeff β := by
-    rw [MvPolynomial.monomial_eq, map_mul, MvPolynomial.linearSubst, MvPolynomial.aeval_C,
+      0 < (linearSubst A (MvPolynomial.monomial α₀ (P.coeff α₀))).coeff β := by
+    rw [MvPolynomial.monomial_eq, map_mul, linearSubst, MvPolynomial.aeval_C,
       Algebra.algebraMap_eq_smul_one, ← MvPolynomial.C_eq_smul_one, MvPolynomial.coeff_C_mul,
       map_finsuppProd]
     have hprod_eq : Finsupp.prod α₀ (fun i k =>
           (MvPolynomial.aeval (fun j => ∑ l : σ, MvPolynomial.C (A j l) * MvPolynomial.X l)
             ((MvPolynomial.X i : MvPolynomial σ ℝ) ^ k))) =
-        ∏ i : σ, (MvPolynomial.linearSubst A (MvPolynomial.X i)) ^ α₀ i := by
+        ∏ i : σ, (linearSubst A (MvPolynomial.X i)) ^ α₀ i := by
       rw [Finsupp.prod]
       have hcongr : ∏ i ∈ α₀.support,
             (MvPolynomial.aeval (fun j => ∑ l : σ, MvPolynomial.C (A j l) * MvPolynomial.X l)
               ((MvPolynomial.X i : MvPolynomial σ ℝ) ^ α₀ i)) =
-          ∏ i ∈ α₀.support, (MvPolynomial.linearSubst A (MvPolynomial.X i)) ^ α₀ i :=
+          ∏ i ∈ α₀.support, (linearSubst A (MvPolynomial.X i)) ^ α₀ i :=
         Finset.prod_congr rfl fun i _ => map_pow _ _ _
       rw [hcongr]
       refine Finset.prod_subset (Finset.subset_univ _) fun i _ hi => ?_
@@ -460,11 +461,11 @@ private lemma sum_X_pow_isLorentzian (d : ℕ) :
         MvPolynomial.hessian 0 (iterPDeriv α ((MvPolynomial.X 0) ^ d)) 0 0)]
   have hsubst := hX0.linearSubst (A := A) (fun _ _ => zero_le_one)
   have heq :
-      MvPolynomial.linearSubst A ((MvPolynomial.X (0 : Fin 1) : MvPolynomial (Fin 1) ℝ) ^ d) =
+      linearSubst A ((MvPolynomial.X (0 : Fin 1) : MvPolynomial (Fin 1) ℝ) ^ d) =
       (∑ i : σ, MvPolynomial.X i : MvPolynomial σ ℝ) ^ d := by
     rw [map_pow]
     congr 1
-    unfold MvPolynomial.linearSubst
+    unfold linearSubst
     rw [MvPolynomial.aeval_X]
     exact Finset.sum_congr rfl fun i _ => by simp only [A, Matrix.of_apply, map_one, one_mul]
   rwa [heq] at hsubst
@@ -592,7 +593,7 @@ theorem isLorentzian_iff_inStrictLorentzianClosure {d : ℕ} {P : MvPolynomial �
           (nhds ((1 : Matrix σ σ ℝ) i j)) := fun i j => by
         simp only [Aseq, Matrix.of_apply, Matrix.one_apply]
         simpa only [add_zero] using hε_lim.const_add (if i = j then (1 : ℝ) else 0)
-      let Qseq : ℕ → MvPolynomial σ ℝ := fun k => MvPolynomial.linearSubst (Aseq k) P
+      let Qseq : ℕ → MvPolynomial σ ℝ := fun k => linearSubst (Aseq k) P
       refine ⟨fun k => strictPerturb (εseq k) (Qseq k), fun k => ?_, fun α => ?_⟩
       · exact strictPerturb_isStrictlyLorentzian
           (hP.linearSubst (fun i j => (hA_pos k i j).le))
@@ -602,7 +603,7 @@ theorem isLorentzian_iff_inStrictLorentzianClosure {d : ℕ} {P : MvPolynomial �
         have hQlim : Filter.Tendsto (fun k => (Qseq k).coeff α) Filter.atTop
             (nhds (P.coeff α)) := by
           have h1 := tendsto_coeff_linearSubst hA_lim P α
-          rwa [MvPolynomial.linearSubst_one] at h1
+          rwa [linearSubst_one] at h1
         have hwlim : Filter.Tendsto (fun k => ∏ i : σ, wFac (εseq k) (α i))
             Filter.atTop (nhds 1) := by
           have hgen : ∀ s : Finset σ,

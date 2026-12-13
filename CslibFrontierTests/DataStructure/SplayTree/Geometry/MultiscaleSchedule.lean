@@ -41,35 +41,61 @@ example : uniformKeyBand 2 (2 : Fin 3) = 1 := by decide
 
 example : uniformOccupied sampleAccesses 2 = {(0, 0), (1, 0), (0, 1)} := by decide
 
-/-- Non-vacuous instance of `Multiscale.exists_linear_constant_of_grid_step` at `m = 2`. -/
-example : ∃ A : ℝ, (2 : ℝ) ≤ A * (2 : ℝ) := by
-  obtain ⟨A, hA⟩ := Multiscale.exists_linear_constant_of_grid_step 0 0 1
-  let F : ℕ → ℝ := fun D => if D < 2 then 1 else 0
-  refine ⟨A, hA 2 2 1 F (by norm_num) (by dsimp only [F]; norm_num) ?_ ?_⟩
-  · intro D _
-    dsimp only [F]
-    rw [ite_eq_right (by omega)]
-  · intro D d k hD hd hband hk
-    by_cases hD1 : D = 1
-    · subst hD1
-      have hbc : (2 ⌈/⌉ 1 : ℕ) = 2 := by decide
-      rw [hbc]
-      have hF1 : F 1 = 1 := by simp only [F, Nat.one_lt_two, ite_true]
-      have hFnext : 0 ≤ F (1 * d) := by dsimp only [F]; split_ifs <;> norm_num
-      have hlog : Multiscale.logFactor 0 d = 1 := by simp [Multiscale.logFactor]
-      rw [hF1, hlog]
-      have hk2 : (2 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
-      have hkf : 0 ≤ (k : ℝ) * F (1 * d) := mul_nonneg (Nat.cast_nonneg k) hFnext
-      have hnonneg : 0 ≤ (2 : ℝ) / k := by positivity
-      have hnonneg2 : 0 ≤ (2 : ℝ) * d / k := by positivity
-      have hsq : (1 : ℝ) ≤ 2 * (k : ℝ) ^ 2 * 1 := by nlinarith
+/-- Universal-in-`m` (`4 ≤ m`, `logExp = 1`) instance of
+`Multiscale.exists_linear_constant_of_grid_step 1 1 1`, paired with a concrete `m = 4` grid
+family `F4 D := if D < 4 then (4 / D : ℕ) else 0` where `D ≥ 2`, `F4 (1 * 2) = 2 > 0`, and
+`Multiscale.logFactor 1 d ≥ 3` all execute non-vacuously. -/
+example :
+    (∃ A : ℝ, ∀ (m : ℕ) (N : ℝ) (F : ℕ → ℝ),
+      4 ≤ m → N ≤ (m : ℝ) + ((m : ℝ) + F 1) →
+      (∀ D, m ≤ D → F D = 0) →
+      (∀ D d k : ℕ, 0 < D → 2 ≤ d → d ≤ m ⌈/⌉ D → 2 ≤ k →
+        F D ≤ 2 * ((k : ℝ) * F (D * d) + N / k +
+          ((m ⌈/⌉ D : ℕ) : ℝ) * (k : ℝ) ^ 2 * Multiscale.logFactor 1 d +
+          ((m ⌈/⌉ D : ℕ) : ℝ) * d / k)) →
+      N ≤ A * (m : ℝ)) ∧
+    (let F4 : ℕ → ℝ := fun D => if D < 4 then ((4 / D : ℕ) : ℝ) else 0
+     0 < F4 (1 * 2) ∧ 3 ≤ Multiscale.logFactor 1 2 ∧
+     ∀ D d k : ℕ, 0 < D → 2 ≤ d → d ≤ 4 ⌈/⌉ D → 2 ≤ k →
+       F4 D ≤ 2 * ((k : ℝ) * F4 (D * d) + (12 : ℝ) / k +
+         ((4 ⌈/⌉ D : ℕ) : ℝ) * (k : ℝ) ^ 2 * Multiscale.logFactor 1 d +
+         ((4 ⌈/⌉ D : ℕ) : ℝ) * d / k)) := by
+  refine ⟨?_, ?_⟩
+  · obtain ⟨A, hA⟩ := Multiscale.exists_linear_constant_of_grid_step 1 1 1
+    refine ⟨A, fun m N F _ hN hterm hstep => ?_⟩
+    exact hA m N ((m : ℝ) + F 1) F (by simpa only [Nat.cast_one, one_mul] using hN)
+      le_rfl hterm fun D d k hD hd hband hk => by
+        simpa only [pow_one] using hstep D d k hD hd hband hk
+  · let F4 : ℕ → ℝ := fun D => if D < 4 then ((4 / D : ℕ) : ℝ) else 0
+    refine ⟨by dsimp only [F4]; norm_num, by decide, fun D d k _ hd hband hk => ?_⟩
+    have hF_nonneg : ∀ t : ℕ, 0 ≤ F4 t := fun t => by
+      dsimp only [F4]
+      split_ifs <;> positivity
+    by_cases hD4 : D < 4
+    · have hF_le : F4 D ≤ 4 := by
+        dsimp only [F4]
+        rw [ite_eq_left hD4]
+        exact_mod_cast Nat.div_le_self 4 D
+      have hceil : (1 : ℝ) ≤ ((4 ⌈/⌉ D : ℕ) : ℝ) := by exact_mod_cast (by omega : 1 ≤ 4 ⌈/⌉ D)
+      have hlog : (3 : ℝ) ≤ (Multiscale.logFactor 1 d : ℝ) := by
+        have h24 : Nat.log 2 4 ≤ Nat.log 2 (2 * d) := Nat.log_mono_right (by omega)
+        have h4eq : Nat.log 2 4 = 2 := by decide
+        exact_mod_cast show 3 ≤ (1 + Nat.log 2 (2 * d)) ^ 1 by simp only [pow_one]; omega
+      have hkR : (2 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
+      have hk2 : (4 : ℝ) ≤ (k : ℝ) ^ 2 := by nlinarith
+      have hterm1 : 0 ≤ (k : ℝ) * F4 (D * d) := mul_nonneg (Nat.cast_nonneg k) (hF_nonneg _)
+      have hterm2 : 0 ≤ (12 : ℝ) / (k : ℝ) := by positivity
+      have hterm4 : 0 ≤ ((4 ⌈/⌉ D : ℕ) : ℝ) * (d : ℝ) / (k : ℝ) := by positivity
+      have hk2log : (12 : ℝ) ≤ (k : ℝ) ^ 2 * (Multiscale.logFactor 1 d : ℝ) := by nlinarith
+      have hterm3 : (12 : ℝ) ≤
+          ((4 ⌈/⌉ D : ℕ) : ℝ) * (k : ℝ) ^ 2 * (Multiscale.logFactor 1 d : ℝ) := by
+        rw [mul_assoc]
+        nlinarith
       nlinarith
-    · have hnot : ¬ (2 ≤ 2 ⌈/⌉ D) := by
-        rw [Nat.ceilDiv_eq_add_pred_div]
-        have hlt : 2 + D - 1 < 2 * D := by omega
-        exact not_le_of_gt
-          ((Nat.div_lt_iff_lt_mul hD).mpr (by simpa only [Nat.mul_comm] using hlt))
-      exact (hnot (hd.trans hband)).elim
+    · change (if D < 4 then ((4 / D : ℕ) : ℝ) else 0) ≤ _
+      rw [ite_eq_right hD4]
+      have hterm1 : 0 ≤ (k : ℝ) * F4 (D * d) := mul_nonneg (Nat.cast_nonneg k) (hF_nonneg _)
+      positivity
 
 /-- Concrete reflection witness: `(0, 2)` strictly visible in `[0, 2]` reflects to `(2, 2)`. -/
 example :

@@ -11,16 +11,12 @@ public import CslibFrontier.Crypto.Computational.Encryption.Authenticated.Mallea
 public import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
 public import CslibFrontier.Crypto.Computational.GeneratorReindex
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -175,8 +171,9 @@ noncomputable def macThenEncrypt (E : SymmetricCipher) (M : MACScheme)
 ptLen` against `E`'s CPA oracle at parameter `ptLen n`. On valid `n`-bit message pairs
 `(m0, m1)`, it signs both messages under `km` and forwards the pair of framed `(msg, tag)` pairs
 to `E`'s CPA oracle, truncating the reply to `ctCap` bits. -/
+@[expose]
 noncomputable def mteToCPAHandler (M : MACScheme) (n ctCap : ℕ) (km : List Bool)
-    (request : Unit × List Bool) : WordOracleComp Unit (List Bool) :=
+    (request : Unit × List Bool) : FunctionOracleComp Unit (List Bool) :=
   let m0 := undelimit request.2
   let m1 := dropDelimited request.2
   if (m0.length == n) && (m1.length == n) then do
@@ -192,6 +189,7 @@ noncomputable def mteToCPAHandler (M : MACScheme) (n ctCap : ℕ) (km : List Boo
 on `E` (at security parameter `m = ptLen n`): recovers `n := GeneratorReindex.parameter ptLen m`,
 checks `ptLen n == m`, samples a MAC key `km ← M.keyGen n`, and interprets `adversary n []` via
 `mteToCPAHandler`. -/
+@[expose]
 noncomputable def mteToCPAAdversary (M : MACScheme) (ptLen ctBound : ℕ → ℕ)
     (adversary : OracleDistinguisher) : OracleDistinguisher :=
   fun m _ =>
@@ -373,8 +371,9 @@ noncomputable def extendCipher (E : SymmetricCipher) : SymmetricCipher where
 
 /-- Oracle handler used by `extendCPAAdversary` to answer `E.extendCipher` CPA queries using
 `E`'s CPA oracle, truncating each response to `ctBound` bits and appending `false`. -/
+@[expose]
 def extendCPAHandler (n ctBound : ℕ) (request : Unit × List Bool) :
-    WordOracleComp Unit (List Bool) :=
+    FunctionOracleComp Unit (List Bool) :=
   let m0 := undelimit request.2
   let m1 := dropDelimited request.2
   if (m0.length == n) && (m1.length == n) then
@@ -384,6 +383,7 @@ def extendCPAHandler (n ctBound : ℕ) (request : Unit × List Bool) :
 
 /-- Reduction from `cpaGame` on `E.extendCipher` to `cpaGame` on `E`: appends `false` to every
 valid ciphertext returned by `E`'s CPA oracle. -/
+@[expose]
 noncomputable def extendCPAAdversary (ctBound : ℕ → ℕ)
     (adversary : OracleDistinguisher) : OracleDistinguisher :=
   fun n _ => OracleComp.interpret
@@ -440,8 +440,9 @@ theorem INDCPA.extendCipher {E : SymmetricCipher} (h : E.INDCPA) :
 
 /-- Stateful oracle handler used by `extendOneTimeCPAAdversary` to answer at most one
 `E.extendCipher` CPA query using `E`'s one-time CPA oracle. -/
+@[expose]
 noncomputable def extendOneTimeCPAHandler (n ctBound : ℕ) (request : Unit × List Bool) :
-    StateT Bool (WordOracleComp Unit) (List Bool) :=
+    StateT Bool (FunctionOracleComp Unit) (List Bool) :=
   fun alreadyQueried =>
     let m0 := undelimit request.2
     let m1 := dropDelimited request.2
@@ -452,6 +453,7 @@ noncomputable def extendOneTimeCPAHandler (n ctBound : ℕ) (request : Unit × L
       pure ([], alreadyQueried)
 
 /-- Reduction from `cpaOneTimeGame` on `E.extendCipher` to `cpaOneTimeGame` on `E`. -/
+@[expose]
 noncomputable def extendOneTimeCPAAdversary (ctBound : ℕ → ℕ)
     (adversary : OracleDistinguisher) : OracleDistinguisher :=
   fun n _ => do
@@ -612,6 +614,7 @@ private theorem computableInPolyTime_flipLastBit :
 
 /-- One-query ciphertext-integrity adversary against `macThenEncrypt E.extendCipher M ptLen ...`:
 encrypts `0^n` and flips the trailing `false` bit of the ciphertext to `true`. -/
+@[expose]
 def macThenEncryptExtendCIAdversary (ctBound : ℕ → ℕ) : CIAdversary :=
   SymmetricCipher.maulCIAdversary (fun _ ct => ct.take (ct.length - 1) ++ [true]) false ctBound
 
@@ -675,6 +678,7 @@ theorem not_ciphertextIntegrity_macThenEncrypt_extendCipher (E : SymmetricCipher
 queries the challenge encryption oracle on `(0^n, 1^n)`, flips the trailing `false` bit of the
 returned ciphertext `ct` to `true`, queries the decryption oracle on the distinct ciphertext `ct'`,
 and outputs `true` iff the plaintext equals `1^n`. -/
+@[expose]
 def macThenEncryptExtendCCAAdversary (ctBound : ℕ → ℕ) : CCAAdversary :=
   SymmetricCipher.maulCCAAdversary (fun _ ct => ct.take (ct.length - 1) ++ [true]) true ctBound
 

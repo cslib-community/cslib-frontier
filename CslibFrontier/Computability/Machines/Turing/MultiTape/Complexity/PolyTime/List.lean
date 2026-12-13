@@ -7,21 +7,12 @@ Authors: Erik Demaine, Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListBinaryLookup
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeClosure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DecoderPrimitives
-
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Foundations.Data.BitString.List.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
 import CslibFrontier.Tactic.PolyTime.Init
 import Mathlib.Data.List.GetD
 
@@ -244,7 +235,8 @@ private theorem length_encList_flatten_le (enc : α ↪ List Bool) (l : List (Li
   | nil => simp
   | cons a l ih =>
     simp only [List.flatten_cons, encList_append, List.length_append, encList_cons, length_delimit]
-    lia
+    exact Nat.add_le_add
+      (Nat.le_trans (Nat.le_mul_of_pos_left _ (by decide)) (Nat.le_add_right _ _)) ih
 
 /-- Concatenating a list of lists is polynomial-time. -/
 @[fun_prop]
@@ -360,9 +352,11 @@ theorem countPWith {encL : List α ↪ List Bool} [ListEncoding encA encL]
     | nil => simp
     | cons a l ih =>
       cases h : test (p, a) <;> simp [h, ih, Nat.add_assoc, Nat.add_comm]
+  have hq := fst (encProd encP encUnary) encA
   have hstep : ComputableInPolyTime
       (fun q : (π × ℕ) × α => q.1.2 + (test (q.1.1, q.2)).toNat)
-      (encProd (encProd encP encUnary) encA) encUnary := by fun_prop
+      (encProd (encProd encP encUnary) encA) encUnary :=
+    unary_add.comp (hq.snd'.prod (bool_toUnary.comp (htest.comp (hq.fst'.prod (snd _ _)))))
   have h := foldlWith_of_bounded_growth (encA := encA) (encL := encL) (encB := encUnary)
     (step := fun p n a => n + (test (p, a)).toNat) hpar hlist (const 0) hstep
     (growth := fun _ => 1) (.const 1) (fun x n a _ => by
@@ -387,8 +381,8 @@ theorem countWithInput [BEq α] [LawfulBEq α] {list : γ → List α} {value : 
     (hvalue : ComputableInPolyTime value encIn encA) :
     ComputableInPolyTime (fun x => (list x).count (value x)) encIn encUnary := by
   simp only [List.count_eq_countP]
-  apply countPWithInput hlist
-  fun_prop
+  exact countPWithInput hlist
+    (ComputableInPolyTime.beq (snd encIn encA) (hvalue.comp (fst encIn encA)))
 
 /-- Repeat a computed value a computed unary number of times, charging every copy and delimiter. -/
 @[fun_prop]
@@ -411,9 +405,11 @@ theorem anyWithEncoding {encL : List α ↪ List Bool} [ListEncoding encA encL]
   have heq (p : π) (l : List α) (b : Bool) :
       l.foldl (fun b a => b || test (p, a)) b = (b || l.any fun a => test (p, a)) := by
     induction l generalizing b <;> simp [*, Bool.or_assoc]
+  have hq := fst (encProd encP encBool) encA
   have hstep : ComputableInPolyTime
       (fun q : (π × Bool) × α => q.1.2 || test (q.1.1, q.2))
-      (encProd (encProd encP encBool) encA) encBool := by fun_prop
+      (encProd (encProd encP encBool) encA) encBool :=
+    bool_or.comp (hq.snd'.prod (htest.comp (hq.fst'.prod (snd _ _))))
   have h := foldlWith (encA := encA) (encB := encBool)
     (step := fun p b a => b || test (p, a))
     hpar hlist (const false) hstep (B := fun _ => 1) (.const 1)
@@ -478,9 +474,13 @@ theorem listDropWithInput {list : γ → List α} {count : γ → ℕ}
 @[fun_prop]
 theorem takeUnary (enc : α ↪ List Bool) : ComputableInPolyTime
     (fun p : List α × ℕ => p.1.take p.2) (encProd (encList enc) encUnary) (encList enc) := by
+  have hfst := fst (encList enc) encUnary
   have h : ComputableInPolyTime
       (fun p : List α × ℕ => (p.1.reverse.drop (p.1.length - p.2)).reverse)
-      (encProd (encList enc) encUnary) (encList enc) := by fun_prop
+      (encProd (encList enc) encUnary) (encList enc) :=
+    (listReverse enc).comp
+      (listDropWithInput ((listReverse enc).comp hfst)
+        (unary_sub.comp (((length_list enc).comp hfst).prod (snd (encList enc) encUnary))))
   simpa only [← List.reverse_take, List.reverse_reverse] using h
 
 /-- Take a computed unary number of elements from a computed framed list. -/
@@ -503,9 +503,13 @@ theorem bitsDropWithInput {list : γ → List Bool} {count : γ → ℕ}
 @[fun_prop]
 theorem bitsTake : ComputableInPolyTime
     (fun p : List Bool × ℕ => p.1.take p.2) (encProd encBits encUnary) encBits := by
+  have hfst := fst encBits encUnary
   have h : ComputableInPolyTime
       (fun p : List Bool × ℕ => (p.1.reverse.drop (p.1.length - p.2)).reverse)
-      (encProd encBits encUnary) encBits := by fun_prop
+      (encProd encBits encUnary) encBits :=
+    bitsReverse.comp
+      (bitsDropWithInput (bitsReverse.comp hfst)
+        (unary_sub.comp ((length_bits.comp hfst).prod (snd encBits encUnary))))
   simpa only [← List.reverse_take, List.reverse_reverse] using h
 
 /-- Take a computed unary number of bits from a computed bit string. -/
@@ -556,8 +560,16 @@ theorem zip {α β : Type} (encA : α ↪ List Bool) (encB : β ↪ List Bool) :
     have hright : i < p.2.length := (Nat.lt_min.mp (by simpa using hi)).2
     simp only [List.getElem_zip, List.getElem_map, List.getElem_range,
       List.getD_eq_getElem _ _ hleft, List.getD_eq_getElem _ _ hright]
-  simp_rw [heq, List.getD_eq_getElem?_getD]
-  fun_prop
+  have hfst := fst (encList encA) (encList encB)
+  have hsnd := snd (encList encA) (encList encB)
+  have hrange := range.comp (unary_min.comp
+    (((length_list encA).comp hfst).prod ((length_list encB).comp hsnd)))
+  have hp := fst (encProd (encList encA) (encList encB)) encUnary
+  have hi := snd (encProd (encList encA) (encList encB)) encUnary
+  have hbody := ((listGetD (encA := encA) a).comp ((hfst.comp hp).prod hi)).prod
+    ((listGetD (encA := encB) b).comp ((hsnd.comp hp).prod hi))
+  exact (mapWithInput hrange hbody).of_enc_eq fun p =>
+    congrArg (encList (encProd encA encB)) (heq p)
 
 /-- Read a computed framed list at a computed unary index with a fixed fallback, inferring the
 element encoding from the list. -/
@@ -584,8 +596,11 @@ theorem zipIdx {α : Type} (enc : α ↪ List Bool) :
       simp only [List.length_zipIdx] at hi
       simp only [List.getElem_zipIdx, List.getElem_map, List.getElem_range,
         List.getD_eq_getElem _ _ hi, Nat.zero_add]
-    simp_rw [heq, List.getD_eq_getElem?_getD]
-    fun_prop
+    have hrange := range.comp (length_list enc)
+    have hbody := (listGetDWithInput (fst (encList enc) encUnary)
+      (snd (encList enc) encUnary) fallback).prod (snd (encList enc) encUnary)
+    exact (mapWithInput hrange hbody).of_enc_eq fun l =>
+      congrArg (encList (encProd enc encUnary)) (heq l)
 
 end Turing.MultiTapeTM.ComputableInPolyTime
 
