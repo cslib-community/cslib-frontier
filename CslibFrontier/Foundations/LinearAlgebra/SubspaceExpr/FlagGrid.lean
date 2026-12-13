@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Flag
-public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.StairExpression
+import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.StairExpression
 public import CslibFrontier.Foundations.Order.Choquet
 
 /-!
@@ -56,9 +56,10 @@ is missing there. For upper sets this is the first included column of row `k`. -
 private def stairIdx (S : Finset (Fin F.n × Fin G.n)) (k : ℕ) : ℕ :=
   (univ.filter fun p : Fin F.n × Fin G.n => k ≤ p.1.val ∧ p ∉ S).sup fun p => p.2.val + 1
 
+-- Specialization would require publicly importing the staircase implementation.
 /-- Sum the intersections at cells whose entire upper cone lies in `S`.
 For an upper set these are all cells of `S`. -/
-def gridExpr (S : Finset (Fin F.n × Fin G.n)) : PPExpr K J Unit :=
+@[nospecialize] def gridExpr (S : Finset (Fin F.n × Fin G.n)) : PPExpr K J Unit :=
   stairExpr F.thr (fun k => G.thr (F.stairIdx G S k)) F.n
 
 variable {F G} {S T : Finset (Fin F.n × Fin G.n)}
@@ -128,9 +129,7 @@ theorem eval_gridExpr_inter (Sub : J → Submodule K M) :
   congr 1
   funext k
   simp only [Pi.inf_apply, stairIdx_inter]
-  rcases le_total (F.stairIdx G S k) (F.stairIdx G T k) with h | h
-  · rw [sup_eq_right.mpr h, inf_eq_right.mpr (hG h)]
-  · rw [sup_eq_left.mpr h, inf_eq_left.mpr (hG h)]
+  exact hG.map_sup _ _
 
 theorem eval_gridExpr_mono (hST : S ⊆ T) (Sub : J → Submodule K M) :
     (F.gridExpr G S).eval Sub ≤ (F.gridExpr G T).eval Sub := by
