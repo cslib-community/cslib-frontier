@@ -7,11 +7,8 @@ Authors: Johannes Bausch, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.Advice
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.AdviceSeparation
-import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.PermutationOracle
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.PermutationSeparation
-import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.SubsetVerification
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 
 /-!
@@ -88,12 +85,7 @@ private def flipDistOracle : DistPermOracle :=
 private theorem isPreimage_reflDistOracle : IsPreimageDistOracle reflDistOracle := by
   intro n hn
   left
-  refine ⟨targetPrefix n, ?_, card_targetPrefix n, fun σ hσ => ?_⟩
-  · have h := isYesPreimagePerm_refl (n := n) (by omega)
-    simpa [IsYesPreimagePerm, preimageSet] using h
-  · obtain rfl := Finset.mem_singleton.mp hσ
-    ext x
-    simp [mem_preimageSet]
+  exact ⟨targetPrefix n, isSharedYesPreimage_singleton_refl (by omega)⟩
 
 private theorem isPreimage_flipDistOracle : IsPreimageDistOracle flipDistOracle := by
   intro n hn
@@ -204,6 +196,33 @@ example :
       (σ := bitFlip0 6) rfl (isNoPreimagePerm_bitFlip0 (by decide)) w hw,
     fun w => subsetPreimageVerifier_soundness_not_all_true (ofPermFamily bitFlip0)
       [true, false, true, true, true, true] (Or.inr (by decide)) w⟩
+
+/-- Boundary checks for `subsetPreimageVerifier` witness length, width, uncontrolled queries, and
+arity-indexed query counts across `ℓ = 0`, `ℓ = 3 < 6`, and `ℓ = 6`. -/
+example :
+    (subsetPreimageVerifier.description 0).width = 1 ∧
+    (subsetPreimageVerifier.description 3).width = 4 ∧
+    (subsetPreimageVerifier.description 6).width = 78 ∧
+    (subsetPreimageVerifier.description 0).witnessLength = 0 ∧
+    (subsetPreimageVerifier.description 3).witnessLength = 0 ∧
+    (subsetPreimageVerifier.description 6).witnessLength = 24 ∧
+    (subsetPreimageVerifier.description 6).instructions.queryCountAt 6 = 4 ∧
+    (subsetPreimageVerifier.description 6).instructions.queryCountAt 5 = 0 ∧
+    (subsetPreimageVerifier.description 5).instructions.queryCountAt 5 = 0 ∧
+    (∀ q, UnitaryOracleGateCode.query q ∈ (subsetPreimageVerifier.description 6).instructions →
+      q.ctrl = none) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [subsetPreimageVerifier_width]
+  · simp [subsetPreimageVerifier_width]
+  · simp [subsetPreimageVerifier_width]
+  · simp [subsetPreimageVerifier_witnessLength]
+  · simp [subsetPreimageVerifier_witnessLength]
+  · simp [subsetPreimageVerifier_witnessLength]
+  · simp [subsetPreimageVerifier_queryCountAt]
+  · simp [subsetPreimageVerifier_queryCountAt]
+  · simp [subsetPreimageVerifier_queryCountAt]
+  · intro q hq
+    exact subsetPreimageVerifier_query_ctrl_none hq
 
 end CslibFrontierTests.OracleQMASubsetVerification
 

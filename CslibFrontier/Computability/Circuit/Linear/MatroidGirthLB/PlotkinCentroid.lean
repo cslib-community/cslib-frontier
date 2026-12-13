@@ -12,12 +12,7 @@ public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
 import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.CutRank
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Data.Nat.Prime.Defs
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Fintype.Sum
 import Mathlib.FieldTheory.Finiteness
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -94,14 +89,6 @@ theorem zmod2_ne_zero_iff (a : ZMod 2) : a ≠ 0 ↔ a = 1 := by
   · change (0 : ZMod 2) ≠ 0 ↔ (0 : ZMod 2) = 1
     decide
   · change (1 : ZMod 2) ≠ 0 ↔ (1 : ZMod 2) = 1
-    decide
-
-/-- Every element of `ZMod 2` satisfies `a + a = 0`. -/
-theorem zmod2_add_self (a : ZMod 2) : a + a = 0 := by
-  fin_cases a
-  · change (0 : ZMod 2) + 0 = 0
-    decide
-  · change (1 : ZMod 2) + 1 = 0
     decide
 
 /-! ## BranchTree Centroid and Descent Lemmas -/
@@ -545,7 +532,7 @@ private lemma linear_plotkin_bound_zmod2 {α : Type*} [Fintype α]
             exact hv₀
           · ext j
             change w.val j + v₀.val j + v₀.val j = w.val j
-            rw [add_assoc, zmod2_add_self, add_zero]
+            rw [add_assoc, CharTwo.add_self_eq_zero, add_zero]
       have hpart := Finset.card_filter_add_card_filter_not
         (s := (Finset.univ : Finset ↥V)) (p := fun v => v.val i = 0)
       rw [Finset.card_univ] at hpart

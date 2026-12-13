@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSeedCheckProg
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSeedCheckProg.SeedCheck
 import CslibFrontier.Computability.WordRAM.Realization.SubSatProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctStepSpec
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.HealRt
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Frame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpPermHealProg.Permute
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.PrefixBackPtr
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.PoolLocSlices
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.BucketRebuild
@@ -31,8 +31,8 @@ This internal module composes the parallel array/slice phase loops into:
 
 * **`csrToFastGenProg`** and **`trySelfHealGenProg`**, remaining completely decoupled from
   `SuccinctWhpFastOpProg` and `SuccinctWhpEpochTickProg`, while the four underlying array/slice
-  phase modules remain decoupled from `SuccinctWhpSeedCheckProg` and `SuccinctWhpFastBaseProg` as
-  well.
+  phase modules remain decoupled from `SuccinctWhpSeedCheckProg.SeedCheck` and
+  `SuccinctWhpFastBaseProg` as well.
 
 ## Main definitions
 
@@ -135,24 +135,6 @@ private theorem FrameStep.readPacked_eq {base N k idx val : ℕ}
   (readPacked_congr hw (fun a ⟨h1, h2⟩ => h.frame a (hdisj a h1 h2)) hidx).trans hr
 end FrameStep
 
-/-- `BufTrieMemRep` for `emptyBufTrie` on epoch buffer `ep ∈ {0, 1}`. -/
-private theorem emptyBufTrieMemRep {base c U V w n_max ep : ℕ} {mem : ℕ → ℕ}
-    (hna : mem (base + if ep = 0 then hdrBuf0NodeAlloc else hdrBuf1NodeAlloc) = 1)
-    (hia : mem (base + if ep = 0 then hdrBuf0ItemAlloc else hdrBuf1ItemAlloc) = 0)
-    (hch : ∀ idx < trieChildEntriesWhp c n_max,
-      readPacked
-        (base + if ep = 0 then offTrieChild0 c U V w n_max else offTrieChild1 c U V w n_max)
-        (globalPtrBits n_max) w mem idx = 0)
-    (hmeta : readPacked
-      (base + if ep = 0 then offTrieMeta0 c U V w n_max else offTrieMeta1 c U V w n_max)
-      (globalPtrBits n_max) w mem 2 = 0) :
-    BufTrieMemRep base c U V w n_max ep emptyBufTrie mem :=
-  ⟨by dsimp only [emptyBufTrie]; unfold maxTrieNodesWhp; omega, Nat.zero_le _, hna, hia,
-    fun u hu ch hch' => hch _ (mul_add_lt_mul_bound hu hch'),
-    fun _ h1 h2 => absurd h1 (Nat.not_le.mpr h2),
-    fun u hu => by obtain rfl := Nat.lt_one_iff.mp hu; exact ⟨hmeta, fun h => absurd rfl h⟩,
-    fun _ h => absurd h (Nat.not_lt_zero _)⟩
-
 /-! ## Section 1: `csrToFastGenProg` (`CsrMemRep → FastMemRep`) -/
 
 @[irreducible] private def csrToFastPart1aProg (d : WhpCoreParams × ℕ) : Memory.Prog ℕ := do
@@ -216,7 +198,7 @@ private theorem csrToFastPart1_spec {c U V w n_max base : ℕ}
     (henv : WhpLargeEnv c U V w n_max w base)
     (hseed : SeedWhpMemRep base c U w n_max θ s.mem)
     (hrep : CsrMemRep base c U V w n_max csr s.mem)
-    (hcsr : ValidCsrState U V n_max (bktHash c U n_max θ.1) csr dict)
+    (hcsr : ValidCsrState U V n_max (bktHash c U n_max θ.bkt) csr dict)
     (hqv : ∀ p, csr.qArr p < 2 ^ quotBitsWhp U n_max ∧ csr.vArr p < max V 1)
     (hgood : GoodSeedOnState c U n_max θ dict)
     (hsalts_mem : ∀ b < numBucketsWhp n_max,
@@ -433,7 +415,7 @@ private theorem realizes_csrToFastPart1 :
     d.1 = mkWhpParams c U V w₀ n_max ∧
     SeedWhpMemRep d.2 c U w₀ n_max θ s.mem ∧
     CsrMemRep d.2 c U V w₀ n_max csr s.mem ∧
-    ValidCsrState U V n_max (bktHash c U n_max θ.1) csr dict ∧
+    ValidCsrState U V n_max (bktHash c U n_max θ.bkt) csr dict ∧
     (∀ p, csr.qArr p < 2 ^ quotBitsWhp U n_max ∧ csr.vArr p < max V 1) ∧
     GoodSeedOnState c U n_max θ dict ∧
     (∀ b < numBucketsWhp n_max,
@@ -487,7 +469,7 @@ theorem csrToFastGenProg_spec {c U V w n_max base : ℕ}
     (henv : WhpLargeEnv c U V w n_max w base)
     (hseed : SeedWhpMemRep base c U w n_max θ s.mem)
     (hrep : CsrMemRep base c U V w n_max csr s.mem)
-    (hcsr : ValidCsrState U V n_max (bktHash c U n_max θ.1) csr dict)
+    (hcsr : ValidCsrState U V n_max (bktHash c U n_max θ.bkt) csr dict)
     (hqv : ∀ p, csr.qArr p < 2 ^ quotBitsWhp U n_max ∧ csr.vArr p < max V 1)
     (hgood : GoodSeedOnState c U n_max θ dict)
     (hsalts_mem : ∀ b < numBucketsWhp n_max,
@@ -573,10 +555,14 @@ theorem csrToFastGenProg_spec {c U V w n_max base : ℕ}
     fun j hj => ⟨h_ras_fin.readPacked_eq hw hj (hpool_ras j hj).1,
       h_ras_fin.readPacked_eq hw hj (hpool_ras j hj).2⟩,
     fun sIdx hsIdx => ?_,
-    emptyBufTrieMemRep (ep := 0) hm12 hm13
-      (fun idx hidx => h_whd.readPacked_eq hw hidx (hztc_ch idx hidx).1) htm0_2,
-    emptyBufTrieMemRep (ep := 1) hm14 hm15
-      (fun idx hidx => h_whd.readPacked_eq hw hidx (hztc_ch idx hidx).2) htm1_2,
+    BufRt.memRep_empty (rt := mkBufRt c U V w n_max base 0) (Nat.succ_pos _) hm12 hm13
+      (show ∀ idx < trieChildEntriesWhp c n_max,
+          readPacked (base + offTrieChild0 c U V w n_max) (globalPtrBits n_max) w _ idx = 0 from
+        fun idx hidx => h_whd.readPacked_eq hw hidx (hztc_ch idx hidx).1) htm0_2,
+    BufRt.memRep_empty (rt := mkBufRt c U V w n_max base 1) (Nat.succ_pos _) hm14 hm15
+      (show ∀ idx < trieChildEntriesWhp c n_max,
+          readPacked (base + offTrieChild1 c U V w n_max) (globalPtrBits n_max) w _ idx = 0 from
+        fun idx hidx => h_whd.readPacked_eq hw hidx (hztc_ch idx hidx).2) htm1_2,
     fun _ h => absurd h (Nat.not_lt_zero _)⟩
   · have hs_b := (hffm_keep (16 * b + 1) (by omega) (Or.inl (by omega))).trans (hbab_salts b hb)
     obtain ⟨_, _, _, _, _, _, _, _, _⟩ := hffm_bm b hb
@@ -614,7 +600,7 @@ theorem csrToFastGenProg_spec {c U V w n_max base : ℕ}
     d.1 = mkWhpParams c U V w₀ n_max ∧
     SeedWhpMemRep d.2 c U w₀ n_max θ s.mem ∧
     CsrMemRep d.2 c U V w₀ n_max csr s.mem ∧
-    ValidCsrState U V n_max (bktHash c U n_max θ.1) csr dict ∧
+    ValidCsrState U V n_max (bktHash c U n_max θ.bkt) csr dict ∧
     (∀ p, csr.qArr p < 2 ^ quotBitsWhp U n_max ∧ csr.vArr p < max V 1)
 
 /-- `Realizes .exact` certificate for `trySelfHealGenProg`. -/
@@ -650,7 +636,7 @@ theorem trySelfHealGenProg_spec {c U V w n_max base : ℕ}
     (henv : WhpLargeEnv c U V w n_max w base)
     (hseed : SeedWhpMemRep base c U w n_max θ s.mem)
     (hrep : CsrMemRep base c U V w n_max csr s.mem)
-    (hcsr : ValidCsrState U V n_max (bktHash c U n_max θ.1) csr dict)
+    (hcsr : ValidCsrState U V n_max (bktHash c U n_max θ.bkt) csr dict)
     (hqv : ∀ p, csr.qArr p < 2 ^ quotBitsWhp U n_max ∧ csr.vArr p < max V 1) :
     let prog := trySelfHealGenProg (mkWhpParams c U V w n_max, base)
     let s' := (Memory.spec 0).clientState s prog

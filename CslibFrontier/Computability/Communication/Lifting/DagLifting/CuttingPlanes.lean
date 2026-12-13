@@ -14,6 +14,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.ExistentialPebble
 public import CslibFrontier.Logics.Propositional.SemanticDerivation
 import CslibFrontier.Computability.Communication.Lifting.DagLifting.Lifting
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Logics.Propositional.CNF.Eval
 import CslibFrontier.Logics.Propositional.LineProof.SemanticDerivation
 import Mathlib.Tactic.Positivity
 
@@ -190,105 +191,37 @@ theorem two_pow_le_liftedCNF_length_of_exists_nonempty {n b : ℕ} {φ : CNF (Fi
   simp only [liftedCNF, List.length_flatMap, List.length_map, length_allMaps]
   exact hpow.trans (List.le_sum_of_mem (List.mem_map_of_mem hc_mem))
 
-private theorem liftedClause_alice_eval_iff {n b : ℕ} (c : Clause (Fin n))
-    (f : Fin (c.map Prod.fst).dedup.length → Fin (2 ^ b))
-    (x : Fin n → Fin (2 ^ b)) (y : Fin n → Fin (2 ^ b) → Bool) :
-    (∀ i : Fin (c.map Prod.fst).dedup.length, ∀ j : Fin b,
-      Literal.eval (Sum.elim (aliceAssign x) (bobAssign y))
-        (Sum.inl ((c.map Prod.fst).dedup[i], j), !((f i).val.testBit j.val)) = false) ↔
-      ∀ i : Fin (c.map Prod.fst).dedup.length, x (c.map Prod.fst).dedup[i] = f i := by
-  constructor
-  · intro h i
-    refine eq_of_testBit_fin_eq fun j => ?_
-    have hj := h i j
-    simp only [Literal.eval, Sum.elim_inl, aliceAssign] at hj
-    cases hx : (x (c.map Prod.fst).dedup[i]).val.testBit j.val <;>
-      cases hf : (f i).val.testBit j.val <;> simp_all
-  · intro h i j
-    simp only [Literal.eval, Sum.elim_inl, aliceAssign, h i]
-    cases (f i).val.testBit j.val <;> rfl
-
-private theorem liftedClause_eval_false_mp {n b : ℕ} (c : Clause (Fin n))
-    (f : Fin (c.map Prod.fst).dedup.length → Fin (2 ^ b))
-    (x : Fin n → Fin (2 ^ b)) (y : Fin n → Fin (2 ^ b) → Bool)
-    (heval : (liftedClause c f).eval (Sum.elim (aliceAssign x) (bobAssign y)) = false) :
-    (∀ i : Fin (c.map Prod.fst).dedup.length,
-      x (c.map Prod.fst).dedup[i] = f i) ∧ c.eval (ind x y) = false := by
-  classical
-  let vs := (c.map Prod.fst).dedup
-  let σ := Sum.elim (aliceAssign x) (bobAssign y)
-  have hall : ∀ l ∈ liftedClause c f, Literal.eval σ l = false := fun l hl => by
-    by_contra hnt
-    have ht : Literal.eval σ l = true := by cases h' : Literal.eval σ l <;> simp_all
-    have hct : (liftedClause c f).eval σ = true :=
-      (Clause.eval_eq_true_iff _ _).2 ⟨l, hl, (Literal.eval_eq_true_iff _ _).1 ht⟩
-    rw [hct] at heval
-    contradiction
-  have hxEq : ∀ i : Fin vs.length, x vs[i] = f i :=
-    (liftedClause_alice_eval_iff c f x y).1 fun i j => by
-      refine hall _ ?_
-      dsimp only [liftedClause]
-      refine List.mem_append_left _ ?_
-      simp only [List.mem_flatMap, List.mem_map]
-      exact ⟨i, List.mem_finRange i, j, List.mem_finRange j, rfl⟩
-  refine ⟨hxEq, ?_⟩
-  by_contra hc_true
-  have hct : c.eval (ind x y) = true := by cases h' : c.eval (ind x y) <;> simp_all
-  obtain ⟨l, hl, hlv⟩ := (Clause.eval_eq_true_iff _ _).1 hct
-  have hmem : l.1 ∈ vs := List.mem_dedup.2 (List.mem_map.2 ⟨l, hl, rfl⟩)
-  have hfl : f ⟨vs.idxOf l.1, List.idxOf_lt_length_iff.2 hmem⟩ = x l.1 := by
-    have hi := (hxEq ⟨vs.idxOf l.1, List.idxOf_lt_length_iff.2 hmem⟩).symm
-    simpa [List.getElem_idxOf] using hi
-  have hmem_l : (Sum.inr (l.1, f ⟨vs.idxOf l.1, List.idxOf_lt_length_iff.2 hmem⟩), l.2) ∈
-      liftedClause c f := by
-    dsimp only [liftedClause]
-    refine List.mem_append_right _ (List.mem_map.2 ⟨l, hl, ?_⟩)
-    split_ifs with h
-    · rfl
-    · exact absurd hmem h
-  have hl_false := hall _ hmem_l
-  simp only [Literal.eval, σ, Sum.elim_inr, bobAssign, hfl] at hl_false
-  have hl_true : (y l.1 (x l.1) == l.2) = true := by
-    simp only [ind_apply] at hlv
-    simp [hlv]
-  rw [hl_true] at hl_false
-  contradiction
-
+/-- A lifted clause `liftedClause c f` is falsified by `(aliceAssign x, bobAssign y)` iff `x`
+matches `f` on every variable occurring in `c` and `c` is falsified by `ind x y`. -/
 theorem liftedClause_eval_iff {n b : ℕ} (c : Clause (Fin n))
     (f : Fin (c.map Prod.fst).dedup.length → Fin (2 ^ b))
     (x : Fin n → Fin (2 ^ b)) (y : Fin n → Fin (2 ^ b) → Bool) :
     (liftedClause c f).eval (Sum.elim (aliceAssign x) (bobAssign y)) = false ↔
       (∀ i : Fin (c.map Prod.fst).dedup.length,
         x (c.map Prod.fst).dedup[i] = f i) ∧ c.eval (ind x y) = false := by
-  classical
-  refine ⟨liftedClause_eval_false_mp c f x y, ?_⟩
-  let vs := (c.map Prod.fst).dedup
-  let σ := Sum.elim (aliceAssign x) (bobAssign y)
-  rintro ⟨hxEq, hc_false⟩
-  by_contra hne
-  have hct : (liftedClause c f).eval σ = true := Bool.eq_true_of_not_eq_false hne
-  obtain ⟨lit, hlit, hlit_eq⟩ := (Clause.eval_eq_true_iff _ _).1 hct
-  dsimp only [liftedClause] at hlit
-  rcases List.mem_append.1 hlit with hL | hR
-  · simp only [List.mem_flatMap, List.mem_map, List.mem_finRange, true_and] at hL
-    obtain ⟨i, j, rfl⟩ := hL
-    have hf := (liftedClause_alice_eval_iff c f x y).2 hxEq i j
-    have ht : Literal.eval σ (Sum.inl (vs[i], j), !((f i).val.testBit j.val)) = true :=
-      (Literal.eval_eq_true_iff _ _).2 hlit_eq
-    rw [ht] at hf
-    contradiction
-  · simp only [List.mem_map] at hR
-    obtain ⟨l, hl, rfl⟩ := hR
-    have hmem : l.1 ∈ vs := List.mem_dedup.2 (List.mem_map.2 ⟨l, hl, rfl⟩)
-    have hfl : f ⟨vs.idxOf l.1, List.idxOf_lt_length_iff.2 hmem⟩ = x l.1 := by
-      have hi := (hxEq ⟨vs.idxOf l.1, List.idxOf_lt_length_iff.2 hmem⟩).symm
-      simpa [vs, List.getElem_idxOf] using hi
-    have hlit_eq' : y l.1 (x l.1) = l.2 := by
-      simpa only [vs, σ, Sum.elim_inr, bobAssign, hmem, ↓reduceDIte, hfl] using hlit_eq
-    have hct' : c.eval (ind x y) = true :=
-      (Clause.eval_eq_true_iff _ _).2 ⟨l, hl, by simpa [ind_apply] using hlit_eq'⟩
-    rw [hct'] at hc_false
-    contradiction
+  simp only [liftedClause, Clause.eval_append, Bool.or_eq_false_iff, Clause.eval_eq_false_iff]
+  have hL : (∀ l ∈ (List.finRange (c.map Prod.fst).dedup.length).flatMap (fun i =>
+        (List.finRange b).map fun j =>
+          (Sum.inl ((c.map Prod.fst).dedup[i], j), !((f i).val.testBit j.val))),
+        Sum.elim (aliceAssign x) (bobAssign y) l.1 = !l.2) ↔
+      ∀ i : Fin (c.map Prod.fst).dedup.length, x (c.map Prod.fst).dedup[i] = f i := by
+    simp only [List.mem_flatMap, List.mem_map, List.mem_finRange, true_and, forall_exists_index]
+    constructor
+    · intro h i
+      exact eq_of_testBit_fin_eq fun j => by
+        simpa [aliceAssign, Bool.not_not] using h _ i j rfl
+    · rintro h _ i j rfl
+      simp only [Sum.elim_inl, aliceAssign, Bool.not_not]
+      rw [h i]
+  rw [hL]
+  refine and_congr_right fun hxEq => ?_
+  simp only [List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂]
+  refine forall₂_congr fun l hl => ?_
+  have hmem : l.1 ∈ (c.map Prod.fst).dedup := List.mem_dedup.2 (List.mem_map.2 ⟨l, hl, rfl⟩)
+  have hfl : f ⟨(c.map Prod.fst).dedup.idxOf l.1, List.idxOf_lt_length_iff.2 hmem⟩ = x l.1 := by
+    simpa [List.getElem_idxOf] using
+      (hxEq ⟨(c.map Prod.fst).dedup.idxOf l.1, List.idxOf_lt_length_iff.2 hmem⟩).symm
+  simp only [Sum.elim_inr, bobAssign, hmem, ↓reduceDIte, hfl, ind_apply]
 
 theorem liftedCNF_eval_iff {n b : ℕ} (φ : CNF (Fin n))
     (x : Fin n → Fin (2 ^ b)) (y : Fin n → Fin (2 ^ b) → Bool) :
@@ -417,11 +350,7 @@ private theorem exists_triangleDag_search_of_isSemanticRefutation_ineq {X Y : Ty
     refine hD.not_exists_forall_mem ⟨σ, ?_⟩
     rintro _ ⟨J, hJ, rfl⟩
     exact (CNF.holds_toIneqs_iff σ φ).2 hσ J hJ
-  have hne : φ ≠ [] := by
-    intro h0
-    subst h0
-    exact hunsat ⟨fun _ => false, rfl⟩
-  let c₀ : Clause (X ⊕ Y) := φ.head hne
+  let c₀ : Clause (X ⊕ Y) := φ.head (CNF.ne_nil_of_not_satisfiable hunsat)
   obtain ⟨hderiv, root, hrootEmpty⟩ := hD
   let wPair (j : Fin k) := exists_weights_not_holds_iff (I j)
   let lhsX : Fin k → (X → Bool) → ℤ := fun j => (wPair j).choose
@@ -460,11 +389,7 @@ theorem exists_triangleDag_of_isSemanticRefutation_ineq {n b k : ℕ} {φ : CNF 
     rintro _ ⟨J, hJ, rfl⟩
     exact (CNF.holds_toIneqs_iff _ _).2 hlifted J hJ
   obtain ⟨TD⟩ := exists_triangleDag_search_of_isSemanticRefutation_ineq hD hI
-  have hnonempty_φ : φ ≠ [] := by
-    intro h0
-    subst h0
-    exact hunsat ⟨fun _ => false, rfl⟩
-  let c₀ : Clause (Fin n) := φ.head hnonempty_φ
+  let c₀ : Clause (Fin n) := φ.head (CNF.ne_nil_of_not_satisfiable hunsat)
   refine ⟨{
     aliceWeight := fun v x => TD.aliceWeight v (aliceAssign x)
     bobWeight := fun v y => TD.bobWeight v (bobAssign y)
