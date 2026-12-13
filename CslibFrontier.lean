@@ -12698,6 +12698,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.SetMultilinearize
 public import CslibFrontier.Computability.Communication.NOF.Protocol
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SplitLayout
 public import CslibFrontier.Algorithms.Lean.Query.FreeM.FilterM
+public import CslibFrontier.Computability.PolyTime.FixedPointTrig
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.Collapse
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.LinearEquivalence
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Padding
