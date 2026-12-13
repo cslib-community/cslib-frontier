@@ -73,20 +73,16 @@ theorem rLane_input_cov {C r_ds : ℕ} {input : Fin r_ds → Bool} {inRegs : Lis
     omega)
   exact hqi ▸ List.mem_map_of_mem (hin_cov i hq)
 
-/-- Derive `argMatch` on `rBidirRegs r_ds C` from `encode_matches` and agreement on
-`inRegs.map (rLane r_ds C)`. -/
-theorem rLane_argMatch {O : Type*} {C r_ds : ℕ} {qIn : Fin (rBidirRegs r_ds C) → Bool}
-    {input : Fin r_ds → Bool} {encode : O → Fin (rBidirRegs r_ds C) → ℕ}
-    {argMatch : O → (Fin (rBidirRegs r_ds C) → ℕ) → Prop}
-    (henc : ∀ o (regs : Fin (rBidirRegs r_ds C) → ℕ),
-      argMatch o (fun q => if qIn q then encode o q else regs q))
-    (inRegs : List (Fin r_ds)) (hQ_in : qIn = rLaneInput r_ds C input)
-    (hin_cov : ∀ i, input i = true → i ∈ inRegs) (o : O) (rv : Fin (rBidirRegs r_ds C) → ℕ)
-    (hrv : ∀ v ∈ inRegs.map (rLane r_ds C), rv v = encode o v) : argMatch o rv := by
+/-- Derive `argMatch` from `encode_matches` and agreement on a list `inList` covering `qIn`. -/
+theorem rLane_argMatch {ι O : Type*} {qIn : ι → Bool} {encode : O → ι → ℕ}
+    {argMatch : O → (ι → ℕ) → Prop}
+    (henc : ∀ o (regs : ι → ℕ), argMatch o (fun q => if qIn q then encode o q else regs q))
+    (inList : List ι) (hcov : ∀ q, qIn q = true → q ∈ inList) (o : O) (rv : ι → ℕ)
+    (hrv : ∀ v ∈ inList, rv v = encode o v) : argMatch o rv := by
   convert henc o rv using 1
   funext q
   split_ifs with hq
-  · exact hrv q (rLane_input_cov hin_cov (hQ_in ▸ hq))
+  · exact hrv q (hcov q hq)
   · rfl
 
 /-- Every slot in `inRegs.map (rLane r_ds C)` is marked active by `rLaneInput`. -/
@@ -128,7 +124,7 @@ abbrev reduceRLaneBaseZero {C r_ds k' w₂ : ℕ}
     exactAdditiveSimExact arity_le_two_exact adj
     (inRegs.map (rLane r_ds C)) (outRegs.map (rLane r_ds C))
     (hin_nd.map (rLaneEmb r_ds C).injective)
-    (rLane_argMatch adj.encode_matches inRegs hQ_in hin_cov)
+    (rLane_argMatch adj.encode_matches _ fun _ hq => rLane_input_cov hin_cov (hQ_in ▸ hq))
     (fun _ => rLane_input_only hQ_in hin_only)
     (rLane_decode_congr outRegs decode hadj_dec)
 
