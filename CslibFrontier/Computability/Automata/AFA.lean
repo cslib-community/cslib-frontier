@@ -8,11 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.StateComplexity
-public import Mathlib.Computability.NFA
 public import Mathlib.Data.Nat.Log
-import Mathlib.Data.Fintype.EquivFin
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Powerset
+import Mathlib.Computability.NFA
 
 /-!
 # Alternating Finite Automata and Reversal
@@ -99,7 +96,7 @@ theorem mem_accepts {w : List α} : w ∈ A.accepts ↔ A.start ∈ A.evalVec w 
   Iff.rfl
 
 /-- An s-AFA [Yu1997, §2.3.3]: no transition function depends on the start state. -/
-def IsSAFA : Prop :=
+@[expose] def IsSAFA : Prop :=
   ∀ q a (u u' : Set σ), (∀ p, p ≠ A.start → (p ∈ u ↔ p ∈ u')) → (A.g q a u ↔ A.g q a u')
 
 /-- The DFA on vectors that reads a word backwards and computes the AFA's vector. -/
@@ -177,10 +174,6 @@ namespace DFA
 
 variable {α : Type u} {σ : Type v} {ι : Type w} (M : DFA α σ) (enc : σ → ι → Prop)
 
-/-- The state bits of a vector of the s-AFA `M.reverseAFA enc`. -/
-@[expose] def bits (u : Set (Option ι)) : ι → Prop :=
-  fun i => some i ∈ u
-
 /-- The s-AFA for the reversal of `L(M)` [Yu1997, §2.3.5, proof of Theorem 2.14]. Its states
 are the bits `ι` of an encoding `enc` of the states of `M`, together with the start state
 `none`. On reading `a`, the bits compute the encoding of the `a`-successor of the decoded state,
@@ -190,19 +183,20 @@ and `none` reports whether that successor is accepting. -/
   accept := {o | o.elim (M.start ∈ M.accept) (enc M.start)}
   g o a u :=
     letI : Nonempty σ := ⟨M.start⟩
-    o.elim (M.step (Function.invFun enc (bits u)) a ∈ M.accept)
-      (enc (M.step (Function.invFun enc (bits u)) a))
+    o.elim (M.step (Function.invFun enc (some · ∈ u)) a ∈ M.accept)
+      (enc (M.step (Function.invFun enc (some · ∈ u)) a))
 
 variable {M enc}
 
 theorem reverseAFA_isSAFA : (M.reverseAFA enc).IsSAFA := by
   intro q a u u' h
-  have : bits u = bits u' := funext fun i => propext (h (some i) (Option.some_ne_none i))
+  have : (some · ∈ u) = (some · ∈ u') :=
+    funext fun i => propext (h (some i) (Option.some_ne_none i))
   simp only [reverseAFA, this]
 
 /-- The vectors of `M.reverseAFA enc` encode the run of `M` on the reversed word. -/
-theorem evalVec_reverseAFA (henc : Function.Injective enc) (w : List α) :
-    bits ((M.reverseAFA enc).evalVec w (M.reverseAFA enc).accept) =
+private theorem evalVec_reverseAFA (henc : Function.Injective enc) (w : List α) :
+    (some · ∈ (M.reverseAFA enc).evalVec w (M.reverseAFA enc).accept) =
         enc (M.eval w.reverse) ∧
       (none ∈ (M.reverseAFA enc).evalVec w (M.reverseAFA enc).accept ↔
         M.eval w.reverse ∈ M.accept) := by
@@ -213,9 +207,9 @@ theorem evalVec_reverseAFA (henc : Function.Injective enc) (w : List α) :
   | cons a w ih =>
     rw [List.reverse_cons, eval_append_singleton]
     refine ⟨funext fun i => ?_, ?_⟩
-    · change enc (M.step (Function.invFun enc (bits _)) a) i = _
+    · change enc (M.step (Function.invFun enc (some · ∈ _)) a) i = _
       rw [ih.1, hinv]
-    · change M.step (Function.invFun enc (bits _)) a ∈ M.accept ↔ _
+    · change M.step (Function.invFun enc (some · ∈ _)) a ∈ M.accept ↔ _
       rw [ih.1, hinv]
 
 theorem accepts_reverseAFA (henc : Function.Injective enc) :

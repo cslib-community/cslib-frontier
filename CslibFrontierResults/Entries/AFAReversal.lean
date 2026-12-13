@@ -12,7 +12,8 @@ import CslibFrontier.Computability.Automata.AFA
 /-! # Collected results: alternating finite automata and reversal -/
 
 register_result "afa-reversal-dfa" where
-  title := "Alternating finite automata and reversal: n-state AFA ↔ 2^n-state DFA for the reversal"
+  title := "Alternating finite automata and reversal: n-state AFA to 2^n-state DFA and 2^k-state \
+    DFA to (k+1)-state s-AFA"
   topic := "automata theory"
   sources := [
     { paper := Yu1997,
@@ -30,7 +31,15 @@ register_result "afa-reversal-dfa" where
     DFA.accepts_reverseAFA,
     AFA.two_le_stateComplexity_reverse_startsWith
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check by rev-ext-16601-988dcf at 743f4398, \
+    which read Yu1997 §2.3.1 and §2.3.3–2.3.5 (printed pp. 55–62) directly, opened AFA, evalVec, \
+    accepts, IsSAFA, reverseDFA, startsWith, reverseAFA and Language.stateComplexity, matched \
+    Theorem 2.13, the only-if part of Theorem 2.14 and Corollary 2.1, and confirmed on p. 62 that \
+    the if part fails for k = 0: \
+    https://github.com/cslib-community/cslib-frontier/pull/16601#issuecomment-7672989926. The \
+    later head keeps every registered statement; it only exposes IsSAFA, inlines the bits helper \
+    and prunes imports, as that review requested."
   scope := "Defines AFA as in the chapter (start state, final states, and for each state q and \
     letter a an arbitrary Boolean function g q a of the vector of results of all states), with \
     vectors represented as sets of states, Yu's extension g(w, u) as AFA.evalVec and acceptance \
