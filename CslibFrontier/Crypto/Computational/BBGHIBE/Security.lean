@@ -2795,11 +2795,12 @@ private theorem exists_advantage_bbgWordSelective_le (P : PairingGroupFamily)
     hW0 hBDHE0.1) le_rfl) hBDHE0.2) hBDHE1.2) le_rfl) hBDHE1.1) hW1).trans_eq ?_
   dsimp only [p]; push_cast; ring
 
-/-- **Asymptotic selective-ID IND-sID-CPA security of word-level BBG '05 HIBE under Decision
-`ℓ`-BDHE** ([BonehBoyenGoh2005]): for any polynomially bounded depth schedule `ℓ` with `1 ≤ ℓ n`,
-any uniform strict-PPT group generator `gen` satisfying `BGWBroadcastEnc.DecisionBDHEHard`, and any
-polynomial-time `G_T` validity check `isElemT` admitting only encoded `G_T` elements, no uniform
-strict-PPT selective adversary has non-negligible advantage in `bbgWordSelectiveGame`. -/
+/-- Word-level asymptotic selective-ID IND-sID-CPA reduction step under
+`BGWBroadcastEnc.DecisionBDHEHard` ([BonehBoyenGoh2005]): for any polynomially bounded depth
+schedule `ℓ` with `1 ≤ ℓ n`, any uniform strict-PPT group generator `gen` satisfying
+`BGWBroadcastEnc.DecisionBDHEHard`, and any polynomial-time `G_T` validity check `isElemT`
+admitting only encoded `G_T` elements, no uniform strict-PPT selective adversary has
+non-negligible advantage in `bbgWordSelectiveGame`. -/
 theorem bbgWordSelective_of_decisionBDHEHard (P : PairingGroupFamily)
     {ℓ : ℕ → ℕ} (hℓ_poly : PolynomiallyBounded ℓ) (hℓ_pos : ∀ n, 1 ≤ ℓ n)
     {gen : ℕ → ProbComp P.G₀.Desc} (hgen : IsPPTOn encUnary P.G₀.encDesc gen)
