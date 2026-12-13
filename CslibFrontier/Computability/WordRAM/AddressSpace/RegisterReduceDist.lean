@@ -57,13 +57,24 @@ private theorem of_eq_peak {w n : ℕ} {t_park : ι} {peakBound : ι → ℕ} {c
 
 private theorem of_lifted_peak {w n : ℕ} {t_park : ι} {peakBound : ι → ℕ} {c : Code σ B 2}
     {x₀ : Data ι 2} {y : Data ι r} {g : Data ι r → Data ι 2}
-    (hp : CodeExecPeak w c x₀ (LiftedPost w (peakBound t_park) t_park
-      (fun z pk => z = y ∧ ∀ t, pk t ≤ peakBound t) g) n) :
+    (hp : CodeExecPeak w c x₀
+      (LiftedPost w t_park (fun z pk => z = y ∧ ∀ t, pk t ≤ peakBound t) g) n) :
     CodeExecDist w c x₀ (shiftPeak r t_park peakBound) n ((PMF.pure y).map g) :=
   (CodeExecDist.of_codeExecPeak (y := g y) (hp.mono
-    (fun _ _ ⟨_, _, ⟨hzy, hpkb⟩, _, _, _, hz, hpk⟩ =>
+    (fun _ _ ⟨_, _, ⟨hzy, hpkb⟩, _, _, hz, hpk⟩ =>
       ⟨hzy ▸ hz, fun t => hpk ▸ shiftPeak_mono hpkb t⟩) le_rfl)).congr_dist
     (PMF.pure_map g y).symm le_rfl
+
+private theorem seq_det_suffix {w n : ℕ} {peak' : ι → ℕ} {c₁ c₂ : Code σ B 2} {x₀ : Data ι 2}
+    {T₁ : ℝ≥0∞} {μ : PMF (Data ι r)} {e₁ e₂ : Data ι r → Data ι 2}
+    (he₁ : Function.Injective e₁)
+    (h₁ : CodeExecDist w c₁ x₀ peak' T₁ (μ.map e₁))
+    (h₂ : ∀ y ∈ μ.support, CodeExecDist w c₂ (e₁ y) peak' n (PMF.pure (e₂ y))) :
+    CodeExecDist w (.seq c₁ c₂) x₀ peak' (T₁ + n) (μ.map e₂) := by
+  obtain ⟨_, _, hstep, hdist, htime⟩ := CodeExecDist.lift_bind he₁.injOn e₂ (ν₂ := PMF.pure)
+    (T₂' := fun _ => (n : ℝ≥0∞)) fun y hy => (h₂ y hy).congr_dist (PMF.pure_map e₂ y).symm le_rfl
+  refine (h₁.seq hstep).congr_dist (by simpa only [PMF.bind_pure] using hdist) ?_
+  rw [htime, Cslib.Probability.PMF.tsum_mul_const]
 
 private theorem mul_geom_bound_le {B_body p_exit : ℝ≥0∞} :
     ((dilation : ℝ≥0∞) * B_body + 6 + 2) / p_exit + 2 + 6 ≤
@@ -84,15 +95,10 @@ private theorem dist_wrapLoop {w : ℕ} {t_park : ι} {peakBound : ι → ℕ} {
       (shiftPeak r t_park peakBound) ((dilation : ℝ≥0∞) * T₀) (μ.map (emb t_park)) := by
   have hld := of_eq_peak (σ := σ) (B := B) (t_park := t_park) hx.2
     (loadCond_execPeak (c := cond) hr hx.1.1)
-  obtain ⟨_, _, hcl, hdist, htime⟩ := CodeExecDist.lift_bind (σ := σ) (B := B) (w := w)
-    (embCond_injective (ι := ι) t_park cond).injOn (emb t_park) (ν₂ := PMF.pure)
-    (T₂' := fun _ => (2 : ℝ≥0∞)) fun y hy =>
-      (of_eq_peak (B := B) (hsup y hy).2
-        (clearScratch_execPeak (w := w) (t_park := t_park) (x := y)
-          (v0 := y.regs (condRegs cond).1) (v1 := y.regs (condRegs cond).2))).congr_dist
-        (PMF.pure_map _ _).symm (by norm_num)
-  refine (hld.seq_pure (hl.seq hcl)).congr_dist (by simpa only [PMF.bind_pure] using hdist) ?_
-  rw [htime, Cslib.Probability.PMF.tsum_mul_const, Nat.cast_ofNat]
+  have htail := seq_det_suffix (embCond_injective t_park cond) hl fun y hy =>
+    of_eq_peak (hsup y hy).2 (clearScratch_execPeak (w := w) (t_park := t_park) (x := y))
+  refine (hld.seq_pure htail).mono ?_
+  rw [Nat.cast_ofNat, Nat.cast_ofNat]
   exact le_trans (le_of_eq (by ring)) hT
 
 private theorem dist_branch_lift {w : ℕ} {t_park : ι} {peakBound : ι → ℕ} {cond : Cond r}
@@ -131,14 +137,10 @@ private theorem dist_loopBody_lift {w : ℕ} {t_park : ι} {peakBound : ι → �
       (μ₁.map (embCond t_park cond)) := by
   have hcs := of_eq_peak (σ := σ) (B := B) hx.2 (clearScratch_execPeak (w := w) (t_park := t_park)
     (x := x) (v0 := x.regs (condRegs cond).1) (v1 := x.regs (condRegs cond).2))
-  obtain ⟨_, _, hld, hdist, htime⟩ := CodeExecDist.lift_bind (σ := σ) (B := B) (w := w)
-    (emb_injective (ι := ι) (r := r) t_park).injOn (embCond t_park cond) (ν₂ := PMF.pure)
-    (T₂' := fun _ => (4 : ℝ≥0∞)) fun y hy => by
-      simpa only [PMF.pure_map] using
-        (of_eq_peak (B := B) (hs₁ y hy).2 (loadCond_execPeak (c := cond) hr (hs₁ y hy).1.1)
-          ).congr_dist rfl (by norm_num)
-  refine (hcs.seq_pure (hcb.seq hld)).congr_dist (by simpa only [PMF.bind_pure] using hdist) ?_
-  rw [htime, Cslib.Probability.PMF.tsum_mul_const, Nat.cast_ofNat]
+  have htail := seq_det_suffix (emb_injective t_park) hcb fun y hy =>
+    of_eq_peak (hs₁ y hy).2 (loadCond_execPeak (c := cond) hr (hs₁ y hy).1.1)
+  refine (hcs.seq_pure htail).mono ?_
+  rw [Nat.cast_ofNat, Nat.cast_ofNat]
   exact le_of_eq (by ring)
 
 private theorem dist_loop_iter_lift {w : ℕ} {t_park : ι} {peakBound : ι → ℕ} {cond : Cond r}
@@ -238,7 +240,7 @@ private theorem dist_of_peak_case {w n : ℕ} {t_park : ι} {hwp : (σ t_park).c
       (z = y ∧ ∀ t, pk t ≤ peakBound t) → pk t_park ≤ peakBound t_park :=
     fun _ _ hp => hp.2 t_park
   have ho := compileCode_execPeak_lifted t_park hwp φ hArity hfit hok hd hpL
-  obtain ⟨_, _, _, _, ⟨hzy, hpkb⟩, _, hfy, hoky, _, _⟩ := ho.exists_post
+  obtain ⟨_, _, _, _, ⟨hzy, hpkb⟩, hfy, hoky, _, _⟩ := ho.exists_post
   have hydi : DistInv w t_park peakBound y :=
     hzy ▸ ⟨hoky, fun t => (hfy t).trans (hpkb t)⟩
   have hsub (hn : 1 ≤ n) : ((dilation * n - 6 : ℕ) : ℝ≥0∞) + 6 ≤ (dilation : ℝ≥0∞) * n := by
@@ -430,13 +432,8 @@ theorem compileWithClear_execDist {w : ℕ} (t_park : ι) (hwp : (σ t_park).can
   have hr : Fits w r := by fits
   obtain ⟨hrun, hsup⟩ := (compileCode_execDist_full (hwp := hwp) (φ := φ) hArity hc hfit
     ⟨hregs, hwid⟩).1
-  obtain ⟨_, _, hcl, hdist, htime⟩ := CodeExecDist.lift_bind (σ := σ) (B := B) (w := w)
-    (emb_injective (ι := ι) (r := r) t_park).injOn (embCleared t_park) (ν₂ := PMF.pure)
-    (T₂' := fun _ => (clearCost r : ℝ≥0∞)) fun y hy => by
-      simpa only [PMF.pure_map] using
-        of_eq_peak (B := B) (hsup y hy).2 (clearPrefix_execPeak t_park hwp hr y)
-  refine (hrun.seq hcl).congr_dist (by simpa only [PMF.bind_pure] using hdist) ?_
-  rw [htime, Cslib.Probability.PMF.tsum_mul_const]
+  exact seq_det_suffix (emb_injective t_park) hrun fun y hy =>
+    of_eq_peak (hsup y hy).2 (clearPrefix_execPeak t_park hwp hr y)
 
 /-! ## Examples -/
 
