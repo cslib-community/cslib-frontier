@@ -643,14 +643,10 @@ theorem exists_stateComplexity_leftQuotientBy_eq {α : Type u} {a b c : α} (hab
   classical
   rcases Nat.lt_or_ge n 2 with h1 | h2
   · obtain rfl : n = 1 := by omega
-    have hle := stateComplexity_le_of_forall_exists (L := (⊤ : Language α))
-      (fun _ : Unit => ⊤) fun x => ⟨(), by ext; exact ⟨fun _ => trivial, fun _ => trivial⟩⟩
-    have htop : (⊤ : Language α).stateComplexity = 1 :=
-      le_antisymm (by simpa using hle) (one_le_stateComplexity _)
     have hq : (⊤ : Language α).leftQuotientBy ⊤ = ⊤ := by
       ext y
       exact ⟨fun _ => trivial, fun _ => ⟨[], trivial, trivial⟩⟩
-    exact ⟨⊤, ⊤, by rw [htop]; rfl, by rw [hq, htop]; rfl⟩
+    exact ⟨⊤, ⊤, by rw [stateComplexity_top]; rfl, by rw [hq, stateComplexity_top]; rfl⟩
   exact ⟨⊤, (dfa a b h2).accepts, stateComplexity_dfa,
     stateComplexity_leftQuotientBy_dfa hab hca hcb⟩
 
