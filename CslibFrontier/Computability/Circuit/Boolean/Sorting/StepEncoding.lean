@@ -84,7 +84,7 @@ private theorem collect_uniform {α : Type} {enc : α ↪ List Bool} {input a b 
     simpa only [Nat.add_sub_cancel] using unary_sub' (output_width hl) hw
   have hb : ComputableInPolyTime (fun x => b x * 2) enc encUnary := by
     simpa only [Nat.add_sub_cancel] using unary_sub' (output_width hh) hw
-  unfold collect Circuit.wiringOn
+  unfold collect collectWiring Circuit.wiringOn
   apply Circuit.computableInPolyTime_code_comp hi _
     (Circuit.computableInPolyTime_code_append hi hl hh)
   apply Circuit.computableInPolyTime_code_wiring
@@ -155,7 +155,7 @@ theorem chain_uniform {α : Type} {enc : α ↪ List Bool} {input a b n m r : α
   have hparallel := computableInPolyTime_parallelCode (unary_to_binary.comp ht)
     (unary_to_binary.comp hw) (Circuit.computableInPolyTime_code_id (σ := signature) ht) hs
   simp only [parallelCode_code] at hparallel
-  unfold chain Circuit.wiringOn
+  unfold chain chainWiring Circuit.wiringOn
   apply Circuit.computableInPolyTime_code_comp hi _
     (Circuit.computableInPolyTime_code_comp hi hparallel hf)
   apply Circuit.computableInPolyTime_code_wiring
@@ -219,7 +219,7 @@ theorem unhalves_uniform {α : Type} {enc : α ↪ List Bool} {a b n r : α → 
     polytime
   have hi : ComputableInPolyTime (fun x => (a x + b x) * 2 + (n x + n x) * r x) enc encNat :=
     by polytime
-  unfold unhalves Circuit.wiringOn
+  unfold unhalves unhalvesWiring Circuit.wiringOn
   apply Circuit.computableInPolyTime_code_comp hi
   · apply Circuit.computableInPolyTime_code_wiring hrows
     simp only [Function.comp_def, unhalves_val]
@@ -249,7 +249,7 @@ theorem unchain_uniform {α : Type} {enc : α ↪ List Bool} {a b n r : α → �
   have ht : ComputableInPolyTime (fun x => a x + b x) enc encUnary := by polytime
   have hi : ComputableInPolyTime (fun x => (a x + b x) * 2 + n x * r x) enc encNat := by
     polytime
-  unfold unchain
+  unfold unchain unchainWiring
   apply Circuit.computableInPolyTime_code_comp hi hf
   apply Circuit.computableInPolyTime_code_append hi
   · unfold Circuit.wiringOn
