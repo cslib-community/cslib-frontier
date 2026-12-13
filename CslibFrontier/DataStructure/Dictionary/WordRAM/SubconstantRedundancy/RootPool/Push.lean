@@ -534,7 +534,7 @@ update leaving directory fields `< dirRootTailPosOff e` (except `dirTUsedIdx`) a
 `< readDirField e mem₀ dirSUsedIdx * e.slabSize` unchanged. -/
 theorem RootPoolRep.preserveSlabs_of_tailOp {V : ℕ} {e : RootPoolEnv}
     {counts : ℕ → ℕ} {vals vals' : ℕ → ℕ → ℕ} {mem₀ mem₁ : ℕ → ℕ}
-    (hslab : 1 ≤ e.slabSize) (hrep : RootPoolRep V e counts vals mem₀)
+    (hrep : RootPoolRep V e counts vals mem₀)
     (hd1_oth : ∀ fidx < dirRootTailPosOff e, fidx ≠ dirTUsedIdx →
       readDirField e mem₁ fidx = readDirField e mem₀ fidx)
     (hp1_low : ∀ p < readDirField e mem₀ dirSUsedIdx * e.slabSize,
@@ -561,24 +561,31 @@ theorem RootPoolRep.preserveSlabs_of_tailOp {V : ℕ} {e : RootPoolEnv}
   have hd1_q : ∀ u < e.numRoots,
       readDirField e mem₁ (dirSlabCntIdx u) = readDirField e mem₀ (dirSlabCntIdx u) :=
     fun u hu_lt => hd1_oth _ (dir_slabCnt_lt_rtOff hu_lt).2 (dir_slabCnt_lt_rtOff hu_lt).1
-  have hslab_le : readDirField e mem₀ dirSUsedIdx * e.slabSize ≤ e.poolCap := Nat.le_trans
-    (Nat.le_add_right _ (readDirField e mem₀ dirTUsedIdx)) (hrep.st_eq.symm ▸ hrep.sum_le)
-  have h_slabs := hrep.preserveOldSlabs (vals' := vals') rfl
-    (fun u hu_lt j hj => hd1_q u hu_lt ▸ hj) hsu1.symm.le
-    (fun u hu_lt j hj =>
-      let ⟨hcap_u, hq_le, _, _⟩ := hrep.root_bounds u hu_lt
-      let hb := dir_rootSlabIdx_bounds hslab hu_lt (j := j) (by stride_omega)
-      hd1_oth _ hb.2.1 hb.2.2.ne')
-    (fun s hs =>
-      let hb := slabIdx_lt_rtOff hslab hs hslab_le
-      hd1_oth _ hb.2.1 hb.2.2.2.1.ne')
-    (fun s hs =>
-      let hb := slabIdx_lt_rtOff hslab hs hslab_le
-      hd1_oth _ hb.2.2.1 hb.2.2.2.2.ne')
-    hp1_low hvals
-  exact ⟨hsu1, hd1_q, fun u hu_lt j hj =>
-    (hd1_q u hu_lt ▸ h_slabs.1 u hu_lt j) (hd1_q u hu_lt ▸ hj),
-    fun sb hsb => h_slabs.2 sb (hsu1 ▸ hsb)⟩
+  by_cases hslab : 1 ≤ e.slabSize
+  · have hslab_le : readDirField e mem₀ dirSUsedIdx * e.slabSize ≤ e.poolCap := Nat.le_trans
+      (Nat.le_add_right _ (readDirField e mem₀ dirTUsedIdx)) (hrep.st_eq.symm ▸ hrep.sum_le)
+    have h_slabs := hrep.preserveOldSlabs (vals' := vals') rfl
+      (fun u hu_lt j hj => hd1_q u hu_lt ▸ hj) hsu1.symm.le
+      (fun u hu_lt j hj =>
+        let ⟨hcap_u, hq_le, _, _⟩ := hrep.root_bounds u hu_lt
+        let ⟨_, hrt, htu⟩ := dir_rootSlabIdx_bounds hslab hu_lt (j := j) (by stride_omega)
+        hd1_oth _ hrt htu.ne')
+      (fun s hs =>
+        let ⟨_, hrt, _, htu, _⟩ := slabIdx_lt_rtOff hslab hs hslab_le
+        hd1_oth _ hrt htu.ne')
+      (fun s hs =>
+        let ⟨_, _, hrt, _, htu⟩ := slabIdx_lt_rtOff hslab hs hslab_le
+        hd1_oth _ hrt htu.ne')
+      hp1_low hvals
+    exact ⟨hsu1, hd1_q, fun u hu_lt j hj =>
+      (hd1_q u hu_lt ▸ h_slabs.1 u hu_lt j) (hd1_q u hu_lt ▸ hj),
+      fun sb hsb => h_slabs.2 sb (hsu1 ▸ hsb)⟩
+  · have hcontra : ∀ u < e.numRoots, False := fun u hu => by
+      have htb := (hrep.root_bounds u hu).2.2.1
+      rw [Nat.eq_zero_of_not_pos hslab, Nat.mul_zero] at htb
+      exact Nat.not_lt_zero _ htb
+    exact ⟨hsu1, hd1_q, fun u hu_lt _ _ => (hcontra u hu_lt).elim,
+      fun sb hsb => (hcontra _ (hrep.slab_bwd sb (hsu1 ▸ hsb)).1).elim⟩
 
 private theorem push_vals_eq_old {u₁ count_b val : ℕ} {vals : ℕ → ℕ → ℕ}
     {u idx : ℕ} (hidx : u = u₁ → idx < count_b) :
@@ -673,9 +680,8 @@ private theorem rootPoolRep_of_tailInsert {V u₁ count_b val sNew : ℕ} {e : R
   obtain ⟨hu, _, hval⟩ := hraw1.active_bounds u₁ _ (Or.inr ⟨rfl, rfl⟩)
   rw [Function.update_self, Function.update_self] at hval
   obtain ⟨_, hqK_u, htb_u, _⟩ := hrep.root_bounds u₁ hu
-  have hv_hslab : 1 ≤ e.slabSize := by omega
   obtain ⟨hs1_su', hd1_q, hslab_f, hslab_b⟩ := hrep.preserveSlabs_of_tailOp (vals' := vals')
-    hv_hslab hd1_oth (hs_def ▸ hp1_low) fun u _ idx hi => push_vals_eq_old fun heq => by
+    hd1_oth (hs_def ▸ hp1_low) fun u _ idx hi => push_vals_eq_old fun heq => by
       subst u
       omega
   have hs1_su : readDirField e mem₁ dirSUsedIdx = sNew := hs_def ▸ hs1_su'

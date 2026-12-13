@@ -276,7 +276,7 @@ theorem dirRootTailPosIdx_inj {e : RootPoolEnv} {u₁ o₁ u₂ o₂ : ℕ}
   dsimp only [dirRootTailPosIdx] at heq
   rcases Nat.lt_trichotomy u₁ u₂ with _ | rfl | _ <;> stride_omega
 
-/-- Every valid `RootPoolEnv` has `poolDirFields e ≥ 6`, so `2 < 2 ^ w`. -/
+/-- Every valid `RootPoolEnv` has `poolDirFields e ≥ 8` (`2 + 2 * 1 + 2 * 2`), so `2 < 2 ^ w`. -/
 theorem rootPool_two_lt_pow {w totalBits V : ℕ} {e : RootPoolEnv}
     (hv : RootPoolEnvValid w totalBits V e) : 2 < 2 ^ w := by
   have hpow := rootPool_dirFields_lt_pow hv

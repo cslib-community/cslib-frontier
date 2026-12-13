@@ -85,7 +85,6 @@ def poolPopBackGenProg : RootPoolEnv × (ℕ × ℕ) → Memory.Prog ℕ
 private theorem pop_raw_of_remove {V u₁ count_b : ℕ} {e : RootPoolEnv}
     {counts : ℕ → ℕ} {vals : ℕ → ℕ → ℕ} {mem₀ mem₁ : ℕ → ℕ}
     (hu : u₁ < e.numRoots) (hcnt_eq : count_b = counts u₁)
-    (htb : 1 ≤ count_b - readDirField e mem₀ (dirSlabCntIdx u₁) * e.slabSize)
     (hsu1 : readDirField e mem₁ dirSUsedIdx = readDirField e mem₀ dirSUsedIdx)
     (hd1_q : ∀ u < e.numRoots,
       readDirField e mem₁ (dirSlabCntIdx u) = readDirField e mem₀ (dirSlabCntIdx u))
@@ -121,7 +120,7 @@ private theorem pop_raw_of_remove {V u₁ count_b : ℕ} {e : RootPoolEnv}
 
 private theorem pop_rep_of_tailRemove {V u₁ count_b : ℕ} {e : RootPoolEnv}
     {counts : ℕ → ℕ} {vals : ℕ → ℕ → ℕ} {mem₀ mem₁ : ℕ → ℕ}
-    (hv_hslab : 1 ≤ e.slabSize) (hrep : RootPoolRep V e counts vals mem₀)
+    (hrep : RootPoolRep V e counts vals mem₀)
     (hu : u₁ < e.numRoots) (hcnt_eq : count_b = counts u₁)
     (htb : 1 ≤ count_b - readDirField e mem₀ (dirSlabCntIdx u₁) * e.slabSize)
     (htu1 : readDirField e mem₁ dirTUsedIdx + 1 = readDirField e mem₀ dirTUsedIdx)
@@ -135,7 +134,7 @@ private theorem pop_rep_of_tailRemove {V u₁ count_b : ℕ} {e : RootPoolEnv}
         ¬(u = u₁ ∧ o = count_b - readDirField e mem₀ (dirSlabCntIdx u₁) * e.slabSize - 1))
       (fun u o => vals u (readDirField e mem₀ (dirSlabCntIdx u) * e.slabSize + o)) mem₁) :
     RootPoolRep V e (Function.update counts u₁ (count_b - 1)) vals mem₁ := by
-  obtain ⟨hsu1, hd1_q, hslab_f, hslab_b⟩ := hrep.preserveSlabs_of_tailOp hv_hslab hd1_oth
+  obtain ⟨hsu1, hd1_q, hslab_f, hslab_b⟩ := hrep.preserveSlabs_of_tailOp hd1_oth
     (fun p hp => hp1_low p (Nat.lt_succ_of_lt hp)) fun _ _ _ _ => rfl
   have hadd := Finset.sum_apply_update_add_of_mem (mem_range.mpr hu) (fun _ c => c) counts
     (count_b - 1)
@@ -143,7 +142,7 @@ private theorem pop_rep_of_tailRemove {V u₁ count_b : ℕ} {e : RootPoolEnv}
   have hsum_le := hrep.sum_le
   refine RootPoolRep.of_rawTail (lowBound := readDirField e mem₁ dirSUsedIdx * e.slabSize)
     (by omega) (by rw [hsu1]; omega) (fun u hu' => ?_)
-    hslab_f hslab_b (pop_raw_of_remove hu hcnt_eq htb hsu1 hd1_q hraw1)
+    hslab_f hslab_b (pop_raw_of_remove hu hcnt_eq hsu1 hd1_q hraw1)
   rw [hd1_q u hu']
   rcases eq_or_ne u u₁ with rfl | hu_eq
   · obtain ⟨hc, hqK, _, hv_bd⟩ := hrep.root_bounds u hu'
@@ -223,7 +222,7 @@ theorem poolPopBack_framedTriple {w totalBits V u₁ count_b : ℕ} {e : RootPoo
       refine ⟨hr.trans (congrArg (vals u₁) (by omega)), hfr1, hwf1,
         fun u hu' _ => hd1 _ (dir_slabCnt_lt_rtOff hu').2 (dir_slabCnt_lt_rtOff hu').1,
         (ite_eq_left htb).symm ▸ hd1 _ (dir_slabCnt_lt_rtOff hu).2 (dir_slabCnt_lt_rtOff hu).1,
-        pop_rep_of_tailRemove hv.hslab hrep hu hcnt_eq htb htu1 hd1 hp1 hraw1, hdis1⟩
+        pop_rep_of_tailRemove hrep hu hcnt_eq htb htu1 hd1 hp1 hraw1, hdis1⟩
     · rw [ite_eq_right htb, ite_eq_right htb]
       obtain ⟨hq1', hcnt_mul⟩ := pop_demote_bounds hrep hu hcnt_eq hc_pos (by omega)
       refine (demoteAndPopSlab_framedTriple (qPrev := readDirField e s.mem (dirSlabCntIdx u₁) - 1)
