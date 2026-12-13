@@ -32,20 +32,73 @@ example : point 3 2 2 bank = [6, 7, 5, 6, 7, 8] := rfl
 example : point 3 2 3 bank = [5, 6, 7, 8, 9, 5] := rfl
 example : point 100000 0 1000 [] = [] := rfl
 
-example : step 5 3 2 (1, [2, 4]) (bank, [], some (2, 2)) =
-    ([5, 6, 7, 8, 8, 8, 6, 7], [], none) := rfl
+example : step 5 3 2 ⟨1, [2, 4]⟩ ⟨bank, [], some (2, 2)⟩ =
+    ⟨[5, 6, 7, 8, 8, 8, 6, 7], [], none⟩ := rfl
 
-example : step 5 3 2 (0, [1, 3]) (bank, [(0, 2, false, 2, 2)], none) =
-    ([5, 6, 7, 8, 7, 9, 6, 7], [(0, 0, true, 2, 2)], some (4, 3)) := rfl
+example : step 5 3 2 ⟨0, [1, 3]⟩ ⟨bank, [⟨0, 2, false, 2, 2⟩], none⟩ =
+    ⟨[5, 6, 7, 8, 7, 9, 6, 7], [⟨0, 0, true, 2, 2⟩], some (4, 3)⟩ := rfl
 
-example : step 2 1 1 (1, [1]) ([2, 3], [], some (1, 0)) = ([3, 3], [], none) := rfl
+example : step 2 1 1 ⟨1, [1]⟩ ⟨[2, 3], [], some (1, 0)⟩ = ⟨[3, 3], [], none⟩ := rfl
 
-example : step 5 1 1 (1, [1]) ([0, 0], [], some (1, 0)) =
-    ([0, 0], [], some (1, 0)) := rfl
-example : need 5 1 1 ([0, 0], [], some (1, 0)) = none := rfl
+example : step 5 1 1 ⟨1, [1]⟩ ⟨[0, 0], [], some (1, 0)⟩ =
+    ⟨[0, 0], [], some (1, 0)⟩ := rfl
+example : need 5 1 1 ⟨[0, 0], [], some (1, 0)⟩ = none := rfl
 
-example : checkedScaleBank ((5, 2, 1, 2), bank) = [5, 6, 9, 6, 9, 5, 6, 7] := rfl
-example : checkedScaleBank ((5, 2, 0, 2), [0, 0]) = [0, 0] := rfl
+/-- `encParams`, `encFrame`, `encState`, `encNeed`, `encReply`, `Query.encContext`, and
+`Query.encRequestArgs` preserve the former tuple encoded words bit-for-bit. -/
+example (par : Params) :
+    encParams par = encProd encNat (encProd encNat encNat) (par.modulus, par.fanIn, par.width) :=
+  rfl
+
+example (fr : Frame) :
+    encFrame fr =
+      encProd encNat (encProd encNat (encProd encBool (encProd encNat encNat)))
+        (fr.round, fr.child, fr.undo, fr.coeff, fr.target) :=
+  rfl
+
+example (q : State) :
+    encState q =
+      encProd (encList encNat)
+        (encProd (encList encFrame) (encSilentOption (encProd encNat encNat)))
+        (q.bank, q.stack, q.mode) :=
+  rfl
+
+example (req : Need) :
+    encNeed req =
+      encProd encNat (encProd (encList encNat) (encProd (encList encNat) encNat))
+        (req.tag, req.path, req.point, req.chunk) :=
+  rfl
+
+example (rep : Reply) :
+    encReply rep = encProd encNat (encList encNat) (rep.tag, rep.values) :=
+  rfl
+
+example {γ : Type} (encG : γ ↪ List Bool) (q : Query.Context γ) :
+    Query.encContext encG q = encProd encG encFullState (q.reader, (q.params, q.state)) :=
+  rfl
+
+example {γ : Type} (encG : γ ↪ List Bool) (a : Query.RequestArgs γ) :
+    Query.encRequestArgs encG a =
+      encProd encG (encProd encParams encNeed) (a.reader, a.params, a.need) :=
+  rfl
+
+/-- `encBankParams`, `encBankArgs`, and `encVectorBankArgs` preserve the former tuple words. -/
+example (p r t c : ℕ) :
+    encBankParams ⟨p, r, t, c⟩ =
+      encProd encNat (encProd encNat (encProd encNat encNat)) (p, r, t, c) := rfl
+
+example (p r t a : ℕ) (b : List ℕ) :
+    encBankArgs ⟨⟨p, r, t, a⟩, b⟩ =
+      encProd (encProd encNat (encProd encNat (encProd encNat encNat))) (encList encNat)
+        ((p, r, t, a), b) := rfl
+
+example (p r t c : ℕ) (vals b : List ℕ) :
+    encVectorBankArgs ⟨⟨p, r, t, c⟩, vals, b⟩ =
+      encProd (encProd encNat (encProd encNat (encProd encNat encNat)))
+        (encProd (encList encNat) (encList encNat)) ((p, r, t, c), vals, b) := rfl
+
+example : checkedScaleBank ⟨⟨5, 2, 1, 2⟩, bank⟩ = [5, 6, 9, 6, 9, 5, 6, 7] := rfl
+example : checkedScaleBank ⟨⟨5, 2, 0, 2⟩, [0, 0]⟩ = [0, 0] := rfl
 
 /-- Halt after returning the original input's first bit. The emitted junk must be discarded. -/
 def bitReader : QueryMachine (Bool × Bool) where
@@ -56,30 +109,31 @@ def bitReader : QueryMachine (Bool × Bool) where
   halted := Prod.fst
   finish _ := [true, true]
 
-abbrev encReader : Bool × Bool ↪ List Bool := encPair encBool encBool
+abbrev encReader : Bool × Bool ↪ List Bool := encProd encBool encBool
 
 def start (_ : Query.RequestArgs Unit) : Bool × Bool := (false, false)
-def answer (q : Bool × Bool) : Reply := (1, [if q.2 then 1 else 0])
+def answer (q : Bool × Bool) : Reply := ⟨1, [if q.2 then 1 else 0]⟩
 
-def root : Query.Context Unit := ((), (5, 1, 1), [5, 5], [], some (1, 0))
-def template : Query.Context Unit := ((), (2, 0, 0), [], [], none)
+def root : Query.Context Unit := ⟨(), ⟨5, 1, 1⟩, ⟨[5, 5], [], some (1, 0)⟩⟩
+def template : Query.Context Unit := ⟨(), ⟨2, 0, 0⟩, ⟨[], [], none⟩⟩
 def evaluator := Query.machine template bitReader start answer
 
 example : evaluator.runFrom [true] (.inl root) 3 =
-    .inl ((), (5, 1, 1), [6, 5], [], none) := rfl
+    .inl ⟨(), ⟨5, 1, 1⟩, ⟨[6, 5], [], none⟩⟩ := rfl
 example : evaluator.runFrom [] (.inl root) 3 =
-    .inl ((), (5, 1, 1), [5, 5], [], none) := rfl
+    .inl ⟨(), ⟨5, 1, 1⟩, ⟨[5, 5], [], none⟩⟩ := rfl
 example : evaluator.runFrom [true] (.inl root) 5 =
-    .inl ((), (5, 1, 1), [6, 5], [], none) := rfl
+    .inl ⟨(), ⟨5, 1, 1⟩, ⟨[6, 5], [], none⟩⟩ := rfl
 example : (Query.machine root bitReader start answer).output [true] 3 = [] := rfl
 
 example : ComputableInSpace evaluator.next
-    (encPair (Query.encMachineState encUnit encReader) (encOption encBool))
+    (encProd (Query.encMachineState encUnit encReader) (encSilentOption encBool))
     (Query.encMachineState encUnit encReader)
-    (fun q => (encPair (Query.encMachineState encUnit encReader) (encOption encBool) q).length) :=
+    (fun q =>
+      (encProd (Query.encMachineState encUnit encReader) (encSilentOption encBool) q).length) :=
   Query.machine_next_inSpace encUnit encReader template bitReader start answer
     (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _)
-    (ComputableInSpace.budget_const _ (.refl _)) (ComputableInSpace.of_finite _)
+    (ComputableInSpace.budget_const _) (ComputableInSpace.of_finite _)
 
 def tree (w : List Bool) : Ary.Tree 1 1 0 := .leaf (fun _ => w[0]?.getD false)
 def encodeBit (v : Fin 1 → Bool) : Fin 1 → ZMod 5 := fun _ => if v 0 then 1 else 0
@@ -90,13 +144,13 @@ def zeroBank : Ary.State (ZMod 5) 1 1 := fun _ _ => 0
 /-- Actual input reads witness all requested-supplier premises, including physical peak states. -/
 example (w : List Bool) :
     ∃ clock, evaluator.runFrom w
-        (.inl ((), (5, 1, 1), ofCfg (Ary.Iter.initialCfg zeroBank 1 0))) clock =
-      .inl ((), (5, 1, 1), ofCfg
+        (.inl ⟨(), ⟨5, 1, 1⟩, ofCfg (Ary.Iter.initialCfg zeroBank 1 0)⟩) clock =
+      .inl ⟨(), ⟨5, 1, 1⟩, ofCfg
         (⟨Ary.procWith encodeBit extension (units 5) (tree w) 1 0 zeroBank, [], .ret⟩ :
-          Ary.Iter.Cfg (ZMod 5) 1 1)) ∧
+          Ary.Iter.Cfg (ZMod 5) 1 1)⟩ ∧
       ∀ i ≤ clock, (Query.encMachineState encUnit encReader
         (evaluator.runFrom w
-          (.inl ((), (5, 1, 1), ofCfg (Ary.Iter.initialCfg zeroBank 1 0))) i)).length ≤
+          (.inl ⟨(), ⟨5, 1, 1⟩, ofCfg (Ary.Iter.initialCfg zeroBank 1 0)⟩) i)).length ≤
             Query.queryStateBound (encUnit ()).length 5 1 1 0 4 := by
   apply Query.exists_runFrom_root_encoded_bound encUnit encReader template bitReader start
     answer w () (by decide) encodeBit extension (tree w) zeroBank 1 0 4

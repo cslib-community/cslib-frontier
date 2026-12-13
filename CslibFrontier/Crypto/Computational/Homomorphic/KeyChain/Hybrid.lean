@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain
 public import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Foundations.Data.List.Append
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Hybrids for an acyclic encrypted-key chain
@@ -80,10 +80,8 @@ theorem eval_generateKeys_splice (n beforeCount afterCount : ℕ) :
 number of links and number of bit encryptions in each link are retained. -/
 def encryptZeroKeyLinks (n : ℕ) (keys : List (List Bool × List Bool)) :
     ProbComp (List (List (List Bool))) :=
-  (keys.zip keys.tail).mapM (fun adjacent =>
-    let prev := adjacent.1
-    let next := adjacent.2
-    E.encryptBits n next.1 (List.replicate prev.2.length false))
+  (keys.zip keys.tail).mapM (fun ((_, prevSk), (nextPk, _)) =>
+    E.encryptBits n nextPk (List.replicate prevSk.length false))
 
 /-- Encrypt real secrets in the first `cut` links, and zero words in the remaining links.
 The two key segments overlap at their boundary key; each link is sampled exactly once. -/
@@ -149,13 +147,11 @@ theorem encryptKeyLinksHybrid_of_length_le_succ (n cut : ℕ)
     rw [List.length_drop]
     omega
   have hzero : E.encryptZeroKeyLinks n (keys.drop cut) = pure [] := by
-    generalize keys.drop cut = rest at *
-    cases rest with
-    | nil => rfl
-    | cons first rest =>
-      cases rest with
-      | nil => rfl
-      | cons second rest => simp only [List.length_cons] at htail; omega
+    match h : keys.drop cut with
+    | [] | [_] => rfl
+    | _ :: _ :: _ =>
+      simp only [h, List.length_cons] at htail
+      omega
   simp [encryptKeyLinksHybrid, List.take_of_length_le hcut, hzero]
 
 /-- Sample the independent keys and a link hybrid, returning only public data. -/
@@ -171,9 +167,8 @@ theorem eval_publicKeyChainHybrid_depth (n depth : ℕ) :
       (ProbComp.eval (E.generateKeyChain n depth)).map
         (fun chain => (chain.1.map Prod.fst, chain.2)) := by
   simp only [pmf_norm, publicKeyChainHybrid, generateKeyChain]
-  apply Probability.PMF.bind_congr_on_support
-  intro keys hkeys
-  have hlength := ((E.mem_support_generateKeys_iff n depth keys).mp hkeys).1
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
+  have := ((E.mem_support_generateKeys_iff n depth keys).mp hkeys).1
   rw [E.encryptKeyLinksHybrid_of_length_le_succ n depth keys (by omega)]
 
 /-- The initial boundary samples the same public keys with zero plaintexts in every link. -/
@@ -250,10 +245,8 @@ theorem eval_spliceEncryptedKeyLink_original (n : ℕ) (before : List (List Bool
         ProbComp.eval (E.encryptKeyLinkHybrid n before predecessor next after cut) := by
   have hmiddle := E.eval_spliceEncryptedBit_original n next.1 predecessor.2 cut hcut
   simp only [ProbComp.eval_bind] at hmiddle
-  simp only [spliceEncryptedKeyLink, encryptKeyLinkHybrid, ProbComp.eval_bind,
-    ProbComp.eval_pure]
-  rw [PMF.bind_comm]
-  congr 1 with front : 1
+  simp only [spliceEncryptedKeyLink, encryptKeyLinkHybrid, pmf_norm]
+  pmf_swap with front
   rw [← PMF.bind_bind, hmiddle]
 
 /-- A zero-bit challenge recovers the full next hybrid distribution, retaining all other
@@ -267,10 +260,8 @@ theorem eval_spliceEncryptedKeyLink_zero (n : ℕ) (before : List (List Bool × 
         ProbComp.eval (E.encryptKeyLinkHybrid n before predecessor next after (cut + 1)) := by
   have hmiddle := E.eval_spliceEncryptedBit_zero n next.1 predecessor.2 cut hcut
   simp only [ProbComp.eval_bind] at hmiddle
-  simp only [spliceEncryptedKeyLink, encryptKeyLinkHybrid, ProbComp.eval_bind,
-    ProbComp.eval_pure]
-  rw [PMF.bind_comm]
-  congr 1 with front : 1
+  simp only [spliceEncryptedKeyLink, encryptKeyLinkHybrid, pmf_norm]
+  pmf_swap with front
   rw [← PMF.bind_bind, hmiddle]
 
 /-- Sample an intermediate bit hybrid with the target key drawn first. Only public keys and
@@ -294,13 +285,11 @@ theorem eval_publicKeyLinkHybrid_zero (n beforeCount afterCount : ℕ) :
   rw [← E.eval_generateKeys_splice n beforeCount afterCount]
   simp only [pmf_norm]
   congr 1 with next : 1
-  apply Probability.PMF.bind_congr_on_support
-  intro before hbefore
-  have hlength := ((ProbComp.mem_support_replicate_iff beforeCount (E.keyGen n) before).mp
-    hbefore).1
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun before hbefore => ?_
+  have hlen := ((ProbComp.mem_support_replicate_iff beforeCount (E.keyGen n) before).mp hbefore).1
   congr 1 with predecessor : 1
   congr 1 with after : 1
-  rw [← hlength, ← E.encryptKeyLinkHybrid_zero]
+  rw [← hlen, ← E.encryptKeyLinkHybrid_zero]
 
 /-- With a fixed supported secret length, the final bit boundary is the preceding link
 boundary. No efficiency or ciphertext-width assumption is needed for this exact law. -/
@@ -312,13 +301,10 @@ theorem eval_publicKeyLinkHybrid_length (n beforeCount afterCount width : ℕ)
   rw [← E.eval_generateKeys_splice n beforeCount afterCount]
   simp only [pmf_norm]
   congr 1 with next : 1
-  apply Probability.PMF.bind_congr_on_support
-  intro before hbefore
-  have hlength := ((ProbComp.mem_support_replicate_iff beforeCount (E.keyGen n) before).mp
-    hbefore).1
-  apply Probability.PMF.bind_congr_on_support
-  intro predecessor hpredecessor
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun before hbefore => ?_
+  have hlen := ((ProbComp.mem_support_replicate_iff beforeCount (E.keyGen n) before).mp hbefore).1
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun pred hpred => ?_
   congr 1 with after : 1
-  rw [← hlength, ← hwidth predecessor hpredecessor, ← E.encryptKeyLinkHybrid_length]
+  rw [← hlen, ← hwidth pred hpred, ← E.encryptKeyLinkHybrid_length]
 
 end Cslib.Crypto.Homomorphic.Scheme

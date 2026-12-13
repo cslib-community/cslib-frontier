@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Information
-public import CslibFrontier.Probability.MutualInformation.DataProcessing
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.Product
+public import CslibFrontier.Probability.PMF.Independence
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Probability.MutualInformation.DataProcessing
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Information-theoretic upper bound on oblivious transfer from correlated randomness
@@ -45,6 +45,15 @@ public transcript `T`, and `k` random oblivious transfer (ROT) outputs `(S, R)`:
 * `Cslib.Crypto.Protocols.OT.condMutualInfo_rot_eq`: `I(S; R | T) = k` for `k` correct and
   perfectly private random OTs.
 * `Cslib.Crypto.Protocols.OT.natCast_le_mutualInfo_of_rot`: the upper bound `(k : ℝ) ≤ I(A; B)`.
+
+## Implementation notes
+
+* Entropy and mutual information are measured in bits (`Real.logb 2`), matching
+  `Cslib.Probability.PMF` and `Cslib.Communication`.
+* Party privacy hypotheses are expressed directly with `Cslib.Probability.PMF.IndepUniform` rather
+  than a separate wrapper predicate.
+* The observables `otSelect`, `rotChoices`, `rotReceived`, and `rotUnselected` are marked
+  `@[expose]` so downstream protocol proofs can unfold them definitionally.
 
 ## References
 
@@ -91,6 +100,14 @@ theorem condMutualInfo_le_mutualInfo_of_internal_le_external [Finite α] [Finite
 /-- Selecting bit `1` from `pair = (m₀, m₁)` returns `m₁`. -/
 @[simp] theorem otSelect_true (pair : Bool × Bool) : otSelect pair true = pair.2 := rfl
 
+/-- Two bit pairs agreeing on both `c` and `!c` under `otSelect` are equal. -/
+theorem pair_eq_of_otSelect_eq {a b : Bool × Bool} (c : Bool)
+    (h : otSelect a c = otSelect b c) (h' : otSelect a (!c) = otSelect b (!c)) :
+    a = b := by
+  cases c
+  · exact Prod.ext h h'
+  · exact Prod.ext h' h
+
 /-- The receiver choice vector `(c₀, ..., c_{k-1})` extracted from `k` ROT receiver outputs. -/
 @[expose] def rotChoices {k : ℕ} (R : Fin k → Bool × Bool) : Fin k → Bool :=
   fun j => (R j).1
@@ -109,9 +126,79 @@ private def bitFlip {k : ℕ} : (Fin k → Bool) ≃ (Fin k → Bool) where
   left_inv c := funext fun j => Bool.not_not (c j)
   right_inv c := funext fun j => Bool.not_not (c j)
 
-@[simp] private theorem bitFlip_bitFlip {k : ℕ} (c : Fin k → Bool) :
-    bitFlip (bitFlip c) = c :=
-  bitFlip.left_inv c
+private theorem indepUniform_comp_fst [Fintype β] [Nonempty β] {ν : PMF Ω} {X : Ω → α}
+    {Y : Ω → β} (f : α → γ) (h : IndepUniform ν X Y) :
+    IndepUniform ν (fun ω => f (X ω)) Y := by
+  refine ⟨?_⟩
+  simpa [PMF.map_comp, PMF.map_bind, PMF.bind_map, Function.comp_def] using
+    congrArg (PMF.map (Prod.map f id)) h.map_pair_eq
+
+private theorem indepUniform_map_snd_equiv [Fintype β] [Nonempty β] {ν : PMF Ω} {X : Ω → α}
+    {Y : Ω → β} (e : β ≃ β) (h : IndepUniform ν X Y) :
+    (ν.map fun ω => (X ω, Y ω)).map (Prod.map id e) = ν.map fun ω => (X ω, Y ω) := by
+  rw [h.map_pair_eq, PMF.map_bind]
+  congr 1 with x : 1
+  relabel_uniform e
+
+private theorem condMutualInfo_eq_zero_of_indepUniform [Finite τ] [Finite α] [Fintype β]
+    [Nonempty β] (ν : PMF Ω) (T : Ω → τ) (A : Ω → α) (B : Ω → β)
+    (h : IndepUniform ν (fun ω => (A ω, T ω)) B) :
+    condMutualInfo (ν.map fun ω => (T ω, A ω, B ω)) = 0 := by
+  refine condMutualInfo_eq_zero_of_apply_eq_mul _
+    (fun t a => (ν.map fun ω => (A ω, T ω)) (a, t))
+    (fun _ b => (PMF.uniformOfFintype β) b) fun t a b => ?_
+  let e : (α × τ) × β ≃ τ × α × β :=
+    ((Equiv.prodComm α τ).prodCongr (Equiv.refl β)).trans (Equiv.prodAssoc τ α β)
+  have hmap : ν.map (fun ω => (T ω, A ω, B ω)) = (ν.map fun ω => ((A ω, T ω), B ω)).map e := by
+    rw [PMF.map_comp]
+    rfl
+  rw [hmap, h.map_pair_eq, map_equiv_apply]
+  exact bind_map_prodMk_apply _ _ ((a, t), b)
+
+private theorem condMutualInfo_eq_entropy_sub_of_determined [Finite τ] [Finite α] [Finite β]
+    (ν : PMF Ω) (C : Ω → τ) (A : Ω → α) (B : Ω → β)
+    (f : τ → α → β) (hdet : ∀ ω ∈ ν.support, B ω = f (C ω) (A ω)) :
+    condMutualInfo (ν.map fun ω => (C ω, A ω, B ω)) =
+      entropy (ν.map fun ω => (C ω, B ω)) - entropy (ν.map C) := by
+  rw [condMutualInfo_map,
+    entropy_map_eq_of_comp ν (F := fun ω => (C ω, A ω)) (G := fun ω => (C ω, A ω, B ω))
+      (e := fun (c, a) => (c, a, f c a))
+      (fun ⟨_, _⟩ ⟨_, _⟩ h => by
+        cases h
+        rfl)
+      (fun ω hω => Prod.ext rfl (Prod.ext rfl (hdet ω hω)))]
+  ring
+
+private theorem rotReceived_indepUniform {k : ℕ} (ν : PMF Ω)
+    (T : Ω → τ) (S R : Ω → Fin k → Bool × Bool)
+    (hCorrect : ∀ ω ∈ ν.support, ∀ j : Fin k, (R ω j).2 = otSelect (S ω j) (R ω j).1)
+    (hAlicePriv : IndepUniform ν (fun ω => (S ω, T ω)) (fun ω => rotChoices (R ω)))
+    (hBobPriv : IndepUniform ν (fun ω => (T ω, R ω)) (fun ω => rotUnselected (S ω) (R ω))) :
+    IndepUniform ν (fun ω => (T ω, rotChoices (R ω))) (fun ω => rotReceived (R ω)) := by
+  have hFlipST := indepUniform_map_snd_equiv bitFlip hAlicePriv
+  have hTC_flip : (ν.map fun ω => (T ω, rotChoices (R ω))).map (Prod.map id (bitFlip (k := k))) =
+      ν.map fun ω => (T ω, rotChoices (R ω)) :=
+    indepUniform_map_snd_equiv bitFlip (indepUniform_comp_fst Prod.snd hAlicePriv)
+  have hTCU : IndepUniform ν (fun ω => (T ω, rotChoices (R ω)))
+      (fun ω => rotUnselected (S ω) (R ω)) :=
+    indepUniform_comp_fst (fun p => (p.1, rotChoices p.2)) hBobPriv
+  have hEq : ν.map (fun ω => ((T ω, rotChoices (R ω)), rotReceived (R ω))) =
+      (ν.map fun ω => ((T ω, rotChoices (R ω)), rotUnselected (S ω) (R ω))).map
+        (Prod.map (Prod.map id bitFlip) id) := by
+    have hLHS : ν.map (fun ω => ((T ω, rotChoices (R ω)), rotReceived (R ω))) =
+        (ν.map fun ω => ((S ω, T ω), rotChoices (R ω))).map fun ((s, t), c) =>
+          ((t, c), fun j => otSelect (s j) (c j)) := by
+      rw [PMF.map_comp]
+      exact map_congr_on_support ν _ _ fun ω hω =>
+        Prod.ext rfl (funext fun j => hCorrect ω hω j)
+    rw [hLHS, ← hFlipST, PMF.map_comp, PMF.map_comp, PMF.map_comp]
+    rfl
+  refine ⟨?_⟩
+  rw [hEq, hTCU.map_pair_eq, PMF.map_bind]
+  conv_rhs => rw [← hTC_flip, PMF.bind_map]
+  congr 1 with tc : 1
+  rw [PMF.map_comp]
+  rfl
 
 /-- For `k` independent correct and perfectly private random OTs over a public transcript `T`,
 the conditional mutual information `I(S; R | T)` equals `k` bits.
@@ -123,145 +210,23 @@ that the sender's unselected bits `rotUnselected (S ω) (R ω)` are uniform and 
 theorem condMutualInfo_rot_eq [Finite τ] {k : ℕ} (ν : PMF Ω)
     (T : Ω → τ) (S R : Ω → Fin k → Bool × Bool)
     (hCorrect : ∀ ω ∈ ν.support, ∀ j : Fin k, (R ω j).2 = otSelect (S ω j) (R ω j).1)
-    (hAlicePriv : ν.map (fun ω => ((S ω, T ω), rotChoices (R ω))) =
-      (ν.map fun ω => (S ω, T ω)).bind fun st =>
-        (PMF.uniformOfFintype (Fin k → Bool)).map (st, ·))
-    (hBobPriv : ν.map (fun ω => ((T ω, R ω), rotUnselected (S ω) (R ω))) =
-      (ν.map fun ω => (T ω, R ω)).bind fun tr =>
-        (PMF.uniformOfFintype (Fin k → Bool)).map (tr, ·)) :
+    (hAlicePriv : IndepUniform ν (fun ω => (S ω, T ω)) (fun ω => rotChoices (R ω)))
+    (hBobPriv : IndepUniform ν (fun ω => (T ω, R ω)) (fun ω => rotUnselected (S ω) (R ω))) :
     condMutualInfo (ν.map fun ω => (T ω, S ω, R ω)) = k := by
-  let C : Ω → Fin k → Bool := fun ω => rotChoices (R ω)
-  let Y : Ω → Fin k → Bool := fun ω => rotReceived (R ω)
-  let U : Ω → Fin k → Bool := fun ω => rotUnselected (S ω) (R ω)
   have hCR : condMutualInfo (ν.map fun ω => (T ω, S ω, R ω)) =
-      condMutualInfo (ν.map fun ω => (T ω, S ω, (C ω, Y ω))) := by
-    refine (condMutualInfo_map_congr ν T S (T := R) (T' := fun ω => (C ω, Y ω))
-      (e := fun r => (rotChoices r, rotReceived r)) ?_ (fun _ _ => rfl)).symm
-    intro r r' h
-    funext j
-    have h1 := congrFun (congrArg Prod.fst h) j
-    have h2 := congrFun (congrArg Prod.snd h) j
-    exact Prod.ext h1 h2
-  rw [hCR, condMutualInfo_map_prodMk_right_eq_add]
-  -- Step 1: `I(S; C | T) = 0` from Alice's privacy.
-  have hSC : condMutualInfo (ν.map fun ω => (T ω, S ω, C ω)) = 0 := by
-    refine condMutualInfo_eq_zero_of_apply_eq_mul _
-      (fun t s => (ν.map fun ω => (S ω, T ω)) (s, t))
-      (fun _ c => (PMF.uniformOfFintype (Fin k → Bool)) c) fun t s c => ?_
-    have hmap : ν.map (fun ω => (T ω, S ω, C ω)) =
-        (ν.map fun ω => ((S ω, T ω), C ω)).map fun ((s', t'), c') => (t', s', c') := by
-      rw [PMF.map_comp]
-      rfl
-    rw [hmap, hAlicePriv]
-    let e : ((Fin k → Bool × Bool) × τ) × (Fin k → Bool) ≃
-        τ × (Fin k → Bool × Bool) × (Fin k → Bool) :=
-      { toFun := fun ((s', t'), c') => (t', s', c')
-        invFun := fun (t', s', c') => ((s', t'), c')
-        left_inv := fun ((_, _), _) => rfl
-        right_inv := fun (_, _, _) => rfl }
-    change ((ν.map fun ω => (S ω, T ω)).bind fun st =>
-        (PMF.uniformOfFintype (Fin k → Bool)).map (st, ·)).map e (t, s, c) = _
-    rw [map_equiv_apply]
-    exact bind_map_prodMk_apply _ _ ((s, t), c)
-  -- Step 2: `I(S; Y | (T, C)) = H((T, C), Y) - H(T, C)` because `Y` is determined by `(S, C)`.
-  have hSY : condMutualInfo (ν.map fun ω => ((T ω, C ω), S ω, Y ω)) =
-      entropy (ν.map fun ω => ((T ω, C ω), Y ω)) - entropy (ν.map fun ω => (T ω, C ω)) := by
-    rw [condMutualInfo_map]
-    have hdet : entropy (ν.map fun ω => ((T ω, C ω), S ω, Y ω)) =
-        entropy (ν.map fun ω => ((T ω, C ω), S ω)) := by
-      refine entropy_map_eq_of_comp ν
-        (e := fun tcs : (τ × (Fin k → Bool)) × (Fin k → Bool × Bool) =>
-          (tcs.1, tcs.2, fun j => otSelect (tcs.2 j) (tcs.1.2 j)))
-        (fun s t h => by
-          obtain ⟨tc, s⟩ := s
-          obtain ⟨tc', s'⟩ := t
-          simp only [Prod.mk.injEq] at h
-          exact Prod.ext h.1 h.2.1)
-        fun ω hω => by
-          ext : 1
-          · rfl
-          · ext : 1
-            · rfl
-            · funext j
-              exact hCorrect ω hω j
-    rw [hdet]
-    ring
-  -- Step 3: Show `((T, C), Y)` is `(T, C) × Unif` by flipping `C` to relate `Y` to `U`.
-  have hFlipST : (ν.map fun ω => ((S ω, T ω), C ω)).map (Prod.map id (bitFlip (k := k))) =
-      ν.map fun ω => ((S ω, T ω), C ω) := by
-    rw [hAlicePriv, PMF.map_bind]
-    congr 1 with st : 1
-    rw [PMF.map_comp]
-    have hcomp : Prod.map id (⇑(bitFlip (k := k))) ∘ (fun c => (st, c)) =
-        (fun c => (st, c)) ∘ bitFlip := rfl
-    rw [hcomp, ← PMF.map_comp, uniformOfFintype_map_equiv bitFlip]
-  have hTC_flip : (ν.map fun ω => (T ω, C ω)).map (Prod.map id (bitFlip (k := k))) =
-      ν.map fun ω => (T ω, C ω) := by
-    have h1 : ν.map (fun ω => (T ω, C ω)) =
-        (ν.map fun ω => ((S ω, T ω), C ω)).map fun p => (p.1.2, p.2) := by
-      rw [PMF.map_comp]
-      rfl
-    rw [h1, PMF.map_comp]
-    have hcomp :
-        (Prod.map id (⇑(bitFlip (k := k))) ∘
-          fun p : ((Fin k → Bool × Bool) × τ) × (Fin k → Bool) => (p.1.2, p.2)) =
-          (fun p : ((Fin k → Bool × Bool) × τ) × (Fin k → Bool) => (p.1.2, p.2)) ∘
-            Prod.map id (⇑(bitFlip (k := k))) := rfl
-    rw [hcomp, ← PMF.map_comp, hFlipST]
-  have hFlipEq : ν.map (fun ω => ((T ω, bitFlip (C ω)), Y ω)) =
-      ν.map (fun ω => ((T ω, C ω), U ω)) := by
-    let evalAt : (Fin k → Bool) → (Fin k → Bool × Bool) → (Fin k → Bool) :=
-      fun c s j => otSelect (s j) (c j)
-    have hLHS : ν.map (fun ω => ((T ω, bitFlip (C ω)), Y ω)) =
-        (ν.map fun ω => ((S ω, T ω), C ω)).map fun p =>
-          ((p.1.2, bitFlip p.2), evalAt p.2 p.1.1) := by
-      rw [PMF.map_comp]
-      refine map_congr_on_support ν _ _ fun ω hω => ?_
-      exact Prod.ext rfl (funext fun j => hCorrect ω hω j)
-    have hRHS : ν.map (fun ω => ((T ω, C ω), U ω)) =
-        (ν.map fun ω => ((S ω, T ω), C ω)).map fun p =>
-          ((p.1.2, p.2), evalAt (bitFlip p.2) p.1.1) := by
-      rw [PMF.map_comp]
-      rfl
-    rw [hLHS, hRHS]
-    conv_rhs => rw [← hFlipST, PMF.map_comp]
-    congr 1 with p : 1
-    dsimp only [Function.comp_def, Prod.map, id_eq]
-    rw [bitFlip_bitFlip]
-  have hTCU : ν.map (fun ω => ((T ω, C ω), U ω)) =
-      (ν.map fun ω => (T ω, C ω)).bind fun tc =>
-        (PMF.uniformOfFintype (Fin k → Bool)).map (tc, ·) := by
-    have h1 : ν.map (fun ω => ((T ω, C ω), U ω)) =
-        (ν.map fun ω => ((T ω, R ω), U ω)).map fun ((t, r), u) => ((t, rotChoices r), u) := by
-      rw [PMF.map_comp]
-      rfl
-    have h2 : ν.map (fun ω => (T ω, C ω)) =
-        (ν.map fun ω => (T ω, R ω)).map fun (t, r) => (t, rotChoices r) := by
-      rw [PMF.map_comp]
-      rfl
-    rw [h1, hBobPriv, PMF.map_bind]
-    conv_rhs => rw [h2, PMF.bind_map]
-    congr 1 with ⟨t, r⟩ : 1
-    rw [PMF.map_comp]
-    rfl
-  have hTCY : ν.map (fun ω => ((T ω, C ω), Y ω)) =
-      (ν.map fun ω => (T ω, C ω)).bind fun tc =>
-        (PMF.uniformOfFintype (Fin k → Bool)).map (tc, ·) := by
-    have h1 : ν.map (fun ω => ((T ω, C ω), Y ω)) =
-        (ν.map fun ω => ((T ω, bitFlip (C ω)), Y ω)).map
-          (Prod.map (Prod.map id bitFlip) id) := by
-      rw [PMF.map_comp]
-      refine congrArg (ν.map ·) (funext fun ω => ?_)
-      dsimp only [Function.comp_def, Prod.map, id_eq]
-      rw [bitFlip_bitFlip]
-    rw [h1, hFlipEq, hTCU, PMF.map_bind]
-    conv_rhs => rw [← hTC_flip, PMF.bind_map]
-    congr 1 with tc : 1
-    rw [PMF.map_comp]
-    rfl
-  rw [hSC, zero_add, hSY, hTCY, entropy_prod, entropy_uniform, Fintype.card_fun,
-    Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat, Real.logb_pow,
-    Real.logb_self_eq_one one_lt_two]
+      condMutualInfo (ν.map fun ω => (T ω, S ω, (rotChoices (R ω), rotReceived (R ω)))) :=
+    (condMutualInfo_map_congr ν T S (T := R)
+      (T' := fun ω => (rotChoices (R ω), rotReceived (R ω)))
+      (e := fun r => (rotChoices r, rotReceived r)) (fun _ _ h => funext fun j =>
+        Prod.ext (congrFun (congrArg Prod.fst h) j) (congrFun (congrArg Prod.snd h) j))
+      (fun _ _ => rfl)).symm
+  have hSC := condMutualInfo_eq_zero_of_indepUniform ν T S (fun ω => rotChoices (R ω)) hAlicePriv
+  have hSY := condMutualInfo_eq_entropy_sub_of_determined ν
+    (fun ω => (T ω, rotChoices (R ω))) S (fun ω => rotReceived (R ω))
+    (fun tc s j => otSelect (s j) (tc.2 j)) fun ω hω => funext (hCorrect ω hω)
+  have hTCY := rotReceived_indepUniform ν T S R hCorrect hAlicePriv hBobPriv
+  rw [hCR, condMutualInfo_map_prodMk_right_eq_add, hSC, zero_add, hSY, hTCY.map_pair_eq,
+    entropy_prod, entropy_uniform, BitString.logb_card]
   ring
 
 /-- **Ahlswede–Csiszár-style upper bound on oblivious transfer from correlated randomness**:
@@ -277,12 +242,8 @@ theorem natCast_le_mutualInfo_of_rot
     (outA : γ → Fin k → Bool × Bool) (hOutA : ∀ ω ∈ ν.support, S ω = outA (VA ω))
     (outB : δ → Fin k → Bool × Bool) (hOutB : ∀ ω ∈ ν.support, R ω = outB (VB ω))
     (hCorrect : ∀ ω ∈ ν.support, ∀ j : Fin k, (R ω j).2 = otSelect (S ω j) (R ω j).1)
-    (hAlicePriv : ν.map (fun ω => ((S ω, T ω), rotChoices (R ω))) =
-      (ν.map fun ω => (S ω, T ω)).bind fun st =>
-        (PMF.uniformOfFintype (Fin k → Bool)).map (st, ·))
-    (hBobPriv : ν.map (fun ω => ((T ω, R ω), rotUnselected (S ω) (R ω))) =
-      (ν.map fun ω => (T ω, R ω)).bind fun tr =>
-        (PMF.uniformOfFintype (Fin k → Bool)).map (tr, ·)) :
+    (hAlicePriv : IndepUniform ν (fun ω => (S ω, T ω)) (fun ω => rotChoices (R ω)))
+    (hBobPriv : IndepUniform ν (fun ω => (T ω, R ω)) (fun ω => rotUnselected (S ω) (R ω))) :
     (k : ℝ) ≤ mutualInfo (ν.map fun ω => (A ω, B ω)) := by
   calc (k : ℝ)
       = condMutualInfo (ν.map fun ω => (T ω, S ω, R ω)) :=

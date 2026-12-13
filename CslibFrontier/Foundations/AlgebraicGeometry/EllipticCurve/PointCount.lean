@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.AlgebraicGeometry.EllipticCurve.Affine.Point
 public import Mathlib.NumberTheory.LegendreSymbol.QuadraticChar.Basic
+import Mathlib.FieldTheory.Finite.Basic
 
 /-!
 # Point counts of Weierstrass curves over finite fields
@@ -33,7 +34,6 @@ Weierstrass curve `W` into `Y² = g(X)` with the monic cubic
 * `WeierstrassCurve.Δ_ofCubic`: completing the square preserves the discriminant.
 * `WeierstrassCurve.natCard_fiber`: the fibre over `x` has `1 + χ(g(x))` points.
 * `WeierstrassCurve.natCard_point_eq`: `#E(F) = q + 1 + ∑ₓ χ(g(x))`.
-* `WeierstrassCurve.natCard_point_zmod_two`: over `ZMod 2` there are between `1` and `5` points.
 
 ## References
 
@@ -114,6 +114,13 @@ lemma cubicPoly_ne_zero : cubicPoly α β γ ≠ 0 :=
   (monic_cubicPoly α β γ).ne_zero
 
 end Cubic
+
+/-- Raising the cubic to the field cardinality substitutes `X ^ q` for `X`. -/
+lemma cubicPoly_pow_card {F : Type*} [Field F] [Fintype F] (α β γ : F) :
+    cubicPoly α β γ ^ Fintype.card F = (X ^ Fintype.card F) ^ 3 +
+      C α * (X ^ Fintype.card F) ^ 2 + C β * X ^ Fintype.card F + C γ := by
+  rw [← FiniteField.Polynomial.expand_card]
+  simp [cubicPoly]
 
 /-- The character sum `∑ₓ χ(x³ + α x² + β x + γ)` of the quadratic character `χ` of `F`. -/
 @[expose] def cubicCharSum {F : Type*} [Field F] [Fintype F] [DecidableEq F] (α β γ : F) : ℤ :=
@@ -197,9 +204,7 @@ variable {F : Type*} [Field F] [Fintype F] [DecidableEq F]
 private lemma natCard_sqrts (hF : ringChar F ≠ 2) (a : F) :
     (Nat.card {z : F // z ^ 2 = a} : ℤ) = 1 + quadraticChar F a := by
   have h := quadraticChar_card_sqrts hF a
-  rw [← Nat.card_eq_card_toFinset] at h
-  rw [add_comm]
-  exact h
+  rwa [← Nat.card_eq_card_toFinset, add_comm] at h
 
 /-- The fibre of the affine curve over `x` has `1 + χ(g(x))` points, where
 `g = X³ + (b₂/4) X² + (b₄/2) X + b₆/4`. -/
@@ -207,8 +212,8 @@ theorem natCard_fiber (hF : ringChar F ≠ 2) (W : WeierstrassCurve F) (x : F) :
     (Nat.card {y : F // W.toAffine.Equation x y} : ℤ) =
       1 + quadraticChar F ((cubicPoly (W.b₂ / 4) (W.b₄ / 2) (W.b₆ / 4)).eval x) := by
   have h2 : (2 : F) ≠ 0 := Ring.two_ne_zero hF
-  set g := (cubicPoly (W.b₂ / 4) (W.b₄ / 2) (W.b₆ / 4)).eval x
-  have e : {y : F // W.toAffine.Equation x y} ≃ {z : F // z ^ 2 = 4 * g} :=
+  have e : {y : F // W.toAffine.Equation x y} ≃
+      {z : F // z ^ 2 = 4 * (cubicPoly (W.b₂ / 4) (W.b₄ / 2) (W.b₆ / 4)).eval x} :=
     Equiv.subtypeEquiv ((Equiv.mulLeft₀ (2 : F) h2).trans (Equiv.addRight (W.a₁ * x + W.a₃)))
       fun y ↦ by
         rw [equation_iff_sq_eq W h2, add_assoc]
@@ -235,14 +240,5 @@ theorem natCard_point_eq (hF : ringChar F ≠ 2) (W : WeierstrassCurve F) [W.IsE
   ring
 
 end Count
-
-/-- Over `ZMod 2` every Weierstrass curve has between `1` and `5` points. -/
-theorem natCard_point_zmod_two (W : WeierstrassCurve (ZMod 2)) :
-    1 ≤ Nat.card W.toAffine.Point ∧ Nat.card W.toAffine.Point ≤ 5 := by
-  have hle : Nat.card {xy : ZMod 2 × ZMod 2 // W.toAffine.Nonsingular xy.1 xy.2} ≤ 4 := by
-    have h := Finite.card_subtype_le fun xy : ZMod 2 × ZMod 2 ↦ W.toAffine.Nonsingular xy.1 xy.2
-    rwa [Nat.card_prod, Nat.card_zmod] at h
-  rw [W.toAffine.natCard_point_eq_one_add_nonsingular]
-  omega
 
 end WeierstrassCurve

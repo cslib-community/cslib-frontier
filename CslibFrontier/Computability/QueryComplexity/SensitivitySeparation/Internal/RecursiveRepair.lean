@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveFailures
-public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveFlips
+import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveFlips
 
 /-!
 # Superquadratic sensitivity separation: recursive repair
@@ -22,8 +22,6 @@ the zero-side sensitivity bounds.
 
 ## Main results
 
-* `repaired_target_location`: a target child rejected before a repairing flip is the flipped child.
-* `repaired_gate_location`: a gate child accepted before a repairing flip is the flipped child.
 * `rowClause_repair_cases`: a flip making a false row clause true repairs either its unique failed
   target or its unique failed gate.
 
@@ -37,15 +35,11 @@ the zero-side sensitivity bounds.
 
 public section
 
-namespace Cslib.QueryComplexity.SensitivitySeparation
-
-noncomputable section
-
-namespace Internal
+namespace Cslib.QueryComplexity.SensitivitySeparation.Internal
 
 /-- If the row clause `i` holds after flipping the bit `((j, c), a)` of `x` and the final predicate
 rejects the target child `(i, c')` of `x`, then `(i, c') = (j, c)`. -/
-theorem repaired_target_location {k r h : ℕ} {I : Type} [DecidableEq ((Fin k × Fin r) × I)]
+private theorem repaired_target_location {k r h : ℕ} {I : Type} [DecidableEq I]
     (T : Tournament k)
     (label : Fin k → Fin k → Fin r) (F : Fin (h + 1) → (I → Bool) → Bool)
     (q : Fin h) (x : ((Fin k × Fin r) × I) → Bool)
@@ -60,7 +54,7 @@ theorem repaired_target_location {k r h : ℕ} {I : Type} [DecidableEq ((Fin k �
 /-- If the row clause `i` holds after flipping the bit `((j, c), a)` of `x` and, along an edge
 `i → j'`, the gate predicate accepts the child `(j', label i j')` of `x`, then
 `(j', label i j') = (j, c)`. -/
-theorem repaired_gate_location {k r h : ℕ} {I : Type} [DecidableEq ((Fin k × Fin r) × I)]
+private theorem repaired_gate_location {k r h : ℕ} {I : Type} [DecidableEq I]
     (T : Tournament k)
     (label : Fin k → Fin k → Fin r) (F : Fin (h + 1) → (I → Bool) → Bool)
     (q : Fin h) (x : ((Fin k × Fin r) × I) → Bool)
@@ -73,12 +67,11 @@ theorem repaired_gate_location {k r h : ℕ} {I : Type} [DecidableEq ((Fin k × 
   rw [recursiveChild_flip_other x j j' c (label i j') a hne, hon] at hg
   exact Bool.false_ne_true hg.symm
 
-open scoped Classical in
 /-- If the row clause `i` is false at `x` but true after flipping `((j, c), a)`, then either `i` is
 a target candidate, `j = i`, and the flip changes the final predicate on the child `(j, c)` from
 `false` to `true`; or `i` is a gate candidate, `T.Adj i j`, `c = label i j`, and the flip changes
 the gate predicate on the child `(j, c)` from `true` to `false`. -/
-theorem rowClause_repair_cases {k r h : ℕ} {I : Type} [DecidableEq ((Fin k × Fin r) × I)]
+theorem rowClause_repair_cases {k r h : ℕ} {I : Type} [DecidableEq I]
     (T : Tournament k)
     (label : Fin k → Fin k → Fin r) (F : Fin (h + 1) → (I → Bool) → Bool)
     (q : Fin h) (x : ((Fin k × Fin r) × I) → Bool)
@@ -91,56 +84,37 @@ theorem rowClause_repair_cases {k r h : ℕ} {I : Type} [DecidableEq ((Fin k × 
     (i ∈ gateCandidates T label F q x ∧ T.Adj i j ∧ c = label i j ∧
       F (gateIndex q) (recursiveChild x j c) = true ∧
       F (gateIndex q) (BitString.flipOn {a} (recursiveChild x j c)) = false) := by
-  have hchange : rowClause T label F q (BitString.flipOn {((j, c), a)} x) i ≠
-      rowClause T label F q x i := by
-    simp [hi, hf]
-  rcases rowClause_flip_change T label F q x i j c a hchange with
+  rcases rowClause_flip_change T label F q x i j c a (by simp [hi, hf]) with
     ⟨hji, ht⟩ | ⟨hij, rfl, hg⟩
   · subst j
-    have hton := ((rowClause_eq_true_iff T label F q _ i).mp hf).1 c
-    rw [recursiveChild_flip_same] at hton
-    have htoff : F (Fin.last h) (recursiveChild x i c) = false := by grind
-    have htargets : targetFailures F x i = {c} := by
-      ext c'
-      simp only [targetFailures, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
-      constructor
-      · intro hfalse
-        exact congrArg Prod.snd (repaired_target_location T label F q x i i c c' a hf hfalse)
-      · rintro rfl
-        exact htoff
-    have hgates : gateFailures T label F q x i = ∅ := by
-      apply Finset.eq_empty_iff_forall_notMem.mpr
-      intro j' hj'
-      have h := (Finset.mem_filter.mp hj').2
-      have heq := repaired_gate_location T label F q x i i j' c a hf h.1 h.2
-      exact T.ne_of_adj h.1 (congrArg Prod.fst heq).symm
-    have hmem : i ∈ targetCandidates T label F q x := by
-      simp [targetCandidates, htargets, hgates]
-    exact Or.inl ⟨hmem, rfl, htoff, hton⟩
-  · have hgoff := ((rowClause_eq_true_iff T label F q _ i).mp hf).2 j hij
-    rw [recursiveChild_flip_same] at hgoff
-    have hgon : F (gateIndex q) (recursiveChild x j (label i j)) = true := by grind
-    have htargets : targetFailures F x i = ∅ := by
-      apply Finset.eq_empty_iff_forall_notMem.mpr
-      intro c' hc'
-      have heq := repaired_target_location T label F q x i j (label i j) c' a hf
-        (Finset.mem_filter.mp hc').2
-      exact T.ne_of_adj hij (congrArg Prod.fst heq)
-    have hgates : gateFailures T label F q x i = {j} := by
-      ext j'
-      simp only [gateFailures, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
-      constructor
-      · rintro ⟨hij', hon⟩
-        exact congrArg Prod.fst
-          (repaired_gate_location T label F q x i j j' (label i j) a hf hij' hon)
-      · rintro rfl
-        exact ⟨hij, hgon⟩
-    have hmem : i ∈ gateCandidates T label F q x := by
-      simp [gateCandidates, htargets, hgates]
-    exact Or.inr ⟨hmem, hij, rfl, hgon, hgoff⟩
+    have hton : F (Fin.last h) (BitString.flipOn {a} (recursiveChild x i c)) = true :=
+      recursiveChild_flip_same x i c a ▸ ((rowClause_eq_true_iff T label F q _ i).mp hf).1 c
+    have htoff : F (Fin.last h) (recursiveChild x i c) = false :=
+      Bool.eq_false_iff.mpr (hton ▸ ht).symm
+    have htargets : targetFailures F x i = {c} :=
+      Finset.eq_singleton_iff_unique_mem.mpr ⟨mem_targetFailures.mpr htoff,
+        fun c' hc' => congrArg Prod.snd
+          (repaired_target_location T label F q x i i c c' a hf (mem_targetFailures.mp hc'))⟩
+    have hgates : gateFailures T label F q x i = ∅ :=
+      Finset.eq_empty_iff_forall_notMem.mpr fun j' hj' =>
+        let ⟨hij', hon⟩ := mem_gateFailures.mp hj'
+        T.ne_of_adj hij'
+          (congrArg Prod.fst (repaired_gate_location T label F q x i i j' c a hf hij' hon)).symm
+    exact Or.inl ⟨by simp [htargets, hgates], rfl, htoff, hton⟩
+  · have hgoff : F (gateIndex q) (BitString.flipOn {a} (recursiveChild x j (label i j))) = false :=
+      recursiveChild_flip_same x j (label i j) a ▸
+        ((rowClause_eq_true_iff T label F q _ i).mp hf).2 j hij
+    have hgon : F (gateIndex q) (recursiveChild x j (label i j)) = true :=
+      Bool.eq_true_of_not_eq_false (hgoff ▸ hg).symm
+    have htargets : targetFailures F x i = ∅ :=
+      Finset.eq_empty_iff_forall_notMem.mpr fun c' hc' => T.ne_of_adj hij (congrArg Prod.fst
+        (repaired_target_location T label F q x i j (label i j) c' a hf
+          (mem_targetFailures.mp hc')))
+    have hgates : gateFailures T label F q x i = {j} :=
+      Finset.eq_singleton_iff_unique_mem.mpr
+        ⟨mem_gateFailures.mpr ⟨hij, hgon⟩, fun j' hj' =>
+          let ⟨hij', hon⟩ := mem_gateFailures.mp hj'
+          congrArg Prod.fst (repaired_gate_location T label F q x i j j' (label i j) a hf hij' hon)⟩
+    exact Or.inr ⟨by simp [htargets, hgates], hij, rfl, hgon, hgoff⟩
 
-end Internal
-
-end
-
-end Cslib.QueryComplexity.SensitivitySeparation
+end Cslib.QueryComplexity.SensitivitySeparation.Internal

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Stochastic
 public import CslibFrontier.MachineLearning.OnlineLearning.Hedge
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith
@@ -86,17 +87,14 @@ theorem swap_regret_le_sum_regret {p : ℕ → ι → ℝ} {q : ℕ → Matrix �
     (hR : ∀ j k, ∑ t ∈ range T, ∑ i, q t j i * (p t j * ℓ t i) ≤
       ∑ t ∈ range T, p t j * ℓ t k + R j) (δ : ι → ι) :
     ∑ t ∈ range T, ∑ i, p t i * ℓ t i ≤ ∑ t ∈ range T, ∑ i, p t i * ℓ t (δ i) + ∑ j, R j := by
-  have key : ∀ t, ∑ j, ∑ i, q t j i * (p t j * ℓ t i) = ∑ i, p t i * ℓ t i := fun t => by
-    conv_rhs => rw [← hp t]
-    simp only [vecMul_apply_eq_sum, sum_mul]
-    rw [sum_comm]
-    exact sum_congr rfl fun i _ => sum_congr rfl fun j _ => by ring
   calc ∑ t ∈ range T, ∑ i, p t i * ℓ t i
-      = ∑ t ∈ range T, ∑ j, ∑ i, q t j i * (p t j * ℓ t i) :=
-        sum_congr rfl fun t _ => (key t).symm
-    _ = ∑ j, ∑ t ∈ range T, ∑ i, q t j i * (p t j * ℓ t i) := sum_comm
+      = ∑ j, ∑ t ∈ range T, ∑ i, q t j i * (p t j * ℓ t i) := by
+        conv_lhs =>
+          enter [2, t, 2, i]
+          rw [← hp t]
+        sum_ring [vecMul_apply_eq_sum]
     _ ≤ ∑ j, (∑ t ∈ range T, p t j * ℓ t (δ j) + R j) := sum_le_sum fun j _ => hR j (δ j)
-    _ = ∑ t ∈ range T, ∑ i, p t i * ℓ t (δ i) + ∑ j, R j := by rw [sum_add_distrib, sum_comm]
+    _ = ∑ t ∈ range T, ∑ i, p t i * ℓ t (δ i) + ∑ j, R j := by sum_ring
 
 /-! ### Hedge copies -/
 
@@ -237,10 +235,10 @@ theorem blumMansour_swap_regret_le [Nonempty ι] (hη : 0 < η) (hη' : η ≤ 1
               sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (by
                 have h2 : ℓ t i ^ 2 ≤ 1 := by
                   rw [← sq_abs]
-                  nlinarith [abs_nonneg (ℓ t i), hℓ t (mem_range.mp ht) i]
+                  exact pow_le_one₀ (abs_nonneg _) (hℓ t (mem_range.mp ht) i)
                 rw [blumMansourLoss_apply, mul_pow]
-                nlinarith [mul_nonneg hp0 (sub_nonneg.2 hp1),
-                  mul_nonneg (sq_nonneg (blumMansourProb η ℓ t j)) (sub_nonneg.2 h2)])
+                exact (mul_le_of_le_one_right (sq_nonneg _) h2).trans
+                  (by rw [sq]; exact mul_le_of_le_one_right hp0 hp1))
                 (prob_nonneg hφ i)
           _ = blumMansourProb η ℓ t j := by rw [← sum_mul, sum_prob hφ, one_mul]
     simp only [← blumMansourMatrix_eq_prob, blumMansourLoss_apply] at h hsq

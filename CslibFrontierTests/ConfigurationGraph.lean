@@ -4,10 +4,15 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph
 
 /-! Compact graph checks: native acceptance with zero tapes on every input, empty-input
 boundaries, ternary blank gaps and erasure, absorbing rejecting output, and native routines. -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.ConfigurationGraph
 
@@ -20,6 +25,15 @@ private def acceptAction : Action 0 Bool Unit :=
 private def acceptMachine : MultiTapeNTM 0 Bool Unit where
   q₀ := ()
   Tr _ _ _ a := a = acceptAction
+
+private def acceptInstruction : Instruction 0 Unit :=
+  { state := (), input := none, workTapes := Fin.elim0, action := acceptAction }
+
+example : acceptInstruction = ⟨(), none, Fin.elim0, acceptAction⟩ := by decide
+
+example : acceptInstruction ≠ { acceptInstruction with input := some true } := by decide
+
+example : Fintype.card (Instruction 0 Unit) = 54 := by decide
 
 private theorem accepts_acceptMachine (w : List Bool) : acceptMachine.Accepts w := by
   have hstep : acceptMachine.Step (acceptMachine.initCfg w)
@@ -60,7 +74,7 @@ example (b : Option Bool) : outputStep 2 b = 2 := by rcases b with _ | _ | _ <;>
 
 /-- Encoded radix, length, source, target, and the one supplied input symbol. -/
 private abbrev encEdge : ℕ × ℕ × ℕ × ℕ × Option Bool ↪ List Bool :=
-  encPair encNat (encPair encNat (encPair encNat (encPair encNat (encOption encBool))))
+  encProd encNat (encProd encNat (encProd encNat (encProd encNat (encSilentOption encBool))))
 
 open ComputableInSpace in
 /-- The edge routine on its exact encoded arguments, in linear workspace. -/
@@ -68,11 +82,12 @@ example : ComputableInSpace
     (fun a : ℕ × ℕ × ℕ × ℕ × Option Bool =>
       edgeWithSymbol acceptMachine a.1 a.2.1 a.2.2.1 a.2.2.2.1 a.2.2.2.2)
     encEdge encBool (fun a => (encEdge a).length) := by
-  have hr₁ := snd encNat (encPair encNat (encPair encNat (encPair encNat (encOption encBool))))
+  have hr₁ := snd encNat
+    (encProd encNat (encProd encNat (encProd encNat (encSilentOption encBool))))
   have hr₂ := budget_comp_linear (snd _ _) hr₁
   have hr₃ := budget_comp_linear (snd _ _) hr₂
   exact edgeWithSymbol_budget acceptMachine (fst _ _) (budget_comp_linear (fst _ _) hr₁)
     (budget_comp_linear (fst _ _) hr₂) (budget_comp_linear (fst _ _) hr₃)
-    (budget_comp_linear (snd _ _) hr₃) (.refl _)
+    (budget_comp_linear (snd _ _) hr₃)
 
 end CslibFrontierTests.ConfigurationGraph

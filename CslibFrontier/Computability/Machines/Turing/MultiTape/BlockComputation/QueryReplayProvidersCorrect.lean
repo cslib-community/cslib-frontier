@@ -57,7 +57,7 @@ private theorem code_block (b : ℕ) (ports : PortMap k) (previous : RawResult k
 theorem canonical_combine (b : ℕ) (ports : PortMap k) (previous : RawResult k Q)
     (providers : ProviderValues k Q) (hprevious : Load.CanonicalWindows b previous)
     (hproviders : ∀ h d, Load.CanonicalWindows b (providers h d)) :
-    Load.CanonicalWindows b (combine (b, ports, previous, providers)) := by
+    Load.CanonicalWindows b (combine ⟨b, ports, previous, providers⟩) := by
   constructor
   · intro h
     simp only [List.length_append,
@@ -65,10 +65,8 @@ theorem canonical_combine (b : ℕ) (ports : PortMap k) (previous : RawResult k 
     omega
   · intro h n hn
     simp only [List.mem_append] at hn
-    rcases hn with (hn | hn) | hn
-    · exact code_block b ports previous providers hproviders h 0 n hn
-    · exact code_block b ports previous providers hproviders h 1 n hn
-    · exact code_block b ports previous providers hproviders h 2 n hn
+    rcases hn with (hn | hn) | hn <;>
+      exact code_block b ports previous providers hproviders h _ n hn
 
 private theorem getD_block (b : ℕ) (ports : PortMap k) (previous : RawResult k Q)
     (providers : ProviderValues k Q) (h : Fin k) (d : Fin 3) (r : ℕ) (hr : r < b) :
@@ -84,7 +82,7 @@ private theorem getD_block (b : ℕ) (ports : PortMap k) (previous : RawResult k
 theorem toView_combine (b : ℕ) [NeZero b] (ports : PortMap k) (previous : RawResult k Q)
     (providers : ProviderValues k Q) (hprevious : Load.CanonicalWindows b previous)
     (hproviders : ∀ h d, Load.CanonicalWindows b (providers h d)) :
-    RawResult.toView b (combine (b, ports, previous, providers)) =
+    RawResult.toView b (combine ⟨b, ports, previous, providers⟩) =
       ((RawResult.toView b previous).1, fun h d r =>
         match ports h d with
         | none => none
@@ -112,11 +110,8 @@ theorem toView_combine (b : ℕ) [NeZero b] (ports : PortMap k) (previous : RawR
         simp only [List.length_append, hl]
         congr 1
         omega
-    change cellOfCode ((block b ports previous providers h 0 ++
-      block b ports previous providers h 1 ++ block b ports previous providers h 2).getD
-        (d.val * b + r.val) 0) = _
-    rw [hread, getD_block b ports previous providers h d r.val hr]
-    cases ht : ports h d <;> simp [ht, RawResult.toView]
+    exact (congrArg cellOfCode hread).trans
+      (getD_block b ports previous providers h d r.val hr)
 
 /-- Successful checked parsing of every supplied label gives the assembled raw windows.
 The condition includes provider words whose selected port is absent. -/
@@ -126,8 +121,8 @@ theorem Labels.combine_of_parse {s : ℕ} (e : Q ≃ Fin s) (b : ℕ) (ports : P
     (hprevious : Encoding.NativeChecked.parse e (b, previousWord) = some previous)
     (hproviders : ∀ h d,
       Encoding.NativeChecked.parse e (b, providerWords h d) = some (providers h d)) :
-    Labels.combine e (b, ports, previousWord, providerWords) =
-      some (Providers.combine (b, ports, previous, providers)) := by
+    Labels.combine e ⟨b, ports, previousWord, providerWords⟩ =
+      some (Providers.combine ⟨b, ports, previous, providers⟩) := by
   simp [Labels.combine, hprevious, hproviders]
 
 /-- The semantic schedule chooses the last earlier interval containing each entering block,
@@ -144,7 +139,7 @@ theorem toView_combine_enteringWindow {q : ℕ} (machine : MultiTapePTM k Bool Q
     (b : ℕ) [NeZero b] (σ : Schedule k q) (i : Fin q) (previous : RawResult k Q)
     (providers : ProviderValues k Q) (hprevious : Load.CanonicalWindows b previous)
     (hproviders : ∀ h d, Load.CanonicalWindows b (providers h d)) :
-    RawResult.toView b (combine (b, portMap σ i, previous, providers)) =
+    RawResult.toView b (combine ⟨b, portMap σ i, previous, providers⟩) =
       ((RawResult.toView b previous).1,
         enteringWindow machine b σ i (fun h d => some (RawResult.toView b (providers h d)))) := by
   rw [toView_combine b (portMap σ i) previous providers hprevious hproviders]

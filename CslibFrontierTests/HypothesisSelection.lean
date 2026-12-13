@@ -89,7 +89,7 @@ private theorem log_le_four_of_le_35 {x : ℝ} (hx0 : 0 < x) (hx : x ≤ 35) :
     linarith [Real.add_one_lt_exp (by norm_num : (1 / 4 : ℝ) ≠ 0)]
   have h16 : (5 / 4 : ℝ) ^ 16 < Real.exp (1 / 4) ^ 16 :=
     pow_lt_pow_left₀ h1 (by norm_num) (by positivity)
-  rw [← Real.exp_nat_mul, show ((16 : ℕ) : ℝ) * (1 / 4 : ℝ) = 4 by norm_num] at h16
+  rw [← Real.exp_natCast_mul, show ((16 : ℕ) : ℝ) * (1 / 4 : ℝ) = 4 by norm_num] at h16
   have hexp4 : x < Real.exp 4 :=
     (hx.trans_lt (by norm_num : (35 : ℝ) < (5 / 4 : ℝ) ^ 16)).trans h16
   exact ((Real.log_lt_iff_lt_exp hx0).mpr hexp4).le
@@ -142,12 +142,12 @@ private theorem scheffeTest_oneFifth_fourFifths :
   constructor
   · have h := scheffeTest_false_le (p := coinOneFifth) (q₀ := coinOneFifth) (q₁ := coinFourFifths)
       (γ := 3 / 10) (by norm_num)
-      (by rw [dist_self, zero_add, dist_oneFifth_fourFifths]; norm_num) 50
+      (by rw [dist_self, zero_add, dist_oneFifth_fourFifths]; norm_num) (n := 50) (by decide)
     calc _ ≤ _ := h
       _ = Real.exp (-9) := by congr 1; norm_num
   · have h := scheffeTest_true_le (p := coinFourFifths) (q₀ := coinOneFifth) (q₁ := coinFourFifths)
       (γ := 3 / 10) (by norm_num)
-      (by rw [dist_self, zero_add, dist_oneFifth_fourFifths]; norm_num) 50
+      (by rw [dist_self, zero_add, dist_oneFifth_fourFifths]; norm_num) (n := 50) (by decide)
     calc _ ≤ _ := h
       _ = Real.exp (-9) := by congr 1; norm_num
 
@@ -210,7 +210,7 @@ private theorem mle_fails_on_single_outlier :
   · exfalso
     have heq0 : twoCoinsDetHalf 0 = coinDet := rfl
     have heq1 : twoCoinsDetHalf 1 = coinHalf := rfl
-    rw [hmle, heq0, heq1, h0, le_zero_iff] at hle
+    rw [hmle, heq0, heq1, h0, nonpos_iff_eq_zero] at hle
     exact h1 hle
   · refine Fin.ext ?_
     have hlt := (mleFin twoCoinsDetHalf sampleNineTrueOneFalse).isLt
@@ -468,7 +468,7 @@ private theorem scheffe_threeCoins_prob_bound :
       {x | 3 * (1 / 1000 : ℝ) + 2 * (1 / 20 : ℝ) <
         dist coinNearOneFifth (threeCoins (scheffeSelectFin threeCoins x))}).toReal ≤
       12 * Real.exp (-50) := by
-  have h := scheffeSelectFin_prob_gt_le coinNearOneFifth threeCoins 0 10000
+  have h := scheffeSelectFin_prob_gt_le coinNearOneFifth threeCoins 0 (n := 10000) (by decide)
     (γ := 1 / 20) (by norm_num)
   rw [dist_nearOneFifth_eq] at h
   calc _ ≤ _ := h
@@ -479,7 +479,7 @@ private theorem scheffe_threeCoins_sample_complexity :
       {x | 3 * (1 / 1000 : ℝ) + 2 * (1 / 20 : ℝ) ≤
         dist coinNearOneFifth (threeCoins (scheffeSelectFin threeCoins x))}).toReal ≤
       3 / 5 := by
-  have h := scheffeSelectFin_ge_le_of_log coinNearOneFifth threeCoins 0 (n := 800)
+  have h := scheffeSelectFin_ge_le_of_log coinNearOneFifth threeCoins 0 (n := 800) (by decide)
     (γ := 1 / 20) (δ := 3 / 5) (by norm_num) (by norm_num) ?_
   · rwa [dist_nearOneFifth_eq] at h
   · have hlog : Real.log (2 * (3 : ℝ) ^ 2 / (3 / 5)) ≤ 4 :=
@@ -499,7 +499,7 @@ private theorem scheffe_cover_example :
     (fun p hp => by
       rw [Set.mem_singleton_iff.mp hp]
       exact ⟨0, Finset.mem_univ 0, dist_nearOneFifth_eq.le⟩)
-    (Set.mem_singleton coinNearOneFifth) 10000
+    (Set.mem_singleton coinNearOneFifth) (n := 10000) (by decide)
   rw [Finset.card_univ, Fintype.card_fin] at h
   calc _ ≤ _ := h
     _ = 12 * Real.exp (-50) := by norm_num

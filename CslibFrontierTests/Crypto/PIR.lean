@@ -17,7 +17,9 @@ import Mathlib.Tactic.NormNum
   reconstruction holds for every database, set and index (checked by `decide`), the scheme is
   correct and private with `8` bits, and the two servers together learn the index.
 * The rows transformation reads a nine-bit database with two servers and `12` bits, and the
-  subcube scheme reads an eight-bit database with eight servers and `56` bits.
+  subcube scheme reads an eight-bit database with eight servers and `56` bits. Restricting the
+  rows scheme on a `2 × 2` grid with `HasScheme.fin_of_le_card` reads a three-bit database with
+  `8` bits.
 * One server needs exactly `n` bits: a three-bit database has a one-server scheme with three
   bits and none with two.
 * Both hypotheses of the lower bound are needed. The scheme that sends the index to the server is
@@ -64,6 +66,13 @@ example : communication Bool (Fin 3 → Bool) (Fin 3 → Bool) = 12 := by
 example : HasScheme (Fin 9) 2 12 :=
   hasScheme_two_of_le_mul_self (n := 9) (m := 3) le_rfl
 
+/-- A scheme on the `2 × 2` grid restricts to three bits, padding the unused cell. -/
+example : HasScheme (Fin 3) 2 8 := by
+  have h := ((isCorrect_twoServer (ι := Fin 2)).rows (Fin 2)).hasScheme
+    ((isPrivate_twoServer (ι := Fin 2)).rows (Fin 2))
+  rw [Fintype.card_bool, communication_twoServer_rows, Fintype.card_fin] at h
+  exact h.fin_of_le_card (by simp)
+
 example : HasScheme (Fin 10) 2 16 := by
   have h : Nat.sqrt 10 = 3 := Nat.sqrt_add_eq (a := 1) 3 (by norm_num)
   have h2 := hasScheme_two_sqrt 10
@@ -92,7 +101,7 @@ noncomputable def direct (ι : Type) : Scheme ι Unit Unit ι Bool where
   reconstruct _ _ a := a ()
 
 theorem isCorrect_direct (ι : Type) : (direct ι).IsCorrect := by
-  rw [Scheme.isCorrect_iff]
+  rw [IndexedScheme.isCorrect_iff]
   intro x i r q hrq
   simp only [direct, ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hrq
   obtain ⟨-, rfl⟩ := hrq
@@ -110,7 +119,7 @@ example : ¬ (direct (Fin 4)).IsPrivate := fun hprivate => by
 /-- The same, directly: the server sees the index. -/
 example : ¬ (direct (Fin 2)).IsPrivate := fun hprivate => by
   have h := hprivate.eval_serverQuery_eq () 0 1
-  simp only [Scheme.eval_serverQuery, direct, ProbComp.eval_pure, PMF.pure_map] at h
+  simp only [IndexedScheme.eval_serverQuery, direct, ProbComp.eval_pure, PMF.pure_map] at h
   have hs := congrArg PMF.support h
   rw [PMF.support_pure, PMF.support_pure, Set.singleton_eq_singleton_iff] at hs
   exact absurd hs (by decide)
@@ -123,7 +132,7 @@ noncomputable def constFalse (ι : Type) : Scheme ι Unit Unit Unit Unit where
 
 theorem isPrivate_constFalse (ι : Type) : (constFalse ι).IsPrivate :=
   (constFalse ι).isPrivate_iff.mpr fun _ _ _ => by
-    simp only [Scheme.eval_serverQuery, constFalse, ProbComp.eval_pure, PMF.pure_map]
+    simp only [IndexedScheme.eval_serverQuery, constFalse, ProbComp.eval_pure, PMF.pure_map]
 
 example : communication Unit Unit Unit = 0 := by
   rw [communication_eq, Fintype.card_unit, Nat.clog_one_right]

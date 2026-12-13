@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Basic
-public import CslibFrontier.Computability.PolyTime.CSP.AffineTemplate
+public import CslibFrontier.Logics.Propositional.CSP.AffineTemplate
 public import CslibFrontier.Computability.Complexity.Problems.XORSAT
 
 /-!
@@ -16,7 +16,7 @@ public import CslibFrontier.Computability.Complexity.Problems.XORSAT
 
 For each relation, affine normal form on `Fin (arity R)` supplies a fixed system. Relabeling its
 local coordinates by natural numbers and substituting constraint scopes gives a polynomial-time
-reduction to ordinary XORSAT. Malformed arities produce the inconsistent system `[([], true)]`.
+reduction to ordinary XORSAT. Malformed arities produce the inconsistent system `[⟨[], true⟩]`.
 All fixed arities, empty/nullary relations and repeated scope variables are supported.
 
 This proves the parity case of [Chen2006CSP], Theorem 3.20 (arXiv v1, p. 12), using Theorem 4.3
@@ -34,6 +34,39 @@ in the size of a supplied language or truth table is asserted.
 -/
 
 public section
+
+namespace Cslib.Complexity.CSP
+
+open Cslib.Logic.PL Turing.MultiTapeTM ComputableInPolyTime
+
+variable {Rel : Type}
+
+private theorem computable_equation (encRel : Rel ↪ List Bool) :
+    ComputableInPolyTime
+      (fun p : Constraint Rel ℕ × AffineEquation ℕ =>
+        p.2.relabel (fun i => p.1.scope.getD i 0))
+      (encProd (encConstraint encRel encNat) (encAffineEquation encUnary))
+      (encAffineEquation encNat) := by
+  fun_prop [AffineEquation.relabel]
+
+private theorem computable_constraint [Finite Rel] (encRel : Rel ↪ List Bool)
+    (template : Rel → AffineSystem ℕ) :
+    ComputableInPolyTime (Constraint.instantiateAffine 0 template)
+      (encConstraint encRel encNat) (encList (encAffineEquation encNat)) := by
+  have ht : ComputableInPolyTime template encRel
+      (encList (encAffineEquation encUnary)) := of_finite _
+  unfold Constraint.instantiateAffine AffineSystem.relabel
+  exact mapWithInput (ht.comp (encConstraint_rel_polyTime id')) (computable_equation encRel)
+
+/-- Fixed affine systems can be instantiated in native polynomial time, with unary local
+positions and binary original variable labels. The bound may depend on the fixed language. -/
+theorem computableInPolyTime_instantiateAffine [Finite Rel] (encRel : Rel ↪ List Bool)
+    (template : Rel → AffineSystem ℕ) :
+    ComputableInPolyTime (Cslib.Logic.PL.CSP.instantiateAffine 0 template)
+      (encCSP encRel encNat) (encList (encAffineEquation encNat)) := by
+  exact flatMapWithInput id' ((computable_constraint encRel template).comp (snd _ _))
+
+end Cslib.Complexity.CSP
 
 namespace Cslib.Complexity.CSPSAT
 
@@ -55,17 +88,17 @@ theorem exists_affine_templates (arity : Rel → ℕ) (sem : Rel → List Bool �
 /-- Compile well-formed scopes to affine equations; reject every malformed instance. -/
 @[expose] def toXORSAT (arity : Rel → ℕ) (template : Rel → AffineSystem ℕ)
     (F : CSP Rel ℕ) : XORSAT.System :=
-  if F.validArity arity then F.instantiateAffine 0 template else [([], true)]
+  if F.validArity arity then F.instantiateAffine 0 template else [⟨[], true⟩]
 
 /-- Correct fixed templates give a native polynomial-time reduction to ordinary XORSAT. -/
 theorem polyTimeReducible_XORSAT_of_templates [Finite Rel] (encRel : Rel ↪ List Bool)
     (arity : Rel → ℕ) (sem : Rel → List Bool → Bool) (template : Rel → AffineSystem ℕ)
     (ht : CSP.AffineTemplates arity sem template) :
-    PolyTimeReducible (encCSP encRel encNat) XORSAT.encoding (CSPSAT arity sem)
-      {F | XORSAT.Satisfiable F} := by
-  refine polyTimeReducible_of_guard encRel arity sem [([], true)]
+    PolyTimeReducible (encCSP encRel encNat) XORSAT.encoding (CSPSAT arity sem) XORSAT := by
+  refine polyTimeReducible_of_guard encRel arity sem [⟨[], true⟩]
     (CSP.computableInPolyTime_instantiateAffine encRel template) (fun F hF => ?_)
-    (by simp [XORSAT.Satisfiable, AffineSystem.Holds, AffineEquation.Holds, Bool.zero_eq_false])
+    (by simp [mem_XORSAT, XORSAT.Satisfiable, AffineSystem.Holds, AffineEquation.Holds,
+      Bool.zero_eq_false])
   exact (CSP.satisfiable_instantiateAffine ht 0 hF).symm
 
 /-- **Native P membership for every fixed finite parity-preserved Boolean language.** The
@@ -77,6 +110,6 @@ theorem mem_P_of_parity [Finite Rel] (encRel : Rel ↪ List Bool) (arity : Rel �
     CSPSAT arity sem ∈ P (encCSP encRel encNat) := by
   obtain ⟨template, ht⟩ := exists_affine_templates arity sem h
   exact (polyTimeReducible_XORSAT_of_templates encRel arity sem template ht).mem_P
-    XORSAT.satisfiable_mem_P
+    XORSAT.mem_P
 
 end Cslib.Complexity.CSPSAT

@@ -122,9 +122,9 @@ theorem eval_inputSymbolExpr {p : Expr} {symbol : Option Bool}
 /-- The test that a vertex observes a fixed entry of the transition table. -/
 noncomputable def matchesExpr (n : Expr) (r : Register k → Expr) (sym : Expr)
     (t : Instruction k State) : Expr :=
-  andB (andB (eqB (r .control) (const (stateCode (some t.1))))
-    (eqB (inputSymbolExpr n (r .inputPos) sym) (const (symbolCode t.2.1))))
-    (allB (List.ofFn fun i : Fin k => eqB (r (.head i)) (const (symbolCode (t.2.2.1 i)))))
+  andB (andB (eqB (r .control) (const (stateCode (some t.state))))
+    (eqB (inputSymbolExpr n (r .inputPos) sym) (const (symbolCode t.input))))
+    (allB (List.ofFn fun i : Fin k => eqB (r (.head i)) (const (symbolCode (t.workTapes i)))))
 
 theorem eval_matchesExpr {r : Register k → Expr} {g : Register k → ℕ} {symbol : Option Bool}
     (hr : ∀ i, (r i).eval regs = g i) (hs : sym.eval regs = symbolCode symbol)
@@ -144,8 +144,8 @@ def tapeStepExpr (a : Option (Option Bool) × SignType) (h l r : Expr) : Expr ×
   | .pos => (mod r (const 3), add hw (mul (const 3) l), div r (const 3))
 
 theorem eval_tapeStepExpr (a : Option (Option Bool) × SignType) (h l r : Expr) :
-    ((tapeStepExpr a h l r).1.eval regs, (tapeStepExpr a h l r).2.1.eval regs,
-      (tapeStepExpr a h l r).2.2.eval regs) =
+    Prod.map (Expr.eval regs) (Prod.map (Expr.eval regs) (Expr.eval regs))
+      (tapeStepExpr a h l r) =
       tapeStep a (h.eval regs, l.eval regs, r.eval regs) := by
   rcases a with ⟨w, d⟩
   cases w <;> cases d <;> simp [tapeStepExpr, tapeStep]
@@ -165,8 +165,12 @@ noncomputable def nextExpr (n : Expr) (r : Register k → Expr) (a : Action k Bo
     | none => r .output
     | some b => iteB (eqB (r .output) (const 0)) (const (if b then 1 else 2)) (const 2)
   | .head i => (tapeStepExpr (a.workTapes i) (r (.head i)) (r (.left i)) (r (.right i))).1
-  | .left i => (tapeStepExpr (a.workTapes i) (r (.head i)) (r (.left i)) (r (.right i))).2.1
-  | .right i => (tapeStepExpr (a.workTapes i) (r (.head i)) (r (.left i)) (r (.right i))).2.2
+  | .left i =>
+    let (_, l, _) := tapeStepExpr (a.workTapes i) (r (.head i)) (r (.left i)) (r (.right i))
+    l
+  | .right i =>
+    let (_, _, rt) := tapeStepExpr (a.workTapes i) (r (.head i)) (r (.left i)) (r (.right i))
+    rt
 
 theorem eval_nextExpr {r : Register k → Expr} {g : Register k → ℕ}
     (hr : ∀ i, (r i).eval regs = g i) (a : Action k Bool State) (i : Register k) :
@@ -181,19 +185,11 @@ theorem eval_nextExpr {r : Register k → Expr} {g : Register k → ℕ}
   | output =>
     cases h : a.output with
     | none => simp [nextExpr, nextRegisters, outputStep, h, hr]
-    | some b =>
+    | some _ =>
       simp only [nextExpr, nextRegisters, outputStep, h]
       rw [eval_iteB eval_eqB]
       simp [hr]
-  | head j =>
-    simp only [nextExpr, nextRegisters, ← hr]
-    rw [← ht j]
-  | left j =>
-    simp only [nextExpr, nextRegisters, ← hr]
-    rw [← ht j]
-  | right j =>
-    simp only [nextExpr, nextRegisters, ← hr]
-    rw [← ht j]
+  | head j | left j | right j => simp [nextExpr, nextRegisters, ← hr, ← ht j]
 
 /-- The test that all registers fit below the radix. -/
 noncomputable def fitsExpr (B : Expr) (r : Register k → Expr) : Expr :=
@@ -212,8 +208,8 @@ noncomputable def edgeExpr (ntm : MultiTapeNTM k Bool State) (B n u v sym : Expr
         (const (stateCode (none : Option State)))) (eqB v u))
       (anyB ((instructions ntm).map fun t =>
         andB (andB (matchesExpr n (readRegistersExpr B u) sym t)
-          (fitsExpr B (nextExpr n (readRegistersExpr B u) t.2.2.2)))
-          (eqB v (packExpr B (nextExpr n (readRegistersExpr B u) t.2.2.2))))))
+          (fitsExpr B (nextExpr n (readRegistersExpr B u) t.action)))
+          (eqB v (packExpr B (nextExpr n (readRegistersExpr B u) t.action))))))
 
 /-- **The edge expression computes the local edge test.** -/
 theorem eval_edgeExpr (ntm : MultiTapeNTM k Bool State) {symbol : Option Bool}
@@ -221,20 +217,19 @@ theorem eval_edgeExpr (ntm : MultiTapeNTM k Bool State) {symbol : Option Bool}
     (edgeExpr ntm B n u v sym).eval regs =
       (edgeWithSymbol ntm (B.eval regs) (n.eval regs) (u.eval regs) (v.eval regs)
         symbol).toNat := by
-  have hr : ∀ i, (readRegistersExpr (k := k) B u i).eval regs =
-      readRegisters (k := k) (B.eval regs) (u.eval regs) i := fun i =>
-    eval_readRegistersExpr i
+  have hr (i : Register k) := eval_readRegistersExpr (regs := regs) (B := B) (u := u) i
   rw [edgeExpr, eval_andB (eval_andB eval_validExpr eval_validExpr)
     (eval_orB (eval_andB eval_eqB eval_eqB) (eval_anyB_map _ _
       (fun t => matchesEntry (n.eval regs) (readRegisters (B.eval regs) (u.eval regs)) symbol t
         && fitsB (B.eval regs)
-          (nextRegisters (n.eval regs) (readRegisters (B.eval regs) (u.eval regs)) t.2.2.2)
+          (nextRegisters (n.eval regs) (readRegisters (B.eval regs) (u.eval regs)) t.action)
         && decide (v.eval regs = Cslib.Radix.pack (B.eval regs)
-          (nextRegisters (n.eval regs) (readRegisters (B.eval regs) (u.eval regs)) t.2.2.2)))
-      fun t _ => ?_))]
-  · simp [edgeWithSymbol, hr]
-  · rw [eval_andB (eval_andB (eval_matchesExpr hr hs t) (eval_fitsExpr (eval_nextExpr hr _)))
-      eval_eqB, eval_packExpr (eval_nextExpr hr _)]
+          (nextRegisters (n.eval regs) (readRegisters (B.eval regs) (u.eval regs)) t.action)))
+      fun t _ => by
+        rw [eval_andB (eval_andB (eval_matchesExpr hr hs t)
+          (eval_fitsExpr (eval_nextExpr hr _))) eval_eqB,
+          eval_packExpr (eval_nextExpr hr _)]))]
+  simp [edgeWithSymbol, hr]
 
 variable (k State) in
 /-- The test for accepting halted vertices. -/

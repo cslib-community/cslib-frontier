@@ -11,10 +11,12 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Inciden
 public import CslibFrontier.Computability.GenericRAM.Native.BooleanFold
 public import CslibFrontier.Computability.GenericRAM.Native.Combinators
 import CslibFrontier.Computability.GenericRAM.Native.ExpTimePolySpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeOptionPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The native certificate of the entries of the incidence network
@@ -102,45 +104,38 @@ private theorem branch_comp_ofPolyTime_bounds_of_two_pow {α β γ : Type}
 
 /-- The number of selected incidences of a context, in unary. -/
 theorem rowDim_polyTime :
-    ComputableInPolyTime (fun ((_, _, _, sel) : RowCtx) => sel.length) encRowCtx encUnary :=
-  ((ComputableInPolyTime.length_list (encPair encNat encNat)).comp
-    ((ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.snd _ _).comp
-      (ComputableInPolyTime.snd _ _)))).of_enc_eq fun (_, _, _, _) => rfl
+    ComputableInPolyTime (fun (⟨_, _, _, sel⟩ : RowCtx) => sel.length) encRowCtx encUnary := by
+  change ComputableInPolyTime (fun p : RowCtx => p.sel.length) encRowCtx encUnary
+  fun_prop
 
 /-- The initial state of the sum of a row: the context and zero. -/
 theorem rowInit_polyTime :
     ComputableInPolyTime
-      (fun ((P, ℓ, tests, sel) : RowCtx) => ((P, ℓ, tests, sel), zero (truncFl ℓ))) encRowCtx
-      encRowState := by
-  have hℓ := (ComputableInPolyTime.fst encUnary (encPair (encList (encList (encList encNat)))
-    (encList (encPair encNat encNat)))).comp (ComputableInPolyTime.snd encUnary
-      (encPair encUnary (encPair (encList (encList (encList encNat)))
-        (encList (encPair encNat encNat)))))
-  have hfl := truncFl_polyTime.comp hℓ
-  have hz := computableInPolyTime_tabulate (g := fun (_ : RowCtx) (_ : ℕ) => 0)
-    ((ComputableInPolyTime.length_list encNat).comp hfl) (ComputableInPolyTime.const 0)
-  exact (ComputableInPolyTime.id'.prod (hz.of_enc_eq fun _ => rfl)).of_enc_eq
-    fun (_, _, _, _) => rfl
+      (fun (⟨P, ℓ, tests, sel⟩ : RowCtx) => (⟨P, ℓ, tests, sel⟩, zero (truncFl ℓ))) encRowCtx
+      encRowState :=
+  (by polytime [zero] : ComputableInPolyTime
+    (fun ctx : RowCtx => (ctx, zero (truncFl ctx.ℓ))) encRowCtx encRowState).of_enc_eq
+    fun ⟨_, _, _, _⟩ => rfl
 
 /-- The streaming fold of the sum of a row. -/
 noncomputable def rowLoopCertificate :=
   BooleanFold.certificate (encIn := encRowCtx) (encB := encRowState)
-    (dimension := fun ((_, _, _, sel) : RowCtx) => sel.length)
-    (initial := fun ((P, ℓ, tests, sel) : RowCtx) => ((P, ℓ, tests, sel), zero (truncFl ℓ)))
+    (dimension := fun (⟨_, _, _, sel⟩ : RowCtx) => sel.length)
+    (initial := fun (⟨P, ℓ, tests, sel⟩ : RowCtx) => (⟨P, ℓ, tests, sel⟩, zero (truncFl ℓ)))
     (body := rowBody)
     (NativeCertificate.ofPolyTime rowDim_polyTime) (NativeCertificate.ofPolyTime rowInit_polyTime)
     (NativeCertificate.ofPolyTime rowBody_polyTime)
 
 /-- The streaming fold computes the sum of a row. -/
 private theorem run_rowBody (P ℓ : ℕ) (tests : List (List (List ℕ))) (sel : List (ℕ × ℕ)) :
-    (BooleanFold.run rowBody sel.length ((P, ℓ, tests, sel), zero (truncFl ℓ))).2.2.2 =
-      rowSum (P, ℓ, tests, sel) := by
-  rw [BooleanFold.run_accumulator]
-  rfl
+    (BooleanFold.run rowBody sel.length (⟨P, ℓ, tests, sel⟩, zero (truncFl ℓ))).2.2.2 =
+      rowSum ⟨P, ℓ, tests, sel⟩ :=
+  congrArg Prod.snd (BooleanFold.run_accumulator ..)
 
 /-- **The native certificate of the sum of a row.** -/
 noncomputable def rowSumCertificate : NativeCertificate rowSum encRowCtx (encList encNat) :=
-  rowLoopCertificate.snd.snd.snd.congr fun (P, ℓ, tests, sel) => run_rowBody P ℓ tests sel
+  (NativeCertificate.snd (NativeCertificate.snd (NativeCertificate.snd rowLoopCertificate))).congr
+    fun ⟨P, ℓ, tests, sel⟩ => run_rowBody P ℓ tests sel
 
 /-- A term keeps the context. -/
 theorem fst_rowBody (n : ℕ) (w : List Bool) (ctx : RowCtx) (acc : List ℕ) :
@@ -151,8 +146,8 @@ theorem fst_rowBody (n : ℕ) (w : List Bool) (ctx : RowCtx) (acc : List ℕ) :
 /-- A term leaves a reduced accumulator: `ℓ` coefficients below `2 ^ P`. -/
 theorem reduced_rowBody (n : ℕ) (w : List Bool) (P ℓ : ℕ) (tests : List (List (List ℕ)))
     (sel : List (ℕ × ℕ)) (acc : List ℕ) :
-    (rowBody ((n, w), (P, ℓ, tests, sel), acc)).2.length = ℓ ∧
-      ∀ x ∈ (rowBody ((n, w), (P, ℓ, tests, sel), acc)).2, x < 2 ^ P := by
+    (rowBody ((n, w), ⟨P, ℓ, tests, sel⟩, acc)).2.length = ℓ ∧
+      ∀ x ∈ (rowBody ((n, w), ⟨P, ℓ, tests, sel⟩, acc)).2, x < 2 ^ P := by
   simp only [rowBody]
   split_ifs
   · exact ⟨by simp, fun x hx => lt_of_mem_add hx⟩
@@ -162,18 +157,18 @@ theorem reduced_rowBody (n : ℕ) (w : List Bool) (P ℓ : ℕ) (tests : List (L
 theorem foldl_rowBody {α : Type*} (P ℓ : ℕ) (tests : List (List (List ℕ)))
     (sel : List (ℕ × ℕ)) (n : ℕ) (word : α → List Bool) (l : List α) (acc : List ℕ)
     (hlen : acc.length = ℓ) (hlt : ∀ x ∈ acc, x < 2 ^ P) :
-    (l.foldl (fun st i => rowBody ((n, word i), st)) ((P, ℓ, tests, sel), acc)).1 =
-        (P, ℓ, tests, sel) ∧
-      (l.foldl (fun st i => rowBody ((n, word i), st)) ((P, ℓ, tests, sel), acc)).2.length = ℓ ∧
-      ∀ x ∈ (l.foldl (fun st i => rowBody ((n, word i), st)) ((P, ℓ, tests, sel), acc)).2,
+    (l.foldl (fun st i => rowBody ((n, word i), st)) (⟨P, ℓ, tests, sel⟩, acc)).1 =
+        ⟨P, ℓ, tests, sel⟩ ∧
+      (l.foldl (fun st i => rowBody ((n, word i), st)) (⟨P, ℓ, tests, sel⟩, acc)).2.length = ℓ ∧
+      ∀ x ∈ (l.foldl (fun st i => rowBody ((n, word i), st)) (⟨P, ℓ, tests, sel⟩, acc)).2,
         x < 2 ^ P := by
   induction l generalizing acc with
   | nil => exact ⟨rfl, hlen, hlt⟩
   | cons i l ih =>
     rw [List.foldl_cons]
     have h := reduced_rowBody n (word i) P ℓ tests sel acc
-    have hst : rowBody ((n, word i), ((P, ℓ, tests, sel), acc)) =
-        ((P, ℓ, tests, sel), (rowBody ((n, word i), ((P, ℓ, tests, sel), acc))).2) :=
+    have hst : rowBody ((n, word i), (⟨P, ℓ, tests, sel⟩, acc)) =
+        (⟨P, ℓ, tests, sel⟩, (rowBody ((n, word i), (⟨P, ℓ, tests, sel⟩, acc))).2) :=
       Prod.ext (fst_rowBody _ _ _ _) rfl
     rw [hst]
     exact ih _ h.1 h.2
@@ -181,18 +176,18 @@ theorem foldl_rowBody {α : Type*} (P ℓ : ℕ) (tests : List (List (List ℕ))
 /-- The bound on the states of the sum of a row. -/
 theorem length_encRowState_le (P ℓ : ℕ) (tests : List (List (List ℕ))) (sel : List (ℕ × ℕ))
     (acc : List ℕ) (hlen : acc.length = ℓ) (hlt : ∀ x ∈ acc, x < 2 ^ P) :
-    (encRowState ((P, ℓ, tests, sel), acc)).length ≤
-      2 * (encRowCtx (P, ℓ, tests, sel)).length + 1 +
-        (encRowCtx (P, ℓ, tests, sel)).length *
-          (2 * (encRowCtx (P, ℓ, tests, sel)).length + 1) := by
+    (encRowState (⟨P, ℓ, tests, sel⟩, acc)).length ≤
+      2 * (encRowCtx ⟨P, ℓ, tests, sel⟩).length + 1 +
+        (encRowCtx ⟨P, ℓ, tests, sel⟩).length *
+          (2 * (encRowCtx ⟨P, ℓ, tests, sel⟩).length + 1) := by
   have h1 := GaloisRingArith.length_encList_le hlen hlt
-  have hP : P ≤ (encRowCtx (P, ℓ, tests, sel)).length := by
-    enc_len
-  have hℓ : ℓ ≤ (encRowCtx (P, ℓ, tests, sel)).length := by
-    enc_len
-  have h0 : (encRowState ((P, ℓ, tests, sel), acc)).length =
-      2 * (encRowCtx (P, ℓ, tests, sel)).length + 1 + (encList encNat acc).length :=
-    length_encPair _
+  have hP : P ≤ (encRowCtx ⟨P, ℓ, tests, sel⟩).length := by
+    enc_len [encRowCtx_apply, encRowCtxFields]
+  have hℓ : ℓ ≤ (encRowCtx ⟨P, ℓ, tests, sel⟩).length := by
+    enc_len [encRowCtx_apply, encRowCtxFields]
+  have h0 : (encRowState (⟨P, ℓ, tests, sel⟩, acc)).length =
+      2 * (encRowCtx ⟨P, ℓ, tests, sel⟩).length + 1 + (encList encNat acc).length :=
+    length_encProd _ _ _
   have := Nat.mul_le_mul hℓ (Nat.add_le_add_right (Nat.mul_le_mul_left 2 hP) 1)
   omega
 
@@ -201,11 +196,11 @@ theorem rowSumCertificate_bounds :
     PolyBounded (fun ctx => (encRowCtx ctx).length) rowSumCertificate.space ∧
       ∃ T : RowCtx → ℕ, PolyBounded (fun ctx => (encRowCtx ctx).length) T ∧
         ∀ (P ℓ : ℕ) (tests : List (List (List ℕ))) (sel : List (ℕ × ℕ)),
-          rowSumCertificate.time (P, ℓ, tests, sel) ≤
-            (2 ^ sel.length + 1) * T (P, ℓ, tests, sel) := by
+          rowSumCertificate.time ⟨P, ℓ, tests, sel⟩ ≤
+            (2 ^ sel.length + 1) * T ⟨P, ℓ, tests, sel⟩ := by
   have h := BooleanFold.certificate_bounds (encIn := encRowCtx) (encB := encRowState)
-    (dimension := fun ((_, _, _, sel) : RowCtx) => sel.length)
-    (initial := fun ((P, ℓ, tests, sel) : RowCtx) => ((P, ℓ, tests, sel), zero (truncFl ℓ)))
+    (dimension := fun (⟨_, _, _, sel⟩ : RowCtx) => sel.length)
+    (initial := fun (⟨P, ℓ, tests, sel⟩ : RowCtx) => (⟨P, ℓ, tests, sel⟩, zero (truncFl ℓ)))
     (body := rowBody)
     (cn := NativeCertificate.ofPolyTime rowDim_polyTime)
     (ci := NativeCertificate.ofPolyTime rowInit_polyTime)
@@ -213,57 +208,47 @@ theorem rowSumCertificate_bounds :
     (NativeCertificate.ofPolyTime_isPolynomial _) (NativeCertificate.ofPolyTime_isPolynomial _)
     (NativeCertificate.ofPolyTime_isPolynomial _)
     (B := fun ctx => 2 * (encRowCtx ctx).length + 1 +
-      (encRowCtx ctx).length * (2 * (encRowCtx ctx).length + 1))
-    ((((PolyBounded.const 2).mul .self).add (.const 1)).add
-      (PolyBounded.self.mul (((PolyBounded.const 2).mul .self).add (.const 1))))
-    (fun (P, ℓ, tests, sel) j _ => by
+      (encRowCtx ctx).length * (2 * (encRowCtx ctx).length + 1)) (by growth_poly)
+    (fun ⟨P, ℓ, tests, sel⟩ j _ => by
       rw [BooleanFold.prefix_accumulator]
-      have hz : (zero (truncFl ℓ)).length = ℓ := by simp
-      have hz' : ∀ x ∈ zero (truncFl ℓ), x < 2 ^ P := fun x hx => by
-        simp only [zero, List.mem_map] at hx
-        obtain ⟨_, -, rfl⟩ := hx
+      have hz' : ∀ x ∈ zero (truncFl ℓ), x < 2 ^ P := fun _ hx => by
+        obtain ⟨_, -, rfl⟩ := List.mem_map.mp hx
         exact Nat.two_pow_pos _
       obtain ⟨h1, h2, h3⟩ := foldl_rowBody P ℓ tests sel sel.length (lowBits sel.length)
-        (List.range j) _ hz hz'
-      have heq : List.foldl (fun acc i => rowBody ((sel.length, lowBits sel.length i), acc))
-          ((P, ℓ, tests, sel), zero (truncFl ℓ)) (List.range j) =
-          ((P, ℓ, tests, sel), (List.foldl (fun acc i => rowBody ((sel.length,
-            lowBits sel.length i), acc)) ((P, ℓ, tests, sel), zero (truncFl ℓ))
-              (List.range j)).2) :=
-        Prod.ext h1 rfl
-      rw [heq]
+        (List.range j) _ (by simp) hz'
+      rw [← Prod.eta (List.foldl _ _ _), h1]
       exact length_encRowState_le P ℓ tests sel _ h2 h3)
-  exact ⟨h.1, h.2.imp fun _ hT => ⟨hT.1, fun P ℓ tests sel => hT.2 (P, ℓ, tests, sel)⟩⟩
+  exact ⟨h.1, h.2.imp fun _ hT => ⟨hT.1, fun P ℓ tests sel => hT.2 ⟨P, ℓ, tests, sel⟩⟩⟩
 
 /-! ### Rows -/
 
 /-- **The native certificate of the entries of rows.** -/
 noncomputable def rowCertificate :
     NativeCertificate (fun q : RowDesc × List Bool => rowEntry q.1 q.2)
-      (encPair encRowDesc encBits) (encList encNat) :=
+      (encProd encRowDesc encBits) (encList encNat) :=
   (NativeCertificate.branch (NativeCertificate.ofPolyTime rowValid_polyTime)
     (rowSumCertificate.comp (NativeCertificate.ofPolyTime rowContext_polyTime))
-    (NativeCertificate.const [])).congr fun ((_, _, _, _), _) => rfl
+    (NativeCertificate.const [])).congr fun ⟨⟨_, _, _, _⟩, _⟩ => rfl
 
 /-- The incidences of the blocks of a row descriptor. -/
 @[expose] def rowInc : RowDesc → ℕ
-  | (_, _, _, blocks) => (blocks.map fun b => b.1.length).sum
+  | ⟨_, _, _, blocks⟩ => (blocks.map fun b => b.1.length).sum
 
 /-- **The entries of rows in time `2 ^ N` times a polynomial and polynomial space**, for `N` the
 incidences of the blocks. -/
 theorem rowCertificate_bounds :
-    PolyBounded (fun q => (encPair encRowDesc encBits q).length) rowCertificate.space ∧
+    PolyBounded (fun q => (encProd encRowDesc encBits q).length) rowCertificate.space ∧
       ∃ T : RowDesc × List Bool → ℕ,
-        PolyBounded (fun q => (encPair encRowDesc encBits q).length) T ∧
+        PolyBounded (fun q => (encProd encRowDesc encBits q).length) T ∧
         ∀ q, rowCertificate.time q ≤ 2 ^ rowInc q.1 * T q := by
   obtain ⟨hS, Tl, hTl, hle⟩ := rowSumCertificate_bounds
   refine branch_comp_ofPolyTime_bounds_of_two_pow rowValid_polyTime rowContext_polyTime
     (NativeCertificate.const_isPolynomial []) hS ((PolyBounded.const 2).mul hTl)
     fun ⟨⟨P, ℓ, tests, blocks⟩, bs⟩ _ => ?_
   have h2 : 2 ^ (selected blocks (blockIndices blocks bs)).length ≤
-      2 ^ rowInc (P, ℓ, tests, blocks) :=
+      2 ^ rowInc ⟨P, ℓ, tests, blocks⟩ :=
     Nat.pow_le_pow_right (by norm_num) (length_selected_le _ _)
-  have h1 : 1 ≤ 2 ^ rowInc (P, ℓ, tests, blocks) := Nat.one_le_two_pow
+  have h1 : 1 ≤ 2 ^ rowInc ⟨P, ℓ, tests, blocks⟩ := Nat.one_le_two_pow
   have hl := hle P ℓ tests (selected blocks (blockIndices blocks bs))
   dsimp only [rowContext]
   nlinarith
@@ -278,39 +263,27 @@ theorem rowCertificate_bounds :
 
 /-- The entries of columns and tables are polynomial-time. -/
 theorem restEntry_polyTime :
-    ComputableInPolyTime restEntry (encPair encDesc encBits) (encList encNat) := by
-  have hright := (ComputableInO.getRight?_deg encRowDesc (encSum encColDesc (encList encNat))
-    ).computableInPolyTime.comp (ComputableInPolyTime.fst encDesc encBits)
-  have hr := ComputableInPolyTime.optionGetDWithInput hright (ComputableInPolyTime.const (.inr []))
-  have hleft :=
-    (ComputableInO.getLeft?_deg encColDesc (encList encNat)).computableInPolyTime.comp hr
-  have htab :=
-    (ComputableInO.getRight?_deg encColDesc (encList encNat)).computableInPolyTime.comp hr
-  have htab' := ComputableInPolyTime.optionGetDWithInput htab (ComputableInPolyTime.const [])
-  have hfallback := tableEntry_polyTime.comp (htab'.prod (ComputableInPolyTime.snd encDesc encBits))
-  have hbody := colEntry_polyTime.comp ((ComputableInPolyTime.snd _ _).prod
-    ((ComputableInPolyTime.snd encDesc encBits).comp (ComputableInPolyTime.fst _ _)))
-  exact (ComputableInPolyTime.optionElimWithInput hleft hfallback hbody).of_enc_eq fun _ => rfl
+    ComputableInPolyTime restEntry (encProd encDesc encBits) (encList encNat) := by
+  have htab := tableEntry_polyTime
+  have hcol := colEntry_polyTime
+  unfold restEntry
+  fun_prop
 
 /-- The row descriptor of a descriptor, the default for others, with the bits. -/
 theorem leftInput_polyTime :
     ComputableInPolyTime (fun q : Desc × List Bool => ((q.1.getLeft?).getD default, q.2))
-      (encPair encDesc encBits) (encPair encRowDesc encBits) := by
-  have hleft := (ComputableInO.getLeft?_deg encRowDesc (encSum encColDesc (encList encNat))
-    ).computableInPolyTime.comp (ComputableInPolyTime.fst encDesc encBits)
-  exact (ComputableInPolyTime.optionGetDWithInput hleft (ComputableInPolyTime.const default)).prod
-    (ComputableInPolyTime.snd encDesc encBits)
+      (encProd encDesc encBits) (encProd encRowDesc encBits) := by
+  fun_prop
 
 /-- Whether a descriptor is a row. -/
 theorem isRow_polyTime :
     ComputableInPolyTime (fun q : Desc × List Bool => (q.1.getLeft?).isSome)
-      (encPair encDesc encBits) encBool :=
-  ((ComputableInO.getLeft?_deg encRowDesc (encSum encColDesc (encList encNat))
-    ).computableInPolyTime.comp (ComputableInPolyTime.fst encDesc encBits)).optionIsSome
+      (encProd encDesc encBits) encBool := by
+  fun_prop
 
 /-- **The native certificate of the entry procedure of the incidence network.** -/
 noncomputable def incCertificate :
-    NativeCertificate (fun q : Desc × List Bool => incEntry q.1 q.2) (encPair encDesc encBits)
+    NativeCertificate (fun q : Desc × List Bool => incEntry q.1 q.2) (encProd encDesc encBits)
       (encList encNat) :=
   (NativeCertificate.branch (NativeCertificate.ofPolyTime isRow_polyTime)
     (rowCertificate.comp (NativeCertificate.ofPolyTime leftInput_polyTime))
@@ -325,9 +298,9 @@ noncomputable def incCertificate :
 /-- **The entry procedure in time `2 ^ N` times a polynomial and polynomial space**, for `N` the
 incidences of the descriptor. -/
 theorem incCertificate_bounds :
-    PolyBounded (fun q => (encPair encDesc encBits q).length) incCertificate.space ∧
+    PolyBounded (fun q => (encProd encDesc encBits q).length) incCertificate.space ∧
       ∃ T : Desc × List Bool → ℕ,
-        PolyBounded (fun q => (encPair encDesc encBits q).length) T ∧
+        PolyBounded (fun q => (encProd encDesc encBits q).length) T ∧
         ∀ q, incCertificate.time q ≤ 2 ^ descInc q.1 * T q := by
   obtain ⟨hS, T, hT, hle⟩ := rowCertificate_bounds
   refine branch_comp_ofPolyTime_bounds_of_two_pow isRow_polyTime leftInput_polyTime
@@ -340,15 +313,15 @@ theorem incCertificate_bounds :
 certificate takes time at most `c (m + 1) ^ c 2 ^ N`, for `N` the incidences of the descriptor,
 and space at most `c (m + 1) ^ c`. -/
 theorem exists_incCertificate_le : ∃ c : ℕ, ∀ q : Desc × List Bool,
-    incCertificate.time q ≤ c * ((encPair encDesc encBits q).length + 1) ^ c * 2 ^ descInc q.1 ∧
-      incCertificate.space q ≤ c * ((encPair encDesc encBits q).length + 1) ^ c := by
+    incCertificate.time q ≤ c * ((encProd encDesc encBits q).length + 1) ^ c * 2 ^ descInc q.1 ∧
+      incCertificate.space q ≤ c * ((encProd encDesc encBits q).length + 1) ^ c := by
   obtain ⟨hS, T, hT, hle⟩ := incCertificate_bounds
   obtain ⟨c₁, d₁, h₁⟩ := hT.exists_le
   obtain ⟨c₂, d₂, h₂⟩ := hS.exists_le
   refine ⟨c₁ + c₂ + d₁ + d₂ + 1, fun q => ?_⟩
   have hpow (c d : ℕ) (hc : c ≤ c₁ + c₂ + d₁ + d₂ + 1) (hd : d ≤ c₁ + c₂ + d₁ + d₂ + 1) :
-      c * ((encPair encDesc encBits q).length + 1) ^ d ≤ (c₁ + c₂ + d₁ + d₂ + 1) *
-        ((encPair encDesc encBits q).length + 1) ^ (c₁ + c₂ + d₁ + d₂ + 1) :=
+      c * ((encProd encDesc encBits q).length + 1) ^ d ≤ (c₁ + c₂ + d₁ + d₂ + 1) *
+        ((encProd encDesc encBits q).length + 1) ^ (c₁ + c₂ + d₁ + d₂ + 1) :=
     Nat.mul_le_mul hc (Nat.pow_le_pow_right (by omega) hd)
   refine ⟨(hle q).trans ?_, (h₂ q).trans (hpow c₂ d₂ (by omega) (by omega))⟩
   rw [Nat.mul_comm (2 ^ descInc q.1)]

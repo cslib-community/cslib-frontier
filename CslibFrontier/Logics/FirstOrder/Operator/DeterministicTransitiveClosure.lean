@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.FirstOrder.Operator.Quantifiers
 public import CslibFrontier.Logics.FirstOrder.Operator.TransitiveClosure
 import Cslib.Foundations.Data.Fin.Tuple
+import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.FirstOrder.Simp
 
 /-!
@@ -84,14 +85,14 @@ The same syntax read with `TC.interpretation` is ordinary transitive closure. -/
 @[expose] def interpretation {M : Type z} : Interpretation TC.shape M :=
   fun _ bodies args =>
     Relation.ReflTransGen
-      (deterministicReduct fun xs ys => bodies (0 : Fin 1) RelEnv.empty (TC.pair xs ys))
+      (deterministicReduct fun xs ys => bodies (0 : Fin 1) ScopedEnv.empty (TC.pair xs ys))
       (TC.left args) (TC.right args)
 
 /-- On bodies with at most one successor per source, deterministic closure is closure. -/
 theorem interpretation_iff_of_rightUnique {M : Type z} {k : ℕ}
     (bodies : (i : Fin (TC.shape k).slots) → BodyValue ((TC.shape k).binder i) M)
     (h : Relator.RightUnique fun xs ys : Fin k → M =>
-      bodies (0 : Fin 1) RelEnv.empty (TC.pair xs ys))
+      bodies (0 : Fin 1) ScopedEnv.empty (TC.pair xs ys))
     (args : Fin (TC.shape k).arity → M) :
     interpretation k bodies args ↔ TC.interpretation k bodies args := by
   simp only [interpretation, TC.interpretation, deterministicReduct_eq_self h]
@@ -154,7 +155,7 @@ private theorem realize_candidateEq {k : ℕ} (v : α → M) (xs ys zs : Fin k �
   have hy : ∀ i : Fin k, TC.pair xs ys (Fin.cast (Nat.two_mul k).symm (i.addNat k)) = ys i := by
     intro i
     have hi : Fin.cast (Nat.two_mul k).symm (i.addNat k) =
-        Fin.cast (Nat.two_mul k).symm (Fin.natAdd k i) := Fin.ext (by simp [Nat.add_comm])
+        Fin.cast (Nat.two_mul k).symm (Fin.natAdd k i) := by fin_index
     rw [hi]
     exact congrFun (TC.right_pair xs ys) i
   simp [candidateEq, Language.Formula.Realize, Term.equal, hy, funext_iff]

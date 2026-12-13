@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Complex.Exponential
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # A lower bound for `(1 - a⁻¹) ^ d`
@@ -42,27 +41,19 @@ theorem exp_neg_one_le_one_sub_inv_pow {a : ℝ} {d : ℕ} (ha : (d : ℝ) + 1 �
   rcases Nat.eq_zero_or_pos d with rfl | hd
   · rw [pow_zero, exp_le_one_iff]
     norm_num
-  have hd1 : (1 : ℝ) ≤ d := by exact_mod_cast hd
-  have ha0 : 0 < a - 1 := by linarith
-  -- `e^{-1 / (a - 1)} ≤ 1 - a⁻¹`, from `1 + 1 / (a - 1) ≤ e^{1 / (a - 1)}`
-  have h1 : exp (-(1 / (a - 1))) ≤ 1 - a⁻¹ := by
-    have h := add_one_le_exp (1 / (a - 1))
-    have hpos : 0 < 1 / (a - 1) + 1 := by positivity
-    rw [exp_neg]
-    calc (exp (1 / (a - 1)))⁻¹ ≤ (1 / (a - 1) + 1)⁻¹ := inv_anti₀ hpos h
-      _ = 1 - a⁻¹ := by
-          have : a - 1 ≠ 0 := ha0.ne'
-          have : a ≠ 0 := by linarith
-          field_simp
-          ring
-  calc exp (-1) ≤ exp (-(1 / (a - 1))) ^ d := by
-        rw [← exp_nat_mul, exp_le_exp]
-        have hd : (d : ℝ) / (a - 1) ≤ 1 := by
-          rw [div_le_one ha0]
-          linarith
-        have : (d : ℝ) * -(1 / (a - 1)) = -((d : ℝ) / (a - 1)) := by ring
-        rw [this]
-        linarith
-    _ ≤ (1 - a⁻¹) ^ d := pow_le_pow_left₀ (exp_pos _).le h1 d
+  have ha0 : 0 < a - 1 := by cast_linarith
+  have hpos : 0 < 1 - a⁻¹ := by
+    rw [sub_pos, inv_lt_one_iff₀]
+    right
+    linarith
+  have heq : (1 - a⁻¹) * (1 / (a - 1) + 1) = 1 := by
+    have : a - 1 ≠ 0 := ha0.ne'
+    have : a ≠ 0 := by linarith
+    field_simp
+    ring
+  have hd1 : (d : ℝ) * (1 / (a - 1)) ≤ 1 := by
+    rw [mul_one_div, div_le_one ha0]
+    linarith
+  real_log [add_one_le_exp (1 / (a - 1)), heq]
 
 end Real

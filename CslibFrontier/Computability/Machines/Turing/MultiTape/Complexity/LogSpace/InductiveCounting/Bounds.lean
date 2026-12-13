@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InductiveCounting.Machine
+import CslibFrontier.Foundations.Data.Nat.Doubling
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -45,14 +46,6 @@ open MultiTapeTM MultiTapeNTM.ConfigurationGraph
 
 variable {k : ℕ} {State : Type} [Fintype State] {ntm : MultiTapeNTM k Bool State}
   {input : List Bool}
-
-private theorem two_pow_size_le (n : ℕ) : 2 ^ n.size ≤ 2 * (n + 1) := by
-  by_cases h : n.size = 0
-  · simp only [h, pow_zero]
-    omega
-  · have hp : 2 ^ (n.size - 1) ≤ n := Nat.lt_size.mp (by omega)
-    rw [show n.size = n.size - 1 + 1 by omega, pow_succ]
-    omega
 
 /-- **Rounds stop at a closed one**: a state's round has only unclosed rounds before it. -/
 theorem round_le {J₀ j : ℕ} (hJ₀ : Closed ntm (roundRadix State input.length J₀) input)
@@ -129,21 +122,11 @@ private theorem halted_replay_unchecked {J₀ : ℕ}
     | _ r ih =>
     intro choices hinv hlen
     obtain ⟨-, ⟨j', hj', hjs⟩, hi, hb, -⟩ := hinv
-    have hjj : j = j' := by
-      by_contra hne
-      rcases Nat.lt_or_gt_of_ne hne with h | h
-      · have := Nat.mul_lt_mul_of_pos_right
-          (Nat.pow_lt_pow_right (by omega : 1 < 4) h)
-          (by have := card_lt_startRadix (State := State) input.length; omega :
-            0 < startRadix State input.length)
-        simp only [roundRadix] at hj'
-        omega
-      · have := Nat.mul_lt_mul_of_pos_right
-          (Nat.pow_lt_pow_right (by omega : 1 < 4) h)
-          (by have := card_lt_startRadix (State := State) input.length; omega :
-            0 < startRadix State input.length)
-        simp only [roundRadix] at hj'
-        omega
+    have hjj : j = j' :=
+      Nat.pow_right_injective (by decide : 2 ≤ 4)
+        (Nat.mul_right_cancel
+          (Nat.zero_lt_of_lt (card_lt_startRadix (State := State) input.length))
+          (hj' : 4 ^ j * startRadix State input.length = 4 ^ j' * startRadix State input.length))
     subst hjj
     have hjJ := round_le hJ₀ hjs
     rcases choices with _ | ⟨b, rest⟩
@@ -229,9 +212,9 @@ theorem length_runtime_le {J₀ : ℕ} (hJ₀ : Closed ntm (roundRadix State inp
     length_encNat_le_log2 hl
   rcases s with ⟨l, B, chk, _ | c⟩
   · obtain ⟨hl, rfl, rfl⟩ := h
-    change (encPair encNat (encPair encNat (encPair encBool (encOption encState)))
+    change (encProd encNat (encProd encNat (encProd encBool (encSilentOption encState)))
       (l, 0, false, none)).length ≤ _
-    simp only [length_encPair, encOption_none, List.length_nil, encBool_apply,
+    simp only [length_encProd, encSilentOption_none, List.length_nil, encBool_apply,
       List.length_singleton]
     have := hlen l hl
     simp only [storageBound]
@@ -252,8 +235,7 @@ theorem length_runtime_le {J₀ : ℕ} (hJ₀ : Closed ntm (roundRadix State inp
     have hNpos : 1 ≤ N := Nat.one_le_iff_ne_zero.mpr (pow_ne_zero _ (by omega))
     have hreg : Cslib.InductiveCounting.registerBound N (vertexWidth k
         (roundRadix State input.length j)) ≤ 2 ^ (E * Fintype.card (Register k) + 3) := by
-      have hsize := Nat.size_le.mpr (Nat.lt_two_pow_self (n := N))
-      have hpow := two_pow_size_le N
+      have hpow := Nat.two_pow_size_le N
       unfold Cslib.InductiveCounting.registerBound vertexWidth
       have hs : N.size ≤ N := Nat.size_le.mpr Nat.lt_two_pow_self
       rw [pow_add]
@@ -266,9 +248,9 @@ theorem length_runtime_le {J₀ : ℕ} (hJ₀ : Closed ntm (roundRadix State inp
     have hradix : (encNat (roundRadix State input.length j)).length ≤ E + 1 := by
       rw [encNat_apply, Nat.size_eq_bits_len, Nat.size_le]
       exact hB.trans_lt (Nat.pow_lt_pow_right (by omega) (by omega))
-    change (encPair encNat (encPair encNat (encPair encBool (encOption encState)))
+    change (encProd encNat (encProd encNat (encProd encBool (encSilentOption encState)))
       (input.length, roundRadix State input.length j, chk, some c)).length ≤ _
-    simp only [length_encPair, encOption_some, List.length_cons, encBool_apply,
+    simp only [length_encProd, encSilentOption_some, List.length_cons, encBool_apply,
       List.length_nil]
     have := hlen input.length le_rfl
     simp only [storageBound]

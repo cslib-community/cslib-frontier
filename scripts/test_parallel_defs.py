@@ -1,7 +1,8 @@
 """Unit tests for scripts/parallel_defs.py: the changed lines on a scratch repository, the selection
 and reports on rows shaped like the output of `scripts/ParallelDefs.lean` (parallel definitions and
 duplicate statements), the driver's advisory exits, and, when Lean is available, the reader on
-compiled fixture modules (`CompiledFixtureTests`, `CompiledStatementFixtureTests`)."""
+compiled fixture modules (`CompiledFixtureTests`, `CompiledCollisionTests`,
+`CompiledStatementFixtureTests`)."""
 
 from __future__ import annotations
 
@@ -240,6 +241,9 @@ class ReportTests(unittest.TestCase):
         self.assertIn("Statement-key equality cannot find specializations", text)
 
     def test_annotations_are_escaped(self) -> None:
+        import proof_lengths
+
+        self.assertIs(p.escape, proof_lengths.escape_github)
         finding = p.Finding("a", "CslibFrontier/x,y:z.lean", 3, "b%", "CslibFrontier/O.lean", 4, 300,
                             0.5)
         [line] = p.annotations([finding], 10)
@@ -336,6 +340,27 @@ class DriverTests(unittest.TestCase):
         self.assertIn("https://github.com/example/library/blob/merge-sha/"
                       "CslibFrontier/MCSP/Basic.lean#L40", self.summary.read_text())
         self.assertIn("Record the disposition in the PR", self.summary.read_text())
+
+    def test_summary_file_captures_pure_markdown_without_workflow_commands_and_records_skips(self) -> None:
+        (self.build / "CslibFrontier").mkdir(parents=True)
+        (self.build / "CslibFrontier/New.olean").write_text("")
+        artifact_copy = self.root / "lean-advisory-notices.md"
+        rows = [ALIAS, {"examined": 3, "modules": 2, "missing": ["CslibFrontier.Missing"]}]
+        with mock.patch.object(p, "run_reader", return_value=rows):
+            code, out = self.run_main("--github", "--summary-file", str(artifact_copy))
+        self.assertEqual(code, 0)
+        self.assertIn("::notice ", out)
+        copied = artifact_copy.read_text()
+        self.assertIn("1 candidate(s) among the 3 examined declarations.", copied)
+        self.assertIn("**Incomplete comparison:** 1 library module(s)", copied)
+        self.assertNotIn("::notice", copied)
+
+        with mock.patch.object(p, "run_reader", side_effect=RuntimeError("reader crashed")):
+            code, _ = self.run_main("--theorems", "--github", "--summary-file", str(artifact_copy))
+        self.assertEqual(code, 0)
+        copied = artifact_copy.read_text()
+        self.assertIn("Duplicate-statement notice skipped: the tool failed (reader crashed)", copied)
+        self.assertNotIn("::notice", copied)
 
     def test_theorems_mode(self) -> None:
         (self.build / "CslibFrontier").mkdir(parents=True)
@@ -510,6 +535,210 @@ class CompiledFixtureTests(unittest.TestCase):
                                     "b": "oldBounded", "bm": "ParallelFixture", "bl": 5,
                                     "bp": False}])
 
+    def test_duplicate_env_and_lines_deduplicates_module(self) -> None:
+        first = FIXTURE.splitlines().index("-- new") + 1
+        last = len(FIXTURE.splitlines())
+        for stdin in (
+            f"env ParallelFixture\nlines ParallelFixture {first}-{last}\n",
+            f"lines ParallelFixture {first}-{last}\nenv ParallelFixture\n",
+            f"env ParallelFixture\nenv ParallelFixture\nlines ParallelFixture {first}-{last}\n",
+        ):
+            with self.subTest(stdin=stdin):
+                rows = p.run_reader(self.build, stdin, 20, 4)
+                self.assertEqual(rows, self.rows)
+
+    def test_incomplete_split_outputs_fail_closed(self) -> None:
+        for drop in ((".private",), (".server",), (".server", ".private")):
+            with self.subTest(drop=drop), tempfile.TemporaryDirectory() as inc_dir:
+                inc = pathlib.Path(inc_dir)
+                for src in self.build.glob("ParallelFixture.*"):
+                    if not any(src.name.endswith(suffix) for suffix in drop):
+                        shutil.copy2(src, inc / src.name)
+                with self.assertRaises(RuntimeError) as raised:
+                    p.run_reader(inc, "lines ParallelFixture *\n", 20, 4)
+                self.assertIn("incomplete split module outputs", str(raised.exception))
+
+
+def _find_colliding_const_names() -> tuple[str, str]:
+    """Find two distinct unqualified Lean constant names with identical `Expr.hash` (32-bit)."""
+    script = """import Lean
+open Lean
+private def checkPair (a b : Name) : Bool :=
+  let rec wrap : Nat → Expr → Expr
+    | 0, e => e
+    | n + 1, e => .app (.const `Nat.succ []) (wrap n e)
+  let ea := wrap 12 (.const a [])
+  let eb := wrap 12 (.const b [])
+  ea.hash == eb.hash && ea != eb
+
+#eval show IO Unit from do
+  if checkPair `c15494 `c98335 then
+    IO.println "PAIR c15494 c98335"
+    return
+  let mut seen : Std.HashMap UInt64 Name := {}
+  for i in [0:500000] do
+    let n : Name := .str .anonymous s!"c{i}"
+    let h := (Expr.const n []).hash
+    if let some m := seen[h]? then
+      if checkPair m n then
+        IO.println s!"PAIR {m} {n}"
+        return
+    seen := seen.insert h n
+  throw <| IO.userError "no 32-bit Expr.hash collision found in 500000 names"
+"""
+    out = subprocess.run(["lake", "env", "lean", "--stdin"], cwd=p.ROOT, input=script,
+                         text=True, check=True, capture_output=True)
+    for line in out.stdout.splitlines():
+        if line.startswith("PAIR "):
+            _, a, b = line.split()
+            return a, b
+    raise AssertionError(f"expected PAIR line from Lean collision probe, got: {out.stdout!r}")
+
+
+def _succ_chain(name: str, depth: int = 12) -> str:
+    expr = name
+    for _ in range(depth):
+        expr = f"Nat.succ ({expr})"
+    return expr
+
+
+@unittest.skipUnless(shutil.which("lake") and (p.ROOT / ".lake/packages").is_dir(),
+                     "needs Lean and the repository's packages (CI runs this after the build)")
+class CompiledCollisionTests(unittest.TestCase):
+    """Regression tests for 32-bit `Expr.hash` collisions in `scripts/ParallelDefs.lean`.
+
+    Regression for the false-positive match on PR #5668 reported by coordinator-6605: before
+    keying `bigSubterms`, `table` and `occurrences` by structural `Expr` equality, distinct
+    subterms sharing an `Expr.hash` were merged across declarations, dropped inside a single
+    declaration (`big.insert e.hash`), and double-counted toward `maxShared`.
+    """
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.const_a, cls.const_b = _find_colliding_const_names()
+        chain_a = _succ_chain(cls.const_a, 12)
+        chain_b = _succ_chain(cls.const_b, 12)
+        src = f"""module
+public import Init
+public section
+
+def {cls.const_a} : Nat := 1
+def {cls.const_b} : Nat := 2
+
+def oldA1 : Nat := {chain_a}
+def oldB1 : Nat := {chain_b}
+def oldB2 : Nat := {chain_b}
+def bothUnexamined : Nat × Nat := ({chain_a}, {chain_b})
+
+def withLam (α : Type) (P : α → Nat → Prop) : α → Prop :=
+  fun x => P x 1 ∧ P x 2 ∧ P x 3 ∧ P x 4 ∧ P x 5
+
+-- new
+
+def newA : Nat := {chain_a}
+def newB : Nat := {chain_b}
+def bothExamined : Nat × Nat := ({chain_a}, {chain_b})
+
+def withForall (α : Type) (P : α → Nat → Prop) : Prop :=
+  ∀ x : α, P x 1 ∧ P x 2 ∧ P x 3 ∧ P x 4 ∧ P x 5
+
+end
+"""
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        root = pathlib.Path(tmp.name)
+        build = root / "build"
+        build.mkdir()
+        (root / "CollisionFixture.lean").write_text(src)
+        subprocess.run(["lake", "env", "lean", f"--root={root}", "-o",
+                        str(build / "CollisionFixture.olean"),
+                        str(root / "CollisionFixture.lean")],
+                       cwd=p.ROOT, check=True, capture_output=True)
+        lines = src.splitlines()
+        first = lines.index("-- new") + 1
+        last = len(lines)
+        cls.build = build
+        cls.spec = f"lines CollisionFixture {first}-{last}\n"
+        cls.both_line = next(i for i, line in enumerate(lines, 1)
+                             if line.startswith("def bothExamined "))
+        # `chain_a` occurs in 4 defs (`oldA1`, `bothUnexamined`, `newA`, `bothExamined`);
+        # `chain_b` occurs in 5 defs (`oldB1`, `oldB2`, `bothUnexamined`, `newB`, `bothExamined`).
+        cls.rows_all = p.run_reader(build, cls.spec, 15, 10)
+        cls.pairs_all = {frozenset((r["a"], r["b"])): r for r in cls.rows_all if "pair" in r}
+        cls.rows_cap4 = p.run_reader(build, cls.spec, 15, 4)
+        cls.pairs_cap4 = {frozenset((r["a"], r["b"])): r for r in cls.rows_cap4 if "pair" in r}
+
+    def test_colliding_constants_are_not_falsely_paired(self) -> None:
+        for a in ("newA", "oldA1"):
+            for b in ("newB", "oldB1", "oldB2"):
+                self.assertNotIn(frozenset((a, b)), self.pairs_all, f"false pair {(a, b)}")
+
+    def test_intra_body_collision_preserves_both_subterms(self) -> None:
+        # Both `bothExamined` (pass 1 `bigSubterms`) and `bothUnexamined` (pass 2
+        # `matchingSubterms`) contain BOTH colliding `Nat.succ` chains of size 25.
+        for x, y, expected, forbidden in (
+            ("newA", "oldA1", self.const_a, self.const_b),
+            ("newA", "bothUnexamined", self.const_a, self.const_b),
+            ("newA", "bothExamined", self.const_a, self.const_b),
+            ("bothExamined", "oldA1", self.const_a, self.const_b),
+            ("newB", "oldB1", self.const_b, self.const_a),
+            ("newB", "oldB2", self.const_b, self.const_a),
+            ("newB", "bothUnexamined", self.const_b, self.const_a),
+            ("newB", "bothExamined", self.const_b, self.const_a),
+            ("bothExamined", "oldB1", self.const_b, self.const_a),
+            ("bothExamined", "oldB2", self.const_b, self.const_a),
+        ):
+            with self.subTest(pair=(x, y)):
+                row = self.pairs_all[frozenset((x, y))]
+                self.assertEqual(row["pair"], 25)
+                self.assertIn(expected, row["c"])
+                self.assertNotIn(forbidden, row["c"])
+        # Examining `bothExamined` alone verifies `bigSubterms` itself does not overwrite one
+        # colliding subterm with the other inside the same body.
+        solo_spec = f"lines CollisionFixture {self.both_line}-{self.both_line}\n"
+        solo = {(r["a"], r["b"]): r for r in p.run_reader(self.build, solo_spec, 15, 10)
+                if "pair" in r}
+        for other, expected, forbidden in (
+            ("oldA1", self.const_a, self.const_b),
+            ("newA", self.const_a, self.const_b),
+            ("oldB1", self.const_b, self.const_a),
+            ("newB", self.const_b, self.const_a),
+        ):
+            with self.subTest(solo_other=other):
+                row = solo[("bothExamined", other)]
+                self.assertEqual(row["pair"], 25)
+                self.assertIn(expected, row["c"])
+                self.assertNotIn(forbidden, row["c"])
+
+    def test_max_shared_counts_structural_expr_not_raw_hash(self) -> None:
+        # `chain_a` (4 defs) survives `max_shared=4` despite colliding `chain_b` (5 defs; 7 raw
+        # unique defs hitting the same 32-bit hash). `chain_b` itself is filtered out (> 4).
+        for x, y in (
+            ("newA", "oldA1"),
+            ("newA", "bothUnexamined"),
+            ("newA", "bothExamined"),
+            ("bothExamined", "oldA1"),
+        ):
+            row = self.pairs_cap4[frozenset((x, y))]
+            self.assertEqual(row["pair"], 25)
+            self.assertIn(self.const_a, row["c"])
+            self.assertNotIn(self.const_b, row["c"])
+        for x, y in (
+            ("newB", "oldB1"),
+            ("newB", "oldB2"),
+            ("newB", "bothUnexamined"),
+            ("newB", "bothExamined"),
+            ("bothExamined", "oldB1"),
+            ("bothExamined", "oldB2"),
+        ):
+            self.assertNotIn(frozenset((x, y)), self.pairs_cap4)
+
+    def test_lam_and_forall_root_hash_collision_not_matched(self) -> None:
+        # In Lean 4, `Expr.lam` and `Expr.forallE` mix identically in `Expr.hash` with no tag.
+        # `withLam` and `withForall` share their inner body (`P x 1 ∧ ... ∧ P x 5`), not the root.
+        row = self.pairs_all[frozenset(("withForall", "withLam"))]
+        self.assertLess(row["pair"], min(row["as"], row["bs"]))
+
 
 # A compiled module for `CompiledStatementFixtureTests`.
 STATEMENT_FIXTURE = """module
@@ -629,6 +858,57 @@ class CompiledStatementFixtureTests(unittest.TestCase):
                          [[("hyp_ab", True), ("hyp_ba", False)]])
         self.assertEqual(rows[-1]["examined"], 1)
         self.assertEqual(rows[-1]["external"], 0)
+
+    def test_env_and_lines_for_same_module_no_self_duplicate(self) -> None:
+        bump_line = self.line("bump_eq")
+        hyp_line = self.line("hyp_ab")
+        # Sending `env M` alongside `lines M ...` must not load `M` twice or flag `[T, T]`.
+        for stdin in (
+            f"theorems\nenv StatementFixture\nlines StatementFixture {bump_line}-{bump_line}\n",
+            f"theorems\nlines StatementFixture {bump_line}-{bump_line}\nenv StatementFixture\n",
+        ):
+            with self.subTest(stdin=stdin):
+                rows = p.run_reader(self.build, stdin, 0, 0)
+                self.assertEqual([r for r in rows if "thms" in r], [])
+                self.assertEqual(rows[-1]["examined"], 1)
+                self.assertEqual(rows[-1]["theorems"], 14)
+                self.assertEqual(rows[-1]["modules"], 1)
+        # Multiple `lines` directives for the same module merge ranges without duplicating `M`.
+        rows = p.run_reader(
+            self.build,
+            f"theorems\nenv StatementFixture\nlines StatementFixture {bump_line}-{bump_line}\n"
+            f"lines StatementFixture {hyp_line}-{hyp_line}\n",
+            0, 0,
+        )
+        self.assertEqual([[(t["n"], t["x"]) for t in r["thms"]] for r in rows if "thms" in r],
+                         [[("hyp_ab", True), ("hyp_ba", False)]])
+        self.assertEqual(rows[-1]["examined"], 2)
+        self.assertEqual(rows[-1]["theorems"], 14)
+        self.assertEqual(rows[-1]["modules"], 1)
+
+    def test_theorems_mode_rejects_incomplete_split_outputs_and_accepts_classic(self) -> None:
+        for drop in ((".private",), (".server",), (".server", ".private")):
+            with self.subTest(drop=drop), tempfile.TemporaryDirectory() as inc_dir:
+                inc = pathlib.Path(inc_dir)
+                for src in self.build.glob("StatementFixture.*"):
+                    if not any(src.name.endswith(suffix) for suffix in drop):
+                        shutil.copy2(src, inc / src.name)
+                with self.assertRaises(RuntimeError) as raised:
+                    p.run_reader(inc, "theorems\nlines StatementFixture *\n", 0, 0)
+                self.assertIn("incomplete split module outputs", str(raised.exception))
+        # Control: a classic non-`module` `.olean` (no `.server`/`.private`) still succeeds.
+        with tempfile.TemporaryDirectory() as classic_dir:
+            root = pathlib.Path(classic_dir)
+            build = root / "build"
+            build.mkdir()
+            (root / "ClassicThm.lean").write_text("theorem classic_ok : 1 = 1 := rfl\n")
+            subprocess.run(["lake", "env", "lean", f"--root={root}", "-o",
+                            str(build / "ClassicThm.olean"), str(root / "ClassicThm.lean")],
+                           cwd=p.ROOT, check=True, capture_output=True)
+            rows = p.run_reader(build, "theorems\nlines ClassicThm *\n", 0, 0)
+            self.assertEqual(rows[-1]["modules"], 1)
+            self.assertEqual(rows[-1]["theorems"], 1)
+            self.assertEqual(rows[-1]["examined"], 1)
 
 
 # The statements from #4466, including the Fin-index notation and generated additive theorem.

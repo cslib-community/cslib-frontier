@@ -7,7 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeOptionPrimitives
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 
 /-!
@@ -43,7 +43,6 @@ namespace Turing.MultiTapeTM.ComputableInO
 variable {α β γ : Type} {encIn : α ↪ List Bool} {encMid : β ↪ List Bool}
   {encOut : γ ↪ List Bool} {T S : α → ℕ}
 
-attribute [fun_prop] ComputableInO
 attribute [fun_prop] const prod fst' snd' ite
 
 /-- Copy an encoded value, within linear time and space. -/
@@ -63,14 +62,14 @@ theorem comp' {f : β → γ} {g : α → β} {T₁ S₁ : α → ℕ} {T₂ S�
 /-- Whether a computed option holds a value, within the bounds of the option. -/
 @[fun_prop]
 theorem optionIsSome {enc : β ↪ List Bool} {o : α → Option β}
-    (h : ComputableInO o encIn (encOption enc) T S) :
+    (h : ComputableInO o encIn (encSilentOption enc) T S) :
     ComputableInO (fun a => (o a).isSome) encIn encBool T S :=
   (ComputableInDegree.isSome enc).inO_one.comp_linear h
 
 /-- The value of a computed option, or a fixed default, within the bounds of the option. -/
 @[fun_prop]
 theorem optionGetD {enc : β ↪ List Bool} {o : α → Option β} (d : β)
-    (h : ComputableInO o encIn (encOption enc) T S) :
+    (h : ComputableInO o encIn (encSilentOption enc) T S) :
     ComputableInO (fun a => (o a).getD d) encIn enc T S :=
   (ComputableInDegree.optionGetD enc d).inO_one.comp_linear h
 

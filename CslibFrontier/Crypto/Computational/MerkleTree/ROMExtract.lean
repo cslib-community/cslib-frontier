@@ -12,8 +12,11 @@ public import CslibFrontier.Languages.Probabilistic.RandomOracle
 public import CslibFrontier.Languages.Probabilistic.UntilBad
 public import CslibFrontier.Probability.BitString
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.SortedAssoc
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 
 /-!
@@ -34,12 +37,12 @@ without rewinding.
 
 The tree of `CslibFrontier.Crypto.Computational.MerkleTree` hashes a leaf `x` to `H k x` and pairs
 two
-child nodes `(l, r)` into `encPair encBits encBits (l, r) = frame l ++ r`, which `unframe` and
-`dropFrame` invert on every encoded pair:
+child nodes `(l, r)` into `encProd encBits encBits (l, r) = delimit l ++ r`, which `undelimit` and
+`dropDelimited` invert on every encoded pair:
 
 * `findQueryInTrace tr digest` returns the first query `q` recorded in `tr` with answer `digest`.
-* `findPreimageInTrace tr digest` decodes that query into `(unframe q, dropFrame q)`, the candidate
-  left and right child digests of an internal node.
+* `findPreimageInTrace tr digest` decodes that query into `(undelimit q, dropDelimited q)`, the
+  candidate left and right child digests of an internal node.
 * `extractNodeFromTrace tr d rt i` walks `d` levels down from `rt` along the binary digits
   `(i / 2 ^ level) % 2` of position `i`, returning the level-`0` leaf digest.
 * `extractLeafFromTrace tr d rt i` inverts that level-`0` digest in `tr` to recover the leaf at
@@ -84,6 +87,7 @@ For a lazy random oracle sampling uniform `m`-bit digests
   `Cslib.Crypto.extractTableFromTrace`: straight-line Merkle node, leaf, and table extractors.
 * `Cslib.Crypto.extractTraceCollision`: deterministic collision extractor when trace extraction
   disagrees with an accepted opening.
+* `Cslib.Crypto.encMerkleTrace`: encoding of a Merkle hash query-answer trace.
 
 ## Main results
 
@@ -102,6 +106,15 @@ For a lazy random oracle sampling uniform `m`-bit digests
   `Cslib.Crypto.toOuterMeasure_run_memoize_not_traceCollisionFree_le`,
   `Cslib.Crypto.mem_support_memoize_nodup`: union bounds and trace-support invariants for lazy
   random oracles.
+* `Cslib.Crypto.computableInPolyTime_findQueryInTrace`,
+  `Cslib.Crypto.computableInPolyTime_findPreimageInTrace`,
+  `Cslib.Crypto.computableInPolyTime_extractNodeFromTrace`,
+  `Cslib.Crypto.computableInPolyTime_extractLeafFromTrace`,
+  `Cslib.Crypto.computableInPolyTime_extractTableFromTrace`,
+  `Cslib.Crypto.computableInPolyTime_extractTraceCollision`,
+  `Cslib.Crypto.computableInPolyTime_decide_traceConsistentWith`,
+  `Cslib.Crypto.computableInPolyTime_decide_pathQueriedInTrace`: plain polynomial-time
+  certificates for straight-line trace extraction, collision extraction, and trace predicates.
 
 ## References
 
@@ -188,11 +201,8 @@ theorem mem_of_findQueryInTrace_eq_some {tr : List (Query × Digest)} {digest : 
     (h : findQueryInTrace tr digest = some q) : (q, digest) ∈ tr := by
   unfold findQueryInTrace at h
   obtain ⟨⟨q, d'⟩, hfind, rfl⟩ := Option.map_eq_some_iff.mp h
-  have hmem := List.mem_of_find?_eq_some hfind
-  have hd := List.find?_some hfind
-  simp only [beq_iff_eq] at hd
-  subst hd
-  exact hmem
+  obtain rfl : d' = digest := by simpa using List.find?_some hfind
+  exact List.mem_of_find?_eq_some hfind
 
 /-- In a trace consistent with `h`, any query returned by `findQueryInTrace tr digest` hashes to
 `digest` under `h`. -/
@@ -206,14 +216,11 @@ recorded with `digest` in `tr`. -/
 theorem exists_findQueryInTrace_eq_some_of_mem {tr : List (Query × Digest)} {q : Query}
     {digest : Digest} (hmem : (q, digest) ∈ tr) :
     ∃ q', findQueryInTrace tr digest = some q' ∧ (q', digest) ∈ tr := by
-  have hsome : (tr.find? fun p => p.2 == digest).isSome = true :=
-    List.find?_isSome.mpr ⟨(q, digest), hmem, by simp⟩
-  obtain ⟨⟨q', d'⟩, hfind⟩ := Option.isSome_iff_exists.mp hsome
-  have hmem' := List.mem_of_find?_eq_some hfind
-  have hd := List.find?_some hfind
-  simp only [beq_iff_eq] at hd
-  subst hd
-  exact ⟨q', by simp [findQueryInTrace, hfind], hmem'⟩
+  obtain ⟨⟨q', d'⟩, hfind⟩ := Option.isSome_iff_exists.mp
+    (List.find?_isSome (p := fun p => p.2 == digest) |>.mpr
+      ⟨(q, digest), hmem, beq_self_eq_true digest⟩)
+  obtain rfl : d' = digest := by simpa using List.find?_some hfind
+  exact ⟨q', by simp [findQueryInTrace, hfind], List.mem_of_find?_eq_some hfind⟩
 
 /-- In a collision-free trace, `findQueryInTrace tr digest` recovers the unique query `q` recorded
 with `digest`. -/
@@ -264,30 +271,31 @@ theorem PathQueriedInTrace.of_mem_map_fst {tr : List (List Bool × List Bool)} {
   rwa [hans]
 
 /-- Invert an internal-node digest `digest` in `tr` by finding the first query `q` with answer
-`digest` and splitting `q = encPair encBits encBits (left, right)` into `(unframe q, dropFrame q)`.
+`digest` and splitting `q = encProd encBits encBits (left, right)` into
+`(undelimit q, dropDelimited q)`.
 -/
 def findPreimageInTrace (tr : List (List Bool × List Bool)) (digest : List Bool) :
     Option (List Bool × List Bool) :=
-  (findQueryInTrace tr digest).map fun q => (unframe q, dropFrame q)
+  (findQueryInTrace tr digest).map fun q => (undelimit q, dropDelimited q)
 
 @[simp]
 theorem findPreimageInTrace_nil (digest : List Bool) :
     findPreimageInTrace [] digest = none :=
   rfl
 
-/-- If `findQueryInTrace` recovers `encPair encBits encBits (left, right)`, then
+/-- If `findQueryInTrace` recovers `encProd encBits encBits (left, right)`, then
 `findPreimageInTrace` recovers `(left, right)`. -/
 theorem findPreimageInTrace_eq_some_of_findQueryInTrace {tr : List (List Bool × List Bool)}
     {digest left right : List Bool}
-    (h : findQueryInTrace tr digest = some (encPair encBits encBits (left, right))) :
+    (h : findQueryInTrace tr digest = some (encProd encBits encBits (left, right))) :
     findPreimageInTrace tr digest = some (left, right) := by
   simp [findPreimageInTrace, h]
 
-/-- In a collision-free trace containing `(encPair encBits encBits (left, right), digest)`,
+/-- In a collision-free trace containing `(encProd encBits encBits (left, right), digest)`,
 `findPreimageInTrace tr digest` returns `some (left, right)`. -/
 theorem findPreimageInTrace_eq_some_of_traceCollisionFree {tr : List (List Bool × List Bool)}
     {digest left right : List Bool} (hfree : TraceCollisionFree tr)
-    (hmem : (encPair encBits encBits (left, right), digest) ∈ tr) :
+    (hmem : (encProd encBits encBits (left, right), digest) ∈ tr) :
     findPreimageInTrace tr digest = some (left, right) :=
   findPreimageInTrace_eq_some_of_findQueryInTrace
     (findQueryInTrace_eq_some_of_traceCollisionFree hfree hmem)
@@ -354,11 +362,11 @@ theorem findPreimageInTrace_cons_of_ne (tr : List (List Bool × List Bool)) (q :
   simp [findPreimageInTrace, findQueryInTrace_cons_of_ne tr q hne]
 
 /-- If `extractNodeFromTrace tr d rt i = some digest`, then `digest` is either `rt` (when `d = 0`)
-or one of `unframe p.1`, `dropFrame p.1` for some entry `p ∈ tr`. -/
+or one of `undelimit p.1`, `dropDelimited p.1` for some entry `p ∈ tr`. -/
 theorem eq_or_mem_of_extractNodeFromTrace_eq_some {tr : List (List Bool × List Bool)} {d : ℕ}
     {rt : List Bool} {i : ℕ} {digest : List Bool}
     (h : extractNodeFromTrace tr d rt i = some digest) :
-    digest = rt ∨ ∃ p ∈ tr, digest = unframe p.1 ∨ digest = dropFrame p.1 := by
+    digest = rt ∨ ∃ p ∈ tr, digest = undelimit p.1 ∨ digest = dropDelimited p.1 := by
   induction d generalizing rt with
   | zero =>
     simp only [extractNodeFromTrace_zero, Option.some.injEq] at h
@@ -379,10 +387,10 @@ theorem eq_or_mem_of_extractNodeFromTrace_eq_some {tr : List (List Bool × List 
     · exact Or.inr ⟨p, hp, hchild⟩
 
 /-- Prepending `(q, ans)` to `tr` leaves `extractNodeFromTrace` at `rt` unchanged whenever
-`ans ≠ rt` and `ans` does not equal `unframe p.1` or `dropFrame p.1` for any `p ∈ tr`. -/
+`ans ≠ rt` and `ans` does not equal `undelimit p.1` or `dropDelimited p.1` for any `p ∈ tr`. -/
 theorem extractNodeFromTrace_cons_of_ne (tr : List (List Bool × List Bool)) (q : List Bool)
     {ans rt : List Bool} (d i : ℕ) (hrt : ans ≠ rt)
-    (hchildren : ∀ p ∈ tr, ans ≠ unframe p.1 ∧ ans ≠ dropFrame p.1) :
+    (hchildren : ∀ p ∈ tr, ans ≠ undelimit p.1 ∧ ans ≠ dropDelimited p.1) :
     extractNodeFromTrace ((q, ans) :: tr) d rt i = extractNodeFromTrace tr d rt i := by
   induction d generalizing rt with
   | zero => rfl
@@ -399,17 +407,17 @@ theorem extractNodeFromTrace_cons_of_ne (tr : List (List Bool × List Bool)) (q 
       rw [Prod.mk.injEq] at hpair
       obtain ⟨rfl, rfl⟩ := hpair
       have hmem : (q₀, rt) ∈ tr := mem_of_findQueryInTrace_eq_some hfind
-      have hne_child : ans ≠ (if (i / 2 ^ d) % 2 = 0 then unframe q₀ else dropFrame q₀) := by
+      have hne_child : ans ≠ (if (i / 2 ^ d) % 2 = 0 then undelimit q₀ else dropDelimited q₀) := by
         split_ifs
         · exact (hchildren (q₀, rt) hmem).1
         · exact (hchildren (q₀, rt) hmem).2
       exact ih hne_child
 
 /-- Prepending `(q, ans)` to `tr` leaves `extractLeafFromTrace` at `rt` unchanged whenever
-`ans ≠ rt` and `ans` does not equal `unframe p.1` or `dropFrame p.1` for any `p ∈ tr`. -/
+`ans ≠ rt` and `ans` does not equal `undelimit p.1` or `dropDelimited p.1` for any `p ∈ tr`. -/
 theorem extractLeafFromTrace_cons_of_ne (tr : List (List Bool × List Bool)) (q : List Bool)
     {ans rt : List Bool} (d i : ℕ) (hrt : ans ≠ rt)
-    (hchildren : ∀ p ∈ tr, ans ≠ unframe p.1 ∧ ans ≠ dropFrame p.1) :
+    (hchildren : ∀ p ∈ tr, ans ≠ undelimit p.1 ∧ ans ≠ dropDelimited p.1) :
     extractLeafFromTrace ((q, ans) :: tr) d rt i = extractLeafFromTrace tr d rt i := by
   unfold extractLeafFromTrace
   rw [extractNodeFromTrace_cons_of_ne tr q d i hrt hchildren]
@@ -425,10 +433,10 @@ theorem extractLeafFromTrace_cons_of_ne (tr : List (List Bool × List Bool)) (q 
     exact findQueryInTrace_cons_of_ne tr q hne
 
 /-- Prepending `(q, ans)` to `tr` leaves `extractTableFromTrace` at `rt` unchanged whenever
-`ans ≠ rt` and `ans` does not equal `unframe p.1` or `dropFrame p.1` for any `p ∈ tr`. -/
+`ans ≠ rt` and `ans` does not equal `undelimit p.1` or `dropDelimited p.1` for any `p ∈ tr`. -/
 theorem extractTableFromTrace_cons_of_ne (tr : List (List Bool × List Bool)) (q : List Bool)
     {ans rt : List Bool} (d : ℕ) (defaultLeaf : List Bool) (hrt : ans ≠ rt)
-    (hchildren : ∀ p ∈ tr, ans ≠ unframe p.1 ∧ ans ≠ dropFrame p.1) :
+    (hchildren : ∀ p ∈ tr, ans ≠ undelimit p.1 ∧ ans ≠ dropDelimited p.1) :
     extractTableFromTrace ((q, ans) :: tr) d rt defaultLeaf =
       extractTableFromTrace tr d rt defaultLeaf := by
   unfold extractTableFromTrace
@@ -443,9 +451,9 @@ theorem merkleInputs_concat (leaf : List Bool) (i : ℕ) (path : List (List Bool
     (sibling : List Bool) :
     merkleInputs H k leaf i (path ++ [sibling]) =
       (if (i / 2 ^ path.length) % 2 = 0 then
-        encPair encBits encBits (merkleRootOfPath H k leaf i path, sibling)
+        encProd encBits encBits (merkleRootOfPath H k leaf i path, sibling)
       else
-        encPair encBits encBits (sibling, merkleRootOfPath H k leaf i path)) ::
+        encProd encBits encBits (sibling, merkleRootOfPath H k leaf i path)) ::
         merkleInputs H k leaf i path := by
   simp only [merkleInputs, merkleRootOfPath, List.foldl_concat, merkleInputsStep,
     snd_foldl_merkleInputsStep]
@@ -456,9 +464,9 @@ theorem merkleRootOfPath_concat (leaf : List Bool) (i : ℕ) (path : List (List 
     (sibling : List Bool) :
     merkleRootOfPath H k leaf i (path ++ [sibling]) =
       H k (if (i / 2 ^ path.length) % 2 = 0 then
-        encPair encBits encBits (merkleRootOfPath H k leaf i path, sibling)
+        encProd encBits encBits (merkleRootOfPath H k leaf i path, sibling)
       else
-        encPair encBits encBits (sibling, merkleRootOfPath H k leaf i path)) := by
+        encProd encBits encBits (sibling, merkleRootOfPath H k leaf i path)) := by
   rw [merkleRootOfPath, merkleInputs_concat, List.headD_cons]
 
 /-- The leaf itself is always one of the hash inputs in `merkleInputs H k leaf i path`. -/
@@ -494,24 +502,18 @@ theorem extractNodeFromTrace_eq_some_of_findQueryInTrace {tr : List (List Bool �
     rw [List.length_append, List.length_singleton, merkleRootOfPath_concat,
       extractNodeFromTrace_succ]
     set q := if (i / 2 ^ path.length) % 2 = 0 then
-        encPair encBits encBits (merkleRootOfPath H k leaf i path, sibling)
+        encProd encBits encBits (merkleRootOfPath H k leaf i path, sibling)
       else
-        encPair encBits encBits (sibling, merkleRootOfPath H k leaf i path)
-    have hq_mem : q ∈ merkleInputs H k leaf i (path ++ [sibling]) := by
-      rw [merkleInputs_concat]
-      exact List.mem_cons_self
-    have hq_find : findQueryInTrace tr (H k q) = some q := hfind q hq_mem
+        encProd encBits encBits (sibling, merkleRootOfPath H k leaf i path)
+    have hq_find : findQueryInTrace tr (H k q) = some q :=
+      hfind q (merkleInputs_concat leaf i path sibling ▸ List.mem_cons_self)
+    have hrec := ih fun q' hq' =>
+      hfind q' (merkleInputs_concat leaf i path sibling ▸ List.mem_cons_of_mem _ hq')
     rcases Nat.mod_two_eq_zero_or_one (i / 2 ^ path.length) with hbit | hbit
     · simp only [q, hbit, ↓reduceIte] at hq_find ⊢
-      rw [findPreimageInTrace_eq_some_of_findQueryInTrace hq_find, Option.bind_some]
-      refine ih fun q' hq' => hfind q' ?_
-      rw [merkleInputs_concat]
-      exact List.mem_cons_of_mem _ hq'
+      rwa [findPreimageInTrace_eq_some_of_findQueryInTrace hq_find, Option.bind_some]
     · simp only [q, hbit, one_ne_zero, ↓reduceIte] at hq_find ⊢
-      rw [findPreimageInTrace_eq_some_of_findQueryInTrace hq_find, Option.bind_some]
-      refine ih fun q' hq' => hfind q' ?_
-      rw [merkleInputs_concat]
-      exact List.mem_cons_of_mem _ hq'
+      rwa [findPreimageInTrace_eq_some_of_findQueryInTrace hq_find, Option.bind_some]
 
 /-- If `findQueryInTrace tr (H k q) = some q` for every hash input `q` along `(leaf, i, path)`,
 then `extractLeafFromTrace` from the recomputed root recovers `some leaf`. -/
@@ -541,8 +543,7 @@ theorem extractLeafFromTrace_eq_some_of_merkleVerify {tr : List (List Bool × Li
     (hfree : TraceCollisionFree tr) (hpath : PathQueriedInTrace H k tr i leaf path)
     (hver : merkleVerify H k d rt i leaf path = true) :
     extractLeafFromTrace tr d rt i = some leaf := by
-  simp only [merkleVerify, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hver
-  obtain ⟨⟨hlen, -⟩, hroot⟩ := hver
+  obtain ⟨hlen, -, -, hroot⟩ := merkleVerify_eq_true_iff.mp hver
   rw [← hlen, ← hroot]
   exact extractLeafFromTrace_eq_some_of_merkleRootOfPath hfree hpath
 
@@ -553,9 +554,7 @@ theorem getD_extractTableFromTrace_eq_of_merkleVerify {tr : List (List Bool × L
     (hfree : TraceCollisionFree tr) (hpath : PathQueriedInTrace H k tr i leaf path)
     (hver : merkleVerify H k d rt i leaf path = true) :
     (extractTableFromTrace tr d rt defaultLeaf).getD i defaultLeaf = leaf := by
-  have hi : i < 2 ^ d := by
-    simp only [merkleVerify, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hver
-    exact hver.1.2
+  have hi : i < 2 ^ d := (merkleVerify_eq_true_iff.mp hver).2.1
   rw [getD_extractTableFromTrace hi,
     extractLeafFromTrace_eq_some_of_merkleVerify hfree hpath hver, Option.getD_some]
 
@@ -607,35 +606,22 @@ theorem extractTraceCollision_spec {tr : List (List Bool × List Bool)} {d : ℕ
     (hne : extractLeafFromTrace tr d rt i ≠ some leaf) :
     let col := extractTraceCollision H k tr i leaf path
     (col.1, H k col.1) ∈ tr ∧ (col.2, H k col.1) ∈ tr ∧ col.1 ≠ col.2 ∧ H k col.1 = H k col.2 := by
-  simp only [merkleVerify, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hver
-  obtain ⟨⟨hlen, -⟩, hroot⟩ := hver
-  have hnot_all : ¬ ∀ q ∈ merkleInputs H k leaf i path, findQueryInTrace tr (H k q) = some q := by
-    intro hall
-    apply hne
-    rw [← hlen, ← hroot]
-    exact extractLeafFromTrace_eq_some_of_findQueryInTrace hall
-  push Not at hnot_all
+  obtain ⟨hlen, -, -, hroot⟩ := merkleVerify_eq_true_iff.mp hver
+  have hnot_all : ∃ q ∈ merkleInputs H k leaf i path, findQueryInTrace tr (H k q) ≠ some q := by
+    by_contra! hall
+    exact hne (hlen ▸ hroot ▸ extractLeafFromTrace_eq_some_of_findQueryInTrace hall)
   obtain ⟨q₀, hq₀_mem, hq₀_ne⟩ := hnot_all
-  have hsome :
-      ((merkleInputs H k leaf i path).find? fun q =>
-        findQueryInTrace tr (H k q) != some q).isSome = true :=
-    List.find?_isSome.mpr ⟨q₀, hq₀_mem, bne_iff_ne.mpr hq₀_ne⟩
-  obtain ⟨q₁, hfind⟩ := Option.isSome_iff_exists.mp hsome
-  have hq₁_mem : q₁ ∈ merkleInputs H k leaf i path := List.mem_of_find?_eq_some hfind
-  have hq₁_ne : findQueryInTrace tr (H k q₁) ≠ some q₁ := by
-    have h := List.find?_some hfind
-    simpa using h
-  have hq₁_tr : (q₁, H k q₁) ∈ tr := hpath q₁ hq₁_mem
+  obtain ⟨q₁, hfind⟩ := Option.isSome_iff_exists.mp
+    (List.find?_isSome (p := fun q => findQueryInTrace tr (H k q) != some q) |>.mpr
+      ⟨q₀, hq₀_mem, bne_iff_ne.mpr hq₀_ne⟩)
+  have hq₁_ne : findQueryInTrace tr (H k q₁) ≠ some q₁ := by simpa using List.find?_some hfind
+  have hq₁_tr : (q₁, H k q₁) ∈ tr := hpath q₁ (List.mem_of_find?_eq_some hfind)
   obtain ⟨q₂, hq₂_find, hq₂_tr⟩ := exists_findQueryInTrace_eq_some_of_mem hq₁_tr
-  have hne_q : q₁ ≠ q₂ := by
-    intro heq
-    subst heq
-    exact hq₁_ne hq₂_find
-  have hhash_eq : H k q₁ = H k q₂ := (hcons (q₂, H k q₁) hq₂_tr).symm
   have hcol : extractTraceCollision H k tr i leaf path = (q₁, q₂) := by
     simp [extractTraceCollision, hfind, hq₂_find]
   rw [hcol]
-  exact ⟨hq₁_tr, hq₂_tr, hne_q, hhash_eq⟩
+  exact ⟨hq₁_tr, hq₂_tr, fun h : q₁ = q₂ => hq₁_ne (h ▸ hq₂_find),
+    (hcons (q₂, H k q₁) hq₂_tr).symm⟩
 
 /-- **Collision-game form of `extractTraceCollision_spec`**: when an accepted opening whose path is
 in `tr` disagrees with `extractLeafFromTrace`, `extractTraceCollision` produces a valid collision
@@ -728,18 +714,6 @@ theorem toOuterMeasure_memoize_not_traceCollisionFree_step (m : ℕ) (q : Query)
       _ = (tr.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ m) := by simp
 
 omit [LawfulBEq Query] in
-/-- Each call to `memoize` increases the trace length by at most one. -/
-theorem length_le_of_mem_support_memoize {Value : Type} (distribution : Query → PMF Value)
-    (q : Query) (tr : List (Query × Value)) {x : Value × List (Query × Value)}
-    (hx : x ∈ (memoize distribution q tr).support) :
-    x.2.length ≤ tr.length + 1 := by
-  rcases (RandomOracle.mem_support_memoize_iff distribution q tr x).mp hx with
-    ⟨_, hnext⟩ | ⟨_, _, hnext⟩
-  · rw [hnext]
-    exact Nat.le_succ _
-  · rw [hnext, List.length_cons]
-
-omit [LawfulBEq Query] in
 /-- **Accumulated collision bound for a query-bounded ROM program**: any `OracleComp` program
 making at most `Q` queries to a lazy uniform `m`-bit random oracle starting from the empty trace
 produces a collision in its final trace with probability at most `Q * (Q * (1 / 2 ^ m))`. -/
@@ -762,7 +736,7 @@ theorem toOuterMeasure_run_memoize_not_traceCollisionFree_le (m : ℕ)
       calc (x.2.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ m)
           ≤ ((tr.length + 1 : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ m) := by
             gcongr
-            exact_mod_cast length_le_of_mem_support_memoize _ q tr hx
+            exact_mod_cast RandomOracle.length_le_of_mem_support_memoize _ q tr hx
         _ = (tr.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ m) + (1 : ℝ≥0∞) / 2 ^ m := by
             rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul])
     hQ hQ (s := []) (not_not.mpr traceCollisionFree_nil)
@@ -777,32 +751,12 @@ theorem traceConsistentWith_lookup_of_nodup {Digest : Type*} (tr : List (Query �
   | nil => exact traceConsistentWith_nil _
   | cons entry rest ih =>
     rcases entry with ⟨q, ans⟩
-    rw [List.map_cons, List.nodup_cons] at hnodup
-    obtain ⟨hq_not_mem, hnodup_rest⟩ := hnodup
+    obtain ⟨hq_not_mem, hnodup_rest⟩ := List.nodup_cons.mp hnodup
     intro p hp
     rcases List.mem_cons.mp hp with rfl | hp
     · simp
-    · have hne : p.1 ≠ q := by
-        intro heq
-        apply hq_not_mem
-        rw [← heq]
-        exact List.mem_map.mpr ⟨p, hp, rfl⟩
-      dsimp only
-      rw [List.lookup_cons, beq_false_of_ne hne]
-      exact ih hnodup_rest p hp
-
-private theorem lookup_ne_none_of_mem {Value : Type}
-    {tr : List (Query × Value)} {q : Query} {v : Value} (h : (q, v) ∈ tr) :
-    tr.lookup q ≠ none := by
-  induction tr with
-  | nil => cases h
-  | cons hd tl ih =>
-    rw [List.lookup_cons]
-    cases heq : q == hd.1
-    · rcases List.mem_cons.mp h with rfl | htl
-      · simp at heq
-      · exact ih htl
-    · exact Option.some_ne_none _
+    · have hne : p.1 ≠ q := fun heq => hq_not_mem (List.mem_map.mpr ⟨p, hp, heq⟩)
+      simpa [List.lookup_cons, beq_false_of_ne hne] using ih hnodup_rest p hp
 
 /-- A single call to `memoize` records `(q, ans)` in the output trace, preserves existing entries,
 keeps keys `Nodup`, and preserves support membership in `dist`. -/
@@ -815,26 +769,169 @@ theorem mem_support_memoize_nodup {Value : Type}
       (∀ e ∈ tr, e ∈ tr') ∧
       (tr'.map Prod.fst).Nodup ∧
       (∀ e ∈ tr', e.2 ∈ (dist e.1).support) := by
-  rcases (RandomOracle.mem_support_memoize_iff dist q tr (ans, tr')).mp hmem with
-    ⟨hlookup, hnext⟩ | ⟨hlookup, hans, hnext⟩
-  · change tr' = tr at hnext
-    subst hnext
-    obtain ⟨before, after, hlist, _⟩ := List.lookup_eq_some_iff.mp hlookup
-    exact ⟨by simp [hlist], fun _ h => h, hnodup, hsupp⟩
-  · change ans ∈ (dist q).support at hans
-    change tr' = (q, ans) :: tr at hnext
-    subst hnext
-    refine ⟨List.mem_cons_self, fun _ h => List.mem_cons_of_mem _ h, ?_, ?_⟩
-    · rw [List.map_cons, List.nodup_cons]
-      refine ⟨?_, hnodup⟩
-      rintro hq_in
-      obtain ⟨⟨q', v'⟩, hp, rfl⟩ := List.mem_map.mp hq_in
-      exact lookup_ne_none_of_mem hp hlookup
-    · intro e he
-      rcases List.mem_cons.mp he with rfl | he
-      · exact hans
-      · exact hsupp e he
+  obtain ⟨hlk, -, hsub⟩ := RandomOracle.mem_support_memoize_lookup dist q hmem
+  exact ⟨List.mem_of_lookup_eq_some hlk, hsub,
+    RandomOracle.nodup_fst_of_mem_support_memoize dist q hnodup hmem,
+    (RandomOracle.memoize_invariant dist (fun q' v' => v' ∈ (dist q').support) q tr hsupp
+      (fun _ hv => hv) (ans, tr') hmem).2⟩
 
 end ProbabilityBounds
+
+/-! ### Polynomial-time certificates for straight-line trace extraction -/
+
+/-- The encoding of a Merkle hash query-answer trace `List (List Bool × List Bool)`. -/
+abbrev encMerkleTrace : List (List Bool × List Bool) ↪ List Bool :=
+  encList (encProd encBits encBits)
+
+section PolyTime
+
+variable {γ : Type} {encIn : γ ↪ List Bool}
+
+/-- Searching a Merkle trace for a digest takes polynomial time. -/
+@[program_certificate]
+theorem computableInPolyTime_findQueryInTrace
+    {tr : γ → List (List Bool × List Bool)} {digest : γ → List Bool}
+    (htr : ComputableInPolyTime tr encIn encMerkleTrace)
+    (hdigest : ComputableInPolyTime digest encIn encBits) :
+    ComputableInPolyTime (fun a => findQueryInTrace (tr a) (digest a)) encIn
+      (encSilentOption encBits) := by
+  realize_ppt [findQueryInTrace]
+
+/-- Inverting an internal-node digest in a Merkle trace takes polynomial time. -/
+@[program_certificate]
+theorem computableInPolyTime_findPreimageInTrace
+    {tr : γ → List (List Bool × List Bool)} {digest : γ → List Bool}
+    (htr : ComputableInPolyTime tr encIn encMerkleTrace)
+    (hdigest : ComputableInPolyTime digest encIn encBits) :
+    ComputableInPolyTime (fun a => findPreimageInTrace (tr a) (digest a)) encIn
+      (encSilentOption (encProd encBits encBits)) := by
+  realize_ppt [findPreimageInTrace]
+
+/-- Walking a fixed number of levels `d` down from `rt` in a Merkle trace takes polynomial time. -/
+@[program_certificate]
+theorem computableInPolyTime_extractNodeFromTrace (d : ℕ)
+    {tr : γ → List (List Bool × List Bool)} {rt : γ → List Bool} {i : γ → ℕ}
+    (htr : ComputableInPolyTime tr encIn encMerkleTrace)
+    (hrt : ComputableInPolyTime rt encIn encBits)
+    (hi : ComputableInPolyTime i encIn encUnary) :
+    ComputableInPolyTime (fun a => extractNodeFromTrace (tr a) d (rt a) (i a)) encIn
+      (encSilentOption encBits) := by
+  induction d generalizing γ rt i with
+  | zero => realize_ppt [extractNodeFromTrace]
+  | succ d ih =>
+    refine (by realize_ppt : ComputableInPolyTime
+      (fun a => (findPreimageInTrace (tr a) (rt a)).elim none fun p =>
+        extractNodeFromTrace (tr a) d (if decide ((i a / 2 ^ d) % 2 = 0) then p.1 else p.2) (i a))
+      encIn (encSilentOption encBits)).of_enc_eq fun a => by
+      simp only [extractNodeFromTrace_succ]
+      cases findPreimageInTrace (tr a) (rt a) <;> simp
+
+/-- Extracting a leaf at a fixed depth `d` from a Merkle trace takes polynomial time. -/
+@[program_certificate]
+theorem computableInPolyTime_extractLeafFromTrace (d : ℕ)
+    {tr : γ → List (List Bool × List Bool)} {rt : γ → List Bool} {i : γ → ℕ}
+    (htr : ComputableInPolyTime tr encIn encMerkleTrace)
+    (hrt : ComputableInPolyTime rt encIn encBits)
+    (hi : ComputableInPolyTime i encIn encUnary) :
+    ComputableInPolyTime (fun a => extractLeafFromTrace (tr a) d (rt a) (i a)) encIn
+      (encSilentOption encBits) := by
+  refine (by realize_ppt : ComputableInPolyTime
+      (fun a => (extractNodeFromTrace (tr a) d (rt a) (i a)).elim none
+        fun leafDigest => findQueryInTrace (tr a) leafDigest)
+      encIn (encSilentOption encBits)).of_enc_eq fun a => by
+    unfold extractLeafFromTrace
+    cases extractNodeFromTrace (tr a) d (rt a) (i a) <;> rfl
+
+/-- Extracting the full `2 ^ d`-entry leaf table at a fixed depth `d` from a Merkle trace takes
+polynomial time. -/
+@[program_certificate]
+theorem computableInPolyTime_extractTableFromTrace (d : ℕ)
+    {tr : γ → List (List Bool × List Bool)} {rt defaultLeaf : γ → List Bool}
+    (htr : ComputableInPolyTime tr encIn encMerkleTrace)
+    (hrt : ComputableInPolyTime rt encIn encBits)
+    (hdef : ComputableInPolyTime defaultLeaf encIn encBits) :
+    ComputableInPolyTime (fun a => extractTableFromTrace (tr a) d (rt a) (defaultLeaf a)) encIn
+      (encList encBits) := by
+  realize_ppt [extractTableFromTrace]
+
+/-- Extracting a collision from a Merkle trace when an opening disagrees with trace extraction takes
+polynomial time. -/
+@[program_certificate]
+theorem computableInPolyTime_extractTraceCollision
+    {H : List Bool → List Bool → List Bool}
+    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hlen : ∀ k x, (H k x).length = k.length)
+    {k : γ → List Bool} {tr : γ → List (List Bool × List Bool)} {i : γ → ℕ}
+    {leaf : γ → List Bool} {path : γ → List (List Bool)}
+    (hk : ComputableInPolyTime k encIn encBits)
+    (htr : ComputableInPolyTime tr encIn encMerkleTrace)
+    (hi : ComputableInPolyTime i encIn encUnary)
+    (hleaf : ComputableInPolyTime leaf encIn encBits)
+    (hpath : ComputableInPolyTime path encIn (encList encBits)) :
+    ComputableInPolyTime (fun a => extractTraceCollision H (k a) (tr a) (i a) (leaf a) (path a))
+      encIn (encProd encBits encBits) := by
+  refine (by realize_ppt : ComputableInPolyTime
+      (fun a => ((merkleInputs H (k a) (leaf a) (i a) (path a)).find? fun q =>
+          (findQueryInTrace (tr a) (H (k a) q)).elim true fun q' => !(q' == q)).elim
+        ([], []) fun q => (q, (findQueryInTrace (tr a) (H (k a) q)).getD []))
+      encIn (encProd encBits encBits)).of_enc_eq fun a => ?_
+  unfold extractTraceCollision
+  have hpred : (fun q => findQueryInTrace (tr a) (H (k a) q) != some q) =
+      (fun q => (findQueryInTrace (tr a) (H (k a) q)).elim true fun q' => !(q' == q)) := by
+    funext q
+    cases findQueryInTrace (tr a) (H (k a) q) <;> rfl
+  rw [hpred]
+  cases (merkleInputs H (k a) (leaf a) (i a) (path a)).find? _ <;> rfl
+
+/-- Checking `TraceConsistentWith (H (k a)) (tr a)` takes polynomial time. -/
+@[program_certificate]
+theorem computableInPolyTime_decide_traceConsistentWith
+    {H : List Bool → List Bool → List Bool}
+    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
+      (encProd encBits encBits) encBits)
+    {k : γ → List Bool} {tr : γ → List (List Bool × List Bool)}
+    (hk : ComputableInPolyTime k encIn encBits)
+    (htr : ComputableInPolyTime tr encIn encMerkleTrace) :
+    ComputableInPolyTime (fun a => decide (TraceConsistentWith (H (k a)) (tr a)))
+      encIn encBool := by
+  convert (by realize_ppt : ComputableInPolyTime
+    (fun a => (tr a).all fun p => H (k a) p.1 == p.2) encIn encBool) using 1
+  funext a
+  change decide (∀ p ∈ tr a, H (k a) p.1 = p.2) = (tr a).all fun p => H (k a) p.1 == p.2
+  rw [Bool.eq_iff_iff, decide_eq_true_eq]
+  simp only [List.all_eq_true, beq_iff_eq, Prod.forall]
+
+/-- Checking `PathQueriedInTrace H (k a) (tr a) (i a) (leaf a) (path a)` takes polynomial time. -/
+@[program_certificate]
+theorem computableInPolyTime_decide_pathQueriedInTrace
+    {H : List Bool → List Bool → List Bool}
+    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hlen : ∀ k x, (H k x).length = k.length)
+    {k : γ → List Bool} {tr : γ → List (List Bool × List Bool)} {i : γ → ℕ}
+    {leaf : γ → List Bool} {path : γ → List (List Bool)}
+    (hk : ComputableInPolyTime k encIn encBits)
+    (htr : ComputableInPolyTime tr encIn encMerkleTrace)
+    (hi : ComputableInPolyTime i encIn encUnary)
+    (hleaf : ComputableInPolyTime leaf encIn encBits)
+    (hpath : ComputableInPolyTime path encIn (encList encBits)) :
+    ComputableInPolyTime
+      (fun a => decide (PathQueriedInTrace H (k a) (tr a) (i a) (leaf a) (path a)))
+      encIn encBool := by
+  convert (by realize_ppt : ComputableInPolyTime
+    (fun a => (merkleInputs H (k a) (leaf a) (i a) (path a)).all fun q =>
+      (tr a).any fun entry => entry == (q, H (k a) q)) encIn encBool) using 1
+  funext a
+  change decide (∀ q ∈ merkleInputs H (k a) (leaf a) (i a) (path a), (q, H (k a) q) ∈ tr a) =
+    (merkleInputs H (k a) (leaf a) (i a) (path a)).all fun q =>
+      (tr a).any fun entry => entry == (q, H (k a) q)
+  rw [Bool.eq_iff_iff, decide_eq_true_eq]
+  simp only [List.all_eq_true, List.any_eq_true, beq_iff_eq]
+  refine ⟨fun h q hq => ⟨(q, H (k a) q), h q hq, rfl⟩, fun h q hq => ?_⟩
+  obtain ⟨p, hp, rfl⟩ := h q hq
+  exact hp
+
+end PolyTime
 
 end Cslib.Crypto

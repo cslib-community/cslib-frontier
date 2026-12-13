@@ -1,211 +1,212 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Abdulrahman Diaa. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Abdulrahman Diaa
 -/
 
-import CslibFrontier.Crypto.Computational.NaorYung
+module
+-- upstream: local-only (tests)
+
+public import CslibFrontier.Crypto.Protocols.PKE.NaorYung
+public import CslibFrontier.Crypto.Protocols.PKE.NaorYung.Word
+import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Tests for Naor–Yung universal one-way hash functions
+# Concrete witnesses for the Naor–Yung transform
 
-Provides concrete execution and collision-characterization checks for `naorYungPivot`,
-`naorYungCanon`, `naorYungShrink`, `naorYungStep`, `naorYungCompression`, and `naorYungHash`,
-exercises deterministic step-collision extraction (`exists_naorYungCascadeInput_collision`) and
-plain `ComputableInPolyTime` / `IsPPTOn` certificates, and proves that `naorYungStep id` is not
-target collision-resistant via an explicit two-stage strict PPT adversary achieving success
-probability at least `1 / 2` at every parameter `n` (confirming that the `OneWayPermutation`
-hypothesis is essential).
+* A toy instance of `Cslib.Crypto.Protocols.NaorYung.scheme`: identity encryption of bits and a
+  NIZK whose verifier checks that the two ciphertexts are equal.
+* An input-reading `WordCRSNIZK.IsPPT` witness (`echoCRSNIZK`).
+* Non-vacuity witnesses for `WordCRSNIZK.IsZK` (`not_isZK_leakWitness`) and
+  `WordCRSNIZK.IsSound` (`not_isSound_alwaysAccept`).
+* A fixed-length `WordPKE` witness (`toyWordPKE`) exercising `wordRel` (both true and false
+  statements) and `word_correct`, showing `malleable_not_indcca2On` applies when `msgLen n ≥ 1`.
 -/
+
+public section
 
 namespace CslibFrontierTests.Crypto.NaorYung
 
-open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.NaorYung
+open Cslib.Encoding (delimit undelimit dropDelimited undelimit_delimit_append
+  dropDelimited_delimit_append)
+open Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal
 
--- Concrete pivot, canonical representative, and 1-bit quotient evaluation:
-example : naorYungPivot 4 [false, true, false, true] = 1 := rfl
+/-! ### Toy scheme instance on structured types -/
 
-example : naorYungPivot 4 [false, false, false, false] = 0 := rfl
+/-- Identity encryption of bits, with trivial keys and coins. -/
+@[expose] def idPKE : ExplicitCoinPKE Unit Unit Bool Unit Bool where
+  keyGen := pure ((), ())
+  sampleCoins := pure ()
+  encDet _ m _ := m
+  dec _ c := some c
 
-example :
-    naorYungShrink 4 [false, true, false, true] [true, false, true, false] =
-      naorYungShrink 4 [false, true, false, true] [true, true, true, true] := rfl
+/-- A NIZK with empty proofs whose verifier accepts exactly when the two ciphertexts match. -/
+@[expose] def eqNIZK : CRSNIZK Unit Unit (Statement Unit Bool) (Witness Bool Unit) Unit where
+  setup := pure ()
+  prove _ _ _ := pure ()
+  verify _ x _ := x.ct₀ == x.ct₁
+  simSetup := pure ((), ())
+  simProve _ _ _ := pure ()
 
-example :
-    ([true, true, true, true] : List Bool) =
-      BitString.listXor 4 [[true, false, true, false], [false, true, false, true]] :=
-  naorYungShrink_collision_eq_listXor (m := 4)
-    (δ := [false, true, false, true])
-    (y₀ := [true, false, true, false])
-    (y₁ := [true, true, true, true])
-    ⟨1, by decide, rfl⟩ rfl rfl (by decide) rfl
+/-- The toy Naor–Yung scheme is correct, decrypts matching ciphertexts, and rejects mismatched
+ones. -/
+theorem witness_toy_scheme :
+    (scheme idPKE eqNIZK).Correct ∧
+      (scheme idPKE eqNIZK).decrypt ⟨(), (), (), ()⟩ ⟨true, true, ()⟩ = some true ∧
+      (scheme idPKE eqNIZK).decrypt ⟨(), (), (), ()⟩ ⟨true, false, ()⟩ = none := by
+  refine ⟨fun keys hk m ct hct => scheme_correct idPKE eqNIZK (fun _ => True)
+    (fun _ _ _ _ _ _ => rfl) ?_ keys hk m trivial ct hct, rfl, rfl⟩
+  rintro _ _ _ _ ⟨_, _, _, hc₀, hc₁⟩ _ _
+  simp [eqNIZK, idPKE, hc₀, hc₁]
 
-/-- Concrete `KeyedCompressionFamily` instantiated from `naorYungCompression` on `f = id`. -/
-def idNaorYungCompression : KeyedCompressionFamily :=
-  naorYungCompression ComputableInPolyTime.id'
+/-! ### Fixed-length `WordPKE` and `wordRel` witness -/
 
-/-- Concrete `KeyedHashFamily` instantiated from `naorYungHash` on `f = id`. -/
-def idNaorYungHash : KeyedHashFamily :=
-  naorYungHash ComputableInPolyTime.id'
+/-- A fixed-length word-level PKE family (`msgLen n = 1`, `coinLen n = 1`, `ctLen n = 2`) where
+decryption succeeds only on 2-bit ciphertexts (`c.take 1`), excluding arbitrary-length messages. -/
+@[expose] def toyWordPKE : FujisakiOkamoto.WordPKE where
+  msgLen _ := 1
+  coinLen _ := 1
+  ctLen _ := 2
+  keyGen _ := pure ([false], [false])
+  encDet _ _ m r := if m.length == 1 && r.length == 1 then m ++ r else []
+  dec _ _ c := if c.length == 2 then some (c.take 1) else none
 
-example (n : ℕ) (K msg : List Bool) (hK : K.length = (n + 1) * ((n + 1) * (n + 2))) :
-    (idNaorYungHash.eval n K msg).length = n + 1 :=
-  idNaorYungHash.length_eq n K msg hK
+/-- `toyWordPKE` is efficient. -/
+theorem isEfficient_toyWordPKE : toyWordPKE.IsEfficient := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> realize_ppt [toyWordPKE]
 
--- Concrete 2-step compression collision at `n = 1` (`blockLen 1 = 2`, `2 * blockLen 1 = 4`,
--- `keyLen 1 = 6` with `δ₀ = [true, false, true]` and `δ₁ = [false, true, false]`):
--- `x₀ = [false, false, false, false]` has step-0 input `[false, false, false]`, while
--- `x₁ = [true, false, true, false]` has step-0 input `[true, false, true] = w₀ ⊕ δ₀` and the
--- same remaining tail bit `false`, so both compress to the same 2-bit output.
-example :
-    naorYungCompressionEval id 1 [true, false, true, false, true, false]
-        [false, false, false, false] =
-      naorYungCompressionEval id 1 [true, false, true, false, true, false]
-        [true, false, true, false] := rfl
+/-- `toyWordPKE` satisfies the fixed-length correctness hypothesis of `word_correct`. -/
+theorem toyWordPKE_correct :
+    ∀ n, ∀ keys ∈ (ProbComp.eval (toyWordPKE.keyGen n)).support, ∀ m,
+      m.length = toyWordPKE.msgLen n → ∀ r, r.length = toyWordPKE.coinLen n →
+        toyWordPKE.dec n keys.2 (toyWordPKE.encDet n keys.1 m r) = some m := by
+  intro n _ _ m hm r hr
+  rcases List.length_eq_one_iff.mp hm with ⟨b, rfl⟩
+  rcases List.length_eq_one_iff.mp hr with ⟨r₀, rfl⟩
+  simp [toyWordPKE]
 
-example :
-    ∃ i < 2,
-      let K := [true, false, true, false, true, false]
-      let w₀ := naorYungCascadeInput id 1 i K [false, false, false, false]
-      let w₁ := naorYungCascadeInput id 1 i K [true, false, true, false]
-      w₀ ≠ w₁ ∧
-        naorYungStep id 1 (BitString.listRow 3 i K) w₀ =
-          naorYungStep id 1 (BitString.listRow 3 i K) w₁ :=
-  exists_naorYungCascadeInput_collision (f := id) (n := 1)
-    (K := [true, false, true, false, true, false])
-    (x₀ := [false, false, false, false]) (x₁ := [true, false, true, false])
-    rfl rfl (by decide) rfl
+/-- A valid witness–statement pair satisfies `wordRel toyWordPKE`. -/
+theorem witness_wordRel_true (n : ℕ) :
+    wordRel toyWordPKE n (delimit [true] ++ (delimit [false] ++ [true]))
+      (delimit [false] ++ (delimit [false] ++ (delimit [true, false] ++ [true, true]))) := by
+  simp [wordRel, toyWordPKE]
 
-/-- Explicit two-stage strict PPT adversary breaking `naorYungStep id`: Stage 1 commits to
-`0^{n+2}` and Stage 2 outputs the sampled key `δ` itself (`= 0^{n+2} ⊕ δ`). -/
-def idStepBreakAdversary : TargetCollisionFinder where
-  choose n := pure (List.replicate (n + 2) false, [])
-  find _ _ δ := pure δ
+/-- A statement with malformed ciphertexts has no witness in `wordRel toyWordPKE`. -/
+theorem witness_wordRel_false (n : ℕ) :
+    ¬ ∃ w, wordRel toyWordPKE n w
+      (delimit [false] ++ (delimit [false] ++ (delimit [] ++ []))) := by
+  rintro ⟨w, hw⟩
+  simp only [wordRel, toyWordPKE, undelimit_delimit_append, dropDelimited_delimit_append,
+    beq_iff_eq] at hw
+  rcases hw with ⟨hm, hr₀, -, hc₀, -⟩
+  simp [hm, hr₀] at hc₀
+  simp [hc₀.1] at hm
 
-theorem isPPT_idStepBreakAdversary : idStepBreakAdversary.IsPPT where
-  choose := by
-    dsimp only [idStepBreakAdversary]
-    ppt
-  find := by
-    dsimp only [idStepBreakAdversary]
-    ppt
+/-! ### Input-reading `WordCRSNIZK.IsPPT` witness -/
 
--- Plain `IsPPT` / `IsPPTOn` certificates for `naorYungStepInverter` and `naorYungCascadeAdversary`:
-example : IsPPT encBits (naorYungStepInverter id idStepBreakAdversary) :=
-  isPPT_naorYungStepInverter ComputableInPolyTime.id' isPPT_idStepBreakAdversary
+/-- A concrete NIZK family whose setup samples `n` random bits, whose prover tags a nonempty
+witness bit onto `(x ++ crs)` and whose verifier parses the tag and checks `(x ++ crs)`. -/
+@[expose] noncomputable def echoCRSNIZK : WordCRSNIZK := fun n =>
+  { setup := BitString.sampleList n
+    prove := fun crs x w => pure ((w == []) :: (x ++ crs))
+    verify := fun crs x π => !(π == []) && (π.tail == x ++ crs)
+    simSetup := do let r ← BitString.sampleList n; return (r, r)
+    simProve := fun _ trap x => pure (true :: (x ++ trap)) }
 
-example : (naorYungCascadeAdversary id idStepBreakAdversary).IsPPT :=
-  isPPT_naorYungCascadeAdversary ComputableInPolyTime.id' isPPT_idStepBreakAdversary
+/-- `echoCRSNIZK` satisfies `WordCRSNIZK.IsPPT`. -/
+theorem isPPT_echoCRSNIZK : echoCRSNIZK.IsPPT :=
+  ⟨by realize_ppt [echoCRSNIZK], by realize_ppt [echoCRSNIZK], by realize_ppt [echoCRSNIZK],
+    by realize_ppt [echoCRSNIZK], by realize_ppt [echoCRSNIZK]⟩
 
-/-- When `f = id` (which is invertible in polynomial time and therefore not one-way),
-`naorYungStep id` is not target collision-resistant: `idStepBreakAdversary` succeeds whenever the
-first bit of `δ` is `true`, which occurs with probability `1 / 2` at every parameter `n`. -/
-theorem not_targetCollisionResistantOn_naorYungStep_id :
-    ¬ TargetCollisionResistantOn (fun n => n + 2) (naorYungStep id)
-      (fun n w => w.length == n + 2) := by
-  have hc : (1 / 2 : ℝ≥0) ≠ 0 := by norm_num
-  refine not_targetCollisionResistantOn_of_le_succProbability hc
-    idStepBreakAdversary isPPT_idStepBreakAdversary fun n => ?_
-  have hcol_true : ∀ tail : List Bool, tail.length = n + 1 →
-      isCollision (naorYungStep id n) (fun m w => w.length == m + 2) n
-        (true :: tail) (List.replicate (n + 2) false) (true :: tail) = true := by
-    intro tail htail
-    have hδ_len : (true :: tail).length = n + 2 := by simp [htail]
-    have hne : List.replicate (n + 2) false ≠ true :: tail := by
-      intro heq
-      rw [List.replicate_succ] at heq
-      injection heq with hhead
-      exact Bool.noConfusion hhead
-    have hpivot : naorYungPivot (n + 2) (true :: tail) = 0 := by
-      simp [naorYungPivot, List.range_succ_eq_map]
-    have hrow_z :
-        BitString.listRow (n + 2) 0 (List.replicate (n + 2) false) =
-          List.replicate (n + 2) false := by
-      rw [BitString.listRow_zero, BitString.ofFn_ofList List.length_replicate]
-    have hrow_d : BitString.listRow (n + 2) 0 (true :: tail) = true :: tail := by
-      rw [BitString.listRow_zero, BitString.ofFn_ofList hδ_len]
-    have hxor_self :
-        BitString.listXor (n + 2) [true :: tail, true :: tail] =
-          List.replicate (n + 2) false := by
-      rw [BitString.listXor_pair]
-      have hsum : BitString.ofList (n + 2) (true :: tail) +
-          BitString.ofList (n + 2) (true :: tail) = 0 :=
-        funext fun _ => Bool.xor_self _
-      rw [hsum]
-      change List.ofFn (fun _ : Fin (n + 2) => false) = _
-      simp only [List.ofFn_const]
-    have hget_z : (List.replicate (n + 2) false).getD 0 false = false := by
-      rw [List.replicate_succ]
-      rfl
-    have hcanon :
-        naorYungCanon (n + 2) (true :: tail) (List.replicate (n + 2) false) =
-          naorYungCanon (n + 2) (true :: tail) (true :: tail) := by
-      unfold naorYungCanon
-      rw [hrow_z, hrow_d]
-      simp only [hpivot, hget_z, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte, hxor_self]
-    rw [isCollision_eq_true_iff]
-    refine ⟨by simp, by simp [htail], hne, ?_⟩
-    simp only [naorYungStep, id_eq, hrow_z, hrow_d, naorYungShrink, hcanon]
-  have heval_ge :
-      (1 / 2 : ENNReal) ≤
-        (ProbComp.eval
-          (targetCollisionGame (fun m => m + 2) (naorYungStep id)
-            (fun m w => w.length == m + 2) idStepBreakAdversary n)) true := by
-    simp only [targetCollisionGame, idStepBreakAdversary, pure_bind, ProbComp.eval_bind,
-      BitString.eval_sampleList, ProbComp.eval_pure]
-    rw [BitString.uniformList_succ]
-    simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def, PMF.bind_apply]
-    have hle_sum :
-        PMF.uniformOfFintype Bool true *
-          ((BitString.uniformList (n + 1)).bind fun tail =>
-            PMF.pure
-              (isCollision (naorYungStep id n) (fun m w => w.length == m + 2) n
-                (true :: tail) (List.replicate (n + 2) false) (true :: tail))) true ≤
-          ∑' b : Bool, PMF.uniformOfFintype Bool b *
-            ((BitString.uniformList (n + 1)).bind fun tail =>
-              PMF.pure
-                (isCollision (naorYungStep id n) (fun m w => w.length == m + 2) n
-                  (b :: tail) (List.replicate (n + 2) false) (b :: tail))) true := by
-      rw [tsum_fintype, Fintype.sum_bool]
-      exact le_self_add
-    have htail_one :
-        ((BitString.uniformList (n + 1)).bind fun tail =>
-          PMF.pure
-            (isCollision (naorYungStep id n) (fun m w => w.length == m + 2) n
-              (true :: tail) (List.replicate (n + 2) false) (true :: tail))) true = 1 := by
-      have hcongr :
-          ((BitString.uniformList (n + 1)).bind fun tail =>
-            PMF.pure
-              (isCollision (naorYungStep id n) (fun m w => w.length == m + 2) n
-                (true :: tail) (List.replicate (n + 2) false) (true :: tail))) =
-            PMF.pure true := by
-        calc
-          _ = (BitString.uniformList (n + 1)).bind (fun _ => PMF.pure true) := by
-                apply PMF.bind_congr_on_support
-                intro tail htail
-                rw [hcol_true tail (BitString.length_of_mem_support_uniformList htail)]
-          _ = PMF.pure true := PMF.bind_const _ _
-      rw [hcongr, PMF.pure_apply_self]
-    have hbool_half : PMF.uniformOfFintype Bool true = (1 / 2 : ENNReal) := by
-      simp [PMF.uniformOfFintype_apply]
-    calc
-      (1 / 2 : ENNReal) = PMF.uniformOfFintype Bool true * 1 := by rw [hbool_half, mul_one]
-      _ = _ := by rw [← htail_one]
-      _ ≤ _ := hle_sum
-  unfold Game.succProbability
-  have hhalf_toNNReal : ((1 / 2 : ENNReal).toNNReal) = (1 / 2 : ℝ≥0) := by
-    simp [one_div, ENNReal.toNNReal_ofNat]
-  rw [← hhalf_toNNReal]
-  exact ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) heval_ge
+/-! ### Non-vacuity of `WordCRSNIZK.IsZK` and `WordCRSNIZK.IsSound` -/
 
--- Main `OneWayPermutation` endpoints type-check cleanly:
-example {f : List Bool → List Bool} (hf : OneWayPermutation f) :
-    (naorYungHash hf.oneWay.polyTime).TargetCollisionResistant :=
-  hf.targetCollisionResistant_naorYungHash
+/-- A NIZK family that leaks its witness verbatim and simulates proofs as `[]`. -/
+@[expose] def leakWitnessNIZK : WordCRSNIZK := fun _ =>
+  { setup := pure []
+    prove := fun _ _ w => pure w
+    verify := fun _ _ _ => true
+    simSetup := pure ([], [])
+    simProve := fun _ _ _ => pure [] }
 
-example {f : List Bool → List Bool} (hf : OneWayPermutation f) :
-    ∃ H : KeyedHashFamily, H.TargetCollisionResistant :=
-  hf.exists_targetCollisionResistant_keyedHashFamily
+/-- **`WordCRSNIZK.IsZK` is non-vacuous**: `leakWitnessNIZK` is efficient and complete, yet fails
+`IsZK` on 1-bit witnesses because an efficient distinguisher samples a random bit witness and
+checks whether the proof equals it. -/
+theorem not_isZK_leakWitness :
+    leakWitnessNIZK.IsPPT ∧ leakWitnessNIZK.Complete (fun _ w _ => w.length = 1) ∧
+      ¬ leakWitnessNIZK.IsZK (fun _ w _ => w.length = 1) := by
+  refine ⟨⟨by realize_ppt [leakWitnessNIZK], by realize_ppt [leakWitnessNIZK],
+      by realize_ppt [leakWitnessNIZK], by realize_ppt [leakWitnessNIZK],
+      by realize_ppt [leakWitnessNIZK]⟩,
+    fun _ _ _ _ _ _ _ _ => rfl, ?_⟩
+  intro hZK
+  let D : ℕ → TwoStage (List Bool) (List Bool × List Bool) (List Bool) Bool (List Bool) :=
+    fun _ =>
+      { choose := fun _ => do let b ← ProbComp.uniform Bool; return (([], [b]), [b])
+        guess := fun st π => return (st == π) }
+  have hD : TwoStage.IsPPT encBits (encProd encBits encBits) encBits encBool encBits D :=
+    ⟨by realize_ppt [D], by realize_ppt [D]⟩
+  have hvalid : ∀ n, CRSNIZK.ValidZKAdversary (fun w _ => w.length = 1) (D n) := by
+    intro n _ x w st h
+    simp only [D, ProbComp.eval_bind, ProbComp.eval_pure, PMF.support_bind, PMF.support_pure,
+      Set.mem_iUnion, Set.mem_singleton_iff, Prod.mk.injEq] at h
+    rcases h with ⟨b, -, ⟨-, rfl⟩, -⟩
+    rfl
+  have hadv : ∀ n, (leakWitnessNIZK n).zkAdvantage (D n) = 1 := by
+    intro n
+    have hreal : ProbComp.eval ((leakWitnessNIZK n).zkRealExperiment (D n)) = PMF.pure true := by
+      simp only [CRSNIZK.zkRealExperiment, leakWitnessNIZK, D, pmf_norm]
+      simp only [beq_self_eq_true, ProbComp.eval_uniform]
+      exact PMF.bind_const _ _
+    have hsim : ProbComp.eval ((leakWitnessNIZK n).zkSimExperiment (D n)) = PMF.pure false := by
+      simp only [CRSNIZK.zkSimExperiment, leakWitnessNIZK, D, pmf_norm]
+      simp only [show ∀ a : Bool, ([a] == []) = false from fun _ => rfl, ProbComp.eval_uniform]
+      exact PMF.bind_const _ _
+    simp [CRSNIZK.zkAdvantage, Experiment.advantage, Game.advantage, Game.succProbability,
+      hreal, hsim]
+  exact not_negligible_const one_ne_zero ((hZK D hD hvalid).congr hadv)
+
+/-- An efficient, perfectly zero-knowledge and complete NIZK whose verifier accepts every proof. -/
+@[expose] def alwaysAcceptNIZK : WordCRSNIZK := fun _ =>
+  { setup := pure []
+    prove := fun _ _ _ => pure []
+    verify := fun _ _ _ => true
+    simSetup := pure ([], [])
+    simProve := fun _ _ _ => pure [] }
+
+/-- **`WordCRSNIZK.IsSound` is non-vacuous** and `word_correct` applies to fixed-length `WordPKE`:
+`alwaysAcceptNIZK` is efficient, complete and zero knowledge for `wordRel toyWordPKE`, makes the
+word-level scheme correct on 1-bit messages (`word_correct`), and fails `IsSound`. -/
+theorem not_isSound_alwaysAccept :
+    alwaysAcceptNIZK.IsPPT ∧ alwaysAcceptNIZK.IsZK (wordRel toyWordPKE) ∧
+      (∀ n, ∀ keys ∈ (ProbComp.eval (wordKeyGen toyWordPKE alwaysAcceptNIZK n)).support,
+        ∀ m, m.length = toyWordPKE.msgLen n →
+          ∀ ct ∈ (ProbComp.eval (wordEncrypt toyWordPKE alwaysAcceptNIZK n keys.1 m)).support,
+            wordDecrypt toyWordPKE alwaysAcceptNIZK n keys.2 ct = some m) ∧
+      ¬ alwaysAcceptNIZK.IsSound (wordRel toyWordPKE) := by
+  have hcomp : alwaysAcceptNIZK.Complete (wordRel toyWordPKE) := fun _ _ _ _ _ _ _ _ => rfl
+  refine ⟨⟨by realize_ppt [alwaysAcceptNIZK], by realize_ppt [alwaysAcceptNIZK],
+      by realize_ppt [alwaysAcceptNIZK], by realize_ppt [alwaysAcceptNIZK],
+      by realize_ppt [alwaysAcceptNIZK]⟩,
+    fun D _ _ => by simp [CRSNIZK.zkAdvantage, CRSNIZK.zkRealExperiment, CRSNIZK.zkSimExperiment,
+      alwaysAcceptNIZK, negligible_zero],
+    fun n => word_correct toyWordPKE alwaysAcceptNIZK toyWordPKE_correct hcomp n, ?_⟩
+  intro hSnd
+  let falseStmt := delimit [false] ++ (delimit [false] ++ (delimit [] ++ []))
+  let B : ℕ → List Bool → ProbComp (Option (List Bool × List Bool)) :=
+    fun _ _ => pure (some (falseStmt, []))
+  have hB : IsPPTOn (encProd encUnary encBits) (encSilentOption (encProd encBits encBits))
+      (fun (n, crs) => B n crs) := by realize_ppt [B, falseStmt]
+  have hsucc : ∀ n, Experiment.succProbability
+      ((alwaysAcceptNIZK n).soundnessExperiment (wordRel toyWordPKE n) (B n)) = 1 := by
+    intro n
+    have hnf : ¬∃ w, wordRel toyWordPKE n w falseStmt := witness_wordRel_false n
+    simp only [CRSNIZK.soundnessExperiment, Experiment.succProbability, alwaysAcceptNIZK, B,
+      Game.succProbability, pmf_norm, Bool.true_and, hnf, not_false_eq_true, decide_true]
+    simp
+  exact not_negligible_const one_ne_zero ((hSnd B hB).congr hsucc)
 
 end CslibFrontierTests.Crypto.NaorYung

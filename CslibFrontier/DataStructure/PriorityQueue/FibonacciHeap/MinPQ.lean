@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Memory
+public import CslibFrontier.Foundations.Data.Fin.Decode
 
 /-!
 # A Fibonacci heap with handles and values over memory
@@ -106,15 +107,12 @@ instance (n : ℕ) : DecidablePred (Slot.ok n) := fun c => by
 abbrev Lower (n K w : ℕ) : StateTransitionSpec :=
   product (indexedMinPQSpec n K) (Record.spec (Slot.ok n) w)
 
-/-- The handle a word names, if any. -/
-def toHandle (n x : ℕ) : Option (Fin n) := if h : x < n then some ⟨x, h⟩ else none
-
 /-- The allocator state that the heap and the slots represent: the heap's keys with the slots'
 values, the stack read from its top down, and the bump pointer. -/
 def allocState {n : ℕ} : IndexedMinPQ.State n × (Slot → ℕ) → PriorityQueue.MinPQ.AllocState n
   | (s, g) =>
     ⟨fun h => (s h).map fun u => (u, g (.val h)),
-      (List.range (g .top)).reverse.filterMap fun i => toHandle n (g (.free i)), g .fresh⟩
+      (List.range (g .top)).reverse.filterMap fun i => Fin.ofNat? n (g (.free i)), g .fresh⟩
 
 /-- The representation invariant: the allocator state is well formed, the stack holds handles,
 and keys are at most `K`. -/
@@ -204,7 +202,7 @@ def methods (n U V K w : ℕ) : Methods (allocSpec n U V) (Lower n K w)
     else do
       wr .top (t - 1)
       let x ← rd (.free (t - 1))
-      match toHandle n x with
+      match Fin.ofNat? n x with
       | none => pure none
       | some h => do
         wr (.val h) v
@@ -283,7 +281,7 @@ theorem run_insert_fresh {u v : ℕ} (ht : g .top = 0) (hf : g .fresh < n) :
 
 /-- `insert u v` pops the top freed handle `h`. -/
 theorem run_insert_pop {u v : ℕ} {h : Fin n} (ht : g .top ≠ 0)
-    (hh : toHandle n (g (.free (g .top - 1))) = some h) :
+    (hh : Fin.ofNat? n (g (.free (g .top - 1))) = some h) :
     (Lower n K w).runClient (s, g) (methods n U V K w (.insert u v)) =
       (some h, (Function.update s h (some u),
         Function.update (Function.update g .top (g .top - 1)) (.val h) v),
@@ -318,33 +316,121 @@ theorem run_extractMin :
 /-- The stack lists the handles of its `top` cells. -/
 theorem length_freeList (hfree : ∀ i < g .top, g (.free i) < n) :
     (allocState (s, g)).freeList.length = g .top := by
-  change ((List.range (g .top)).reverse.filterMap fun i => toHandle n (g (.free i))).length = _
+  change ((List.range (g .top)).reverse.filterMap fun i => Fin.ofNat? n (g (.free i))).length = _
   rw [List.length_filterMap_eq_countP, List.countP_eq_length.mpr, List.length_reverse,
     List.length_range]
   intro i hi
   simp only [List.mem_reverse, List.mem_range] at hi
-  simp [toHandle, hfree i hi]
+  simp [Fin.ofNat?, hfree i hi]
 
 /-- The stack's top cell holds the head of the free list. -/
 theorem freeList_eq_cons {t : ℕ} (ht : g .top = t + 1) :
-    (allocState (s, g)).freeList = (toHandle n (g (.free t))).toList ++
-      (List.range t).reverse.filterMap fun i => toHandle n (g (.free i)) := by
+    (allocState (s, g)).freeList = (Fin.ofNat? n (g (.free t))).toList ++
+      (List.range t).reverse.filterMap fun i => Fin.ofNat? n (g (.free i)) := by
   change (List.range (g .top)).reverse.filterMap _ = _
   rw [ht, List.range_succ, List.reverse_append, List.reverse_singleton, List.singleton_append,
     List.filterMap_cons]
-  cases toHandle n (g (.free t)) <;> rfl
+  cases Fin.ofNat? n (g (.free t)) <;> rfl
 
 /-- The free list read from slots that agree on the stack. -/
 private theorem freeList_filterMap_congr {g' : Slot → ℕ} {t : ℕ}
     (h : ∀ i < t, g' (.free i) = g (.free i)) :
-    ((List.range t).reverse.filterMap fun i => toHandle n (g' (.free i))) =
-      (List.range t).reverse.filterMap fun i => toHandle n (g (.free i)) :=
-  List.filterMap_congr fun i hi => by
+    ((List.range t).reverse.filterMap fun i => Fin.ofNat? n (g' (.free i))) =
+      (List.range t).reverse.filterMap fun i => Fin.ofNat? n (g (.free i)) :=
+  List.filterMap_congr rfl fun i hi => by
     rw [h i (List.mem_range.mp (List.mem_reverse.mp hi))]
 
 /-- The representation: `Inv` of the heap's state and the slots. -/
 def Rep (n K : ℕ) : IndexedMinPQ.State n × (Slot → ℕ) → Prop
   | (s, g) => Inv n K s g
+
+/-- Reading `some (u, v)` from `(allocState (s, g)).entries h` recovers the heap key and slot
+value directly without rewriting unrelated hypotheses. -/
+private theorem allocState_entries_eq_some {h : Fin n} {u v : ℕ}
+    (he : (allocState (s, g)).entries h = some (u, v)) :
+    s h = some u ∧ g (.val h) = v := by
+  cases hsh : s h with
+  | none => simp [allocState, hsh] at he
+  | some k =>
+    simp only [allocState, hsh, Option.map_some, Option.some.injEq, Prod.mk.injEq] at he
+    exact ⟨he.1 ▸ rfl, he.2⟩
+
+/-- Updating key `h` in the heap while preserving all other `.val` slots updates only entry `h`
+of `allocState`. -/
+private theorem allocState_entries_update {g' : Slot → ℕ} {h : Fin n} (o : Option ℕ) {v : ℕ}
+    (hv : o.isSome → g' (.val h) = v) (hg : ∀ k : Fin n, k ≠ h → g' (.val k) = g (.val k)) :
+    Function.update (allocState (s, g)).entries h (o.map (·, v)) =
+      (allocState (Function.update s h o, g')).entries := by
+  funext k
+  by_cases hk : k = h
+  · subst hk
+    cases o <;> simp [allocState, hv]
+  · simp [allocState, hk, hg k hk]
+
+/-- Updating key `h` to `o` preserves the key upper bound `K` whenever any stored key in `o` is
+at most `K`. -/
+private theorem keys_update_le {h : Fin n} {o : Option ℕ}
+    (hkeys : ∀ h' u, s h' = some u → u ≤ K) (ho : ∀ u, o = some u → u ≤ K) :
+    ∀ h' u, Function.update s h o h' = some u → u ≤ K := by
+  intro h' u hu
+  by_cases hh : h' = h
+  · subst hh
+    exact ho u (by simpa using hu)
+  · exact hkeys h' u (by simpa [hh] using hu)
+
+/-- Handle-allocation prefix of `methods ... (.insert u v)` under `Inv n U s g` with room: either
+bumps `fresh` (when `top = 0`) or pops `free[top - 1]`, producing a free handle `h`, intermediate
+slot map `g₁`, and three valid unit-cost slot operations matching `allocHandle`. -/
+private theorem insert_alloc_spec (hn : Fits w n) (hI : Inv n U s g)
+    (hsz : PriorityQueue.MinPQ.size (allocState (s, g)).entries < n) (u v : ℕ) :
+    ∃ (h : Fin n) (g₁ : Slot → ℕ) (pre : List (Lower n U w).Op),
+      (Lower n U w).runClient (s, g) (methods n U V U w (.insert u v)) =
+        (some h, (Function.update s h (some u), Function.update g₁ (.val h) v),
+          pre ++ [.inr (.write (.val h) v), .inl (.insert h u)]) ∧
+      (∀ os, (Lower n U w).ValidHistory (s, g) (pre ++ os) ↔
+        (Lower n U w).ValidHistory (s, g₁) os) ∧
+      (Lower n U w).totalCost (productCharge (FibonacciHeap.charge n) fun _ _ => 1)
+        (s, g) pre = 3 ∧
+      ((Lower n U w).run (s, g) pre).1 = (s, g₁) ∧
+      PriorityQueue.MinPQ.allocHandle (allocState (s, g)) =
+        some (h, (allocState (s, g₁)).freeList, g₁ .fresh) ∧
+      s h = none ∧
+      (∀ k : Fin n, g₁ (.val k) = g (.val k)) ∧
+      (∀ i < g₁ .top, g₁ (.free i) < n) := by
+  obtain ⟨⟨hfr_le, -, hfl_none, hbump, hsum⟩, hfree, -⟩ := hI
+  have hlen := length_freeList (s := s) hfree
+  have hfresh : (allocState (s, g)).fresh = g .fresh := rfl
+  by_cases ht : g .top = 0
+  · have hf : g .fresh < n := by omega
+    refine ⟨⟨g .fresh, hf⟩, Function.update g .fresh (g .fresh + 1),
+      [.inr (.read .top), .inr (.read .fresh), .inr (.write .fresh (g .fresh + 1))],
+      run_insert_fresh ht hf, fun _ => ⟨fun ⟨_, _, _, h⟩ => h, fun h => ⟨trivial, trivial,
+        ⟨trivial, hn.of_le hf⟩, h⟩⟩, rfl, rfl, ?_, ?_, fun _ => rfl, fun _ hi => by simp [ht] at hi⟩
+    · have hfl0 : (allocState (s, g)).freeList = [] := by simp [allocState, ht]
+      unfold PriorityQueue.MinPQ.allocHandle
+      rw [hfl0]
+      simp [allocState, ht, hf]
+    · simpa [allocState] using hbump ⟨g .fresh, hf⟩ le_rfl
+  · obtain ⟨t, ht'⟩ : ∃ t, g .top = t + 1 := ⟨g .top - 1, by omega⟩
+    have hfl₀ := freeList_eq_cons (s := s) ht'
+    have htn : g (.free t) < n := hfree t (by omega)
+    set h : Fin n := ⟨g (.free t), htn⟩
+    have hh : Fin.ofNat? n (g (.free (g .top - 1))) = some h := by simp [Fin.ofNat?, ht', htn, h]
+    refine ⟨h, Function.update g .top (g .top - 1),
+      [.inr (.read .top), .inr (.write .top (g .top - 1)), .inr (.read (.free (g .top - 1)))],
+      run_insert_pop ht hh, fun _ => ⟨fun ⟨_, _, _, hv⟩ => hv, fun hv => ⟨trivial,
+        ⟨trivial, hn.of_le (by omega)⟩, (by change g .top - 1 < n; omega), hv⟩⟩, rfl, rfl,
+      ?_, ?_, fun _ => rfl, fun i hi => ?_⟩
+    · unfold PriorityQueue.MinPQ.allocHandle
+      rw [hfl₀]
+      simp [Fin.ofNat?, htn, h, allocState, ht']
+    · have hmem : h ∈ (allocState (s, g)).freeList := by
+        rw [hfl₀]
+        simp [Fin.ofNat?, htn, h]
+      simpa [allocState] using (hfl_none h hmem).2
+    · simp only [Function.update_apply, reduceCtorEq, ite_false, ite_true, ht',
+        Nat.add_sub_cancel] at hi ⊢
+      exact hfree i (by omega)
 
 /-- **Each operation does what the allocator does**, admissibly, and keeps the invariant. -/
 theorem methods_spec (hn : Fits w n) (hV : Fits w V) (hI : Inv n U s g)
@@ -355,135 +441,52 @@ theorem methods_spec (hn : Fits w n) (hV : Fits w V) (hI : Inv n U s g)
           (Lower n U w).clientResult (s, g) (methods n U V U w o)) ∧
       Rep n U ((Lower n U w).clientState (s, g) (methods n U V U w o)) := by
   have hwf' := (PriorityQueue.MinPQ.stepAlloc_refines_spec hI.wf o hv).2
-  obtain ⟨⟨hfr_le, -, hfl_none, hbump, hsum⟩, hfree, hkeys⟩ := hI
-  have hlen := length_freeList (s := s) hfree
   simp only [StateTransitionSpec.clientHistory, StateTransitionSpec.clientState,
     StateTransitionSpec.clientResult]
   cases o with
   | isEmpty =>
     rw [run_isEmpty]
-    refine ⟨⟨trivial, trivial⟩, by simp [PriorityQueue.MinPQ.stepAlloc, dom_allocState],
-      ⟨hwf', hfree, hkeys⟩⟩
+    exact ⟨⟨trivial, trivial⟩, by simp [PriorityQueue.MinPQ.stepAlloc, dom_allocState],
+      ⟨hwf', hI.free_lt, hI.keys⟩⟩
   | get h =>
     rw [run_get]
     cases hs : s h with
     | none =>
-      refine ⟨⟨trivial, trivial⟩, by simp [PriorityQueue.MinPQ.stepAlloc, allocState, hs],
-        ⟨hwf', hfree, hkeys⟩⟩
-    | some u =>
-      refine ⟨⟨trivial, h.isLt, trivial⟩, by simp [PriorityQueue.MinPQ.stepAlloc, allocState, hs],
-        ⟨hwf', hfree, hkeys⟩⟩
+      exact ⟨⟨trivial, trivial⟩, by simp [PriorityQueue.MinPQ.stepAlloc, allocState, hs],
+        ⟨hwf', hI.free_lt, hI.keys⟩⟩
+    | some _ =>
+      exact ⟨⟨trivial, h.isLt, trivial⟩, by simp [PriorityQueue.MinPQ.stepAlloc, allocState, hs],
+        ⟨hwf', hI.free_lt, hI.keys⟩⟩
   | decreaseKey h u' =>
     obtain ⟨u, v, huv, hu'⟩ := hv
-    have hs : s h = some u ∧ g (.val h) = v := by
-      cases hsh : s h <;> simp_all [allocState]
+    have hs := allocState_entries_eq_some huv
     rw [run_decreaseKey]
     have heq : PriorityQueue.MinPQ.stepAlloc (allocState (s, g)) (.decreaseKey h u') =
         (allocState (Function.update s h (some u'), g), ()) := by
       simp only [PriorityQueue.MinPQ.stepAlloc, huv]
-      congr 2 with h' : 1
-      by_cases hh : h' = h
-      · subst hh
-        simp [allocState, hs.2]
-      · simp [allocState, hh]
-    refine ⟨⟨⟨⟨u, hs.1, hu'⟩, hu'.trans (hkeys h u hs.1)⟩, trivial⟩, heq,
-      ⟨by rw [heq] at hwf'; exact hwf', hfree, fun h' k hk => ?_⟩⟩
-    by_cases hh : h' = h
-    · subst hh
-      simp only [Function.update_self, Option.some.injEq] at hk
-      exact hk ▸ hu'.trans (hkeys _ u hs.1)
-    · rw [Function.update_of_ne hh] at hk
-      exact hkeys h' k hk
+      refine Prod.ext ?_ rfl
+      change (⟨_, _, _⟩ : PriorityQueue.MinPQ.AllocState n) = ⟨_, _, _⟩
+      congr 1
+      exact allocState_entries_update (some u') (fun _ => hs.2) fun _ _ => rfl
+    exact ⟨⟨⟨⟨u, hs.1, hu'⟩, hu'.trans (hI.keys h u hs.1)⟩, trivial⟩, heq,
+      ⟨by rw [heq] at hwf'; exact hwf', hI.free_lt,
+        keys_update_le hI.keys fun _ he => Option.some.inj he ▸ hu'.trans (hI.keys h u hs.1)⟩⟩
   | insert u v =>
     obtain ⟨hsz, hu, hvV⟩ := hv
-    have hfresh : (allocState (s, g)).fresh = g .fresh := rfl
-    have htop_le : g .top ≤ n := by omega
-    by_cases ht : g .top = 0
-    · have hf : g .fresh < n := by omega
-      rw [run_insert_fresh ht hf]
-      have hnone : s ⟨g .fresh, hf⟩ = none := by
-        have := hbump ⟨g .fresh, hf⟩ le_rfl
-        simpa [allocState] using this
-      have hah : PriorityQueue.MinPQ.allocHandle (allocState (s, g)) =
-          some (⟨g .fresh, hf⟩, [], g .fresh + 1) := by
-        have hfl0 : (allocState (s, g)).freeList = [] := by simp [allocState, ht]
-        unfold PriorityQueue.MinPQ.allocHandle
-        rw [hfl0]
-        simp only [hfresh, hf, ↓reduceDIte]
-      have heq : PriorityQueue.MinPQ.stepAlloc (allocState (s, g)) (.insert u v) =
-          (allocState (Function.update s ⟨g .fresh, hf⟩ (some u),
-            Function.update (Function.update g .fresh (g .fresh + 1)) (.val (g .fresh)) v),
-            some ⟨g .fresh, hf⟩) := by
-        simp only [PriorityQueue.MinPQ.stepAlloc, hah]
-        refine Prod.ext ?_ rfl
-        change (⟨_, _, _⟩ : PriorityQueue.MinPQ.AllocState n) = ⟨_, _, _⟩
-        congr 1
-        · funext h'
-          by_cases hh : h' = ⟨g .fresh, hf⟩
-          · subst hh
-            simp [allocState]
-          · have hv' : (Slot.val h'.val) ≠ .val (g .fresh) := fun e =>
-              hh (Fin.ext (Slot.val.inj e))
-            simp [allocState, hh, Function.update_of_ne hv']
-        · simp [ht]
-      refine ⟨⟨trivial, trivial, ⟨trivial, hn.of_le hf⟩, ⟨hf, hV.of_le hvV.le⟩,
-        ⟨hnone, hu.le⟩, trivial⟩, heq, ⟨by rw [heq] at hwf'; exact hwf', fun i hi => ?_,
-        fun h' k hk => ?_⟩⟩
-      · simp [ht] at hi
-      · by_cases hh : h' = ⟨g .fresh, hf⟩
-        · subst hh
-          simp only [Function.update_self, Option.some.injEq] at hk
-          omega
-        · rw [Function.update_of_ne hh] at hk
-          exact hkeys h' k hk
-    · obtain ⟨t, ht'⟩ : ∃ t, g .top = t + 1 := ⟨g .top - 1, by omega⟩
-      have hfl₀ := freeList_eq_cons (s := s) ht'
-      have htn : g (.free t) < n := hfree t (by omega)
-      set h : Fin n := ⟨g (.free t), htn⟩ with hh_def
-      have hh : toHandle n (g (.free (g .top - 1))) = some h := by
-        simp [toHandle, ht', htn, h]
-      have hmem : h ∈ (allocState (s, g)).freeList := by
-        rw [hfl₀]
-        simp [toHandle, htn, h]
-      have hnone : s h = none := by
-        have := (hfl_none h hmem).2
-        simpa [allocState] using this
-      rw [run_insert_pop ht hh]
-      have hah : PriorityQueue.MinPQ.allocHandle (allocState (s, g)) =
-          some (h, (List.range t).reverse.filterMap fun i => toHandle n (g (.free i)),
-            g .fresh) := by
-        unfold PriorityQueue.MinPQ.allocHandle
-        rw [hfl₀]
-        simp [toHandle, htn, h, hfresh]
-      have heq : PriorityQueue.MinPQ.stepAlloc (allocState (s, g)) (.insert u v) =
-          (allocState (Function.update s h (some u),
-            Function.update (Function.update g .top (g .top - 1)) (.val h) v), some h) := by
-        simp only [PriorityQueue.MinPQ.stepAlloc, hah]
-        refine Prod.ext ?_ rfl
-        change (⟨_, _, _⟩ : PriorityQueue.MinPQ.AllocState n) = ⟨_, _, _⟩
-        congr 1
-        · funext h'
-          by_cases hh' : h' = h
-          · subst hh'
-            simp [allocState]
-          · have hv' : (Slot.val h'.val) ≠ .val h.val := fun e => hh' (Fin.ext (Slot.val.inj e))
-            simp [allocState, hh', Function.update_of_ne hv']
-        · change _ = (List.range (Function.update (Function.update g .top (g .top - 1))
-            (.val h) v .top)).reverse.filterMap _
-          simp only [Function.update_apply, reduceCtorEq, ite_false, ite_true, ht',
-            Nat.add_sub_cancel]
-      refine ⟨⟨trivial, ⟨trivial, hn.of_le (by omega)⟩, (by change g .top - 1 < n; omega),
-        ⟨h.isLt, hV.of_le hvV.le⟩, ⟨hnone, hu.le⟩, trivial⟩, heq,
-        ⟨by rw [heq] at hwf'; exact hwf', fun i hi => ?_, fun h' k hk => ?_⟩⟩
-      · simp only [Function.update_apply, reduceCtorEq, ite_false, ite_true, ht',
-          Nat.add_sub_cancel] at hi ⊢
-        exact hfree i (by omega)
-      · by_cases hh' : h' = h
-        · subst hh'
-          simp only [Function.update_self, Option.some.injEq] at hk
-          omega
-        · rw [Function.update_of_ne hh'] at hk
-          exact hkeys h' k hk
+    obtain ⟨h, g₁, pre, hrun, hpre_v, _, _, hah, hnone, hval, hfree'⟩ :=
+      insert_alloc_spec hn hI hsz u v
+    rw [hrun]
+    have heq : PriorityQueue.MinPQ.stepAlloc (allocState (s, g)) (.insert u v) =
+        (allocState (Function.update s h (some u), Function.update g₁ (.val h) v), some h) := by
+      simp only [PriorityQueue.MinPQ.stepAlloc, hah]
+      refine Prod.ext ?_ rfl
+      change (⟨_, _, _⟩ : PriorityQueue.MinPQ.AllocState n) = ⟨_, _, _⟩
+      congr 1
+      exact allocState_entries_update (some u) (fun _ => by simp)
+        fun k hk => by simp [Fin.val_ne_of_ne hk, hval]
+    exact ⟨(hpre_v _).mpr ⟨⟨h.isLt, hV.of_le hvV.le⟩, ⟨hnone, hu.le⟩, trivial⟩, heq,
+      ⟨by rw [heq] at hwf'; exact hwf', by simpa using hfree',
+        keys_update_le hI.keys fun _ he => Option.some.inj he ▸ hu.le⟩⟩
   | extractMin =>
     rw [run_extractMin]
     rcases hfm : IndexedMinPQ.findMin s with _ | ⟨h, u⟩
@@ -493,47 +496,39 @@ theorem methods_spec (hn : Fits w n) (hV : Fits w V) (hI : Inv n U s g)
       have heq : PriorityQueue.MinPQ.stepAlloc (allocState (s, g)) .extractMin =
           (allocState (s, g), none) := by
         simp only [PriorityQueue.MinPQ.stepAlloc, hemp]
-      refine ⟨⟨trivial, trivial⟩, heq, ⟨by rw [heq] at hwf'; exact hwf', hfree, hkeys⟩⟩
+      exact ⟨⟨trivial, trivial⟩, heq, ⟨by rw [heq] at hwf'; exact hwf', hI.free_lt, hI.keys⟩⟩
     · obtain ⟨v', hAe, hmf, -⟩ := PriorityQueue.MinPQ.findMin_eq_some_of_indexed
         (s := (allocState (s, g)).entries) (by rw [toIndexed_allocState]; exact hfm)
-      have hs : s h = some u ∧ g (.val h) = v' := by
-        cases hsh : s h <;> simp_all [allocState]
+      have hs := allocState_entries_eq_some hAe
       have hpos : 1 ≤ PriorityQueue.MinPQ.size (allocState (s, g)).entries :=
         Finset.card_pos.mpr ⟨h, PriorityQueue.MinPQ.mem_dom_iff.mpr ⟨u, v', hAe⟩⟩
-      have htn : g .top + 1 ≤ n := by omega
+      have hlen := length_freeList (s := s) hI.free_lt
+      have htn : g .top + 1 ≤ n := by
+        obtain ⟨hfr_le, -, -, -, hsum⟩ := hI.wf
+        omega
+      let g' := Function.update (Function.update g (.free (g .top)) h) .top (g .top + 1)
       have heq : PriorityQueue.MinPQ.stepAlloc (allocState (s, g)) .extractMin =
-          (allocState (Function.update s h none,
-            Function.update (Function.update g (.free (g .top)) h) .top (g .top + 1)),
-            some (u, g (.val h), h)) := by
+          (allocState (Function.update s h none, g'), some (u, g (.val h), h)) := by
         simp only [PriorityQueue.MinPQ.stepAlloc, hmf, hs.2]
         refine Prod.ext ?_ rfl
         change (⟨_, _, _⟩ : PriorityQueue.MinPQ.AllocState n) = ⟨_, _, _⟩
         congr 1
-        · funext h'
-          by_cases hh' : h' = h
-          · subst hh'
-            simp [allocState]
-          · simp [allocState, hh']
-        · change h :: (allocState (s, g)).freeList = (allocState (Function.update s h none,
-            Function.update (Function.update g (.free (g .top)) h) .top (g .top + 1))).freeList
-          rw [freeList_eq_cons (s := Function.update s h none)
-            (g := Function.update (Function.update g (.free (g .top)) h) .top (g .top + 1))
-            (t := g .top) (by simp)]
-          rw [freeList_filterMap_congr (g := g) fun i hi => by simp [Nat.ne_of_lt hi]]
-          simp [toHandle, allocState]
+        · exact allocState_entries_update none (v := 0) (by simp) fun _ _ => by simp [g']
+        · change h :: (allocState (s, g)).freeList =
+            (allocState (Function.update s h none, g')).freeList
+          rw [freeList_eq_cons (s := Function.update s h none) (g := g') (t := g .top)
+            (by simp [g'])]
+          rw [freeList_filterMap_congr (g := g) fun i hi => by simp [g', Nat.ne_of_lt hi]]
+          simp [g', Fin.ofNat?, allocState]
       refine ⟨⟨trivial, h.isLt, trivial, ⟨by simp only [Slot.ok]; omega, hn.of_le h.isLt.le⟩,
         ⟨trivial, hn.of_le htn⟩, trivial⟩, heq,
-        ⟨by rw [heq] at hwf'; exact hwf', fun i hi => ?_, fun h' k hk => ?_⟩⟩
-      · simp only [Function.update_apply, reduceCtorEq, ite_false, ite_true] at hi ⊢
-        by_cases hit : i = g .top
-        · simp [hit]
-        · simp only [Slot.free.injEq, hit, ite_false]
-          exact hfree i (by omega)
-      · by_cases hh' : h' = h
-        · subst hh'
-          simp at hk
-        · rw [Function.update_of_ne hh'] at hk
-          exact hkeys h' k hk
+        ⟨by rw [heq] at hwf'; exact hwf', fun i hi => ?_,
+          keys_update_le hI.keys fun _ h => nomatch h⟩⟩
+      simp only [Function.update_apply, reduceCtorEq, ite_false, ite_true] at hi ⊢
+      by_cases hit : i = g .top
+      · simp [hit]
+      · simp only [Slot.free.injEq, hit, ite_false]
+        exact hI.free_lt i (by omega)
 
 /-- **The allocator over the heap and the slots.** -/
 def impl (hn : Fits w n) (hV : Fits w V) : Refinement (allocSpec n U V) (Lower n U w) :=
@@ -574,8 +569,6 @@ theorem amortized_impl {n U V w : ℕ} (hn : Fits w n) (hV : Fits w V) :
       (allocCharge n) fun _ => 0 := by
   refine Refinement.Amortized.ofFn fun {e} o hI hv => ?_
   obtain ⟨s, g⟩ := e
-  obtain ⟨⟨hfr_le, -, -, -, hsum⟩, hfree, -⟩ := hI
-  have hlen := length_freeList (s := s) hfree
   simp only [StateTransitionSpec.clientHistory, Nat.add_zero]
   change (Lower n U w).totalCost _ (s, g)
     ((Lower n U w).runClient (s, g) (methods n U V U w o)).2.2 ≤
@@ -587,18 +580,9 @@ theorem amortized_impl {n U V w : ℕ} (hn : Fits w n) (hV : Fits w V) :
     cases s h <;> simp [StateTransitionSpec.totalCost, productCharge, FibonacciHeap.charge, charge]
   | decreaseKey h u' => rw [run_decreaseKey]; rfl
   | insert u v =>
-    have hsz : PriorityQueue.MinPQ.size (allocState (s, g)).entries < n := hv.1
-    have hfresh : (allocState (s, g)).fresh = g .fresh := rfl
-    by_cases ht : g .top = 0
-    · have hf : g .fresh < n := by omega
-      rw [run_insert_fresh ht hf]
-      simp [StateTransitionSpec.totalCost, productCharge, FibonacciHeap.charge, charge, credit]
-    · obtain ⟨t, ht'⟩ : ∃ t, g .top = t + 1 := ⟨g .top - 1, by omega⟩
-      have htn : g (.free t) < n := hfree t (by omega)
-      have hh : toHandle n (g (.free (g .top - 1))) = some ⟨g (.free t), htn⟩ := by
-        simp [toHandle, ht', htn]
-      rw [run_insert_pop ht hh]
-      simp [StateTransitionSpec.totalCost, productCharge, FibonacciHeap.charge, charge, credit]
+    obtain ⟨h, g₁, pre, hrun, _, hpre_c, hpre_s, -⟩ := insert_alloc_spec hn hI hv.1 u v
+    rw [hrun, StateTransitionSpec.totalCost_append, hpre_c, hpre_s]
+    simp [StateTransitionSpec.totalCost, productCharge, FibonacciHeap.charge, charge, credit]
   | extractMin =>
     rw [run_extractMin]
     rcases hfm : IndexedMinPQ.findMin s with _ | ⟨h, u⟩ <;>

@@ -27,7 +27,7 @@ high probability (completeness); on non-members no prover does, except with smal
 (soundness) [Goldwasser, Micali and Rackoff][GoldwasserMicaliRackoff1989],
 [Arora and Barak, Definition 8.6][AroraBarak09].
 
-A verifier is a program `α → WordOracleComp Unit Bool`: it draws private fair coins with
+A verifier is a program `α → FunctionOracleComp Unit Bool`: it draws private fair coins with
 `ProbOracleComp.sample` and sends the prover a word with `ProbOracleComp.query ((), message)`,
 receiving the reply word. Every call is one round, and later messages may depend on earlier
 replies and coins. Its efficiency is `Cslib.Probability.IsOraclePPTOn`: one finite fair-coin machine
@@ -89,24 +89,25 @@ variable {Operation α β : Type} (P : Prover Operation)
 
 /-- The joint law of the result of `program` and of the prover's final state, when `program`
 interacts with `P` starting from the prover state `s`. Private coins are fresh fair samples. -/
-noncomputable def run (program : WordOracleComp Operation α) (s : P.State) :
+noncomputable def run (program : FunctionOracleComp Operation α) (s : P.State) :
     PMF (α × P.State) :=
   ProbOracleComp.runWith P.respond program s
 
 /-- `Prover.run` is the run against the prover as a stateful oracle with word queries and
 replies. -/
-theorem run_eq_runWith (program : WordOracleComp Operation α) (s : P.State) :
+theorem run_eq_runWith (program : FunctionOracleComp Operation α) (s : P.State) :
     P.run program s = ProbOracleComp.runWith P.respond program s := rfl
 
 @[simp] theorem run_pure (a : α) (s : P.State) :
-    P.run (pure a : WordOracleComp Operation α) s = PMF.pure (a, s) := rfl
+    P.run (pure a : FunctionOracleComp Operation α) s = PMF.pure (a, s) := rfl
 
-theorem run_bind (program : WordOracleComp Operation α) (next : α → WordOracleComp Operation β)
+theorem run_bind (program : FunctionOracleComp Operation α)
+    (next : α → FunctionOracleComp Operation β)
     (s : P.State) :
     P.run (program >>= next) s = (P.run program s).bind fun x => P.run (next x.1) x.2 := by
   simp only [run, ProbOracleComp.runWith_bind]
 
-theorem run_map (f : α → β) (program : WordOracleComp Operation α) (s : P.State) :
+theorem run_map (f : α → β) (program : FunctionOracleComp Operation α) (s : P.State) :
     P.run (f <$> program) s = (P.run program s).map (Prod.map f id) := by
   simp only [run, ProbOracleComp.runWith_map]
 
@@ -120,29 +121,33 @@ theorem run_map (f : α → β) (program : WordOracleComp Operation α) (s : P.S
     P.run (ProbOracleComp.query q) s = (P.respond q).run s :=
   ProbOracleComp.runWith_query _ _ _
 
-/-- The deterministic prover answering every message with `reply`. -/
-noncomputable def const (reply : List Bool) : Prover Operation where
+/-- A deterministic prover whose answer depends only on the current word query. -/
+noncomputable def stateless (answer : Operation × List Bool → List Bool) : Prover Operation where
   State := Unit
   init := ()
-  respond _ s := PMF.pure (reply, s)
+  respond q s := PMF.pure (answer q, s)
+
+/-- The deterministic prover answering every message with `reply`. -/
+noncomputable def const (reply : List Bool) : Prover Operation :=
+  stateless fun _ => reply
 
 end Prover
 
 variable {Operation α : Type}
 
 /-- The probability that `verifier` accepts when interacting with the prover `P`. -/
-noncomputable def acceptProb (verifier : WordOracleComp Operation Bool) (P : Prover Operation) :
+noncomputable def acceptProb (verifier : FunctionOracleComp Operation Bool) (P : Prover Operation) :
     ENNReal :=
   (P.run verifier P.init).map Prod.fst true
 
 /-- The acceptance probability is that of the verifier against the prover as a stateful oracle,
 from its initial state. -/
-theorem acceptProb_eq_acceptProbWith (verifier : WordOracleComp Operation Bool)
+theorem acceptProb_eq_acceptProbWith (verifier : FunctionOracleComp Operation Bool)
     (P : Prover Operation) :
     acceptProb verifier P = ProbOracleComp.acceptProbWith P.respond verifier P.init := rfl
 
 /-- The acceptance probability sums the masses of the accepting outcomes over final states. -/
-theorem acceptProb_eq_tsum (verifier : WordOracleComp Operation Bool) (P : Prover Operation) :
+theorem acceptProb_eq_tsum (verifier : FunctionOracleComp Operation Bool) (P : Prover Operation) :
     acceptProb verifier P = ∑' s, P.run verifier P.init (true, s) := by
   rw [acceptProb, PMF.map_apply, tsum_prod', tsum_bool]
   simp
@@ -150,14 +155,14 @@ theorem acceptProb_eq_tsum (verifier : WordOracleComp Operation Bool) (P : Prove
 /-- Private coins drawn before any message average the acceptance probabilities of the
 continuations. -/
 theorem acceptProb_sample_bind {β : Type} (program : ProbComp β)
-    (next : β → WordOracleComp Operation Bool) (P : Prover Operation) :
+    (next : β → FunctionOracleComp Operation Bool) (P : Prover Operation) :
     acceptProb (ProbOracleComp.sample program >>= next) P =
       ∑' b, ProbComp.eval program b * acceptProb (next b) P := by
   rw [acceptProb, Prover.run_bind, Prover.run_sample, PMF.bind_map, PMF.map_bind, PMF.bind_apply]
   rfl
 
 /-- A verifier none of whose possible results accepts has acceptance probability zero. -/
-theorem acceptProb_eq_zero {verifier : WordOracleComp Operation Bool} (P : Prover Operation)
+theorem acceptProb_eq_zero {verifier : FunctionOracleComp Operation Bool} (P : Prover Operation)
     (h : ∀ x ∈ (P.run verifier P.init).support, x.1 = false) : acceptProb verifier P = 0 := by
   rw [acceptProb, PMF.apply_eq_zero_iff, PMF.support_map]
   rintro ⟨x, hx, hx'⟩
@@ -167,13 +172,13 @@ theorem acceptProb_eq_zero {verifier : WordOracleComp Operation Bool} (P : Prove
 error `soundness`: on every member of `A` some prover is accepted with probability at least
 `completeness`, and on every non-member every prover is accepted with probability at most
 `soundness`. -/
-structure IsInteractiveProof (verifier : α → WordOracleComp Operation Bool) (A : Set α)
+structure IsInteractiveProof (verifier : α → FunctionOracleComp Operation Bool) (A : Set α)
     (completeness soundness : ENNReal) : Prop where
   complete : ∀ a ∈ A, ∃ P : Prover Operation, completeness ≤ acceptProb (verifier a) P
   sound : ∀ a ∉ A, ∀ P : Prover Operation, acceptProb (verifier a) P ≤ soundness
 
 /-- Weakening the thresholds preserves an interactive proof. -/
-theorem IsInteractiveProof.mono {verifier : α → WordOracleComp Operation Bool} {A : Set α}
+theorem IsInteractiveProof.mono {verifier : α → FunctionOracleComp Operation Bool} {A : Set α}
     {c c' s s' : ENNReal} (h : IsInteractiveProof verifier A c s) (hc : c' ≤ c) (hs : s ≤ s') :
     IsInteractiveProof verifier A c' s' where
   complete a ha := (h.complete a ha).imp fun _ hP => hc.trans hP
@@ -182,17 +187,17 @@ theorem IsInteractiveProof.mono {verifier : α → WordOracleComp Operation Bool
 /-- The problems with interactive proofs whose verifiers are strict oracle PPT, with completeness
 `2 / 3` and soundness error `1 / 3`, with respect to the encoding `enc` of instances. -/
 def IP (enc : α ↪ List Bool) : Set (Set α) :=
-  {A | ∃ verifier : α → WordOracleComp Unit Bool,
+  {A | ∃ verifier : α → FunctionOracleComp Unit Bool,
     IsOraclePPTOn enc encBool verifier ∧ IsInteractiveProof verifier A (2 / 3) (1 / 3)}
 
 variable {enc : α ↪ List Bool}
 
-theorem mem_IP {A : Set α} : A ∈ IP enc ↔ ∃ verifier : α → WordOracleComp Unit Bool,
+theorem mem_IP {A : Set α} : A ∈ IP enc ↔ ∃ verifier : α → FunctionOracleComp Unit Bool,
     IsOraclePPTOn enc encBool verifier ∧ IsInteractiveProof verifier A (2 / 3) (1 / 3) :=
   Iff.rfl
 
 /-- An efficient interactive proof with at least the class thresholds puts a problem in `IP`. -/
-theorem mem_IP_of {A : Set α} {verifier : α → WordOracleComp Unit Bool} {c s : ENNReal}
+theorem mem_IP_of {A : Set α} {verifier : α → FunctionOracleComp Unit Bool} {c s : ENNReal}
     (hV : IsOraclePPTOn enc encBool verifier) (h : IsInteractiveProof verifier A c s)
     (hc : 2 / 3 ≤ c) (hs : s ≤ 1 / 3) : A ∈ IP enc :=
   ⟨verifier, hV, h.mono hc hs⟩
@@ -200,7 +205,7 @@ theorem mem_IP_of {A : Set α} {verifier : α → WordOracleComp Unit Bool} {c s
 /-- An `IP` verifier exchanges polynomially many messages of polynomial length: one polynomial in
 the instance length bounds the number of messages and the length of each, against every prover. -/
 theorem exists_queryBounds_of_mem_IP {A : Set α} (h : A ∈ IP enc) :
-    ∃ verifier : α → WordOracleComp Unit Bool, IsOraclePPTOn enc encBool verifier ∧
+    ∃ verifier : α → FunctionOracleComp Unit Bool, IsOraclePPTOn enc encBool verifier ∧
       IsInteractiveProof verifier A (2 / 3) (1 / 3) ∧ ∃ c d : ℕ, ∀ a,
         (verifier a).IsQueryBounded (c * ((enc a).length + 1) ^ d) ∧
           (verifier a).QueriesSatisfy fun message =>
@@ -214,17 +219,17 @@ theorem exists_queryBounds_of_mem_IP {A : Set α} (h : A ∈ IP enc) :
 `p`: ask the prover for a certificate, read the first `p (enc a).length` bits of its reply, and
 run `V` on them when there are that many. -/
 def npVerifier (enc : α ↪ List Bool) (p : Polynomial ℕ) (V : α × List Bool → Bool)
-    (a : α) : WordOracleComp Unit Bool :=
+    (a : α) : FunctionOracleComp Unit Bool :=
   (fun w => decide (w.length = p.eval (enc a).length) && V (a, w)) <$>
     (List.take (p.eval (enc a).length) <$> ProbOracleComp.query ((), []))
 
 /-- The one-message verifier of a polynomial-time `NP` verifier is strict oracle PPT: it reads only
 a polynomially long prefix of the prover's reply. -/
-private theorem isOraclePPTOn_npVerifier {p : Polynomial ℕ} {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) :
+theorem isOraclePPTOn_npVerifier {p : Polynomial ℕ} {V : α × List Bool → Bool}
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
     IsOraclePPTOn enc encBool (npVerifier enc p V) := by
   unfold npVerifier
-  refine IsOraclePPTOn.map_with' (IsOraclePPTOn.query_take' () (by fun_prop) ?_) ?_
+  refine IsOraclePPTOn.map_with (IsOraclePPTOn.query_take () (by fun_prop) ?_) ?_
   · exact (ComputableInPolyTime.unary_eval p).comp (ComputableInPolyTime.encoding_length enc)
   · refine ComputableInPolyTime.bool_and' ?_ (by simpa only [Prod.mk.eta] using hV)
     exact (ComputableInPolyTime.length_bits.comp (.snd enc encBits)).decide_eq'
@@ -236,15 +241,18 @@ the certificate. -/
 theorem acceptProb_npVerifier_const {p : Polynomial ℕ} {V : α × List Bool → Bool} {a : α}
     {w : List Bool} (hw : w.length = p.eval (enc a).length) :
     acceptProb (npVerifier enc p V a) (Prover.const w) = if V (a, w) then 1 else 0 := by
-  simp only [acceptProb, npVerifier, Prover.run_map, Prover.run_query, Prover.const, StateT.run,
-    PMF.pure_map, PMF.pure_apply, Prod.map_fst, List.take_of_length_le hw.le, hw, decide_true,
+  simp only [acceptProb, npVerifier, Prover.run_map, Prover.run_query, Prover.const,
+    Prover.stateless, StateT.run, PMF.pure_map, PMF.pure_apply, Prod.map_fst,
+    List.take_of_length_le hw.le, hw, decide_true,
     Bool.true_and, eq_comm (a := true)]
 
-/-- **`NP ⊆ IP`**, with one message, completeness `1` and soundness error `0`. -/
-theorem NP_subset_IP (enc : α ↪ List Bool) : NP enc ⊆ IP enc := by
-  rintro A ⟨p, V, hV, hA⟩
-  refine mem_IP_of (isOraclePPTOn_npVerifier (p := p) hV) (c := 1) (s := 0)
-    ⟨fun a ha => ?_, fun a ha P => ?_⟩ (ENNReal.div_le_of_le_mul (by norm_num)) bot_le
+/-- The one-message verifier of an `NP` verifier is an interactive proof with completeness `1` and
+soundness error `0`: a member is accepted against the prover sending a certificate, and no reply
+makes the verifier accept a non-member. -/
+theorem isInteractiveProof_npVerifier {p : Polynomial ℕ} {V : α × List Bool → Bool} {A : Set α}
+    (hA : ∀ a, a ∈ A ↔ ∃ w : List Bool, w.length = p.eval (enc a).length ∧
+      V (a, w) = true) : IsInteractiveProof (npVerifier enc p V) A 1 0 := by
+  refine ⟨fun a ha => ?_, fun a ha P => ?_⟩
   · obtain ⟨w, hw, hVw⟩ := (hA a).1 ha
     refine ⟨Prover.const w, ?_⟩
     rw [acceptProb_npVerifier_const hw, hVw]
@@ -256,17 +264,24 @@ theorem NP_subset_IP (enc : α ↪ List Bool) : NP enc ⊆ IP enc := by
     simp only [Prod.map_fst, Bool.not_eq_false, Bool.and_eq_true, decide_eq_true_eq] at hacc
     exact ha ((hA a).2 ⟨_, hacc.1, hacc.2⟩)
 
+/-- **`NP ⊆ IP`**, with one message, completeness `1` and soundness error `0`. -/
+theorem NP_subset_IP (enc : α ↪ List Bool) : NP enc ⊆ IP enc := by
+  intro A hA
+  obtain ⟨p, V, hV, hA⟩ := mem_NP.1 hA
+  exact mem_IP_of (isOraclePPTOn_npVerifier (p := p) hV) (isInteractiveProof_npVerifier hA)
+    (ENNReal.div_le_of_le_mul (by norm_num)) bot_le
+
 /-! ### `BPP ⊆ IP` -/
 
 /-- The interactive proof without messages for a bounded-error decider `V` with random strings of
 length `p`: sample a random string and run `V`. -/
 private noncomputable def bppVerifier (enc : α ↪ List Bool) (p : Polynomial ℕ)
-    (V : α × List Bool → Bool) (a : α) : WordOracleComp Unit Bool :=
+    (V : α × List Bool → Bool) (a : α) : FunctionOracleComp Unit Bool :=
   ProbOracleComp.sample ((fun r => V (a, r)) <$> BitString.sampleList (p.eval (enc a).length))
 
 /-- The verifier without messages of a polynomial-time decider is strict oracle PPT. -/
 private theorem isOraclePPTOn_bppVerifier {p : Polynomial ℕ} {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) :
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
     IsOraclePPTOn enc encBool (bppVerifier enc p V) :=
   (isPPTOn_sampleVerify p hV).isOraclePPTOn
 
@@ -275,8 +290,7 @@ strings. -/
 private theorem acceptProb_bppVerifier {p : Polynomial ℕ} {V : α × List Bool → Bool} (a : α)
     (P : Prover Unit) :
     acceptProb (bppVerifier enc p V a) P =
-      (Finset.univ.filter fun r : Fin (p.eval (enc a).length) → Bool =>
-        V (a, List.ofFn r) = true).card / 2 ^ p.eval (enc a).length := by
+      acceptCount V a (p.eval (enc a).length) / 2 ^ p.eval (enc a).length := by
   simp only [acceptProb, bppVerifier, Prover.run_sample, PMF.map_comp, ProbComp.eval_map,
     BitString.eval_sampleList]
   exact BitString.uniformList_map_apply _ _ true
@@ -286,16 +300,10 @@ theorem BPP_subset_IP (enc : α ↪ List Bool) : BPP enc ⊆ IP enc := by
   rintro A ⟨p, V, hV, hA⟩
   refine ⟨_, isOraclePPTOn_bppVerifier (p := p) hV, fun a ha => ⟨Prover.const [], ?_⟩,
     fun a ha P => ?_⟩ <;> rw [acceptProb_bppVerifier]
-  · have h := (hA a).1 ha
-    unfold BoundedErrorAt at h
+  · have h := boundedErrorAt_true_iff.1 ((hA a).1 ha)
     exact_mod_cast (ENNReal.natCast_div_le_natCast_div_iff (a := 2) (b := 3)
       (d := 2 ^ p.eval (enc a).length) three_ne_zero (pow_pos two_pos _).ne').mpr (by omega)
-  · have h := (hA a).2 ha
-    unfold BoundedErrorAt at h
-    have hsum := Finset.card_filter_add_card_filter_not (s := Finset.univ)
-      (fun r : Fin (p.eval (enc a).length) → Bool => V (a, List.ofFn r) = true)
-    simp only [Bool.not_eq_true, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
-      Fintype.card_fin] at hsum
+  · have h := boundedErrorAt_false_iff.1 ((hA a).2 ha)
     exact_mod_cast (ENNReal.natCast_div_le_natCast_div_iff (c := 1) (d := 3)
       (b := 2 ^ p.eval (enc a).length) (pow_pos two_pos _).ne' three_ne_zero).mpr (by omega)
 

@@ -11,6 +11,8 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Amplify
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Primal
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Separate
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecificLimits.Normed
 
@@ -275,7 +277,7 @@ end CommRing
 
 section Field
 
-variable [Field K] [CharZero K]
+variable [Field K] [Infinite K]
 
 /-- **Rank of `Q`** ([Pass][Pass2026], Lemma 4.1 and Lemma 2.3): each of the `6 d` factors has
 rank at most `a + b - 1`. -/
@@ -308,11 +310,7 @@ theorem columnPacking_of_count {a b c t d h : ℕ} (ha : 1 ≤ a) (hb : 1 ≤ b)
     by_cases hj : j = Fin.last (c + 1)
     · subst hj
       simp [primalTargets, fullOrMid]
-    · have hjc : j.val ≤ c := by
-        have := j.isLt
-        have := Fin.val_ne_of_ne hj
-        rw [Fin.val_last] at this
-        omega
+    · have hjc : j.val ≤ c := Nat.lt_succ_iff.1 (Fin.lt_last_iff_ne_last.2 hj)
       simp [primalTargets, fullOrMid, hj, hjc]
   rw [hT] at hprim
   -- amplify, and keep the balanced pairs of words, numbered by `Fin (w₀ ^ 2)`
@@ -320,13 +318,13 @@ theorem columnPacking_of_count {a b c t d h : ℕ} (ha : 1 ≤ a) (hb : 1 ≤ b)
     (univ.filter fun i => w i = Fin.last (c + 1)).card = h with hW
   let e : Fin (W.card ^ 2) ≃ W × W :=
     (Fintype.equivFinOfCardEq (by simp [Fintype.card_prod, sq])).symm
-  have hres := (hprim.amplify d).slSum_comp (fun i => ((e i).1.1, (e i).2.1)) fun i j hij =>
+  have hres := (hprim.amplify d).slSum_comp (fun i => ((e i).1.val, (e i).2.val)) fun i j hij =>
     e.injective (Prod.ext (Subtype.ext (congrArg Prod.fst hij))
       (Subtype.ext (congrArg Prod.snd hij)))
   choose E hE using fun i : Fin (W.card ^ 2) =>
-    exists_reindex_eq_canonical (K := K) a b {Fin.last (c + 1)} (e i).1.1 (e i).2.1
-      (by simpa using (Finset.mem_filter.1 (e i).1.2).2)
-      (by simpa using (Finset.mem_filter.1 (e i).2.2).2)
+    exists_reindex_eq_canonical (K := K) a b {Fin.last (c + 1)} (e i).1.val (e i).2.val
+      (by simpa using (Finset.mem_filter.1 (e i).1.property).2)
+      (by simpa using (Finset.mem_filter.1 (e i).2.property).2)
   -- separate the left inputs
   have hsep := hres.separate
   rw [mul_one] at hsep
@@ -349,6 +347,10 @@ def roundLength (c : ℕ) : ℕ → ℕ
   | 0 => 1
   | j + 1 => nextLength c (roundLength c j)
 
+private theorem one_le_roundLength (c : ℕ) : ∀ j, 1 ≤ roundLength c j
+  | 0 => le_rfl
+  | j + 1 => (one_le_roundLength c j).trans (Nat.le_add_right _ _)
+
 /-- The shift of a round satisfies the primal packing's condition at both lengths. -/
 theorem nextLength_spec {c L : ℕ} (hc : 2 ≤ c) (hL : 1 ≤ L) :
     1 ≤ nextLength c L - L ∧ L + 2 * L - 1 ≤ c * (nextLength c L - L) ∧
@@ -365,12 +367,7 @@ theorem nextLength_spec {c L : ℕ} (hc : 2 ≤ c) (hL : 1 ≤ L) :
   generalize (3 * L - 1 + m) / (m + 1) = q at hdm h2 ⊢
   generalize (3 * L - 1 + m) % (m + 1) = r at hdm hml
   generalize hP : (m + 1) * q = P at hdm h2 ⊢
-  have hq : 1 ≤ q := by
-    rcases Nat.eq_zero_or_pos q with hq | hq
-    · subst hq
-      rw [mul_zero] at hP
-      omega
-    · exact hq
+  have hq : 1 ≤ q := Nat.pos_of_ne_zero fun hq => by subst hq; rw [mul_zero] at hP; omega
   omega
 
 /-- **Iterated rounds** ([Pass][Pass2026], proof of Theorem 4.3): `k` rounds from `L₀ = 1` give a
@@ -385,10 +382,7 @@ theorem isDegen_mm_unit_of_rounds {c d w u H Λ : ℕ} (hw : 1 ≤ w)
       (mm (w ^ 2 * Λ ^ k) (w ^ 2 * Λ ^ k) (w ^ 2 * Λ ^ k) : Tensor K _ _ _)
       (unit (64 ^ k * w ^ 9 * (2 * roundLength c k - 1) ^ (6 * d))) := by
   classical
-  have hL : ∀ j, 1 ≤ roundLength c j := fun j => by
-    induction j with
-    | zero => exact le_rfl
-    | succ j ih => exact ih.trans (Nat.le_add_right _ _)
+  have hL : ∀ j, 1 ≤ roundLength c j := one_le_roundLength c
   -- `j` rounds from `L₀ = 1`
   have key : ∀ j x, ∃ H', IsDegen H'
       (dsum fun _ : Fin (w ^ 3) => tprod (Q d 1 1 : Tensor K _ _ _)
@@ -456,8 +450,7 @@ private theorem exists_lt_pow_of_lt {a b : ℝ} (ha : 0 ≤ a) (hab : a < b) (C 
 private noncomputable def rho (c : ℕ) : ℝ := 1 + 3 / ((c : ℝ) - 1)
 
 private theorem one_lt_sub_one {c : ℕ} (hc : 2 ≤ c) : (0 : ℝ) < (c : ℝ) - 1 := by
-  have : (2 : ℝ) ≤ c := by exact_mod_cast hc
-  linarith
+  cast_linarith
 
 private theorem rho_nonneg {c : ℕ} (hc : 2 ≤ c) : 0 ≤ rho c :=
   add_nonneg zero_le_one (div_nonneg (by norm_num) (one_lt_sub_one hc).le)
@@ -498,15 +491,11 @@ private theorem roundLength_le {c : ℕ} (hc : 2 ≤ c) (j : ℕ) :
   have hρ : rho c * ((c : ℝ) - 1) / 3 = ((c : ℝ) - 1) / 3 + 1 := by
     rw [rho]
     field_simp
-  have hL : ∀ j, 1 ≤ roundLength c j := fun j => by
-    induction j with
-    | zero => exact le_rfl
-    | succ j ih => exact ih.trans (Nat.le_add_right _ _)
+  have hL : ∀ j, 1 ≤ roundLength c j := one_le_roundLength c
   induction j with
   | zero =>
     rw [roundLength, pow_zero, mul_one]
-    push_cast
-    linarith
+    cast_linarith
   | succ j ih =>
     rw [roundLength]
     refine (nextLength_le hc (hL j)).trans ?_
@@ -524,12 +513,10 @@ private theorem exists_c {τ : ℝ} (hτ : 9 / 4 < τ) :
   set c : ℕ := ⌈(8 * τ + 36) / (8 * τ - 18)⌉₊ + 2 with hc
   have hcR : (8 * τ + 36) / (8 * τ - 18) < c := by
     rw [hc]
-    push_cast
-    linarith [Nat.le_ceil ((8 * τ + 36) / (8 * τ - 18))]
+    cast_linarith [Nat.le_ceil ((8 * τ + 36) / (8 * τ - 18))]
   have hc2 : (2 : ℝ) ≤ c := by
     rw [hc]
-    push_cast
-    linarith [Nat.cast_nonneg (α := ℝ) ⌈(8 * τ + 36) / (8 * τ - 18)⌉₊]
+    cast_linarith
   have hc1 : (0 : ℝ) < (c : ℝ) - 1 := by linarith
   have hc0 : (0 : ℝ) < c := by linarith
   have hc0' : (c : ℝ) ≠ 0 := hc0.ne'
@@ -655,39 +642,27 @@ theorem exists_rank_mm_lt_rpow {τ : ℝ} (hτ : 9 / 4 < τ) :
   set σ := Real.log (1 + 2 / (c : ℝ)) with hσ
   have hσ' : σ = Real.log ((c : ℝ) + 2) - Real.log c := by
     rw [hσ, one_add_div hc0', Real.log_div (by linarith) hc0']
-  have hy1R : (1 : ℝ) ≤ y := by exact_mod_cast hy1
-  have hy0 : (0 : ℝ) < y := by linarith
+  have hy0 : (0 : ℝ) < y := by cast_linarith
   have hρpos : 0 < rho c := lt_of_lt_of_le one_pos (one_le_rho hc)
   have hlogy : d * σ - Real.log (2 * (d + 1)) < Real.log y := by
     have hlt : ((c : ℝ) + 2) ^ d < 2 * ((d : ℝ) + 1) * y * (c : ℝ) ^ d := by
       have h1 : (w₀ : ℝ) < (y + 1) * (c : ℝ) ^ d := by exact_mod_cast hy2
-      have h2 : (y : ℝ) + 1 ≤ 2 * y := by linarith
+      have h2 : (y : ℝ) + 1 ≤ 2 * y := by cast_linarith
       have h3 : (0 : ℝ) < (c : ℝ) ^ d := by positivity
       have h4 : (0 : ℝ) ≤ (d : ℝ) + 1 := by positivity
       nlinarith [mul_le_mul_of_nonneg_right h2 h3.le,
         mul_lt_mul_of_pos_left h1 (by positivity : (0 : ℝ) < d + 1)]
-    have := Real.log_lt_log (by positivity) hlt
-    rw [Real.log_pow, Real.log_mul (by positivity) (by positivity),
-      Real.log_mul (by positivity) (by positivity), Real.log_pow,
-      Real.log_mul two_ne_zero (by positivity)] at this
-    rw [hσ', Real.log_mul two_ne_zero (by positivity)]
-    nlinarith [this]
+    real_log [hlt, hσ']
   have hΛτ : 64 * rho c ^ (6 * d) < (Λ : ℝ) ^ τ := by
     have hΛR : (Λ : ℝ) = (y : ℝ) ^ 4 := by rw [hΛdef]; push_cast; ring
-    rw [← Real.log_lt_log_iff (mul_pos (by norm_num) (pow_pos hρpos _)) (by rw [hΛR]; positivity),
-      Real.log_rpow (by rw [hΛR]; positivity), hΛR, Real.log_pow,
-      Real.log_mul (by norm_num) (pow_pos hρpos _).ne', Real.log_pow]
-    have := mul_lt_mul_of_pos_left hlogy (by positivity : (0 : ℝ) < 4 * τ)
-    push_cast
-    nlinarith [hd2, this]
+    have h4logy := mul_lt_mul_of_pos_left hlogy (by positivity : (0 : ℝ) < 4 * τ)
+    rw [hΛR]
+    real_log [σ, h4logy, hd2]
   have hΛ2 : 2 ≤ Λ := by
-    rcases Nat.lt_or_ge Λ 2 with hcon | hcon
-    · exfalso
-      have h1 : (Λ : ℝ) ≤ 1 := by exact_mod_cast Nat.lt_succ_iff.1 hcon
-      have h2 : (Λ : ℝ) ^ τ ≤ 1 := Real.rpow_le_one (Nat.cast_nonneg _) h1 hτ0.le
-      have h3 : (1 : ℝ) ≤ rho c ^ (6 * d) := one_le_pow₀ (one_le_rho hc)
-      linarith
-    · exact hcon
+    by_contra! hcon
+    have h1 : (Λ : ℝ) ≤ 1 := by exact_mod_cast Nat.lt_succ_iff.1 hcon
+    linarith [Real.rpow_le_one (Nat.cast_nonneg _) h1 hτ0.le,
+      one_le_pow₀ (n := 6 * d) (one_le_rho hc)]
   -- the number of rounds
   have hw0 : (0 : ℝ) < w := by exact_mod_cast hw1
   obtain ⟨k, hk1, hk⟩ := exists_lt_pow_of_lt (mul_nonneg (by norm_num) (pow_nonneg hρ0 _)) hΛτ
@@ -696,24 +671,12 @@ theorem exists_rank_mm_lt_rpow {τ : ℝ} (hτ : 9 / 4 < τ) :
   rw [div_mul_eq_mul_div, div_lt_iff₀ (Real.rpow_pos_of_pos hw0 _)] at hk
   set V := w ^ 2 * Λ ^ k with hV
   set r' := 64 ^ k * w ^ 9 * (2 * roundLength c k - 1) ^ (6 * d) with hr'
-  have hL : ∀ j, 1 ≤ roundLength c j := fun j => by
-    induction j with
-    | zero => exact le_rfl
-    | succ j ih => exact ih.trans (Nat.le_add_right _ _)
+  have hL : ∀ j, 1 ≤ roundLength c j := one_le_roundLength c
   have hr'V : (r' : ℝ) < (V : ℝ) ^ τ := by
     have hLk : ((2 * roundLength c k - 1 : ℕ) : ℝ) ≤ 2 * ((c : ℝ) + 2) / 3 * rho c ^ k := by
-      have h1 : ((2 * roundLength c k - 1 : ℕ) : ℝ) ≤ 2 * (roundLength c k : ℝ) := by
-        exact_mod_cast Nat.sub_le _ _
-      have h2 := roundLength_le hc k
-      have h3 : (0 : ℝ) ≤ ((c : ℝ) - 1) / 3 := div_nonneg (one_lt_sub_one hc).le (by norm_num)
-      nlinarith
+      cast_linarith [Nat.sub_le (2 * roundLength c k) 1, roundLength_le hc k]
     have hVR : (V : ℝ) ^ τ = (w : ℝ) ^ (2 * τ) * ((Λ : ℝ) ^ τ) ^ k := by
-      rw [hV]
-      push_cast
-      rw [Real.mul_rpow (by positivity) (by positivity), ← Real.rpow_natCast_mul (by positivity),
-        ← Real.rpow_natCast_mul (by positivity), mul_comm (k : ℝ),
-        Real.rpow_mul_natCast (by positivity)]
-      norm_num
+      rw [hV]; push_cast; real_log
     rw [hVR, hr']
     push_cast
     calc (64 : ℝ) ^ k * (w : ℝ) ^ 9 * ((2 * roundLength c k - 1 : ℕ) : ℝ) ^ (6 * d)

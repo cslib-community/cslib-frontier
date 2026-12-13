@@ -24,6 +24,11 @@ formula are counted this way, as in [ChukhinKulikovMihajlinSmal2026], proof of T
 ## Main results
 
 * `Cslib.Circuits.Formula.card_image_eval_piecewise_le`: at most `2 ^ a` restrictions.
+
+## References
+
+* [N. Chukhin, A. S. Kulikov, I. Mihajlin and A. V. Smal, *Solving One of Many Instances is
+  Almost as Hard as Solving One*][ChukhinKulikovMihajlinSmal2026]
 -/
 
 public section

@@ -25,21 +25,25 @@ polynomial-time certificates. The mathematical model is the existing Mathlib sub
 import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Endpoint
 
 open Cslib.Complexity Cslib.Complexity.Graph Turing.MultiTapeTM
+open Cslib.ForMathlib.SimpleGraph.Subgraph (IsMaximumMatching)
 ```
 
 ```lean -show
 open Cslib.Complexity Cslib.Complexity.Graph Turing.MultiTapeTM
+open Cslib.ForMathlib.SimpleGraph.Subgraph (IsMaximumMatching)
 ```
 
 # Search and interpret the result
 
-A {name}`Cslib.Complexity.Graph` is a list of declared natural-number names paired with a list
-of edges. Names are binary, even when numerically large. Edges are undirected; loops and
-undeclared endpoints are discarded, and parallel or reversed duplicates are deduplicated.
-Repeated vertex declarations are harmless. Selected pairs retain their original orientation.
+A {name}`Cslib.Complexity.Graph` stores declared natural-number names in
+{name}`Cslib.Complexity.Graph.vertices` and original endpoint pairs in
+{name}`Cslib.Complexity.Graph.edges`. Names are binary, even when numerically large. The matching
+interpretation is undirected: it discards loops and undeclared endpoints, and deduplicates
+parallel or reversed edges and repeated declarations. Selected pairs retain their original
+orientation; the input record retains its original lists.
 
 ```lean
-def oneEdge : Graph := ([7, 42, 7], [(7, 7), (42, 7), (7, 42)])
+def oneEdge : Graph := ⟨[7, 42, 7], [(7, 7), (42, 7), (7, 42)]⟩
 
 example : oneEdge.maximumMatching = [(42, 7)] := by decide +kernel
 
@@ -57,7 +61,7 @@ The output has an associated subgraph in the original mathematical model. Its ed
 exactly the returned pairs in either orientation:
 
 ```lean
-example (G : Graph) : G.maximumMatchingSubgraph.IsMaximumMatching :=
+example (G : Graph) : IsMaximumMatching G.maximumMatchingSubgraph :=
   maximumMatchingSubgraph_isMaximumMatching G
 
 example (G : Graph) (M : G.induced.Subgraph) (hM : M.IsMatching) :
@@ -90,7 +94,7 @@ example : ComputableInPolyTime maximumMatching encGraph encMatching :=
   computableInPolyTime_maximumMatching
 
 example : ComputableInPolyTime perfectMatching encGraph
-    (encOption encMatching) :=
+    (encSilentOption encMatching) :=
   computableInPolyTime_perfectMatching
 
 example : perfectMatchingProblem ∈ P encGraph := perfectMatchingProblem_mem_P

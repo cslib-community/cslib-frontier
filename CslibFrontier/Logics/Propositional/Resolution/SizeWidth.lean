@@ -10,6 +10,9 @@ module
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.SumBounds
+import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 
 /-!
@@ -79,10 +82,6 @@ theorem IsProof.append_of_forall {ls es : List (Clause V)} (h : φ.IsProof ls)
     rcases hes e List.mem_cons_self with he | ⟨c₁, h₁, c₂, h₂, u, hu₁, hu₂, rfl⟩
     · exact ih.mem he
     · exact ih.resolvent u (List.mem_append_right _ h₁) (List.mem_append_right _ h₂) hu₁ hu₂
-
-/-- Clauses of a formula, listed in any order, form a proof from it. -/
-theorem IsProof.of_forall_mem {es : List (Clause V)} (hes : ∀ e ∈ es, e ∈ φ) : φ.IsProof es := by
-  simpa using IsProof.nil.append_of_forall (φ := φ) fun e he => Or.inl (hes e he)
 
 /-- Fixing a variable does not widen clauses. -/
 theorem width_le_of_mem_restrict {v : V} {b : Bool} {k : ℕ} (hk : ∀ c ∈ φ, c.width ≤ k)
@@ -168,10 +167,7 @@ private theorem exists_lt_countP_mem (U : Finset (Literal V)) (d : ℕ) (F : Lis
   have hle : (F.map Clause.width).sum * U.card ≤ U.card * (d * F.length) := by
     rw [← hsum, Finset.sum_mul]
     exact (Finset.sum_le_sum h).trans (by simp)
-  have hge : F.length * (d + 1) ≤ (F.map Clause.width).sum := by
-    have := List.sum_le_sum (l := F) (f := fun _ => d + 1) (g := Clause.width)
-      fun c hc => hwide c hc
-    simpa using this
+  have hge : F.length * (d + 1) ≤ (F.map Clause.width).sum := List.length_mul_le_sum_map hwide
   obtain ⟨c, hc⟩ := List.exists_mem_of_ne_nil F hne
   have hU : 0 < U.card := by
     obtain ⟨l, hl⟩ := List.exists_mem_of_ne_nil c fun hnil => by
@@ -215,10 +211,7 @@ private theorem refutableInWidth_of_countP_wide (N d k : ℕ) :
     -- the wide lines, and a literal `(v, β)` occurring in many of them
     set F := ls.filter (fun c => d < c.width)
     have hFlen : F.length = f := by rw [hf, List.countP_eq_length_filter]
-    have hFne : F ≠ [] := by
-      intro hF
-      rw [hF, List.length_nil] at hFlen
-      omega
+    have hFne : F ≠ [] := List.ne_nil_of_length_pos (by omega)
     obtain ⟨⟨v, β⟩, hU, hmany⟩ := exists_lt_countP_mem _ d F
       (fun c hc => mem_literals_of_isProof h c (List.mem_filter.1 hc).1)
       (fun c hc => by simpa using (List.mem_filter.1 hc).2) hFne
@@ -231,15 +224,11 @@ private theorem refutableInWidth_of_countP_wide (N d k : ℕ) :
       have := h.width_le h1.1
       simp only [decide_eq_true_eq] at h1
       omega
-    obtain ⟨b, rfl⟩ : ∃ b', b = b' + 1 := by
-      rcases b with _ | b
-      · simp only [pow_zero, mul_one, Nat.lt_one_iff] at hcount
-        omega
-      · exact ⟨b, rfl⟩
-    have hvars (γ : Bool) : (φ.restrict v γ).vars.toFinset.card ≤ n := by
-      have := (Finset.card_le_card (vars_restrict_subset (b := γ))).trans_eq
-        (Finset.card_erase_of_mem hv)
+    obtain ⟨b, rfl⟩ := Nat.exists_eq_add_one_of_ne_zero (n := b) fun hb => by
+      simp only [hb, pow_zero, mul_one, Nat.lt_one_iff] at hcount
       omega
+    have hvars (γ : Bool) : (φ.restrict v γ).vars.toFinset.card ≤ n := by
+      finset_card [vars_restrict_subset (φ := φ) (v := v) (b := γ)]
     have hk' (γ : Bool) : ∀ c ∈ φ.restrict v γ, c.width ≤ k := fun c hc =>
       width_le_of_mem_restrict hk hc
     -- the restrictions of the refutation
@@ -259,9 +248,6 @@ private theorem refutableInWidth_of_countP_wide (N d k : ℕ) :
       congr 1 with c : 1
       simp [Bool.and_comm]
     rw [hcnt] at hmany
-    have hpow : (2 * N - d) * (2 * N) ^ b ≤ (2 * N) ^ (b + 1) := by
-      rw [pow_succ, mul_comm]
-      exact Nat.mul_le_mul_left _ (Nat.sub_le _ _)
     have hwidth₁ : (φ.restrict v β).RefutableInWidth (max d k + b) := by
       refine ih _ ls₁ b (hvars β) (by omega) h₁ hnil₁ (hk' β) ?_
       -- `f₁ * 2N < f * (2N - d)`, hence `f₁ (2N - d)^b < (2N)^b`
@@ -272,15 +258,9 @@ private theorem refutableInWidth_of_countP_wide (N d k : ℕ) :
           omega
         rw [Nat.mul_sub, Nat.lt_sub_iff_add_lt]
         nlinarith
-      have hpos : 0 < 2 * N := by omega
       refine Nat.lt_of_mul_lt_mul_right (a := 2 * N) ?_
-      calc ls₁.countP (fun c => d < c.width) * (2 * N - d) ^ b * (2 * N)
-          = ls₁.countP (fun c => d < c.width) * (2 * N) * (2 * N - d) ^ b := by ring
-        _ < f * (2 * N - d) * (2 * N - d) ^ b :=
-          Nat.mul_lt_mul_of_pos_right hf₁ (Nat.pow_pos (by omega))
-        _ = f * (2 * N - d) ^ (b + 1) := by ring
-        _ < (2 * N) ^ (b + 1) := hcount
-        _ = (2 * N) ^ b * (2 * N) := pow_succ _ _
+      rw [pow_succ, pow_succ] at hcount
+      linarith [Nat.mul_lt_mul_of_pos_right hf₁ (Nat.pow_pos (n := b) (by omega : 0 < 2 * N - d))]
     -- fixing it to be false keeps at most the same wide lines, over fewer variables
     obtain ⟨ls₀, h₀, hnil₀, hcount₀⟩ := hres (!β)
     have hwidth₀ : (φ.restrict v (!β)).RefutableInWidth (max d k + (b + 1)) := by
@@ -370,7 +350,7 @@ theorem exists_refutableInWidth_le_of_refutableInSize {k s N : ℕ} (hk : ∀ c 
     have hx1 : 1 - (d : ℝ) / (2 * N) ≤ Real.exp (-(d / (2 * N))) := by
       linarith [Real.add_one_le_exp (-((d : ℝ) / (2 * N)))]
     have hexp : ((2 * N - d : ℕ) : ℝ) ^ b ≤ (2 * N) ^ b * Real.exp (b * -(d / (2 * N))) := by
-      rw [h1, mul_pow, Real.exp_nat_mul]
+      rw [h1, mul_pow, Real.exp_natCast_mul]
       exact mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hx0 hx1 b) (by positivity)
     have hlt : (s : ℝ) * Real.exp (b * -(d / (2 * N))) < 1 := by
       rw [← Real.exp_log (by positivity : (0 : ℝ) < s), ← Real.exp_add, Real.exp_lt_one_iff]
@@ -381,8 +361,7 @@ theorem exists_refutableInWidth_le_of_refutableInSize {k s N : ℕ} (hk : ∀ c 
       linarith
     have : (s : ℝ) * ((2 * N - d : ℕ) : ℝ) ^ b < (2 * N) ^ b := by
       calc (s : ℝ) * ((2 * N - d : ℕ) : ℝ) ^ b
-          ≤ s * ((2 * N) ^ b * Real.exp (b * -(d / (2 * N)))) :=
-            mul_le_mul_of_nonneg_left hexp (by positivity)
+          ≤ s * ((2 * N) ^ b * Real.exp (b * -(d / (2 * N)))) := by gcongr
         _ = (2 * N) ^ b * (s * Real.exp (b * -(d / (2 * N)))) := by ring
         _ < (2 * N) ^ b * 1 := mul_lt_mul_of_pos_left hlt (by positivity)
         _ = (2 * N) ^ b := mul_one _
@@ -394,9 +373,7 @@ theorem exists_refutableInWidth_le_of_refutableInSize {k s N : ℕ} (hk : ∀ c 
     rw [hb, Nat.cast_add, Nat.cast_one]
     linarith [(Nat.floor_le (div_nonneg hLpos.le hdpos.le)).trans hLd]
   have hmax : ((max d k + b : ℕ) : ℝ) ≤ d + k + b := by
-    push_cast
-    have := max_le_add_of_nonneg (Nat.cast_nonneg (α := ℝ) d) (Nat.cast_nonneg (α := ℝ) k)
-    linarith
+    cast_linarith [show max d k ≤ d + k by omega]
   linarith
 
 /-- **Width lower bounds give size lower bounds** [Ben-Sasson and Wigderson, Corollary 3.6]
@@ -408,19 +385,17 @@ theorem exp_le_of_refutableInSize {k N W s : ℕ} (hk : ∀ c ∈ φ, c.width �
     (hkW : k + 2 ≤ W) (hs : φ.RefutableInSize s) :
     Real.exp (((W : ℝ) - k - 2) ^ 2 / (8 * N)) ≤ s := by
   obtain ⟨w, hw, hwle⟩ := exists_refutableInWidth_le_of_refutableInSize hk hN hs
-  have he : (W : ℝ) ≤ w := by exact_mod_cast hW w hw
   have hs1 : (1 : ℝ) ≤ s := by
     obtain ⟨ls, -, hnil, hlen⟩ := hs
     exact_mod_cast (List.length_pos_of_mem hnil).trans_le hlen
   have hlog := Real.log_nonneg hs1
-  have hkW' : (k : ℝ) + 2 ≤ W := by exact_mod_cast hkW
   rcases Nat.eq_zero_or_pos N with rfl | hN0
   · simpa using hs1
   rw [← Real.exp_log (by linarith : (0 : ℝ) < s), Real.exp_le_exp,
     div_le_iff₀ (by positivity)]
   -- `W - k - 2 ≤ 2 √(2 N log s)`
-  have hx : (W : ℝ) - k - 2 ≤ 2 * √(2 * N * Real.log s) := by linarith
-  have hsq := pow_le_pow_left₀ (by linarith) hx 2
+  have hx : (W : ℝ) - k - 2 ≤ 2 * √(2 * N * Real.log s) := by cast_linarith [hW w hw]
+  have hsq := pow_le_pow_left₀ (by cast_linarith) hx 2
   rw [mul_pow, Real.sq_sqrt (by positivity)] at hsq
   nlinarith
 

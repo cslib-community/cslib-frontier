@@ -46,7 +46,7 @@ private def pairQuery (p : (List Bool × List Bool) × ℕ) : List Bool :=
   if decide (p.2 ≤ 0) then p.1.1 else p.1.2
 
 private theorem computableInLogSpace_pairQuery :
-    ComputableInLogSpace pairQuery (encPair (encPair encBits encBits) encUnary) encBits :=
+    ComputableInLogSpace pairQuery (encProd (encProd encBits encBits) encUnary) encBits :=
   ComputableInLogSpace.ite
     (ComputableInLogSpace.unaryLeConst 0 (ComputableInLogSpace.snd _ _))
     ((ComputableInLogSpace.fst _ _).comp (ComputableInLogSpace.fst _ _))
@@ -60,8 +60,8 @@ def pairOr (B : Set (List Bool)) : Set (List Bool × List Bool) :=
 
 /-- `pairOr B` disjunctive-truth-table reduces to `B` in logarithmic space with two queries. -/
 theorem pairOr_logSpaceDTTReducible (B : Set (List Bool)) :
-    LogSpaceDTTReducible (encPair encBits encBits) encBits (pairOr B) B := by
-  refine ⟨fun _ => 2, pairQuery, ComputableInLogSpace.const 2, computableInLogSpace_pairQuery,
+    LogSpaceDTTReducible (encProd encBits encBits) encBits (pairOr B) B := by
+  refine ⟨fun _ => 2, pairQuery, ⟨ComputableInLogSpace.const 2, computableInLogSpace_pairQuery⟩,
     fun p => ?_⟩
   simp only [pairOr, Set.mem_ofPred_eq]
   constructor
@@ -75,7 +75,7 @@ theorem pairOr_logSpaceDTTReducible (B : Set (List Bool)) :
 
 /-- `pairOr B` positive-truth-table reduces to `B` in logarithmic space. -/
 example (B : Set (List Bool)) :
-    LogSpacePTTReducible (encPair encBits encBits) encBits (pairOr B) B :=
+    LogSpacePTTReducible (encProd encBits encBits) encBits (pairOr B) B :=
   (pairOr_logSpaceDTTReducible B).logSpacePTTReducible
 
 /-- A pair lies in `pairAnd B` when both components lie in `B`. -/
@@ -84,8 +84,8 @@ def pairAnd (B : Set (List Bool)) : Set (List Bool × List Bool) :=
 
 /-- `pairAnd B` conjunctive-truth-table reduces to `B` in logarithmic space with two queries. -/
 theorem pairAnd_logSpaceCTTReducible (B : Set (List Bool)) :
-    LogSpaceCTTReducible (encPair encBits encBits) encBits (pairAnd B) B := by
-  refine ⟨fun _ => 2, pairQuery, ComputableInLogSpace.const 2, computableInLogSpace_pairQuery,
+    LogSpaceCTTReducible (encProd encBits encBits) encBits (pairAnd B) B := by
+  refine ⟨fun _ => 2, pairQuery, ⟨ComputableInLogSpace.const 2, computableInLogSpace_pairQuery⟩,
     fun p => ?_⟩
   simp only [pairAnd, Set.mem_ofPred_eq]
   constructor
@@ -106,12 +106,12 @@ def pairXor (B : Set (List Bool)) : Set (List Bool × List Bool) :=
 
 /-- `pairXor B` `2`-truth-table reduces to `B` in logarithmic space, with XOR evaluation. -/
 theorem pairXor_logSpaceKTruthTableReducible (B : Set (List Bool)) :
-    LogSpaceKTruthTableReducible 2 (encPair encBits encBits) encBits (pairXor B) B := by
+    LogSpaceKTruthTableReducible 2 (encProd encBits encBits) encBits (pairXor B) B := by
   classical
   refine ⟨fun _ => 2, pairQuery, fun p => p.2.foldl xor false,
-    ComputableInLogSpace.const 2, computableInLogSpace_pairQuery,
-    (ComputableInLogSpace.bitsFoldl xor false).comp (ComputableInLogSpace.snd _ _),
-    fun _ => le_rfl, fun p => ?_⟩
+    ⟨ComputableInLogSpace.const 2, computableInLogSpace_pairQuery,
+      (ComputableInLogSpace.bitsFoldl xor false).comp (ComputableInLogSpace.snd _ _),
+      fun _ => le_rfl⟩, fun p => ?_⟩
   rw [truthTableAnswers_eq_map_range]
   simp only [pairXor, Set.mem_ofPred_eq, Set.mem_preimage, List.range_succ, List.range_zero,
     List.nil_append, List.singleton_append, List.map_cons, List.map_nil, List.foldl_cons,
@@ -124,27 +124,27 @@ open Classical in
 reduction. -/
 example (B : Set (List Bool)) :
     LogSpaceKTruthTableReducible 4
-      (encPair (encPair encBits encBits) (encPair encBits encBits)) encBits
+      (encProd (encProd encBits encBits) (encProd encBits encBits)) encBits
       {q : (List Bool × List Bool) × (List Bool × List Bool) |
         decide (q.1 ∈ pairXor B) ≠ decide (q.2 ∈ pairXor B)} B := by
   classical
   have h1 :
       LogSpaceKTruthTableReducible 2
-        (encPair (encPair encBits encBits) (encPair encBits encBits))
-        (encPair encBits encBits)
+        (encProd (encProd encBits encBits) (encProd encBits encBits))
+        (encProd encBits encBits)
         {q : (List Bool × List Bool) × (List Bool × List Bool) |
           decide (q.1 ∈ pairXor B) ≠ decide (q.2 ∈ pairXor B)}
         (pairXor B) := by
     refine ⟨fun _ => 2,
       fun p => if decide (p.2 ≤ 0) then p.1.1 else p.1.2,
       fun p => p.2.foldl xor false,
-      ComputableInLogSpace.const 2,
-      ComputableInLogSpace.ite
-        (ComputableInLogSpace.unaryLeConst 0 (ComputableInLogSpace.snd _ _))
-        ((ComputableInLogSpace.fst _ _).comp (ComputableInLogSpace.fst _ _))
-        ((ComputableInLogSpace.snd _ _).comp (ComputableInLogSpace.fst _ _)),
-      (ComputableInLogSpace.bitsFoldl xor false).comp (ComputableInLogSpace.snd _ _),
-      fun _ => le_rfl,
+      ⟨ComputableInLogSpace.const 2,
+        ComputableInLogSpace.ite
+          (ComputableInLogSpace.unaryLeConst 0 (ComputableInLogSpace.snd _ _))
+          ((ComputableInLogSpace.fst _ _).comp (ComputableInLogSpace.fst _ _))
+          ((ComputableInLogSpace.snd _ _).comp (ComputableInLogSpace.fst _ _)),
+        (ComputableInLogSpace.bitsFoldl xor false).comp (ComputableInLogSpace.snd _ _),
+        fun _ => le_rfl⟩,
       fun q => ?_⟩
     rw [truthTableAnswers_eq_map_range]
     simp only [Set.mem_ofPred_eq, Set.mem_preimage, List.range_succ, List.range_zero,
@@ -155,9 +155,9 @@ example (B : Set (List Bool)) :
   exact h1.trans (pairXor_logSpaceKTruthTableReducible B)
 
 /-- `L`-closure: since `{xs : List Bool | xs.isEmpty = true} ∈ L encBits`, `pairXor` of it lies in
-`L (encPair encBits encBits)`. -/
+`L (encProd encBits encBits)`. -/
 example :
-    pairXor {xs : List Bool | xs.isEmpty = true} ∈ L (encPair encBits encBits) := by
+    pairXor {xs : List Bool | xs.isEmpty = true} ∈ L (encProd encBits encBits) := by
   have hEmpty : {xs : List Bool | xs.isEmpty = true} ∈ L encBits :=
     ⟨List.isEmpty, ComputableInLogSpace.of_isEmpty fun _ => rfl, fun _ => Iff.rfl⟩
   exact (pairXor_logSpaceKTruthTableReducible _).mem_L hEmpty

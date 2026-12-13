@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.PCP.Power
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.Field.GeomSum
 
@@ -94,13 +96,9 @@ section Auxiliary
 `1 / (1 - x)`, for `0 ≤ x < 1`. -/
 private theorem sum_ite_lt_pow_le {x : ℝ} (hx₀ : 0 ≤ x) (hx₁ : x < 1) (T i : ℕ) :
     ∑ j ∈ range T, (if i < j then x ^ (j - (i + 1)) else 0) ≤ 1 / (1 - x) := by
-  rw [sum_ite, sum_const_zero, add_zero,
-    show {j ∈ range T | i < j} = Ico (i + 1) T by
-      ext j
-      simp only [mem_filter, mem_range, mem_Ico]
-      omega,
-    sum_Ico_eq_sum_range]
-  simp only [Nat.add_sub_cancel_left]
+  rw [← sum_filter, range_eq_Ico]
+  simp only [← Nat.succ_le_iff, Ico_filter_le, max_eq_right (Nat.zero_le _),
+    sum_Ico_eq_sum_range, Nat.add_sub_cancel_left]
   rw [range_eq_Ico]
   simpa using geom_sum_Ico_le_of_lt_one (m := 0) (n := T - (i + 1)) hx₀ hx₁
 
@@ -109,14 +107,12 @@ and `0 ≤ a ≤ e`, then `a ^ 2 ≤ x (a + P)`. -/
 private theorem sq_le_mul_add_of_le {a e x P : ℝ} (ha : 0 ≤ a) (hae : a ≤ e) (hP : 0 ≤ P)
     (hx : 0 ≤ x) (h : e ^ 2 ≤ x * (e + P)) : a ^ 2 ≤ x * (a + P) := by
   rcases (add_nonneg (ha.trans hae) hP).eq_or_lt with h₀ | h₀
-  · have : a = 0 := by linarith
-    subst this
+  · obtain rfl : a = 0 := by linarith
     simpa using mul_nonneg hx hP
   · have h₁ : a ^ 2 * (e + P) ≤ e ^ 2 * (a + P) := by
       nlinarith [mul_nonneg (mul_nonneg ha (ha.trans hae)) (sub_nonneg.2 hae),
         mul_nonneg hP (mul_nonneg (sub_nonneg.2 hae) (add_nonneg ha (ha.trans hae)))]
-    have h₂ : e ^ 2 * (a + P) ≤ x * (e + P) * (a + P) := by gcongr
-    nlinarith
+    nlinarith [show e ^ 2 * (a + P) ≤ x * (e + P) * (a + P) by gcongr]
 
 /-- Truncating the increasing second-moment ratio at any nonnegative threshold gives a linear
 bound below that threshold, with its exact denominator retained. -/
@@ -142,21 +138,15 @@ killed before each step with probability `1 / q` survives its first `2 K (q - 1)
 probability at most `1 / (2 K)`. -/
 private theorem one_sub_inv_pow_le {q K : ℕ} (hq : 2 ≤ q) (hK : 1 ≤ K) :
     (1 - (q : ℝ)⁻¹) ^ (2 * K * (q - 1)) ≤ (2 * K : ℝ)⁻¹ := by
-  have hq₁ : (0 : ℝ) < q - 1 := by
-    have : (2 : ℝ) ≤ q := by exact_mod_cast hq
-    linarith
-  have hr : 1 - (q : ℝ)⁻¹ = (1 + ((q : ℝ) - 1)⁻¹)⁻¹ := by
-    field_simp
-    ring
+  have hq₁ : (0 : ℝ) < q - 1 := by cast_linarith [hq]
   have hn : ((2 * K * (q - 1) : ℕ) : ℝ) * ((q : ℝ) - 1)⁻¹ = 2 * K := by
     push_cast [Nat.cast_sub (by omega : 1 ≤ q)]
     field_simp
   have hb := one_add_mul_le_pow (a := ((q : ℝ) - 1)⁻¹) (by linarith [inv_pos.2 hq₁])
     (2 * K * (q - 1))
   rw [hn] at hb
-  rw [hr, inv_pow]
-  have hK' : (1 : ℝ) ≤ K := by exact_mod_cast hK
-  exact inv_anti₀ (by positivity) (by linarith)
+  rw [show 1 - (q : ℝ)⁻¹ = (1 + ((q : ℝ) - 1)⁻¹)⁻¹ by field_simp; ring, inv_pow]
+  exact inv_anti₀ (by positivity) (by cast_linarith [hK])
 
 end Auxiliary
 
@@ -181,37 +171,37 @@ private def SplitHit (A : V → WalkLabels D T → α) (σ : V → α) {ℓ i : 
 /-- A killed walk killed at step `ℓ < T` is hit at its step `i < ℓ` exactly when its walk of length
 `ℓ`, split at step `i`, is hit. -/
 private theorem hit_iff_splitHit (A : V → WalkLabels D T → α) (σ : V → α)
-    (p : V × (Fin T → D) × (Fin T → Fin q)) (hℓ : killTime p.2.2 < T) {i : ℕ}
-    (hi : i < killTime p.2.2) :
+    (p : V × KilledLabel D T q) (hℓ : killTime p.2.signals < T) {i : ℕ}
+    (hi : i < killTime p.2.signals) :
     R.Hit T q A σ p i ↔ R.SplitHit T A σ (hi.le.trans hℓ.le) ((Nat.sub_le _ _).trans hℓ.le)
-      (R.graph.splitWalk ⟨i, hi⟩ (p.1, Fin.take _ hℓ.le p.2.1)) := by
-  let y := R.graph.splitWalk ⟨i, hi⟩ (p.1, Fin.take _ hℓ.le p.2.1)
-  have e₁ : y.1 = R.graph.walkDart (p.1, p.2.1) ⟨i, hi.trans hℓ⟩ :=
-    R.graph.walkDart_take (p.1, p.2.1) hℓ.le ⟨i, hi⟩
+      (R.graph.splitWalk ⟨i, hi⟩ (p.1, Fin.take _ hℓ.le p.2.labels)) := by
+  let y := R.graph.splitWalk ⟨i, hi⟩ (p.1, Fin.take _ hℓ.le p.2.labels)
+  have e₁ : y.1 = R.graph.walkDart (p.1, p.2.labels) ⟨i, hi.trans hℓ⟩ :=
+    R.graph.walkDart_take (p.1, p.2.labels) hℓ.le ⟨i, hi⟩
   -- the reverse of the steps before step `i` leads back to the start of `p`
   have e₂ : R.report T A (hi.le.trans hℓ.le) (y.1.1, y.2.1) =
-      A p.1 (.take i (hi.le.trans hℓ.le) p.2.1) := by
+      A p.1 (.take i (hi.le.trans hℓ.le) p.2.labels) := by
     rw [show (y.1.1, y.2.1) =
-        (R.graph.pow i).rot (p.1, Fin.take i hi.le (Fin.take _ hℓ.le p.2.1)) from
-      Prod.ext (R.graph.fst_rot_pow_take (p.1, Fin.take _ hℓ.le p.2.1) hi.le).symm rfl,
+        (R.graph.pow i).rot (p.1, Fin.take i hi.le (Fin.take _ hℓ.le p.2.labels)) from
+      Prod.ext (R.graph.fst_rot_pow_take (p.1, Fin.take _ hℓ.le p.2.labels) hi.le).symm rfl,
       report_rot_pow]
     rfl
   -- the steps after step `i` lead on to the end of `p`, and their reverse is read there
   have e₃ : R.report T A ((Nat.sub_le _ _).trans hℓ.le) ((R.graph.rot y.1).1, y.2.2) =
-      A ((R.graph.killedPow T q).rot p).1 (.take (killTime p.2.2 - (i + 1))
-        ((Nat.sub_le _ _).trans (killTime_le _)) ((R.graph.killedPow T q).rot p).2.1) := by
+      A ((R.graph.killedPow T q).rot p).1 (.take (killTime p.2.signals - (i + 1))
+        ((Nat.sub_le _ _).trans (killTime_le _)) ((R.graph.killedPow T q).rot p).2.labels) := by
     rw [show ((R.graph.rot y.1).1, y.2.2) =
-        R.graph.walkDrop (p.1, Fin.take _ hℓ.le p.2.1) (i + 1) from
+        R.graph.walkDrop (p.1, Fin.take _ hℓ.le p.2.labels) (i + 1) from
       Prod.ext (R.graph.fst_rot_walkDart _ ⟨i, hi⟩) rfl,
       report, R.graph.rot_pow_walkDrop, R.graph.rot_pow_killTime T q p]
     rfl
   have e₄ : σ (R.graph.rot y.1).1 =
-      R.truthful T σ ((R.graph.killedPow T q).rot p).1 (.take (killTime p.2.2 - (i + 1))
-        ((Nat.sub_le _ _).trans (killTime_le _)) ((R.graph.killedPow T q).rot p).2.1) := by
-    change σ (R.graph.rot (R.graph.walkDart (p.1, Fin.take _ hℓ.le p.2.1) ⟨i, hi⟩)).1 = _
+      R.truthful T σ ((R.graph.killedPow T q).rot p).1 (.take (killTime p.2.signals - (i + 1))
+        ((Nat.sub_le _ _).trans (killTime_le _)) ((R.graph.killedPow T q).rot p).2.labels) := by
+    change σ (R.graph.rot (R.graph.walkDart (p.1, Fin.take _ hℓ.le p.2.labels) ⟨i, hi⟩)).1 = _
     rw [R.truthful_take_rot_killedPow T q σ p (Nat.sub_le _ _),
       Nat.sub_sub_self (Nat.succ_le_of_lt hi), R.graph.fst_rot_walkDart _ ⟨i, hi⟩]
-    exact congrArg σ (R.graph.walkAt_take (p.1, p.2.1) hℓ.le (Nat.succ_le_of_lt hi))
+    exact congrArg σ (R.graph.walkAt_take (p.1, p.2.labels) hℓ.le (Nat.succ_le_of_lt hi))
   rw [SplitHit, e₂, e₃, e₄, e₁, walkDart_fst, ← R.truthful_take T σ p.1 (hi.le.trans hℓ.le)]
   exact ⟨fun ⟨_, h⟩ ↦ h, fun h ↦ ⟨hi, h⟩⟩
 
@@ -224,8 +214,8 @@ end of `d` whose far ends report `σ` truthfully. Split at step `i`, the killed 
 uniformly random dart, and its pieces before and after are independent uniformly random walks. -/
 theorem expect_killTime_eq_and_hit [Fintype V] [Fintype D] [Nonempty D]
     (A : V → WalkLabels D T → α) (σ : V → α) {ℓ i : ℕ} (hℓ : ℓ < T) (hi : i < ℓ) :
-    𝔼 p : V × (Fin T → D) × (Fin T → Fin q),
-        (if killTime p.2.2 = ℓ ∧ R.Hit T q A σ p i then 1 else 0 : ℝ) =
+    𝔼 p : V × KilledLabel D T q,
+        (if killTime p.2.signals = ℓ ∧ R.Hit T q A σ p i then 1 else 0 : ℝ) =
       (1 - (q : ℝ)⁻¹) ^ ℓ / q * 𝔼 d : V × D,
         (if d ∈ R.toConstraintGraph.unsatEdges σ then 1 else 0) * R.truthProb T A σ d.1 i *
           R.truthProb T A σ (R.graph.rot d).1 (ℓ - (i + 1)) := by
@@ -247,13 +237,12 @@ theorem expect_killTime_eq_and_hit [Fintype V] [Fintype D] [Nonempty D]
       by_cases h₁ : R.toConstraintGraph.Satisfies σ d <;>
         by_cases h₂ : R.report T A hiT (d.1, r) = σ d.1 <;>
         by_cases h₃ : R.report T A hjT ((R.graph.rot d).1, s) = σ (R.graph.rot d).1 <;>
-        simp only [h₁, h₂, h₃, not_true_eq_false, not_false_eq_true, true_and, false_and,
-          and_false, ↓reduceIte, mul_one, mul_zero]
+        simp [h₁, h₂, h₃]
     simp only [h, truthProb, dite_eq_left hiT, dite_eq_left hjT, ← mul_expect, ← expect_mul,
       mul_assoc]
   rw [hrhs, ← expect_prod_ite_killTime_eq hℓ]
   refine expect_congr rfl fun p _ ↦ ?_
-  by_cases h : killTime p.2.2 = ℓ
+  by_cases h : killTime p.2.signals = ℓ
   · subst h
     simp only [true_and, ite_true, R.hit_iff_splitHit T q A σ p hℓ hi]
   · simp [h]
@@ -264,13 +253,13 @@ open Classical in
 /-- The number of steps at which the killed walk `p` is hit by the labelling `A` of the powered
 constraint graph, relative to the labelling `σ` of `R`. -/
 noncomputable def numHits (A : V → WalkLabels D T → α) (σ : V → α)
-    (p : V × (Fin T → D) × (Fin T → Fin q)) : ℕ :=
+    (p : V × KilledLabel D T q) : ℕ :=
   #{i ∈ range T | R.Hit T q A σ p i}
 
 open Classical in
 /-- The number of hits is the sum of the indicators of the hits at the steps before `T`. -/
 private theorem numHits_eq_sum (A : V → WalkLabels D T → α) (σ : V → α)
-    (p : V × (Fin T → D) × (Fin T → Fin q)) :
+    (p : V × KilledLabel D T q) :
     (R.numHits T q A σ p : ℝ) = ∑ i ∈ range T, if R.Hit T q A σ p i then 1 else 0 := by
   rw [numHits, card_filter]
   push_cast
@@ -280,14 +269,15 @@ open Classical in
 /-- A killed walk hit at step `i` is killed at a single step `i + j + 1`, so the indicators over
 `j ∈ range (H + 1)` sum to at most the indicator of `R.Hit T q A σ p i`. -/
 private theorem sum_ite_killTime_eq_and_hit_le (A : V → WalkLabels D T → α) (σ : V → α)
-    (H i : ℕ) (p : V × (Fin T → D) × (Fin T → Fin q)) :
-    ∑ j ∈ range (H + 1), (if killTime p.2.2 = i + j + 1 ∧ R.Hit T q A σ p i then 1 else 0 : ℝ) ≤
+    (H i : ℕ) (p : V × KilledLabel D T q) :
+    ∑ j ∈ range (H + 1),
+        (if killTime p.2.signals = i + j + 1 ∧ R.Hit T q A σ p i then 1 else 0 : ℝ) ≤
       if R.Hit T q A σ p i then 1 else 0 := by
   by_cases h : R.Hit T q A σ p i
   · have hk := h.lt_killTime
     simp only [h, and_true, ↓reduceIte]
-    rw [sum_congr rfl fun j _ ↦ if_congr (show killTime p.2.2 = i + j + 1 ↔
-      j = killTime p.2.2 - (i + 1) by omega) rfl rfl, sum_ite_eq']
+    rw [sum_congr rfl fun j _ ↦ if_congr (show killTime p.2.signals = i + j + 1 ↔
+      j = killTime p.2.signals - (i + 1) by omega) rfl rfl, sum_ite_eq']
     split_ifs <;> norm_num
   · simp [h]
 
@@ -300,12 +290,8 @@ private theorem sub_one_mul_sum_mul_sum_eq (H : ℕ) (b : ℝ) (x y : ℕ → �
       ∑ i ∈ range (H + 1), ∑ j ∈ range (H + 1),
         (1 - (q : ℝ)⁻¹) ^ (i + j + 1) / q * (b * x i * y j) := by
   have hq : (q : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (NeZero.ne q)
-  rw [sum_mul_sum, mul_sum, mul_sum]
-  refine sum_congr rfl fun i _ ↦ ?_
-  rw [mul_sum, mul_sum]
-  refine sum_congr rfl fun j _ ↦ ?_
-  rw [pow_succ, pow_add]
-  field_simp
+  have h1 : 1 - (q : ℝ)⁻¹ = ((q : ℝ) - 1) / q := by field_simp
+  sum_ring [pow_succ, pow_add, h1]
 
 open Classical in
 /-- **The first moment** [Dinur, Lemma 5.1][Dinur2005]: for `2 H + 1 < T`, a uniformly random
@@ -345,7 +331,8 @@ theorem le_expect_numHits [Fintype V] [Fintype D] [Nonempty D] [Fintype α] [Non
           𝔼 d, b d * R.truthProb T A σ d.1 i * R.truthProb T A σ (R.graph.rot d).1 j := by
         simp only [S, P, sub_one_mul_sum_mul_sum_eq q H, expect_sum_comm, mul_expect]
     _ = ∑ i ∈ range (H + 1), ∑ j ∈ range (H + 1),
-          𝔼 p, (if killTime p.2.2 = i + j + 1 ∧ R.Hit T q A σ p i then 1 else 0 : ℝ) := by
+          𝔼 p : V × KilledLabel D T q,
+            (if killTime p.2.signals = i + j + 1 ∧ R.Hit T q A σ p i then 1 else 0 : ℝ) := by
         refine sum_congr rfl fun i hi ↦ sum_congr rfl fun j hj ↦ ?_
         rw [mem_range] at hi hj
         rw [R.expect_killTime_eq_and_hit T q A σ (by omega) (by omega),
@@ -370,14 +357,15 @@ open Classical in
 /-- The square of the number of hits of a walk `p` is at most its number of hits plus the number
 of ordered pairs of distinct steps that cross darts violated by `σ`. -/
 private theorem numHits_sq_le_add_sum (A : V → WalkLabels D T → α) (σ : V → α)
-    (p : V × (Fin T → D) × (Fin T → Fin q)) :
+    (p : V × KilledLabel D T q) :
     (R.numHits T q A σ p : ℝ) ^ 2 ≤ R.numHits T q A σ p + ∑ i : Fin T, ∑ j : Fin T,
       if i = j then 0 else
-        (if R.graph.walkDart (p.1, p.2.1) i ∈ R.toConstraintGraph.unsatEdges σ then 1 else 0) *
-          if R.graph.walkDart (p.1, p.2.1) j ∈ R.toConstraintGraph.unsatEdges σ then 1 else 0 := by
+        (if R.graph.walkDart (p.1, p.2.labels) i ∈ R.toConstraintGraph.unsatEdges σ then 1 else 0) *
+          if R.graph.walkDart (p.1, p.2.labels) j ∈ R.toConstraintGraph.unsatEdges σ
+            then 1 else 0 := by
   set h : Fin T → ℝ := fun i ↦ if R.Hit T q A σ p i then 1 else 0
   set c : Fin T → ℝ := fun i ↦
-    if R.graph.walkDart (p.1, p.2.1) i ∈ R.toConstraintGraph.unsatEdges σ then 1 else 0
+    if R.graph.walkDart (p.1, p.2.labels) i ∈ R.toConstraintGraph.unsatEdges σ then 1 else 0
   have hN : (R.numHits T q A σ p : ℝ) = ∑ i, h i := by
     rw [numHits_eq_sum, ← Fin.sum_univ_eq_sum_range]
   -- a hit at step `i` crosses a violated dart
@@ -385,12 +373,9 @@ private theorem numHits_sq_le_add_sum (A : V → WalkLabels D T → α) (σ : V 
     simp only [h, c]
     split_ifs with h₁ h₂
     · exact le_rfl
-    · exact absurd ((ConstraintGraph.mem_unsatEdges).2 h₁.2.1) h₂
-    · exact zero_le_one
-    · exact le_rfl
-  have hh₀ (i : Fin T) : 0 ≤ h i := by
-    simp only [h]
-    positivity
+    · exact absurd (ConstraintGraph.mem_unsatEdges.2 h₁.2.1) h₂
+    all_goals norm_num
+  have hh₀ (i : Fin T) : 0 ≤ h i := by simp only [h]; positivity
   rw [hN, sq, sum_mul_sum, ← sum_add_distrib]
   refine sum_le_sum fun i _ ↦ ?_
   calc ∑ j, h i * h j
@@ -422,7 +407,9 @@ theorem expect_mem_unsatEdges_mul_le (σ : V → α) {i j : Fin T} (hij : i < j)
     R.toConstraintGraph.expect_mem_unsatEdges σ
   have hb₂ : 𝔼 d, b d ^ 2 = R.toConstraintGraph.unsatFrac σ := by
     rw [← hb]
-    exact expect_congr rfl fun d _ ↦ by simp only [b]; split_ifs <;> norm_num
+    refine expect_congr rfl fun d _ ↦ ?_
+    simp only [b]
+    split_ifs <;> norm_num
   rw [hb, hb₂] at h
   have hlam : 0 ≤ R.graph.spectralExpansion ^ (j - (i + 1) : ℕ) :=
     pow_nonneg R.graph.spectralExpansion_nonneg _
@@ -434,39 +421,39 @@ open Classical in
 cross darts violated by `σ` with probability at most `ε ^ 2 + ε * g i j + ε * g j i`, where
 `g i j = λ ^ (j - (i + 1))` for `i < j` and `0` otherwise. -/
 private theorem ite_expect_walkDart_mem_unsatEdges_mul_le (σ : V → α) (i j : Fin T) :
-    (if i = j then 0 else 𝔼 p : V × (Fin T → D) × (Fin T → Fin q),
-      (if R.graph.walkDart (p.1, p.2.1) i ∈ R.toConstraintGraph.unsatEdges σ then 1 else 0 : ℝ) *
-        if R.graph.walkDart (p.1, p.2.1) j ∈ R.toConstraintGraph.unsatEdges σ then 1 else 0) ≤
+    (if i = j then 0 else 𝔼 p : V × KilledLabel D T q,
+      (if R.graph.walkDart (p.1, p.2.labels) i ∈ R.toConstraintGraph.unsatEdges σ
+        then 1 else 0 : ℝ) *
+        if R.graph.walkDart (p.1, p.2.labels) j ∈ R.toConstraintGraph.unsatEdges σ
+          then 1 else 0) ≤
       R.toConstraintGraph.unsatFrac σ ^ 2 +
         R.toConstraintGraph.unsatFrac σ *
           (if i < j then R.graph.spectralExpansion ^ (j - (i + 1) : ℕ) else 0) +
         R.toConstraintGraph.unsatFrac σ *
           (if j < i then R.graph.spectralExpansion ^ (i - (j + 1) : ℕ) else 0) := by
   have hε : 0 ≤ R.toConstraintGraph.unsatFrac σ := R.toConstraintGraph.unsatFrac_nonneg σ
-  have hlam₀ : 0 ≤ R.graph.spectralExpansion := R.graph.spectralExpansion_nonneg
   have hg (a b : Fin T) :
       0 ≤ if a < b then R.graph.spectralExpansion ^ (b - (a + 1) : ℕ) else 0 := by positivity
+  let u (w : V × (Fin T → D)) (k : Fin T) : ℝ :=
+    if R.graph.walkDart w k ∈ R.toConstraintGraph.unsatEdges σ then 1 else 0
+  have hlt {a b : Fin T} (hab : a < b) :
+      (𝔼 p : V × KilledLabel D T q, u (p.1, p.2.labels) a * u (p.1, p.2.labels) b) ≤
+        R.toConstraintGraph.unsatFrac σ ^ 2 +
+          R.toConstraintGraph.unsatFrac σ * R.graph.spectralExpansion ^ (b - (a + 1) : ℕ) := by
+    refine (Fintype.expect_equiv
+      (⟨fun p ↦ ((p.1, p.2.labels), p.2.signals), fun w ↦ (w.1.1, ⟨w.1.2, w.2⟩),
+        fun _ ↦ rfl, fun _ ↦ rfl⟩ : (V × KilledLabel D T q) ≃ (V × (Fin T → D)) × (Fin T → Fin q))
+      _ (fun w ↦ u w.1 a * u w.1 b) fun _ ↦ rfl).trans_le ?_
+    rw [Fintype.expect_comp_fst (f := fun w ↦ u w a * u w b)]
+    linarith [R.expect_mem_unsatEdges_mul_le T σ hab]
   rcases lt_trichotomy i j with hij | rfl | hij
-  · rw [ite_eq_right hij.ne, Fintype.expect_comp_fst_snd_fst (γ := Fin T → Fin q)
-      (fun w ↦ (if R.graph.walkDart w i ∈ R.toConstraintGraph.unsatEdges σ then 1 else 0) *
-        (if R.graph.walkDart w j ∈ R.toConstraintGraph.unsatEdges σ then 1 else 0)),
-      ite_eq_left hij]
-    linarith [R.expect_mem_unsatEdges_mul_le T σ hij, mul_nonneg hε (hg j i)]
+  · rw [ite_eq_right hij.ne, ite_eq_left hij]
+    linarith [hlt hij, mul_nonneg hε (hg j i)]
   · rw [ite_eq_left rfl]
     have := mul_nonneg hε (hg i i)
     positivity
-  · rw [ite_eq_right hij.ne', show (𝔼 p : V × (Fin T → D) × (Fin T → Fin q),
-        (if R.graph.walkDart (p.1, p.2.1) i ∈ R.toConstraintGraph.unsatEdges σ then 1 else 0 : ℝ) *
-          if R.graph.walkDart (p.1, p.2.1) j ∈ R.toConstraintGraph.unsatEdges σ then 1 else 0) =
-        𝔼 p : V × (Fin T → D) × (Fin T → Fin q),
-        (if R.graph.walkDart (p.1, p.2.1) j ∈ R.toConstraintGraph.unsatEdges σ then 1 else 0 : ℝ) *
-          if R.graph.walkDart (p.1, p.2.1) i ∈ R.toConstraintGraph.unsatEdges σ then 1 else 0 from
-        expect_congr rfl fun p _ ↦ mul_comm _ _,
-      Fintype.expect_comp_fst_snd_fst (γ := Fin T → Fin q)
-      (fun w ↦ (if R.graph.walkDart w j ∈ R.toConstraintGraph.unsatEdges σ then 1 else 0) *
-        (if R.graph.walkDart w i ∈ R.toConstraintGraph.unsatEdges σ then 1 else 0)),
-      ite_eq_left hij]
-    linarith [R.expect_mem_unsatEdges_mul_le T σ hij, mul_nonneg hε (hg i j)]
+  · rw [ite_eq_right hij.ne', expect_congr rfl fun p _ ↦ mul_comm _ _, ite_eq_left hij]
+    linarith [hlt hij, mul_nonneg hε (hg i j)]
 
 open Classical in
 /-- **The second moment** [Dinur, Lemma 5.2][Dinur2005]: on an expander, the number of hits of a
@@ -482,15 +469,15 @@ theorem expect_numHits_sq_le (A : V → WalkLabels D T → α) (σ : V → α)
         2 * T * R.toConstraintGraph.unsatFrac σ / (1 - R.graph.spectralExpansion) := by
   set ε := R.toConstraintGraph.unsatFrac σ
   set lam := R.graph.spectralExpansion
-  set c : Fin T → V × (Fin T → D) × (Fin T → Fin q) → ℝ := fun i p ↦
-    if R.graph.walkDart (p.1, p.2.1) i ∈ R.toConstraintGraph.unsatEdges σ then 1 else 0
+  set c : Fin T → V × KilledLabel D T q → ℝ := fun i p ↦
+    if R.graph.walkDart (p.1, p.2.labels) i ∈ R.toConstraintGraph.unsatEdges σ then 1 else 0
   set g : Fin T → Fin T → ℝ := fun i j ↦ if i < j then lam ^ (j - (i + 1) : ℕ) else 0
   have hε : 0 ≤ ε := R.toConstraintGraph.unsatFrac_nonneg σ
   have hlam₀ : 0 ≤ lam := R.graph.spectralExpansion_nonneg
   -- the errors sum to a geometric series at every step
-  have hgsum : ∑ i, ∑ j, g i j ≤ T * (1 / (1 - lam)) := by
-    calc ∑ i, ∑ j, g i j ≤ ∑ _i : Fin T, 1 / (1 - lam) := by
-          refine sum_le_sum fun i _ ↦ ?_
+  have hgsum : ∑ i, ∑ j, g i j ≤ T * (1 / (1 - lam)) :=
+    calc ∑ i, ∑ j, g i j
+        ≤ ∑ _i : Fin T, 1 / (1 - lam) := sum_le_sum fun i _ ↦ by
           simpa [g] using (Fin.sum_univ_eq_sum_range
             (fun j ↦ if (i : ℕ) < j then lam ^ (j - (i + 1)) else 0) T).le.trans
             (sum_ite_lt_pow_le hlam₀ hlam T i)
@@ -503,8 +490,7 @@ theorem expect_numHits_sq_le (A : V → WalkLabels D T → α) (σ : V → α)
         rw [expect_add_distrib, expect_sum_comm]
         simp only [expect_sum_comm]
         congr 1
-        refine sum_congr rfl fun i _ ↦ sum_congr rfl fun j _ ↦ ?_
-        split_ifs <;> simp
+        exact sum_congr rfl fun i _ ↦ sum_congr rfl fun j _ ↦ by split_ifs <;> simp
     _ ≤ 𝔼 p, (R.numHits T q A σ p : ℝ) +
           ∑ i : Fin T, ∑ j : Fin T, (ε ^ 2 + ε * g i j + ε * g j i) := by
         gcongr with i _ j _
@@ -514,8 +500,7 @@ theorem expect_numHits_sq_le (A : V → WalkLabels D T → α) (σ : V → α)
             T ^ 2 * ε ^ 2 + ε * ∑ i, ∑ j, g i j + ε * ∑ i, ∑ j, g i j := by
           simp only [sum_add_distrib, ← mul_sum, sum_const, card_univ, Fintype.card_fin,
             nsmul_eq_mul]
-          rw [sum_comm (f := fun i j ↦ g j i)]
-          ring
+          rw [sum_comm (f := fun i j ↦ g j i)]; ring
         rw [hsum, show 2 * (T : ℝ) * ε / (1 - lam) = 2 * (ε * (T * (1 / (1 - lam)))) by ring]
         linarith [mul_le_mul_of_nonneg_left hgsum hε]
 
@@ -530,10 +515,8 @@ private theorem expect_numHits_ne_zero_le (A : V → WalkLabels D T → α) (σ 
   by_cases h : (R.numHits T q A σ p : ℝ) = 0
   · rw [ite_eq_left h]
     split_ifs <;> norm_num
-  · obtain ⟨i, hi⟩ : ({i ∈ range T | R.Hit T q A σ p i} : Finset ℕ).Nonempty := by
-      rw [nonempty_iff_ne_empty]
-      intro h'
-      exact h (by simp [numHits, h'])
+  · obtain ⟨i, hi⟩ : ({i ∈ range T | R.Hit T q A σ p i} : Finset ℕ).Nonempty :=
+      ne_empty_iff_nonempty.1 fun h' ↦ h (by simp [numHits, h'])
     rw [ite_eq_right h, ite_eq_left (ConstraintGraph.mem_unsatEdges.2
       (R.not_satisfies_of_hit (mem_filter.1 hi).2))]
 
@@ -627,12 +610,10 @@ theorem le_unsatVal_power_min (hq : 2 ≤ q) (hT : T = 4 * Fintype.card α * (q 
       (R.power T q).toConstraintGraph.unsatVal := by
   set K := Fintype.card α
   have hK : 1 ≤ K := Fintype.card_pos
-  have hK' : (1 : ℝ) ≤ K := by exact_mod_cast hK
-  have hq' : (1 : ℝ) ≤ q - 1 := by
-    have : (2 : ℝ) ≤ q := by exact_mod_cast hq
-    linarith
+  have hK' : (1 : ℝ) ≤ K := Nat.one_le_cast.2 hK
+  have hq' : (1 : ℝ) ≤ q - 1 := by cast_linarith [hq]
   -- the killed walks surviving their first `2 |α| (q - 1)` steps are few
-  have hm : 1 ≤ K * (q - 1) := Nat.one_le_iff_ne_zero.2 (Nat.mul_ne_zero (by omega) (by omega))
+  have hm : 1 ≤ K * (q - 1) := Nat.mul_pos hK (by omega)
   have hH : 2 * (2 * K * (q - 1) - 1) + 1 < T := by
     rw [hT, show 4 * K * (q - 1) = 4 * (K * (q - 1)) by ring,
       show 2 * K * (q - 1) = 2 * (K * (q - 1)) by ring]
@@ -640,16 +621,17 @@ theorem le_unsatVal_power_min (hq : 2 ≤ q) (hT : T = 4 * Fintype.card α * (q 
   have hsurv : (1 - (q : ℝ)⁻¹) ^ (2 * K * (q - 1) - 1 + 1) ≤ (2 * K : ℝ)⁻¹ := by
     rw [Nat.sub_add_cancel (by rw [show 2 * K * (q - 1) = 2 * (K * (q - 1)) by ring]; omega)]
     exact one_sub_inv_pow_le hq hK
-  have h2K : (2 * K : ℝ)⁻¹ ≤ (K : ℝ)⁻¹ := inv_anti₀ (by positivity) (by linarith)
   set c : ℝ := (q - 1) / (4 * K ^ 2)
-  have hc₀ : 0 ≤ c := by positivity
   have hc : c ≤ ((q : ℝ) - 1) * ((K : ℝ)⁻¹ - (1 - (q : ℝ)⁻¹) ^ (2 * K * (q - 1) - 1 + 1)) ^ 2 := by
     have h : (2 * K : ℝ)⁻¹ ≤ (K : ℝ)⁻¹ - (1 - (q : ℝ)⁻¹) ^ (2 * K * (q - 1) - 1 + 1) := by
-      have : (K : ℝ)⁻¹ = 2 * (2 * K : ℝ)⁻¹ := by field_simp
-      linarith
-    calc c = (q - 1) * ((2 * K : ℝ)⁻¹) ^ 2 := by simp only [c]; field_simp; ring
+      linarith [show (K : ℝ)⁻¹ = 2 * (2 * K : ℝ)⁻¹ by field_simp]
+    calc c = (q - 1) * ((2 * K : ℝ)⁻¹) ^ 2 := by
+          simp only [c]
+          field_simp
+          ring
       _ ≤ _ := by gcongr
-  exact R.le_unsatVal_power_of_le T q _ hH (hsurv.trans h2K) hc₀ hc hμ hμ₁ hδ
+  exact R.le_unsatVal_power_of_le T q _ hH (hsurv.trans (inv_anti₀ (by positivity) (by linarith)))
+    (by positivity) hc hμ hμ₁ hδ
 
 /-- **The powering bound** [Dinur, Section 5][Dinur2005]: the standard cutoff gains a factor
 linear in `q`, up to threshold `1 / T²`. The more precise `le_unsatVal_power_min` permits larger
@@ -661,17 +643,14 @@ theorem le_unsatVal_power (hq : 2 ≤ q) (hT : T = 4 * Fintype.card α * (q - 1)
       (R.power T q).toConstraintGraph.unsatVal := by
   set K := Fintype.card α
   have hK : 1 ≤ K := Fintype.card_pos
-  have hq' : (1 : ℝ) ≤ q - 1 := by
-    have : (2 : ℝ) ≤ q := by exact_mod_cast hq
-    linarith
+  have hq' : (1 : ℝ) ≤ q - 1 := by cast_linarith [hq]
   have hμ' : 0 < 1 - μ := sub_pos.2 hμ₁
-  have hT₀ : 0 < T := by rw [hT]; exact Nat.mul_pos (by lia) (by lia)
-  have hcancel : (T : ℝ) ^ 2 * (1 / (T : ℝ) ^ 2) = 1 := by
-    have : (T : ℝ) ≠ 0 := by exact_mod_cast hT₀.ne'
-    field_simp
+  have hT₀ : (T : ℝ) ≠ 0 := by
+    rw [Nat.cast_ne_zero, hT]
+    exact (Nat.mul_pos (by omega) (by omega)).ne'
   have hpow := R.le_unsatVal_power_min T q hq hT hμ hμ₁ (δ := 1 / T ^ 2) (by positivity)
   dsimp only at hpow
-  rw [hcancel] at hpow
+  rw [show (T : ℝ) ^ 2 * (1 / (T : ℝ) ^ 2) = 1 by field_simp] at hpow
   set c : ℝ := (q - 1) / (4 * K ^ 2)
   refine le_trans ?_ hpow
   gcongr ?_ * _
@@ -681,15 +660,13 @@ theorem le_unsatVal_power (hq : 2 ≤ q) (hT : T = 4 * Fintype.card α * (q - 1)
     rw [hT]
     push_cast [Nat.cast_sub (by omega : 1 ≤ q)]
     ring
-  rw [hTc, div_le_div_iff₀ (by positivity) (by positivity)]
   have e : c ^ 2 * (4 * K ^ 2 + 16 * K ^ 4 + 128 * K ^ 5 / (1 - μ)) =
       c * (q - 1) + (q - 1) ^ 2 + (q - 1) * (2 * (4 * K * (q - 1)) / (1 - μ)) := by
     simp only [c]
     field_simp
     ring
-  rw [e]
-  have : 0 ≤ (q - 1 : ℝ) * (2 * (4 * K * (q - 1)) / (1 - μ)) := by positivity
-  nlinarith
+  rw [hTc, div_le_div_iff₀ (by positivity) (by positivity), e]
+  nlinarith [show 0 ≤ (q - 1 : ℝ) * (2 * (4 * K * (q - 1)) / (1 - μ)) by positivity]
 
 end Bound
 

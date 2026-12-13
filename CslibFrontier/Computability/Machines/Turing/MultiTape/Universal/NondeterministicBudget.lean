@@ -11,7 +11,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Nondeterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.SpaceBudget
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
+import CslibFrontier.Foundations.Data.List.Extract
+import CslibFrontier.Tactic.Space
 
 /-!
 # The nondeterministic universal machine within a space budget
@@ -53,6 +55,12 @@ a recognizer may run forever.
   and acceptance within a budget is acceptance.
 * `Turing.MultiTapeTM.Universal.budgetedNUniversal_accepts_iff`: the recognizer accepts exactly
   when the description accepts within the budget.
+* `Turing.MultiTapeTM.Universal.accepts_iff_bAccepts_descN`: a machine within `S` cells accepts
+  exactly when its description accepts within any budget at least the size of its configurations.
+* `Turing.MultiTapeTM.Universal.budgetedNUniversal_query_inSpace` and its siblings for `next`,
+  `halted` and `accept`, `Turing.MultiTapeTM.Universal.length_eNU_run_le`: the parts of the
+  recognizer are computable in linear space, and its states are linear in the description and the
+  budget, as the native compiler of query machines requires.
 * `Turing.MultiTapeTM.Universal.exists_recognizesInSpace_bAccepts`: a native recognizer within
   space `O(S)`.
 
@@ -112,7 +120,7 @@ public structure NUState where
 
 /-- States of the universal recognizer, as their fields, the budget in unary. -/
 enc_structure eNU : NUState where
-  table : (encList (encPair eKey eAct)), rest : (encList (encPair eKey eAct)), budget : encUnary,
+  table : (encList (encProd eKey eAct)), rest : (encList (encProd eKey eAct)), budget : encUnary,
   cfg : eCfg, out : (encList encUnary)
 
 /-- The rejecting state: halted, with an empty output. -/
@@ -120,7 +128,7 @@ def nuReject : NUState := ⟨[], [], 0, ⟨none, 0, []⟩, []⟩
 
 /-- The symbol under the simulated input head at the position `p`, given the answer `a` to the
 query of the position `p - 1`: blank at position `0`. -/
-def nuSym (p : ℕ) (a : Option Bool) : Option ℕ :=
+@[expose] public def nuSym (p : ℕ) (a : Option Bool) : Option ℕ :=
   if p = 0 then none else a.map eBit
 
 /-- The key of the transition to take in the configuration `c`, reading `a` on the input. -/
@@ -215,7 +223,7 @@ lemma NUInv.step {s : NUState} (h : NUInv d x b s) (choice : Bool) :
       o ++ e.2.output.toList, hreach.tail ⟨⟨q, hq, e, hmem, hkey, rfl⟩, ?_⟩, ?_⟩
     · exact hbud ▸ decide_eq_true_iff.mp h₄
     · simp only [hout]
-      exact take_two_append_take_two o e.2.output.toList
+      exact List.take_two_append_take_two o e.2.output.toList
   · exact .inl rfl
   · exact .inl rfl
 
@@ -251,13 +259,12 @@ lemma step_fire {T r : List (Key × Act)} {B q : ℕ} {c : SCfg} {o : List ℕ} 
   have hr := nuSym_read (x := x) ⟨T, e :: r, B, c, o⟩
   simp only at hr
   have hk : e.1 = nuKey c (inputSymbol (x.map eBit) c.inputPos) := by
-    rw [hkey]
-    simp [nuKey, SCfg.key, hq]
+    simpa [nuKey, SCfg.key, hq] using hkey
   have ha : nuApply e.2 c (inputSymbol (x.map eBit) c.inputPos) = e.2.apply (x.map eBit) c := rfl
   simp only [NondeterministicQueryMachine.step, hh, Bool.false_eq_true, ↓reduceIte]
   change nuNext (⟨T, e :: r, B, c, o⟩, budgetedNUniversal.read x ⟨T, e :: r, B, c, o⟩, true) = _
-  simp only [nuNext, hr, List.isEmpty_cons, List.headD_cons, Bool.not_true, Bool.false_eq_true,
-    ↓reduceIte, ← hk, decide_true, ha, hb]
+  simp only [nuNext, hr, List.isEmpty_cons, List.headD_cons, Bool.not_true,
+    Bool.false_eq_true, ↓reduceIte, ← hk, decide_true, ha, hb]
 
 /-- A configuration stepping within the budget from the initial configuration is reached by the
 recognizer from `nuStart d b`, with the cursor at the start of the table. -/
@@ -279,7 +286,7 @@ lemma exists_replay {c : SCfg} {o : List ℕ}
     rw [NondeterministicQueryMachine.replay_append, NondeterministicQueryMachine.replay_append,
       hch, replay_skip hq i hi.le, List.drop_eq_getElem_cons hi,
       NondeterministicQueryMachine.replay_cons, NondeterministicQueryMachine.replay_nil,
-      step_fire hq hkey hb, take_two_append_take_two]
+      step_fire hq hkey hb, List.take_two_append_take_two]
 
 end Correct
 
@@ -312,110 +319,68 @@ section Certificates
 
 variable {γ : Type} {encIn : γ ↪ List Bool} {Bs : γ → ℕ}
 
-private lemma nuSym_budget {p : γ → ℕ} {a : γ → Option Bool}
+public lemma nuSym_budget {p : γ → ℕ} {a : γ → Option Bool}
     (hp : ComputableInSpace p encIn encNat Bs)
-    (ha : ComputableInSpace a encIn (encOption encBool) Bs) :
-    ComputableInSpace (fun x => nuSym (p x) (a x)) encIn eSym Bs :=
-  (budget_finite (encC := eSym) (fun q : Bool × Option Bool => if q.1 then none else q.2.map eBit)
-    (budget_prod (budget_natIsZero hp) ha)).of_enc_eq fun x => by
-      by_cases h : p x = 0 <;> simp [nuSym, h]
+    (ha : ComputableInSpace a encIn (encSilentOption encBool) Bs) :
+    ComputableInSpace (fun x => nuSym (p x) (a x)) encIn eSym Bs := by
+  have := budget_finite (encC := eSym) (fun b : Option Bool => b.map eBit) ha
+  space [nuSym]
 
+@[local fun_prop]
 private lemma nuKey_budget {c : γ → SCfg} {a : γ → Option ℕ}
     (hc : ComputableInSpace c encIn eCfg Bs) (ha : ComputableInSpace a encIn eSym Bs) :
     ComputableInSpace (fun x => nuKey (c x) (a x)) encIn eKey Bs :=
   eKey_mk_budget (budget_optionGetD 0 (eCfg_state_budget hc)) ha
     (budget_comp_linear (of_inO reads_inO) (eCfg_workTapes_budget hc))
 
+@[local fun_prop]
 private lemma nuApply_budget {e : γ → Act} {c : γ → SCfg} {a : γ → Option ℕ}
     (he : ComputableInSpace e encIn eAct Bs) (hc : ComputableInSpace c encIn eCfg Bs)
     (ha : ComputableInSpace a encIn eSym Bs) :
-    ComputableInSpace (fun x => nuApply (e x) (c x) (a x)) encIn eCfg Bs :=
-  eCfg_mk_budget (eAct_state_budget he)
-    (budget_comp_lin (of_inO moveInput_inO) linear_succ
-      (budget_prod (eCfg_inputPos_budget hc) (budget_prod ha (eAct_inputTape_budget he))))
-    (budget_comp_linear (of_inO applyTapes_inO)
-      (budget_prod (eCfg_workTapes_budget hc) (eAct_workTapes_budget he)))
+    ComputableInSpace (fun x => nuApply (e x) (c x) (a x)) encIn eCfg Bs := by
+  have := (of_inO moveInput_inO).weaken linear_succ
+  have := of_inO applyTapes_inO
+  space [nuApply]
 
+@[local fun_prop]
 private lemma fits_budget {c : γ → SCfg} {b : γ → ℕ}
     (hc : ComputableInSpace c encIn eCfg Bs) (hb : ComputableInSpace b encIn encUnary Bs) :
     ComputableInSpace (fun x => decide ((eCfg (c x)).length ≤ b x)) encIn encBool Bs := by
-  have hlen : ComputableInSpace (fun c : SCfg => (eCfg c).length) eCfg encUnary
-      fun c => (eCfg c).length := of_inO (ComputableInO.lengthUnary.comp_enc eCfg)
-  have hle : ComputableInSpace (fun q : ℕ × ℕ => decide (q.1 ≤ q.2)) (encPair encUnary encUnary)
-      encBool fun q => (encPair encUnary encUnary q).length :=
-    (of_inO ComputableInO.unaryLe).weaken linear_succ
-  exact budget_comp_linear hle (budget_prod (budget_comp_linear hlen hc) hb)
+  have := budget_comp_linear (of_inO (ComputableInO.lengthUnary.comp_enc eCfg)) hc
+  exact budget_comp_linear ((of_inO ComputableInO.unaryLe).weaken linear_succ)
+    (by space : ComputableInSpace (fun x => ((eCfg (c x)).length, b x))
+      encIn (encProd encUnary encUnary) Bs)
 
+@[local fun_prop]
 private lemma keepTwo_budget {o : γ → List ℕ} {a : γ → Option ℕ}
     (ho : ComputableInSpace o encIn (encList encUnary) Bs)
     (ha : ComputableInSpace a encIn eSym Bs) :
     ComputableInSpace (fun x => (o x ++ (a x).toList).take 2) encIn (encList encUnary) Bs := by
   have hk : ComputableInSpace (fun q : List ℕ × Option ℕ => (q.1 ++ q.2.toList).take 2)
-      (encPair (encList encUnary) eSym) (encList encUnary)
-      fun q => (encPair (encList encUnary) eSym q).length :=
+      (encProd (encList encUnary) eSym) (encList encUnary)
+      fun q => (encProd (encList encUnary) eSym q).length :=
     of_inO keepTwo_inO
   exact budget_comp_linear (f := fun x => (o x, a x)) hk (budget_prod ho ha)
 
-private lemma nuNext_budget {p : γ → NUState × Option Bool × Bool}
-    (hp : ComputableInSpace p encIn (encPair eNU (encPair (encOption encBool) encBool)) Bs)
-    (hin : (fun x => (encIn x).length) ≼ Bs) :
-    ComputableInSpace (fun x => nuNext (p x)) encIn eNU Bs := by
-  have hs := hp.fst'
-  have hans := hp.snd'.fst'
-  have hch := hp.snd'.snd'
-  have hT := eNU_table_budget hs
-  have hR := eNU_rest_budget hs
-  have hB := eNU_budget_budget hs
-  have hC := eNU_cfg_budget hs
-  have hO := eNU_out_budget hs
-  have hsym := nuSym_budget (eCfg_inputPos_budget hC) hans
-  have hE := budget_headD default hR
-  have hfire : ComputableInSpace (fun x => ({ (p x).1 with
-      rest := (p x).1.table
-      cfg := nuApply ((p x).1.rest.headD default).2 (p x).1.cfg
-        (nuSym (p x).1.cfg.inputPos (p x).2.1)
-      out := ((p x).1.out ++ ((p x).1.rest.headD default).2.output.toList).take 2 } : NUState))
-      encIn eNU Bs :=
-    eNU_mk_budget hT hT hB (nuApply_budget hE.snd' hC hsym)
-      (keepTwo_budget hO (eAct_output_budget hE.snd'))
-  have hskip : ComputableInSpace (fun x => ({ (p x).1 with rest := (p x).1.rest.tail } : NUState))
-      encIn eNU Bs :=
-    eNU_mk_budget hT (budget_tail hR) hB hC hO
-  have heq : ComputableInSpace (fun q : Key × Key => decide (q.1 = q.2)) (encPair eKey eKey)
-      encBool fun q => (encPair eKey eKey q).length := of_inO (ComputableInO.eq eKey)
-  have hmatch := budget_comp_linear heq (budget_prod hE.fst' (nuKey_budget hC hsym))
-  have hfits := fits_budget (nuApply_budget hE.snd' hC hsym) hB
-  have hrej := budget_const (encB := eNU) nuReject hin
-  exact (budget_ite (budget_isEmpty hR) hrej
-    (budget_ite (budget_finite (encC := encBool) Bool.not hch) hskip
-      (budget_ite hmatch (budget_ite hfits hfire hrej) hrej))).of_enc_eq fun _ => rfl
+attribute [local fun_prop] nuSym_budget
 
-private lemma nu_id : ComputableInSpace (fun s : NUState => s) eNU eNU fun s => (eNU s).length :=
-  of_inO (ComputableInO.of_eq fun _ => rfl)
+public theorem budgetedNUniversal_query_inSpace :
+    ComputableInSpace budgetedNUniversal.query eNU encNat fun s => (eNU s).length := by
+  space [budgetedNUniversal]
 
-private lemma query_inSpace :
-    ComputableInSpace budgetedNUniversal.query eNU encNat fun s => (eNU s).length :=
-  budget_natPred (eCfg_inputPos_budget (eNU_cfg_budget nu_id))
+public theorem budgetedNUniversal_next_inSpace :
+    ComputableInSpace budgetedNUniversal.next
+      (encProd eNU (encProd (encSilentOption encBool) encBool))
+      eNU fun p => (encProd eNU (encProd (encSilentOption encBool) encBool) p).length := by
+  space [budgetedNUniversal, nuNext]
 
-private lemma next_inSpace :
-    ComputableInSpace budgetedNUniversal.next (encPair eNU (encPair (encOption encBool) encBool))
-      eNU fun p => (encPair eNU (encPair (encOption encBool) encBool) p).length :=
-  nuNext_budget (of_inO (ComputableInO.of_eq fun _ => rfl)) (.refl _)
+public theorem budgetedNUniversal_halted_inSpace :
+    ComputableInSpace budgetedNUniversal.halted eNU encBool fun s => (eNU s).length := by
+  space [budgetedNUniversal]
 
-private lemma halted_inSpace :
-    ComputableInSpace budgetedNUniversal.halted eNU encBool fun s => (eNU s).length :=
-  (budget_finite (encC := encBool) Bool.not
-    (budget_optionIsSome (eCfg_state_budget (eNU_cfg_budget nu_id)))).of_enc_eq fun _ => rfl
-
-private lemma accept_inSpace :
+public theorem budgetedNUniversal_accept_inSpace :
     ComputableInSpace budgetedNUniversal.accept eNU encBool fun s => (eNU s).length := by
-  have heq : ComputableInSpace (fun q : List ℕ × List ℕ => decide (q.1 = q.2))
-      (encPair (encList encUnary) (encList encUnary)) encBool
-      fun q => (encPair (encList encUnary) (encList encUnary) q).length :=
-    of_inO (ComputableInO.eq (encList encUnary))
-  exact (budget_comp_linear (f := fun s : NUState => (s.out, [eBit true])) heq
-    (budget_prod (eNU_out_budget nu_id) (budget_const [eBit true] (.refl _)))).of_enc_eq
-    fun _ => rfl
+  space [budgetedNUniversal]
 
 end Certificates
 
@@ -451,32 +416,24 @@ lemma length_eCfg_of_reach {c : SCfg} {o : List ℕ}
   · cases h
     have := length_eCfg_init_le d
     omega
-  · have : (eCfg c).length ≤ b := hb
+  · dsimp only at hb
     omega
 
 lemma length_take_two_le {o : List ℕ} {D : ℕ} (h : ∀ a ∈ o, a ≤ D) :
     (encList encUnary (o.take 2)).length ≤ 4 * D + 2 := by
   rcases o with _ | ⟨a, _ | ⟨a', o⟩⟩
   · simp
-  · have := h a (by simp)
-    simp
-    omega
-  · have := h a (by simp)
-    have := h a' (by simp)
-    simp
-    omega
+  · simp at h ⊢; omega
+  · simp at h ⊢; omega
 
 lemma length_rest_le {r : List (Key × Act)} (h : r <:+ d.table) :
-    (encList (encPair eKey eAct) r).length ≤ descLen d := by
+    (encList (encProd eKey eAct) r).length ≤ descLen d := by
   obtain ⟨l, hl⟩ := h
-  have h₁ := SizedListEncoding.length_drop_le (encA := encPair eKey eAct)
-    (encL := encList (encPair eKey eAct)) d.table l.length
-  have h₂ : (encList (encPair eKey eAct) d.table).length ≤ descLen d := by
-    simp only [descLen, eDesc_apply, length_encPair]
-    omega
+  have h₁ := SizedListEncoding.length_drop_le (encA := encProd eKey eAct)
+    (encL := encList (encProd eKey eAct)) d.table l.length
   rw [← hl, List.drop_left] at h₁
   rw [hl] at h₁
-  omega
+  exact h₁.trans (eDesc_table_length_le d)
 
 /-- **The states of the recognizer are encoded within linear space** in the description and the
 budget. -/
@@ -491,10 +448,40 @@ lemma length_eNU_le {s : NUState} (h : NUInv d x b s) :
     have h₂ := length_rest_le (d := d) (List.suffix_refl d.table)
     have h₃ := length_eCfg_of_reach hreach
     have h₄ := length_take_two_le (output_le_of_reach hreach)
-    simp only [eNU_apply, length_encPair, encUnary_apply, List.length_replicate] at *
+    simp only [eNU_apply, length_encProd, encUnary_apply, List.length_replicate] at *
     omega
 
 end Size
+
+/-- **The states the universal recognizer reaches** from `nuStart d b`, on any input, are encoded
+within linear space in the description and the budget. -/
+public theorem length_eNU_run_le (d : Desc) (b : ℕ) (x choices : List Bool) :
+    (eNU ((budgetedNUniversal.withInit (nuStart d b)).run x choices)).length ≤
+      40 * descLen d + 4 * b + 40 := by
+  rw [NondeterministicQueryMachine.run_withInit]
+  exact length_eNU_le (nuInv_replay nuInv_start choices)
+
+/-- The start of the universal recognizer, for a description and a budget computed within a space
+bound, is computed within that bound. -/
+public theorem nuStart_budget {α : Type} {enc : α ↪ List Bool} {D : α → Desc} {B S : α → ℕ}
+    (hD : ComputableInSpace D enc eDesc S) (hB : ComputableInSpace B enc encUnary S) :
+    ComputableInSpace (fun a => nuStart (D a) (B a)) enc eNU S :=
+  eNU_mk_budget (eDesc_table_budget hD) (eDesc_table_budget hD) hB
+    (budget_comp_lin (of_inO init_inO) linear_succ hD) (budget_const [])
+
+/-! ### Machines within a space bound -/
+
+/-- **A machine within `S` cells accepts exactly when its description accepts within a budget**
+`b` at least the size bound `Turing.MultiTapeTM.Universal.cfgSpaceBound` of its configurations. -/
+public theorem accepts_iff_bAccepts_descN {k : ℕ} {State : Type} [Finite State] (eS : State ↪ ℕ)
+    (ntm : MultiTapeNTM k Bool State) {input : List Bool} {S b : ℕ}
+    (hS : ntm.RunsInSpace input S)
+    (hb : cfgSpaceBound (descLen (descN eS eBit ntm)) input.length k S ≤ b) :
+    ntm.Accepts input ↔ BAccepts (descN eS eBit ntm) (input.map eBit) b := by
+  refine ⟨fun h => BAccepts.mono ((accepts_iff_reflTransGen_nStep_fits eS ntm input hS).mp h) hb,
+    fun h => ?_⟩
+  obtain ⟨s, hs, hr⟩ := h.exists_reflTransGen_nStep
+  exact (accepts_iff_reflTransGen_nStep eS ntm input).mpr ⟨s, hs, hr⟩
 
 /-! ### The compiled recognizer -/
 
@@ -507,21 +494,14 @@ public theorem exists_recognizesInSpace_bAccepts {α : Type} (enc : α ↪ List 
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (ntm : MultiTapeNTM k Bool State) (c : ℕ),
       ntm.RecognizesInSpace enc {a | BAccepts (D a) ((enc a).map eBit) (B a)}
         (fun a => c * S a) := by
-  have hT := eDesc_table_budget hD
-  have hI : ComputableInSpace (fun a => init (D a)) enc eCfg S :=
-    budget_comp_lin (of_inO init_inO.computableInO) linear_succ hD
-  have hO : ComputableInSpace (fun _ : α => ([] : List ℕ)) enc (encList encUnary) S :=
-    (constZero []).mono_le fun _ => Nat.zero_le _
-  have hstart : ComputableInSpace (fun a => nuStart (D a) (B a)) enc eNU S :=
-    eNU_mk_budget hT hT hB hI hO
   obtain ⟨cD, hcD⟩ := hD.length_le
   obtain ⟨cB, hcB⟩ := hB.length_le
-  refine NondeterministicQueryMachine.exists_recognizesInSpace budgetedNUniversal query_inSpace
-    next_inSpace halted_inSpace accept_inSpace (fun a => nuStart (D a) (B a))
-    (fun a => (budgetedNUniversal_accepts_iff _ _ _).symm) S hlog hstart
-    ⟨40 * 2 * cD + 4 * 2 * cB + 80, fun a choices => ?_⟩
-  rw [NondeterministicQueryMachine.run_withInit]
-  have h := length_eNU_le (nuInv_replay (x := enc a) (nuInv_start (d := D a) (b := B a)) choices)
+  refine NondeterministicQueryMachine.exists_recognizesInSpace budgetedNUniversal
+    budgetedNUniversal_query_inSpace budgetedNUniversal_next_inSpace
+    budgetedNUniversal_halted_inSpace budgetedNUniversal_accept_inSpace
+    (fun a => nuStart (D a) (B a)) (fun a => (budgetedNUniversal_accepts_iff _ _ _).symm) S hlog
+    (nuStart_budget hD hB) ⟨40 * 2 * cD + 4 * 2 * cB + 80, fun a choices => ?_⟩
+  have h := length_eNU_run_le (D a) (B a) (enc a) choices
   have h₁ := hcD a
   have h₂ := hcB a
   have h₃ := hlog a
