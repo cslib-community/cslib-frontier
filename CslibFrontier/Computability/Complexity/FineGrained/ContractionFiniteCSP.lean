@@ -13,13 +13,14 @@ public import CslibFrontier.Logics.Propositional.CSP.ExpandBits
 public import Mathlib.Combinatorics.SimpleGraph.Coloring.Vertex
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Complexity.FineGrained.ContractionPartitionFunction
+import CslibFrontier.Computability.Complexity.Problems.Graph.HardCore
 import CslibFrontier.Computability.Complexity.Problems.Graph.PerfectMatchingPolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Preprocess
 import CslibFrontier.Computability.PolyTime.CSP.ToBoolean
+import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Boole
 import CslibFrontier.Logics.Propositional.CSP.Vars
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.GetD
 import Mathlib.Data.Set.Finite.List
 
 /-!
@@ -252,46 +253,13 @@ theorem count_vars_coloringInstance_le {G : Graph} {Δ : ℕ}
   have h2 : (G.edgeList.flatMap fun e => [e.1, e.2]).count v ≤ Δ := by
     have hcount_eq : (G.edgeList.flatMap fun e => [e.1, e.2]).count v =
         (G.edgeList.filter fun e => Graph.incident e v).length := by
-      rw [List.count_flatMap]
-      have hpair : ∀ e ∈ G.edgeList, ([e.1, e.2] : List ℕ).count v =
-          if Graph.incident e v then 1 else 0 := fun e he => by
-        have hne := (Graph.of_mem_edgeList he).2.1
-        simp only [Graph.incident, Bool.or_eq_true, decide_eq_true_eq, List.count_cons,
-          List.count_nil, beq_iff_eq]
-        split_ifs <;> omega
-      simp only [Function.comp_def]
-      rw [List.map_congr_left hpair]
-      induction G.edgeList with
-      | nil => simp
-      | cons e es ih =>
-        simp only [List.map_cons, List.sum_cons, List.filter_cons, ih]
-        cases Graph.incident e v <;> simp [Nat.add_comm]
-    rw [hcount_eq]
-    by_cases hv : v ∈ G.vertices
-    · have hlen_eq : (G.edgeList.filter fun e => Graph.incident e v).length =
-          ((List.range G.edgeList.length).filter fun i =>
-            Graph.incident (G.edgeList.getD i (0, 0)) v).length := by
-        have hmap : G.edgeList =
-            (List.range G.edgeList.length).map fun i => G.edgeList.getD i (0, 0) := by
-          apply List.ext_getElem
-          · simp
-          · intro i hi _
-            simp only [List.getElem_map, List.getElem_range]
-            exact (List.getD_eq_getElem G.edgeList (0, 0) hi).symm
-        conv_lhs => rw [hmap]
-        rw [List.filter_map, List.length_map]
-        rfl
-      rw [hlen_eq]
-      exact Graph.length_le_of_mem_perfectMatchingInstance hdeg
-        (List.mem_map.mpr ⟨v, Graph.mem_distinctVertices.mpr hv, rfl⟩)
-    · have hempty : G.edgeList.filter (fun e => Graph.incident e v) = [] := by
-        rw [List.filter_eq_nil_iff]
-        intro e he hinc
-        obtain ⟨-, -, h1, h2⟩ := Graph.of_mem_edgeList he
-        simp only [Graph.incident, Bool.or_eq_true, decide_eq_true_eq] at hinc
-        rcases hinc with rfl | rfl <;> exact hv ‹_›
-      rw [hempty]
-      exact Nat.zero_le Δ
+      rw [List.count_flatMap, List.length_filter_eq_sum]
+      refine congrArg List.sum (List.map_congr_left fun e he => ?_)
+      have hne := (Graph.of_mem_edgeList he).2.1
+      simp only [Function.comp_apply, Graph.incident, Bool.or_eq_true, decide_eq_true_eq,
+        List.count_cons, List.count_nil, beq_iff_eq]
+      split_ifs <;> omega
+    exact hcount_eq ▸ Graph.length_filter_incident_le hdeg v
   omega
 
 /-- The partition function of `coloringInstance G` with `coloringWeight q` is the number of proper

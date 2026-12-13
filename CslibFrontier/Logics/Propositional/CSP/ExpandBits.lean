@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.CSP.PartitionFunction
 public import CslibFrontier.Logics.Propositional.CSP.ToBoolean
+import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.Nat.Div
 import Mathlib.Data.List.GetD
@@ -115,21 +116,16 @@ theorem mem_vars_expandBits_iff {q : ℕ} {F : CSP Rel ℕ} {x : ℕ} :
 occurs in `F`. -/
 theorem count_vars_expandBits (q : ℕ) (F : CSP Rel ℕ) (x : ℕ) :
     (F.expandBits q).vars.count x = F.vars.count (x / CSP.bitWidth q) := by
-  let b := CSP.bitWidth q
+  set b := CSP.bitWidth q
   have hb : 0 < b := CSP.one_le_bitWidth q
   have hbit (v : ℕ) : (CSP.bitScope b v).count x = if v = x / b then 1 else 0 := by
     have hnd : (CSP.bitScope b v).Nodup :=
       List.nodup_range.map fun i j hij => by omega
     rw [List.Nodup.count hnd]
     simp only [mem_bitScope_iff_div hb]
-  rw [vars_expandBits, List.count_flatMap]
-  change (F.vars.map fun v => (CSP.bitScope b v).count x).sum = F.vars.count (x / b)
-  simp only [hbit]
-  induction F.vars with
-  | nil => simp
-  | cons v vs ih =>
-    simp only [List.map_cons, List.sum_cons, List.count_cons, beq_iff_eq, ih]
-    split_ifs <;> omega
+  rw [vars_expandBits, List.count_flatMap, List.count_eq_length_filter, List.length_filter_eq_sum]
+  refine congrArg List.sum (List.map_congr_left fun v _ => ?_)
+  simpa only [Function.comp_apply, beq_iff_eq] using hbit v
 
 /-- Expanding into `b`-bit blocks multiplies the number of distinct occurring variables by `b`. -/
 theorem numVars_expandBits (q : ℕ) (F : CSP Rel ℕ) :
@@ -144,14 +140,9 @@ theorem numVars_expandBits (q : ℕ) (F : CSP Rel ℕ) :
     rw [List.mem_toFinset, mem_vars_expandBits_iff,
       Nat.mul_add_div_of_lt _ (Finset.mem_range.mp hj)]
     exact List.mem_toFinset.mp hv
-  · have hj₁ : p₁.2 < b := Finset.mem_range.mp (Finset.mem_product.mp hp₁).2
-    have hj₂ : p₂.2 < b := Finset.mem_range.mp (Finset.mem_product.mp hp₂).2
-    have h1 : p₁.1 = p₂.1 := by
-      have := congrArg (· / b) h
-      rwa [Nat.mul_add_div_of_lt _ hj₁, Nat.mul_add_div_of_lt _ hj₂] at this
-    have h2 : p₁.2 = p₂.2 := by
-      have := congrArg (· % b) h
-      rwa [Nat.mul_add_mod_of_lt hj₁, Nat.mul_add_mod_of_lt hj₂] at this
+  · have ⟨h1, h2⟩ := Nat.mul_add_inj_right
+      (Finset.mem_range.mp (Finset.mem_product.mp hp₁).2)
+      (Finset.mem_range.mp (Finset.mem_product.mp hp₂).2) h
     exact Prod.ext h1 h2
   · refine ⟨(x / b, x % b), Finset.mem_product.mpr ⟨?_, Finset.mem_range.mpr (Nat.mod_lt x hb)⟩,
       Nat.div_add_mod' x b⟩
