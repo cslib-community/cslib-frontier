@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Abdulrahman Diaa. All rights reserved.
+Copyright (c) 2026 Erik Demaine, Abdulrahman Diaa. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Abdulrahman Diaa
+Authors: Erik Demaine, Abdulrahman Diaa
 -/
 
 module
@@ -110,8 +110,11 @@ private theorem size_le_rpow {d K m : ℕ} (φ : CNF ℕ)
     (h : m ≤ K * ((widthGuard φ).length + 1) ^ d) :
     (m + 1 : ℝ) ≤ (K + 1 : ℝ) * ((φ.numVars + φ.length : ℕ) + 1 : ℝ) ^ (d : ℝ) := by
   rw [Real.rpow_natCast]
+  have hlen : (widthGuard φ).length + 1 ≤ φ.numVars + φ.length + 1 := by
+    have := length_widthGuard_le φ
+    omega
   have hpow : ((widthGuard φ).length + 1) ^ d ≤ (φ.numVars + φ.length + 1) ^ d :=
-    Nat.pow_le_pow_left (by have := length_widthGuard_le φ; omega) d
+    Nat.pow_le_pow_left hlen d
   have hone : 1 ≤ (φ.numVars + φ.length + 1) ^ d := Nat.one_le_pow _ _ (by omega)
   have hn : m + 1 ≤ (K + 1) * (φ.numVars + φ.length + 1) ^ d :=
     calc m + 1 ≤ K * (φ.numVars + φ.length + 1) ^ d + (φ.numVars + φ.length + 1) ^ d :=
