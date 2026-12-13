@@ -22,9 +22,10 @@ Goldwasser–Micali single-server cPIR families to `SingleServerCPIRFamily.IsNon
 under `NonuniformQuadraticResiduosityHard`, for both Blum-modulus (`blumKeyGen`) and textbook
 (`textbookKeyGen`) key generation.
 
-Because plaintexts and side lengths enter the nonuniform reduction through advice, privacy holds
-for every `PolynomiallyBounded` side-length schedule `s : ℕ → ℕ` without requiring `s` to be
-computable or placing an upper bound on generated prime bit-lengths.
+Because plaintexts and side lengths enter the nonuniform reduction through advice and
+`NonuniformQuadraticResiduosityHard` itself implies that the expected non-unit fraction is
+negligible, privacy holds for every `PolynomiallyBounded` side-length schedule `s : ℕ → ℕ` without
+requiring `s` to be computable or placing bit-length bounds on generated primes.
 
 ## Main results
 
@@ -87,60 +88,55 @@ namespace NonuniformQuadraticResiduosityHard
 open GoldwasserMicali.NonuniformQuadraticResiduosityHard
 
 /-- Nonuniform query privacy of `gmMatrixFamily` under `blumKeyGen` from
-`NonuniformQuadraticResiduosityHard`, for primes of at least `n` bits and any `PolynomiallyBounded`
-side length `s` (with no prime-size upper bound). -/
+`NonuniformQuadraticResiduosityHard`, for any `PolynomiallyBounded` side length `s` (with no
+prime bit-length bounds). -/
 theorem isNonuniformPrivate_gmMatrixFamily_blum
     {gen : ℕ → ProbComp ModulusDesc}
     (hblum : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hQR : Cslib.Crypto.NonuniformQuadraticResiduosityHard fun n => ProbComp.eval (gen n))
     {s : ℕ → ℕ} (hs : PolynomiallyBounded s) :
     (gmMatrixFamily (GoldwasserMicali.blumKeyGen gen) s).IsNonuniformPrivate
       (fun n => encFinNat (s n ^ 2)) :=
   isNonuniformPrivate_gmMatrixFamily_of_boundedWords hs
-    (nonuniformINDCPAOn_validBoundedWords_blum hblum hsize hQR hs)
+    (nonuniformINDCPAOn_validBoundedWords_blum hblum hQR hs)
 
 /-- Nonuniform query privacy of `gmMatrixFamily` under `textbookKeyGen` from
-`NonuniformQuadraticResiduosityHard`, for primes of at least `n` bits and any `PolynomiallyBounded`
-side length `s` (with no Blum restriction or prime-size upper bound). -/
+`NonuniformQuadraticResiduosityHard`, for any `PolynomiallyBounded` side length `s` (with no Blum
+restriction or prime bit-length bounds). -/
 theorem isNonuniformPrivate_gmMatrixFamily_textbook
     {gen : ℕ → ProbComp ModulusDesc}
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hQR : Cslib.Crypto.NonuniformQuadraticResiduosityHard fun n => ProbComp.eval (gen n))
     {s : ℕ → ℕ} (hs : PolynomiallyBounded s) :
     (gmMatrixFamily (GoldwasserMicali.textbookKeyGen gen) s).IsNonuniformPrivate
       (fun n => encFinNat (s n ^ 2)) :=
   isNonuniformPrivate_gmMatrixFamily_of_boundedWords hs
-    (nonuniformINDCPAOn_validBoundedWords_textbook hsize hQR hs)
+    (nonuniformINDCPAOn_validBoundedWords_textbook hQR hs)
 
 /-- Nonuniform query privacy of `gmRecursiveFamily` under `blumKeyGen` from
-`NonuniformQuadraticResiduosityHard`, for primes of at least `n` bits, any fixed dimension `d`,
-and any `PolynomiallyBounded` side length `s` (with no prime-size upper bound). -/
+`NonuniformQuadraticResiduosityHard`, for any fixed dimension `d` and any `PolynomiallyBounded`
+side length `s` (with no prime bit-length bounds). -/
 theorem isNonuniformPrivate_gmRecursiveFamily_blum
     {gen : ℕ → ProbComp ModulusDesc}
     (hblum : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hQR : Cslib.Crypto.NonuniformQuadraticResiduosityHard fun n => ProbComp.eval (gen n))
     (d : ℕ) {s : ℕ → ℕ} (hs : PolynomiallyBounded s) :
     (gmRecursiveFamily (GoldwasserMicali.blumKeyGen gen) d s).IsNonuniformPrivate
       (fun n => encFinNat (s n ^ d)) :=
   isNonuniformPrivate_gmRecursiveFamily_of_boundedWords d hs
-    (nonuniformINDCPAOn_validBoundedWords_blum hblum hsize hQR
+    (nonuniformINDCPAOn_validBoundedWords_blum hblum hQR
       ((PolynomiallyBounded.const d).mul hs))
 
 /-- Nonuniform query privacy of `gmRecursiveFamily` under `textbookKeyGen` from
-`NonuniformQuadraticResiduosityHard`, for primes of at least `n` bits, any fixed dimension `d`,
-and any `PolynomiallyBounded` side length `s` (with no Blum restriction or prime-size upper
-bound). -/
+`NonuniformQuadraticResiduosityHard`, for any fixed dimension `d` and any `PolynomiallyBounded`
+side length `s` (with no Blum restriction or prime bit-length bounds). -/
 theorem isNonuniformPrivate_gmRecursiveFamily_textbook
     {gen : ℕ → ProbComp ModulusDesc}
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hQR : Cslib.Crypto.NonuniformQuadraticResiduosityHard fun n => ProbComp.eval (gen n))
     (d : ℕ) {s : ℕ → ℕ} (hs : PolynomiallyBounded s) :
     (gmRecursiveFamily (GoldwasserMicali.textbookKeyGen gen) d s).IsNonuniformPrivate
       (fun n => encFinNat (s n ^ d)) :=
   isNonuniformPrivate_gmRecursiveFamily_of_boundedWords d hs
-    (nonuniformINDCPAOn_validBoundedWords_textbook hsize hQR
+    (nonuniformINDCPAOn_validBoundedWords_textbook hQR
       ((PolynomiallyBounded.const d).mul hs))
 
 end NonuniformQuadraticResiduosityHard
