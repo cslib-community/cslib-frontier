@@ -28,14 +28,16 @@ import CslibFrontier.Tactic.UniformRelabel
 # EUF-CMA Security of Word-Level BBS+ Vector Signatures
 
 This module defines the adaptive EUF-CMA game for the word-level BBS+ vector signature algorithms
-in `CslibFrontier.Crypto.Computational.BBSPlusSig.Word`, constructs the direct standard-model
-polynomial-time reduction `bbsToQSDHAdversary` to `QSDHHard`, and proves asymptotic adaptive
+in `CslibFrontier.Crypto.Computational.BBSPlusSig.Word` (handing `(d, pkWord)` to the forger via
+`encProd P.G₀.encDesc encBits (d, pkWord)`), constructs the direct standard-model polynomial-time
+reduction `bbsToQSDHAdversary` to `BonehBoyenSig.QSDHHard`, and proves asymptotic adaptive
 EUF-CMA security (`bbsVectorEufCma_of_qsdhHard`).
 
 ## Main definitions
 
-* `Cslib.Crypto.BBSPlusSig.bbsVectorEufCmaGame`: adaptive EUF-CMA security game for word-level
-  BBS+ signatures over canonical `r`-message vectors.
+* `Cslib.Crypto.BBSPlusSig.bbsVectorEufCmaFixed`: fixed-group adaptive EUF-CMA experiment for
+  word-level BBS+ signatures over canonical `r`-message vectors.
+* `Cslib.Crypto.BBSPlusSig.bbsVectorEufCmaGame`: setup-randomized adaptive EUF-CMA security game.
 * `Cslib.Crypto.BBSPlusSig.bbsToQSDHAdversary`: direct uniform strict-PPT reduction turning any
   adaptive BBS+ forger into a `(q + 1)`-SDH solver via Type-1 / Type-2 guessing.
 
@@ -44,7 +46,7 @@ EUF-CMA security (`bbsVectorEufCma_of_qsdhHard`).
 * `Cslib.Crypto.BBSPlusSig.isPPT_bbsToQSDHAdversary`: strict-PPT witness for
   `bbsToQSDHAdversary`.
 * `Cslib.Crypto.BBSPlusSig.bbsVectorEufCma_of_qsdhHard`: adaptive EUF-CMA security of word-level
-  BBS+ vector signatures under `QSDHHard`.
+  BBS+ vector signatures under `BonehBoyenSig.QSDHHard`.
 -/
 
 public section
@@ -57,7 +59,8 @@ open scoped ENNReal NNReal Cslib.Probability.PMF BonehBoyenSig
 /-! ### Adaptive EUF-CMA game for word-level BBS+ vector signatures -/
 
 /-- Fixed-group adaptive EUF-CMA experiment for word-level BBS+ vector signatures over `r`-message
-vectors in `(ZMod (P.G₀.order d)) ^ r`. -/
+vectors in `(ZMod (P.G₀.order d)) ^ r`, passing `(d, pkWord)` to the forger via
+`encProd P.G₀.encDesc encBits`. -/
 @[expose] noncomputable def bbsVectorEufCmaFixed (P : DecodablePairingGroupFamily)
     (d : P.G₀.Desc) (r : ℕ) (adversary : Forger) (n : ℕ) : Game :=
   (ProbComp.eval (bbsVectorKeyGen P d r n)).bind fun (pkWord, skWord) =>
@@ -1087,10 +1090,12 @@ private theorem bbsRedPost_qsdhWin_of_verify (P : DecodablePairingGroupFamily) (
       simp [mNats, List.getD_eq_getElem?_getD]
     have hB : (BNat : ZMod q) = BStar := by
       simp only [BNat, modPos_eq hqPos, ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul,
-        ZMod.natCast_zmod_val, addScaledNat_zmod_cast hqPos, hgetM, Nat.cast_zero, zero_add]; rfl
+        ZMod.natCast_zmod_val, addScaledNat_zmod_cast hqPos, hgetM, Nat.cast_zero, zero_add]
+      rfl
     have hC : (CNat : ZMod q) = CStar := by
       simp only [CNat, modPos_eq hqPos, ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul,
-        ZMod.natCast_zmod_val, addScaledNat_zmod_cast hqPos, hgetM, Nat.cast_zero, zero_add]; rfl
+        ZMod.natCast_zmod_val, addScaledNat_zmod_cast hqPos, hgetM, Nat.cast_zero, zero_add]
+      rfl
     let hCoeffs := polyMulLinearMod q BNat CNat env.pre.fCoeffs
     let divRes := BonehBoyenSig.polyDivLinear q eStar.val hCoeffs
     have hremCast : (divRes.2 : ZMod q) = (BStar * (-eStar) + CStar) *
@@ -1104,15 +1109,11 @@ private theorem bbsRedPost_qsdhWin_of_verify (P : DecodablePairingGroupFamily) (
           (sub_eq_neg_add (t : ZMod q) eStar).symm)
       rw [← ZMod.natCast_zmod_val eStar, ← evalCoeffList_neg_eq_rem hqPos eStar.val hCoeffs,
         ZMod.natCast_zmod_val, evalCoeffList_polyMulLinearMod hqPos, hB, hC, hf, mul_comm]
-    have hremNat : divRes.2 ≠ 0 := fun h0 =>
-      hremNZ (by rw [h0, Nat.cast_zero] at hremCast; exact hremCast.symm)
-    have hrem' : (BonehBoyenSig.polyDivLinear (P.G₀.order d) eStar.val
-        (polyMulLinearMod (P.G₀.order d)
-          (modPos (P.G₀.order d) (env.masks.bg + sStar.val * env.masks.b₀ +
-            addScaledNat (P.G₀.order d) r 0 (List.ofFn fun i => (mStar i).val) env.vecs.bs))
-          (modPos (P.G₀.order d) (env.masks.gg + sStar.val * env.masks.g₀Exp +
-            addScaledNat (P.G₀.order d) r 0 (List.ofFn fun i => (mStar i).val) env.vecs.gs))
-          env.pre.fCoeffs)).2 ≠ 0 := hremNat
+    have hremNat : divRes.2 ≠ 0 := fun h0 => by
+      rw [h0, Nat.cast_zero] at hremCast
+      exact hremNZ hremCast.symm
+    have hrem' := hremNat
+    dsimp -zetaDelta only [divRes, hCoeffs, BNat, CNat, mNats, q] at hrem'
     simp only [decide_eq_false hxe, beq_false_of_ne hrem', Bool.false_eq_true, ↓reduceIte]
     exact bbsRedPost_qsdhWin_of_rem_ne P r n d x b jStar exps hver hxe hB hC hremNat
 
