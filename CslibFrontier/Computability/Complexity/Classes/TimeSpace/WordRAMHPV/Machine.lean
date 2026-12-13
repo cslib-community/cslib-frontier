@@ -1427,14 +1427,14 @@ private lemma oracleScan_cons_spec {rem0 : List HPVFrame}
   rw [hstep]
   have hrfl : ¬ (st.done = true) := hd
   by_cases h3 : g.kind = 3
-  · rw [if_pos h3]
+  · rw [ite_eq_left h3]
     dsimp only
-    rw [if_neg hrfl]
+    rw [ite_eq_right hrfl]
     exact Or.inl ⟨rfl, rfl, rfl⟩
   · by_cases hact : (!g.layerActive) = true
-    · rw [if_neg h3, if_pos hact]
+    · rw [ite_eq_right h3, ite_eq_left hact]
       dsimp only
-      rw [if_neg hrfl]
+      rw [ite_eq_right hrfl]
       exact Or.inr ⟨rfl, rfl, rfl⟩
     · by_cases h2 : g.kind = 2
       · simp only [↓reduceIte, hact, h2]
@@ -2455,7 +2455,6 @@ private lemma tryC1Verify_sub34_inSpace {B : Basis} {r : ℕ} (p : Program B r) 
       hpvBodyBudget := by
   let encIn := encProd (encProd (encProd (encProd encHPVFrame (encSilentOption encHPVRet))
     (encList encHPVFrame)) (encProd encNat encNat)) (encProd encBits encNat)
-  let encOut := encProd (encSum (encProd encHPVFrame encHPVFrame) encHPVRet) (encProd encNat encNat)
   have hcov := hpvBodyRegCov
   have hregs := budget_registers hcov
   have hsq : ComputableInSpace (fun q => stepQueryTM p (q.1.1.1.2.getD HPVRet.fail).endCPU)
@@ -2479,7 +2478,9 @@ private lemma tryC1Verify_sub34_inSpace {B : Basis} {r : ℕ} (p : Program B r) 
               (f.budget - 2 - f.i) f.auxCPU),
           q.1.2)
       else if (codeLookup f.R q.1.2.2 f.i f.code tau2).isNone then tryC1NextQ f q.1.2
-      else tryC1StartCode f q.1.2 f.auxCPU f.mw (f.code + 1)) encIn encOut hpvBodyBudget := by
+      else tryC1StartCode f q.1.2 f.auxCPU f.mw (f.code + 1)) encIn
+      (encProd (encSum (encProd encHPVFrame encHPVFrame) encHPVRet) (encProd encNat encNat))
+      hpvBodyBudget := by
     have _ := hregs
     have _ := hsq
     have _ := hlk
@@ -2495,7 +2496,8 @@ private lemma tryC1Verify_sub34_inSpace {B : Basis} {r : ℕ} (p : Program B r) 
       else
         (.inl ({ f with layerActive := false, subPhase := 5 },
           evalFrame f.L (f.L + f.j) f.auxVal (f.budget - 2 - f.i) f.σL), q.1.2))
-      encIn encOut hpvBodyBudget := by
+      encIn (encProd (encSum (encProd encHPVFrame encHPVFrame) encHPVRet) (encProd encNat encNat))
+      hpvBodyBudget := by
     have _ := hregs
     have _ := hlk
     have _ := hsc
@@ -2571,11 +2573,11 @@ private lemma tryC1Verify_inSpace {B : Basis} {r : ℕ} (p : Program B r) :
   · by_cases hs3 : q.1.1.1.1.subPhase = 3
     · simp [hk, hs3, tryC1Verify]
     · by_cases hs4 : q.1.1.1.1.subPhase = 4
-      · simp [hk, hs3, hs4, tryC1Verify]
+      · simp [hk, hs4, tryC1Verify]
       · by_cases hs5 : q.1.1.1.1.subPhase = 5
-        · simp [hk, hs3, hs4, hs5, tryC1Verify]
+        · simp [hk, hs5, tryC1Verify]
         · by_cases hs6 : q.1.1.1.1.subPhase = 6
-          · simp [hk, hs3, hs4, hs5, hs6, tryC1Verify]
+          · simp [hk, hs6, tryC1Verify]
           · simp [hk, hs3, hs4, hs5, hs6, tryC1Verify]
   · simp [hk]
 
