@@ -20,6 +20,8 @@ with compatible prices on tensors with a nonzero entry.
 
 ## Main results
 
+`SpectralSpace.delta_le_sum_dist` bounds the rate of any finite set by the total
+distance to a chosen site.
 `SpectralPoint.exists_ultralimit` gives the compactness step for
 `SpectralSpace.exists_of_rescaled_family`. The final result
 `SpectralSpace.exists_of_tendsto_prices` recovers the rates from ordinary price limits.
@@ -71,17 +73,25 @@ variable {K : Type*} [Field K] {E : Type*} [PseudoMetricSpace E] [DecidableEq E]
 
 omit [PseudoMetricSpace E] in
 private theorem labels (A : Finset E) (ha : A.Nonempty) :
-    ∃ (n : ℕ) (_ : 0 < n) (z : Fin n → E), univ.image z = A := by
+    ∃ (n : ℕ) (_ : 0 < n) (z : Fin n → E), Function.Injective z ∧
+      univ.image z = A := by
   let e := Fintype.equivFin A
-  refine ⟨_, Fintype.card_pos_iff.mpr ha.to_subtype, Subtype.val ∘ e.symm, ?_⟩
+  refine ⟨_, Fintype.card_pos_iff.mpr ha.to_subtype, Subtype.val ∘ e.symm,
+    Subtype.val_injective.comp e.symm.injective, ?_⟩
   ext x
   simp only [mem_image, mem_univ, true_and, Function.comp_apply]
   exact ⟨fun ⟨i, hi⟩ => hi ▸ (e.symm i).property, fun hx => ⟨e ⟨x, hx⟩, by simp⟩⟩
 
 /-- Collapsing every leg of a binary diagonal to one site bounds its rate by the
 sum of the distances moved. -/
-theorem delta_image_le_sum_dist (S : SpectralSpace K E) {n : ℕ} [NeZero n]
-    (z : Fin n → E) (o : E) : S.delta (univ.image z) ≤ ∑ i, dist (z i) o := by
+theorem delta_le_sum_dist (S : SpectralSpace K E) (A : Finset E) (o : E) :
+    S.delta A ≤ ∑ x ∈ A, dist x o := by
+  rcases A.eq_empty_or_nonempty with rfl | ha
+  · simp [S.delta_empty]
+  obtain ⟨n, hn, z, hinj, hz⟩ := labels A ha
+  let : NeZero n := ⟨hn.ne'⟩
+  have hsum : (∑ i, dist (z i) o) = ∑ x ∈ A, dist x o := by
+    rw [← hz, sum_image hinj.injOn]
   have hne : (unit K (Fin n) 2).entry (fun _ => (0 : Fin 2)) ≠ 0 := by
     rw [unit_entry_of fun _ _ => rfl]
     exact one_ne_zero
@@ -89,7 +99,7 @@ theorem delta_image_le_sum_dist (S : SpectralSpace K E) {n : ℕ} [NeZero n]
   rw [S.price_unit_two, S.toPricedSpace.price_const o hne, sub_zero] at h
   have hc (i : Fin n) : Fintype.card ((unit K (Fin n) 2).Index i) = 2 :=
     (Fintype.card_congr (Equiv.refl (Fin 2))).trans (Fintype.card_fin _)
-  simp only [hc, Nat.cast_ofNat, ← sum_mul] at h
+  simp only [hc, Nat.cast_ofNat, ← sum_mul, hz, hsum] at h
   apply le_of_mul_le_mul_right _ (Real.log_pos (by norm_num : (1 : ℝ) < 2))
   exact (le_abs_self _).trans h
 
@@ -102,19 +112,15 @@ private theorem rate_limit {α : Type*} {V : α → Type*}
       Tendsto (fun a => r a * (G a).delta (A.image (chart a))) U (𝓝 d) := by
   rcases A.eq_empty_or_nonempty with rfl | ha
   · exact ⟨0, le_rfl, by simp [SpectralSpace.delta_empty]⟩
-  classical
-  obtain ⟨n, hn, z, hz⟩ := labels A ha
   obtain ⟨o, _⟩ := ha
-  let : NeZero n := ⟨hn.ne'⟩
-  let D (a : α) := ∑ i, r a * dist (chart a (z i)) (chart a o)
-  let L := ∑ i, dist (z i) o
+  let D (a : α) := ∑ x ∈ A, r a * dist (chart a x) (chart a o)
+  let L := ∑ x ∈ A, dist x o
   let f (a : α) := r a * (G a).delta (A.image (chart a))
-  have hD : Tendsto D U (𝓝 L) := tendsto_finsetSum univ fun i _ => hm (z i) o
+  have hD : Tendsto D U (𝓝 L) := tendsto_finsetSum A fun x _ => hm x o
   have hL : 0 ≤ L := sum_nonneg fun _ _ => dist_nonneg
   have hbounds (a : α) : f a ∈ Set.Icc (min (D a) 0) (max (D a) 0) := by
-    have h := (G a).delta_image_le_sum_dist (chart a ∘ z) (chart a o)
-    rw [← image_image, hz] at h
-    simp only [Function.comp_apply] at h
+    have h := ((G a).delta_le_sum_dist (A.image (chart a)) (chart a o)).trans
+      (sum_image_le_of_nonneg fun _ _ => dist_nonneg)
     unfold f D
     rw [← mul_sum]
     rcases le_total 0 (r a) with hr | hr
@@ -210,7 +216,7 @@ theorem exists_of_tendsto_prices (chart : ℝ → E → Y)
       (fun h : ℝ => h⁻¹ * S.delta (A.image (chart h))) (𝓝[>] 0) (𝓝 d) := by
     rcases A.eq_empty_or_nonempty with rfl | ha
     · exact ⟨0, by simp [S.delta_empty]⟩
-    obtain ⟨n, hn, z, hz⟩ := labels A ha
+    obtain ⟨n, hn, z, _, hz⟩ := labels A ha
     let : NeZero n := ⟨hn.ne'⟩
     obtain ⟨d, hd⟩ := hp z (unit K _ 2) (fun _ => (0 : Fin 2))
       (by rw [unit_entry_of fun _ _ => rfl]; exact one_ne_zero)
