@@ -15,22 +15,17 @@ public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 public import Cslib.Probability.PMF
 public import Mathlib.Algebra.Field.ZMod
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.RunLogAgree
-import CslibFrontier.Probability.BitString.List
-import CslibFrontier.Probability.IID
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.StatisticalDistance.Product
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Additive Hierarchical Deterministic Key Derivation
@@ -43,13 +38,13 @@ both an abstract `ZMod q`-module `G` and a `PrimeOrderGroupFamily`:
    single-step unhardened (`ckdPriv`, `ckdPub`), hardened (`ckdPrivHardened`), and mixed
    (`KeyHop`, `ckdPrivStep`, `List.foldl`-based `derivePrivPath`, `derivePubPath`,
    `deriveMixedPath`) derivation, public-private homomorphism (`toExtPubKey_ckdPriv`,
-   `toExtPubKey_derivePrivPath` via `List.foldl_hom`), and extended-key recovery
+   `toExtPubKey_derivePrivPath` via `List.foldl_hom`), and unhardened extended-key recovery
    (`recoverParentXprv`, `recoverRootXprv`, `recoverSuffixXprv_deriveMixedPath`).
 2. **Query-model hardened unpredictability:** In the finite random-oracle model (`ProbOracleComp`),
    given the full extended public key `toExtPubKey g xprv` (including `xprv.chainCode`) — and even
-   a leaked sibling hardened child `ckdPrivHardened H xprv i` — any adversary predicting a distinct
-   child `toExtPubKey g (ckdPrivHardened H xprv j)` succeeds with probability at most the
-   oracle-hit probability on `(xprv.sk, xprv.chainCode, j)` plus `1 / q`
+   a leaked sibling hardened child `ckdPrivHardened H xprv i` — any adversary predicting the public
+   key `(toExtPubKey g (ckdPrivHardened H xprv j)).pk` of a distinct hardened child succeeds with
+   probability at most the oracle-hit probability on `⟨xprv.sk, xprv.chainCode, j⟩` plus `1 / q`
    (`succProbability_hardenedPredict_le_hit`, `succProbability_hardenedSiblingPredict_le_hit`).
 3. **PRF-based multi-child unhardened unlinkability:** Over a `PrimeOrderGroupFamily`, keeping the
    root chain code `cc` secret and deriving `ℓ n` unhardened children via `ckdPub` with a
@@ -94,8 +89,8 @@ both an abstract `ZMod q`-module `G` and a `PrimeOrderGroupFamily`:
   normal-path agreement.
 * `Cslib.Crypto.Protocols.HDWallet.recoverParentXprv_ckdPriv`,
   `Cslib.Crypto.Protocols.HDWallet.recoverRootXprv_derivePrivPath`,
-  `Cslib.Crypto.Protocols.HDWallet.recoverSuffixXprv_deriveMixedPath`: unhardened key recovery and
-  mixed-path containment past hardened hops.
+  `Cslib.Crypto.Protocols.HDWallet.recoverSuffixXprv_deriveMixedPath`: unhardened parent, root,
+  and mixed-path unhardened-suffix key recovery.
 * `Cslib.Crypto.Protocols.HDWallet.succProbability_hardenedPredict_le_hit`,
   `Cslib.Crypto.Protocols.HDWallet.succProbability_hardenedSiblingPredict_le_hit`: ROM bounds for
   hardened child public-key prediction.
@@ -121,7 +116,7 @@ formalized or claimed.
   (pseudorandom function background).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.HDWallet
 
@@ -135,7 +130,7 @@ variable {q : ℕ} {G C Idx : Type*}
 section Algebraic
 
 /-- Extended private key pairing a scalar in `ZMod q` with a chain code. -/
-structure ExtPrivKey (q : ℕ) (C : Type*) where
+@[ext] structure ExtPrivKey (q : ℕ) (C : Type*) where
   /-- Secret scalar modulo `q`. -/
   sk : ZMod q
   /-- Chain code used to domain-separate child tweaks. -/
@@ -143,7 +138,7 @@ structure ExtPrivKey (q : ℕ) (C : Type*) where
   deriving DecidableEq
 
 /-- Extended public key pairing a group element in `G` with a chain code. -/
-structure ExtPubKey (G C : Type*) where
+@[ext] structure ExtPubKey (G C : Type*) where
   /-- Public group element `sk • g`. -/
   pk : G
   /-- Chain code forwarded from the corresponding extended private key. -/
@@ -167,55 +162,87 @@ inductive KeyHop (Idx : Type*) where
   deriving DecidableEq
 
 /-- Project an extended private key to its extended public key with respect to generator `g`. -/
-def toExtPubKey [SMul (ZMod q) G] (g : G) (xprv : ExtPrivKey q C) : ExtPubKey G C :=
+@[expose] def toExtPubKey [SMul (ZMod q) G] (g : G) (xprv : ExtPrivKey q C) : ExtPubKey G C :=
   ⟨xprv.sk • g, xprv.chainCode⟩
 
 /-- Single-step unhardened private child key derivation from `(xprv.sk • g, xprv.chainCode, idx)`.
 -/
-def ckdPriv [Add (ZMod q)] [SMul (ZMod q) G] (g : G) (H : G → C → Idx → TweakOut q C)
+@[expose] def ckdPriv [SMul (ZMod q) G] (g : G) (H : G → C → Idx → TweakOut q C)
     (xprv : ExtPrivKey q C) (idx : Idx) : ExtPrivKey q C :=
   let out := H (xprv.sk • g) xprv.chainCode idx
   ⟨xprv.sk + out.delta, out.chainCode⟩
 
 /-- Single-step unhardened public child key derivation from `(xpub.pk, xpub.chainCode, idx)`. -/
-def ckdPub [Add G] [SMul (ZMod q) G] (g : G) (H : G → C → Idx → TweakOut q C)
+@[expose] def ckdPub [Add G] [SMul (ZMod q) G] (g : G) (H : G → C → Idx → TweakOut q C)
     (xpub : ExtPubKey G C) (idx : Idx) : ExtPubKey G C :=
   let out := H xpub.pk xpub.chainCode idx
   ⟨xpub.pk + out.delta • g, out.chainCode⟩
 
 /-- Single-step hardened private child derivation keyed by `(xprv.sk, xprv.chainCode, idx)`. -/
-def ckdPrivHardened [Add (ZMod q)] (H : ZMod q → C → Idx → TweakOut q C)
+@[expose] def ckdPrivHardened (H : ZMod q → C → Idx → TweakOut q C)
     (xprv : ExtPrivKey q C) (idx : Idx) : ExtPrivKey q C :=
   let out := H xprv.sk xprv.chainCode idx
   ⟨xprv.sk + out.delta, out.chainCode⟩
 
 /-- Single private-key derivation step along either a `normal` or `hardened` hop. -/
-def ckdPrivStep [Add (ZMod q)] [SMul (ZMod q) G] (g : G)
+@[expose] def ckdPrivStep [SMul (ZMod q) G] (g : G)
     (pubH : G → C → Idx → TweakOut q C) (hardH : ZMod q → C → Idx → TweakOut q C)
     (xprv : ExtPrivKey q C) : KeyHop Idx → ExtPrivKey q C
   | .normal idx => ckdPriv g pubH xprv idx
   | .hardened idx => ckdPrivHardened hardH xprv idx
 
 /-- Multi-step unhardened private key derivation along `path` via `List.foldl`. -/
-def derivePrivPath [Add (ZMod q)] [SMul (ZMod q) G] (g : G)
+@[expose] def derivePrivPath [SMul (ZMod q) G] (g : G)
     (H : G → C → Idx → TweakOut q C) (xprv : ExtPrivKey q C) (path : List Idx) :
     ExtPrivKey q C :=
   path.foldl (ckdPriv g H) xprv
 
 /-- Multi-step unhardened public key derivation along `path` via `List.foldl`. -/
-def derivePubPath [Add G] [SMul (ZMod q) G] (g : G) (H : G → C → Idx → TweakOut q C)
+@[expose] def derivePubPath [Add G] [SMul (ZMod q) G] (g : G) (H : G → C → Idx → TweakOut q C)
     (xpub : ExtPubKey G C) (path : List Idx) : ExtPubKey G C :=
   path.foldl (ckdPub g H) xpub
 
 /-- Multi-step mixed private key derivation along `path` via `List.foldl`. -/
-def deriveMixedPath [Add (ZMod q)] [SMul (ZMod q) G] (g : G)
+@[expose] def deriveMixedPath [SMul (ZMod q) G] (g : G)
     (pubH : G → C → Idx → TweakOut q C) (hardH : ZMod q → C → Idx → TweakOut q C)
     (xprv : ExtPrivKey q C) (path : List (KeyHop Idx)) : ExtPrivKey q C :=
   path.foldl (ckdPrivStep g pubH hardH) xprv
 
+/-- Mixed path derivation restricted to `.normal` hops agrees with `derivePrivPath`. -/
+theorem deriveMixedPath_map_normal [SMul (ZMod q) G] (g : G)
+    (pubH : G → C → Idx → TweakOut q C) (hardH : ZMod q → C → Idx → TweakOut q C)
+    (xprv : ExtPrivKey q C) (path : List Idx) :
+    deriveMixedPath g pubH hardH xprv (path.map KeyHop.normal) =
+      derivePrivPath g pubH xprv path := by
+  simp only [deriveMixedPath, derivePrivPath, List.foldl_map]
+  rfl
+
+/-- Recover the parent extended private key from the parent extended public key and one leaked
+unhardened child private scalar `childSk` at index `idx`. -/
+@[expose] def recoverParentXprv (H : G → C → Idx → TweakOut q C)
+    (xpub : ExtPubKey G C) (idx : Idx) (childSk : ZMod q) : ExtPrivKey q C :=
+  ⟨childSk - (H xpub.pk xpub.chainCode idx).delta, xpub.chainCode⟩
+
+/-- Recover the root extended private key from the root extended public key, the unhardened
+derivation path, and the leaked leaf private scalar. -/
+@[expose] def recoverRootXprv [Add G] [SMul (ZMod q) G] (g : G)
+    (H : G → C → Idx → TweakOut q C)
+    (xpub : ExtPubKey G C) (path : List Idx) (leafSk : ZMod q) : ExtPrivKey q C :=
+  match path with
+  | [] => ⟨leafSk, xpub.chainCode⟩
+  | idx :: rest =>
+    recoverParentXprv H xpub idx (recoverRootXprv g H (ckdPub g H xpub idx) rest leafSk).sk
+
+/-- Leaking any single unhardened child scalar together with `toExtPubKey g xprv` recovers the
+full parent extended private key `xprv`. -/
+theorem recoverParentXprv_ckdPriv [SMul (ZMod q) G] (g : G) (H : G → C → Idx → TweakOut q C)
+    (xprv : ExtPrivKey q C) (idx : Idx) :
+    recoverParentXprv H (toExtPubKey g xprv) idx (ckdPriv g H xprv idx).sk = xprv := by
+  simp only [recoverParentXprv, toExtPubKey, ckdPriv, add_sub_cancel_right]
+
 section ModuleOps
 
-variable [AddCommGroup G] [Module (ZMod q) G]
+variable [AddCommMonoid G] [Module (ZMod q) G]
 
 /-- Unhardened private and public child derivation commute with `toExtPubKey`. -/
 theorem toExtPubKey_ckdPriv (g : G) (H : G → C → Idx → TweakOut q C)
@@ -230,36 +257,6 @@ theorem toExtPubKey_derivePrivPath (g : G) (H : G → C → Idx → TweakOut q C
       derivePubPath g H (toExtPubKey g xprv) path :=
   (List.foldl_hom (toExtPubKey g) fun x idx => (toExtPubKey_ckdPriv g H x idx).symm).symm
 
-/-- Mixed path derivation restricted to `.normal` hops agrees with `derivePrivPath`. -/
-theorem deriveMixedPath_map_normal (g : G) (pubH : G → C → Idx → TweakOut q C)
-    (hardH : ZMod q → C → Idx → TweakOut q C) (xprv : ExtPrivKey q C) (path : List Idx) :
-    deriveMixedPath g pubH hardH xprv (path.map KeyHop.normal) =
-      derivePrivPath g pubH xprv path := by
-  simp only [deriveMixedPath, derivePrivPath, List.foldl_map]
-  rfl
-
-/-- Recover the parent extended private key from the parent extended public key and one leaked
-unhardened child private scalar `childSk` at index `idx`. -/
-def recoverParentXprv (H : G → C → Idx → TweakOut q C)
-    (xpub : ExtPubKey G C) (idx : Idx) (childSk : ZMod q) : ExtPrivKey q C :=
-  ⟨childSk - (H xpub.pk xpub.chainCode idx).delta, xpub.chainCode⟩
-
-/-- Recover the root extended private key from the root extended public key, the unhardened
-derivation path, and the leaked leaf private scalar. -/
-def recoverRootXprv (g : G) (H : G → C → Idx → TweakOut q C)
-    (xpub : ExtPubKey G C) (path : List Idx) (leafSk : ZMod q) : ExtPrivKey q C :=
-  match path with
-  | [] => ⟨leafSk, xpub.chainCode⟩
-  | idx :: rest =>
-    recoverParentXprv H xpub idx (recoverRootXprv g H (ckdPub g H xpub idx) rest leafSk).sk
-
-/-- Leaking any single unhardened child scalar together with `toExtPubKey g xprv` recovers the
-full parent extended private key `xprv`. -/
-theorem recoverParentXprv_ckdPriv (g : G) (H : G → C → Idx → TweakOut q C)
-    (xprv : ExtPrivKey q C) (idx : Idx) :
-    recoverParentXprv H (toExtPubKey g xprv) idx (ckdPriv g H xprv idx).sk = xprv := by
-  simp only [recoverParentXprv, toExtPubKey, ckdPriv, add_sub_cancel_right]
-
 /-- Leaking any unhardened descendant scalar along `path` together with the root extended public
 key recovers the full root extended private key `xprv`. -/
 theorem recoverRootXprv_derivePrivPath (g : G) (H : G → C → Idx → TweakOut q C)
@@ -273,15 +270,14 @@ theorem recoverRootXprv_derivePrivPath (g : G) (H : G → C → Idx → TweakOut
     rw [ih (ckdPriv g H xprv idx)]
     exact recoverParentXprv_ckdPriv g H xprv idx
 
-/-- Along a mixed path `prefixHops ++ [.hardened hIdx] ++ suffixNorms.map .normal`, unhardened
-recovery from the post-hardened public key recovers the post-hardened key `midXprv`, stopping at
-the hardened boundary. -/
+/-- Along any mixed path `prefixHops ++ suffixNorms.map KeyHop.normal`, unhardened recovery from
+the intermediate extended public key `toExtPubKey g midXprv` after `prefixHops` and the leaf
+scalar recovers `midXprv`. -/
 theorem recoverSuffixXprv_deriveMixedPath (g : G) (pubH : G → C → Idx → TweakOut q C)
     (hardH : ZMod q → C → Idx → TweakOut q C) (rootXprv : ExtPrivKey q C)
-    (prefixHops : List (KeyHop Idx)) (hIdx : Idx) (suffixNorms : List Idx) :
-    let midXprv :=
-      deriveMixedPath g pubH hardH rootXprv (prefixHops ++ [.hardened hIdx])
-    let fullPath := prefixHops ++ [.hardened hIdx] ++ suffixNorms.map KeyHop.normal
+    (prefixHops : List (KeyHop Idx)) (suffixNorms : List Idx) :
+    let midXprv := deriveMixedPath g pubH hardH rootXprv prefixHops
+    let fullPath := prefixHops ++ suffixNorms.map KeyHop.normal
     recoverRootXprv g pubH (toExtPubKey g midXprv) suffixNorms
       (deriveMixedPath g pubH hardH rootXprv fullPath).sk = midXprv := by
   intro midXprv fullPath
@@ -301,18 +297,36 @@ end Algebraic
 
 section HardenedROM
 
-/-- Query input for the hardened tweak random oracle: `(sk, chainCode, idx)`. -/
-abbrev HardQuery (q : ℕ) (C Idx : Type*) := ZMod q × C × Idx
+/-- Query input for the hardened tweak random oracle. -/
+structure HardQuery (q : ℕ) (C Idx : Type*) where
+  /-- Parent secret scalar modulo `q`. -/
+  sk : ZMod q
+  /-- Parent chain code. -/
+  chainCode : C
+  /-- Hardened child index. -/
+  idx : Idx
+  deriving DecidableEq
 
-/-- Equivalence between `TweakOut q C` and `ZMod q × C`. -/
-def tweakEquiv (q : ℕ) (C : Type*) : TweakOut q C ≃ ZMod q × C where
+instance (q : ℕ) [NeZero q] (C Idx : Type*) [Fintype C] [Fintype Idx] :
+    Fintype (HardQuery q C Idx) :=
+  Fintype.ofEquiv (ZMod q × C × Idx)
+    { toFun := fun (sk, cc, idx) => ⟨sk, cc, idx⟩
+      invFun := fun r => (r.sk, r.chainCode, r.idx)
+      left_inv := fun (_, _, _) => rfl
+      right_inv := fun ⟨_, _, _⟩ => rfl }
+
+private def tweakEquiv (q : ℕ) (C : Type*) : TweakOut q C ≃ ZMod q × C where
   toFun v := (v.delta, v.chainCode)
-  invFun p := ⟨p.fst, p.snd⟩
-  left_inv v := by cases v; rfl
-  right_inv p := by cases p; rfl
+  invFun := fun (d, c) => ⟨d, c⟩
+  left_inv := fun ⟨_, _⟩ => rfl
+  right_inv := fun (_, _) => rfl
 
 instance (q : ℕ) [NeZero q] (C : Type*) [Fintype C] : Fintype (TweakOut q C) :=
-  Fintype.ofEquiv (ZMod q × C) (tweakEquiv q C).symm
+  Fintype.ofEquiv (ZMod q × C)
+    { toFun := fun (d, c) => ⟨d, c⟩
+      invFun := fun v => (v.delta, v.chainCode)
+      left_inv := fun (_, _) => rfl
+      right_inv := fun ⟨_, _⟩ => rfl }
 
 instance (q : ℕ) (C : Type*) [Nonempty C] : Nonempty (TweakOut q C) :=
   ⟨⟨0, Classical.arbitrary C⟩⟩
@@ -335,42 +349,36 @@ variable {q : ℕ} {G C Idx : Type} [Fact q.Prime]
   [AddCommGroup G] [Module (ZMod q) G]
   [Fintype C] [Nonempty C]
 
-private theorem tweak_guess_prob_le (g : G) (hg : g ≠ 0) (sk : ZMod q)
-    (guess : ExtPubKey G C) :
+private theorem tweak_guess_prob_le (g : G) (hg : g ≠ 0) (sk : ZMod q) (guess : G) :
     open Classical in
     ((PMF.uniformOfFintype (TweakOut q C)).map
-      fun v => decide (guess = toExtPubKey g ⟨sk + v.delta, v.chainCode⟩)) true ≤
-      (q : ℝ≥0∞)⁻¹ := by
+      fun v => decide (guess = (sk + v.delta) • g)) true ≤ (q : ℝ≥0∞)⁻¹ := by
   classical
-  have hmap :
-      ((PMF.uniformOfFintype (TweakOut q C)).map
-        fun v => decide (guess = toExtPubKey g ⟨sk + v.delta, v.chainCode⟩)) =
-      (PMF.uniformOfFintype (ZMod q × C)).bind fun v =>
-        PMF.pure (decide (guess = ⟨(sk + v.fst) • g, v.snd⟩)) := by
-    rw [← PMF.uniformOfFintype_map_equiv (tweakEquiv q C).symm, PMF.map_comp, PMF.map]
+  have hdelta : (PMF.uniformOfFintype (TweakOut q C)).map TweakOut.delta =
+      PMF.uniformOfFintype (ZMod q) := by
+    rw [← PMF.uniformOfFintype_map_equiv (tweakEquiv q C).symm, PMF.map_comp]
+    exact PMF.uniformOfFintype_prod_map_fst
+  have hmap : ((PMF.uniformOfFintype (TweakOut q C)).map
+      fun v => decide (guess = (sk + v.delta) • g)) =
+      (PMF.uniformOfFintype (ZMod q)).bind fun d =>
+        PMF.pure (decide (guess = (sk + d) • g)) := by
+    rw [← hdelta, PMF.bind_map]
     rfl
   rw [hmap]
-  have hinj :
-      {a : ZMod q × C | decide (guess = ⟨(sk + a.fst) • g, a.snd⟩) = true}.Subsingleton := by
+  have hinj : {d : ZMod q | decide (guess = (sk + d) • g) = true}.Subsingleton := by
     intro a ha b hb
-    have hEq := (of_decide_eq_true ha).symm.trans (of_decide_eq_true hb)
-    have hsc := smul_left_injective (ZMod q) hg (congrArg ExtPubKey.pk hEq)
-    exact Prod.ext (add_left_cancel hsc) (congrArg ExtPubKey.chainCode hEq)
-  refine (PMF.uniformOfFintype_bind_pure_apply_true_le hinj).trans ?_
-  rw [Fintype.card_prod, ZMod.card, Nat.cast_mul]
-  have hpos : (1 : ℝ≥0∞) ≤ Fintype.card C := by exact_mod_cast Fintype.card_pos (α := C)
-  exact ENNReal.inv_le_inv.mpr
-    (by calc (q : ℝ≥0∞) = (q : ℝ≥0∞) * 1 := (mul_one _).symm
-      _ ≤ q * Fintype.card C := mul_le_mul_of_nonneg_left hpos zero_le)
+    exact add_left_cancel (smul_left_injective (ZMod q) hg
+      ((of_decide_eq_true ha).symm.trans (of_decide_eq_true hb)))
+  simpa only [ZMod.card] using PMF.uniformOfFintype_bind_pure_apply_true_le hinj
 
 private theorem runLog_update_le_hit_add (H₀ : HardQuery q C Idx → TweakOut q C)
     (g : G) (hg : g ≠ 0) (xprv : ExtPrivKey q C) (i : Idx)
-    (M : ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) (ExtPubKey G C)) :
-    let q₀ : HardQuery q C Idx := (xprv.sk, xprv.chainCode, i)
+    (M : ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) G) :
+    let q₀ : HardQuery q C Idx := ⟨xprv.sk, xprv.chainCode, i⟩
     open Classical in
     ((PMF.uniformOfFintype (TweakOut q C)).bind fun v =>
       (ProbComp.eval (M.runLog fun r => pure (hardUpdate H₀ q₀ v r))).bind fun z =>
-        PMF.pure (decide (z.fst = toExtPubKey g ⟨xprv.sk + v.delta, v.chainCode⟩))) true ≤
+        PMF.pure (decide (z.fst = (xprv.sk + v.delta) • g))) true ≤
       ((PMF.uniformOfFintype (TweakOut q C)).bind fun v =>
         (ProbComp.eval (M.runLog fun r => pure (hardUpdate H₀ q₀ v r))).bind fun z =>
           PMF.pure (decide (q₀ ∈ z.snd.map Prod.fst))) true + (q : ℝ≥0∞)⁻¹ := by
@@ -378,11 +386,10 @@ private theorem runLog_update_le_hit_add (H₀ : HardQuery q C Idx → TweakOut 
   intro q₀
   let μ₀ := ProbComp.eval (M.runLog fun r => pure (H₀ r))
   let pV := PMF.uniformOfFintype (TweakOut q C)
-  let hit (z : ExtPubKey G C × List (HardQuery q C Idx × TweakOut q C)) : Bool :=
+  let hit (z : G × List (HardQuery q C Idx × TweakOut q C)) : Bool :=
     decide (q₀ ∈ z.snd.map Prod.fst)
-  let win (v : TweakOut q C) (z : ExtPubKey G C × List (HardQuery q C Idx × TweakOut q C)) :
-      Bool :=
-    decide (z.fst = toExtPubKey g ⟨xprv.sk + v.delta, v.chainCode⟩)
+  let win (v : TweakOut q C) (z : G × List (HardQuery q C Idx × TweakOut q C)) : Bool :=
+    decide (z.fst = (xprv.sk + v.delta) • g)
   let μ (v : TweakOut q C) :=
     ProbComp.eval (M.runLog fun r => pure (hardUpdate H₀ q₀ v r))
   have hpoint (v : TweakOut q C) :
@@ -410,7 +417,7 @@ private theorem runLog_update_le_hit_add (H₀ : HardQuery q C Idx → TweakOut 
   have hsecond : (∑' v, pV v * (μ₀.bind fun z => PMF.pure (win v z)) true) ≤ (q : ℝ≥0∞)⁻¹ := by
     have hcomm : (pV.bind fun v => μ₀.bind fun z => PMF.pure (win v z)) =
         μ₀.bind fun z => pV.map fun v => win v z := by
-      rw [PMF.bind_comm]
+      pmf_swap with z
       rfl
     change (pV.bind fun v => μ₀.bind fun z => PMF.pure (win v z)) true ≤ (q : ℝ≥0∞)⁻¹
     rw [hcomm, PMF.bind_apply]
@@ -423,39 +430,37 @@ private theorem runLog_update_le_hit_add (H₀ : HardQuery q C Idx → TweakOut 
   simpa only [PMF.bind_apply] using hsum.trans (add_le_add le_rfl hsecond)
 end
 
-variable {q : ℕ} {G C Idx : Type} [Fact q.Prime]
-  [AddCommGroup G] [Module (ZMod q) G]
-  [Finite C] [Nonempty C] [Finite Idx]
-
-/-- Parameterized hardened ROM prediction experiment used by `hardenedPredictGame` and
-`hardenedSiblingPredictGame`. -/
-noncomputable def hardROMPredict {Aux : Type}
+private noncomputable def hardROMPredict {q : ℕ} {G C Idx : Type} [NeZero q]
+    [SMul (ZMod q) G] [Finite C] [Finite Idx] {Aux : Type}
     (auxFn : (HardQuery q C Idx → TweakOut q C) → Aux)
-    (adv : Aux → ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) (ExtPubKey G C))
+    (adv : Aux → ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) G)
     (g : G) (xprv : ExtPrivKey q C) (i : Idx) : ProbComp Bool :=
   open Classical in
   letI : Fintype C := Fintype.ofFinite C
   letI : Fintype Idx := Fintype.ofFinite Idx
+  letI : Nonempty C := ⟨xprv.chainCode⟩
   do
     let H ← ProbComp.uniform (HardQuery q C Idx → TweakOut q C)
     let (guess, _) ← (adv (auxFn H)).runLog fun r => pure (H r)
-    return decide (guess = toExtPubKey g (ckdPrivHardened (fun s c k => H (s, c, k)) xprv i))
+    return decide
+      (guess = (toExtPubKey g (ckdPrivHardened (fun s c k => H ⟨s, c, k⟩) xprv i)).pk)
 
-/-- Parameterized hardened ROM oracle-hit experiment paired with `hardROMPredict`. -/
-noncomputable def hardROMHit {Aux : Type}
+private noncomputable def hardROMHit {q : ℕ} {G C Idx : Type} [NeZero q]
+    [Finite C] [Finite Idx] {Aux : Type}
     (auxFn : (HardQuery q C Idx → TweakOut q C) → Aux)
-    (adv : Aux → ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) (ExtPubKey G C))
+    (adv : Aux → ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) G)
     (xprv : ExtPrivKey q C) (i : Idx) : ProbComp Bool :=
   open Classical in
   letI : Fintype C := Fintype.ofFinite C
   letI : Fintype Idx := Fintype.ofFinite Idx
+  letI : Nonempty C := ⟨xprv.chainCode⟩
   do
     let H ← ProbComp.uniform (HardQuery q C Idx → TweakOut q C)
     let (_, log) ← (adv (auxFn H)).runLog fun r => pure (H r)
-    return decide ((xprv.sk, xprv.chainCode, i) ∈ log.map Prod.fst)
+    return decide (⟨xprv.sk, xprv.chainCode, i⟩ ∈ log.map Prod.fst)
 
-private theorem hardROM_bind_update {C Idx : Type} [Fintype C] [Nonempty C] [Finite Idx]
-    (f₁ f₂ : Fintype (HardQuery q C Idx → TweakOut q C))
+private theorem hardROM_bind_update {q : ℕ} [NeZero q] {C Idx : Type} [Fintype C] [Nonempty C]
+    [Finite Idx] (f₁ f₂ : Fintype (HardQuery q C Idx → TweakOut q C))
     (n₁ n₂ : Nonempty (HardQuery q C Idx → TweakOut q C))
     (q₀ : HardQuery q C Idx) (f : (HardQuery q C Idx → TweakOut q C) → PMF Bool) :
     (@PMF.uniformOfFintype _ f₁ n₁).bind f =
@@ -470,21 +475,24 @@ private theorem hardROM_bind_update {C Idx : Type} [Fintype C] [Nonempty C] [Fin
     (HardQuery q C Idx) (TweakOut q C) _ (Classical.decEq _) _ _
     (fun _ => q₀) (fun _ _ => rfl) f).symm
 
-private theorem succProbability_romPredict_le_hit {Aux : Type}
+private theorem succProbability_romPredict_le_hit {q : ℕ} {G C Idx : Type} [Fact q.Prime]
+    [AddCommGroup G] [Module (ZMod q) G] [Finite C] [Finite Idx] {Aux : Type}
     (auxFn : (HardQuery q C Idx → TweakOut q C) → Aux)
-    (adv : Aux → ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) (ExtPubKey G C))
+    (adv : Aux → ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) G)
     (g : G) (hg : g ≠ 0) (xprv : ExtPrivKey q C) (i : Idx)
-    (haux : ∀ H v, auxFn (hardUpdate H (xprv.sk, xprv.chainCode, i) v) = auxFn H) :
+    (haux : ∀ H v, auxFn (hardUpdate H ⟨xprv.sk, xprv.chainCode, i⟩ v) = auxFn H) :
     Game.succProbability (ProbComp.eval (hardROMPredict auxFn adv g xprv i)) ≤
       Game.succProbability (ProbComp.eval (hardROMHit auxFn adv xprv i)) + 1 / q := by
   classical
   let _ : Fintype C := Fintype.ofFinite C
   let _ : Fintype Idx := Fintype.ofFinite Idx
-  let q₀ : HardQuery q C Idx := (xprv.sk, xprv.chainCode, i)
+  let _ : Nonempty C := ⟨xprv.chainCode⟩
+  let q₀ : HardQuery q C Idx := ⟨xprv.sk, xprv.chainCode, i⟩
   let pH := PMF.uniformOfFintype (HardQuery q C Idx → TweakOut q C)
   let fWin (H : HardQuery q C Idx → TweakOut q C) : PMF Bool :=
     (ProbComp.eval ((adv (auxFn H)).runLog fun r => pure (H r))).bind fun z =>
-      PMF.pure (decide (z.fst = toExtPubKey g (ckdPrivHardened (fun s c k => H (s, c, k)) xprv i)))
+      PMF.pure (decide
+        (z.fst = (toExtPubKey g (ckdPrivHardened (fun s c k => H ⟨s, c, k⟩) xprv i)).pk))
   let fHit (H : HardQuery q C Idx → TweakOut q C) : PMF Bool :=
     (ProbComp.eval ((adv (auxFn H)).runLog fun r => pure (H r))).bind fun z =>
       PMF.pure (decide (q₀ ∈ z.snd.map Prod.fst))
@@ -507,7 +515,8 @@ private theorem succProbability_romPredict_le_hit {Aux : Type}
         ((PMF.uniformOfFintype (TweakOut q C)).bind fun v =>
           fHit (hardUpdate H₀ q₀ v)) true + (q : ℝ≥0∞)⁻¹ := by
       have hcore := runLog_update_le_hit_add H₀ g hg xprv i (adv (auxFn H₀))
-      simpa only [fWin, fHit, ckdPrivHardened, q₀, hardUpdate_self, haux H₀] using hcore
+      simpa only [fWin, fHit, toExtPubKey, ckdPrivHardened, q₀, hardUpdate_self,
+        haux H₀] using hcore
     calc (∑' H₀, pH H₀ * ((PMF.uniformOfFintype (TweakOut q C)).bind fun v =>
             fWin (hardUpdate H₀ q₀ v)) true)
         ≤ ∑' H₀, pH H₀ * (((PMF.uniformOfFintype (TweakOut q C)).bind fun v =>
@@ -517,38 +526,53 @@ private theorem succProbability_romPredict_le_hit {Aux : Type}
             fHit (hardUpdate H₀ q₀ v)) true) + (q : ℝ≥0∞)⁻¹ := by
           simp only [mul_add]
           rw [tsum_add, ENNReal.tsum_mul_right, pH.tsum_coe, one_mul]
-  have hqtop : (q : ℝ≥0∞)⁻¹ ≠ ⊤ :=
-    ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (Fact.out : q.Prime).ne_zero)
+  have _ : (q : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (Fact.out : q.Prime).ne_zero
   rw [← NNReal.coe_le_coe]
-  push_cast
-  simpa only [Game.coe_succProbability, one_div, ENNReal.toReal_inv, ENNReal.toReal_natCast] using
-    (ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, hqtop⟩) hev).trans_eq
-      (ENNReal.toReal_add (PMF.apply_ne_top _ _) hqtop)
+  simp only [NNReal.coe_add, Game.coe_succProbability, one_div]
+  ennreal_to_real using hev
 
 /-- Query-model hardened child-key prediction game: given `(toExtPubKey g xprv, i)` and query
 access to a uniform random hardened tweak table `H`, the adversary tries to predict the hardened
-child public key `toExtPubKey g (ckdPrivHardened H xprv i)`. -/
-noncomputable def hardenedPredictGame (g : G) (xprv : ExtPrivKey q C) (i : Idx)
+child public key `(toExtPubKey g (ckdPrivHardened H xprv i)).pk`. -/
+@[expose] noncomputable def hardenedPredictGame {q : ℕ} {G C Idx : Type} [NeZero q]
+    [SMul (ZMod q) G] [Finite C] [Finite Idx] (g : G) (xprv : ExtPrivKey q C) (i : Idx)
     (adv : ExtPubKey G C → Idx →
-      ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) (ExtPubKey G C)) :
+      ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) G) :
     ProbComp Bool :=
-  hardROMPredict (fun _ => toExtPubKey g xprv) (fun x => adv x i) g xprv i
+  open Classical in
+  letI : Fintype C := Fintype.ofFinite C
+  letI : Fintype Idx := Fintype.ofFinite Idx
+  letI : Nonempty C := ⟨xprv.chainCode⟩
+  do
+    let H ← ProbComp.uniform (HardQuery q C Idx → TweakOut q C)
+    let (guess, _) ← (adv (toExtPubKey g xprv) i).runLog fun r => pure (H r)
+    return decide
+      (guess = (toExtPubKey g (ckdPrivHardened (fun s c k => H ⟨s, c, k⟩) xprv i)).pk)
 
 /-- Hit-event game for `hardenedPredictGame`: outputs `true` when the adversary queries `H` at
-`(xprv.sk, xprv.chainCode, i)`. -/
-noncomputable def hardenedPredictHitGame (g : G) (xprv : ExtPrivKey q C) (i : Idx)
+`⟨xprv.sk, xprv.chainCode, i⟩`. -/
+@[expose] noncomputable def hardenedPredictHitGame {q : ℕ} {G C Idx : Type} [NeZero q]
+    [SMul (ZMod q) G] [Finite C] [Finite Idx] (g : G) (xprv : ExtPrivKey q C) (i : Idx)
     (adv : ExtPubKey G C → Idx →
-      ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) (ExtPubKey G C)) :
+      ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) G) :
     ProbComp Bool :=
-  hardROMHit (fun _ => toExtPubKey g xprv) (fun x => adv x i) xprv i
+  open Classical in
+  letI : Fintype C := Fintype.ofFinite C
+  letI : Fintype Idx := Fintype.ofFinite Idx
+  letI : Nonempty C := ⟨xprv.chainCode⟩
+  do
+    let H ← ProbComp.uniform (HardQuery q C Idx → TweakOut q C)
+    let (_, log) ← (adv (toExtPubKey g xprv) i).runLog fun r => pure (H r)
+    return decide (⟨xprv.sk, xprv.chainCode, i⟩ ∈ log.map Prod.fst)
 
 /-- Even with `toExtPubKey g xprv` (including `chainCode`) public, any ROM adversary predicting
-`toExtPubKey g (ckdPrivHardened H xprv i)` succeeds with probability at most the oracle-hit
-probability on `(xprv.sk, xprv.chainCode, i)` plus `1 / q`. -/
-theorem succProbability_hardenedPredict_le_hit (g : G) (hg : g ≠ 0) (xprv : ExtPrivKey q C)
-    (i : Idx)
+`(toExtPubKey g (ckdPrivHardened H xprv i)).pk` succeeds with probability at most the oracle-hit
+probability on `⟨xprv.sk, xprv.chainCode, i⟩` plus `1 / q`. -/
+theorem succProbability_hardenedPredict_le_hit {q : ℕ} {G C Idx : Type} [Fact q.Prime]
+    [AddCommGroup G] [Module (ZMod q) G] [Finite C] [Finite Idx]
+    (g : G) (hg : g ≠ 0) (xprv : ExtPrivKey q C) (i : Idx)
     (adv : ExtPubKey G C → Idx →
-      ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) (ExtPubKey G C)) :
+      ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) G) :
     Game.succProbability (ProbComp.eval (hardenedPredictGame g xprv i adv)) ≤
       Game.succProbability (ProbComp.eval (hardenedPredictHitGame g xprv i adv)) + 1 / q :=
   succProbability_romPredict_le_hit (fun _ => toExtPubKey g xprv) (fun x => adv x i) g hg xprv i
@@ -556,36 +580,52 @@ theorem succProbability_hardenedPredict_le_hit (g : G) (hg : g ≠ 0) (xprv : Ex
 
 /-- Query-model hardened sibling-key prediction game: given `(toExtPubKey g xprv, i, j)` and the
 leaked hardened child private key `ckdPrivHardened H xprv i`, the adversary tries to predict a
-distinct hardened sibling public key `toExtPubKey g (ckdPrivHardened H xprv j)`. -/
-noncomputable def hardenedSiblingPredictGame (g : G) (xprv : ExtPrivKey q C)
-    (i j : Idx)
+distinct hardened sibling public key `(toExtPubKey g (ckdPrivHardened H xprv j)).pk`. -/
+@[expose] noncomputable def hardenedSiblingPredictGame {q : ℕ} {G C Idx : Type} [NeZero q]
+    [SMul (ZMod q) G] [Finite C] [Finite Idx] (g : G) (xprv : ExtPrivKey q C) (i j : Idx)
     (adv : ExtPubKey G C → Idx → Idx → ExtPrivKey q C →
-      ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) (ExtPubKey G C)) :
+      ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) G) :
     ProbComp Bool :=
-  hardROMPredict (fun H => ckdPrivHardened (fun s c k => H (s, c, k)) xprv i)
-    (fun childI => adv (toExtPubKey g xprv) i j childI) g xprv j
+  open Classical in
+  letI : Fintype C := Fintype.ofFinite C
+  letI : Fintype Idx := Fintype.ofFinite Idx
+  letI : Nonempty C := ⟨xprv.chainCode⟩
+  do
+    let H ← ProbComp.uniform (HardQuery q C Idx → TweakOut q C)
+    let childI := ckdPrivHardened (fun s c k => H ⟨s, c, k⟩) xprv i
+    let (guess, _) ← (adv (toExtPubKey g xprv) i j childI).runLog fun r => pure (H r)
+    return decide
+      (guess = (toExtPubKey g (ckdPrivHardened (fun s c k => H ⟨s, c, k⟩) xprv j)).pk)
 
 /-- Hit-event game for `hardenedSiblingPredictGame`: outputs `true` when the adversary queries
-`H` at `(xprv.sk, xprv.chainCode, j)`. -/
-noncomputable def hardenedSiblingPredictHitGame (g : G) (xprv : ExtPrivKey q C)
-    (i j : Idx)
+`H` at `⟨xprv.sk, xprv.chainCode, j⟩`. -/
+@[expose] noncomputable def hardenedSiblingPredictHitGame {q : ℕ} {G C Idx : Type} [NeZero q]
+    [SMul (ZMod q) G] [Finite C] [Finite Idx] (g : G) (xprv : ExtPrivKey q C) (i j : Idx)
     (adv : ExtPubKey G C → Idx → Idx → ExtPrivKey q C →
-      ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) (ExtPubKey G C)) :
+      ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) G) :
     ProbComp Bool :=
-  hardROMHit (fun H => ckdPrivHardened (fun s c k => H (s, c, k)) xprv i)
-    (fun childI => adv (toExtPubKey g xprv) i j childI) xprv j
+  open Classical in
+  letI : Fintype C := Fintype.ofFinite C
+  letI : Fintype Idx := Fintype.ofFinite Idx
+  letI : Nonempty C := ⟨xprv.chainCode⟩
+  do
+    let H ← ProbComp.uniform (HardQuery q C Idx → TweakOut q C)
+    let childI := ckdPrivHardened (fun s c k => H ⟨s, c, k⟩) xprv i
+    let (_, log) ← (adv (toExtPubKey g xprv) i j childI).runLog fun r => pure (H r)
+    return decide (⟨xprv.sk, xprv.chainCode, j⟩ ∈ log.map Prod.fst)
 
 /-- Even when `(pk, chainCode)` and a leaked hardened sibling `ckdPrivHardened H xprv i` are
-given to the adversary, predicting a distinct hardened sibling (`i ≠ j`) succeeds with probability
-at most the oracle-hit probability on `(xprv.sk, xprv.chainCode, j)` plus `1 / q`. -/
-theorem succProbability_hardenedSiblingPredict_le_hit (g : G) (hg : g ≠ 0)
-    (xprv : ExtPrivKey q C) {i j : Idx} (hne : i ≠ j)
+given to the adversary, predicting a distinct hardened sibling public key (`i ≠ j`) succeeds with
+probability at most the oracle-hit probability on `⟨xprv.sk, xprv.chainCode, j⟩` plus `1 / q`. -/
+theorem succProbability_hardenedSiblingPredict_le_hit {q : ℕ} {G C Idx : Type} [Fact q.Prime]
+    [AddCommGroup G] [Module (ZMod q) G] [Finite C] [Finite Idx]
+    (g : G) (hg : g ≠ 0) (xprv : ExtPrivKey q C) {i j : Idx} (hne : i ≠ j)
     (adv : ExtPubKey G C → Idx → Idx → ExtPrivKey q C →
-      ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) (ExtPubKey G C)) :
+      ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) G) :
     Game.succProbability (ProbComp.eval (hardenedSiblingPredictGame g xprv i j adv)) ≤
       Game.succProbability (ProbComp.eval (hardenedSiblingPredictHitGame g xprv i j adv)) +
         1 / q :=
-  succProbability_romPredict_le_hit (fun H => ckdPrivHardened (fun s c k => H (s, c, k)) xprv i)
+  succProbability_romPredict_le_hit (fun H => ckdPrivHardened (fun s c k => H ⟨s, c, k⟩) xprv i)
     (fun childI => adv (toExtPubKey g xprv) i j childI) g hg xprv j fun H v => by
     simp [ckdPrivHardened, hardUpdate, hne]
 
@@ -603,7 +643,8 @@ structure HDChildWord where
   chainCode : List Bool
   deriving DecidableEq
 
-/-- Canonical encoding of `HDChildWord`. -/
+/-- Encoding of `HDChildWord` via `encProd encBits encBits`: `pkWord` (framed) followed by raw
+`chainCode`, in declaration order with no tag bits. -/
 enc_structure encHDChildWord : HDChildWord where
   pkWord : encBits,
   chainCode : encBits
@@ -616,26 +657,24 @@ structure HDMultiChildSample where
   children : List HDChildWord
   deriving DecidableEq
 
-/-- Canonical encoding of `HDMultiChildSample`. -/
+/-- Encoding of `HDMultiChildSample` via `encProd encBits (encList encHDChildWord)`: `parentPk`
+(framed) followed by `children` (framed list of `encHDChildWord` entries), in declaration order
+with no tag bits. -/
 enc_structure encHDMultiChildSample : HDMultiChildSample where
   parentPk : encBits,
   children : (encList encHDChildWord)
 
-/-- Parent sampling state pairing the security parameter and encoded parent public key word. -/
-structure HDParentState where
-  /-- Security parameter. -/
+private structure HDParentState where
   secParam : ℕ
-  /-- Encoded parent public key word. -/
   pkWord : List Bool
 
-/-- Canonical encoding of `HDParentState`. -/
-enc_structure encHDParentState : HDParentState where
+private enc_structure encHDParentState : HDParentState where
   secParam : encUnary,
   pkWord : encBits
 
 /-- Fixed-length PRF query input built by self-delimiting padding of `pkWord` to `b` bits
 followed by `idxWord`. -/
-def hdPRFInput (b : ℕ) (pkWord idxWord : List Bool) : List Bool :=
+@[expose] def hdPRFInput (b : ℕ) (pkWord idxWord : List Bool) : List Bool :=
   Cslib.BitString.padWord b pkWord ++ idxWord
 
 private theorem hdPRFInput_inj {b : ℕ} {pk₁ pk₂ idx₁ idx₂ : List Bool}
@@ -650,7 +689,7 @@ private theorem hdPRFInput_inj {b : ℕ} {pk₁ pk₂ idx₁ idx₂ : List Bool}
 
 /-- PRF-backed unhardened tweak function: evaluates `family cc (hdPRFInput b (F.encode d pk) idx)`
 and splits the reply into a scalar tweak modulo `F.order d` and the child chain code. -/
-def hdPRFTweak (F : PrimeOrderGroupFamily) (b tweakLen : ℕ)
+@[expose] def hdPRFTweak (F : PrimeOrderGroupFamily) (b tweakLen : ℕ)
     (family : List Bool → List Bool → List Bool) (d : F.Desc) (pk : F.Carrier d)
     (cc idxWord : List Bool) : TweakOut (F.order d) (List Bool) :=
   let raw := family cc (hdPRFInput b (F.encode d pk) idxWord)
@@ -658,7 +697,7 @@ def hdPRFTweak (F : PrimeOrderGroupFamily) (b tweakLen : ℕ)
 
 /-- Real multi-child unhardened HD wallet ensemble using `F.sampleExp`, secret chain code
 `cc ← BitString.sampleList n`, and `ckdPub` with `hdPRFTweak`. -/
-noncomputable def hdRealChildren (F : PrimeOrderGroupFamily) (desc : ℕ → F.Desc)
+@[expose] noncomputable def hdRealChildren (F : PrimeOrderGroupFamily) (desc : ℕ → F.Desc)
     (bound tweakLen idxLen ℓ : ℕ → ℕ) (family : List Bool → List Bool → List Bool)
     (indices : ∀ n, Fin (ℓ n) ↪ BitString (idxLen n)) (n : ℕ) : PMF (List Bool) :=
   ProbComp.eval do
@@ -675,7 +714,7 @@ noncomputable def hdRealChildren (F : PrimeOrderGroupFamily) (desc : ℕ → F.D
 
 /-- Ideal multi-child ensemble pairing the same parent public key with `ℓ n` independent uniform
 group elements `u_i • g` and `ccLen n`-bit child chain codes. -/
-noncomputable def hdIdealChildren (F : PrimeOrderGroupFamily) (desc : ℕ → F.Desc)
+@[expose] noncomputable def hdIdealChildren (F : PrimeOrderGroupFamily) (desc : ℕ → F.Desc)
     (ccLen ℓ : ℕ → ℕ) (n : ℕ) : PMF (List Bool) :=
   (ProbComp.eval (F.sampleExp n (desc n))).bind fun skNat =>
     let d := desc n
@@ -686,24 +725,21 @@ noncomputable def hdIdealChildren (F : PrimeOrderGroupFamily) (desc : ℕ → F.
           HDChildWord.mk (F.encode d (u • F.generator d)) randCC) (ℓ n)).map fun children =>
       encHDMultiChildSample ⟨F.encode d pk, List.ofFn children⟩
 
-/-- Sample the parent state `(n, pkWord)` for the PRF-to-HD-child reduction. -/
-noncomputable def hdSampleParent (F : PrimeOrderGroupFamily) (desc : ℕ → F.Desc)
+private noncomputable def hdSampleParent (F : PrimeOrderGroupFamily) (desc : ℕ → F.Desc)
     (n : ℕ) : ProbComp HDParentState := do
   let skNat ← F.sampleExp n (desc n)
   let pkWord := F.smul (desc n, skNat, F.encode (desc n) (F.generator (desc n)))
   return ⟨n, pkWord⟩
 
-/-- Query the PRF oracle on the `ℓ st.secParam` padded `(pkWord, idx)` child inputs. -/
-noncomputable def hdQueryChildren (bound tweakLen ccLen idxLen ℓ : ℕ → ℕ)
+private noncomputable def hdQueryChildren (bound tweakLen ccLen idxLen ℓ : ℕ → ℕ)
     (indices : ∀ n, Fin (ℓ n) ↪ BitString (idxLen n)) (st : HDParentState) :
-    WordOracleComp Unit (List (List Bool)) :=
+    FunctionOracleComp Unit (List (List Bool)) :=
   (List.ofFn fun i : Fin (ℓ st.secParam) =>
     hdPRFInput (bound st.secParam) st.pkWord (List.ofFn (indices st.secParam i))).mapM fun q =>
       List.take (tweakLen st.secParam + ccLen st.secParam) <$>
         ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), q)
 
-/-- Assemble the encoded `HDMultiChildSample` from `st` and the PRF oracle replies. -/
-def hdBuildChildrenWord (F : PrimeOrderGroupFamily) (desc : ℕ → F.Desc)
+private def hdBuildChildrenWord (F : PrimeOrderGroupFamily) (desc : ℕ → F.Desc)
     (tweakLen : ℕ → ℕ) (st : HDParentState) (replies : List (List Bool)) : List Bool :=
   let d := desc st.secParam
   let genWord := F.encode d (F.generator d)
@@ -725,52 +761,26 @@ noncomputable def hdToPRFDistinguisher (F : PrimeOrderGroupFamily)
 private theorem isPPTOn_hdSampleParent (F : PrimeOrderGroupFamily) (desc : ℕ → F.Desc)
     (hdesc : ComputableInPolyTime desc encUnary F.encDesc) :
     IsPPTOn encUnary encHDParentState (hdSampleParent F desc) := by
-  ppt [hdSampleParent]
+  unfold hdSampleParent
+  realize_ppt
 
-private theorem computableInPolyTime_hdBuildChildrenWord {α : Type} {input : α ↪ List Bool}
+private theorem computableInPolyTime_hdBuildChildrenWord
     (F : PrimeOrderGroupFamily) (desc : ℕ → F.Desc) (tweakLen : ℕ → ℕ)
     (hdesc : ComputableInPolyTime desc encUnary F.encDesc)
-    (htweak : ComputableInPolyTime tweakLen encUnary encUnary)
-    {st : α → HDParentState} {replies : α → List (List Bool)}
-    (hst : ComputableInPolyTime st input encHDParentState)
-    (hrep : ComputableInPolyTime replies input (encList encBits)) :
-    ComputableInPolyTime (fun a => hdBuildChildrenWord F desc tweakLen (st a) (replies a))
-      input encBits := by
-  have hstQ := hst.comp (ComputableInPolyTime.fst input encBits)
-  have hsecQ := encHDParentState_secParam_polyTime hstQ
-  have hpkQ := encHDParentState_pkWord_polyTime hstQ
-  have hrawQ := ComputableInPolyTime.snd input encBits
-  have hdQ := hdesc.comp hsecQ
-  have htwQ := htweak.comp hsecQ
-  have hgenQ := PrimeOrderGroupFamily.computableInPolyTime_encode_generator hdQ
-  have hdeltaNatQ := ComputableInPolyTime.bitsBinaryValue.comp
-    (ComputableInPolyTime.bitsTakeWithInput hrawQ htwQ)
-  have hdeltaQ := F.computableInPolyTime_smul.comp (hdQ.prod (hdeltaNatQ.prod hgenQ))
-  have hpkChildQ := F.computableInPolyTime_add.comp (hdQ.prod (hpkQ.prod hdeltaQ))
-  have hccChildQ := ComputableInPolyTime.bitsDropWithInput hrawQ htwQ
-  have hstep : ComputableInPolyTime
-      (fun q : α × List Bool =>
-        let d := desc (st q.fst).secParam
-        let genWord := F.encode d (F.generator d)
-        let deltaNat := Cslib.BitString.binaryValue (q.snd.take (tweakLen (st q.fst).secParam))
-        let deltaWord := F.smul (d, deltaNat, genWord)
-        HDChildWord.mk (F.add (d, (st q.fst).pkWord, deltaWord))
-          (q.snd.drop (tweakLen (st q.fst).secParam)))
-      _ encHDChildWord :=
-    encHDChildWord_mk_polyTime hpkChildQ hccChildQ
-  have hchildren := ComputableInPolyTime.mapWithInput
-    (f := fun (a : α) (raw : List Bool) =>
-      let d := desc (st a).secParam
-      let genWord := F.encode d (F.generator d)
-      let deltaNat := Cslib.BitString.binaryValue (raw.take (tweakLen (st a).secParam))
-      let deltaWord := F.smul (d, deltaNat, genWord)
-      HDChildWord.mk (F.add (d, (st a).pkWord, deltaWord))
-        (raw.drop (tweakLen (st a).secParam)))
-    hrep hstep
-  have hsample := encHDMultiChildSample_mk_polyTime
-    (encHDParentState_pkWord_polyTime hst) hchildren
-  exact (ComputableInPolyTime.of_eq (f := encHDMultiChildSample) (encOut := encBits)
-    fun _ => rfl).comp hsample
+    (htweak : ComputableInPolyTime tweakLen encUnary encUnary) :
+    ComputableInPolyTime
+      (fun p : HDParentState × List (List Bool) =>
+        hdBuildChildrenWord F desc tweakLen p.fst p.snd)
+      (encProd encHDParentState (encList encBits)) encBits := by
+  have _ := F.computableInPolyTime_smul
+  have _ := F.computableInPolyTime_add
+  have _ : ComputableInPolyTime (fun d : F.Desc => F.encode d (F.generator d)) F.encDesc encBits :=
+    PrimeOrderGroupFamily.computableInPolyTime_encode_generator ComputableInPolyTime.id'
+  have _ := ComputableInPolyTime.bitsBinaryValue
+  have _ : ComputableInPolyTime encHDMultiChildSample encHDMultiChildSample encBits :=
+    ComputableInPolyTime.of_eq fun _ => rfl
+  unfold hdBuildChildrenWord
+  realize_ppt
 
 private theorem isOraclePPT_hdToPRFDistinguisher (F : PrimeOrderGroupFamily)
     (desc : ℕ → F.Desc) (bound tweakLen ccLen idxLen ℓ : ℕ → ℕ)
@@ -783,57 +793,34 @@ private theorem isOraclePPT_hdToPRFDistinguisher (F : PrimeOrderGroupFamily)
       (fun n => List.ofFn fun i : Fin (ℓ n) => List.ofFn (indices n i)) encUnary (encList encBits))
     (hA : IsPPT encBool A) :
     IsOraclePPT encBool (hdToPRFDistinguisher F desc bound tweakLen ccLen idxLen ℓ indices A) := by
-  have hidxSt : ComputableInPolyTime
-      (fun st : HDParentState => List.ofFn fun i : Fin (ℓ st.secParam) =>
-        List.ofFn (indices st.secParam i)) encHDParentState (encList encBits) :=
-    hidx.comp (encHDParentState_secParam_polyTime ComputableInPolyTime.id')
-  have hst1 := ComputableInPolyTime.fst encHDParentState encBits
-  have hpad : ComputableInPolyTime
-      (fun q : HDParentState × List Bool =>
-        Cslib.BitString.padWord (bound q.fst.secParam) q.fst.pkWord)
-      _ encBits :=
-    ComputableInPolyTime.bitsPadWord
-      (hbound.comp (encHDParentState_secParam_polyTime hst1))
-      (encHDParentState_pkWord_polyTime hst1)
-  have hstep : ComputableInPolyTime
-      (fun q : HDParentState × List Bool =>
-        hdPRFInput (bound q.fst.secParam) q.fst.pkWord q.snd)
-      _ encBits :=
-    ComputableInPolyTime.bitsAppend hpad (ComputableInPolyTime.snd encHDParentState encBits)
   have hqList : ComputableInPolyTime
       (fun st : HDParentState => List.ofFn fun i : Fin (ℓ st.secParam) =>
         hdPRFInput (bound st.secParam) st.pkWord (List.ofFn (indices st.secParam i)))
       encHDParentState (encList encBits) := by
-    simpa only [List.map_ofFn, Function.comp_def] using hidxSt.mapWithInput hstep
-  have hlen : ComputableInPolyTime
-      (fun st : HDParentState => tweakLen st.secParam + ccLen st.secParam)
-      encHDParentState encUnary :=
-    ComputableInPolyTime.unary_add'
-      (htweak.comp (encHDParentState_secParam_polyTime ComputableInPolyTime.id'))
-      (hcc.comp (encHDParentState_secParam_polyTime ComputableInPolyTime.id'))
-  have hQuery : IsOraclePPTOn (Operation := Unit) encHDParentState (encList encBits)
+    have hpad : ComputableInPolyTime
+        (fun q : HDParentState × List Bool =>
+          Cslib.BitString.padWord (bound q.fst.secParam) q.fst.pkWord)
+        (encProd encHDParentState encBits) encBits :=
+      ComputableInPolyTime.bitsPadWord (by realize_ppt) (by realize_ppt)
+    have hstep : ComputableInPolyTime
+        (fun q : HDParentState × List Bool =>
+          hdPRFInput (bound q.fst.secParam) q.fst.pkWord q.snd)
+        (encProd encHDParentState encBits) encBits := by
+      unfold hdPRFInput
+      realize_ppt
+    simpa only [List.map_ofFn, Function.comp_def] using
+      (show ComputableInPolyTime
+          (fun st : HDParentState => List.ofFn fun i : Fin (ℓ st.secParam) =>
+            List.ofFn (indices st.secParam i)) encHDParentState (encList encBits) by
+        realize_ppt).mapWithInput hstep
+  have _ : IsOraclePPTOn (Operation := Unit) encHDParentState (encList encBits)
       (hdQueryChildren bound tweakLen ccLen idxLen ℓ indices) := by
     unfold hdQueryChildren
-    exact IsOraclePPTOn.mapM_query_take () hqList hlen
-  have hBuild : IsOraclePPTOn (Operation := Unit) encHDParentState encBool
-      (fun st => do
-        let replies ← hdQueryChildren bound tweakLen ccLen idxLen ℓ indices st
-        ProbOracleComp.sample (A st.secParam (hdBuildChildrenWord F desc tweakLen st replies))) :=
-    hQuery.bind_with (hA.on.isOraclePPTOn.preprocess
-      ((encHDParentState_secParam_polyTime
-        (ComputableInPolyTime.fst encHDParentState (encList encBits))).prod
-        (computableInPolyTime_hdBuildChildrenWord F desc tweakLen hdesc htweak
-          (ComputableInPolyTime.fst encHDParentState (encList encBits))
-          (ComputableInPolyTime.snd encHDParentState (encList encBits)))))
-  have hFull : IsOraclePPTOn (Operation := Unit) encUnary encBool
-      (fun n => do
-        let st ← ProbOracleComp.sample (hdSampleParent F desc n)
-        let replies ← hdQueryChildren bound tweakLen ccLen idxLen ℓ indices st
-        ProbOracleComp.sample (A st.secParam (hdBuildChildrenWord F desc tweakLen st replies))) :=
-    (isPPTOn_hdSampleParent F desc hdesc).isOraclePPTOn.bind_with
-      (hBuild.preprocess (ComputableInPolyTime.snd encUnary encHDParentState))
+    exact IsOraclePPTOn.mapM_query_take () hqList (by realize_ppt)
+  have _ := isPPTOn_hdSampleParent F desc hdesc
+  have _ := computableInPolyTime_hdBuildChildrenWord F desc tweakLen hdesc htweak
   unfold hdToPRFDistinguisher
-  exact (hFull.preprocess (ComputableInPolyTime.fst encUnary encBits)).isOraclePPT
+  realize_ppt
 
 private theorem run_mapM_query (xs : List (List Bool)) (k : ℕ) (O : List Bool → List Bool) :
     ((xs.mapM fun q => List.take k <$>
@@ -850,9 +837,9 @@ private theorem eval_prfRealGame_hdToPRF (F : PrimeOrderGroupFamily)
     (family : List Bool → List Bool → List Bool)
     (indices : ∀ n, Fin (ℓ n) ↪ BitString (idxLen n)) (A : Crypto.Distinguisher) (n : ℕ)
     (hbound : ∀ x : F.Carrier (desc n), (F.encode (desc n) x).length ≤ bound n)
-    (hlen : ∀ key query,
-      query.length = (2 * bound key.length + 1) + idxLen key.length →
-      (family key query).length = tweakLen key.length + ccLen key.length) :
+    (hlen : ∀ key query, key.length = n →
+      query.length = (2 * bound n + 1) + idxLen n →
+      (family key query).length = tweakLen n + ccLen n) :
     ProbComp.eval
         (prfRealGame (fun m => (2 * bound m + 1) + idxLen m) family
           (hdToPRFDistinguisher F desc bound tweakLen ccLen idxLen ℓ indices A) n) =
@@ -862,8 +849,7 @@ private theorem eval_prfRealGame_hdToPRF (F : PrimeOrderGroupFamily)
     hdBuildChildrenWord, distinguishingGame_eq_bind, ProbComp.eval_bind,
     BitString.eval_sampleList, ProbComp.eval_pure, PMF.monad_bind_eq_bind,
     ProbOracleComp.run_bind, ProbOracleComp.run_sample, PMF.bind_bind, PMF.pure_bind]
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun skNat => ?_)
+  pmf_swap with skNat
   refine PMF.bind_congr_on_support _ _ _ fun cc hcc => ?_
   have hcc_len : cc.length = n := BitString.length_of_mem_support_uniformList hcc
   set d := desc n
@@ -879,20 +865,10 @@ private theorem eval_prfRealGame_hdToPRF (F : PrimeOrderGroupFamily)
     simp only [hdPRFInput, List.length_append, Cslib.BitString.length_padWord (hbound pk),
       List.length_ofFn]
   have hrlen : (family cc (hdPRFInput (bound n) (F.encode d pk)
-      (List.ofFn (indices n i)))).length = tweakLen n + ccLen n := by
-    simpa only [hcc_len] using hlen cc _ (by simpa only [hcc_len] using hqlen)
+      (List.ofFn (indices n i)))).length = tweakLen n + ccLen n :=
+    hlen cc _ hcc_len hqlen
   simp only [hqlen, List.take_of_length_le hrlen.le, ite_true, ckdPub, hdPRFTweak,
     F.smul_encode, F.add_encode]
-
-private theorem hdSampleOne_eq_split (tLen cLen : ℕ) :
-    (BitString.uniformList (tLen + cLen)).map (fun w => (w.take tLen, w.drop tLen)) =
-      (BitString.uniformList tLen).bind fun l => (BitString.uniformList cLen).map (l, ·) := by
-  rw [BitString.uniformList_add tLen cLen, PMF.map_bind]
-  refine PMF.bind_congr_on_support _ _ _ fun l hl => ?_
-  have hl_len : l.length = tLen := BitString.length_of_mem_support_uniformList hl
-  rw [PMF.map_comp]
-  refine PMF.map_congr_on_support _ _ _ fun r _ => ?_
-  simp [hl_len]
 
 private noncomputable def hdIdealOne (F : PrimeOrderGroupFamily) (d : F.Desc) (pk : F.Carrier d)
     (tLen cLen : ℕ) : PMF HDChildWord :=
@@ -939,8 +915,7 @@ private theorem eval_prfIdealGame_hdToPRF (F : PrimeOrderGroupFamily)
     hdQueryChildren, hdBuildChildrenWord, distinguishingGame_eq_bind, ProbComp.eval_bind,
     ProbComp.eval_uniform, ProbComp.eval_pure, PMF.monad_bind_eq_bind,
     ProbOracleComp.run_bind, ProbOracleComp.run_sample, PMF.bind_bind, PMF.pure_bind]
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun skNat => ?_)
+  pmf_swap with skNat
   set d := desc n
   set pk : F.Carrier d := (skNat : ZMod (F.order d)) • F.generator d
   set pkWord := F.encode d pk
@@ -993,14 +968,16 @@ private theorem closeTo_hdIdealOne (F : PrimeOrderGroupFamily) (d : F.Desc) (pk 
           (Nat.cast : ℕ → ZMod (F.order d))).bind fun u =>
         (BitString.uniformList cLen).map fun randCC =>
           HDChildWord.mk (F.encode d (pk + u • F.generator d)) randCC := by
-    have hcomp := congrArg (PMF.map fun p : List Bool × List Bool =>
-        let u := (Cslib.BitString.binaryValue p.fst : ZMod (F.order d))
-        HDChildWord.mk (F.encode d (pk + u • F.generator d)) p.snd)
-      (hdSampleOne_eq_split tLen cLen)
-    rw [PMF.map_comp] at hcomp
-    refine hcomp.trans ?_
+    change (BitString.uniformList (tLen + cLen)).bind (fun raw =>
+      PMF.pure (HDChildWord.mk
+        (F.encode d (pk + (Cslib.BitString.binaryValue (raw.take tLen) : ZMod (F.order d)) •
+          F.generator d)) (raw.drop tLen))) = _
+    rw [BitString.uniformList_bind_split tLen cLen (fun front back =>
+      PMF.pure (HDChildWord.mk
+        (F.encode d (pk + (Cslib.BitString.binaryValue front : ZMod (F.order d)) • F.generator d))
+        back))]
     simp only [ProbComp.sampleModNat, ProbComp.sampleBinaryNat, ProbComp.eval_map,
-      BitString.eval_sampleList, PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def,
+      BitString.eval_sampleList, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def,
       ZMod.natCast_mod]
   have hright :
       ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun u =>
@@ -1057,9 +1034,9 @@ theorem advantage_hdMultiChild_le (F : PrimeOrderGroupFamily) (desc : ℕ → F.
     (bound tweakLen ccLen idxLen ℓ : ℕ → ℕ) (family : List Bool → List Bool → List Bool)
     (indices : ∀ n, Fin (ℓ n) ↪ BitString (idxLen n)) (A : Crypto.Distinguisher) (n : ℕ)
     (hbound : ∀ x : F.Carrier (desc n), (F.encode (desc n) x).length ≤ bound n)
-    (hlen : ∀ key query,
-      query.length = (2 * bound key.length + 1) + idxLen key.length →
-      (family key query).length = tweakLen key.length + ccLen key.length) :
+    (hlen : ∀ key query, key.length = n →
+      query.length = (2 * bound n + 1) + idxLen n →
+      (family key query).length = tweakLen n + ccLen n) :
     (Game.advantage
       (distinguishingGame
         (hdRealChildren F desc bound tweakLen idxLen ℓ family indices n) (A n))
@@ -1071,15 +1048,14 @@ theorem advantage_hdMultiChild_le (F : PrimeOrderGroupFamily) (desc : ℕ → F.
           (fun m => tweakLen m + ccLen m)
           (hdToPRFDistinguisher F desc bound tweakLen ccLen idxLen ℓ indices A) n)) : ℝ) +
       ℓ n * ((F.order (desc n) : ℝ) / 2 ^ tweakLen n) := by
-  refine (NNReal.coe_le_coe.mpr (Game.advantage_triangle _
-    (distinguishingGame (hdIdealPRFChildren F desc tweakLen ccLen ℓ n) (A n)) _)).trans ?_
-  rw [NNReal.coe_add, eval_prfRealGame_hdToPRF F desc bound tweakLen ccLen idxLen ℓ family
-      indices A n hbound hlen,
-    eval_prfIdealGame_hdToPRF F desc bound tweakLen ccLen idxLen ℓ indices A n hbound]
-  refine add_le_add le_rfl ?_
-  simpa only [NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_div, NNReal.coe_pow,
-    NNReal.coe_ofNat] using NNReal.coe_le_coe.mpr
-      (advantage_hdIdealPRF_ideal_le F desc tweakLen ccLen ℓ A n)
+  rw [← eval_prfRealGame_hdToPRF F desc bound tweakLen ccLen idxLen ℓ family indices A n
+      hbound hlen]
+  have h2 := advantage_hdIdealPRF_ideal_le F desc tweakLen ccLen ℓ A n
+  rw [← eval_prfIdealGame_hdToPRF F desc bound tweakLen ccLen idxLen ℓ indices A n hbound] at h2
+  game_trans (ProbComp.eval (prfIdealGame (fun m => (2 * bound m + 1) + idxLen m)
+    (fun m => tweakLen m + ccLen m)
+    (hdToPRFDistinguisher F desc bound tweakLen ccLen idxLen ℓ indices A) n))
+    using [le_rfl, by exact_mod_cast h2]
 
 /-- Multi-child unhardened unlinkability: when `family` is a `PseudorandomFunctionOver` and the
 per-step modular rounding error `ℓ n * F.order (desc n) / 2 ^ tweakLen n` is negligible,
@@ -1101,14 +1077,15 @@ theorem hdRealChildren_indistinguishable (F : PrimeOrderGroupFamily) (desc : ℕ
       (hdRealChildren F desc bound tweakLen idxLen ℓ family indices)
       (hdIdealChildren F desc ccLen ℓ) := by
   intro A hA
-  have hprf := hfamily.secure
+  have _ := hfamily.secure
     (hdToPRFDistinguisher F desc bound tweakLen ccLen idxLen ℓ indices A)
     (isOraclePPT_hdToPRFDistinguisher F desc bound tweakLen ccLen idxLen ℓ indices A
       hdesc hbound_pt htweak_pt hcc_pt hidx_pt hA)
-  refine negligible_of_le (hprf.add_fun hneg) fun n => ?_
-  have hle := advantage_hdMultiChild_le F desc bound tweakLen ccLen idxLen ℓ family indices A n
-    (hbound n) fun key query hq => hfamily.length_eq key query hq
-  exact_mod_cast hle
+  have hle (n : ℕ) := advantage_hdMultiChild_le F desc bound tweakLen ccLen idxLen ℓ family
+    indices A n (hbound n) fun key query hkey hq => by
+      subst hkey
+      exact hfamily.length_eq key query hq
+  negligible using hle
 
 end MultiChildPRF
 
