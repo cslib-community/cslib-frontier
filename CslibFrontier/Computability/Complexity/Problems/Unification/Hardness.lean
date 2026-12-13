@@ -526,15 +526,6 @@ private theorem opEq_logSpace (hx : ComputableInLogSpace x enc encMonotoneCircui
   .equal (gateAt_logSpace hx hj).fst' (.const c)
 
 @[local fun_prop]
-private theorem argEq_logSpace (hx : ComputableInLogSpace x enc encMonotoneCircuitValue)
-    (hj : ComputableInLogSpace j enc encUnary) (hk : ComputableInLogSpace k enc encUnary)
-    (hi : ComputableInLogSpace i enc encUnary) :
-    ComputableInLogSpace (fun a => decide (arg (gateAt (x a) (j a)) (k a) = i a))
-      enc encBool :=
-  .equal ((ComputableInLogSpace.optionGetD 0).comp'
-    ((gateAt_logSpace hx hj).snd'.getElem?' hk)) hi.unaryToBinary
-
-@[local fun_prop]
 private theorem seedTest_logSpace (hx : ComputableInLogSpace x enc encMonotoneCircuitValue)
     (hi : ComputableInLogSpace i enc encUnary) :
     ComputableInLogSpace (fun a => seedTest (x a) (i a)) enc encBool := by
@@ -549,6 +540,12 @@ private theorem portCode_logSpace (hx : ComputableInLogSpace x enc encMonotoneCi
   simp only [port, apply_ite Slot.code, apply_dite Slot.code]
   simp only [Slot.code, dite_eq_ite, ite_and, ite_or, total, variableId, gateTag,
     apply_ite Tag.index]
+  -- Compare the selected gate argument with the wire number in binary.
+  -- Keep this proof local so search need not try it on unrelated equalities.
+  have hgate := gateAt_logSpace (j := fun a => k a / 2) hx (by fun_prop)
+  have hpos : ComputableInLogSpace (fun a => k a % 2) enc encUnary := by fun_prop
+  have harg := ComputableInLogSpace.equal
+    ((ComputableInLogSpace.optionGetD 0).comp' (hgate.snd'.getElem?' hpos)) hi.unaryToBinary
   fun_prop
 
 private theorem rightSide_logSpace (hx : ComputableInLogSpace x enc encMonotoneCircuitValue)
@@ -566,14 +563,6 @@ private theorem rightSide_logSpace (hx : ComputableInLogSpace x enc encMonotoneC
     (ComputableInLogSpace.snd enc encUnary) side
   exact .listCons (.const 0) (.listCons hport (.const []))
 
-private theorem wireTerm_logSpace (hi : ComputableInLogSpace i enc encUnary) (side : Bool) :
-    ComputableInLogSpace (fun a => termCode symbolCode (wireTerm (i a) side)) enc
-      (encList encNat) := by
-  simp only [wireTerm, termCode_var]
-  refine .listCons (.unaryToBinary ?_) (.const [])
-  unfold variableId
-  fun_prop
-
 -- Write one column of this wire's equations. Each term is preceded by the
 -- constructor from packing. The seed contributes no symbols when it is absent.
 private theorem wireEqs_logSpace (right : Bool)
@@ -581,14 +570,19 @@ private theorem wireEqs_logSpace (right : Bool)
     (hi : ComputableInLogSpace i enc encUnary) :
     ComputableInLogSpace (fun a => (wireEqs (x a) (i a)).flatMap fun e =>
       0 :: termCode symbolCode (if right then e.2 else e.1)) enc (encList encNat) := by
-  simp only [wireEqs, List.flatMap_cons, apply_ite (List.flatMap _), List.flatMap_nil]
-  have hseed := ComputableInLogSpace.ite (seedTest_logSpace hx hi)
-    (.listCons (.const 0) (wireTerm_logSpace hi right)) (.const [])
+  -- Expose each variable's single symbol so proof search can distinguish it
+  -- from the prefix code of a packed right-hand side.
+  have hvar (side : Bool) :
+      ComputableInLogSpace (fun a => variableId (i a) (endpoint side) + 3) enc encNat := by
+    apply ComputableInLogSpace.unaryToBinary
+    unfold variableId
+    fun_prop
+  have hright := rightSide_logSpace hx hi
   cases right
-  · exact .listAppend (.listCons (.const 0) (wireTerm_logSpace hi false))
-      (.listAppend (.listCons (.const 0) (wireTerm_logSpace hi true)) hseed)
-  · exact .listAppend (.listCons (.const 0) (rightSide_logSpace hx hi false))
-      (.listAppend (.listCons (.const 0) (rightSide_logSpace hx hi true)) hseed)
+  all_goals
+    simp only [wireEqs, List.flatMap_cons, apply_ite (List.flatMap _), List.flatMap_nil,
+      Bool.false_eq_true, ↓reduceIte, wireTerm, termCode_var]
+    fun_prop
 
 private theorem column_logSpace (right : Bool) :
     ComputableInLogSpace (fun x => pack ((eqs x).map (if right then Prod.snd else Prod.fst)))
@@ -600,7 +594,7 @@ private theorem column_logSpace (right : Bool) :
     (wireEqs_logSpace right (ComputableInLogSpace.fst encMonotoneCircuitValue encUnary)
       (ComputableInLogSpace.snd encMonotoneCircuitValue encUnary))
   refine (hcolumn.listAppend (.const [1])).congr fun x => ?_
-  change encList encNat (termCode symbolCode _) = _
+  apply congrArg (encList encNat)
   cases right <;> simp only [termCode_pack, eqs, List.flatMap_map, List.flatMap_assoc,
     Bool.false_eq_true, ↓reduceIte]
 
