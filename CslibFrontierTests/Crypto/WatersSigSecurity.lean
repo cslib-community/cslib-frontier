@@ -21,7 +21,8 @@ An ordinary `module` client of `CslibFrontier.Crypto.Computational.WatersSig`:
 2. **Hashing and verification rejection boundaries:** checks concrete `watersHashWord` and
    `watersVerify` acceptance over `ZMod 7` alongside rejection of wrong messages, wrong lengths,
    tampered signatures, non-canonical bitstrings, and out-of-range residues.
-3. **Waters counting bounds:** checks concrete `watersF`, `watersJMod`, and `inv_le_prob_watersGood`.
+3. **Waters counting bounds:** checks concrete `watersF`, `watersJMod`, and
+   `inv_le_prob_watersGood`.
 4. **Adaptive forger:** certifies an adaptive `IsOraclePPT` forger (`watersAdaptiveForger`)
    over `primeDecodablePairing` and `d7`.
 -/
