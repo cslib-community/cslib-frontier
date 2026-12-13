@@ -24,13 +24,12 @@ straight-line trace extraction with consistency theorems.
 
 ## Main definitions
 
-* `HeapBCSProof`, `HeapQueriesInRange`: proof alias and query-range predicate for arbitrary
-  per-round leaf counts `sizes : Fin r → ℕ`.
-* `heapBcsProve`, `heapBcsVerify`: pure heap-BCS prover and verifier.
+* `HeapQueriesInRange`: query-range predicate for arbitrary per-round leaf counts
+  `sizes : Fin r → ℕ`.
+* `heapBcsProve`, `heapBcsVerify`: pure heap-BCS prover and verifier over `BCSProof r Sym`.
 * `heapBcsProveROM`, `heapBcsVerifyOpeningsProg`, `heapBcsVerifyROM`, `heapBcsHonestROMGame`:
   two-channel ROM programs and honest experiment.
-* `heapBcsQueryDepthSum`, `heapBcsMTCost`, `heapBcsFSCost`: exact depth sum, Merkle query cost, and
-  Fiat–Shamir query cost.
+* `heapBcsQueryDepthSum`, `heapBcsMTCost`: exact depth sum and Merkle query cost.
 * `heapBcsExtractTable`, `heapBcsExtractOracles`: straight-line trace extractors for arbitrary
   per-round heap sizes.
 
@@ -62,10 +61,7 @@ namespace Cslib.Crypto.Protocols.BCS.HeapMerkle
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.BCS Cslib.Probability Cslib.OracleComp
 open Turing.MultiTapeTM
 
-/-! ### 1. Proof type, pure protocol, and completeness -/
-
-/-- Heap-BCS proof: `r` round roots and a list of variable-depth `MerkleOpening`s. -/
-abbrev HeapBCSProof (r : ℕ) (Sym : Type) : Type := BCSProof r Sym
+/-! ### 1. Pure protocol and completeness -/
 
 /-- Every query `(j, idx)` issued by `iop` satisfies `idx.val < sizes j`. -/
 @[expose] def HeapQueriesInRange {r d : ℕ} {Stmt Wit Sym Chal : Type}
@@ -75,6 +71,12 @@ abbrev HeapBCSProof (r : ℕ) (Sym : Type) : Type := BCSProof r Sym
 section PureProtocol
 
 variable {r d : ℕ} {Stmt Wit Sym Chal : Type}
+
+/-- Accumulated round state of the honest heap-BCS prover after `m` rounds. -/
+private structure HeapProveState (d m : ℕ) (Sym Chal : Type) where
+  tables : Fin m → OracleTable d Sym
+  roots : Fin m → List Bool
+  chals : Fin m → Chal
 
 /-- Encode an `OracleTable d Sym` as a leaf function `ℕ → List Bool` for `heapMerkleRoot`. -/
 private def heapOracleLeaves (encSym : Sym → List Bool) (π : OracleTable d Sym) (i : ℕ) :
@@ -89,30 +91,29 @@ private theorem heapOracleLeaves_val (encSym : Sym → List Bool) (π : OracleTa
 private def heapBcsProveRounds (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (sizes : Fin r → ℕ)
     (H : List Bool → List Bool → List Bool) (key : List Bool) (encSym : Sym → List Bool)
     (hFS : Stmt → List (List Bool) → Chal) (x : Stmt) (w : Wit) : (m : ℕ) → m ≤ r →
-      (Fin m → OracleTable d Sym) × (Fin m → List Bool) × (Fin m → Chal)
-  | 0, _ => (Fin.elim0, Fin.elim0, Fin.elim0)
+      HeapProveState d m Sym Chal
+  | 0, _ => ⟨Fin.elim0, Fin.elim0, Fin.elim0⟩
   | m + 1, hm =>
-    let (tables, roots, chals) :=
-      heapBcsProveRounds iop sizes H key encSym hFS x w m (Nat.le_of_succ_le hm)
-    let π := iop.proveRound ⟨m, hm⟩ x w chals
+    let st := heapBcsProveRounds iop sizes H key encSym hFS x w m (Nat.le_of_succ_le hm)
+    let π := iop.proveRound ⟨m, hm⟩ x w st.chals
     let rt := heapMerkleRoot H key (sizes ⟨m, hm⟩) (heapOracleLeaves encSym π)
-    let roots' : Fin (m + 1) → List Bool := Fin.snoc roots rt
-    (Fin.snoc tables π, roots', Fin.snoc chals (hFS x (List.ofFn roots')))
+    let roots' : Fin (m + 1) → List Bool := Fin.snoc st.roots rt
+    ⟨Fin.snoc st.tables π, roots', Fin.snoc st.chals (hFS x (List.ofFn roots'))⟩
 
 /-- Pure honest BCS prover over unpadded `2 * n` binary-heap Merkle trees. -/
 def heapBcsProve (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (sizes : Fin r → ℕ)
     (H : List Bool → List Bool → List Bool) (key : List Bool) (encSym : Sym → List Bool)
-    (hFS : Stmt → List (List Bool) → Chal) (x : Stmt) (w : Wit) : HeapBCSProof r Sym :=
-  let (tables, roots, chals) := heapBcsProveRounds iop sizes H key encSym hFS x w r le_rfl
-  { roots := roots
-    openings := (iop.queries x chals).map fun (j, idx) =>
-      ⟨tables j idx,
-        heapMerkleProve H key (sizes j) (heapOracleLeaves encSym (tables j)) idx.val⟩ }
+    (hFS : Stmt → List (List Bool) → Chal) (x : Stmt) (w : Wit) : BCSProof r Sym :=
+  let st := heapBcsProveRounds iop sizes H key encSym hFS x w r le_rfl
+  { roots := st.roots
+    openings := (iop.queries x st.chals).map fun (j, idx) =>
+      ⟨st.tables j idx,
+        heapMerkleProve H key (sizes j) (heapOracleLeaves encSym (st.tables j)) idx.val⟩ }
 
 /-- Pure BCS verifier over unpadded `2 * n` binary-heap Merkle trees with round sizes `sizes`. -/
 @[expose] def heapBcsVerify (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (sizes : Fin r → ℕ)
     (H : List Bool → List Bool → List Bool) (key : List Bool) (encSym : Sym → List Bool)
-    (hFS : Stmt → List (List Bool) → Chal) (x : Stmt) (prf : HeapBCSProof r Sym) : Bool :=
+    (hFS : Stmt → List (List Bool) → Chal) (x : Stmt) (prf : BCSProof r Sym) : Bool :=
   let chals := bcsChallenge hFS x prf.roots
   let qs := iop.queries x chals
   prf.openings.length == qs.length &&
@@ -123,7 +124,7 @@ def heapBcsProve (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (sizes : Fin r → 
 /-- At uniform power-of-two sizes `fun _ => 2 ^ d`, `heapBcsVerify` equals `bcsVerify`. -/
 theorem heapBcsVerify_two_pow_eq (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
     (H : List Bool → List Bool → List Bool) (key : List Bool) (encSym : Sym → List Bool)
-    (hFS : Stmt → List (List Bool) → Chal) (x : Stmt) (prf : HeapBCSProof r Sym) :
+    (hFS : Stmt → List (List Bool) → Chal) (x : Stmt) (prf : BCSProof r Sym) :
     heapBcsVerify iop (fun _ => 2 ^ d) H key encSym hFS x prf =
       bcsVerify iop H key encSym hFS x prf := by
   simp only [heapBcsVerify, bcsVerify, heapMerkleVerify_two_pow_eq, MerkleOpening.verify]
@@ -133,42 +134,32 @@ private theorem heapBcsProveRounds_spec (iop : PublicCoinIOP r d Stmt Wit Sym Ch
     (sizes : Fin r → ℕ) (H : List Bool → List Bool → List Bool) (key : List Bool)
     (encSym : Sym → List Bool) (hFS : Stmt → List (List Bool) → Chal) (x : Stmt) (w : Wit) :
     ∀ (m : ℕ) (hm : m ≤ r),
-      let out := heapBcsProveRounds iop sizes H key encSym hFS x w m hm
-      (∀ i : Fin m, out.2.fst i = heapMerkleRoot H key (sizes ⟨i.val, i.isLt.trans_le hm⟩)
-        (heapOracleLeaves encSym (out.1 i))) ∧
-      (∀ i : Fin m, out.2.snd i = hFS x (rootPrefix out.2.fst i)) ∧
-      (∀ i : Fin m, out.1 i = iop.proveRound ⟨i.val, i.isLt.trans_le hm⟩ x w
-        (prefixChallenges out.2.snd i))
+      let st := heapBcsProveRounds iop sizes H key encSym hFS x w m hm
+      (∀ i : Fin m, st.roots i = heapMerkleRoot H key (sizes ⟨i.val, i.isLt.trans_le hm⟩)
+        (heapOracleLeaves encSym (st.tables i))) ∧
+      (∀ i : Fin m, st.chals i = hFS x (rootPrefix st.roots i)) ∧
+      (∀ i : Fin m, st.tables i = iop.proveRound ⟨i.val, i.isLt.trans_le hm⟩ x w
+        (prefixChallenges st.chals i))
   | 0, _ => ⟨fun i => i.elim0, fun i => i.elim0, fun i => i.elim0⟩
   | m + 1, hm => by
-    have ih := heapBcsProveRounds_spec iop sizes H key encSym hFS x w m (Nat.le_of_succ_le hm)
-    rcases hpr : heapBcsProveRounds iop sizes H key encSym hFS x w m (Nat.le_of_succ_le hm) with
-      ⟨tables, roots, chals⟩
-    dsimp only at ih ⊢
-    rw [hpr] at ih
-    dsimp only at ih
-    rcases ih with ⟨hrt, hch, htab⟩
-    simp only [heapBcsProveRounds, hpr]
-    refine ⟨Fin.lastCases ?_ (fun i => ?_), Fin.lastCases ?_ (fun i => ?_),
-      Fin.lastCases ?_ (fun i => ?_)⟩
-    · simp only [Fin.snoc_last, Fin.val_last]
-    · simp only [Fin.snoc_castSucc, Fin.val_castSucc]
-      exact hrt i
+    obtain ⟨hrt, hch, htab⟩ :=
+      heapBcsProveRounds_spec iop sizes H key encSym hFS x w m (Nat.le_of_succ_le hm)
+    simp only [heapBcsProveRounds]
+    refine ⟨Fin.lastCases (by simp only [Fin.snoc_last, Fin.val_last])
+        (fun i => by simpa only [Fin.snoc_castSucc, Fin.val_castSucc] using hrt i),
+      Fin.lastCases ?_ (fun i => ?_), Fin.lastCases ?_ (fun i => ?_)⟩
     · simp only [Fin.snoc_last, rootPrefix_eq_take_ofFn, Fin.val_last]
       rw [List.take_of_length_le (by rw [List.length_ofFn])]
     · simp only [Fin.snoc_castSucc, hch i, rootPrefix_eq_take_ofFn, Fin.val_castSucc,
         List.ofFn_succ_last, Fin.snoc_last]
-      rw [List.take_append_of_le_length (by
-        rw [List.length_ofFn]
-        exact i.isLt)]
+      rw [List.take_append_of_le_length (by rw [List.length_ofFn]; exact i.isLt)]
     · simp only [Fin.snoc_last, Fin.val_last]
-      refine congrArg (iop.proveRound ⟨m, hm⟩ x w) (funext fun j => ?_)
-      simp only [prefixChallenges]
-      exact (Fin.snoc_castSucc (α := fun _ => Chal) _ chals j).symm
+      exact congrArg (iop.proveRound ⟨m, hm⟩ x w)
+        (funext fun j => (Fin.snoc_castSucc (α := fun _ => Chal) _ _ j).symm)
     · simp only [Fin.snoc_castSucc, Fin.val_castSucc, htab i]
-      refine congrArg (iop.proveRound _ x w) (funext fun j => ?_)
-      simp only [prefixChallenges]
-      exact (Fin.snoc_castSucc (α := fun _ => Chal) _ chals ⟨j.val, j.isLt.trans i.isLt⟩).symm
+      exact congrArg (iop.proveRound _ x w)
+        (funext fun j =>
+          (Fin.snoc_castSucc (α := fun _ => Chal) _ _ ⟨j.val, j.isLt.trans i.isLt⟩).symm)
 
 /-- **Pure completeness of `heapBcsVerify`**: accepts `heapBcsProve` for any `sizes` with
 `HeapQueriesInRange iop sizes` whenever `H key` has fixed digest length `ℓ`. -/
@@ -179,37 +170,28 @@ theorem heapBcsVerify_heapBcsProve_eq_true {iop : PublicCoinIOP r d Stmt Wit Sym
     (hFS : Stmt → List (List Bool) → Chal) {x : Stmt} {w : Wit} (hrel : rel x w) :
     heapBcsVerify iop sizes H key encSym hFS x
       (heapBcsProve iop sizes H key encSym hFS x w) = true := by
-  have hspec := heapBcsProveRounds_spec iop sizes H key encSym hFS x w r le_rfl
-  rcases hpr : heapBcsProveRounds iop sizes H key encSym hFS x w r le_rfl with
-    ⟨tables, roots, chals⟩
-  dsimp only at hspec
-  rw [hpr] at hspec
-  dsimp only at hspec
-  rcases hspec with ⟨hrt, hch, htab⟩
+  obtain ⟨hrt, hch, htab⟩ := heapBcsProveRounds_spec iop sizes H key encSym hFS x w r le_rfl
   unfold heapBcsProve heapBcsVerify
-  rw [hpr]
-  have hchEq : bcsChallenge hFS x roots = chals := funext fun j => (hch j).symm
-  have htabEq : tables = iopProverOracles iop x w chals := funext fun j => htab j
+  set st := heapBcsProveRounds iop sizes H key encSym hFS x w r le_rfl
+  have hchEq : bcsChallenge hFS x st.roots = st.chals := funext fun j => (hch j).symm
   simp only [hchEq, Bool.and_eq_true, beq_iff_eq, List.length_map, List.all_eq_true, true_and]
   refine ⟨fun e he => ?_, ?_⟩
   · obtain ⟨t, ht, rfl⟩ := List.mem_iff_getElem.mp he
-    have htq : t < (iop.queries x chals).length := by
-      rw [List.length_zip, List.length_map, Nat.min_self] at ht
-      exact ht
+    have htq : t < (iop.queries x st.chals).length := by
+      simpa only [List.length_zip, List.length_map, Nat.min_self] using ht
     simp only [List.getElem_zip, List.getElem_map]
-    rcases hq : (iop.queries x chals)[t] with ⟨j, idx⟩
-    have hmem : (j, idx) ∈ iop.queries x chals := hq ▸ List.getElem_mem htq
-    dsimp only
-    rw [hrt j, ← heapOracleLeaves_val encSym (tables j) idx]
-    exact heapMerkleVerify_heapMerkleProve hlen (sizes j) _ (hrng x chals j idx hmem)
-  · have hmap : ((iop.queries x chals).map (fun (j, idx) =>
-        (⟨tables j idx, heapMerkleProve H key (sizes j)
-          (heapOracleLeaves encSym (tables j)) idx.val⟩ : MerkleOpening Sym))).map
-        MerkleOpening.leaf = iopAnswers iop x chals tables := by
-      simp only [List.map_map, iopAnswers]
-      rfl
-    rw [hmap, htabEq]
-    exact hcomp x w hrel chals
+    rcases hq : (iop.queries x st.chals)[t] with ⟨j, idx⟩
+    have hmem : (j, idx) ∈ iop.queries x st.chals := hq ▸ List.getElem_mem htq
+    rw [hrt j, ← heapOracleLeaves_val encSym (st.tables j) idx]
+    exact heapMerkleVerify_heapMerkleProve hlen (sizes j) _ (hrng x st.chals j idx hmem)
+  · rw [show ((iop.queries x st.chals).map (fun (j, idx) =>
+        (⟨st.tables j idx, heapMerkleProve H key (sizes j)
+          (heapOracleLeaves encSym (st.tables j)) idx.val⟩ : MerkleOpening Sym))).map
+        MerkleOpening.leaf = iopAnswers iop x st.chals st.tables from by
+        simp only [List.map_map, iopAnswers]
+        rfl,
+      show st.tables = iopProverOracles iop x w st.chals from funext htab]
+    exact hcomp x w hrel st.chals
 
 end PureProtocol
 
@@ -222,34 +204,32 @@ variable {r d : ℕ} {Stmt Wit Sym Chal : Type}
 /-- Two-channel ROM round loop for `heapBcsProveROM`. -/
 private def heapBcsProveRoundsProg (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (sizes : Fin r → ℕ)
     (encSym : Sym → List Bool) (x : Stmt) (w : Wit) : (m : ℕ) → m ≤ r →
-      OracleComp (BCSROMSpec Stmt Chal)
-        ((Fin m → OracleTable d Sym) × (Fin m → List Bool) × (Fin m → Chal))
-  | 0, _ => return (Fin.elim0, Fin.elim0, Fin.elim0)
+      OracleComp (BCSROMSpec Stmt Chal) (HeapProveState d m Sym Chal)
+  | 0, _ => return ⟨Fin.elim0, Fin.elim0, Fin.elim0⟩
   | m + 1, hm => do
-    let (tables, roots, chals) ←
-      heapBcsProveRoundsProg iop sizes encSym x w m (Nat.le_of_succ_le hm)
-    let π := iop.proveRound ⟨m, hm⟩ x w chals
+    let st ← heapBcsProveRoundsProg iop sizes encSym x w m (Nat.le_of_succ_le hm)
+    let π := iop.proveRound ⟨m, hm⟩ x w st.chals
     let rt ← OracleComp.liftLeft (spec₂ := BCSFSSpec Stmt Chal)
       (heapMerkleRootProg (sizes ⟨m, hm⟩) (heapOracleLeaves encSym π))
-    let roots' : Fin (m + 1) → List Bool := Fin.snoc roots rt
+    let roots' : Fin (m + 1) → List Bool := Fin.snoc st.roots rt
     let c ← OracleComp.liftRight (spec₁ := MerkleHashSpec)
-      (OracleComp.query (spec := BCSFSSpec Stmt Chal) (x, List.ofFn roots', List.ofFn chals))
-    return (Fin.snoc tables π, roots', Fin.snoc chals c)
+      (OracleComp.query (spec := BCSFSSpec Stmt Chal) (x, List.ofFn roots', List.ofFn st.chals))
+    return ⟨Fin.snoc st.tables π, roots', Fin.snoc st.chals c⟩
 
 /-- Honest heap-BCS prover in the two-channel random-oracle model. -/
 def heapBcsProveROM (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (sizes : Fin r → ℕ)
     (encSym : Sym → List Bool) (x : Stmt) (w : Wit) :
-    OracleComp (BCSROMSpec Stmt Chal) (HeapBCSProof r Sym) := do
-  let (tables, roots, chals) ← heapBcsProveRoundsProg iop sizes encSym x w r le_rfl
+    OracleComp (BCSROMSpec Stmt Chal) (BCSProof r Sym) := do
+  let st ← heapBcsProveRoundsProg iop sizes encSym x w r le_rfl
   let openings ← OracleComp.liftLeft (spec₂ := BCSFSSpec Stmt Chal)
-    ((iop.queries x chals).mapM fun (j, idx) => do
-      let path ← heapMerkleProveProg (sizes j) (heapOracleLeaves encSym (tables j)) idx.val
-      return ⟨tables j idx, path⟩)
-  return { roots := roots, openings := openings }
+    ((iop.queries x st.chals).mapM fun (j, idx) => do
+      let path ← heapMerkleProveProg (sizes j) (heapOracleLeaves encSym (st.tables j)) idx.val
+      return ⟨st.tables j idx, path⟩)
+  return { roots := st.roots, openings := openings }
 
 /-- Verify all unpadded heap-Merkle openings and `iop.decide` for already-derived `chals`. -/
 @[expose] def heapBcsVerifyOpeningsProg (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
-    (sizes : Fin r → ℕ) (encSym : Sym → List Bool) (x : Stmt) (prf : HeapBCSProof r Sym)
+    (sizes : Fin r → ℕ) (encSym : Sym → List Bool) (x : Stmt) (prf : BCSProof r Sym)
     (chals : Fin r → Chal) : OracleComp MerkleHashSpec Bool := do
   let qs := iop.queries x chals
   let checks ← (qs.zip prf.openings).mapM fun ((j, idx), o) =>
@@ -259,7 +239,7 @@ def heapBcsProveROM (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (sizes : Fin r �
 
 /-- Heap-BCS verifier in the two-channel random-oracle model. -/
 @[expose] def heapBcsVerifyROM (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (sizes : Fin r → ℕ)
-    (encSym : Sym → List Bool) (x : Stmt) (prf : HeapBCSProof r Sym) :
+    (encSym : Sym → List Bool) (x : Stmt) (prf : BCSProof r Sym) :
     OracleComp (BCSROMSpec Stmt Chal) Bool := do
   let chals ← OracleComp.liftRight (spec₁ := MerkleHashSpec) (bcsChallengesProg x prf.roots)
   OracleComp.liftLeft (spec₂ := BCSFSSpec Stmt Chal)
@@ -272,27 +252,26 @@ private theorem evalPure_heapBcsProveRoundsProg (hTree : List Bool → List Bool
     ∀ (m : ℕ) (hm : m ≤ r),
       let pureOut := heapBcsProveRounds iop sizes (fun _ => hTree) [] encSym (chainedFS f) x w m hm
       evalPure (bcsOracle hTree f) (heapBcsProveRoundsProg iop sizes encSym x w m hm) = pureOut ∧
-        List.ofFn pureOut.2.snd = chainedFSChallenges f x (List.ofFn pureOut.2.fst)
+        List.ofFn pureOut.chals = chainedFSChallenges f x (List.ofFn pureOut.roots)
   | 0, _ => by
     simp only [heapBcsProveRoundsProg, heapBcsProveRounds, evalPure_pure, List.ofFn_zero,
       chainedFSChallenges_nil, and_self]
   | m + 1, hm => by
     obtain ⟨heq, hch⟩ := evalPure_heapBcsProveRoundsProg hTree f iop sizes encSym x w m
       (Nat.le_of_succ_le hm)
-    rcases hpr : heapBcsProveRounds iop sizes (fun _ => hTree) [] encSym (chainedFS f) x w m
-      (Nat.le_of_succ_le hm) with ⟨tables, roots, chals⟩
-    rw [hpr] at heq hch
-    dsimp only at hch ⊢
-    simp only [heapBcsProveRoundsProg, heapBcsProveRounds, evalPure_bind, heq, hpr,
+    simp only [heapBcsProveRoundsProg, heapBcsProveRounds, evalPure_bind, heq,
       evalPure_liftLeft, evalPure_heapMerkleRootProg, evalPure_liftRight, evalPure_query,
       evalPure_pure]
+    set st := heapBcsProveRounds iop sizes (fun _ => hTree) [] encSym (chainedFS f) x w m
+      (Nat.le_of_succ_le hm)
     set rt := heapMerkleRoot (fun _ => hTree) [] (sizes ⟨m, hm⟩)
-      (heapOracleLeaves encSym (iop.proveRound ⟨m, hm⟩ x w chals))
-    have hofFn : List.ofFn (Fin.snoc roots rt : Fin (m + 1) → List Bool) =
-        List.ofFn roots ++ [rt] := by
+      (heapOracleLeaves encSym (iop.proveRound ⟨m, hm⟩ x w st.chals))
+    have hofFn : List.ofFn (Fin.snoc st.roots rt : Fin (m + 1) → List Bool) =
+        List.ofFn st.roots ++ [rt] := by
       simp only [List.ofFn_succ_last, Fin.snoc_castSucc, Fin.snoc_last]
-    have hc : f (x, List.ofFn (Fin.snoc roots rt : Fin (m + 1) → List Bool), List.ofFn chals) =
-        chainedFS f x (List.ofFn (Fin.snoc roots rt : Fin (m + 1) → List Bool)) := by
+    have hc : f (x, List.ofFn (Fin.snoc st.roots rt : Fin (m + 1) → List Bool),
+        List.ofFn st.chals) =
+        chainedFS f x (List.ofFn (Fin.snoc st.roots rt : Fin (m + 1) → List Bool)) := by
       rw [chainedFS, hofFn, List.dropLast_concat, hch]
     refine ⟨by rw [hc], ?_⟩
     simp only [List.ofFn_succ_last, Fin.snoc_castSucc, Fin.snoc_last, hch,
@@ -305,16 +284,13 @@ private theorem evalPure_heapBcsProveRoundsProg (hTree : List Bool → List Bool
     evalPure (bcsOracle hTree f) (heapBcsProveROM iop sizes encSym x w) =
       heapBcsProve iop sizes (fun _ => hTree) [] encSym (chainedFS f) x w := by
   have heq := (evalPure_heapBcsProveRoundsProg hTree f iop sizes encSym x w r le_rfl).1
-  rcases hpr : heapBcsProveRounds iop sizes (fun _ => hTree) [] encSym (chainedFS f) x w r le_rfl
-    with ⟨tables, roots, chals⟩
-  rw [hpr] at heq
-  simp only [heapBcsProveROM, heapBcsProve, evalPure_bind, heq, hpr, evalPure_liftLeft,
+  simp only [heapBcsProveROM, heapBcsProve, evalPure_bind, heq, evalPure_liftLeft,
     evalPure_mapM, evalPure_heapMerkleProveProg, evalPure_pure]
 
 /-- Pure simulation of `heapBcsVerifyOpeningsProg`. -/
 @[simp] theorem evalPure_heapBcsVerifyOpeningsProg (hTree : List Bool → List Bool)
     (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (sizes : Fin r → ℕ) (encSym : Sym → List Bool)
-    (x : Stmt) (prf : HeapBCSProof r Sym) (chals : Fin r → Chal) :
+    (x : Stmt) (prf : BCSProof r Sym) (chals : Fin r → Chal) :
     evalPure hTree (heapBcsVerifyOpeningsProg iop sizes encSym x prf chals) =
       (prf.openings.length == (iop.queries x chals).length &&
         ((iop.queries x chals).zip prf.openings).all (fun ((j, idx), o) =>
@@ -328,7 +304,7 @@ private theorem evalPure_heapBcsProveRoundsProg (hTree : List Bool → List Bool
 /-- Pure simulation of `heapBcsVerifyROM` by `heapBcsVerify`. -/
 @[simp] theorem evalPure_heapBcsVerifyROM (hTree : List Bool → List Bool)
     (f : BCSFSQuery Stmt Chal → Chal) (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
-    (sizes : Fin r → ℕ) (encSym : Sym → List Bool) (x : Stmt) (prf : HeapBCSProof r Sym) :
+    (sizes : Fin r → ℕ) (encSym : Sym → List Bool) (x : Stmt) (prf : BCSProof r Sym) :
     evalPure (bcsOracle hTree f) (heapBcsVerifyROM iop sizes encSym x prf) =
       heapBcsVerify iop sizes (fun _ => hTree) [] encSym (chainedFS f) x prf := by
   simp only [heapBcsVerifyROM, heapBcsVerify, evalPure_bind, evalPure_liftRight,
@@ -363,9 +339,6 @@ theorem heapBcsHonestROMGame_eq_pure_true [DecidableEq Stmt] [DecidableEq Chal]
 /-- Exact Merkle hash query budget for verifying query list `qs` (depth plus one leaf hash each). -/
 @[expose] def heapBcsMTCost (sizes : Fin r → ℕ) (qs : List (Fin r × Fin (2 ^ d))) : ℕ :=
   (qs.map fun (j, idx) => heapDepth (sizes j) idx.val + 1).sum
-
-/-- Exact Fiat–Shamir query budget for an `r`-round heap-BCS verifier (`= r`). -/
-@[expose] def heapBcsFSCost (r : ℕ) : ℕ := r
 
 /-- `heapBcsMTCost` equals the sum of query depths plus the number of leaf hashes `qs.length`. -/
 theorem heapBcsMTCost_eq_depthSum_add_length (sizes : Fin r → ℕ)
@@ -407,10 +380,10 @@ theorem heapBcsMTCost_le {sizes : Fin r → ℕ} {qs : List (Fin r × Fin (2 ^ d
   rw [heapBcsMTCost_eq_depthSum_add_length, Nat.mul_add, Nat.mul_one]
   exact Nat.add_le_add (heapBcsQueryDepthSum_le hK hsz hrng) hK
 
-/-- `heapBcsVerifyROM` makes at most `heapBcsFSCost r = r` Fiat–Shamir queries. -/
+/-- `heapBcsVerifyROM` makes at most `r` Fiat–Shamir queries. -/
 theorem isCostBounded_bcsFSCost_heapBcsVerifyROM (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
-    (sizes : Fin r → ℕ) (encSym : Sym → List Bool) (x : Stmt) (prf : HeapBCSProof r Sym) :
-    IsCostBounded bcsFSCost (heapBcsVerifyROM iop sizes encSym x prf) (heapBcsFSCost r) :=
+    (sizes : Fin r → ℕ) (encSym : Sym → List Bool) (x : Stmt) (prf : BCSProof r Sym) :
+    IsCostBounded bcsFSCost (heapBcsVerifyROM iop sizes encSym x prf) r :=
   ((isQueryBounded_bcsChallengesProg x prf.roots).liftRight fun _ => le_rfl).bind_zero_right
     fun chals => IsCostBounded.liftLeft_of_cost_inl_eq_zero (fun _ => rfl)
       (heapBcsVerifyOpeningsProg iop sizes encSym x prf chals)
@@ -434,7 +407,7 @@ private theorem isQueryBounded_zip_heapVerify (sizes : Fin r → ℕ) (encSym : 
 /-- `heapBcsVerifyOpeningsProg` makes at most `heapBcsMTCost sizes (iop.queries x chals)` queries,
 unconditionally on adversarial opening-path lengths. -/
 theorem isQueryBounded_heapBcsVerifyOpeningsProg (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
-    (sizes : Fin r → ℕ) (encSym : Sym → List Bool) (x : Stmt) (prf : HeapBCSProof r Sym)
+    (sizes : Fin r → ℕ) (encSym : Sym → List Bool) (x : Stmt) (prf : BCSProof r Sym)
     (chals : Fin r → Chal) :
     IsQueryBounded (heapBcsVerifyOpeningsProg iop sizes encSym x prf chals)
       (heapBcsMTCost sizes (iop.queries x chals)) := by
@@ -447,7 +420,7 @@ theorem isQueryBounded_heapBcsVerifyOpeningsProg (iop : PublicCoinIOP r d Stmt W
 
 /-- `heapBcsVerifyROM` makes at most `B` Merkle queries whenever `heapBcsMTCost ≤ B`. -/
 theorem isCostBounded_bcsMTCost_heapBcsVerifyROM_of_le (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
-    (sizes : Fin r → ℕ) (encSym : Sym → List Bool) (x : Stmt) (prf : HeapBCSProof r Sym) {B : ℕ}
+    (sizes : Fin r → ℕ) (encSym : Sym → List Bool) (x : Stmt) (prf : BCSProof r Sym) {B : ℕ}
     (hB : ∀ chals, heapBcsMTCost sizes (iop.queries x chals) ≤ B) :
     IsCostBounded bcsMTCost (heapBcsVerifyROM iop sizes encSym x prf) B :=
   (IsCostBounded.liftRight_of_cost_inr_eq_zero (fun _ => rfl)
@@ -460,7 +433,7 @@ theorem isCostBounded_bcsMTCost_heapBcsVerifyROM_of_le (iop : PublicCoinIOP r d 
 /-- Unconditional uniform Merkle cost bound `K * (Nat.clog 2 nMax + 1)` for `heapBcsVerifyROM`. -/
 theorem isCostBounded_bcsMTCost_heapBcsVerifyROM_of_queries_le
     (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (sizes : Fin r → ℕ) (encSym : Sym → List Bool)
-    (x : Stmt) (prf : HeapBCSProof r Sym) {K nMax : ℕ}
+    (x : Stmt) (prf : BCSProof r Sym) {K nMax : ℕ}
     (hK : ∀ chals, (iop.queries x chals).length ≤ K) (hsz : ∀ j, sizes j ≤ nMax) :
     IsCostBounded bcsMTCost (heapBcsVerifyROM iop sizes encSym x prf)
       (K * (Nat.clog 2 nMax + 1)) := by
@@ -520,7 +493,7 @@ private theorem iopVerify_heapBcsExtractOracles_of_openings {H : List Bool → L
     {encSym : Sym → List Bool} {decSym : List Bool → Sym}
     (hdec : Function.LeftInverse decSym encSym) (defaultSym : Sym)
     {trMT : List (List Bool × List Bool)} {x : Stmt} {chals : Fin r → Chal}
-    {prf : HeapBCSProof r Sym} (hfree : TraceCollisionFree trMT)
+    {prf : BCSProof r Sym} (hfree : TraceCollisionFree trMT)
     (hlen : prf.openings.length = (iop.queries x chals).length)
     (hall : ∀ j idx o, ((j, idx), o) ∈ (iop.queries x chals).zip prf.openings →
       heapMerkleVerify H key (sizes j) (prf.roots j) idx.val (encSym o.leaf) o.path = true ∧
@@ -554,7 +527,7 @@ theorem iopVerify_of_mem_support_heapBcsVerifyOpeningsProg
     (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (sizes : Fin r → ℕ)
     {encSym : Sym → List Bool} {decSym : List Bool → Sym}
     (hdec : Function.LeftInverse decSym encSym) (defaultSym : Sym) (σ : ℕ)
-    (x : Stmt) (prf : HeapBCSProof r Sym) (chals : Fin r → Chal)
+    (x : Stmt) (prf : BCSProof r Sym) (chals : Fin r → Chal)
     {tr₁ tr₂ : List (List Bool × List Bool)}
     (hmem : (true, tr₂) ∈ ((OracleComp.interpret
       (memoize (fun _ : List Bool => BitString.uniformList σ))
@@ -589,7 +562,7 @@ theorem exists_validFSChain_and_iopVerify_of_mem_support_heapBcsVerifyROM
     (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (sizes : Fin r → ℕ)
     {encSym : Sym → List Bool} {decSym : List Bool → Sym}
     (hdec : Function.LeftInverse decSym encSym) (defaultSym : Sym) (σ : ℕ)
-    (x : Stmt) (prf : HeapBCSProof r Sym)
+    (x : Stmt) (prf : BCSProof r Sym)
     {trMT₁ trMT₃ : List (List Bool × List Bool)}
     {trFS₁ trFS₂ : List (BCSFSQuery Stmt Chal × Chal)}
     (hmem : (true, (trMT₃, trFS₂)) ∈ ((OracleComp.interpret (bcsMemoize σ)

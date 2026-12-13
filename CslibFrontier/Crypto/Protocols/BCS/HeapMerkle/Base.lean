@@ -15,7 +15,7 @@ import CslibFrontier.Tactic.SuppCases
 
 Formalizes unpadded flat `2 * n` binary-heap Merkle trees for arbitrary leaf count `n ≥ 1` (no
 power-of-two requirement). Leaves occupy `[n, 2 * n)`, internal nodes occupy `[1, n)`, the root is
-`1`, the parent of `k ≥ 2` is `k / 2`, and the sibling of `k` is `k ^^^ 1`.
+`1`, the parent of `k ≥ 2` is `k / 2`, and the sibling of `k` is `merkleSibling k`.
 
 Leaf `idx < n` at node `n + idx` decomposes as `2 ^ (heapDepth n idx) + heapPos n idx` with
 `heapDepth n idx = Nat.log 2 (n + idx) ∈ {Nat.log 2 n, Nat.clog 2 n}` and
@@ -73,37 +73,6 @@ section IndexArith
 /-- Zero-based offset of node `n + idx` within its binary-tree level `2 ^ heapDepth n idx`. -/
 @[expose] def heapPos (n idx : ℕ) : ℕ := n + idx - 2 ^ heapDepth n idx
 
-/-- Sibling index `k ^^^ 1` in a flat `2 * n` binary heap. -/
-private def heapSibling (k : ℕ) : ℕ := k ^^^ 1
-
-/-- The XOR-1 sibling of an even node `2 * p` is `2 * p + 1`. -/
-private theorem heapSibling_two_mul (p : ℕ) : heapSibling (2 * p) = 2 * p + 1 := by
-  unfold heapSibling
-  refine Nat.eq_of_testBit_eq fun i => ?_
-  rw [Nat.testBit_xor]
-  cases i with
-  | zero =>
-    simp only [Nat.testBit_zero, Nat.mul_mod_right, Nat.mul_add_mod_self_left, Nat.reduceMod,
-      Nat.zero_ne_one, decide_false, decide_true, Bool.false_xor]
-  | succ i =>
-    simp only [Nat.testBit_succ]
-    rw [show (2 * p) / 2 = p by omega, show (1 : ℕ) / 2 = 0 from rfl,
-      show (2 * p + 1) / 2 = p by omega, Nat.zero_testBit, Bool.xor_false]
-
-/-- The XOR-1 sibling of an odd node `2 * p + 1` is `2 * p`. -/
-private theorem heapSibling_two_mul_add_one (p : ℕ) : heapSibling (2 * p + 1) = 2 * p := by
-  unfold heapSibling
-  refine Nat.eq_of_testBit_eq fun i => ?_
-  rw [Nat.testBit_xor]
-  cases i with
-  | zero =>
-    simp only [Nat.testBit_zero, Nat.mul_add_mod_self_left, Nat.mul_mod_right, Nat.reduceMod,
-      Nat.zero_ne_one, decide_true, decide_false, Bool.xor_self]
-  | succ i =>
-    simp only [Nat.testBit_succ]
-    rw [show (2 * p + 1) / 2 = p by omega, show (1 : ℕ) / 2 = 0 from rfl,
-      show (2 * p) / 2 = p by omega, Nat.zero_testBit, Bool.xor_false]
-
 /-- Lower power-of-two bound `2 ^ heapDepth n idx ≤ n + idx` for positive `n + idx`. -/
 private theorem two_pow_heapDepth_le {n idx : ℕ} (hpos : 0 < n + idx) :
     2 ^ heapDepth n idx ≤ n + idx :=
@@ -148,16 +117,12 @@ theorem heapDepth_le_clog {n idx : ℕ} (hidx : idx < n) : heapDepth n idx ≤ N
   rw [← log_two_mul_sub_one_eq_clog (by omega : 0 < n)]
   exact Nat.log_mono_right (by omega)
 
-/-- Ceiling base-2 logarithm exceeds floor base-2 logarithm by at most `1`. -/
-private theorem clog_two_le_log_two_add_one (n : ℕ) : Nat.clog 2 n ≤ Nat.log 2 n + 1 :=
-  (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr (Nat.lt_pow_succ_log_self Nat.one_lt_two n).le
-
 /-- Every in-range leaf depth lies in `{Nat.log 2 n, Nat.clog 2 n}`. -/
 theorem heapDepth_eq_log_or_clog {n idx : ℕ} (hidx : idx < n) :
     heapDepth n idx = Nat.log 2 n ∨ heapDepth n idx = Nat.clog 2 n := by
   have := log_le_heapDepth n idx
   have := heapDepth_le_clog hidx
-  have := clog_two_le_log_two_add_one n
+  have := (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr (Nat.lt_pow_succ_log_self Nat.one_lt_two n).le
   omega
 
 /-- At `n = 2 ^ d`, every leaf `idx < 2 ^ d` has uniform depth `d`. -/
@@ -179,12 +144,12 @@ end IndexArith
 
 section PureTree
 
-/-- Node `k` of the unpadded flat `2 * n` binary-heap Merkle tree over `leaves`: `0 ↦ []`, internal
-`1 ≤ k < n` hashes children `2 * k` and `2 * k + 1` via `hash2`, and `k ≥ n` hashes `leaves (k - n)`
-via `leafHash`. -/
+/-- Node `k` of the unpadded flat `2 * n` binary-heap Merkle tree over `leaves`: `k = 0` or
+`n = 0` yields `[]` without reading `leaves`, internal `1 ≤ k < n` hashes children `2 * k` and
+`2 * k + 1` via `hash2`, and `k ≥ n` hashes `leaves (k - n)` via `leafHash`. -/
 private def heapNodeWith (hash2 : List Bool → List Bool → List Bool)
     (leafHash : List Bool → List Bool) (n : ℕ) (leaves : ℕ → List Bool) (k : ℕ) : List Bool :=
-  if _h0 : k = 0 then []
+  if _h0 : k = 0 ∨ n = 0 then []
   else if _hk : k < n then
     hash2 (heapNodeWith hash2 leafHash n leaves (2 * k))
       (heapNodeWith hash2 leafHash n leaves (2 * k + 1))
@@ -192,9 +157,9 @@ private def heapNodeWith (hash2 : List Bool → List Bool → List Bool)
 termination_by 2 * n - k
 decreasing_by all_goals omega
 
-/-- Bottom-up sibling path from heap node `k` to root `1` via `k ^^^ 1` and `k / 2`. -/
+/-- Bottom-up sibling path from heap node `k` to root `1` via `merkleSibling k` and `k / 2`. -/
 private def heapSiblingsFrom {α : Type} (layer : ℕ → α) (k : ℕ) : List α :=
-  if _hk : 1 < k then layer (heapSibling k) :: heapSiblingsFrom layer (k / 2) else []
+  if _hk : 1 < k then layer (merkleSibling k) :: heapSiblingsFrom layer (k / 2) else []
 termination_by k
 decreasing_by omega
 
@@ -217,7 +182,10 @@ private def heapMerkleVerifyWith (hash2 : List Bool → List Bool → List Bool)
 private def heapHash2 (H : List Bool → List Bool → List Bool) (key l r : List Bool) : List Bool :=
   H key (encProd encBits encBits (l, r))
 
-/-- Root digest (node `1`) of the unpadded `2 * n` heap Merkle tree under `H key`. -/
+/-- Root digest (node `1`) of the unpadded `2 * n` heap Merkle tree under `H key` (`[]` when
+`n = 0`, without reading `leaves`). Internal nodes use `merkleRoot`'s unseparated
+`H key (encProd encBits encBits (l, r))` layout: leaves and internal nodes are not domain-separated,
+and `n` is not bound into the root digest. -/
 def heapMerkleRoot (H : List Bool → List Bool → List Bool) (key : List Bool)
     (n : ℕ) (leaves : ℕ → List Bool) : List Bool :=
   heapNodeWith (heapHash2 H key) (H key) n leaves 1
@@ -228,7 +196,9 @@ def heapMerkleProve (H : List Bool → List Bool → List Bool) (key : List Bool
   heapSiblingsFrom (heapNodeWith (heapHash2 H key) (H key) n leaves) (n + idx)
 
 /-- Verify an unpadded `2 * n` heap opening under `H key` via `Cslib.Crypto.merkleVerify` at
-depth `heapDepth n idx` and offset `heapPos n idx`. -/
+depth `heapDepth n idx` and offset `heapPos n idx`. Shares `merkleRoot`'s unseparated
+`H key (encProd encBits encBits (l, r))` layout (neither domain-separating leaves from internal
+nodes nor binding `n` in the root digest). -/
 @[expose] def heapMerkleVerify (H : List Bool → List Bool → List Bool) (key : List Bool)
     (n : ℕ) (root : List Bool) (idx : ℕ) (leaf : List Bool) (path : List (List Bool)) : Bool :=
   decide (idx < n) && merkleVerify H key (heapDepth n idx) root (heapPos n idx) leaf path
@@ -241,25 +211,24 @@ private theorem heapNodeWith_internal (hash2 : List Bool → List Bool → List 
       hash2 (heapNodeWith hash2 leafHash n leaves (2 * p))
         (heapNodeWith hash2 leafHash n leaves (2 * p + 1)) := by
   rw [heapNodeWith]
-  simp only [show p ≠ 0 by omega, ↓reduceDIte, hpn]
+  simp only [show ¬ (p = 0 ∨ n = 0) by omega, ↓reduceDIte, hpn]
 
 /-- Leaf-node equation for `heapNodeWith`. -/
 private theorem heapNodeWith_leaf (hash2 : List Bool → List Bool → List Bool)
-    (leafHash : List Bool → List Bool) (n : ℕ) (leaves : ℕ → List Bool)
-    {idx : ℕ} (hpos : 0 < n + idx) :
+    (leafHash : List Bool → List Bool) (n : ℕ) (hn : 0 < n) (leaves : ℕ → List Bool) (idx : ℕ) :
     heapNodeWith hash2 leafHash n leaves (n + idx) = leafHash (leaves idx) := by
   rw [heapNodeWith]
-  simp only [show n + idx ≠ 0 by omega, show ¬ (n + idx < n) by omega, ↓reduceDIte,
+  simp only [show ¬ (n + idx = 0 ∨ n = 0) by omega, show ¬ (n + idx < n) by omega, ↓reduceDIte,
     Nat.add_sub_cancel_left]
 
-/-- Every positive node of `heapNodeWith` has length `ℓ` for `ℓ`-bit hashes. -/
+/-- Every positive node of `heapNodeWith` has length `ℓ` for `ℓ`-bit hashes when `n > 0`. -/
 private theorem length_heapNodeWith {hash2 : List Bool → List Bool → List Bool}
     {leafHash : List Bool → List Bool} {ℓ : ℕ}
     (hh2 : ∀ l r, (hash2 l r).length = ℓ) (hlf : ∀ x, (leafHash x).length = ℓ)
-    (n : ℕ) (leaves : ℕ → List Bool) {k : ℕ} (hk : 1 ≤ k) :
+    (n : ℕ) (hn : 0 < n) (leaves : ℕ → List Bool) {k : ℕ} (hk : 1 ≤ k) :
     (heapNodeWith hash2 leafHash n leaves k).length = ℓ := by
   rw [heapNodeWith]
-  simp only [show k ≠ 0 by omega, ↓reduceDIte]
+  simp only [show ¬ (k = 0 ∨ n = 0) by omega, ↓reduceDIte]
   split_ifs
   · exact hh2 _ _
   · exact hlf _
@@ -378,9 +347,9 @@ private theorem heapSiblingsFrom_walk {D : Type} {hash2 : D → D → D} {toBits
     have hpn : k / 2 < n := by omega
     rcases Nat.mod_two_eq_zero_or_one k with hev | hodd
     · have hkeq : k = 2 * (k / 2) := by omega
-      have hsib : heapSibling k = 2 * (k / 2) + 1 := by
-        conv_lhs => rw [hkeq]
-        exact heapSibling_two_mul (k / 2)
+      have hsib : merkleSibling k = 2 * (k / 2) + 1 := by
+        unfold merkleSibling
+        split <;> omega
       have hactP := hpar (k / 2) hp1 hpn (Or.inl (hkeq ▸ hact))
       obtain ⟨hpeq, hvl, hvr⟩ := hhash (k / 2) hp1 hpn hactP
       obtain ⟨ihV, ihR⟩ := heapSiblingsFrom_walk hnode hpar hhash (k / 2) hp1 (by omega) hactP
@@ -392,9 +361,9 @@ private theorem heapSiblingsFrom_walk {D : Type} {hash2 : D → D → D} {toBits
         rw [hkeq]
       rw [hnode _ _ hvl hvr, ← hpeq, ihR]
     · have hkeq : k = 2 * (k / 2) + 1 := by omega
-      have hsib : heapSibling k = 2 * (k / 2) := by
-        conv_lhs => rw [hkeq]
-        exact heapSibling_two_mul_add_one (k / 2)
+      have hsib : merkleSibling k = 2 * (k / 2) := by
+        unfold merkleSibling
+        split <;> omega
       have hactP := hpar (k / 2) hp1 hpn (Or.inr (hkeq ▸ hact))
       obtain ⟨hpeq, hvl, hvr⟩ := hhash (k / 2) hp1 hpn hactP
       obtain ⟨ihV, ihR⟩ := heapSiblingsFrom_walk hnode hpar hhash (k / 2) hp1 (by omega) hactP
@@ -435,15 +404,15 @@ private theorem heapMerkleVerifyWith_complete {hash2 : List Bool → List Bool �
     (active := fun _ => True) (valid := fun s => s.length = ℓ)
     (fun _ _ _ _ => rfl) (fun _ _ _ _ => trivial)
     (fun p hp1 hpn _ => ⟨heapNodeWith_internal hash2 leafHash n leaves hp1 hpn,
-      length_heapNodeWith hh2 hlf n leaves (by omega),
-      length_heapNodeWith hh2 hlf n leaves (by omega)⟩)
+      length_heapNodeWith hh2 hlf n (by omega) leaves (by omega),
+      length_heapNodeWith hh2 hlf n (by omega) leaves (by omega)⟩)
     (n + idx) (by omega) (by omega) trivial
   rw [List.map_id] at hrt
   have hrtLen : (heapNodeWith hash2 leafHash n leaves 1).length = ℓ :=
-    length_heapNodeWith hh2 hlf n leaves le_rfl
+    length_heapNodeWith hh2 hlf n (by omega) leaves le_rfl
   rw [heapMerkleVerifyWith_eq_true_iff]
   refine ⟨hidx, length_heapSiblingsFrom _ _, fun s hs => (hsibs s hs).trans hrtLen.symm, ?_⟩
-  rwa [← heapNodeWith_leaf hash2 leafHash n leaves (by omega : 0 < n + idx)]
+  rwa [← heapNodeWith_leaf hash2 leafHash n (by omega) leaves idx]
 
 /-- `merkleRootOfPath` along `heapMerkleProve` recovers `heapMerkleRoot` (no length hypothesis). -/
 private theorem merkleRootOfPath_heapMerkleProve (H : List Bool → List Bool → List Bool)
@@ -452,7 +421,7 @@ private theorem merkleRootOfPath_heapMerkleProve (H : List Bool → List Bool �
       heapMerkleRoot H key n leaves := by
   rw [← heapRootOfPathWith_eq_merkleRootOfPath, length_heapMerkleProve,
     two_pow_add_heapPos (by omega : 0 < n + idx),
-    ← heapNodeWith_leaf (heapHash2 H key) (H key) n leaves (by omega : 0 < n + idx)]
+    ← heapNodeWith_leaf (heapHash2 H key) (H key) n (by omega) leaves idx]
   exact heapRootOfPathWith_heapNodeWith (heapHash2 H key) (H key) n leaves (by omega) (by omega)
 
 /-- **Completeness of `heapMerkleVerify`** for arbitrary `n ≥ 1` and `idx < n`. -/
@@ -511,10 +480,11 @@ end PureTree
 
 section OracleProg
 
-/-- Oracle-program computation of node `k` in an unpadded `2 * n` heap Merkle tree. -/
+/-- Oracle-program computation of node `k` in an unpadded `2 * n` heap Merkle tree (`[]` when
+`k = 0` or `n = 0`, without querying the oracle). -/
 private def heapNodeProg (n : ℕ) (leaves : ℕ → List Bool) (k : ℕ) :
     OracleComp MerkleHashSpec (List Bool) :=
-  if _h0 : k = 0 then return []
+  if _h0 : k = 0 ∨ n = 0 then return []
   else if _hk : k < n then do
     let l ← heapNodeProg n leaves (2 * k)
     let r ← heapNodeProg n leaves (2 * k + 1)
@@ -531,7 +501,7 @@ def heapMerkleRootProg (n : ℕ) (leaves : ℕ → List Bool) :
 private def heapSiblingsProg (n : ℕ) (leaves : ℕ → List Bool) (k : ℕ) :
     OracleComp MerkleHashSpec (List (List Bool)) :=
   if _hk : 1 < k then do
-    let sib ← heapNodeProg n leaves (heapSibling k)
+    let sib ← heapNodeProg n leaves (merkleSibling k)
     let rest ← heapSiblingsProg n leaves (k / 2)
     return sib :: rest
   else return []
@@ -556,7 +526,7 @@ private theorem evalPure_heapNodeProg (h : List Bool → List Bool) (n : ℕ)
     OracleComp.evalPure h (heapNodeProg n leaves k) =
       heapNodeWith (heapHash2 (fun _ => h) []) h n leaves k := by
   rw [heapNodeProg, heapNodeWith]
-  by_cases h0 : k = 0
+  by_cases h0 : k = 0 ∨ n = 0
   · simp only [h0, ↓reduceDIte, OracleComp.evalPure_pure]
   · by_cases hk : k < n
     · simp only [h0, hk, ↓reduceDIte, OracleComp.evalPure_bind, OracleComp.evalPure_query,
@@ -708,16 +678,42 @@ theorem heap_isCollision_extractTraceCollision {H : List Bool → List Bool → 
 
 end OracleProg
 
--- Concrete non-power-of-two (`n = 5`) witness exercising both depths (`2` and `3`)
--- and `heapMerkleVerify_heapMerkleProve` on an odd leaf count.
+-- Concrete non-power-of-two (`n = 5`) witness: exercises `n = 0` empty-tree behavior, both leaf
+-- depths (`2` and `3`), concrete honest opening acceptance, and concrete wrong-leaf rejection.
 private example :
-    heapDepth 5 0 = 2 ∧ heapDepth 5 2 = 2 ∧ heapDepth 5 3 = 3 ∧ heapDepth 5 4 = 3 ∧
-      ∀ idx < 5, heapMerkleVerify (fun _ b => [b.length % 2 == 1]) [] 5
-        (heapMerkleRoot (fun _ b => [b.length % 2 == 1]) [] 5 fun i => [i % 2 == 0])
-        idx [idx % 2 == 0]
-        (heapMerkleProve (fun _ b => [b.length % 2 == 1]) [] 5 (fun i => [i % 2 == 0]) idx) =
-        true :=
-  ⟨by decide, by decide, by decide, by decide,
-    fun _ hidx => heapMerkleVerify_heapMerkleProve (fun _ => rfl) 5 _ hidx⟩
+    let H : List Bool → List Bool → List Bool := fun _ b =>
+      let acc := b.foldl (fun s x => (s * 3 + if x then 1 else 2) % 16) 1
+      [acc % 2 == 1, (acc / 2) % 2 == 1, (acc / 4) % 2 == 1, (acc / 8) % 2 == 1]
+    let leaves : ℕ → List Bool := fun i => [i % 2 == 0, i / 2 % 2 == 1, i / 4 % 2 == 1]
+    let n5 := H [] (leaves 0)
+    let n6 := H [] (leaves 1)
+    let n7 := H [] (leaves 2)
+    let n8 := H [] (leaves 3)
+    let n9 := H [] (leaves 4)
+    let n4 := H [] (encProd encBits encBits (n8, n9))
+    let n2 := H [] (encProd encBits encBits (n4, n5))
+    let n3 := H [] (encProd encBits encBits (n6, n7))
+    let rt := H [] (encProd encBits encBits (n2, n3))
+    heapMerkleRoot H [] 0 leaves = [] ∧
+      heapMerkleRoot H [] 5 leaves = rt ∧
+      heapDepth 5 0 = 2 ∧ heapDepth 5 2 = 2 ∧ heapDepth 5 3 = 3 ∧ heapDepth 5 4 = 3 ∧
+      heapMerkleVerify H [] 5 rt 0 (leaves 0) [n4, n3] = true ∧
+      heapMerkleVerify H [] 5 rt 3 (leaves 3) [n9, n5, n3] = true ∧
+      heapMerkleVerify H [] 5 rt 0 (leaves 1) [n4, n3] = false ∧
+      heapMerkleVerify H [] 5 rt 3 (leaves 4) [n9, n5, n3] = false := by
+  refine ⟨?_, ?_, by decide, by decide, by decide, by decide,
+    by decide, by decide, by decide, by decide⟩
+  · unfold heapMerkleRoot
+    rw [heapNodeWith]
+    simp only [or_true, ↓reduceDIte]
+  · unfold heapMerkleRoot
+    rw [heapNodeWith_internal _ _ 5 _ (p := 1) (by omega) (by omega),
+      heapNodeWith_internal _ _ 5 _ (p := 2) (by omega) (by omega),
+      heapNodeWith_internal _ _ 5 _ (p := 3) (by omega) (by omega),
+      heapNodeWith_internal _ _ 5 _ (p := 4) (by omega) (by omega)]
+    rw [show (2 * 2 + 1 : ℕ) = 5 + 0 from rfl, show (2 * 3 : ℕ) = 5 + 1 from rfl,
+      show (2 * 3 + 1 : ℕ) = 5 + 2 from rfl, show (2 * 4 : ℕ) = 5 + 3 from rfl,
+      show (2 * 4 + 1 : ℕ) = 5 + 4 from rfl]
+    simp only [heapNodeWith_leaf _ _ 5 (by omega), heapHash2]
 
 end Cslib.Crypto.Protocols.BCS.HeapMerkle
