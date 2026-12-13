@@ -105,6 +105,14 @@ private structure Config (A : Arrays) (n d : ℕ) (x : Data 17) : Prop where
   degree : x.regs NativeBaseColors.degree = d
   one : x.regs NativeBaseColors.one = 1
 
+/-- The fixed configuration is disjoint from the subroutine bank and temporary registers. -/
+private theorem transport_config {A : Arrays} {n d : ℕ} {x y : Data 17} (cfg : Config A n d x)
+    (keep : ∀ i : Fin 17, (∀ j, bank j ≠ i) ∧ i ≠ addr ∧ i ≠ word ∧ i ≠ row →
+      y.regs i = x.regs i) : Config A n d y :=
+  ⟨(keep arcs (by decide)).trans cfg.arcs, (keep labels (by decide)).trans cfg.labels,
+    (keep scratch (by decide)).trans cfg.scratch, (keep count (by decide)).trans cfg.count,
+    (keep degree (by decide)).trans cfg.degree, (keep one (by decide)).trans cfg.one⟩
+
 private theorem nextAddress {A : Arrays} {n d w : ℕ} (space : Space A n d w)
     (v : Fin n) {i : ℕ} (hi : i < d) : A.arcs + v.val * d + i < A.colors := by
   have bound : v.val * d + i < n * d :=
@@ -125,20 +133,15 @@ private theorem one_exec {A : Arrays} {n d w : ℕ} (space : Space A n d w) (v :
   let neighbor := x.mem (A.arcs + v.val * d + i)
   have far := nextAddress space v hi
   have labelsEnd := space.colorEnd
-  have ia := space.room.of_le (show A.arcs + v.val * d + i ≤ A.scratch + d by omega)
-  have sa := space.room.of_le (show A.scratch + i ≤ A.scratch + d by omega)
-  have icon := space.room.of_le (show i ≤ A.scratch + d by omega)
+  have room := space.room
   apply WP.exists_execWithin
   by_cases earlier : neighbor < v.val
-  · have ca := space.room.of_le (show A.colors + neighbor ≤ A.scratch + d by omega)
-    wram_exec [gatherOne, idx, cfg.labels, cfg.scratch, hrow, ia, sa, ca, icon, earlier]
+  all_goals
+    wram_exec [gatherOne, idx, cfg.labels, cfg.scratch, hrow, earlier, fits_zero w]
     refine ⟨fun r ha hw => ?_, ?_⟩
     · wram_simp [ha, hw]
-    · exact congrArg (Function.update x.mem (A.scratch + i)) (ite_eq_left earlier).symm
-  · wram_exec [gatherOne, idx, cfg.labels, cfg.scratch, hrow, ia, sa, icon, earlier, fits_zero w]
-    refine ⟨fun r ha hw => ?_, ?_⟩
-    · wram_simp [ha, hw]
-    · exact congrArg (Function.update x.mem (A.scratch + i)) (ite_eq_right earlier).symm
+    · unfold neighbor at earlier
+      simp [prior, earlier]
 
 private theorem gather_exec {A : Arrays} {n d w : ℕ} (space : Space A n d w) (v : Fin n)
     (x : Data 17) (cfg : Config A n d x) (idx : x.regs cursor = v.val)
@@ -155,9 +158,8 @@ private theorem gather_exec {A : Arrays} {n d w : ℕ} (space : Space A n d w) (
     obtain ⟨a, run, frame, old, outside⟩ := ih (by omega)
     have atReg (r : Fin 17) (h : r ≠ addr := by decide) (h' : r ≠ word := by decide) :=
       frame r h h'
-    have ca : Config A n d a := ⟨(atReg arcs).trans cfg.arcs, (atReg labels).trans cfg.labels,
-      (atReg scratch).trans cfg.scratch, (atReg count).trans cfg.count,
-      (atReg degree).trans cfg.degree, (atReg one).trans cfg.one⟩
+    have ca : Config A n d a :=
+      transport_config cfg fun r ⟨_, ha, hw, _⟩ => frame r ha hw
     obtain ⟨y, test, keep, mem⟩ := one_exec space v a ca ((atReg cursor).trans idx)
       ((atReg row).trans hrow) (i := k) hk
     have same : prior a.mem A v.val (a.mem (A.arcs + v.val * d + k)) =
@@ -193,20 +195,17 @@ private theorem visit_exec {A : Arrays} {w : ℕ} (space : Space A n (Fintype.ca
       y.mem (A.colors + v.val) = (greedyColor G v).val ∧
       ∀ z, z ≠ A.colors + v.val → z < A.scratch ∨ A.scratch + d ≤ z → y.mem z = x.mem z := by
   intro d
-  let loc := A.arcs + v.val * d
-  let a := ((x.set row (v.val * d)).set row loc).set freeBase A.scratch
-  have ce := space.colorEnd
-  have ae : A.arcs + n * d ≤ A.colors := space.incidenceEnd
+  let a := ((x.set row (v.val * d)).set row (A.arcs + v.val * d)).set freeBase A.scratch
+  have ⟨ae, ce, room⟩ := space
+  change A.arcs + n * d ≤ A.colors at ae
   have product := Nat.mul_le_mul_right d v.isLt.le
-  have fitRow := space.room.of_le (show A.arcs + v.val * d ≤ A.scratch + d by omega)
-  have fitProduct := fitRow.of_le (Nat.le_add_left _ _)
   have prep : ExecWithin w prepare x a 3 := by
     apply WP.execWithin
-    wram_exec [prepare, cfg.arcs, cfg.degree, cfg.scratch, idx, fitRow, fitProduct]
+    wram_exec [prepare, cfg.arcs, cfg.degree, cfg.scratch, idx]
     rfl
   have cfgA : Config A n d a := ⟨cfg.arcs, cfg.labels, cfg.scratch, cfg.count, cfg.degree, cfg.one⟩
-  have rowA : a.regs row = loc := by wram_simp [a]
-  obtain ⟨b, rb, keep, stored, outside⟩ := gather_exec space v a cfgA idx rowA d le_rfl
+  obtain ⟨b, rb, keep, stored, outside⟩ :=
+    gather_exec space v a cfgA idx (by wram_simp [a, d]) d le_rfl
   have address : (b.comap bank).regs 0 = A.scratch :=
     (keep freeBase (by decide) (by decide)).trans (by wram_simp [a])
   let before (u : Fin n) := if u < v then greedyColor G u else 0
@@ -225,33 +224,28 @@ private theorem visit_exec {A : Arrays} {w : ℕ} (space : Space A n (Fintype.ca
     simpa [Fin.exists_iff] using
       (show _ ↔ ∃ i : Fin d, b.mem (A.scratch + i.val) = t.val from
         exists_congr fun i => (Fin.val_inj.symm.trans (by rw [gathered])))
-  have call := NativeFreeLabel.visit_exec (OrderIso.refl (Fin (d + 1))) (fun _ => 0)
-    (colorForbidden G) (colorForbidden_card G) v (b.comap bank) address space.room
-    (space.room.of_le (by omega)) source
-  obtain ⟨c, rc, ⟨hm, hv⟩, external⟩ :=
-    ExecWithin.rename_post (Fin.castAdd_injective 7 10) call
+  obtain ⟨c, rc, ⟨hm, hv⟩, external⟩ := ExecWithin.rename_post (Fin.castAdd_injective 7 10)
+    (NativeFreeLabel.visit_exec (OrderIso.refl (Fin (d + 1))) (fun _ => 0)
+      (colorForbidden G) (colorForbidden_card G) v (b.comap bank) address room
+      (room.of_le (by omega)) source)
   change c.mem = b.mem at hm
-  have value : c.regs color = (greedyColor G v).val := hv
-  have restored (i : Fin 17)
-      (hi : (∀ j, bank j ≠ i) ∧ i ≠ addr ∧ i ≠ word ∧ i ≠ freeBase ∧ i ≠ row := by decide) :
+  change c.regs color = (greedyColor G v).val at hv
+  have restored (i : Fin 17) : (∀ j, bank j ≠ i) ∧ i ≠ addr ∧ i ≠ word ∧ i ≠ row →
       c.regs i = x.regs i := by
-    obtain ⟨off, ha, hw, hf, hr⟩ := hi
+    rintro ⟨off, ha, hw, hr⟩
+    have hf : i ≠ freeBase := (off 0).symm
     exact (external i off).trans ((keep i ha hw).trans (by wram_simp [a, hf, hr]))
-  have cursorC : c.regs cursor = v.val := (restored cursor).trans idx
-  have colorsC : c.regs labels = A.colors := (restored labels).trans cfg.labels
-  have oneC : c.regs one = 1 := (restored one).trans cfg.one
+  have cursorC : c.regs cursor = v.val := (restored cursor (by decide)).trans idx
+  have cfgC : Config A n d c := transport_config cfg restored
   let dest := A.colors + v.val
   let y := ((c.set addr dest).write dest (greedyColor G v).val).set cursor (v.val + 1)
-  have destFits := space.room.of_le (show A.colors + v.val ≤ A.scratch + d by omega)
-  have advanceFits := space.room.of_le (show v.val + 1 ≤ A.scratch + d by omega)
   have save : ExecWithin w commitColor c y 3 := by
     apply WP.execWithin
-    wram_exec [commitColor, cursorC, colorsC, oneC, value, destFits, advanceFits]
+    wram_exec [commitColor, cursorC, cfgC.labels, cfgC.one, hv]
     rfl
-  have cfgY : Config A n d y := ⟨(restored arcs).trans cfg.arcs, colorsC,
-    (restored scratch).trans cfg.scratch, (restored count).trans cfg.count,
-    (restored degree).trans cfg.degree, oneC⟩
-  refine ⟨y, (prep.seq (rb.seq (rc.seq save))).mono ?_, cfgY, ?_, ?_, fun z h hz => ?_⟩
+  refine ⟨y, (prep.seq (rb.seq (rc.seq save))).mono ?_,
+    ⟨cfgC.arcs, cfgC.labels, cfgC.scratch, cfgC.count, cfgC.degree, cfgC.one⟩,
+    ?_, ?_, fun z h hz => ?_⟩
   · dsimp only [d]
     omega
   · wram_simp [y]
@@ -260,7 +254,7 @@ private theorem visit_exec {A : Arrays} {w : ℕ} (space : Space A n (Fintype.ca
     rw [Function.update_of_ne h, hm]
     exact outside z (by omega)
 
-/-- A complete native base-order sweep constructs the canonical mask colors from
+/-- A complete native base-order sweep constructs the greedy base colors from
 the physical neighbor rows. Only the output colors and one degree-sized temporary
 row may change. Its time per vertex depends only on the fixed incidence degree. -/
 theorem exec {A : Arrays} {w : ℕ} (space : Space A n (Fintype.card D) w) (mem : ℕ → ℕ)
