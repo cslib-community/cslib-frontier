@@ -1036,25 +1036,54 @@ private theorem rSingle_afterBump_rel {r base w₁ w₂ S' : ℕ} {src : RData r
 /-- Execute `clearRSingleScratch r` in `12` steps, preserving `RSingleRel` and memory while zeroing
 all twelve scratch lanes. -/
 theorem clearRSingleScratch_exec {r base w₁ w₂ Lp : ℕ} {src : RData r}
-    {x : RData (rSingleRegs r)} (hL : x.frontier ≤ Lp) (hrel : RSingleRel r base w₁ w₂ src x) :
+    {x : RData (rSingleRegs r)} (hL : x.frontier ≤ Lp) (hsrc : src.Bounded w₁)
+    (hdata : SingleRel r base src.frontier w₁ w₂ src.toData (x.toData.comap (Fin.castAdd 3)))
+    (hfr : x.frontier = base + packedWords src.frontier w₁ w₂)
+    (hfr_fit : Fits w₂ x.frontier) (hzero : ∀ a, x.frontier ≤ a → x.mem a = 0)
+    (hsz : x.regs (rSingleSizeReg r) = src.frontier)
+    (hsz_fit : Fits w₂ (x.regs (rSingleSizeReg r))) :
     ∃ y : RData (rSingleRegs r), RDemonicExec w₂ Lp (clearRSingleScratch r) x 12 (· = y) ∧
       RSingleRel r base w₁ w₂ src y ∧ RSingleScratchZero r y ∧ y.mem = x.mem := by
   let ds := List.ofFn (rSingleResizeMap r)
-  obtain ⟨y, hy, hyb, hyfr, hym, hy0, hyf⟩ := rdemonic_clearCode ds hrel.tgt_bounded hL
+  obtain ⟨yd, hyd, hy0, hym, hyf⟩ := exec_clearCode (w := w₂) ds x.toData
+  let y : RData (rSingleRegs r) := ⟨yd.regs, yd.mem, x.frontier⟩
+  have hy := RDemonicExec.of_execWithin_regOnly hL (isRegOnly_clearCode ds) hyd
   have hkeep (j : Fin (rSingleRegs r)) (hj : j.val ≤ r + 1 ∨ j.val = r + 12) :
       y.regs j = x.regs j := hyf j fun hm => by
     obtain ⟨k, hk⟩ := List.mem_ofFn.mp hm
     have hv := congrArg Fin.val hk
     unfold rSingleResizeMap at hv
     split_ifs at hv <;> simp only [Fin.val_castAdd, singleScratch, singleRegs] at hv <;> omega
+  have hyb : y.Bounded w₂ := ⟨⟨fun j => by
+    change Fits w₂ (yd.regs j)
+    by_cases hj : j.val < singleRegs r
+    · by_cases hm : j ∈ ds
+      · exact (hy0 j hm).symm ▸ fits_zero w₂
+      · rw [hyf j hm]
+        exact hdata.tgt_bounded.1 ⟨j.val, hj⟩
+    · by_cases h12 : j = rSingleSizeReg r
+      · subst h12
+        exact show Fits w₂ (y.regs (rSingleSizeReg r)) from
+          (hkeep (rSingleSizeReg r) (.inr (by simp [singleRegs]))).symm ▸ hsz_fit
+      · have hmem : j ∈ ds := List.mem_ofFn.mpr <| by
+          have := j.isLt
+          dsimp [rSingleRegs, rSingleSizeReg, singleRegs] at this hj h12
+          by_cases h13 : j.val = r + 13
+          · exact ⟨10, Fin.ext (by simp [rSingleResizeMap, singleRegs, h13])⟩
+          · exact ⟨11, Fin.ext (by
+              have hne12 : j.val ≠ r + 12 := fun h => h12 (Fin.ext h)
+              simp [rSingleResizeMap, singleRegs]; omega)⟩
+        exact (hy0 j hmem).symm ▸ fits_zero w₂,
+    fun a => (congrFun hym a).symm ▸ hdata.tgt_bounded.2 a⟩,
+    hfr_fit, fun a ha => (congrFun hym a).trans (hzero a ha)⟩
   exact ⟨y, by simpa [clearRSingleScratch, ds] using hy,
-    ⟨hrel.src_bounded, hyb,
-      ⟨hyb.1.comap _, hrel.data_rel.src_regs_lt,
-        (hkeep _ (.inl (by simp [singleBaseReg]))).trans hrel.data_rel.base_eq,
-        (hkeep _ (.inl (by simp [singleWidthReg]))).trans hrel.data_rel.width_eq,
-        fun i => (hkeep _ (.inl (by simp [singleReg]; omega))).trans (hrel.data_rel.reg_eq i),
-        show PackedMem base src.frontier w₁ w₂ src.mem y.mem from hym ▸ hrel.data_rel.packed⟩,
-      hyfr.trans hrel.frontier_eq, (hkeep _ (.inr (by simp [singleRegs]))).trans hrel.size_eq⟩,
+    ⟨hsrc, hyb,
+      ⟨hyb.1.comap _, hdata.src_regs_lt,
+        (hkeep _ (.inl (by simp [singleBaseReg]))).trans hdata.base_eq,
+        (hkeep _ (.inl (by simp [singleWidthReg]))).trans hdata.width_eq,
+        fun i => (hkeep _ (.inl (by simp [singleReg]; omega))).trans (hdata.reg_eq i),
+        show PackedMem base src.frontier w₁ w₂ src.mem yd.mem from hym ▸ hdata.packed⟩,
+      hfr, (hkeep _ (.inr (by simp [singleRegs]))).trans hsz⟩,
     fun k => hy0 _ (List.mem_ofFn.mpr ⟨k, rfl⟩), hym⟩
 
 private theorem rSingle_seq_cont {r base w₁ w₂ Lp T : ℕ} {c : RCode .exact (rSingleRegs r)}
@@ -1135,7 +1164,9 @@ theorem compileRCodeSingleWithRand_exec {isExact : Bool} {r base S_peak w₁ w�
         hrel.frontier_eq.trans (by rw [hfr]),
         (RData.extend_regs_of_forall_ne _ _ _ fun j hj => by fin_index).trans
           (hrel.size_eq.trans hfr.symm)⟩
-    obtain ⟨y, hyc, hry, hsy, hym⟩ := clearRSingleScratch_exec (hrel.frontier_eq ▸ hfp) hrm
+    obtain ⟨y, hyc, hry, hsy, hym⟩ := clearRSingleScratch_exec (hrel.frontier_eq ▸ hfp)
+      hrm.src_bounded hrm.data_rel hrm.frontier_eq hrm.tgt_bounded.frontier_fits
+      (fun _ => hrm.tgt_bounded.zero_above) hrm.size_eq (hrm.tgt_bounded.regs_fits _)
     exact (hrx.seq_eq hyc).mono (by decide) fun _ hz =>
       hz ▸ ⟨x', hp, hry, fun _ => hsy, fun a ha => (congrFun hym a).trans (hmem a ha)⟩
   | @grow dst x Q hL hfitS hp =>
@@ -1150,7 +1181,9 @@ theorem compileRCodeSingleWithRand_exec {isExact : Bool} {r base S_peak w₁ w�
     rcases hgz with ⟨gz, ⟨hgzb, hgzfr, _, _, _, ⟨nv, hnv, hpack⟩, hgzm⟩, rfl⟩
     obtain ⟨hdem, hsb0⟩ := demonicGrow_bounded hrel.src_bounded hfitS hnv
     obtain ⟨hsz, hpost⟩ := rSingle_grow_rel dst hw₂ hle hru hsb0 hgzb hgzfr hpack hfitS
-    obtain ⟨y, hyc, hry, hsy, hym⟩ := clearRSingleScratch_exec (hpost.frontier_eq ▸ hfp) hpost
+    obtain ⟨y, hyc, hry, hsy, hym⟩ := clearRSingleScratch_exec (hpost.frontier_eq ▸ hfp)
+      hpost.src_bounded hpost.data_rel hpost.frontier_eq hpost.tgt_bounded.frontier_fits
+      (fun _ => hpost.tgt_bounded.zero_above) hpost.size_eq (hpost.tgt_bounded.regs_fits _)
     exact (rdemonic_copy_eq (d := Fin.castAdd 3 (singleReg r dst)) (hgzfr ▸ hfp) hsz).seq_eq
       ((rdemonic_bumpSize_exec true hw₂ _ _ (rSingleSize_ne_zero r) (hgzfr ▸ hfp)
         ((Function.update_of_ne (rSingleSize_ne_reg r dst) _ _).trans hsz) rfl nofun
@@ -1174,7 +1207,9 @@ theorem compileRCodeSingleWithRand_exec {isExact : Bool} {r base S_peak w₁ w�
     obtain ⟨hsz, hpost⟩ := rSingle_afterBump_rel (S' := x.frontier - 1) hw₂ hru
       (hrel.src_bounded.shrink hpos) hgzb (by rw [hS]; exact hgzfr) (by rw [hS]; exact hpack') hfit'
     obtain ⟨y, hyc, hry, hsy, hym⟩ :=
-      clearRSingleScratch_exec (hpost.frontier_eq ▸ hleLp (x.frontier - 1) (by omega)) hpost
+      clearRSingleScratch_exec (hpost.frontier_eq ▸ hleLp (x.frontier - 1) (by omega))
+        hpost.src_bounded hpost.data_rel hpost.frontier_eq hpost.tgt_bounded.frontier_fits
+        (fun _ => hpost.tgt_bounded.zero_above) hpost.size_eq (hpost.tgt_bounded.regs_fits _)
     exact (rdemonic_bumpSize_exec false hw₂ _ _ (rSingleSize_ne_zero r)
       (hgzfr ▸ hleLp S (by omega)) hsz rfl (fun _ => hpos) hfit').seq_eq
       (hyc.mono le_rfl fun _ hz =>
@@ -1797,8 +1832,9 @@ theorem rMultiRel_eq_encodeWith {r d base w₁ w₂ cVal oVal : ℕ} {bgMem : �
     (hpre : ∀ a < base, y.mem a = bgMem a) :
     y = rMultiEncodeWith r d base w₁ w₂ bgMem cVal oVal src := by
   refine RData.ext (funext fun j => ?_)
-    (packedRMem_eq hw₂ hrel.src_bounded.mem_fits hrel.tgt_bounded.zero_above hrel.frontier_eq
-      hrel.data_rel.packed hpre) hrel.frontier_eq
+    (packedRMem_eq hw₂ (fun i _ => hrel.src_bounded.mem_fits i)
+      (fun _ => hrel.tgt_bounded.zero_above) hrel.frontier_eq hrel.data_rel.packed hpre)
+    hrel.frontier_eq
   dsimp only [rMultiEncodeWith, multiEncodeRegs]
   split_ifs with h4 h5 h6 h1 h2 h3
   · exact (congrArg y.regs (Fin.ext (by simpa [multiCondReg] using h4))).trans hc
@@ -2291,6 +2327,7 @@ theorem clearRBidirScratch_exec {r C base w₁ w₂ Lp : ℕ} {src : RData r}
       · exact .inr (.inl (Fin.ext h1))
       · exact .inr (.inr (Fin.ext (by dsimp only [Fin.val_mk]; omega)))
   have hyb : y.Bounded w₂ := ⟨⟨fun j => by
+    change Fits w₂ (y.regs j)
     by_cases h1 : j.val < r * d + 2
     · have hjlt : j.val < multiRegs r d := by dsimp only [multiRegs, multiScratchCount]; omega
       rw [hkeep j (.inl h1)]
@@ -2298,9 +2335,11 @@ theorem clearRBidirScratch_exec {r C base w₁ w₂ Lp : ℕ} {src : RData r}
         hrel.tgt_bounded.regs_fits ⟨j.val, Nat.lt_succ_of_lt hjlt⟩
     · by_cases h2 : j.val = bidirRegs r C
       · rw [hkeep j (.inr h2)]
-        have := hrel.tgt_bounded.regs_fits (rMultiSizeReg r d)
-        simpa [RData.comap, rBidirMultiMap, rMultiSizeReg, h2, d] using this
-      · exact (hy0 j (hmem_scr j (by omega) h2)).symm ▸ fits_zero w₂,
+        have hj : rBidirMultiMap r C (rMultiSizeReg r d) = j :=
+          Fin.ext (by simp [rBidirMultiMap, rMultiSizeReg, h2, d])
+        exact hj ▸ hrel.tgt_bounded.regs_fits (rMultiSizeReg r d)
+      · change Fits w₂ (yd.regs j)
+        exact (hy0 j (hmem_scr j (by omega) h2)).symm ▸ fits_zero w₂,
     fun a => (congrFun hym a).symm ▸ hrel.tgt_bounded.mem_fits a⟩,
     hrel.tgt_bounded.frontier_fits,
     fun a ha => (congrFun hym a).trans (hrel.tgt_bounded.zero_above ha)⟩
@@ -2362,7 +2401,8 @@ theorem rBidirRel_eq_encode {r C base w₁ w₂ : ℕ} {bgMem : ℕ → ℕ} {sr
     y = rBidirEncode r C base w₁ w₂ bgMem src := by
   have hms := rBidirScratchZero_multi hscr
   have hm := rMultiRel_eq_encodeWith (cVal := 0) (oVal := 0) hw₂ hrel hms.2.2 hms.1 hms.2.1 hpre
-  refine RData.ext (funext fun j => ?_) (congrArg RData.mem hm) hrel.frontier_eq
+  have hmem : y.mem = packedRMem base w₁ w₂ bgMem src := congrArg RData.mem hm
+  refine RData.ext (funext fun j => ?_) hmem hrel.frontier_eq
   dsimp only [rBidirEncode]
   by_cases h1 : j.val < r * (3 * C) + 2
   · have hjlt : j.val < multiRegs r (3 * C) := by
@@ -2398,7 +2438,8 @@ theorem rBidirEncode_comap_multi (r C base w₁ w₂ : ℕ) (bgMem : ℕ → ℕ
     · simp [multiEncodeRegs, h2]
     · simp [multiEncodeRegs, h3]
     · rfl
-  · have hj : j = rMultiSizeReg r (3 * C) := Fin.ext (by have := j.isLt; dsimp [rMultiRegs] at *; omega)
+  · have hj : j = rMultiSizeReg r (3 * C) :=
+      Fin.ext (by have := j.isLt; dsimp [rMultiRegs] at *; omega)
     subst hj
     rw [rMultiEncodeWith_size]
     simp [rBidirEncode, rBidirMultiMap, rMultiSizeReg]
@@ -2432,9 +2473,12 @@ theorem rBidirEncode_spec {r C base w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂) (hC : 
     e.Bounded w₂ ∧ RMultiRel r (3 * C) base w₁ w₂ src (e.comap (rBidirMultiMap r C)) ∧
       RBidirScratchZero r C e ∧ ∀ a < base, e.mem a = bgMem a := by
   have hbase : Fits w₂ base := hfr.of_le le_self_add
-  obtain ⟨hp, hmf, hpre, hhi⟩ := packedRMem_spec (bgMem := bgMem) (by omega) hsrc.mem_fits
+  obtain ⟨hp, hmf, hpre, hhi⟩ :=
+    packedRMem_spec (base := base) (w₁ := w₁) (w₂ := w₂) (bgMem := bgMem) (by omega)
+      fun i _ => hsrc.mem_fits i
   have hbd : (rBidirEncode r C base w₁ w₂ bgMem src).Bounded w₂ :=
     ⟨⟨fun j => by
+        change Fits w₂ ((rBidirEncode r C base w₁ w₂ bgMem src).regs j)
         dsimp only [rBidirEncode]
         split_ifs
         · exact fits_frontier_w₂ (by omega) hfr le_rfl hsrc.frontier_fits
@@ -2523,7 +2567,7 @@ private theorem rBidir_lift_regOnly {r C w₂ Lp T : ℕ} {code : Code .exact (b
 theorem rBidir_extend_single_bounded {r C w₂ : ℕ} {s : RData (rSingleRegs r)}
     {u : RData (rBidirRegs r C)} (hs : s.Bounded w₂) (hu : (u.comap (Fin.castAdd 3)).Bounded w₂) :
     ((s.extend (rBidirSingleMap r C) u).comap (Fin.castAdd 3)).Bounded w₂ := by
-  refine ⟨⟨fun q => ?_, hs.mem_fits⟩, hs.frontier_fits, hs.zero_above⟩
+  refine ⟨⟨fun q => ?_, hs.mem_fits⟩, hs.frontier_fits, fun _ => hs.zero_above⟩
   change Fits w₂ ((s.extend (rBidirSingleMap r C) u).regs (Fin.castAdd 3 q))
   by_cases hm : ∃ k, rBidirSingleMap r C k = Fin.castAdd 3 q
   · obtain ⟨k, hk⟩ := hm
@@ -2552,7 +2596,8 @@ theorem rBidir_exactWidth_exec {r C base w₁ w₂ Lp : ℕ} {src : RData r}
         by_cases hk : rBidirMultiMap r C k = wSlot
         · simpa [t₁, hk] using fits_self w₂
         · simpa [t₁, hk] using hrel.tgt_bounded.regs_fits k,
-      hrel.tgt_bounded.mem_fits⟩, hrel.tgt_bounded.frontier_fits, hrel.tgt_bounded.zero_above⟩
+      hrel.tgt_bounded.mem_fits⟩, hrel.tgt_bounded.frontier_fits,
+      fun _ => hrel.tgt_bounded.zero_above⟩
   have hrel₁ : RMultiRel r d base w₁ w₂ src (t₁.comap (rBidirMultiMap r C)) :=
     rMultiRel_frame hrel ht₁cb
       (fun k hk => Function.update_of_ne (by
@@ -2567,7 +2612,7 @@ theorem rBidir_exactWidth_exec {r C base w₁ w₂ Lp : ℕ} {src : RData r}
 
 /-- Unpack multi-word source registers in `rBidirRegs r C` into the single-word layout via
 `unpackAllRegsCode` when `w₁ ≤ w₂`, returning a lifted `RDemonicExec` step preserving memory,
-establishing word-boundedness on `bidirRegs r C`, and establishing `RSingleRel`. -/
+establishing word-boundedness on `bidirRegs r C`, `SingleRel`, and the logical frontier slot. -/
 theorem rBidir_unpackAllRegs_exec {r C base w₁ w₂ Lp : ℕ} (hw₂ : 2 ≤ w₂) (hle : w₁ ≤ w₂)
     {src : RData r} {t : RData (rBidirRegs r C)} (hfr : t.frontier ≤ Lp)
     (hrel : RMultiRel r (3 * C) base w₁ w₂ src (t.comap (rBidirMultiMap r C))) :
@@ -2575,35 +2620,29 @@ theorem rBidir_unpackAllRegs_exec {r C base w₁ w₂ Lp : ℕ} (hw₂ : 2 ≤ w
       RDemonicExec w₂ Lp ((RCode.ofCode (unpackAllRegsCode r (3 * C))).rename (Fin.castAdd 3)) t
         (r * (10 * (3 * C) + 17)) (· = u) ∧
       (u.comap (Fin.castAdd 3)).Bounded w₂ ∧ u.mem = t.mem ∧
-      RSingleRel r base w₁ w₂ src (u.comap (rBidirSingleMap r C)) := by
+      u.frontier = base + packedWords src.frontier w₁ w₂ ∧
+      SingleRel r base src.frontier w₁ w₂ src.toData
+        ((u.comap (rBidirSingleMap r C)).toData.comap (Fin.castAdd 3)) ∧
+      (u.comap (rBidirSingleMap r C)).regs (rSingleSizeReg r) = src.frontier ∧
+      Fits w₂ ((u.comap (rBidirSingleMap r C)).regs (rSingleSizeReg r)) := by
   have hdm1 : (t.comap (rBidirMultiMap r C)).toData.comap (Fin.castAdd 1) =
       (t.comap (Fin.castAdd 3)).toData.comap (Fin.castAdd r) :=
     Data.ext (funext fun k => congrArg t.regs (Fin.ext (by simp [rBidirMultiMap, k.isLt]))) rfl
   obtain ⟨up, hup, hupb, hupm, huprel⟩ :=
     unpackAllRegsCode_exec hw₂ hle (hdm1 ▸ hrel.data_rel)
   obtain ⟨hrup, hub, husz⟩ := rBidir_lift_regOnly (unpackAllRegsCode_isRegOnlyCode r (3 * C))
-    hfr hrel.tgt_bounded.frontier_fits hrel.tgt_bounded.zero_above hup hupb hupm
+    hfr hrel.tgt_bounded.frontier_fits (fun _ => hrel.tgt_bounded.zero_above) hup hupb hupm
   set u := RData.extend (Fin.castAdd 3) ⟨up.regs, up.mem, t.frontier⟩ t
   have hsu_data : (u.comap (rBidirSingleMap r C)).toData.comap (Fin.castAdd 3) =
       up.comap (bidirSingleMap r C) :=
     Data.ext (funext fun k => (congrArg u.regs (Fin.ext (by simp [rBidirSingleMap, k.isLt]))).trans
       (RData.extend_regs_apply (Fin.castAdd_injective (bidirRegs r C) 3) _ _ _)) rfl
-  have hsub : (u.comap (rBidirSingleMap r C)).Bounded w₂ :=
-    ⟨⟨fun k => by
-        by_cases hk : k.val < singleRegs r
-        · simpa [RData.comap, rBidirSingleMap, hk] using hub.regs_fits (bidirSingleMap r C ⟨k.val, hk⟩)
-        · have hk' : k = rSingleSizeReg r ∨ k.val = singleRegs r + 1 ∨ k.val = singleRegs r + 2 := by
-            have := k.isLt; dsimp [rSingleRegs, rSingleSizeReg] at *; omega
-          rcases hk' with rfl | h1 | h2
-          · simpa [RData.comap, rBidirSingleMap, rSingleSizeReg, husz] using
-              hrel.tgt_bounded.regs_fits (rMultiSizeReg r (3 * C))
-          · simpa [RData.comap, rBidirSingleMap, h1] using hub.regs_fits ⟨_, by dsimp [bidirRegs]; omega⟩
-          · simpa [RData.comap, rBidirSingleMap, h2] using hub.regs_fits ⟨_, by dsimp [bidirRegs]; omega⟩,
-      hub.mem_fits⟩, hub.frontier_fits, hub.zero_above⟩
-  exact ⟨u, hrup, hub, hupm, hrel.src_bounded, hsub, hsu_data ▸ huprel, hrel.frontier_eq,
+  have hsz_eq : (u.comap (rBidirSingleMap r C)).regs (rSingleSizeReg r) =
+      (t.comap (rBidirMultiMap r C)).regs (rMultiSizeReg r (3 * C)) :=
     (congrArg u.regs (Fin.ext (by dsimp [rBidirSingleMap, rSingleSizeReg]; simp))).trans <|
-      husz.trans <| (congrArg t.regs (Fin.ext (by simp [rBidirMultiMap, rMultiSizeReg]))).symm.trans
-        hrel.size_eq⟩
+      husz.trans (congrArg t.regs (Fin.ext (by simp [rBidirMultiMap, rMultiSizeReg]))).symm
+  exact ⟨u, hrup, hub, hupm, hrel.frontier_eq, hsu_data ▸ huprel, hsz_eq.trans hrel.size_eq,
+    hsz_eq ▸ hrel.tgt_bounded.regs_fits (rMultiSizeReg r (3 * C))⟩
 
 /-- Pack single-word source registers in `rBidirRegs r C` back into the multi-word layout via
 `packAllRegsCode`, returning a lifted `RDemonicExec` step preserving memory and establishing
@@ -2624,7 +2663,7 @@ theorem rBidir_packAllRegs_exec {r C base w₁ w₂ Lp : ℕ} (hw₂ : 2 ≤ w�
     packAllRegsCode_exec hw₂ hC hvb.1 (hdm ▸ hrel.data_rel)
   obtain ⟨hrpk, hyb, hysz⟩ :=
     rBidir_lift_regOnly (packAllRegsCode_isRegOnlyCode r (3 * C)) hfr hvb.frontier_fits
-      hvb.zero_above hpk hpkb hpkm
+      (fun _ => hvb.zero_above) hpk hpkb hpkm
   set y := RData.extend (Fin.castAdd 3) ⟨pk.regs, pk.mem, v.frontier⟩ v
   have hpk_data : pk.comap (Fin.castAdd r) =
       (y.comap (rBidirMultiMap r C)).toData.comap (Fin.castAdd 1) :=
@@ -2637,9 +2676,14 @@ theorem rBidir_packAllRegs_exec {r C base w₁ w₂ Lp : ℕ} (hw₂ : 2 ≤ w�
         · have hk' : k = rMultiSizeReg r (3 * C) := Fin.ext (by
             have := k.isLt; dsimp [rMultiRegs, rMultiSizeReg] at *; omega)
           subst hk'
-          simpa [RData.comap, rBidirMultiMap, rMultiSizeReg, hysz] using
-            hrel.tgt_bounded.regs_fits (rSingleSizeReg r),
-      hyb.mem_fits⟩, hyb.frontier_fits, hyb.zero_above⟩
+          have hsz : (y.comap (rBidirMultiMap r C)).regs (rMultiSizeReg r (3 * C)) =
+              (v.comap (rBidirSingleMap r C)).regs (rSingleSizeReg r) :=
+            (congrArg y.regs (Fin.ext (by simp [rBidirMultiMap, rMultiSizeReg]))).trans <|
+              hysz.trans (congrArg v.regs (Fin.ext (by
+                dsimp [rBidirSingleMap, rSingleSizeReg]; simp))).symm
+          change Fits w₂ ((y.comap (rBidirMultiMap r C)).regs (rMultiSizeReg r (3 * C)))
+          exact hsz ▸ hrel.tgt_bounded.regs_fits (rSingleSizeReg r),
+      hyb.mem_fits⟩, hyb.frontier_fits, fun _ => hyb.zero_above⟩
   exact ⟨y, hrpk, hpkm, hrel.src_bounded, hymb, hpk_data ▸ hpkrel, hrel.frontier_eq,
     (congrArg y.regs (Fin.ext (by simp [rBidirMultiMap, rMultiSizeReg]))).trans <|
       hysz.trans <| (congrArg v.regs (Fin.ext (by
@@ -2670,9 +2714,11 @@ theorem compileRCodeWithRand_exec {isExact : Bool} {C r base S_peak w₁ w₂ T 
   rw [compileRCodeWithRand_def]
   by_cases hle : w₁ ≤ w₂
   · rw [ite_eq_left hle]
-    obtain ⟨u, hrup, hub, hupm, hsu_rel⟩ := rBidir_unpackAllRegs_exec hw₂ hle hfr0 hrel1
+    obtain ⟨u, hrup, hub, hupm, hufr, hsu, husz, husz_fit⟩ :=
+      rBidir_unpackAllRegs_exec hw₂ hle (t := _) (by exact hfr0) hrel1
     obtain ⟨uS, huSc, huSrel, _, huSm⟩ :=
-      clearRSingleScratch_exec (hsu_rel.frontier_eq.trans hrel.frontier_eq.symm ▸ hfr0) hsu_rel
+      clearRSingleScratch_exec (hufr.trans hrel.frontier_eq.symm ▸ hfr0) hrel.src_bounded hsu hufr
+        hub.frontier_fits (fun _ => hub.zero_above) husz husz_fit
     set u1 := uS.extend (rBidirSingleMap r C) u
     have hu1b := rBidir_extend_single_bounded huSrel.tgt_bounded hub
     have hsim := (compileRCodeSingleWithRand_exec randSingle (by omega) hle hfitEnd
@@ -2698,7 +2744,8 @@ theorem compileRCodeWithRand_exec {isExact : Bool} {C r base S_peak w₁ w₂ T 
       fun a ha => (congrFun hcm a).trans
         ((congrFun hpkm a).trans ((hsvm a ha).trans ((congrFun huSm a).trans (congrFun hupm a))))⟩)
   · rw [ite_eq_right hle]
-    obtain ⟨t2, hclr, ht2b, hrel2, hscr2, ht2m⟩ := clearRBidirScratch_exec hfr0 hrel1
+    obtain ⟨t2, hclr, ht2b, hrel2, hscr2, ht2m⟩ :=
+      clearRBidirScratch_exec (x := _) (by exact hfr0) hrel1
     have hms2 : RMultiScratchZero r d (t2.comap (rBidirMultiMap r C)) :=
       rBidirScratchZero_multi hscr2
     have hsim := (compileRCodeMultiWithRand_exec randMulti hw₂ hC hfitEnd hrel2

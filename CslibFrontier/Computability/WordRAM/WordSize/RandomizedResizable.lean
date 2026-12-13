@@ -118,8 +118,8 @@ private theorem rSingleRel_eq_encode {r base w₁ w₂ : ℕ} {bgMem : ℕ → �
     (hscr : RSingleScratchZero r y) (hpre : ∀ a < base, y.mem a = bgMem a) :
     y = rSingleEncode r base w₁ w₂ bgMem src := by
   refine RData.ext (funext fun j => ?_)
-    (packedRMem_eq hw₂ hrel.src_bounded.mem_fits hrel.tgt_bounded.zero_above hrel.frontier_eq
-      hrel.data_rel.packed hpre)
+    (packedRMem_eq hw₂ (fun i _ => hrel.src_bounded.mem_fits i)
+      (fun _ => hrel.tgt_bounded.zero_above) hrel.frontier_eq hrel.data_rel.packed hpre)
     hrel.frontier_eq
   dsimp only [rSingleEncode]
   split_ifs with h1 h2 h3 h4
@@ -146,8 +146,8 @@ private theorem rSingleEncode_injOn (r base w₁ w₂ : ℕ) (hw₂ : 0 < w₂) 
   intro s₁ hs₁ s₂ hs₂ heq
   have hfr : s₁.frontier = s₂.frontier := by
     simpa [rSingleEncode, singleRegs] using congrArg (fun d => d.regs (rSingleSizeReg r)) heq
-  obtain ⟨hp₁, _, _, _⟩ := packedRMem_spec (bgMem := bgMem) hw₂ hs₁.mem_fits
-  obtain ⟨hp₂, _, _, _⟩ := packedRMem_spec (bgMem := bgMem) hw₂ hs₂.mem_fits
+  obtain ⟨hp₁, _, _, _⟩ := packedRMem_spec (bgMem := bgMem) hw₂ fun i _ => hs₁.mem_fits i
+  obtain ⟨hp₂, _, _, _⟩ := packedRMem_spec (bgMem := bgMem) hw₂ fun i _ => hs₂.mem_fits i
   have hmem : packedRMem base w₁ w₂ bgMem s₁ = packedRMem base w₁ w₂ bgMem s₂ :=
     congrArg RData.mem heq
   ext i
@@ -180,7 +180,7 @@ private theorem rSingleEncode_rel {r base w₁ w₂ : ℕ} (hw₂ : 0 < w₂) (h
     {bgMem : ℕ → ℕ} (hbg : ∀ a < base, Fits w₂ (bgMem a)) {src : RData r} (hsrc : src.Bounded w₁)
     (hfr : Fits w₂ (base + packedWords src.frontier w₁ w₂)) :
     RSingleRel r base w₁ w₂ src (rSingleEncode r base w₁ w₂ bgMem src) := by
-  obtain ⟨hpack, hmf, _, hhi⟩ := packedRMem_spec (bgMem := bgMem) hw₂ hsrc.mem_fits
+  obtain ⟨hpack, hmf, _, hhi⟩ := packedRMem_spec (bgMem := bgMem) hw₂ fun i _ => hsrc.mem_fits i
   have hbd : (rSingleEncode r base w₁ w₂ bgMem src).Bounded w₂ :=
     ⟨⟨fun j => by
         dsimp [rSingleEncode]
@@ -239,7 +239,8 @@ private theorem rSingle_execRCodeDist {isExact : Bool} {r base S_peak w₁ w₂ 
     have hfp : base + packedWords x.frontier w₁ w₂ ≤ base + packedWords S_out w₁ w₂ :=
       Nat.add_le_add_left (packedWords_mono (hd.frontier_le.trans hSo) le_rfl) base
     have hr := rSingleEncode_rel hw₂ hle hbg hsrc (hfitO.of_le hfp)
-    have hpre := (packedRMem_spec (bgMem := bgMem) hw₂ hsrc.mem_fits).2.2.1
+    have hpre := (packedRMem_spec (base := base) (bgMem := bgMem) hw₂
+      fun i _ => hsrc.mem_fits i).2.2.1
     simpa only [PMF.map, PMF.pure_bind, Function.comp_apply] using
       (ExecRCodeDist.of_demonicExec ((compileRCodeSingleWithRand_exec (rSingleRandCode r) hw₂ hle
         hfitO hr (hd.mono_peak hSo)).mono le_rfl fun z ⟨_, rfl, hrz, hsz, hzm⟩ =>
@@ -307,9 +308,10 @@ private theorem rSingle_execRCodeDist {isExact : Bool} {r base S_peak w₁ w₂ 
       hp_exit hfr hx ihb =>
     intro S_out hSo hfitO
     rw [compileRCodeSingleWithRand_loop]
-    refine (ExecRCodeDist.loop_geometric_map enc (hinj.mono fun _ h => h.1)
-      (fun z => z.Bounded w₁ ∧ z.frontier ≤ L_pk) I Q (fun _ _ => rSingle_cond_encode ..)
-      hp_pos hp_top (fun z hI hc ⟨hbz, _⟩ => ihb z hI hc hbz S_out hSo hfitO)
+    refine (ExecRCodeDist.loop_geometric_map enc
+      (fun z => z.Bounded w₁ ∧ z.frontier ≤ L_pk) I Q (hinj.mono fun _ h => h.1)
+      (fun _ _ => rSingle_cond_encode ..) hp_pos hp_top
+      (fun z hI hc ⟨hbz, _⟩ => ihb z hI hc hbz S_out hSo hfitO)
       (fun z hI hc _ => mul_le_mul_right (hB z hI hc) _) (fun z hI hc _ => hinv z hI hc)
       (fun z hI hc ⟨hbz, _⟩ y hy => ⟨(hb z hI hc).post_bounded hbz y hy,
         (hb z hI hc).post_frontier_le y hy⟩) (fun z hI hc _ => hp_exit z hI hc)
@@ -351,9 +353,11 @@ theorem compileRCodeRand_execRCodeDist {isExact : Bool} {C a r base S_peak w₁ 
   rw [compileRCodeRand, compileRCodeWithRand_def]
   by_cases hle : w₁ ≤ w₂
   · simp only [hle, ↓reduceIte]
-    obtain ⟨u, hrup, hub, hupm, hsu⟩ := rBidir_unpackAllRegs_exec hw₂ hle hfr0 hrel1
+    obtain ⟨u, hrup, hub, hupm, hufr, hsu, husz, husz_fit⟩ :=
+      rBidir_unpackAllRegs_exec hw₂ hle (t := _) (by exact hfr0) hrel1
     obtain ⟨uS, huSc, huSrel, huSscr, huSm⟩ :=
-      clearRSingleScratch_exec (hsu.frontier_eq.trans hrel.frontier_eq.symm ▸ hfr0) hsu
+      clearRSingleScratch_exec (hufr.trans hrel.frontier_eq.symm ▸ hfr0) hrel.src_bounded hsu hufr
+        hub.frontier_fits (fun _ => hub.zero_above) husz husz_fit
     set u1 := uS.extend (rBidirSingleMap r cap) u
     have hu1b := rBidir_extend_single_bounded huSrel.tgt_bounded hub
     have huSeq : uS = rSingleEncode r base w₁ w₂ tgt.mem src :=
@@ -390,7 +394,8 @@ theorem compileRCodeRand_execRCodeDist {isExact : Bool} {C a r base S_peak w₁ 
           (hpkrel.frontier_eq.trans rfl ▸ hfy) hpkrel
         have heq := rBidirRel_eq_encode (bgMem := tgt.mem) (by omega) hclrel hclscr fun j hj => by
           rw [congrFun hclm j, congrFun hpkm j, RData.extend_mem]
-          exact (packedRMem_spec (bgMem := tgt.mem) (by omega) (hpost y hy).mem_fits).2.2.1 j hj
+          exact (packedRMem_spec (bgMem := tgt.mem) (by omega)
+            fun i _ => (hpost y hy).mem_fits i).2.2.1 j hj
         simpa only [PMF.map, PMF.pure_bind, Function.comp_apply] using
           ExecRCodeDist.of_demonicExec (hrpk.seq_eq (hcl.mono le_rfl fun _ hz => hz.trans heq))
     have hbody := (ExecRCodeDist.of_demonicExec hrup).seq_pure <|
@@ -407,7 +412,8 @@ theorem compileRCodeRand_execRCodeDist {isExact : Bool} {C a r base S_peak w₁ 
       push_cast
       ring_nf)
   · simp only [hle, ↓reduceIte]
-    obtain ⟨t2, hclr, _, hrel2, hscr2, ht2m⟩ := clearRBidirScratch_exec hfr0 hrel1
+    obtain ⟨t2, hclr, _, hrel2, hscr2, ht2m⟩ :=
+      clearRBidirScratch_exec (x := _) (by exact hfr0) hrel1
     have ht2eq : t2 = rBidirEncode r cap base w₁ w₂ tgt.mem src :=
       rBidirRel_eq_encode (by omega) hrel2 hscr2 fun j _ => congrFun ht2m j
     have hm0 := rMulti_execRCodeDist (C := C) (a := a) hw₂ hC hw₁ hbg hfitEnd le_rfl

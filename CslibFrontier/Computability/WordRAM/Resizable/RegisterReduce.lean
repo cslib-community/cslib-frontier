@@ -1079,7 +1079,7 @@ private theorem compileRCode_dist_full {B : Basis} {r w base L_peak off slots do
     have hxL := hx.elim (fun h => (hb x h.2 h.1).toExecRCodeDist.frontier_le)
       (fun h => hfr x h.1 h.2)
     obtain ⟨hin, hsup⟩ := ExecRCodeDist.loop_geometric_map (embRCond base off slots door t)
-      (embRCond_injective hoff t).injOn (fun z => base ≤ z.frontier ∧ z.frontier ≤ L_p) I Q
+      (fun z => base ≤ z.frontier ∧ z.frontier ≤ L_p) I Q (embRCond_injective hoff t).injOn
       (fun z _ => condOp_holdsR base off slots door t z) hp_pos hp_top
       (T_body' := fun z => (dilation : ℝ≥0∞) * T_b z + 8)
       (B_body' := (dilation : ℝ≥0∞) * B_b + 8)

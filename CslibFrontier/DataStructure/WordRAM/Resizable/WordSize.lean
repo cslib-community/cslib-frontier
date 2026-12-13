@@ -607,17 +607,22 @@ theorem rDetInit_exec {baseZero isExact : Bool} {C r_ds k_init base w₁ w₂ : 
     (by simpa using hfit₀')
   have hcomp := compileRCode_exec (isExact := isExact) (C := C) (base := base)
     (S_peak := cert.spaceBound s₀) hw₂ hC hfit₀ hru (by simpa using hyExec)
-  have hstrong := (hpre.seq_eq hcomp).mono
-    (T₂ := rDetStepFactor C w₁ w₂ (rMaxConstBits P.initCode) * cert.initTime +
-      rDetInitOverhead r_ds C k_init w₁ w₂ baseZero)
-    (by
-      dsimp only [rDetStepFactor, rDetInitOverhead, rDetInitPrefixSteps]
-      split_ifs <;> omega)
-    fun v ⟨_, hs', hvb, hvr, hvscr, hvm⟩ => by
-      subst hs'
-      have hpre_m : ∀ a < base, v.mem a = x₀.mem a :=
-        fun a ha => (hvm a ha).trans (congrFun hmu a)
-      exact ⟨rBidirRel_eq_encode (by omega) hvr hvscr hpre_m, hvb, hvr, hpre_m⟩
+  have hstrong : RDemonicExec w₂ (base + packedWords (cert.spaceBound s₀) w₁ w₂)
+      (rInitCode baseZero isExact C k_init P.initParams P.initCode) x₀
+      (rDetStepFactor C w₁ w₂ (rMaxConstBits P.initCode) * cert.initTime +
+        rDetInitOverhead r_ds C k_init w₁ w₂ baseZero)
+      fun v => v = rBidirEncode r_ds C base w₁ w₂ x₀.mem ySrc ∧ v.Bounded w₂ ∧
+        RMultiRel r_ds (3 * C) base w₁ w₂ ySrc (v.comap (rBidirMultiMap r_ds C)) ∧
+        ∀ a < base, v.mem a = x₀.mem a :=
+    (hpre.seq_eq hcomp).mono
+      (by
+        dsimp only [rDetStepFactor, rDetInitOverhead, rDetInitPrefixSteps]
+        split_ifs <;> omega)
+      fun v ⟨_, hs', hvb, hvr, hvscr, hvm⟩ => by
+        subst hs'
+        have hpre_m : ∀ a < base, v.mem a = x₀.mem a :=
+          fun a ha => (hvm a ha).trans (congrFun hmu a)
+        exact ⟨rBidirRel_eq_encode (by omega) hvr hvscr hpre_m, hvb, hvr, hpre_m⟩
   obtain ⟨z, ⟨hz, hzb, hzr, hzm⟩, _⟩ := hstrong.exists_post_frontier_le
   have hdec := rDecode_eq hzr
   exact ⟨z, hstrong.mono le_rfl fun _ h => h.1.trans hz.symm, ⟨hzb, hdec ▸ hzr, hdec ▸ hyRep⟩,
@@ -689,11 +694,17 @@ theorem rDetStep_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
     h2.mono le_rfl fun v ⟨_, ht', _, hvr, hvscr, hvm⟩ =>
       rBidirRel_eq_encode (by omega) (ht' ▸ hvr) hvscr fun a ha =>
         (hvm a ha).trans (congrFun hpDm a)
-  obtain ⟨_, ⟨_, hvb, hvr, hvm⟩, hvfr⟩ := (h2.mono le_rfl fun v ⟨_, ht', hvb, hvr, hvscr, hvm⟩ =>
-    ⟨rBidirRel_eq_encode (by omega) (ht' ▸ hvr) hvscr fun a ha =>
-        (hvm a ha).trans (congrFun hpDm a),
-      hvb, ht' ▸ hvr, fun a ha => (hvm a ha).trans (congrFun hpDm a)⟩).exists_post_frontier_le
-  subst_vars
+  have h2info : RDemonicExec w₂ (base + packedWords (cert.peakSpaceBound s o) w₁ w₂)
+      (compileRCode isExact C P.code) _ _
+      fun v => v = vCan ∧ v.Bounded w₂ ∧
+        RMultiRel r_ds (3 * C) base w₁ w₂ ySrc (v.comap (rBidirMultiMap r_ds C)) ∧
+        ∀ a < base, v.mem a = z.mem a :=
+    h2.mono le_rfl fun v ⟨_, ht', hvb, hvr, hvscr, hvm⟩ =>
+      ⟨rBidirRel_eq_encode (by omega) (ht' ▸ hvr) hvscr fun a ha =>
+          (hvm a ha).trans (congrFun hpDm a),
+        hvb, ht' ▸ hvr, fun a ha => (hvm a ha).trans (congrFun hpDm a)⟩
+  obtain ⟨v, ⟨hv_eq, hvb, hvr, hvm⟩, hvfr⟩ := h2info.exists_post_frontier_le
+  subst hv_eq
   obtain ⟨qD, hqD, hqDb, hqDm, hqDr, hqOut, _⟩ := unpackSelectedRegs_exec hw₂ outRegs
     (hvb.1.comap _) (rData_comap_castAdd r_ds C vCan ▸ hvr.data_rel)
   obtain ⟨hyb, hyr⟩ := rMultiRel_of_extend hvr.src_bounded hvb hqDb hqDm hqDr hvr.frontier_eq

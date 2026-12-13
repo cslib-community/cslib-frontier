@@ -624,8 +624,8 @@ theorem packMemPrefix_spec {base S w₁ w₂ : ℕ} (hw₂ : 0 < w₂) {srcMem b
         · exact hbg a (by omega),
       fun a ha => by dsimp only [packMemPrefix]; rw [ite_eq_right_iff]; intro h; omega⟩
   | k + 1, hk, hsrc => by
-    obtain ⟨hp, hb, hout⟩ := packMemPrefix_spec (base := base) hw₂ k (by omega)
-      fun i hi => hsrc i (by omega)
+    obtain ⟨hp, hb, hout⟩ := packMemPrefix_spec (base := base) (S := S) (bgMem := bgMem) hw₂ k
+      (Nat.le_of_succ_le hk) fun i hi => hsrc i (Nat.lt_succ_of_lt hi)
     have hupd : Function.update (fun i => if i < k then srcMem i else 0) k (srcMem k) =
         fun i => if i < k + 1 then srcMem i else 0 := funext fun i => by
       by_cases hik : i = k

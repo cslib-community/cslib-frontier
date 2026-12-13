@@ -62,8 +62,10 @@ private theorem rMultiEncodeWith_injOn (r d base w₁ w₂ : ℕ) (hw₂ : 0 < w
   intro s₁ hs₁ s₂ hs₂ heq
   have hfr : s₁.frontier = s₂.frontier := by
     simpa only [rMultiEncodeWith_size] using congrArg (fun u => u.regs (rMultiSizeReg r d)) heq
-  obtain ⟨hp₁, _, _, _⟩ := packedRMem_spec (bgMem := bgMem) hw₂ hs₁.mem_fits
-  obtain ⟨hp₂, _, _, _⟩ := packedRMem_spec (bgMem := bgMem) hw₂ hs₂.mem_fits
+  obtain ⟨hp₁, _, _, _⟩ :=
+    packedRMem_spec (base := base) (bgMem := bgMem) hw₂ fun i _ => hs₁.mem_fits i
+  obtain ⟨hp₂, _, _, _⟩ :=
+    packedRMem_spec (base := base) (bgMem := bgMem) hw₂ fun i _ => hs₂.mem_fits i
   have hmem : packedRMem base w₁ w₂ bgMem s₁ = packedRMem base w₁ w₂ bgMem s₂ :=
     congrArg RData.mem heq
   have hcap2 := two_pow_le_radix_pow hcap
@@ -132,6 +134,7 @@ section CapHelpers
 
 variable {r cap base w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ cap * w₂) (hw₁ : Fits w₂ w₁)
   {bgMem : ℕ → ℕ} (hbg : ∀ a < base, Fits w₂ (bgMem a))
+include hw₂ hC hw₁ hbg
 
 private theorem rMultiEncode_rel {src : RData r} (hsrc : src.Bounded w₁)
     (hfr : Fits w₂ (base + packedWords src.frontier w₁ w₂)) :
@@ -171,7 +174,8 @@ private theorem rMulti_clearFlags_dist {Lp : ℕ} (cond : Cond r) {src : RData r
   obtain ⟨y, hy, hry, hym, _, _, hys⟩ := clearRMultiFlags_exec hLp hsy.1
   have hpre : ∀ a < base, y.mem a = bgMem a := fun a ha => by
     rw [congrFun hym a]
-    exact (packedRMem_spec (bgMem := bgMem) (by omega) hsrc.mem_fits).2.2.1 a ha
+    exact (packedRMem_spec (base := base) (bgMem := bgMem) (by omega)
+      fun i _ => hsrc.mem_fits i).2.2.1 a ha
   have heq := rMultiRel_eq_encodeWith (by omega) hry (hys hsy.2.2.2).2.2 (hys hsy.2.2.2).1
     (hys hsy.2.2.2).2.1 hpre
   exact .of_demonicExec (hy.mono le_rfl fun _ hz => hz.trans heq)
@@ -190,7 +194,8 @@ private theorem rMulti_condClean_dist {S_out : ℕ} (cond : Cond r) {src : RData
     fun v ⟨hrv, hmv, hv1, hvc, hvw⟩ =>
       rMultiRel_eq_encodeWith (by omega) hrv hvw hvc hv1 fun a ha => by
         rw [congrFun hmv a]
-        exact (packedRMem_spec (bgMem := bgMem) (by omega) hsrc.mem_fits).2.2.1 a ha)
+        exact (packedRMem_spec (base := base) (bgMem := bgMem) (by omega)
+          fun i _ => hsrc.mem_fits i).2.2.1 a ha)
 
 end CapHelpers
 
@@ -199,6 +204,7 @@ section MultiLift
 variable {isExact : Bool} {C a r base S_out w₁ w₂ maxBits : ℕ}
   (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hw₁ : Fits w₂ w₁)
   {bgMem : ℕ → ℕ} (hbg : ∀ j < base, Fits w₂ (bgMem j))
+include hw₂ hC hw₁ hbg
 
 private theorem rMultiRand_execRCodeDist (d s : Fin r) {src : RData r} (hsrc : src.Bounded w₁)
     (hL : src.frontier ≤ S_out) (hfitO : Fits w₂ (base + packedWords S_out w₁ w₂)) :
@@ -248,7 +254,8 @@ private theorem rMultiRand_execRCodeDist (d s : Fin r) {src : RData r} (hsrc : s
     have heq := rMultiRel_eq_encodeWith (bgMem := bgMem) (by omega) hry hsy.2.2 hsy.1 hsy.2.1
       fun j hj => by
         rw [congrFun hym j, RData.extend_mem, congrFun hum j]
-        exact (packedRMem_spec (bgMem := bgMem) (by omega) hsrc.mem_fits).2.2.1 j hj
+        exact (packedRMem_spec (base := base) (bgMem := bgMem) (by omega)
+          fun i _ => hsrc.mem_fits i).2.2.1 j hj
     exact .of_demonicExec (hy.mono le_rfl fun _ hz => hz.trans (hdec.symm ▸ heq))
   refine (hlift.seq hclr).congr_dist ?_ (le_of_eq (by
     rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
@@ -299,7 +306,8 @@ private theorem rMulti_of_demonic {k : ℕ} {c : RCode (wordBasis isExact) r}
     omega
   have hfp : base + packedWords src.frontier w₁ w₂ ≤ base + packedWords S_out w₁ w₂ :=
     Nat.add_le_add_left (packedWords_mono hd.frontier_le le_rfl) base
-  have hpre := (packedRMem_spec (bgMem := bgMem) (by omega) hsrc.mem_fits).2.2.1
+  have hpre := (packedRMem_spec (base := base) (w₁ := w₁) (w₂ := w₂) (bgMem := bgMem) (by omega)
+    fun i _ => hsrc.mem_fits i).2.2.1
   refine ⟨(ExecRCodeDist.of_demonicExec ((compileRCodeMultiWithRand_exec (rMultiRand C a) hw₂
       (cap_mul_le hC) hfitO
       (rMultiEncode_rel hw₂ (cap_mul_le hC) hw₁ hbg hsrc (hfitO.of_le hfp)) hd).mono
@@ -515,8 +523,8 @@ private theorem rMulti_loopGeo {L_pk : ℕ} (cond : Cond r) (body : RCode (wordB
   have hfr0 := hx.elim (fun ⟨hc, hI⟩ => (hb _ hI hc).frontier_le) fun ⟨hc, hQ⟩ => hfr _ hc hQ
   obtain ⟨hraw, hsup⟩ := ExecRCodeDist.loop_geometric_map
     (rMultiEncodeSynced r D base w₁ w₂ bgMem cond)
-    ((rMultiEncodeWith_injOn r D base w₁ w₂ (by omega) hcap' bgMem _ _).mono fun _ h => h.1)
     (fun z => z.Bounded w₁ ∧ z.frontier ≤ L_pk) I Q
+    ((rMultiEncodeWith_injOn r D base w₁ w₂ (by omega) hcap' bgMem _ _).mono fun _ h => h.1)
     (fun z _ => rMulti_flag_synced ..) hp_pos hp_top
     (fun z hI hc ⟨hbz, _⟩ => rMulti_bodyCond hw₂ hC hw₁ hbg cond body hbz
       (fun y hy => ⟨(hb z hI hc).post_bounded hbz y hy,
@@ -528,12 +536,17 @@ private theorem rMulti_loopGeo {L_pk : ℕ} (cond : Cond r) (body : RCode (wordB
     (fun z hI hc _ => hp_exit z hI hc)
     (fun _ _ _ ⟨_, hfz⟩ => Nat.add_le_add_left (packedWords_mono (hfz.trans hSo) le_rfl) _)
     hx ⟨hsrc, hfr0⟩
-  have hin := hraw.mono <| ENNReal.le_sub_of_add_le_right (ENNReal.natCast_ne_top sC) (by
-    rw [mul_add (F : ℝ≥0∞), ← mul_div_assoc (F : ℝ≥0∞), mul_add (F : ℝ≥0∞)]
-    calc ((F : ℝ≥0∞) * B_body + sC + 2) / p_exit + 2 + sC
-        = ((F : ℝ≥0∞) * B_body + (sC + 2)) / p_exit + (sC + 2) := by ac_rfl
-      _ ≤ ((F : ℝ≥0∞) * B_body + F * 2) / p_exit + F * 2 :=
-          add_le_add (ENNReal.div_le_div_right (add_le_add le_rfl hF2) _) hF2)
+  have hin : ExecRCodeDist w₂ (rMultiLoopCode C a false cond body)
+      (rMultiEncodeSynced r D base w₁ w₂ bgMem cond x₁)
+      ((Probability.PMF.loopExit (fun u => cond.Holds u.toData) μ_body x₁).map
+        (rMultiEncodeSynced r D base w₁ w₂ bgMem cond))
+      ((F : ℝ≥0∞) * ((B_body + 2) / p_exit + 2) - sC) (base + packedWords S_out w₁ w₂) :=
+    hraw.mono <| ENNReal.le_sub_of_add_le_right (ENNReal.natCast_ne_top sC) (by
+      rw [mul_add (F : ℝ≥0∞), ← mul_div_assoc (F : ℝ≥0∞), mul_add (F : ℝ≥0∞)]
+      calc ((F : ℝ≥0∞) * B_body + sC + 2) / p_exit + 2 + sC
+          = ((F : ℝ≥0∞) * B_body + (sC + 2)) / p_exit + (sC + 2) := by ac_rfl
+        _ ≤ ((F : ℝ≥0∞) * B_body + F * 2) / p_exit + F * 2 :=
+            add_le_add (ENNReal.div_le_div_right (add_le_add le_rfl hF2) _) hF2)
   have hge : (sC : ℝ≥0∞) ≤ F * ((B_body + 2) / p_exit + 2) :=
     (le_self_add.trans hF2).trans (mul_le_mul_right le_add_self _)
   exact ⟨rMulti_loopPre hw₂ hC hw₁ hbg false cond body hsrc (hfr0.trans hSo) hge

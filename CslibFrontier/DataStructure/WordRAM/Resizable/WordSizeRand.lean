@@ -38,10 +38,11 @@ expected step dilation (with factors depending on `C`, `a`, `r_ds`, and `rMaxCon
 
 `compileRCodeRand_execRCodeDist` now provides unconditional direct target `ExecRCodeDist` lifting
 to canonical scratch-cleared `rBidirEncode` states across `.grow`. This module has not yet been
-migrated off `compileRCodeRand_program` and its flat-program fiber wrappers (`FiberExecRProgramDist`,
-`haltedDataPMF`, `FiberStateSteps`, `FiberOblivSteps`); unlike the deterministic wrapper in
-`CslibFrontier.DataStructure.WordRAM.Resizable.WordSize` (and the fixed-memory sibling in
-`CslibFrontier.DataStructure.WordRAM.WordSizeRand`), these theorems still take a pre-encoded
+migrated off `compileRCodeRand_program` and its flat-program fiber wrappers
+(`FiberExecRProgramDist`, `haltedDataPMF`, `FiberStateSteps`, `FiberOblivSteps`); unlike the
+deterministic wrapper in `CslibFrontier.DataStructure.WordRAM.Resizable.WordSize` (and the
+fixed-memory sibling in `CslibFrontier.DataStructure.WordRAM.WordSizeRand`), these theorems still
+take a pre-encoded
 multi-limb initial state `tgt₀` (e.g. via `rInitMultiData`), inject inputs via the uncharged
 overwrite `rPrepareMulti`, and decode outputs via `rRandDecode`. Replacing these flat-program fiber
 wrappers (and deleting `compileRCodeRand_program` and `rBidirHaltedFiber`) with drop-in compiled

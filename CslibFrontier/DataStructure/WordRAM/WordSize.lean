@@ -14,7 +14,6 @@ public import CslibFrontier.DataStructure.WordRAM.StateTransition
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.Fits
-import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -366,12 +365,6 @@ theorem modifies_packed {base S w₁ w₂ : ℕ} {m₁ m₂ : ℕ → ℕ}
   rcases lt_or_ge a base with h | h
   · exact hlo a h
   · exact hhi a (by omega)
-
-/-- Recover the logical register index and limb offset encoded by `multiLimb r d i k`. -/
-theorem multiLimb_div_mod (r d : ℕ) (i : Fin r) (k : Fin d) :
-    (multiLimb r d i k).val / d = i.val ∧ (multiLimb r d i k).val % d = k.val := by
-  dsimp only [multiLimb]
-  stride_omega
 
 private def splitScratchToLimb (r d : ℕ) (dst : Fin r) : Code .exact (multiRegs r d) :=
   .seq ((splitWordCode d).rename (scratchEmbed r d (d + 5) (by omega)))
@@ -1436,13 +1429,17 @@ theorem initBidirData_multiRel {r d base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂)
     let z₀ := initBidirData r d base S w₁ w₂ x₀ bgMem
     z₀.Bounded w₂ ∧ MultiRel r d base S w₁ w₂ x₀ (z₀.comap (Fin.castAdd r)) ∧
       ∀ a, a < base ∨ base + packedWords S w₁ w₂ ≤ a → z₀.mem a = bgMem a := by
-  obtain ⟨hp, hmb, hout⟩ := packMemPrefix_spec (by omega) S le_rfl fun i _ => hx₀.2 i
+  obtain ⟨hp, hmb, hout⟩ :=
+    packMemPrefix_spec (base := base) (S := S) (w₁ := w₁) (w₂ := w₂) (by omega) S le_rfl
+      fun i _ => hx₀.2 i
   have hmb' := hmb fun a _ => hbg a
   have hrb (q : Fin (multiRegs r d + r)) :
       Fits w₂ ((initBidirData r d base S w₁ w₂ x₀ bgMem).regs q) :=
     multiEncodeRegs_fits hw₂ hbase hw₁_fit x₀.regs q.val
   refine ⟨⟨hrb, hmb'⟩, multiEncodeRegs_multiRel hw₂ hcap ⟨fun _ => hrb _, hmb'⟩ hx₀.1
-    (fun _ _ => rfl) (packedMem_congr_src hp fun i hi => by simp [hi]), hout⟩
+    (fun _ _ => rfl) ⟨fun i hi => by
+      simpa only [initBidirData, Data.comap_mem, hi, ↓reduceIte] using hp.read_eq i hi,
+      hp.mem_lt, hp.trailing⟩, hout⟩
 
 /-- Representation invariant induced on `Data (bidirRegs r C)` for `adjustDynamicCertificate`. -/
 @[expose] def bidirDynamicRep {D : StateTransitionSpec.{u, 0, 0}} {r : ℕ}

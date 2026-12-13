@@ -76,7 +76,7 @@ theorem ExecRCodeDist.rename {B : Basis} {r r' w L_peak : ℕ} {f : Fin r → Fi
       have hcm : (emb x z).toData.comap f = z.toData :=
         congrArg RData.toData (RData.comap_extend hf z x)
       simpa only [hcm] using Cond.holds_rename (f := f) cond (emb x z).toData
-    have hloop := (ExecRCodeDist.loop_geometric_map (emb x) (hemb_inj x).injOn (fun _ => True) I Q
+    have hloop := (ExecRCodeDist.loop_geometric_map (emb x) (fun _ => True) I Q (hemb_inj x).injOn
       (fun z _ => hc_iff z) hp_pos hp_top
       (fun z hIz hcz _ => by
         simpa only [emb, RData.extend_extend hf] using
