@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Protocol
-public import Mathlib.Data.Fintype.Pi
-import CslibFrontier.Foundations.Data.Finset.Half
+public import Mathlib.Data.Fintype.Card
+import CslibFrontier.Foundations.Data.Finset.BigHalf
 import Mathlib.Data.Fintype.BigOperators
 
 /-!
@@ -71,7 +71,8 @@ private theorem diagonal_step {t : ℕ} {S : Finset U} {send : U → Bool}
     ∃ X ⊆ S, S.card ≤ 2 ^ (t + 1) * X.card ∧
       ∃ q : Protocol U U Z, (∀ x ∈ X, ∀ y ∈ X, q.run x y = p.run x y) ∧
         (q.depth = 0 ∨ q.depth + (t + 1) ≤ p.depth) := by
-  obtain ⟨b, hb⟩ := S.exists_card_le_two_mul_card_filter send
+  let b := S.bigHalf send
+  have hb := S.card_le_two_mul_card_filter_bigHalf send
   obtain ⟨X, hXS, hX, q, hq, hd⟩ := ih b
   refine ⟨X, hXS.trans (Finset.filter_subset _ _), ?_, q, fun x hx y hy => ?_, ?_⟩
   · calc S.card ≤ 2 * (S.filter (send · = b)).card := hb
@@ -152,5 +153,52 @@ theorem le_ecomplexity_composeKW {g : BitString n → Bool} {d : ℕ} (hd : 0 < 
     ((m - 1 + d : ℕ) : ℕ∞) ≤ Protocol.ecomplexity (composeKW (m := m) g) Set.univ Set.univ :=
   Protocol.le_ecomplexity_of_dense hd fun X hX => h X (by
     simpa [Fintype.card_fun, Fintype.card_bool, ← pow_mul, mul_comm] using hX)
+
+/-- Boundary checks for `composeKW`: distinct matrices with equal `gᵐ` allow both `none` and any
+differing cell while rejecting an agreeing cell. -/
+private example :
+    let g : BitString 2 → Bool := fun x => x 0
+    let A : Fin 1 → BitString 2 := fun _ j => decide (j = 0)
+    let B : Fin 1 → BitString 2 := fun _ _ => true
+    A ≠ B ∧ composeKW g A B none ∧ composeKW g A B (some (0, 1)) ∧
+      ¬ composeKW g A B (some (0, 0)) := by
+  refine ⟨?_, fun _ => rfl, by simp [composeKW], by simp [composeKW]⟩
+  intro h
+  exact Bool.false_ne_true (congrFun (congrFun h 0) 1)
+
+/-- Boundary checks for `composeKW`: when `gᵐ(A) ≠ gᵐ(B)`, a differing cell is valid and `none`
+is rejected. -/
+private example :
+    let g : BitString 1 → Bool := fun x => x 0
+    let A : Fin 1 → BitString 1 := fun _ _ => true
+    let B : Fin 1 → BitString 1 := fun _ _ => false
+    composeKW g A B (some (0, 0)) ∧ ¬ composeKW g A B none :=
+  ⟨by simp [composeKW], fun h => Bool.noConfusion (h 0)⟩
+
+/-- Non-vacuity witness for `le_ecomplexity_composeKW` at `m = 1, n = 1, d = 1`: discharging `h`
+by showing no depth-0 protocol solves `composeKW (fun x => x 0)` on `Finset.univ`. -/
+private example :
+    ((1 - 1 + 1 : ℕ) : ℕ∞) ≤
+      Protocol.ecomplexity (composeKW (m := 1) (fun x : BitString 1 => x 0)) Set.univ Set.univ := by
+  refine le_ecomplexity_composeKW (m := 1) (n := 1) (d := 1) Nat.one_pos fun X hX => ?_
+  have hcard : Fintype.card (Fin 1 → BitString 1) = 2 := by
+    simp [Fintype.card_bool]
+  have hXuniv : X = Finset.univ := Finset.eq_univ_of_card X (by
+    have hle := Finset.card_le_univ X
+    rw [hcard] at hle ⊢
+    simp at hX
+    omega)
+  refine Protocol.le_ecomplexity_iff.2 fun p hp => ?_
+  cases p with
+  | output z =>
+    let A : Fin 1 → BitString 1 := fun _ _ => true
+    let B : Fin 1 → BitString 1 := fun _ _ => false
+    have hA : A ∈ (X : Set (Fin 1 → BitString 1)) := by simp [hXuniv]
+    have hB : B ∈ (X : Set (Fin 1 → BitString 1)) := by simp [hXuniv]
+    cases z with
+    | none => exact Bool.noConfusion (hp A hA B hB 0)
+    | some c => exact (hp A hA A hA rfl).elim
+  | alice _ _ _ => exact ENat.natCast_le_natCast.2 (Nat.succ_le_succ (Nat.zero_le _))
+  | bob _ _ _ => exact ENat.natCast_le_natCast.2 (Nat.succ_le_succ (Nat.zero_le _))
 
 end Cslib.Communication

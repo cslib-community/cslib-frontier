@@ -326,77 +326,22 @@ light-atom case to uniform inputs on `Fin 4` with `k = 2`, at the boundary mass 
 `scripts/build.sh CslibFrontierTests.CommunicationOneOutLargeRectangle` to check it.
 
 [AgreementTwo](../../CslibFrontier/Computability/Circuit/Boolean/AgreementTwo.lean) proves
-Theorem 1.5, which has explicit constants and needs no communication: if
-`|f⁻¹(0)|, |f⁻¹(1)| ≥ 2`, then `D(f) ≤ D(Agr₂(f)) + ⌈log₂ n⌉ + 1`
-(`partialFormulaDepth_le_agreement_two`) and `L(f) ≤ 2 n L(Agr₂(f))`
-(`partialFormulaSize_le_agreement_two`). `partialFormulaSize` is the least `leafSize` of a formula
-computing a partial function; on total functions it equals `formulaSize`.
-Both bounds come from `exists_computesPartial_of_agreement_two`. It turns any formula `H` for
-`agreement 2 f`, of depth `d` with `ℓ` leaves, into a formula for `f` of depth at most
-`d + ⌈log₂ n⌉ + 1` with at most `2 n ℓ` leaves. The proof runs the greedy halving cover
-`Finset.exists_cover_zero_or_one` from
+Theorem 1.5, which has explicit constants and needs no communication:
+`D(f) ≤ D(Agr₂(f)) + ⌈log₂ n⌉ + 1` holds for every partial Boolean function `f` on `n` bits
+(`partialFormulaDepth_le_agreement_two`), and when `|f⁻¹(0)|, |f⁻¹(1)| ≥ 2`,
+`L(f) ≤ 2 n L(Agr₂(f))` (`partialFormulaSize_le_agreement_two`). `partialFormulaSize` (in
+[PartialKarchmerWigderson](../../CslibFrontier/Computability/Circuit/Boolean/PartialKarchmerWigderson.lean))
+is the least `leafSize` of a formula computing a partial function; on total functions it equals
+`formulaSize`. When both preimages have size at least `2`, both bounds come from
+`exists_computesPartial_of_agreement_two`, which turns any formula `H` for `agreement 2 f`, of
+depth `d` with `ℓ` leaves, into a formula for `f` of depth at most `d + ⌈log₂ n⌉ + 1` with at most
+`2 n ℓ` leaves. The proof runs the greedy halving cover `Finset.exists_cover_zero_or_one` from
 [Combinatorics/HalvingCover](../../CslibFrontier/Foundations/Combinatorics/HalvingCover.lean)
 on one representative per distinct row and column of `H`. It bounds the number of distinct rows
 with `Formula.card_image_eval_piecewise_le` from
 [Formula/RestrictionCount](../../CslibFrontier/Computability/Circuit/Formula/RestrictionCount.lean),
 and substitutes a fixed block with `Formula.depthWith_bind_le` from
-[Formula/Composition](../../CslibFrontier/Computability/Circuit/Formula/Composition.lean). The
-[two-instance client](../../CslibFrontierTests/CircuitAgreementTwo.lean) applies both bounds to
-the first-bit function of two bits and runs the halving cover on an identity matrix. Run
-`scripts/build.sh CslibFrontierTests.CircuitAgreementTwo` to check it.
-
-[DenseRestriction](../../CslibFrontier/Computability/Communication/DenseRestriction.lean)
-starts the composition part of submission 865. `composeKW g` is the source's `U_m ⋄ KW_g`
-with rejection: the players hold `m × n` bit matrices and name a differing cell `some (i, j)`,
-or answer `none` when every row has the same `g`-value. Its restriction `R_g(X)` is
-`ecomplexity (composeKW g) X X`. `le_ecomplexity_composeKW` is Lemma 6.7: if every `X` of density
-at least `2^{1-m}` has `CC(R_g(X)) ≥ d > 0`, then `CC(U_m ⋄ KW_g) ≥ m - 1 + d`. Two general
-lemmas sit behind it. `Protocol.exists_diagonal_subprotocol` is the diagonal walk, and
-`Protocol.le_ecomplexity_of_dense` is its packaging for any relation whose two players share an
-input type. The [dense-restriction client](../../CslibFrontierTests/CommunicationDenseRestriction.lean)
-checks `composeKW` on small matrices, applies Lemma 6.7 at `m = 1` and runs the walk on `Fin 8`.
-Run `scripts/build.sh CslibFrontierTests.CommunicationDenseRestriction` to check it.
-[AuxiliaryFormula](../../CslibFrontier/Computability/Circuit/Boolean/AuxiliaryFormula.lean)
-proves Lemma 6.1. `exists_auxFormula` turns a protocol solving `composeKW g` on `X × X` into a De
-Morgan formula `φ` of at most the same `binaryCost` depth. `φ` reads the matrix bits and one
-auxiliary bit `p_c` per `c ∈ {0, 1}ᵐ`, laid out by `auxInput`, and is monotone in the auxiliary
-bits. On every `Z ∈ X` it equals `p_{gᵐ(Z)}` (`rowValues g Z`). The formula is `auxFormula`,
-built like `Protocol.kwFormula`. `predictor φ Z` is the source's `τ_φ(Z)`: `some c` when
-`φ(Z, ·)` is the projection `p_c`, else `none`. `predictor_auxFormula` says it is correct on `X`.
-The [auxiliary-formula client](../../CslibFrontierTests/CircuitAuxiliaryFormula.lean) applies
-Lemma 6.1 to a rejecting protocol on one matrix and evaluates two predictors; run
-`scripts/build.sh CslibFrontierTests.CircuitAuxiliaryFormula`.
-[DenseRestrictionPredictor](../../CslibFrontier/Computability/Circuit/Boolean/DenseRestrictionPredictor.lean)
-proves Lemma 6.2. Take a distribution `ν : PMF (BitString n)`, `m ≥ 1`, and a protocol of depth
-`d` solving `composeKW g` on `X × X`. `exists_accuracy_ge` gives a formula of `binaryCost` depth
-at most `d + 1` whose `accuracy ν g` is at least `1/2 + (2ᵐ ρ - 1) / (2 (2ᵐ - 1))`, where
-`ρ = density ν X` is the mass of `X` under the row product `Probability.PMF.pi`. The quantitative
-core is `density_le_of_forall_accuracy_le`: if every formula of depth `d + 1` has accuracy at most
-`1/2 + α`, then `ρ ≤ 2⁻ᵐ + 2α(1 - 2⁻ᵐ)`. It is the source's recursion `M_{r+1} ≤ M_r / 2 + α`,
-which fixes all rows but one with `Probability.PMF.sum_pi_mul_update`. The
-[predictor client](../../CslibFrontierTests/CircuitDenseRestrictionPredictor.lean) applies
-Lemma 6.2 to a two-bit protocol on one-row matrices, giving formula depth at most three; run
-`scripts/build.sh CslibFrontierTests.CircuitDenseRestrictionPredictor`.
-Three general formula tools prepare Lemma 6.3; the lemma itself is not proved yet.
-[MajorityFormula](../../CslibFrontier/Computability/Circuit/Boolean/MajorityFormula.lean) gives
-Lemma 3.7 for formulas. `majTreeFormula L V` computes `Cslib.majTree` of the values of `V`, at
-three AND/OR levels per majority level. `exists_eq_of_forall_sum_ne_le` turns a weighted family
-of depth-`d` formulas that is right with weight at least `1/2 + ε` at every point of `S` into one
-formula of depth at most `d + 3 (m₁ + 1) + 3 m₂` that is right on `S`.
-Choose `ε` and natural numbers `m₁`, `m₂` satisfying
-`(11/8)^m₁ · ε ≥ 1/4` and `|S| ≤ 2^(2^m₂)`; the depth bound requires both conditions.
-[Memorize](../../CslibFrontier/Computability/Circuit/Boolean/Memorize.lean) gives
-`exists_memorize`: a formula of depth at most `⌈log₂ n⌉ + ⌈log₂ |T|⌉` that equals `g` on `T` and
-a constant `b` elsewhere, built from the shared equality test `Formula.minterm`.
-[DepthFunctions](../../CslibFrontier/Computability/Circuit/Boolean/DepthFunctions.lean) counts
-what shallow formulas compute. Every formula of `binaryCost` depth at most `t` computes a member
-of `depthFunctions n t` (`eval_mem_depthFunctions`), and
-`2 · |depthFunctions n t| ≤ (4n + 4)^{2^t}` (`two_mul_card_depthFunctions_le`). Union bounds over
-formulas should range over these functions, since syntactic formulas of bounded `binaryCost`
-depth are infinitely many. The [machinery client](../../CslibFrontierTests/CircuitHardSetMachinery.lean)
-checks all three on small inputs; run `scripts/build.sh CslibFrontierTests.CircuitHardSetMachinery`.
-The rest of Lemma 6.3 (the hard distribution, removing heavy points and the rounding with
-Bernstein's inequality) and Lemmas 6.4–6.5 and Theorem 6.6 are not formalized yet.
+[Formula/Composition](../../CslibFrontier/Computability/Circuit/Formula/Composition.lean).
 
 This covers submission 865 through Theorem 1.5: the upper bound, Lemma 5.2, Theorems 1.1, 1.2
 and 1.5, and Corollaries 1.3 and 1.4 (with [Agreement](../../CslibFrontier/Computability/Circuit/Boolean/Agreement.lean)

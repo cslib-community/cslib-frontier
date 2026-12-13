@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Agreement
-public import CslibFrontier.Computability.Circuit.Boolean.Formula.Restriction
 import CslibFrontier.Computability.Circuit.Boolean.Spira
 import CslibFrontier.Computability.Circuit.Formula.Composition
 import CslibFrontier.Computability.Circuit.Formula.RestrictionCount
@@ -21,13 +20,15 @@ import Mathlib.Tactic.SplitIfs
 /-!
 # Agreement on two instances
 
-[ChukhinKulikovMihajlinSmal2026], Theorem 1.5 (printed pp. 2, 8–9; PDF pp. 3, 9–10): for a
-partial function `f` on `n` bits with `|f⁻¹(0)|, |f⁻¹(1)| ≥ 2`,
-`D(f) ≤ D(Agr₂(f)) + ⌈log₂ n⌉ + 1` and `L(f) ≤ 2 n L(Agr₂(f))`. These are
-`partialFormulaDepth_le_agreement_two` and `partialFormulaSize_le_agreement_two`. Both follow
-from one construction: `exists_computesPartial_of_agreement_two` turns a formula `H` for
-`Agr₂(f)` with depth `d` and `ℓ` leaves into a formula for `f` with depth at most
-`d + ⌈log₂ n⌉ + 1` and at most `2 n ℓ` leaves.
+[ChukhinKulikovMihajlinSmal2026], Theorem 1.5 (printed pp. 2, 8–9; PDF pp. 3, 9–10): for any
+partial Boolean function `f` on `n` bits, `D(f) ≤ D(Agr₂(f)) + ⌈log₂ n⌉ + 1`
+(`partialFormulaDepth_le_agreement_two`), and when `|f⁻¹(0)|, |f⁻¹(1)| ≥ 2`,
+`L(f) ≤ 2 n L(Agr₂(f))` (`partialFormulaSize_le_agreement_two`). When both preimages have size at
+least `2`, both follow from one construction: `exists_computesPartial_of_agreement_two` turns a
+formula `H` for `Agr₂(f)` with depth `d` and `ℓ` leaves into a formula for `f` with depth at most
+`d + ⌈log₂ n⌉ + 1` and at most `2 n ℓ` leaves. When a preimage has size at most `1`, a constant or
+a single (negated) minterm directly computes `f` in depth at most `⌈log₂ n⌉`, so the depth bound
+needs no cardinality hypotheses.
 
 The proof follows the source, which adapts [BeimelBenDanielKushilevitzWeinreb2010], Theorem 4.
 If `H` reads only one of its two input blocks, fixing the other block computes `f`. Otherwise
@@ -42,10 +43,10 @@ distinct row and column, gives one of two things:
 Each term has depth `max {d, ⌈log₂ n⌉} + 1`. The balanced tree over the terms adds
 `⌈log₂ t⌉ ≤ min {d, ⌈log₂ n⌉}`, because `t ≤ ℓ ≤ 2 ^ d`.
 
-`partialFormulaSize` is the source's `L(f)` for partial functions; on total functions it is
-`formulaSize` (`partialFormulaSize_some`).
+`partialFormulaSize` (defined in `PartialKarchmerWigderson`) is the source's `L(f)` for partial
+functions; on total functions it is `formulaSize` (`partialFormulaSize_some`).
 
-Two points differ from the source; neither changes the statement.
+Three points differ from the source; none changes the theorem on its stated domain.
 * The source proves the sharper intermediate bound `L(f) ≤ min {n, ℓ} (ℓ + n)`; the construction
   here records only its consequence `2 n ℓ`, which is the bound Theorem 1.5 states.
 * The source bounds the distinct rows by `2 ^ a` for `a` the number of distinct variables of the
@@ -53,11 +54,10 @@ Two points differ from the source; neither changes the statement.
   multiplicity. This is weaker, but still gives `t ≤ a + 1 ≤ ℓ` when `H` reads both blocks.
   The source's degenerate case, where `H` depends on only one string, becomes "`H` has no leaf
   in one block".
-
-## Main definitions
-
-* `Cslib.Circuits.Boolean.partialFormulaSize`: the least leaf size of a formula computing a
-  partial function.
+* [ChukhinKulikovMihajlinSmal2026], Section 3.1 (printed pp. 6–7; PDF pp. 7–8), counts constant
+  leaves in `L(f)`, whereas `partialFormulaSize` uses `Formula.leafSize` (input leaves only). Under
+  `|f⁻¹(0)|, |f⁻¹(1)| ≥ 2`, both `f` and `Agr₂(f)` are non-constant, so constant folding
+  (`Formula.exists_eval_eq_leafCount_le`) equates the two measures on both sides of Theorem 1.5.
 
 ## Main results
 
@@ -249,7 +249,8 @@ private theorem card_image_key_le (H : Formula signature (2 * n)) (i : Fin 2)
   refine le_trans (Finset.card_le_card (t := (Finset.univ.image fun z : BitString (2 * n) =>
       fun z' => H.eval interpretation (U.piecewise z z')).image
         fun g w => g (place i (fun _ => false) w)) fun g hg => ?_)
-    (Finset.card_image_le.trans (card_image_eval_piecewise_le interpretation U H))
+    ((Finset.card_image_le.trans (card_image_eval_piecewise_le interpretation U H)).trans_eq
+      (by rw [Fintype.card_bool]))
   obtain ⟨x, -, rfl⟩ := Finset.mem_image.1 hg
   exact Finset.mem_image.2 ⟨_, Finset.mem_image.2 ⟨place i x fun _ => false,
     Finset.mem_univ _, rfl⟩, funext fun w => by simp only [key, hsplit x w]⟩
@@ -363,40 +364,32 @@ theorem exists_computesPartial_of_agreement_two
     obtain ⟨r, hr, hrc⟩ := hcov c hc
     exact ⟨r, hr, by simpa [key, place_swap, hrc] using (congrFun hkey r).symm⟩
 
-/-- **[ChukhinKulikovMihajlinSmal2026], Theorem 1.5, depth.** If `|f⁻¹(0)|, |f⁻¹(1)| ≥ 2`,
-then `D(f) ≤ D(Agr₂(f)) + ⌈log₂ n⌉ + 1`. -/
-theorem partialFormulaDepth_le_agreement_two
-    (hT : 2 ≤ Fintype.card {x // f x = some true}) (hF : 2 ≤ Fintype.card {x // f x = some false}) :
+/-- **[ChukhinKulikovMihajlinSmal2026], Theorem 1.5, depth.** For every partial Boolean function
+`f` on `n` bits, `D(f) ≤ D(Agr₂(f)) + ⌈log₂ n⌉ + 1`. -/
+theorem partialFormulaDepth_le_agreement_two (f : BitString n → Option Bool) :
     partialFormulaDepth f ≤ partialFormulaDepth (agreement 2 f) + Nat.clog 2 n + 1 := by
-  obtain ⟨H, hH, hd⟩ := exists_computesPartial_depthWith_eq (agreement 2 f)
-  obtain ⟨G, hG, hGd, -⟩ := exists_computesPartial_of_agreement_two hT hF hH
-  exact (partialFormulaDepth_le hG).trans (hd ▸ hGd)
-
-/-- The least leaf size of a De Morgan formula computing the partial function `f`, the source's
-`L(f)`. -/
-noncomputable def partialFormulaSize (f : BitString n → Option Bool) : ℕ :=
-  sInf {L | ∃ F : Formula signature n, F.ComputesPartial f ∧ F.leafSize = L}
-
-/-- The partial formula size is at most the leaf size of every formula computing the function. -/
-theorem partialFormulaSize_le {F : Formula signature n} (hF : F.ComputesPartial f) :
-    partialFormulaSize f ≤ F.leafSize :=
-  Nat.sInf_le ⟨F, hF, rfl⟩
-
-/-- Some formula attains the partial formula size. -/
-theorem exists_computesPartial_leafSize_eq (f : BitString n → Option Bool) :
-    ∃ F : Formula signature n, F.ComputesPartial f ∧ F.leafSize = partialFormulaSize f :=
-  Nat.sInf_mem (s := {L | ∃ F : Formula signature n, F.ComputesPartial f ∧ F.leafSize = L}) <|
-    let ⟨F, hF⟩ := exists_computesPartial f
-    ⟨_, F, hF, rfl⟩
-
-/-- On a total function, the partial formula size is the formula size. -/
-theorem partialFormulaSize_some (g : BooleanFunction n) :
-    partialFormulaSize (fun x => some (g x)) = formulaSize g := by
-  refine le_antisymm ?_ ?_
-  · obtain ⟨F, hF, hL⟩ := exists_computes_leafSize_eq g
-    exact (partialFormulaSize_le hF.computesPartial).trans hL.le
-  · obtain ⟨F, hF, hL⟩ := exists_computesPartial_leafSize_eq fun x => some (g x)
-    exact (formulaSize_le fun x => hF x _ rfl).trans hL.le
+  have hle1 (b : Bool) (h : Fintype.card {x // f x = some b} ≤ 1) :
+      partialFormulaDepth f ≤ Nat.clog 2 n := by
+    rcases Nat.le_one_iff_eq_zero_or_eq_one.1 h with h0 | h1
+    · rw [partialFormulaDepth_eq_zero_of_isEmpty
+        (by cases b <;> [right; left] <;> exact Fintype.card_eq_zero_iff.1 h0)]
+      exact Nat.zero_le _
+    · obtain ⟨⟨v, hv⟩, huniq⟩ := Fintype.card_eq_one_iff.1 h1
+      refine (partialFormulaDepth_le (F := negIf (!b) (minterm v)) fun x c hx => ?_).trans
+        ((depthWith_negIf (!b) (minterm v)).le.trans (depthWith_minterm_le v))
+      rw [eval_negIf, eval_minterm]
+      rcases eq_or_ne c b with rfl | hcb
+      · have hxv : x = v := congrArg Subtype.val (huniq ⟨x, hx⟩)
+        cases c <;> simp [hxv]
+      · have hxv : x ≠ v := fun h => hcb (Option.some.inj ((h ▸ hx).symm.trans hv))
+        cases b <;> cases c <;> simp_all
+  by_cases hT : 2 ≤ Fintype.card {x // f x = some true}
+  · by_cases hF : 2 ≤ Fintype.card {x // f x = some false}
+    · obtain ⟨H, hH, hd⟩ := exists_computesPartial_depthWith_eq (agreement 2 f)
+      obtain ⟨G, hG, hGd, -⟩ := exists_computesPartial_of_agreement_two hT hF hH
+      exact (partialFormulaDepth_le hG).trans (hd ▸ hGd)
+    · exact (hle1 false (by omega)).trans (by omega)
+  · exact (hle1 true (by omega)).trans (by omega)
 
 /-- **[ChukhinKulikovMihajlinSmal2026], Theorem 1.5, size.** If `|f⁻¹(0)|, |f⁻¹(1)| ≥ 2`,
 then `L(f) ≤ 2 n L(Agr₂(f))`. -/
@@ -406,6 +399,13 @@ theorem partialFormulaSize_le_agreement_two
   obtain ⟨H, hH, hL⟩ := exists_computesPartial_leafSize_eq (agreement 2 f)
   obtain ⟨G, hG, -, hGL⟩ := exists_computesPartial_of_agreement_two hT hF hH
   exact (partialFormulaSize_le hG).trans (hL ▸ hGL)
+
+/-- Non-vacuity witness at `n = 2`: the first-bit function has two inputs on each side, giving
+`L(f) ≤ 4 · L(Agr₂(f))`. -/
+private example :
+    let f : BitString 2 → Option Bool := fun x => some (x 0)
+    partialFormulaSize f ≤ 4 * partialFormulaSize (agreement 2 f) :=
+  partialFormulaSize_le_agreement_two (by decide) (by decide)
 
 end Boolean
 

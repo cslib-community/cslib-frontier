@@ -7,8 +7,10 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.AuxiliaryFormula
+public import CslibFrontier.Computability.Circuit.Boolean.Formula
+public import CslibFrontier.Computability.Communication.DenseRestriction
 public import CslibFrontier.Probability.Product
+import CslibFrontier.Computability.Circuit.Boolean.AuxiliaryFormula
 import CslibFrontier.Computability.Circuit.Formula.Composition
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.Product.Resample
@@ -299,6 +301,36 @@ theorem exists_accuracy_ge (ν : PMF (BitString n)) {X : Set (Fin m → BitStrin
   have key : (2 ^ m * density ν X - 1) / (2 * (2 ^ m - 1)) ≤ accuracy ν g h - 1 / 2 := by
     rw [div_le_iff₀ hpos]
     nlinarith
+  linarith
+
+-- Concrete `m = 1` check: `density ν Set.univ = 1` and `cellProtocol.depth = 2`, so the bound
+-- evaluates to depth `≤ 3` and accuracy `≥ 1` for every `ν`.
+private example (ν : PMF (BitString 1)) :
+    ∃ h : Formula signature 1, h.depthWith binaryCost ≤ 3 ∧
+      (1 : ℝ) ≤ accuracy ν (fun x : BitString 1 => x 0) h := by
+  let g₁ : BitString 1 → Bool := fun x => x 0
+  let cellProtocol :
+      Protocol (Fin 1 → BitString 1) (Fin 1 → BitString 1) (Option (Fin 1 × Fin 1)) :=
+    .alice (fun A => A 0 0)
+      (.bob (fun B => B 0 0) (.output none) (.output (some (0, 0))))
+      (.bob (fun B => B 0 0) (.output (some (0, 0))) (.output none))
+  have hsolves : cellProtocol.Solves (composeKW g₁) Set.univ Set.univ := by
+    intro A _ B _
+    have hA : A = fun _ _ => A 0 0 := funext fun i => funext fun j => by
+      rw [Fin.eq_zero i, Fin.eq_zero j]
+    have hB : B = fun _ _ => B 0 0 := funext fun i => funext fun j => by
+      rw [Fin.eq_zero i, Fin.eq_zero j]
+    rw [hA, hB]
+    cases A 0 0 <;> cases B 0 0 <;> simp [cellProtocol, composeKW, g₁]
+  have hdepth : cellProtocol.depth = 2 := rfl
+  have hdens : density (m := 1) ν Set.univ = 1 := by
+    simp only [density, Set.mem_univ, ↓reduceIte, mul_one]
+    have h1 := (pi fun _ : Fin 1 => ν).tsum_coe
+    rw [tsum_fintype] at h1
+    rw [← ENNReal.toReal_sum (fun _ _ => PMF.apply_ne_top _ _), h1, ENNReal.toReal_one]
+  obtain ⟨h, hd, hacc⟩ := exists_accuracy_ge ν hsolves le_rfl
+  refine ⟨h, by omega, ?_⟩
+  rw [hdens] at hacc
   linarith
 
 end Cslib.Circuits.Boolean
