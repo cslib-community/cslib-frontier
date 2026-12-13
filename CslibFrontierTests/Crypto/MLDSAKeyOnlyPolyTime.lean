@@ -5,132 +5,31 @@ Authors: Phillipp Schoppmann
 -/
 
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.MLDSA.KeyOnlyPolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Clock
+import CslibFrontier.Crypto.Computational.LWE.Module.Native
+import CslibFrontier.Computability.PolyTime.Int.ExactDiv
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.RealizePPT
 
-/-! Concrete residue-level regression tests for `valMinAbsResidue`, `decomposeResidue`,
-`responseShortResidues`, `inBallResidues`, `ofForgeryWord`, and `verifyWord`, plus end-to-end
-instantiation of `isPPT_forgeryDistinguisher` and `isPPT_selfTargetReduction` on both a constant
-toy family and a growing valid parameter family. -/
+/-!
+# Regression and non-vacuity tests for `MLDSA.KeyOnlyPolyTime`
+
+Checks word-layout agreement between `encPublicKeyInput` and `ModuleLWE.encInput`, and exhibits
+non-trivial input-reading witnesses on a growing valid parameter family `growingParams` for
+`HashFamily.IsPolyTime`, `Forger.IsPPT`, `SelfTargetSolver.IsPPT`, `isPPT_forgeryDistinguisher`,
+`isPPT_selfTargetReduction`, `negligible_advantage_koaGame_keyLaw_uniformKeyLaw`, and
+`negligible_sub_selfTarget_koaGame_of_decisionModuleLWEWith` (including full hypothesis
+satisfiability under uniform secret/error noise).
+-/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
 set_option linter.privateModule false
 
-open Cslib.Crypto Cslib.Crypto.MLDSA Cslib.Probability Turing.MultiTapeTM
+open Cslib Cslib.Crypto Cslib.Crypto.MLDSA Cslib.Probability Turing.MultiTapeTM
 
 namespace MLDSAKeyOnlyPolyTimeTests
-
-/-! ### `valMinAbsResidue` boundary checks -/
-
-example : valMinAbsResidue 0 0 = 0 := by decide +kernel
-example : valMinAbsResidue 0 7 = 7 := by decide +kernel
-example : valMinAbsResidue 4 0 = 0 := by decide +kernel
-example : valMinAbsResidue 4 1 = 1 := by decide +kernel
-example : valMinAbsResidue 4 2 = 2 := by decide +kernel
-example : valMinAbsResidue 4 3 = -1 := by decide +kernel
-example : valMinAbsResidue 4 15 = -1 := by decide +kernel
-example : valMinAbsResidue 4 16 = 0 := by decide +kernel
-example : valMinAbsResidue 17 8 = 8 := by decide +kernel
-example : valMinAbsResidue 17 9 = -8 := by decide +kernel
-example : valMinAbsResidue 17 16 = -1 := by decide +kernel
-
-/-! ### `decomposeResidue` boundary and wrap-around checks -/
-
-example : decomposeResidue 17 2 2 = (0, 2) := by decide +kernel
-example : decomposeResidue 17 2 5 = (1, 1) := by decide +kernel
-example : decomposeResidue 17 2 7 = (2, -1) := by decide +kernel
-example : decomposeResidue 17 2 13 = (3, 1) := by decide +kernel
--- Wrap-around cases `r - r₀ = q - 1 = 16`.
-example : decomposeResidue 17 2 15 = (0, -2) := by decide +kernel
-example : decomposeResidue 17 2 16 = (0, -1) := by decide +kernel
--- Degenerate `γ₂ = 0` matches `decompose 17 0`.
-example : decomposeResidue 17 0 5 = (0, 5) := by decide +kernel
-example : decomposeResidue 17 0 5 = decompose 17 0 5 := by decide +kernel
-
-/-! ### Toy parameter checks (`n = 2, q = 17, k = ℓ = 1`) -/
-
-private abbrev toy : Params where
-  n := 2
-  q := 17
-  k := 1
-  ℓ := 1
-  η := 1
-  γ₁ := 6
-  γ₂ := 2
-  τ := 1
-  β := 1
-
-private instance : NeZero toy.q := ⟨by decide⟩
-
--- `γ₁ - β = 5`, so magnitude `4` passes and magnitude `5` fails strict inequality.
-example : responseShortResidues toy [[4, 15]] = true := by decide +kernel
-example : responseShortResidues toy [[5, 0]] = false := by decide +kernel
-example : responseShortResidues toy [[12, 0]] = false := by decide +kernel
-
--- `τ = 1`, coefficients in `{-1, 0, 1}` modulo `17` (`{16, 0, 1}`).
-example : inBallResidues toy [1, 0] = true := by decide +kernel
-example : inBallResidues toy [16, 0] = true := by decide +kernel
-example : inBallResidues toy [0, 0] = false := by decide +kernel
-example : inBallResidues toy [1, 1] = false := by decide +kernel
-example : inBallResidues toy [2, 0] = false := by decide +kernel
-
-private def toyHash : Hash toy :=
-  fun x => if x.1 = fun _ => ![3, 0] then ![1, 0] else ![0, 1]
-
-private def toyHashWord (q : List (List ℤ) × List Bool) : List ℕ :=
-  if q.1 == [[3, 0]] then [1, 0] else [0, 1]
-
-private theorem toyHashWord_agree (w₁ : Fin toy.k → Fin toy.n → ℤ) (msg : List Bool) :
-    toyHashWord (intVecLists w₁, msg) = polyResidues (toyHash (w₁, msg)) := by
-  have heq : (intVecLists w₁ == [[3, 0]]) = decide (w₁ = fun _ => ![3, 0]) := by
-    apply Bool.eq_iff_iff.mpr
-    simp only [beq_iff_eq, decide_eq_true_eq, intVecLists, List.ofFn_succ, List.ofFn_zero,
-      List.cons.injEq, and_true, funext_iff, Fin.forall_fin_one, Fin.forall_fin_two]
-    rfl
-  by_cases h : w₁ = fun _ => ![3, 0]
-  · subst h
-    simp only [toyHashWord, toyHash, intVecLists, polyResidues, List.ofFn_succ, List.ofFn_zero,
-      Fin.isValue, Matrix.cons_val_zero, ↓reduceIte]
-    rfl
-  · simp only [toyHashWord, toyHash, heq, h, decide_false, Bool.false_eq_true, ↓reduceIte,
-      polyResidues, List.ofFn_succ, List.ofFn_zero, Fin.isValue, Matrix.cons_val_zero,
-      ZMod.val_zero]
-    rfl
-
-private def toySk : SecretKey toy :=
-  ⟨Matrix.of fun _ _ => ![3, 2], fun _ => ![1, 0], fun _ => ![1, 0]⟩
-
-private def toySig : Signature toy := ⟨fun _ => ![4, -2], ![1, 0]⟩
-private def toyBadSig : Signature toy := ⟨fun _ => ![1, 0], ![1, 0]⟩
-
-example :
-    verifierCommitmentResidues toy [[[3, 2]]] [[4, 2]] [[4, 15]] [1, 0] = [[12, 0]] := by
-  decide +kernel
-
-example : highBitsVecResidues toy [[12, 0]] = [[3, 0]] := by decide +kernel
-example : forgeryLowPartResidues toy [[12, 0]] = [[0, 0]] := by decide +kernel
-
-theorem toy_verifyWord_true :
-    verifyWord toy toyHashWord (encodePublicKey toySk.publicKey)
-      (encodeForgery toy ([], toySig)) = true := by
-  rw [verifyWord_encode toyHash toyHashWord toyHashWord_agree]
-  decide +kernel
-
-theorem toy_verifyWord_false :
-    verifyWord toy toyHashWord (encodePublicKey toySk.publicKey)
-      (encodeForgery toy ([], toyBadSig)) = false := by
-  rw [verifyWord_encode toyHash toyHashWord toyHashWord_agree]
-  decide +kernel
-
-theorem toy_ofForgeryWord_eq :
-    ofForgeryWord toy (encodePublicKey toySk.publicKey) (encodeForgery toy ([], toySig)) =
-      encodeSelfTargetCandidate toy (SelfTargetCandidate.ofForgery toy toySk.publicKey [] toySig) :=
-  ofForgeryWord_encode toySk.publicKey [] toySig
 
 /-! ### `encPublicKeyInput` agrees definitionally with `ModuleLWE.encInput` -/
 
@@ -140,44 +39,7 @@ example (P : ℕ → Params) [∀ κ, NeZero (P κ).q] (κ : ℕ) (pk : PublicKe
         (fun i => (P i).n) (fun i => (P i).q) ⟨κ, pk.A, pk.t⟩ :=
   rfl
 
-/-! ### End-to-end PPT witness instantiation: constant toy family -/
-
-private def constForger : Forger (fun _ => toy) := fun _ _ => pure ([], toySig)
-
-theorem toy_isPPT_forgeryDistinguisher :
-    ModuleLWE.Distinguisher.IsPPT
-      (fun κ => forgeryDistinguisher toy toyHash (constForger κ)) := by
-  have hP : ComputableInPolyTime (fun _ : ℕ => toy) encUnary encParams :=
-    ComputableInPolyTime.const toy
-  have hH : HashFamily.IsPolyTime (fun _ : ℕ => toy) (fun _ => toyHash) := by
-    let dec := Decoder.pair (Decoder.list (Decoder.list Decoder.intBin)) Decoder.bits
-    have hwords : ComputableInPolyTime
-        (fun x : HashInput (fun _ => toy) => (x.secParam, encodeHashInput toy x.highBits x.msg))
-        (encHashInput (fun _ => toy)) (encProd encUnary encBits) :=
-      ComputableInPolyTime.of_eq fun _ => rfl
-    have hdec := dec.computableInPolyTime.comp hwords.snd'
-    have hcond := ComputableInPolyTime.beq hdec.fst'
-      (ComputableInPolyTime.const ([[3, 0]] : List (List ℤ)))
-    have hrun : ComputableInPolyTime _ (encHashInput (fun _ => toy)) (encList encNat) :=
-      ComputableInPolyTime.ite' hcond
-        (ComputableInPolyTime.const [1, 0]) (ComputableInPolyTime.const [0, 1])
-    exact hrun.of_enc_eq fun x => congrArg (encList encNat) <| by
-      have : dec.decode (encodeHashInput toy x.highBits x.msg) =
-          (intVecLists x.highBits, x.msg) :=
-        Decoder.decode_enc dec (intVecLists x.highBits, x.msg)
-      simpa only [Function.comp_def, this, toyHashWord] using
-        (toyHashWord_agree x.highBits x.msg).symm
-  have hadv : Forger.IsPPT (fun _ : ℕ => toy) constForger :=
-    (ComputableInPolyTime.const (encodeForgery toy ([], toySig))).isPPTOn
-  exact isPPT_forgeryDistinguisher hP hH hadv
-
-theorem toy_isPPT_selfTargetReduction :
-    SelfTargetSolver.IsPPT (fun _ : ℕ => toy)
-      (fun κ => selfTargetReduction toy (constForger κ)) :=
-  isPPT_selfTargetReduction (ComputableInPolyTime.const toy)
-    (ComputableInPolyTime.const (encodeForgery toy ([], toySig))).isPPTOn
-
-/-! ### End-to-end PPT witness instantiation: growing valid parameter family -/
+/-! ### Growing valid parameter family with non-trivial input-reading witnesses -/
 
 private def growingParams (κ : ℕ) : Params where
   n := κ + 1
@@ -202,43 +64,131 @@ private theorem growingParams_polyTime :
   unfold growingParams
   fun_prop
 
-private def growingHash (κ : ℕ) : Hash (growingParams κ) := fun _ _ => 0
+/-- Input-reading commitment hash family on `growingParams`: reads every coefficient of the last
+high-bits row `κ` and shifts by `1` when the message begins with `true`. -/
+private def growingHash (κ : ℕ) : Hash (growingParams κ) := fun (w₁, msg) j =>
+  ((w₁ ⟨κ, Nat.lt_succ_self κ⟩ j + if msg.take 1 == [true] then 1 else 0 : ℤ) : ZMod 17)
 
-private def growingForger : Forger growingParams :=
-  fun _ _ => pure ([], ⟨fun _ _ => 0, fun _ => 0⟩)
+/-- Input-reading randomized key-only forger family on `growingParams`: draws a random bit, records
+whether `pk.t κ 0 = 0`, and outputs the last matrix row `pk.A κ 0` and target polynomial `pk.t κ`.
+-/
+private noncomputable def growingForger : Forger growingParams := fun κ pk => do
+  let b ← BitString.sampleList 1
+  return (b ++ [decide ((pk.t ⟨κ, Nat.lt_succ_self κ⟩ ⟨0, Nat.succ_pos κ⟩).val = 0)],
+    ⟨fun _ => pk.A ⟨κ, Nat.lt_succ_self κ⟩ ⟨0, by dsimp [growingParams]; decide⟩,
+      pk.t ⟨κ, Nat.lt_succ_self κ⟩⟩)
+
+-- Non-constancy checks: `growingHash` genuinely depends on both `w₁` and `msg`, and `growingForger`
+-- genuinely depends on both `pk.A` and `pk.t`.
+example :
+    growingHash 1 (fun _ _ => 0, [false]) ⟨0, by decide⟩ ≠
+      growingHash 1 (fun _ _ => 0, [true]) ⟨0, by decide⟩ ∧
+    growingHash 1 (fun _ _ => 0, []) ⟨0, by decide⟩ ≠
+      growingHash 1 (fun _ _ => 1, []) ⟨0, by decide⟩ := by
+  decide +kernel
+
+example :
+    (growingForger 1 ⟨0, 0⟩).eval ≠ (growingForger 1 ⟨0, fun _ _ => 1⟩).eval ∧
+    (growingForger 1 ⟨0, 0⟩).eval ≠ (growingForger 1 ⟨Matrix.of fun _ _ _ => 1, 0⟩).eval := by
+  have hmap (pk : PublicKey (growingParams 1)) :
+      ((growingForger 1 pk).eval).map Prod.snd =
+        PMF.pure ⟨fun _ => pk.A ⟨1, by decide⟩ ⟨0, by dsimp [growingParams]; decide⟩,
+          pk.t ⟨1, by decide⟩⟩ := by
+    simp [growingForger, pmf_norm, PMF.map, PMF.bind_const]
+  have hpure {α : Type} {a b : α} (h : PMF.pure a = PMF.pure b) : a = b := by
+    have ha := congrArg (· a) h
+    by_contra hne
+    simp [PMF.pure_apply, hne] at ha
+  constructor <;> intro h
+  · have hp := hpure (by simpa only [hmap] using congrArg (PMF.map Prod.snd) h)
+    have h0 := congrFun (congrArg Signature.c hp) ⟨0, by decide⟩
+    exact (by decide : (0 : ZMod 17) ≠ 1) h0
+  · have hp := hpure (by simpa only [hmap] using congrArg (PMF.map Prod.snd) h)
+    have h0 := congrFun (congrFun (congrArg Signature.z hp)
+      ⟨0, by dsimp [growingParams]; decide⟩) ⟨0, by decide⟩
+    exact (by decide : (0 : ZMod 17) ≠ 1) h0
+
+private def growingHashDecoder : Decoder encHashInputWords :=
+  Decoder.pair (Decoder.list (Decoder.list Decoder.intBin)) Decoder.bits
+
+private def growingHashWord (κ : ℕ) (w : List Bool) : List ℕ :=
+  let (w₁, msg) := growingHashDecoder.decode w
+  (w₁.getD κ []).map fun z => ((z + if msg.take 1 == [true] then 1 else 0) % (17 : ℤ)).toNat
 
 private theorem growingHash_polyTime : HashFamily.IsPolyTime growingParams growingHash := by
+  have hword : ComputableInPolyTime (fun p : ℕ × List Bool => growingHashWord p.1 p.2)
+      (encProd encUnary encBits) (encList encNat) := by
+    have _ : ComputableInPolyTime (fun p : ℕ × List Bool => growingHashDecoder.decode p.2)
+        (encProd encUnary encBits) encHashInputWords :=
+      growingHashDecoder.computableInPolyTime.comp (ComputableInPolyTime.snd encUnary encBits)
+    realize_ppt [growingHashWord]
   have hwords : ComputableInPolyTime (HashInput.words (P := growingParams))
       (encHashInput growingParams) (encProd encUnary encBits) :=
     ComputableInPolyTime.of_eq fun _ => rfl
-  have hlen : ComputableInPolyTime (fun x : HashInput growingParams => x.secParam + 1)
-      (encHashInput growingParams) encUnary :=
-    ComputableInPolyTime.unary_add' hwords.fst' (ComputableInPolyTime.const 1)
-  refine (ComputableInPolyTime.replicate hlen (ComputableInPolyTime.const 0)).of_enc_eq fun x =>
-    congrArg (encList encNat) ?_
-  refine List.ext_getElem (by simp [polyResidues, growingParams]) fun i _ _ => ?_
-  simp [polyResidues, growingHash]
+  refine (hword.comp hwords).of_enc_eq fun x => congrArg (encList encNat) ?_
+  have hdecEq : growingHashDecoder.decode
+      (encodeHashInput (growingParams x.secParam) x.highBits x.msg) =
+      (intVecLists x.highBits, x.msg) :=
+    Decoder.decode_enc growingHashDecoder _
+  simp only [Function.comp_def, HashInput.words, growingHashWord, hdecEq]
+  have hrow : (intVecLists x.highBits).getD x.secParam [] =
+      List.ofFn fun j => x.highBits ⟨x.secParam, Nat.lt_succ_self x.secParam⟩ j := by
+    simp only [intVecLists, List.getD_eq_getElem?_getD, List.getElem?_ofFn,
+      show x.secParam < (growingParams x.secParam).k from Nat.lt_succ_self _, ↓reduceDIte,
+      Option.getD_some]
+  rw [hrow]
+  simp only [List.map_ofFn, Function.comp_def, polyResidues, growingHash]
+  refine congrArg List.ofFn (funext fun j => ?_)
+  change (↑(_ : ℤ) : ZMod 17).val = (_ % ((17 : ℕ) : ℤ)).toNat
+  rw [← ZMod.val_intCast, Int.toNat_natCast]
+
+private def growingForgerWord (P : Params) (κ : ℕ) (pkWord b : List Bool) : List Bool :=
+  let (matWord, vecFlat) := ModuleLWE.sampleDecoder.decode pkWord
+  let A := ModuleLWE.entryResidues P.k P.ℓ P.n
+    ((Decoder.list (Decoder.list Decoder.nat)).decode matWord)
+  let t := ModuleLWE.chunkResidues P.k P.n vecFlat
+  let aLast := (A.getD κ []).getD 0 []
+  let tLast := t.getD κ []
+  encForgeryWords (b ++ [tLast.getD 0 0 == 0], ([aLast], tLast))
 
 private theorem growingForger_isPPT : Forger.IsPPT growingParams growingForger := by
+  have _ := growingParams_polyTime
+  have hprogWord : IsPPTOn (encProd encUnary encBits) encBits fun p : ℕ × List Bool => do
+      let b ← BitString.sampleList 1
+      return growingForgerWord (growingParams p.1) p.1 p.2 b := by
+    realize_ppt [growingForgerWord]
   have hwords : ComputableInPolyTime (PublicKeyInput.words (P := growingParams))
       (encPublicKeyInput growingParams) (encProd encUnary encBits) :=
     ComputableInPolyTime.of_eq fun _ => rfl
-  have hlen : ComputableInPolyTime (fun x : PublicKeyInput growingParams => x.secParam + 1)
-      (encPublicKeyInput growingParams) encUnary :=
-    ComputableInPolyTime.unary_add' hwords.fst' (ComputableInPolyTime.const 1)
-  have hzeroPoly : ComputableInPolyTime
-      (fun x : PublicKeyInput growingParams => List.replicate (x.secParam + 1) 0)
-      (encPublicKeyInput growingParams) (encList encNat) :=
-    ComputableInPolyTime.replicate hlen (ComputableInPolyTime.const 0)
-  have hzeroVec := ComputableInPolyTime.replicate (ComputableInPolyTime.const 1) hzeroPoly
-  have hword := ((ComputableInPolyTime.const ([] : List Bool)).prod
-    (hzeroVec.prod hzeroPoly)).encoding_comp (output := encForgeryWords)
-  refine hword.isPPTOn.congr fun x => ?_
-  simp only [growingForger, map_pure]
-  refine congrArg (Cslib.ProbComp.eval ∘ pure) ?_
-  simp only [encodeForgery, polyVecResidues, polyResidues, growingParams]
-  refine congrArg encForgeryWords (Prod.ext rfl (Prod.ext ?_ ?_)) <;>
-    · simp only [List.ofFn_const]; rfl
+  have hprog := hprogWord.preprocess hwords
+  refine hprog.congr fun x => ?_
+  simp only [PublicKeyInput.words, growingForger, pmf_norm]
+  refine congrArg (PMF.map · _) (funext fun b => ?_)
+  simp only [growingForgerWord, encodePublicKey, ModuleLWE.encodeSample, Decoder.decode_enc,
+    ModuleLWE.entryResidues_encodeMatrix, ModuleLWE.chunkResidues_flattenPolyVec, encodeForgery]
+  have hA : ((List.ofFn fun i : Fin (growingParams x.secParam).k =>
+      polyVecResidues (x.pk.A i)).getD x.secParam []).getD 0 [] =
+      polyResidues (x.pk.A ⟨x.secParam, Nat.lt_succ_self _⟩
+        ⟨0, by dsimp [growingParams]; decide⟩) := by
+    simp only [polyVecResidues, List.getD_eq_getElem?_getD, List.getElem?_ofFn,
+      show x.secParam < (growingParams x.secParam).k from Nat.lt_succ_self _,
+      show 0 < (growingParams x.secParam).ℓ from Nat.zero_lt_one, ↓reduceDIte, Option.getD_some]
+  have ht : (polyVecResidues x.pk.t).getD x.secParam [] =
+      polyResidues (x.pk.t ⟨x.secParam, Nat.lt_succ_self _⟩) := by
+    simp only [polyVecResidues, List.getD_eq_getElem?_getD, List.getElem?_ofFn,
+      show x.secParam < (growingParams x.secParam).k from Nat.lt_succ_self _, ↓reduceDIte,
+      Option.getD_some]
+  have ht0 : (polyResidues (x.pk.t ⟨x.secParam, Nat.lt_succ_self _⟩)).getD 0 0 =
+      (x.pk.t ⟨x.secParam, Nat.lt_succ_self _⟩ ⟨0, Nat.succ_pos _⟩).val := by
+    simp only [polyResidues, List.getD_eq_getElem?_getD, List.getElem?_ofFn,
+      show 0 < (growingParams x.secParam).n from Nat.succ_pos _, ↓reduceDIte, Option.getD_some]
+  rw [hA, ht, ht0]
+  refine congrArg encForgeryWords (Prod.ext ?_ (Prod.ext ?_ rfl))
+  · exact congrArg (fun v => b ++ [v]) (Bool.eq_iff_iff.mpr (by simp [ZMod.val_eq_zero]))
+  · refine List.ext_getElem (by simp [polyVecResidues, growingParams]) fun i hi _ => ?_
+    have hi0 : i = 0 := by simp at hi; omega
+    subst hi0
+    simp only [polyVecResidues, List.getElem_ofFn, List.getElem_cons_zero]
 
 theorem growing_isPPT_forgeryDistinguisher :
     ModuleLWE.Distinguisher.IsPPT
@@ -250,22 +200,70 @@ theorem growing_isPPT_selfTargetReduction :
       (fun κ => selfTargetReduction (growingParams κ) (growingForger κ)) :=
   isPPT_selfTargetReduction growingParams_polyTime growingForger_isPPT
 
-theorem growing_excess_bound
-    (secret : (κ : ℕ) → PMF (ZMod (growingParams κ).q))
-    (hmlwe : DecisionModuleLWEWith (fun κ => (growingParams κ).k) (fun κ => (growingParams κ).ℓ)
+/-! ### Joint satisfiability of all asymptotic hypotheses under uniform noise -/
+
+private theorem uniform_decisionModuleLWEWith :
+    DecisionModuleLWEWith (fun κ => (growingParams κ).k) (fun κ => (growingParams κ).ℓ)
       (fun κ => (growingParams κ).n) (fun κ => (growingParams κ).q)
       (fun κ => PMF.pi fun _ : Fin (growingParams κ).ℓ =>
-        PMF.pi fun _ : Fin (growingParams κ).n => secret κ)
+        PMF.pi fun _ : Fin (growingParams κ).n =>
+          PMF.uniformOfFintype (ZMod (growingParams κ).q))
       (fun κ => PMF.pi fun _ : Fin (growingParams κ).k =>
-        PMF.pi fun _ : Fin (growingParams κ).n => secret κ)) :
+        PMF.pi fun _ : Fin (growingParams κ).n =>
+          PMF.uniformOfFintype (ZMod (growingParams κ).q)) := by
+  intro D _
+  have hreal (κ : ℕ) : ModuleLWE.realGame
+      (PMF.pi fun _ : Fin (growingParams κ).ℓ =>
+        PMF.pi fun _ : Fin (growingParams κ).n =>
+          PMF.uniformOfFintype (ZMod (growingParams κ).q))
+      (PMF.pi fun _ : Fin (growingParams κ).k =>
+        PMF.pi fun _ : Fin (growingParams κ).n =>
+          PMF.uniformOfFintype (ZMod (growingParams κ).q))
+      (D κ) = ModuleLWE.randomGame (D κ) := by
+    rw [ModuleLWE.realGame_eq_uniform_bind, ModuleLWE.randomGame, ModuleLWE.eval_randomExperiment]
+    congr 1 with A
+    have herr : (PMF.pi fun _ : Fin (growingParams κ).k =>
+        PMF.pi fun _ : Fin (growingParams κ).n =>
+          PMF.uniformOfFintype (ZMod (growingParams κ).q)) =
+        PMF.uniformOfFintype (Fin (growingParams κ).k → Fin (growingParams κ).n →
+          ZMod (growingParams κ).q) := by
+      simp [PMF.pi_uniformOfFintype]
+    rw [herr]
+    have hinner (s : Fin (growingParams κ).ℓ → Fin (growingParams κ).n →
+        ZMod (growingParams κ).q) :
+        (PMF.uniformOfFintype _).bind (fun e => ProbComp.eval (D κ A (ModuleLWE.sample A s e))) =
+          (PMF.uniformOfFintype _).bind (fun b => ProbComp.eval (D κ A b)) := by
+      let shift : (Fin (growingParams κ).k → Fin (growingParams κ).n → ZMod (growingParams κ).q) ≃
+          (Fin (growingParams κ).k → Fin (growingParams κ).n → ZMod (growingParams κ).q) :=
+        Equiv.addLeft (fun i => innerPoly (A i) s)
+      have hmap := PMF.uniformOfFintype_map_equiv shift
+      conv_rhs => rw [← hmap, PMF.bind_map]
+      rfl
+    simp_rw [hinner, PMF.bind_const]
+  simpa only [hreal, Game.advantage_self] using negligible_zero
+
+theorem growing_key_switch_bound :
     Negligible fun κ =>
-      (koaGame (growingParams κ) (keyLaw (growingParams κ) (secret κ))
+      Game.advantage
+        (koaGame (growingParams κ)
+          (keyLaw (growingParams κ) (PMF.uniformOfFintype (ZMod (growingParams κ).q)))
+          (growingHash κ) (growingForger κ))
+        (koaGame (growingParams κ) (uniformKeyLaw (growingParams κ))
+          (growingHash κ) (growingForger κ)) :=
+  negligible_advantage_koaGame_keyLaw_uniformKeyLaw growingParams_polyTime
+    uniform_decisionModuleLWEWith growingHash_polyTime growingForger_isPPT
+
+theorem growing_excess_bound :
+    Negligible fun κ =>
+      (koaGame (growingParams κ)
+          (keyLaw (growingParams κ) (PMF.uniformOfFintype (ZMod (growingParams κ).q)))
           (growingHash κ) (growingForger κ)).succProbability -
         (selfTargetGame (growingParams κ) (uniformKeyLaw (growingParams κ))
           (selfTargetHash (growingParams κ) (growingHash κ))
           (max (growingParams κ).γ₁ (growingParams κ).γ₂)
           (selfTargetReduction (growingParams κ) (growingForger κ))).succProbability :=
   negligible_sub_selfTarget_koaGame_of_decisionModuleLWEWith
-    growingParams_polyTime growingParams_valid hmlwe growingHash_polyTime growingForger_isPPT
+    growingParams_polyTime growingParams_valid uniform_decisionModuleLWEWith
+    growingHash_polyTime growingForger_isPPT
 
 end MLDSAKeyOnlyPolyTimeTests
