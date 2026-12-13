@@ -16,7 +16,6 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.H
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.SimCore
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Protocol
 import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Realize
-import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.SimCore
 import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSessionConcrete
 public import CslibFrontier.Crypto.Protocols.UC.MultiSessionConcrete
 import CslibFrontier.Probability.PMF.Support
