@@ -7,8 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable
+public import CslibFrontier.Crypto.Computational.DiffieHellman
+public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 public import CslibFrontier.Crypto.Protocols.BurmesterDesmedt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
@@ -21,13 +21,12 @@ import CslibFrontier.Tactic.RealizePPT
 # Burmester–Desmedt Two-Round Group Key Agreement: Word-Level Operations and Transcripts
 
 Bridges the algebraic core in `CslibFrontier/Crypto/Protocols/BurmesterDesmedt.lean` to
-`PrimeOrderGroupFamily` and `DecodablePrimeOrderGroupFamily`: defines the encoded identity
-(`bdWordZero`), cyclic list rotations (`bdRotateLeft1`, `bdRotateRight1`), word-level round-1
-shares (`bdWordRound1`), round-2 broadcasts (`bdWordRound2`), group key computation
-(`bdWordGroupKey`), per-party key derivation (`bdWordDeriveKey`), PPT single-session transcript
-samplers (`bdWordRealRun`, `bdWordIdealRun`), and both typed (`BDPassiveInput`,
-`BDPassiveDistinguisher`) and word-level (`BDWordInput`, `BDWordDistinguisher`) passive
-distinguisher interfaces.
+`PrimeOrderGroupFamily` and `DecodablePrimeOrderGroupFamily`: defines cyclic list rotations
+(`bdRotateLeft1`, `bdRotateRight1`), word-level round-1 shares (`bdWordRound1`), round-2 broadcasts
+(`bdWordRound2`), group key computation (`bdWordGroupKey`), per-party key derivation
+(`bdWordDeriveKey`), PPT single-session transcript samplers (`bdWordRealRun`, `bdWordIdealRun`),
+and both typed (`BDPassiveInput`, `BDPassiveDistinguisher`) and word-level (`BDWordInput`,
+`BDWordDistinguisher`) passive distinguisher interfaces.
 
 ## Main definitions
 
@@ -72,28 +71,7 @@ namespace Cslib.Crypto.Protocols.BurmesterDesmedt
 
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 
-/-! ### Word-level group arithmetic and cyclic rotations -/
-
-section Arithmetic
-
-/-- Encoded identity element of `F.Carrier d`, computed as `0 • g`. -/
-@[expose] def bdWordZero (F : PrimeOrderGroupFamily) (d : F.Desc) : List Bool :=
-  F.smul (d, 0, F.encode d (F.generator d))
-
-/-- `bdWordZero` encodes the additive identity `0 : F.Carrier d`. -/
-@[simp] theorem bdWordZero_encode (F : PrimeOrderGroupFamily) (d : F.Desc) :
-    bdWordZero F d = F.encode d 0 := by
-  simp [bdWordZero, F.smul_encode]
-
-/-- `bdWordZero` is computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_bdWordZero (F : PrimeOrderGroupFamily)
-    {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc}
-    (hd : ComputableInPolyTime d enc F.encDesc) :
-    ComputableInPolyTime (fun a => bdWordZero F (d a)) enc encBits := by
-  unfold bdWordZero
-  fun_prop
-
-end Arithmetic
+/-! ### Cyclic rotations -/
 
 /-- Cyclic left rotation by one position on lists. -/
 @[expose] def bdRotateLeft1 {α : Type} (xs : List α) : List α :=
@@ -101,18 +79,17 @@ end Arithmetic
   | [] => []
   | hd :: tl => tl ++ [hd]
 
-/-- Cyclic right rotation by one position on lists, using `fallback` only in vacuous branches. -/
-@[expose] def bdRotateRight1 {α : Type} (fallback : α) (xs : List α) : List α :=
-  match xs with
+/-- Cyclic right rotation by one position on lists. -/
+@[expose] def bdRotateRight1 {α : Type} : List α → List α
   | [] => []
-  | _ :: _ => [xs.getD (xs.length - 1) fallback] ++ xs.take (xs.length - 1)
+  | hd :: tl => (hd :: tl).getLast (List.cons_ne_nil hd tl) :: (hd :: tl).take tl.length
 
 @[simp] theorem bdRotateLeft1_length {α : Type} (xs : List α) :
     (bdRotateLeft1 xs).length = xs.length := by
   cases xs <;> simp [bdRotateLeft1]
 
-@[simp] theorem bdRotateRight1_length {α : Type} (fallback : α) (xs : List α) :
-    (bdRotateRight1 fallback xs).length = xs.length := by
+@[simp] theorem bdRotateRight1_length {α : Type} (xs : List α) :
+    (bdRotateRight1 xs).length = xs.length := by
   cases xs <;> simp [bdRotateRight1, List.length_take]
 
 theorem bdRotateLeft1_getElem {α : Type} {xs : List α} (i : ℕ) (hi : i < xs.length) :
@@ -129,17 +106,17 @@ theorem bdRotateLeft1_getElem {α : Type} {xs : List α} (i : ℕ) (hi : i < xs.
       subst hieq
       simp [List.getElem_append_right (le_refl _)]
 
-theorem bdRotateRight1_getElem {α : Type} (fallback : α) {xs : List α}
+theorem bdRotateRight1_getElem {α : Type} {xs : List α}
     (i : ℕ) (hi : i < xs.length) :
-    (bdRotateRight1 fallback xs)[i]'(by simpa [bdRotateRight1_length] using hi) =
+    (bdRotateRight1 xs)[i]'(by simpa [bdRotateRight1_length] using hi) =
       xs[(i + xs.length - 1) % xs.length]'(Nat.mod_lt _ (Nat.zero_lt_of_lt hi)) := by
   cases xs with
   | nil => simp at hi
   | cons hd tl =>
-    simp only [bdRotateRight1, List.length_cons, Nat.add_sub_cancel, List.singleton_append] at hi ⊢
+    simp only [bdRotateRight1, List.length_cons] at hi ⊢
     cases i with
     | zero =>
-      simp [List.getD_eq_getElem?_getD, Nat.mod_eq_of_lt (by omega : tl.length < tl.length + 1)]
+      simp [List.getLast_eq_getElem, Nat.mod_eq_of_lt (by omega : tl.length < tl.length + 1)]
     | succ k =>
       have hk : k < tl.length := by omega
       have hmod : (k + 1 + (tl.length + 1) - 1) % (tl.length + 1) = k := by
@@ -154,10 +131,12 @@ private theorem bdRotateLeft1_eq_ite {α : Type} (fallback : α) (xs : List α) 
   cases xs <;> simp [bdRotateLeft1]
 
 private theorem bdRotateRight1_eq_ite {α : Type} (fallback : α) (xs : List α) :
-    bdRotateRight1 fallback xs =
+    bdRotateRight1 xs =
       if xs.length == 0 then []
       else xs.getD (xs.length - 1) fallback :: xs.take (xs.length - 1) := by
-  cases xs <;> simp [bdRotateRight1]
+  cases xs with
+  | nil => simp [bdRotateRight1]
+  | cons hd tl => simp [bdRotateRight1, List.getD_eq_getElem?_getD, List.getLast_eq_getElem]
 
 /-- `bdRotateLeft1` is computable in polynomial time for any element encoding. -/
 @[fun_prop] theorem computableInPolyTime_bdRotateLeft1 {α γ : Type} {encA : α ↪ List Bool}
@@ -171,7 +150,7 @@ private theorem bdRotateRight1_eq_ite {α : Type} (fallback : α) (xs : List α)
 @[fun_prop] theorem computableInPolyTime_bdRotateRight1 {α γ : Type} {encA : α ↪ List Bool}
     {encIn : γ ↪ List Bool} {xs : γ → List α} (fallback : α)
     (hxs : ComputableInPolyTime xs encIn (encList encA)) :
-    ComputableInPolyTime (fun x => bdRotateRight1 fallback (xs x)) encIn (encList encA) := by
+    ComputableInPolyTime (fun x => bdRotateRight1 (xs x)) encIn (encList encA) := by
   simp_rw [bdRotateRight1_eq_ite fallback]
   realize_ppt
 
@@ -190,14 +169,14 @@ section ProtocolWords
   rs.map (bdWordRound1Share F d)
 
 /-- Encoded round-2 broadcast `r • (zNext - zPrev)`. -/
-@[expose] def bdWordRound2Share (F : PrimeOrderGroupFamily) (d : F.Desc) (rVal : ℕ)
+private def bdWordRound2Share (F : PrimeOrderGroupFamily) (d : F.Desc) (rVal : ℕ)
     (zPrevW zNextW : List Bool) : List Bool :=
   F.smul (d, rVal, F.wordSub d zNextW zPrevW)
 
 /-- Encoded list of round-2 broadcasts from party exponent list `rs` and round-1 shares `zs`. -/
-@[expose] def bdWordRound2 (F : PrimeOrderGroupFamily) (d : F.Desc) (rs : List ℕ)
+def bdWordRound2 (F : PrimeOrderGroupFamily) (d : F.Desc) (rs : List ℕ)
     (zs : List (List Bool)) : List (List Bool) :=
-  (rs.zip ((bdRotateRight1 [] zs).zip (bdRotateLeft1 zs))).map fun p =>
+  (rs.zip ((bdRotateRight1 zs).zip (bdRotateLeft1 zs))).map fun p =>
     let (rVal, (zPrevW, zNextW)) := p
     bdWordRound2Share F d rVal zPrevW zNextW
 
@@ -207,8 +186,7 @@ section ProtocolWords
   let s := (rs.zip (bdRotateLeft1 rs)).foldl (fun acc p => (acc + p.1 * p.2) % q) 0
   F.smul (d, s, F.encode d (F.generator d))
 
-/-- `bdWordRound1Share` is computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_bdWordRound1Share (F : PrimeOrderGroupFamily)
+private theorem computableInPolyTime_bdWordRound1Share (F : PrimeOrderGroupFamily)
     {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {rVal : α → ℕ}
     (hd : ComputableInPolyTime d enc F.encDesc)
     (hr : ComputableInPolyTime rVal enc encNat) :
@@ -227,8 +205,7 @@ section ProtocolWords
     ?_ hd hrs
   exact computableInPolyTime_bdWordRound1Share F (by fun_prop) (by fun_prop)
 
-/-- `bdWordRound2Share` is computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_bdWordRound2Share (F : PrimeOrderGroupFamily)
+private theorem computableInPolyTime_bdWordRound2Share (F : PrimeOrderGroupFamily)
     {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {rVal : α → ℕ}
     {zPrevW zNextW : α → List Bool}
     (hd : ComputableInPolyTime d enc F.encDesc)
@@ -251,7 +228,12 @@ section ProtocolWords
   unfold bdWordRound2
   have hl := computableInPolyTime_bdRotateLeft1 ([] : List Bool) hzs
   have hr := computableInPolyTime_bdRotateRight1 ([] : List Bool) hzs
-  realize_ppt
+  have hstep : ComputableInPolyTime
+      (fun q : F.Desc × ℕ × List Bool × List Bool =>
+        bdWordRound2Share F q.1 q.2.1 q.2.2.1 q.2.2.2)
+      (encProd F.encDesc (encProd encNat (encProd encBits encBits))) encBits :=
+    computableInPolyTime_bdWordRound2Share F (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+  exact ComputableInPolyTime.mapWith hstep hd (by realize_ppt)
 
 private theorem computableInPolyTime_bdWordGroupKeyScalar (F : PrimeOrderGroupFamily) :
     ComputableInPolyTime
@@ -329,11 +311,6 @@ theorem bdWordRound1_encode (F : PrimeOrderGroupFamily) {m : ℕ}
   simp only [bdWordRound1, List.getElem_map, List.getElem_ofFn, bdWordRound1Share,
     F.smul_encode, ZMod.natCast_zmod_val, round1Pub]
 
-private theorem zmod_cast_pred_mod {m : ℕ} [NeZero m] {i : ℕ} (hi : i < m) :
-    (((i + m - 1) % m : ℕ) : ZMod m) = (i : ZMod m) - 1 := by
-  rw [ZMod.natCast_mod, show i + m - 1 = i + (m - 1) by omega, Nat.cast_add,
-    ZMod.natCast_self_sub_one, sub_eq_add_neg]
-
 theorem bdWordRound2_ofFn (F : PrimeOrderGroupFamily) {m : ℕ} [NeZero m]
     (d : F.Desc) (a : Fin m → ℕ) :
     let rs := List.ofFn a
@@ -347,8 +324,7 @@ theorem bdWordRound2_ofFn (F : PrimeOrderGroupFamily) {m : ℕ} [NeZero m]
   intro i hi hi'
   have him : i < m := by simpa [bdWordRound2, rs, hlenZ] using hi
   have hl := bdRotateLeft1_getElem (xs := bdWordRound1 F d rs) i (by simp [hlenZ, him])
-  have hr := bdRotateRight1_getElem ([] : List Bool) (xs := bdWordRound1 F d rs) i
-    (by simp [hlenZ, him])
+  have hr := bdRotateRight1_getElem (xs := bdWordRound1 F d rs) i (by simp [hlenZ, him])
   simp only [bdWordRound2, List.getElem_map, List.getElem_zip, List.getElem_ofFn, rs] at hl hr ⊢
   rw [hr, hl]
   simp only [bdWordRound1, List.getElem_map, List.getElem_ofFn, bdWordRound1Share,
@@ -357,7 +333,7 @@ theorem bdWordRound2_ofFn (F : PrimeOrderGroupFamily) {m : ℕ} [NeZero m]
   have hsucc : ((i : ZMod m) + 1).val = (i + 1) % m := by
     rw [← Nat.cast_one, ← Nat.cast_add, ZMod.val_natCast]
   have hpred : ((i : ZMod m) - 1).val = (i + m - 1) % m := by
-    rw [← zmod_cast_pred_mod him, ZMod.val_natCast, Nat.mod_mod]
+    rw [← ZMod.natCast_add_sub_one_mod_eq_sub m i, ZMod.val_natCast, Nat.mod_mod]
   simp only [r, hsucc, hpred, ZMod.val_natCast, Nat.mod_eq_of_lt him]
 
 theorem bdWordRound2_encode (F : PrimeOrderGroupFamily) {m : ℕ} [NeZero m]
@@ -431,7 +407,7 @@ section DecodableBridge
 
 /-- Gated addition over a `DecodablePrimeOrderGroupFamily`: returns `F.add (d, acc, w)` when both
 `acc` and `w` are canonical element encodings, otherwise leaves `acc` unchanged. -/
-@[expose] def bdWordGatedAdd (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+private def bdWordGatedAdd (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (acc w : List Bool) : List Bool :=
   if F.isElem (d, acc) && F.isElem (d, w) then F.add (d, acc, w) else acc
 
@@ -459,9 +435,9 @@ private theorem computableInPolyTime_bdWordGatedAdd (F : DecodablePrimeOrderGrou
   realize_ppt
 
 /-- Gated word-level sum of a list of encoded group elements. -/
-@[expose] def bdWordGatedSum (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+private def bdWordGatedSum (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (ws : List (List Bool)) : List Bool :=
-  ws.foldl (bdWordGatedAdd F d) (bdWordZero F.toPrimeOrderGroupFamily d)
+  ws.foldl (bdWordGatedAdd F d) (F.encode d 0)
 
 private theorem bdWordGatedSum_encode_ofFn (F : DecodablePrimeOrderGroupFamily) {m : ℕ}
     (d : F.Desc) (f : Fin m → F.Carrier d) :
@@ -480,7 +456,7 @@ private theorem bdWordGatedSum_encode_ofFn (F : DecodablePrimeOrderGroupFamily) 
   have hmap : List.map (fun i => F.encode d (f i)) (List.finRange m) =
       (List.finRange m |>.map f).map (F.encode d) := by
     simp [List.map_map, Function.comp_def]
-  rw [List.ofFn_eq_map, hmap, bdWordZero_encode, hfold, zero_add]
+  rw [List.ofFn_eq_map, hmap, hfold, zero_add]
   congr 1
 
 private theorem computableInPolyTime_bdWordGatedSum (F : DecodablePrimeOrderGroupFamily)
@@ -504,9 +480,9 @@ private theorem computableInPolyTime_bdWordGatedSum (F : DecodablePrimeOrderGrou
           dsimp only [E]; enc_len
         exact Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) k)
     refine ComputableInPolyTime.foldlWith_inv (by fun_prop) (by fun_prop)
-      (computableInPolyTime_bdWordZero F.toPrimeOrderGroupFamily (by fun_prop)) hstep
+      (PrimeOrderGroupFamily.computableInPolyTime_encode_zero (by fun_prop)) hstep
       (fun x acc => F.isElem (x.1, acc) = true)
-      (fun x => by simp [bdWordZero_encode, F.isElem_encode])
+      (fun x => by simp [F.isElem_encode])
       (fun x acc _ _ hacc => bdWordGatedAdd_isElem F hacc) hsize ?_
     intro x acc hacc
     obtain ⟨g, _, rfl⟩ := F.exists_decode_eq_some_of_isElem hacc
@@ -517,7 +493,7 @@ private theorem computableInPolyTime_bdWordGatedSum (F : DecodablePrimeOrderGrou
 
 /-- Word-level per-party key derivation for party `i` from local secret scalar `rVal` and word
 lists `zs`, `xs`, computed in polynomial time and bridged directly to `deriveKey`. -/
-@[expose] def bdWordDeriveKey (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (rVal i : ℕ)
+def bdWordDeriveKey (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (rVal i : ℕ)
     (zs xs : List (List Bool)) : List Bool :=
   let m := zs.length
   let zNext := zs.getD ((i + 1) % m) []
@@ -685,7 +661,11 @@ approximately uniform element `kExp • g`. -/
   let kW := bdWordRound1Share F d kExp
   return (zs, xs, kW)
 
-/-- Named encoding of `(round1Words, round2Words, candidateKeyWord)`. -/
+/-- Named encoding of `(round1Words, round2Words, candidateKeyWord)` in that order via
+right-nested `encProd`: the `encList encBits` framing of `round1Words` (each bitstring element
+delimited by `encList`), framed by `encProd`, followed by the `encList encBits` framing of
+`round2Words`, framed by `encProd`, followed by the unframed `encBits` word
+`candidateKeyWord`. -/
 abbrev encBDWordTuple : (List (List Bool) × List (List Bool) × List Bool) ↪ List Bool :=
   encProd (encList encBits) (encProd (encList encBits) encBits)
 
@@ -741,14 +721,6 @@ abbrev BDWordDistinguisher (F : PrimeOrderGroupFamily) : Type :=
     Prop :=
   IsPPTOn (encBDWordInput F) encBool fun x =>
     A x.secParam x.groupParameters x.round1Words x.round2Words x.candidateKeyWord
-
-/-- A word-level passive distinguisher is PPT when its input-record wrapper is `IsPPTOn`. -/
-theorem BDWordDistinguisher.IsPPT.of_isPPTOn {F : PrimeOrderGroupFamily}
-    {A : BDWordDistinguisher F}
-    (hA : IsPPTOn (encBDWordInput F) encBool fun x =>
-      A x.secParam x.groupParameters x.round1Words x.round2Words x.candidateKeyWord) :
-    A.IsPPT :=
-  hA
 
 /-- Composing a PPT word-level distinguisher with computed arguments stays uniform strict PPT. -/
 theorem BDWordDistinguisher.IsPPT.comp {F : PrimeOrderGroupFamily} {A : BDWordDistinguisher F}
