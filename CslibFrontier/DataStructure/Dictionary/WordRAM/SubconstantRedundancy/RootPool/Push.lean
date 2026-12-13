@@ -327,12 +327,6 @@ private theorem sum_update_succ_eq {numRoots u₁ count_b : ℕ} {counts : ℕ �
     sum_congr rfl fun x hx => Function.update_of_ne (ne_of_mem_erase hx) _ _, ← hcnt]
   omega
 
-private theorem dirSUsed_lt_rtOff (e : RootPoolEnv) :
-    dirSUsedIdx ≠ dirTUsedIdx ∧ dirSUsedIdx < dirRootTailPosOff e := by
-  dsimp only [dirSUsedIdx, dirTUsedIdx, dirRootTailPosOff, dirSlabOwnerOrdOff,
-    dirSlabOwnerRootOff, dirRootSlabOff]
-  omega
-
 private theorem poolPushBack_insert_raw_eq {V u₁ count_b val q_b t_b : ℕ}
     {e : RootPoolEnv} {counts : ℕ → ℕ} {vals : ℕ → ℕ → ℕ} {mem₀ mem₁ : ℕ → ℕ}
     (hrep : RootPoolRep V e counts vals mem₀)
@@ -456,37 +450,6 @@ private theorem poolPushBack_insert_stage {w totalBits V u₁ count_b val : ℕ}
   exact ⟨totalBits, V, _, _, _, hv, hfr1 ▸ hfr, hptr, hqK1,
     poolPushBack_insert_raw_eq hrep hu hcnt_eq rfl rfl hs_eq hprom hraw1⟩
 
-private theorem maxRootSlabs_lt_of_mul_le {e : RootPoolEnv} (hs : 1 ≤ e.slabSize) {j : ℕ}
-    (h : (j + 1) * e.slabSize ≤ e.tableCap1) : j < maxRootSlabs e := by
-  dsimp only [maxRootSlabs]
-  rw [max_eq_left hs]
-  exact Nat.lt_succ_of_le ((Nat.le_div_iff_mul_le hs).mpr (by stride_omega))
-
-private theorem slabIdx_lt_rtOff {e : RootPoolEnv} (hs : 1 ≤ e.slabSize)
-    {sNew s : ℕ} (hs_lt : s < sNew) (hst : sNew * e.slabSize ≤ e.poolCap) :
-    dirSlabOwnerRootIdx e s < dirSlabOwnerOrdOff e ∧
-      dirSlabOwnerRootIdx e s < dirRootTailPosOff e ∧
-      dirSlabOwnerOrdIdx e s < dirRootTailPosOff e ∧
-      dirTUsedIdx < dirSlabOwnerRootIdx e s ∧
-      dirTUsedIdx < dirSlabOwnerOrdIdx e s := by
-  have hmps : s < maxPoolSlabs e := by
-    dsimp only [maxPoolSlabs]
-    rw [max_eq_left hs]
-    exact Nat.lt_succ_of_le ((Nat.le_div_iff_mul_le hs).mpr (by stride_omega))
-  dsimp only [dirSlabOwnerRootIdx, dirSlabOwnerOrdIdx, dirRootTailPosOff, dirSlabOwnerOrdOff,
-    dirTUsedIdx, dirSlabOwnerRootOff, dirRootSlabOff]
-  exact ⟨by omega, by omega, by omega, by omega, by omega⟩
-
-private theorem dir_rootSlabIdx_bounds {e : RootPoolEnv} (hs : 1 ≤ e.slabSize)
-    {u j : ℕ} (hu : u < e.numRoots) (hj : (j + 1) * e.slabSize ≤ e.tableCap1) :
-    dirRootSlabIdx e u j < dirSlabOwnerRootOff e ∧
-      dirRootSlabIdx e u j < dirRootTailPosOff e ∧
-      dirTUsedIdx < dirRootSlabIdx e u j := by
-  have hjm := maxRootSlabs_lt_of_mul_le hs hj
-  dsimp only [dirRootSlabIdx, dirRootTailPosOff, dirSlabOwnerOrdOff, dirSlabOwnerRootOff,
-    dirTUsedIdx, dirRootSlabOff]
-  exact ⟨by stride_omega, by stride_omega, by omega⟩
-
 /-- Preserve old-slab directory and slot invariants `< sNew` across pool updates that leave
 existing slab descriptors, owner headers, and lower pool slots unchanged. -/
 theorem RootPoolRep.preserveOldSlabs {V sNew : ℕ} {e : RootPoolEnv}
@@ -535,19 +498,6 @@ theorem RootPoolRep.preserveOldSlabs {V sNew : ℕ} {e : RootPoolEnv}
     dsimp only
     rw [hd_sr s hs, hd_so s hs]
     exact ⟨hu_b, hq_lt _ hu_b _ hj_b, (hd_rs _ hu_b _ hj_b).trans hr_b⟩
-
-private theorem dir_slabCnt_lt_rtOff {e : RootPoolEnv} {u : ℕ} (hu : u < e.numRoots) :
-    dirSlabCntIdx u ≠ dirTUsedIdx ∧ dirSlabCntIdx u < dirRootTailPosOff e := by
-  dsimp only [dirSlabCntIdx, dirSlabCntOff, dirTUsedIdx, dirRootTailPosOff, dirSlabOwnerOrdOff,
-    dirSlabOwnerRootOff, dirRootSlabOff]
-  omega
-
-private theorem dir_slabCnt_lt_poolDirFields {e : RootPoolEnv} {u : ℕ} (hu : u < e.numRoots) :
-    dirSlabCntIdx u < poolDirFields e :=
-  (dir_slabCnt_lt_rtOff hu).2.trans (by
-    dsimp only [poolDirFields, dirTailOwnerOrdOff, dirTailOwnerRootOff, dirRootTailPosOff,
-      tailDirCap]
-    omega)
 
 private theorem push_vals_eq_old {u₁ count_b val : ℕ} {vals : ℕ → ℕ → ℕ}
     {u idx : ℕ} (hidx : u = u₁ → idx < count_b) :

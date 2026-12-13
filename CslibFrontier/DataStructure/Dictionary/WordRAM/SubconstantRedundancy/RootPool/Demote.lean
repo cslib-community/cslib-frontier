@@ -514,13 +514,10 @@ private theorem demote_dir_eq_of_stages {V u₁ qPrev sTop : ℕ} {e : RootPoolE
   obtain ⟨hsu_rs, _, hq_rs, hrs_rt⟩ := demote_hdr_dir_bounds hu
   have hne_dir {k : ℕ} (hk : k < dirSlabCntOff) (u : ℕ) : dirSlabCntIdx u ≠ k :=
     Nat.ne_of_gt (hk.trans_le (Nat.le_add_right _ u))
-  have hsum_upd : (∑ u ∈ range e.numRoots, counts' u) + 1 = ∑ u ∈ range e.numRoots, counts u := by
-    have hmem := mem_range.mpr hu
-    dsimp only [counts']
-    rw [← add_sum_erase _ _ hmem, ← add_sum_erase _ counts hmem, Function.update_self,
-      sum_congr rfl fun x hx => Function.update_of_ne (ne_of_mem_erase hx) _ _,
-      hcnt0, Nat.add_one_mul qPrev]
-    omega
+  have hsum_upd : (∑ u ∈ range e.numRoots, counts' u) + 1 = ∑ u ∈ range e.numRoots, counts u :=
+    sum_update_sub_one_eq hu (by
+      rw [hcnt0, Nat.add_one_mul]
+      omega)
   refine ⟨(hd4_oth _ (by decide) (hsu_rs.trans_le hrs_rt)).trans hsu3,
     (hd4_oth _ (hne_dir (by decide) u₁) (hq_rs.trans_le hrs_rt)).trans hq3_u, fun u hu' hne => by
       obtain ⟨_, _, hq_rs', _⟩ := demote_hdr_dir_bounds hu'

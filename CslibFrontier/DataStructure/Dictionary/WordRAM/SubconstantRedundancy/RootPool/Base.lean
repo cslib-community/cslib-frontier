@@ -275,6 +275,76 @@ theorem dirRootTailPosIdx_inj {e : RootPoolEnv} {u₁ o₁ u₂ o₂ : ℕ}
   dsimp only [dirRootTailPosIdx] at heq
   rcases Nat.lt_trichotomy u₁ u₂ with _ | rfl | _ <;> stride_omega
 
+/-- `dirSUsedIdx` is distinct from `dirTUsedIdx` and lies below `dirRootTailPosOff e`. -/
+theorem dirSUsed_lt_rtOff (e : RootPoolEnv) :
+    dirSUsedIdx ≠ dirTUsedIdx ∧ dirSUsedIdx < dirRootTailPosOff e := by
+  dsimp only [dirSUsedIdx, dirTUsedIdx, dirRootTailPosOff, dirSlabOwnerOrdOff,
+    dirSlabOwnerRootOff, dirRootSlabOff]
+  omega
+
+/-- For `u < e.numRoots`, `dirSlabCntIdx u` is distinct from `dirTUsedIdx` and lies below
+`dirRootTailPosOff e`. -/
+theorem dir_slabCnt_lt_rtOff {e : RootPoolEnv} {u : ℕ} (hu : u < e.numRoots) :
+    dirSlabCntIdx u ≠ dirTUsedIdx ∧ dirSlabCntIdx u < dirRootTailPosOff e := by
+  dsimp only [dirSlabCntIdx, dirSlabCntOff, dirTUsedIdx, dirRootTailPosOff, dirSlabOwnerOrdOff,
+    dirSlabOwnerRootOff, dirRootSlabOff]
+  omega
+
+/-- For `u < e.numRoots`, `dirSlabCntIdx u < poolDirFields e`. -/
+theorem dir_slabCnt_lt_poolDirFields {e : RootPoolEnv} {u : ℕ} (hu : u < e.numRoots) :
+    dirSlabCntIdx u < poolDirFields e :=
+  (dir_slabCnt_lt_rtOff hu).2.trans (by
+    dsimp only [poolDirFields, dirTailOwnerOrdOff, dirTailOwnerRootOff, dirRootTailPosOff,
+      tailDirCap]
+    omega)
+
+/-- If `(j + 1) * e.slabSize ≤ e.tableCap1` (`1 ≤ e.slabSize`), then `j < maxRootSlabs e`. -/
+theorem maxRootSlabs_lt_of_mul_le {e : RootPoolEnv} (hs : 1 ≤ e.slabSize) {j : ℕ}
+    (h : (j + 1) * e.slabSize ≤ e.tableCap1) : j < maxRootSlabs e := by
+  dsimp only [maxRootSlabs]
+  rw [max_eq_left hs]
+  exact Nat.lt_succ_of_le ((Nat.le_div_iff_mul_le hs).mpr (by stride_omega))
+
+/-- Directory bounds for slab-owner fields `dirSlabOwnerRootIdx e s` and
+`dirSlabOwnerOrdIdx e s` when `s < sNew` and `sNew * e.slabSize ≤ e.poolCap`. -/
+theorem slabIdx_lt_rtOff {e : RootPoolEnv} (hs : 1 ≤ e.slabSize)
+    {sNew s : ℕ} (hs_lt : s < sNew) (hst : sNew * e.slabSize ≤ e.poolCap) :
+    dirSlabOwnerRootIdx e s < dirSlabOwnerOrdOff e ∧
+      dirSlabOwnerRootIdx e s < dirRootTailPosOff e ∧
+      dirSlabOwnerOrdIdx e s < dirRootTailPosOff e ∧
+      dirTUsedIdx < dirSlabOwnerRootIdx e s ∧
+      dirTUsedIdx < dirSlabOwnerOrdIdx e s := by
+  have hmps : s < maxPoolSlabs e := by
+    dsimp only [maxPoolSlabs]
+    rw [max_eq_left hs]
+    exact Nat.lt_succ_of_le ((Nat.le_div_iff_mul_le hs).mpr (by stride_omega))
+  dsimp only [dirSlabOwnerRootIdx, dirSlabOwnerOrdIdx, dirRootTailPosOff, dirSlabOwnerOrdOff,
+    dirTUsedIdx, dirSlabOwnerRootOff, dirRootSlabOff]
+  exact ⟨by omega, by omega, by omega, by omega, by omega⟩
+
+/-- Directory bounds for `dirRootSlabIdx e u j` when `u < e.numRoots` and
+`(j + 1) * e.slabSize ≤ e.tableCap1`. -/
+theorem dir_rootSlabIdx_bounds {e : RootPoolEnv} (hs : 1 ≤ e.slabSize)
+    {u j : ℕ} (hu : u < e.numRoots) (hj : (j + 1) * e.slabSize ≤ e.tableCap1) :
+    dirRootSlabIdx e u j < dirSlabOwnerRootOff e ∧
+      dirRootSlabIdx e u j < dirRootTailPosOff e ∧
+      dirTUsedIdx < dirRootSlabIdx e u j := by
+  have hjm := maxRootSlabs_lt_of_mul_le hs hj
+  dsimp only [dirRootSlabIdx, dirRootTailPosOff, dirSlabOwnerOrdOff, dirSlabOwnerRootOff,
+    dirTUsedIdx, dirRootSlabOff]
+  exact ⟨by stride_omega, by stride_omega, by omega⟩
+
+/-- Decrementing one coordinate `u₁ < numRoots` (`1 ≤ counts u₁`) decreases the range sum of
+`counts` by `1`. -/
+theorem sum_update_sub_one_eq {numRoots u₁ : ℕ} {counts : ℕ → ℕ}
+    (hu : u₁ < numRoots) (hpos : 1 ≤ counts u₁) :
+    (∑ u ∈ range numRoots, Function.update counts u₁ (counts u₁ - 1) u) + 1 =
+      ∑ u ∈ range numRoots, counts u := by
+  have hmem := mem_range.mpr hu
+  rw [← add_sum_erase _ _ hmem, ← add_sum_erase _ counts hmem, Function.update_self,
+    sum_congr rfl fun x hx => Function.update_of_ne (ne_of_mem_erase hx) _ _]
+  omega
+
 private structure DirBounds (w totalBits : ℕ) (e : RootPoolEnv) (idx : ℕ) : Prop where
   fields_le : poolDirFields e ≤ poolDirBits e
   bit_lt : e.dirBitOff + idx * e.ptrBits < totalBits
