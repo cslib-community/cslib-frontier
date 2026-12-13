@@ -11,9 +11,9 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Computational.ElGamal
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Crypto.Computational.Encryption.Bitwise
-public import CslibFrontier.Crypto.Computational.Encryption.PublicKeyCPA
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -64,7 +64,7 @@ no nonzero branch), decryption succeeds on 100% of the key-generation and encryp
   rerandomization invariance.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.LinearEncryption
 
@@ -77,19 +77,19 @@ variable (F : PrimeOrderGroupFamily)
 /-! ### Bit-string encodings and key generation -/
 
 /-- Framed bit-string encoding of a Linear Encryption public key `(d, u, v, h)`. -/
-def encodeLinearPublicKey (d : F.Desc) (u v h : F.Carrier d) : List Bool :=
+@[expose] def encodeLinearPublicKey (d : F.Desc) (u v h : F.Carrier d) : List Bool :=
   encProd F.encDesc (encProd encBits (encProd encBits encBits))
     (d, F.encode d u, F.encode d v, F.encode d h)
 
 /-- Framed bit-string encoding of a Linear Encryption ciphertext `(t₁, t₂, t₃)`. -/
-def encodeLinearCiphertext (d : F.Desc) (t₁ t₂ t₃ : F.Carrier d) : List Bool :=
+@[expose] def encodeLinearCiphertext (d : F.Desc) (t₁ t₂ t₃ : F.Carrier d) : List Bool :=
   encProd encBits (encProd encBits encBits) (F.encode d t₁, F.encode d t₂, F.encode d t₃)
 
 /-- Uniform strict-PPT key generation for Boneh–Boyen–Shacham Linear Encryption over deterministic
 group schedule `d : ℕ → F.Desc`: draw `x, y, z ← F.sampleExp n (d n)`, set
 `u = (y * z) • g`, `v = (x * z) • g`, `h = (x * y * z) • g`, and output
 `(encodeLinearPublicKey F (d n) u v h, encProd encNat encNat (x, y))`. -/
-noncomputable def linearKeyGenProb (d : ℕ → F.Desc) (n : ℕ) :
+@[expose] noncomputable def linearKeyGenProb (d : ℕ → F.Desc) (n : ℕ) :
     ProbComp (List Bool × List Bool) := do
   let x ← F.sampleExp n (d n)
   let y ← F.sampleExp n (d n)
@@ -114,7 +114,8 @@ theorem isPPTOn_linearKeyGenProb {d : ℕ → F.Desc}
 /-- Uniform strict-PPT Linear Encryption of a message encoded into `F.Carrier (d n)` via
 `encodeMsg`: draw `a, b ← F.sampleExp n (d n)`, unpack `(u, v, h)` from `dropDelimited pk`, and
 output `(a • u, b • v, encodeMsg (d n) m + (a + b) • h)`. -/
-noncomputable def linearEncryptGroupProb {Msg : Type} (encodeMsg : F.Desc → Msg → List Bool)
+@[expose] noncomputable def linearEncryptGroupProb {Msg : Type}
+    (encodeMsg : F.Desc → Msg → List Bool)
     (d : ℕ → F.Desc) (n : ℕ) (pk : List Bool) (m : Msg) : ProbComp (List Bool) := do
   let a ← F.sampleExp n (d n)
   let b ← F.sampleExp n (d n)
@@ -142,7 +143,7 @@ theorem isPPTOn_linearEncryptGroupProb {Msg : Type} {encMsg : Msg ↪ List Bool}
 /-- Deterministic polynomial-time Linear Encryption decryption on words: given secret key
 `sk = encProd encNat encNat (x, y)` and ciphertext `ct = encProd encBits (encProd encBits encBits)
 (t₁, t₂, t₃)`, recover `t₃ + (q - x % q) • t₁ + (q - y % q) • t₂` (`t₃ - x • t₁ - y • t₂`). -/
-def linearDecryptDet (d : ℕ → F.Desc) (n : ℕ) (sk ct : List Bool) : List Bool :=
+@[expose] def linearDecryptDet (d : ℕ → F.Desc) (n : ℕ) (sk ct : List Bool) : List Bool :=
   let x := ofBits (undelimit sk)
   let y := ofBits (dropDelimited sk)
   let t₁ := undelimit ct
@@ -170,14 +171,9 @@ theorem linearDecryptDet_encode (d : ℕ → F.Desc) (n : ℕ) (x y : ℕ)
         (encodeLinearCiphertext F (d n) t₁ t₂ t₃) =
       F.encode (d n)
         (t₃ - (x : ZMod (F.order (d n))) • t₁ - (y : ZMod (F.order (d n))) • t₂) := by
-  have hx : ((F.order (d n) - x % F.order (d n) : ℕ) : ZMod (F.order (d n))) =
-      -(x : ZMod (F.order (d n))) := by
-    have hlt := (Nat.mod_lt x (F.prime_order (d n)).pos).le
-    simp only [Nat.cast_sub hlt, CharP.cast_eq_zero, ZMod.natCast_mod, zero_sub]
-  have hy : ((F.order (d n) - y % F.order (d n) : ℕ) : ZMod (F.order (d n))) =
-      -(y : ZMod (F.order (d n))) := by
-    have hlt := (Nat.mod_lt y (F.prime_order (d n)).pos).le
-    simp only [Nat.cast_sub hlt, CharP.cast_eq_zero, ZMod.natCast_mod, zero_sub]
+  have : NeZero (F.order (d n)) := ⟨(F.prime_order (d n)).ne_zero⟩
+  have hx := ZMod.natCast_sub_mod_eq_neg (F.order (d n)) x
+  have hy := ZMod.natCast_sub_mod_eq_neg (F.order (d n)) y
   simp only [linearDecryptDet, encodeLinearCiphertext, undelimit_encProd, dropDelimited_encProd,
     ofBits_encNat, encBits_apply, F.smul_encode, F.add_encode, hx, hy, neg_smul]
   congr 1
@@ -221,12 +217,12 @@ theorem linearDecryptDet_linearEncryptGroupProb (d : ℕ → F.Desc) (n : ℕ)
 /-! ### Bit and word Linear Encryption schemes -/
 
 /-- Single-bit Linear Encryption. -/
-noncomputable def linearBitEncryptProb (d : ℕ → F.Desc) (n : ℕ) (pk : List Bool) (b : Bool) :
-    ProbComp (List Bool) :=
+@[expose] noncomputable def linearBitEncryptProb (d : ℕ → F.Desc) (n : ℕ) (pk : List Bool)
+    (b : Bool) : ProbComp (List Bool) :=
   linearEncryptGroupProb F F.encodeBit d n pk b
 
 /-- Single-bit deterministic Linear Encryption decryption. -/
-def linearBitDecryptDet (d : ℕ → F.Desc) (n : ℕ) (sk ct : List Bool) : Bool :=
+@[expose] def linearBitDecryptDet (d : ℕ → F.Desc) (n : ℕ) (sk ct : List Bool) : Bool :=
   decide (linearDecryptDet F d n sk ct = F.encodeBit (d n) true)
 
 /-- `linearBitEncryptProb` is uniformly strict PPT whenever `d` is computable in polynomial
@@ -261,28 +257,21 @@ theorem linearBitDecryptDet_linearBitEncryptProb (d : ℕ → F.Desc) (n : ℕ)
   have hdec := linearDecryptDet_linearEncryptGroupProb F d n hkeys (F.bitElement (d n) b) hct'
   have htrue : F.encodeBit (d n) true = F.encode (d n) (F.generator (d n)) :=
     F.encodeBit_eq_encode_bitElement (d n) true
-  have hgne : F.generator (d n) ≠ 0 := by
-    intro h0
-    have h10 : (1 : ZMod (F.order (d n))) = 0 :=
-      (F.smul_generator_injective (d n)) (by simpa using h0)
-    have hlt := (F.prime_order (d n)).one_lt
-    have : Fact (1 < F.order (d n)) := ⟨hlt⟩
-    exact one_ne_zero h10
   simp only [linearBitDecryptDet]
   rw [hdec]
   cases b
   · simp only [PrimeOrderGroupFamily.bitElement, decide_eq_false_iff_not, htrue,
       (F.encode_injective (d n)).eq_iff]
-    exact hgne.symm
+    exact (F.generator_ne_zero (d n)).symm
   · simp [PrimeOrderGroupFamily.bitElement]
 
 /-- Arbitrary-length bit-word Linear Encryption via `Encryption.bitwiseEncrypt`. -/
-noncomputable def linearWordEncryptProb (d : ℕ → F.Desc) :
+@[expose] noncomputable def linearWordEncryptProb (d : ℕ → F.Desc) :
     ℕ → List Bool → List Bool → ProbComp (List Bool) :=
   Encryption.bitwiseEncrypt (linearBitEncryptProb F d)
 
 /-- Arbitrary-length bit-word Linear Encryption decryption via `Encryption.bitwiseDecrypt`. -/
-def linearWordDecryptDet (d : ℕ → F.Desc) (n : ℕ) : List Bool → List Bool → List Bool :=
+@[expose] def linearWordDecryptDet (d : ℕ → F.Desc) (n : ℕ) : List Bool → List Bool → List Bool :=
   Encryption.bitwiseDecrypt (linearBitDecryptDet F d n)
 
 /-- `linearWordEncryptProb` is uniformly strict PPT whenever `d` is computable in polynomial
@@ -315,7 +304,7 @@ theorem linearWordDecryptDet_linearWordEncryptProb (d : ℕ → F.Desc) (n : ℕ
 /-! ### Additive homomorphism and ciphertext rerandomization -/
 
 /-- Componentwise homomorphic addition of two Linear Encryption ciphertexts over group `d`. -/
-def linearAddCiphertext (d : F.Desc) (ct₁ ct₂ : List Bool) : List Bool :=
+@[expose] def linearAddCiphertext (d : F.Desc) (ct₁ ct₂ : List Bool) : List Bool :=
   let t₁ := undelimit ct₁
   let r₁ := dropDelimited ct₁
   let t₂ := undelimit r₁
@@ -331,7 +320,7 @@ def linearAddCiphertext (d : F.Desc) (ct₁ ct₂ : List Bool) : List Bool :=
 theorem computableInPolyTime_linearAddCiphertext :
     ComputableInPolyTime
       (fun p : F.Desc × List Bool × List Bool => linearAddCiphertext F p.1 p.2.1 p.2.2)
-      (encProd F.encDesc (encProd encBits encBits)) encBits := by
+      (encDescBitsPair F.encDesc) encBits := by
   realize_ppt [linearAddCiphertext]
 
 /-- **Raw ciphertext additive homomorphism**: `linearDecryptDet` distributes over
@@ -387,7 +376,7 @@ theorem linearDecryptDet_linearAddCiphertext_linearEncryptGroupProb (d : ℕ →
   rw [linearDecryptDet_linearAddCiphertext, h1, h2, F.add_encode]
 
 /-- Ciphertext rerandomization: add a fresh encryption of `0` under `pk` to `ct`. -/
-noncomputable def linearRerandomizeProb (d : ℕ → F.Desc) (n : ℕ) (pk ct : List Bool) :
+@[expose] noncomputable def linearRerandomizeProb (d : ℕ → F.Desc) (n : ℕ) (pk ct : List Bool) :
     ProbComp (List Bool) := do
   let zeroCt ← linearEncryptGroupProb F (fun _ w => w) d n pk (F.encode (d n) 0)
   return linearAddCiphertext F (d n) ct zeroCt
@@ -414,37 +403,15 @@ theorem linearDecryptDet_linearRerandomizeProb (d : ℕ → F.Desc) (n : ℕ)
       (linearRerandomizeProb F d n keys.1 (encodeLinearCiphertext F (d n) t₁ t₂ t₃))).support) :
     linearDecryptDet F d n keys.2 ct' =
       linearDecryptDet F d n keys.2 (encodeLinearCiphertext F (d n) t₁ t₂ t₃) := by
-  supp_cases hkeys [linearKeyGenProb] with ⟨x, _, y, _, z, _, rfl⟩
   supp_cases hct' [linearRerandomizeProb] with ⟨ct0, hct0, rfl⟩
+  have hzero := linearDecryptDet_linearEncryptGroupProb F d n hkeys 0 hct0
+  supp_cases hkeys [linearKeyGenProb] with ⟨x, _, y, _, z, _, rfl⟩
   supp_cases hct0 [linearEncryptGroupProb] with ⟨a, _, b, _, rfl⟩
   simp only [encodeLinearPublicKey, dropDelimited_encProd, undelimit_encProd, encBits_apply,
-    F.smul_encode, F.add_encode, smul_smul]
+    F.smul_encode, F.add_encode, smul_smul] at hzero ⊢
   rw [show encProd encBits (encProd encBits encBits) _ =
-      encodeLinearCiphertext F (d n) _ _ _ from rfl,
-    linearDecryptDet_linearAddCiphertext]
-  have hzero : linearDecryptDet F d n (encProd encNat encNat (x, y))
-      (encodeLinearCiphertext F (d n)
-        (((a : ZMod (F.order (d n))) *
-          ((y : ZMod (F.order (d n))) * (z : ZMod (F.order (d n))))) • F.generator (d n))
-        (((b : ZMod (F.order (d n))) *
-          ((x : ZMod (F.order (d n))) * (z : ZMod (F.order (d n))))) • F.generator (d n))
-        (0 + (((a + b : ℕ) : ZMod (F.order (d n))) *
-          ((x : ZMod (F.order (d n))) * (y : ZMod (F.order (d n))) *
-            (z : ZMod (F.order (d n))))) • F.generator (d n))) = F.encode (d n) 0 := by
-    rw [linearDecryptDet_encode]
-    congr 1
-    simp only [smul_smul, Nat.cast_add, zero_add, sub_sub, ← add_smul]
-    rw [show ((x : ZMod (F.order (d n))) *
-          ((a : ZMod (F.order (d n))) * ((y : ZMod (F.order (d n))) *
-            (z : ZMod (F.order (d n))))) +
-        (y : ZMod (F.order (d n))) *
-          ((b : ZMod (F.order (d n))) * ((x : ZMod (F.order (d n))) *
-            (z : ZMod (F.order (d n)))))) =
-        ((a : ZMod (F.order (d n))) + (b : ZMod (F.order (d n)))) *
-          ((x : ZMod (F.order (d n))) * (y : ZMod (F.order (d n))) *
-            (z : ZMod (F.order (d n))))
-      by ring, sub_self]
-  rw [hzero, linearDecryptDet_encode, F.add_encode, add_zero, ← linearDecryptDet_encode]
+      encodeLinearCiphertext F (d n) _ _ _ from rfl] at hzero ⊢
+  rw [linearDecryptDet_linearAddCiphertext, hzero, linearDecryptDet_encode, F.add_encode, add_zero]
 
 end Scheme
 

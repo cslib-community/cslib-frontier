@@ -4,9 +4,12 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann
 -/
 
-import CslibFrontier.Crypto.Computational.LinearEncryption.DLIN
+module
+-- upstream: local-only (tests)
+
+public import CslibFrontier.Crypto.Computational.LinearEncryption.DLIN
 import CslibFrontier.Crypto.Computational.LinearEncryption.Scheme
-import CslibFrontierTests.Crypto.PrimeFieldGroups
+public import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -16,6 +19,8 @@ Concrete arithmetic, homomorphic addition, and negative checks over `primeFields
 together with constant-group nonvacuity for `DLIN` (`not_dlin_const`, `not_dlin_d7`) and the exact
 `dlinZeroTest` advantage witness on `ZMod 7`.
 -/
+
+public section
 
 namespace CslibFrontierTests.Crypto.LinearEncryptionSecurity
 
@@ -34,6 +39,7 @@ yields `(1, 5, 0)` and decrypts back to `Nat.bits 4`. -/
 example :
     linearDecryptDet primeFields (fun _ => d7) 0 (encProd encNat encNat (2, 3))
       (encodeLinearCiphertext primeFields d7 1 5 0) = Nat.bits 4 := by
+  rw [linearDecryptDet_encode]
   decide
 
 /-- Encrypting `m' = 6` under `(u, v, h) = (1, 3, 2)` with `(a', b') = (2, 1)` yields `(2, 3, 5)`
@@ -43,18 +49,22 @@ example :
       (linearAddCiphertext primeFields d7
         (encodeLinearCiphertext primeFields d7 1 5 0)
         (encodeLinearCiphertext primeFields d7 2 3 5)) = Nat.bits 3 := by
+  rw [linearDecryptDet_linearAddCiphertext, linearDecryptDet_encode, linearDecryptDet_encode,
+    primeFields.add_encode]
   decide
 
 /-- Negative check: decrypting `(1, 5, 0)` with the wrong secret key `(2, 4)` gives `6 ≠ 4`. -/
 example :
     linearDecryptDet primeFields (fun _ => d7) 0 (encProd encNat encNat (2, 4))
       (encodeLinearCiphertext primeFields d7 1 5 0) ≠ Nat.bits 4 := by
+  rw [linearDecryptDet_encode]
   decide
 
 /-- Negative check: tampering with `t₃` from `0` to `1` decrypts to `5 ≠ 4`. -/
 example :
     linearDecryptDet primeFields (fun _ => d7) 0 (encProd encNat encNat (2, 3))
       (encodeLinearCiphertext primeFields d7 1 5 1) ≠ Nat.bits 4 := by
+  rw [linearDecryptDet_encode]
   decide
 
 /-! ### Fixed-group nonvacuity for `DLIN` -/
