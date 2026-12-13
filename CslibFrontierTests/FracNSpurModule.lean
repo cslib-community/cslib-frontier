@@ -96,11 +96,11 @@ theorem rules_differ :
 theorem ocells_check : oplan.checkCells bad false 500 ocells = true := by
   decide +kernel
 
-/-- A `good` cell gives `SpurFree`, which a client applies to an outcome. -/
-example {f δ : ℚ} (hf : 500 ≤ f ∧ f ≤ 510) (ho : oplan.Outcome false f δ) :
-    ¬ IsBadOffset bad δ :=
+/-- A `good` cell gives `SpurFree` (existence of an admissible run and no bad offset). -/
+example {f : ℚ} (hf : 500 ≤ f ∧ f ≤ 510) :
+    (∃ δ, oplan.Outcome false f δ) ∧ ∀ δ, oplan.Outcome false f δ → ¬ IsBadOffset bad δ :=
   FracNPlan.spurFree_of_checkCells ocells_check (a := 500) (b := 510)
-    (by simp [spurCells, ocells]) (by exact_mod_cast hf) δ ho
+    (by simp [spurCells, ocells]) (by exact_mod_cast hf)
 
 /-- A `bad` cell gives `SpurForced`, whose parts a client projects. -/
 example {f : ℚ} (hf : 550 ≤ f ∧ f ≤ 560) :
@@ -112,7 +112,39 @@ example {f : ℚ} (hf : 550 ≤ f ∧ f ≤ 560) :
 /-- The rule at the VCO keeps `[580, 585]` spur-free. -/
 example {f δ : ℚ} (hf : 580 ≤ f ∧ f ≤ 585) (ho : vplan.Outcome false f δ) :
     ¬ IsBadOffset bad δ :=
-  FracNPlan.spurFree_of_checkCells vcells_check (a := 580) (b := 585)
-    (by simp [spurCells, vcells]) (by exact_mod_cast hf) δ ho
+  (FracNPlan.spurFree_of_checkCells vcells_check (a := 580) (b := 585)
+    (by simp [spurCells, vcells]) (by exact_mod_cast hf)).2 δ ho
+
+/-- A plan with no divider bands fails `cellGood` and `checkCells` (no vacuous certificates). -/
+theorem empty_bands_rejected :
+    ({ oplan with bands := [] }).cellGood bad false 5000 6000 = false ∧
+    ({ oplan with bands := [] }).checkCells bad false 5000 [⟨6000, .good⟩] = false := by
+  decide +kernel
+
+/-- Frequencies at the half-open right band endpoint `5000` are uncovered and fail `cellGood` and
+`checkCells`. -/
+theorem right_endpoint_rejected :
+    oplan.cellGood bad false 5000 5000 = false ∧
+    oplan.checkCells bad false 5000 [⟨5000, .good⟩] = false ∧
+    oplan.cellGood bad false 4990 5000 = false := by
+  decide +kernel
+
+/-- A cell covered across two adjacent divider bands `[0, 505)` and `[505, 1000)` passes
+`cellGood`. -/
+theorem multi_band_cellGood :
+    ({ oplan with bands := [⟨0, 505, 4⟩, ⟨505, 1000, 4⟩] }).cellGood bad false 500 510 = true := by
+  decide +kernel
+
+/-- An all-`good` partition of `[500, 510]` for `oplan`. -/
+def ogoodCells : List SpurCell := [⟨505, .good⟩, ⟨510, .good⟩]
+
+theorem ogoodCells_check : oplan.checkCells bad false 500 ogoodCells = true := by
+  decide +kernel
+
+/-- Whole-range soundness certifies both existence of an admissible run and absence of bad
+spurs across `[500, 510]`. -/
+example {f : ℚ} (h₁ : 500 ≤ f) (h₂ : f ≤ 510) : oplan.SpurFree bad false f :=
+  FracNPlan.spurFree_Icc_of_checkCells ogoodCells_check (by simp [ogoodCells])
+    (by decide +kernel) (by exact_mod_cast h₁) (by exact_mod_cast h₂)
 
 end FracNSpurModule

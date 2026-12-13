@@ -46,9 +46,9 @@ cell, the checker encloses the realizations `x`, the readings of the rule and th
 both references in intervals (`distEnclosure`), and uses two facts that intervals alone lose:
 a nonzero offset is at least `r / M_max` (the fraction's granularity), and when the rule reads
 `x` itself (at the VCO, or with `D = 1`) a reading outside `(0, T)` forces `δ = 0` or
-`δ ≥ T - η`. A `good` cell has no bad offset for any admissible run, and a `bad` cell has one
-for every admissible run (and an admissible run exists). `undecided` cells carry no claim; they
-are the thin slivers where the outcome depends on how the fraction is rounded.
+`δ ≥ T - η`. A `good` cell has an admissible run and no bad offset for any admissible run, and a
+`bad` cell has an admissible run and a bad offset for every admissible run. `undecided` cells
+carry no claim; they are the thin slivers where the outcome depends on how the fraction is rounded.
 
 Spur amplitudes are outside the model: the module locates the spurs, it does not bound their
 level. Sub-fractional spurs at multiples of `r / M`, reference spurs and mixing products are also
@@ -62,8 +62,8 @@ outside it.
   of the rule, the modulus bound and the two error bounds.
 * `Cslib.Electrical.FracNPlan.Outcome`: the final spur offsets that the rule admits for a
   request, from a given starting reference.
-* `Cslib.Electrical.FracNPlan.SpurFree`, `FracNPlan.SpurForced`: no admissible run ends with a
-  bad offset; every admissible run does, and one exists.
+* `Cslib.Electrical.FracNPlan.SpurFree`, `FracNPlan.SpurForced`: an admissible run exists and none
+  ends with a bad offset; an admissible run exists and every one ends with a bad offset.
 * `Cslib.Electrical.FracNPlan.checkCells`: the exact checker of a labelled partition.
 
 ## Main results
@@ -102,25 +102,20 @@ theorem distEnclosure_spec {r lo hi : ℤ} {x : ℚ} (hr : 0 < r) (h2 : 2 ∣ r)
   simp only [distEnclosure]
   set k := lo / r
   have hk₁ : (k : ℚ) * r ≤ lo := by exact_mod_cast Int.ediv_mul_le lo hr.ne'
-  have hmin := fun (h : x ≤ ((k : ℚ) + 1) * r) => min_le_distMul hrq k (hk₁.trans hlo) h
-  have hupk := distMul_le_abs (x := x) hrq k
-  have hupk1 := distMul_le_abs (x := x) hrq (k + 1)
+  have hmin := fun (h : x ≤ ((k : ℚ) + 1) * r) => distMul_eq_min k (hk₁.trans hlo) h
+  have hupk1 := distMul_le_abs (x := x) (r := (r : ℚ)) (k + 1)
   push_cast at hupk1
   have hhalf := distMul_le_half (x := x) hrq
   have h0 := distMul_nonneg (x := x) (r := (r : ℚ))
   split_ifs with h₁ h₂ h₃ <;> push_cast [hhalf']
   · have hm := hmin (by cast_linarith)
-    rw [abs_of_nonneg (by cast_linarith)] at hupk
-    refine ⟨?_, by cast_linarith⟩
-    have : x - k * r ≤ (k + 1) * r - x := by cast_linarith
-    rw [min_eq_left this] at hm; cast_linarith
+    rw [min_eq_left (by cast_linarith)] at hm
+    exact ⟨by cast_linarith, by cast_linarith⟩
   · have hm := hmin (by cast_linarith)
-    rw [abs_of_nonpos (by cast_linarith)] at hupk1
-    refine ⟨?_, by cast_linarith⟩
-    have : (k + 1) * r - x ≤ x - k * r := by cast_linarith
-    rw [min_eq_right this] at hm; cast_linarith
+    rw [min_eq_right (by cast_linarith)] at hm
+    exact ⟨by cast_linarith, by cast_linarith⟩
   · have hm := hmin (by cast_linarith)
-    exact ⟨le_trans (min_le_min (by cast_linarith) (by cast_linarith)) hm, hhalf⟩
+    exact ⟨hm ▸ min_le_min (by cast_linarith) (by cast_linarith), hhalf⟩
   · refine ⟨h0, le_min hhalf ?_⟩
     rcases le_total x ((k + 1) * r) with h | h
     · rw [abs_of_nonpos (by linarith)] at hupk1
@@ -275,9 +270,9 @@ reference, without a further check. -/
       (p.Flags (p.ref s) y₀ ∧ ∃ x₁, p.IsRealization f D (p.ref !s) x₁ ∧
         δ = distMul x₁ (p.ref !s)))
 
-/-- No admissible run on `f` from `ref s` ends with a bad spur offset. -/
+/-- Some admissible run on `f` from `ref s` exists, and none ends with a bad spur offset. -/
 @[expose] def SpurFree (bad : List OffsetBand) (s : Bool) (f : ℚ) : Prop :=
-  ∀ δ, p.Outcome s f δ → ¬ IsBadOffset bad δ
+  (∃ δ, p.Outcome s f δ) ∧ ∀ δ, p.Outcome s f δ → ¬ IsBadOffset bad δ
 
 /-- Some admissible run on `f` from `ref s` exists, and every one ends with a bad offset. -/
 @[expose] def SpurForced (bad : List OffsetBand) (s : Bool) (f : ℚ) : Prop :=
@@ -341,22 +336,34 @@ offset. -/
 @[expose] def cellDividers (lo hi : ℤ) : List ℕ :=
   (p.bands.filter fun b => decide (b.lo ≤ hi) && decide (lo < b.hi)).map (·.div)
 
-/-- Every divider that the cell may use is good. -/
-@[expose] def cellGood (bad : List OffsetBand) (s : Bool) (lo hi : ℤ) : Bool :=
-  (p.cellDividers lo hi).all fun D => p.cellGoodAt bad s D lo hi
+/-- Every frequency in the nonempty interval `[lo, hi]` lies in some divider band `[b.lo, b.hi)`. -/
+@[expose] def bandsCover (lo hi : ℤ) : Bool :=
+  decide (lo ≤ hi) && go p.bands.length lo
+where
+  /-- Greedily advances `cur` across bands covering `[cur, b.hi)` until past `hi`. -/
+  go : ℕ → ℤ → Bool
+    | 0, cur => decide (hi < cur)
+    | n + 1, cur =>
+      if hi < cur then true
+      else match p.bands.find? (fun b => decide (b.lo ≤ cur) && decide (cur < b.hi)) with
+        | none => false
+        | some b => go n b.hi
 
-/-- One band contains the cell, and every divider that the cell may use is bad. -/
+/-- The divider bands cover the cell, and every divider that the cell may use is good. -/
+@[expose] def cellGood (bad : List OffsetBand) (s : Bool) (lo hi : ℤ) : Bool :=
+  p.bandsCover lo hi && (p.cellDividers lo hi).all fun D => p.cellGoodAt bad s D lo hi
+
+/-- The divider bands cover the cell, and every divider that the cell may use is bad. -/
 @[expose] def cellBad (bad : List OffsetBand) (s : Bool) (lo hi : ℤ) : Bool :=
-  p.bands.any (fun b => decide (b.lo ≤ lo) && decide (hi < b.hi)) &&
-    (p.cellDividers lo hi).all fun D => p.cellBadAt bad s D lo hi
+  p.bandsCover lo hi && (p.cellDividers lo hi).all fun D => p.cellBadAt bad s D lo hi
 
 end FracNPlan
 
 /-- The label of a cell of a certificate. -/
 inductive SpurVerdict
-  /-- No admissible run ends with a bad offset. -/
+  /-- An admissible run exists, and none ends with a bad offset. -/
   | good
-  /-- Every admissible run ends with a bad offset. -/
+  /-- An admissible run exists, and every one ends with a bad offset. -/
   | bad
   /-- No claim. -/
   | undecided
@@ -456,12 +463,11 @@ private lemma reading_enc (hF : ValidFacts p) {f x y : ℚ} {lo hi : ℤ} {D : �
     (hy : |y - x / p.obsDiv D| ≤ p.obsErr) :
     ((p.readingEnclosure s D lo hi).1 : ℚ) ≤ p.obsDiv D * distMul y (p.ref s) ∧
       p.obsDiv D * distMul y (p.ref s) ≤ (p.readingEnclosure s D lo hi).2 := by
-  have hd : (0 : ℚ) < p.obsDiv D := by exact_mod_cast hod
   have hm := reading_mem hod hf hx hy
   have := distEnclosure_spec (r := p.obsDiv D * p.ref s) (mul_pos (by exact_mod_cast hod)
     (hF.ref_pos s)) (Dvd.dvd.mul_left (hF.two_dvd s) _) hm.1 hm.2
   push_cast at this
-  rwa [distMul_mul_left hd] at this
+  rwa [distMul_mul_left, Nat.abs_cast] at this
 
 /-- The granularity bound for an admissible realization. -/
 private lemma grid_bound (hF : ValidFacts p) {f x : ℚ} {D : ℕ} (s : Bool)
@@ -481,18 +487,16 @@ private lemma quiet_bound (hF : ValidFacts p) {f x y : ℚ} {D : ℕ} (s : Bool)
     (hx : p.IsRealization f D (p.ref s) x) (hy : |y - x / p.obsDiv D| ≤ p.obsErr)
     (hq : ¬ p.Flags (p.ref s) y) :
     distMul x (p.ref s) = 0 ∨ (p.quietLowerBound s D : ℚ) ≤ distMul x (p.ref s) := by
-  have hr : (0 : ℚ) < p.ref s := by exact_mod_cast hF.ref_pos s
   rcases grid_bound hF s hx with h | h
   · exact Or.inl h
   by_cases hc : p.obsDiv D = 1 ∧ p.obsErr < p.grain s
   · rw [hc.1, Nat.cast_one, div_one] at hy
-    have hc2 : (p.obsErr : ℚ) < p.grain s := by exact_mod_cast hc.2
-    have l1 := distMul_le_distMul_add (x := x) (y := y) hr
-    have l2 := distMul_le_distMul_add (x := y) (y := x) hr
+    have l1 := distMul_le_distMul_add (x := x) (y := y) (r := (p.ref s : ℚ))
+    have l2 := distMul_le_distMul_add (x := y) (y := x) (r := (p.ref s : ℚ))
     rw [abs_sub_comm] at l1
     simp only [Flags, not_and_or, not_lt] at hq
     rcases hq with hq | hq
-    · linarith [distMul_nonneg (x := y) (r := (p.ref s : ℚ))]
+    · cast_linarith [hc.2, distMul_nonneg (x := y) (r := (p.ref s : ℚ))]
     · right
       simp only [quietLowerBound]
       split_ifs
@@ -534,7 +538,6 @@ private lemma quiet_of_surelyQuiet {D : ℕ} {r : ℤ} {y : ℚ} {e : ℤ × ℤ
     (he : (e.1 : ℚ) ≤ p.obsDiv D * distMul y r ∧ p.obsDiv D * distMul y r ≤ e.2) :
     ¬ p.Flags r y := by
   simp only [surelyQuiet, Bool.or_eq_true, decide_eq_true_eq] at h
-  have hd : (0 : ℚ) < p.obsDiv D := by exact_mod_cast hod
   rintro ⟨h1, h2⟩
   rcases h with h | h <;> cast_nlinarith
 
@@ -619,22 +622,51 @@ theorem exists_outcome (hv : p.valid = true) {f : ℚ} {D : ℕ} (hD : p.HasDivi
     exact ⟨_, D, hD, x₀, _, hx₀, hy, Or.inr ⟨hfl, x₁, hx₁, rfl⟩⟩
   · exact ⟨_, D, hD, x₀, _, hx₀, hy, Or.inl ⟨hfl, rfl⟩⟩
 
+private lemma hasDivider_of_bandsCover {lo hi : ℤ} (h : p.bandsCover lo hi = true)
+    {f : ℚ} (hf : (lo : ℚ) ≤ f ∧ f ≤ hi) : ∃ D, p.HasDivider f D := by
+  simp only [bandsCover, Bool.and_eq_true] at h
+  have key : ∀ n (cur : ℤ), bandsCover.go p hi n cur = true →
+      (cur : ℚ) ≤ f → f ≤ hi → ∃ D, p.HasDivider f D := by
+    intro n
+    induction n with
+    | zero =>
+      intro cur hg hcur hhi
+      simp only [bandsCover.go, decide_eq_true_eq] at hg
+      cast_linarith
+    | succ n ih =>
+      intro cur hg hcur hhi
+      simp only [bandsCover.go] at hg
+      split_ifs at hg with hlt
+      · cast_linarith
+      · cases hfind : p.bands.find? (fun b => decide (b.lo ≤ cur) && decide (cur < b.hi)) with
+        | none => simp [hfind] at hg
+        | some b =>
+          rw [hfind] at hg
+          have hmem := List.mem_of_find?_eq_some hfind
+          have hpred := List.find?_some hfind
+          simp only [Bool.and_eq_true, decide_eq_true_eq] at hpred
+          by_cases hfb : f < b.hi
+          · exact ⟨b.div, b, hmem, by cast_linarith, hfb, rfl⟩
+          · exact ih b.hi hg (le_of_not_gt hfb) hhi
+  exact key p.bands.length lo h.2 hf.1 hf.2
+
 private lemma spurFree_of_cellGood (hv : p.valid = true) {bad : List OffsetBand} {s : Bool}
     {lo hi : ℤ} {f : ℚ} (hc : p.cellGood bad s lo hi = true) (hf : (lo : ℚ) ≤ f ∧ f ≤ hi) :
     p.SpurFree bad s f := by
+  simp only [cellGood, Bool.and_eq_true, List.all_eq_true] at hc
+  obtain ⟨D₀, hD₀⟩ := hasDivider_of_bandsCover hc.1 hf
+  refine ⟨exists_outcome hv hD₀ s, ?_⟩
   rintro δ ⟨D, hD, x₀, y₀, hx₀, hy₀, hδ⟩
-  simp only [cellGood, List.all_eq_true] at hc
-  exact spurFree_of_cellGoodAt (validFacts hv) hD hf (hc D (cellDividers_mem hf hD)) hx₀ hy₀ hδ
+  exact spurFree_of_cellGoodAt (validFacts hv) hD hf (hc.2 D (cellDividers_mem hf hD)) hx₀ hy₀ hδ
 
 private lemma spurForced_of_cellBad (hv : p.valid = true) {bad : List OffsetBand} {s : Bool}
     {lo hi : ℤ} {f : ℚ} (hc : p.cellBad bad s lo hi = true) (hf : (lo : ℚ) ≤ f ∧ f ≤ hi) :
     p.SpurForced bad s f := by
-  simp only [cellBad, Bool.and_eq_true, List.any_eq_true, decide_eq_true_eq,
-    List.all_eq_true] at hc
-  obtain ⟨⟨b, hb, h1, h2⟩, hc⟩ := hc
-  refine ⟨exists_outcome hv ⟨b, hb, by cast_linarith, by cast_linarith, rfl⟩ s, ?_⟩
+  simp only [cellBad, Bool.and_eq_true, List.all_eq_true] at hc
+  obtain ⟨D₀, hD₀⟩ := hasDivider_of_bandsCover hc.1 hf
+  refine ⟨exists_outcome hv hD₀ s, ?_⟩
   rintro δ ⟨D, hD, x₀, y₀, hx₀, hy₀, hδ⟩
-  exact isBad_of_cellBadAt (validFacts hv) hD hf (hc D (cellDividers_mem hf hD)) hx₀ hy₀ hδ
+  exact isBad_of_cellBadAt (validFacts hv) hD hf (hc.2 D (cellDividers_mem hf hD)) hx₀ hy₀ hδ
 
 private lemma go_cell {bad : List OffsetBand} {s : Bool} :
     ∀ {lo : ℤ} {cs : List SpurCell}, checkCells.go p bad s lo cs = true →
@@ -649,8 +681,8 @@ private lemma go_cell {bad : List OffsetBand} {s : Bool} :
     · cases hc : c.verdict <;> rw [hc] at hv <;> simp_all
     · exact go_cell hrest h
 
-/-- **Soundness for `good` cells.** Every request in a `good` cell of an accepted certificate is
-spur-free. -/
+/-- **Soundness for `good` cells.** Every request in a `good` cell of an accepted certificate has
+an admissible run, and none ends with a bad spur offset. -/
 theorem spurFree_of_checkCells {bad : List OffsetBand} {s : Bool} {lo : ℤ} {cs : List SpurCell}
     (h : p.checkCells bad s lo cs = true) {a b : ℤ} (hc : (a, b, .good) ∈ spurCells lo cs)
     {f : ℚ} (hf : (a : ℚ) ≤ f ∧ f ≤ b) : p.SpurFree bad s f := by
@@ -689,7 +721,7 @@ namespace FracNPlan
 variable {p : FracNPlan}
 
 /-- **Whole-range soundness.** If an accepted certificate labels every cell `good`, every
-request in its range is spur-free. -/
+request in its range is spur-free (has an admissible run and no bad spur offset). -/
 theorem spurFree_Icc_of_checkCells {bad : List OffsetBand} {s : Bool} {lo : ℤ}
     {cs : List SpurCell} (h : p.checkCells bad s lo cs = true) (hne : cs ≠ [])
     (hall : cs.all (·.verdict == .good) = true) {f : ℚ} (h₁ : (lo : ℚ) ≤ f)
