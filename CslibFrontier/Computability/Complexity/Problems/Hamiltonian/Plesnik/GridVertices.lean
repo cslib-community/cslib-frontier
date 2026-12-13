@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.VariableGeometry
 import CslibFrontier.Foundations.Data.List.FlatMapPositions
+import CslibFrontier.Foundations.Data.List.RowMajor
 
 /-!
 # Vertex positions of the Plesník grid layout
@@ -87,6 +88,17 @@ def placedPatches (F : Formula n) : List (PlacedPatch (Name F)) :=
     (List.finRange (column F j).length).map (columnPatch F j)) ++
   ((List.finRange (grouped F).length).reverse.map (fanPatch F)) ++
   ((List.finRange (n + 1)).map (complementPatch F))
+
+/-- The patch drawings are the column tiles, the fan tiles in reverse lane order,
+and the complement tiles in variable order, ending with the spare pair. -/
+theorem placedPatches_drawings (F : Formula n) :
+    (placedPatches F).map PlacedPatch.drawing =
+      ((List.finRange (columns F)).flatMap fun j =>
+        (List.finRange (column F j).length).map (placedTile F j)) ++
+      ((List.finRange (grouped F).length).reverse.map (placedFanTile F)) ++
+      ((List.finRange (n + 1)).map (variableComplement F)) := by
+  simp only [placedPatches, List.map_append, List.map_flatMap, List.map_map, Function.comp_def,
+    columnPatch, fanPatch, complementPatch]
 
 /-- The geometric placement uses the compiler's instructions in their original order. -/
 theorem placedPatches_instructions (F : Formula n) :
@@ -188,20 +200,6 @@ theorem gridVertexPositions_patch (F : Formula n) {i : ℕ} (hi : i < (placedPat
   rw [List.getElem?_eq_getElem hflat, hread, ← List.getElem?_eq_getElem hnew]
   simp [PlacedPatch.newPositions, List.getElem?_drop, Nat.add_comm]
 
-private theorem getElem?_flatMap_constant_length {A B : Type} (as : List A) (f : A → List B)
-    (width : ℕ) (hwidth : ∀ a ∈ as, (f a).length = width) {i j : ℕ}
-    (hi : i < as.length) (hj : j < width) :
-    (as.flatMap f)[i * width + j]? = (f as[i])[j]? := by
-  have prefixLength : ((as.take i).flatMap f).length = i * width := by
-    rw [List.length_flatMap]
-    simp [List.map_congr_left (fun a ha => hwidth a (List.mem_of_mem_take ha)),
-      min_eq_left hi.le]
-  have hj' : j < (f as[i]).length := by
-    rwa [hwidth _ (List.getElem_mem hi)]
-  rw [← prefixLength,
-    List.getElem?_eq_getElem (List.flatMap_prefix_add_lt as f hi hj'),
-    List.getElem?_eq_getElem hj', List.getElem_flatMap_prefix_add]
-
 private theorem gridVertexPositions_station (F : Formula n) (i : ℕ)
     (hi : i < (stationPositions F).length) :
     (gridVertexPositions F)[i]? = (stationPositions F)[i]? := by
@@ -215,7 +213,7 @@ theorem gridVertexPositions_clause (F : Formula n) (c : Fin F.length) (v : Fin 2
     omega
   rw [gridVertexPositions_station F _ (by simp [stationPositions]; omega), stationPositions,
     List.getElem?_append_left h, clausePositions, Nat.mul_comm 24]
-  have hcl := getElem?_flatMap_constant_length (List.finRange F.length)
+  have hcl := List.getElem?_flatMap_mul_add (List.finRange F.length)
     (fun c => (placedClause c.val).positions) 24 (fun c _ => length_clause c.val)
     (show c.val < (List.finRange F.length).length by simp) v.isLt
   simpa only [List.getElem_finRange, Fin.val_cast] using hcl
@@ -232,7 +230,7 @@ theorem gridVertexPositions_relay (F : Formula n) (i : Fin (relayNames F).length
     List.getElem?_append_right (by simp; omega), length_clausePositions,
     show 24 * F.length + 2 * i.val + exit.toNat - 24 * F.length = 2 * i.val + exit.toNat by omega,
     List.getElem?_append_left h, relayPositions, Nat.mul_comm 2]
-  have hr := getElem?_flatMap_constant_length (List.finRange (relayNames F).length)
+  have hr := List.getElem?_flatMap_mul_add (List.finRange (relayNames F).length)
     (fun j => [relayStationPoint F j false, relayStationPoint F j true]) 2 (by simp)
     (show i.val < (List.finRange (relayNames F).length).length by simp) hb
   cases exit <;> simpa [List.getElem_finRange] using hr
@@ -249,7 +247,7 @@ theorem gridVertexPositions_rail (F : Formula n) (rank : Fin (2 * n + 2)) (exit 
     show 24 * F.length + 2 * (relayNames F).length + 2 * rank.val + exit.toNat -
       (24 * F.length + 2 * (relayNames F).length) = 2 * rank.val + exit.toNat by omega,
     railPositions, Nat.mul_comm 2 rank.val]
-  have hr := getElem?_flatMap_constant_length (List.range (2 * n + 2))
+  have hr := List.getElem?_flatMap_mul_add (List.range (2 * n + 2))
     (fun j => [variableRailPoint F j false, variableRailPoint F j true]) 2 (by simp)
     (show rank.val < (List.range (2 * n + 2)).length by simp) hb
   cases exit <;> simpa using hr
@@ -294,14 +292,17 @@ theorem gridVertexPositions_bounds (F : Formula n) {p : Point} (hp : p ∈ gridV
     rcases hrail with rfl | rfl
     · exact bound false
     · exact bound true
-  · have hm : p ∈ tile.drawing.positions := List.mem_of_mem_drop hp
-    simp only [placedPatches, List.mem_append, List.mem_flatMap, List.mem_map] at ht
-    rcases ht with (⟨j, _, i, _, rfl⟩ | ⟨i, _, rfl⟩) | ⟨i, _, rfl⟩
-    · have h := (placedTile_fits F j i).1 p hm
+  · have hd : tile.drawing ∈ (placedPatches F).map PlacedPatch.drawing :=
+      List.mem_map.mpr ⟨tile, ht, rfl⟩
+    have hm : p ∈ tile.drawing.positions := List.mem_of_mem_drop hp
+    rw [placedPatches_drawings] at hd
+    simp only [List.mem_append, List.mem_flatMap, List.mem_map] at hd
+    rcases hd with (⟨j, _, i, _, he⟩ | ⟨i, _, he⟩) | ⟨i, _, he⟩
+    · have h := (placedTile_fits F j i).1 p (he ▸ hm)
       omega
-    · have h := (placedFanTile_fits F i).1 p hm
+    · have h := (placedFanTile_fits F i).1 p (he ▸ hm)
       omega
-    · have h := (variableComplement_fits F i).1 p hm
+    · have h := (variableComplement_fits F i).1 p (he ▸ hm)
       omega
 
 -- With no clauses or variables, the two spare stations still have four host labels.
