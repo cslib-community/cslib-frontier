@@ -33,14 +33,12 @@ on multi-tape Turing machines (`Turing.MultiTapeTM.ComputableInPolyTime`) with r
   full-rank `IntTable`, matching `Cslib.Algorithms.LatticeReduction.lll` entry-for-entry and
   returning malformed, non-square, or singular tables unchanged.
 * `Cslib.Algorithms.LatticeReduction.lllIntTableCols` reduces the **columns** of a well-formed
-  square full-rank `IntTable` by conjugating `lllIntTable` with `transposeIntTable`, so clients
+  square full-rank `IntTable` by conjugating `lllIntTable` with row-major transposition, so clients
   representing lattice bases as matrix columns `fun j => WithLp.toLp 2 fun i => (B i j : ℝ)` obtain
   a `3/4`-reduced basis spanning the exact same column lattice.
 
 ## Main definitions
 
-* `Cslib.Algorithms.LatticeReduction.transposeIntTable`: row-major matrix transposition on
-  `IntTable`.
 * `Cslib.Algorithms.LatticeReduction.lllIntTable`: total computable `3/4`-LLL reduction on the
   rows of an `IntTable`.
 * `Cslib.Algorithms.LatticeReduction.lllIntTableCols`: total computable `3/4`-LLL reduction on the
@@ -78,48 +76,30 @@ attribute [local irreducible] encRat encIntBin encNat encUnary IntTable.enc RatT
 /-! ### 1. Transposition and `IntTable` / `Vector` / `Matrix` bridges -/
 
 /-- Row-major transposition of an `IntTable`, producing a well-formed `numCols × numRows` table. -/
-def transposeIntTable (T : IntTable) : IntTable :=
+private def transposeIntTable (T : IntTable) : IntTable :=
   ⟨T.numCols, T.numRows, tabulateTable T.numCols T.numRows fun i j => T.entry j i⟩
 
-/-- `transposeIntTable T` is always well-formed. -/
-theorem wellFormed_transposeIntTable (T : IntTable) : (transposeIntTable T).WellFormed :=
+private theorem wellFormed_transposeIntTable (T : IntTable) : (transposeIntTable T).WellFormed :=
   isTableShape_tabulateTable T.numCols T.numRows _
 
-/-- `transposeIntTable` swaps `numRows` and `numCols`. -/
-@[simp] theorem numRows_transposeIntTable (T : IntTable) :
-    (transposeIntTable T).numRows = T.numCols := by
-  simp only [transposeIntTable]
-
-/-- `transposeIntTable` swaps `numCols` and `numRows`. -/
-@[simp] theorem numCols_transposeIntTable (T : IntTable) :
-    (transposeIntTable T).numCols = T.numRows := by
-  simp only [transposeIntTable]
-
-/-- `transposeIntTable` corresponds to matrix transposition on `RowTable.ofMatrix`. -/
-theorem transposeIntTable_ofMatrix {m n : ℕ} (B : Matrix (Fin m) (Fin n) ℤ) :
+private theorem transposeIntTable_ofMatrix {m n : ℕ} (B : Matrix (Fin m) (Fin n) ℤ) :
     transposeIntTable (RowTable.ofMatrix B) = RowTable.ofMatrix Bᵀ := by
   refine RowTable.eq_of_wellFormed_of_entry_eq
-    (wellFormed_transposeIntTable _) (RowTable.wellFormed_ofMatrix _)
-    (by simp) (by simp) ?_
+    (wellFormed_transposeIntTable _) (RowTable.wellFormed_ofMatrix _) rfl rfl ?_
   intro i hi j hj
-  simp only [numRows_transposeIntTable, RowTable.numCols_ofMatrix] at hi
-  simp only [numCols_transposeIntTable, RowTable.numRows_ofMatrix] at hj
+  change i < n at hi
+  change j < m at hj
   change rowEntry (tabulateTable n m fun r c => (RowTable.ofMatrix B).entry c r) i j =
     (RowTable.ofMatrix Bᵀ).entry i j
   rw [rowEntry_tabulateTable_of_lt _ hi hj, RowTable.entry_ofMatrix_of_lt _ hj hi,
     RowTable.entry_ofMatrix_of_lt _ hi hj, Matrix.transpose_apply]
 
-private theorem intTable_entry_eq_rowEntry (T : IntTable) (i j : ℕ) :
-    T.entry i j = rowEntry T.rows i j := rfl
-
-/-- `transposeIntTable` is computable in polynomial time on multi-tape Turing machines. -/
-@[fun_prop]
-theorem computableInPolyTime_transposeIntTable :
+@[local fun_prop]
+private theorem computableInPolyTime_transposeIntTable :
     ComputableInPolyTime transposeIntTable IntTable.enc IntTable.enc := by
   unfold transposeIntTable
   exact IntTable.enc_mk_polyTime (by polytime) (by polytime)
-    (computableInPolyTime_tabulateTable (by polytime) (by polytime)
-      (by simp only [intTable_entry_eq_rowEntry]; polytime))
+    (computableInPolyTime_tabulateTable (by polytime) (by polytime) (by polytime))
 
 private theorem intToEuclidean_apply {m : ℕ} (v : Fin m → ℤ) (k : Fin m) :
     intToEuclidean v k = (v k : ℝ) := by
@@ -217,11 +197,8 @@ private theorem abs_det_eq_of_span_rows_eq {n : ℕ} {B B' : Matrix (Fin n) (Fin
 
 /-! ### 2. Executable rational Gram–Schmidt on `IntTable` and Cramer bit-size bound -/
 
-private def ratDotProduct (m : ℕ) (v w : List ℚ) : ℚ :=
-  ((List.range m).map fun k => v.getD k 0 * w.getD k 0).sum
-
 private def projCoeffList (m : ℕ) (g v : List ℚ) : ℚ :=
-  ratDotProduct m g v / ratDotProduct m g g
+  ListMatrix.dotProduct m g v / ListMatrix.dotProduct m g g
 
 private def initRatTable (T : IntTable) : RatTable :=
   RowTable.tabulate T.numRows T.numCols fun i k => (T.entry i k : ℚ)
@@ -237,15 +214,11 @@ private def gsStep (T : IntTable) (G : RatTable) (t : ℕ) : RatTable :=
 private def gramSchmidtIntTable (T : IntTable) : RatTable :=
   (List.range T.numRows).foldl (gsStep T) (initRatTable T)
 
-private theorem ratDotProduct_eq_dotProduct {m : ℕ} (v w : List ℚ) :
-    ratDotProduct m v w = dotProduct (fun k : Fin m => v.getD k.val 0)
-      (fun k : Fin m => w.getD k.val 0) := by
-  rw [ratDotProduct, List.sum_map_range, dotProduct]
-
 private theorem projCoeffList_eq_projCoeff {m : ℕ} (g v : List ℚ) :
     projCoeffList m g v =
       projCoeff (fun k : Fin m => g.getD k.val 0) (fun k : Fin m => v.getD k.val 0) := by
-  rw [projCoeffList, projCoeff, ratDotProduct_eq_dotProduct, ratDotProduct_eq_dotProduct]
+  simp only [projCoeffList, projCoeff, ListMatrix.dotProduct_eq_sum_map_range, List.sum_map_range,
+    dotProduct]
 
 private theorem row_getD_eq_entry {α : Type*} [Zero α] (M : RowTable α) (i k : ℕ) :
     (M.rows.getD i []).getD k 0 = M.entry i k := rfl
@@ -380,22 +353,6 @@ private theorem gramSchmidtIntTable_entry_eq {n : ℕ} {T : IntTable} {B : Vecto
 
 /-! ### 3. Cramer/Gram-determinant integrality and denominator bounds for Gram–Schmidt -/
 
-private theorem rat_den_dvd_of_mul_eq_int {q : ℚ} {d : ℕ} {z : ℤ}
-    (h : (q : ℚ) * (d : ℚ) = (z : ℚ)) : q.den ∣ d := by
-  have hmul : q.num * (d : ℤ) = z * (q.den : ℤ) := by
-    have hq : (q.num : ℚ) / (q.den : ℚ) * (d : ℚ) = (z : ℚ) := by rwa [Rat.num_div_den]
-    have hden0 : (q.den : ℚ) ≠ 0 := Nat.cast_ne_zero.2 q.den_nz
-    have hq' : (q.num : ℚ) * (d : ℚ) = (z : ℚ) * (q.den : ℚ) := by
-      field_simp [hden0] at hq
-      linarith
-    exact_mod_cast hq'
-  have hdvd : q.den ∣ q.num.natAbs * d := by
-    have hna : q.num.natAbs * d = z.natAbs * q.den := by
-      simpa only [Int.natAbs_mul, Int.natAbs_natCast] using congrArg Int.natAbs hmul
-    rw [hna]
-    exact dvd_mul_left q.den z.natAbs
-  exact q.reduced.symm.dvd_of_dvd_mul_left hdvd
-
 private theorem linearIndependent_filter_gramSchmidt_ne_zero {n m : ℕ}
     (b : Fin n → EuclideanSpace ℝ (Fin m)) (i : Fin n) :
     let S := (Finset.Iio i).filter fun j => gramSchmidt ℝ b j ≠ 0
@@ -471,8 +428,7 @@ private theorem gramSchmidt_exists_common_den {n m : ℕ} (b : Fin n → Fin m �
   have hdet_pos : 0 < MZ.det := Int.cast_pos.1 (hdetR_eq ▸ hdet_pos_R)
   have hdet_le_R : (MZ.det : ℝ) ≤ ((Msq + 1 : ℕ) : ℝ) ^ n := by
     rw [← hdetR_eq, det_gram_eq_prod_norm_gramSchmidt_sq]
-    have hcard : Fintype.card S ≤ n := by
-      simpa using Finset.card_le_card (Finset.subset_univ S)
+    have hcard : Fintype.card S ≤ n := by simpa using Finset.card_le_card (Finset.subset_univ S)
     have hle1 : ∏ u : S, ‖gramSchmidt ℝ (fun w : S => bE w.val) u‖ ^ 2 ≤
         ∏ _u : S, ((Msq + 1 : ℕ) : ℝ) :=
       Finset.prod_le_prod₀ (fun _ _ => sq_nonneg _) fun u _ =>
@@ -491,13 +447,9 @@ private theorem gramSchmidt_exists_common_den {n m : ℕ} (b : Fin n → Fin m �
     funext u
     have horth : inner ℝ (bE u.val) (gramSchmidt ℝ bE i) = 0 := by
       rw [real_inner_comm]
-      exact (Submodule.mem_orthogonal' _ _).1
-        (Cslib.ForMathlib.InnerProductSpace.gramSchmidt_mem_orthogonal_span_Iio ℝ bE i)
-        (bE u.val) (Submodule.subset_span
-          ⟨u.val, Finset.mem_Iio.1 (Finset.mem_filter.1 u.property).1, rfl⟩)
-    have h1 : inner ℝ (bE u.val) (bE i - gramSchmidt ℝ bE i) = inner ℝ (bE u.val) (bE i) := by
-      rw [inner_sub_right, horth, sub_zero]
-    rw [← hc, inner_sum] at h1
+      exact gramSchmidt_inv_triangular ℝ bE (Finset.mem_Iio.1 (Finset.mem_filter.1 u.property).1)
+    have h1 : ∑ w : S, inner ℝ (bE u.val) (c w • bE w.val) = inner ℝ (bE u.val) (bE i) := by
+      rw [← inner_sum, hc, inner_sub_right, horth, sub_zero]
     have hmul : (MR *ᵥ c) u = ∑ w : S, inner ℝ (bE u.val) (c w • bE w.val) := by
       simp [Matrix.mulVec, dotProduct, MR, Matrix.gram_apply, inner_smul_right, mul_comm]
     rw [hmul, h1]
@@ -506,12 +458,10 @@ private theorem gramSchmidt_exists_common_den {n m : ℕ} (b : Fin n → Fin m �
   have hwc : ∀ u : S, (d : ℝ) * c u = (wZ u : ℝ) := by
     have hadj := congrArg (fun x => (Matrix.adjugate MR) *ᵥ x) hsys
     rw [Matrix.mulVec_mulVec, Matrix.adjugate_mul, Matrix.smul_mulVec, Matrix.one_mulVec] at hadj
-    have hmap : Matrix.adjugate MR = (Int.castRingHom ℝ).mapMatrix (Matrix.adjugate MZ) := by
-      rw [hMR_eq, RingHom.map_adjugate]
     intro u
     have hu := congrFun hadj u
     rw [Pi.smul_apply, smul_eq_mul, hdetR_eq, ← hd_cast, Int.cast_natCast] at hu
-    rw [hu, hmap]
+    rw [hu, hMR_eq, ← RingHom.map_adjugate]
     simp only [wZ, Matrix.mulVec, dotProduct, Int.cast_sum, Int.cast_mul]
     rfl
   refine ⟨d, Int.natAbs_pos.2 hdet_pos.ne', ?_,
@@ -520,26 +470,19 @@ private theorem gramSchmidt_exists_common_den {n m : ℕ} (b : Fin n → Fin m �
     exact_mod_cast hdet_le_R
   · apply Rat.cast_injective (α := ℝ)
     have hvg : (v k : ℝ) = (gramSchmidt ℝ bE i) k := by
-      simpa only [ratToEuclidean_apply] using congrArg (fun x : EuclideanSpace ℝ (Fin m) => x k) hv
-    have hsum : (∑ u : S, c u • bE u.val) k = ∑ u : S, c u * (b u.val k : ℝ) := by
-      have hlin : (WithLp.linearEquiv 2 ℝ (Fin m → ℝ) (∑ u : S, c u • bE u.val)) k =
-          ∑ u : S, c u * (b u.val k : ℝ) := by
-        rw [map_sum, Finset.sum_apply]
-        refine Finset.sum_congr rfl fun u _ => ?_
-        rw [map_smul, Pi.smul_apply, smul_eq_mul]
-        exact congrArg (c u * ·) (intToEuclidean_apply (b u.val) k)
-      exact hlin
-    have hck : (b i k : ℝ) - (gramSchmidt ℝ bE i) k = ∑ u : S, c u * (b u.val k : ℝ) := by
-      have h' := congrArg (fun x : EuclideanSpace ℝ (Fin m) => x k) hc
-      rw [hsum, PiLp.sub_apply, intToEuclidean_apply] at h'
-      exact h'.symm
-    push_cast
-    have hgk : (gramSchmidt ℝ bE i) k = (b i k : ℝ) - ∑ u : S, c u * (b u.val k : ℝ) := by
+      simpa only [ratToEuclidean_apply] using
+        congrArg (fun x : EuclideanSpace ℝ (Fin m) => x k) hv
+    have hck : (gramSchmidt ℝ bE i) k = (b i k : ℝ) - ∑ u : S, c u * (b u.val k : ℝ) := by
+      have h' := congrArg (fun x => (WithLp.linearEquiv 2 ℝ (Fin m → ℝ) x) k) hc
+      rw [map_sum, Finset.sum_apply, map_sub, Pi.sub_apply] at h'
+      simp only [map_smul, Pi.smul_apply, smul_eq_mul] at h'
+      change ∑ u : S, c u * (bE u.val) k = (bE i) k - (gramSchmidt ℝ bE i) k at h'
+      simp only [bE, intToEuclidean_apply] at h'
       linarith
-    rw [hvg, hgk, mul_comm, mul_sub, Finset.mul_sum]
+    push_cast
+    rw [hvg, hck, mul_comm, mul_sub, Finset.mul_sum]
     congr 1
-    refine Finset.sum_congr rfl fun u _ => ?_
-    rw [← mul_assoc, hwc u]
+    exact Finset.sum_congr rfl fun u _ => by rw [← mul_assoc, hwc u]
 
 private theorem gramSchmidt_denom_and_num_bound {n m : ℕ} (b : Fin n → Fin m → ℤ) {Msq : ℕ}
     (hM : ∀ j : Fin n, ‖intToEuclidean (b j)‖ ^ 2 ≤ (Msq : ℝ))
@@ -549,8 +492,12 @@ private theorem gramSchmidt_denom_and_num_bound {n m : ℕ} (b : Fin n → Fin m
   obtain ⟨d, hd_pos, hd_le, hmul⟩ := gramSchmidt_exists_common_den b hM i v hv
   intro k
   obtain ⟨zk, hzk⟩ := hmul k
-  have hden_le : (v k).den ≤ (Msq + 1) ^ n :=
-    (Nat.le_of_dvd hd_pos (rat_den_dvd_of_mul_eq_int hzk)).trans hd_le
+  have hden_le : (v k).den ≤ (Msq + 1) ^ n := by
+    have hvk_eq : v k = (zk : ℚ) / ((d : ℤ) : ℚ) := by
+      rw [Int.cast_natCast]; exact eq_div_of_mul_eq (Nat.cast_ne_zero.mpr hd_pos.ne') hzk
+    have h1 := Rat.den_intCast_div_le zk (Int.natCast_ne_zero.mpr hd_pos.ne')
+    rw [← hvk_eq, Int.natAbs_natCast] at h1
+    exact h1.trans hd_le
   have hvk_le : |(v k : ℝ)| ≤ ((Msq + 1 : ℕ) : ℝ) := by
     have h1 : |(v k : ℝ)| ≤ ‖gramSchmidt ℝ (fun l => intToEuclidean (b l)) i‖ := by
       have hvg : (v k : ℝ) = (gramSchmidt ℝ (fun l => intToEuclidean (b l)) i) k := by
@@ -559,23 +506,18 @@ private theorem gramSchmidt_denom_and_num_bound {n m : ℕ} (b : Fin n → Fin m
       rw [hvg]
       simpa [Real.norm_eq_abs] using
         PiLp.norm_apply_le (gramSchmidt ℝ (fun l => intToEuclidean (b l)) i) k
-    have h2 : ‖gramSchmidt ℝ (fun l => intToEuclidean (b l)) i‖ ≤ ‖intToEuclidean (b i)‖ :=
-      norm_gramSchmidt_le ℝ _ i
-    have h3 : ‖intToEuclidean (b i)‖ ^ 2 ≤ ((Msq + 1 : ℕ) : ℝ) ^ 2 := by
-      have hM1 : (Msq : ℝ) ≤ ((Msq + 1 : ℕ) : ℝ) := by cast_linarith
-      have h1le : (1 : ℝ) ≤ ((Msq + 1 : ℕ) : ℝ) := by norm_cast; omega
-      nlinarith [hM i]
-    have h4 : ‖intToEuclidean (b i)‖ ≤ ((Msq + 1 : ℕ) : ℝ) := by
-      nlinarith [norm_nonneg (intToEuclidean (b i)),
-        sq_nonneg (‖intToEuclidean (b i)‖ - ((Msq + 1 : ℕ) : ℝ))]
-    exact h1.trans (h2.trans h4)
-  have hnum_eq : ((v k).num.natAbs : ℝ) = |(v k : ℝ)| * ((v k).den : ℝ) := by
+    have h2 : ‖intToEuclidean (b i)‖ ≤ ((Msq + 1 : ℕ) : ℝ) := by
+      have hnn := norm_nonneg (intToEuclidean (b i))
+      have hsq := hM i
+      cast_nlinarith only [hnn, hsq]
+    exact h1.trans ((norm_gramSchmidt_le ℝ _ i).trans h2)
+  have hnum_R : ((v k).num.natAbs : ℝ) ≤ ((Msq + 1 : ℕ) : ℝ) ^ (n + 1) := by
     have hq : (v k : ℝ) = ((v k).num : ℝ) / ((v k).den : ℝ) := by
       exact_mod_cast (Rat.num_div_den (v k)).symm
     have hden_pos : (0 : ℝ) < ((v k).den : ℝ) := Nat.cast_pos.2 (v k).pos
-    rw [hq, abs_div, abs_of_pos hden_pos, div_mul_cancel₀ _ hden_pos.ne', ← Int.cast_natCast,
-      Int.natCast_natAbs, Int.cast_abs]
-  have hnum_R : ((v k).num.natAbs : ℝ) ≤ ((Msq + 1 : ℕ) : ℝ) ^ (n + 1) := by
+    have hnum_eq : ((v k).num.natAbs : ℝ) = |(v k : ℝ)| * ((v k).den : ℝ) := by
+      rw [hq, abs_div, abs_of_pos hden_pos, div_mul_cancel₀ _ hden_pos.ne', ← Int.cast_natCast,
+        Int.natCast_natAbs, Int.cast_abs]
     rw [hnum_eq, pow_succ']
     exact mul_le_mul hvk_le (by exact_mod_cast hden_le) (Nat.cast_nonneg _) (by positivity)
   exact ⟨hden_le, by exact_mod_cast hnum_R⟩
@@ -609,8 +551,8 @@ private def exchangeCondTable (G : RatTable) (T : IntTable) (i j : ℕ) : Bool :
   let m := T.numCols
   let gi := G.rows.getD i []
   let gj := G.rows.getD j []
-  let ni := ratDotProduct m gi gi
-  let nj := ratDotProduct m gj gj
+  let ni := ListMatrix.dotProduct m gi gi
+  let nj := ListMatrix.dotProduct m gj gj
   let mu := gsCoeffTable G T j i
   decide ((3 / 4 : ℚ) * ni ≤ nj + mu * mu * ni)
 
@@ -647,7 +589,7 @@ def lllIntTable (T : IntTable) : IntTable :=
 
 /-- Total computable `3/4`-LLL basis reduction on the **columns** of an `IntTable`.
 Well-formed square full-rank `n × n` tables are reduced by conjugating `lllIntTable` with
-`transposeIntTable`; malformed, non-square, or singular tables are returned unchanged. -/
+row-major transposition; malformed, non-square, or singular tables are returned unchanged. -/
 def lllIntTableCols (T : IntTable) : IntTable :=
   if intTableValid T then transposeIntTable (lllIntTable (transposeIntTable T)) else T
 
@@ -657,23 +599,30 @@ private theorem subRowTable_represents {n : ℕ} {T : IntTable} {B : Vector (Vec
   refine ⟨h.1, h.2.1, isTableShape_tabulateTable _ _ _, fun row col => ?_⟩
   change rowEntry (tabulateTable T.numRows T.numCols _) row.val col.val = _
   rw [rowEntry_tabulateTable_of_lt _ (h.1 ▸ row.isLt) (h.2.1 ▸ col.isLt)]
+  have hrow := congrFun (congrFun (rows_subRow B i j r) row) col
+  rw [rows_apply] at hrow
+  rw [hrow]
   by_cases hri : row = i
   · subst hri
-    simp [subRow, h.2.2.2 row col, h.2.2.2 j col]
+    simp [h.2.2.2 row col, h.2.2.2 j col]
   · have hne : row.val ≠ i.val := Fin.val_ne_of_ne hri
-    simp [subRow, hne, h.2.2.2 row col, Vector.getElem_set_ne _ _ (Ne.symm hne)]
+    simp [hne, Function.update_of_ne hri, h.2.2.2 row col]
+
+private theorem gsCoeffTable_eq {n : ℕ} {T : IntTable} {B : Vector (Vector ℤ n) n}
+    (h : Represents T B) {G : RatTable} {Gv : Vector (Vector ℚ n) n}
+    (hG : ∀ r c : Fin n, G.entry r.val c.val = Gv[r][c]) (i j : Fin n) :
+    gsCoeffTable G T i.val j.val = gsCoeff Gv B i j := by
+  unfold gsCoeffTable gsCoeff
+  rw [h.2.1, projCoeffList_eq_projCoeff]
+  congr 1
+  · funext k; exact hG j k
+  · funext k; simp [List.getD_eq_getElem?_getD, k.isLt, h.2.2.2 i k]
 
 private theorem reduceStepTable_represents {n : ℕ} {T : IntTable} {B : Vector (Vector ℤ n) n}
     (h : Represents T B) {G : RatTable} {Gv : Vector (Vector ℚ n) n}
     (hG : ∀ r c : Fin n, G.entry r.val c.val = Gv[r][c]) (i j : Fin n) :
     Represents (reduceStepTable G T i.val j.val) (reduceStep Gv B i j) := by
-  have hcoeff : gsCoeffTable G T i.val j.val = gsCoeff Gv B i j := by
-    unfold gsCoeffTable gsCoeff
-    rw [h.2.1, projCoeffList_eq_projCoeff]
-    congr 1
-    · funext k; exact hG j k
-    · funext k; simp [List.getD_eq_getElem?_getD, k.isLt, h.2.2.2 i k]
-  rw [reduceStepTable, reduceStep, hcoeff]
+  rw [reduceStepTable, reduceStep_eq, gsCoeffTable_eq h hG i j]
   exact subRowTable_represents h i j _
 
 private theorem reduceRowTable_represents {n : ℕ} {G : RatTable} {Gv : Vector (Vector ℚ n) n}
@@ -683,14 +632,14 @@ private theorem reduceRowTable_represents {n : ℕ} {G : RatTable} {Gv : Vector 
     Represents (reduceRowTable G i.val t T) (reduceRow Gv i t B) := by
   intro t
   induction t with
-  | zero => intro _ _ _ h; simpa [reduceRowTable, reduceRow] using h
+  | zero => intro _ _ _ h; simpa [reduceRowTable] using h
   | succ t ih =>
     intro ht T B h
     have htn : t < n := by have := i.isLt; omega
     have hmin1 : min (t + 1) i.val = t + 1 := Nat.min_eq_left ht
     have hmin2 : min t i.val = t := Nat.min_eq_left (Nat.le_of_succ_le ht)
     simp only [reduceRowTable, hmin1, List.range_succ, List.reverse_append, List.reverse_cons,
-      List.reverse_nil, List.nil_append, List.cons_append, List.foldl_cons, reduceRow, htn,
+      List.reverse_nil, List.nil_append, List.cons_append, List.foldl_cons, reduceRow_succ, htn,
       dite_true]
     simpa only [reduceRowTable, hmin2] using
       ih (Nat.le_of_succ_le ht) (reduceStepTable_represents h hG i ⟨t, htn⟩)
@@ -701,28 +650,27 @@ private theorem swapRowsTable_represents {n : ℕ} {T : IntTable} {B : Vector (V
   refine ⟨h.1, h.2.1, isTableShape_tabulateTable _ _ _, fun row col => ?_⟩
   change rowEntry (tabulateTable T.numRows T.numCols _) row.val col.val = _
   rw [rowEntry_tabulateTable_of_lt _ (h.1 ▸ row.isLt) (h.2.1 ▸ col.isLt)]
-  simp only [swapRows, Fin.getElem_fin, Vector.getElem_swap]
-  split_ifs with h1 h2
-  · exact h.2.2.2 j col
-  · exact h.2.2.2 i col
-  · exact h.2.2.2 row col
+  have hrow := congrFun (congrFun (rows_swapRows B i j) row) col
+  rw [rows_apply, Function.comp_apply, rows_apply] at hrow
+  rw [hrow, Equiv.swap_apply_def]
+  by_cases h1 : row = i
+  · subst h1; simp [h.2.2.2 j col]
+  · by_cases h2 : row = j
+    · subst h2; simp [h1, Fin.val_ne_of_ne h1, h.2.2.2 i col]
+    · simp [h1, h2, Fin.val_ne_of_ne h1, Fin.val_ne_of_ne h2, h.2.2.2 row col]
 
 private theorem exchangeCondTable_eq {n : ℕ} {T : IntTable} {B : Vector (Vector ℤ n) n}
     (h : Represents T B) {G : RatTable} {Gv : Vector (Vector ℚ n) n}
     (hG : ∀ r c : Fin n, G.entry r.val c.val = Gv[r][c]) (i j : Fin n) :
     exchangeCondTable G T i.val j.val = decide (exchangeCondQ (3 / 4) Gv B i j) := by
-  have hcoeff : gsCoeffTable G T j.val i.val = gsCoeff Gv B j i := by
-    unfold gsCoeffTable gsCoeff
-    rw [h.2.1, projCoeffList_eq_projCoeff]
-    congr 1
-    · funext k; exact hG i k
-    · funext k; simp [List.getD_eq_getElem?_getD, k.isLt, h.2.2.2 j k]
-  have hdot : ∀ r : Fin n, ratDotProduct T.numCols (G.rows.getD r.val []) (G.rows.getD r.val []) =
-      dotProduct (fun k : Fin n => Gv[r][k]) (fun k : Fin n => Gv[r][k]) := by
+  have hdot : ∀ r : Fin n,
+      ListMatrix.dotProduct T.numCols (G.rows.getD r.val []) (G.rows.getD r.val []) =
+        dotProduct (fun k : Fin n => Gv[r][k]) (fun k : Fin n => Gv[r][k]) := by
     intro r
-    rw [h.2.1, ratDotProduct_eq_dotProduct]
-    congr 1 <;> funext k <;> exact hG r k
-  simp only [exchangeCondTable, exchangeCondQ, hcoeff, hdot i, hdot j, sq]
+    rw [h.2.1, ListMatrix.dotProduct_eq_sum_map_range, List.sum_map_range, dotProduct]
+    refine Finset.sum_congr rfl fun k _ => ?_
+    simp only [row_getD_eq_entry, hG r k]
+  simp only [exchangeCondTable, exchangeCondQ, gsCoeffTable_eq h hG j i, hdot i, hdot j, sq]
 
 private theorem lllStep_iterate_of_ge {T : IntTable} {k : ℕ} (hk : ¬ k < T.numRows) :
     ∀ fuel : ℕ, lllStep^[fuel] (T, k) = (T, k) := by
@@ -737,10 +685,10 @@ private theorem lllStep_iterate_represents {n : ℕ} :
     Represents T B → Represents (lllStep^[fuel] (T, k)).1 (lllLoop (3 / 4) fuel B k) := by
   intro fuel
   induction fuel with
-  | zero => intro T B k h; exact h
+  | zero => intro T B k h; simpa using h
   | succ fuel ih =>
     intro T B k h
-    rw [Function.iterate_succ_apply, lllStep, lllLoop]
+    rw [Function.iterate_succ_apply, lllStep, lllLoop_succ]
     dsimp only
     rw [h.1]
     by_cases hk : k < n
@@ -768,34 +716,23 @@ private theorem lllStep_iterate_represents {n : ℕ} :
 
 private theorem tableSqNormSum_eq {n : ℕ} {T : IntTable} {B : Vector (Vector ℤ n) n}
     (h : Represents T B) : tableSqNormSum T = sqNormSum B := by
-  unfold tableSqNormSum sqNormSum
-  rw [h.1, h.2.1, List.sum_map_range]
+  rw [tableSqNormSum, sqNormSum_eq, h.1, h.2.1, List.sum_map_range]
   congr 1
   refine Finset.sum_congr rfl fun i _ => ?_
   rw [ListMatrix.dotProduct_eq_sum_map_range, List.sum_map_range, dotProduct]
   refine Finset.sum_congr rfl fun j _ => ?_
   simp only [row_getD_eq_entry, h.2.2.2 i j, rows_apply]
 
-private theorem nat_log_two_eq_size_sub_one (m : ℕ) : Nat.log 2 m = m.size - 1 := by
-  by_cases hm : m = 0
-  · subst hm; simp
-  · have hpos : 0 < m := Nat.pos_of_ne_zero hm
-    have hsz_pos : 0 < m.size := Nat.size_pos.2 hpos
-    have hlt : m < 2 ^ (m.size - 1 + 1) := by
-      simpa [Nat.sub_add_cancel hsz_pos] using Nat.lt_size_self m
-    have hle : 2 ^ (m.size - 1) ≤ m := by
-      by_contra h
-      have h1 : m.size ≤ m.size - 1 := Nat.size_le.2 (Nat.lt_of_not_ge h)
-      omega
-    exact (Nat.log_eq_iff (Or.inr ⟨by decide, hm⟩)).2 ⟨hle, hlt⟩
-
 private theorem lllFuel_eq_of_represents {n : ℕ} {T : IntTable} {B : Vector (Vector ℤ n) n}
     (h : Represents T B) (hdet : (vecToMatrix B).det ≠ 0) :
     lllFuel T = n + 2 * (swapBudget n (sqNormSum B) + 1) := by
   have hval : intTableValid T = true := (intTableValid_eq_true_iff T).2
     ⟨h.1.trans h.2.1.symm, h.2.2.1, by rw [detRows_eq_vecToMatrix_det h]; exact hdet⟩
-  simp only [lllFuel, hval, ↓reduceIte, h.1, tableSqNormSum_eq h, swapBudget,
-    nat_log_two_eq_size_sub_one]
+  have hlog : (sqNormSum B).size - 1 = Nat.log 2 (sqNormSum B) := by
+    rcases eq_or_ne (sqNormSum B) 0 with h0 | h0
+    · simp [h0]
+    · rw [Nat.size_eq_log_two_add_one h0, Nat.add_sub_cancel]
+  simp only [lllFuel, hval, ↓reduceIte, h.1, tableSqNormSum_eq h, swapBudget, hlog]
 
 /-! ### 5. Exact correctness theorems for `lllIntTable` and `lllIntTableCols` -/
 
@@ -806,17 +743,14 @@ private theorem intTableValid_eq_false_of_not_wellFormed {T : IntTable}
   · have h' := (intTableValid_eq_true_iff T).1 hv
     exact absurd ⟨h'.1, h'.2.1⟩ h
 
-private theorem intTableValid_ofMatrix_eq_false_of_det_eq_zero {n : ℕ}
-    {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det = 0) :
-    intTableValid (RowTable.ofMatrix B) = false := by
+private theorem intTableValid_ofMatrix {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) :
+    intTableValid (RowTable.ofMatrix B) = decide (B.det ≠ 0) := by
   have hrep := represents_ofMatrix B
-  have hdet0 : Cslib.Circuits.Rational.detRows (RowTable.ofMatrix B).rows = 0 := by
-    rw [detRows_eq_vecToMatrix_det hrep]
-    have hM : vecToMatrix (matrixToVec B) = B := by ext i j; simp [vecToMatrix, matrixToVec]
-    rw [hM, hB]
-  cases hv : intTableValid (RowTable.ofMatrix B)
-  · rfl
-  · exact absurd hdet0 ((intTableValid_eq_true_iff _).1 hv).2.2
+  have hM : vecToMatrix (matrixToVec B) = B := by ext i j; simp [vecToMatrix, matrixToVec]
+  have hdet : Cslib.Circuits.Rational.detRows (RowTable.ofMatrix B).rows = B.det := by
+    rw [detRows_eq_vecToMatrix_det hrep, hM]
+  exact Bool.eq_iff_iff.2 <| by
+    simp [intTableValid_eq_true_iff, RowTable.wellFormed_ofMatrix, hdet]
 
 /-- `lllIntTable` returns non-square or malformed tables unchanged. -/
 theorem lllIntTable_eq_self_of_not_wellFormed {T : IntTable}
@@ -826,7 +760,7 @@ theorem lllIntTable_eq_self_of_not_wellFormed {T : IntTable}
 /-- `lllIntTable` returns singular square matrices unchanged. -/
 theorem lllIntTable_ofMatrix_of_det_eq_zero {n : ℕ} {B : Matrix (Fin n) (Fin n) ℤ}
     (hB : B.det = 0) : lllIntTable (RowTable.ofMatrix B) = RowTable.ofMatrix B := by
-  simp [lllIntTable, lllFuel, intTableValid_ofMatrix_eq_false_of_det_eq_zero hB]
+  simp [lllIntTable, lllFuel, intTableValid_ofMatrix, hB]
 
 /-- `lllIntTable (RowTable.ofMatrix B)` is always a well-formed `n × n` `IntTable`. -/
 theorem lllIntTable_wellFormed_ofMatrix {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) :
@@ -860,7 +794,7 @@ theorem lllIntTable_ofMatrix_spec {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) (hB
   have hfuel : lllFuel (RowTable.ofMatrix B) = n + 2 * (swapBudget n (sqNormSum Bv) + 1) :=
     lllFuel_eq_of_represents hrep (hM.symm ▸ hB)
   have hrep' : Represents (lllIntTable (RowTable.ofMatrix B)) (lll Bv) := by
-    rw [lllIntTable, hfuel, lll]
+    rw [lllIntTable, hfuel, lll_eq_lllLoop]
     exact lllStep_iterate_represents _ 0 hrep
   let B' := vecToMatrix (lll Bv)
   have hrowsB' : rows (lll Bv) = fun i => B' i := by funext i j; simp [B', vecToMatrix]
@@ -888,7 +822,7 @@ theorem lllIntTableCols_eq_self_of_not_wellFormed {T : IntTable}
 /-- `lllIntTableCols` returns singular square matrices unchanged. -/
 theorem lllIntTableCols_ofMatrix_of_det_eq_zero {n : ℕ} {B : Matrix (Fin n) (Fin n) ℤ}
     (hB : B.det = 0) : lllIntTableCols (RowTable.ofMatrix B) = RowTable.ofMatrix B := by
-  simp [lllIntTableCols, intTableValid_ofMatrix_eq_false_of_det_eq_zero hB]
+  simp [lllIntTableCols, intTableValid_ofMatrix, hB]
 
 /-- `lllIntTableCols (RowTable.ofMatrix B)` is always a well-formed `n × n` `IntTable`. -/
 theorem lllIntTableCols_wellFormed_ofMatrix {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) :
@@ -899,10 +833,7 @@ theorem lllIntTableCols_wellFormed_ofMatrix {n : ℕ} (B : Matrix (Fin n) (Fin n
   · rw [lllIntTableCols_ofMatrix_of_det_eq_zero hB]
     exact ⟨rfl, rfl, RowTable.wellFormed_ofMatrix B⟩
   · have hval : intTableValid (RowTable.ofMatrix B) = true := by
-      have hrep := represents_ofMatrix B
-      have hM : vecToMatrix (matrixToVec B) = B := by ext i j; simp [vecToMatrix, matrixToVec]
-      exact (intTableValid_eq_true_iff _).2
-        ⟨rfl, RowTable.wellFormed_ofMatrix B, by rw [detRows_eq_vecToMatrix_det hrep, hM]; exact hB⟩
+      simp [intTableValid_ofMatrix, hB]
     rw [lllIntTableCols, ite_eq_left hval, transposeIntTable_ofMatrix]
     have hwf := lllIntTable_wellFormed_ofMatrix Bᵀ
     exact ⟨hwf.2.1, hwf.1, wellFormed_transposeIntTable _⟩
@@ -926,10 +857,7 @@ theorem lllIntTableCols_ofMatrix_spec {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ)
   have hBt : Bᵀ.det ≠ 0 := by rwa [Matrix.det_transpose]
   obtain ⟨C, hCeq, hCabs, hCdet, hCspan, hCred, hCli⟩ := lllIntTable_ofMatrix_spec Bᵀ hBt
   have hval : intTableValid (RowTable.ofMatrix B) = true := by
-    have hrep := represents_ofMatrix B
-    have hM : vecToMatrix (matrixToVec B) = B := by ext i j; simp [vecToMatrix, matrixToVec]
-    exact (intTableValid_eq_true_iff _).2
-      ⟨rfl, RowTable.wellFormed_ofMatrix B, by rw [detRows_eq_vecToMatrix_det hrep, hM]; exact hB⟩
+    simp [intTableValid_ofMatrix, hB]
   have hcolC : (fun j : Fin n => intToEuclidean (C j)) = fun j : Fin n =>
       (WithLp.toLp 2 fun i : Fin n => (Cᵀ i j : ℝ) : EuclideanSpace ℝ (Fin n)) := by
     funext j; exact intToEuclidean_eq_toLp (C j)
@@ -944,40 +872,6 @@ theorem lllIntTableCols_ofMatrix_spec {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ)
 
 /-! ### 6. Encoding-length bounds and polynomial-time component certificates -/
 
-private theorem length_intTableEnc_eq (T : IntTable) :
-    (IntTable.enc T).length =
-      2 * T.numRows + 1 + (2 * T.numCols + 1 + (encList (encList encIntBin) T.rows).length) := by
-  rw [IntTable.enc_apply, length_encProd, length_encProd, encUnary_apply, List.length_replicate,
-    encUnary_apply, List.length_replicate]
-
-private theorem length_ratTableEnc_eq (G : RatTable) :
-    (RatTable.enc G).length =
-      2 * G.numRows + 1 + (2 * G.numCols + 1 + (encList (encList encRat) G.rows).length) := by
-  rw [RatTable.enc_apply, length_encProd, length_encProd, encUnary_apply, List.length_replicate,
-    encUnary_apply, List.length_replicate]
-
-private theorem intTable_dim_and_entry_bounds (T : IntTable) :
-    let L := (IntTable.enc T).length
-    T.numRows ≤ L ∧ T.numCols ≤ L ∧ ∀ i j, (T.entry i j).natAbs < 2 ^ L := by
-  intro L
-  have hL := length_intTableEnc_eq T
-  have hrows_le : (encList (encList encIntBin) T.rows).length ≤ L := by omega
-  refine ⟨by omega, by omega, fun i j => ?_⟩
-  unfold RowTable.entry
-  by_cases hi : i < T.rows.length
-  · rw [List.getD_eq_getElem _ _ hi]
-    by_cases hj : j < T.rows[i].length
-    · rw [List.getD_eq_getElem _ _ hj]
-      have h1 : (encIntBin T.rows[i][j]).length ≤ (encList encIntBin T.rows[i]).length :=
-        SizedListEncoding.length_elem_le T.rows[i] _ (List.getElem_mem hj)
-      have h2 : (encList encIntBin T.rows[i]).length ≤
-          (encList (encList encIntBin) T.rows).length :=
-        SizedListEncoding.length_elem_le T.rows _ (List.getElem_mem hi)
-      rw [length_encIntBin] at h1
-      exact (Nat.lt_size_self _).trans_le (Nat.pow_le_pow_right (by omega) (by omega))
-    · rw [List.getD_eq_default _ _ (by omega)]; exact Nat.two_pow_pos L
-  · rw [List.getD_eq_default T.rows [] (by omega), List.getD_nil]; exact Nat.two_pow_pos L
-
 private theorem intTable_rowSqNorm_le (T : IntTable) (i : Fin T.numRows) :
     ‖intToEuclidean (fun k : Fin T.numCols => T.entry i.val k.val)‖ ^ 2 ≤
       ((T.numCols * 2 ^ (2 * (IntTable.enc T).length) : ℕ) : ℝ) := by
@@ -987,7 +881,7 @@ private theorem intTable_rowSqNorm_le (T : IntTable) (i : Fin T.numRows) :
         ((2 ^ (2 * (IntTable.enc T).length) : ℕ) : ℝ) := by
     intro k
     rw [intToEuclidean_apply, Real.norm_eq_abs, sq_abs]
-    have habs := (intTable_dim_and_entry_bounds T).2.2 i.val k.val
+    have habs := IntTable.natAbs_entry_lt_two_pow_enc T i.val k.val
     have hsq : (T.entry i.val k.val).natAbs ^ 2 ≤ 2 ^ (2 * (IntTable.enc T).length) := by
       calc (T.entry i.val k.val).natAbs ^ 2 ≤ (2 ^ (IntTable.enc T).length) ^ 2 :=
             Nat.pow_le_pow_left habs.le 2
@@ -1002,90 +896,6 @@ private theorem intTable_rowSqNorm_le (T : IntTable) (i : Fin T.numRows) :
         Finset.sum_le_sum fun k _ => hterm k
     _ = ((T.numCols * 2 ^ (2 * (IntTable.enc T).length) : ℕ) : ℝ) := by simp
 
-private theorem length_encIntTable_le_of_entry_bound {T : IntTable} (hwf : T.WellFormed) {b : ℕ}
-    (hb : ∀ i < T.numRows, ∀ j < T.numCols, (T.entry i j).natAbs < 2 ^ b) :
-    (IntTable.enc T).length ≤
-      2 * T.numRows + 1 +
-        (2 * T.numCols + 1 + T.numRows * (2 * (T.numCols * (2 * (b + 1) + 1)) + 1)) := by
-  have hrow : ∀ row ∈ T.rows, (encList encIntBin row).length ≤ T.numCols * (2 * (b + 1) + 1) := by
-    intro row hrow
-    obtain ⟨ri, hri, rfl⟩ := List.getElem_of_mem hrow
-    have hri' : ri < T.numRows := hwf.1 ▸ hri
-    have hrl : T.rows[ri].length = T.numCols := hwf.2 _ (List.getElem_mem hri)
-    refine (length_encList_le encIntBin T.rows[ri] (b := b + 1) fun z hz => ?_).trans (by rw [hrl])
-    obtain ⟨ci, hci, rfl⟩ := List.getElem_of_mem hz
-    have hci' : ci < T.numCols := hrl ▸ hci
-    have hent : T.entry ri ci = T.rows[ri][ci] := by
-      simp [RowTable.entry, List.getD_eq_getElem?_getD, hri, hci]
-    rw [length_encIntBin]
-    exact Nat.add_le_add_right (Nat.size_le.2 (hent ▸ hb ri hri' ci hci')) 1
-  have hrows : (encList (encList encIntBin) T.rows).length ≤
-      T.numRows * (2 * (T.numCols * (2 * (b + 1) + 1)) + 1) :=
-    (length_encList_le (encList encIntBin) T.rows hrow).trans (by rw [hwf.1])
-  rw [length_intTableEnc_eq]
-  exact Nat.add_le_add_left (Nat.add_le_add_left hrows _) _
-
-private theorem length_encRatTable_le_of_entry_bound {G : RatTable} (hwf : G.WellFormed)
-    {bNum bDen : ℕ}
-    (hb : ∀ i < G.numRows, ∀ j < G.numCols,
-      (G.entry i j).num.natAbs ≤ 2 ^ bNum ∧ (G.entry i j).den ≤ 2 ^ bDen) :
-    (RatTable.enc G).length ≤
-      2 * G.numRows + 1 +
-        (2 * G.numCols + 1 +
-          G.numRows * (2 * (G.numCols * (2 * (2 * (bNum + 1) + (bDen + 1) + 3) + 1)) + 1)) := by
-  let e := 2 * (bNum + 1) + (bDen + 1) + 3
-  have hrow : ∀ row ∈ G.rows, (encList encRat row).length ≤ G.numCols * (2 * e + 1) := by
-    intro row hrow
-    obtain ⟨ri, hri, rfl⟩ := List.getElem_of_mem hrow
-    have hri' : ri < G.numRows := hwf.1 ▸ hri
-    have hrl : G.rows[ri].length = G.numCols := hwf.2 _ (List.getElem_mem hri)
-    refine (length_encList_le encRat G.rows[ri] (b := e) fun q hq => ?_).trans (by rw [hrl])
-    obtain ⟨ci, hci, rfl⟩ := List.getElem_of_mem hq
-    have hci' : ci < G.numCols := hrl ▸ hci
-    have hent : G.entry ri ci = G.rows[ri][ci] := by
-      simp [RowTable.entry, List.getD_eq_getElem?_getD, hri, hci]
-    obtain ⟨hn, hd⟩ := hb ri hri' ci hci'
-    rw [hent] at hn hd
-    have h1 := length_encRat_le G.rows[ri][ci] hn hd
-    have hsz1 : (2 ^ bNum).size ≤ bNum + 1 := by nat_log
-    have hsz2 : (2 ^ bDen).size ≤ bDen + 1 := by nat_log
-    dsimp only [e]
-    omega
-  have hrows : (encList (encList encRat) G.rows).length ≤
-      G.numRows * (2 * (G.numCols * (2 * e + 1)) + 1) :=
-    (length_encList_le (encList encRat) G.rows hrow).trans (by rw [hwf.1])
-  rw [length_ratTableEnc_eq]
-  exact Nat.add_le_add_left (Nat.add_le_add_left hrows _) _
-
-private theorem ratTable_row_bounds (G : RatTable) (j : ℕ) :
-    let L := (RatTable.enc G).length
-    let r := G.rows.getD j []
-    r.length ≤ L ∧
-      (∀ q ∈ r, q.num.natAbs < 2 ^ L ∧ q.den < 2 ^ L) ∧
-      rowDenomProd r ≤ 2 ^ (L * L) := by
-  intro L r
-  have hL := length_ratTableEnc_eq G
-  have hrows_le : (encList (encList encRat) G.rows).length ≤ L := by omega
-  have hr_enc : (encList encRat r).length ≤ L := by
-    dsimp only [r]
-    by_cases hj : j < G.rows.length
-    · rw [List.getD_eq_getElem _ _ hj]
-      exact (SizedListEncoding.length_elem_le G.rows _ (List.getElem_mem hj)).trans hrows_le
-    · rw [List.getD_eq_default _ _ (by omega)]; simp
-  have hr_len : r.length ≤ L :=
-    (SizedListEncoding.length_le (encA := encRat) (encL := encList encRat) r).trans hr_enc
-  have hmem : ∀ q ∈ r, q.num.natAbs < 2 ^ L ∧ q.den < 2 ^ L := by
-    intro q hq
-    have hq_len : (encRat q).length ≤ L :=
-      (SizedListEncoding.length_elem_le r q hq).trans hr_enc
-    exact ⟨(natAbs_num_lt_two_pow_length_encRat q).trans_le
-        (Nat.pow_le_pow_right (by omega) hq_len),
-      (den_lt_two_pow_length_encRat q).trans_le (Nat.pow_le_pow_right (by omega) hq_len)⟩
-  have hden : rowDenomProd r ≤ 2 ^ (L * L) :=
-    (rowDenomProd_le_pow fun q hq => (hmem q hq).2.le).trans
-      (Nat.pow_le_pow_right (by omega) (Nat.mul_le_mul_right L hr_len))
-  exact ⟨hr_len, hmem, hden⟩
-
 @[local fun_prop]
 private theorem computableInPolyTime_ratTableRow {α : Type} {encIn : α ↪ List Bool}
     {M : α → RatTable} {i : α → ℕ}
@@ -1095,13 +905,14 @@ private theorem computableInPolyTime_ratTableRow {α : Type} {encIn : α ↪ Lis
   listGetDWithInput (by fun_prop) hi []
 
 @[local fun_prop]
-private theorem computableInPolyTime_ratDotProduct {α : Type} {encIn : α ↪ List Bool}
+private theorem computableInPolyTime_ratListDotProduct {α : Type} {encIn : α ↪ List Bool}
     {m : α → ℕ} {v w : α → List ℚ}
     (hm : ComputableInPolyTime m encIn encUnary)
     (hv : ComputableInPolyTime v encIn (encList encRat))
     (hw : ComputableInPolyTime w encIn (encList encRat)) :
-    ComputableInPolyTime (fun a => ratDotProduct (m a) (v a) (w a)) encIn encRat := by
-  polytime [ratDotProduct]
+    ComputableInPolyTime (fun a => ListMatrix.dotProduct (m a) (v a) (w a)) encIn encRat := by
+  simp only [ListMatrix.dotProduct_eq_sum_map_range]
+  polytime
 
 @[local fun_prop]
 private theorem computableInPolyTime_projCoeffList {α : Type} {encIn : α ↪ List Bool}
@@ -1115,72 +926,13 @@ private theorem computableInPolyTime_projCoeffList {α : Type} {encIn : α ↪ L
 @[local fun_prop]
 private theorem computableInPolyTime_initRatTable :
     ComputableInPolyTime initRatTable IntTable.enc RatTable.enc := by
-  change ComputableInPolyTime (fun T : IntTable =>
-    ⟨T.numRows, T.numCols, (List.range T.numRows).map fun i =>
-      (List.range T.numCols).map fun k => (rowEntry T.rows i k : ℚ)⟩) IntTable.enc RatTable.enc
-  polytime
+  polytime [initRatTable, RowTable.tabulate]
 
 @[local fun_prop]
 private theorem computableInPolyTime_gsStep :
     ComputableInPolyTime (fun p : (IntTable × RatTable) × ℕ => gsStep p.1.1 p.1.2 p.2)
       (encProd (encProd IntTable.enc RatTable.enc) encUnary) RatTable.enc := by
-  unfold gsStep
-  refine RatTable.enc_mk_polyTime (by polytime) (by polytime) ?_
-  have hbt : ComputableInPolyTime
-      (fun p : (IntTable × RatTable) × ℕ =>
-        (List.range p.1.1.numCols).map fun k => (p.1.1.entry p.2 k : ℚ))
-      (encProd (encProd IntTable.enc RatTable.enc) encUnary) (encList encRat) := by
-    simp only [intTable_entry_eq_rowEntry]
-    polytime
-  have hcoeffs : ComputableInPolyTime
-      (fun p : (IntTable × RatTable) × ℕ =>
-        (List.range p.2).map fun j =>
-          projCoeffList p.1.1.numCols (p.1.2.rows.getD j [])
-            ((List.range p.1.1.numCols).map fun k => (p.1.1.entry p.2 k : ℚ)))
-      (encProd (encProd IntTable.enc RatTable.enc) encUnary) (encList encRat) :=
-    mapWithInput (by polytime)
-      (computableInPolyTime_projCoeffList (by polytime) (by polytime) (hbt.comp (by polytime)))
-  have hnew : ComputableInPolyTime
-      (fun p : (IntTable × RatTable) × ℕ =>
-        (List.range p.1.1.numCols).map fun k =>
-          (p.1.1.entry p.2 k : ℚ) -
-            ((List.range p.2).map fun j =>
-              ((List.range p.2).map fun j' =>
-                projCoeffList p.1.1.numCols (p.1.2.rows.getD j' [])
-                  ((List.range p.1.1.numCols).map fun k' => (p.1.1.entry p.2 k' : ℚ))).getD j 0 *
-                p.1.2.entry j k).sum)
-      (encProd (encProd IntTable.enc RatTable.enc) encUnary) (encList encRat) := by
-    refine mapWithInput (by polytime) ?_
-    have hcoeff_get : ComputableInPolyTime
-        (fun q : (((IntTable × RatTable) × ℕ) × ℕ) × ℕ =>
-          ((List.range q.1.1.2).map fun j' =>
-            projCoeffList q.1.1.1.1.numCols (q.1.1.1.2.rows.getD j' [])
-              ((List.range q.1.1.1.1.numCols).map fun k' =>
-                (q.1.1.1.1.entry q.1.1.2 k' : ℚ))).getD q.2 0)
-        (encProd (encProd (encProd (encProd IntTable.enc RatTable.enc) encUnary) encUnary) encUnary)
-        encRat :=
-      listGetDWithInput (hcoeffs.comp (by polytime)) (by polytime) 0
-    have hg_entry : ComputableInPolyTime
-        (fun q : (((IntTable × RatTable) × ℕ) × ℕ) × ℕ => q.1.1.1.2.entry q.2 q.1.2)
-        (encProd (encProd (encProd (encProd IntTable.enc RatTable.enc) encUnary) encUnary) encUnary)
-        encRat :=
-      listGetDWithInput (by polytime) (by polytime) 0
-    have hsum : ComputableInPolyTime
-        (fun q : ((IntTable × RatTable) × ℕ) × ℕ =>
-          ((List.range q.1.2).map fun j =>
-            ((List.range q.1.2).map fun j' =>
-              projCoeffList q.1.1.1.numCols (q.1.1.2.rows.getD j' [])
-                ((List.range q.1.1.1.numCols).map fun k' =>
-                  (q.1.1.1.entry q.1.2 k' : ℚ))).getD j 0 *
-              q.1.1.2.entry j q.2).sum)
-        (encProd (encProd (encProd IntTable.enc RatTable.enc) encUnary) encUnary) encRat :=
-      rat_sum.comp (mapWithInput (by polytime) (rat_mul' hcoeff_get hg_entry))
-    exact rat_sub' (by simp only [intTable_entry_eq_rowEntry]; polytime) hsum
-  exact mapWithInput (by polytime)
-    ((by polytime : ComputableInPolyTime
-      (fun q : ((IntTable × RatTable) × ℕ) × ℕ => decide (q.2 = q.1.2))
-      (encProd (encProd (encProd IntTable.enc RatTable.enc) encUnary) encUnary) encBool).ite_decide
-      (hnew.comp (by polytime)) (by polytime))
+  polytime [gsStep]
 
 private def gsStateSizeBound (L : ℕ) : ℕ :=
   let bNum := (L + 1) * (3 * L + 1)
@@ -1191,35 +943,42 @@ private theorem length_encRatTable_of_gsInv {T : IntTable} {t : ℕ} {G : RatTab
     (hG : GSInv T t G) : (RatTable.enc G).length ≤ gsStateSizeBound (IntTable.enc T).length := by
   set L := (IntTable.enc T).length
   obtain ⟨hr, hc, hwf, hlt, hge⟩ := hG
-  obtain ⟨hTLr, hTLc, hTent⟩ := intTable_dim_and_entry_bounds T
+  have hTLr : T.numRows ≤ L := IntTable.numRows_le_length_enc T
+  have hTLc : T.numCols ≤ L := IntTable.numCols_le_length_enc T
   let Msq := T.numCols * 2 ^ (2 * L)
   have hMsq1 : Msq + 1 ≤ 2 ^ (3 * L + 1) := by
     dsimp only [Msq]; nat_log
+  set bNum := (L + 1) * (3 * L + 1)
+  set bDen := L * (3 * L + 1)
   have hent : ∀ i < G.numRows, ∀ k < G.numCols,
-      (G.entry i k).num.natAbs ≤ 2 ^ ((L + 1) * (3 * L + 1)) ∧
-      (G.entry i k).den ≤ 2 ^ (L * (3 * L + 1)) := by
+      (encRat (G.entry i k)).length ≤ 2 * (bNum + 1) + (bDen + 1) + 3 := by
     intro i hi k hk
     have hi' : i < T.numRows := hr ▸ hi
     have hk' : k < T.numCols := hc ▸ hk
-    by_cases hit : i < t
-    · have hbd := gramSchmidt_denom_and_num_bound
-        (fun l : Fin T.numRows => fun c : Fin T.numCols => T.entry l.val c.val)
-        (intTable_rowSqNorm_le T) ⟨i, hi'⟩
-        (fun c : Fin T.numCols => G.entry i c.val) (hlt ⟨i, hi'⟩ hit) ⟨k, hk'⟩
-      refine ⟨hbd.2.trans ((Nat.pow_le_pow_left hMsq1 _).trans ?_),
-        hbd.1.trans ((Nat.pow_le_pow_left hMsq1 _).trans ?_)⟩
-      · rw [← pow_mul, mul_comm]; exact Nat.pow_le_pow_right (by omega)
-          (Nat.mul_le_mul_right _ (Nat.add_le_add_right hTLr 1))
-      · rw [← pow_mul, mul_comm]; exact Nat.pow_le_pow_right (by omega)
-          (Nat.mul_le_mul_right _ hTLr)
-    · rw [hge ⟨i, hi'⟩ (Nat.le_of_not_lt hit) ⟨k, hk'⟩]
-      refine ⟨?_, ?_⟩
-      · simpa only [Rat.num_intCast] using
-          (hTent i k).le.trans (Nat.pow_le_pow_right (by omega) (by nlinarith))
-      · simpa only [Rat.den_intCast] using Nat.one_le_two_pow
-  refine (length_encRatTable_le_of_entry_bound hwf hent).trans ?_
+    have hnd : (G.entry i k).num.natAbs ≤ 2 ^ bNum ∧ (G.entry i k).den ≤ 2 ^ bDen := by
+      by_cases hit : i < t
+      · have hbd := gramSchmidt_denom_and_num_bound
+          (fun l : Fin T.numRows => fun c : Fin T.numCols => T.entry l.val c.val)
+          (intTable_rowSqNorm_le T) ⟨i, hi'⟩
+          (fun c : Fin T.numCols => G.entry i c.val) (hlt ⟨i, hi'⟩ hit) ⟨k, hk'⟩
+        refine ⟨hbd.2.trans ((Nat.pow_le_pow_left hMsq1 _).trans ?_),
+          hbd.1.trans ((Nat.pow_le_pow_left hMsq1 _).trans ?_)⟩
+        · rw [← pow_mul, mul_comm]; exact Nat.pow_le_pow_right (by omega)
+            (Nat.mul_le_mul_right _ (Nat.add_le_add_right hTLr 1))
+        · rw [← pow_mul, mul_comm]; exact Nat.pow_le_pow_right (by omega)
+            (Nat.mul_le_mul_right _ hTLr)
+      · rw [hge ⟨i, hi'⟩ (Nat.le_of_not_lt hit) ⟨k, hk'⟩]
+        refine ⟨?_, by simpa only [Rat.den_intCast] using Nat.one_le_two_pow⟩
+        simpa only [Rat.num_intCast] using
+          (IntTable.natAbs_entry_lt_two_pow_enc T i k).le.trans
+            (Nat.pow_le_pow_right (by omega) (by dsimp only [bNum]; nlinarith))
+    have h1 := length_encRat_le (G.entry i k) hnd.1 hnd.2
+    have hsz1 : (2 ^ bNum).size ≤ bNum + 1 := by nat_log
+    have hsz2 : (2 ^ bDen).size ≤ bDen + 1 := by nat_log
+    omega
+  refine (RatTable.length_enc_le hwf hent).trans ?_
   rw [hr, hc]
-  dsimp only [gsStateSizeBound]
+  dsimp only [gsStateSizeBound, bNum, bDen]
   gcongr
 
 @[local fun_prop]
@@ -1269,8 +1028,7 @@ private theorem computableInPolyTime_gsCoeffTable {α : Type} {encIn : α ↪ Li
     (hi : ComputableInPolyTime i encIn encUnary)
     (hj : ComputableInPolyTime j encIn encUnary) :
     ComputableInPolyTime (fun a => gsCoeffTable (G a) (T a) (i a) (j a)) encIn encRat := by
-  simp only [gsCoeffTable, intTable_entry_eq_rowEntry]
-  polytime
+  polytime [gsCoeffTable]
 
 @[local fun_prop]
 private theorem computableInPolyTime_subRowTable {α : Type} {encIn : α ↪ List Bool}
@@ -1282,8 +1040,7 @@ private theorem computableInPolyTime_subRowTable {α : Type} {encIn : α ↪ Lis
     ComputableInPolyTime (fun a => subRowTable (T a) (i a) (j a) (r a)) encIn IntTable.enc := by
   unfold subRowTable
   exact IntTable.enc_mk_polyTime (by polytime) (by polytime)
-    (computableInPolyTime_tabulateTable (by polytime) (by polytime)
-      (by simp only [intTable_entry_eq_rowEntry]; polytime))
+    (computableInPolyTime_tabulateTable (by polytime) (by polytime) (by polytime))
 
 @[local fun_prop]
 private theorem computableInPolyTime_reduceStepTable {α : Type} {encIn : α ↪ List Bool}
@@ -1304,8 +1061,7 @@ private theorem computableInPolyTime_swapRowsTable {α : Type} {encIn : α ↪ L
     ComputableInPolyTime (fun a => swapRowsTable (T a) (i a) (j a)) encIn IntTable.enc := by
   unfold swapRowsTable
   exact IntTable.enc_mk_polyTime (by polytime) (by polytime)
-    (computableInPolyTime_tabulateTable (by polytime) (by polytime)
-      (by simp only [intTable_entry_eq_rowEntry]; polytime))
+    (computableInPolyTime_tabulateTable (by polytime) (by polytime) (by polytime))
 
 @[local fun_prop]
 private theorem computableInPolyTime_exchangeCondTable {α : Type} {encIn : α ↪ List Bool}
@@ -1317,96 +1073,88 @@ private theorem computableInPolyTime_exchangeCondTable {α : Type} {encIn : α �
     ComputableInPolyTime (fun a => exchangeCondTable (G a) (T a) (i a) (j a)) encIn encBool := by
   polytime [exchangeCondTable]
 
+private theorem abs_round_le_add_one {α : Type*} [Field α] [LinearOrder α] [IsStrictOrderedRing α]
+    [FloorRing α] (x : α) : |(round x : α)| ≤ |x| + 1 := by
+  have h1 := abs_sub_round x
+  have h2 := abs_sub_abs_le_abs_sub (round x : α) x
+  rw [abs_sub_comm] at h2
+  linarith
+
 private theorem abs_ratDotProduct_self_ge {m : ℕ} {G : RatTable} {j : ℕ}
-    (hne : ratDotProduct m (G.rows.getD j []) (G.rows.getD j []) ≠ 0) :
-    (1 : ℚ) / ((2 ^ (2 * (RatTable.enc G).length * (RatTable.enc G).length) : ℕ) : ℚ) ≤
-      ratDotProduct m (G.rows.getD j []) (G.rows.getD j []) := by
+    (hne : ListMatrix.dotProduct m (G.rows.getD j []) (G.rows.getD j []) ≠ 0) :
+    (1 : ℚ) / ((2 ^ (2 * (RatTable.enc G).length) : ℕ) : ℚ) ≤
+      ListMatrix.dotProduct m (G.rows.getD j []) (G.rows.getD j []) := by
   set L := (RatTable.enc G).length
   set r := G.rows.getD j []
-  set D := rowDenomProd r
-  have hDpos : 0 < D := rowDenomProd_pos r
-  have hDle : D ≤ 2 ^ (L * L) := (ratTable_row_bounds G j).2.2
-  have hDsq : D * D ≤ 2 ^ (2 * L * L) := by
-    calc D * D ≤ 2 ^ (L * L) * 2 ^ (L * L) := Nat.mul_le_mul hDle hDle
-      _ = 2 ^ (2 * L * L) := by rw [← pow_add]; congr 1; ring
-  have hterm_int : ∀ k : Fin m, ∃ z : ℤ, (D : ℚ) * r.getD k.val 0 = (z : ℚ) := by
-    intro k
-    by_cases hk : k.val < r.length
-    · rw [List.getD_eq_getElem _ _ hk]
-      exact ⟨r[k.val].num * Int.ofNat (D / r[k.val].den),
-        (cast_clearRow_mem (List.getElem_mem hk)).symm⟩
-    · rw [List.getD_eq_default _ _ (by omega)]
-      exact ⟨0, by simp⟩
-  choose z hz using hterm_int
-  have hmul : ((D * D : ℕ) : ℚ) * ratDotProduct m r r = ((∑ k : Fin m, z k * z k : ℤ) : ℚ) := by
-    rw [ratDotProduct_eq_dotProduct, dotProduct, Finset.mul_sum, Int.cast_sum]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    push_cast
-    rw [← hz k]; ring
-  have hpos : 0 < ratDotProduct m r r := lt_of_le_of_ne
-    (by
-      rw [ratDotProduct_eq_dotProduct, dotProduct]
-      exact Finset.sum_nonneg fun _ _ => mul_self_nonneg _)
-    hne.symm
-  have hZpos : (0 : ℤ) < ∑ k : Fin m, z k * z k := by
-    have hQpos : (0 : ℚ) < ((∑ k : Fin m, z k * z k : ℤ) : ℚ) := by
-      rw [← hmul]; exact mul_pos (Nat.cast_pos.2 (Nat.mul_pos hDpos hDpos)) hpos
-    exact_mod_cast hQpos
-  have h1le : (1 : ℚ) ≤ ((D * D : ℕ) : ℚ) * ratDotProduct m r r := by
-    rw [hmul]; exact_mod_cast (Int.add_one_le_iff.2 hZpos)
-  have h2le : (1 : ℚ) / ((D * D : ℕ) : ℚ) ≤ ratDotProduct m r r := by
-    rw [div_le_iff₀ (Nat.cast_pos.2 (Nat.mul_pos hDpos hDpos))]
-    linarith
-  refine le_trans ?_ h2le
-  exact one_div_le_one_div_of_le (Nat.cast_pos.2 (Nat.mul_pos hDpos hDpos)) (by exact_mod_cast hDsq)
+  rw [ListMatrix.dotProduct_eq_sum_map_range, List.sum_map_range] at hne ⊢
+  have hex : ∃ k : Fin m, r.getD k.val 0 ≠ 0 := by
+    by_contra h
+    push Not at h
+    exact hne (Finset.sum_eq_zero fun k _ => by rw [h k, mul_zero])
+  obtain ⟨k, hk0⟩ := hex
+  have hklt : k.val < r.length := by
+    by_contra h
+    exact hk0 (List.getD_eq_default r 0 (not_lt.1 h))
+  set q := r.getD k.val 0
+  have hq_mem : q ∈ r := by
+    rw [show q = r[k.val] from List.getD_eq_getElem _ _ hklt]
+    exact List.getElem_mem hklt
+  have hden : q.den < 2 ^ L := (RatTable.natAbs_num_and_den_lt_two_pow_enc hq_mem).2
+  have hnum : (1 : ℚ) ≤ |(q.num : ℚ)| := by
+    rw [← Int.cast_abs, ← Int.natCast_natAbs, Int.cast_natCast]
+    exact_mod_cast Int.natAbs_pos.2 (Rat.num_ne_zero.2 hk0)
+  have hinv : (1 : ℚ) / ((2 ^ L : ℕ) : ℚ) ≤ |q| := by
+    rw [← Rat.num_div_den q, abs_div, abs_of_pos (a := (q.den : ℚ)) (Nat.cast_pos.2 q.pos)]
+    exact (one_div_le_one_div_of_le (Nat.cast_pos.2 q.pos) (by exact_mod_cast hden.le)).trans
+      (div_le_div_of_nonneg_right hnum (Nat.cast_nonneg _))
+  have hsq : (1 : ℚ) / ((2 ^ (2 * L) : ℕ) : ℚ) ≤ q * q := by
+    have hpow : ((2 ^ (2 * L) : ℕ) : ℚ) = ((2 ^ L : ℕ) : ℚ) ^ 2 := by
+      rw [mul_comm, pow_mul, Nat.cast_pow]
+    have h1 : ((1 : ℚ) / ((2 ^ L : ℕ) : ℚ)) ^ 2 ≤ |q| ^ 2 :=
+      pow_le_pow_left₀ (by positivity) hinv 2
+    rw [div_pow, one_pow, ← hpow, sq_abs, sq] at h1
+    exact h1
+  exact hsq.trans (Finset.single_le_sum
+    (f := fun l : Fin m => r.getD l.val 0 * r.getD l.val 0)
+    (fun _ _ => mul_self_nonneg _) (Finset.mem_univ k))
 
 private theorem natAbs_round_gsCoeffTable_le {G : RatTable} {acc : IntTable} {i j L_T B : ℕ}
     (hm : acc.numCols ≤ L_T) (hBi : ∀ c < acc.numCols, (acc.entry i c).natAbs < 2 ^ B) :
     (round (gsCoeffTable G acc i j)).natAbs ≤
-      2 ^ (B + 2 * (RatTable.enc G).length * (RatTable.enc G).length +
-        (RatTable.enc G).length + L_T) + 1 := by
+      2 ^ (B + 3 * (RatTable.enc G).length + L_T) + 1 := by
   set L_G := (RatTable.enc G).length
   set r := G.rows.getD j []
   set m := acc.numCols
-  by_cases hden : ratDotProduct m r r = 0
-  · rw [gsCoeffTable, projCoeffList]
-    change (round (_ / ratDotProduct m r r)).natAbs ≤ _
-    rw [hden, div_zero, round_zero, Int.natAbs_zero]
+  by_cases hden : ListMatrix.dotProduct m r r = 0
+  · dsimp only [gsCoeffTable, projCoeffList]
+    rw [show ListMatrix.dotProduct acc.numCols (G.rows.getD j []) (G.rows.getD j []) = 0 from hden,
+      div_zero, round_zero, Int.natAbs_zero]
     exact Nat.zero_le _
   · have hge := abs_ratDotProduct_self_ge (m := m) (G := G) (j := j) hden
-    have hnum : |ratDotProduct m r ((List.range m).map fun k => (acc.entry i k : ℚ))| ≤
+    have hnum : |ListMatrix.dotProduct m r ((List.range m).map fun k => (acc.entry i k : ℚ))| ≤
         ((2 ^ (B + L_G + L_T) : ℕ) : ℚ) := by
-      rw [ratDotProduct_eq_dotProduct, dotProduct]
+      rw [ListMatrix.dotProduct_eq_sum_map_range, List.sum_map_range]
       have hterm : ∀ k : Fin m,
           |r.getD k.val 0 * (((List.range m).map fun c => (acc.entry i c : ℚ)).getD k.val 0)| ≤
             ((2 ^ (B + L_G) : ℕ) : ℚ) := by
         intro k
-        have hget : ((List.range m).map fun c => (acc.entry i c : ℚ)).getD k.val 0 =
-            (acc.entry i k.val : ℚ) := by
-          simp [List.getD_eq_getElem?_getD, k.isLt]
-        rw [abs_mul, hget]
+        rw [abs_mul, show ((List.range m).map fun c => (acc.entry i c : ℚ)).getD k.val 0 =
+            (acc.entry i k.val : ℚ) by simp [List.getD_eq_getElem?_getD, k.isLt]]
         have hrk : |r.getD k.val 0| ≤ ((2 ^ L_G : ℕ) : ℚ) := by
           by_cases hk : k.val < r.length
-          · rw [List.getD_eq_getElem _ _ hk]
-            have hq := (ratTable_row_bounds G j).2.1 _ (List.getElem_mem hk)
-            have h1 : |r[k.val]| ≤ ((r[k.val].num.natAbs : ℕ) : ℚ) := by
-              calc |r[k.val]| = |(r[k.val].num : ℚ) / (r[k.val].den : ℚ)| := by
-                    rw [Rat.num_div_den]
-                _ = |(r[k.val].num : ℚ)| / (r[k.val].den : ℚ) := by
-                    rw [abs_div, abs_of_pos (a := (r[k.val].den : ℚ)) (Nat.cast_pos.2 r[k.val].pos)]
-                _ ≤ |(r[k.val].num : ℚ)| :=
-                    div_le_self (abs_nonneg _) (by exact_mod_cast r[k.val].pos)
-                _ = ((r[k.val].num.natAbs : ℕ) : ℚ) := by
-                    rw [← Int.cast_natCast (R := ℚ), Int.natCast_natAbs, Int.cast_abs]
-            exact h1.trans (by exact_mod_cast hq.1.le)
-          · rw [List.getD_eq_default _ _ (by omega), abs_zero]; positivity
+          · rw [List.getD_eq_getElem _ _ hk, ← Rat.num_div_den r[k.val], abs_div,
+              abs_of_pos (a := (r[k.val].den : ℚ)) (Nat.cast_pos.2 r[k.val].pos)]
+            have hq := (RatTable.natAbs_num_and_den_lt_two_pow_enc (List.getElem_mem hk)).1
+            refine (div_le_self (abs_nonneg _) (by exact_mod_cast r[k.val].pos)).trans ?_
+            rw [← Int.cast_abs, ← Int.natCast_natAbs, Int.cast_natCast]
+            exact_mod_cast hq.le
+          · rw [List.getD_eq_default _ _ (by omega), abs_zero]
+            exact Nat.cast_nonneg _
         have hak : |(acc.entry i k.val : ℚ)| ≤ ((2 ^ B : ℕ) : ℚ) := by
           rw [← Int.cast_abs, ← Int.natCast_natAbs, Int.cast_natCast]
           exact_mod_cast (hBi k.val k.isLt).le
-        calc |r.getD k.val 0| * |(acc.entry i k.val : ℚ)|
-            ≤ ((2 ^ L_G : ℕ) : ℚ) * ((2 ^ B : ℕ) : ℚ) :=
-              mul_le_mul hrk hak (abs_nonneg _) (by positivity)
-          _ = ((2 ^ (B + L_G) : ℕ) : ℚ) := by rw [← Nat.cast_mul, ← pow_add, add_comm]
+        exact (mul_le_mul hrk hak (abs_nonneg _) (by positivity)).trans_eq
+          (by rw [← Nat.cast_mul, ← pow_add, add_comm])
       calc |∑ k : Fin m, r.getD k.val 0 *
             (((List.range m).map fun c => (acc.entry i c : ℚ)).getD k.val 0)|
           ≤ ∑ k : Fin m, |r.getD k.val 0 *
@@ -1418,42 +1166,28 @@ private theorem natAbs_round_gsCoeffTable_le {G : RatTable} {acc : IntTable} {i 
             gcongr
             exact_mod_cast (hm.trans (Nat.lt_two_pow_self (n := L_T)).le)
         _ = ((2 ^ (B + L_G + L_T) : ℕ) : ℚ) := by rw [← Nat.cast_mul, ← pow_add, add_comm]
-    have hcoeff : |gsCoeffTable G acc i j| ≤ ((2 ^ (B + 2 * L_G * L_G + L_G + L_T) : ℕ) : ℚ) := by
+    have hcoeff : |gsCoeffTable G acc i j| ≤ ((2 ^ (B + 3 * L_G + L_T) : ℕ) : ℚ) := by
       unfold gsCoeffTable projCoeffList
-      have hden_pos : 0 < ratDotProduct m r r := lt_of_lt_of_le (by positivity) hge
+      have hden_pos : 0 < ListMatrix.dotProduct m r r := lt_of_lt_of_le (by positivity) hge
       rw [abs_div, abs_of_pos hden_pos, div_le_iff₀ hden_pos]
-      calc |ratDotProduct m r _| ≤ ((2 ^ (B + L_G + L_T) : ℕ) : ℚ) := hnum
-        _ = ((2 ^ (B + 2 * L_G * L_G + L_G + L_T) : ℕ) : ℚ) *
-              ((1 : ℚ) / ((2 ^ (2 * L_G * L_G) : ℕ) : ℚ)) := by
-            have hpow : 2 ^ (B + 2 * L_G * L_G + L_G + L_T) =
-                2 ^ (B + L_G + L_T) * 2 ^ (2 * L_G * L_G) := by
-              rw [← pow_add]; congr 1; ring
+      calc |ListMatrix.dotProduct m r _| ≤ ((2 ^ (B + L_G + L_T) : ℕ) : ℚ) := hnum
+        _ = ((2 ^ (B + 3 * L_G + L_T) : ℕ) : ℚ) * ((1 : ℚ) / ((2 ^ (2 * L_G) : ℕ) : ℚ)) := by
+            have hpow : 2 ^ (B + 3 * L_G + L_T) = 2 ^ (B + L_G + L_T) * 2 ^ (2 * L_G) := by
+              rw [← pow_add, show B + 3 * L_G + L_T = B + L_G + L_T + 2 * L_G by omega]
             rw [hpow, Nat.cast_mul]
             field_simp
-        _ ≤ ((2 ^ (B + 2 * L_G * L_G + L_G + L_T) : ℕ) : ℚ) * ratDotProduct m r r := by
-            gcongr
-    have hrnd : |(round (gsCoeffTable G acc i j) : ℚ)| ≤
-        ((2 ^ (B + 2 * L_G * L_G + L_G + L_T) + 1 : ℕ) : ℚ) := by
-      have h1 := abs_sub_round (gsCoeffTable G acc i j)
-      have h2 : |(round (gsCoeffTable G acc i j) : ℚ)| ≤ |gsCoeffTable G acc i j| + 1 / 2 := by
-        have := abs_sub_abs_le_abs_sub (round (gsCoeffTable G acc i j) : ℚ) (gsCoeffTable G acc i j)
-        rw [abs_sub_comm] at this
-        linarith
-      rw [Nat.cast_add, Nat.cast_one]
-      linarith
+        _ ≤ ((2 ^ (B + 3 * L_G + L_T) : ℕ) : ℚ) * ListMatrix.dotProduct m r r := by gcongr
     have hrndZ : ((round (gsCoeffTable G acc i j)).natAbs : ℚ) ≤
-        ((2 ^ (B + 2 * L_G * L_G + L_G + L_T) + 1 : ℕ) : ℚ) := by
-      rw [← Int.cast_natCast (R := ℚ), Int.natCast_natAbs, Int.cast_abs]
-      exact hrnd
+        ((2 ^ (B + 3 * L_G + L_T) + 1 : ℕ) : ℚ) := by
+      rw [← Int.cast_natCast (R := ℚ), Int.natCast_natAbs, Int.cast_abs, Nat.cast_add, Nat.cast_one]
+      exact (abs_round_le_add_one _).trans (by linarith)
     exact_mod_cast hrndZ
 
 private def reduceRowDelta (G : RatTable) (T : IntTable) : ℕ :=
-  let L_G := (RatTable.enc G).length
-  let L_T := (IntTable.enc T).length
-  2 * L_G * L_G + L_G + 2 * L_T + 2
+  3 * (RatTable.enc G).length + 2 * (IntTable.enc T).length + 2
 
 private def reduceRowSizeBound (L_G L_T t : ℕ) : ℕ :=
-  let b := L_T + t * (2 * L_G * L_G + L_G + 2 * L_T + 2)
+  let b := L_T + t * (3 * L_G + 2 * L_T + 2)
   2 * L_T + 1 + (2 * L_T + 1 + L_T * (2 * (L_T * (2 * (b + 1) + 1)) + 1))
 
 private theorem reduceStepTable_entry_growth {G : RatTable} {T₀ acc : IntTable} {i j s : ℕ}
@@ -1471,7 +1205,7 @@ private theorem reduceStepTable_entry_growth {G : RatTable} {T₀ acc : IntTable
   set L_T := (IntTable.enc T₀).length
   set B := L_T + s * reduceRowDelta G T₀
   have hwf' : acc'.WellFormed := isTableShape_tabulateTable _ _ _
-  have hcols_le : acc.numCols ≤ L_T := hc ▸ (intTable_dim_and_entry_bounds T₀).2.1
+  have hcols_le : acc.numCols ≤ L_T := hc ▸ IntTable.numCols_le_length_enc T₀
   have hrnd := natAbs_round_gsCoeffTable_le (G := G) (acc := acc) (i := i) (j := j)
     hcols_le (fun c _ => hi_bd c)
   refine ⟨hr, hc, hwf', fun r c hrne => ?_, fun c => ?_⟩
@@ -1489,28 +1223,24 @@ private theorem reduceStepTable_entry_growth {G : RatTable} {T₀ acc : IntTable
         simpa only [Int.natAbs_mul] using
           Int.natAbs_sub_le (acc.entry i c) (round (gsCoeffTable G acc i j) * acc.entry j c)
       have h2 := hi_bd c
-      have h3 := hne_bd j c hj_ne
       have hmul : (round (gsCoeffTable G acc i j)).natAbs * (acc.entry j c).natAbs <
-          (2 ^ (B + 2 * L_G * L_G + L_G + L_T) + 1) * 2 ^ L_T :=
-        Nat.mul_lt_mul_of_le_of_lt hrnd h3 (by positivity)
+          (2 ^ (B + 3 * L_G + L_T) + 1) * 2 ^ L_T :=
+        Nat.mul_lt_mul_of_le_of_lt hrnd (hne_bd j c hj_ne) (by positivity)
       have hstep_eq : L_T + (s + 1) * reduceRowDelta G T₀ = B + reduceRowDelta G T₀ := by
         dsimp only [B]; ring
       rw [hstep_eq]
-      have hBge : L_T ≤ B := Nat.le_add_right _ _
-      have hpow_le : 2 ^ B + (2 ^ (B + 2 * L_G * L_G + L_G + L_T) + 1) * 2 ^ L_T ≤
+      have hpow_le : 2 ^ B + (2 ^ (B + 3 * L_G + L_T) + 1) * 2 ^ L_T ≤
           2 ^ (B + reduceRowDelta G T₀) := by
         dsimp only [reduceRowDelta]
-        have ha : 2 ^ B ≤ 2 ^ (B + 2 * L_G * L_G + L_G + 2 * L_T) :=
+        have ha : 2 ^ B ≤ 2 ^ (B + 3 * L_G + 2 * L_T) :=
           Nat.pow_le_pow_right (by omega) (by omega)
-        have hb : 2 ^ L_T ≤ 2 ^ (B + 2 * L_G * L_G + L_G + 2 * L_T) :=
-          Nat.pow_le_pow_right (by omega) (by omega)
-        have hc' : 2 ^ (B + 2 * L_G * L_G + L_G + L_T) * 2 ^ L_T =
-            2 ^ (B + 2 * L_G * L_G + L_G + 2 * L_T) := by
+        have hb : 2 ^ L_T ≤ 2 ^ (B + 3 * L_G + 2 * L_T) :=
+          Nat.pow_le_pow_right (by omega) (by dsimp only [B]; omega)
+        have hc' : 2 ^ (B + 3 * L_G + L_T) * 2 ^ L_T = 2 ^ (B + 3 * L_G + 2 * L_T) := by
           rw [← pow_add]; congr 1; omega
-        have hd : 2 ^ (B + (2 * L_G * L_G + L_G + 2 * L_T + 2)) =
-            4 * 2 ^ (B + 2 * L_G * L_G + L_G + 2 * L_T) := by
-          rw [show B + (2 * L_G * L_G + L_G + 2 * L_T + 2) =
-            (B + 2 * L_G * L_G + L_G + 2 * L_T) + 2 by omega, pow_add]; ring
+        have hd : 2 ^ (B + (3 * L_G + 2 * L_T + 2)) = 4 * 2 ^ (B + 3 * L_G + 2 * L_T) := by
+          rw [show B + (3 * L_G + 2 * L_T + 2) = (B + 3 * L_G + 2 * L_T) + 2 by omega, pow_add]
+          ring
         rw [Nat.add_mul, one_mul, hc', hd]; omega
       omega
     · rw [RowTable.WellFormed.entry_eq_zero hwf' hrc]; exact Nat.two_pow_pos _
@@ -1543,22 +1273,20 @@ private theorem computableInPolyTime_reduceRowTable :
       PolyBounded.self.mono fun p => length_le_encProd_right encL1 IntTable.enc p
     have ht : PolyBounded (fun p => (encIn p).length) (fun p => p.1.2) :=
       PolyBounded.self.mono fun p => by
-        have h1 : (encUnary p.1.2).length ≤ (encIn p).length :=
+        simpa only [encUnary_apply, List.length_replicate] using
           (length_le_encProd_right encP encUnary p.1).trans
             (length_le_encProd_left encL1 IntTable.enc p)
-        simpa [encUnary_apply] using h1
-    dsimp only [reduceRowSizeBound]
-    growth_poly
+    dsimp only [reduceRowSizeBound]; growth_poly
   refine (ComputableInPolyTime.foldlWith_spec
     (encP := encP) (encA := encUnary) (encB := IntTable.enc)
     (par := fun p => p.1.1) (list := fun p => (List.range (min p.1.2 p.1.1.2)).reverse)
     (init := fun p => p.2) (step := stepFn)
     (by polytime) (by polytime) (by polytime) (by polytime [stepFn])
-    inv (fun p => ?_) (fun p consumed acc j hpre hinv => ?_) hpoly
+    inv (fun p => ⟨rfl, rfl, fun _ => rfl, fun h => absurd rfl h,
+      fun r c _ => IntTable.natAbs_entry_lt_two_pow_enc p.2 r c,
+      fun c => by simpa using IntTable.natAbs_entry_lt_two_pow_enc p.2 p.1.1.2 c⟩)
+    (fun p consumed acc j hpre hinv => ?_) hpoly
     (fun p consumed acc hpre hinv => ?_)).1
-  · refine ⟨rfl, rfl, fun _ => rfl, fun h => absurd rfl h,
-      fun r c _ => (intTable_dim_and_entry_bounds p.2).2.2 r c,
-      fun c => by simpa using (intTable_dim_and_entry_bounds p.2).2.2 p.1.1.2 c⟩
   · obtain ⟨hr, hc, _, _, hne_bd, hi_bd⟩ := hinv
     have hj_mem : j ∈ (List.range (min p.1.2 p.1.1.2)).reverse := hpre.subset (by simp)
     have hj_ne : j ≠ p.1.1.2 := by
@@ -1571,28 +1299,23 @@ private theorem computableInPolyTime_reduceRowTable :
     by_cases h0 : consumed = []
     · rw [hnil h0]; exact le_max_left _ _
     · refine le_trans ?_ (le_max_right _ _)
-      have hlen : consumed.length ≤ p.1.2 := by
-        have := hpre.length_le
-        simp only [List.length_reverse, List.length_range] at this
-        exact this.trans (Nat.min_le_left _ _)
-      have hb : ∀ r < acc.numRows, ∀ c < acc.numCols,
-          (acc.entry r c).natAbs <
-            2 ^ ((IntTable.enc p.2).length + p.1.2 * reduceRowDelta p.1.1.1 p.2) := by
-        intro r _ c _
+      have hlen : consumed.length ≤ p.1.2 :=
+        (hpre.length_le.trans_eq (by simp)).trans (Nat.min_le_left p.1.2 p.1.1.2)
+      refine (IntTable.length_enc_le (hcons h0)
+        (b := (IntTable.enc p.2).length + p.1.2 * reduceRowDelta p.1.1.1 p.2 + 1)
+        fun r _ c _ => ?_).trans ?_
+      · rw [length_encIntBin]
+        refine Nat.add_le_add_right (Nat.size_le.2 ?_) 1
         by_cases hri : r = p.1.1.2
         · subst hri
           exact (hi_bd c).trans_le (Nat.pow_le_pow_right (by omega)
             (Nat.add_le_add_left (Nat.mul_le_mul_right _ hlen) _))
         · exact (hne_bd r c hri).trans_le (Nat.pow_le_pow_right (by omega) (Nat.le_add_right _ _))
-      refine (length_encIntTable_le_of_entry_bound (hcons h0) hb).trans ?_
-      rw [hr, hc]
-      have hdims := intTable_dim_and_entry_bounds p.2
-      dsimp only [reduceRowSizeBound, reduceRowDelta]
-      gcongr
-      · exact hdims.1
-      · exact hdims.2.1
-      · exact hdims.1
-      · exact hdims.2.1
+      · rw [hr, hc]
+        have hrL := IntTable.numRows_le_length_enc p.2
+        have hcL := IntTable.numCols_le_length_enc p.2
+        dsimp only [reduceRowSizeBound, reduceRowDelta]
+        gcongr
 
 @[local fun_prop]
 private theorem computableInPolyTime_reduceRowTable' {α : Type} {encIn : α ↪ List Bool}
@@ -1630,24 +1353,17 @@ private theorem gramSchmidt_swap_of_gt {E : Type*} [NormedAddCommGroup E] [Inner
     {n : ℕ} (b : Fin n → E) {i j l : Fin n} (hij : (j : ℕ) = i + 1) (hjl : j < l) :
     gramSchmidt ℝ (b ∘ Equiv.swap i j) l = gramSchmidt ℝ b l := by
   have hil : i < l := lt_trans (Fin.lt_def.2 (by omega)) hjl
+  have hswap_lt : ∀ u : Fin n, u < l → Equiv.swap i j u < l := fun u hul => by
+    by_cases hui : u = i
+    · subst hui; simp [hjl]
+    · by_cases huj : u = j
+      · subst huj; simp [hil]
+      · rwa [Equiv.swap_apply_of_ne_of_ne hui huj]
   have himg : (b ∘ Equiv.swap i j) '' Set.Iio l = b '' Set.Iio l := by
     ext x
     simp only [Set.mem_image, Set.mem_Iio, Function.comp_apply]
-    constructor
-    · rintro ⟨u, hul, rfl⟩
-      refine ⟨Equiv.swap i j u, ?_, rfl⟩
-      by_cases hui : u = i
-      · subst hui; simp [hjl]
-      · by_cases huj : u = j
-        · subst huj; simp [hil]
-        · rwa [Equiv.swap_apply_of_ne_of_ne hui huj]
-    · rintro ⟨u, hul, rfl⟩
-      refine ⟨Equiv.swap i j u, ?_, by simp⟩
-      by_cases hui : u = i
-      · subst hui; simp [hjl]
-      · by_cases huj : u = j
-        · subst huj; simp [hil]
-        · rwa [Equiv.swap_apply_of_ne_of_ne hui huj]
+    exact ⟨fun ⟨u, hul, hx⟩ => ⟨Equiv.swap i j u, hswap_lt u hul, hx⟩,
+      fun ⟨u, hul, hx⟩ => ⟨Equiv.swap i j u, hswap_lt u hul, by simp [hx]⟩⟩
   have hbl : (b ∘ Equiv.swap i j) l = b l := by
     simp [Equiv.swap_apply_of_ne_of_ne hil.ne' hjl.ne']
   symm
@@ -1698,10 +1414,11 @@ private theorem norm_sq_sum_gramSchmidt {E : Type*} [NormedAddCommGroup E] [Inne
     rw [hpyth, ih, norm_smul, Real.norm_eq_abs, mul_pow, sq_abs]
 
 private theorem norm_sq_le_of_sizeReduced_at {E : Type*} [NormedAddCommGroup E]
-    [InnerProductSpace ℝ E] {n : ℕ} {b : Fin n → E} {M : ℝ} (hM : 0 ≤ M)
+    [InnerProductSpace ℝ E] {n : ℕ} {b : Fin n → E} {M : ℝ}
     (hgs : ∀ j : Fin n, ‖gramSchmidt ℝ b j‖ ^ 2 ≤ M) {i : Fin n}
     (hsz : ∀ l : Fin n, l < i → |gramSchmidtCoeff ℝ b i l| ≤ 1 / 2) :
     ‖b i‖ ^ 2 ≤ (n : ℝ) * M := by
+  have hM : 0 ≤ M := (sq_nonneg _).trans (hgs i)
   rw [gramSchmidt_add_sum_coeff (𝕜 := ℝ) b i]
   have horth : inner ℝ (gramSchmidt ℝ b i)
       (∑ l ∈ Finset.Iio i, gramSchmidtCoeff ℝ b i l • gramSchmidt ℝ b l) = 0 := by
@@ -1773,8 +1490,8 @@ private theorem norm_reduceStep_case1_le {n M₀ : ℕ} {B : Vector (Vector ℤ 
   have hrow : realRows B₁ idxK =
       realRows B idxK -
         (round (gsCoeff (gramSchmidtRows B) B idxK idxP) : ℝ) • realRows B idxP := by
-    dsimp only [B₁, reduceStep]
-    rw [realRows_subRow, Function.update_self, Int.cast_smul_eq_zsmul]
+    dsimp only [B₁]
+    rw [reduceStep_eq, realRows_subRow, Function.update_self, Int.cast_smul_eq_zsmul]
   have hgs_pos : 0 < ‖gramSchmidt ℝ (realRows B) idxP‖ :=
     norm_pos_iff.2 (gramSchmidt_ne_zero idxP hli)
   have hd_ge : (1 : ℝ) ≤ gramPrefixDet (realRows B) k :=
@@ -1783,21 +1500,17 @@ private theorem norm_reduceStep_case1_le {n M₀ : ℕ} {B : Vector (Vector ℤ 
       gramPrefixDet (realRows B) (k - 1) * ‖gramSchmidt ℝ (realRows B) idxP‖ ^ 2 := by
     simpa only [idxP, Nat.sub_add_cancel hk0] using gramPrefixDet_succ (realRows B) idxP
   have hd_prev : gramPrefixDet (realRows B) (k - 1) ≤ (M₀ : ℝ) ^ n := by
-    have hcard : (Finset.univ.filter fun j : Fin n => (j : ℕ) < k - 1).card = k - 1 := by
-      rw [Fin.card_filter_val_lt, min_eq_right (by omega)]
-    calc gramPrefixDet (realRows B) (k - 1)
-        ≤ ∏ _j ∈ Finset.univ.filter (fun j : Fin n => (j : ℕ) < k - 1), (M₀ : ℝ) :=
-          Finset.prod_le_prod₀ (fun _ _ => sq_nonneg _) fun j _ => hgs j
-      _ = (M₀ : ℝ) ^ (k - 1) := by rw [Finset.prod_const, hcard]
-      _ ≤ (M₀ : ℝ) ^ n := pow_le_pow_right₀ (by exact_mod_cast hM₀) (by omega)
+    have h1 : gramPrefixDet (realRows B) (k - 1) ≤
+        ∏ _j ∈ Finset.univ.filter (fun j : Fin n => (j : ℕ) < k - 1), (M₀ : ℝ) :=
+      Finset.prod_le_prod₀ (fun _ _ => sq_nonneg _) fun j _ => hgs j
+    rw [Finset.prod_const, Fin.card_filter_val_lt, min_eq_right (by omega)] at h1
+    exact h1.trans (pow_le_pow_right₀ (by exact_mod_cast hM₀) (by omega))
   have hinv_le : 1 / ‖gramSchmidt ℝ (realRows B) idxP‖ ≤ (M₀ : ℝ) ^ n := by
     have h1 : 1 ≤ (M₀ : ℝ) ^ n * ‖gramSchmidt ℝ (realRows B) idxP‖ ^ 2 := by
-      rw [hd_succ] at hd_ge
-      nlinarith [sq_nonneg ‖gramSchmidt ℝ (realRows B) idxP‖]
+      rw [hd_succ] at hd_ge; nlinarith [sq_nonneg ‖gramSchmidt ℝ (realRows B) idxP‖]
     have h2 : (1 / ‖gramSchmidt ℝ (realRows B) idxP‖) ^ 2 ≤ ((M₀ : ℝ) ^ n) ^ 2 := by
       rw [div_pow, one_pow, div_le_iff₀ (pow_pos hgs_pos 2)]
-      have hM1 : (1 : ℝ) ≤ (M₀ : ℝ) ^ n := one_le_pow₀ (by exact_mod_cast hM₀)
-      nlinarith
+      nlinarith [one_le_pow₀ (show (1 : ℝ) ≤ M₀ by exact_mod_cast hM₀) (n := n)]
     nlinarith [div_nonneg zero_le_one hgs_pos.le, pow_nonneg (show (0 : ℝ) ≤ M₀ by positivity) n]
   have hmu : |gramSchmidtCoeff ℝ (realRows B) idxK idxP| ≤
       (M₀ : ℝ) ^ n * ‖realRows B idxK‖ := by
@@ -1805,21 +1518,15 @@ private theorem norm_reduceStep_case1_le {n M₀ : ℕ} {B : Vector (Vector ℤ 
       abs_of_pos (pow_pos hgs_pos 2)]
     have hcs := norm_inner_le_norm (𝕜 := ℝ) (gramSchmidt ℝ (realRows B) idxP) (realRows B idxK)
     rw [Real.norm_eq_abs] at hcs
-    calc |inner ℝ (gramSchmidt ℝ (realRows B) idxP) (realRows B idxK)| /
-          ‖gramSchmidt ℝ (realRows B) idxP‖ ^ 2
-        ≤ (‖gramSchmidt ℝ (realRows B) idxP‖ * ‖realRows B idxK‖) /
+    calc _ ≤ (‖gramSchmidt ℝ (realRows B) idxP‖ * ‖realRows B idxK‖) /
             ‖gramSchmidt ℝ (realRows B) idxP‖ ^ 2 := by gcongr
       _ = (1 / ‖gramSchmidt ℝ (realRows B) idxP‖) * ‖realRows B idxK‖ := by field_simp
       _ ≤ (M₀ : ℝ) ^ n * ‖realRows B idxK‖ := by gcongr
   have hrnd : |(round (gsCoeff (gramSchmidtRows B) B idxK idxP) : ℝ)| ≤
       (M₀ : ℝ) ^ n * ‖realRows B idxK‖ + 1 := by
-    have hcast : (gsCoeff (gramSchmidtRows B) B idxK idxP : ℝ) =
-        gramSchmidtCoeff ℝ (realRows B) idxK idxP := hG.cast_gsCoeff idxK idxP
-    have hr := abs_sub_round (gramSchmidtCoeff ℝ (realRows B) idxK idxP)
-    rw [← hcast, Rat.round_cast (α := ℝ)] at hr
-    have := abs_sub_abs_le_abs_sub (round (gsCoeff (gramSchmidtRows B) B idxK idxP) : ℝ)
-      (gsCoeff (gramSchmidtRows B) B idxK idxP : ℝ)
-    rw [abs_sub_comm] at this
+    have hcast := hG.cast_gsCoeff idxK idxP
+    have h1 := abs_round_le_add_one (gramSchmidtCoeff ℝ (realRows B) idxK idxP)
+    rw [← hcast, Rat.round_cast (α := ℝ)] at h1
     linarith [hcast.symm ▸ hmu]
   have hprev_norm : ‖realRows B idxP‖ ≤ ((n * M₀ : ℕ) : ℝ) := by
     have h1 : 1 ≤ n * M₀ := Nat.mul_pos (by omega) hM₀
@@ -1827,31 +1534,20 @@ private theorem norm_reduceStep_case1_le {n M₀ : ℕ} {B : Vector (Vector ℤ 
     cast_nlinarith only [h1, hnn, hprev]
   have hbk1 : 1 ≤ ‖realRows B idxK‖ := one_le_norm_realRows hli idxK
   have htri : ‖realRows B₁ idxK‖ ≤
-      ‖realRows B idxK‖ +
-        |(round (gsCoeff (gramSchmidtRows B) B idxK idxP) : ℝ)| * ‖realRows B idxP‖ := by
+      ‖realRows B idxK‖ + ((M₀ : ℝ) ^ n * ‖realRows B idxK‖ + 1) * ((n * M₀ : ℕ) : ℝ) := by
+    have hprod := mul_le_mul hrnd hprev_norm (norm_nonneg _) (by positivity)
     rw [hrow]
-    calc ‖realRows B idxK - _‖ ≤ ‖realRows B idxK‖ + ‖_‖ := norm_sub_le _ _
-      _ = ‖realRows B idxK‖ +
-            |(round (gsCoeff (gramSchmidtRows B) B idxK idxP) : ℝ)| * ‖realRows B idxP‖ := by
-          rw [norm_smul, Real.norm_eq_abs]
-  have hprod : |(round (gsCoeff (gramSchmidtRows B) B idxK idxP) : ℝ)| * ‖realRows B idxP‖ ≤
-      ((M₀ : ℝ) ^ n * ‖realRows B idxK‖ + 1) * ((n * M₀ : ℕ) : ℝ) :=
-    mul_le_mul hrnd hprev_norm (norm_nonneg _) (by positivity)
-  have h1le_nM : (1 : ℝ) ≤ (n : ℝ) * (M₀ : ℝ) ^ (n + 1) := by
-    have : 1 ≤ n * M₀ ^ (n + 1) := Nat.mul_pos (by omega) (Nat.pow_pos hM₀)
-    exact_mod_cast this
-  have hM_le : (M₀ : ℝ) ≤ (M₀ : ℝ) ^ (n + 1) := by
-    exact_mod_cast Nat.le_self_pow (Nat.succ_ne_zero n) M₀
-  have hfinal : ‖realRows B idxK‖ + ((M₀ : ℝ) ^ n * ‖realRows B idxK‖ + 1) * ((n * M₀ : ℕ) : ℝ) ≤
-      ((3 * n * M₀ ^ (n + 1) : ℕ) : ℝ) * ‖realRows B idxK‖ := by
-    push_cast
-    have hpow : (M₀ : ℝ) ^ (n + 1) = (M₀ : ℝ) ^ n * (M₀ : ℝ) := pow_succ _ _
-    have h2 : (n : ℝ) * (M₀ : ℝ) ≤ (n : ℝ) * (M₀ : ℝ) ^ (n + 1) :=
-      mul_le_mul_of_nonneg_left hM_le (by positivity)
-    rw [hpow] at h1le_nM h2 ⊢
-    nlinarith [h1le_nM, h2, hbk1,
-      show (0 : ℝ) ≤ (n : ℝ) * ((M₀ : ℝ) ^ n * (M₀ : ℝ)) by positivity]
-  exact htri.trans (by linarith)
+    exact (norm_sub_le _ _).trans (by rw [norm_smul, Real.norm_eq_abs]; linarith)
+  refine htri.trans ?_
+  push_cast
+  have h1le_nM : (1 : ℝ) ≤ (n : ℝ) * ((M₀ : ℝ) ^ n * (M₀ : ℝ)) := by
+    rw [← pow_succ]; exact_mod_cast Nat.mul_pos (by omega : 0 < n) (Nat.pow_pos hM₀)
+  have h2 : (n : ℝ) * (M₀ : ℝ) ≤ (n : ℝ) * ((M₀ : ℝ) ^ n * (M₀ : ℝ)) := by
+    rw [← pow_succ]
+    exact mul_le_mul_of_nonneg_left (by exact_mod_cast Nat.le_self_pow (Nat.succ_ne_zero n) M₀)
+      (by positivity)
+  rw [pow_succ]
+  nlinarith [h1le_nM, h2, hbk1, show (0 : ℝ) ≤ (n : ℝ) * ((M₀ : ℝ) ^ n * (M₀ : ℝ)) by positivity]
 
 /-- Step-by-step mathematical and bit-size invariant for `lllStep` on a nonsingular `n × n`
 integer table with initial squared-norm sum bound `M₀ ≥ 1`. -/
@@ -1864,8 +1560,7 @@ private def LLLStateInv (n M₀ : ℕ) (st : IntTable × ℕ) : Prop :=
     (∀ j : Fin n, ‖gramSchmidt ℝ (realRows B) j‖ ^ 2 ≤ (M₀ : ℝ)) ∧
     (∀ i : Fin n, i.val ≠ st.2 → ‖realRows B i‖ ^ 2 ≤ ((n * M₀ : ℕ) : ℝ)) ∧
     (∀ hk : st.2 < n,
-      ‖realRows B ⟨st.2, hk⟩‖ ≤ ((3 * n * M₀ ^ (n + 1) : ℕ) : ℝ) ^ (n - st.2)) ∧
-    (st.2 = 0 → ∀ i : Fin n, ‖realRows B i‖ ^ 2 ≤ ((n * M₀ : ℕ) : ℝ))
+      ‖realRows B ⟨st.2, hk⟩‖ ≤ ((3 * n * M₀ ^ (n + 1) : ℕ) : ℝ) ^ (n - st.2))
 
 private theorem norm_le_lllBound_of_sq {n M₀ m : ℕ} {v : EuclideanSpace ℝ (Fin n)}
     (hn : 0 < n) (hM₀ : 1 ≤ M₀) (hm : 1 ≤ m) (hv : ‖v‖ ^ 2 ≤ ((n * M₀ : ℕ) : ℝ)) :
@@ -1891,53 +1586,25 @@ private theorem lllStateInv_case2 {n M₀ k : ℕ} (hM₀ : 1 ≤ M₀) {T : Int
     let T₁ := reduceStepTable G T k (k - 1)
     LLLStateInv n M₀ (reduceRowTable G k (k - 1) T₁, k + 1) := by
   have hG_eq := gramSchmidtIntTable_entry_eq hrep
-  have hk1 : (⟨k - 1, by omega⟩ : Fin n) < ⟨k, hk⟩ := Fin.mk_lt_mk.2 (by omega)
-  have hG := isGramSchmidtRows_gramSchmidtRows B
-  have hstep := isSizeStep_reduceStep (gramSchmidtRows B) B hk1
-  set B₁ := reduceStep (gramSchmidtRows B) B ⟨k, hk⟩ ⟨k - 1, by omega⟩
   have hrep₁ := reduceStepTable_represents hrep hG_eq ⟨k, hk⟩ ⟨k - 1, by omega⟩
-  have hG₁ : IsGramSchmidtRows (gramSchmidtRows B) B₁ := hG.of_isSizeStep hstep
-  have hli₁ := hstep.linearIndependent hli
-  obtain ⟨h1, h2, h3, h4⟩ :=
-    reduceRow_spec (gramSchmidtRows B) ⟨k, hk⟩ (k - 1) B₁ (Nat.sub_le k 1) hG₁ hli₁
-  set B' := reduceRow (gramSchmidtRows B) ⟨k, hk⟩ (k - 1) B₁
-  obtain ⟨hgs', -, hli', -⟩ := reflTransGen_isSizeStep (Relation.ReflTransGen.head hstep h1)
+  have hq : ((3 / 4 : ℚ) : ℝ) = 3 / 4 := by norm_num
+  obtain ⟨hgs', -, hli', hpre', hrows⟩ := lllCase2_spec hk hk0 hli (hq.symm ▸ hpre) hex
+  rw [hq] at hpre'
+  set B' := reduceRow (gramSchmidtRows B) ⟨k, hk⟩ (k - 1)
+    (reduceStep (gramSchmidtRows B) B ⟨k, hk⟩ ⟨k - 1, by omega⟩)
   have hgs_eq : ∀ j : Fin n, ‖gramSchmidt ℝ (realRows B') j‖ ^ 2 ≤ (M₀ : ℝ) := by
     simpa only [hgs'] using hgs
-  have hpre' : PrefixReduced (3 / 4 : ℝ) (realRows B') (k + 1) := by
-    have hpk : PrefixReduced (3 / 4 : ℝ) (realRows B') k :=
-      hpre.congr fun i hi => by
-        have hne : i ≠ ⟨k, hk⟩ := Fin.ne_of_lt hi
-        rw [realRows_eq_intToEuclidean, realRows_eq_intToEuclidean, h2 i hne,
-          rows_reduceStep_of_ne _ _ hne]
-    have hmu : gramSchmidtCoeff ℝ (realRows B') ⟨k, hk⟩ ⟨k - 1, by omega⟩ =
-        gramSchmidtCoeff ℝ (realRows B₁) ⟨k, hk⟩ ⟨k - 1, by omega⟩ :=
-      h4 _ (by simp) hk1
-    refine hpk.succ hk (fun l hl => ?_) fun _ => ?_
-    · rcases Nat.lt_or_ge (l : ℕ) (k - 1) with hl' | hl'
-      · exact h3 l hl'
-      · have hl_eq : l = ⟨k - 1, Nat.lt_of_le_of_lt (Nat.sub_le k 1) hk⟩ :=
-          Fin.ext (by simp only; omega)
-        rw [hl_eq]
-        exact hmu ▸ hG.abs_gramSchmidtCoeff_reduceStep_le hk1 hli
-    · have hq : ((3 / 4 : ℚ) : ℝ) = 3 / 4 := by norm_num
-      simpa only [ExchangeCondAt, (reflTransGen_isSizeStep h1).1, hmu, hq] using
-        (hG₁.exchangeCondQ_iff (3 / 4) hk1).1 hex
   have hall' : ∀ i : Fin n, ‖realRows B' i‖ ^ 2 ≤ ((n * M₀ : ℕ) : ℝ) := by
     intro i
     by_cases hik : i.val < k + 1
     · simpa only [Nat.cast_mul] using
-        norm_sq_le_of_sizeReduced_at (by positivity) hgs_eq (fun l hl => hpre'.1 i l hik hl)
+        norm_sq_le_of_sizeReduced_at hgs_eq (fun l hl => hpre'.1 i l hik hl)
     · have hne : i ≠ ⟨k, hk⟩ := fun heq => hik (by rw [heq]; simp)
-      have hrow : realRows B' i = realRows B i := by
-        rw [realRows_eq_intToEuclidean, realRows_eq_intToEuclidean, h2 i hne,
-          rows_reduceStep_of_ne _ _ hne]
-      rw [hrow]
+      rw [realRows_eq_intToEuclidean, hrows i hne, ← realRows_eq_intToEuclidean]
       exact hother i (fun heq => hik (by omega))
   exact ⟨B', reduceRowTable_represents hG_eq ⟨k, hk⟩ (k - 1) (Nat.sub_le k 1) hrep₁,
-    by omega, hli' hli, hpre', hgs_eq, fun i _ => hall' i,
-    fun hk' => norm_le_lllBound_of_sq (by omega) hM₀ (by omega) (hall' ⟨k + 1, hk'⟩),
-    fun h => absurd h (by omega)⟩
+    by omega, hli', hpre', hgs_eq, fun i _ => hall' i,
+    fun hk' => norm_le_lllBound_of_sq (by omega) hM₀ (by omega) (hall' ⟨k + 1, hk'⟩)⟩
 
 private theorem lllStateInv_case1 {n M₀ k : ℕ} (hM₀ : 1 ≤ M₀) {T : IntTable}
     {B : Vector (Vector ℤ n) n} (hrep : Represents T B) (hk : k < n) (hk0 : 0 < k)
@@ -1953,25 +1620,14 @@ private theorem lllStateInv_case1 {n M₀ k : ℕ} (hM₀ : 1 ≤ M₀) {T : Int
     LLLStateInv n M₀ (swapRowsTable T₁ (k - 1) k, k - 1) := by
   have hG_eq := gramSchmidtIntTable_entry_eq hrep
   have hk1 : (⟨k - 1, by omega⟩ : Fin n) < ⟨k, hk⟩ := Fin.mk_lt_mk.2 (by omega)
-  have hG := isGramSchmidtRows_gramSchmidtRows B
-  have hstep := isSizeStep_reduceStep (gramSchmidtRows B) B hk1
-  set B₁ := reduceStep (gramSchmidtRows B) B ⟨k, hk⟩ ⟨k - 1, by omega⟩
   have hrep₁ := reduceStepTable_represents hrep hG_eq ⟨k, hk⟩ ⟨k - 1, by omega⟩
-  have hG₁ : IsGramSchmidtRows (gramSchmidtRows B) B₁ := hG.of_isSizeStep hstep
-  have hli₁ := hstep.linearIndependent hli
+  have hq : ((3 / 4 : ℚ) : ℝ) = 3 / 4 := by norm_num
+  obtain ⟨hstep, hswap, hli', hpre'⟩ := lllCase1_spec hk hk0 hli (hq.symm ▸ hpre) hnot
+  rw [hq] at hswap hpre'
+  set B₁ := reduceStep (gramSchmidtRows B) B ⟨k, hk⟩ ⟨k - 1, by omega⟩
+  set B' := swapRows B₁ ⟨k - 1, by omega⟩ ⟨k, hk⟩
   have hgs₁ : ∀ j : Fin n, ‖gramSchmidt ℝ (realRows B₁) j‖ ^ 2 ≤ (M₀ : ℝ) := by
     simpa only [hstep.gramSchmidt_eq] using hgs
-  set B' := swapRows B₁ ⟨k - 1, by omega⟩ ⟨k, hk⟩
-  have hq : ((3 / 4 : ℚ) : ℝ) = 3 / 4 := by norm_num
-  have hswap : IsSwapStep (3 / 4 : ℝ) (realRows B₁) (realRows B') :=
-    ⟨⟨k - 1, by omega⟩, ⟨k, hk⟩, by simp only; omega,
-      hq ▸ (hG₁.exchangeCondQ_iff (3 / 4) hk1).not.1 hnot, realRows_swapRows _ _ _⟩
-  have hpre' : PrefixReduced (3 / 4 : ℝ) (realRows B') (k - 1) := by
-    refine (hpre.mono (Nat.sub_le k 1)).congr fun i hi => ?_
-    have hne1 : i ≠ ⟨k - 1, by omega⟩ := Fin.ne_of_lt hi
-    have hne2 : i ≠ ⟨k, hk⟩ := Fin.ne_of_lt (Fin.lt_def.2 (by simp only; omega))
-    rw [realRows_swapRows, Function.comp_apply, Equiv.swap_apply_of_ne_of_ne hne1 hne2,
-      realRows_eq_intToEuclidean, realRows_eq_intToEuclidean, rows_reduceStep_of_ne _ _ hne2]
   have hother' : ∀ i : Fin n, i.val ≠ k - 1 → ‖realRows B' i‖ ^ 2 ≤ ((n * M₀ : ℕ) : ℝ) := by
     intro i hine
     by_cases hik : i = ⟨k, hk⟩
@@ -1986,48 +1642,32 @@ private theorem lllStateInv_case1 {n M₀ k : ℕ} (hM₀ : 1 ≤ M₀) {T : Int
   have hcur' : ∀ hk' : k - 1 < n,
       ‖realRows B' ⟨k - 1, hk'⟩‖ ≤ ((3 * n * M₀ ^ (n + 1) : ℕ) : ℝ) ^ (n - (k - 1)) := by
     intro hk'
-    have heq : realRows B' ⟨k - 1, hk'⟩ = realRows B₁ ⟨k, hk⟩ := by
-      rw [realRows_swapRows, Function.comp_apply]
-      have : (⟨k - 1, hk'⟩ : Fin n) = ⟨k - 1, by omega⟩ := Fin.ext rfl
-      rw [this, Equiv.swap_apply_left]
-    rw [heq]
-    have h1 := norm_reduceStep_case1_le hM₀ hli hgs hk hk0
-      (hother ⟨k - 1, by omega⟩ (by simp; omega))
-    have hpow : n - (k - 1) = (n - k) + 1 := by omega
-    rw [hpow, pow_succ']
-    exact h1.trans (mul_le_mul_of_nonneg_left hcur (by positivity))
-  have hzero' : k - 1 = 0 → ∀ i : Fin n, ‖realRows B' i‖ ^ 2 ≤ ((n * M₀ : ℕ) : ℝ) := by
-    intro hk10 i
-    by_cases hi0 : i.val = 0
-    · have hi_eq : i = ⟨k - 1, by omega⟩ := Fin.ext (by simp [hi0, hk10])
-      rw [hi_eq, realRows_swapRows, Function.comp_apply, Equiv.swap_apply_left]
-      have hsz : ∀ l : Fin n, l < ⟨k, hk⟩ →
-          |gramSchmidtCoeff ℝ (realRows B₁) ⟨k, hk⟩ l| ≤ 1 / 2 := by
-        intro l hl
-        have hl0 : l = ⟨k - 1, by omega⟩ :=
-          Fin.ext (by have := Fin.lt_def.1 hl; simp at this ⊢; omega)
-        rw [hl0]
-        exact hG.abs_gramSchmidtCoeff_reduceStep_le hk1 hli
-      simpa only [Nat.cast_mul] using norm_sq_le_of_sizeReduced_at (by positivity) hgs₁ hsz
-    · exact hother' i (by omega)
+    rw [realRows_swapRows, Function.comp_apply,
+      show (⟨k - 1, hk'⟩ : Fin n) = ⟨k - 1, by omega⟩ from Fin.ext rfl, Equiv.swap_apply_left,
+      show n - (k - 1) = (n - k) + 1 by omega, pow_succ']
+    exact (norm_reduceStep_case1_le hM₀ hli hgs hk hk0
+      (hother ⟨k - 1, by omega⟩ (by simp; omega))).trans
+      (mul_le_mul_of_nonneg_left hcur (by positivity))
   exact ⟨B', swapRowsTable_represents hrep₁ ⟨k - 1, by omega⟩ ⟨k, hk⟩, by omega,
-    hswap.linearIndependent hli₁, hpre', norm_sq_gramSchmidt_swap_le hgs₁ hswap,
-    hother', hcur', hzero'⟩
+    hli', hpre', norm_sq_gramSchmidt_swap_le hgs₁ hswap, hother', hcur'⟩
 
 private theorem lllStateInv_step {n M₀ : ℕ} (hM₀ : 1 ≤ M₀) {st : IntTable × ℕ}
     (hinv : LLLStateInv n M₀ st) : LLLStateInv n M₀ (lllStep st) := by
-  obtain ⟨B, hrep, hk_le, hli, hpre, hgs, hother, hcur, hzero⟩ := hinv
+  obtain ⟨B, hrep, hk_le, hli, hpre, hgs, hother, hcur⟩ := hinv
   rcases st with ⟨T, k⟩
-  dsimp only at hrep hk_le hpre hother hcur hzero
+  dsimp only at hrep hk_le hpre hother hcur
   rw [lllStep]; dsimp only; rw [hrep.1]
   by_cases hk : k < n
   · simp only [hk, ↓reduceIte]
     by_cases h0 : k = 0
-    · simp only [h0, ↓reduceIte]
-      have hall := hzero h0
-      exact ⟨B, hrep, by omega, hli, PrefixReduced.one _ _, hgs, fun i _ => hall i,
-        fun hk1 => norm_le_lllBound_of_sq (by omega) hM₀ (by omega) (hall ⟨1, hk1⟩),
-        fun h => absurd h (by omega)⟩
+    · subst h0
+      simp only [↓reduceIte]
+      refine ⟨B, hrep, by omega, hli, PrefixReduced.one _ _, hgs, fun i _ => ?_,
+        fun hk1 => norm_le_lllBound_of_sq (by omega) hM₀ (by omega) (hother ⟨1, hk1⟩ (by simp))⟩
+      by_cases hi0 : i.val = 0
+      · simpa only [Nat.cast_mul] using norm_sq_le_of_sizeReduced_at hgs
+          fun l hl => absurd (Fin.lt_def.1 hl) (by omega)
+      · exact hother i hi0
     · simp only [h0, ↓reduceIte]
       have hG_eq := gramSchmidtIntTable_entry_eq hrep
       have hrep₁ := reduceStepTable_represents hrep hG_eq ⟨k, hk⟩ ⟨k - 1, by omega⟩
@@ -2039,7 +1679,7 @@ private theorem lllStateInv_step {n M₀ : ℕ} (hM₀ : 1 ≤ M₀) {st : IntTa
       · rw [decide_eq_false hex, ite_eq_right (by decide)]
         exact lllStateInv_case1 hM₀ hrep hk (by omega) hli hpre hgs hother (hcur hk) hex
   · simp only [hk, ↓reduceIte]
-    exact ⟨B, hrep, hk_le, hli, hpre, hgs, hother, hcur, hzero⟩
+    exact ⟨B, hrep, hk_le, hli, hpre, hgs, hother, hcur⟩
 
 private def lllStateSizeBound (L : ℕ) : ℕ :=
   let b := L * (4 * L * L + 6 * L + 3) + 1
@@ -2051,26 +1691,19 @@ private theorem length_enc_of_lllStateInv {T₀ : IntTable} {n M₀ : ℕ} {st :
     (hinv : LLLStateInv n M₀ st) :
     (encProd IntTable.enc encUnary st).length ≤ lllStateSizeBound (IntTable.enc T₀).length := by
   set L := (IntTable.enc T₀).length
-  obtain ⟨B, hrep, hk_le, -, -, -, hother, hcur, -⟩ := hinv
+  obtain ⟨B, hrep, hk_le, -, -, -, hother, hcur⟩ := hinv
   have hb_exp : (3 * n * M₀ ^ (n + 1)) ^ n < 2 ^ (L * (4 * L * L + 6 * L + 3) + 1) := by
     have h1 : 3 * n * M₀ ^ (n + 1) ≤ 2 ^ (4 * L * L + 6 * L + 3) := by
-      have hMpow : M₀ ^ (n + 1) ≤ 2 ^ (4 * L * (L + 1)) := by
-        calc M₀ ^ (n + 1) ≤ (2 ^ (4 * L)) ^ (n + 1) := Nat.pow_le_pow_left hM₀ _
-          _ = 2 ^ (4 * L * (n + 1)) := by rw [← pow_mul]
-          _ ≤ 2 ^ (4 * L * (L + 1)) := Nat.pow_le_pow_right (by omega)
-                (Nat.mul_le_mul_left _ (Nat.add_le_add_right hn 1))
+      have hMpow : M₀ ^ (n + 1) ≤ 2 ^ (4 * L * (L + 1)) :=
+        ((Nat.pow_le_pow_left hM₀ _).trans_eq (pow_mul _ _ _).symm).trans
+          (Nat.pow_le_pow_right (by omega) (Nat.mul_le_mul_left _ (Nat.add_le_add_right hn 1)))
       have h3n : 3 * n ≤ 2 ^ (2 * L + 3) := by nat_log
-      calc 3 * n * M₀ ^ (n + 1) ≤ 2 ^ (2 * L + 3) * 2 ^ (4 * L * (L + 1)) :=
-            Nat.mul_le_mul h3n hMpow
-        _ = 2 ^ (4 * L * L + 6 * L + 3) := by rw [← pow_add]; congr 1; ring
-    calc (3 * n * M₀ ^ (n + 1)) ^ n ≤ (2 ^ (4 * L * L + 6 * L + 3)) ^ n := Nat.pow_le_pow_left h1 _
-      _ = 2 ^ (n * (4 * L * L + 6 * L + 3)) := by rw [← pow_mul, mul_comm]
-      _ ≤ 2 ^ (L * (4 * L * L + 6 * L + 3)) :=
-          Nat.pow_le_pow_right (by omega) (Nat.mul_le_mul_right _ hn)
-      _ < 2 ^ (L * (4 * L * L + 6 * L + 3) + 1) :=
-          Nat.pow_lt_pow_right (by omega) (Nat.lt_succ_self _)
+      exact (Nat.mul_le_mul h3n hMpow).trans_eq (by rw [← pow_add]; congr 1; ring)
+    exact ((Nat.pow_le_pow_left h1 _).trans_eq (by rw [← pow_mul, mul_comm])).trans_lt
+      ((Nat.pow_le_pow_right (by omega) (Nat.mul_le_mul_right _ hn)).trans_lt
+        (Nat.pow_lt_pow_right (by omega) (Nat.lt_succ_self _)))
   have hent : ∀ i < st.1.numRows, ∀ j < st.1.numCols,
-      (st.1.entry i j).natAbs < 2 ^ (L * (4 * L * L + 6 * L + 3) + 1) := by
+      (encIntBin (st.1.entry i j)).length ≤ L * (4 * L * L + 6 * L + 3) + 1 + 1 := by
     intro i hi j hj
     have hi' : i < n := hrep.1 ▸ hi
     have hj' : j < n := hrep.2.1 ▸ hj
@@ -2078,29 +1711,27 @@ private theorem length_enc_of_lllStateInv {T₀ : IntTable} {n M₀ : ℕ} {st :
       have hcoord : (realRows B ⟨i, hi'⟩) ⟨j, hj'⟩ = (st.1.entry i j : ℝ) := by
         rw [realRows_eq_intToEuclidean, intToEuclidean_apply, rows_apply,
           ← hrep.2.2.2 ⟨i, hi'⟩ ⟨j, hj'⟩]
-      have := PiLp.norm_apply_le (realRows B ⟨i, hi'⟩) ⟨j, hj'⟩
-      rw [hcoord, Real.norm_eq_abs, ← Int.cast_abs, ← Int.natCast_natAbs, Int.cast_natCast] at this
-      exact this
+      have h := PiLp.norm_apply_le (realRows B ⟨i, hi'⟩) ⟨j, hj'⟩
+      rw [hcoord, Real.norm_eq_abs, ← Int.cast_abs, ← Int.natCast_natAbs, Int.cast_natCast] at h
+      exact h
     have hrow_le : ‖realRows B ⟨i, hi'⟩‖ ≤ ((3 * n * M₀ ^ (n + 1) : ℕ) : ℝ) ^ n := by
       by_cases his : i = st.2
       · have hstlt : st.2 < n := his ▸ hi'
-        have heq : (⟨i, hi'⟩ : Fin n) = ⟨st.2, hstlt⟩ := Fin.ext his
-        rw [heq]
-        have hC1 : (1 : ℝ) ≤ ((3 * n * M₀ ^ (n + 1) : ℕ) : ℝ) := by
-          exact_mod_cast Nat.mul_pos (Nat.mul_pos (by omega) (by omega)) (Nat.pow_pos hM₀_pos)
-        exact (hcur hstlt).trans (pow_le_pow_right₀ hC1 (Nat.sub_le n st.2))
+        rw [show (⟨i, hi'⟩ : Fin n) = ⟨st.2, hstlt⟩ from Fin.ext his]
+        exact (hcur hstlt).trans (pow_le_pow_right₀
+          (by exact_mod_cast Nat.mul_pos (Nat.mul_pos (by omega) (by omega)) (Nat.pow_pos hM₀_pos))
+          (Nat.sub_le n st.2))
       · exact norm_le_lllBound_of_sq (by omega) hM₀_pos (by omega) (hother ⟨i, hi'⟩ his)
     have hnat : (st.1.entry i j).natAbs ≤ (3 * n * M₀ ^ (n + 1)) ^ n := by
-      have : ((st.1.entry i j).natAbs : ℝ) ≤ (((3 * n * M₀ ^ (n + 1)) ^ n : ℕ) : ℝ) := by
-        simpa only [Nat.cast_pow] using hnorm_le.trans hrow_le
-      exact_mod_cast this
-    exact hnat.trans_lt hb_exp
-  have hT_enc := length_encIntTable_le_of_entry_bound hrep.2.2.1 hent
+      exact_mod_cast (by simpa only [Nat.cast_pow] using hnorm_le.trans hrow_le :
+        ((st.1.entry i j).natAbs : ℝ) ≤ (((3 * n * M₀ ^ (n + 1)) ^ n : ℕ) : ℝ))
+    rw [length_encIntBin]
+    exact Nat.add_le_add_right (Nat.size_le.2 (hnat.trans_lt hb_exp)) 1
+  have hT_enc := IntTable.length_enc_le hrep.2.2.1 hent
   rw [hrep.1, hrep.2.1] at hT_enc
   rw [length_encProd, encUnary_apply, List.length_replicate]
   dsimp only [lllStateSizeBound]
-  have hkL : st.2 ≤ L := hk_le.trans hn
-  refine Nat.add_le_add (Nat.add_le_add_right (Nat.mul_le_mul_left 2 ?_) 1) hkL
+  refine Nat.add_le_add (Nat.add_le_add_right (Nat.mul_le_mul_left 2 ?_) 1) (hk_le.trans hn)
   exact hT_enc.trans (by gcongr)
 
 private theorem lllStateInv_init_of_valid {T₀ : IntTable} (hval : intTableValid T₀ = true) :
@@ -2136,8 +1767,9 @@ private theorem lllStateInv_init_of_valid {T₀ : IntTable} (hval : intTableVali
             ≤ ∑ _i : Fin n, ((n * 2 ^ (2 * (IntTable.enc T₀).length) : ℕ) : ℤ) :=
               Finset.sum_le_sum fun i _ => hrow_le i
           _ = ((n * (n * 2 ^ (2 * (IntTable.enc T₀).length)) : ℕ) : ℤ) := by simp
+      rw [sqNormSum_eq]
       exact Int.toNat_le.2 htot
-    have hnL : n ≤ (IntTable.enc T₀).length := (intTable_dim_and_entry_bounds T₀).1
+    have hnL : n ≤ (IntTable.enc T₀).length := IntTable.numRows_le_length_enc T₀
     have hpow : n * (n * 2 ^ (2 * (IntTable.enc T₀).length)) ≤
         2 ^ (4 * (IntTable.enc T₀).length) := by nat_log
     exact max_le (Nat.one_le_two_pow) (hsum.trans hpow)
@@ -2149,7 +1781,7 @@ private theorem lllStateInv_init_of_valid {T₀ : IntTable} (hval : intTableVali
       exact_mod_cast Nat.le_mul_of_pos_left M₀ hn1)
   refine ⟨le_max_left _ _, hM₀_le, B₀, hrep, Nat.zero_le n, hli, PrefixReduced.zero _ _,
     fun j => (pow_le_pow_left₀ (norm_nonneg _) (norm_gramSchmidt_le ℝ _ j) 2).trans (hrowM j),
-    fun i _ => hrow_nM i, fun hk0 => ?_, fun _ => hrow_nM⟩
+    fun i _ => hrow_nM i, fun hk0 => ?_⟩
   simpa only [Nat.sub_zero] using
     norm_le_lllBound_of_sq (by omega) (le_max_left _ _) (by omega) (hrow_nM ⟨0, hk0⟩)
 
@@ -2186,7 +1818,7 @@ theorem computableInPolyTime_lllIntTable :
     · rw [hinv.2 hv, length_encProd, encUnary_apply, List.length_replicate, add_zero]
       exact le_max_left _ _
     · have hinit := lllStateInv_init_of_valid hv
-      exact (length_enc_of_lllStateInv (intTable_dim_and_entry_bounds T₀).1 hinit.1
+      exact (length_enc_of_lllStateInv (IntTable.numRows_le_length_enc T₀) hinit.1
         hinit.2.1 (hinv.1 hv)).trans (le_max_right _ _)
 
 /-- `lllIntTableCols` is unconditionally computable in deterministic polynomial time on multi-tape
@@ -2204,7 +1836,7 @@ private theorem gramSchmidtIntTable_two (a b c d : ℤ) :
     let μ : ℚ := ((a : ℚ) * c + (b : ℚ) * d) / ((a : ℚ) * a + (b : ℚ) * b)
     gramSchmidtIntTable T =
       ⟨2, 2, [[(a : ℚ), (b : ℚ)], [(c : ℚ) - μ * a, (d : ℚ) - μ * b]]⟩ := by
-  simp [gramSchmidtIntTable, gsStep, projCoeffList, ratDotProduct, RowTable.entry, List.range_succ]
+  simp [gramSchmidtIntTable, gsStep, projCoeffList, RowTable.entry, List.range_succ]
 
 private theorem lllIntTable_sheared_example :
     lllIntTable (RowTable.ofMatrix (![![10, 1], ![7, 1]] : Matrix (Fin 2) (Fin 2) ℤ)) =
@@ -2218,35 +1850,30 @@ private theorem lllIntTable_sheared_example :
   have hT₃ : RowTable.ofMatrix (![![1, 1], ![-2, 1]] : Matrix (Fin 2) (Fin 2) ℤ) = T₃ := rfl
   have hvalid : intTableValid T₀ = true := rfl
   have hsq : tableSqNormSum (RowTable.ofMatrix B) = 151 := by
-    rw [tableSqNormSum_eq (represents_ofMatrix B)]
-    simp [sqNormSum, B, matrixToVec, dotProduct, Fin.sum_univ_two]
+    rw [tableSqNormSum_eq (represents_ofMatrix B), sqNormSum_eq]
+    simp [B, matrixToVec, dotProduct, Fin.sum_univ_two]
   have hsz : (151 : ℕ).size = 8 := by
-    have hle : (151 : ℕ).size ≤ 8 := Nat.size_le.2 (by norm_num)
-    have hlt : 151 < 2 ^ (151 : ℕ).size := Nat.lt_size_self 151
-    have hge : 8 ≤ (151 : ℕ).size := by
-      by_contra h
-      have hpow : 2 ^ (151 : ℕ).size ≤ 2 ^ 7 := Nat.pow_le_pow_right (by omega) (by omega)
-      omega
-    omega
+    rw [Nat.size_eq_log_two_add_one (by decide),
+      show Nat.log 2 151 = 7 from (Nat.log_eq_iff (by decide)).2 (by decide)]
   have hfuel : lllFuel T₀ = 46 + 6 := by
     rw [← hT₀] at hvalid ⊢
     simp only [lllFuel, hvalid, ↓reduceIte, RowTable.numRows_ofMatrix, hsq, hsz]
   have hs1 : lllStep (T₀, 0) = (T₀, 1) := rfl
   have hs2 : lllStep (T₀, 1) = (T₁, 0) := by
     simp [lllStep, T₀, T₁, gramSchmidtIntTable_two, reduceStepTable, gsCoeffTable, subRowTable,
-      swapRowsTable, exchangeCondTable, projCoeffList, ratDotProduct, tabulateTable, RowTable.entry,
+      swapRowsTable, exchangeCondTable, projCoeffList, tabulateTable, RowTable.entry,
       List.range_succ, round_eq]
     norm_num
   have hs3 : lllStep (T₁, 0) = (T₁, 1) := rfl
   have hs4 : lllStep (T₁, 1) = (T₂, 0) := by
     simp [lllStep, T₁, T₂, gramSchmidtIntTable_two, reduceStepTable, gsCoeffTable, subRowTable,
-      swapRowsTable, exchangeCondTable, projCoeffList, ratDotProduct, tabulateTable, RowTable.entry,
+      swapRowsTable, exchangeCondTable, projCoeffList, tabulateTable, RowTable.entry,
       List.range_succ, round_eq]
     norm_num
   have hs5 : lllStep (T₂, 0) = (T₂, 1) := rfl
   have hs6 : lllStep (T₂, 1) = (T₃, 2) := by
     simp [lllStep, T₂, T₃, gramSchmidtIntTable_two, reduceStepTable, reduceRowTable, gsCoeffTable,
-      subRowTable, exchangeCondTable, projCoeffList, ratDotProduct, tabulateTable, RowTable.entry,
+      subRowTable, exchangeCondTable, projCoeffList, tabulateTable, RowTable.entry,
       List.range_succ, round_eq]
     norm_num
   have hsteps : lllStep^[6] (T₀, 0) = (T₃, 2) := by

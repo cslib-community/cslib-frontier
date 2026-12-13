@@ -181,7 +181,7 @@ theorem IsGramSchmidtRows.cast_gsCoeff {G : Vector (Vector ℚ m) n} {B : Vector
 /-! ### Size reduction -/
 
 /-- Replace row `i` by `bᵢ - r bⱼ`. -/
-@[expose] def subRow (B : Vector (Vector ℤ m) n) (i j : Fin n) (r : ℤ) : Vector (Vector ℤ m) n :=
+def subRow (B : Vector (Vector ℤ m) n) (i j : Fin n) (r : ℤ) : Vector (Vector ℤ m) n :=
   B.set i (Vector.ofFn fun k => B[i][k] - r * B[j][k])
 
 theorem rows_subRow (B : Vector (Vector ℤ m) n) (i j : Fin n) (r : ℤ) :
@@ -198,9 +198,13 @@ theorem realRows_subRow (B : Vector (Vector ℤ m) n) (i j : Fin n) (r : ℤ) :
 
 /-- One size-reduction step `bᵢ ← bᵢ - ⌊μᵢⱼ⌉ bⱼ` ([LenstraLenstraLovasz1982], (1.18)), performed
 unconditionally (the source performs it only when `|μᵢⱼ| > 1/2`). -/
-@[expose] def reduceStep (G : Vector (Vector ℚ m) n) (B : Vector (Vector ℤ m) n) (i j : Fin n) :
+def reduceStep (G : Vector (Vector ℚ m) n) (B : Vector (Vector ℤ m) n) (i j : Fin n) :
     Vector (Vector ℤ m) n :=
   subRow B i j (round (gsCoeff G B i j))
+
+theorem reduceStep_eq (G : Vector (Vector ℚ m) n) (B : Vector (Vector ℤ m) n) (i j : Fin n) :
+    reduceStep G B i j = subRow B i j (round (gsCoeff G B i j)) := by
+  rfl
 
 theorem isSizeStep_reduceStep (G : Vector (Vector ℚ m) n) (B : Vector (Vector ℤ m) n)
     {i j : Fin n} (hji : j < i) : IsSizeStep (realRows B) (realRows (reduceStep G B i j)) :=
@@ -233,10 +237,19 @@ theorem gramSchmidtCoeff_reduceStep_of_lt (G : Vector (Vector ℚ m) n) (B : Vec
 
 /-- Size-reduce row `i` against rows `t - 1, …, 0`, in this order, using the Gram–Schmidt rows
 `G` (which size reduction does not change). -/
-@[expose] def reduceRow (G : Vector (Vector ℚ m) n) (i : Fin n) :
+def reduceRow (G : Vector (Vector ℚ m) n) (i : Fin n) :
     ℕ → Vector (Vector ℤ m) n → Vector (Vector ℤ m) n
   | 0, B => B
   | t + 1, B => if h : t < n then reduceRow G i t (reduceStep G B i ⟨t, h⟩) else B
+
+@[simp] theorem reduceRow_zero (G : Vector (Vector ℚ m) n) (i : Fin n) (B : Vector (Vector ℤ m) n) :
+    reduceRow G i 0 B = B := by
+  rfl
+
+theorem reduceRow_succ (G : Vector (Vector ℚ m) n) (i : Fin n) (t : ℕ) (B : Vector (Vector ℤ m) n) :
+    reduceRow G i (t + 1) B =
+      if h : t < n then reduceRow G i t (reduceStep G B i ⟨t, h⟩) else B := by
+  rfl
 
 theorem reduceRow_spec (G : Vector (Vector ℚ m) n) (i : Fin n) :
     ∀ (t : ℕ) (B : Vector (Vector ℤ m) n), t ≤ i → IsGramSchmidtRows G B →
@@ -331,8 +344,12 @@ theorem IsGramSchmidtRows.exchangeCondQ_iff {G : Vector (Vector ℚ m) n} {B : V
   exact_mod_cast Iff.rfl
 
 /-- Swap rows `i` and `j`. -/
-@[expose] def swapRows (B : Vector (Vector ℤ m) n) (i j : Fin n) : Vector (Vector ℤ m) n :=
+def swapRows (B : Vector (Vector ℤ m) n) (i j : Fin n) : Vector (Vector ℤ m) n :=
   B.swap i j
+
+theorem rows_swapRows (B : Vector (Vector ℤ m) n) (i j : Fin n) :
+    rows (swapRows B i j) = rows B ∘ Equiv.swap i j := by
+  rw [swapRows, rows_swap]
 
 theorem realRows_swapRows (B : Vector (Vector ℤ m) n) (i j : Fin n) :
     realRows (swapRows B i j) = realRows B ∘ Equiv.swap i j := by
@@ -406,7 +423,7 @@ end Prefix
 it computes the Gram–Schmidt rows, achieves `|μₖ,ₖ₋₁| ≤ 1/2` (1.18), and then either swaps
 `bₖ₋₁, bₖ` and steps back (Case 1, when (1.5) fails at `(k - 1, k)`) or size-reduces the rest of
 row `k` (1.21) and advances (Case 2). Each round costs `O(n² m)` rational operations. -/
-@[expose] def lllLoop (δ : ℚ) : ℕ → Vector (Vector ℤ m) n → ℕ → Vector (Vector ℤ m) n
+def lllLoop (δ : ℚ) : ℕ → Vector (Vector ℤ m) n → ℕ → Vector (Vector ℤ m) n
   | 0, B, _ => B
   | fuel + 1, B, k =>
     if hk : k < n then
@@ -418,6 +435,23 @@ row `k` (1.21) and advances (Case 2). Each round costs `O(n² m)` rational opera
           lllLoop δ fuel (reduceRow G ⟨k, hk⟩ (k - 1) B₁) (k + 1)
         else lllLoop δ fuel (swapRows B₁ ⟨k - 1, by omega⟩ ⟨k, hk⟩) (k - 1)
     else B
+
+@[simp] theorem lllLoop_zero (δ : ℚ) (B : Vector (Vector ℤ m) n) (k : ℕ) :
+    lllLoop δ 0 B k = B := by
+  rfl
+
+theorem lllLoop_succ (δ : ℚ) (fuel : ℕ) (B : Vector (Vector ℤ m) n) (k : ℕ) :
+    lllLoop δ (fuel + 1) B k =
+      if hk : k < n then
+        if k = 0 then lllLoop δ fuel B 1
+        else
+          let G := gramSchmidtRows B
+          let B₁ := reduceStep G B ⟨k, hk⟩ ⟨k - 1, by omega⟩
+          if exchangeCondQ δ G B₁ ⟨k - 1, by omega⟩ ⟨k, hk⟩ then
+            lllLoop δ fuel (reduceRow G ⟨k, hk⟩ (k - 1) B₁) (k + 1)
+          else lllLoop δ fuel (swapRows B₁ ⟨k - 1, by omega⟩ ⟨k, hk⟩) (k - 1)
+      else B := by
+  rfl
 
 theorem span_lllLoop (δ : ℚ) : ∀ (fuel : ℕ) (B : Vector (Vector ℤ m) n) (k : ℕ),
     Submodule.span ℤ (Set.range (rows (lllLoop δ fuel B k))) =
@@ -434,6 +468,82 @@ theorem span_lllLoop (δ : ℚ) : ∀ (fuel : ℕ) (B : Vector (Vector ℤ m) n)
         span_reduceStep _ _ (by rw [Fin.mk_lt_mk]; omega)]
     · rw [ih, span_rows_swapRows, span_reduceStep _ _ (by rw [Fin.mk_lt_mk]; omega)]
     · rfl
+
+/-- Case 2 of one LLL round: when `exchangeCondQ` holds after reducing `(k, k - 1)`, size-reducing
+the remaining entries of row `k` preserves the Gram–Schmidt vectors, potential, linear
+independence, and all rows `i ≠ k`, and extends `PrefixReduced` from `k` to `k + 1`. -/
+theorem lllCase2_spec {δ : ℚ} {B : Vector (Vector ℤ m) n} {k : ℕ} (hk : k < n) (hk0 : 0 < k)
+    (hli : LinearIndependent ℝ (realRows B)) (hpre : PrefixReduced (δ : ℝ) (realRows B) k)
+    (hex : exchangeCondQ δ (gramSchmidtRows B)
+      (reduceStep (gramSchmidtRows B) B ⟨k, hk⟩ ⟨k - 1, by omega⟩)
+      ⟨k - 1, by omega⟩ ⟨k, hk⟩) :
+    let G := gramSchmidtRows B
+    let B₁ := reduceStep G B ⟨k, hk⟩ ⟨k - 1, by omega⟩
+    let B' := reduceRow G ⟨k, hk⟩ (k - 1) B₁
+    gramSchmidt ℝ (realRows B') = gramSchmidt ℝ (realRows B) ∧
+      potential (realRows B') = potential (realRows B) ∧
+      LinearIndependent ℝ (realRows B') ∧
+      PrefixReduced (δ : ℝ) (realRows B') (k + 1) ∧
+      (∀ i : Fin n, i ≠ ⟨k, hk⟩ → rows B' i = rows B i) := by
+  have hk1 : (⟨k - 1, by omega⟩ : Fin n) < ⟨k, hk⟩ := by rw [Fin.mk_lt_mk]; omega
+  have hG := isGramSchmidtRows_gramSchmidtRows B
+  have hstep := isSizeStep_reduceStep (gramSchmidtRows B) B hk1
+  set B₁ := reduceStep (gramSchmidtRows B) B ⟨k, hk⟩ ⟨k - 1, by omega⟩ with hB₁
+  have hG₁ : IsGramSchmidtRows (gramSchmidtRows B) B₁ := hG.of_isSizeStep hstep
+  have hli₁ := hstep.linearIndependent hli
+  obtain ⟨h1, h2, h3, h4⟩ :=
+    reduceRow_spec (gramSchmidtRows B) ⟨k, hk⟩ (k - 1) B₁ (by simp only; omega) hG₁ hli₁
+  set B' := reduceRow (gramSchmidtRows B) ⟨k, hk⟩ (k - 1) B₁ with hB'
+  obtain ⟨hgs, hpot', hli', -⟩ := reflTransGen_isSizeStep (Relation.ReflTransGen.head hstep h1)
+  have hrows : ∀ i : Fin n, i ≠ ⟨k, hk⟩ → rows B' i = rows B i := fun i hne => by
+    rw [h2 i hne, hB₁, rows_reduceStep_of_ne _ _ hne]
+  have hpre' : PrefixReduced (δ : ℝ) (realRows B') k :=
+    hpre.congr fun i hi => by
+      have hne : i ≠ ⟨k, hk⟩ := Fin.ne_of_lt hi
+      simp only [realRows, Function.comp_apply, hrows i hne]
+  have hmu : gramSchmidtCoeff ℝ (realRows B') ⟨k, hk⟩ ⟨k - 1, by omega⟩ =
+      gramSchmidtCoeff ℝ (realRows B₁) ⟨k, hk⟩ ⟨k - 1, by omega⟩ :=
+    h4 _ (by simp only; omega) hk1
+  refine ⟨hgs, hpot', hli' hli, hpre'.succ hk (fun l hl => ?_) fun _ => ?_, hrows⟩
+  · rcases Nat.lt_or_ge (l : ℕ) (k - 1) with hl' | hl'
+    · exact h3 l hl'
+    · obtain rfl : l = ⟨k - 1, (Nat.sub_le k 1).trans_lt hk⟩ :=
+        Fin.ext (by simp only; omega)
+      exact hmu ▸ hG.abs_gramSchmidtCoeff_reduceStep_le hk1 hli
+  · simpa only [ExchangeCondAt, (reflTransGen_isSizeStep h1).1, hmu] using
+      (hG₁.exchangeCondQ_iff δ hk1).1 hex
+
+/-- Case 1 of one LLL round: when `exchangeCondQ` fails after reducing `(k, k - 1)`, swapping
+rows `k - 1` and `k` is a valid `IsSwapStep` that preserves linear independence and keeps
+`PrefixReduced` on the prefix `k - 1`. -/
+theorem lllCase1_spec {δ : ℚ} {B : Vector (Vector ℤ m) n} {k : ℕ} (hk : k < n) (hk0 : 0 < k)
+    (hli : LinearIndependent ℝ (realRows B)) (hpre : PrefixReduced (δ : ℝ) (realRows B) k)
+    (hnot : ¬ exchangeCondQ δ (gramSchmidtRows B)
+      (reduceStep (gramSchmidtRows B) B ⟨k, hk⟩ ⟨k - 1, by omega⟩)
+      ⟨k - 1, by omega⟩ ⟨k, hk⟩) :
+    let G := gramSchmidtRows B
+    let B₁ := reduceStep G B ⟨k, hk⟩ ⟨k - 1, by omega⟩
+    let B' := swapRows B₁ ⟨k - 1, by omega⟩ ⟨k, hk⟩
+    IsSizeStep (realRows B) (realRows B₁) ∧
+      IsSwapStep (δ : ℝ) (realRows B₁) (realRows B') ∧
+      LinearIndependent ℝ (realRows B') ∧
+      PrefixReduced (δ : ℝ) (realRows B') (k - 1) := by
+  have hk1 : (⟨k - 1, by omega⟩ : Fin n) < ⟨k, hk⟩ := by rw [Fin.mk_lt_mk]; omega
+  have hG := isGramSchmidtRows_gramSchmidtRows B
+  have hstep := isSizeStep_reduceStep (gramSchmidtRows B) B hk1
+  set B₁ := reduceStep (gramSchmidtRows B) B ⟨k, hk⟩ ⟨k - 1, by omega⟩ with hB₁
+  have hG₁ : IsGramSchmidtRows (gramSchmidtRows B) B₁ := hG.of_isSizeStep hstep
+  have hli₁ := hstep.linearIndependent hli
+  have hswap : IsSwapStep (δ : ℝ) (realRows B₁)
+      (realRows (swapRows B₁ ⟨k - 1, by omega⟩ ⟨k, hk⟩)) :=
+    ⟨⟨k - 1, by omega⟩, ⟨k, hk⟩, by simp only; omega,
+      (hG₁.exchangeCondQ_iff δ hk1).not.1 hnot, realRows_swapRows _ _ _⟩
+  refine ⟨hstep, hswap, hswap.linearIndependent hli₁,
+    (hpre.mono (Nat.sub_le k 1)).congr fun i hi => ?_⟩
+  have hne1 : i ≠ ⟨k - 1, by omega⟩ := Fin.ne_of_lt hi
+  have hne2 : i ≠ ⟨k, hk⟩ := Fin.ne_of_lt (Fin.lt_def.2 (by simp only; omega))
+  rw [realRows_swapRows, Function.comp_apply, Equiv.swap_apply_of_ne_of_ne hne1 hne2]
+  simp only [realRows, Function.comp_apply, rows_reduceStep_of_ne _ _ hne2]
 
 /-- Invariant of the LLL loop: with `0 < δ`, the potential below `δ⁻¹ ^ s` and enough fuel, the
 loop returns a `δ`-reduced linearly independent family. Since the potential of linearly
@@ -466,50 +576,18 @@ theorem lllLoop_spec {δ : ℚ} (hδ0 : 0 < δ) : ∀ (fuel : ℕ) (B : Vector (
     split_ifs with h0 hex
     · -- `k = 0`: nothing to do; advance to `1`.
       exact ih B 1 s hli (PrefixReduced.one _ _) hpot (by omega)
-    all_goals
-      have hk1 : (⟨k - 1, by omega⟩ : Fin n) < ⟨k, hk⟩ := by rw [Fin.mk_lt_mk]; omega
-      have hG := isGramSchmidtRows_gramSchmidtRows B
-      have hstep := isSizeStep_reduceStep (gramSchmidtRows B) B hk1
-      set B₁ := reduceStep (gramSchmidtRows B) B ⟨k, hk⟩ ⟨k - 1, by omega⟩ with hB₁
-      have hG₁ : IsGramSchmidtRows (gramSchmidtRows B) B₁ := hG.of_isSizeStep hstep
-      have hli₁ := hstep.linearIndependent hli
     · -- Case 2: the exchange condition holds; reduce the rest of row `k` and advance.
-      obtain ⟨h1, h2, h3, h4⟩ :=
-        reduceRow_spec (gramSchmidtRows B) ⟨k, hk⟩ (k - 1) B₁ (by simp only; omega) hG₁ hli₁
-      set B' := reduceRow (gramSchmidtRows B) ⟨k, hk⟩ (k - 1) B₁ with hB'
-      obtain ⟨hgs, hpot', hli', -⟩ := reflTransGen_isSizeStep (Relation.ReflTransGen.head hstep h1)
-      refine ih B' (k + 1) s (hli' hli) ?_ (hpot'.symm ▸ hpot) (by omega)
-      have hpre' : PrefixReduced (δ : ℝ) (realRows B') k :=
-        hpre.congr fun i hi => by
-          have hne : i ≠ ⟨k, hk⟩ := Fin.ne_of_lt hi
-          simp only [realRows, Function.comp_apply, h2 i hne, hB₁, rows_reduceStep_of_ne _ _ hne]
-      have hmu : gramSchmidtCoeff ℝ (realRows B') ⟨k, hk⟩ ⟨k - 1, by omega⟩ =
-          gramSchmidtCoeff ℝ (realRows B₁) ⟨k, hk⟩ ⟨k - 1, by omega⟩ :=
-        h4 _ (by simp only; omega) hk1
-      refine hpre'.succ hk (fun l hl => ?_) fun _ => ?_
-      · rcases Nat.lt_or_ge (l : ℕ) (k - 1) with hl' | hl'
-        · exact h3 l hl'
-        · obtain rfl : l = ⟨k - 1, (Nat.sub_le k 1).trans_lt hk⟩ :=
-            Fin.ext (by simp only; omega)
-          exact hmu ▸ hG.abs_gramSchmidtCoeff_reduceStep_le hk1 hli
-      · simpa only [ExchangeCondAt, (reflTransGen_isSizeStep h1).1, hmu] using
-          (hG₁.exchangeCondQ_iff δ hk1).1 hex
+      obtain ⟨-, hpot', hli', hpre', -⟩ := lllCase2_spec hk (by omega) hli hpre hex
+      exact ih _ (k + 1) s hli' hpre' (hpot'.symm ▸ hpot) (by omega)
     · -- Case 1: the exchange condition fails; swap `bₖ₋₁, bₖ` and step back.
-      have hswap : IsSwapStep (δ : ℝ) (realRows B₁)
-          (realRows (swapRows B₁ ⟨k - 1, by omega⟩ ⟨k, hk⟩)) :=
-        ⟨⟨k - 1, by omega⟩, ⟨k, hk⟩, by simp only; omega,
-          (hG₁.exchangeCondQ_iff δ hk1).not.1 hex, realRows_swapRows _ _ _⟩
+      obtain ⟨hstep, hswap, hli', hpre'⟩ := lllCase1_spec hk (by omega) hli hpre hex
+      have hli₁ := hstep.linearIndependent hli
       obtain _ | s := s
       · rw [pow_zero, ← hstep.potential_eq] at hpot
-        exact absurd hpot (not_lt.2 (hpos B₁ hli₁))
-      refine ih _ (k - 1) s (hswap.linearIndependent hli₁) ?_ ?_ (by omega)
-      · refine (hpre.mono (Nat.sub_le k 1)).congr fun i hi => ?_
-        have hne1 : i ≠ ⟨k - 1, by omega⟩ := Fin.ne_of_lt hi
-        have hne2 : i ≠ ⟨k, hk⟩ := Fin.ne_of_lt (Fin.lt_def.2 (by simp only; omega))
-        rw [realRows_swapRows, Function.comp_apply, Equiv.swap_apply_of_ne_of_ne hne1 hne2]
-        simp only [realRows, Function.comp_apply, hB₁, rows_reduceStep_of_ne _ _ hne2]
-      · calc potential (realRows (swapRows B₁ ⟨k - 1, by omega⟩ ⟨k, hk⟩))
-            < (δ : ℝ) * potential (realRows B₁) := hswap.potential_lt hli₁
+        exact absurd hpot (not_lt.2 (hpos _ hli₁))
+      refine ih _ (k - 1) s hli' hpre' ?_ (by omega)
+      calc potential (realRows _)
+            < (δ : ℝ) * potential (realRows _) := hswap.potential_lt hli₁
           _ = (δ : ℝ) * potential (realRows B) := by rw [hstep.potential_eq]
           _ < (δ : ℝ) * ((δ : ℝ)⁻¹) ^ (s + 1) := mul_lt_mul_of_pos_left hpot hδ0'
           _ = ((δ : ℝ)⁻¹) ^ s := by rw [pow_succ]; field_simp
@@ -517,8 +595,12 @@ theorem lllLoop_spec {δ : ℚ} (hδ0 : 0 < δ) : ∀ (fuel : ℕ) (B : Vector (
 /-! ### The algorithm -/
 
 /-- `B = ∑ᵢ ‖bᵢ‖²`, a bound on the squared length of every input vector. -/
-@[expose] def sqNormSum (B : Vector (Vector ℤ m) n) : ℕ :=
+def sqNormSum (B : Vector (Vector ℤ m) n) : ℕ :=
   (∑ i, dotProduct (rows B i) (rows B i)).toNat
+
+theorem sqNormSum_eq (B : Vector (Vector ℤ m) n) :
+    sqNormSum B = (∑ i, dotProduct (rows B i) (rows B i)).toNat := by
+  rfl
 
 theorem norm_sq_realRows_le (B : Vector (Vector ℤ m) n) (i : Fin n) :
     ‖realRows B i‖ ^ 2 ≤ (sqNormSum B : ℝ) := by
@@ -614,8 +696,12 @@ theorem span_lllWith (δ : ℚ) (B : Vector (Vector ℤ m) n) :
 
 /-- The LLL algorithm ([LenstraLenstraLovasz1982], (1.15)–(1.21)) with `δ = 3/4` on the rows of
 an integer matrix, run for at most `n + 2 (swapBudget n B + 1)` rounds. -/
-@[expose] def lll (B : Vector (Vector ℤ m) n) : Vector (Vector ℤ m) n :=
+def lll (B : Vector (Vector ℤ m) n) : Vector (Vector ℤ m) n :=
   lllLoop (3 / 4) (n + 2 * (swapBudget n (sqNormSum B) + 1)) B 0
+
+theorem lll_eq_lllLoop (B : Vector (Vector ℤ m) n) :
+    lll B = lllLoop (3 / 4) (n + 2 * (swapBudget n (sqNormSum B) + 1)) B 0 := by
+  rfl
 
 theorem lll_eq_lllWith (B : Vector (Vector ℤ m) n) : lll B = lllWith (3 / 4) B := by
   rw [lll, lllWith, swapBudgetOf_three_div_four]
