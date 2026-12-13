@@ -100,7 +100,6 @@ theorem initialPilotRaw_eq_rawSample
     Matrix.zero_apply, zero_mul, sum_const_zero, mul_zero, add_zero, sub_zero]
   rfl
 
-set_option backward.isDefEq.respectTransparency false in
 /-- At equal bin/parent terminal rates the literal conditional mean is the true
 matrix-unit bin. This uses the actual dense normalization law, not a desired-mean
 hypothesis. Source rank, source suffix and terminal suffix remain explicit. -/
@@ -126,10 +125,36 @@ theorem initialPilotRaw_mean
     hks rfl hkb rfl (u := kb) rfl cutoff h HP.ρ HP.K C
     (splitTerminal D id r · y) x y (fun _ hy => hy) hkh HP.ρ_nonneg HP.ρ_le_one
     hη hρη (hC x) (by simpa only [mulVec, dotProduct, Pi.one_apply, mul_one] using hC1 x) hK
-  convert hm using 1 <;>
-    simp only [rowSliceMean, initialPilotRaw, HierarchyTask.usageRatio, r, gridChannel,
-      max_self, CorrectionRowTask.Channel.retains, channels, splitTerminal,
-      coordinate, semanticSide_grid, X, Y, id_eq]
+  unfold rowSliceMean
+  refine (Finset.expect_congr ?_ fun σ _ => ?_).trans hm
+  · ext σ
+    rw [mem_filter, mem_filter]
+    simp only [mem_univ, true_and, r, gridChannel,
+      CorrectionRowTask.Channel.retains, channels, splitTerminal, coordinate,
+      semanticSide_grid, X, Y, id_eq]
+  · simp only [initialPilotRaw, HierarchyTask.usageRatio, r, gridChannel, max_self,
+      CorrectionRowTask.Channel.retains, channels, splitTerminal, coordinate,
+      semanticSide_grid, id_eq]
+
+/-- A covering single dense bin identifies the literal conditional mean of `initialPilotRaw`
+with the base matrix `C`. -/
+theorem initialPilotRaw_mean_eq_of_cover
+    (HP : FourthRootHierarchyParams 16 1 16 32 8) (D : ZMod P) (hD : D ≠ 0)
+    (R : RoleProfile J) (H : Horizon P) (bin ks kb : ℕ)
+    (hks : ks ≤ H.maxExponent) (hkb : kb ≤ H.maxExponent)
+    (ss st : List (ZMod P)) (cutoff h : ℝ → ℝ)
+    (C : Matrix (ZMod P) (ZMod P) ℝ)
+    (hkh : ∀ v, cutoff v ≠ 0 → h v = 1)
+    {η : ℝ} (hη : 0 < η) (hρη : ∀ v, v ≤ η → HP.ρ v = 1)
+    (hK : 2 * (1 + 32 / η) ≤ HP.K)
+    (hC : ∀ x y, 0 ≤ C x y) (hC1 : C *ᵥ 1 ≤ 1)
+    (hcover : ∀ x y, rate kb * cutoff (C x y / rate kb) = C x y) :
+    rowSliceMean (X R.source (side P ks) (CopyPadding.identifier D ss))
+      (Y R.terminal (side P kb) (CopyPadding.identifier D st))
+      (initialPilotRaw HP D R bin ks kb kb ss st cutoff h C) = C :=
+  funext fun x => funext fun y =>
+    (initialPilotRaw_mean HP D hD R H bin ks kb hks hkb ss st cutoff h C
+      hkh hη hρη hK hC hC1 x y).trans (hcover x y)
 
 /-- Actual completed initial RAW child. All coordinates are moved by the existing
 H4 graph; no nonlinear score is evaluated inside the lower walk. -/
@@ -179,22 +204,20 @@ theorem initialPilotScore_error
       initialPilotScore HP D R bin ks kt kb ss st cutoff h C steps σ x y -
         PilotRowRecipe.score HP.toHierarchyParams Y (rate kt) mean σ x y) ≤
       (P : ℝ) * (L / rate kt) ^ 4 *
-        (32 * (1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4)) ^ (2 * steps) *
+        (32 * walkContraction J ^ (2 * steps) *
           rowNormPow 4 P (rate ks) X Y input) := by
   obtain ⟨La, Lb, ha, hb, hϕ, hρ⟩ := HP.pilot_score_stability_constants
   refine ⟨La + Lb, add_nonneg ha hb, ?_⟩
   intro P J inst D R bin ks kt kb ss st cutoff h C steps X Y input mean
-  have hNu : 0 ≤ (P : ℝ) * rate ks := mul_nonneg (Nat.cast_nonneg _) (rate_pos ks).le
-  have hs := PilotRowRecipe.score_row_moment HP.toHierarchyParams X Y HP.ρ_nonneg
-    ha hb hϕ hρ (FourthRootHierarchyParams.NormalizedRow.rank_pos HP)
-    (rate_pos kt) hNu
-    (initialPilotWalk HP D R bin ks kt kb ss st cutoff h C steps) (fun _ => mean)
-  have hn := noise R.source R.terminal R.source_terminal (side P ks) (side P kt)
-    (side_le P ks) (side_le P kt) (CopyPadding.identifier D ss)
-    (CopyPadding.identifier D st) hNu steps input
-  apply hs.trans
+  have hNu : 0 ≤ (P : ℝ) * rate ks := by positivity
+  refine (PilotRowRecipe.score_row_moment HP.toHierarchyParams X Y HP.ρ_nonneg ha hb hϕ hρ
+    (FourthRootHierarchyParams.NormalizedRow.rank_pos HP) (rate_pos kt) hNu
+    (initialPilotWalk HP D R bin ks kt kb ss st cutoff h C steps) (fun _ => mean)).trans ?_
   simp only [ZMod.card]
-  exact mul_le_mul_of_nonneg_left hn (by positivity)
+  exact mul_le_mul_of_nonneg_left
+    (noise R.source R.terminal R.source_terminal (side P ks) (side P kt) (side_le P ks)
+      (side_le P kt) (CopyPadding.identifier D ss) (CopyPadding.identifier D st) hNu steps input)
+    (by positivity)
 
 /-- Positive finite walk allocation for the computed lower child. The budget is the
 literal finite fourth moment of the base-derived dense sample, multiplied by the
@@ -203,7 +226,7 @@ score width/rate payment. Zero input moments still receive at least one step. -/
     (HP : FourthRootHierarchyParams 16 1 16 32 8) (L : ℝ)
     (D : ZMod P) (R : RoleProfile J) (bin ks kt kb : ℕ) (ss st : List (ZMod P))
     (cutoff h : ℝ → ℝ) (C : Matrix (ZMod P) (ZMod P) ℝ) (ε : ℝ) : ℕ :=
-  max 1 (spectralWalkLength (1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4))
+  max 1 (spectralWalkLength (walkContraction J)
     ((P : ℝ) * (L / rate kt) ^ 4 * 32 *
       rowNormPow 4 P (rate ks)
         (X R.source (side P ks) (CopyPadding.identifier D ss))
@@ -238,20 +261,11 @@ theorem initialPilotScore_allocated
   obtain ⟨L, hL, herr⟩ := initialPilotScore_error HP
   refine ⟨L, hL, ?_⟩
   intro P J inst D R bin ks kt kb ss st cutoff h C ε hε X Y input mean steps
-  have hden : (1 : ℝ) < 155648 * (J + 1) * (4 : ℝ) ^ 4 := by
-    have : (0 : ℝ) ≤ J := Nat.cast_nonneg J
-    nlinarith
-  have hr : 0 < 1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4) :=
-    sub_pos.mpr ((div_lt_one (by linarith)).mpr hden)
-  have hm : 0 ≤ rowNormPow 4 P (rate ks) X Y input :=
-    rowNormPow_nonneg
-      (mul_nonneg (Nat.cast_nonneg _) (rate_pos ks).le) input
-  have hp := spectralWalkLength_payment hr (sub_lt_self _ (by positivity))
-    (show 0 ≤ (P : ℝ) * (L / rate kt) ^ 4 * 32 * rowNormPow 4 P (rate ks) X Y input by
-      positivity) hε 0 steps (Nat.le_max_right _ _)
+  have hp := walkContraction_payment J
+    (show 0 ≤ (P : ℝ) * (L / rate kt) ^ 4 * 32 * rowNormPow 4 P (rate ks) X Y input by positivity)
+    hε 0 steps (Nat.le_max_right _ _)
   simp only [pow_zero, mul_one] at hp
-  apply (herr P J D R bin ks kt kb ss st cutoff h C steps).trans
-  nlinarith only [hp]
+  exact ((herr P J D R bin ks kt kb ss st cutoff h C steps).trans_eq (by ring)).trans hp
 
 /-- If one genuine dense bin covers the base matrix, the allocated two-level call
 approximates the initial pilot score of that base. The mean is derived from dense
@@ -279,15 +293,12 @@ theorem initialPilotScore_allocated_of_single_bin
         PilotRowRecipe.score HP.toHierarchyParams Y (rate kb) C σ x y) ≤ ε ^ 4 := by
   obtain ⟨L, hL, ha⟩ := initialPilotScore_allocated HP
   refine ⟨L, hL, ?_⟩
-  intro P J inst D hD R H bin ks kb hks hkb ss st cutoff h C hkh η hη hρη hK hC hC1
-    hcover ε hε X Y steps
-  have hm : rowSliceMean X Y (initialPilotRaw HP D R bin ks kb kb ss st cutoff h C) = C := by
-    funext x y
-    exact (initialPilotRaw_mean HP D hD R H bin ks kb hks hkb ss st cutoff h C hkh hη
-      hρη hK hC hC1 x y).trans (hcover x y)
+  intro P J inst D hD R H bin ks kb hks hkb ss st cutoff h C hkh η hη hρη hK hC
+    hC1 hcover ε hε X Y steps
+  have hm := initialPilotRaw_mean_eq_of_cover HP D hD R H bin ks kb hks hkb ss st
+    cutoff h C hkh hη hρη hK hC hC1 hcover
   have hp := ha P J D R bin ks kb kb ss st cutoff h C ε hε
   dsimp only at hp
-  rw [hm] at hp
-  exact hp
+  rwa [hm] at hp
 
 end Matrix.HierarchyParams.H4RankEnvironment

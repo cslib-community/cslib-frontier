@@ -42,7 +42,7 @@ private theorem eval_readSelf (real : Bool) (n : ℕ) :
       ((ProbComp.eval (Encryption.circularPublicKey keyGen leak real n)).map
         Encryption.encCircularPublicKey) (readSelf n) = PMF.pure real := by
   cases real <;>
-    simp [distinguishingGame, Encryption.circularPublicKey, keyGen, leak, readSelf,
+    simp [distinguishingGame_eq_bind, Encryption.circularPublicKey, keyGen, leak, readSelf,
       ProbComp.eval_pure, FixedKey.publicKeyDecoder.decode_enc]
 
 -- The circular definition rejects the real-versus-zero leakage with advantage exactly one.
@@ -103,8 +103,8 @@ private theorem eval_readJoint (real : Bool) (n : ℕ) :
       ((ProbComp.eval (Encryption.circularPublicKey maskedKeyGen maskedEncrypt real n)).map
         Encryption.encCircularPublicKey) (readJoint n) = PMF.pure real := by
   rw [eval_masked]
-  simp [distinguishingGame, readJoint, FixedKey.publicKeyDecoder.decode_enc,
-    PMF.map, Function.comp_def]
+  simp [distinguishingGame_eq_bind, readJoint, FixedKey.publicKeyDecoder.decode_enc, PMF.map,
+    Function.comp_def]
 
 example : ¬ Encryption.CircularSecure maskedKeyGen maskedEncrypt := by
   intro hcircular
@@ -139,11 +139,11 @@ private theorem forgetful_circular : Encryption.CircularSecure
   simp only [Encryption.CircularSecure, heq]
   exact ComputationallyIndistinguishable.refl _
 
-private theorem keyGen_ppt : IsPPTOn encUnary (encPair encBits encBits) forgetful.keyGen := by
-  change IsPPTOn encUnary (encPair encBits encBits) (fun _ : ℕ => pure ([], [true]))
+private theorem keyGen_ppt : IsPPTOn encUnary (encProd encBits encBits) forgetful.keyGen := by
+  change IsPPTOn encUnary (encProd encBits encBits) (fun _ : ℕ => pure ([], [true]))
   ppt
 
-private theorem encrypt_ppt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+private theorem encrypt_ppt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun p => forgetful.encrypt p.1 p.2.1 p.2.2) := by
   dsimp only [forgetful]
   ppt
@@ -186,6 +186,6 @@ example (bit : Bool) (n : ℕ) :
       (FixedKey.zeroAdversary forgetful stateful) bit n) = PMF.pure false := by
   rw [FixedKey.eval_zeroAdversary forgetful stateful bit n 1 (secret_width n)]
   simp [Encryption.circularPublicKey, FixedKey.publicKeyGame, forgetful, keyGen, stateful,
-    FixedKey.encPublicKey, Encryption.encCircularPublicKey, encPair, encBits, encList, frame]
+    FixedKey.encPublicKey, Encryption.encCircularPublicKey, encProd, encBits, encList, delimit]
 
 end CslibFrontierTests.Crypto.FixedKeySecurity

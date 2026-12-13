@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Delayed-opening simulation against corrupted OT commitment receivers
@@ -66,15 +67,10 @@ private theorem receiverCommit_received {State : Type} (A : Receiver State) (b :
   induction k generalizing st with
   | zero => intro i; exact Fin.elim0 i
   | succ k ih =>
-      simp only [receiverCommit_succ, transfer_eq, Probability.PMF.monad_bind_eq_bind,
-        Probability.PMF.monad_pure_eq_pure, PMF.pure_bind, PMF.mem_support_bind_iff,
-        PMF.mem_support_pure_iff] at h
-      obtain ⟨⟨j, next⟩, _, r, _, next', _, ⟨restMasks, rest, final'⟩, hrest, he⟩ := h
-      cases he
-      intro i
-      refine Fin.cases ?_ (fun i => ?_) i
-      · rfl
-      · exact ih next' hrest i
+      supp_cases h [receiverCommit_succ, transfer_eq, Probability.PMF.monad_bind_eq_bind,
+        Probability.PMF.monad_pure_eq_pure] with
+        ⟨⟨j, next⟩, -, r, next', -, ⟨restMasks, rest, final'⟩, hrest, rfl, rfl, rfl⟩
+      exact fun i => Fin.cases rfl (fun i => ih next' hrest i) i
 
 /-- An actual honest opening is the unique parity-correct completion of the receiver's selected
 values. This support statement links the simulator's reconstruction to masks really sampled. -/
@@ -83,9 +79,7 @@ theorem opening_eq_equivocate_of_mem_support {State : Type} (A : Receiver State)
     {final : State} (h : (masks, transcript, final) ∈ (receiverCommit A b k st).support) :
     opening b masks = equivocate b transcript := by
   funext i c
-  have hi := receiverCommit_received A b k st h i
-  simp only [equivocate, opening]
-  rw [hi]
+  simp only [equivocate, opening, receiverCommit_received A b k st h i]
   cases b <;> cases masks i <;> cases hc : (fin4ToBoolPair (transcript i).1).2 <;>
     cases c <;> simp [table, hc]
 
@@ -119,8 +113,8 @@ theorem equivocation_bind {State Output : Type} (A : Receiver State) (b : Bool) 
       finish transcript final (opening b masks)) = (do
       let (transcript, final) ← receiverRun A false k st
       finish transcript final (equivocate b transcript)) := by
-  have h := congrArg (fun p => p.bind (fun (transcript, final, o) =>
-    finish transcript final o)) (equivocation A b k st)
-  simpa only [PMF.bind_map, Function.comp_def, Probability.PMF.monad_bind_eq_bind] using h
+  simpa only [PMF.bind_map, Function.comp_def, Probability.PMF.monad_bind_eq_bind] using
+    congrArg (fun p => p.bind fun (transcript, final, o) => finish transcript final o)
+      (equivocation A b k st)
 
 end Cslib.Crypto.Protocols.MPC.OTCommitment

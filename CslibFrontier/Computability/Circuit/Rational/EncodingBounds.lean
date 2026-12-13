@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Rational.IntegralLift
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.Rat.Basic
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Nat.Digits.Lemmas
 import Mathlib.LinearAlgebra.Matrix.AbsoluteValue
 
@@ -161,10 +162,7 @@ private lemma tuple_length_le {n d B : ℕ} (X : Tuple n d)
 
 private lemma encodeNat_linear (a : ℕ) : (encodeNat a).length ≤ 2 * (a + 1) + 1 := by
   apply encodeNat_le
-  have h : a ≤ 2 ^ a := Nat.lt_two_pow_self.le
-  have hp : 0 < 2 ^ a := by positivity
-  rw [pow_succ]
-  omega
+  nat_log
 
 /-- If every entry of every matrix tuple in `H` has encoded length at most `B`, then the encoded
 output `encodeOutput H` has length at most
@@ -192,9 +190,6 @@ private lemma mul_monomials (a b m i j : ℕ) :
   rw [pow_add]
   ac_rfl
 
-private lemma lift_power (c m i j : ℕ) (hm : 1 ≤ m) (hij : i ≤ j) : c * m ^ i ≤ c * m ^ j :=
-  Nat.mul_le_mul_left c (Nat.pow_le_pow_right hm hij)
-
 /-- Exponent bounding all denominator-cleared matrix entries by a power of 2. -/
 def logarithmic (n s : ℕ) : ℕ :=
   4 * Parameters.ambientDimension n s + 4 * Parameters.ambientDimension n s * (n + 1) +
@@ -206,22 +201,16 @@ def logConstant : ℕ := 64 + 64 + 3 * 16 * 49153
 /-- The entry-magnitude exponent `logarithmic n s` is at most `logConstant * (n + s + 1) ^ 22`. -/
 theorem logarithmic_bound (n s : ℕ) :
     logarithmic n s ≤ logConstant * (n + s + 1) ^ 22 := by
-  let m := n + s + 1
-  have hm : 1 ≤ m := by dsimp [m]; omega
   have hM := Parameters.polynomial_M n s
   have hH := Parameters.polynomial_H n s
+  set m := n + s + 1
+  have hm : 1 ≤ m := by dsimp [m]; omega
   have h₁ : 4 * Parameters.ambientDimension n s ≤ 64 * m ^ 22 := by
-    calc _ ≤ 4 * (16 * m ^ 5) := Nat.mul_le_mul_left 4 hM
-         _ = 64 * m ^ 5 := by rw [← Nat.mul_assoc]
-         _ ≤ _ := lift_power _ _ _ _ hm (by omega)
+    have : m ^ 5 ≤ m ^ 22 := by nat_log
+    nlinarith
   have h₂ : 4 * Parameters.ambientDimension n s * (n + 1) ≤ 64 * m ^ 22 := by
-    calc _ ≤ (64 * m ^ 5) * m := by
-               apply Nat.mul_le_mul
-               · calc _ ≤ 4 * (16 * m ^ 5) := Nat.mul_le_mul_left 4 hM
-                      _ = _ := by rw [← Nat.mul_assoc]
-               · dsimp [m]; omega
-         _ = 64 * m ^ 6 := by rw [show m ^ 6 = m ^ 5 * m from pow_succ m 5, Nat.mul_assoc]
-         _ ≤ _ := lift_power _ _ _ _ hm (by omega)
+    have : m ^ 5 * (n + 1) ≤ m ^ 22 := by nat_log
+    nlinarith
   have h₃ : 3 * Parameters.ambientDimension n s * Parameters.gridSize n s ≤
       (3 * 16 * 49153) * m ^ 22 := by
     calc _ ≤ (3 * (16 * m ^ 5)) * (49153 * m ^ 17) := by gcongr
@@ -239,9 +228,8 @@ private theorem normalized_bits_bound (m D b : ℕ) (hm : 1 ≤ m)
     (hD : D ≤ 256 * m ^ 10) (hb : b ≤ logConstant * m ^ 22) :
     4 * (D * D + D * b + 1) + 3 ≤ bitConstant * m ^ 32 := by
   have h₁ : D * D ≤ (256 * 256) * m ^ 32 := by
-    calc _ ≤ (256 * m ^ 10) * (256 * m ^ 10) := Nat.mul_le_mul hD hD
-         _ = (256 * 256) * m ^ 20 := mul_monomials ..
-         _ ≤ _ := lift_power _ _ _ _ hm (by omega)
+    have : m ^ 10 * m ^ 10 ≤ m ^ 32 := by nat_log
+    nlinarith [Nat.mul_le_mul hD hD]
   have h₂ : D * b ≤ (256 * logConstant) * m ^ 32 := by
     calc _ ≤ (256 * m ^ 10) * (logConstant * m ^ 22) := Nat.mul_le_mul hD hb
          _ = _ := mul_monomials ..
@@ -260,8 +248,10 @@ private theorem output_bits_bound (n m D L B : ℕ) (hm : 1 ≤ m) (hn : n ≤ m
     (hD : D ≤ 256 * m ^ 10) (hL : L ≤ 49153 ^ 3 * m ^ 51) (hB : B ≤ bitConstant * m ^ 32) :
     2 * (D + 1) + 1 + 2 * (L + 1) + 1 + L * n * D * D * B ≤ outputConstant * m ^ 104 := by
   have hp := Nat.one_le_pow 104 m hm
-  have hd : D ≤ 256 * m ^ 104 := hD.trans (lift_power _ _ _ _ hm (by omega))
-  have hl : L ≤ 49153 ^ 3 * m ^ 104 := hL.trans (lift_power _ _ _ _ hm (by omega))
+  have hd : D ≤ 256 * m ^ 104 :=
+    hD.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hm (by omega)))
+  have hl : L ≤ 49153 ^ 3 * m ^ 104 :=
+    hL.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hm (by omega)))
   have hproduct : L * n * D * D * B ≤ (49153 ^ 3 * 256 * 256 * bitConstant) * m ^ 104 := by
     calc _ ≤ (49153 ^ 3 * m ^ 51) * m * (256 * m ^ 10) * (256 * m ^ 10) *
           (bitConstant * m ^ 32) := by gcongr

@@ -12,12 +12,9 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The self-reduction of `SAT` relative to an oracle
@@ -35,7 +32,7 @@ an `NP` oracle.
 The oracle program (`Cslib.Complexity.SAT.searchProgram`) is a bounded adaptive loop, one step per
 literal occurrence. Each step asks one request (`Cslib.Complexity.SAT.searchStepProgram`), and its
 state is the list of literals fixed so far, as in `Cslib.Complexity.SAT.selfReduce`; the loop is
-certified by `Cslib.Probability.IsOraclePPTOn.iterateWith_spec'`, with every reachable state
+certified by `Cslib.Probability.IsOraclePPTOn.iterateWith_spec`, with every reachable state
 bounded through `Cslib.Complexity.SAT.length_encList_le_of_mem_vars`.
 
 ## Main definitions
@@ -152,53 +149,19 @@ theorem interpret_searchProgram {A : Set (List Bool)}
 private theorem isOraclePPTOn_searchStepProgram {prog : List Bool → WordQueryComp Unit Bool}
     (hprog : IsOraclePPTOn encBits encBool
       (fun w => OracleComp.interpret ProbOracleComp.query (prog w))) :
-    IsOraclePPTOn (encPair encCNF (encList (encPair encNat encBool)))
-      (encList (encPair encNat encBool))
+    IsOraclePPTOn (encProd encCNF (encList (encProd encNat encBool)))
+      (encList (encProd encNat encBool))
       (fun pair => OracleComp.interpret ProbOracleComp.query
         (searchStepProgram prog pair.1 pair.2)) := by
-  have hlen : ComputableInPolyTime (fun pair : CNF ℕ × List (Literal ℕ) => pair.2.length)
-      (encPair encCNF (encList (encPair encNat encBool))) encUnary :=
-    (ComputableInPolyTime.length_list _).comp (ComputableInPolyTime.snd _ _)
-  have hvars : ComputableInPolyTime (fun pair : CNF ℕ × List (Literal ℕ) => pair.1.vars)
-      (encPair encCNF (encList (encPair encNat encBool))) (encList encNat) :=
-    computableInPolyTime_vars.comp (ComputableInPolyTime.fst _ _)
-  have hnext : ComputableInPolyTime
-      (fun pair : CNF ℕ × List (Literal ℕ) => pair.1.vars.getD pair.2.length 0)
-      (encPair encCNF (encList (encPair encNat encBool))) encNat :=
-    ComputableInPolyTime.listGetDWithInput hvars hlen 0
-  have hquery : ComputableInPolyTime
-      (fun p : (CNF ℕ × List (Literal ℕ)) × ℕ => p.1.1 ++ units p.1.2 ++ [[(p.2, true)]])
-      (encPair (encPair encCNF (encList (encPair encNat encBool))) encNat) encCNF := by
-    unfold units encCNF
-    fun_prop
-  have hrequest : ComputableInPolyTime
-      (fun pair : CNF ℕ × List (Literal ℕ) => encCNF (searchQuery pair.1 pair.2))
-      (encPair encCNF (encList (encPair encNat encBool))) encBits :=
-    (hquery.comp (ComputableInPolyTime.id'.prod hnext)).of_enc_eq fun _ => rfl
-  have hcond : ComputableInPolyTime
-      (fun pair : CNF ℕ × List (Literal ℕ) => decide (pair.2.length < pair.1.vars.length))
-      (encPair encCNF (encList (encPair encNat encBool))) encBool := by
-    have hvarsLen : ComputableInPolyTime
-        (fun pair : CNF ℕ × List (Literal ℕ) => pair.1.vars.length)
-        (encPair encCNF (encList (encPair encNat encBool))) encUnary :=
-      (ComputableInPolyTime.length_list _).comp hvars
-    exact ComputableInPolyTime.unary_lt.comp (hlen.prod hvarsLen)
-  have hpost : ComputableInPolyTime
-      (fun p : (CNF ℕ × List (Literal ℕ)) × Bool =>
-        p.1.2 ++ [(p.1.1.vars.getD p.1.2.length 0, p.2)])
-      (encPair (encPair encCNF (encList (encPair encNat encBool))) encBool)
-      (encList (encPair encNat encBool)) :=
-    ComputableInPolyTime.listAppend' (ComputableInPolyTime.fst _ _).snd'
-      (ComputableInPolyTime.cons' ((hnext.comp (ComputableInPolyTime.fst _ _)).prod
-        (ComputableInPolyTime.snd _ _)) (ComputableInPolyTime.const []))
-  have hyes := (hprog.preprocess' hrequest).map_with'
-    (f := fun pair b => pair.2 ++ [(pair.1.vars.getD pair.2.length 0, b)]) hpost
-  have hno : IsOraclePPTOn (Operation := Unit)
-      (encPair encCNF (encList (encPair encNat encBool))) (encList (encPair encNat encBool))
-      (fun pair : CNF ℕ × List (Literal ℕ) => pure pair.2) :=
-    (ComputableInPolyTime.snd _ _).isOraclePPTOn
-  refine (IsOraclePPTOn.ite' (condition := fun pair : CNF ℕ × List (Literal ℕ) =>
-    pair.2.length < pair.1.vars.length) hcond hyes hno).congr fun pair State oracle s => ?_
+  have hstep : IsOraclePPTOn (encProd encCNF (encList (encProd encNat encBool)))
+      (encList (encProd encNat encBool))
+      (fun pair =>
+        if pair.2.length < pair.1.vars.length then
+          (fun b => pair.2 ++ [(pair.1.vars.getD pair.2.length 0, b)]) <$>
+            OracleComp.interpret ProbOracleComp.query (prog (encCNF (searchQuery pair.1 pair.2)))
+        else pure pair.2) := by
+    realize_ppt [searchQuery, units, encCNF]
+  refine hstep.congr fun pair State oracle s => ?_
   unfold searchStepProgram
   split_ifs <;> simp only [OracleComp.interpret_map, OracleComp.interpret_pure]
 
@@ -207,33 +170,34 @@ open Classical in
 its requests: the decision procedure asks whether the encoding of the query is in `A`. -/
 theorem computableInPolyTimeWithOracle_selfReduce (A : Set (List Bool)) :
     ComputableInPolyTimeWithOracle A (selfReduce fun ψ => decide (encCNF ψ ∈ A)) encCNF
-      (encList (encPair encNat encBool)) := by
+      (encList (encProd encNat encBool)) := by
   obtain ⟨prog, hprogCert, hprog⟩ := computableInPolyTimeWithOracle_mem A
   have hcount : ComputableInPolyTime (fun φ : CNF ℕ => φ.vars.length) encCNF encUnary :=
     (ComputableInPolyTime.length_list _).comp computableInPolyTime_vars
   have hsize : PolyBounded (fun φ => (encCNF φ).length)
       (fun φ => (encUnary φ.vars.length).length * (4 * (encCNF φ).length + 5)) := by growth_poly
-  have hit := IsOraclePPTOn.iterateWith_spec' (input := encCNF)
-    (stateEncoding := encList (encPair encNat encBool))
+  have hit := IsOraclePPTOn.iterateWith_spec (input := encCNF)
+    (stateEncoding := encList (encProd encNat encBool))
     (count := fun φ => φ.vars.length) (initial := fun _ => [])
     (step := fun φ answers => OracleComp.interpret ProbOracleComp.query
       (searchStepProgram prog φ answers))
     hcount (ComputableInPolyTime.const []) (isOraclePPTOn_searchStepProgram hprogCert)
     (fun φ i answers => answers.map Prod.fst = φ.vars.take i) (fun _ => rfl)
     (fun φ i answers hi hinv next hnext => by
-      have hlen : answers.length = i := by grind [List.length_take]
+      have hlen : answers.length = i := by
+        rw [← List.length_map (f := Prod.fst), hinv, List.length_take]; omega
       unfold searchStepProgram at hnext
       rw [ite_eq_left (by omega), OracleComp.interpret_map] at hnext
       obtain ⟨b, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
-      have hlt : i < φ.vars.length := hi
-      rw [List.map_append, hinv, hlen, List.take_add_one, List.getElem?_eq_getElem hlt,
-        Option.toList_some, List.getD_eq_getElem _ _ hlt]
+      rw [List.map_append, hinv, hlen, List.take_add_one, List.getElem?_eq_getElem hi,
+        Option.toList_some, List.getD_eq_getElem _ _ hi]
       rfl)
     hsize
     (fun φ i answers hi hinv => by
       have hmem : ∀ l ∈ answers, l.1 ∈ φ.vars := fun l hl =>
         List.mem_of_mem_take (hinv ▸ List.mem_map_of_mem hl)
-      have hlen : answers.length ≤ φ.vars.length := by grind [List.length_take]
+      have hlen : answers.length ≤ φ.vars.length := by
+        rw [← List.length_map (f := Prod.fst), hinv, List.length_take]; omega
       simp only [encUnary_apply, List.length_replicate]
       exact (length_encList_le_of_mem_vars hmem).trans (Nat.mul_le_mul_right _ hlen))
   refine ⟨searchProgram prog, ?_, fun φ => interpret_searchProgram hprog φ⟩
@@ -243,9 +207,7 @@ open Classical in
 /-- **The certificate found by the self-reduction is polynomial time relative to `A`.** -/
 theorem computableInPolyTimeWithOracle_search (A : Set (List Bool)) :
     ComputableInPolyTimeWithOracle A (search fun ψ => decide (encCNF ψ ∈ A)) encCNF encBits :=
-  (computableInPolyTimeWithOracle_selfReduce A).map
-    (ComputableInPolyTime.listToBits.comp
-      (ComputableInPolyTime.map (ComputableInPolyTime.snd encNat encBool)))
+  (computableInPolyTimeWithOracle_selfReduce A).map (by polytime)
 
 open Classical in
 /-- **Search for `SAT` with an `NP` oracle.** With the oracle `encCNF '' SAT`, which is in `NP`,

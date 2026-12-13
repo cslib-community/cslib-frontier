@@ -8,44 +8,165 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Option
+public import CslibFrontier.Tactic.CertificatePreparation
 public import CslibFrontier.Tactic.FailureNote
 public import CslibFrontier.Tactic.OptionMatch
+public meta import Lean.Elab.Tactic
 
 /-!
 # Degree certificates by composition
 
 `degree` proves a goal `ComputableInDegree f encIn encOut d e` from the `fun_prop` rules of the
-operations in `f`. It rewrites each `match` on an option to `Option.elim`, then runs `fun_prop`,
-which discharges the degree side conditions of its composition rules with `lia`.
+operations in `f`. `degree [f, g]` first unfolds `f` and then `g` in the goal, as `unfold f g` and
+`polytime [f, g]` do: every occurrence in the goal is unfolded in order before search, so outer
+definitions must precede inner definitions they expose, and a name that does not occur in the goal
+at its turn is an error. Every form then runs the preparation shared with `polytime`, `ppt`,
+`logspace` and `space` (`Cslib.Tactic.prepareCertificateGoal`), inlining literal `let`s in the goal
+and local encoding `let`s and exposing certificates stored in local structures. It rewrites each
+`match` on an option to `Option.elim`, then runs `fun_prop` without unfolding primitive encodings
+(`⟨fun a => …, _⟩ : α ↪ List Bool`), discharging degree inequalities by reflexivity, assumption,
+`lia`, or decision on ground numerals.
 
-Like `fun_prop`, it does not unfold definitions: unfold a definition first, or register a named
-certificate for it with `fun_prop`. On another goal it fails at once, and when the search fails
-the `fun_prop` error ends with a note saying so.
+Without `[f, g]`, it does not unfold definitions: unfold a definition with `degree [f]`, or
+register a named certificate for it with `fun_prop`. On another goal it fails at once, and when the
+search fails the `fun_prop` error ends with a note saying so.
 
 ## Main definitions
 
-* `degree`: prove a degree certificate by composition.
+* `degree`: prove a degree certificate by composition, optionally unfolding `[f, g]`.
+
+## Main results
+
+* `Turing.MultiTapeTM.ComputableInDegree.const_le`, `.cons_le`, `.listAppend_le`, `.natSucc_le`:
+  compositional rules for constants, framed-list `::` and `++`, and binary `+ 1`.
+* `Turing.MultiTapeTM.ComputableInDegree.boolNot_le`, `.cond_le`, `.unaryIsZero_le`:
+  compositional rules for Boolean negation, `cond`, and unary zero tests.
 -/
 
 public section
 
 namespace Turing.MultiTapeTM
 
-/-- Prove `ComputableInDegree f encIn encOut d e` by composing the `fun_prop` rules of the
-operations in `f`, after rewriting option matches to `Option.elim`. -/
-syntax (name := degreeTac) "degree" : tactic
+namespace ComputableInDegree
 
-open Lean Elab Tactic in
-/-- Elaborate `degree`: check the goal, then compose with `fun_prop`. -/
-@[tactic degreeTac] meta def evalDegree : Tactic := fun _ => withMainContext do
-  let target := (← instantiateMVars (← getMainTarget)).consumeMData
-  unless target.isAppOf ``ComputableInDegree do
-    throwError "degree expects a goal `ComputableInDegree f encIn encOut d e`, \
-      got{indentExpr target}"
-  Cslib.Tactic.withFailureNote m!"degree composes `@[fun_prop]` rules for `ComputableInDegree` \
-      and does not unfold definitions. Unfold a local definition first, or prove a certificate \
-      for the operation named above and tag it `@[fun_prop]`." do
-    evalTactic (← `(tactic| try option_match_to_elim))
-    evalTactic (← `(tactic| fun_prop (disch := first | apply le_refl | lia)))
+/-- A constant at any requested cost degree `d ≥ 1` and output degree `e`. -/
+@[fun_prop]
+theorem const_le {α β : Type*} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
+    (b : β) {d e : ℕ} (hd : 1 ≤ d) (he : 0 ≤ e) :
+    ComputableInDegree (fun _ : α => b) encIn encOut d e :=
+  (const b).mono hd he
+
+/-- Prepending an element to a framed list while retaining independent degrees. -/
+@[fun_prop]
+theorem cons_le {α β : Type} {encIn : α ↪ List Bool} {enc : β ↪ List Bool}
+    {f : α → β} {g : α → List β} {df ef dg eg d e : ℕ}
+    (hf : ComputableInDegree f encIn enc df ef)
+    (hg : ComputableInDegree g encIn (encList enc) dg eg)
+    (hd : max (max df dg) (max ef eg) ≤ d) (he : max ef eg ≤ e) :
+    ComputableInDegree (fun x => f x :: g x) encIn (encList enc) d e :=
+  ((cons enc).comp (hf.prod hg)).mono (by simp only [Nat.mul_one]; omega)
+    (by simp only [Nat.mul_one]; omega)
+
+/-- Concatenating two framed lists while retaining independent degrees. -/
+@[fun_prop]
+theorem listAppend_le {α : Type*} {β : Type} {encIn : α ↪ List Bool} {enc : β ↪ List Bool}
+    {f g : α → List β} {df ef dg eg d e : ℕ}
+    (hf : ComputableInDegree f encIn (encList enc) df ef)
+    (hg : ComputableInDegree g encIn (encList enc) dg eg)
+    (hd : max df dg ≤ d) (he : max ef eg ≤ e) :
+    ComputableInDegree (fun x => f x ++ g x) encIn (encList enc) d e :=
+  (hf.append hg fun _ => by simp).mono hd he
+
+/-- Binary successor of a computed natural number at requested degrees. -/
+@[fun_prop]
+theorem natSucc_le {α : Type*} {encIn : α ↪ List Bool} {f : α → ℕ} {df ef d e : ℕ}
+    (hf : ComputableInDegree f encIn encNat df ef)
+    (hd : max df ef ≤ d) (he : ef ≤ e) :
+    ComputableInDegree (fun x => f x + 1) encIn encNat d e :=
+  (natSucc.comp hf).mono (by simp only [Nat.mul_one]; omega)
+    (by simp only [Nat.mul_one]; omega)
+
+/-- Boolean negation of a computed Boolean at requested degrees. -/
+@[fun_prop]
+theorem boolNot_le {α : Type*} {encIn : α ↪ List Bool} {f : α → Bool} {df ef d e : ℕ}
+    (hf : ComputableInDegree f encIn encBool df ef)
+    (hd : max df ef ≤ d) (he : 0 ≤ e) :
+    ComputableInDegree (fun x => !(f x)) encIn encBool d e :=
+  ((of_finite (encIn := encBool) (encMid := encBool) Bool.not).comp hf).mono
+    (by simp only [Nat.mul_one]; omega) (by simp only [Nat.mul_zero]; exact he)
+
+/-- Boolean `cond` branching at requested degrees, retaining each branch's output degree. -/
+@[fun_prop]
+theorem cond_le {α β : Type*} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
+    {condition : α → Bool} {f g : α → β} {dc ec df ef dg eg d e : ℕ}
+    (hc : ComputableInDegree condition encIn encBool dc ec)
+    (hf : ComputableInDegree f encIn encOut df ef)
+    (hg : ComputableInDegree g encIn encOut dg eg)
+    (hd : max dc (max df dg) ≤ d) (he : max ef eg ≤ e) :
+    ComputableInDegree (fun x => cond (condition x) (f x) (g x)) encIn encOut d e := by
+  simpa only [Bool.cond_eq_ite] using ite_le hc hf hg hd he
+
+/-- Unary zero test on a computed natural number; added as a fallback so `Decidable.decide` is not
+tried on every decidable condition during the primary search. -/
+theorem unaryIsZero_le {α : Type*} {encIn : α ↪ List Bool} {f : α → ℕ} {df ef d e : ℕ}
+    (hf : ComputableInDegree f encIn encUnary df ef)
+    (hd : max df ef ≤ d) (he : 0 ≤ e) :
+    ComputableInDegree (fun x => decide (f x = 0)) encIn encBool d e := by
+  have hz : ComputableInDegree (fun n => decide (n = 0)) encUnary encBool 1 0 :=
+    ⟨unary_isZero.1, (DegreeBounded.const 1).mono fun n => by simp [encBool_apply]⟩
+  exact (hz.comp hf).mono (by simp only [Nat.mul_one]; omega)
+    (by simp only [Nat.mul_zero]; exact he)
+
+end ComputableInDegree
+
+/-- The side-condition discharger of `degree` for degree inequalities (`le_refl`, `assumption`,
+`lia`, `decide`). Internal to `degree`. -/
+syntax (name := degreeDischarge) "degree_discharge" : tactic
+
+open Lean Meta Elab Tactic in
+elab_rules : tactic
+  | `(tactic| degree_discharge) => do
+    evalTactic (← `(tactic| first | apply le_refl | assumption | lia | decide))
+
+/-- Fallback rules with head `Decidable.decide`, tried only when the primary search fails. -/
+private meta def degreeFallbacks : Array Lean.Name := #[
+  ``ComputableInDegree.unaryIsZero_le]
+
+/-- Prove `ComputableInDegree f encIn encOut d e` by composing the `fun_prop` rules of the
+operations in `f`. `degree [f, g]` first unfolds `f` and then `g` in the goal via
+`Cslib.Tactic.prepareCertificateGoal`, as `unfold f g` does: outer definitions must precede inner
+definitions they expose, and a name that does not occur in the goal at its turn is an error. Every
+form also inlines literal `let`s in the goal and local encoding `let`s, exposes structure-field
+certificates, and rewrites option matches to `Option.elim`. -/
+syntax (name := degreeTac) "degree" (" [" ident,* "]")? : tactic
+
+open Lean Meta Elab Tactic in
+elab_rules : tactic
+  | `(tactic| degree $[[$defs,*]]?) => withMainContext do
+    let target := (← instantiateMVars (← getMainTarget)).consumeMData
+    unless target.isAppOf ``ComputableInDegree do
+      throwError "degree expects a goal `ComputableInDegree f encIn encOut d e`, \
+        got{indentExpr target}"
+    Cslib.Tactic.prepareCertificateGoal ((defs.map (·.getElems)).getD #[])
+    Cslib.Tactic.withFailureNote m!"degree composes `@[fun_prop]` rules for `ComputableInDegree` \
+        and does not unfold definitions. Unfold a local definition first, or prove a certificate \
+        for the operation named above and tag it `@[fun_prop]`." do
+      evalTactic (← `(tactic| try option_match_to_elim))
+      Cslib.Tactic.withEncodingGuard do
+        let funProp ← `(tactic| fun_prop (config := { maxSteps := 256 })
+          (disch := degree_discharge))
+        let s ← saveState
+        try
+          evalTactic funProp
+        catch ex =>
+          if degreeFallbacks.isEmpty then throw ex
+          s.restore
+          try
+            for n in degreeFallbacks do
+              evalTactic (← `(tactic| have := @$(mkCIdent n)))
+            evalTactic funProp
+          catch _ =>
+            s.restore
+            throw ex
 
 end Turing.MultiTapeTM

@@ -1,0 +1,127 @@
+/-
+Copyright (c) 2026 Erik Demaine. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Erik Demaine
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Algorithms.Lean.Sort.AdjacentTrace
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
+
+/-!
+# Plain native cost of stable adjacent trace generation
+
+`encResult` stores binary original keys followed by binary request positions, with the
+ordinary pair/list framing. The joint insertion certificate covers EVERY raw accumulator,
+including huge arbitrary old requests. The outer fold establishes its own storage bound:
+keys retain their encoded mass, there are at most quadratically many requests, and request
+widths are at most the actual input list length. Shifting/copying the trace is charged, not
+just the insertion sort comparison count. This is original instrumentation cost analysis.
+-/
+
+public section
+
+namespace Cslib.AdjacentSortTrace
+
+open Turing.MultiTapeTM Cslib.BitString
+
+/-- Binary sorted original keys first (framed), then binary requests; each list uses the
+standard framed element encoding. No unary key or binary-value-funded clock is used. -/
+enc_structure encResult : Result where
+  sortedKeys : (encList encNat),
+  requests : (encList encNat)
+
+private theorem insert_polyTime :
+    ComputableInPolyTime (fun p : Result × ℕ => insert p.2 p.1)
+      (encProd encResult encNat) encResult := by
+  have _ : ComputableInPolyTime
+      (fun p : Result × ℕ => List.orderedInsert (· ≤ ·) p.2 p.1.sortedKeys)
+      (encProd encResult encNat) (encList encNat) :=
+    (by polytime : ComputableInPolyTime
+      (fun p : Result × ℕ => p.1.sortedKeys.takeWhile (fun b => decide (b < p.2)) ++
+        p.2 :: p.1.sortedKeys.dropWhile (fun b => decide (b < p.2)))
+      (encProd encResult encNat) (encList encNat)).of_enc_eq fun p => by
+      simp [List.orderedInsert_eq_take_drop]
+  have _ : ComputableInPolyTime
+      (fun p : Result × ℕ => List.range (p.1.sortedKeys.takeWhile (fun b => b < p.2)).length)
+      (encProd encResult encNat) (encList encNat) := by
+    simpa only [List.map_id'] using
+      ComputableInPolyTime.mapWithInput (f := fun (_ : Result × ℕ) (n : ℕ) => n)
+        (by polytime : ComputableInPolyTime
+          (fun p : Result × ℕ => List.range (p.1.sortedKeys.takeWhile (fun b => b < p.2)).length)
+          (encProd encResult encNat) (encList encUnary))
+        (by polytime)
+  have _ : ComputableInPolyTime
+      (fun p : Result × ℕ => p.1.requests.map Nat.succ)
+      (encProd encResult encNat) (encList encNat) := by
+    simpa only [Nat.succ_eq_add_one] using
+      (by polytime : ComputableInPolyTime
+        (fun p : Result × ℕ => p.1.requests.map (· + 1))
+        (encProd encResult encNat) (encList encNat))
+  polytime [insert]
+
+private def budget (keys : List ℕ) : ℕ :=
+  16 * ((encList encNat keys).length+1)^3
+
+private theorem prefix_size (keys consumed : List ℕ) (hp : consumed <+: keys.reverse) :
+    (encResult (compute consumed.reverse)).length ≤ budget keys := by
+  let S := (encList encNat keys).length
+  let P := keys.length
+  have hPS : P ≤ S := SizedListEncoding.length_le encNat keys
+  have hq : consumed.length ≤ P := by simpa only [List.length_reverse] using hp.length_le
+  have hc := components_compute consumed.reverse
+  have hmass : (encList encNat (compute consumed.reverse).sortedKeys).length ≤ S := by
+    rw [hc.1]
+    have hperm := (List.perm_insertionSort (· ≤ ·) consumed.reverse).flatMap_right
+      (Cslib.Encoding.delimit ∘ encNat)
+    change ((consumed.reverse.insertionSort (· ≤ ·)).flatMap
+      (Cslib.Encoding.delimit ∘ encNat)).length ≤ S
+    rw [hperm.length_eq]
+    apply length_encList_sublist encNat
+    simpa only [List.reverse_reverse] using hp.sublist.reverse
+  have hcount : (compute consumed.reverse).requests.length ≤ P*P := by
+    have hchoose : consumed.length.choose 2 ≤ consumed.length*consumed.length := by
+      rw [Nat.choose_two_right]
+      exact (Nat.div_le_self _ _).trans
+        (Nat.mul_le_mul_left _ (Nat.sub_le _ _))
+    exact (hc.2.1.trans (by simpa only [List.length_reverse] using hchoose)).trans
+      (Nat.mul_le_mul hq hq)
+  have hwidth : ∀ j ∈ (compute consumed.reverse).requests, (encNat j).length ≤ P := by
+    intro j hj
+    have hv := hc.2.2 j hj
+    rw [encNat_apply, Nat.size_eq_bits_len]
+    have hs := Nat.size_le_self j
+    simp only [List.length_reverse] at hv
+    omega
+  have hrequests : (encList encNat (compute consumed.reverse).requests).length ≤
+      (S*S)*(2*S+1) :=
+    (length_encList_le encNat _ hwidth).trans ((Nat.mul_le_mul_right _ hcount).trans
+      (Nat.mul_le_mul (Nat.mul_le_mul hPS hPS) (by omega)))
+  rw [encResult_apply, encResultFields, length_encProd]
+  change 2*(encList encNat (compute consumed.reverse).sortedKeys).length+1+
+    (encList encNat (compute consumed.reverse).requests).length ≤ 16*(S+1)^3
+  nlinarith [Nat.zero_le (S*S*S), Nat.zero_le (S*S)]
+
+/-- Generate the actual stable trace on EVERY binary key list in plain polynomial time.
+The actual list length clocks the fold/scans/ranges; reachable key mass, quadratic request
+count and linear index width prove the accumulator bound internally. -/
+theorem computableInPolyTime_compute :
+    ComputableInPolyTime compute (encList encNat) encResult := by
+  exact (ComputableInPolyTime.foldl_spec (by polytime)
+    (ComputableInPolyTime.const (⟨[], []⟩ : Result))
+    insert_polyTime
+    (fun _ consumed state => state=consumed.foldl (fun r a => insert a r) ⟨[], []⟩)
+    (fun _ => rfl)
+    (fun _ consumed state value _ hs => by
+      simp only [hs, List.foldl_append, List.foldl_cons, List.foldl_nil])
+    (size := budget) (by growth_poly) (fun keys consumed state hp hs => by
+      rw [hs]
+      simpa only [compute, List.reverse_reverse] using prefix_size keys consumed hp)).1
+
+end Cslib.AdjacentSortTrace

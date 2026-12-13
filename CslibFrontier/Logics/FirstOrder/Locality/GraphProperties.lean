@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.BallPath
 public import CslibFrontier.Logics.FirstOrder.Locality.Hanf
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
 import CslibFrontier.Foundations.ModelTheory.Graph
+import CslibFrontier.Tactic.FinIndex
 
 /-!
 # Connectivity, acyclicity and trees are not first-order: proofs by Hanf locality
@@ -64,7 +65,8 @@ order or arithmetic, and graphs are Mathlib's `SimpleGraph`s with the properties
 
 ## Main results
 
-* `Cslib.Logic.FO.Locality.nbhdIso_of_isBallPath`: ball paths over the same interval give
+* `Cslib.Logic.FO.Locality.nbhdIso_of_isBallPath_of_gaifmanGraph`,
+  `Cslib.Logic.FO.Locality.nbhdIso_of_isBallPath`: ball paths over the same interval give
   isomorphic neighborhoods.
 * `Cslib.Logic.FO.Locality.hanfEquiv_cycleGraph`, `Cslib.Logic.FO.Locality.hanfEquiv_pathGraph`:
   the Hanf equivalences [Libkin, §4.1, Figure 4.2][Libkin2004].
@@ -99,27 +101,33 @@ variable {V W : Type*}
 
 /-! ### Neighborhoods that are paths -/
 
-/-- **Ball paths give isomorphic neighborhoods.** If `φ` and `ψ` parametrize the radius-`r` balls
-around `a` in `G` and `b` in `H` as paths over the same parameter interval, the radius-`r`
-neighborhoods of `a` and `b` are isomorphic. -/
-theorem nbhdIso_of_isBallPath {G : SimpleGraph V} {H : SimpleGraph W} {r : ℕ} {lo hi : ℤ}
-    {φ : ℤ → V} {ψ : ℤ → W} (hφ : G.IsBallPath r lo hi φ) (hψ : H.IsBallPath r lo hi ψ)
-    {a : V} {b : W} (ha : φ 0 = a) (hb : ψ 0 = b) :
-    letI := G.structure; letI := H.structure
-    NbhdIso Language.graph r (fun _ : Fin 1 => a) (fun _ : Fin 1 => b) := by
-  let := G.structure
-  let := H.structure
+/-- **General ball-path neighborhood isomorphism:** if `φ` and `ψ` parametrize the radius-`r` balls
+around `a` and `b` in the Gaifman graphs `G` and `H` of two `L`-structures as ball paths over the
+same interval `[lo, hi]`, and every relation of `L` agrees on `φ ∘ p` and `ψ ∘ p` for parameter
+tuples `p` in `[lo, hi]`, then `a` and `b` have isomorphic radius-`r` neighborhoods in `L`. -/
+theorem nbhdIso_of_isBallPath_of_gaifmanGraph {L : Language.{_, _}} [L.Structure V] [L.Structure W]
+    {G : SimpleGraph V} {H : SimpleGraph W}
+    (hgaifG : gaifmanGraph L V = G) (hgaifH : gaifmanGraph L W = H)
+    {r : ℕ} {lo hi : ℤ} {φ : ℤ → V} {ψ : ℤ → W}
+    (hφ : G.IsBallPath r lo hi φ) (hψ : H.IsBallPath r lo hi ψ)
+    {a : V} {b : W} (ha : φ 0 = a) (hb : ψ 0 = b)
+    (hrel : ∀ {l} (R : L.Relations l) (p : Fin l → ℤ),
+      (∀ i, p i ∈ Set.Icc lo hi) → (RelMap R (ψ ∘ p) ↔ RelMap R (φ ∘ p))) :
+    NbhdIso L r (fun _ : Fin 1 => a) (fun _ : Fin 1 => b) := by
   subst ha hb
-  have hballG : ∀ x, x ∈ ball Language.graph (fun _ : Fin 1 => φ 0) r ↔
-      ∃ s ∈ Set.Icc lo hi, x = φ s := fun x => by
-    rw [mem_ball_const, gaifmanGraph_structure, hφ.edist_le_radius_iff]
-  have hballH : ∀ y, y ∈ ball Language.graph (fun _ : Fin 1 => ψ 0) r ↔
-      ∃ s ∈ Set.Icc lo hi, y = ψ s := fun y => by
-    rw [mem_ball_const, gaifmanGraph_structure, hψ.edist_le_radius_iff]
+  have hballG : ∀ x, x ∈ ball L (fun _ : Fin 1 => φ 0) r ↔ ∃ s ∈ Set.Icc lo hi, x = φ s :=
+    fun x => by rw [mem_ball_const, hgaifG, hφ.edist_le_radius_iff]
+  have hballH : ∀ y, y ∈ ball L (fun _ : Fin 1 => ψ 0) r ↔ ∃ s ∈ Set.Icc lo hi, y = ψ s :=
+    fun y => by rw [mem_ball_const, hgaifH, hψ.edist_le_radius_iff]
   classical
   let g : V → ℤ := Function.invFunOn φ (Set.Icc lo hi)
   have hg : ∀ s ∈ Set.Icc lo hi, g (φ s) = s := fun s hs =>
     hφ.injOn (Function.invFunOn_mem ⟨s, hs, rfl⟩) hs (Function.invFunOn_eq ⟨s, hs, rfl⟩)
+  have hg_mem : ∀ x ∈ ball L (fun _ : Fin 1 => φ 0) r, g x ∈ Set.Icc lo hi ∧ φ (g x) = x := by
+    intro x hx
+    obtain ⟨s, hs, rfl⟩ := (hballG x).1 hx
+    rw [hg s hs]
+    exact ⟨hs, rfl⟩
   refine IsNbhdIso.nbhdIso (h := ψ ∘ g) ⟨⟨fun x hx => ?_, fun x hx y hy hxy => ?_, fun y hy => ?_⟩,
     fun _ => ?_, fun {l} R t ht => ?_⟩
   · obtain ⟨s, hs, rfl⟩ := (hballG x).1 hx
@@ -131,11 +139,25 @@ theorem nbhdIso_of_isBallPath {G : SimpleGraph V} {H : SimpleGraph W} {r : ℕ} 
   · obtain ⟨s, hs, rfl⟩ := (hballH y).1 hy
     exact ⟨φ s, (hballG _).2 ⟨s, hs, rfl⟩, by simp only [Function.comp_apply, hg s hs]⟩
   · simp only [Function.comp_apply, hg 0 ⟨hφ.lo_nonpos, hφ.hi_nonneg⟩]
-  · cases R
-    obtain ⟨s, hs, hs'⟩ := (hballG (t 0)).1 (ht 0)
-    obtain ⟨u, hu, hu'⟩ := (hballG (t 1)).1 (ht 1)
-    change H.Adj (ψ (g (t 0))) (ψ (g (t 1))) ↔ G.Adj (t 0) (t 1)
-    rw [hs', hu', hg s hs, hg u hu, hψ.adj_iff hs hu, hφ.adj_iff hs hu]
+  · have hφgt : φ ∘ (g ∘ t) = t := funext fun i => (hg_mem (t i) (ht i)).2
+    have hψgt : (ψ ∘ g) ∘ t = ψ ∘ (g ∘ t) := rfl
+    rw [hψgt]
+    simpa only [hφgt] using hrel R (g ∘ t) (fun i => (hg_mem (t i) (ht i)).1)
+
+/-- **Ball paths give isomorphic neighborhoods.** If `φ` and `ψ` parametrize the radius-`r` balls
+around `a` in `G` and `b` in `H` as paths over the same parameter interval, the radius-`r`
+neighborhoods of `a` and `b` are isomorphic. -/
+theorem nbhdIso_of_isBallPath {G : SimpleGraph V} {H : SimpleGraph W} {r : ℕ} {lo hi : ℤ}
+    {φ : ℤ → V} {ψ : ℤ → W} (hφ : G.IsBallPath r lo hi φ) (hψ : H.IsBallPath r lo hi ψ)
+    {a : V} {b : W} (ha : φ 0 = a) (hb : ψ 0 = b) :
+    letI := G.structure; letI := H.structure
+    NbhdIso Language.graph r (fun _ : Fin 1 => a) (fun _ : Fin 1 => b) := by
+  let := G.structure
+  let := H.structure
+  refine nbhdIso_of_isBallPath_of_gaifmanGraph (gaifmanGraph_structure G) (gaifmanGraph_structure H)
+    hφ hψ ha hb fun {l} R p hp => ?_
+  cases R
+  exact (hψ.adj_iff (hp 0) (hp 1)).trans (hφ.adj_iff (hp 0) (hp 1)).symm
 
 /-! ### Cycles -/
 
@@ -211,10 +233,8 @@ theorem card_le_of_realize_iff_connected [Finite V] {φ : Language.graph.Sentenc
     Fintype.equivFinOfCardEq (Nat.card_eq_fintype_card.symm.trans hb)
   refine not_realize_iff_of_transfer e hφ _ _ ?_ ?_
     (realize_cycleGraph_iff_sum (by omega) (by omega) le_rfl)
-  · rw [(Iso.comap e _).connected_iff]
-    obtain ⟨k, hk⟩ : ∃ k, 3 ^ quantifierRank φ + 1 + b = k + 1 :=
-      ⟨3 ^ quantifierRank φ + b, by omega⟩
-    rw [hk]
+  · have hk : 3 ^ quantifierRank φ + 1 + b = (3 ^ quantifierRank φ + b) + 1 := by omega
+    rw [(Iso.comap e _).connected_iff, hk]
     exact connected_cycleGraph_add_one
   · rw [(Iso.comap _ _).connected_iff]
     have : Nonempty (Fin (3 ^ quantifierRank φ + 1)) := ⟨0⟩
@@ -227,38 +247,38 @@ theorem card_le_of_realize_iff_connected [Finite V] {φ : Language.graph.Sentenc
 first `r` and the last `a - r` vertices of `P_{a+b}` go to `P_a` in order, the middle `b` vertices
 to `C_b`. -/
 private def pathCycleEquiv (a b r : ℕ) (hr : r ≤ a) : Fin (a + b) ≃ Fin a ⊕ Fin b where
-  toFun c := if h : c.1 < r then .inl ⟨c.1, by omega⟩
-    else if h' : c.1 < r + b then .inr ⟨c.1 - r, by omega⟩
-    else .inl ⟨c.1 - b, by omega⟩
+  toFun c := if h : c.val < r then .inl ⟨c.val, by omega⟩
+    else if h' : c.val < r + b then .inr ⟨c.val - r, by omega⟩
+    else .inl ⟨c.val - b, by omega⟩
   invFun
-    | .inl d => if d.1 < r then ⟨d.1, by omega⟩ else ⟨d.1 + b, by omega⟩
-    | .inr d => ⟨d.1 + r, by omega⟩
+    | .inl d => if d.val < r then ⟨d.val, by omega⟩ else ⟨d.val + b, by omega⟩
+    | .inr d => ⟨d.val + r, by omega⟩
   left_inv c := by
-    have := c.2
-    by_cases h : c.1 < r
+    have := c.isLt
+    by_cases h : c.val < r
     · simp only [h, dite_true, ite_true]
-    · by_cases h' : c.1 < r + b
+    · by_cases h' : c.val < r + b
       · simp only [h, h', dite_false, dite_true]
-        exact Fin.ext (by simp only; omega)
+        fin_index
       · simp only [h, h', dite_false]
         split_ifs with h''
         · omega
-        · exact Fin.ext (by simp only; omega)
+        · fin_index
   right_inv d := by
     rcases d with d | d
-    · have := d.2
-      by_cases h : d.1 < r
+    · have := d.isLt
+      by_cases h : d.val < r
       · simp only [h, ite_true, dite_true]
       · simp only [h, ite_false]
         split_ifs with h₁ h₂
         · omega
         · omega
-        · exact congrArg Sum.inl (Fin.ext (by simp only; omega))
-    · have := d.2
+        · exact congrArg Sum.inl (by fin_index)
+    · have := d.isLt
       simp only
       split_ifs with h₁ h₂
       · omega
-      · exact congrArg Sum.inr (Fin.ext (by simp only; omega))
+      · exact congrArg Sum.inr (by fin_index)
       · omega
 
 /-- **The path `P_{a+b}` and `P_a ⊕ C_b` are Hanf-equivalent** at every radius `r` with `2r ≤ a`
@@ -273,31 +293,25 @@ theorem hanfEquiv_pathGraph {a b r : ℕ} (ha : 2 * r ≤ a) (hb : 2 * r + 2 ≤
   let := (pathGraph (a + b)).structure
   let := (pathGraph a ⊕g cycleGraph b).structure
   refine hanfEquiv_zero_iff.2 ⟨pathCycleEquiv a b r (by omega), fun c => ?_⟩
-  have hc := c.2
-  by_cases h : c.1 < r
-  · have he : pathCycleEquiv a b r (by omega) c = .inl ⟨c.1, by omega⟩ := by
-      simp only [pathCycleEquiv, Equiv.coe_fn_mk, h, dite_true]
-    rw [he]
+  have hc := c.isLt
+  by_cases h : c.val < r
+  · simp only [pathCycleEquiv, Equiv.coe_fn_mk, h, dite_true]
     obtain ⟨φ, hφ0, hφ⟩ := exists_isBallPath_pathGraph (r := r) c rfl rfl
-    obtain ⟨ψ, hψ0, hψ⟩ := exists_isBallPath_pathGraph (r := r) (⟨c.1, by omega⟩ : Fin a)
-      (lo := -(min r c.1 : ℕ)) (hi := (min r (a + b - 1 - c.1) : ℕ)) rfl (by simp only; omega)
+    obtain ⟨ψ, hψ0, hψ⟩ := exists_isBallPath_pathGraph (r := r) (⟨c.val, by omega⟩ : Fin a)
+      (lo := -(min r c.val : ℕ)) (hi := (min r (a + b - 1 - c.val) : ℕ)) rfl (by simp only; omega)
     exact nbhdIso_of_isBallPath hφ (hψ.sumInl (H := cycleGraph b)) hφ0
       (by simp only [Function.comp_apply, hψ0])
-  by_cases h' : c.1 < r + b
-  · have he : pathCycleEquiv a b r (by omega) c = .inr ⟨c.1 - r, by omega⟩ := by
-      simp only [pathCycleEquiv, Equiv.coe_fn_mk, h, h', dite_false, dite_true]
-    rw [he]
+  by_cases h' : c.val < r + b
+  · simp only [pathCycleEquiv, Equiv.coe_fn_mk, h, h', dite_false, dite_true]
     obtain ⟨φ, hφ0, hφ⟩ := exists_isBallPath_pathGraph (r := r) c (lo := -r) (hi := r)
       (by omega) (by omega)
-    obtain ⟨ψ, hψ0, hψ⟩ := exists_isBallPath_cycleGraph hb (⟨c.1 - r, by omega⟩ : Fin b)
+    obtain ⟨ψ, hψ0, hψ⟩ := exists_isBallPath_cycleGraph hb (⟨c.val - r, by omega⟩ : Fin b)
     exact nbhdIso_of_isBallPath hφ (hψ.sumInr (G := pathGraph a)) hφ0
       (by simp only [Function.comp_apply, hψ0])
-  · have he : pathCycleEquiv a b r (by omega) c = .inl ⟨c.1 - b, by omega⟩ := by
-      simp only [pathCycleEquiv, Equiv.coe_fn_mk, h, h', dite_false]
-    rw [he]
+  · simp only [pathCycleEquiv, Equiv.coe_fn_mk, h, h', dite_false]
     obtain ⟨φ, hφ0, hφ⟩ := exists_isBallPath_pathGraph (r := r) c rfl rfl
-    obtain ⟨ψ, hψ0, hψ⟩ := exists_isBallPath_pathGraph (r := r) (⟨c.1 - b, by omega⟩ : Fin a)
-      (lo := -(min r c.1 : ℕ)) (hi := (min r (a + b - 1 - c.1) : ℕ))
+    obtain ⟨ψ, hψ0, hψ⟩ := exists_isBallPath_pathGraph (r := r) (⟨c.val - b, by omega⟩ : Fin a)
+      (lo := -(min r c.val : ℕ)) (hi := (min r (a + b - 1 - c.val) : ℕ))
       (by simp only; omega) (by simp only; omega)
     exact nbhdIso_of_isBallPath hφ (hψ.sumInl (H := cycleGraph b)) hφ0
       (by simp only [Function.comp_apply, hψ0])

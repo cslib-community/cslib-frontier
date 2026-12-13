@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Polynomial.RationalReconstruction
 public import CslibFrontier.Foundations.Data.Polynomial.TruncatedAlgebra
 public import CslibFrontier.Foundations.Data.Polynomial.TruncatedJetBridge
 public import CslibFrontier.Foundations.Data.Rat.Reconstruction
+public import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Truncated polynomial algebra and rational / finite-field reconstruction clients
@@ -220,8 +221,7 @@ example :
     let u : (ZMod 5)[X] := (X + C 1) * (C 3 * X ^ 2 + C 4 * X + C 2)
     reconstruct M u 1 1 = some p := by
   intro M p u
-  refine reconstruct_zmod_of_eq (p := 5) (M := M) (u := u) (N := 1) (D := 1) (q := p)
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  apply reconstruct_of_eq
   · exact monic_X_add_C 2
   · refine ⟨-1, 1, ?_⟩
     dsimp [p]

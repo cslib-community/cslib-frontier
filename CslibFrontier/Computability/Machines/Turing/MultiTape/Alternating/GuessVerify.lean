@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Sequential
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 
 /-!
 # The guess-then-verify alternating machine
@@ -24,7 +25,7 @@ The machine is assembled from one deterministic machine for each move
 (`Turing.MultiTapeATM.GuessVerify.machine`) runs, in sequence (`Turing.MultiTapeTM.seq`):
 
 1. a deterministic machine `prep`, which writes on work tape `B` the frame of `L` bits `true`
-   (`Turing.MultiTapeTM.frame`) followed by the input;
+   (`Cslib.Encoding.delimit`) followed by the input;
 2. the guessing machine (`Turing.MultiTapeATM.GuessVerify.guess`), which walks along the pairs
    `true, true` of the frame and writes the move `b` over the second cell of each pair; its states
    record which player is to move, and the states of the universal player's moves are the
@@ -49,6 +50,10 @@ steps (`Turing.MultiTapeATM.acceptsWithin_add_iff_of_next_eq`,
   `Turing.MultiTapeATM.haltsWithin_add_iff_of_next_eq`: moves that do not matter.
 * `Turing.MultiTapeATM.acceptsWithin_iff_of_phase`, `Turing.MultiTapeATM.haltsWithin_iff_of_phase`:
   a phase of `τ` running steps whose two moves agree.
+* `Turing.MultiTapeATM.exists_phase_of_lift`: a lifted deterministic run forms a phase, ending
+  at the lift of the final configuration within the source clock.
+  `Turing.MultiTapeATM.exists_acceptsWithin_iff_of_lift` applies this phase to acceptance.
+* `Turing.MultiTapeATM.acceptsWithin_iff_of_phase_trans`: consecutive phases form one phase.
 * `Turing.MultiTapeATM.HaltsWithin.mono`: halting within `n` moves is halting within more.
 * `Turing.MultiTapeATM.GuessVerify.haltsWithin_lift_tag`: halting through the guessing phase.
 * `Turing.MultiTapeATM.GuessVerify.acceptsWithin_lift_none`,
@@ -146,7 +151,7 @@ theorem haltsWithin_succ {n : ℕ} {c : Cfg k Symbol State input} :
 /-- A time bound is halting within as many moves from the initial configuration. -/
 theorem runsInTime_iff_haltsWithin {t : ℕ} :
     atm.toPTM.toNTM.RunsInTime input t ↔ atm.HaltsWithin t (atm.toPTM.toNTM.initCfg input) :=
-  runsInTime_iff_stepCoins
+  atm.toPTM.runsInTime_iff_stepCoins
 
 /-- Along steps of `f` whose two moves agree, halting moves forward. -/
 theorem haltsWithin_add_iff_of_next_eq {f : Cfg k Symbol State input → Cfg k Symbol State input}
@@ -165,41 +170,72 @@ theorem haltsWithin_add_iff_of_next_eq {f : Cfg k Symbol State input → Cfg k S
 /-- **Halting within `n` moves is halting within more.** -/
 theorem HaltsWithin.mono {n n' : ℕ} {c : Cfg k Symbol State input} (h : atm.HaltsWithin n c)
     (hn : n ≤ n') : atm.HaltsWithin n' c := by
-  induction n generalizing n' c with
-  | zero =>
-    have hc := haltsWithin_zero.mp h
-    intro coins _
-    rw [stepCoins_of_halted atm hc]
-    exact hc
-  | succ n ih =>
-    obtain ⟨n', rfl⟩ : ∃ m, n' = m + 1 := ⟨n' - 1, by omega⟩
-    exact haltsWithin_succ.mpr fun b => ih (haltsWithin_succ.mp h b) (by omega)
+  intro coins hlen
+  have hhalt := h (coins.take n) (by simp [hlen, Nat.min_eq_left hn])
+  rw [← List.take_append_drop n coins, MultiTapePTM.stepCoins_append,
+    atm.toPTM.stepCoins_of_halted hhalt]
+  exact hhalt
 
 /-- A halted configuration halts within any number of moves. -/
 theorem haltsWithin_of_halted {n : ℕ} {c : Cfg k Symbol State input} (h : c.state = none) :
     atm.HaltsWithin n c :=
   (haltsWithin_zero.mpr h).mono (Nat.zero_le n)
 
-/-- **A phase of running steps.** If the two moves agree along the first `τ` steps of `f` from
-`c`, which stay running, and reach `d`, then `c` halts within `n` moves exactly when `τ ≤ n` and
-`d` halts within `n - τ`. -/
+/-- **A phase of running steps.** Suppose the two moves agree for `τ` steps from `c` to `d`
+along `f`, with a running configuration before each step. Then `c` halts within `n` moves exactly
+when `τ ≤ n` and `d` halts within `n - τ`. -/
 theorem haltsWithin_iff_of_phase {f : Cfg k Symbol State input → Cfg k Symbol State input}
     {τ : ℕ} {c d : Cfg k Symbol State input}
     (hnext : ∀ j < τ, ∀ b, atm.next b (f^[j] c) = f^[j + 1] c)
-    (hrun : ∀ j ≤ τ, (f^[j] c).state ≠ none) (hd : f^[τ] c = d) (n : ℕ) :
+    (hrun : ∀ j < τ, (f^[j] c).state ≠ none) (hd : f^[τ] c = d) (n : ℕ) :
     atm.HaltsWithin n c ↔ τ ≤ n ∧ atm.HaltsWithin (n - τ) d := by
   by_cases hn : τ ≤ n
   · obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le hn
-    rw [haltsWithin_add_iff_of_next_eq hnext, hd]
-    simp
-  · have h := haltsWithin_add_iff_of_next_eq (n := 0) (atm := atm) (m := n) (c := c)
-      (fun j hj => hnext j (by omega))
-    rw [add_zero] at h
-    rw [h, haltsWithin_zero]
-    simp only [hn, false_and, iff_false]
-    exact hrun n (by omega)
+    simpa [hd] using haltsWithin_add_iff_of_next_eq hnext (n := m)
+  · rw [← add_zero n, haltsWithin_add_iff_of_next_eq fun j hj => hnext j (by omega),
+      haltsWithin_zero]
+    exact iff_of_false (hrun n (by omega)) fun h => hn h.1
 
 end HaltsWithin
+
+/-! ### Lifted deterministic phases -/
+
+private theorem exists_running_prefix {k : ℕ} {Symbol S : Type*} {input : List Symbol}
+    (D : MultiTapeTM k Symbol S) (c : Cfg k Symbol S input) (t : ℕ) :
+    ∃ u ≤ t, (∀ j < u, (D.runFrom c j).state ≠ none) ∧ D.runFrom c u = D.runFrom c t := by
+  by_cases ht : (D.runFrom c t).state = none
+  · obtain ⟨u, hu, hhalt⟩ := MultiTapeTM.exists_haltsAt ht
+    exact ⟨u, hu, fun _ hj => hhalt.not_halted hj, (hhalt.runFrom_eq hu).symm⟩
+  · refine ⟨t, le_rfl, fun j hj hhalt => ht ?_, rfl⟩
+    rw [D.runFrom_eq_of_halt c hj.le hhalt]
+    exact hhalt
+
+/-- If both moves lift each running source step of `D`, a `t`-step run of `D` gives a phase
+of at most `t` moves. The two moves agree throughout the phase, whose configurations are running
+before the endpoint. The endpoint is the lift of the source configuration at time `t`. -/
+theorem exists_phase_of_lift {k : ℕ} {Symbol State : Type} {input : List Symbol}
+    {S : Type*} {D : MultiTapeTM k Symbol S} {atm : MultiTapeATM k Symbol State}
+    (L : Cfg k Symbol S input → Cfg k Symbol State input)
+    (hstep : ∀ b (c : Cfg k Symbol S input), c.state ≠ none → atm.next b (L c) = L (D.step c))
+    (c : Cfg k Symbol S input) (t : ℕ) :
+    ∃ τ ≤ t, (∀ j < τ, ∀ b, atm.next b ((atm.next false)^[j] (L c)) =
+        (atm.next false)^[j + 1] (L c)) ∧
+      (∀ j < τ, ((atm.next false)^[j] (L c)).state ≠ none) ∧
+      (atm.next false)^[τ] (L c) = L (D.runFrom c t) := by
+  obtain ⟨u, hu, hrun, hfinal⟩ := exists_running_prefix D c t
+  have htrace : ∀ j ≤ u, (atm.next false)^[j] (L c) = L (D.runFrom c j) := by
+    intro j hj
+    induction j with
+    | zero => rfl
+    | succ j ih =>
+      rw [Function.iterate_succ_apply', ih (Nat.le_of_succ_le hj), MultiTapeTM.runFrom_succ,
+        hstep false _ (hrun j hj)]
+  obtain ⟨τ, hτ, hrunning, hend⟩ := exists_running_prefix (atm.toPTM.withCoin false).toTM (L c) u
+  refine ⟨τ, hτ.trans hu, fun j hj b => ?_, hrunning, ?_⟩
+  · have hj' := hj.trans_le hτ
+    rw [Function.iterate_succ_apply', htrace j hj'.le, hstep b _ (hrun j hj'),
+      hstep false _ (hrun j hj')]
+  · exact hend.trans ((htrace u le_rfl).trans (congrArg L hfinal))
 
 /-! ### Moves that do not matter -/
 
@@ -234,25 +270,41 @@ theorem acceptsWithin_add_iff_of_next_eq {f : Cfg k Bool State input → Cfg k B
       Function.iterate_succ_apply, ih fun j hj b => ?_]
     simpa only [Function.iterate_succ_apply] using h (j + 1) (by omega) b
 
-/-- **A phase of running steps.** If the two moves agree along the first `τ` steps of `f` from
-`c`, which stay running, and reach `d`, then `c` accepts within `n` moves exactly when `τ ≤ n` and
-`d` accepts within `n - τ`. -/
+/-- **A phase of running steps.** Suppose the two moves agree for `τ` steps from `c` to `d`
+along `f`, with a running configuration before each step. Then `c` accepts within `n` moves exactly
+when `τ ≤ n` and `d` accepts within `n - τ`. -/
 theorem acceptsWithin_iff_of_phase {f : Cfg k Bool State input → Cfg k Bool State input}
     {τ : ℕ} {c d : Cfg k Bool State input}
     (hnext : ∀ j < τ, ∀ b, atm.next b (f^[j] c) = f^[j + 1] c)
-    (hrun : ∀ j ≤ τ, (f^[j] c).state ≠ none) (hd : f^[τ] c = d) (n : ℕ) :
+    (hrun : ∀ j < τ, (f^[j] c).state ≠ none) (hd : f^[τ] c = d) (n : ℕ) :
     atm.AcceptsWithin n c ↔ τ ≤ n ∧ atm.AcceptsWithin (n - τ) d := by
   by_cases hn : τ ≤ n
   · obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le hn
-    rw [acceptsWithin_add_iff_of_next_eq hnext, hd]
-    simp
-  · have h := acceptsWithin_add_iff_of_next_eq (n := 0) (atm := atm) (m := n) (c := c)
-      (fun j hj => hnext j (by omega))
-    rw [add_zero] at h
-    rw [h]
-    simp only [hn, false_and, iff_false]
-    obtain ⟨q, hq⟩ := Option.ne_none_iff_exists'.mp (hrun n (by omega))
-    exact not_acceptsWithin_zero atm hq
+    simpa [hd] using acceptsWithin_add_iff_of_next_eq hnext (n := m)
+  · obtain ⟨q, hq⟩ := Option.ne_none_iff_exists'.mp (hrun n (by omega))
+    rw [← add_zero n, acceptsWithin_add_iff_of_next_eq fun j hj => hnext j (by omega)]
+    exact iff_of_false (not_acceptsWithin_zero atm hq) fun h => hn h.1
+
+/-- Suppose both moves of `atm` lift each running step of `D`. A deterministic run from `c` to
+`d` then lifts to a phase of some length `τ` such that `L c` accepts within `n` moves exactly when
+`τ ≤ n` and `L d` accepts within `n - τ`. -/
+theorem exists_acceptsWithin_iff_of_lift {S : Type*} {D : MultiTapeTM k Bool S}
+    (L : Cfg k Bool S input → Cfg k Bool State input)
+    (hstep : ∀ b (c : Cfg k Bool S input), c.state ≠ none → atm.next b (L c) = L (D.step c))
+    {t : ℕ} {c d : Cfg k Bool S input} (hd : D.runFrom c t = d) :
+    ∃ τ, ∀ n, atm.AcceptsWithin n (L c) ↔ τ ≤ n ∧ atm.AcceptsWithin (n - τ) (L d) := by
+  subst hd
+  obtain ⟨τ, -, hnext, hrun, hend⟩ := exists_phase_of_lift L hstep c t
+  exact ⟨τ, acceptsWithin_iff_of_phase hnext hrun hend⟩
+
+/-- **Consecutive phases.** A phase of `τ₁` moves from `c` to `d` followed by a phase of `τ₂` moves
+from `d` to `e` is a phase of `τ₁ + τ₂` moves from `c` to `e`. -/
+theorem acceptsWithin_iff_of_phase_trans {c d e : Cfg k Bool State input} {τ₁ τ₂ : ℕ}
+    (h₁ : ∀ n, atm.AcceptsWithin n c ↔ τ₁ ≤ n ∧ atm.AcceptsWithin (n - τ₁) d)
+    (h₂ : ∀ n, atm.AcceptsWithin n d ↔ τ₂ ≤ n ∧ atm.AcceptsWithin (n - τ₂) e) (n : ℕ) :
+    atm.AcceptsWithin n c ↔ τ₁ + τ₂ ≤ n ∧ atm.AcceptsWithin (n - (τ₁ + τ₂)) e := by
+  rw [h₁, h₂, Nat.sub_sub, ← and_assoc]
+  exact and_congr_left' (by omega)
 
 end Deterministic
 
@@ -301,8 +353,7 @@ def cfg {State : Type} (B : Fin k) (q : Option State) (w : List Bool) (pos : ℕ
 theorem cfg_zero {State : Type} (B : Fin k) (q : Option State) (w : List Bool) :
     cfg (input := input) B q w 0 =
       wordsCfg input q (Function.update (fun _ => []) B w) [] := by
-  refine Cfg.ext rfl rfl ?_ ?_ rfl <;> funext i <;> by_cases hi : i = B <;>
-    simp [cfg, wordsCfg, hi]
+  tm_step [cfg]
 
 variable (B : Fin k) (b : Bool) {w : List Bool} {pos : ℕ} (u : Bool)
 
@@ -313,8 +364,7 @@ theorem step_guess_tag (h : w[pos]? = some true) :
   rw [MultiTapeTM.step_of_state rfl]
   simp only [guess, MultiTapeTM.tr_ofTr, Cfg.workTapeSymbols, cfg, Function.update_self,
     tapeOfList_ofNat, h]
-  refine Cfg.ext rfl (by simp [moveInputPos_zero]) ?_ ?_ (by simp) <;> funext i <;>
-    by_cases hi : i = B <;> simp [hi]
+  tm_step
 
 /-- At the cell of a move, the guessing machine writes its move, moves right, and the other player
 is to move. -/
@@ -323,8 +373,7 @@ theorem step_guess_move (h : pos < w.length) :
       cfg B (some (.tag !u)) (w.set pos b) (pos + 1) := by
   rw [MultiTapeTM.step_of_state rfl]
   simp only [guess, MultiTapeTM.tr_ofTr, cfg]
-  refine Cfg.ext rfl (by simp [moveInputPos_zero]) ?_ ?_ (by simp) <;> funext i <;>
-    by_cases hi : i = B <;> simp [hi, tapeOfList_set w h]
+  tm_step [tapeOfList_set w h]
 
 /-- At any other cell, the guessing machine halts. -/
 theorem step_guess_halt (h : w[pos]? ≠ some true) :
@@ -336,10 +385,8 @@ theorem step_guess_halt (h : w[pos]? ≠ some true) :
     simp [Cfg.workTapeSymbols, cfg]
   simp only [guess, MultiTapeTM.tr_ofTr, hread]
   rcases hw : w[pos]? with _ | _ | _
-  · refine Cfg.ext rfl (by simp [cfg, moveInputPos_zero]) ?_ ?_ (by simp [cfg]) <;>
-      funext i <;> simp [cfg]
-  · refine Cfg.ext rfl (by simp [cfg, moveInputPos_zero]) ?_ ?_ (by simp [cfg]) <;>
-      funext i <;> simp [cfg]
+  · tm_step [cfg]
+  · tm_step [cfg]
   · exact absurd hw h
 
 end Guess
@@ -355,7 +402,7 @@ variable {k : ℕ} {S₁ S₂ : Type} (B : Fin k) (prep : MultiTapeTM k Bool S�
 
 /-- Rewind tape `B`, then run `verify`. -/
 noncomputable def rewindVerify : MultiTapeTM k Bool (RewindWorkState ⊕ S₂) :=
-  ((rewindWork Bool).extendTapes (tapeEmb B)).seq verify
+  ((MultiTapeTM.rewindWork Bool).extendTapes (tapeEmb B)).seq verify
 
 /-- The deterministic machine of the move `b`: run `prep`, guess with the move `b`, rewind tape
 `B` and run `verify`. -/
@@ -434,29 +481,29 @@ theorem next_lift {c : Cfg k Bool GuessState input} (h : c.state ≠ none) (b : 
 /-- At the terminator of the frame, the guessing phase ends. -/
 theorem next_lift_halt (zd : List Bool) (u b : Bool) :
     (guessVerify B prep verify).next b (lift S₁ B verify (cfg (input := input) B
-      (some (.tag u)) (frame zd ++ input) (2 * zd.length))) =
-      lift S₁ B verify (cfg (input := input) B none (frame zd ++ input)
+      (some (.tag u)) (delimit zd ++ input) (2 * zd.length))) =
+      lift S₁ B verify (cfg (input := input) B none (delimit zd ++ input)
         (2 * zd.length)) := by
   rw [next_lift (by simp [cfg]), step_guess_halt]
-  simp [getElem?_frame_append_length]
+  simp [getElem?_delimit_append_length]
 
 /-- At the tag of a pair, the head moves to its second cell. -/
 theorem next_lift_tag (zd v : List Bool) (c u b : Bool) :
     (guessVerify B prep verify).next b (lift S₁ B verify (cfg (input := input) B
-      (some (.tag u)) (frame (zd ++ c :: v) ++ input) (2 * zd.length))) =
+      (some (.tag u)) (delimit (zd ++ c :: v) ++ input) (2 * zd.length))) =
       lift S₁ B verify (cfg (input := input) B (some (.move u))
-        (frame (zd ++ c :: v) ++ input) (2 * zd.length + 1)) := by
+        (delimit (zd ++ c :: v) ++ input) (2 * zd.length + 1)) := by
   rw [next_lift (by simp [cfg]),
-    step_guess_tag _ _ _ (getElem?_frame_append_cons zd _ input c)]
+    step_guess_tag _ _ _ (getElem?_delimit_append_cons zd _ input c)]
 
 /-- The second cell of a pair receives the move. -/
 theorem next_lift_move (zd v : List Bool) (c u b : Bool) :
     (guessVerify B prep verify).next b (lift S₁ B verify (cfg (input := input) B
-      (some (.move u)) (frame (zd ++ c :: v) ++ input) (2 * zd.length + 1))) =
+      (some (.move u)) (delimit (zd ++ c :: v) ++ input) (2 * zd.length + 1))) =
       lift S₁ B verify (cfg (input := input) B (some (.tag !u))
-        (frame (zd ++ b :: v) ++ input) (2 * (zd.length + 1))) := by
+        (delimit (zd ++ b :: v) ++ input) (2 * (zd.length + 1))) := by
   rw [next_lift (by simp [cfg]), step_guess_move _ _ _
-    (lt_length_frame_append_cons _ _ _ _), set_frame_append_cons]
+    (lt_length_delimit_append_cons _ _ _ _), set_delimit_append_cons]
   congr 2
 
 /-- **The guessing phase halts** within `2 * r + 1 + n` moves from the tag of the first of `r` pairs
@@ -465,9 +512,9 @@ configuration halting within `n` moves. -/
 theorem haltsWithin_lift_tag (r : ℕ) : ∀ (zd : List Bool) (u : Bool) (n : ℕ),
     (guessVerify B prep verify).HaltsWithin (2 * r + 1 + n)
       (lift S₁ B verify (cfg (input := input) B (some (.tag u))
-        (frame (zd ++ List.replicate r true) ++ input) (2 * zd.length))) ↔
+        (delimit (zd ++ List.replicate r true) ++ input) (2 * zd.length))) ↔
     ∀ zr : List Bool, zr.length = r → (guessVerify B prep verify).HaltsWithin n
-      (lift S₁ B verify (cfg (input := input) B none (frame (zd ++ zr) ++ input)
+      (lift S₁ B verify (cfg (input := input) B none (delimit (zd ++ zr) ++ input)
         (2 * (zd.length + r)))) := by
   induction r with
   | zero =>
@@ -498,14 +545,15 @@ theorem state_mapState_inr_mapState_inr_ne (c : Cfg k Bool (RewindWorkState ⊕ 
 
 /-- Rewinding tape `B` from `pos` takes `pos + 2` steps. -/
 theorem runFrom_rewindWork_cfg {w : List Bool} {pos : ℕ} (hpos : pos ≤ w.length) :
-    ((rewindWork Bool).extendTapes (tapeEmb B)).runFrom
-      (cfg (input := input) B (some (rewindWork Bool).q₀) w pos) (pos + 2) =
+    ((MultiTapeTM.rewindWork Bool).extendTapes (tapeEmb B)).runFrom
+      (cfg (input := input) B (some (MultiTapeTM.rewindWork Bool).q₀) w pos) (pos + 2) =
       cfg B none w 0 := by
   rw [runFrom_tapeEmb, show oneTapeCfg B (cfg (input := input) B
-      (some (rewindWork Bool).q₀) w pos) = ⟨some (rewindWork Bool).q₀, 1,
+      (some (MultiTapeTM.rewindWork Bool).q₀) w pos) =
+        ⟨some (MultiTapeTM.rewindWork Bool).q₀, 1,
         fun _ => tapeOfList w, fun _ => (pos : ℤ), []⟩ by simp [oneTapeCfg, cfg],
-    runFrom_rewindWork_none _ _ _ rfl hpos, embed_tapeEmb]
-  refine Cfg.ext rfl rfl ?_ ?_ rfl <;> funext i <;> by_cases hi : i = B <;> simp [cfg, hi]
+    MultiTapeTM.runFrom_rewindWork_none _ _ _ rfl hpos, embed_tapeEmb]
+  tm_step [cfg]
 
 /-- After the guessing phase, the machine rewinds tape `B` and runs `verify`. -/
 theorem runFrom_lift_none {w : List Bool} {pos t : ℕ} (hpos : pos ≤ w.length)
@@ -521,7 +569,8 @@ theorem runFrom_lift_none {w : List Bool} {pos t : ℕ} (hpos : pos ≤ w.length
   congr 2
   have hstart : (cfg (input := input) (State := GuessState) B none w pos).withState
       (some (rewindVerify B verify).q₀) =
-        (cfg B (some (rewindWork Bool).q₀) w pos).mapState (handOver verify.q₀) :=
+        (cfg B (some (MultiTapeTM.rewindWork Bool).q₀) w pos).mapState
+          (handOver verify.q₀) :=
     rfl
   rw [hstart, rewindVerify, runFrom_seq (runFrom_rewindWork_cfg hpos) rfl _ hfin]
   rw [← cfg_zero]

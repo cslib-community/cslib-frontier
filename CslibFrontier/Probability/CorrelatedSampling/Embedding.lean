@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.CorrelatedSampling
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.Coupling
 
@@ -82,20 +82,15 @@ theorem dist_localSample_le (KX : X → PMF S) (KY : Y → PMF S) (K : X × Y �
       _ = (shared F).map fun l => (sAB l, sAB l) := PMF.map_comp _ _ _
   rw [hK, localSample]
   refine (Cslib.Probability.PMF.dist_map_map_le _ _ _).trans ?_
-  have hsub : {l | (sA l, sB l) ≠ (sAB l, sAB l)} ⊆
-      {l | sample F (.inl x) l ≠ sample F (.inr (.inr (x, y))) l} ∪
-        {l | sample F (.inr (.inl y)) l ≠ sample F (.inr (.inr (x, y))) l} := by
-    intro l hl
-    by_contra h
-    simp only [Set.mem_union, Set.mem_ofPred_eq, not_or, not_not] at h
-    exact hl (Prod.ext h.1 h.2)
-  have hA := disagree_le (P := F) (.inl x) (.inr (.inr (x, y)))
-  have hB := disagree_le (P := F) (.inr (.inl y)) (.inr (.inr (x, y)))
-  exact (ENNReal.toReal_le_add
-    ((MeasureTheory.measure_mono (μ := (shared F).toOuterMeasure) hsub).trans
-      (MeasureTheory.measure_union_le _ _))
-    (PMF.toOuterMeasure_ne_top _ _) (PMF.toOuterMeasure_ne_top _ _)).trans
-      (add_le_add hA hB)
+  refine (PMF.toOuterMeasure_toReal_le_add (shared F)
+    (s := {l | sample F (.inl x) l ≠ sample F (.inr (.inr (x, y))) l})
+    (t := {l | sample F (.inr (.inl y)) l ≠ sample F (.inr (.inr (x, y))) l})
+    fun l hl => by
+      by_contra h
+      simp only [Set.mem_ofPred_eq, not_or, not_not] at h
+      exact hl (Prod.ext h.1 h.2)).trans
+    (add_le_add (disagree_le (P := F) (.inl x) (.inr (.inr (x, y))))
+      (disagree_le (P := F) (.inr (.inl y)) (.inr (.inr (x, y)))))
 
 /-- **Holenstein's embedding lemma** [Holenstein, Lemma 5.2][Holenstein2009]. Draw `(x, y)` from
 `P`. If Alice and Bob sample from their own kernels with shared randomness, the result
@@ -113,8 +108,7 @@ theorem dist_embed_le (P : PMF (X × Y)) (KX : X → PMF S) (KY : Y → PMF S) (
   have h := dist_localSample_le KX KY K xy.1 xy.2
   have hp := ENNReal.toReal_nonneg (a := P xy)
   calc (P xy).toReal * dist (localSample KX KY K xy.1 xy.2) ((K xy).map fun s => (s, s))
-      ≤ (P xy).toReal * (2 * dist (KX xy.1) (K xy) + 2 * dist (KY xy.2) (K xy)) :=
-        mul_le_mul_of_nonneg_left h hp
+      ≤ (P xy).toReal * (2 * dist (KX xy.1) (K xy) + 2 * dist (KY xy.2) (K xy)) := by gcongr
     _ = _ := by ring
 
 end Cslib.Probability.CorrelatedSampling

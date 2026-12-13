@@ -4,8 +4,10 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.Code.HintDecoding
 import CslibFrontier.Foundations.Data.Code.LowDegreeExtension
+import CslibFrontier.Foundations.Data.Rat.Approximation
 import CslibFrontier.Foundations.GroupTheory.Perm.Fin
 import CslibFrontier.Foundations.GroupTheory.Perm.FiveCycle
 import CslibFrontier.Foundations.GroupTheory.Perm.Last
@@ -222,7 +224,8 @@ private theorem blockMat_eq :
 -- Subadditivity bounds its rank by the number of rank-one summands.
 example : blockMat.rank ≤ 2 := by
   rw [blockMat_eq]
-  exact (rank_add_le _ _).trans (add_le_add (rank_vecMulVec_le _ _) (rank_vecMulVec_le _ _))
+  exact (Cslib.ForMathlib.Matrix.rank_add_le _ _).trans
+    (add_le_add (rank_vecMulVec_le _ _) (rank_vecMulVec_le _ _))
 
 -- The same bound from rank budgets for the linear maps of the summands.
 example : blockMat.rank ≤ 2 := by
@@ -303,7 +306,8 @@ section Entropy
 open Cslib.Probability Cslib.Probability.PMF
 
 private theorem logb_two_four : Real.logb 2 4 = 2 := by
-  rw [show (4 : ℝ) = 2 ^ (2 : ℕ) by norm_num, Real.logb_pow, Real.logb_self_eq_one] <;> norm_num
+  rw [show (4 : ℝ) = 2 ^ (2 : ℕ) by norm_num, Real.logb_two_pow]
+  norm_num
 
 -- Exposing the parity and then the first bit of a uniform two-bit word accounts for both bits.
 example : entropy ((PMF.uniformOfFintype (Bool × Bool)).map fun w => xor w.1 w.2) +
@@ -426,5 +430,11 @@ example :
     (fun _ => by simp [ZMod.card]) (by simp) (by norm_num)
 
 end ApproximateCounting
+
+/-! ### Rational approximation between bounds -/
+
+-- Negative lower bound `(a, b) = (-1, 1)` in `ℚ` requires only `0 < b` (`p = 0, q = 1`).
+example : ∃ p q : ℕ, 0 < q ∧ (-1 : ℚ) < (p : ℚ) / q ∧ (p : ℚ) / q < 1 :=
+  exists_nat_div_nat_btwn (a := (-1 : ℚ)) (b := (1 : ℚ)) (by norm_num) (by norm_num)
 
 end CslibFrontierTests.FoundationsExamples

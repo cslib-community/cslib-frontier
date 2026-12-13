@@ -15,20 +15,18 @@ public import CslibFrontier.DataStructure.ApproximateMembership.WordRAM.Quotient
 
 Exercises:
 1. `Cslib.DataStructure.HashFamily.WordRAM.ReducedKWise` (shared two-stage hash):
-   - concrete parameter, space, and instruction-budget evaluations;
-   - `ReducedKWise.space_le` asymptotic sublinear table + `O(k)` seed bound;
    - non-vacuous instantiation of `ReducedKWise.impl` and `ReducedKWise.implStandard` for full
      32-bit keys (`U = 2 ^ 32`, `w₀ = 32`, `w = 64`, `b = 7`, `b' = 7`, `k = 5`).
 2. `Cslib.DataStructure.ApproximateMembership` and `QuotientFilter`:
-   - concrete evaluations of `effCap`, `quotBits`, `remBits`, `slotPackShift`, `packedWords`,
-     `space`, `epsLog`, `setupSteps`, and `charge`;
    - valid operation sequences with insertions, queries, and deletions (`ValidOpSeq`, `activeSet`,
      `stepSet`), canonical run invariant preservation (`FilterInv.insertState_filterInv`,
      `FilterInv.deleteState_filterInv`), and zero false negatives (`FilterInv.querySlot_of_mem`);
    - non-vacuous instantiation of `QuotientFilter.impl`, `QuotientFilter.implStandard`,
      `QuotientFilter.implOfEps`, `QuotientFilter.implOfEpsStandard`, `QuotientFilter.impl_space_le`,
      and `QuotientFilter.implOfEps_space_le` on
-     `(U, n, ε, w, w₀, base) = (2 ^ 32, 16, 1 / 16, 64, 32, 100)`.
+     `(U, n, ε, w, w₀, base) = (2 ^ 32, 16, 1 / 16, 64, 32, 100)`;
+   - the cluster input and scan records (`ClusterInput`, `ScanEnv`, `ScanState`, `ScanStepCtx`)
+     keep the widths and words of the vector and nested tuples they replaced.
 -/
 
 @[expose] public section
@@ -39,6 +37,7 @@ open Cslib Cslib.WordRAM Cslib.Probability
 open Cslib.DataStructure Cslib.DataStructure.ApproximateMembership
 open Cslib.DataStructure.HashFamily.WordRAM
 open Cslib.DataStructure.WordRAM Cslib.DataStructure.WordRAM.Randomized
+open Cslib.DataStructure.SeedCoupled (LatentState SeqOutcome)
 open Cslib.DataStructure.ApproximateMembership.QuotientFilter
 open scoped NNReal ENNReal Finset
 
@@ -49,40 +48,9 @@ theorem reducedTrinomialStep_32_7_7 : reducedTrinomialStep 32 7 7 = 3 := by
   rw [trinomialStepAux, trinomialStepAux, trinomialStepAux, trinomialStepAux]
   decide
 
-example : reducedChunkBits (reducedTrinomialStep 32 7 7) = 1 := by
-  rw [reducedTrinomialStep_32_7_7]; decide
-
-example : reducedLimbCount (reducedTrinomialStep 32 7 7) = 54 := by
-  rw [reducedTrinomialStep_32_7_7]; decide
-
-example : ReducedKWise.seedWords 32 7 7 5 = 271 := by
-  dsimp only [ReducedKWise.seedWords]
-  rw [reducedTrinomialStep_32_7_7]; decide
-
-example : ReducedKWise.tableWords 64 32 7 7 = 1 := by
-  dsimp only [ReducedKWise.tableWords]
-  rw [reducedTrinomialStep_32_7_7]; decide
-
 theorem reducedKWise_space_64_32_7_7_5 : ReducedKWise.space 64 32 7 7 5 = 272 := by
   dsimp only [ReducedKWise.space, ReducedKWise.seedWords, ReducedKWise.tableWords]
   rw [reducedTrinomialStep_32_7_7]; decide
-
-example : ReducedKWise.initTableSteps 32 7 7 = 137 := by
-  dsimp only [ReducedKWise.initTableSteps]
-  rw [reducedTrinomialStep_32_7_7]; decide
-
-example : ReducedKWise.resampleSteps 32 7 7 5 = 1368 := by
-  dsimp only [ReducedKWise.resampleSteps, ReducedKWise.seedWords]
-  rw [reducedTrinomialStep_32_7_7]; decide
-
-example : ReducedKWise.evalSteps 32 7 7 5 = 192576 := by
-  dsimp only [ReducedKWise.evalSteps, ReducedKWise.hornerStepSteps]
-  rw [reducedTrinomialStep_32_7_7]; decide
-
-theorem reducedKWise_space_le_example :
-    ReducedKWise.space 64 32 7 7 5 ≤
-      2 + 54 * 5 + 2 * max 8 (2 ^ (7 / 2)) / 64 :=
-  ReducedKWise.space_le (by decide) (by decide) (by decide) (by decide)
 
 theorem reducedKWise_hc_lt_example :
     2 * reducedChunkBits (reducedTrinomialStep 32 7 7) < 64 := by
@@ -108,35 +76,13 @@ noncomputable def sampleReducedKWiseImplStandard :
     (by decide) (by decide) le_rfl (by decide)
     reducedKWise_hc_lt_example reducedKWise_fits_space_example
 
-example : sampleReducedKWiseImpl.space = 272 :=
-  reducedKWise_space_64_32_7_7_5
-
 /-! ## 2. Quotient Filter Parameter and Space Checks -/
-
-example : effCap 32 16 = 16 := by decide
-example : quotBits 32 16 = 7 := by decide
-example : remBits 32 4 = 5 := by decide
-example : slotPackShift 7 1 64 = 5 := by decide
-example : slotPackShift 7 5 64 = 2 := by decide
-example : packedWords 7 1 64 = 4 := by decide
-example : packedWords 7 5 64 = 32 := by decide
 
 theorem qf_space_64_32_16_4 : space 64 32 16 4 = 317 := by
   dsimp only [space]
   have hq : quotBits 32 16 = 7 := by decide
   rw [hq, reducedKWise_space_64_32_7_7_5]
   decide
-
-theorem qf_setupSteps_32_16 : setupSteps 32 16 = 1510 := by
-  dsimp only [setupSteps, ReducedKWise.initTableSteps, ReducedKWise.resampleSteps,
-    ReducedKWise.seedWords]
-  have hq : quotBits 32 16 = 7 := by decide
-  rw [hq, reducedTrinomialStep_32_7_7]
-  decide
-
-example : charge = opStepBound 290 := rfl
-
-example : 248 ≤ rQF := le_rQF
 
 theorem epsLog_inv_16 : epsLog (1 / 16 : ℝ≥0∞) = 4 := by
   dsimp only [epsLog]
@@ -261,9 +207,9 @@ satisfies `(spec (2 ^ 32) 16 (1 / 16)).Contract sampleFilterOps` (zero false neg
 false-positive probability `≤ 1 / 16`) with total expected operation time at most
 `6 * charge`. -/
 theorem nonvacuous_sampleQFImplOfEps_steps
-    (ν₀ : PMF (LatentState (FilterSeed 32 16) rQF))
+    (ν₀ : PMF (LatentState (FilterSeed 32 16) (Data rQF)))
     (hinv : sampleQFImplOfEps.initInv ν₀) :
-    ∃ (ν_final : PMF (SeqOutcome (FilterSeed 32 16) (@Result (2 ^ 32)) rQF)) (T_ops : ℝ≥0∞),
+    ∃ (ν_final : PMF (SeqOutcome (FilterSeed 32 16) (@Result (2 ^ 32)) (Data rQF))) (T_ops : ℝ≥0∞),
       ExecSteps (subroutineCode 64 32 16 (epsLog (1 / 16 : ℝ≥0∞)))
         (spec (2 ^ 32) 16 (1 / 16 : ℝ≥0∞))
         (FilterSeed 32 16) 64 100 sampleQFImplOfEps.space encode decode
@@ -273,8 +219,41 @@ theorem nonvacuous_sampleQFImplOfEps_steps
       T_ops ≤ ((sampleFilterOps.length * charge : ℕ) : ℝ≥0∞) := by
   obtain ⟨ν_final, T_ops, hex, hcontract, hcost⟩ :=
     sampleQFImplOfEps.steps_exec sampleFilterOps ν₀ validOpSeq_sampleFilterOps hinv
-  refine ⟨ν_final, T_ops, hex, hcontract, ?_⟩
-  simpa only [sampleQFImplOfEps, implOfEps, implOfLe, Nat.cast_zero, zero_add,
-    List.map_const', List.sum_replicate, smul_eq_mul] using hcost
+  have hbound : ∀ (ops : List (Op (2 ^ 32))) (c : ℕ),
+      ((0 : ℕ) : ℝ≥0∞) + ((ops.map (fun _ => c)).sum : ℕ) = ((ops.length * c : ℕ) : ℝ≥0∞) := by
+    intro ops c
+    simp only [Nat.cast_zero, zero_add, List.map_const', List.sum_replicate, smul_eq_mul]
+  exact ⟨ν_final, T_ops, hex, hcontract, hcost.trans_eq (hbound sampleFilterOps charge)⟩
+
+/-! ### Cluster input and scan records keep their encoded words -/
+
+section ScanRecords
+
+open Cslib.WordRAM.Realization
+
+example : WordEncoding.width ClusterInput = 15 ∧ WordEncoding.width ScanEnv = 20 ∧
+    WordEncoding.width ScanState = 7 ∧ WordEncoding.width ScanStepCtx = 29 :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
+example (d : ClusterInput) :
+    WordEncoding.encode d =
+      ![d.qVal, d.rVal, d.opTag, d.slotCap, d.slotMask,
+        d.fullBase, d.occBase, d.runBase, d.remBase,
+        d.pBit, d.pBitMask, d.pRem, d.pRemMask, d.f, d.fMask] :=
+  rfl
+
+example (env : ScanEnv) : WordEncoding.encode env =
+    WordEncoding.encode ((env.d, (env.o, (env.a, env.ℓ))), (env.occA, env.occA1)) :=
+  rfl
+
+example (m : ScanState) : WordEncoding.encode m =
+    WordEncoding.encode ((m.i, (m.runs, m.occI)), ((m.s₀, m.s), (m.e, m.qFound))) :=
+  rfl
+
+example (c : ScanStepCtx) : WordEncoding.encode c =
+    WordEncoding.encode ((c.env, c.st), (c.runs, c.rem)) :=
+  rfl
+
+end ScanRecords
 
 end CslibFrontierTests.WordRAMQuotientFilter

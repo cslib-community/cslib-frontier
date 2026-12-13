@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Formula
-public import CslibFrontier.Computability.Circuit.Evaluation
 public import CslibFrontier.Foundations.Data.BitString.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Computability.Circuit.Boolean.Simps
 
 /-!
 # Shared Boolean minterms
@@ -29,6 +28,7 @@ linear bound in the number of assignments, including all constants and negations
 
 * `Cslib.Circuits.Boolean.eval_mintermCircuit`: the output is the indicator of the input's index.
 * `Cslib.Circuits.Boolean.size_mintermCircuit_add_three_le`: at most `4 * 2 ^ n - 3` gates.
+* `Cslib.Circuits.Boolean.synthesis_mintermCircuit`: shares this table on available wires.
 
 ## References
 
@@ -83,13 +83,11 @@ private theorem assignment_eq_iff {n : ℕ} (x : BitString (n + 1))
     have h : BitString.equivFin 0 x = a := Subsingleton.elim (α := Fin 1) _ _
     simp [mintermCircuit, h]
   | succ n ih =>
-    simp only [mintermCircuit, Circuit.eval_comp, Circuit.eval_pi, Formula.eval_toCircuit]
-    simp only [mintermExtension, Formula.eval_and, Circuit.eval_append, Circuit.eval_comp,
-      Circuit.eval_wiring, Formula.eval_input, Fin.append_left, ih]
+    simp only [circuit_simps, mintermCircuit]
+    simp only [circuit_simps, mintermExtension, ih]
     have hlast : Fin.last (2 ^ n) = Fin.natAdd (2 ^ n) (0 : Fin 1) := rfl
     cases hb : (BitString.equivFin (n + 1)).symm a 0 <;>
-      simp [hb, hlast, Formula.eval_not, Formula.eval_input, assignment_eq_iff, Fin.tail_def,
-        Function.comp_def]
+      simp [circuit_simps, hb, hlast, assignment_eq_iff, Fin.tail_def, Function.comp_def]
 
 /-- All minterms together use at most `4 * 2 ^ n - 3` gates, counting constants too. -/
 theorem size_mintermCircuit_add_three_le (n : ℕ) :
@@ -97,13 +95,19 @@ theorem size_mintermCircuit_add_three_le (n : ℕ) :
   induction n with
   | zero => decide
   | succ n ih =>
-    have hsum : (∑ a : Fin (2 ^ (n + 1)), (mintermExtension n a).size) ≤ 2 * 2 ^ (n + 1) := by
-      simpa [Nat.mul_comm] using Finset.sum_le_sum
-        (s := Finset.univ) (f := fun a => (mintermExtension n a).size) (g := fun _ => 2)
-        (fun a _ => size_mintermExtension_le n a)
-    simp only [mintermCircuit, Circuit.size_comp, Circuit.size_append, Circuit.size_wiring,
-      Circuit.size_pi, Formula.size_toCircuit, Nat.add_zero]
-    have hpow : 2 ^ (n + 1) = 2 ^ n * 2 := pow_succ _ _
-    lia
+    have := size_mintermExtension_le n
+    circuit_bound [mintermCircuit, pow_succ]
+
+/-- Synthesize all equality indicators of an available word, sharing prefix minterms. -/
+theorem synthesis_mintermCircuit {a k : ℕ} (s : Set (BooleanFunction a))
+    (bits : BitString a → BitString k) (hb : ∀ i, (fun x => bits x i) ∈ s) :
+    Synthesis interpretation s
+      (Set.range fun w : BitString k => fun x => decide (bits x = w))
+      (4 * 2 ^ k - 3) := by
+  refine (Synthesis.circuit (I := interpretation) (s := s) (mintermCircuit k)
+    (fun i x => bits x i) hb).mono .rfl ?_ ?_
+  · rintro _ ⟨w, rfl⟩
+    exact ⟨BitString.equivFin k w, funext fun _ => by simp⟩
+  · exact Nat.le_sub_of_add_le (size_mintermCircuit_add_three_le k)
 
 end Cslib.Circuits.Boolean

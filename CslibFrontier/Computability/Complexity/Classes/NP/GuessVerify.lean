@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Nond
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Clock
 import CslibFrontier.Computability.Probabilistic.Sampling.Verifier
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 
 /-!
 # Guess and verify
@@ -35,7 +34,7 @@ never stuck, so every branch actually halts within the bound.
 
 ## Main results
 
-* `Cslib.Complexity.IsVerifier.exists_decidesInTime`: a verifier gives a fair-coin machine whose
+* `Cslib.Complexity.exists_decidesInTime_of_verifier`: a verifier gives a fair-coin machine whose
   nondeterministic machine decides the problem within an explicit polynomial and is never stuck.
 * `Cslib.Complexity.decidableInPolyTime_of_mem_NP`: `NP` problems are decidable in nondeterministic
   polynomial time.
@@ -59,8 +58,9 @@ variable {α : Type} {enc : α ↪ List Bool} {p : Polynomial ℕ} {V : α × Li
 machine whose nondeterministic machine decides the problem within the explicit polynomial
 `c * ((enc a).length + 1) ^ d`. That machine is never stuck, so its branches
 actually halt within the bound. -/
-theorem IsVerifier.exists_decidesInTime
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) (hA : IsVerifier enc p V A) :
+theorem exists_decidesInTime_of_verifier
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) (hA : ∀ a, a ∈ A ↔
+      ∃ w : List Bool, w.length = p.eval (enc a).length ∧ V (a, w) = true) :
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (machine : MultiTapePTM k Bool State) (c d : ℕ),
       machine.toNTM.DecidesInTime enc A (fun a => c * ((enc a).length + 1) ^ d) ∧
       ∀ input (cfg : Cfg k Bool State input), ∃ cfg', machine.toNTM.Step cfg cfg' := by
@@ -69,7 +69,7 @@ theorem IsVerifier.exists_decidesInTime
     (isPPTOn_sampleVerify p hV).exists_halting_machine
   refine ⟨k, State, hfinite, machine, c, d, fun a => ?_, fun _ => machine.exists_step_toNTM⟩
   have htime : machine.toNTM.RunsInTime (enc a) (c * ((enc a).length + 1) ^ d) :=
-    machine.runsInTime_toNTM (hhalt (enc a))
+    machine.runsInTime_toNTM_iff.mpr (hhalt (enc a))
   refine ⟨htime, ?_⟩
   -- both sides say that `[true]` is a supported output
   rw [hA a, ← singleton_true_mem_support_sampleVerify_iff V a, heval a,
@@ -81,8 +81,8 @@ theorem IsVerifier.exists_decidesInTime
 alphabet and finitely many states. -/
 theorem decidableInPolyTime_of_mem_NP (h : A ∈ NP enc) :
     MultiTapeNTM.DecidableInPolyTime A enc := by
-  obtain ⟨p, V, hV, hA⟩ := h
-  obtain ⟨k, State, hfinite, machine, c, d, hdecides, -⟩ := hA.exists_decidesInTime hV
+  obtain ⟨p, V, hV, hA⟩ := mem_NP.1 h
+  obtain ⟨k, State, hfinite, machine, c, d, hdecides, -⟩ := exists_decidesInTime_of_verifier hV hA
   exact ⟨_, .of_forall_le c d fun _ => le_rfl, k, State, hfinite, machine.toNTM, hdecides⟩
 
 end Cslib.Complexity

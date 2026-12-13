@@ -35,7 +35,7 @@ These are original geometric certificates for the cited exact-one clause constru
 
 @[expose] public section
 
-namespace Cslib.Complexity.SAT.ExactOne
+namespace Cslib.Complexity.SAT
 
 open Orthogonal
 
@@ -76,9 +76,9 @@ def toPrefix (g : LocalGeometry) : LocalGeometry where
       g.boundaryPorts.getD (g.terminalVariables.idxOf i) (0, 0) else p
   clausePositions := g.clausePositions
   incidenceRoutes := g.incidenceRoutes.map fun e =>
-    (e.clauseIndex, e.variableIndex, if e.variableIndex ∈ g.terminalVariables then
+    ⟨e.clauseIndex, e.variableIndex, if e.variableIndex ∈ g.terminalVariables then
       e.route ++ (g.accessRoutes.getD (g.terminalVariables.idxOf e.variableIndex) []).reverse.tail
-      else e.route)
+      else e.route⟩
   terminalVariables := g.terminalVariables
   boundaryPorts := g.boundaryPorts
   accessRoutes := []
@@ -172,4 +172,4 @@ theorem prefix_boundary_contact {g : LocalGeometry} (h : PrefixCheck g)
 
 end LocalGeometry
 
-end Cslib.Complexity.SAT.ExactOne
+end Cslib.Complexity.SAT

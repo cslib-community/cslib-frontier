@@ -7,9 +7,11 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.Multiword.Bank
 public import CslibFrontier.Computability.WordRAM.Multiword.Circuit
-public import CslibFrontier.Computability.WordRAM.Multiword.BankScalar
-public import CslibFrontier.Computability.WordRAM.Multiword.BankArithmetic
+import CslibFrontier.Computability.WordRAM.Multiword.BankOps
+import CslibFrontier.Computability.WordRAM.Multiword.BankScalar
+import CslibFrontier.Computability.WordRAM.Multiword.BankArithmetic
 
 /-!
 # Compiling virtual arithmetic into checked standard RAM instructions
@@ -32,7 +34,7 @@ executes within the same bound, independently of the physical width.
 * [Cormen, Leiserson, Rivest and Stein, *Introduction to Algorithms*][CLRS2009].
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM.Multiword.Circuit
 
@@ -52,14 +54,24 @@ def emit (w : ℕ) (d : Fin n) : Operation n → Code .standard (Bank.capacity n
 /-- Static code length has a uniform bound, including branch bodies that are not executed. -/
 theorem size_emit (w : ℕ) (d : Fin n) (op : Operation n) : (emit w d op).size ≤ 4000 := by
   cases op with
-  | constant z => rw [emit, Bank.size_constant]; decide
+  | constant z =>
+    rw [emit, Bank.size_constant]
+    decide
   | binary f a b =>
     cases f with
-    | add | div | mod | shiftLeft => simp only [emit]; rw [Bank.size_scalar]; decide
-    | and | or | xor => simp only [emit]; rw [Bank.size_boolean]; decide
+    | add | div | mod | shiftLeft =>
+      simp only [emit]
+      rw [Bank.size_scalar]
+      decide
+    | and | or | xor =>
+      simp only [emit]
+      rw [Bank.size_boolean]
+      decide
     | mul => exact Bank.size_multiply_le a b d
     | sub => exact Bank.size_subtract_le w a b d
-    | shiftRight => rw [emit, Bank.size_shift]; decide
+    | shiftRight =>
+      rw [emit, Bank.size_shift]
+      decide
 
 /-- Every node executes through the concrete checked routines. The hypotheses assert only
 source ordering and numerical bounds; they contain no wide-operation correctness oracle. -/
@@ -74,20 +86,12 @@ theorem exec_emit {w : ℕ} (hw : 2 ≤ w) (d : Fin n) (op : Operation n)
     exact ⟨y, he.within.mono (by decide), hy, hm⟩
   | binary f a b =>
     obtain ⟨ha, hb⟩ := hearlier
-    have hda : d ≠ a := fun h => by have := congrArg Fin.val h; omega
-    have hdb : d ≠ b := fun h => by have := congrArg Fin.val h; omega
+    have hda : d ≠ a := by omega
+    have hdb : d ≠ b := by omega
     cases f with
-    | and =>
-      obtain ⟨y, he, hy, hm⟩ := Bank.exec_boolean hw (Or.inl rfl) a b d hda hdb x hx
-      exact ⟨y, he.within.mono (by decide), hy, hm⟩
-    | or =>
-      obtain ⟨y, he, hy, hm⟩ := Bank.exec_boolean hw (Or.inr (Or.inl rfl))
-        a b d hda hdb x hx
-      exact ⟨y, he.within.mono (by decide), hy, hm⟩
-    | xor =>
-      obtain ⟨y, he, hy, hm⟩ := Bank.exec_boolean hw (Or.inr (Or.inr rfl))
-        a b d hda hdb x hx
-      exact ⟨y, he.within.mono (by decide), hy, hm⟩
+    | and | or | xor =>
+      exact (Bank.exec_boolean hw (by simp [Bitwise.Supported]) a b d hda hdb x hx).imp
+        fun y ⟨he, hy, hm⟩ => ⟨he.within.mono (by decide), hy, hm⟩
     | mul =>
       obtain ⟨y, he, hy, hm⟩ := Bank.exec_multiply hw a b d x hx hadm.1
       exact ⟨y, he.within.mono (by decide), hy, hm⟩
@@ -97,22 +101,9 @@ theorem exec_emit {w : ℕ} (hw : 2 ≤ w) (d : Fin n) (op : Operation n)
     | shiftRight =>
       obtain ⟨y, he, hy, hm⟩ := Bank.exec_shift hw a b d hda x hx hadm.2
       exact ⟨y, he.mono (by decide), hy, hm⟩
-    | add =>
-      obtain ⟨y, he, hy, hm⟩ := Bank.exec_scalar hw .add a b d x hx
-        hadm.2.1 hadm.2.2.1 hadm.2.2.2
-      exact ⟨y, he.within.mono (by decide), hy, hm⟩
-    | div =>
-      obtain ⟨y, he, hy, hm⟩ := Bank.exec_scalar hw .div a b d x hx
-        hadm.2.1 hadm.2.2.1 hadm.2.2.2
-      exact ⟨y, he.within.mono (by decide), hy, hm⟩
-    | mod =>
-      obtain ⟨y, he, hy, hm⟩ := Bank.exec_scalar hw .mod a b d x hx
-        hadm.2.1 hadm.2.2.1 hadm.2.2.2
-      exact ⟨y, he.within.mono (by decide), hy, hm⟩
-    | shiftLeft =>
-      obtain ⟨y, he, hy, hm⟩ := Bank.exec_scalar hw .shiftLeft a b d x hx
-        hadm.2.1 hadm.2.2.1 hadm.2.2.2
-      exact ⟨y, he.within.mono (by decide), hy, hm⟩
+    | add | div | mod | shiftLeft =>
+      exact (Bank.exec_scalar hw _ a b d x hx hadm.2.1 hadm.2.2.1 hadm.2.2.2).imp
+        fun y ⟨he, hy, hm⟩ => ⟨he.within.mono (by decide), hy, hm⟩
 
 end Cslib.WordRAM.Multiword.Circuit
 

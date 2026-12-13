@@ -27,6 +27,8 @@ require a domain or additive inverses.
 
 * `MvPolynomial.truncateTotalDegree`: computable truncation by total degree.
 * `MvPolynomial.truncateTotalDegreeₗ`: the corresponding linear map.
+* `MvPolynomial.subsetDegree`: degree of a monomial in a finite subset of variables.
+* `MvPolynomial.subsetLowPart`: computable truncation by degree in a finite subset of variables.
 
 ## Main results
 
@@ -34,8 +36,12 @@ require a domain or additive inverses.
 * `MvPolynomial.truncateTotalDegree_eq_self_iff`: truncation fixes precisely the polynomials
   whose total degree is at most the cutoff.
 * `MvPolynomial.range_truncateTotalDegreeₗ`: the range is the existing bounded-degree submodule.
+* `MvPolynomial.truncateTotalDegree_smul`, `MvPolynomial.truncateTotalDegree_C_mul`,
+  `MvPolynomial.map_truncateTotalDegree`: truncation commutes with scalar multiplication,
+  constant-polynomial multiplication, and coefficient-ring base change.
 * `MvPolynomial.truncateTotalDegree_mul_of_gap`: multiplication commutes with truncation under
   a gap in the degrees of the second factor's monomials.
+* `MvPolynomial.subsetLowPart_univ`: subset truncation on `Finset.univ` is `truncateTotalDegree`.
 -/
 
 public section
@@ -88,12 +94,8 @@ theorem truncateTotalDegree_eq_self {D : ℕ} {p : MvPolynomial V R} (h : p.tota
 
 /-- Truncation fixes precisely the polynomials whose total degree is at most the cutoff. -/
 @[simp] theorem truncateTotalDegree_eq_self_iff (D : ℕ) (p : MvPolynomial V R) :
-    truncateTotalDegree D p = p ↔ p.totalDegree ≤ D := by
-  constructor
-  · intro h
-    rw [← h]
-    exact totalDegree_truncateTotalDegree_le D p
-  · exact truncateTotalDegree_eq_self
+    truncateTotalDegree D p = p ↔ p.totalDegree ≤ D :=
+  ⟨fun h => h ▸ totalDegree_truncateTotalDegree_le D p, truncateTotalDegree_eq_self⟩
 
 /-- Applying the same truncation twice has the same effect as applying it once. -/
 @[simp] theorem truncateTotalDegree_idem (D : ℕ) (p : MvPolynomial V R) :
@@ -104,11 +106,9 @@ theorem truncateTotalDegree_eq_self {D : ℕ} {p : MvPolynomial V R} (h : p.tota
 theorem range_truncateTotalDegreeₗ (D : ℕ) :
     LinearMap.range (truncateTotalDegreeₗ (V := V) (R := R) D) = restrictTotalDegree V R D := by
   ext p
-  constructor
-  · rintro ⟨q, rfl⟩
-    exact (mem_restrictTotalDegree _ _ _).2 (totalDegree_truncateTotalDegree_le D q)
-  · intro hp
-    exact ⟨p, truncateTotalDegree_eq_self ((mem_restrictTotalDegree _ _ _).1 hp)⟩
+  exact ⟨fun ⟨q, hq⟩ =>
+      hq ▸ (mem_restrictTotalDegree _ _ _).2 (totalDegree_truncateTotalDegree_le D q),
+    fun hp => ⟨p, truncateTotalDegree_eq_self ((mem_restrictTotalDegree _ _ _).1 hp)⟩⟩
 
 /-- Truncation preserves the constant polynomial `1`. -/
 @[simp] theorem truncateTotalDegree_one (D : ℕ) :
@@ -126,6 +126,23 @@ theorem truncateTotalDegree_sum {ι : Type*} (D : ℕ) (s : Finset ι)
     truncateTotalDegree D (∑ i ∈ s, p i) = ∑ i ∈ s, truncateTotalDegree D (p i) :=
   map_sum (truncateTotalDegreeₗ D) p s
 
+/-- Total-degree truncation commutes with scalar multiplication. -/
+theorem truncateTotalDegree_smul (D : ℕ) (c : R) (p : MvPolynomial V R) :
+    truncateTotalDegree D (c • p) = c • truncateTotalDegree D p := by
+  simpa only [truncateTotalDegreeₗ_apply] using map_smul (truncateTotalDegreeₗ D) c p
+
+/-- Total-degree truncation commutes with multiplication by a constant polynomial. -/
+theorem truncateTotalDegree_C_mul (D : ℕ) (c : R) (p : MvPolynomial V R) :
+    truncateTotalDegree D (C c * p) = C c * truncateTotalDegree D p := by
+  simpa only [C_mul'] using truncateTotalDegree_smul D c p
+
+/-- Total-degree truncation commutes with coefficient-ring base change. -/
+theorem map_truncateTotalDegree {S : Type*} [CommSemiring S] (φ : R →+* S) (D : ℕ)
+    (p : MvPolynomial V R) :
+    map φ (truncateTotalDegree D p) = truncateTotalDegree D (map φ p) := by
+  ext m
+  simp only [coeff_map, coeff_truncateTotalDegree, apply_ite φ, map_zero]
+
 /-- Truncation commutes with multiplication when no monomial of the second factor can cross
 the cutoff. The hypothesis uses the total degree of the first factor, so it remains sufficient
 over semirings with zero divisors or cancellation of coefficients. -/
@@ -140,14 +157,11 @@ theorem truncateTotalDegree_mul_of_gap (D : ℕ) (p q : MvPolynomial V R)
     rw [← Finset.mem_antidiagonal.mp hab, map_add]
   by_cases hm : m.degree ≤ D
   · rw [ite_eq_left hm]
-    apply Finset.sum_congr rfl
-    rintro ⟨a, b⟩ hab
-    have hb : b.degree ≤ D := by have := hdeg hab; omega
-    rw [coeff_truncateTotalDegree, ite_eq_left hb]
+    exact Finset.sum_congr rfl fun ⟨a, b⟩ hab => by
+      have hb : b.degree ≤ D := by have := hdeg hab; omega
+      rw [coeff_truncateTotalDegree, ite_eq_left hb]
   · rw [ite_eq_right hm]
-    symm
-    apply Finset.sum_eq_zero
-    rintro ⟨a, b⟩ hab
+    refine (Finset.sum_eq_zero fun ⟨a, b⟩ hab => ?_).symm
     by_cases ha : p.coeff a = 0
     · simp [ha]
     by_cases hb : q.coeff b = 0
@@ -156,5 +170,33 @@ theorem truncateTotalDegree_mul_of_gap (D : ℕ) (p q : MvPolynomial V R)
     have hgap' := hgap b (mem_support_iff.mpr hb)
     have hb' : ¬b.degree ≤ D := by have := hdeg hab; omega
     simp [hb']
+
+/-! ### Truncation by degree in a subset of variables -/
+
+/-- Degree of a monomial `s : V →₀ ℕ` in a finite subset of variables `S`. -/
+@[expose] def subsetDegree (S : Finset V) (s : V →₀ ℕ) : ℕ :=
+  ∑ i ∈ S, s i
+
+/-- On `Finset.univ`, `subsetDegree` equals the total monomial degree. -/
+@[simp] theorem subsetDegree_univ [Fintype V] (s : V →₀ ℕ) :
+    subsetDegree Finset.univ s = s.degree := by
+  rw [subsetDegree, Finsupp.degree_apply]
+  exact (Finset.sum_subset (Finset.subset_univ _)
+    fun _ _ hi => Finsupp.notMem_support_iff.1 hi).symm
+
+/-- Computable truncation of `p` to monomials of degree at most `d` in the variable subset `S`. -/
+def subsetLowPart (S : Finset V) (d : ℕ) (p : MvPolynomial V R) : MvPolynomial V R :=
+  AddMonoidAlgebra.ofCoeff (p.coeff.filter fun s => subsetDegree S s ≤ d)
+
+/-- Subset truncation retains coefficients precisely when the `S`-degree is at most `d`. -/
+@[simp] theorem coeff_subsetLowPart (S : Finset V) (d : ℕ) (p : MvPolynomial V R) (s : V →₀ ℕ) :
+    (subsetLowPart S d p).coeff s = if subsetDegree S s ≤ d then p.coeff s else 0 := by
+  rfl
+
+/-- Subset truncation on `Finset.univ` equals `truncateTotalDegree`. -/
+@[simp] theorem subsetLowPart_univ [Fintype V] (d : ℕ) (p : MvPolynomial V R) :
+    subsetLowPart Finset.univ d p = truncateTotalDegree d p := by
+  ext s
+  rw [coeff_subsetLowPart, coeff_truncateTotalDegree, subsetDegree_univ]
 
 end MvPolynomial

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.RingTheory.RootsOfUnity.Principal
 public import Mathlib.Algebra.Polynomial.Eval.Degree
 public import Mathlib.LinearAlgebra.Vandermonde
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.BigOperators.NatAntidiagonal
 import Mathlib.Logic.Equiv.Fin.Basic
@@ -104,8 +105,8 @@ theorem dft_cyclicConv {n : ℕ} {ω : R} (hω : ω ^ n = 1) (a b : Fin n → R)
   rw [sum_mul_sum]
   simp only [sum_mul]
   rw [sum_comm]
-  refine sum_congr rfl fun i _ => ?_
-  refine (Fintype.sum_equiv (Equiv.addRight i) _ _ fun m => ?_).symm
+  refine sum_congr rfl fun i _ =>
+    (Fintype.sum_equiv (Equiv.addRight i) _ _ fun m => ?_).symm
   simp only [Equiv.coe_addRight, add_sub_cancel_right, pow_val_add hω m i]
   ring
 
@@ -134,12 +135,9 @@ private theorem sum_even_add_sum_odd {M : Type*} [AddCommMonoid M] {n m : ℕ} (
   subst hn
   rw [← (finProdFinEquiv.trans (finCongr (mul_comm m 2))).sum_comp, Fintype.sum_prod_type]
   simp only [Fin.sum_univ_two, sum_add_distrib]
-  congr 1 <;> refine sum_congr rfl fun i _ => congrArg f (Fin.ext ?_)
-  · simp only [Equiv.trans_apply, finProdFinEquiv_apply_val, finCongr_apply, Fin.val_cast,
-      Fin.val_zero, zero_add, mul_comm]
-  · simp only [Equiv.trans_apply, finProdFinEquiv_apply_val, finCongr_apply, Fin.val_cast,
-      Fin.val_one]
-    ring
+  congr 1 <;> refine sum_congr rfl fun i _ => congrArg f (Fin.ext ?_) <;>
+    simp only [Equiv.trans_apply, finProdFinEquiv_apply_val, finCongr_apply, Fin.val_cast,
+      Fin.val_zero, Fin.val_one] <;> ring
 
 /-- **Cooley–Tukey splitting, lower half.** For `n = 2 m` and `j < m`, the transform of length
 `n` at `j` combines the length-`m` transforms of the even and odd parts with respect to `ω ^ 2`:
@@ -148,11 +146,7 @@ theorem dft_eq_add_of_lt {n m : ℕ} (hn : n = 2 * m) (ω : R) (a : Fin n → R)
     (hj : (j : ℕ) < m) :
     dft ω a j = dft (ω ^ 2) (fun i : Fin m => a ⟨2 * i, by omega⟩) ⟨j, hj⟩ +
       ω ^ (j : ℕ) * dft (ω ^ 2) (fun i : Fin m => a ⟨2 * i + 1, by omega⟩) ⟨j, hj⟩ := by
-  rw [dft, sum_even_add_sum_odd hn, dft, dft, mul_sum]
-  congr 1 <;> refine sum_congr rfl fun i _ => ?_
-  · simp only [pow_mul]
-  · simp only [pow_succ, pow_mul]
-    ring
+  sum_ring [dft, sum_even_add_sum_odd hn, pow_succ, pow_mul]
 
 /-- **Cooley–Tukey splitting, upper half.** For `n = 2 m`, `ω ^ m = -1` and `m ≤ j`, the
 transform at `j` is `E (j - m) - ω ^ (j - m) * O (j - m)`. -/

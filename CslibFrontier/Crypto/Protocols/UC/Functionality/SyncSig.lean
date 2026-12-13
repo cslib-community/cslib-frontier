@@ -1,0 +1,385 @@
+/-
+Copyright (c) 2026 Karn Seth. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Karn Seth
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Protocols.UC.Execution
+
+/-!
+# Synchronous multi-signer PKI hybrid functionality `fsyncSig`
+
+This module defines the `n`-party synchronous authenticated-round and ideal-PKI hybrid
+functionality `fsyncSig` (`Cslib.Crypto.Protocols.UC.fsyncSig`) for the call-bounded
+static-corruption UC execution model (`CslibFrontier/Crypto/Protocols/UC/Execution.lean`).
+
+## Functionality box (textbook style)
+
+```text
++--------------------------------------------------------------------------------+
+| Ideal Functionality fsyncSig (n : N) (sender : Fin n) (rounds : N) (M : Type)  |
+| Parties: i : Fin n. Captures corrupt := C at init; honest i not in C use       |
+|          sendRound/readInbox, while corrupt i in C inject via backdoor.        |
+| State:   corrupt := C, currentRound := 0, (pointwise) signed := [],            |
+|          ready := false, outbox := [], injected := [], delivered := [].        |
++--------------------------------------------------------------------------------+
+| Party i -- SyncSigIn.readInbox / sendRound r chains:                           |
+|   readInbox:          return some (.inbox currentRound prev) where prev is     |
+|     [] if currentRound = 0, else delivered (currentRound - 1) i. (Non-consum.) |
+|   sendRound r chains: if i not in corrupt && r = currentRound &&               |
+|     currentRound < rounds && !ready i: prepend chains.map msg to signed i,     |
+|     filter chains by isValid sender corrupt signed' currentRound into          |
+|     outbox i, and set ready i := true. Always return some .ack (else no-op).   |
++--------------------------------------------------------------------------------+
+| Backdoor -- SyncSigBackQ.inspectParty i / inject recipient ch / advanceRound:  |
+|   inspectParty i:      return .partyView currentRound (ready i) (outbox i).    |
+|   inject recipient ch: if currentRound < rounds && ch.isValid sender corrupt   |
+|     signed currentRound = true, prepend ch to injected recipient and return    |
+|     .injected true; else return .injected false.                               |
+|   advanceRound:        if currentRound < rounds && (forall i not in corrupt,   |
+|     ready i = true), set delivered currentRound j := honestOutboxChains        |
+|     corrupt outbox ++ injected j, increment currentRound, reset ready/outbox/  |
+|     injected, return .advanced true; else return .advanced false.              |
++--------------------------------------------------------------------------------+
+```
+
+*The Lean definitions below are authoritative; the box above is a reading aid.*
+
+## Model-specific mechanics (pull vs. textbook push)
+
+`fsyncSig n sender rounds M` is **novel to this library**: it jointly idealizes both an
+unforgeable multi-signer PKI and synchronous point-to-point round delivery in one pull-based
+`IdealFunctionality`, using value-level (non-nested) signatures. Its relation to `fsig`
+(`CslibFrontier/Crypto/Protocols/UC/Functionality/Signature.lean`) or to any standard synchronous
+certification functionality is not established here.
+
+* *Queried backdoor and non-consuming inbox reads.* Parties pull their previous-round inbox via
+  `SyncSigIn.readInbox` (non-consuming, returning `inbox 0 []` in round `0`), and the adversary
+  pulls party status/outboxes via `SyncSigBackQ.inspectParty i`.
+* *Value-level ideal-PKI unforgeability (`SyncSigChain.isValid`).* The functionality maintains a
+  per-party authentic signature ledger `signed : Fin n → List M`. A chain `(msg, signers)` is valid
+  for 0-indexed round `r` (chain length `r + 1`) iff `signers.head? = some sender`,
+  `signers.Nodup`, `signers.length = r + 1`, and every honest signer `p ∈ signers` (`p ∉ C`) has
+  authentically signed `msg` (`msg ∈ signed p`). Corrupted parties `p ∈ C` may freely sign and
+  inject arbitrary chains whose only honest signers already signed `msg`. Because signatures are
+  value-level rather than syntactically nested as in [DolevStrong1983] (§4, pp. 661–662), the
+  adversary has strictly more freedom (it may splice honest signatures on `msg` into any valid
+  chain).
+* *Synchronous round barrier with a rushing adversary.* During round `currentRound < rounds`, each
+  honest party `i ∉ C` submits its round batch via `SyncSigIn.sendRound` (recording its authentic
+  signatures first so self-signed chains in that batch pass `isValid`, populating `outbox i`, and
+  setting `ready i := true`; `sendRound` from a corrupted party `i ∈ C` is a no-op returning
+  `some .ack`, since corrupted parties communicate via `inject`). The adversary may inspect any
+  party's outbox (`inspectParty`) and inject valid chains targeted to individual recipients
+  (`inject`, modeling rushing and equivocation). Calling `advanceRound` succeeds only once
+  `∀ i, i ∉ s.corrupt → s.ready i = true` (and `currentRound < rounds`), and atomically delivers
+  every honest party's `outbox` together with recipient-specific adversary injections into
+  `delivered currentRound`, advancing `currentRound` by `1` and resetting `ready`, `outbox`, and
+  `injected`. Delivery is adversary-scheduled (no built-in liveness guarantee).
+* *Relation to `Cslib.Distributed.Byzantine.SignedChain` & call-bounded model.*
+  `CslibFrontier/Computability/Distributed/Byzantine/DolevStrong.lean` defines a similar two-field
+  chain record `SignedChain P V` ordered outermost-first (`getLast? = some dealer`). Here
+  `SyncSigChain n M` is kept standalone to avoid pulling that lockstep distributed-systems
+  development into `UC/Functionality/`, uses `head?`-rooted tail-appended signer order, and derives
+  `Repr`. `fsyncSig_polyBounded` proves zero oracle calls per activation (counting oracle/coin
+  draws only, not PPT ITM runtime).
+
+## How to audit this file
+
+See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. The security meaning of any
+theorem mentioning `fsyncSig` depends on `SyncSigChain`, `SyncSigChain.isValid`, `SyncSigIn`,
+`SyncSigOut`, `SyncSigBackQ`, `SyncSigBackR`, `SyncSigState`, `honestOutboxChains`,
+`SyncSigState.onInput`, `SyncSigState.onBackdoor`, `SyncSigState.stepRouted`, and `fsyncSig` below,
+together with any realizing theorem's `Profile` and companion completeness guarantee.
+
+## Main definitions
+
+* `Cslib.Crypto.Protocols.UC.SyncSigChain`, `Cslib.Crypto.Protocols.UC.SyncSigChain.isValid`:
+  signature chains and ideal-PKI round-validity predicate.
+* `Cslib.Crypto.Protocols.UC.SyncSigIn`, `Cslib.Crypto.Protocols.UC.SyncSigOut`,
+  `Cslib.Crypto.Protocols.UC.SyncSigBackQ`, `Cslib.Crypto.Protocols.UC.SyncSigBackR`,
+  `Cslib.Crypto.Protocols.UC.SyncSigState`: ports and state of `fsyncSig`.
+* `Cslib.Crypto.Protocols.UC.fsyncSig`: the synchronous multi-signer PKI ideal functionality.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.UC.SyncSigChain.exists_honest_signer_of_card_le`: pigeonhole lemma
+  showing every valid chain of length `t + 1` contains an honest signer who signed `msg` when
+  `C.card ≤ t`.
+* `Cslib.Crypto.Protocols.UC.SyncSigChain.sender_signed_of_isValid`: any valid chain with an
+  honest sender requires `sender` to have authentically signed `msg`.
+* `Cslib.Crypto.Protocols.UC.fsyncSig_polyBounded`: `fsyncSig` has polynomial call budget `0`.
+
+## References
+
+* [D. Dolev, H. R. Strong, *Authenticated Algorithms for Byzantine Agreement*][DolevStrong1983]:
+  §4 (pp. 661–663), synchronous authenticated signature-chain model.
+* [R. Canetti, *Universally Composable Security*][Canetti2020]: UC hybrid functionalities.
+-/
+
+@[expose] public section
+
+namespace Cslib.Crypto.Protocols.UC
+
+/-! ### Signature chains and ideal-PKI validity -/
+
+/-- A broadcast payload paired with the ordered list of signers forming a signature chain
+(`sender` at `head?`, cosigners appended at the tail). Kept standalone from
+`Cslib.Distributed.Byzantine.SignedChain` to avoid importing `Computability/Distributed/Byzantine`
+into `UC/Functionality/`. -/
+structure SyncSigChain (n : ℕ) (M : Type) : Type where
+  /-- The broadcast message payload. -/
+  msg : M
+  /-- Ordered list of signers, starting with the sender. -/
+  signers : List (Fin n)
+  deriving DecidableEq, Repr
+
+/-- Ideal-PKI validity of chain `ch` at 0-indexed round `r` (chain length `r + 1`) for `sender`,
+static corruption set `C`, and honest signature ledger `signed`. -/
+def SyncSigChain.isValid {n : ℕ} {M : Type} [DecidableEq M]
+    (sender : Fin n) (C : Finset (Fin n)) (signed : Fin n → List M)
+    (r : ℕ) (ch : SyncSigChain n M) : Bool :=
+  decide (ch.signers.head? = some sender) &&
+    decide ch.signers.Nodup &&
+    decide (ch.signers.length = r + 1) &&
+    ch.signers.all fun p => decide (p ∈ C) || decide (ch.msg ∈ signed p)
+
+/-! ### Interface, state, and transitions of `fsyncSig` -/
+
+/-- Party inputs to `fsyncSig`: read the current round index and previous round's delivered inbox
+(`readInbox`), or sign and broadcast a round-`r` chain batch (`sendRound r chains`). -/
+inductive SyncSigIn (n : ℕ) (M : Type) : Type
+  | readInbox
+  | sendRound (r : ℕ) (chains : List (SyncSigChain n M))
+  deriving DecidableEq, Repr
+
+/-- Party outputs of `fsyncSig`. -/
+inductive SyncSigOut (n : ℕ) (M : Type) : Type
+  | inbox (currentRound : ℕ) (chains : List (SyncSigChain n M))
+  | ack
+  deriving DecidableEq, Repr
+
+/-- Backdoor queries of `fsyncSig`: inspect party `i`'s round status and outbox (`inspectParty i`),
+inject a valid chain to `recipient` in the current round (`inject recipient ch`), or advance the
+synchronous round barrier (`advanceRound`). -/
+inductive SyncSigBackQ (n : ℕ) (M : Type) : Type
+  | inspectParty (i : Fin n)
+  | inject (recipient : Fin n) (ch : SyncSigChain n M)
+  | advanceRound
+  deriving DecidableEq, Repr
+
+/-- Backdoor replies of `fsyncSig`. -/
+inductive SyncSigBackR (n : ℕ) (M : Type) : Type
+  | partyView (currentRound : ℕ) (ready : Bool) (outbox : List (SyncSigChain n M))
+  | injected (accepted : Bool)
+  | advanced (ok : Bool)
+  deriving DecidableEq, Repr
+
+/-- Private state of `fsyncSig n sender rounds M`. -/
+structure SyncSigState (n : ℕ) (M : Type) : Type where
+  /-- Static corruption set, fixed at initialization. -/
+  corrupt : Finset (Fin n)
+  /-- Number of completed communication rounds (`0 .. rounds`). -/
+  currentRound : ℕ := 0
+  /-- Authentic messages signed so far by each honest party. -/
+  signed : Fin n → List M := fun _ => []
+  /-- Whether each honest party has submitted its `currentRound` batch. -/
+  ready : Fin n → Bool := fun _ => false
+  /-- Valid chains broadcast by each honest party during `currentRound`. -/
+  outbox : Fin n → List (SyncSigChain n M) := fun _ => []
+  /-- Valid chains injected by the rushing adversary to each recipient during `currentRound`. -/
+  injected : Fin n → List (SyncSigChain n M) := fun _ => []
+  /-- Delivered inbox for each completed round `r < currentRound` and recipient `j`. -/
+  delivered : ℕ → Fin n → List (SyncSigChain n M) := fun _ _ => []
+
+/-- Concatenation of all honest parties' current-round outboxes, delivered to every recipient when
+`advanceRound` fires. -/
+def honestOutboxChains {n : ℕ} {M : Type} (C : Finset (Fin n))
+    (outbox : Fin n → List (SyncSigChain n M)) : List (SyncSigChain n M) :=
+  ((List.finRange n).filter (fun p => decide (p ∉ C))).flatMap outbox
+
+/-- Pure party-port transition of `fsyncSig n sender rounds M`. `sendRound` acts only for honest
+parties `i ∉ s.corrupt` (corrupted parties speak through `SyncSigBackQ.inject`). -/
+def SyncSigState.onInput {n : ℕ} {M : Type} [DecidableEq M]
+    (sender : Fin n) (rounds : ℕ) (i : Fin n) (x : SyncSigIn n M) (s : SyncSigState n M) :
+    Option (SyncSigOut n M) × SyncSigState n M :=
+  match x with
+  | .readInbox =>
+    let prev := if s.currentRound = 0 then [] else s.delivered (s.currentRound - 1) i
+    (some (.inbox s.currentRound prev), s)
+  | .sendRound r chains =>
+    if i ∉ s.corrupt ∧ r = s.currentRound ∧ s.currentRound < rounds ∧ s.ready i = false then
+      let signed' := Function.update s.signed i (chains.map SyncSigChain.msg ++ s.signed i)
+      let validChains :=
+        chains.filter (SyncSigChain.isValid sender s.corrupt signed' s.currentRound)
+      (some .ack,
+        { s with
+          signed := signed'
+          ready := Function.update s.ready i true
+          outbox := Function.update s.outbox i validChains })
+    else (some .ack, s)
+
+/-- Pure backdoor transition of `fsyncSig n sender rounds M`. -/
+def SyncSigState.onBackdoor {n : ℕ} {M : Type} [DecidableEq M]
+    (sender : Fin n) (rounds : ℕ) (q : SyncSigBackQ n M) (s : SyncSigState n M) :
+    SyncSigBackR n M × SyncSigState n M :=
+  match q with
+  | .inspectParty i => (.partyView s.currentRound (s.ready i) (s.outbox i), s)
+  | .inject recipient ch =>
+    if s.currentRound < rounds ∧ ch.isValid sender s.corrupt s.signed s.currentRound = true then
+      (.injected true,
+        { s with injected := Function.update s.injected recipient (ch :: s.injected recipient) })
+    else (.injected false, s)
+  | .advanceRound =>
+    if s.currentRound < rounds ∧ ∀ i : Fin n, i ∉ s.corrupt → s.ready i = true then
+      let honestMsgs := honestOutboxChains s.corrupt s.outbox
+      (.advanced true,
+        { s with
+          currentRound := s.currentRound + 1
+          ready := fun _ => false
+          outbox := fun _ => []
+          injected := fun _ => []
+          delivered := Function.update s.delivered s.currentRound
+            (fun j => honestMsgs ++ s.injected j) })
+    else (.advanced false, s)
+
+/-- Pure routed-network transition of `corruptRouter C (fsyncSig n sender rounds M).toProtocol`,
+built from `UC.routedPure`. -/
+def SyncSigState.stepRouted {n : ℕ} {M : Type} [DecidableEq M]
+    (sender : Fin n) (rounds : ℕ) (C : Finset (Fin n))
+    (q : RoutedNetQ n (SyncSigIn n M) (SyncSigBackQ n M)) (s : SyncSigState n M) :
+    RoutedNetR (SyncSigOut n M) (SyncSigBackR n M) × SyncSigState n M :=
+  routedPure C (SyncSigState.onInput sender rounds) (SyncSigState.onBackdoor sender rounds) q s
+
+/-- The `n`-party synchronous multi-signer PKI hybrid functionality `fsyncSig n sender rounds M`. -/
+def fsyncSig (n : ℕ) (sender : Fin n) (rounds : ℕ) (M : Type) [DecidableEq M] :
+    IdealFunctionality n (SyncSigIn n M) (SyncSigOut n M)
+      (SyncSigBackQ n M) (SyncSigBackR n M) where
+  State := SyncSigState n M
+  init _ C := pure { corrupt := C }
+  onInput i x s := pure (s.onInput sender rounds i x)
+  onBackdoor q s := pure (s.onBackdoor sender rounds q)
+
+end Cslib.Crypto.Protocols.UC
+
+end
+
+public section
+
+namespace Cslib.Crypto.Protocols.UC
+
+/-! ### Chain validity and outbox lemmas -/
+
+/-- Propositional characterization of `SyncSigChain.isValid`. -/
+theorem SyncSigChain.isValid_iff {n : ℕ} {M : Type} [DecidableEq M]
+    {sender : Fin n} {C : Finset (Fin n)} {signed : Fin n → List M} {r : ℕ}
+    {ch : SyncSigChain n M} :
+    ch.isValid sender C signed r = true ↔
+      ch.signers.head? = some sender ∧
+        ch.signers.Nodup ∧
+        ch.signers.length = r + 1 ∧
+        ∀ p ∈ ch.signers, p ∈ C ∨ ch.msg ∈ signed p := by
+  simp only [SyncSigChain.isValid, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
+    Bool.or_eq_true, and_assoc]
+
+/-- Chain validity is monotone as authentic signatures accumulate. -/
+theorem SyncSigChain.isValid_mono {n : ℕ} {M : Type} [DecidableEq M]
+    {sender : Fin n} {C : Finset (Fin n)} {signed₁ signed₂ : Fin n → List M} {r : ℕ}
+    {ch : SyncSigChain n M} (hsub : ∀ p m, m ∈ signed₁ p → m ∈ signed₂ p)
+    (hv : ch.isValid sender C signed₁ r = true) :
+    ch.isValid sender C signed₂ r = true := by
+  rw [SyncSigChain.isValid_iff] at hv ⊢
+  exact ⟨hv.1, hv.2.1, hv.2.2.1, fun p hp => (hv.2.2.2 p hp).imp_right (hsub p ch.msg)⟩
+
+/-- A singleton sender chain `{ msg := m, signers := [sender] }` is valid at round `0` whenever
+`sender` is corrupted or has signed `m`. -/
+theorem SyncSigChain.isValid_singleton {n : ℕ} {M : Type} [DecidableEq M]
+    {sender : Fin n} {C : Finset (Fin n)} {signed : Fin n → List M} {m : M}
+    (hs : sender ∈ C ∨ m ∈ signed sender) :
+    (SyncSigChain.mk m [sender]).isValid sender C signed 0 = true := by
+  rw [SyncSigChain.isValid_iff]
+  exact ⟨rfl, List.nodup_singleton sender, rfl, fun p hp => List.mem_singleton.mp hp ▸ hs⟩
+
+/-- Appending a fresh signer `i ∉ ch.signers` who has signed `ch.msg` (or is corrupted) extends a
+valid round-`r` chain to a valid round-`(r + 1)` chain. -/
+theorem SyncSigChain.isValid_append {n : ℕ} {M : Type} [DecidableEq M]
+    {sender i : Fin n} {C : Finset (Fin n)} {signed : Fin n → List M} {r : ℕ}
+    {ch : SyncSigChain n M} (hv : ch.isValid sender C signed r = true) (hnot : i ∉ ch.signers)
+    (hi : i ∈ C ∨ ch.msg ∈ signed i) :
+    (SyncSigChain.mk ch.msg (ch.signers ++ [i])).isValid sender C signed (r + 1) = true := by
+  rw [SyncSigChain.isValid_iff] at hv ⊢
+  obtain ⟨hhead, hnodup, hlen, hall⟩ := hv
+  have hne : ch.signers ≠ [] := fun h => by rw [h] at hlen; cases hlen
+  refine ⟨(List.head?_append_of_ne_nil ch.signers hne).trans hhead, ?_, ?_, fun p hp => ?_⟩
+  · exact List.nodup_append.mpr ⟨hnodup, List.nodup_singleton i, fun a ha b hb heq =>
+      hnot (List.mem_singleton.mp hb ▸ heq ▸ ha)⟩
+  · simp only [List.length_append, List.length_singleton, hlen]
+  · exact (List.mem_append.mp hp).elim (hall p) (fun hm => List.mem_singleton.mp hm ▸ hi)
+
+/-- **Pigeonhole lemma for length-`(t + 1)` chains:** if `C.card ≤ t` and `ch` is a valid round-`t`
+chain (length `t + 1` with `Nodup`), then `ch.signers` contains an honest party `p ∉ C` who
+authentically signed `ch.msg`. -/
+theorem SyncSigChain.exists_honest_signer_of_card_le {n : ℕ} {M : Type} [DecidableEq M]
+    {sender : Fin n} {C : Finset (Fin n)} {signed : Fin n → List M} {t : ℕ}
+    {ch : SyncSigChain n M} (hv : ch.isValid sender C signed t = true) (hC : C.card ≤ t) :
+    ∃ p ∈ ch.signers, p ∉ C ∧ ch.msg ∈ signed p := by
+  rw [SyncSigChain.isValid_iff] at hv
+  obtain ⟨_, hnodup, hlen, hall⟩ := hv
+  have hcard : ch.signers.toFinset.card = t + 1 := by
+    rw [List.toFinset_card_of_nodup hnodup, hlen]
+  have hnsub : ¬ ch.signers.toFinset ⊆ C := fun hsub => by
+    have hle := Finset.card_le_card hsub; omega
+  obtain ⟨p, hp_mem, hp_notC⟩ := Finset.not_subset.mp hnsub
+  have hp : p ∈ ch.signers := List.mem_toFinset.mp hp_mem
+  exact ⟨p, hp, hp_notC, (hall p hp).resolve_left hp_notC⟩
+
+/-- Any valid chain with an honest sender requires `sender` to have authentically signed
+`ch.msg`. -/
+theorem SyncSigChain.sender_signed_of_isValid {n : ℕ} {M : Type} [DecidableEq M]
+    {sender : Fin n} {C : Finset (Fin n)} {signed : Fin n → List M} {r : ℕ}
+    {ch : SyncSigChain n M} (hv : ch.isValid sender C signed r = true) (hs : sender ∉ C) :
+    ch.msg ∈ signed sender := by
+  rw [SyncSigChain.isValid_iff] at hv
+  exact (hv.2.2.2 sender (List.mem_of_head? hv.1)).resolve_left hs
+
+/-- Membership characterization for `honestOutboxChains`. -/
+theorem mem_honestOutboxChains_iff {n : ℕ} {M : Type} {C : Finset (Fin n)}
+    {outbox : Fin n → List (SyncSigChain n M)} {ch : SyncSigChain n M} :
+    ch ∈ honestOutboxChains C outbox ↔ ∃ p : Fin n, p ∉ C ∧ ch ∈ outbox p := by
+  simp [honestOutboxChains]
+
+/-- Unfolding `SyncSigState.stepRouted` on a routed party input. -/
+@[simp] theorem SyncSigState.stepRouted_inl {n : ℕ} {M : Type} [DecidableEq M]
+    (sender : Fin n) (rounds : ℕ) (C : Finset (Fin n)) (i : Fin n) (x : SyncSigIn n M)
+    (s : SyncSigState n M) :
+    s.stepRouted sender rounds C (.inl (i, x)) =
+      if i ∈ C then (.inl (s.onInput sender rounds i x).1, (s.onInput sender rounds i x).2)
+      else (.inl none, s) := by
+  dsimp only [SyncSigState.stepRouted, routedPure, routeNet]
+  split_ifs <;> rfl
+
+/-- Unfolding `SyncSigState.stepRouted` on a backdoor query. -/
+@[simp] theorem SyncSigState.stepRouted_inr {n : ℕ} {M : Type} [DecidableEq M]
+    (sender : Fin n) (rounds : ℕ) (C : Finset (Fin n)) (bq : SyncSigBackQ n M)
+    (s : SyncSigState n M) :
+    s.stepRouted sender rounds C (.inr bq) =
+      (.inr (s.onBackdoor sender rounds bq).1, (s.onBackdoor sender rounds bq).2) := rfl
+
+/-! ### Call budgets -/
+
+private theorem fsyncSig_isBounded (n : ℕ) (sender : Fin n) (rounds : ℕ) (M : Type) [DecidableEq M]
+    (κ : ℕ) (C : Finset (Fin n)) :
+    ((fsyncSig n sender rounds M).toProtocol κ C).IsBounded 0 := by
+  refine ⟨OracleComp.IsCostBounded.pure _ 0, fun q s => ?_⟩
+  rcases q with ⟨i, x⟩ | q <;> exact OracleComp.IsCostBounded.pure _ 0
+
+/-- `fsyncSig` has polynomial call budget `0`. -/
+theorem fsyncSig_polyBounded (n : ℕ) (sender : Fin n) (rounds : ℕ) (M : Type) [DecidableEq M] :
+    (fsyncSig n sender rounds M).toProtocol.PolyBounded 0 := fun κ C => by
+  rw [Polynomial.eval_zero]
+  exact fsyncSig_isBounded n sender rounds M κ C
+
+end Cslib.Crypto.Protocols.UC

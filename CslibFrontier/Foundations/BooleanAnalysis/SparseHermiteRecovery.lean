@@ -56,7 +56,8 @@ pipeline of [OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH] 
      coefficients of `clearedMonomialSumPoly`, `parityFactorCleared`, and
      `univariateClearedParityCoord` (`clearedParityJetTable_apply`).
    - **Unconditional Hermite–Cramer determinant recovery (Appendix B.3, eq. B.1)**:
-     instantiating `Polynomial.hermiteMatrix` and `Cslib.hermiteCramerNumerator` at distinct integer
+     instantiating `Cslib.ForMathlib.Polynomial.hermiteMatrix` and `Cslib.hermiteCramerNumerator`
+     at distinct integer
      nodes `nodes : Fin Q → ℤ` (and at `nodeInt : Fin Q → ℤ` with canonical jet order
      `sparseParityJetOrder k R Q #I ℓ` for any `D : ReplacementDesign scope Q r A₀ R τ`) discharges
      the abstract `D_H ≠ 0` and `hcramer` premises of `emod_sum_cramer_ediv_eq_commonZeroCount` and
@@ -102,6 +103,7 @@ pipeline of [OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH] 
 @[expose] public noncomputable section
 
 open Finset Polynomial
+open Cslib.ForMathlib.Polynomial (hermiteMatrix)
 open scoped BigOperators
 
 /-! ### 1. §3.4 Affine-Taylor to measurement-fiber jet bridge (equations (3.9)–(3.13)) -/
@@ -143,18 +145,13 @@ theorem map_eval_affineInput_indicator {A : Type*} [CommRing A] [Algebra ℚ A]
   rw [Cslib.AffineTaylor.map_eval_affineInput]
   congr 1
   · congr 1
-    have hbit : ∀ b : Bool, BitString.bitVal A b = algebraMap ℚ A (BitString.bitVal ℚ b) := by
-      rintro (_ | _) <;>
-        simp only [BitString.bitVal_false, BitString.bitVal_true, map_zero, map_one]
+    have hbit (b : Bool) : BitString.bitVal A b = algebraMap ℚ A (BitString.bitVal ℚ b) := by
+      cases b <;> simp [BitString.bitVal]
     simp only [evalRow, evalRowRat, map_sum, map_mul, ← hbit, rowIn]
-    refine sum_congr rfl fun i _ => ?_
-    have hnode : (M.nodes t : A) = algebraMap ℚ A (M.nodes t : ℚ) := by simp only [map_intCast]
-    rw [hnode, Polynomial.eval_map_apply]
-  · rw [← sum_subset (subset_univ U)]
-    · refine sum_congr rfl fun i hi => ?_
-      simp only [decide_eq_true_eq.mpr hi, BitString.bitVal_true, Polynomial.C_1, one_mul]
-    · intro i _ hi
-      simp only [decide_eq_false_iff_not.mpr hi, BitString.bitVal_false, Polynomial.C_0, zero_mul]
+    exact sum_congr rfl fun i _ => by
+      rw [show (M.nodes t : A) = algebraMap ℚ A (M.nodes t : ℚ) by simp, Polynomial.eval_map_apply]
+  · rw [← sum_subset (subset_univ U) fun i _ hi => by simp [hi]]
+    exact sum_congr rfl fun i hi => by simp [hi]
 
 /-- Evaluating the formal variables `X` of `AffineTaylor.affineFactor` at the indicator of `U ⊆ ι`
 produces `M.shiftedFactorEval Φ t U f (fun v => M.evalRow t f v x)` ([OpenAI2026ETH],
@@ -256,11 +253,11 @@ theorem taylorJet_targetPoly_eq_measurementFiberJet {A : Type*} [CommRing A] [Al
       (∀ g, ∃ u : M.LocalCube t g, M.localMeasure t g u = y g) → ∀ g, M.LocalCube t g)
     (valid : ∀ t y hy g, M.localMeasure t g (representative t y hy g) = y g) :
     Polynomial.taylorJet (fun t => (M.nodes t : A)) J (M.targetPoly Φ) =
-      fun p : Fin Q × Fin J => M.measurementFiberJet Φ q p.1 (representative p.1) p.2.1 := by
+      fun p : Fin Q × Fin J => M.measurementFiberJet Φ q p.1 (representative p.1) p.2.val := by
   funext p
   rw [Polynomial.taylorJet_apply]
   exact M.coeff_taylor_targetPoly_eq_measurementFiberJet Φ p.1
-    (Nat.le_of_lt_succ (lt_of_lt_of_le p.2.2 hJq)) (representative p.1) (valid p.1)
+    (Nat.le_of_lt_succ (lt_of_lt_of_le p.2.isLt hJq)) (representative p.1) (valid p.1)
 
 /-- **Proposition 3.4 complete algebraic recovery of `targetSum` from measurement-fiber Taylor
 jets** ([OpenAI2026ETH], §§3.4–3.5, pp. 24–25): whenever
@@ -273,10 +270,10 @@ theorem targetSum_eq_of_measurementFiberJet (A : Type*) [CommRing A] [Algebra �
     (representative : ∀ t : Fin Q, ∀ y : ∀ g : Fin r, Fin (M.numRows t g) → ℤ,
       (∀ g, ∃ u : M.LocalCube t g, M.localMeasure t g u = y g) → ∀ g, M.LocalCube t g)
     (valid : ∀ t y hy g, M.localMeasure t g (representative t y hy g) = y g) :
-    targetSum s scope Φ = ((Polynomial.hermiteMatrix M.nodes J).det : ℚ)⁻¹ •
-      (((Polynomial.hermiteMatrix M.nodes J).map (Int.cast : ℤ → A)).updateCol
+    targetSum s scope Φ = ((hermiteMatrix M.nodes J).det : ℚ)⁻¹ •
+      (((hermiteMatrix M.nodes J).map (Int.cast : ℤ → A)).updateCol
         (⟨0, M.Q_pos⟩, ⟨0, hJ⟩)
-        (fun p => M.measurementFiberJet Φ q p.1 (representative p.1) p.2.1)).det := by
+        (fun p => M.measurementFiberJet Φ q p.1 (representative p.1) p.2.val)).det := by
   rw [M.targetSum_eq_of_taylorJet A Φ hd hJ hQJ,
     M.taylorJet_targetPoly_eq_measurementFiberJet Φ hJq representative valid]
 
@@ -290,11 +287,11 @@ theorem targetSum_eq_of_measurementFiberJet_jetOrder (A : Type*) [CommRing A] [A
       (∀ g, ∃ u : M.LocalCube t g, M.localMeasure t g u = y g) → ∀ g, M.LocalCube t g)
     (valid : ∀ t y hy g, M.localMeasure t g (representative t y hy g) = y g) :
     targetSum s scope Φ =
-      ((Polynomial.hermiteMatrix M.nodes (jetOrder (d * R) Q)).det : ℚ)⁻¹ •
-        (((Polynomial.hermiteMatrix M.nodes (jetOrder (d * R) Q)).map
+      ((hermiteMatrix M.nodes (jetOrder (d * R) Q)).det : ℚ)⁻¹ •
+        (((hermiteMatrix M.nodes (jetOrder (d * R) Q)).map
           (Int.cast : ℤ → A)).updateCol (⟨0, M.Q_pos⟩, ⟨0, jetOrder_pos _ _⟩)
           (fun p => M.measurementFiberJet Φ ((d * R) / Q) p.1
-            (representative p.1) p.2.1)).det :=
+            (representative p.1) p.2.val)).det :=
   M.targetSum_eq_of_measurementFiberJet A Φ hd (jetOrder_pos _ _)
     (lt_mul_jetOrder (d * R) M.Q_pos) le_rfl representative valid
 
@@ -352,20 +349,17 @@ theorem taylor_univariateClearedParityCoord [Fintype ι] [DecidableEq ι] (I : F
         (fun x i v => Polynomial.taylor t (θ x i v)) s := by
   rw [univariateClearedParityCoord_eq_sum, univariateClearedParityCoord_eq_sum, map_sum]
   refine sum_congr rfl fun x _ => ?_
-  have hcoeff :
-      Polynomial.taylor t
-          ((∏ i ∈ I,
-            parityFactorCleared ℓ (Polynomial.C (d_den ^ k))
-              (clearedMonomialSumPoly d_den k (θ x i) (P i))).coeff s) =
-        (((∏ i ∈ I,
-            parityFactorCleared ℓ (Polynomial.C (d_den ^ k))
-              (clearedMonomialSumPoly d_den k (θ x i) (P i))).map
-                (Polynomial.taylorAlgHom t).toRingHom).coeff s) := by
-    rw [Polynomial.coeff_map, AlgHom.toRingHom_eq_coe, RingHom.coe_coe,
-      Polynomial.taylorAlgHom_apply]
-  rw [hcoeff, Polynomial.map_prod]
-  refine congrArg (fun Q : Polynomial (Polynomial ℤ) => Q.coeff s) (prod_congr rfl fun i _ => ?_)
-  rw [map_taylor_parityFactorCleared, taylor_clearedMonomialSumPoly]
+  let P0 := ∏ i ∈ I, parityFactorCleared ℓ (Polynomial.C (d_den ^ k))
+    (clearedMonomialSumPoly d_den k (θ x i) (P i))
+  calc Polynomial.taylor t (P0.coeff s)
+      = (P0.map (Polynomial.taylorAlgHom t).toRingHom).coeff s := by
+        rw [Polynomial.coeff_map, AlgHom.toRingHom_eq_coe, RingHom.coe_coe,
+          Polynomial.taylorAlgHom_apply]
+    _ = _ := by
+        dsimp only [P0]
+        rw [Polynomial.map_prod]
+        exact congrArg (fun Q : Polynomial (Polynomial ℤ) => Q.coeff s) (prod_congr rfl fun i _ =>
+          by rw [map_taylor_parityFactorCleared, taylor_clearedMonomialSumPoly])
 
 /-- `Polynomial.taylor t` commutes with `univariateClearedParityTruncatedSum` by Taylor-shifting
 each numerator polynomial `θ x i v`. -/
@@ -411,22 +405,11 @@ theorem ofPolyVPolyZ_parityFactorCleared (J ℓ : ℕ) (Δ : ℤ) (A_i : Polynom
   unfold parityFactorCleared JetTable.clearedParityFactorJet
   rw [map_sum, ← Fin.sum_univ_eq_sum_range]
   refine sum_congr rfl fun s _ => ?_
-  have hdigit :
-      JetTable.ofPolyZ J ℓ (parityBaseDigitCleared ℓ (s : ℕ) (Polynomial.C Δ) A_i) =
-        ((Polynomial.parityBaseDigit ℓ (s : ℕ)).coeff 0) • JetTable.const Δ +
-          ((Polynomial.parityBaseDigit ℓ (s : ℕ)).coeff 1) • JetTable.ofPolyZ J ℓ A_i := by
-    unfold parityBaseDigitCleared
-    rw [map_add, map_mul, map_mul, map_intCast, map_intCast, JetTable.ofPolyZ_C,
-      zsmul_eq_mul, zsmul_eq_mul]
-  have hhpoly :
-      JetTable.ofPolyZ J ℓ (hPolyCleared (Polynomial.C Δ) A_i) =
-        JetTable.ofPolyZ J ℓ A_i * (JetTable.ofPolyZ J ℓ A_i - JetTable.const Δ) := by
-    unfold hPolyCleared
-    rw [map_mul, map_sub, JetTable.ofPolyZ_C]
-  rw [map_mul, JetTable.ofPolyVPolyZ_C, JetTable.ofPolyVPolyZ_X_pow, map_mul, map_mul,
-    map_pow, map_pow, JetTable.ofPolyZ_C, hdigit, hhpoly,
-    JetTable.zsmul_eq_const_mul (Δ ^ (2 * (ℓ - 1 - (s : ℕ)))), Int.cast_id, ← JetTable.const_pow]
-  simp only [mul_assoc]
+  unfold parityBaseDigitCleared hPolyCleared
+  rw [map_mul, JetTable.ofPolyVPolyZ_C, JetTable.ofPolyVPolyZ_X_pow,
+    JetTable.zsmul_eq_const_mul, Int.cast_id, ← JetTable.const_pow]
+  simp only [map_mul, map_pow, map_add, map_sub, map_intCast, JetTable.ofPolyZ_C, zsmul_eq_mul,
+    mul_assoc]
 
 /-- The `(J × ℓ)` integer Taylor-jet table at evaluation point `t : ℤ` constructed from the Stage-1
 and Stage-2 `JetTable` operations (`JetTable.clearedMonomialSumJet` and
@@ -457,11 +440,7 @@ theorem clearedParityJetTable_apply [Fintype ι] [DecidableEq ι] (I : Finset κ
           (univariateClearedParityProduct I P d_den k ℓ
             (fun x i v => Polynomial.taylor t (θ x i v))) := by
     unfold clearedParityJetTable univariateClearedParityProduct
-    rw [map_sum]
-    refine sum_congr rfl fun x _ => ?_
-    rw [map_prod]
-    refine prod_congr rfl fun i _ => ?_
-    rw [ofPolyVPolyZ_parityFactorCleared, ofPolyZ_clearedMonomialSumPoly]
+    simp only [map_sum, map_prod, ofPolyVPolyZ_parityFactorCleared, ofPolyZ_clearedMonomialSumPoly]
   rw [htable, JetTable.ofPolyVPolyZ_apply, ← univariateClearedParityCoord,
     ← taylor_univariateClearedParityCoord]
 
@@ -469,31 +448,30 @@ theorem clearedParityJetTable_apply [Fintype ι] [DecidableEq ι] (I : Finset κ
 
 /-- **Integer Cramer factorization for `ℤ[X]` (Appendix B.3, eq. B.1, p. 50)**: for any integer
 polynomial `p : Polynomial ℤ` with `p.natDegree < Q * J`, replacing column `(0, 0)` of
-`Polynomial.hermiteMatrix nodes J` with the order-`J` Taylor jet of `p` at `nodes` yields a
-determinant equal to `(Polynomial.hermiteMatrix nodes J).det * p.eval 0`. -/
+`Cslib.ForMathlib.Polynomial.hermiteMatrix nodes J` with the order-`J` Taylor jet of `p` at `nodes`
+yields a determinant equal to `(Cslib.ForMathlib.Polynomial.hermiteMatrix nodes J).det * p.eval 0`.
+-/
 theorem hermiteCramerNumerator_intPoly_eq_mul {Q J : ℕ} (nodes : Fin Q → ℤ)
     (hQ : 0 < Q) (hJ : 0 < J) {p : Polynomial ℤ} (hdeg : p.natDegree < Q * J) :
     hermiteCramerNumerator nodes hQ hJ (fun i j => (Polynomial.taylor (nodes i) p).coeff j) =
-      (Polynomial.hermiteMatrix nodes J).det * p.eval 0 := by
+      (hermiteMatrix nodes J).det * p.eval 0 := by
   have hp : p.degree < ↑(Q * J) :=
     Polynomial.degree_le_natDegree.trans_lt (WithBot.coe_lt_coe.mpr hdeg)
   have h := Polynomial.det_hermiteMatrix_mul_coeff (R := ℤ) nodes hp (⟨0, hQ⟩, ⟨0, hJ⟩)
-  have hmap : (Polynomial.hermiteMatrix nodes J).map (Int.cast : ℤ → ℤ) =
-      Polynomial.hermiteMatrix nodes J := by
-    ext r c
-    simp only [Matrix.map_apply, Int.cast_id]
-  have h0 : (finProdFinEquiv (⟨0, hQ⟩, ⟨0, hJ⟩) : ℕ) = 0 := rfl
-  rw [hmap, h0, Polynomial.coeff_zero_eq_eval_zero, Int.cast_id] at h
+  have hmap : (hermiteMatrix nodes J).map (Int.cast : ℤ → ℤ) =
+      hermiteMatrix nodes J := Matrix.ext fun _ _ => Int.cast_id
+  rw [hmap, show (finProdFinEquiv (⟨0, hQ⟩, ⟨0, hJ⟩) : ℕ) = 0 from rfl,
+    Polynomial.coeff_zero_eq_eval_zero, Int.cast_id] at h
   exact h.symm
 
 /-- **Exact integer Cramer quotient for `ℤ[X]`**: at distinct integer nodes `nodes : Fin Q → ℤ`,
 dividing `hermiteCramerNumerator` of `p`'s order-`J` Taylor jet by
-`(Polynomial.hermiteMatrix nodes J).det` recovers `p.eval 0`. -/
+`(Cslib.ForMathlib.Polynomial.hermiteMatrix nodes J).det` recovers `p.eval 0`. -/
 theorem hermiteCramerNumerator_intPoly_ediv_eq {Q J : ℕ} {nodes : Fin Q → ℤ}
     (hnodes : Function.Injective nodes) (hQ : 0 < Q) (hJ : 0 < J) {p : Polynomial ℤ}
     (hdeg : p.natDegree < Q * J) :
     hermiteCramerNumerator nodes hQ hJ (fun i j => (Polynomial.taylor (nodes i) p).coeff j) /
-        (Polynomial.hermiteMatrix nodes J).det =
+        (hermiteMatrix nodes J).det =
       p.eval 0 := by
   rw [hermiteCramerNumerator_intPoly_eq_mul nodes hQ hJ hdeg]
   exact Int.mul_ediv_cancel_left (p.eval 0) (Polynomial.det_hermiteMatrix_ne_zero hnodes)
@@ -501,7 +479,8 @@ theorem hermiteCramerNumerator_intPoly_ediv_eq {Q J : ℕ} {nodes : Fin Q → �
 /-- **Cramer numerator factorization for `univariateClearedParityCoord` (Appendix B.3, eq. B.1)**:
 when `(k * R_deg) * (#I + 2 * (ℓ - 1)) < Q * J`, the Cramer determinant of the order-`J` Taylor jet
 of `univariateClearedParityCoord I P d_den k ℓ θ s` (`s < ℓ`) at `nodes` equals
-`(Polynomial.hermiteMatrix nodes J).det * (univariateClearedParityCoord I P d_den k ℓ θ s).eval 0`.
+`(Cslib.ForMathlib.Polynomial.hermiteMatrix nodes J).det *
+(univariateClearedParityCoord I P d_den k ℓ θ s).eval 0`.
 -/
 theorem hermiteCramerNumerator_univariateClearedParityCoord_eq_mul [Fintype ι] [DecidableEq ι]
     (I : Finset κ) (P : κ → Finset (Finset ι)) (d_den : ℤ) {k ℓ R_deg Q J s : ℕ}
@@ -514,7 +493,7 @@ theorem hermiteCramerNumerator_univariateClearedParityCoord_eq_mul [Fintype ι] 
         (fun t j =>
           (Polynomial.taylor (nodes t)
             (univariateClearedParityCoord I P d_den k ℓ θ s)).coeff j) =
-      (Polynomial.hermiteMatrix nodes J).det *
+      (hermiteMatrix nodes J).det *
         (univariateClearedParityCoord I P d_den k ℓ θ s).eval 0 :=
   hermiteCramerNumerator_intPoly_eq_mul nodes hQ hJ
     ((natDegree_univariateClearedParityCoord_le I P d_den k ℓ θ hk hθ hs).trans_lt hQJ)
@@ -522,7 +501,7 @@ theorem hermiteCramerNumerator_univariateClearedParityCoord_eq_mul [Fintype ι] 
 /-- **Cramer numerator factorization for `univariateClearedParityTruncatedSum` (Appendix B.3,
 eq. B.1)**: under the same degree bound, the Cramer determinant of the order-`J` Taylor jet of
 `univariateClearedParityTruncatedSum I P d_den k ℓ θ` at `nodes` equals
-`(Polynomial.hermiteMatrix nodes J).det *
+`(Cslib.ForMathlib.Polynomial.hermiteMatrix nodes J).det *
   (univariateClearedParityTruncatedSum I P d_den k ℓ θ).eval 0`. -/
 theorem hermiteCramerNumerator_univariateClearedParityTruncatedSum_eq_mul
     [Fintype ι] [DecidableEq ι] (I : Finset κ) (P : κ → Finset (Finset ι)) (d_den : ℤ)
@@ -535,7 +514,7 @@ theorem hermiteCramerNumerator_univariateClearedParityTruncatedSum_eq_mul
         (fun t j =>
           (Polynomial.taylor (nodes t)
             (univariateClearedParityTruncatedSum I P d_den k ℓ θ)).coeff j) =
-      (Polynomial.hermiteMatrix nodes J).det *
+      (hermiteMatrix nodes J).det *
         (univariateClearedParityTruncatedSum I P d_den k ℓ θ).eval 0 :=
   hermiteCramerNumerator_intPoly_eq_mul nodes hQ hJ
     ((natDegree_univariateClearedParityTruncatedSum_le I P d_den k ℓ θ hk hθ).trans_lt hQJ)
@@ -560,7 +539,7 @@ theorem emod_sum_hermiteCramerNumerator_ediv_eq_commonZeroCount [Fintype ι] [De
         (fun t j =>
           (Polynomial.taylor (nodes t)
             (univariateClearedParityCoord I P d_den k ℓ θ s)).coeff j) /
-        (clearedProductDenom d_den k ℓ #I * (Polynomial.hermiteMatrix nodes J).det)) %
+        (clearedProductDenom d_den k ℓ #I * (hermiteMatrix nodes J).det)) %
           ((2 : ℤ) ^ ℓ) =
       commonZeroCount I P :=
   emod_sum_cramer_ediv_eq_commonZeroCount I P hd (Polynomial.det_hermiteMatrix_ne_zero hnodes) hℓ
@@ -571,7 +550,8 @@ theorem emod_sum_hermiteCramerNumerator_ediv_eq_commonZeroCount [Fintype ι] [De
 /-- **Unconditional Hermite–Cramer truncated-sum recovery of `commonZeroCount` (Appendix B.3,
 eq. B.1, p. 50)**: under the same hypotheses, dividing the single Cramer determinant of
 `univariateClearedParityTruncatedSum I P d_den k ℓ θ` by
-`clearedProductDenom d_den k ℓ #I * (Polynomial.hermiteMatrix nodes J).det` and reducing modulo
+`clearedProductDenom d_den k ℓ #I * (Cslib.ForMathlib.Polynomial.hermiteMatrix nodes J).det` and
+reducing modulo
 `2 ^ ℓ` recovers `commonZeroCount I P`. -/
 theorem emod_hermiteCramerNumerator_truncatedSum_ediv_eq_commonZeroCount
     [Fintype ι] [DecidableEq ι] (I : Finset κ) (P : κ → Finset (Finset ι)) {d_den : ℤ}
@@ -587,37 +567,16 @@ theorem emod_hermiteCramerNumerator_truncatedSum_ediv_eq_commonZeroCount
         (fun t j =>
           (Polynomial.taylor (nodes t)
             (univariateClearedParityTruncatedSum I P d_den k ℓ θ)).coeff j) /
-      (clearedProductDenom d_den k ℓ #I * (Polynomial.hermiteMatrix nodes J).det)) %
+      (clearedProductDenom d_den k ℓ #I * (hermiteMatrix nodes J).det)) %
         ((2 : ℤ) ^ ℓ) =
       commonZeroCount I P := by
-  have hquot :
-      hermiteCramerNumerator nodes hQ hJ
-          (fun t j =>
-            (Polynomial.taylor (nodes t)
-              (univariateClearedParityTruncatedSum I P d_den k ℓ θ)).coeff j) /
-        (clearedProductDenom d_den k ℓ #I * (Polynomial.hermiteMatrix nodes J).det) =
-      (univariateClearedParityTruncatedSum I P d_den k ℓ θ).eval 0 /
-        clearedProductDenom d_den k ℓ #I := by
-    rw [hermiteCramerNumerator_univariateClearedParityTruncatedSum_eq_mul I P d_den nodes hQ hJ θ
-      hk hdeg hQJ]
-    have hℓ1 : 1 ≤ ℓ := by omega
-    rw [eval_zero_univariateClearedParityTruncatedSum I P d_den hℓ1 θ hk hθ]
-    have hmul :
-        (Polynomial.hermiteMatrix nodes J).det *
-            (clearedProductDenom d_den k ℓ #I *
-              ∑ x : ι → Bool,
-                (∏ i ∈ I, Polynomial.parityFactor ℓ (monomialSum ℤ (P i) x)).sumCoeffsBelow ℓ) =
-          (clearedProductDenom d_den k ℓ #I * (Polynomial.hermiteMatrix nodes J).det) *
-            ∑ x : ι → Bool,
-              (∏ i ∈ I, Polynomial.parityFactor ℓ (monomialSum ℤ (P i) x)).sumCoeffsBelow ℓ := by
-      ring
-    rw [hmul,
-      Int.mul_ediv_cancel_left _
-        (mul_ne_zero (clearedProductDenom_ne_zero hd k ℓ #I)
-          (Polynomial.det_hermiteMatrix_ne_zero hnodes)),
-      Int.mul_ediv_cancel_left _ (clearedProductDenom_ne_zero hd k ℓ #I)]
-  rw [hquot]
-  exact emod_ediv_eval_zero_univariateClearedParityTruncatedSum_eq_commonZeroCount I P hd hℓ θ hk hθ
+  have hmul (A B C : ℤ) : A * (B * C) = (B * A) * C := by ring
+  have hcd := clearedProductDenom_ne_zero hd k ℓ #I
+  rw [← emod_ediv_eval_zero_univariateClearedParityTruncatedSum_eq_commonZeroCount I P hd hℓ θ hk
+    hθ, hermiteCramerNumerator_univariateClearedParityTruncatedSum_eq_mul I P d_den nodes hQ hJ θ
+    hk hdeg hQJ, eval_zero_univariateClearedParityTruncatedSum I P d_den (by omega) θ hk hθ, hmul,
+    Int.mul_ediv_cancel_left _ (mul_ne_zero hcd (Polynomial.det_hermiteMatrix_ne_zero hnodes)),
+    Int.mul_ediv_cancel_left _ hcd]
 
 /-! #### 3.4 Canonical jet order and concrete `ReplacementDesign` Hermite–Cramer recovery -/
 
@@ -660,7 +619,7 @@ theorem emod_sum_hermiteCramerNumerator_design_eq_commonZeroCount
             (univariateClearedParityCoord I P (commonDenom Q R : ℤ) k ℓ
               (designReplacementScaledIntMap D emb) s)).coeff j) /
         (clearedProductDenom (commonDenom Q R : ℤ) k ℓ #I *
-          (Polynomial.hermiteMatrix (nodeInt (Q := Q)) J).det)) % ((2 : ℤ) ^ ℓ) =
+          (hermiteMatrix (nodeInt (Q := Q)) J).det)) % ((2 : ℤ) ^ ℓ) =
       commonZeroCount I P :=
   emod_sum_hermiteCramerNumerator_ediv_eq_commonZeroCount I P (commonDenom_intCast_ne_zero Q R)
     (nodeInt_injective Q) hQ hJ (by simpa only [Fintype.card_fin] using hℓ)
@@ -671,7 +630,8 @@ theorem emod_sum_hermiteCramerNumerator_design_eq_commonZeroCount
 /-- **Concrete `ReplacementDesign` Hermite–Cramer truncated-sum recovery of `commonZeroCount`
 (§5.4 & Appendix B.3, eq. B.1)**: under the same hypotheses, dividing the single Cramer determinant
 of `univariateClearedParityTruncatedSum` at `nodeInt` by
-`clearedProductDenom (commonDenom Q R : ℤ) k ℓ #I * (Polynomial.hermiteMatrix nodeInt J).det` and
+`clearedProductDenom (commonDenom Q R : ℤ) k ℓ #I *
+(Cslib.ForMathlib.Polynomial.hermiteMatrix nodeInt J).det` and
 reducing modulo `2 ^ ℓ` recovers `commonZeroCount I P`. -/
 theorem emod_hermiteCramerNumerator_truncatedSum_design_eq_commonZeroCount
     {n Q r A₀ R : ℕ} {τ : ℚ} {F : Type*} [Fintype F]
@@ -686,7 +646,7 @@ theorem emod_hermiteCramerNumerator_truncatedSum_design_eq_commonZeroCount
             (univariateClearedParityTruncatedSum I P (commonDenom Q R : ℤ) k ℓ
               (designReplacementScaledIntMap D emb))).coeff j) /
       (clearedProductDenom (commonDenom Q R : ℤ) k ℓ #I *
-        (Polynomial.hermiteMatrix (nodeInt (Q := Q)) J).det)) % ((2 : ℤ) ^ ℓ) =
+        (hermiteMatrix (nodeInt (Q := Q)) J).det)) % ((2 : ℤ) ^ ℓ) =
       commonZeroCount I P :=
   emod_hermiteCramerNumerator_truncatedSum_ediv_eq_commonZeroCount I P
     (commonDenom_intCast_ne_zero Q R) (nodeInt_injective Q) hQ hJ
@@ -721,7 +681,7 @@ theorem commonZeroCount_eq_sum_branch_hermiteCramerNumerator_design
                 (commonDenom Q R : ℤ) k ℓ
                 (designReplacementScaledIntMap (D b) (emb b)))).coeff j) /
           (clearedProductDenom (commonDenom Q R : ℤ) k ℓ #I *
-            (Polynomial.hermiteMatrix (nodeInt (Q := Q)) J).det)) % ((2 : ℤ) ^ ℓ) := by
+            (hermiteMatrix (nodeInt (Q := Q)) J).det)) % ((2 : ℤ) ^ ℓ) := by
   intro ℓ J
   rw [commonZeroCount_eq_sum_branch_emod_ediv_design S e I P scope D emb hk]
   refine sum_congr rfl fun b _ => ?_

@@ -1,39 +1,371 @@
 /-
-Copyright (c) 2026 Erik Demaine. All rights reserved.
+Copyright (c) 2026 Anthropic, PBC, Erik Demaine. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Erik Demaine
+Authors: Anthropic, PBC, Erik Demaine
 -/
 
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.WriteMatrices
-import Mathlib.Tactic.FinCases
+public import CslibFrontier.Algorithms.ExactTriangle.Splitting
+public import CslibFrontier.Computability.WordRAM.Allocation
+import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
+import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
+import CslibFrontier.Foundations.Data.Nat.Div
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
-# Native matrix pairs and instance records
+# Native zero/one instance matrices, modular semantics and record pairs
 
-One call writes a six-word record `(rho,piece,queries,count,X,Y)` and the actual raw unsigned
-zero/one matrices `X : n×D` and `Y : D×n` immediately after it. Both matrices reuse
-`WriteMatrices.program`; all pointer arithmetic, argument delivery and record stores are charged.
-The query words remain in the earlier computed catalogue and are shared by reference.
+This module constructs and characterizes the native zero/one matrices and six-word records for an
+Exact Triangle instance:
 
-`setup`, `writeHeader`, `deliverLeft`, `deliverRight` and `matrix` are internal program stages.
-They are exposed so that the complete catalogue controller can reuse the same fixed program.
+* `WriteMatrices.program` writes either the left `n×D` or right `D×n` raw unsigned zero/one
+  adjacency matrix from ordinary unsigned residues in seventeen registers, visiting each output
+  cell once with charged division/remainder instructions and zeroing padded positions. A consumer
+  using canonical `Signed.encode` matrix entries doubles each entry while copying and charges the
+  conversion instruction; scalar headers, pointers and query coordinates remain raw unsigned words.
+* `MatrixSpec` identifies the active middle positions `vertex * p + label` of `WriteMatrices.entry`
+  with the modular adjacency relations of `lopInstance` and confirms padded positions are zero.
+* `InstancePair.program` writes a six-word record `(rho,piece,queries,count,X,Y)` followed
+  immediately by the raw unsigned zero/one matrices `X : n×D` and `Y : D×n`, reusing
+  `WriteMatrices.program` and sharing the earlier query words by reference. `setup`, `writeHeader`,
+  `deliverLeft`, `deliverRight` and `matrix` are exposed internal stages reused by the complete
+  catalogue controller.
+
+This directly adapts the adjacency formulas in the pinned
+[Theorem 17 instance builder](https://github.com/anthropics/formal-math/blob/16a5ce41304fcdaea4e0be7c132e1c361dc26da5/3sum-apsp/ThreeSumApsp/Programs/Sec3/Theorem17/Instances/WriteMatrices.lean).
 
 ## Main definitions
 
+* `WriteMatrices.Args`: matrix dimensions, residue/piece parameters and memory blocks.
+* `WriteMatrices.entry`: the zero/one value at a flat output position.
+* `WriteMatrices.program`: fixed native left/right matrix builders.
 * `InstancePair.program`: fixed thirty-two-register matrix-pair and record writer.
 * `InstancePair.leftArgs`, `InstancePair.rightArgs`: existing matrix-writer arguments read
   directly from the runtime registers.
 
 ## Main results
 
+* `WriteMatrices.exec`: complete charged execution and the output/input frame.
+* `MatrixSpec.left_entry`, `MatrixSpec.right_entry`: left adjacency is `label ≡ weight + rho`,
+  right adjacency is `label ≡ -weight`.
+* `MatrixSpec.left_padding`, `MatrixSpec.right_padding`: padded middle positions are zero.
+* `MatrixSpec.left_lopInstance`, `MatrixSpec.right_lopInstance`: raw matrix ones are exactly
+  the corresponding edges of the existing finite lopsided instance.
 * `InstancePair.exec`: both exact matrices and the real record, with a combined outside frame
   and a `40nD+38` charged instruction bound before halt.
 -/
 
+@[expose] public section
+
+namespace Cslib.Algorithms.WordRAM.ExactTriangle.WriteMatrices
+
+open Cslib.WordRAM
+
+/-- Runtime arguments of one matrix-building call. -/
+structure Args where
+  /-- Residue matrix base. -/
+  src : ℕ
+  /-- Output matrix base. -/
+  dst : ℕ
+  /-- Number of vertices in each outer part. -/
+  n : ℕ
+  /-- Padded middle dimension. -/
+  D : ℕ
+  /-- Positive modulus. -/
+  p : ℕ
+  /-- First vertex of the selected piece. -/
+  first : ℕ
+  /-- Number of vertices in the piece. -/
+  length : ℕ
+  /-- A–B query residue. -/
+  rho : ℕ
+
+/-- Raw unsigned zero/one row-major adjacency. A true side chooses the right `D×n` matrix;
+false chooses the left `n×D` matrix. The source residue matrix has shape `n×n`. A signed-matrix
+consumer encodes these entries by doubling them. -/
+def entry (rightSide : Bool) (A : Args) (R : ℕ → ℕ) (q : ℕ) : ℕ :=
+  let line := if rightSide then q % A.n else q / A.D
+  let middle := if rightSide then q / A.n else q % A.D
+  let label := middle % A.p
+  let vertex := middle / A.p
+  if vertex < A.length then
+    let r := R (line * A.n + A.first + vertex)
+    let wanted := if rightSide then (A.p - r) % A.p else (r + A.rho) % A.p
+    if label = wanted then 1 else 0
+  else 0
+
+/-- Every raw adjacency entry is a zero/one word, including padding. -/
+theorem entry_le_one (side : Bool) (A : Args) (R : ℕ → ℕ) (q : ℕ) :
+    entry side A R q ≤ 1 := by
+  cases side <;> dsimp only [entry] <;> split_ifs <;> omega
+
+/-- Residue input pointer. -/
+abbrev src : Fin 17 := 0
+/-- Output matrix pointer. -/
+abbrev dst : Fin 17 := 1
+/-- Outer dimension. -/
+abbrev size : Fin 17 := 2
+/-- Middle dimension. -/
+abbrev dimension : Fin 17 := 3
+/-- Modulus. -/
+abbrev modulus : Fin 17 := 4
+/-- First vertex of the piece. -/
+abbrev first : Fin 17 := 5
+/-- Piece length. -/
+abbrev length : Fin 17 := 6
+/-- Query residue. -/
+abbrev rho : Fin 17 := 7
+/-- Flat output cursor. -/
+abbrev idx : Fin 17 := 8
+/-- Number of output cells. -/
+abbrev area : Fin 17 := 9
+/-- Selected source row. -/
+abbrev line : Fin 17 := 10
+/-- Selected vertex within the piece. -/
+abbrev vertex : Fin 17 := 11
+/-- Middle label. -/
+abbrev label : Fin 17 := 12
+/-- Address temporary. -/
+abbrev addr : Fin 17 := 13
+/-- Residue and output value temporary. -/
+abbrev value : Fin 17 := 14
+/-- Constant zero. -/
+abbrev zero : Fin 17 := 15
+/-- Constant one. -/
+abbrev one : Fin 17 := 16
+
+/-- The eight runtime arguments occupy registers 0–7. -/
+structure Entry (A : Args) (x : Data 17) : Prop where
+  /-- Source pointer. -/
+  src : x.regs src = A.src
+  /-- Destination pointer. -/
+  dst : x.regs dst = A.dst
+  /-- Outer dimension. -/
+  size : x.regs size = A.n
+  /-- Middle dimension. -/
+  dimension : x.regs dimension = A.D
+  /-- Modulus. -/
+  modulus : x.regs modulus = A.p
+  /-- First vertex. -/
+  first : x.regs first = A.first
+  /-- Piece length. -/
+  length : x.regs length = A.length
+  /-- Query residue. -/
+  rho : x.regs rho = A.rho
+
+/-- Compute the source row and decode the middle label using actual arithmetic instructions. -/
+def indices (rightSide : Bool) : Code .standard 17 :=
+  if rightSide then ram[
+    line ← idx % size; vertex ← idx / size; label ← vertex % modulus;
+    vertex ← vertex / modulus ]
+  else ram[
+    line ← idx / dimension; vertex ← idx % dimension; label ← vertex % modulus;
+    vertex ← vertex / modulus ]
+
+/-- Read the selected residue and form its required label. -/
+def readLabel (rightSide : Bool) : Code .standard 17 :=
+  .seq (ram[ addr ← line * size; addr ← addr + first; addr ← addr + vertex;
+    addr ← src + addr; value ← *addr ])
+    (if rightSide then ram[ value ← modulus - value; value ← value % modulus ]
+    else ram[ value ← value + rho; value ← value % modulus ])
+
+/-- Write one zero/one cell and increment the flat cursor. -/
+def body (rightSide : Bool) : Code .standard 17 :=
+  .seq (indices rightSide)
+    (.seq (.branch (.lt vertex length)
+      (.seq (readLabel rightSide)
+        (.branch (.eq label value) (.op (.copy value one)) (.op (.copy value zero))))
+      (.op (.copy value zero)))
+      (ram[ addr ← dst + idx; *addr ← value; idx ← idx + one ]))
+
+/-- The complete builder initializes constants and visits all output positions once. -/
+def program (rightSide : Bool) : Code .standard 17 :=
+  .seq (ram[ zero ← #0; one ← #1; idx ← #0; area ← size * dimension ])
+    (.loop (.lt idx area) (body rightSide))
+
+/-- The instruction graph has fixed size and never reads the physical word width. -/
+theorem program_fixed (rightSide : Bool) :
+    (program rightSide).size ≤ 64 ∧ ¬(program rightSide).ReadsWidth := by
+  cases rightSide <;> decide
+
+/-- Construct every entry of a left or right instance matrix in `20nD+6` native instructions,
+excluding the halt. The source is an actual residue array below the output. All cells outside
+the output block and all eight arguments are preserved. No adjacency table is supplied. -/
+theorem exec {w : ℕ} (side : Bool) (A : Args) (R : ℕ → ℕ) (x : Data 17)
+    (hx : Entry A x) (hrho : A.rho < A.p) (hpiece : A.first + A.length ≤ A.n)
+    (hR : ∀ i < A.n * A.n, R i < A.p)
+    (hinput : ∀ i < A.n * A.n, x.mem (A.src + i) = R i)
+    (hsrc : Fits w (A.src + A.n * A.n)) (hdst : Fits w (A.dst + A.n * A.D))
+    (hmod : Fits w (2 * A.p)) (hdisj : A.src + A.n * A.n ≤ A.dst) :
+    ∃ y, ExecWithin w (program side) x y (20 * (A.n * A.D) + 6) ∧ Entry A y ∧
+      y.regs idx = A.n * A.D ∧
+      (Block.mk A.dst (A.n * A.D)).Realizes y.mem (fun i => entry side A R i) ∧
+      (∀ a, ¬(Block.mk A.dst (A.n * A.D)).Owns a → y.mem a = x.mem a) := by
+  let E := entry side A R
+  rcases hside : side with _ | _ <;> (
+    wram_exec [program, hx.size, hx.dimension]
+    wram_fold (fun rest y =>
+        y.regs idx + rest.length = A.n * A.D ∧
+        (∀ j < y.regs idx, y.mem (A.dst + j) = E j) ∧
+        ∀ a, ¬(A.dst ≤ a ∧ a < A.dst + y.regs idx) → y.mem a = x.mem a)
+      over (List.replicate (A.n * A.D) ()) cost (fun _ => 18)
+    case init => wram_simp; exact ⟨by simp, fun _ h => h.elim, fun _ _ => trivial⟩
+    case exit => rintro v m ⟨hk, -⟩; omega
+    case step =>
+      rintro _ as v m ⟨hk, hym, hyout⟩
+      have hlt : v idx < A.n * A.D := by omega
+      refine ⟨by omega, ?_⟩
+      simp only [body, indices, Bool.false_eq_true, ↓reduceIte]
+      wram_exec [hx.dst, hx.size, hx.dimension, hx.modulus, hx.length]
+      · have hv := hc; clear hc
+        have hrow : (if side then v idx % A.n else v idx / A.D) < A.n := by
+          simp only [hside, Bool.false_eq_true, ↓reduceIte]; stride_omega
+        simp only [hside, Bool.false_eq_true, ↓reduceIte] at hrow
+        have hpoint : (if side then v idx % A.n else v idx / A.D) * A.n + A.first +
+            (if side then v idx / A.n else v idx % A.D) / A.p < A.n * A.n := by
+          simp only [hside, Bool.false_eq_true, ↓reduceIte]; stride_omega
+        have hkey := hR _ hpoint
+        have hread : m (A.src + ((if side then v idx % A.n else v idx / A.D) * A.n + A.first +
+            (if side then v idx / A.n else v idx % A.D) / A.p)) =
+            R ((if side then v idx % A.n else v idx / A.D) * A.n + A.first +
+              (if side then v idx / A.n else v idx % A.D) / A.p) := by
+          rw [hyout _ (by omega)]; exact hinput _ hpoint
+        simp only [hside, Bool.false_eq_true, ↓reduceIte] at hpoint hkey hread
+        have hfit1 : Fits w ((if side then v idx % A.n else v idx / A.D) * A.n + A.first) := by
+          simp only [hside, Bool.false_eq_true, ↓reduceIte]
+          exact hsrc.of_le ((Nat.le_add_right _ _).trans (hpoint.le.trans (Nat.le_add_left _ _)))
+        simp only [hside, Bool.false_eq_true, ↓reduceIte] at hfit1
+        rw [readLabel]
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        wram_exec [hx.src, hx.dst, hx.size, hx.modulus, hx.first, hx.rho, hread]
+        all_goals
+          simp only [Data.set_regs_self, Data.set_mem, Data.write_mem, Data.havoc_mem]
+          refine ⟨by omega, fun j hj => ?_, fun a ha => ?_⟩
+          · by_cases h : j = v idx
+            · subst j; update_simp; simp [E, entry, hside, hv, hc]
+            · update_simp; exact hym j (by omega)
+          · update_simp; exact hyout a (by omega)
+      · wram_simp [Data.write_mem]
+        refine ⟨by omega, fun j hj => ?_, fun a ha => ?_⟩
+        · by_cases h : j = v idx
+          · subst j; update_simp; simp [E, entry, hside, hc]
+          · update_simp; exact hym j (by omega)
+        · update_simp; exact hyout a (by omega)
+    case post =>
+      rintro v m ⟨hk, hym, hyout⟩
+      have hend : v idx = A.n * A.D := by omega
+      refine ⟨by simp [List.sum_replicate]; omega,
+        ⟨by wram_simp [hx.src], by wram_simp [hx.dst], by wram_simp [hx.size],
+         by wram_simp [hx.dimension], by wram_simp [hx.modulus], by wram_simp [hx.first],
+         by wram_simp [hx.length], by wram_simp [hx.rho]⟩,
+        hend, fun i => by
+          simpa only [Block.read, E, hside] using hym i (by simpa only [hend] using i.isLt),
+        fun a ha => hyout a (by simpa only [hend, Block.Owns] using ha)⟩)
+
+end Cslib.Algorithms.WordRAM.ExactTriangle.WriteMatrices
+
+end
+
 public section
+
+namespace Cslib.Algorithms.WordRAM.ExactTriangle.MatrixSpec
+
+open Cslib.Algorithms.ExactTriangle WriteMatrices
+
+private theorem eq_mod_iff {p label r : ℕ} (hl : label < p) :
+    label = r % p ↔ (label : ℤ) ≡ (r : ℤ) [ZMOD (p : ℤ)] := by
+  rw [Int.natCast_modEq_iff]
+  change label = r % p ↔ label % p = r % p
+  rw [Nat.mod_eq_of_lt hl]
+
+private theorem residue_modEq {p : ℕ} (hp : 0 < p) (w : ℤ) :
+    ((w.natMod p : ℕ) : ℤ) ≡ w [ZMOD (p : ℤ)] := resFin_modEq (by omega) w
+
+private theorem left_label {p label rho : ℕ} (hl : label < p) (w : ℤ) :
+    label = (w.natMod p + rho) % p ↔
+      (label : ℤ) ≡ w + (rho : ℤ) [ZMOD (p : ℤ)] := by
+  rw [eq_mod_iff hl]
+  have h := (residue_modEq (by omega : 0 < p) w).add (Int.ModEq.refl (rho : ℤ))
+  rw [Nat.cast_add]
+  exact ⟨fun h' => h'.trans h, fun h' => h'.trans h.symm⟩
+
+private theorem right_label {p label : ℕ} (hl : label < p) (w : ℤ) :
+    label = (p - w.natMod p) % p ↔ (label : ℤ) ≡ -w [ZMOD (p : ℤ)] := by
+  rw [eq_mod_iff hl]
+  have hr : w.natMod p < p := Int.natMod_lt (by omega)
+  have hp0 : (p : ℤ) ≡ 0 [ZMOD (p : ℤ)] := Int.modEq_zero_iff_dvd.mpr (dvd_refl _)
+  have h := hp0.sub (residue_modEq (by omega : 0 < p) w)
+  rw [Nat.cast_sub hr.le]
+  simp only [zero_sub] at h
+  exact ⟨fun h' => h'.trans h, fun h' => h'.trans h.symm⟩
+
+/-- The native left matrix has exactly the intended modular adjacency at every active middle
+vertex. Pointers do not enter this semantic assertion. -/
+theorem left_entry (A : Args) (R : ℕ → ℕ) (a : Fin A.n) (v : Fin A.length)
+    (label : Fin A.p) (hpad : A.length * A.p ≤ A.D) (w : ℤ)
+    (hR : R (a.val * A.n + A.first + v.val) = w.natMod A.p) :
+    entry false A R (a.val * A.D + (v.val * A.p + label.val)) =
+      if (label.val : ℤ) ≡ w + (A.rho : ℤ) [ZMOD (A.p : ℤ)] then 1 else 0 := by
+  have hm : v.val * A.p + label.val < A.D := by stride_omega [v.isLt, label.isLt]
+  simp only [entry, Bool.false_eq_true, ↓reduceIte, Nat.mul_add_div_of_lt _ hm,
+    Nat.mul_add_mod_of_lt hm, Nat.mul_add_mod_of_lt label.isLt, Nat.mul_add_div_of_lt _ label.isLt,
+    v.isLt, hR, left_label label.isLt]
+
+/-- The right matrix uses the negated B–C weight and the transposed residue lookup. -/
+theorem right_entry (A : Args) (R : ℕ → ℕ) (b : Fin A.n) (v : Fin A.length)
+    (label : Fin A.p) (w : ℤ)
+    (hR : R (b.val * A.n + A.first + v.val) = w.natMod A.p) :
+    entry true A R ((v.val * A.p + label.val) * A.n + b.val) =
+      if (label.val : ℤ) ≡ -w [ZMOD (A.p : ℤ)] then 1 else 0 := by
+  simp only [entry, ↓reduceIte, Nat.mul_add_div_of_lt _ b.isLt, Nat.mul_add_mod_of_lt b.isLt,
+    Nat.mul_add_mod_of_lt label.isLt, Nat.mul_add_div_of_lt _ label.isLt, v.isLt, hR,
+    right_label label.isLt]
+
+/-- A padded middle column is zero even if its input residue would otherwise match. -/
+theorem left_padding (A : Args) (R : ℕ → ℕ) (a : Fin A.n) (middle : Fin A.D)
+    (hpad : A.length ≤ middle.val / A.p) :
+    entry false A R (a.val * A.D + middle.val) = 0 := by
+  simp only [entry, Bool.false_eq_true, ↓reduceIte,
+    Nat.mul_add_mod_of_lt middle.isLt, show ¬middle.val / A.p < A.length by omega]
+
+/-- A padded middle row of the right matrix is zero. -/
+theorem right_padding (A : Args) (R : ℕ → ℕ) (b : Fin A.n) (middle : Fin A.D)
+    (hpad : A.length ≤ middle.val / A.p) :
+    entry true A R (middle.val * A.n + b.val) = 0 := by
+  simp only [entry, ↓reduceIte, Nat.mul_add_div_of_lt _ b.isLt,
+    show ¬middle.val / A.p < A.length by omega]
+
+/-- Active left cells are precisely the adjacency of the existing finite lopsided instance.
+The source-array equation relates original weights to their actual Euclidean residues, and
+the local-to-original vertex equation identifies the selected piece coordinate. -/
+theorem left_lopInstance (A : Args) (R : ℕ → ℕ)
+    (wAB wBC wAC : Fin A.n → Fin A.n → ℤ) (g chunk k : ℕ) (rho : Fin A.p)
+    (hrho : A.rho = rho.val) (a c : Fin A.n) (v : Fin A.length) (label : Fin A.p)
+    (hpiece : c ∈ piece A.n A.D g k) (hvertex : A.first + v.val = c.val)
+    (hpad : A.length * A.p ≤ A.D)
+    (hR : ∀ a c, R (a.val * A.n + c.val) = (wAC a c).natMod A.p) :
+    entry false A R (a.val * A.D + (v.val * A.p + label.val)) = 1 ↔
+      (lopInstance wAB wBC wAC A.D g A.p ⟨rho, chunk, k⟩).adjA
+        a (⟨c, hpiece⟩, label) := by
+  rw [left_entry A R a v label hpad (wAC a c) (by rw [Nat.add_assoc, hvertex, hR]), hrho]
+  simp [lopInstance]
+
+/-- Active right cells are precisely the adjacency of the same finite lopsided instance;
+the stored right matrix uses its original B–C row and local middle vertex. -/
+theorem right_lopInstance (A : Args) (R : ℕ → ℕ)
+    (wAB wBC wAC : Fin A.n → Fin A.n → ℤ) (g chunk k : ℕ) (rho : Fin A.p)
+    (b c : Fin A.n) (v : Fin A.length) (label : Fin A.p)
+    (hpiece : c ∈ piece A.n A.D g k) (hvertex : A.first + v.val = c.val)
+    (hR : ∀ b c, R (b.val * A.n + c.val) = (wBC b c).natMod A.p) :
+    entry true A R ((v.val * A.p + label.val) * A.n + b.val) = 1 ↔
+      (lopInstance wAB wBC wAC A.D g A.p ⟨rho, chunk, k⟩).adjB
+        (⟨c, hpiece⟩, label) b := by
+  rw [right_entry A R b v label (wBC b c) (by rw [Nat.add_assoc, hvertex, hR])]
+  simp [lopInstance]
+
+end Cslib.Algorithms.WordRAM.ExactTriangle.MatrixSpec
 
 namespace Cslib.Algorithms.WordRAM.ExactTriangle.InstancePair
 
@@ -140,69 +472,11 @@ def program : Code .standard 32 :=
 /-- Finite code independent of every runtime dimension and physical width. -/
 theorem program_fixed : program.size ≤ 160 ∧ ¬program.ReadsWidth := by decide
 
-private abbrev bank : Fin 17 → Fin 32 := Fin.castLE (by decide)
-
-private theorem bank_injective : Function.Injective bank := by
-  intro i j h
-  exact Fin.ext (congrArg (fun k : Fin 32 => k.val) h)
-
-private theorem header_preserves : ∀ i : Fin 32,
-    17 ≤ i.val → i.val < 29 → (Code.seq setup writeHeader).Preserves i := by decide
-
-private theorem matrix_preserves (side : Bool) : ∀ i : Fin 32,
-    17 ≤ i.val → (matrix side).Preserves i := by cases side <;> decide
-
 /-- Six raw unsigned record words: residue, piece index, shared query pointer/count, then the
 two computed matrix pointers. Matrix entries themselves are raw zero/one words. -/
 @[expose]
 def recordWords (x : Data 32) : Fin 6 → ℕ :=
   ![x.regs rho, x.regs piece, x.regs queries, x.regs count, (leftArgs x).dst, (rightArgs x).dst]
-
-private theorem exec_header {w : ℕ} (x : Data 32)
-    (hfit : Fits w (x.regs base + 6 + 2 * (x.regs size * x.regs dimension) + 7)) :
-    ∃ y, ExecWithin w (.seq setup writeHeader) x y 17 ∧
-      y.regs 1 = x.regs base + 6 ∧ y.regs area = x.regs size * x.regs dimension ∧
-      (∀ i : Fin 32, 17 ≤ i.val → i.val < 29 → y.regs i = x.regs i) ∧
-      (Block.mk (x.regs base) 6).Realizes y.mem (recordWords x) ∧
-      (∀ a, ¬(x.regs base ≤ a ∧ a < x.regs base + 6) → y.mem a = x.mem a) := by
-  let b := x.regs base
-  let M := x.regs size * x.regs dimension
-  let a := x.set one 1 |>.set addr 6 |>.set 1 (b + 6) |>.set area M
-  have h1 : Fits w 1 := hfit.of_le (by omega)
-  have h6 : Fits w 6 := hfit.of_le (by omega)
-  have hb6 : Fits w (x.regs base + 6) := hfit.of_le (by omega)
-  have hM : Fits w (x.regs size * x.regs dimension) := hfit.of_le (by omega)
-  have hsetup : ExecWithin w setup x a 4 := by
-    ram_eval [setup, a, b, M, one, addr, base, area, size, dimension, h1, h6, hb6, hM,
-      Fin.mk.injEq]
-  let y := a.set addr b |>.write b (x.regs rho)
-    |>.set addr (b + 1) |>.write (b + 1) (x.regs piece)
-    |>.set addr (b + 2) |>.write (b + 2) (x.regs queries)
-    |>.set addr (b + 3) |>.write (b + 3) (x.regs count)
-    |>.set addr (b + 4) |>.write (b + 4) (b + 6)
-    |>.set addr (b + 5) |>.set 0 (b + 6 + M) |>.write (b + 5) (b + 6 + M)
-  have hb1 : Fits w (b + 1) := hfit.of_le (by dsimp [b]; omega)
-  have hb2 : Fits w (b + 1 + 1) := hfit.of_le (by dsimp [b]; omega)
-  have hb3 : Fits w (b + 1 + 1 + 1) := hfit.of_le (by dsimp [b]; omega)
-  have hb4 : Fits w (b + 1 + 1 + 1 + 1) := hfit.of_le (by dsimp [b]; omega)
-  have hb5 : Fits w (b + 1 + 1 + 1 + 1 + 1) := hfit.of_le (by dsimp [b]; omega)
-  have hbM : Fits w (b + 6 + M) := hfit.of_le (by dsimp [b, M]; omega)
-  have hheader : ExecWithin w writeHeader a y 13 := by
-    ram_eval [writeHeader, y, a, b, M, one, addr, base, area, rho, piece, queries, count,
-      hb1, hb2, hb3, hb4, hb5, hbM, Fin.mk.injEq]
-  refine ⟨y, hsetup.seq hheader, ?_, ?_, ?_, ?_, ?_⟩
-  · simp +decide [y, a, b, addr, area, one]
-  · simp +decide [y, a, M, addr, area]
-  · intro i hi hi'
-    exact (hsetup.seq hheader).regs_eq (header_preserves i hi hi')
-  · intro i
-    fin_cases i <;>
-      simp [Block.read, recordWords, leftArgs, rightArgs, y, a, b, M]
-  · intro j hj
-    simp only [y, a, Data.set_mem, Data.write_mem]
-    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-      Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-      Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
 
 /-- Write both actual matrices and their shared-query instance record. The source arrays are
 ordinary residue words before the output region. Existing `WriteMatrices.entry` supplies the
@@ -227,116 +501,47 @@ theorem exec {w : ℕ} (x : Data 32) (L R : ℕ → ℕ)
         (fun i => WriteMatrices.entry true (rightArgs x) R i) ∧
       (∀ a, ¬(x.regs base ≤ a ∧
         a < x.regs base + 6 + 2 * (x.regs size * x.regs dimension)) → y.mem a = x.mem a) := by
-  let M := x.regs size * x.regs dimension
   let A := leftArgs x
   let B := rightArgs x
-  obtain ⟨a, ha, ha1, haM, hameta, harecord, haframe⟩ := exec_header x
-    (hfit.of_le (by omega))
-  have har (i : Fin 32) (hi : 17 ≤ i.val ∧ i.val < 29) : a.regs i = x.regs i :=
-    hameta i hi.1 hi.2
-  let b := a.set 0 (x.regs srcLeft) |>.set 2 (x.regs size) |>.set 3 (x.regs dimension)
-    |>.set 4 (x.regs modulus) |>.set 5 (x.regs first) |>.set 6 (x.regs length)
-    |>.set 7 (x.regs rho)
-  have hb : ExecWithin w deliverLeft a b 7 := by
-    have hsrc := har srcLeft (by decide)
-    have hn := har size (by decide)
-    have hD := har dimension (by decide)
-    have hp := har modulus (by decide)
-    have hfirst := har first (by decide)
-    have hlen := har length (by decide)
-    have hr := har rho (by decide)
-    ram_eval [deliverLeft, b, hsrc, hn, hD, hp, hfirst, hlen, hr, srcLeft, size,
-      dimension, modulus, first, length, rho, Fin.mk.injEq]
-  have hbEntry : WriteMatrices.Entry A (b.comap bank) := by
-    constructor <;>
-      simp +decide [A, leftArgs, b, bank, WriteMatrices.src, WriteMatrices.dst,
-        WriteMatrices.size, WriteMatrices.dimension, WriteMatrices.modulus, WriteMatrices.first,
-        WriteMatrices.length, WriteMatrices.rho, ha1]
-  obtain ⟨v, hv, hvEntry, -, hvleft, hvframe⟩ := WriteMatrices.exec false A L (b.comap bank)
-    hbEntry hrho hpiece hL
-    (by
-      intro i hi
-      change a.mem (x.regs srcLeft + i) = L i
-      rw [haframe _ (by dsimp [A, leftArgs] at hi; omega)]
-      exact hleft i hi)
-    (hfit.of_le (by dsimp [A, leftArgs]; omega))
-    (hfit.of_le (by dsimp [A, leftArgs]; omega))
-    (hfit.of_le (by dsimp [A, leftArgs]; omega))
-    (by dsimp [A, leftArgs]; omega)
-  let c := v.extend bank b
-  have hc : ExecWithin w (matrix false) b c (20 * M + 6) := by
-    simpa only [matrix, c, A, leftArgs, M] using hv.rename bank_injective
-  have hcEntry : WriteMatrices.Entry A (c.comap bank) := by
-    simpa only [c, Data.comap_extend bank_injective] using hvEntry
-  have hc1 : c.regs 1 = A.dst := hcEntry.dst
-  have hcM : c.regs area = M :=
-    (hc.regs_eq (matrix_preserves false area (by decide))).trans (by
-      simpa +decide [b, area, M] using haM)
-  have hcRight : c.regs srcRight = x.regs srcRight :=
-    (hc.regs_eq (matrix_preserves false srcRight (by decide))).trans (by
-      simpa +decide [b, srcRight] using har srcRight (by decide))
-  have hcframe (j : ℕ) (hj : ¬(Block.mk A.dst M).Owns j) : c.mem j = a.mem j :=
-    hvframe j hj
-  let d := c.set 0 (x.regs srcRight) |>.set 1 (A.dst + M)
-  have hrightDst : Fits w (A.dst + M) := hfit.of_le (by dsimp [A, leftArgs, M]; omega)
-  have hd : ExecWithin w deliverRight c d 2 := by
-    ram_eval [deliverRight, d, hcRight, hc1, hcM, hrightDst, srcRight, area, Fin.mk.injEq]
-  have hdEntry : WriteMatrices.Entry B (d.comap bank) := by
-    constructor
-    · simp +decide [d, B, rightArgs, bank, WriteMatrices.src]
-    · simp +decide [d, B, rightArgs, A, leftArgs, M, bank, WriteMatrices.dst]
-    · simpa +decide [d, B, rightArgs, bank, WriteMatrices.size] using hcEntry.size
-    · simpa +decide [d, B, rightArgs, bank, WriteMatrices.dimension] using hcEntry.dimension
-    · simpa +decide [d, B, rightArgs, bank, WriteMatrices.modulus] using hcEntry.modulus
-    · simpa +decide [d, B, rightArgs, bank, WriteMatrices.first] using hcEntry.first
-    · simpa +decide [d, B, rightArgs, bank, WriteMatrices.length] using hcEntry.length
-    · simpa +decide [d, B, rightArgs, bank, WriteMatrices.rho] using hcEntry.rho
-  obtain ⟨z, hz, -, -, hzright, hzframe⟩ := WriteMatrices.exec true B R (d.comap bank)
-    hdEntry hrho hpiece hR
-    (by
-      intro i hi
-      change c.mem (x.regs srcRight + i) = R i
-      rw [hcframe _ (by
-        dsimp [Block.Owns, A, leftArgs, M]
-        dsimp [B, rightArgs, leftArgs] at hi
-        omega),
-        haframe _ (by dsimp [B, rightArgs, leftArgs] at hi; omega)]
-      exact hright i hi)
-    (hfit.of_le (by dsimp [B, rightArgs, leftArgs]; omega))
-    (hfit.of_le (by dsimp [B, rightArgs, leftArgs]; omega))
-    (hfit.of_le (by dsimp [B, rightArgs, leftArgs]; omega))
-    (by dsimp [B, rightArgs, leftArgs]; omega)
-  let y := z.extend bank d
-  have hy : ExecWithin w (matrix true) d y (20 * M + 6) := by
-    simpa only [matrix, y, B, rightArgs, leftArgs, M] using hz.rename bank_injective
-  have hyframe (j : ℕ) (hj : ¬(Block.mk B.dst M).Owns j) : y.mem j = c.mem j :=
-    hzframe j hj
-  refine ⟨y, ?_, ?_, ?_, hzright, ?_⟩
-  · convert ha.seq (hb.seq (hc.seq (hd.seq hy))) using 1
-    · rfl
-    · dsimp [M]
-      omega
-  · intro i
-    change y.mem (x.regs base + i.val) = recordWords x i
-    rw [hyframe _ (by
-        dsimp [Block.Owns, B, rightArgs, leftArgs]
+  wram_exec [program, setup, writeHeader, deliverLeft, matrix]
+  wram_call (WriteMatrices.exec false A L _ ..) canonical
+    [A, leftArgs, hrho, hpiece, hL, hsL]
+    with v ⟨hvEntry, -, hvleft, hvframe⟩
+  · wram_simp [Data.write_mem] at hvframe
+    have hfitB : Fits w (A.dst + x.regs size * x.regs dimension) :=
+      hfit.of_le (by dsimp [A, leftArgs]; omega)
+    wram_exec [deliverRight, matrix, hvEntry.dst]
+    wram_call (WriteMatrices.exec true B R _ ..) canonical
+      [B, A, rightArgs, leftArgs, Block.Owns, hvEntry.size, hvEntry.dimension, hvEntry.modulus,
+        hvEntry.first, hvEntry.length, hvEntry.rho, hrho, hpiece, hR, hsR]
+      with z ⟨-, -, hzright, hzframe⟩
+    · wram_simp at hzframe
+      refine ⟨by wram_simp [A, B, rightArgs, leftArgs]; omega, ?_, ?_, hzright, ?_⟩
+      · intro i
+        wram_simp [Block.read]
         have hi : i.val < 6 := i.isLt
-        omega),
-      hcframe _ (by
-        dsimp [Block.Owns, A, leftArgs]
-        have hi : i.val < 6 := i.isLt
-        omega)]
-    exact harecord i
-  · intro i
-    change y.mem (A.dst + i.val) = WriteMatrices.entry false A L i
-    rw [hyframe _ (by
-      dsimp [Block.Owns, B, rightArgs, leftArgs, A]
-      have hi := i.isLt
-      dsimp [M] at hi
-      omega)]
-    exact hvleft i
-  · intro j hj
-    rw [hyframe _ (by dsimp [Block.Owns, B, rightArgs, leftArgs, M]; omega),
-      hcframe _ (by dsimp [Block.Owns, A, leftArgs, M]; omega), haframe _ (by omega)]
+        rw [hzframe _ (by dsimp [Block.Owns, B, rightArgs, leftArgs]; omega),
+            hvframe _ (by dsimp [Block.Owns, A, leftArgs]; omega)]
+        fin_cases i <;>
+          (simp only [recordWords, leftArgs, rightArgs]; update_simp)
+      · intro i
+        wram_simp [Block.read]
+        have hi := i.isLt
+        rw [hzframe _ (by dsimp [Block.Owns, B, rightArgs, leftArgs, A] at hi ⊢; omega)]
+        exact hvleft i
+      · intro j hj
+        wram_simp
+        rw [hzframe _ (by dsimp [Block.Owns, B, rightArgs, leftArgs]; omega),
+            hvframe _ (by dsimp [Block.Owns, A, leftArgs]; omega)]
+        update_simp
+    · intro i hi
+      wram_simp [Data.write_mem]
+      rw [hvframe _ (by dsimp [Block.Owns, B, A, rightArgs, leftArgs] at hi ⊢; omega)]
+      dsimp [B, rightArgs, leftArgs] at hi ⊢; update_simp; exact hright i hi
+  · intro i hi
+    wram_simp [Data.write_mem]
+    dsimp [A, leftArgs] at hi ⊢; update_simp; exact hleft i hi
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.InstancePair
+
+end

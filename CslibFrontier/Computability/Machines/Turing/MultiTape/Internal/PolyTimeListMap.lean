@@ -7,6 +7,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListLookup
+import CslibFrontier.Foundations.Data.List.Fold
 
 /-! # Direct mapping with the complete original input
 
@@ -24,25 +25,25 @@ The list certificate fixes its element encoding before the callback is checked. 
 theorem mapWithInput {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {encIn : γ ↪ List Bool} {f : γ → α → β} {list : γ → List α}
     (hlist : ComputableInPolyTime list encIn (encList encA))
-    (hf : ComputableInPolyTime (fun p : γ × α => f p.1 p.2) (encPair encIn encA) encB) :
+    (hf : ComputableInPolyTime (fun p : γ × α => f p.1 p.2) (encProd encIn encA) encB) :
     ComputableInPolyTime (fun x => (list x).map (f x)) encIn (encList encB) := by
   obtain ⟨c, d, hsize⟩ := hf.polyBounded_length.exists_le
   obtain ⟨cl, dl, hlistSize⟩ := hlist.polyBounded_length.exists_le
   let L := fun n : ℕ => n + cl * (n + 1) ^ dl
   let bound := fun n : ℕ => L n * (2 * (c * (3 * L n + 3) ^ d) + 1)
   have hb : PolynomiallyBounded bound := by dsimp [bound, L]; fun_prop
-  have houter := fst (encPair encIn (encList encB)) encA
-  have hvalue := snd (encPair encIn (encList encB)) encA
+  have houter := fst (encProd encIn (encList encB)) encA
+  have hvalue := snd (encProd encIn (encList encB)) encA
   have hstep : ComputableInPolyTime
       (fun q : (γ × List β) × α => q.1.2 ++ [f q.1.1 q.2])
-      (encPair (encPair encIn (encList encB)) encA) (encList encB) :=
+      (encProd (encProd encIn (encList encB)) encA) (encList encB) :=
     (snoc encB).comp (houter.snd'.prod (hf.comp (houter.fst'.prod hvalue)))
   have hfold := foldlWith (encA := encA) (encL := encList encA) (encP := encIn)
     (encB := encList encB) (par := id) (list := list) (init := fun _ => [])
     (step := fun x mapped value => mapped ++ [f x value]) id' hlist (const []) hstep
     (PolyBounded.of_polynomiallyBounded (fun x => (encIn x).length) hb) (by
       intro x i _
-      simp only [foldlMap, List.nil_append, id_eq]
+      simp only [List.foldl_append_singleton_eq_append_map, List.nil_append, id_eq]
       have hlistBound : (encList encA (list x)).length ≤ L (encIn x).length :=
         (hlistSize x).trans (by dsimp [L]; omega)
       have heach : ∀ b ∈ ((list x).take i).map (f x),
@@ -55,7 +56,7 @@ theorem mapWithInput {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ 
         apply (hsize (x, a)).trans
         apply Nat.mul_le_mul_left
         apply Nat.pow_le_pow_left
-        simp only [length_encPair]
+        simp only [length_encProd]
         have hx : (encIn x).length ≤ L (encIn x).length := by dsimp [L]; omega
         omega
       apply (length_encList_le encB _ heach).trans
@@ -65,6 +66,6 @@ theorem mapWithInput {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ 
       exact (Nat.min_le_right i (list x).length).trans
         ((SizedListEncoding.length_le (encA := encA) (encL := encList encA) (list x)).trans
           hlistBound))
-  simpa only [foldlMap, List.nil_append, id_eq] using hfold
+  simpa only [List.foldl_append_singleton_eq_append_map, List.nil_append, id_eq] using hfold
 
 end Turing.MultiTapeTM.ComputableInPolyTime

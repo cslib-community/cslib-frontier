@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.CodeReplication
 public import CslibFrontier.Computability.Circuit.Boolean.Comparison.PolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.Polarization
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native generation of the polarization circuits
@@ -83,9 +82,7 @@ def xorMixStageCode (c : Bool) (j n : ℕ) : List (Op × List ℕ) × List ℕ :
 
 private theorem ofFn_eq_map_range {α : Type*} {k : ℕ} (f : Fin k → α) (g : ℕ → α)
     (h : ∀ i : Fin k, f i = g i) : List.ofFn f = (List.range k).map g :=
-  List.ext_getElem (by simp) fun i h₁ _ => by
-    simp only [List.getElem_ofFn, List.getElem_map, List.getElem_range]
-    exact h _
+  List.ext_getElem (by simp) fun i h₁ _ => by simp [h ⟨i, by simpa using h₁⟩]
 
 private theorem ofFn_comp_finProdFinEquiv_symm {α : Type*} {a b : ℕ}
     (g : Fin a × Fin b → α) :
@@ -104,31 +101,24 @@ theorem xorMixStageCode_code (c : Bool) (j n : ℕ) :
   refine Prod.ext (xorChainCode_code c j _ fun _ => rfl) ?_
   refine Eq.trans ?_ (ofFn_comp_finProdFinEquiv_symm
     (fun p : Fin (j + 1) × Fin (n + 1) => (xorMixStageWire j n p.1 p.2).toNat)).symm
-  simp only [xorMixStageCode]
-  rw [List.flatMap_def]
-  congr 1
-  symm
-  refine ofFn_eq_map_range _ _ fun i => ofFn_eq_map_range _ _ fun t => ?_
-  induction t using Fin.cases with
-  | zero =>
-    induction i using Fin.lastCases with
-    | last => simp [xorMixStageWire, xorMixStageWireCode, Wire.toNat]
-    | cast i => simp [xorMixStageWire, xorMixStageWireCode, Wire.toNat]
-  | succ t =>
-    simp [xorMixStageWire, xorMixStageWireCode, Wire.toNat]
-    omega
+  simp only [xorMixStageCode, List.flatMap_def]
+  refine congrArg List.flatten
+    (ofFn_eq_map_range _ _ fun i => ofFn_eq_map_range _ _ fun t => ?_).symm
+  cases t using Fin.cases with
+  | zero => cases i using Fin.lastCases <;> simp [xorMixStageWire, xorMixStageWireCode, Wire.toNat]
+  | succ t => simp [xorMixStageWire, xorMixStageWireCode, Wire.toNat]; omega
 
 /-- The code of one coordinate `xorMixBlock C₀ C₁` of the XOR construction, from the codes `c₀`
 and `c₁` of circuits with `n` inputs and `m` outputs. -/
 def xorMixBlockCode (n m : ℕ) (c₀ c₁ : List (Op × List ℕ) × List ℕ) :
     List (Op × List ℕ) × List ℕ :=
-  compCode (n + 1) (muxCode m) (appendCode (n + 1) ([], [0])
+  compCode (n + 1) (muxCircuit m).code (appendCode (n + 1) ([], [0])
     (appendCode (n + 1) (compCode (n + 1) c₁ ([], (List.range n).map (· + 1)))
       (compCode (n + 1) c₀ ([], (List.range n).map (· + 1)))))
 
 theorem xorMixBlockCode_code {n m : ℕ} (C₀ C₁ : Circuit signature n m) :
     xorMixBlockCode n m C₀.code C₁.code = (xorMixBlock C₀ C₁).code := by
-  rw [xorMixBlockCode, muxCode_code,
+  rw [xorMixBlockCode,
     ← Circuit.code_wiring_eq_map (σ := signature) (f := (Fin.succ : Fin n → Fin (n + 1)))
       (g := (· + 1)) (fun _ => rfl),
     show (([], [0]) : List (Op × List ℕ) × List ℕ) =
@@ -166,46 +156,26 @@ theorem polarizeCode_code {n m : ℕ} (C₀ C₁ : Circuit signature n m) (lam e
 
 open Turing.MultiTapeTM ComputableInPolyTime
 
+attribute [local fun_prop] computableInPolyTime_compCode computableInPolyTime_appendCode
+  computableInPolyTime_muxCircuit computableInPolyTime_replicateCode
+
 /-- The exclusive-or chain is polynomial-time, with a binary input count and a unary length. -/
 theorem computableInPolyTime_xorChainCode {α : Type} {enc : α ↪ List Bool} (c : Bool)
     {N j : α → ℕ} (hN : ComputableInPolyTime N enc encNat)
     (hj : ComputableInPolyTime j enc encUnary) :
     ComputableInPolyTime (fun a => xorChainCode (N a) c (j a)) enc (encList encGate) := by
-  have hstep : ComputableInPolyTime (fun p : α × ℕ => xorStepCode (N p.1) p.2)
-      (encPair enc encUnary) (encList encGate) := by
-    have hN' := hN.comp (fst enc encUnary)
-    have ht := unary_to_binary.comp (snd enc encUnary)
-    unfold xorStepCode
-    fun_prop
-  exact (const _).cons' (flatMapWithInput (range.comp hj) hstep)
+  polytime [xorChainCode, xorStepCode]
+
+attribute [local fun_prop] computableInPolyTime_xorChainCode
 
 /-- The selection stage is polynomial-time in unary parameters. -/
 theorem computableInPolyTime_xorMixStageCode {α : Type} {enc : α ↪ List Bool} (c : Bool)
     {j n : α → ℕ} (hj : ComputableInPolyTime j enc encUnary)
     (hn : ComputableInPolyTime n enc encUnary) :
     ComputableInPolyTime (fun a => xorMixStageCode c (j a) (n a)) enc encCode := by
-  have hjb := unary_to_binary.comp hj
-  have hnb := unary_to_binary.comp hn
-  have hN : ComputableInPolyTime (fun a => j a + (j a + 1) * n a) enc encNat := by fun_prop
-  have hwire : ComputableInPolyTime
-      (fun p : (α × ℕ) × ℕ => xorMixStageWireCode (j p.1.1) (n p.1.1) p.1.2 p.2)
-      (encPair (encPair enc encUnary) encUnary) encNat := by
-    have hj' := hjb.comp ((fst enc encUnary).comp (fst (encPair enc encUnary) encUnary))
-    have hn' := hnb.comp ((fst enc encUnary).comp (fst (encPair enc encUnary) encUnary))
-    have hi := unary_to_binary.comp ((snd enc encUnary).comp (fst _ encUnary))
-    have ht := unary_to_binary.comp (snd (encPair enc encUnary) encUnary)
-    unfold xorMixStageWireCode
-    fun_prop
-  have hrow : ComputableInPolyTime
-      (fun p : α × ℕ => (List.range (n p.1 + 1)).map (xorMixStageWireCode (j p.1) (n p.1) p.2))
-      (encPair enc encUnary) (encList encNat) := by
-    have hn1 : ComputableInPolyTime (fun p : α × ℕ => n p.1 + 1) (encPair enc encUnary)
-        encUnary := by
-      have := hn.comp (fst enc encUnary)
-      fun_prop
-    exact mapWithInput (range.comp hn1) hwire
-  have hj1 : ComputableInPolyTime (fun a => j a + 1) enc encUnary := by fun_prop
-  exact (computableInPolyTime_xorChainCode c hN hj).prod (flatMapWithInput (range.comp hj1) hrow)
+  polytime [xorMixStageCode, xorMixStageWireCode]
+
+attribute [local fun_prop] computableInPolyTime_xorMixStageCode
 
 /-- One coordinate of the XOR construction is polynomial-time in unary sizes and the codes. -/
 theorem computableInPolyTime_xorMixBlockCode {α : Type} {enc : α ↪ List Bool}
@@ -213,18 +183,9 @@ theorem computableInPolyTime_xorMixBlockCode {α : Type} {enc : α ↪ List Bool
     (hn : ComputableInPolyTime n enc encUnary) (hm : ComputableInPolyTime m enc encUnary)
     (hc₀ : ComputableInPolyTime c₀ enc encCode) (hc₁ : ComputableInPolyTime c₁ enc encCode) :
     ComputableInPolyTime (fun a => xorMixBlockCode (n a) (m a) (c₀ a) (c₁ a)) enc encCode := by
-  have hnb := unary_to_binary.comp hn
-  have hn1 : ComputableInPolyTime (fun a => n a + 1) enc encNat := by fun_prop
-  have hsucc : ComputableInPolyTime
-      (fun a => (([] : List (Op × List ℕ)), (List.range (n a)).map (· + 1))) enc encCode := by
-    have hi : ComputableInPolyTime (fun p : α × ℕ => p.2 + 1) (encPair enc encUnary) encNat := by
-      have := unary_to_binary.comp (snd enc encUnary)
-      fun_prop
-    exact (const []).prod (mapWithInput (range.comp hn) hi)
-  exact computableInPolyTime_compCode hn1 (computableInPolyTime_muxCode.comp hm)
-    (computableInPolyTime_appendCode hn1 (const _)
-      (computableInPolyTime_appendCode hn1 (computableInPolyTime_compCode hn1 hc₁ hsucc)
-        (computableInPolyTime_compCode hn1 hc₀ hsucc)))
+  polytime [xorMixBlockCode]
+
+attribute [local fun_prop] computableInPolyTime_xorMixBlockCode
 
 /-- The XOR construction is polynomial-time in unary sizes and the codes. -/
 theorem computableInPolyTime_xorMixCode {α : Type} {enc : α ↪ List Bool} (c : Bool)
@@ -233,15 +194,9 @@ theorem computableInPolyTime_xorMixCode {α : Type} {enc : α ↪ List Bool} (c 
     (hj : ComputableInPolyTime j enc encUnary)
     (hc₀ : ComputableInPolyTime c₀ enc encCode) (hc₁ : ComputableInPolyTime c₁ enc encCode) :
     ComputableInPolyTime (fun a => xorMixCode (n a) (m a) (j a) c (c₀ a) (c₁ a)) enc encCode := by
-  have hnb := unary_to_binary.comp hn
-  have hjb := unary_to_binary.comp hj
-  have hN : ComputableInPolyTime (fun a => j a + (j a + 1) * n a) enc encNat := by fun_prop
-  have hn1 : ComputableInPolyTime (fun a => n a + 1) enc encNat := by fun_prop
-  have hj1 : ComputableInPolyTime (fun a => j a + 1) enc encUnary := by fun_prop
-  exact computableInPolyTime_compCode hN
-    (computableInPolyTime_replicateCode hn1 hj1
-      (computableInPolyTime_xorMixBlockCode hn hm hc₀ hc₁))
-    (computableInPolyTime_xorMixStageCode c hj hn)
+  polytime [xorMixCode]
+
+attribute [local fun_prop] computableInPolyTime_xorMixCode
 
 /-- The polarization construction is polynomial-time in unary sizes and parameters and the codes.
 -/
@@ -253,17 +208,6 @@ theorem computableInPolyTime_polarizeCode {α : Type} {enc : α ↪ List Bool} (
     (hc₀ : ComputableInPolyTime c₀ enc encCode) (hc₁ : ComputableInPolyTime c₁ enc encCode) :
     ComputableInPolyTime
       (fun a => polarizeCode (n a) (m a) (lam a) (ell a) (k a) c (c₀ a) (c₁ a)) enc encCode := by
-  have hin : ComputableInPolyTime (fun a => lam a + (lam a + 1) * n a) enc encUnary := by
-    fun_prop
-  have hinb := unary_to_binary.comp hin
-  have hN : ComputableInPolyTime (fun a => ell a * (lam a + (lam a + 1) * n a)) enc encUnary := by
-    fun_prop
-  have hM : ComputableInPolyTime (fun a => ell a * ((lam a + 1) * m a)) enc encUnary := by
-    fun_prop
-  exact computableInPolyTime_xorMixCode c hN hM hk
-    (computableInPolyTime_replicateCode hinb hell
-      (computableInPolyTime_xorMixCode false hn hm hlam hc₀ hc₁))
-    (computableInPolyTime_replicateCode hinb hell
-      (computableInPolyTime_xorMixCode true hn hm hlam hc₀ hc₁))
+  polytime [polarizeCode]
 
 end Cslib.Circuits.Boolean

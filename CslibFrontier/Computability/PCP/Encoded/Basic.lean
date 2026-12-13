@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.ConstraintGraph
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Foundations.Data.List.Equiv
 import Mathlib.Data.List.GetD
 
@@ -27,6 +28,7 @@ isolated, and `toFiniteGraph` recovers the corresponding finite constraint graph
 ## Main definitions
 
 * `Cslib.PCP.Encoded.Edge`, `Cslib.PCP.Encoded.Graph`: executable edge records and edge lists.
+* `Cslib.PCP.Encoded.encEvalInput`: the encoded input of a constraint evaluator.
 * `Cslib.PCP.Encoded.Graph.toGraph`, `Cslib.PCP.Encoded.Graph.toFiniteGraph`: interpretations.
 * `Cslib.PCP.Encoded.Graph.isWellFormed`: an executable endpoint-bounds check.
 * `Cslib.PCP.Encoded.Graph.checkEdge`: check a constraint against a list of vertex labels.
@@ -64,54 +66,24 @@ structure Edge (Constraint : Type) where
 
 namespace Edge
 
-variable {C Input : Type} {input : Input ↪ List Bool} {enc : C ↪ List Bool}
+variable {C : Type}
 
-/-- An edge is encoded by its unary endpoints and its constraint descriptor. -/
-def encoding (enc : C ↪ List Bool) : Edge C ↪ List Bool :=
-  ⟨fun e => encPair encUnary (encPair encUnary enc) (e.src, e.dst, e.constraint),
-    fun e f h => by
-      have h := (encPair encUnary (encPair encUnary enc)).injective h
-      exact Edge.ext (congrArg Prod.fst h) (congrArg (fun p => p.2.1) h)
-        (congrArg (fun p => p.2.2) h)⟩
+/-- An edge is encoded as framed unary `src`, framed unary `dst`, and unframed `constraint`. -/
+enc_structure encoding (enc : C ↪ List Bool) : Edge C where
+  src : encUnary, dst : encUnary, constraint : enc
 
-private theorem isPolyTime_toPair (enc : C ↪ List Bool) :
-    ComputableInPolyTime (fun e : Edge C => (e.src, e.dst, e.constraint))
-      (encoding enc) (encPair encUnary (encPair encUnary enc)) :=
-  .of_eq fun _ => rfl
-
-/-- Reading an edge's first endpoint is polynomial-time. -/
-@[fun_prop]
-theorem isPolyTime_src {edge : Input → Edge C}
-    (hedge : ComputableInPolyTime edge input (encoding enc)) :
-    ComputableInPolyTime (fun x => (edge x).src) input encUnary :=
-  (isPolyTime_toPair enc).fst'.comp hedge
-
-/-- Reading an edge's second endpoint is polynomial-time. -/
-@[fun_prop]
-theorem isPolyTime_dst {edge : Input → Edge C}
-    (hedge : ComputableInPolyTime edge input (encoding enc)) :
-    ComputableInPolyTime (fun x => (edge x).dst) input encUnary :=
-  (isPolyTime_toPair enc).snd'.fst'.comp hedge
-
-/-- Reading an edge's constraint descriptor is polynomial-time. -/
-@[fun_prop]
-theorem isPolyTime_constraint {edge : Input → Edge C}
-    (hedge : ComputableInPolyTime edge input (encoding enc)) :
-    ComputableInPolyTime (fun x => (edge x).constraint) input enc :=
-  (isPolyTime_toPair enc).snd'.snd'.comp hedge
-
-/-- Assemble computed endpoints and a computed constraint into an edge. -/
-@[fun_prop]
-theorem isPolyTime_mk {Input : Type} {input : Input ↪ List Bool} {enc : C ↪ List Bool}
-    {src dst : Input → ℕ} {constraint : Input → C}
-    (hsrc : ComputableInPolyTime src input encUnary)
-    (hdst : ComputableInPolyTime dst input encUnary)
-    (hconstraint : ComputableInPolyTime constraint input enc) :
-    ComputableInPolyTime (fun x => Edge.mk (src x) (dst x) (constraint x))
-      input (encoding enc) :=
-  (hsrc.prod (hdst.prod hconstraint)).of_enc_eq fun _ => rfl
+attribute [fun_prop] encoding_src_polyTime encoding_dst_polyTime encoding_constraint_polyTime
+  encoding_mk_polyTime
 
 end Edge
+
+/-- The encoded input of a constraint evaluator `eval : C → α → α → Bool`, on the triple
+`(c, a, b)` of a constraint descriptor and the labels of the two ends of an edge. It is
+`encProd enc (encProd alphabet alphabet)`: the framed descriptor `delimit (enc c)`, then the
+framed first label `delimit (alphabet a)`, then the unframed second label `alphabet b`. -/
+abbrev encEvalInput {C α : Type} (enc : C ↪ List Bool) (alphabet : α ↪ List Bool) :
+    C × α × α ↪ List Bool :=
+  encProd enc (encProd alphabet alphabet)
 
 /-- A finite graph represented by its vertex count and ordered list of edges.
 The ordering distinguishes parallel edges. -/
@@ -125,42 +97,15 @@ structure Graph (Constraint : Type) where
 
 namespace Graph
 
-variable {C α Input : Type} {input : Input ↪ List Bool} {enc : C ↪ List Bool}
+variable {C : Type}
 
-/-- The vertex count is unary and the edges use the standard framed list encoding. -/
-def encoding (enc : C ↪ List Bool) : Graph C ↪ List Bool :=
-  ⟨fun g => encPair encUnary (encList (Edge.encoding enc)) (g.vertices, g.edges),
-    fun g h heq => by
-      have heq := (encPair encUnary (encList (Edge.encoding enc))).injective heq
-      exact Graph.ext (congrArg Prod.fst heq) (congrArg Prod.snd heq)⟩
+/-- A graph is encoded as framed unary `vertices` and a framed list of encoded edges. -/
+enc_structure encoding (enc : C ↪ List Bool) : Graph C where
+  vertices : encUnary, edges : (encList (Edge.encoding enc))
 
-private theorem isPolyTime_toPair (enc : C ↪ List Bool) :
-    ComputableInPolyTime (fun g : Graph C => (g.vertices, g.edges))
-      (encoding enc) (encPair encUnary (encList (Edge.encoding enc))) :=
-  .of_eq fun _ => rfl
+attribute [fun_prop] encoding_vertices_polyTime encoding_edges_polyTime encoding_mk_polyTime
 
-/-- Reading the declared vertex count is polynomial-time. -/
-@[fun_prop]
-theorem isPolyTime_vertices {graph : Input → Graph C}
-    (hgraph : ComputableInPolyTime graph input (encoding enc)) :
-    ComputableInPolyTime (fun x => (graph x).vertices) input encUnary :=
-  (isPolyTime_toPair enc).fst'.comp hgraph
-
-/-- Reading the edge list is polynomial-time. -/
-@[fun_prop]
-theorem isPolyTime_edges {graph : Input → Graph C}
-    (hgraph : ComputableInPolyTime graph input (encoding enc)) :
-    ComputableInPolyTime (fun x => (graph x).edges) input (encList (Edge.encoding enc)) :=
-  (isPolyTime_toPair enc).snd'.comp hgraph
-
-/-- Assemble a computed vertex count and edge list into a graph. -/
-@[fun_prop]
-theorem isPolyTime_mk {Input : Type} {input : Input ↪ List Bool} {enc : C ↪ List Bool}
-    {vertices : Input → ℕ} {edges : Input → List (Edge C)}
-    (hvertices : ComputableInPolyTime vertices input encUnary)
-    (hedges : ComputableInPolyTime edges input (encList (Edge.encoding enc))) :
-    ComputableInPolyTime (fun x => Graph.mk (vertices x) (edges x)) input (encoding enc) :=
-  (hvertices.prod hedges).of_enc_eq fun _ => rfl
+variable {α Input : Type} {input : Input ↪ List Bool} {enc : C ↪ List Bool}
 
 /-- All listed endpoints are among the declared vertices. -/
 def WellFormed (g : Graph C) : Prop :=
@@ -173,7 +118,7 @@ def isWellFormed (g : Graph C) : Bool :=
 /-- The executable endpoint check is exact. -/
 @[simp]
 theorem isWellFormed_eq_true (g : Graph C) : g.isWellFormed = true ↔ g.WellFormed := by
-  simp [isWellFormed, WellFormed]
+  simp only [isWellFormed, WellFormed, List.all_eq_true, decide_eq_true_eq]
 
 /-- Checking all endpoint bounds is uniformly polynomial-time. -/
 @[fun_prop]
@@ -194,7 +139,7 @@ theorem isPolyTime_edgeAt {graph : Input → Graph C} {index : Input → ℕ}
     ComputableInPolyTime (fun x => (graph x).edgeAt fallback (index x))
       input (Edge.encoding enc) :=
   (ComputableInPolyTime.listGetD (encA := Edge.encoding enc)
-    (Edge.mk 0 0 fallback)).comp ((isPolyTime_edges hgraph).prod hindex)
+    (Edge.mk 0 0 fallback)).comp ((encoding_edges_polyTime enc hgraph).prod hindex)
 
 /-- Check a numbered edge against a list of labels. Both lookups are total, with explicit
 fallbacks; the correctness theorem applies to valid edge indices. -/
@@ -210,18 +155,12 @@ theorem isPolyTime_checkEdge {alphabet : α ↪ List Bool}
     {eval : C → α → α → Bool} (fallback : C) (label : α)
     (hgraph : ComputableInPolyTime graph input (encoding enc))
     (heval : ComputableInPolyTime (fun p : C × α × α => eval p.1 p.2.1 p.2.2)
-      (encPair enc (encPair alphabet alphabet)) encBool)
+      (encEvalInput enc alphabet) encBool)
     (hlabels : ComputableInPolyTime labels input (encList alphabet))
     (hindex : ComputableInPolyTime index input encUnary) :
     ComputableInPolyTime
       (fun x => checkEdge eval fallback label (graph x) (labels x) (index x)) input encBool := by
-  have hedge := isPolyTime_edgeAt hgraph hindex fallback
-  have hsrc := Edge.isPolyTime_src hedge
-  have hdst := Edge.isPolyTime_dst hedge
-  have hconstraint := Edge.isPolyTime_constraint hedge
-  exact heval.comp (hconstraint.prod
-    (((ComputableInPolyTime.listGetD (encA := alphabet) label).comp (hlabels.prod hsrc)).prod
-      ((ComputableInPolyTime.listGetD (encA := alphabet) label).comp (hlabels.prod hdst))))
+  fun_prop [checkEdge]
 
 /-- Interpret the explicit edge list on natural-number vertices. Unlisted vertices are isolated. -/
 def toGraph (g : Graph C) (eval : C → α → α → Bool) :

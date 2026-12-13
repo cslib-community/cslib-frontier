@@ -36,7 +36,6 @@ already `NP`-complete. A subset sum instance is a single equation, so `SubsetSum
 
 ## Main results
 
-* `Cslib.Complexity.sum_maskSelect`: the masked sum is the scalar product with the mask.
 * `Cslib.Complexity.ZeroOneIP.mem_NP`: `ZeroOneIP ∈ NP encZeroOneIP`.
 * `Cslib.Complexity.polyTimeReducible_SubsetSum_ZeroOneIP`,
   `Cslib.Complexity.polyTimeReducible_ThreeSAT_ZeroOneIP`, `Cslib.Complexity.ZeroOneIP_npHard`,
@@ -82,17 +81,6 @@ list `coeffs` of coefficients, framed, each coefficient framed, then its right-h
 all numbers in binary. -/
 abbrev encZeroOneIP : List ZeroOneIP.Equation ↪ List Bool := encList ZeroOneIP.encEquation
 
-/-- The numbers selected by a mask sum to the scalar product with the mask. -/
-theorem sum_maskSelect (a : List ℕ) (w : List Bool) :
-    (maskSelect a w).sum = ∑ j ∈ range a.length, a.getD j 0 * (w.getD j false).toNat := by
-  induction a generalizing w with
-  | nil => simp
-  | cons n a ih =>
-    rw [maskSelect_cons, List.sum_append, ih, List.length_cons, sum_range_succ']
-    cases w with
-    | nil => simp
-    | cons b w => cases b <;> simp [Nat.add_comm]
-
 namespace ZeroOneIP
 
 /-- The verifier for `ZeroOneIP`: the certificate, read as the values of the variables, satisfies
@@ -102,16 +90,16 @@ every equation. -/
 
 /-- `ZeroOneIP.verifier` verifies `ZeroOneIP` with certificates as long as the encoded system. -/
 theorem isVerifier :
-    IsVerifier encZeroOneIP Polynomial.X verifier ZeroOneIP := by
+    ∀ a, a ∈ ZeroOneIP ↔ ∃ w : List Bool, w.length = Polynomial.X.eval (encZeroOneIP a).length ∧
+      verifier (a, w) = true := by
   intro C
   simp only [ZeroOneIP, Set.mem_ofPred_eq, Polynomial.eval_X, verifier, List.all_eq_true,
     decide_eq_true_eq, sum_maskSelect]
   set n := (encZeroOneIP C).length
   have hlen : ∀ c ∈ C, c.coeffs.length ≤ n := by
     intro c hc
-    have hc_len : c.coeffs.length ≤ (encEquation c).length := by
-      rw [encEquation_apply]
-      exact length_le_length_encPair encNat encNat (c.coeffs, c.rhs)
+    have hc_len : c.coeffs.length ≤ (encEquation c).length :=
+      (length_le_length_encList _ _).trans (length_le_encProd_left _ _ (c.coeffs, c.rhs))
     exact hc_len.trans (length_le_encList_of_mem _ hc)
   constructor
   · rintro ⟨x, hx⟩
@@ -126,15 +114,12 @@ theorem isVerifier :
 /-- The `ZeroOneIP` verifier is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encZeroOneIP encBits) encBool := by
-  have hmask := computableInPolyTime_maskSelect encNat
-  unfold verifier
-  apply allWithInput (by fun_prop)
-  fun_prop
+    ComputableInPolyTime verifier (encProd encZeroOneIP encBits) encBool := by
+  fun_prop [verifier]
 
 /-- `ZeroOneIP` belongs to `NP`. -/
 theorem mem_NP : ZeroOneIP ∈ NP encZeroOneIP :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end ZeroOneIP
 

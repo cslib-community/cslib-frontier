@@ -8,16 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Storage
-public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Step
-import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.GuardPolyTime
-import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Initialization
-import CslibFrontier.Computability.PolyTime.CSP.Vars
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
+import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Agreement
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 
 /-!
 # Native polynomial-time complete explicit-table edge solver
@@ -35,39 +28,25 @@ namespace Cslib.Complexity.CSP.EdgeSolver.Program
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM
 
-/-- Complete internal guard for one improvement input, including its actual buffer width. -/
-@[expose] def inputGuard (input : EdgeForest.Input) : Bool :=
-  checkModel input.body && EdgeAugmenting.valid input.body input.labels &&
-    decide (input.labels.length = (CSP.occurrences input.body).length)
-
-/-- Total guarded one-improvement program. Every row/model/width check is internal. -/
-@[expose] def safeImprove (input : EdgeForest.Input) : Option (List Bool) :=
-  if inputGuard input then improve input else none
-
 /-- The internal guard supplies the actual model and valid exact-width occurrence labeling. -/
 theorem inputGuard_spec (input : EdgeForest.Input) (h : inputGuard input = true) :
     EdgeInstance input.body ∧ EdgeInstance.EvenConstraints Table.sem input.body ∧
       ValidLabeling Table.sem (EdgeAugmenting.labeling input.body input.labels) ∧
         input.labels.length = (incidenceList input.body).length := by
-  have hc : checkModel input.body = true ∧ EdgeAugmenting.valid input.body input.labels = true ∧
-      input.labels.length = (CSP.occurrences input.body).length := by
-    simpa only [inputGuard, Bool.and_eq_true, decide_eq_true_eq, and_assoc] using h
-  have hm := checkModel_sound input.body hc.1
-  refine ⟨hm.1, hm.2, ?_, ?_⟩
-  · simpa only [EdgeAugmenting.valid_eq, decide_eq_true_eq] using hc.2.1
-  · simpa only [occurrences_eq_map_incidenceList, List.length_map] using hc.2.2
+  simp only [inputGuard, Bool.and_eq_true, decide_eq_true_eq, EdgeAugmenting.valid_eq,
+    occurrences_eq_map_incidenceList, List.length_map] at h
+  obtain ⟨hm1, hm2⟩ := checkModel_sound input.body h.1.1
+  exact ⟨hm1, hm2, h.1.2, h.2⟩
 
 /-- Every successful guarded improvement has the original actual occurrence width. This
 statement covers all raw inputs, without assuming a valid model or a well-formed buffer. -/
 theorem safeImprove_width (input : EdgeForest.Input) {bits : List Bool}
     (h : safeImprove input = some bits) : bits.length = (incidenceList input.body).length := by
-  unfold safeImprove at h
-  split at h
-  next hg =>
-    rw [improve_eq input (inputGuard_spec input hg).2.2.2] at h
-    obtain ⟨f, _, rfl⟩ := Option.map_eq_some_iff.mp h
-    exact List.length_map f
-  next => contradiction
+  obtain ⟨hg, h⟩ : inputGuard input = true ∧ improve input = some bits := by
+    simpa [safeImprove] using h
+  rw [improve_eq input (inputGuard_spec input hg).2.2.2] at h
+  obtain ⟨f, _, rfl⟩ := Option.map_eq_some_iff.mp h
+  exact List.length_map f
 
 /-- The guarded wrapper agrees with the unguarded mathematical improvement on its actual
 model. Validity and width are checked by the wrapper itself on raw inputs. -/
@@ -91,7 +70,7 @@ theorem computableInPolyTime_stateBudget : ComputableInPolyTime stateBudget
     (ComputableInPolyTime.of_eq (encOut := encBits) (fun _ => rfl))
   have hget := encTable_rows_deg.computableInPolyTime
   have hr : ComputableInPolyTime
-      (fun F : CSP Table ℕ => F.flatMap fun c => c.1.rows)
+      (fun F : CSP Table ℕ => F.flatMap fun c => c.rel.rows)
       (encCSP encTable encNat) (encList (encList encBool)) := by fun_prop
   have hc : ComputableInPolyTime Size.rowCount (encCSP encTable encNat) encUnary := by
     unfold Size.rowCount

@@ -9,13 +9,13 @@ module
 
 public import CslibFrontier.Crypto.Computational.SIS.ModulusSwitch
 public import CslibFrontier.Computability.PolyTime.ZMod.ModulusSwitch
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native modulus switching of encoded ciphertext rows
 
 The implementation maps the native scalar conversion over runtime rows in the existing
-`GeneralSIS.encodeMatrix` representation. Source and target moduli are binary inputs. Dimensions
+`SIS.encodeMatrix` representation. Source and target moduli are binary inputs. Dimensions
 are represented structurally by framed lists: the certificate is uniform over arbitrary row
 counts and lengths, including empty and ragged lists. It counts the complete input encoding,
 not a fixed-dimension family or a unary encoding of coefficient magnitudes.
@@ -49,26 +49,10 @@ all row lengths; arithmetic parameters are supplied at runtime. -/
 theorem computableInPolyTime_modulusSwitchRows :
     ComputableInPolyTime
       (fun a : (ℕ × ℕ) × List (List ℕ) => modulusSwitchRows a.1.1 a.1.2 a.2)
-      (encPair (encPair encNat encNat) (encList (encList encNat)))
+      (encProd (encProd encNat encNat) (encList (encList encNat)))
       (encList (encList encNat)) := by
-  have hinput : ComputableInPolyTime
-      (fun a : (((ℕ × ℕ) × List (List ℕ)) × List ℕ) × ℕ =>
-        (a.1.1.1, (a.2 : ℤ)))
-      (encPair
-        (encPair (encPair (encPair encNat encNat) (encList (encList encNat)))
-          (encList encNat)) encNat)
-      (encPair (encPair encNat encNat) encIntBin) := by fun_prop
-  have hcoeff := ComputableInPolyTime.modulusSwitchResidue.comp hinput
-  have hrow := ComputableInPolyTime.mapWithInput
-    (f := fun (a : ((ℕ × ℕ) × List (List ℕ)) × List ℕ) (x : ℕ) =>
-      ZMod.modulusSwitchResidue a.1.1.1 a.1.1.2 (x : ℤ))
-    (ComputableInPolyTime.snd
-      (encPair (encPair encNat encNat) (encList (encList encNat))) (encList encNat)) hcoeff
-  have h := ComputableInPolyTime.mapWithInput
-    (f := fun (a : (ℕ × ℕ) × List (List ℕ)) (row : List ℕ) => row.map fun (x : ℕ) =>
-      ZMod.modulusSwitchResidue a.1.1 a.1.2 (x : ℤ))
-    (ComputableInPolyTime.snd (encPair encNat encNat) (encList (encList encNat))) hrow
-  simpa only [modulusSwitchRows, Function.comp_def] using h
+  have _ := ComputableInPolyTime.modulusSwitchResidue
+  realize_ppt [modulusSwitchRows]
 
 /-- Applying the native row operation and existing binary encoding gives exactly the existing
 switched ciphertext encoding. Neither modulus nor either matrix dimension is fixed by the
@@ -78,7 +62,7 @@ theorem modulusSwitchRows_encodeMatrix_extendCiphertext {k n q p : ℕ}
     encList (encList encNat)
         (modulusSwitchRows q p
           (List.ofFn fun i => List.ofFn fun j => (extendCiphertext ct i j).val)) =
-      GeneralSIS.encodeMatrix (extendCiphertext (moduleLWEModulusSwitch p ct)) := by
+      SIS.encodeMatrix (extendCiphertext (moduleLWEModulusSwitch p ct)) := by
   let : NeZero q := ⟨hq.ne'⟩
   congr 1
   simp only [modulusSwitchRows, List.map_ofFn, Function.comp_def]
