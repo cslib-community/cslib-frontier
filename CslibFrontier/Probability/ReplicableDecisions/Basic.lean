@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Combinatorics.SimpleGraph.Metric
+public import Mathlib.Probability.ProbabilityMassFunction.Basic
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Push
@@ -23,11 +24,49 @@ of [Chen2026Replicable], Section 2 and Theorem 3.2
 The disjoint forced sets encode nonempty acceptable subsets of `Bool`: membership in `A₀`
 forces `false`, membership in `A₁` forces `true`, and every other vertex accepts both.
 
+## Main definitions
+
+* `Cslib.ReplicableDecisions.Problem`: an undirected graph with disjoint forced classes.
+* `Cslib.ReplicableDecisions.Problem.ofAcceptableSets`,
+  `Cslib.ReplicableDecisions.Problem.Accepts`: encoding of nonempty binary acceptable sets via
+  forced classes.
+* `Cslib.ReplicableDecisions.Problem.Boundary`, `Cslib.ReplicableDecisions.Problem.Bad`,
+  `Cslib.ReplicableDecisions.Problem.Correct`,
+  `Cslib.ReplicableDecisions.Problem.NeighborhoodCorrect`: boundary, joint-defect, and
+  pointwise/closed-neighborhood correctness predicates.
+* `Cslib.ReplicableDecisions.Problem.distanceFrom`,
+  `Cslib.ReplicableDecisions.Problem.classDistance`: multi-source extended graph distance and
+  inter-class distance in `ℕ∞`.
+* `Cslib.ReplicableDecisions.Problem.threshold`: breadth-first threshold selector (planned
+  building block for the Theorem A / Theorem 3.1 shared odd BFS threshold tracked in
+  `#2527#issuecomment-6876568616`).
+* `Cslib.ReplicableDecisions.eventProbability`, `Cslib.ReplicableDecisions.Admissible`,
+  `Cslib.ReplicableDecisions.IsOptimum`, `Cslib.ReplicableDecisions.profile`,
+  `Cslib.ReplicableDecisions.Problem.jointProfile`,
+  `Cslib.ReplicableDecisions.Problem.correctProfile`,
+  `Cslib.ReplicableDecisions.Problem.neighborhoodProfile`: selector-law event probabilities,
+  attained optima, and minimax profiles (`Φ`, `Ψ`, `Λ`).
+
 ## Main results
 
-* `Cslib.ReplicableDecisions.Problem.finite_profiles`: all finite-distance profile equations.
-* `Cslib.ReplicableDecisions.Problem.neighborhoodProfile_eq_top`: infeasibility at distance ≤ 2.
-* `Cslib.ReplicableDecisions.Problem.infinite_profiles`: all zero profiles for disconnected classes.
+* `Cslib.ReplicableDecisions.Problem.ofAcceptableSets_accepts_iff`: equivalence between
+  nonempty binary acceptable sets and forced classes.
+* `Cslib.ReplicableDecisions.Problem.boundary_threshold`,
+  `Cslib.ReplicableDecisions.Problem.threshold_correct`,
+  `Cslib.ReplicableDecisions.Problem.threshold_neighborhoodCorrect`: boundary layers and
+  correctness of breadth-first threshold selectors (for both Theorem 3.2 below and the
+  Theorem A / Theorem 3.1 shared odd BFS threshold tracked in `#2527#issuecomment-6876568616`).
+* `Cslib.ReplicableDecisions.Problem.joint_optimum`,
+  `Cslib.ReplicableDecisions.Problem.correct_optimum`,
+  `Cslib.ReplicableDecisions.Problem.neighborhood_optimum`: attained finite-distance minimax
+  optima (semantic law-attainment part of Theorem 3.2).
+* `Cslib.ReplicableDecisions.Problem.finite_profiles`: all finite-distance profile equations
+  (semantic minimax-profile part of Theorem 3.2).
+* `Cslib.ReplicableDecisions.Problem.not_neighborhoodCorrect_of_classDistance_le_two`,
+  `Cslib.ReplicableDecisions.Problem.neighborhoodProfile_eq_top`: infeasibility at distance ≤ 2.
+* `Cslib.ReplicableDecisions.Problem.disconnected_optima`,
+  `Cslib.ReplicableDecisions.Problem.infinite_profiles`: attained zero optima and all zero
+  profiles for disconnected or empty forced classes.
 
 ## Source correspondence and scope
 
@@ -44,9 +83,13 @@ lower bounds against every admissible law; `profile` is the infimum of the worst
 probabilities, with infinity for an empty feasible family.
 
 The proofs also work on infinite graphs at finite class distance; `disconnected_optima`
-requires a nonempty vertex type to express an attained maximum. No BFS running time,
-random-bit cost, statistical estimation or sample-complexity theorem is claimed. The finite
-uniform mixtures specify semantic probability laws, without a machine realization theorem.
+requires a nonempty vertex type to express an attained maximum. This module formalizes the
+semantic minimax profile and probability-law attainment part of Theorem 3.2 (registered in
+`CslibFrontierResults.Entries.ReplicableDecisions`): no `O(M + |E|)` BFS/sampler
+algorithmic construction, random-bit cost, statistical estimation, or sample-complexity bound
+is claimed here. Those remaining parts of `[Chen2026Replicable]` (including Theorem A /
+Theorem 3.1) are tracked in
+<https://github.com/cslib-community/cslib-frontier/issues/2527#issuecomment-6876568616>.
 
 ## References
 
@@ -94,12 +137,12 @@ variable (P : Problem V)
 /-- Every nonempty binary acceptable set is represented exactly by its forced classes.
 In particular, an indifference vertex accepts both labels. -/
 theorem ofAcceptableSets_accepts_iff (G : SimpleGraph V) (Γ : V → Set Bool)
-    (hΓ : ∀ v, (Γ v).Nonempty) (v : V) (b : Bool) :
+    (v : V) (hΓ : (Γ v).Nonempty) (b : Bool) :
     (ofAcceptableSets G Γ).Accepts v b ↔ b ∈ Γ v := by
   constructor
   · intro hc
     by_contra hb
-    obtain ⟨c, hcΓ⟩ := hΓ v
+    obtain ⟨c, hcΓ⟩ := hΓ
     have heq : Γ v = {!b} := by
       ext x
       cases b <;> cases c <;> cases x <;> simp_all
@@ -143,13 +186,6 @@ theorem ofAcceptableSets_accepts_iff (G : SimpleGraph V) (Γ : V → Set Bool)
   decide ((t : ℕ∞) < P.distanceFrom P.forcedZero v)
 
 variable {P}
-
-/-- Every vertex accepts some output; the two forced classes cannot conflict. -/
-theorem accepts_nonempty (v : V) : ∃ b, P.Accepts v b := by
-  classical
-  by_cases h : v ∈ P.forcedZero
-  · exact ⟨false, fun _ => rfl, fun h' => (Set.disjoint_left.mp P.disjoint h h').elim⟩
-  · exact ⟨true, fun h' => (h h').elim, fun _ => rfl⟩
 
 /-- Expanded correctness implies pointwise correctness because neighborhoods are closed. -/
 theorem NeighborhoodCorrect.correct {f : V → Bool} (h : P.NeighborhoodCorrect f) :
@@ -202,6 +238,17 @@ theorem boundary_threshold {t : ℕ} {v : V} (h : P.Boundary (P.threshold t) v) 
     have htn : t < n := by exact_mod_cast (lt_of_not_ge hv)
     rw [hn]
     exact_mod_cast (by omega : n = t + 1)
+
+/-- A vertex can lie on the boundary of two breadth-first thresholds only when their cutoffs
+differ by at most one. -/
+private theorem boundary_threshold_dist_le_one {t₁ t₂ : ℕ} {v : V}
+    (h₁ : P.Boundary (P.threshold t₁) v) (h₂ : P.Boundary (P.threshold t₂) v) :
+    t₁ ≤ t₂ + 1 ∧ t₂ ≤ t₁ + 1 := by
+  rcases P.boundary_threshold h₁ with h₁ | h₁ <;>
+    rcases P.boundary_threshold h₂ with h₂ | h₂
+  all_goals
+    have := ENat.natCast_inj.mp (h₁.symm.trans h₂)
+    omega
 
 /-- Every threshold strictly below the class distance is everywhere correct. -/
 theorem threshold_correct {t : ℕ} (ht : (t : ℕ∞) < P.classDistance) :
@@ -344,7 +391,7 @@ private theorem exists_change {D : ℕ} (x : ℕ → V) (f : V → Bool)
   exact hne (hall D le_rfl).symm
 
 /-- Odd vertices cover every edge of a chain, for both parities of its length. -/
-theorem alternating_boundary_cover (P : Problem V) {D k : ℕ}
+private theorem alternating_boundary_cover (P : Problem V) {D k : ℕ}
     (hD : D ≤ 2 * k) (x : ℕ → V)
     (hadj : ∀ i, i < D → P.graph.Adj (x i) (x (i + 1)))
     (f : V → Bool) (hne : f (x 0) ≠ f (x D)) :
@@ -362,33 +409,26 @@ theorem alternating_boundary_cover (P : Problem V) {D k : ℕ}
 
 /-- Endpoints together with the interior even vertices cover every bad selector on a chain
 between opposite forced classes. The endpoint at an odd distance is included explicitly. -/
-theorem alternating_bad_cover (P : Problem V) {D k : ℕ}
+private theorem alternating_bad_cover (P : Problem V) {D k : ℕ}
     (hD : D ≤ 2 * k) (x : ℕ → V)
     (hadj : ∀ i, i < D → P.graph.Adj (x i) (x (i + 1)))
     (hzero : x 0 ∈ P.forcedZero) (hone : x D ∈ P.forcedOne) (f : V → Bool) :
     ∃ j : Fin (k + 1), P.Bad f (x (min (2 * j.val) D)) := by
-  have hlast : min (2 * k) D = D := by omega
   by_cases hz : f (x 0) = false
   · by_cases ho : f (x D) = true
-    · have hne : f (x 0) ≠ f (x D) := by simp [hz, ho]
-      obtain ⟨i, hi, hchange⟩ := exists_change x f hne
+    · obtain ⟨i, hi, hchange⟩ := exists_change (D := D) x f (by simp [hz, ho])
       by_cases heven : i % 2 = 0
-      · have hj : i / 2 < k + 1 := by omega
-        refine ⟨⟨i / 2, hj⟩, Or.inl ?_⟩
-        have heq : min (2 * (i / 2)) D = i := by omega
-        rw [heq]
+      · refine ⟨⟨i / 2, by omega⟩, Or.inl ?_⟩
+        rw [show min (2 * (i / 2)) D = i by omega]
         exact ⟨x (i + 1), hadj i hi, hchange.symm⟩
-      · have hj : (i + 1) / 2 < k + 1 := by omega
-        refine ⟨⟨(i + 1) / 2, hj⟩, Or.inl ?_⟩
-        have heq : min (2 * ((i + 1) / 2)) D = i + 1 := by omega
-        rw [heq]
+      · refine ⟨⟨(i + 1) / 2, by omega⟩, Or.inl ?_⟩
+        rw [show min (2 * ((i + 1) / 2)) D = i + 1 by omega]
         exact ⟨x i, (hadj i hi).symm, hchange⟩
-    · refine ⟨⟨k, by omega⟩, ?_⟩
-      simp only [hlast]
-      exact Or.inr (fun hc => ho (hc.2 hone))
-  · refine ⟨⟨0, by omega⟩, ?_⟩
-    simp only [mul_zero, Nat.zero_min]
-    exact Or.inr (fun hc => hz (hc.1 hzero))
+    · refine ⟨⟨k, by omega⟩, Or.inr ?_⟩
+      rw [show min (2 * k) D = D by omega]
+      exact fun hc => ho (hc.2 hone)
+  · refine ⟨⟨0, by omega⟩, Or.inr ?_⟩
+    simpa only [mul_zero, Nat.zero_min] using fun hc => hz (hc.1 hzero)
 
 /-- The probability of a selector event under one common random labeling law. -/
 @[expose] noncomputable def eventProbability (μ : PMF (V → Bool))
@@ -429,11 +469,15 @@ theorem IsOptimum.profile_eq {C : (V → Bool) → Prop}
 
 /-- A finite cover of every supported labeling yields the alternating-cover lower bound.
 Repeated vertices are allowed, so this lemma does not require a simple path. -/
-theorem cover_probability_lower {n : ℕ} (hn : 0 < n) (μ : PMF (V → Bool))
+private theorem cover_probability_lower {n : ℕ} (μ : PMF (V → Bool))
     (E : (V → Bool) → V → Prop) (w : Fin n → V)
     (hcover : ∀ f ∈ μ.support, ∃ i, E f (w i)) :
     ∃ i, 1 / (n : ℝ) ≤ eventProbability μ E (w i) := by
   classical
+  have hn : 0 < n := by
+    obtain ⟨f, hf⟩ := μ.support_nonempty
+    obtain ⟨i, _⟩ := hcover f hf
+    exact Fin.pos i
   have hfull : μ.toOuterMeasure (⋃ i, {f | E f (w i)}) = 1 := by
     apply (μ.toOuterMeasure_apply_eq_one_iff _).mpr
     intro f hf
@@ -455,13 +499,13 @@ theorem cover_probability_lower {n : ℕ} (hn : 0 < n) (μ : PMF (V → Bool))
 
 /-- Uniformly choose one of the listed deterministic selectors, using the same choice at
 all vertices. This is the semantic law of the finite threshold sampler. -/
-@[expose] noncomputable def uniformMixture {n : ℕ} (hn : 0 < n)
+private noncomputable def uniformMixture {n : ℕ} (hn : 0 < n)
     (f : Fin n → V → Bool) : PMF (V → Bool) :=
   letI : NeZero n := ⟨hn.ne'⟩
   (Probability.PMF.uniformOfFintype (Fin n)).map f
 
 /-- Every supported selector of a uniform mixture is one of its listed selectors. -/
-theorem admissible_uniformMixture {n : ℕ} (hn : 0 < n)
+private theorem admissible_uniformMixture {n : ℕ} (hn : 0 < n)
     (f : Fin n → V → Bool) (C : (V → Bool) → Prop) (hC : ∀ i, C (f i)) :
     Admissible C (uniformMixture hn f) := by
   intro g hg
@@ -469,7 +513,7 @@ theorem admissible_uniformMixture {n : ℕ} (hn : 0 < n)
   exact hC i
 
 /-- Pairwise disjoint event sets in a uniform list give event probability at most `1/n`. -/
-theorem uniformMixture_probability_le {n : ℕ} (hn : 0 < n)
+private theorem uniformMixture_probability_le {n : ℕ} (hn : 0 < n)
     (f : Fin n → V → Bool) (E : (V → Bool) → V → Prop)
     (hdis : ∀ v i j, E (f i) v → E (f j) v → i = j) (v : V) :
     eventProbability (uniformMixture hn f) E v ≤ 1 / (n : ℝ) := by
@@ -489,17 +533,16 @@ namespace Problem
 variable (P : Problem V)
 
 /-- The exact everywhere-correct lower bound applies to every common random labeling law. -/
-theorem correct_lower {D : ℕ} (hD : P.classDistance = D) (μ : PMF (V → Bool))
+private theorem correct_lower {D : ℕ} (hD : P.classDistance = D) (μ : PMF (V → Bool))
     (hμ : Admissible P.Correct μ) :
     ∃ v, 1 / (((D + 1) / 2 : ℕ) : ℝ) ≤ eventProbability μ P.Boundary v := by
   let k := (D + 1) / 2
-  have hk : 0 < k := by have := P.classDistance_pos hD; dsimp [k]; omega
   obtain ⟨a, b, ha, hb, p, hp⟩ := P.exists_walk_of_classDistance hD
   have h0 : p.getVert 0 = a := p.getVert_zero
   have hlast : p.getVert D = b := by rw [← hp]; exact p.getVert_length
   have hadj : ∀ i, i < D → P.graph.Adj (p.getVert i) (p.getVert (i + 1)) :=
     fun i hi => p.adj_getVert_succ (hp ▸ hi)
-  obtain ⟨j, hj⟩ := cover_probability_lower hk μ P.Boundary
+  obtain ⟨j, hj⟩ := cover_probability_lower μ P.Boundary
     (fun j : Fin k => p.getVert (2 * j.val + 1)) (by
       intro f hf
       have hcorrect := hμ f hf
@@ -510,11 +553,11 @@ theorem correct_lower {D : ℕ} (hD : P.classDistance = D) (μ : PMF (V → Bool
   exact ⟨_, hj⟩
 
 /-- The exact joint-defect lower bound, with no correctness restriction on the law. -/
-theorem joint_lower {D : ℕ} (hD : P.classDistance = D) (μ : PMF (V → Bool)) :
+private theorem joint_lower {D : ℕ} (hD : P.classDistance = D) (μ : PMF (V → Bool)) :
     ∃ v, 1 / ((((D + 1) / 2 + 1 : ℕ)) : ℝ) ≤ eventProbability μ P.Bad v := by
   let k := (D + 1) / 2
   obtain ⟨a, b, ha, hb, p, hp⟩ := P.exists_walk_of_classDistance hD
-  obtain ⟨j, hj⟩ := cover_probability_lower (Nat.zero_lt_succ k) μ P.Bad
+  obtain ⟨j, hj⟩ := cover_probability_lower μ P.Bad
     (fun j : Fin (k + 1) => p.getVert (min (2 * j.val) D)) (by
       intro f _
       apply alternating_bad_cover P (by dsimp [k]; omega) p.getVert
@@ -525,17 +568,16 @@ theorem joint_lower {D : ℕ} (hD : P.classDistance = D) (μ : PMF (V → Bool))
 
 /-- The exact lower bound under neighborhood correctness uses the interior chain, whose
 endpoints are forced by the closed neighborhoods of the original endpoints. -/
-theorem neighborhood_lower {D : ℕ} (hD : P.classDistance = D) (hlarge : 3 ≤ D)
+private theorem neighborhood_lower {D : ℕ} (hD : P.classDistance = D) (hlarge : 3 ≤ D)
     (μ : PMF (V → Bool)) (hμ : Admissible P.NeighborhoodCorrect μ) :
     ∃ v, 1 / ((((D + 1) / 2 - 1 : ℕ)) : ℝ) ≤ eventProbability μ P.Boundary v := by
   let k := (D + 1) / 2 - 1
-  have hk : 0 < k := by dsimp [k]; omega
   obtain ⟨a, b, ha, hb, p, hp⟩ := P.exists_walk_of_classDistance hD
   have h0 : p.getVert 0 = a := p.getVert_zero
   have hlast : p.getVert D = b := by rw [← hp]; exact p.getVert_length
   have hadj : ∀ i, i < D → P.graph.Adj (p.getVert i) (p.getVert (i + 1)) :=
     fun i hi => p.adj_getVert_succ (hp ▸ hi)
-  obtain ⟨j, hj⟩ := cover_probability_lower hk μ P.Boundary
+  obtain ⟨j, hj⟩ := cover_probability_lower μ P.Boundary
     (fun j : Fin k => p.getVert (2 * j.val + 1 + 1)) (by
       intro f hf
       have hc := hμ f hf
@@ -545,16 +587,15 @@ theorem neighborhood_lower {D : ℕ} (hD : P.classDistance = D) (hlarge : 3 ≤ 
         have hedge := hadj (D - 1) (by omega)
         rw [show D - 1 + 1 = D by omega, hlast] at hedge
         exact (hc b (p.getVert (D - 1)) (Or.inr hedge.symm)).2 hb
-      have hcvr := alternating_boundary_cover P (D := D - 2) (k := k)
+      exact alternating_boundary_cover P (D := D - 2) (k := k)
         (by dsimp [k]; omega) (fun i => p.getVert (i + 1))
         (fun i hi => hadj (i + 1) (by omega)) f
         (by simpa only [zero_add, show D - 2 + 1 = D - 1 by omega, hz, ho]
-          using Bool.false_ne_true)
-      exact hcvr)
+          using Bool.false_ne_true))
   exact ⟨_, hj⟩
 
 /-- The even breadth-first thresholds attain the everywhere-correct upper bound. -/
-theorem correct_upper {D : ℕ} (hD : P.classDistance = D) :
+private theorem correct_upper {D : ℕ} (hD : P.classDistance = D) :
     ∃ μ : PMF (V → Bool), Admissible P.Correct μ ∧
       ∀ v, eventProbability μ P.Boundary v ≤ 1 / (((D + 1) / 2 : ℕ) : ℝ) := by
   let k := (D + 1) / 2
@@ -567,17 +608,11 @@ theorem correct_upper {D : ℕ} (hD : P.classDistance = D) :
     exact_mod_cast (show 2 * i.val < D by have := i.isLt; dsimp [k] at *; omega)
   · apply uniformMixture_probability_le hk f P.Boundary
     intro v i j hi hj
-    have hi' := P.boundary_threshold hi
-    have hj' := P.boundary_threshold hj
-    apply Fin.ext
-    rcases hi' with hi' | hi' <;> rcases hj' with hj' | hj'
-    all_goals
-      have heq := hi'.symm.trans hj'
-      have heq' := ENat.natCast_inj.mp heq
-      omega
+    have := P.boundary_threshold_dist_le_one hi hj
+    exact Fin.ext (by omega)
 
 /-- The interior odd thresholds attain the neighborhood-correct upper bound. -/
-theorem neighborhood_upper {D : ℕ} (hD : P.classDistance = D) (hlarge : 3 ≤ D) :
+private theorem neighborhood_upper {D : ℕ} (hD : P.classDistance = D) (hlarge : 3 ≤ D) :
     ∃ μ : PMF (V → Bool), Admissible P.NeighborhoodCorrect μ ∧
       ∀ v, eventProbability μ P.Boundary v ≤ 1 / (((D + 1) / 2 - 1 : ℕ) : ℝ) := by
   let k := (D + 1) / 2 - 1
@@ -592,14 +627,8 @@ theorem neighborhood_upper {D : ℕ} (hD : P.classDistance = D) (hlarge : 3 ≤ 
       have := i.isLt; dsimp [k] at *; omega)
   · apply uniformMixture_probability_le hk f P.Boundary
     intro v i j hi hj
-    have hi' := P.boundary_threshold hi
-    have hj' := P.boundary_threshold hj
-    apply Fin.ext
-    rcases hi' with hi' | hi' <;> rcases hj' with hj' | hj'
-    all_goals
-      have heq := hi'.symm.trans hj'
-      have heq' := ENat.natCast_inj.mp heq
-      omega
+    have := P.boundary_threshold_dist_le_one hi hj
+    exact Fin.ext (by omega)
 
 variable {P} in
 /-- Neighborhood correctness prevents boundary at either forced class. -/
@@ -628,82 +657,65 @@ theorem Correct.bad_iff_boundary {f : V → Bool} (hc : P.Correct f) (v : V) :
   ⟨fun h => h.elim id (fun hn => (hn (hc v)).elim), Or.inl⟩
 
 /-- The two constants together with the interior odd thresholds attain the joint upper bound. -/
-theorem joint_upper {D : ℕ} (hD : P.classDistance = D) :
+private theorem joint_upper {D : ℕ} (hD : P.classDistance = D) :
     ∃ μ : PMF (V → Bool), ∀ v,
       eventProbability μ P.Bad v ≤ 1 / (((D + 1) / 2 + 1 : ℕ) : ℝ) := by
   let k := (D + 1) / 2
   let f : Fin (k + 1) → V → Bool := fun i =>
-    if i.val = 0 then fun _ => false else
-      if i.val = 1 then fun _ => true else P.threshold (2 * (i.val - 2) + 1)
-  have hnc (i : Fin (k + 1)) (hi : 2 ≤ i.val) :
-      P.NeighborhoodCorrect (P.threshold (2 * (i.val - 2) + 1)) := by
+    match i.val with
+    | 0 => fun _ => false
+    | 1 => fun _ => true
+    | m + 2 => P.threshold (2 * m + 1)
+  have hnc (m : ℕ) (hm : m + 2 < k + 1) : P.NeighborhoodCorrect (P.threshold (2 * m + 1)) := by
     apply P.threshold_neighborhoodCorrect (by omega)
     rw [hD]
-    exact_mod_cast (show 2 * (i.val - 2) + 1 + 1 < D by
-      have := i.isLt; dsimp [k] at *; omega)
-  have hbad (i : Fin (k + 1)) (hi : 2 ≤ i.val) {v : V} (hb : P.Bad (f i) v) :
-      P.Boundary (P.threshold (2 * (i.val - 2) + 1)) v := by
-    have hf : f i = P.threshold (2 * (i.val - 2) + 1) := by
-      simp only [f, ite_eq_right (show i.val ≠ 0 by omega), ite_eq_right (show i.val ≠ 1 by omega)]
-    rw [hf] at hb
-    exact ((hnc i hi).correct.bad_iff_boundary v).mp hb
+    exact_mod_cast (show 2 * m + 1 + 1 < D by dsimp [k] at hm; omega)
+  have hlt_contra {v : V} {i j : Fin (k + 1)} (hlt : i.val < j.val)
+      (hi : P.Bad (f i) v) (hj : P.Bad (f j) v) : False := by
+    have hi_lt := i.isLt
+    have hj_lt := j.isLt
+    dsimp only [f] at hi hj
+    rcases hi_val : i.val with _ | _ | m <;> rcases hj_val : j.val with _ | _ | n <;>
+      rw [hi_val] at hi hlt hi_lt <;> rw [hj_val] at hj hlt hj_lt
+    all_goals try omega
+    · exact Set.disjoint_left.mp P.disjoint ((P.bad_const_true v).mp hj)
+        ((P.bad_const_false v).mp hi)
+    · exact (hnc n hj_lt).not_boundary_of_forced (Or.inr ((P.bad_const_false v).mp hi))
+        (((hnc n hj_lt).correct.bad_iff_boundary v).mp hj)
+    · exact (hnc n hj_lt).not_boundary_of_forced (Or.inl ((P.bad_const_true v).mp hi))
+        (((hnc n hj_lt).correct.bad_iff_boundary v).mp hj)
+    · have := P.boundary_threshold_dist_le_one
+        (((hnc m hi_lt).correct.bad_iff_boundary v).mp hi)
+        (((hnc n hj_lt).correct.bad_iff_boundary v).mp hj)
+      omega
   refine ⟨uniformMixture (Nat.zero_lt_succ k) f,
-    uniformMixture_probability_le (Nat.zero_lt_succ k) f P.Bad ?_⟩
-  intro v i j hi hj
-  by_cases hi0 : i.val = 0
-  · have hv1 : v ∈ P.forcedOne := by simpa only [f, ite_eq_left hi0, bad_const_false] using hi
-    by_cases hj0 : j.val = 0
-    · exact Fin.ext (hi0.trans hj0.symm)
-    · by_cases hj1 : j.val = 1
-      · have hv0 : v ∈ P.forcedZero := by
-          simpa only [f, ite_eq_right hj0, ite_eq_left hj1, bad_const_true] using hj
-        exact (Set.disjoint_left.mp P.disjoint hv0 hv1).elim
-      · exact ((hnc j (by omega)).not_boundary_of_forced (Or.inr hv1)
-          (hbad j (by omega) hj)).elim
-  · by_cases hi1 : i.val = 1
-    · have hv0 : v ∈ P.forcedZero := by
-        simpa only [f, ite_eq_right hi0, ite_eq_left hi1, bad_const_true] using hi
-      by_cases hj0 : j.val = 0
-      · have hv1 : v ∈ P.forcedOne := by
-          simpa only [f, ite_eq_left hj0, bad_const_false] using hj
-        exact (Set.disjoint_left.mp P.disjoint hv0 hv1).elim
-      · by_cases hj1 : j.val = 1
-        · exact Fin.ext (hi1.trans hj1.symm)
-        · exact ((hnc j (by omega)).not_boundary_of_forced (Or.inl hv0)
-            (hbad j (by omega) hj)).elim
-    · have hib := hbad i (by omega) hi
-      by_cases hj0 : j.val = 0
-      · have hv1 : v ∈ P.forcedOne := by
-          simpa only [f, ite_eq_left hj0, bad_const_false] using hj
-        exact ((hnc i (by omega)).not_boundary_of_forced (Or.inr hv1) hib).elim
-      · by_cases hj1 : j.val = 1
-        · have hv0 : v ∈ P.forcedZero := by
-            simpa only [f, ite_eq_right hj0, ite_eq_left hj1, bad_const_true] using hj
-          exact ((hnc i (by omega)).not_boundary_of_forced (Or.inl hv0) hib).elim
-        · have hjb := hbad j (by omega) hj
-          have hi' := P.boundary_threshold hib
-          have hj' := P.boundary_threshold hjb
-          apply Fin.ext
-          rcases hi' with hi' | hi' <;> rcases hj' with hj' | hj'
-          all_goals
-            have heq' := ENat.natCast_inj.mp (hi'.symm.trans hj')
-            omega
+    uniformMixture_probability_le (Nat.zero_lt_succ k) f P.Bad fun v i j hi hj => ?_⟩
+  rcases lt_trichotomy i.val j.val with hlt | heq | hgt
+  · exact (hlt_contra hlt hi hj).elim
+  · exact Fin.ext heq
+  · exact (hlt_contra hgt hj hi).elim
 
-/-- Theorem 3.2: the exact joint defect is `1/(ceil(D/2)+1)`. The attained law is a
-uniform mixture of the two constants and the interior odd breadth-first thresholds. -/
+/-- Theorem 3.2 (semantic minimax profile and law attainment; not the `O(M + |E|)` BFS/sampler
+construction tracked in `#2527#issuecomment-6876568616`): the exact joint defect is
+`1/(ceil(D/2)+1)`. The attained law is a uniform mixture of the two constants and the interior
+odd breadth-first thresholds. -/
 theorem joint_optimum {D : ℕ} (hD : P.classDistance = D) :
     IsOptimum (fun _ => True) P.Bad (1 / (((D + 1) / 2 + 1 : ℕ) : ℝ)) := by
   obtain ⟨μ, hμ⟩ := P.joint_upper hD
   exact ⟨⟨μ, fun _ _ => trivial, hμ⟩, fun ν _ => P.joint_lower hD ν⟩
 
-/-- Theorem 3.2: the exact boundary optimum over everywhere-correct laws is `1/ceil(D/2)`.
-The attained law uniformly mixes the even breadth-first thresholds. -/
+/-- Theorem 3.2 (semantic minimax profile and law attainment; not the `O(M + |E|)` BFS/sampler
+construction tracked in `#2527#issuecomment-6876568616`): the exact boundary optimum over
+everywhere-correct laws is `1/ceil(D/2)`. The attained law uniformly mixes the even
+breadth-first thresholds. -/
 theorem correct_optimum {D : ℕ} (hD : P.classDistance = D) :
     IsOptimum P.Correct P.Boundary (1 / (((D + 1) / 2 : ℕ) : ℝ)) :=
   ⟨P.correct_upper hD, fun μ hμ => P.correct_lower hD μ hμ⟩
 
-/-- Theorem 3.2: for `D ≥ 3`, the exact neighborhood-correct optimum is `1/(ceil(D/2)-1)`.
-The attained law uniformly mixes the interior odd breadth-first thresholds. -/
+/-- Theorem 3.2 (semantic minimax profile and law attainment; not the `O(M + |E|)` BFS/sampler
+construction tracked in `#2527#issuecomment-6876568616`): for `D ≥ 3`, the exact
+neighborhood-correct optimum is `1/(ceil(D/2)-1)`. The attained law uniformly mixes the
+interior odd breadth-first thresholds. -/
 theorem neighborhood_optimum {D : ℕ} (hD : P.classDistance = D) (hlarge : 3 ≤ D) :
     IsOptimum P.NeighborhoodCorrect P.Boundary (1 / (((D + 1) / 2 - 1 : ℕ) : ℝ)) :=
   ⟨P.neighborhood_upper hD hlarge, fun μ hμ => P.neighborhood_lower hD hlarge μ hμ⟩
@@ -742,7 +754,9 @@ theorem disconnected_optima [Nonempty V] (hD : P.classDistance = ⊤) :
 @[expose] noncomputable def neighborhoodProfile : ℝ≥0∞ :=
   profile P.NeighborhoodCorrect P.Boundary
 
-/-- The complete finite-distance minimax profile equations of Theorem 3.2. -/
+/-- The complete finite-distance minimax profile equations of Theorem 3.2 (semantic minimax
+profile and law-attainment part only; not the `O(M + |E|)` BFS/sampler construction tracked
+in `#2527#issuecomment-6876568616`). -/
 theorem finite_profiles {D : ℕ} (hD : P.classDistance = D) :
     P.jointProfile = ENNReal.ofReal (1 / (((D + 1) / 2 + 1 : ℕ) : ℝ)) ∧
       P.correctProfile = ENNReal.ofReal (1 / (((D + 1) / 2 : ℕ) : ℝ)) ∧
