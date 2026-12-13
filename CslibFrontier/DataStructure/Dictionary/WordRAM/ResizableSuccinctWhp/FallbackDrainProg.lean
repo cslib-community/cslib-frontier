@@ -13,13 +13,12 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.StrideOmega
 
 /-!
-# Fallback Pool Slot Deletion, `topSwap` Undo, and Pure-Slab Compaction (`FallbackDrainProg`)
+# Fallback Pool Slot Deletion and `topSwap` Undo (`FallbackDrainProg`)
 
 This module is an intermediate certified-execution building block toward the `#3167` and `#5356`
 resizable succinct dictionary realizations ([BenderFarachColtonKuszmaulKuszmaul2024]), built atop
-`FallbackDemoteProg`. Downstream fallback dictionary deletion and fallback-entry routines
-consume `fbDeleteSlotProg`, `PoolItemsRefines.comp_perm`, `fbUndoTopSwapProg`,
-`fbCompactPureStepProg`, and `fbCompactPureLoopProg` under `#3167` and `#5356`.
+`FallbackDemoteProg`. Downstream routines under `#3167` and `#5356` consume `fbDeleteSlotProg`
+and `fbUndoTopSwapProg`.
 
 1. **Slot deletion (`fbDeleteSlotProg`):**
    Deletes any live fallback slot `hitP < nSide`. Tail slots delegate to the private
@@ -27,18 +26,11 @@ consume `fbDeleteSlotProg`, `PoolItemsRefines.comp_perm`, `fbUndoTopSwapProg`,
    `nSide`), while full-block slots run `fbMaybePromoteProg`, demote `hitP / L.mp.K` via
    `fbDemoteBlkProg`, and pop the relocated tail slot (`RealizesBounded .exact`, `¬ReadsWidth`,
    frame `L.OwnsAddr`).
-2. **Permutation transfer, `topSwap` undo, and pure-slab compaction:**
-   * `PoolItemsRefines.comp_perm` transports `PoolItemsRefines` along any bounded mutual inverse
-     pair on `[0, nSide)`.
-   * `fbUndoTopSwapProg` checks header slot `hdrBase + 4` (`topSwapAct`), reverts any partial
-     `topSwapCur`-slot range swap via `fbSwapRangeProg`, and clears `topSwapAct` to `0`
-     (`RealizesBounded .exact`, `¬ReadsWidth`, upper-bound cost `1` when idle and
-     `81 * bp.topSwapCur + 6` when active, frame `L.OwnsAddr`).
-   * `fbCompactPureStepProg` and `fbCompactPureLoopProg` sweep physical blocks `[0, bFull)` over
-     `(L, bFull) : BlockPoolSysLayout × ℕ` and cursor `(curBlk, sPure) : ℕ × ℕ`, swapping each pure
-     slab (`blkTag = 1`) and its three packed metadata lanes (`0, 1, 2`) into block `sPure`
-     (`RealizesBounded .exact`, `¬ReadsWidth`, single-step upper-bound cost `81 * L.mp.K + 39`
-     when pure and `3` otherwise, frame `L.mp.blkReg ∪ L.io.ownedSet`).
+2. **`topSwap` undo (`fbUndoTopSwapProg`):**
+   Checks header slot `hdrBase + 4` (`topSwapAct`), reverts any partial `topSwapCur`-slot range
+   swap via `fbSwapRangeProg`, and clears `topSwapAct` to `0` (`RealizesBounded .exact`,
+   `¬ReadsWidth`, upper-bound cost `1` when idle and `81 * bp.topSwapCur + 6` when active, frame
+   `L.OwnsAddr`).
 
 ## Main definitions
 
@@ -46,27 +38,15 @@ consume `fbDeleteSlotProg`, `PoolItemsRefines.comp_perm`, `fbUndoTopSwapProg`,
   slot deletion routine handling both tail slots and full-block slots.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fbUndoTopSwapProg`: certified undo
   routine for an interrupted top-boundary range swap (`topSwapAct = 1`).
-* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fbCompactPureStepProg`: single-step
-  pure-slab prefix compaction routine over `BlockPoolSysLayout × ℕ` and `ℕ × ℕ`.
-* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fbCompactPureLoopProg`: bounded
-  `fuel`-step compaction loop iterating `fbCompactPureStepProg`.
 
 ## Main results
 
 * `frontier_fbDeleteSlotProg`, `realizesBounded_fbDeleteSlot`, `fbDeleteSlotProg_spec`: frontier
   preservation, `RealizesBounded .exact` (`¬ReadsWidth`), and `Memory.FramedTriple` specification
   for `fbDeleteSlotProg`.
-* `PoolItemsRefines.comp_perm`: permutation invariance of `PoolItemsRefines` under bounded mutual
-  inverses on `[0, nSide)`.
 * `frontier_fbUndoTopSwapProg`, `realizesBounded_fbUndoTopSwap`, `fbUndoTopSwapProg_spec`:
   frontier preservation, `RealizesBounded .exact` (`¬ReadsWidth`), and `Memory.FramedTriple`
   specification for `fbUndoTopSwapProg`.
-* `frontier_fbCompactPureStep`, `realizesBounded_fbCompactPureStep`, `fbCompactPureStepProg_spec`:
-  frontier preservation, `RealizesBounded .exact` (`¬ReadsWidth`), and single-step
-  `Memory.FramedTriple` specification for `fbCompactPureStepProg`.
-* `frontier_fbCompactPureLoopProg`, `realizesBounded_fbCompactPureLoop`,
-  `fbCompactPureLoopProg_spec`: frontier preservation, `RealizesBounded .exact` (`¬ReadsWidth`),
-  and invariant-parameterized `Memory.FramedTriple` loop specification for `fbCompactPureLoopProg`.
 
 ## References
 
@@ -80,7 +60,6 @@ namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
 
 open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
 open Cslib.DataStructure Cslib.DataStructure.Memory
-open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.WordRAM.Resizable
 open Cslib.DataStructure.Dictionary.FeistelQuotient
 
@@ -91,16 +70,6 @@ private theorem equivSwap_lt {i j n x : ℕ} (hi : i < n) (hj : j < n) (hx : x <
 
 private theorem sixteen_le_pow {w : ℕ} (h11 : 11 ≤ w) : 16 ≤ 2 ^ w :=
   le_trans (by decide : 16 ≤ 2 ^ 11) (Nat.pow_le_pow_right (by decide) h11)
-
-private theorem div_mod_block {k blk off : ℕ} (hk : 0 < k) (hoff : off < k) :
-    (blk * k + off) / k = blk ∧ (blk * k + off) % k = off :=
-  ⟨by rw [Nat.add_comm, Nat.add_mul_div_right _ _ hk, Nat.div_eq_of_lt hoff, Nat.zero_add],
-   by rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hoff]⟩
-
-private theorem blk_read_lt_pow {mp : BlockPoolLayout} {w : ℕ} (hv : mp.Valid w)
-    (mem : ℕ → ℕ) (idx : ℕ) : readPacked mp.blkBase mp.ptrBits mp.w mem idx < 2 ^ w :=
-  Nat.lt_of_lt_of_le (readPacked_lt mp.blkBase mp.ptrBits mp.w mem idx)
-    (Nat.pow_le_pow_right (by decide) hv.hptrBits)
 
 private theorem sys_hdr_word_bounds {L : BlockPoolSysLayout} {w : ℕ} {s : Memory.State}
     (hv : L.Valid w) (hfr : L.inFrontier s.frontier) (hmem : Memory.WellFormed w s) :
@@ -331,7 +300,6 @@ private theorem fbPopTailAtProg_spec {U V bBits w maxT p : ℕ} {hBkt : ℕ → 
           (extractPagePair L.io.pgL s₀.mem).totalItems ∧
         ∀ idx < (extractPagePair L.io.pgL s₀.mem).virtLen L.io.partner.side,
           slotIoPairAt L.io.partner t.mem idx = slotIoPairAt L.io.partner s₀.mem idx) := by
-  dsimp only
   set fb := extractFallback L.mp s₀.mem
   set fbBase := fb.fullBlocks * L.mp.K
   set last := fb.nSide - 1
@@ -358,7 +326,6 @@ private theorem fbPopTailAtProg_spec {U V bBits w maxT p : ℕ} {hBkt : ℕ → 
     Set.subset_union_right) fun _ s₁ ⟨_, hwf₁, hfr₁, hfb₁, hio₁, harr₁, hpg₁⟩ _ => ?_).mono
     (by omega) fun _ _ h => h
   have hpb := ft_slotIoPopBack hwf₁ hv.io_valid (hfr₁.symm ▸ hfr.2) hio₁ (by omega)
-  dsimp only at hpb
   refine hpb.call (c₂ := 1) Set.subset_union_right
     fun _ s₂ ⟨_, hwf₂, hfr₂, hio₂Raw, harr₂, hpg₂⟩ hm₁₂ => ?_
   have hio₂ := popTail_slack_eq (fun hnz => (hpg₁ hnz).1) ▸ hio₂Raw
@@ -479,9 +446,7 @@ theorem realizesBounded_fbDeleteSlot :
     have hpW : hitP < 2 ^ w := hwords 27
     have h2w := sixteen_le_pow hv.mp_valid.eleven_le_w
     have hK := hv.mp_valid.K_pos
-    have hKlt : L.mp.K < 2 ^ w :=
-      Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_left _ (Nat.mul_pos (by decide) hv.mp_valid.hM))
-        hv.mp_valid.fit_tailOwner
+    have hKlt : L.mp.K < 2 ^ w := hv.mp_valid.fits_K
     have hdivLe : hitP / L.mp.K ≤ hitP := Nat.div_le_self _ _
     have hmodLt : hitP % L.mp.K < L.mp.K := Nat.mod_lt hitP hK
     have hwIo : 0 < L.io.pgL.w := hv.io_valid.hwEq ▸ hv.io_valid.hw
@@ -588,11 +553,11 @@ private theorem deleteSlot_full_branch {U V bBits w hitP : ℕ} {hBkt : ℕ → 
   iterate 2 framed_triple_step
   rw [show s₁.mem (L.mp.hdrBase + 1) = fb1 from rfl, show s₁.mem L.mp.hdrBase = fb.nSide from hns₁,
     ite_eq_left hblkLt₁, ite_eq_left hfb1Div]
-  have h68 : 6 * L.mp.M * L.mp.K ≤ 8 * L.mp.M * L.mp.K := Nat.mul_le_mul_right _ (by omega)
+  have h68 : 6 * L.mp.M * L.mp.K ≤ 8 * L.mp.M * L.mp.K := by stride_omega
   have hdm := fbDemoteBlkProg_spec hwf₁ hv (hfr₁.symm ▸ hfr) hval₁ h68 hfb1Le htl₁ hblkLt₁
     (hns₁.symm ▸ hio₁) (hns₁.symm ▸ href₁)
   have htlLe : (extractFallback L.mp s₁.mem).tailLen ≤ fb.tailLen := by
-    have hbm : fb.fullBlocks * L.mp.K ≤ fb1 * L.mp.K := Nat.mul_le_mul_right L.mp.K hblkLe₁
+    have hbm : fb.fullBlocks * L.mp.K ≤ fb1 * L.mp.K := by stride_omega
     change (extractFallback L.mp s₁.mem).nSide - fb1 * L.mp.K ≤ fb.nSide - fb.fullBlocks * L.mp.K
     rw [hns₁]
     omega
@@ -668,48 +633,11 @@ theorem fbDeleteSlotProg_spec {U V bBits w hitP : ℕ} {hBkt : ℕ → ℕ}
     have hK := hv.mp_valid.K_pos
     have hpGe : (extractFallback L.mp s₀.mem).fullBlocks * L.mp.K ≤ hitP :=
       Nat.le_of_not_lt fun h => hltBlk ((Nat.div_lt_iff_lt_mul hK).mpr h)
-    have h68 : 6 * L.mp.M * L.mp.K ≤ 8 * L.mp.M * L.mp.K := Nat.mul_le_mul_right _ (by omega)
+    have h68 : 6 * L.mp.M * L.mp.K ≤ 8 * L.mp.M * L.mp.K := by stride_omega
     exact (fbPopTailAtProg_spec hwf hv hfr hfb h68 hio href hpGe hpLt u howP hprP).mono
       (by omega) fun _ _ h => h
 
-/-! ## Section 2: Permutation Transfer, `topSwap` Undo, and Pure-Slab Compaction -/
-
-/-- Transport `PoolItemsRefines` along any pair of mutual inverses `(σ, σInv)` preserving the
-prefix `[0, nSide)`. -/
-theorem PoolItemsRefines.comp_perm {U V bBits : ℕ} {hBkt : ℕ → ℕ} {nSide : ℕ}
-    {ow ow' : ℕ → ℕ} {pr pr' : ℕ → ℕ × ℕ} {s_abs : Fin U → Option (Fin V)}
-    (h : PoolItemsRefines U V bBits hBkt nSide ow pr s_abs)
-    (σ σInv : ℕ → ℕ)
-    (hleft : ∀ p < nSide, σInv (σ p) = p)
-    (hright : ∀ q < nSide, σ (σInv q) = q)
-    (hlt : ∀ p < nSide, σ p < nSide)
-    (hltInv : ∀ q < nSide, σInv q < nSide)
-    (how : ∀ p < nSide, ow' p = ow (σ p))
-    (hpr : ∀ p < nSide, pr' p = pr (σ p)) :
-    PoolItemsRefines U V bBits hBkt nSide ow' pr' s_abs where
-  slot_valid p hp := by
-    rw [how p hp, hpr p hp]
-    exact h.slot_valid _ (hlt p hp)
-  slot_inj p₁ hp₁ p₂ hp₂ he1 he2 := by
-    rw [how p₁ hp₁, how p₂ hp₂] at he1
-    rw [hpr p₁ hp₁, hpr p₂ hp₂] at he2
-    have hσ := congrArg σInv (h.slot_inj _ (hlt p₁ hp₁) _ (hlt p₂ hp₂) he1 he2)
-    rwa [hleft p₁ hp₁, hleft p₂ hp₂] at hσ
-  models u v := by
-    rw [h.models u v]
-    constructor
-    · rintro ⟨q, hq, h1, h2, h3⟩
-      refine ⟨σInv q, hltInv q hq, ?_, ?_, ?_⟩
-      · rw [how _ (hltInv q hq), hright q hq]
-        exact h1
-      · rw [hpr _ (hltInv q hq), hright q hq]
-        exact h2
-      · rw [hpr _ (hltInv q hq), hright q hq]
-        exact h3
-    · rintro ⟨p, hp, h1, h2, h3⟩
-      rw [how p hp] at h1
-      rw [hpr p hp] at h2 h3
-      exact ⟨σ p, hlt p hp, h1, h2, h3⟩
+/-! ## Section 2: `topSwap` Undo -/
 
 /-- Undo an active partial top-boundary swap (`hdrBase + 4 = 1`) by reverting the swapped
 `topSwapCur`-slot prefix between `topSwapSrc * K` and `topSwapDst * K` via `fbSwapRangeProg` and
@@ -765,76 +693,43 @@ private theorem blockPoolRep_clear_topSwap {w : ℕ} {mp : BlockPoolLayout} {bp 
       Function.update ((mp.packedLayout hval).abs m₀) (.hdr 4) 0)
     (hm₀ : BlockPoolRep mp bp m₀) (hm₀Fits : ∀ j < 8, Fits w (m₀ (mp.hdrBase + j))) :
     BlockPoolRep mp { bp with topSwapAct := 0 } m := by
-  have hh : ∀ j < 8, m (mp.hdrBase + j) = (mp.packedLayout hval).abs m (.hdr j) :=
-    fun j hj => (mp.abs_hdr hval hj (hval.hwEq ▸ hmFits j hj)).symm
-  have h03 : ∀ j < 4, m (mp.hdrBase + j) = m₀ (mp.hdrBase + j) := fun j hj => by
-    have hne : (.hdr j : BlockPoolCell) ≠ .hdr 4 := fun h => by
-      cases h
-      omega
-    rw [hh j (by omega), habs, Function.update_of_ne hne,
-      mp.abs_hdr hval (by omega) (hval.hwEq ▸ hm₀Fits j (by omega))]
-  have h4 : m (mp.hdrBase + 4) = 0 := by rw [hh 4 (by decide), habs, Function.update_self]
-  have h5 : m (mp.hdrBase + 5) = bp.topSwapSrc := by
-    rw [hh 5 (by decide), habs, Function.update_of_ne (fun h => by cases h),
-      mp.abs_hdr hval (by decide) (hval.hwEq ▸ hm₀Fits 5 (by decide)), hm₀.hdr_topSwapSrc]
-  have h6 : m (mp.hdrBase + 6) = bp.topSwapDst := by
-    rw [hh 6 (by decide), habs, Function.update_of_ne (fun h => by cases h),
-      mp.abs_hdr hval (by decide) (hval.hwEq ▸ hm₀Fits 6 (by decide)), hm₀.hdr_topSwapDst]
-  have h7 : m (mp.hdrBase + 7) = bp.topSwapCur := by
-    rw [hh 7 (by decide), habs, Function.update_of_ne (fun h => by cases h),
-      mp.abs_hdr hval (by decide) (hval.hwEq ▸ hm₀Fits 7 (by decide)), hm₀.hdr_topSwapCur]
-  exact BlockPoolRep.of_nonHdr_abs hval hcv hm₀ h03 h4 h5 h6 h7 fun c hc _ => by
-    rw [habs, Function.update_of_ne (hc 4)]
-
-private theorem topSwap_range_disj {src dst bFull cur k nSide : ℕ}
-    (hcur : cur < k) (hsrc : src < bFull) (hdst : dst < bFull) (hne : src ≠ dst)
-    (hbf : bFull * k ≤ nSide) :
-    src * k + cur ≤ nSide ∧ dst * k + cur ≤ nSide ∧
-      (src * k = dst * k ∨ src * k + cur ≤ dst * k ∨ dst * k + cur ≤ src * k) := by
-  refine ⟨by stride_omega, by stride_omega, ?_⟩
-  rcases lt_trichotomy src dst with hlt | heq | hgt
-  · exact Or.inr (Or.inl (by stride_omega))
-  · exact absurd heq hne
-  · exact Or.inr (Or.inr (by stride_omega))
-
-private theorem div_mod_range_hit {a b cur k p : ℕ} (hk : 0 < k) (hcur : cur < k)
-    (hr : a * k ≤ p ∧ p < a * k + cur) :
-    p / k = a ∧ p % k = p - a * k ∧ p - a * k < cur ∧
-    (b * k + (p - a * k)) / k = b ∧ (b * k + (p - a * k)) % k = p - a * k := by
-  have hoff : p - a * k < k := by omega
-  have h1 := div_mod_block hk hoff (blk := a)
-  have h2 := div_mod_block hk hoff (blk := b)
-  rw [Nat.add_sub_of_le hr.1] at h1
-  exact ⟨h1.1, h1.2, by omega, h2.1, h2.2⟩
+  have hh : ∀ j < 8, j ≠ 4 → m (mp.hdrBase + j) = m₀ (mp.hdrBase + j) := fun j hj hne => by
+    rw [← mp.abs_hdr (m := m) hval hj (hval.hwEq ▸ hmFits j hj), habs,
+      Function.update_of_ne (fun h => hne (BlockPoolCell.hdr.inj h)),
+      mp.abs_hdr (m := m₀) hval hj (hval.hwEq ▸ hm₀Fits j hj)]
+  exact BlockPoolRep.of_nonHdr_abs hval hcv hm₀ (fun j hj => hh j (by omega) (by omega))
+    (by rw [← mp.abs_hdr (m := m) hval (by decide) (hval.hwEq ▸ hmFits 4 (by decide)), habs,
+      Function.update_self]) ((hh 5 (by decide) (by decide)).trans hm₀.hdr_topSwapSrc)
+    ((hh 6 (by decide) (by decide)).trans hm₀.hdr_topSwapDst)
+    ((hh 7 (by decide) (by decide)).trans hm₀.hdr_topSwapCur) fun c hc _ => by
+      rw [habs, Function.update_of_ne (hc 4)]
 
 private theorem undoTopSwap_effBlk_eq {bp : BlockPoolState} {k : ℕ} (hk : 0 < k)
     (hact1 : bp.topSwapAct = 1) (hcurK : bp.topSwapCur < k) (p : ℕ) :
     let σ := swapRangeIdx (bp.topSwapSrc * k) (bp.topSwapDst * k) bp.topSwapCur
     p / k = bp.effBlk (σ p / k) (σ p % k) ∧ p % k = σ p % k := by
+  have hit : ∀ a b, a * k ≤ p → p < a * k + bp.topSwapCur →
+      Equiv.swap bp.topSwapSrc bp.topSwapDst b = a →
+      p / k = bp.effBlk ((b * k + (p - a * k)) / k) ((b * k + (p - a * k)) % k) ∧
+        p % k = (b * k + (p - a * k)) % k := fun a b ha1 ha2 hsw => by
+    have hoff : p - a * k < k := by omega
+    have hdm : ∀ c, (c * k + (p - a * k)) / k = c ∧ (c * k + (p - a * k)) % k = p - a * k :=
+      fun c => ⟨by rw [Nat.add_comm, Nat.add_mul_div_right _ _ hk, Nat.div_eq_of_lt hoff,
+        Nat.zero_add], by rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hoff]⟩
+    rw [(hdm b).1, (hdm b).2, BlockPoolState.effBlk, ite_eq_left ⟨hact1, by omega⟩, hsw]
+    exact ⟨(congrArg (· / k) (Nat.add_sub_of_le ha1).symm).trans (hdm a).1,
+      (congrArg (· % k) (Nat.add_sub_of_le ha1).symm).trans (hdm a).2⟩
   dsimp only
-  unfold swapRangeIdx BlockPoolState.effBlk
-  by_cases h1 : bp.topSwapSrc * k ≤ p ∧ p < bp.topSwapSrc * k + bp.topSwapCur
-  · obtain ⟨hpd, hpm, hlt, hqd, hqm⟩ := div_mod_range_hit (b := bp.topSwapDst) hk hcurK h1
-    rw [ite_eq_left h1, hpd, hpm, hqd, hqm, ite_eq_left ⟨hact1, hlt⟩, Equiv.swap_apply_right]
-    exact ⟨rfl, rfl⟩
-  · rw [ite_eq_right h1]
-    by_cases h2 : bp.topSwapDst * k ≤ p ∧ p < bp.topSwapDst * k + bp.topSwapCur
-    · obtain ⟨hpd, hpm, hlt, hqd, hqm⟩ := div_mod_range_hit (b := bp.topSwapSrc) hk hcurK h2
-      rw [ite_eq_left h2, hpd, hpm, hqd, hqm, ite_eq_left ⟨hact1, hlt⟩, Equiv.swap_apply_left]
-      exact ⟨rfl, rfl⟩
-    · rw [ite_eq_right h2]
-      refine ⟨?_, rfl⟩
-      by_cases hc : bp.topSwapAct = 1 ∧ p % k < bp.topSwapCur
-      · have hpDm : p / k * k + p % k = p :=
-          (congrArg (· + p % k) (Nat.mul_comm _ _)).trans (Nat.div_add_mod p k)
-        have hns : p / k ≠ bp.topSwapSrc := fun he =>
-          have h : bp.topSwapSrc * k + p % k = p := he ▸ hpDm
-          h1 ⟨by omega, by omega⟩
-        have hnd : p / k ≠ bp.topSwapDst := fun he =>
-          have h : bp.topSwapDst * k + p % k = p := he ▸ hpDm
-          h2 ⟨by omega, by omega⟩
-        rw [ite_eq_left hc, Equiv.swap_apply_of_ne_of_ne hns hnd]
-      · rw [ite_eq_right hc]
+  unfold swapRangeIdx
+  split_ifs with h1 h2
+  · exact hit _ _ h1.1 h1.2 (Equiv.swap_apply_right _ _)
+  · exact hit _ _ h2.1 h2.2 (Equiv.swap_apply_left _ _)
+  · refine ⟨?_, rfl⟩
+    unfold BlockPoolState.effBlk
+    split_ifs with hc
+    · exact (Equiv.swap_apply_of_ne_of_ne (fun he => h1 ⟨by stride_omega, by stride_omega⟩)
+        (fun he => h2 ⟨by stride_omega, by stride_omega⟩)).symm
+    · rfl
 
 private theorem undoTopSwap_active {U V bBits w slack : ℕ} {hBkt : ℕ → ℕ}
     {s_abs : Fin U → Option (Fin V)} {L : BlockPoolSysLayout} {bp : BlockPoolState}
@@ -865,56 +760,57 @@ private theorem undoTopSwap_active {U V bBits w slack : ℕ} {hBkt : ℕ → ℕ
           extractPageUnperm L.io.pgL t.mem = extractPageUnperm L.io.pgL s₀.mem ∧
           ∀ idx < (extractPagePair L.io.pgL s₀.mem).virtLen L.io.partner.side,
             slotIoPairAt L.io.partner t.mem idx = slotIoPairAt L.io.partner s₀.mem idx) := by
-  dsimp only
   obtain ⟨hhb, _, _, _, _, _⟩ := BlockPoolLayout.inFrontier_bounds hfr.1
   obtain ⟨hcurK, hsrcB, hdstB, _, hne⟩ := hcv.topSwap_valid hact1
   have hK := hv.mp_valid.K_pos
+  have hcurK' : bp.topSwapCur < L.mp.K := hrep.K_eq ▸ hcurK
   have hbfLe : bp.bFull * L.mp.K ≤ bp.nSide := hrep.K_eq ▸ Nat.div_mul_le_self bp.nSide bp.K
-  obtain ⟨hb1, hb2, hdisj⟩ := topSwap_range_disj (hrep.K_eq ▸ hcurK) hsrcB hdstB hne hbfLe
-  have hsDiv : bp.topSwapSrc ≤ bp.nSide / L.mp.K := by stride_omega
-  have hdDiv : bp.topSwapDst ≤ bp.nSide / L.mp.K := by stride_omega
+  have hb1 : bp.topSwapSrc * L.mp.K + bp.topSwapCur ≤ bp.nSide := by stride_omega
+  have hb2 : bp.topSwapDst * L.mp.K + bp.topSwapCur ≤ bp.nSide := by stride_omega
+  have hdisj : bp.topSwapSrc * L.mp.K = bp.topSwapDst * L.mp.K ∨
+      bp.topSwapSrc * L.mp.K + bp.topSwapCur ≤ bp.topSwapDst * L.mp.K ∨
+      bp.topSwapDst * L.mp.K + bp.topSwapCur ≤ bp.topSwapSrc * L.mp.K :=
+    (lt_trichotomy bp.topSwapSrc bp.topSwapDst).elim (fun _ => Or.inr (Or.inl (by stride_omega)))
+      (Or.elim · (fun heq => absurd heq hne) fun _ => Or.inr (Or.inr (by stride_omega)))
   iterate 4 framed_triple_step
-  rw [show s₀.mem L.mp.hdrBase = bp.nSide from hrep.hdr_nSide, hrep.hdr_topSwapSrc,
-    hrep.hdr_topSwapDst, hrep.hdr_topSwapCur, ite_eq_left hsDiv, ite_eq_left hdDiv]
+  rw [(congrArg s₀.mem (Nat.add_zero L.mp.hdrBase).symm).trans hrep.hdr_nSide,
+    hrep.hdr_topSwapSrc, hrep.hdr_topSwapDst, hrep.hdr_topSwapCur,
+    ite_eq_left (by stride_omega : bp.topSwapSrc ≤ bp.nSide / L.mp.K),
+    ite_eq_left (by stride_omega : bp.topSwapDst ≤ bp.nSide / L.mp.K)]
   set σ := swapRangeIdx (bp.topSwapSrc * L.mp.K) (bp.topSwapDst * L.mp.K) bp.topSwapCur
   have hsr := fbSwapRangeProg_spec (args := ⟨L, bp.topSwapSrc * L.mp.K, bp.topSwapDst * L.mp.K,
     bp.topSwapCur⟩) hwf hv hfr hio hb1 hb2 hdisj
   dsimp only at hsr
   refine (hsr.call (c₂ := 1) Set.subset_union_right
     fun _ s₁ ⟨_, hwf₁, hfr₁, hio₁, harr₁, hpg₁⟩ hm₁ => ?_).mono (by omega) fun _ _ h => h
-  have h0Fit : Fits w 0 := Nat.pow_pos (by decide : 0 < 2)
   have hrep₁ := BlockPoolRep.congr_mem hv.mp_valid hcv hrep fun a ha =>
     hm₁.2 a (hfr.1 a ha) (Set.disjoint_left.mp hv.disjoint ha)
-  refine (ft_wrHdr_abs hv.mp_valid hwf₁ (hfr₁.symm ▸ hfr.1) (j := 4) (by decide) h0Fit).weaken
-    (fun _ ha => Or.inl (L.mp.reg_sub_fp.1 ha)) fun _ t ⟨_, hfr₂, hwf₂, habs⟩ hm₂ => ?_
+  refine (ft_wrHdr_abs hv.mp_valid hwf₁ (hfr₁.symm ▸ hfr.1) (j := 4) (by decide)
+    (Nat.pow_pos (by decide : 0 < 2))).weaken (fun _ ha => Or.inl (L.mp.reg_sub_fp.1 ha))
+    fun _ t ⟨_, hfr₂, hwf₂, habs⟩ hm₂ => ?_
   have hioEq : ∀ a ∈ L.io.ownedSet, t.mem a = s₁.mem a := fun a ha =>
     hm₂.2 a (hfr₁.symm ▸ hfr.2.mem_owned_lt ha) fun haHdr =>
       Set.disjoint_left.mp hv.disjoint (L.mp.reg_sub_fp.1 haHdr) ha
   have hwIo : 0 < L.io.pgL.w := hv.io_valid.hwEq ▸ hv.io_valid.hw
   obtain ⟨hio₂, harr₂⟩ := L.io.congr_of_outside hwIo hio₁ hioEq
-  have howσ : ∀ p < bp.nSide, ({ bp with topSwapAct := 0 }.ownerOf p).1 = (bp.ownerOf (σ p)).1 := by
-    intro p _
-    obtain ⟨heff, hmod⟩ := undoTopSwap_effBlk_eq hK hact1 (hrep.K_eq ▸ hcurK) p
-    unfold BlockPoolState.ownerOf BlockPoolState.ownerOfTail
-    dsimp only
-    have h0Eff : ∀ B off, ({ bp with topSwapAct := 0 } : BlockPoolState).effBlk B off = B :=
-      fun _ _ => ite_eq_right fun h => Nat.zero_ne_one h.1
-    rw [h0Eff, show ∀ b, ({ bp with topSwapAct := 0 } : BlockPoolState).actCur b = bp.actCur b from
-      fun _ => rfl, hrep.K_eq, heff, hmod]
   refine ⟨rfl, hwf₂, hfr₂.trans hfr₁,
     { hcv with
-      tbAlloc := { hcv.tbAlloc with }
-      topSwap_act_le := Nat.zero_le 1
-      topSwap_valid := fun h => absurd h Nat.zero_ne_one },
+      tbAlloc := ⟨hcv.tbAlloc.tb_fwd, hcv.tbAlloc.freeTb_valid, hcv.tbAlloc.freeTb_inj,
+        hcv.tbAlloc.tbHighWater_supply, hcv.tbAlloc.tbHighWater_le_max⟩
+      topSwap_act_le := Nat.zero_le 1, topSwap_valid := fun h => absurd h Nat.zero_ne_one },
     blockPoolRep_clear_topSwap hv.mp_valid (fun _ _ => hwf₂.mem_fits _) hcv habs
       hrep₁ (fun _ _ => hwf₁.mem_fits _),
     hio₂, href.comp_involution σ (fun _ _ => swapRangeIdx_involutive hdisj)
-      (fun _ hp => swapRangeIdx_lt hb1 hb2 hp) howσ (fun p hp => (harr₂ p hp).trans (harr₁ p hp)),
-    fun hnz => ?_⟩
-  obtain ⟨hu₁, hp₁⟩ := hpg₁ hnz
-  obtain ⟨hu₂, hp₂⟩ := L.io.partner_congr_of_outside hwIo hio₁ hioEq hnz
-  exact ⟨hu₂.trans hu₁, fun idx hi =>
-    (hp₂ idx (congrArg (fun u => u.st.virtLen L.io.partner.side) hu₁.symm ▸ hi)).trans (hp₁ idx hi)⟩
+      (fun _ hp => swapRangeIdx_lt hb1 hb2 hp) (fun p _ => by
+        obtain ⟨heff, hmod⟩ := undoTopSwap_effBlk_eq hK hact1 hcurK' p
+        simp only [BlockPoolState.ownerOf, BlockPoolState.ownerOfTail, BlockPoolState.effBlk,
+          BlockPoolState.actCur, ite_eq_right (fun h : (0 : ℕ) = 1 ∧ _ => Nat.zero_ne_one h.1),
+          hrep.K_eq, heff, hmod]
+        rfl) (fun p hp => (harr₂ p hp).trans (harr₁ p hp)),
+    fun hnz => ⟨(L.io.partner_congr_of_outside hwIo hio₁ hioEq hnz).1.trans (hpg₁ hnz).1,
+      fun idx hi => ((L.io.partner_congr_of_outside hwIo hio₁ hioEq hnz).2 idx
+        (congrArg (fun u => u.st.virtLen L.io.partner.side) (hpg₁ hnz).1.symm ▸ hi)).trans
+          ((hpg₁ hnz).2 idx hi)⟩⟩
 
 /-- `Memory.FramedTriple` specification for `fbUndoTopSwapProg` (upper-bound cost `1` when
 `bp.topSwapAct = 0` and `81 * bp.topSwapCur + 6` when `bp.topSwapAct = 1`, frame `L.OwnsAddr`). -/
@@ -936,396 +832,21 @@ theorem fbUndoTopSwapProg_spec {U V bBits w slack : ℕ} {hBkt : ℕ → ℕ}
           extractPageUnperm L.io.pgL t.mem = extractPageUnperm L.io.pgL s₀.mem ∧
           ∀ idx < (extractPagePair L.io.pgL s₀.mem).virtLen L.io.partner.side,
             slotIoPairAt L.io.partner t.mem idx = slotIoPairAt L.io.partner s₀.mem idx) := by
-  dsimp only
   obtain ⟨hhb, _, _, _, _, _⟩ := BlockPoolLayout.inFrontier_bounds hfr.1
   unfold fbUndoTopSwapProg
-  rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hcv.topSwap_act_le with h0 | h1
-  · rw [ite_eq_right (by omega : bp.topSwapAct ≠ 1)]
-    have hbpEq : { bp with topSwapAct := 0 } = bp := by
-      cases bp
-      dsimp only at h0 ⊢
-      subst h0
-      rfl
-    framed_triple_step
-    dsimp only
-    rw [hrep.hdr_topSwapAct, ite_eq_right (by omega : bp.topSwapAct ≠ 1)]
-    exact (Memory.FramedTriple.pure
-      ⟨rfl, hwf, rfl, hbpEq ▸ hcv, hbpEq ▸ hrep, hio, hbpEq ▸ href,
-        fun _ => ⟨rfl, fun _ _ => rfl⟩⟩).mono (Nat.zero_le _) fun _ _ h => h
-  · rw [ite_eq_left h1]
-    framed_triple_step
-    dsimp only
-    rw [hrep.hdr_topSwapAct, ite_eq_left h1]
-    exact undoTopSwap_active hwf hv hfr hcv hrep h1 hio href
-
-private def fbSwapSlabLaneProg : (BlockPoolLayout × ℕ) × (ℕ × ℕ) → Memory.Prog Unit
-  | ((mp, lane), (curBlk, sPure)) => do
-    let v₁ ← rdBlkArrProg (mp, 4 * sPure + lane)
-    let v₂ ← rdBlkArrProg (mp, 4 * curBlk + lane)
-    wrBlkArrProg (mp, (4 * sPure + lane, v₂))
-    wrBlkArrProg (mp, (4 * curBlk + lane, v₁))
-
-private theorem realizesBounded_fbSwapSlabLane :
-    RealizesBounded .exact fbSwapSlabLaneProg
-      (WordEncoding.encode (α := (BlockPoolLayout × ℕ) × (ℕ × ℕ)))
-      (WordEncoding.encode (α := Unit))
-      (fun w ((mp, lane), (curBlk, sPure)) _ =>
-        mp.Valid w ∧ lane < 4 ∧ curBlk < mp.maxBlks ∧ sPure < mp.maxBlks)
-      (fun _ _ => 0) := by
-  have hrd := realizesBounded_rdBlkArr
-  have hwr := realizesBounded_wrBlkArr
-  realize
-  all_goals
-    rcases d with ⟨⟨mp, lane⟩, ⟨curBlk, sPure⟩⟩
-    obtain ⟨hv, hlane, hcur, hsp⟩ := h
-    have hfit := hv.hfitBlk
-    have h2w := sixteen_le_pow hv.eleven_le_w
-    have hv1 := blk_read_lt_pow hv s.mem (4 * sPure + lane)
-    have hv2 := blk_read_lt_pow hv s.mem (4 * curBlk + lane)
-    dsimp only [Fits, StateTransitionSpec.clientState, StateTransitionSpec.clientResult] at *
-    first | exact hv | exact hv1 | exact hv2 | omega
-
-private theorem ft_fbSwapSlabLane {w lane curBlk sPure : ℕ} {mp : BlockPoolLayout}
-    {s₀ : Memory.State} (hwf : Memory.WellFormed w s₀) (hv : mp.Valid w)
-    (hfr : mp.inFrontier s₀.frontier) (hlane : lane < 4)
-    (hcur : curBlk < mp.maxBlks) (hsp : sPure < mp.maxBlks) :
-    Memory.FramedTriple w s₀ (fbSwapSlabLaneProg ((mp, lane), (curBlk, sPure))) 12 mp.blkReg
-      fun r t =>
-        r = () ∧ Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧
-        ∀ b < mp.maxBlks, ∀ ln < 4,
-          readPacked mp.blkBase mp.ptrBits mp.w t.mem (4 * b + ln) =
-            readPacked mp.blkBase mp.ptrBits mp.w s₀.mem
-              (4 * (if ln = lane then Equiv.swap sPure curBlk b else b) + ln) := by
-  set v₁ := readPacked mp.blkBase mp.ptrBits mp.w s₀.mem (4 * sPure + lane)
-  set v₂ := readPacked mp.blkBase mp.ptrBits mp.w s₀.mem (4 * curBlk + lane)
-  have hr1 := ft_rdBlk hv hfr (idx := 4 * sPure + lane) (by omega)
-  have hr2 := ft_rdBlk hv hfr (idx := 4 * curBlk + lane) (by omega)
-  unfold fbSwapSlabLaneProg
-  refine Memory.FramedTriple.mono (c := 2 + (2 + 8)) ?_ (by decide) fun _ _ h => h
-  iterate 2 framed_triple_step
-  refine (ft_wrBlk hv hwf hfr (idx := 4 * sPure + lane) (val := v₂) (by omega)
-    (readPacked_lt mp.blkBase mp.ptrBits mp.w s₀.mem _)).call (c₂ := 4) Set.Subset.rfl
-    fun _ s₁ ⟨_, hfr₁, hwf₁, hself₁, hne₁⟩ _ => ?_
-  refine (ft_wrBlk hv hwf₁ (hfr₁.symm ▸ hfr) (idx := 4 * curBlk + lane) (val := v₁) (by omega)
-    (readPacked_lt mp.blkBase mp.ptrBits mp.w s₀.mem _)).mono le_rfl
-    fun r t ⟨hr, hfr₂, hwf₂, hself₂, hne₂⟩ =>
-    ⟨hr, hwf₂, hfr₂.trans hfr₁, fun b _ ln hln => ?_⟩
-  by_cases hle : ln = lane
-  · subst hle
-    rw [ite_eq_left rfl]
-    by_cases hbc : b = curBlk
-    · rw [hbc, hself₂, Equiv.swap_apply_right]
-    · rw [hne₂ _ (by omega)]
-      by_cases hbs : b = sPure
-      · rw [hbs, hself₁, Equiv.swap_apply_left]
-      · rw [hne₁ _ (by omega), Equiv.swap_apply_of_ne_of_ne hbs hbc]
-  · rw [ite_eq_right hle, hne₂ _ (by omega), hne₁ _ (by omega)]
-
-private def fbCompactSwapBlkProg : BlockPoolSysLayout × (ℕ × ℕ) → Memory.Prog Unit
-  | (L, (curBlk, sPure)) => do
-    let k := L.mp.K
-    fbSwapRangeProg ⟨L, sPure * k, curBlk * k, k⟩
-    fbSwapSlabLaneProg ((L.mp, 0), (curBlk, sPure))
-    fbSwapSlabLaneProg ((L.mp, 1), (curBlk, sPure))
-    fbSwapSlabLaneProg ((L.mp, 2), (curBlk, sPure))
-
-private theorem frontier_fbCompactSwapBlkProg (x : BlockPoolSysLayout × (ℕ × ℕ))
-    (s : Memory.State) (hw : 0 < x.1.io.pgL.w) :
-    ((Memory.spec 0).clientState s (fbCompactSwapBlkProg x)).frontier = s.frontier := by
-  rcases x with ⟨L, ⟨curBlk, sPure⟩⟩
-  have hln : ∀ lane t,
-      let st := (Memory.spec 0).clientState t (fbSwapSlabLaneProg ((L.mp, lane), (curBlk, sPure)))
-      st.frontier = t.frontier := fun _ _ => rfl
-  unfold fbCompactSwapBlkProg
-  dsimp only
-  rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind,
-    StateTransitionSpec.clientState_bind, hln, hln, hln]
-  exact frontier_fbSwapRangeProg _ s hw
-
-private theorem realizesBounded_fbCompactSwapBlk :
-    RealizesBounded .exact fbCompactSwapBlkProg
-      (WordEncoding.encode (α := BlockPoolSysLayout × (ℕ × ℕ)))
-      (WordEncoding.encode (α := Unit))
-      (fun w (L, (curBlk, sPure)) s =>
-        L.Valid w ∧ L.inFrontier s.frontier ∧ curBlk * L.mp.K < 2 ^ w ∧
-        sPure * L.mp.K < 2 ^ w ∧ curBlk < L.mp.maxBlks ∧ sPure < L.mp.maxBlks)
-      (fun _ _ => 0) := by
-  have hsr := realizesBounded_fbSwapRange
-  have hsl := realizesBounded_fbSwapSlabLane
-  realize
-  all_goals
-    rcases d with ⟨L, ⟨curBlk, sPure⟩⟩
-    obtain ⟨hv, hfr, hcurK, hspK, hcur, hsp⟩ := h
-    have h2w := sixteen_le_pow hv.mp_valid.eleven_le_w
-    dsimp only [Fits] at *
-    first | exact hv | exact hv.mp_valid | exact hfr | exact hcur | exact hsp | omega
-
-private theorem ft_fbSwapThreeLanes {w curBlk sPure : ℕ} {mp : BlockPoolLayout}
-    {s₁ : Memory.State} (hwf : Memory.WellFormed w s₁) (hv : mp.Valid w)
-    (hfr : mp.inFrontier s₁.frontier) (hcur : curBlk < mp.maxBlks) (hsp : sPure < mp.maxBlks) :
-    Memory.FramedTriple w s₁
-      (do
-        fbSwapSlabLaneProg ((mp, 0), (curBlk, sPure))
-        fbSwapSlabLaneProg ((mp, 1), (curBlk, sPure))
-        fbSwapSlabLaneProg ((mp, 2), (curBlk, sPure)))
-      36 mp.blkReg fun r t =>
-        r = () ∧ Memory.WellFormed w t ∧ t.frontier = s₁.frontier ∧
-        ∀ b < mp.maxBlks, ∀ ln < 4,
-          readPacked mp.blkBase mp.ptrBits mp.w t.mem (4 * b + ln) =
-            readPacked mp.blkBase mp.ptrBits mp.w s₁.mem
-              (4 * (if ln < 3 then Equiv.swap sPure curBlk b else b) + ln) := by
-  refine (ft_fbSwapSlabLane hwf hv hfr (by decide) hcur hsp).call
-    (c₂ := 24) Set.Subset.rfl fun _ s₂ ⟨_, hwf₂, hfr₂, hl0⟩ _ => ?_
-  refine (ft_fbSwapSlabLane hwf₂ hv (hfr₂.symm ▸ hfr) (by decide) hcur hsp).call
-    (c₂ := 12) Set.Subset.rfl fun _ s₃ ⟨_, hwf₃, hfr₃, hl1⟩ _ => ?_
-  refine (ft_fbSwapSlabLane hwf₃ hv (hfr₃.symm ▸ hfr₂.symm ▸ hfr) (by decide) hcur hsp).mono
-    le_rfl fun r t ⟨hr, hwf₄, hfr₄, hl2⟩ =>
-    ⟨hr, hwf₄, hfr₄.trans (hfr₃.trans hfr₂), fun b hb ln hln => ?_⟩
-  have hsb := equivSwap_lt hsp hcur hb
-  rcases (by omega : ln = 2 ∨ ln = 1 ∨ ln = 0 ∨ ln = 3) with rfl | rfl | rfl | rfl
-  · rw [hl2 _ hb _ hln, ite_eq_left rfl, hl1 _ hsb _ hln, ite_eq_right (by decide),
-      hl0 _ hsb _ hln, ite_eq_right (by decide), ite_eq_left (by decide)]
-  · rw [hl2 _ hb _ hln, ite_eq_right (by decide), hl1 _ hb _ hln, ite_eq_left rfl,
-      hl0 _ hsb _ hln, ite_eq_right (by decide), ite_eq_left (by decide)]
-  · rw [hl2 _ hb _ hln, ite_eq_right (by decide), hl1 _ hb _ hln, ite_eq_right (by decide),
-      hl0 _ hb _ hln, ite_eq_left rfl, ite_eq_left (by decide)]
-  · rw [hl2 _ hb _ hln, ite_eq_right (by decide), hl1 _ hb _ hln, ite_eq_right (by decide),
-      hl0 _ hb _ hln, ite_eq_right (by decide), ite_eq_right (by decide)]
-
-private theorem ft_fbCompactSwapBlk {w nSide slack curBlk sPure : ℕ} {L : BlockPoolSysLayout}
-    {s₀ : Memory.State} (hwf : Memory.WellFormed w s₀) (hv : L.Valid w)
-    (hfr : L.inFrontier s₀.frontier) (hio : L.io.StateInvWithSlack s₀.mem nSide slack)
-    (hspLe : sPure ≤ curBlk) (hcurMb : curBlk < L.mp.maxBlks)
-    (hcurNs : (curBlk + 1) * L.mp.K ≤ nSide) :
-    Memory.FramedTriple w s₀ (fbCompactSwapBlkProg (L, (curBlk, sPure)))
-      (81 * L.mp.K + 36) (L.mp.blkReg ∪ L.io.ownedSet) fun r t =>
-        r = () ∧ Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧
-        L.io.StateInvWithSlack t.mem nSide slack ∧
-        (∀ p < nSide, slotIoPairAt L.io t.mem p =
-          slotIoPairAt L.io s₀.mem (swapRangeIdx (sPure * L.mp.K) (curBlk * L.mp.K) L.mp.K p)) ∧
-        (∀ b < L.mp.maxBlks, ∀ ln < 4,
-          readPacked L.mp.blkBase L.mp.ptrBits L.mp.w t.mem (4 * b + ln) =
-            readPacked L.mp.blkBase L.mp.ptrBits L.mp.w s₀.mem
-              (4 * (if ln < 3 then Equiv.swap sPure curBlk b else b) + ln)) ∧
-        (L.io.usePaged ≠ 0 →
-          extractPageUnperm L.io.pgL t.mem = extractPageUnperm L.io.pgL s₀.mem ∧
-          ∀ idx < (extractPagePair L.io.pgL s₀.mem).virtLen L.io.partner.side,
-            slotIoPairAt L.io.partner t.mem idx = slotIoPairAt L.io.partner s₀.mem idx) := by
-  rw [Nat.add_one_mul] at hcurNs
-  have hb1 : sPure * L.mp.K + L.mp.K ≤ nSide := by stride_omega
-  have hdisj : sPure * L.mp.K = curBlk * L.mp.K ∨
-      sPure * L.mp.K + L.mp.K ≤ curBlk * L.mp.K ∨ curBlk * L.mp.K + L.mp.K ≤ sPure * L.mp.K :=
-    (eq_or_lt_of_le hspLe).elim (fun h => Or.inl (by rw [h])) fun hlt =>
-      Or.inr (Or.inl (by stride_omega))
-  have hspMb : sPure < L.mp.maxBlks := hspLe.trans_lt hcurMb
-  have hsr := fbSwapRangeProg_spec (args := ⟨L, sPure * L.mp.K, curBlk * L.mp.K, L.mp.K⟩)
-    hwf hv hfr hio hb1 hcurNs hdisj
-  dsimp only at hsr
-  have hblkSub : L.mp.blkReg ⊆ L.mp.footprint := fun _ ha => Or.inl (Or.inr ha)
-  unfold fbCompactSwapBlkProg
-  dsimp only
-  refine hsr.call (c₂ := 36) Set.subset_union_right
-    fun _ s₁ ⟨_, hwf₁, hfr₁, hio₁, harr₁, hpg₁⟩ hm₁ => ?_
-  have hblk₁ : ∀ b < L.mp.maxBlks, ∀ ln < 4,
-      readPacked L.mp.blkBase L.mp.ptrBits L.mp.w s₁.mem (4 * b + ln) =
-        readPacked L.mp.blkBase L.mp.ptrBits L.mp.w s₀.mem (4 * b + ln) := fun b hb ln hln =>
-    rdPacked_eq_of_modifies_disj hv.mp_valid hfr.1 hblkSub
-      (hv.disjoint.symm.mono_right hblkSub) (by omega) hm₁
-  refine (ft_fbSwapThreeLanes hwf₁ hv.mp_valid (hfr₁.symm ▸ hfr.1) hcurMb hspMb).weaken
-    Set.subset_union_left fun r t ⟨hr, hwf₄, hfr₄, hlanes⟩ hm₂ => ?_
-  have hioEq : ∀ a ∈ L.io.ownedSet, t.mem a = s₁.mem a := fun a ha =>
-    hm₂.2 a (hfr₁.symm ▸ hfr.2.mem_owned_lt ha)
-      (Set.disjoint_right.mp (hv.disjoint.mono_left hblkSub) ha)
-  have hwIo : 0 < L.io.pgL.w := hv.io_valid.hwEq ▸ hv.io_valid.hw
-  obtain ⟨hio₄, harr₄⟩ := L.io.congr_of_outside hwIo hio₁ hioEq
-  refine ⟨hr, hwf₄, hfr₄.trans hfr₁, hio₄,
-    fun p hp => (harr₄ p hp).trans (harr₁ p hp), fun b hb ln hln => ?_, fun hnz => ?_⟩
-  · have hsb := equivSwap_lt hspMb hcurMb hb
-    rw [hlanes _ hb _ hln]
-    split_ifs <;> exact hblk₁ _ (by first | exact hsb | exact hb) _ hln
-  · obtain ⟨hu₁, hp₁⟩ := hpg₁ hnz
-    obtain ⟨hu₄, hp₄⟩ := L.io.partner_congr_of_outside hwIo hio₁ hioEq hnz
-    exact ⟨hu₄.trans hu₁, fun idx hi =>
-      (hp₄ idx (congrArg (fun u => u.st.virtLen L.io.partner.side) hu₁.symm ▸ hi)).trans
-        (hp₁ idx hi)⟩
-
-/-- Single step of the pure-slab prefix compaction sweep over `(L, bFull) : BlockPoolSysLayout × ℕ`
-and cursor `(curBlk, sPure) : ℕ × ℕ`: when `curBlk < bFull` holds a pure slab (`blkTag = 1`) and
-`sPure ≤ curBlk`, swap its `K` virtual slots and packed metadata lanes `0, 1, 2` with block
-`sPure` and advance both cursors; otherwise leave memory unchanged (`¬ReadsWidth`, frame
-`L.mp.blkReg ∪ L.io.ownedSet`). -/
-def fbCompactPureStepProg : (BlockPoolSysLayout × ℕ) × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
-  | ((L, bFull), (curBlk, sPure)) => do
-    -- Unconditional header read ensures `1 ≤ memoryCost` for `RealizesBounded.iterate₀`.
-    let nSide ← Memory.read L.mp.hdrBase
-    if curBlk < bFull then
-      if curBlk < L.mp.maxBlks then do
-        let tag ← rdBlkArrProg (L.mp, 4 * curBlk)
-        if tag = 1 then
-          if sPure ≤ curBlk then
-            if bFull ≤ nSide / L.mp.K then do
-              fbCompactSwapBlkProg (L, (curBlk, sPure))
-              pure (curBlk + 1, sPure + 1)
-            else pure (curBlk + 1, sPure)
-          else pure (curBlk + 1, sPure)
-        else pure (curBlk + 1, sPure)
-      else pure (curBlk, sPure)
-    else pure (curBlk, sPure)
-
-/-- `fbCompactPureStepProg` preserves `s.frontier`. -/
-theorem frontier_fbCompactPureStep (ctx : BlockPoolSysLayout × ℕ) (acc : ℕ × ℕ) (s : Memory.State)
-    (hw : 0 < ctx.1.io.pgL.w) :
-    ((Memory.spec 0).clientState s (fbCompactPureStepProg (ctx, acc))).frontier = s.frontier := by
-  rcases ctx with ⟨L, bFull⟩
-  rcases acc with ⟨curBlk, sPure⟩
-  unfold fbCompactPureStepProg
-  rw [StateTransitionSpec.clientState_bind, clientState_read]
-  by_cases h1 : curBlk < bFull
-  · by_cases h2 : curBlk < L.mp.maxBlks
-    · rw [ite_eq_left h1, ite_eq_left h2, StateTransitionSpec.clientState_bind,
-        clientState_rdBlkArrProg]
-      split_ifs
-      · rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_pure]
-        exact frontier_fbCompactSwapBlkProg (L, (curBlk, sPure)) s hw
-      all_goals rfl
-    · rw [ite_eq_left h1, ite_eq_right h2]
-      rfl
-  · rw [ite_eq_right h1]
-    rfl
-
-/-- Parameter-free `RealizesBounded .exact` certificate for `fbCompactPureStepProg`
-(`¬ReadsWidth`). -/
-theorem realizesBounded_fbCompactPureStep :
-    RealizesBounded .exact fbCompactPureStepProg
-      (WordEncoding.encode (α := (BlockPoolSysLayout × ℕ) × (ℕ × ℕ)))
-      (WordEncoding.encode (α := ℕ × ℕ))
-      (fun w (ctx, _) s => ctx.1.Valid w ∧ ctx.1.inFrontier s.frontier) (fun _ _ => 0) := by
-  have hrd := realizesBounded_rdBlkArr
-  have hsw := realizesBounded_fbCompactSwapBlk
-  realize
-  all_goals
-    rcases d with ⟨⟨L, bFull⟩, ⟨curBlk, sPure⟩⟩
-    obtain ⟨hv, hfr⟩ := h
-    obtain ⟨hhb, hfrW, hnsW, h2w, hK, hdivLe, _⟩ := sys_hdr_word_bounds hv hfr hmem
-    have hfit := hv.mp_valid.hfitBlk
-    have hspW : sPure < 2 ^ w := hwords 29
-    dsimp only [Fits, StateTransitionSpec.clientState] at *
-    first
-    | exact hv
-    | exact hv.mp_valid
-    | exact hfr
-    | exact hK.ne'
-    | stride_omega
-
-/-- `Memory.FramedTriple` specification for one active iteration (`acc.1 < ctx.2`) of
-`fbCompactPureStepProg` (upper-bound cost `81 * ctx.1.mp.K + 39` when block `acc.1` has
-`blkTag = 1` and `3` otherwise, frame `ctx.1.mp.blkReg ∪ ctx.1.io.ownedSet`). -/
-theorem fbCompactPureStepProg_spec {w nSide slack : ℕ} {ctx : BlockPoolSysLayout × ℕ}
-    {acc : ℕ × ℕ} {s₀ : Memory.State} (hwf : Memory.WellFormed w s₀) (hv : ctx.1.Valid w)
-    (hfr : ctx.1.inFrontier s₀.frontier) (hns : s₀.mem ctx.1.mp.hdrBase = nSide)
-    (hio : ctx.1.io.StateInvWithSlack s₀.mem nSide slack) (hcur : acc.1 < ctx.2)
-    (hbfMb : ctx.2 ≤ ctx.1.mp.maxBlks) (hbfNs : ctx.2 * ctx.1.mp.K ≤ nSide)
-    (hsp : acc.2 ≤ acc.1) :
-    let L := ctx.1
-    let isPure := L.mp.rdBlkTag s₀.mem acc.1 = 1
-    letI : Decidable isPure := inferInstance
-    Memory.FramedTriple w s₀ (fbCompactPureStepProg (ctx, acc))
-      (if isPure then 81 * L.mp.K + 39 else 3) (L.mp.blkReg ∪ L.io.ownedSet) fun r t =>
-        if isPure then
-          r = (acc.1 + 1, acc.2 + 1) ∧ Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧
-          L.io.StateInvWithSlack t.mem nSide slack ∧
-          (∀ p < nSide, slotIoPairAt L.io t.mem p =
-            slotIoPairAt L.io s₀.mem
-              (swapRangeIdx (acc.2 * L.mp.K) (acc.1 * L.mp.K) L.mp.K p)) ∧
-          (∀ b < L.mp.maxBlks, ∀ ln < 4,
-            readPacked L.mp.blkBase L.mp.ptrBits L.mp.w t.mem (4 * b + ln) =
-              readPacked L.mp.blkBase L.mp.ptrBits L.mp.w s₀.mem
-                (4 * (if ln < 3 then Equiv.swap acc.2 acc.1 b else b) + ln)) ∧
-          (L.io.usePaged ≠ 0 →
-            extractPageUnperm L.io.pgL t.mem = extractPageUnperm L.io.pgL s₀.mem ∧
-            ∀ idx < (extractPagePair L.io.pgL s₀.mem).virtLen L.io.partner.side,
-              slotIoPairAt L.io.partner t.mem idx = slotIoPairAt L.io.partner s₀.mem idx)
-        else
-          r = (acc.1 + 1, acc.2) ∧ t = s₀ := by
-  rcases ctx with ⟨L, bFull⟩
-  rcases acc with ⟨curBlk, sPure⟩
-  dsimp only at *
-  obtain ⟨hhb, _, _, _, _, _⟩ := BlockPoolLayout.inFrontier_bounds hfr.1
-  have hcurMb : curBlk < L.mp.maxBlks := hcur.trans_le hbfMb
-  have hK := hv.mp_valid.K_pos
-  have hbfDiv : bFull ≤ nSide / L.mp.K := by stride_omega
-  have hcurNs : (curBlk + 1) * L.mp.K ≤ nSide := (Nat.mul_le_mul_right L.mp.K hcur).trans hbfNs
-  have hrd := ft_rdBlk hv.mp_valid hfr.1 (idx := 4 * curBlk) (by omega)
-  unfold fbCompactPureStepProg
-  dsimp only
   refine Memory.FramedTriple.mono
-    (c := (if L.mp.rdBlkTag s₀.mem curBlk = 1 then 81 * L.mp.K + 38 else 2) + 1)
-    ?_ (by split_ifs <;> omega) fun _ _ h => h
-  framed_triple_step
-  rw [hns, ite_eq_left hcur, ite_eq_left hcurMb]
-  refine (hrd.call_eq (Set.empty_subset _)
-    (c₂ := if L.mp.rdBlkTag s₀.mem curBlk = 1 then 81 * L.mp.K + 36 else 0) ?_).mono
+    (c := (if bp.topSwapAct = 1 then 81 * bp.topSwapCur + 5 else 0) + 1) ?_
     (by split_ifs <;> omega) fun _ _ h => h
-  rw [show readPacked L.mp.blkBase L.mp.ptrBits L.mp.w s₀.mem (4 * curBlk) =
-    L.mp.rdBlkTag s₀.mem curBlk from rfl]
-  by_cases hp : L.mp.rdBlkTag s₀.mem curBlk = 1
-  · simp only [hp, ↓reduceIte]
-    rw [ite_eq_left hsp, ite_eq_left hbfDiv]
-    exact (ft_fbCompactSwapBlk hwf hv hfr hio hsp hcurMb hcurNs).call (c₂ := 0) Set.Subset.rfl
-      fun _ _ ⟨_, hwf₁, hfr₁, hio₁, harr₁, hblk₁, hpg₁⟩ _ =>
-        Memory.FramedTriple.pure ⟨rfl, hwf₁, hfr₁, hio₁, harr₁, hblk₁, hpg₁⟩
-  · simp only [hp, ↓reduceIte]
-    exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
-
-/-- Bounded iteration wrapper sweeping `fuel` steps of `fbCompactPureStepProg` starting from
-cursor `acc` (`¬ReadsWidth`, frame `L.mp.blkReg ∪ L.io.ownedSet`). -/
-def fbCompactPureLoopProg : ((BlockPoolSysLayout × ℕ) × (ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × ℕ)
-  | ((ctx, acc), fuel) => iterate fbCompactPureStepProg ctx fuel acc
-
-/-- `fbCompactPureLoopProg` preserves `s.frontier`. -/
-theorem frontier_fbCompactPureLoopProg (ctx : BlockPoolSysLayout × ℕ) (acc : ℕ × ℕ) (fuel : ℕ)
-    (s : Memory.State) (hw : 0 < ctx.1.io.pgL.w) :
-    ((Memory.spec 0).clientState s (fbCompactPureLoopProg ((ctx, acc), fuel))).frontier =
-      s.frontier := by
-  unfold fbCompactPureLoopProg
+  framed_triple_step
   dsimp only
-  exact (@iterationSafe_of_frontier (BlockPoolSysLayout × ℕ) (ℕ × ℕ) fbCompactPureStepProg
-    (fun _ _ _ => True) 0 ctx (fun _ _ _ => frontier_fbCompactPureStep ctx _ _ hw) s trivial
-    fuel acc).2
-
-/-- Parameter-free `RealizesBounded .exact` certificate for `fbCompactPureLoopProg`
-(`¬ReadsWidth`). -/
-theorem realizesBounded_fbCompactPureLoop :
-    RealizesBounded .exact fbCompactPureLoopProg
-      (WordEncoding.encode (α := ((BlockPoolSysLayout × ℕ) × (ℕ × ℕ)) × ℕ))
-      (WordEncoding.encode (α := ℕ × ℕ))
-      (fun w ((ctx, _), _) s => ctx.1.Valid w ∧ ctx.1.inFrontier s.frontier) (fun _ _ => 0) := by
-  refine (realizesBounded_iterate₀_frontier fbCompactPureStepProg
-    (fun w ctx fr => ctx.1.Valid w ∧ ctx.1.inFrontier fr) realizesBounded_fbCompactPureStep
-    (fun ⟨⟨L, _⟩, _⟩ s =>
-      one_le_memoryCost_bind_left (le_rfl : 1 ≤ memoryCost (Memory.read L.mp.hdrBase) s))
-    (fun w ctx a s h => frontier_fbCompactPureStep ctx a s
-      (h.1.io_valid.hwEq ▸ h.1.io_valid.hw))).consequence
-    (fun _ _ _ _ _ h => h) (fun _ _ => le_rfl)
-
-/-- `Memory.FramedTriple` induction wrapper for `fbCompactPureLoopProg` sweeping `fuel` iterations
-of `fbCompactPureStepProg` under step invariant `Inv` (upper-bound cost
-`(81 * ctx.1.mp.K + 39) * fuel`, frame `ctx.1.mp.blkReg ∪ ctx.1.io.ownedSet`). -/
-theorem fbCompactPureLoopProg_spec {w : ℕ} {ctx : BlockPoolSysLayout × ℕ} {acc₀ : ℕ × ℕ}
-    {fuel : ℕ} {s₀ : Memory.State} (Inv : ℕ → ℕ × ℕ → Memory.State → Prop)
-    (hInv0 : Inv 0 acc₀ s₀)
-    (hStep : ∀ k, k < fuel → ∀ acc t, Inv k acc t →
-      (∀ a < s₀.frontier, a ∉ ctx.1.mp.blkReg ∪ ctx.1.io.ownedSet → t.mem a = s₀.mem a) →
-      Memory.FramedTriple w t (fbCompactPureStepProg (ctx, acc)) (81 * ctx.1.mp.K + 39)
-        (ctx.1.mp.blkReg ∪ ctx.1.io.ownedSet) (fun acc' t' => Inv (k + 1) acc' t')) :
-    Memory.FramedTriple w s₀ (fbCompactPureLoopProg ((ctx, acc₀), fuel))
-      ((81 * ctx.1.mp.K + 39) * fuel) (ctx.1.mp.blkReg ∪ ctx.1.io.ownedSet)
-      (fun acc t => Inv fuel acc t) := by
-  unfold fbCompactPureLoopProg
-  dsimp only
-  exact (Memory.FramedTriple.iterate (safe := fun _ _ _ => True) Inv hInv0
-    (fun k hk acc t hInv hm => ⟨trivial, hStep k hk acc t hInv hm.2⟩)
-    fun _ _ h _ => h).2
+  rw [hrep.hdr_topSwapAct]
+  rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hcv.topSwap_act_le with h0 | h1
+  · have hbpEq := congrArg (fun a => { bp with topSwapAct := a }) h0.symm
+    rw [ite_eq_right (by omega : bp.topSwapAct ≠ 1), ite_eq_right (by omega : bp.topSwapAct ≠ 1)]
+    exact (Memory.FramedTriple.pure ⟨rfl, hwf, rfl, hbpEq ▸ hcv, hbpEq ▸ hrep, hio, hbpEq ▸ href,
+      fun _ => ⟨rfl, fun _ _ => rfl⟩⟩).mono (Nat.zero_le _) fun _ _ h => h
+  · rw [ite_eq_left h1, ite_eq_left h1]
+    exact undoTopSwap_active hwf hv hfr hcv hrep h1 hio href
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
 
