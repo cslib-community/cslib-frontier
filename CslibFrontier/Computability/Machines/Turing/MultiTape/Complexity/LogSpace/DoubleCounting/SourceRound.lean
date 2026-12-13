@@ -543,8 +543,7 @@ private theorem readRequest_length_lt {τ : Type} (N : NondeterministicQueryMach
 private theorem successful_request_iff {τ : Type} (ctx : Context)
     (N : NondeterministicQueryMachine τ) (start : Context → Request → τ) (finish : τ → Option Bool)
     (input : List Bool) (q : State) (bits : List Bool) (final : MachineState τ)
-    (hlive : halted q = false) (hh : halted final.controller = true)
-    (ha : (answer final).isSome = true) :
+    (hlive : halted q = false) (ha : (answer final).isSome = true) :
     let M := machine ctx N start finish
     M.FirstHalting input bits ⟨q, none⟩ ∧ M.replay input bits ⟨q, none⟩ = final ↔
       ∃ hit rest, (readRequest N start finish input q.context (request q)).run bits =
@@ -569,7 +568,7 @@ private theorem successful_request_iff {τ : Type} (ctx : Context)
         simp [M, machine, NondeterministicQueryMachine.step, hlive]
       rw [hstep]
       refine M.successful_call_iff N input (fun s => ⟨q, some s⟩) finish
-        (fun hit => ⟨advance q (some hit), none⟩) reject final hreject hne hh
+        (fun hit => ⟨advance q (some hit), none⟩) reject final hreject hne
         (fun _ => hlive) (step_active ctx N start finish input q hlive) (fun s bit hs => ?_) _ _
       cases bit <;> cases he : finish s <;>
         simp [M, machine, NondeterministicQueryMachine.step, hlive, hs, he, reject]
@@ -727,7 +726,7 @@ private theorem firstHalting_iff_remaining {τ : Type} (ctx : Context)
       · rintro ⟨hf, ha⟩
         obtain ⟨hit, rest, hr, hf', hfinal⟩ :=
           (successful_request_iff ctx N start finish input q bits (M.replay input bits ⟨q, none⟩)
-            hlive hf.1 (by simp [ha])).mp ⟨hf, rfl⟩
+            hlive (by simp [ha])).mp ⟨hf, rfl⟩
         have hr' : (read (request q)).run bits = some (hit, rest) := by simpa [read, hc] using hr
         rw [hr']
         exact (hnext hit rest hr').mp ⟨hf', hfinal ▸ ha⟩
@@ -735,7 +734,8 @@ private theorem firstHalting_iff_remaining {τ : Type} (ctx : Context)
         obtain ⟨⟨hit, rest⟩, hr, hrest⟩ := Option.bind_eq_some_iff.mp h
         obtain ⟨hf, ha⟩ := (hnext hit rest hr).mpr hrest
         obtain ⟨hf', hfinal⟩ :=
-          (successful_request_iff ctx N start finish input q bits _ hlive hf.1
+          (successful_request_iff ctx N start finish input q bits
+            (M.replay input rest ⟨advance q (some hit), none⟩) hlive
             (by simp [ha])).mpr ⟨hit, rest, by simpa [read, hc] using hr, hf, rfl⟩
         exact ⟨hf', hfinal.symm ▸ ha⟩
     | true =>
@@ -949,9 +949,9 @@ theorem subsingleton_successful_firstHalting {τ : Type} (ctx : Context)
         ((M.firstHalting_iff_nil_of_halted input _ ⟨q, none⟩ hh).mp hrf).symm
     | false =>
       obtain ⟨hit, suffix, hlread, hlf', hlend⟩ :=
-        (successful_request_iff ctx N start finish input q left _ hh hlf.1 hla).mp ⟨hlf, rfl⟩
+        (successful_request_iff ctx N start finish input q left _ hh hla).mp ⟨hlf, rfl⟩
       obtain ⟨hit', suffix', hrread, hrf', hrend⟩ :=
-        (successful_request_iff ctx N start finish input q right _ hh hrf.1 hra).mp ⟨hrf, rfl⟩
+        (successful_request_iff ctx N start finish input q right _ hh hra).mp ⟨hrf, rfl⟩
       have hv := hctx ▸ request_inRange hh hp
       obtain ⟨l, hlentry, hlreply⟩ := readRequest_of_success N start finish input _ _ _ _ _ hlread
       obtain ⟨r, hrentry, hrreply⟩ := readRequest_of_success N start finish input _ _ _ _ _ hrread
@@ -1102,8 +1102,8 @@ theorem exists_successful_firstHalting {τ : Type} (ctx : Context)
           (callBits ++ false :: rest) = some (hit, rest)
         exact hctx ▸ (N.readReply_iff finish input _ _ _ _).mpr ⟨callBits, rfl, hfirst, hreply⟩
       obtain ⟨hfull, hfinal⟩ :=
-        (successful_request_iff ctx N start finish input q bits _ hlive hrest.1
-          (by simp [hanswer])).mpr ⟨hit, rest, hread, hrest, rfl⟩
+        (successful_request_iff ctx N start finish input q bits (M.replay input rest ⟨next, none⟩)
+          hlive (by simp [hanswer])).mpr ⟨hit, rest, hread, hrest, rfl⟩
       exact ⟨bits, update, hfull, hfinal.symm ▸ hanswer⟩
 
 /-- A common clock for the round, charging the maximum number of requests and their routing. -/

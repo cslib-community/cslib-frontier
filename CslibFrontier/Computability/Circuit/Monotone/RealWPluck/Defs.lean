@@ -11,9 +11,10 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Finset.Max
 public import Mathlib.Data.Fintype.Pi
-public import Mathlib.Order.Lattice.Nat
+public import Mathlib.Data.ENat.Lattice
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Order.Interval.Finset.Nat
+import CslibFrontier.Foundations.Data.ENat.IInf
 
 /-!
 # Core Definitions for Weighted-Max Spread Plucking and Monotone Real Circuits
@@ -46,10 +47,11 @@ lower bounds via deterministic locally-pruned weighted-max spread plucking (`WPl
 * `Cslib.Circuits.Monotone.RealWPluck.interBoundA`: recursive fan-in-`k` intersection-counting
   bound `A_j(ℓ, t)`.
 * `Cslib.Circuits.Monotone.RealWPluck.MonotoneRealCircuit`,
+  `Cslib.Circuits.Monotone.RealWPluck.MonotoneRealCircuit.eval_mono`,
   `Cslib.Circuits.Monotone.RealWPluck.TriangleDAG`,
   `Cslib.Circuits.Monotone.RealWPluck.minMonotoneRealCircuitSize`,
-  `Cslib.Circuits.Monotone.RealWPluck.minTriangleDAGSize`: fan-in-`k` monotone real circuits and
-  Triangle-DAGs.
+  `Cslib.Circuits.Monotone.RealWPluck.minTriangleDAGSize`: fan-in-`k` monotone real circuits,
+  Triangle-DAGs, and their `ℕ∞`-valued minimum sizes (`⊤` when no separator/cover exists).
 
 ## References
 
@@ -261,6 +263,43 @@ structure MonotoneRealCircuit (k N S : ℕ) where
     (x : Finset (Fin N)) : ℝ :=
   C.evalWire x le_rfl C.out
 
+private theorem MonotoneRealCircuit.evalPrefix_mono {k N S : ℕ}
+    (C : MonotoneRealCircuit k N S) {x y : Finset (Fin N)} (hxy : x ⊆ y) :
+    ∀ (m : ℕ) (hm : m ≤ S) (i : Fin m),
+      C.evalPrefix x m hm i ≤ C.evalPrefix y m hm i
+  | 0, _, i => Fin.elim0 i
+  | m + 1, hm, i => by
+    unfold MonotoneRealCircuit.evalPrefix
+    split_ifs with hi
+    · exact C.evalPrefix_mono hxy m (Nat.le_of_succ_le hm) ⟨i.val, hi⟩
+    · apply C.gateMono ⟨m, hm⟩
+      intro j
+      cases C.gateIn ⟨m, hm⟩ j with
+      | const c => exact le_rfl
+      | input idx =>
+        dsimp only
+        split_ifs with hx hy
+        · exact le_rfl
+        · exact absurd (hxy hx) hy
+        · exact zero_le_one
+        · exact le_rfl
+      | gate prev => exact C.evalPrefix_mono hxy m (Nat.le_of_succ_le hm) prev
+
+/-- Every monotone real circuit is monotone with respect to subset inclusion. -/
+theorem MonotoneRealCircuit.eval_mono {k N S : ℕ} (C : MonotoneRealCircuit k N S)
+    {x y : Finset (Fin N)} (hxy : x ⊆ y) : C.eval x ≤ C.eval y := by
+  unfold MonotoneRealCircuit.eval MonotoneRealCircuit.evalWire
+  cases C.out with
+  | const c => exact le_rfl
+  | input idx =>
+    dsimp only
+    split_ifs with hx hy
+    · exact le_rfl
+    · exact absurd (hxy hx) hy
+    · exact zero_le_one
+    · exact le_rfl
+  | gate prev => exact C.evalPrefix_mono hxy S le_rfl prev
+
 /-- A monotone real circuit `C` separates `U × V` if `C(x) > C(y)` for all `(x, y) ∈ U × V`. -/
 @[expose] def Separates {k n S : ℕ} (C : MonotoneRealCircuit k n S)
     (U V : Finset (Finset (Fin n))) : Prop :=
@@ -277,8 +316,7 @@ either an input rectangle leaf `R_i` (`Sum.inl i`) or an earlier internal node (
 abbrev TriSource (n g : ℕ) := Fin n ⊕ Fin g
 
 /-- A Triangle-DAG of size `S` (internal binary nodes) covering `U × V ⊆ 2^{[n]} × 2^{[n]}`
-from input rectangles `R_i = {(x, y) ∈ U × V : i ∈ x ∧ i ∉ y}` [HrubesPudlak2017],
-[HrubesPudlak2018]. -/
+from input rectangles `R_i = {(x, y) ∈ U × V : i ∈ x ∧ i ∉ y}` [HrubesPudlak2018]. -/
 structure TriangleDAG (n S : ℕ) (U V : Finset (Finset (Fin n))) where
   /-- Left child of internal node `g`. -/
   left : (g : Fin S) → TriSource n g.val
@@ -307,39 +345,65 @@ structure TriangleDAG (n S : ℕ) (U V : Finset (Finset (Fin n))) where
     | Sum.inl i => i ∈ x ∧ i ∉ y
     | Sum.inr j => lower j y < upper j x
 
-/-- Minimum size of a fan-in-2 monotone real circuit separating `U × V`. -/
+/-- Minimum size in `ℕ∞` of a fan-in-2 monotone real circuit separating `U × V`, or `⊤` when no
+such circuit exists. -/
 @[expose] noncomputable def minMonotoneRealCircuitSize {n : ℕ}
-    (U V : Finset (Finset (Fin n))) : ℕ :=
-  sInf { S : ℕ | ∃ C : MonotoneRealCircuit 2 n S, Separates C U V }
+    (U V : Finset (Finset (Fin n))) : ℕ∞ :=
+  ⨅ S : { S : ℕ // ∃ C : MonotoneRealCircuit 2 n S, Separates C U V }, (S.val : ℕ∞)
 
 /-- Any fan-in-2 monotone real circuit separating `U × V` upper-bounds
 `minMonotoneRealCircuitSize U V`. -/
 theorem minMonotoneRealCircuitSize_le {n S : ℕ} {U V : Finset (Finset (Fin n))}
     (C : MonotoneRealCircuit 2 n S) (hsep : Separates C U V) :
     minMonotoneRealCircuitSize U V ≤ S :=
-  Nat.sInf_le ⟨C, hsep⟩
+  ENat.iInf_subtype_natCast_le (d := fun S => S) ⟨C, hsep⟩
 
-/-- Whenever some fan-in-2 monotone real circuit separates `U × V`, the minimum size is attained
-by a separating circuit. -/
+/-- `minMonotoneRealCircuitSize U V = ⊤` iff no fan-in-2 monotone real circuit separates `U × V`. -/
+theorem minMonotoneRealCircuitSize_eq_top_iff {n : ℕ} {U V : Finset (Finset (Fin n))} :
+    minMonotoneRealCircuitSize U V = ⊤ ↔
+      ∀ (S : ℕ) (C : MonotoneRealCircuit 2 n S), ¬ Separates C U V := by
+  rw [← not_iff_not]
+  simpa only [minMonotoneRealCircuitSize, not_forall, not_not] using
+    (ENat.iInf_subtype_natCast_ne_top_iff
+      (P := fun S => ∃ C : MonotoneRealCircuit 2 n S, Separates C U V) (d := fun S => S))
+
+/-- Whenever `minMonotoneRealCircuitSize U V ≠ ⊤`, the minimum size is attained by a separating
+circuit of size `(minMonotoneRealCircuitSize U V).toNat`. -/
 theorem exists_separating_circuit_minSize {n : ℕ} {U V : Finset (Finset (Fin n))}
-    (hne : ({ S : ℕ | ∃ C : MonotoneRealCircuit 2 n S, Separates C U V }).Nonempty) :
-    ∃ C : MonotoneRealCircuit 2 n (minMonotoneRealCircuitSize U V), Separates C U V :=
-  Nat.sInf_mem hne
+    (hfin : minMonotoneRealCircuitSize U V ≠ ⊤) :
+    ∃ C : MonotoneRealCircuit 2 n (minMonotoneRealCircuitSize U V).toNat, Separates C U V := by
+  obtain ⟨S, hS, hmin⟩ := ENat.exists_eq_iInf_subtype_natCast (d := fun S => S)
+    ((ENat.iInf_subtype_natCast_ne_top_iff (d := fun S => S)).1 hfin)
+  change (S : ℕ∞) = minMonotoneRealCircuitSize U V at hmin
+  rwa [← hmin, ENat.toNat_natCast]
 
-/-- Minimum size of a Triangle-DAG covering `U × V`. -/
+/-- Minimum size in `ℕ∞` of a Triangle-DAG covering `U × V`, or `⊤` when no such Triangle-DAG
+exists. -/
 @[expose] noncomputable def minTriangleDAGSize {n : ℕ}
-    (U V : Finset (Finset (Fin n))) : ℕ :=
-  sInf { S : ℕ | Nonempty (TriangleDAG n S U V) }
+    (U V : Finset (Finset (Fin n))) : ℕ∞ :=
+  ⨅ S : { S : ℕ // Nonempty (TriangleDAG n S U V) }, (S.val : ℕ∞)
 
 /-- Any Triangle-DAG covering `U × V` upper-bounds `minTriangleDAGSize U V`. -/
 theorem minTriangleDAGSize_le {n S : ℕ} {U V : Finset (Finset (Fin n))}
     (T : TriangleDAG n S U V) : minTriangleDAGSize U V ≤ S :=
-  Nat.sInf_le ⟨T⟩
+  ENat.iInf_subtype_natCast_le (d := fun S => S) ⟨T⟩
 
-/-- Whenever some Triangle-DAG covers `U × V`, the minimum size is attained by a Triangle-DAG. -/
+/-- `minTriangleDAGSize U V = ⊤` iff no Triangle-DAG covers `U × V`. -/
+theorem minTriangleDAGSize_eq_top_iff {n : ℕ} {U V : Finset (Finset (Fin n))} :
+    minTriangleDAGSize U V = ⊤ ↔ ∀ S : ℕ, IsEmpty (TriangleDAG n S U V) := by
+  rw [← not_iff_not]
+  simpa only [minTriangleDAGSize, not_forall, not_isEmpty_iff] using
+    (ENat.iInf_subtype_natCast_ne_top_iff
+      (P := fun S => Nonempty (TriangleDAG n S U V)) (d := fun S => S))
+
+/-- Whenever `minTriangleDAGSize U V ≠ ⊤`, the minimum size is attained by a Triangle-DAG of size
+`(minTriangleDAGSize U V).toNat`. -/
 theorem nonempty_triangleDAG_minSize {n : ℕ} {U V : Finset (Finset (Fin n))}
-    (hne : ({ S : ℕ | Nonempty (TriangleDAG n S U V) }).Nonempty) :
-    Nonempty (TriangleDAG n (minTriangleDAGSize U V) U V) :=
-  Nat.sInf_mem hne
+    (hfin : minTriangleDAGSize U V ≠ ⊤) :
+    Nonempty (TriangleDAG n (minTriangleDAGSize U V).toNat U V) := by
+  obtain ⟨S, hS, hmin⟩ := ENat.exists_eq_iInf_subtype_natCast (d := fun S => S)
+    ((ENat.iInf_subtype_natCast_ne_top_iff (d := fun S => S)).1 hfin)
+  change (S : ℕ∞) = minTriangleDAGSize U V at hmin
+  rwa [← hmin, ENat.toNat_natCast]
 
 end Cslib.Circuits.Monotone.RealWPluck

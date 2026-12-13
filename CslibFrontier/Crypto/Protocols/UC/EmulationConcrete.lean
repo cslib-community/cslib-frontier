@@ -8,11 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
-import CslibFrontier.Crypto.Protocols.SSP.Basic
+import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Concrete plain-UC emulation: bridges to games and the simulator overhead
@@ -165,17 +163,7 @@ theorem advantage_eq_zero_of_isQueryBounded_zero {AdvQ AdvR : Type}
     (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool)
     (hZ : ProbOracleComp.IsQueryBounded (Z κ z) 0) :
     advantage π φ A S C Z κ z = 0 := by
-  have hrun (s₁ : (execMachine π A κ C).State) (s₂ : (execMachine φ S κ C).State) :=
-    ProbOracleComp.map_fst_runWith_of_isQueryBounded_zero
-      (fun q st => Machine.closeEval (((execMachine π A κ C).handle q).run st))
-      (fun q st => Machine.closeEval (((execMachine φ S κ C).handle q).run st)) hZ s₁ s₂
-  have heq : (exec π A C Z κ z).eval = (exec φ S C Z κ z).eval := by
-    simp only [exec]
-    rw [SSP.eval_run_eq_runWith, SSP.eval_run_eq_runWith]
-    drop_uniform with s₁
-    drop_uniform ← with s₂
-    exact hrun s₁ s₂
-  rw [advantage, heq, Game.advantage_self]
+  rw [advantage, eval_exec_eq_of_isExtQueryBounded_zero π φ A S C C hZ, Game.advantage_self]
 
 end Bridges
 

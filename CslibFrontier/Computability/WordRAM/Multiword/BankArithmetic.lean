@@ -7,9 +7,9 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Multiword.Arithmetic
 public import CslibFrontier.Computability.WordRAM.Multiword.Bank
-public import CslibFrontier.Computability.WordRAM.Multiword.Transfer
+import CslibFrontier.Computability.WordRAM.Multiword.Arithmetic
+import CslibFrontier.Computability.WordRAM.Multiword.Transfer
 
 /-!
 # Framed arithmetic on multiword register banks
@@ -22,8 +22,6 @@ other bank entry.
 
 ## Main definitions
 
-* `Bank.productLow`, `Bank.productHigh`: eighteen-register scratch slices holding the low and high
-  digits of a thirty-six-digit product.
 * `Bank.multiply`: multiplication through a separate full-product scratch area.
 * `Bank.subtract`: copying followed by truncating natural-number subtraction.
 
@@ -39,7 +37,7 @@ other bank entry.
 * [Cormen, Leiserson, Rivest and Stein, *Introduction to Algorithms*][CLRS2009].
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM.Multiword.Bank
 
@@ -49,11 +47,11 @@ open Schoolbook (registers registers_bounds nodup_registers rowCost)
 variable {n : ℕ}
 
 /-- Low eighteen product digits, in physical registers eight through twenty-five. -/
-def productLow (n : ℕ) : List (Fin (capacity n + 4)) :=
+private def productLow (n : ℕ) : List (Fin (capacity n + 4)) :=
   registers 4 18 (by dsimp [capacity]; omega)
 
 /-- High eighteen product digits, in physical registers twenty-six through forty-three. -/
-def productHigh (n : ℕ) : List (Fin (capacity n + 4)) :=
+private def productHigh (n : ℕ) : List (Fin (capacity n + 4)) :=
   registers 22 18 (by dsimp [capacity]; omega)
 
 private theorem length_productLow (n : ℕ) : (productLow n).length = 18 := by

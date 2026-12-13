@@ -306,7 +306,7 @@ theorem FixedCoupled.writeVal_slotOf {metaBase itemBase U V w N b j v : ℕ}
     physOfDense_denseOfPhys_slotOf hslot htd hb hj
   obtain ⟨hlm_f, hgm_f, htd_f, hdt_f⟩ :=
     writeCompVal_meta_frame (metaBase := metaBase) (U := U) (V := V) (N := N) (v := v)
-      hw hitem hd_lt s.mem
+      hw hitem s.mem
   obtain ⟨_, _, hq_fix, hv_fix, hl_fix, hg_fix⟩ :=
     writeValProg_effect (base := 0) (U := U) (V := V) (w := ghostW w) (n_max := N)
       (h_space := epochHashSpace U (ghostW w) N) hwg hg_lt hv_lt s_fix
