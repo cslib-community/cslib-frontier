@@ -84,7 +84,8 @@ identities at zero, and unauthorized-coalition marginal uniformity ([Shamir1979]
   property of Shamir shares for $2t < |\text{Party}|$.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.share_interpCoeffs`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.interpCoeffs_restrict_share`,
-  `Cslib.Crypto.Protocols.SecretSharing.Shamir.uniformOfFintype_map_restrict_share`: Lagrange share
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.uniformOfFintype_map_restrict_share`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.uniformOfFintype_map_interpCoeffs`: Lagrange share
   interpolation, exact recovery on `t`-party coalitions, and marginal uniformity of unauthorized
   coalitions ($|I| \le t$).
 
@@ -127,6 +128,18 @@ theorem tailPolynomial_sum {ι : Type*} (S : Finset ι) (n : ℕ) (f : ι → Fi
     tailPolynomial (F := F) n (∑ j ∈ S, f j) =
       ∑ j ∈ S, tailPolynomial n (f j) := by
   simp only [tailPolynomial, map_sum, Submodule.coe_sum]
+
+/-- Evaluation of `Polynomial.tailPolynomial n g` at `x` equals the explicit degree-`< n` sum. -/
+theorem eval_tailPolynomial (n : ℕ) (g : Fin n → F) (x : F) :
+    (tailPolynomial n g).eval x = ∑ j : Fin n, g j * x ^ j.val := by
+  by_cases hp : tailPolynomial (F := F) n g = 0
+  · rw [hp, _root_.Polynomial.eval_zero]
+    refine (Finset.sum_eq_zero fun j _ => ?_).symm
+    rw [← tailPolynomial_coeff n g j, hp, _root_.Polynomial.coeff_zero, zero_mul]
+  · have hlt : (tailPolynomial (F := F) n g).natDegree < n := by
+      simpa [_root_.Polynomial.degree_eq_natDegree hp] using tailPolynomial_degree_lt n g
+    rw [_root_.Polynomial.eval_eq_sum_range' hlt, ← Fin.sum_univ_eq_sum_range]
+    simp [tailPolynomial_coeff]
 
 /-- The sharing polynomial with zero secret and zero tail is the zero polynomial. -/
 @[simp] theorem sharingPolynomial_zero :
@@ -467,13 +480,20 @@ theorem interpTailPolynomial_eval (params : Params F Party) (I : Finset Party)
     _root_.Lagrange.eval_interpolate_at_node _ (points_injOn_attach params I)
       (Finset.mem_attach I i)
 
-theorem interpTailPolynomial_degree_lt (params : Params F Party) (I : Finset Party)
-    (hI : I.card ≤ params.threshold) (y : F) (σ : I → F) :
-    (interpTailPolynomial params I y σ).degree < params.threshold := by
+/-- The interpolating tail polynomial `interpTailPolynomial params I y σ` has degree strictly less
+than `I.card`. -/
+theorem interpTailPolynomial_degree_lt_card (params : Params F Party) (I : Finset Party)
+    (y : F) (σ : I → F) :
+    (interpTailPolynomial params I y σ).degree < I.card := by
   classical
   rw [interpTailPolynomial]
-  exact (_root_.Lagrange.degree_interpolate_lt _ (points_injOn_attach params I)).trans_le
-    (by simp [hI])
+  exact (_root_.Lagrange.degree_interpolate_lt _ (points_injOn_attach params I)).trans_eq
+    (by simp)
+
+theorem interpTailPolynomial_degree_lt (params : Params F Party) (I : Finset Party)
+    (hI : I.card ≤ params.threshold) (y : F) (σ : I → F) :
+    (interpTailPolynomial params I y σ).degree < params.threshold :=
+  (interpTailPolynomial_degree_lt_card params I y σ).trans_le (by simp [hI])
 
 /-- Coefficient vector in `Randomness params` interpolating target shares `σ : I → F` on an
 unauthorized coalition `I` (`I.card ≤ params.threshold`) for secret `y : F`. -/
@@ -555,6 +575,24 @@ theorem uniformOfFintype_map_restrict_share [Fintype F] [DecidableEq Party]
     Cslib.Probability.PMF.uniformOfFintype_map_addHom (shareZeroRestrictHom params I)
       (shareZeroRestrictHom_surjective params I hI),
     PMF.uniformOfFintype_map_equiv]
+
+/-- Equivalence between `Randomness params` and shares on any exact `params.threshold`-party
+coalition `J` for a fixed secret `y`. -/
+private noncomputable def randomnessEquivShares (params : Params F Party) {J : Finset Party}
+    (hJ : J.card = params.threshold) (y : F) :
+    Randomness params ≃ (J → F) where
+  toFun r j := share params r y j
+  invFun σ := interpCoeffs params J hJ.le y σ
+  left_inv := interpCoeffs_restrict_share params hJ y
+  right_inv σ := funext (share_interpCoeffs params J hJ.le y σ)
+
+/-- Mapping the uniform distribution on shares of an exact `params.threshold`-party coalition `J`
+through `interpCoeffs` produces the uniform distribution on `Randomness params`. -/
+theorem uniformOfFintype_map_interpCoeffs [Fintype F] [DecidableEq Party]
+    (params : Params F Party) {J : Finset Party} (hJ : J.card = params.threshold) (y : F) :
+    (PMF.uniformOfFintype (J → F)).map (interpCoeffs params J hJ.le y) =
+      PMF.uniformOfFintype (Randomness params) :=
+  Cslib.Probability.PMF.uniformOfFintype_map_equiv (randomnessEquivShares params hJ y).symm
 
 /-- Canonical Shamir parameters for `k` parties over `ZMod p` using evaluation points `1, …, k`
 when `t < k < p` for a prime `p`. -/
