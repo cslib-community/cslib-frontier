@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.RealEncoding
 public import CslibFrontier.Computability.Circuit.Quantum.Uniform
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.List.Counting
 
 /-!
@@ -20,8 +21,8 @@ The gate set of `Cslib.Complexity.BQP` consists of the Hadamard gate and the cla
 gates NOT, CNOT and Toffoli, whose matrices are real. This file adds the controlled phase gates
 (`Cslib.Quantum.Gate.ctrlPhase`): the phase gate `S = P(i) = diag(1, i)`, the controlled phase gate
 `Λ(P(i)) = diag(1, 1, 1, i)`, and their inverses. A gate code of the extended set
-(`Cslib.Quantum.PhaseGateCode`) is either a gate code `(false, g)` (`Cslib.Quantum.GateCode`) or a
-controlled phase gate `(true, ⟨inv, t, cs⟩)` on the qubits `t :: cs`, with at most one control.
+(`Cslib.Quantum.PhaseGateCode`) is either a gate code `⟨false, g⟩` (`Cslib.Quantum.GateCode`) or a
+controlled phase gate `⟨true, ⟨inv, t, cs⟩⟩` on the qubits `t :: cs`, with at most one control.
 Uniform families over the extended set (`Cslib.Quantum.UniformPhaseCircuitFamily`) are defined as
 uniform families of circuits are. The extended set contains `{Λ(P(i)), H}`, which Kitaev proved
 universal [Kitaev1997]; this is Theorem 1 of [Aharonov][Aharonov2003].
@@ -203,59 +204,72 @@ end GateCode
 
 /-! ### Gate codes with controlled phase gates -/
 
-/-- A **gate code with phase gates**: `(false, g)` is the gate code `g` (`Cslib.Quantum.GateCode`),
-and `(true, ⟨inv, t, cs⟩)` with at most one control `cs` is the controlled phase gate on the qubits
+/-- A **gate code with phase gates**: `⟨false, g⟩` is the gate code `g` (`Cslib.Quantum.GateCode`),
+and `⟨true, ⟨inv, t, cs⟩⟩` with at most one control `cs` is the controlled phase gate on the qubits
 `t :: cs` (`Cslib.Quantum.Gate.ctrlPhase`): the phase gate `S = diag(1, i)` on qubit `t` when
 `cs = []`, and the controlled phase gate `Λ(S)` on the qubits `c` and `t` when `cs = [c]`; inverted
 when `inv` is true. -/
-abbrev PhaseGateCode := Bool × GateCode
+@[ext]
+structure PhaseGateCode where
+  /-- Whether this code denotes a controlled phase gate (`true`, for `S`, `Λ(S)` or their inverses)
+  or an ordinary gate code (`false`). -/
+  isPhase : Bool
+  /-- The underlying gate code. -/
+  gate : GateCode
+  deriving @[expose] DecidableEq, Inhabited
+
+/-- The encoding of gate codes with phase gates: the framed phase flag, then the underlying gate
+code (`Cslib.Quantum.encGateCode`). -/
+enc_structure encPhaseGateCode : PhaseGateCode where
+  isPhase : encBool,
+  gate : encGateCode
 
 namespace PhaseGateCode
 
 /-- The placed gate denoted by a gate code with phase gates on `m` qubits, or `none` when the code
 is not well formed. -/
 @[expose] noncomputable def toPlacedGate? (m : ℕ) : PhaseGateCode → Option (PlacedGate m)
-  | (false, g) => GateCode.toPlacedGate? m g
-  | (true, ⟨inv, t, []⟩) =>
+  | ⟨false, g⟩ => GateCode.toPlacedGate? m g
+  | ⟨true, ⟨inv, t, []⟩⟩ =>
     if h : t < m then
       some (PlacedGate.ctrlPhase inv ⟨![⟨t, h⟩], fun i j _ => Subsingleton.elim i j⟩)
     else none
-  | (true, ⟨inv, t, [c]⟩) =>
+  | ⟨true, ⟨inv, t, [c]⟩⟩ =>
     if h : c < m ∧ t < m ∧ c ≠ t then
       some (PlacedGate.ctrlPhase inv ⟨![⟨c, by omega⟩, ⟨t, by omega⟩], by
         intro i j hij
         fin_cases i <;> fin_cases j <;> first | rfl | (simp [Fin.ext_iff] at hij; omega)⟩)
     else none
-  | (true, ⟨_, _, _ :: _ :: _⟩) => none
+  | ⟨true, ⟨_, _, _ :: _ :: _⟩⟩ => none
 
 /-- A gate code with phase gates is **well formed** on `m` qubits: a well-formed gate code, or a
 phase gate with at most one control, on distinct qubits below `m`. -/
 @[expose] def WellFormed (m : ℕ) : PhaseGateCode → Prop
-  | (false, g) => g.WellFormed m
-  | (true, ⟨_, t, cs⟩) => cs.length ≤ 1 ∧ (t :: cs).Nodup ∧ ∀ i ∈ t :: cs, i < m
+  | ⟨false, g⟩ => g.WellFormed m
+  | ⟨true, ⟨_, t, cs⟩⟩ => cs.length ≤ 1 ∧ (t :: cs).Nodup ∧ ∀ i ∈ t :: cs, i < m
 
 instance (m : ℕ) : DecidablePred (WellFormed m)
-  | (false, g) => inferInstanceAs (Decidable (g.WellFormed m))
-  | (true, ⟨_, t, cs⟩) =>
+  | ⟨false, g⟩ => inferInstanceAs (Decidable (g.WellFormed m))
+  | ⟨true, ⟨_, t, cs⟩⟩ =>
     inferInstanceAs (Decidable (cs.length ≤ 1 ∧ (t :: cs).Nodup ∧ ∀ i ∈ t :: cs, i < m))
 
 /-- **Exactly the well-formed codes denote gates.** -/
 theorem isSome_toPlacedGate?_iff {c : PhaseGateCode} :
     (toPlacedGate? m c).isSome ↔ c.WellFormed m := by
   match c with
-  | (false, g) => exact GateCode.isSome_toPlacedGate?_iff
-  | (true, ⟨inv, t, []⟩) => by_cases h : t < m <;> simp [toPlacedGate?, WellFormed, h]
-  | (true, ⟨inv, t, [c]⟩) =>
+  | ⟨false, g⟩ => exact GateCode.isSome_toPlacedGate?_iff
+  | ⟨true, ⟨inv, t, []⟩⟩ => by_cases h : t < m <;> simp [toPlacedGate?, WellFormed, h]
+  | ⟨true, ⟨inv, t, [c]⟩⟩ =>
     by_cases h : c < m ∧ t < m ∧ c ≠ t <;> simp [toPlacedGate?, WellFormed, h] <;> grind
-  | (true, ⟨inv, t, _ :: _ :: _⟩) => simp [toPlacedGate?, WellFormed]
+  | ⟨true, ⟨inv, t, _ :: _ :: _⟩⟩ => simp [toPlacedGate?, WellFormed]
 
 /-- **A well-formed phase gate code denotes a controlled phase gate** on qubits `e` whose
 conjunction is the one read by the classical gate code with the controls `t :: cs`, on a register
 with one more qubit. -/
 theorem exists_toPlacedGate?_eq_ctrlPhase {inv : Bool} {t : ℕ} {cs : List ℕ}
-    (hc : WellFormed m (true, ⟨inv, t, cs⟩)) :
+    (hc : WellFormed m ⟨true, ⟨inv, t, cs⟩⟩) :
     ∃ (k : ℕ) (e : Fin k ↪ Fin m),
-      toPlacedGate? m (true, ⟨inv, t, cs⟩) = some (PlacedGate.ctrlPhase inv e) ∧
+      toPlacedGate? m ⟨true, ⟨inv, t, cs⟩⟩ = some (PlacedGate.ctrlPhase inv e) ∧
       ∀ w : Fin (m + 1) → Bool, ((t :: cs).all fun c => (List.ofFn w).getD c false) =
         decide (∀ i, Fin.init w (e i) = true) := by
   have hread (w : Fin (m + 1) → Bool) {c : ℕ} (hc : c < m) :
@@ -285,7 +299,7 @@ theorem exists_toPlacedGate?_eq_ctrlPhase {inv : Bool} {t : ℕ} {cs : List ℕ}
 /-- The classical gate code that flips the encoding qubit `m` under the controls `t :: cs` of a
 well-formed phase gate code is well formed on `m + 1` qubits. -/
 theorem wellFormed_ctrlCode {inv : Bool} {t : ℕ} {cs : List ℕ}
-    (hc : WellFormed m (true, ⟨inv, t, cs⟩)) : GateCode.WellFormed (m + 1) ⟨false, m, t :: cs⟩ :=
+    (hc : WellFormed m ⟨true, ⟨inv, t, cs⟩⟩) : GateCode.WellFormed (m + 1) ⟨false, m, t :: cs⟩ :=
   let ⟨hlen, hnd, hlt⟩ := hc
   ⟨by simpa using hlen, List.nodup_cons.mpr ⟨fun h => Nat.lt_irrefl m (hlt m h), hnd⟩,
     fun i hi => (List.mem_cons.mp hi).elim (fun h => h ▸ Nat.lt_succ_self _)
@@ -338,9 +352,8 @@ theorem acceptProb_eq_onesProb (m : ℕ) (gs : List PhaseGateCode) (x : List Boo
 code is kept, and a controlled phase gate on `t :: cs` becomes four Hadamard and CNOT or Toffoli
 gate codes (`phaseCodes`). -/
 @[expose] def realCodes (r : ℕ) (c : PhaseGateCode) : List GateCode :=
-  let (isPhase, g) := c
-  if isPhase then phaseCodes r g.isHadamard (g.target :: g.controls)
-  else [g]
+  if c.isPhase then phaseCodes r c.gate.isHadamard (c.gate.target :: c.gate.controls)
+  else [c.gate]
 
 /-- The real translation of a list of gate codes with phase gates, with the encoding qubit `r`. -/
 @[expose] def toRealCodes (r : ℕ) (gs : List PhaseGateCode) : List GateCode :=
@@ -416,10 +429,10 @@ theorem wellFormed_toRealCodes {gs : List PhaseGateCode} (hgs : ∀ c ∈ gs, c.
   obtain ⟨c, hc, hg⟩ := List.mem_flatMap.mp hg
   have hwf := hgs c hc
   match c, hwf, hg with
-  | (false, g'), hwf, hg =>
+  | ⟨false, g'⟩, hwf, hg =>
     simpa [List.mem_singleton.mp hg] using
       GateCode.WellFormed.shift (o := 0) (N := m + 1) (by omega) hwf
-  | (true, ⟨inv, t, cs⟩), hwf, hg =>
+  | ⟨true, ⟨inv, t, cs⟩⟩, hwf, hg =>
     have hH : GateCode.WellFormed (m + 1) ⟨true, m, []⟩ := ⟨by omega, rfl⟩
     have hX := wellFormed_ctrlCode hwf
     simp only [realCodes, phaseCodes] at hg
@@ -437,8 +450,8 @@ theorem realSimulates_toRealCodes {gs : List PhaseGateCode} (hgs : ∀ c ∈ gs,
     refine Circuit.RealSimulates.append ?_ (ih fun c' hc' => hgs c' (List.mem_cons_of_mem _ hc'))
     have hc := hgs c List.mem_cons_self
     match c, hc with
-    | (false, g), hc => exact GateCode.realSimulates_ofCodes hc
-    | (true, ⟨inv, t, cs⟩), hc =>
+    | ⟨false, g⟩, hc => exact GateCode.realSimulates_ofCodes hc
+    | ⟨true, ⟨inv, t, cs⟩⟩, hc =>
       obtain ⟨k, e, he, hall⟩ := exists_toPlacedGate?_eq_ctrlPhase hc
       simpa only [realCodes, ↓reduceIte, Circuit.ofPhaseCodes, List.filterMap_cons, he,
         List.filterMap_nil] using realSimulates_phaseCodes inv e (wellFormed_ctrlCode hc) hall
@@ -479,7 +492,7 @@ theorem acceptProb_toRealCodes {gs : List PhaseGateCode} (hgs : ∀ c ∈ gs, c.
 /-- The real translation is computed in polynomial time. -/
 theorem computableInPolyTime_toRealCodes {γ : Type} {enc : γ ↪ List Bool} {r : γ → ℕ}
     {gs : γ → List PhaseGateCode} (hr : ComputableInPolyTime r enc encUnary)
-    (hgs : ComputableInPolyTime gs enc (encList (encProd encBool encGateCode))) :
+    (hgs : ComputableInPolyTime gs enc (encList encPhaseGateCode)) :
     ComputableInPolyTime (fun c => toRealCodes (r c) (gs c)) enc (encList encGateCode) := by
   simp only [toRealCodes, realCodes, phaseCodes]
   fun_prop
@@ -488,20 +501,16 @@ end PhaseGateCode
 
 /-- The circuit of gate codes without phase gates, read as gate codes with phase gates. -/
 theorem Circuit.ofPhaseCodes_map (gs : List GateCode) :
-    Circuit.ofPhaseCodes m (gs.map fun g => (false, g)) = Circuit.ofCodes m gs := by
+    Circuit.ofPhaseCodes m (gs.map fun g => ⟨false, g⟩) = Circuit.ofCodes m gs := by
   simp only [Circuit.ofPhaseCodes, Circuit.ofCodes, List.filterMap_map]; rfl
 
 /-- Treating ordinary gate codes as phase-gate codes preserves acceptance probability. -/
 theorem PhaseGateCode.acceptProb_ofCodes (m : ℕ) (gs : List GateCode) (x : List Bool) :
-    PhaseGateCode.acceptProb m (gs.map fun g => (false, g)) x =
+    PhaseGateCode.acceptProb m (gs.map fun g => ⟨false, g⟩) x =
       Cslib.Quantum.acceptProb m gs x := by
   simp only [PhaseGateCode.acceptProb, Cslib.Quantum.acceptProb, Circuit.ofPhaseCodes_map]
 
 /-! ### Uniform families with phase gates -/
-
-/-- The encoding of gate codes with phase gates `(p, g)`: the phase flag, then the gate code `g`
-(`Cslib.Quantum.encGateCode`). -/
-abbrev encPhaseGateCode : PhaseGateCode ↪ List Bool := encProd encBool encGateCode
 
 /-- A **polynomial-time uniform family of quantum circuits with phase gates**: as
 `Cslib.Quantum.UniformCircuitFamily`, over the Hadamard, NOT, CNOT and Toffoli gates and the phase
@@ -559,7 +568,7 @@ namespace UniformCircuitFamily
 none. -/
 @[expose] def toPhaseFamily (F : UniformCircuitFamily) : UniformPhaseCircuitFamily where
   width := F.width
-  gates n := (F.gates n).map fun g => (false, g)
+  gates n := (F.gates n).map fun g => ⟨false, g⟩
   computableInPolyTime_width := F.computableInPolyTime_width
   computableInPolyTime_gates := by
     have := F.computableInPolyTime_gates

@@ -21,8 +21,10 @@ import CslibFrontier.Foundations.Data.BitString.Binary
 
 Original 1D (`t = 1`) multi-table ReInsPIRe single-server cPIR core over
 `Negacyclic (ZMod q) (2 ^ m)` using InspiRING 2-KSK ring packing (`Cslib.Crypto.RLWE.InspiRING`)
-and asymmetric `(q_a, q_b)` modulus switching (`Cslib.Crypto.RLWE.AsymModSwitch`: `AsymRLWECt`,
-`asymModSwitch`, `asymModRescale`):
+and asymmetric `(q_a, q_b)` modulus switching
+(`CslibFrontier.Crypto.Computational.RLWE.AsymModSwitch`: `AsymRLWECt`, `asymModSwitch`,
+`asymModRescale`, with `asymModSwitch_eq_moduleLWEModulusSwitch` relating the symmetric case to
+rank-`1` `moduleLWEModulusSwitch`):
 
 1. **Parameters & `ZMod.modulusSwitch` decoding** (`ReInsPIReParams`,
    `modulusSwitch_scaled_add_eq`): parameter validity and exact recovery of `m : ZMod p` from
@@ -146,6 +148,14 @@ theorem height_le_maxHeight (prm : ReInsPIReParams) (c : Fin prm.P) : prm.N c �
   Finset.le_sup (f := prm.N) (Finset.mem_univ c)
 
 end ReInsPIReParams
+
+/-- Symmetric specialization: `asymModSwitch q' q'` agrees with rank-1 `moduleLWEModulusSwitch`. -/
+theorem asymModSwitch_eq_moduleLWEModulusSwitch {d q : ℕ} (q' : ℕ) (ct : Ciphertext d q) :
+    let mct : ModuleLWECiphertext 1 d q := (fun _ => ct.mask.coeffs, ct.body.coeffs)
+    (asymModSwitch q' q' ct).mask.coeffs = (moduleLWEModulusSwitch q' mct).1 0 ∧
+      (asymModSwitch q' q' ct).body.coeffs = (moduleLWEModulusSwitch q' mct).2 :=
+  ⟨funext fun i => by simp only [asymModSwitch_mask, polyModSwitch_coeffs, moduleLWEModulusSwitch],
+    funext fun i => by simp only [asymModSwitch_body, polyModSwitch_coeffs, moduleLWEModulusSwitch]⟩
 
 /-- Exact `ZMod.modulusSwitch` recovery of `m : ZMod p` from `m.val * ⌊q / p⌋ + e (mod q)`
 under `2 * p * e.natAbs + 2 * (p - 1) * (q % p) < q`. -/

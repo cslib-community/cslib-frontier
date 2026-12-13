@@ -415,7 +415,7 @@ private theorem extends_zero_pos_to_contra {M : ℕ} {S : Finset V} (h : IsProof
       have hI₀S : I₀.coeff.support ⊆ S := by simp [I₀]
       have hstep := Extends.divTwo h (fun _ => dvd_zero _) hmem hI₀M hI₀S
       have hdiv_eq : I₀.div 2 = ⟨0, (((b + 1) / 2 : ℕ) : ℤ)⟩ := by
-        refine div_eq_of Nat.two_pos (by simp [I₀]) ?_ ?_ <;> (simp only [I₀]; omega)
+        refine div_eq_of (by simp [I₀]) ?_ ?_ <;> (simp only [I₀]; omega)
       rw [hdiv_eq] at hstep
       have hlt : (b + 1) / 2 < b := by omega
       have hge1 : 1 ≤ (b + 1) / 2 := by omega
@@ -442,7 +442,7 @@ private theorem extends_zero_neg_to_neg_contra {M : ℕ} {S : Finset V} (h : IsP
       have hI₀S : I₀.coeff.support ⊆ S := by simp [I₀]
       have hstep := Extends.divTwo h (fun _ => dvd_zero _) hmem hI₀M hI₀S
       have hdiv_eq : I₀.div 2 = ⟨0, -((t / 2 : ℕ) : ℤ)⟩ := by
-        refine div_eq_of Nat.two_pos (by simp [I₀]) ?_ ?_ <;> (simp only [I₀]; omega)
+        refine div_eq_of (by simp [I₀]) ?_ ?_ <;> (simp only [I₀]; omega)
       rw [hdiv_eq] at hstep
       have hlt : t / 2 < t := by omega
       have hge1 : 1 ≤ t / 2 := by omega

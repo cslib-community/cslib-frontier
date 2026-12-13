@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.RLWE.KeySwitch
-public import CslibFrontier.Crypto.Computational.SIS.ModulusSwitch
+public import CslibFrontier.Foundations.Data.ZMod.ModulusSwitch
 
 /-!
 # Asymmetric RLWE Modulus Switching
@@ -19,9 +19,8 @@ Switches an RLWE ciphertext `(mask, body) ∈ R_q × R_q` coefficientwise to `R_
 (`asymModRescale`). The rescaled phase under a secret `s` with `‖s‖_∞ ≤ B_s` is the original phase
 plus the explicit integer error `asymModSwitchPhaseError`, bounded in `ℓ_∞` by
 `asymModSwitchNoiseBound q qA qB d B_s = err(q, q_b) + d * err(q, q_a) * B_s`
-(`asymModSwitch_phase_error_le`). For `q_a = q_b` the switch agrees with rank-`1`
-`moduleLWEModulusSwitch` (`asymModSwitch_eq_moduleLWEModulusSwitch`). Response compression in
-ReInsPIRe and EpochPIR uses this step.
+(`asymModSwitch_phase_error_le`). Response compression in ReInsPIRe and EpochPIR uses this
+step.
 
 ## Main definitions
 
@@ -35,8 +34,6 @@ ReInsPIRe and EpochPIR uses this step.
 ## Main results
 
 * `Cslib.Crypto.RLWE.asymModSwitch_phase_error_le`: phase identity and `ℓ_∞` error bound.
-* `Cslib.Crypto.RLWE.asymModSwitch_eq_moduleLWEModulusSwitch`: agreement with
-  `moduleLWEModulusSwitch` when `q_a = q_b`.
 
 ## References
 
@@ -91,13 +88,6 @@ theorem asymModRescale_mask {d qA qB : ℕ} (q : ℕ) (ct : AsymRLWECt d qA qB) 
 /-- Unfolding equation for `(asymModRescale q ct).body`. -/
 theorem asymModRescale_body {d qA qB : ℕ} (q : ℕ) (ct : AsymRLWECt d qA qB) :
     (asymModRescale q ct).body = polyModSwitch q ct.body := by rfl
-
-/-- Symmetric specialization: `asymModSwitch q' q'` agrees with rank-1 `moduleLWEModulusSwitch`. -/
-theorem asymModSwitch_eq_moduleLWEModulusSwitch {d q : ℕ} (q' : ℕ) (ct : Ciphertext d q) :
-    let mct : ModuleLWECiphertext 1 d q := (fun _ => ct.mask.coeffs, ct.body.coeffs)
-    (asymModSwitch q' q' ct).mask.coeffs = (moduleLWEModulusSwitch q' mct).1 0 ∧
-      (asymModSwitch q' q' ct).body.coeffs = (moduleLWEModulusSwitch q' mct).2 :=
-  ⟨rfl, rfl⟩
 
 /-- Per-coefficient integer rounding error bound of `ZMod q → ZMod q' → ZMod q`. -/
 @[expose] def asymModSwitchCoordErr (q q' : ℕ) : ℕ :=

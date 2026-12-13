@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Truncated
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedPolyTime
 import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
 
 /-!
@@ -72,7 +73,8 @@ example : G₁.truncContraction entry 3 2 = [1, 3] := by
   have hirr : Irreducible ((GaloisRingArith.monicOf [1, 1]).map (Int.castRingHom (ZMod 2))) := by
     have h : (GaloisRingArith.monicOf [1, 1]).map (Int.castRingHom (ZMod 2)) =
         Cslib.trinomial 0 := by
-      simp [GaloisRingArith.monicOf, Cslib.trinomial, Finset.sum_range_succ, add_assoc, add_comm]
+      simp [GaloisRingArith.monicOf_eq_sum, Cslib.trinomial, Finset.sum_range_succ, add_assoc,
+        add_comm]
     exact h ▸ Cslib.irreducible_trinomial 0
   rw [← interpContract_eq (core := direct) (r := 1) hirr G₁
     (by decide) fun k _ => direct_correct _ _ _ _]
@@ -85,5 +87,13 @@ example : G₁.truncContraction entry 1 1 =
   truncContraction_congr G₁ fun t bs i hi => by
     obtain rfl : i = 0 := by omega
     cases entry t bs <;> simp
+
+open Turing.MultiTapeTM in
+/-- `encSpecDesc` preserves the exact bitstring of the former right-nested tuple encoding. -/
+example {T : Type} (encT : T ↪ List Bool) (d : SpecDesc T) :
+    encSpecDesc encT d =
+      encProd encT (encProd encUnary (encProd encUnary (encProd (encList encNat) (encList encNat))))
+        (d.desc, d.prec, d.order, d.modulus, d.point) :=
+  rfl
 
 end CslibFrontierTests.TensorNetworkTruncated

@@ -15,8 +15,6 @@ public import Mathlib.Algebra.Polynomial.AlgebraMap
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.LinearAlgebra.Matrix.Rank
 public import Mathlib.RingTheory.Localization.FractionRing
-import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
-import Mathlib.Data.Fintype.Card
 
 /-!
 # Unknown-Order ROABP Model and Sums over Arbitrary Fields
@@ -58,6 +56,7 @@ namespace Cslib.Circuits.Arithmetic.SumROABPPit
 open Finset MvPolynomial
 
 /-! ### Shared `List.finRange` interval-filter helpers -/
+
 private theorem finRange_filter_append (m a b c : ℕ) (hab : a ≤ b) (hbc : b ≤ c) :
     (List.finRange m).filter (fun t => decide (a ≤ t.val ∧ t.val < b)) ++
       (List.finRange m).filter (fun t => decide (b ≤ t.val ∧ t.val < c)) =
@@ -70,7 +69,8 @@ private theorem finRange_filter_append (m a b c : ℕ) (hab : a ≤ b) (hbc : b 
     induction l with
     | nil => rfl
     | cons x xs ih =>
-      obtain ⟨hx, hxs⟩ := List.pairwise_cons.1 hl; have ih' := ih hxs
+      obtain ⟨hx, hxs⟩ := List.pairwise_cons.1 hl
+      have ih' := ih hxs
       by_cases h1 : a ≤ x.val ∧ x.val < b
       · have h2 : ¬ (b ≤ x.val ∧ x.val < c) := by omega
         have h3 : a ≤ x.val ∧ x.val < c := by omega
@@ -79,8 +79,11 @@ private theorem finRange_filter_append (m a b c : ℕ) (hab : a ≤ b) (hbc : b 
       · by_cases h2 : b ≤ x.val ∧ x.val < c
         · have h3 : a ≤ x.val ∧ x.val < c := by omega
           have hnil : xs.filter (fun t => decide (a ≤ t.val ∧ t.val < b)) = [] := by
-            rw [List.filter_eq_nil_iff]; intro y hy; have hxy : x.val < y.val := hx y hy
-            simp only [decide_eq_true_eq]; omega
+            rw [List.filter_eq_nil_iff]
+            intro y hy
+            have hxy : x.val < y.val := hx y hy
+            simp only [decide_eq_true_eq]
+            omega
           simp only [List.filter_cons, decide_eq_false h1, decide_eq_true h2, decide_eq_true h3,
             ↓reduceIte, Bool.false_eq_true, hnil, List.nil_append] at ih' ⊢
           rw [ih']
@@ -88,12 +91,14 @@ private theorem finRange_filter_append (m a b c : ℕ) (hab : a ≤ b) (hbc : b 
           simp only [List.filter_cons, decide_eq_false h1, decide_eq_false h2, decide_eq_false h3,
             Bool.false_eq_true, ↓reduceIte, ih']
   exact haux (List.finRange m) (List.pairwise_lt_finRange m)
+
 private theorem finRange_filter_singleton {m : ℕ} (t : Fin m) :
     (List.finRange m).filter (fun s => decide (t.val ≤ s.val ∧ s.val < t.val + 1)) = [t] := by
   have hmem : ∀ s : Fin m,
       s ∈ (List.finRange m).filter (fun s => decide (t.val ≤ s.val ∧ s.val < t.val + 1)) ↔
         s = t := fun s => by
-    simp only [List.mem_filter, List.mem_finRange, true_and, decide_eq_true_eq, Fin.ext_iff]; omega
+    simp only [List.mem_filter, List.mem_finRange, true_and, decide_eq_true_eq, Fin.ext_iff]
+    omega
   have hnd := (List.nodup_finRange m).filter
     (fun s : Fin m => decide (t.val ≤ s.val ∧ s.val < t.val + 1))
   have hperm : List.Perm
@@ -141,7 +146,9 @@ theorem mem_sliceOrder_iff (π : Equiv.Perm (Fin n)) (a b : ℕ) (x : Fin n) :
 private theorem sliceOrder_empty_of_ge (π : Equiv.Perm (Fin n)) {a b : ℕ} (h : b ≤ a) :
     sliceOrder π a b = [] := by
   rw [sliceOrder, List.map_eq_nil_iff, List.filter_eq_nil_iff]
-  intro t _; simp only [decide_eq_true_eq]; omega
+  intro t _
+  simp only [decide_eq_true_eq]
+  omega
 
 private theorem sliceOrder_append (π : Equiv.Perm (Fin n)) {a b c : ℕ} (hab : a ≤ b) (hbc : b ≤ c) :
     sliceOrder π a b ++ sliceOrder π b c = sliceOrder π a c := by
@@ -211,7 +218,10 @@ theorem paddedIntervalProd_eq_intervalProd (P : UnknownOrderROABP F n d w) {a b 
   · rw [P.intervalProd_empty hab, paddedIntervalProd]
     have hnil : (List.finRange (n + 2)).filter
         (fun t => decide (a + 1 ≤ t.val ∧ t.val < b + 1)) = [] := by
-      rw [List.filter_eq_nil_iff]; intro t _; simp only [decide_eq_true_eq]; omega
+      rw [List.filter_eq_nil_iff]
+      intro t _
+      simp only [decide_eq_true_eq]
+      omega
     rw [hnil, List.map_nil, List.prod_nil]
   · induction b with
     | zero => omega
@@ -251,7 +261,8 @@ theorem paddedIntervalProd_full_apply (P : UnknownOrderROABP F n d w) (i j : Fin
       paddedLayer, dite_eq_left rfl, paddedLayer, dite_eq_right (by simp), dite_eq_right (by simp)]
     simp only [Matrix.mul_apply, leftBoundaryMat, rightBoundaryMat, Matrix.of_apply]
     by_cases hi : i.val = 0 <;> by_cases hj : j.val = 0
-    · simp only [hi, hj, and_self, ↓reduceIte, evalPoly, Finset.sum_mul]; exact Finset.sum_comm
+    · simp only [hi, hj, and_self, ↓reduceIte, evalPoly, Finset.sum_mul]
+      exact Finset.sum_comm
     · simp [hi, hj]
     · simp [hi, hj]
     · simp [hi, hj]
@@ -265,12 +276,14 @@ theorem paddedIntervalProd_full_apply (P : UnknownOrderROABP F n d w) (i j : Fin
   layer t := (P.layer t).map (Polynomial.map (algebraMap F E))
   layer_natDegree_le t i j :=
     (Polynomial.natDegree_map_le (f := algebraMap F E)).trans (P.layer_natDegree_le t i j)
+
 private theorem map_aeval_X {E : Type*} [Field E] [Algebra F E] (x : Fin n) (q : F[X]) :
     Polynomial.aeval (X x : MvPolynomial (Fin n) E) (q.map (algebraMap F E)) =
       MvPolynomial.map (algebraMap F E) (Polynomial.aeval (X x : MvPolynomial (Fin n) F) q) := by
   rw [Polynomial.aeval_def, Polynomial.aeval_def, Polynomial.eval₂_map, Polynomial.hom_eval₂]
   refine Polynomial.eval₂_congr ?_ (by simp) rfl
-  ext r; simp [algebraMap_eq]
+  ext r
+  simp [algebraMap_eq]
 
 theorem intervalProd_baseChange {E : Type*} [Field E] [Algebra F E]
     (P : UnknownOrderROABP F n d w) (a b : ℕ) :
@@ -280,7 +293,8 @@ theorem intervalProd_baseChange {E : Type*} [Field E] [Algebra F E]
   have h := map_list_prod (RingHom.mapMatrix (MvPolynomial.map (algebraMap F E)))
     ((sliceOrder P.order a b).map fun i =>
       (P.layer (P.order.symm i)).map (Polynomial.aeval (X i : MvPolynomial (Fin n) F)))
-  change _ = (RingHom.mapMatrix (MvPolynomial.map (algebraMap F E))) _; rw [h, List.map_map]
+  change _ = (RingHom.mapMatrix (MvPolynomial.map (algebraMap F E))) _
+  rw [h, List.map_map]
   refine congrArg List.prod (List.map_congr_left fun x _ => ?_)
   refine Matrix.ext fun i j => ?_
   exact map_aeval_X x (P.layer (P.order.symm x) i j)
@@ -291,14 +305,17 @@ theorem paddedIntervalProd_baseChange {E : Type*} [Field E] [Algebra F E]
       (P.paddedIntervalProd p q).map (MvPolynomial.map (algebraMap F E)) := by
   simp only [paddedIntervalProd]
   change _ = (RingHom.mapMatrix (MvPolynomial.map (algebraMap F E))) _
-  rw [map_list_prod, List.map_map]; refine congrArg List.prod (List.map_congr_left fun t _ => ?_)
+  rw [map_list_prod, List.map_map]
+  refine congrArg List.prod (List.map_congr_left fun t _ => ?_)
   refine Matrix.ext fun i j => ?_
   simp only [Function.comp_apply, RingHom.mapMatrix_apply, Matrix.map_apply,
     paddedLayer, baseChange]
   split_ifs
-  · simp only [leftBoundaryMat, Matrix.of_apply]; split_ifs <;> simp
+  · simp only [leftBoundaryMat, Matrix.of_apply]
+    split_ifs <;> simp
   · exact map_aeval_X _ _
-  · simp only [rightBoundaryMat, Matrix.of_apply]; split_ifs <;> simp
+  · simp only [rightBoundaryMat, Matrix.of_apply]
+    split_ifs <;> simp
 
 theorem evalPoly_baseChange {E : Type*} [Field E] [Algebra F E] (P : UnknownOrderROABP F n d w) :
     (P.baseChange (E := E)).evalPoly = MvPolynomial.map (algebraMap F E) P.evalPoly := by
@@ -321,14 +338,18 @@ theorem intervalProd_transpose (P : UnknownOrderROABP F n d w) {a b : ℕ}
     intro k
     induction k with
     | zero =>
-      intro a' b' hk hab' _; have heq : a' = b' := by omega
-      subst heq; rw [intervalProd_empty _ le_rfl, intervalProd_empty _ le_rfl, Matrix.transpose_one]
+      intro a' b' hk hab' _
+      have heq : a' = b' := by omega
+      subst heq
+      rw [intervalProd_empty _ le_rfl, intervalProd_empty _ le_rfl, Matrix.transpose_one]
     | succ k ih =>
       intro a' b' hk hab' hb'
       rw [← P.intervalProd_mul (b := a' + 1) (Nat.le_succ a') (by omega), Matrix.transpose_mul,
         ← ih (a' + 1) b' (by omega) (by omega) hb']
       have hrev : (⟨n - (a' + 1), by omega⟩ : Fin n).rev = ⟨a', by omega⟩ := by
-        ext; simp only [Fin.val_rev]; omega
+        ext
+        simp only [Fin.val_rev]
+        omega
       have hs : P.transpose.intervalProd (n - (a' + 1)) (n - a') =
           (P.intervalProd a' (a' + 1)).transpose := by
         rw [show n - a' = n - (a' + 1) + 1 by omega,
@@ -338,6 +359,7 @@ theorem intervalProd_transpose (P : UnknownOrderROABP F n d w) {a b : ℕ}
         simp [transpose, hrev, Matrix.transpose_apply]
       rw [← hs, P.transpose.intervalProd_mul (by omega) (by omega)]
   exact haux (b - a) a b rfl hab hb
+
 private theorem paddedLayer_transpose (P : UnknownOrderROABP F n d w) (t : Fin (n + 2)) :
     P.transpose.paddedLayer ⟨n + 1 - t.val, by omega⟩ = (P.paddedLayer t).transpose := by
   refine Matrix.ext fun i j => ?_
@@ -351,7 +373,9 @@ private theorem paddedLayer_transpose (P : UnknownOrderROABP F n d w) (t : Fin (
     · have h1 : ¬ n + 1 - t.val = 0 := by omega
       have h2 : n + 1 - t.val ≤ n := by omega
       have hrev : (⟨n + 1 - t.val - 1, by omega⟩ : Fin n).rev = ⟨t.val - 1, by omega⟩ := by
-        ext; simp only [Fin.val_rev]; omega
+        ext
+        simp only [Fin.val_rev]
+        omega
       rw [dite_eq_right h0, dite_eq_left htn, dite_eq_right h1, dite_eq_left h2]
       simp [hrev]
     · have h1 : n + 1 - t.val = 0 := by omega
@@ -368,7 +392,8 @@ theorem paddedIntervalProd_transpose (P : UnknownOrderROABP F n d w) {p q : ℕ}
     intro k
     induction k with
     | zero =>
-      intro p' q' hk hpq' hq'; have heq : p' = q' := by omega
+      intro p' q' hk hpq' hq'
+      have heq : p' = q' := by omega
       subst heq
       rw [P.transpose.paddedIntervalProd_singleton ⟨n + 1 - p', by omega⟩,
         P.paddedIntervalProd_singleton ⟨p', by omega⟩]
@@ -381,7 +406,8 @@ theorem paddedIntervalProd_transpose (P : UnknownOrderROABP F n d w) {p q : ℕ}
         ← P.transpose.paddedIntervalProd_singleton ⟨n + 1 - p', by omega⟩]
       have hmid := P.transpose.paddedIntervalProd_mul (p := n + 1 - q')
         (m := n + 1 - (p' + 1)) (q := n + 1 - p') (by omega) (by omega)
-      rw [show n + 1 - (p' + 1) + 1 = n + 1 - p' by omega] at hmid; exact hmid.symm
+      rw [show n + 1 - (p' + 1) + 1 = n + 1 - p' by omega] at hmid
+      exact hmid.symm
   exact haux (q - p) p q rfl hpq hq
 
 end UnknownOrderROABP
@@ -419,7 +445,8 @@ theorem isROABP_to_unknownOrderROABP {F : Type*} [Field F] {n w d : ℕ}
     layer_natDegree_le := fun k i j => by
       split_ifs with hk
       · exact hdeg (π k) i j
-      · simp only [Matrix.one_apply]; split_ifs <;> simp
+      · simp only [Matrix.one_apply]
+        split_ifs <;> simp
   }, ?_⟩
   simp only [UnknownOrderROABP.evalPoly, apply_ite C, map_one, map_zero, ite_mul, one_mul,
     zero_mul, mul_ite, mul_one, mul_zero, UnknownOrderROABP.intervalProd, hslice, roabpProd,
@@ -431,7 +458,9 @@ theorem isROABP_to_unknownOrderROABP {F : Type*} [Field F] {n w d : ℕ}
       have hxn : x ∉ l := by
         simp only [rest, List.mem_filter, List.mem_finRange, true_and, decide_eq_true_eq] at hx
         exact hx
-      rw [ite_eq_right hxn]; ext i j; simp only [Matrix.map_apply, Matrix.one_apply]
+      rw [ite_eq_right hxn]
+      ext i j
+      simp only [Matrix.map_apply, Matrix.one_apply]
       split_ifs <;> simp
   rw [hrest_one, mul_one]
   have hl_eq := List.map_congr_left (l := l) (f := fun i => (if i ∈ l then M i else 1).map
