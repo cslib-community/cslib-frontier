@@ -7,13 +7,16 @@ Authors: Samuel Schlesinger, Abdulrahman Diaa
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.FineGrained.ContractionPartitionFunction
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Positions
+public import CslibFrontier.Computability.PolyTime.CSP.ToCNF
 public import CslibFrontier.Logics.Propositional.CSP.ExpandBits
 public import Mathlib.Combinatorics.SimpleGraph.Coloring.Vertex
+public import Mathlib.Data.Nat.Log
+import CslibFrontier.Computability.Complexity.FineGrained.ContractionPartitionFunction
 import CslibFrontier.Computability.Complexity.Problems.Graph.PerfectMatchingPolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Preprocess
 import CslibFrontier.Computability.PolyTime.CSP.ToBoolean
+import CslibFrontier.Foundations.Data.List.Boole
 import CslibFrontier.Logics.Propositional.CSP.Vars
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
@@ -26,26 +29,42 @@ For any fixed finite domain `Fin q`, compiling a weighted CSP via binary codes (
 with invalid bit patterns weighted `0` inside each constraint table via `CSP.weightBoolean`) reduces
 weighted `#CSP` over `Fin q` directly to Boolean weighted `#CSP`
 (`ContractionPartitionFunction.exists_partitionFunctionCounter`) without auxiliary domain-validity
-constraints or occurrence blowup:
+constraints or occurrence blowup. The asymptotic rate is inherited directly from Theorem D.1 of
+[OpenAI2026ETH]; no claim of novelty is made over Theorem D.1.
 
-* `computableInPolyTime_expandBits`, `computableInPolyTime_weightBoolean`: compiling instances and
-  evaluating lifted weights at bounded bit widths are polynomial-time.
-* `exists_finitePartitionFunctionCounter`: for fixed `q`, arity `k`, and weight bound `W`, one
-  machine computes `F.partitionFunction wt` in polynomial space and time
-  `2 ^ (A * (N + 1) / √⌊log₂ (n + 2)⌋) * poly(|F|)` for `N` variable occurrences and `n` variables.
-* `exists_finitePartitionFunctionCounter_boundedDegree`,
-  `exists_finitePartitionFunctionCounter_of_finite`: one machine fixed before the occurrence bound
-  `Δ` runs in polynomial space and time `2 ^ (A(Δ) * (n + 1) / √⌊log₂ (n + 2)⌋) * poly(|F|)` on
-  instances where every variable occurs at most `Δ` times.
-* `coloringInstance`, `partitionFunction_coloringInstance`, `exists_properColoringCounter`: for any
-  fixed `q : ℕ`, one machine reads a graph `G : Graph` (`encGraph`) and computes
-  `Nat.card (G.induced.Coloring (Fin q))` unconditionally in polynomial space, and for every maximum
-  degree bound `Δ` in time `2 ^ (A(Δ) * (n + 1) / √⌊log₂ (n + 2)⌋) * poly(|G|)` on graphs of
-  maximum degree at most `Δ`, where `n = G.vertices.toFinset.card`.
+## Main definitions
+
+* `Cslib.Complexity.ContractionFiniteCSP.coloringWeight`: the vertex/edge weighting for proper
+  `q`-colourings.
+* `Cslib.Complexity.ContractionFiniteCSP.coloringInstance`: the proper-colouring CSP instance of a
+  graph `G : Graph` (`encGraph`), with one unary constraint per distinct declared vertex and one
+  binary disequality constraint per normalised edge.
+
+## Main results
+
+* `Cslib.Complexity.ContractionFiniteCSP.computableInPolyTime_expandBits`,
+  `Cslib.Complexity.ContractionFiniteCSP.computableInPolyTime_weightBoolean`: compiling instances
+  and evaluating lifted weights at bounded bit widths are polynomial-time.
+* `Cslib.Complexity.ContractionFiniteCSP.exists_finitePartitionFunctionCounter`: for fixed `q`,
+  arity `k`, and weight bound `W`, one machine computes `F.partitionFunction wt` in polynomial space
+  and time `2 ^ (A * (N + 1) / √⌊log₂ (n + 2)⌋) * poly(|F|)` for `N` variable occurrences and `n`
+  variables.
+* `Cslib.Complexity.ContractionFiniteCSP.exists_finitePartitionFunctionCounter_boundedDegree`,
+  `Cslib.Complexity.ContractionFiniteCSP.exists_finitePartitionFunctionCounter_of_finite`: one
+  machine fixed before the occurrence bound `Δ` runs in polynomial space and time
+  `2 ^ (A(Δ) * (n + 1) / √⌊log₂ (n + 2)⌋) * poly(|F|)` on instances where every variable occurs at
+  most `Δ` times, and automatically over any finite relation alphabet.
+* `Cslib.Complexity.ContractionFiniteCSP.partitionFunction_coloringInstance`,
+  `Cslib.Complexity.ContractionFiniteCSP.exists_properColoringCounter`: for any fixed `q : ℕ`, one
+  machine reads a graph `G : Graph` (`encGraph`) and computes
+  `Nat.card (G.induced.Coloring (Fin q))` unconditionally in polynomial space, and for every
+  maximum degree bound `Δ` in time `2 ^ (A(Δ) * (n + 1) / √⌊log₂ (n + 2)⌋) * poly(|G|)` on graphs
+  of maximum degree at most `Δ`, where `n = G.vertices.toFinset.card`.
 
 ## References
 
-* [OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH], Section 5.
+* [OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH], Theorem D.1 (p. 53),
+  Appendix D.2 (p. 54), and Appendix C.2, Corollary C.2.
 -/
 
 public section
@@ -67,15 +86,16 @@ theorem computableInPolyTime_expandBits (encRel : Rel ↪ List Bool) (q : ℕ) :
   polytime [CSP.expandBits]
 
 /-- Pattern-wise polynomial-time computability of the lifted Boolean weighting
-`CSP.weightBoolean q wt`: whenever `fun R => wt R w` is polynomial-time for each `Fin q`-tuple of
-length at most `k`, `fun R => CSP.weightBoolean q wt R bs` is polynomial-time for each bit word `bs`
+`CSP.weightBoolean q wt`: whenever `fun r => wt r w` is polynomial-time for each `Fin q`-tuple of
+length at most `k`, `fun r => CSP.weightBoolean q wt r bs` is polynomial-time for each bit word `bs`
 of length at most `k * CSP.bitWidth q`. -/
-theorem computableInPolyTime_weightBoolean (encRel : Rel ↪ List Bool) (q k : ℕ)
-    (wt : Rel → List (Fin q) → ℕ)
+theorem computableInPolyTime_weightBoolean {R : Type} [Zero R]
+    (encRel : Rel ↪ List Bool) (encR : R ↪ List Bool) (q k : ℕ)
+    (wt : Rel → List (Fin q) → R)
     (hwt : ∀ w : List (Fin q), w.length ≤ k →
-      ComputableInPolyTime (fun R : Rel => wt R w) encRel encNat)
+      ComputableInPolyTime (fun r : Rel => wt r w) encRel encR)
     (bs : List Bool) (hbs : bs.length ≤ k * CSP.bitWidth q) :
-    ComputableInPolyTime (fun R : Rel => CSP.weightBoolean q wt R bs) encRel encNat := by
+    ComputableInPolyTime (fun r : Rel => CSP.weightBoolean q wt r bs) encRel encR := by
   unfold CSP.weightBoolean
   dsimp only
   split_ifs with hq hok
@@ -108,7 +128,7 @@ theorem exists_finitePartitionFunctionCounter (encRel : Rel ↪ List Bool)
   have hw : 1 ≤ w := CSP.one_le_bitWidth q
   obtain ⟨count₀, A₀, e₀, b₀, hcount₀, hc₀⟩ :=
     ContractionPartitionFunction.exists_partitionFunctionCounter encRel (k * w) W
-      (CSP.weightBoolean q wt) (computableInPolyTime_weightBoolean encRel q k wt hwt)
+      (CSP.weightBoolean q wt) (computableInPolyTime_weightBoolean encRel encNat q k wt hwt)
       (CSP.weightBoolean_le hW)
   obtain ⟨e, b, hc⟩ := hc₀.comp_polyTime (computableInPolyTime_expandBits encRel q)
     (E := fun F => A₀ * w * (F.vars.length + 1) / Nat.sqrt (Nat.log 2 (F.numVars + 2)))
@@ -298,13 +318,8 @@ theorem partitionFunction_coloringInstance {q : ℕ} [Inhabited (Fin q)] (G : Gr
         rfl
     rw [hv1, one_mul]
     have hprod : (G.edgeList.map fun e => coloringWeight q true [σext e.1, σext e.2]).prod =
-        if ∀ e ∈ G.edgeList, σext e.1 ≠ σext e.2 then 1 else 0 := by
-      induction G.edgeList with
-      | nil => simp
-      | cons e es ih =>
-        rw [List.map_cons, List.prod_cons, ih]
-        simp only [coloringWeight, List.forall_mem_cons]
-        split_ifs <;> simp_all
+        if ∀ e ∈ G.edgeList, σext e.1 ≠ σext e.2 then 1 else 0 :=
+      List.prod_map_boole G.edgeList (fun e => σext e.1 ≠ σext e.2)
     rw [hprod]
     refine if_congr (forall₂_congr fun e he => ?_) rfl rfl
     have h1 : e.1 ∈ X :=

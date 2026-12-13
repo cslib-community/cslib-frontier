@@ -40,9 +40,9 @@ variables and total variable occurrences scale by exactly `b` (`CSP.numVars_expa
 
 ## Main results
 
-* `Cslib.Logic.PL.CSP.vars_expandBits`, `Cslib.Logic.PL.CSP.length_vars_expandBits`,
-  `Cslib.Logic.PL.CSP.numVars_expandBits`, `Cslib.Logic.PL.CSP.count_vars_expandBits`: exact
-  variable, occurrence, and multiplicity laws for `expandBits`.
+* `Cslib.Logic.PL.CSP.length_vars_expandBits`, `Cslib.Logic.PL.CSP.numVars_expandBits`,
+  `Cslib.Logic.PL.CSP.count_vars_expandBits`: exact variable, occurrence, and multiplicity laws
+  for `expandBits`.
 * `Cslib.Logic.PL.CSP.length_mem_expandBits`, `Cslib.Logic.PL.CSP.weightBoolean_le`: scope-length
   and weight-bound preservation.
 * `Cslib.Logic.PL.CSP.partitionFunction_expandBits`: exact preservation of `CSP.partitionFunction`
@@ -67,7 +67,7 @@ bit variables `v * b, …, v * b + b - 1`. -/
 /-- Lift a `Fin q`-domain weighting `wt` to a Boolean weighting: decode chunks of width
 `b = CSP.bitWidth q` and give weight `0` whenever the length is not a multiple of `b`, any decoded
 chunk is `≥ q`, or `q = 0`. -/
-@[expose] def weightBoolean {R : Type*} [Semiring R] (q : ℕ) (wt : Rel → List (Fin q) → R)
+@[expose] def weightBoolean {R : Type*} [Zero R] (q : ℕ) (wt : Rel → List (Fin q) → R)
     (r : Rel) (bs : List Bool) : R :=
   let b := CSP.bitWidth q
   if hq : 0 < q then
@@ -228,7 +228,7 @@ private theorem map_bitScope_encodeBits {q : ℕ} {F : CSP Rel ℕ} (σ : F.vars
 
 /-- Evaluating `weightBoolean` on an expanded constraint under `τ` decodes each scope variable via
 `blockVal τ`, returning `0` whenever any scope variable has an invalid code `≥ q`. -/
-private theorem weightBoolean_eval_blockVal {R : Type*} [Semiring R] {q : ℕ} (hq : 0 < q)
+private theorem weightBoolean_eval_blockVal {R : Type*} [Zero R] {q : ℕ} (hq : 0 < q)
     (wt : Rel → List (Fin q) → R) {F : CSP Rel ℕ}
     (τ : (F.expandBits q).vars.toFinset → Bool) (c : Constraint Rel ℕ) :
     CSP.weightBoolean q wt c.rel
