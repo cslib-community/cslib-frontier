@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.BCS.HeapMerkle.ROM
 public import CslibFrontier.Crypto.Quantum.QROM.BcsTrace
-public import CslibFrontier.Crypto.Quantum.QROM.MerkleQrom
+import CslibFrontier.Crypto.Quantum.QROM.MerkleQrom
 import CslibFrontier.Foundations.Data.BitString.List
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum

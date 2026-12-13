@@ -266,15 +266,15 @@ theorem bcsAug_opening_valid [Fintype ι_MT]
     (prf : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → BCSProof r Sym)
     (toBits : ι_MT → List Bool) (mtEnc : List Bool → ι_MT)
     (hmt_leaf : ∀ val : Sym, toBits (mtEnc (encSym val)) = encSym val)
-    (hmt_node : d ≠ 0 → ∀ l₁ l₂ : List Bool, l₁.length = σ → l₂.length = σ →
+    {dp : ℕ}
+    (hmt_node : dp ≠ 0 → ∀ l₁ l₂ : List Bool, l₁.length = σ → l₂.length = σ →
       toBits (mtEnc (encProd encBits encBits (l₁, l₂))) = encProd encBits encBits (l₁, l₂))
     (a : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W)
     (chals_acc : Fin r → Chal) (mt_acc : Fin (K * (d + 1)) → BitString σ)
     (D_MT : OracleDB ι_MT (BitString σ))
     (hmt : ∀ m : Fin (K * (d + 1)), bcsMtStepActive iop stmt prf a chals_acc m →
       D_MT (mtEnc (bcsMtStepInput iop encSym stmt prf a chals_acc mt_acc m)) = some (mt_acc m))
-    {i dp : ℕ} (hi : i < ((iop.queries (stmt a) chals_acc).zip (prf a).openings).length)
-    (hiK : i < K) (hdp : dp ≤ d) {j : Fin r} {pos : Fin (2 ^ d)} {val : Sym}
+    {i : ℕ} (hiK : i < K) (hdp : dp ≤ d) {j : Fin r} {pos : Fin (2 ^ d)} {val : Sym}
     {path : List (List Bool)}
     (hget : ((iop.queries (stmt a) chals_acc).zip (prf a).openings)[i]? =
       some ((j, pos), ⟨val, path⟩))
@@ -287,6 +287,7 @@ theorem bcsAug_opening_valid [Fintype ι_MT]
     merkleVerify (fun _ => hLoc) [] dp ((prf a).roots j) pos.val (encSym val) path = true ∧
       PathQueriedInTrace (fun _ => hLoc) [] (dbToTrace toBits D_MT) pos.val (encSym val) path := by
   intro hLoc
+  have hi := (List.getElem?_eq_some_iff.mp hget).1
   have hDm (lvl : ℕ) (hlvl : lvl < d + 1) :=
     hmt ⟨i * (d + 1) + lvl, bcsMtIdx_lt hiK hlvl⟩
       (by simpa only [bcsMtStepActive, bcsMtIdx_div i hlvl] using hi)
@@ -313,35 +314,6 @@ theorem bcsAug_opening_valid [Fintype ι_MT]
           ← hrt_eq, List.length_ofFn]
       simp only [merkleInputAt]
       split_ifs <;> exact hmt_node (by omega) _ _ (by assumption) (by assumption)
-
-private theorem bcsAug_opening_leaf_eq [Fintype ι_MT]
-    (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
-    (encSym : Sym → List Bool) (decSym : List Bool → Sym)
-    (hdec : Function.LeftInverse decSym encSym) (defaultSym : Sym)
-    (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Stmt)
-    (prf : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → BCSProof r Sym)
-    (toBits : ι_MT → List Bool) (mtEnc : List Bool → ι_MT)
-    (hmt_leaf : ∀ val : Sym, toBits (mtEnc (encSym val)) = encSym val)
-    (hmt_node : d ≠ 0 → ∀ l₁ l₂ : List Bool, l₁.length = σ → l₂.length = σ →
-      toBits (mtEnc (encProd encBits encBits (l₁, l₂))) = encProd encBits encBits (l₁, l₂))
-    (a : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W)
-    (chals_acc : Fin r → Chal) (mt_acc : Fin (K * (d + 1)) → BitString σ)
-    (D_MT : OracleDB ι_MT (BitString σ))
-    (hfree : TraceCollisionFree (dbToTrace toBits D_MT))
-    (hmt : ∀ m : Fin (K * (d + 1)), bcsMtStepActive iop stmt prf a chals_acc m →
-      D_MT (mtEnc (bcsMtStepInput iop encSym stmt prf a chals_acc mt_acc m)) = some (mt_acc m))
-    {i : ℕ} (hi : i < ((iop.queries (stmt a) chals_acc).zip (prf a).openings).length) (hiK : i < K)
-    {j : Fin r} {idx : Fin (2 ^ d)} {val : Sym} {path : List (List Bool)}
-    (hget : ((iop.queries (stmt a) chals_acc).zip (prf a).openings)[i]? =
-      some ((j, idx), ⟨val, path⟩))
-    (hplen : path.length = d)
-    (hpath_len : ∀ s ∈ path, s.length = ((prf a).roots j).length)
-    (hrt_eq : List.ofFn (mt_acc ⟨i * (d + 1) + d, bcsMtIdx_lt hiK (Nat.lt_succ_of_le le_rfl)⟩) =
-      (prf a).roots j) :
-    bcsExtractTable decSym defaultSym (dbToTrace toBits D_MT) d ((prf a).roots j) idx = val := by
-  obtain ⟨hver, hpath_in⟩ := bcsAug_opening_valid iop encSym stmt prf toBits mtEnc hmt_leaf hmt_node
-    a chals_acc mt_acc D_MT hmt hi hiK le_rfl hget idx.isLt hplen hpath_len hrt_eq
-  exact bcsExtractTable_eq_of_merkleVerify hdec defaultSym hfree hpath_in hver
 
 /-- If `bcsVerifyFromAcc` accepts, the compressed Merkle trace is collision-free, and every active
 verifier Merkle query is recorded in `D_MT`, then `iopVerify` accepts `bcsExtractOracles`. -/
@@ -390,9 +362,10 @@ theorem bcsAug_haccept_iop [Fintype ι_MT]
         obtain ⟨⟨⟨hplen, _⟩, hpath_len⟩, hrt_eq⟩ := hitem
         simp only [iopAnswers, List.getElem_map, bcsExtractOracles, hop,
           show (iop.queries (stmt a) chals_acc)[i]'hi₁ = (j, idx) from hq]
-        exact bcsAug_opening_leaf_eq iop encSym decSym hdec defaultSym stmt prf toBits mtEnc
-          hmt_leaf hmt_node a chals_acc mt_acc D_MT hfree hmt hi_p hiK
-          (by rw [List.getElem?_eq_getElem hi_p, hpair]) hplen hpath_len hrt_eq]
+        obtain ⟨hver, hpath_in⟩ := bcsAug_opening_valid iop encSym stmt prf toBits mtEnc
+          hmt_leaf hmt_node a chals_acc mt_acc D_MT hmt hiK le_rfl
+          (by rw [List.getElem?_eq_getElem hi_p, hpair]) idx.isLt hplen hpath_len hrt_eq
+        exact bcsExtractTable_eq_of_merkleVerify hdec defaultSym hfree hpath_in hver]
   exact hdec_iop
 
 /-- `BcsVerifierReadout` instance for `bcsVerifyAugment`. -/

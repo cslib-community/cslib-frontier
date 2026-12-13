@@ -259,10 +259,10 @@ private theorem heapAug_haccept_iop [Fintype ι_MT]
   simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, List.all_eq_true] at hit
   rcases hit with ⟨⟨⟨hlt, hplen⟩, hsibs⟩, hrt⟩
   have hiK : i < K := hi.trans_le ((List.length_zip ▸ Nat.min_le_left _ _).trans (hK a cs))
-  have hi' : i < (((heapRemapIOP iop sizes hsz).queries (stmt a) cs).zip (prf a).openings).length :=
-    by simpa only [heapRemapIOP, List.length_zip, List.length_map] using hi
+  have hdp := heapDepth_le_of_le_two_pow hlt (hsz j)
   obtain ⟨hver, hpath⟩ := bcsAug_opening_valid (heapRemapIOP iop sizes hsz) encSym stmt prf toBits
-    mtEnc hmt_leaf hmt_node a cs mt_acc D_MT hmt hi' hiK (heapDepth_le_of_le_two_pow hlt (hsz j))
+    mtEnc hmt_leaf (fun h0 => hmt_node (Nat.ne_of_gt ((Nat.pos_of_ne_zero h0).trans_le hdp)))
+    a cs mt_acc D_MT hmt hiK hdp
     (remap_zip_getElem? iop sizes hsz _ _ _ hi hpair hlt) (heapPos_lt_two_pow _ _) hplen hsibs hrt
   exact ⟨heapMerkleVerify_eq_true_iff.mpr ⟨hlt, hver⟩, hpath⟩
 
