@@ -13,55 +13,67 @@ public import Mathlib.MeasureTheory.Group.AddCircle
 public import Mathlib.MeasureTheory.Measure.TotalVariation.Defs
 public import Mathlib.Probability.Distributions.Gaussian.Real
 
-import CslibFrontier.Foundations.Probability.Gaussian.Projection
+import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Map
+import CslibFrontier.Foundations.Probability.Gaussian.Poisson
 import CslibFrontier.Foundations.Probability.Gaussian.Real
+import CslibFrontier.Foundations.Probability.Gaussian.Standard
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Analysis.Real.Pi.Bounds
+import Mathlib.MeasureTheory.Measure.TotalVariation.Basic
 
 /-!
 # Gaussian total variation bounds and subspace anti-concentration
 
-Three analytic bridges for worst-case to average-case lattice reductions:
+Three analytic prerequisites for worst-case to average-case lattice reductions:
 
-1. **Width-perturbation TV distance** ([Regev2009], Claim 2.2): centered one-dimensional
-   Gaussians of widths `0 < α ≤ β` satisfy full-`L¹` distance `tvDist ≤ 2 * (1 - α / β)`
-   (uniformly bounded by `2` for all `0 < α ≤ β`, strictly sharper than `2 * (β / α - 1)` and
-   requiring no `β ≤ 2 * α` ratio cap), and the same bound pushes forward to `UnitAddCircle`.
+1. **Variance / width-perturbation TV distance** ([Regev2009], Claim 2.2, p. 14): one-dimensional
+   Gaussians with common mean `μ : ℝ` and variances `v₁ ≤ v₂` (`v₂ ≠ 0`) satisfy the density-ratio
+   bound `tvDist (gaussianReal μ v₁) (gaussianReal μ v₂) ≤ 2 * (1 - √(v₁ / v₂))`. Under Regev's
+   width parameterization `v = α² / (2π)`, this yields `2 * (1 - α / β)` for all `0 < α ≤ β`
+   (uniformly `< 2`, sharper than Claim 2.2's `9 * (β / α - 1)` under `0 < α < β ≤ 2 * α` without
+   a ratio cap, though not asymptotically sharp), and pushes forward onto `UnitAddCircle`.
 2. **Shifted Gaussian TV distance**: translating a nondegenerate one-dimensional Gaussian
    between arbitrary means `μ₁, μ₂ : ℝ` at variance `v ≠ 0` moves it by at most
    `|μ₁ - μ₂| * √(2 / (π * v))` in full-`L¹` `tvDist`, and translating the normalized
    multivariate continuous Gaussian of width `s > 0` by `v : E` moves it by at most `2 * ‖v‖ / s`
    (half-`L¹` statistical distance `‖v‖ / s`).
-3. **Proper-subspace anti-concentration and spanning probability** ([Regev2009], Lemma 3.15):
-   above `2 * η_ε(L) ≤ r` with `0 < ε ≤ 1 / 16`, a sample from `D_{L, r}` lands in any fixed
-   proper subspace `H ≠ ⊤` with probability at most `7 / 8`. Drawing `m * finrank ℝ E`
-   independent samples via `Cslib.Probability.PMF.iid` fails to span `E` with probability at
-   most `(finrank ℝ E : ℝ) * (7 / 8) ^ m`.
+3. **Proper-subspace anti-concentration and spanning probability** ([Regev2009], Lemma 3.15 &
+   Corollary 3.16, p. 28): for any full-rank discrete lattice `L`, proper subspace `H ≠ ⊤`,
+   `r > 0`, and `ε > 0`, a sample from `D_{L, r}` lies in `H` with probability at most
+   `(1 + ε) * η_ε(L) / r` (via Poisson summation on a rank-1 stretch orthogonal to `H`). At
+   Regev's Lemma 3.15 threshold `√2 * η_ε(L) ≤ r` with `0 < ε ≤ 1 / 10`, this gives
+   `≤ (1 + ε) / √2 < 4 / 5 < 9 / 10`, strictly implying `Pr[x ∉ H] ≥ 1 / 10`. Drawing
+   `m * finrank ℝ E` independent samples via `Cslib.Probability.PMF.iid` fails to span `E` with
+   probability at most `(finrank ℝ E : ℝ) * ((1 + ε) * η_ε(L) / r) ^ m`.
 
 ## Main results
 
-* `ProbabilityTheory.tvDist_gaussianReal_le_of_le`: sharp `2 * (1 - α / β)` width bound on `ℝ`.
-* `ProbabilityTheory.tvDist_map_mod_one_gaussianReal_le_of_le`: mod-one pushforward on
-  `UnitAddCircle`.
+* `ProbabilityTheory.tvDist_gaussianReal_le_of_le`: density-ratio variance bound
+  `2 * (1 - √(v₁ / v₂))` on `ℝ`.
+* `ProbabilityTheory.tvDist_map_mod_one_gaussianReal_le_of_le`: mod-one width-perturbation bound
+  `2 * (1 - α / β)` on `UnitAddCircle` ([Regev2009], Claim 2.2, p. 14).
 * `ProbabilityTheory.tvDist_gaussianReal_shift_le`: 1-D shift bound `|μ₁ - μ₂| * √(2 / (π * v))`.
 * `ProbabilityTheory.tvDist_gaussianWeight_shift_le`: multivariate shift bound `2 * ‖v‖ / s`.
-* `ZLattice.discreteGaussian_mem_properSubspace_le`: proper-subspace anti-concentration `≤ 7 / 8`.
-* `ZLattice.discreteGaussian_pi_not_span_le`: spanning failure bound for `m * finrank ℝ E` draws.
+* `ZLattice.discreteGaussian_mem_properSubspace_le`: proper-subspace anti-concentration
+  `≤ (1 + ε) * η_ε(L) / r` ([Regev2009], Lemma 3.15, p. 28).
+* `ZLattice.discreteGaussian_pi_not_span_le`: spanning failure bound for `m * finrank ℝ E` i.i.d.
+  draws ([Regev2009], Corollary 3.16, p. 28).
 
 ## References
 
 * [O. Regev, *On lattices, learning with errors, random linear codes, and cryptography*][Regev2009],
-  Claim 2.2, Corollary 3.10 (printed page 23 of the May 2, 2009 author version, via
-  `Gaussian.Projection`), and Lemma 3.15. Statistical distance uses Mathlib's full-`L¹`
-  `MeasureTheory.tvDist` convention (`[0, 2]`, equal to twice the half-`L¹` statistical distance).
-  In Lean, `tvDist_gaussianReal_le_of_le` exposes the sharp density-ratio bound
-  `2 * (1 - α / β) ≤ 2 * (β / α - 1)` for all `0 < α ≤ β` (compared to Claim 2.2's
-  `O(β / α - 1)` bound under a ratio cap), and `discreteGaussian_mem_properSubspace_le` /
-  `discreteGaussian_pi_not_span_le` use explicit parameters `0 < ε ≤ 1 / 16`, `2 * η_ε(L) ≤ r`,
-  single-draw subspace bound `7 / 8`, and `m * finrank ℝ E` draws with failure bound
-  `finrank ℝ E * (7 / 8) ^ m` (the primary May 2, 2009 PDF was not locally inspected for Claim 2.2
-  and Lemma 3.15 page locators or verbatim source constants).
+  May 2, 2009 author version: full-`L¹` statistical distance convention `∆ ∈ [0, 2]` (p. 13,
+  matching Mathlib's `MeasureTheory.tvDist`), Claim 2.2 (p. 14: `∆(Ψ_α, Ψ_β) ≤ 9(β / α - 1)` for
+  `0 < α < β ≤ 2α`), Lemma 3.15 (p. 28: `Pr_{x ∼ D_{L, r}}[x ∉ H] ≥ 1 / 10` for
+  `r ≥ √2 * η_ε(L)` with `ε ≤ 1 / 10`), and Corollary 3.16 (p. 28: spanning probability of
+  independent samples from `D_{L, r}` at the same threshold).
+* In Lean, `tvDist_gaussianReal_le_of_le` and `tvDist_map_mod_one_gaussianReal_le_of_le` prove the
+  density-ratio bound `2 * (1 - √(v₁ / v₂))` / `2 * (1 - α / β)` without a `β ≤ 2 * α` ratio cap
+  (sharper than `9 * (β / α - 1)`, though not asymptotically sharp, as the exact small-perturbation
+  leading term is `(4 / √(2πe)) * (β / α - 1)`). `discreteGaussian_mem_properSubspace_le` and
+  `discreteGaussian_pi_not_span_le` prove the continuous-ratio bounds `(1 + ε) * η_ε(L) / r` and
+  `(finrank ℝ E : ℝ) * ((1 + ε) * η_ε(L) / r) ^ m` for all `r > 0` and `ε > 0`, which strictly
+  imply Lemma 3.15 and Corollary 3.16 across Regev's `r ≥ √2 * η_ε(L)`, `0 < ε ≤ 1 / 10` regime.
 -/
 
 public section
@@ -119,53 +131,71 @@ private theorem toNNReal_sq_div_two_pi_ne_zero {w : ℝ} (hw : 0 < w) :
     (w ^ 2 / (2 * Real.pi)).toNNReal ≠ 0 :=
   ne_of_gt (Real.toNNReal_pos.mpr (by positivity))
 
-private theorem sqrt_two_pi_mul_toNNReal_sq_div {w : ℝ} (hw : 0 < w) :
-    Real.sqrt (2 * Real.pi * ((w ^ 2 / (2 * Real.pi)).toNNReal : ℝ)) = w := by
-  rw [Real.coe_toNNReal _ (by positivity), mul_div_cancel₀ _ Real.two_pi_pos.ne',
-    Real.sqrt_sq hw.le]
-
 end Helpers
 
-/-! ### 1. Centered 1-D Gaussian TV distance for different widths ([Regev2009], Claim 2.2) -/
+/-! ### 1. 1-D Gaussian TV distance for different variances / widths ([Regev2009], Claim 2.2) -/
 
 namespace ProbabilityTheory
 
-/-- Sharp width-perturbation bound for centered one-dimensional Gaussians ([Regev2009], Claim 2.2):
-for `0 < α ≤ β`, `tvDist (D_α) (D_β) ≤ 2 * (1 - α / β)` (uniformly bounded by `2` for all
-`0 < α ≤ β`, and strictly sharper than `2 * (β / α - 1)` without requiring `β ≤ 2 * α`). -/
-theorem tvDist_gaussianReal_le_of_le {α β : ℝ} (hα : 0 < α) (hαβ : α ≤ β) :
-    tvDist (gaussianReal 0 ((α ^ 2 / (2 * Real.pi)).toNNReal))
-      (gaussianReal 0 ((β ^ 2 / (2 * Real.pi)).toNNReal)) ≤ 2 * (1 - α / β) := by
-  have hβ : 0 < β := hα.trans_le hαβ
-  refine tvDist_le_two_mul_one_sub_of_smul_le (div_nonneg hα.le hβ.le)
-    ((div_le_one hβ).mpr hαβ) (Measure.le_iff'.mpr fun s => ?_)
-  rw [smul_apply, smul_eq_mul, gaussianReal_apply 0 (toNNReal_sq_div_two_pi_ne_zero hα),
-    gaussianReal_apply 0 (toNNReal_sq_div_two_pi_ne_zero hβ),
+/-- Density-ratio bound for one-dimensional Gaussians with common mean `μ : ℝ` and variances
+`v₁ ≤ v₂` (`v₂ ≠ 0`): `tvDist (gaussianReal μ v₁) (gaussianReal μ v₂) ≤ 2 * (1 - √(v₁ / v₂))`.
+Under Regev's width parameterization `v = α² / (2π)`, this yields `2 * (1 - α / β)`, which is
+sharper than [Regev2009], Claim 2.2 (p. 14: `9 * (β / α - 1)` for `0 < α < β ≤ 2 * α`) without
+a ratio cap, though not asymptotically sharp. -/
+theorem tvDist_gaussianReal_le_of_le (μ : ℝ) {v₁ v₂ : ℝ≥0} (hv₂ : v₂ ≠ 0) (hv : v₁ ≤ v₂) :
+    tvDist (gaussianReal μ v₁) (gaussianReal μ v₂) ≤
+      2 * (1 - Real.sqrt ((v₁ : ℝ) / v₂)) := by
+  have hv₂_pos : (0 : ℝ) < v₂ := NNReal.coe_pos.mpr (pos_iff_ne_zero.mpr hv₂)
+  rcases eq_or_ne v₁ 0 with rfl | hv₁
+  · simpa using tvDist_le_two_mul_one_sub_of_smul_le (μ := gaussianReal μ 0)
+      (ν := gaussianReal μ v₂) (c := 0) le_rfl zero_le_one
+      (Measure.le_iff'.mpr fun _ => by simp)
+  have hv₁_pos : (0 : ℝ) < v₁ := NNReal.coe_pos.mpr (pos_iff_ne_zero.mpr hv₁)
+  have hv_le : (v₁ : ℝ) ≤ v₂ := NNReal.coe_le_coe.mpr hv
+  have hc1 : Real.sqrt ((v₁ : ℝ) / v₂) ≤ 1 :=
+    Real.sqrt_le_one.mpr ((div_le_one hv₂_pos).mpr hv_le)
+  refine tvDist_le_two_mul_one_sub_of_smul_le (Real.sqrt_nonneg _) hc1
+    (Measure.le_iff'.mpr fun s => ?_)
+  rw [smul_apply, smul_eq_mul, gaussianReal_apply μ hv₁, gaussianReal_apply μ hv₂,
     ← lintegral_const_mul' _ _ ENNReal.ofReal_ne_top]
   refine lintegral_mono fun x => ?_
-  rw [gaussianPDF, gaussianPDF, ← ENNReal.ofReal_mul (div_nonneg hα.le hβ.le)]
+  rw [gaussianPDF, gaussianPDF, ← ENNReal.ofReal_mul (Real.sqrt_nonneg _)]
   refine ENNReal.ofReal_le_ofReal ?_
-  simp only [gaussianPDFReal_def, sub_zero, sqrt_two_pi_mul_toNNReal_sq_div hα,
-    sqrt_two_pi_mul_toNNReal_sq_div hβ]
-  rw [← mul_assoc, show α / β * α⁻¹ = β⁻¹ by field_simp]
+  simp only [gaussianPDFReal_def]
+  have hpre : Real.sqrt ((v₁ : ℝ) / v₂) * (Real.sqrt (2 * Real.pi * v₁))⁻¹ =
+      (Real.sqrt (2 * Real.pi * v₂))⁻¹ := by
+    rw [Real.sqrt_div hv₁_pos.le, Real.sqrt_mul Real.two_pi_pos.le,
+      Real.sqrt_mul Real.two_pi_pos.le, mul_inv]
+    have hpi : Real.sqrt (2 * Real.pi) ≠ 0 := (Real.sqrt_pos.mpr Real.two_pi_pos).ne'
+    have h1 : Real.sqrt (v₁ : ℝ) ≠ 0 := (Real.sqrt_pos.mpr hv₁_pos).ne'
+    have h2 : Real.sqrt (v₂ : ℝ) ≠ 0 := (Real.sqrt_pos.mpr hv₂_pos).ne'
+    field_simp
+  rw [← mul_assoc, hpre]
   refine mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr ?_) (by positivity)
-  rw [Real.coe_toNNReal _ (by positivity), Real.coe_toNNReal _ (by positivity),
-    show -(x ^ 2) / (2 * (α ^ 2 / (2 * Real.pi))) = -(Real.pi * x ^ 2 / α ^ 2) by field_simp,
-    show -(x ^ 2) / (2 * (β ^ 2 / (2 * Real.pi))) = -(Real.pi * x ^ 2 / β ^ 2) by field_simp,
-    neg_le_neg_iff]
-  exact div_le_div_of_nonneg_left (by positivity) (sq_pos_of_pos hα)
-    (pow_le_pow_left₀ hα.le hαβ 2)
+  rw [neg_div, neg_div, neg_le_neg_iff]
+  exact div_le_div_of_nonneg_left (sq_nonneg _) (by positivity) (by linarith)
 
-/-- Mod-one pushforward of `tvDist_gaussianReal_le_of_le` onto `UnitAddCircle` via data
-processing ([Regev2009], Claim 2.2). -/
+/-- Mod-one width-perturbation bound on `UnitAddCircle` via data processing ([Regev2009],
+Claim 2.2, p. 14): for all `0 < α ≤ β`, `tvDist (Ψ_α) (Ψ_β) ≤ 2 * (1 - α / β)`, which is sharper
+than Regev's `9 * (β / α - 1)` under `0 < α < β ≤ 2 * α` and requires no ratio cap. -/
 theorem tvDist_map_mod_one_gaussianReal_le_of_le {α β : ℝ} (hα : 0 < α) (hαβ : α ≤ β) :
     tvDist
       ((gaussianReal 0 ((α ^ 2 / (2 * Real.pi)).toNNReal)).map
         (fun x : ℝ ↦ (x : UnitAddCircle)))
       ((gaussianReal 0 ((β ^ 2 / (2 * Real.pi)).toNNReal)).map
-        (fun x : ℝ ↦ (x : UnitAddCircle))) ≤ 2 * (1 - α / β) :=
-  (Cslib.ForMathlib.MeasureTheory.tvDist_map_le _ _ (by fun_prop)).trans
-    (tvDist_gaussianReal_le_of_le hα hαβ)
+        (fun x : ℝ ↦ (x : UnitAddCircle))) ≤ 2 * (1 - α / β) := by
+  have hβ : 0 < β := hα.trans_le hαβ
+  have hv_le : (α ^ 2 / (2 * Real.pi)).toNNReal ≤ (β ^ 2 / (2 * Real.pi)).toNNReal :=
+    Real.toNNReal_le_toNNReal (div_le_div_of_nonneg_right (pow_le_pow_left₀ hα.le hαβ 2)
+      Real.two_pi_pos.le)
+  have hratio : Real.sqrt ((((α ^ 2 / (2 * Real.pi)).toNNReal : ℝ)) /
+      (((β ^ 2 / (2 * Real.pi)).toNNReal : ℝ))) = α / β := by
+    rw [Real.coe_toNNReal _ (by positivity), Real.coe_toNNReal _ (by positivity),
+      div_div_div_cancel_right₀ Real.two_pi_pos.ne', ← div_pow,
+      Real.sqrt_sq (div_nonneg hα.le hβ.le)]
+  exact ((Cslib.ForMathlib.MeasureTheory.tvDist_map_le _ _ (by fun_prop)).trans
+    (tvDist_gaussianReal_le_of_le 0 (toNNReal_sq_div_two_pi_ne_zero hβ) hv_le)).trans_eq
+    (by rw [hratio])
 
 /-! ### 2. Shifted Gaussian TV distance (1-D and multivariate) -/
 
@@ -258,142 +288,151 @@ theorem tvDist_gaussianWeight_shift_le
   set V : ℝ≥0 := ((s * ‖v‖) ^ 2 / (2 * Real.pi)).toNNReal
   have hproj : ν₀.map (fun x : E ↦ ⟪v, x⟫) = gaussianReal 0 V :=
     gaussianWeight_withDensity_map_inner s hs v
+  have hproj_shift : (ν₀.map (· + v)).map (fun x : E ↦ ⟪v, x⟫) = gaussianReal (‖v‖ ^ 2) V := by
+    rw [Measure.map_map (by fun_prop) (measurable_add_const v)]
+    have hcomp : (fun x : E ↦ ⟪v, x⟫) ∘ (· + v) = (· + ‖v‖ ^ 2) ∘ (fun x : E ↦ ⟪v, x⟫) := by
+      ext x
+      simp [inner_add_right]
+    rw [hcomp, ← Measure.map_map (measurable_add_const _) (by fun_prop), hproj,
+      gaussianReal_map_add_const, zero_add]
   have hμ0 : ν₀.real H = (gaussianReal 0 V).real (Set.Iic (‖v‖ ^ 2 / 2)) := by
     rw [← hproj, map_measureReal_apply (by fun_prop) measurableSet_Iic]
     rfl
-  have hμ1 : (ν₀.map (· + v)).real H = (gaussianReal 0 V).real (Set.Iic (-‖v‖ ^ 2 / 2)) := by
-    rw [map_measureReal_apply (measurable_add_const v) hH, ← hproj,
-      map_measureReal_apply (by fun_prop) measurableSet_Iic]
-    congr 1
-    ext x
-    simp only [H, Set.mem_preimage, Set.mem_ofPred_eq, Set.mem_Iic, inner_add_right,
-      real_inner_self_eq_norm_sq]
-    exact ⟨fun h => by linarith, fun h => by linarith⟩
-  have hanti := gaussianReal_real_Iic_add_le 0 (-‖v‖ ^ 2 / 2)
-    (toNNReal_sq_div_two_pi_ne_zero (mul_pos hs hn)) (sq_nonneg ‖v‖)
-  rw [show -‖v‖ ^ 2 / 2 + ‖v‖ ^ 2 = ‖v‖ ^ 2 / 2 by ring,
-    sqrt_two_pi_mul_toNNReal_sq_div (mul_pos hs hn)] at hanti
-  have hval : 2 * (‖v‖ ^ 2 / (s * ‖v‖)) = 2 * ‖v‖ / s := by field_simp
+  have hμ1 : (ν₀.map (· + v)).real H = (gaussianReal (‖v‖ ^ 2) V).real (Set.Iic (‖v‖ ^ 2 / 2)) := by
+    rw [← hproj_shift, map_measureReal_apply (by fun_prop) measurableSet_Iic]
+    rfl
+  have h1d := (abs_le.mp (Cslib.ForMathlib.MeasureTheory.abs_measureReal_sub_le_tvDist_div_two
+    (gaussianReal 0 V) (gaussianReal (‖v‖ ^ 2) V) (Set.Iic (‖v‖ ^ 2 / 2)))).2
+  have hshift := tvDist_gaussianReal_shift_le 0 (‖v‖ ^ 2)
+    (toNNReal_sq_div_two_pi_ne_zero (mul_pos hs hn))
+  have hval : |0 - ‖v‖ ^ 2| * Real.sqrt (2 / (Real.pi * (V : ℝ))) = 2 * ‖v‖ / s := by
+    rw [zero_sub, abs_neg, abs_of_nonneg (sq_nonneg ‖v‖),
+      Real.coe_toNNReal _ (by positivity),
+      show 2 / (Real.pi * ((s * ‖v‖) ^ 2 / (2 * Real.pi))) = (2 / (s * ‖v‖)) ^ 2 by field_simp,
+      Real.sqrt_sq (by positivity)]
+    field_simp
   change tvDist ν₀ (ν₀.map (· + v)) ≤ 2 * ‖v‖ / s
   rw [tvDist_comm, tvDist_eq_two_mul_sub_of_isHahnDecomposition hahn, hμ0, hμ1]
   linarith
 
 end ProbabilityTheory
 
-/-! ### 3. Proper-subspace anti-concentration and spanning probability ([Regev2009], Lemma 3.15) -/
+/-! ### 3. Subspace anti-concentration & spanning ([Regev2009], Lemma 3.15 & Cor. 3.16) -/
 
 namespace ZLattice
 
 open ProbabilityTheory
 
-private theorem gaussianReal_unit_Icc_half_ge :
-    (59 / 80 : ℝ) ≤
-      (gaussianReal 0 ((1 / (2 * Real.pi)).toNNReal)).real (Set.Icc (-1 / 2) (1 / 2)) := by
-  have hv₁ : (1 / (2 * Real.pi)).toNNReal ≠ 0 := by
-    simpa only [one_pow] using toNNReal_sq_div_two_pi_ne_zero one_pos
-  have hsqrt : Real.sqrt (2 * Real.pi * ((1 / (2 * Real.pi)).toNNReal : ℝ)) = 1 := by
-    simpa only [one_pow] using sqrt_two_pi_mul_toNNReal_sq_div one_pos
-  rw [Measure.real, gaussianReal_apply_eq_integral 0 hv₁,
-    ENNReal.toReal_ofReal (setIntegral_nonneg measurableSet_Icc fun _ _ =>
-      gaussianPDFReal_nonneg _ _ _),
-    integral_Icc_eq_integral_Ioc, ← intervalIntegral.integral_of_le (by norm_num)]
-  have hint : ∫ x in (-1 / 2 : ℝ)..(1 / 2), (1 - Real.pi * x ^ 2) = 1 - Real.pi / 12 := by
-    rw [intervalIntegral.integral_sub intervalIntegrable_const
-        ((by fun_prop : Continuous fun x : ℝ => Real.pi * x ^ 2).intervalIntegrable _ _),
-      intervalIntegral.integral_const, intervalIntegral.integral_const_mul, integral_pow]
-    simp only [smul_eq_mul, mul_one]
-    ring
-  have hmono : ∫ x in (-1 / 2 : ℝ)..(1 / 2), (1 - Real.pi * x ^ 2) ≤
-      ∫ x in (-1 / 2 : ℝ)..(1 / 2), gaussianPDFReal 0 ((1 / (2 * Real.pi)).toNNReal) x :=
-    intervalIntegral.integral_mono_on (by norm_num)
-      ((by fun_prop : Continuous fun x : ℝ => 1 - Real.pi * x ^ 2).intervalIntegrable _ _)
-      ((continuous_gaussianPDFReal 0 _).intervalIntegrable _ _) fun x _ => by
-        simp only [gaussianPDFReal_def, sub_zero, hsqrt, inv_one, one_mul]
-        rw [Real.coe_toNNReal _ (div_nonneg zero_le_one Real.two_pi_pos.le),
-          show -(x ^ 2) / (2 * (1 / (2 * Real.pi))) = -(Real.pi * x ^ 2) by field_simp]
-        linarith [Real.add_one_le_exp (-(Real.pi * x ^ 2))]
-  linarith [Real.pi_lt_d2]
-
-/-- **Proper-subspace anti-concentration** ([Regev2009], Lemma 3.15): for any full-rank discrete
-lattice `L`, any proper subspace `H ≠ ⊤`, `0 < ε ≤ 1 / 16`, and `2 * η_ε(L) ≤ r`, a sample from
-`D_{L, r}` lies in `H` with probability at most `7 / 8`. -/
+/-- **Proper-subspace anti-concentration** ([Regev2009], Lemma 3.15, p. 28): for any full-rank
+discrete lattice `L`, proper subspace `H ≠ ⊤`, `r > 0`, and `ε > 0`, a sample from `D_{L, r}`
+lies in `H` with probability at most `(1 + ε) * η_ε(L) / r`. In Regev's Lemma 3.15 regime
+`√2 * η_ε(L) ≤ r` and `0 < ε ≤ 1 / 10`, this gives `≤ (1 + ε) / √2 < 4 / 5 < 9 / 10`,
+strictly implying `Pr[x ∉ H] ≥ 1 / 10`. -/
 theorem discreteGaussian_mem_properSubspace_le
     {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
     (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L]
-    (r : ℝ) (hr : 0 < r) (ε : ℝ) (hε0 : 0 < ε) (hε : ε ≤ 1 / 16)
-    (hη : 2 * smoothingParameter L ε ≤ r)
+    (r : ℝ) (hr : 0 < r) (ε : ℝ) (hε : 0 < ε)
     (H : Submodule ℝ E) (hH : H ≠ ⊤) :
-    ((discreteGaussian L r hr 0).toOuterMeasure {v : L | (v : E) ∈ H}).toReal ≤ 7 / 8 := by
+    ((discreteGaussian L r hr 0).toOuterMeasure {v : L | (v : E) ∈ H}).toReal ≤
+      (1 + ε) * smoothingParameter L ε / r := by
+  classical
   let _ : MeasurableSpace E := borel E
   have _ : BorelSpace E := ⟨rfl⟩
   obtain ⟨w, hw_mem, hw_ne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot
     (mt Submodule.orthogonal_eq_bot_iff.mp hH)
+  have _ : Nontrivial E := ⟨⟨w, 0, hw_ne⟩⟩
   let z : E := ‖w‖⁻¹ • w
-  have hz_norm : ‖z‖ = 1 := by
-    rw [norm_smul, norm_inv, norm_norm, inv_mul_cancel₀ (norm_ne_zero_iff.mpr hw_ne)]
-  have hz_orth : ∀ x ∈ H, ⟪z, x⟫ = 0 := fun x hx => by
-    rw [inner_smul_left, RCLike.conj_to_real, real_inner_comm,
-      Submodule.inner_right_of_mem_orthogonal hx hw_mem, mul_zero]
-  let α : ℝ := r / Real.sqrt 3
-  have hα : 0 < α := by positivity
-  have hsq3 : Real.sqrt 3 ^ 2 = 3 := Real.sq_sqrt (by norm_num)
-  have hgap : 1 / Real.sqrt (1 / r ^ 2 + (‖z‖ / α) ^ 2) = r / 2 := by
-    have hsum : 1 / r ^ 2 + (‖z‖ / α) ^ 2 = (2 / r) ^ 2 := by
-      simp only [α, hz_norm, div_pow, one_pow, hsq3]
-      field_simp
-      ring
-    rw [hsum, Real.sqrt_sq (by positivity), one_div_div]
-  have hvar : (r * ‖z‖) ^ 2 + α ^ 2 = (2 * α) ^ 2 := by
-    simp only [α, hz_norm, mul_one, mul_pow, div_pow, hsq3]
-    ring
-  have htv := tvDist_conv_map_inner_discreteGaussian_le_of_smoothingParameter_le L r α hr hα 0 z
-    ε hε0 (by linarith) (by linarith [hgap])
-  rw [neg_zero, hvar] at htv
-  let μX : Measure ℝ :=
-    (((discreteGaussian L r hr 0).toMeasure.map (fun v : L ↦ (v : E) + 0)).map (fun x ↦ ⟪z, x⟫))
-  let μY : Measure ℝ := gaussianReal 0 ((α ^ 2 / (2 * Real.pi)).toNNReal)
-  let μZ : Measure ℝ := gaussianReal 0 (((2 * α) ^ 2 / (2 * Real.pi)).toNNReal)
-  let A : Set ℝ := Set.Icc (-α / 2) (α / 2)
-  have habs := Cslib.ForMathlib.MeasureTheory.abs_measureReal_sub_le_tvDist_div_two
-    (Measure.conv μX μY) μZ (s := A) measurableSet_Icc
-  have hconv_ge : μX.real {0} * μY.real A ≤ (Measure.conv μX μY).real A := by
-    have hmeas : μX {0} * μY A ≤ Measure.conv μX μY A := by
-      rw [Measure.conv, Measure.map_apply (by fun_prop) measurableSet_Icc, ← Measure.prod_prod]
-      exact measure_mono fun ⟨x, y⟩ ⟨hx, hy⟩ => by
-        rwa [Set.mem_preimage, Set.mem_singleton_iff.mp hx, zero_add]
-    ennreal_to_real at hmeas
-    exact hmeas
-  have hH_le_μX : ((discreteGaussian L r hr 0).toOuterMeasure {v : L | (v : E) ∈ H}).toReal ≤
-      μX.real {0} := by
-    refine ENNReal.toReal_mono (measure_ne_top μX {0}) ?_
-    rw [Measure.map_apply (by fun_prop) (measurableSet_singleton 0),
-      Measure.map_apply (by fun_prop) ((measurableSet_singleton 0).preimage (by fun_prop)),
-      PMF.toMeasure_apply_eq_toOuterMeasure]
-    exact (discreteGaussian L r hr 0).toOuterMeasure.mono fun v hv => by
-      simpa only [Set.mem_preimage, Set.mem_singleton_iff, add_zero] using hz_orth (v : E) hv
-  have hμY_ge : (59 / 80 : ℝ) ≤ μY.real A := by
-    have hscale : μY = (gaussianReal 0 ((1 / (2 * Real.pi)).toNNReal)).map (α * ·) := by
-      rw [gaussianReal_map_const_mul, mul_zero]
-      refine congrArg (gaussianReal 0) (NNReal.eq ?_)
-      simp only [NNReal.coe_mul, NNReal.coe_mk,
-        Real.coe_toNNReal _ (div_nonneg zero_le_one Real.two_pi_pos.le),
-        Real.coe_toNNReal _ (div_nonneg (sq_nonneg α) Real.two_pi_pos.le)]
-      ring
-    rw [hscale, map_measureReal_apply (by fun_prop) measurableSet_Icc,
-      show (α * ·) ⁻¹' A = Set.Icc (-1 / 2) (1 / 2) by
-        ext x
-        simp only [A, Set.mem_preimage, Set.mem_Icc, show -α / 2 = α * (-1 / 2) by ring,
-          show α / 2 = α * (1 / 2) by ring, mul_le_mul_iff_right₀ hα]]
-    exact gaussianReal_unit_Icc_half_ge
-  have hμZ_le : μZ.real A ≤ 1 / 2 :=
-    ENNReal.toReal_le_of_le_ofReal (by norm_num) <|
-      (gaussianReal_le_ofReal_mul_volume 0 (toNNReal_sq_div_two_pi_ne_zero (by positivity))
-        A).trans_eq <| by
-        rw [sqrt_two_pi_mul_toNNReal_sq_div (by positivity), Real.volume_Icc,
-          show α / 2 - -α / 2 = α by ring, ← ENNReal.ofReal_mul (by positivity)]
-        congr 1
-        field_simp
-  linarith [(abs_le.mp habs).2, mul_le_mul hH_le_μX hμY_ge (by norm_num) ENNReal.toReal_nonneg]
+  set η : ℝ := smoothingParameter L ε
+  have hη : 0 < η := smoothingParameter_pos L hε
+  set a : ℝ := r / η
+  have ha : 0 < a := div_pos hr hη
+  rcases lt_or_ge a 1 with ha1 | ha1
+  · exact le_trans (ENNReal.toReal_le_of_le_ofReal zero_le_one <| by
+      simpa only [ENNReal.ofReal_one] using Cslib.Probability.PMF.toOuterMeasure_le_one _ _)
+      ((one_le_div hr).mpr (by nlinarith [(div_lt_one hη).mp ha1]))
+  obtain ⟨u, b, hzu, hb⟩ := Orthonormal.exists_orthonormalBasis_extension (𝕜 := ℝ) (v := {z})
+    ⟨fun ⟨_, (hx : _ = z)⟩ => hx.symm ▸ norm_smul_inv_norm (𝕜 := ℝ) hw_ne,
+      fun ⟨_, (hx : _ = z)⟩ ⟨_, (hy : _ = z)⟩ h => absurd (Subtype.ext (hx.trans hy.symm)) h⟩
+  let i₀ : u := ⟨z, hzu rfl⟩
+  let d : u → ℝ := fun j => if j = i₀ then a else 1
+  have hd (j : u) : d j ≠ 0 := by by_cases h : j = i₀ <;> simp [d, h, ha.ne']
+  let e := LinearEquiv.piCongrRight fun j : u => LinearEquiv.smulOfNeZero ℝ ℝ (d j) (hd j)
+  let T := (b.toBasis.equivFun.trans (e.trans b.toBasis.equivFun.symm)).toContinuousLinearEquiv
+  have hT_repr (x : E) (j : u) : b.repr (T x) j = d j * b.repr x j := by
+    rw [← b.coe_toBasis_repr_apply, ← b.coe_toBasis_repr_apply]
+    exact congrFun (b.toBasis.equivFun.apply_symm_apply (e (b.toBasis.equivFun x))) j
+  have hdet : LinearMap.det T.toLinearMap = a := by
+    rw [← LinearMap.det_toMatrix b.toBasis,
+      show LinearMap.toMatrix b.toBasis b.toBasis T.toLinearMap = Matrix.diagonal d by
+        ext i j
+        simp [LinearMap.toMatrix_apply, b.coe_toBasis_repr_apply, hT_repr, b.repr_self,
+          PiLp.single_apply, Matrix.diagonal_apply]]
+    simp [Matrix.det_diagonal, d]
+  let L' : Submodule ℤ E := ZLattice.comap ℝ L T.symm.toLinearMap
+  have hcov : covolume L' = r / η * covolume L := by
+    let bL := Free.chooseBasis ℤ L
+    rw [covolume_eq_measure_fundamentalDomain L volume (isAddFundamentalDomain bL volume),
+      covolume_eq_measure_fundamentalDomain L' volume
+        (isAddFundamentalDomain (bL.ofZLatticeComap ℝ L T.symm.toLinearEquiv) volume),
+      Module.Basis.ofZLatticeBasis_comap, ← ZSpan.map_fundamentalDomain]
+    simp only [Measure.real, T.symm_symm, T.coe_toLinearEquiv,
+      Measure.addHaar_image_continuousLinearEquiv, hdet, abs_of_pos ha, a]
+    ennreal_to_real
+  let D := LinearMap.BilinForm.dualSubmodule (innerₗ E) L
+  let D' := LinearMap.BilinForm.dualSubmodule (innerₗ E) L'
+  have _ : DiscreteTopology D := discreteTopology_dualSubmodule L
+  have _ : DiscreteTopology D' := discreteTopology_dualSubmodule L'
+  have hdual_le : gaussianMass D' (1 / r) 0 ≤ 1 + ε := by
+    have hadj (x y : E) : ⟪T x, y⟫ = ⟪x, T y⟫ := by
+      rw [← b.repr.inner_map_map, ← b.repr.inner_map_map, PiLp.inner_apply, PiLp.inner_apply]
+      exact Finset.sum_congr rfl fun j _ => by
+        simp only [hT_repr, RCLike.inner_apply, conj_trivial, mul_left_comm, mul_assoc]
+    have hnorm (y : E) : ‖T y‖ ^ 2 * η ^ 2 ≤ ‖y‖ ^ 2 * r ^ 2 := by
+      rw [← b.repr.norm_map (T y), ← b.repr.norm_map y, EuclideanSpace.real_norm_sq_eq,
+        EuclideanSpace.real_norm_sq_eq, Finset.sum_mul, Finset.sum_mul]
+      refine Finset.sum_le_sum fun j _ => ?_
+      rw [hT_repr, mul_pow, mul_comm (d j ^ 2), mul_assoc, ← mul_pow]
+      refine mul_le_mul_of_nonneg_left ?_ (sq_nonneg _)
+      by_cases h : j = i₀ <;>
+        simp only [d, h, ↓reduceIte, a, one_mul, div_mul_cancel₀ r hη.ne', le_rfl]
+      nlinarith [(one_le_div hη).mp ha1]
+    refine (Summable.tsum_le_tsum_of_inj
+      (fun y : D' => (⟨T (y : E), fun u hu => by
+        simpa only [innerₗ_apply_apply, hadj] using
+          y.property (T u) (show T.symm (T u) ∈ L by rwa [T.symm_apply_apply])⟩ : D))
+      (fun _ _ h => Subtype.ext (T.injective (congrArg Subtype.val h)))
+      (fun _ _ => (gaussianWeight_pos _ _).le) (fun y => Real.exp_le_exp.mpr <| by
+        simp only [sub_zero, one_div, inv_pow, div_inv_eq_mul, neg_mul]
+        nlinarith [Real.pi_pos, hnorm (y : E)])
+      (summable_gaussianWeight D' (1 / r) (one_div_pos.mpr hr) 0)
+      (summable_gaussianWeight D (1 / η) (one_div_pos.mpr hη) 0)).trans_eq
+      (eq_add_of_sub_eq' (gaussianMass_dual_smoothingParameter L hε))
+  have hpos := gaussianMass_pos L r hr 0
+  refine le_trans (ENNReal.toReal_le_of_le_ofReal
+    (div_nonneg (gaussianMass_pos L' r hr 0).le hpos.le) ?_) ((div_le_iff₀ hpos).mpr ?_)
+  · rw [ENNReal.ofReal_div_of_pos hpos, PMF.toOuterMeasure_apply, ← tsum_subtype _,
+      gaussianMass, ENNReal.ofReal_tsum_of_nonneg (fun _ => (gaussianWeight_pos _ _).le)
+        (summable_gaussianWeight L' r hr 0)]
+    simp_rw [discreteGaussian_apply, sub_zero, div_eq_mul_inv, ENNReal.tsum_mul_right]
+    gcongr
+    simpa only [sub_zero] using tsum_comp_le_tsum_of_injective
+      (f := fun v : ↥{v : L | (v : E) ∈ H} => (⟨(v.val : E), by
+        have h : T (v.val : E) = (v.val : E) := b.repr.injective <| by
+          ext j
+          by_cases hj : j = i₀ <;> simp [hT_repr, d, hj, b.repr_apply_apply, hb, i₀, z,
+            inner_smul_left, Submodule.inner_left_of_mem_orthogonal v.property hw_mem]
+        exact show T.symm _ ∈ L from (T.symm_apply_eq.mpr h.symm).symm ▸ v.val.property⟩ : L'))
+      (fun _ _ h => Subtype.ext (Subtype.ext (congrArg (fun x : L' => (x : E)) h)))
+      (fun u : L' => ENNReal.ofReal (gaussianWeight r ((u : E) - 0)))
+  · rw [gaussianMass_zero_poisson L' r hr, hcov, gaussianMass_zero_poisson L r hr]
+    have hscale : r ^ finrank ℝ E / (r / η * covolume L) * (1 + ε) =
+        (1 + ε) * η / r * (r ^ finrank ℝ E / covolume L) := by
+      field_simp [(covolume_pos L volume).ne']
+    exact (mul_le_mul_of_nonneg_left hdual_le (by positivity [covolume_pos L volume])).trans <|
+      hscale.trans_le <| mul_le_mul_of_nonneg_left (le_mul_of_one_le_right
+        (by positivity [covolume_pos L volume])
+        (by linarith [gaussianMass_zero_sub_one_nonneg D (1 / r) (one_div_pos.mpr hr)]))
+        (by positivity)
 
 private theorem iid_add_eq_bind_right {α : Type*} (μ : PMF α) (a b : ℕ) :
     Cslib.Probability.PMF.iid μ (a + b) =
@@ -482,34 +521,37 @@ private theorem iid_sup_span_ne_top_le {α E : Type*} [AddCommGroup E] [Module �
           push_cast
           ring
 
-/-- **Spanning probability of independent discrete Gaussian samples** ([Regev2009], Lemma 3.15):
-drawing `m * finrank ℝ E` independent samples from `D_{L, r}` (via `Cslib.Probability.PMF.iid`,
-the arbitrary-type independent product PMF; see `Cslib.Probability.PMF.piFin_const`), the
-probability that their `ℝ`-span fails to be `⊤` is at most
-`(finrank ℝ E : ℝ) * (7 / 8) ^ m`. -/
+/-- **Spanning probability of independent discrete Gaussian samples** ([Regev2009],
+Corollary 3.16, p. 28): drawing `m * finrank ℝ E` independent samples from `D_{L, r}` (via
+`Cslib.Probability.PMF.iid`, the arbitrary-type independent product PMF; see
+`Cslib.Probability.PMF.piFin_const`), the probability that their `ℝ`-span fails to be `⊤` is at
+most `(finrank ℝ E : ℝ) * ((1 + ε) * η_ε(L) / r) ^ m`. In Regev's Corollary 3.16 regime
+`√2 * η_ε(L) ≤ r` and `0 < ε ≤ 1 / 10`, each base factor is at most
+`(1 + ε) / √2 < 4 / 5 < 9 / 10`. -/
 theorem discreteGaussian_pi_not_span_le
     {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
     (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L]
-    (r : ℝ) (hr : 0 < r) (ε : ℝ) (hε0 : 0 < ε) (hε : ε ≤ 1 / 16)
-    (hη : 2 * smoothingParameter L ε ≤ r) (m : ℕ) :
+    (r : ℝ) (hr : 0 < r) (ε : ℝ) (hε : 0 < ε) (m : ℕ) :
     ((Cslib.Probability.PMF.iid (discreteGaussian L r hr 0) (m * finrank ℝ E)).toOuterMeasure
       {xs : Fin (m * finrank ℝ E) → L |
         Submodule.span ℝ (Set.range (fun i => (xs i : E))) ≠ ⊤}).toReal ≤
-      (finrank ℝ E : ℝ) * (7 / 8 : ℝ) ^ m := by
+      (finrank ℝ E : ℝ) * ((1 + ε) * smoothingParameter L ε / r) ^ m := by
   have hsub : ∀ H : Submodule ℝ E, H ≠ ⊤ →
       (discreteGaussian L r hr 0).toOuterMeasure {v : L | (v : E) ∈ H} ≤
-        ENNReal.ofReal (7 / 8) := fun H hH => by
-    have hle := discreteGaussian_mem_properSubspace_le L r hr ε hε0 hε hη H hH
+        ENNReal.ofReal ((1 + ε) * smoothingParameter L ε / r) := fun H hH => by
+    have hle := discreteGaussian_mem_properSubspace_le L r hr ε hε H hH
     rw [← ENNReal.ofReal_toReal (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)]
     exact ENNReal.ofReal_le_ofReal hle
   have hbound := iid_sup_span_ne_top_le (discreteGaussian L r hr 0) (fun v : L => (v : E))
-    (ENNReal.ofReal (7 / 8)) hsub m (finrank ℝ E) ⊥ (by simp)
+    (ENNReal.ofReal ((1 + ε) * smoothingParameter L ε / r)) hsub m (finrank ℝ E) ⊥ (by simp)
   have hevent : {xs : Fin (m * finrank ℝ E) → L |
       (⊥ : Submodule ℝ E) ⊔ Submodule.span ℝ (Set.range ((fun v : L => (v : E)) ∘ xs)) ≠ ⊤} =
       {xs : Fin (m * finrank ℝ E) → L |
         Submodule.span ℝ (Set.range (fun i => (xs i : E))) ≠ ⊤} := by
     ext xs
     simp [Function.comp_def]
+  have hnn : 0 ≤ (1 + ε) * smoothingParameter L ε / r :=
+    div_nonneg (mul_nonneg (by linarith) (smoothingParameter_nonneg L ε)) hr.le
   rw [hevent] at hbound
   ennreal_to_real at hbound
   exact hbound
