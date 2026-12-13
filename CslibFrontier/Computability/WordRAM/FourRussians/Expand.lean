@@ -1240,14 +1240,12 @@ private theorem step_pc_add_one {r_p w L pc out : ℕ} (d : Data r_p) (h1 : Fits
     (embedData_set_slot pc 0 1 (pc + 1) 0 1 d).1] at h2s
   exact h1s.seq h2s
 
-private theorem dispatchInstr_exec_next {r_p w₀ w : ℕ} {p : Program .standard r_p} (hw : 1 ≤ w)
-    (hw0 : w₀ ≤ w) (hlen : p.length ≤ 2 ^ w) {pc out : ℕ} {d : Data r_p} {s' : State r_p}
+private theorem dispatchInstr_exec_next {r_p w₀ w : ℕ} {p : Program .standard r_p}
+    (hw0 : w₀ ≤ w) {pc out : ℕ} {d : Data r_p} {s' : State r_p}
     {i : Instr .standard r_p} (hd : d.Bounded w₀) (hp : p[pc]? = some i)
-    (hi_nw : ¬i.ReadsWidth) (hs' : step w₀ p ⟨pc, d⟩ = .next s') (hpc' : s'.pc < p.length) :
+    (hi_nw : ¬i.ReadsWidth) (hs' : step w₀ p ⟨pc, d⟩ = .next s') (htfit : Fits w s'.pc) :
     ∃ out', ExecBounded w (2 ^ w₀) (dispatchInstr i) (embedData ![pc, 0, out] d)
       (embedData ![s'.pc, 0, out'] s'.data) 4 ∧ s'.data.Bounded w₀ := by
-  have h1fit : Fits w (1 : ℕ) := fits_one (by omega)
-  have htfit : Fits w s'.pc := hpc'.trans_le hlen
   cases i with
   | op o =>
     simp only [step, hp] at hs'
@@ -1263,6 +1261,7 @@ private theorem dispatchInstr_exec_next {r_p w₀ w : ℕ} {p : Program .standar
       Data.extend_embedData ![pc, 0, out] d d' ▸ ExecBounded.rename (Fin.castAdd_injective r_p 3)
         (x' := embedData ![pc, 0, out] d)
         (by simpa [comap_embedData] using ExecBounded.op hb hoW)
+    have h1fit : Fits w (1 : ℕ) := (Nat.succ_le_succ (Nat.zero_le pc)).trans_lt htfit
     exact ⟨1, .mono (hren.seq (step_pc_add_one d' h1fit htfit)) (by omega),
       (Exec.op ho).bounded hd⟩
   | jump t =>
@@ -1276,6 +1275,7 @@ private theorem dispatchInstr_exec_next {r_p w₀ w : ℕ} {p : Program .standar
     · simp only [hc, ↓reduceIte] at htfit ⊢
       exact ⟨out, .mono (.branch_pos (hcond.mpr hc) (const_pc_step d htfit)) (by omega), hd⟩
     · simp only [hc, ↓reduceIte] at htfit ⊢
+      have h1fit : Fits w (1 : ℕ) := (Nat.succ_le_succ (Nat.zero_le pc)).trans_lt htfit
       exact ⟨1, .mono (.branch_neg (mt hcond.mp hc) (step_pc_add_one d h1fit htfit)) (by omega),
         hd⟩
   | halt _ | rand _ _ => simp [step, hp] at hs'
@@ -1355,9 +1355,9 @@ private theorem dispatchList_exec {r_p w L : ℕ} {p : Program .standard r_p}
 /-- Execute one non-halting step of `p` via `dispatchList 0 p` within `2 * p.length + 3`
 instructions. -/
 theorem dispatchList_exec_next {r_p w₀ w pc out : ℕ} {p : Program .standard r_p} {d : Data r_p}
-    {i : Instr .standard r_p} {s' : State r_p} (hw : 1 ≤ w) (hw0 : w₀ ≤ w)
+    {i : Instr .standard r_p} {s' : State r_p} (hw0 : w₀ ≤ w)
     (hlen : p.length ≤ 2 ^ w) (hd : d.Bounded w₀) (hp : p[pc]? = some i) (hi_nw : ¬i.ReadsWidth)
-    (hs' : step w₀ p ⟨pc, d⟩ = .next s') (hpc' : s'.pc < p.length) :
+    (hs' : step w₀ p ⟨pc, d⟩ = .next s') (htfit : Fits w s'.pc) :
     ∃ out', ExecBounded w (2 ^ w₀) (dispatchList 0 p) (embedData ![pc, 0, out] d)
         (embedData ![s'.pc, 0, out'] s'.data) (2 * p.length + 3) ∧
       s'.data.Bounded w₀ := by
@@ -1367,7 +1367,7 @@ theorem dispatchList_exec_next {r_p w₀ w pc out : ℕ} {p : Program .standard 
     (P := fun _ => s'.data.Bounded w₀) (Nat.zero_le _) ((Nat.zero_add _).symm ▸ hpc)
     fun _ x hx => by
       obtain rfl : i = x := Option.some.inj (hp.symm.trans (Nat.sub_zero pc ▸ hx))
-      obtain ⟨o', ex', hb'⟩ := dispatchInstr_exec_next hw hw0 hlen hd hp hi_nw hs' hpc'
+      obtain ⟨o', ex', hb'⟩ := dispatchInstr_exec_next hw0 hd hp hi_nw hs' htfit
       exact ⟨o', hb', ex'⟩
   exact ⟨out', hbody, hbd'⟩
 
@@ -1439,8 +1439,8 @@ private theorem ofProgramCode_loop_aux {r_p w₀ w v : ℕ} {p : Program .standa
       have hp : p[s.pc]? = some p[s.pc] := List.getElem?_eq_getElem hpc
       have hs'_pc : s'.pc < p.length := pc_lt_of_exec hrest hhalt
       have hi_nw : ¬p[s.pc].ReadsWidth := fun hrw => hnw ⟨p[s.pc], List.mem_of_getElem? hp, hrw⟩
-      obtain ⟨out'', hbody, hbd'⟩ := dispatchList_exec_next (out := out) hw hw0 hlen hd hp hi_nw
-        hstep hs'_pc
+      obtain ⟨out'', hbody, hbd'⟩ := dispatchList_exec_next (out := out) hw0 hlen hd hp hi_nw
+        hstep (hs'_pc.trans_le hlen)
       obtain ⟨y, hy, hv, hfy⟩ := ofProgramCode_loop_aux hnw hw hw0 hlen m s' u out'' hbd'
         hs'_pc hrest hhalt
       exact ⟨y, .mono (Cslib.Program.ExecWithin.loopUntil_iter hnot hbody hy) (by nlinarith),

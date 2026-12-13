@@ -100,9 +100,9 @@ abbrev CursorCtx.inv {qTab r w L shadowBase Lc Lf : ℕ} {B : BankSpec qTab}
 
 /-- Preserving the table region preserves all previously written table entries. -/
 theorem cursorPrev_of_mem_tab {qTab : ℕ} (B : BankSpec qTab) (shadowBase Lc Lf : ℕ)
-    {t : Fin qTab} {k xVal : ℕ} (hk : k ≤ B.cap Lc Lf t) (hx_lt : xVal < 2 ^ k)
+    {t : Fin qTab} {k xVal : ℕ} (hx_lt : xVal < 2 ^ k)
     {m₁ m₂ : ℕ → ℕ}
-    (hm : ∀ a < shadowBase + B.tableWords Lc Lf, m₂ a = m₁ a)
+    (hm : ∀ a < shadowBase + B.tableOffset Lc Lf t + prefixIndex k xVal, m₂ a = m₁ a)
     (hprev1 : ∀ s : Fin qTab, s.val < t.val → ∀ k' (x' : Fin (2 ^ k')), k' ≤ B.cap Lc Lf s →
       m₁ (shadowBase + B.tableOffset Lc Lf s + prefixIndex k' x'.val) = B.subOps s k' x')
     (hprev2 : ∀ k' (x' : Fin (2 ^ k')), k' < k →
@@ -117,15 +117,17 @@ theorem cursorPrev_of_mem_tab {qTab : ℕ} (B : BankSpec qTab) (shadowBase Lc Lf
     (∀ x' (hx' : x' < xVal),
       m₂ (shadowBase + B.tableOffset Lc Lf t + prefixIndex k x') =
         B.subOps t k ⟨x', hx'.trans hx_lt⟩) := by
+  have hp : 2 ^ k ≤ prefixIndex k xVal := Nat.le_add_right _ _
   refine ⟨fun s hs k' x' hk' => ?_, fun k' x' hk' => ?_, fun x' hx' => ?_⟩
   · have := prefixIndex_lt hk' x'.isLt
-    have := B.tableOffset_add_le Lc Lf s
+    have := B.tableOffset_add_le_of_lt Lc Lf hs
     exact (hm _ (by omega)).trans (hprev1 s hs k' x' hk')
-  · have := prefixIndex_lt (hk'.le.trans hk) x'.isLt
-    have := B.tableOffset_add_le Lc Lf t
+  · have := x'.isLt
+    have : 2 ^ (k' + 1) ≤ 2 ^ k := Nat.pow_le_pow_right two_pos hk'
+    rw [Nat.pow_succ'] at this
+    dsimp only [prefixIndex] at *
     exact (hm _ (by omega)).trans (hprev2 k' x' hk')
-  · have := prefixIndex_lt hk (hx'.trans hx_lt)
-    have := B.tableOffset_add_le Lc Lf t
+  · dsimp only [prefixIndex] at hm ⊢
     exact (hm _ (by omega)).trans (hprev3 x' hx')
 
 private theorem cursorPres_inputs {qTab r w shadowBase Lc Lf : ℕ} (B : BankSpec qTab)
@@ -281,8 +283,10 @@ theorem cursorPhase0Code_execBounded {qTab r w L shadowBase Lc Lf ticksLeft : �
     obtain ⟨hinit_mem, hy_zero, hy_out⟩ := initPairMem_eq (r_p := B.nRegs t)
       (mem := y.mem) (baseMem := x.mem) (by rw [Data.set_mem, hz2_mem, hz1_mem]) hx_zero
       (by omega)
-    obtain ⟨hp1', hp2', hp3'⟩ := cursorPrev_of_mem_tab B shadowBase Lc Lf hk hx_lt
-      (fun a ha => hy_out a (Or.inl ha)) hp1 hp2 hp3
+    have := B.tableOffset_add_le Lc Lf t
+    have := prefixIndex_lt hk hx_lt
+    obtain ⟨hp1', hp2', hp3'⟩ := cursorPrev_of_mem_tab B shadowBase Lc Lf hx_lt
+      (fun a ha => hy_out a (Or.inl (by omega))) hp1 hp2 hp3
     have hy_pres : ∀ reg, (∀ j : Fin B.buildScr, C.scr j ≠ reg) →
         reg ≠ C.rTmp0 → reg ≠ C.rTmp1 → reg ≠ C.rTmp2 → reg ≠ C.rPhase →
         y.regs reg = x.regs reg := fun reg hrs h0 h1 h2 hp => by

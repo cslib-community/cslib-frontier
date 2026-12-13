@@ -34,54 +34,6 @@ open Cslib.WordRAM.FourRussians
 
 /-! ## §5b. Phase 1 Execution Proofs -/
 
-private theorem cursorPhase1_scrBase_bound {qTab r w L shadowBase Lc Lf : ℕ} {B : BankSpec qTab}
-    {C : CursorRegs B r} (ctx : CursorCtx B C w L shadowBase Lc Lf)
-    {t : Fin qTab} {k : ℕ} (hk : k ≤ B.cap Lc Lf t) :
-    shadowBase + B.tableWords Lc Lf + 2 ^ (B.cMax * (k + 1)) ≤ L ∧
-      Fits w (shadowBase + B.tableWords Lc Lf + 2 ^ (B.cMax * (k + 1))) := by
-  have h1 := (B.scrSlice_le_extraWords Lc Lf hk).2
-  have h2 := ctx.hle
-  have h3 := ctx.hfit
-  dsimp only [BankSpec.extraWords] at h1 h2 h3
-  exact ⟨by omega, by fits⟩
-
-private theorem cursorPrev_of_write_tab {qTab : ℕ} (B : BankSpec qTab) (shadowBase Lc Lf : ℕ)
-    {t : Fin qTab} {k xVal : ℕ} (hx_lt : xVal < 2 ^ k)
-    {m₁ m₂ : ℕ → ℕ}
-    (hm : ∀ a, a ≠ shadowBase + B.tableOffset Lc Lf t + prefixIndex k xVal → m₂ a = m₁ a)
-    (hprev1 : ∀ s : Fin qTab, s.val < t.val → ∀ k' (x' : Fin (2 ^ k')), k' ≤ B.cap Lc Lf s →
-      m₁ (shadowBase + B.tableOffset Lc Lf s + prefixIndex k' x'.val) = B.subOps s k' x')
-    (hprev2 : ∀ k' (x' : Fin (2 ^ k')), k' < k →
-      m₁ (shadowBase + B.tableOffset Lc Lf t + prefixIndex k' x'.val) = B.subOps t k' x')
-    (hprev3 : ∀ x' (hx' : x' < xVal),
-      m₁ (shadowBase + B.tableOffset Lc Lf t + prefixIndex k x') =
-        B.subOps t k ⟨x', hx'.trans hx_lt⟩) :
-    (∀ s : Fin qTab, s.val < t.val → ∀ k' (x' : Fin (2 ^ k')), k' ≤ B.cap Lc Lf s →
-      m₂ (shadowBase + B.tableOffset Lc Lf s + prefixIndex k' x'.val) = B.subOps s k' x') ∧
-    (∀ k' (x' : Fin (2 ^ k')), k' < k →
-      m₂ (shadowBase + B.tableOffset Lc Lf t + prefixIndex k' x'.val) = B.subOps t k' x') ∧
-    (∀ x' (hx' : x' < xVal),
-      m₂ (shadowBase + B.tableOffset Lc Lf t + prefixIndex k x') =
-        B.subOps t k ⟨x', hx'.trans hx_lt⟩) := by
-  have hp : 2 ^ k ≤ prefixIndex k xVal := Nat.le_add_right _ _
-  refine ⟨fun s hs k' x' hk' => ?_, fun k' x' hk' => ?_, fun x' hx' => ?_⟩
-  · have h1 := prefixIndex_lt hk' x'.isLt
-    have h2 := B.tableOffset_add_le_of_lt Lc Lf hs
-    exact (hm _ (by omega)).trans (hprev1 s hs k' x' hk')
-  · have := x'.isLt
-    have : 2 ^ (k' + 1) ≤ 2 ^ k := Nat.pow_le_pow_right two_pos hk'
-    rw [Nat.pow_succ'] at this
-    dsimp only [prefixIndex] at *
-    exact (hm _ (by omega)).trans (hprev2 k' x' hk')
-  · dsimp only [prefixIndex] at hm ⊢
-    exact (hm _ (by omega)).trans (hprev3 x' hx')
-
-private theorem cursorPhase1_lift_inj {qTab r : ℕ} (B : BankSpec qTab) (C : CursorRegs B r)
-    (t : Fin qTab) :
-    Function.Injective ((C.scr ∘ bankEmb B t) ∘ Fin.castAdd 11) :=
-  C.scr_inj.comp ((bankEmb_injective B t).comp fun _ _ h =>
-    Fin.ext (congrArg (Fin.val : Fin (B.nRegs t + 16) → ℕ) h))
-
 private theorem cursorPhase1_emb_init {qTab r : ℕ} (B : BankSpec qTab) (C : CursorRegs B r)
     (t : Fin qTab) (scrBase pc : ℕ) (evalD : Data (B.nRegs t)) (x : Data r)
     (hpc : x.regs ((C.scr ∘ bankEmb B t) (Fin.natAdd (B.nRegs t) 0)) = pc)
@@ -96,32 +48,30 @@ private theorem cursorPhase1_emb_init {qTab r : ℕ} (B : BankSpec qTab) (C : Cu
         x.regs (emb (Fin.natAdd (B.nRegs t) 2))] evalD) with mem := x.mem } := by
   intro emb z
   have hinj : Function.Injective emb := C.scr_inj.comp (bankEmb_injective B t)
-  have hpres {a : Fin (B.nRegs t + 16)} (ha : a.val < B.nRegs t + 3) :
-      z.regs (emb a) = x.regs (emb a) := by
-    have hne (k : Fin 16) (hk : 3 ≤ k.val) : emb a ≠ emb (Fin.natAdd (B.nRegs t) k) :=
-      hinj.ne (Fin.ne_of_val_ne (by
-        simp only [Fin.val_natAdd]
-        omega))
-    have := hne 4 (by decide)
-    have := hne 3 (by decide)
-    update_simp [z]
   refine Data.ext (funext fun u => ?_) rfl
   refine Fin.addCases (m := B.nRegs t + 3) (n := 2) (fun i => ?_) (fun j => ?_) u
-  · simp only [Data.comap_regs, Function.comp_apply, embedData_regs_castAdd]
-    rw [show emb (Fin.castAdd 11 (Fin.castAdd 2 i)) = emb (Fin.castAdd 13 i) from rfl,
-      hpres i.isLt]
-    refine Fin.addCases (m := B.nRegs t) (n := 3) (fun d => ?_) (fun c => ?_) i
-    · simp only [embedData_regs_castAdd]
-      exact hregs d
-    · simp only [embedData_regs_natAdd]
-      fin_cases c <;> first | exact hpc | exact hhalt | rfl
+  · have hne (k : Fin 16) (hk : 3 ≤ k.val) :
+        emb (Fin.castAdd 13 i) ≠ emb (Fin.natAdd (B.nRegs t) k) :=
+      hinj.ne (Fin.ne_of_val_ne (Nat.ne_of_lt (Nat.lt_of_lt_of_le i.isLt
+        (Nat.add_le_add_left hk _))))
+    have := hne 4 (by decide)
+    have := hne 3 (by decide)
+    simp only [Data.comap_regs, Function.comp_apply, embedData_regs_castAdd, z]
+    rw [show emb (Fin.castAdd 11 (Fin.castAdd 2 i)) = emb (Fin.castAdd 13 i) from rfl]
+    update_simp
+    refine Fin.addCases (m := B.nRegs t) (n := 3) (fun d => (embedData_regs_castAdd _ _ d).symm ▸
+      hregs d) (fun c => ?_) i
+    simp only [embedData_regs_natAdd]
+    fin_cases c <;> first | exact hpc | exact hhalt | rfl
   · simp only [Data.comap_regs, Function.comp_apply, embedData_regs_natAdd, z, Data.set_regs]
-    fin_cases j <;> dsimp only
-    · rw [show emb (Fin.castAdd 11 (Fin.natAdd (B.nRegs t + 3) (⟨0, by decide⟩ : Fin 2))) =
+    have := hinj.ne (by fin_index : Fin.natAdd (B.nRegs t) 3 ≠ Fin.natAdd (B.nRegs t) 4)
+    fin_cases j
+    · dsimp only
+      rw [show emb (Fin.castAdd 11 (Fin.natAdd (B.nRegs t + 3) (⟨0, by decide⟩ : Fin 2))) =
           emb (Fin.natAdd (B.nRegs t) 3) from rfl]
-      have := hinj.ne (by fin_index : Fin.natAdd (B.nRegs t) 3 ≠ Fin.natAdd (B.nRegs t) 4)
       update_simp
-    · rw [show emb (Fin.castAdd 11 (Fin.natAdd (B.nRegs t + 3) (⟨1, by decide⟩ : Fin 2))) =
+    · dsimp only
+      rw [show emb (Fin.castAdd 11 (Fin.natAdd (B.nRegs t + 3) (⟨1, by decide⟩ : Fin 2))) =
           emb (Fin.natAdd (B.nRegs t) 4) from congrArg emb (Fin.ext (by fin_index))]
       update_simp
 
@@ -165,48 +115,41 @@ private theorem cursorPhase1Sub_lift {qTab r w L shadowBase Lc Lf : ℕ}
       ∀ reg, (∀ j : Fin B.buildScr, C.scr j ≠ reg) → z3.regs reg = x.regs reg := by
   intro emb
   let lift := emb ∘ Fin.castAdd 11
+  have hlinj : Function.Injective lift :=
+    C.scr_inj.comp ((bankEmb_injective B t).comp (Fin.castAdd_injective (B.nRegs t + 5) 11))
   let x₁ := (x.set (emb (Fin.natAdd (B.nRegs t) 3)) (shadowBase + B.tableWords Lc Lf)).set
     (emb (Fin.natAdd (B.nRegs t) 4)) 0
-  let outFull : Data (B.nRegs t + 5) :=
-    { embedData ![shadowBase + B.tableWords Lc Lf, 0]
-        (embedData ![pc', haltFlag, outVal] outD') with mem := outMem }
-  have hz2_ex : ExecBounded w L ((expandCode (relocateEvalOp (B.nRegs t)) (Fin.castAdd 2)
-      (dispatchList 0 (B.prog t))).rename lift) x₁ (outFull.extend lift x₁) m :=
-    (cursorPhase1_emb_init B C t (shadowBase + B.tableWords Lc Lf) pc evalD x hx_pc hx_h0 hx_regs ▸
-      hstep_ex).rename (cursorPhase1_lift_inj B C t)
+  let outFull : Data (B.nRegs t + 5) := { embedData ![shadowBase + B.tableWords Lc Lf, 0]
+      (embedData ![pc', haltFlag, outVal] outD') with mem := outMem }
+  have hz2_ex := (cursorPhase1_emb_init B C t (shadowBase + B.tableWords Lc Lf) pc evalD x hx_pc
+    hx_h0 hx_regs ▸ hstep_ex).rename hlinj
   let z3 := (outFull.extend lift x₁).set (emb (Fin.natAdd (B.nRegs t) 5)) 1
-  have hf1 : Fits w 1 := fits_one (Nat.one_le_iff_ne_zero.mp ctx.hw1)
   have hz3_cast (u : Fin (B.nRegs t + 5)) (v : Fin (B.nRegs t + 16)) (h : u.val = v.val) :
       z3.regs (emb v) = outFull.regs u := by
     have hne : lift u ≠ emb (Fin.natAdd (B.nRegs t) 5) := fun h => by
       have := bankEmb_injective B t (C.scr_inj h)
       fin_index
-    rw [show emb v = lift u from congrArg emb (Fin.ext h.symm)]
-    dsimp only [z3]
-    rw [Data.set_regs, Function.update_of_ne hne]
-    exact congrArg (fun d => d.regs u) (Data.comap_extend (cursorPhase1_lift_inj B C t) outFull x₁)
+    rw [show emb v = lift u from congrArg emb (Fin.ext h.symm), show z3 = _ from rfl,
+      Data.set_regs, Function.update_of_ne hne]
+    exact congrArg (fun d => d.regs u) (Data.comap_extend hlinj outFull x₁)
   have hc (c : Fin 3) :
       z3.regs (emb (Fin.natAdd (B.nRegs t) (Fin.castAdd 13 c))) = ![pc', haltFlag, outVal] c :=
-    (hz3_cast (Fin.castAdd 2 (Fin.natAdd (B.nRegs t) c))
-      (Fin.natAdd (B.nRegs t) (Fin.castAdd 13 c)) rfl).trans
+    (hz3_cast (Fin.castAdd 2 (Fin.natAdd (B.nRegs t) c)) _ rfl).trans
       ((embedData_regs_castAdd _ _ _).trans (embedData_regs_natAdd _ _ c))
-  refine ⟨z3, fun {y mTail} hy_tail => ?_, Data.extend_mem lift outFull x₁,
-    hc 0, hc 1, hc 2, by update_simp [z3],
-    fun j => (hz3_cast (Fin.castAdd 2 (Fin.castAdd 3 j)) (Fin.castAdd 16 j) rfl).trans
+  refine ⟨z3, fun {y mTail} hy_tail => ((cursor_end_reg hx_env ▸ ExecBounded.copy).seq <|
+      (ExecBounded.const (B := .standard) (fits_zero w)).seq <| hz2_ex.seq <|
+      (ExecBounded.const (B := .standard) (fits_one (Nat.one_le_iff_ne_zero.mp ctx.hw1))).seq
+      hy_tail).mono (by omega), Data.extend_mem lift outFull x₁, hc 0, hc 1, hc 2,
+    by update_simp [z3], fun j => (hz3_cast (Fin.castAdd 2 (Fin.castAdd 3 j)) _ rfl).trans
       ((embedData_regs_castAdd _ _ _).trans (embedData_regs_castAdd _ _ j)),
     fun reg hr => ?_⟩
-  · exact ((cursor_end_reg hx_env ▸ ExecBounded.copy).seq <| (ExecBounded.const (B := .standard)
-      (fits_zero w)).seq <| hz2_ex.seq <| (ExecBounded.const (B := .standard) hf1).seq
-      hy_tail).mono (by omega)
-  · have hne_lift : ∀ u, lift u ≠ reg := fun u => hr _
-    have hne_s (k : Fin 16) : reg ≠ emb (Fin.natAdd (B.nRegs t) k) := (hr _).symm
-    dsimp only [z3, x₁]
-    rw [Data.set_regs, Function.update_of_ne (hne_s 5),
-      Data.extend_regs_of_forall_ne outFull _ reg hne_lift]
-    have h4 := hne_s 4
-    have h3 := hne_s 3
-    simp only [Data.set_regs]
-    update_simp
+  have h5 : reg ≠ emb (Fin.natAdd (B.nRegs t) 5) := (hr _).symm
+  have h4 : reg ≠ emb (Fin.natAdd (B.nRegs t) 4) := (hr _).symm
+  have h3 : reg ≠ emb (Fin.natAdd (B.nRegs t) 3) := (hr _).symm
+  have hne_lift : ∀ u, lift u ≠ reg := fun u => hr _
+  rw [show z3 = _ from rfl, Data.set_regs, Function.update_of_ne h5,
+    Data.extend_regs_of_forall_ne outFull x₁ reg hne_lift]
+  update_simp [x₁]
 
 private theorem cursorPhase1_haltStore {qTab r w L shadowBase Lc Lf : ℕ}
     {B : BankSpec qTab} {C : CursorRegs B r} (ctx : CursorCtx B C w L shadowBase Lc Lf)
@@ -231,38 +174,27 @@ private theorem cursorPhase1_haltStore {qTab r w L shadowBase Lc Lf : ℕ}
         (B.subOps t k ⟨xVal, hx_lt⟩) ∧
       ∀ reg, reg ≠ (C.scr ∘ bankEmb B t) (Fin.natAdd (B.nRegs t) 4) →
         reg ≠ C.rClearCur → reg ≠ C.rPhase → y.regs reg = z3.regs reg := by
-  let rA := (C.scr ∘ bankEmb B t) (Fin.natAdd (B.nRegs t) 4)
-  let rO := (C.scr ∘ bankEmb B t) (Fin.natAdd (B.nRegs t) 2)
-  have hx_ne : C.rX ≠ rA := C.scalar_ne_scr 2 _
-  have hro : rO ≠ rA := fun h => by
-    have := bankEmb_injective B t (C.scr_inj h)
-    fin_index
+  have hro := (C.scr_inj.comp (bankEmb_injective B t)).ne
+    (show Fin.natAdd (B.nRegs t) 2 ≠ Fin.natAdd (B.nRegs t) 4 by fin_index)
+  have hx_ne : C.rX ≠ (C.scr ∘ bankEmb B t) (Fin.natAdd (B.nRegs t) 4) := C.scalar_ne_scr 2 _
   have hcc : C.rClearCur ≠ C.rPhase := C.scalar_inj (by decide : (6 : Fin 11) ≠ 5)
-  have hw2 : 2 < w :=
-    (B.hc2.trans (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))).trans_lt (ctx.hcap t)
-  have hf2 : Fits w 2 := (by decide : 2 < 2 ^ 2).trans (Nat.pow_lt_pow_right one_lt_two hw2)
+  have hf2 : Fits w 2 := (by decide : 2 < 2 ^ 2).trans (Nat.pow_lt_pow_right one_lt_two
+    ((B.hc2.trans (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))).trans_lt (ctx.hcap t)))
   have hfit_mem : Fits w (shadowBase + B.tableOffset Lc Lf t + prefixIndex k xVal) := by
     fits [ctx.hfit]
   have hbin {d a b : Fin r} {s : Data r} {v : ℕ} (he : BinOp.add.eval (s.regs a) (s.regs b) = v)
       (hf : Fits w v) : ExecBounded (B := .standard) w L (.op (.bin .add d a b)) s (s.set d v) 1 :=
     he ▸ ExecBounded.bin (he ▸ hf)
-  refine ⟨_, (hbin (v := shadowBase + B.tableOffset Lc Lf t + 2 ^ k)
-      (by rw [BinOp.eval, hz3_tab, hz3_pk]) (by
-        dsimp only [prefixIndex] at hfit_mem
-        fits)).seq <|
+  refine ⟨_, (hbin (v := shadowBase + B.tableOffset Lc Lf t + 2 ^ k) (by rw [BinOp.eval, hz3_tab,
+      hz3_pk]) ((Nat.add_le_add_left (Nat.le_add_right _ _) _).trans_lt hfit_mem)).seq <|
       (hbin (v := shadowBase + B.tableOffset Lc Lf t + prefixIndex k xVal)
-        (by
-          update_simp [BinOp.eval]
-          rw [hz3_x, prefixIndex, Nat.add_assoc]) hfit_mem).seq <|
+        (by simp only [BinOp.eval, Data.set_regs, Function.update_self, Function.update_of_ne hx_ne,
+          hz3_x, prefixIndex, Nat.add_assoc]) hfit_mem).seq <|
       (ExecBounded.store (by
-        update_simp
-        exact hex.trans_le ctx.hle)).seq <|
-      (ExecBounded.const (fits_zero w)).seq (.const hf2),
-    by update_simp, by update_simp, by
-      simp only [Data.set_mem, Data.write_mem]
-      update_simp
-      rw [hz3_out],
-    fun reg ha hcc' hph => by update_simp⟩
+        rw [Data.set_regs, Function.update_self]
+        exact hex.trans_le ctx.hle)).seq <| (ExecBounded.const (fits_zero w)).seq (.const hf2),
+    by update_simp, by update_simp, by simp only [Data.set_mem, Data.write_mem, Data.set_regs,
+      Function.update_self, Function.update_of_ne hro, hz3_out], fun _ _ _ _ => by update_simp⟩
 
 private theorem cursorPhase1_haltDisp {qTab r w L shadowBase Lc Lf : ℕ}
     {B : BankSpec qTab} {C : CursorRegs B r} (ctx : CursorCtx B C w L shadowBase Lc Lf)
@@ -287,31 +219,26 @@ private theorem cursorPhase1_haltDisp {qTab r w L shadowBase Lc Lf : ℕ}
         y.regs (C.scalar j) = x.regs (C.scalar j)) ∧
       shadowBase + B.tableOffset Lc Lf t + prefixIndex k xVal <
         shadowBase + B.extraWords Lc Lf := by
-  have hx_tab : x.regs (C.env ⟨4 * t.val + 0, by omega⟩) = shadowBase + B.tableOffset Lc Lf t :=
-    (congrFun hx_env _).trans ((B.bank shadowBase w Lc Lf).env_layout t 0)
-  have hw0 : B.cMax * (k + 1) ≤ w :=
-    (Nat.mul_le_mul_left _ (Nat.succ_le_succ hk)).trans (ctx.hcap t).le
   obtain ⟨hstep_ex, _⟩ := relocateDispatchStep_halt_execBounded
-    (out := x.regs ((C.scr ∘ bankEmb B t) (Fin.natAdd (B.nRegs t) 2))) ctx.hw1 hw0 (ctx.hprog t)
-    hd0 (by cases hruns with | refl => exact hhalt) x.mem
+    (out := x.regs ((C.scr ∘ bankEmb B t) (Fin.natAdd (B.nRegs t) 2))) ctx.hw1
+    ((Nat.mul_le_mul_left _ (Nat.succ_le_succ hk)).trans (ctx.hcap t).le) (ctx.hprog t) hd0
+    (by cases hruns with | refl => exact hhalt) x.mem
   obtain ⟨z3, hz3_ex, hz3_mem, _, hz3_halt, hz3_out, hz3_one, _, hz3_pres⟩ :=
     cursorPhase1Sub_lift ctx t pc evalD x hx_env hx_pc hx_h0 hx_regs hstep_ex
-  have htab_le := B.tableOffset_add_le Lc Lf t
-  have hpfx_lt := prefixIndex_lt hk hx_lt
   have hex : shadowBase + B.tableOffset Lc Lf t + prefixIndex k xVal <
-      shadowBase + B.extraWords Lc Lf := by
-    have := Nat.pow_le_pow_right two_pos hk
-    dsimp only [BankSpec.extraWords]
-    omega
+      shadowBase + B.extraWords Lc Lf := (Nat.add_lt_add_left (prefixIndex_lt hk hx_lt)
+    (shadowBase + B.tableOffset Lc Lf t)).trans_le (((Nat.add_assoc shadowBase _ _).symm ▸
+    Nat.add_le_add_left (B.tableOffset_add_le Lc Lf t) shadowBase).trans (Nat.add_assoc
+      shadowBase (B.tableWords Lc Lf) (B.scrWords Lc Lf) ▸ Nat.le_add_right _ _))
   obtain ⟨y, hy_tail, hy_cc, hy_ph, hy_mem, hy_pres⟩ := cursorPhase1_haltStore ctx hx_lt hex
-    ((hz3_pres _ fun j => (C.env_ne_scr _ j).symm).trans hx_tab)
+    ((hz3_pres _ fun j => (C.env_ne_scr _ j).symm).trans
+      ((congrFun hx_env _).trans ((B.bank shadowBase w Lc Lf).env_layout t 0)))
     ((hz3_pres _ fun j => (C.scalar_ne_scr _ j).symm).trans hx_pk)
     ((hz3_pres _ fun j => (C.scalar_ne_scr _ j).symm).trans hx_x) hz3_out
-  refine ⟨y, (hz3_ex (.branch_pos (hz3_halt.trans hz3_one.symm) hy_tail)).mono (by omega),
-    hy_cc, hy_ph, hz3_mem ▸ hy_mem,
-    fun reg hs hr => (hy_pres reg (hr _).symm (hs 6).symm (hs 5).symm).trans (hz3_pres reg hr),
-    fun j hj => (hy_pres _ (C.scalar_ne_scr j _)
-      (C.scalar_inj (Fin.ne_of_val_ne (by omega)))
+  refine ⟨y, (hz3_ex (.branch_pos (hz3_halt.trans hz3_one.symm) hy_tail)).mono (by omega), hy_cc,
+    hy_ph, hz3_mem ▸ hy_mem,
+    fun _ hs hr => (hy_pres _ (hr _).symm (hs 6).symm (hs 5).symm).trans (hz3_pres _ hr),
+    fun j hj => (hy_pres _ (C.scalar_ne_scr j _) (C.scalar_inj (Fin.ne_of_val_ne (by omega)))
       (C.scalar_inj (Fin.ne_of_val_ne (by omega)))).trans
       (hz3_pres _ fun k => (C.scalar_ne_scr j k).symm), hex⟩
 
@@ -345,26 +272,106 @@ private theorem cursorPhase1_nextDisp {qTab r w L shadowBase Lc Lf : ℕ}
       ∀ reg, (∀ j : Fin B.buildScr, C.scr j ≠ reg) → y.regs reg = x.regs reg := by
   have hp : (B.prog t)[pc]? = some (B.prog t)[pc] := List.getElem?_eq_some_iff.mpr ⟨hpc, rfl⟩
   obtain ⟨s', hstep, hrest⟩ := hruns.succ'
+  have hs'_pc := pc_lt_of_exec hrest hhalt
   obtain ⟨_, _, hstep_ex, hs'_bdd, hmem_scr, hmem_out⟩ := relocateDispatchStep_next_execBounded
-    (out := x.regs ((C.scr ∘ bankEmb B t) (Fin.natAdd (B.nRegs t) 2))) ctx.hw1 (ctx.hprog t)
-    hbound hfit_scr.le hd0 hp (fun hrw => B.hnw t ⟨_, List.mem_of_getElem? hp, hrw⟩)
-    hstep (pc_lt_of_exec hrest hhalt) x.mem hx_scr
+    (out := x.regs ((C.scr ∘ bankEmb B t) (Fin.natAdd (B.nRegs t) 2))) (ctx.hprog t) hbound
+    hfit_scr.le hd0 hp (fun hrw => B.hnw t ⟨_, List.mem_of_getElem? hp, hrw⟩) hstep
+    (hs'_pc.trans_le (ctx.hprog t)) x.mem hx_scr
   obtain ⟨z3, hz3_ex, hy_mem, hy_pc, hy_h0, _, hy_one, hy_regs, hy_pres⟩ :=
     cursorPhase1Sub_lift ctx t pc evalD x hx_env hx_pc hx_h0 hx_regs hstep_ex
-  have htail : ExecBounded w L (cursorPhase1Tail B C t) z3 z3 2 :=
-    .branch_neg (fun h => Nat.zero_ne_one (hy_h0.symm.trans (h.trans hy_one)))
-      ExecBoundedExact.skip.within
-  refine ⟨s', z3, (hz3_ex htail).mono (by omega), hs'_bdd, pc_lt_of_exec hrest hhalt, hrest,
-    fun a ha => hy_mem ▸ hmem_scr a ha, fun a ha => hy_mem ▸ hmem_out a ha,
+  refine ⟨s', z3, (hz3_ex (.branch_neg (fun h => Nat.zero_ne_one (hy_h0.symm.trans
+      (h.trans hy_one))) ExecBoundedExact.skip.within)).mono (by omega), hs'_bdd, hs'_pc,
+    hrest, fun a ha => hy_mem ▸ hmem_scr a ha, fun a ha => hy_mem ▸ hmem_out a ha,
     hy_pc, hy_h0, hy_regs, hy_pres⟩
 
-private theorem cursorPhase1Sub_execBounded {qTab r w L shadowBase Lc Lf ticksLeft : ℕ}
+private theorem cursorPhase1Aux_dispatch {qTab r w L : ℕ} (B : BankSpec qTab)
+    (C : CursorRegs B r) {t : Fin qTab} (hq : Fits w qTab) {x y : Data r} {Bnd : ℕ}
+    (ht : x.regs C.rT = t.val)
+    (hsub : ExecBounded w L (cursorPhase1SubCode B C t) (x.set C.rTmp0 t.val) y Bnd) :
+    ∀ m (hm : m ≤ qTab), t.val < m →
+      ExecBounded w L (cursorPhase1Aux B C m hm) x y (Bnd + 3 * m)
+  | 0, _, hlt => absurd hlt (Nat.not_lt_zero _)
+  | m + 1, hm, hlt => by
+    have hc : ExecBounded (B := .standard) w L (.op (.const C.rTmp0 m)) x (x.set C.rTmp0 m) 1 :=
+      .const (by fits [hq])
+    have ht' : (x.set C.rTmp0 m).regs C.rT = t.val :=
+      (Function.update_of_ne (C.scalar_inj (by decide : (0 : Fin 11) ≠ 8)) _ _).trans ht
+    have hcond : (Cond.eq C.rT C.rTmp0).Holds (x.set C.rTmp0 m) ↔ m = t.val := by
+      simp only [Cond.Holds, ht', Data.set_regs, Function.update_self, eq_comm]
+    by_cases hmeq : m = t.val
+    · subst hmeq
+      exact (hc.seq (.branch_pos (hcond.mpr rfl) hsub)).mono (by omega)
+    · exact (hc.seq (.branch_neg (mt hcond.mp hmeq) (cursorPhase1Aux_dispatch B C hq ht'
+        (Data.set_set x C.rTmp0 m t.val ▸ hsub) m (by omega) (by omega)))).mono (by omega)
+
+private theorem cursorPhase1_mkInv {qTab r w L shadowBase Lc Lf : ℕ}
     {B : BankSpec qTab} {C : CursorRegs B r} (ctx : CursorCtx B C w L shadowBase Lc Lf)
-    {t : Fin qTab} {initMem : ℕ → ℕ} {x : Data r}
+    {initMem : ℕ → ℕ} {t : Fin qTab} {k xVal : ℕ} {x : Data r}
+    (hsb : x.regs ctx.rShadowBase = shadowBase) (hlc : x.regs ctx.rLc = Lc)
+    (hlf : x.regs ctx.rLf = Lf) (hw : x.regs ctx.rW = w)
+    (henv : x.regs ∘ C.env = (B.bank shadowBase w Lc Lf).env)
+    (hx_out : ∀ a, a < shadowBase ∨ shadowBase + B.extraWords Lc Lf ≤ a → x.mem a = initMem a)
+    (hd0 : x.regs C.rDone = 0) (ht' : x.regs C.rT = t.val) (hx_k : x.regs C.rK = k)
+    (hx_x : x.regs C.rX = xVal) (hx_pk : x.regs C.rPowK = 2 ^ k)
+    (hx_sl : x.regs C.rScrLen = 2 ^ (B.cMax * (k + 1))) (hk : k ≤ B.cap Lc Lf t)
+    (hx_lt : xVal < 2 ^ k)
+    (hprev1 : ∀ s : Fin qTab, s.val < t.val → ∀ k' (x' : Fin (2 ^ k')), k' ≤ B.cap Lc Lf s →
+      x.mem (shadowBase + B.tableOffset Lc Lf s + prefixIndex k' x'.val) = B.subOps s k' x')
+    (hprev2 : ∀ k' (x' : Fin (2 ^ k')), k' < k →
+      x.mem (shadowBase + B.tableOffset Lc Lf t + prefixIndex k' x'.val) = B.subOps t k' x')
+    (hprev3 : ∀ x' (hx' : x' < xVal),
+      x.mem (shadowBase + B.tableOffset Lc Lf t + prefixIndex k x') =
+        B.subOps t k ⟨x', hx'.trans hx_lt⟩)
+    (y : Data r) (phase' remNew ccNew : ℕ) (hb : y.Bounded w)
+    (hy_pres : ∀ reg, (∀ j : Fin 11, C.scalar j ≠ reg) → (∀ j : Fin B.buildScr, C.scr j ≠ reg) →
+      y.regs reg = (x.set C.rTmp0 t.val).regs reg)
+    (hy_sc : ∀ j : Fin 11, j.val < 5 ∨ j.val = 7 →
+      y.regs (C.scalar j) = (x.set C.rTmp0 t.val).regs (C.scalar j))
+    (hy_ph : y.regs C.rPhase = phase') (hy_cc : y.regs C.rClearCur = ccNew)
+    (hy_tab : ∀ a < shadowBase + B.tableOffset Lc Lf t + prefixIndex k xVal, y.mem a = x.mem a)
+    (hy_out : ∀ a, a < shadowBase ∨ shadowBase + B.extraWords Lc Lf ≤ a → y.mem a = x.mem a)
+    (hbody : (phase' = 0 ∧ ∀ a, shadowBase + B.tableWords Lc Lf ≤ a →
+        a < shadowBase + B.extraWords Lc Lf → y.mem a = 0) ∨
+      (phase' = 1 ∧ ∃ (evalD : Data (B.nRegs t)) (pc : ℕ),
+        let emb := C.scr ∘ bankEmb B t
+        evalD.Bounded (B.cMax * (k + 1)) ∧ pc < (B.prog t).length ∧
+        remNew ≤ 2 ^ (B.cMax * (k + 1)) ∧
+        y.regs (emb (Fin.natAdd (B.nRegs t) 0)) = pc ∧
+        y.regs (emb (Fin.natAdd (B.nRegs t) 1)) = 0 ∧
+        (∀ j : Fin (B.nRegs t), y.regs (emb (Fin.castAdd 16 j)) = evalD.regs j) ∧
+        (∀ a < 2 ^ (B.cMax * (k + 1)),
+          y.mem (shadowBase + B.tableWords Lc Lf + a) = evalD.mem a) ∧
+        (∀ a, shadowBase + B.tableWords Lc Lf + 2 ^ (B.cMax * (k + 1)) ≤ a →
+          a < shadowBase + B.extraWords Lc Lf → y.mem a = 0) ∧
+        ∃ finalS, Runs (B.cMax * (k + 1)) (B.prog t) ⟨pc, evalD⟩ finalS remNew ∧
+          step (B.cMax * (k + 1)) (B.prog t) finalS = .halt (B.subOps t k ⟨xVal, hx_lt⟩)) ∨
+      (phase' = 2 ∧ ccNew < 2 ^ (B.cMax * (k + 1)) ∧
+        y.mem (shadowBase + B.tableOffset Lc Lf t + prefixIndex k xVal) =
+          B.subOps t k ⟨xVal, hx_lt⟩ ∧
+        (∀ a < ccNew, y.mem (shadowBase + B.tableWords Lc Lf + a) = 0) ∧
+        ∀ a, shadowBase + B.tableWords Lc Lf + 2 ^ (B.cMax * (k + 1)) ≤ a →
+          a < shadowBase + B.extraWords Lc Lf → y.mem a = 0)) :
+    ctx.inv initMem (cursorTicksLeft B Lc Lf t.val k xVal phase' remNew ccNew) y := by
+  have ⟨hp1', hp2', hp3'⟩ :=
+    cursorPrev_of_mem_tab B shadowBase Lc Lf hx_lt hy_tab hprev1 hprev2 hprev3
+  have hs (j : Fin 11) (hj : j.val < 5 ∨ j.val = 7 := by decide) :
+      y.regs (C.scalar j) = x.regs (C.scalar j) :=
+    (hy_sc j hj).trans (Function.update_of_ne (C.scalar_inj (Fin.ne_of_val_ne (by omega))) _ _)
+  exact cursorInv_active_mk ctx hb hsb hlc hlf hw henv
+    (fun a ha => (hy_out a ha).trans (hx_out a ha))
+    (fun reg h1 h2 => (hy_pres reg h1 h2).trans (Function.update_of_ne (h1 8).symm _ _))
+    ((hs 7).trans hd0) ((hs 0).trans ht') ((hs 1).trans hx_k) ((hs 2).trans hx_x)
+    ((hs 3).trans hx_pk) ((hs 4).trans hx_sl) hy_ph hy_cc hk hx_lt hp1' hp2' hp3' hbody
+
+/-- Bounded execution and `CursorInv` step for `cursorPhase1Aux`. -/
+theorem cursorPhase1Aux_execBounded {qTab r w L shadowBase Lc Lf ticksLeft : ℕ}
+    {B : BankSpec qTab} {C : CursorRegs B r} (ctx : CursorCtx B C w L shadowBase Lc Lf)
+    {t : Fin qTab} {initMem : ℕ → ℕ}
+    (m : ℕ) (hm : m ≤ qTab) (hlt : t.val < m) {x : Data r}
     (hx : ctx.inv initMem ticksLeft x)
     (hx_done : x.regs C.rDone = 0) (hx_ph : x.regs C.rPhase = 1) (hx_t : x.regs C.rT = t.val) :
     ∃ y ticksLeft',
-      ExecBounded w L (cursorPhase1SubCode B C t) x y (6 * (B.prog t).length + 31) ∧
+      ExecBounded w L (cursorPhase1Aux B C m hm) x y (6 * (B.prog t).length + 3 * m + 31) ∧
       ticksLeft' + 1 ≤ ticksLeft ∧
       ctx.inv initMem ticksLeft' y := by
   dsimp only [CursorCtx.inv, CursorInv] at hx
@@ -376,139 +383,53 @@ private theorem cursorPhase1Sub_execBounded {qTab r w L shadowBase Lc Lf ticksLe
   rcases hbody with ⟨h0, _⟩ | ⟨_, evalD, pc, hbd, hpc, hrem', hx_pc, hx_h0, hx_regs, hx_scr,
       hx_above, finalS, hruns, hhalt⟩ | ⟨h2, _⟩
   · exact absurd h0 (by decide)
-  · rcases rem' with _ | rem''
-    · obtain ⟨y, hy_ex, hy_cc, hy_ph, hy_mem, hy_pres, hy_sc, hex⟩ :=
-        cursorPhase1_haltDisp ctx t k xVal hk hx_lt hbd hruns hhalt henv hx_pk hx_x hx_pc
-          hx_h0 hx_regs
-      have hne_tab (a : ℕ) (ha : a ≠ shadowBase + B.tableOffset Lc Lf t + prefixIndex k xVal) :
-          y.mem a = x.mem a := by update_simp [hy_mem]
-      have ⟨hp1', hp2', hp3'⟩ := cursorPrev_of_write_tab B shadowBase Lc Lf hx_lt hne_tab
-        hprev1 hprev2 hprev3
-      refine ⟨y, cursorTicksLeft B Lc Lf t.val k xVal 2 0 0, hy_ex,
-        by
-          simp only [cursorTicksLeft, Nat.not_le_of_gt t.isLt, ↓reduceDIte, ↓reduceIte,
-            Nat.one_ne_zero, (by decide : (2 : ℕ) ≠ 0), (by decide : (2 : ℕ) ≠ 1)]
-          omega,
-        cursorInv_active_mk ctx (hy_ex.bounded hb) hsb hlc hlf hw henv
-          (fun a ha => (hne_tab a (by rcases ha with h | h <;> omega)).trans (hx_out a ha))
-          hy_pres ((hy_sc 7 (by decide)).trans hd0) ((hy_sc 0 (by decide)).trans ht')
-          ((hy_sc 1 (by decide)).trans hx_k) ((hy_sc 2 (by decide)).trans hx_x)
-          ((hy_sc 3 (by decide)).trans hx_pk) ((hy_sc 4 (by decide)).trans hx_sl) hy_ph hy_cc
-          hk hx_lt hp1' hp2' hp3' (Or.inr (Or.inr ⟨rfl, Nat.two_pow_pos _,
-            by rw [hy_mem, Function.update_self], fun a ha => absurd ha (Nat.not_lt_zero _),
-            fun a ha1 ha2 => (hne_tab a (by
-              have := B.tableOffset_add_le Lc Lf t
-              have := prefixIndex_lt hk hx_lt
-              have := Nat.pow_le_pow_right two_pos (Nat.succ_le_succ hk)
-              omega)).trans (hx_above a ha1 ha2)⟩))⟩
-    · have ⟨hbound, hfit_scr⟩ := cursorPhase1_scrBase_bound ctx hk
-      obtain ⟨s', y, hy_ex, hs'_bdd, hs'_pc, hs'_runs, hy_scr, hy_out, hy_pc, hy_h0,
-          hy_regs, hy_pres⟩ := cursorPhase1_nextDisp ctx t k xVal rem'' hx_lt hbd hpc
-        hruns hhalt hbound hfit_scr henv hx_pc hx_h0 hx_regs hx_scr
-      have ⟨hp1', hp2', hp3'⟩ := cursorPrev_of_mem_tab B shadowBase Lc Lf hk hx_lt
-        (fun a ha => hy_out a (Or.inl ha)) hprev1 hprev2 hprev3
-      let hs (j : Fin 11) := hy_pres _ fun k => (C.scalar_ne_scr j k).symm
-      refine ⟨y, cursorTicksLeft B Lc Lf t.val k xVal 1 rem'' cc', hy_ex,
-        by
-          simp only [cursorTicksLeft, Nat.not_le_of_gt t.isLt, ↓reduceDIte, ↓reduceIte,
-            Nat.one_ne_zero]
-          omega,
-        cursorInv_active_mk ctx (hy_ex.bounded hb) hsb hlc hlf hw henv
-          (fun a ha => (hy_out a (ha.elim (fun h => Or.inl (by omega)) fun h => Or.inr (by
-            have := (B.scrSlice_le_extraWords Lc Lf hk).1
-            dsimp only [BankSpec.extraWords] at h ⊢
-            omega))).trans (hx_out a ha))
-          (fun reg _ hr => hy_pres reg hr) ((hs 7).trans hd0) ((hs 0).trans ht')
-          ((hs 1).trans hx_k) ((hs 2).trans hx_x) ((hs 3).trans hx_pk) ((hs 4).trans hx_sl)
-          ((hs 5).trans hph') ((hs 6).trans hx_cc) hk hx_lt hp1' hp2' hp3'
-          (Or.inr (Or.inl ⟨rfl, s'.data, s'.pc, hs'_bdd, hs'_pc, by omega, hy_pc, hy_h0, hy_regs,
-            hy_scr, fun a ha1 ha2 => (hy_out a (Or.inr ha1)).trans (hx_above a ha1 ha2),
-            finalS, hs'_runs, hhalt⟩))⟩
+  · let x₁ := x.set C.rTmp0 t.val
+    have hx₁_sc (j : Fin 11) (hj : j.val ≠ 8 := by decide) :=
+      Function.update_of_ne (C.scalar_inj (Fin.ne_of_val_ne (i := j) (j := 8) hj)) t.val x.regs
+    have hx₁_env : x₁.regs ∘ C.env = (B.bank shadowBase w Lc Lf).env := funext fun u =>
+      (Function.update_of_ne (C.scalar_ne_env 8 u).symm _ _).trans (congrFun henv u)
+    have hx₁_scr (k' : Fin B.buildScr) :=
+      Function.update_of_ne (C.scalar_ne_scr 8 k').symm t.val x.regs
+    have htab_le := B.tableOffset_add_le Lc Lf t
+    have hpfx_lt := prefixIndex_lt hk hx_lt
+    let mk := cursorPhase1_mkInv ctx hsb hlc hlf hw henv hx_out hd0 ht' hx_k hx_x hx_pk hx_sl hk
+      hx_lt hprev1 hprev2 hprev3
+    rcases rem' with _ | rem''
+    · obtain ⟨y, hy_sub, hy_cc, hy_ph, hy_mem, hy_pres, hy_sc, hex⟩ := cursorPhase1_haltDisp ctx t k
+        xVal hk hx_lt hbd hruns hhalt hx₁_env ((hx₁_sc 3).trans hx_pk) ((hx₁_sc 2).trans hx_x)
+        ((hx₁_scr _).trans hx_pc) ((hx₁_scr _).trans hx_h0) fun j => (hx₁_scr _).trans (hx_regs j)
+      have hy_ex := cursorPhase1Aux_dispatch B C ctx.hq hx_t hy_sub m hm hlt
+      have hne_tab {a} (ha : a ≠ shadowBase + B.tableOffset Lc Lf t + prefixIndex k xVal) :
+          y.mem a = x.mem a := hy_mem ▸ Function.update_of_ne ha (B.subOps t k ⟨xVal, hx_lt⟩) x₁.mem
+      exact ⟨y, _, Nat.add_right_comm _ 31 (3 * m) ▸ hy_ex, by
+        simp only [cursorTicksLeft, Nat.not_le_of_gt t.isLt, ↓reduceDIte, ↓reduceIte,
+          Nat.one_ne_zero, (by decide : (2 : ℕ) ≠ 0), (by decide : (2 : ℕ) ≠ 1)]
+        omega, mk y 2 0 0 (hy_ex.bounded hb) hy_pres hy_sc hy_ph hy_cc
+          (fun _ ha => hne_tab (by omega)) (fun _ ha => hne_tab (by rcases ha with h | h <;> omega))
+          (Or.inr (Or.inr ⟨rfl, Nat.two_pow_pos _, by rw [hy_mem, Function.update_self], fun _ ha =>
+            absurd ha (Nat.not_lt_zero _), fun _ ha1 ha2 =>
+              (hne_tab (by omega)).trans (hx_above _ ha1 ha2)⟩))⟩
+    · have hscr := B.scrSlice_le_extraWords Lc Lf hk
+      let hbScr := (Nat.add_assoc shadowBase (B.tableWords Lc Lf) _).symm ▸
+        Nat.add_le_add_left hscr.2 shadowBase
+      obtain ⟨s', y, hy_sub, hs'_bdd, hs'_pc, hs'_runs, hy_scr, hy_out, hy_pc, hy_h0, hy_regs,
+          hy_pres⟩ := cursorPhase1_nextDisp ctx t k xVal rem'' hx_lt hbd hpc hruns hhalt
+        (hbScr.trans ctx.hle) (hbScr.trans_lt ctx.hfit) hx₁_env ((hx₁_scr _).trans hx_pc)
+        ((hx₁_scr _).trans hx_h0) (fun j => (hx₁_scr _).trans (hx_regs j)) hx_scr
+      have hy_ex := cursorPhase1Aux_dispatch B C ctx.hq hx_t hy_sub m hm hlt
+      let hs (j : Fin 11) := hy_pres _ fun k' => (C.scalar_ne_scr j k').symm
+      exact ⟨y, _, Nat.add_right_comm _ 31 (3 * m) ▸ hy_ex, by
+        simp only [cursorTicksLeft, Nat.not_le_of_gt t.isLt, ↓reduceDIte, ↓reduceIte,
+          Nat.one_ne_zero]
+        omega, mk y 1 rem'' cc' (hy_ex.bounded hb) (fun _ _ => hy_pres _) (fun j _ => hs j)
+          ((hs 5).trans ((hx₁_sc 5).trans hph')) ((hs 6).trans ((hx₁_sc 6).trans hx_cc))
+          (fun a ha => hy_out a (Or.inl (by omega))) (fun _ ha => hy_out _ (ha.elim
+            (fun h => Or.inl (by omega)) fun h => Or.inr (((Nat.add_assoc shadowBase
+              (B.tableWords Lc Lf) _).symm ▸ Nat.add_le_add_left (Nat.add_le_add_left hscr.1 _)
+              shadowBase).trans h))) (Or.inr (Or.inl ⟨rfl, s'.data, s'.pc, hs'_bdd, hs'_pc,
+            by omega, hy_pc, hy_h0, hy_regs, hy_scr, fun a ha1 ha2 => (hy_out a (Or.inr ha1)).trans
+            (hx_above a ha1 ha2), finalS, hs'_runs, hhalt⟩))⟩
   · exact absurd h2 (by decide)
-
-private theorem cursorInv_set_reg {qTab r : ℕ} (B : BankSpec qTab) (C : CursorRegs B r)
-    (rShadowBase rLc rLf rW : Fin r) (L : CursorLayout) (initMem : ℕ → ℕ)
-    (ticksLeft : ℕ) {rAux : Fin r} (hr_in : rAux ≠ rShadowBase ∧ rAux ≠ rLc ∧ rAux ≠ rLf ∧
-      rAux ≠ rW) (hr_sc : ∀ j : Fin 11, j.val < 8 → C.scalar j ≠ rAux)
-    (hr_env : ∀ u, C.env u ≠ rAux)
-    (hr_scr : ∀ j : Fin B.buildScr, C.scr j ≠ rAux) {v : ℕ} (hv : Fits L.wordWidth v)
-    {x : Data r} (hx : CursorInv B C rShadowBase rLc rLf rW L initMem ticksLeft x) :
-    CursorInv B C rShadowBase rLc rLf rW L initMem ticksLeft (x.set rAux v) := by
-  have hr : ∀ reg, reg ≠ rAux → (x.set rAux v).regs reg = x.regs reg := fun _ _ => by update_simp
-  rcases hr_in with ⟨hr_sb, hr_lc, hr_lf, hr_w⟩
-  rcases hx with ⟨hb, hsb, hlc, hlf, hw, henv, hout, hdone | ⟨h0, t, k, xv, ph, rem, cc,
-    ht, hk, hxv, hpk, hsl, hph, hcc, hkcap, hxlt, htl, hp1, hp2, hp3, hbody⟩⟩
-  · exact ⟨hb.set hv, (hr _ hr_sb.symm).trans hsb, (hr _ hr_lc.symm).trans hlc,
-      (hr _ hr_lf.symm).trans hlf, (hr _ hr_w.symm).trans hw,
-      funext fun u => (hr _ (hr_env u)).trans (congrFun henv u), hout,
-      Or.inl ⟨(hr _ (hr_sc 7 (by decide))).trans hdone.1, hdone.2⟩⟩
-  · refine ⟨hb.set hv, (hr _ hr_sb.symm).trans hsb, (hr _ hr_lc.symm).trans hlc,
-      (hr _ hr_lf.symm).trans hlf, (hr _ hr_w.symm).trans hw,
-      funext fun u => (hr _ (hr_env u)).trans (congrFun henv u), hout,
-      Or.inr ⟨(hr _ (hr_sc 7 (by decide))).trans h0, t, k, xv, ph, rem, cc,
-        (hr _ (hr_sc 0 (by decide))).trans ht, (hr _ (hr_sc 1 (by decide))).trans hk,
-        (hr _ (hr_sc 2 (by decide))).trans hxv, (hr _ (hr_sc 3 (by decide))).trans hpk,
-        (hr _ (hr_sc 4 (by decide))).trans hsl, (hr _ (hr_sc 5 (by decide))).trans hph,
-        (hr _ (hr_sc 6 (by decide))).trans hcc, hkcap, hxlt, htl, hp1, hp2, hp3, ?_⟩⟩
-    rcases hbody with h | ⟨hph1, evalD, pc, hbd, hpc, hrem, hreg0, hreg1, hregs, hscr, hab, finS,
-        hrun, hhalt⟩ | h
-    · exact Or.inl h
-    · exact Or.inr (Or.inl ⟨hph1, evalD, pc, hbd, hpc, hrem,
-        (hr _ (hr_scr _)).trans hreg0, (hr _ (hr_scr _)).trans hreg1,
-        fun j => (hr _ (hr_scr _)).trans (hregs j), hscr, hab, finS, hrun, hhalt⟩)
-    · exact Or.inr (Or.inr h)
-
-private theorem cursorInv_set_tmp0 {qTab r : ℕ} (B : BankSpec qTab) (C : CursorRegs B r)
-    (rShadowBase rLc rLf rW : Fin r) (L : CursorLayout) (initMem : ℕ → ℕ)
-    (ticksLeft : ℕ) {v : ℕ} {x : Data r} (hdis : C.DisjointInputs rShadowBase rLc rLf rW)
-    (hv : Fits L.wordWidth v)
-    (hx : CursorInv B C rShadowBase rLc rLf rW L initMem ticksLeft x) :
-    CursorInv B C rShadowBase rLc rLf rW L initMem ticksLeft (x.set C.rTmp0 v) :=
-  cursorInv_set_reg B C rShadowBase rLc rLf rW L initMem ticksLeft (C.scalar_disjoint hdis 8)
-    (fun j hj => C.scalar_inj (Fin.ne_of_val_ne (by omega)))
-    (fun u => (C.scalar_ne_env 8 u).symm) (fun j => (C.scalar_ne_scr 8 j).symm) hv hx
-
-/-- Bounded execution and `CursorInv` step for `cursorPhase1Aux`. -/
-theorem cursorPhase1Aux_execBounded {qTab r w L shadowBase Lc Lf ticksLeft : ℕ}
-    {B : BankSpec qTab} {C : CursorRegs B r} (ctx : CursorCtx B C w L shadowBase Lc Lf)
-    {t : Fin qTab} {initMem : ℕ → ℕ} :
-    ∀ (m : ℕ) (hm : m ≤ qTab) (_ : t.val < m) {x : Data r},
-      ctx.inv initMem ticksLeft x →
-      x.regs C.rDone = 0 → x.regs C.rPhase = 1 → x.regs C.rT = t.val →
-      ∃ y ticksLeft',
-        ExecBounded w L (cursorPhase1Aux B C m hm) x y (6 * (B.prog t).length + 3 * m + 31) ∧
-        ticksLeft' + 1 ≤ ticksLeft ∧
-        ctx.inv initMem ticksLeft' y
-  | 0, _, hlt, _ => fun _ _ _ _ => absurd hlt (Nat.not_lt_zero _)
-  | m + 1, hm, hlt, x => fun hx hdone hph1 ht_eq => by
-    have hm_fit : Fits w m := (by omega : m < qTab).trans ctx.hq
-    let x' := x.set C.rTmp0 m
-    have hc : ExecBounded (B := .standard) w L (.op (.const C.rTmp0 m)) x x' 1 := .const hm_fit
-    have hx' := cursorInv_set_tmp0 B C ctx.rShadowBase ctx.rLc ctx.rLf ctx.rW
-      ⟨shadowBase, w, Lc, Lf⟩ initMem _ ctx.hdis hm_fit hx
-    have hx'_s (j : Fin 11) (hj : j.val ≠ 8 := by decide) :
-        x'.regs (C.scalar j) = x.regs (C.scalar j) := by
-      have := C.scalar_inj (Fin.ne_of_val_ne (i := j) (j := 8) hj)
-      update_simp [x', CursorRegs.rTmp0]
-    have hd' : x'.regs C.rDone = 0 := (hx'_s 7).trans hdone
-    have hph' : x'.regs C.rPhase = 1 := (hx'_s 5).trans hph1
-    have ht' : x'.regs C.rT = t.val := (hx'_s 0).trans ht_eq
-    have hcond_eq : (Cond.eq C.rT C.rTmp0).Holds x' ↔ m = t.val := by
-      dsimp only [Cond.Holds]
-      rw [ht']
-      update_simp [x']
-      exact eq_comm
-    by_cases hmeq : m = t.val
-    · have ht_fin : (⟨m, hm⟩ : Fin qTab) = t := Fin.ext hmeq
-      obtain ⟨y, ticksLeft', hy_ex, hdec, hy_inv⟩ :=
-        cursorPhase1Sub_execBounded ctx hx' hd' hph' ht'
-      have hsub : cursorPhase1SubCode B C t = cursorPhase1SubCode B C ⟨m, hm⟩ := by rw [ht_fin]
-      exact ⟨y, ticksLeft', (hc.seq (.branch_pos (hcond_eq.mpr hmeq) (hsub ▸ hy_ex))).mono
-        (by omega), hdec, hy_inv⟩
-    · obtain ⟨y, ticksLeft', hy_ex, hdec, hy_inv⟩ :=
-        cursorPhase1Aux_execBounded ctx m (by omega) (by omega) hx' hd' hph' ht'
-      exact ⟨y, ticksLeft', (hc.seq (.branch_neg (mt hcond_eq.mp hmeq) hy_ex)).mono (by omega),
-        hdec, hy_inv⟩
 
 /-! ## Inline Non-Vacuous Sanity Checks -/
 

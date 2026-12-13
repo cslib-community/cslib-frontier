@@ -295,10 +295,10 @@ theorem relocateEvalCode_execBounded {r_p w₀ w L scrBase v t : ℕ} {p : Progr
 `3 * (2 * p.length + 3)` instructions, preserving memory outside `[scrBase, scrBase + 2 ^ w₀)`. -/
 theorem relocateDispatchStep_next_execBounded {r_p w₀ w L scrBase pc out : ℕ}
     {p : Program .standard r_p} {d : Data r_p} {i : Instr .standard r_p} {s' : State r_p}
-    (hw : 1 ≤ w) (hlen : p.length ≤ 2 ^ w)
+    (hlen : p.length ≤ 2 ^ w)
     (hbound : scrBase + 2 ^ w₀ ≤ L) (htop : scrBase + 2 ^ w₀ ≤ 2 ^ w)
     (hd0 : d.Bounded w₀) (hp : p[pc]? = some i) (hi_nw : ¬i.ReadsWidth)
-    (hs' : step w₀ p ⟨pc, d⟩ = .next s') (hpc' : s'.pc < p.length)
+    (hs' : step w₀ p ⟨pc, d⟩ = .next s') (htfit : Fits w s'.pc)
     (baseMem : ℕ → ℕ) (hmem : ∀ a < 2 ^ w₀, baseMem (scrBase + a) = d.mem a) :
     ∃ out' mem',
       ExecBounded w L
@@ -311,7 +311,7 @@ theorem relocateDispatchStep_next_execBounded {r_p w₀ w L scrBase pc out : ℕ
         (∀ a, a < scrBase ∨ scrBase + 2 ^ w₀ ≤ a → mem' a = baseMem a) := by
   have hw0 : w₀ ≤ w := (Nat.pow_le_pow_iff_right one_lt_two).mp ((Nat.le_add_left _ _).trans htop)
   obtain ⟨out', hbody, hd0'⟩ :=
-    dispatchList_exec_next (out := out) hw hw0 hlen hd0 hp hi_nw hs' hpc'
+    dispatchList_exec_next (out := out) hw0 hlen hd0 hp hi_nw hs' htfit
   have hy := expandCode_execBounded (relocEvalEmb scrBase (2 ^ w₀) baseMem)
     (by decide : 1 ≤ 3) (relocEvalEmb_cond scrBase (2 ^ w₀) baseMem)
     (relocEvalOp_execBounded baseMem (Or.inr hbound) (Or.inr htop)) hbody
