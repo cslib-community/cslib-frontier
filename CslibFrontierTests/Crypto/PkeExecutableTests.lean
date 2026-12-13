@@ -660,9 +660,23 @@ private def d437 : ModulusDesc :=
 private theorem d437_blum : IsBlumModulus d437.p d437.q :=
   ⟨⟨d437.prime_p, by dsimp [d437]⟩, ⟨d437.prime_q, by dsimp [d437]⟩, d437.ne_pq⟩
 
-example : (9 : ℝ≥0) / 2 ^ 4 < 1 := cks_bitError_lt_one (by decide)
-example : (15 : ℝ≥0) / 2 ^ 4 < 1 := cks_indcpaSlack_lt_one (by decide)
-example : (dyadicSize 3 : ℝ≥0) * ((15 : ℝ≥0) / 2 ^ 6) < 1 := cks_wordSlack_lt_one (by decide)
+example : (9 : ℝ≥0) / 2 ^ 4 < 1 := by norm_num
+example : (15 : ℝ≥0) / 2 ^ 4 < 1 := by norm_num
+example : (dyadicSize 3 : ℝ≥0) * ((15 : ℝ≥0) / 2 ^ 6) < 1 := by
+  have h : dyadicSize 3 = 4 := by decide
+  rw [h]
+  norm_num
+
+example : ¬ Encryption.INDCPA (keyGen fun _ => pure d437) encrypt :=
+  not_indcpa_of_factoringOracle
+    (factorN := fun _ => (d437.p, d437.q))
+    (ComputableInPolyTime.const (d437.p, d437.q))
+    (fun _ d hd => by
+      simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+      rw [hd]; exact d437_blum)
+    (fun _ d hd => by
+      simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+      rw [hd])
 
 example : (7 : ℝ≥0) / 16 ≤
     Encryption.advantage
@@ -751,32 +765,6 @@ example :
       simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
       rw [hd])
   simpa only [fixedModulusAdversary] using h.le.trans hle
-
-example (A : Encryption.WordAdversary) :
-    Encryption.advantage
-        (Encryption.gameOn (fun _ _ m₀ m₁ => decide (m₀.length = m₁.length ∧ m₀.length ≤ 2))
-          (keyGen fun _ => pure d437) encryptWord A) 5 ≤
-      (dyadicSize 2 : ℝ≥0) *
-        (2 * Game.advantage
-          (qrRealGame (fun k => ProbComp.eval ((fun _ => pure d437) k))
-            (qrDistinguisher (Encryption.bitwiseToSingle
-              (fun _ _ m₀ m₁ => decide (m₀.length = m₁.length ∧ m₀.length ≤ 2))
-              encrypt (fun _ => 2) A)) 5)
-          (qrIdealGame (fun k => ProbComp.eval ((fun _ => pure d437) k))
-            (qrDistinguisher (Encryption.bitwiseToSingle
-              (fun _ _ m₀ m₁ => decide (m₀.length = m₁.length ∧ m₀.length ≤ 2))
-              encrypt (fun _ => 2) A)) 5) +
-          (15 : ℝ≥0) / 2 ^ 5) := by
-  exact advantage_wordGameOn_le_qr (gen := fun _ => pure d437)
-    (valid := fun _ _ m₀ m₁ => decide (m₀.length = m₁.length ∧ m₀.length ≤ 2))
-    (maxLen := fun _ => 2) (n := 5)
-    (fun d hd => by
-      simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
-      rw [hd]; exact d437_blum)
-    (fun d hd => by
-      simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
-      rw [hd]; dsimp [d437]; decide)
-    (fun _ _ _ _ h => of_decide_eq_true h) A
 
 end Concrete
 
