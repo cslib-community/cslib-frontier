@@ -20,7 +20,7 @@ open Cslib.Quantum
 example (H : (Fin 1 → Bool) → Fin 1 → Bool) :
     let A : Fin 1 ↪ Fin 2 := ⟨![0], fun i j _ => Subsingleton.elim i j⟩
     OracleCircuit.toCircuit 2 H
-      [.gate (false, true, 0, []), .gate (true, false, 0, []), .query] =
+      [.gate (false, ⟨true, 0, []⟩), .gate (true, ⟨false, 0, []⟩), .query] =
       [⟨1, Gate.hadamard, A⟩, PlacedGate.ctrlPhase false A,
         xorQuery H (Fin.castLEEmb (by decide))] := by
   simp only [OracleCircuit.toCircuit, List.filterMap_cons, OracleGateCode.toPlacedGate?,

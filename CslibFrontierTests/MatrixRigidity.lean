@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.Circuit.Arithmetic.Rigidity
 import CslibFrontier.Foundations.Combinatorics.KovariSosTuran
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.BijectiveSubmatrixRobust
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.Random
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.TotallyRegular
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.SubmatrixRobust
@@ -348,5 +349,21 @@ example :
   rw [ZMod.card, Fintype.card_fin, Fintype.card_fin, show (2 - 1) * (3 - 1) = 2 by norm_num,
     show (1 : ℝ) - 4 * (2 : ℝ) ^ (2 * 3) / (257 : ℕ) = 1 / 257 by norm_num] at h
   exact h
+
+/-! ### Invertible submatrix-robust matrices at concrete parameters -/
+
+-- Over `𝔽₂`, some invertible `12 × 12` matrix has square-block deficiency at most `5 = ⌊√27⌋`
+-- (so every `6 × 6` block has rank at least `1`).
+example :
+    ∃ A : Matrix (Fin 12) (Fin 12) (ZMod 2), Function.Bijective A.mulVec ∧ A.SubmatrixRobust 5 := by
+  have hsqrt : Nat.sqrt (2 * 12 + 3) = 5 :=
+    le_antisymm (Nat.le_of_lt_succ (Nat.sqrt_lt.mpr (by norm_num))) (Nat.le_sqrt.mpr (by norm_num))
+  simpa only [hsqrt] using exists_bijective_submatrixRobust 12
+
+-- Over `𝔽₂₅₇`, `16 * 2 ^ (2 * 2) = 256 ≤ 257 ^ 1`, yielding an invertible `2 × 2` matrix with
+-- zero square-block deficiency (every square submatrix has full rank).
+example :
+    ∃ A : Matrix (Fin 2) (Fin 2) (ZMod 257), Function.Bijective A.mulVec ∧ A.SubmatrixRobust 0 :=
+  exists_bijective_submatrixRobust_of_pow_le (by rw [ZMod.card, Fintype.card_fin]; decide)
 
 end CslibFrontierTests.MatrixRigidityUpper

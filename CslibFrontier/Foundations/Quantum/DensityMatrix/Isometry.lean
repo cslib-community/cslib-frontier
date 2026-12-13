@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Quantum.DensityMatrix
 public import CslibFrontier.Foundations.Quantum.Bipartite
-import Mathlib.Analysis.InnerProductSpace.Adjoint
 import Mathlib.LinearAlgebra.Matrix.Bilinear
 
 /-!
@@ -134,7 +133,8 @@ theorem densityConj_kronecker_pureState [Fintype κ] [DecidableEq ι] [Decidable
   rw [show (prodState ψ φ).ofLp = (fun q => ψ.ofLp q.1 * φ.ofLp q.2) from
     funext (prodState_apply ψ φ)]
   simpa only [Matrix.one_mulVec] using
-    congrFun (kronecker_mulVec_mul V (1 : Matrix κ κ ℂ) ψ.ofLp φ.ofLp) p
+    congrFun
+      (Cslib.ForMathlib.Matrix.kronecker_mulVec_mul V (1 : Matrix κ κ ℂ) ψ.ofLp φ.ofLp) p
 
 /-- Applying a rectangular isometry to the first system leaves the reference marginal unchanged.
 The input may be mixed or entangled, and need not even be normalized for this identity. -/

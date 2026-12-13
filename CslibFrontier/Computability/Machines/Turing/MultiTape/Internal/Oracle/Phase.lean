@@ -10,11 +10,12 @@ module
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Tidy
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelNormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import Mathlib.Data.Fintype.Basic
+import Mathlib.Tactic.Linarith
 
 /-!
 # Internal clean-phase compiler for oracle machines
@@ -49,6 +50,9 @@ so no deterministic tidy certificate is needed.
   composition, charging every intermediate word.
 * `IsTidyOraclePPTOn.cond`, `.finite_cases`: dispatch executing only the
   selected branch.
+* `ComputesTidilyInTimeOn.of_inO`, `.map_with_retained`: lift deterministic `ComputableInO`
+  functions into clean phases and compose a timed tidy interactive phase with a retained framed
+  word and deterministic postprocessor.
 
 ## References
 
@@ -115,6 +119,86 @@ theorem ComputesTidilyInTimeOn.bind {Operation α β γ : Type} [DecidableEq Ope
     (prog₂ := fun b => output <$> next b) (t₂ := u a)
     (fun b State oracle s s' hb => (hn b).mono (hu a State oracle s (b, s') hb))
   simpa only [map_bind] using hcomp
+
+/-- Every deterministic `ComputableInO` function is tidily computable as a pure oracle phase
+within a constant factor of its time bound. -/
+theorem ComputesTidilyInTimeOn.of_inO {α β Operation : Type} [DecidableEq Operation]
+    [Finite Operation] {ei : α ↪ List Bool} {eo : β ↪ List Bool} {f : α → β} {T S : α → ℕ}
+    (h : ComputableInO f ei eo T S) :
+    ∃ c, ComputesTidilyInTimeOn ei eo (fun a => c * (T a + 1))
+      (fun a => (pure (f a) : FunctionOracleComp Operation β)) := by
+  obtain ⟨c, ⟨_, _, _, tm, htm⟩, _⟩ := Turing.MultiTapeTM.Internal.NormalForm.inO h
+  exact ⟨c, inferInstance, _, _, inferInstance, ofDeterministic tm, fun a => by
+    simpa only [map_pure] using ComputesTidily.of_deterministic (htm a)⟩
+
+/-- Run a timed tidy interactive phase on `prepare a`, keep a framed word `keep a` for its
+deterministic continuation, and charge each operation at its actual input. `read` bounds the
+preparation and copying times. `finish` bounds the time of the postprocessor on every result
+which the interactive phase can produce. -/
+theorem ComputesTidilyInTimeOn.map_with_retained {α β γ σ δ Operation : Type}
+    [DecidableEq Operation] {input : α ↪ List Bool} {frame : σ ↪ List Bool}
+    {small : β ↪ List Bool} {result : γ ↪ List Bool} {output : δ ↪ List Bool}
+    {prepare : α → β} {keep : α → σ} {post : σ × γ → δ}
+    {prog : β → FunctionOracleComp Operation γ} {time : β → ℕ} {read finish Sp Sk : α → ℕ}
+    {T S : σ × γ → ℕ}
+    (hp : ComputesTidilyInTimeOn small result time prog)
+    (hprepare : ComputableInO prepare input small read Sp)
+    (hkeep : ComputableInO (fun a => delimit (frame (keep a))) input encBits read Sk)
+    (hpost : ComputableInO post (encProd frame result) output T S)
+    (hfinish : ∀ a (State : Type) (oracle : Operation × List Bool → StateT State PMF (List Bool))
+      (s : State), ∀ z ∈ (ProbOracleComp.runWith oracle (prog (prepare a)) s).support,
+        T (keep a, z.1) ≤ finish a) :
+    ∃ c, ComputesTidilyInTimeOn input output
+      (fun a => c * (read a + time (prepare a) + finish a + 1))
+      (fun a => (fun b => post (keep a, b)) <$> prog (prepare a)) := by
+  obtain ⟨hops, kn, Qn, hqn, N, hn⟩ := hp
+  let := hops
+  obtain ⟨cp, _, kp, Qp, hqp, P, hP⟩ := ComputesTidilyInTimeOn.of_inO (Operation := Operation)
+    hprepare
+  obtain ⟨cf, _, kf, Qf, hqf, F, hF⟩ := ComputesTidilyInTimeOn.of_inO (Operation := Operation) hkeep
+  obtain ⟨ce, _, ke, Qe, hqe, E, hE⟩ := ComputesTidilyInTimeOn.of_inO (Operation := Operation) hpost
+  let M := E.tidyComp (appendPTM F (N.tidyComp P true)) true
+  refine ⟨25 * cp + 5 * cf + ce + 59, hops, _, _, inferInstance, M, fun a => ?_⟩
+  let src := prepare a
+  let firstTime := cp * (read a + 1)
+  let copyTime := cf * (read a + 1)
+  let coreTime := time src
+  let total := copyTime + (5 * firstTime + coreTime + 9)
+  have hprep : P.ComputesTidily (input a) firstTime (small <$> (pure src :
+      FunctionOracleComp Operation β)) := hP a
+  have hcore := ComputesTidily.comp_encoded small true hprep
+    (prog₂ := fun v => result <$> prog v) (t₂ := coreTime) (tm₂ := N)
+    (fun b State oracle s s' hb => by
+      rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hb
+      obtain ⟨rfl, _⟩ := Prod.mk.inj hb
+      exact hn _)
+  have hFa := hF a
+  simp only [map_pure] at hFa
+  have hboth := hFa.append (tm₂ := N.tidyComp P true)
+    (prog₂ := fun _ => result <$> prog src)
+    (t₂ := 5 * firstTime + coreTime + 9) (fun _ _ _ _ _ _ => by simpa using hcore)
+  let outProg := (fun b => (keep a, b)) <$> prog src
+  have hpair : (appendPTM F (N.tidyComp P true)).ComputesTidily (input a) total
+      (encProd frame result <$> outProg) := by
+    simpa only [outProg, total, copyTime, encBits, Function.Embedding.coe_refl, id_eq,
+      pure_bind, Functor.map_map, encProd_apply, Function.comp_def] using hboth
+  have hlast := ComputesTidily.comp_encoded (encProd frame result) true hpair (tm₂ := E)
+    (prog₂ := fun ab => pure (output (post ab))) (t₂ := ce * (finish a + 1))
+    (fun ab State oracle s s' hab => by
+      rw [show outProg = (fun b => (keep a, b)) <$> prog src from rfl,
+        ProbOracleComp.runWith_map] at hab
+      obtain ⟨⟨b, t⟩, hb, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hab
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+      have hEab := hE (keep a, b)
+      simp only [map_pure] at hEab
+      exact hEab.mono (Nat.mul_le_mul_left _
+        (Nat.add_le_add_right (hfinish a State oracle s (b, t) hb) 1)))
+  refine (hlast.mono ?_).congr fun _ _ _ => ?_
+  · dsimp only [total, firstTime, copyTime, coreTime, src]
+    nlinarith [Nat.zero_le (read a), Nat.zero_le (finish a),
+      Nat.zero_le (time (prepare a))]
+  · simp only [outProg, bind_pure_comp, Functor.map_map]
+    rfl
 
 namespace IsTidyOraclePPTOn
 

@@ -1,0 +1,69 @@
+/-
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Christian Reitwiessner, Samuel Schlesinger
+-/
+
+module
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Automata.PDA.ContextFree
+import CslibFrontier.Computability.Languages.ChomskyNormalForm.Conversion
+import CslibFrontier.Computability.Languages.DeterministicContextFree
+
+/-!
+# Collected results: Context-free grammars, Chomsky normal form, and pushdown automata
+-/
+
+register_result "cfg-pda-equivalence" where
+  title := "Equivalence of context-free grammars and pushdown automata across acceptance modes"
+  topic := "automata theory"
+  sources := [
+    { paper := AutebertBerstelBoasson1997,
+      theorem := unverified,
+      locator := "Section 5.1" },
+    { paper := Hopcroft2006,
+      theorem := unverified,
+      locator := "Sections 6.2–6.4" }
+  ]
+  theorems := [
+    Language.isContextFree_iff_exists_pda,
+    Language.isContextFree_iff_exists_pdaFinalState,
+    Language.isContextFree_iff_exists_pdaEmptyStack,
+    Language.isContextFree_iff_exists_pda_of_finite,
+    Language.isContextFree_iff_exists_pdaFinalState_of_finite,
+    Language.isContextFree_iff_exists_pdaEmptyStack_of_finite
+  ]
+  corollaries := [
+    ContextFreeGrammar.language_toPDA,
+    Cslib.Automata.PDA.language_toCFG,
+    Cslib.Language.IsDeterministicContextFree.isContextFree
+  ]
+  scope := "Characterization of Mathlib's Language.IsContextFree via one-stack nondeterministic \
+    pushdown automata with ε-transitions built on Cslib.Automata.MPDA and CSLib's LTS/HasTau \
+    machinery under all three acceptance modes: final state and empty stack (PDA), final state \
+    with arbitrary stack (PDA.FinalState), and empty stack in any state from an initial stack \
+    symbol (PDA.EmptyStack). Over arbitrary alphabets the characterizations include \
+    FiniteTransitions; over finite alphabets ([Finite T]) finite state and stack alphabets suffice \
+    directly. Also includes language-preserving translation from DPDA (DCFL ⊆ CFL). Greibach \
+    normal form and the Chomsky–Schützenberger Dyck representation are out of scope."
+
+register_result "chomsky-normal-form-conversion" where
+  title := "Every context-free grammar has an equivalent grammar in Chomsky normal form"
+  topic := "automata theory"
+  sources := [
+    { paper := AutebertBerstelBoasson1997,
+      theorem := unverified,
+      locator := "Section 3.1" },
+    { paper := Sipser2013,
+      theorem := "Theorem 2.9",
+      locator := unverified }
+  ]
+  theorems := [
+    ContextFreeGrammar.exists_chomskyNormalFormGrammar,
+    Language.isContextFree_iff_exists_chomskyNormalFormGrammar
+  ]
+  scope := "Proves classical existence of a language-equivalent Cslib.ChomskyNormalFormGrammar \
+    (rules A → a and A → B C plus nilRule recording S → ε, with the start symbol absent from \
+    every right-hand side) for every Mathlib ContextFreeGrammar over an arbitrary terminal type \
+    T; an executable/computable normalizer with a CYK client is left to follow-on work (#14911)."
