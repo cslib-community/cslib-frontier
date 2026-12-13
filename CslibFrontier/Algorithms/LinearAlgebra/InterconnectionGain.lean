@@ -183,10 +183,6 @@ theorem sub_le_norm_parallel_of_gainGe_of_gainLe {γ₁ γ₂ : ℚ} (hγ₂ : 0
   have h := norm_sub_norm_le (H₁.toSystem.transferFunction ((ω : ℂ) * I) k j)
     (-H₂.toSystem.transferFunction ((ω : ℂ) * I) k j)
   rw [norm_neg, sub_neg_eq_add] at h
-  have h₁' : ((γ₁ : ℚ) : ℝ) ≤ ‖H₁.toSystem.transferFunction ((ω : ℂ) * I) k j‖ := by
-    rcases le_or_gt 0 γ₁ with hγ₁ | hγ₁
-    · exact H₁.le_norm_of_gainGe hγ₁ h₁ hω₁
-    · exact (Rat.cast_lt_zero.2 hγ₁).le.trans (norm_nonneg _)
-  cast_linarith only [h, h₁', H₂.norm_le_of_gainLe hγ₂ h₂ hω₂]
+  cast_linarith only [h, H₁.le_norm_of_gainGe h₁ hω₁, H₂.norm_le_of_gainLe hγ₂ h₂ hω₂]
 
 end Cslib.LinearAlgebra.RatLTI

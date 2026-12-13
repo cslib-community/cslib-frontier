@@ -62,7 +62,7 @@ private theorem isQueryBounded_counterHandler_step
     ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
 
 private theorem isQueryBounded_run_counterHandler (S : IndexedSignatureScheme)
-    (bound : ℕ → ℕ → ℕ) (n : ℕ) {α : Type} (prog : WordOracleComp Unit α) (j : ℕ) :
+    (bound : ℕ → ℕ → ℕ) (n : ℕ) {α : Type} (prog : FunctionOracleComp Unit α) (j : ℕ) :
     ((OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
         (S.counterHandler n bound)) prog).run j).IsQueryBounded (S.capacity n - j) := by

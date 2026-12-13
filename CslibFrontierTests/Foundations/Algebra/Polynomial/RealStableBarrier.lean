@@ -28,8 +28,9 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Foundations.Algebra.Polynomial.RealStable
 
 open Cslib.RealStable MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (IsRealStable)
 
-example : (X (0 : Fin 1) + 1 : MvPolynomial (Fin 1) ℝ).IsRealStable := by
+example : IsRealStable (X (0 : Fin 1) + 1 : MvPolynomial (Fin 1) ℝ) := by
   refine Or.inr fun z hz hev => ?_
   simp only [map_add, MvPolynomial.aeval_X, map_one] at hev
   have := congrArg Complex.im hev
@@ -37,8 +38,8 @@ example : (X (0 : Fin 1) + 1 : MvPolynomial (Fin 1) ℝ).IsRealStable := by
   linarith [hz 0]
 
 example :
-    ((X (0 : Fin 1) + 1 : MvPolynomial (Fin 1) ℝ) +
-      C (-2 : ℝ) * pderiv 0 (X (0 : Fin 1) + 1 : MvPolynomial (Fin 1) ℝ)).IsRealStable :=
+    IsRealStable ((X (0 : Fin 1) + 1 : MvPolynomial (Fin 1) ℝ) +
+      C (-2 : ℝ) * pderiv 0 (X (0 : Fin 1) + 1 : MvPolynomial (Fin 1) ℝ)) :=
   isRealStable_add_mul_pderiv (by
     refine Or.inr fun z hz hev => ?_
     simp only [map_add, MvPolynomial.aeval_X, map_one] at hev
@@ -100,19 +101,20 @@ end CslibFrontierTests.Foundations.Algebra.Polynomial.HerglotzPartialFraction
 namespace CslibFrontierTests.Foundations.Algebra.Polynomial.RealStableBarrier
 
 open Cslib.RealStable MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (IsRealStable)
 
 /-- Concrete unfactored bivariate example `p(x₀, x₁) = (x₀ + 3)(x₁ + 3) - 1` at `(0, 0)` with
 `Δ = 1 / 2` (exercising genuine bivariate coupling `7 / 19 < 3 / 8`). -/
 example :
     let p : MvPolynomial (Fin 2) ℝ := (X 0 + C 3) * (X 1 + C 3) - 1
-    (p + pderiv 0 p).IsRealStable ∧
+    IsRealStable (p + pderiv 0 p) ∧
       (∀ v : Fin 2 → ℝ, (∀ i, Function.update (0 : Fin 2 → ℝ) 0 (-(1 / 2)) i ≤ v i) →
         0 < eval v (p + pderiv 0 p)) ∧
       eval (Function.update (0 : Fin 2 → ℝ) 0 (-(1 / 2))) (pderiv 1 (p + pderiv 0 p)) /
           eval (Function.update (0 : Fin 2 → ℝ) 0 (-(1 / 2))) (p + pderiv 0 p) ≤
         eval 0 (pderiv 1 p) / eval 0 p := by
   intro p
-  have hp : p.IsRealStable := by
+  have hp : IsRealStable p := by
     refine Or.inr fun z hz h0 => ?_
     simp only [p, map_sub, map_mul, map_add, MvPolynomial.aeval_X, MvPolynomial.aeval_C,
       Complex.coe_algebraMap, map_one, sub_eq_zero] at h0

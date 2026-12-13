@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Primitives.PRF.PMAC0.Security
 import CslibFrontier.Crypto.Primitives.PRF.PMAC0.Update
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.NormNum
 
 set_option linter.privateModule false
@@ -24,6 +25,7 @@ Exercises `CslibFrontier.Crypto.Primitives.PRF.PMAC0`:
    rejection boundaries, and three-query `multiQueryGame` bound.
 4. Real-game validity gating, modulus-zero boundary, and `pmac0OuterReduction` repeated-query
    cache behavior.
+5. Shared-setup hybrid equalities for uniform strict oracle-PPT digest and outer reductions.
 -/
 
 namespace Cslib.Crypto.PRF.Tests
@@ -201,5 +203,53 @@ example :
     pure (first.1.take 1 == second.1.take 1)) = _
   simp only [hmiss, bind_map_left, hhit, pure_bind, beq_self_eq_true,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
+
+/-! ### 5. Sampled descriptors and the uniform digest reduction -/
+
+open Turing.MultiTapeTM
+
+private def sampledModulus (fits : Bool) : ℕ := if fits then 5 else 0
+
+private def sampledOuter (fits : Bool) (_key reply : List Bool) : List Bool :=
+  if fits then reply else []
+
+example (setup : PMF Bool) (n : ℕ) {A : ℕ × Bool → FunctionOracleComp Unit Bool}
+    (hA : IsOraclePPTOn (encProd encUnary encBool) encBool A) :
+    let B (x : ℕ × Bool) :=
+      pmac0DigestReductionAt x.1 (sampledModulus x.2) 1 3 1 1 (sampledOuter x.2) (A x)
+    let C (x : ℕ × Bool) := pmac0OuterReductionAt (sampledModulus x.2) 1 3 1 1 (A x)
+    let I (x : ℕ × Bool) :=
+      hashThenPRFWordReductionAt (pmac0MaskKeyWidth (sampledModulus x.2) x.1) 1
+        (pmac0TaggedWordValid (sampledModulus x.2) 1 3)
+        (pmac0MaskWordHashOn (fun y => sampledModulus y.2) (fun _ => 1) (fun _ => 3) x) (B x)
+    IsOraclePPTOn (encProd encUnary encBool) encBool B ∧
+    IsOraclePPTOn (encProd encUnary encBool) encBool C ∧
+    IsOraclePPTOn (encProd encUnary encBool) encBool I ∧
+    Game.withSetup setup (fun fits =>
+      prfRealGameOn (fun _ => pmac0ResidueWordValid (sampledModulus fits) 3)
+        (fun _ _ => [fits]) (fun _ _ => I (n, fits)) n) =
+      Game.withSetup setup (fun fits => pmac0RealWordGame (fun _ => sampledModulus fits)
+        (fun _ => 1) (fun _ => 3) (fun _ => 1) (fun _ => 1) (fun _ _ => [fits])
+        (sampledOuter fits) (fun _ _ => A (n, fits)) n) ∧
+    Game.withSetup setup (fun fits => Prod.fst <$> hashThenPRFWordIdealRun (fun _ => 1)
+      (fun _ => pmac0TaggedWordValid (sampledModulus fits) 1 3) (fun _ _ => B (n, fits)) (n, [])) =
+      Game.withSetup setup (fun fits => prfRealGame (fun _ => 1) (sampledOuter fits)
+        (fun _ _ => C (n, fits)) n) := by
+  intro B C I
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · exact isOraclePPTOn_pmac0DigestReductionOn (by realize_ppt)
+      (by realize_ppt [sampledModulus]) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      (by realize_ppt) (by realize_ppt [sampledOuter]) hA
+  · exact isOraclePPTOn_pmac0OuterReductionOn (by realize_ppt [sampledModulus])
+      (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) hA
+  · exact isOraclePPTOn_pmac0InnerReductionOn (by realize_ppt)
+      (by realize_ppt [sampledModulus]) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      (by realize_ppt) (by realize_ppt [sampledOuter]) hA
+  · exact withSetup_realPRF_eq_pmac0RealWordGame setup n sampledModulus (fun _ => 1)
+      (fun _ => 3) (fun _ => 1) (fun _ => 1) (fun fits _ _ => [fits]) sampledOuter
+      (fun fits => A (n, fits))
+      (fun fits _ => by cases fits <;> decide) (fun _ _ _ _ _ _ _ => by simp)
+  · exact withSetup_idealInner_eq_realOuter setup n sampledModulus (fun _ => 1)
+      (fun _ => 3) (fun _ => 1) (fun _ => 1) sampledOuter (fun fits => A (n, fits))
 
 end Cslib.Crypto.PRF.Tests

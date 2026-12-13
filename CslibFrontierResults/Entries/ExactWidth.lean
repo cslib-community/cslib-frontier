@@ -29,7 +29,12 @@ register_result "exact-resolution-width-benchmarks" where
   corollaries := [
     Cslib.Logic.PL.CNF.refutableInSizeAndWidth_ordering
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent agent statement and definition audit by reviewer-t1-1c-shard7 on \
+    2026-12-11 at commit 6234d7e3c2 (not human review). Library-original entry (original := true, \
+    sources := []); verified CNF.RefutableInWidth, CNF.countTwo, DuplicatorStrategy, all five \
+    primary theorems in Resolution/ExactWidth.lean, and refutableInSizeAndWidth_ordering in \
+    Resolution/OrderingPrinciple.lean for non-vacuity, boundary sharpness, and scope accuracy."
   scope := "Library-original zero-slack exact Resolution refutation width iff characterizations \
     (measuring maximum distinct literals per proof line via CNF.RefutableInWidth) on four \
     canonical CNF families: CNF.pigeonhole m n for n < m (threshold if n = 0 then 0 else max 2 n), \

@@ -80,6 +80,8 @@ transducer over the framed prefix token stream
   De Morgan formulas.
 * `Cslib.Complexity.encFormulaToken`, `Cslib.Complexity.encFormula`: injective prefix-token
   encoding of De Morgan formulas.
+* `Cslib.Circuits.Boolean.encDeMorganFormula`: arity-prefixed encoding of De Morgan formulas
+  pairing unary input width with `Cslib.Complexity.encFormula`.
 * `Cslib.Complexity.FormulaValueInstance`, `Cslib.Complexity.encFormulaValue`: instances and
   general encoding of the formula value problem.
 * `Cslib.Complexity.FormulaValue`: De Morgan formulas evaluating to `true`.
@@ -311,6 +313,12 @@ the framed list (`encList encFormulaToken`) of its prefix-order tokens `F.tokens
 
 theorem encFormula_apply {n : ℕ} (F : Formula Boolean.signature n) :
     encFormula F = encList encFormulaToken F.tokens := rfl
+
+/-- Binary encoding of a De Morgan Boolean formula paired with its input width: `n` in unary
+followed by the canonical prefix-token encoding `Cslib.Complexity.encFormula`. -/
+abbrev _root_.Cslib.Circuits.Boolean.encDeMorganFormula :
+    (Σ n, Formula Boolean.signature n) ↪ List Bool :=
+  encSigma encUnary fun n => encFormula (n := n)
 
 /-! ### Problem definitions and shared encoding -/
 
@@ -735,8 +743,8 @@ private theorem reaches_skipTokCode_loop {P : CounterProgram} (x : FormulaValueI
     (hregs : ∀ r ∈ regs, r ≤ B) :
     ∀ j ≤ (encFormulaToken x.formula.tokens[k]).length,
       P.Reaches (encFormulaValue x) (P.Running B)
-        (b, regs.set ptrReg (tokOff x.formula.tokens k + 2 * j))
-        (retLabel, regs.set ptrReg (tokOff x.formula.tokens (k + 1))) := by
+        ⟨b, regs.set ptrReg (tokOff x.formula.tokens k + 2 * j)⟩
+        ⟨retLabel, regs.set ptrReg (tokOff x.formula.tokens (k + 1))⟩ := by
   set u := encFormulaToken x.formula.tokens[k]
   have h0 : P.instr b = read (add (mul (const 2) (reg ptrReg)) (const 1)) (b + 1) (b + 2) (b + 2) :=
     hcode 0 (by simp [skipTokCode])
@@ -791,7 +799,7 @@ private theorem reaches_skipTokCode {P : CounterProgram} (x : FormulaValueInstan
     (hB : (encFormula x.formula).length ≤ B)
     (hregs : ∀ r ∈ regs, r ≤ B) :
     P.Reaches (encFormulaValue x) (P.Running B)
-      (b, regs) (retLabel, regs.set ptrReg (tokOff x.formula.tokens (k + 1))) := by
+      ⟨b, regs⟩ ⟨retLabel, regs.set ptrReg (tokOff x.formula.tokens (k + 1))⟩ := by
   have hinit : regs.set ptrReg (tokOff x.formula.tokens k + 2 * 0) = regs := by
     simp only [Nat.mul_zero, Nat.add_zero, ← hreg, List.getD_eq_getElem?_getD,
       List.getElem?_eq_getElem hptr, Option.getD_some, List.set_getElem_self]
@@ -834,9 +842,9 @@ private theorem reaches_endPosCode_leaf {P : CounterProgram} (x : FormulaValueIn
     (hrb : regs.getD balReg 0 = bal₀ + 1)
     (hregs : ∀ r ∈ regs, r ≤ B)
     (hbit1 : (encFormulaValue x)[2 * (tokOff x.formula.tokens k + 1) + 1]? = some false) :
-    P.Reaches (encFormulaValue x) (P.Running B) (b + 1, regs)
-      (b + 1,
-        (regs.set curReg (tokOff x.formula.tokens (k + G.tokens.length))).set balReg bal₀) := by
+    P.Reaches (encFormulaValue x) (P.Running B) ⟨b + 1, regs⟩
+      ⟨b + 1,
+        (regs.set curReg (tokOff x.formula.tokens (k + G.tokens.length))).set balReg bal₀⟩ := by
   obtain ⟨h1, h2, h3, -, -, hskip⟩ := endPosCode_instr hcode
   have hlen1 : G.tokens.length = 1 := by rw [htok, List.length_singleton]
   have hklt : k < x.formula.tokens.length := by omega
@@ -877,15 +885,15 @@ private theorem reaches_endPosCode_not {P : CounterProgram} (x : FormulaValueIns
       bal₀' + (args 0).tokens.length + 1 ≤ B →
       regs'.getD curReg 0 = tokOff x.formula.tokens k' →
       regs'.getD balReg 0 = bal₀' + 1 → (∀ r ∈ regs', r ≤ B) →
-      P.Reaches (encFormulaValue x) (P.Running B) (b + 1, regs')
-        (b + 1,
+      P.Reaches (encFormulaValue x) (P.Running B) ⟨b + 1, regs'⟩
+        ⟨b + 1,
           (regs'.set curReg (tokOff x.formula.tokens (k' + (args 0).tokens.length))).set
-            balReg bal₀')) :
-    P.Reaches (encFormulaValue x) (P.Running B) (b + 1, regs)
-      (b + 1, (regs.set curReg
+            balReg bal₀'⟩) :
+    P.Reaches (encFormulaValue x) (P.Running B) ⟨b + 1, regs⟩
+      ⟨b + 1, (regs.set curReg
         (tokOff x.formula.tokens
           (k + (Formula.gate (σ := Boolean.signature) Boolean.Op.not args).tokens.length))).set
-          balReg bal₀) := by
+          balReg bal₀⟩ := by
   obtain ⟨h1, h2, -, h4, -, hskip⟩ := endPosCode_instr hcode
   simp only [Formula.tokens, List.length_cons] at hk hbalB
   have hklt : k < x.formula.tokens.length := by omega
@@ -924,9 +932,9 @@ private theorem reaches_endPosCode_binary {P : CounterProgram} (x : FormulaValue
       bal₀' + F0.tokens.length + 1 ≤ B →
       regs'.getD curReg 0 = tokOff x.formula.tokens k' →
       regs'.getD balReg 0 = bal₀' + 1 → (∀ r ∈ regs', r ≤ B) →
-      P.Reaches (encFormulaValue x) (P.Running B) (b + 1, regs')
-        (b + 1,
-          (regs'.set curReg (tokOff x.formula.tokens (k' + F0.tokens.length))).set balReg bal₀'))
+      P.Reaches (encFormulaValue x) (P.Running B) ⟨b + 1, regs'⟩
+        ⟨b + 1,
+          (regs'.set curReg (tokOff x.formula.tokens (k' + F0.tokens.length))).set balReg bal₀'⟩)
     (ih1 : ∀ {k' bal₀' : ℕ} {suf' : List FormulaToken} {regs' : List ℕ},
       curReg < regs'.length → balReg < regs'.length →
       x.formula.tokens.drop k' = F1.tokens ++ suf' →
@@ -934,12 +942,12 @@ private theorem reaches_endPosCode_binary {P : CounterProgram} (x : FormulaValue
       bal₀' + F1.tokens.length + 1 ≤ B →
       regs'.getD curReg 0 = tokOff x.formula.tokens k' →
       regs'.getD balReg 0 = bal₀' + 1 → (∀ r ∈ regs', r ≤ B) →
-      P.Reaches (encFormulaValue x) (P.Running B) (b + 1, regs')
-        (b + 1,
-          (regs'.set curReg (tokOff x.formula.tokens (k' + F1.tokens.length))).set balReg bal₀')) :
-    P.Reaches (encFormulaValue x) (P.Running B) (b + 1, regs)
-      (b + 1,
-        (regs.set curReg (tokOff x.formula.tokens (k + H.tokens.length))).set balReg bal₀) := by
+      P.Reaches (encFormulaValue x) (P.Running B) ⟨b + 1, regs'⟩
+        ⟨b + 1,
+          (regs'.set curReg (tokOff x.formula.tokens (k' + F1.tokens.length))).set balReg bal₀'⟩) :
+    P.Reaches (encFormulaValue x) (P.Running B) ⟨b + 1, regs⟩
+      ⟨b + 1,
+        (regs.set curReg (tokOff x.formula.tokens (k + H.tokens.length))).set balReg bal₀⟩ := by
   obtain ⟨h1, h2, -, h4, h5, hskip⟩ := endPosCode_instr hcode
   rw [htok] at hdrop hk hbalB ⊢
   simp only [List.length_cons, List.length_append] at hk hbalB ⊢
@@ -1003,9 +1011,9 @@ private theorem reaches_endPosCode_loop {P : CounterProgram} (x : FormulaValueIn
       regs.getD curReg 0 = tokOff x.formula.tokens k →
       regs.getD balReg 0 = bal₀ + 1 →
       (∀ r ∈ regs, r ≤ B) →
-      P.Reaches (encFormulaValue x) (P.Running B) (b + 1, regs)
-        (b + 1,
-          (regs.set curReg (tokOff x.formula.tokens (k + G.tokens.length))).set balReg bal₀) := by
+      P.Reaches (encFormulaValue x) (P.Running B) ⟨b + 1, regs⟩
+        ⟨b + 1,
+          (regs.set curReg (tokOff x.formula.tokens (k + G.tokens.length))).set balReg bal₀⟩ := by
   induction G with
   | input i =>
     intro k bal₀ suf regs hcur hbal hdrop hk hbalB hrc hrb hregs
@@ -1054,9 +1062,9 @@ private theorem reaches_endPosCode {P : CounterProgram} (x : FormulaValueInstanc
     (hB : (encFormula x.formula).length ≤ B)
     (hregs : ∀ r ∈ regs, r ≤ B)
     (hrc : regs.getD curReg 0 = tokOff x.formula.tokens k) :
-    P.Reaches (encFormulaValue x) (P.Running B) (b, regs)
-      (retLabel,
-        (regs.set curReg (tokOff x.formula.tokens (k + G.tokens.length))).set balReg 0) := by
+    P.Reaches (encFormulaValue x) (P.Running B) ⟨b, regs⟩
+      ⟨retLabel,
+        (regs.set curReg (tokOff x.formula.tokens (k + G.tokens.length))).set balReg 0⟩ := by
   have h0 : P.instr b = assign balReg (const 1) (b + 1) := hcode 0 (by simp [endPosCode])
   have h1 : P.instr (b + 1) = lt (const 0) (reg balReg) (b + 2) retLabel :=
     hcode 1 (by simp [endPosCode])
@@ -1114,11 +1122,11 @@ private theorem reaches_readInput_step (x : FormulaValueInstance)
       (encFormula x.formula).length)
     (hr2 : r2 ≤ B) (hr6 : r6 ≤ B) :
     evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-      (13, [(encFormula x.formula).length, tokOff x.formula.tokens k, r2,
-            ofBits (i.val.bits.take j), 2 ^ j, tokOff x.formula.tokens k + 4 + 2 * j, r6])
-      (13, [(encFormula x.formula).length, tokOff x.formula.tokens k, r2,
+      ⟨13, [(encFormula x.formula).length, tokOff x.formula.tokens k, r2,
+            ofBits (i.val.bits.take j), 2 ^ j, tokOff x.formula.tokens k + 4 + 2 * j, r6]⟩
+      ⟨13, [(encFormula x.formula).length, tokOff x.formula.tokens k, r2,
             ofBits (i.val.bits.take (j + 1)), 2 ^ (j + 1),
-            tokOff x.formula.tokens k + 4 + 2 * (j + 1), r6]) := by
+            tokOff x.formula.tokens k + 4 + 2 * (j + 1), r6]⟩ := by
   set Tlen := (encFormula x.formula).length
   set p := tokOff x.formula.tokens k
   have hlen_w := length_encFormulaValue x
@@ -1149,9 +1157,9 @@ private theorem reaches_readInput_step (x : FormulaValueInstance)
     rw [pow_succ]
     ring
   have htail : evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-      (16, [Tlen, p, r2, ofBits (i.val.bits.take (j + 1)), 2 ^ j, p + 4 + 2 * j, r6])
-      (13, [Tlen, p, r2, ofBits (i.val.bits.take (j + 1)), 2 ^ (j + 1),
-            p + 4 + 2 * (j + 1), r6]) := by
+      ⟨16, [Tlen, p, r2, ofBits (i.val.bits.take (j + 1)), 2 ^ j, p + 4 + 2 * j, r6]⟩
+      ⟨13, [Tlen, p, r2, ofBits (i.val.bits.take (j + 1)), 2 ^ (j + 1),
+            p + 4 + 2 * (j + 1), r6]⟩ := by
     have hb16 := bounded7 hTlenB hpB hr2 hidx_next hpow_le hcur_le hr6
     cp_step [hpow_succ]
     have hb17 := bounded7 hTlenB hpB hr2 hidx_next hpow_next hcur_le hr6
@@ -1181,11 +1189,11 @@ private theorem reaches_readInput_loop (x : FormulaValueInstance)
     (hr2 : r2 ≤ B) (hr6 : r6 ≤ B) :
     ∀ j ≤ i.val.bits.length,
       evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-        (13, [(encFormula x.formula).length, tokOff x.formula.tokens k, r2,
-              ofBits (i.val.bits.take j), 2 ^ j, tokOff x.formula.tokens k + 4 + 2 * j, r6])
-        (18, [(encFormula x.formula).length, tokOff x.formula.tokens k, r2,
+        ⟨13, [(encFormula x.formula).length, tokOff x.formula.tokens k, r2,
+              ofBits (i.val.bits.take j), 2 ^ j, tokOff x.formula.tokens k + 4 + 2 * j, r6]⟩
+        ⟨18, [(encFormula x.formula).length, tokOff x.formula.tokens k, r2,
               i.val, 2 ^ i.val.bits.length,
-              tokOff x.formula.tokens k + 4 + 2 * i.val.bits.length, r6]) := by
+              tokOff x.formula.tokens k + 4 + 2 * i.val.bits.length, r6]⟩ := by
   intro j hj
   induction h : i.val.bits.length - j generalizing j with
   | zero =>
@@ -1223,9 +1231,9 @@ private theorem reaches_readInput (x : FormulaValueInstance)
     (hr2 : r2 ≤ B) (hr3 : r3 ≤ B) (hr4 : r4 ≤ B) (hr5 : r5 ≤ B) (hr6 : r6 ≤ B) :
     ∃ r3' r4' r5', r3' ≤ B ∧ r4' ≤ B ∧ r5' ≤ B ∧
       evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-        (10, [(encFormula x.formula).length, tokOff x.formula.tokens k, r2, r3, r4, r5, r6])
-        (21, [(encFormula x.formula).length, tokOff x.formula.tokens k, (x.input i).toNat,
-              r3', r4', r5', r6]) := by
+        ⟨10, [(encFormula x.formula).length, tokOff x.formula.tokens k, r2, r3, r4, r5, r6]⟩
+        ⟨21, [(encFormula x.formula).length, tokOff x.formula.tokens k, (x.input i).toNat,
+              r3', r4', r5', r6]⟩ := by
   set Tlen := (encFormula x.formula).length
   set p := tokOff x.formula.tokens k
   have hlen_w := length_encFormulaValue x
@@ -1242,8 +1250,8 @@ private theorem reaches_readInput (x : FormulaValueInstance)
     have hle : tokOff x.formula.tokens (k + 1) ≤ Tlen := tokOff_le _ (k + 1)
     omega
   have hsetup : evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-      (10, [Tlen, p, r2, r3, r4, r5, r6])
-      (13, [Tlen, p, r2, ofBits (i.val.bits.take 0), 2 ^ 0, p + 4 + 2 * 0, r6]) := by
+      ⟨10, [Tlen, p, r2, r3, r4, r5, r6]⟩
+      ⟨13, [Tlen, p, r2, ofBits (i.val.bits.take 0), 2 ^ 0, p + 4 + 2 * 0, r6]⟩ := by
     have hb10 := bounded7 hTlenB hpB hr2 hr3 hr4 hr5 hr6
     cp_step
     have hb11 := bounded7 hTlenB hpB hr2 (Nat.zero_le B) hr4 hr5 hr6
@@ -1282,11 +1290,11 @@ private theorem reaches_findParent_step (x : FormulaValueInstance)
     (hv : v ≤ B) (hpar : par ≤ B) (hcur : cur ≤ B) (hbal : bal ≤ B) :
     ∃ cur', cur' ≤ B ∧
       evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-        (27, [(encFormula x.formula).length, tokOff x.formula.tokens c, v, par,
-              tokOff x.formula.tokens j, cur, bal])
-        (27, [(encFormula x.formula).length, tokOff x.formula.tokens c, v,
+        ⟨27, [(encFormula x.formula).length, tokOff x.formula.tokens c, v, par,
+              tokOff x.formula.tokens j, cur, bal]⟩
+        ⟨27, [(encFormula x.formula).length, tokOff x.formula.tokens c, v,
               if c < j + S.tokens.length then tokOff x.formula.tokens j else par,
-              tokOff x.formula.tokens (j + 1), cur', 0]) := by
+              tokOff x.formula.tokens (j + 1), cur', 0]⟩ := by
   set toks := x.formula.tokens
   set Tlen := (encFormula x.formula).length
   have hendCode : evalProgram.CodeAt 29 (endPosCode 29 5 6 38) := codeAt_of_prefix ⟨_, rfl⟩
@@ -1303,8 +1311,8 @@ private theorem reaches_findParent_step (x : FormulaValueInstance)
   have hposB : tokOff toks c ≤ B := (tokOff_le toks c).trans hB
   have hb27 := bounded7 hB hposB hv hpar hj_off_le hcur hbal
   have h27_29 : evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-      (27, [Tlen, tokOff toks c, v, par, tokOff toks j, cur, bal])
-      (29, [Tlen, tokOff toks c, v, par, tokOff toks j, tokOff toks j, bal]) := by
+      ⟨27, [Tlen, tokOff toks c, v, par, tokOff toks j, cur, bal]⟩
+      ⟨29, [Tlen, tokOff toks c, v, par, tokOff toks j, tokOff toks j, bal]⟩ := by
     cp_step [hj_off_lt]
     cp_step
   have hend := reaches_endPosCode x (regs := [Tlen, tokOff toks c, v, par, tokOff toks j,
@@ -1318,9 +1326,9 @@ private theorem reaches_findParent_step (x : FormulaValueInstance)
     · exact hj_off_le
     · exact hpar
   have h38_40 : evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-      (38, [Tlen, tokOff toks c, v, par, tokOff toks j, tokOff toks (j + S.tokens.length), 0])
-      (40, [Tlen, tokOff toks c, v, par', tokOff toks j,
-            tokOff toks (j + S.tokens.length), 0]) := by
+      ⟨38, [Tlen, tokOff toks c, v, par, tokOff toks j, tokOff toks (j + S.tokens.length), 0]⟩
+      ⟨40, [Tlen, tokOff toks c, v, par', tokOff toks j,
+            tokOff toks (j + S.tokens.length), 0]⟩ := by
     have hb38 := bounded7 hB hposB hv hpar hj_off_le hSend_le (Nat.zero_le B)
     by_cases hlt : c < j + S.tokens.length
     · have hoff_lt : tokOff toks c < tokOff toks (j + S.tokens.length) :=
@@ -1346,10 +1354,10 @@ private theorem reaches_findParent_phase1 (x : FormulaValueInstance)
     ∀ j ≤ p, ∀ par cur bal, par ≤ B → cur ≤ B → bal ≤ B →
       ∃ par' cur' bal', par' ≤ B ∧ cur' ≤ B ∧ bal' ≤ B ∧
         evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-          (27, [(encFormula x.formula).length, tokOff x.formula.tokens c, v, par,
-                tokOff x.formula.tokens j, cur, bal])
-          (27, [(encFormula x.formula).length, tokOff x.formula.tokens c, v, par',
-                tokOff x.formula.tokens p, cur', bal']) := by
+          ⟨27, [(encFormula x.formula).length, tokOff x.formula.tokens c, v, par,
+                tokOff x.formula.tokens j, cur, bal]⟩
+          ⟨27, [(encFormula x.formula).length, tokOff x.formula.tokens c, v, par',
+                tokOff x.formula.tokens p, cur', bal']⟩ := by
   intro j hjp
   induction h : p - j generalizing j with
   | zero =>
@@ -1378,10 +1386,10 @@ private theorem reaches_findParent_phase2 (x : FormulaValueInstance)
     ∀ j, p < j → j ≤ c → ∀ cur bal, cur ≤ B → bal ≤ B →
       ∃ cur' bal', cur' ≤ B ∧ bal' ≤ B ∧
         evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-          (27, [(encFormula x.formula).length, tokOff x.formula.tokens c, v,
-                tokOff x.formula.tokens p, tokOff x.formula.tokens j, cur, bal])
-          (43, [(encFormula x.formula).length, tokOff x.formula.tokens c, v,
-                tokOff x.formula.tokens p, tokOff x.formula.tokens c, cur', bal']) := by
+          ⟨27, [(encFormula x.formula).length, tokOff x.formula.tokens c, v,
+                tokOff x.formula.tokens p, tokOff x.formula.tokens j, cur, bal]⟩
+          ⟨43, [(encFormula x.formula).length, tokOff x.formula.tokens c, v,
+                tokOff x.formula.tokens p, tokOff x.formula.tokens c, cur', bal']⟩ := by
   intro j hpj hjc
   induction h : c - j generalizing j with
   | zero =>
@@ -1419,14 +1427,14 @@ private theorem reaches_findParent (x : FormulaValueInstance)
     (hv : v ≤ B) (hr3 : r3 ≤ B) (hr4 : r4 ≤ B) (hr5 : r5 ≤ B) (hr6 : r6 ≤ B) :
     ∃ r5' r6', r5' ≤ B ∧ r6' ≤ B ∧
       evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-        (25, [(encFormula x.formula).length, tokOff x.formula.tokens c, v, r3, r4, r5, r6])
-        (43, [(encFormula x.formula).length, tokOff x.formula.tokens c, v,
-              tokOff x.formula.tokens p, tokOff x.formula.tokens c, r5', r6']) := by
+        ⟨25, [(encFormula x.formula).length, tokOff x.formula.tokens c, v, r3, r4, r5, r6]⟩
+        ⟨43, [(encFormula x.formula).length, tokOff x.formula.tokens c, v,
+              tokOff x.formula.tokens p, tokOff x.formula.tokens c, r5', r6']⟩ := by
   have hposB : tokOff x.formula.tokens c ≤ B := (tokOff_le _ c).trans hB
   have hinit : evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-      (25, [(encFormula x.formula).length, tokOff x.formula.tokens c, v, r3, r4, r5, r6])
-      (27, [(encFormula x.formula).length, tokOff x.formula.tokens c, v, 0,
-            tokOff x.formula.tokens 0, r5, r6]) := by
+      ⟨25, [(encFormula x.formula).length, tokOff x.formula.tokens c, v, r3, r4, r5, r6]⟩
+      ⟨27, [(encFormula x.formula).length, tokOff x.formula.tokens c, v, 0,
+            tokOff x.formula.tokens 0, r5, r6]⟩ := by
     have hb25 := bounded7 hB hposB hv hr3 hr4 hr5 hr6
     cp_step
     have hb26 := bounded7 hB hposB hv (Nat.zero_le B) hr4 hr5 hr6
@@ -1457,18 +1465,18 @@ private theorem reaches_ascend_to_parent (x : FormulaValueInstance)
     (hr3 : r3 ≤ B) (hr4 : r4 ≤ B) (hr5 : r5 ≤ B) (hr6 : r6 ≤ B) :
     ∃ r5' r6', r5' ≤ B ∧ r6' ≤ B ∧
       evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-        (21, [(encFormula x.formula).length, tokOff x.formula.tokens c, v.toNat, r3, r4, r5, r6])
-        (43, [(encFormula x.formula).length, tokOff x.formula.tokens c, v.toNat,
-              tokOff x.formula.tokens p, tokOff x.formula.tokens c, r5', r6']) := by
+        ⟨21, [(encFormula x.formula).length, tokOff x.formula.tokens c, v.toNat, r3, r4, r5, r6]⟩
+        ⟨43, [(encFormula x.formula).length, tokOff x.formula.tokens c, v.toNat,
+              tokOff x.formula.tokens p, tokOff x.formula.tokens c, r5', r6']⟩ := by
   have hpos_gt : 0 < tokOff x.formula.tokens c := by
     have := tokOff_strictMono x.formula.tokens (by omega : 0 < c) hc.le
     simpa only [tokOff_zero] using this
   have hvB : v.toNat ≤ B := (Bool.toNat_le v).trans (by omega)
   have hpcB : tokOff x.formula.tokens c ≤ B := (tokOff_le _ c).trans hTlenB
   have h21_25 : evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-      (21, [(encFormula x.formula).length, tokOff x.formula.tokens c, v.toNat, r3, r4, r5, r6])
-      (25, [(encFormula x.formula).length, tokOff x.formula.tokens c, v.toNat,
-            r3, r4, r5, r6]) := by
+      ⟨21, [(encFormula x.formula).length, tokOff x.formula.tokens c, v.toNat, r3, r4, r5, r6]⟩
+      ⟨25, [(encFormula x.formula).length, tokOff x.formula.tokens c, v.toNat,
+            r3, r4, r5, r6]⟩ := by
     have hb := bounded7 hTlenB hpcB hvB hr3 hr4 hr5 hr6
     cp_step [hpos_gt]
   obtain ⟨r5', r6', hr5', hr6', hpar⟩ := reaches_findParent x hpc hc hdrop_p hc_in_p hbetween
@@ -1519,16 +1527,16 @@ private theorem reaches_eval_rightChild (x : FormulaValueInstance) {B : ℕ}
       r2' ≤ B → r3' ≤ B → r4' ≤ B → r5' ≤ B → r6' ≤ B →
       ∃ r3o r4o r5o r6o, r3o ≤ B ∧ r4o ≤ B ∧ r5o ≤ B ∧ r6o ≤ B ∧
         evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-          (2, [(encFormula x.formula).length, tokOff x.formula.tokens k',
-            r2', r3', r4', r5', r6'])
-          (21, [(encFormula x.formula).length, tokOff x.formula.tokens k',
-            (F1.eval Boolean.interpretation x.input).toNat, r3o, r4o, r5o, r6o])) :
+          ⟨2, [(encFormula x.formula).length, tokOff x.formula.tokens k',
+            r2', r3', r4', r5', r6']⟩
+          ⟨21, [(encFormula x.formula).length, tokOff x.formula.tokens k',
+            (F1.eval Boolean.interpretation x.input).toNat, r3o, r4o, r5o, r6o]⟩) :
     ∃ r3' r4' r5' r6', r3' ≤ B ∧ r4' ≤ B ∧ r5' ≤ B ∧ r6' ≤ B ∧
       evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-        (51, [(encFormula x.formula).length, tokOff x.formula.tokens (k + 1), v0Nat,
-          tokOff x.formula.tokens k, tokOff x.formula.tokens (k + 1), r5₂, r6₂])
-        (21, [(encFormula x.formula).length, tokOff x.formula.tokens k,
-          (F1.eval Boolean.interpretation x.input).toNat, r3', r4', r5', r6']) := by
+        ⟨51, [(encFormula x.formula).length, tokOff x.formula.tokens (k + 1), v0Nat,
+          tokOff x.formula.tokens k, tokOff x.formula.tokens (k + 1), r5₂, r6₂]⟩
+        ⟨21, [(encFormula x.formula).length, tokOff x.formula.tokens k,
+          (F1.eval Boolean.interpretation x.input).toNat, r3', r4', r5', r6']⟩ := by
   set Tlen := (encFormula x.formula).length
   have hlen_w := length_encFormulaValue x
   have hTlenB : Tlen ≤ B := by omega
@@ -1562,11 +1570,11 @@ private theorem reaches_eval_rightChild (x : FormulaValueInstance) {B : ℕ}
     rw [hoff1]
     exact tokOff_strictMono x.formula.tokens (by omega) hc2_lt.le
   have h43_21 : evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-      (43, [Tlen, tokOff x.formula.tokens (k + 1 + F0.tokens.length), v1.toNat,
+      ⟨43, [Tlen, tokOff x.formula.tokens (k + 1 + F0.tokens.length), v1.toNat,
             tokOff x.formula.tokens k, tokOff x.formula.tokens (k + 1 + F0.tokens.length),
-            r5₄, r6₄])
-      (21, [Tlen, tokOff x.formula.tokens k, v1.toNat, tokOff x.formula.tokens k,
-            tokOff x.formula.tokens (k + 1 + F0.tokens.length), r5₄, r6₄]) := by
+            r5₄, r6₄]⟩
+      ⟨21, [Tlen, tokOff x.formula.tokens k, v1.toNat, tokOff x.formula.tokens k,
+            tokOff x.formula.tokens (k + 1 + F0.tokens.length), r5₄, r6₄]⟩ := by
     have hb := bounded7 hTlenB hp2B hv1B hpB hp2B hr5₄ hr6₄
     cp_step [hbit3]
     cp_step [hright_lt]
@@ -1593,17 +1601,17 @@ private theorem reaches_eval_binary_prefix (x : FormulaValueInstance) {B : ℕ}
       r2' ≤ B → r3' ≤ B → r4' ≤ B → r5' ≤ B → r6' ≤ B →
       ∃ r3o r4o r5o r6o, r3o ≤ B ∧ r4o ≤ B ∧ r5o ≤ B ∧ r6o ≤ B ∧
         evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-          (2, [(encFormula x.formula).length, tokOff x.formula.tokens k',
-            r2', r3', r4', r5', r6'])
-          (21, [(encFormula x.formula).length, tokOff x.formula.tokens k',
-            (F0.eval Boolean.interpretation x.input).toNat, r3o, r4o, r5o, r6o])) :
+          ⟨2, [(encFormula x.formula).length, tokOff x.formula.tokens k',
+            r2', r3', r4', r5', r6']⟩
+          ⟨21, [(encFormula x.formula).length, tokOff x.formula.tokens k',
+            (F0.eval Boolean.interpretation x.input).toNat, r3o, r4o, r5o, r6o]⟩) :
     ∃ r5₂ r6₂, r5₂ ≤ B ∧ r6₂ ≤ B ∧
       evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-        (2, [(encFormula x.formula).length, tokOff x.formula.tokens k, r2, r3, r4, r5, r6])
-        (if isOr then 50 else 49,
+        ⟨2, [(encFormula x.formula).length, tokOff x.formula.tokens k, r2, r3, r4, r5, r6]⟩
+        ⟨if isOr then 50 else 49,
           [(encFormula x.formula).length, tokOff x.formula.tokens (k + 1),
            (F0.eval Boolean.interpretation x.input).toNat,
-           tokOff x.formula.tokens k, tokOff x.formula.tokens (k + 1), r5₂, r6₂]) := by
+           tokOff x.formula.tokens k, tokOff x.formula.tokens (k + 1), r5₂, r6₂]⟩ := by
   set Tlen := (encFormula x.formula).length
   have hpos0 := formula_tokens_pos F0
   have hpos1 := formula_tokens_pos F1
@@ -1611,8 +1619,8 @@ private theorem reaches_eval_binary_prefix (x : FormulaValueInstance) {B : ℕ}
   have hp1B : tokOff x.formula.tokens (k + 1) ≤ B := (tokOff_le _ (k + 1)).trans hTlenB
   obtain ⟨hbit1, hbit3, hbit5⟩ := w_tok_bit_binary x hklt htk
   have hdesc : evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-      (2, [Tlen, tokOff x.formula.tokens k, r2, r3, r4, r5, r6])
-      (2, [Tlen, tokOff x.formula.tokens (k + 1), r2, r3, r4, r5, r6]) := by
+      ⟨2, [Tlen, tokOff x.formula.tokens k, r2, r3, r4, r5, r6]⟩
+      ⟨2, [Tlen, tokOff x.formula.tokens (k + 1), r2, r3, r4, r5, r6]⟩ := by
     have hb := bounded7 hTlenB hpB hr2 hr3 hr4 hr5 hr6
     cp_step [hbit1]
     cp_step [hbit3]
@@ -1627,11 +1635,11 @@ private theorem reaches_eval_binary_prefix (x : FormulaValueInstance) {B : ℕ}
     (Nat.lt_succ_self k) (by omega) hdrop (by omega)
     (fun j h1 h2 => by omega) hB hTlenB hr3₁ hr4₁ hr5₁ hr6₁
   have h43_disp : evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-      (43, [Tlen, tokOff x.formula.tokens (k + 1), v0.toNat, tokOff x.formula.tokens k,
-            tokOff x.formula.tokens (k + 1), r5₂, r6₂])
-      (if isOr then 50 else 49,
+      ⟨43, [Tlen, tokOff x.formula.tokens (k + 1), v0.toNat, tokOff x.formula.tokens k,
+            tokOff x.formula.tokens (k + 1), r5₂, r6₂]⟩
+      ⟨if isOr then 50 else 49,
         [Tlen, tokOff x.formula.tokens (k + 1), v0.toNat, tokOff x.formula.tokens k,
-         tokOff x.formula.tokens (k + 1), r5₂, r6₂]) := by
+         tokOff x.formula.tokens (k + 1), r5₂, r6₂]⟩ := by
     have hb := bounded7 hTlenB hp1B hv0B hpB hp1B hr5₂ hr6₂
     cp_step [hbit3]
     cp_step [hoff1]
@@ -1648,18 +1656,18 @@ private theorem reaches_eval_binary_dispatch (x : FormulaValueInstance) {B : ℕ
         tokOff x.formula.tokens k, tokOff x.formula.tokens (k + 1), r5₂, r6₂], r ≤ B) :
     (v0 = isOr →
       evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-        (if isOr then 50 else 49,
+        ⟨if isOr then 50 else 49,
           [(encFormula x.formula).length, tokOff x.formula.tokens (k + 1), v0.toNat,
-           tokOff x.formula.tokens k, tokOff x.formula.tokens (k + 1), r5₂, r6₂])
-        (21, [(encFormula x.formula).length, tokOff x.formula.tokens k, v0.toNat,
-              tokOff x.formula.tokens k, tokOff x.formula.tokens (k + 1), r5₂, r6₂])) ∧
+           tokOff x.formula.tokens k, tokOff x.formula.tokens (k + 1), r5₂, r6₂]⟩
+        ⟨21, [(encFormula x.formula).length, tokOff x.formula.tokens k, v0.toNat,
+              tokOff x.formula.tokens k, tokOff x.formula.tokens (k + 1), r5₂, r6₂]⟩) ∧
     (v0 = !isOr →
       evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-        (if isOr then 50 else 49,
+        ⟨if isOr then 50 else 49,
           [(encFormula x.formula).length, tokOff x.formula.tokens (k + 1), v0.toNat,
-           tokOff x.formula.tokens k, tokOff x.formula.tokens (k + 1), r5₂, r6₂])
-        (51, [(encFormula x.formula).length, tokOff x.formula.tokens (k + 1), v0.toNat,
-              tokOff x.formula.tokens k, tokOff x.formula.tokens (k + 1), r5₂, r6₂])) := by
+           tokOff x.formula.tokens k, tokOff x.formula.tokens (k + 1), r5₂, r6₂]⟩
+        ⟨51, [(encFormula x.formula).length, tokOff x.formula.tokens (k + 1), v0.toNat,
+              tokOff x.formula.tokens k, tokOff x.formula.tokens (k + 1), r5₂, r6₂]⟩) := by
   constructor
   · rintro rfl
     cases v0
@@ -1698,25 +1706,25 @@ private theorem reaches_eval_binary (x : FormulaValueInstance) {B : ℕ}
       r2' ≤ B → r3' ≤ B → r4' ≤ B → r5' ≤ B → r6' ≤ B →
       ∃ r3o r4o r5o r6o, r3o ≤ B ∧ r4o ≤ B ∧ r5o ≤ B ∧ r6o ≤ B ∧
         evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-          (2, [(encFormula x.formula).length, tokOff x.formula.tokens k',
-            r2', r3', r4', r5', r6'])
-          (21, [(encFormula x.formula).length, tokOff x.formula.tokens k',
-            (F0.eval Boolean.interpretation x.input).toNat, r3o, r4o, r5o, r6o]))
+          ⟨2, [(encFormula x.formula).length, tokOff x.formula.tokens k',
+            r2', r3', r4', r5', r6']⟩
+          ⟨21, [(encFormula x.formula).length, tokOff x.formula.tokens k',
+            (F0.eval Boolean.interpretation x.input).toNat, r3o, r4o, r5o, r6o]⟩)
     (ih1 : ∀ {k' r2' r3' r4' r5' r6' : ℕ} {suf' : List FormulaToken},
       x.formula.tokens.drop k' = F1.tokens ++ suf' →
       k' + F1.tokens.length ≤ x.formula.tokens.length →
       r2' ≤ B → r3' ≤ B → r4' ≤ B → r5' ≤ B → r6' ≤ B →
       ∃ r3o r4o r5o r6o, r3o ≤ B ∧ r4o ≤ B ∧ r5o ≤ B ∧ r6o ≤ B ∧
         evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-          (2, [(encFormula x.formula).length, tokOff x.formula.tokens k',
-            r2', r3', r4', r5', r6'])
-          (21, [(encFormula x.formula).length, tokOff x.formula.tokens k',
-            (F1.eval Boolean.interpretation x.input).toNat, r3o, r4o, r5o, r6o])) :
+          ⟨2, [(encFormula x.formula).length, tokOff x.formula.tokens k',
+            r2', r3', r4', r5', r6']⟩
+          ⟨21, [(encFormula x.formula).length, tokOff x.formula.tokens k',
+            (F1.eval Boolean.interpretation x.input).toNat, r3o, r4o, r5o, r6o]⟩) :
     ∃ r3' r4' r5' r6', r3' ≤ B ∧ r4' ≤ B ∧ r5' ≤ B ∧ r6' ≤ B ∧
       evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-        (2, [(encFormula x.formula).length, tokOff x.formula.tokens k, r2, r3, r4, r5, r6])
-        (21, [(encFormula x.formula).length, tokOff x.formula.tokens k,
-          (H.eval Boolean.interpretation x.input).toNat, r3', r4', r5', r6']) := by
+        ⟨2, [(encFormula x.formula).length, tokOff x.formula.tokens k, r2, r3, r4, r5, r6]⟩
+        ⟨21, [(encFormula x.formula).length, tokOff x.formula.tokens k,
+          (H.eval Boolean.interpretation x.input).toNat, r3', r4', r5', r6']⟩ := by
   have hlen_w := length_encFormulaValue x
   have hTlenB : (encFormula x.formula).length ≤ B := by omega
   have hlenH : H.tokens.length = F0.tokens.length + F1.tokens.length + 1 := by
@@ -1766,10 +1774,10 @@ private theorem reaches_eval_input (x : FormulaValueInstance) {B k r2 r3 r4 r5 r
     (hr2 : r2 ≤ B) (hr3 : r3 ≤ B) (hr4 : r4 ≤ B) (hr5 : r5 ≤ B) (hr6 : r6 ≤ B) :
     ∃ r3' r4' r5' r6', r3' ≤ B ∧ r4' ≤ B ∧ r5' ≤ B ∧ r6' ≤ B ∧
       evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-        (2, [(encFormula x.formula).length, tokOff x.formula.tokens k, r2, r3, r4, r5, r6])
-        (21, [(encFormula x.formula).length, tokOff x.formula.tokens k,
+        ⟨2, [(encFormula x.formula).length, tokOff x.formula.tokens k, r2, r3, r4, r5, r6]⟩
+        ⟨21, [(encFormula x.formula).length, tokOff x.formula.tokens k,
               ((Formula.input i : Formula Boolean.signature x.arity).eval
-                Boolean.interpretation x.input).toNat, r3', r4', r5', r6']) := by
+                Boolean.interpretation x.input).toNat, r3', r4', r5', r6']⟩ := by
   have hklt : k < x.formula.tokens.length := by
     simp only [Formula.tokens, List.length_singleton] at hk
     omega
@@ -1777,8 +1785,8 @@ private theorem reaches_eval_input (x : FormulaValueInstance) {B k r2 r3 r4 r5 r
   obtain ⟨hbit1, hbit3⟩ := w_tok_bit_input x hklt htk
   have hb := bounded7 hTlenB ((tokOff_le _ k).trans hTlenB) hr2 hr3 hr4 hr5 hr6
   have h2_10 : evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-      (2, [(encFormula x.formula).length, tokOff x.formula.tokens k, r2, r3, r4, r5, r6])
-      (10, [(encFormula x.formula).length, tokOff x.formula.tokens k, r2, r3, r4, r5, r6]) := by
+      ⟨2, [(encFormula x.formula).length, tokOff x.formula.tokens k, r2, r3, r4, r5, r6]⟩
+      ⟨10, [(encFormula x.formula).length, tokOff x.formula.tokens k, r2, r3, r4, r5, r6]⟩ := by
     cp_step [hbit1]
     cp_step [hbit3]
   obtain ⟨r3', r4', r5', hr3', hr4', hr5', hread⟩ :=
@@ -1797,10 +1805,10 @@ private theorem reaches_eval_const (x : FormulaValueInstance) {B k r2 r3 r4 r5 r
     (hr2 : r2 ≤ B) (hr3 : r3 ≤ B) (hr4 : r4 ≤ B) (hr5 : r5 ≤ B) (hr6 : r6 ≤ B) :
     ∃ r3' r4' r5' r6', r3' ≤ B ∧ r4' ≤ B ∧ r5' ≤ B ∧ r6' ≤ B ∧
       evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-        (2, [(encFormula x.formula).length, tokOff x.formula.tokens k, r2, r3, r4, r5, r6])
-        (21, [(encFormula x.formula).length, tokOff x.formula.tokens k,
+        ⟨2, [(encFormula x.formula).length, tokOff x.formula.tokens k, r2, r3, r4, r5, r6]⟩
+        ⟨21, [(encFormula x.formula).length, tokOff x.formula.tokens k,
               ((Formula.gate (σ := Boolean.signature) (Boolean.Op.const c) args).eval
-                Boolean.interpretation x.input).toNat, r3', r4', r5', r6']) := by
+                Boolean.interpretation x.input).toNat, r3', r4', r5', r6']⟩ := by
   have hklt : k < x.formula.tokens.length := by
     simp only [Formula.tokens, List.length_singleton] at hk
     omega
@@ -1834,16 +1842,16 @@ private theorem reaches_eval_not (x : FormulaValueInstance) {B k r2 r3 r4 r5 r6 
       r2' ≤ B → r3' ≤ B → r4' ≤ B → r5' ≤ B → r6' ≤ B →
       ∃ r3o r4o r5o r6o, r3o ≤ B ∧ r4o ≤ B ∧ r5o ≤ B ∧ r6o ≤ B ∧
         evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-          (2, [(encFormula x.formula).length, tokOff x.formula.tokens k',
-            r2', r3', r4', r5', r6'])
-          (21, [(encFormula x.formula).length, tokOff x.formula.tokens k',
-            ((args 0).eval Boolean.interpretation x.input).toNat, r3o, r4o, r5o, r6o])) :
+          ⟨2, [(encFormula x.formula).length, tokOff x.formula.tokens k',
+            r2', r3', r4', r5', r6']⟩
+          ⟨21, [(encFormula x.formula).length, tokOff x.formula.tokens k',
+            ((args 0).eval Boolean.interpretation x.input).toNat, r3o, r4o, r5o, r6o]⟩) :
     ∃ r3' r4' r5' r6', r3' ≤ B ∧ r4' ≤ B ∧ r5' ≤ B ∧ r6' ≤ B ∧
       evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-        (2, [(encFormula x.formula).length, tokOff x.formula.tokens k, r2, r3, r4, r5, r6])
-        (21, [(encFormula x.formula).length, tokOff x.formula.tokens k,
+        ⟨2, [(encFormula x.formula).length, tokOff x.formula.tokens k, r2, r3, r4, r5, r6]⟩
+        ⟨21, [(encFormula x.formula).length, tokOff x.formula.tokens k,
               ((Formula.gate (σ := Boolean.signature) Boolean.Op.not args).eval
-                Boolean.interpretation x.input).toNat, r3', r4', r5', r6']) := by
+                Boolean.interpretation x.input).toNat, r3', r4', r5', r6']⟩ := by
   set Tlen := (encFormula x.formula).length
   simp only [Formula.tokens, List.length_cons] at hk
   have hklt : k < x.formula.tokens.length := by omega
@@ -1856,8 +1864,8 @@ private theorem reaches_eval_not (x : FormulaValueInstance) {B k r2 r3 r4 r5 r6 
   have hpos0 := formula_tokens_pos (args 0)
   obtain ⟨hbit1, hbit3⟩ := w_tok_bit_not x hklt htk
   have hdesc : evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-      (2, [Tlen, tokOff x.formula.tokens k, r2, r3, r4, r5, r6])
-      (2, [Tlen, tokOff x.formula.tokens (k + 1), r2, r3, r4, r5, r6]) := by
+      ⟨2, [Tlen, tokOff x.formula.tokens k, r2, r3, r4, r5, r6]⟩
+      ⟨2, [Tlen, tokOff x.formula.tokens (k + 1), r2, r3, r4, r5, r6]⟩ := by
     have hb := bounded7 hTlenB hpB hr2 hr3 hr4 hr5 hr6
     cp_step [hbit1]
     cp_step [hbit3]
@@ -1878,10 +1886,10 @@ private theorem reaches_eval_not (x : FormulaValueInstance) {B k r2 r3 r4 r5 r6 
     (fun j h1 h2 => by omega) hB hTlenB hr3₁ hr4₁ hr5₁ hr6₁
   have hnot_eq : 1 - v0.toNat = (!v0).toNat := by cases v0 <;> rfl
   have h43_21 : evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-      (43, [Tlen, tokOff x.formula.tokens (k + 1), v0.toNat, tokOff x.formula.tokens k,
-            tokOff x.formula.tokens (k + 1), r5₂, r6₂])
-      (21, [Tlen, tokOff x.formula.tokens k, (!v0).toNat, tokOff x.formula.tokens k,
-            tokOff x.formula.tokens (k + 1), r5₂, r6₂]) := by
+      ⟨43, [Tlen, tokOff x.formula.tokens (k + 1), v0.toNat, tokOff x.formula.tokens k,
+            tokOff x.formula.tokens (k + 1), r5₂, r6₂]⟩
+      ⟨21, [Tlen, tokOff x.formula.tokens k, (!v0).toNat, tokOff x.formula.tokens k,
+            tokOff x.formula.tokens (k + 1), r5₂, r6₂]⟩ := by
     have hb43 := bounded7 hTlenB hp1B hv0B hpB hp1B hr5₂ hr6₂
     cp_step [hbit3]
     cp_step
@@ -1903,9 +1911,9 @@ private theorem reaches_eval_subtree (x : FormulaValueInstance) {B : ℕ}
       r2 ≤ B → r3 ≤ B → r4 ≤ B → r5 ≤ B → r6 ≤ B →
       ∃ r3' r4' r5' r6', r3' ≤ B ∧ r4' ≤ B ∧ r5' ≤ B ∧ r6' ≤ B ∧
         evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-          (2, [(encFormula x.formula).length, tokOff x.formula.tokens k, r2, r3, r4, r5, r6])
-          (21, [(encFormula x.formula).length, tokOff x.formula.tokens k,
-                (G.eval Boolean.interpretation x.input).toNat, r3', r4', r5', r6']) := by
+          ⟨2, [(encFormula x.formula).length, tokOff x.formula.tokens k, r2, r3, r4, r5, r6]⟩
+          ⟨21, [(encFormula x.formula).length, tokOff x.formula.tokens k,
+                (G.eval Boolean.interpretation x.input).toNat, r3', r4', r5', r6']⟩ := by
   have hlen_w := length_encFormulaValue x
   have hTlenB : (encFormula x.formula).length ≤ B := by omega
   induction G with
@@ -1933,7 +1941,7 @@ private theorem reaches_evalProgram_scanTlen (x : FormulaValueInstance) {B : ℕ
     (hTlenB : (encFormula x.formula).length ≤ B) :
     ∀ j ≤ (encFormula x.formula).length,
       evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-        (0, [j, 0, 0, 0, 0, 0, 0]) (2, [(encFormula x.formula).length, 0, 0, 0, 0, 0, 0]) := by
+        ⟨0, [j, 0, 0, 0, 0, 0, 0]⟩ ⟨2, [(encFormula x.formula).length, 0, 0, 0, 0, 0, 0]⟩ := by
   set Tlen := (encFormula x.formula).length
   intro j hj
   induction h : Tlen - j generalizing j with
@@ -1961,8 +1969,8 @@ at offset `0`, and halts with `encBool (x.formula.eval Boolean.interpretation x.
 private theorem reaches_evalProgram (x : FormulaValueInstance) :
     ∃ s, evalProgram.Reaches (encFormulaValue x)
         (evalProgram.Running (((encFormulaValue x).length + 1) ^ 2)) evalProgram.init s ∧
-      evalProgram.instr s.1 = .halt (encBool (x.formula.eval Boolean.interpretation x.input)) ∧
-      ∀ r ∈ s.2, r ≤ ((encFormulaValue x).length + 1) ^ 2 := by
+      evalProgram.instr s.label = .halt (encBool (x.formula.eval Boolean.interpretation x.input)) ∧
+      ∀ r ∈ s.regs, r ≤ ((encFormulaValue x).length + 1) ^ 2 := by
   set B := ((encFormulaValue x).length + 1) ^ 2
   set Tlen := (encFormula x.formula).length
   have hB : 2 * (encFormulaValue x).length + 1 ≤ B := by
@@ -1979,19 +1987,19 @@ private theorem reaches_evalProgram (x : FormulaValueInstance) :
   have hvB : v.toNat ≤ B := (Bool.toNat_le v).trans (by omega)
   have hb21 := bounded7 hTlenB (Nat.zero_le B) hvB hr3' hr4' hr5' hr6'
   have hhead : evalProgram.Reaches (encFormulaValue x) (evalProgram.Running B)
-      evalProgram.init (21, [Tlen, 0, v.toNat, r3', r4', r5', r6']) :=
+      evalProgram.init ⟨21, [Tlen, 0, v.toNat, r3', r4', r5', r6']⟩ :=
     (reaches_evalProgram_scanTlen x hTlenB 0 (Nat.zero_le _)).trans heval
   cases hv : v
   · have hhalt24 : evalProgram.instr 24 = .halt [false] := rfl
     rw [hv, Bool.toNat_false] at hhead hb21
-    refine ⟨(24, [Tlen, 0, 0, r3', r4', r5', r6']), ?_, ?_, hb21⟩
+    refine ⟨⟨24, [Tlen, 0, 0, r3', r4', r5', r6']⟩, ?_, ?_, hb21⟩
     · refine hhead.trans ?_
       cp_step
       cp_step
     · simpa only [v, hv, encBool_apply] using hhalt24
   · have hhalt23 : evalProgram.instr 23 = .halt [true] := rfl
     rw [hv, Bool.toNat_true] at hhead hb21
-    refine ⟨(23, [Tlen, 0, 1, r3', r4', r5', r6']), ?_, ?_, hb21⟩
+    refine ⟨⟨23, [Tlen, 0, 1, r3', r4', r5', r6']⟩, ?_, ?_, hb21⟩
     · refine hhead.trans ?_
       cp_step
       cp_step

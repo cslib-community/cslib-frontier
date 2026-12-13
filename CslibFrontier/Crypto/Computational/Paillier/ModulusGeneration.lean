@@ -241,7 +241,6 @@ theorem toOuterMeasure_genBalancedModulus_not_good_le (n : ℕ) :
     simp only [PMF.toOuterMeasure_pure_apply, Set.mem_ofPred_eq, hgood, not_true_eq_false,
       ↓reduceIte, zero_le]
   · have hn3 : 3 ≤ n := by omega
-    have hn1 : 1 < n := by omega
     let badGen : Set (Option (ℕ × ℕ × ℕ)) :=
       {out | ¬ ∃ p q, out = some (p * q, p, q) ∧ p.Prime ∧ q.Prime ∧
         2 ^ (n - 1) ≤ p ∧ p < 2 ^ n ∧ 2 ^ (n - 1) ≤ q ∧ q < 2 ^ n}
@@ -276,8 +275,8 @@ theorem toOuterMeasure_genBalancedModulus_not_good_le (n : ℕ) :
             (ProbComp.eval (genModulus n)).toOuterMeasure diagGen := hsub
       _ ≤ (6 * (n : ℝ≥0∞) ^ 2 + 2) * (2 ^ n : ℝ≥0∞)⁻¹ +
             (6 * (n : ℝ≥0∞)) * (2 ^ n : ℝ≥0∞)⁻¹ :=
-          add_le_add (toOuterMeasure_genModulus_invalid_le_inv_two_pow hn1)
-            (toOuterMeasure_genModulus_diag_le hn1)
+          add_le_add (toOuterMeasure_genModulus_invalid_le_inv_two_pow n)
+            (toOuterMeasure_genModulus_diag_le n)
       _ = (nativeModulusErr n : ℝ≥0∞) := by rw [coe_nativeModulusErr]; ring
 
 /-- For every `n`, `genBalancedModulus n` assigns positive probability to `GoodBalancedPair n`. -/

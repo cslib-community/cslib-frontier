@@ -7,12 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Defs
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.SpreadLemma
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.TriangleDAG
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.WPluck
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.WPluckCore
-import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -155,6 +153,7 @@ example :
     let U : Finset (Finset (Fin 1)) := {{0}}
     let V : Finset (Finset (Fin 1)) := {∅}
     minMonotoneRealCircuitSize U V = 0 ∧ minTriangleDAGSize U V = 0 ∧
+    minMonotoneRealCircuitSize V U = ⊤ ∧ minTriangleDAGSize V U = ⊤ ∧
     (∃ C : MonotoneRealCircuit 2 1 0, Separates C ∅ V) := by
   intro U V
   let C0 : MonotoneRealCircuit 2 1 0 :=
@@ -169,9 +168,16 @@ example :
       upper := Fin.elim0, lower := Fin.elim0, out := Sum.inl 0,
       cover_step := fun g => Fin.elim0 g,
       cover_root := fun _ hx => absurd hx (Finset.notMem_empty _) }
-  refine ⟨Nat.eq_zero_of_le_zero (minMonotoneRealCircuitSize_le C0 fun x hx y hy => by
-      simp_all [C0, U, V, MonotoneRealCircuit.eval, MonotoneRealCircuit.evalWire]),
-    Nat.eq_zero_of_le_zero (minTriangleDAGSize_le T),
+  have hnoSep : ∀ (S : ℕ) (C : MonotoneRealCircuit 2 1 S), ¬ Separates C V U := fun _ C hC =>
+    not_lt_of_ge (C.eval_mono (Finset.empty_subset {0}))
+      (hC ∅ (Finset.mem_singleton_self _) {0} (Finset.mem_singleton_self _))
+  refine ⟨le_antisymm (minMonotoneRealCircuitSize_le C0 fun x hx y hy => by
+      simp_all [C0, U, V, MonotoneRealCircuit.eval, MonotoneRealCircuit.evalWire]) zero_le,
+    le_antisymm (minTriangleDAGSize_le T) zero_le,
+    minMonotoneRealCircuitSize_eq_top_iff.mpr hnoSep,
+    minTriangleDAGSize_eq_top_iff.mpr fun S => ⟨fun T' =>
+      let ⟨C, hC⟩ := triangleDAG_to_circuit T'
+      hnoSep S C hC⟩,
     triangleDAG_to_circuit Tempty⟩
 
 example :

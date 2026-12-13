@@ -30,6 +30,8 @@ the physical word, even at width two. In particular, no modular overflow is used
 ## Main results
 
 * `Difference.exec_cell`: checked execution and the exact borrow equation.
+* `Difference.exec_borrow`: sign-free execution retaining the final borrow equation and full
+  digit-register frame.
 * `Difference.exec`: execution and reconstruction of a nonnegative difference.
 
 ## References
@@ -37,7 +39,7 @@ the physical word, even at width two. In particular, no modular overflow is used
 * [Cormen, Leiserson, Rivest and Stein, *Introduction to Algorithms*][CLRS2009].
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM.Multiword.Difference
 
@@ -61,7 +63,7 @@ def cell (b d : Fin (r + 4)) : Code .standard (r + 4) := ram[
   borrow ← one - borrow ]
 
 /-- Exact result, including arithmetic workspace. -/
-def cellResult (x : Data (r + 4)) (b d : Fin (r + 4)) : Data (r + 4) :=
+@[expose] def cellResult (x : Data (r + 4)) (b d : Fin (r + 4)) : Data (r + 4) :=
   let t := x.regs base + x.regs d - x.regs b - x.regs borrow
   ((x.set total t).set d (t % x.regs base)).set borrow (1 - t / x.regs base)
 
@@ -83,21 +85,28 @@ theorem exec_cell {w : ℕ} (hw : 2 ≤ w) (x : Data (r + 4))
   let t := radix w + x.regs d - x.regs b - x.regs borrow
   have hβ : 1 < radix w := one_lt_radix hw
   have h1 := fits_one (w := w) (by omega)
-  have hsum : Fits w (radix w + x.regs d) := by fits [radix_sq_le w]
+  have hsum := radix_add_digit_fits hw hxd
   have hquot : t / radix w ≤ 1 :=
     Nat.le_of_lt_succ ((Nat.div_lt_iff_lt_mul (by omega)).mpr (by dsimp only [t]; omega))
-  have heq : t + x.regs b + x.regs borrow = radix w + x.regs d := by dsimp only [t]; omega
+  have heq : t + x.regs b + x.regs borrow = radix w + x.regs d := by
+    dsimp only [t]
+    omega
   refine ⟨WP.Exact.exec ?_, ?_, ?_, ?_, rfl, fun i hi _ _ => by
-    simp only [List.mem_singleton] at hi; unfold cellResult; wram_simp⟩
+    simp only [List.mem_singleton] at hi
+    unfold cellResult
+    wram_simp⟩
   · unfold cell cellResult
     wram_exec [hbase, hone, hsum]
     · simp only [Data.set, Function.update_idem, hbase]
     · exact h1.of_le (Nat.sub_le 1 _)
-  · unfold cellResult; wram_simp [hbase]
+  · unfold cellResult
+    wram_simp [hbase]
     exact Nat.mod_lt t (by omega)
-  · unfold cellResult; wram_simp
+  · unfold cellResult
+    wram_simp
     exact Nat.sub_le 1 _
-  · unfold cellResult; wram_simp [hbase]
+  · unfold cellResult
+    wram_simp [hbase]
     have hm' := Nat.mod_add_div t (radix w)
     have hmul : radix w * (1 - t / radix w) + radix w * (t / radix w) = radix w := by
       rw [← Nat.mul_add, Nat.sub_add_cancel hquot, mul_one]
@@ -206,6 +215,36 @@ theorem preserves_program (w : ℕ) (bs ds : List (Fin (r + 4)))
   simp only [Code.Preserves, Op.dest, ne_eq, Option.some.injEq]
   exact ⟨Ne.symm hb, Ne.symm ho, Ne.symm hc⟩
 
+/-- Subtraction without a sign hypothesis, charging constant installation and retaining the exact
+final borrow equation together with preservation of memory and all non-destination digits. -/
+theorem exec_borrow {w : ℕ} (hw : 2 ≤ w) (bs ds : List (Fin (r + 4)))
+    (hlen : bs.length = ds.length) (hbs : ∀ b ∈ bs, IsDigit b)
+    (hds : ∀ d ∈ ds, IsDigit d) (hnd : ds.Nodup) (hdis : List.Disjoint bs ds)
+    (x : Data (r + 4)) (hb : Bounded (radix w) x bs) (hd : Bounded (radix w) x ds) :
+    ∃ y, Exec w (program w bs ds) x y (6 * ds.length + 4) ∧
+      Bounded (radix w) y ds ∧ y.regs borrow ≤ 1 ∧ y.regs one = 1 ∧
+      value (radix w) y ds + value (radix w) x bs =
+        value (radix w) x ds + radix w ^ ds.length * y.regs borrow ∧
+      y.mem = x.mem ∧ ∀ i, IsDigit i → i ∉ ds → y.regs i = x.regs i := by
+  refine WP.Exact.exists_exec ?_
+  wram_exec [program, radix_fits hw]
+  refine WP.Exact.name fun z hzx => ?_
+  subst hzx
+  have hz (i : Fin (r + 4)) (hi : IsDigit i) :
+      (((x.set base (radix w)).set one 1).set borrow 0).regs i = x.regs i := by
+    obtain ⟨_, hc, hb, ho⟩ := digit_ne hi
+    wram_simp
+  wram_call (exec_digits hw bs ds hlen hbs hds hnd hdis _
+    (by wram_simp) (by wram_simp)
+    (fun i hi => hz i (hbs i hi) ▸ hb i hi)
+    (fun i hi => hz i (hds i hi) ▸ hd i hi) (by wram_simp))
+    with y ⟨hyd, hyc, hyeq, hyf⟩
+  have hzbor : (((x.set base (radix w)).set one 1).set borrow 0).regs borrow = 0 := by wram_simp
+  refine ⟨trivial, hyd, hyc, (hyf.zero_regs hds).trans (by wram_simp), ?_,
+    hyf.1, fun i hi hid => (hyf.digit_regs hi hid).trans (hz i hi)⟩
+  simpa only [value_congr (β := radix w) fun i hi => hz i (hbs i hi),
+    value_congr (β := radix w) fun i hi => hz i (hds i hi), hzbor, Nat.add_zero] using hyeq
+
 /-- Nonnegative multiword subtraction, with charged constant installation and no preloaded
 radix or borrow. The running time depends only on the number of digits. -/
 theorem exec {w : ℕ} (hw : 2 ≤ w) (bs ds : List (Fin (r + 4)))
@@ -217,32 +256,16 @@ theorem exec {w : ℕ} (hw : 2 ≤ w) (bs ds : List (Fin (r + 4)))
       Bounded (radix w) y ds ∧ y.regs borrow = 0 ∧
       value (radix w) y ds = value (radix w) x ds - value (radix w) x bs ∧
       y.mem = x.mem ∧ ∀ i ∈ bs, y.regs i = x.regs i := by
-  have hβ := one_lt_radix hw
-  refine WP.Exact.exists_exec ?_
-  wram_exec [program, radix_fits hw]
-  refine WP.Exact.name fun z hzx => ?_
-  have hz (i : Fin (r + 4)) (hi : IsDigit i) : z.regs i = x.regs i := by
-    obtain ⟨_, hc, hb, ho⟩ := digit_ne hi
-    rw [hzx]; wram_simp
-  wram_call (exec_digits hw bs ds hlen hbs hds hnd hdis z
-    (by rw [hzx]; wram_simp) (by rw [hzx]; wram_simp)
-    (fun i hi => hz i (hbs i hi) ▸ hb i hi)
-    (fun i hi => hz i (hds i hi) ▸ hd i hi) (by rw [hzx]; wram_simp))
-    with y ⟨hyd, hyc, hyeq, hyf⟩
-  have hzbor : z.regs borrow = 0 := by rw [hzx]; wram_simp
-  rw [value_congr (β := radix w) fun i hi => hz i (hbs i hi),
-    value_congr (β := radix w) fun i hi => hz i (hds i hi), hzbor, Nat.add_zero] at hyeq
+  obtain ⟨y, he, hyd, hyc, _, hyeq, hym, hyp⟩ :=
+    exec_borrow hw bs ds hlen hbs hds hnd hdis x hb hd
   have hzero : y.regs borrow = 0 := by
     by_contra hn
     have hh : y.regs borrow = 1 := by omega
-    have hyv : value (radix w) y ds < radix w ^ ds.length :=
-      (Nat.ofDigits_lt_base_pow_length hβ fun a ha => by
-        obtain ⟨i, hi, rfl⟩ := List.mem_map.mp ha; exact hyd i hi).trans_eq (by simp)
+    have hyv := value_lt_pow hyd
     rw [hh, Nat.mul_one] at hyeq
     omega
-  refine ⟨trivial, hyd, hzero, ?_, by rw [hyf.1, hzx]; rfl, fun i hi =>
-    (hyf.digit_regs (hbs i hi) fun him => List.disjoint_left.mp hdis hi him).trans
-      (hz i (hbs i hi))⟩
+  refine ⟨y, he, hyd, hzero, ?_, hym, fun i hi =>
+    hyp i (hbs i hi) fun him => List.disjoint_left.mp hdis hi him⟩
   simp only [hzero, Nat.mul_zero, Nat.add_zero] at hyeq
   omega
 

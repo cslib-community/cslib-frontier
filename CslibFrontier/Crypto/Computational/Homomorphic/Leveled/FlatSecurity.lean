@@ -13,7 +13,6 @@ import CslibFrontier.Probability.PMF.Option.Bind
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Computability.Probabilistic.BoundedUniform
-import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # A flattened finite-attempt leveled reduction
@@ -227,7 +226,7 @@ private theorem succProbability_flatLeveledAdversary_sum (E : Scheme)
         ∑ index : Fin (2 * (depth n * capacity n) + 1),
           Game.succProbability (flatGame E depth capacity adversary bit n index.val) := by
   let N := 2 * (depth n * capacity n) + 1
-  have : NeZero N := ⟨by dsimp [N]; omega⟩
+  have : NeZero N := ⟨Nat.succ_ne_zero _⟩
   have h := Probability.PMF.bind_option_apply_of_some
     (ProbComp.eval (sampleUniformInterval N (attempts n)))
     ((PMF.uniformOfFintype (Fin N)).map Fin.val) (intervalSuccess N (attempts n))

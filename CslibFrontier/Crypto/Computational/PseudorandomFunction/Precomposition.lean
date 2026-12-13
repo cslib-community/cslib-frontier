@@ -56,7 +56,7 @@ open Cslib.Encoding (encProd)
 `encode n` (returning full replies) and answers invalid requests with `[]`. -/
 def reduction (valid : ℕ → List Bool → Bool) (encode : ℕ → List Bool → List Bool)
     (A : OracleDistinguisher) : OracleDistinguisher := fun n aux =>
-  ProbOracleComp.simulate (precomposeWordOracleQuery (valid n) (encode n) id) (A n aux)
+  ProbOracleComp.simulate (precomposeFunctionOracleQuery (valid n) (encode n) id) (A n aux)
 
 /-- `reduction` preserves every per-call external query bound `q`. -/
 theorem isQueryBounded_reduction (valid : ℕ → List Bool → Bool)
@@ -64,7 +64,7 @@ theorem isQueryBounded_reduction (valid : ℕ → List Bool → Bool)
     {n q : ℕ} {aux : List Bool} (hq : (A n aux).IsQueryBounded q) :
     (reduction valid encode A n aux).IsQueryBounded q := by
   refine ProbOracleComp.IsQueryBounded.simulate (fun req => ?_) hq
-  unfold precomposeWordOracleQuery
+  unfold precomposeFunctionOracleQuery
   split
   · simpa only [OracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff] using
       ProbOracleComp.IsQueryBounded.query (spec := fun _ : Unit × List Bool => List Bool)
@@ -89,7 +89,7 @@ theorem isOraclePPT_reduction {valid : ℕ → List Bool → Bool}
       (fun p : (ℕ × List Bool) × (Unit × List Bool) => ((), encode p.1.1 p.2.2))
       requestInput (encProd encUnit encBits) :=
     (ComputableInPolyTime.const ()).prod (hencode.comp hInput)
-  simpa only [reduction, precomposeWordOracleQuery, id_map'] using
+  simpa only [reduction, precomposeFunctionOracleQuery, id_map'] using
     (hA.on.simulate_guardedQueries (hvalid.comp hInput) hEncoded).isOraclePPT
 
 /-- `reduction` preserves the ideal PRF experiment whenever `encode n` is injective on valid
@@ -184,7 +184,7 @@ theorem _root_.Cslib.Crypto.PrefixFreePseudorandomFunctionOn.precompose_prefixFr
     refine ⟨isOraclePPT_reduction hguard hencode hA, ?_⟩
     intro n oracle _ _ result hr x hx hxValid y hy hyValid hne hpre
     have hQueries := ProbOracleComp.queriesSatisfy_simulate
-      (fun request => queriesSatisfy_precomposeWordOracleQuery
+      (fun request => queriesSatisfy_precomposeFunctionOracleQuery
         (valid := guard n) (encode := encode n) (read := id)
         (P := fun word => ∃ input, guard n input = true ∧ encode n input = word)
         (fun h => ⟨request.2, h, rfl⟩)) (A n [])

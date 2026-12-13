@@ -716,7 +716,7 @@ enc_structure encPbsVerifyInput (F : PrimeOrderGroupFamily) : PbsVerifyInput F w
 /-- Native strict oracle-PPT four-move Abe–Okamoto signing session in the word ROM. Queries the
 hash oracle once on `(cm', z, msg)` and returns `none` iff the signer view check fails. -/
 noncomputable def pbsSignSessionHonest (n : ℕ) (d : F.Desc) (m : ℕ)
-    (pk sk z msg : List Bool) : WordOracleComp Unit (Option PbsSignatureWord) := do
+    (pk sk z msg : List Bool) : FunctionOracleComp Unit (Option PbsSignatureWord) := do
   let sc ← ProbOracleComp.sample (F.pbsSampleSignerCoins n d)
   let bc ← ProbOracleComp.sample (F.pbsSampleBlindingCoins n d)
   let cm := F.pbsSignerCommitWord d z sc
@@ -740,7 +740,7 @@ theorem isOraclePPTOn_pbsSignSessionHonest :
 /-- Native word-ROM verification of a `PbsSignatureWord` against public key `pk`, tag `z`,
 message `msg`, and `m`-bit hash oracle. -/
 def pbsROMVerify (d : F.Desc) (m : ℕ) (pk z msg : List Bool) (sig : PbsSignatureWord) :
-    WordOracleComp Unit Bool := do
+    FunctionOracleComp Unit Bool := do
   let cm' := F.pbsReconCommitWord d pk z sig
   let eps ← List.take m <$> ProbOracleComp.query ((), encPbsHashInput (cm', z, msg))
   return F.pbsVerifyWord d sig eps
@@ -1430,7 +1430,7 @@ theorem exists_closeTo_wordEufCmaGame_pbsStaticInfoNativeROMScheme
     (description : ℕ → F.Desc)
     (hdescription : PolynomiallyBounded fun n => (F.encDesc (description n)).length)
     (width : ℕ → ℕ) (hwq : ∀ n, 2 ^ width n ≤ F.order (description n))
-    {program : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)}
+    {program : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
     (hprogram : IsOraclePPT (encProd encBits encBits) program) :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
       (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ),

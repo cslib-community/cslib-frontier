@@ -39,7 +39,7 @@ The IND-CPA notion of the FO security theorems is two-stage IND-CPA (`cpaAdvanta
 `PKE.cpaExperiment` on `ExplicitCoinPKE.toPKE`), not the fixed-message `indCpaGame`. Adaptive
 random-oracle IND-CCA games and the security reductions live in the `FujisakiOkamoto/` submodules;
 a standalone transfer of PKE `δ`-correctness to KEM correctness is not formalized (`δ` enters only
-as a hop inside the IND-CCA bounds).
+as a hop inside the IND-CCA bounds; tracked under #5293).
 
 ## Source map and model differences
 

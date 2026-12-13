@@ -194,7 +194,7 @@ private theorem expBadInst_incorrect : ¬ expBadInst.CorrectOutputFor powerSumCi
 
 -- Strict word verifier obtained from Boolean wiring uniformity alone rejects the false claim.
 example :
-    ∃ check : LineEquation PowerSumParams → WordOracleComp Unit Bool,
+    ∃ check : LineEquation PowerSumParams → FunctionOracleComp Unit Bool,
       IsOraclePPTOn (encInstance PowerSumParams encPowerSumParams) encBool
         (verifierWithLineCheck powerSumCircuit check) ∧
       ∀ P, acceptProb (verifierWithLineCheck powerSumCircuit check expBadInst) P ≤
@@ -211,7 +211,7 @@ example :
 -- instance, rejects the false claim, and rejects a large composite modulus via AKS primality.
 example :
     4 * layerCost (powerSumCircuit expPS) ≤ expCompositeInst.modulus ∧
-    ∃ V : Instance PowerSumParams → WordOracleComp Unit Bool,
+    ∃ V : Instance PowerSumParams → FunctionOracleComp Unit Bool,
       IsOraclePPTOn (encInstance PowerSumParams encPowerSumParams) encBool V ∧
       (∃ P, 1 ≤ acceptProb (V expZeroInst) P) ∧
       (∀ P, acceptProb (V expBadInst) P ≤ 1 / 3) ∧
@@ -224,7 +224,7 @@ example :
 
 -- Fixed depth-65 circuit and modulus: affine clock over all input tables.
 example :
-    ∃ (check : LineEquation PowerSumParams → WordOracleComp Unit Bool)
+    ∃ (check : LineEquation PowerSumParams → FunctionOracleComp Unit Bool)
       (t : Instance PowerSumParams → ℕ) (c : ℕ),
       ComputesOracleInTimeOn (encInstance PowerSumParams encPowerSumParams) encBool t
         (verifierWithLineCheck powerSumCircuit check) ∧
@@ -279,7 +279,7 @@ private theorem smallBadInst_incorrect : ¬ smallBadInst.CorrectOutputFor powerS
   decide
 
 example :
-    ∃ check : LineEquation PowerSumParams → WordOracleComp Unit Bool,
+    ∃ check : LineEquation PowerSumParams → FunctionOracleComp Unit Bool,
       (∃ P : Cslib.Complexity.Prover Unit,
         Complexity.acceptProb (verifierWithLineCheck powerSumCircuit check smallInst) P = 1) ∧
       (∀ P : Cslib.Complexity.Prover Unit,
@@ -391,7 +391,7 @@ private theorem mixedBadInst_incorrect :
   decide
 
 example :
-    (∃ check : LineEquation Unit → WordOracleComp Unit Bool,
+    (∃ check : LineEquation Unit → FunctionOracleComp Unit Bool,
       (∃ P : Cslib.Complexity.Prover Unit,
         Complexity.acceptProb (verifierWithLineCheck (fun _ => mixedCircuit) check mixedGoodInst)
           P = 1) ∧
@@ -489,7 +489,7 @@ private theorem true_first_correct (p : ℕ) (suffix : List Bool) :
   simp [tableFn, List.ofFn_const, BitString.binaryValue_replicate_false]
 
 example :
-    ∃ (check : LineEquation ℕ → WordOracleComp Unit Bool) (t : Instance ℕ → ℕ)
+    ∃ (check : LineEquation ℕ → FunctionOracleComp Unit Bool) (t : Instance ℕ → ℕ)
       (Q : ℕ → ℕ),
     ComputesOracleInTimeOn (encInstance ℕ encNat) encBool t
       (verifierWithLineCheck depthCircuit check) ∧

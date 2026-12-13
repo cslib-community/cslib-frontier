@@ -7,8 +7,6 @@ Authors: Samuel Schlesinger
 module
 
 import CslibFrontier.Crypto.Computational.SecondPreimageResistant.Relations
-import CslibFrontier.Crypto.Negligible
-import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -86,7 +84,7 @@ theorem secondPreimageResistant_plantEasyBranch_id :
 
 theorem not_oneWayOn_plantEasyBranch_id :
     ¬ OneWayOn (plantEasyBranch 2 id) (fun n w => decide (w.length = n)) :=
-  not_oneWayOn_plantEasyBranch 2 id fun _ _ => decide_eq_true
+  not_oneWayOn_plantEasyBranch 2 id (Filter.Eventually.of_forall fun _ _ => decide_eq_true)
 
 /-- Separation witness between `SecondPreimageResistantOn` (Definition 8.6 on `{0,1}ⁿ`) and the
 any-length strengthening `SecondPreimageResistant`: strip a leading `false` bit. On fixed-length
@@ -211,12 +209,32 @@ theorem exercise8_23c_compressing {H : List Bool → List Bool} (hH : SecondPrei
       SecondPreimageResistant (plantEasyBranch 2 H) ∧
       ¬ OneWayOn (plantEasyBranch 2 H) (fun n w => decide (w.length = n)) := by
   refine ⟨fun w hw => ?_, (hH.mono fun _ _ _ => rfl).plantEasyBranch 2,
-    hH.plantEasyBranch 2, not_oneWayOn_plantEasyBranch 2 H fun _ _ => decide_eq_true⟩
+    hH.plantEasyBranch 2,
+    not_oneWayOn_plantEasyBranch 2 H (Filter.Eventually.of_forall fun _ _ => decide_eq_true)⟩
   rw [length_plantEasyBranch]
   split_ifs
   · omega
   · rw [hlen w hw]
     omega
+
+private theorem negligible_two_thirds_div :
+    Negligible fun n => (2 : ℝ≥0) ^ (2 * (n / 3)) / (2 : ℝ≥0) ^ n := by
+  have hhalf : Negligible fun n => (1 / 2 : ℝ≥0) ^ (n / 3) :=
+    (negligible_geometric (by norm_num : (1 / 2 : ℝ≥0) < 1)).comp_of_polynomial_bound
+      (bound := fun m => 3 * m + 2)
+      (Filter.tendsto_atTop_atTop.mpr fun b => ⟨3 * b, fun n hn => by omega⟩)
+      (by fun_prop) (Filter.Eventually.of_forall fun n => by omega)
+  refine negligible_of_le hhalf fun n => ?_
+  have hle : 2 * (n / 3) ≤ n := by omega
+  have hpow : (2 : ℝ≥0) ^ n =
+      (2 : ℝ≥0) ^ (2 * (n / 3)) * (2 : ℝ≥0) ^ (n - 2 * (n / 3)) := by
+    rw [← pow_add, Nat.add_sub_cancel' hle]
+  calc
+    (2 : ℝ≥0) ^ (2 * (n / 3)) / (2 : ℝ≥0) ^ n
+        = (1 / 2 : ℝ≥0) ^ (n - 2 * (n / 3)) := by
+            rw [hpow, div_mul_cancel_left₀ (pow_ne_zero _ two_ne_zero), one_div, inv_pow]
+    _ ≤ (1 / 2 : ℝ≥0) ^ (n / 3) :=
+          pow_le_pow_of_le_one zero_le (by norm_num) (by omega)
 
 /-- Composed **(8.17)** chain
 `HashFamily H → SecondPreimageResistant (keyDigest H) → OneWay (keyDigest H)`: second-preimage
@@ -225,32 +243,19 @@ resistance on the domain that accepts every answer gives one-wayness on that dom
 example {H : List Bool → List Bool → List Bool} (hH : HashFamily H) :
     OneWay (CollisionResistantToOneWay.keyDigest H) := by
   refine oneWayOn_true_iff.mp (hH.secondPreimageResistant_keyDigest.oneWayOn_of_outputLength
-    (outLen := fun n => 2 * (n / 3)) (fun n w hw => ?_) ?_)
-  · simp [CollisionResistantToOneWay.keyDigest, hw, hH.length_eq, two_mul,
-      Nat.min_eq_left (Nat.div_le_self n 3)]
-  · have hhalf : Negligible fun n => (1 / 2 : ℝ≥0) ^ (n / 3) :=
-      (negligible_geometric (by norm_num : (1 / 2 : ℝ≥0) < 1)).comp_of_polynomial_bound
-        (bound := fun m => 3 * m + 2)
-        (Filter.tendsto_atTop_atTop.mpr fun b => ⟨3 * b, fun n hn => by omega⟩)
-        (by fun_prop) (Filter.Eventually.of_forall fun n => by omega)
-    refine negligible_of_le hhalf fun n => ?_
-    have hle : 2 * (n / 3) ≤ n := by omega
-    calc
-      (2 : ℝ≥0) ^ (2 * (n / 3)) / (2 : ℝ≥0) ^ n
-          = (1 / 2 : ℝ≥0) ^ (n - 2 * (n / 3)) := by
-              conv_lhs => rhs; rw [← Nat.add_sub_cancel' hle, pow_add]
-              rw [div_mul_cancel_left₀ (pow_ne_zero _ two_ne_zero), one_div, inv_pow]
-      _ ≤ (1 / 2 : ℝ≥0) ^ (n / 3) :=
-            pow_le_pow_of_le_one zero_le (by norm_num) (by omega)
+    (outLen := fun n => 2 * (n / 3)) (Filter.Eventually.of_forall fun n w hw => ?_)
+    negligible_two_thirds_div)
+  simp [CollisionResistantToOneWay.keyDigest, hw, hH.length_eq, two_mul,
+    Nat.min_eq_left (Nat.div_le_self n 3)]
 
 /-- Section 8.11.1 separation on `{0,1}ⁿ`: if `f` is one-way there, `ignoreHeadBit f` stays
 one-way while failing second-preimage resistance. -/
 example {f : List Bool → List Bool} (hf : OneWayOn f fun n w => decide (w.length = n)) :
     OneWayOn (ignoreHeadBit f) (fun n w => decide (w.length = n)) ∧
       ¬ SecondPreimageResistantOn (ignoreHeadBit f) (fun n w => decide (w.length = n)) :=
-  ⟨hf.ignoreHeadBit fun n w hw => by
+  ⟨hf.ignoreHeadBit (Filter.Eventually.of_forall fun n w hw => by
       simp only [decide_eq_true_eq, List.length_tail] at hw ⊢
-      omega,
+      omega),
     not_secondPreimageResistantOn_ignoreHeadBit f <|
       Filter.eventually_ge_atTop 1 |>.mono fun n hn x hlen => by
         cases x with
@@ -279,5 +284,58 @@ example {H : List Bool → List Bool → List Bool}
         (ProbComp.eval
           (collisionGame H (fun _ _ => true) (secondPreimageToCollisionFinder adversary 1) 2)) :=
   succProbability_secondPreimageGame_keyDigest_le hlen adversary 2 1 (by decide)
+
+/-! ### Module exposure and eventually-quantified (`∀ᶠ`) witnesses -/
+
+-- All 4 reduction definitions unfold transparently across `module` boundaries (plain `import`):
+example (f : List Bool → List Bool) (adv : Inverter) (n : ℕ) (m : List Bool) :
+    inverterToSecondPreimage f adv n m = adv n (f m) :=
+  rfl
+
+example (adv : SecondPreimageFinder) (r n : ℕ) (key : List Bool) :
+    secondPreimageToCollisionFinder adv r n key = (do
+      let message ← BitString.sampleList (2 * n + r)
+      let candidate ← adv (3 * n + r) (key ++ message)
+      return (message, candidate.drop (candidate.length / 3))) :=
+  rfl
+
+example (adv : Inverter) (n : ℕ) (y : List Bool) :
+    ignoreHeadBitInverter adv n y = (List.tail <$> adv (n + 1) y) :=
+  rfl
+
+example (k n : ℕ) (d : List Bool) :
+    plantEasyBranchInverter k n d = pure (List.replicate k false ++ d.tail) :=
+  rfl
+
+-- `plantEasyBranchInverter` behavior on `false :: _` and `[]` is fixed across `module` boundaries:
+example :
+    plantEasyBranchInverter 2 0 [false, true] = pure [false, false, true] ∧
+      plantEasyBranchInverter 2 0 [] = pure [false, false] :=
+  ⟨rfl, rfl⟩
+
+-- `oneWayOn_of_outputLength` accepts `outLen` matching only for `n ≥ 1` (failing at `n = 0`):
+example {H : List Bool → List Bool → List Bool} (hH : HashFamily H) :
+    OneWay (CollisionResistantToOneWay.keyDigest H) := by
+  refine oneWayOn_true_iff.mp (hH.secondPreimageResistant_keyDigest.oneWayOn_of_outputLength
+    (outLen := fun n => if n = 0 then 99 else 2 * (n / 3)) ?_ ?_)
+  · filter_upwards [Filter.eventually_ge_atTop 1] with n hn w hw
+    simp [CollisionResistantToOneWay.keyDigest, hw, hH.length_eq, two_mul,
+      Nat.min_eq_left (Nat.div_le_self n 3), Nat.ne_of_gt hn]
+  · refine negligible_of_eventually_le negligible_two_thirds_div ?_
+    filter_upwards [Filter.eventually_ge_atTop 1] with n hn
+    simp [Nat.ne_of_gt hn]
+
+-- `OneWayOn.ignoreHeadBit` and `not_oneWayOn_plantEasyBranch` accept `valid` failing at `n = 0`:
+example {f H : List Bool → List Bool}
+    (hf : OneWayOn f fun n w => decide (1 ≤ n ∧ w.length = n)) :
+    OneWayOn (ignoreHeadBit f) (fun n w => decide (1 ≤ n ∧ w.length = n)) ∧
+      ¬ OneWayOn (plantEasyBranch 2 H) (fun n w => decide (1 ≤ n ∧ w.length = n)) := by
+  refine ⟨hf.ignoreHeadBit ?_, not_oneWayOn_plantEasyBranch 2 H ?_⟩
+  · filter_upwards [Filter.eventually_ge_atTop 1] with n hn w hw
+    simp only [decide_eq_true_eq, List.length_tail] at hw ⊢
+    omega
+  · filter_upwards [Filter.eventually_ge_atTop 1] with n hn x hx
+    simp only [decide_eq_true_eq]
+    exact ⟨hn, hx⟩
 
 end CslibFrontierTests.Crypto.SecondPreimageResistantRelations

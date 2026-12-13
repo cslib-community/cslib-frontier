@@ -36,17 +36,24 @@ register_result "conditional-ingleton-not-relaxable" where
   topic := "probability"
   sources := [
     { paper := KacedRomashchenko2013,
-      theorem := "Section III-B, Corollary 1, (I5') (Ingleton holds on closure(Γ*_n) whenever \
-        I(C;D|A) = I(A;C|D) = 0) and Section IV-A, Theorem 3 & Claim 5, eq. (9) (non-relaxability \
-        by any real linear combination l₁ I(C;D|A) + l₂ I(A;C|D))",
-      locator := "arXiv:1207.5742v4 (SHA-256 3f5baa37), §III-B Corollary 1 (I5') p. 8 and §IV-A \
-        Theorem 3 & Claim 5 eq. (9) pp. 9, 11" }
+      theorem := "Section III-B, Corollary 1, (I5') and Section IV-A, Claim 5, eq. (9) \
+        (up to the A ↔ B symmetry of □_{AB,CD})",
+      locator := "arXiv:1207.5742v4, §III-B Corollary 1 (I5') p. 8 and §IV-A Claim 5 eq. (9) \
+        p. 11" }
   ]
   theorems := [
     ingleton_of_condMutualInfo_eq_zero,
     ingleton_condMutualInfo_not_relaxable
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-11 at commit 0d67ba64b3 by reviewer-t1-1c-shard4 (agent review, \
+    not human review) against KacedRomashchenko2013 primary PDF arXiv:1207.5742v4 \
+    (https://arxiv.org/pdf/1207.5742v4, SHA-256 3f5baa37, §III-B Cor. 1 (I5') p. 8 and §IV-A \
+    Claim 5 eq. (9) p. 11 — the (I5') case of §IV Thm. 3 p. 9) and Lean declarations ingletonExpr, \
+    ingleton_of_condMutualInfo_eq_zero, and ingleton_condMutualInfo_not_relaxable. Confirmed \
+    exact equivalence with paper's (I5') (I(B:C|D) = I(C:D|B) = 0 ⇒ □_{AB,CD} ≥ 0) under the \
+    A ↔ B symmetry of □_{AB,CD} = ingletonExpr h C D A B. IEEE TIT 2013 journal pagination was \
+    not inspected directly."
   scope := "Finite-alphabet random variables over Cslib.Probability.PMF for all n ≥ 4. Proves \
     both the positive conditional inequality (I5') on AlmostEntropicCone n (derived from \
     matusFirst_ineq_almostEntropic as s → ∞) and the full non-relaxability theorem for \
@@ -60,11 +67,12 @@ register_result "chan-yeung-group-density" where
   topic := "probability"
   sources := [
     { paper := ChanYeung2002,
-      theorem := "Section IV, Lemma 4.1, Theorem 4.1, and Corollary 4.1 (closure(cone(Υ_n)) = \
-        closure(Γ*_n)) and Section V, eqs. (21)–(25) (equivalence of linear information \
-        inequalities and linear group-index inequalities)",
-      locator := "MIT 6.454 PDF (SHA-256 948f6714), §IV Lemma 4.1 p. 1993, Theorem 4.1 pp. \
-        1993–1994, Corollary 4.1 p. 1994, and §V eqs. (21)–(25) p. 1994" }
+      theorem := "Section IV, Theorem 4.1 and Corollary 4.1 (convex closure con̄(Υ_n) = Γ̄*_n, \
+        formalized via closure(cone(Υ_n))) and Section V, eqs. (20)–(25) (equivalence of linear \
+        information inequalities and linear group-index inequalities)",
+      locator := "IEEE Trans. Inf. Theory 48(7):1992–1995 (2002), MIT 6.454 PDF \
+        (mit.edu/~6.454/www_fall_2002/dslun/chan_yeung.pdf), §IV Theorem 4.1 pp. 1993–1994 \
+        (PDF pp. 2–3), Corollary 4.1 p. 1994 (PDF p. 3), and §V eqs. (20)–(25) p. 1994 (PDF p. 3)" }
   ]
   theorems := [
     entropicRegion_approx_groupCharacterizable,
@@ -72,7 +80,18 @@ register_result "chan-yeung-group-density" where
     linear_ineq_groupCharacterizable_iff_almostEntropic,
     linear_ineq_groupCharacterizable_iff_entropic
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-11 at commit 0d67ba64b3 by reviewer-t1-1c-shard4 (agent review, \
+    not human review) against ChanYeung2002 printed IEEE TIT PDF \
+    (https://www.mit.edu/~6.454/www_fall_2002/dslun/chan_yeung.pdf, SHA-256 948f6714, §IV \
+    Thm. 4.1 pp. 1993–1994, Cor. 4.1 p. 1994, §V eqs. (20)–(25) p. 1994; Lemma 4.1 p. 1993 is an \
+    external Method-of-Types Stirling estimate omitted from sources) and \
+    Lean declarations GroupCharacterizableRegion, entropicRegion_approx_groupCharacterizable, \
+    closure_cone_groupCharacterizable_eq_almostEntropic, \
+    linear_ineq_groupCharacterizable_iff_almostEntropic, and \
+    linear_ineq_groupCharacterizable_iff_entropic. Note Cor. 4.1 states convex closure \
+    con̄(Υ_n) = Γ̄*_n, equivalent to closure(cone(Υ_n)) since 0 ∈ Υ_n and Υ_n is closed under \
+    positive integer multiples. Confirmed faithful."
   scope := "Finite-alphabet random variables and finite-group subgroup-index entropy vectors \
     GroupCharacterizableRegion n over Cslib.Probability.PMF for all n : ℕ. Proves \
     entropicRegion_approx_groupCharacterizable using coordinate stabilizers in Equiv.Perm (Fin N) \

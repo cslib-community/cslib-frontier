@@ -148,7 +148,7 @@ adversary outputs `α`. -/
 
 /-- Turn a discrete-logarithm adversary `A` into a 1-query static Diffie–Hellman adversary: query
 the SDH oracle at `g` to obtain `α • g` and run `A` on the reply. -/
-def dlToSDH {q : ℕ} (g : G) (A : G → ProbComp (ZMod q)) : SDHAdversary G q := do
+@[expose] def dlToSDH {q : ℕ} (g : G) (A : G → ProbComp (ZMod q)) : SDHAdversary G q := do
   let u ← ProbOracleComp.query (spec := SDHSpec G) g
   ProbOracleComp.sample (A u)
 
@@ -229,7 +229,7 @@ with access to `elGamalDecryptOracle q α`, and accept when `B` outputs `α`. -/
 given a static-DH adversary `A`, build the key-recovery adversary `B` that runs `A` and answers each
 SDH query `v : G` by querying the ElGamal decryption oracle on `(-v, 0)` (the additive form of
 `(1 / v, 1)`). -/
-def sdhToElGamalKeyRecovery {q : ℕ} (A : SDHAdversary G q) :
+@[expose] def sdhToElGamalKeyRecovery {q : ℕ} (A : SDHAdversary G q) :
     ElGamalKeyRecoveryAdversary G q :=
   fun _ => ProbOracleComp.simulate (fun v => ProbOracleComp.query (-v, 0)) A
 
@@ -277,7 +277,7 @@ theorem queriesSatisfy_sdhToElGamalKeyRecovery {q : ℕ} (A : SDHAdversary G q) 
 /-- The converse reduction: turn an ElGamal key-recovery adversary `B` into a static-DH adversary
 by querying `g` to obtain the public key `α • g` and answering each decryption query `(v, e)` with
 `e - α • v` via one SDH query at `v`. -/
-def elGamalKeyRecoveryToSDH {q : ℕ} (g : G) (B : ElGamalKeyRecoveryAdversary G q) :
+@[expose] def elGamalKeyRecoveryToSDH {q : ℕ} (g : G) (B : ElGamalKeyRecoveryAdversary G q) :
     SDHAdversary G q := do
   let u ← ProbOracleComp.query (spec := SDHSpec G) g
   ProbOracleComp.simulate

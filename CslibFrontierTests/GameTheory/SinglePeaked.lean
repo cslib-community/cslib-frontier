@@ -8,10 +8,8 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Bipartite
-import CslibFrontier.GameTheory.Mechanism.FacilityLocation.ThreeLeafTree
 import CslibFrontier.GameTheory.SocialChoice.SinglePeaked.Ching
 import CslibFrontier.GameTheory.SocialChoice.SinglePeaked.Tree
-import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -578,8 +576,11 @@ example :
     ((Mechanism.deterministic (familyIIScheme.eval star3_isTree)).IsStrategyProof ∧
       Function.Surjective (familyIIScheme.eval star3_isTree) ∧
       FacilityLocation.IsAnonymous (familyIIScheme.eval star3_isTree)) ∧
-    ¬ ∃ P : ThreeLeafScheme star3Tripod,
-      (fun x : Fin 3 → MetricGraph star3 => x 0) = P.eval star3_isTree := by
+    ((Mechanism.deterministic (fun x : Fin 3 → MetricGraph star3 => x 0)).IsStrategyProof ∧
+      Function.Surjective (fun x : Fin 3 → MetricGraph star3 => x 0) ∧
+      ¬ ∃ P : ThreeLeafScheme star3Tripod,
+        (fun x : Fin 3 → MetricGraph star3 => x 0) = P.eval star3_isTree) := by
+  let dict0 : (Fin 3 → MetricGraph star3) → MetricGraph star3 := fun x => x 0
   have h1 : ∃ r : Fin 3, 0 < familyIScheme.low r ∧
       ∀ s : Fin 3, s ≠ r → familyIScheme.low s = 0 ∧ familyIScheme.high s = 0 := by
     rcases familyIScheme.dichotomy with h | h
@@ -594,14 +595,113 @@ example :
     · exact h
   have hII :=
     (isStrategyProof_surjective_anonymous_iff_threeLeafScheme star3_isTree star3Tripod
-      (familyIIScheme.eval star3_isTree)).mpr ⟨familyIIScheme, rfl⟩
-  refine ⟨h1, h2, hII, fun hex => ?_⟩
+      (familyIIScheme.eval star3_isTree)).mpr
+      ⟨familyIIScheme, rfl, fun _ hQ => ThreeLeafScheme.eval_injective star3_isTree hQ.symm⟩
+  have hdict_sp : (Mechanism.deterministic dict0).IsStrategyProof := by
+    rw [Mechanism.isStrategyProof_deterministic_iff]
+    intro x i z
+    by_cases hi : i = 0
+    · subst hi
+      simp [dict0, dist_nonneg]
+    · simp [dict0, Function.update_of_ne (Ne.symm hi)]
+  have hdict_onto : Function.Surjective dict0 := fun y => ⟨fun _ => y, rfl⟩
+  refine ⟨h1, h2, hII, hdict_sp, hdict_onto, fun ⟨P, hP⟩ => ?_⟩
   have hanon :=
-    ((isStrategyProof_surjective_anonymous_iff_threeLeafScheme star3_isTree star3Tripod
-      (fun x : Fin 3 → MetricGraph star3 => x 0)).mpr hex).2.2
+    ((isStrategyProof_surjective_anonymous_iff_threeLeafScheme star3_isTree star3Tripod dict0).mpr
+      ⟨P, hP, fun _ hQ => ThreeLeafScheme.eval_injective star3_isTree (hQ.symm.trans hP)⟩).2.2
   have hswap : (vertex 2 : MetricGraph star3) = vertex 1 :=
     hanon (Equiv.swap 0 1) ![vertex 1, vertex 2, vertex 1]
   exact absurd (vertex_injective hswap) (by decide)
+
+/-- Forward `.mp` direction of `isStrategyProof_surjective_anonymous_iff_threeLeafScheme` on
+`star3`: the coordinatewise tree median is strategy-proof, surjective, and anonymous, so it equals
+`P.eval star3_isTree` for a unique `ThreeLeafScheme star3Tripod`. -/
+example :
+    let med : (Fin 3 → MetricGraph star3) → MetricGraph star3 :=
+      fun x => treeMedian star3_isTree (x 0) (x 1) (x 2)
+    (Mechanism.deterministic med).IsStrategyProof ∧
+    Function.Surjective med ∧
+    FacilityLocation.IsAnonymous med ∧
+    ∃! P : ThreeLeafScheme star3Tripod, med = P.eval star3_isTree := by
+  intro med
+  have hrot {a b c : MetricGraph star3} :
+      treeMedian star3_isTree a b c = treeMedian star3_isTree b c a :=
+    eq_treeMedian_of_mem star3_isTree (treeMedian_mem_yz star3_isTree a b c)
+      (treeMedian_mem_zx star3_isTree a b c) (treeMedian_mem_xy star3_isTree a b c)
+  have hsp : (Mechanism.deterministic med).IsStrategyProof := by
+    rw [Mechanism.isStrategyProof_deterministic_iff]
+    intro x i z
+    have hlast (u v w : MetricGraph star3) :
+        dist w (treeMedian star3_isTree u v w) ≤ dist w (treeMedian star3_isTree u v z) := by
+      have hsum := dist_add_dist_eq_treeMedian star3_isTree (z := w)
+        (treeMedian_mem_xy star3_isTree u v z)
+      linarith [dist_nonneg (x := treeMedian star3_isTree u v w)
+        (y := treeMedian star3_isTree u v z)]
+    fin_cases i
+    · change dist (x 0) (med x) ≤ dist (x 0) (med (Function.update x 0 z))
+      dsimp only [med]
+      rw [Function.update_self, Function.update_of_ne (by decide),
+        Function.update_of_ne (by decide), hrot (a := x 0), hrot (a := z)]
+      exact hlast (x 1) (x 2) (x 0)
+    · change dist (x 1) (med x) ≤ dist (x 1) (med (Function.update x 1 z))
+      dsimp only [med]
+      rw [Function.update_self, Function.update_of_ne (by decide),
+        Function.update_of_ne (by decide), hrot (a := x 0) (b := x 1), hrot (a := x 1),
+        hrot (a := x 0) (b := z), hrot (a := z)]
+      exact hlast (x 2) (x 0) (x 1)
+    · change dist (x 2) (med x) ≤ dist (x 2) (med (Function.update x 2 z))
+      dsimp only [med]
+      rw [Function.update_self, Function.update_of_ne (by decide),
+        Function.update_of_ne (by decide)]
+      exact hlast (x 0) (x 1) (x 2)
+  have honto : Function.Surjective med := fun y =>
+    ⟨fun _ => y, (eq_treeMedian_of_mem star3_isTree (left_mem_interval y y)
+      (left_mem_interval y y) (left_mem_interval y y)).symm⟩
+  have hanon : FacilityLocation.IsAnonymous med := fun σ x => by
+    have hpair (a b : Fin 3) (hab : a ≠ b) : med x ∈ interval (x a) (x b) := by
+      fin_cases a <;> fin_cases b
+      · exact (hab rfl).elim
+      · exact treeMedian_mem_xy star3_isTree (x 0) (x 1) (x 2)
+      · rw [interval_comm]
+        exact treeMedian_mem_zx star3_isTree (x 0) (x 1) (x 2)
+      · rw [interval_comm]
+        exact treeMedian_mem_xy star3_isTree (x 0) (x 1) (x 2)
+      · exact (hab rfl).elim
+      · exact treeMedian_mem_yz star3_isTree (x 0) (x 1) (x 2)
+      · exact treeMedian_mem_zx star3_isTree (x 0) (x 1) (x 2)
+      · rw [interval_comm]
+        exact treeMedian_mem_yz star3_isTree (x 0) (x 1) (x 2)
+      · exact (hab rfl).elim
+    exact (eq_treeMedian_of_mem star3_isTree
+      (hpair (σ 0) (σ 1) (σ.injective.ne (by decide)))
+      (hpair (σ 1) (σ 2) (σ.injective.ne (by decide)))
+      (hpair (σ 2) (σ 0) (σ.injective.ne (by decide)))).symm
+  exact ⟨hsp, honto, hanon,
+    (isStrategyProof_surjective_anonymous_iff_threeLeafScheme star3_isTree star3Tripod med).mp
+      ⟨hsp, honto, hanon⟩⟩
+
+/-- External `module` unfolding of `ThreeLeafScheme.eval`, evaluation of `toTreeEMVS.win`, and
+uniqueness of the `ThreeLeafScheme` parameterization: `familyIScheme.eval star3_isTree` unfolds
+definitionally to `(familyIScheme.toTreeEMVS star3_isTree).eval star3_isTree`, `win` evaluates to
+`True` outward along leg `0` at `center` for `{0}` and `False` along leg `1`, and `familyIScheme`
+and `familyIIScheme` induce distinct evaluation maps. -/
+example :
+    familyIScheme.eval star3_isTree = (familyIScheme.toTreeEMVS star3_isTree).eval star3_isTree ∧
+    (familyIScheme.toTreeEMVS star3_isTree).win star3Tripod.center (star3Tripod.leaf 0) {0} ∧
+    ¬ (familyIScheme.toTreeEMVS star3_isTree).win star3Tripod.center (star3Tripod.leaf 1) {0} ∧
+    familyIScheme.eval star3_isTree ≠ familyIIScheme.eval star3_isTree := by
+  refine ⟨rfl, ?_, ?_, fun h => ?_⟩
+  · refine (familyIScheme.toTreeEMVS_win_outward_iff star3_isTree (left_mem_interval _ _)
+      (mem_branch_self (star3Tripod.leaf_ne_center 0)) {0}).mpr
+      (Or.inl ⟨?_, by decide⟩)
+    simp [familyIScheme]
+  · intro hw
+    have h := (familyIScheme.toTreeEMVS_win_outward_iff star3_isTree (left_mem_interval _ _)
+      (mem_branch_self (star3Tripod.leaf_ne_center 1)) {0}).mp hw
+    simp [familyIScheme] at h
+  · have hlow := congrFun (congrArg ThreeLeafScheme.low
+      (ThreeLeafScheme.eval_injective star3_isTree h)) 0
+    norm_num [familyIScheme, familyIIScheme] at hlow
 
 end ThreeLeafTreeClients
 
@@ -788,7 +888,7 @@ example :
   intro f₁ f₂ P_asym P_sym
   have hII :=
     (isStrategyProof_surjective_anonymous_iff_threeLeafScheme unitStar_isTree f₂).mpr
-      ⟨threeCapScheme, rfl⟩
+      ⟨threeCapScheme, rfl, fun _ hQ => ofThreeLeafScheme_injective unitStar_isTree hQ.symm⟩
   have hPO : f₂.IsParetoOptimal :=
     (Rule.IsStrategyProof.surjective_iff_isParetoOptimal unitStar_isTree hII.1).mp hII.2.1
   have hPeaks : f₂.IsPeaksOnly :=
@@ -836,9 +936,10 @@ example :
     exact unitTripod.leaf_ne_center 0 hP.symm
   refine ⟨(isStrategyProof_and_surjective_iff_exists_treeEMVS unitStar_isTree dict0).mp
       ⟨hdict_sp, hdict_onto⟩,
-    fun hex => hdict_not_anon
+    fun ⟨P, hP⟩ => hdict_not_anon
       ((isStrategyProof_surjective_anonymous_iff_threeLeafScheme
-        unitStar_isTree dict0).mpr hex).2.2,
+        unitStar_isTree dict0).mpr
+        ⟨P, hP, fun _ hQ => ofThreeLeafScheme_injective unitStar_isTree (hQ.symm.trans hP)⟩).2.2,
     hconst_gsp, hconst_not_surj,
     fun hPO => hconst_not_surj
       ((Rule.IsStrategyProof.surjective_iff_isParetoOptimal unitStar_isTree

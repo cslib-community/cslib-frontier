@@ -24,20 +24,22 @@ import Mathlib.LinearAlgebra.Matrix.ToLin
 
 Zero-`Real`, zero-`Complex` (`assert_not_exists Real`, `assert_not_exists Complex`) formalization
 of structural chordal and perfect graph theory atop `SimpleGraph`, unified onto the library's
-canonical `SimpleGraph.IsChordal`, `SimpleGraph.IsPerfectEliminationOrder`
-(`PerfectElimination.lean`), `SimpleGraph.IsPerfect`, `SimpleGraph.comparabilityGraph`
+canonical `Cslib.ForMathlib.SimpleGraph.IsChordal`,
+`Cslib.ForMathlib.SimpleGraph.IsPerfectEliminationOrder` (`PerfectElimination.lean`),
+`Cslib.ForMathlib.SimpleGraph.IsPerfect`, `SimpleGraph.comparabilityGraph`
 (`Comparability.lean`), `SimpleGraph.IsVertexSeparator` (`Separator.lean`), and Mathlib's
 `SimpleGraph.cliqueNum`, `SimpleGraph.indepNum`, `SimpleGraph.chromaticNumber`, and
 `SimpleGraph.cycleGraph`:
 
 1. **Dirac (1961), Fulkerson–Gross (1965), tree Helly, and Gavril (1974):**
-   * Reuses `SimpleGraph.IsVertexSeparator` (`Separator.lean`) and `SimpleGraph.IsChordal`
+   * Reuses `SimpleGraph.IsVertexSeparator` (`Separator.lean`) and
+     `Cslib.ForMathlib.SimpleGraph.IsChordal`
      (`PerfectElimination.lean`) to prove G. A. Dirac's (1961) minimal-vertex-separator clique
      characterization (`dirac_isChordal_iff_minSep_isClique`) and two-simplicial-vertices theorems
      (`dirac_two_nonadj_simplicial_in`, `dirac_two_simplicial_vertices`).
    * Proves D. R. Fulkerson and O. A. Gross's (1965) three-way perfect elimination ordering
      characterization (`dirac_fulkerson_gross_chordal_iff`) in terms of
-     `SimpleGraph.IsPerfectEliminationOrder`.
+     `Cslib.ForMathlib.SimpleGraph.IsPerfectEliminationOrder`.
    * Proves the Helly property for subtrees of a tree (`helly_subtrees_of_isTree`) and F. Gavril's
      (1974) subtree-intersection characterization of chordal graphs
      (`gavril_chordal_iff_subtree_intersection`).
@@ -46,7 +48,7 @@ canonical `SimpleGraph.IsChordal`, `SimpleGraph.IsPerfectEliminationOrder`
      product-inequality characterization `|S| ≤ ω(G[S]) α(G[S])`
      (`lovasz_isPerfect_iff_card_le`, following G. S. Gasparian's 1996 invertible
      `(α ω + 1) × (α ω + 1)` `J - I` incidence proof over `ℚ`), and Perfect Graph Theorem
-     `G.IsPerfect ↔ Gᶜ.IsPerfect` (`lovasz_perfect_graph_theorem`) without decidability hypotheses.
+     `IsPerfect G ↔ IsPerfect Gᶜ` (`lovasz_perfect_graph_theorem`) without decidability hypotheses.
 3. **Classical perfect classes, Földes–Hammer split graphs, interval graphs, and odd holes:**
    * Proves perfection of chordal/co-chordal, bipartite/co-bipartite, and comparability /
      co-comparability graphs (reusing `SimpleGraph.isPerfect_comparabilityGraph` and Lovász's
@@ -95,6 +97,9 @@ assert_not_exists Complex
 
 namespace Cslib.Combinatorics.ChordalAndPerfectGraphs
 
+open Cslib.ForMathlib.SimpleGraph
+  (IsChordal IsPerfect IsPerfectEliminationOrder IsSeparator isPerfect_iff_forall_colorable)
+
 universe u
 
 /-! ### 1. G. A. Dirac (1961), Fulkerson–Gross (1965), & F. Gavril (1974) chordal graph theory -/
@@ -122,7 +127,7 @@ private theorem mem_reachAvoiding_singleton_iff {V : Type u} {G : SimpleGraph V}
   by_cases hu : u ∈ K
   · constructor
     · intro hw
-      have hsep : G.IsSeparator {u} {w} (K : Set V) :=
+      have hsep : IsSeparator G {u} {w} (K : Set V) :=
         SimpleGraph.isSeparator_of_subset_left (Set.singleton_subset_iff.2 hu)
       exact ((SimpleGraph.isSeparator_iff_forall_notMem_reachAvoiding.1 hsep) w rfl hw).elim
     · rintro ⟨p, hp⟩
@@ -318,7 +323,7 @@ private theorem exists_chordless_internal_path {V : Type u} {G : SimpleGraph V} 
 /-- **G. A. Dirac's (1961) Minimal-Vertex-Separator Clique Theorem (`iff`).** A finite graph `G`
 is chordal iff every inclusion-minimal `u`–`v` vertex separator of `G` is a clique. -/
 theorem dirac_isChordal_iff_minSep_isClique {V : Type u} [Finite V] (G : SimpleGraph V) :
-    G.IsChordal ↔
+    IsChordal G ↔
       ∀ u v : V, ∀ K : Finset V, IsMinVertexSeparator G u v K → G.IsClique (K : Set V) := by
   classical
   constructor
@@ -435,7 +440,7 @@ private theorem isClique_map_subtype_val {V : Type u} {G : SimpleGraph V} {S : F
 vertex subset `S` that is not a clique contains two distinct non-adjacent vertices simplicial in
 `G[S]`. -/
 theorem dirac_two_nonadj_simplicial_in {V : Type u} {G : SimpleGraph V}
-    (hG : G.IsChordal) {S : Finset V} (hnotclique : ¬ G.IsClique (S : Set V)) :
+    (hG : IsChordal G) {S : Finset V} (hnotclique : ¬ G.IsClique (S : Set V)) :
     ∃ x y : V, x ≠ y ∧ ¬ G.Adj x y ∧ IsSimplicialIn G S x ∧ IsSimplicialIn G S y := by
   classical
   have hmain : ∀ m : ℕ, ∀ S : Finset V, S.card ≤ m → ¬ G.IsClique (S : Set V) →
@@ -454,7 +459,7 @@ theorem dirac_two_nonadj_simplicial_in {V : Type u} {G : SimpleGraph V}
         exact hnc fun a ha b hb hab => hall a ha b hb hab
       obtain ⟨a, haS, b, hbS, hab, hnotadj⟩ := hpair
       let G' := G.induce (S : Set V)
-      have hG' : G'.IsChordal := hG.induce (S : Set V)
+      have hG' : IsChordal G' := hG.induce (S : Set V)
       let a' : (S : Set V) := ⟨a, haS⟩
       let b' : (S : Set V) := ⟨b, hbS⟩
       have hab' : a' ≠ b' := fun h => hab (congrArg Subtype.val h)
@@ -541,7 +546,7 @@ theorem dirac_two_nonadj_simplicial_in {V : Type u} {G : SimpleGraph V}
 vertices has two distinct simplicial vertices, and if not complete (`G ≠ ⊤`), two non-adjacent
 simplicial vertices. -/
 theorem dirac_two_simplicial_vertices {V : Type u} [Fintype V] {G : SimpleGraph V}
-    (hG : G.IsChordal) (hcard : 2 ≤ Fintype.card V) :
+    (hG : IsChordal G) (hcard : 2 ≤ Fintype.card V) :
     (∃ x y : V, x ≠ y ∧ IsSimplicialVertex G x ∧ IsSimplicialVertex G y) ∧
       (G ≠ ⊤ →
         ∃ x y : V, x ≠ y ∧ ¬ G.Adj x y ∧ IsSimplicialVertex G x ∧ IsSimplicialVertex G y) := by
@@ -568,14 +573,15 @@ theorem dirac_two_simplicial_vertices {V : Type u} [Fintype V] {G : SimpleGraph 
     exact ⟨x, y, hxy, hx, hy⟩
 
 /-- **Dirac (1961) — Fulkerson–Gross (1965) 3-Way Chordal Equivalence (`iff`).** A finite graph is
-chordal iff it admits a full-vertex `SimpleGraph.IsPerfectEliminationOrder` iff every nonempty
+chordal iff it admits a full-vertex `Cslib.ForMathlib.SimpleGraph.IsPerfectEliminationOrder` iff
+every nonempty
 induced subgraph contains a simplicial vertex. -/
 theorem dirac_fulkerson_gross_chordal_iff {V : Type u} [Finite V] (G : SimpleGraph V) :
-    (G.IsChordal ↔ ∃ σ : List V, G.IsPerfectEliminationOrder σ ∧ ∀ v, v ∈ σ) ∧
-      (G.IsChordal ↔ ∀ S : Finset V, S.Nonempty → ∃ v ∈ S, IsSimplicialIn G S v) := by
+    (IsChordal G ↔ ∃ σ : List V, IsPerfectEliminationOrder G σ ∧ ∀ v, v ∈ σ) ∧
+      (IsChordal G ↔ ∀ S : Finset V, S.Nonempty → ∃ v ∈ S, IsSimplicialIn G S v) := by
   classical
   cases nonempty_fintype V
-  have h1_to_3 : G.IsChordal → ∀ S : Finset V, S.Nonempty → ∃ v ∈ S, IsSimplicialIn G S v := by
+  have h1_to_3 : IsChordal G → ∀ S : Finset V, S.Nonempty → ∃ v ∈ S, IsSimplicialIn G S v := by
     intro hG S hSne
     by_cases hcl : G.IsClique (S : Set V)
     · obtain ⟨v, hv⟩ := hSne
@@ -583,10 +589,10 @@ theorem dirac_fulkerson_gross_chordal_iff {V : Type u} [Finite V] (G : SimpleGra
     · obtain ⟨x, _, _, _, hx, _⟩ := dirac_two_nonadj_simplicial_in hG hcl
       exact ⟨x, hx.left, hx⟩
   have h3_to_2 : (∀ S : Finset V, S.Nonempty → ∃ v ∈ S, IsSimplicialIn G S v) →
-      ∃ σ : List V, G.IsPerfectEliminationOrder σ ∧ ∀ v, v ∈ σ := by
+      ∃ σ : List V, IsPerfectEliminationOrder G σ ∧ ∀ v, v ∈ σ := by
     intro hall
     have hbuild : ∀ (n : ℕ) (S : Finset V), S.card = n →
-        ∃ σ : List V, G.IsPerfectEliminationOrder σ ∧ ∀ x, x ∈ σ ↔ x ∈ S := by
+        ∃ σ : List V, IsPerfectEliminationOrder G σ ∧ ∀ x, x ∈ σ ↔ x ∈ S := by
       intro n
       induction n with
       | zero =>
@@ -627,7 +633,7 @@ theorem dirac_fulkerson_gross_chordal_iff {V : Type u} [Finite V] (G : SimpleGra
             (eq_or_ne x v).imp id fun hne => ⟨hne, hx⟩⟩
     obtain ⟨σ, hσ, hmem⟩ := hbuild (Fintype.card V) Finset.univ Finset.card_univ
     exact ⟨σ, hσ, fun v => (hmem v).2 (Finset.mem_univ v)⟩
-  have h2_to_1 : (∃ σ : List V, G.IsPerfectEliminationOrder σ ∧ ∀ v, v ∈ σ) → G.IsChordal :=
+  have h2_to_1 : (∃ σ : List V, IsPerfectEliminationOrder G σ ∧ ∀ v, v ∈ σ) → IsChordal G :=
     fun ⟨_, hσ, hmem⟩ => hσ.isChordal hmem
   exact ⟨⟨fun h => h3_to_2 (h1_to_3 h), h2_to_1⟩, ⟨h1_to_3, fun h => h2_to_1 (h3_to_2 h)⟩⟩
 
@@ -867,12 +873,12 @@ private theorem attachLeafGraph_isTree {m : ℕ} {T : SimpleGraph (Fin m)} (hT :
 /-- **F. Gavril's (1974) Subtree-Intersection Characterization (`iff`).** A finite graph `G` is
 chordal iff it is the intersection graph of nonempty connected subtrees of a finite tree. -/
 theorem gavril_chordal_iff_subtree_intersection {V : Type u} [Finite V] (G : SimpleGraph V) :
-    G.IsChordal ↔ HasSubtreeIntersectionRep G := by
+    IsChordal G ↔ HasSubtreeIntersectionRep G := by
   classical
   cases nonempty_fintype V
   constructor
   · have hmain : ∀ n : ℕ, ∀ (W : Type u) [Fintype W] (H : SimpleGraph W),
-        Fintype.card W = n → H.IsChordal → HasSubtreeIntersectionRep H := by
+        Fintype.card W = n → IsChordal H → HasSubtreeIntersectionRep H := by
       intro n
       induction n with
       | zero =>
@@ -892,7 +898,7 @@ theorem gavril_chordal_iff_subtree_intersection {V : Type u} [Finite V] (G : Sim
             (Finset.card_pos.1 (by simp [hcard]))
         let W' := {u : W // u ≠ v₀}
         let H' : SimpleGraph W' := H.induce {u : W | u ≠ v₀}
-        have hH' : H'.IsChordal := hH.induce _
+        have hH' : IsChordal H' := hH.induce _
         have hcard' : Fintype.card W' = n := by
           have h1 := Fintype.card_subtype_compl (fun u : W => u = v₀)
           simp only [Fintype.card_unique] at h1
@@ -1194,12 +1200,12 @@ instance instDecidableRelReplicateVertexGraphAdj {V : Type u} [DecidableEq V]
     | none, none => inferInstanceAs (Decidable False)
 
 /-- **L. Lovász's (1972) Replication Lemma.** Replicating any vertex of a perfect graph preserves
-perfection (`SimpleGraph.IsPerfect`). -/
+perfection (`Cslib.ForMathlib.SimpleGraph.IsPerfect`). -/
 theorem lovasz_replication_isPerfect {V : Type u} {G : SimpleGraph V}
-    (hG : G.IsPerfect) (v₀ : V) : (replicateVertexGraph G v₀).IsPerfect := by
+    (hG : IsPerfect G) (v₀ : V) : IsPerfect (replicateVertexGraph G v₀) := by
   classical
   let G' := replicateVertexGraph G v₀
-  rw [SimpleGraph.isPerfect_iff_forall_colorable]
+  rw [isPerfect_iff_forall_colorable]
   intro S
   let H' := G'.induce (S : Set (Option V))
   by_cases hboth : none ∈ S ∧ some v₀ ∈ S
@@ -1210,7 +1216,7 @@ theorem lovasz_replication_isPerfect {V : Type u} {G : SimpleGraph V}
     have hv₀S₀ : v₀ ∈ S₀ := Finset.mem_preimage.2 hv₀
     have hω_pos : 1 ≤ ω :=
       Nat.one_le_iff_ne_zero.2 (@SimpleGraph.cliqueNum_ne_zero_of_finite _ H₀ ⟨⟨v₀, hv₀S₀⟩⟩ _)
-    obtain ⟨c₀⟩ := SimpleGraph.isPerfect_iff_forall_colorable.1 hG S₀
+    obtain ⟨c₀⟩ := isPerfect_iff_forall_colorable.1 hG S₀
     let incl : H₀ ↪g H' := ⟨⟨fun x => ⟨some x.val, Finset.mem_preimage.1 x.prop⟩,
       fun _ _ h => Subtype.ext (Option.some_injective V (congrArg Subtype.val h))⟩, Iff.rfl⟩
     have hcolor_ext (I₀ : Finset (S₀ : Set V)) {k : ℕ}
@@ -1294,22 +1300,22 @@ theorem lovasz_replication_isPerfect {V : Type u} {G : SimpleGraph V}
           · exact (or_iff_right fun h : a = v₀ => hboth ⟨hb, h ▸ ha⟩).symm
           · exact Iff.rfl }
     rw [SimpleGraph.colorable_congr e, e.cliqueNum_eq]
-    exact SimpleGraph.isPerfect_iff_forall_colorable.1 hG T
+    exact isPerfect_iff_forall_colorable.1 hG T
 
 /-- **L. Lovász's (1972) Product Inequality Characterization (`iff`, via G. S. Gasparian 1996).**
 A graph `G` is perfect iff every finite `S : Finset V` satisfies
 `S.card ≤ (G.induce (S : Set V)).cliqueNum * (G.induce (S : Set V)).indepNum`. Proved over `ℚ`
 with zero `Real` imports. -/
 theorem lovasz_isPerfect_iff_card_le {V : Type u} (G : SimpleGraph V) :
-    G.IsPerfect ↔
+    IsPerfect G ↔
       ∀ S : Finset V,
         S.card ≤ (G.induce (S : Set V)).cliqueNum * (G.induce (S : Set V)).indepNum := by
   classical
   refine ⟨fun hG S => by
-      have hcol := SimpleGraph.isPerfect_iff_forall_colorable.1 hG S
+      have hcol := isPerfect_iff_forall_colorable.1 hG S
       have h := card_le_indepNum_mul_of_colorable hcol
       simpa only [Finset.coe_sort_coe, Fintype.card_coe, Nat.mul_comm] using h,
-    fun hbound => SimpleGraph.isPerfect_iff_forall_colorable.2 fun S => ?_⟩
+    fun hbound => isPerfect_iff_forall_colorable.2 fun S => ?_⟩
   have hmain : ∀ n : ℕ, ∀ (W : Type u) [Fintype W] (H : SimpleGraph W),
       Fintype.card W = n →
       (∀ T : Finset W,
@@ -1507,7 +1513,7 @@ theorem lovasz_isPerfect_iff_card_le {V : Type u} (G : SimpleGraph V) :
 /-- **L. Lovász's (1972) Perfect Graph Theorem (`0 Real`).** A simple graph is perfect iff its
 complement is perfect. -/
 theorem lovasz_perfect_graph_theorem {V : Type u} (G : SimpleGraph V) :
-    G.IsPerfect ↔ Gᶜ.IsPerfect := by
+    IsPerfect G ↔ IsPerfect Gᶜ := by
   rw [lovasz_isPerfect_iff_card_le G, lovasz_isPerfect_iff_card_le Gᶜ]
   refine forall_congr' fun S => ?_
   rw [induce_compl, SimpleGraph.cliqueNum_compl, SimpleGraph.indepNum_compl, Nat.mul_comm]
@@ -1515,13 +1521,13 @@ theorem lovasz_perfect_graph_theorem {V : Type u} (G : SimpleGraph V) :
 /-! ### 3. Classical perfect classes, Földes–Hammer split graphs, interval graphs, & odd holes -/
 
 /-- **Perfection of all chordal and co-chordal graphs** (yielding minimum clique cover `= α`). -/
-theorem chordal_and_cochordal_isPerfect {V : Type u} {G : SimpleGraph V} (hG : G.IsChordal) :
-    G.IsPerfect ∧ Gᶜ.IsPerfect ∧
+theorem chordal_and_cochordal_isPerfect {V : Type u} {G : SimpleGraph V} (hG : IsChordal G) :
+    IsPerfect G ∧ IsPerfect Gᶜ ∧
       ∀ S : Finset V,
         (Gᶜ.induce (S : Set V)).chromaticNumber = (G.induce (S : Set V)).indepNum := by
   classical
-  have hperf : G.IsPerfect := by
-    rw [SimpleGraph.isPerfect_iff_forall_colorable]
+  have hperf : IsPerfect G := by
+    rw [isPerfect_iff_forall_colorable]
     have hmain : ∀ n (S : Finset V), S.card = n →
         (G.induce (S : Set V)).Colorable (G.induce (S : Set V)).cliqueNum := fun n =>
       Nat.strong_induction_on n fun n ih S hScard => by
@@ -1576,16 +1582,16 @@ theorem chordal_and_cochordal_isPerfect {V : Type u} {G : SimpleGraph V} (hG : G
             Set.isEmpty_coe_sort.2 (Finset.coe_eq_empty.2 (Finset.not_nonempty_iff_eq_empty.1 hSne))
           exact SimpleGraph.Colorable.of_isEmpty _
     exact fun S => hmain S.card S rfl
-  have hperf_compl : Gᶜ.IsPerfect := (lovasz_perfect_graph_theorem G).1 hperf
+  have hperf_compl : IsPerfect Gᶜ := (lovasz_perfect_graph_theorem G).1 hperf
   refine ⟨hperf, hperf_compl, fun S => ?_⟩
   rw [SimpleGraph.isPerfect_iff.1 hperf_compl S, induce_compl, SimpleGraph.cliqueNum_compl]
 
 /-- **Perfection of all bipartite and co-bipartite graphs.** -/
 theorem bipartite_and_cobipartite_isPerfect {V : Type u} {G : SimpleGraph V}
-    (hG : G.Colorable 2) : G.IsPerfect ∧ Gᶜ.IsPerfect := by
+    (hG : G.Colorable 2) : IsPerfect G ∧ IsPerfect Gᶜ := by
   classical
-  have hperf : G.IsPerfect := by
-    rw [SimpleGraph.isPerfect_iff_forall_colorable]
+  have hperf : IsPerfect G := by
+    rw [isPerfect_iff_forall_colorable]
     intro S
     by_cases hSne : S.Nonempty
     · by_cases hedge : ∃ x y : (S : Set V), (G.induce (S : Set V)).Adj x y
@@ -1618,7 +1624,7 @@ of some partial order on `V`. -/
 `SimpleGraph.isPerfect_comparabilityGraph` & R. P. Dilworth 1950 via Lovász's Perfect Graph
 Theorem). -/
 theorem comparability_and_cocomparability_isPerfect {V : Type u} {G : SimpleGraph V}
-    (hG : IsComparabilityGraph G) : G.IsPerfect ∧ Gᶜ.IsPerfect := by
+    (hG : IsComparabilityGraph G) : IsPerfect G ∧ IsPerfect Gᶜ := by
   obtain ⟨_, rfl⟩ := hG
   exact ⟨SimpleGraph.isPerfect_comparabilityGraph,
     (lovasz_perfect_graph_theorem _).1 SimpleGraph.isPerfect_comparabilityGraph⟩
@@ -1677,7 +1683,7 @@ private theorem cycleGraph_emb_five {V : Type u} {G : SimpleGraph V} {a b c d e 
         n3, n3', n4, n4', n5, n5']
 
 private theorem isChordal_of_isSplitGraph {V : Type u} {G : SimpleGraph V}
-    (hsplit : IsSplitGraph G) : G.IsChordal := by
+    (hsplit : IsSplitGraph G) : IsChordal G := by
   obtain ⟨C, hC_clq, hC_ind⟩ := hsplit
   rw [SimpleGraph.isChordal_iff_not_cycleGraph_isIndContained]
   rintro n hn ⟨f⟩
@@ -1722,14 +1728,14 @@ private theorem isChordal_of_isSplitGraph {V : Type u} {G : SimpleGraph V}
 /-- **S. Földes & P. L. Hammer's (1977) Split Graph Theorem (`iff`).** `G` is a split graph iff
 both `G` and `Gᶜ` are chordal iff `G` is `{2 K_2, C_4, C_5}`-free; every split graph is perfect. -/
 theorem foldes_hammer_split_graph_iff {V : Type u} [Finite V] (G : SimpleGraph V) :
-    (IsSplitGraph G ↔ G.IsChordal ∧ Gᶜ.IsChordal) ∧
+    (IsSplitGraph G ↔ IsChordal G ∧ IsChordal Gᶜ) ∧
       (IsSplitGraph G ↔
         IsTwoK2Free G ∧ ¬ SimpleGraph.IsIndContained (SimpleGraph.cycleGraph 4) G ∧
           ¬ SimpleGraph.IsIndContained (SimpleGraph.cycleGraph 5) G) ∧
-      (IsSplitGraph G → G.IsPerfect) := by
+      (IsSplitGraph G → IsPerfect G) := by
   classical
   cases nonempty_fintype V
-  have h12 : IsSplitGraph G → G.IsChordal ∧ Gᶜ.IsChordal := by
+  have h12 : IsSplitGraph G → IsChordal G ∧ IsChordal Gᶜ := by
     intro hsplit
     refine ⟨isChordal_of_isSplitGraph hsplit, ?_⟩
     obtain ⟨C, hC_clq, hC_ind⟩ := hsplit
@@ -1740,7 +1746,7 @@ theorem foldes_hammer_split_graph_iff {V : Type u} [Finite V] (G : SimpleGraph V
       have hxC : x ∈ C := by_contra fun h => hx (Finset.mem_sdiff.2 ⟨Finset.mem_univ x, h⟩)
       have hyC : y ∈ C := by_contra fun h => hy (Finset.mem_sdiff.2 ⟨Finset.mem_univ y, h⟩)
       exact hpair.right (hC_clq x hxC y hyC hpair.left)
-  have h23 : G.IsChordal ∧ Gᶜ.IsChordal →
+  have h23 : IsChordal G ∧ IsChordal Gᶜ →
       IsTwoK2Free G ∧ ¬ SimpleGraph.IsIndContained (SimpleGraph.cycleGraph 4) G ∧
         ¬ SimpleGraph.IsIndContained (SimpleGraph.cycleGraph 5) G := by
     rintro ⟨hG, hGc⟩
@@ -1956,10 +1962,10 @@ private theorem subdividedClawGraph_isTree : subdividedClawGraph.IsTree := by
   exact SimpleGraph.parentTree_isTree hlt
 
 private theorem intervalGraph_props {W : Type u} (H : SimpleGraph W) (hH : IsIntervalGraph H) :
-    H.IsChordal ∧ H.IsPerfect ∧ IsComparabilityGraph Hᶜ ∧
+    IsChordal H ∧ IsPerfect H ∧ IsComparabilityGraph Hᶜ ∧
     ∀ a b c : W, ¬ IsAsteroidalTriple H a b c := by
   obtain ⟨l, r, hlr, hadj⟩ := hH
-  have hchord : H.IsChordal := by
+  have hchord : IsChordal H := by
     rw [SimpleGraph.isChordal_iff_not_cycleGraph_isIndContained]
     rintro n hn ⟨f⟩
     obtain ⟨i₀, -, hi₀⟩ := Finset.exists_min_image Finset.univ (fun i : Fin n => r (f i))
@@ -1992,7 +1998,7 @@ private theorem intervalGraph_props {W : Type u} (H : SimpleGraph W) (hH : IsInt
       (max_le ((le_max_right _ _).trans (hp_int.trans (min_le_left _ _)))
         ((le_max_right _ _).trans (hn_int.trans (min_le_left _ _)))).trans
         (le_min (hi₀ prev (Finset.mem_univ _)) (hi₀ next (Finset.mem_univ _)))
-  have hperf : H.IsPerfect := (chordal_and_cochordal_isPerfect hchord).left
+  have hperf : IsPerfect H := (chordal_and_cochordal_isPerfect hchord).left
   have hdisj : ∀ u v : W, u ≠ v → ¬ H.Adj u v → r u < l v ∨ r v < l u := fun u v huv hnadj => by
     rw [hadj u v huv] at hnadj
     by_contra hneither
@@ -2056,14 +2062,14 @@ whereas `subdividedClawGraph` is a tree (hence chordal and perfect) with asteroi
 `(4, 5, 6)`, so strictly not an integer interval graph. -/
 theorem intervalGraph_chordal_perfect_atFree_and_separation {V : Type u} (G : SimpleGraph V) :
     (IsIntervalGraph G →
-      G.IsChordal ∧ G.IsPerfect ∧ IsComparabilityGraph Gᶜ ∧
+      IsChordal G ∧ IsPerfect G ∧ IsComparabilityGraph Gᶜ ∧
       ∀ a b c : V, ¬ IsAsteroidalTriple G a b c) ∧
-    (subdividedClawGraph.IsTree ∧ subdividedClawGraph.IsChordal ∧
-      subdividedClawGraph.IsPerfect ∧
+    (subdividedClawGraph.IsTree ∧ IsChordal subdividedClawGraph ∧
+      IsPerfect subdividedClawGraph ∧
       IsAsteroidalTriple subdividedClawGraph 4 5 6 ∧ ¬ IsIntervalGraph subdividedClawGraph) := by
   have htree : subdividedClawGraph.IsTree := subdividedClawGraph_isTree
-  have hclaw_chord : subdividedClawGraph.IsChordal := fun _ p hp _ _ => htree.isAcyclic p hp
-  have hclaw_perf : subdividedClawGraph.IsPerfect :=
+  have hclaw_chord : IsChordal subdividedClawGraph := fun _ p hp _ _ => htree.isAcyclic p hp
+  have hclaw_perf : IsPerfect subdividedClawGraph :=
     (chordal_and_cochordal_isPerfect hclaw_chord).left
   have hclaw_AT : IsAsteroidalTriple subdividedClawGraph 4 5 6 := by
     have hwalk4 : ∀ (a u v b c : Fin 7),
@@ -2093,13 +2099,13 @@ theorem oddHole_and_oddAntihole_imperfect {k : ℕ} (hk : 2 ≤ k) :
     (SimpleGraph.cycleGraph (2 * k + 1)).cliqueNum = 2 ∧
       (SimpleGraph.cycleGraph (2 * k + 1)).indepNum = k ∧
       (SimpleGraph.cycleGraph (2 * k + 1)).chromaticNumber = 3 ∧
-      ¬ (SimpleGraph.cycleGraph (2 * k + 1)).IsPerfect ∧
+      ¬ IsPerfect (SimpleGraph.cycleGraph (2 * k + 1)) ∧
       (SimpleGraph.cycleGraph (2 * k + 1))ᶜ.cliqueNum = k ∧
       (SimpleGraph.cycleGraph (2 * k + 1))ᶜ.indepNum = 2 ∧
       (SimpleGraph.cycleGraph (2 * k + 1))ᶜ.chromaticNumber = (k + 1 : ℕ) ∧
-      ¬ (SimpleGraph.cycleGraph (2 * k + 1))ᶜ.IsPerfect ∧
-      ((SimpleGraph.cycleGraph 4).IsPerfect ∧
-        ¬ (SimpleGraph.cycleGraph 4).IsChordal) := by
+      ¬ IsPerfect (SimpleGraph.cycleGraph (2 * k + 1))ᶜ ∧
+      (IsPerfect (SimpleGraph.cycleGraph 4) ∧
+        ¬ IsChordal (SimpleGraph.cycleGraph 4)) := by
   let n := 2 * k + 1
   let Cn := SimpleGraph.cycleGraph n
   have hadj_iff : ∀ u v : Fin n, Cn.Adj u v ↔
@@ -2158,7 +2164,7 @@ theorem oddHole_and_oddAntihole_imperfect {k : ℕ} (hk : 2 ≤ k) :
         omega
   have hχ : Cn.chromaticNumber = 3 :=
     SimpleGraph.chromaticNumber_cycleGraph_of_odd n (by omega) ⟨k, rfl⟩
-  have hnot_perf : ¬ Cn.IsPerfect := fun hperf => by
+  have hnot_perf : ¬ IsPerfect Cn := fun hperf => by
     have := hperf.chromaticNumber_eq_cliqueNum
     rw [hχ, hω] at this
     norm_num at this
@@ -2185,15 +2191,15 @@ theorem oddHole_and_oddAntihole_imperfect {k : ℕ} (hk : 2 ≤ k) :
       have hcard := card_le_indepNum_mul_of_colorable hm
       rw [Fintype.card_fin, hαc] at hcard
       omega)
-  have hnot_perfc : ¬ Cnᶜ.IsPerfect := fun hperf => by
+  have hnot_perfc : ¬ IsPerfect Cnᶜ := fun hperf => by
     have h := hperf.chromaticNumber_eq_cliqueNum
     rw [hχc, hωc] at h
     have h' : k + 1 = k := Nat.cast_injective h
     omega
-  have hC4_perf : (SimpleGraph.cycleGraph 4).IsPerfect :=
+  have hC4_perf : IsPerfect (SimpleGraph.cycleGraph 4) :=
     (bipartite_and_cobipartite_isPerfect
       (SimpleGraph.IsBipartite.cycleGraph_of_even ⟨2, rfl⟩)).left
-  have hC4_not_chord : ¬ (SimpleGraph.cycleGraph 4).IsChordal := fun h =>
+  have hC4_not_chord : ¬ IsChordal (SimpleGraph.cycleGraph 4) := fun h =>
     SimpleGraph.isChordal_iff_not_cycleGraph_isIndContained.1 h 4 le_rfl
       ⟨SimpleGraph.Embedding.refl⟩
   exact ⟨hω, hα, hχ, hnot_perf, hωc, hαc, hχc, hnot_perfc, hC4_perf, hC4_not_chord⟩

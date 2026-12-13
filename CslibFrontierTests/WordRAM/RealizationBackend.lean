@@ -71,16 +71,24 @@ def stackClient : (Stack.spec 4 2).Client (Option ℕ × ℕ) :=
       else .pure (none, n)
 
 -- The native stack runs the client from the empty stack, one operation at a time: it pops the
--- pushed value, ends empty, and spends at most the constant `K` on each of its four calls.
-example : ∃ K, ∃ y traces,
+-- pushed value, ends empty, and spends at most the uniform per-operation bound from
+-- `instruction_bound` (and explicitly `Backend.factor certificates * 23`) on each of its four
+-- calls.
+example : ∃ y traces,
     Executes ((backend 4 2 ⟨⟨3, 1⟩, ⟨4, 2⟩⟩).exec 4) stackClient
         (Backend.data certificates ⟨fun _ => 0, 6⟩) (some 7, 0) y traces ∧
-      total id traces ≤ 4 * K := by
-  obtain ⟨K, hK⟩ := instruction_bound
-  obtain ⟨y, traces, he, -, hb⟩ := Bound.exists_executes_const (hK _) stackClient empty_rep (by
+      total id traces ≤ 4 * instruction_bound.choose ∧
+      total id traces ≤ 4 * (Backend.factor certificates * 23) := by
+  have hv : (Stack.spec 4 2).ValidHistory [] ((Stack.spec 4 2).clientHistory [] stackClient) := by
     change (0 < 2 ∧ Fits 4 7) ∧ True ∧ True ∧ True ∧ True
-    decide)
-  exact ⟨K, y, traces, he, hb⟩
+    decide
+  obtain ⟨y, traces, he, -, hb⟩ :=
+    Bound.exists_executes_const (instruction_bound.choose_spec _) stackClient empty_rep hv
+  let hL := Stack.Memory.valid_allocLayout (w := 4) (f := 3) (C := 2) (by decide)
+  have hB : Bound (implementation hL) id fun _ _ => Backend.factor certificates * 23 :=
+    Backend.bound (implements hL) (Stack.Memory.amortized hL) 19 fun o _ _ => by
+      cases o <;> exact Nat.le_of_ble_eq_true rfl
+  exact ⟨y, traces, he, hb, hB.client_const empty_rep hv he⟩
 
 -- Two stacks with disjoint layouts: product operations select tags of `Tag ⊕ Tag`.
 example {w C : ℕ} {L₁ L₂ : Stack.Memory.Layout} (h₁ : L₁.Valid w C) (h₂ : L₂.Valid w C) :
@@ -470,14 +478,17 @@ private theorem singleton_wf : Memory.WellFormed 4 singleton := by
   · split <;> decide
 
 -- A maximum-word push executes the generic certificate on a complete runtime layout.
-example : ∃ r C, ∃ (code : Code .exact r) (x y : Data r),
-    ExecWithin 4 code x y (C * 14) ∧ y.mem 3 = 15 ∧ y.mem 10 = 7 := by
-  obtain ⟨n, C, emit, he⟩ := realizes_push
-  let x := packed (t := 0 + n + 1) (pushWords (L, 15)) empty
-  obtain ⟨hi, hd, hf, hs⟩ := layout 5 (0 + n + 1)
+example : ∃ y,
+    ExecWithin 4
+      (realizes_push.code (r := 1 + (5 + (0 + realizes_push.scratchSize + 1))) front src tmp)
+      (packed (t := 0 + realizes_push.scratchSize + 1) (pushWords (L, 15)) empty)
+      y (realizes_push.factor * 14) ∧
+      y.mem 2 = 1 ∧ y.mem 3 = 15 ∧ y.mem 10 = 7 := by
+  let x := packed (t := 0 + realizes_push.scratchSize + 1) (pushWords (L, 15)) empty
+  obtain ⟨hi, hd, hf, hs⟩ := layout 5 (0 + realizes_push.scratchSize + 1)
   have hx : x.Bounded 4 := packed_bounded (by intro i; fin_cases i <;> decide) empty_wf
-  have hin := packed_input (t := 0 + n + 1) (pushWords (L, 15)) empty
-  have hm := packed_state (t := 0 + n + 1) (pushWords (L, 15)) empty
+  have hin := packed_input (t := 0 + realizes_push.scratchSize + 1) (pushWords (L, 15)) empty
+  have hm := packed_state (t := 0 + realizes_push.scratchSize + 1) (pushWords (L, 15)) empty
   have hsafe : L.Valid 4 L.items.length ∧ Stack.Memory.Inv L (memoryState front x) ∧
       (memoryState front x).mem L.count.base < L.items.length := by
     rw [hm]
@@ -486,24 +497,36 @@ example : ∃ r C, ∃ (code : Code .exact r) (x y : Data r),
       ((Memory.spec 4).clientHistory (memoryState front x) (Stack.Memory.push L 15)) := by
     rw [hm]
     decide
-  obtain ⟨y, hy, hmem, _, _⟩ := (he front src tmp hi hd hf hs).2 4 (L, 15) x hx hin hsafe hv
+  obtain ⟨y, hy, hmem, _, _⟩ :=
+    (realizes_push.code_spec front src tmp hi hd hf hs).2 4 (L, 15) x hx hin hsafe hv
   rw [hm] at hy hmem
-  refine ⟨_, C, emit front src tmp, x, y, hy, ?_, ?_⟩
+  refine ⟨y, hy, ?_, ?_, ?_⟩
+  · exact congrArg (fun s : Memory.State => s.mem 2) hmem
   · exact congrArg (fun s : Memory.State => s.mem 3) hmem
   · exact congrArg (fun s : Memory.State => s.mem 10) hmem
 
 -- One native pop body handles both actual branches. The positive branch returns the maximum
 -- word as (tag=1,payload=15), while the empty branch returns (0,0).
-example : ∃ r C, ∃ (code : Code .exact r) (x y x₀ y₀ : Data r) (tag payload : Fin r),
-    ExecWithin 4 code x y (C * 23) ∧ y.regs tag = 1 ∧ y.regs payload = 15 ∧
-      y.mem 2 = 0 ∧ y.mem 10 = 7 ∧ ExecWithin 4 code x₀ y₀ (C * 21) ∧
-      y₀.regs tag = 0 ∧ y₀.regs payload = 0 ∧ y₀.mem 10 = 7 := by
-  obtain ⟨n, C, emit, he⟩ := realizes_pop
-  let x := packed (t := 2 + n + 1) (layoutWords L) singleton
-  obtain ⟨hi, hd, hf, hs⟩ := layout 4 (2 + n + 1)
+example : ∃ y y₀,
+    ExecWithin 4
+      (realizes_pop.code (r := 1 + (4 + (2 + realizes_pop.scratchSize + 1))) front src tmp)
+      (packed (t := 2 + realizes_pop.scratchSize + 1) (layoutWords L) singleton)
+      y (realizes_pop.factor * 23) ∧
+      y.regs (tmp (k := 4) (Fin.castAdd (realizes_pop.scratchSize + 1) 0)) = 1 ∧
+      y.regs (tmp (k := 4) (Fin.castAdd (realizes_pop.scratchSize + 1) 1)) = 15 ∧
+      y.mem 2 = 0 ∧ y.mem 10 = 7 ∧
+    ExecWithin 4
+      (realizes_pop.code (r := 1 + (4 + (2 + realizes_pop.scratchSize + 1))) front src tmp)
+      (packed (t := 2 + realizes_pop.scratchSize + 1) (layoutWords L) empty)
+      y₀ (realizes_pop.factor * 21) ∧
+      y₀.regs (tmp (k := 4) (Fin.castAdd (realizes_pop.scratchSize + 1) 0)) = 0 ∧
+      y₀.regs (tmp (k := 4) (Fin.castAdd (realizes_pop.scratchSize + 1) 1)) = 0 ∧
+      y₀.mem 2 = 0 ∧ y₀.mem 10 = 7 := by
+  let x := packed (t := 2 + realizes_pop.scratchSize + 1) (layoutWords L) singleton
+  obtain ⟨hi, hd, hf, hs⟩ := layout 4 (2 + realizes_pop.scratchSize + 1)
   have hx : x.Bounded 4 := packed_bounded (by intro i; fin_cases i <;> decide) singleton_wf
-  have hin := packed_input (t := 2 + n + 1) (layoutWords L) singleton
-  have hm := packed_state (t := 2 + n + 1) (layoutWords L) singleton
+  have hin := packed_input (t := 2 + realizes_pop.scratchSize + 1) (layoutWords L) singleton
+  have hm := packed_state (t := 2 + realizes_pop.scratchSize + 1) (layoutWords L) singleton
   have hsafe : L.Valid 4 L.items.length ∧ Stack.Memory.Inv L (memoryState front x) := by
     rw [hm]
     exact ⟨valid_layout, singleton_inv⟩
@@ -511,12 +534,13 @@ example : ∃ r C, ∃ (code : Code .exact r) (x y x₀ y₀ : Data r) (tag payl
       ((Memory.spec 4).clientHistory (memoryState front x) (Stack.Memory.pop L)) := by
     rw [hm]
     decide
-  obtain ⟨y, hy, hmem, hout, _⟩ := (he front src tmp hi hd hf hs).2 4 L x hx hin hsafe hv
+  obtain ⟨y, hy, hmem, hout, _⟩ :=
+    (realizes_pop.code_spec front src tmp hi hd hf hs).2 4 L x hx hin hsafe hv
   rw [hm] at hy hmem hout
-  let x₀ := packed (t := 2 + n + 1) (layoutWords L) empty
+  let x₀ := packed (t := 2 + realizes_pop.scratchSize + 1) (layoutWords L) empty
   have hx₀ : x₀.Bounded 4 := packed_bounded (by intro i; fin_cases i <;> decide) empty_wf
-  have hin₀ := packed_input (t := 2 + n + 1) (layoutWords L) empty
-  have hm₀ := packed_state (t := 2 + n + 1) (layoutWords L) empty
+  have hin₀ := packed_input (t := 2 + realizes_pop.scratchSize + 1) (layoutWords L) empty
+  have hm₀ := packed_state (t := 2 + realizes_pop.scratchSize + 1) (layoutWords L) empty
   have hsafe₀ : L.Valid 4 L.items.length ∧ Stack.Memory.Inv L (memoryState front x₀) := by
     rw [hm₀]
     exact ⟨valid_layout, empty_inv⟩
@@ -525,12 +549,12 @@ example : ∃ r C, ∃ (code : Code .exact r) (x y x₀ y₀ : Data r) (tag payl
     rw [hm₀]
     decide
   obtain ⟨y₀, hy₀, hmem₀, hout₀, _⟩ :=
-    (he front src tmp hi hd hf hs).2 4 L x₀ hx₀ hin₀ hsafe₀ hv₀
+    (realizes_pop.code_spec front src tmp hi hd hf hs).2 4 L x₀ hx₀ hin₀ hsafe₀ hv₀
   rw [hm₀] at hy₀ hmem₀ hout₀
-  refine ⟨_, C, emit front src tmp, x, y, x₀, y₀, tmp (Fin.castAdd (n + 1) 0),
-    tmp (Fin.castAdd (n + 1) 1), hy, hout 0, hout 1, ?_, ?_, hy₀, hout₀ 0, hout₀ 1, ?_⟩
+  refine ⟨y, y₀, hy, hout 0, hout 1, ?_, ?_, hy₀, hout₀ 0, hout₀ 1, ?_, ?_⟩
   · exact congrArg (fun s : Memory.State => s.mem 2) hmem
   · exact congrArg (fun s : Memory.State => s.mem 10) hmem
+  · exact congrArg (fun s : Memory.State => s.mem 2) hmem₀
   · exact congrArg (fun s : Memory.State => s.mem 10) hmem₀
 
 -- The empty path is semantically none and uses a valid, non-vacuous layout and memory state.

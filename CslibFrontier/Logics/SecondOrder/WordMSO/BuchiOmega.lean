@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Automata.NA.OmegaHierarchy
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Logics.SecondOrder.WordMSO.OfRegular
+import CslibFrontier.Computability.Automata.Omega.KupfermanVardiAndMichel
 import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 
 /-!
@@ -19,16 +20,14 @@ import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 This module formalizes Büchi's theorem [Buchi1962] (see also [Thomas1990], [Thomas1997]) on
 infinite words (`Cslib.ωSequence α`), reusing CSLib's canonical nondeterministic Büchi automata
 (`Cslib.Automata.NA.Buchi`), ω-languages (`Cslib.ωLanguage`), ω-regular languages
-(`Cslib.ωLanguage.IsRegular`, including upstream Büchi complementation via
-`NA.Buchi.BuchiCongruence` and `infinite_graph_ramsey`), the bounded-lasso nonemptiness decision
-procedure `NA.Buchi.decideNonempty` from `CslibFrontier.Computability.Automata.NA.OmegaHierarchy`,
-and `Cslib.Logic.WordMSO`'s monadic second-order syntax (`Formula`, `Sentence`, `ExtLetter`,
-`Formula.exSets`).
+(`Cslib.ωLanguage.IsRegular`), projection (`NA.Buchi.map`, `ωLanguage.IsRegular.map`) and
+bounded-lasso nonemptiness (`NA.Buchi.decideNonempty`) from `NA.Map` / `NA.OmegaHierarchy`,
+universe-polymorphic complementation (`ωLanguage.IsRegular.compl_kv`) from
+`Omega.KupfermanVardiAndMichel`, and `Cslib.Logic.WordMSO`'s monadic second-order syntax
+(`Formula`, `Sentence`, `ExtLetter`, `Formula.exSets`).
 
 ## Main definitions
 
-* `Cslib.Automata.NA.Buchi.map`: relabel transitions of a nondeterministic Büchi automaton along a
-  letter map `f : Symbol → Symbol'`, witnessing projection closure (`∃x`, `∃X`).
 * `Cslib.Logic.WordMSO.Formula.OmegaRealize`, `Cslib.Logic.WordMSO.Sentence.omegaLanguage`,
   `Cslib.Logic.WordMSO.OmegaDefinable`: monadic second-order semantics over `(ℕ, <)` (`S1S`) for
   infinite words `ωSequence α`.
@@ -45,10 +44,6 @@ and `Cslib.Logic.WordMSO`'s monadic second-order syntax (`Formula`, `Sentence`, 
 
 ## Main results
 
-* `Cslib.Automata.NA.Buchi.map_language_eq`, `Cslib.ωLanguage.IsRegular.map`: closure of ω-regular
-  languages under letter-map images (projection).
-* `Cslib.ωLanguage.IsRegular.compl'`: complementation closure without `[Inhabited Symbol]`,
-  derived from CSLib's Ramsey-based `Cslib.ωLanguage.IsRegular.compl`.
 * `Cslib.Logic.WordMSO.Formula.isRegular_omegaExtLanguage`,
   `Cslib.Logic.WordMSO.Sentence.isRegular_omegaLanguage`,
   `Cslib.Logic.WordMSO.OmegaDefinable.isRegular`: **`S1S ⇒ ω-regular`**, over any alphabet.
@@ -77,37 +72,7 @@ public section
 
 open Set Filter Cslib Cslib.ωSequence Cslib.ωLanguage Cslib.Automata Cslib.Automata.ωAcceptor
 
-/-! ### Part 1: Projection closure and computable `FinBuchi` primitives -/
-
-namespace Cslib.Automata.NA.Buchi
-
-variable {State Symbol Symbol' : Type*}
-
-/-- Relabel transitions of a nondeterministic Büchi automaton along a letter map `f`: `nba.map f`
-steps from `s` to `t` on `b` whenever `nba` steps from `s` to `t` on some `a` with `f a = b`. -/
-@[expose] def map (f : Symbol → Symbol') (nba : NA.Buchi State Symbol) :
-    NA.Buchi State Symbol' where
-  Tr s b t := ∃ a, f a = b ∧ nba.Tr s a t
-  start := nba.start
-  accept := nba.accept
-
-/-- `nba.map f` accepts the image under `f` of the ω-language accepted by `nba`. -/
-theorem map_language_eq (f : Symbol → Symbol') (nba : NA.Buchi State Symbol) :
-    language (nba.map f) = (language nba).map f := by
-  apply ωLanguage.mem_ext
-  intro ys
-  simp only [ωLanguage.mem_def, ωLanguage.map_def, Set.mem_image]
-  constructor
-  · rintro ⟨ss, ⟨hinit, htrans⟩, hinf⟩
-    have hstep : ∀ k : ℕ, ∃ a : Symbol, f a = ys k ∧ nba.Tr (ss k) a (ss (k + 1)) := htrans
-    choose xs hfx htr using hstep
-    refine ⟨⟨xs⟩, ⟨ss, ⟨hinit, htr⟩, hinf⟩, ?_⟩
-    ext k
-    exact hfx k
-  · rintro ⟨xs, ⟨ss, ⟨hinit, htrans⟩, hinf⟩, rfl⟩
-    exact ⟨ss, ⟨hinit, fun k => ⟨xs k, rfl, htrans k⟩⟩, hinf⟩
-
-end Cslib.Automata.NA.Buchi
+/-! ### Part 1: Computable `FinBuchi` primitives -/
 
 namespace Cslib.Logic.WordMSO
 
@@ -375,22 +340,6 @@ end FinBuchi
 end Cslib.Logic.WordMSO
 
 namespace Cslib.ωLanguage
-
-/-- Closure of ω-regular languages under letter-map images (projection). -/
-theorem IsRegular.map {Symbol Symbol' : Type*} (f : Symbol → Symbol') {p : ωLanguage Symbol}
-    (h : p.IsRegular) : (p.map f).IsRegular := by
-  obtain ⟨State, hfin, nba, rfl⟩ := h
-  exact ⟨State, hfin, nba.map f, nba.map_language_eq f⟩
-
-/-- Complementation closure of ω-regular languages over any type `Symbol : Type` without requiring
-`[Inhabited Symbol]`, delegating the nonempty case to CSLib's Ramsey-based `IsRegular.compl`. -/
-theorem IsRegular.compl' {Symbol : Type} {p : ωLanguage Symbol} (h : p.IsRegular) :
-    (pᶜ).IsRegular := by
-  rcases isEmpty_or_nonempty Symbol with hE | hN
-  · rw [ωLanguage.eq_bot_ofIsEmpty pᶜ]
-    exact IsRegular.bot
-  · have : Inhabited Symbol := Classical.inhabited_of_nonempty hN
-    exact h.compl
 
 private theorem isRegular_setOf_forall {Symbol : Type*} (p : Symbol → Prop) :
     (⟨{w : ωSequence Symbol | ∀ k, p (w k)}⟩ : ωLanguage Symbol).IsRegular := by
@@ -781,8 +730,8 @@ private theorem omegaExt_exSet (φ : Formula α m (n + 1)) :
     rwa [hsets]
 
 /-- **`S1S ⇒ ω-regular`, with free variables.** The extended-alphabet ω-language of any MSO formula
-over `α : Type` is ω-regular [Buchi1962], [Thomas1997]. -/
-theorem isRegular_omegaExtLanguage {α : Type} :
+over any alphabet `α : Type u` is ω-regular [Buchi1962], [Thomas1997]. -/
+theorem isRegular_omegaExtLanguage {α : Type u} :
     ∀ {m n : ℕ} (φ : Formula α m n), φ.omegaExtLanguage.IsRegular
   | _, _, .letter a x => by
     rw [omegaExt_letter]
@@ -803,7 +752,7 @@ theorem isRegular_omegaExtLanguage {α : Type} :
   | _, _, .imp φ ψ => by
     rw [omegaExt_imp]
     exact isRegular_omegaValid.inf
-      ((isRegular_omegaExtLanguage φ).compl'.sup (isRegular_omegaExtLanguage ψ))
+      ((isRegular_omegaExtLanguage φ).compl_kv.sup (isRegular_omegaExtLanguage ψ))
   | _, _, .ex φ => by
     rw [omegaExt_ex]
     exact (isRegular_omegaExtLanguage φ).map ExtLetter.dropVar
@@ -831,14 +780,14 @@ private theorem Sentence.omegaLanguage_eq_map {α : Type u} (φ : Sentence α) :
     rwa [Subsingleton.elim v Fin.elim0,
       Subsingleton.elim (fun X : Fin 0 => {i | (u i).sets X = true}) Fin.elim0] at h
 
-/-- **`S1S ⇒ ω-regular`.** The ω-language of every `S1S` sentence over `α : Type` is ω-regular
-[Buchi1962]. -/
-theorem Sentence.isRegular_omegaLanguage {α : Type} (φ : Sentence α) :
+/-- **`S1S ⇒ ω-regular`.** The ω-language of every `S1S` sentence over any alphabet `α : Type u` is
+ω-regular [Buchi1962]. -/
+theorem Sentence.isRegular_omegaLanguage {α : Type u} (φ : Sentence α) :
     φ.omegaLanguage.IsRegular :=
   Sentence.omegaLanguage_eq_map φ ▸ φ.isRegular_omegaExtLanguage.map ExtLetter.letter
 
-/-- **`S1S`-definable ω-languages are ω-regular**, over any alphabet `α : Type`. -/
-theorem OmegaDefinable.isRegular {α : Type} {p : ωLanguage α} (h : OmegaDefinable p) :
+/-- **`S1S`-definable ω-languages are ω-regular**, over any alphabet `α : Type u`. -/
+theorem OmegaDefinable.isRegular {α : Type u} {p : ωLanguage α} (h : OmegaDefinable p) :
     p.IsRegular := by
   obtain ⟨φ, rfl⟩ := h
   exact φ.isRegular_omegaLanguage
@@ -927,19 +876,19 @@ theorem buchiSentence_omegaLanguage {σ α : Type*} [Fintype σ] [Fintype α]
     · obtain ⟨j, hj, hj_acc⟩ := Filter.frequently_atTop.1 hinf (i + 1)
       exact ⟨j, by omega, ss j, hj_acc, rfl⟩
 
-/-- **`ω-regular ⇒ S1S`.** Every ω-regular language over a finite alphabet is `S1S`-definable
-[Buchi1962]. -/
-theorem omegaDefinable_of_isRegular {α : Type} [Finite α] {p : ωLanguage α} (h : p.IsRegular) :
+/-- **`ω-regular ⇒ S1S`.** Every ω-regular language over a finite alphabet `α : Type u` is
+`S1S`-definable [Buchi1962]. -/
+theorem omegaDefinable_of_isRegular {α : Type u} [Finite α] {p : ωLanguage α} (h : p.IsRegular) :
     OmegaDefinable p := by
   have := Fintype.ofFinite α
   obtain ⟨σ, hfin, na, rfl⟩ := h
   have := Fintype.ofFinite σ
   exact ⟨buchiSentence na, buchiSentence_omegaLanguage na⟩
 
-/-- **Büchi's theorem (1962).** Over a finite alphabet `α : Type`, an ω-language is `S1S`-definable
-if and only if it is ω-regular (accepted by a finite nondeterministic Büchi automaton) [Buchi1962],
-[Thomas1997]. -/
-theorem omegaDefinable_iff_isRegular {α : Type} [Finite α] {p : ωLanguage α} :
+/-- **Büchi's theorem (1962).** Over a finite alphabet `α : Type u`, an ω-language is
+`S1S`-definable if and only if it is ω-regular (accepted by a finite nondeterministic Büchi
+automaton) [Buchi1962], [Thomas1997]. -/
+theorem omegaDefinable_iff_isRegular {α : Type u} [Finite α] {p : ωLanguage α} :
     OmegaDefinable p ↔ p.IsRegular :=
   ⟨OmegaDefinable.isRegular, omegaDefinable_of_isRegular⟩
 

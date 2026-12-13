@@ -26,19 +26,19 @@ open Cslib Cslib.Quantum Cslib.Quantum.GateCode Cslib.Quantum.Circuit
 /-- **A controlled `T`**: the codes `H[1] Λ₂(σ_x)[0, 1; 2] H[1]` are `T = H[1] Λ(σ_x)[1, 2] H[1]`
 controlled by qubit `0`. The Toffoli gate is the CNOT `Λ(σ_x)[1, 2]` with the extra control `0`. -/
 example : IsControlled (0 : Fin 3)
-    (ofCodes 3 [(true, 1, []), (false, 2, [0, 1]), (true, 1, [])])
-    (ofCodes 3 [(true, 1, []), (false, 2, [1]), (true, 1, [])]) := by
-  have hC : ([(true, 1, []), (false, 2, [0, 1]), (true, 1, [])] : List GateCode) =
-      [(true, 1, [])] ++ [((false, 2, [1]) : GateCode)].map (addControl 0) ++
-        [((true, 1, []) : GateCode)].reverse := rfl
-  have hD : ([(true, 1, []), (false, 2, [1]), (true, 1, [])] : List GateCode) =
-      [(true, 1, [])] ++ [(false, 2, [1])] ++ [((true, 1, []) : GateCode)].reverse := rfl
-  have hA : ∀ g ∈ ([(true, 1, [])] : List GateCode), WellFormed 3 g := by
+    (ofCodes 3 [⟨true, 1, []⟩, ⟨false, 2, [0, 1]⟩, ⟨true, 1, []⟩])
+    (ofCodes 3 [⟨true, 1, []⟩, ⟨false, 2, [1]⟩, ⟨true, 1, []⟩]) := by
+  have hC : ([⟨true, 1, []⟩, ⟨false, 2, [0, 1]⟩, ⟨true, 1, []⟩] : List GateCode) =
+      [⟨true, 1, []⟩] ++ [(⟨false, 2, [1]⟩ : GateCode)].map (addControl 0) ++
+        [(⟨true, 1, []⟩ : GateCode)].reverse := rfl
+  have hD : ([⟨true, 1, []⟩, ⟨false, 2, [1]⟩, ⟨true, 1, []⟩] : List GateCode) =
+      [⟨true, 1, []⟩] ++ [⟨false, 2, [1]⟩] ++ [(⟨true, 1, []⟩ : GateCode)].reverse := rfl
+  have hA : ∀ g ∈ ([⟨true, 1, []⟩] : List GateCode), WellFormed 3 g := by
     simp [WellFormed]
-  have hAc : ∀ b t cs, (b, t, cs) ∈ ([(true, 1, [])] : List GateCode) →
+  have hAc : ∀ b t cs, ⟨b, t, cs⟩ ∈ ([⟨true, 1, []⟩] : List GateCode) →
       ((0 : Fin 3) : ℕ) ∉ t :: cs := by
     simp
-  have hB : IsClassical 3 ([((false, 2, [1]) : GateCode)].map (addControl 0)) := by
+  have hB : IsClassical 3 ([(⟨false, 2, [1]⟩ : GateCode)].map (addControl 0)) := by
     simp [IsClassical, addControl, WellFormed]
   rw [hC, hD, ofCodes_append, ofCodes_append, ofCodes_append, ofCodes_append]
   exact IsControlled.conj hA hAc (isControlled_addControl hB)
