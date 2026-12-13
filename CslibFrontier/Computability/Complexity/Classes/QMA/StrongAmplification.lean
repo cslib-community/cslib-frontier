@@ -11,13 +11,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.QMA
 import CslibFrontier.Computability.Circuit.Quantum.Controlled
 import CslibFrontier.Computability.Circuit.Quantum.Counter
-import CslibFrontier.Computability.Circuit.Quantum.Parallel
 import CslibFrontier.Computability.Complexity.Classes.BQP.Amplification
 import CslibFrontier.Computability.Complexity.Classes.QMA.Amplification
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Quantum.JordanProjectors
-import CslibFrontier.Foundations.Quantum.Measurement.Restrict
 import Mathlib.Data.List.GetD
 
 /-!
@@ -343,49 +341,6 @@ private def codes (n p m R : ℕ) (gs : List GateCode) : List GateCode :=
   copyInCodes n m ++ (altCodes n p m R gs ++ postCodes n m R)
 
 /-! ### Classical circuit correctness lemmas -/
-
-private theorem classicalRun_reverse_self {W : ℕ} {gs : List GateCode} (hgs : IsClassical W gs)
-    (X : Fin W → Bool) : classicalRun gs.reverse (classicalRun gs X) = X :=
-  (classicalUnrun_eq_classicalRun_reverse gs _).symm.trans (classicalUnrun_classicalRun hgs X)
-
-private theorem classicalRun_update_of_avoid {W : ℕ} {gs : List GateCode} {q : Fin W}
-    (h : ∀ g ∈ gs, g.target ≠ q.val ∧ q.val ∉ g.controls) (X : Fin W → Bool) (b : Bool) :
-    classicalRun gs (Function.update X q b) = Function.update (classicalRun gs X) q b := by
-  induction gs generalizing X with
-  | nil => rfl
-  | cons g gs ih =>
-    rw [classicalRun_cons, classicalRun_cons]
-    have hg := h g (List.mem_cons_self ..)
-    have hstep : classicalStep g (Function.update X q b) =
-        Function.update (classicalStep g X) q b := by
-      apply funext_readBit
-      intro c
-      have hupd (Y : Fin W → Bool) (k : ℕ) :
-          readBit (Function.update Y q b) k = if k = q.val then b else readBit Y k := by
-        by_cases hk : k < W
-        · rw [readBit_of_lt _ hk, readBit_of_lt _ hk, Function.update_apply]
-          by_cases hkq : k = q.val
-          · simp [hkq]
-          · have hfin : (⟨k, hk⟩ : Fin W) ≠ q := fun heq => hkq (congrArg Fin.val heq)
-            simp [hfin, hkq]
-        · have hne : k ≠ q.val := by
-            have := q.isLt
-            omega
-          simp [readBit_of_le _ (not_lt.mp hk), hne]
-      have hall :
-          g.controls.all (readBit (Function.update X q b)) = g.controls.all (readBit X) := by
-        rw [Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
-        refine ⟨fun h1 k hk => ?_, fun h1 k hk => ?_⟩
-        · have hne : k ≠ q.val := fun heq => hg.2 (heq ▸ hk)
-          simpa [hupd, hne] using h1 k hk
-        · have hne : k ≠ q.val := fun heq => hg.2 (heq ▸ hk)
-          simpa [hupd, hne] using h1 k hk
-      rw [readBit_classicalStep, hall, hupd, hupd, readBit_classicalStep]
-      by_cases hcq : c = q.val
-      · subst hcq
-        simp [hg.1.symm]
-      · simp [hcq]
-    rw [hstep, ih fun g' hg' => h g' (List.mem_cons_of_mem _ hg')]
 
 /-- Conjugated-CNOT lemma: for any classical circuit `gs` that neither reads nor writes `rec`,
 `gs ++ [⟨false, rec, [ans]⟩] ++ gs.reverse` leaves every qubit except `rec` unchanged and flips
@@ -1490,12 +1445,6 @@ open QMAStrongAmplify
 
 variable (V : UniformVerifierFamily)
 
-private theorem wellFormed_mono {m W : ℕ} (hmW : m ≤ W) {g : GateCode} (hg : WellFormed m g) :
-    WellFormed W g := by
-  rcases g with ⟨_ | _, t, cs⟩
-  · exact ⟨hg.1, hg.2.1, fun i hi => lt_of_lt_of_le (hg.2.2 i hi) hmW⟩
-  · exact ⟨lt_of_lt_of_le hg.1 hmW, hg.2⟩
-
 /-- **The Marriott–Watrous witness-preserving amplified verifier family**
 ([Marriott, Watrous][MarriottWatrous2005], Theorem 3.3 at the gap `(2 / 3, 1 / 3)`;
 [Watrous][Watrous2008], Section V.3): keeps the **exact same witness length** `V.witnessLength n`
@@ -1524,12 +1473,10 @@ def strongAmplify (r : ℕ → ℕ) (hr : ComputableInPolyTime r encUnary encUna
       · unfold oddStepCodes at hodd
         simp only [List.mem_append, List.mem_singleton, List.mem_reverse] at hodd
         rcases hodd with (hg1 | rfl) | hg2
-        · exact wellFormed_mono (by unfold totalWidth ctrBase recStart; omega)
-            (V.wellFormed n g hg1)
+        · exact (V.wellFormed n g hg1).mono (by unfold totalWidth ctrBase recStart; omega)
         · simp [WellFormed, recStart, totalWidth, ctrBase]
           omega
-        · exact wellFormed_mono (by unfold totalWidth ctrBase recStart; omega)
-            (V.wellFormed n g hg2)
+        · exact (V.wellFormed n g hg2).mono (by unfold totalWidth ctrBase recStart; omega)
       · exact (isClassical_evenStepCodes (by unfold scrStart recStart; omega)
           (by unfold totalWidth ctrBase recStart; omega) g hev).2
     · exact (isClassical_parityCodes (by unfold totalWidth ctrBase recStart; omega) g hpar).2

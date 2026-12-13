@@ -465,9 +465,9 @@ private def w₁ : Fin 1 → Fin 3 → ZMod 2 → Option Bool := fun _ d r =>
   if d = 1 then some (r = 0) else none
 
 -- The plain data of the records and windows.
-example : controlData c₁ = (some true, fun head => match head with | none => 1 | some _ => 0,
-    .accept) := by
-  refine Prod.ext rfl (Prod.ext (funext fun head => ?_) rfl)
+example : controlData c₁ = ⟨some true, fun head => match head with | none => 1 | some _ => 0,
+    .accept⟩ := by
+  refine ControlData.ext rfl (funext fun head => ?_) rfl
   cases head <;> rfl
 
 example : windowCells 2 (w₁ 0) = [none, none, some true, some false, none, none] := by decide
@@ -482,7 +482,7 @@ example : walk.localIntervalCount 2 [true] J₀ δ₁ (controlData c₀)
 -- With output track `other` instead, no coin string qualifies.
 example : walk.localIntervalCount 2 [true] J₀ δ₁ (controlData c₀)
     (fun _ => windowCells 2 fun _ _ => none)
-    (some true, fun head => match head with | none => 1 | some _ => 0, .other)
+    ⟨some true, fun head => match head with | none => 1 | some _ => 0, .other⟩
     (fun h => windowCells 2 (w₁ h)) = 0 := by
   decide
 
@@ -498,8 +498,105 @@ example : MultiTapeTM.ComputableInPolyTime (fun x : List Bool =>
       fun h => windowCells 2 (w₁ h)⟩ : IntervalData 1 Bool).count walk)
     MultiTapeTM.encBits MultiTapeTM.encUnary :=
   computableInPolyTime_localIntervalCount walk
-    (IntervalData.computableInPolyTime_mk MultiTapeTM.ComputableInPolyTime.id'
+    (encIntervalData_mk_polyTime MultiTapeTM.ComputableInPolyTime.id'
       (.const _) (.const _) (.const _) (.const _) (.const _) (.const _) (.const _))
     (size := fun _ => 20) (Cslib.PolynomiallyBounded.const 20) fun _ => by norm_num
+
+-- Wire-layout witnesses (Encodings Rule 5): `encControlData`, `encLocalCfg`, and `encIntervalData`
+-- preserve their exact pre-migration bitstrings bit-for-bit.
+example {k : ℕ} {State : Type} [Finite State] (c : ControlData k State) :
+    encControlData c =
+      MultiTapeTM.encProd (MultiTapeTM.encFinite (Option State))
+        (MultiTapeTM.encProd (MultiTapeTM.encPi MultiTapeTM.encUnary)
+          (MultiTapeTM.encFinite OutputSummary))
+        (c.state, c.offsets, c.track) := rfl
+
+example {k : ℕ} {State : Type} [Finite State] (l : LocalCfg k State) :
+    encLocalCfg l =
+      MultiTapeTM.encProd (MultiTapeTM.encFinite (Option State))
+        (MultiTapeTM.encProd MultiTapeTM.encUnary
+          (MultiTapeTM.encProd (MultiTapeTM.encPi (MultiTapeTM.encBiTape MultiTapeTM.encBool))
+            (MultiTapeTM.encProd (MultiTapeTM.encPi MultiTapeTM.encIntBin)
+              (MultiTapeTM.encFinite OutputSummary))))
+        (l.state, l.inputPos, l.workTapes, l.workTapePos, l.track) := rfl
+
+example {k : ℕ} {State : Type} [Finite State] (d : IntervalData k State) :
+    encIntervalData d =
+      MultiTapeTM.encProd MultiTapeTM.encBits
+        (MultiTapeTM.encProd MultiTapeTM.encUnary
+          (MultiTapeTM.encProd (MultiTapeTM.encPi MultiTapeTM.encIntBin)
+            (MultiTapeTM.encProd (MultiTapeTM.encFinite (Option (Fin k) → SignType))
+              (MultiTapeTM.encProd encControlData
+                (MultiTapeTM.encProd encWindowCells
+                  (MultiTapeTM.encProd encControlData encWindowCells))))))
+        (d.input, d.b, d.J, d.δ, d.cIn, d.wIn, d.cOut, d.wOut) := rfl
+
+-- External `module` callers can assemble `LocalCfg` certificates via `encLocalCfg_mk_polyTime`,
+-- compose `computableInPolyTime_localRun` with all five `encLocalCfg_*_polyTime` projections and
+-- project all eight `IntervalData` fields via `encIntervalData_*_polyTime`, and unfold
+-- `encLocalCfg` and `encIntervalData` across `module` boundaries via `encLocalCfg_apply` and
+-- `encIntervalData_apply`.
+example :
+    (MultiTapeTM.ComputableInPolyTime (fun d : IntervalData 1 Bool =>
+        (walk.localRun d.input [true, false]
+          ⟨some true, 0, fun _ => BiTape.ofCells [] 0, fun _ => 0, .empty⟩).state)
+        encIntervalData (MultiTapeTM.encFinite (Option Bool)) ∧
+      MultiTapeTM.ComputableInPolyTime (fun d : IntervalData 1 Bool =>
+        (walk.localRun d.input [true, false]
+          ⟨some true, 0, fun _ => BiTape.ofCells [] 0, fun _ => 0, .empty⟩).inputPos)
+        encIntervalData MultiTapeTM.encUnary ∧
+      MultiTapeTM.ComputableInPolyTime (fun d : IntervalData 1 Bool =>
+        (walk.localRun d.input [true, false]
+          ⟨some true, 0, fun _ => BiTape.ofCells [] 0, fun _ => 0, .empty⟩).workTapes)
+        encIntervalData (MultiTapeTM.encPi (MultiTapeTM.encBiTape MultiTapeTM.encBool)) ∧
+      MultiTapeTM.ComputableInPolyTime (fun d : IntervalData 1 Bool =>
+        (walk.localRun d.input [true, false]
+          ⟨some true, 0, fun _ => BiTape.ofCells [] 0, fun _ => 0, .empty⟩).workTapePos)
+        encIntervalData (MultiTapeTM.encPi MultiTapeTM.encIntBin) ∧
+      MultiTapeTM.ComputableInPolyTime (fun d : IntervalData 1 Bool =>
+        (walk.localRun d.input [true, false]
+          ⟨some true, 0, fun _ => BiTape.ofCells [] 0, fun _ => 0, .empty⟩).track)
+        encIntervalData (MultiTapeTM.encFinite OutputSummary)) ∧
+      (MultiTapeTM.ComputableInPolyTime (fun d : IntervalData 1 Bool => d.b)
+        encIntervalData MultiTapeTM.encUnary ∧
+       MultiTapeTM.ComputableInPolyTime (fun d : IntervalData 1 Bool => d.J)
+        encIntervalData (MultiTapeTM.encPi MultiTapeTM.encIntBin) ∧
+       MultiTapeTM.ComputableInPolyTime (fun d : IntervalData 1 Bool => d.δ)
+        encIntervalData (MultiTapeTM.encFinite _) ∧
+       MultiTapeTM.ComputableInPolyTime (fun d : IntervalData 1 Bool => d.cIn)
+        encIntervalData encControlData ∧
+       MultiTapeTM.ComputableInPolyTime (fun d : IntervalData 1 Bool => d.wIn)
+        encIntervalData encWindowCells ∧
+       MultiTapeTM.ComputableInPolyTime (fun d : IntervalData 1 Bool => d.cOut)
+        encIntervalData encControlData ∧
+       MultiTapeTM.ComputableInPolyTime (fun d : IntervalData 1 Bool => d.wOut)
+        encIntervalData encWindowCells) ∧
+      (0 < (encLocalCfg
+        (⟨some true, 0, fun _ => BiTape.ofCells [] 0, fun _ => 0, .empty⟩ :
+          LocalCfg 1 Bool)).length ∧
+       0 < (encIntervalData (⟨[true], 2, J₀, δ₁, controlData c₀,
+        fun _ => windowCells 2 fun _ _ => none, controlData c₁,
+        fun h => windowCells 2 (w₁ h)⟩ : IntervalData 1 Bool)).length) := by
+  have hd : MultiTapeTM.ComputableInPolyTime (fun d : IntervalData 1 Bool => d)
+      encIntervalData encIntervalData :=
+    MultiTapeTM.ComputableInPolyTime.id'
+  have hstart : MultiTapeTM.ComputableInPolyTime
+      (fun _ : IntervalData 1 Bool =>
+        (⟨some true, 0, fun _ => BiTape.ofCells [] 0, fun _ => 0, .empty⟩ : LocalCfg 1 Bool))
+      encIntervalData encLocalCfg :=
+    encLocalCfg_mk_polyTime (.const _) (.const _) (.const _) (.const _) (.const _)
+  have hrun := computableInPolyTime_localRun walk (encIntervalData_input_polyTime hd)
+    (.const [true, false]) hstart
+  refine ⟨⟨encLocalCfg_state_polyTime hrun, encLocalCfg_inputPos_polyTime hrun,
+      encLocalCfg_workTapes_polyTime hrun, encLocalCfg_workTapePos_polyTime hrun,
+      encLocalCfg_track_polyTime hrun⟩,
+    ⟨encIntervalData_b_polyTime hd, encIntervalData_J_polyTime hd, encIntervalData_δ_polyTime hd,
+      encIntervalData_cIn_polyTime hd, encIntervalData_wIn_polyTime hd,
+      encIntervalData_cOut_polyTime hd, encIntervalData_wOut_polyTime hd⟩, ?_, ?_⟩
+  · rw [encLocalCfg_apply, encLocalCfgFields, MultiTapeTM.encProd_apply]
+    simp [MultiTapeTM.encFinite]
+  · rw [encIntervalData_apply, encIntervalDataFields, MultiTapeTM.encProd_apply,
+      MultiTapeTM.encBits_apply]
+    simp
 
 end CslibFrontierTests.HPVIntervalCount

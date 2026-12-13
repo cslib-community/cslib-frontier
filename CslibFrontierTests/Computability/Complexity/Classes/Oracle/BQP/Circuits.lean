@@ -156,13 +156,13 @@ namespace CslibFrontierTests.OracleBQPPathSum
 open Cslib.Quantum
 
 -- Realification maps `.query` to `none` and `PhaseGateCode`s to `some` real `GateCode`s.
-example : OracleCircuit.toRealOracleCodes 2 [.query, .gate (false, ⟨true, 0, []⟩)] =
+example : OracleCircuit.toRealOracleCodes 2 [.query, .gate ⟨false, ⟨true, 0, []⟩⟩] =
     [none, some ⟨true, 0, []⟩] := rfl
 
 example : oracleHadamardCount [none, some ⟨true, 0, []⟩, some ⟨false, 1, [0]⟩] = 1 := rfl
 
 -- Realification preserves well-formedness on one extra encoding qubit.
-example : ∀ inst ∈ OracleCircuit.toRealOracleCodes 2 [.query, .gate (false, ⟨true, 0, []⟩)],
+example : ∀ inst ∈ OracleCircuit.toRealOracleCodes 2 [.query, .gate ⟨false, ⟨true, 0, []⟩⟩],
     RealOracleWellFormed 1 1 3 inst := by
   refine OracleCircuit.wellFormed_toRealOracleCodes (a := 1) (b := 1) (m := 2) fun c hc => ?_
   rcases List.mem_cons.mp hc with rfl | hc

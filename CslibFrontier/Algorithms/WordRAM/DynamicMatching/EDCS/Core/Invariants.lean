@@ -857,27 +857,6 @@ theorem PoolInv.of_eq (hp : PoolInv P base mem)
       (fun h => match h2 h with | ⟨_, _, _, _, _, heq, _⟩ => heq)
       (fun h => match h2 h with | ⟨_, _, _, _, _, _, heq, _⟩ => heq) hvEq (hp.listR v)⟩
 
-private theorem stackInv_of_eq {cap len len' : ℕ} {stack stack' flag flag' : ℕ → ℕ}
-    (hs : StackInv cap len stack flag) (hlen : len' = len)
-    (hst : ∀ i < cap, stack' i = stack i) (hfl : ∀ v < cap, flag' v = flag v) :
-    StackInv cap len' stack' flag' where
-  len_le := hlen.symm ▸ hs.len_le
-  mem_valid i hi := by
-    rw [hlen] at hi
-    rw [hst i (lt_of_lt_of_le hi hs.len_le)]
-    obtain ⟨hsi_lt, hsi_fl⟩ := hs.mem_valid i hi
-    exact ⟨hsi_lt, (hfl _ hsi_lt).trans hsi_fl⟩
-  nodup i j hi hj heq := by
-    rw [hlen] at hi hj
-    rw [hst i (lt_of_lt_of_le hi hs.len_le), hst j (lt_of_lt_of_le hj hs.len_le)] at heq
-    exact hs.nodup i j hi hj heq
-  flag_iff v hv := by
-    rw [hfl v hv, hlen]
-    obtain ⟨hbool, hiff⟩ := hs.flag_iff v hv
-    exact ⟨hbool, hiff.trans
-      ⟨fun ⟨i, hi, h⟩ => ⟨i, hi, (hst i (lt_of_lt_of_le hi hs.len_le)).trans h⟩,
-       fun ⟨i, hi, h⟩ => ⟨i, hi, (hst i (lt_of_lt_of_le hi hs.len_le)).symm.trans h⟩⟩⟩
-
 private structure ActFieldsInv (cap cnt : ℕ) (act pos deg : ℕ → ℕ) : Prop where
   cnt_le : cnt ≤ cap
   act_valid : ∀ i < cnt, ∃ u : Fin cap, act i = u.val ∧ pos u.val = i + 1 ∧ 0 < deg u.val
@@ -963,17 +942,16 @@ theorem SubgraphInv.of_eq
     ⟨hs.actRCnt_le, hs.actR_valid, hs.actRPos_valid⟩ hactRC
     (hR_arr (aActR P base) (by edcs_addr) (by edcs_addr))
     (fun v => hR_arr (aActRPos P base) (by edcs_addr) (by edcs_addr) v.val v.isLt) hdR
-  have hovL := stackInv_of_eq
-    ⟨hs.ovLLen_le, hs.ovL_mem, hs.ovL_nodup, fun u hu => hs.inOvL_iff ⟨u, hu⟩⟩
+  have hst {cap len len' : ℕ} {s s' f f' : ℕ → ℕ} (h : StackInv cap len s f) (hl : len' = len)
+      (hs' : ∀ i < cap, s' i = s i) (hf' : ∀ v < cap, f' v = f v) :=
+    h.of_eq hl (fun i hi => hs' i (lt_of_lt_of_le hi h.len_le)) hf'
+  have hovL := hst ⟨hs.ovLLen_le, hs.ovL_mem, hs.ovL_nodup, fun u hu => hs.inOvL_iff ⟨u, hu⟩⟩
     hovLL (hL_arr _ (by edcs_addr) (by edcs_addr)) (hL_arr _ (by edcs_addr) (by edcs_addr))
-  have hovR := stackInv_of_eq
-    ⟨hs.ovRLen_le, hs.ovR_mem, hs.ovR_nodup, fun v hv => hs.inOvR_iff ⟨v, hv⟩⟩
+  have hovR := hst ⟨hs.ovRLen_le, hs.ovR_mem, hs.ovR_nodup, fun v hv => hs.inOvR_iff ⟨v, hv⟩⟩
     hovRL (hR_arr _ (by edcs_addr) (by edcs_addr)) (hR_arr _ (by edcs_addr) (by edcs_addr))
-  have hscL := stackInv_of_eq
-    ⟨hs.scLLen_le, hs.scL_mem, hs.scL_nodup, fun u hu => hs.inScL_iff ⟨u, hu⟩⟩
+  have hscL := hst ⟨hs.scLLen_le, hs.scL_mem, hs.scL_nodup, fun u hu => hs.inScL_iff ⟨u, hu⟩⟩
     hscLL (hL_arr _ (by edcs_addr) (by edcs_addr)) (hL_arr _ (by edcs_addr) (by edcs_addr))
-  have hscR := stackInv_of_eq
-    ⟨hs.scRLen_le, hs.scR_mem, hs.scR_nodup, fun v hv => hs.inScR_iff ⟨v, hv⟩⟩
+  have hscR := hst ⟨hs.scRLen_le, hs.scR_mem, hs.scR_nodup, fun v hv => hs.inScR_iff ⟨v, hv⟩⟩
     hscRL (hR_arr _ (by edcs_addr) (by edcs_addr)) (hR_arr _ (by edcs_addr) (by edcs_addr))
   refine ⟨fun h => (hinH h).symm ▸ hs.inH_bool h,
     fun h hh => by

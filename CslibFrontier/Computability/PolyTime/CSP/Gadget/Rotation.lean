@@ -11,6 +11,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.Table
 import CslibFrontier.Computability.PolyTime.CSP.Gadget
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.PolyTime.CSP.DistinctVars
+import CslibFrontier.Computability.PolyTime.PermutationTable
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -43,7 +44,7 @@ theorem computableInPolyTime_cycleWord :
       (encProd Graph.encRotationCertificate encNat) (encList encNat) := by
   have _ : ComputableInPolyTime (fun p : Graph.RotationCertificate × ℕ =>
       (List.range p.1.successor.length).map fun k =>
-        Graph.RotationCertificate.walk p.1.successor (k + 1) p.2)
+        PermutationTable.walk p.1.successor (k + 1) p.2)
       (encProd Graph.encRotationCertificate encNat) (encList encNat) :=
     ComputableInPolyTime.mapWithInput (encA := encUnary) (by polytime) (by polytime)
   polytime [cycleWord]

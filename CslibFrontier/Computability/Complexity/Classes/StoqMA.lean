@@ -16,7 +16,6 @@ public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Basic
 public import CslibFrontier.Computability.Complexity.Classes.QMA
 import CslibFrontier.Computability.Circuit.Quantum.Reversible.Circuit
-import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.ReplayGates
 import CslibFrontier.Computability.Complexity.Classes.QMA.Amplification
 import CslibFrontier.Computability.Complexity.Classes.QMA.NP
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Completeness

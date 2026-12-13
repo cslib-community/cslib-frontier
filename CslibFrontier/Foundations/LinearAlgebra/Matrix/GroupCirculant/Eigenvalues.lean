@@ -26,7 +26,7 @@ assumption is needed.
 
 ## Main results
 
-* `Matrix.circulant_mulVec_addChar`: characters are eigenvectors.
+* `Cslib.ForMathlib.Matrix.circulant_mulVec_addChar`: characters are eigenvectors.
 * `Matrix.circulantEigenvalue_mulVec`: convolution multiplies character eigenvalues.
 * `Matrix.circulantEigenvalue_trivial`: the trivial character gives the sum of entries.
 -/
@@ -49,6 +49,17 @@ variable {G R : Type*} [AddCommGroup G] [Fintype G]
 @[expose] def circulantEigenvalue [CommSemiring R] (w : G → R) (ψ : AddChar G R) : R :=
   ∑ g : G, w g * ψ (-g)
 
+end Eigenvalues
+
+end Matrix
+
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix Finset
+open scoped BigOperators
+
+variable {G R : Type*} [AddCommGroup G] [Fintype G]
+
 /-- Every additive character `ψ : AddChar G R` is an eigenvector of `Matrix.circulant w` with
 eigenvalue `circulantEigenvalue w ψ`. -/
 theorem circulant_mulVec_addChar [CommSemiring R] (w : G → R) (ψ : AddChar G R) :
@@ -60,6 +71,17 @@ theorem circulant_mulVec_addChar [CommSemiring R] (w : G → R) (ψ : AddChar G 
   have hψ : ψ y = ψ x * ψ (-(x - y)) :=
     (congrArg ψ (by abel : y = x + -(x - y))).trans (ψ.map_add_eq_mul _ _)
   rw [Equiv.subLeft_apply, hψ, mul_comm (ψ x), ← mul_assoc]
+
+end Cslib.ForMathlib.Matrix
+
+namespace Matrix
+
+open Finset
+open scoped BigOperators
+
+section Eigenvalues
+
+variable {G R : Type*} [AddCommGroup G] [Fintype G]
 
 @[simp]
 theorem circulantEigenvalue_zero [CommSemiring R] (ψ : AddChar G R) :
@@ -101,9 +123,9 @@ product of the character eigenvalues of `u` and `v`. -/
 theorem circulantEigenvalue_mulVec [CommSemiring R] (u v : G → R) (ψ : AddChar G R) :
     circulantEigenvalue (circulant u *ᵥ v) ψ =
       circulantEigenvalue u ψ * circulantEigenvalue v ψ := by
-  have h := congrFun (circulant_mulVec_addChar (circulant u *ᵥ v) ψ) 0
-  rw [← circulant_mul, ← mulVec_mulVec, circulant_mulVec_addChar, mulVec_smul,
-    circulant_mulVec_addChar, smul_smul] at h
+  have h := congrFun (Cslib.ForMathlib.Matrix.circulant_mulVec_addChar (circulant u *ᵥ v) ψ) 0
+  rw [← circulant_mul, ← mulVec_mulVec, Cslib.ForMathlib.Matrix.circulant_mulVec_addChar,
+    mulVec_smul, Cslib.ForMathlib.Matrix.circulant_mulVec_addChar, smul_smul] at h
   simpa [mul_comm] using h.symm
 
 /-- Scalar homomorphisms commute with `circulantEigenvalue`. -/
