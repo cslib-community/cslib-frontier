@@ -15,7 +15,6 @@ import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTran
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.WeisfeilerLeman
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
-import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -40,7 +39,9 @@ lower bound of Cai, Fürer, and Immerman ([CaiFurerImmerman1992], Section 6):
   non-loop incidence degree at most `Δ` and Ben-Sasson–Wigderson balanced cut expansion
   `Multigraph.minBalancedCut ends > Δ * t` (with `3 * t < |V|`), deleting any separator `S` of size
   at most `t` from `Multigraph.toSimpleGraph ends` leaves a unique giant connected component
-  containing more than `2 |V| / 3` vertices (`SimpleGraph.havenOfMinBalancedCut`).
+  containing more than `2 |V| / 3` vertices (`SimpleGraph.havenOfMinBalancedCut`, characterized by
+  `SimpleGraph.mem_havenOfMinBalancedCut_β` with giant-component size bound
+  `SimpleGraph.two_mul_card_lt_three_mul_ncard_havenOfMinBalancedCut_β`).
 * **Constant-degree expanders (`Ω(N)` linear width).** Instantiating `havenOfMinBalancedCut` on the
   `120`-regular expander multigraphs of `Cslib.Multigraph.exists_expander` produces CFI graphs of
   size `N` satisfying `n ≤ N ≤ (2 ^ 119 + 360) * n` and haven order `t = ⌊n / 2200000⌋`, proving
@@ -60,6 +61,8 @@ lower bound of Cai, Fürer, and Immerman ([CaiFurerImmerman1992], Section 6):
 
 * `SimpleGraph.torusGraph_connected`, `SimpleGraph.torusGraph_isRegularOfDegree`,
   `SimpleGraph.card_cfiVertexOn_torusGraph`: structural and size properties of `torusGraph n`.
+* `SimpleGraph.two_mul_card_lt_three_mul_ncard_havenOfMinBalancedCut_β`: every separator `S` of
+  size at most `t` leaves a haven component of size strictly greater than `2 |V| / 3`.
 * `SimpleGraph.exists_expander_haven`: connected `120`-degree-bounded expander base graphs on
   `Fin m₀` (`m₀ ≥ 30000000`) with a haven of order `m₀ / 2200000` and CFI size
   `m₀ ≤ N ≤ (2 ^ 119 + 360) * m₀`.
@@ -550,6 +553,49 @@ noncomputable def havenOfMinBalancedCut [DecidableEq V] {m Δ t : ℕ} (ends : F
   anti hsub _ v hv :=
     ⟨fun hS => hv.1 (hsub hS),
       lt_of_lt_of_le hv.2 (Nat.mul_le_mul_left 3 (Finset.card_le_card (reachComp_anti hsub v)))⟩
+
+/-- Characterization of membership in `(havenOfMinBalancedCut ends hdeg ht_cut ht_card).β S`:
+a vertex `v` belongs to the haven component iff `v ∉ S` and the set of vertices reachable from `v`
+by walks avoiding `S` in `Multigraph.toSimpleGraph ends` has strictly more than `2 * |V| / 3`
+elements. -/
+theorem mem_havenOfMinBalancedCut_β [DecidableEq V] {m Δ t : ℕ} (ends : Fin m → Sym2 V)
+    (hdeg : ∀ v, (Multigraph.incidence ends v).card ≤ Δ)
+    (ht_cut : (Δ * t : ℕ∞) < Multigraph.minBalancedCut ends)
+    (ht_card : 3 * t < Fintype.card V) (S : Finset V) (v : V) :
+    v ∈ (havenOfMinBalancedCut ends hdeg ht_cut ht_card).β S ↔
+      v ∉ S ∧ 2 * Fintype.card V <
+        3 * {w : V | ∃ p : (Multigraph.toSimpleGraph ends).Walk v w,
+          ∀ x ∈ p.support, x ∉ S}.ncard := by
+  have hcoe : ({w : V | ∃ p : (Multigraph.toSimpleGraph ends).Walk v w,
+      ∀ x ∈ p.support, x ∉ S} : Set V) =
+      (reachComp (Multigraph.toSimpleGraph ends) S v : Set V) := by
+    ext w
+    simp only [Set.mem_ofPred_eq, Finset.mem_coe, mem_reachComp_iff]
+  rw [hcoe, Set.ncard_coe_finset]
+  rfl
+
+/-- For every separator `S` of size at most `t`, the haven component
+`(havenOfMinBalancedCut ends hdeg ht_cut ht_card).β S` contains strictly more than
+`2 * Fintype.card V / 3` vertices. -/
+theorem two_mul_card_lt_three_mul_ncard_havenOfMinBalancedCut_β [DecidableEq V] {m Δ t : ℕ}
+    (ends : Fin m → Sym2 V)
+    (hdeg : ∀ v, (Multigraph.incidence ends v).card ≤ Δ)
+    (ht_cut : (Δ * t : ℕ∞) < Multigraph.minBalancedCut ends)
+    (ht_card : 3 * t < Fintype.card V) {S : Finset V} (hS : S.card ≤ t) :
+    2 * Fintype.card V <
+      3 * ((havenOfMinBalancedCut ends hdeg ht_cut ht_card).β S).ncard := by
+  let H := havenOfMinBalancedCut ends hdeg ht_cut ht_card
+  obtain ⟨u, hu⟩ := H.nonempty hS
+  have hEq : H.β S = (reachComp (Multigraph.toSimpleGraph ends) S u : Set V) := by
+    ext w
+    simp only [Finset.mem_coe, mem_reachComp_iff]
+    refine ⟨fun hw => havenOfMinBalancedCut_connected ends hu hw, fun ⟨p, hp⟩ => ?_⟩
+    have hw : w ∈ reachComp (Multigraph.toSimpleGraph ends) S u := mem_reachComp_iff.2 ⟨p, hp⟩
+    refine ⟨hp w p.end_mem_support, ?_⟩
+    rw [reachComp_eq_of_mem hw]
+    exact hu.2
+  rw [hEq, Set.ncard_coe_finset]
+  exact hu.2
 
 /-- Every vertex degree in `Multigraph.toSimpleGraph ends` is bounded by its multigraph non-loop
 incidence count. -/

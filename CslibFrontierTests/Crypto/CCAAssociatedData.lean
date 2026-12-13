@@ -157,4 +157,16 @@ example (n : ℕ) :
   exact advantage_cca2GameOn_maulAdversary (fun _ _ => rfl)
     fun bit keys _ ct hct => echo_maul n bit keys ct hct
 
+-- `maulAdversary` is exposed to `module` clients, so both `.choose` and `.guess` reduce by `rfl`.
+example {Msg : Type} (msg₀ msg₁ : ℕ → List Bool → Msg)
+    (maul : ℕ → List Bool → List Bool → List Bool) (target : ℕ → List Bool → List Bool)
+    (n : ℕ) (pk ct : List Bool) :
+    (maulAdversary msg₀ msg₁ maul target).choose n pk = pure ((msg₀ n pk, msg₁ n pk), pk) ∧
+      (maulAdversary msg₀ msg₁ maul target).guess n pk ct =
+        (do
+          let reply ← List.take ((target n pk).length + 1) <$>
+            ProbOracleComp.query ((), maul n pk ct)
+          return reply == target n pk) :=
+  ⟨rfl, rfl⟩
+
 end CslibFrontierTests.Crypto.CCAAssociatedData

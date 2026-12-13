@@ -42,7 +42,7 @@ External-module computable checks and multi-premise non-vacuity witnesses for
 
 set_option linter.privateModule false
 
-open Cslib Cslib.Crypto.RLWE
+open Cslib Cslib.Crypto.RLWE Cslib.Negacyclic
 open scoped Matrix
 
 /-- Direct computable evaluation at the sharp `m = 1` (`d = 2`) boundary: the factored Galois trace

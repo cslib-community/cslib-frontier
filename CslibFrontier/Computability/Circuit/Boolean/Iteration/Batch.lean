@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.Iteration.InputTime
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.SharedDictionary
 public import CslibFrontier.Computability.Circuit.Replication
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -22,11 +21,13 @@ import Mathlib.Tactic.Positivity
 
 A circuit with `r * n` inputs and outputs applies `f^[T]` to each of `r` independent `n`-bit
 states (`blockMap`). All members share one checkpoint table: the orbit prefixes of all members
-are looked up in one batched dictionary, and each member finishes on its own. For `r ≤ 2 ^ n` and
-`0 < L` this costs at most `100000 * batchBudget n s (2 ^ n) r L` gates
+are looked up in one batched dictionary, and each member finishes on its own. For any batch size
+`r` and `0 < L` this costs at most `100000 * batchBudget n s (2 ^ n) r L` gates
 (`batched_fixed_power`), where
 `batchBudget n s M r L = r * L * s + (n + 1) ^ 3 * (r * L + M / L + 1)`;
-the storage term `M / L` is paid once rather than `r` times. Balancing `L` gives
+the storage term `M / L` is paid once rather than `r` times. Batches larger than `2 ^ n` are split
+into `2 ^ n`-member chunks (at `L = 1`) plus a remainder batch, so no upper bound on `r` is needed;
+empty batches use a zero-gate circuit. Balancing `L` gives
 `200000 * (r * A + √((n + 1) ^ 3 * 2 ^ n * r * A))` with `A = s + (n + 1) ^ 3`
 (`batched_fixed_power_optimized`).
 
@@ -204,7 +205,8 @@ theorem synthesis_batched_power (c : Circuit signature n n) (s : Set (BooleanFun
   exact Set.mem_iUnion.mpr
     ⟨member, bit, funext fun x => congrFun (hresult member x (Set.mem_univ _)) bit⟩
 
-/-- The construction cost is within `100000` times the batched tradeoff. -/
+/-- The construction cost is bounded by sharp linear terms in `r * L * s`, `P * (r * L)`,
+`P * (N / L)`, and `P`. -/
 private theorem batch_construction_cost (n s M N r L : ℕ) (hN : N ≤ 2 ^ n)
     (hrN : r ≤ 2 ^ n) (hL : 0 < L) (hLN : L ≤ 2 ^ n) (hM : M ≤ N / L) :
     2 + (r * (2 * L * s) +
@@ -212,7 +214,8 @@ private theorem batch_construction_cost (n s M N r L : ℕ) (hN : N ≤ 2 ^ n)
           (n + (n + 1) + 1) +
         r * ((2 * L + 1) * (4 * ((n + 2) + n + 1)) + 2 * L * s +
           200 * (2 * L + 1) * (n + (n + 2) + 1) ^ 2 + 40000 * powerBudget n s 0 L + 4 * n)) ≤
-      100000 * batchBudget n s N r L := by
+      2 + 40004 * (r * L * s) + 88032 * ((n + 1) ^ 3 * (r * L)) +
+        864 * ((n + 1) ^ 3 * (N / L)) + 864 * (n + 1) ^ 3 := by
   set U := 2 ^ n with hUdef
   set d := Nat.clog 2 (r * (2 * L + 1) + M)
   set P := (n + 1) ^ 3
@@ -270,58 +273,38 @@ private theorem batch_construction_cost (n s M N r L : ℕ) (hN : N ≤ 2 ^ n)
     have hpb : powerBudget n s 0 L = L * s + P * (L + 0 + 1) := by rw [powerBudget, Nat.zero_div]
     rw [mul_assoc 2 L s, hpb, Nat.mul_add 40000]
     omega
-  unfold batchBudget
   change 2 + (r * (2 * L * s) + 48 * (r * (2 * L + 1) + M + 1) * (d + 1) ^ 2 *
-    (n + (n + 1) + 1) + r * _) ≤ 100000 * (r * L * s + P * (r * L + N / L + 1))
+    (n + (n + 1) + 1) + r * _) ≤
+      2 + 40004 * (r * L * s) + 88032 * (P * (r * L)) + 864 * (P * (N / L)) + 864 * P
   calc 2 + (r * (2 * L * s) + 48 * (r * (2 * L + 1) + M + 1) * (d + 1) ^ 2 *
           (n + (n + 1) + 1) + r * ((2 * L + 1) * (4 * ((n + 2) + n + 1)) + 2 * L * s +
             200 * (2 * L + 1) * (n + (n + 2) + 1) ^ 2 + 40000 * powerBudget n s 0 L + 4 * n))
       ≤ 2 + (r * (2 * L * s) + 864 * P * (3 * (r * L) + N / L + 1) +
           r * (40002 * (L * s) + 85440 * (L * P))) := by gcongr
     _ = 2 + 40004 * (r * L * s) + 88032 * (P * (r * L)) + 864 * (P * (N / L)) + 864 * P := by ring
-    _ ≤ 100000 * (r * L * s + P * (r * L + N / L + 1)) := by
-        simp only [mul_add, mul_one]
-        omega
 
-/-- **Batched powers on promised prefixes.** If the first `L` states of each input trajectory
-lie in `S`, one shared checkpoint table costs `S.card / L` in the batched tradeoff. The set need
-not be invariant: later states may leave it. The circuit is only required to be correct on the
-displayed input domain. All gates are charged; the time to construct the circuit is not bounded. -/
-theorem batched_fixed_power_on_prefixes (c : Circuit signature n n)
-    (S : Finset (BitString n)) (r T L : ℕ) (hrN : r ≤ 2 ^ n) (hL : 0 < L) :
+/-- Core shared-dictionary bound for `r ≤ 2 ^ n` and `L ≤ 2 ^ n`. Retaining the sharper
+constants lets `2 ^ n`-member chunks at `L = 1` absorb their checkpoint overhead into
+`100000 * (2 ^ n * c.size + (n + 1) ^ 3 * 2 ^ n)`. -/
+private theorem batched_fixed_power_on_prefixes_small (c : Circuit signature n n)
+    (S : Finset (BitString n)) (r T L : ℕ) (hrN : r ≤ 2 ^ n) (hL : 0 < L) (hLN : L ≤ 2 ^ n) :
     ∃ out : Circuit signature (r * n) (r * n),
       out.ComputesOn interpretation
         {x | ∀ member : Fin r, ∀ i : Fin L,
           (c.eval interpretation)^[i.val] (BitString.block x member) ∈ S}
         (blockMap (c.eval interpretation)^[T] r) ∧
-      out.size ≤ 100000 * batchBudget n c.size S.card r L := by
+      out.size ≤ 2 + 40004 * (r * L * c.size) + 88032 * ((n + 1) ^ 3 * (r * L)) +
+        864 * ((n + 1) ^ 3 * (S.card / L)) + 864 * (n + 1) ^ 3 := by
   classical
-  have hrep (x : BitString (r * n)) : ((c.iterate T).replicate r).eval interpretation x =
-      blockMap (c.eval interpretation)^[T] r x := by
-    ext i
-    simp [Circuit.eval_replicate, blockMap, Circuit.eval_iterate]
-  wlog hLN : L ≤ 2 ^ n generalizing L
-  · -- A longer prefix only strengthens the promise, and for a nonempty batch the budget at
-    -- `L = 2 ^ n` is at most the budget at `L`.
-    have hNL : 2 ^ n < L := not_le.1 hLN
-    rcases Nat.eq_zero_or_pos r with rfl | hr
-    · exact ⟨(c.iterate T).replicate 0, fun x _ => hrep x,
-        by rw [Circuit.size_replicate, Nat.zero_mul]; exact Nat.zero_le _⟩
-    obtain ⟨out, hout, hs⟩ := this (2 ^ n) (Nat.two_pow_pos n) le_rfl
-    refine ⟨out, fun x hx => hout fun member i => hx member ⟨i, i.isLt.trans hNL⟩, hs.trans ?_⟩
-    have hcard : S.card ≤ 2 ^ n := by simpa using Finset.card_le_univ S
-    have hdiv : S.card / 2 ^ n ≤ 1 := Nat.div_le_of_le_mul (by omega)
-    have hrL : r * 2 ^ n + r ≤ r * L := Nat.mul_add_one r (2 ^ n) ▸ Nat.mul_le_mul_left r hNL
-    unfold batchBudget
-    exact Nat.mul_le_mul_left 100000 (Nat.add_le_add
-      (Nat.mul_le_mul_right c.size (Nat.mul_le_mul_left r hNL.le))
-      (Nat.mul_le_mul_left _ (by have := Nat.zero_le (S.card / L); omega)))
   let f := c.eval interpretation
   by_cases hT : T < 2 * L
-  · refine ⟨(c.iterate T).replicate r, fun x _ => hrep x, ?_⟩
-    have : r * (T * c.size) ≤ 2 * (r * L * c.size) := by
-      nlinarith [Nat.mul_le_mul_right c.size (Nat.mul_le_mul_left r hT.le)]
-    rw [Circuit.size_replicate, Circuit.size_iterate, batchBudget]; omega
+  · refine ⟨(c.iterate T).replicate r, fun x _ => ?_, ?_⟩
+    · ext i
+      simp [Circuit.eval_replicate, blockMap, Circuit.eval_iterate]
+    · have : r * (T * c.size) ≤ 2 * (r * L * c.size) := by
+        nlinarith [Nat.mul_le_mul_right c.size (Nat.mul_le_mul_left r hT.le)]
+      rw [Circuit.size_replicate, Circuit.size_iterate]
+      omega
   obtain ⟨H, _, hcard, hcover⟩ := FunctionalGraph.exists_checkpoints_on f S hL
   let cp : Fin H.card → BitString n := fun j => (H.equivFin.symm j).val
   have hcp : Function.Injective cp := fun i j h => H.equivFin.symm.injective (Subtype.ext h)
@@ -344,31 +327,139 @@ theorem batched_fixed_power_on_prefixes (c : Circuit signature n n)
   exact batch_construction_cost n c.size H.card S.card r L
     (by simpa using Finset.card_le_univ S) hrN hL hLN ((Nat.le_div_iff_mul_le hL).mpr hcard)
 
+/-- **Batched powers on promised prefixes.** If the first `L` states of each input trajectory
+lie in `S`, one shared checkpoint table costs `S.card / L` in the batched tradeoff. The set need
+not be invariant: later states may leave it. The circuit is only required to be correct on the
+displayed input domain. All gates are charged; the time to construct the circuit is not bounded. -/
+theorem batched_fixed_power_on_prefixes (c : Circuit signature n n)
+    (S : Finset (BitString n)) (r T L : ℕ) (hL : 0 < L) :
+    ∃ out : Circuit signature (r * n) (r * n),
+      out.ComputesOn interpretation
+        {x | ∀ member : Fin r, ∀ i : Fin L,
+          (c.eval interpretation)^[i.val] (BitString.block x member) ∈ S}
+        (blockMap (c.eval interpretation)^[T] r) ∧
+      out.size ≤ 100000 * batchBudget n c.size S.card r L := by
+  classical
+  wlog hrN : r ≤ 2 ^ n generalizing r
+  · let q := r / 2 ^ n
+    let rem := r % 2 ^ n
+    have hqr : q * 2 ^ n + rem = r := Nat.div_add_mod' r (2 ^ n)
+    have hdim : q * (2 ^ n * n) + rem * n = r * n := by rw [← Nat.mul_assoc, ← Nat.add_mul, hqr]
+    obtain ⟨cFull, hFull, hsFull⟩ := batched_fixed_power_on_prefixes_small c S (2 ^ n) T 1
+      le_rfl one_pos Nat.one_le_two_pow
+    obtain ⟨cRem, hRem, hsRem⟩ := this rem (Nat.mod_lt r (Nat.two_pow_pos n)).le
+    let out : Circuit signature (r * n) (r * n) :=
+      (Circuit.wiring signature (Fin.cast hdim.symm)).comp
+        (((cFull.replicate q).parallel cRem).comp (Circuit.wiring signature (Fin.cast hdim)))
+    refine ⟨out, fun x hx => funext fun i => ?_, ?_⟩
+    · obtain ⟨⟨m, b⟩, rfl⟩ := finProdFinEquiv.surjective i
+      let xL : BitString (q * (2 ^ n * n)) := (x ∘ Fin.cast hdim) ∘ Fin.castAdd (rem * n)
+      let xR : BitString (rem * n) := (x ∘ Fin.cast hdim) ∘ Fin.natAdd (q * (2 ^ n * n))
+      have hblkL (k : Fin q) (j : Fin (2 ^ n)) :
+          BitString.block (BitString.block xL k) j =
+            BitString.block x ⟨k.val * 2 ^ n + j.val, by nlinarith [k.isLt, j.isLt]⟩ :=
+        funext fun a => congrArg x (Fin.ext (by
+          simp only [Fin.val_cast, Fin.val_castAdd, finProdFinEquiv_apply_val]
+          ring))
+      have hblkR (j : Fin rem) :
+          BitString.block xR j =
+            BitString.block x ⟨q * 2 ^ n + j.val, by omega⟩ :=
+        funext fun a => congrArg x (Fin.ext (by
+          simp only [Fin.val_cast, Fin.val_natAdd, finProdFinEquiv_apply_val]
+          ring))
+      simp only [out, Circuit.eval_comp, Circuit.eval_wiring, Circuit.eval_parallel,
+        blockMap_apply]
+      rw [Function.comp_apply]
+      by_cases hm : m.val < q * 2 ^ n
+      · let k : Fin q := ⟨m.val / 2 ^ n, (Nat.div_lt_iff_lt_mul (Nat.two_pow_pos n)).2 hm⟩
+        let j : Fin (2 ^ n) := ⟨m.val % 2 ^ n, Nat.mod_lt _ (Nat.two_pow_pos n)⟩
+        have hidx : Fin.cast hdim.symm (finProdFinEquiv (m, b)) =
+            Fin.castAdd (rem * n) (finProdFinEquiv (k, finProdFinEquiv (j, b))) := Fin.ext (by
+          simp only [Fin.val_cast, Fin.val_castAdd, finProdFinEquiv_apply_val, k, j]
+          nlinarith [Nat.div_add_mod m.val (2 ^ n)])
+        rw [hidx, Fin.append_left, Circuit.eval_replicate_apply,
+          hFull (fun j' t => hblkL k j' ▸ hx _ ⟨t.val, Nat.lt_of_lt_of_le t.isLt hL⟩),
+          blockMap_apply, hblkL]
+        exact congrFun (congrArg _ (congrArg (BitString.block x)
+          (Fin.ext (Nat.div_add_mod' m.val (2 ^ n))))) b
+      · let j : Fin rem := ⟨m.val - q * 2 ^ n, by omega⟩
+        have hidx : Fin.cast hdim.symm (finProdFinEquiv (m, b)) =
+            Fin.natAdd (q * (2 ^ n * n)) (finProdFinEquiv (j, b)) := Fin.ext (by
+          simp only [Fin.val_cast, Fin.val_natAdd, finProdFinEquiv_apply_val, j]
+          nlinarith [Nat.add_sub_of_le (not_lt.1 hm)])
+        rw [hidx, Fin.append_right, hRem (fun j' t => hblkR j' ▸ hx _ t), blockMap_apply, hblkR]
+        exact congrFun (congrArg _ (congrArg (BitString.block x)
+          (Fin.ext (Nat.add_sub_of_le (not_lt.1 hm))))) b
+    · have hcard : S.card ≤ 2 ^ n := by simpa using Finset.card_le_univ S
+      have hU : 1 ≤ 2 ^ n := Nat.one_le_two_pow
+      have hP : 1 ≤ (n + 1) ^ 3 := Nat.one_le_pow _ _ (by omega)
+      have h1 : cFull.size ≤ 100000 * (2 ^ n * c.size + (n + 1) ^ 3 * 2 ^ n) := by
+        simp only [Nat.mul_one, Nat.div_one] at hsFull
+        have := Nat.mul_le_mul_left ((n + 1) ^ 3) hcard
+        have := Nat.mul_le_mul_left ((n + 1) ^ 3) hU
+        have := Nat.mul_le_mul hP hU
+        omega
+      have hL1 : 2 ^ n ≤ 2 ^ n * L := Nat.le_mul_of_pos_right _ hL
+      have hsFull' : cFull.size ≤ 100000 * (2 ^ n * L * c.size + (n + 1) ^ 3 * (2 ^ n * L)) :=
+        h1.trans (Nat.mul_le_mul_left 100000 (Nat.add_le_add
+          (Nat.mul_le_mul_right c.size hL1) (Nat.mul_le_mul_left _ hL1)))
+      simp only [out, Circuit.size_comp, Circuit.size_wiring, Circuit.size_parallel,
+        Circuit.size_replicate, Nat.zero_add, Nat.add_zero]
+      unfold batchBudget at hsRem ⊢
+      calc q * cFull.size + cRem.size
+          ≤ q * (100000 * (2 ^ n * L * c.size + (n + 1) ^ 3 * (2 ^ n * L))) +
+            100000 * (rem * L * c.size + (n + 1) ^ 3 * (rem * L + S.card / L + 1)) :=
+              Nat.add_le_add (Nat.mul_le_mul_left q hsFull') hsRem
+        _ = 100000 * ((q * 2 ^ n + rem) * L * c.size +
+            (n + 1) ^ 3 * ((q * 2 ^ n + rem) * L + S.card / L + 1)) := by ring
+        _ = 100000 * (r * L * c.size + (n + 1) ^ 3 * (r * L + S.card / L + 1)) := by rw [hqr]
+  wlog hLN : L ≤ 2 ^ n generalizing L
+  · -- A longer prefix only strengthens the promise, and for a nonempty batch the budget at
+    -- `L = 2 ^ n` is at most the budget at `L`.
+    have hNL : 2 ^ n < L := not_le.1 hLN
+    rcases Nat.eq_zero_or_pos r with rfl | hr
+    · exact ⟨(c.iterate T).replicate 0,
+        fun _ _ => funext fun i => (Fin.cast (Nat.zero_mul n) i).elim0, by simp⟩
+    obtain ⟨out, hout, hs⟩ := this (2 ^ n) (Nat.two_pow_pos n) le_rfl
+    refine ⟨out, fun x hx => hout fun member i => hx member ⟨i, i.isLt.trans hNL⟩, hs.trans ?_⟩
+    have hcard : S.card ≤ 2 ^ n := by simpa using Finset.card_le_univ S
+    have hdiv : S.card / 2 ^ n ≤ 1 := Nat.div_le_of_le_mul (by omega)
+    have hrL : r * 2 ^ n + r ≤ r * L := Nat.mul_add_one r (2 ^ n) ▸ Nat.mul_le_mul_left r hNL
+    have h0 : 0 ≤ S.card / L := Nat.zero_le _
+    unfold batchBudget
+    exact Nat.mul_le_mul_left 100000 (Nat.add_le_add
+      (Nat.mul_le_mul_right c.size (Nat.mul_le_mul_left r hNL.le))
+      (Nat.mul_le_mul_left _ (by omega)))
+  obtain ⟨out, hout, hs⟩ := batched_fixed_power_on_prefixes_small c S r T L hrN hL hLN
+  refine ⟨out, hout, hs.trans ?_⟩
+  have hP : 1 ≤ (n + 1) ^ 3 := Nat.one_le_pow _ _ (by omega)
+  unfold batchBudget
+  simp only [mul_add, mul_one]
+  omega
+
 /-- **Batched powers on an invariant set.** The checkpoint storage term `S.card / L` is shared
 by all `r` trajectories. The batch may have more members than `S` has states. -/
 theorem batched_fixed_power_on (c : Circuit signature n n) (S : Finset (BitString n))
-    (r T L : ℕ) (hS : ∀ x ∈ S, c.eval interpretation x ∈ S)
-    (hrN : r ≤ 2 ^ n) (hL : 0 < L) :
+    (r T L : ℕ) (hS : ∀ x ∈ S, c.eval interpretation x ∈ S) (hL : 0 < L) :
     ∃ out : Circuit signature (r * n) (r * n),
       out.ComputesOn interpretation
         {x | ∀ member : Fin r, BitString.block x member ∈ S}
         (blockMap (c.eval interpretation)^[T] r) ∧
       out.size ≤ 100000 * batchBudget n c.size S.card r L := by
-  obtain ⟨out, hout, hs⟩ := batched_fixed_power_on_prefixes c S r T L hrN hL
+  obtain ⟨out, hout, hs⟩ := batched_fixed_power_on_prefixes c S r T L hL
   refine ⟨out, fun x hx => hout fun member i => ?_, hs⟩
   exact Set.MapsTo.iterate (s := (↑S : Set (BitString n))) hS i.val (hx member)
 
-/-- **Batched fixed powers.** For `r ≤ 2 ^ n` and `0 < L`, some circuit of size at most
+/-- **Batched fixed powers.** For every batch size `r` and `0 < L`, some circuit of size at most
 `100000 * batchBudget n c.size (2 ^ n) r L` applies `T` steps of `c` to each of `r` independent
 states. -/
-theorem batched_fixed_power (c : Circuit signature n n) (r T L : ℕ) (hrN : r ≤ 2 ^ n)
-    (hL : 0 < L) :
+theorem batched_fixed_power (c : Circuit signature n n) (r T L : ℕ) (hL : 0 < L) :
     ∃ out : Circuit signature (r * n) (r * n),
       out.Computes interpretation (blockMap (c.eval interpretation)^[T] r) ∧
       out.size ≤ 100000 * batchBudget n c.size (2 ^ n) r L := by
   classical
   obtain ⟨out, hout, hs⟩ := batched_fixed_power_on c Finset.univ r T L
-    (fun _ _ => Finset.mem_univ _) hrN hL
+    (fun _ _ => Finset.mem_univ _) hL
   refine ⟨out, fun x => hout (fun _ => Finset.mem_univ _), ?_⟩
   simpa only [Finset.card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool] using hs
 
@@ -399,55 +490,60 @@ private theorem exists_batchBudget_le_optimizedBatchBudget (n s M r : ℕ) (hr :
 /-- **Square-root batched powers on an invariant set.** The balanced shared-storage bound uses
 `S.card` rather than the size of the ambient state space. -/
 theorem batched_fixed_power_on_optimized (c : Circuit signature n n)
-    (S : Finset (BitString n)) (r T : ℕ) (hS : ∀ x ∈ S, c.eval interpretation x ∈ S)
-    (hr : 0 < r) (hrN : r ≤ 2 ^ n) :
+    (S : Finset (BitString n)) (r T : ℕ) (hS : ∀ x ∈ S, c.eval interpretation x ∈ S) :
     ∃ out : Circuit signature (r * n) (r * n),
       out.ComputesOn interpretation
         {x | ∀ member : Fin r, BitString.block x member ∈ S}
         (blockMap (c.eval interpretation)^[T] r) ∧
       (out.size : ℝ) ≤ 200000 * optimizedBatchBudget n c.size S.card r := by
+  rcases Nat.eq_zero_or_pos r with rfl | hr
+  · exact ⟨(c.iterate T).replicate 0,
+      fun _ _ => funext fun i => (Fin.cast (Nat.zero_mul n) i).elim0,
+      by simp [optimizedBatchBudget]⟩
   obtain ⟨L, hL, hopt⟩ := exists_batchBudget_le_optimizedBatchBudget n c.size S.card r hr
     (by simpa only [Finset.card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool] using
       Finset.card_le_univ S)
-  obtain ⟨out, hout, hs⟩ := batched_fixed_power_on c S r T L hS hrN hL
+  obtain ⟨out, hout, hs⟩ := batched_fixed_power_on c S r T L hS hL
   exact ⟨out, hout, by cast_linarith only [hopt, hs]⟩
 
 /-- **Square-root batched fixed powers.** -/
-theorem batched_fixed_power_optimized (c : Circuit signature n n) (r T : ℕ) (hr : 0 < r)
-    (hrN : r ≤ 2 ^ n) :
+theorem batched_fixed_power_optimized (c : Circuit signature n n) (r T : ℕ) :
     ∃ out : Circuit signature (r * n) (r * n),
       out.Computes interpretation (blockMap (c.eval interpretation)^[T] r) ∧
       (out.size : ℝ) ≤ 200000 * optimizedBatchBudget n c.size (2 ^ n) r := by
-  obtain ⟨L, hL, hopt⟩ := exists_batchBudget_le_optimizedBatchBudget n c.size (2 ^ n) r hr
-    le_rfl
-  obtain ⟨out, hout, hs⟩ := batched_fixed_power c r T L hrN hL
-  exact ⟨out, hout, by cast_linarith only [hopt, hs]⟩
+  classical
+  obtain ⟨out, hout, hs⟩ := batched_fixed_power_on_optimized c Finset.univ r T
+    (fun _ _ => Finset.mem_univ _)
+  refine ⟨out, fun x => hout (fun _ => Finset.mem_univ _), ?_⟩
+  simpa only [Finset.card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool] using hs
 
 /-! ### Batched input times -/
 
-/-- **Batched input times.** For `r ≤ 2 ^ n` and `0 < L`, some circuit of size at most
+/-- **Batched input times.** For every batch size `r` and `0 < L`, some circuit of size at most
 `m * (100000 * batchBudget n c.size (2 ^ n) r L + 4 * (r * n))` iterates `c` on each of `r`
 independent states for that member's own number of steps, given by `m` input bits. -/
-theorem batched_variable_time (c : Circuit signature n n) (r m L : ℕ) (hrN : r ≤ 2 ^ n)
-    (hL : 0 < L) :
+theorem batched_variable_time (c : Circuit signature n n) (r m L : ℕ) (hL : 0 < L) :
     ∃ out : Circuit signature (r * (n + m)) (r * n),
       out.Computes interpretation (blockMap (inputTimeIterate (c.eval interpretation) m) r) ∧
       out.size ≤ m * (100000 * batchBudget n c.size (2 ^ n) r L + 4 * (r * n)) :=
   exists_circuit_blockMap (synthesis_batched_binary_powering (c.eval interpretation) _
-    (fun j _ => batched_fixed_power c r (2 ^ j) L hrN hL) (inputs (r * (n + m)))
+    (fun j _ => batched_fixed_power c r (2 ^ j) L hL) (inputs (r * (n + m)))
     (fun x member i => BitString.block x member (Fin.castAdd m i))
     (fun x member j => BitString.block x member (Fin.natAdd n j))
     (fun _ _ => ⟨_, rfl⟩) fun _ _ => ⟨_, rfl⟩)
 
 /-- **Square-root batched input times.** -/
-theorem batched_variable_time_optimized (c : Circuit signature n n) (r m : ℕ) (hr : 0 < r)
-    (hrN : r ≤ 2 ^ n) :
+theorem batched_variable_time_optimized (c : Circuit signature n n) (r m : ℕ) :
     ∃ out : Circuit signature (r * (n + m)) (r * n),
       out.Computes interpretation (blockMap (inputTimeIterate (c.eval interpretation) m) r) ∧
       (out.size : ℝ) ≤ m * (200000 * optimizedBatchBudget n c.size (2 ^ n) r + 4 * (r * n)) := by
+  rcases Nat.eq_zero_or_pos r with rfl | hr
+  · exact ⟨Circuit.parallelFamily Fin.elim0,
+      fun _ => funext fun i => (Fin.cast (Nat.zero_mul n) i).elim0,
+      by simp [optimizedBatchBudget]⟩
   obtain ⟨L, hL, hopt⟩ := exists_batchBudget_le_optimizedBatchBudget n c.size (2 ^ n) r hr
     le_rfl
-  obtain ⟨out, hout, hs⟩ := batched_variable_time c r m L hrN hL
+  obtain ⟨out, hout, hs⟩ := batched_variable_time c r m L hL
   refine ⟨out, hout, ((Nat.cast_le (α := ℝ)).2 hs).trans ?_⟩
   push_cast
   exact mul_le_mul_of_nonneg_left (by linarith only [hopt]) m.cast_nonneg

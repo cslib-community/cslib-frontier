@@ -69,7 +69,7 @@ public section
 
 namespace Cslib.Crypto.RLWE
 
-open Cslib
+open Cslib Cslib.Negacyclic
 
 /-! ### Binary CMux Tree -/
 
