@@ -4841,6 +4841,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Space.UnambiguousRa
 public import CslibFrontier.Crypto.Computational.MLDSA.Basic
 public import CslibFrontier.Crypto.Primitives.PRF.KWiseIndependent
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap
+public import CslibFrontier.Crypto.Computational.LWE.AdaptiveHybrids.Distinguisher
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.StateLinearCutBounds
 public import CslibFrontier.Computability.Interactive.GKR.DelegatedLine
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Reflection
