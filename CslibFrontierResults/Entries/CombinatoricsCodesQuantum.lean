@@ -140,7 +140,11 @@ register_result "olson-erdos-heilbronn-subset-sums" where
   sources := [
     { paper := Olson1968, theorem := unverified, locator := unverified },
     { paper := DiasDaSilvaHamidoune1994, theorem := unverified, locator := unverified },
-    { paper := ErdosHeilbronn1964, theorem := unverified, locator := unverified }
+    { paper := ErdosHeilbronn1964,
+      theorem := "Theorem I (k ≥ 3√(6p) completeness) and Appendix Conjectures 1–2 (sharp 2√p \
+        and centered-set S_k* subset-sum conjectures)",
+      locator := "Acta Arithmetica 9(2):149–159 (IMPAN OA PDF, SHA-256 fddb6ae9), Thm. I \
+        p. 149 (PDF p. 1) and Conjectures 1–2 p. 158 (PDF p. 6)" }
   ]
   theorems := [
     Cslib.Combinatorics.Additive.card_finsetSubsetSums_ge_charP,
@@ -152,9 +156,14 @@ register_result "olson-erdos-heilbronn-subset-sums" where
   ]
   review := .recorded
   scope := "Over any field of prime characteristic p, any finite subset A satisfies \
-    |Σ(A)| >= min(p, floor((|A| + 1)^2 / 4) + 1) when 0 is excluded, and if 4p <= |A|^2 + 6 \
-    then every element of ZMod p is a nonempty subset sum of A, matched by unit-exact extremal \
-    subset constructions."
+    |Σ(A)| >= min(p, floor((|A| + 1)^2 / 4) + 1) when 0 is excluded (proved via \
+    AlonNathansonRuzsa1996 Theorem 3.3 applied to insert 0 A), and if 4p <= |A|^2 + 6 then \
+    every element of ZMod p is a nonempty subset sum of A, matched by unit-exact extremal \
+    subset constructions (matching S_k* in ErdosHeilbronn1964 p. 149 & Conjecture 2 p. 158). \
+    Kept at .recorded because ErdosHeilbronn1964 only proves the weaker k ≥ 3√(6p) threshold \
+    and conjectures the sharp bound, while paywalled Olson1968 and DiasDaSilvaHamidoune1994 \
+    (which establish the sharp subset-sum bound and 4p ≤ |A|^2 + 6 threshold) were not \
+    inspected locally."
 
 register_result "tao-diagonal-slice-rank" where
   title := "Tao's diagonal tensor slice-rank theorem over arbitrary fields"

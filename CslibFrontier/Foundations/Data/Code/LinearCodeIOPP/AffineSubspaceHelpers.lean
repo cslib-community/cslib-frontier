@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.Defs
+import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.CountingHelpers
 import Mathlib.Data.Finset.Card
 import Mathlib.FieldTheory.Finiteness
 import Mathlib.LinearAlgebra.Dimension.Constructions
@@ -23,13 +24,16 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Shared linear-algebra, puncturing, and slicing helpers for affine-subspace MCA and tensor codes
+# Shared linear-algebra and slicing helpers for affine-subspace MCA and tensor codes
 
 Provides reusable helpers shared across the dimension-independent affine-subspace MCA, list-decoding
 puncturing induction, and 2D tensor-code soundness theorems:
 
 * `card_proper_submodule_le`: every proper subspace of `F^m` has cardinality at most `|F|^(m - 1)`.
 * `card_affine_roots_le_one`: nontrivial affine equation `a + t * b = 0` has at most one root.
+* `affineEval_mem_of_mem`, `affineEvalSubmodule`, `mem_affineEvalSubmodule`,
+  `mem_affineEvalSubmodule_empty_iff`, `isAffineCorrAgree_of_evalSubspace_top`: linear-algebraic
+  invariants of `affineEval` and its codeword-direction submodule outside an error set `E`.
 * `lt_of_cubic_gap`, `sq_gap_of_cubic_gap`, `curveMcaBound_line_nonneg`: elementary cubic-gap
   consequences shared across Theorems 5 and 6.
 * `puncturing_params_mono`: monotonicity of the cubic gap, Johnson list-size bound, and affine-line
@@ -42,6 +46,10 @@ puncturing induction, and 2D tensor-code soundness theorems:
 * `Cslib.Code.LinearCodeIOPP.card_proper_submodule_le`: cardinality upper bound for proper
   subspaces of `Fin m → F`.
 * `Cslib.Code.LinearCodeIOPP.card_affine_roots_le_one`: root bound for nontrivial affine equations.
+* `Cslib.Code.LinearCodeIOPP.affineEvalSubmodule`: submodule of directions whose homogeneous
+  `affineEval` matches some codeword outside an error set `E`.
+* `Cslib.Code.LinearCodeIOPP.isAffineCorrAgree_of_evalSubspace_top`: upgrading a full direction
+  submodule to affine correlated agreement.
 * `Cslib.Code.LinearCodeIOPP.puncturing_params_mono`: puncturing invariance and monotonicity of
   `curveMcaBound` and `johnsonListBound`.
 * `Cslib.Code.LinearCodeIOPP.mem_tensorCode_of_many_cols_mem`: tensor-code column extension lemma.
@@ -77,7 +85,7 @@ theorem card_proper_submodule_le {F : Type*} [Field F] [Fintype F] {m : ℕ}
     have := Fintype.card_le_of_injective _ hinj
     simpa only [Fintype.card_coe] using this
   have hpow : (Fintype.card F) ^ (Module.finrank F W) ≤ (Fintype.card F) ^ (m - 1) :=
-    Nat.pow_le_pow_right (Fintype.card_pos) (by omega)
+    Nat.pow_le_pow_right Fintype.card_pos (by omega)
   omega
 
 /-- Over a field `F`, if `(a, b) ≠ (0, 0)`, then `{t : F | a + t * b = 0}` has size at most `1`. -/
@@ -93,8 +101,121 @@ theorem card_affine_roots_le_one {F : Type*} [Field F] [Fintype F] [DecidableEq 
   · exact sub_eq_zero.mp hsub
   · exfalso
     rcases hne with ha | hb
-    · rw [hb0, mul_zero, add_zero] at h1; exact ha h1
+    · rw [hb0, mul_zero, add_zero] at h1
+      exact ha h1
     · exact hb hb0
+
+/-- Every affine combination of codewords of `C` lies in `C`. -/
+theorem affineEval_mem_of_mem {F ι : Type*} [Field F] {C : Submodule F (ι → F)} {m : ℕ}
+    {v₀ : ι → F} {v : Fin m → ι → F} (hv₀ : v₀ ∈ C) (hv : ∀ j, v j ∈ C) (x : Fin m → F) :
+    affineEval v₀ v x ∈ C := by
+  have heq : affineEval v₀ v x = v₀ + ∑ j : Fin m, (x j) • v j := by
+    ext i
+    simp only [affineEval, Pi.add_apply, Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
+  rw [heq]
+  exact C.add_mem hv₀ (C.sum_mem (fun j _ => C.smul_mem _ (hv j)))
+
+/-- Evaluating homogeneous `affineEval 0 u` on a standard basis vector `Pi.single j 1` recovers
+the `j`-th generator `u j`. -/
+private lemma affineEval_zero_single {F ι : Type*} [Field F] {m : ℕ}
+    (u : Fin m → ι → F) (j : Fin m) :
+    affineEval 0 u (Pi.single j (1 : F)) = u j := by
+  ext i
+  simp only [affineEval, Pi.zero_apply, zero_add, Pi.single_apply, ite_mul, one_mul, zero_mul,
+    Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+
+/-- Homogeneous affine evaluation at `0` vanishes identically. -/
+private lemma affineEval_zero_zero {F ι : Type*} [Field F] {m : ℕ}
+    (u : Fin m → ι → F) (i : ι) :
+    affineEval 0 u 0 i = 0 := by
+  simp only [affineEval, Pi.zero_apply, zero_mul, Finset.sum_const_zero, add_zero]
+
+/-- Homogeneous affine evaluation is additive in the direction vector. -/
+private lemma affineEval_zero_add {F ι : Type*} [Field F] {m : ℕ}
+    (u : Fin m → ι → F) (y₁ y₂ : Fin m → F) (i : ι) :
+    affineEval 0 u (y₁ + y₂) i = affineEval 0 u y₁ i + affineEval 0 u y₂ i := by
+  simp only [affineEval, Pi.add_apply, Pi.zero_apply, zero_add, add_mul, Finset.sum_add_distrib]
+
+/-- Homogeneous affine evaluation is scalar-homogeneous in the direction vector. -/
+private lemma affineEval_zero_smul {F ι : Type*} [Field F] {m : ℕ}
+    (u : Fin m → ι → F) (a : F) (y : Fin m → F) (i : ι) :
+    affineEval 0 u (a • y) i = a * affineEval 0 u y i := by
+  simp only [affineEval, Pi.smul_apply, smul_eq_mul, zero_add, Pi.zero_apply, Finset.mul_sum]
+  exact Finset.sum_congr rfl (fun _ _ => by ring)
+
+/-- Submodule of directions `y : Fin m → F` whose homogeneous evaluation `affineEval 0 u y`
+agrees with some codeword of `C` outside an exception coordinate set `E`. -/
+def affineEvalSubmodule {F ι : Type*} [Field F] {m : ℕ}
+    (C : Submodule F (ι → F)) (u : Fin m → ι → F) (E : Finset ι) :
+    Submodule F (Fin m → F) where
+  carrier := {y | ∃ w ∈ C, ∀ i, i ∉ E → affineEval 0 u y i = w i}
+  zero_mem' := ⟨0, C.zero_mem, fun i _ => affineEval_zero_zero u i⟩
+  add_mem' := fun ⟨w₁, hw₁, heq₁⟩ ⟨w₂, hw₂, heq₂⟩ =>
+    ⟨w₁ + w₂, C.add_mem hw₁ hw₂, fun i hi =>
+      (affineEval_zero_add u _ _ i).trans (congrArg₂ (· + ·) (heq₁ i hi) (heq₂ i hi))⟩
+  smul_mem' := fun a _ ⟨w, hw, heq⟩ =>
+    ⟨a • w, C.smul_mem a hw, fun i hi =>
+      (affineEval_zero_smul u a _ i).trans (congrArg (a * ·) (heq i hi))⟩
+
+/-- Membership characterization for `affineEvalSubmodule`. -/
+theorem mem_affineEvalSubmodule {F ι : Type*} [Field F] {m : ℕ}
+    {C : Submodule F (ι → F)} {u : Fin m → ι → F} {E : Finset ι} {y : Fin m → F} :
+    y ∈ affineEvalSubmodule C u E ↔ ∃ w ∈ C, ∀ i, i ∉ E → affineEval 0 u y i = w i :=
+  Iff.rfl
+
+/-- When `E = ∅`, `y ∈ affineEvalSubmodule C u ∅` iff `affineEval 0 u y ∈ C`. -/
+theorem mem_affineEvalSubmodule_empty_iff {F ι : Type*} [Field F] {m : ℕ}
+    {C : Submodule F (ι → F)} {u : Fin m → ι → F} {y : Fin m → F} :
+    y ∈ affineEvalSubmodule C u ∅ ↔ affineEval 0 u y ∈ C := by
+  constructor
+  · rintro ⟨w, hw, heq⟩
+    have hfun : affineEval 0 u y = w := funext (fun i => heq i (Finset.notMem_empty i))
+    rwa [hfun]
+  · intro hy
+    exact ⟨affineEval 0 u y, hy, fun _ _ => rfl⟩
+
+/-- If `affineEvalSubmodule C u E = ⊤` and `vstar ∈ C` agrees with `affineEval u₀ u xstar` outside
+`E`, then `(u₀, u)` admits affine correlated agreement with codewords `(v₀, v)` agreeing with
+`(u₀, u)` outside `E` (hence with joint disagreement at most `E.card`). -/
+theorem isAffineCorrAgree_of_evalSubspace_top {F ι : Type*} [Field F] [Fintype ι] [DecidableEq F]
+    {C : Submodule F (ι → F)} {m : ℕ} {u₀ : ι → F} {u : Fin m → ι → F}
+    {E : Finset ι} {xstar : Fin m → F} {vstar : ι → F}
+    (hvstar : vstar ∈ C) (hagree : ∀ i, i ∉ E → affineEval u₀ u xstar i = vstar i)
+    (htop : affineEvalSubmodule C u E = ⊤) :
+    ∃ v₀ v, IsAffineCorrAgree C E.card u₀ u v₀ v ∧
+      ∀ i, i ∉ E → v₀ i = u₀ i ∧ ∀ j, v j i = u j i := by
+  classical
+  have hbasis : ∀ j : Fin m, ∃ w ∈ C, ∀ i, i ∉ E → u j i = w i := by
+    intro j
+    have hmem : (Pi.single j (1 : F) : Fin m → F) ∈ affineEvalSubmodule C u E := by
+      rw [htop]
+      trivial
+    rcases hmem with ⟨w, hwC, hweq⟩
+    refine ⟨w, hwC, fun i hi => ?_⟩
+    simpa only [affineEval_zero_single] using hweq i hi
+  choose v hvC hveq using hbasis
+  have hxstar_W : xstar ∈ affineEvalSubmodule C u E := by
+    rw [htop]
+    trivial
+  rcases hxstar_W with ⟨wx, hwxC, hwxeq⟩
+  let v₀ : ι → F := vstar - wx
+  have hv₀_eq : ∀ i, i ∉ E → v₀ i = u₀ i := by
+    intro i hi
+    have h1 := hagree i hi
+    have h2 := hwxeq i hi
+    simp only [affineEval, Pi.zero_apply, zero_add] at h1 h2
+    simp only [v₀, Pi.sub_apply]
+    linear_combination h2 - h1
+  refine ⟨v₀, v, ⟨C.sub_mem hvstar hwxC, hvC, ?_⟩,
+    fun i hi => ⟨hv₀_eq i hi, fun j => (hveq j i hi).symm⟩⟩
+  have hsub : Finset.univ.filter (fun i : ι => u₀ i ≠ v₀ i ∨ ∃ j, u j i ≠ v j i) ⊆ E := by
+    intro i hi
+    by_contra hiE
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi
+    rcases hi with hu₀ | ⟨j, huj⟩
+    · exact hu₀ (hv₀_eq i hiE).symm
+    · exact huj (hveq j i hiE)
+  exact Finset.card_le_card hsub
 
 /-- Strict cubic proximity gap `(1 - e/n)^3 > 1 - d/n` implies `e < d`. -/
 theorem lt_of_cubic_gap {n d e : ℕ} (hn : 0 < n) (he : e ≤ n)
@@ -131,21 +252,41 @@ theorem sq_gap_of_cubic_gap {n d e : ℕ} (hn : 0 < n)
     exact mul_le_of_le_one_right (sq_nonneg _) h1me_le1
   linarith
 
-private lemma curveMcaBound_line_denom {n d e : ℕ} (hn : 0 < n) (he : e ≤ n) :
-    (((n - e : ℕ) : ℝ) / ((1 : ℕ) * n)) ^ (1 + 2) - (1 - (d : ℝ) / n) =
-      (1 - (e : ℝ) / n) ^ 3 - (1 - (d : ℝ) / n) := by
-  have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
-  rw [Nat.cast_sub he, Nat.cast_one, one_mul]
-  have : ((n : ℝ) - (e : ℝ)) / (n : ℝ) = 1 - (e : ℝ) / n := by field_simp [hn_pos.ne']
-  rw [this]
-
 /-- Nonnegativity of the affine-line MCA bound `curveMcaBound n d 1 1 (n - e)`. -/
 theorem curveMcaBound_line_nonneg {n d e : ℕ} (hn : 0 < n) (he : e ≤ n)
     (hη : 0 < (1 - (e : ℝ) / n) ^ 3 - (1 - (d : ℝ) / n)) :
     0 ≤ curveMcaBound n d 1 1 (n - e) := by
   unfold curveMcaBound
-  rw [curveMcaBound_line_denom hn he]
+  rw [unitWeight_gap_eq hn he]
   positivity
+
+private lemma puncture_ratio_eq {n a k : ℕ} (hn : 0 < n) (hkn : k < n) (hka : k ≤ a) (han : a ≤ n) :
+    1 - ((a - k : ℕ) : ℝ) / ((n - k : ℕ) : ℝ) =
+      (1 - (a : ℝ) / (n : ℝ)) / (((n - k : ℕ) : ℝ) / (n : ℝ)) := by
+  have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+  have hn'_pos : (0 : ℝ) < ((n - k : ℕ) : ℝ) := Nat.cast_pos.mpr (by omega)
+  have h1 : 1 - ((a - k : ℕ) : ℝ) / ((n - k : ℕ) : ℝ) =
+      ((n : ℝ) - (a : ℝ)) / ((n - k : ℕ) : ℝ) := by
+    rw [one_sub_natDiv_eq_sub_div (by omega) (by omega),
+      show n - k - (a - k) = n - a by omega, Nat.cast_sub han]
+  rw [h1, one_sub_natDiv_eq_sub_div hn han, Nat.cast_sub han]
+  field_simp [hn_pos.ne', hn'_pos.ne']
+
+private lemma puncture_pow_gap_mono {x y s : ℝ} {p : ℕ} (hp : 1 ≤ p)
+    (hs_pos : 0 < s) (hs_le1 : s ≤ 1) (hy_nn : 0 ≤ y) (hgap : 0 < x ^ p - y) :
+    x ^ p - y ≤ (x / s) ^ p - y / s := by
+  have hsp_pos : 0 < s ^ p := pow_pos hs_pos p
+  have hsp_le1 : s ^ p ≤ 1 := pow_le_one₀ hs_pos.le hs_le1
+  have hsp1_le1 : s ^ (p - 1) ≤ 1 := pow_le_one₀ hs_pos.le hs_le1
+  have hsp_split : s ^ p = s * s ^ (p - 1) := by
+    conv_lhs => rw [← Nat.sub_add_cancel hp, pow_succ']
+  have hident : (x / s) ^ p - y / s = (x ^ p - y * s ^ (p - 1)) / s ^ p := by
+    rw [div_pow, hsp_split]
+    field_simp [hs_pos.ne', (pow_pos hs_pos (p - 1)).ne']
+  rw [hident, le_div_iff₀ hsp_pos]
+  have h1 : (x ^ p - y) * s ^ p ≤ x ^ p - y := mul_le_of_le_one_right hgap.le hsp_le1
+  have h2 : y * s ^ (p - 1) ≤ y := mul_le_of_le_one_right hy_nn hsp1_le1
+  linarith
 
 /-- Monotonicity of the cubic gap, Johnson list bound, and line MCA bound under puncturing at a
 subset `E` of size `k ≤ e` (so `n' = n - k`, `d' = d - k`, `e' = e - k`). -/
@@ -170,107 +311,50 @@ theorem puncturing_params_mono {n d e k : ℕ}
   have hdn' : d' ≤ n' := by omega
   have hen' : e' ≤ n' := by omega
   have hkd : k ≤ d := by omega
-  have h1me'_eq : 1 - (e' : ℝ) / n' = ((n : ℝ) - (e : ℝ)) / (n' : ℝ) := by
-    have h1 : (n' : ℝ) = (n : ℝ) - (k : ℝ) := Nat.cast_sub (le_of_lt hkn)
-    have h2 : (e' : ℝ) = (e : ℝ) - (k : ℝ) := Nat.cast_sub hke
-    field_simp [hn'_pos.ne']
-    linarith
-  have h1md'_eq : 1 - (d' : ℝ) / n' = ((n : ℝ) - (d : ℝ)) / (n' : ℝ) := by
-    have h1 : (n' : ℝ) = (n : ℝ) - (k : ℝ) := Nat.cast_sub (le_of_lt hkn)
-    have h2 : (d' : ℝ) = (d : ℝ) - (k : ℝ) := Nat.cast_sub hkd
-    field_simp [hn'_pos.ne']
-    linarith
-  have hr_le1 : (n' : ℝ) / (n : ℝ) ≤ 1 := by
-    rw [div_le_one hn_pos]
-    exact Nat.cast_le.mpr (Nat.sub_le n k)
-  have hr_pos : 0 < (n' : ℝ) / (n : ℝ) := div_pos hn'_pos hn_pos
-  have h1me_eq : 1 - (e : ℝ) / n = ((n : ℝ) - (e : ℝ)) / (n : ℝ) := by
-    field_simp [hn_pos.ne']
-  have h1md_eq : 1 - (d : ℝ) / n = ((n : ℝ) - (d : ℝ)) / (n : ℝ) := by
-    field_simp [hn_pos.ne']
-  have hratio_e : 1 - (e' : ℝ) / n' = (1 - (e : ℝ) / n) / ((n' : ℝ) / (n : ℝ)) := by
-    rw [h1me'_eq, h1me_eq]; field_simp [hn_pos.ne', hn'_pos.ne']
-  have hratio_d : 1 - (d' : ℝ) / n' = (1 - (d : ℝ) / n) / ((n' : ℝ) / (n : ℝ)) := by
-    rw [h1md'_eq, h1md_eq]; field_simp [hn_pos.ne', hn'_pos.ne']
+  set s := (n' : ℝ) / (n : ℝ)
+  have hs_le1 : s ≤ 1 := (div_le_one hn_pos).mpr (Nat.cast_le.mpr (Nat.sub_le n k))
+  have hs_pos : 0 < s := div_pos hn'_pos hn_pos
+  have hratio_e : 1 - (e' : ℝ) / n' = (1 - (e : ℝ) / n) / s :=
+    puncture_ratio_eq hn hkn hke he
+  have hratio_d : 1 - (d' : ℝ) / n' = (1 - (d : ℝ) / n) / s :=
+    puncture_ratio_eq hn hkn hkd hdn
   have h1md_nn : 0 ≤ 1 - (d : ℝ) / n := by
     have : (d : ℝ) / n ≤ 1 := (div_le_one hn_pos).mpr (Nat.cast_le.mpr hdn)
     linarith
   have hη_mono : (1 - (e : ℝ) / n) ^ 3 - (1 - (d : ℝ) / n) ≤
       (1 - (e' : ℝ) / n') ^ 3 - (1 - (d' : ℝ) / n') := by
     rw [hratio_e, hratio_d]
-    set s := (n' : ℝ) / (n : ℝ)
-    have hs3 : 0 < s ^ 3 := pow_pos hr_pos 3
-    have hs3_le1 : s ^ 3 ≤ 1 := pow_le_one₀ hr_pos.le hr_le1
-    have hs2_le1 : s ^ 2 ≤ 1 := pow_le_one₀ hr_pos.le hr_le1
-    have hident : ((1 - (e : ℝ) / n) / s) ^ 3 - (1 - (d : ℝ) / n) / s =
-        ((1 - (e : ℝ) / n) ^ 3 - (1 - (d : ℝ) / n) * s ^ 2) / s ^ 3 := by
-      field_simp [hr_pos.ne']
-    rw [hident, le_div_iff₀ hs3]
-    have h1 : ((1 - (e : ℝ) / n) ^ 3 - (1 - (d : ℝ) / n)) * s ^ 3 ≤
-        (1 - (e : ℝ) / n) ^ 3 - (1 - (d : ℝ) / n) :=
-      mul_le_of_le_one_right hη.le hs3_le1
-    have h2 : (1 - (d : ℝ) / n) * s ^ 2 ≤ 1 - (d : ℝ) / n :=
-      mul_le_of_le_one_right h1md_nn hs2_le1
-    linarith
+    exact puncture_pow_gap_mono (by omega : 1 ≤ 3) hs_pos hs_le1 h1md_nn hη
   have hδ_mono : (d' : ℝ) / n' ≤ (d : ℝ) / n := by
     have h1 : 1 - (d : ℝ) / n ≤ 1 - (d' : ℝ) / n' := by
-      rw [hratio_d, le_div_iff₀ hr_pos]
-      exact mul_le_of_le_one_right h1md_nn hr_le1
+      rw [hratio_d, le_div_iff₀ hs_pos]
+      exact mul_le_of_le_one_right h1md_nn hs_le1
     linarith
-  have hη₂_pos : 0 < (1 - (e : ℝ) / n) ^ 2 - (1 - (d : ℝ) / n) :=
-    sq_gap_of_cubic_gap hn hη
+  have hη₂_pos : 0 < (1 - (e : ℝ) / n) ^ 2 - (1 - (d : ℝ) / n) := sq_gap_of_cubic_gap hn hη
   have hη₂_mono : (1 - (e : ℝ) / n) ^ 2 - (1 - (d : ℝ) / n) ≤
       (1 - (e' : ℝ) / n') ^ 2 - (1 - (d' : ℝ) / n') := by
     rw [hratio_e, hratio_d]
-    set s := (n' : ℝ) / (n : ℝ)
-    have hs2 : 0 < s ^ 2 := sq_pos_of_pos hr_pos
-    have hs2_le1 : s ^ 2 ≤ 1 := pow_le_one₀ hr_pos.le hr_le1
-    have hident : ((1 - (e : ℝ) / n) / s) ^ 2 - (1 - (d : ℝ) / n) / s =
-        ((1 - (e : ℝ) / n) ^ 2 - (1 - (d : ℝ) / n) * s) / s ^ 2 := by
-      field_simp [hr_pos.ne']
-    rw [hident, le_div_iff₀ hs2]
-    have h1 : ((1 - (e : ℝ) / n) ^ 2 - (1 - (d : ℝ) / n)) * s ^ 2 ≤
-        (1 - (e : ℝ) / n) ^ 2 - (1 - (d : ℝ) / n) :=
-      mul_le_of_le_one_right hη₂_pos.le hs2_le1
-    have h2 : (1 - (d : ℝ) / n) * s ≤ 1 - (d : ℝ) / n :=
-      mul_le_of_le_one_right h1md_nn hr_le1
-    linarith
+    exact puncture_pow_gap_mono (by omega : 1 ≤ 2) hs_pos hs_le1 h1md_nn hη₂_pos
   have hM_mono : curveMcaBound n' d' 1 1 (n' - e') ≤ curveMcaBound n d 1 1 (n - e) := by
     unfold curveMcaBound
-    rw [curveMcaBound_line_denom hn'_pos_nat hen', curveMcaBound_line_denom hn he]
+    rw [unitWeight_gap_eq hn'_pos_nat hen', unitWeight_gap_eq hn he]
     refine add_le_add_right ?_ _
     have hnum_le : 2 * ((d' : ℝ) / n') * (1 : ℕ) * ((1 * n' - (n' - e') + 1 : ℕ) : ℝ) +
         2 * ((1 : ℕ) + 1 : ℝ) * ((1 : ℕ) + 2 : ℝ) ≤
         2 * ((d : ℝ) / n) * (1 : ℕ) * ((1 * n - (n - e) + 1 : ℕ) : ℝ) +
         2 * ((1 : ℕ) + 1 : ℝ) * ((1 : ℕ) + 2 : ℝ) := by
-      have he'eq : 1 * n' - (n' - e') + 1 = e' + 1 := by omega
-      have heeq : 1 * n - (n - e) + 1 = e + 1 := by omega
-      rw [he'eq, heeq]
-      have he'_le : ((e' + 1 : ℕ) : ℝ) ≤ ((e + 1 : ℕ) : ℝ) := Nat.cast_le.mpr (by omega)
+      rw [show 1 * n' - (n' - e') + 1 = e' + 1 by omega,
+        show 1 * n - (n - e) + 1 = e + 1 by omega]
       have hmul : ((d' : ℝ) / n') * ((e' + 1 : ℕ) : ℝ) ≤ ((d : ℝ) / n) * ((e + 1 : ℕ) : ℝ) :=
-        mul_le_mul hδ_mono he'_le (Nat.cast_nonneg _) (by positivity)
+        mul_le_mul hδ_mono (Nat.cast_le.mpr (by omega)) (Nat.cast_nonneg _) (by positivity)
       push_cast at hmul ⊢
       linarith
-    have hnum_nn : 0 ≤ 2 * ((d' : ℝ) / n') * (1 : ℕ) * ((1 * n' - (n' - e') + 1 : ℕ) : ℝ) +
-        2 * ((1 : ℕ) + 1 : ℝ) * ((1 : ℕ) + 2 : ℝ) := by positivity
-    calc (2 * ((d' : ℝ) / n') * (1 : ℕ) * ((1 * n' - (n' - e') + 1 : ℕ) : ℝ) +
-            2 * ((1 : ℕ) + 1 : ℝ) * ((1 : ℕ) + 2 : ℝ)) /
-            ((1 - (e' : ℝ) / n') ^ 3 - (1 - (d' : ℝ) / n'))
-        ≤ (2 * ((d : ℝ) / n) * (1 : ℕ) * ((1 * n - (n - e) + 1 : ℕ) : ℝ) +
-            2 * ((1 : ℕ) + 1 : ℝ) * ((1 : ℕ) + 2 : ℝ)) /
-            ((1 - (e' : ℝ) / n') ^ 3 - (1 - (d' : ℝ) / n')) :=
-          div_le_div_of_nonneg_right hnum_le (lt_of_lt_of_le hη hη_mono).le
-      _ ≤ (2 * ((d : ℝ) / n) * (1 : ℕ) * ((1 * n - (n - e) + 1 : ℕ) : ℝ) +
-            2 * ((1 : ℕ) + 1 : ℝ) * ((1 : ℕ) + 2 : ℝ)) /
-            ((1 - (e : ℝ) / n) ^ 3 - (1 - (d : ℝ) / n)) :=
-          div_le_div_of_nonneg_left (le_trans hnum_nn hnum_le) hη hη_mono
+    exact (div_le_div_of_nonneg_right hnum_le (lt_of_lt_of_le hη hη_mono).le).trans
+      (div_le_div_of_nonneg_left (by positivity) hη hη_mono)
   have hJ_mono : johnsonListBound n' d' e' ≤ johnsonListBound n d e := by
     unfold johnsonListBound
-    calc ((d' : ℝ) / n') / ((1 - (e' : ℝ) / n') ^ 2 - (1 - (d' : ℝ) / n'))
-        ≤ ((d : ℝ) / n) / ((1 - (e' : ℝ) / n') ^ 2 - (1 - (d' : ℝ) / n')) :=
-          div_le_div_of_nonneg_right hδ_mono (lt_of_lt_of_le hη₂_pos hη₂_mono).le
-      _ ≤ ((d : ℝ) / n) / ((1 - (e : ℝ) / n) ^ 2 - (1 - (d : ℝ) / n)) :=
-          div_le_div_of_nonneg_left (by positivity) hη₂_pos hη₂_mono
+    exact (div_le_div_of_nonneg_right hδ_mono (lt_of_lt_of_le hη₂_pos hη₂_mono).le).trans
+      (div_le_div_of_nonneg_left (by positivity) hη₂_pos hη₂_mono)
   exact ⟨hn'_pos_nat, hd'_pos_nat, hdn', hen', hη_mono, hM_mono, hJ_mono⟩
 
 /-- Tensor-code extension lemma: if every row of `U` lies in `C₂` (with `d₂ ≤ minDist C₂`) and
@@ -300,8 +384,7 @@ theorem mem_tensorCode_of_many_cols_mem {F ι₁ ι₂ : Type*} [Field F]
       intro i₂ hi₂
       simp only [Finset.mem_compl, Finset.mem_filter, Finset.mem_univ, true_and] at hi₂ ⊢
       intro hi₂K
-      have := congr_fun hc ⟨i₂, hi₂K⟩
-      exact hi₂ this
+      exact hi₂ (congr_fun hc ⟨i₂, hi₂K⟩)
     have hle : hammingDist c.val 0 ≤ Fintype.card ι₂ - K.card := by
       rw [hammingDist]
       calc (Finset.univ.filter (fun i₂ : ι₂ => c.val i₂ ≠ (0 : ι₂ → F) i₂)).card
@@ -328,27 +411,14 @@ theorem mem_tensorCode_of_many_cols_mem {F ι₁ ι₂ : Type*} [Field F]
     rw [hdecomp, map_sum]
     simp only [Submodule.coe_sum, Finset.sum_apply, map_smul, SetLike.val_smul, Pi.smul_apply,
       smul_eq_mul]
-    refine Finset.sum_congr rfl (fun _ _ => mul_comm _ _)
+    exact Finset.sum_congr rfl (fun _ _ => mul_comm _ _)
   rw [hcol_eq]
   exact C₁.sum_mem (fun k _ => C₁.smul_mem _ (hcols k.val k.property))
 
 /-- Fiber-slicing cardinality identity for a `Finset` in a finite product `α × β`. -/
 theorem card_prod_eq_sum_slice {α β : Type*} [Fintype α] [Fintype β] [DecidableEq α] [DecidableEq β]
     (Acc : Finset (α × β)) :
-    Acc.card = ∑ a : α, (Finset.univ.filter (fun b : β => (a, b) ∈ Acc)).card := by
-  have hbij : Acc.card =
-      ((Finset.univ : Finset α).sigma
-        (fun a => Finset.univ.filter (fun b : β => (a, b) ∈ Acc))).card := by
-    refine Finset.card_bij (fun p _ => ⟨p.fst, p.snd⟩) ?_ ?_ ?_
-    · rintro ⟨a, b⟩ hp
-      exact Finset.mem_sigma.mpr ⟨Finset.mem_univ _, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hp⟩⟩
-    · rintro ⟨a₁, b₁⟩ _ ⟨a₂, b₂⟩ _ h
-      simp only [Sigma.mk.inj_iff] at h
-      rcases h with ⟨rfl, hb'⟩
-      exact Prod.ext rfl (eq_of_heq hb')
-    · rintro ⟨a, b⟩ h
-      simp only [Finset.mem_sigma, Finset.mem_univ, true_and, Finset.mem_filter] at h
-      exact ⟨(a, b), h, rfl⟩
-  rw [hbij, Finset.card_sigma]
+    Acc.card = ∑ a : α, (Finset.univ.filter (fun b : β => (a, b) ∈ Acc)).card :=
+  card_eq_sum_equiv_slice (Equiv.refl _) Acc
 
 end Cslib.Code.LinearCodeIOPP

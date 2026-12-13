@@ -9,11 +9,15 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization
+public import CslibFrontier.Computability.Complexity.Classes.QuasiP
 import Cslib.Foundations.Data.Polynomial.Monotone
+import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
 import CslibFrontier.Foundations.Data.BitString.WordCount
+import CslibFrontier.Foundations.Data.Nat.Quasipolynomial
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Derandomizing Merlin–Arthur
@@ -33,6 +37,8 @@ a no-pair.
 
 * `Cslib.Complexity.MA_subset_NP_of_PromiseBPP_subset_PromiseP`: promise derandomization on pairs
   gives `MA ⊆ NP`.
+* `Cslib.Complexity.MA_subset_NQuasiP_of_PromiseBPP_subset_PromiseQP`: quasi-polynomial promise
+  derandomization on pairs gives `MA ⊆ NQuasiP`.
 * `Cslib.Complexity.MA_eq_NP_of_isAverageCaseHard`: Arora and Barak, Exercise 16.4.
 
 ## References
@@ -50,6 +56,40 @@ open Cslib.Circuits.Boolean Turing.MultiTapeTM Finset Filter PromiseProblem
 
 variable {α : Type} {enc : α ↪ List Bool}
 
+/-- Arthur's bounded-error check of `(a, w)` forms a promise problem in `PromiseBPP` on pairs. -/
+private def arthurPromise (enc : α ↪ List Bool) (p : Polynomial ℕ) (V : α × List Bool → Bool) :
+    PromiseProblem (α × List Bool) where
+  yes := {z | BoundedErrorAt enc p (fun y => V (y.1, z.2 ++ y.2)) z.1 true}
+  no := {z | BoundedErrorAt enc p (fun y => V (y.1, z.2 ++ y.2)) z.1 false}
+  disjoint := Set.disjoint_left.2 fun z htrue hfalse => by
+    rw [Set.mem_ofPred_eq, boundedErrorAt_true_iff] at htrue
+    rw [Set.mem_ofPred_eq, boundedErrorAt_false_iff] at hfalse
+    have := Nat.one_le_two_pow (n := p.eval (enc z.1).length)
+    omega
+
+private theorem arthurPromise_mem_PromiseBPP (p : Polynomial ℕ) {V : α × List Bool → Bool}
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
+    arthurPromise enc p V ∈ PromiseBPP (encProd enc encBits) := by
+  let V' : (α × List Bool) × List Bool → Bool := fun x =>
+    V (x.1.1, x.1.2 ++ x.2.take (p.eval (enc x.1.1).length))
+  have hV' : ComputableInPolyTime V' (encProd (encProd enc encBits) encBits) encBool :=
+    hV.comp (ComputableInPolyTime.prod (by fun_prop)
+      (ComputableInPolyTime.bitsAppend (by fun_prop)
+        (ComputableInPolyTime.bitsTakeWithInput (by fun_prop) (by fun_prop))))
+  have htransfer (z : α × List Bool) (b : Bool) :
+      BoundedErrorAt (encProd enc encBits) p V' z b ↔
+        BoundedErrorAt enc p (fun y => V (y.1, z.2 ++ y.2)) z.1 b := by
+    set K := p.eval (encProd enc encBits z).length
+    set k := p.eval (enc z.1).length
+    have hkK : k ≤ K := Polynomial.monotone_eval p (by enc_len)
+    simp only [BoundedErrorAt]
+    change 2 * 2 ^ K ≤ 3 * #{r : Fin K → Bool | V (z.1, z.2 ++ (List.ofFn r).take k) = b} ↔
+      2 * 2 ^ k ≤ 3 * #{r : Fin k → Bool | V (z.1, z.2 ++ List.ofFn r) = b}
+    rw [BitString.card_filter_take hkK fun u => V (z.1, z.2 ++ u) = b,
+      ← Nat.sub_add_cancel hkK, pow_add, Nat.add_sub_cancel, mul_left_comm 2, mul_left_comm 3,
+      mul_le_mul_iff_right₀ (Nat.two_pow_pos _)]
+  exact ⟨p, V', hV', fun z => ⟨(htransfer z true).2, (htransfer z false).2⟩⟩
+
 /-- **Promise derandomization collapses `MA` to `NP`.** If every promise problem on pairs of an
 instance and a word that is solved with bounded error in polynomial time is also solved
 deterministically in polynomial time, then `MA enc ⊆ NP enc`. The pairs are an instance and a
@@ -59,46 +99,72 @@ theorem MA_subset_NP_of_PromiseBPP_subset_PromiseP
     (h : PromiseBPP (encProd enc encBits) ⊆ PromiseP (encProd enc encBits)) :
     MA enc ⊆ NP enc := by
   rintro A ⟨q, p, V, hV, hMA⟩
-  -- Arthur's check of a fixed proof `w` on instance `a`
-  let arthur (w : List Bool) : α × List Bool → Bool := fun y => V (y.1, w ++ y.2)
-  let Q : PromiseProblem (α × List Bool) :=
-    { yes := {z | BoundedErrorAt enc p (arthur z.2) z.1 true}
-      no := {z | BoundedErrorAt enc p (arthur z.2) z.1 false}
-      disjoint := Set.disjoint_left.2 fun z htrue hfalse => by
-        rw [Set.mem_ofPred_eq, boundedErrorAt_true_iff] at htrue
-        rw [Set.mem_ofPred_eq, boundedErrorAt_false_iff] at hfalse
-        have := Nat.one_le_two_pow (n := p.eval (enc z.1).length)
-        omega }
-  -- on pairs, Arthur reads the first `p (|a|)` bits of a random string of length `p (|(a, w)|)`
-  let V' : (α × List Bool) × List Bool → Bool := fun x =>
-    V (x.1.1, x.1.2 ++ x.2.take (p.eval (enc x.1.1).length))
-  have hV' : ComputableInPolyTime V' (encProd (encProd enc encBits) encBits) encBool :=
-    hV.comp (ComputableInPolyTime.prod (by fun_prop)
-      (ComputableInPolyTime.bitsAppend (by fun_prop)
-        (ComputableInPolyTime.bitsTakeWithInput (by fun_prop) (by fun_prop))))
-  -- bounded error transfers from the instance to the pair
-  have htransfer (z : α × List Bool) (b : Bool) :
-      BoundedErrorAt (encProd enc encBits) p V' z b ↔ BoundedErrorAt enc p (arthur z.2) z.1 b := by
-    set K := p.eval (encProd enc encBits z).length
-    set k := p.eval (enc z.1).length
-    have hkK : k ≤ K := Polynomial.monotone_eval p (by
-      simp only [encProd_apply, List.length_append, length_delimit]
-      omega)
-    simp only [BoundedErrorAt]
-    change 2 * 2 ^ K ≤ 3 * #{r : Fin K → Bool |
-        V (z.1, z.2 ++ (List.ofFn r).take k) = b} ↔
-      2 * 2 ^ k ≤ 3 * #{r : Fin k → Bool | V (z.1, z.2 ++ List.ofFn r) = b}
-    rw [BitString.card_filter_take hkK fun u => V (z.1, z.2 ++ u) = b,
-      ← Nat.sub_add_cancel hkK, pow_add, Nat.add_sub_cancel, mul_left_comm 2, mul_left_comm 3,
-      mul_le_mul_iff_right₀ (Nat.two_pow_pos _)]
-  obtain ⟨f, hf, hyes, hno⟩ := mem_PromiseP_iff.1 <|
-    @h Q ⟨p, V', hV', fun z => ⟨(htransfer z true).2, (htransfer z false).2⟩⟩
+  obtain ⟨f, hf, hyes, hno⟩ := mem_PromiseP_iff.1 <| h (arthurPromise_mem_PromiseBPP p hV)
   refine mem_NP.2 ⟨q, f, hf, fun a => ⟨fun ha => ?_, fun ⟨w, hw, hfw⟩ => ?_⟩⟩
   · obtain ⟨y, hy⟩ := (hMA a).1 ha
     exact ⟨List.ofFn y, List.length_ofFn, hyes (a, List.ofFn y) hy⟩
   · by_contra ha
     exact Bool.false_ne_true <|
       (hno (a, w) (BitString.ofFn_ofList hw ▸ (hMA a).2 ha (BitString.ofList _ w))) ▸ hfw
+
+/-- **Quasi-polynomial promise derandomization collapses `MA` to `NQuasiP`.** If every promise
+problem on pairs of an instance and a word in `PromiseBPP` is solved in `PromiseQP`, then
+`MA enc ⊆ NQuasiP enc`. -/
+theorem MA_subset_NQuasiP_of_PromiseBPP_subset_PromiseQP
+    (h : PromiseBPP (encProd enc encBits) ⊆ PromiseQP (encProd enc encBits)) :
+    MA enc ⊆ NQuasiP enc := by
+  classical
+  rintro A ⟨q, p, V, hV, hMA⟩
+  obtain ⟨c, B, hB_dt, hBy, hBn⟩ := mem_PromiseQP_iff.1 <| h (arthurPromise_mem_PromiseBPP p hV)
+  have hℓ_pt : ComputableInPolyTime (fun x : α => q.eval (enc x).length) enc encUnary := by
+    fun_prop
+  obtain ⟨Tℓ, _, hTℓ, _, hℓO⟩ := hℓ_pt.exists_computableInO
+  obtain ⟨Cℓ, dℓ, hCℓ⟩ := hTℓ.exists_le
+  have hBO := computableInO_indicator_of_mem_DTIME hB_dt
+  have hset : A = {a | ∃ w : List Bool, w.length = q.eval (enc a).length ∧
+      indicator B (a, w) = true} := by
+    ext a
+    simp only [Set.mem_ofPred_eq, indicator_eq_true_iff]
+    refine ⟨fun ha => ?_, fun ⟨w, hw, hBw⟩ => ?_⟩
+    · obtain ⟨y, hy⟩ := (hMA a).1 ha
+      exact ⟨List.ofFn y, List.length_ofFn, hBy hy⟩
+    · by_contra ha
+      have hno : (a, w) ∈ (arthurPromise enc p V).no :=
+        BitString.ofFn_ofList hw ▸ (hMA a).2 ha (BitString.ofList _ w)
+      exact Set.disjoint_left.1 hBn hBw hno
+  have hqp : Cslib.QuasipolynomiallyBounded fun n =>
+      n + Cℓ * (n + 1) ^ dℓ + 2 ^ (Nat.log 2 (2 * n + 1 + q.eval n) + 1) ^ c := by
+    have hpoly1 : Cslib.QuasipolynomiallyBounded fun n => n + Cℓ * (n + 1) ^ dℓ :=
+      .of_polynomiallyBounded (by fun_prop)
+    have hpoly2 : Cslib.QuasipolynomiallyBounded fun n => 2 * n + 1 + q.eval n :=
+      .of_polynomiallyBounded (by fun_prop)
+    have hpow : Cslib.QuasipolynomiallyBounded fun m => 2 ^ (Nat.log 2 m + 1) ^ c :=
+      .of_le_two_pow_log_succ (c := 1) (k := c) fun m => by simp
+    exact hpoly1.add (hpow.comp hpoly2)
+  obtain ⟨K, k, hK⟩ := hqp.exists_le_two_pow_log_succ
+  refine mem_NQuasiP_iff.2 ⟨k + 1, ?_⟩
+  rw [hset]
+  refine setOf_exists_mem_NTIME hℓO hBO (C := 2 ^ (K * (Nat.log 2 (2 ^ K) + 1) ^ k) + 1)
+    fun a w hw => ?_
+  set n := (enc a).length
+  have hlen : (encProd enc encBits (a, w)).length = 2 * n + 1 + q.eval n := by
+    simp only [length_encProd, encBits_apply, hw, n]
+  have hstep : n + Tℓ a + 2 ^ (Nat.log 2 (encProd enc encBits (a, w)).length + 1) ^ c ≤
+      2 ^ (K * (Nat.log 2 n + 1) ^ k) :=
+    (Nat.add_le_add_right (Nat.add_le_add_left (hCℓ a) n) _).trans (hlen ▸ hK n)
+  rcases le_or_gt (2 ^ K) n with hn | hn
+  · have hKlog : K ≤ Nat.log 2 n + 1 :=
+      (Nat.le_log_iff_pow_le Nat.one_lt_two (by have := Nat.one_le_two_pow (n := K); omega)).2 hn
+        |>.trans (Nat.le_succ _)
+    have hexp : K * (Nat.log 2 n + 1) ^ k ≤ (Nat.log 2 n + 1) ^ (k + 1) := by
+      rw [pow_succ']
+      exact Nat.mul_le_mul_right _ hKlog
+    exact (hstep.trans (Nat.pow_le_pow_right Nat.one_lt_two.le hexp)).trans
+      ((Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans (Nat.le_add_right _ _))
+  · have hmono := Nat.pow_le_pow_right Nat.one_lt_two.le
+      (Nat.mul_le_mul_left K (Nat.pow_le_pow_left
+        (Nat.add_le_add_right (Nat.log_mono_right (b := 2) hn.le) 1) k))
+    exact (hstep.trans hmono).trans (by omega)
 
 /-- **Average-case hardness in `E` collapses `MA` to `NP`** [Arora and Barak,
 Exercise 16.4][AroraBarak07] (web draft 2007-01-08, printed p. 318, PDF p. 334). Let `L` be a

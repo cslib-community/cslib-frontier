@@ -232,17 +232,20 @@ def scheduleClient : List P.Req → List P.State → P.offlineSpec.Client Unit
   | r :: rs, s' :: ss => .liftBind (r, s') fun _ => scheduleClient rs ss
   | _, _ => .pure ()
 
-/-- Interpreting `scheduleClient` on a valid schedule reaches `finalState` and records the zipped
-`(request, nextState)` history. -/
-theorem runClient_scheduleClient {s : P.State} {reqs : List P.Req} {states : List P.State}
-    (hv : P.ValidSchedule s reqs states) :
+/-- Interpreting `scheduleClient` when `states` is no longer than `reqs` reaches `finalState` and
+records the zipped `(request, nextState)` history. -/
+theorem runClient_scheduleClient (s : P.State) {reqs : List P.Req} {states : List P.State}
+    (hlen : states.length ≤ reqs.length) :
     P.offlineSpec.runClient s (P.scheduleClient reqs states) =
       ((), P.finalState s states, reqs.zip states) := by
-  induction hv using ValidSchedule.induction with
-  | nil => rfl
-  | cons _ r rs s' ss _ _ ih =>
+  induction states generalizing s reqs with
+  | nil => cases reqs <;> rfl
+  | cons s' ss ih =>
+    rcases reqs with _ | ⟨r, rs⟩
+    · cases hlen
     dsimp only [scheduleClient, StateTransitionSpec.runClient]
-    rw [ih]; rfl
+    rw [ih s' (Nat.le_of_succ_le_succ hlen)]
+    rfl
 
 /-- Every `ValidSchedule` yields an admissible `offlineSpec` operation history. -/
 theorem validHistory_zip {s : P.State} {reqs : List P.Req} {states : List P.State}
@@ -253,13 +256,15 @@ theorem validHistory_zip {s : P.State} {reqs : List P.Req} {states : List P.Stat
   | cons _ _ _ _ _ hstep _ ih => exact ⟨hstep, ih⟩
 
 /-- Weighted offline charges in `offlineSpec` equal `c * scheduleCost`. -/
-theorem totalCost_zip (c : Nat) {s : P.State} {reqs : List P.Req} {states : List P.State}
-    (hv : P.ValidSchedule s reqs states) :
+theorem totalCost_zip (c : Nat) (s : P.State) (reqs : List P.Req) (states : List P.State) :
     P.offlineSpec.totalCost (fun s₀ o => c * P.stepCost s₀ o.1 o.2) s (reqs.zip states) =
       c * P.scheduleCost s reqs states := by
-  induction hv using ValidSchedule.induction with
-  | nil => rfl
-  | cons s r rs s' ss _ _ ih =>
+  induction reqs generalizing s states with
+  | nil => cases states <;> simp only [List.zip_nil_left, StateTransitionSpec.totalCost_nil,
+      scheduleCost, Nat.mul_zero]
+  | cons r rs ih =>
+    rcases states with _ | ⟨s', ss⟩
+    · simp only [List.zip_nil_right, StateTransitionSpec.totalCost_nil, scheduleCost, Nat.mul_zero]
     dsimp only [List.zip_cons_cons, StateTransitionSpec.totalCost]
     rw [ih, scheduleCost_cons, Nat.mul_add]
 
@@ -514,17 +519,19 @@ def impl : StateTransitionImpl P.offlineSpec A.Exec :=
       rcases he with ⟨rfl, -⟩
       exact ⟨rfl, (A.valid_step _ hm).1⟩)
 
-/-- Every valid offline schedule drives a concrete `Executes` trace of `A` whose summed trace
-weights equal `A.costFrom m reqs`. -/
-theorem exists_executes_scheduleClient (m : A.Mem) {s_off : P.State}
-    {reqs : List P.Req} {offStates : List P.State} (hv : P.ValidSchedule s_off reqs offStates) :
+/-- Whenever `offStates` has at least as many states as `reqs`, `P.scheduleClient reqs offStates`
+drives a concrete `Executes` trace of `A` whose summed trace weights equal `A.costFrom m reqs`. -/
+theorem exists_executes_scheduleClient (m : A.Mem) {reqs : List P.Req}
+    {offStates : List P.State} (hlen : reqs.length ≤ offStates.length) :
     ∃ traces,
       Executes A.Exec (P.scheduleClient reqs offStates) m () (A.runMem m reqs) traces ∧
         total id traces = A.costFrom m reqs := by
-  induction hv using Problem.ValidSchedule.induction generalizing m with
+  induction reqs generalizing m offStates with
   | nil => exact ⟨[], .pure () m, rfl⟩
-  | cons _ r _ _ _ _ _ ih =>
-    obtain ⟨traces, hexec, htot⟩ := ih (A.step m r)
+  | cons r rs ih =>
+    rcases offStates with _ | ⟨s', ss⟩
+    · cases hlen
+    obtain ⟨traces, hexec, htot⟩ := ih (A.step m r) (Nat.le_of_succ_le_succ hlen)
     exact ⟨_, .call (a := ()) ⟨rfl, rfl⟩ hexec,
       by simp only [total_cons, id_eq, htot, costFrom_cons]⟩
 
@@ -539,13 +546,13 @@ theorem amortized_bound {potential : P.State → A.Mem → Nat} {c : Nat}
     (hm : A.ValidMem m) (hv : P.ValidSchedule s_off reqs offStates) :
     A.costFrom m reqs + potential (P.finalState s_off offStates) (A.runMem m reqs) ≤
       c * P.scheduleCost s_off reqs offStates + potential s_off m := by
-  obtain ⟨traces, hexec, htot⟩ := A.exists_executes_scheduleClient m hv
-  have hrun := P.runClient_scheduleClient hv
+  obtain ⟨traces, hexec, htot⟩ := A.exists_executes_scheduleClient m hv.length_eq.ge
+  have hrun := P.runClient_scheduleClient s_off hv.length_eq.le
   have hvh : P.offlineSpec.ValidHistory s_off
       (P.offlineSpec.runClient s_off (P.scheduleClient reqs offStates)).2.2 := by
     simpa only [hrun] using P.validHistory_zip hv
   simpa only [StateTransitionSpec.clientState, StateTransitionSpec.clientHistory, hrun, htot,
-    P.totalCost_zip c hv] using Cert.client (s := s_off) hm hvh hexec
+    P.totalCost_zip] using Cert.client (s := s_off) hm hvh hexec
 
 /-- A `Cslib.DataStructure.Amortized` certificate whose initial potential on `(s₀, A.init s₀)` is at
 most `b` establishes `A.IsCompetitive c b`. -/

@@ -122,7 +122,7 @@ theorem nonlinearCost_le_binaryB2Cost (op : (fullSignature 2 Bool).Op) :
   cases op with
   | con b =>
     have haff : Cslib.BitString.IsAffine (fullInterpretation (k := 2) (.con b)) :=
-      Cslib.BitString.isAffine_const (by decide) b
+      Cslib.BitString.isAffine_const (BooleanRing.add_self b)
     simp [Boolean.nonlinearCost, haff]
   | fn f =>
     by_cases hb : binaryB2Cost (.fn f) = 0
