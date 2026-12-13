@@ -5,7 +5,7 @@ Authors: Matthew Doty
 -/
 
 module
--- upstream: candidate
+-- upstream: candidate (Mathlib, `Mathlib/Analysis/Fourier/ZMod.lean`)
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Fourier.ZMod
