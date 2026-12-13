@@ -10132,6 +10132,7 @@ public import CslibFrontier.Foundations.Algebra.HurwitzRadon.Basic
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CriticalValuePolynomial
 public import CslibFrontier.DataStructure.DisjointSet.WordRAM.Tarjan
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PathGeometry
+public import CslibFrontier.Computability.PCP.TwoProverGame.XORGameParallelRepetition.SDPDuality
 public import CslibFrontier.Computability.PointerMachine.WordRAM.Natural
 public import CslibFrontier.Computability.Complexity.Problems.Graph.CountingCNF
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Stage01
@@ -11374,6 +11375,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.PolyTime.C
 public import CslibFrontier.Foundations.Probability.Gaussian.CarberyWright.CDFInvariance
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixHybrid.Eager
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.IterateWhileLayout
+public import CslibFrontier.Computability.PCP.TwoProverGame.XORGameParallelRepetition.XORComposition
 public import CslibFrontier.Computability.PCP.TwoProverGame.CommutingValue
 public import CslibFrontier.DataStructure.SplayTree.WorkingSet
 public import CslibFrontier.Computability.Complexity.Problems.Tautology
@@ -14304,6 +14306,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ExistsReal
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PowPerturbation
 public import CslibFrontier.Computability.WordRAM.PackedCount
 public import CslibFrontier.Algorithms.WordRAM.Schoening.Trial
+public import CslibFrontier.Computability.PCP.TwoProverGame.XORGameParallelRepetition.SDPBasic
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Assembly.GraphReorient
 public import CslibFrontier.Computability.Complexity.Classes.TFSigma2P
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Augmenting
