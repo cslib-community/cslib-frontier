@@ -217,31 +217,36 @@ theorem wordTape_update_append_nat {Symbol : Type*} (w : List Symbol) (b : Symbo
   exact wordTape_update_append w b
 
 /-- Erasing cell `k + 1` of `wordTape (w.take (k + 1))` yields `wordTape (w.take k)`. -/
-theorem wordTape_take_erase {Symbol : Type*} (w : List Symbol) {k : ℕ} (hk : k < w.length) :
+theorem wordTape_take_erase {Symbol : Type*} (w : List Symbol) {k : ℕ} :
     Function.update (wordTape (w.take (k + 1))) ((k + 1 : ℕ) : ℤ) none =
       wordTape (w.take k) := by
-  funext z
-  by_cases hz : z = ((k + 1 : ℕ) : ℤ)
-  · subst hz
-    rw [Function.update_self, wordTape_none]
-    simp only [List.length_take]
-    omega
-  · rw [Function.update_of_ne hz]
-    by_cases h1 : 1 ≤ z ∧ z ≤ (k : ℤ)
-    · have hlt1 : (z - 1).toNat < (w.take k).length := by
-        simp only [List.length_take]
-        omega
-      have hlt2 : (z - 1).toNat < (w.take (k + 1)).length := by
-        simp only [List.length_take]
-        omega
-      have h1z : z = 1 + ((z - 1).toNat : ℤ) := by omega
-      rw [h1z, wordTape_at hlt1, wordTape_at hlt2, List.getElem_take, List.getElem_take]
-    · have hlen1 : ¬ (1 ≤ z ∧ z ≤ ((w.take (k + 1)).length : ℤ)) := by
-        simp only [List.length_take]
-        omega
-      have hlen2 : ¬ (1 ≤ z ∧ z ≤ ((w.take k).length : ℤ)) := by
-        simp only [List.length_take]
-        omega
-      rw [wordTape_none hlen1, wordTape_none hlen2]
+  by_cases hk : k < w.length
+  · funext z
+    by_cases hz : z = ((k + 1 : ℕ) : ℤ)
+    · subst hz
+      rw [Function.update_self, wordTape_none]
+      simp only [List.length_take]
+      omega
+    · rw [Function.update_of_ne hz]
+      by_cases h1 : 1 ≤ z ∧ z ≤ (k : ℤ)
+      · have hlt1 : (z - 1).toNat < (w.take k).length := by
+          simp only [List.length_take]
+          omega
+        have hlt2 : (z - 1).toNat < (w.take (k + 1)).length := by
+          simp only [List.length_take]
+          omega
+        have h1z : z = 1 + ((z - 1).toNat : ℤ) := by omega
+        rw [h1z, wordTape_at hlt1, wordTape_at hlt2, List.getElem_take, List.getElem_take]
+      · have hlen1 : ¬ (1 ≤ z ∧ z ≤ ((w.take (k + 1)).length : ℤ)) := by
+          simp only [List.length_take]
+          omega
+        have hlen2 : ¬ (1 ≤ z ∧ z ≤ ((w.take k).length : ℤ)) := by
+          simp only [List.length_take]
+          omega
+        rw [wordTape_none hlen1, wordTape_none hlen2]
+  · have hle : w.length ≤ k := by omega
+    rw [List.take_of_length_le hle, List.take_of_length_le (Nat.le_succ_of_le hle)]
+    have hnone : wordTape w ((k + 1 : ℕ) : ℤ) = none := wordTape_none (by omega)
+    rw [← hnone, Function.update_eq_self]
 
 end Turing

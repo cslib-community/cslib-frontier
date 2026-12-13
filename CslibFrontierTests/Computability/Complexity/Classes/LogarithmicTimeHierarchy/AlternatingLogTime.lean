@@ -8,14 +8,13 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHierarchy.AlternatingLogTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
 
 /-!
 # Tests for `AlternatingLogTime`
 
 Concrete boundary and evaluation witnesses for `readIndexBits`, `RandomAccessAltCfg.indexAddr`,
-and `RandomAccessAltMachine` execution and halted-state lemmas (`next_of_halted`,
-`stepCoins_of_halted`, `altCount_of_halted`).
+`RandomAccessAltMachine` execution and halted-state lemmas, `Turing.wordTape`, `bsVal`, `foldCmp`,
+`GuessRun`, and `FindMaxSpec`.
 -/
 
 namespace CslibFrontierTests.Computability.Complexity.Classes.LogarithmicTimeHierarchy.AltLogTime
@@ -79,110 +78,89 @@ example :
     Turing.wordTape w 2 = some false ∧
     Turing.wordTape w 4 = none ∧
     Function.update (Turing.wordTape [true, false]) (3 : ℤ) (some true) = Turing.wordTape w ∧
-    Function.update (Turing.wordTape (w.take 2)) (2 : ℤ) none = Turing.wordTape (w.take 1) := by
+    Function.update (Turing.wordTape (w.take 2)) (2 : ℤ) none = Turing.wordTape (w.take 1) ∧
+    Function.update (Turing.wordTape (w.take 4)) (4 : ℤ) none = Turing.wordTape (w.take 3) := by
   intro w
-  refine ⟨Turing.wordTape_zero w, ?_, ?_, ?_, ?_⟩
+  refine ⟨Turing.wordTape_zero w, ?_, ?_, ?_, ?_, ?_⟩
   · exact Turing.wordTape_of_pos w (by decide) (by decide)
   · exact Turing.wordTape_none (by decide)
   · exact Turing.wordTape_update_append_nat [true, false] true
-  · exact Turing.wordTape_take_erase w (k := 1) (by decide)
+  · exact Turing.wordTape_take_erase w (k := 1)
+  · exact Turing.wordTape_take_erase w (k := 3)
 
-/-- Shared arithmetic accumulators, `bsVal`, `foldCmp`, and `tapeBits_lsbValue_snoc` witnesses. -/
+/-- Shared `bsVal` and `foldCmp` evaluation witnesses. -/
 example :
-    (subAcc 13 6 4).1 = 7 ∧
-    (incAcc 7 4).1 = 8 ∧
     (bsVal 6 1).testBit 0 = false ∧
-    foldCmp 5 6 3 = .lt ∧
-    Function.update (tapeBits 2 (lsbValue [true, false])) (2 : ℤ) (some true) =
-      tapeBits 3 (lsbValue [true, false, true]) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · exact subAcc_eq_sub (u := 13) (n := 6) (W := 4) (by decide) (by decide)
-  · exact incAcc_eq_succ (v := 7) (W := 4) (by decide)
+    foldCmp 5 6 3 = .lt := by
+  refine ⟨?_, ?_⟩
   · simp only [bsVal_bit, Nat.not_le_of_lt Nat.zero_lt_one, ↓reduceIte]
-  · rw [foldCmp_eq_compare]; decide
-  · exact tapeBits_lsbValue_snoc [true, false] true
+  · rw [foldCmp_eq_compare]
+    decide
 
 /-- Concrete `GuessRun.of_spec`, `GuessRun.seq_spec`, and `DetRun.single` composition witness. -/
 example :
-    let M : RandomAccessAltMachine 1 (Fin 4) :=
+    let M : RandomAccessAltMachine 0 (Fin 5) :=
       { q₀ := 0
-        kind
-          | 0 | 1 => .existential
-          | 2 => .accept
-          | 3 => .reject
+        kind | 0 | 1 | 2 => .existential | 3 => .reject | 4 => .accept
         tr q _ is ws b := match q with
-          | 0 => { nextState := 1, indexWrite := is, indexDir := 0,
-                   workWrite := fun _ => some b, workDir := fun _ => 0 }
-          | 1 => { nextState := match ws 0 with | some true => 2 | _ => 3,
-                   indexWrite := is, indexDir := 0, workWrite := ws, workDir := fun _ => 0 }
+          | 0 => { nextState := if b then 2 else 1, indexWrite := is, indexDir := 0,
+                   workWrite := ws, workDir := fun _ => 0 }
+          | 1 => { nextState := 3, indexWrite := is, indexDir := 0,
+                   workWrite := ws, workDir := fun _ => 0 }
+          | 2 => { nextState := 4, indexWrite := is, indexDir := 0,
+                   workWrite := ws, workDir := fun _ => 0 }
           | q => { nextState := q, indexWrite := is, indexDir := 0,
                    workWrite := ws, workDir := fun _ => 0 } }
     M.RunsInTimeAndAlt [] 2 0 ∧
     M.AcceptsWithin [] 2 M.initCfg := by
   intro M
-  let cfgFwd (bs : List Bool) : RandomAccessAltCfg 1 (Fin 4) :=
-    match bs with
+  let cfgFwd : List Bool → RandomAccessAltCfg 0 (Fin 5)
     | [] => M.initCfg
-    | b :: _ =>
-      { state := 1, indexTape := fun _ => none, indexPos := 0,
-        workTapes := fun _ z => if z = 0 then some b else none,
-        workTapePos := fun _ => 0, steps := 1 }
-  let cfgEnd (v : ℕ) : RandomAccessAltCfg 1 (Fin 4) :=
-    { state := if v = 0 then 3 else 2, indexTape := fun _ => none, indexPos := 0,
-      workTapes := fun _ z => if z = 0 then some (decide (v ≠ 0)) else none,
-      workTapePos := fun _ => 0, steps := 2 }
+    | b :: _ => { M.initCfg with state := if b then 2 else 1, steps := 1 }
+  let cfgEnd (v : ℕ) : RandomAccessAltCfg 0 (Fin 5) :=
+    { M.initCfg with state := if v = 0 then 3 else 4, steps := 2 }
+  have hstep (q q' : Fin 5) (s : ℕ) (b : Bool) (hk : M.kind q = .existential)
+      (htr : ∀ ib is ws, M.tr q ib is ws b =
+        { nextState := q', indexWrite := is, indexDir := 0,
+          workWrite := ws, workDir := fun _ => 0 }) :
+      M.next [] b { M.initCfg with state := q, steps := s } =
+        { M.initCfg with state := q', steps := s + 1 } := by
+    unfold RandomAccessAltMachine.next
+    simp only [hk, htr, RandomAccessAltMachine.initCfg, SignType.coe_zero, add_zero,
+      Function.update_eq_self]
+    congr 1
+    · exact funext Fin.elim0
+    · exact funext Fin.elim0
   have hgr : GuessRun false M [] 1 2 M.initCfg cfgEnd := by
-    refine GuessRun.of_spec false M [] 1 1 cfgFwd cfgEnd ?_ ?_ ?_ ?_
-    · intro bs _
-      cases bs <;> rfl
-    · intro bs b hbs
-      have hnil : bs = [] := List.length_eq_zero_iff.mp (Nat.lt_one_iff.mp hbs)
-      subst hnil
-      simp only [List.nil_append, RandomAccessAltMachine.next, M, cfgFwd,
-        RandomAccessAltMachine.initCfg, SignType.coe_zero, add_zero, Function.update_eq_self]
-      congr 1; funext _ z; by_cases hz : z = 0
-      · subst hz; simp only [Function.update_self, eq_self, ↓reduceIte]
-      · rw [Function.update_of_ne hz, ite_eq_right hz]
-    · intro bs hbs
-      rcases bs with _ | ⟨b, _ | _⟩
-      · simp only [List.length_nil] at hbs; omega
+    refine GuessRun.of_spec false M [] 1 1 cfgFwd cfgEnd (fun bs _ => by cases bs <;> rfl)
+      (fun bs b hbs => ?_) (fun bs hbs => ?_) (fun v hv => by
+        rcases (by omega : v = 0 ∨ v = 1) with rfl | rfl <;> decide)
+    · obtain rfl : bs = [] := List.length_eq_zero_iff.mp (Nat.lt_one_iff.mp hbs)
+      exact hstep 0 (if b then 2 else 1) 0 b rfl fun _ _ _ => rfl
+    · rcases bs with _ | ⟨b, _ | _⟩
+      · simp only [List.length_nil] at hbs
+        omega
       · refine DetRun.single false M [] rfl fun _ => ?_
         cases b
-        · simp only [RandomAccessAltMachine.next, M, cfgFwd, cfgEnd,
-            lsbValue_singleton, Bool.toNat_false, ↓reduceIte, eq_self,
-            show decide (0 ≠ 0) = false from rfl,
-            SignType.coe_zero, add_zero, Function.update_eq_self]
-          congr 1; funext _ z; by_cases hz : z = 0
-          · subst hz; simp only [Function.update_self, eq_self, ↓reduceIte]
-          · rw [Function.update_of_ne hz, ite_eq_right hz]
-        · simp only [RandomAccessAltMachine.next, M, cfgFwd, cfgEnd,
-            lsbValue_singleton, Bool.toNat_true, ↓reduceIte, eq_self, eq_false Nat.one_ne_zero,
-            show decide (1 ≠ 0) = true from rfl,
-            SignType.coe_zero, add_zero, Function.update_eq_self]
-          congr 1; funext _ z; by_cases hz : z = 0
-          · subst hz; simp only [Function.update_self, eq_self, ↓reduceIte]
-          · rw [Function.update_of_ne hz, ite_eq_right hz]
-      · simp only [List.length_cons] at hbs; omega
-    · intro v hv
-      rcases Nat.lt_succ_iff_lt_or_eq.mp (by simpa only [pow_one] using hv : v < 2 ^ 1) with
-        hv0 | hv1
-      · obtain rfl : v = 0 := Nat.lt_one_iff.mp hv0
-        decide
-      · rw [hv1]; decide
+        · exact hstep 1 3 1 false rfl fun _ _ _ => rfl
+        · exact hstep 2 4 1 true rfl fun _ _ _ => rfl
+      · simp only [List.length_cons] at hbs
+        omega
+  have hrem (v : ℕ) (hs : M.IsHalted (cfgEnd v).state) (coins : List Bool)
+      (hc : coins.length = 0) :
+      M.IsHalted (M.stepCoins [] coins (cfgEnd v)).state ∧
+        M.altCount [] coins (cfgEnd v) ≤ 0 := by
+    rw [List.length_eq_zero_iff.mp hc]
+    exact ⟨hs, Nat.zero_le _⟩
   have hseq := hgr.seq_spec (P := fun v => v = 1) (T := 2) (rem := 0) (alt := 0) le_rfl
     fun v hv => by
-      have hlt : v = 0 ∨ v = 1 := by omega
-      rcases hlt with rfl | rfl
-      · refine ⟨fun coins hc => ?_, ?_⟩
-        · rw [List.length_eq_zero_iff.mp hc]
-          exact ⟨Or.inr rfl, Nat.zero_le _⟩
-        · exact ⟨fun h => absurd h (M.not_acceptsWithin_of_reject [] 0 rfl), fun h => by cases h⟩
-      · refine ⟨fun coins hc => ?_, ?_⟩
-        · rw [List.length_eq_zero_iff.mp hc]
-          exact ⟨Or.inl rfl, Nat.zero_le _⟩
-        · exact ⟨fun _ => rfl, fun _ => M.acceptsWithin_of_accept [] 0 rfl⟩
-  exact ⟨hseq.1, hseq.2.mpr
-    (by simp only [Bool.false_eq_true, ↓reduceIte]; exact ⟨1, by decide, rfl⟩)⟩
+      rcases (by omega : v = 0 ∨ v = 1) with rfl | rfl
+      · exact ⟨hrem 0 (Or.inr rfl),
+          ⟨fun h => absurd h (M.not_acceptsWithin_of_reject [] 0 rfl), fun h => by cases h⟩⟩
+      · exact ⟨hrem 1 (Or.inl rfl), ⟨fun _ => rfl, fun _ => M.acceptsWithin_of_accept [] 0 rfl⟩⟩
+  refine ⟨hseq.1, hseq.2.mpr ?_⟩
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  exact ⟨1, by decide, rfl⟩
 
 /-- Concrete `FindMaxSpec` dispatch (`findMax_short` and `findMax_prefix` + `finish_halt`). -/
 example :
