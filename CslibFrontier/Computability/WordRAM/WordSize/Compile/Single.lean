@@ -25,8 +25,8 @@ Single-register word-size simulation (`SingleRel`, `compileOpSingle`, `compileCo
 
 ## Main results
 
-* `singleRel_set`, `compileOpSingle_execBounded`, `compileCodeSingleWithRand_execBounded`,
-  `compileCodeSingle_execBounded`.
+* `compileOpSingle_storeFree`, `singleRel_set`, `compileOpSingle_execBounded`,
+  `compileCodeSingleWithRand_execBounded`, `compileCodeSingle_execBounded`.
 -/
 
 public section
@@ -122,6 +122,22 @@ def compileOpSingle (isExact : Bool) {r : ℕ} :
     .seq (.op (.copy (singleScratch r 2) (singleReg r s))) <|
     .seq (.op (.copy (singleScratch r 9) (singleWidthReg r))) <|
     writeWordSingleCode.rename (singleScratch r)
+
+/-- Compiling a store-free source data instruction yields store-free target code. -/
+theorem compileOpSingle_storeFree {isExact : Bool} {r : ℕ} {o : Op (wordBasis isExact) r}
+    (ho : IsStoreFreeOp o) : IsStoreFreeCode (compileOpSingle isExact o) := by
+  cases o with
+  | const | copy => trivial
+  | alu f d args =>
+    cases isExact <;> cases f with
+    | width => trivial
+    | bin b =>
+      cases b <;>
+        simp [compileOpSingle, compileStandardOpSingle, compileBinSingle, IsStoreFreeCode,
+          IsStoreFreeOp, Op.exactBin]
+  | load =>
+    exact ⟨trivial, trivial, trivial, readWordSingleCode_storeFree.rename _, trivial⟩
+  | store => exact ho.elim
 
 /-- Writing a `w₁`-fitting value to register `d` preserves `SingleRel` when `w₁ ≤ w₂`. -/
 theorem singleRel_set {r base S w₁ w₂ : ℕ} (hle : w₁ ≤ w₂) {src : Data r}
