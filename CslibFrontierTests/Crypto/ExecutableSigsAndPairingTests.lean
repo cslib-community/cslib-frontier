@@ -8,9 +8,11 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.BBSPlusSig
+import CslibFrontier.Crypto.Computational.BBSPlusSig.SelectiveDisclosure
 import CslibFrontier.Crypto.Computational.BonehBoyenSig
 import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig
 import CslibFrontier.Crypto.Primitives.ChameleonHashConcrete
+import CslibFrontier.Crypto.Primitives.ChameleonSignature
 import CslibFrontier.Crypto.Protocols.BlindSchnorr
 import CslibFrontier.Crypto.Protocols.ChaumBlindRSA
 import CslibFrontier.Init
@@ -200,6 +202,171 @@ theorem negative_boundary_witnesses_decide :
 end CslibFrontierTests.Crypto.BBSPlusSig
 
 end BBSPlusSigSection
+
+/-! ## BBSPlusSig.SelectiveDisclosure -/
+
+section BBSPlusSelectiveDisclosureSection
+
+namespace CslibFrontierTests.Crypto.BBSPlusSelectiveDisclosure
+
+open Cslib.Crypto.BBSPlusSig
+open Cslib.Crypto.BBSPlusSig.SelectiveDisclosure
+open Cslib.Crypto.Protocols Cslib.Crypto.Protocols.SigmaProtocol
+open Cslib.Probability
+open CslibFrontierTests.Crypto.BBSPlusSig
+open scoped NNReal
+
+local instance instFactPrime7 : Fact (Nat.Prime 7) := ⟨by decide⟩
+local instance instFactPrime11 : Fact (Nat.Prime 11) := ⟨by decide⟩
+
+private def D0 : Finset (Fin 2) := {0}
+private def D1 : Finset (Fin 2) := {1}
+
+private def stmt7D0 : Statement (ZMod 7) 7 D0 :=
+  ⟨pk7, fun i => m7 i.val⟩
+
+private def w7 : Witness (ZMod 7) 7 2 :=
+  ⟨sig7, m7⟩
+
+private def params7Zero : Params (ZMod 7) (ZMod 7) (ZMod 7) 7 0 :=
+  ⟨1, 3, Fin.elim0, 2, zmodMulPair 7⟩
+
+private def zeroH0Params7 : Params (ZMod 7) (ZMod 7) (ZMod 7) 7 2 :=
+  ⟨1, 0, ![2, 5], 2, zmodMulPair 7⟩
+
+/-- Concrete `decide +kernel` tests for BBS+ selective disclosure over `ZMod 7` and `ZMod 11`:
+partial (`D = {0}`, `D = {1}`), empty (`D = ∅`), full (`D = univ`), and zero-message (`r = 0`)
+disclosure, exact response verification and two-transcript witness extraction recovering both the
+unblinded signature and hidden attributes, blinded-issuance compatibility, and negative checks for
+tampered disclosed attributes, forbidden nonces, and invalid signatures. -/
+theorem bbsPlusSD_exec_extract_and_boundaries :
+    let ι7 := Function.Embedding.refl (ZMod 7)
+    let ι11 := Function.Embedding.refl (ZMod 11)
+    let r₂7 : ZMod 7 := 4
+    let ρ7 : Response 7 D0 := ⟨1, 2, 3, fun _ => 5⟩
+    let blindedA7 : ZMod 7 := sig7.A + r₂7 • params7.h₀
+    let comm7 : Commitment (ZMod 7) (ZMod 7) :=
+      ⟨blindedA7, linearMap params7 pk7 D0 blindedA7 ρ7⟩
+    let z1 : Response 7 D0 := ρ7 + (1 : ZMod 7) • witnessToResponse D0 w7 r₂7
+    let z4 : Response 7 D0 := ρ7 + (4 : ZMod 7) • witnessToResponse D0 w7 r₂7
+    let stmt7Empty : Statement (ZMod 7) 7 (∅ : Finset (Fin 2)) := ⟨pk7, fun i => m7 i.val⟩
+    let ρEmpty : Response 7 (∅ : Finset (Fin 2)) := ⟨3, 1, 2, fun _ => 4⟩
+    let commEmpty : Commitment (ZMod 7) (ZMod 7) :=
+      ⟨blindedA7, linearMap params7 pk7 ∅ blindedA7 ρEmpty⟩
+    let zE1 : Response 7 (∅ : Finset (Fin 2)) :=
+      ρEmpty + (2 : ZMod 7) • witnessToResponse ∅ w7 r₂7
+    let zE2 : Response 7 (∅ : Finset (Fin 2)) :=
+      ρEmpty + (5 : ZMod 7) • witnessToResponse ∅ w7 r₂7
+    let stmt7Full : Statement (ZMod 7) 7 (Finset.univ : Finset (Fin 2)) :=
+      ⟨pk7, fun i => m7 i.val⟩
+    let ρFull : Response 7 (Finset.univ : Finset (Fin 2)) := ⟨2, 4, 1, fun i => False.elim (by
+      have := i.property
+      simp at this)⟩
+    let commFull : Commitment (ZMod 7) (ZMod 7) :=
+      ⟨blindedA7, linearMap params7 pk7 Finset.univ blindedA7 ρFull⟩
+    let zF1 : Response 7 (Finset.univ : Finset (Fin 2)) :=
+      ρFull + (1 : ZMod 7) • witnessToResponse Finset.univ w7 r₂7
+    let zF2 : Response 7 (Finset.univ : Finset (Fin 2)) :=
+      ρFull + (6 : ZMod 7) • witnessToResponse Finset.univ w7 r₂7
+    let w11 : Witness (ZMod 11) 11 2 := ⟨unblinded11₂, m11₂⟩
+    let stmt11 : Statement (ZMod 11) 11 D1 := ⟨pk11, fun i => m11₂ i.val⟩
+    let blindedA11 : ZMod 11 := unblinded11₂.A + (7 : ZMod 11) • params11₂.h₀
+    let ρ11 : Response 11 D1 := ⟨2, 5, 1, fun _ => 3⟩
+    let comm11 : Commitment (ZMod 11) (ZMod 11) :=
+      ⟨blindedA11, linearMap params11₂ pk11 D1 blindedA11 ρ11⟩
+    let z11a : Response 11 D1 := ρ11 + (3 : ZMod 11) • witnessToResponse D1 w11 7
+    let z11b : Response 11 D1 := ρ11 + (8 : ZMod 11) • witnessToResponse D1 w11 7
+    let badStmt : Statement (ZMod 7) 7 D0 := ⟨pk7, fun _ => 3⟩
+    Rel params7 D0 w7 stmt7D0 ∧
+      linearMap params7 pk7 D0 blindedA7 z1 =
+        comm7.comm + (1 : ZMod 7) • target params7 D0 stmt7D0 blindedA7 ∧
+      linearMap params7 pk7 D0 blindedA7 z4 =
+        comm7.comm + (4 : ZMod 7) • target params7 D0 stmt7D0 blindedA7 ∧
+      extract params7 D0 ι7 stmt7D0 comm7 1 z1 4 z4 = w7 ∧
+      Rel params7 ∅ w7 stmt7Empty ∧
+      extract params7 ∅ ι7 stmt7Empty commEmpty 2 zE1 5 zE2 = w7 ∧
+      Rel params7 Finset.univ w7 stmt7Full ∧
+      extract params7 Finset.univ ι7 stmt7Full commFull 1 zF1 6 zF2 = w7 ∧
+      Rel params7Zero ∅ ⟨signVal params7Zero 3 Fin.elim0 2 1, Fin.elim0⟩
+        ⟨pk7, fun i => Fin.elim0 i.val⟩ ∧
+      Rel params11₂ D1 w11 stmt11 ∧
+      extract params11₂ D1 ι11 stmt11 comm11 3 z11a 8 z11b = w11 ∧
+      ¬ Rel params7 D0 w7 badStmt ∧
+      linearMap params7 pk7 D0 blindedA7 z1 ≠
+        comm7.comm + (1 : ZMod 7) • target params7 D0 badStmt blindedA7 ∧
+      ¬ Rel params7 D0 ⟨⟨sig7.A + 1, sig7.e, sig7.s⟩, m7⟩ stmt7D0 ∧
+      ¬ Rel params7 D0 ⟨sig7, ![2, 6]⟩ stmt7D0 ∧
+      ¬ Rel params7 D0 ⟨⟨sig7.A, 4, sig7.s⟩, m7⟩ stmt7D0 := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
+
+/-- Protocol-level instantiation on `params7` (`h₀ = 3 ≠ 0`, `|ZMod 7| = 7`): two distinct valid
+witnesses sharing disclosed attribute `m 0 = 2` (with different signatures and hidden attributes
+`5` vs `6`) induce identical honest transcript and conversation distributions via
+`sigmaProtocol_specialHVZK`, commitment mass is bounded by `7⁻¹`, and blinded issuance over
+`ZMod 11` directly yields a `Rel`-witness via `rel_unblind_blindSignVal`. -/
+theorem bbsPlusSD_hvzk_unlinkability_and_unpredictability :
+    let ι7 := Function.Embedding.refl (ZMod 7)
+    let w₂ : Witness (ZMod 7) 7 2 := ⟨signVal params7 3 ![2, 6] 5 4, ![2, 6]⟩
+    w7 ≠ w₂ ∧
+      Rel params7 D0 w7 stmt7D0 ∧
+      Rel params7 D0 w₂ stmt7D0 ∧
+      (∀ c : ZMod 7,
+        (sigmaProtocol params7 D0 ι7).transcript w7 stmt7D0 c =
+          (sigmaProtocol params7 D0 ι7).transcript w₂ stmt7D0 c) ∧
+      (sigmaProtocol params7 D0 ι7).conversation w7 stmt7D0 =
+        (sigmaProtocol params7 D0 ι7).conversation w₂ stmt7D0 ∧
+      (sigmaProtocol params7 D0 ι7).UnpredictableCommitments (Rel params7 D0) (7 : ℝ≥0)⁻¹ ∧
+      Rel params11₂ D1 ⟨unblinded11₂, m11₂⟩ ⟨pk11, fun i => m11₂ i.val⟩ := by
+  let ι7 := Function.Embedding.refl (ZMod 7)
+  let w₂ : Witness (ZMod 7) 7 2 := ⟨signVal params7 3 ![2, 6] 5 4, ![2, 6]⟩
+  have hne : w7 ≠ w₂ := by decide +kernel
+  have hrel1 : Rel params7 D0 w7 stmt7D0 := by decide +kernel
+  have hrel2 : Rel params7 D0 w₂ stmt7D0 := by decide +kernel
+  have hh₀ : params7.h₀ ≠ 0 := by decide
+  have hcard : Fintype.card (ZMod 7) = 7 := ZMod.card 7
+  have hzk := sigmaProtocol_specialHVZK params7 D0 ι7 hcard hh₀
+  have hunpred := sigmaProtocol_unpredictableCommitments params7 D0 ι7 hh₀
+  have hblind := rel_unblind_blindSignVal params11₂ D1 5 m11₂ 3 2 6 (by decide)
+  refine ⟨hne, hrel1, hrel2, ?_, ?_, hunpred, ?_⟩
+  · intro c
+    exact hzk.transcript_eq_of_rel hrel1 hrel2 c
+  · exact (hzk.conversation_eq hrel1).trans (hzk.conversation_eq hrel2).symm
+  · exact hblind
+
+/-- Necessity of `params.h₀ ≠ 0` for `sigmaProtocol_specialHVZK`: when `h₀ = 0`, two valid
+witnesses sharing disclosed attribute `m 0 = 2` produce distinct deterministic `blindedA` values
+(`6 ≠ 0` in `ZMod 7`), so their transcripts are distinguishable and no simulator can satisfy
+`SpecialHVZK`. -/
+theorem bbsPlusSD_zero_h0_breaks_specialHVZK :
+    ∀ sim, ¬ (sigmaProtocol zeroH0Params7 D0 (Function.Embedding.refl (ZMod 7))).SpecialHVZK
+      (Rel zeroH0Params7 D0) sim := by
+  intro sim hzk
+  let ι7 := Function.Embedding.refl (ZMod 7)
+  let w₁ : Witness (ZMod 7) 7 2 := ⟨signVal zeroH0Params7 3 ![2, 5] 2 1, ![2, 5]⟩
+  let w₂ : Witness (ZMod 7) 7 2 := ⟨signVal zeroH0Params7 3 ![2, 6] 2 1, ![2, 6]⟩
+  have hrel1 : Rel zeroH0Params7 D0 w₁ stmt7D0 := by decide +kernel
+  have hrel2 : Rel zeroH0Params7 D0 w₂ stmt7D0 := by decide +kernel
+  have hAne : w₁.sig.A ≠ w₂.sig.A := by decide +kernel
+  have heq := hzk.transcript_eq_of_rel hrel1 hrel2 (0 : ZMod 7)
+  have hmem :
+      (⟨w₁.sig.A, linearMap zeroH0Params7 pk7 D0 w₁.sig.A 0⟩, (0 : Response 7 D0)) ∈
+        ((sigmaProtocol zeroH0Params7 D0 ι7).transcript w₁ stmt7D0 0).support := by
+    simp only [SigmaProtocol.transcript, sigmaProtocol, PMF.map_comp, Function.comp_def,
+      PMF.mem_support_map_iff]
+    refine ⟨(0, 0), PMF.mem_support_uniformOfFintype _, ?_⟩
+    simp [zeroH0Params7, ι7]
+  rw [heq] at hmem
+  simp only [SigmaProtocol.transcript, sigmaProtocol, PMF.map_comp, Function.comp_def,
+    PMF.mem_support_map_iff] at hmem
+  rcases hmem with ⟨⟨r₂, ρ⟩, -, hpair⟩
+  have hAeq : w₂.sig.A = w₁.sig.A := by
+    have := congrArg (fun x => x.1.blindedA) hpair
+    simpa [zeroH0Params7] using this
+  exact hAne hAeq.symm
+
+end CslibFrontierTests.Crypto.BBSPlusSelectiveDisclosure
+
+end BBSPlusSelectiveDisclosureSection
 
 /-! ## CamenischLysyanskayaSig -/
 
@@ -771,6 +938,104 @@ example :
     norm_num
   · rw [primeFields.advantage_trapdoor_dlInvalidKeyDistinguisher_eq_one p7 hbad1 0]
     norm_num
+
+/-! ### Fair-coin bridge and chameleon signature consumer over `ZMod 7` -/
+
+/-- Executable checks for `dlChameleonForgeNat` (including `q = 2` boundary), canonical input
+validity `validDLChameleonInput`, and colliding `dlChameleonWordHash` evaluations over `ZMod 7`. -/
+theorem dlChameleon_fairCoin_wordHash_exec :
+    dlChameleonForgeNat 2 1 0 0 1 = 1 ∧
+      dlChameleonForgeNat 7 3 0 0 1 = 2 ∧
+      dlChameleonForgeNat 11 3 4 5 2 = 2 ∧
+      primeFields.validDLChameleonInput 0 (p7, primeFields.encode p7 (3 : ZMod 7))
+        (encProd encBits encBits ([], [])) = true ∧
+      primeFields.validDLChameleonInput 0 (p7, primeFields.encode p7 (3 : ZMod 7))
+        (encProd encBits encBits ([false], [])) = false ∧
+      isCollisionFor (Param := primeFields.Desc × List Bool) (Digest := fun _ => List Bool)
+        primeFields.dlChameleonWordHash primeFields.validDLChameleonInput 0
+        (p7, primeFields.encode p7 (3 : ZMod 7))
+        (encProd encBits encBits ([], []))
+        (encProd encBits encBits ([true], [false, true])) = true := by
+  simp only [isCollisionFor, primeFields.validDLChameleonInput_encProd,
+    primeFields.dlChameleonWordHash_encProd, primeFields.encodePedersenCommit_encode,
+    PrimeOrderGroupFamily.pedersenCommit]
+  decide
+
+/-- Concrete non-vacuity regime check for `dlChameleonKeyGenProb` support nonemptiness and the
+`2 * ε + 1 / 2^n` control bound (`n = 2`, `ε = 1 / 4` gives `3 / 4 < 1`). -/
+example :
+    (∃ pk sk, (pk, sk) ∈ (Cslib.ProbComp.eval (primeFields.dlChameleonKeyGenProb 2 p7)).support) ∧
+      (2 * ((1 : ℝ≥0) / 4) + 1 / 2 ^ 2 < 1) := by
+  obtain ⟨⟨pk, sk⟩, hmem⟩ :=
+    (Cslib.ProbComp.eval (primeFields.dlChameleonKeyGenProb 2 p7)).support_nonempty
+  exact ⟨⟨pk, sk, hmem⟩, by norm_num⟩
+
+/-- Toy echo `Signature.Scheme` on `ZMod 7` exercising `ChameleonSignature.scheme` and
+`adaptSig`. -/
+private def echoSig7 : Signature.Scheme Unit Unit (ZMod 7) (ZMod 7) where
+  keyGen := pure ((), ())
+  sign _ h := pure h
+  verify _ h σ := decide (σ = h)
+
+/-- Concrete executable check of `ChameleonSignature.adaptSig` and `scheme.verify` over `ZMod 7`
+(evaluated directly without rewriting by `verify_adaptSig`), plus rejection of a tampered
+message. -/
+example :
+    let sig₁ := ChameleonSignature.adaptSig (primeFields.dlChameleonHash p7) 3 0 1 (0, 0)
+    sig₁ = (2, 0) ∧
+      (ChameleonSignature.scheme (primeFields.dlChameleonHash p7) (pure ((3 : ZMod 7), 3))
+          echoSig7).verify ((), (3 : ZMod 7)) 1 sig₁ = true ∧
+      (ChameleonSignature.scheme (primeFields.dlChameleonHash p7) (pure ((3 : ZMod 7), 3))
+          echoSig7).verify ((), (3 : ZMod 7)) 2 sig₁ = false := by
+  have hinv3 : (3 : ZMod 7)⁻¹ = 5 := by
+    have hmul : (3 : ZMod 7) * 5 = 1 := by decide
+    have : Fact (Nat.Prime 7) := ⟨by decide⟩
+    exact inv_eq_of_mul_eq_one_right hmul
+  have hforge : (primeFields.dlChameleonHash p7).forge 3 0 0 1 = (2 : ZMod 7) := by
+    change (0 : ZMod 7) + (0 - 1) * (3 : ZMod 7)⁻¹ = 2
+    rw [hinv3]
+    decide
+  dsimp only [ChameleonSignature.adaptSig]
+  rw [hforge]
+  refine ⟨rfl, ?_, ?_⟩ <;> decide
+
+/-- Toy echo `WordSignatureScheme` exercising `dlChameleonSigVerify` and `dlChameleonSigAdapt`. -/
+private def echoWordSig : WordSignatureScheme where
+  keyGen _ := pure ([], [])
+  sign _ m := pure m
+  verify _ m σ := decide (σ = m)
+  keyGen_ppt := (ComputableInPolyTime.const (([], []) : List Bool × List Bool)).isPPTOn
+  sign_ppt := (ComputableInPolyTime.snd encBits encBits).isPPTOn
+  verify_polyTime := by realize_ppt
+  verify_sign _ _ _ _ m σ hσ := by
+    simp only [Cslib.ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hσ
+    simp [hσ]
+
+/-- Concrete word-level DL chameleon signature checks over `ZMod 7`: honest verification,
+online–offline adaptation to `1`, and rejection of tampered messages, tampered signatures,
+non-canonical messages (`[false]`), and non-canonical randomness (`[false]`). -/
+theorem dlChameleonSig_zmod7_exec_and_boundaries :
+    let encPk := primeFields.encode p7 (3 : ZMod 7)
+    let sig0 := encProd encBits encBits
+      ([], primeFields.encodePedersenCommit (p7, encPk, 0, 0))
+    let sig1 := ChameleonSignature.dlChameleonSigAdapt primeFields p7 (3 : ℕ).bits [] [true] sig0
+    ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] [] sig0 = true ∧
+      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] [true] sig1 =
+        true ∧
+      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] [false, true]
+        sig1 = false ∧
+      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] [true]
+        (encProd encBits encBits ([false, true], [true])) = false ∧
+      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] [false]
+        sig0 = false ∧
+      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] []
+        (encProd encBits encBits ([false], primeFields.encodePedersenCommit (p7, encPk, 0, 0))) =
+        false := by
+  dsimp only
+  simp only [ChameleonSignature.dlChameleonSigAdapt_encProd,
+    ChameleonSignature.dlChameleonSigVerify_encProd, echoWordSig,
+    primeFields.encodePedersenCommit_encode, PrimeOrderGroupFamily.pedersenCommit]
+  decide
 
 end Concrete
 

@@ -7,10 +7,14 @@ Authors: Uladzislau Artsemyeu
 module
 -- upstream: candidate
 
-public import Cslib.Computability.Circuit.Counting
-public import CslibFrontier.Probability.SmallBias.SyndromeDiscrepancy
+public import Cslib.Computability.Circuit.Basic
+public import CslibFrontier.Foundations.Data.Code.RegularSyndrome
+public import Mathlib.Algebra.BigOperators.Expect
+public import Mathlib.Data.Nat.Log
+public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Computability.Circuit.FullCounting
 import CslibFrontier.Foundations.Data.Finset.Density
+import CslibFrontier.Probability.SmallBias.SyndromeDiscrepancy
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -238,8 +242,7 @@ theorem exists_small_exceptional_set_regularXor_tests
   have hbound := dens_exists_xor_syndrome_discrepancy_le A
     (card_pos.mp (by rw [hA]; positivity))
     (fun _ hx => (mem_filter.mp hx).2) hcap (by positivity) hsize
-    (τ := ((2 : ℝ) ^ r)⁻¹) (by positivity)
-    tests hc
+    (τ := ((2 : ℝ) ^ r)⁻¹) tests hc
   refine ⟨_, hbound.trans ?_, ?_⟩
   · rw [Nat.cast_pow, Nat.cast_ofNat]
     refine (add_le_add (list_tail (by omega) hmn hn hb hlo)
