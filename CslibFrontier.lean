@@ -6518,6 +6518,7 @@ public import CslibFrontier.Computability.WordRAM.ArrayCompare
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.AdviceSeparation
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Certificates
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork
+public import CslibFrontier.Computability.Distributed.Byzantine.ObliviousCommonCoin
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Counting
 public import CslibFrontier.MachineLearning.LossMinimization.RLM
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.AltTradingMacroBarrier
@@ -7548,6 +7549,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.RoutingCorrectness
 public import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme.Extract
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.Protocol
+public import CslibFrontier.Computability.Distributed.Byzantine.FeldmanMicaliBA
 public import CslibFrontier.Computability.Communication.Protocol.Balancing.Prune
 public import CslibFrontier.Crypto.Protocols.MPC.DamgardNielsen
 public import CslibFrontier.Algorithms.LinearAlgebra.GaussianRational
