@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Foundations.Geometry.CAT0.ProdLp
 public import CslibFrontier.Foundations.Geometry.DiagonalCoordinates
 public import CslibFrontier.Foundations.Geometry.DiagonalRate
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Unit
+import CslibFrontier.Tactic.LinarithCast
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -18,12 +18,23 @@ import Mathlib.Analysis.Complex.ExponentialBounds
 /-!
 # The diagonal price of the lifted star placements
 
+This conditional step toward [OpenAI2026HamiltonianPermanent, Lemma 2.2] assumes
+`DiagonalRate.Axioms S.delta`. Verifying submodularity and the Euclidean patch law for
+the spectral space and obtaining the sharper Gaussian constant remain open under #8623.
+
 On the actual finite row placement, the rate of the spectral price system is the
 diagonal rate of the occupied sites. The product ball estimate on a complete CAT(0)
 space with spare Hilbert coordinates bounds it by `5 √(log d)` from the copying and
-Euclidean patch laws [OpenAI2026HamiltonianPermanent, Lemma 2.2].
+Euclidean patch laws.
 
-`delta_mono` compares supports via binary units. `isBarycenter_zeroLift` preserves
+## Main definitions
+
+`zeroLift` places a site at the origin of the spare Hilbert coordinates.
+
+## Main results
+
+`delta_mono` compares supports via binary units. `dist_zeroLift` preserves distances.
+`isBarycenter_zeroLift` preserves
 barycenters, and `rate_zeroLift_le` assumes `DiagonalRate.Axioms` for the lifted space.
 
 ## References
@@ -63,15 +74,18 @@ theorem delta_mono (S : SpectralSpace K X) {A B : Finset X} (hAB : A ⊆ B) :
   rw [S.toPricedSpace.price_push, S.price_unit_two, S.price_unit_two, hA', himg B] at h
   exact (mul_le_mul_iff_left₀ (Real.log_pos one_lt_two)).mp h
 
-variable {Y : Type*} [MetricSpace Y]
+variable {Y : Type*}
 
 /-- Place a site at zero in the spare Hilbert coordinates. -/
 @[expose] noncomputable def zeroLift (a : Y) : WithLp 2 (Y × SpareHilbert) :=
   WithLp.toLp 2 (a, 0)
 
-@[simp] theorem dist_zeroLift (a b : Y) : dist (zeroLift a) (zeroLift b) = dist a b := by
+@[simp] theorem dist_zeroLift [PseudoMetricSpace Y] (a b : Y) :
+    dist (zeroLift a) (zeroLift b) = dist a b := by
   rw [zeroLift, zeroLift, WithLp.prod_dist_eq_add (by norm_num)]
   simpa [Real.sqrt_eq_rpow, one_div] using Real.sqrt_sq (@dist_nonneg Y _ a b)
+
+variable [MetricSpace Y]
 
 /-- Adding zero Hilbert coordinates preserves the variance inequality for a barycenter. -/
 theorem isBarycenter_zeroLift {ι : Type*} [Fintype ι] {w : ι → ℝ} {u : ι → Y} {o : Y}
@@ -85,7 +99,8 @@ theorem isBarycenter_zeroLift {ι : Type*} [Fintype ι] {w : ι → ℝ} {u : ι
 variable [DecidableEq (WithLp 2 (Y × SpareHilbert))]
 
 /-- On a unit star in the CAT(0)-Hilbert product, the diagonal rate is bounded in
-terms of the number of row labels, allowing sites to coincide. -/
+terms of the number of row labels, allowing sites to coincide. This step for #8623 assumes
+the diagonal rate axioms and gives the constant five in the ball estimate. -/
 theorem rate_zeroLift_le [CompleteCAT0Space Y] (S : SpectralSpace K (WithLp 2 (Y × SpareHilbert)))
     (hδ : DiagonalRate.Axioms S.delta)
     {d : ℕ} (u : Fin d → Y) (o : Y) (hu : ∀ i, dist (u i) o ≤ 1) :
@@ -105,8 +120,7 @@ theorem rate_zeroLift_le [CompleteCAT0Space Y] (S : SpectralSpace K (WithLp 2 (Y
         Function.comp_apply, dist_zeroLift]
       have hlog : (1 / 2 : ℝ) ≤ √(Real.log 2) :=
         (Real.le_sqrt (by norm_num) (by positivity)).mpr (by linarith [Real.log_two_gt_d9])
-      push_cast
-      linarith [hu 0, hu 1, dist_triangle_right (u 0) (u 1) o]
+      cast_linarith [hu 0, hu 1, dist_triangle_right (u 0) (u 1) o]
     | _ + 3 => omega
   let A := univ.image u
   have hA : A.Nonempty := ⟨u ⟨0, by omega⟩, mem_image_of_mem _ (mem_univ _)⟩
