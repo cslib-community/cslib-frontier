@@ -467,22 +467,11 @@ private theorem newton_vieta_identity {R : Type*} [CommRing R] :
     rw [hcast_n1] at hsum2
     linear_combination hsum1 - β * hsum2 + htele
 
-private theorem power_sums_eq_of_recurrence {D : ℕ} (M_seq S_seq : ℕ → ℂ) (α : Fin D → ℂ)
+private theorem power_sums_eq_of_recurrence {R : Type*} [CommRing R] {D : ℕ}
+    (M_seq S_seq : ℕ → R) (α : Fin D → R) (hM0 : M_seq 0 = 1)
     (hc_match : ∀ k : ℕ, M_seq k = rootProdRevCoeff α k)
-    (hrec : ∀ n : ℕ, 1 ≤ n → (n : ℂ) * M_seq n = ∑ m ∈ Ico 1 (n + 1), S_seq m * M_seq (n - m)) :
+    (hrec : ∀ n : ℕ, 1 ≤ n → (n : R) * M_seq n = ∑ m ∈ Ico 1 (n + 1), S_seq m * M_seq (n - m)) :
     ∀ m : ℕ, 1 ≤ m → S_seq m = -∑ i : Fin D, (α i) ^ m := by
-  have hM0 : M_seq 0 = 1 := by
-    rw [hc_match 0]
-    dsimp only [rootProdRevCoeff]
-    have hmon : (∏ i : Fin D, (X - C (α i))).Monic :=
-      monic_prod_of_monic _ _ fun i _ => monic_X_sub_C (α i)
-    have hdeg : (∏ i : Fin D, (X - C (α i))).natDegree = D := by
-      rw [natDegree_prod_of_monic _ _ fun i _ => monic_X_sub_C (α i)]
-      simp_rw [natDegree_X_sub_C]
-      simp
-    rw [ite_eq_left (Nat.zero_le D), Nat.sub_zero]
-    have hcoeff := hmon.coeff_natDegree
-    rwa [hdeg] at hcoeff
   intro m₀ hm₀
   induction m₀ using Nat.strong_induction_on with
   | ind n ih =>
@@ -506,19 +495,20 @@ private theorem power_sums_eq_of_recurrence {D : ℕ} (M_seq S_seq : ℕ → ℂ
     rw [htail_eq] at h1
     linear_combination -h1 + h2
 
-/-- Given `(M_seq, S_seq)` satisfying the Carlitz–Newton recurrence with `M_seq 0 = 1` and
-`M_seq n = 0` for all `n > D`, factors the degree-`D` `L`-polynomial
-`X ^ D + ∑ k ∈ Ico 1 (D + 1), C (M_seq k) * X ^ (D - k)` into linear factors
+/-- Given `(M_seq, S_seq)` over an algebraically closed field `K` satisfying the Carlitz–Newton
+recurrence with `M_seq 0 = 1` and `M_seq n = 0` for all `n > D`, factors the degree-`D`
+`L`-polynomial `X ^ D + ∑ k ∈ Ico 1 (D + 1), C (M_seq k) * X ^ (D - k)` into linear factors
 `∏ i : Fin D, (X - C (α i))` and recovers `S_seq m = -∑ i : Fin D, (α i) ^ m` for every
 `m ≥ 1`. -/
-theorem exists_frobenius_roots_of_finite_L_poly {D : ℕ} (M_seq S_seq : ℕ → ℂ)
+theorem exists_frobenius_roots_of_finite_L_poly {K : Type*} [Field K] [IsAlgClosed K]
+    {D : ℕ} (M_seq S_seq : ℕ → K)
     (hM0 : M_seq 0 = 1) (hM_vanish : ∀ n : ℕ, D < n → M_seq n = 0)
     (hrec : ∀ n : ℕ, 1 ≤ n →
-      (n : ℂ) * M_seq n = ∑ m ∈ Ico 1 (n + 1), S_seq m * M_seq (n - m)) :
-    ∃ α : Fin D → ℂ,
+      (n : K) * M_seq n = ∑ m ∈ Ico 1 (n + 1), S_seq m * M_seq (n - m)) :
+    ∃ α : Fin D → K,
       X ^ D + ∑ k ∈ Ico 1 (D + 1), C (M_seq k) * X ^ (D - k) = ∏ i : Fin D, (X - C (α i)) ∧
       (∀ m : ℕ, 1 ≤ m → S_seq m = -∑ i : Fin D, (α i) ^ m) := by
-  let P_L : ℂ[X] := X ^ D + ∑ k ∈ Ico 1 (D + 1), C (M_seq k) * X ^ (D - k)
+  let P_L : K[X] := X ^ D + ∑ k ∈ Ico 1 (D + 1), C (M_seq k) * X ^ (D - k)
   have hPL_mon_deg : P_L.Monic ∧ P_L.natDegree = D := by
     by_cases hD0 : D = 0
     · subst hD0
@@ -530,7 +520,7 @@ theorem exists_frobenius_roots_of_finite_L_poly {D : ℕ} (M_seq S_seq : ℕ →
             omega)
       refine ⟨monic_X_pow_add (degree_le_natDegree.trans_lt (Nat.cast_lt.mpr hrest_lt)), ?_⟩
       have hlt : (∑ k ∈ Ico 1 (D + 1), C (M_seq k) * X ^ (D - k)).natDegree <
-          ((X : ℂ[X]) ^ D).natDegree := by
+          ((X : K[X]) ^ D).natDegree := by
         rwa [natDegree_X_pow]
       exact (natDegree_add_eq_left_of_natDegree_lt hlt).trans (natDegree_X_pow D)
   obtain ⟨hPL_mon, hPL_deg⟩ := hPL_mon_deg
@@ -557,7 +547,7 @@ theorem exists_frobenius_roots_of_finite_L_poly {D : ℕ} (M_seq S_seq : ℕ →
           exact absurd (mem_Ico.mpr ⟨by omega, by omega⟩) hnot
     · rw [ite_eq_right hkD]
       exact hM_vanish k (by omega)
-  exact ⟨α, hPL_fac, power_sums_eq_of_recurrence M_seq S_seq α hc_match hrec⟩
+  exact ⟨α, hPL_fac, power_sums_eq_of_recurrence M_seq S_seq α hM0 hc_match hrec⟩
 
 /-- For a monic polynomial `P : K[X]` of degree `n` (`d ≤ n`) over `[IsAlgClosed K]`, the `d`-th
 root power sum minus `-(d : K) * P.coeff (n - d)` depends only on the top `d - 1` coefficients

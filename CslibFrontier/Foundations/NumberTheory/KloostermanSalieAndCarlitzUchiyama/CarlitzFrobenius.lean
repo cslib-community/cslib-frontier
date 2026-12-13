@@ -31,8 +31,8 @@ This module develops the finite-field `L`-function recurrence of Carlitz (1969) 
 
 ## Main results
 
-* `Cslib.NumberTheory.monicOfTuple`, `Cslib.NumberTheory.monicDegFinset`,
-  `Cslib.NumberTheory.monicDegSum`: monic degree-`n` polynomial indexing and sums.
+* `Cslib.NumberTheory.monicDegSum`, `Cslib.NumberTheory.monicDegSum_zero`: degree-`n` sums over
+  `Cslib.NumberTheory.monicDegFinset` (re-exported from `FiniteField.MonicPolynomials`).
 * `Cslib.NumberTheory.galoisFieldLift`: canonical `(ZMod p)`-algebra embedding of
   `GaloisField p (r * m)` into `AlgebraicClosure (GaloisField p r)`.
 * `Cslib.NumberTheory.carlitz_frobenius_recurrence`: produces the multiplicative character `Φ` on
@@ -63,12 +63,12 @@ open scoped BigOperators
 /-! ### Monic polynomial sums -/
 
 /-- Sum of `Φ g` over all monic degree-`k` polynomials `g : F₀[X]`. -/
-@[expose] noncomputable def monicDegSum {F₀ : Type*} [Field F₀] [Fintype F₀] [DecidableEq F₀]
+@[expose] noncomputable def monicDegSum {F₀ : Type*} [Field F₀] [Fintype F₀]
     (Φ : F₀[X] → ℂ) (k : ℕ) : ℂ :=
   ∑ g ∈ monicDegFinset F₀ k, Φ g
 
 /-- Degree-`0` monic sum evaluates to `Φ 1`. -/
-theorem monicDegSum_zero {F₀ : Type*} [Field F₀] [Fintype F₀] [DecidableEq F₀] (Φ : F₀[X] → ℂ) :
+theorem monicDegSum_zero {F₀ : Type*} [Field F₀] [Fintype F₀] (Φ : F₀[X] → ℂ) :
     monicDegSum Φ 0 = Φ 1 := by
   dsimp only [monicDegSum]
   rw [monicDegFinset_zero, sum_singleton]
@@ -420,7 +420,7 @@ multiplicative character `Φ : F₀[X] → ℂ` on monic polynomials and an exte
 sequence `S_seq : ℕ → ℂ` satisfying
 `(n : ℂ) * monicDegSum Φ n = ∑ m ∈ Ico 1 (n + 1), S_seq m * monicDegSum Φ (n - m)`. -/
 theorem carlitz_frobenius_recurrence {p r : ℕ} [Fact p.Prime] (hr : 1 ≤ r)
-    [Fintype (GaloisField p r)] [DecidableEq (GaloisField p r)]
+    [Fintype (GaloisField p r)]
     (allowZero : Bool)
     (θ : AlgebraicClosure (GaloisField p r) → AlgebraicClosure (GaloisField p r))
     (hθ_frob : ∀ z : AlgebraicClosure (GaloisField p r), θ (z ^ (p ^ r)) = (θ z) ^ (p ^ r)) :

@@ -158,11 +158,10 @@ theorem exists_kloosterman_frobenius_roots {p : ℕ} [Fact p.Prime] [Algebra (ZM
           (-(monicOfTuple k c).coeff (k - 1) -
             a₀ * (monicOfTuple k c).coeff 1 * (c ⟨0, hk⟩)⁻¹) := by
     intro k hk
-    dsimp only [monicDegSum, monicDegFinset]
-    rw [sum_image (fun _ _ _ _ h => monicOfTuple_injective k h)]
+    simp only [monicDegSum, monicDegFinset, sum_map, monicOfTupleEmb, Function.Embedding.coeFn_mk]
     refine sum_congr rfl fun c _ => ?_
-    obtain ⟨hm, hd⟩ := monicOfTuple_monic_and_deg k c
-    rw [hΦ_closed hk hm hd, monicOfTuple_coeff_lt c hk]
+    rw [hΦ_closed hk (monicOfTuple_monic k c) (monicOfTuple_natDegree k c),
+      monicOfTuple_coeff_lt c hk]
   have hM1 : monicDegSum Φ 1 = kloostermanSum (traceAddChar p F₀) 1 a₀ := by
     rw [hM_eval 1 le_rfl]
     have hsum1 :
@@ -175,9 +174,9 @@ theorem exists_kloosterman_frobenius_roots {p : ℕ} [Fact p.Prime] [Algebra (ZM
             if c 0 = 0 then (0 : ℂ)
             else traceAddChar p F₀ (-c 0 + a₀ * (-c 0)⁻¹) := by
       refine sum_congr rfl fun c _ => ?_
-      obtain ⟨hm, hd⟩ := monicOfTuple_monic_and_deg 1 c
       have hc0 : (monicOfTuple 1 c).coeff 0 = c 0 := monicOfTuple_coeff_lt c (by decide)
-      have hc1 : (monicOfTuple 1 c).coeff 1 = 1 := by simpa only [hd] using hm.coeff_natDegree
+      have hc1 : (monicOfTuple 1 c).coeff 1 = 1 := by
+        simpa only [monicOfTuple_natDegree 1 c] using (monicOfTuple_monic 1 c).coeff_natDegree
       change (if c 0 = 0 then (0 : ℂ) else traceAddChar p F₀
         (-(monicOfTuple 1 c).coeff (1 - 1) - a₀ * (monicOfTuple 1 c).coeff 1 * (c 0)⁻¹)) = _
       rw [Nat.sub_self, hc0, hc1]

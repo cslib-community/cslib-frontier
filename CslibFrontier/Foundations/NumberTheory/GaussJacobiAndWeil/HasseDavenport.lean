@@ -187,18 +187,18 @@ private theorem monicPolyChar_mul {F : Type u} {K : Type*} [Field F] [Field K]
   ring
 
 private theorem sum_monicPolyChar_deg {F : Type u} {K : Type*} [Field F] [Fintype F]
-    [DecidableEq F] [Field K] {χ : MulChar F K} (hχ : χ ≠ 1) (ψ : AddChar F K) (r : ℕ) :
+    [Field K] {χ : MulChar F K} (hχ : χ ≠ 1) (ψ : AddChar F K) (r : ℕ) :
     ∑ g ∈ monicDegFinset F r, monicPolyChar χ ψ g =
       if r = 0 then 1 else if r = 1 then gaussSum χ ψ else 0 := by
   rcases r with _ | _ | r'
   · simp only [↓reduceIte, monicDegFinset_zero, Finset.sum_singleton, monicPolyChar_one]
-  · simp only [Nat.succ_ne_zero, ↓reduceIte, gaussSum, monicDegFinset]
-    rw [Finset.sum_image (fun _ _ _ _ h => monicOfTuple_injective 1 h)]
+  · simp only [Nat.succ_ne_zero, ↓reduceIte, gaussSum, monicDegFinset, Finset.sum_map,
+      monicOfTupleEmb, Function.Embedding.coeFn_mk]
     let eqv1 : (Fin 1 → F) ≃ F := (Equiv.funUnique (Fin 1) F).trans (Equiv.neg F)
     rw [← Equiv.sum_comp eqv1.symm]
     refine Finset.sum_congr rfl fun a _ => ?_
     unfold monicPolyChar
-    have hd := (monicOfTuple_monic_and_deg 1 (eqv1.symm a)).right
+    have hd := monicOfTuple_natDegree 1 (eqv1.symm a)
     have hc0 : (monicOfTuple 1 (eqv1.symm a)).coeff 0 = (eqv1.symm a) 0 :=
       monicOfTuple_coeff_lt (eqv1.symm a) (by decide)
     have hnc : (monicOfTuple 1 (eqv1.symm a)).nextCoeff = -a := by
@@ -207,8 +207,8 @@ private theorem sum_monicPolyChar_deg {F : Type u} {K : Type*} [Field F] [Fintyp
     rw [hd, pow_one, hc0, hnc]
     simp only [eqv1, Equiv.symm_trans_apply, Equiv.neg_symm, Equiv.neg_apply,
       Equiv.funUnique_symm_apply, uniqueElim_const, neg_one_mul, neg_neg]
-  · rw [ite_eq_right (show r' + 2 ≠ 0 by omega), ite_eq_right (show r' + 2 ≠ 1 by omega),
-      monicDegFinset, Finset.sum_image (fun _ _ _ _ h => monicOfTuple_injective (r' + 2) h)]
+  · simp only [show r' + 2 ≠ 0 by omega, show r' + 2 ≠ 1 by omega, ↓reduceIte, monicDegFinset,
+      Finset.sum_map, monicOfTupleEmb, Function.Embedding.coeFn_mk]
     let eqvCons : F × (Fin (r' + 1) → F) ≃ (Fin (r' + 2) → F) :=
       { toFun := fun p => Fin.cons p.fst p.snd, invFun := fun v => (v 0, Fin.tail v)
         left_inv := fun p => Prod.ext (by simp only [Fin.cons_zero]) (by simp only [Fin.tail_cons])
@@ -219,7 +219,7 @@ private theorem sum_monicPolyChar_deg {F : Type u} {K : Type*} [Field F] [Fintyp
     have hfactor : ∀ c : F, monicPolyChar χ ψ (monicOfTuple (r' + 2) (eqvCons (c, w))) =
         χ ((-1 : F) ^ (r' + 2)) * ψ (-(w j₁)) * χ c := fun c => by
       unfold monicPolyChar
-      have hd := (monicOfTuple_monic_and_deg (r' + 2) (eqvCons (c, w))).right
+      have hd := monicOfTuple_natDegree (r' + 2) (eqvCons (c, w))
       have hc0 := monicOfTuple_coeff_lt (eqvCons (c, w)) (Nat.zero_lt_succ (r' + 1))
       have hc1 := monicOfTuple_coeff_lt (eqvCons (c, w)) j₁.succ.isLt
       have hnc : (monicOfTuple (r' + 2) (eqvCons (c, w))).nextCoeff = w j₁ := by

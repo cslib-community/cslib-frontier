@@ -151,8 +151,7 @@ theorem norm_sum_addChar_eval_le {ψ : AddChar F ℂ} (hψ : ψ ≠ 1) (f : F[X]
   have hM_vanish : ∀ n : ℕ, d - 1 < n → monicDegSum Φ n = 0 := by
     intro n hn_gt
     have hdn : d ≤ n := by omega
-    dsimp only [monicDegSum, monicDegFinset]
-    rw [sum_image (fun _ _ _ _ h => monicOfTuple_injective n h)]
+    simp only [monicDegSum, monicDegFinset, sum_map, monicOfTupleEmb, Function.Embedding.coeFn_mk]
     have htheta_eval : ∀ z : K_alg,
         θ_P z = ι₀ (f₀.coeff 0) + ∑ m ∈ Ico 1 (d + 1), ι₀ (f₀.coeff m) * z ^ m := by
       intro z
@@ -200,13 +199,14 @@ theorem norm_sum_addChar_eval_le {ψ : AddChar F ℂ} (hψ : ψ ≠ 1) (f : F[X]
     refine sum_eq_zero fun c_rest _ => ?_
     let mkC (y : F₀) : Fin n → F₀ := (Equiv.piSplitAt idx_d fun _ => F₀).symm (y, c_rest)
     obtain ⟨s₀, hs₀, _⟩ :=
-      hΦ_spec' (monicOfTuple n (mkC 0)) (monicOfTuple_monic_and_deg n (mkC 0)).1
+      hΦ_spec' (monicOfTuple n (mkC 0)) (monicOfTuple_monic n (mkC 0))
     have hshift_y : ∀ y : F₀,
         Φ (monicOfTuple n (mkC y)) =
           traceAddChar p F₀ s₀ * traceAddChar p F₀ ((-(d : F₀) * f₀.coeff d) * y) := by
       intro y
-      obtain ⟨hm_y, hd_y⟩ := monicOfTuple_monic_and_deg n (mkC y)
-      obtain ⟨hm_0, hd_0⟩ := monicOfTuple_monic_and_deg n (mkC 0)
+      have hm_y := monicOfTuple_monic n (mkC y)
+      have hd_y := monicOfTuple_natDegree n (mkC y)
+      have hd_0 := monicOfTuple_natDegree n (mkC 0)
       obtain ⟨sy, hsy, hΦy⟩ := hΦ_spec' (monicOfTuple n (mkC y)) hm_y
       have hsy_eq : sy = s₀ + (-(d : F₀) * f₀.coeff d) * y := by
         apply ι₀.injective
@@ -227,7 +227,8 @@ theorem norm_sum_addChar_eval_le {ψ : AddChar F ℂ} (hψ : ψ ≠ 1) (f : F[X]
           simp [mkC, Equiv.piSplitAt, hne_idx]
         obtain ⟨hlow_eq, htop_iso⟩ := power_sum_top_isolation hdn
           (hm_y.map ι₀) ((natDegree_map_eq_of_injective ι₀.injective _).trans hd_y)
-          (hm_0.map ι₀) ((natDegree_map_eq_of_injective ι₀.injective _).trans hd_0) htop_eq
+          ((monicOfTuple_monic n (mkC 0)).map ι₀)
+          ((natDegree_map_eq_of_injective ι₀.injective _).trans hd_0) htop_eq
         have hcd_y : ((monicOfTuple n (mkC y)).map ι₀).coeff (n - d) = ι₀ y := by
           rw [coeff_map, monicOfTuple_coeff_lt _ (by omega)]
           have h_at : mkC y idx_d = y := by simp [mkC, Equiv.piSplitAt]
@@ -324,12 +325,10 @@ theorem norm_sum_addChar_eval_le {ψ : AddChar F ℂ} (hψ : ψ ≠ 1) (f : F[X]
     have hIco1 : Ico 1 (1 + 1) = {1} := by decide
     rw [hIco1, sum_singleton, Nat.sub_self, Nat.cast_one, one_mul, hM0, mul_one] at h1
     rw [← h1]
-    dsimp only [monicDegSum, monicDegFinset]
-    rw [sum_image (fun _ _ _ _ h => monicOfTuple_injective 1 h)]
+    simp only [monicDegSum, monicDegFinset, sum_map, monicOfTupleEmb, Function.Embedding.coeFn_mk]
     refine Fintype.sum_equiv ((Equiv.funUnique (Fin 1) F₀).trans (Equiv.neg F₀)) _ _ fun c => ?_
     simp only [Equiv.trans_apply, Equiv.funUnique_apply, Equiv.neg_apply]
-    obtain ⟨hm1, _⟩ := monicOfTuple_monic_and_deg 1 c
-    obtain ⟨s_F, hs_F, hΦ_c⟩ := hΦ_spec' (monicOfTuple 1 c) hm1
+    obtain ⟨s_F, hs_F, hΦ_c⟩ := hΦ_spec' (monicOfTuple 1 c) (monicOfTuple_monic 1 c)
     rw [hΦ_c]
     congr 1
     apply ι₀.injective
