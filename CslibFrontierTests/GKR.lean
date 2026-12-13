@@ -720,13 +720,13 @@ false. -/
 private theorem idFamily_holds (n : ℕ) :
     (⟨n, [false], [false]⟩ : MatrixPower.Instance ℕ).Holds idFamily ∧
       ¬ (⟨n, [false], [true]⟩ : MatrixPower.Instance ℕ).Holds idFamily := by
-  have hne : bitsVec 1 [false] ≠ bitsVec 1 [true] := fun h => by
-    simpa [bitsVec] using congrFun h 0
+  have hne : ofList 1 [false] ≠ ofList 1 [true] := fun h => by
+    simpa [ofList] using congrFun h 0
   refine ⟨⟨rfl, rfl, ?_⟩, fun ⟨_, _, h⟩ => ?_⟩
   · exact (congrFun (congrFun (one_pow (M := Matrix (Fin (idFamily.dim n) → Bool)
       (Fin (idFamily.dim n) → Bool) ℕ) (2 ^ n)) _) _).trans (Matrix.one_apply_eq _)
   · have h0 : ((1 : Matrix (Fin (idFamily.dim n) → Bool) (Fin (idFamily.dim n) → Bool) ℕ) ^ 2 ^ n)
-        (bitsVec 1 [false]) (bitsVec 1 [true]) = 0 := by
+        (ofList 1 [false]) (ofList 1 [true]) = 0 := by
       rw [one_pow]
       exact Matrix.one_apply_ne hne
     exact zero_ne_one (h0.symm.trans h)
@@ -737,7 +737,8 @@ example : {a : MatrixPower.Instance ℕ | a.Holds idFamily} ∈
 
 example (n : ℕ) (P : Prover Unit) :
     acceptProb (wordVerifier idFamily ⟨n, [false], [true]⟩) P ≤ 1 / 4 :=
-  acceptProb_wordVerifier_le_quarter idFamily idFamily_rowSum _ (idFamily_holds n).2 P
+  acceptProb_wordVerifier_le_quarter idFamily ⟨n, [false], [true]⟩ (idFamily_rowSum n)
+    (idFamily_holds n).2 P
 
 example (n : ℕ) :
     ∃ P : Prover Unit, acceptProb (wordVerifier idFamily ⟨n, [false], [false]⟩) P = 1 :=

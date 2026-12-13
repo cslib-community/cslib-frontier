@@ -30,11 +30,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Tactic.RealizePPT
-public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
-public import Mathlib.Algebra.Polynomial.CoeffList
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -1841,7 +1840,10 @@ private theorem runWith_exactVerifier {I : Type} (circuit : I → LayeredCircuit
 private noncomputable def layerCloseErrors (C : LayeredCircuit) (p : ℕ) [Fact p.Prime]
     (ε : ℝ≥0∞) (i : ℕ) : PerChallenge (fun _ => ℝ≥0∞) (C.layerSpec (F := ZMod p) i) :=
   PerChallenge.append (iterSpec (fun _ => Sumcheck.roundSpec (ZMod p)) (C.sumcheckVars i))
-    (Sumcheck.roundSpec (ZMod p)) (sumcheckCloseErrors p ε (C.sumcheckVars i)) (ε, ())
+    (Sumcheck.roundSpec (ZMod p))
+    (PerChallenge.iterate (s := fun _ => Sumcheck.roundSpec (ZMod p)) (fun _ => (ε, ()))
+      (C.sumcheckVars i))
+    (ε, ())
 
 private noncomputable def descendCloseErrors (C : LayeredCircuit) (p : ℕ) [Fact p.Prime]
     (ε : ℝ≥0∞) : (m : ℕ) → PerChallenge (fun _ => ℝ≥0∞) (C.descendSpec (F := ZMod p) m)
@@ -1866,10 +1868,8 @@ private theorem sum_descendCloseErrors {C : LayeredCircuit} {p : ℕ} [Fact p.Pr
         (PerChallenge.append _ _ (layerCloseErrors C p ε m)
           (descendCloseErrors C p ε m)) = _
       rw [PerChallenge.sum_append, layerCloseErrors, PerChallenge.sum_append,
-        sum_sumcheckCloseErrors ε (C.sumcheckVars m), sum_descendCloseErrors ε m,
-        Finset.sum_range_succ, Nat.cast_add, add_mul]
-      simp only [PerChallenge.sum, add_zero]
-      push_cast
+        PerChallenge.sum_iterate, sum_descendCloseErrors ε m, Finset.sum_range_succ]
+      simp [PerChallenge.sum, add_mul, Nat.cast_add]
       ring
 
 private theorem sum_gkrCloseErrors_le (C : LayeredCircuit) (p : ℕ) [Fact p.Prime] :
@@ -1896,7 +1896,8 @@ private theorem closeTo_layerSamplers (C : LayeredCircuit) {p cw : ℕ} [Fact p.
       (ProbComp.uniform (ZMod p), ()))
     (PerChallenge.append _ _ (sumcheckSamplersApprox p cw (C.sumcheckVars m))
       (Nat.cast <$> sampleModNat cw p, ()))
-    (PerChallenge.append _ _ (sumcheckCloseErrors p _ (C.sumcheckVars m))
+    (PerChallenge.append _ _
+      (PerChallenge.iterate (s := fun _ => Sumcheck.roundSpec (ZMod p)) _ (C.sumcheckVars m))
       (ENNReal.ofReal ((p : ℝ) / 2 ^ cw), ()))
   exact closeTo_perChallenge_append (closeTo_sumcheckSamplers (C.sumcheckVars m))
     ⟨closeTo_uniform_sampleModNat p cw, trivial⟩
@@ -2131,13 +2132,17 @@ private theorem suppSub_gkrSamplers (C : LayeredCircuit) {p cw : ℕ} [Fact p.Pr
         (PerChallenge.append _ _ (Sumcheck.samplers (ZMod p) (C.sumcheckVars m))
           (ProbComp.uniform (ZMod p), ()))
       exact suppSub_perChallenge_append (suppSub_sumcheckSamplers (C.sumcheckVars m))
-        ⟨support_subset_uniform _, trivial⟩
+        ⟨fun y _ => by
+          rw [ProbComp.eval_uniform]
+          exact PMF.mem_support_uniformOfFintype y, trivial⟩
   change PerChallenge.SuppSub
     (C.outputSpec (F := ZMod p) ++ C.descendSpec (F := ZMod p) C.depth)
     (gkrSamplers C p cw)
     (PerChallenge.append (C.outputSpec (F := ZMod p)) (C.descendSpec (F := ZMod p) C.depth)
       (ProbComp.uniform _, ()) (C.descend x C.depth).verifier.samplers)
-  exact suppSub_perChallenge_append ⟨support_subset_uniform _, trivial⟩ (hdesc C.depth)
+  exact suppSub_perChallenge_append
+    ⟨fun y _ => by rw [ProbComp.eval_uniform]; exact PMF.mem_support_uniformOfFintype y, trivial⟩
+    (hdesc C.depth)
 
 private theorem validStrat_protocol (C : LayeredCircuit) {p : ℕ} [Fact p.Prime]
     (x : (Fin (C.width 0) → Bool) → ZMod p)

@@ -7,9 +7,12 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Complexity.Classes.IP
 public import CslibFrontier.Computability.Interactive.GKR.MatrixPower
-public import CslibFrontier.Computability.Interactive.GKR.WordRounds
+public import CslibFrontier.Computability.Interactive.GKR.Uniform
+import CslibFrontier.Computability.Interactive.GKR.WordRounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
+public import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -35,11 +38,12 @@ the multilinear extension of `M ι` modulo `p` at the final point.
 * **Exact simulation.** For the selected prime `p`, the word verifier is the word-level
   compilation of the interactive verifier of `MatrixPower.protocol` with fair-coin challenge
   samplers.
-* **Soundness.** Against every stateful word prover `Cslib.Complexity.Prover Unit`, a false claim
-  is accepted with probability at most `(4 * m * t + 1) / p`: `4 * m * t / p` from the algebraic
-  protocol and `1 / p` from fair-coin sampling (`MatrixPower.acceptProb_wordVerifier_le`). For
-  matrices whose rows sum to at most `1`, such as deterministic transition matrices, this gives
-  soundness `1 / 4` for the entry claim (`MatrixPower.acceptProb_wordVerifier_le_quarter`).
+* **Soundness.** Against every stateful word prover `Cslib.Complexity.Prover Unit`, a claim that
+  fails modulo `p` is accepted with probability at most `(4 * m * t + 1) / p`: `4 * m * t / p`
+  from the algebraic protocol and `1 / p` from fair-coin sampling
+  (`MatrixPower.acceptProb_wordVerifier_le`). For matrices whose rows sum to at most `1`, such as
+  deterministic transition matrices, this gives soundness `1 / 4` for the entry claim
+  (`MatrixPower.acceptProb_wordVerifier_le_quarter`).
 * **Completeness.** A computationally unbounded honest prover is accepted with probability `1` on
   every true claim (`MatrixPower.exists_acceptProb_wordVerifier_eq_one`).
 * **Verifier clock.** When the number of address bits and the number of squarings are computable
@@ -131,16 +135,13 @@ structure Family.IsPolyTime {I : Type} (F : Family I) (encI : I ↪ List Bool) :
   evalBase : ComputableInPolyTime (fun q : I × ℕ × List ℕ => F.evalBase q.1 q.2.1 q.2.2)
     (encProd encI (encProd encNat encNatList)) encNat
 
-/-- The Boolean vector of length `k` read from a bit word, padded with `false`. -/
-@[expose] def bitsVec (k : ℕ) (l : List Bool) : Fin k → Bool := fun j => l.getD j false
-
 variable {I : Type}
 
 /-- The claim of `a`: the row and column words have length `dim`, and the entry of
 `matrix ^ 2 ^ steps` at these addresses is `1`. -/
 @[expose] def Instance.Holds (F : Family I) (a : Instance I) : Prop :=
   a.row.length = F.dim a.index ∧ a.col.length = F.dim a.index ∧
-    (F.matrix a.index ^ 2 ^ F.steps a.index) (bitsVec _ a.row) (bitsVec _ a.col) = 1
+    (F.matrix a.index ^ 2 ^ F.steps a.index) (ofList _ a.row) (ofList _ a.col) = 1
 
 /-- The prime field size `bertrandPrime (16 * m * t + 4)`, larger than `16 * m * t + 4`. -/
 @[expose] def modulus (F : Family I) (ι : I) : ℕ :=
@@ -153,7 +154,7 @@ theorem modulus_spec (F : Family I) (ι : I) :
 
 /-- The verifier's state between levels: the claimed point as residues, the claimed value and the
 accumulated check bit. -/
-structure PointState where
+private structure PointState where
   /-- The claimed point, as `m + m` residues. -/
   point : List ℕ
   /-- The claimed value of the multilinear extension at `point`. -/
@@ -162,7 +163,7 @@ structure PointState where
   ok : Bool
 
 /-- Framed encoding of a verifier state. -/
-enc_structure encPointState : PointState where
+private enc_structure encPointState : PointState where
   point : encNatList,
   value : encNat,
   ok : encBool
@@ -171,7 +172,7 @@ enc_structure encPointState : PointState where
 of the multilinear extension to the line from `(u, z*)` to `(z*, v)`, send a field challenge `t`
 drawn with `cw` fair coins, check `q 0 * q 1` against the last sumcheck claim, and keep the claim
 at `ℓ(t)`. -/
-noncomputable def lineExec (p cw m : ℕ) (st : PointState) (sc : WordState) :
+private noncomputable def lineExec (p cw m : ℕ) (st : PointState) (sc : WordState) :
     FunctionOracleComp Unit PointState := do
   let raw ← List.take (polyLimit p (m + m)) <$> ProbOracleComp.query ((), [])
   let t ← ProbOracleComp.sample (sampleModNat cw p)
@@ -183,14 +184,15 @@ noncomputable def lineExec (p cw m : ℕ) (st : PointState) (sc : WordState) :
     sc.ok && decide (evalCoeffListMod p 0 rs * evalCoeffListMod p 1 rs % p = sc.claim % p)⟩
 
 /-- One level: `m` native sumcheck rounds from the claimed value, then the line test. -/
-noncomputable def levelExec (p cw m : ℕ) (st : PointState) : FunctionOracleComp Unit PointState :=
+private noncomputable def levelExec (p cw m : ℕ) (st : PointState) :
+    FunctionOracleComp Unit PointState :=
   OracleComp.iterate m (sumcheckStep p cw) ⟨[], st.value, st.ok⟩ >>= lineExec p cw m st
 
 /-- The number of field challenges, `m + 1` per level. -/
-@[expose] def challengeCount (F : Family I) (ι : I) : ℕ := F.steps ι * (F.dim ι + 1)
+private def challengeCount (F : Family I) (ι : I) : ℕ := F.steps ι * (F.dim ι + 1)
 
 /-- The initial verifier state: the Boolean point `(u₀, v₀)` with claimed value `1`. -/
-@[expose] def startState (a : Instance I) : PointState :=
+private def startState (a : Instance I) : PointState :=
   ⟨(a.row ++ a.col).map Bool.toNat, 1, true⟩
 
 /-- **The word verifier** for the entry claim of `a`: check the address lengths, run the `t`
@@ -405,7 +407,9 @@ private noncomputable def protocolCloseErrors (p : ℕ) [Fact p.Prime] (ε : ℝ
   | 0 => ()
   | t + 1 => PerChallenge.append (stepSpec (ZMod p) m) (protocolSpec (ZMod p) m t)
       (PerChallenge.append (iterSpec (fun _ => Sumcheck.roundSpec (ZMod p)) m)
-        (Sumcheck.roundSpec (ZMod p)) (sumcheckCloseErrors p ε m) (ε, ()))
+        (Sumcheck.roundSpec (ZMod p))
+        (PerChallenge.iterate (s := fun _ => Sumcheck.roundSpec (ZMod p)) (fun _ => (ε, ())) m)
+        (ε, ()))
       (protocolCloseErrors p ε m t)
 
 private theorem sum_protocolCloseErrors (ε : ℝ≥0∞) (m : ℕ) :
@@ -414,12 +418,13 @@ private theorem sum_protocolCloseErrors (ε : ℝ≥0∞) (m : ℕ) :
   | 0 => by simp [protocolCloseErrors, protocolSpec, PerChallenge.sum]
   | t + 1 => by
       change PerChallenge.sum (stepSpec (ZMod p) m ++ protocolSpec (ZMod p) m t)
-        (PerChallenge.append _ _ (PerChallenge.append _ _ (sumcheckCloseErrors p ε m) (ε, ()))
+        (PerChallenge.append _ _
+          (PerChallenge.append _ _
+            (PerChallenge.iterate (s := fun _ => Sumcheck.roundSpec (ZMod p)) _ m) (ε, ()))
           (protocolCloseErrors p ε m t)) = _
-      rw [PerChallenge.sum_append, PerChallenge.sum_append, sum_sumcheckCloseErrors,
+      rw [PerChallenge.sum_append, PerChallenge.sum_append, PerChallenge.sum_iterate,
         sum_protocolCloseErrors ε m t]
-      simp only [PerChallenge.sum, add_zero]
-      push_cast
+      simp [PerChallenge.sum]
       ring
 
 private theorem closeTo_protocolSamplers {m : ℕ}
@@ -456,7 +461,8 @@ private theorem suppSub_protocolSamplers {m : ℕ}
           (protocol M t).verifier.samplers)
       exact suppSub_perChallenge_append
         (suppSub_perChallenge_append (suppSub_sumcheckSamplers m)
-          ⟨support_subset_uniform _, trivial⟩)
+          ⟨fun y _ => by rw [ProbComp.eval_uniform]; exact PMF.mem_support_uniformOfFintype y,
+            trivial⟩)
         (suppSub_protocolSamplers M cw t)
 
 private theorem challengesLawful_protocolCodecs (m : ℕ) :
@@ -525,9 +531,9 @@ private theorem baseMod_pow_apply (F : Family I) (ι : I) (p k : ℕ)
   rfl
 
 private theorem vecOfList_map_toNat {k : ℕ} (p : ℕ) {u : List Bool} (hu : u.length = k) :
-    vecOfList p k (u.map Bool.toNat) = bitPoint (R := ZMod p) (bitsVec k u) := by
+    vecOfList p k (u.map Bool.toNat) = bitPoint (R := ZMod p) (ofList k u) := by
   funext j
-  simp only [vecOfList, bitsVec, bitPoint, List.getD_eq_getElem?_getD, List.getElem?_map,
+  simp only [vecOfList, ofList, bitPoint, List.getD_eq_getElem?_getD, List.getElem?_map,
     List.getElem?_eq_getElem (show (j : ℕ) < u.length by omega), Option.map_some,
     Option.getD_some]
   cases u[(j : ℕ)] <;> simp [bitVal]
@@ -535,13 +541,9 @@ private theorem vecOfList_map_toNat {k : ℕ} (p : ℕ) {u : List Bool} (hu : u.
 private theorem vecOfList_startState (p : ℕ) (a : Instance I) {k : ℕ} (hrow : a.row.length = k)
     (hcol : a.col.length = k) :
     vecOfList p (k + k) ((a.row ++ a.col).map Bool.toNat) =
-      bitPoint (R := ZMod p) (Fin.append (bitsVec k a.row) (bitsVec k a.col)) := by
-  rw [List.map_append, vecOfList_append (by simp [hrow]), vecOfList_map_toNat p hrow,
-    vecOfList_map_toNat p hcol]
-  funext j
-  refine Fin.addCases (fun j => ?_) (fun j => ?_) j
-  · simp only [bitPoint, Fin.append_left]
-  · simp only [bitPoint, Fin.append_right]
+      bitPoint (R := ZMod p) (Fin.append (ofList k a.row) (ofList k a.col)) := by
+  rw [← ofList_append hrow hcol]
+  exact vecOfList_map_toNat p (by simp [hrow, hcol])
 
 private theorem runWith_wordVerifier (F : Family I) (a : Instance I)
     [hp : Fact (modulus F a.index).Prime]
@@ -555,7 +557,7 @@ private theorem runWith_wordVerifier (F : Family I) (a : Instance I)
           (protocolSamplers (modulus F a.index)
             (coinBits (modulus F a.index) (challengeCount F a.index)) (F.dim a.index)
             (F.steps a.index))
-          (ofEntry (bitsVec _ a.row) (bitsVec _ a.col) 1)) s := by
+          (ofEntry (ofList _ a.row) (ofList _ a.col) 1)) s := by
   rw [wordVerifierWith_eq_runWordState]
   simp only [wordVerifier, hlen.1, hlen.2, and_self, decide_true, ↓reduceIte]
   set p := modulus F a.index
@@ -563,7 +565,7 @@ private theorem runWith_wordVerifier (F : Family I) (a : Instance I)
   set M := baseMod F a.index p
   have hstart : (startState a).point.length = m + m := by simp [startState, hlen.1, hlen.2, m]
   have hx0 : PointState.toClaim? p m (startState a) =
-      some (ofEntry (bitsVec m a.row) (bitsVec m a.col) 1) := by
+      some (ofEntry (ofList m a.row) (ofList m a.col) 1) := by
     simp only [PointState.toClaim?, startState, ↓reduceIte, Nat.cast_one]
     rw [vecOfList_startState p a hlen.1 hlen.2]
   have hOut : ∀ final : PointState,
@@ -604,14 +606,14 @@ private theorem acceptProb_wordVerifier_eq (F : Family I) (a : Instance I)
       (protocolSamplers (modulus F a.index)
         (coinBits (modulus F a.index) (challengeCount F a.index)) (F.dim a.index)
         (F.steps a.index))
-      (ofEntry (bitsVec _ a.row) (bitsVec _ a.col) 1)) P := by
+      (ofEntry (ofList _ a.row) (ofList _ a.col) 1)) P := by
   simp only [acceptProb, Complexity.Prover.run_eq_runWith, runWith_wordVerifier F a hlen]
 
 /-- **Soundness of the word verifier.** If the entry claim fails modulo the selected prime `p`,
 every stateful word prover is accepted with probability at most `(4 * m * t + 1) / p`. -/
 theorem acceptProb_wordVerifier_le (F : Family I) (a : Instance I)
     (hbad : a.row.length = F.dim a.index → a.col.length = F.dim a.index →
-      (((F.matrix a.index ^ 2 ^ F.steps a.index) (bitsVec _ a.row) (bitsVec _ a.col) : ℕ) :
+      (((F.matrix a.index ^ 2 ^ F.steps a.index) (ofList _ a.row) (ofList _ a.col) : ℕ) :
         ZMod (modulus F a.index)) ≠ 1)
     (P : Complexity.Prover Unit) :
     acceptProb (wordVerifier F a) P ≤
@@ -630,7 +632,7 @@ theorem acceptProb_wordVerifier_le (F : Family I) (a : Instance I)
   set t := F.steps a.index
   set cw := coinBits p (challengeCount F a.index)
   set M := baseMod F a.index p
-  set x₀ := ofEntry (bitsVec m a.row) (bitsVec m a.col) (1 : ZMod p)
+  set x₀ := ofEntry (ofList m a.row) (ofList m a.col) (1 : ZMod p)
   have hx₀ : x₀ ∉ levelLang (M ^ 2 ^ t) := by
     rw [ofEntry_mem_levelLang, baseMod_pow_apply]
     exact hbad hlen.1 hlen.2
@@ -670,19 +672,19 @@ private theorem sum_pow_apply_le_one {n : Type} [Fintype n] [DecidableEq n] {M :
 /-- **Soundness `1 / 4`** for families whose matrices have row sums at most `1` (for instance,
 deterministic transition matrices): every stateful word prover is accepted on a false entry claim
 with probability at most `1 / 4`. -/
-theorem acceptProb_wordVerifier_le_quarter (F : Family I)
-    (hrow : ∀ ι a, ∑ b, F.matrix ι a b ≤ 1) (a : Instance I) (ha : ¬ a.Holds F)
+theorem acceptProb_wordVerifier_le_quarter (F : Family I) (a : Instance I)
+    (hrow : ∀ u, ∑ v, F.matrix a.index u v ≤ 1) (ha : ¬ a.Holds F)
     (P : Complexity.Prover Unit) :
     acceptProb (wordVerifier F a) P ≤ 1 / 4 := by
   obtain ⟨hprime, hgt⟩ := modulus_spec F a.index
   have : Fact (1 < modulus F a.index) := ⟨hprime.one_lt⟩
   refine (acceptProb_wordVerifier_le F a (fun h1 h2 => ?_) P).trans ?_
-  · have hle : (F.matrix a.index ^ 2 ^ F.steps a.index) (bitsVec _ a.row) (bitsVec _ a.col) ≤ 1 :=
+  · have hle : (F.matrix a.index ^ 2 ^ F.steps a.index) (ofList _ a.row) (ofList _ a.col) ≤ 1 :=
       (Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ _)).trans
-        (sum_pow_apply_le_one (hrow a.index) _ _)
-    have hne : (F.matrix a.index ^ 2 ^ F.steps a.index) (bitsVec _ a.row) (bitsVec _ a.col) ≠ 1 :=
+        (sum_pow_apply_le_one hrow _ _)
+    have hne : (F.matrix a.index ^ 2 ^ F.steps a.index) (ofList _ a.row) (ofList _ a.col) ≠ 1 :=
       fun h => ha ⟨h1, h2, h⟩
-    rw [show (F.matrix a.index ^ 2 ^ F.steps a.index) (bitsVec _ a.row) (bitsVec _ a.col) = 0 by
+    rw [show (F.matrix a.index ^ 2 ^ F.steps a.index) (ofList _ a.row) (ofList _ a.col) = 0 by
       omega, Nat.cast_zero]
     exact zero_ne_one
   · refine ENNReal.div_le_of_le_mul ?_
@@ -702,7 +704,7 @@ theorem exists_acceptProb_wordVerifier_eq_one (F : Family I) (a : Instance I) (h
     ∃ P : Complexity.Prover Unit, acceptProb (wordVerifier F a) P = 1 := by
   obtain ⟨h1, h2, hentry⟩ := ha
   have hp : Fact (modulus F a.index).Prime := ⟨(modulus_spec F a.index).1⟩
-  have hx₀ : ofEntry (bitsVec _ a.row) (bitsVec _ a.col) (1 : ZMod (modulus F a.index)) ∈
+  have hx₀ : ofEntry (ofList _ a.row) (ofList _ a.col) (1 : ZMod (modulus F a.index)) ∈
       levelLang (baseMod F a.index (modulus F a.index) ^ 2 ^ F.steps a.index) := by
     rw [ofEntry_mem_levelLang, baseMod_pow_apply, hentry, Nat.cast_one]
   exact ⟨_, (acceptProb_wordVerifier_eq F a ⟨h1, h2⟩ _).trans
@@ -718,7 +720,6 @@ open ComputableInPolyTime
 
 attribute [local fun_prop]
   lineMod_pt decodeResidues_pt coinBits_pt ComputableInPolyTime.evalCoeffListMod
-  ComputableInPolyTime.unary_bertrandPrime
   Sumcheck.encWordState_challenges_polyTime Sumcheck.encWordState_ok_polyTime
   Sumcheck.encWordState_claim_polyTime
 
@@ -879,7 +880,7 @@ theorem isInteractiveProof_wordVerifier (F : Family I) {encI : I ↪ List Bool}
       IsInteractiveProof (wordVerifier F) {a | a.Holds F} 1 (1 / 4) :=
   ⟨isOraclePPTOn_wordVerifier F hF,
     ⟨fun a ha => (exists_acceptProb_wordVerifier_eq_one F a ha).imp fun _ h => h.ge,
-      fun a ha P => acceptProb_wordVerifier_le_quarter F hrow a ha P⟩⟩
+      fun a ha P => acceptProb_wordVerifier_le_quarter F a (hrow a.index) ha P⟩⟩
 
 /-- Entry claims of powers of matrices with row sums at most `1` are in `IP`, under the
 efficiency hypotheses of `isInteractiveProof_wordVerifier`. -/
