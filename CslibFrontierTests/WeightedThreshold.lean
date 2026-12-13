@@ -270,4 +270,188 @@ example :
     · exact Or.inl fun t => by fin_cases t; exact h
     · exact Or.inr fun t => by fin_cases t; exact h
 
+/-- Shared bottom gate `x 0 + x 1 + x 2 ≥ 2` on four inputs. -/
+private abbrev sharedSplitBottom : Line signature 4 0 :=
+  ⟨⟨3, ![1, 1, 1], 2⟩, ![.input 0, .input 1, .input 2]⟩
+
+/-- Three-gate program for a two-output depth-two circuit sharing `sharedSplitBottom`. -/
+private def sharedSplitProg : Program signature 4 3 :=
+  ((Program.empty.gate sharedSplitBottom).gate
+    (⟨⟨2, ![1, 1], 2⟩, ![.gate 0, .input 3]⟩ : Line signature 4 1)).gate
+    (⟨⟨2, ![-1, 1], 0⟩, ![.gate 0, .input 3]⟩ : Line signature 4 2)
+
+/-- Two-output depth-two circuit sharing one bottom gate on inputs `0, 1, 2`. -/
+private abbrev sharedSplitCircuit : Circuit signature 4 2 :=
+  ⟨sharedSplitProg, ![.gate 1, .gate 2]⟩
+
+private theorem sharedSplitCircuit_depth_le : sharedSplitCircuit.depth ≤ 2 := by
+  have hd0 : (Program.empty.gate sharedSplitBottom).depths (Fin.last 0) ≤ 1 :=
+    (Program.depths_gate_last _ _).trans_le ((Line.depth_le_add_one_iff _ _).mpr fun j => by
+      fin_cases j <;> rfl)
+  refine (Circuit.depth_le_iff _).mpr fun o => ?_
+  fin_cases o
+  · change sharedSplitProg.depths (Fin.castSucc (Fin.last 1)) ≤ 2
+    rw [sharedSplitProg, Program.depths_gate_castSucc, Program.depths_gate_last,
+      Line.depth_le_add_one_iff]
+    exact fun j => by fin_cases j <;> [exact hd0; exact Nat.zero_le _]
+  · change sharedSplitProg.depths (Fin.last 2) ≤ 2
+    rw [sharedSplitProg, Program.depths_gate_last, Line.depth_le_add_one_iff]
+    exact fun j => by
+      fin_cases j <;>
+        [exact (Program.depths_gate_castSucc _ _ (Fin.last 0)).trans_le hd0; exact Nat.zero_le _]
+
+private theorem sharedSplitCircuit_bottomGates :
+    circuitBottomGates sharedSplitCircuit = {0} := by
+  rw [circuitBottomGates_eq_biUnion]
+  have hg (o : Fin 2) : outputBottomGates sharedSplitCircuit o = {0} := by
+    fin_cases o
+    · rw [outputBottomGates_of_gate (top := (1 : Fin 3)) rfl]
+      ext j
+      rw [mem_gateSupport, mem_singleton]
+      change gateWeight sharedSplitProg (Fin.castSucc (Fin.last 1)) j ≠ 0 ↔ j = 0
+      rw [gateWeight, sharedSplitProg, Program.lines_gate_castSucc, Program.lines_gate_last,
+        lineWeight, sum_filter]
+      change (∑ a : Fin 2, _) ≠ 0 ↔ j = 0
+      rw [Fin.sum_univ_two]
+      fin_cases j <;> simp [Line.mapWires, Wire.Renaming.castSucc, Wire.Renaming.apply]
+    · rw [outputBottomGates_of_gate (top := (2 : Fin 3)) rfl]
+      ext j
+      rw [mem_gateSupport, mem_singleton]
+      change gateWeight sharedSplitProg (Fin.last 2) j ≠ 0 ↔ j = 0
+      rw [gateWeight, sharedSplitProg, Program.lines_gate_last, lineWeight, sum_filter]
+      change (∑ a : Fin 2, _) ≠ 0 ↔ j = 0
+      rw [Fin.sum_univ_two]
+      fin_cases j <;> simp [Line.mapWires, Wire.Renaming.castSucc, Wire.Renaming.apply]
+  ext k
+  simp [hg]
+
+private theorem sharedSplitBottom_eval (x : Fin 4 → Bool) :
+    (Program.empty.gate sharedSplitBottom).eval interpretation x (Fin.last 0) =
+      decide ((2 : ℝ) ≤ (x 0).toNat + (x 1).toNat + (x 2).toNat) := by
+  rw [Program.eval_gate_last, Line.eval, interpretation, decide_eq_decide, Fin.sum_univ_three]
+  simp only [Function.comp_apply, Wire.elim, Matrix.cons_val_zero, Matrix.cons_val_one,
+    Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons, one_mul]
+
+private theorem sharedSplitCircuit_ltf (x : Fin 4 → Bool) :
+    ltfEval (inputWeight sharedSplitCircuit.program 0)
+        (sharedSplitCircuit.program.lines 0).op.threshold x =
+      decide ((2 : ℝ) ≤ (x 0).toNat + (x 1).toNat + (x 2).toNat) := by
+  have hd0 : sharedSplitProg.depths (0 : Fin 3) ≤ 1 := by
+    change sharedSplitProg.depths (Fin.castSucc (Fin.castSucc (Fin.last 0))) ≤ 1
+    rw [sharedSplitProg, Program.depths_gate_castSucc, Program.depths_gate_castSucc,
+      Program.depths_gate_last, Line.depth_le_add_one_iff]
+    exact fun j => by fin_cases j <;> rfl
+  rw [← eval_eq_ltfEval_inputWeight_of_depths_le_one sharedSplitCircuit.program x hd0]
+  change sharedSplitProg.eval interpretation x (Fin.castSucc (Fin.castSucc (Fin.last 0))) = _
+  simpa only [sharedSplitProg, Program.eval_gate_castSucc] using sharedSplitBottom_eval x
+
+/-- External-module non-vacuity and separation witness for `card_image_eval_embedUpdate_vector_le`:
+a two-output depth-two circuit with one shared splitting bottom gate on two live inputs yields
+shared bound `75 < 225 < 256` while realizing at least two distinct restricted vector functions. -/
+example :
+    let emb : Fin 2 → Fin 4 := Fin.castLE (by decide)
+    let img := (univ : Finset (Fin 4 → Bool)).image fun w u =>
+      sharedSplitCircuit.eval interpretation (embedUpdate emb w u)
+    2 ≤ #img ∧ #img ≤ 75 ∧
+      (#(circuitBottomGates sharedSplitCircuit)).choose 1 * (2 ^ #(univ.image emb) - 1) ^ 1 *
+        (2 ^ #(univ.image emb) + 1) ^ 2 = 75 ∧
+      75 < ((#(circuitBottomGates sharedSplitCircuit)).choose 1 * (2 ^ #(univ.image emb) - 1) ^ 1 *
+        (2 ^ #(univ.image emb) + 1)) ^ 2 := by
+  intro emb img
+  have himg : #(univ.image emb) = 2 := by
+    rw [card_image_of_injective _ (Fin.castLE_injective _), card_univ, Fintype.card_fin]
+  have hsplit (w : Fin 4 → Bool) :
+      circuitBottomUnforcedConstCount sharedSplitCircuit (univ.image emb) w = 1 := by
+    rw [circuitBottomUnforcedConstCount, sharedSplitCircuit_bottomGates, filter_singleton]
+    have hnf : ¬ ForcedToConst (ltfEval (inputWeight sharedSplitCircuit.program 0)
+        (sharedSplitCircuit.program.lines 0).op.threshold) (univ.image emb) w := by
+      rintro ⟨b, hb⟩
+      have hlo := hb (fun _ => false)
+      have hhi := hb (fun _ => true)
+      rw [sharedSplitCircuit_ltf] at hlo hhi
+      cases hw2 : w 2 <;> simp [restrictUpdate, emb, hw2] at hlo hhi <;>
+        norm_num at hlo hhi <;> cases b <;> simp_all
+    simp [hnf]
+  have hle := card_image_eval_embedUpdate_vector_le sharedSplitCircuit
+    sharedSplitCircuit_depth_le emb univ 1 fun w _ => hsplit w
+  have hbound : (#(circuitBottomGates sharedSplitCircuit)).choose 1 *
+      (2 ^ #(univ.image emb) - 1) ^ 1 * (2 ^ #(univ.image emb) + 1) ^ 2 = 75 := by
+    rw [sharedSplitCircuit_bottomGates, card_singleton, himg]
+    norm_num
+  have hne :
+      (fun u => sharedSplitCircuit.eval interpretation (embedUpdate emb (fun _ => false) u)) ≠
+      fun u => sharedSplitCircuit.eval interpretation (embedUpdate emb (fun _ => true) u) := by
+    intro h
+    have hpt := congrFun (congrFun h fun _ => true) 0
+    have hev (w : Fin 4 → Bool) :
+        sharedSplitCircuit.eval interpretation (embedUpdate emb w fun _ => true) 0 =
+        decide ((2 : ℝ) ≤ (decide ((2 : ℝ) ≤ 1 + 1 + (w 2).toNat)).toNat + (w 3).toNat) := by
+      have hemb : embedUpdate emb w (fun _ => true) = ![true, true, w 2, w 3] := by
+        funext i
+        fin_cases i <;>
+          [exact embedUpdate_emb (Fin.castLE_injective _) w _ 0;
+           exact embedUpdate_emb (Fin.castLE_injective _) w _ 1;
+           exact embedUpdate_of_notMem w _ (by decide);
+           exact embedUpdate_of_notMem w _ (by decide)]
+      change sharedSplitProg.eval interpretation _ (Fin.castSucc (Fin.last 1)) = _
+      rw [hemb, sharedSplitProg, Program.eval_gate_castSucc, Program.eval_gate_last,
+        Line.eval, interpretation, decide_eq_decide, Fin.sum_univ_two]
+      dsimp only [Function.comp_apply, Wire.elim, Matrix.cons_val_zero, Matrix.cons_val_one]
+      change (2 : ℝ) ≤ 1 * ((Program.empty.gate _).eval interpretation _ (Fin.last 0)).toNat +
+        1 * (w 3).toNat ↔ _
+      rw [sharedSplitBottom_eval, one_mul, one_mul]
+      simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two, Matrix.head_cons,
+        Matrix.tail_cons, Bool.toNat_true, Nat.cast_one]
+    rw [hev, hev] at hpt
+    norm_num at hpt
+  have htwo : 2 ≤ #img :=
+    (card_pair hne).symm.le.trans (card_le_card fun x hx => by
+      rcases mem_insert.mp hx with rfl | hx
+      · exact mem_image_of_mem _ (mem_univ _)
+      · exact mem_singleton.mp hx ▸ mem_image_of_mem _ (mem_univ _))
+  refine ⟨htwo, hle.trans_eq hbound, hbound, ?_⟩
+  rw [sharedSplitCircuit_bottomGates, card_singleton, himg]
+  norm_num
+
+/-- Positive-denominator regression witnesses (`#12650`): exact tightness of
+`card_mem_blockLiveSet_le` on nonempty `Fin 2`, a strictly non-trivial (`2 * exp (-1) < 1`, beating
+the `2 ^ 4` universe size) positive-tail witness for `card_filter_le_abs_andreevBlockSum_sub_half`,
+and exact evaluation of `andreevCubeSplitBound` at both `b = 0` and `b = 4, G = 0`. -/
+example :
+    #{σ : Fin 1 → Fin 2 | (0 : Fin 2) ∈ LittlewoodOfford.blockLiveSet (fun _ t => t) σ} = 1 ∧
+    (0 : ℝ) < #{w : BitString (2 ^ 1 + 1 * 2) |
+      (1 : ℝ) ≤ |(andreevBlockSum 1 2 {0} w : ℝ) - (#({0} : Finset (Fin 1)) * 2 : ℝ) / 2|} ∧
+    (#{w : BitString (2 ^ 1 + 1 * 2) |
+      (1 : ℝ) ≤ |(andreevBlockSum 1 2 {0} w : ℝ) - (#({0} : Finset (Fin 1)) * 2 : ℝ) / 2|} : ℝ) <
+      2 ^ (2 ^ 1 + 1 * 2) ∧
+    andreevCubeSplitBound 0 0 = 0 ∧
+    andreevCubeSplitBound 4 0 = 11 / 4 := by
+  refine ⟨?_, ?_, ?_, by simp [andreevCubeSplitBound], ?_⟩
+  · have hle : (#{σ : Fin 1 → Fin 2 |
+        (0 : Fin 2) ∈ LittlewoodOfford.blockLiveSet (fun (_ : Fin 1) (t : Fin 2) => t) σ} : ℝ) ≤
+        1 := by
+      simpa using LittlewoodOfford.card_mem_blockLiveSet_le (fun (_ : Fin 1) (t : Fin 2) => t)
+        (fun j₁ _ j₂ _ h => ⟨Subsingleton.elim j₁ j₂, h⟩) (0 : Fin 2)
+    have hmem : (fun _ : Fin 1 => (0 : Fin 2)) ∈
+        ({σ : Fin 1 → Fin 2 |
+          (0 : Fin 2) ∈ LittlewoodOfford.blockLiveSet (fun (_ : Fin 1) (t : Fin 2) => t) σ} :
+          Finset _) := by
+      simp [LittlewoodOfford.blockLiveSet]
+    exact le_antisymm (by exact_mod_cast hle) (Finset.card_pos.mpr ⟨_, hmem⟩)
+  · exact_mod_cast Finset.card_pos.mpr ⟨fun _ => false, by simp [andreevBlockSum]⟩
+  · have htail := card_filter_le_abs_andreevBlockSum_sub_half 1 2 {0}
+      (Finset.singleton_nonempty 0) Nat.two_pos (t := 1) zero_le_one
+    have h2exp : 2 * Real.exp (-(2 * (1 : ℝ) ^ 2 / (#({0} : Finset (Fin 1)) * (2 : ℕ)))) < 1 := by
+      rw [Finset.card_singleton, Nat.cast_one, Nat.cast_ofNat]
+      norm_num only
+      rw [Real.exp_neg, mul_inv_lt_iff₀ (Real.exp_pos 1), one_mul]
+      linarith [Real.add_one_lt_exp (one_ne_zero : (1 : ℝ) ≠ 0)]
+    have hpos : (0 : ℝ) < 2 ^ (2 ^ 1 + 1 * 2) := by positivity
+    exact htail.trans_lt (by
+      rw [mul_right_comm]
+      simpa only [one_mul] using mul_lt_mul_of_pos_right h2exp hpos)
+  · simp only [andreevCubeSplitBound, OfNat.ofNat_ne_zero, ↓reduceIte, Nat.cast_zero, zero_add,
+      Real.logb_one, sub_zero, add_zero]
+    norm_num
+
 end CslibFrontierTests.WeightedThreshold

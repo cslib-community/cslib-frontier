@@ -19,7 +19,8 @@ Concrete finite witnesses exercising:
 - logarithmic boosting round count `bregmanRounds`;
 - non-uniform smooth oracle boosting (`bregmanBoost_strictMajority_agree_gt`,
   `bregmanBoost_exists_threshold_agree_gt`, `exists_isHardCoreMeasure_or_bregmanBoost`), including a
-  weak learner whose output depends on the measure;
+  weak learner whose output depends on the measure, and amplification on `BitString 2` of weak
+  hypotheses that are each wrong on one input into an exact strict majority vote;
 - non-vacuous optimal-density hard-core measures (`exists_isHardCoreMeasure_two_mul`), hard-core
   sets (`exists_isHardCoreSet_two_mul`), and sharper Yao XOR amplification
   (`card_eq_xorPower_div_le_two_mul`, `isAverageCaseHard_xorPower_two_mul`);
@@ -53,7 +54,7 @@ example : IsSmoothDist (3 / 4 : ℝ) (bregmanProject (3 / 4) wSample1) ∧
   have hsm := bregmanProject_isSmoothDist (by norm_num : (0 : ℝ) < 3 / 4) (by norm_num) hw
   have hkl0 := klDiv_nonneg (fun _ => by dsimp only [pUniform1]; norm_num)
     (bregmanProject_pos (by norm_num : (0 : ℝ) < 3 / 4) (by norm_num) hw) hp.2 hsm.2
-  have hpyth := klDiv_pythagorean (by norm_num : (0 : ℝ) < 3 / 4) (by norm_num) hp hw
+  have hpyth := klDiv_pythagorean (by norm_num : (0 : ℝ) < 3 / 4) hp hw
   exact ⟨hsm, hkl0, hpyth⟩
 
 /-- Boundary witnesses for `IsSmoothDist` at `δ' = 0` and `δ' = 1`: uniform is both `0`-smooth
@@ -138,8 +139,7 @@ example : 1 ≤ bregmanRounds (1 / 16) (1 / 8) ∧
   have hbound :=
     bregmanRounds_le (δ' := 1 / 16) (ε := 1 / 8) (by norm_num) (by norm_num) (by norm_num)
   have hround :=
-    (two_mul_log_lt_sq_mul_bregmanRounds (δ' := 1 / 16) (ε := 1 / 8) (by norm_num)
-      (by norm_num)).le
+    (two_mul_log_lt_sq_mul_bregmanRounds (δ' := 1 / 16) (ε := 1 / 8) (by norm_num)).le
   have hlt : (bregmanRounds (1 / 16) (1 / 8) : ℝ) ≤ 514 := by
     norm_num at hbound
     linarith
@@ -269,6 +269,92 @@ example :
     show (1 : ℝ) - 1 / 4 = 3 / 4 by norm_num] at hres
   exact hres
 
+/-! ### Genuine amplification on `BitString 2` from imperfect weak hypotheses
+
+The target is `andBit2 x = x 0 && x 1`. Each candidate weak hypothesis (constant `false`, `x 0`,
+`x 1`) disagrees with it on exactly one input, and no two candidates share that input, so none is
+correct everywhere. `bestOfThree` returns a candidate with agreement at least `2 / 3` of the
+current measure, which always exists. Boosting with `δ' = 1 / 4` forces agreement on more than
+`3` of the `4` inputs, so the strict majority vote over the reweighted rounds is exactly
+`andBit2`, which no single round can achieve. -/
+
+private def andBit2 : BooleanFunction 2 := fun x => x 0 && x 1
+
+/-- No candidate weak hypothesis computes `andBit2` on every input. -/
+example : (∃ x, false ≠ andBit2 x) ∧ (∃ x, x 0 ≠ andBit2 x) ∧ (∃ x, x 1 ≠ andBit2 x) := by
+  decide
+
+/-- A weak learner choosing the first of constant `false`, `x 0`, `x 1` whose agreement with
+`andBit2` is at least `2 / 3` of the measure `M`. -/
+private noncomputable def bestOfThree : (BitString 2 → ℝ) → BooleanFunction 2 := fun M =>
+  if (2 / 3 : ℝ) * ∑ x, M x ≤ ∑ x with false = andBit2 x, M x then fun _ => false
+  else if (2 / 3 : ℝ) * ∑ x, M x ≤ ∑ x with x 0 = andBit2 x, M x then fun x => x 0
+  else fun x => x 1
+
+private theorem sum_agree_andBit2 (h : BooleanFunction 2) (b : BitString 2)
+    (hb : ∀ x, h x ≠ andBit2 x ↔ x = b) (M : BitString 2 → ℝ) :
+    ∑ x with h x = andBit2 x, M x = ∑ x, M x - M b := by
+  have hfilt : (univ.filter fun x : BitString 2 => ¬h x = andBit2 x) = {b} := by
+    ext x
+    simp only [mem_filter, mem_univ, true_and, mem_singleton, hb]
+  have hsplit := sum_filter_add_sum_filter_not univ (fun x : BitString 2 => h x = andBit2 x) M
+  rw [hfilt, sum_singleton] at hsplit
+  linarith
+
+private theorem bestOfThree_spec (M : BitString 2 → ℝ) (hM : ∀ x, M x ∈ Set.Icc (0 : ℝ) 1) :
+    (1 / 2 + 1 / 6 : ℝ) * ∑ x, M x ≤ ∑ x with bestOfThree M x = andBit2 x, M x := by
+  have a0 : ∑ x with false = andBit2 x, M x = ∑ x, M x - M ![true, true] :=
+    sum_agree_andBit2 (fun _ => false) _ (by decide) M
+  have a1 : ∑ x with x 0 = andBit2 x, M x = ∑ x, M x - M ![true, false] :=
+    sum_agree_andBit2 (fun x => x 0) _ (by decide) M
+  have a2 : ∑ x with x 1 = andBit2 x, M x = ∑ x, M x - M ![false, true] :=
+    sum_agree_andBit2 (fun x => x 1) _ (by decide) M
+  have htri : M ![true, true] + M ![true, false] + M ![false, true] ≤ ∑ x, M x := by
+    have hsub := sum_le_sum_of_subset_of_nonneg
+      (subset_univ ({![true, true], ![true, false], ![false, true]} : Finset (BitString 2)))
+      (fun x _ _ => (hM x).1) (f := M)
+    rw [sum_insert (by decide), sum_insert (by decide), sum_singleton] at hsub
+    linarith
+  unfold bestOfThree
+  split_ifs with h0 h1
+  · change (1 / 2 + 1 / 6 : ℝ) * ∑ x, M x ≤ ∑ x with false = andBit2 x, M x
+    linarith
+  · change (1 / 2 + 1 / 6 : ℝ) * ∑ x, M x ≤ ∑ x with x 0 = andBit2 x, M x
+    linarith
+  · change (1 / 2 + 1 / 6 : ℝ) * ∑ x, M x ≤ ∑ x with x 1 = andBit2 x, M x
+    rw [not_le] at h0 h1
+    linarith
+
+/-- Boosting `bestOfThree` amplifies weak hypotheses that are each wrong on one input into a
+strict majority vote computing `andBit2` exactly. -/
+example : ∀ x : BitString 2,
+    strictMajority 144
+      (fun l : Fin 144 => bregmanBoostPredictor andBit2 bestOfThree (1 / 4) (1 / 6) l.val x) =
+      andBit2 x := by
+  have hT : 2 * Real.log (1 / (1 / 4)) < (1 / 6 : ℝ) ^ 2 * 144 := by
+    have h4 : Real.log (1 / (1 / 4)) = 2 * Real.log 2 := by
+      rw [show (1 : ℝ) / (1 / 4) = 2 ^ 2 by norm_num, Real.log_pow]
+      norm_num
+    rw [h4]
+    have hlog := log_two_lt_one
+    norm_num
+    linarith
+  have hsm := bregmanBoost_strictMajority_agree_gt andBit2 bestOfThree
+    (δ' := 1 / 4) (ε := 1 / 6) (T := 144) (by norm_num) (by norm_num) (by norm_num) hT
+    (fun M hM _ => bestOfThree_spec M hM)
+  set c := #{x | strictMajority 144
+      (fun l : Fin 144 => bregmanBoostPredictor andBit2 bestOfThree (1 / 4) (1 / 6) l.val x) =
+      andBit2 x} with hc
+  have huniv : (univ : Finset (BitString 2)).card = 4 := by decide
+  have hle : c ≤ 4 := huniv ▸ card_filter_le _ _
+  have hgt : 3 < c := by
+    rw [lt_div_iff₀ (by norm_num)] at hsm
+    norm_num at hsm
+    exact_mod_cast hsm
+  have hall : c = (univ : Finset (BitString 2)).card := by omega
+  intro x
+  exact card_filter_eq_iff.mp hall x (mem_univ x)
+
 /-! ### Optimal-density `IsHardCoreMeasure`, `IsHardCoreSet`, and sharper `xorPower` -/
 
 private theorem log_two_lt_three_fourths : Real.log 2 < 3 / 4 := by
@@ -386,5 +472,8 @@ example :
     exact hle.trans_eq (by norm_num)
   · exact not_isHardCoreMeasure_subcubeParityWitness 2 0 1 (by decide) hs
       (by norm_num) (by norm_num) M
+
+example : bregmanProject (-1 : ℝ) (fun _ : BitString 1 => (0 : ℝ)) = fun _ => 1 / 2 := by
+  simpa using bregmanProject_of_not (n := 1) (δ' := -1) (w := fun _ => 0) (by norm_num)
 
 end CslibFrontierTests.Computability.Circuit.Boolean.HardCore.Holenstein

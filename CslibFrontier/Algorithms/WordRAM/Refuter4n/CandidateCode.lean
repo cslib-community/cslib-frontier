@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Ryan Anderson. All rights reserved.
+Copyright (c) 2026 Ryan Anderson, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Ryan Anderson
+Authors: Ryan Anderson, Samuel Schlesinger
 -/
 
 module
@@ -13,9 +13,7 @@ import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedCode
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import CslibFrontier.Foundations.Data.BitString.Binary
 import Mathlib.Data.List.GetD
-import CslibFrontier.Computability.WordRAM.Notation
-import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.Notation -- shake: keep
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Tactic.NatLog
 
@@ -23,8 +21,9 @@ import CslibFrontier.Tactic.NatLog
 # Word-RAM code for one candidate of the packed `4n - 9d` refuter
 
 The final search of the refuter of issue `#4322` (Milestone 4) tries `2 ^ d` candidate points.
-`candidateCode d` is the fixed standard-basis Word-RAM program for one of them: from the family
-of the terminal state in six registers (`FamilyWords`) and the index of the candidate, it
+`candidateCode` is one fixed standard-basis Word-RAM program (uniform across all `n` and `d`) for
+one of them: from the family of the terminal state in six registers (`FamilyWords`), the dimension
+`d` in `SReg.dim`, `2 ^ d` in `SReg.limit`, and the index of the candidate in `SReg.index`, it
 computes the packed point and the value of the input circuit at that point. Its execution theorem
 `exec_candidateCode` is stated in the library's Word-RAM cost model (`Cslib.WordRAM.ExecWithin`:
 every instruction is charged). The evaluator of the hard function is not called here, and no
@@ -50,7 +49,7 @@ or its constant. The word has `n + C.size` bits, which fit at the admitted width
 ## Main definitions
 
 * `Cslib.Algorithms.WordRAM.Refuter4n.SReg.Kept`: the registers a routine of the search keeps
-  unless it names them. The registers of the search from `32` on (`SReg.free` to `SReg.value`) and
+  unless it names them. The registers of the search from `32` on (`SReg.free` to `SReg.dim`) and
   the four registers of the image (`SReg.numIn`, `SReg.argN`, `SReg.base`, `SReg.numE`) are the
   abbreviations of the namespace `SReg`.
 * `Cslib.Algorithms.WordRAM.Refuter4n.candidateCode`: the program of one candidate.
@@ -58,7 +57,7 @@ or its constant. The word has `n + C.size` bits, which fit at the admitted width
 
 ## Main results
 
-* `Cslib.Algorithms.WordRAM.Refuter4n.exec_candidateCode`: `candidateCode d` leaves the point
+* `Cslib.Algorithms.WordRAM.Refuter4n.exec_candidateCode`: `candidateCode` leaves the point
   word and the value of the circuit, within `pointTime N n + circuitEvalTime C.size`
   instructions, and keeps the memory and the registers of the search.
 -/
@@ -98,10 +97,14 @@ abbrev pin₂ : Fin 48 := 36
 abbrev row₂ : Fin 48 := 37
 /-- The index of the candidate. -/
 abbrev index : Fin 48 := 39
+/-- The number `2 ^ d` of candidates. -/
+abbrev limit : Fin 48 := 40
 /-- The point word of the candidate. -/
 abbrev point : Fin 48 := 43
 /-- The value of the circuit at the candidate. -/
 abbrev value : Fin 48 := 44
+/-- The target dimension `d`. -/
+abbrev dim : Fin 48 := 46
 
 end SReg
 
@@ -355,8 +358,8 @@ private theorem pinWord_lt {N base V pin row : ℕ} (hV : V < 2 ^ N) (hp : pin <
 
 open SReg in
 /-- The constants of a candidate, and the start of the scan of the free parameters. -/
-private def candInit (d : ℕ) : Code .standard 48 := ram[
-  pOne ← #1; fDm1 ← #(d - 1); fMask ← #(2 ^ d - 1); pLim ← argN + pOne; fX ← #0; fW ← #0;
+private def candInit : Code .standard 48 := ram[
+  pOne ← #1; fDm1 ← dim - pOne; fMask ← limit - pOne; pLim ← argN + pOne; fX ← #0; fW ← #0;
   fY ← index ]
 
 open SReg in
@@ -365,40 +368,38 @@ private def candMid : Code .standard 48 := ram[
   fV ← fixed ||| fW; fS ← pOne <<< argN; fS ← fV ||| fS; fH ← fV ]
 
 /-- The assignment word of the candidate `SReg.index`, into `fH` (`exec_assignCode`). -/
-private def assignCode (d : ℕ) : Code .standard 48 :=
-  .seq (candInit d) (.seq freeLoop
+private def assignCode : Code .standard 48 :=
+  .seq candInit (.seq freeLoop
     (.seq candMid (.seq (pinCode SReg.pin₂ SReg.row₂) (pinCode SReg.pin₁ SReg.row₁))))
 
 /-- **The assignment word.** With the family `W` in its six registers, the name bound `N` in
-`SReg.argN` and an index `i < 2 ^ d` in `SReg.index`, `assignCode d` leaves `W.assign N d i` in
-`fH` within `21 N + 43` instructions, and `1` and `N + 1` in `pOne` and `pLim`. It keeps the
-memory and every register from `18` on. -/
+`SReg.argN`, the dimension `d` in `SReg.dim`, `2 ^ d` in `SReg.limit`, and an index `i < 2 ^ d` in
+`SReg.index`, `assignCode` leaves `W.assign N d i` in `fH` within `21 N + 43` instructions, and
+`1` and `N + 1` in `pOne` and `pLim`. It keeps the memory and every register from `18` on. -/
 private theorem exec_assignCode (d : ℕ) {w N i : ℕ} {W : FamilyWords} (x : Data 48)
     (hN : x.regs SReg.argN = N) (hfree : x.regs SReg.free = W.free)
     (hfixed : x.regs SReg.fixed = W.fixed) (hp₁ : x.regs SReg.pin₁ = W.pin₁)
     (hr₁ : x.regs SReg.row₁ = W.row₁) (hp₂ : x.regs SReg.pin₂ = W.pin₂)
-    (hr₂ : x.regs SReg.row₂ = W.row₂) (hidx : x.regs SReg.index = i) (hi : i < 2 ^ d)
+    (hr₂ : x.regs SReg.row₂ = W.row₂) (hidx : x.regs SReg.index = i)
+    (hdim : x.regs SReg.dim = d) (hlim : x.regs SReg.limit = 2 ^ d) (hi : i < 2 ^ d)
     (hdw : d < w) (hw : N + 2 ≤ w) (lfree : W.free < 2 ^ N) (lfixed : W.fixed < 2 ^ N)
     (lp₁ : W.pin₁ < 2 ^ N) (lp₂ : W.pin₂ < 2 ^ N) :
-    ∃ y, ExecWithin w (assignCode d) x y (21 * N + 43) ∧ y.mem = x.mem ∧
+    ∃ y, ExecWithin w assignCode x y (21 * N + 43) ∧ y.mem = x.mem ∧
       y.regs fH = W.assign N d i ∧ W.assign N d i < 2 ^ N ∧ y.regs pOne = 1 ∧
       y.regs pLim = N + 1 ∧ ∀ j : Fin 48, 18 ≤ j.val → y.regs j = x.regs j := by
   have hNw : (2 : ℕ) ^ N ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) (by omega)
   have hNw1 : (2 : ℕ) ^ (N + 1) ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) (by omega)
   have hdw2 : (2 : ℕ) ^ d < 2 ^ w := Nat.pow_lt_pow_right (by decide) hdw
   -- the constants
-  obtain ⟨y₁, e₁, m₁, o₁, d₁, k₁, l₁, x₁, w₁, i₁⟩ : ∃ y, ExecWithin w (candInit d) x y 7 ∧
+  obtain ⟨y₁, e₁, m₁, o₁, d₁, k₁, l₁, x₁, w₁, i₁⟩ : ∃ y, ExecWithin w candInit x y 7 ∧
       y.mem = x.mem ∧ y.regs pOne = 1 ∧ y.regs fDm1 = d - 1 ∧ y.regs fMask = 2 ^ d - 1 ∧
       y.regs pLim = N + 1 ∧ y.regs fX = 0 ∧ y.regs fW = 0 ∧ y.regs fY = i := by
     have hdw' : d < 2 ^ w := Nat.lt_of_lt_of_le Nat.lt_two_pow_self hdw2.le
     have hNw' : N + 1 < 2 ^ w := Nat.lt_of_lt_of_le Nat.lt_two_pow_self hNw1
-    wram_exec * [candInit, hN, hidx]
+    wram_exec * [candInit, hN, hidx, hdim, hlim]
     exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
       by wram_simp, by wram_simp⟩
-  -- `candInit` writes only registers below `12`. Decided at `d = 0`: `Code.Preserves` reads the
-  -- destination registers and not the constants `d - 1`, `2 ^ d - 1`, so the fact at `0` is the
-  -- fact at `d` by definition.
-  have hc : ∀ j : Fin 48, 12 ≤ j.val → (candInit 0).Preserves j := by decide
+  have hc : ∀ j : Fin 48, 12 ≤ j.val → candInit.Preserves j := by decide
   have r₁ : ∀ j : Fin 48, 12 ≤ j.val → y₁.regs j = x.regs j := fun j hj => e₁.regs_eq (hc j hj)
   -- the free parameters
   obtain ⟨y₂, e₂, m₂, W₂, r₂⟩ := exec_freeLoop (w := w) (N := N) (d := d) (F := W.free) (i := i)
@@ -431,8 +432,7 @@ private theorem exec_assignCode (d : ℕ) {w N i : ℕ} {W : FamilyWords} (x : D
   obtain ⟨y₅, e₅, m₅, H₅, r₅⟩ := exec_pinCode (w := w) (N := N) (.inl ⟨rfl, rfl⟩) y₄
     (by regs_frame) H₄ (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
     hw (by fits) (hV₄.trans_le hNw) (lp₁.trans_le hNw)
-  -- `assignCode` writes only registers below `18`; decided at `d = 0` as for `candInit`
-  have hc' : ∀ j : Fin 48, 18 ≤ j.val → (assignCode 0).Preserves j := by decide
+  have hc' : ∀ j : Fin 48, 18 ≤ j.val → assignCode.Preserves j := by decide
   have e := e₁.seq (e₂.seq (e₃.seq (e₄.seq e₅)))
   exact ⟨y₅, e.mono (by omega), by rw [m₅, m₄, m₃, m₂, m₁], H₅, pinWord_lt hV₄ lp₁,
     by regs_frame, by regs_frame, fun j hj => e.regs_eq (hc' j hj)⟩
@@ -737,12 +737,12 @@ private theorem exec_circuitCode {w n s o pt : ℕ} (L : List LineWords) (x : Da
 
 /-! ### One candidate -/
 
-/-- **The code of one candidate.** From the family in its six registers and the index of the
-candidate in `SReg.index`: the assignment word, the point word into `SReg.point`, and the value of
-the circuit of the input at that point into `SReg.value`. The constants `d - 1` and `2 ^ d - 1`
-are immediates, so the code depends on `d` only. -/
-def candidateCode (d : ℕ) : Code .standard 48 :=
-  .seq (assignCode d) (.seq pointCode circuitCode)
+/-- **The code of one candidate.** One uniform standard-basis program reading the family from its
+six registers, the dimension `d` from `SReg.dim`, `2 ^ d` from `SReg.limit`, and the candidate
+index from `SReg.index`: computes the assignment word, the point word into `SReg.point`, and the
+value of the circuit of the input at that point into `SReg.value`. -/
+def candidateCode : Code .standard 48 :=
+  .seq assignCode (.seq pointCode circuitCode)
 
 /-- The instruction bound of the point word of one candidate, in the library's Word-RAM cost
 model: the scan of the `N` names for the free parameters, two pins, and `n` rows of the parameter
@@ -754,12 +754,13 @@ map, each a parity of `N + 1` bits. -/
 
 /-- **One candidate.** Let the memory hold the image of `P` at the addresses of `layout C` and the
 input `encode C` below it, the four registers of the image their values, the six registers of the
-family the words `W` (masks below `2 ^ N`), and `SReg.index` an index `i < 2 ^ d`, and let `p` be
-a point whose word is the point word of the assignment word of `W` at `i`. Then, at every admitted
-width `w > d`, `candidateCode d` leaves `pointWord p` in `SReg.point` and the value of `C` at `p`
-in `SReg.value` within `pointTime N n + circuitEvalTime C.size` instructions, in the library's
-Word-RAM cost model. It keeps the memory, the registers from `32` on other than these two, and
-the four registers of the image. -/
+family the words `W` (masks below `2 ^ N`), `SReg.dim` the dimension `d`, `SReg.limit` the count
+`2 ^ d`, and `SReg.index` an index `i < 2 ^ d`, and let `p` be a point whose word is the point word
+of the assignment word of `W` at `i`. Then, at every admitted width `w > d`, `candidateCode` leaves
+`pointWord p` in `SReg.point` and the value of `C` at `p` in `SReg.value` within
+`pointTime N n + circuitEvalTime C.size` instructions, in the library's Word-RAM cost model. It
+keeps the memory, the registers from `32` on other than these two, and the four registers of the
+image. -/
 theorem exec_candidateCode (d : ℕ) (C : Circuit (fullSignature 2 Bool) n 1) {w i : ℕ}
     {P : PackedState} {W : FamilyWords} (x : Data 48) (p : BitString n) (hw : FitsWidth C w)
     (hdw : d < w) (hi : i < 2 ^ d) (hb : x.regs SReg.base = (layout C).base)
@@ -768,13 +769,14 @@ theorem exec_candidateCode (d : ℕ) (C : Circuit (fullSignature 2 Bool) n 1) {w
     (hfixed : x.regs SReg.fixed = W.fixed) (hp₁ : x.regs SReg.pin₁ = W.pin₁)
     (hr₁ : x.regs SReg.row₁ = W.row₁) (hp₂ : x.regs SReg.pin₂ = W.pin₂)
     (hr₂ : x.regs SReg.row₂ = W.row₂) (hidx : x.regs SReg.index = i)
+    (hdim : x.regs SReg.dim = d) (hlim : x.regs SReg.limit = 2 ^ d)
     (lfree : W.free < 2 ^ nameBound C) (lfixed : W.fixed < 2 ^ nameBound C)
     (lp₁ : W.pin₁ < 2 ^ nameBound C) (lp₂ : W.pin₂ < 2 ^ nameBound C)
     (hI : Stored (layout C) P x.mem)
     (hP : CodeOK (nameBound C) (eqnBound C) n P)
     (hin : ∀ a < (layout C).base, x.mem a = (Data.init (encode C) : Data 48).mem a)
     (hp : pCandidateWord (nameBound C) P (W.assign (nameBound C) d i) = pointWord p) :
-    ∃ y, ExecWithin w (candidateCode d) x y
+    ∃ y, ExecWithin w candidateCode x y
         (pointTime (nameBound C) n + circuitEvalTime C.size) ∧ y.mem = x.mem ∧
       y.regs SReg.point = pointWord p ∧
       y.regs SReg.value = (C.eval fullInterpretation p 0).toNat ∧
@@ -789,7 +791,8 @@ theorem exec_candidateCode (d : ℕ) (C : Circuit (fullSignature 2 Bool) n 1) {w
   obtain ⟨-, i₂, -⟩ := init_encode_header (r := 48) C
   -- the assignment word
   obtain ⟨y₁, e₁, m₁, A₁, lA, o₁, l₁, r₁⟩ := exec_assignCode d (w := w) (N := nameBound C)
-    (i := i) (W := W) x hN hfree hfixed hp₁ hr₁ hp₂ hr₂ hidx hi hdw hwN lfree lfixed lp₁ lp₂
+    (i := i) (W := W) x hN hfree hfixed hp₁ hr₁ hp₂ hr₂ hidx hdim hlim hi hdw hwN lfree lfixed lp₁
+    lp₂
   -- the point word
   obtain ⟨y₂, e₂, m₂, P₂, k1, r₂⟩ := exec_pointCode (w := w) (P := P) y₁
     (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) A₁ o₁ l₁ hwN (by omega) lA
@@ -812,10 +815,8 @@ theorem exec_candidateCode (d : ℕ) (C : Circuit (fullSignature 2 Bool) n 1) {w
       exact Nat.lt_of_lt_of_le (by omega : _ < 128) (Nat.pow_le_pow_right (n := 2) (by decide) hw7))
     (Cslib.BitString.equivFin n p).isLt
   rw [circuitWord_circuit] at V₃
-  -- `candidateCode` writes no register of `SReg.Kept` but the point and the value; decided at
-  -- `d = 0`, which is the same fact by definition (`Code.Preserves` does not read constants)
   have hc : ∀ j : Fin 48, SReg.Kept j → j ≠ SReg.point → j ≠ SReg.value →
-      (candidateCode 0).Preserves j := by decide
+      candidateCode.Preserves j := by decide
   have e := e₁.seq (e₂.seq e₃)
   exact ⟨y₃, e.mono (by simp only [pointTime, circuitEvalTime]; omega), by rw [m₃, m₂, m₁],
     by regs_frame, V₃, fun j hj hp' hv => e.regs_eq (hc j hj hp' hv)⟩

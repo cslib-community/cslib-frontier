@@ -52,16 +52,16 @@ theorem vertex_notMem_openSegment_of_vertex_contacts {G : Graph} (D : PolygonalD
   intro h
   rw [openSegment_eq_image_lineMap] at h
   obtain ⟨t, ht, he⟩ := h
-  obtain ⟨b, hb, _⟩ := hcontacts j.1 j.2 t ⟨ht.1.le, ht.2.le⟩ he
+  obtain ⟨b, hb, _⟩ := hcontacts j.edge j.segment t ⟨ht.1.le, ht.2.le⟩ he
   exact Polygonal.Route.not_atEnd_of_mem_Ioo _ _ ht b hb
 
 /-- If endpoints of two segments on different edges coincide, their point is a
 declared vertex. This allows the two segments of a single route at a bend. -/
 @[expose] def SharedSegmentEndsAreVertices {G : Graph} (D : PolygonalDrawing G) : Prop :=
-  ∀ (i j : D.SegmentIndex), i.1 ≠ j.1 → ∀ {s t : ℝ},
+  ∀ (i j : D.SegmentIndex), i.edge ≠ j.edge → ∀ {s t : ℝ},
     s ∈ ({0, 1} : Set ℝ) → t ∈ ({0, 1} : Set ℝ) →
-    (D.route i.1).eval i.2 s = (D.route j.1).eval j.2 t →
-    (D.route i.1).eval i.2 s ∈ D.vertex '' {v | v ∈ G.vertices}
+    (D.route i.edge).eval i.segment s = (D.route j.edge).eval j.segment t →
+    (D.route i.edge).eval i.segment s ∈ D.vertex '' {v | v ∈ G.vertices}
 
 /-- Regularity of a polygonal drawing of open routes. Listed points are distinct
 along each route. Contacts in open segments avoid all listed endpoints, meet on
@@ -99,12 +99,13 @@ theorem HasRegularContacts.of_simple_route_and_segment_lifts {G H : Graph} {D : 
     (hsimple : (A.route e).IsSimple) {K : Set ℂ}
     (hlift : ∀ z ∈ K, ∃ lift : {i : A.SegmentIndex // z ∈ A.segmentInterior i} ↪ D.SegmentIndex,
       ∀ i, z ∈ D.segmentInterior (lift i) ∧ A.segmentLine i.val = D.segmentLine (lift i))
-    (hout : ∀ z ∉ K, ∀ i : A.SegmentIndex, z ∈ A.segmentInterior i → i.1 = e)
-    (hpair : ∀ (i j : A.SegmentIndex), i.1 ≠ j.1 → ∀ {s t : ℝ},
-      s ∈ Set.Icc 0 1 → t ∈ Set.Icc 0 1 → (A.route i.1).eval i.2 s = (A.route j.1).eval j.2 t →
+    (hout : ∀ z ∉ K, ∀ i : A.SegmentIndex, z ∈ A.segmentInterior i → i.edge = e)
+    (hpair : ∀ (i j : A.SegmentIndex), i.edge ≠ j.edge → ∀ {s t : ℝ},
+      s ∈ Set.Icc 0 1 → t ∈ Set.Icc 0 1 →
+      (A.route i.edge).eval i.segment s = (A.route j.edge).eval j.segment t →
       (s ∈ Set.Ioo 0 1 ∧ t ∈ Set.Ioo 0 1) ∨
         (s ∉ Set.Ioo 0 1 ∧ t ∉ Set.Ioo 0 1 ∧
-          (A.route i.1).eval i.2 s ∈ A.vertex '' {v | v ∈ H.vertices}))
+          (A.route i.edge).eval i.segment s ∈ A.vertex '' {v | v ∈ H.vertices}))
     (hpoints : ∀ f, Function.Injective (A.route f).point)
     (hvertices : ∀ f (i : Fin (A.route f).segments) (t : ℝ), t ∈ Set.Icc 0 1 →
       ∀ v ∈ H.vertices, (A.route f).eval i t = A.vertex v →
@@ -122,7 +123,7 @@ theorem HasRegularContacts.of_simple_route_and_segment_lifts {G H : Graph} {D : 
     subst f g
     obtain ⟨s, hs, he⟩ := (openSegment_eq_image_lineMap ℝ _ _).subset hi
     obtain ⟨t, ht, he'⟩ := (openSegment_eq_image_lineMap ℝ _ _).subset hj
-    exact hne (congrArg (Sigma.mk e)
+    exact hne (congrArg (SegmentIndex.mk e)
       (hsimple.index_time_eq_of_eval_eq_of_mem_Ioo i j hs (Set.Ioo_subset_Icc_self ht)
         (he.trans he'.symm)).1)
   refine ⟨hpoints, hvertices, ?_, ?_, ?_, ?_⟩
@@ -256,21 +257,21 @@ theorem HasRegularContacts.exists_crossing_neighborhoods {G : Graph} {D : Polygo
 /-- A contact between two different edges is either in both segment interiors
 or at matching ends of the two graph routes. -/
 theorem HasRegularContacts.edge_contact_cases {G : Graph} {D : PolygonalDrawing G}
-    (hD : D.HasRegularContacts) (i j : D.SegmentIndex) (hij : i.1 ≠ j.1) {s t : ℝ}
+    (hD : D.HasRegularContacts) (i j : D.SegmentIndex) (hij : i.edge ≠ j.edge) {s t : ℝ}
     (hs : s ∈ Set.Icc 0 1) (ht : t ∈ Set.Icc 0 1)
-    (he : (D.route i.1).eval i.2 s = (D.route j.1).eval j.2 t) :
+    (he : (D.route i.edge).eval i.segment s = (D.route j.edge).eval j.segment t) :
     (s ∈ Set.Ioo 0 1 ∧ t ∈ Set.Ioo 0 1) ∨
-      ∃ b c, (D.route i.1).AtEnd i.2 s b ∧ (D.route j.1).AtEnd j.2 t c ∧
-        Dart.vertex (i.1, b) = Dart.vertex (j.1, c) := by
+      ∃ b c, (D.route i.edge).AtEnd i.segment s b ∧ (D.route j.edge).AtEnd j.segment t c ∧
+        Dart.vertex (i.edge, b) = Dart.vertex (j.edge, c) := by
   have both_open (a b : D.SegmentIndex) {u v : ℝ}
       (hv : v ∈ Set.Icc 0 1)
-      (heval : (D.route a.1).eval a.2 u = (D.route b.1).eval b.2 v)
+      (heval : (D.route a.edge).eval a.segment u = (D.route b.edge).eval b.segment v)
       (hu : u ∈ Set.Ioo 0 1) : v ∈ Set.Ioo 0 1 := by
     by_contra h
     have hb : v ∈ ({0, 1} : Set ℝ) := by
       rw [← Set.Icc_sdiff_Ioo_same zero_le_one]
       exact ⟨hv, h⟩
-    have hopen : (D.route b.1).eval b.2 v ∈
+    have hopen : (D.route b.edge).eval b.segment v ∈
         openSegment ℝ (D.segmentStart a) (D.segmentFinish a) := by
       rw [← heval]
       exact lineMap_mem_openSegment ℝ _ _ hu
@@ -285,8 +286,8 @@ theorem HasRegularContacts.edge_contact_cases {G : Graph} {D : PolygonalDrawing 
   have shared := hD.shared_ends_are_vertices i j hij (s := s) (t := t)
   rw [← Set.Icc_sdiff_Ioo_same zero_le_one] at shared
   obtain ⟨v, hv, heq⟩ := shared ⟨hs, hso⟩ ⟨ht, hto⟩ he
-  obtain ⟨b, hb, hbv⟩ := hD.vertex_contacts i.1 i.2 s hs v hv heq.symm
-  obtain ⟨c, hc, hcv⟩ := hD.vertex_contacts j.1 j.2 t ht v hv (he.symm.trans heq.symm)
+  obtain ⟨b, hb, hbv⟩ := hD.vertex_contacts i.edge i.segment s hs v hv heq.symm
+  obtain ⟨c, hc, hcv⟩ := hD.vertex_contacts j.edge j.segment t ht v hv (he.symm.trans heq.symm)
   exact Or.inr ⟨b, c, hb, hc, hbv.trans hcv.symm⟩
 
 /-- A listed point on a distinct edge's support is a common graph endpoint. -/

@@ -118,9 +118,9 @@ theorem readGM_q_result {U V w n_max h_space base b : ℕ}
 
 private theorem gmRIdx_fits {U V w₀ n_max h_space w base b : ℕ}
     (henv : DictEnvGen w (mkDictParams U V w₀ n_max h_space) base)
-    (hb_pos : 0 < bucketBits n_max) (hw : 0 < w₀) (hnU : n_max ≤ U) (hU : U < 2 ^ w₀)
+    (hb_pos : 0 < bucketBits n_max)
     (hb : b < numBuckets n_max) : Fits w (4 + 3 * b + 1) :=
-  fits_of_le_globalMetaLen henv hb_pos hw hnU hU (le_of_lt (gmRIdx_lt hb_pos hb))
+  fits_of_le_globalMetaLen henv hb_pos (le_of_lt (gmRIdx_lt hb_pos hb))
 
 private theorem bCount_multi_eq {n_max b : ℕ} {gm : ℕ → ℕ}
     (hb_pos : 0 < bucketBits n_max) (hb : b < numBuckets n_max) :
@@ -474,16 +474,15 @@ def PushBackSlotPre (U V w₀ n_max h_space w : ℕ) : ((ℕ × ℕ) × ℕ) × 
 /-- Parameter-free precondition for `pushBackSlotGenProg`. -/
 @[expose]
 def PushBackSlotGenPre (w : ℕ) : ((DictParams × (ℕ × ℕ)) × ℕ) × ℕ → Memory.State → Prop :=
-  fun (((dp, (base, b)), q_val), v_val) s =>
-  let gm := gmAt base (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) s.mem
-  DictEnvGen w dp base ∧ SlotStoreInv (dpNMax dp) gm ∧ b < numBuckets (dpNMax dp) ∧
-  totalSlots (dpNMax dp) gm < dpNMax dp ∧ q_val < 2 ^ quotientBits (dpU dp) (dpNMax dp) ∧
-  v_val < 2 ^ valBits (dpV dp)
+  fun (((dp, loc), q_val), v_val) s =>
+  DictEnvGen w dp loc.1 ∧
+  PushBackSlotPre (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) w ((loc, q_val), v_val) s
 
 @[simp] theorem pushBackSlotGenPre_mk (U V w₀ n_max h_space w : ℕ)
     (d1 : ℕ × ℕ) (d2 d3 : ℕ) (s : Memory.State) :
     PushBackSlotGenPre w (((mkDictParams U V w₀ n_max h_space, d1), d2), d3) s ↔
-      PushBackSlotPre U V w₀ n_max h_space w ((d1, d2), d3) s := Iff.rfl
+      PushBackSlotPre U V w₀ n_max h_space w ((d1, d2), d3) s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 /-- Parameter-free precondition for `pushBackTailWriteGenProg`. -/
 @[expose]
@@ -494,7 +493,8 @@ def PushBackTailWriteGenPre (w : ℕ) : ((DictParams × (ℕ × ℕ)) × ℕ) ×
 @[simp] theorem pushBackTailWriteGenPre_mk (U V w₀ n_max h_space w : ℕ)
     (d1 : ℕ × ℕ) (d2 d3 : ℕ) (s : Memory.State) :
     PushBackTailWriteGenPre w (((mkDictParams U V w₀ n_max h_space, d1), d2), d3) s ↔
-      (PushBackSlotPre U V w₀ n_max h_space w ((d1, d2), d3) s ∧ 0 < bucketBits n_max) := Iff.rfl
+      (PushBackSlotPre U V w₀ n_max h_space w ((d1, d2), d3) s ∧ 0 < bucketBits n_max) :=
+  and_congr_left' (pushBackSlotGenPre_mk U V w₀ n_max h_space w d1 d2 d3 s)
 
 private theorem appendTailItem_lt_n_max {U V w₀ n_max h_space w : ℕ}
     (hw : 0 < w₀) (hb_pos : 0 < bucketBits n_max)
@@ -530,7 +530,7 @@ theorem realizes_pushBackTailWriteGen :
   · have hlt := appendTailItem_lt_n_max hw h.2 d s h.1; dsimp only [d] at hlt; omega
   · exact h.1.1
   · have hlt := appendTailItem_lt_n_max hw h.2 d s h.1; dsimp only [d] at hlt; omega
-  · exact gmRIdx_fits h.1.1 h.2 hw hnU hU h.1.2.2.1
+  · exact gmRIdx_fits h.1.1 h.2 h.1.2.2.1
   · exact gmRIdx_lt h.2 h.1.2.2.1
 
 /-- Parameter-free `Memory.Prog` operation appending `(q_val, v_val) = (d.1.2, d.2)` at logical
@@ -819,7 +819,7 @@ theorem realizes_pushBackSlotGen :
     have htot := h.2.2.2.1; unfold totalSlots at htot; rwa [ite_eq_left hc] at htot
   · rw [clientResult_readGMProg _ (by wram_omega : 0 < globalMetaLen n_max)]
     have htot := h.2.2.2.1; unfold totalSlots at htot; rw [ite_eq_left hc] at htot
-    exact fits_of_le_max_n_one h.1 hw hnU hU (by omega)
+    exact fits_of_le_max_n_one h.1 (by omega)
   · exact ⟨h, Nat.pos_of_ne_zero hc⟩
   · rename_i hc0
     have hb_pos := Nat.pos_of_ne_zero hc0
@@ -876,14 +876,14 @@ def PopBackSlotPre (U V w₀ n_max h_space w : ℕ) (d : ℕ × ℕ) (s : Memory
 /-- Parameter-free precondition for `popBackSlotGenProg`. -/
 @[expose]
 def PopBackSlotGenPre (w : ℕ) : DictParams × (ℕ × ℕ) → Memory.State → Prop :=
-  fun (dp, (base, b)) s =>
-  let gm := gmAt base (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) s.mem
-  DictEnvGen w dp base ∧ SlotStoreInv (dpNMax dp) gm ∧ b < numBuckets (dpNMax dp) ∧
-  1 ≤ bCount (dpNMax dp) gm b
+  fun (dp, d) s =>
+  DictEnvGen w dp d.1 ∧
+  PopBackSlotPre (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) w d s
 
 @[simp] theorem popBackSlotGenPre_mk (U V w₀ n_max h_space w : ℕ) (d : ℕ × ℕ) (s : Memory.State) :
     PopBackSlotGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
-      PopBackSlotPre U V w₀ n_max h_space w d s := Iff.rfl
+      PopBackSlotPre U V w₀ n_max h_space w d s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 -- Readback and state equations keep packed writes out of execution normalization.
 theorem popBackSlotProg_execution {U V w n_max h_space base b : ℕ}
@@ -1182,10 +1182,10 @@ theorem realizes_popBackSlotGen :
   · have hb_pos := Nat.pos_of_ne_zero hc
     exact ⟨h.1, h.2.1.multi_tail hb_pos, h.2.2.1,
       pos_gmRIdx_of_pos_bCount hb_pos h.2.1 h.2.2.1 h.2.2.2, hb_pos⟩
-  · exact gmRIdx_fits h.1 (Nat.pos_of_ne_zero hc) hw hnU hU h.2.2.1
+  · exact gmRIdx_fits h.1 (Nat.pos_of_ne_zero hc) h.2.2.1
   · exact h.1
   · exact gmRIdx_lt (Nat.pos_of_ne_zero hc) h.2.2.1
-  · exact fits_of_le_globalMetaLen h.1 (Nat.pos_of_ne_zero hc) hw hnU hU
+  · exact fits_of_le_globalMetaLen h.1 (Nat.pos_of_ne_zero hc)
       (le_of_lt (gmQIdx_lt (Nat.pos_of_ne_zero hc) h.2.2.1))
   · exact gmQIdx_lt (Nat.pos_of_ne_zero hc) h.2.2.1
   · rename_i hc0 hc1

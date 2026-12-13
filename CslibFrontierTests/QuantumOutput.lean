@@ -35,24 +35,24 @@ example : ¬(patternWires [(0, false), (0, true)]).Nodup := by decide
 
 /-- A single Hadamard gives either bit with probability exactly one half. -/
 theorem coin_pattern (b : Bool) :
-    patternProb 1 [(true, 0, [])] [(0, b)] [false] = 1 / 2 := by
+    patternProb 1 [⟨true, 0, []⟩] [(0, b)] [false] = 1 / 2 := by
   have hgap : onesGap (patternWires [(0, b)])
-      ([(true, 0, [])] ++ GateCode.flipCodes (patternZeros [(0, b)])) [false] = 1 := by
+      ([⟨true, 0, []⟩] ++ GateCode.flipCodes (patternZeros [(0, b)])) [false] = 1 := by
     cases b <;> decide
   rw [patternProb_eq_onesGap _ (by decide) (by simp [patternWires]) (by simp),
     show List.ofFn (inputState 1 [false]) = [false] by decide, hgap]
   norm_num [hadamardCount]
 
 -- The pattern event is the actual marginal measurement law, including the zero outcome.
-example : ((Circuit.measure (Circuit.ofCodes 1 [(true, 0, [])]) (inputState 1 [false])).map
+example : ((Circuit.measure (Circuit.ofCodes 1 [⟨true, 0, []⟩]) (inputState 1 [false])).map
     (fun y => [0].map (readBit y))) [false] = 1 / 2 := by
   rw [measure_map_readBit_apply _ _ (by decide) (by decide)]
-  change ENNReal.ofReal (patternProb 1 [(true, 0, [])] [(0, false)] [false]) = _
+  change ENNReal.ofReal (patternProb 1 [⟨true, 0, []⟩] [(0, false)] [false]) = _
   rw [coin_pattern, ENNReal.ofReal_div_of_pos (by norm_num)]
   norm_num
 
 /-- The Bell circuit applies Hadamard to wire zero, then copies it to wire one. -/
-def bellCodes : List GateCode := [(true, 0, []), (false, 1, [0])]
+def bellCodes : List GateCode := [⟨true, 0, []⟩, ⟨false, 1, [0]⟩]
 
 /-- All four joint probabilities of the Bell circuit. The mixed outcomes have zero mass. -/
 theorem bell_pattern (a b : Bool) :
@@ -68,11 +68,11 @@ theorem bell_pattern (a b : Bool) :
 
 -- Two Hadamards destructively interfere: the output zero has mass one.
 theorem twice_pattern_false :
-    patternProb 1 [(true, 0, []), (true, 0, [])] [(0, false)] [false] = 1 := by
+    patternProb 1 [⟨true, 0, []⟩, ⟨true, 0, []⟩] [(0, false)] [false] = 1 := by
   rw [patternProb_eq_onesGap _ (by decide) (by decide) (by decide),
     show List.ofFn (inputState 1 [false]) = [false] by decide,
     show onesGap (patternWires [(0, false)])
-      ([(true, 0, []), (true, 0, [])] ++ GateCode.flipCodes (patternZeros [(0, false)]))
+      ([⟨true, 0, []⟩, ⟨true, 0, []⟩] ++ GateCode.flipCodes (patternZeros [(0, false)]))
         [false] = 4 by decide]
   norm_num [hadamardCount]
 
@@ -80,13 +80,13 @@ theorem twice_pattern_false :
 example : patternProb 0 [] [] [] = 1 := by simp
 
 -- An untouched wire nineteen remains true while wire zero is sampled fairly.
-example : patternProb 20 [(true, 0, [])] [(0, false), (19, true)]
+example : patternProb 20 [⟨true, 0, []⟩] [(0, false), (19, true)]
     (List.replicate 19 false ++ [true]) = 1 / 2 := by
   rw [patternProb_eq_onesGap _ (by decide) (by decide) (by decide),
     show List.ofFn (inputState 20 (List.replicate 19 false ++ [true])) =
       List.replicate 19 false ++ [true] by decide,
     show onesGap (patternWires [(0, false), (19, true)])
-      ([(true, 0, [])] ++ GateCode.flipCodes (patternZeros [(0, false), (19, true)]))
+      ([⟨true, 0, []⟩] ++ GateCode.flipCodes (patternZeros [(0, false), (19, true)]))
         (List.replicate 19 false ++ [true]) = 1 by decide]
   norm_num [hadamardCount]
 
@@ -109,9 +109,9 @@ private theorem sampleOutput_apply {gs : List GateCode} {X word : List Bool}
 
 -- Both actual output probabilities of the single-Hadamard sampler.
 example (b : Bool) :
-    ProbComp.eval (sampleOutput [(true, 0, [])] [false]) [b] = 1 / 2 := by
+    ProbComp.eval (sampleOutput [⟨true, 0, []⟩] [false]) [b] = 1 / 2 := by
   rw [sampleOutput_apply (X := [false]) (word := [b]) (by decide) rfl]
-  change ENNReal.ofReal (patternProb 1 [(true, 0, [])] [(0, b)] [false]) = _
+  change ENNReal.ofReal (patternProb 1 [⟨true, 0, []⟩] [(0, b)] [false]) = _
   rw [coin_pattern, ENNReal.ofReal_div_of_pos (by norm_num)]
   norm_num
 
@@ -129,9 +129,9 @@ example (a b : Bool) :
   · simp [h]
 
 -- Although the program draws two seed bits, interference makes its output deterministic.
-example : ProbComp.eval (sampleOutput [(true, 0, []), (true, 0, [])] [false]) [false] = 1 := by
+example : ProbComp.eval (sampleOutput [⟨true, 0, []⟩, ⟨true, 0, []⟩] [false]) [false] = 1 := by
   rw [sampleOutput_apply (by decide) rfl]
-  change ENNReal.ofReal (patternProb 1 [(true, 0, []), (true, 0, [])] [(0, false)] [false]) = _
+  change ENNReal.ofReal (patternProb 1 [⟨true, 0, []⟩, ⟨true, 0, []⟩] [(0, false)] [false]) = _
   rw [twice_pattern_false]
   simp
 
@@ -144,21 +144,21 @@ example : decodeOutput [] [false, true, false] [] = [false, true, false] := by s
 
 -- One target among twenty wires: the full output, including untouched true wire nineteen,
 -- has the expected half probability.
-example : ProbComp.eval (sampleOutput [(true, 0, [])] (List.replicate 19 false ++ [true]))
+example : ProbComp.eval (sampleOutput [⟨true, 0, []⟩] (List.replicate 19 false ++ [true]))
     (List.replicate 19 false ++ [true]) = 1 / 2 := by
   rw [sampleOutput_apply (by decide) rfl]
-  have hpattern : patternProb 20 [(true, 0, [])]
+  have hpattern : patternProb 20 [⟨true, 0, []⟩]
       ((List.range 20).zip (List.replicate 19 false ++ [true]))
       (List.replicate 19 false ++ [true]) = 1 / 2 := by
     rw [patternProb_eq_onesGap _ (by decide) (by decide) (by decide),
       show List.ofFn (inputState 20 (List.replicate 19 false ++ [true])) =
         List.replicate 19 false ++ [true] by decide,
       show onesGap (patternWires ((List.range 20).zip (List.replicate 19 false ++ [true])))
-        ([(true, 0, [])] ++ GateCode.flipCodes
+        ([⟨true, 0, []⟩] ++ GateCode.flipCodes
           (patternZeros ((List.range 20).zip (List.replicate 19 false ++ [true]))))
             (List.replicate 19 false ++ [true]) = 1 by decide]
     norm_num [hadamardCount]
-  change ENNReal.ofReal (patternProb 20 [(true, 0, [])]
+  change ENNReal.ofReal (patternProb 20 [⟨true, 0, []⟩]
     ((List.range 20).zip (List.replicate 19 false ++ [true]))
     (List.replicate 19 false ++ [true])) = _
   rw [hpattern, ENNReal.ofReal_div_of_pos (by norm_num)]

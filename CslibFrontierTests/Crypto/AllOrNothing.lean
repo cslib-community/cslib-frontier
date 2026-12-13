@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Primitives.AllOrNothing
+public import CslibFrontier.Crypto.Primitives.AllOrNothing.Concrete
 public import Mathlib.FieldTheory.Finite.Basic
 import CslibFrontier.Probability.PMF.Uniform
 
@@ -26,7 +26,7 @@ public section
 
 namespace CslibFrontierTests.Crypto.AllOrNothing
 
-open Cslib.Crypto.Primitives.AllOrNothing Cslib.Probability
+open Cslib.Crypto Cslib.Crypto.Primitives.AllOrNothing Cslib.Probability
 open scoped Matrix
 
 /-- Three distinct evaluation points in `ZMod 7` for the `(k = 2, r = 1)` sharpness check. -/
@@ -168,5 +168,38 @@ theorem observedDist_sharp_distinguishability :
       observedDist (k := 2) (r := 1) (revVandermonde evalPts3Mod7) obsFirstTwo3 msg7B :=
   ⟨observedDist_ne_of_diff (c₁ := 4) (c₂ := 3) (by decide) (by decide) (by decide),
     observedDist_ne_of_diff (c₁ := 2) (c₂ := 0) (by decide) (by decide) (by decide)⟩
+
+/-- Concrete coordinate-secrecy witnesses for `indistinguishableWithin_oneAontCoordGame_offDiagOnes`
+with `(s : F) - 2 = 0` on off-diagonal coordinates (`s = 2`, `ZMod 3`, `i = 0 ≠ j₀ = 1`) and over
+the non-field commutative ring `ZMod 4` on diagonal coordinates (`s = 3`, `(3 : ZMod 4) - 2 = 1`),
+contrasting with the diagonal `recoverCoordDist` refutation at `s = 2`, `i = j₀ = 0`. -/
+theorem offDiagOnes_concrete_coordSecrecy_boundaries :
+    Game.IndistinguishableWithin
+      (oneAontRealGame (fun _ => offDiagOnes (ZMod 3) 2) (fun _ => 0) (fun _ => 1))
+      (oneAontIdealGame (fun _ => ZMod 3) (fun _ => 2) (fun _ => 1))
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
+    Game.IndistinguishableWithin
+      (oneAontRealGame (fun _ => offDiagOnes (ZMod 4) 3) (fun _ => 0) (fun _ => 0))
+      (oneAontIdealGame (fun _ => ZMod 4) (fun _ => 3) (fun _ => 0))
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
+    ¬ Game.IndistinguishableWithin
+      (oneAontRealGame (fun _ => offDiagOnes (ZMod 3) 2) (fun _ => 0) (fun _ => 0))
+      (oneAontIdealGame (fun _ => ZMod 3) (fun _ => 2) (fun _ => 0))
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) := by
+  refine ⟨?_, ?_, ?_⟩
+  · exact indistinguishableWithin_oneAontCoordGame_offDiagOnes
+      (fun _ => ZMod 3) (fun _ => 2) (fun _ => 0) (fun _ => 1)
+      (fun _ h => absurd h (by decide)) (fun _ (_ : Unit) _ => True)
+  · exact indistinguishableWithin_oneAontCoordGame_offDiagOnes
+      (fun _ => ZMod 4) (fun _ => 3) (fun _ => 0) (fun _ => 0)
+      (fun _ _ => (by decide : ((3 : ℕ) : ZMod 4) - 2 = 1) ▸ isUnit_one)
+      (fun _ (_ : Unit) _ => True)
+  · exact not_indistinguishableWithin_oneAontCoordGame_offDiagOnes_of_eq_two
+      (fun _ => ZMod 3) (fun _ => 2) (fun _ => 0)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) (n := 0) (r₀ := ())
+      rfl trivial (by
+        have hcard : Fintype.card (ZMod 3) = 3 := ZMod.card 3
+        rw [hcard]
+        norm_num)
 
 end CslibFrontierTests.Crypto.AllOrNothing

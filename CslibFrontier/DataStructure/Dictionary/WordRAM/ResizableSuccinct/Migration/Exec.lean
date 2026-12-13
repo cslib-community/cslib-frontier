@@ -44,9 +44,9 @@ parameter-free (`¬ReadsWidth`) native `RCode .exact rResize` epoch-transition p
 
 * `not_readsWidth_migrateActiveCode`, `not_readsWidth_initFirstEpochCode`,
   `not_readsWidth_deleteLastOneCode`: width-independence (`¬ReadsWidth`) of all three subroutines.
-* `migrateActiveCode_execRCodeDist`: `ExecRCodeDist` specification for single-tape `1 · OPT`
-  capacity doubling and halving.
-* `initFirstEpochCode_execRCodeDist`: `ExecRCodeDist` specification for `0 → 1` epoch creation.
+* `migrateActiveCode_codeExecDist`: `CodeExecDist` specification for single-address-space
+  `1 · OPT` capacity doubling and halving.
+* `initFirstEpochCode_codeExecDist`: `CodeExecDist` specification for `0 → 1` epoch creation.
 * `deleteLastOneCode_demonicExec`: `RDemonicExec` specification for `n = 1` deletion and empty
   collapse.
 

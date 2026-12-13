@@ -7,14 +7,12 @@ Authors: Karn Seth, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto
-import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Security
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NoCheck
 import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot
+import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.SpreadNecessity
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.SpreadNecessity
-import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NoCheck
+import CslibFrontier.Probability.PMF.Event
 
 /-!
 # Fujisaki–Okamoto KEM Transform Tests (T, FO^⊥, FO-notbot, NoCheck)
@@ -645,6 +643,49 @@ example : (5 / 8 : ℝ) ≤
     (ProbComp.uniform (Fin 8)) (ProbComp.eval_uniform _) fun _ _ _ _ _ _ => rfl
   norm_num at h
   exact h
+
+/-- Ordinary external `module` clients can unfold all six newly exposed definitions in
+`FujisakiOkamoto.NoCheck` (`Scheme.decapsNoCheck`, `Scheme.eagerNoCheckOracle`,
+`Scheme.eagerNoCheckGame`, `leakBits`, `leakAdv`, and `leakGuess`) by `rfl`. -/
+example {PK SK M R CT K : Type} [DecidableEq M] [DecidableEq CT] [DecidableEq K]
+    [Fintype M] [Finite R] [Fintype CT] [Finite K] {n : ℕ}
+    (S : Scheme PK SK M R CT K) (G : M → R) (H : Bool × M × CT → K)
+    (dk : ImplicitSK PK SK M) (cStar c : CT) (q : ROQuery M CT)
+    (A : ROAdversary PK M R CT K) (b : Bool)
+    (i : Fin n) (is : List (Fin n))
+    (ch : KEM.Challenge PK (CT × Option (Fin n)) K)
+    (H' : Bool × (Fin n → Bool) × (CT × Option (Fin n)) → K) (m : Fin n → Bool) :
+    S.decapsNoCheck H dk c =
+      (match S.pke.dec dk.sk c with
+        | some m' => H (false, m', c)
+        | none => H (false, dk.fallback, c)) ∧
+    S.eagerNoCheckOracle G H dk cStar q =
+      ROQuery.dispatch (_root_.PMF.pure ∘ G) (_root_.PMF.pure ∘ H)
+        (fun x => _root_.PMF.pure (some (S.decapsNoCheck H dk x))) cStar q ∧
+    S.eagerNoCheckGame A b =
+      (do
+        let (pk, dk') ← ProbComp.eval S.keyGenNotBot
+        let G' ← S.coinTable
+        let H'' ← S.keyTable (Bool × M × CT)
+        let (cS, kReal) ← ProbComp.eval (S.encapsNotBot G' (fun mc => H'' (false, mc)) pk)
+        let kRand ← ProbComp.eval S.sampleKey
+        OracleComp.interpret (S.eagerNoCheckOracle G' H'' dk' cS)
+          (A ⟨pk, cS, if b then kRand else kReal⟩)) ∧
+    leakBits (R := R) (K := K) c (i :: is) =
+      (do
+        let d ← OracleComp.query (ROQuery.decaps (c, some i))
+        let h ← OracleComp.query (ROQuery.H (false, fun _ => true, (c, some i)))
+        let rest ← leakBits c is
+        return (i, decide (d = some h)) :: rest) ∧
+    leakAdv (PK := PK) (R := R) (CT := CT) (K := K) ch =
+      (do
+        let bits ← leakBits (R := R) (K := K) ch.ct.1 (List.finRange n)
+        let k ← OracleComp.query (ROQuery.H (false, fun j => (bits.lookup j).getD false, ch.ct))
+        return decide (k = ch.key)) ∧
+    leakGuess H' m c i =
+      decide (H' (false, fun _ => m i, (c, some i)) =
+        H' (false, fun _ => true, (c, some i))) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end CslibFrontierTests.Crypto.FujisakiOkamotoNoCheck
 

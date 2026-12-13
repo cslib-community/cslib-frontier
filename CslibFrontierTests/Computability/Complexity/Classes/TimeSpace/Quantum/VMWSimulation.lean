@@ -185,20 +185,20 @@ private theorem acceptProb_opsResetYes : ChannelOp.acceptProb 1 opsResetYes = 1 
   exact ChannelOp.acceptProb_one_not
 
 private theorem gateMat_H1 (y x : Fin 1 → Bool) :
-    (Circuit.matrix (Circuit.ofCodes 1 [(true, 0, [])])).val y x =
+    (Circuit.matrix (Circuit.ofCodes 1 [⟨true, 0, []⟩])).val y x =
       (if x 0 && y 0 then (-1 : ℂ) else 1) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) := by
-  have hpg : GateCode.toPlacedGate? 1 (true, 0, []) =
+  have hpg : GateCode.toPlacedGate? 1 ⟨true, 0, []⟩ =
       some ⟨1, Gate.hadamard, ⟨![⟨0, Nat.zero_lt_one⟩], fun i j _ => Subsingleton.elim i j⟩⟩ := by
     simp [GateCode.toPlacedGate?]
-  have hrun : Circuit.run (Circuit.ofCodes 1 [(true, 0, [])]) x =
+  have hrun : Circuit.run (Circuit.ofCodes 1 [⟨true, 0, []⟩]) x =
       ∑ c : Bool, ((if x ⟨0, Nat.zero_lt_one⟩ && c then (-1 : ℂ) else 1) *
         (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)) • ket (Function.update x ⟨0, Nat.zero_lt_one⟩ c) := by
     simpa only [Circuit.run, Circuit.ofCodes, List.filterMap_cons, List.filterMap_nil, hpg,
       Circuit.eval_cons, Circuit.eval_nil] using
       GateCode.eval_toPlacedGate_hadamard_ket hpg Nat.zero_lt_one x
   have heq := congrArg (fun v : Qubits 1 => v.ofLp y) hrun
-  have hlhs : (Circuit.run (Circuit.ofCodes 1 [(true, 0, [])]) x).ofLp y =
-      (Circuit.matrix (Circuit.ofCodes 1 [(true, 0, [])])).val y x := by
+  have hlhs : (Circuit.run (Circuit.ofCodes 1 [⟨true, 0, []⟩]) x).ofLp y =
+      (Circuit.matrix (Circuit.ofCodes 1 [⟨true, 0, []⟩])).val y x := by
     simp only [Circuit.run, Circuit.eval, unitaryEquiv_apply, Matrix.mulVec, dotProduct, ket_apply,
       mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
   rw [hlhs] at heq
