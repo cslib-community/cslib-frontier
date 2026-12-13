@@ -14,22 +14,23 @@ import CslibFrontier.Computability.Circuit.Encoding.MapOp
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.RP.Reduction
 import CslibFrontier.Computability.Complexity.Classes.RelaxedError
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
+import CslibFrontier.Foundations.Data.Nat.Totient
 import CslibFrontier.Foundations.Data.Rat.Basic
+import CslibFrontier.Foundations.NumberTheory.PrimeDensity
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.NumberTheory.Chebyshev
 
 /-!
-# Polynomial identity testing in `coRP` and `BPP`
+# Polynomial identity testing in `coRP`
 
 Encoded rational and integer Polynomial Identity Testing (`Cslib.Circuits.Arithmetic.PIT` and
-`Cslib.Circuits.Arithmetic.IntPIT`) lie in `coRP` (and hence `BPP`), via Schwartz–Zippel paired
-with randomized modular evaluation [KabanetsImpagliazzo2004], [AroraBarak07].
+`Cslib.Circuits.Arithmetic.IntPIT`) lie in `coRP`, via Schwartz–Zippel paired with randomized
+modular evaluation [KabanetsImpagliazzo2004], [AroraBarak07].
 
 ## Algorithm and analysis
 
@@ -53,24 +54,22 @@ the output residue is nonzero.
 * **Inverse-polynomial detection on `PITᶜ`.** When `c.polynomial 0 ≠ 0`, Schwartz–Zippel guarantees
   `c(x) ≠ 0` on at least `3 / 4` of the grid points `x`. Tracking `2 * Rat.height` along the gates
   gives `|c(x).num| * D ≤ 2 ^ ((2 * L + 3) * 2 ^ L)` (where `D` is the product of all constant
-  denominators), so at most `(2 * L + 3) * 2 ^ L` primes divide `|c(x).num| * D`. Chebyshev's
-  prime-counting lower bound `Chebyshev.pi_ge_of_four_le` then supplies at least
-  `2 ^ (3 * L + 10) / (2 * (3 * L + 10))` primes `p < 2 ^ (3 * L + 10)` avoiding `|c(x).num| * D`,
-  each of which witnesses `r ≠ 0`. Repeating the single trial via
+  denominators), so by `Nat.card_primeFactors_le_log` at most `(2 * L + 3) * 2 ^ L` primes divide
+  `|c(x).num| * D`. The prime-density lower bound `Nat.two_pow_sub_one_le_three_mul_card_primes`
+  then supplies at least `2 ^ (3 * L + 10) / (6 * (3 * L + 10))` primes `p < 2 ^ (3 * L + 10)`
+  avoiding `|c(x).num| * D`, each of which witnesses `r ≠ 0`. Repeating the single trial via
   `Cslib.Complexity.two_pow_le_two_mul_acceptCount_repeatAny` amplifies detection to `≥ 1 / 2`,
   giving `PIT ∈ coRP (encRatArithCircuit 1)`.
 
 `IntPIT ∈ coRP (encIntArithCircuit 1)` follows immediately by `polyTimeReducible_IntPIT_PIT` and
-`PolyTimeReducible.mem_coRP`, and both `BPP` memberships follow by `coRP_subset_BPP`.
+`PolyTimeReducible.mem_coRP`.
 
 ## Main results
 
 * `Cslib.Circuits.Circuit.totalDegree_polynomial_le_two_pow`: an arithmetic circuit of `s` gates
   computes a polynomial of formal total degree at most `2 ^ s`.
 * `Cslib.Circuits.Arithmetic.PIT_mem_coRP`: `PIT ∈ coRP (encRatArithCircuit 1)`.
-* `Cslib.Circuits.Arithmetic.PIT_mem_BPP`: `PIT ∈ BPP (encRatArithCircuit 1)`.
 * `Cslib.Circuits.Arithmetic.IntPIT_mem_coRP`: `IntPIT ∈ coRP (encIntArithCircuit 1)`.
-* `Cslib.Circuits.Arithmetic.IntPIT_mem_BPP`: `IntPIT ∈ BPP (encIntArithCircuit 1)`.
 
 ## References
 
@@ -297,7 +296,7 @@ private theorem eval_num_mul_gateDenProd_le {n : ℕ} (c : Circuit (arithSignatu
 
 /-- Reduce a rational constant `q` modulo `m` as `(q.num mod m) * q.den⁻¹ mod m`. -/
 private def ratToMod (m : ℕ) (q : ℚ) : ℕ :=
-  ((q.num + (m : ℤ) * q.num.natAbs).toNat % m * BinaryGcd.modInv q.den m) % m
+  ((q.num % (m : ℤ)).toNat * BinaryGcd.modInv q.den m) % m
 
 /-- Check that every constant gate in `gates` has denominator coprime to `m`. -/
 private def allDensCoprime (m : ℕ) (gates : List (ArithOp ℚ × List ℕ)) : Bool :=
@@ -309,22 +308,10 @@ private def ratModularOutputs (m : ℕ) (xs : List ℕ)
     (code : List (ArithOp ℚ × List ℕ) × List ℕ) : List ℕ :=
   modularOutputs m xs (code.1.map fun g => (ArithOp.map (ratToMod m) g.1, g.2), code.2)
 
-private theorem toNat_add_mul_natAbs_mod (z : ℤ) {m : ℕ} (hm : 0 < m) :
-    (z + (m : ℤ) * z.natAbs).toNat % m = (z : ZMod m).val := by
-  have : NeZero m := ⟨hm.ne'⟩
-  have hnonneg : 0 ≤ z + (m : ℤ) * z.natAbs := by
-    have h : (z.natAbs : ℤ) ≤ (m : ℤ) * z.natAbs :=
-      le_mul_of_one_le_left (Int.natCast_nonneg _) (by exact_mod_cast hm)
-    omega
-  apply Int.ofNat_inj.mp
-  rw [ZMod.val_intCast, Int.natCast_emod, Int.toNat_of_nonneg hnonneg,
-    Int.add_mul_emod_self_left]
-
 private theorem ratToMod_eq_val {m : ℕ} [NeZero m] {q : ℚ} (hcop : Nat.Coprime q.den m) :
     ratToMod m q = ((q.num : ZMod m) * (q.den : ZMod m)⁻¹).val := by
-  have hm : 0 < m := NeZero.pos m
-  rw [ratToMod, toNat_add_mul_natAbs_mod q.num hm, BinaryGcd.modInv_eq_zmod_inv_val hm hcop,
-    ZMod.val_mul]
+  rw [ratToMod, ← ZMod.val_intCast, Int.toNat_natCast,
+    BinaryGcd.modInv_eq_zmod_inv_val (NeZero.pos m) hcop, ZMod.val_mul]
 
 private theorem allDensCoprime_code_iff {n : ℕ} (c : Circuit (arithSignature ℚ) n 1) (m : ℕ) :
     allDensCoprime m c.code.1 = true ↔
@@ -352,34 +339,17 @@ private theorem allDensCoprime_code_iff {n : ℕ} (c : Circuit (arithSignature �
 private theorem rat_add_num_mul_eq (a b : ℚ) :
     (a + b).num * ((a.den * b.den : ℕ) : ℤ) =
       ((a + b).den : ℤ) * (a.num * (b.den : ℤ) + b.num * (a.den : ℤ)) := by
-  have hd : ((a.den * b.den : ℕ) : ℚ) ≠ 0 := by positivity
-  have hab : ((a + b).den : ℚ) ≠ 0 := by positivity
-  have hq : ((a + b).num : ℚ) / (a + b).den =
-      (((a.num * (b.den : ℤ) + b.num * (a.den : ℤ) : ℤ) : ℚ)) / ((a.den * b.den : ℕ) : ℚ) := by
-    rw [Rat.num_div_den]
-    conv_lhs => rw [← Rat.num_div_den a, ← Rat.num_div_den b]
-    push_cast
-    field_simp
-  rw [div_eq_div_iff hab hd] at hq
-  have hz : (a + b).num * ((a.den * b.den : ℕ) : ℤ) =
-      (a.num * (b.den : ℤ) + b.num * (a.den : ℤ)) * ((a + b).den : ℤ) := by
-    exact_mod_cast hq
-  linarith
+  refine Int.cast_injective (α := ℚ) ?_
+  push_cast
+  rw [← Rat.mul_den_eq_num (a + b), ← Rat.mul_den_eq_num a, ← Rat.mul_den_eq_num b]
+  ring
 
 private theorem rat_mul_num_mul_eq (a b : ℚ) :
     (a * b).num * ((a.den * b.den : ℕ) : ℤ) = ((a * b).den : ℤ) * (a.num * b.num) := by
-  have hd : ((a.den * b.den : ℕ) : ℚ) ≠ 0 := by positivity
-  have hab : ((a * b).den : ℚ) ≠ 0 := by positivity
-  have hq : ((a * b).num : ℚ) / (a * b).den =
-      (((a.num * b.num : ℤ) : ℚ)) / ((a.den * b.den : ℕ) : ℚ) := by
-    rw [Rat.num_div_den]
-    conv_lhs => rw [← Rat.num_div_den a, ← Rat.num_div_den b]
-    push_cast
-    field_simp
-  rw [div_eq_div_iff hab hd] at hq
-  have hz : (a * b).num * ((a.den * b.den : ℕ) : ℤ) = (a.num * b.num) * ((a * b).den : ℤ) := by
-    exact_mod_cast hq
-  linarith
+  refine Int.cast_injective (α := ℚ) ?_
+  push_cast
+  rw [← Rat.mul_den_eq_num (a * b), ← Rat.mul_den_eq_num a, ← Rat.mul_den_eq_num b]
+  ring
 
 private theorem zmod_eval_rel_binary {m : ℕ} {v0 v1 v : ℚ} {r : ZMod m}
     (hc0 : Nat.Coprime v0.den m) (hc1 : Nat.Coprime v1.den m)
@@ -545,56 +515,38 @@ private theorem ratModularOutputs_ne_zero_of_prime_not_dvd {p n : ℕ} (hp : p.P
 
 /-! ### Prime-counting lower bound and prime divisor bound -/
 
-private theorem two_pow_le_mul_card_primesBelow {K : ℕ} (hK : 2 ≤ K) :
-    2 ^ K ≤ K * (Nat.primesBelow (2 ^ K)).card := by
-  have h4 : 4 ≤ 2 ^ K := le_trans (by norm_num : 4 ≤ 2 ^ 2) (Nat.pow_le_pow_right (by omega) hK)
-  have hpi := Chebyshev.pi_ge_of_four_le h4
-  have hlog2 : (0 : ℝ) < Real.log 2 := Real.log_pos (by norm_num)
-  have hKpos : (0 : ℝ) < K := by exact_mod_cast (by omega : 0 < K)
-  have hreal : (2 ^ K : ℝ) ≤ (K : ℝ) * (Nat.primeCounting (2 ^ K) : ℝ) := by
-    rw [Nat.cast_pow, Nat.cast_ofNat, Real.log_pow] at hpi
-    have hdiv : (2 : ℝ) ^ K / (K : ℝ) ≤ (Nat.primeCounting (2 ^ K) : ℝ) := by
-      rwa [mul_div_mul_right _ _ hlog2.ne'] at hpi
-    rwa [div_le_iff₀ hKpos, mul_comm] at hdiv
-  have hnat : 2 ^ K ≤ K * Nat.primeCounting (2 ^ K) := by exact_mod_cast hreal
-  have hnotp : ¬ (2 ^ K).Prime := Nat.Prime.not_prime_pow hK
-  have heq : Nat.primeCounting (2 ^ K) = (Nat.primesBelow (2 ^ K)).card := by
-    rw [Nat.primesBelow_card_eq_primeCounting']
-    unfold Nat.primeCounting Nat.primeCounting'
-    simp [Nat.count_succ, hnotp]
-  rwa [← heq]
-
-private theorem card_primeFactors_le_of_le_two_pow {N B : ℕ} (hN : 0 < N) (hB : N ≤ 2 ^ B) :
-    N.primeFactors.card ≤ B := by
-  have hprod : 2 ^ N.primeFactors.card ≤ N := by
-    calc 2 ^ N.primeFactors.card
-        = ∏ _p ∈ N.primeFactors, 2 := by simp
-      _ ≤ ∏ p ∈ N.primeFactors, p :=
-          Finset.prod_le_prod (fun p hp => (Nat.prime_of_mem_primeFactors hp).two_le)
-      _ ≤ N := Nat.le_of_dvd hN (Nat.prod_primeFactors_dvd N)
-  exact (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp (hprod.trans hB)
-
-private theorem two_pow_le_two_mul_card_good_primes {K N B : ℕ} (hK : 2 ≤ K) (hN : 0 < N)
-    (hNB : N ≤ 2 ^ B) (hKB : 2 * K * B ≤ 2 ^ K) :
-    2 ^ K ≤ 2 * K * ((Nat.primesBelow (2 ^ K)).filter fun p => ¬ p ∣ N).card := by
-  have hprimes := two_pow_le_mul_card_primesBelow hK
-  have hbad : ((Nat.primesBelow (2 ^ K)).filter fun p => p ∣ N).card ≤ B := by
-    refine (Finset.card_le_card fun p hp => ?_).trans (card_primeFactors_le_of_le_two_pow hN hNB)
-    simp only [Finset.mem_filter, Nat.mem_primesBelow] at hp
+private theorem two_pow_le_twelve_mul_card_good_primes {K N B : ℕ} (hK : 2 ≤ K) (hN : 0 < N)
+    (hNB : N ≤ 2 ^ B) (hKB : 12 * K * B ≤ 2 ^ K) :
+    2 ^ K ≤ 12 * K *
+      (((Finset.Ico (2 ^ (K - 1)) (2 ^ K)).filter Nat.Prime).filter fun p => ¬ p ∣ N).card := by
+  have hpd := Nat.two_pow_sub_one_le_three_mul_card_primes hK
+  have hprimes : 2 ^ K ≤ 6 * K * ((Finset.Ico (2 ^ (K - 1)) (2 ^ K)).filter Nat.Prime).card := by
+    have hpow : 2 ^ K = 2 * 2 ^ (K - 1) := by
+      rw [← pow_succ', Nat.sub_add_cancel (by omega)]
+    calc 2 ^ K = 2 * 2 ^ (K - 1) := hpow
+      _ ≤ 2 * (3 * K * ((Finset.Ico (2 ^ (K - 1)) (2 ^ K)).filter Nat.Prime).card) :=
+        Nat.mul_le_mul_left 2 hpd
+      _ = 6 * K * ((Finset.Ico (2 ^ (K - 1)) (2 ^ K)).filter Nat.Prime).card := by ring
+  have hbad : (((Finset.Ico (2 ^ (K - 1)) (2 ^ K)).filter Nat.Prime).filter fun p => p ∣ N).card ≤
+      B := by
+    refine (Finset.card_le_card fun p hp => ?_).trans
+      ((Nat.card_primeFactors_le_log N).trans
+        ((Nat.log_mono_right hNB).trans_eq (Nat.log_pow Nat.one_lt_two B)))
+    simp only [Finset.mem_filter] at hp
     exact Nat.mem_primeFactors.mpr ⟨hp.1.2, hp.2, hN.ne'⟩
-  have hsplit := Finset.card_filter_add_card_filter_not (s := Nat.primesBelow (2 ^ K))
-    (p := fun p => p ∣ N)
+  have hsplit := Finset.card_filter_add_card_filter_not
+    (s := (Finset.Ico (2 ^ (K - 1)) (2 ^ K)).filter Nat.Prime) (p := fun p => p ∣ N)
   nlinarith
 
-private theorem two_mul_modWidth_mul_bound_le (L : ℕ) :
-    2 * (3 * L + 10) * ((2 * L + 3) * 2 ^ L) ≤ 2 ^ (3 * L + 10) := by
+private theorem twelve_mul_modWidth_mul_bound_le (L : ℕ) :
+    12 * (3 * L + 10) * ((2 * L + 3) * 2 ^ L) ≤ 2 ^ (3 * L + 10) := by
   have hL : L + 1 ≤ 2 ^ L := Nat.lt_two_pow_self
   have h1 : 3 * L + 10 ≤ 10 * 2 ^ L := by omega
   have h2 : 2 * L + 3 ≤ 3 * 2 ^ L := by omega
-  calc 2 * (3 * L + 10) * ((2 * L + 3) * 2 ^ L)
-      ≤ 2 * (10 * 2 ^ L) * ((3 * 2 ^ L) * 2 ^ L) :=
-        Nat.mul_le_mul (Nat.mul_le_mul_left 2 h1) (Nat.mul_le_mul_right _ h2)
-    _ = 60 * (2 ^ L * 2 ^ L * 2 ^ L) := by ring
+  calc 12 * (3 * L + 10) * ((2 * L + 3) * 2 ^ L)
+      ≤ 12 * (10 * 2 ^ L) * ((3 * 2 ^ L) * 2 ^ L) :=
+        Nat.mul_le_mul (Nat.mul_le_mul_left 12 h1) (Nat.mul_le_mul_right _ h2)
+    _ = 360 * (2 ^ L * 2 ^ L * 2 ^ L) := by ring
     _ ≤ 1024 * (2 ^ L * 2 ^ L * 2 ^ L) := Nat.mul_le_mul_right _ (by norm_num)
     _ = 2 ^ (3 * L + 10) := by
         rw [show 3 * L + 10 = L + L + L + 10 by omega, pow_add, pow_add, pow_add]
@@ -730,12 +682,8 @@ private theorem pitTrialVerifier_eq_false_of_mem_PIT {a : Σ n, Circuit (arithSi
 
 private theorem listRows_take_eq {n w k : ℕ} (hk : n * w ≤ k) (r : List Bool) :
     BitString.listRows n w (r.take k) = BitString.listRows n w r := by
-  rw [BitString.listRows_eq_ofFn, BitString.listRows_eq_ofFn]
-  have hof : BitString.ofList (n * w) (r.take k) = BitString.ofList (n * w) r := by
-    funext i
-    simp [BitString.ofList, List.getD_eq_getElem?_getD, List.getElem?_take_of_lt
-      (lt_of_lt_of_le i.isLt hk)]
-  rw [hof]
+  rw [BitString.listRows_eq_ofFn, BitString.listRows_eq_ofFn, ← BitString.ofList_take (n * w),
+    List.take_take, Nat.min_eq_left hk, BitString.ofList_take]
 
 private theorem pitTrialVerifier_take_eq (a : Σ n, Circuit (arithSignature ℚ) n 1)
     (r : List Bool) :
@@ -799,7 +747,7 @@ private theorem trial_inner_acceptCount_ge {n : ℕ} (c : Circuit (arithSignatur
       (fun i => (((BitString.equivFin _ (BitString.block u i)).val : ℕ) : ℚ)) 0 ≠ 0) :
     let L := (encRatArithCircuit 1 ⟨n, c⟩).length
     let K := 3 * L + 10
-    2 ^ K ≤ 2 * K * (Finset.univ.filter fun v : BitString K =>
+    2 ^ K ≤ 12 * K * (Finset.univ.filter fun v : BitString K =>
       pitTrialVerifier (⟨n, c⟩, List.ofFn u ++ List.ofFn v) = true).card := by
   intro L K
   let w := L + 2
@@ -809,15 +757,15 @@ private theorem trial_inner_acceptCount_ge {n : ℕ} (c : Circuit (arithSignatur
     Nat.mul_pos (Int.natAbs_pos.mpr (Rat.num_ne_zero.mpr hu)) (gateDenProd_pos c)
   have hNle : N ≤ 2 ^ ((2 * L + 3) * 2 ^ L) :=
     eval_num_mul_gateDenProd_le c x fun i => (BitString.equivFin w (BitString.block u i)).isLt
-  have hprimes := two_pow_le_two_mul_card_good_primes (K := K) (by omega) hNpos hNle
-    (two_mul_modWidth_mul_bound_le L)
-  refine hprimes.trans (Nat.mul_le_mul_left (2 * K) ?_)
+  have hprimes := two_pow_le_twelve_mul_card_good_primes (K := K) (by omega) hNpos hNle
+    (twelve_mul_modWidth_mul_bound_le L)
+  refine hprimes.trans (Nat.mul_le_mul_left (12 * K) ?_)
   refine Finset.card_le_card_of_injOn
     (fun p => (BitString.equivFin K).symm ⟨p % 2 ^ K, Nat.mod_lt _ (by positivity)⟩) ?_ ?_
   · intro p hp
-    simp only [Finset.coe_filter, Nat.mem_primesBelow, Set.mem_ofPred_eq] at hp
+    simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_Ico] at hp
     simp only [Finset.coe_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq]
-    have hp_mod : p % 2 ^ K = p := Nat.mod_eq_of_lt hp.1.1
+    have hp_mod : p % 2 ^ K = p := Nat.mod_eq_of_lt hp.1.1.2
     set v := (BitString.equivFin K).symm ⟨p % 2 ^ K, Nat.mod_lt _ (by positivity)⟩
     have hv_ofBits : ofBits (List.ofFn v) = p := by
       rw [ofBits_ofFn, Equiv.apply_symm_apply]
@@ -837,17 +785,17 @@ private theorem trial_inner_acceptCount_ge {n : ℕ} (c : Circuit (arithSignatur
     simp only [hp.1.2.two_le, hcop, decide_true, Bool.true_and, decide_eq_true_eq]
     omega
   · intro p hp q hq heq
-    simp only [Finset.coe_filter, Nat.mem_primesBelow, Set.mem_ofPred_eq] at hp hq
+    simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_Ico] at hp hq
     have hfin := congrArg (fun b => (BitString.equivFin K b).val) heq
     simp only [Equiv.apply_symm_apply] at hfin
-    rwa [Nat.mod_eq_of_lt hp.1.1, Nat.mod_eq_of_lt hq.1.1] at hfin
+    rwa [Nat.mod_eq_of_lt hp.1.1.2, Nat.mod_eq_of_lt hq.1.1.2] at hfin
 
 private theorem trial_acceptCount_ge_core {n : ℕ} (c : Circuit (arithSignature ℚ) n 1)
     (hne : c.polynomial 0 ≠ 0) :
     let L := (encRatArithCircuit 1 ⟨n, c⟩).length
     let w := L + 2
     let K := 3 * L + 10
-    2 ^ (n * w + K) ≤ 4 * K *
+    2 ^ (n * w + K) ≤ 24 * K *
       (Finset.univ.filter fun r : BitString (n * w + K) =>
         pitTrialVerifier (⟨n, c⟩, List.ofFn r) = true).card := by
   intro L w K
@@ -867,7 +815,7 @@ private theorem trial_acceptCount_ge_core {n : ℕ} (c : Circuit (arithSignature
   have hsum_ge :
       (Finset.univ.filter fun u : BitString (n * w) =>
         c.eval (arithInterpretation ℚ) (fun i => ((ex u i).val : ℚ)) 0 ≠ 0).card * 2 ^ K ≤
-      2 * K * ∑ u : BitString (n * w),
+      12 * K * ∑ u : BitString (n * w),
         (Finset.univ.filter fun v : BitString K =>
           pitTrialVerifier (⟨n, c⟩, List.ofFn u ++ List.ofFn v) = true).card := by
     rw [Finset.mul_sum]
@@ -876,7 +824,7 @@ private theorem trial_acceptCount_ge_core {n : ℕ} (c : Circuit (arithSignature
           simp
       _ ≤ ∑ u ∈ Finset.univ.filter (fun u : BitString (n * w) =>
             c.eval (arithInterpretation ℚ) (fun i => ((ex u i).val : ℚ)) 0 ≠ 0),
-            2 * K * (Finset.univ.filter fun v : BitString K =>
+            12 * K * (Finset.univ.filter fun v : BitString K =>
               pitTrialVerifier (⟨n, c⟩, List.ofFn u ++ List.ofFn v) = true).card :=
           Finset.sum_le_sum fun u hu => trial_inner_acceptCount_ge c u (Finset.mem_filter.mp hu).2
       _ ≤ _ := Finset.sum_le_sum_of_subset (Finset.filter_subset _ _)
@@ -899,14 +847,14 @@ private theorem trial_acceptCount_ge_core {n : ℕ} (c : Circuit (arithSignature
     _ = 2 * ((Finset.univ.filter fun u : BitString (n * w) =>
           c.eval (arithInterpretation ℚ) (fun i => ((ex u i).val : ℚ)) 0 ≠ 0).card * 2 ^ K) :=
         mul_assoc ..
-    _ ≤ 2 * (2 * K * _) := Nat.mul_le_mul_left 2 hsum_ge
-    _ = 4 * K * _ := by ring
+    _ ≤ 2 * (12 * K * _) := Nat.mul_le_mul_left 2 hsum_ge
+    _ = 24 * K * _ := by ring
 
 private noncomputable def trialCoinPoly : Polynomial ℕ :=
   Polynomial.X ^ 2 + 5 * Polynomial.X + 10
 
 private noncomputable def trialAmpPoly : Polynomial ℕ :=
-  12 * Polynomial.X + 40
+  72 * Polynomial.X + 240
 
 private theorem trial_acceptCount_ge {a : Σ n, Circuit (arithSignature ℚ) n 1} (ha : a ∉ PIT) :
     2 ^ trialCoinPoly.eval (encRatArithCircuit 1 a).length ≤
@@ -918,7 +866,7 @@ private theorem trial_acceptCount_ge {a : Σ n, Circuit (arithSignature ℚ) n 1
   set K := 3 * L + 10
   have hcoin : trialCoinPoly.eval L = L * w + K := by
     simp [trialCoinPoly, w, K]; ring
-  have hamp : trialAmpPoly.eval L = 4 * K := by
+  have hamp : trialAmpPoly.eval L = 24 * K := by
     simp [trialAmpPoly, K]; ring
   have hn : n ≤ L :=
     Circuit.le_length_encCircuit (σ := arithSignature ℚ) (ArithOp.encoding encRat) ⟨n, c⟩
@@ -936,13 +884,13 @@ private theorem trial_acceptCount_ge {a : Σ n, Circuit (arithSignature ℚ) n 1
   have hcore := trial_acceptCount_ge_core c (by simpa [PIT] using ha)
   rw [hamp, hacc, ← Nat.pow_sub_mul_pow 2 hk_le]
   calc 2 ^ (trialCoinPoly.eval L - (n * w + K)) * 2 ^ (n * w + K)
-      ≤ 2 ^ (trialCoinPoly.eval L - (n * w + K)) * (4 * K * _) := Nat.mul_le_mul_left _ hcore
-    _ = 4 * K * (2 ^ (trialCoinPoly.eval L - (n * w + K)) * _) := by ring
+      ≤ 2 ^ (trialCoinPoly.eval L - (n * w + K)) * (24 * K * _) := Nat.mul_le_mul_left _ hcore
+    _ = 24 * K * (2 ^ (trialCoinPoly.eval L - (n * w + K)) * _) := by ring
 
 /-! ### Main complexity-class memberships -/
 
 /-- **Rational Polynomial Identity Testing lies in `coRP`** [KabanetsImpagliazzo2004],
-[AroraBarak07]: repeating `pitTrialVerifier` `12 * L + 40` times decides `PITᶜ` with one-sided
+[AroraBarak07]: repeating `pitTrialVerifier` `72 * L + 240` times decides `PITᶜ` with one-sided
 error in polynomial time. -/
 theorem PIT_mem_coRP : PIT ∈ coRP (encRatArithCircuit 1) := by
   rw [mem_coRP]
@@ -957,18 +905,10 @@ theorem PIT_mem_coRP : PIT ∈ coRP (encRatArithCircuit 1) := by
   rw [← Bool.not_eq_true, repeatAny_ofFn_eq_true_iff]
   simp [pitTrialVerifier_eq_false_of_mem_PIT ha']
 
-/-- **Rational Polynomial Identity Testing lies in `BPP`**, since `coRP ⊆ BPP`. -/
-theorem PIT_mem_BPP : PIT ∈ BPP (encRatArithCircuit 1) :=
-  coRP_subset_BPP PIT_mem_coRP
-
 /-- **Integer Polynomial Identity Testing lies in `coRP`** [KabanetsImpagliazzo2004], via
 `polyTimeReducible_IntPIT_PIT` and closure of `coRP` under polynomial-time reductions. -/
 theorem IntPIT_mem_coRP : IntPIT ∈ coRP (encIntArithCircuit 1) :=
   polyTimeReducible_IntPIT_PIT.mem_coRP PIT_mem_coRP
-
-/-- **Integer Polynomial Identity Testing lies in `BPP`**, since `coRP ⊆ BPP`. -/
-theorem IntPIT_mem_BPP : IntPIT ∈ BPP (encIntArithCircuit 1) :=
-  coRP_subset_BPP IntPIT_mem_coRP
 
 /-! ### Concrete checks of modular evaluation and coprimality guard -/
 

@@ -25,7 +25,7 @@ generic binary-arity code checking, prefix-hardwiring, and Tseitin CNF satisfiab
 restricted-axiom guard for `Circuit.ofCode_code`, and integer arithmetic circuit codes: checking
 and decoding with constants of unbounded length, `IntPIT` membership, evaluation modulo a runtime
 modulus, a family without circuits of polynomial bit size, the `2 ^ size` formal degree bound,
-and `PIT` / `IntPIT` membership in `coRP` and `BPP`.
+and `PIT` / `IntPIT` membership in `coRP`.
 -/
 
 namespace Cslib.Complexity.Tests.CircuitCode
@@ -361,7 +361,7 @@ example : ¬ (⟨fun n => 2 ^ n, fun _ => 0⟩ : PolynomialFamily ℤ).HasPolyBi
     obtain ⟨n, hn⟩ := h.polynomiallyBounded_vars.eventually_lt_two_pow.exists
     exact lt_irrefl _ hn
 
-/-! ### Formal degree bound and PIT in `coRP` / `BPP` -/
+/-! ### Formal degree bound and rational `PIT` concrete witnesses -/
 
 -- The `2 ^ size` formal total-degree bound is sharp: `3` squaring gates reach degree `8 = 2 ^ 3`.
 example : ∃ c : Circuit (arithSignature ℚ) 1 1,
@@ -381,15 +381,7 @@ example : ∃ c : Circuit (arithSignature ℚ) 1 1,
     omega
   exact ⟨c, hsize, by rw [hdeg, hsize]; norm_num⟩
 
--- Both rational `PIT` and integer `IntPIT` lie in `coRP` and `BPP`, with concrete yes/no instances
--- (including a rational cancellation circuit with non-unit denominators).
-example :
-    PIT ∈ Complexity.coRP (encRatArithCircuit 1) ∧
-      PIT ∈ Complexity.BPP (encRatArithCircuit 1) ∧
-      IntPIT ∈ Complexity.coRP (encIntArithCircuit 1) ∧
-      IntPIT ∈ Complexity.BPP (encIntArithCircuit 1) :=
-  ⟨PIT_mem_coRP, PIT_mem_BPP, IntPIT_mem_coRP, IntPIT_mem_BPP⟩
-
+-- Concrete rational cancellation instance (with non-unit denominators) vs nonzero circuit in `PIT`.
 example :
     let c : Circuit (arithSignature ℚ) 1 1 :=
       (Circuit.oneGate (σ := arithSignature ℚ) .add ![0, 1]).comp
