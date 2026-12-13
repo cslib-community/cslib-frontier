@@ -4,7 +4,7 @@ cslib-frontier represents propositional syntax as concrete finite data and disti
 
 ## CNF, CSP and quantified formulas
 
-[CNF](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Logics/Propositional/CNF.lean#L67) is a list of clauses, each a list of signed variables. Ordering and repeated occurrences are retained. Several useful sizes coexist: clause count, literal-occurrence count, distinct-variable support, maximum clause width and serialized bit length. In a fixed-width SAT theorem the stated width convention must be checked; in resolution, width is explicitly the number of distinct literals.
+[CNF](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Logics/Propositional/CNF.lean#L67) is a list of clauses, each a list of signed variables. Ordering and repeated occurrences are retained. Several useful sizes coexist: clause count, literal-occurrence count, distinct-variable support, maximum clause width and serialized bit length. In a fixed-width SAT theorem the stated width convention must be checked; in resolution, width is explicitly the number of distinct literals. A further measure, `CNF.connectiveCount`, counts the binary AND and OR symbols of the written formula (`k - 1` ORs per clause of `k` literals, `m - 1` ANDs between `m` clauses); [CNF/TruthTable.lean](../../CslibFrontier/Logics/Propositional/CNF/TruthTable.lean) proves that the truth-table formula `CNF.ofTruthTable f` of any `f : (Fin ℓ → Bool) → Bool` computes it with at most `ℓ * 2 ^ ℓ` such symbols and at most `ℓ * 2 ^ ℓ` literal occurrences (Arora–Barak draft, Claim 2.14).
 
 To certify a program that evaluates a formula, import
 `CslibFrontier.Logics.Propositional.CNF.PolyTime`. Its `fun_prop` rules
@@ -31,6 +31,18 @@ and is proved NP-complete by `NAEEUThreeSAT_npComplete`. **NAE3SAT** permits wid
 satisfiable and unsatisfiable instances, and applications of these endpoints. Run
 `scripts/build.sh CslibFrontierTests.NAEAndEUThreeSAT` from the repository root to check them;
 successful compilation confirms the displayed theorem types and examples.
+
+For exact-one semantics, `CNF.evalOne` requires exactly one true literal *occurrence* per clause,
+so a repeated literal counts twice and an empty clause is never satisfied. Import
+`CslibFrontier.Computability.Complexity.Problems.OneInThreeSAT.Signed` for **Exactly One 3SAT**
+(Arora–Barak Exercise 2.16): `OneInThreeSAT` permits literals of either polarity and width at
+most three, and `OneInThreeSAT_npComplete` proves it NP-complete. The positive variants, which
+forbid negated literals, are in `OneInThreeSAT.Reduction` (`PositiveOneInThreeSAT_npComplete` and
+its exact-three and occurrence-three siblings). The signed hardness proof shows the pattern for a
+source language that is a syntactic slice of the target: `PolyTimeReducible.of_guard` with the
+positive syntax test, the identity map and the rejected instance `[[]]`. Check the
+[examples](../../CslibFrontierTests/OneInThreeSAT.lean) with
+`scripts/build.sh CslibFrontierTests.OneInThreeSAT`.
 
 For maximum 2-satisfiability, import `CslibFrontier.Computability.Complexity.Problems.MaxTwoSAT` and
 use `MaxTwoSAT_npComplete`. An instance `⟨φ, K⟩ : MaxTwoSATInstance` is encoded by `encMaxTwoSAT`,
@@ -110,6 +122,22 @@ yielding Theorem 6.1 (`Lopsided.lintegral_resamplings_le`, `Lopsided.lintegral_s
 `Lopsided.exists_forall_notMem`, and symmetric `Lopsided.lintegral_resamplings_le_symmetric`,
 `Lopsided.ae_exists_forall_notMem_run_symmetric` and `Lopsided.exists_forall_notMem_symmetric`).
 
+The parallel Moser–Tardos algorithm (Algorithm 1.2, Lemma 4.1, and Theorem 1.3 of
+[mosertardos10]) is in `CslibFrontier.Probability.MoserTardos.Parallel`. An admissible parallel
+rule (`MoserTardos.IsValidParallelRule`) selects at each round a maximal independent subset of
+occurring events, including the computable greedy MIS rule `MoserTardos.greedyParallelList` and
+its canonical `Fintype` specialization `MoserTardos.greedyParallel`. Under the slack LLL condition
+`(1 - ε) * (x i * ∏ j ∈ Γ i, (1 - x j))` with `ε ∈ (0, 1]`, `MoserTardos.parallel_witness_depth`
+shows that the witness tree at any step of round `k` has depth `k`, yielding the tail
+bound `MoserTardos.table_succ_le_parallelRounds_le`, the expected round bound
+`MoserTardos.lintegral_parallelRounds_le` (`(max 0 (Real.log (∑ i, x i / (1 - x i))) + 1) / ε`),
+almost-sure finite termination `MoserTardos.ae_exists_forall_notMem_parallelRun`, symmetric
+versions `MoserTardos.lintegral_parallelRounds_le_symmetric_of_pos`,
+`MoserTardos.lintegral_parallelRounds_le_symmetric`, and
+`MoserTardos.ae_exists_forall_notMem_parallelRun_symmetric`, and `PMF.pi` bridges
+`MoserTardos.lintegral_parallelRounds_le_pmfPi` and
+`MoserTardos.ae_exists_forall_notMem_parallelRun_pmfPi`.
+
 For exact `k`-CNF satisfiability with improved constants,
 `CslibFrontier.Logics.Propositional.CNF.Moser.LocalLemma` instantiates these theorems on
 `CNF.IsExactDistinct k` formulas with the deterministic rule `Moser.firstViolatedRule`. Under
@@ -122,21 +150,31 @@ clauses sharing a variable with opposite polarity, yielding
 `Moser.lintegral_resamplings_le_of_conflict_exp_mul_le`,
 `Moser.lintegral_sum_resamplings_le_of_conflict_exp_mul_le`,
 `Moser.ae_exists_eval_run_firstViolated_of_conflict_exp_mul_le` and
-`CNF.IsExactDistinct.satisfiable_of_conflict_exp_mul_le` under `Real.exp 1 * (d' + 1) ≤ 2 ^ k`.
+`CNF.IsExactDistinct.satisfiable_of_conflict_exp_mul_le` under `Real.exp 1 * (d' + 1) ≤ 2 ^ k`. For
+the parallel `k`-SAT bound `Real.exp 1 * (d + 1) ≤ (1 - ε) * 2 ^ k`, it provides the computable
+greedy MIS rule `Moser.greedyParallelCNF` (`Moser.isValidParallelRule_greedyParallelCNF`), expected
+round bounds `Moser.lintegral_parallelRounds_le_of_exp_mul_le_of_pos` and
+`Moser.lintegral_parallelRounds_le_of_exp_mul_le`, and almost-sure termination
+`Moser.ae_exists_eval_parallelRun_of_exp_mul_le` and
+`Moser.ae_exists_eval_parallelRun_greedy_of_exp_mul_le`.
 
-The model counts resamplings; it does not charge for sampling or for detecting occurring events.
-Theorems 1.3 (the parallel version) and 1.4 (the deterministic version) are not formalized. The
+The model counts resamplings (or parallel rounds); it does not charge for sampling or for detecting
+occurring events. Theorem 1.4 (the deterministic version) is not formalized. The
 [checked examples](../../CslibFrontierTests/MoserTardos.lean) give one fair coin, where the bound is
 `x / (1 - x) = 1`, two dependent events on three coins that meet the hypothesis with equality, an
 impossible event with `x = 0`, two complementary events for which no `x` satisfies the
 hypothesis, a concrete valid log on a fixed table whose witness tree is computed by `decide`
-and passes its check, symmetric (`d = 0` and `d = 1`) and `PMF.pi` bridges, and Section 6
-lopsided events sharing a variable where the standard bound fails; check them with
-`scripts/build.sh CslibFrontierTests.MoserTardos`. The
+and passes its check, symmetric (`d = 0` and `d = 1`) and `PMF.pi` bridges, Section 6
+lopsided events sharing a variable where the standard bound fails, and parallel Moser–Tardos checks
+(a `decide`-verified `greedyParallelList` trace, symmetric `d = 0`/`d = 1` round bounds,
+`table_succ_le_parallelRounds_le`, `PMF.pi` bridges, and negative counterexamples rejecting
+dependent or non-maximal batches); check them with `scripts/build.sh CslibFrontierTests.MoserTardos`.
+The
 [constructive `k`-SAT examples](../../CslibFrontierTests/MoserLocalLemma.lean) cover an exact
-`4`-CNF exceeding `degree < 2 ^ (k - 3)`, a `decide`-verified `firstViolatedRule` step, and
-exact `3`-CNFs where `conflictDegree` (`0` and `1`) succeeds while `degree = 3` fails the standard
-Local Lemma; check them with `scripts/build.sh CslibFrontierTests.MoserLocalLemma`.
+`4`-CNF exceeding `degree < 2 ^ (k - 3)`, a `decide`-verified `firstViolatedRule` step, exact
+`3`-CNFs where `conflictDegree` (`0` and `1`) succeeds while `degree = 3` fails the standard
+Local Lemma, and parallel `k`-SAT round bounds together with a `decide`-verified `greedyParallelCNF`
+step; check them with `scripts/build.sh CslibFrontierTests.MoserLocalLemma`.
 
 Support-based CNF model counting counts assignments to variables that occur. Declared-universe counting instead fixes a larger variable set and can include free choices for unused variables. The library supplies relabeling and exact gadget-counting bridges, so a reduction claiming preservation of counts must specify which convention it preserves. This distinction is particularly relevant to dense relabeling and the [native fixed-width counting endpoint](../machines-and-classes/native-counting.md).
 
@@ -159,7 +197,7 @@ supplies `declaredCNFDecoder` and the polynomial-time well-formed word recognize
 `declaredCNFCode`. See the [CNF basis tests](../../CslibFrontierTests/CNFBasics.lean), checked with
 `scripts/build.sh CslibFrontierTests.CNFBasics`.
 
-[Constraint](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Logics/Propositional/CSP.lean#L69) has a relation alphabet and constraints consisting of a relation label plus a variable list. Semantics evaluates the label on the corresponding list of domain values. Arity is not enforced by the relation's type; a fixed-arity interpretation is an additional condition. Boolean/CNF translations and partition-function clients instantiate this generic semantic interface; see [weighted CSP partition functions and variable elimination](networks-and-iteration.md#weighted-csp-partition-functions-and-variable-elimination) for `partitionFunctionOn`, separator conditioning, `FactorTable` tensor bridges, and `TimeM` / weight-cost variable elimination.
+[Constraint](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Logics/Propositional/CSP.lean#L69) has a relation alphabet and constraints consisting of a relation label `rel` plus a variable list `scope`; write `⟨R, vs⟩` for a literal constraint, and use `Constraint.equivProd` where a pair is needed. Semantics evaluates the label on the corresponding list of domain values. Arity is not enforced by the relation's type; a fixed-arity interpretation is an additional condition. Boolean/CNF translations and partition-function clients instantiate this generic semantic interface; see [weighted CSP partition functions and variable elimination](networks-and-iteration.md#weighted-csp-partition-functions-and-variable-elimination) for `partitionFunctionOn`, separator conditioning, `FactorTable` tensor bridges, and `TimeM` / weight-cost variable elimination.
 
 [QBF](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Logics/Propositional/QBF.lean#L76) uses named-variable Boolean quantifiers. Evaluating an existential or universal binder updates the assignment with both possible values and ORs or ANDs the results. Arithmetization and native/interactive-proof completeness clients live in their corresponding sections. This formula syntax does not by itself assert a resource bound for evaluation.
 
@@ -209,7 +247,8 @@ variable names remain binary throughout. The shared arity-check certificate is
 `Cslib.Complexity.CSP.computableInPolyTime_validArity` in `PolyTime.CSP.Boolean`;
 `CSPSAT.polyTimeReducible_of_guard` in `Problems.CSP.Basic` turns any polynomial-time compiler
 that is faithful on well-formed instances, together with a fixed reject instance outside the
-target, into the guarded reduction used by each endpoint.
+target, into the guarded reduction used by each endpoint. It specializes the general
+`PolyTimeReducible.of_guard` in `Reduction.Guard` to the exact-arity test.
 
 [The full checked client](../../CslibFrontierTests/Schaefer.lean) exercises every tractable arm,
 a concrete NAE hard language, arbitrary fixed arities, sparse labels and an empty alphabet.
@@ -231,7 +270,7 @@ variables and include empty/nullary relations. See the [majority examples](../..
 
 The ordinary solvers are also reusable: `TwoSAT.mem_P`
 ([TwoSAT/PolyTime.lean](../../CslibFrontier/Computability/Complexity/Problems/TwoSAT/PolyTime.lean)),
-`HornSAT.mem_P`, `DualHornSAT.mem_P` and `XORSAT.satisfiable_mem_P`. For `TwoSAT`,
+`HornSAT.mem_P`, `DualHornSAT.mem_P` and `XORSAT.mem_P`. For `TwoSAT`,
 `TwoSAT.assignment` constructs a satisfying assignment in polynomial time on binary CNF encodings
 (`TwoSAT.computableInPolyTime_assignment`, `TwoSAT.eval_assignment_of_mem`) by filtering
 occurrence-bounded implication-graph reachability lists (`TwoSAT.reach`). Horn syntax counts
@@ -245,6 +284,25 @@ Boolean ring. Dense Gaussian elimination preserves row count and weakly decrease
 state encoding at each column. See the [SCC and 2-SAT tests](../../CslibFrontierTests/SCCAndTwoSAT.lean),
 [Horn solver tests](../../CslibFrontierTests/HornSAT.lean)
 and [XOR solver tests](../../CslibFrontierTests/XORSAT.lean).
+
+Quadratic equations over `𝔽₂` are `QuadEquation` records in
+[CSP/Quadratic.lean](../../CslibFrontier/Logics/Propositional/CSP/Quadratic.lean): the list of
+monomials `(i, j)` with coefficient one and a Boolean right-hand side. As for affine equations,
+`QuadEquation.Holds` sums in the Boolean ring, so repeated monomials cancel in pairs, and the
+diagonal monomial `(i, i)` is the linear term `u_i`. To use the NP-completeness of the satisfiable
+systems (Arora–Barak draft, Exercise 2§18), import
+`CslibFrontier.Computability.Complexity.Problems.QUADEQ` and use
+`QUADEQ_npComplete : NPComplete QUADEQ.encoding QUADEQ`. Instances use binary natural-number labels
+with no bound on their values, so certificates list values along first occurrences
+(`QUADEQ.assignment`), as for `SAT`. Hardness reduces `SAT` by `toQUADEQ`: each clause
+`ℓ₀ ∨ … ∨ ℓ₍ₖ₋₁₎` gets auxiliary variables with `z₀ = 1`, `zₜ₊₁ = zₜ·¬ℓₜ` and `zₖ = 0`
+(`CNF.toQuadSystem`, proved equisatisfiable by `CNF.satisfiable_toQuadSystem`), numbered with
+`splitVarToNat`. Building a reduction to QUADEQ from a gadget over another variable type follows
+the same pattern: prove satisfiability with `QuadSystem.satisfiable_relabel` for an injective
+numbering, and certify the numbering for `computableInPolyTime_relabel`. The
+[QUADEQ tests](../../CslibFrontierTests/QUADEQ.lean) run the verifier and the reduction on concrete
+satisfiable and unsatisfiable instances; check them with
+`scripts/build.sh CslibFrontierTests.QUADEQ`.
 
 The hard branch `CSPSAT.npComplete_of_not_hasSchaeferPolymorphism` imports all its mathematical
 and reduction ingredients. The positive-arity Boolean clone classification
@@ -262,6 +320,14 @@ of general equality elimination. See [clone examples](../../CslibFrontierTests/B
 [gadget examples](../../CslibFrontierTests/CSPGadget.lean) and
 [hardness examples](../../CslibFrontierTests/SchaeferHardness.lean).
 
+For the template, instantiation, replacement and guarded semantic theorems alone, import
+`CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.Replacement`.
+The ordinary `CslibFrontier.Computability.PolyTime.CSP.Gadget` import still supplies those
+same APIs together with their native runtime certificates. The
+[logical-import client](../../CslibFrontierTests/PPGadgetReplacement.lean) computes replacement
+with repeated and sparse binary names and checks that the logical import does not load the
+native theorem. Names, bodies, encodings and runtime bounds are unchanged by this separation.
+
 `CSPSAT.exists_linear_size_reduction_from_threeSAT` supplies one reduction with native
 polynomial-time computation, correctness and the bound
 $n' + m' \le C_\Gamma m \le C_\Gamma(n + m)$. Here `numVars` counts distinct occurring
@@ -272,6 +338,9 @@ constraint and occurrence counts; distinct variables are bounded by occurrences.
 compiler retains a uniform linear bound because an invalid input is nonempty. These are
 combinatorial size bounds; neither linear running time nor linear binary encoding length is
 asserted. See the [checked size clients](../../CslibFrontierTests/SchaeferSize.lean).
+`CslibFrontier.Computability.PolyTime.CSP.Gadget.Size` now imports only the logical replacement
+API: it supplies counts, not the native Gadget certificates it previously exported incidentally.
+Import `...PolyTime.CSP.Gadget` explicitly when using those runtime certificates.
 
 The result is the Boolean dichotomy; symmetric and larger-domain dichotomies are outside its scope.
 
@@ -339,6 +408,14 @@ order. Mirroring a ternary constraint can violate that order. Nullary constraint
 ends, so this order condition is vacuous for them. See [graph rotation tests](../../CslibFrontierTests/RotationSystem.lean)
 and [constraint-order tests](../../CslibFrontierTests/CSPRotationSystem.lean).
 
+`Computability.PolyTime.Graph.RotationSystem` composes plain certificates for binary table
+lookup, unary-clocked walks, inverse-successor face tables and component face counts.
+The walk uses `ComputableInPolyTime.iterateWith_of_bounded_growth`: every successor is a table
+entry or zero, so its encoded length is bounded by the actual encoded table, even on malformed
+input. Binary lookup caps its index at the list length; huge binary names do not fund unary
+iteration. The verifier requires no permutation or validity premise for its runtime certificate.
+
+
 A rotation structure alone does not impose genus zero. The finite-certificate layer in
 `Problems.CSP.RotationSystem.Certificate` checks a supplied rotation table: one binary successor
 index for each of the graph's `2m` indexed darts. It checks exact length, declared endpoints,
@@ -380,10 +457,15 @@ From the repository root, import
 The namespace is `Cslib.Complexity.Graph.RotationRecognition`. The
 [checked guide clients](../../guide/CslibFrontierGuide/NPCompleteness.lean#frozen-xor-queries-and-checked-recovery)
 show the ordinary imports, concrete validation/failure cases and success contracts.
-The [regression suite](../../CslibFrontierTests/RotationRecognition.lean) additionally exercises
-loops, parallel edges, repeated scopes, nullaries and large binary labels; run
-`scripts/build.sh CslibFrontierTests.RotationRecognition` to check it. Successful compilation
-checks actual solver/recovery evaluations and theorem applications, without proving completeness.
+The [regression suite](../../CslibFrontierTests/RotationRecognition.lean) checks small successful
+recoveries, raw-loop order acceptance and rejection, repeated scopes, nullaries, malformed inputs
+and relation-metadata insensitivity. The [CSP certificate cases](../../CslibFrontierTests/CSPRotationCertificate.lean)
+cover large variable names and supplied-table checking. Run
+`scripts/build.sh CslibFrontierTests.RotationRecognition` to check the recovery examples.
+These kernel-checked evaluations and theorem applications witness particular outcomes; they
+do not prove completeness or check generated code. The
+[profiling and coverage record](https://github.com/cslib-community/cslib-frontier/issues/4972#issuecomment-6845165353)
+explains the choice of small fixtures.
 
 `FixedRotationInput` pairs the existing listed graph with optional complete clockwise dart
 words. `Valid` requires declared vertices exactly `List.range n`, endpoints below `n`, exactly
@@ -547,6 +629,21 @@ coincide. In the selected component, the edge and face counts each increase by o
 same-face premise; its actual name update retains indexed edges and directed port order.
 Arbitrary noninjective relabeling alone is not a genus-preservation result.
 
+`VertexJoinGenus` supplies the complementary case:
+`numericalGenusZero_mergeVertices_of_not_sameComponent r hG hr h k hk hc` merges
+distinct corners' vertices in different actual components. It requires declared endpoints,
+source numerical genus zero, `hk : h.vertex ≠ k.vertex` and
+`hc : ¬ Graph.RotationCertificate.SameComponent G h.vertex k.vertex`;
+it needs no same-face premise.
+The joined components lose one vertex and one face, while all indexed edges and untouched
+closed/point components remain. Import `DisjointGenus` and apply
+`numericalGenusZero_disjointUnion` at the same namespace to two source rotations with
+their endpoint and genus guards.
+The actual `Graph.disjointUnion` tags names by parity and concatenates declaration and edge
+lists without deduplicating occurrences. The [join](../../CslibFrontierTests/RotationVertexJoin.lean)
+and [disjoint](../../CslibFrontierTests/RotationDisjoint.lean) clients check exact tables,
+sparse names, duplicate points, empty blocks and a same-component negative case.
+
 For `r : RotationSystem (lastEdgeGraph G u v)`, `r.deleteLastEdge` removes exactly the final
 listed edge and retains the original graph `G`. `numericalGenusZero_deleteLastEdge r hH hr`
 requires declared source endpoints and source numerical genus zero. It covers splitting
@@ -585,18 +682,20 @@ The general point-insertion, cycle-surgery and selected-orbit APIs live in
 `Equiv.Perm.SelectedOrbits`; they import no graph modules. The complete
 [permutation-only client](../../CslibFrontierTests/PermutationSurgery.lean) uses these imports
 without the graph layer.
+`SelectedOrbitJoin` adds disjoint invariant-support union and different-cycle swap counts,
+including fixed points and empty selections; its [standalone client](../../CslibFrontierTests/SelectedOrbitJoin.lean)
+also imports no graph module.
 These are original permutation/algebraic proofs, with no native runtime or geometric
-realization claim. Full gadget-recipe realization, recognition, Hanani–Tutte and the planar
-dichotomy remain open under [#3091](https://github.com/cslib-community/cslib-frontier/issues/3091).
+realization claim. The static grammar and expanded-language macro witnesses are supplied
+below; recognition, Hanani–Tutte and the full planar dichotomy remain open under [#3091](https://github.com/cslib-community/cslib-frontier/issues/3091).
 
 ## Polygonal geometry prerequisites
 
-Loop-only numerical-genus-zero rotations now have actual polygonal embeddings with their
-exact clockwise order, as documented below. The general numerical-genus / polygonal-realization
-equivalence still needs general forward restoration of nonloop contractions by directed
-contiguous vertex splits. The finite polygonal-to-numerical converse is proved below from
-actual embeddings and literal clockwise realization. Topological taming, indexed FZ versus DK set conventions
-and source comparison, frozen-switch completeness, Hanani–Tutte recognition and the full
+For every supplied rotation with declared incident endpoints, componentwise numerical genus
+zero is equivalent to an actual polygonal embedding with its exact literal clockwise order.
+The forward construction and finite polygonal-to-numerical converse are documented below.
+Topological taming, indexed FZ versus DK set conventions and source comparison,
+frozen-switch completeness, Hanani–Tutte recognition and the full
 [#3091](https://github.com/cslib-community/cslib-frontier/issues/3091) endpoint remain open.
 
 **Start:** complete [checkout setup](../workflows/getting-started.md#prerequisites-and-the-checkouts-version)
@@ -685,8 +784,55 @@ The [bouquet tests](../../CslibFrontierTests/PolygonalBouquet.lean) supply a non
 at every degree, nested/disjoint loops, negative interlacing and reversed-order cases;
 [their audit](../../CslibFrontierTests/PolygonalBouquetAudit.lean) checks stored declarations.
 Run `scripts/build.sh CslibFrontierTests.PolygonalBouquet CslibFrontierTests.PolygonalBouquetAudit --wfail --iofail`.
-This proves the loop-only forward direction. Together with the converse below it gives the
-loop-only equivalence. General nonloop restoration and the full planar objective remain open.
+This loop-only construction is the base of the general forward theorem below.
+
+### General clockwise realization and automatic restoration
+
+Import `CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Forward`.
+For any `r : RotationSystem G`, apply `r.exists_polygonalDrawing hG hr` to obtain
+`∃ D : PolygonalDrawing G, D.IsEmbedding ∧ D.Realizes r`. The only hypotheses declare
+every actual incident endpoint (`hG : ∀ v ∈ G.incidenceVertices, v ∈ G.1`) and require
+the existing componentwise `r.NumericalGenusZero` (`hr`). There is no degree, connectedness,
+loop-only, bridge, cofaciality, rational-coordinate or geometric-provider premise.
+The [checked guide](../../guide/CslibFrontierGuide/NPCompleteness.lean) applies it to nonloop
+stars at every degree, using `starGraph_endpoints_declared` and `numericalGenusZero_starRotation`
+from `CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Star`.
+
+The proof moves an actual indexed nonloop occurrence last, contracts it, recurses on the
+strictly smaller edge list, restores it and transports back to the exact original ordering.
+The generic rank API now lives in
+`CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.IntervalOrder`;
+ordinary `Realization.BouquetOrder` imports retain that public API without aliases.
+`Realization.SplitBlocks` supplies `contractionRank_lt_iff_sourceDistance_lt` to both
+interval transport and split-fan order, so callers need not reconstruct deletion offsets.
+
+For a supplied `D : PolygonalDrawing (contractLastEdgeGraph G u v)` with `hD : D.IsEmbedding`
+and `hR : D.Realizes (r.contractLastEdge huv)`, the ordinary `Realization.Restoration` topic
+provides `hR.exists_restoration r huv hG hD`. Here `r` is the source rotation on
+`lastEdgeGraph G u v`, `huv : u ≠ v`, and `hG` declares its incident endpoints. The result
+chooses `ρ > 0` and `a b : ℂ` internally and proves both embedding and exact realization of
+`D.restoration huv ρ a b`. It accepts any such actual contracted drawing.
+
+`PolygonalDrawing.Restriction` chooses an isolated cut ball and cuts the two ends independently;
+`IsEmbedding.restrictionTime_bounds` provides the nonnegative cuts and their sum bound
+for simplicity, contact and germ proofs.
+`CslibFrontier.Foundations.Geometry.Polygonal.Join` supplies exact one-segment route joins.
+Two contiguous retained dart blocks determine separating fans and the connector's precise
+clockwise insertion gaps, including one or both empty blocks. The restored routes retain
+their exterior segments, independently reattach both ends of target loops, and check all
+real contacts, simplicity and unchanged vertices. No source-model or runtime theorem follows.
+
+From the repository root, run
+`scripts/build.sh CslibFrontierTests.PolygonalForward CslibFrontierTests.PolygonalContractionSplit CslibFrontierTests.PolygonalForwardAudit CslibFrontierTests.PolygonalRestorationAudit --wfail --iofail`.
+The [forward client](../../CslibFrontierTests/PolygonalForward.lean) covers arbitrary degree,
+bridges, both one-empty orientations, two empty blocks, parallel edges, loops at both endpoints,
+an untouched loop component, sparse duplicate declarations, isolates and empty graphs.
+The [restoration client](../../CslibFrontierTests/PolygonalContractionSplit.lean) reopens the
+two independent ends of a target loop in an actual contracted drawing.
+[Join](../../CslibFrontierTests/PolygonalJoin.lean),
+[restriction](../../CslibFrontierTests/PolygonalRestriction.lean) and
+[split-fan](../../CslibFrontierTests/PolygonalSplitFans.lean) clients expose the local APIs.
+All should elaborate; use the artifact troubleshooting linked above for missing imports.
 
 ## Polygonal embeddings imply numerical genus zero
 
@@ -699,7 +845,7 @@ is supplied. Coordinates are arbitrary complex numbers; all real parameters on e
 segment are retained. Loops keep two ends, parallel occurrences keep their positions, and
 arbitrary degree, disconnected graphs, sparse/duplicate declarations, points and empty graphs
 are included. The [checked guide](../../guide/CslibFrontierGuide/NPCompleteness.lean) gives
-complete ordinary-import clients and combines it with the loop-only forward theorem.
+complete ordinary-import clients of both general directions.
 
 The constructive intermediate API is `hD.exists_faceColors hR hG x hx`, from
 `PolygonalDrawing.FaceColors`. For every actual `x : Fin G.2.length → Bool` satisfying
@@ -723,7 +869,7 @@ segment with odd endpoint incidence where the weaker local criterion applies.
 The graph-specific construction data stay private. The existing lifting-based criterion is a
 proof tool: callers of the final theorem do not supply its face-color premise. `LocalSplitFan`
 and `LocalSplitOrder` supply the needed fan/order facts, with the span-order proof shared through
-`AngleOrder`; the remaining cut/join scaffolding belongs to the still-open forward lane.
+`AngleOrder`; these modules are shared with the forward restoration proof.
 
 Run `scripts/build.sh CslibFrontierTests.PolygonalConverse CslibFrontierTests.PolygonalConverseAudit --wfail --iofail`.
 The [concrete converse client](../../CslibFrontierTests/PolygonalConverse.lean) applies the endpoint
@@ -733,12 +879,31 @@ faces. The torus test rules out realizing that interlaced rotation; it makes no 
 claim about the underlying graph. The [audit](../../CslibFrontierTests/PolygonalConverseAudit.lean)
 covers stored declarations in the new endpoint modules, with its exclusions explicit.
 
-This is an original finite PL proof. General forward restoration, arbitrary topological-arc
-taming and source-model comparison, frozen-switch completeness, HT/recognition, native
-coordinate/runtime bounds and full [#3091](https://github.com/cslib-community/cslib-frontier/issues/3091)
-remain separate obligations.
+### Finite PL equivalence
+
+Import `CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Equivalence`.
+`r.numericalGenusZero_iff_exists_polygonalDrawing hG` combines the two endpoints:
+`r.NumericalGenusZero ↔ ∃ D : PolygonalDrawing G, D.IsEmbedding ∧ D.Realizes r`.
+Use `.mp hr` to construct a drawing or `.mpr ⟨D, hD, hR⟩` to recover numerical genus zero.
+The [ordinary client](../../CslibFrontierTests/PolygonalEquivalence.lean) checks both directions
+on nonloop stars at arbitrary degree and the equivalence for repeated isolated declarations.
+Run `scripts/build.sh CslibFrontierTests.PolygonalEquivalence --wfail --iofail`.
+
+These are original finite PL proofs. Arbitrary topological-arc taming, indexed FZ versus
+DK set source-model comparison, frozen-switch completeness, Hanani–Tutte, bare recognition,
+coordinate-bit/runtime/P bounds and the CSP dichotomy under
+[#3091](https://github.com/cslib-community/cslib-frontier/issues/3091) remain separate obligations.
 
 ## Ordered incidence-to-polygon rotations
+
+For cyclic argument succession without the polygon construction, import
+`CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.ArgumentPermutation`.
+`Cslib.Complexity.CSP.argumentPermutation F` follows each original scope, and
+`sameCycle_argumentPermutation o p` characterizes its orbits by equality of constraint
+positions. Repeated names and identical rows keep distinct occurrences; a nullary row has no
+occurrence to rotate. The [ordinary-import client](../../CslibFrontierTests/CSPArgumentPermutation.lean)
+checks these cases and that this import does not load `polygonGraph`.
+The old `...RotationSystem.Primal.Graph` import publicly retains both names without aliases.
 
 Import `CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.Euler`.
 In `Cslib.Complexity.CSP`, `polygonGraph F` has one listed edge per actual argument occurrence,
@@ -1437,8 +1602,8 @@ Forest input projections use the generated encoding rules, including in the solv
 [Solver tests](../../CslibFrontierTests/EdgeCSPSolver.lean) give complete ordinary-import clients,
 including SAT/UNSAT units, nonempty blossom preparation, repeated original constraint copies,
 changed outside comparison values, `r=b`, multiple improvements, every model guard and sparse
-names up to `2^250`. [Buffer-only tests](../../CslibFrontierTests/EdgeCSPSolverBuffer.lean) check the
-shared width bridge. The guide checks the native P endpoint, all-raw solver certificate,
+names up to `2^250`. [Solver agreement](../../CslibFrontier/Computability/PolyTime/CSP/Edge/Solver/Agreement.lean) uses the
+shared width bridge to recover the input labeling. The guide checks the native P endpoint, all-raw solver certificate,
 optimality theorem and concrete decisions. Geometric realization/recognition, ordered planar
 hardness transfer and final dichotomy assembly remain open under
 [#3091](https://github.com/cslib-community/cslib-frontier/issues/3091).
@@ -1450,6 +1615,8 @@ From the repository root, import
 `CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Projection` and
 `CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.GadgetCyclic` and
 `CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Equality`.
+Import `CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Construction` for the complete
+existing construction grammar and all these primitive closures.
 The namespace is `Cslib.Complexity.CSP.OrderedBoundary`; gadgets remain the existing
 `Cslib.Logic.PL.CSP.PPGadget`. The [checked guide](../../guide/CslibFrontierGuide/NPCompleteness.lean)
 shows ordinary-import clients, including empty alphabets and nullaries.
@@ -1479,8 +1646,8 @@ full body acceptance from probe acceptance with explicit `hn : ports.Nodup`.
 arbitrary repeated words; the underlying witness interface still permits repeated markers.
 
 `verifyRotationCertificate_restrictPrefix_lastArgument F r scope v c h` applies to the
-original CSP lists: acceptance of `F ++ [(r, scope ++ [v])]` implies acceptance of the literal
-restricted table on `F ++ [(r, scope)]`. Occurrence and endpoint maps internally handle dense
+original CSP lists: acceptance of `F ++ [⟨r, scope ++ [v]⟩]` implies acceptance of the literal
+restricted table on `F ++ [⟨r, scope⟩]`. Occurrence and endpoint maps internally handle dense
 renumbering, disappearing variables, repeated labels and nullaries. In gadget recipes this
 edits a structural probe. It makes no SAT-preservation claim for deleting an argument of a
 Gamma constraint. Zero-port extraction removes only the structural nullary, retaining
@@ -1524,16 +1691,49 @@ an outgoing successor swap and first-return restriction. Residual arity `n` is s
 is no uniform native runtime bound for arbitrary binary arity or language/template size.
 The [equality client](../../CslibFrontierTests/PlanarEqualityBoundary.lean) proves the complete
 NAE-derived table, executes both checkers, derives disequality with original symbols, and checks
-both OneHot-derived pins. These concrete examples do not replace arbitrary-language attachment
-or expanded recipe proofs. Empty alphabets/bodies, degree five, repeated constraints and false
+both OneHot-derived pins. Generic attachments and expanded-language macro proofs are supplied
+below. Empty alphabets/bodies, degree five, repeated constraints and false
 nullaries also have nonvacuous tests.
+
+`RelationMinor.Construction.orderedWitness c` supplies `GadgetWitness c.gadget` for every
+existing finite `Construction arity sem R`, on exactly the existing original-language PP
+interpreter. All eight branches are covered: atom, projection, adjacent equality,
+adjacent disequality deletion, cofactor, flip, positive cyclic rotation and binary meet.
+The enabling pin and disequality trees recurse to original atoms. There is no finite-language,
+body-occurrence, degree, connectedness or target-witness provider hypothesis.
+`RelationMinor.Available.nonempty_orderedGadget` packages the existential consequence.
+
+For individual steps, `UnaryAttachment` gives `GadgetWitness.cofactor w j b v` on the exact
+`g.cofactor j b p`; `DifferenceAttachment` gives `w.differentDrop v` on `g.differentDrop d`;
+`FlipAttachment` gives `w.flip j v` on `g.flip j d`; and `BinaryMeet` gives `w.binaryMeet v`
+on `g.conj h` only when both free arities are two. The source pin/disequality gadgets have
+their own actual witnesses; the full tree theorem supplies them recursively. This does not
+assert arbitrary higher-arity conjunction closure. Hidden coordinates and each old auxiliary
+block retain the existing interpreter's row and scope order.
+
+The attachment proof starts with disjoint actual bodies and probes, joins different components,
+then uses adjacent probe corners for the cofacial join. Even wholly unused ports have actual
+probe corners. Flip uses its noncanonical enlarged boundary directly: insert the new last
+marker, remove the selected old marker, swap their names and hide the last coordinate. It
+does not assume that enlarged intermediate has canonical port order.
+
+The [complete tree client](../../CslibFrontierTests/PlanarConstructionBoundary.lean) uses one
+original one-in-three symbol and genuine enabling subtrees to exercise all eight branches,
+accepted structural certificates, satisfying/rejecting semantic rows and a closed result.
+It also checks literal flip/disequality bodies, empty and unused attachments, nullary cofactors,
+repeated constraints and mirrored-order rejection. The [boundary-join client](../../CslibFrontierTests/PlanarBoundaryJoin.lean)
+retains a degree-six cut vertex and nullary rows. The [scoped audit](../../CslibFrontierTests/PlanarConstructionAudit.lean)
+covers stored declarations, including private/generated ones, environment linters and public
+`Cslib.Init` reachability. The [unary attachment construction](../../CslibFrontier/Logics/Propositional/CSP/Planar/Embedding/UnaryAttachment.lean)
+uses projection injectivity to prove that relabeling preserves distinct ports.
 
 These are static finite constructors. Some inverse occurrence maps use finite choice, so
 general projection and cyclic constructors are intentionally `noncomputable`. Fixing a language
-and its templates permits nonuniform certificate preprocessing; it does not supply the
-input-varying native compiler's target-checker and framed polynomial-time proof. No unbounded
-embedding search is claimed. The Figure 1 and NAND-triangle tables in `Embedding.Crossover`
-are macro skeletons, not yet expanded original-language substitution.
+and its templates permits nonuniform certificate preprocessing. The compiler below supplies
+full target acceptance and framed native polynomial time for fixed trees and languages;
+it does not bound varying-language preprocessing or search for an embedding. The Figure 1
+and NAND-triangle tables in `Embedding.Crossover` feed the checked original-language
+expansions below.
 
 The lower APIs preserve existing access: import
 `CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Darts` for
@@ -1544,13 +1744,155 @@ The lower APIs preserve existing access: import
 of numerical genus. Equal-edge point-declaration transport keeps both endpoint-declaration guards.
 
 Run `scripts/build.sh CslibFrontierTests.PlanarProjectionAll CslibFrontierTests.PlanarCyclicBoundary CslibFrontierTests.PlanarProbeProjection --wfail --iofail`.
+For the complete grammar run
+`scripts/build.sh CslibFrontierTests.PlanarConstructionBoundary CslibFrontierTests.PlanarConstructionAudit CslibFrontierTests.PlanarBoundaryJoin --wfail --iofail`.
 The boundary convention is Dvořák–Kupec's reverse outer port order, printed p. 436; the probe
 and finite surgery are original. Fulla–Živný's indexed positive-arity model and the original
 decision/nullary extension are distinguished from DK's constraint sets; no deduplication or
-geometric equivalence is assumed. Pin/disequality attachment, remaining
-expanded-language recipes, native whole-instance target acceptance, geometric/source comparison
-and bare recognition remain open under [#3091](https://github.com/cslib-community/cslib-frontier/issues/3091).
+geometric equivalence is assumed. Geometric/source-model comparison, native hardness
+reductions and bare recognition remain open under [#3091](https://github.com/cslib-community/cslib-frontier/issues/3091).
 
+
+## Certified native ordered-gadget substitution
+
+Import `CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.Genus` for the mathematical
+endpoint. `verifyRotationCertificate_replacementCertificate` proves full checker acceptance
+of the computed `replacementCertificate` on exactly `replaceGadgets B templates F`.
+It takes actual gadgets and checked boundary witnesses, a fixed auxiliary bound, source
+well-formedness and full source-checker acceptance. Neither alphabet must be finite.
+There is no supplied target rotation, genus, order, cofaciality, degree or connectedness
+premise. Repeated names, duplicate rows, indexed positions, unused ports and closed/nullary
+components are retained.
+
+The proof constructs the permutation and endpoint fibers from the occurrence partition,
+and identifies the entire emitted table through the existing certificate lookup API.
+Every target vertex-even labeling internally induces even source and probe labelings.
+Existing face-color exactness and one XOR shift per complete copy align clockwise corner
+colors. Empty free blocks force equal endpoint colors; auxiliary cycles stay local.
+The componentwise cycle-space converse proves `numericalGenusZero_replacementRotation`.
+Color choices occur only in the proof.
+
+Import `CslibFrontier.Computability.PolyTime.CSP.Gadget.PlanarCompiler` for `compileGadgets`,
+or `CslibFrontier.Computability.PolyTime.CSP.Gadget.ConstructionCompiler` for
+`compileConstructions trees`. The latter takes one actual tree per fixed source symbol,
+interprets its original-language `.gadget`, invokes `.orderedWitness` including all enabling
+subtrees, and derives the finite family's maximum auxiliary count internally. It needs no
+separate pin, disequality symbol, boundary blocks or target witness.
+
+The guard checks source arities and the full original source checker. On acceptance the
+output is the literal replacement body and block-spliced table; on rejection it is
+`([], ⟨[0]⟩)`. The empty body is well-formed and the one-entry certificate rejects, including
+when the target alphabet is empty. `verifyRotationCertificate_compileConstructions_iff`
+identifies target acceptance with that guard on every raw input.
+`wellFormed_certifiedSatisfiable_compileConstructions_iff` proves the complete equivalence:
+target well-formedness, checker acceptance and satisfiability hold exactly when all three
+corresponding source conditions hold.
+
+`computableInPolyTime_compileConstructions` certifies ordinary native polynomial time from
+`encCSPRotationCertificate encSrc encNat` to `encCSPRotationCertificate encRel encNat` on all
+raw inputs. Only the fixed source alphabet is finite; the target alphabet and its injective
+encoding are arbitrary. `exists_framed_bound_compileConstructions` bounds the complete framed
+output, including symbols, binary names and binary successor entries. Runtime has no input
+validity premise. Trees and their possibly noncomputable witness/boundary preprocessing are
+fixed nonuniform data. No polynomial preprocessing bound for varying languages or trees,
+Lean code-generation claim for these noncomputable wrappers, or planarity search is asserted.
+
+The [generic low-only client](../../CslibFrontierTests/CSPGadgetGenus.lean) applies complete
+actual-table acceptance without either alphabet finite. The
+[Construction compiler clients](../../CslibFrontierTests/CSPConstructionCompiler.lean) check
+native/specification use with an arbitrary target alphabet and Empty-to-Empty rejection and
+valid-empty acceptance. The [complete tree client](../../CslibFrontierTests/PlanarConstructionBoundary.lean)
+applies the wrapper to its original non-atom tree, including enabling branches, and proves
+target acceptance and SAT/UNSAT with repeated sparse names. The
+[executed substitution tests](../../CslibFrontierTests/CSPGadgetSubstitution.lean) check literal
+bodies/tables and the full checker, including a non-atom body with closed auxiliary and nullary
+components, unused ports, duplicate degree-six rows and sparse `2^250` labels.
+The [standalone module client](../../CslibFrontierTests/CSPGadgetSubstitutionModule.lean)
+uses ordinary imports to check exposed computations, guard rejection, mathematical acceptance
+and the public semantic and framed polynomial certificates.
+
+Run `scripts/build.sh CslibFrontierTests.CSPGadgetGenus CslibFrontierTests.CSPConstructionCompiler CslibFrontierTests.CSPGadgetSubstitution CslibFrontierTests.CSPGadgetSubstitutionModule CslibFrontierTests.PlanarConstructionBoundary --wfail --iofail`.
+This completes supplied-certificate substitution for fixed checked construction families.
+Expanded original-language OneHot3/CROSS witnesses are supplied below. Source-model
+comparison, native hardness reductions, bare recognition, Hanani–Tutte and full dichotomy
+assembly remain open under
+[#3091](https://github.com/cslib-community/cslib-frontier/issues/3091). The finite PL equivalence
+is already proved; this compiler adds no coordinate-bit or drawing-runtime bound.
+
+
+## Static expansion of checked macro gadgets
+
+Import `CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.Expansion` for the
+semantic `PPGadget.expandList` and `PPGadget.expand` constructors. Each macro occurrence
+gets a separate auxiliary block of its actual size, even when symbols and scopes repeat.
+The macro's original auxiliaries come first, followed by those per-occurrence blocks in
+body order. The existing pointwise `Cslib.Logic.PL.CSP.eval_instantiate` equation preserves fixed
+assignments as well as existential satisfiability, including total scope-lookup fallbacks.
+
+Import `CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Expansion` for
+`GadgetWitness.expand`. An actual macro witness, actual witnesses for its replacement
+gadgets and a uniform replacement-auxiliary bound supply the ordered witness of exactly
+`g.expand gadgets`. The proof internally injects ragged finite names into the numeric
+compiler's padded even/odd names, applies its full checker theorem, and returns the original
+free-port order. Neither alphabet must be finite; no target witness, naming injection,
+genus, order or connectedness premise is supplied.
+
+The [executed expansion client](../../CslibFrontierTests/CSPGadgetExpansion.lean) compares
+the computed successor table with its explicit ten-entry list and runs full checkers and
+SAT/UNSAT rows. It includes repeated copies, used replacement auxiliaries, old macro
+auxiliaries, closed/nullary components, unused ports and empty boundaries. The accompanying
+[stored-declaration audit](../../CslibFrontierTests/CSPGadgetExpansionAudit.lean) also checks
+that the low imports do not expose the native compiler API.
+The [restricted-module client](../../CslibFrontierTests/PlanarExpandedModule.lean) uses ordinary
+public imports to compute cap and expansion data, apply the pointwise equation and derive
+SAT/UNSAT rows from both complete original-language endpoints.
+
+This is static finite expansion of supplied checked gadgets. It asserts no preprocessing
+runtime for varying languages or templates and no arbitrary primitive-positive planarity
+closure. The specialized original-language OneHot3/CROSS endpoints follow below. Source-model
+correspondence and native hardness reductions remain open under [#3091](https://github.com/cslib-community/cslib-frontier/issues/3091).
+
+
+## Original-language ordered disequality
+
+Import `CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.SelfDual` and open
+`Cslib.Complexity.CSP.OrderedBoundary`. `exists_disequality_of_common_not` takes only a
+common unary NOT operation and failure of the unary false-constant operation:
+`HasPolymorphism arity sem (fun a : Fin 1 → Bool => !(a 0))` and
+`¬HasPolymorphism arity sem (fun _ : Fin 1 → Bool => false)`.
+It returns an actual `PPGadget arity sem RelationMinor.disequality` together with
+`Nonempty (GadgetWitness g)`. There is no finite-alphabet, pin, template, PP-definition,
+target-rotation or genus-provider premise. The supplied gadget uses original symbols;
+its witness checks both the actual body and the ordered structural probe.
+
+The minimum ranges over actual gadgets with actual accepted boundaries, nonempty relations
+and a missing all-zero tuple. An arbitrary-arity original atom seeds it; proved projection
+and adjacent equality provide every descent step. Common NOT excludes the unary outcome,
+leaving binary disequality. This follows DK Lemma 3, printed pp. 437–438, with the semantic
+descent adapted from Erik Demaine's relation-minor proof and original actual-body/certificate
+reconstruction. It does not assume arbitrary PP operations preserve ordered boundaries.
+
+The minimum is classical, static language preprocessing. No uniform algorithm or bound in
+alphabet/template size is claimed. The [complete enabling client](../../CslibFrontierTests/PlanarSelfDualEnabling.lean)
+uses `{NAE3, CROSS}` to supply an original-language body, an accepted table, a satisfying
+unequal free row and rejection of the equal false row. Empty and true/false-nullary languages
+show why unsatisfiability alone does not imply the failed-constant premise.
+
+For semantic preservation alone, import
+`CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.Polymorphism`.
+`HasPolymorphism.eval` preserves satisfying assignments of any actual wellformed CSP body;
+`PPGadget.isPolymorphism` passes the same common operation through existential auxiliaries.
+The operation index `J` is arbitrary, including a nullary operation. These are forward
+semantic facts, with no ordered or planar PP-closure assertion. The
+[semantic-only client](../../CslibFrontierTests/CSPGadgetPolymorphism.lean) checks repeated
+scopes, nullary operations and a false nullary body, and asserts that its imports do not
+include `Graph.RotationSystem`. The [guide](../../guide/CslibFrontierGuide/NPCompleteness.lean)
+provides complete ordinary-import examples for both APIs.
+
+Run `scripts/build.sh CslibFrontierTests.PlanarSelfDualEnabling CslibFrontierTests.CSPGadgetPolymorphism --wfail --iofail`.
+The static grammar, normalization and expanded original-language endpoints now have ordered
+witnesses. Geometric/source-model comparison, native hardness reductions and recognition
+remain open under [#3091](https://github.com/cslib-community/cslib-frontier/issues/3091).
 
 ## Finite crossover gadget semantics
 
@@ -1568,8 +1910,34 @@ width-guarded interpretations reject malformed scopes. [Crossover clients](../..
 check every standardized shape, both first-gadget outcomes, explicit witnesses and rejected
 boundary tuples, while retaining the existing CNF crossover tests.
 
-These Figure 1 results concern finite relation semantics. Geometric realization and substitution,
-a hardness theorem and a new native runtime certificate remain part of
+For canonical tuple semantics, use `Crossover.sem_relation`, `sem_disequality` and
+`nearSem_relation`; the triangle counterparts are `NonSelfDual.triangleSem_relation` and
+`triangleSem_nand`. These facts let an actual atom be retargeted without reconstructing
+finite vectors or list patterns. The [ordinary-import semantic clients](../../CslibFrontierTests/PlanarExpandedSemantics.lean)
+check literal atom bodies, complete finite rows and malformed-width rejection.
+
+Import `CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.ExpansionCrossover` for
+`figureOneAExpanded` and `figureOneBExpanded`, and
+`CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.CrossoverExpansion` for their ordered
+witnesses. Each occurrence receives its own actual original-language body and fresh auxiliary
+block, including the two uses of the same four-port gadget in Figure 1(b).
+
+For the full common-NOT branch, import
+`CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.CrossoverOriginal`.
+`Crossover.exists_orderedCrossGadget` takes failure of the six Schaefer polymorphisms, a common
+unary NOT operation, and an actual nonempty original relation whose cyclic-difference image
+is not an even delta-matroid. It returns an original-language CROSS gadget and its checked
+ordered witness. Disequality, normalization, Figure 1(a), and Figure 1(b) when required are
+derived internally; no normalized-relation, enabling-gadget or target-boundary provider is
+an extra premise. The original alphabet need not be finite and arities are unrestricted.
+
+The [expanded macro clients](../../CslibFrontierTests/PlanarExpandedMacros.lean) execute source
+and target checkers, all standardized rows, the explicit 56-entry expanded target table,
+reflection rejection and SAT/UNSAT rows. The
+[full CROSS client](../../CslibFrontierTests/PlanarExpandedCrossover.lean) proves the actual
+original-language hypotheses and obtains SAT/UNSAT rows for the returned gadget.
+These are static ordered numerical witnesses. Geometric/source-model correspondence,
+native hardness reductions and the full dichotomy remain open under
 [#3091](https://github.com/cslib-community/cslib-frontier/issues/3091).
 
 ## Ordered normalization from a cyclic exchange failure
@@ -1612,10 +1980,41 @@ families at arities 6, 8 and 12, repeated caps, a feasible-quartet finish, prope
 compression, rotation, wraparound deletion, actual auxiliary witnesses and empty/nullary guards.
 The guide composes the construction with its gadget and size bounds using ordinary imports.
 
-These are combinatorial and finite-semantic bounds. Relation decisions and a chosen construction
-are fixed-relation data; no uniform native runtime or binary encoded-size bound is asserted.
-Geometric realization of the recorded operations, ordered planar substitution, hardness and
-completion of the full planar dichotomy remain open under [#3091](https://github.com/cslib-community/cslib-frontier/issues/3091).
+Import `CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Normalization.Program` for
+`Program.orderedWitness`. Given an actual source `w : GadgetWitness g`,
+`p.orderedWitness w` constructs `GadgetWitness (p.gadget g)` for every normalization program.
+It realizes arbitrary positive cyclic starts, ordinary and wrap adjacent identifications,
+and the exact guarded cap. A cap hides old port 2 at auxiliary zero, before all previous
+auxiliaries; it retains free order `0,1,4,…`. The result needs no target witness, finite
+alphabet, distinct body occurrences, degree bound or connectedness assumption. The
+[ordered Program clients](../../CslibFrontierTests/PlanarNormalizationBoundaryProgram.lean)
+cover repeated scopes, unused ports, closed nullary components and previous auxiliaries;
+[the kernel clients](../../CslibFrontierTests/PlanarNormalizationBoundaryKernel.lean) check
+the ordinary and wrap quotient maps without importing graph infrastructure.
+
+Import `CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Normalization` for the
+complete `Normalization.Construction.orderedWitness`. For every `c : Construction R`,
+`c.orderedWitness` supplies `GadgetWitness c.gadget` without a witness premise. Its initial
+twist uses the original relation atom and the literal one- or two-disequality rows per port,
+in their existing order. All `2n` auxiliary labels remain allocated, including unused middle
+labels on flipped spokes. Subsequent instructions use the Program witness above, preserving
+the original semantics and size bounds.
+
+The [twist and Construction clients](../../CslibFrontierTests/PlanarNormalizationBoundaryTwist.lean)
+apply the full endpoint and the original existence/bounds theorems. The
+[literal-table clients](../../CslibFrontierTests/PlanarNormalizationBoundaryTables.lean)
+identify noncomputable witness tables by ordered-rotation uniqueness, then execute the
+displayed tables with kernel decision. This does not execute noncomputable preprocessing.
+The low [fresh-spoke client](../../CslibFrontierTests/PlanarNormalizationBoundarySpoke.lean)
+uses natural-number labels, repeated high-degree scopes and an unused boundary port without
+importing normalization. Its separate degree-two uniqueness tool guards only variable
+fibers when inspecting tables; it imposes no degree restriction on normalization and proves
+neither existence nor numerical genus zero by itself.
+
+The semantic construction and witness choices remain fixed-relation data; no uniform native
+preprocessing runtime or binary encoded-size bound is asserted here. Expanded original-language
+witnesses follow below. Geometric/source-model correspondence, native hardness reductions
+and completion of the full planar dichotomy remain open under [#3091](https://github.com/cslib-community/cslib-frontier/issues/3091).
 
 ## Original-language gadgets for the nonselfdual branch
 
@@ -1648,10 +2047,22 @@ relations are distinct from unary constant operations. The [minor and triangle t
 rejection, fresh auxiliaries, nullary atoms and malformed widths. In particular, the interpreter
 tests derive the gadgets from a single one-in-three symbol without primitive pins or disequality.
 
-These results prove finite primitive-positive semantics. The selected witnesses are fixed-language
-data; no uniform preprocessing cost is asserted. The recorded recipes and concrete bodies support
-subsequent geometric proofs, but do not establish ordered planar substitution, a native reduction
-or planar hardness. Those obligations and the full planar dichotomy remain open under
+Import `CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.OneHotExpansion` for
+`NonSelfDual.triangleGadgetOrderedWitness`, which certifies exactly the existing
+`triangleGadget r d hz hu`. The ternary body and the three independently fresh NAND copies
+retain their existing row order, free ports and auxiliary layout.
+`NonSelfDual.exists_orderedOneHotGadget` derives an actual original-language OneHot3 gadget
+and its checked ordered witness from only absence of the six Schaefer operations and of
+common NOT. All ternary/NAND construction trees, pins, disequality and ordered enabling
+witnesses are constructed internally. No finite alphabet or extra planar provider is needed.
+
+The [expanded OneHot3 clients](../../CslibFrontierTests/PlanarExpandedOneHot.lean) check the
+exact ten-row body, used and unused auxiliary labels, closed/nullary components, a full
+30-entry target table and all free truth rows. They also apply the original-language existence
+endpoint and prove SAT/UNSAT rows for its returned body without primitive pins or NAND.
+Witness selection remains fixed-language data, with no uniform preprocessing bound. Native
+original-language hardness reductions, geometric/source-model correspondence and the full
+planar dichotomy remain open under
 [#3091](https://github.com/cslib-community/cslib-frontier/issues/3091).
 
 ## Three resolution representations

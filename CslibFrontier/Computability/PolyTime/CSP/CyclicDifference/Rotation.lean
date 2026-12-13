@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Program
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.Nullary
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Lifting
-import all CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Certificate
-import all CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Certificate
+import Mathlib.Data.List.GetD
 
 /-!
 # Actual white-successor table and the polygon rotation
@@ -27,6 +26,7 @@ namespace Cslib.Complexity.CSP.CyclicCompiler
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Cslib.Logic.PL.CSP.Table
 open Graph.RotationCertificate Graph.RotationSystem
+open Cslib.PermutationTable (orbitBool)
 
 variable {Rel : Type} {F : CSP Rel ℕ}
 
@@ -47,7 +47,7 @@ theorem argumentTable_nodup (F : CSP Rel ℕ) : (argumentTable F).Nodup := by
   intro a ha b hb hab
   obtain ⟨o, rfl⟩ := CSP.mem_occurrences.mp ha
   obtain ⟨p, rfl⟩ := CSP.mem_occurrences.mp hb
-  change argumentNextIndex F o.1 o.2 = argumentNextIndex F p.1 p.2 at hab
+  change argumentNextIndex F o.constraint o.pos = argumentNextIndex F p.constraint p.pos at hab
   rw [argumentNextIndex_occurrence, argumentNextIndex_occurrence] at hab
   exact congrArg Occurrence.record ((argumentPermutation F).injective
     (incidenceEdgeIndex_injective hab))
@@ -70,21 +70,12 @@ theorem idxOf_variable (cert : Graph.RotationCertificate)
     (h : verifyRotation (incidenceGraph F) cert = true) (o : F.Occurrence) :
     cert.successor.idxOf (2 * incidenceEdgeIndex o) =
       2 * incidenceEdgeIndex ((variablePermutation (decode _ cert h)).symm o) := by
-  let r := decode (incidenceGraph F) cert h
-  let p := (variablePermutation r).symm o
-  have hi : 2 * incidenceEdgeIndex p < cert.successor.length := by
-    rw [(verifyRotation_parts h).2.1]
-    have := incidenceEdgeIndex_lt p
-    omega
-  have he : cert.successor.getD (2 * incidenceEdgeIndex p) 0 =
-      2 * incidenceEdgeIndex o := by
-    have he := index_decode_rotate h (incidenceDart p false)
-    rw [rotate_incidenceDart_false, show variablePermutation r p = o from
-      (variablePermutation r).apply_symm_apply o] at he
-    simpa only [Graph.Dart.index, incidenceDart, Bool.toNat_false, Nat.add_zero] using he.symm
-  rw [List.getD_eq_getElem _ _ hi] at he
-  rw [← he]
-  exact (verifyRotation_parts h).2.2.1.idxOf_getElem _ _
+  have hsymm : (decode (incidenceGraph F) cert h).rotate.symm (incidenceDart o false) =
+      incidenceDart ((variablePermutation (decode _ cert h)).symm o) false := by
+    rw [Equiv.symm_apply_eq, rotate_incidenceDart_false, Equiv.apply_symm_apply]
+  have hi := (index_decode_rotate_symm h (incidenceDart o false)).symm
+  rw [hsymm] at hi
+  simpa only [Graph.Dart.index, incidenceDart, Bool.toNat_false, Nat.add_zero] using hi
 
 /-- The executed white table is exactly the polygon's backward-dart face successor. -/
 theorem getD_whiteTable (cert : Graph.RotationCertificate)
@@ -92,10 +83,9 @@ theorem getD_whiteTable (cert : Graph.RotationCertificate)
     (whiteTable F cert).getD (incidenceEdgeIndex o) 0 =
       incidenceEdgeIndex ((argumentPermutation F).symm
         ((variablePermutation (decode _ cert h)).symm o)) := by
-  have hi : incidenceEdgeIndex o < F.occurrences.length := by
-    simpa only [incidenceGraph_edges, List.length_map] using incidenceEdgeIndex_lt o
   rw [List.getD_eq_getElem _ _ (by
-    simpa only [whiteTable, List.length_map, List.length_range] using hi)]
+    simpa only [whiteTable, List.length_map, List.length_range, incidenceGraph_edges] using
+      incidenceEdgeIndex_lt o)]
   simp only [whiteTable, List.getElem_map, List.getElem_range, idxOf_variable cert h,
     Nat.mul_div_cancel_left _ (by decide : 0 < 2)]
   exact idxOf_argumentTable _
@@ -114,20 +104,11 @@ theorem orbitBool_white (cert : Graph.RotationCertificate)
   let W := whitePermutation (decode (incidenceGraph F) cert h)
   have ht (q : F.Occurrence) : (whiteTable F cert).getD (incidenceEdgeIndex q) 0 =
       incidenceEdgeIndex (W q) := getD_whiteTable cert h q
-  have hw (k : ℕ) (q : F.Occurrence) :
-      walk (whiteTable F cert) k (incidenceEdgeIndex q) = incidenceEdgeIndex (W^[k] q) := by
-    induction k with
-    | zero => rfl
-    | succ k ih =>
-      rw [walk, Function.iterate_succ_apply', ← walk, ih, ht, Function.iterate_succ_apply']
   have hcard : Fintype.card F.Occurrence = F.occurrences.length := by
     simpa only [polygonGraph, List.length_map] using
       (length_edges_polygonGraph_eq_card F).symm
-  simp only [orbitBool, List.any_eq_true, List.mem_range, decide_eq_true_eq, hw]
-  rw [sameCycle_iff_bounded, hcard]
-  constructor <;> rintro ⟨k, hk, he⟩ <;> refine ⟨k, hk, ?_⟩
-  · exact incidenceEdgeIndex_injective he
-  · exact congrArg incidenceEdgeIndex he
+  simpa only [hcard] using
+    PermutationTable.orbitBool_eq_true_iff W incidenceEdgeIndex_injective (whiteTable F cert) ht o p
 
 /-- The white orbit scan is the actual face orbit on backward polygon darts. -/
 theorem sameCycle_white_iff (r : Graph.RotationSystem (incidenceGraph F))
@@ -154,7 +135,7 @@ theorem sameCycle_white_iff (r : Graph.RotationSystem (incidenceGraph F))
 theorem sameCycle_black_iff (r : Graph.RotationSystem (incidenceGraph F))
     (o p : F.Occurrence) :
     (polygonRotation r).faceNext.SameCycle (polygonDart o false) (polygonDart p false) ↔
-      o.1 = p.1 := by
+      o.constraint = p.constraint := by
   have hm : Function.Semiconj (fun q : F.Occurrence => polygonDart q false)
       (argumentPermutation F) (polygonRotation r).faceNext := by
     intro q

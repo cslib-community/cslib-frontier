@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ModeExp
 public import CslibFrontier.Foundations.Data.Nat.SqrtLog
 import CslibFrontier.Foundations.Combinatorics.WeightBudget
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Tactic.NatLog
+import Mathlib.Algebra.Order.Ring.GeomSum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -179,11 +181,8 @@ private theorem sum_div_two_pow_succ_le (y d : ℕ) : ∑ j ∈ range d, y / 2 ^
   | zero => simp
   | succ d ih =>
     rw [sum_range_succ']
-    have h : ∑ j ∈ range d, y / 2 ^ (j + 1 + 1) = ∑ j ∈ range d, y / 2 / 2 ^ (j + 1) :=
-      sum_congr rfl fun j _ => by rw [Nat.div_div_eq_div_mul, ← pow_succ']
-    rw [h]
+    simp only [pow_succ' _ (_ + 1), ← Nat.div_div_eq_div_mul, zero_add, pow_one]
     have := ih (y / 2)
-    simp only [zero_add, pow_one]
     omega
 
 /-- **`a ≤ 4 ε λ`**: `2 ∑_{j < d} u_j ≤ ⌊λ / 2 ^ 15⌋`. -/
@@ -202,11 +201,8 @@ theorem slotBits_le (s d : ℕ) : slotBits s d ≤ Nat.log 2 s / 32768 :=
 
 /-- **The degree bound is at least `s ^ (9/10)`**: `s ^ 9 ≤ Δ ^ 10`. -/
 theorem pow_nine_le_degreeBound_pow_ten (s : ℕ) : s ^ 9 ≤ degreeBound s ^ 10 := by
-  have hs : s < 2 ^ (Nat.log 2 s + 1) := Nat.lt_pow_succ_log_self one_lt_two s
-  calc s ^ 9 ≤ (2 ^ (Nat.log 2 s + 1)) ^ 9 := Nat.pow_le_pow_left hs.le 9
-    _ = 2 ^ (9 * Nat.log 2 s + 9) := by rw [← pow_mul]; ring_nf
-    _ ≤ 2 ^ (10 * (9 * Nat.log 2 s / 10 + 2)) := Nat.pow_le_pow_right two_pos (by omega)
-    _ = degreeBound s ^ 10 := by rw [degreeBound, ← pow_mul, mul_comm]
+  dsimp only [degreeBound]
+  nat_log
 
 /-- A degree `x` with `x ^ 10 ≤ s ^ 9` is at most the degree bound. -/
 theorem le_degreeBound_of_pow_ten_le {x s : ℕ} (h : x ^ 10 ≤ s ^ 9) : x ≤ degreeBound s :=
@@ -214,12 +210,8 @@ theorem le_degreeBound_of_pow_ten_le {x s : ℕ} (h : x ^ 10 ≤ s ^ 9) : x ≤ 
 
 /-- **The degree bound is at most `2 ^ 2 s ^ (9/10)`**: `Δ ^ 10 ≤ 2 ^ 20 s ^ 9`. -/
 theorem degreeBound_pow_ten_le {s : ℕ} (hs : s ≠ 0) : degreeBound s ^ 10 ≤ 2 ^ 20 * s ^ 9 := by
-  have h2 : 2 ^ Nat.log 2 s ≤ s := Nat.pow_log_le_self 2 hs
-  calc degreeBound s ^ 10 = 2 ^ (10 * (9 * Nat.log 2 s / 10) + 20) := by
-        rw [degreeBound, ← pow_mul]; ring_nf
-    _ ≤ 2 ^ (9 * Nat.log 2 s + 20) := Nat.pow_le_pow_right two_pos (by omega)
-    _ = 2 ^ 20 * (2 ^ Nat.log 2 s) ^ 9 := by rw [← pow_mul, ← pow_add]; ring_nf
-    _ ≤ 2 ^ 20 * s ^ 9 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left h2 9)
+  dsimp only [degreeBound]
+  nat_log
 
 /-- **The degree bound is monotone.** -/
 theorem degreeBound_mono {a b : ℕ} (h : a ≤ b) : degreeBound a ≤ degreeBound b :=
@@ -263,11 +255,10 @@ theorem Active.one_le_edges (h : Active C s d M p) : 1 ≤ M :=
 theorem Active.edges_le_mul (h : Active C s d M p) : M ≤ C * s :=
   (Nat.le_mul_of_pos_left M (Nat.pow_pos (by norm_num))).trans h.edges_le
 
-theorem Active.one_le_const (h : Active C s d M p) : 1 ≤ C := by
-  have := h.one_le_edges.trans h.edges_le_mul
-  rcases Nat.eq_zero_or_pos C with rfl | hC
-  · simp at this
-  · exact hC
+theorem Active.one_le_const (h : Active C s d M p) : 1 ≤ C :=
+  Nat.pos_of_ne_zero fun h0 => by
+    have := h.one_le_edges.trans h.edges_le_mul
+    simp [h0] at this
 
 /-- At an active call `s < M ⌊√λ⌋`, since `⌊s / ⌊√λ⌋⌋ < M`. -/
 theorem Active.lt_mul_sqrt (h : Active C s d M p) (hs : 2 ≤ s) :
@@ -298,9 +289,8 @@ theorem Active.le_taper (h : Active C s d M p) (hs : 2 ≤ s) :
   calc σ / (2 ^ 17 * C) = σ * σ / (2 ^ 17 * C * σ) := (Nat.mul_div_mul_right _ _ hσ).symm
     _ ≤ n / (2 ^ 17 * C * σ) := Nat.div_le_div_right (Nat.sqrt_le n)
     _ ≤ n / (2 ^ 17 * 2 ^ d) := by
-        refine Nat.div_le_div_left ?_ (by positivity)
         rw [mul_assoc]
-        exact Nat.mul_le_mul_left _ h2d
+        gcongr
     _ = taper s d := by rw [taper, pow_add]
 
 end Active
@@ -438,14 +428,9 @@ private theorem sixtyFour_pow (a : ℕ) : 64 ^ (2 * a) = 2 ^ (12 * a) := by
 /-- A power of two is below `M` when it is below `s / 2 ^ (n / 20)`, since `s < M σ` and
 `σ ≤ 2 ^ (n / 20)`. -/
 private theorem two_pow_lt_of {k n s M σ : ℕ} (hk : k + n / 20 ≤ n) (hσ : σ ≤ 2 ^ (n / 20))
-    (h2n : 2 ^ n ≤ s) (hsM : s < M * σ) : 2 ^ k < M := by
-  have : 2 ^ k * σ < M * σ :=
-    calc 2 ^ k * σ ≤ 2 ^ k * 2 ^ (n / 20) := Nat.mul_le_mul_left _ hσ
-      _ = 2 ^ (k + n / 20) := (pow_add _ _ _).symm
-      _ ≤ 2 ^ n := Nat.pow_le_pow_right two_pos hk
-      _ ≤ s := h2n
-      _ < M * σ := hsM
-  exact Nat.lt_of_mul_lt_mul_right this
+    (h2n : 2 ^ n ≤ s) (hsM : s < M * σ) : 2 ^ k < M :=
+  Nat.lt_of_mul_lt_mul_right (a := σ)
+    (lt_of_le_of_lt (by nat_log : 2 ^ k * σ ≤ 2 ^ n) (h2n.trans_lt hsM))
 
 /-- The interpolation points: `M (2 L - 1) + 1 ≤ 2 ^ (n / 8 + n + a + 2)`. -/
 private theorem points_le_of {M a C s n : ℕ} (hM1 : 1 ≤ M) (hM : M ≤ C * s)
@@ -486,24 +471,20 @@ private theorem precisionBound_le_sq_of {C s d : ℕ} (hd : d ≤ Nat.log 2 s) (
     (h : 50 * C * (Nat.log 2 s + 1) ^ 2 ≤ 2 ^ (Nat.log 2 s / 2)) :
     precisionBound C s d ≤ s ^ 2 := by
   set n := Nat.log 2 s
-  have h2n : 2 ^ n ≤ s := Nat.pow_log_le_self 2 hs
-  have hpow : 2 ^ prefixBits s d ≤ 2 ^ (n / 32768) :=
-    Nat.pow_le_pow_right two_pos (prefixBits_le s d)
   have hfac : C * (n + 1 + d * (8 * n + 40)) ≤ 50 * C * (n + 1) ^ 2 := by
     have h1 : d * (8 * n + 40) ≤ n * (8 * n + 40) := Nat.mul_le_mul_right _ hd
     have h2 := one_add_mul_le_sq n
     calc C * (n + 1 + d * (8 * n + 40)) ≤ C * (50 * (n + 1) ^ 2) :=
           Nat.mul_le_mul_left _ (by omega)
       _ = 50 * C * (n + 1) ^ 2 := by ring
-  calc precisionBound C s d ≤ C * s * 2 ^ prefixBits s d * (n + 1 + d * (8 * n + 40)) :=
-        precisionBound_le C s d
-    _ = s * (C * (n + 1 + d * (8 * n + 40))) * 2 ^ prefixBits s d := by ring
-    _ ≤ s * 2 ^ (n / 2) * 2 ^ (n / 32768) :=
-        Nat.mul_le_mul (Nat.mul_le_mul_left _ (hfac.trans h)) hpow
-    _ = s * 2 ^ (n / 2 + n / 32768) := by rw [mul_assoc, ← pow_add]
-    _ ≤ s * 2 ^ n := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right two_pos (by omega))
-    _ ≤ s * s := Nat.mul_le_mul_left _ h2n
-    _ = s ^ 2 := (sq s).symm
+  have := hfac.trans h
+  have := prefixBits_le s d
+  have hps : C * (n + 1 + d * (8 * n + 40)) * 2 ^ prefixBits s d ≤ s := by
+    dsimp only [n]
+    nat_log
+  exact ((precisionBound_le C s d).trans_eq (by ring :
+    _ = s * (C * (n + 1 + d * (8 * n + 40)) * 2 ^ prefixBits s d))).trans
+    ((Nat.mul_le_mul_left s hps).trans_eq (sq s).symm)
 
 /-- The certificate at one active call, from the asymptotic inequalities at `λ = ⌊log₂ s⌋`. -/
 private theorem activeBounds_of {C s d M p : ℕ} (hA : Active C s d M p)
@@ -575,27 +556,18 @@ private theorem activeBounds_of {C s d M p : ℕ} (hA : Active C s d M p)
     have := two_pow_lt_of (k := 3 + 9 * Nat.log 2 s / 10 + 24 * slotBits s d) (by omega)
       hσpow h2n hsM
     rw [degreeBound, sixtyFour_pow]
-    calc 2 * 2 ^ (9 * Nat.log 2 s / 10 + 2) * (2 ^ (12 * slotBits s d)) ^ 2
-        = 2 ^ (3 + 9 * Nat.log 2 s / 10 + 24 * slotBits s d) := by
-          rw [← pow_mul, ← pow_succ', ← pow_add]; ring_nf
-      _ ≤ M := this.le
+    nat_log
   · -- `L D_arr ≤ M`.
     have := two_pow_lt_of (k := 13 * slotBits s d) (by omega) hσpow h2n hsM
-    rw [sixtyFour_pow, ← pow_add]
-    calc 2 ^ (slotBits s d + 12 * slotBits s d) = 2 ^ (13 * slotBits s d) := by ring_nf
-      _ ≤ M := this.le
+    rw [sixtyFour_pow]
+    nat_log
   · -- `2 L ≤ Δ`.
-    rw [degreeBound, ← pow_succ']
-    exact Nat.pow_le_pow_right two_pos (by omega)
+    rw [degreeBound]
+    nat_log
   · -- Interpolation points.
-    exact hpoints.trans (Nat.pow_le_pow_right two_pos (by omega))
+    nat_log
   · -- The polynomial branching factor.
-    calc 2 * 2 ^ slotBits s d * (M * (2 * 2 ^ slotBits s d - 1) + 1) * 64
-        ≤ 2 * 2 ^ slotBits s d * 2 ^ (Nat.log 2 s / 8 + Nat.log 2 s + slotBits s d + 2) * 64 :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ hpoints)
-      _ = 2 ^ (Nat.log 2 s / 8 + Nat.log 2 s + 2 * slotBits s d + 9) := by
-          rw [show (64 : ℕ) = 2 ^ 6 by norm_num, ← pow_succ', ← pow_add, ← pow_add]; ring_nf
-      _ ≤ 2 ^ (2 * Nat.log 2 s) := Nat.pow_le_pow_right two_pos (by omega)
+    nat_log
   · -- Children's precisions.
     exact nodePrecision_le_of hA.precision_le hh hu1 huM hMCs
   · -- (D.11).
@@ -608,10 +580,8 @@ theorem exists_activeBounds (C : ℕ) : ∃ s₀, ∀ s, s₀ ≤ s →
     (∀ d ≤ Nat.log 2 s, precisionBound C s d ≤ s ^ 2) ∧
       ∀ d M p, Active C s d M p → ActiveBounds C s d M p := by
   rcases Nat.eq_zero_or_pos C with rfl | hC
-  · refine ⟨0, fun s _ => ⟨fun d _ => ?_, fun d M p h => absurd h.one_le_const (by norm_num)⟩⟩
-    have := precisionBound_le 0 s d
-    simp only [zero_mul] at this
-    exact this.trans (Nat.zero_le _)
+  · exact ⟨0, fun s _ => ⟨fun d _ => (precisionBound_le 0 s d).trans (by simp),
+      fun d M p h => absurd h.one_le_const (by norm_num)⟩⟩
   obtain ⟨n₀, hn₀⟩ := eventually_atTop.1 (eventually_large C hC)
   refine ⟨2 ^ n₀, fun s hs => ?_⟩
   have hs0 : s ≠ 0 := by grind
@@ -621,6 +591,10 @@ theorem exists_activeBounds (C : ℕ) : ∃ s₀, ∀ s, s₀ ≤ s →
     fun d M p hA => activeBounds_of hA h200 hA1 hA2 hA3⟩
 
 /-! ### The mode count -/
+
+/-- The weight `b + 1` of a mode `(q, y₀, b)`. -/
+abbrev modeWeight (P T : Type*) (p : ℕ) : P × T × Fin p → ℕ
+  | (_, _, b) => (b : ℕ) + 1
 
 /-- **The mode count (D.15)** at an active call: if the node `t` of valuation `i ≤ a` satisfies
 the precision bound (D.11) `p_t u ≤ 34 M D_t` with `u ≥ 1`, and the packing has `#P 2 ^ a ≤ 3 M`
@@ -634,8 +608,7 @@ theorem card_modeBudget_le {C s d M p : ℕ} (hA : Active C s d M p) (hs : 2 ≤
     {P : Type*} [Fintype P] [DecidableEq P]
     (hP : Fintype.card P * 2 ^ slotBits s d ≤ 3 * M) :
     #(TensorNetwork.modeBudget
-        (fun Z : P × Fin (2 ^ (i + 1)) × Fin (nodePrecision p h (slotBits s d) M i) =>
-          (Z.2.2 : ℕ) + 1)
+        (modeWeight P (Fin (2 ^ (i + 1))) (nodePrecision p h (slotBits s d) M i))
         (nodePrecision p h (slotBits s d) M i)) ≤ 2 ^ branchExponent C s d := by
   set a := slotBits s d
   set pt := nodePrecision p h a M i
@@ -687,7 +660,7 @@ theorem card_modeBudget_le {C s d M p : ℕ} (hA : Active C s d M p) (hs : 2 ≤
       _ = x * y * 2 ^ 10 * (2 ^ d * 8 ^ d) := by rw [pow_add]; ring
       _ ≤ 15 * M * 2 ^ 10 * 16 ^ d := by
           rw [← mul_pow]
-          exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hxy)
+          gcongr; decide
       _ = 15360 * (16 ^ d * M) := by ring
       _ ≤ 15360 * (C * s) := Nat.mul_le_mul_left _ hA.edges_le
       _ = 15360 * C * s := by ring
@@ -710,45 +683,33 @@ theorem ActiveBounds.card_modeBudget_le {C s d M p : ℕ} (hB : ActiveBounds C s
     (hh : h * taper s d ≤ 3 * M + taper s d) {P : Type*} [Fintype P] [DecidableEq P]
     (hP : Fintype.card P * 2 ^ slotBits s d ≤ 3 * M) :
     #(TensorNetwork.modeBudget
-        (fun Z : P × Fin (2 ^ (i + 1)) × Fin (nodePrecision p h (slotBits s d) M i) =>
-          (Z.2.2 : ℕ) + 1)
+        (modeWeight P (Fin (2 ^ (i + 1))) (nodePrecision p h (slotBits s d) M i))
         (nodePrecision p h (slotBits s d) M i)) ≤ 2 ^ branchExponent C s d :=
   ContractionSchedule.card_modeBudget_le hA hB.two_le hB.one_le_taper
     (by have := slotBits_eq s d; omega) (hB.nodePrecision_mul_taper_le i h hi hh) hP
 
 /-- **The excess exponents sum to `O(s / √⌊log₂ s⌋)`**: over at most `⌊log₂ s⌋` levels,
-`∑_d e_d ≤ (245760 C + 4) ⌊s / ⌊√⌊log₂ s⌋⌋⌋`. The terms decrease geometrically, as in the
-manuscript's `(√2 / 8) ^ d` (§D.4.7, p. 64). -/
+`∑_d e_d ≤ (70218 C + 4) s / √⌊log₂ s⌋`. The terms decrease geometrically by `1 / 8`, as in the
+manuscript's `(√2 / 8) ^ d` (§D.4.7, p. 64), and summing before dividing by `√⌊log₂ s⌋` achieves
+the integer ceiling `⌈4 · 15360 · 8 / 7⌉ = 70218`. -/
 theorem sum_branchExponent_le (C : ℕ) {s D : ℕ} (hs : 2 ≤ s) (hD : D ≤ Nat.log 2 s) :
     ∑ d ∈ range D, branchExponent C s d ≤
-      (245760 * C + 4) * (s / Nat.sqrt (Nat.log 2 s)) := by
+      (70218 * C + 4) * s / Nat.sqrt (Nat.log 2 s) := by
   set σ := Nat.sqrt (Nat.log 2 s)
-  set S := s / σ
   set X := 15360 * C * s / σ
-  have hσ1 : 1 ≤ σ := Nat.one_le_sqrt_log_two hs
-  have hS1 : 1 ≤ S := Nat.one_le_div_sqrt_log_two hs
-  have hDS : D ≤ S := hD.trans (Nat.log_two_le_div_sqrt_log_two s)
-  have hX : X ≤ 15360 * C * S + 15360 * C := Nat.mul_div_le_mul_div_add _ _ _
-  have hterm : ∀ d, 15360 * C * s / (σ * 8 ^ d) ≤ X / 2 ^ d := fun d => by
-    rw [← Nat.div_div_eq_div_mul]
-    exact Nat.div_le_div_left (Nat.pow_le_pow_left (by norm_num) d) (by positivity)
-  have hgeo : ∑ d ∈ range D, X / 2 ^ d ≤ 2 * X := by
-    have h := sum_div_two_pow_succ_le (2 * X) D
-    have heq : ∀ d, 2 * X / 2 ^ (d + 1) = X / 2 ^ d := fun d => by
-      rw [pow_succ', Nat.mul_div_mul_left X (2 ^ d) two_pos]
-    simpa only [heq] using h
-  calc ∑ d ∈ range D, branchExponent C s d
-      = 4 * ∑ d ∈ range D, 15360 * C * s / (σ * 8 ^ d) + 4 * D := by
-        simp only [branchExponent, sum_add_distrib, ← mul_sum, sum_const, card_range,
-          smul_eq_mul]
-        ring
-    _ ≤ 4 * (2 * X) + 4 * S :=
-        Nat.add_le_add (Nat.mul_le_mul_left _ ((sum_le_sum fun d _ => hterm d).trans hgeo))
-          (Nat.mul_le_mul_left _ hDS)
-    _ ≤ (245760 * C + 4) * S := by
-        have hCS : C ≤ C * S := Nat.le_mul_of_pos_right C hS1
-        have h1 : 15360 * C * S = 15360 * (C * S) := by ring
-        have h2 : (245760 * C + 4) * S = 245760 * (C * S) + 4 * S := by ring
-        omega
+  rw [Nat.le_div_iff_mul_le (Nat.one_le_sqrt_log_two hs)]
+  have hgeo : (∑ d ∈ range D, X / 8 ^ d) * 7 ≤ 8 * X := by
+    have h := (Nat.le_div_iff_mul_le (by decide : 0 < 8 - 1)).1
+      (Nat.geom_sum_le (b := 8) (by decide) X D)
+    linarith
+  have hX : X * σ ≤ 15360 * C * s := Nat.div_mul_le_self _ _
+  have hDσ : D * σ ≤ s :=
+    (Nat.mul_le_mul_right σ hD).trans (Nat.log_two_mul_sqrt_log_two_le s)
+  have heq : ∑ d ∈ range D, branchExponent C s d = 4 * (∑ d ∈ range D, X / 8 ^ d) + 4 * D := by
+    simp only [branchExponent, X, σ, Nat.div_div_eq_div_mul, sum_add_distrib, ← mul_sum,
+      sum_const, card_range, smul_eq_mul]
+    ring
+  rw [heq]
+  nlinarith
 
 end Cslib.Circuits.Frontier.ContractionSchedule

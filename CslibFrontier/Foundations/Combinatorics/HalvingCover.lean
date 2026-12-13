@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Foundations.Data.Nat.Clog
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
-import Mathlib.Tactic
+import Mathlib.Tactic.Push
 
 /-!
 # Covering a Boolean matrix by halving
@@ -31,6 +32,13 @@ picks, and the picks on that side form the cover.
 ## Main results
 
 * `Finset.exists_cover_zero_or_one`: the halving cover.
+
+## References
+
+* [N. Chukhin, A. S. Kulikov, I. Mihajlin and A. V. Smal, *Solving One of Many Instances is
+  Almost as Hard as Solving One*][ChukhinKulikovMihajlinSmal2026]
+* [A. Beimel, S. Ben Daniel, E. Kushilevitz and E. Weinreb, *Choosing, Agreeing, and Eliminating
+  in Communication Complexity*][BeimelBenDanielKushilevitzWeinreb2010]
 -/
 
 public section
@@ -38,19 +46,6 @@ public section
 namespace Finset
 
 variable {α β : Type*}
-
-/-- One halving step costs one level of `⌈log₂ (· + 1)⌉`: if `2 r' ≤ r` and `r ≥ 1`, then
-`⌈log₂ (r' + 1)⌉ + 1 ≤ ⌈log₂ (r + 1)⌉`. -/
-private theorem clog_succ_add_one_le {r r' : ℕ} (h : 2 * r' ≤ r) (hr : 0 < r) :
-    Nat.clog 2 (r' + 1) + 1 ≤ Nat.clog 2 (r + 1) := by
-  set K := Nat.clog 2 (r + 1)
-  have hK : 0 < K := Nat.clog_pos one_lt_two (by omega)
-  have hle : r + 1 ≤ 2 ^ K := Nat.le_pow_clog one_lt_two _
-  obtain ⟨K', hK'⟩ : ∃ K', K = K' + 1 := ⟨K - 1, by omega⟩
-  rw [hK', pow_succ] at hle
-  have : r' + 1 ≤ 2 ^ K' := by omega
-  have := Nat.clog_le_of_le_pow this
-  omega
 
 /-- **The halving cover.** For a Boolean matrix `M` on rows `R` and columns `C`, either some list
 of at most `⌈log₂ (|R| + 1)⌉` columns of `C` has, for every row of `R`, a column where that row
@@ -74,16 +69,12 @@ theorem exists_cover_zero_or_one (M : α → β → Bool) (R : Finset α) (C : F
     obtain ⟨c, hc, hz⟩ := hcol
     set R' := {a ∈ R | M a c = true}
     have hsplit : #R' + #{a ∈ R | M a c = false} = #R := by
-      have := card_filter_add_card_filter_not (s := R) (p := fun a => M a c = true)
-      simp only [Bool.not_eq_true] at this
-      exact this
-    have hlt : #R' < #R := by omega
+      simpa only [Bool.not_eq_true] using
+        card_filter_add_card_filter_not (s := R) (p := fun a => M a c = true)
     rcases ih (#R' + #C) (by omega) R' C rfl with ⟨cs, hcs, hlen, hcov⟩ | ⟨rs, hrs, hlen, hcov⟩
-    · refine .inl ⟨c :: cs, ?_, ?_, fun a ha => ?_⟩
-      · simpa using ⟨hc, hcs⟩
-      · have := clog_succ_add_one_le (r' := #R') (by omega) hR0
-        simp only [List.length_cons]
-        omega
+    · refine .inl ⟨c :: cs, by simpa using ⟨hc, hcs⟩, ?_, fun a ha => ?_⟩
+      · exact (Nat.add_le_add_right hlen 1).trans
+          (Nat.clog_add_one_le_of_le_div one_lt_two (by omega) (by omega))
       · cases hac : M a c
         · exact ⟨c, by simp, hac⟩
         · obtain ⟨c', hc', h'⟩ := hcov a (by simp [R', ha, hac])
@@ -91,36 +82,28 @@ theorem exists_cover_zero_or_one (M : α → β → Bool) (R : Finset α) (C : F
     · exact .inr ⟨rs, fun a ha => (mem_filter.1 (hrs a ha)).1, hlen, hcov⟩
   · -- Otherwise some row has ones in more than half of the columns: double counting.
     push Not at hcol
-    have hrow : ∃ a ∈ R, #C < 2 * #{c ∈ C | M a c = true} := by
-      have hones (c : β) (hc : c ∈ C) : #R < 2 * #{a ∈ R | M a c = true} := by
-        have := hcol c hc
-        have hsplit := card_filter_add_card_filter_not (s := R)
-          (p := fun a => M a c = true)
-        simp only [Bool.not_eq_true] at hsplit
-        omega
+    have hones (c : β) (hc : c ∈ C) : #R < 2 * #{a ∈ R | M a c = true} := by
+      have := hcol c hc
+      have hsplit := card_filter_add_card_filter_not (s := R) (p := fun a => M a c = true)
+      simp only [Bool.not_eq_true] at hsplit
+      omega
+    have hlt : ∑ _a ∈ R, #C < ∑ a ∈ R, 2 * #{c ∈ C | M a c = true} := by
       have hsum : ∑ c ∈ C, #{a ∈ R | M a c = true} = ∑ a ∈ R, #{c ∈ C | M a c = true} :=
         (sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow
           (r := fun a c => M a c = true)).symm
-      have hlt : ∑ _a ∈ R, #C < ∑ a ∈ R, 2 * #{c ∈ C | M a c = true} := by
-        rw [sum_const, smul_eq_mul, ← mul_sum, ← hsum, mul_sum]
-        calc #R * #C = ∑ _c ∈ C, #R := by rw [sum_const, smul_eq_mul, mul_comm]
-          _ < ∑ c ∈ C, 2 * #{a ∈ R | M a c = true} := sum_lt_sum_of_nonempty hC hones
-      obtain ⟨a, ha, h⟩ := exists_lt_of_sum_lt hlt
-      exact ⟨a, ha, h⟩
-    obtain ⟨a, ha, ho⟩ := hrow
+      rw [sum_const_nat (fun _ _ => rfl), ← mul_sum, ← hsum, mul_sum]
+      calc #R * #C = ∑ _c ∈ C, #R := by rw [sum_const_nat (fun _ _ => rfl), mul_comm]
+        _ < ∑ c ∈ C, 2 * #{a ∈ R | M a c = true} := sum_lt_sum_of_nonempty hC hones
+    obtain ⟨a, ha, ho⟩ := exists_lt_of_sum_lt hlt
     set C' := {c ∈ C | M a c = false}
     have hsplit : #{c ∈ C | M a c = true} + #C' = #C := by
-      have := card_filter_add_card_filter_not (s := C) (p := fun c => M a c = true)
-      simp only [Bool.not_eq_true] at this
-      exact this
-    have hlt : #C' < #C := by omega
+      simpa only [Bool.not_eq_true] using
+        card_filter_add_card_filter_not (s := C) (p := fun c => M a c = true)
     rcases ih (#R + #C') (by omega) R C' rfl with ⟨cs, hcs, hlen, hcov⟩ | ⟨rs, hrs, hlen, hcov⟩
     · exact .inl ⟨cs, fun c hc => (mem_filter.1 (hcs c hc)).1, hlen, hcov⟩
-    · refine .inr ⟨a :: rs, ?_, ?_, fun c hc => ?_⟩
-      · simpa using ⟨ha, hrs⟩
-      · have := clog_succ_add_one_le (r' := #C') (by omega) hC0
-        simp only [List.length_cons]
-        omega
+    · refine .inr ⟨a :: rs, by simpa using ⟨ha, hrs⟩, ?_, fun c hc => ?_⟩
+      · exact (Nat.add_le_add_right hlen 1).trans
+          (Nat.clog_add_one_le_of_le_div one_lt_two (by omega) (by omega))
       · cases hac : M a c
         · obtain ⟨a', ha', h'⟩ := hcov c (by simp [C', hc, hac])
           exact ⟨a', by simp [ha'], h'⟩

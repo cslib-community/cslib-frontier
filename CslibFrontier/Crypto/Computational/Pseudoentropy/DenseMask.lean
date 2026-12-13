@@ -14,6 +14,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Crypto.Computational.Pseudoentropy.Selection
 import CslibFrontier.Crypto.Computational.Pseudoentropy.SequenceLearner
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Dense masks against uniform sequence tests
@@ -30,10 +31,9 @@ Neither the program nor its parameters are chosen separately at each input lengt
 
 ## Main results
 
-* `HasGapWithAdvice.eventually_exists_indexed_mask`,
-  `HasGap.eventually_exists_indexed_mask`: one threshold for all tests in an efficient family.
-* `HasGapWithAdvice.eventually_exists_mask`,
-  `HasGap.eventually_exists_mask`: specialize to a single sequence test.
+* `HasGapWithAdvice.eventually_exists_indexed_mask`: one threshold for all tests in an efficient
+  family.
+* `HasGapWithAdvice.eventually_exists_mask`: specialize to a single sequence test.
 
 ## References
 
@@ -60,14 +60,14 @@ allows arbitrary choices of index in the proof without supplying that choice to 
 theorem HasGapWithAdvice.eventually_exists_indexed_mask {pair : SamplablePair} {gap : ℕ → ℝ}
     {advice : ℕ → List Bool} (hpair : pair.HasGapWithAdvice gap advice)
     (test : ℕ × List Bool → ℕ → List (List Bool × Bool) → ProbComp Bool)
-    (htest : IsPPTOn (encPair (encPair (encPair encUnary encBits) encUnary)
+    (htest : IsPPTOn (encProd (encProd (encProd encUnary encBits) encUnary)
       encLabeledSamples) encBool
         (fun ((a, i), samples) => test a i samples))
     {candidates count densityBound inverseGap : ℕ → ℕ} {numerator : ℕ → ℕ → ℕ}
     (hcandidates : ComputableInPolyTime candidates encUnary encUnary)
     (hcount : ComputableInPolyTime count encUnary encUnary)
     (hnumerator : ComputableInPolyTime (fun input => numerator input.1 input.2)
-      (encPair encUnary encUnary) encUnary)
+      (encProd encUnary encUnary) encUnary)
     (hdensity : ComputableInPolyTime densityBound encUnary encUnary)
     (hinverseGap : ComputableInPolyTime inverseGap encUnary encUnary)
     (hgap : ∀ n, 0 < inverseGap n) :
@@ -90,21 +90,18 @@ theorem HasGapWithAdvice.eventually_exists_indexed_mask {pair : SamplablePair} {
   classical
   let source : ℕ → ProbComp (List Bool × Bool) := fun n => (fun value : pair.Observation n × Bool =>
     (pair.encode n value.1, value.2)) <$> pair.latentSample n
-  have hsource : IsPPTOn encUnary (encPair encBits encBool) source := by
-    apply pair.efficient.congr
-    intro n
-    simp only [source, pair.eval_sample, ProbComp.eval_map, pair.eval_latentSample]
+  have hsource : IsPPTOn encUnary (encProd encBits encBool) source :=
+    pair.efficient.congr fun n => by
+      simp only [source, pair.eval_sample, ProbComp.eval_map, pair.eval_latentSample]
   obtain ⟨sizeCoeff, sizeDegree, hsize⟩ := hsource.length_le
   let width := fun n => sizeCoeff * (n + 1) ^ sizeDegree
-  have hwidth : ComputableInPolyTime width encUnary encUnary :=
-    (ComputableInPolyTime.const sizeCoeff).unary_mul'
-      ((ComputableInPolyTime.id'.unary_add' (.const 1)).trans (.unary_pow sizeDegree))
+  have hwidth : ComputableInPolyTime width encUnary encUnary := by polytime [width]
   have hsize' (n : ℕ) (value : pair.Observation n × Bool)
       (hvalue : value ∈ (pair.joint n).support) : (pair.encode n value.1).length ≤ width n := by
     have h := hsize n (pair.encode n value.1, value.2)
       (by simpa only [source, ProbComp.eval_map, pair.eval_latentSample] using
         (PMF.mem_support_map_iff _ _ _).mpr ⟨value, hvalue, rfl⟩)
-    simp only [length_encPair, encBits, Function.Embedding.refl_apply,
+    simp only [length_encProd, encBits, Function.Embedding.refl_apply,
       encBool_apply, List.length_singleton,
       encUnary_apply, List.length_replicate] at h
     dsimp only [width]
@@ -112,20 +109,16 @@ theorem HasGapWithAdvice.eventually_exists_indexed_mask {pair : SamplablePair} {
   obtain ⟨c, d, evaluate, hevaluate, hrealize⟩ :=
     SequenceLearner.exists_evaluator
       (test := fun input : (ℕ × List Bool) × ℕ => test input.1 input.2) htest
-  let base := encPair (encPair encUnary encBits) encUnary
+  let base := encProd (encProd encUnary encBits) encUnary
   let params := fun (a : ℕ × List Bool) (i : ℕ) =>
     SequenceLearner.parameters a.1 (numerator a.1 i) (densityBound a.1) (inverseGap a.1)
       (SavedPrediction.codeBound (base (a, i)).length (count a.1) c d (width a.1) + 1)
-  have hn_base := (ComputableInPolyTime.fst (encPair encUnary encBits) encUnary).fst'
   have hparams : ComputableInPolyTime (fun input : (ℕ × List Bool) × ℕ =>
       params input.1 input.2) base Parameters.encoding :=
-    SequenceLearner.isPolyTime_parameters hn_base
-      ((hn_base.prod (.snd _ _)).trans hnumerator)
-      (hn_base.trans hdensity)
-      (hn_base.trans hinverseGap)
+    SequenceLearner.isPolyTime_parameters (by polytime) (by polytime) (by polytime) (by polytime)
       ((SavedPrediction.isPolyTime_codeBound c d
         (ComputableInPolyTime.encoding_length base)
-        (hn_base.trans hcount) (hn_base.trans hwidth)).unary_add' (.const 1))
+        (by polytime) (by polytime)).unary_add' (.const 1))
   have hrate : ComputableInPolyTime (fun n => (params (n, []) 0).rateBound)
       encUnary encUnary :=
     ((ComputableInPolyTime.const 2).unary_mul' hinverseGap).unary_mul'
@@ -133,13 +126,10 @@ theorem HasGapWithAdvice.eventually_exists_indexed_mask {pair : SamplablePair} {
   let adversary := fun (a : ℕ × List Bool) (i : ℕ) (observation : List Bool) =>
     SequenceLearner.predict evaluate (source a.1) (base (a, i)) (count a.1) c d (width a.1)
       (inverseGap a.1) (params a i) observation
-  have h1 := ComputableInPolyTime.fst base encBits
-  have hn_adv := h1.fst'.fst'
-  have hadversary : IsPPTOn (encPair base encBits) encBool
+  have hadversary : IsPPTOn (encProd base encBits) encBool
       (fun input => adversary input.1.1 input.1.2 input.2) :=
-    SequenceLearner.isPPTOn_predict c d hevaluate (hsource.preprocess hn_adv)
-      (h1.trans (.of_eq fun _ => rfl)) (.snd base encBits) (hn_adv.trans hcount)
-      (hn_adv.trans hwidth) (hn_adv.trans hinverseGap) (h1.trans hparams)
+    SequenceLearner.isPPTOn_predict c d hevaluate (hsource.preprocess (by polytime))
+      (by polytime) (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
   have htolerance : ComputableInPolyTime
       (fun n => 4 * (params (n, []) 0).predictionInverseTolerance) encUnary encUnary :=
     (ComputableInPolyTime.const 4).unary_mul'
@@ -151,8 +141,8 @@ theorem HasGapWithAdvice.eventually_exists_indexed_mask {pair : SamplablePair} {
     (fun n => Nat.mul_pos (by decide) (params (n, []) 0).predictionInverseTolerance_pos)
   have hsmall := SequenceLearner.failureBound_eventually_le (params := fun n => params (n, []) 0)
     (inverseGap := inverseGap) (by change PolynomiallyBounded id; exact .id)
-    hdensity.tidy.polynomiallyBounded hrate.tidy.polynomiallyBounded
-    hinverseGap.tidy.polynomiallyBounded (fun _ => le_rfl)
+    hdensity.polynomiallyBounded hrate.polynomiallyBounded
+    hinverseGap.polynomiallyBounded (fun _ => le_rfl)
   filter_upwards [hsmall, hhard] with n hsmall hhard
   intro i hi hnum hnumBound hthreshold
   specialize hhard i hi
@@ -185,12 +175,9 @@ theorem HasGapWithAdvice.eventually_exists_indexed_mask {pair : SamplablePair} {
       rw [ProbComp.eval_bind, pair.eval_latentSample, bind_apply_toReal]
       simpa only [mask, SequenceLearner.mask_probability, density, State.margin, State.votes]
         using hdense
-    have hnot := fun h => hnone ⟨mask, hdense', hmass, h⟩
-    apply le_of_not_gt
-    intro hgap
-    apply hnot
     have hsourceEq : ProbComp.eval (source n) = ProbComp.eval (pair.sample n) := by
       simp only [source, ProbComp.eval_map, pair.eval_latentSample, pair.eval_sample]
+    refine le_of_not_gt fun hgap => hnone ⟨mask, hdense', hmass, ?_⟩
     simpa only [ProbComp.eval_bind,
       ProbComp.eval_replicate_congr hsourceEq (count n)] using hgap
   have hprediction := SequenceLearner.predict_error (pair.latentSample n)
@@ -211,68 +198,22 @@ theorem HasGapWithAdvice.eventually_exists_indexed_mask {pair : SamplablePair} {
         let value ← pair.latentSample n
         (fun answer => answer == value.2) <$>
           adversary (n, advice n) i (pair.encode n value.1)) := by
-    simp only [pmf_norm, predictionGame, pair.eval_sample, pair.eval_latentSample]
+    simp only [pmf_norm, predictionGame, predictionExperiment, pair.eval_sample,
+      pair.eval_latentSample]
     rfl
   rw [hlaw] at hhard
-  change (PMF.conditionalEntropy (pair.joint n) + gap n) / 2 ≤ _ at hhard
+  change (PMF.conditionalEntropy (pair.joint n) + gap n) / 2 ≤ _ +
+    1 / ↑(4 * (params (n, advice n) i).predictionInverseTolerance) at hhard
   change (params (n, advice n) i).delta ≤ _ at hthreshold
-  have htolerance : (0 : ℝ) < (params (n, advice n) i).predictionInverseTolerance := by
-    exact_mod_cast (params (n, advice n) i).predictionInverseTolerance_pos
-  change (ProbComp.eval (do
-    let value ← pair.latentSample n
-    (fun answer => answer == value.2) <$>
-      adversary (n, advice n) i (pair.encode n value.1)) false).toReal ≤
-      (params (n, advice n) i).delta / 2 -
-        1 / (params (n, advice n) i).predictionInverseTolerance +
-        (SequenceLearner.failureBound (params (n, advice n) i) (inverseGap n) : ℝ) at hprediction
+  change _ ≤ (params (n, advice n) i).delta / 2 -
+    1 / ((params (n, advice n) i).predictionInverseTolerance : ℝ) +
+    (SequenceLearner.failureBound (params (n, advice n) i) (inverseGap n) : ℝ) at hprediction
   change (SequenceLearner.failureBound (params (n, advice n) i) (inverseGap n) : ℝ) ≤
-    1 / (2 * (params (n, advice n) i).predictionInverseTolerance) at hsmall
-  simp only [Nat.cast_mul, Nat.cast_ofNat] at hhard
-  change _ ≤ _ + 1 / (4 * ((params (n, advice n) i).predictionInverseTolerance : ℝ)) at hhard
-  have hpositive : (0 : ℝ) < 1 / (4 * (params (n, advice n) i).predictionInverseTolerance) := by
-    positivity
-  have hhalf : (1 : ℝ) / (2 * (params (n, advice n) i).predictionInverseTolerance) =
-      2 * (1 / (4 * (params (n, advice n) i).predictionInverseTolerance)) := by ring
-  have hwhole : (1 : ℝ) / (params (n, advice n) i).predictionInverseTolerance =
-      4 * (1 / (4 * (params (n, advice n) i).predictionInverseTolerance)) := by ring
+    1 / (2 * ((params (n, advice n) i).predictionInverseTolerance : ℝ)) at hsmall
+  simp only [Nat.cast_mul, Nat.cast_ofNat, one_div, mul_inv_rev] at hhard hprediction hsmall
+  have hinv_pos : (0 : ℝ) < ((params (n, advice n) i).predictionInverseTolerance : ℝ)⁻¹ :=
+    inv_pos.mpr (Nat.cast_pos.mpr (params (n, advice n) i).predictionInverseTolerance_pos)
   linarith
-
-/-- All tests in a uniformly efficient polynomial-size family eventually admit dense soft masks
-with small distinguishing gap whenever their density is valid. The common eventual threshold
-allows arbitrary choices of index in the proof without supplying that choice to the program. -/
-theorem HasGap.eventually_exists_indexed_mask {pair : SamplablePair} {gap : ℕ → ℝ}
-    (hpair : pair.HasGap gap) (test : ℕ → ℕ → List (List Bool × Bool) → ProbComp Bool)
-    (htest : IsPPTOn (encPair (encPair encUnary encUnary) encLabeledSamples) encBool
-        (fun ((n, i), samples) => test n i samples))
-    {candidates count densityBound inverseGap : ℕ → ℕ} {numerator : ℕ → ℕ → ℕ}
-    (hcandidates : ComputableInPolyTime candidates encUnary encUnary)
-    (hcount : ComputableInPolyTime count encUnary encUnary)
-    (hnumerator : ComputableInPolyTime (fun input => numerator input.1 input.2)
-      (encPair encUnary encUnary) encUnary)
-    (hdensity : ComputableInPolyTime densityBound encUnary encUnary)
-    (hinverseGap : ComputableInPolyTime inverseGap encUnary encUnary)
-    (hgap : ∀ n, 0 < inverseGap n) :
-    ∀ᶠ n in atTop, ∀ i < candidates n,
-      0 < numerator n i → numerator n i ≤ dyadicSize (densityBound n) →
-      (numerator n i : ℝ) / dyadicSize (densityBound n) ≤
-        PMF.conditionalEntropy (pair.joint n) + gap n →
-      ∃ mask : pair.Observation n × Bool → ProbComp Bool,
-        (numerator n i : ℝ) / dyadicSize (densityBound n) ≤
-          Pr[pair.latentSample n >>= mask] ∧
-        (∀ value, 0 < Pr[mask value] →
-          1 / (dyadicSize (2 * inverseGap n * dyadicSize (densityBound n)) : ℝ) ≤
-            Pr[mask value]) ∧
-        (Game.advantage
-          (ProbComp.eval (OracleComp.replicate (count n) (pair.sample n) >>= test n i))
-          (ProbComp.eval (OracleComp.replicate (count n) (maskedSample (pair.latentSample n)
-            (fun value => pair.encode n value.1) Prod.snd mask) >>= test n i)) : ℝ) <
-              (dyadicSize (count n) : ℝ) / inverseGap n := by
-  have hp1 := ComputableInPolyTime.fst (encPair (encPair encUnary encBits) encUnary)
-    (encList (encPair encBits encBool))
-  have htest' := htest.preprocess ((hp1.fst'.fst'.prod hp1.snd').prod (.snd _ _))
-  exact (hasGap_iff_hasGapWithAdvice_nil.mp hpair).eventually_exists_indexed_mask
-    (fun a => test a.1) htest'
-    hcandidates hcount hnumerator hdensity hinverseGap hgap
 
 /-- Every advised sequence test eventually admits a dense soft mask with small distinguishing gap.
 The mask may depend on the test, advice and parameter; its positive probabilities are uniformly
@@ -280,7 +221,7 @@ bounded below by the configured dyadic rate. The statement exposes no boosting s
 theorem HasGapWithAdvice.eventually_exists_mask {pair : SamplablePair} {gap : ℕ → ℝ}
     {advice : ℕ → List Bool} (hpair : pair.HasGapWithAdvice gap advice)
     (test : ℕ × List Bool → List (List Bool × Bool) → ProbComp Bool)
-    (htest : IsPPTOn (encPair (encPair encUnary encBits) encLabeledSamples) encBool
+    (htest : IsPPTOn (encProd (encProd encUnary encBits) encLabeledSamples) encBool
         (fun input => test input.1 input.2))
     {count numerator densityBound inverseGap : ℕ → ℕ}
     (hcount : ComputableInPolyTime count encUnary encUnary)
@@ -303,47 +244,13 @@ theorem HasGapWithAdvice.eventually_exists_mask {pair : SamplablePair} {gap : �
           (ProbComp.eval (OracleComp.replicate (count n) (maskedSample (pair.latentSample n)
             (fun value => pair.encode n value.1) Prod.snd mask) >>= test (n, advice n))) : ℝ) <
               (dyadicSize (count n) : ℝ) / inverseGap n := by
-  have hp1 := ComputableInPolyTime.fst (encPair (encPair encUnary encBits) encUnary)
-    (encList (encPair encBits encBool))
-  have htest' := htest.preprocess (hp1.fst'.prod (.snd _ _))
-  have hnum' := (ComputableInPolyTime.fst encUnary encUnary).trans hnumerator
-  have h := hpair.eventually_exists_indexed_mask (fun a _ => test a) htest'
+  have h := hpair.eventually_exists_indexed_mask (fun a _ => test a)
+    (htest.preprocess
+      (prepare := fun p : ((ℕ × List Bool) × ℕ) × List (List Bool × Bool) => (p.1.1, p.2))
+      (by polytime))
     (candidates := fun _ => 1) (numerator := fun n _ => numerator n)
-    (.const 1) hcount hnum' hdensity hinverseGap hgap
+    (.const 1) hcount (by polytime) hdensity hinverseGap hgap
   filter_upwards [h] with n hn
   exact hn 0 (by decide)
-
-/-- Every uniform sequence test eventually admits a dense soft mask with small distinguishing
-gap. The mask may depend on the test and parameter; its positive probabilities are uniformly
-bounded below by the configured dyadic rate. The statement exposes no boosting state. -/
-theorem HasGap.eventually_exists_mask {pair : SamplablePair} {gap : ℕ → ℝ}
-    (hpair : pair.HasGap gap) (test : ℕ → List (List Bool × Bool) → ProbComp Bool)
-    (htest : IsPPTOn (encPair encUnary encLabeledSamples) encBool
-        (fun input => test input.1 input.2))
-    {count numerator densityBound inverseGap : ℕ → ℕ}
-    (hcount : ComputableInPolyTime count encUnary encUnary)
-    (hnumerator : ComputableInPolyTime numerator encUnary encUnary)
-    (hdensity : ComputableInPolyTime densityBound encUnary encUnary)
-    (hinverseGap : ComputableInPolyTime inverseGap encUnary encUnary)
-    (hgap : ∀ n, 0 < inverseGap n) :
-    ∀ᶠ n in atTop, 0 < numerator n → numerator n ≤ dyadicSize (densityBound n) →
-      (numerator n : ℝ) / dyadicSize (densityBound n) ≤
-        PMF.conditionalEntropy (pair.joint n) + gap n →
-      ∃ mask : pair.Observation n × Bool → ProbComp Bool,
-        (numerator n : ℝ) / dyadicSize (densityBound n) ≤
-          Pr[pair.latentSample n >>= mask] ∧
-        (∀ value, 0 < Pr[mask value] →
-          1 / (dyadicSize (2 * inverseGap n * dyadicSize (densityBound n)) : ℝ) ≤
-            Pr[mask value]) ∧
-        (Game.advantage (ProbComp.eval (OracleComp.replicate (count n) (pair.sample n) >>= test n))
-          (ProbComp.eval (OracleComp.replicate (count n) (maskedSample (pair.latentSample n)
-            (fun value => pair.encode n value.1) Prod.snd mask) >>= test n)) : ℝ) <
-              (dyadicSize (count n) : ℝ) / inverseGap n := by
-  have hp1 := ComputableInPolyTime.fst (encPair encUnary encBits)
-    (encList (encPair encBits encBool))
-  have htest' := htest.preprocess (hp1.fst'.prod (.snd _ _))
-  exact (hasGap_iff_hasGapWithAdvice_nil.mp hpair).eventually_exists_mask
-    (fun a => test a.1) htest'
-    hcount hnumerator hdensity hinverseGap hgap
 
 end Cslib.Crypto.Pseudoentropy.SamplablePair

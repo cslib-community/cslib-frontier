@@ -1,24 +1,33 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger, Karn Seth, OpenAI. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Karn Seth, OpenAI, Matthew Doty. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger, Karn Seth, OpenAI
+Authors: Samuel Schlesinger, Karn Seth, OpenAI, Matthew Doty
 -/
 
 module
 -- upstream: candidate (Mathlib, `Mathlib/Data/Rat/Lemmas.lean`)
 
 public import CslibFrontier.Init
+public import Mathlib.Data.Rat.Floor
 public import Mathlib.Data.Rat.Lemmas
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Algebra.Order.Field.Rat
 import Mathlib.Algebra.Order.Ring.Unbundled.Rat
 
 /-!
-# Properties of integer quotients `Rat.divInt`
+# Properties of integer quotients `Rat.divInt` and rational heights
 
-Elementary properties of `Rat.divInt a b`: the reduced numerator magnitude in terms of
+Elementary properties of `Rat.divInt a b` (the reduced numerator magnitude in terms of
 `Nat.gcd a.natAbs b.natAbs`, the numerator sign bit, and magnitude bounds on numerator and
-denominator.
+denominator), together with the multiplicative rational height `Rat.height`.
+
+`Rat.roundDown` and `Rat.roundUp` round a rational to an integer multiple of `1 / c` for a
+positive rational scale `c`. The rounded values bracket the input (`Rat.roundDown_le` and
+`Rat.le_roundUp`).
+
+## Main definitions
+
+* `Rat.height`: multiplicative rational height `max q.num.natAbs q.den`.
 
 ## Main results
 
@@ -30,8 +39,11 @@ denominator.
 * `Rat.decide_num_divInt_lt_zero`: unconditional numerator sign bit.
 * `Rat.natAbs_num_add_le`, `Rat.den_add_le`, `Rat.natAbs_num_sub_le`, `Rat.den_sub_le`,
   `Rat.natAbs_num_mul_le`, `Rat.den_mul_le`, `Rat.natAbs_num_inv_le`, `Rat.den_inv_le`,
-  `Rat.natAbs_num_div_le`, `Rat.den_div_le`: numerator magnitude and denominator bounds for
-  rational arithmetic operations.
+  `Rat.natAbs_num_div_le`, `Rat.den_div_le`, `Rat.natAbs_num_intCast_div_le`,
+  `Rat.den_intCast_div_le`: numerator magnitude and denominator bounds for rational arithmetic
+  operations.
+* `Rat.height_inv`, `Rat.height_divInt_le`, `Rat.height_mul_le`, `Rat.height_div_le`,
+  `Rat.height_add_le`: arithmetic height bounds.
 -/
 
 public section
@@ -70,25 +82,8 @@ theorem den_divInt_le (a b : ℤ) (hb : b ≠ 0) :
 theorem decide_num_divInt_lt_zero_of_ne_zero (a b : ℤ) (hb : b ≠ 0) :
     decide ((Rat.divInt a b).num < 0) =
       if a = 0 then false else (decide (a < 0) ^^ decide (b < 0)) := by
-  have hs : (Rat.divInt a b).num < 0 ↔ (a : ℚ) / (b : ℚ) < 0 := by
-    rw [← Rat.num_neg, Rat.divInt_eq_div]
-  simp only [hs]
-  by_cases ha : a = 0
-  · simp [ha]
-  · simp only [ha, ↓reduceIte]
-    rcases lt_or_gt_of_ne ha with hna | hpa <;> rcases lt_or_gt_of_ne hb with hnb | hpb
-    · have hp : (0 : ℚ) < (a : ℚ) / (b : ℚ) :=
-        div_pos_of_neg_of_neg (by exact_mod_cast hna) (by exact_mod_cast hnb)
-      simp [hna, hnb, not_lt_of_ge hp.le]
-    · have hn : (a : ℚ) / (b : ℚ) < 0 :=
-        div_neg_of_neg_of_pos (by exact_mod_cast hna) (by exact_mod_cast hpb)
-      simp [hna, not_lt_of_gt hpb, hn]
-    · have hn : (a : ℚ) / (b : ℚ) < 0 :=
-        div_neg_of_pos_of_neg (by exact_mod_cast hpa) (by exact_mod_cast hnb)
-      simp [not_lt_of_gt hpa, hnb, hn]
-    · have hp : (0 : ℚ) < (a : ℚ) / (b : ℚ) :=
-        div_pos (by exact_mod_cast hpa) (by exact_mod_cast hpb)
-      simp [not_lt_of_gt hpa, not_lt_of_gt hpb, not_lt_of_ge hp.le]
+  simp only [Rat.num_neg, Rat.divInt_eq_div, div_neg_iff, Int.cast_lt_zero, Int.cast_pos]
+  split_ifs <;> grind
 
 /-- Sign bit of `Rat.divInt a b` for arbitrary integers `a, b`. -/
 theorem decide_num_divInt_lt_zero (a b : ℤ) :
@@ -113,34 +108,29 @@ theorem natAbs_num_add_le (a b : ℚ) :
 /-- Reduced denominator of `a + b` is bounded by `a.den * b.den`. -/
 theorem den_add_le (a b : ℚ) : (a + b).den ≤ a.den * b.den := by
   rw [Rat.add_def', Rat.mkRat_eq_divInt]
-  have hd : ((a.den * b.den : ℕ) : ℤ) ≠ 0 :=
-    Int.ofNat_ne_zero.mpr (Nat.mul_ne_zero a.den_nz b.den_nz)
-  simpa only [Int.natAbs_natCast] using Rat.den_divInt_le _ _ hd
+  simpa only [Int.natAbs_natCast] using
+    Rat.den_divInt_le _ _ (Nat.cast_ne_zero.mpr (mul_ne_zero a.den_nz b.den_nz))
 
 /-- Reduced numerator magnitude of `a - b` is bounded by `|a.num| * b.den + |b.num| * a.den`. -/
 theorem natAbs_num_sub_le (a b : ℚ) :
     (a - b).num.natAbs ≤ a.num.natAbs * b.den + b.num.natAbs * a.den := by
-  rw [sub_eq_add_neg]
-  simpa using natAbs_num_add_le a (-b)
+  simpa [sub_eq_add_neg] using natAbs_num_add_le a (-b)
 
 /-- Reduced denominator of `a - b` is bounded by `a.den * b.den`. -/
 theorem den_sub_le (a b : ℚ) : (a - b).den ≤ a.den * b.den := by
-  rw [sub_eq_add_neg]
-  simpa using den_add_le a (-b)
+  simpa [sub_eq_add_neg] using den_add_le a (-b)
 
 /-- Reduced numerator magnitude of `a * b` is bounded by `|a.num| * |b.num|`. -/
 theorem natAbs_num_mul_le (a b : ℚ) : (a * b).num.natAbs ≤ a.num.natAbs * b.num.natAbs := by
   rw [Rat.mul_def', Rat.mkRat_eq_divInt]
-  have hd : ((a.den * b.den : ℕ) : ℤ) ≠ 0 :=
-    Int.ofNat_ne_zero.mpr (Nat.mul_ne_zero a.den_nz b.den_nz)
-  simpa only [Int.natAbs_mul] using Rat.natAbs_num_divInt_le (a.num * b.num) _ hd
+  simpa only [Int.natAbs_mul] using Rat.natAbs_num_divInt_le (a.num * b.num) _
+    (Nat.cast_ne_zero.mpr (mul_ne_zero a.den_nz b.den_nz))
 
 /-- Reduced denominator of `a * b` is bounded by `a.den * b.den`. -/
 theorem den_mul_le (a b : ℚ) : (a * b).den ≤ a.den * b.den := by
   rw [Rat.mul_def', Rat.mkRat_eq_divInt]
-  have hd : ((a.den * b.den : ℕ) : ℤ) ≠ 0 :=
-    Int.ofNat_ne_zero.mpr (Nat.mul_ne_zero a.den_nz b.den_nz)
-  simpa only [Int.natAbs_natCast] using Rat.den_divInt_le (a.num * b.num) _ hd
+  simpa only [Int.natAbs_natCast] using
+    Rat.den_divInt_le (a.num * b.num) _ (Nat.cast_ne_zero.mpr (mul_ne_zero a.den_nz b.den_nz))
 
 /-- Reduced numerator magnitude of `a⁻¹` is bounded by `a.den`. -/
 theorem natAbs_num_inv_le (a : ℚ) : a⁻¹.num.natAbs ≤ a.den := by
@@ -165,5 +155,95 @@ theorem natAbs_num_div_le (a b : ℚ) : (a / b).num.natAbs ≤ a.num.natAbs * b.
 theorem den_div_le (a b : ℚ) : (a / b).den ≤ a.den * max b.num.natAbs 1 := by
   rw [div_eq_mul_inv]
   exact (den_mul_le a b⁻¹).trans (Nat.mul_le_mul_left _ (den_inv_le b))
+
+/-- Reduced numerator magnitude of `(m : ℚ) / n` is bounded by `|m|`. -/
+theorem natAbs_num_intCast_div_le (m n : ℤ) : ((m : ℚ) / n).num.natAbs ≤ m.natAbs := by
+  simpa only [Rat.num_intCast, Rat.den_intCast, mul_one] using natAbs_num_div_le (m : ℚ) (n : ℚ)
+
+/-- Reduced denominator of `(m : ℚ) / n` is bounded by `|n|` for `n ≠ 0`. -/
+theorem den_intCast_div_le (m : ℤ) {n : ℤ} (hn : n ≠ 0) : ((m : ℚ) / n).den ≤ n.natAbs := by
+  rw [← Rat.divInt_eq_div]
+  exact den_divInt_le m n hn
+
+/-- Multiplicative height `max |num| den` of a rational number `q`. -/
+@[expose] def height (q : ℚ) : ℕ :=
+  max q.num.natAbs q.den
+
+theorem height_def (q : ℚ) : q.height = max q.num.natAbs q.den :=
+  rfl
+
+theorem natAbs_num_le_height (q : ℚ) : q.num.natAbs ≤ height q :=
+  le_max_left _ _
+
+theorem den_le_height (q : ℚ) : q.den ≤ height q :=
+  le_max_right _ _
+
+theorem one_le_height (q : ℚ) : 1 ≤ height q :=
+  le_trans q.den_nz.bot_lt (den_le_height q)
+
+@[simp]
+theorem height_zero : height 0 = 1 := by
+  simp [height]
+
+@[simp]
+theorem height_one : height 1 = 1 := by
+  simp [height]
+
+@[simp]
+theorem height_neg (q : ℚ) : height (-q) = height q := by
+  simp [height]
+
+theorem height_inv {q : ℚ} (hq : q ≠ 0) : height q⁻¹ = height q := by
+  rw [height, height, Rat.num_inv, Int.natAbs_mul,
+    Int.natAbs_sign_of_ne_zero (Rat.num_ne_zero.mpr hq), Int.natAbs_natCast, one_mul,
+    Rat.den_inv_of_ne_zero hq, max_comm]
+
+theorem height_divInt_le (a b : ℤ) (hb : b ≠ 0) :
+    height (Rat.divInt a b) ≤ max a.natAbs b.natAbs :=
+  max_le (le_trans (Rat.natAbs_num_divInt_le a b hb) (le_max_left _ _))
+    (le_trans (Rat.den_divInt_le a b hb) (le_max_right _ _))
+
+theorem height_mul_le (p q : ℚ) : height (p * q) ≤ height p * height q :=
+  max_le
+    ((natAbs_num_mul_le p q).trans
+      (Nat.mul_le_mul (natAbs_num_le_height p) (natAbs_num_le_height q)))
+    ((den_mul_le p q).trans (Nat.mul_le_mul (den_le_height p) (den_le_height q)))
+
+/-- Multiplicative height of `p / q` is bounded by `height p * height q`. -/
+theorem height_div_le (p q : ℚ) : height (p / q) ≤ height p * height q :=
+  max_le
+    ((natAbs_num_div_le p q).trans
+      (Nat.mul_le_mul (natAbs_num_le_height p) (den_le_height q)))
+    ((den_div_le p q).trans
+      (Nat.mul_le_mul (den_le_height p) (max_le (natAbs_num_le_height q) (one_le_height q))))
+
+theorem height_add_le (p q : ℚ) : height (p + q) ≤ 2 * height p * height q := by
+  have h1 := Nat.mul_le_mul (natAbs_num_le_height p) (den_le_height q)
+  have h2 := (Nat.mul_le_mul (natAbs_num_le_height q) (den_le_height p)).trans_eq (mul_comm _ _)
+  have h3 := Nat.mul_le_mul (den_le_height p) (den_le_height q)
+  have hnum := natAbs_num_add_le p q
+  have hden := den_add_le p q
+  rw [height, max_le_iff, mul_assoc]
+  omega
+
+end Rat
+
+namespace Rat
+
+/-- For `0 < c`, the greatest integer multiple of `1 / c` at most `q`, computed as `⌊q * c⌋ / c`.
+The formula gives `0` when `c = 0`. -/
+@[expose] def roundDown (c q : ℚ) : ℚ := ⌊q * c⌋ / c
+
+/-- For `0 < c`, the least integer multiple of `1 / c` at least `q`, computed as `⌈q * c⌉ / c`.
+The formula gives `0` when `c = 0`. -/
+@[expose] def roundUp (c q : ℚ) : ℚ := ⌈q * c⌉ / c
+
+/-- Rounding down at a positive scale gives a lower bound on the input. -/
+theorem roundDown_le {c : ℚ} (hc : 0 < c) (q : ℚ) : roundDown c q ≤ q :=
+  (div_le_iff₀ hc).2 (Int.floor_le _)
+
+/-- Rounding up at a positive scale gives an upper bound on the input. -/
+theorem le_roundUp {c : ℚ} (hc : 0 < c) (q : ℚ) : q ≤ roundUp c q :=
+  (le_div_iff₀ hc).2 (Int.le_ceil _)
 
 end Rat

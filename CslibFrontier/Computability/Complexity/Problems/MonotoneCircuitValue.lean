@@ -10,7 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.CircuitValue
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace
 public import CslibFrontier.Computability.Circuit.Monotone.Basic
-public import CslibFrontier.Computability.Circuit.Encoding.MapOp
+import CslibFrontier.Computability.Circuit.Encoding.MapOp
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 
 /-!
 # The monotone circuit value problem
@@ -18,11 +19,11 @@ public import CslibFrontier.Computability.Circuit.Encoding.MapOp
 The *monotone circuit value problem* asks whether a monotone circuit (`Cslib.Circuits.Monotone`:
 constants, binary conjunction and binary disjunction, no negation) outputs true on a given input
 [Goldschlager1977], [Arora and Barak, Section 6.7][AroraBarak09]. As for the circuit value problem
-(`Cslib.Complexity.CircuitValue`), an instance is a circuit with one output and `n` inputs
-together with an input in `BitString n`. A monotone circuit is encoded as the same circuit read in
-the De Morgan basis (`Cslib.Circuits.Monotone.toDeMorgan`), so an encoded instance of the monotone
-problem is an encoded instance of the circuit value problem
-(`Cslib.Complexity.encMonotoneCircuitValue`).
+(`Cslib.Complexity.CircuitValue`), an instance (`Cslib.Complexity.MonotoneCircuitValueInstance`) is
+a single-output monotone circuit of arity `n` together with an input in `BitString n`. A monotone
+circuit is encoded as the same circuit read in the De Morgan basis
+(`Cslib.Circuits.Monotone.toDeMorgan`), so an encoded instance of the monotone problem is an encoded
+instance of the circuit value problem (`Cslib.Complexity.encMonotoneCircuitValue`).
 
 The problem reduces to the circuit value problem in logarithmic space, indeed by the identity on
 encodings (`Cslib.Complexity.MonotoneCircuitValue.logSpaceReducible_circuitValue`), and hence is in
@@ -32,9 +33,16 @@ reductions
 
 ## Main definitions
 
+* `Cslib.Complexity.MonotoneCircuitValueInstance`: an instance `(arity, circuit, input)` of the
+  monotone circuit value problem.
 * `Cslib.Complexity.MonotoneCircuitValue`: the instances whose monotone circuit outputs true.
 * `Cslib.Complexity.MonotoneCircuitValue.toDeMorgan`: an instance read in the De Morgan basis.
 * `Cslib.Complexity.encMonotoneCircuitValue`: the encoding of instances.
+* `Cslib.Complexity.MonotoneCircuitValueInstance.gateList` lists gates in program order.
+  `Cslib.Complexity.MonotoneCircuitValueInstance.gateList_length` gives the gate count and
+  `Cslib.Complexity.MonotoneCircuitValueInstance.getElem_gateList` identifies each entry.
+* `Cslib.Complexity.MonotoneCircuitValueInstance.trace` reads a wire by number.
+  `Cslib.Complexity.MonotoneCircuitValueInstance.trace_toNat` relates it to the typed wire.
 
 ## Main results
 
@@ -43,6 +51,11 @@ reductions
 * `Cslib.Complexity.MonotoneCircuitValue.logSpaceReducible_circuitValue`: the monotone problem
   reduces to the circuit value problem.
 * `Cslib.Complexity.MonotoneCircuitValue.mem_P`: the monotone circuit value problem is in `P`.
+* `Cslib.Complexity.MonotoneCircuitValueInstance.arity_logSpace`,
+  `Cslib.Complexity.MonotoneCircuitValueInstance.gateList_logSpace`,
+  `Cslib.Complexity.MonotoneCircuitValueInstance.input_logSpace` and
+  `Cslib.Complexity.MonotoneCircuitValueInstance.output_logSpace`: access to the parts of
+  an instance in logarithmic space.
 
 ## References
 
@@ -51,42 +64,50 @@ reductions
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Section 6.7][AroraBarak09]
 -/
 
-@[expose] public section
-
-
+public section
 
 namespace Cslib.Complexity
 
 open Circuits Circuits.Boolean Turing.MultiTapeTM
 
+/-- An instance of **Monotone Circuit Value**: an input arity, a single-output monotone circuit of
+that arity, and an input bit-string. -/
+@[ext]
+structure MonotoneCircuitValueInstance where
+  /-- The number of input wires. -/
+  arity : ℕ
+  /-- The single-output monotone circuit on `arity` inputs. -/
+  circuit : Circuit Monotone.signature arity 1
+  /-- The input bit-string of length `arity`. -/
+  input : BitString arity
+
 /-- **The monotone circuit value problem**: the monotone circuits with one output, each with an
 input of its arity, whose output on that input is true [Goldschlager1977]. -/
-def MonotoneCircuitValue : Set (Σ n, Circuit Monotone.signature n 1 × BitString n) :=
-  {x | x.2.1.eval Monotone.interpretation x.2.2 0 = true}
+@[expose] def MonotoneCircuitValue : Set MonotoneCircuitValueInstance :=
+  {x | x.circuit.eval Monotone.interpretation x.input 0 = true}
 
-theorem mem_MonotoneCircuitValue {x : Σ n, Circuit Monotone.signature n 1 × BitString n} :
-    x ∈ MonotoneCircuitValue ↔ x.2.1.eval Monotone.interpretation x.2.2 0 = true :=
+@[simp] theorem mem_MonotoneCircuitValue {x : MonotoneCircuitValueInstance} :
+    x ∈ MonotoneCircuitValue ↔ x.circuit.eval Monotone.interpretation x.input 0 = true :=
   Iff.rfl
 
 namespace MonotoneCircuitValue
 
 /-- A monotone instance read as an instance of the circuit value problem, in the De Morgan
 basis. -/
-def toDeMorgan (x : Σ n, Circuit Monotone.signature n 1 × BitString n) :
+@[expose] def toDeMorgan (x : MonotoneCircuitValueInstance) :
     Σ n, Circuit signature n 1 × BitString n :=
-  ⟨x.1, x.2.1.mapOp Monotone.toDeMorgan, x.2.2⟩
+  ⟨x.arity, x.circuit.mapOp Monotone.toDeMorgan, x.input⟩
 
 theorem toDeMorgan_injective : Function.Injective toDeMorgan := by
   rintro ⟨n, c, x⟩ ⟨n', c', x'⟩ h
   simp only [toDeMorgan, Sigma.mk.injEq] at h
   obtain ⟨rfl, h⟩ := h
-  obtain ⟨hc, hx⟩ := Prod.ext_iff.1 (eq_of_heq h)
+  obtain ⟨hc, rfl⟩ := Prod.ext_iff.1 (eq_of_heq h)
   obtain rfl := Circuit.mapOp_injective _ Monotone.toDeMorgan_injective hc
-  obtain rfl := hx
   rfl
 
 /-- A monotone instance is a yes-instance exactly when its De Morgan reading is. -/
-theorem mem_iff_toDeMorgan_mem {x : Σ n, Circuit Monotone.signature n 1 × BitString n} :
+theorem mem_iff_toDeMorgan_mem {x : MonotoneCircuitValueInstance} :
     x ∈ MonotoneCircuitValue ↔ toDeMorgan x ∈ CircuitValue := by
   rw [mem_MonotoneCircuitValue, mem_CircuitValue, toDeMorgan,
     Circuit.eval_mapOp (I := Monotone.interpretation)]
@@ -95,11 +116,11 @@ end MonotoneCircuitValue
 
 /-- Instances of the monotone circuit value problem, encoded as the instances of the circuit value
 problem with the same circuit read in the De Morgan basis (`encCircuitValue`). -/
-def encMonotoneCircuitValue : (Σ n, Circuit Monotone.signature n 1 × BitString n) ↪ List Bool :=
+@[expose] def encMonotoneCircuitValue : MonotoneCircuitValueInstance ↪ List Bool :=
   ⟨fun x => encCircuitValue (MonotoneCircuitValue.toDeMorgan x),
     encCircuitValue.injective.comp MonotoneCircuitValue.toDeMorgan_injective⟩
 
-theorem encMonotoneCircuitValue_apply (x : Σ n, Circuit Monotone.signature n 1 × BitString n) :
+theorem encMonotoneCircuitValue_apply (x : MonotoneCircuitValueInstance) :
     encMonotoneCircuitValue x = encCircuitValue (MonotoneCircuitValue.toDeMorgan x) :=
   rfl
 
@@ -109,16 +130,69 @@ namespace MonotoneCircuitValue
 space, indeed by the identity on encodings. -/
 theorem logSpaceReducible_circuitValue :
     LogSpaceReducible encMonotoneCircuitValue encCircuitValue MonotoneCircuitValue CircuitValue :=
-  ⟨toDeMorgan, by
-    obtain ⟨t, c, k, State, hfin, tm, htm⟩ :=
-      ComputableInLogSpace.id (encIn := encMonotoneCircuitValue)
-    exact ⟨t, c, k, State, hfin, tm, fun x => htm x⟩,
-    fun _ => mem_iff_toDeMorgan_mem⟩
+  ⟨toDeMorgan, .of_eq fun _ => rfl, fun _ => mem_iff_toDeMorgan_mem⟩
 
 /-- **The monotone circuit value problem is in `P`.** -/
 theorem mem_P : MonotoneCircuitValue ∈ P encMonotoneCircuitValue :=
   logSpaceReducible_circuitValue.polyTimeReducible.mem_P CircuitValue.mem_P
 
 end MonotoneCircuitValue
+
+namespace MonotoneCircuitValueInstance
+
+/-- Encoded gates in program order. Gate `j` has wire number `x.arity + j`. -/
+@[expose] def gateList (x : MonotoneCircuitValueInstance) : List (Boolean.Op × List ℕ) :=
+  (x.circuit.mapOp Monotone.toDeMorgan).code.1
+
+theorem gateList_length (x : MonotoneCircuitValueInstance) :
+    x.gateList.length = x.circuit.size := Circuit.length_code_fst _
+
+/-- The encoded gate records the operation and the wire numbers of the corresponding line. -/
+theorem getElem_gateList (x : MonotoneCircuitValueInstance) (k : Fin x.circuit.size) :
+    x.gateList[k.val]'(x.gateList_length.symm ▸ k.isLt) =
+      (Monotone.toDeMorgan (x.circuit.program.lines k).op,
+        List.ofFn fun a => ((x.circuit.program.lines k).wires a).toNat) := by
+  simp only [gateList, Circuit.code_mapOp]
+  simp only [Circuit.code, Program.code_eq_ofFn_lines, List.getElem_map,
+    List.getElem_ofFn, Line.code]
+
+/-- The Boolean carried by a wire, defaulting to `false` beyond the last wire. -/
+@[expose] def trace (x : MonotoneCircuitValueInstance) (i : ℕ) : Bool :=
+  (List.ofFn x.input ++ List.ofFn (x.circuit.program.eval Monotone.interpretation x.input)).getD
+    i false
+
+theorem trace_toNat (x : MonotoneCircuitValueInstance) (i : Wire x.arity x.circuit.size) :
+    x.trace i.toNat = x.circuit.program.trace Monotone.interpretation x.input i :=
+  Wire.getD_append_toNat x.input (x.circuit.program.eval Monotone.interpretation x.input) false i
+
+private theorem raw_logSpace :
+    ComputableInLogSpace (fun x : MonotoneCircuitValueInstance =>
+      ((x.arity, (x.circuit.mapOp Monotone.toDeMorgan).code), List.ofFn x.input))
+      encMonotoneCircuitValue (encProd (encProd encUnary encCode) encBits) :=
+  .of_eq fun _ => rfl
+
+variable {α : Type} {enc : α ↪ List Bool} {x : α → MonotoneCircuitValueInstance}
+
+@[fun_prop]
+theorem arity_logSpace (hx : ComputableInLogSpace x enc encMonotoneCircuitValue) :
+    ComputableInLogSpace (fun a => (x a).arity) enc encUnary :=
+  raw_logSpace.fst'.fst'.comp' hx
+
+@[fun_prop]
+theorem gateList_logSpace (hx : ComputableInLogSpace x enc encMonotoneCircuitValue) :
+    ComputableInLogSpace (fun a => (x a).gateList) enc (encList encGate) :=
+  raw_logSpace.fst'.snd'.fst'.comp' hx
+
+@[fun_prop]
+theorem input_logSpace (hx : ComputableInLogSpace x enc encMonotoneCircuitValue) :
+    ComputableInLogSpace (fun a => List.ofFn (x a).input) enc encBits :=
+  raw_logSpace.snd'.comp' hx
+
+@[fun_prop]
+theorem output_logSpace (hx : ComputableInLogSpace x enc encMonotoneCircuitValue) :
+    ComputableInLogSpace (fun a => ((x a).circuit.outputs 0).toNat) enc encNat :=
+  (ComputableInLogSpace.listHeadD 0).comp' (raw_logSpace.fst'.snd'.snd'.comp' hx)
+
+end MonotoneCircuitValueInstance
 
 end Cslib.Complexity

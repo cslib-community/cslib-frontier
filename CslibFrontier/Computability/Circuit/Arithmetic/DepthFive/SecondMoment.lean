@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.FirstMome
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.FourPath
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.WordSum
 import CslibFrontier.Foundations.Combinatorics.CompositionMomentLinear
+import CslibFrontier.Foundations.Data.Finset.CardFilter
+import CslibFrontier.Tactic.LRATTauto
 
 /-!
 # The second trace moment of iterated matrix multiplication
@@ -110,7 +112,7 @@ private theorem sum_prod_two_le (q : Fin p.n → Prop) [DecidablePred q]
     have h21 : c = c₂ c.1 → c₁ c.1 = c₂ c.1 → c = c₁ c.1 := fun a b => a.trans b.symm
     have hpos₁ : G + e₁ c.1 ≠ 0 := by positivity
     have hpos₂ : G + e₂ c.1 ≠ 0 := by positivity
-    split_ifs <;> first | (exfalso; tauto) | (push_cast; field_simp; ring) |
+    split_ifs <;> first | (exfalso; lrat_tauto) | (push_cast; field_simp; ring) |
       (push_cast; field_simp)
 
 theorem Quad.weight_nonneg (hp : p.Good) (W : Quad p.n) (τ : Bool) (t : Fin p.n) :
@@ -123,12 +125,12 @@ theorem Quad.weight_nonneg (hp : p.Good) (W : Quad p.n) (τ : Bool) (t : Fin p.n
 /-- The moment of the local polynomial of a differentiated layer. -/
 private theorem weight_of_isV (hp : p.Good) (W : Quad p.n) {s : Fin p.n} (hs : p.isV s) :
     ((p.a : ℝ) / p.v + ((if p.isV s then 0 else 1 : ℕ) : ℝ)) * ((p.a : ℝ) / p.v + W.shift p s) +
-        (if W.1.1.edge s = W.mate s then ((p.a : ℝ) / p.v) ^ 2 + (p.a : ℝ) / p.v else 0) =
+        (if W.P.edge s = W.mate s then ((p.a : ℝ) / p.v) ^ 2 + (p.a : ℝ) / p.v else 0) =
       W.weight p (W.type s) s := by
   have ha : (0 : ℝ) < p.a := by exact_mod_cast hp.a_pos
   have hv : (0 : ℝ) < p.v := by exact_mod_cast hp.v_pos
   have hα : p.α⁻¹ = 1 + (p.v : ℝ) / p.a := by rw [Params.α, inv_div]; field_simp
-  by_cases hpq : W.1.1.edge s = W.1.2.edge s
+  by_cases hpq : W.P.edge s = W.Q.edge s
   · simp only [Quad.weight, Quad.type, Quad.mate, Quad.shift, hs, hpq, hα, ne_eq,
       not_true_eq_false, decide_false, ite_true, Nat.cast_zero, add_zero, Bool.false_eq_true,
       ite_false, mul_ite, mul_one, mul_zero]
@@ -143,11 +145,11 @@ private theorem weight_of_isV (hp : p.Good) (W : Quad p.n) {s : Fin p.n} (hs : p
 /-- The moment of the local polynomial of a multiplied layer. -/
 private theorem weight_of_not_isV (hp : p.Good) (W : Quad p.n) {s : Fin p.n} (hs : ¬ p.isV s) :
     ((p.b : ℝ) / p.u + ((if p.isV s then 0 else 1 : ℕ) : ℝ)) * ((p.b : ℝ) / p.u + W.shift p s) +
-        (if W.1.1.edge s = W.mate s then ((p.b : ℝ) / p.u) ^ 2 + (p.b : ℝ) / p.u else 0) =
+        (if W.P.edge s = W.mate s then ((p.b : ℝ) / p.u) ^ 2 + (p.b : ℝ) / p.u else 0) =
       W.weight p (W.type s) s := by
   have hb : (0 : ℝ) < p.b := by exact_mod_cast hp.b_pos
   have hu : (0 : ℝ) < p.u := by exact_mod_cast hp.u_pos
-  by_cases hpq : W.1.1.edge s = W.1.2.edge s
+  by_cases hpq : W.P.edge s = W.Q.edge s
   · simp only [hs, Bool.false_eq_true, ↓reduceIte, Nat.cast_one, Quad.shift, hpq, iff_false,
       not_true_eq_false, Quad.mate, Quad.weight, Quad.type, ne_eq, decide_false, Params.β, mul_ite,
       mul_one, mul_zero]
@@ -166,22 +168,22 @@ polynomials of four paths is at most the dimension of the slice times the produc
 geometric moments. -/
 theorem sum_local_le (hp : p.Good) (hcard : (Finset.univ.filter fun t => p.isV t).card = p.k)
     (W : Quad p.n) :
-    ((∑ M : Slice p (p.a, p.b), ∏ t, W.local p M.1 t : ℕ) : ℝ) ≤
+    ((∑ M : Slice p (p.a, p.b), ∏ t, W.local p M.val t : ℕ) : ℝ) ≤
       p.D * ∏ t, W.weight p (W.type t) t := by
   have hSV : p.varV.Nonempty := Finset.card_pos.1 (card_varV hcard ▸ hp.v_pos)
   have hSU : p.varU.Nonempty := Finset.card_pos.1 (card_varU hcard ▸ hp.u_pos)
-  have hsplit : ∑ M : Slice p (p.a, p.b), ∏ t, W.local p M.1 t =
+  have hsplit : ∑ M : Slice p (p.a, p.b), ∏ t, W.local p M.val t =
       (∑ x ∈ p.varV.finsuppAntidiag p.a, ∏ s with p.isV s, W.local p x s) *
         ∑ y ∈ p.varU.finsuppAntidiag p.b, ∏ s with ¬ p.isV s, W.local p y s := by
     rw [← sum_slice_mul p.a p.b (fun x => ∏ s with p.isV s, W.local p x s)
       (fun y => ∏ s with ¬ p.isV s, W.local p y s)
       (fun x y h => Finset.prod_congr rfl fun s hs => by
         have hs' := (Finset.mem_filter.1 hs).2
-        rw [Quad.local, Quad.local, h (W.1.1.edge s) hs',
+        rw [Quad.local, Quad.local, h (W.P.edge s) hs',
           h (W.mate s) (by change p.isV (W.mate s).1 = true; rwa [W.mate_fst])])
       (fun x y h => Finset.prod_congr rfl fun s hs => by
         have hs' := (Finset.mem_filter.1 hs).2
-        rw [Quad.local, Quad.local, h (W.1.1.edge s) hs',
+        rw [Quad.local, Quad.local, h (W.P.edge s) hs',
           h (W.mate s) (by change ¬ p.isV (W.mate s).1 = true; rwa [W.mate_fst])])]
     exact Finset.sum_congr rfl fun M _ =>
       (Finset.prod_filter_mul_prod_filter_not _ (fun t => (p.isV t : Prop)) _).symm
@@ -189,23 +191,23 @@ theorem sum_local_le (hp : p.Good) (hcard : (Finset.univ.filter fun t => p.isV t
       p.varV.card.multichoose p.a * ∏ s with p.isV s,
         (((p.a : ℝ) / p.varV.card + ((if p.isV s then 0 else 1 : ℕ) : ℝ)) *
             ((p.a : ℝ) / p.varV.card + W.shift p s) +
-          if W.1.1.edge s = W.mate s then ((p.a : ℝ) / p.varV.card) ^ 2 + (p.a : ℝ) / p.varV.card
+          if W.P.edge s = W.mate s then ((p.a : ℝ) / p.varV.card) ^ 2 + (p.a : ℝ) / p.varV.card
           else 0) :=
-    sum_prod_two_le (fun t => p.isV t) p.varV rfl hSV (fun t => W.1.1.edge t) W.mate
+    sum_prod_two_le (fun t => p.isV t) p.varV rfl hSV (fun t => W.P.edge t) W.mate
       (fun _ => rfl) W.mate_fst (fun t => if p.isV t then 0 else 1) (W.shift p) p.a hp.a_pos
   have hU : ((∑ y ∈ p.varU.finsuppAntidiag p.b, ∏ s with ¬ p.isV s, W.local p y s : ℕ) : ℝ) ≤
       p.varU.card.multichoose p.b * ∏ s with ¬ p.isV s,
         (((p.b : ℝ) / p.varU.card + ((if p.isV s then 0 else 1 : ℕ) : ℝ)) *
             ((p.b : ℝ) / p.varU.card + W.shift p s) +
-          if W.1.1.edge s = W.mate s then ((p.b : ℝ) / p.varU.card) ^ 2 + (p.b : ℝ) / p.varU.card
+          if W.P.edge s = W.mate s then ((p.b : ℝ) / p.varU.card) ^ 2 + (p.b : ℝ) / p.varU.card
           else 0) :=
-    sum_prod_two_le (fun t => ¬ p.isV t) p.varU rfl hSU (fun t => W.1.1.edge t) W.mate
+    sum_prod_two_le (fun t => ¬ p.isV t) p.varU rfl hSU (fun t => W.P.edge t) W.mate
       (fun _ => rfl) W.mate_fst (fun t => if p.isV t then 0 else 1) (W.shift p) p.b hp.b_pos
   rw [card_varV hcard] at hV
   rw [card_varU hcard] at hU
   rw [Finset.prod_congr rfl fun s hs => weight_of_isV hp W (Finset.mem_filter.1 hs).2] at hV
   rw [Finset.prod_congr rfl fun s hs => weight_of_not_isV hp W (Finset.mem_filter.1 hs).2] at hU
-  calc ((∑ M : Slice p (p.a, p.b), ∏ t, W.local p M.1 t : ℕ) : ℝ)
+  calc ((∑ M : Slice p (p.a, p.b), ∏ t, W.local p M.val t : ℕ) : ℝ)
       = ((∑ x ∈ p.varV.finsuppAntidiag p.a, ∏ s with p.isV s, W.local p x s : ℕ) : ℝ) *
           ((∑ y ∈ p.varU.finsuppAntidiag p.b, ∏ s with ¬ p.isV s, W.local p y s : ℕ) : ℝ) := by
         rw [hsplit, Nat.cast_mul]
@@ -224,24 +226,21 @@ private theorem prod_weight_le (hp : p.Good)
     (τ : Fin p.n → Bool) :
     ∏ t, W.weight p (τ t) t ≤ p.μ ^ 2 * (1 + p.β) ^ p.m * (p.α⁻¹ ^ p.dV τ * p.β ^ p.dU τ) *
       ∏ t with p.isV t ∧ τ t = false,
-        (1 + p.α⁻¹ * if W.1.1.edge t = W.2.1.edge t then 1 else 0) := by
+        (1 + p.α⁻¹ * if W.P.edge t = W.R.edge t then 1 else 0) := by
   have hα := hp.α_pos
   have hβ := hp.β_pos
   have hm : (Finset.univ.filter fun t => ¬ p.isV t).card = p.m := by
-    have h := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin p.n)))
-      (fun t => p.isV t)
-    have := p.hkm
-    rw [hcard, Finset.card_univ, Fintype.card_fin] at h
-    omega
+    rw [Finset.card_filter_not, Finset.card_univ, Fintype.card_fin, hcard, ← p.hkm,
+      Nat.add_sub_cancel_left]
   have hω (t : Fin p.n) : W.weight p (τ t) t ≤
       (if p.isV t then ((p.a : ℝ) / p.v) ^ 2 else (1 + (p.b : ℝ) / p.u) ^ 2) *
         ((if ¬ p.isV t then 1 + p.β else 1) * (if p.isV t ∧ τ t then p.α⁻¹ else 1) *
           (if ¬ p.isV t ∧ τ t then p.β else 1) *
           if p.isV t ∧ τ t = false then
-            1 + p.α⁻¹ * if W.1.1.edge t = W.2.1.edge t then 1 else 0 else 1) := by
-    by_cases ht : p.isV t <;> by_cases hτ : τ t = true
-    · simp [Quad.weight, ht, hτ]
-    · simp [Quad.weight, ht, hτ]
+            1 + p.α⁻¹ * if W.P.edge t = W.R.edge t then 1 else 0 else 1) := by
+    by_cases ht : p.isV t
+    · by_cases hτ : τ t = true <;> simp [Quad.weight, ht, hτ]
+    by_cases hτ : τ t = true
     · simp only [Quad.weight, ht, hτ, Bool.false_eq_true, ite_false, ite_true, not_false_eq_true,
         false_and, and_self, mul_one]
       gcongr
@@ -272,19 +271,18 @@ theorem second_trace_le (hp : p.Good)
   have hβ := hp.β_pos
   have hμ : 0 ≤ p.μ ^ 2 * (1 + p.β) ^ p.m := by positivity
   have h₁ (W : Quad p.n) : ∑ M : Slice p (p.a, p.b),
-      (if W.HasType W.type then ((∏ t, W.local p M.1 t : ℕ) : ℝ) else 0) ≤
+      (if W.HasType W.type then ((∏ t, W.local p M.val t : ℕ) : ℝ) else 0) ≤
       ∑ τ : Fin p.n → Bool, if W.HasType τ then p.D * ∏ t, W.weight p (τ t) t else 0 := by
     have hnn (τ : Fin p.n → Bool) :
         0 ≤ if W.HasType τ then p.D * ∏ t, W.weight p (τ t) t else 0 := by
       split_ifs
-      · exact mul_nonneg (Nat.cast_nonneg _) (Finset.prod_nonneg fun t _ => W.weight_nonneg hp _ t)
-      · rfl
+      exacts [mul_nonneg (Nat.cast_nonneg _) (Finset.prod_nonneg fun t _ => W.weight_nonneg hp _ t),
+        le_rfl]
     by_cases h : W.HasType W.type
     · simp only [h, ite_true]
       rw [← Nat.cast_sum]
-      refine (sum_local_le hp hcard W).trans (le_trans (le_of_eq ?_)
+      exact (sum_local_le hp hcard W).trans ((ite_eq_left h).ge.trans
         (Finset.single_le_sum (fun τ _ => hnn τ) (Finset.mem_univ W.type)))
-      rw [ite_eq_left h]
     · simp only [h, ite_false, Finset.sum_const_zero]
       exact Finset.sum_nonneg fun τ _ => hnn τ
   refine second_trace_le_sum_local.trans ?_
@@ -295,7 +293,7 @@ theorem second_trace_le (hp : p.Good)
   calc ∑ W : Quad p.n, (if W.HasType τ then p.D * ∏ t, W.weight p (τ t) t else 0)
       ≤ ∑ W : Quad p.n, p.D * (p.μ ^ 2 * (1 + p.β) ^ p.m * (p.α⁻¹ ^ p.dV τ * p.β ^ p.dU τ)) *
           if W.HasType τ then ∏ t with p.isV t ∧ τ t = false,
-            (1 + p.α⁻¹ * if W.1.1.edge t = W.2.1.edge t then 1 else 0) else 0 := by
+            (1 + p.α⁻¹ * if W.P.edge t = W.R.edge t then 1 else 0) else 0 := by
         refine Finset.sum_le_sum fun W _ => ?_
         split_ifs
         · rw [mul_assoc]

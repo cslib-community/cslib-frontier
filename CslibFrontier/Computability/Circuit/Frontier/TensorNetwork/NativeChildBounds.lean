@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChild
+import CslibFrontier.Foundations.Data.Fintype.Sum
+import CslibFrontier.Tactic.FinIndex
 import Mathlib.Data.List.GetD
 
 /-!
@@ -112,7 +114,7 @@ theorem card_rowOfP_le (v : Fin r) :
       _ ≤ _ := List.toFinset_card_le _
   · have : #{e | rowOfP hD e = v} = 0 := by
       refine card_eq_zero.mpr (filter_eq_empty_iff.mpr fun e _ he => hv ?_)
-      have := (D.srcFin hD e).2
+      have := (D.srcFin hD e).isLt
       rw [show (D.srcFin hD e : ℕ) = v from congrArg Fin.val he] at this
       exact this
     omega
@@ -120,7 +122,7 @@ theorem card_rowOfP_le (v : Fin r) :
 /-- A column of a rows-first network is the column of at most as many edges as it has ports. -/
 theorem card_colOfP_le (w : Fin (D.vertices.length - r)) :
     #{e | colOfP hD e = w} ≤ (D.vertices.getD (r + w) defaultVertex).1.length := by
-  have hv : r + (w : ℕ) < D.vertices.length := by have := w.2; omega
+  have hv : r + (w : ℕ) < D.vertices.length := by have := w.isLt; omega
   rw [List.getD_eq_getElem _ _ hv]
   calc #{e | colOfP hD e = w}
       ≤ #((D.vertices[r + (w : ℕ)]'hv).1.toFinset) := by
@@ -131,7 +133,7 @@ theorem card_colOfP_le (w : Fin (D.vertices.length - r)) :
         have hle := DescribedNetwork.le_tgtFin hD e
         have hw : (D.tgtFin hD e : ℕ) - r = w := congrArg Fin.val he
         exact (DescribedNetwork.mem_ports_iff hD ⟨r + w, hv⟩ e).mpr
-          (Or.inr (Fin.ext (by simp only; omega)))
+          (Or.inr (by fin_index))
     _ ≤ _ := List.toFinset_card_le _
 
 include hD in
@@ -180,7 +182,7 @@ include hD in
 theorem numPackets_nativeParentPacking_mul_le (hK : 64 ^ a ≤ D.numEdges) {Δ : ℕ}
     (hdeg : ∀ v ∈ D.vertices, v.1.length ≤ Δ) (hM : 2 * Δ * (64 ^ (2 * a)) ^ 2 ≤ D.numEdges)
     (hL : 2 ^ a * 64 ^ (2 * a) ≤ D.numEdges) :
-    (nativeParentPacking r a D).2.1 * 2 ^ a ≤ 3 * D.numEdges := by
+    packingNumPackets (nativeParentPacking r a D) * 2 ^ a ≤ 3 * D.numEdges := by
   have hdeg' (v : ℕ) : (D.vertices.getD v defaultVertex).1.length ≤ Δ := by grind
   have h := PacketPacking.numPackets_packing_mul_le (rowOfP hD) (colOfP hD) a 64
     (fun v => (card_rowOfP_le hD v).trans (hdeg' _))
@@ -199,13 +201,6 @@ theorem card_packet_le {E R C : Type*} [Fintype E] {rowOf : E → R} {colOf : E 
           simp only [coe_filter, Set.mem_ofPred_eq, mem_univ, true_and] at he he'
           exact Q.injective (Prod.ext (he.trans he'.symm) h)
     _ = 2 ^ a := by rw [card_univ, Fintype.card_fin]
-
-/-- Counting the elements of a sum type with a property. -/
-private theorem card_filter_sum {A B : Type*} [Fintype A] [Fintype B] (p : A ⊕ B → Prop)
-    [DecidablePred p] :
-    #{x | p x} = #{a | p (.inl a)} + #{b | p (.inr b)} := by
-  rw [← Fintype.card_subtype, Fintype.card_congr Equiv.subtypeSum, Fintype.card_sum,
-    Fintype.card_subtype, Fintype.card_subtype]
 
 include hD in
 /-- **The degree bound passes to the native child**: if the parent has maximum degree at most `Δ`
@@ -238,10 +233,10 @@ theorem length_le_of_mem_vertices_nativeChild (hK : 64 ^ a ≤ D.numEdges) (hia 
             (parentPacking hD a).packet g (E.symm j) = .inr q) from rfl, length_members,
         ← Fintype.card_subtype, ← Fintype.card_subtype]
       exact Fintype.card_congr (E.symm.subtypeEquiv fun _ => Iff.rfl)
-    rw [hcount, card_filter_sum]
+    rw [hcount, Sum.card_filter_univ]
     simp only [childTgt, Sum.elim_inl, Sum.elim_inr, Sum.inr.injEq]
     have h1 : ∀ (P : Fin D.numEdges → Prop) [DecidablePred P],
-        #{e : {e // P e} | (parentPacking hD a).packet e.1 = q} ≤ 2 ^ a := fun P _ =>
+        #{e : {e // P e} | (parentPacking hD a).packet e.val = q} ≤ 2 ^ a := fun P _ =>
       (card_le_card_of_injOn Subtype.val (fun e he => by
           simp only [coe_filter, Set.mem_ofPred_eq, mem_univ, true_and] at he ⊢
           exact he)

@@ -36,7 +36,7 @@ Adapted from Probability/Conditioning.lean on the cslib `crypto` branch at
 `5ff69ca93402e7c947208dc56396d6d86203ccd8`, reusing the upstream PMF operations.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Probability.PMF
 
@@ -61,7 +61,7 @@ theorem apply_le_map_fst (joint : PMF (α × β)) (a : α) (b : β) :
 
 open Classical in
 /-- The second component conditioned on the first, defaulting to its marginal at null events. -/
-noncomputable def conditionalSnd (joint : PMF (α × β)) (a : α) : PMF β :=
+@[expose] noncomputable def conditionalSnd (joint : PMF (α × β)) (a : α) : PMF β :=
   if ha : a ∈ (joint.bind (fun pair => PMF.pure pair.1)).support then
     (posteriorDist joint (fun pair => PMF.pure pair.1) a ha).map Prod.snd
   else joint.map Prod.snd
@@ -84,6 +84,23 @@ theorem marginal_mul_conditionalSnd (joint : PMF (α × β)) (a : α) (b : β) :
     simp [ha, hz]
   · rw [conditionalSnd_apply joint a ((PMF.mem_support_iff _ _).mpr ha)]
     rw [mul_comm, ENNReal.div_mul_cancel ha (PMF.apply_ne_top _ _)]
+
+/-- Proportional slices give the same conditional distribution. The first slice
+must have positive mass, and its scale must be finite and nonzero. -/
+theorem conditionalSnd_eq_of_scaled_slices {γ : Type*} (P : PMF (α × β)) (Q : PMF (γ × β))
+    (a : α) (b : γ) (d c : ℝ≥0∞) (ha : a ∈ (P.map Prod.fst).support)
+    (hd₀ : d ≠ 0) (hd : d ≠ ⊤)
+    (hscale : ∀ y, d * P (a, y) = c * Q (b, y)) :
+    conditionalSnd P a = conditionalSnd Q b := by
+  have hmarg : d * (P.map Prod.fst) a = c * (Q.map Prod.fst) b := by
+    rw [map_fst_apply, map_fst_apply, ← ENNReal.tsum_mul_left, ← ENNReal.tsum_mul_left]
+    exact tsum_congr hscale
+  have h₀ : d * (P.map Prod.fst) a ≠ 0 := mul_ne_zero hd₀ ((PMF.mem_support_iff _ _).mp ha)
+  have hf : d * (P.map Prod.fst) a ≠ ⊤ := ENNReal.mul_ne_top hd (PMF.apply_ne_top _ _)
+  ext y
+  apply (ENNReal.mul_right_inj h₀ hf).mp
+  rw [mul_assoc, marginal_mul_conditionalSnd, hmarg, mul_assoc, marginal_mul_conditionalSnd]
+  exact hscale y
 
 /-- Removing the probability of the observation can only increase the joint outcome's mass. -/
 theorem apply_le_conditionalSnd (joint : PMF (α × β)) (a : α) (b : β) :
@@ -136,7 +153,6 @@ theorem conditionalSnd_uniform_map [Fintype α] [Nonempty α] (f : α → β) (b
     [Nonempty {a // f a = b}] :
     conditionalSnd ((PMF.uniformOfFintype α).map (fun a => (f a, a))) b =
       (PMF.uniformOfFintype {a // f a = b}).map Subtype.val := by
-  classical
   let fiber := {a // f a = b}
   have hsupport : b ∈ (((PMF.uniformOfFintype α).map (fun a => (f a, a))).map
       Prod.fst).support := by

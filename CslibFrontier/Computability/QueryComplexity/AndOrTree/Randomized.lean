@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.DecisionTree.Composition
 public import CslibFrontier.Computability.QueryComplexity.AndOrTree
 public import CslibFrontier.Computability.QueryComplexity.Randomized.ZeroError
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 
 /-!
 # Evaluating the AND–OR tree with zero error in `n ^ (log₄ 3)` expected queries
@@ -51,7 +52,8 @@ leaves the zero-error randomized complexity is at most `3 ^ k = n ^ (log₄ 3) �
 
 Saks and Wigderson [Saks and Wigderson][SaksWigderson1986] proved the matching lower bound
 `R₀ = Ω(n ^ (log₂ α))` for the NAND tree, so the directional algorithm is optimal up to a
-constant factor. That lower bound is not formalized here.
+constant factor; that lower bound is formalized in
+`CslibFrontier.Computability.QueryComplexity.AndOrTree.SaksWigderson`.
 
 ## Main definitions
 
@@ -132,9 +134,10 @@ otherwise. -/
 @[expose] def directionalTree : (d : ℕ) → DirectionalCoins d → DecisionTree (Fin d → Bool) Bool
   | 0, _ => .node Fin.elim0 (.leaf false) (.leaf true)
   | d + 1, ω =>
-    let t₀ := (directionalTree d (coinsEquiv d ω).2.1).mapQueries (Fin.cons false)
-    let t₁ := (directionalTree d (coinsEquiv d ω).2.2).mapQueries (Fin.cons true)
-    cond (coinsEquiv d ω).1 (nandThen t₁ t₀) (nandThen t₀ t₁)
+    let (b, ω₀, ω₁) := coinsEquiv d ω
+    let t₀ := (directionalTree d ω₀).mapQueries (Fin.cons false)
+    let t₁ := (directionalTree d ω₁).mapQueries (Fin.cons true)
+    cond b (nandThen t₁ t₀) (nandThen t₀ t₁)
 
 theorem directionalTree_succ (d : ℕ) (b : Bool) (ω₀ ω₁ : DirectionalCoins d) :
     directionalTree (d + 1) ((coinsEquiv d).symm (b, ω₀, ω₁)) =
@@ -156,13 +159,9 @@ theorem directionalTree_computes (d : ℕ) (ω : DirectionalCoins d) :
   | succ d ih =>
     obtain ⟨⟨b, ω₀, ω₁⟩, rfl⟩ := (coinsEquiv d).symm.surjective ω
     intro x
-    have h₀ := ih ω₀ fun p => x (Fin.cons false p)
-    have h₁ := ih ω₁ fun p => x (Fin.cons true p)
-    rw [directionalTree_succ, nandTree_succ, ← h₀, ← h₁]
-    cases b
-    · simp only [Bool.cond_false, eval_nandThen, DecisionTree.eval_mapQueries, Function.comp_def]
-    · simp only [Bool.cond_true, eval_nandThen, DecisionTree.eval_mapQueries, Function.comp_def,
-        Bool.and_comm]
+    rw [directionalTree_succ, nandTree_succ, ← ih ω₀ fun p => x (Fin.cons false p),
+      ← ih ω₁ fun p => x (Fin.cons true p)]
+    cases b <;> simp [Function.comp_def, Bool.and_comm]
 
 @[simp] theorem eval_directionalTree (d : ℕ) (ω : DirectionalCoins d)
     (x : (Fin d → Bool) → Bool) : (directionalTree d ω).eval x = nandTree d x :=
@@ -191,6 +190,11 @@ theorem cost_directionalTree_succ (d : ℕ) (b : Bool) (ω₀ ω₁ : Directiona
 noncomputable def directional (d : ℕ) : RandomizedDecisionTree (Fin d → Bool) Bool :=
   uniformMixture (directionalTree d)
 
+/-- Unfolding equation for `directional`. -/
+theorem directional_eq (d : ℕ) :
+    directional d = uniformMixture (directionalTree d) := by
+  rw [directional]
+
 /-- The directional algorithm is always correct. -/
 theorem directional_computes (d : ℕ) : (directional d).Computes 0 (nandTree d) :=
   computes_uniformMixture (directionalTree_computes d)
@@ -198,8 +202,7 @@ theorem directional_computes (d : ℕ) : (directional d).Computes 0 (nandTree d)
 /-- At depth `0` the directional algorithm reads the single leaf. -/
 theorem expectedCost_directional_zero (x : (Fin 0 → Bool) → Bool) :
     (directional 0).expectedCost x = 1 := by
-  rw [directional, expectedCost_uniformMixture]
-  simp [directionalTree]
+  simp [directional, expectedCost_uniformMixture, directionalTree]
 
 private theorem expect_bool (g : Bool → ℝ) : 𝔼 b, g b = (g false + g true) / 2 := by
   rw [Fintype.expect_eq_sum_div_card, Fintype.sum_bool, Fintype.card_bool, add_comm]
@@ -207,10 +210,8 @@ private theorem expect_bool (g : Bool → ℝ) : 𝔼 b, g b = (g false + g true
 
 private theorem expect_coins_succ (d : ℕ) (g : DirectionalCoins (d + 1) → ℝ) :
     𝔼 ω, g ω = 𝔼 b, 𝔼 ω₀, 𝔼 ω₁, g ((coinsEquiv d).symm (b, ω₀, ω₁)) := by
-  rw [Fintype.expect_equiv (coinsEquiv d) g (fun bω => g ((coinsEquiv d).symm bω))
-      fun ω => by rw [Equiv.symm_apply_apply], ← univ_product_univ, expect_product,
-    ← univ_product_univ]
-  simp only [expect_product]
+  simp only [Fintype.expect_equiv (coinsEquiv d) g (fun bω => g ((coinsEquiv d).symm bω))
+      fun ω => by rw [Equiv.symm_apply_apply], ← univ_product_univ, expect_product]
 
 /-- **The expected-cost recurrence** of the directional algorithm: with `E₀`, `E₁` the expected
 costs on the left and right subtrees and `v₀`, `v₁` their values, the expected cost at depth
@@ -242,12 +243,11 @@ theorem expectedCost_directional_le (k : ℕ) :
         cond (nandTree (2 * k + 1) x) (3 / 2 * 3 ^ k) (2 * 3 ^ k) := by
   induction k with
   | zero =>
-    have h0 (y : (Fin (2 * 0) → Bool) → Bool) : (directional (2 * 0)).expectedCost y = 1 :=
-      expectedCost_directional_zero y
-    refine ⟨fun x => by rw [h0, pow_zero], fun x => ?_⟩
-    rw [expectedCost_directional_succ, nandTree_succ, h0, h0]
-    cases nandTree (2 * 0) (fun p => x (Fin.cons false p)) <;>
-      cases nandTree (2 * 0) (fun p => x (Fin.cons true p)) <;> norm_num
+    refine ⟨fun x => by simp [expectedCost_directional_zero], fun x => ?_⟩
+    rw [expectedCost_directional_succ, nandTree_succ]
+    simp only [Nat.mul_zero, expectedCost_directional_zero]
+    cases nandTree 0 (fun p => x (Fin.cons false p)) <;>
+      cases nandTree 0 (fun p => x (Fin.cons true p)) <;> norm_num
   | succ k ih =>
     obtain ⟨-, hodd⟩ := ih
     have heven (x : (Fin (2 * (k + 1)) → Bool) → Bool) :
@@ -262,21 +262,24 @@ theorem expectedCost_directional_le (k : ℕ) :
         cases nandTree (2 * k + 1) (fun p => x (Fin.cons true p)) <;>
         simp only [Bool.cond_false, Bool.cond_true] <;> intro h₀ h₁ <;> linarith
     refine ⟨heven, fun x => ?_⟩
-    rw [expectedCost_directional_succ, nandTree_succ (2 * (k + 1)) x, pow_succ]
+    rw [expectedCost_directional_succ, nandTree_succ (2 * (k + 1)) x]
     have h₀ := heven fun p => x (Fin.cons false p)
     have h₁ := heven fun p => x (Fin.cons true p)
-    rw [pow_succ] at h₀ h₁
     have hM : (0 : ℝ) ≤ 3 ^ k := by positivity
     cases nandTree (2 * (k + 1)) (fun p => x (Fin.cons false p)) <;>
       cases nandTree (2 * (k + 1)) (fun p => x (Fin.cons true p)) <;>
       simp only [Bool.cond_false, Bool.cond_true, Bool.and_false, Bool.and_true, Bool.not_false,
-        Bool.not_true, add_zero] <;> linarith
+        Bool.not_true, add_zero, pow_succ] at h₀ h₁ ⊢ <;> linarith
 
 /-! ### The sharp rate -/
 
 /-- The growth rate `α = (1 + √33) / 4 ≈ 1.6861` per level of the directional algorithm on the
 NAND tree: the positive root of `2 α² = α + 4`. -/
 noncomputable def directionalRate : ℝ := (1 + √33) / 4
+
+/-- Unfolding equation for `directionalRate`. -/
+theorem directionalRate_eq : directionalRate = (1 + √33) / 4 := by
+  rw [directionalRate]
 
 private theorem five_lt_sqrt_33 : 5 < √(33 : ℝ) :=
   (Real.lt_sqrt (by norm_num)).2 (by norm_num)
@@ -286,21 +289,36 @@ private theorem sqrt_33_lt_six : √(33 : ℝ) < 6 :=
 
 /-- `2 α² = α + 4`. -/
 theorem two_mul_directionalRate_sq : 2 * directionalRate ^ 2 = directionalRate + 4 := by
-  have h := Real.sq_sqrt (show (0 : ℝ) ≤ 33 by norm_num)
   rw [directionalRate]
-  linear_combination h / 8
+  linear_combination Real.sq_sqrt (show (0 : ℝ) ≤ 33 by norm_num) / 8
 
 theorem three_halves_lt_directionalRate : 3 / 2 < directionalRate := by
-  rw [directionalRate]
-  linarith [five_lt_sqrt_33]
+  rw [directionalRate]; linarith [five_lt_sqrt_33]
 
 theorem directionalRate_lt_seven_fourths : directionalRate < 7 / 4 := by
-  rw [directionalRate]
-  linarith [sqrt_33_lt_six]
+  rw [directionalRate]; linarith [sqrt_33_lt_six]
 
 /-- `α ^ 2 < 3`, so the sharp rate improves on the `3 ^ k` bound at even depth `2k`. -/
 theorem directionalRate_sq_lt_three : directionalRate ^ 2 < 3 := by
   linarith [two_mul_directionalRate_sq, directionalRate_lt_seven_fourths]
+
+/-- `3 / 4 < log₂ α`: the NAND-tree exponent `log₂ ((1 + √33) / 4) ≈ 0.75373` strictly exceeds
+`3 / 4`. -/
+theorem three_quarters_lt_logb_directionalRate :
+    (3 / 4 : ℝ) < Real.logb 2 directionalRate := by
+  have h2 := two_mul_directionalRate_sq
+  have h32 := three_halves_lt_directionalRate
+  have hα_gt : (28 : ℝ) / 17 < directionalRate := by nlinarith
+  have hα4 : (8 : ℝ) < directionalRate ^ 4 := by
+    have h4 : 8 * directionalRate ^ 4 = 17 * directionalRate + 36 := by
+      linear_combination (4 * directionalRate ^ 2 + 2 * directionalRate + 9) * h2
+    linarith
+  have hlog : Real.logb 2 (8 : ℝ) < Real.logb 2 (directionalRate ^ 4) :=
+    Real.logb_lt_logb (by norm_num) (by norm_num) hα4
+  rw [show (8 : ℝ) = (2 : ℝ) ^ (3 : ℕ) by norm_num, Real.logb_pow, Real.logb_pow,
+    Real.logb_self_eq_one (by norm_num)] at hlog
+  norm_num at hlog
+  linarith
 
 /-- **The sharp bound for the directional algorithm**, after Snir [Snir][Snir1985]: with
 `α = directionalRate`, the expected cost at depth `d` is at most `α ^ d` on value `true` and
@@ -316,10 +334,7 @@ theorem expectedCost_directional_le_cond_rate (d : ℕ) (x : (Fin d → Bool) �
   induction d with
   | zero =>
     rw [expectedCost_directional_zero, nandTree_zero, pow_zero]
-    cases x Fin.elim0
-    · simp only [Bool.cond_false, mul_one]
-      linarith
-    · simp only [Bool.cond_true, le_refl]
+    cases x Fin.elim0 <;> simp only [Bool.cond_false, Bool.cond_true, mul_one] <;> linarith
   | succ d ih =>
     rw [expectedCost_directional_succ, nandTree_succ, pow_succ]
     have h₀ := ih fun p => x (Fin.cons false p)
@@ -328,14 +343,13 @@ theorem expectedCost_directional_le_cond_rate (d : ℕ) (x : (Fin d → Bool) �
     have hTT : (directionalRate - 1 / 2) * (directionalRate ^ d * directionalRate) =
         2 * directionalRate ^ d := by
       linear_combination (directionalRate ^ d / 2) * hα2
-    have hFF : (directionalRate - 1 / 2) * directionalRate ^ d ≤
-        directionalRate ^ d * directionalRate := by
-      nlinarith
+    have hTF : (directionalRate - 1 / 2) * directionalRate ^ d + directionalRate ^ d / 2 =
+        directionalRate ^ d * directionalRate := by ring
     revert h₀ h₁
     cases nandTree d (fun p => x (Fin.cons false p)) <;>
       cases nandTree d (fun p => x (Fin.cons true p)) <;>
       simp only [Bool.cond_false, Bool.cond_true, Bool.false_and, Bool.and_false, Bool.true_and,
-        Bool.not_false, Bool.not_true, add_zero] <;> intro h₀ h₁ <;> nlinarith
+        Bool.not_false, Bool.not_true, add_zero] <;> intro h₀ h₁ <;> linarith
 
 /-- The sharp bound on every input: at most `(α - 1 / 2) α ^ d` expected queries at depth `d`. -/
 theorem expectedCost_directional_le_rate (d : ℕ) (x : (Fin d → Bool) → Bool) :
@@ -345,8 +359,7 @@ theorem expectedCost_directional_le_rate (d : ℕ) (x : (Fin d → Bool) → Boo
   have hA : (0 : ℝ) ≤ directionalRate ^ d := pow_nonneg (by linarith) d
   cases hv : nandTree d x <;> rw [hv] at h
   · exact h
-  · rw [Bool.cond_true] at h
-    nlinarith
+  · exact h.trans (le_mul_of_one_le_left hA (by linarith))
 
 end NandTree
 
@@ -371,10 +384,8 @@ private theorem exists_computes_zero_andOrTree_of_directional {k : ℕ} {c : ℝ
     computes_uniformMixture fun ω x => ?_, fun x => ?_⟩
   · rw [DecisionTree.eval_dual, eval_directionalTree, andOrTree_eq_not_orAndTree,
       orAndTree_eq_nandTree]
-  · have h := hc fun p => !x p
-    rw [directional, expectedCost_uniformMixture] at h
-    rw [expectedCost_uniformMixture]
-    simpa only [DecisionTree.cost_dual] using h
+  · simpa only [directional, expectedCost_uniformMixture, DecisionTree.cost_dual] using
+      hc fun p => !x p
 
 /-- **The AND–OR tree has a zero-error randomized decision tree with `3 ^ k` expected queries**
 [Motwani and Raghavan, Theorem 2.1][MotwaniRaghavan95]: the directional algorithm, run on the dual
@@ -394,11 +405,7 @@ theorem zeroErrorComplexity_andOrTree_le (k : ℕ) : zeroErrorComplexity (andOrT
 leaves. -/
 theorem zeroErrorComplexity_andOrTree_le_rpow (k : ℕ) :
     zeroErrorComplexity (andOrTree k) ≤ ((4 : ℝ) ^ k) ^ Real.logb 4 3 := by
-  have h : ((4 : ℝ) ^ k) ^ Real.logb 4 3 = 3 ^ k := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num), mul_comm,
-      Real.rpow_mul (by norm_num), Real.rpow_logb (by norm_num) (by norm_num) (by norm_num),
-      Real.rpow_natCast]
-  rw [h]
+  rw [Real.pow_rpow_logb (by norm_num) (by norm_num) (by norm_num)]
   exact zeroErrorComplexity_andOrTree_le k
 
 /-- **Randomness helps for the AND–OR tree**: `R₀(T_{2,k}) < D(T_{2,k})` for `k ≥ 1`. -/
@@ -432,11 +439,8 @@ theorem zeroErrorComplexity_andOrTree_le_rpow_rate (k : ℕ) :
     zeroErrorComplexity (andOrTree k) ≤
       (directionalRate - 1 / 2) * ((4 : ℝ) ^ k) ^ Real.logb 2 directionalRate := by
   have hα : 0 < directionalRate := by linarith [three_halves_lt_directionalRate]
-  have h : ((4 : ℝ) ^ k) ^ Real.logb 2 directionalRate = directionalRate ^ (2 * k) := by
-    rw [show (4 : ℝ) ^ k = (2 : ℝ) ^ (2 * k) by rw [pow_mul]; norm_num, ← Real.rpow_natCast,
-      ← Real.rpow_mul (by norm_num), mul_comm, Real.rpow_mul (by norm_num),
-      Real.rpow_logb (by norm_num) (by norm_num) hα, Real.rpow_natCast]
-  rw [h]
+  have h4 : (4 : ℝ) ^ k = (2 : ℝ) ^ (2 * k) := by rw [pow_mul]; norm_num
+  rw [h4, Real.pow_rpow_logb (by norm_num) (by norm_num) hα]
   exact zeroErrorComplexity_andOrTree_le_rate k
 
 end Cslib.QueryComplexity

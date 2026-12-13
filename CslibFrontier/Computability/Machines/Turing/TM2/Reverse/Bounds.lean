@@ -110,25 +110,16 @@ theorem reachable_stack_bound [Fintype State] (tm : MultiTapeTM k Bool State)
     (hs : tm.RunsInSpace input s) (i : ℕ) :
     totalStackLength ((TM2.stepTotal (machine tm.q₀ tm.tr).m)^[i]
       (initList (machine tm.q₀ tm.tr) input)) ≤ input.length + s + output.length := by
-  have hc' := hc
-  obtain ⟨t, ht, _⟩ := hc'
-  obtain ⟨u, _, hu⟩ := exists_haltsAt ht
+  obtain ⟨t, ht, -⟩ := id hc
+  obtain ⟨u, -, hu⟩ := exists_haltsAt ht
   have hraw : (Data.run tm input u).state = none := (Data.state_run tm input u).trans hu.halted
   by_cases hi : i ≤ u
   · rw [iterate_encode tm input hu hi]
     exact totalStackLength_run_le tm hc hs i
   · have heq : i = (i - (u + 1)) + (u + 1) := by omega
-    have hadd :
-        (TM2.stepTotal (machine tm.q₀ tm.tr).m)^[(i - (u + 1)) + (u + 1)]
-            (initList (machine tm.q₀ tm.tr) input) =
-          (TM2.stepTotal (machine tm.q₀ tm.tr).m)^[i - (u + 1)]
-            (TM2.stepTotal (machine tm.q₀ tm.tr).m
-              ((TM2.stepTotal (machine tm.q₀ tm.tr).m)^[u]
-                (initList (machine tm.q₀ tm.tr) input))) :=
-      (Function.iterate_add_apply _ (i - (u + 1)) (u + 1) _).trans
-        (congrArg (TM2.stepTotal (machine tm.q₀ tm.tr).m)^[i - (u + 1)]
-          (Function.iterate_succ_apply' _ u _))
-    rw [heq, hadd, iterate_encode tm input hu le_rfl, stepTotal_encode_halt tm _ hraw]
+    rw [heq, Function.iterate_add, Function.iterate_succ']
+    dsimp only [Function.comp_def]
+    rw [iterate_encode tm input hu le_rfl, stepTotal_encode_halt tm _ hraw]
     exact (cleanup_stack_bound tm.q₀ tm.tr _ rfl _).trans (totalStackLength_run_le tm hc hs u)
 
 /-- A native computation is simulated with a linear clock, including clearing every auxiliary
@@ -137,8 +128,8 @@ def outputsInTime [Fintype State] (tm : MultiTapeTM k Bool State)
     {input output : List Bool} {t : ℕ} (hc : tm.Computes input output)
     (ht : tm.RunsInTime input t) :
     TM2OutputsInTime (machine tm.q₀ tm.tr) input (some output)
-      (input.length + (k + 1) * (t + 1) + output.length + 3) := by
-  classical
+      (input.length + (k + 1) * (t + 1) + output.length + 3) :=
+  open scoped Classical in
   let hex := exists_haltsAt (runsInTime_iff_halted.mp ht)
   let u := hex.choose
   have hu := hex.choose_spec
@@ -147,27 +138,25 @@ def outputsInTime [Fintype State] (tm : MultiTapeTM k Bool State)
   have ho : d.output = output := output_run_of_halt tm hc hd
   let cfg : (machine tm.q₀ tm.tr).Cfg :=
     ⟨some .clean, control d d.input.right.head? false, store d⟩
-  have hstep : (machine tm.q₀ tm.tr).step (encode d) = some cfg := step_encode_halt tm d hd
-  have hclean := cleanupEvals tm.q₀ tm.tr cfg rfl
-  have htail := StateTransition.EvalsToInTime.cons hstep hclean
-  change StateTransition.EvalsToInTime (machine tm.q₀ tm.tr).step (encode d)
-    (some (haltList (machine tm.q₀ tm.tr) (d.output.reverse.reverse ++ [])))
-    (auxiliaryLength (store d) + d.output.reverse.length + 2 + 1) at htail
-  have htail' : StateTransition.EvalsToInTime (machine tm.q₀ tm.tr).step (encode d)
+  let htail : StateTransition.EvalsToInTime (machine tm.q₀ tm.tr).step (encode d)
+      (some (haltList (machine tm.q₀ tm.tr) (d.output.reverse.reverse ++ [])))
+      (auxiliaryLength (store d) + d.output.reverse.length + 2 + 1) :=
+    StateTransition.EvalsToInTime.cons (step_encode_halt tm d hd)
+      (cleanupEvals tm.q₀ tm.tr cfg rfl)
+  let htail' : StateTransition.EvalsToInTime (machine tm.q₀ tm.tr).step (encode d)
       (some (haltList (machine tm.q₀ tm.tr) output))
       (auxiliaryLength (store d) + d.output.length + 3) := by
     simpa only [cfg, store, List.reverse_reverse, List.append_nil, List.length_reverse,
       Nat.add_assoc, Nat.reduceAdd, ho] using htail
-  have hresult := StateTransition.EvalsToInTime.trans (machine tm.q₀ tm.tr).step
+  (StateTransition.EvalsToInTime.trans (machine tm.q₀ tm.tr).step
     u (auxiliaryLength (store d) + d.output.length + 3) _ _ _
-    (prefixEvals tm input hu.2 le_rfl) htail'
-  refine hresult.mono ?_
-  have ha := auxiliaryLength_run_time_le tm input u
-  have hm : k * (u + 1) ≤ k * (t + 1) := Nat.mul_le_mul_left k (by omega)
-  dsimp only [d] at *
-  rw [ho]
-  simp only [Nat.add_mul, Nat.one_mul]
-  omega
+    (prefixEvals tm input hu.2 le_rfl) htail').mono (by
+      have ha := auxiliaryLength_run_time_le tm input u
+      have hm : k * (u + 1) ≤ k * (t + 1) := Nat.mul_le_mul_left k (by omega)
+      dsimp only [d] at *
+      rw [ho]
+      simp only [Nat.add_mul, Nat.one_mul]
+      omega)
 
 /-- Terminating native computation yields terminating canonical TM2 computation. -/
 def outputs [Fintype State] (tm : MultiTapeTM k Bool State) {input output : List Bool}

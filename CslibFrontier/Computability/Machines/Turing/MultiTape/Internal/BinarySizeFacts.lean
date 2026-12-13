@@ -7,14 +7,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
+import CslibFrontier.Foundations.Data.Nat.BinarySize
 import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.Linarith
 
 /-! # Pure binary-size facts
 
 Moved from the legacy binary calculus. No computability predicate is imported or introduced here.
-`length_encNat_add_le` keeps its legacy qualified name in `ComputableTidilyInO`, a staged cleanup
-item.
+The size lemmas are independent of the computability predicates.
 -/
 
 namespace Turing.MultiTapeTM
@@ -22,6 +22,18 @@ namespace Turing.MultiTapeTM
 /-- The length of `encNat` is monotone. -/
 public lemma length_encNat_mono {m n : ℕ} (h : m ≤ n) : (encNat m).length ≤ (encNat n).length := by
   simpa [Nat.size_eq_bits_len] using Nat.size_le_size h
+
+/-- A number is at least as large as its length. -/
+public theorem length_encNat_le_self (n : ℕ) : (encNat n).length ≤ n := by
+  rw [encNat_apply, Nat.size_eq_bits_len]
+  exact Nat.size_le_self n
+
+/-- The binary length of a power is at most the exponent times the binary length of the base,
+plus one. -/
+public theorem length_encNat_pow_le (n d : ℕ) :
+    (encNat (n ^ d)).length ≤ d * (encNat n).length + 1 := by
+  simp only [encNat_apply, Nat.size_eq_bits_len]
+  exact Nat.size_pow_le n d
 
 /-- For positive `n`, the next power of two `2 ^ n.size` is at most `2 * n`. -/
 public theorem two_pow_size_le_two_mul {n : ℕ} (hn : 0 < n) : 2 ^ n.size ≤ 2 * n := by
@@ -35,7 +47,6 @@ public theorem two_pow_size_le_two_mul {n : ℕ} (hn : 0 < n) : 2 ^ n.size ≤ 2
     _ ≤ n * 2 := Nat.mul_le_mul_right 2 hlo
     _ = 2 * n := Nat.mul_comm _ _
 
-namespace ComputableTidilyInO
 
 -- upstream: vendored crei:crei/tidy-universal @9cce4cc7 (unsubmitted)
 -- vendored: `length_encNat_add_le` below, from that revision's `CslibFrontier/Binary`
@@ -53,6 +64,5 @@ public lemma length_encNat_add_le (n i : ℕ) : (encNat (n + i)).length ≤ (enc
     omega
 
 
-end ComputableTidilyInO
 
 end Turing.MultiTapeTM

@@ -8,14 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Formula
-import Mathlib.Tactic
 
 /-!
 # Memorizing a function on few points
 
 A De Morgan formula of `binaryCost` depth at most `⌈log₂ n⌉ + ⌈log₂ K⌉` agrees with any
 `g : BitString n → Bool` on a set `T` of `K` points and is a chosen constant `b` elsewhere
-(`exists_memorize`). It is the balanced disjunction of the equality tests (`Formula.eqFormula`) of
+(`exists_memorize`). It is the balanced disjunction of the equality tests (`Formula.minterm`) of
 the points of `T` where `g` is not `b`, negated when `b` is true. This is the memorization step of
 [ChukhinKulikovMihajlinSmal2026], proof of Lemma 6.3 (printed p. 15; PDF p. 16).
 
@@ -40,10 +39,10 @@ theorem exists_memorize (g : BitString n → Bool) (T : Finset (BitString n)) (b
       (∀ x ∉ T, F.eval interpretation x = b) ∧
       F.depthWith binaryCost ≤ Nat.clog 2 n + Nat.clog 2 T.card := by
   classical
-  set l := (T.filter fun x => g x ≠ b).toList.map eqFormula
+  set l := (T.filter fun x => g x ≠ b).toList.map minterm
   set D := orList l
   have hD (x : BitString n) : D.eval interpretation x = decide (x ∈ T ∧ g x ≠ b) := by
-    simp only [D, l, eval_orList, List.any_map, Function.comp_def, eval_eqFormula]
+    simp only [D, l, eval_orList, List.any_map, Function.comp_def, eval_minterm]
     rw [Bool.eq_iff_iff]
     simp [List.any_eq_true]
   have hlen : l.length ≤ T.card := by
@@ -56,7 +55,8 @@ theorem exists_memorize (g : BitString n → Bool) (T : Finset (BitString n)) (b
       depthWith_binaryCost_orList_le fun F hF => by
         simp only [l, List.mem_map] at hF
         obtain ⟨z, -, rfl⟩ := hF
-        exact depthWith_eqFormula_le z
+        simpa [minterm] using depthWith_binaryCost_andList_le (d := 0)
+          (l := (List.finRange n).map (literal z)) (by simp)
     have := Nat.clog_mono_right 2 hlen
     cases b <;> simp only [Bool.false_eq_true, ite_false, ite_true, depthWith_not,
       binaryCost_not, add_zero] <;> omega

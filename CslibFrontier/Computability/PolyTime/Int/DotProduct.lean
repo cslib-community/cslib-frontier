@@ -37,7 +37,7 @@ open Cslib Mathlib.Tactic.Matrix
 @[fun_prop] theorem listDotProduct :
     ComputableInPolyTime (fun p : ℕ × List ℤ × List ℤ =>
       ListMatrix.dotProduct p.1 p.2.1 p.2.2)
-      (encPair encUnary (encPair (encList encIntBin) (encList encIntBin))) encIntBin := by
+      (encProd encUnary (encProd (encList encIntBin) (encList encIntBin))) encIntBin := by
   simp only [ListMatrix.dotProduct_eq_sum_map_range]
   fun_prop
 

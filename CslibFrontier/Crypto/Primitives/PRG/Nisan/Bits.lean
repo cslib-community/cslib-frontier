@@ -29,9 +29,10 @@ read-once branching programs of width `w` on bits with error `(2 ^ k - 1) w / (2
 for width up to `2 ^ a` (`Cslib.Crypto.PRG.Nisan.secure_bitGenerator_of_le`): `O((k + a + d) k)`
 seed bits fool programs of length `2 ^ k n`, width `2 ^ a` and error `2 ^ (-d)`. For width `w`,
 length `R` and error `ε`, this is the seed length `O(log (w R / ε) log R)` of Nisan's generator
-[Nisan1992], [Arora and Barak, Theorem 16.48][AroraBarak07], [Vadhan, Section 8.2.1][Vadhan2012],
-the parametrized seed length of [Hatami and Hoza, Theorem 3.8][HatamiHoza2024], which the remark
-after that theorem attributes to Nisan as well.
+[Nisan1992], [Arora and Barak, Theorem 16.48][AroraBarak07] (locator not verified), [Vadhan,
+Section 8.2.1][Vadhan2012], the parametrized seed length of [Hatami and Hoza, Theorem
+3.8][HatamiHoza2024] (locator not verified), which the remark after that theorem attributes to
+Nisan as well.
 
 ## Main definitions
 
@@ -41,6 +42,8 @@ after that theorem attributes to Nisan as well.
 ## Main results
 
 * `Cslib.Crypto.PRG.Nisan.card_bitSeed`: seeds have `n + k (3 n - 1)` bits.
+* `Cslib.Crypto.PRG.Nisan.abs_dens_eval_bitGenerator_sub_le`: Nisan's generator on bit strings
+  fools read-once branching programs with any finite set of states.
 * `Cslib.Crypto.PRG.Nisan.secure_bitGenerator`: Nisan's generator on bit strings is secure against
   read-once branching programs.
 * `Cslib.Crypto.PRG.Nisan.secure_bitGenerator_of_le`: the parameters of Nisan's theorem.
@@ -49,6 +52,7 @@ after that theorem attributes to Nisan as well.
 
 * [N. Nisan, *Pseudorandom generators for space-bounded computation*][Nisan1992]
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak07], Section 16.7
+  (locator not verified)
 * [S. Vadhan, *Pseudorandomness*][Vadhan2012], Section 8.2.1
 * [P. Hatami, W. Hoza, *Paradigms for Unconditional Pseudorandom Generators*][HatamiHoza2024]
 -/
@@ -82,6 +86,30 @@ def bitGenerator (n k : ℕ) : Generator (BitSeed n k) (BitString (2 ^ k * n)) :
     bitGenerator n k z = blocksEquiv.symm (blocks toeplitzHash k z.1 z.2) :=
   rfl
 
+/-- **Nisan's generator on bit strings fools read-once branching programs with any states**
+[Nisan1992]: for every read-once branching program `P` on `2 ^ k n` bits with a finite set `S` of
+states, the probability that `P` accepts the output of `bitGenerator n k` on a uniform seed differs
+from the probability that it accepts a uniform bit string by at most
+`(2 ^ k - 1) |S| / (2 √(2 ^ n))`. -/
+theorem abs_dens_eval_bitGenerator_sub_le {S : Type*} [Fintype S] (n k : ℕ)
+    (P : ReadOnceProgram (2 ^ k * n) S Bool) :
+    |(dens {z : BitSeed n k | P.eval (bitGenerator n k z) = true} : ℝ) -
+        dens {y : BitString (2 ^ k * n) | P.eval y = true}| ≤
+      (2 ^ k - 1) * Fintype.card S / (2 * √(2 ^ n)) := by
+  have huni : (dens {y : BitString (2 ^ k * n) | P.eval y = true} : ℝ) =
+      dens {u : Fin (2 ^ k) → BitString n | P.blocks.eval u = true} := by
+    simp only [← Fintype.expect_boole, ReadOnceProgram.eval_blocks]
+    exact (Fintype.expect_equiv blocksEquiv.symm
+      (fun u => if P.eval (blocksEquiv.symm u) = true then (1 : ℝ) else 0)
+      (fun y => if P.eval y = true then (1 : ℝ) else 0) fun _ => rfl).symm
+  have hgen : (dens {z : BitSeed n k | P.eval (bitGenerator n k z) = true} : ℝ) =
+      dens {z : BitSeed n k | P.blocks.eval (blocks toeplitzHash k z.1 z.2) = true} := by
+    simp only [ReadOnceProgram.eval_blocks]; rfl
+  have := abs_dens_eval_blocks_sub_le isPairwiseIndependentHash_toeplitzHash_bool k P.blocks
+  rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at this
+  rw [hgen, huni]
+  exact_mod_cast this
+
 /-- **Nisan's generator on bit strings fools read-once branching programs** [Nisan1992]: no
 read-once branching program of width `w` on `2 ^ k n` bits distinguishes the output of
 `bitGenerator n k` from a uniform bit string with advantage more than
@@ -92,32 +120,19 @@ theorem secure_bitGenerator (n k w : ℕ) :
   rintro _ ⟨P, rfl⟩
   rw [Generator.advantage, Generator.toReal_realExperiment_pure,
     Generator.toReal_idealExperiment_pure]
-  have huni : (dens {y : BitString (2 ^ k * n) | P.eval y = true} : ℝ) =
-      dens {u : Fin (2 ^ k) → BitString n | P.blocks.eval u = true} := by
-    simp only [← Fintype.expect_boole, ReadOnceProgram.eval_blocks]
-    exact (Fintype.expect_equiv blocksEquiv.symm
-      (fun u => if P.eval (blocksEquiv.symm u) = true then (1 : ℝ) else 0)
-      (fun y => if P.eval y = true then (1 : ℝ) else 0) fun _ => rfl).symm
-  have hgen : (dens {z : BitSeed n k | P.eval (bitGenerator n k z) = true} : ℝ) =
-      dens {z : BitSeed n k | P.blocks.eval (blocks toeplitzHash k z.1 z.2) = true} := by
-    simp only [ReadOnceProgram.eval_blocks]
-    rfl
-  have hk : (1 : ℝ≥0) ≤ 2 ^ k := one_le_pow₀ one_le_two
-  have := abs_dens_eval_blocks_sub_le isPairwiseIndependentHash_toeplitzHash_bool k P.blocks
-  rw [Fintype.card_fin, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at this
-  rw [hgen, huni]
-  simp only [NNReal.coe_div, NNReal.coe_mul, NNReal.coe_sub hk, NNReal.coe_pow, NNReal.coe_ofNat,
-    NNReal.coe_one, NNReal.coe_natCast, Real.coe_sqrt]
+  have := abs_dens_eval_bitGenerator_sub_le n k P
+  rw [Fintype.card_fin] at this
+  simp only [NNReal.coe_div, NNReal.coe_mul, NNReal.coe_sub (one_le_pow₀ one_le_two),
+    NNReal.coe_pow, NNReal.coe_ofNat, NNReal.coe_one, NNReal.coe_natCast, Real.coe_sqrt]
   exact_mod_cast this
 
 /-- **Nisan's generator on bit strings of even length**: for `n = 2 m`, the advantage of read-once
 branching programs of width `w` is at most `(2 ^ k - 1) w / 2 ^ (m + 1)`. -/
 theorem secure_bitGenerator_two_mul (m k w : ℕ) :
     (bitGenerator (2 * m) k).Secure (IsReadOnceTest w) ((2 ^ k - 1) * w / 2 ^ (m + 1)) := by
-  have hsqrt : NNReal.sqrt (2 ^ (2 * m)) = 2 ^ m := by
-    rw [Nat.mul_comm, pow_mul, NNReal.sqrt_sq]
   have h := secure_bitGenerator (2 * m) k w
-  rwa [hsqrt, ← pow_succ'] at h
+  rwa [show NNReal.sqrt (2 ^ (2 * m)) = 2 ^ m by rw [Nat.mul_comm, pow_mul, NNReal.sqrt_sq],
+    ← pow_succ'] at h
 
 /-- **The parameters of Nisan's generator** [Nisan1992]: with blocks of `n = 2 (k + a + d)` bits,
 Nisan's generator on bit strings stretches `O((k + a + d) k)` seed bits into `2 ^ k n` bits that
@@ -125,11 +140,10 @@ fool every read-once branching program of width at most `2 ^ a` with error `2 ^ 
 theorem secure_bitGenerator_of_le (k a d w : ℕ) (hw : w ≤ 2 ^ a) :
     (bitGenerator (2 * (k + a + d)) k).Secure (IsReadOnceTest w) (2 ^ d)⁻¹ := by
   refine fun A hA => (secure_bitGenerator_two_mul (k + a + d) k w A hA).trans ?_
-  have hk : (1 : ℝ≥0) ≤ 2 ^ k := one_le_pow₀ one_le_two
   have hw' : (w : ℝ≥0) ≤ 2 ^ a := by exact_mod_cast hw
   have hle : ((2 ^ k - 1) * w / 2 ^ (k + a + d + 1) : ℝ≥0) ≤ (2 ^ d)⁻¹ := by
     rw [div_le_iff₀ (by positivity), pow_succ, pow_add, pow_add, inv_mul_eq_div]
-    calc (2 ^ k - 1) * (w : ℝ≥0) ≤ 2 ^ k * 2 ^ a :=
+    calc ((2 ^ k - 1) * w : ℝ≥0) ≤ 2 ^ k * 2 ^ a :=
           mul_le_mul tsub_le_self hw' (by positivity) (by positivity)
       _ ≤ 2 ^ k * 2 ^ a * 2 ^ d * 2 / 2 ^ d := by
           rw [mul_assoc (2 ^ k * 2 ^ a), mul_div_assoc, mul_div_cancel_left₀ _ (by positivity)]

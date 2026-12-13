@@ -4,20 +4,37 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Crypto.Protocols.MPC.OTCommitment
+import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.PolyTime
+import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.World
+import CslibFrontier.Tactic.PPT
 
 /-!
-# OT commitment regression tests
+# Tests for OT commitment binding, extraction, equivocation, opening, and sender-program growth
 
-Honest correctness, an explicit double-opening attack and its rejection for the other selection,
-the zero-call boundary, and a receiver whose next query depends on its previous answer.
+Concrete boundary, sharpness, and counterexample witnesses for:
+1. `Accepts`, `doubleOpens`, and `bindingGame` (`k = 0` succeeds with prob `1`; `k = 1` attains
+   `1/2`; `mixedSender` at `k = 2` has extraction error `1/2` vs double-opening `1/4`).
+2. `extractPairs` (empty, tied, strict majority) and `equivocate` / `equivocatePairs` (duplicated
+   slots, honest answer/opening correlation, wrong-parity rejection).
+3. `openPairs` rejection across all malformed length, parity, and selected-bit directions.
+4. `senderIdeal` / `receiverIdeal` world transitions including zero-round release and withholding.
+5. `SenderProgram.PolyTime` state-growth counterexample (`doubling` / `doubling_excluded`):
+   polytime individual callbacks can still cause exponential state growth under iteration, showing
+   why the per-step additive state-growth hypothesis cannot be dropped.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.OTCommitment
 
-open Cslib.Probability Cslib.Crypto.Protocols.MPC
-open OTCommitment
+open Cslib.Probability Cslib.Crypto.Protocols.MPC OTCommitment Cslib.Crypto.Protocols.Commitment
 open scoped ENNReal
+
+/-! ### 1. Acceptance, double-opening sharpness, and extraction gap -/
 
 example : Accepts (fun _ : Fin 2 => true) (fun _ => true) true
     (opening true (fun _ => false)) := by
@@ -25,61 +42,198 @@ example : Accepts (fun _ : Fin 2 => true) (fun _ => true) true
   simp [opening]
 
 example : ¬ Accepts (fun _ : Fin 1 => true) (fun _ => false) true
-    (opening true (fun _ => false)) := by
-  intro h
-  have := (h 0).2
-  simp [opening] at this
+    (opening true (fun _ => false)) ∧
+    ¬ Accepts (fun _ : Fin 1 => true) (fun _ => false) true
+      (opening false (fun _ => false)) := by
+  refine ⟨fun h => ?_, fun h => ?_⟩
+  · have := (h 0).2
+    simp [opening] at this
+  · have := (h 0).1
+    simp [opening] at this
 
-/-- The sender submits zero tables, without encoding a binding commitment to a unique bit. -/
-noncomputable def zeroSender : Sender Unit where
+private noncomputable def zeroSender : Sender Unit where
   choose _ _ := pure (fun _ => false, ())
   receive _ _ := ()
 
-/-- Claim zero via all-zero pairs and one via `(false, true)` pairs. -/
-def twoOpenings (k : ℕ) : Option (Opening k × Opening k) :=
+private def twoOpenings (k : ℕ) : Option (Opening k × Opening k) :=
   some (opening false (fun _ => false), opening true (fun _ => false))
 
-example : doubleOpens (fun _ : Fin 1 => false) (fun _ => false) (twoOpenings 1) = true := by
+example : doubleOpens (fun _ : Fin 1 => false) (fun _ => false) (twoOpenings 1) = true ∧
+    doubleOpens (fun _ : Fin 1 => true) (fun _ => false) (twoOpenings 1) = false := by
   simp [doubleOpens, twoOpenings, Accepts, opening]
 
-example : doubleOpens (fun _ : Fin 1 => true) (fun _ => false) (twoOpenings 1) = false := by
-  simp [doubleOpens, twoOpenings, Accepts, opening]
-
-/-- With no OT calls the verifier has no evidence: the attack succeeds with probability one. -/
-example : bindingGame zeroSender 0 (pure ()) (fun _ => pure (twoOpenings 0)) true = 1 := by
-  simp [bindingGame, senderRun, twoOpenings, doubleOpens, Accepts,
-    PMF.bind_const, PMF.pure_apply]
-
-example : bindingGame zeroSender 1 (pure ()) (fun _ => pure (twoOpenings 1)) true ≤
-    (2 : ℝ≥0∞)⁻¹ := by
-  simpa using binding zeroSender 1 (pure ()) (fun _ => pure (twoOpenings 1))
-
-/-- The one-call bound is attained by this attack. -/
-example : bindingGame zeroSender 1 (pure ()) (fun _ => pure (twoOpenings 1)) true =
-    (2 : ℝ≥0∞)⁻¹ := by
+-- With `k = 0` calls the attack succeeds with prob 1; with `k = 1` it attains `1/2`.
+example : bindingGame zeroSender 0 (pure ()) (fun _ => pure (twoOpenings 0)) true = 1 ∧
+    bindingGame zeroSender 1 (pure ()) (fun _ => pure (twoOpenings 1)) true = (2 : ℝ≥0∞)⁻¹ := by
+  refine ⟨by simp [bindingGame, senderRun, twoOpenings, doubleOpens, Accepts,
+    PMF.bind_const, PMF.pure_apply], ?_⟩
   have hgame : bindingGame zeroSender 1 (pure ()) (fun _ => pure (twoOpenings 1)) =
       (PMF.uniformOfFintype (Fin 1 → Bool)).map (fun c => !(c 0)) := by
-    simp only [bindingGame, Cslib.Probability.PMF.monad_bind_eq_bind,
-      Cslib.Probability.PMF.monad_pure_eq_pure, PMF.pure_bind, senderRun, zeroSender,
-      transfer_eq, PMF.map]
+    simp only [bindingGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind,
+      senderRun, zeroSender, transfer_eq, PMF.map]
     congr 1 with c : 1
     cases h : c 0 <;>
-      simp [doubleOpens, twoOpenings, Accepts, opening, Fin.forall_fin_one,
-        Fin.cons, h]; rfl
-  rw [hgame, Cslib.Probability.PMF.uniformOfFintype_map_apply]
+      simp [doubleOpens, twoOpenings, Accepts, opening, Fin.forall_fin_one, Fin.cons, h]
+    rfl
+  rw [hgame, PMF.uniformOfFintype_map_apply]
   have hc : Nat.card {c : Fin 1 → Bool // (!(c 0)) = true} = 1 := by
     rw [Nat.card_eq_fintype_card]
     decide
   rw [hc]
   simp
 
-/-- Query slot three after a true answer and slot zero after a false answer. -/
-noncomputable def adaptiveReceiver : Receiver Bool where
-  choose _ previous := pure (if previous then 3 else 0, previous)
-  receive _ answer := pure answer
+private noncomputable def mixedSender : Sender Unit where
+  choose remaining _ := pure (table (remaining == 0) false, ())
+  receive _ _ := ()
 
-example (k : ℕ) : receiverRun adaptiveReceiver false k false =
-    receiverRun adaptiveReceiver true k false :=
-  perfectHiding adaptiveReceiver false true k false
+private def claimOne (k : ℕ) : Option (Bool × Opening k) :=
+  some (true, opening true (fun _ => false))
+
+-- At `k = 2`, `mixedSender` opens to `true` in the real world with prob `1/2`, double-opens with
+-- prob `1/4`, and always aborts under the tie-false ideal extractor (`k = 0` also separates them).
+example : realOpening mixedSender 2 (pure ()) (fun _ => pure (claimOne 2, ()))
+      (some true, (), ()) = (2 : ℝ≥0∞)⁻¹ ∧
+    (senderIdeal mixedSender 2 (pure ()) (fun _ => pure (claimOne 2, ())) .idle).map Prod.fst =
+      pure (Phased.Observation.receipt, Phased.Observation.aborted, (), ()) ∧
+    bindingGame mixedSender 2 (pure ())
+      (fun _ => pure (some (opening false (fun _ => false), opening true (fun _ => false)))) true =
+      (2 : ℝ≥0∞)⁻¹ ^ 2 ∧
+    realOpening mixedSender 0 (pure ()) (fun _ => pure (claimOne 0, ())) =
+      pure (some true, (), ()) ∧
+    simulatedOpening mixedSender 0 (pure ()) (fun _ => pure (claimOne 0, ())) =
+      pure (none, (), ()) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · have hr : realOpening mixedSender 2 (pure ()) (fun _ => pure (claimOne 2, ())) =
+        (PMF.uniformOfFintype (Fin 2 → Bool)).map
+          (fun c => (if c 0 then none else some true, (), ())) := by
+      simp only [realOpening, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind,
+        senderRun, mixedSender, transfer_eq, PMF.map]
+      congr 1 with c : 1
+      cases h₀ : c 0 <;> cases h₁ : c 1 <;>
+        simp [openResult, claimOne, Accepts, opening, table, Fin.forall_fin_two,
+          Fin.cons, Fin.tail, h₀, h₁, fin4ToBoolPair_boolPairToFin4] <;> rfl
+    rw [hr, PMF.uniformOfFintype_map_apply]
+    have hc : Nat.card {c : Fin 2 → Bool //
+        (if c 0 then none else some true, (), ()) = (some true, (), ())} = 2 := by
+      rw [Nat.card_eq_fintype_card]
+      decide
+    rw [hc]
+    norm_num only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_ofNat,
+      Nat.reducePow]
+    rw [← ENNReal.coe_ofNat 2, ← ENNReal.coe_ofNat 4,
+      ← ENNReal.coe_div (by norm_num), ← ENNReal.coe_inv (by norm_num)]
+    norm_num
+  · rw [senderIdeal_run]
+    let ts : Fin 2 → Fin 4 → Bool :=
+      Fin.cons (table false false) (Fin.cons (table true false) Fin.elim0)
+    have ht : senderTables mixedSender 2 () = pure (ts, ()) := by
+      simp only [senderTables_succ, senderTables_zero, mixedSender, PMF.monad_bind_eq_bind,
+        PMF.monad_pure_eq_pure, PMF.pure_bind]
+      rfl
+    have he : extract ts = false := by decide
+    have hresult (c : Fin 2 → Bool) : openResult c
+        (fun i => ts i (boolPairToFin4 (false, c i))) (claimOne 2) ≠ some false := by
+      simp only [openResult, claimOne]
+      split <;> simp
+    simp [simulatedOpening, ht, he, hresult, PMF.bind_const]
+  · have he : bindingGame mixedSender 2 (pure ())
+        (fun _ => pure (some (opening false (fun _ => false), opening true (fun _ => false)))) =
+        (PMF.uniformOfFintype (Fin 2 → Bool)).map (fun c => (!(c 0)) && (!(c 1))) := by
+      simp only [bindingGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind,
+        senderRun, mixedSender, transfer_eq, PMF.map]
+      congr 1 with c : 1
+      cases h₀ : c 0 <;> cases h₁ : c 1 <;>
+        simp [doubleOpens, Accepts, opening, table, Fin.forall_fin_two,
+          Fin.cons, Fin.tail, h₀, h₁, fin4ToBoolPair_boolPairToFin4] <;> rfl
+    rw [he, PMF.uniformOfFintype_map_apply]
+    have hc : Nat.card {c : Fin 2 → Bool // ((!(c 0)) && (!(c 1))) = true} = 1 := by
+      rw [Nat.card_eq_fintype_card]
+      decide
+    rw [hc]
+    norm_num [← ENNReal.inv_pow]
+  · simp [realOpening, senderRun, openResult, claimOne, Accepts, PMF.bind_const]
+  · have he : extract (k := 0) Fin.elim0 = false := by decide
+    simp [simulatedOpening, senderTables_zero, he, openResult, claimOne, Accepts, PMF.bind_const]
+
+/-! ### 2. `extractPairs`, `equivocatePairs`, and `openPairs` malformed-length checks -/
+
+example : extractPairs [] = false ∧
+    extractPairs [(false, false), (false, true)] = false ∧
+    extractPairs [(false, false), (false, true), (true, false)] = true ∧
+    equivocatePairs true [(3, false), (2, false)] = [(true, false), (false, true)] ∧
+    openPairs [false, true] [true, true] (some (true, [(true, false), (false, true)])) =
+      some true ∧
+    openPairs [false] [false] (some (true, [(false, false)])) = none ∧
+    openPairs [true] [false] (some (true, [(false, true)])) = none ∧
+    openPairs [] [false] (some (false, [(false, false)])) = none ∧
+    openPairs [false, false] [false] (some (false, [(false, false)])) = none ∧
+    openPairs [false] [] (some (false, [(false, false)])) = none ∧
+    openPairs [false] [false, false] (some (false, [(false, false)])) = none ∧
+    openPairs [false] [false] (some (false, [])) = none ∧
+    openPairs [false] [false] (some (false, [(false, false), (false, false)])) = none := by decide
+
+/-! ### 3. Honest answer/opening correlation and zero-round ideal-world transitions -/
+
+private noncomputable def fixedReceiver (j : Fin 4) : Receiver Unit where
+  choose _ _ := pure (j, ())
+  receive _ _ := pure ()
+
+example (j : Fin 4) :
+    ((receiverIdeal (fixedReceiver j) true 1 () (fun _ _ => pure (true, ()))
+      (fun τ _ _ observed pairs => pure
+        (observed, (τ 0).2, pairs.map (fun o => o 0 (fin4ToBoolPair j).2))) .idle).map
+      Prod.fst).map (fun (_, _, _, _, _, out) => out) =
+        (PMF.uniformOfFintype Bool).map (fun r =>
+          (Phased.Observation.opened true, table true r j, some (table true r j))) := by
+  rw [receiverIdeal_eq_real]
+  simp only [receiverReal, receiverCommit_zero, receiverCommit_succ, fixedReceiver, transfer_eq,
+    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind,
+    ↓reduceIte, PMF.map, PMF.bind_bind, Function.comp_def]
+  apply congrArg ((PMF.uniformOfFintype Bool).bind)
+  funext r
+  fin_cases j <;> cases r <;> rfl
+
+example (b : Bool) :
+    ((receiverIdeal (fixedReceiver 3) b 0 () (fun _ _ => pure (true, ()))
+      (fun _ _ _ observed _ => pure observed) .idle).map Prod.fst).map
+        (fun (_, observed, _, _, _, out) => (observed, out)) = pure (.opened b, .opened b) ∧
+    ((receiverIdeal (fixedReceiver 2) b 0 () (fun _ _ => pure (false, true))
+      (fun _ _ later observed pairs => pure (later, observed, pairs.isSome)) .idle).map
+      Prod.fst).map (fun (_, observed, _, _, _, out) => (observed, out)) =
+        pure (.aborted, true, .aborted, false) := by
+  rw [receiverIdeal_eq_real, receiverIdeal_eq_real]
+  simp [receiverReal, receiverCommit_zero]
+
+/-! ### 4. Per-step additive state-growth counterexample for `SenderProgram.PolyTime` -/
+
+section SenderProgramGrowthCounterexample
+
+open Cslib Turing.MultiTapeTM
+
+-- Efficient individual callbacks can still yield exponential state growth under iteration.
+private def doubling (st : List Bool) (_ : Unit) : List Bool := st ++ st
+
+example : ComputableInPolyTime (fun st => doubling st ()) encBits encBits := by
+  unfold doubling
+  fun_prop
+
+private noncomputable def keepState (_ : ℕ) (st : List Bool) :
+    ProbComp ((Fin 4 → Bool) × List Bool) := pure (table false false, st)
+
+example : IsPPTOn (encProd encUnary encBits)
+    (encProd (encFinEnum (Fin 4 → Bool)) encBits) (fun p => keepState p.1 p.2) := by
+  unfold keepState
+  ppt
+
+private theorem doubling_excluded : ¬ ∃ growth : ℕ,
+    ∀ k st t middle, (t, middle) ∈ (ProbComp.eval (keepState k st)).support →
+      (encBits (doubling middle ())).length ≤ (encBits st).length + growth := by
+  rintro ⟨growth, h⟩
+  have hg := h 0 (List.replicate (growth + 1) false) (table false false)
+    (List.replicate (growth + 1) false) (by simp [keepState])
+  simp only [doubling, encBits_apply, List.length_append, List.length_replicate] at hg
+  omega
+
+end SenderProgramGrowthCounterexample
 
 end CslibFrontierTests.Crypto.OTCommitment

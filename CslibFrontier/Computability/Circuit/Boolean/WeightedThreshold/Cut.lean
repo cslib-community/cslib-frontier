@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.CapacityCircuit
-import CslibFrontier.Foundations.Data.Finset.Half
+import CslibFrontier.Foundations.Data.Finset.BigHalf
 import CslibFrontier.Foundations.Data.Finset.Quantile
 
 /-!
@@ -94,7 +94,7 @@ theorem mem_inputGates_iff_inputSupport_nonempty (p : Program signature n g) (ga
 /-- A gate's aggregated input support is nonempty iff it belongs to `inputGates p`. -/
 theorem inputSupport_ne_empty_iff (p : Program signature n g) (gate : Fin g) :
     inputSupport p gate ≠ ∅ ↔ gate ∈ inputGates p := by
-  rw [← nonempty_iff_ne_empty, mem_inputGates_iff_inputSupport_nonempty]
+  rw [ne_empty_iff_nonempty, mem_inputGates_iff_inputSupport_nonempty]
 
 /-! ### Gluing across a coordinate split -/
 
@@ -110,8 +110,8 @@ theorem card_lt_or_card_lt_of_rectangleFree {f : Cslib.BooleanFunction n} {K : �
     (hconst : ∀ p ∈ P, ∀ q ∈ Q, f (glue U p q) = b) :
     P.card < K ∨ Q.card < K := by
   let emb : (↥Uᶜ → Bool) ↪ (↥(↑U : Set (Fin n))ᶜ → Bool) :=
-    ⟨fun q i => q ⟨i.1, mem_compl.mpr i.2⟩, fun q₁ q₂ h =>
-      funext fun i => congrFun h ⟨i.1, mem_compl.mp i.2⟩⟩
+    ⟨fun q i => q ⟨i.val, mem_compl.mpr i.property⟩, fun q₁ q₂ h =>
+      funext fun i => congrFun h ⟨i.val, mem_compl.mp i.property⟩⟩
   have hrect : Frontier.rectangle (↑U : Set (Fin n)) (↑P : Set (U → Bool))
       (↑(Q.map emb) : Set (↥(↑U : Set (Fin n))ᶜ → Bool)) ⊆ {x | f x = b} := by
     intro x hx
@@ -191,9 +191,9 @@ private theorem exists_initial (S A : Finset (Fin n)) :
   have hinj : Function.Injective ext := by
     intro f f' hff
     funext i
-    have := congrFun hff ⟨i.1, (mem_sdiff.mp i.2).1⟩
+    have := congrFun hff ⟨i.val, (mem_sdiff.mp i.property).1⟩
     simp only [ext] at this
-    rwa [dite_eq_left i.2, dite_eq_left i.2] at this
+    rwa [dite_eq_left i.property, dite_eq_left i.property] at this
   refine ⟨univ.image ext, ?_, ?_⟩
   · rw [card_image_of_injective _ hinj, card_univ, Fintype.card_fun,
       Fintype.card_bool, Fintype.card_coe]
@@ -230,37 +230,24 @@ private theorem touchBelow_succ (prog : Program signature n g) (S D : Finset (Fi
       touchBelow prog S D m + (if ¬ inputSupport prog j₀ ∩ S ⊆ D then 1 else 0) := by
   classical
   unfold touchBelow
+  have hlt (j : Fin g) : j.val < m + 1 ↔ j = j₀ ∨ j.val < m := by
+    rw [Nat.lt_succ_iff_lt_or_eq, Fin.ext_iff, hj₀, eq_comm, or_comm]
   by_cases h : ¬ inputSupport prog j₀ ∩ S ⊆ D
-  · rw [ite_eq_left h]
-    have hins : (univ.filter fun j : Fin g => j.val < m + 1 ∧ ¬ inputSupport prog j ∩ S ⊆ D) =
-        insert j₀ (univ.filter fun j : Fin g => j.val < m ∧ ¬ inputSupport prog j ∩ S ⊆ D) := by
-      ext j
-      simp only [mem_filter, mem_univ, true_and, mem_insert]
-      constructor
-      · rintro ⟨hjm, hjS⟩
-        rcases Nat.lt_succ_iff_lt_or_eq.mp hjm with hlt | heq
-        · exact Or.inr ⟨hlt, hjS⟩
-        · exact Or.inl (Fin.ext (heq.trans hj₀.symm))
-      · rintro (rfl | ⟨hlt, hjS⟩)
-        · exact ⟨by omega, h⟩
-        · exact ⟨by omega, hjS⟩
-    have hnotmem : j₀ ∉ univ.filter
-        fun j : Fin g => j.val < m ∧ ¬ inputSupport prog j ∩ S ⊆ D := by
-      simp [hj₀]
-    rw [hins, card_insert_of_notMem hnotmem]
+  · have hnotmem : j₀ ∉ univ.filter fun j : Fin g => j.val < m ∧ ¬ inputSupport prog j ∩ S ⊆ D := by
+      simp only [mem_filter, mem_univ, true_and, hj₀, lt_self_iff_false, false_and,
+        not_false_eq_true]
+    rw [ite_eq_left h, ← card_insert_of_notMem hnotmem]
+    congr 1
+    ext j
+    rcases eq_or_ne j j₀ with rfl | hj
+    · simp only [mem_filter, mem_univ, true_and, mem_insert, hlt, h, true_or, not_false_eq_true]
+    · simp only [mem_filter, mem_univ, true_and, mem_insert, hlt, hj, false_or]
   · rw [ite_eq_right h, add_zero]
     congr 1
     ext j
-    simp only [mem_filter, mem_univ, true_and]
-    constructor
-    · rintro ⟨hjm, hjS⟩
-      rcases Nat.lt_succ_iff_lt_or_eq.mp hjm with hlt | heq
-      · exact ⟨hlt, hjS⟩
-      · have : j = j₀ := Fin.ext (heq.trans hj₀.symm)
-        subst this
-        exact (h hjS).elim
-    · rintro ⟨hlt, hjS⟩
-      exact ⟨by omega, hjS⟩
+    rcases eq_or_ne j j₀ with rfl | hj
+    · simp only [mem_filter, mem_univ, hj₀, lt_self_iff_false, h, and_false]
+    · simp only [mem_filter, mem_univ, true_and, hlt, hj, false_or]
 
 private def CutInv (prog : Program signature n g) (U A B : Finset (Fin n)) (m : ℕ) : Prop :=
   ∃ (P : Finset (U → Bool)) (Q : Finset (↥Uᶜ → Bool)) (v : Fin g → Bool),
@@ -365,7 +352,8 @@ private theorem cutInv_succ (prog : Program signature n g) (U A B : Finset (Fin 
       exact hμ (by linarith)
   · rw [ite_eq_left hU] at htU
     rw [ite_eq_right hV, add_zero] at htV
-    obtain ⟨b, hb⟩ := Finset.exists_card_le_two_mul_card_filter P fun p => decide (0 ≤ α p + c)
+    let b := P.bigHalf fun p => decide (0 ≤ α p + c)
+    have hb := P.card_le_two_mul_card_filter_bigHalf fun p => decide (0 ≤ α p + c)
     refine ⟨P.filter fun p => decide (0 ≤ α p + c) = b, Q, Function.update v j₀ b,
       fun p hp => hPzero p (mem_filter.mp hp).1, hQzero,
       hext b _ Q (filter_subset _ _) subset_rfl fun p hp q hq => ?_,
@@ -375,7 +363,8 @@ private theorem cutInv_succ (prog : Program signature n g) (U A B : Finset (Fin 
     exact hpb
   · rw [ite_eq_right hU, add_zero] at htU
     rw [ite_eq_left hV] at htV
-    obtain ⟨b, hb⟩ := Finset.exists_card_le_two_mul_card_filter Q fun q => decide (0 ≤ β q + c)
+    let b := Q.bigHalf fun q => decide (0 ≤ β q + c)
+    have hb := Q.card_le_two_mul_card_filter_bigHalf fun q => decide (0 ≤ β q + c)
     refine ⟨P, Q.filter fun q => decide (0 ≤ β q + c) = b, Function.update v j₀ b,
       hPzero, fun q hq => hQzero q (mem_filter.mp hq).1,
       hext b P _ subset_rfl (filter_subset _ _) fun p hp q hq => ?_,
@@ -431,8 +420,8 @@ theorem exists_rectangle_of_cut (p : Program signature n g)
     exists_rectangle_of_cut_with_fixed p U ∅ ∅
   refine ⟨P, Q, readout v, fun x hx y hy => ?_, ?_, ?_⟩
   · rw [← hreadout, hv x hx y hy]
-  · simpa [subset_empty, nonempty_iff_ne_empty] using hP
-  · simpa [subset_empty, nonempty_iff_ne_empty] using hQ
+  · simpa [subset_empty] using hP
+  · simpa [subset_empty] using hQ
 
 /-- **Coordinate-split rectangle extraction.** When every gate's input support is contained in
 `U` or in `Uᶜ`, for any sets `A` and `B` of coordinates there is a monochromatic rectangle
@@ -454,52 +443,30 @@ theorem exists_rectangle_of_split (p : Program signature n g)
           inputSupport p j ⊆ Uᶜ ∧ ¬ inputSupport p j ⊆ B).card := by
   classical
   obtain ⟨P, Q, v, hv, hP, hQ⟩ := exists_rectangle_of_cut_with_fixed p U A B
-  have hfilterU : (univ.filter fun j => ¬ inputSupport p j ∩ U ⊆ A) =
-      univ.filter fun j => inputSupport p j ⊆ U ∧ ¬ inputSupport p j ⊆ A := by
+  have hfilter (S D : Finset (Fin n))
+      (hS : ∀ j, inputSupport p j ⊆ S ∨ Disjoint (inputSupport p j) S) :
+      (univ.filter fun j => ¬ inputSupport p j ∩ S ⊆ D) =
+        univ.filter fun j => inputSupport p j ⊆ S ∧ ¬ inputSupport p j ⊆ D := by
     ext j
     simp only [mem_filter, mem_univ, true_and]
-    rcases hsplit j with hjU | hjUc
-    · rw [inter_eq_left.mpr hjU]
-      exact ⟨fun h => ⟨hjU, h⟩, fun h => h.2⟩
-    · have hemp : inputSupport p j ∩ U = ∅ :=
-        disjoint_iff_inter_eq_empty.mp (disjoint_compl_left.mono_left hjUc)
+    rcases hS j with hjS | hdisj
+    · rw [inter_eq_left.mpr hjS]
+      exact ⟨fun h => ⟨hjS, h⟩, And.right⟩
+    · have hemp := disjoint_iff_inter_eq_empty.mp hdisj
       rw [hemp]
-      simp only [empty_subset, not_true_eq_false, false_iff, not_and]
-      intro hjU'
-      have hsub : inputSupport p j ⊆ ∅ := by
-         rw [← hemp]
-         exact subset_inter Subset.rfl hjU'
-      exact not_not.mpr (hsub.trans (empty_subset A))
-  have hfilterUc : (univ.filter fun j => ¬ inputSupport p j ∩ Uᶜ ⊆ B) =
-      univ.filter fun j => inputSupport p j ⊆ Uᶜ ∧ ¬ inputSupport p j ⊆ B := by
-    ext j
-    simp only [mem_filter, mem_univ, true_and]
-    rcases hsplit j with hjU | hjUc
-    · have hemp : inputSupport p j ∩ Uᶜ = ∅ :=
-        disjoint_iff_inter_eq_empty.mp (disjoint_compl_right.mono_left hjU)
-      rw [hemp]
-      simp only [empty_subset, not_true_eq_false, false_iff, not_and]
-      intro hjUc'
-      have hsub : inputSupport p j ⊆ ∅ := by
-        rw [← hemp]
-        exact subset_inter Subset.rfl hjUc'
-      exact not_not.mpr (hsub.trans (empty_subset B))
-    · rw [inter_eq_left.mpr hjUc]
-      exact ⟨fun h => ⟨hjUc, h⟩, fun h => h.2⟩
+      exact ⟨fun h => absurd (empty_subset D) h, fun ⟨hjS, h⟩ =>
+        (h ((subset_inter Subset.rfl hjS).trans (hemp.symm ▸ empty_subset D))).elim⟩
   refine ⟨P, Q, readout v, fun x hx y hy => by rw [← hreadout, hv x hx y hy], ?_, ?_⟩
-  · rwa [← hfilterU]
-  · rwa [← hfilterUc]
+  · rwa [← hfilter U A fun j => (hsplit j).imp_right disjoint_compl_left.mono_left]
+  · rwa [← hfilter Uᶜ B fun j => (hsplit j).symm.imp_right disjoint_compl_right.mono_left]
 
 /-- Gates whose input support meets `S` belong to `inputGates p`. -/
 theorem card_filter_inter_nonempty_le_card_inputGates (p : Program signature n g)
     (S : Finset (Fin n)) :
     (univ.filter fun j => (inputSupport p j ∩ S).Nonempty).card ≤ (inputGates p).card := by
   classical
-  apply card_le_card
-  intro j hj
-  rw [mem_filter] at hj
-  rw [mem_inputGates_iff_inputSupport_nonempty]
-  exact hj.2.mono inter_subset_left
+  exact card_le_card fun j hj =>
+    (mem_inputGates_iff_inputSupport_nonempty p j).mpr ((mem_filter.mp hj).2.mono inter_subset_left)
 
 /-- **The cut theorem.** If `p` computes a two-sided `K`-rectangle-free function `f` through
 `readout` with `K ≤ 2 ^ k`, then for every coordinate split `U`, one side has fewer than `k`

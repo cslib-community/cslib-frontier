@@ -18,16 +18,12 @@ import CslibFrontier.Probability.PMF
 Schnorr signatures ([BonehShoup2023], Section 19.2) are the Fiat–Shamir signatures of Schnorr's
 Sigma protocol. Over a vector space of prime order `q` with a nonzero base `g`, the commitment
 `r • g` of a uniform `r` takes each value with probability at most `1 / q`
-(`schnorr_commit_map_fst_le`). The Fiat–Shamir theorem then bounds the success of a forger making
-at most `Qs` signing calls and `Qro` hash calls by
-
-`Qs · (Qs + Qro) / q + (Qro + 1) / N + √((Qro + 1) · ε')`,
-
-where `N` is the number of challenges and `ε'` the probability that the forking reduction computes
-a discrete logarithm of the public key (`schnorr_succProbability_eufCmaGame_le`). This is
-[BonehShoup2023], Theorem 19.7 with Equation 19.21, with `Qs · (Qs + Qro) / q` in place of the
-slightly larger `Qs · (Qs + Qro + 1) / q`. These are exact laws for one group and one forger; the
-computational statement under the discrete-logarithm assumption is separate.
+(`schnorr_commit_map_fst_le`). The generic typed Fiat–Shamir bound is
+`succProbability_eufCmaGame_le` in `CslibFrontier.Crypto.Protocols.SigmaProtocol.FiatShamir`.
+EUF-CMA security of the native strict-PPT Schnorr signature scheme under the discrete-logarithm
+assumption ([BonehShoup2023], Theorem 19.7) is
+`PrimeOrderGroupFamily.DiscreteLog.eufCma_schnorrNativeROMScheme` in
+`CslibFrontier.Crypto.Computational.SchnorrSignature.Security`.
 
 ## Main definitions
 
@@ -39,8 +35,6 @@ computational statement under the discrete-logarithm assumption is separate.
 * `Cslib.Crypto.Protocols.SigmaProtocol.schnorrROMScheme_correct`: honest Schnorr signatures verify.
 * `Cslib.Crypto.Protocols.SigmaProtocol.schnorr_commit_map_fst_le`: Schnorr commitments are
   `1 / q`-unpredictable.
-* `Cslib.Crypto.Protocols.SigmaProtocol.schnorr_succProbability_eufCmaGame_le`: the security
-  bound for Schnorr signatures in the random-oracle model.
 
 ## References
 
@@ -54,7 +48,7 @@ computational statement under the discrete-logarithm assumption is separate.
 namespace Cslib.Crypto.Protocols.SigmaProtocol
 
 open Probability ROMSignature
-open scoped ENNReal NNReal
+open scoped ENNReal
 
 variable {q : ℕ} [Fact q.Prime] {G C : Type} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
   {ι : C ↪ ZMod q} {g : G}
@@ -97,33 +91,5 @@ theorem schnorrROMScheme_correct (ι : C ↪ ZMod q) (g : G) :
     (schnorrROMScheme (M := M) ι g).Correct :=
   fiatShamir_correct (Function.Embedding.refl _) schnorr_complete fun _ h =>
     mem_support_schnorrKeyGen h
-
-variable [DecidableEq C]
-
-/-- **Security of Schnorr signatures** ([BonehShoup2023], Theorem 19.7 with Equation 19.21, exact
-form): with a nonzero base, a forger making at most `Qs` signing calls and `Qro` hash calls
-succeeds with probability at most `Qs · (Qs + Qro) / q + (Qro + 1) / N + √((Qro + 1) · ε')`, where
-`N` is the number of challenges and `ε'` the probability that the forking reduction computes a
-discrete logarithm of the public key, returning zero on a failed fork. The first term is
-`Qs · (Qs + Qro) / q` in place of the slightly larger `Qs · (Qs + Qro + 1) / q` of
-Equation 19.21. -/
-theorem schnorr_succProbability_eufCmaGame_le (hg : g ≠ 0)
-    (A : Forger G M (G × ZMod q) (M × G) C) {Qs Qro : ℕ} (hA : A.CallBounded Qs Qro) :
-    (Game.succProbability (eufCmaGame (fiatShamir (Function.Embedding.refl _) (schnorr ι g)
-      (schnorrKeyGen g)) A) : ℝ) ≤
-      Qs * (Qs + Qro) / q + (Qro + 1) / Fintype.card C +
-        √((Qro + 1) * Game.succProbability (oneWayGame (schnorrKeyGen g)
-          (fun α u => α • g = u) (FiatShamir.reduction (Function.Embedding.refl _) (schnorr ι g)
-            (linearSimulate (fun _ => LinearMap.toSpanSingleton (ZMod q) G g) id ι)
-            (linearExtract ι) 0 A Qs Qro))) := by
-  have hq : (q : ℝ≥0) ≠ 0 := by exact_mod_cast (Fact.out : q.Prime).ne_zero
-  have h := succProbability_eufCmaGame_le (P := schnorr ι g) (δ := (q : ℝ≥0)⁻¹)
-    (Function.Embedding.refl _)
-    (fun _ h => mem_support_schnorrKeyGen h)
-    (schnorr_specialSoundness.specialSoundOn (schnorrKeyGen g)) schnorr_specialHVZK
-    (fun key _ t => by
-      rw [ENNReal.coe_inv hq, ENNReal.coe_natCast]
-      exact schnorr_commit_map_fst_le (ι := ι) hg key.1 key.2 t) 0 A hA
-  rwa [NNReal.coe_inv, NNReal.coe_natCast, ← div_eq_mul_inv] at h
 
 end Cslib.Crypto.Protocols.SigmaProtocol

@@ -9,12 +9,12 @@ module
 
 public import CslibFrontier.Foundations.Control.Monad.Memoize
 public import CslibFrontier.Computability.Probabilistic.PPT
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Tactic.EncLen
 
@@ -52,19 +52,13 @@ namespace Cslib.Probability
 
 open Turing.MultiTapeTM
 
-private theorem lookup_eq_map_find {K V : Type} [BEq K] (key : K) (cache : List (K × V)) :
-    cache.lookup key = (cache.find? (fun entry => key == entry.1)).map Prod.snd := by
-  simp only [List.lookup_eq_findSome?, List.find?_eq_findSome?_guard, List.map_findSome?]
-  congr 1 with entry : 1
-  cases h : key == entry.1 <;> simp [Option.guard, h]
-
 /-- Encoding of a memoization cache, an association list of key/value entries: the framed list
 (`encList`) of entries, each the key (`keyEncoding`, framed) followed by its value
 (`valueEncoding`). `IsOraclePPTOn.memoize` spells out the same encoding because its module does
 not import this one. -/
 abbrev encMemoCache {Key Value : Type} (keyEncoding : Key ↪ List Bool)
     (valueEncoding : Value ↪ List Bool) : List (Key × Value) ↪ List Bool :=
-  encList (encPair keyEncoding valueEncoding)
+  encList (encProd keyEncoding valueEncoding)
 
 /-- Cache a certified sampler's results using an ordinary list. Runtime query data, captured
 inputs and the complete returned cache are included in the certificate. No default key or value
@@ -77,24 +71,20 @@ theorem IsPPTOn.memoize {α Key Value : Type} [BEq Key] [LawfulBEq Key] {input :
     (hquery : ComputableInPolyTime query input keyEncoding)
     (hcache : ComputableInPolyTime cache input
       (encMemoCache keyEncoding valueEncoding)) :
-    IsPPTOn input (encPair valueEncoding (encMemoCache keyEncoding valueEncoding))
+    IsPPTOn input (encProd valueEncoding (encMemoCache keyEncoding valueEncoding))
       (fun a => memoize (compute a) (query a) (cache a)) := by
-  let found (a : α) := (cache a).find? (fun entry => query a == entry.1)
-  have hfound : ComputableInPolyTime found input
-      (encOption (encPair keyEncoding valueEncoding)) := by fun_prop
+  let found (a : α) := (cache a).lookup (query a)
+  have hfound : ComputableInPolyTime found input (encSilentOption valueEncoding) :=
+    ComputableInPolyTime.listLookup_with hcache hquery
   let finish (a : α) (value : Value) :=
-    if (found a).isSome then ((found a).getD (query a, value) |>.2, cache a)
-    else (value, (query a, value) :: cache a)
+    ((found a).getD value, if (found a).isSome then cache a else (query a, value) :: cache a)
   have hpost : ComputableInPolyTime (fun p : α × Value => finish p.1 p.2)
-      (encPair input valueEncoding)
-      (encPair valueEncoding (encMemoCache keyEncoding valueEncoding)) := by
-    unfold finish
-    fun_prop
+      (encProd input valueEncoding)
+      (encProd valueEncoding (encMemoCache keyEncoding valueEncoding)) := by fun_prop
   refine (hcompute.map_with (f := finish) hpost).congr ?_
   intro a
-  rw [Cslib.memoize, lookup_eq_map_find]
-  cases h : (cache a).find? (fun entry => query a == entry.1) <;>
-    simp [finish, found, h, ProbComp.eval_map, PMF.map, Function.comp_def]
+  cases h : (cache a).lookup (query a) <;>
+    simp [Cslib.memoize, finish, found, h, ProbComp.eval_map, PMF.map, Function.comp_def]
 
 /-- A cached call adds at most one encoded entry, charging the complete key and value and both
 layers of framing. Existing entries need no size invariant: a cache hit preserves the cache. -/
@@ -152,7 +142,7 @@ theorem memoize_cache_size_le {α Key Value : Type} [BEq Key]
       (cache.length + calls) * (4 * maxKey + 2 * maxValue + 3) := by
   obtain ⟨hcount, hentries⟩ := RandomOracle.memoize_cache_bounds_prob distribution program
     (fun key => (keyEncoding key).length) calls maxKey hcalls hkeys cache cache' result h
-  have hentry : ∀ entry ∈ cache', (encPair keyEncoding valueEncoding entry).length ≤
+  have hentry : ∀ entry ∈ cache', (encProd keyEncoding valueEncoding entry).length ≤
       2 * maxKey + maxValue + 1 := by
     intro entry hentry
     have hbounds : (keyEncoding entry.1).length ≤ maxKey ∧
@@ -163,7 +153,8 @@ theorem memoize_cache_size_le {α Key Value : Type} [BEq Key]
     enc_len
   have hlength := (length_encList_le _ _ hentry).trans
     (Nat.mul_le_mul_right (2 * (2 * maxKey + maxValue + 1) + 1) hcount)
-  convert hlength using 1
-  ring
+  have hframing : 2 * (2 * maxKey + maxValue + 1) + 1 =
+      4 * maxKey + 2 * maxValue + 3 := by ring
+  simpa only [encMemoCache, hframing] using hlength
 
 end Cslib.Probability

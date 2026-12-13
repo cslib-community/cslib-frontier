@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Module.ZLattice.Covolume
 public import Mathlib.MeasureTheory.Measure.Haar.Quotient
-import CslibFrontier.Foundations.MeasureTheory.Group.FundamentalDomain
+import CslibFrontier.Foundations.MeasureTheory.Group.QuotientDensity
 
 /-!
 # Normalization of lattice quotient measures
@@ -19,8 +19,8 @@ The reference measure is the canonical quotient pushforward of Haar measure rest
 an actual fundamental domain, divided by the positive covolume. No new measure is defined;
 these are consequences of Mathlib's fundamental-domain and quotient Haar measure APIs.
 Fundamental domains are taken for the opposite subgroup action, following Mathlib's canonical
-quotient conventions; `MeasureTheory.isAddFundamentalDomain_op_iff` converts them to fundamental
-domains for the lattice itself, as the covolume API expects.
+quotient conventions; `Cslib.ForMathlib.MeasureTheory.isAddFundamentalDomain_op_iff` converts them
+to fundamental domains for the lattice itself, as the covolume API expects.
 
 ## Main results
 
@@ -53,7 +53,8 @@ local instance : Countable L.toAddSubgroup := inferInstanceAs (Countable L)
 theorem measure_eq_ofReal_covolume_of_op {F : Set E}
     (hF : IsAddFundamentalDomain L.toAddSubgroup.op F μ) :
     μ F = ENNReal.ofReal (covolume L μ) := by
-  have h : IsAddFundamentalDomain L F μ := isAddFundamentalDomain_op_iff.mp hF
+  have h : IsAddFundamentalDomain L F μ :=
+    Cslib.ForMathlib.MeasureTheory.isAddFundamentalDomain_op_iff.mp hF
   have : VAddInvariantMeasure L E μ :=
     inferInstanceAs (VAddInvariantMeasure L.toAddSubgroup E μ)
   have hfin : μ F ≠ ∞ := by
@@ -68,7 +69,7 @@ theorem isProbabilityMeasure_normalized_quotient {F : Set E}
     IsProbabilityMeasure ((ENNReal.ofReal (covolume L μ))⁻¹ •
       Measure.map (QuotientAddGroup.mk : E → E ⧸ L.toAddSubgroup) (μ.restrict F)) := by
   constructor
-  rw [Measure.smul_apply, Measure.map_apply (by fun_prop) MeasurableSet.univ]
+  rw [smul_apply, Measure.map_apply (by fun_prop) MeasurableSet.univ]
   simp only [Set.preimage_univ, Measure.restrict_apply_univ, smul_eq_mul]
   rw [measure_eq_ofReal_covolume_of_op L μ hF,
     ENNReal.inv_mul_cancel (ENNReal.ofReal_pos.mpr (covolume_pos L μ)).ne' ENNReal.ofReal_ne_top]

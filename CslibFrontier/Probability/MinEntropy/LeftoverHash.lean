@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.MinEntropy
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import CslibFrontier.Probability.UniversalHash
+import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 
 /-!
 # Leftover hashing from weak random sources
@@ -31,6 +33,8 @@ states the resulting extraction bound directly.
 
 * `Cslib.Probability.IsTwoUniversal.leftover_hash_of_isSource`: the leftover hash lemma for
   `(k, ε)`-sources.
+* `Cslib.Probability.IsTwoUniversal.leftover_hash_two_pow`: the bits form,
+  `Real.sqrt (2 ^ (m - k)) / 2` for a source of min-entropy at least `k` hashed to `m` bits.
 * `Cslib.Probability.IsTwoUniversal.leftover_hash_of_isSource_of_logb_le`: the entropy-loss form.
 * `Cslib.Probability.IsTwoUniversal.leftover_hash_conditional_of_isSource`: extraction with side
   information.
@@ -48,6 +52,8 @@ namespace Cslib.Probability
 
 open Cslib.Probability.PMF
 open scoped NNReal
+
+section
 
 variable {Seed Input Output : Type*} [Fintype Seed] [Fintype Input] [Fintype Output]
   [Nonempty Output]
@@ -70,6 +76,28 @@ theorem IsTwoUniversal.leftover_hash_of_isSource {seed : PMF Seed}
     _ ≤ ε + Real.sqrt (Fintype.card Output * 2 ^ (-k)) / 2 :=
       add_le_add ((dist_seededHash_le seed source close hash).trans hdist)
         (hhash.leftover_hash_of_mass_le close ((le_minEntropy_iff close).mp hclose))
+
+omit [Fintype Input] in
+/-- **The leftover hash lemma in bits (min-entropy corollary).** Hashing a source of min-entropy
+at least `k` with an independent two-universal seed into a set of `2 ^ m` values, with the seed
+revealed, is within `Real.sqrt (2 ^ (m - k)) / 2` of the seed paired with an independent uniform
+value.
+
+For comparison of numerical bounds, when `m = k - 2 e` with positive integer `e`, this yields
+`2 ^ (-(e + 1))`, matching [Håstad, Impagliazzo, Levin, Luby][HILL1999], Section 4.5, Lemma 4.8
+(pp. 1378–1379), which uses the same half-`L¹` distance convention with swapped coordinates, a
+public uniform bit seed, an efficient pairwise-independent family (Def. 4.6, p. 1377), and
+collision (Rényi) entropy (Def. 2.4, p. 1369). Collision entropy does not imply this min-entropy
+hypothesis; `IsTwoUniversal.leftover_hash` covers the collision-probability scope. -/
+theorem IsTwoUniversal.leftover_hash_two_pow [Finite Input] {seed : PMF Seed}
+    {hash : Seed → Input → Output} (hhash : IsTwoUniversal seed hash) {m : ℕ}
+    (hm : Fintype.card Output = 2 ^ m) {source : PMF Input} {k : ℝ} (hk : k ≤ minEntropy source) :
+    dist (seededHash seed source hash)
+        (seed.bind (fun s => (PMF.uniformOfFintype Output).map (s, ·))) ≤
+      Real.sqrt (2 ^ ((m : ℝ) - k)) / 2 := by
+  refine (hhash.leftover_hash_of_mass_le source ((le_minEntropy_iff source).mp hk)).trans_eq ?_
+  rw [hm, Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast, ← Real.rpow_add two_pos,
+    sub_eq_add_neg]
 
 /-- **Entropy loss of leftover hashing.** If the source is a `(k, ε)`-source with
 `log₂ |Output| + 2 log₂ (1 / δ) ≤ k`, hashing with an independent public two-universal seed is
@@ -99,26 +127,27 @@ theorem IsTwoUniversal.leftover_hash_of_isSource_of_logb_le {seed : PMF Seed}
     (Real.sqrt_le_sqrt hmass).trans_eq (Real.sqrt_sq hδ.le)
   exact (hhash.leftover_hash_of_isSource hsource).trans (by linarith)
 
+end
+
 /-- **Leftover hashing with side information.** If every possible conditional source is a
 `(k, ε)`-source, hashing with an independent two-universal seed hides the hash value up to
-`ε + √(|Output| · 2⁻ᵏ) / 2`, even when the side information and the seed are revealed. -/
-theorem IsTwoUniversal.leftover_hash_conditional_of_isSource {Side : Type*} [Fintype Side]
+`ε + √(|Output| · 2⁻ᵏ) / 2` in `CloseTo`, without assuming `Side` is finite, even when the side
+information and the seed are revealed. -/
+theorem IsTwoUniversal.leftover_hash_conditional_of_isSource {Side Seed Input Output : Type*}
+    [Finite Seed] [Fintype Input] [Fintype Output] [Nonempty Output]
     {seed : PMF Seed} {hash : Seed → Input → Output} (hhash : IsTwoUniversal seed hash)
     (side : PMF Side) {source : Side → PMF Input} {k : ℝ} {ε : ℝ≥0}
     (hsource : ∀ info ∈ side.support, IsSource (source info) k ε) :
-    dist (side.bind (fun info => (seededHash seed (source info) hash).map (info, ·)))
-        (side.bind (fun info => (seed.bind
-          (fun s => (PMF.uniformOfFintype Output).map (s, ·))).map (info, ·))) ≤
-      ε + Real.sqrt (Fintype.card Output * 2 ^ (-k)) / 2 := by
-  rw [dist_bind_pair]
-  calc
-    _ ≤ ∑ info, (side info).toReal * (ε + Real.sqrt (Fintype.card Output * 2 ^ (-k)) / 2) := by
-      refine Finset.sum_le_sum fun info _ => ?_
-      by_cases hinfo : info ∈ side.support
-      · exact mul_le_mul_of_nonneg_left
-          (hhash.leftover_hash_of_isSource (hsource info hinfo)) ENNReal.toReal_nonneg
-      · rw [(side.apply_eq_zero_iff info).mpr hinfo, ENNReal.toReal_zero, zero_mul, zero_mul]
-    _ = ε + Real.sqrt (Fintype.card Output * 2 ^ (-k)) / 2 := by
-      rw [← Finset.sum_mul, sum_toReal, one_mul]
+    CloseTo
+      (side.bind (fun info => (seededHash seed (source info) hash).map (info, ·)))
+      (side.bind (fun info => (seed.bind
+        (fun s => (PMF.uniformOfFintype Output).map (s, ·))).map (info, ·)))
+      (ε + Real.toNNReal (Real.sqrt (Fintype.card Output * 2 ^ (-k)) / 2) : ℝ≥0) := by
+  have := Fintype.ofFinite Seed
+  refine CloseTo.bind_right side fun info hinfo => ?_
+  refine (closeTo_of_dist_le
+    (ε := ε + Real.toNNReal (Real.sqrt (Fintype.card Output * 2 ^ (-k)) / 2)) ?_).map (info, ·)
+  rw [NNReal.coe_add, Real.coe_toNNReal _ (by positivity)]
+  exact hhash.leftover_hash_of_isSource (hsource info hinfo)
 
 end Cslib.Probability

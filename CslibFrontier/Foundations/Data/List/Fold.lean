@@ -16,12 +16,13 @@ public import Mathlib.Data.List.Basic
 ## Main results
 
 * `List.foldl_take_invariant`: an index-dependent invariant holds after every prefix of a fold.
-* `List.foldl_keep_fst`: folding a step that keeps the first component of a pair preserves that
-  component and folds over the second.
+* `List.foldl_keep_fst`, `List.foldl_fixedContext`: folding a step that keeps the first component
+  of a pair preserves that component and lifts through an accumulator map.
 * `List.foldr_ite_eq_of_mem`: a chain of equality tests selects the branch of a contained tag,
   regardless of duplicates or fallback. Used by finite-control certificates.
 * `List.foldl_or_eq`, `List.foldl_min_add_eq`: folding a disjunction is `List.any`, and folding a
   sum capped at `cap` caps the sum.
+* `List.foldl_append_singleton_eq_append_map`: appending mapped elements to an initial prefix.
 
 ## References
 
@@ -30,6 +31,12 @@ Adapts the selection identity from Computability/Probabilistic/Finite.lean on th
 -/
 
 public section
+
+/-- Appending one mapped element at each fold step preserves the initial output prefix. -/
+theorem List.foldl_append_singleton_eq_append_map {α β : Type*} (f : α → β)
+    (xs : List α) (init : List β) :
+    xs.foldl (fun acc x => acc ++ [f x]) init = init ++ xs.map f := by
+  simp only [List.foldl_append_eq_append, ← List.flatMap_def, ← List.map_eq_flatMap]
 
 /-- An invariant depending on the number of consumed elements holds after every bounded prefix
 fold if it holds initially and is preserved by the next list element. Unlike `List.foldlRecOn`,
@@ -56,6 +63,21 @@ theorem List.foldl_keep_fst {ι π α : Type*} (step : π → α → ι → α)
   induction xs generalizing init with
   | nil => rfl
   | cons _ _ ih => exact ih _
+
+/-- A left fold whose step keeps a fixed context `c` on every element of `ws`, and acts on the
+accumulator through `φ` as `step'` does, is after `φ` the fold of `step'`. -/
+theorem List.foldl_fixedContext {γ α β ι : Type*} (step : γ × α → ι → γ × α) (φ : α → β)
+    (step' : β → ι → β) (c : γ) {ws : List ι}
+    (hstep : ∀ acc, ∀ w ∈ ws, (step (c, acc) w).1 = c ∧ φ (step (c, acc) w).2 = step' (φ acc) w)
+    (acc : α) :
+    φ (ws.foldl step (c, acc)).2 = ws.foldl step' (φ acc) := by
+  induction ws generalizing acc with
+  | nil => rfl
+  | cons w ws ih =>
+    have hw := hstep acc w List.mem_cons_self
+    rw [List.foldl_cons, List.foldl_cons,
+      show step (c, acc) w = (c, (step (c, acc) w).2) from Prod.ext hw.1 rfl,
+      ih (fun a x hx => hstep a x (List.mem_cons_of_mem w hx)), hw.2]
 
 /-- A chain of equality tests selects a contained tag, regardless of duplicates or fallback. -/
 theorem List.foldr_ite_eq_of_mem {Tag Value : Type*} [DecidableEq Tag]
@@ -92,3 +114,12 @@ theorem List.foldl_min_add_eq {α : Type*} (cap : ℕ) (f : α → ℕ) {b : ℕ
   | [], init => by simp
   | x :: xs, init => by
     rw [List.foldl_cons, foldl_and_eq_and_all, List.all_cons, Bool.and_assoc]
+
+/-- Counting elements with `foldl (fun n _ => n + 1)` adds the list length. -/
+theorem List.foldl_add_one {α : Type*} (l : List α) (m : ℕ) :
+    l.foldl (fun n _ => n + 1) m = m + l.length := by
+  induction l generalizing m with
+  | nil => simp
+  | cons _ t ih =>
+    simp only [List.foldl_cons, ih, List.length_cons]
+    omega

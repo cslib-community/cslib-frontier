@@ -54,7 +54,7 @@ variable {X : Type*}
   ofList (List.ofFn u)
 
 /-- The word of a `k`-tuple has length `k`. -/
-@[simp] theorem length_ofFn {k : ℕ} (u : Fin k → X) : (ofFn u).length = k :=
+@[simp] theorem length_ofFn {k : ℕ} (u : Fin k → X) : (ofFn u).toList.length = k :=
   List.length_ofFn
 
 /-- The word of the empty tuple is empty. -/
@@ -63,15 +63,13 @@ variable {X : Type*}
 /-- Appending a letter to a tuple appends it to the word. -/
 theorem ofFn_snoc {k : ℕ} (u : Fin k → X) (x : X) :
     ofFn (Fin.snoc u x : Fin (k + 1) → X) = ofFn u * of x := by
-  rw [ofFn, List.ofFn_succ', List.concat_eq_append, ofList_append, ofList_singleton]
+  rw [ofFn, List.ofFn_succ', List.concat_eq_append]
   simp [ofFn]
 
 /-- Every word of length `k` is the word of a tuple. -/
-theorem exists_ofFn_eq {k : ℕ} (w : FreeMonoid X) (h : w.length = k) :
-    ∃ u : Fin k → X, ofFn u = w := by
-  subst h
-  exact ⟨w.toList.get,
-    (congrArg ofList (List.ofFn_get w.toList)).trans (ofList_toList w)⟩
+theorem exists_ofFn_eq {k : ℕ} (w : FreeMonoid X) (h : w.toList.length = k) :
+    ∃ u : Fin k → X, ofFn u = w :=
+  h ▸ ⟨w.toList.get, (congrArg ofList (List.ofFn_get w.toList)).trans (ofList_toList w)⟩
 
 /-- Prepending a letter to a tuple prepends it to the word. -/
 theorem ofFn_cons {k : ℕ} (x : X) (u : Fin k → X) :
@@ -91,9 +89,24 @@ theorem ofFn_cons_comp_rev {k : ℕ} (x : X) (u : Fin k → X) :
 theorem ofFn_mul_ofFn_injective {k m : ℕ} {a a' : Fin k → X} {b b' : Fin m → X}
     (h : ofFn a * ofFn b = ofFn a' * ofFn b') : a = a' ∧ b = b' := by
   have h' := congrArg toList h
-  simp only [toList_mul, ofFn, toList_ofList] at h'
+  simp only [toList_mul, ofFn] at h'
   obtain ⟨h1, h2⟩ := List.append_inj h' (by simp)
   exact ⟨List.ofFn_injective h1, List.ofFn_injective h2⟩
+
+/-- The word of a tuple determines the tuple. -/
+theorem ofFn_inj {k : ℕ} {u v : Fin k → X} : ofFn u = ofFn v ↔ u = v :=
+  ⟨fun h => List.ofFn_injective (congrArg toList h), fun h => h ▸ rfl⟩
+
+/-- The product of the words of a `k`-tuple and an `m`-tuple is the word of the concatenated
+`(k + m)`-tuple. -/
+theorem ofFn_mul_ofFn {k m : ℕ} (a : Fin k → X) (b : Fin m → X) :
+    ofFn a * ofFn b = ofFn (Fin.append a b) := by
+  simp [ofFn, ← ofList_append, List.ofFn_fin_append]
+
+/-- Renaming the letters of a word renames the entries of the tuple. -/
+theorem map_ofFn {Y : Type*} (f : X → Y) {k : ℕ} (u : Fin k → X) :
+    map f (ofFn u) = ofFn (f ∘ u) := by
+  simp [ofFn, ← ofList_map, List.map_ofFn]
 
 end FreeMonoid
 
@@ -107,9 +120,7 @@ noncomputable def coeff (w : FreeMonoid X) : FreeAlgebra R X →ₗ[R] R :=
 
 /-- `coeff` reads the coefficient through `equivMonoidAlgebraFreeMonoid`. -/
 theorem coeff_def (w : FreeMonoid X) (a : FreeAlgebra R X) :
-    coeff w a = (equivMonoidAlgebraFreeMonoid a).coeff w := by
-  unfold coeff
-  rfl
+    coeff w a = (equivMonoidAlgebraFreeMonoid a).coeff w := by rfl
 
 /-- Polynomials with the same coefficients are equal. -/
 theorem ext_coeff {a b : FreeAlgebra R X} (h : ∀ w, coeff w a = coeff w b) : a = b :=
@@ -136,6 +147,32 @@ theorem coeff_ι (w : FreeMonoid X) (x : X) :
     coeff w (ι R x) = Finsupp.single (FreeMonoid.of x) (1 : R) w := by
   rw [← coeff_lift_ι, FreeMonoid.lift_eval_of]
 
+/-- Renaming the variables along `f : X → Y` sends the monomial of a word `w` to the monomial of
+`w.map f`. -/
+theorem lift_map_monomial {Y : Type*} (f : X → Y) (w : FreeMonoid X) :
+    FreeAlgebra.lift R (fun x => ι R (f x)) (FreeMonoid.lift (ι R) w) =
+      FreeMonoid.lift (ι R) (FreeMonoid.map f w) := by
+  have := congrArg (fun φ : FreeMonoid X →* FreeAlgebra R Y => φ w)
+    (FreeMonoid.hom_eq (f := (FreeAlgebra.lift R (fun x => ι R (f x))).toMonoidHom.comp
+      (FreeMonoid.lift (ι R))) (g := (FreeMonoid.lift (ι R)).comp (FreeMonoid.map f))
+      fun x => by simp)
+  simpa using this
+
+/-- Renaming the variables along an equivalence `e : X ≃ Y` renames the words: the coefficient of
+`w.map e` in the image of `a` under the algebra map `x ↦ ι (e x)` is the coefficient of `w` in
+`a`. -/
+theorem coeff_lift_ι_equiv {Y : Type*} (e : X ≃ Y) (w : FreeMonoid X) (a : FreeAlgebra R X) :
+    coeff (FreeMonoid.map e w) (FreeAlgebra.lift R (fun x => ι R (e x)) a) = coeff w a := by
+  have hinj : Function.Injective (FreeMonoid.map e) := fun w w' h => by
+    simpa using congrArg (FreeMonoid.map e.symm) h
+  have hlin : (coeff (FreeMonoid.map e w)).comp
+      (FreeAlgebra.lift R (fun x => ι R (e x))).toLinearMap = coeff w := by
+    refine (basisFreeMonoid R X).ext fun w' => ?_
+    simp only [LinearMap.comp_apply, AlgHom.toLinearMap_apply, basisFreeMonoid_apply,
+      lift_map_monomial, coeff_lift_ι]
+    exact Finsupp.single_apply_left hinj _ _ _
+  exact congrArg (fun φ : FreeAlgebra R X →ₗ[R] R => φ a) hlin
+
 /-- The coefficients of `1`. -/
 theorem coeff_one (w : FreeMonoid X) :
     coeff w (1 : FreeAlgebra R X) = Finsupp.single 1 (1 : R) w := by
@@ -153,21 +190,20 @@ theorem coeff_algebraMap (w : FreeMonoid X) (r : R) :
 
 /-- The coefficient of a product: a sum over the splittings of the word. -/
 theorem coeff_mul (w : FreeMonoid X) (a b : FreeAlgebra R X) :
-    coeff w (a * b) = ∑ i ∈ Finset.range (w.length + 1),
+    coeff w (a * b) = ∑ i ∈ Finset.range (w.toList.length + 1),
       coeff (FreeMonoid.ofList (w.toList.take i)) a *
         coeff (FreeMonoid.ofList (w.toList.drop i)) b := by
   classical
   let split : ℕ → FreeMonoid X × FreeMonoid X := fun i =>
     (FreeMonoid.ofList (w.toList.take i), FreeMonoid.ofList (w.toList.drop i))
-  have hinj : Set.InjOn split (Finset.range (w.length + 1)) := by
+  have hinj : Set.InjOn split (Finset.range (w.toList.length + 1)) := by
     intro i hi j hj hij
     have h := congrArg (fun p => p.1.toList.length) hij
-    simp only [split, FreeMonoid.toList_ofList, List.length_take] at h
+    simp only [split, List.length_take] at h
     simp only [Finset.coe_range, Set.mem_Iio] at hi hj
-    have hw : w.toList.length = w.length := rfl
     omega
   rw [coeff_def, map_mul, MonoidAlgebra.coeff_mul_antidiag _ _ _
-    ((Finset.range (w.length + 1)).image split), Finset.sum_image hinj]
+    ((Finset.range (w.toList.length + 1)).image split), Finset.sum_image hinj]
   · rfl
   · rintro ⟨p, q⟩
     simp only [Finset.mem_image, Finset.mem_range, Prod.mk.injEq, split]
@@ -175,19 +211,19 @@ theorem coeff_mul (w : FreeMonoid X) (a b : FreeAlgebra R X) :
     · rintro ⟨i, -, rfl, rfl⟩
       exact congrArg FreeMonoid.ofList (List.take_append_drop i w.toList)
     · rintro rfl
-      refine ⟨p.length, ?_, ?_, ?_⟩
-      · rw [FreeMonoid.length_mul]
+      refine ⟨p.toList.length, ?_, ?_, ?_⟩
+      · rw [FreeMonoid.toList_mul, List.length_append]
         omega
-      · simp [FreeMonoid.length, FreeMonoid.toList_mul]
-      · simp [FreeMonoid.length, FreeMonoid.toList_mul]
+      · simp
+      · simp
 
 /-- `a` is homogeneous of degree `d`: every word with a nonzero coefficient has length `d`. -/
 @[expose] def IsHomogeneous (a : FreeAlgebra R X) (d : ℕ) : Prop :=
-  ∀ w : FreeMonoid X, coeff w a ≠ 0 → w.length = d
+  ∀ w : FreeMonoid X, coeff w a ≠ 0 → w.toList.length = d
 
 /-- A homogeneous polynomial has no words of another length. -/
 theorem IsHomogeneous.coeff_eq_zero {a : FreeAlgebra R X} {d : ℕ} (h : a.IsHomogeneous d)
-    {w : FreeMonoid X} (hw : w.length ≠ d) : coeff w a = 0 := by
+    {w : FreeMonoid X} (hw : w.toList.length ≠ d) : coeff w a = 0 := by
   by_contra hne
   exact hw (h w hne)
 
@@ -224,41 +260,37 @@ theorem IsHomogeneous.sum {d : ℕ} {ι : Type*} (s : Finset ι) (f : ι → Fre
       (ih fun j hj => hf j (Finset.mem_insert_of_mem hj))
 
 /-- `1` is homogeneous of degree `0`. -/
-theorem isHomogeneous_one : (1 : FreeAlgebra R X).IsHomogeneous 0 := by
-  intro w hw
-  rw [coeff_one] at hw
+theorem isHomogeneous_one : (1 : FreeAlgebra R X).IsHomogeneous 0 := fun w hw => by
   by_contra hne
-  exact hw (Finsupp.single_eq_of_ne (fun h => hne (by rw [h]; rfl)))
+  rw [coeff_one] at hw
+  exact hw (Finsupp.single_eq_of_ne fun h => hne (by rw [h]; rfl))
 
 /-- A variable is homogeneous of degree `1`. -/
-theorem isHomogeneous_ι (x : X) : (ι R x).IsHomogeneous 1 := by
-  intro w hw
-  rw [coeff_ι] at hw
+theorem isHomogeneous_ι (x : X) : (ι R x).IsHomogeneous 1 := fun w hw => by
   by_contra hne
-  exact hw (Finsupp.single_eq_of_ne (fun h => hne (by rw [h]; rfl)))
+  rw [coeff_ι] at hw
+  exact hw (Finsupp.single_eq_of_ne fun h => hne (by rw [h]; rfl))
 
 /-- The monomial of a word `w` is homogeneous of degree `|w|`. -/
 theorem isHomogeneous_lift_ι (w : FreeMonoid X) :
-    (FreeMonoid.lift (ι R) w : FreeAlgebra R X).IsHomogeneous w.length := by
-  intro w' hw'
-  rw [coeff_lift_ι] at hw'
+    (FreeMonoid.lift (ι R) w : FreeAlgebra R X).IsHomogeneous w.toList.length := fun w' hw' => by
   by_contra hne
+  rw [coeff_lift_ι] at hw'
   exact hw' (Finsupp.single_eq_of_ne fun h => hne (by rw [h]))
 
 /-- Multiplicativity of coefficients against a homogeneous left factor. -/
 theorem coeff_mul_mul_of_isHomogeneous {a : FreeAlgebra R X} (b : FreeAlgebra R X)
-    (u v : FreeMonoid X) (ha : a.IsHomogeneous u.length) :
+    (u v : FreeMonoid X) (ha : a.IsHomogeneous u.toList.length) :
     coeff (u * v) (a * b) = coeff u a * coeff v b := by
-  rw [coeff_mul, Finset.sum_eq_single u.length]
-  · simp [FreeMonoid.length, FreeMonoid.toList_mul]
+  rw [coeff_mul, Finset.sum_eq_single u.toList.length]
+  · simp
   · intro i hmem hi
-    have hu : u.length = u.toList.length := rfl
     rw [ha.coeff_eq_zero, zero_mul]
-    simp only [Finset.mem_range, FreeMonoid.length, FreeMonoid.toList_ofList,
-      FreeMonoid.toList_mul, List.length_take, List.length_append] at hmem hi ⊢
+    simp only [Finset.mem_range, FreeMonoid.toList_mul, List.length_take,
+      List.length_append] at hmem hi ⊢
     omega
   · intro h
-    simp [FreeMonoid.length_mul] at h
+    simp at h
 
 /-- Degrees add under multiplication. -/
 theorem IsHomogeneous.mul {a b : FreeAlgebra R X} {d e : ℕ} (ha : a.IsHomogeneous d)
@@ -268,9 +300,18 @@ theorem IsHomogeneous.mul {a b : FreeAlgebra R X} {d e : ℕ} (ha : a.IsHomogene
   obtain ⟨i, hi, hne⟩ := Finset.exists_ne_zero_of_sum_ne_zero hw
   have h1 := ha _ (left_ne_zero_of_mul hne)
   have h2 := hb _ (right_ne_zero_of_mul hne)
-  have hw' : w.length = w.toList.length := rfl
-  simp only [Finset.mem_range, FreeMonoid.length, FreeMonoid.toList_ofList,
-    List.length_take, List.length_drop] at hi h1 h2
+  simp only [Finset.mem_range, List.length_take, List.length_drop] at hi h1 h2
   omega
+
+/-- Renaming the variables along an equivalence preserves homogeneity. -/
+theorem isHomogeneous_lift_ι_equiv {Y : Type*} (e : X ≃ Y) {a : FreeAlgebra R X} {d : ℕ} :
+    (FreeAlgebra.lift R (fun x => ι R (e x)) a).IsHomogeneous d ↔ a.IsHomogeneous d := by
+  constructor
+  · intro h w hw
+    simpa using h (FreeMonoid.map e w) (by rwa [coeff_lift_ι_equiv])
+  · intro h w' hw'
+    obtain ⟨w, rfl⟩ : ∃ w, FreeMonoid.map e w = w' := ⟨FreeMonoid.map e.symm w', by simp⟩
+    rw [coeff_lift_ι_equiv] at hw'
+    simpa using h w hw'
 
 end FreeAlgebra

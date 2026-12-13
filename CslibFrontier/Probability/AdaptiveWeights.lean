@@ -36,6 +36,8 @@ This finite weighted-tree calculation is used in approximate oracle simulation
 
 * `AdaptiveWeights.pathWeight_eq_prod`: express a transcript weight as a product over prefixes.
 * `AdaptiveWeights.acceptWeight_eq_sum`: express the accepting weight as a finite Boolean sum.
+* `AdaptiveWeights.map_acceptWeight_exact`: exact collapse along a ring homomorphism when untaken
+  branches vanish.
 * `AdaptiveWeights.acceptWeight_bounds`: accepting weight lies between zero and `D ^ n`.
 * `AdaptiveWeights.acceptWeight_error`: per-step wrong-answer bounds give an adaptive error bound.
 * `AdaptiveWeights.sum_error`: amplified error remains small after summing a Boolean batch.
@@ -99,6 +101,35 @@ theorem acceptWeight_eq_sum (D : ℤ) (p : σ → ℤ) (step : σ → Bool → �
       ite_false, ite_true, mul_assoc, ← mul_sum, ← ih, acceptWeight]
     ring
 
+/-- Exact algebraic counterpart to `acceptWeight_error` along any ring homomorphism `φ : ℤ →+* R`:
+when `φ` sends the true-branch weight at every state along the deterministic trajectory of `answer`
+to `φ D` if `answer` holds and `0` otherwise, the untaken branch vanishes in `R` at each step, so
+`φ (acceptWeight D p step accept n s)` equals `φ D ^ n` times the indicator of the deterministic
+trajectory accepting. -/
+theorem map_acceptWeight_exact {R : Type*} [Ring R] (φ : ℤ →+* R) {D : ℤ} {p : σ → ℤ}
+    (step : σ → Bool → σ) (accept answer : σ → Bool) (n : ℕ) (s : σ)
+    (hp : ∀ i < n, φ (p ((fun s => step s (answer s))^[i] s)) =
+      if answer ((fun s => step s (answer s))^[i] s) then φ D else 0) :
+    φ (acceptWeight D p step accept n s) =
+      φ D ^ n * (if accept ((fun s => step s (answer s))^[n] s) then 1 else 0) := by
+  induction n generalizing s with
+  | zero =>
+    rw [acceptWeight, pow_zero, Function.iterate_zero_apply, one_mul]
+    cases accept s <;> simp only [Bool.false_eq_true, ↓reduceIte, map_zero, map_one]
+  | succ n ih =>
+    have hp0 : φ (p s) = if answer s then φ D else 0 := hp 0 (Nat.zero_lt_succ n)
+    have h := ih (step s (answer s)) fun i hi => hp (i + 1) (Nat.succ_lt_succ hi)
+    -- Prove `φ (D - p s) = φ D - φ (p s)` from `map_add` to stay `Classical.choice`-free (`map_sub`
+    -- pulls in `Classical.choice` and `Quot.sound`).
+    have hsub : φ (D - p s) = φ D - φ (p s) :=
+      eq_sub_of_add_eq ((map_add φ _ _).symm.trans (congrArg φ (sub_add_cancel D (p s))))
+    rw [acceptWeight, map_add, map_mul, map_mul, hsub, hp0,
+      Function.iterate_succ_apply, pow_succ', mul_assoc]
+    cases ha : answer s <;>
+      simp only [ha, Bool.false_eq_true, ↓reduceIte, sub_zero, sub_self, zero_mul, add_zero,
+        zero_add] at h ⊢ <;>
+      exact congrArg (φ D * ·) h
+
 /-- Nonnegative branch weights give an accepting weight between zero and the total mass. -/
 theorem acceptWeight_bounds {D : ℤ} {p : σ → ℤ} (step : σ → Bool → σ)
     (accept : σ → Bool) (hp : ∀ s, 0 ≤ p s ∧ p s ≤ D)
@@ -123,10 +154,8 @@ theorem acceptWeight_bounds {D : ℤ} {p : σ → ℤ} (step : σ → Bool → �
 
 private theorem abs_sub_indicator_le {v E : ℤ} (hv : 0 ≤ v ∧ v ≤ E) (b : Bool) :
     |v - E * (if b then 1 else 0)| ≤ E := by
-  cases b
-  · simpa only [Bool.false_eq_true, ite_false, mul_zero, sub_zero, abs_of_nonneg hv.1] using hv.2
-  · simp only [ite_true, mul_one, abs_of_nonpos (sub_nonpos.mpr hv.2)]
-    omega
+  cases b <;>
+    simp only [ite_true, Bool.false_eq_true, ite_false, mul_one, mul_zero, abs_le] <;> omega
 
 private theorem error_step {D E M wg wo vg vo n : ℤ} (c : Bool)
     (hD : 0 ≤ D) (hE : 0 ≤ E) (hM : 0 ≤ M) (hn : 0 ≤ n)
@@ -168,22 +197,17 @@ theorem acceptWeight_error {D M : ℤ} {p : σ → ℤ} (step : σ → Bool → 
   induction n generalizing s with
   | zero => cases hs : accept s <;> simp [acceptWeight, hs]
   | succ n ih =>
+    obtain ⟨hp₀, hp₁⟩ := hp s
     have h := ih (step s (answer s))
     have he := herr s
-    have hb₀ := acceptWeight_bounds step accept hp n (step s false)
-    have hb₁ := acceptWeight_bounds step accept hp n (step s true)
-    obtain ⟨hp₀, hp₁⟩ := hp s
     rw [acceptWeight, pow_succ, mul_comm (D ^ n) D, Function.iterate_succ_apply]
-    cases ha : answer s
-    · simp only [ha, Bool.not_false, branchWeight, ite_true] at he h ⊢
-      simpa only [Nat.cast_add, Nat.cast_one] using error_step
-        (accept ((fun s => step s (answer s))^[n] (step s false))) hD (pow_nonneg hD n) hM
-        (Nat.cast_nonneg n) (sub_nonneg.mpr hp₁) hp₀ (by ring) he hb₁ h
-    · simp only [ha, Bool.not_true, branchWeight, Bool.false_eq_true, ite_false] at he h ⊢
-      have he' := error_step
-        (accept ((fun s => step s (answer s))^[n] (step s true))) hD (pow_nonneg hD n) hM
-        (Nat.cast_nonneg n) hp₀ (sub_nonneg.mpr hp₁) (by ring) he hb₀ h
-      simpa only [Nat.cast_add, Nat.cast_one, add_comm] using he'
+    cases ha : answer s <;>
+      simp only [ha, Bool.not_false, Bool.not_true, branchWeight, Bool.false_eq_true,
+        ite_true, ite_false] at he h ⊢
+    · simpa [Nat.cast_add] using error_step _ hD (pow_nonneg hD n) hM (Nat.cast_nonneg n)
+        (sub_nonneg.mpr hp₁) hp₀ (by ring) he (acceptWeight_bounds step accept hp n _) h
+    · simpa [Nat.cast_add, add_comm] using error_step _ hD (pow_nonneg hD n) hM (Nat.cast_nonneg n)
+        hp₀ (sub_nonneg.mpr hp₁) (by ring) he (acceptWeight_bounds step accept hp n _) h
 
 /-- Summing over `m` witness bits preserves a one-sixteenth total error when each of `n` steps
 has error at most `2 ^ -(m + n + 4)`. All quantities are unnormalized integers. -/

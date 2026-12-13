@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.DecisionTree.Basic
 public import CslibFrontier.MachineLearning.UniformLearning.Basic
 public import Mathlib.Data.Finset.Density
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
@@ -66,7 +67,7 @@ queries as it lists points (`UniformLearning.QueryLearner.depth_ofNonadaptive_le
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.MachineLearning.UniformLearning
 
@@ -85,7 +86,7 @@ abbrev QueryLearner : Type _ :=
 namespace QueryLearner
 
 /-- The learner `A` makes at most `q` membership queries on every seed and every target. -/
-def QueriesAtMost (A : QueryLearner ι Ω) (q : ℕ) : Prop :=
+@[expose] def QueriesAtMost (A : QueryLearner ι Ω) (q : ℕ) : Prop :=
   ∀ ω, (A ω).depth ≤ q
 
 section Learns
@@ -112,9 +113,22 @@ hypothesis of error above `ε` have probability at most `δ`. -/
 theorem learns_iff {A : QueryLearner ι Ω} {μ : PMF Ω} {C : ConceptClass (ι → Bool) Bool} {ε δ : ℝ} :
     A.Learns μ C ε δ ↔
       ∀ f ∈ C, μ.toOuterMeasure {ω | ε < uniformError f ((A ω).eval f)} ≤ ENNReal.ofReal δ := by
-  refine forall₂_congr fun f _ => ?_
-  rw [PMF.toOuterMeasure_map_apply]
+  simp_rw [Learns, PMF.toOuterMeasure_map_apply]
   rfl
+
+/-- If `A` learns `C` with error `ε` and failure probability at most `δ ≥ 0`, then for every
+target `f ∈ C` the seeds on which `A` outputs a hypothesis of error at most `ε` have probability
+at least `1 - δ`. -/
+theorem Learns.le_toReal_toOuterMeasure {A : QueryLearner ι Ω} {μ : PMF Ω}
+    {C : ConceptClass (ι → Bool) Bool} {ε δ : ℝ} (hA : A.Learns μ C ε δ) (hδ : 0 ≤ δ)
+    {f : (ι → Bool) → Bool} (hf : f ∈ C) :
+    1 - δ ≤ (μ.toOuterMeasure {ω | uniformError f ((A ω).eval f) ≤ ε}).toReal := by
+  have hc : ({ω | uniformError f ((A ω).eval f) ≤ ε} : Set Ω)ᶜ =
+      {ω | ε < uniformError f ((A ω).eval f)} := Set.ext fun _ => by simp
+  have hbad : (μ.toOuterMeasure {ω | uniformError f ((A ω).eval f) ≤ ε}ᶜ).toReal ≤ δ :=
+    hc ▸ ENNReal.toReal_le_of_le_ofReal hδ (learns_iff.1 hA f hf)
+  rw [PMF.toOuterMeasure_toReal_compl] at hbad
+  linarith
 
 /-- **Learning from a density bound.** With uniform seeds from a finite type, a learner learns `C`
 with error `ε` and confidence `p` if, for every target in `C`, the seeds on which its hypothesis
@@ -129,15 +143,12 @@ theorem learns_uniformOfFintype_of_le_dens [Fintype Ω] [Nonempty Ω] {A : Query
   simp only [Finset.dens_univ, not_le] at hsplit
   have hcast : (Finset.dens {ω | uniformError f ((A ω).eval f) ≤ ε} : ℝ) +
       Finset.dens {ω | ε < uniformError f ((A ω).eval f)} = 1 := mod_cast hsplit
+  have hbad : ((Finset.univ.filter (· ∈ {ω | ε < uniformError f ((A ω).eval f)})).card : ℝ) /
+      Fintype.card Ω = Finset.dens {ω | ε < uniformError f ((A ω).eval f)} :=
+    (Finset.nnratCast_dens _).symm
   rw [← ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top _ _),
     PMF.toOuterMeasure_uniformOfFintype_toReal]
-  refine ENNReal.ofReal_le_ofReal ?_
-  have hbad : ((Finset.univ.filter (· ∈ {ω | ε < uniformError f ((A ω).eval f)})).card : ℝ) /
-      Fintype.card Ω = Finset.dens {ω | ε < uniformError f ((A ω).eval f)} := by
-    rw [Finset.nnratCast_dens]
-    rfl
-  rw [hbad]
-  linarith [h f hf]
+  exact ENNReal.ofReal_le_ofReal (by linarith [h f hf, hbad])
 
 end Learns
 
@@ -155,9 +166,8 @@ theorem eval_ofNonadaptive {points : Ω → List (ι → Bool)}
     {hyp : ((ι → Bool) → Bool) → Ω → (ι → Bool) → Bool}
     (hhyp : ∀ ω g g', (∀ x ∈ points ω, g x = g' x) → hyp g ω = hyp g' ω)
     (f : (ι → Bool) → Bool) (ω : Ω) :
-    (ofNonadaptive points hyp ω).eval f = hyp f ω := by
-  rw [ofNonadaptive, DecisionTree.eval_queryAll]
-  exact hhyp ω _ _ fun x hx => ite_eq_left_iff.2 fun h => absurd hx h
+    (ofNonadaptive points hyp ω).eval f = hyp f ω :=
+  DecisionTree.eval_queryAll_of_congr (hhyp ω) _ f
 
 /-- The non-adaptive learner makes at most as many queries as it lists points. -/
 theorem depth_ofNonadaptive_le (points : Ω → List (ι → Bool))

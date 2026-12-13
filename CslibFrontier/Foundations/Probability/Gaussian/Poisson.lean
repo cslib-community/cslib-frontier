@@ -18,6 +18,10 @@ public import CslibFrontier.Foundations.Probability.Gaussian.Periodization
 
 * `ZLattice.gaussianMass_eq_tsum_dual`: the shifted Gaussian mass equals its convergent
   dual-lattice Fourier series, with width and covolume factors explicit.
+* `ZLattice.gaussianMass_eq_tsum_dual_cos`: real-valued cosine Poisson summation for the shifted
+  Gaussian mass at any center and positive width.
+* `ZLattice.gaussianMass_zero_poisson_eq`: real-valued Poisson summation for the centered
+  Gaussian mass at positive width.
 
 ## References
 
@@ -48,21 +52,49 @@ theorem gaussianMass_eq_tsum_dual (s : ℝ) (hs : 0 < s) (c : E) :
     (gaussianMass L s c : ℂ) = (s : ℂ) ^ finrank ℝ E / (covolume L : ℂ) *
       ∑' w : LinearMap.BilinForm.dualSubmodule (innerₗ E) L,
         (gaussianWeight (1 / s) (w : E) : ℂ) * (Real.fourierChar (-⟪c, (w : E)⟫) : ℂ) := by
-  let D := LinearMap.BilinForm.dualSubmodule (innerₗ E) L
-  have : DiscreteTopology D := discreteTopology_dualSubmodule L
+  have := discreteTopology_dualSubmodule L
   let f : C(E, ℂ) := ⟨fun x ↦ (gaussianWeight s x : ℂ),
     Complex.continuous_ofReal.comp (continuous_gaussianWeight s)⟩
   have hd : f =O[cocompact E] (fun x ↦ ‖x‖ ^ (-((finrank ℤ L : ℝ) + 1))) := by
     simpa only [f, ContinuousMap.coe_mk, Asymptotics.isBigO_iff, Complex.norm_real] using
       isBigO_gaussianWeight_cocompact (E := E) s hs (-((finrank ℤ L : ℝ) + 1))
-  have h := tsum_eq_tsum_fourier_of_rpow_decay L f
-    (r := (finrank ℤ L : ℝ) + 1) (by linarith) hd
-    (integrable_gaussianWeight s hs) (summable_fourier_gaussianWeight D s hs) (-c)
+  have h := tsum_eq_tsum_fourier_of_rpow_decay L f (r := (finrank ℤ L : ℝ) + 1) (by linarith) hd
+    (integrable_gaussianWeight s hs) (summable_fourier_gaussianWeight _ s hs) (-c)
   simp only [f, ContinuousMap.coe_mk, neg_add_eq_sub, inner_neg_left,
-    fourier_gaussianWeight s hs] at h
-  change (↑(∑' z : L, gaussianWeight s ((z : E) - c)) : ℂ) = _
-  rw [Complex.ofReal_tsum, h]
-  simp only [mul_assoc, tsum_mul_left]
+    fourier_gaussianWeight s hs, mul_assoc, tsum_mul_left] at h
+  rw [gaussianMass, Complex.ofReal_tsum, h]
   ring
+
+/-- Real-valued cosine Poisson summation for the shifted Gaussian mass at any center and
+positive width. -/
+theorem gaussianMass_eq_tsum_dual_cos (s : ℝ) (hs : 0 < s) (c : E) :
+    gaussianMass L s c = s ^ finrank ℝ E / covolume L *
+      ∑' w : LinearMap.BilinForm.dualSubmodule (innerₗ E) L,
+        gaussianWeight (1 / s) (w : E) * Real.cos (2 * Real.pi * ⟪c, (w : E)⟫) := by
+  let D := LinearMap.BilinForm.dualSubmodule (innerₗ E) L
+  have _ : DiscreteTopology D := discreteTopology_dualSubmodule L
+  have hsum :
+      Summable (fun w : D ↦ (gaussianWeight (1 / s) (w : E) : ℂ) *
+        (Real.fourierChar (-⟪c, (w : E)⟫) : ℂ)) := by
+    apply summable_norm_iff.mp
+    simpa only [norm_mul, Complex.norm_real, Real.norm_of_nonneg (gaussianWeight_pos _ _).le,
+      Circle.norm_coe, mul_one, sub_zero] using
+        summable_gaussianWeight D (1 / s) (one_div_pos.mpr hs) 0
+  have h := congrArg Complex.re (gaussianMass_eq_tsum_dual L s hs c)
+  rw [Complex.ofReal_re, ← Complex.ofReal_pow, ← Complex.ofReal_div, Complex.re_ofReal_mul] at h
+  rw [h, ← Complex.reCLM_apply, Complex.reCLM.map_tsum hsum]
+  congr 1
+  refine tsum_congr fun w ↦ ?_
+  rw [Complex.reCLM_apply, Real.fourierChar_apply, Complex.re_ofReal_mul,
+    Complex.exp_ofReal_mul_I_re, show 2 * Real.pi * -⟪c, (w : E)⟫ = -(2 * Real.pi * ⟪c, (w : E)⟫)
+      by ring, Real.cos_neg]
+
+/-- Real-valued Poisson summation for the centered Gaussian mass at positive width:
+`ρ_s(L) = (s ^ n / covolume L) * ρ_{1 / s}(L*)`. -/
+theorem gaussianMass_zero_poisson_eq (s : ℝ) (hs : 0 < s) :
+    gaussianMass L s 0 = s ^ finrank ℝ E / covolume L volume *
+      gaussianMass (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (1 / s) 0 := by
+  simpa only [inner_zero_left, mul_zero, Real.cos_zero, mul_one, gaussianMass, sub_zero] using
+    gaussianMass_eq_tsum_dual_cos L s hs 0
 
 end ZLattice

@@ -26,7 +26,7 @@ geometry is exact. For `f g h : ι → Bool` on a finite set `ι`:
   (`Cslib.BitString.hammingDist_add_hammingDist_and`,
   `Cslib.BitString.hammingDist_add_hammingDist_or`), and both are `1`-Lipschitz in each argument;
 * adding a fixed point, which is the coordinatewise exclusive or, and negation are isometries
-  (`Cslib.BitString.hammingDist_add_right`, `Cslib.BitString.hammingDist_not`);
+  (the general `hammingDist_add_right`, and `Cslib.BitString.hammingDist_not`);
 * the cube is a median algebra for the coordinatewise majority
   `m(f,g,h) = (f ∧ g) ∨ (g ∧ h) ∨ (h ∧ f)` (`Cslib.BitString.median`), the lattice median of the
   distributive lattice `ι → Bool`: it satisfies the majority law, symmetry and the associative law,
@@ -52,8 +52,8 @@ is.
 * `Cslib.BitString.hammingDist_add_hammingDist_and`,
   `Cslib.BitString.hammingDist_add_hammingDist_or`: geodesics.
 * `Cslib.BitString.hammingDist_and_le`, `Cslib.BitString.hammingDist_or_le`: Lipschitz gates.
-* `Cslib.BitString.hammingDist_add_right`, `Cslib.BitString.hammingDist_add_left`,
-  `Cslib.BitString.hammingDist_not`: isometries.
+* `Cslib.BitString.hammingDist_not`, `Cslib.BitString.hammingDist_eq_hammingNorm_add`,
+  `Cslib.BitString.hammingNorm_add_le`: negation is an isometry, and Hamming-norm laws.
 * `Cslib.BitString.median_self_left`, `Cslib.BitString.median_swap_left`,
   `Cslib.BitString.median_swap_right`, `Cslib.BitString.median_assoc`: the median algebra laws.
 * `Cslib.BitString.median_median_distrib`: distributivity.
@@ -92,7 +92,7 @@ def median (f g h : ι → Bool) : ι → Bool :=
 /-- The median is the majority of three bits at each coordinate. -/
 theorem median_apply_eq_majority (f g h : ι → Bool) (i : ι) :
     median f g h i = majority 3 ![f i, g i, h i] := by
-  simp only [median]
+  rw [median]
   cases f i <;> cases g i <;> cases h i <;> decide
 
 /-- **The majority law**: a point repeated twice is the median. -/
@@ -182,20 +182,22 @@ theorem hammingDist_or_le (f f' g g' : ι → Bool) :
 
 /-! ### Isometries -/
 
-/-- Adding a fixed point, coordinatewise the exclusive or, is an isometry. -/
-@[simp] theorem hammingDist_add_right (f g a : ι → Bool) :
-    hammingDist (f + a) (g + a) = hammingDist f g :=
-  hammingDist_comp (fun i b => b + a i) fun i => add_left_injective (a i)
-
-/-- Adding a fixed point on the left is an isometry. -/
-@[simp] theorem hammingDist_add_left (a f g : ι → Bool) :
-    hammingDist (a + f) (a + g) = hammingDist f g :=
-  hammingDist_comp (fun i b => a i + b) fun i => add_right_injective (a i)
-
 /-- Negation is an isometry. -/
 @[simp] theorem hammingDist_not (f g : ι → Bool) :
     hammingDist (fun i => !f i) (fun i => !g i) = hammingDist f g :=
   hammingDist_comp (fun _ => not) fun _ => Function.LeftInverse.injective Bool.not_not
+
+/-- On binary vectors, Hamming distance equals the Hamming norm of the bitwise XOR (`+`). -/
+theorem hammingDist_eq_hammingNorm_add (f g : ι → Bool) :
+    hammingDist f g = hammingNorm (f + g) := by
+  rw [hammingDist_eq_weight_add, weight_eq_hammingNorm]
+
+/-- Triangle inequality for the Hamming norm on binary vectors. -/
+theorem hammingNorm_add_le (f g : ι → Bool) :
+    hammingNorm (f + g) ≤ hammingNorm f + hammingNorm g := by
+  rw [← hammingDist_eq_hammingNorm_add, ← hammingDist_zero_right f, ← hammingDist_zero_right g]
+  have htri := hammingDist_triangle f 0 g
+  rwa [hammingDist_comm 0 g] at htri
 
 /-! ### Distances to the median -/
 
@@ -203,17 +205,17 @@ theorem hammingDist_or_le (f f' g g' : ι → Bool) :
 theorem hammingDist_add_hammingDist_median (f g h : ι → Bool) :
     hammingDist f (median f g h) + hammingDist (median f g h) g = hammingDist f g := by
   simp only [hammingDist_eq_sum, ← sum_add_distrib, median]
-  refine sum_congr rfl fun i _ => ?_
-  by_cases hf : f i <;> by_cases hg : g i <;> by_cases hh : h i <;> simp_all
+  exact sum_congr rfl fun i _ => by
+    by_cases hf : f i <;> by_cases hg : g i <;> by_cases hh : h i <;> simp_all
 
 /-- **The median minimizes the total distance** to its three arguments. -/
 theorem hammingDist_median_le (f g h k : ι → Bool) :
     hammingDist (median f g h) f + hammingDist (median f g h) g + hammingDist (median f g h) h ≤
       hammingDist k f + hammingDist k g + hammingDist k h := by
   simp only [hammingDist_eq_sum, ← sum_add_distrib, median]
-  refine sum_le_sum fun i _ => ?_
-  by_cases hf : f i <;> by_cases hg : g i <;> by_cases hh : h i <;>
-    by_cases hk : k i <;> simp_all
+  exact sum_le_sum fun i _ => by
+    by_cases hf : f i <;> by_cases hg : g i <;> by_cases hh : h i <;>
+      by_cases hk : k i <;> simp_all
 
 /-! ### Parities and coordinate projections -/
 
@@ -242,13 +244,11 @@ theorem two_mul_hammingDist_proj {i j : ι} (hij : i ≠ j) :
   exact two_mul_hammingDist_parityOn (singleton_injective.ne hij)
 
 /-- The relative Hamming distance between two distinct coordinate projections is one half. -/
-theorem hammingDist_proj_div {𝕜 : Type*} [Semifield 𝕜] [CharZero 𝕜] {i j : ι} (hij : i ≠ j) :
+theorem hammingDist_proj_div {𝕜 : Type*} [Semifield 𝕜] [NeZero (2 : 𝕜)] {i j : ι} (hij : i ≠ j) :
     (hammingDist (fun x : ι → Bool => x i) (fun x => x j) : 𝕜) / 2 ^ Fintype.card ι = 1 / 2 := by
-  have h : (2 * hammingDist (fun x : ι → Bool => x i) (fun x => x j) : 𝕜) =
-      2 ^ Fintype.card ι := by
-    exact_mod_cast two_mul_hammingDist_proj hij
-  have h2 : (2 : 𝕜) ≠ 0 := OfNat.ofNat_ne_zero 2
-  rw [div_eq_div_iff (pow_ne_zero _ h2) h2, one_mul, ← h, mul_comm]
+  have h2 : (2 : 𝕜) ≠ 0 := NeZero.ne (2 : 𝕜)
+  rw [div_eq_div_iff (pow_ne_zero _ h2) h2, one_mul, mul_comm]
+  exact_mod_cast congr_arg (fun n : ℕ => (n : 𝕜)) (two_mul_hammingDist_proj hij)
 
 /-- **Shifts of distinct projections by a common function differ on half of the inputs**, however
 complicated the common function `f` is. -/

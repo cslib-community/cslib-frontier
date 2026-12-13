@@ -33,7 +33,8 @@ the definition does not permit a separate algorithm or nonuniform advice at each
 ## References
 
 Adapted from Computability/Probabilistic/{PPT,Parameter}.lean on the cslib `crypto` branch at
-`5ff69ca93402e7c947208dc56396d6d86203ccd8`, using the existing tidy pair and unary encodings.
+`5ff69ca93402e7c947208dc56396d6d86203ccd8`, using the existing pair and unary encodings with plain
+preparation certificates.
 -/
 
 @[expose] public section
@@ -47,18 +48,18 @@ Its strict clock is polynomial in the sum of the parameter and auxiliary-input l
 @[fun_prop]
 def IsPPT {β : Type} (output : β ↪ List Bool)
     (program : ℕ → List Bool → ProbComp β) : Prop :=
-  IsPPTOn (encPair encUnary encBits) output (fun input => program input.1 input.2)
+  IsPPTOn (encProd encUnary encBits) output (fun input => program input.1 input.2)
 
 variable {β : Type} {output : β ↪ List Bool} {program program' : ℕ → List Bool → ProbComp β}
 
 /-- Expose the existing encoded-input contract. -/
 theorem IsPPT.on (h : IsPPT output program) :
-    IsPPTOn (encPair encUnary encBits) output (fun input => program input.1 input.2) := h
+    IsPPTOn (encProd encUnary encBits) output (fun input => program input.1 input.2) := h
 
 /-- An encoded certificate for the unary parameter and auxiliary input is uniform PPT. -/
 @[fun_prop]
 theorem IsPPTOn.isPPT
-    (h : IsPPTOn (encPair encUnary encBits) output (fun input => program input.1 input.2)) :
+    (h : IsPPTOn (encProd encUnary encBits) output (fun input => program input.1 input.2)) :
     IsPPT output program := h
 
 /-- Distributionally equal parameterized programs share their finite-machine certificate. -/
@@ -69,11 +70,10 @@ theorem IsPPT.congr (h : IsPPT output program)
 /-- Call a parameterized routine after efficiently preparing both input components. -/
 theorem IsPPT.preprocess {α : Type} {input : α ↪ List Bool}
     (h : IsPPT output program) {parameter : α → ℕ} {auxiliary : α → List Bool}
-    (hparameter : ComputableTidilyInPolyTime parameter input encUnary)
-    (hauxiliary : ComputableTidilyInPolyTime auxiliary input encBits) :
+    (hparameter : ComputableInPolyTime parameter input encUnary)
+    (hauxiliary : ComputableInPolyTime auxiliary input encBits) :
     IsPPTOn input output (fun a => program (parameter a) (auxiliary a)) :=
-  h.on.preprocess
-    (Turing.MultiTapeTM.ComputableInPolyTime.of_tidy (hparameter.prod hauxiliary))
+  h.on.preprocess (hparameter.prod hauxiliary)
 
 end Cslib.Probability
 

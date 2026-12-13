@@ -9,11 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 
 /-!
 # Multiplicative updates for learning with experts
@@ -40,9 +36,6 @@ the expected update factor `∑ i, prob φ ℓ t i * φ (ℓ t i)`. Taking logar
 This is the argument of [AroraHazanKale2012, proof of Theorem 2.1], stated once for every
 positive factor.
 
-The tuned learning rate `η = √(L / T)` balances the two terms `η T + L / η` of the regret bounds
-at `2 √(T L)` (`sqrt_div_mul_add_div_sqrt_div`).
-
 The declarations of the experts setting live in the namespace
 `Cslib.MachineLearning.OnlineLearning.Experts`.
 
@@ -52,21 +45,28 @@ The declarations of the experts setting live in the namespace
   `Cslib.MachineLearning.OnlineLearning.Experts.potential`,
   `Cslib.MachineLearning.OnlineLearning.Experts.prob`: the weights, their sum and the learner's
   distribution under a multiplicative update.
+* `Cslib.MachineLearning.OnlineLearning.Experts.IsOnlineAlgorithm`: causal online experts algorithm
+  on `[0, 1]` loss sequences.
 * `Cslib.MachineLearning.OnlineLearning.Experts.adaptiveLoss`: the losses produced by an adaptive
   adversary against a multiplicative update.
 
 ## Main results
 
-* `Cslib.MachineLearning.OnlineLearning.Experts.sum_prob`: the learner plays a distribution.
-* `Cslib.MachineLearning.OnlineLearning.Experts.prob_congr`: the distribution in round `t`
-  depends only on the losses before round `t`.
-* `Cslib.MachineLearning.OnlineLearning.Experts.log_potential`: the potential is `n` times the
+* `Cslib.MachineLearning.OnlineLearning.Experts.sum_prob`,
+  `Cslib.MachineLearning.OnlineLearning.Experts.prob_pos`: the learner plays a distribution, with
+  full support.
+* `Cslib.MachineLearning.OnlineLearning.Experts.prob_congr`,
+  `Cslib.MachineLearning.OnlineLearning.Experts.isOnlineAlgorithm_prob`: the distribution in round
+  `t` depends only on the losses before round `t`.
+* `Cslib.MachineLearning.OnlineLearning.Experts.prob_succ`: the distribution is updated
+  multiplicatively and renormalized.
+* `Cslib.MachineLearning.OnlineLearning.Experts.potential_eq_card_mul_prod`,
+  `Cslib.MachineLearning.OnlineLearning.Experts.log_potential`: the potential is `n` times the
   product of the expected update factors.
-* `Cslib.MachineLearning.OnlineLearning.Experts.sum_log_le_log_card_add`: the potential
-  inequality.
+* `Cslib.MachineLearning.OnlineLearning.Experts.sum_log_le_log_card_add`,
+  `Cslib.MachineLearning.OnlineLearning.Experts.sum_log_prob_mul_le_neg_mul`: the potential
+  inequality and its linear-upper-bound corollary.
 * `Cslib.MachineLearning.OnlineLearning.Experts.adaptiveLoss_eq`: adaptive adversaries.
-* `Cslib.MachineLearning.OnlineLearning.Experts.sqrt_div_mul_add_div_sqrt_div`: the tuned
-  learning rate.
 
 ## References
 
@@ -138,6 +138,11 @@ theorem potential_pos [Nonempty ι] (hφ : ∀ s < t, ∀ i, 0 < φ (ℓ s i)) :
 theorem prob_nonneg (hφ : ∀ s < t, ∀ i, 0 < φ (ℓ s i)) (i : ι) : 0 ≤ prob φ ℓ t i :=
   div_nonneg (weight_pos hφ i).le (sum_nonneg fun j _ => (weight_pos hφ j).le)
 
+/-- With positive factors, every expert has positive probability. -/
+theorem prob_pos (hφ : ∀ s < t, ∀ i, 0 < φ (ℓ s i)) (i : ι) : 0 < prob φ ℓ t i :=
+  have : Nonempty ι := ⟨i⟩
+  div_pos (weight_pos hφ i) (potential_pos hφ)
+
 /-- With positive factors, the learner plays a probability distribution. -/
 theorem sum_prob [Nonempty ι] (hφ : ∀ s < t, ∀ i, 0 < φ (ℓ s i)) : ∑ i, prob φ ℓ t i = 1 := by
   simp only [prob]
@@ -149,28 +154,42 @@ theorem potential_succ [Nonempty ι] (hφ : ∀ s < t, ∀ i, 0 < φ (ℓ s i)) 
     potential φ ℓ (t + 1) = potential φ ℓ t * ∑ i, prob φ ℓ t i * φ (ℓ t i) := by
   have hΦ := (potential_pos hφ).ne'
   rw [mul_sum]
-  refine sum_congr rfl fun i _ => ?_
-  rw [weight_succ, prob]
-  field_simp
+  exact sum_congr rfl fun i _ => by rw [weight_succ, prob]; field_simp
+
+/-- The distribution is updated multiplicatively: the probability of expert `i` in round `t + 1`
+is its probability in round `t` times its update factor, normalized by the expected update
+factor. -/
+theorem prob_succ (hφ : ∀ s < t, ∀ i, 0 < φ (ℓ s i)) (i : ι) :
+    prob φ ℓ (t + 1) i =
+      prob φ ℓ t i * φ (ℓ t i) / ∑ j, prob φ ℓ t j * φ (ℓ t j) := by
+  have : Nonempty ι := ⟨i⟩
+  rw [prob, potential_succ hφ, weight_succ, ← div_div, mul_div_right_comm (weight φ ℓ t i), prob]
 
 /-- With positive factors, the expected update factor is positive. -/
 theorem sum_prob_mul_pos [Nonempty ι] (hφ : ∀ s < t + 1, ∀ i, 0 < φ (ℓ s i)) :
     0 < ∑ i, prob φ ℓ t i * φ (ℓ t i) := by
   have hφ' : ∀ s < t, ∀ i, 0 < φ (ℓ s i) := fun s hs => hφ s (by omega)
-  have h := potential_pos hφ
-  rw [potential_succ hφ'] at h
-  exact pos_of_mul_pos_right h (potential_pos hφ').le
+  exact pos_of_mul_pos_right (potential_succ hφ' ▸ potential_pos hφ) (potential_pos hφ').le
+
+/-- The potential is `n` times the product of the expected update factors. -/
+theorem potential_eq_card_mul_prod (hφ : ∀ s < t, ∀ i, 0 < φ (ℓ s i)) :
+    potential φ ℓ t = Fintype.card ι * ∏ s ∈ range t, ∑ i, prob φ ℓ s i * φ (ℓ s i) := by
+  induction t with
+  | zero => rw [potential_zero, range_zero, prod_empty, mul_one]
+  | succ t ih =>
+    have hφ' : ∀ s < t, ∀ i, 0 < φ (ℓ s i) := fun s hs => hφ s (by omega)
+    cases isEmpty_or_nonempty ι
+    · rw [potential, Fintype.card_eq_zero, Nat.cast_zero, zero_mul, sum_of_isEmpty]
+    · rw [potential_succ hφ', ih hφ', prod_range_succ, mul_assoc]
 
 /-- The logarithm of the potential: `log n` plus the logarithms of the expected update factors. -/
 theorem log_potential [Nonempty ι] (hφ : ∀ s < t, ∀ i, 0 < φ (ℓ s i)) :
     log (potential φ ℓ t) =
       log (Fintype.card ι) + ∑ s ∈ range t, log (∑ i, prob φ ℓ s i * φ (ℓ s i)) := by
-  induction t with
-  | zero => simp only [potential_zero, range_zero, sum_empty, add_zero]
-  | succ t ih =>
-    have hφ' : ∀ s < t, ∀ i, 0 < φ (ℓ s i) := fun s hs => hφ s (by omega)
-    rw [potential_succ hφ', log_mul (potential_pos hφ').ne' (sum_prob_mul_pos hφ).ne', ih hφ',
-      sum_range_succ, add_assoc]
+  have hpos : ∀ s ∈ range t, ∑ i, prob φ ℓ s i * φ (ℓ s i) ≠ 0 := fun s hs =>
+    (sum_prob_mul_pos fun r hr => hφ r (by have := mem_range.mp hs; omega)).ne'
+  rw [potential_eq_card_mul_prod hφ, log_mul (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
+    (prod_ne_zero_iff.mpr hpos), log_prod hpos]
 
 /-- **The potential inequality** [AroraHazanKale2012, proof of Theorem 2.1]: the weight of any
 expert is at most the potential, so for every expert `i`, the logarithms of its update factors sum
@@ -182,17 +201,45 @@ theorem sum_log_le_log_card_add [Nonempty ι] (hφ : ∀ s < t, ∀ i, 0 < φ (�
   exact log_le_log (weight_pos hφ i)
     (single_le_sum (fun j _ => (weight_pos hφ j).le) (mem_univ i))
 
-/-- The tuned learning rate `η = √(L / T)` balances the two terms `η T + L / η` of a regret bound:
-their sum is then `2 √(T L)`. -/
-theorem sqrt_div_mul_add_div_sqrt_div {L T : ℝ} (hL : 0 < L) (hT : 0 < T) :
-    √(L / T) * T + L / √(L / T) = 2 * √(T * L) := by
-  rw [sqrt_div hL.le, sqrt_mul hT.le]
-  have ha := sqrt_pos.mpr hL
-  have hb := sqrt_pos.mpr hT
-  have hL' := sq_sqrt hL.le
-  have hT' := sq_sqrt hT.le
-  field_simp
-  nlinarith [hL', hT']
+/-- Upper-bounding the potential log-sum from a linear per-round upper bound on the expected update
+factor: if `∑ j, prob φ ℓ t j * φ (ℓ t j) ≤ 1 - η * ∑ j, prob φ ℓ t j * ℓ t j` for every `t < T`,
+then `∑ t < T, log (∑ j, prob φ ℓ t j * φ (ℓ t j)) ≤ -(η * ∑ t < T, ∑ j, prob φ ℓ t j * ℓ t j)`. -/
+theorem sum_log_prob_mul_le_neg_mul [Nonempty ι] {η : ℝ} {T : ℕ}
+    (hφ : ∀ s < T, ∀ j, 0 < φ (ℓ s j))
+    (hstep : ∀ t < T, ∑ j, prob φ ℓ t j * φ (ℓ t j) ≤ 1 - η * ∑ j, prob φ ℓ t j * ℓ t j) :
+    ∑ t ∈ range T, log (∑ j, prob φ ℓ t j * φ (ℓ t j)) ≤
+      -(η * ∑ t ∈ range T, ∑ j, prob φ ℓ t j * ℓ t j) := by
+  rw [mul_sum, ← sum_neg_distrib]
+  refine sum_le_sum fun t ht => ?_
+  have ht' := mem_range.mp ht
+  have hpos := sum_prob_mul_pos (φ := φ) (ℓ := ℓ) (t := t)
+    fun s hs => hφ s ((Nat.lt_succ_iff.mp hs).trans_lt ht')
+  linarith [log_le_sub_one_of_pos hpos, hstep t ht']
+
+/-! ### Causal online algorithms -/
+
+/-- A causal online experts algorithm on `[0, 1]`-valued losses [BlumMansour2007AGT, §4.2, p. 81]:
+after any `[0, 1]`-valued history `ℓ 0, …, ℓ (t - 1)`, `H ℓ t` is a probability distribution on `ι`
+determined solely by those earlier rounds. -/
+structure IsOnlineAlgorithm (H : (ℕ → ι → ℝ) → ℕ → ι → ℝ) : Prop where
+  /-- Probabilities are nonnegative after any `[0, 1]`-valued history. -/
+  nonneg : ∀ {ℓ : ℕ → ι → ℝ} {t : ℕ},
+    (∀ s < t, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1) → ∀ i, 0 ≤ H ℓ t i
+  /-- Probabilities sum to `1` after any `[0, 1]`-valued history. -/
+  sum_eq_one : ∀ {ℓ : ℕ → ι → ℝ} {t : ℕ},
+    (∀ s < t, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1) → ∑ i, H ℓ t i = 1
+  /-- Round-`t` distribution depends only on rounds `< t` for `[0, 1]`-valued histories. -/
+  congr : ∀ {ℓ ℓ' : ℕ → ι → ℝ} {t : ℕ},
+    (∀ s < t, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1) → (∀ s < t, ℓ s = ℓ' s) → H ℓ t = H ℓ' t
+
+/-- Every multiplicative update whose factor is positive on `[0, 1]` (in particular Hedge for every
+`η` and Polynomial Weights for `η < 1`) is an online algorithm. -/
+theorem isOnlineAlgorithm_prob [Nonempty ι] {φ : ℝ → ℝ}
+    (hφ : ∀ x ∈ Set.Icc (0 : ℝ) 1, 0 < φ x) :
+    IsOnlineAlgorithm (prob φ : (ℕ → ι → ℝ) → ℕ → ι → ℝ) where
+  nonneg hℓ i := prob_nonneg (fun s hs j => hφ _ (hℓ s hs j)) i
+  sum_eq_one hℓ := sum_prob (fun s hs j => hφ _ (hℓ s hs j))
+  congr _ h := prob_congr h
 
 /-! ### Adaptive adversaries -/
 
@@ -212,25 +259,14 @@ with factor `φ`. -/
 theorem weight_adaptiveLoss (φ : ℝ → ℝ) (adv : ℕ → (ι → ℝ) → ι → ℝ) (t : ℕ) :
     weight φ (adaptiveLoss φ adv) t = adaptiveWeight φ adv t := by
   induction t with
-  | zero =>
-    funext i
-    rw [weight_zero]
-    rfl
-  | succ t ih =>
-    funext i
-    rw [weight_succ, ih]
-    rfl
+  | zero => exact funext fun i => weight_zero φ _ i
+  | succ t ih => exact funext fun i => by rw [weight_succ, ih]; rfl
 
 /-- Against `adaptiveLoss φ adv`, the loss vector of round `t` is the adversary's response to the
 learner's distribution in round `t`. So the regret bounds, which hold for every loss sequence,
 hold against adaptive adversaries. -/
 theorem adaptiveLoss_eq (φ : ℝ → ℝ) (adv : ℕ → (ι → ℝ) → ι → ℝ) (t : ℕ) :
-    adaptiveLoss φ adv t = adv t (prob φ (adaptiveLoss φ adv) t) := by
-  have h : prob φ (adaptiveLoss φ adv) t =
-      fun j => adaptiveWeight φ adv t j / ∑ k, adaptiveWeight φ adv t k := by
-    funext j
-    rw [prob, potential, weight_adaptiveLoss]
-  rw [h]
-  rfl
+    adaptiveLoss φ adv t = adv t (prob φ (adaptiveLoss φ adv) t) :=
+  congrArg (adv t) (funext fun j => by rw [prob, potential, weight_adaptiveLoss])
 
 end Cslib.MachineLearning.OnlineLearning.Experts

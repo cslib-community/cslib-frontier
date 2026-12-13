@@ -1,20 +1,23 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Edward Lockhart. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Edward Lockhart
 -/
 
 module
 -- upstream: candidate
 
+public import CslibFrontier.Probability.PMF.Coin
 public import CslibFrontier.Probability.Product
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Probability.Moments.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Probability.BennettStep
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.ToReal
-import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 import Mathlib.Probability.ProbabilityMassFunction.Integrals
+import Mathlib.Tactic.FieldSimp
 
 /-!
 # Multiplicative Chernoff bounds
@@ -47,14 +50,28 @@ stronger than the multiplicative forms, so no separate counting form is given he
   Chernoff bound for every parameter `t`.
 * `Cslib.Probability.PMF.pi_sum_ge_one_add_mul_le_exp_log`: the sharp multiplicative upper tail.
 * `Cslib.Probability.PMF.pi_sum_ge_one_add_mul`,
-  `Cslib.Probability.PMF.pi_sum_ge_one_add_mul_of_le_one`: the simplified upper tails.
+  `Cslib.Probability.PMF.pi_sum_ge_one_add_mul_of_le_one`,
+  `Cslib.Probability.PMF.pi_sum_ge_mean_add_mul_of_mean_le`: the simplified multiplicative and
+  additive-offset upper tails.
 * `Cslib.Probability.PMF.pi_sum_le_one_sub_mul`: the lower tail.
 * `Cslib.Probability.PMF.pi_sum_abs_sub_mean_ge_mul`: the two-sided bound for `δ ≤ 1`.
+* `Cslib.Probability.PMF.chernoff_ratio_exponent_eq`: algebraic rewrite of `δ² μ / (2 + δ)` at
+  `δ = (a - μ) / μ` into `(a - μ)² / (a + μ)`.
+* `Cslib.Probability.PMF.pi_sum_ge_add_bernstein`,
+  `Cslib.Probability.PMF.pi_sum_le_sub_bernstein`,
+  `Cslib.Probability.PMF.pi_sum_abs_sub_ge_bernstein`: additive-deviation Bernstein–Chernoff upper,
+  lower, and two-sided tails `exp (-t² / (2 (μ + t / 3)))` via `sq_div_two_mul_le_klFun_one_add`
+  ([Bennett1962], [BoucheronLugosiMassart2013]).
+* `Cslib.Probability.PMF.chernoff_lower_tail`,
+  `Cslib.Probability.PMF.bernoulli_sum_ge_add_bernstein`,
+  `Cslib.Probability.PMF.bernoulli_sum_abs_sub_ge_bernstein`: i.i.d. `PMF.coin` specializations.
 
 ## References
 
 * [M. Mitzenmacher, E. Upfal, *Probability and Computing*, Section 4.2][MitzenmacherUpfal2017]
 * [N. Alon, J. H. Spencer, *The Probabilistic Method*, Appendix A][AlonSpencer2016]
+* [G. Bennett, *Probability inequalities for the sum of independent random variables*][Bennett1962]
+* [S. Boucheron, G. Lugosi, P. Massart, *Concentration Inequalities*][BoucheronLugosiMassart2013]
 -/
 
 public section
@@ -62,6 +79,7 @@ public section
 namespace Cslib.Probability.PMF
 
 open MeasureTheory ProbabilityTheory
+open scoped unitInterval
 
 variable {ι : Type*} [Fintype ι] {α : ι → Type*} [∀ i, Fintype (α i)]
 
@@ -71,19 +89,17 @@ private theorem exp_mul_le_one_add_mul {s : ℝ} (hs : s ∈ Set.Icc 0 1) (t : �
     Real.exp (t * s) ≤ 1 + s * (Real.exp t - 1) := by
   have h := convexOn_exp.2 (Set.mem_univ 0) (Set.mem_univ t) (sub_nonneg.mpr hs.2) hs.1
     (sub_add_cancel 1 s)
-  simp only [smul_eq_mul, mul_zero, zero_add, Real.exp_zero, mul_one] at h
-  calc Real.exp (t * s) = Real.exp (s * t) := by rw [mul_comm]
-    _ ≤ 1 - s + s * Real.exp t := h
-    _ = 1 + s * (Real.exp t - 1) := by ring
+  simp only [smul_eq_mul, mul_zero, zero_add, Real.exp_zero, mul_one, mul_comm s t] at h
+  linarith
 
 /-- Scores in `[0, 1]` on the support have a nonnegative mean. -/
 private theorem mean_nonneg (p : ∀ i, PMF (α i)) (score : ∀ i, α i → ℝ)
     (hscore : ∀ i a, a ∈ (p i).support → score i a ∈ Set.Icc 0 1) :
     0 ≤ ∑ i, ∑ a, (p i a).toReal * score i a := by
-  refine Finset.sum_nonneg fun i _ => Finset.sum_nonneg fun a _ => ?_
-  by_cases ha : a ∈ (p i).support
-  · exact mul_nonneg ENNReal.toReal_nonneg (hscore i a ha).1
-  · rw [PMF.apply_eq_zero_iff _ _ |>.mpr ha, ENNReal.toReal_zero, zero_mul]
+  refine Finset.sum_nonneg fun i _ => ?_
+  simpa only [mul_zero, Finset.sum_const_zero] using
+    sum_toReal_mul_mono_support (p i) (f := fun _ => 0) (g := score i)
+      (fun a ha => (hscore i a ha).1)
 
 /-- **The Chernoff moment bound**: the moment generating function of a sum of independent scores
 in `[0, 1]` is at most `exp (mean * (exp t - 1))`. -/
@@ -110,12 +126,8 @@ theorem mgf_pi_sum_le [∀ i, MeasurableSpace (α i)] [∀ i, MeasurableSingleto
       Real.exp ((∑ a, (p i a).toReal * score i a) * (Real.exp t - 1)) := by
     rw [hcoord]
     calc ∑ a, (p i a).toReal * Real.exp (t * score i a)
-        ≤ ∑ a, (p i a).toReal * (1 + score i a * (Real.exp t - 1)) := by
-          refine Finset.sum_le_sum fun a _ => ?_
-          by_cases ha : a ∈ (p i).support
-          · exact mul_le_mul_of_nonneg_left (exp_mul_le_one_add_mul (hscore i a ha) t)
-              ENNReal.toReal_nonneg
-          · rw [PMF.apply_eq_zero_iff _ _ |>.mpr ha, ENNReal.toReal_zero, zero_mul, zero_mul]
+        ≤ ∑ a, (p i a).toReal * (1 + score i a * (Real.exp t - 1)) :=
+          sum_toReal_mul_mono_support (p i) fun a ha => exp_mul_le_one_add_mul (hscore i a ha) t
       _ = 1 + (∑ a, (p i a).toReal * score i a) * (Real.exp t - 1) := by
           simp only [mul_add, mul_one, Finset.sum_add_distrib, sum_toReal, Finset.sum_mul,
             mul_assoc]
@@ -124,6 +136,20 @@ theorem mgf_pi_sum_le [∀ i, MeasurableSpace (α i)] [∀ i, MeasurableSingleto
   rw [hsum, hindep.mgf_sum (fun _ => measurable_of_countable _), Finset.sum_mul, Real.exp_sum]
   exact Finset.prod_le_prod₀ (fun _ _ => mgf_nonneg) (fun i _ => hle i)
 
+private theorem pi_sum_tail_le_exp (p : ∀ i, PMF (α i)) (score : ∀ i, α i → ℝ)
+    (hscore : ∀ i a, a ∈ (p i).support → score i a ∈ Set.Icc 0 1) {t ε : ℝ} {E : Set (∀ i, α i)}
+    (hE : ∀ [∀ i, MeasurableSpace (α i)] [∀ i, MeasurableSingletonClass (α i)],
+      (pi p).toMeasure.real E ≤
+        Real.exp (-t * ε) * mgf (fun outcome => ∑ i, score i (outcome i)) (pi p).toMeasure t) :
+    ((pi p).toOuterMeasure E).toReal ≤
+      Real.exp (-t * ε + (∑ i, ∑ a, (p i a).toReal * score i a) * (Real.exp t - 1)) := by
+  let (i : ι) : MeasurableSpace (α i) := ⊤
+  have h := hE
+  rw [measureReal_def, PMF.toMeasure_apply_eq_toOuterMeasure_apply _
+    ((Set.to_countable _).measurableSet)] at h
+  rw [Real.exp_add]
+  exact h.trans (mul_le_mul_of_nonneg_left (mgf_pi_sum_le p score hscore t) (Real.exp_pos _).le)
+
 /-- **The Chernoff bound** for the upper tail, with a free parameter `t ≥ 0`: a sum of
 independent scores in `[0, 1]` is at least `ε` with probability at most
 `exp (-t ε + mean * (exp t - 1))`. -/
@@ -131,14 +157,8 @@ theorem pi_sum_ge_le_exp (p : ∀ i, PMF (α i)) (score : ∀ i, α i → ℝ)
     (hscore : ∀ i a, a ∈ (p i).support → score i a ∈ Set.Icc 0 1) {t : ℝ} (ht : 0 ≤ t)
     (ε : ℝ) :
     ((pi p).toOuterMeasure {outcome | ε ≤ ∑ i, score i (outcome i)}).toReal ≤
-      Real.exp (-t * ε + (∑ i, ∑ a, (p i a).toReal * score i a) * (Real.exp t - 1)) := by
-  let (i : ι) : MeasurableSpace (α i) := ⊤
-  have h := measure_ge_le_exp_mul_mgf (μ := (pi p).toMeasure)
-    (X := fun outcome => ∑ i, score i (outcome i)) ε ht Integrable.of_finite
-  simp only [measureReal_def, PMF.toMeasure_apply_eq_toOuterMeasure_apply _
-    ((Set.to_countable _).measurableSet)] at h
-  rw [Real.exp_add]
-  exact h.trans (mul_le_mul_of_nonneg_left (mgf_pi_sum_le p score hscore t) (Real.exp_pos _).le)
+      Real.exp (-t * ε + (∑ i, ∑ a, (p i a).toReal * score i a) * (Real.exp t - 1)) :=
+  pi_sum_tail_le_exp p score hscore (measure_ge_le_exp_mul_mgf ε ht Integrable.of_finite)
 
 /-- **The Chernoff bound** for the lower tail, with a free parameter `t ≤ 0`: a sum of
 independent scores in `[0, 1]` is at most `ε` with probability at most
@@ -147,14 +167,8 @@ theorem pi_sum_le_le_exp (p : ∀ i, PMF (α i)) (score : ∀ i, α i → ℝ)
     (hscore : ∀ i a, a ∈ (p i).support → score i a ∈ Set.Icc 0 1) {t : ℝ} (ht : t ≤ 0)
     (ε : ℝ) :
     ((pi p).toOuterMeasure {outcome | ∑ i, score i (outcome i) ≤ ε}).toReal ≤
-      Real.exp (-t * ε + (∑ i, ∑ a, (p i a).toReal * score i a) * (Real.exp t - 1)) := by
-  let (i : ι) : MeasurableSpace (α i) := ⊤
-  have h := measure_le_le_exp_mul_mgf (μ := (pi p).toMeasure)
-    (X := fun outcome => ∑ i, score i (outcome i)) ε ht Integrable.of_finite
-  simp only [measureReal_def, PMF.toMeasure_apply_eq_toOuterMeasure_apply _
-    ((Set.to_countable _).measurableSet)] at h
-  rw [Real.exp_add]
-  exact h.trans (mul_le_mul_of_nonneg_left (mgf_pi_sum_le p score hscore t) (Real.exp_pos _).le)
+      Real.exp (-t * ε + (∑ i, ∑ a, (p i a).toReal * score i a) * (Real.exp t - 1)) :=
+  pi_sum_tail_le_exp p score hscore (measure_le_le_exp_mul_mgf ε ht Integrable.of_finite)
 
 /-- **The sharp multiplicative Chernoff bound** [Mitzenmacher and Upfal, Section 4.2]
 [MitzenmacherUpfal2017]: if independent scores in `[0, 1]` have mean at most `μ`, their sum is at
@@ -170,7 +184,19 @@ theorem pi_sum_ge_one_add_mul_le_exp_log (p : ∀ i, PMF (α i)) (score : ∀ i,
     (Real.log_nonneg (show (1 : ℝ) ≤ 1 + δ by linarith)) _).trans ?_
   rw [Real.exp_log hpos, add_sub_cancel_left]
   gcongr
-  nlinarith
+  linarith [mul_le_mul_of_nonneg_right hμ hδ,
+    show -Real.log (1 + δ) * ((1 + δ) * μ) + μ * δ = μ * (δ - (1 + δ) * Real.log (1 + δ)) by ring]
+
+private theorem mul_sub_one_add_mul_log_le {μ δ : ℝ} (hμ0 : 0 ≤ μ) (hδ : 0 ≤ δ) :
+    μ * (δ - (1 + δ) * Real.log (1 + δ)) ≤ -(δ ^ 2 * μ / (2 + δ)) := by
+  calc μ * (δ - (1 + δ) * Real.log (1 + δ))
+      ≤ μ * (δ - (1 + δ) * (2 * δ / (δ + 2))) :=
+        mul_le_mul_of_nonneg_left (sub_le_sub_left
+          (mul_le_mul_of_nonneg_left (Real.le_log_one_add_of_nonneg hδ) (by linarith)) δ) hμ0
+    _ = -(δ ^ 2 * μ / (2 + δ)) := by
+        have : (0 : ℝ) < 2 + δ := by linarith
+        field_simp
+        ring
 
 /-- **The multiplicative Chernoff bound**: if independent scores in `[0, 1]` have mean at most
 `μ`, their sum is at least `(1 + δ) μ` with probability at most `exp (-δ² μ / (2 + δ))`, for every
@@ -179,16 +205,9 @@ theorem pi_sum_ge_one_add_mul (p : ∀ i, PMF (α i)) (score : ∀ i, α i → �
     (hscore : ∀ i a, a ∈ (p i).support → score i a ∈ Set.Icc 0 1) {μ δ : ℝ}
     (hμ : ∑ i, ∑ a, (p i a).toReal * score i a ≤ μ) (hδ : 0 ≤ δ) :
     ((pi p).toOuterMeasure {outcome | (1 + δ) * μ ≤ ∑ i, score i (outcome i)}).toReal ≤
-      Real.exp (-(δ ^ 2 * μ / (2 + δ))) := by
-  refine (pi_sum_ge_one_add_mul_le_exp_log p score hscore hμ hδ).trans (Real.exp_le_exp.mpr ?_)
-  have hμ0 : 0 ≤ μ := (mean_nonneg p score hscore).trans hμ
-  have hlog : 2 * δ / (δ + 2) ≤ Real.log (1 + δ) := Real.le_log_one_add_of_nonneg hδ
-  have h2 : (0 : ℝ) < 2 + δ := by linarith
-  have hmul : μ * (δ - (1 + δ) * Real.log (1 + δ)) ≤ μ * (δ - (1 + δ) * (2 * δ / (δ + 2))) :=
-    mul_le_mul_of_nonneg_left (by nlinarith) hμ0
-  refine hmul.trans (le_of_eq ?_)
-  field_simp
-  ring
+      Real.exp (-(δ ^ 2 * μ / (2 + δ))) :=
+  (pi_sum_ge_one_add_mul_le_exp_log p score hscore hμ hδ).trans
+    (Real.exp_le_exp.mpr (mul_sub_one_add_mul_log_le ((mean_nonneg p score hscore).trans hμ) hδ))
 
 /-- **The multiplicative Chernoff bound for `δ ≤ 1`** [Mitzenmacher and Upfal, Section 4.2]
 [MitzenmacherUpfal2017]: if independent scores in `[0, 1]` have mean at most `μ`, their sum is at
@@ -203,6 +222,32 @@ theorem pi_sum_ge_one_add_mul_of_le_one (p : ∀ i, PMF (α i)) (score : ∀ i, 
   rw [neg_le_neg_iff]
   exact div_le_div_of_nonneg_left (by positivity) (by linarith) (by linarith)
 
+/-- **Additive-offset Chernoff upper tail** when `mean ≤ μ`: if independent scores in `[0, 1]` have
+mean at most `μ` and `0 ≤ δ ≤ 1`, their sum exceeds `mean + δ * μ` with probability at most
+`exp (-δ² μ / 3)`. -/
+theorem pi_sum_ge_mean_add_mul_of_mean_le (p : ∀ i, PMF (α i)) (score : ∀ i, α i → ℝ)
+    (hscore : ∀ i a, a ∈ (p i).support → score i a ∈ Set.Icc 0 1) {μ δ : ℝ}
+    (hμ : ∑ i, ∑ a, (p i a).toReal * score i a ≤ μ) (hδ : 0 ≤ δ) (hδ₁ : δ ≤ 1) :
+    ((pi p).toOuterMeasure
+        {outcome | (∑ i, ∑ a, (p i a).toReal * score i a) + δ * μ ≤
+          ∑ i, score i (outcome i)}).toReal ≤
+      Real.exp (-(δ ^ 2 * μ / 3)) := by
+  set mean := ∑ i, ∑ a, (p i a).toReal * score i a
+  have hμ0 : 0 ≤ μ := (mean_nonneg p score hscore).trans hμ
+  have hpos : 0 < 1 + δ := by linarith
+  have hlog_le : Real.log (1 + δ) ≤ δ := by linarith [Real.log_le_sub_one_of_pos hpos]
+  refine (pi_sum_ge_le_exp p score hscore
+      (Real.log_nonneg (show (1 : ℝ) ≤ 1 + δ by linarith)) _).trans (Real.exp_le_exp.mpr ?_)
+  rw [Real.exp_log hpos, add_sub_cancel_left]
+  have hstep1 : -Real.log (1 + δ) * (mean + δ * μ) + mean * δ ≤
+      μ * (δ - (1 + δ) * Real.log (1 + δ)) := by
+    have hmul := mul_le_mul_of_nonneg_right hμ (sub_nonneg.mpr hlog_le)
+    linarith
+  have hstep3 : -(δ ^ 2 * μ / (2 + δ)) ≤ -(δ ^ 2 * μ / 3) := by
+    rw [neg_le_neg_iff]
+    exact div_le_div_of_nonneg_left (by positivity) (by linarith) (by linarith)
+  exact hstep1.trans ((mul_sub_one_add_mul_log_le hμ0 hδ).trans hstep3)
+
 /-- **The multiplicative Chernoff bound for the lower tail** [Mitzenmacher and Upfal,
 Section 4.2][MitzenmacherUpfal2017]: if independent scores in `[0, 1]` have mean at least `μ`,
 their sum is at most `(1 - δ) μ` with probability at most `exp (-δ² μ / 2)`, for every `δ ≥ 0`.
@@ -214,14 +259,17 @@ theorem pi_sum_le_one_sub_mul (p : ∀ i, PMF (α i)) (score : ∀ i, α i → �
       Real.exp (-(δ ^ 2 * μ / 2)) := by
   rcases lt_or_ge μ 0 with hμ0 | hμ0
   · exact (toOuterMeasure_toReal_le_one _ _).trans
-      (Real.one_le_exp (by nlinarith [sq_nonneg δ]))
+      (Real.one_le_exp (neg_nonneg.2 (div_nonpos_of_nonpos_of_nonneg
+        (mul_nonpos_of_nonneg_of_nonpos (sq_nonneg _) hμ0.le) zero_le_two)))
   refine (pi_sum_le_le_exp p score hscore (neg_nonpos.mpr hδ) _).trans (Real.exp_le_exp.mpr ?_)
-  have hexp : Real.exp (-δ) - 1 ≤ 0 := by
-    rw [sub_nonpos, Real.exp_le_one_iff]
-    linarith
-  have hmean : (∑ i, ∑ a, (p i a).toReal * score i a) * (Real.exp (-δ) - 1) ≤
-      μ * (Real.exp (-δ) - 1) := mul_le_mul_of_nonpos_right hμ hexp
-  nlinarith [mul_le_mul_of_nonneg_left (Real.exp_neg_le_one_sub_add_sq_div_two hδ) hμ0]
+  have hexp : Real.exp (-δ) - 1 ≤ 0 := sub_nonpos.2 (Real.exp_le_one_iff.2 (by linarith))
+  calc -(-δ) * ((1 - δ) * μ) + (∑ i, ∑ a, (p i a).toReal * score i a) * (Real.exp (-δ) - 1)
+      ≤ -(-δ) * ((1 - δ) * μ) + μ * (Real.exp (-δ) - 1) :=
+        add_le_add le_rfl (mul_le_mul_of_nonpos_right hμ hexp)
+    _ ≤ -(-δ) * ((1 - δ) * μ) + μ * (1 - δ + δ ^ 2 / 2 - 1) := by
+        gcongr
+        exact Real.exp_neg_le_one_sub_add_sq_div_two hδ
+    _ = -(δ ^ 2 * μ / 2) := by ring
 
 /-- **The two-sided multiplicative Chernoff bound** [Mitzenmacher and Upfal, Section 4.2]
 [MitzenmacherUpfal2017]: a sum of independent scores in `[0, 1]` deviates from its mean by at
@@ -243,5 +291,160 @@ theorem pi_sum_abs_sub_mean_ge_mul (p : ∀ i, PMF (α i)) (score : ∀ i, α i 
     exact div_le_div_of_nonneg_left (by positivity) (by norm_num) (by norm_num)
   linarith [pi_sum_ge_one_add_mul_of_le_one p score hscore le_rfl hδ hδ₁,
     pi_sum_le_one_sub_mul p score hscore le_rfl hδ]
+
+/-- Algebraic rewrite of the multiplicative Chernoff exponent `δ² μ / (2 + δ)` at
+`δ = (a - μ) / μ` into `(a - μ)² / (a + μ)` when `0 < μ` and `0 ≤ a`. -/
+theorem chernoff_ratio_exponent_eq {μ a : ℝ} (hμ : 0 < μ) (ha : 0 ≤ a) :
+    ((a - μ) / μ) ^ 2 * μ / (2 + (a - μ) / μ) = (a - μ) ^ 2 / (a + μ) := by
+  have hpos : 0 < a + μ := add_pos_of_nonneg_of_pos ha hμ
+  have hden : a + μ = (2 + (a - μ) / μ) * μ := by
+    rw [add_mul, div_mul_cancel₀ _ hμ.ne']
+    ring
+  have h2 : 2 + (a - μ) / μ ≠ 0 := fun h => hpos.ne' (by rw [hden, h, zero_mul])
+  rw [div_eq_div_iff h2 hpos.ne', hden]
+  calc ((a - μ) / μ) ^ 2 * μ * ((2 + (a - μ) / μ) * μ)
+      = ((a - μ) / μ * μ) ^ 2 * (2 + (a - μ) / μ) := by ring
+    _ = (a - μ) ^ 2 * (2 + (a - μ) / μ) := by rw [div_mul_cancel₀ _ hμ.ne']
+
+/-! ### Bernstein–Chernoff additive-deviation tails and biased-coin corollaries -/
+
+/-- **Bernstein–Chernoff upper tail** ([Bennett1962], [BoucheronLugosiMassart2013]) for
+independent `[0, 1]`-valued random variables: `Pr[X - μ ≥ t] ≤ exp(-t² / (2 * (μ + t / 3)))` for
+all `t ≥ 0`. -/
+theorem pi_sum_ge_add_bernstein (p : ∀ i, PMF (α i)) (score : ∀ i, α i → ℝ)
+    (hscore : ∀ i a, a ∈ (p i).support → score i a ∈ Set.Icc 0 1) {t : ℝ} (ht : 0 ≤ t) :
+    ((pi p).toOuterMeasure
+      {x | (∑ i, ∑ a, (p i a).toReal * score i a) + t ≤ ∑ i, score i (x i)}).toReal ≤
+      Real.exp (-(t ^ 2 / (2 * ((∑ i, ∑ a, (p i a).toReal * score i a) + t / 3)))) := by
+  set μ := ∑ i, ∑ a, (p i a).toReal * score i a
+  have hμ0 : 0 ≤ μ := mean_nonneg p score hscore
+  rcases eq_or_lt_of_le hμ0 with hμ_zero | hμ_pos
+  · rcases eq_or_lt_of_le ht with rfl | ht_pos
+    · refine (ENNReal.toReal_mono ENNReal.one_ne_top (toOuterMeasure_le_one _ _)).trans ?_
+      simp [← hμ_zero]
+    · have hzero : (pi p).toOuterMeasure {x | μ + t ≤ ∑ i, score i (x i)} = 0 := by
+        rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
+        intro x hsupp hx
+        have hxi (i : ι) : score i (x i) = 0 := by
+          have hi : x i ∈ (p i).support := (mem_support_pi_iff p x).mp hsupp i
+          have hterm_zero : ∑ a, (p i a).toReal * score i a = 0 :=
+            (Finset.sum_eq_zero_iff_of_nonneg fun j _ =>
+              Finset.sum_nonneg fun a _ => by
+                by_cases ha : a ∈ (p j).support
+                · exact mul_nonneg ENNReal.toReal_nonneg (hscore j a ha).1
+                · rw [(PMF.apply_eq_zero_iff _ _).mpr ha, ENNReal.toReal_zero, zero_mul]).mp
+              hμ_zero.symm i (Finset.mem_univ i)
+          have h2 := (Finset.sum_eq_zero_iff_of_nonneg fun a _ => by
+            by_cases ha : a ∈ (p i).support
+            · exact mul_nonneg ENNReal.toReal_nonneg (hscore i a ha).1
+            · rw [(PMF.apply_eq_zero_iff _ _).mpr ha, ENNReal.toReal_zero, zero_mul]).mp
+            hterm_zero (x i) (Finset.mem_univ (x i))
+          have hp_pos : 0 < (p i (x i)).toReal :=
+            ENNReal.toReal_pos ((PMF.mem_support_iff _ _).mp hi) (PMF.apply_ne_top _ _)
+          exact (mul_eq_zero.mp h2).resolve_left hp_pos.ne'
+        have hsum0 : ∑ i, score i (x i) = 0 := Finset.sum_eq_zero fun i _ => hxi i
+        linarith [Set.mem_ofPred.mp hx]
+      rw [hzero, ENNReal.toReal_zero]
+      exact (Real.exp_pos _).le
+  · set δ := t / μ
+    have hδ : 0 ≤ δ := div_nonneg ht hμ_pos.le
+    have hμδ : (1 + δ) * μ = μ + t := by
+      dsimp only [δ]
+      field_simp [hμ_pos.ne']
+    have hsharp := pi_sum_ge_one_add_mul_le_exp_log p score hscore (μ := μ) le_rfl hδ
+    rw [hμδ] at hsharp
+    refine hsharp.trans (Real.exp_le_exp.mpr ?_)
+    have hineq := InformationTheory.sq_div_two_mul_le_klFun_one_add hδ
+    rw [InformationTheory.klFun_apply] at hineq
+    have hmul := mul_le_mul_of_nonneg_left hineq hμ_pos.le
+    have heq : μ * (δ ^ 2 / (2 * (1 + δ / 3))) = t ^ 2 / (2 * (μ + t / 3)) := by
+      dsimp only [δ]
+      have hden1 : (μ + t / 3 : ℝ) ≠ 0 := by linarith
+      have hden2 : (1 + t / μ / 3 : ℝ) ≠ 0 := by positivity
+      field_simp [hμ_pos.ne', hden1, hden2]
+    linarith
+
+/-- **Bernstein–Chernoff lower tail** for independent `[0, 1]`-valued random variables:
+`Pr[X ≤ μ - t] ≤ exp(-t² / (2 * (μ + t / 3)))` for all `t ≥ 0`. -/
+theorem pi_sum_le_sub_bernstein (p : ∀ i, PMF (α i)) (score : ∀ i, α i → ℝ)
+    (hscore : ∀ i a, a ∈ (p i).support → score i a ∈ Set.Icc 0 1) {t : ℝ} (ht : 0 ≤ t) :
+    ((pi p).toOuterMeasure
+      {x | ∑ i, score i (x i) ≤ (∑ i, ∑ a, (p i a).toReal * score i a) - t}).toReal ≤
+      Real.exp (-(t ^ 2 / (2 * ((∑ i, ∑ a, (p i a).toReal * score i a) + t / 3)))) := by
+  set μ := ∑ i, ∑ a, (p i a).toReal * score i a
+  have hμ0 : 0 ≤ μ := mean_nonneg p score hscore
+  rcases eq_or_lt_of_le hμ0 with hμ_zero | hμ_pos
+  · rcases eq_or_lt_of_le ht with rfl | ht_pos
+    · refine (ENNReal.toReal_mono ENNReal.one_ne_top (toOuterMeasure_le_one _ _)).trans ?_
+      simp [← hμ_zero]
+    · have hzero : (pi p).toOuterMeasure {x | ∑ i, score i (x i) ≤ μ - t} = 0 := by
+        rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
+        intro x hsupp hx
+        have hnonneg : 0 ≤ ∑ i, score i (x i) :=
+          Finset.sum_nonneg fun i _ => (hscore i (x i) ((mem_support_pi_iff p x).mp hsupp i)).1
+        linarith [Set.mem_ofPred.mp hx]
+      rw [hzero, ENNReal.toReal_zero]
+      exact (Real.exp_pos _).le
+  · set δ := t / μ
+    have hδ : 0 ≤ δ := div_nonneg ht hμ_pos.le
+    have hμδ : (1 - δ) * μ = μ - t := by
+      dsimp only [δ]
+      field_simp [hμ_pos.ne']
+    have hlow := pi_sum_le_one_sub_mul p score hscore (μ := μ) le_rfl hδ
+    rw [hμδ] at hlow
+    refine hlow.trans (Real.exp_le_exp.mpr ?_)
+    rw [neg_le_neg_iff]
+    have hsq : δ ^ 2 * μ / 2 = t ^ 2 / (2 * μ) := by
+      dsimp only [δ]
+      field_simp [hμ_pos.ne']
+    rw [hsq]
+    exact div_le_div_of_nonneg_left (sq_nonneg t) (by positivity) (by linarith)
+
+/-- **Two-sided Bernstein–Chernoff bound** for independent `[0, 1]`-valued random variables:
+`Pr[|X - μ| ≥ t] ≤ 2 * exp(-t² / (2 * (μ + t / 3)))` for all `t ≥ 0`. -/
+theorem pi_sum_abs_sub_ge_bernstein (p : ∀ i, PMF (α i)) (score : ∀ i, α i → ℝ)
+    (hscore : ∀ i a, a ∈ (p i).support → score i a ∈ Set.Icc 0 1) {t : ℝ} (ht : 0 ≤ t) :
+    ((pi p).toOuterMeasure
+      {x | t ≤ |∑ i, score i (x i) - ∑ i, ∑ a, (p i a).toReal * score i a|}).toReal ≤
+      2 * Real.exp (-(t ^ 2 / (2 * ((∑ i, ∑ a, (p i a).toReal * score i a) + t / 3)))) := by
+  linarith [toOuterMeasure_abs_sub_ge_toReal_le (pi p)
+    (fun x => ∑ i, score i (x i)) (∑ i, ∑ a, (p i a).toReal * score i a) t,
+    pi_sum_ge_add_bernstein p score hscore ht, pi_sum_le_sub_bernstein p score hscore ht]
+
+private theorem sum_pi_coin_mean (k : ℕ) (p : I) :
+    ∑ _i : Fin k, ∑ b : Bool, (coin p b).toReal * (if b then (1 : ℝ) else 0) = (p : ℝ) * k := by
+  have h1 : ∑ b : Bool, (coin p b).toReal * (if b then (1 : ℝ) else 0) = p := by
+    rw [Fintype.sum_bool]
+    simp [coin_apply_toReal]
+  simp_rw [h1]
+  simp [mul_comm]
+
+/-- Lower-tail multiplicative Chernoff bound for `k` i.i.d. `coin p` random variables with
+mean `μ = p * k`. -/
+theorem chernoff_lower_tail (k : ℕ) (p : I) {δ : ℝ} (hδ : 0 ≤ δ) :
+    ((pi fun _ : Fin k => coin p).toOuterMeasure
+      {x | ∑ i : Fin k, (if x i then (1 : ℝ) else 0) ≤ (1 - δ) * ((p : ℝ) * k)}).toReal ≤
+      Real.exp (-(δ ^ 2 * ((p : ℝ) * k) / 2)) :=
+  pi_sum_le_one_sub_mul (fun _ : Fin k => coin p) (fun _ b => if b then (1 : ℝ) else 0)
+    (fun _ b _ => by cases b <;> simp) (sum_pi_coin_mean k p).symm.le hδ
+
+/-- One-sided upper-tail Bernstein–Chernoff bound for `k` i.i.d. `coin p` random variables. -/
+theorem bernoulli_sum_ge_add_bernstein (k : ℕ) (p : I) {t : ℝ} (ht : 0 ≤ t) :
+    ((pi fun _ : Fin k => coin p).toOuterMeasure
+      {x | (p : ℝ) * k + t ≤ ∑ i : Fin k, if x i then (1 : ℝ) else 0}).toReal ≤
+      Real.exp (-(t ^ 2 / (2 * ((p : ℝ) * k + t / 3)))) := by
+  have hup := pi_sum_ge_add_bernstein (fun _ : Fin k => coin p)
+    (fun _ b => if b then (1 : ℝ) else 0) (fun _ b _ => by cases b <;> simp) ht
+  rwa [sum_pi_coin_mean] at hup
+
+/-- Two-sided Bernstein–Chernoff bound for `k` i.i.d. `coin p` random variables with mean
+`μ = p * k`: `Pr[|X - μ| ≥ t] ≤ 2 * exp(-t² / (2 * (μ + t / 3)))` for all `t ≥ 0`. -/
+theorem bernoulli_sum_abs_sub_ge_bernstein (k : ℕ) (p : I) {t : ℝ} (ht : 0 ≤ t) :
+    ((pi fun _ : Fin k => coin p).toOuterMeasure
+      {x | t ≤ |∑ i : Fin k, (if x i then (1 : ℝ) else 0) - (p : ℝ) * k|}).toReal ≤
+      2 * Real.exp (-(t ^ 2 / (2 * ((p : ℝ) * k + t / 3)))) := by
+  have h := pi_sum_abs_sub_ge_bernstein (fun _ : Fin k => coin p)
+    (fun _ b => if b then (1 : ℝ) else 0) (fun _ b _ => by cases b <;> simp) ht
+  rwa [sum_pi_coin_mean] at h
 
 end Cslib.Probability.PMF

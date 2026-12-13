@@ -17,21 +17,17 @@ public import CslibFrontier.Computability.PolyTime.Int.Table
 public import CslibFrontier.Foundations.Data.Nat.Radix
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 public import CslibFrontier.Foundations.LinearAlgebra.VariableCopyPlacement
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Factorial
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
+import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Int.Order
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
-import CslibFrontier.Foundations.Data.Nat.BinarySize
 import Mathlib.Data.List.GetD
-import Mathlib.Data.Matrix.Basic
 
 /-!
 # Polynomial-time construction of auxiliary exchange matrices and replacement rows
@@ -76,7 +72,7 @@ unencoded semantic bridges to `CslibFrontier.Foundations.LinearAlgebra.ExchangeR
 * [OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH], §§4.1–4.3 and §4.6
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.LinearAlgebra
 
@@ -87,29 +83,30 @@ open Finset Matrix Polynomial Turing.MultiTapeTM
 /-- Decode `idx` in base `r` into two length-`Q` digit lists `(u₁, u₂)` via `Cslib.Radix.digit`.
 Total for all `r, idx`: extracts the low `2 * Q` digits `idx / r ^ i % r` when `idx ≥ r ^ (2 * Q)`
 (`0` digits at `r = 1`; at `r = 0`, slot `0` is `idx` when `0 < Q` and higher slots are `0`). -/
-def decodeAuxDigits (Q r idx : ℕ) : List ℕ × List ℕ :=
+@[expose] def decodeAuxDigits (Q r idx : ℕ) : List ℕ × List ℕ :=
   ((List.range Q).map (Cslib.Radix.digit r idx),
    (List.range Q).map fun s => Cslib.Radix.digit r idx (Q + s))
 
 /-- Pack a pair of base-`r` digit lists `(u₁, u₂)` into a natural number via `Nat.ofDigits`. -/
-def encodeAuxDigits (r : ℕ) (u : List ℕ × List ℕ) : ℕ := Nat.ofDigits r (u.1 ++ u.2)
+@[expose] def encodeAuxDigits (r : ℕ) (u : List ℕ × List ℕ) : ℕ := Nat.ofDigits r (u.1 ++ u.2)
 
 /-- Convert `u : AuxLabel Q r` to its pair of length-`Q` natural-number digit lists. -/
-def auxLabelToDigits {Q r : ℕ} (u : AuxLabel Q r) : List ℕ × List ℕ :=
-  (List.ofFn (fun s => (u.1 s).1), List.ofFn (fun s => (u.2 s).1))
+@[expose] def auxLabelToDigits {Q r : ℕ} (u : AuxLabel Q r) : List ℕ × List ℕ :=
+  (List.ofFn (fun s => (u.1 s).val), List.ofFn (fun s => (u.2 s).val))
 
 /-- Pack `u : AuxLabel Q r` into its mixed-radix index `< r ^ (2 * Q)`. -/
+@[expose]
 def encodeAuxLabel {Q r : ℕ} (u : AuxLabel Q r) : ℕ := encodeAuxDigits r (auxLabelToDigits u)
 
 private theorem pos_of_pow_two_mul_pos {Q r : ℕ} (hD : 0 < r ^ (2 * Q)) (s : Fin Q) : 0 < r := by
-  rcases Nat.eq_zero_or_pos r with rfl | hr; · rw [zero_pow (by have := s.2; omega)] at hD; omega
+  rcases Nat.eq_zero_or_pos r with rfl | hr; · rw [zero_pow (by have := s.isLt; omega)] at hD; omega
   exact hr
 
 /-- Decode an index `idx : ℕ` into `AuxLabel Q r` whenever `0 < r ^ (2 * Q)`. -/
 def decodeAuxLabel {Q r : ℕ} (hD : 0 < r ^ (2 * Q)) (idx : ℕ) : AuxLabel Q r :=
-  (fun s => ⟨Cslib.Radix.digit r idx s.1, by
+  (fun s => ⟨Cslib.Radix.digit r idx s.val, by
       rw [Cslib.Radix.digit_eq_div_pow_mod]; exact Nat.mod_lt _ (pos_of_pow_two_mul_pos hD s)⟩,
-   fun s => ⟨Cslib.Radix.digit r idx (Q + s.1), by
+   fun s => ⟨Cslib.Radix.digit r idx (Q + s.val), by
       rw [Cslib.Radix.digit_eq_div_pow_mod]; exact Nat.mod_lt _ (pos_of_pow_two_mul_pos hD s)⟩)
 
 /-- First coordinate list of `decodeAuxDigits Q r idx` has length `Q`. -/
@@ -136,43 +133,41 @@ theorem mem_snd_decodeAuxDigits_lt {Q r idx a : ℕ} (hr : 1 ≤ r)
 theorem encodeAuxDigits_lt {Q r : ℕ} {u : List ℕ × List ℕ} (hu₁ : u.1.length = Q)
     (hu₂ : u.2.length = Q) (hb₁ : ∀ a ∈ u.1, a < r) (hb₂ : ∀ a ∈ u.2, a < r)
     (hQr : Q = 0 ∨ 1 ≤ r) : encodeAuxDigits r u < r ^ (2 * Q) := by
-  rcases hQr with rfl | hr
+  rcases hQr with rfl | _
   · simp only [encodeAuxDigits, List.eq_nil_of_length_eq_zero hu₁, Nat.mul_zero, pow_zero,
       List.eq_nil_of_length_eq_zero hu₂, List.append_nil, Nat.ofDigits_nil, Nat.zero_lt_one]
   · simpa only [encodeAuxDigits, List.length_append, hu₁, hu₂, ← two_mul] using
-      Nat.ofDigits_lt_base_pow_length_of_pos hr (u.1 ++ u.2) fun a ha =>
+      Nat.ofDigits_lt_base_pow_length_of_pos (u.1 ++ u.2) fun a ha =>
         (List.mem_append.1 ha).elim (hb₁ a) (hb₂ a)
 
 /-- Decoding `encodeAuxDigits r u` recovers `u` for every pair of length-`Q` digit lists `< r`. -/
 theorem decodeAuxDigits_encodeAuxDigits {Q r : ℕ} {u : List ℕ × List ℕ} (hu₁ : u.1.length = Q)
     (hu₂ : u.2.length = Q) (hb₁ : ∀ a ∈ u.1, a < r) (hb₂ : ∀ a ∈ u.2, a < r) :
     decodeAuxDigits Q r (encodeAuxDigits r u) = u := by
-  rcases Nat.eq_zero_or_pos Q with rfl | hQ
+  rcases Nat.eq_zero_or_pos Q with rfl | _
   · rcases u with ⟨u₁, u₂⟩; obtain rfl := List.eq_nil_of_length_eq_zero hu₁
     obtain rfl := List.eq_nil_of_length_eq_zero hu₂
     simp only [decodeAuxDigits, List.range_zero, List.map_nil]
-  · have hr : 0 < r := Nat.zero_lt_of_lt (hb₁ u.1[0] (List.getElem_mem (by omega)))
-    have hall : ∀ a ∈ u.1 ++ u.2, a < r := fun a ha => (List.mem_append.1 ha).elim (hb₁ a) (hb₂ a)
+  · have hall : ∀ a ∈ u.1 ++ u.2, a < r := fun a ha => (List.mem_append.1 ha).elim (hb₁ a) (hb₂ a)
     ext : 1
     · apply List.ext_getElem (by simp only [length_fst_decodeAuxDigits, hu₁]); intro s _ hs₂
       simp only [decodeAuxDigits, List.getElem_map, List.getElem_range, encodeAuxDigits]
-      rw [Cslib.Radix.digit_ofDigits hr _ hall s (by rw [List.length_append, hu₁]; omega),
+      rw [Cslib.Radix.digit_ofDigits _ hall s (by rw [List.length_append, hu₁]; omega),
         List.getElem_append_left hs₂]
     · apply List.ext_getElem (by simp only [length_snd_decodeAuxDigits, hu₂]); intro s _ _
       simp only [decodeAuxDigits, List.getElem_map, List.getElem_range, encodeAuxDigits]
-      rw [Cslib.Radix.digit_ofDigits hr _ hall (Q + s)
+      rw [Cslib.Radix.digit_ofDigits _ hall (Q + s)
         (by rw [List.length_append, hu₁, hu₂]; omega), List.getElem_append_right (by omega)]
       congr 1; omega
 
 /-- Encoding `decodeAuxDigits Q r idx` recovers `idx` for every `idx < r ^ (2 * Q)`. -/
 theorem encodeAuxDigits_decodeAuxDigits {Q r idx : ℕ} (hidx : idx < r ^ (2 * Q)) :
     encodeAuxDigits r (decodeAuxDigits Q r idx) = idx := by
-  rcases Nat.eq_zero_or_pos Q with rfl | hQ
+  rcases Nat.eq_zero_or_pos Q with rfl | _
   · simp only [Nat.mul_zero, pow_zero] at hidx; obtain rfl : idx = 0 := by omega
     simp only [decodeAuxDigits, List.range_zero, List.map_nil, encodeAuxDigits, List.append_nil,
       Nat.ofDigits_nil]
   · obtain ⟨x, hx, hof⟩ := Nat.exists_ofDigits_ofFn hidx
-    have hr : 0 < r := Nat.zero_lt_of_lt (hx ⟨0, by omega⟩)
     have hall : ∀ a ∈ List.ofFn x, a < r := fun a ha => by
       obtain ⟨i, rfl⟩ := List.mem_ofFn.1 ha; exact hx i
     have happ : (decodeAuxDigits Q r idx).1 ++ (decodeAuxDigits Q r idx).2 = List.ofFn x := by
@@ -180,7 +175,7 @@ theorem encodeAuxDigits_decodeAuxDigits {Q r idx : ℕ} (hidx : idx < r ^ (2 * Q
         length_snd_decodeAuxDigits, List.length_ofFn]; omega)
       intro i _ hi₂; rw [List.length_ofFn] at hi₂
       have hdig : Cslib.Radix.digit r idx i = (List.ofFn x)[i] :=
-        hof ▸ Cslib.Radix.digit_ofDigits hr _ hall i (by rw [List.length_ofFn]; exact hi₂)
+        hof ▸ Cslib.Radix.digit_ofDigits _ hall i (by rw [List.length_ofFn]; exact hi₂)
       by_cases hlt : i < Q
       · rw [List.getElem_append_left (by simp only [length_fst_decodeAuxDigits]; exact hlt)]
         simp only [decodeAuxDigits, List.getElem_map, List.getElem_range]; exact hdig
@@ -203,17 +198,17 @@ theorem encodeAuxDigits_decodeAuxDigits {Q r idx : ℕ} (hidx : idx < r ^ (2 * Q
 theorem encodeAuxLabel_lt {Q r : ℕ} (u : AuxLabel Q r) : encodeAuxLabel u < r ^ (2 * Q) :=
   encodeAuxDigits_lt (by simp only [auxLabelToDigits, List.length_ofFn])
     (by simp only [auxLabelToDigits, List.length_ofFn])
-    (fun _ ha => by obtain ⟨s, rfl⟩ := List.mem_ofFn.1 ha; exact (u.1 s).2)
-    (fun _ ha => by obtain ⟨s, rfl⟩ := List.mem_ofFn.1 ha; exact (u.2 s).2)
-    (Nat.eq_zero_or_pos Q |>.imp id fun hpos => Nat.zero_lt_of_lt (u.1 ⟨0, hpos⟩).2)
+    (fun _ ha => by obtain ⟨s, rfl⟩ := List.mem_ofFn.1 ha; exact (u.1 s).isLt)
+    (fun _ ha => by obtain ⟨s, rfl⟩ := List.mem_ofFn.1 ha; exact (u.2 s).isLt)
+    (Nat.eq_zero_or_pos Q |>.imp id fun hpos => Nat.zero_lt_of_lt (u.1 ⟨0, hpos⟩).isLt)
 
 /-- Decoding `encodeAuxLabel u` yields `auxLabelToDigits u`. -/
 @[simp] theorem decodeAuxDigits_encodeAuxLabel {Q r : ℕ} (u : AuxLabel Q r) :
     decodeAuxDigits Q r (encodeAuxLabel u) = auxLabelToDigits u :=
   decodeAuxDigits_encodeAuxDigits (by simp only [auxLabelToDigits, List.length_ofFn])
     (by simp only [auxLabelToDigits, List.length_ofFn])
-    (fun _ ha => by obtain ⟨s, rfl⟩ := List.mem_ofFn.1 ha; exact (u.1 s).2)
-    (fun _ ha => by obtain ⟨s, rfl⟩ := List.mem_ofFn.1 ha; exact (u.2 s).2)
+    (fun _ ha => by obtain ⟨s, rfl⟩ := List.mem_ofFn.1 ha; exact (u.1 s).isLt)
+    (fun _ ha => by obtain ⟨s, rfl⟩ := List.mem_ofFn.1 ha; exact (u.2 s).isLt)
 
 /-- Left-inverse identity for `decodeAuxLabel` and `encodeAuxLabel`. -/
 @[simp] theorem decodeAuxLabel_encodeAuxLabel {Q r : ℕ} (hD : 0 < r ^ (2 * Q)) (u : AuxLabel Q r) :
@@ -232,9 +227,19 @@ theorem encodeAuxLabel_lt {Q r : ℕ} (u : AuxLabel Q r) : encodeAuxLabel u < r 
 /-- Computable mixed-radix equivalence between `AuxLabel Q r` and `Fin (r ^ (2 * Q))`. -/
 def auxLabelEquivFin (Q r : ℕ) : AuxLabel Q r ≃ Fin (r ^ (2 * Q)) where
   toFun u := ⟨encodeAuxLabel u, encodeAuxLabel_lt u⟩
-  invFun i := decodeAuxLabel (Nat.zero_lt_of_lt i.2) i.1
+  invFun i := decodeAuxLabel (Nat.zero_lt_of_lt i.isLt) i.val
   left_inv u := decodeAuxLabel_encodeAuxLabel (Nat.zero_lt_of_lt (encodeAuxLabel_lt u)) u
-  right_inv i := Fin.ext (encodeAuxLabel_decodeAuxLabel (Nat.zero_lt_of_lt i.2) i.2)
+  right_inv i := Fin.ext (encodeAuxLabel_decodeAuxLabel (Nat.zero_lt_of_lt i.isLt) i.isLt)
+
+/-- Forward evaluation of `auxLabelEquivFin` in terms of `encodeAuxLabel`. -/
+@[simp] theorem auxLabelEquivFin_apply (Q r : ℕ) (u : AuxLabel Q r) :
+    (auxLabelEquivFin Q r u).val = encodeAuxLabel u := by
+  rfl
+
+/-- Inverse evaluation of `auxLabelEquivFin` in terms of `decodeAuxLabel`. -/
+@[simp] theorem auxLabelEquivFin_symm_apply {Q r : ℕ} (i : Fin (r ^ (2 * Q))) :
+    (auxLabelEquivFin Q r).symm i = decodeAuxLabel (Nat.zero_lt_of_lt i.isLt) i.val := by
+  rfl
 
 /-! ### 2. Common denominator bit-length bounds (`commonDenom`) -/
 
@@ -252,43 +257,43 @@ theorem length_encIntBin_commonDenom_le (Q R : ℕ) :
 /-! ### 3. Executable `{0, 1, -1}` measurement matrix `C^B` -/
 
 /-- Executable 1-slot `{0, 1, -1}` basis value on natural-number digits `α δ x y : ℕ`. -/
-def pairBasisNat (α δ x y : ℕ) : ℤ :=
+@[expose] def pairBasisNat (α δ x y : ℕ) : ℤ :=
   if α = δ then (if x = α ∧ y = α then 1 else 0)
   else if α < δ then (if x = α ∧ y = δ then 1 else 0) + (if x = δ ∧ y = α then 1 else 0)
   else (if x = δ ∧ y = α then 1 else 0) - (if x = α ∧ y = δ then 1 else 0)
 
 /-- Executable `{0, 1, -1}` entry `ψ_β(u)` on digit lists `β, u` (missing digits read as `0`). -/
-def eigenvecDigits (Q : ℕ) (β u : List ℕ × List ℕ) : ℤ :=
+@[expose] def eigenvecDigits (Q : ℕ) (β u : List ℕ × List ℕ) : ℤ :=
   ((List.range Q).map fun s =>
     pairBasisNat (β.1.getD s 0) (β.2.getD s 0) (u.1.getD s 0) (u.2.getD s 0)).prod
 
 /-- Antisymmetric slot count `#{s < Q | β.2[s] < β.1[s]}` on digits `β` (missing digits `0`). -/
-def antisymCountDigits (Q : ℕ) (β : List ℕ × List ℕ) : ℕ :=
+@[expose] def antisymCountDigits (Q : ℕ) (β : List ℕ × List ℕ) : ℕ :=
   (List.range Q).countP fun s => decide (β.2.getD s 0 < β.1.getD s 0)
 
 /-- Measurement row indices outside `Ico A₀ (A₀ + R)`, truncated to `< min D_cap (r ^ (2 * Q))`. -/
-def auxMeasurementIndicesBounded (D_cap Q r A₀ R : ℕ) : List ℕ :=
+@[expose] def auxMeasurementIndicesBounded (D_cap Q r A₀ R : ℕ) : List ℕ :=
   (List.range (min D_cap (r ^ (2 * Q)))).filter fun b_idx =>
     let j := antisymCountDigits Q (decodeAuxDigits Q r b_idx)
     !(decide (A₀ ≤ j) && decide (j < A₀ + R))
 
 /-- Full list of measurement row indices `< r ^ (2 * Q)` outside `Finset.Ico A₀ (A₀ + R)`. -/
-def auxMeasurementIndices (Q r A₀ R : ℕ) : List ℕ :=
+@[expose] def auxMeasurementIndices (Q r A₀ R : ℕ) : List ℕ :=
   auxMeasurementIndicesBounded (r ^ (2 * Q)) Q r A₀ R
 
 /-- Executable `{0, 1, -1}` measurement matrix `C^B` truncated below `min D_cap (r ^ (2 * Q))`. -/
-def auxMeasurementRowsBounded (D_cap Q r A₀ R : ℕ) : List (List ℤ) :=
+@[expose] def auxMeasurementRowsBounded (D_cap Q r A₀ R : ℕ) : List (List ℤ) :=
   let D_len := min D_cap (r ^ (2 * Q))
   (auxMeasurementIndicesBounded D_cap Q r A₀ R).map fun b_idx =>
     (List.range D_len).map fun u_idx =>
       eigenvecDigits Q (decodeAuxDigits Q r b_idx) (decodeAuxDigits Q r u_idx)
 
 /-- Executable `{0, 1, -1}` measurement matrix `C^B` of Lemma 4.1 (p. 28). -/
-def auxMeasurementRows (Q r A₀ R : ℕ) : List (List ℤ) :=
+@[expose] def auxMeasurementRows (Q r A₀ R : ℕ) : List (List ℤ) :=
   auxMeasurementRowsBounded (r ^ (2 * Q)) Q r A₀ R
 
 private theorem pairBasisNat_fin {r : ℕ} (α δ x y : Fin r) :
-    pairBasisNat α.1 δ.1 x.1 y.1 = pairBasis α δ x y := by
+    pairBasisNat α.val δ.val x.val y.val = pairBasis α δ x y := by
   unfold pairBasisNat pairBasis pairInd; simp only [Fin.ext_iff, Fin.val_fin_lt]
 
 /-- Every value of `pairBasisNat` lies in `{0, 1, -1}`. -/
@@ -327,7 +332,8 @@ theorem auxMeasurementRowsBounded_eq_auxMeasurementRows {D_cap Q r A₀ R : ℕ}
   simp only [auxMeasurementRows, auxMeasurementRowsBounded, auxMeasurementIndicesBounded,
     Nat.min_eq_right h, Nat.min_self]
 
-private theorem mem_auxMeasurementIndices_lt {Q r A₀ R b_idx : ℕ}
+/-- Every index listed in `auxMeasurementIndices Q r A₀ R` is strictly less than `r ^ (2 * Q)`. -/
+theorem mem_auxMeasurementIndices_lt {Q r A₀ R b_idx : ℕ}
     (hb : b_idx ∈ auxMeasurementIndices Q r A₀ R) : b_idx < r ^ (2 * Q) := by
   unfold auxMeasurementIndices auxMeasurementIndicesBounded at hb
   rw [Nat.min_self] at hb; exact List.mem_range.1 (List.mem_of_mem_filter hb)
@@ -371,6 +377,12 @@ theorem isTableShape_auxMeasurementRows (Q r A₀ R : ℕ) :
           decodeAuxLabel_encodeAuxLabel]
   · simp only [auxMeasurementRows, auxMeasurementRowsBounded, Nat.min_self, List.mem_map] at hrow
     rcases hrow with ⟨_, _, rfl⟩; simp only [List.length_map, List.length_range]
+
+/-- Number of measurement rows in `auxMeasurementIndices Q r A₀ R`. -/
+theorem length_auxMeasurementIndices (Q r A₀ R : ℕ) :
+    (auxMeasurementIndices Q r A₀ R).length = #(measurementIndices Q r A₀ R) := by
+  simpa only [auxMeasurementRows, auxMeasurementRowsBounded, auxMeasurementIndices,
+    List.length_map] using (isTableShape_auxMeasurementRows Q r A₀ R).1
 
 /-- Every entry of `auxMeasurementRowsBounded D_cap Q r A₀ R` belongs to `{0, 1, -1}`. -/
 theorem mem_auxMeasurementRowsBounded_mem {D_cap Q r A₀ R : ℕ} {row : List ℤ} {c : ℤ}
@@ -437,33 +449,33 @@ theorem measurementMatrix_mulVec_eq_zero_iff_auxMeasurementRows (Q r A₀ R : �
 /-! ### 4. Executable cleared integer replacement rows (`auxReplacementRowCoeffs`) -/
 
 /-- Whether `y` lies in the swap orbit of `(u.2, u.1)` across slots `< Q` (missing digits `0`). -/
-def isSwapOrbitDigits (Q : ℕ) (u y : List ℕ × List ℕ) : Bool :=
+@[expose] def isSwapOrbitDigits (Q : ℕ) (u y : List ℕ × List ℕ) : Bool :=
   (List.range Q).all fun s =>
     decide ((y.1.getD s 0 = u.2.getD s 0 ∧ y.2.getD s 0 = u.1.getD s 0) ∨
       (y.1.getD s 0 = u.1.getD s 0 ∧ y.2.getD s 0 = u.2.getD s 0))
 
 /-- Number of off-diagonal slots `s < Q` where `u.2[s] ≠ u.1[s]` (missing digits read as `0`). -/
-def offDiagCountDigits (Q : ℕ) (u : List ℕ × List ℕ) : ℕ :=
+@[expose] def offDiagCountDigits (Q : ℕ) (u : List ℕ × List ℕ) : ℕ :=
   (List.range Q).countP fun s => decide (u.2.getD s 0 ≠ u.1.getD s 0)
 
 /-- Number of mismatch slots `s < Q` where `y.1[s] ≠ u.2[s]` (missing digits read as `0`). -/
-def mismatchCountDigits (Q : ℕ) (u y : List ℕ × List ℕ) : ℕ :=
+@[expose] def mismatchCountDigits (Q : ℕ) (u y : List ℕ × List ℕ) : ℕ :=
   (List.range Q).countP fun s => decide (y.1.getD s 0 ≠ u.2.getD s 0)
 
 /-- One factor `(2 W_0 - c I)` on the `(m + 1)`-state Hamming-weight vector `f` of a swap orbit. -/
-def orbitWeightStep (m : ℕ) (c : ℤ) (f : List ℤ) : List ℤ :=
+@[expose] def orbitWeightStep (m : ℕ) (c : ℤ) (f : List ℤ) : List ℤ :=
   (List.range (m + 1)).map fun d =>
     ((m : ℤ) - c) * f.getD d 0 - (if 0 < d then (d : ℤ) * f.getD (d - 1) 0 else 0) -
       (if d < m then ((m - d : ℕ) : ℤ) * f.getD (d + 1) 0 else 0)
 
 /-- Weight profile after multiplying `∏_{a < j} (2 W_0 - 2 (A₀ + a) I)` on a swap orbit. -/
-def fallingOrbitWeights (m A₀ j : ℕ) : List ℤ :=
+@[expose] def fallingOrbitWeights (m A₀ j : ℕ) : List ℤ :=
   (List.range j).foldl (fun f (a : ℕ) => orbitWeightStep m (2 * ((A₀ : ℤ) + (a : ℤ))) f)
     (1 :: List.replicate m 0)
 
 /-- Executable `(R - 1)! M_0[u, y]` entry summing `j < R` runs of the `(m + 1)`-state 1D
 swap-orbit DP `fallingOrbitWeights` (`0` at `R = 0`; missing digits read as `0`). -/
-def m0ScaledIntDigits (Q A₀ R : ℕ) (u y : List ℕ × List ℕ) : ℤ :=
+@[expose] def m0ScaledIntDigits (Q A₀ R : ℕ) (u y : List ℕ × List ℕ) : ℤ :=
   if isSwapOrbitDigits Q u y then
     let m := offDiagCountDigits Q u; let d := mismatchCountDigits Q u y
     ((List.range R).map fun j =>
@@ -472,31 +484,31 @@ def m0ScaledIntDigits (Q A₀ R : ℕ) (u y : List ℕ × List ℕ) : ℤ :=
   else 0
 
 /-- Multiply a polynomial coefficient list `p` (constant term first) by `(t - X)`. -/
-def mulLinearSub (p : List ℤ) (t : ℤ) : List ℤ :=
+@[expose] def mulLinearSub (p : List ℤ) (t : ℤ) : List ℤ :=
   (List.range (p.length + 1)).map fun k =>
     t * p.getD k 0 - (if 0 < k then p.getD (k - 1) 0 else 0)
 
 /-- Executable integer coefficient list of `Q! φ_{u,y}(T) = mismatchAnnihilatorScaledInt u y`
 (missing digits at slots `s ≥ length` read as `0`). -/
-def mismatchAnnihilatorCoeffsDigits (Q : ℕ) (u y : List ℕ × List ℕ) : List ℤ :=
+@[expose] def mismatchAnnihilatorCoeffsDigits (Q : ℕ) (u y : List ℕ × List ℕ) : List ℤ :=
   (List.range Q).foldl (fun p s =>
     if y.1.getD s 0 = u.2.getD s 0 then p.map (((s : ℤ) + 1) * ·)
     else mulLinearSub p ((s : ℤ) + 1)) [1]
 
 /-- Whether two digit-list pairs agree on their first `Q` slots (missing digits read as `0`). -/
-def eqAuxDigits (Q : ℕ) (u y : List ℕ × List ℕ) : Bool :=
+@[expose] def eqAuxDigits (Q : ℕ) (u y : List ℕ × List ℕ) : Bool :=
   (List.range Q).all fun s => decide (u.1.getD s 0 = y.1.getD s 0 ∧ u.2.getD s 0 = y.2.getD s 0)
 
 /-- Executable dense coefficient list (length `max R 1`) of `d_den · P⃗_u(T)_y` on digit lists,
 cleared by `commonDenom Q R = (R - 1)! * Q! > 0` (at `R = 0`, `(R - 1)! = 1` and length is `1`;
 missing digits read as `0`). -/
-def auxReplacementRowCoeffsDigits (Q A₀ R : ℕ) (u y : List ℕ × List ℕ) : List ℤ :=
+@[expose] def auxReplacementRowCoeffsDigits (Q A₀ R : ℕ) (u y : List ℕ × List ℕ) : List ℤ :=
   let m0 := m0ScaledIntDigits Q A₀ R u y; let phi := mismatchAnnihilatorCoeffsDigits Q u y
   let c0 := (Q.factorial : ℤ) * ((if eqAuxDigits Q u y then ((R - 1).factorial : ℤ) else 0) - m0)
   (List.range (max R 1)).map fun k => (if k = 0 then c0 else 0) + m0 * phi.getD k 0
 
 /-- Executable cleared integer replacement polynomial coefficients from mixed-radix indices. -/
-def auxReplacementRowCoeffsIdx (Q r A₀ R u_idx y_idx : ℕ) : List ℤ :=
+@[expose] def auxReplacementRowCoeffsIdx (Q r A₀ R u_idx y_idx : ℕ) : List ℤ :=
   auxReplacementRowCoeffsDigits Q A₀ R (decodeAuxDigits Q r u_idx) (decodeAuxDigits Q r y_idx)
 
 /-- Executable dense coefficient list (length `max R 1`) of `auxReplacementRowScaledInt`, cleared
@@ -506,13 +518,13 @@ def auxReplacementRowCoeffs (Q r A₀ R : ℕ) (u y : AuxLabel Q r) : List ℤ :
 
 /-- Executable `D_len × D_len × max R 1` table of cleared replacement polynomials guarded by unary
 cap `D_cap` (truncating row and column indices to `< D_len = min D_cap (r ^ (2 * Q))`). -/
-def auxReplacementTableBounded (D_cap Q r A₀ R : ℕ) : List (List (List ℤ)) :=
+@[expose] def auxReplacementTableBounded (D_cap Q r A₀ R : ℕ) : List (List (List ℤ)) :=
   let D_len := min D_cap (r ^ (2 * Q))
   (List.range D_len).map fun u_idx =>
     (List.range D_len).map fun y_idx => auxReplacementRowCoeffsIdx Q r A₀ R u_idx y_idx
 
 /-- Full `D × D × max R 1` table of cleared integer replacement polynomials. -/
-def auxReplacementTable (Q r A₀ R : ℕ) : List (List (List ℤ)) :=
+@[expose] def auxReplacementTable (Q r A₀ R : ℕ) : List (List (List ℤ)) :=
   auxReplacementTableBounded (r ^ (2 * Q)) Q r A₀ R
 
 /-! #### 4.1 Correctness of the 1D swap-orbit DP for `M0ScaledInt` -/
@@ -584,6 +596,10 @@ private theorem mul_twoW0_sub_apply {Q r : ℕ} (P : Matrix (AuxLabel Q r) (AuxL
     simp only [mul_ite, mul_one, mul_zero, hinv, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
   simp_rw [hterm]; rw [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
     nsmul_eq_mul]; ring
+private theorem fallingOrbitWeights_succ (m A₀ j : ℕ) : fallingOrbitWeights m A₀ (j + 1) =
+    orbitWeightStep m (2 * ((A₀ : ℤ) + (j : ℤ))) (fallingOrbitWeights m A₀ j) := by
+  simp only [fallingOrbitWeights, List.range_succ, List.foldl_append, List.foldl_cons,
+    List.foldl_nil]
 private theorem fallingProdMatrixInt_eq_fallingOrbitWeights (Q r A₀ j : ℕ) (z y : AuxLabel Q r) :
     fallingProdMatrixInt Q r A₀ j z y =
       if IsSwapOrbit z y then
@@ -617,12 +633,7 @@ private theorem fallingProdMatrixInt_eq_fallingOrbitWeights (Q r A₀ j : ℕ) (
         fallingProdMatrixInt Q r A₀ j * (twoW0 Q r ℤ - (2 * ((A₀ : ℤ) + (j : ℤ))) • 1) := by
       simp only [fallingProdMatrixInt, List.range_succ, List.map_append, List.map_singleton,
         List.prod_append, List.prod_singleton]
-    have hstep_wt : fallingOrbitWeights #(offDiagSet z) A₀ (j + 1) =
-        orbitWeightStep #(offDiagSet z) (2 * ((A₀ : ℤ) + (j : ℤ)))
-          (fallingOrbitWeights #(offDiagSet z) A₀ j) := by
-      simp only [fallingOrbitWeights, List.range_succ, List.foldl_append, List.foldl_cons,
-        List.foldl_nil]
-    rw [hstep_mat, mul_twoW0_sub_apply, hstep_wt]
+    rw [hstep_mat, mul_twoW0_sub_apply, fallingOrbitWeights_succ]
     set f : List ℤ := fallingOrbitWeights #(offDiagSet z) A₀ j
     by_cases horb : IsSwapOrbit z y
     · simp only [horb, ↓reduceIte]; rw [ih y]; simp only [horb, ↓reduceIte]
@@ -668,8 +679,8 @@ private theorem fallingProdMatrixInt_eq_fallingOrbitWeights (Q r A₀ j : ℕ) (
       IsSwapOrbit (fullSwap u) y := by
     unfold isSwapOrbitDigits IsSwapOrbit; rw [List.all_eq_true]; constructor
     · intro h s; simpa only [auxLabelToDigits, List.getD_ofFn, decide_eq_true_eq, fullSwap_fst,
-        fullSwap_snd, Fin.ext_iff] using h s.1 (List.mem_range.2 s.2)
-    · intro h s hs; let s' : Fin Q := ⟨s, List.mem_range.1 hs⟩; rw [show s = s'.1 from rfl]
+        fullSwap_snd, Fin.ext_iff] using h s.val (List.mem_range.2 s.isLt)
+    · intro h s hs; let s' : Fin Q := ⟨s, List.mem_range.1 hs⟩; rw [show s = s'.val from rfl]
       simpa only [auxLabelToDigits, List.getD_ofFn, decide_eq_true_eq, fullSwap_fst, fullSwap_snd,
         Fin.ext_iff] using h s'
   have hoff_eq : offDiagCountDigits Q (auxLabelToDigits u) = #(offDiagSet (fullSwap u)) := by
@@ -740,12 +751,12 @@ private theorem ofCoeffList_mismatchAnnihilatorCoeffsDigits_eq_prod (Q : ℕ)
   rw [ofCoeffList_mismatchAnnihilatorCoeffsDigits_eq_prod, ← Fin.prod_univ_eq_prod_range]
   have hcongr : (∏ s : Fin Q,
       if (auxLabelToDigits y).1.getD s 0 = (auxLabelToDigits u).2.getD s 0 then
-        C ((s.1 : ℤ) + 1) else C ((s.1 : ℤ) + 1) - X) =
-      ∏ s : Fin Q, if s ∈ mismatchSet u y then C ((s.1 : ℤ) + 1) - X else C ((s.1 : ℤ) + 1) :=
+        C ((s.val : ℤ) + 1) else C ((s.val : ℤ) + 1) - X) =
+      ∏ s : Fin Q, if s ∈ mismatchSet u y then C ((s.val : ℤ) + 1) - X else C ((s.val : ℤ) + 1) :=
     Finset.prod_congr rfl fun s _ => by
       simp only [auxLabelToDigits, List.getD_ofFn, mismatchSet, Finset.mem_filter, Finset.mem_univ,
         true_and, ne_eq, Fin.ext_iff]
-      by_cases h : (y.1 s).1 = (u.2 s).1 <;>
+      by_cases h : (y.1 s).val = (u.2 s).val <;>
         simp only [h, not_true_eq_false, not_false_eq_true, ↓reduceIte]
   have huniv : (univ : Finset (Fin Q)) = (mismatchSet u y)ᶜ ∪ mismatchSet u y := by
     ext s; simp only [Finset.mem_univ, Finset.mem_union, Finset.mem_compl]; tauto
@@ -757,9 +768,10 @@ private theorem ofCoeffList_mismatchAnnihilatorCoeffsDigits_eq_prod (Q : ℕ)
 private theorem eqAuxDigits_auxLabelToDigits {Q r : ℕ} (u y : AuxLabel Q r) :
     eqAuxDigits Q (auxLabelToDigits u) (auxLabelToDigits y) = decide (u = y) := by
   rw [Bool.eq_iff_iff, decide_eq_true_eq]; unfold eqAuxDigits; rw [List.all_eq_true]; constructor
-  · intro h; have hs : ∀ s : Fin Q, (u.1 s).1 = (y.1 s).1 ∧ (u.2 s).1 = (y.2 s).1 := fun s => by
+  · intro h
+    have hs : ∀ s : Fin Q, (u.1 s).val = (y.1 s).val ∧ (u.2 s).val = (y.2 s).val := fun s => by
       simpa only [auxLabelToDigits, List.getD_ofFn, decide_eq_true_eq] using
-        h s.1 (List.mem_range.2 s.2)
+        h s.val (List.mem_range.2 s.isLt)
     exact Prod.ext (funext fun s => Fin.ext (hs s).1) (funext fun s => Fin.ext (hs s).2)
   · rintro rfl _ _; simp only [decide_eq_true_eq, and_self]
 
@@ -776,11 +788,7 @@ private theorem eqAuxDigits_auxLabelToDigits {Q r : ℕ} (u y : AuxLabel Q r) :
 /-- Degree of `mismatchAnnihilatorScaledInt u y` is at most `#(mismatchSet u y)`. -/
 theorem natDegree_mismatchAnnihilatorScaledInt_le {Q r : ℕ} (u y : AuxLabel Q r) :
     (mismatchAnnihilatorScaledInt u y).natDegree ≤ #(mismatchSet u y) := by
-  unfold mismatchAnnihilatorScaledInt; refine Polynomial.natDegree_mul_le.trans ?_
-  rw [natDegree_C, zero_add]; refine (Polynomial.natDegree_prod_le _ _).trans ?_
-  exact (Finset.sum_le_card_nsmul _ _ 1 fun _ _ => (Polynomial.natDegree_sub_le _ _).trans
-    (max_le (by simp only [natDegree_C, zero_le]) (by simp only [natDegree_X, le_refl]))).trans
-    (by simp only [smul_eq_mul, mul_one, le_refl])
+  nat_degree [mismatchAnnihilatorScaledInt]
 
 /-- **Exact coefficient equality** between `auxReplacementRowCoeffs` and
 `auxReplacementRowScaledInt`. -/
@@ -833,11 +841,11 @@ theorem getD_auxReplacementTable {Q r A₀ R u_idx y_idx : ℕ}
 
 private theorem length_fallingOrbitWeights (m A₀ j : ℕ) :
     (fallingOrbitWeights m A₀ j).length = m + 1 := by
-  unfold fallingOrbitWeights; induction j with
-  | zero => simp only [List.range_zero, List.foldl_nil, List.length_cons, List.length_replicate]
-  | succ j _ =>
-    rw [List.range_succ]; simp only [List.foldl_append, List.foldl_cons, List.foldl_nil,
-      orbitWeightStep, List.length_map, List.length_range]
+  cases j with
+  | zero => simp only [fallingOrbitWeights, List.range_zero, List.foldl_nil, List.length_cons,
+      List.length_replicate]
+  | succ j => simp only [fallingOrbitWeights_succ, orbitWeightStep, List.length_map,
+      List.length_range]
 private theorem natAbs_mem_fallingOrbitWeights_le (m A₀ j : ℕ) :
     ∀ x ∈ fallingOrbitWeights m A₀ j, x.natAbs ≤ (2 * (m + A₀ + j)) ^ j := by
   induction j with
@@ -848,11 +856,8 @@ private theorem natAbs_mem_fallingOrbitWeights_le (m A₀ j : ℕ) :
       simp only [Int.natAbs_one, Int.natAbs_zero, pow_zero, Nat.zero_le, le_refl]
   | succ j ih =>
     intro x hx
-    have hstep : fallingOrbitWeights m A₀ (j + 1) =
-        orbitWeightStep m (2 * ((A₀ : ℤ) + (j : ℤ))) (fallingOrbitWeights m A₀ j) := by
-      simp only [fallingOrbitWeights, List.range_succ, List.foldl_append, List.foldl_cons,
-        List.foldl_nil]
-    rw [hstep] at hx; unfold orbitWeightStep at hx; obtain ⟨d, hd, rfl⟩ := List.mem_map.1 hx
+    rw [fallingOrbitWeights_succ] at hx; unfold orbitWeightStep at hx
+    obtain ⟨d, hd, rfl⟩ := List.mem_map.1 hx
     have hdm : d ≤ m := Nat.lt_succ_iff.1 (List.mem_range.1 hd)
     set f := fallingOrbitWeights m A₀ j; set B := (2 * (m + A₀ + (j + 1))) ^ j
     have hfB : ∀ z ∈ f, z.natAbs ≤ B := fun z hz =>
@@ -964,18 +969,11 @@ theorem length_encIntBin_mem_auxReplacementRowCoeffs_le {Q r A₀ R : ℕ} {u y 
     (encIntBin c).length ≤
       (commonDenom Q R).size + Q + R.size + (R - 1) * (2 * (Q + A₀ + R)).size + 5 := by
   rw [length_encIntBin]
-  have h2Q : (1 + 2 ^ Q).size ≤ Q + 2 := Nat.size_le.2 (by
-    have := Nat.pow_lt_pow_right (by omega : 1 < 2) (Nat.lt_succ_self Q)
-    rw [pow_succ _ (Q + 1)]; omega)
-  have hX : ((1 + 2 ^ Q) * R * (2 * (Q + A₀ + R)) ^ (R - 1)).size ≤
-      Q + R.size + (R - 1) * (2 * (Q + A₀ + R)).size + 3 := by
-    have := Nat.size_mul_le ((1 + 2 ^ Q) * R) ((2 * (Q + A₀ + R)) ^ (R - 1))
-    have := Nat.size_mul_le (1 + 2 ^ Q) R
-    have := Nat.size_pow_le (2 * (Q + A₀ + R)) (R - 1); omega
-  set X := (1 + 2 ^ Q) * R * (2 * (Q + A₀ + R)) ^ (R - 1)
-  have := (Nat.size_le_size (natAbs_mem_auxReplacementRowCoeffsDigits_le hc)).trans
-    (Nat.size_mul_le (commonDenom Q R) (1 + X))
-  have := Nat.size_add_le_max 1 X; have : (1 : ℕ).size = 1 := Nat.size_one; omega
+  have := natAbs_mem_auxReplacementRowCoeffsDigits_le hc
+  have : (2 * (Q + A₀ + R)).size * (R - 1) = (R - 1) * (2 * (Q + A₀ + R)).size := mul_comm ..
+  have : c.natAbs.size ≤
+      (commonDenom Q R).size + Q + R.size + (R - 1) * (2 * (Q + A₀ + R)).size + 4 := by nat_log
+  omega
 
 /-- **Row-`ℓ₁` coefficient bound (Lemma 4.6, p. 33)**: when `0 < Q` and `∀ a < R - 1, A₀ + a ≤ Q`,
 the sum of absolute values across row `u` of `auxReplacementRowCoeffs` is at most
@@ -992,57 +990,39 @@ theorem sum_row_natAbs_auxReplacementRowCoeffs_le {Q r A₀ R : ℕ} (hQ : 0 < Q
 section PolyTime
 open ComputableInPolyTime
 
+attribute [local irreducible] encIntBin encNat encUnary
+attribute [local fun_prop] binary_div' binary_mod' binary_lt'
+
 local notation "CPT" => ComputableInPolyTime
 variable {α : Type} {input : α ↪ List Bool}
 
-private theorem er_map {β γ : Type} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
-    {list : α → List β} {f : α × β → γ} (hlist : CPT list input (encList encB))
-    (hf : CPT f (encPair input encB) encC) :
-    CPT (fun a => (list a).map fun b => f (a, b)) input (encList encC) := by
-  exact mapWithInput (f := fun a b => f (a, b)) hlist hf
-private theorem er_filter {β : Type} {encB : β ↪ List Bool}
-    {list : α → List β} {test : α × β → Bool} (hlist : CPT list input (encList encB))
-    (ht : CPT test (encPair input encB) encBool) :
-    CPT (fun a => (list a).filter fun b => test (a, b)) input (encList encB) := by
-  exact filterWithInput (test := fun a b => test (a, b)) hlist ht
-private theorem er_countP {β : Type} {encB : β ↪ List Bool}
-    {list : α → List β} {test : α × β → Bool} (hlist : CPT list input (encList encB))
-    (ht : CPT test (encPair input encB) encBool) :
-    CPT (fun a => (list a).countP fun b => test (a, b)) input encUnary := by
-  exact countPWithInput (test := fun a b => test (a, b)) hlist ht
-private theorem er_all {β : Type} {encB : β ↪ List Bool}
-    {list : α → List β} {test : α × β → Bool} (hlist : CPT list input (encList encB))
-    (ht : CPT test (encPair input encB) encBool) :
-    CPT (fun a => (list a).all fun b => test (a, b)) input encBool := by
-  exact allWithInput (test := fun a b => test (a, b)) hlist ht
+@[local fun_prop]
 private theorem er_binary_factorial {n : α → ℕ} (hn : CPT n input encUnary) :
     CPT (fun a => (n a).factorial) input encNat := by exact binary_factorial.comp' hn
-private theorem er_intBin_natCast {n : α → ℕ} (hn : CPT n input encNat) :
-    CPT (fun a => (n a : ℤ)) input encIntBin := by exact intBin_natCast.comp' hn
-private theorem er_intBin_natCast_unary {n : α → ℕ} (hn : CPT n input encUnary) :
-    CPT (fun a => (n a : ℤ)) input encIntBin :=
-  intBin_natCast.comp' (unary_to_binary.comp' hn)
-private theorem er_intBin_add {l r : α → ℤ} (hl : CPT l input encIntBin)
-    (hr : CPT r input encIntBin) : CPT (fun a => l a + r a) input encIntBin :=
-  intBin_add' hl hr
-private theorem er_intBin_sub {l r : α → ℤ} (hl : CPT l input encIntBin)
-    (hr : CPT r input encIntBin) : CPT (fun a => l a - r a) input encIntBin := by
-  exact intBin_sub.comp' (hl.prod hr)
+
+@[local fun_prop]
+private theorem er_intBin_prod {l : α → List ℤ} (hl : CPT l input (encList encIntBin)) :
+    CPT (fun a => (l a).prod) input encIntBin :=
+  intBin_prod.comp hl
+
+@[local fun_prop]
 private theorem er_radixDigit {r idx s : α → ℕ} (hr : CPT r input encNat)
     (hidx : CPT idx input encNat) (hs : CPT s input encUnary) :
     CPT (fun a => Cslib.Radix.digit (r a) (idx a) (s a)) input encNat := by
-  simpa only [Cslib.Radix.digit_eq_div_pow_mod] using
-    binary_mod.comp' ((binary_div.comp' (hidx.prod (binary_pow' hr hs))).prod hr)
+  simp only [Cslib.Radix.digit_eq_div_pow_mod]
+  polytime
+
+@[local fun_prop]
 private theorem er_min_D_cap {D_cap Q r : α → ℕ}
     (hD : CPT D_cap input encUnary) (hQ : CPT Q input encUnary) (hr : CPT r input encUnary) :
-    CPT (fun a => min (D_cap a) (r a ^ (2 * Q a))) input encUnary := by
-  exact binary_min_unary' hD (binary_pow' (unary_to_binary.comp' hr) (unary_mul' (.const 2) hQ))
+    CPT (fun a => min (D_cap a) (r a ^ (2 * Q a))) input encUnary :=
+  binary_min_unary' hD (by polytime)
 
 /-- Pairs `(u₁, u₂)` of base-`r` digit lists of an auxiliary label, with digits in binary: the
 framed list `u₁`, then the list `u₂`, each the concatenation of its framed digits, each encoded by
 `encNat`. -/
 abbrev encAuxDigits : List ℕ × List ℕ ↪ List Bool :=
-  encPair (encList encNat) (encList encNat)
+  encProd (encList encNat) (encList encNat)
 
 /-- `decodeAuxDigits` is computable in polynomial time from unary `Q` and binary `(r, idx)`. -/
 @[fun_prop] theorem computableInPolyTime_decodeAuxDigits {Q r idx : α → ℕ}
@@ -1050,35 +1030,22 @@ abbrev encAuxDigits : List ℕ × List ℕ ↪ List Bool :=
     (hidx : ComputableInPolyTime idx input encNat) :
     ComputableInPolyTime (fun a => decodeAuxDigits (Q a) (r a) (idx a))
       input encAuxDigits := by
-  have hp1 := fst input encUnary; have hp2 := snd input encUnary
-  have hr1 := hr.comp' hp1; have hidx1 := hidx.comp' hp1
-  exact (er_map (unary_range' hQ) (er_radixDigit hr1 hidx1 hp2)).prod
-    (er_map (unary_range' hQ) (er_radixDigit hr1 hidx1 (unary_add' (hQ.comp' hp1) hp2)))
+  polytime [decodeAuxDigits]
+
+@[local fun_prop]
 private theorem er_decodeAuxDigits_unary {Q r idx : α → ℕ}
     (hQ : CPT Q input encUnary) (hr : CPT r input encUnary) (hidx : CPT idx input encUnary) :
-    CPT (fun a => decodeAuxDigits (Q a) (r a) (idx a)) input encAuxDigits := by
-  exact computableInPolyTime_decodeAuxDigits hQ (unary_to_binary.comp' hr)
-    (unary_to_binary.comp' hidx)
-private theorem er_pairBasisNat {a d x y : α → ℕ} (ha : CPT a input encNat)
-    (hd : CPT d input encNat) (hx : CPT x input encNat) (hy : CPT y input encNat) :
-    CPT (fun i => pairBasisNat (a i) (d i) (x i) (y i)) input encIntBin := by
-  have h1 : CPT _ input encIntBin := .const 1; have h0 : CPT _ input encIntBin := .const 0
-  have had := ite_decide (decide_and (hx.decide_eq' ha) (hy.decide_eq' hd)) h1 h0
-  have hda := ite_decide (decide_and (hx.decide_eq' hd) (hy.decide_eq' ha)) h1 h0
-  exact ite_decide (ha.decide_eq' hd)
-    (ite_decide (decide_and (hx.decide_eq' ha) (hy.decide_eq' ha)) h1 h0)
-    (ite_decide (binary_lt' ha hd) (er_intBin_add had hda) (er_intBin_sub hda had))
+    CPT (fun a => decodeAuxDigits (Q a) (r a) (idx a)) input encAuxDigits :=
+  computableInPolyTime_decodeAuxDigits hQ (unary_to_binary.comp' hr) (unary_to_binary.comp' hidx)
 
 /-- `encodeAuxDigits` is computable in polynomial time from binary `r` and digit lists `u`. -/
 @[fun_prop] theorem computableInPolyTime_encodeAuxDigits {r : α → ℕ} {u : α → List ℕ × List ℕ}
     (hr : ComputableInPolyTime r input encNat)
     (hu : ComputableInPolyTime u input encAuxDigits) :
     ComputableInPolyTime (fun a => encodeAuxDigits (r a) (u a)) input encNat := by
-  have hlist := (of_tidy (.listReverse encNat)).comp' (hu.fst'.listAppend' hu.snd')
+  have hlist := listReverseWithInput (hu.fst'.listAppend' hu.snd')
   have hstep : CPT (fun q : (ℕ × ℕ) × ℕ => q.2 + q.1.1 * q.1.2)
-      (encPair (encPair encNat encNat) encNat) encNat :=
-    binary_add.comp ((snd _ _).prod
-      (binary_mul' ((fst encNat encNat).comp (fst _ _)) ((snd encNat encNat).comp (fst _ _))))
+      (encProd (encProd encNat encNat) encNat) encNat := by fun_prop
   have hfold := foldlWith_of_bounded_growth
     (encP := encNat) (encA := encNat) (encL := encList encNat) (encB := encNat)
     (par := r) (list := fun a => ((u a).1 ++ (u a).2).reverse) (init := fun _ => 0)
@@ -1096,13 +1063,13 @@ private theorem er_pairBasisNat {a d x y : α → ℕ} (ha : CPT a input encNat)
 @[fun_prop] theorem computableInPolyTime_commonDenom {Q R : α → ℕ}
     (hQ : ComputableInPolyTime Q input encUnary) (hR : ComputableInPolyTime R input encUnary) :
     ComputableInPolyTime (fun a => commonDenom (Q a) (R a)) input encNat := by
-  exact binary_mul' (er_binary_factorial (unary_sub' hR (.const 1))) (er_binary_factorial hQ)
+  fun_prop [commonDenom]
 
 /-- `(commonDenom Q R : ℤ)` is computable in polynomial time in `encIntBin` from unary `(Q, R)`. -/
-theorem computableInPolyTime_commonDenom_int {Q R : α → ℕ}
+@[fun_prop] theorem computableInPolyTime_commonDenom_int {Q R : α → ℕ}
     (hQ : ComputableInPolyTime Q input encUnary) (hR : ComputableInPolyTime R input encUnary) :
     ComputableInPolyTime (fun a => (commonDenom (Q a) (R a) : ℤ)) input encIntBin := by
-  exact intBin_natCast.comp (computableInPolyTime_commonDenom hQ hR)
+  fun_prop
 
 /-- `auxMeasurementRowsBounded` (`C^B`) is computable in polynomial time from unary
 `(D_cap, Q, r, A₀, R)`. -/
@@ -1112,56 +1079,23 @@ theorem computableInPolyTime_commonDenom_int {Q R : α → ℕ}
     (hR : ComputableInPolyTime R input encUnary) :
     ComputableInPolyTime (fun a => auxMeasurementRowsBounded (D_cap a) (Q a) (r a) (A₀ a) (R a))
       input (encList (encList encIntBin)) := by
-  have hDlen := er_min_D_cap hD hQ hr
-  have hp1 := fst input encUnary; have hp2 := snd input encUnary
-  have hQ1 := hQ.comp' hp1; have hr1 := hr.comp' hp1
-  have hβ := er_decodeAuxDigits_unary hQ1 hr1 hp2
-  have hs1 := fst (encPair input encUnary) encUnary
-  have hs2 := snd (encPair input encUnary) encUnary
-  have hj := er_countP (unary_range' hQ1)
-    (binary_lt' (listGetDWithInput (hβ.comp' hs1).snd' hs2 0)
-      (listGetDWithInput (hβ.comp' hs1).fst' hs2 0))
-  have hidx := er_filter (unary_range' hDlen)
-    (bool_not.comp' ((unary_le' (hA₀.comp' hp1) hj).bool_and'
-      (unary_lt' hj (unary_add' (hA₀.comp' hp1) (hR.comp' hp1)))))
-  have hQ2 := hQ1.comp' hs1; have hr2 := hr1.comp' hs1
-  have ht1 := fst (encPair (encPair input encUnary) encUnary) encUnary
-  have ht2 := snd (encPair (encPair input encUnary) encUnary) encUnary
-  have hβ2 := (er_decodeAuxDigits_unary hQ2 hr2 (hp2.comp' hs1)).comp' ht1
-  have hu2 := (er_decodeAuxDigits_unary hQ2 hr2 hs2).comp' ht1
-  exact er_map hidx (er_map (unary_range' (hDlen.comp' hp1))
-    (intBin_prod.comp' (er_map (unary_range' hQ2)
-      (er_pairBasisNat (listGetDWithInput hβ2.fst' ht2 0) (listGetDWithInput hβ2.snd' ht2 0)
-        (listGetDWithInput hu2.fst' ht2 0) (listGetDWithInput hu2.snd' ht2 0)))))
+  polytime [auxMeasurementRowsBounded, auxMeasurementIndicesBounded, antisymCountDigits,
+    eigenvecDigits, pairBasisNat]
+@[local fun_prop]
 private theorem er_fallingOrbitWeights {m A₀ j : α → ℕ}
     (hm : CPT m input encUnary) (hA₀ : CPT A₀ input encUnary) (hj : CPT j input encUnary) :
     CPT (fun a => fallingOrbitWeights (m a) (A₀ a) (j a)) input (encList encIntBin) := by
   let stepFn : (ℕ × ℕ) → List ℤ → ℕ → List ℤ := fun par f a =>
     orbitWeightStep par.1 (2 * ((par.2 : ℤ) + (a : ℤ))) f
-  let encS := encPair (encPair encUnary encUnary) (encList encIntBin)
-  have hq1 := fst encS encUnary; have hq2 := snd encS encUnary
-  have hm0 := hq1.fst'.fst'; have hf0 := hq1.snd'
-  have hc0 := intBin_mul' (.const 2)
-    (er_intBin_add (er_intBin_natCast_unary hq1.fst'.snd') (er_intBin_natCast_unary hq2))
-  have hp1 := fst (encPair encS encUnary) encUnary; have hp2 := snd (encPair encS encUnary) encUnary
-  have hm1 := hm0.comp' hp1; have hf1 := hf0.comp' hp1
+  let encS := encProd (encProd encUnary encUnary) (encList encIntBin)
   have hstep : CPT (fun q : ((ℕ × ℕ) × List ℤ) × ℕ => stepFn q.1.1 q.1.2 q.2)
-      (encPair encS encUnary) (encList encIntBin) :=
-    er_map (unary_range' (unary_add' hm0 (.const 1)))
-      (er_intBin_sub (er_intBin_sub
-          (intBin_mul' (er_intBin_sub (er_intBin_natCast_unary hm1) (hc0.comp' hp1))
-            (listGetDWithInput hf1 hp2 0))
-          (ite_decide (unary_lt' (.const 0) hp2) (intBin_mul' (er_intBin_natCast_unary hp2)
-              (listGetDWithInput hf1 (unary_sub' hp2 (.const 1)) 0)) (.const 0)))
-        (ite_decide (unary_lt' hp2 hm1)
-          (intBin_mul' (er_intBin_natCast_unary (unary_sub' hm1 hp2))
-            (listGetDWithInput hf1 (unary_add' hp2 (.const 1)) 0)) (.const 0)))
+      (encProd encS encUnary) (encList encIntBin) := by
+    dsimp only [stepFn, orbitWeightStep, encS]
+    fun_prop
   have hB : PolyBounded (fun a => (input a).length)
       (fun a => (m a + 1) * (2 * (j a * (2 * (m a + A₀ a + j a)) + 2) + 1)) := by growth_poly
-  have hrep : CPT (fun a => List.replicate (m a) (0 : ℤ)) input (encList encIntBin) := by
-    simpa only [Function.comp_def, List.map_const', List.length_range] using
-      er_map (unary_range' hm) (.const (0 : ℤ))
-  exact foldlWith (encP := encPair encUnary encUnary) (encA := encUnary)
+  have hrep : CPT (fun a => List.replicate (m a) (0 : ℤ)) input (encList encIntBin) := by fun_prop
+  exact foldlWith (encP := encProd encUnary encUnary) (encA := encUnary)
     (encL := encList encUnary) (encB := encList encIntBin) (par := fun a => (m a, A₀ a))
     (list := fun a => List.range (j a)) (init := fun a => (1 : ℤ) :: List.replicate (m a) 0)
     (step := stepFn) (hm.prod hA₀) (unary_range' hj) ((const 1).cons' hrep) hstep hB fun a i _ => by
@@ -1176,28 +1110,22 @@ private theorem er_fallingOrbitWeights {m A₀ j : α → ℕ}
       have : k * (2 * (m a + A₀ a + k)).size ≤ j a * (2 * (m a + A₀ a + j a)) :=
         Nat.mul_le_mul hk ((Nat.size_le_self _).trans (by omega))
       omega
+@[local fun_prop]
 private theorem er_m0ScaledIntDigits {Q A₀ R : α → ℕ}
     {u y : α → List ℕ × List ℕ} (hQ : CPT Q input encUnary) (hA₀ : CPT A₀ input encUnary)
     (hR : CPT R input encUnary) (hu : CPT u input encAuxDigits) (hy : CPT y input encAuxDigits) :
     CPT (fun a => m0ScaledIntDigits (Q a) (A₀ a) (R a) (u a) (y a)) input encIntBin := by
-  have hp1 := fst input encUnary; have hp2 := snd input encUnary
-  have hu1 := hu.comp' hp1; have hy1 := hy.comp' hp1
-  have hu1s := listGetDWithInput hu1.fst' hp2 0; have hu2s := listGetDWithInput hu1.snd' hp2 0
-  have hy1s := listGetDWithInput hy1.fst' hp2 0; have hy2s := listGetDWithInput hy1.snd' hp2 0
-  have horb := er_all (unary_range' hQ)
-    (decide_or (decide_and (hy1s.decide_eq' hu2s) (hy2s.decide_eq' hu1s))
-      (decide_and (hy1s.decide_eq' hu1s) (hy2s.decide_eq' hu2s)))
-  have hm := er_countP (unary_range' hQ) (decide_ne hu2s hu1s)
-  have hd := er_countP (unary_range' hQ) (decide_ne hy1s hu2s)
-  have hfacR := er_binary_factorial (unary_sub' hR (.const 1))
-  exact horb.ite'
-    (intBin_sum.comp' (er_map (unary_range' hR)
-      (intBin_mul' (intBin_mul'
-          (er_intBin_natCast (binary_div.comp' ((hfacR.comp' hp1).prod (er_binary_factorial hp2))))
-          (intBin_pow.comp'
-            ((const (-1 : ℤ)).prod (unary_add' (hA₀.comp' hp1) hp2))))
-        (listGetDWithInput (er_fallingOrbitWeights (hm.comp' hp1) (hA₀.comp' hp1) hp2)
-          (hd.comp' hp1) 0)))) (.const 0)
+  have horb : CPT (fun a => isSwapOrbitDigits (Q a) (u a) (y a)) input encBool := by
+    polytime [isSwapOrbitDigits]
+  have hm : CPT (fun p : α × ℕ => offDiagCountDigits (Q p.1) (u p.1))
+      (encProd input encUnary) encUnary := by
+    polytime [offDiagCountDigits]
+  have hd : CPT (fun p : α × ℕ => mismatchCountDigits (Q p.1) (u p.1) (y p.1))
+      (encProd input encUnary) encUnary := by
+    polytime [mismatchCountDigits]
+  dsimp only [m0ScaledIntDigits]
+  exact horb.ite' (intBin_sum.comp' (mapWithInput (unary_range' hR) (by fun_prop))) (.const 0)
+@[local fun_prop]
 private theorem er_mismatchAnnihilatorCoeffsDigits {Q : α → ℕ}
     {u y : α → List ℕ × List ℕ} (hQ : CPT Q input encUnary) (hu : CPT u input encAuxDigits)
     (hy : CPT y input encAuxDigits) :
@@ -1207,26 +1135,15 @@ private theorem er_mismatchAnnihilatorCoeffsDigits {Q : α → ℕ}
   let stepFn : ((List ℕ × List ℕ) × (List ℕ × List ℕ)) → List ℤ → ℕ → List ℤ := fun par p s =>
     if par.2.1.getD s 0 = par.1.2.getD s 0 then p.map (((s : ℤ) + 1) * ·)
     else mulLinearSub p ((s : ℤ) + 1)
-  let encS := encPair (encPair encAuxDigits encAuxDigits) (encList encIntBin)
-  have hq1 := fst encS encUnary; have hq2 := snd encS encUnary
-  have hp := hq1.snd'; have ht := er_intBin_add (er_intBin_natCast_unary hq2) (.const 1)
-  have hm1 := fst (encPair encS encUnary) encIntBin
-  have hm2 := snd (encPair encS encUnary) encIntBin
-  have hk1 := fst (encPair encS encUnary) encUnary; have hk2 := snd (encPair encS encUnary) encUnary
+  let encS := encProd (encProd encAuxDigits encAuxDigits) (encList encIntBin)
   have hstep : CPT
       (fun q : (((List ℕ × List ℕ) × (List ℕ × List ℕ)) × List ℤ) × ℕ => stepFn q.1.1 q.1.2 q.2)
-      (encPair encS encUnary) (encList encIntBin) :=
-    ite_decide
-      ((listGetDWithInput hq1.fst'.snd'.fst' hq2 0).decide_eq'
-        (listGetDWithInput hq1.fst'.fst'.snd' hq2 0))
-      (er_map hp (intBin_mul' (ht.comp' hm1) hm2))
-      (er_map (unary_range' (unary_add' ((length_list encIntBin).comp' hp) (.const 1)))
-        (er_intBin_sub (intBin_mul' (ht.comp' hk1) (listGetDWithInput (hp.comp' hk1) hk2 0))
-          (ite_decide (unary_lt' (.const 0) hk2)
-            (listGetDWithInput (hp.comp' hk1) (unary_sub' hk2 (.const 1)) 0) (.const 0))))
+      (encProd encS encUnary) (encList encIntBin) := by
+    dsimp only [stepFn, mulLinearSub, encS, encAuxDigits]
+    fun_prop
   have hB : PolyBounded (fun a => (input a).length)
       (fun a => (Q a + 1) * (2 * (Q a * Q a + Q a + 3) + 1)) := by growth_poly
-  refine foldlWith (encP := encPair encAuxDigits encAuxDigits) (encA := encUnary)
+  refine foldlWith (encP := encProd encAuxDigits encAuxDigits) (encA := encUnary)
     (encL := encList encUnary) (encB := encList encIntBin) (step := stepFn) (hu.prod hy)
     (range.comp hQ) (init := fun _ => [1]) (const [1]) hstep hB fun a i _ => ?_
   rw [List.take_range]
@@ -1254,19 +1171,7 @@ private theorem er_mismatchAnnihilatorCoeffsDigits {Q : α → ℕ}
     (hy : ComputableInPolyTime y input encAuxDigits) :
     ComputableInPolyTime (fun a => auxReplacementRowCoeffsDigits (Q a) (A₀ a) (R a) (u a) (y a))
       input (encList encIntBin) := by
-  have hp1 := fst input encUnary; have hp2 := snd input encUnary
-  have hu1 := hu.comp' hp1; have hy1 := hy.comp' hp1
-  have heq := er_all (unary_range' hQ) (decide_and
-    ((listGetDWithInput hu1.fst' hp2 0).decide_eq' (listGetDWithInput hy1.fst' hp2 0))
-    ((listGetDWithInput hu1.snd' hp2 0).decide_eq' (listGetDWithInput hy1.snd' hp2 0)))
-  have hm0 := er_m0ScaledIntDigits hQ hA₀ hR hu hy
-  have hphi := er_mismatchAnnihilatorCoeffsDigits hQ hu hy
-  have hc0 := intBin_mul' (er_intBin_natCast (er_binary_factorial hQ))
-    (er_intBin_sub (heq.ite'
-      (er_intBin_natCast (er_binary_factorial (unary_sub' hR (.const 1)))) (.const 0)) hm0)
-  exact er_map (unary_range' ((of_tidy .unary_max).comp' (hR.prod (.const 1))))
-    (er_intBin_add (ite_decide (hp2.decide_eq' (.const 0)) (hc0.comp' hp1) (.const 0))
-      (intBin_mul' (hm0.comp' hp1) (listGetDWithInput (hphi.comp' hp1) hp2 0)))
+  polytime [auxReplacementRowCoeffsDigits, eqAuxDigits]
 
 /-- `auxReplacementRowCoeffsIdx` is computable in polynomial time per `(u_idx, y_idx)` pair from
 unary `(Q, A₀, R)` and binary `(r, u_idx, y_idx)`. -/
@@ -1277,9 +1182,7 @@ unary `(Q, A₀, R)` and binary `(r, u_idx, y_idx)`. -/
     ComputableInPolyTime
       (fun a => auxReplacementRowCoeffsIdx (Q a) (r a) (A₀ a) (R a) (u_idx a) (y_idx a))
       input (encList encIntBin) := by
-  exact computableInPolyTime_auxReplacementRowCoeffsDigits hQ hA₀ hR
-    (computableInPolyTime_decodeAuxDigits hQ hr hu)
-    (computableInPolyTime_decodeAuxDigits hQ hr hy)
+  fun_prop [auxReplacementRowCoeffsIdx]
 
 /-- The `D_len × D_len × max R 1` auxiliary replacement table (`auxReplacementTableBounded`,
 with `D_len = min D_cap (r ^ (2 * Q))`, giving the full `D × D` table when `r ^ (2 * Q) ≤ D_cap`)
@@ -1290,14 +1193,7 @@ is computable in polynomial time from unary `(D_cap, Q, r, A₀, R)` (Lemma 4.7,
     (hR : ComputableInPolyTime R input encUnary) :
     ComputableInPolyTime (fun a => auxReplacementTableBounded (D_cap a) (Q a) (r a) (A₀ a) (R a))
       input (encList (encList (encList encIntBin))) := by
-  have hDlen := er_min_D_cap hD hQ hr
-  have hp1 := fst input encUnary; have hp2 := snd input encUnary
-  have hq1 := fst (encPair input encUnary) encUnary
-  have hq2 := snd (encPair input encUnary) encUnary
-  have ha := hp1.comp' hq1; have hr_bin := unary_to_binary.comp' (hr.comp' ha)
-  exact er_map (unary_range' hDlen) (er_map (unary_range' (hDlen.comp' hp1))
-    (computableInPolyTime_auxReplacementRowCoeffsIdx (hQ.comp' ha) hr_bin (hA₀.comp' ha)
-      (hR.comp' ha) (unary_to_binary.comp' (hp2.comp' hq1)) (unary_to_binary.comp' hq2)))
+  polytime [auxReplacementTableBounded]
 
 end PolyTime
 end Cslib.LinearAlgebra

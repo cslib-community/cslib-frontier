@@ -8,18 +8,20 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Equivalence
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OneWorkTape
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 import Mathlib.Basic.Finite.Sum
 
 /-!
 # A one-tape machine cutting a framed word at a unary count
 
-The machine `Turing.MultiTapeTM.TakeDropUnary.toTM keep` reads `frame u ++ List.replicate n true`.
+The machine `Turing.MultiTapeTM.TakeDropUnary.toTM keep` reads `delimit u ++ List.replicate n true`.
 It skips the frame, copies the count `n` to its work tape (leaving the head on the last `true`),
 rewinds the input head and then streams the framed word `u`, reading `u` itself as a sequence of
 frames: it remembers whether the next inner symbol is a marker or follows a marker `true`. At every
@@ -40,8 +42,8 @@ the list would cost quadratic time.
 ## Main results
 
 * `Turing.MultiTapeTM.TakeDropUnary.computesInTimeAndSpace_toTM`: on
-  `frame u ++ List.replicate n true`, `toTM keep` emits `stream keep false n u` within
-  `3 * (frame u ++ List.replicate n true).length + 2` steps and `n + 2` cells.
+  `delimit u ++ List.replicate n true`, `toTM keep` emits `stream keep false n u` within
+  `3 * (delimit u ++ List.replicate n true).length + 2` steps and `n + 2` cells.
 * `Turing.MultiTapeTM.TakeDropUnary.stream_encList`: on an encoded list, the stream is the encoded
   prefix or suffix.
 * `Turing.MultiTapeTM.TakeDropUnary.computableInTimeAndSpace`: taking or dropping a unary number of
@@ -51,6 +53,8 @@ the list would cost quadratic time.
 namespace Turing.MultiTapeTM
 
 namespace TakeDropUnary
+
+universe u
 
 /-! ### The streaming semantics -/
 
@@ -84,13 +88,13 @@ public lemma stream_cons (keep inBit : Bool) (c : ℕ) (b : Bool) (u : List Bool
 
 /-- **Streaming one inner frame** emits it when the count admits emission and then continues with
 the count decremented. -/
-public theorem stream_frame_append (keep : Bool) (c : ℕ) (w rest : List Bool) :
-    stream keep false c (frame w ++ rest) =
-      (if emits keep c then frame w else []) ++ stream keep false (c - 1) rest := by
+public theorem stream_delimit_append (keep : Bool) (c : ℕ) (w rest : List Bool) :
+    stream keep false c (delimit w ++ rest) =
+      (if emits keep c then delimit w else []) ++ stream keep false (c - 1) rest := by
   induction w with
-  | nil => cases h : emits keep c <;> simp [frame_nil, stream, h]
+  | nil => cases h : emits keep c <;> simp [delimit_nil, stream, h]
   | cons b w ih =>
-    simp only [frame_cons, List.cons_append, stream, ↓reduceIte, ih]
+    simp only [delimit_cons, List.cons_append, stream, ↓reduceIte, ih]
     cases emits keep c <;> simp
 
 /-! ### The machine -/
@@ -109,6 +113,7 @@ public inductive State where
   | marker (inBit : Bool)
   /-- Streaming: expecting an inner symbol of kind `inBit`. -/
   | symbol (inBit : Bool)
+  deriving DecidableEq
 
 /-- An encoding of the control states into a finite type. -/
 private def State.toSum : State → Fin 4 ⊕ Bool ⊕ Bool
@@ -123,43 +128,53 @@ public instance State.instFinite : Finite State :=
   Finite.of_injective State.toSum fun a b h => by
     cases a <;> cases b <;> simp_all [State.toSum]
 
-/-- The action that halts without moving or writing. -/
-private def haltAction : Action 1 Bool State :=
-  { inputTape := 0, workTapes := fun _ => (none, 0), output := none, state := none }
+/-- Constructive enumeration of the direct unary take/drop control states. -/
+public instance State.instFintype : Fintype State :=
+  ⟨{.skip, .skipBit, .copy, .rewind, .marker false, .marker true,
+      .symbol false, .symbol true}, fun state => by cases state <;> simp⟩
 
-/-- The action moving the input head by `d` into state `q`. -/
-private def moveTo (d : SignType) (q : State) : Action 1 Bool State :=
-  { inputTape := d, workTapes := fun _ => (none, 0), output := none, state := some q }
+/-- The explicit table with one work tape cutting `delimit u ++ List.replicate n true`: it emits the
+inner frames of `u` while the count `n` lasts (`keep = true`) or after it is used up
+(`keep = false`). -/
+@[expose] public def toMachine (keep : Bool) : MultiTapeMachine 1 Bool State Empty Id :=
+  let moveTo (direction : SignType) (state : State) : Action 1 Bool State :=
+    { inputTape := direction, workTapes := fun _ => (none, 0), output := none,
+      state := some state }
+  MultiTapeMachine.ofTr .skip fun state input work =>
+    match state, input, work 0 with
+    | .skip, some true, _ => moveTo 1 .skipBit
+    | .skip, some false, _ => moveTo 1 .copy
+    | .skip, none, _ => Action.idle none
+    | .skipBit, some _, _ => moveTo 1 .skip
+    | .skipBit, none, _ => Action.idle none
+    | .copy, some true, _ =>
+      { inputTape := 1, workTapes := fun _ => (some (some true), 1), output := none,
+        state := some .copy }
+    | .copy, some false, _ => Action.idle none
+    | .copy, none, _ =>
+      { inputTape := -1, workTapes := fun _ => (none, -1), output := none,
+        state := some .rewind }
+    | .rewind, some _, _ => moveTo (-1) .rewind
+    | .rewind, none, _ => moveTo 1 (.marker false)
+    | .marker bit, some true, _ => moveTo 1 (.symbol bit)
+    | .marker _, some false, _ => Action.idle none
+    | .marker _, none, _ => Action.idle none
+    | .symbol inBit, some bit, workSymbol =>
+      { inputTape := 1,
+        workTapes := fun _ => (none, if !inBit && !bit && workSymbol.isSome then -1 else 0),
+        output := if workSymbol.isSome == keep then some bit else none,
+        state := some (.marker (nextKind inBit bit)) }
+    | .symbol _, none, _ => Action.idle none
 
-/-- The transition function of `TakeDropUnary.toTM`. -/
-private def tr (keep : Bool) : State → Option Bool → Option Bool → Action 1 Bool State
-  | .skip, some true, _ => moveTo 1 .skipBit
-  | .skip, some false, _ => moveTo 1 .copy
-  | .skip, none, _ => haltAction
-  | .skipBit, some _, _ => moveTo 1 .skip
-  | .skipBit, none, _ => haltAction
-  | .copy, some true, _ =>
-    { inputTape := 1, workTapes := fun _ => (some (some true), 1), output := none,
-      state := some .copy }
-  | .copy, some false, _ => haltAction
-  | .copy, none, _ =>
-    { inputTape := -1, workTapes := fun _ => (none, -1), output := none, state := some .rewind }
-  | .rewind, some _, _ => moveTo (-1) .rewind
-  | .rewind, none, _ => moveTo 1 (.marker false)
-  | .marker b, some true, _ => moveTo 1 (.symbol b)
-  | .marker _, some false, _ => haltAction
-  | .marker _, none, _ => haltAction
-  | .symbol inBit, some b, y =>
-    { inputTape := 1,
-      workTapes := fun _ => (none, if !inBit && !b && y.isSome then -1 else 0),
-      output := if y.isSome == keep then some b else none,
-      state := some (.marker (nextKind inBit b)) }
-  | .symbol _, none, _ => haltAction
+/-- Deterministic semantics of the explicit take/drop table. -/
+@[expose] public def toTM (keep : Bool) : MultiTapeTM 1 Bool State :=
+  (toMachine keep).toTM
 
-/-- The machine with one work tape cutting `frame u ++ List.replicate n true`: it emits the inner
-frames of `u` while the count `n` lasts (`keep = true`) or after it is used up (`keep = false`). -/
-public def toTM (keep : Bool) : MultiTapeTM 1 Bool State :=
-  ofTr .skip fun s x ys => tr keep s x (ys 0)
+/-- The ordinary action selected by the explicit take/drop table. -/
+private def tr (keep : Bool) (state : State) (input work : Option Bool) :
+    Action 1 Bool State :=
+  MultiTapeMachine.Action.emptyOracleEquiv
+    ((toMachine keep).tr state input (fun _ => work) Empty.elim)
 
 /-! ### Configurations -/
 
@@ -170,31 +185,31 @@ variable {keep : Bool}
 /-- The transition function of `toTM keep` on its single work tape. -/
 private lemma tr_toTM (s : State) (x y : Option Bool) :
     (toTM keep).tr s x (fun _ => y) = tr keep s x y :=
-  tr_ofTr _ _ s x _
+  by simp [toTM, tr, toMachine, MultiTapeMachine.toTM, MultiTapeMachine.ofTr_tr]
 
 /-! ### The framed input -/
 
-/-- The inner symbols of `frame u ++ v`: the marker `true` and the symbol `u[i]`. -/
-private lemma inputAt_frame_append (u v : List Bool) {i : ℕ} (hi : i < u.length) :
-    inputAt (frame u ++ v) (2 * i + 1) = some true ∧
-      inputAt (frame u ++ v) (2 * i + 2) = some u[i] := by
-  obtain ⟨h₁, h₂⟩ := getElem?_frame_append u v hi
+/-- The inner symbols of `delimit u ++ v`: the marker `true` and the symbol `u[i]`. -/
+private lemma inputAt_delimit_append (u v : List Bool) {i : ℕ} (hi : i < u.length) :
+    inputAt (delimit u ++ v) (2 * i + 1) = some true ∧
+      inputAt (delimit u ++ v) (2 * i + 2) = some u[i] := by
+  obtain ⟨h₁, h₂⟩ := getElem?_delimit_append u v hi
   exact ⟨by simpa [inputAt] using h₁, by simpa [inputAt] using h₂⟩
 
 /-- The terminator of the frame. -/
-private lemma inputAt_frame_append_length (u v : List Bool) :
-    inputAt (frame u ++ v) (2 * u.length + 1) = some false := by
-  simpa [inputAt] using getElem?_frame_append_length u v
+private lemma inputAt_delimit_append_length (u v : List Bool) :
+    inputAt (delimit u ++ v) (2 * u.length + 1) = some false := by
+  simpa [inputAt] using getElem?_delimit_append_length u v
 
 /-! ### The phases of the machine -/
 
 variable {u : List Bool} {n : ℕ}
 
 /-- The input word. -/
-private abbrev word (u : List Bool) (n : ℕ) : List Bool := frame u ++ List.replicate n true
+private abbrev word (u : List Bool) (n : ℕ) : List Bool := delimit u ++ List.replicate n true
 
 private lemma length_word (u : List Bool) (n : ℕ) : (word u n).length = 2 * u.length + 1 + n := by
-  rw [length_frame_append, List.length_replicate]
+  rw [length_delimit_append, List.length_replicate]
 
 /-- Skipping the frame. -/
 private lemma seg_skip {i : ℕ} (hi : i ≤ u.length) :
@@ -209,18 +224,22 @@ private lemma seg_skip {i : ℕ} (hi : i ≤ u.length) :
     exact (Seg.refl (cfgAt_mem_cells (by omega) (by omega))).mono (Nat.zero_le _)
   | succ d ih =>
     have hi' : i < u.length := by omega
-    obtain ⟨h₁, h₂⟩ := inputAt_frame_append u (List.replicate n true) hi'
+    obtain ⟨h₁, h₂⟩ := inputAt_delimit_append u (List.replicate n true) hi'
     have s₁ : (toTM keep).step
         (cfgAt (word u n) (some .skip) (2 * i + 1) (tapeOfList []) 0 []) =
         cfgAt (word u n) (some .skipBit) (2 * i + 2) (tapeOfList []) 0 [] := by
       rw [step_cfgAt tr_toTM, min_eq_left (by omega), h₁]
-      simp only [tr, moveTo, moveInputPosNat_one (by omega : 2 * i + 1 ≤ (word u n).length),
+      simp only [tr, toMachine, MultiTapeMachine.ofTr_tr,
+        MultiTapeMachine.Action.emptyOracleEquiv_step,
+        moveInputPosNat_one (by omega : 2 * i + 1 ≤ (word u n).length),
         SignType.coe_zero, add_zero, List.append_nil, Option.toList_none]
     have s₂ : (toTM keep).step
         (cfgAt (word u n) (some .skipBit) (2 * i + 2) (tapeOfList []) 0 []) =
         cfgAt (word u n) (some .skip) (2 * (i + 1) + 1) (tapeOfList []) 0 [] := by
       rw [step_cfgAt tr_toTM, min_eq_left (by omega), h₂]
-      simp only [tr, moveTo, moveInputPosNat_one (by omega : 2 * i + 2 ≤ (word u n).length),
+      simp only [tr, toMachine, MultiTapeMachine.ofTr_tr,
+        MultiTapeMachine.Action.emptyOracleEquiv_step,
+        moveInputPosNat_one (by omega : 2 * i + 2 ≤ (word u n).length),
         SignType.coe_zero, add_zero, List.append_nil, Option.toList_none]
       exact cfgAt_congr (by omega) rfl
     refine ((Seg.single (cfgAt_mem_cells (by omega) (by omega)) s₁
@@ -235,8 +254,10 @@ private lemma step_endFrame :
       cfgAt (word u n) (some .copy) (2 * u.length + 2 + 0) (tapeOfList (List.replicate 0 true))
         ((0 : ℕ) : ℤ) [] := by
   have hn := length_word u n
-  rw [step_cfgAt tr_toTM, min_eq_left (by omega), inputAt_frame_append_length]
-  simp only [tr, moveTo, moveInputPosNat_one (by omega : 2 * u.length + 1 ≤ (word u n).length),
+  rw [step_cfgAt tr_toTM, min_eq_left (by omega), inputAt_delimit_append_length]
+  simp only [tr, toMachine, MultiTapeMachine.ofTr_tr,
+    MultiTapeMachine.Action.emptyOracleEquiv_step,
+    moveInputPosNat_one (by omega : 2 * u.length + 1 ≤ (word u n).length),
     SignType.coe_zero, add_zero, List.append_nil, Option.toList_none, List.replicate_zero]
   exact cfgAt_congr (by omega) (by simp)
 
@@ -257,7 +278,7 @@ private lemma seg_copy {i : ℕ} (hi : i ≤ n) :
   | succ d ih =>
     have hi' : i < n := by omega
     have hx : inputAt (word u n) (2 * u.length + 2 + i) = some true := by
-      have := getElem?_frame_append_boundary u (List.replicate n true) i
+      have := getElem?_delimit_append_boundary u (List.replicate n true) i
       rw [List.getElem?_replicate_of_lt hi'] at this
       simpa [inputAt, (by omega : 2 * u.length + 2 + i - 1 = 2 * u.length + 1 + i)] using this
     have ht : Function.update (tapeOfList (List.replicate i true)) (i : ℤ) (some true) =
@@ -269,7 +290,9 @@ private lemma seg_copy {i : ℕ} (hi : i ≤ n) :
         cfgAt (word u n) (some .copy) (2 * u.length + 2 + (i + 1))
           (tapeOfList (List.replicate (i + 1) true)) ((i + 1 : ℕ) : ℤ) [] := by
       rw [step_cfgAt tr_toTM, min_eq_left (by omega), hx]
-      simp only [tr, moveInputPosNat_one (by omega : 2 * u.length + 2 + i ≤ (word u n).length),
+      simp only [tr, toMachine, MultiTapeMachine.ofTr_tr,
+        MultiTapeMachine.Action.emptyOracleEquiv_step,
+        moveInputPosNat_one (by omega : 2 * u.length + 2 + i ≤ (word u n).length),
         SignType.coe_one, List.append_nil, Option.toList_none, ht]
       exact cfgAt_congr (by omega) (by push_cast; rfl)
     exact ((Seg.single (cfgAt_mem_cells (by omega) (by omega)) s
@@ -289,7 +312,9 @@ private lemma step_endCount :
     · rfl
     · exact List.getElem?_eq_none (by omega)
   rw [step_cfgAt tr_toTM, min_eq_left (by omega), hx]
-  simp only [tr, moveInputPosNat_neg_one (by omega : 2 * u.length + 2 + n ≤ (word u n).length + 1),
+  simp only [tr, toMachine, MultiTapeMachine.ofTr_tr,
+    MultiTapeMachine.Action.emptyOracleEquiv_step,
+    moveInputPosNat_neg_one (by omega : 2 * u.length + 2 + n ≤ (word u n).length + 1),
     SignType.coe_neg_one, List.append_nil, Option.toList_none]
   exact cfgAt_congr (by omega) (by omega)
 
@@ -306,7 +331,8 @@ private lemma seg_rewind {j : ℕ} (hj : j ≤ (word u n).length) :
       (cfgAt_mem_cells (by omega) (by omega))
     have h0 : inputAt (word u n) 0 = none := by simp [inputAt]
     rw [step_cfgAt tr_toTM, min_eq_left (by omega), h0]
-    simp only [tr, moveTo,
+    simp only [tr, toMachine, MultiTapeMachine.ofTr_tr,
+      MultiTapeMachine.Action.emptyOracleEquiv_step,
       moveInputPosNat_one (Nat.zero_le (word u n).length), SignType.coe_zero, add_zero,
       List.append_nil, Option.toList_none]
   | succ j ih =>
@@ -320,7 +346,9 @@ private lemma seg_rewind {j : ℕ} (hj : j ≤ (word u n).length) :
         cfgAt (word u n) (some .rewind) j (tapeOfList (List.replicate n true))
           ((n : ℤ) - 1) [] := by
       rw [step_cfgAt tr_toTM, min_eq_left (by omega), hx]
-      simp only [tr, moveTo, moveInputPosNat_neg_one (by omega : j + 1 ≤ (word u n).length + 1),
+      simp only [tr, toMachine, MultiTapeMachine.ofTr_tr,
+        MultiTapeMachine.Action.emptyOracleEquiv_step,
+        moveInputPosNat_neg_one (by omega : j + 1 ≤ (word u n).length + 1),
         SignType.coe_zero, add_zero, List.append_nil, Option.toList_none, Nat.add_sub_cancel]
     exact ((Seg.single (cfgAt_mem_cells (by omega) (by omega)) s
       (cfgAt_mem_cells (by omega) (by omega))).trans (ih (by omega))).mono (by omega)
@@ -338,13 +366,13 @@ private lemma tapeOfList_replicate_count {c : ℕ} (hc : c ≤ n) :
 private lemma seg_stream (v : List Bool) (inBit : Bool) {r : ℕ} (hr : r ≤ u.length) {c : ℕ}
     (hc : c ≤ n) (o : List Bool) :
     ∃ h' : ℤ, -1 ≤ h' ∧ h' ≤ n ∧ Seg (toTM keep) (cells n)
-      (cfgAt (frame u ++ v) (some (.marker inBit)) (2 * r + 1)
+      (cfgAt (delimit u ++ v) (some (.marker inBit)) (2 * r + 1)
         (tapeOfList (List.replicate n true)) ((c : ℤ) - 1) o)
-      (cfgAt (frame u ++ v) none (2 * u.length + 1) (tapeOfList (List.replicate n true)) h'
+      (cfgAt (delimit u ++ v) none (2 * u.length + 1) (tapeOfList (List.replicate n true)) h'
         (o ++ stream keep inBit c (u.drop r)))
       (2 * (u.length - r) + 1) := by
   obtain ⟨d, hd⟩ : ∃ d, u.length - r = d := ⟨_, rfl⟩
-  have hn := length_frame_append u v
+  have hn := length_delimit_append u v
   induction d generalizing r inBit c o with
   | zero =>
     obtain rfl : r = u.length := by omega
@@ -352,19 +380,23 @@ private lemma seg_stream (v : List Bool) (inBit : Bool) {r : ℕ} (hr : r ≤ u.
     rw [List.drop_length]
     refine (Seg.single (cfgAt_mem_cells (by omega) (by omega)) ?_
       (cfgAt_mem_cells (by omega) (by omega))).mono (by omega)
-    rw [step_cfgAt tr_toTM, min_eq_left (by omega), inputAt_frame_append_length]
-    simp only [tr, haltAction, moveInputPosNat_zero (by omega : 2 * u.length + 1 ≤
-      (frame u ++ v).length + 1), SignType.coe_zero, add_zero, Option.toList_none, stream]
+    rw [step_cfgAt tr_toTM, min_eq_left (by omega), inputAt_delimit_append_length]
+    simp only [tr, toMachine, MultiTapeMachine.ofTr_tr,
+      MultiTapeMachine.Action.emptyOracleEquiv_step, Action.idle,
+      moveInputPosNat_zero (by omega : 2 * u.length + 1 ≤
+      (delimit u ++ v).length + 1), SignType.coe_zero, add_zero, Option.toList_none, stream]
   | succ d ih =>
     have hr' : r < u.length := by omega
-    obtain ⟨h₁, h₂⟩ := inputAt_frame_append u v hr'
+    obtain ⟨h₁, h₂⟩ := inputAt_delimit_append u v hr'
     have s₁ : (toTM keep).step
-        (cfgAt (frame u ++ v) (some (.marker inBit)) (2 * r + 1)
+        (cfgAt (delimit u ++ v) (some (.marker inBit)) (2 * r + 1)
           (tapeOfList (List.replicate n true)) ((c : ℤ) - 1) o) =
-        cfgAt (frame u ++ v) (some (.symbol inBit)) (2 * r + 2)
+        cfgAt (delimit u ++ v) (some (.symbol inBit)) (2 * r + 2)
           (tapeOfList (List.replicate n true)) ((c : ℤ) - 1) o := by
       rw [step_cfgAt tr_toTM, min_eq_left (by omega), h₁]
-      simp only [tr, moveTo, moveInputPosNat_one (by omega : 2 * r + 1 ≤ (frame u ++ v).length),
+      simp only [tr, toMachine, MultiTapeMachine.ofTr_tr,
+        MultiTapeMachine.Action.emptyOracleEquiv_step,
+        moveInputPosNat_one (by omega : 2 * r + 1 ≤ (delimit u ++ v).length),
         SignType.coe_zero, add_zero, List.append_nil, Option.toList_none]
     have hcell := tapeOfList_replicate_count (n := n) hc
     have hsome : (tapeOfList (List.replicate n true) ((c : ℤ) - 1)).isSome = decide (0 < c) := by
@@ -381,9 +413,9 @@ private lemma seg_stream (v : List Bool) (inBit : Bool) {r : ℕ} (hr : r ≤ u.
         simp [nextCount, h]
       omega
     have s₂ : (toTM keep).step
-        (cfgAt (frame u ++ v) (some (.symbol inBit)) (2 * r + 2)
+        (cfgAt (delimit u ++ v) (some (.symbol inBit)) (2 * r + 2)
           (tapeOfList (List.replicate n true)) ((c : ℤ) - 1) o) =
-        cfgAt (frame u ++ v) (some (.marker (nextKind inBit u[r]))) (2 * (r + 1) + 1)
+        cfgAt (delimit u ++ v) (some (.marker (nextKind inBit u[r]))) (2 * (r + 1) + 1)
           (tapeOfList (List.replicate n true)) (((nextCount inBit u[r] c : ℕ) : ℤ) - 1)
           (o ++ if emits keep c then [u[r]] else []) := by
       rw [step_cfgAt tr_toTM, min_eq_left (by omega), h₂]
@@ -391,7 +423,9 @@ private lemma seg_stream (v : List Bool) (inBit : Bool) {r : ℕ} (hr : r ≤ u.
           then some u[r] else none).toList = if emits keep c then [u[r]] else [] := by
         rw [hsome, emits]
         split_ifs <;> rfl
-      simp only [tr, moveInputPosNat_one (by omega : 2 * r + 2 ≤ (frame u ++ v).length), hhead, ho]
+      simp only [tr, toMachine, MultiTapeMachine.ofTr_tr,
+        MultiTapeMachine.Action.emptyOracleEquiv_step,
+        moveInputPosNat_one (by omega : 2 * r + 2 ≤ (delimit u ++ v).length), hhead, ho]
       exact cfgAt_congr (by omega) rfl
     obtain ⟨h', hh₀, hh₁, hseg⟩ := ih (nextKind inBit u[r]) (r := r + 1) (by omega) hnext
       (o ++ if emits keep c then [u[r]] else []) (by omega)
@@ -402,7 +436,7 @@ private lemma seg_stream (v : List Bool) (inBit : Bool) {r : ℕ} (hr : r ≤ u.
       ((Seg.single (cfgAt_mem_cells (by omega) (by omega)) s₂
         (cfgAt_mem_cells (by omega) (by omega))).trans hseg)).mono (by omega)
 
-/-- The complete run on `frame u ++ List.replicate n true`. -/
+/-- The complete run on `delimit u ++ List.replicate n true`. -/
 private lemma seg_run (u : List Bool) (n : ℕ) :
     ∃ h' : ℤ, -1 ≤ h' ∧ h' ≤ n ∧ Seg (toTM keep) (cells n) ((toTM keep).initCfg (word u n))
       (cfgAt (word u n) none (2 * u.length + 1) (tapeOfList (List.replicate n true)) h'
@@ -411,9 +445,7 @@ private lemma seg_run (u : List Bool) (n : ℕ) :
   have hn := length_word u n
   have hinit : (toTM keep).initCfg (word u n) =
       cfgAt (word u n) (some .skip) (2 * 0 + 1) (tapeOfList []) 0 [] := by
-    refine Cfg.ext rfl (Fin.ext ?_) (funext fun _ => ?_) rfl rfl
-    · simp [MultiTapeNTM.initCfg, Cfg.init, cfgAt]
-    · simp [MultiTapeNTM.initCfg, Cfg.init, cfgAt, tapeOfList_nil]
+    tm_step [tapeOfList_nil]
   obtain ⟨h', hh₀, hh₁, hstream⟩ := seg_stream (keep := keep) (u := u) (n := n)
     (List.replicate n true) false (r := 0) (Nat.zero_le _) le_rfl []
   rw [List.drop_zero, List.nil_append] at hstream
@@ -426,12 +458,12 @@ private lemma seg_run (u : List Bool) (n : ℕ) :
     ((seg_rewind le_rfl).trans hstream))))).mono ?_
   omega
 
-/-- On `frame u ++ List.replicate n true`, `toTM keep` emits `stream keep false n u` within
-`3 * (frame u ++ List.replicate n true).length + 2` steps, visiting the `n + 2` work-tape cells
+/-- On `delimit u ++ List.replicate n true`, `toTM keep` emits `stream keep false n u` within
+`3 * (delimit u ++ List.replicate n true).length + 2` steps, visiting the `n + 2` work-tape cells
 `-1, …, n`. -/
 public theorem computesInTimeAndSpace_toTM (keep : Bool) (u : List Bool) (n : ℕ) :
-    (toTM keep).ComputesInTimeAndSpace (frame u ++ List.replicate n true) (stream keep false n u)
-      (3 * (frame u ++ List.replicate n true).length + 2) (n + 2) := by
+    (toTM keep).ComputesInTimeAndSpace (delimit u ++ List.replicate n true) (stream keep false n u)
+      (3 * (delimit u ++ List.replicate n true).length + 2) (n + 2) := by
   obtain ⟨h', -, -, m, hm, hrun, hcells⟩ := seg_run (keep := keep) u n
   have hhalt : ((toTM keep).runFrom ((toTM keep).initCfg (word u n)) m).Halted := by
     rw [hrun]
@@ -447,7 +479,7 @@ public theorem computesInTimeAndSpace_toTM (keep : Bool) (u : List Bool) (n : �
 
 /-! ### Encoded lists -/
 
-variable {α : Type}
+variable {α : Type u}
 
 /-- **Streaming an encoded list** emits the encoded prefix (`keep = true`) or suffix
 (`keep = false`) at the count. -/
@@ -456,18 +488,18 @@ public theorem stream_encList (keep : Bool) (enc : α ↪ List Bool) (l : List �
   induction l generalizing c with
   | nil => cases keep <;> simp [stream]
   | cons a l ih =>
-    rw [encList_cons, stream_frame_append, ih]
+    rw [encList_cons, stream_delimit_append, ih]
     rcases c with _ | c <;> cases keep <;> simp [emits]
 
 /-- **Taking (`keep = true`) or dropping (`keep = false`) a unary number of elements** of an
-encoded list, by `toTM keep`, within `3 * (encPair (encList enc) encUnary p).length + 2` steps and
+encoded list, by `toTM keep`, within `3 * (encProd (encList enc) encUnary p).length + 2` steps and
 `p.2 + 2` work-tape cells. -/
 public theorem computableInTimeAndSpace (keep : Bool) (enc : α ↪ List Bool) :
     ComputableInTimeAndSpace (fun p : List α × ℕ => if keep then p.1.take p.2 else p.1.drop p.2)
-      (encPair (encList enc) encUnary) (encList enc)
-      (fun p => 3 * (encPair (encList enc) encUnary p).length + 2) (fun p => p.2 + 2) :=
+      (encProd (encList enc) encUnary) (encList enc)
+      (fun p => 3 * (encProd (encList enc) encUnary p).length + 2) (fun p => p.2 + 2) :=
   ⟨1, State, inferInstance, toTM keep, fun p => by
-    simpa only [encPair_apply, encUnary_apply, stream_encList] using
+    simpa only [encProd_apply, encUnary_apply, stream_encList] using
       computesInTimeAndSpace_toTM keep (encList enc p.1) p.2⟩
 
 end TakeDropUnary

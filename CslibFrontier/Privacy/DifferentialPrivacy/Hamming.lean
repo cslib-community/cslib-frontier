@@ -81,13 +81,15 @@ theorem HammingAdjacent.symm {x y : ι → X} (h : HammingAdjacent x y) : Hammin
 theorem hammingAdjacent_update [DecidableEq ι] (x : ι → X) (i : ι) (a : X) :
     HammingAdjacent x (Function.update x i a) := by
   intro j hj k hk
-  simp only [Set.mem_ofPred_eq] at hj hk
   by_contra hne
   rcases eq_or_ne j i with rfl | hji
-  · rw [Function.update_of_ne (Ne.symm hne)] at hk
-    exact hk rfl
-  · rw [Function.update_of_ne hji] at hj
-    exact hj rfl
+  · exact hk (Function.update_of_ne (Ne.symm hne) _ _).symm
+  · exact hj (Function.update_of_ne hji _ _).symm
+
+/-- Two Hamming-adjacent datasets agree on every coordinate other than one where they differ. -/
+theorem HammingAdjacent.eq_of_ne {x y : ι → X} (h : HammingAdjacent x y) {i j : ι}
+    (hi : x i ≠ y i) (hji : j ≠ i) : x j = y j :=
+  by_contra fun hj => hji (h hj hi)
 
 /-- A Hamming-adjacent dataset is obtained by changing any row in which it differs. -/
 theorem HammingAdjacent.eq_update [DecidableEq ι] {x y : ι → X} (h : HammingAdjacent x y)
@@ -95,9 +97,7 @@ theorem HammingAdjacent.eq_update [DecidableEq ι] {x y : ι → X} (h : Hamming
   funext j
   rcases eq_or_ne j i with rfl | hji
   · simp
-  · rw [Function.update_of_ne hji]
-    by_contra hj
-    exact hji (h (Ne.symm hj) hi)
+  · rw [Function.update_of_ne hji, (h.eq_of_ne hi hji).symm]
 
 /-- A pair at Hamming distance at most `k + 1` passes through a dataset at distance at most `k`
 from the first and adjacent to the second. -/
@@ -110,16 +110,13 @@ theorem exists_hammingDist_le_and_hammingAdjacent [Fintype ι] [DecidableEq X] {
   obtain ⟨i, hi⟩ := Function.ne_iff.mp hxy
   refine ⟨Function.update y i (x i), ?_, (hammingAdjacent_update y i (x i)).symm⟩
   have hsub : (Finset.univ.filter fun j => x j ≠ Function.update y i (x i) j) ⊆
-      (Finset.univ.filter fun j => x j ≠ y j).erase i := by
-    intro j hj
+      (Finset.univ.filter fun j => x j ≠ y j).erase i := fun j hj => by
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_erase] at hj ⊢
     rcases eq_or_ne j i with rfl | hji
     · simp at hj
     · rw [Function.update_of_ne hji] at hj
       exact ⟨hji, hj⟩
-  have hmem : i ∈ Finset.univ.filter fun j => x j ≠ y j := by simpa using hi
-  have := Finset.card_le_card hsub
-  rw [Finset.card_erase_of_mem hmem] at this
+  have := (Finset.card_le_card hsub).trans_eq (Finset.card_erase_of_mem (by simpa using hi))
   unfold hammingDist at h ⊢
   omega
 
@@ -134,42 +131,25 @@ variable {R : Type v} {ι X : Type*} [Fintype ι] [DecidableEq X] {M : (ι → X
 `(k ε, ∑ i < k, exp (i ε) · δ)`-private for datasets at Hamming distance at most `k`. -/
 theorem hammingDist_le (h : DifferentiallyPrivate HammingAdjacent M ε δ) (k : ℕ) :
     DifferentiallyPrivate (fun x y => hammingDist x y ≤ k) M (k * ε)
-      (∑ i ∈ Finset.range k, ENNReal.ofReal (Real.exp (i * ε)) * δ) := by
-  induction k with
-  | zero =>
-    intro x y hxy S
-    have : x = y := hammingDist_eq_zero.mp (Nat.le_zero.mp hxy)
-    subst this
-    simp
-  | succ k ih =>
-    have := (ih.trans h).mono_adj (Adj' := fun x y => hammingDist x y ≤ k + 1)
-      fun x y hxy => exists_hammingDist_le_and_hammingAdjacent hxy
-    convert this using 1
-    · push_cast
-      ring
-    · rw [Finset.sum_range_succ]
+      (∑ i ∈ Finset.range k, ENNReal.ofReal (Real.exp (i * ε)) * δ) :=
+  h.dist_le (fun _ _ hxy => hammingDist_eq_zero.mp hxy)
+    (fun _ _ _ hxy => exists_hammingDist_le_and_hammingAdjacent hxy) k
 
 /-- Group privacy for pure privacy: an `(ε, 0)`-private mechanism for Hamming adjacency is
 `(k ε, 0)`-private for datasets at Hamming distance at most `k` (the Hamming-distance form of
 [DworkRoth2014, Theorem 2.2]). -/
 theorem hammingDist_le_of_pure (h : DifferentiallyPrivate HammingAdjacent M ε 0) (k : ℕ) :
-    DifferentiallyPrivate (fun x y => hammingDist x y ≤ k) M (k * ε) 0 := by
-  simpa using h.hammingDist_le k
+    DifferentiallyPrivate (fun x y => hammingDist x y ≤ k) M (k * ε) 0 :=
+  h.dist_le_of_pure (fun _ _ hxy => hammingDist_eq_zero.mp hxy)
+    (fun _ _ _ hxy => exists_hammingDist_le_and_hammingAdjacent hxy) k
 
 /-- Group privacy with the additive term `k exp ((k - 1) ε) δ` of the footnote to
 [DworkRoth2014, Theorem 2.2], for `0 ≤ ε`. -/
 theorem hammingDist_le' (h : DifferentiallyPrivate HammingAdjacent M ε δ) (hε : 0 ≤ ε) (k : ℕ) :
     DifferentiallyPrivate (fun x y => hammingDist x y ≤ k) M (k * ε)
-      (k * ENNReal.ofReal (Real.exp ((k - 1 : ℕ) * ε)) * δ) := by
-  refine (h.hammingDist_le k).mono le_rfl ?_
-  calc ∑ i ∈ Finset.range k, ENNReal.ofReal (Real.exp (i * ε)) * δ
-      ≤ ∑ _i ∈ Finset.range k, ENNReal.ofReal (Real.exp ((k - 1 : ℕ) * ε)) * δ := by
-        refine Finset.sum_le_sum fun i hi => ?_
-        have hi' : i ≤ k - 1 := by
-          have := Finset.mem_range.mp hi; omega
-        gcongr
-    _ = k * ENNReal.ofReal (Real.exp ((k - 1 : ℕ) * ε)) * δ := by
-        rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_assoc]
+      (k * ENNReal.ofReal (Real.exp ((k - 1 : ℕ) * ε)) * δ) :=
+  h.dist_le' (fun _ _ hxy => hammingDist_eq_zero.mp hxy)
+    (fun _ _ _ hxy => exists_hammingDist_le_and_hammingAdjacent hxy) hε k
 
 end DifferentiallyPrivate
 
@@ -187,13 +167,8 @@ theorem DifferentiallyPrivate.pi {ι X Y : Type*} [Fintype ι] [Finite Y]
   · subst hxy'
     exact le_mul_of_one_le_left zero_le (ENNReal.one_le_ofReal.mpr (Real.one_le_exp hε))
   obtain ⟨i, hi⟩ := Function.ne_iff.mp hxy'
-  have hrest : ∀ j ∈ Finset.univ.erase i, M j (x j) (r j) = M j (y j) (r j) := by
-    intro j hj
-    have hji : j ≠ i := Finset.ne_of_mem_erase hj
-    have : x j = y j := by
-      by_contra hne
-      exact hji (hxy hne hi)
-    rw [this]
+  have hrest : ∀ j ∈ Finset.univ.erase i, M j (x j) (r j) = M j (y j) (r j) := fun j hj => by
+    rw [hxy.eq_of_ne hi (Finset.ne_of_mem_erase hj)]
   rw [← Finset.mul_prod_erase _ _ (Finset.mem_univ i),
     ← Finset.mul_prod_erase _ _ (Finset.mem_univ i), Finset.prod_congr rfl hrest, ← mul_assoc]
   gcongr

@@ -7,11 +7,18 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.HardDistribution
+public import CslibFrontier.Computability.Circuit.Boolean.DenseRestrictionPredictor
+import CslibFrontier.Computability.Circuit.Boolean.DepthFunctions
+import CslibFrontier.Computability.Circuit.Boolean.HardDistribution
 import CslibFrontier.Probability.Chernoff
-import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Event
-import Mathlib.Tactic
+import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Tactic.GCongr
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Push
+import Mathlib.Tactic.Ring
 
 /-!
 # Hard sets for shallow formulas
@@ -86,9 +93,8 @@ private theorem pow_mul_exp_hardSetSize_lt_one (n t : ℕ) :
     have : (0 : ℝ) ≤ 2 ^ t * (4 * n + 4) := by positivity
     nlinarith
   have hexp : Real.exp (-(3 * (hardSetSize n t : ℝ) / 42350)) ≤ Real.exp (-c) ^ 2 ^ t := by
-    rw [← Real.exp_nat_mul, Real.exp_le_exp]
-    push_cast
-    linarith
+    rw [← Real.exp_natCast_mul, Real.exp_le_exp]
+    cast_linarith
   have hlt : c * Real.exp (-c) < 1 := by
     rw [Real.exp_neg, mul_inv_lt_iff₀ (Real.exp_pos c), one_mul]
     linarith [Real.add_one_le_exp c]
@@ -234,8 +240,8 @@ theorem exists_hardSet_of_spread (g : BitString n → Bool) {t K : ℕ} {ν : PM
     by_contra hall
     push Not at hall
     have : ∑ y, w y ≤ ∑ y, w y * bad y := Finset.sum_le_sum fun y _ => by
-      have : (1 : ℝ) ≤ bad y := by exact_mod_cast Nat.one_le_iff_ne_zero.2 (hall y)
-      nlinarith [hw0 y]
+      have hbad : 1 ≤ bad y := Nat.one_le_iff_ne_zero.2 (hall y)
+      cast_nlinarith [hw0 y]
     linarith
   refine ⟨Finset.univ.filter fun x => y x = true, fun F hF => ?_⟩
   have hFH : F.eval interpretation ∈ H :=
@@ -313,6 +319,30 @@ theorem formulaDepth_le_add_of_forall_exists_agree (g : BooleanFunction n) (t : 
     formulaDepth g ≤ t + 4 * Nat.clog 2 n + Nat.clog 2 (4 * n + 4) + 32 := by
   have := formulaDepth_le_of_forall_exists_agree g t h
   have := clog_hardSetSize_le n t
+  omega
+
+-- Concrete nonvacuous consequence at `n = 80, t = 0`: some 80-bit function has formula depth
+-- above `69 = 0 + 4 ⌈log₂ 80⌉ + ⌈log₂ 324⌉ + 32`, so Lemma 6.3 yields a nonempty set `S` on
+-- which no depth-`0` formula agrees with `g` on `2|S|/3` points.
+private example : ∃ g : BooleanFunction 80, ∃ S : Finset (BitString 80), S.Nonempty ∧
+    ∀ F : Formula signature 80, F.depthWith binaryCost ≤ 0 →
+      3 * (S.filter fun x => F.eval interpretation x = g x).card < 2 * S.card := by
+  obtain ⟨g, hg⟩ := exists_lt_formulaDepth (n := 80) (t := 69) (by
+    have hpow {a b c : ℕ} (ha : a ≤ 2 ^ 9) (hbc : 9 * b ≤ c) : a ^ b < 2 * 2 ^ c := by
+      have h₁ : a ^ b ≤ 2 ^ c :=
+        (Nat.pow_le_pow_left ha b).trans ((pow_mul 2 9 b).symm.le.trans
+          (Nat.pow_le_pow_right two_pos hbc))
+      have h₂ : 0 < 2 ^ c := pow_pos two_pos c
+      omega
+    exact hpow (by norm_num) (by norm_num))
+  refine ⟨g, ?_⟩
+  by_contra hno
+  push Not at hno
+  have h := formulaDepth_le_add_of_forall_exists_agree g 0 fun S hS => by
+    obtain ⟨F, hF, hagree⟩ := hno S hS
+    exact ⟨F, hF, hagree⟩
+  have h80 : Nat.clog 2 80 = 7 := by decide
+  have h324 : Nat.clog 2 (4 * 80 + 4) = 9 := by decide
   omega
 
 end Cslib.Circuits.Boolean

@@ -8,22 +8,27 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Agreement
-public import CslibFrontier.Computability.Circuit.Boolean.Spira
+import CslibFrontier.Computability.Circuit.Boolean.Spira
+import CslibFrontier.Computability.Circuit.Formula.Composition
 import CslibFrontier.Computability.Circuit.Formula.RestrictionCount
-public import CslibFrontier.Computability.Circuit.Boolean.Formula.Restriction
 import CslibFrontier.Foundations.Combinatorics.HalvingCover
-import Mathlib.Tactic
+import Mathlib.Algebra.Order.BigOperators.Group.List
+import Mathlib.Tactic.FinCases
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.SplitIfs
 
 /-!
 # Agreement on two instances
 
-[ChukhinKulikovMihajlinSmal2026], Theorem 1.5 (printed pp. 2, 8–9; PDF pp. 3, 9–10): for a
-partial function `f` on `n` bits with `|f⁻¹(0)|, |f⁻¹(1)| ≥ 2`,
-`D(f) ≤ D(Agr₂(f)) + ⌈log₂ n⌉ + 1` and `L(f) ≤ 2 n L(Agr₂(f))`. These are
-`partialFormulaDepth_le_agreement_two` and `partialFormulaSize_le_agreement_two`. Both follow
-from one construction: `exists_computesPartial_of_agreement_two` turns a formula `H` for
-`Agr₂(f)` with depth `d` and `ℓ` leaves into a formula for `f` with depth at most
-`d + ⌈log₂ n⌉ + 1` and at most `2 n ℓ` leaves.
+[ChukhinKulikovMihajlinSmal2026], Theorem 1.5 (printed pp. 2, 8–9; PDF pp. 3, 9–10): for any
+partial Boolean function `f` on `n` bits, `D(f) ≤ D(Agr₂(f)) + ⌈log₂ n⌉ + 1`
+(`partialFormulaDepth_le_agreement_two`), and when `|f⁻¹(0)|, |f⁻¹(1)| ≥ 2`,
+`L(f) ≤ 2 n L(Agr₂(f))` (`partialFormulaSize_le_agreement_two`). When both preimages have size at
+least `2`, both follow from one construction: `exists_computesPartial_of_agreement_two` turns a
+formula `H` for `Agr₂(f)` with depth `d` and `ℓ` leaves into a formula for `f` with depth at most
+`d + ⌈log₂ n⌉ + 1` and at most `2 n ℓ` leaves. When a preimage has size at most `1`, a constant or
+a single (negated) minterm directly computes `f` in depth at most `⌈log₂ n⌉`, so the depth bound
+needs no cardinality hypotheses.
 
 The proof follows the source, which adapts [BeimelBenDanielKushilevitzWeinreb2010], Theorem 4.
 If `H` reads only one of its two input blocks, fixing the other block computes `f`. Otherwise
@@ -38,10 +43,10 @@ distinct row and column, gives one of two things:
 Each term has depth `max {d, ⌈log₂ n⌉} + 1`. The balanced tree over the terms adds
 `⌈log₂ t⌉ ≤ min {d, ⌈log₂ n⌉}`, because `t ≤ ℓ ≤ 2 ^ d`.
 
-`partialFormulaSize` is the source's `L(f)` for partial functions; on total functions it is
-`formulaSize` (`partialFormulaSize_some`).
+`partialFormulaSize` (defined in `PartialKarchmerWigderson`) is the source's `L(f)` for partial
+functions; on total functions it is `formulaSize` (`partialFormulaSize_some`).
 
-Two points differ from the source; neither changes the statement.
+Three points differ from the source; none changes the theorem on its stated domain.
 * The source proves the sharper intermediate bound `L(f) ≤ min {n, ℓ} (ℓ + n)`; the construction
   here records only its consequence `2 n ℓ`, which is the bound Theorem 1.5 states.
 * The source bounds the distinct rows by `2 ^ a` for `a` the number of distinct variables of the
@@ -49,11 +54,10 @@ Two points differ from the source; neither changes the statement.
   multiplicity. This is weaker, but still gives `t ≤ a + 1 ≤ ℓ` when `H` reads both blocks.
   The source's degenerate case, where `H` depends on only one string, becomes "`H` has no leaf
   in one block".
-
-## Main definitions
-
-* `Cslib.Circuits.Boolean.partialFormulaSize`: the least leaf size of a formula computing a
-  partial function.
+* [ChukhinKulikovMihajlinSmal2026], Section 3.1 (printed pp. 6–7; PDF pp. 7–8), counts constant
+  leaves in `L(f)`, whereas `partialFormulaSize` uses `Formula.leafSize` (input leaves only). Under
+  `|f⁻¹(0)|, |f⁻¹(1)| ≥ 2`, both `f` and `Agr₂(f)` are non-constant, so constant folding
+  (`Formula.exists_eval_eq_leafCount_le`) equates the two measures on both sides of Theorem 1.5.
 
 ## Main results
 
@@ -131,6 +135,11 @@ private theorem leafSize_restrict_le (H : Formula signature (2 * n)) (i : Fin 2)
     (w : BitString n) : (restrict H i w).leafSize ≤ H.leafSize :=
   leafSize_bind_le (fun p => by split_ifs <;> simp) H
 
+private theorem depthWith_minterm_le (w : BitString n) :
+    (minterm w).depthWith binaryCost ≤ Nat.clog 2 n := by
+  simpa [minterm] using depthWith_binaryCost_andList_le (d := 0)
+    (l := (List.finRange n).map (literal w)) (by simp)
+
 /-- `F`, negated when `c` is `true`. -/
 private def negIf (c : Bool) (F : Formula signature n) : Formula signature n :=
   if c then F.not else F
@@ -152,7 +161,7 @@ For `b = true` it is `⋀_w (H(x, w) ∨ EQ_w(x))`; for `b = false` it is the du
 `⋁_w (H(w, x) ∧ ¬EQ_w(x))`, written with negations. -/
 private def coverFormula (H : Formula signature (2 * n)) (i : Fin 2) (b : Bool)
     (ws : List (BitString n)) : Formula signature n :=
-  negIf (!b) (andList (ws.map fun w => (negIf (!b) (restrict H i w)).or (eqFormula w)))
+  negIf (!b) (andList (ws.map fun w => (negIf (!b) (restrict H i w)).or (minterm w)))
 
 /-- **The covering formula computes `f`** ([ChukhinKulikovMihajlinSmal2026], proof of
 Theorem 1.5): if `f` is `b` on every `w ∈ ws`, and every input where `f` is `!b` has some
@@ -165,32 +174,17 @@ private theorem computesPartial_coverFormula {H : Formula signature (2 * n)}
     (coverFormula H i b ws).ComputesPartial f := by
   intro x c hx
   simp only [coverFormula, eval_negIf, eval_andList, List.all_map, Function.comp_def, eval_or,
-    eval_restrict, eval_eqFormula]
-  by_cases hc : c = b
-  · subst hc
-    have hall : (ws.all fun w => ((!c ^^ H.eval interpretation (place i x w)) ||
-        decide (x = w))) = true := by
-      refine List.all_eq_true.2 fun w hw => ?_
-      by_cases hxw : x = w
-      · simp [hxw]
-      · rw [eval_place hH i hxw hx (hws w hw)]
-        cases c <;> simp
-    rw [hall]
-    cases c <;> rfl
-  · have hc' : c = !b := by cases b <;> cases c <;> simp_all
-    subst hc'
+    eval_restrict, eval_minterm]
+  rcases eq_or_ne c b with rfl | hc
+  · suffices ∀ w ∈ ws, H.eval interpretation (place i x w) = c ∨ x = w by
+      cases c <;> simpa [List.all_eq_true] using this
+    exact fun w hw => by_cases .inr fun hxw => .inl (eval_place hH i hxw hx (hws w hw))
+  · obtain rfl : c = !b := by cases b <;> cases c <;> simp_all
     obtain ⟨w, hw, hHw⟩ := hcov x hx
-    have hxw : x ≠ w := fun h => by
-      have := hws w hw
-      rw [← h, hx] at this
-      cases b <;> simp at this
-    have hall : (ws.all fun w => ((!b ^^ H.eval interpretation (place i x w)) ||
-        decide (x = w))) = false := by
-      refine List.all_eq_false.2 ⟨w, hw, ?_⟩
-      rw [hHw]
-      cases b <;> simp [hxw]
-    rw [hall]
-    cases b <;> rfl
+    have hxw : x ≠ w := fun h =>
+      Bool.not_ne_self b (Option.some.inj ((h ▸ hx).symm.trans (hws w hw)))
+    have hmem : ∃ w ∈ ws, H.eval interpretation (place i x w) = !b ∧ x ≠ w := ⟨w, hw, hHw, hxw⟩
+    cases b <;> simpa [List.all_eq_false] using hmem
 
 private theorem depthWith_coverFormula_le (H : Formula signature (2 * n)) (i : Fin 2) (b : Bool)
     (ws : List (BitString n)) :
@@ -198,25 +192,23 @@ private theorem depthWith_coverFormula_le (H : Formula signature (2 * n)) (i : F
       max (H.depthWith binaryCost) (Nat.clog 2 n) + 1 + Nat.clog 2 ws.length := by
   rw [coverFormula, depthWith_negIf]
   simpa using depthWith_binaryCost_andList_le (d := max (H.depthWith binaryCost) (Nat.clog 2 n) + 1)
-    (l := ws.map fun w => (negIf (!b) (restrict H i w)).or (eqFormula w)) (by
+    (l := ws.map fun w => (negIf (!b) (restrict H i w)).or (minterm w)) (by
       simp only [List.mem_map]
       rintro _ ⟨w, -, rfl⟩
       simp only [depthWith_or, depthWith_negIf, binaryCost_or]
       have := depthWith_restrict_le H i w
-      have := depthWith_eqFormula_le w
+      have := depthWith_minterm_le w
       omega)
 
 private theorem leafSize_coverFormula_le (H : Formula signature (2 * n)) (i : Fin 2) (b : Bool)
     (ws : List (BitString n)) :
     (coverFormula H i b ws).leafSize ≤ ws.length * (H.leafSize + n) := by
-  rw [coverFormula, leafSize_negIf]
-  refine (leafSize_andList_le _).trans ?_
+  rw [coverFormula, leafSize_negIf, leafSize_andList]
   refine (List.sum_le_length_nsmul _ (H.leafSize + n) fun L hL => ?_).trans (by simp)
   simp only [List.map_map, List.mem_map, Function.comp_apply] at hL
   obtain ⟨w, -, rfl⟩ := hL
-  simp only [leafSize_or, leafSize_negIf]
+  simp only [leafSize_or, leafSize_negIf, leafSize_minterm]
   have := leafSize_restrict_le H i w
-  have := leafSize_eqFormula_le w
   omega
 
 /-- If `H` reads no bit of block `j ≠ i`, then `H` with block `j` fixed computes `f` on block
@@ -250,20 +242,18 @@ private theorem card_image_key_le (H : Formula signature (2 * n)) (i : Fin 2)
     (S : Finset (BitString n)) : (S.image (key H i)).card ≤ 2 ^ H.leafSizeIn (blockBits n i) := by
   set U := blockBits n i
   have hsplit (x w : BitString n) :
-      place i x w = U.piecewise (place i x fun _ => false) (place i (fun _ => false) w) := by
-    apply blocksEquiv.injective
-    funext j
-    simp only [blocksEquiv_apply, block_piecewise, block_place, U]
-    split_ifs <;> rfl
+      place i x w = U.piecewise (place i x fun _ => false) (place i (fun _ => false) w) :=
+    blocksEquiv.injective <| funext fun j => by
+      simp only [blocksEquiv_apply, block_piecewise, block_place, U]
+      split_ifs <;> rfl
   refine le_trans (Finset.card_le_card (t := (Finset.univ.image fun z : BitString (2 * n) =>
       fun z' => H.eval interpretation (U.piecewise z z')).image
         fun g w => g (place i (fun _ => false) w)) fun g hg => ?_)
-    (Finset.card_image_le.trans (card_image_eval_piecewise_le interpretation U H))
+    ((Finset.card_image_le.trans (card_image_eval_piecewise_le interpretation U H)).trans_eq
+      (by rw [Fintype.card_bool]))
   obtain ⟨x, -, rfl⟩ := Finset.mem_image.1 hg
-  refine Finset.mem_image.2 ⟨_, Finset.mem_image.2 ⟨place i x fun _ => false,
-    Finset.mem_univ _, rfl⟩, ?_⟩
-  funext w
-  simp only [key, hsplit x w]
+  exact Finset.mem_image.2 ⟨_, Finset.mem_image.2 ⟨place i x fun _ => false,
+    Finset.mem_univ _, rfl⟩, funext fun w => by simp only [key, hsplit x w]⟩
 
 open Classical in
 /-- One representative in `S` of each distinct value of `k` on `S`. -/
@@ -322,120 +312,84 @@ theorem exists_computesPartial_of_agreement_two
   set a := H.leafSizeIn (blockBits n 0)
   set a' := H.leafSizeIn (blockBits n 1)
   have hsum : a + a' ≤ ℓ := by
-    have := H.sum_leafSizeIn_le_leafSize (s := Finset.univ) (pairwiseDisjoint_blockBits n)
-    simpa [Fin.sum_univ_two] using this
-  have hℓ : ℓ ≤ 2 ^ d := leafSize_le_two_pow_depthWith_binaryCost H
-  have hpos : 0 < n := by
-    rcases Nat.eq_zero_or_pos n with rfl | h
-    · have := (Fintype.card_subtype_le (fun x : BitString 0 => f x = some true)).trans_lt'
-        (hcard true)
-      simp at this
-    · exact h
-  -- If `H` reads only one block, fixing the other block computes `f`.
+    simpa [Fin.sum_univ_two] using H.sum_leafSizeIn_le_leafSize (pairwiseDisjoint_blockBits n)
+  have hpos : 0 < n := Nat.pos_of_ne_zero fun hn =>
+    absurd ((hcard true).trans (Fintype.card_subtype_le _)) (by simp [hn])
   have hdeg (i j : Fin 2) (hij : j ≠ i) (h0 : H.leafSizeIn (blockBits n j) = 0) :
-      ∃ G : Formula signature n, G.ComputesPartial f ∧ G.depthWith binaryCost ≤ d +
-        Nat.clog 2 n + 1 ∧ G.leafSize ≤ 2 * n * ℓ :=
-    ⟨restrict H i fun _ => false,
-      computesPartial_restrict_of_leafSizeIn_eq_zero hH hcard hij h0 _,
+      ∃ G : Formula signature n, G.ComputesPartial f ∧
+        G.depthWith binaryCost ≤ d + Nat.clog 2 n + 1 ∧ G.leafSize ≤ 2 * n * ℓ :=
+    ⟨restrict H i fun _ => false, computesPartial_restrict_of_leafSizeIn_eq_zero hH hcard hij h0 _,
       (depthWith_restrict_le H i _).trans (by omega),
       (leafSize_restrict_le H i _).trans (by nlinarith)⟩
   rcases Nat.eq_zero_or_pos a with ha | ha
   · exact hdeg 1 0 (by decide) ha
   rcases Nat.eq_zero_or_pos a' with ha' | ha'
   · exact hdeg 0 1 (by decide) ha'
-  -- The rows and columns of `H` on `f⁻¹(0) × f⁻¹(1)`, one representative for each distinct one.
   set F0 := Finset.univ.filter fun x => f x = some false
   set F1 := Finset.univ.filter fun x => f x = some true
-  have hdisj : Disjoint F0 F1 := Finset.disjoint_filter.2 fun x _ h0 h1 => by
-    rw [h0] at h1
-    cases h1
   have hunion : F0.card + F1.card ≤ 2 ^ n := by
-    rw [← Finset.card_union_of_disjoint hdisj]
+    rw [← Finset.card_union_of_disjoint
+      (Finset.disjoint_filter.2 fun _ _ h0 h1 => by cases h0.symm.trans h1)]
     simpa using Finset.card_le_univ (F0 ∪ F1)
-  have hF0 : F0.card = Fintype.card {x // f x = some false} := card_filter_eq false
-  have hF1 : F1.card = Fintype.card {x // f x = some true} := card_filter_eq true
-  -- At most `2 ^ a` representatives of the rows in block `i`, and fewer than `2 ^ n`.
   have hreps (i : Fin 2) (S S' : Finset (BitString n)) (hS : S.card + S'.card ≤ 2 ^ n)
       (hS' : 2 ≤ S'.card) : (reps S (key H i)).card ≤ 2 ^ H.leafSizeIn (blockBits n i) ∧
         (reps S (key H i)).card + 1 ≤ 2 ^ n :=
-    ⟨(card_reps_le _ _).trans (card_image_key_le H i S), by
-      have := Finset.card_le_card (reps_subset S (key H i))
-      omega⟩
-  set R := reps F0 (key H 0)
-  set C := reps F1 (key H 1)
-  have hR : R.card ≤ 2 ^ a ∧ R.card + 1 ≤ 2 ^ n := hreps 0 F0 F1 hunion (hF1 ▸ hcard true)
-  have hC : C.card ≤ 2 ^ a' ∧ C.card + 1 ≤ 2 ^ n :=
-    hreps 1 F1 F0 (by omega) (hF0 ▸ hcard false)
-  -- `⌈log₂ (r + 1)⌉ ≤ min {n, ℓ}` when there are at most `2 ^ e` rows and `e < ℓ`.
-  have hclog {r e : ℕ} (hr : r ≤ 2 ^ e ∧ r + 1 ≤ 2 ^ n) (he : e + 1 ≤ ℓ) :
-      Nat.clog 2 (r + 1) ≤ n ∧ Nat.clog 2 (r + 1) ≤ ℓ := by
-    refine ⟨Nat.clog_le_of_le_pow hr.2, (Nat.clog_le_of_le_pow ?_).trans he⟩
-    rw [pow_succ]
-    have := Nat.one_le_two_pow (n := e)
-    omega
-  rcases Finset.exists_cover_zero_or_one (fun x y => H.eval interpretation (place 0 x y)) R C with
+    ⟨(card_reps_le _ _).trans (card_image_key_le H i S),
+      (Nat.add_le_add_right (Finset.card_le_card (reps_subset _ _)) 1).trans (by omega)⟩
+  have hR := hreps 0 F0 F1 hunion (card_filter_eq true ▸ hcard true)
+  have hC := hreps 1 F1 F0 (by omega) (card_filter_eq false ▸ hcard false)
+  have hfinish (i : Fin 2) (b : Bool) (ws : List (BitString n)) {r e : ℕ}
+      (hr : r ≤ 2 ^ e ∧ r + 1 ≤ 2 ^ n) (he : e + 1 ≤ ℓ) (hlen : ws.length ≤ Nat.clog 2 (r + 1))
+      (hws : ∀ w ∈ ws, f w = some b)
+      (hcov : ∀ x, f x = some (!b) → ∃ w ∈ ws, H.eval interpretation (place i x w) = !b) :
+      ∃ G : Formula signature n, G.ComputesPartial f ∧
+        G.depthWith binaryCost ≤ d + Nat.clog 2 n + 1 ∧ G.leafSize ≤ 2 * n * ℓ := by
+    have hr' : r + 1 ≤ 2 ^ (e + 1) :=
+      (Nat.add_le_add hr.1 (Nat.one_le_two_pow (n := e))).trans_eq (by rw [pow_succ, Nat.mul_two])
+    obtain ⟨hd, hl⟩ := bounds_of_le (leafSize_le_two_pow_depthWith_binaryCost H)
+      (hlen.trans (Nat.clog_le_of_le_pow hr.2)) (hlen.trans ((Nat.clog_le_of_le_pow hr').trans he))
+    exact ⟨coverFormula H i b ws, computesPartial_coverFormula hH i hws hcov,
+      (depthWith_coverFormula_le H i b ws).trans hd, (leafSize_coverFormula_le H i b ws).trans hl⟩
+  rcases Finset.exists_cover_zero_or_one (fun x y => H.eval interpretation (place 0 x y))
+      (reps F0 (key H 0)) (reps F1 (key H 1)) with
     ⟨cs, hcs, hlen, hcov⟩ | ⟨rs, hrs, hlen, hcov⟩
-  · -- Some columns `v₁, …, v_t ∈ f⁻¹(1)` cover `f⁻¹(0)` with zeros.
-    have hb := hclog hR (by omega)
-    obtain ⟨hd, hl⟩ := bounds_of_le hℓ (hlen.trans hb.1) (hlen.trans hb.2)
-    refine ⟨coverFormula H 0 true cs, computesPartial_coverFormula hH 0
-      (fun w hw => (Finset.mem_filter.1 (reps_subset _ _ (hcs w hw))).2) fun x hx => ?_,
-      (depthWith_coverFormula_le H 0 true cs).trans hd,
-      (leafSize_coverFormula_le H 0 true cs).trans hl⟩
-    obtain ⟨r, hr, hkey⟩ := exists_mem_reps F0 (key H 0) (Finset.mem_filter.2 ⟨Finset.mem_univ _,
-      hx⟩)
+  · refine hfinish 0 true cs hR (by omega) hlen
+      (fun w hw => (Finset.mem_filter.1 (reps_subset _ _ (hcs w hw))).2) fun x hx => ?_
+    obtain ⟨r, hr, hkey⟩ := exists_mem_reps F0 _ (Finset.mem_filter.2 ⟨Finset.mem_univ _, hx⟩)
     obtain ⟨c, hc, hrc⟩ := hcov r hr
     exact ⟨c, hc, by simpa [key, hrc] using (congrFun hkey c).symm⟩
-  · -- Some rows `u₁, …, u_t ∈ f⁻¹(0)` cover `f⁻¹(1)` with ones.
-    have hb := hclog hC (by omega)
-    obtain ⟨hd, hl⟩ := bounds_of_le hℓ (hlen.trans hb.1) (hlen.trans hb.2)
-    refine ⟨coverFormula H 1 false rs, computesPartial_coverFormula hH 1
-      (fun w hw => (Finset.mem_filter.1 (reps_subset _ _ (hrs w hw))).2) fun y hy => ?_,
-      (depthWith_coverFormula_le H 1 false rs).trans hd,
-      (leafSize_coverFormula_le H 1 false rs).trans hl⟩
-    obtain ⟨c, hc, hkey⟩ := exists_mem_reps F1 (key H 1) (Finset.mem_filter.2 ⟨Finset.mem_univ _,
-      hy⟩)
+  · refine hfinish 1 false rs hC (by omega) hlen
+      (fun w hw => (Finset.mem_filter.1 (reps_subset _ _ (hrs w hw))).2) fun y hy => ?_
+    obtain ⟨c, hc, hkey⟩ := exists_mem_reps F1 _ (Finset.mem_filter.2 ⟨Finset.mem_univ _, hy⟩)
     obtain ⟨r, hr, hrc⟩ := hcov c hc
-    refine ⟨r, hr, ?_⟩
-    have := congrFun hkey r
-    simp only [key, place_swap] at this
-    rw [place_swap, ← this]
-    exact hrc
+    exact ⟨r, hr, by simpa [key, place_swap, hrc] using (congrFun hkey r).symm⟩
 
-/-- **[ChukhinKulikovMihajlinSmal2026], Theorem 1.5, depth.** If `|f⁻¹(0)|, |f⁻¹(1)| ≥ 2`,
-then `D(f) ≤ D(Agr₂(f)) + ⌈log₂ n⌉ + 1`. -/
-theorem partialFormulaDepth_le_agreement_two
-    (hT : 2 ≤ Fintype.card {x // f x = some true}) (hF : 2 ≤ Fintype.card {x // f x = some false}) :
+/-- **[ChukhinKulikovMihajlinSmal2026], Theorem 1.5, depth.** For every partial Boolean function
+`f` on `n` bits, `D(f) ≤ D(Agr₂(f)) + ⌈log₂ n⌉ + 1`. -/
+theorem partialFormulaDepth_le_agreement_two (f : BitString n → Option Bool) :
     partialFormulaDepth f ≤ partialFormulaDepth (agreement 2 f) + Nat.clog 2 n + 1 := by
-  obtain ⟨H, hH, hd⟩ := exists_computesPartial_depthWith_eq (agreement 2 f)
-  obtain ⟨G, hG, hGd, -⟩ := exists_computesPartial_of_agreement_two hT hF hH
-  exact (partialFormulaDepth_le hG).trans (hd ▸ hGd)
-
-/-- The least leaf size of a De Morgan formula computing the partial function `f`, the source's
-`L(f)`. -/
-noncomputable def partialFormulaSize (f : BitString n → Option Bool) : ℕ :=
-  sInf {L | ∃ F : Formula signature n, F.ComputesPartial f ∧ F.leafSize = L}
-
-/-- The partial formula size is at most the leaf size of every formula computing the function. -/
-theorem partialFormulaSize_le {F : Formula signature n} (hF : F.ComputesPartial f) :
-    partialFormulaSize f ≤ F.leafSize :=
-  Nat.sInf_le ⟨F, hF, rfl⟩
-
-/-- Some formula attains the partial formula size. -/
-theorem exists_computesPartial_leafSize_eq (f : BitString n → Option Bool) :
-    ∃ F : Formula signature n, F.ComputesPartial f ∧ F.leafSize = partialFormulaSize f :=
-  Nat.sInf_mem (s := {L | ∃ F : Formula signature n, F.ComputesPartial f ∧ F.leafSize = L}) <|
-    let ⟨F, hF⟩ := exists_computesPartial f
-    ⟨_, F, hF, rfl⟩
-
-/-- On a total function, the partial formula size is the formula size. -/
-theorem partialFormulaSize_some (g : BooleanFunction n) :
-    partialFormulaSize (fun x => some (g x)) = formulaSize g := by
-  refine le_antisymm ?_ ?_
-  · obtain ⟨F, hF, hL⟩ := exists_computes_leafSize_eq g
-    exact (partialFormulaSize_le hF.computesPartial).trans hL.le
-  · obtain ⟨F, hF, hL⟩ := exists_computesPartial_leafSize_eq fun x => some (g x)
-    exact (formulaSize_le fun x => hF x _ rfl).trans hL.le
+  have hle1 (b : Bool) (h : Fintype.card {x // f x = some b} ≤ 1) :
+      partialFormulaDepth f ≤ Nat.clog 2 n := by
+    rcases Nat.le_one_iff_eq_zero_or_eq_one.1 h with h0 | h1
+    · rw [partialFormulaDepth_eq_zero_of_isEmpty
+        (by cases b <;> [right; left] <;> exact Fintype.card_eq_zero_iff.1 h0)]
+      exact Nat.zero_le _
+    · obtain ⟨⟨v, hv⟩, huniq⟩ := Fintype.card_eq_one_iff.1 h1
+      refine (partialFormulaDepth_le (F := negIf (!b) (minterm v)) fun x c hx => ?_).trans
+        ((depthWith_negIf (!b) (minterm v)).le.trans (depthWith_minterm_le v))
+      rw [eval_negIf, eval_minterm]
+      rcases eq_or_ne c b with rfl | hcb
+      · have hxv : x = v := congrArg Subtype.val (huniq ⟨x, hx⟩)
+        cases c <;> simp [hxv]
+      · have hxv : x ≠ v := fun h => hcb (Option.some.inj ((h ▸ hx).symm.trans hv))
+        cases b <;> cases c <;> simp_all
+  by_cases hT : 2 ≤ Fintype.card {x // f x = some true}
+  · by_cases hF : 2 ≤ Fintype.card {x // f x = some false}
+    · obtain ⟨H, hH, hd⟩ := exists_computesPartial_depthWith_eq (agreement 2 f)
+      obtain ⟨G, hG, hGd, -⟩ := exists_computesPartial_of_agreement_two hT hF hH
+      exact (partialFormulaDepth_le hG).trans (hd ▸ hGd)
+    · exact (hle1 false (by omega)).trans (by omega)
+  · exact (hle1 true (by omega)).trans (by omega)
 
 /-- **[ChukhinKulikovMihajlinSmal2026], Theorem 1.5, size.** If `|f⁻¹(0)|, |f⁻¹(1)| ≥ 2`,
 then `L(f) ≤ 2 n L(Agr₂(f))`. -/
@@ -445,6 +399,13 @@ theorem partialFormulaSize_le_agreement_two
   obtain ⟨H, hH, hL⟩ := exists_computesPartial_leafSize_eq (agreement 2 f)
   obtain ⟨G, hG, -, hGL⟩ := exists_computesPartial_of_agreement_two hT hF hH
   exact (partialFormulaSize_le hG).trans (hL ▸ hGL)
+
+/-- Non-vacuity witness at `n = 2`: the first-bit function has two inputs on each side, giving
+`L(f) ≤ 4 · L(Agr₂(f))`. -/
+private example :
+    let f : BitString 2 → Option Bool := fun x => some (x 0)
+    partialFormulaSize f ≤ 4 * partialFormulaSize (agreement 2 f) :=
+  partialFormulaSize_le_agreement_two (by decide) (by decide)
 
 end Boolean
 

@@ -53,7 +53,7 @@ theorem outgoing_subset_used (es : Log F) : es.outgoing ⊆ es.used := by
   induction es with
   | nil => exact List.Subset.refl _
   | cons e es ih =>
-    intro o ho
+    rintro o ho
     rcases List.mem_append.mp ho with ho | ho
     · exact List.mem_cons_of_mem _ (List.mem_append_left _ ho)
     · exact List.mem_cons_of_mem _ (List.mem_append_right _ (ih ho))
@@ -91,7 +91,7 @@ theorem parent?_sound (es : Log F) (v : V) {p : Parent F}
 /-- A skipped partner already has an actual output port at this original constraint. -/
 theorem SameParent.exists_output {es : Log F} {v : V} {i : Fin F.length}
     (h : es.SameParent v i) :
-    ∃ o ∈ es.outgoing, o.var = v ∧ o.1 = i := by
+    ∃ o ∈ es.outgoing, o.var = v ∧ o.constraint = i := by
   unfold SameParent at h
   split at h
   · exact False.elim h
@@ -102,7 +102,7 @@ theorem SameParent.exists_output {es : Log F} {v : V} {i : Fin F.length}
 /-- In an edge instance a skipped feasible partner is the exact already-used positional port.
 This uses the source's distinct-variable-within-a-scope convention. -/
 theorem SameParent.mem_outgoing (hF : EdgeInstance F) {es : Log F} {b : Occurrence F}
-    (h : es.SameParent b.var b.1) : b ∈ es.outgoing := by
+    (h : es.SameParent b.var b.constraint) : b ∈ es.outgoing := by
   obtain ⟨o, ho, hv, hi⟩ := h.exists_output
   exact hF.eq_of_constraint_eq hv hi ▸ ho
 
@@ -123,23 +123,20 @@ theorem mem_arcs (es : Log F) {a : Arc F} (ha : a ∈ es.arcs) :
         ht.trans (Nat.lt_succ_self _)⟩
 
 /-- All arcs of the converted DAG have supported endpoints, including isolated roots. -/
-theorem toDAG_supported (rs : List V) (es : Log F) : (es.toDAG rs).Supported := by
-  intro a ha
+theorem toDAG_supported (rs : List V) (es : Log F) : (es.toDAG rs).Supported := fun a ha => by
   have hm : a ∈ es.arcs := List.mem_toFinset.mp ha
-  refine ⟨List.mem_toFinset.mpr (List.mem_append_right _
-    (List.mem_map.mpr ⟨a.occurrence, (es.mem_arcs hm).1, rfl⟩)), ?_⟩
-  exact List.mem_toFinset.mpr (List.mem_map.mpr ⟨a, hm, rfl⟩)
+  exact ⟨List.mem_toFinset.mpr (List.mem_append_right _
+    (List.mem_map.mpr ⟨a.occurrence, (es.mem_arcs hm).1, rfl⟩)),
+    List.mem_toFinset.mpr (List.mem_map.mpr ⟨a, hm, rfl⟩)⟩
 
 /-- A visited variable belongs to the converted DAG even when it is an isolated root. -/
 theorem Visited.mem_vars {rs : List V} {es : Log F} {v : V}
     (hv : es.Visited rs v) : v ∈ (es.toDAG rs).vars := by
-  apply List.mem_toFinset.mpr
   rcases hv with hv | hv
-  · exact List.mem_append_left _ hv
-  · rw [children_eq_map_outgoing] at hv
-    obtain ⟨o, ho, rfl⟩ := List.mem_map.mp hv
-    exact List.mem_append_right _
-      (List.mem_map.mpr ⟨o, es.outgoing_subset_used ho, rfl⟩)
+  · exact List.mem_toFinset.mpr (List.mem_append_left _ hv)
+  · obtain ⟨o, ho, rfl⟩ := List.mem_map.mp (children_eq_map_outgoing es ▸ hv)
+    exact List.mem_toFinset.mpr (List.mem_append_right _
+      (List.mem_map.mpr ⟨o, es.outgoing_subset_used ho, rfl⟩))
 
 omit [DecidableEq V] in
 /-- Original occurrences of converted arcs are exactly the used ports. -/
@@ -171,8 +168,7 @@ theorem scan_outputs_mono (rs : List V) (es : Log F) (input : Occurrence F)
   | cons b bs ih =>
     simp only [scan] at h
     split at h
-    · intro o ho
-      exact ih _ h (List.mem_append_left _ ho)
+    · exact fun _ ho => ih _ h (List.mem_append_left _ ho)
     · split at h
       · exact ih _ h
       · cases h
@@ -182,28 +178,25 @@ already present at a copy of this same original constraint (step 4b). This is sa
 one actual completed scan, not a reachability assumption. -/
 theorem scan_saturated (hF : EdgeInstance F) (rs : List V) (es : Log F)
     (input : Occurrence F) (bs os : List (Occurrence F))
-    (hbs : ∀ b ∈ bs, b.1 = input.1) {out : List (Occurrence F)}
+    (hbs : ∀ b ∈ bs, b.constraint = input.constraint) {out : List (Occurrence F)}
     (h : scan rs es input os bs = .continued out) :
     ∀ b ∈ bs, b ∈ out ++ es.outgoing := by
   induction bs generalizing os with
   | nil => simp
   | cons b bs ih =>
     simp only [scan] at h
-    have htail : ∀ c ∈ bs, c.1 = input.1 := fun c hc => hbs c (List.mem_cons_of_mem b hc)
+    have htail : ∀ c ∈ bs, c.constraint = input.constraint :=
+      fun c hc => hbs c (List.mem_cons_of_mem b hc)
     split at h
-    next hn =>
-      have hm := scan_outputs_mono rs es input bs (os ++ [b]) h
-      intro c hc
+    · intro c hc
       rcases List.mem_cons.mp hc with rfl | hc
-      · exact List.mem_append_left _ (hm (by simp))
+      · exact List.mem_append_left _ (scan_outputs_mono rs es input bs (os ++ [c]) h (by simp))
       · exact ih _ htail h c hc
-    next hv =>
-      split at h
+    · split at h
       next hp =>
-        have hb : b ∈ os ++ es.outgoing := by
-          change b ∈ Log.outgoing ((⟨input, os⟩ : Expansion F) :: es)
-          apply Log.SameParent.mem_outgoing hF
-          simpa only [hbs b List.mem_cons_self] using hp
+        have hb : b ∈ os ++ es.outgoing :=
+          Log.SameParent.mem_outgoing (es := (⟨input, os⟩ : Expansion F) :: es) hF
+            (by simpa only [hbs b List.mem_cons_self] using hp)
         intro c hc
         rcases List.mem_cons.mp hc with rfl | hc
         · rcases List.mem_append.mp hb with hb | hb

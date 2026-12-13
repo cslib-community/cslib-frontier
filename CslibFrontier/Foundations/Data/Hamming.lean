@@ -11,6 +11,8 @@ public import Cslib.Init
 public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Data.Finset.Density
 public import Mathlib.InformationTheory.Hamming
+public import Mathlib.SetTheory.Cardinal.Finite
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
@@ -30,9 +32,12 @@ Two functions are at Hamming distance one when they differ at exactly one coordi
 distance one (`hammingDist_update_of_ne`), and two functions at distance at most one that differ
 at a coordinate differ only there (`update_eq_of_hammingDist_le_one`). Updating two functions at
 the same coordinate changes their distance only through that coordinate
-(`hammingDist_update_update`). The pairs of `A × B` at Hamming distance one are the edges of the
-Hamming graph between `A` and `B` (`hammingEdges`); counting them from either side gives the same
-number (`card_hammingEdges_comm`, `card_hammingEdges_eq_sum_card_filter`).
+(`hammingDist_update_update`). Translating two functions by a common function keeps their
+distance (`hammingDist_add_left`), and the distance between functions on `ι₁ ⊕ ι₂` is the sum of
+the distances between their halves (`hammingDist_sum_type`). The pairs of `A × B` at Hamming
+distance one are the edges of the Hamming graph between `A` and `B` (`hammingEdges`); counting
+them from either side gives the same number (`card_hammingEdges_comm`,
+`card_hammingEdges_eq_sum_card_filter`).
 
 ## Main definitions
 
@@ -48,6 +53,9 @@ number (`card_hammingEdges_comm`, `card_hammingEdges_eq_sum_card_filter`).
 * `update_eq_of_hammingDist_le_one`, `update_not_eq_of_hammingDist_le_one`: functions at distance
   at most one differ at most at one coordinate.
 * `hammingDist_update_update`: updating two functions at the same coordinate.
+* `hammingDist_add_left`, `hammingDist_add_right`: translations are isometries.
+* `hammingNorm_sum_type`, `hammingDist_sum_type`: the Hamming norm and distance on `ι₁ ⊕ ι₂` add
+  over the two halves.
 * `card_hammingEdges_eq_sum_card_filter`: counting the edges of the Hamming graph.
 -/
 
@@ -59,6 +67,11 @@ open scoped BigOperators
 variable {ι : Type*} [Fintype ι] {β : ι → Type*} [∀ i, DecidableEq (β i)]
 
 /-! ### Relative Hamming distance -/
+
+/-- The Hamming distance counts the subtype of coordinates where the two functions differ. -/
+theorem natCard_ne_eq_hammingDist (x y : ∀ i, β i) :
+    Nat.card ({i | x i ≠ y i} : Set ι) = hammingDist x y := by
+  simp only [Nat.card_eq_fintype_card, Fintype.card_subtype, Set.mem_ofPred_eq, hammingDist]
 
 /-- The coordinates where two functions agree and those where they differ make up all the
 coordinates. -/
@@ -111,15 +124,12 @@ theorem exists_hammingDist_le_and_hammingDist_le {x y : ∀ i, β i} {r s : ℕ}
 theorem hammingDist_eq_one_iff {x y : ∀ i, β i} :
     hammingDist x y = 1 ↔ ∃ i, x i ≠ y i ∧ ∀ j, j ≠ i → x j = y j := by
   rw [hammingDist, card_eq_one]
-  constructor
+  refine ⟨?_, fun ⟨i, hi, h⟩ => ⟨i, Finset.ext fun j => ?_⟩⟩
   · rintro ⟨i, hi⟩
     have hmem (j : ι) : x j ≠ y j ↔ j = i := by simpa using Finset.ext_iff.1 hi j
     exact ⟨i, (hmem i).2 rfl, fun j hj => not_not.1 fun h => hj ((hmem j).1 h)⟩
-  · rintro ⟨i, hi, h⟩
-    refine ⟨i, Finset.ext fun j => ?_⟩
-    by_cases hj : j = i
-    · subst hj
-      simpa using hi
+  · by_cases hj : j = i
+    · simpa [hj] using hi
     · simpa [hj] using h j hj
 
 /-- Changing one coordinate to a new value moves to Hamming distance one. -/
@@ -132,12 +142,10 @@ the `i`-th coordinate of the first to that of the second gives the second. -/
 theorem update_eq_of_hammingDist_le_one [DecidableEq ι] {x y : ∀ i, β i}
     (h : hammingDist x y ≤ 1) {i : ι} (hi : x i ≠ y i) : update x i (y i) = y := by
   funext j
-  by_cases hj : j = i
-  · subst hj
-    exact update_self _ _ _
+  rcases eq_or_ne j i with rfl | hj
+  · exact update_self _ _ _
   · rw [update_of_ne hj]
-    by_contra hne
-    exact hj (card_le_one.1 h j (by simpa using hne) i (by simpa using hi))
+    exact not_ne_iff.1 fun hne => hj (card_le_one.1 h j (by simpa using hne) i (by simpa using hi))
 
 /-- Two Boolean functions at Hamming distance at most one that differ at `i` differ only at `i`:
 the second is the first with its `i`-th bit flipped. -/
@@ -150,16 +158,40 @@ that coordinate. -/
 theorem hammingDist_update_update [DecidableEq ι] (x y : ∀ i, β i) (i : ι) (a b : β i) :
     hammingDist (update x i a) (update y i b) + (if x i ≠ y i then 1 else 0) =
       hammingDist x y + (if a ≠ b then 1 else 0) := by
-  have h (u v : ∀ i, β i) : hammingDist u v =
-      (if u i ≠ v i then 1 else 0) + ∑ j ∈ univ.erase i, if u j ≠ v j then 1 else 0 := by
-    rw [hammingDist, card_filter]
-    exact (add_sum_erase _ _ (mem_univ i)).symm
-  have hrest : ∑ j ∈ univ.erase i, (if update x i a j ≠ update y i b j then 1 else 0) =
-      ∑ j ∈ univ.erase i, if x j ≠ y j then 1 else 0 :=
-    sum_congr rfl fun j hj => by
-      rw [update_of_ne (ne_of_mem_erase hj), update_of_ne (ne_of_mem_erase hj)]
-  rw [h (update x i a) (update y i b), h x y, hrest, update_self, update_self]
-  ring
+  simp only [hammingDist, card_filter]
+  rw [sum_apply_update_of_mem (mem_univ i)
+      (fun j v => if v ≠ update y i b j then (1 : ℕ) else 0), update_self,
+    sum_apply_update_of_notMem (notMem_erase i univ) (fun j v => if x j ≠ v then 1 else 0),
+    ← add_sum_erase _ (fun j => if x j ≠ y j then 1 else 0) (mem_univ i)]
+  ac_rfl
+
+/-! ### Translations and disjoint unions -/
+
+/-- Translating two functions by the same function on the left keeps their Hamming distance. -/
+@[simp] theorem hammingDist_add_left [∀ i, Add (β i)] [∀ i, IsLeftCancelAdd (β i)]
+    (a x y : ∀ i, β i) :
+    hammingDist (a + x) (a + y) = hammingDist x y :=
+  hammingDist_comp (fun i b => a i + b) fun i => add_right_injective (a i)
+
+/-- Translating two functions by the same function on the right keeps their Hamming distance. -/
+@[simp] theorem hammingDist_add_right [∀ i, Add (β i)] [∀ i, IsRightCancelAdd (β i)]
+    (x y a : ∀ i, β i) :
+    hammingDist (x + a) (y + a) = hammingDist x y :=
+  hammingDist_comp (fun i b => b + a i) fun i => add_left_injective (a i)
+
+/-- The Hamming norm of a function on `ι₁ ⊕ ι₂` is the sum of the norms of its two halves. -/
+theorem hammingNorm_sum_type {ι₁ ι₂ α : Type*} [Fintype ι₁] [Fintype ι₂] [Zero α]
+    [DecidableEq α] (v : ι₁ ⊕ ι₂ → α) :
+    hammingNorm v = hammingNorm (fun i => v (.inl i)) + hammingNorm (fun j => v (.inr j)) := by
+  simp only [hammingNorm, card_filter, Fintype.sum_sum_type]
+
+/-- The Hamming distance between functions on `ι₁ ⊕ ι₂` is the sum of the distances between their
+two halves. -/
+theorem hammingDist_sum_type {ι₁ ι₂ α : Type*} [Fintype ι₁] [Fintype ι₂] [DecidableEq α]
+    (v w : ι₁ ⊕ ι₂ → α) :
+    hammingDist v w = hammingDist (fun i => v (.inl i)) (fun i => w (.inl i)) +
+      hammingDist (fun j => v (.inr j)) (fun j => w (.inr j)) := by
+  simp only [hammingDist, card_filter, Fintype.sum_sum_type]
 
 /-- The pairs of `A × B` at Hamming distance one: the edges of the Hamming graph between `A` and
 `B`. -/
@@ -177,9 +209,9 @@ is in `B`, and they are at Hamming distance one. -/
 /-- There are as many edges from `A` to `B` as from `B` to `A`. -/
 theorem card_hammingEdges_comm (A B : Finset (∀ i, β i)) :
     #(hammingEdges A B) = #(hammingEdges B A) :=
-  card_bij (fun e _ => e.swap) (fun e he => by simp_all [hammingDist_comm])
-    (fun _ _ _ _ h => Prod.swap_injective h)
-    fun e he => ⟨e.swap, by simp_all [hammingDist_comm]⟩
+  card_equiv (Equiv.prodComm _ _) fun e => by
+    simp only [mem_hammingEdges, Equiv.prodComm_apply, Prod.fst_swap, Prod.snd_swap]
+    rw [hammingDist_comm e.2 e.1, and_left_comm]
 
 /-- Splitting `B` splits the edges. -/
 theorem card_hammingEdges_filter_add_card_hammingEdges_filter_not (p : (∀ i, β i) → Prop)

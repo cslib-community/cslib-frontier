@@ -10,7 +10,7 @@ import CslibFrontier.Crypto.Computational.HashAndSign
 # Tests for the Collision-Resistant Hash-and-Sign Paradigm
 
 Provides concrete instantiations of `HashAndSign.scheme`, `HashAndSign.collisionFinder`,
-`HashAndSign.baseForger`, and `HashAndSign.fixedCollisionForger` on explicit fixed-length
+`HashAndSign.baseForger`, and `WordSignatureScheme.fixedPairForger` on explicit fixed-length
 signature and compression schemes, verifies compact signature evaluation and verification on
 arbitrary-length bit strings via Merkle–Damgård hashing, checks collision extraction from forgery
 logs, and demonstrates necessity of collision resistance against a constant hash family.
@@ -57,14 +57,14 @@ theorem length_xorCompress (k x : List Bool) : (xorCompress k x).length = k.leng
 
 theorem computableInPolyTime_xorCompress :
     ComputableInPolyTime (fun p : List Bool × List Bool => xorCompress p.1 p.2)
-      (encPair encBits encBits) encBits := by
+      (encProd encBits encBits) encBits := by
   unfold xorCompress padOrTake
   polytime
 
 theorem computableInPolyTime_mdXor :
     ComputableInPolyTime
       (fun p : List Bool × List Bool => merkleDamgard xorCompress p.1 p.2)
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
   computableInPolyTime_merkleDamgard computableInPolyTime_xorCompress
     (fun k x _ => length_xorCompress k x)
 
@@ -81,20 +81,20 @@ noncomputable def mdEchoWordScheme : WordSignatureScheme :=
 -- Signing an arbitrary-length message under a packed key `(sk₀, s)` produces a raw 2-bit digest
 -- signature with no per-signature hash-key overhead:
 example : HashAndSign.sign echoSignatureScheme (merkleDamgard xorCompress)
-      (encPair encBits encBits ([], [false, false])) [false, true] =
+      (encProd encBits encBits ([], [false, false])) [false, true] =
     pure [false, true] := by
-  rw [HashAndSign.sign_encPair]
+  rw [HashAndSign.sign_encProd]
   rfl
 
 -- Verification accepts the matching signature on `[false, true]` and rejects a modified message:
 example : HashAndSign.verify echoSignatureScheme (merkleDamgard xorCompress)
-      (encPair encBits encBits ([], [false, false])) [false, true] [false, true] = true := by
-  rw [HashAndSign.verify_encPair]
+      (encProd encBits encBits ([], [false, false])) [false, true] [false, true] = true := by
+  rw [HashAndSign.verify_encProd]
   decide
 
 example : HashAndSign.verify echoSignatureScheme (merkleDamgard xorCompress)
-      (encPair encBits encBits ([], [false, false])) [] [false, true] = false := by
-  rw [HashAndSign.verify_encPair]
+      (encProd encBits encBits ([], [false, false])) [] [false, true] = false := by
+  rw [HashAndSign.verify_encProd]
   decide
 
 -- Collision extraction from a forgery log: `[false, false]` and `[]` collide under
@@ -113,20 +113,20 @@ example : isCollision (merkleDamgard xorCompress) (fun _ _ => true) 2 [false, fa
 
 /-- Concrete one-query collision forger with identity signature-length bound `bound n = n`. -/
 abbrev idCollisionForger : Forger :=
-  HashAndSign.fixedCollisionForger id [] [true]
+  WordSignatureScheme.fixedPairForger id [] [true]
 
 theorem isOraclePPT_idCollisionForger :
-    IsOraclePPT (encPair encBits encBits) idCollisionForger :=
-  HashAndSign.isOraclePPT_fixedCollisionForger .id' [] [true]
+    IsOraclePPT (encProd encBits encBits) idCollisionForger :=
+  WordSignatureScheme.isOraclePPT_fixedPairForger .id' [] [true]
 
 -- Plain PPT and OraclePPT certificates for the two reduction adversaries of Theorem 13.4:
-example : IsPPT (encPair encBits encBits)
+example : IsPPT (encProd encBits encBits)
     (HashAndSign.collisionFinder echoSignatureScheme (merkleDamgard xorCompress)
       computableInPolyTime_mdXor length_mdXor idCollisionForger) :=
   HashAndSign.isPPT_collisionFinder echoSignatureScheme (merkleDamgard xorCompress)
     computableInPolyTime_mdXor length_mdXor isOraclePPT_idCollisionForger
 
-example : IsOraclePPT (encPair encBits encBits)
+example : IsOraclePPT (encProd encBits encBits)
     (HashAndSign.baseForger (merkleDamgard xorCompress) id idCollisionForger) :=
   HashAndSign.isOraclePPT_baseForger (merkleDamgard xorCompress)
     computableInPolyTime_mdXor .id' isOraclePPT_idCollisionForger
@@ -150,7 +150,7 @@ def constHash (s _ : List Bool) : List Bool := s
 
 theorem computableInPolyTime_constHash :
     ComputableInPolyTime (fun p : List Bool × List Bool => constHash p.1 p.2)
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
   ComputableInPolyTime.fst encBits encBits
 
 theorem length_constHash (s msg : List Bool) : (constHash s msg).length = s.length := rfl

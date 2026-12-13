@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import Mathlib.Analysis.SpecialFunctions.Exp
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Concentration
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Estimating acceptance probabilities by repeated trials
@@ -44,14 +45,16 @@ public section
 namespace Cslib.ProbComp
 
 /-- A repeated success count deviates from its mean with exponentially small probability.
-This unnormalized bound also holds at count zero. -/
-theorem countTrue_deviation (count : ℕ) (program : ProbComp Bool) {ε : ℝ} (hε : 0 ≤ ε) :
+The count must be positive. -/
+theorem countTrue_deviation (count : ℕ) (hcount : 0 < count) (program : ProbComp Bool)
+    {ε : ℝ} (hε : 0 ≤ ε) :
     ((eval (OracleComp.countTrue count program)).toOuterMeasure {successes |
       ε ≤ |(successes : ℝ) - count * (eval program true).toReal|}).toReal ≤
         2 * Real.exp (-2 * ε ^ 2 / count) := by
+  have : Nonempty (Fin count) := Fin.pos_iff_nonempty.mp hcount
   rw [eval_countTrue, PMF.toOuterMeasure_map_apply]
   have h := Probability.PMF.pi_sum_abs_sub_mean_ge (fun _ : Fin count => eval program)
-    (fun _ bit => (bit.toNat : ℝ)) (bound := 1) (by norm_num)
+    (fun _ bit => (bit.toNat : ℝ)) (bound := 1) zero_lt_one
     (by intro i bit _; cases bit <;> norm_num) hε
   simpa [Set.preimage_ofPred_eq, Nat.cast_sum, Fintype.sum_bool] using h
 
@@ -75,7 +78,7 @@ theorem countTrue_average_deviation (count : ℕ) (hcount : 0 < count)
   rw [hevent]
   calc
     _ ≤ 2 * Real.exp (-2 * ((count : ℝ) * ε) ^ 2 / count) :=
-      countTrue_deviation count program (mul_nonneg hc.le hε)
+      countTrue_deviation count hcount program (mul_nonneg hc.le hε)
     _ = _ := by
       congr 2
       field_simp
@@ -97,13 +100,8 @@ theorem countTrue_average_deviation_pow (confidence inverseTolerance : ℕ)
     field_simp
   rw [hexponent] at h
   refine h.trans ?_
-  have hexp : Real.exp (-2) ≤ (1 : ℝ) / 2 := by
-    rw [Real.exp_neg, inv_eq_one_div, div_le_iff₀ (Real.exp_pos 2)]
-    linarith [Real.add_one_le_exp 2]
-  rw [mul_comm (-2), ← Nat.cast_add_one, Real.exp_nat_mul]
-  calc
-    _ ≤ 2 * (1 / 2 : ℝ) ^ (confidence + 1) := by gcongr
-    _ = _ := by rw [pow_succ]; ring
+  have h2 : (2 : ℝ) ≤ Real.exp 2 := by linarith [Real.add_one_le_exp (2 : ℝ)]
+  real_log [h2]
 
 /-- Polynomially many independent draws find a good value except with exponentially small
 probability whenever one draw succeeds with inverse-polynomial probability. The predicate is
@@ -115,23 +113,14 @@ theorem replicate_failure_pow {α : Type} (source : ProbComp α) (good : α → 
     ((eval (OracleComp.replicate ((confidence + 1) * inverseSuccess ^ 2) source)).toOuterMeasure
       {values | ¬ ∃ value ∈ values, good value}).toReal ≤ (1 / 2 : ℝ) ^ confidence := by
   classical
-  have hgood : (eval ((fun value => decide (good value)) <$> source) true).toReal =
-      ((eval source).toOuterMeasure {value | good value}).toReal := by
-    rw [eval_map, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    congr 2
-    ext value
-    simp
   have h := countTrue_average_deviation_pow confidence inverseSuccess hinverse
     ((fun value => decide (good value)) <$> source)
-  rw [hgood] at h
+  rw [eval_map, Cslib.Probability.PMF.map_decide_apply_true] at h
   simp only [OracleComp.countTrue, OracleComp.replicate_map, Functor.map_map, eval_map,
     PMF.toOuterMeasure_map_apply] at h
-  refine le_trans ?_ h
-  apply Probability.PMF.toOuterMeasure_toReal_mono
-  intro values hbad
-  have hzero : (values.map (fun value => decide (good value))).count true = 0 := by
-    rw [List.count_eq_zero]
-    simpa only [List.mem_map, decide_eq_true_eq, Set.mem_ofPred_eq] using hbad
+  refine (Probability.PMF.toOuterMeasure_toReal_mono _ fun values hbad => ?_).trans h
+  have hzero : (values.map fun value => decide (good value)).count true = 0 :=
+    List.count_eq_zero.mpr (by simpa using hbad)
   simpa only [Set.mem_preimage, Set.mem_ofPred_eq, hzero, Nat.cast_zero, zero_div, zero_sub,
     abs_neg, abs_of_nonneg ENNReal.toReal_nonneg] using hsuccess
 
@@ -147,8 +136,7 @@ private theorem testProbabilityLT_error_le_deviation (count numerator denominato
   have hc : (0 : ℝ) < count := by exact_mod_cast hcount
   have hd : (0 : ℝ) < denominator := by exact_mod_cast hdenominator
   rw [OracleComp.testProbabilityLT, eval_map, PMF.toOuterMeasure_map_apply]
-  apply Probability.PMF.toOuterMeasure_toReal_mono
-  intro successes hbad
+  refine Probability.PMF.toOuterMeasure_toReal_mono _ fun successes hbad => ?_
   have hcompare : successes * denominator < count * numerator ↔
       (successes : ℝ) / count < (numerator : ℝ) / denominator := by
     rw [div_lt_div_iff₀ hc hd]
@@ -156,13 +144,11 @@ private theorem testProbabilityLT_error_le_deviation (count numerator denominato
     rw [Nat.mul_comm count]
   change ε ≤ |(successes : ℝ) / count - (eval program true).toReal|
   by_cases htest : successes * denominator < count * numerator
-  · have hlt := hcompare.mp htest
-    simp only [Set.mem_preimage, Set.mem_ofPred_eq, htest, decide_true, ite_true, not_le] at hbad
-    exact le_abs.mpr (Or.inr (by linarith))
-  · have hle := le_of_not_gt (hcompare.not.mp htest)
-    simp only [Set.mem_preimage, Set.mem_ofPred_eq, htest, decide_false,
-      Bool.false_eq_true, ite_false, not_le] at hbad
-    exact le_abs.mpr (Or.inl (by linarith))
+  · simp only [Set.mem_preimage, Set.mem_ofPred_eq, htest, decide_true, ite_true, not_le] at hbad
+    exact le_abs.mpr (.inr (by linarith [hcompare.mp htest]))
+  · simp only [Set.mem_preimage, Set.mem_ofPred_eq, htest, decide_false, Bool.false_eq_true,
+      ite_false, not_le] at hbad
+    exact le_abs.mpr (.inl (by linarith [le_of_not_gt (hcompare.not.mp htest)]))
 
 /-- Except with the Hoeffding error, a true test result implies the probability is at most
 the threshold plus tolerance; a false result implies it is at least the threshold minus tolerance.
@@ -203,12 +189,11 @@ theorem testProbabilityLT_error_pow_of_bounds
       numerator denominator program)).toOuterMeasure
         {below | ¬ if below then (eval program true).toReal ≤ upper
           else lower ≤ (eval program true).toReal}).toReal ≤ (1 / 2 : ℝ) ^ confidence := by
-  refine (Probability.PMF.toOuterMeasure_toReal_mono _ ?_).trans
+  refine (Probability.PMF.toOuterMeasure_toReal_mono _ fun below hbad => ?_).trans
       (testProbabilityLT_error_pow confidence inverseTolerance numerator denominator
         htolerance hdenominator program)
-  intro below hbad
   cases below <;> simp_all only [Set.mem_ofPred_eq, Bool.false_eq_true, ite_false, ite_true]
-  · exact fun h => hbad (hlower.trans h)
-  · exact fun h => hbad (h.trans hupper)
+  · exact hbad ∘ hlower.trans
+  · exact hbad ∘ (·.trans hupper)
 
 end Cslib.ProbComp

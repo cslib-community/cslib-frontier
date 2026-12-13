@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Formula
-public import Mathlib.Data.Fintype.Pi
-import Mathlib.Tactic
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Counting the functions of shallow formulas
@@ -48,7 +47,7 @@ constants at depth `0`, then ANDs and ORs of two earlier functions. -/
 noncomputable def depthFunctions (n : ℕ) : ℕ → Finset (BitString n → Bool)
   | 0 => (Finset.univ.image fun (p : Fin n × Bool) (x : BitString n) => x p.1 == p.2) ∪
       Finset.univ.image fun (b : Bool) (_ : BitString n) => b
-  | t + 1 => (Finset.univ.image fun (b : Bool) => b).biUnion fun b =>
+  | t + 1 => (Finset.univ : Finset Bool).biUnion fun b =>
       ((depthFunctions n t) ×ˢ (depthFunctions n t)).image fun p (x : BitString n) =>
         if b then p.1 x && p.2 x else p.1 x || p.2 x
 
@@ -56,13 +55,15 @@ variable {n : ℕ}
 
 private theorem and_mem {t : ℕ} {f g : BitString n → Bool} (hf : f ∈ depthFunctions n t)
     (hg : g ∈ depthFunctions n t) : (fun x => f x && g x) ∈ depthFunctions n (t + 1) := by
-  simp only [depthFunctions, Finset.mem_biUnion, Finset.mem_image, Finset.mem_product]
-  exact ⟨true, ⟨true, Finset.mem_univ _, rfl⟩, (f, g), ⟨hf, hg⟩, by simp⟩
+  simp only [depthFunctions, Finset.mem_biUnion, Finset.mem_univ, true_and, Finset.mem_image,
+    Finset.mem_product]
+  exact ⟨true, (f, g), ⟨hf, hg⟩, by simp⟩
 
 private theorem or_mem {t : ℕ} {f g : BitString n → Bool} (hf : f ∈ depthFunctions n t)
     (hg : g ∈ depthFunctions n t) : (fun x => f x || g x) ∈ depthFunctions n (t + 1) := by
-  simp only [depthFunctions, Finset.mem_biUnion, Finset.mem_image, Finset.mem_product]
-  exact ⟨false, ⟨false, Finset.mem_univ _, rfl⟩, (f, g), ⟨hf, hg⟩, by simp⟩
+  simp only [depthFunctions, Finset.mem_biUnion, Finset.mem_univ, true_and, Finset.mem_image,
+    Finset.mem_product]
+  exact ⟨false, (f, g), ⟨hf, hg⟩, by simp⟩
 
 /-- An AND (`b = true`) or OR (`b = false`) of two candidates and their negations is a candidate
 one level up, and so is its negation, by De Morgan's laws. -/
@@ -120,11 +121,15 @@ theorem eval_mem_depthFunctions (F : Formula signature n) {t : ℕ}
       rw [e₂, e₁]
       exact ⟨h.2, h.1⟩
     | and =>
-      obtain ⟨t', rfl⟩ : ∃ t', t = t' + 1 := ⟨t - 1, by simp at hF; omega⟩
-      exact gate_mem true (ih 0 (by simp at hF; omega)) (ih 1 (by simp at hF; omega))
+      simp only [depthWith_gate, binaryCost_and] at hF
+      obtain ⟨t', rfl⟩ : ∃ t', t = t' + 1 := ⟨t - 1, by omega⟩
+      have hargs : ∀ j, (args j).depthWith binaryCost ≤ t' := by simpa using hF
+      exact gate_mem true (ih 0 (hargs 0)) (ih 1 (hargs 1))
     | or =>
-      obtain ⟨t', rfl⟩ : ∃ t', t = t' + 1 := ⟨t - 1, by simp at hF; omega⟩
-      exact gate_mem false (ih 0 (by simp at hF; omega)) (ih 1 (by simp at hF; omega))
+      simp only [depthWith_gate, binaryCost_or] at hF
+      obtain ⟨t', rfl⟩ : ∃ t', t = t' + 1 := ⟨t - 1, by omega⟩
+      have hargs : ∀ j, (args j).depthWith binaryCost ≤ t' := by simpa using hF
+      exact gate_mem false (ih 0 (hargs 0)) (ih 1 (hargs 1))
 
 /-- **The count.** There are at most `(4n + 4)^{2^t} / 2` candidate functions of depth `t`. -/
 theorem two_mul_card_depthFunctions_le (t : ℕ) :
@@ -146,15 +151,14 @@ theorem two_mul_card_depthFunctions_le (t : ℕ) :
   | succ t ih =>
     have h : (depthFunctions n (t + 1)).card ≤ 2 * (depthFunctions n t).card ^ 2 := by
       refine Finset.card_biUnion_le.trans ?_
-      refine (Finset.sum_le_sum fun b _ => Finset.card_image_le.trans
+      refine (Finset.sum_le_sum fun _ _ => Finset.card_image_le.trans
         (Finset.card_product _ _).le).trans ?_
-      calc ∑ _b ∈ Finset.univ.image fun (b : Bool) => b,
-            (depthFunctions n t).card * (depthFunctions n t).card
-          ≤ ∑ _b : Bool, (depthFunctions n t).card * (depthFunctions n t).card :=
-            Finset.sum_le_sum_of_subset (Finset.subset_univ _)
-        _ = 2 * (depthFunctions n t).card ^ 2 := by simp [sq]
-    calc 2 * (depthFunctions n (t + 1)).card ≤ (2 * (depthFunctions n t).card) ^ 2 := by
-          nlinarith
+      simp [sq]
+    calc 2 * (depthFunctions n (t + 1)).card
+        ≤ 2 * (2 * (depthFunctions n t).card ^ 2) := Nat.mul_le_mul_left 2 h
+      _ = (2 * (depthFunctions n t).card) ^ 2 := by
+        rw [mul_pow, ← mul_assoc]
+        rfl
       _ ≤ ((4 * n + 4) ^ 2 ^ t) ^ 2 := Nat.pow_le_pow_left ih 2
       _ = (4 * n + 4) ^ 2 ^ (t + 1) := by rw [← pow_mul, pow_succ]
 

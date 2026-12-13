@@ -138,7 +138,7 @@ The timestamp of that predecessor need not be the current timestamp. -/
 @[expose] def SameParent (es : Log F) (v : V) (i : Fin F.length) : Prop :=
   match es.parent? v with
   | none => False
-  | some p => p.output.1 = i
+  | some p => p.output.constraint = i
 
 instance (es : Log F) (v : V) (i : Fin F.length) : Decidable (SameParent es v i) := by
   unfold SameParent
@@ -159,13 +159,11 @@ theorem ancestry_length (es : Log F) (v : V) :
 theorem ancestry_length_le (es : Log F) (v : V) :
     (es.ancestry v).walk.steps.length ≤ es.length := by
   induction es generalizing v with
-  | nil => exact Nat.le_refl 0
+  | nil => rfl
   | cons e es ih =>
     simp only [ancestry]
     split
-    · simpa only [Walk.snoc, List.length_append, List.length_singleton, List.length_cons,
-        List.length_nil]
-        using Nat.add_le_add_right (ih e.input.var) 1
+    · simpa [Walk.snoc] using Nat.add_le_add_right (ih e.input.var) 1
     · exact (ih v).trans (Nat.le_succ _)
 
 /-- Every copy along a reconstructed ancestral path strictly predates the next expansion. -/
@@ -178,8 +176,7 @@ theorem ancestry_time_lt (es : Log F) (v : V) {t : ℕ}
     split at ht
     · rcases List.mem_append.mp ht with ht | ht
       · exact (ih e.input.var ht).trans (Nat.lt_succ_self _)
-      · have he : t = es.length := List.mem_singleton.mp ht
-        simpa only [he, List.length_cons] using Nat.lt_succ_self es.length
+      · simp [List.mem_singleton.mp ht]
     · exact (ih v ht).trans (Nat.lt_succ_self _)
 
 end Log
@@ -194,11 +191,10 @@ end Log
     v ∈ roots f ↔ Inconsistent f v := by
   simp only [roots, List.mem_eraseDups, List.mem_map, List.mem_filter, decide_eq_true_eq]
   constructor
-  · rintro ⟨o, ⟨_, ho⟩, rfl⟩
+  · rintro ⟨_, ⟨_, ho⟩, rfl⟩
     exact ho
   · intro h
-    have hx := h
-    obtain ⟨o, _, ho, _, _⟩ := hx
+    have ⟨o, _, ho, _, _⟩ := h
     exact ⟨o, ⟨mem_incidenceList o, ho ▸ h⟩, ho⟩
 
 /-- The distinct same-constraint partners whose two-port flip is valid, in positional order.
@@ -206,13 +202,13 @@ Testing global validity is equivalent to the source's local test when the base i
 @[expose] def partners (sem : Rel → List Bool → Bool)
     (f : OccurrenceLabeling F Bool) (a : Occurrence F) : List (Occurrence F) :=
   (incidenceList F).filter fun b => decide
-    (a.1 = b.1 ∧ a.var ≠ b.var ∧ ValidLabeling sem (pairFlip f a b))
+    (a.constraint = b.constraint ∧ a.var ≠ b.var ∧ ValidLabeling sem (pairFlip f a b))
 
 /-- Exact feasible-partner scan specification. -/
 @[simp] theorem mem_partners (sem : Rel → List Bool → Bool)
     (f : OccurrenceLabeling F Bool) (a b : Occurrence F) :
     b ∈ partners sem f a ↔
-      a.1 = b.1 ∧ a.var ≠ b.var ∧ ValidLabeling sem (pairFlip f a b) := by
+      a.constraint = b.constraint ∧ a.var ≠ b.var ∧ ValidLabeling sem (pairFlip f a b) := by
   simp [partners, mem_incidenceList]
 
 /-- Terminal scan data before augmentation or contraction. Both ancestry walks and their
@@ -242,7 +238,7 @@ Step 4b ensures a terminal output was not newly discovered at the current copy. 
 @[expose] def right (m : Meeting F) : Ancestry F := m.older.ancestry m.output.var
 
 /-- Terminal copied constraint and its actual chronological timestamp. -/
-@[expose] def copy (m : Meeting F) : Copy F := (m.current.input.1, m.older.length)
+@[expose] def copy (m : Meeting F) : Copy F := ⟨m.current.input.constraint, m.older.length⟩
 
 /-- The forest at the instant the feasible already-visited output is encountered. -/
 @[expose] def toDAG (m : Meeting F) : DAG F :=
@@ -288,7 +284,7 @@ this copy; they participate in both the visited and same-original-parent tests. 
   | outputs, b :: bs =>
     let es : Log F := (⟨input, outputs⟩ : Expansion F) :: older
     if ¬ es.Visited roots b.var then scan roots older input (outputs ++ [b]) bs
-    else if es.SameParent b.var input.1 then scan roots older input outputs bs
+    else if es.SameParent b.var input.constraint then scan roots older input outputs bs
     else .meeting outputs b
 
 /-- A forest-growing run stops at exhaustion or the first augmentation/blossom event.
@@ -315,6 +311,12 @@ instance : DecidableEq (Result F)
   | .blossom _, .exhausted _ => isFalse (by intro h; cases h)
   | .blossom _, .augment _ => isFalse (by intro h; cases h)
 
+/-- Erasing a member of `remaining` and then filtering strictly decreases its length. -/
+theorem length_filter_erase_lt {α : Type*} [BEq α] [LawfulBEq α] {remaining : List α} {a : α}
+    {p : α → Bool} (ha : a ∈ remaining) :
+    ((remaining.erase a).filter p).length < remaining.length :=
+  (Nat.lt_succ_of_le (List.length_filter_le p _)).trans_eq (List.length_erase_add_one ha)
+
 /-- Run steps 2–5. The remaining incidence list is the termination measure; each continuation
 erases the selected input, regardless of any newly discovered children. The final filter only
 removes additional used ports. No unbounded fresh timestamp or variable-label scan is used. -/
@@ -331,13 +333,7 @@ removes additional used ports. No unbounded fresh timestamp or variable-label sc
       let next : Log F := (⟨input, outputs⟩ : Expansion F) :: es
       run sem f rs next ((remaining.erase input).filter fun a => decide (a ∉ next.used))
 termination_by remaining.length
-decreasing_by
-  have hm : input ∈ remaining := List.mem_of_find?_eq_some _hnext
-  have hpos : 0 < remaining.length := List.length_pos_of_mem hm
-  have herase := List.length_erase_of_mem hm
-  have hfilter := List.length_filter_le (fun a => decide (a ∉
-    Log.used ((⟨input, outputs⟩ : Expansion F) :: es))) (remaining.erase input)
-  omega
+decreasing_by exact length_filter_erase_lt (List.mem_of_find?_eq_some _hnext)
 
 /-- Fresh Algorithm 1 forest search. Preconditions about edge instances, validity and even
 delta-matroids belong to correctness theorems; the program itself is total on arbitrary CSPs. -/

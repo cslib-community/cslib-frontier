@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Multiword.Mul
 public import CslibFrontier.Computability.WordRAM.Multiword.Sub
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # Framed checked multiword arithmetic
@@ -24,7 +25,6 @@ that are not source operands. Register lists are fixed when constructing the cod
 
 ## Main results
 
-* `Schoolbook.preserves_program`: the syntactic register frame for schoolbook multiplication.
 * `Schoolbook.exec_framed`: full multiplication with the digit-register frame.
 * `Schoolbook.exec_eighteen_framed`: arbitrary layouts of eighteen-digit operands and a
   thirty-six-digit product, in exactly 2465 instructions.
@@ -39,7 +39,7 @@ that are not source operands. Register lists are fixed when constructing the cod
 * [Cormen, Leiserson, Rivest and Stein, *Introduction to Algorithms*][CLRS2009].
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM.Multiword
 
@@ -49,113 +49,12 @@ namespace Arithmetic
 
 /-- Arithmetic preserves memory and all registers outside the destinations and the four
 reserved workspace registers. -/
-def Frame (x y : Data (r + 4)) (ds : List (Fin (r + 4))) : Prop :=
+@[expose] def Frame (x y : Data (r + 4)) (ds : List (Fin (r + 4))) : Prop :=
   y.mem = x.mem ∧ ∀ i, 4 ≤ i.val → i ∉ ds → y.regs i = x.regs i
 
 end Arithmetic
 
 namespace Schoolbook
-
-/-- A multiplication cell writes only its output digit and arithmetic workspace. -/
-private theorem preserves_cell (a b d i : Fin (r + 4)) (hi : Workspace.IsDigit i) (hid : i ≠ d) :
-    (cell a b d).Preserves i := by
-  obtain ⟨ht, hc, _, _⟩ := Workspace.digit_ne hi
-  simp only [cell, Code.Preserves, Op.dest_bin, ne_eq, Option.some.injEq]
-  exact ⟨Ne.symm ht, Ne.symm ht, Ne.symm ht, Ne.symm hid, Ne.symm hc⟩
-
-/-- Every digit register outside a row's destinations is syntactically preserved. -/
-private theorem preserves_row (a : Fin (r + 4)) (bs ds : List (Fin (r + 4)))
-    (i : Fin (r + 4)) (hi : Workspace.IsDigit i) (hid : i ∉ ds) :
-    (row a bs ds).Preserves i := by
-  have hc := (Workspace.digit_ne hi).2.1
-  induction bs generalizing ds with
-  | nil =>
-    simpa only [row, Code.Preserves, Op.dest, ne_eq, Option.some.injEq] using Ne.symm hc
-  | cons b bs ih =>
-    cases ds with
-    | nil =>
-      simpa only [row, Code.Preserves, Op.dest, ne_eq, Option.some.injEq] using Ne.symm hc
-    | cons d ds =>
-      exact ⟨preserves_cell a b d i hi (fun he => hid (by simp [he])),
-        ih ds (fun hm => hid (by simp [hm]))⟩
-
-/-- Every digit register outside all row destinations is syntactically preserved. -/
-private theorem preserves_rows (as bs ds os : List (Fin (r + 4)))
-    (i : Fin (r + 4)) (hi : Workspace.IsDigit i) (hid : i ∉ ds ++ os) :
-    (rows as bs ds os).Preserves i := by
-  have hc := (Workspace.digit_ne hi).2.1
-  induction as generalizing bs ds os with
-  | nil =>
-    simpa only [rows, Code.Preserves, Op.dest, ne_eq, Option.some.injEq] using Ne.symm hc
-  | cons a as ih =>
-    cases os with
-    | nil =>
-      simpa only [rows, Code.Preserves, Op.dest, ne_eq, Option.some.injEq] using Ne.symm hc
-    | cons d os =>
-      simp only [rows, Code.Preserves, Op.dest, ne_eq, Option.some.injEq]
-      refine ⟨Ne.symm hc, preserves_row a bs ds i hi (fun hm => hid (by simp [hm])),
-        ?_, ih (Workspace.zero :: bs) (ds ++ [d]) os ?_⟩
-      · simpa only [Code.Preserves, Op.dest, ne_eq, Option.some.injEq] using
-          (show d ≠ i from fun he => hid (by simp [he]))
-      · intro hm
-        apply hid
-        simpa only [List.mem_append, List.mem_singleton, List.mem_cons, or_assoc,
-          List.not_mem_nil, false_or] using hm
-
-/-- Clearing an accumulator preserves every digit register outside it. -/
-private theorem preserves_clear (ds : List (Fin (r + 4)))
-    (i : Fin (r + 4)) (hi : Workspace.IsDigit i) (hid : i ∉ ds) :
-    (clear ds).Preserves i := by
-  induction ds with
-  | nil =>
-    simpa only [clear, Code.Preserves, Op.dest, ne_eq, Option.some.injEq] using
-      Ne.symm (Workspace.digit_ne hi).2.1
-  | cons d ds ih =>
-    refine ⟨?_, ih (fun hm => hid (by simp [hm]))⟩
-    simpa only [Code.Preserves, Op.dest, ne_eq, Option.some.injEq] using
-      (show d ≠ i from fun he => hid (by simp [he]))
-
-/-- Radix initialization writes only the four reserved workspace registers. -/
-private theorem preserves_setup (i : Fin (r + 4)) (hi : Workspace.IsDigit i) :
-    (Workspace.setup (r := r)).Preserves i := by
-  obtain ⟨ht, hc, hb, hz⟩ := Workspace.digit_ne hi
-  simp only [Workspace.setup, Code.Preserves, Op.width, Op.bin, Op.dest,
-    ne_eq, Option.some.injEq]
-  exact ⟨Ne.symm ht, Ne.symm hc, Ne.symm hb, Ne.symm hc, Ne.symm hb, Ne.symm hz⟩
-
-/-- Multiplication writes only destination digits and the four reserved workspace registers. -/
-theorem preserves_program (as bs ds os : List (Fin (r + 4)))
-    (i : Fin (r + 4)) (hi : Workspace.IsDigit i) (hid : i ∉ ds ++ os) :
-    (program as bs ds os).Preserves i :=
-  ⟨preserves_setup i hi, preserves_clear ds i hi (fun hm => hid (by simp [hm])),
-    preserves_rows as bs ds os i hi hid⟩
-
-/-- Clear a digit list, with its full frame and exact cost. -/
-private theorem exec_clear_framed {w : ℕ} (ds : List (Fin (r + 4)))
-    (hds : ∀ i ∈ ds, Workspace.IsDigit i) (hnd : ds.Nodup) (x : Data (r + 4)) :
-    ∃ y, Exec w (clear ds) x y (ds.length + 1) ∧
-      (∀ i ∈ ds, y.regs i = 0) ∧ Arithmetic.Frame x y ds := by
-  induction ds generalizing x with
-  | nil =>
-    let y := x.set Workspace.carry (x.regs Workspace.carry)
-    have he : Exec w (clear []) x y 1 := by ram_eval [clear, y]
-    exact ⟨y, he, by simp, rfl, fun i hi hid =>
-      he.regs_eq (preserves_clear [] i hi hid)⟩
-  | cons d ds ih =>
-    let z := x.set d 0
-    obtain ⟨y, hey, hy, hyf⟩ := ih (fun i hi => hds i (by simp [hi]))
-      (List.nodup_cons.mp hnd).2 z
-    have hez : Exec w (.op (.const (B := .standard) d 0)) x z 1 := by ram_eval [z]
-    have he : Exec w (clear (d :: ds)) x y ((d :: ds).length + 1) := by
-      simpa only [clear, List.length_cons, Nat.add_comm, Nat.add_left_comm,
-        Nat.add_assoc] using hez.seq hey
-    refine ⟨y, he, ?_, hyf.1, fun i hi hid =>
-      he.regs_eq (preserves_clear (d :: ds) i hi hid)⟩
-    intro i hi
-    rcases List.mem_cons.mp hi with rfl | hi
-    · rw [hyf.2 i (hds i (by simp)) (List.nodup_cons.mp hnd).1]
-      simp [z]
-    · exact hy i hi
 
 /-- Full multiplication preserves every non-destination digit register. The destination lists
 and operands have arbitrary fixed lengths and arbitrary disjoint register layouts. -/
@@ -200,47 +99,6 @@ namespace Difference
 
 open Workspace
 
-/-- Subtraction without a sign hypothesis, retaining the exact final borrow equation.
-This is the arithmetic core used before clearing a negative result. -/
-private theorem exec_borrow_framed {w : ℕ} (hw : 2 ≤ w) (bs ds : List (Fin (r + 4)))
-    (hlen : bs.length = ds.length) (hbs : ∀ b ∈ bs, IsDigit b)
-    (hds : ∀ d ∈ ds, IsDigit d) (hnd : ds.Nodup) (hdis : List.Disjoint bs ds)
-    (x : Data (r + 4))
-    (hb : Multiword.Bounded (radix w) x bs) (hd : Multiword.Bounded (radix w) x ds) :
-    ∃ y, Exec w (program w bs ds) x y (6 * ds.length + 4) ∧
-      Multiword.Bounded (radix w) y ds ∧ y.regs borrow ≤ 1 ∧ y.regs one = 1 ∧
-      Multiword.value (radix w) y ds + Multiword.value (radix w) x bs =
-        Multiword.value (radix w) x ds + radix w ^ ds.length * y.regs borrow ∧
-      Arithmetic.Frame x y ds := by
-  let z := ((x.set base (radix w)).set one 1).set borrow 0
-  have hz (i : Fin (r + 4)) (hi : IsDigit i) : z.regs i = x.regs i := by
-    have hne : i ≠ borrow ∧ i ≠ base ∧ i ≠ one := by
-      dsimp only [IsDigit] at hi
-      simp only [ne_eq, Fin.ext_iff, borrow, base, one]
-      omega
-    simp only [z, Data.set_regs, Function.update_apply, hne.1, hne.2.1, hne.2.2,
-      ↓reduceIte]
-  have hzvalue (es : List (Fin (r + 4))) (hes : ∀ i ∈ es, IsDigit i) :
-      Multiword.value (radix w) z es = Multiword.value (radix w) x es :=
-    Multiword.value_congr fun i hi => hz i (hes i hi)
-  obtain ⟨y, he, hyd, hyc, hyeq, hyf⟩ := exec_digits hw bs ds hlen hbs hds hnd hdis z
-    (by simp [z, base, one, borrow]) (by simp [z, one, borrow])
-    (fun i hi => by rw [hz i (hbs i hi)]; exact hb i hi)
-    (fun i hi => by rw [hz i (hds i hi)]; exact hd i hi) (by simp [z])
-  have hsetup : Exec (B := .standard) w
-      (ram[base ← #(radix w); one ← #1; borrow ← #0]) x z 3 := by
-    ram_eval [z, radix_fits hw, fits_one (by omega : w ≠ 0), base, one, borrow]
-  have he' : Exec w (program w bs ds) x y (6 * ds.length + 4) := by
-    convert hsetup.seq he using 1 <;> [rfl; omega]
-  refine ⟨y, he', hyd, hyc, ?_, ?_, hyf.1,
-    fun i hi hid => he'.regs_eq (preserves_program w bs ds i hi hid)⟩
-  · rw [hyf.2 one (fun hm => ?_) (by simp [one, total]) (by simp [one])]
-    · simp [z, one, borrow]
-    · have := hds one hm
-      simp [IsDigit] at this
-  · have hzb : z.regs borrow = 0 := by simp [z]
-    simpa only [hzvalue bs hbs, hzvalue ds hds, hzb, Nat.add_zero] using hyeq
-
 /-- Subtraction followed by clearing its output exactly when the final borrow is one.
 The second alternative is a self-copy, so both branches are executable for empty lists. -/
 def truncatingProgram (w : ℕ) (bs ds : List (Fin (r + 4))) : Code .standard (r + 4) :=
@@ -252,17 +110,13 @@ theorem preserves_truncatingProgram (w : ℕ) (bs ds : List (Fin (r + 4)))
     (i : Fin (r + 4)) (hi : IsDigit i) (hid : i ∉ ds) :
     (truncatingProgram w bs ds).Preserves i := by
   refine ⟨preserves_program w bs ds i hi hid, Schoolbook.preserves_clear ds i hi hid, ?_⟩
-  have hc : i ≠ borrow := by
-    dsimp only [IsDigit] at hi
-    simp only [ne_eq, Fin.ext_iff, borrow]
-    omega
-  simpa only [Code.Preserves, Op.dest, ne_eq, Option.some.injEq] using Ne.symm hc
+  simpa only [Code.Preserves, Op.dest, ne_eq, Option.some.injEq] using Ne.symm (digit_ne hi).2.1
 
 /-- Exact static size of truncating subtraction, including both branch bodies. -/
 theorem size_truncatingProgram (w : ℕ) (bs ds : List (Fin (r + 4)))
     (hlen : bs.length = ds.length) :
     (truncatingProgram w bs ds).size = 7 * ds.length + 8 := by
-  simp only [truncatingProgram, Code.size, size_program w bs ds hlen, Schoolbook.size_clear]
+  simp only [truncatingProgram, Program.Code.size, size_program w bs ds hlen, Schoolbook.size_clear]
   omega
 
 /-- General natural-number subtraction, including underflow. The result is `Nat.sub`,
@@ -279,53 +133,30 @@ theorem exec_truncating {w : ℕ} (hw : 2 ≤ w) (bs ds : List (Fin (r + 4)))
       Multiword.value (radix w) y ds =
         Multiword.value (radix w) x ds - Multiword.value (radix w) x bs ∧
       Arithmetic.Frame x y ds := by
-  obtain ⟨z, he, hzd, hzc, hzo, hzeq, hzf⟩ :=
-    exec_borrow_framed hw bs ds hlen hbs hds hnd hdis x hb hd
-  by_cases hc : z.regs borrow = 1
-  · obtain ⟨y, hey, hy, hyf⟩ := Schoolbook.exec_clear_framed (w := w) ds hds hnd z
-    have hbranch : Exec w
-        (.branch (.eq borrow one) (Schoolbook.clear ds) (.op (.copy borrow borrow)))
-        z y (ds.length + 2) := by
-      exact hey.branch_pos (show (Cond.eq borrow one).Holds z from hc.trans hzo.symm)
-    have he' := he.seq hbranch
+  refine WP.exists_execWithin ?_
+  unfold truncatingProgram
+  wram_call (let ⟨z, hez, hrest⟩ := exec_borrow hw bs ds hlen hbs hds hnd hdis x hb hd
+      ⟨z, hez.within, hrest⟩) with z ⟨hzd, hzc, hzo, hzeq, hzm, hzp⟩
+  wram_exec * [hzo]
+  case pos =>
     have hlt : Multiword.value (radix w) x ds < Multiword.value (radix w) x bs := by
-      have hyv : Multiword.value (radix w) z ds < radix w ^ ds.length := by
-        exact Nat.ofDigits_lt_base_pow_length (one_lt_radix hw)
-          (by
-            intro a ha
-            obtain ⟨i, hi, rfl⟩ := List.mem_map.mp ha
-            exact hzd i hi) |>.trans_eq (by simp)
+      have hyv := Multiword.value_lt_pow hzd
       rw [hc, Nat.mul_one] at hzeq
       omega
-    refine ⟨y, ⟨_, ?_, he'⟩, ?_, ?_, hyf.1.trans hzf.1,
-      fun i hi hid => he'.regs_eq (preserves_truncatingProgram w bs ds i hi hid)⟩
-    · exact Nat.add_le_add_left (le_max_left _ _) _
-    · intro i hi
-      rw [hy i hi]
-      have := one_lt_radix hw
-      omega
-    · rw [Nat.sub_eq_zero_of_le (Nat.le_of_lt hlt)]
-      exact Multiword.value_eq_zero_of_forall hy
-  · have hc0 : z.regs borrow = 0 := by omega
-    let y := z.set borrow (z.regs borrow)
-    have hey : Exec w (.op (.copy (B := .standard) borrow borrow)) z y 1 := by
-      ram_eval [y]
-    have hbranch := hey.branch_neg (pos := Schoolbook.clear ds)
-      (show ¬(Cond.eq borrow one).Holds z from fun h => hc (h.trans hzo))
-    have he' := he.seq hbranch
-    have hyi (i : Fin (r + 4)) : y.regs i = z.regs i := by
-      simp [y, Data.set_regs]
-    have hyvalue : Multiword.value (radix w) y ds = Multiword.value (radix w) z ds :=
-      Multiword.value_congr fun i _ => hyi i
-    refine ⟨y, ⟨_, ?_, he'⟩, ?_, ?_, rfl.trans hzf.1,
-      fun i hi hid => he'.regs_eq (preserves_truncatingProgram w bs ds i hi hid)⟩
-    · exact Nat.add_le_add_left (le_max_right _ _) _
-    · intro i hi
-      rw [hyi]
-      exact hzd i hi
-    · rw [hyvalue]
-      simp only [hc0, Nat.mul_zero, Nat.add_zero] at hzeq
-      omega
+    obtain ⟨y, hey, hy, hyf⟩ := Schoolbook.exec_clear (w := w) ds hds hnd z
+    exact WP.of_execWithin hey.within ⟨by omega,
+      fun i hi => hy i hi ▸ Nat.zero_lt_of_lt (one_lt_radix hw),
+      (Multiword.value_eq_zero_of_forall hy).trans (Nat.sub_eq_zero_of_le hlt.le).symm,
+      hyf.1.trans hzm, fun i hi hid => (hyf.digit_regs hi hid).trans (hzp i hi hid)⟩
+  case neg =>
+    have hc0 : z.regs borrow = 0 := by omega
+    have hyi (i : Fin (r + 4)) : (z.set borrow (z.regs borrow)).regs i = z.regs i := by
+      rw [Data.set_eq_self]
+    refine ⟨fun i hi => hyi i ▸ hzd i hi, ?_, hzm,
+      fun i hi hid => (hyi i).trans (hzp i hi hid)⟩
+    rw [Multiword.value_congr fun i _ => hyi i]
+    simp only [hc0, Nat.mul_zero, Nat.add_zero] at hzeq
+    omega
 
 /-- General eighteen-digit natural-number subtraction takes at most 132 instructions. -/
 theorem exec_eighteen_truncating {w : ℕ} (hw : 2 ≤ w) (bs ds : List (Fin (r + 4)))

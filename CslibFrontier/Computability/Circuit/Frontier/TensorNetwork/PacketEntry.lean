@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CauchyModes
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CauchyModes
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fintype.Fin
 
@@ -51,11 +50,6 @@ nilpotent, so an evaluation in one coefficient ring, such as the coefficient lis
 `(ℤ / 2 ^ p)[U] / (f)`, gives the entry in every ring it maps to, such as the quotients of the
 recursion.
 
-This file also supplies the field lemmas of `TensorNetwork.cauchyModeSplitting` beyond its sides,
-groups and packets (`TensorNetwork.cauchyModeSplitting_localPart`,
-`TensorNetwork.cauchyModeSplitting_coeff`, `TensorNetwork.cauchyModeSplitting_form` and the mode
-packets, sources and targets), through `import all`, since the definition is not exposed.
-
 ## Main definitions
 
 * `Cslib.Circuits.Frontier.TensorNetwork.listCoeff`: coefficient extraction along a list.
@@ -88,65 +82,7 @@ namespace Cslib.Circuits.Frontier
 
 open Finset
 
-/-- The subring `ℤ_(2)` of rationals with odd denominator. -/
-local notation "ℤ₍₂₎" => Valuation.integer (Rat.padicValuation 2)
-
 namespace TensorNetwork
-
-/-! ### The remaining fields of the Cauchy mode splitting -/
-
-section Fields
-
-variable {R V E G P : Type*} [CommRing R] [DecidableEq G] [DecidableEq P]
-  {N : TensorNetwork R Bool V E} {group : V → G} {packet : E → P} {slot : E → ℕ}
-  {sym : P → G × G} {i : ℕ}
-  (side : V → Bool) (hsrc : ∀ e, side (N.src e) = true)
-  (htgt : ∀ e, side (N.tgt e) = false)
-  (horient : ∀ e, (group (N.src e), group (N.tgt e)) =
-    if (slot e).testBit i then (sym (packet e)).swap else sym (packet e))
-  {a : ℕ} (hslot : ∀ e, slot e < 2 ^ a) (hia : i < a) (κ : ℤ₍₂₎ →+* R) (ζ : R) {p : ℕ}
-  (hp : (2 : R) ^ p = 0) {t : ℤ} (ht : t ∈ cauchyGrid (2 ^ a)) (hti : (2 : ℤ) ^ i ∣ t)
-  (hti' : ¬ (2 : ℤ) ^ (i + 1) ∣ t)
-
-/-- The local part of the Cauchy mode splitting: the Cauchy matrix between ports of the same
-group. -/
-@[simp] theorem cauchyModeSplitting_localPart [Fintype P] :
-    (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').localPart =
-      fun e e' => if group (N.tgt e') = group (N.src e) then
-        cauchyValueMatrix κ ζ a t packet slot e e' else 0 := by
-  unfold cauchyModeSplitting; rfl
-
-/-- The packet of the mode `(q, y₀, b)` is `q`. -/
-@[simp] theorem cauchyModeSplitting_modePacket [Fintype P] :
-    (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').modePacket =
-      Prod.fst := by
-  unfold cauchyModeSplitting; rfl
-
-/-- The source group of the mode `(q, y₀, b)`: the group of the columns of its tile. -/
-@[simp] theorem cauchyModeSplitting_source [Fintype P] :
-    (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').source =
-      fun Z => if (Z.2.1 : ℕ).testBit i then (sym Z.1).1 else (sym Z.1).2 := by
-  unfold cauchyModeSplitting; rfl
-
-/-- The target group of the mode `(q, y₀, b)`: the other group of its packet. -/
-@[simp] theorem cauchyModeSplitting_target [Fintype P] :
-    (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').target =
-      fun Z => if (Z.2.1 : ℕ).testBit i then (sym Z.1).2 else (sym Z.1).1 := by
-  unfold cauchyModeSplitting; rfl
-
-/-- The mode coefficients are `cauchyModeCoeff`. -/
-@[simp] theorem cauchyModeSplitting_coeff [Fintype P] :
-    (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').coeff =
-      cauchyModeCoeff κ ζ a i t packet slot sym := by
-  unfold cauchyModeSplitting; rfl
-
-/-- The mode forms are `cauchyModeForm`. -/
-@[simp] theorem cauchyModeSplitting_form [Fintype P] :
-    (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').form =
-      cauchyModeForm R i packet slot sym := by
-  unfold cauchyModeSplitting; rfl
-
-end Fields
 
 /-! ### Coefficient extraction along a list -/
 
@@ -283,10 +219,10 @@ theorem blockCoeff_eq_listCoeff (k : P × G) (β : M → ℕ) (Y X : E → Bool)
   let σ : Fin l.length ≃ {e // S.rowBlock e = k} :=
     Equiv.ofBijective (fun j => ⟨l.get j, (hmem _).1 (List.get_mem _ _)⟩)
       ⟨fun j j' h => (hl.get_inj_iff).1 (congrArg Subtype.val h), fun e => by
-        obtain ⟨j, hj⟩ := List.mem_iff_get.1 ((hmem e.1).2 e.2)
+        obtain ⟨j, hj⟩ := List.mem_iff_get.1 ((hmem e.val).2 e.property)
         exact ⟨j, Subtype.ext hj⟩⟩
   have hl' : (l.map fun e => S.choiceTerm Y X e) =
-      List.ofFn fun j => S.choiceTerm Y X (σ j).1 := by
+      List.ofFn fun j => S.choiceTerm Y X (σ j).val := by
     conv_lhs => rw [← List.ofFn_get l, List.map_ofFn]
     rfl
   have hcard (φ : {e // S.rowBlock e = k} → Option M) (Z : M) :
@@ -307,10 +243,11 @@ row and the column bits when it is a column. -/
 theorem child_tensor_inl [DecidableEq V] (β : M → ℕ) (g : G) (v : {v // S.group v = g})
     (y : {e // S.group (N.src e) = g} ⊕ {e // S.group (N.tgt e) = g} → Bool) :
     (S.child β g).tensor (.inl v) y =
-      if S.side v.1 then
-        N.tensor v.1 fun e => if h : N.src e = v.1 then y (.inl ⟨e, h ▸ v.2⟩) else false
+      if S.side v.val then
+        N.tensor v.val fun e => if h : N.src e = v.val then y (.inl ⟨e, h ▸ v.property⟩) else false
       else
-        N.tensor v.1 fun e => if h : N.tgt e = v.1 then y (.inr ⟨e, h ▸ v.2⟩) else false :=
+        N.tensor v.val fun e =>
+          if h : N.tgt e = v.val then y (.inr ⟨e, h ▸ v.property⟩) else false :=
   rfl
 
 /-- A packet vertex of a child has the packet tensor at the bits of its ports. -/
@@ -501,19 +438,20 @@ variable {R V E G P : Type*} [CommRing R] [Fintype E] [DecidableEq E] [Fintype P
   (hti' : ¬ (2 : ℤ) ^ (i + 1) ∣ t)
 
 /-- The modes of the packet `q`, as modes of the splitting. -/
-private def packetModes (q : P) : Fin (2 ^ (i + 1)) × Fin p ↪ P × Fin (2 ^ (i + 1)) × Fin p :=
-  ⟨fun Z => (q, Z), fun _ _ h => (Prod.ext_iff.1 h).2⟩
+private def packetModes (q : P) : Fin (2 ^ (i + 1)) × Fin p ↪ CauchyMode P (2 ^ (i + 1)) p :=
+  ⟨fun Z => ⟨q, Z.1, Z.2⟩,
+    fun _ _ h => Prod.ext (congrArg CauchyMode.tile h) (congrArg CauchyMode.deg h)⟩
 
 omit [Fintype E] [DecidableEq E] [Fintype P] [DecidableEq G] [DecidableEq P] in
 private theorem packetModes_apply (q : P) (Z : Fin (2 ^ (i + 1)) × Fin p) :
-    packetModes q Z = (q, Z) :=
+    packetModes q Z = ⟨q, Z.1, Z.2⟩ :=
   rfl
 
 omit [Fintype E] [DecidableEq E] in
 /-- The modes targeting the block `(q, g)` are the modes of `q` whose tiles target `g`. -/
 private theorem targetBlock_eq_iff (q q' : P) (g : G) (Z : Fin (2 ^ (i + 1)) × Fin p) :
     (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').targetBlock
-        (q', Z) = (q, g) ↔
+        ⟨q', Z.1, Z.2⟩ = (q, g) ↔
       q' = q ∧ modeTargets i (decide ((sym q).1 = g)) (decide ((sym q).2 = g)) Z.1 = true := by
   simp only [ModeSplitting.targetBlock, cauchyModeSplitting_modePacket,
     cauchyModeSplitting_target, Prod.mk.injEq, modeTargets]
@@ -527,7 +465,7 @@ omit [Fintype E] [DecidableEq E] in
 /-- The modes with the source block `(q, g)` are the modes of `q` whose tiles have source `g`. -/
 private theorem sourceBlock_eq_iff (q q' : P) (g : G) (Z : Fin (2 ^ (i + 1)) × Fin p) :
     (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').sourceBlock
-        (q', Z) = (q, g) ↔
+        ⟨q', Z.1, Z.2⟩ = (q, g) ↔
       q' = q ∧ modeSources i (decide ((sym q).1 = g)) (decide ((sym q).2 = g)) Z.1 = true := by
   simp only [ModeSplitting.sourceBlock, cauchyModeSplitting_modePacket,
     cauchyModeSplitting_source, Prod.mk.injEq, modeSources]
@@ -558,14 +496,15 @@ private theorem localForm_cauchyModeSplitting (q : P) (g : G) (X : E → Bool) {
     split_ifs with h₁ h₂ <;> first | simp only [zero_mul] | exact absurd ⟨h₂.symm, h₁⟩ h'
 
 omit [DecidableEq E] in
-/-- The value of a mode `(q, Z)` with source `g` is `packetModeValue` on the column ports of the
-packet `q` in the group `g`. -/
+/-- The value of a mode `⟨q, Z.1, Z.2⟩` with source `g` is `packetModeValue` on the column ports
+of the packet `q` in the group `g`. -/
 private theorem modeValue_cauchyModeSplitting (q : P) (g : G) (X : E → Bool) {cols : List E}
     (hcols : cols.Nodup) (hcols' : ∀ e, e ∈ cols ↔ packet e = q ∧ group (N.tgt e) = g)
     (Z : Fin (2 ^ (i + 1)) × Fin p)
     (hZ : (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').source
-      (q, Z) = g) :
-    (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').modeValue X (q, Z) =
+      ⟨q, Z.1, Z.2⟩ = g) :
+    (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').modeValue X
+        ⟨q, Z.1, Z.2⟩ =
       packetModeValue R i (decide ((sym q).1 ≠ (sym q).2)) (cols.map fun e => (slot e, X e)) Z := by
   classical
   set S := cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti'
@@ -579,48 +518,50 @@ private theorem modeValue_cauchyModeSplitting (q : P) (g : G) (X : E → Bool) {
   · -- A column port outside the block contributes nothing.
     have h' : ¬ (packet e' = q ∧ group (N.tgt e') = g) := fun h =>
       he' (List.mem_toFinset.2 ((hcols' e').2 h))
-    by_cases h0 : S.form (q, Z) e' = 0
+    by_cases h0 : S.form ⟨q, Z.1, Z.2⟩ e' = 0
     · rw [h0, zero_mul]
-    · obtain ⟨hq, hg⟩ := S.form_ne_zero (q, Z) e' h0
+    · obtain ⟨hq, hg⟩ := S.form_ne_zero ⟨q, Z.1, Z.2⟩ e' h0
+      simp only [S, cauchyModeSplitting_packet, cauchyModeSplitting_modePacket,
+        cauchyModeSplitting_group] at hq hg
       exact absurd ⟨hq.symm, hg.symm.trans hZ⟩ h'
+
+omit [Fintype E] [DecidableEq E] in
+private theorem filter_block_eq_map_packetModes (block : CauchyMode P (2 ^ (i + 1)) p → P × G)
+    (modes : Fin (2 ^ (i + 1)) × Fin p → Bool) (q : P) (g : G)
+    (hblock : ∀ q' Z, block ⟨q', Z.1, Z.2⟩ = (q, g) ↔ q' = q ∧ modes Z = true) :
+    ({Z | block Z = (q, g)} : Finset (CauchyMode P (2 ^ (i + 1)) p)) =
+      ({Z | modes Z = true} : Finset (Fin (2 ^ (i + 1)) × Fin p)).map (packetModes q) := by
+  ext ⟨q', y, b⟩
+  simp only [mem_filter, mem_univ, true_and, mem_map, hblock q' (y, b), packetModes_apply,
+    CauchyMode.mk.injEq]
+  exact ⟨fun ⟨rfl, h⟩ => ⟨(y, b), h, rfl, rfl, rfl⟩,
+    fun ⟨⟨_, _⟩, h, hq, hy, hb⟩ => ⟨hq.symm, hy ▸ hb ▸ h⟩⟩
 
 /-- **The packet tensors of the Cauchy children.** For lists `rows` and `cols` of the row and
 column ports of the packet `q` in the group `g`, without repetition and in any order, the packet
 tensor of `cauchyModeSplitting` is `packetEntry` at their slots and bits. -/
-theorem packetTensor_cauchyModeSplitting (β : P × Fin (2 ^ (i + 1)) × Fin p → ℕ) (q : P) (g : G)
+theorem packetTensor_cauchyModeSplitting (β : CauchyMode P (2 ^ (i + 1)) p → ℕ) (q : P) (g : G)
     (Y X : E → Bool) {rows cols : List E} (hrows : rows.Nodup)
     (hrows' : ∀ e, e ∈ rows ↔ packet e = q ∧ group (N.src e) = g) (hcols : cols.Nodup)
     (hcols' : ∀ e, e ∈ cols ↔ packet e = q ∧ group (N.tgt e) = g) :
     (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').packetTensor β q g
         Y X =
       packetEntry κ ζ a i t (decide ((sym q).1 = g)) (decide ((sym q).2 = g))
-        (decide ((sym q).1 ≠ (sym q).2)) (fun Z => β (q, Z)) (rows.map fun e => (slot e, Y e))
-        (cols.map fun e => (slot e, X e)) := by
+        (decide ((sym q).1 ≠ (sym q).2)) (fun Z => β ⟨q, Z.1, Z.2⟩)
+        (rows.map fun e => (slot e, Y e)) (cols.map fun e => (slot e, X e)) := by
   set S := cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti'
-  have htarget : ({Z | S.targetBlock Z = (q, g)} : Finset (P × Fin (2 ^ (i + 1)) × Fin p)) =
+  have htarget : ({Z | S.targetBlock Z = (q, g)} : Finset (CauchyMode P (2 ^ (i + 1)) p)) =
       ({Z | modeTargets i (decide ((sym q).1 = g)) (decide ((sym q).2 = g)) Z.1 = true} :
-        Finset (Fin (2 ^ (i + 1)) × Fin p)).map (packetModes q) := by
-    ext ⟨q', Z⟩
-    simp only [S, mem_filter, mem_univ, true_and, mem_map, targetBlock_eq_iff, packetModes_apply,
-      Prod.mk.injEq]
-    constructor
-    · rintro ⟨rfl, h⟩
-      exact ⟨Z, h, rfl, rfl⟩
-    · rintro ⟨Z', h, rfl, rfl⟩
-      exact ⟨rfl, h⟩
-  have hsource : ({Z | S.sourceBlock Z = (q, g)} : Finset (P × Fin (2 ^ (i + 1)) × Fin p)) =
+        Finset (Fin (2 ^ (i + 1)) × Fin p)).map (packetModes q) :=
+    filter_block_eq_map_packetModes _ _ q g fun _ _ => targetBlock_eq_iff ..
+  have hsource : ({Z | S.sourceBlock Z = (q, g)} : Finset (CauchyMode P (2 ^ (i + 1)) p)) =
       ({Z | modeSources i (decide ((sym q).1 = g)) (decide ((sym q).2 = g)) Z.1 = true} :
-        Finset (Fin (2 ^ (i + 1)) × Fin p)).map (packetModes q) := by
-    ext ⟨q', Z⟩
-    simp only [S, mem_filter, mem_univ, true_and, mem_map, sourceBlock_eq_iff, packetModes_apply,
-      Prod.mk.injEq]
-    constructor
-    · rintro ⟨rfl, h⟩
-      exact ⟨Z, h, rfl, rfl⟩
-    · rintro ⟨Z', h, rfl, rfl⟩
-      exact ⟨rfl, h⟩
+        Finset (Fin (2 ^ (i + 1)) × Fin p)).map (packetModes q) :=
+    filter_block_eq_map_packetModes _ _ q g fun _ _ => sourceBlock_eq_iff ..
   rw [ModeSplitting.packetTensor, packetEntry, S.blockCoeff_eq_listCoeff (q, g) β Y X hrows
-    (fun e => (hrows' e).trans (by rw [ModeSplitting.rowBlock, Prod.mk.injEq]; exact Iff.rfl)),
+    (fun e => (hrows' e).trans (by
+      rw [ModeSplitting.rowBlock, cauchyModeSplitting_packet, cauchyModeSplitting_group,
+        Prod.mk.injEq])),
     htarget, listCoeff_map, hsource, prod_map,
     List.map_map, List.map_map]
   congr 1
@@ -637,7 +578,7 @@ theorem packetTensor_cauchyModeSplitting (β : P × Fin (2 ^ (i + 1)) × Fin p �
         S, cauchyModeSplitting_coeff, cauchyModeCoeff, packetModeCoeff, packetModes_apply, hq,
         true_and, decide_eq_true_eq]
   · refine prod_congr rfl fun Z hZ => ?_
-    have hZ' : S.source (q, Z) = g := congrArg Prod.snd
+    have hZ' : S.source ⟨q, Z.1, Z.2⟩ = g := congrArg Prod.snd
       ((sourceBlock_eq_iff side hsrc htgt horient hslot hia κ ζ hp ht hti hti' q q g Z).2
         ⟨rfl, (mem_filter.1 hZ).2⟩)
     rw [packetModes_apply, modeValue_cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht
@@ -647,7 +588,7 @@ theorem packetTensor_cauchyModeSplitting (β : P × Fin (2 ^ (i + 1)) × Fin p �
 `q` of the child of group `g` at the bits `y` on its ports is `packetEntry` at the slots and bits
 of its row ports and column ports, listed without repetition and in any order. -/
 theorem child_tensor_inr_cauchyModeSplitting [DecidableEq V]
-    (β : P × Fin (2 ^ (i + 1)) × Fin p → ℕ) (g : G) (q : P)
+    (β : CauchyMode P (2 ^ (i + 1)) p → ℕ) (g : G) (q : P)
     (y : {e // (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').group
         (N.src e) = g} ⊕
       {e // (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').group
@@ -658,7 +599,7 @@ theorem child_tensor_inr_cauchyModeSplitting [DecidableEq V]
     ((cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').child β g).tensor
         (.inr q) y =
       packetEntry κ ζ a i t (decide ((sym q).1 = g)) (decide ((sym q).2 = g))
-        (decide ((sym q).1 ≠ (sym q).2)) (fun Z => β (q, Z))
+        (decide ((sym q).1 ≠ (sym q).2)) (fun Z => β ⟨q, Z.1, Z.2⟩)
         (rows.map fun e => (slot e, if h : _ = g then y (.inl ⟨e, h⟩) else false))
         (cols.map fun e => (slot e, if h : _ = g then y (.inr ⟨e, h⟩) else false)) :=
   packetTensor_cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti' β q g _ _

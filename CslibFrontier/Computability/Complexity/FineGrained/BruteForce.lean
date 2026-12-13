@@ -96,11 +96,11 @@ length of the encoded formula, on formulas with `n` variables. -/
 theorem SAT_decidableInExpTime_one : DecidableInExpTime SAT encCNF CNF.numVars 1 := by
   have hB : DecidableInExpTime
       {p : (CNF ℕ × List ℕ) × ℕ | p.1.1.eval (bitsAssignment p.1.2 p.2) = true}
-      (encPair (encPair encCNF (encList encNat)) encNat) (fun _ => 0) 0 :=
+      (encProd (encProd encCNF (encList encNat)) encNat) (fun _ => 0) 0 :=
     .of_computableInPolyTime computableInPolyTime_eval_bitsAssignment (fun _ => Iff.rfl)
   have hf : ComputableInPolyTime
       (fun q : CNF ℕ × ℕ => ((q.1, q.1.distinctVars), q.2))
-      (encPair encCNF encNat) (encPair (encPair encCNF (encList encNat)) encNat) := by
+      (encProd encCNF encNat) (encProd (encProd encCNF (encList encNat)) encNat) := by
     have := SAT.computableInPolyTime_distinctVars
     fun_prop
   have hν : ComputableInPolyTime CNF.numVars encCNF encUnary := by
@@ -117,15 +117,6 @@ theorem SAT_decidableInExpTime_one : DecidableInExpTime SAT encCNF CNF.numVars 1
     rfl
   simpa using hB.of_exhaustiveSearch hf hν hfA (c := 0) (fun _ _ => Nat.zero_le _)
     (M := 1) (K := 0) (fun φ => by simp) le_rfl
-
-open ComputableInPolyTime in
-/-- Checking that every clause has at most `k` literals is polynomial-time. -/
-@[fun_prop]
-theorem computableInPolyTime_all_length_le (k : ℕ) :
-    ComputableInPolyTime (fun φ : CNF ℕ => φ.all fun c => decide (c.length ≤ k)) encCNF
-      encBool := by
-  unfold encCNF
-  fun_prop
 
 /-- `k`-SAT is `SAT` restricted to the formulas whose clauses have at most `k` literals. -/
 theorem KSAT_eq_inter (k : ℕ) {B : Set (CNF ℕ)} (hB : KSAT k ⊆ B) (hBSAT : B ⊆ SAT) :

@@ -7,20 +7,20 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Resizable.Basic
 public import CslibFrontier.DataStructure.Memory.Field
 public import CslibFrontier.DataStructure.StateTransition.Refinement
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Word-granular resizable memory specification
 
-Word-granular resizable memory specification (`Cslib.DataStructure.Memory.Resizable`) accompanying
-the **Resizable Word RAM** (`Cslib.WordRAM.Resizable`), modeling the dynamically resizable `w`-bit
-word memory of [LiLiangYuZhou2023Succincter], Section 2.1, [LiLiangYuZhou2024], Section 3.2, and
-[KuszmaulLiangZhou2026], Section 5.1 (termed the "virtual memory (VM) model" in those papers, with
-1-indexed addresses `[1..M]` mapped here to 0-indexed `[0, s.frontier)`).
+Word-granular resizable memory specification (`Cslib.DataStructure.Memory.Resizable`) modeling the
+dynamically resizable `w`-bit word memory of [LiLiangYuZhou2023Succincter], Section 2.1,
+[LiLiangYuZhou2024], Section 3.2, and [KuszmaulLiangZhou2026], Section 5.1 (termed the "virtual
+memory (VM) model" in those papers, with 1-indexed addresses `[1..M]` mapped here to 0-indexed
+`[0, s.frontier)`).
 
 A data structure operating over word-granular resizable memory owns a 0-indexed active prefix
 `[0, s.frontier)` of `w`-bit words in `s : Memory.State`, where `s.frontier` is the current number
@@ -51,8 +51,8 @@ may **grow** (`grow k`, `growDirty k`) or **shrink** (`shrink k`) the active pre
 * `Cslib.DataStructure.Memory.Resizable.canonical_step`,
   `Cslib.DataStructure.Memory.Resizable.canonical_demonicStep`: admissible transitions preserve
   `WellFormed w` and `ZeroAbove`.
-* `Cslib.DataStructure.Memory.Resizable.demonicStep_growDirty_of_demonicGrow`: machine-level
-  `WordRAM.Resizable.DemonicGrow` transitions satisfy `demonicStep w` on `.growDirty`.
+* `Cslib.DataStructure.Memory.Resizable.demonicStep_growDirty_of_mem`: pointwise memory growth
+  hypotheses from a `ZeroAbove` state yield a `demonicStep w` `.growDirty` transition.
 * `Cslib.DataStructure.Memory.Resizable.Block.realizes_of_unchangedOutside`: `UnchangedOutside`
   preserves `Block.Realizes` across resizes.
 
@@ -284,8 +284,8 @@ theorem zeroAbove_step {w : ℕ} {s : State} {o : Op}
     dsimp only [step] at hb ⊢
     have hle : k ≤ s.frontier := hv
     by_cases hlt : b < s.frontier
-    · exact clear_of_owns (by simp only [Block.Owns]; omega)
-    · rw [clear_of_not_owns (by simp only [Block.Owns]; omega)]; exact hs b (by omega)
+    · exact clear_of_owns (by wram_omega)
+    · rw [clear_of_not_owns (by wram_omega)]; exact hs b (by omega)
 
 /-- Every valid operation preserves `Canonical w`. -/
 theorem canonical_step {w : ℕ} {s : State} {o : Op}
@@ -340,22 +340,25 @@ theorem demonicStep_of_step (w : ℕ) (s : State) (o : Op) :
   | read _ | grow _ => exact ⟨rfl, rfl⟩
   | write _ _ | shrink _ => rfl
   | growDirty k =>
-    refine ⟨rfl, rfl, fun a ha => clear_of_not_owns (by simp only [Block.Owns]; omega), ?_⟩
+    refine ⟨rfl, rfl, fun a ha => clear_of_not_owns (by wram_omega), ?_⟩
     intro a hlo hhi
     dsimp only [step]
     rw [clear_of_owns ⟨hlo, hhi⟩]
     exact fits_zero w
 
-/-- Any machine-level `WordRAM.Resizable.DemonicGrow` transition from a `ZeroAbove` state satisfies
-`demonicStep w s (.growDirty k)`. -/
-theorem demonicStep_growDirty_of_demonicGrow {w k : ℕ} {s s' : State}
+/-- Any frontier growth from a `ZeroAbove` state that preserves allocated cells below `s.frontier`,
+places `w`-bit words in `[s.frontier, s.frontier + k)`, and zeros cells at or above
+`s.frontier + k` satisfies `demonicStep w s (.growDirty k)`. -/
+theorem demonicStep_growDirty_of_mem {w k : ℕ} {s s' : State}
     (hs : ZeroAbove s) (hfront : s'.frontier = s.frontier + k)
-    (hg : WordRAM.Resizable.DemonicGrow w s.frontier k s.mem s'.mem) :
+    (hlt : ∀ a < s.frontier, s'.mem a = s.mem a)
+    (hfit : ∀ a, s.frontier ≤ a → a < s.frontier + k → Fits w (s'.mem a))
+    (hge : ∀ a, s.frontier + k ≤ a → s'.mem a = 0) :
     demonicStep w s (.growDirty k) s' s.frontier := by
-  refine ⟨hfront, rfl, fun a ha => ?_, hg.2.1⟩
-  rcases ha with hlt | hge
-  · exact hg.1 a hlt
-  · rw [hg.2.2 a hge, hs a (by omega)]
+  refine ⟨hfront, rfl, fun a ha => ?_, hfit⟩
+  rcases ha with halt | hage
+  · exact hlt a halt
+  · rw [hge a hage, hs a (by omega)]
 
 /-- The zero-initialized specification `spec w` refines `demonicSpec w` over the identity state
 map: every client verified against `demonicSpec w` is valid and has its behavior included in
@@ -450,7 +453,7 @@ theorem UnchangedOutside.step_write (s : State) (a v : ℕ) :
 theorem UnchangedOutside.step_grow (s : State) (k : ℕ) :
     UnchangedOutside s (step s (.grow k)).1 ∅ := fun a ha _ => by
   have hlt : a < s.frontier := lt_of_lt_of_le ha (min_le_left _ _)
-  exact clear_of_not_owns (by simp only [Block.Owns]; omega)
+  exact clear_of_not_owns (by wram_omega)
 
 theorem UnchangedOutside.step_growDirty (s : State) (k : ℕ) :
     UnchangedOutside s (step s (.growDirty k)).1 ∅ :=
@@ -459,7 +462,7 @@ theorem UnchangedOutside.step_growDirty (s : State) (k : ℕ) :
 theorem UnchangedOutside.step_shrink (s : State) (k : ℕ) :
     UnchangedOutside s (step s (.shrink k)).1 ∅ := fun a ha _ => by
   have hlt : a < s.frontier - k := lt_of_lt_of_le ha (min_le_right _ _)
-  exact clear_of_not_owns (by simp only [Block.Owns]; omega)
+  exact clear_of_not_owns (by wram_omega)
 
 /-- If a block `b` lies below `min s.frontier s'.frontier` and is disjoint from `W`, then
 `UnchangedOutside s s' W` preserves `b.Realizes`. -/

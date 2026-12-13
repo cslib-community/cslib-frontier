@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Homomorphic.Evaluation
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile.PolyTime
 public import CslibFrontier.Crypto.Computational.Homomorphic.Layered.PolyTime
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Polynomial-time encrypted evaluation of ordinary circuits
@@ -39,10 +38,10 @@ variable {E : Scheme} {secretWidth ciphertextWidth : ℕ → ℕ}
 own depth table; there is no supplied runtime, depth, validity, or correctness certificate. -/
 @[fun_prop]
 theorem isPPTOn_evaluateCircuit (D : DecryptionCircuits E secretWidth ciphertextWidth)
-    (hencrypt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+    (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
       (fun (n, pk, bit) => E.encrypt n pk bit))
     (hevaluate : IsPPTOn
-      (encPair encUnary (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits))))
+      (encProd encUnary (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))))
       encBits (fun (n, pk, C, cts) => E.evaluate n pk C cts))
     (hD : ComputableInPolyTime
       (fun n => (⟨_, D.circuit n⟩ : Σ m, Circuit Boolean.signature m 1))
@@ -60,11 +59,9 @@ theorem isPPTOn_evaluateCircuit (D : DecryptionCircuits E secretWidth ciphertext
     IsPPTOn input (encList encBits)
       (fun a => evaluateCircuit D (n a) (publicKeys a) (encryptedKeys a) (inputs a)
         (inputCount a) (code a)) := by
-  have hcompiled := Boolean.Layered.computableInPolyTime_compile hcount hcode
-  apply (isPPTOn_evaluateLayers D hencrypt hevaluate hD hn hpks heks hinputs
-    hcompiled.fst').map_with
-  apply ComputableInPolyTime.mapWithInput
-    (hcompiled.snd'.comp (ComputableInPolyTime.fst _ _))
-  exact ComputableInPolyTime.listGetD_binary [] (by fun_prop) (by fun_prop)
+  have _ : ComputableInPolyTime (fun p : List (List Bool) × ℕ => p.1.getD p.2 [])
+      (encProd (encList encBits) encNat) encBits :=
+    ComputableInPolyTime.listGetD_binary [] (by realize_ppt) (by realize_ppt)
+  realize_ppt [evaluateCircuit]
 
 end Cslib.Crypto.Homomorphic.Scheme

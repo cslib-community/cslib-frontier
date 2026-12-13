@@ -72,7 +72,7 @@ example (k : ℕ) :
 /-- The class containing only the empty set is not closed under finite variations. -/
 example : ¬ ClosedUnderFiniteVariation ({∅} : Set (Set (List Bool))) := fun h => by
   have hmem := h (L := ∅) (L' := {[]}) rfl (by simp)
-  exact Set.singleton_ne_empty _ hmem
+  exact (Set.singleton_nonempty _).ne_empty hmem
 
 /-- Every recursively presentable class is nonempty, since `0 : ℕ` indexes a member. -/
 example {C : Set (Set (List Bool))} (hC : RecursivelyPresentable encBits C) : C.Nonempty := by
@@ -105,7 +105,7 @@ example : ∃ G ∈ P encBits, G.ite ∅ BoundedHalting ∉ P encBits ∧
   have hinf : BoundedHalting.Infinite := fun h => BoundedHalting.notMem_P h.mem_P
   obtain ⟨f, hf, hBH⟩ := BoundedHalting.isDecidable.exists_isComputable
   have hset : {w | f w = true} = BoundedHalting := Set.ext fun w => (hBH w).symm
-  have hsnd : IsComputable (fun p : ℕ × List Bool => p.2) (encPair encUnary encBits) encBits :=
+  have hsnd : IsComputable (fun p : ℕ × List Bool => p.2) (encProd encUnary encBits) encBits :=
     ComputableInPolyTime.isComputable (by fun_prop)
   obtain ⟨G, hG, hne⟩ := exists_mem_P_forall_ite_ne (A₁ := ∅) (A₂ := BoundedHalting)
     (F₁ := fun p => f p.2) (F₂ := UniformDiagonalization.pIndexed)

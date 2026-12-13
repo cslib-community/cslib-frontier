@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk
-public import CslibFrontier.Foundations.Relation.Acyclic
+public import Cslib.Foundations.Relation.Defs
+import CslibFrontier.Foundations.Relation.Acyclic
 
 /-!
 # Timestamped incidence DAGs for edge CSPs
@@ -54,7 +55,15 @@ variable {Rel V : Type*} {F : CSP Rel V}
 namespace DAG
 
 /-- An original constraint position paired with its copy's timestamp. -/
-abbrev Copy (F : CSP Rel V) := Fin F.length × ℕ
+@[ext]
+structure Copy (F : CSP Rel V) where
+  /-- Original constraint position in `F`. -/
+  constraint : Fin F.length
+  /-- Timestamp identifying this copy. -/
+  time : ℕ
+
+instance : DecidableEq (Copy F) := fun ⟨c, t⟩ ⟨c', t'⟩ =>
+  decidable_of_iff (c = c' ∧ t = t') (by simp only [Copy.mk.injEq])
 
 /-- Variable nodes and timestamped copies of positional constraints. -/
 abbrev Node (F : CSP Rel V) := V ⊕ Copy F
@@ -74,7 +83,7 @@ instance : DecidableEq (Arc F) := fun ⟨o, t, i⟩ ⟨p, s, j⟩ =>
 namespace Arc
 
 /-- The constraint-copy endpoint of an arc. -/
-@[expose] def copy (a : Arc F) : Copy F := (a.occurrence.1, a.time)
+@[expose] def copy (a : Arc F) : Copy F := ⟨a.occurrence.constraint, a.time⟩
 
 /-- Source node of an oriented incidence. -/
 @[expose] def source (a : Arc F) : Node F :=
@@ -124,7 +133,7 @@ namespace DAG
 /-- Arcs together with all forward timestamp comparisons between supported constraint copies. -/
 @[expose] def orderRelation (T : DAG F) (x y : Node F) : Prop :=
   T.edge x y ∨ ∃ c ∈ T.copies, ∃ d ∈ T.copies,
-    c.2 < d.2 ∧ x = .inr c ∧ y = .inr d
+    c.time < d.time ∧ x = .inr c ∧ y = .inr d
 
 /-- Every arc has its actual variable and copy in the declared node supports. -/
 @[expose] def Supported (T : DAG F) : Prop :=
@@ -132,7 +141,7 @@ namespace DAG
 
 /-- Timestamp-compatible topological order, encoded by a finite rank witness. -/
 @[expose] def Ordered (T : DAG F) : Prop :=
-  (∀ c ∈ T.copies, ∀ d ∈ T.copies, c.2 = d.2 → c = d) ∧
+  (∀ c ∈ T.copies, ∀ d ∈ T.copies, c.time = d.time → c = d) ∧
   ∃ rank : Node F → ℕ, ∀ x y, T.orderRelation x y → rank x < rank y
 
 /-- All six invariant conditions in KKR Definition 32, with base validity explicit. -/
@@ -155,7 +164,7 @@ structure IsFDAG (sem : Rel → List Bool → Bool) (f : OccurrenceLabeling F Bo
   /-- Condition 6: an old incoming port cannot exchange with a later-used port of the same
   original constraint. -/
   noShortcut : ∀ a ∈ T.arcs, ∀ b ∈ T.arcs, a.incoming = true →
-    a.occurrence.1 = b.occurrence.1 → a.time < b.time →
+    a.occurrence.constraint = b.occurrence.constraint → a.time < b.time →
     ¬ ValidLabeling sem (pairFlip f a.occurrence b.occurrence)
 
 /-- Subgraph inclusion permits deletion of isolated nodes as well as arcs. -/
@@ -237,14 +246,11 @@ theorem Supported.orderRelation {T : DAG F} (h : T.Supported) {x y : Node F}
 /-- The rank formulation is equivalent to acyclicity after adding the timestamp order.
 This uses the existing finite topological-numbering theorem rather than a separate DAG API. -/
 theorem ordered_iff_acyclic {T : DAG F} (h : T.Supported) : T.Ordered ↔
-    (∀ c ∈ T.copies, ∀ d ∈ T.copies, c.2 = d.2 → c = d) ∧
+    (∀ c ∈ T.copies, ∀ d ∈ T.copies, c.time = d.time → c = d) ∧
       Relation.Acyclic T.orderRelation := by
-  constructor
-  · rintro ⟨ht, rank, hr⟩
-    exact ⟨ht, Relation.acyclic_of_rank hr⟩
-  · rintro ⟨ht, ha⟩
-    obtain ⟨rank, _, hr⟩ := ha.exists_rank T.nodes (fun _ _ => h.orderRelation)
-    exact ⟨ht, rank, hr⟩
+  refine ⟨fun ⟨ht, _, hr⟩ => ⟨ht, Relation.acyclic_of_rank hr⟩, fun ⟨ht, ha⟩ => ?_⟩
+  obtain ⟨rank, _, hr⟩ := ha.exists_rank T.nodes fun _ _ => h.orderRelation
+  exact ⟨ht, rank, hr⟩
 
 /-- Break rank ties on the finite support without changing any required strict comparison.
 The resulting injective natural numbering induces the source's strict total order on supported
@@ -260,21 +266,17 @@ theorem Ordered.exists_injective_numbering {T : DAG F} (h : T.Ordered) :
   let number : S → ℕ := fun x => rank x.val * width + (enum x).val
   have hen : ∀ x, (enum x).val < width := fun x =>
     Nat.lt_trans (enum x).isLt (Nat.lt_succ_self _)
-  have hinj : Function.Injective number := by
-    intro x y he
-    have hm := congrArg (fun n => n % width) he
-    have hmod : ∀ z, number z % width = (enum z).val := by
-      intro z
-      simp [number, Nat.add_mod, Nat.mod_eq_of_lt (hen z)]
-    rw [hmod, hmod] at hm
+  have hinj : Function.Injective number := fun x y he => by
+    have hm := congrArg (· % width) he
+    dsimp only [number] at hm
+    rw [Nat.add_comm _ (enum x).val, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt (hen x),
+      Nat.add_comm _ (enum y).val, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt (hen y)] at hm
     exact enum.injective (Fin.ext hm)
-  refine ⟨⟨number, hinj⟩, ?_⟩
-  intro x y hxy
-  have hlt := hr x.val y.val hxy
-  have hmul := Nat.mul_le_mul_right width (Nat.succ_le_of_lt hlt)
+  refine ⟨⟨number, hinj⟩, fun x y hxy => ?_⟩
+  have hmul := Nat.mul_le_mul_right width (Nat.succ_le_of_lt (hr x.val y.val hxy))
   have hx := hen x
-  change rank x.val * width + (enum x).val < rank y.val * width + (enum y).val
   rw [Nat.succ_mul] at hmul
+  dsimp only [Function.Embedding.coeFn_mk, number]
   omega
 
 end DAG

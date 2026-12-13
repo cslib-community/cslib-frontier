@@ -11,6 +11,8 @@ public import CslibFrontier.DataStructure.Memory.Alloc
 public import CslibFrontier.DataStructure.Memory.Copy
 public import CslibFrontier.DataStructure.Memory.Field
 public import CslibFrontier.DataStructure.Stack.Spec
+import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # A stack in a doubling array over the memory oracle
@@ -205,7 +207,7 @@ theorem validHistory_grow (n : ℕ) (s : State) (hh : hdr + 3 ≤ s.frontier)
     (show s.frontier + n ≤ s.frontier + 2 * n by omega) hitems, ?_⟩
   change (hdr + 2 < s.frontier + 2 * n ∧ Fits w s.frontier) ∧
     (hdr + 1 < s.frontier + 2 * n ∧ Fits w (2 * n)) ∧ True
-  exact ⟨⟨by omega, hfit.of_le (by omega)⟩, ⟨by omega, hfit.of_le (by omega)⟩, trivial⟩
+  exact ⟨⟨by omega, by fits⟩, ⟨by omega, by fits⟩, trivial⟩
 
 /-- Appending reads the base, writes the item and the new count. -/
 theorem runClient_append (n v : ℕ) (s : State) :
@@ -220,11 +222,9 @@ theorem runClient_push_not_full (v : ℕ) (s : State) (h : count hdr s ≠ capac
           (count hdr s + 1), s.frontier⟩,
         [.read hdr, .read (hdr + 1), .read (hdr + 2), .write (base hdr s + count hdr s) v,
           .write hdr (count hdr s + 1)]) := by
-  have he : ensure hdr (count hdr s) (capacity hdr s) = pure () := by
-    simp only [ensure, h, ↓reduceIte]
+  have he : ensure hdr (s.mem hdr) (s.mem (hdr + 1)) = pure () := ite_eq_right h
   unfold push
-  simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.stepFn, step_read]
-  rw [show ensure hdr (s.mem hdr) (s.mem (hdr + 1)) = pure () from he]
+  simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.stepFn, step_read, he]
   rfl
 
 /-- A push into a full array grows it, then appends. -/
@@ -236,21 +236,16 @@ theorem push_full_eq (v : ℕ) (s : State) (h : count hdr s = capacity hdr s) :
         .read hdr :: .read (hdr + 1) ::
           (Memory.spec w).clientHistory s (grow hdr (count hdr s) >>= fun _ =>
             append hdr (count hdr s) v) := by
-  have he : ensure hdr (count hdr s) (capacity hdr s) = grow hdr (count hdr s) := by
-    simp only [ensure, h, ↓reduceIte]
-  exact ⟨by
-    change (Memory.spec w).clientState s (ensure hdr (count hdr s) (capacity hdr s) >>= fun _ =>
-      append hdr (count hdr s) v) = _
-    rw [he], by
-    change _ :: _ :: (Memory.spec w).clientHistory s (ensure hdr (count hdr s) (capacity hdr s) >>=
-      fun _ => append hdr (count hdr s) v) = _
-    rw [he]⟩
+  have he : ensure hdr (count hdr s) (capacity hdr s) = grow hdr (count hdr s) := ite_eq_left h
+  exact ⟨congrArg (fun m =>
+      (Memory.spec w).clientState s (m >>= fun _ => append hdr (count hdr s) v)) he,
+    congrArg (fun m => Op.read hdr :: Op.read (hdr + 1) ::
+      (Memory.spec w).clientHistory s (m >>= fun _ => append hdr (count hdr s) v)) he⟩
 
 /-- A pop from an empty stack reads the count only. -/
 theorem runClient_pop_of_eq_zero (s : State) (h : count hdr s = 0) :
     (Memory.spec w).runClient s (pop hdr) = (none, s, [.read hdr]) := by
-  simp only [count] at h
-  simp [pop, h]
+  simp [pop, show s.mem hdr = 0 from h]
 
 /-- A pop from a nonempty stack reads the count, the base and the top item, and writes the new
 count. -/
@@ -260,10 +255,9 @@ theorem runClient_pop_of_ne_zero (s : State) (h : count hdr s ≠ 0) :
         ⟨Function.update s.mem hdr (count hdr s - 1), s.frontier⟩,
         [.read hdr, .read (hdr + 2), .read (base hdr s + (count hdr s - 1)),
           .write hdr (count hdr s - 1)]) := by
-  simp only [count] at h
   unfold pop
-  simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.stepFn, step_read, h,
-    ↓reduceIte]
+  simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.stepFn, step_read,
+    show s.mem hdr ≠ 0 from h, ↓reduceIte]
   rfl
 
 /-- A size query reads the count. -/
@@ -310,16 +304,11 @@ theorem push_not_full {s : State} (hs : Inv hdr w C s) (h : count hdr s ≠ capa
   have hb := hs.header_le
   simp only [StateTransitionSpec.clientState, runClient_push_not_full hdr v s h, count, capacity,
     base] at hb ⊢
-  refine ⟨by simp, ?_, ?_, trivial, ?_, fun a ha ha' => ?_⟩
-  · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-  · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-  · rw [Function.update_of_ne (by omega), Function.update_self]
-  · rw [Function.update_of_ne ha, Function.update_of_ne ha']
+  refine ⟨by simp, ?_, ?_, trivial, ?_, fun a ha ha' => ?_⟩ <;> update_simp
 
 /-- After growing, the array starts at the old frontier. -/
 theorem base_grown (n : ℕ) (s : State) : base hdr (grown hdr n s) = s.frontier := by
-  simp only [base, grown]
-  rw [Function.update_of_ne (by omega), Function.update_self]
+  update_simp [base, grown]
 
 /-- A push into a full array moves the items to a fresh array of twice the capacity at the
 frontier, writes the item and the count, and keeps every other allocated cell. -/
@@ -365,7 +354,7 @@ theorem validHistory_push_full {s : State} (hs : Inv hdr w C s)
   have hb := hs.header_le
   have hi := hs.items_le
   have h1 := hs.one_le_capacity
-  have hfit : Fits w (s.frontier + 2 * count hdr s) := hs.fits_room.of_le (by omega)
+  have hfit : Fits w (s.frontier + 2 * count hdr s) := by fits [hs.fits_room]
   rw [(push_full_eq hdr v s h).2, (Memory.spec w).clientHistory_bind]
   refine ⟨by simp only [valid_read, base] at hb hi ⊢; omega,
     by simp only [StateTransitionSpec.stepFn, step_read, valid_read, base] at hb hi ⊢; omega, ?_⟩
@@ -379,7 +368,7 @@ theorem validHistory_push_full {s : State} (hs : Inv hdr w C s)
     (s.frontier + count hdr s < s.frontier + 2 * count hdr s ∧ Fits w v) ∧
     (hdr < s.frontier + 2 * count hdr s ∧ Fits w (count hdr s + 1)) ∧ True
   simp only [base, capacity, count] at hb hi h1 h ⊢
-  exact ⟨by omega, ⟨by omega, hv⟩, ⟨by omega, hfit.of_le (by omega)⟩, trivial⟩
+  exact ⟨by omega, ⟨by omega, hv⟩, ⟨by omega, by fits⟩, trivial⟩
 
 /-- A pop from a nonempty stack decrements the count and keeps the rest. -/
 theorem pop_of_ne_zero {s : State} (h : count hdr s ≠ 0) :
@@ -390,8 +379,7 @@ theorem pop_of_ne_zero {s : State} (h : count hdr s ≠ 0) :
       ∀ a, a ≠ hdr → ((Memory.spec w).clientState s (pop hdr)).mem a = s.mem a := by
   simp only [StateTransitionSpec.clientState, runClient_pop_of_ne_zero hdr s h, count, capacity,
     base]
-  exact ⟨by simp, Function.update_of_ne (by omega) _ _, Function.update_of_ne (by omega) _ _,
-    trivial, fun a ha => Function.update_of_ne ha _ _⟩
+  exact ⟨by simp, by update_simp, by update_simp, trivial, fun a ha => by update_simp⟩
 
 
 /-! ## The refinement -/
@@ -401,8 +389,8 @@ theorem Inv.header_lt {s : State} (hs : Inv hdr w C s) : hdr + 3 ≤ s.frontier 
   hs.header_le.trans ((Nat.le_add_right _ _).trans hs.items_le)
 
 /-- The frontier fits a word. -/
-theorem Inv.fits_frontier {s : State} (hs : Inv hdr w C s) : Fits w s.frontier :=
-  hs.fits_room.of_le (Nat.le_add_right _ _)
+theorem Inv.fits_frontier {s : State} (hs : Inv hdr w C s) : Fits w s.frontier := by
+  fits [hs.fits_room]
 
 /-- The stack before a pop is the popped item on top of the stack after it. -/
 theorem abs_of_ne_zero {s : State} (hs : Inv hdr w C s) (h : count hdr s ≠ 0) :
@@ -413,100 +401,109 @@ theorem abs_of_ne_zero {s : State} (hs : Inv hdr w C s) (h : count hdr s ≠ 0) 
   refine abs_push (by omega) (fun i _ => ?_) (by rw [hn])
   rw [hb, hmem _ (by omega)]
 
+private theorem refinement_valid (hdr w C : ℕ) {s : State} (o : StackOp ℕ) (hs : Inv hdr w C s)
+    (hv : (Stack.spec w C).valid (abs hdr s) o) :
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (methods hdr w C o)) := by
+  have hh := hs.header_lt
+  have hb := hs.header_le
+  have hi := hs.items_le
+  have hc := hs.count_le
+  have hf := hs.fits_frontier
+  cases o with
+  | push v =>
+    obtain ⟨hlen, hfit⟩ := hv
+    rw [length_abs] at hlen
+    by_cases heq : count hdr s = capacity hdr s
+    · exact validHistory_push_full hs heq hfit (by simp only [room]; omega)
+    · simp only [methods, StateTransitionSpec.clientHistory,
+        runClient_push_not_full hdr v s heq, StateTransitionSpec.validHistory_cons,
+        StateTransitionSpec.stepFn, step_read, step_write, valid_read, valid_write]
+      exact ⟨by omega, by omega, by omega, ⟨by omega, hfit⟩, ⟨by omega, by fits⟩, trivial⟩
+  | pop =>
+    by_cases h0 : count hdr s = 0
+    · simp only [methods, StateTransitionSpec.clientHistory, runClient_pop_of_eq_zero hdr s h0,
+        StateTransitionSpec.validHistory_cons, valid_read]
+      exact ⟨by omega, trivial⟩
+    · simp only [methods, StateTransitionSpec.clientHistory,
+        runClient_pop_of_ne_zero hdr s h0, StateTransitionSpec.validHistory_cons,
+        StateTransitionSpec.stepFn, step_read, step_write, valid_read, valid_write]
+      exact ⟨by omega, by omega, by omega, ⟨by omega, by fits⟩, trivial⟩
+  | size =>
+    simp only [methods, StateTransitionSpec.clientHistory, runClient_size,
+      StateTransitionSpec.validHistory_cons, valid_read]
+    exact ⟨by omega, trivial⟩
+
+private theorem refinement_correct (hdr w C : ℕ) {s : State} (o : StackOp ℕ) (hs : Inv hdr w C s)
+    (hv : (Stack.spec w C).valid (abs hdr s) o) :
+    (Stack.spec w C).stepFn (abs hdr s) o =
+        (abs hdr ((Memory.spec w).clientState s (methods hdr w C o)),
+          (Memory.spec w).clientResult s (methods hdr w C o)) ∧
+      Inv hdr w C ((Memory.spec w).clientState s (methods hdr w C o)) := by
+  have hb := hs.header_le
+  have hi := hs.items_le
+  have hc := hs.count_le
+  have h1 := hs.one_le_capacity
+  cases o with
+  | push v =>
+    obtain ⟨hlen, hfit⟩ := hv
+    rw [length_abs] at hlen
+    simp only [methods]
+    by_cases heq : count hdr s = capacity hdr s
+    · obtain ⟨hn, hcap, hbase, hfr, hv', hcopy, -⟩ := push_full hs heq v
+      refine ⟨?_, ⟨by omega, by omega, by omega, by omega, ?_, fun i hi' => ?_⟩⟩
+      · change (v :: abs hdr s, ()) = (abs hdr ((Memory.spec w).clientState s (push hdr v)), ())
+        rw [abs_push hn (fun i hi' => by rw [hbase, hcopy i hi']) (by rw [hbase, hv'])]
+      · have hfr_r := hs.fits_room
+        simp only [room, hfr, hcap] at hfr_r ⊢
+        fits
+      · rw [hbase]
+        rcases Nat.lt_succ_iff_lt_or_eq.mp (hn ▸ hi') with hi' | rfl
+        · rw [hcopy i hi']
+          exact hs.items_fit i hi'
+        · rwa [hv']
+    · obtain ⟨hn, hcap, hbase, hfr, hv', hmem⟩ := push_not_full hs heq v
+      have hlt : count hdr s < capacity hdr s := Nat.lt_of_le_of_ne hc heq
+      have hold : ∀ i < count hdr s, ((Memory.spec w).clientState s (push hdr v)).mem
+          (base hdr s + i) = s.mem (base hdr s + i) := fun i hi' => hmem _ (by omega) (by omega)
+      refine ⟨?_, ⟨by omega, by omega, by omega, by omega, ?_, fun i hi' => ?_⟩⟩
+      · change (v :: abs hdr s, ()) = (abs hdr ((Memory.spec w).clientState s (push hdr v)), ())
+        rw [abs_push hn (fun i hi' => hbase.symm ▸ hold i hi') (by rw [hbase, hv'])]
+      · rw [hfr, show room hdr C ((Memory.spec w).clientState s (push hdr v)) =
+          room hdr C s by simp only [room, hcap]]
+        exact hs.fits_room
+      · rw [hbase]
+        rcases Nat.lt_succ_iff_lt_or_eq.mp (hn ▸ hi') with hi' | rfl
+        · rw [hold i hi']
+          exact hs.items_fit i hi'
+        · rwa [hv']
+  | pop =>
+    by_cases h0 : count hdr s = 0
+    · simp only [methods, StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
+        runClient_pop_of_eq_zero hdr s h0]
+      have he : abs hdr s = [] := List.eq_nil_of_length_eq_zero (by simp [h0])
+      simp [he, hs]
+    · obtain ⟨hn, hcap, hbase, hfr, hmem⟩ := pop_of_ne_zero (w := w) h0
+      simp only [methods]
+      refine ⟨?_, ⟨by omega, by omega, by omega,
+        by omega, ?_, fun i hi' => ?_⟩⟩
+      · rw [abs_of_ne_zero hs h0]
+        simp only [StateTransitionSpec.clientResult, runClient_pop_of_ne_zero hdr s h0]
+        rfl
+      · rw [hfr, show room hdr C ((Memory.spec w).clientState s (pop hdr)) = room hdr C s by
+          simp only [room, hcap]]
+        exact hs.fits_room
+      · rw [hbase, hmem _ (by omega)]
+        exact hs.items_fit i (by omega)
+  | size =>
+    simp only [methods, StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
+      runClient_size]
+    exact ⟨by simp, hs⟩
+
 /-- **The doubling array implements the bounded stack.** -/
 def refinement (hdr w C : ℕ) : Refinement (Stack.spec w C) (Memory.spec w) :=
   Refinement.ofFn (methods hdr w C) (Inv hdr w C) (abs hdr)
-    (by
-      intro s o hs hv
-      have hh := hs.header_lt
-      have hb := hs.header_le
-      have hi := hs.items_le
-      have hc := hs.count_le
-      have hf := hs.fits_frontier
-      cases o with
-      | push v =>
-        obtain ⟨hlen, hfit⟩ := hv
-        rw [length_abs] at hlen
-        by_cases heq : count hdr s = capacity hdr s
-        · exact validHistory_push_full hs heq hfit (by simp only [room]; omega)
-        · simp only [methods, StateTransitionSpec.clientHistory,
-            runClient_push_not_full hdr v s heq, StateTransitionSpec.validHistory_cons,
-            StateTransitionSpec.stepFn, step_read, step_write, valid_read, valid_write]
-          exact ⟨by omega, by omega, by omega, ⟨by omega, hfit⟩, ⟨by omega, hf.of_le (by omega)⟩,
-            trivial⟩
-      | pop =>
-        by_cases h0 : count hdr s = 0
-        · simp only [methods, StateTransitionSpec.clientHistory, runClient_pop_of_eq_zero hdr s h0,
-            StateTransitionSpec.validHistory_cons, valid_read]
-          exact ⟨by omega, trivial⟩
-        · simp only [methods, StateTransitionSpec.clientHistory,
-            runClient_pop_of_ne_zero hdr s h0, StateTransitionSpec.validHistory_cons,
-            StateTransitionSpec.stepFn, step_read, step_write, valid_read, valid_write]
-          exact ⟨by omega, by omega, by omega, ⟨by omega, hf.of_le (by omega)⟩, trivial⟩
-      | size =>
-        simp only [methods, StateTransitionSpec.clientHistory, runClient_size,
-          StateTransitionSpec.validHistory_cons, valid_read]
-        exact ⟨by omega, trivial⟩)
-    (by
-      intro s o hs hv
-      have hb := hs.header_le
-      have hi := hs.items_le
-      have hc := hs.count_le
-      have h1 := hs.one_le_capacity
-      cases o with
-      | push v =>
-        obtain ⟨hlen, hfit⟩ := hv
-        rw [length_abs] at hlen
-        simp only [methods]
-        by_cases heq : count hdr s = capacity hdr s
-        · obtain ⟨hn, hcap, hbase, hfr, hv', hcopy, -⟩ := push_full hs heq v
-          refine ⟨?_, ⟨by omega, by omega, by omega, by omega, ?_, fun i hi' => ?_⟩⟩
-          · change (v :: abs hdr s, ()) = (abs hdr ((Memory.spec w).clientState s (push hdr v)), ())
-            rw [abs_push hn (fun i hi' => by rw [hbase, hcopy i hi']) (by rw [hbase, hv'])]
-          · rw [hfr]
-            exact hs.fits_room.of_le (by simp only [room] at *; omega)
-          · rw [hbase]
-            rcases Nat.lt_succ_iff_lt_or_eq.mp (hn ▸ hi') with hi' | rfl
-            · rw [hcopy i hi']
-              exact hs.items_fit i hi'
-            · rwa [hv']
-        · obtain ⟨hn, hcap, hbase, hfr, hv', hmem⟩ := push_not_full hs heq v
-          have hlt : count hdr s < capacity hdr s := Nat.lt_of_le_of_ne hc heq
-          have hold : ∀ i < count hdr s, ((Memory.spec w).clientState s (push hdr v)).mem
-              (base hdr s + i) = s.mem (base hdr s + i) := fun i hi' => hmem _ (by omega) (by omega)
-          refine ⟨?_, ⟨by omega, by omega, by omega, by omega, ?_, fun i hi' => ?_⟩⟩
-          · change (v :: abs hdr s, ()) = (abs hdr ((Memory.spec w).clientState s (push hdr v)), ())
-            rw [abs_push hn (fun i hi' => by rw [hbase]; exact hold i hi') (by rw [hbase, hv'])]
-          · rw [hfr, show room hdr C ((Memory.spec w).clientState s (push hdr v)) =
-              room hdr C s by simp only [room]; rw [hcap]]
-            exact hs.fits_room
-          · rw [hbase]
-            rcases Nat.lt_succ_iff_lt_or_eq.mp (hn ▸ hi') with hi' | rfl
-            · rw [hold i hi']
-              exact hs.items_fit i hi'
-            · rwa [hv']
-      | pop =>
-        by_cases h0 : count hdr s = 0
-        · simp only [methods, StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
-            runClient_pop_of_eq_zero hdr s h0]
-          have he : abs hdr s = [] := List.eq_nil_of_length_eq_zero (by simp [h0])
-          simp [he, hs]
-        · obtain ⟨hn, hcap, hbase, hfr, hmem⟩ := pop_of_ne_zero (w := w) h0
-          simp only [methods]
-          refine ⟨?_, ⟨by rw [hbase]; omega, by rw [hbase, hcap, hfr]; omega, by omega,
-            by omega, ?_, fun i hi' => ?_⟩⟩
-          · rw [abs_of_ne_zero hs h0]
-            simp only [StateTransitionSpec.clientResult, runClient_pop_of_ne_zero hdr s h0]
-            rfl
-          · rw [hfr, show room hdr C ((Memory.spec w).clientState s (pop hdr)) = room hdr C s by
-              simp only [room]; rw [hcap]]
-            exact hs.fits_room
-          · rw [hbase, hmem _ (by omega)]
-            exact hs.items_fit i (by omega)
-      | size =>
-        simp only [methods, StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
-          runClient_size]
-        exact ⟨by simp, hs⟩)
+    (fun o hs hv => by exact refinement_valid hdr w C o hs hv)
+    (fun o hs hv => by exact refinement_correct hdr w C o hs hv)
 
 
 /-! ## The frame: footprint and room -/
@@ -534,9 +531,7 @@ theorem congr {s s' : State} (hs : Inv hdr w C s)
   refine ⟨⟨by rw [hbase]; exact hs.header_le, by rw [hbase, hcap]; exact hs.items_le.trans hf,
     by rw [hcap]; exact hs.one_le_capacity, by rw [hn, hcap]; exact hc, by rwa [hroom'],
     fun i hi => ?_⟩, abs_congr hn fun i hi => by rw [hbase, hitem i (by omega)], ?_, hroom'⟩
-  · rw [hn] at hi
-    rw [hbase, hitem i (by omega)]
-    exact hs.items_fit i hi
+  · simpa only [hbase, hitem i (by omega)] using hs.items_fit i (hn ▸ hi)
   · simp only [footprint, items, hbase, hcap]
 
 /-- Each admissible operation changes no allocated cell outside the footprint, grows the
@@ -559,33 +554,25 @@ theorem modifies_methods {s : State} (hs : Inv hdr w C s) (o : StackOp ℕ)
     by_cases heq : count hdr s = capacity hdr s
     · obtain ⟨hn, hcap, hbase, hfr, -, -, hrest⟩ := push_full hs heq v
       refine ⟨fun b hb hb' => hrest b hb ?_ ?_ ?_, fun b hb => ?_, ?_⟩
-      · exact fun h => hb' (mem_footprint.mpr (.inl (by omega)))
-      · exact fun h => hb' (mem_footprint.mpr (.inl (by omega)))
-      · exact fun h => hb' (mem_footprint.mpr (.inl (by omega)))
+      iterate 3 exact fun h => hb' (mem_footprint.mpr (.inl (by omega)))
       · rcases mem_footprint.mp hb with hb | hb
-        · exact .inl (mem_footprint.mpr (.inl hb))
-        · exact .inr (by omega)
-      · simp only [room, hcap, hfr]
-        omega
+        exacts [.inl (mem_footprint.mpr (.inl hb)), .inr (by omega)]
+      · simp only [room, hcap, hfr]; omega
     · obtain ⟨hn, hcap, hbase, hfr, -, hmem⟩ := push_not_full hs heq v
       have hlt : count hdr s < capacity hdr s := Nat.lt_of_le_of_ne hc heq
-      refine ⟨fun b _ hb' => hmem b ?_ ?_, fun b hb => .inl ?_, ?_⟩
-      · exact fun h => hb' (mem_footprint.mpr (.inl (by omega)))
-      · exact fun h => hb' (mem_footprint.mpr (.inr (by omega)))
-      · simpa only [footprint, items, hbase, hcap] using hb
-      · simp only [room, hcap, hfr, le_refl]
+      refine ⟨fun b _ hb' => hmem b (fun h => hb' (mem_footprint.mpr (.inl (by omega))))
+        (fun h => hb' (mem_footprint.mpr (.inr (by omega)))),
+        fun b hb => .inl (by simpa only [footprint, items, hbase, hcap] using hb), ?_⟩
+      simp only [room, hcap, hfr, le_refl]
   | pop =>
     simp only [methods]
     by_cases h0 : count hdr s = 0
-    · have hs' : (Memory.spec w).clientState s (pop hdr) = s := by
-        simp only [StateTransitionSpec.clientState, runClient_pop_of_eq_zero hdr s h0]
-      rw [hs']
-      exact ⟨fun _ _ _ => rfl, fun _ hb => .inl hb, le_rfl⟩
+    · simp only [StateTransitionSpec.clientState, runClient_pop_of_eq_zero hdr s h0]
+      exact ⟨fun _ _ _ => trivial, fun _ hb => .inl hb, le_rfl⟩
     · obtain ⟨hn, hcap, hbase, hfr, hmem⟩ := pop_of_ne_zero (w := w) h0
       refine ⟨fun b _ hb' => hmem b fun h => hb' (mem_footprint.mpr (.inl (by omega))),
-        fun b hb => .inl ?_, ?_⟩
-      · simpa only [footprint, items, hbase, hcap] using hb
-      · simp only [room, hcap, hfr, le_refl]
+        fun b hb => .inl (by simpa only [footprint, items, hbase, hcap] using hb), ?_⟩
+      simp only [room, hcap, hfr, le_refl]
   | size => exact ⟨fun _ _ _ => rfl, fun _ hb => .inl hb, le_rfl⟩
 
 /-- **The doubling stack, framed** by its header and current array, with the room its growth may
@@ -614,41 +601,33 @@ of `n` items costs `9 + 2 n` and releases the potential `2 n` that the last `n /
 saved. -/
 theorem amortized : (framed hdr w C).Amortized charge (fun _ _ => 13) (potential hdr) := by
   apply Refinement.Amortized.ofFn
-  intro s o hs hv
-  change Inv hdr w C s at hs
+  intro s o (hs : Inv hdr w C s) hv
   have hc := hs.count_le
+  change (Memory.spec w).totalCost charge s ((Memory.spec w).clientHistory s (methods hdr w C o)) +
+    potential hdr ((Memory.spec w).clientState s (methods hdr w C o)) ≤ 13 + potential hdr s
   cases o with
   | push v =>
-    change (Memory.spec w).totalCost charge s ((Memory.spec w).clientHistory s (push hdr v)) +
-      potential hdr ((Memory.spec w).clientState s (push hdr v)) ≤ 13 + potential hdr s
     by_cases heq : count hdr s = capacity hdr s
     · obtain ⟨hn, hcap, -⟩ := push_full hs heq v
-      rw [totalCost_push_full heq]
-      simp only [potential, hn, hcap]
+      simp only [methods, totalCost_push_full heq, potential, hn, hcap]
       omega
     · obtain ⟨hn, hcap, -⟩ := push_not_full hs heq v
-      simp only [StateTransitionSpec.clientHistory, runClient_push_not_full hdr v s heq]
-      simp only [StateTransitionSpec.clientState, runClient_push_not_full hdr v s heq] at hn hcap
-      simp only [StateTransitionSpec.clientState, runClient_push_not_full hdr v s heq, potential,
-        hn, hcap, StateTransitionSpec.totalCost_cons, charge_read, charge_write,
-        StateTransitionSpec.totalCost_nil]
+      simp only [methods, potential, hn, hcap, StateTransitionSpec.clientHistory,
+        runClient_push_not_full hdr v s heq, StateTransitionSpec.totalCost_cons, charge_read,
+        charge_write, StateTransitionSpec.totalCost_nil]
       omega
   | pop =>
-    change (Memory.spec w).totalCost charge s ((Memory.spec w).clientHistory s (pop hdr)) +
-      potential hdr ((Memory.spec w).clientState s (pop hdr)) ≤ 13 + potential hdr s
     by_cases h0 : count hdr s = 0
-    · simp [StateTransitionSpec.clientHistory, StateTransitionSpec.clientState,
+    · simp [methods, StateTransitionSpec.clientHistory, StateTransitionSpec.clientState,
         runClient_pop_of_eq_zero hdr s h0]
     · obtain ⟨hn, hcap, -⟩ := pop_of_ne_zero (w := w) h0
-      simp only [potential, hn, hcap]
-      simp only [StateTransitionSpec.clientHistory, runClient_pop_of_ne_zero hdr s h0,
-        StateTransitionSpec.totalCost_cons, charge_read, charge_write,
-        StateTransitionSpec.totalCost_nil]
+      simp only [methods, potential, hn, hcap, StateTransitionSpec.clientHistory,
+        runClient_pop_of_ne_zero hdr s h0, StateTransitionSpec.totalCost_cons, charge_read,
+        charge_write, StateTransitionSpec.totalCost_nil]
       omega
   | size =>
-    change (Memory.spec w).totalCost charge s ((Memory.spec w).clientHistory s (size hdr)) +
-      potential hdr ((Memory.spec w).clientState s (size hdr)) ≤ 13 + potential hdr s
-    simp [StateTransitionSpec.clientHistory, StateTransitionSpec.clientState, runClient_size]
+    simp [methods, StateTransitionSpec.clientHistory, StateTransitionSpec.clientState,
+      runClient_size]
 
 
 /-! ## Allocation -/
@@ -676,11 +655,9 @@ theorem create_header (s : State) :
       capacity s.frontier ((Memory.spec w).clientState s create) = 1 ∧
       base s.frontier ((Memory.spec w).clientState s create) = s.frontier + 3 := by
   simp only [StateTransitionSpec.clientState, runClient_create, count, capacity, base]
-  refine ⟨?_, ?_, ?_⟩
-  · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-      clear_of_owns (show s.frontier ≤ s.frontier ∧ s.frontier < s.frontier + 3 by omega)]
-  · rw [Function.update_of_ne (by omega), Function.update_self]
-  · rw [Function.update_self]
+  refine ⟨?_, by update_simp, Function.update_self ..⟩
+  update_simp
+  exact clear_of_owns (show s.frontier ≤ s.frontier ∧ s.frontier < s.frontier + 3 by omega)
 
 /-- **The doubling stack as an allocator**: an empty stack in four cells at a memory cost of
 seven units, reserving `4 C + 4` cells for itself and its growth to capacity `2 C`. -/
@@ -701,17 +678,16 @@ def allocator (w C : ℕ) : Allocator (Stack.spec w C) w where
     · simp only [StateTransitionSpec.clientHistory, runClient_create,
         StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, step_alloc,
         step_allocDirty, step_write, valid_alloc, valid_allocDirty, valid_write]
-      exact ⟨hroom.of_le (by omega), hroom.of_le (by omega), ⟨by omega, hroom.of_le (by omega)⟩,
-        ⟨by omega, hroom.of_le (by omega)⟩, trivial⟩
+      exact ⟨by fits, by fits, ⟨by omega, by fits⟩, ⟨by omega, by fits⟩, trivial⟩
     · simp [StateTransitionSpec.clientHistory, runClient_create]
     · intro a ha
       simp only [StateTransitionSpec.clientState, runClient_create]
-      rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-        clear_of_not_owns (by simp only [Block.Owns]; omega)]
+      update_simp
+      exact clear_of_not_owns (by simp only [Block.Owns]; omega)
     · refine ⟨by rw [hbase], by rw [hbase, hcap, hfr], by rw [hcap], by rw [hn, hcap]; omega, ?_,
         fun i hi => by rw [hn] at hi; omega⟩
-      rw [hfr]
-      exact hroom.of_le (by simp only [room, hcap]; omega)
+      rw [hfr, room, hcap]
+      fits
     · exact List.eq_nil_of_length_eq_zero (by change (abs _ _).length = 0; rw [length_abs, hn])
     · intro a ha
       change a ∈ footprint _ _ at ha
@@ -732,7 +708,6 @@ theorem amortized_allocator : (allocator w C).Amortized (fun _ _ => 13) 0 := by
   obtain ⟨hn, hcap, -⟩ := create_header (w := w) s
   refine ⟨potential s.frontier, amortized, local_potential, ?_⟩
   change potential s.frontier ((Memory.spec w).clientState s create) ≤ 0
-  simp only [potential, hn, hcap]
-  omega
+  simp only [potential, hn, hcap]; omega
 
 end Cslib.DataStructure.Stack.Doubling

@@ -66,13 +66,18 @@ private theorem decoder_bound :
 example : decode (mass 4) 4 [] (4 / 2) = [true, true, false, false] := by decide
 example : decode (mass 5) 5 [] (5 / 2) = [true, true, false, false, false] := by decide
 
+-- `stateEncoding` preserves the exact encoded words of the former tuple encoding.
+example {α : Type} (enc : α ↪ List Bool) (s : State α) :
+    stateEncoding enc s = encProd enc (encProd encBits encNat) (s.input, s.prefix, s.rank) :=
+  rfl
+
 -- Zero rounds and invalid ranks remain ordinary total computations.
 example : decode (mass 0) 0 [] 100 = [] := rfl
 example : decode (mass 2) 2 [] 5 = [true, true] := by decide
-example : step mass (fun n => n) (0, [true], 5) = (0, [true], 5) := by decide
+example : step mass (fun n => n) ⟨0, [true], 5⟩ = ⟨0, [true], 5⟩ := by decide
 
 -- The concrete native loop and recursive decoder agree, including the residual-rank updates.
-example : ((step mass (fun n => n))^[4] (4, [], 2)).prefix =
+example : ((step mass (fun n => n))^[4] ⟨4, [], 2⟩).prefix =
     [true, true, false, false] := by decide
 
 -- A finite machine realizes the runtime decoder with the original input's exponent.

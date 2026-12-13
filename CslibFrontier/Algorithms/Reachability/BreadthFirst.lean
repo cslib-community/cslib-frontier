@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Mathlib.Data.ENat.Lattice
 public import Mathlib.Data.List.Nodup
 public import Mathlib.Logic.Function.Iterate
 public import Mathlib.Logic.Relation
-public import Mathlib.Order.Lattice.Nat
+import Cslib.Foundations.Relation.Preserves
 
 /-!
 # Breadth-first search by rounds
@@ -34,7 +35,8 @@ are closed, and they are then exactly the reachable ones
 * `Cslib.Reachability.insertNew`: append an element to a list if not already present.
 * `Cslib.Reachability.expand`: one round of breadth-first search.
 * `Cslib.Reachability.search`: a number of rounds from a start element.
-* `Cslib.Reachability.closingRound`: the least number of rounds after which the search is closed.
+* `Cslib.Reachability.closingRound`: the least number of rounds (`ℕ∞`) after which the search is
+  closed, or `⊤` if it never closes.
 
 ## Main results
 
@@ -45,8 +47,11 @@ are closed, and they are then exactly the reachable ones
 * `Cslib.Reachability.expand_search_eq_of_bound`, `Cslib.Reachability.mem_search_iff`: after as many
   rounds as there are reachable elements, the search is closed and the found elements are the
   reachable ones.
-* `Cslib.Reachability.closingRound_le`, `Cslib.Reachability.expand_search_ne_of_lt_closingRound`:
-  the closing round is the least round after which the search is closed.
+* `Cslib.Reachability.closingRound_le`, `Cslib.Reachability.closingRound_eq_top_iff`,
+  `Cslib.Reachability.closingRound_ne_top`, `Cslib.Reachability.expand_search_closingRound`,
+  `Cslib.Reachability.expand_search_ne_of_lt_closingRound`:
+  the closing round (`ℕ∞`) is the least round after which the search is closed, and equals `⊤`
+  exactly when the search never closes.
 
 ## References
 
@@ -94,17 +99,11 @@ private theorem mem_foldl_insertNew {l found : List α} {a : α} :
   induction l generalizing found with
   | nil => simp
   | cons b l ih =>
-    rw [List.foldl_cons, ih, List.mem_cons]
-    unfold insertNew
+    rw [List.foldl_cons, ih, List.mem_cons, insertNew]
     split_ifs with hb
-    · constructor
-      · tauto
-      · rintro (h | rfl | h)
-        · exact .inl h
-        · exact .inl hb
-        · exact .inr h
+    · grind
     · simp only [List.mem_append, List.mem_singleton]
-      tauto
+      grind
 
 private theorem nodup_foldl_insertNew {l found : List α} (h : found.Nodup) :
     (l.foldl insertNew found).Nodup := by
@@ -155,11 +154,9 @@ theorem expand_eq_self_iff {found : List α} :
 /-- A round that adds something makes the list longer. -/
 private theorem length_lt_expand {found : List α} (h : expand succ found ≠ found) :
     found.length < (expand succ found).length := by
-  obtain ⟨rest, hrest⟩ := prefix_expand (succ := succ) found
-  rcases rest with _ | ⟨a, rest⟩
+  rcases prefix_expand (succ := succ) found with ⟨_ | ⟨a, rest⟩, hrest⟩
   · exact absurd (by simpa using hrest.symm) h
-  · rw [← hrest]
-    simp
+  · simp [← hrest]
 
 /-- The rounds only append. -/
 theorem prefix_search {i j : ℕ} (hij : i ≤ j) (start : α) :
@@ -206,9 +203,9 @@ private theorem succ_le_length_search_or_closed (rounds : ℕ) (start : α) :
     have hsucc := search_succ (succ := succ) rounds start
     by_cases hfix : expand succ (search succ rounds start) = search succ rounds start
     · exact .inr (by rw [hsucc, hfix, hfix])
-    · rcases ih with ih | ih
-      · exact .inl (by rw [hsucc]; have := length_lt_expand hfix; omega)
-      · exact absurd ih hfix
+    · have := ih.resolve_right hfix
+      have := length_lt_expand hfix
+      exact .inl (by rw [hsucc]; omega)
 
 /-- **A closed round finds every reachable element**: once a round adds nothing, the found elements
 are exactly those reachable from `start`. -/
@@ -216,9 +213,10 @@ theorem mem_search_iff_of_closed {rounds : ℕ} {start a : α}
     (hclosed : expand succ (search succ rounds start) = search succ rounds start) :
     a ∈ search succ rounds start ↔ Relation.ReflTransGen (fun b c => c ∈ succ b) start a := by
   refine ⟨reflTransGen_of_mem_search, fun h => ?_⟩
-  induction h with
-  | refl => exact start_mem_search rounds start
-  | tail _ hstep ih => exact expand_eq_self_iff.mp hclosed _ ih _ hstep
+  exact (Relation.preserves_reflTransGen_iff (r := fun b c => c ∈ succ b)
+    (P := (· ∈ search succ rounds start))).mpr
+    (fun _ _ hstep hb => expand_eq_self_iff.mp hclosed _ hb _ hstep)
+    h (start_mem_search rounds start)
 
 /-- **Breadth-first search closes within as many rounds as there are reachable elements**: if every
 list of distinct elements reachable from `start` has at most `bound` entries, a round after at least
@@ -246,29 +244,46 @@ theorem mem_search_iff {rounds bound : ℕ} {start a : α}
 /-! ### Searching until closed -/
 
 /-- **The closing round**: the least number of rounds after which a round from `start` adds nothing,
-or `0` if the search never closes. Searching until closed takes this many rounds, a number that
+or `⊤` if the search never closes. Searching until closed takes this many rounds, a number that
 need not be known in advance. -/
-noncomputable def closingRound (succ : α → List α) (start : α) : ℕ :=
-  sInf {rounds | expand succ (search succ rounds start) = search succ rounds start}
-
-/-- The search is closed after the closing round, if it ever closes. -/
-theorem expand_search_closingRound {rounds : ℕ} {start : α}
-    (h : expand succ (search succ rounds start) = search succ rounds start) :
-    expand succ (search succ (closingRound succ start) start) =
-      search succ (closingRound succ start) start :=
-  Nat.sInf_mem (s := {rounds | expand succ (search succ rounds start) = search succ rounds start})
-    ⟨rounds, h⟩
+noncomputable def closingRound (succ : α → List α) (start : α) : ℕ∞ :=
+  ⨅ (rounds : ℕ) (_ : expand succ (search succ rounds start) = search succ rounds start),
+    (rounds : ℕ∞)
 
 /-- The closing round is at most any round after which the search is closed. -/
 theorem closingRound_le {rounds : ℕ} {start : α}
     (h : expand succ (search succ rounds start) = search succ rounds start) :
     closingRound succ start ≤ rounds :=
-  Nat.sInf_le (s := {rounds | expand succ (search succ rounds start) = search succ rounds start}) h
+  iInf₂_le rounds h
+
+/-- The closing round is `⊤` iff the search never closes. -/
+theorem closingRound_eq_top_iff {start : α} :
+    closingRound succ start = ⊤ ↔
+      ∀ rounds : ℕ, expand succ (search succ rounds start) ≠ search succ rounds start := by
+  simp only [closingRound, iInf_eq_top, ENat.natCast_ne_top, imp_false]
+
+/-- The closing round is finite whenever the search closes after some round. -/
+theorem closingRound_ne_top {rounds : ℕ} {start : α}
+    (h : expand succ (search succ rounds start) = search succ rounds start) :
+    closingRound succ start ≠ ⊤ :=
+  ne_top_of_le_ne_top (ENat.natCast_ne_top rounds) (closingRound_le h)
+
+/-- The search is closed after `(closingRound succ start).toNat` rounds, if it ever closes. -/
+theorem expand_search_closingRound {rounds : ℕ} {start : α}
+    (h : expand succ (search succ rounds start) = search succ rounds start) :
+    expand succ (search succ (closingRound succ start).toNat start) =
+      search succ (closingRound succ start).toNat start := by
+  classical
+  have hex : ∃ r, expand succ (search succ r start) = search succ r start := ⟨rounds, h⟩
+  have hcr : closingRound succ start = (Nat.find hex : ℕ∞) :=
+    le_antisymm (closingRound_le (Nat.find_spec hex))
+      (le_iInf₂ fun r hr => ENat.natCast_le_natCast.mpr (Nat.find_min' hex hr))
+  simpa only [hcr, ENat.toNat_natCast] using Nat.find_spec hex
 
 /-- Before the closing round, every round finds a new element. -/
 theorem expand_search_ne_of_lt_closingRound {rounds : ℕ} {start : α}
-    (h : rounds < closingRound succ start) :
+    (h : (rounds : ℕ∞) < closingRound succ start) :
     expand succ (search succ rounds start) ≠ search succ rounds start :=
-  fun hclosed => absurd (closingRound_le hclosed) (Nat.not_le.mpr h)
+  fun hclosed => absurd (closingRound_le hclosed) (not_le.mpr h)
 
 end Cslib.Reachability

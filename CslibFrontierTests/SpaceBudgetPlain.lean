@@ -78,7 +78,7 @@ example : ComputableInSpace (fun n : ℕ => (· + 1)^[n] 0) encNat encNat
   have hid : ComputableInSpace (id : ℕ → ℕ) encNat encNat
       (fun n => (encNat n).length) := of_inO (.of_eq fun _ => rfl)
   have hstep := natSucc.weaken linear_succ
-  apply budget_iterate hid (budget_const 0 (.refl _)) hstep
+  apply budget_iterate hid (budget_const 0) hstep
     (B := fun n => (encNat n).length) _ (.refl _)
   intro n k hk
   simpa only [id, ComputableInO.iterate_succ_eq, zero_add, length_encNat_eq_size] using
@@ -101,7 +101,7 @@ arbitrary second function. -/
 example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {f g : α → ℕ}
     (hf : ComputableInSpace f enc encNat S) (hg : ComputableInSpace g enc encNat S) :
     ComputableInSpace (fun a => (f a / g a, f a % g a, f a * g a)) enc
-      (encPair encNat (encPair encNat encNat)) S := by
+      (encProd encNat (encProd encNat encNat)) S := by
   fail_if_success
     have : ComputableInSpace (fun a => f a / g a) enc encNat S := budget_natDiv hf hf
   exact budget_prod (budget_natDiv hf hg)
@@ -110,3 +110,14 @@ example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {f g : α → ℕ}
 example : (17 / 0, 17 % 0, 17 * 0) = (0, 17, 0) ∧
     ([1, 2, 3] : List ℕ).set 1 5 = [1, 5, 3] ∧
     ([1, 2, 3] : List ℕ).set 4 5 = [1, 2, 3] := by decide
+
+/-- `dispatch` only requires linear-space bounds on the default and list entries, not on
+unreachable branch keys. -/
+example (g : List Bool → List Bool) :
+    ComputableInSpace (fun w : List Bool => if ([0].getD 0 0) = 0 then w else g w)
+      encBits encBits (fun w => (encBits w).length) := by
+  refine dispatch [0] 0 (fun k w => if k = 0 then w else g w) (fun k hk => ?_)
+    (budget_const (encB := encNat) 0)
+  have hk0 : k = 0 := by simpa using hk
+  subst hk0
+  exact of_inO (.of_eq fun _ => rfl)

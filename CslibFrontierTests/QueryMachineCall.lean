@@ -88,9 +88,9 @@ def echo : QueryMachine Bool where
 example : (echo.withCalls reader (fun _ => none) (fun s _ => s)).output [true] 3 =
     [true, false] := by decide
 
-noncomputable def encCaller := encPair (encFinite (Fin 3)) encBool
-noncomputable def encCallee := encPair encBool (encPair encBool encBool)
-noncomputable def encState := encSum encCaller (encPair encCaller encCallee)
+noncomputable def encCaller := encProd (encFinite (Fin 3)) encBool
+noncomputable def encCallee := encProd encBool (encProd encBool encBool)
+noncomputable def encState := encSum encCaller (encProd encCaller encCallee)
 
 example : ComputableInSpace machine.query encState encNat
     (fun s => (encState s).length) :=
@@ -121,15 +121,15 @@ example (s : Caller ⊕ (Caller × Callee)) (b : Bool) :
     (QueryMachine.encStateRead encState (s, some b)).length = 2 * (encState s).length + 3 := by
   enc_len
 
-example : ComputableInSpace machine.next (encPair encState (encOption encBool)) encState
-    (fun p => (encPair encState (encOption encBool) p).length) :=
+example : ComputableInSpace machine.next (encProd encState (encSilentOption encBool)) encState
+    (fun p => (encProd encState (encSilentOption encBool) p).length) :=
   QueryMachine.withCalls_next_inSpace caller reader request resume encCaller encCallee
     (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _)
     (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _)
     (ComputableInSpace.of_finite _)
 
-example : ComputableInSpace machine.emit (encPair encState (encOption encBool)) encBits
-    (fun p => (encPair encState (encOption encBool) p).length) :=
+example : ComputableInSpace machine.emit (encProd encState (encSilentOption encBool)) encBits
+    (fun p => (encProd encState (encSilentOption encBool) p).length) :=
   QueryMachine.withCalls_emit_inSpace caller reader request resume encCaller encCallee
     (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _)
 
@@ -137,7 +137,6 @@ example : ComputableInSpace machine.emit (encPair encState (encOption encBool)) 
 example {α β : Type} (enc : α ↪ List Bool) (encOut : β ↪ List Bool)
     (f : α → β) (time S : α → ℕ)
     (hhalt : ∀ a, machine.halted (machine.run (enc a) (time a)) = true)
-    (hpre : ∀ a, ∀ t < time a, machine.halted (machine.run (enc a) t) = false)
     (hf : ∀ a, encOut (f a) = machine.output (enc a) (time a))
     (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
     (hsize : ∃ c, ∀ a, ∀ t ≤ time a,
@@ -156,6 +155,6 @@ example {α β : Type} (enc : α ↪ List Bool) (encOut : β ↪ List Bool)
     (QueryMachine.withCalls_halted_inSpace caller reader request resume encCaller encCallee
       (ComputableInSpace.of_finite _))
     (QueryMachine.withCalls_finish_inSpace caller reader request resume encCaller encCallee
-      (ComputableInSpace.of_finite _)) time hhalt hpre hf S hlog hsize
+      (ComputableInSpace.of_finite _)) time hhalt hf S hlog hsize
 
 end CslibFrontierTests.QueryMachineCall

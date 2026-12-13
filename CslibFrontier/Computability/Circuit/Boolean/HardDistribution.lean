@@ -8,20 +8,22 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.DenseRestrictionPredictor
-public import CslibFrontier.Computability.Circuit.Boolean.MajorityFormula
-public import CslibFrontier.Computability.Circuit.Boolean.Memorize
-public import CslibFrontier.Computability.Circuit.Boolean.DepthFunctions
+import CslibFrontier.Computability.Circuit.Boolean.MajorityFormula
+import CslibFrontier.Computability.Circuit.Boolean.Memorize
+import CslibFrontier.Computability.Circuit.Boolean.DepthFunctions
 import CslibFrontier.Probability.Minimax
 import CslibFrontier.Probability.PMF.Event
-import Mathlib.Tactic
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Push
+import Mathlib.Tactic.Ring
 
 /-!
 # Hard distributions for shallow formulas
 
 The first two steps of the proof of [ChukhinKulikovMihajlinSmal2026], Lemma 6.3 (printed p. 15;
-PDF p. 16). This module supplies the first two steps;
-`CslibFrontier/Computability/Circuit/Boolean/HardSet.lean` completes Lemma 6.3 by rounding
-the distribution to a set using independent Bernoulli samples and Chernoff bounds.
+PDF p. 16). This module proves the distribution steps only; the final rounding step completing
+Lemma 6.3 lives in `CslibFrontier.Computability.Circuit.Boolean.HardSet`.
 
 * **A hard distribution** (`exists_hardDistribution`). If `D(g) > d + 18 + 3 ⌈log₂ n⌉`, some
   distribution `μ` on `{0, 1}ⁿ` makes every formula of `binaryCost` depth at most `d` predict `g`
@@ -44,9 +46,10 @@ The source states the spread step for the formulas of depth at most `t ≤ d`; h
 to `d` are covered. The source's assumption that the support of `μ` has more than `K` points is not
 needed. If there are at most `K` points, they are all memorized and the accuracy would be one.
 
-The final rounding and finite union bound are proved in
-`CslibFrontier/Computability/Circuit/Boolean/HardSet.lean`. That module reuses Chernoff bounds
-instead of the source's Bernstein inequality and gives explicit constants for the full lemma.
+Completed in `CslibFrontier.Computability.Circuit.Boolean.HardSet` (`#4665`):
+* rounding `ν` to a random set `S` (including `x` with probability `K ν(x)`);
+* Chernoff tail bounds for the agreements in `S` and `|S|`;
+* the union bound over `depthFunctions n t` yielding Lemma 6.3.
 
 ## Main results
 
@@ -72,7 +75,7 @@ open Formula Cslib.Probability.PMF
 variable {n : ℕ}
 
 /-- The accuracy of a formula and its probability of missing `g` add up to one. -/
-theorem accuracy_add_toOuterMeasure_ne (ν : PMF (BitString n)) (g : BitString n → Bool)
+private theorem accuracy_add_toOuterMeasure_ne (ν : PMF (BitString n)) (g : BitString n → Bool)
     (F : Formula signature n) :
     accuracy ν g F + (ν.toOuterMeasure {x | F.eval interpretation x ≠ g x}).toReal = 1 := by
   rw [toOuterMeasure_apply_toReal, accuracy, ← Finset.sum_add_distrib]
@@ -96,28 +99,27 @@ theorem exists_computes_of_forall_exists_accuracy_ge (g : BooleanFunction n) (d 
   let I := {F : Formula signature n // F.depthWith binaryCost ≤ d}
   have : Nonempty I := ⟨⟨.const false, by simp⟩⟩
   obtain ⟨μ, -, hμ⟩ := exists_forall_toOuterMeasure_le (I := I) (J := BitString n)
-    (fun F x => F.1.eval interpretation x ≠ g x) (ε := 7 / 16) fun ν => by
+    (fun F x => F.val.eval interpretation x ≠ g x) (ε := 7 / 16) fun ν => by
       obtain ⟨F, hd, hacc⟩ := h ν
       exact ⟨⟨F, hd⟩, by have := accuracy_add_toOuterMeasure_ne ν g F; linarith⟩
   -- Push the distribution forward to the finitely many computed functions.
-  set Λ := μ.map fun F : I => F.1.eval interpretation
-  let H : (BitString n → Bool) → Formula signature n := fun f =>
-    if hf : ∃ F : I, F.1.eval interpretation = f then hf.choose.1 else .const false
+  set Λ := μ.map fun F : I => F.val.eval interpretation
+  let H : (BitString n → Bool) → Formula signature n :=
+    Function.extend (fun F : I => F.val.eval interpretation) Subtype.val (fun _ => .const false)
   have hH (f : BitString n → Bool) : (H f).depthWith binaryCost ≤ d := by
-    simp only [H]
+    simp only [H, Function.extend_def]
     split_ifs with hf
-    · exact hf.choose.2
+    · exact hf.choose.property
     · simp
   have hHeval (f : BitString n → Bool) (hf : Λ f ≠ 0) : (H f).eval interpretation = f := by
     have hmem : f ∈ Λ.support := hf
     rw [PMF.support_map] at hmem
     obtain ⟨F, -, hF⟩ := hmem
-    have hex : ∃ F : I, F.1.eval interpretation = f := ⟨F, hF⟩
-    simp only [H]
-    rw [dite_eq_left_of_eq_true (eq_true hex)]
+    have hex : ∃ F : I, F.val.eval interpretation = f := ⟨F, hF⟩
+    simp only [H, Function.extend_def, dite_eq_left_of_eq_true (eq_true hex)]
     exact hex.choose_spec
   obtain ⟨G, hG, hd⟩ := exists_eq_of_forall_sum_ne_le (w := fun f => (Λ f).toReal)
-    (fun _ => ENNReal.toReal_nonneg) (sum_toReal Λ) hH Finset.univ g (ε := 1 / 16) (by norm_num)
+    (fun _ => ENNReal.toReal_nonneg) (sum_toReal Λ) hH Finset.univ g (ε := 1 / 16)
     (fun x _ => by
       calc ∑ f with (H f).eval interpretation x ≠ g x, (Λ f).toReal
           = ∑ f, if f ∈ {f : BitString n → Bool | f x ≠ g x} then (Λ f).toReal else 0 := by
@@ -127,11 +129,13 @@ theorem exists_computes_of_forall_exists_accuracy_ge (g : BooleanFunction n) (d 
             · simp [hf]
             · simp [hHeval f hf]
         _ = (Λ.toOuterMeasure {f : BitString n → Bool | f x ≠ g x}).toReal := by
-            convert (toOuterMeasure_apply_toReal Λ _).symm
+            rw [toOuterMeasure_apply_toReal]
+            refine Finset.sum_congr rfl fun f _ => ?_
+            by_cases hf : f x ≠ g x <;> simp [hf]
         _ ≤ 1 / 2 - 1 / 16 := by
             rw [PMF.toOuterMeasure_map_apply]
-            have : (fun F : I => F.1.eval interpretation) ⁻¹' {f | f x ≠ g x} =
-                {F : I | F.1.eval interpretation x ≠ g x} := rfl
+            have : (fun F : I => F.val.eval interpretation) ⁻¹' {f | f x ≠ g x} =
+                {F : I | F.val.eval interpretation x ≠ g x} := rfl
             rw [this]
             linarith [hμ x])
     (m₁ := 5) (m₂ := Nat.clog 2 n) (by norm_num)
@@ -187,7 +191,7 @@ private theorem exists_heavy (μ : PMF (BitString n)) (K : ℕ) :
 open scoped Classical in
 /-- **Removing the heavy points** ([ChukhinKulikovMihajlinSmal2026], proof of Lemma 6.3, printed
 p. 15; PDF p. 16). Let every formula of `binaryCost` depth at most `d` have accuracy below `9/16`
-under `μ`, where `d ≥ ⌈log₂ n⌉ + ⌈log₂ K⌉` and `K ≥ 1`. Memorizing `g` on the `K` heaviest points
+under `μ`, where `d ≥ ⌈log₂ n⌉ + ⌈log₂ K⌉`. Memorizing `g` on the `K` heaviest points
 and using the better constant elsewhere would have accuracy `μ(T) + (1 - μ(T))/2`, so `μ(T) < 1/8`.
 The conditional distribution `ν` of `μ` outside `T` then has `ν(x) < 1/(7K)` at every point, and
 every formula of depth at most `d` has accuracy below `(9/16)/(7/8) = 9/14` under `ν`. -/
@@ -299,5 +303,22 @@ theorem exists_lt_formulaDepth {t : ℕ} (ht : (4 * n + 4) ^ 2 ^ t < 2 * 2 ^ 2 ^
   obtain ⟨F, hF, hd⟩ := exists_computes_depthWith_eq_formulaDepth g
   have := (eval_mem_depthFunctions F (hd.trans_le hle)).1
   rwa [computes_iff.1 hF] at this
+
+-- Concrete nonvacuous instance at `n = 60, K = 1`: `(4 · 60 + 4)^{2^42} < 2 · 2^{2^60}`, so some
+-- 60-bit function has `formulaDepth > 42` and admits a spread hard distribution for depth `≤ 6`.
+private example : ∃ g : BooleanFunction 60, ∃ ν : PMF (BitString 60),
+    (∀ x, 7 * (1 : ℕ) * (ν x).toReal < 1) ∧ ∀ F : Formula signature 60,
+      F.depthWith binaryCost ≤ Nat.clog 2 60 + Nat.clog 2 1 → accuracy ν g F < 9 / 14 := by
+  obtain ⟨g, hg⟩ := exists_lt_formulaDepth (n := 60) (t := 42) (by
+    have hpow {a b c : ℕ} (ha : a ≤ 2 ^ 8) (hbc : 8 * b ≤ c) : a ^ b < 2 * 2 ^ c := by
+      have h₁ : a ^ b ≤ 2 ^ c :=
+        (Nat.pow_le_pow_left ha b).trans ((pow_mul 2 8 b).symm.le.trans
+          (Nat.pow_le_pow_right two_pos hbc))
+      have h₂ : 0 < 2 ^ c := pow_pos two_pos c
+      omega
+    exact hpow (by norm_num) (by norm_num))
+  have h60 : Nat.clog 2 60 = 6 := by decide
+  have h1 : Nat.clog 2 1 = 0 := by decide
+  exact ⟨g, exists_spread_hardDistribution_of_lt_formulaDepth (K := 1) g (by omega)⟩
 
 end Cslib.Circuits.Boolean

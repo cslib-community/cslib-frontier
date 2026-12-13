@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.CarrySave
 public import CslibFrontier.Foundations.Combinatorics.MajorityTree
-import Mathlib.Tactic
+import CslibFrontier.Computability.Circuit.Formula.Composition
+import Mathlib.Tactic.FinCases
 
 /-!
 # Majority trees of formulas
@@ -118,13 +119,13 @@ of the `H ω`. -/
 theorem exists_eq_of_forall_sum_ne_le {Ω : Type*} [Fintype Ω] {w : Ω → ℝ}
     (hw : ∀ ω, 0 ≤ w ω) (hw1 : ∑ ω, w ω = 1) {H : Ω → Formula signature n} {d : ℕ}
     (hH : ∀ ω, (H ω).depthWith binaryCost ≤ d) (S : Finset (BitString n))
-    (f : BitString n → Bool) {ε : ℝ} (hε : 0 ≤ ε)
+    (f : BitString n → Bool) {ε : ℝ}
     (h : ∀ x ∈ S, ∑ ω with (H ω).eval interpretation x ≠ f x, w ω ≤ 1 / 2 - ε)
     {m₁ m₂ : ℕ} (hm₁ : 1 / 4 ≤ (11 / 8) ^ m₁ * ε) (hS : S.card ≤ 2 ^ (2 ^ m₂)) :
     ∃ G : Formula signature n, (∀ x ∈ S, G.eval interpretation x = f x) ∧
       G.depthWith binaryCost ≤ d + 3 * (m₁ + 1) + 3 * m₂ := by
   obtain ⟨V, hV⟩ := exists_forall_majTree_majTree_eq hw hw1 S
-    (fun x ω => (H ω).eval interpretation x) f hε h hm₁ hS
+    (fun x ω => (H ω).eval interpretation x) f h hm₁ hS
   refine ⟨majTreeFormula m₂ fun i => majTreeFormula (m₁ + 1) (H ∘ V i), fun x hx => ?_, ?_⟩
   · simpa [Function.comp_def] using hV x hx
   · have := depthWith_majTreeFormula_le m₂ (d := d + 3 * (m₁ + 1)) _ fun i =>

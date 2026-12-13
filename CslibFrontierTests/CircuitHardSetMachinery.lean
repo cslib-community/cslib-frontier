@@ -4,10 +4,13 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Christian Reitwiessner
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Circuit.Boolean.DepthFunctions
 import CslibFrontier.Computability.Circuit.Boolean.MajorityFormula
 import CslibFrontier.Computability.Circuit.Boolean.Memorize
-import Mathlib.Tactic
+import Mathlib.Tactic.NormNum
 
 /-! Machinery toward Lemma 6.3 of submission 865: formula majority, memorization, counting. -/
 
@@ -31,7 +34,7 @@ example : ∃ G : Formula signature 1, (∀ x ∈ (Finset.univ : Finset (BitStri
     G.eval interpretation x = x 0) ∧ G.depthWith binaryCost ≤ 0 + 3 * (5 + 1) + 3 * 1 := by
   refine exists_eq_of_forall_sum_ne_le (Ω := Fin 1) (w := fun _ => 1) (fun _ => zero_le_one)
     (by simp) (H := fun _ => .input 0) (d := 0) (fun _ => by simp) Finset.univ (fun x => x 0)
-    (ε := 1 / 2) (by norm_num) (fun x _ => by simp) (m₁ := 5) (m₂ := 1) (by norm_num) (by simp)
+    (ε := 1 / 2) (fun x _ => by simp) (m₁ := 5) (m₂ := 1) (by norm_num) (by simp)
 
 /-- Memorizing the first bit on the single point `(true, true)`, with default `false`. -/
 example : ∃ F : Formula signature 2,
