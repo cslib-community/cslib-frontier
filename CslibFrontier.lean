@@ -14687,6 +14687,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.DyadicCode
 public import CslibFrontier.Crypto.Computational.LWE.NormalForm
 public import CslibFrontier.Computability.WordRAM.Realization.QueryPaid
 public import CslibFrontier.Probability.PMF.RestrictSupport
+public import CslibFrontier.Crypto.Computational.LWE.AdaptiveHybrids.Rerand
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyContraction
 public import CslibFrontier.Computability.Communication.SymmetricPatternSignRank
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.PairSampler
