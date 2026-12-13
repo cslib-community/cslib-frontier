@@ -49,8 +49,8 @@ is its own filtration term from its smoothing parameter on (`ZLattice.smoothTerm
 * `ZLattice.isSmooth_span_singleton`: `ℤ ∙ x` is smooth at every `s ≥ η_ε(ℤ) · ‖x‖`.
 * `ZLattice.mem_smoothTerm`: `x ∈ L_(s)` for `x ∈ L` and `s ≥ η_ε(ℤ) · ‖x‖`.
 * `ZLattice.smoothTerm_eq_self`: `L_(s) = L` for a full-rank lattice and `s ≥ η_ε(L)`.
-* `ZLattice.smoothingMinimum_le`: `𝔰_i(L) ≤ η_ε(ℤ) · λ_i(L)` for `1 ≤ i ≤ rk L`.
-* `ZLattice.smoothingMinimum_le_smoothingParameter`: `𝔰_n(L) ≤ η_ε(L)` for `n = rk L ≥ 1`.
+* `ZLattice.smoothingMinimum_le`: `𝔰_i(L) ≤ η_ε(ℤ) · λ_i(L)` for `i ≤ rk L`.
+* `ZLattice.smoothingMinimum_le_smoothingParameter`: `𝔰_n(L) ≤ η_ε(L)` for `n = rk L`.
 
 ## References
 
@@ -69,6 +69,12 @@ namespace ZLattice
 open Module ProbabilityTheory
 open scoped RealInnerProductSpace
 
+/-- The rank of a subgroup `W`, measured as the dimension of its real span. For a discrete
+subgroup of a finite-dimensional space this is its rank as a lattice. -/
+@[expose] noncomputable def spanRank {E : Type*} [AddCommGroup E] [Module ℝ E]
+    (W : Submodule ℤ E) : ℕ :=
+  finrank ℝ (Submodule.span ℝ (W : Set E))
+
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 
 /-- The dual of `Λ` inside its real span: the vectors `y` of `span ℝ Λ` whose inner product with
@@ -86,11 +92,6 @@ theorem mem_spanDual {Λ : Submodule ℤ E} {y : E} :
 theorem spanDual_eq_dualSubmodule (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L] :
     spanDual L = LinearMap.BilinForm.dualSubmodule (innerₗ E) L := by
   rw [spanDual, IsZLattice.span_top, Submodule.restrictScalars_top, top_inf_eq]
-
-/-- The rank of a subgroup `W`, measured as the dimension of its real span. For a discrete
-subgroup of a finite-dimensional space this is its rank as a lattice. -/
-@[expose] noncomputable def spanRank (W : Submodule ℤ E) : ℕ :=
-  finrank ℝ (Submodule.span ℝ (W : Set E))
 
 /-- `Λ` is smooth at width `s` relative to `ε`: every subgroup `W` of the dual of `Λ` inside its
 span has Gaussian mass `ρ_{1/s}(W) ≤ (1 + ε)^{rk W}`. -/
@@ -114,38 +115,25 @@ theorem le_smoothTerm {ε s : ℝ} {Λ L : Submodule ℤ E} (hΛ : Λ ≤ L) (h 
     Λ ≤ smoothTerm ε L s :=
   le_sSup ⟨hΛ, h⟩
 
-section FiniteDimensional
+private theorem smoothingMinimum_zero (ε : ℝ) (L : Submodule ℤ E) :
+    smoothingMinimum ε L 0 = 0 := by
+  have h : {s : ℝ | 0 < s ∧ 0 ≤ spanRank (smoothTerm ε L s)} = Set.Ioi 0 := by
+    ext s
+    simp
+  rw [smoothingMinimum, h, csInf_Ioi]
 
-variable [FiniteDimensional ℝ E]
-
-omit [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] in
+omit [InnerProductSpace ℝ E] in
 private theorem gaussianMass_bot (t : ℝ) : gaussianMass (⊥ : Submodule ℤ E) t 0 = 1 := by
   rw [gaussianMass, tsum_eq_single 0 fun w hw ↦ absurd (Subsingleton.elim w 0) hw]
   simp [gaussianWeight]
 
-private theorem one_le_spanRank {W : Submodule ℤ E} (hW : W ≠ ⊥) : 1 ≤ spanRank W := by
-  obtain ⟨w, hw, hw0⟩ := (Submodule.ne_bot_iff W).1 hW
-  rw [spanRank, Nat.one_le_iff_ne_zero, ne_eq, Submodule.finrank_eq_zero, Submodule.span_eq_bot]
-  exact fun h ↦ hw0 (h w hw)
-
-/-- To be smooth it suffices that every subgroup of the dual has mass at most `1 + ε`: the zero
-subgroup has mass `1`, and every other subgroup has rank at least `1`. -/
-private theorem isSmooth_of_forall_le {ε s : ℝ} {Λ : Submodule ℤ E} (hε : 0 ≤ ε)
-    (h : ∀ W ≤ spanDual Λ, W ≠ ⊥ → gaussianMass W (1 / s) 0 ≤ 1 + ε) : IsSmooth ε s Λ := by
-  intro W hW
-  rcases eq_or_ne W ⊥ with rfl | hW0
-  · rw [gaussianMass_bot]
-    exact one_le_pow₀ (by linarith)
-  · exact (h W hW hW0).trans
-      (le_self_pow₀ (by linarith) (Nat.one_le_iff_ne_zero.1 (one_le_spanRank hW0)))
-
 /-- Gaussian mass is monotone along an inclusion into a discrete subgroup. -/
-private theorem gaussianMass_le_of_le {W D : Submodule ℤ E} [DiscreteTopology D] (hWD : W ≤ D)
+private theorem gaussianMass_mono_submodule {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    [FiniteDimensional ℝ E] {W D : Submodule ℤ E} [DiscreteTopology D] (hWD : W ≤ D)
     {t : ℝ} (ht : 0 < t) : gaussianMass W t 0 ≤ gaussianMass D t 0 :=
   tsum_comp_le_tsum_of_inj (summable_gaussianWeight D t ht 0)
     (fun _ ↦ (gaussianWeight_pos _ _).le) (Submodule.inclusion_injective hWD)
 
-omit [FiniteDimensional ℝ E] in
 /-- Within the real line through `x ≠ 0`, a vector is the multiple `⟪w, x⟫ / ‖x‖²` of `x`. -/
 private theorem eq_smul_of_mem_span_singleton {x w : E} (hx : x ≠ 0)
     (hw : w ∈ Submodule.span ℝ {x}) : w = (⟪w, x⟫ / ‖x‖ ^ 2) • x := by
@@ -176,7 +164,7 @@ private theorem tsum_gaussianWeight_int_le {ε t : ℝ} (hε : 0 < ε)
     rw [gaussianMass, ← intLatticeRealEquiv.toEquiv.tsum_eq]
     simp
   rw [hZ]
-  linarith [gaussianMass_le_of_le intLatticeReal_le_dualSubmodule (one_div_pos.2 htpos)]
+  linarith [gaussianMass_mono_submodule intLatticeReal_le_dualSubmodule (one_div_pos.2 htpos)]
 
 /-- A line `ℤ ∙ x` is smooth at every width `s ≥ η_ε(ℤ) · ‖x‖`. -/
 theorem isSmooth_span_singleton {ε s : ℝ} (hε : 0 < ε) {x : E} (hx : x ≠ 0)
@@ -184,12 +172,24 @@ theorem isSmooth_span_singleton {ε s : ℝ} (hε : 0 < ε) {x : E} (hx : x ≠ 
     IsSmooth ε s (Submodule.span ℤ {x}) := by
   have hxpos : 0 < ‖x‖ := norm_pos_iff.2 hx
   have ht : smoothingParameter intLatticeReal ε ≤ s / ‖x‖ := (le_div_iff₀ hxpos).2 hs
-  refine isSmooth_of_forall_le hε.le fun W hW _ ↦ ?_
+  intro W hW
+  rcases eq_or_ne W ⊥ with rfl | hW0
+  · rw [gaussianMass_bot]
+    exact one_le_pow₀ (by linarith)
   have hspan : Submodule.span ℝ ((Submodule.span ℤ {x} : Submodule ℤ E) : Set E) =
       Submodule.span ℝ {x} := Submodule.span_span_of_tower ℤ ℝ {x}
   have hmem (w : W) : (w : E) ∈ Submodule.span ℝ {x} ∧ ∃ n : ℤ, (n : ℝ) = ⟪(w : E), x⟫ := by
     obtain ⟨h₁, h₂⟩ := mem_spanDual.1 (hW w.property)
     exact ⟨hspan ▸ h₁, h₂ x (Submodule.mem_span_singleton_self x)⟩
+  have hWspan : Submodule.span ℝ (W : Set E) = Submodule.span ℝ {x} := by
+    refine le_antisymm (Submodule.span_le.2 fun w hw ↦ (hmem ⟨w, hw⟩).1) ?_
+    obtain ⟨w₀, hw₀, hw₀_ne⟩ := (Submodule.ne_bot_iff W).1 hW0
+    obtain ⟨c, hc⟩ := Submodule.mem_span_singleton.1 (hmem ⟨w₀, hw₀⟩).1
+    have hc0 : c ≠ 0 := fun h ↦ hw₀_ne (by simpa [h] using hc.symm)
+    rw [Submodule.span_singleton_le_iff_mem]
+    have hx_eq : x = c⁻¹ • w₀ := (inv_smul_smul₀ hc0 x).symm.trans (congrArg (c⁻¹ • ·) hc)
+    exact hx_eq ▸ Submodule.smul_mem _ _ (Submodule.subset_span hw₀)
+  rw [show spanRank W = 1 by rw [spanRank, hWspan, finrank_span_singleton hx], pow_one]
   let g : W → ℤ := fun w ↦ ⌊⟪(w : E), x⟫⌋
   have hg (w : W) : (g w : ℝ) = ⟪(w : E), x⟫ := by
     obtain ⟨n, hn⟩ := (hmem w).2
@@ -225,24 +225,39 @@ theorem mem_smoothTerm {ε s : ℝ} (hε : 0 < ε) {L : Submodule ℤ E} {x : E}
   exact le_smoothTerm ((Submodule.span_singleton_le_iff_mem x L).2 hx)
     (isSmooth_span_singleton hε hx0 hs) (Submodule.mem_span_singleton_self x)
 
-variable (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L]
+section FiniteDimensional
+
+variable [FiniteDimensional ℝ E] (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L]
 
 /-- A full-rank lattice is its own smoothing-filtration term at every width `s ≥ η_ε(L)`. -/
-theorem smoothTerm_eq_self {ε s : ℝ} (hε : 0 < ε) (hs : smoothingParameter L ε ≤ s)
-    (hspos : 0 < s) : smoothTerm ε L s = L := by
+theorem smoothTerm_eq_self {ε s : ℝ} (hε : 0 < ε) (hs : smoothingParameter L ε ≤ s) :
+    smoothTerm ε L s = L := by
+  rcases subsingleton_or_nontrivial E with _ | _
+  · ext x
+    simp [Subsingleton.elim x 0]
+  have hspos : 0 < s := (smoothingParameter_pos L hε).trans_le hs
   have : DiscreteTopology (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) :=
     discreteTopology_dualSubmodule L
-  refine le_antisymm (smoothTerm_le ε L s) (le_smoothTerm le_rfl ?_)
-  refine isSmooth_of_forall_le hε.le fun W hW _ ↦ ?_
+  refine le_antisymm (smoothTerm_le ε L s) (le_smoothTerm le_rfl fun W hW ↦ ?_)
+  rcases eq_or_ne W ⊥ with rfl | hW0
+  · rw [gaussianMass_bot]
+    exact one_le_pow₀ (by linarith)
+  have hrank : spanRank W ≠ 0 := by
+    obtain ⟨w, hw, hw0⟩ := (Submodule.ne_bot_iff W).1 hW0
+    rw [spanRank, ne_eq, Submodule.finrank_eq_zero, Submodule.span_eq_bot]
+    exact fun h ↦ hw0 (h w hw)
   rw [spanDual_eq_dualSubmodule] at hW
   have hD := (smoothingParameter_le_iff L hspos hε).1 hs
-  linarith [gaussianMass_le_of_le hW (one_div_pos.2 hspos)]
+  have hle : gaussianMass W (1 / s) 0 ≤ 1 + ε := by
+    linarith [gaussianMass_mono_submodule hW (one_div_pos.2 hspos)]
+  exact hle.trans (le_self_pow₀ (by linarith) hrank)
 
 /-- The `i`-th smoothing minimum of a full-rank lattice is at most `η_ε(ℤ) · λ_i(L)` for
-`1 ≤ i ≤ rk L`. -/
-theorem smoothingMinimum_le {ε : ℝ} (hε : 0 < ε) {i : ℕ} (hi1 : 1 ≤ i)
-    (hi : i ≤ finrank ℝ E) :
+`i ≤ rk L`. -/
+theorem smoothingMinimum_le {ε : ℝ} (hε : 0 < ε) {i : ℕ} (hi : i ≤ finrank ℝ E) :
     smoothingMinimum ε L i ≤ smoothingParameter intLatticeReal ε * successiveMinimum L i := by
+  rcases Nat.eq_zero_or_pos i with rfl | hi1
+  · rw [smoothingMinimum_zero, successiveMinimum_zero, mul_zero]
   have : ProperSpace E := FiniteDimensional.proper ℝ E
   obtain ⟨u, hu, huL, hun⟩ := exists_linearIndependent_norm_le_successiveMinimum L hi
   have hL : L ≠ ⊥ := (Submodule.ne_bot_iff L).2 ⟨u ⟨0, hi1⟩, huL _, hu.ne_zero _⟩
@@ -257,13 +272,16 @@ theorem smoothingMinimum_le {ε : ℝ} (hε : 0 < ε) {i : ℕ} (hi1 : 1 ≤ i)
         exact mem_smoothTerm hε (huL j)
           (mul_le_mul_of_nonneg_left (hun j) (smoothingParameter_nonneg _ _))
 
-/-- The top smoothing minimum of a full-rank lattice of rank `n ≥ 1` is at most `η_ε(L)`. -/
-theorem smoothingMinimum_le_smoothingParameter {ε : ℝ} (hε : 0 < ε) (hn : 1 ≤ finrank ℝ E) :
+/-- The top smoothing minimum of a full-rank lattice is at most `η_ε(L)`. -/
+theorem smoothingMinimum_le_smoothingParameter {ε : ℝ} (hε : 0 < ε) :
     smoothingMinimum ε L (finrank ℝ E) ≤ smoothingParameter L ε := by
+  rcases Nat.eq_zero_or_pos (finrank ℝ E) with h0 | hn
+  · rw [h0, smoothingMinimum_zero]
+    exact smoothingParameter_nonneg L ε
   have : Nontrivial E := Module.nontrivial_of_finrank_pos hn
   have hpos := smoothingParameter_pos L hε
   refine csInf_le ⟨0, fun _ h ↦ h.1.le⟩ ⟨hpos, ?_⟩
-  rw [smoothTerm_eq_self L hε le_rfl hpos, spanRank, IsZLattice.span_top, finrank_top]
+  rw [smoothTerm_eq_self L hε le_rfl, spanRank, IsZLattice.span_top, finrank_top]
 
 end FiniteDimensional
 

@@ -165,14 +165,17 @@ theorem minimaFiltration_stdBasis : MinimaFiltration.IsSolution 1 stdLattice std
   rw [htop]
   exact Submodule.mem_top
 
-example : SIVP.IsSolution 1 stdLattice stdBasis := minimaFiltration_stdBasis.sivp zero_le_one
+example : SIVP.IsSolution 1 stdLattice stdBasis := minimaFiltration_stdBasis.sivp
 
 example : SMP.IsSolution 1 stdLattice (stdBasis ∘ Equiv.refl _) :=
-  minimaFiltration_stdBasis.smp zero_le_one (Equiv.refl _) fun i j _ ↦ by
+  minimaFiltration_stdBasis.smp (Equiv.refl _) fun i j _ ↦ by
     simp only [Equiv.refl_apply, norm_stdBasis, le_refl]
 
 example (k : Fin (Module.finrank ℤ stdLattice)) : SVP.IsSolution 1 stdLattice (stdBasis k) :=
-  minimaFiltration_stdBasis.svp zero_le_one k fun j ↦ by rw [norm_stdBasis, norm_stdBasis]
+  minimaFiltration_stdBasis.svp k fun j ↦ by rw [norm_stdBasis, norm_stdBasis]
+
+example : spanRank stdLattice = 2 := by
+  rw [spanRank, IsZLattice.span_top, finrank_top, Module.finrank_fin_fun]
 
 /-- Avoiding the line `ℝ e₀`, some standard basis vector solves `SAP_1`. -/
 example : ∃ k, SAP.IsSolution 1 stdLattice (Submodule.span ℝ {Pi.single 0 1}) (stdBasis k) := by
@@ -229,14 +232,18 @@ example : (1 : ℝ) ∈ smoothTerm ε intLatticeReal (smoothingParameter intLatt
   mem_smoothTerm hε ((mem_intLatticeReal_iff 1).2 ⟨1, by simp⟩) (by simp)
 
 example : smoothTerm ε intLatticeReal (smoothingParameter intLatticeReal ε) = intLatticeReal :=
-  smoothTerm_eq_self intLatticeReal hε le_rfl (smoothingParameter_pos intLatticeReal hε)
+  smoothTerm_eq_self intLatticeReal hε le_rfl
+
+example : smoothingMinimum ε intLatticeReal 0 ≤
+    smoothingParameter intLatticeReal ε * successiveMinimum intLatticeReal 0 :=
+  smoothingMinimum_le intLatticeReal hε (Nat.zero_le _)
 
 example : smoothingMinimum ε intLatticeReal 1 ≤
     smoothingParameter intLatticeReal ε * successiveMinimum intLatticeReal 1 :=
-  smoothingMinimum_le intLatticeReal hε le_rfl (by simp)
+  smoothingMinimum_le intLatticeReal hε (by simp)
 
 example : smoothingMinimum ε intLatticeReal 1 ≤ smoothingParameter intLatticeReal ε := by
-  simpa using smoothingMinimum_le_smoothingParameter intLatticeReal hε (by simp)
+  simpa using smoothingMinimum_le_smoothingParameter intLatticeReal hε
 
 end Smoothing
 

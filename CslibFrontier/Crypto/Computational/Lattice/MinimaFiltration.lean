@@ -31,13 +31,15 @@ to LWE and GapSVP*), stated on a `ℤ`-submodule `L` of a real normed space like
   lies in the real span of those of norm at most `γ · s`
   (`Cslib.Crypto.SmoothingFiltration.IsSolution`).
 
-As the paper notes after Definition 1.2, on a full-rank lattice a minima-filtration solution
-solves the other problems: at least `i` of its vectors have norm at most `γ · λ_i(L)`
-(`Cslib.Crypto.MinimaFiltration.IsSolution.le_card_filter`), so all of them solve `SIVP_γ`, sorted
-by norm they solve `SMP_γ`, a shortest one solves `SVP_γ`, and a shortest one outside a subspace
-solves `SAP_γ`. A smoothing-filtration solution within `γ` is a minima-filtration solution within
-`γ · η_ε(ℤ)` (`Cslib.Crypto.SmoothingFiltration.IsSolution.minimaFiltration`), because every
-`x ∈ L` lies in `L_(s)` for `s = η_ε(ℤ) · ‖x‖` (`ZLattice.mem_smoothTerm`).
+As the paper notes after Definition 1.2, a minima-filtration solution solves the other problems:
+a shortest vector outside a subspace solves `SAP_γ` (`Cslib.Crypto.MinimaFiltration.IsSolution.sap`,
+`Cslib.Crypto.MinimaFiltration.IsSolution.exists_sap`) and a shortest vector overall solves `SVP_γ`
+(`Cslib.Crypto.MinimaFiltration.IsSolution.svp`) in any real normed space; on a full-rank lattice,
+at least `i` of its vectors have norm at most `γ · λ_i(L)`
+(`Cslib.Crypto.MinimaFiltration.IsSolution.le_card_filter`), so all of them solve `SIVP_γ` and
+sorted by norm they solve `SMP_γ`. A smoothing-filtration solution within `γ` is a minima-filtration
+solution within `γ · η_ε(ℤ)` (`Cslib.Crypto.SmoothingFiltration.IsSolution.minimaFiltration`),
+because every `x ∈ L` lies in `L_(s)` for `s = η_ε(ℤ) · ‖x‖` (`ZLattice.mem_smoothTerm`).
 
 These are predicates on a single lattice, with no encoding and no running-time bound.
 
@@ -161,16 +163,36 @@ theorem exists_sap (hv : MinimaFiltration.IsSolution γ L v) {S : Submodule ℝ 
   exact ⟨k, hv.sap (Finset.mem_filter.1 hk).2
     fun j hj ↦ hmin j (Finset.mem_filter.2 ⟨Finset.mem_univ j, hj⟩)⟩
 
+/-- A shortest vector of a minima-filtration solution solves `SVP_γ`. -/
+theorem svp (hv : MinimaFiltration.IsSolution γ L v) (k : Fin (finrank ℤ L))
+    (hk : ∀ j, ‖v k‖ ≤ ‖v j‖) : SVP.IsSolution γ L (v k) := by
+  have hk0 : v k ≠ 0 := hv.linearIndependent.ne_zero k
+  have hsap := hv.sap (S := ⊥) (by simpa using hk0) fun j _ ↦ hk j
+  have h1 : 1 ≤ γ := by
+    have hself := hsap.norm_le (v k) (hv.mem k) (by simpa using hk0)
+    nlinarith [norm_pos_iff.2 hk0]
+  have hγ : 0 < γ := zero_lt_one.trans_le h1
+  have hL : L ≠ ⊥ := (Submodule.ne_bot_iff L).2 ⟨v k, hv.mem k, hk0⟩
+  refine ⟨hv.mem k, hk0, ?_⟩
+  rw [← div_le_iff₀' hγ]
+  exact (ZLattice.le_minimum_iff hL).2 fun y hy hy0 ↦
+    (div_le_iff₀' hγ).2 (hsap.norm_le y hy (by simpa using hy0))
+
 variable [FiniteDimensional ℝ E] [DiscreteTopology L] [IsZLattice ℝ L]
 
 /-- At least `i` of the vectors of a minima-filtration solution have norm at most `γ · λ_i(L)`:
 the lattice vectors of norm at most `λ_i(L)` span `i` dimensions, and they lie in the span of the
 vectors of `v` of norm at most `γ · λ_i(L)`. -/
-theorem le_card_filter (hv : MinimaFiltration.IsSolution γ L v) (hγ : 0 ≤ γ) {i : ℕ}
+theorem le_card_filter (hv : MinimaFiltration.IsSolution γ L v) {i : ℕ}
     (hi : i ≤ finrank ℝ E) :
     i ≤ (Finset.univ.filter fun j ↦ ‖v j‖ ≤ γ * successiveMinimum L i).card := by
   classical
+  rcases Nat.eq_zero_or_pos i with rfl | hi0
+  · exact Nat.zero_le _
   obtain ⟨u, hu, huL, hun⟩ := exists_linearIndependent_norm_le_successiveMinimum L hi
+  have hu0 : u ⟨0, hi0⟩ ≠ 0 := hu.ne_zero ⟨0, hi0⟩
+  obtain ⟨_, -, hj0⟩ := hv.exists_not_mem_norm_le (S := ⊥) (huL ⟨0, hi0⟩) (by simpa using hu0)
+  have hγ : 0 ≤ γ := nonneg_of_mul_nonneg_left ((norm_nonneg _).trans hj0) (norm_pos_iff.2 hu0)
   set T := Finset.univ.filter fun j ↦ ‖v j‖ ≤ γ * successiveMinimum L i
   have hspan : Submodule.span ℝ (Set.range u) ≤
       Submodule.span ℝ (Set.range fun j : T ↦ v j) := by
@@ -186,12 +208,12 @@ theorem le_card_filter (hv : MinimaFiltration.IsSolution γ L v) (hγ : 0 ≤ γ
     _ = T.card := (finrank_span_eq_card (b := fun j : T ↦ v j)
         (hv.linearIndependent.comp _ Subtype.val_injective)).trans (Fintype.card_coe T)
 
-/-- All vectors of a minima-filtration solution with `γ ≥ 0` solve `SIVP_γ`. -/
-theorem sivp (hv : MinimaFiltration.IsSolution γ L v) (hγ : 0 ≤ γ) :
+/-- All vectors of a minima-filtration solution solve `SIVP_γ`. -/
+theorem sivp (hv : MinimaFiltration.IsSolution γ L v) :
     SIVP.IsSolution γ L v := by
   classical
   refine ⟨hv.linearIndependent, hv.mem, fun k ↦ ?_⟩
-  have h := hv.le_card_filter hγ (ZLattice.rank ℝ L).le
+  have h := hv.le_card_filter (ZLattice.rank ℝ L).le
   have hall : (Finset.univ.filter fun j ↦
       ‖v j‖ ≤ γ * successiveMinimum L (finrank ℤ L)) = Finset.univ :=
     Finset.eq_univ_of_card _ (le_antisymm (Finset.card_le_univ _) (by simpa using h))
@@ -199,8 +221,8 @@ theorem sivp (hv : MinimaFiltration.IsSolution γ L v) (hγ : 0 ≤ γ) :
   rw [← hall] at hk
   exact (Finset.mem_filter.1 hk).2
 
-/-- Sorted by norm, the vectors of a minima-filtration solution with `γ ≥ 0` solve `SMP_γ`. -/
-theorem smp (hv : MinimaFiltration.IsSolution γ L v) (hγ : 0 ≤ γ)
+/-- Sorted by norm, the vectors of a minima-filtration solution solve `SMP_γ`. -/
+theorem smp (hv : MinimaFiltration.IsSolution γ L v)
     (σ : Equiv.Perm (Fin (finrank ℤ L))) (hσ : Monotone fun i ↦ ‖v (σ i)‖) :
     SMP.IsSolution γ L (v ∘ σ) := by
   classical
@@ -217,21 +239,8 @@ theorem smp (hv : MinimaFiltration.IsSolution γ L v) (hγ : 0 ≤ γ)
     have := hσ hij
     simp only [Equiv.apply_symm_apply] at this
     exact (hlt.trans_le this).not_ge hj.2
-  have := hv.le_card_filter hγ hi
+  have := hv.le_card_filter hi
   omega
-
-/-- A shortest vector of a minima-filtration solution with `γ ≥ 0` solves `SVP_γ`. -/
-theorem svp (hv : MinimaFiltration.IsSolution γ L v) (hγ : 0 ≤ γ) (k : Fin (finrank ℤ L))
-    (hk : ∀ j, ‖v k‖ ≤ ‖v j‖) : SVP.IsSolution γ L (v k) := by
-  classical
-  have : ProperSpace E := FiniteDimensional.proper ℝ E
-  have hk0 : v k ≠ 0 := hv.linearIndependent.ne_zero k
-  have hL : L ≠ ⊥ := (Submodule.ne_bot_iff L).2 ⟨v k, hv.mem k, hk0⟩
-  have h1 : 1 ≤ finrank ℝ E := ZLattice.rank ℝ L ▸ k.pos
-  obtain ⟨j, hj⟩ := Finset.card_pos.1 (hv.le_card_filter hγ h1)
-  refine ⟨hv.mem k, hk0, (hk j).trans ?_⟩
-  rw [← successiveMinimum_one L hL]
-  exact (Finset.mem_filter.1 hj).2
 
 end MinimaFiltration.IsSolution
 
@@ -255,7 +264,7 @@ structure SmoothingFiltration.IsSolution (ε γ : ℝ) (L : Submodule ℤ E)
 
 /-- Approximating the smoothing filtration within `γ` approximates the filtration by minima within
 `γ · η_ε(ℤ)`. -/
-theorem SmoothingFiltration.IsSolution.minimaFiltration [FiniteDimensional ℝ E] {ε γ : ℝ}
+theorem SmoothingFiltration.IsSolution.minimaFiltration {ε γ : ℝ}
     {L : Submodule ℤ E} {v : Fin (finrank ℤ L) → E} (hv : SmoothingFiltration.IsSolution ε γ L v)
     (hε : 0 < ε) : MinimaFiltration.IsSolution (γ * smoothingParameter intLatticeReal ε) L v := by
   refine ⟨hv.linearIndependent, hv.mem, fun x hx ↦ ?_⟩
