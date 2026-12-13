@@ -116,7 +116,7 @@ noncomputable def noisyLabelled (D : PMF X) (c : X → Bool) (η : ℝ) (hη0 : 
     simp [PMF.map_apply, hx'.symm]
 
 /-- Real-valued point mass of `noisyLabelled D c η`. -/
-@[simp] theorem noisyLabelled_apply_toReal (D : PMF X) (c : X → Bool) (η : ℝ) (hη0 : 0 ≤ η)
+theorem noisyLabelled_apply_toReal (D : PMF X) (c : X → Bool) (η : ℝ) (hη0 : 0 ≤ η)
     (hη1 : η ≤ 1) (p : X × Bool) :
     (noisyLabelled D c η hη0 hη1 p).toReal =
       (D p.1).toReal * (if p.2 = c p.1 then 1 - η else η) := by
