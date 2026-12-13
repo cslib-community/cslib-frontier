@@ -32,9 +32,9 @@ Instantiates `Cslib.Crypto.QROM.bcs_qrom_soundness`,
    filter bound `composed_rbr_escape_le_real` using `composedEscapeReal`.
 3. Instantiates adaptive QROM soundness (tight form) and straight-line online
    deterministic-extraction round-by-round QROM knowledge soundness (tight and expanded polynomial
-   forms) for arbitrary left-invertible symbol codecs `(encSym, decSym)`, arbitrary honest blinding
-   masks, and sub-normalized two-channel QROM adversaries (`‖A.init‖ ≤ 1`), discharging
-   `K = μ + 1 + t`.
+   forms) for arbitrary injective symbol encoders (soundness) and left-invertible symbol codecs
+   `(encSym, decSym)` (knowledge soundness), arbitrary honest blinding masks, and sub-normalized
+   two-channel QROM adversaries (`‖A.init‖ ≤ 1`), discharging `K = μ + 1 + t`.
 
 Inline private examples at the end of the file check non-vacuity (`0 < LHS ≤ RHS < 1`) over
 `ZMod 1009` at `μ = 1, dSc = 1, m = 1, nLin = 1, nQuad = 0, w = 1, n = 14 ≤ 2 ^ 4, k = 2, e = 6,
@@ -157,7 +157,7 @@ open Classical in
 /-- Real-valued per-round challenge filter bound for `composedSumcheckLigeroIOP`, matching the
 `hε` premise of `bcs_qrom_soundness` and `bcs_qrom_deterministic_rbr_knowledge_soundness`. -/
 theorem composed_rbr_escape_le_real {F : Type} [Field F] [DecidableEq F] [Fintype F]
-    {μ dSc m nLin nQuad w n k d rRep t e : ℕ} [NeZero n] {α : Fin n → F}
+    {μ dSc m nLin nQuad w n k d rRep t e : ℕ} {α : Fin n → F}
     (hα : Function.Injective α) (hk : 1 ≤ k) (he : 2 * e + k ≤ n) (hSdeg : 2 * k - 1 ≤ n - e)
     (hnd : n ≤ 2 ^ d) (x : ComposedStmt F μ dSc m nLin nQuad w n k α)
     (pref : List (OracleTable d (ComposedOracleSym F dSc m n rRep) ×
@@ -168,6 +168,7 @@ theorem composed_rbr_escape_le_real {F : Type} [Field F] [DecidableEq F] [Fintyp
         ¬ composedGoodStep hα he hnd x pref π c).card : ℝ) ≤
       composedEscapeReal F dSc n k rRep t e *
         (Fintype.card (ComposedChal F m nLin nQuad n rRep t) : ℝ) := by
+  have : NeZero n := ⟨by omega⟩
   have hesc := composedSumcheckLigeroIOP_rbr_escape_le hα hk he hSdeg hnd x pref π hdom
   rw [toOuterMeasure_uniformOfFintype] at hesc
   simp only [Set.mem_ofPred_eq] at hesc
@@ -204,8 +205,8 @@ section ComposedQromMain
 
 open Classical in
 /-- Explicit-constant adaptive QROM soundness bound (tight form) for the BCS compilation of
-`composedSumcheckLigeroIOP`, after [CMS2019] (locator not verified). For any left-invertible symbol
-codec `(encSym, decSym)` and any two-channel QROM adversary `A` (`‖A.init‖ ≤ 1`) with fixed
+`composedSumcheckLigeroIOP`, after [CMS2019] (locator not verified). For any injective symbol
+encoder `encSym` and any two-channel QROM adversary `A` (`‖A.init‖ ≤ 1`) with fixed
 deterministic channel schedule `A.sched`, discharges `K = μ + 1 + t` and bounds the expected
 probability that `A` produces an accepting `bcsVerify` proof for an unsatisfiable statement. -/
 theorem composedSumcheckLigeroIOP_bcs_qrom_soundness
@@ -215,8 +216,7 @@ theorem composedSumcheckLigeroIOP_bcs_qrom_soundness
     (hnd : n ≤ 2 ^ d)
     (masks : LigeroBlinding F n rRep := zeroBlinding F n rRep)
     {encSym : ComposedOracleSym F dSc m n rRep → List Bool}
-    {decSym : List Bool → ComposedOracleSym F dSc m n rRep}
-    (hdec : Function.LeftInverse decSym encSym)
+    (henc : Function.Injective encSym)
     {ι_MT ι_FS W : Type*} [Fintype ι_MT] [DecidableEq ι_MT] [Fintype ι_FS] [DecidableEq ι_FS]
     [Fintype W]
     (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS (ComposedChal F m nLin nQuad n rRep t) W →
@@ -257,7 +257,8 @@ theorem composedSumcheckLigeroIOP_bcs_qrom_soundness
     (composedSumcheckLigeroIOP_rbr_knowledgeSoundness hα he hnd masks).toRoundByRoundSoundness
     (composedEscapeReal_nonneg F dSc n k rRep t e)
     (fun x _ pref π hdom => composed_rbr_escape_le_real hα hk he hSdeg hnd x pref π hdom.2)
-    encSym decSym hdec .syncSym stmt prf toBits mtEnc fsDecode fsEnc hfs_inv hmt_leaf hmt_node
+    encSym (Function.extend encSym id fun _ => .syncSym) (henc.extend_apply id _) .syncSym
+    stmt prf toBits mtEnc fsDecode fsEnc hfs_inv hmt_leaf hmt_node
     (fun a chals => (composedSumcheckLigeroIOP_queries_length α hnd masks (stmt a) chals).le)
     A hinit
   refine (le_of_eq ?_).trans hb
@@ -664,7 +665,8 @@ private example :
         2 * ((K * (4 + 1) : ℕ) : ℝ) / (2 : ℝ) ^ (28 : ℕ)
     0 < lhs ∧ lhs ≤ rhs ∧ rhs < 1 := by
   have hb := composedSumcheckLigeroIOP_bcs_qrom_soundness (e := 6) (σ := 28) qromWitEval_inj
-    (by decide) (by decide) (by decide) qromWit_hnd (zeroBlinding _ 14 2) qromWitDecSym_leftInv
+    (by decide) (by decide) (by decide) qromWit_hnd (zeroBlinding _ 14 2)
+    qromWitDecSym_leftInv.injective
     (fun _ => qromWitStmt) (fun _ => qromWitPrf) qromWitToBits qromWitMtEnc
     qromWitFsDecode qromWitFsEnc qromWit_hfs_inv qromWit_hmt_leaf qromWit_hmt_node
     qromWitAlg qromWitAlg_norm_init.le
