@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
+import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
@@ -2761,11 +2762,11 @@ private theorem advantage_signcryptROMGameD_le (F : DecodablePrimeOrderGroupFami
 
 /-- Concrete security bound for Zheng signcryption (`SDSS1` and `SDSS2`): the outsider one-time
 ROM IND-CPA distinguishing advantage is bounded by `2 * (Q₁ + Q₂)` times the CDH success
-probability of `signcryptToCDHAdversary`, plus statistical distance terms in `2 ^ (-n)` and
-`(F.order d)⁻¹`. -/
+probability of `signcryptToCDHAdversary`, plus statistical distance terms in `2 ^ (-n)` and the
+expected inverse group order `∑' d, setup n d * (F.order d)⁻¹`. -/
 theorem advantage_signcryptROMGame_le (F : DecodablePrimeOrderGroupFamily) (v : Variant)
     (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ)
-    (A : WordSigncryptAdversary F.toPrimeOrderGroupFamily) (n : ℕ) (Q₁ Q₂ M : ℕ)
+    (A : WordSigncryptAdversary F.toPrimeOrderGroupFamily) (n : ℕ) (Q₁ Q₂ : ℕ)
     (hQ₁ : ∀ d ∈ (setup n).support, ∀ a b : ZMod (F.order d), ∀ sStar rStar : ℕ,
       sStar < F.order d → rStar < F.order d →
         (A.choose n ⟨d, simPubKeyWord F.toPrimeOrderGroupFamily v d
@@ -2783,14 +2784,14 @@ theorem advantage_signcryptROMGame_le (F : DecodablePrimeOrderGroupFamily) (v : 
           F.encode d (b • F.generator d)⟩) (fun _ => none)).support →
       (A.guess ⟨n, ⟨d, simPubKeyWord F.toPrimeOrderGroupFamily v d
         (F.encode d (a • F.generator d)) sStar rStar,
-        F.encode d (b • F.generator d)⟩, ⟨ctStar, rStar, sStar⟩, choice.state⟩).IsQueryBounded Q₂)
-    (hM : ∀ d ∈ (setup n).support, M ≤ F.order d) :
+        F.encode d (b • F.generator d)⟩, ⟨ctStar, rStar, sStar⟩, choice.state⟩).IsQueryBounded Q₂) :
     ((signcryptROMGame F.toPrimeOrderGroupFamily v setup msgLen A false n).advantage
       (signcryptROMGame F.toPrimeOrderGroupFamily v setup msgLen A true n) : ℝ≥0∞) ≤
       (2 * (Q₁ + Q₂ : ℕ) : ℝ≥0∞) *
         (F.toPrimeOrderGroupFamily.cdhGame setup
           (signcryptToCDHAdversary F v msgLen A) n).succProbability +
-        ((4 * (Q₁ + Q₂) + 10 : ℕ) : ℝ≥0∞) / 2 ^ n + (10 : ℝ≥0∞) / M := by
+        ((4 * (Q₁ + Q₂) + 10 : ℕ) : ℝ≥0∞) / 2 ^ n +
+        (10 : ℝ≥0∞) * ∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹ := by
   have hsetup0 : signcryptROMGame F.toPrimeOrderGroupFamily v setup msgLen A false n =
       (setup n).bind
         (fun d => signcryptROMGameD F.toPrimeOrderGroupFamily v msgLen A false n d) := rfl
@@ -2801,16 +2802,18 @@ theorem advantage_signcryptROMGame_le (F : DecodablePrimeOrderGroupFamily) (v : 
   have hbnd := Game.coe_advantage_bind_le_affine_tsum (setup n)
     (fun d => signcryptROMGameD F.toPrimeOrderGroupFamily v msgLen A false n d)
     (fun d => signcryptROMGameD F.toPrimeOrderGroupFamily v msgLen A true n d)
-    (err := fun d => F.toPrimeOrderGroupFamily.cdhWordGame (fun _ => PMF.pure d)
-      (signcryptToWordCDHAdversary F v msgLen A) n true)
-    (b := ((4 * (Q₁ + Q₂) + 10 : ℕ) : ℝ≥0∞) / 2 ^ n + (10 : ℝ≥0∞) / M)
-    (c := (2 * (Q₁ + Q₂ : ℕ) : ℝ≥0∞))
+    (err := fun d =>
+      (2 * (Q₁ + Q₂ : ℕ) : ℝ≥0∞) * F.toPrimeOrderGroupFamily.cdhWordGame (fun _ => PMF.pure d)
+        (signcryptToWordCDHAdversary F v msgLen A) n true + (10 : ℝ≥0∞) / F.order d)
+    (b := ((4 * (Q₁ + Q₂) + 10 : ℕ) : ℝ≥0∞) / 2 ^ n)
+    (c := 1)
     fun d hd => by
       have hD := advantage_signcryptROMGameD_le F v msgLen A n d Q₁ Q₂ (hQ₁ d hd) (hQ₂ d hd)
-      refine hD.trans ?_
-      rw [add_assoc, add_comm ((2 * (Q₁ + Q₂ : ℕ) : ℝ≥0∞) * _)]
-      gcongr
-      exact hM d hd
+      refine hD.trans_eq ?_
+      simp only [one_mul]
+      rw [add_right_comm, add_comm]
+  simp only [one_mul, mul_add, mul_left_comm _ (2 * (Q₁ + Q₂ : ℕ) : ℝ≥0∞),
+    mul_left_comm _ (10 : ℝ≥0∞), div_eq_mul_inv, tsum_add, ENNReal.tsum_mul_left] at hbnd
   have htsum :
       (∑' d : F.Desc, setup n d *
         F.toPrimeOrderGroupFamily.cdhWordGame (fun _ => PMF.pure d)
@@ -2818,8 +2821,7 @@ theorem advantage_signcryptROMGame_le (F : DecodablePrimeOrderGroupFamily) (v : 
         F.toPrimeOrderGroupFamily.cdhWordGame setup
           (signcryptToWordCDHAdversary F v msgLen A) n true := by
     simp only [PrimeOrderGroupFamily.cdhWordGame, Game.withSetup, PMF.pure_bind, PMF.bind_apply]
-  rw [htsum, add_comm, ← add_assoc] at hbnd
-  refine hbnd.trans ?_
+  rw [htsum] at hbnd
   have hcdh := DecodablePrimeOrderGroupFamily.succProbability_cdhWordGame_le_cdhGame F setup
     (signcryptToWordCDHAdversary F v msgLen A) n
   have hcoe : (↑((F.toPrimeOrderGroupFamily.cdhWordGame setup
@@ -2833,7 +2835,15 @@ theorem advantage_signcryptROMGame_le (F : DecodablePrimeOrderGroupFamily) (v : 
         (signcryptToCDHAdversary F v msgLen A) n).succProbability := by
     rw [← hcoe]
     exact ENNReal.coe_le_coe.mpr hcdh
-  gcongr
+  calc _ ≤ _ := hbnd
+    _ = (2 * (Q₁ + Q₂ : ℕ) : ℝ≥0∞) * F.toPrimeOrderGroupFamily.cdhWordGame setup
+          (signcryptToWordCDHAdversary F v msgLen A) n true +
+          ((4 * (Q₁ + Q₂) + 10 : ℕ) : ℝ≥0∞) / 2 ^ n +
+          (10 : ℝ≥0∞) * ∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹ := by
+        rw [div_eq_mul_inv]
+        push_cast
+        ring
+    _ ≤ _ := by gcongr
 
 /-! ### 4. Asymptotic one-time ROM IND-CPA security under CDH and DDH -/
 
@@ -2975,9 +2985,8 @@ private theorem signcryptROMOneTimeINDCPA_of_cdh_bound (F : DecodablePrimeOrderG
     (A : WordSigncryptAdversary F.toPrimeOrderGroupFamily)
     (hCDHAdv : Negligible fun n => Game.succProbability
       (F.toPrimeOrderGroupFamily.cdhGame setup (signcryptToCDHAdversary F v msgLen A) n))
-    (Q₁ Q₂ m : ℕ → ℕ) (hQ₁Poly : PolynomiallyBounded Q₁) (hQ₂Poly : PolynomiallyBounded Q₂)
-    (hm0 : ∀ n, 0 < m n) (hm : ∀ n, ∀ d ∈ (setup n).support, m n ≤ F.order d)
-    (hmNeg : Negligible fun n => (1 / m n : ℝ≥0))
+    (Q₁ Q₂ : ℕ → ℕ) (hQ₁Poly : PolynomiallyBounded Q₁) (hQ₂Poly : PolynomiallyBounded Q₂)
+    (hInv : Negligible fun n => (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal)
     (hQ₁ : ∀ n, ∀ d ∈ (setup n).support, ∀ a b : ZMod (F.order d), ∀ sStar rStar : ℕ,
       sStar < F.order d → rStar < F.order d →
         (A.choose n ⟨d, simPubKeyWord F.toPrimeOrderGroupFamily v d
@@ -3004,25 +3013,28 @@ private theorem signcryptROMOneTimeINDCPA_of_cdh_bound (F : DecodablePrimeOrderG
     ((2 * (Q₁ n + Q₂ n) : ℕ) : ℝ≥0) * (F.toPrimeOrderGroupFamily.cdhGame setup
       (signcryptToCDHAdversary F v msgLen A) n).succProbability +
       ((4 * (Q₁ n + Q₂ n) + 10 : ℕ) : ℝ≥0) / (2 ^ n : ℝ≥0) +
-      (10 : ℝ≥0) * (1 / (m n : ℝ≥0))
+      (10 : ℝ≥0) * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal
   have hle : ∀ n, Game.advantage
       (signcryptROMGame F.toPrimeOrderGroupFamily v setup msgLen A false n)
       (signcryptROMGame F.toPrimeOrderGroupFamily v setup msgLen A true n) ≤ rhs n := by
     intro n
-    have hconc := advantage_signcryptROMGame_le F v setup msgLen A n (Q₁ n) (Q₂ n) (m n)
-      (hQ₁ n) (hQ₂ n) (hm n)
-    have hmNe : (m n : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (hm0 n).ne'
+    have hconc := advantage_signcryptROMGame_le F v setup msgLen A n (Q₁ n) (Q₂ n)
+      (hQ₁ n) (hQ₂ n)
+    have hinvNe : ∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹ ≠ ⊤ :=
+      ne_top_of_le_ne_top (by simp)
+        (tsum_le_tsum fun d => mul_le_of_le_one_right zero_le
+          (ENNReal.inv_le_one.mpr (by exact_mod_cast (F.prime_order d).one_le)))
     have h2Ne : ((2 : ℝ≥0) ^ n) ≠ 0 := pow_ne_zero _ two_ne_zero
     have hrhs : (rhs n : ℝ≥0∞) =
         (2 * (Q₁ n + Q₂ n : ℕ) : ℝ≥0∞) *
           (F.toPrimeOrderGroupFamily.cdhGame setup
             (signcryptToCDHAdversary F v msgLen A) n).succProbability +
-          ((4 * (Q₁ n + Q₂ n) + 10 : ℕ) : ℝ≥0∞) / 2 ^ n + (10 : ℝ≥0∞) / m n := by
+          ((4 * (Q₁ n + Q₂ n) + 10 : ℕ) : ℝ≥0∞) / 2 ^ n +
+          (10 : ℝ≥0∞) * ∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹ := by
       simp only [rhs, ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_div h2Ne,
-        ENNReal.coe_div hmNe, ENNReal.coe_natCast, ENNReal.coe_ofNat, ENNReal.coe_one,
-        ENNReal.coe_pow]
+        ENNReal.coe_natCast, ENNReal.coe_ofNat, ENNReal.coe_pow, ENNReal.coe_toNNReal hinvNe]
       push_cast
-      rw [mul_one_div]
+      rfl
     exact ENNReal.coe_le_coe.mp (hconc.trans_eq hrhs.symm)
   negligible [rhs] using hle
 
@@ -3031,22 +3043,19 @@ end Cslib.Crypto.Signcryption
 namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM Signcryption
-open scoped NNReal
+open scoped ENNReal NNReal
 
 /-- **Asymptotic CDH security of Zheng signcryption (`SDSS1` and `SDSS2`):**
 over any `DecodablePrimeOrderGroupFamily`, if `CDH` is hard relative to `setup`, `msgLen` is
-computable in polynomial time in unary, group descriptions supported by `setup n` have bit-length
-bounded by a polynomial `B n`, and every supported group order is bounded below by `m n > 0` with
-`(m n)⁻¹` negligible, then `signcryptROMGame` is outsider one-time ROM IND-CPA secure
-(`SigncryptROMOneTimeINDCPA`; no signcryption or unsigncryption oracle is exposed). -/
+computable in polynomial time in unary, and group descriptions supported by `setup n` have
+bit-length bounded by a polynomial `B n`, then `signcryptROMGame` is outsider one-time ROM IND-CPA
+secure (`SigncryptROMOneTimeINDCPA`; no signcryption or unsigncryption oracle is exposed). -/
 theorem DecodablePrimeOrderGroupFamily.CDH.signcryptROMOneTimeINDCPA
     {F : DecodablePrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc} {v : Variant}
     {msgLen : ℕ → ℕ} (hCDH : F.toPrimeOrderGroupFamily.CDH setup)
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
     {B : ℕ → ℕ} (hBPoly : PolynomiallyBounded B)
-    (hB : ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ B n)
-    {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm : ∀ n, ∀ d ∈ (setup n).support, m n ≤ F.order d)
-    (hmNeg : Negligible fun n => (1 / m n : ℝ≥0)) :
+    (hB : ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ B n) :
     SigncryptROMOneTimeINDCPA F.toPrimeOrderGroupFamily v setup msgLen := by
   intro A hA
   obtain ⟨E, O, Pk, L₁, hEPoly, hOPoly, hPkPoly, hL₁Poly, hE, hO, hPk, hL₁⟩ :=
@@ -3061,8 +3070,8 @@ theorem DecodablePrimeOrderGroupFamily.CDH.signcryptROMOneTimeINDCPA
   have hQ₂Poly : PolynomiallyBounded Q₂ := by fun_prop
   have hCDHAdv := hCDH (signcryptToCDHAdversary F v msgLen A)
     (isPPT_signcryptToCDHAdversary F v hmsgLen hA)
-  refine signcryptROMOneTimeINDCPA_of_cdh_bound F v setup msgLen A hCDHAdv Q₁ Q₂ m
-    hQ₁Poly hQ₂Poly hm0 hm hmNeg ?_ ?_
+  refine signcryptROMOneTimeINDCPA_of_cdh_bound F v setup msgLen A hCDHAdv Q₁ Q₂
+    hQ₁Poly hQ₂Poly hCDH.negligible_expected_inv_order ?_ ?_
   · intro n d hd a b sStar rStar hs hr
     exact (hq₁ _).1.mono (Nat.mul_le_mul_left c₁
       (Nat.pow_le_pow_left (Nat.add_le_add_right (hL₁ n d hd a b sStar rStar hs hr) 1) d₁))
@@ -3073,19 +3082,41 @@ theorem DecodablePrimeOrderGroupFamily.CDH.signcryptROMOneTimeINDCPA
           hsup) 1) d₂))
 
 /-- **Asymptotic DDH security of Zheng signcryption (`SDSS1` and `SDSS2`):**
-since `DDH` implies `CDH` on prime-order groups with negligible `1 / order`
-(`PrimeOrderGroupFamily.DDH.cdh`), `DDH` implies `SigncryptROMOneTimeINDCPA` under the same
-setup hypotheses. -/
+since `DDH` implies `CDH` via expected inverse group order
+(`PrimeOrderGroupFamily.DDH.negligible_expected_inv_order`), `DDH` implies
+`SigncryptROMOneTimeINDCPA` under the same setup hypotheses. -/
 theorem DecodablePrimeOrderGroupFamily.DDH.signcryptROMOneTimeINDCPA
     {F : DecodablePrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc} {v : Variant}
     {msgLen : ℕ → ℕ} (hDDH : F.toPrimeOrderGroupFamily.DDH setup)
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
     {B : ℕ → ℕ} (hBPoly : PolynomiallyBounded B)
-    (hB : ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ B n)
-    {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm : ∀ n, ∀ d ∈ (setup n).support, m n ≤ F.order d)
-    (hmNeg : Negligible fun n => (1 / m n : ℝ≥0)) :
-    SigncryptROMOneTimeINDCPA F.toPrimeOrderGroupFamily v setup msgLen :=
-  DecodablePrimeOrderGroupFamily.CDH.signcryptROMOneTimeINDCPA (hDDH.cdh hm0 hm hmNeg)
-    hmsgLen hBPoly hB hm0 hm hmNeg
+    (hB : ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ B n) :
+    SigncryptROMOneTimeINDCPA F.toPrimeOrderGroupFamily v setup msgLen := by
+  have hCDH : F.toPrimeOrderGroupFamily.CDH setup := by
+    intro A hA
+    have hddh := hDDH _ (F.toPrimeOrderGroupFamily.isPPT_cdhToDDHDistinguisher hA)
+    have hord := hDDH.negligible_expected_inv_order
+    have hle : ∀ n, Game.succProbability (F.toPrimeOrderGroupFamily.cdhGame setup A n) ≤
+        Game.advantage
+          (F.toPrimeOrderGroupFamily.ddhRealGame setup
+            (F.toPrimeOrderGroupFamily.cdhToDDHDistinguisher A) n)
+          (F.toPrimeOrderGroupFamily.ddhRandomGame setup
+            (F.toPrimeOrderGroupFamily.cdhToDDHDistinguisher A) n) +
+          1 * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
+      intro n
+      have hrand : Game.succProbability
+          (F.toPrimeOrderGroupFamily.ddhRandomGame setup
+            (F.toPrimeOrderGroupFamily.cdhToDDHDistinguisher A) n) ≤
+          1 * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
+        refine F.toPrimeOrderGroupFamily.succProbability_bind_le_mul_expected_inv_order
+          (setup n) 1 _ fun d _ => ?_
+        rw [← NNReal.coe_le_coe]
+        push_cast
+        exact probability_ddhRandomExperiment_cdhToDDH_le _ _
+          (F.toPrimeOrderGroupFamily.smul_generator_injective d) _
+      game_trans using [F.toPrimeOrderGroupFamily.ddhRealGame_cdhToDDHDistinguisher setup A n,
+        le_rfl, hrand]
+    negligible using hle
+  exact DecodablePrimeOrderGroupFamily.CDH.signcryptROMOneTimeINDCPA hCDH hmsgLen hBPoly hB
 
 end Cslib.Crypto
