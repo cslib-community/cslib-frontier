@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Weighted
 import Mathlib.LinearAlgebra.Dual.Lemmas
-public import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.RingTheory.Noetherian.Basic
+import Mathlib.LinearAlgebra.Dimension.Constructions
 public import Mathlib.Algebra.MvPolynomial.Eval
-public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import Mathlib.Analysis.SpecialFunctions.Log.Basic
 
 /-!
 # Price sublevels are Zariski closed
@@ -44,7 +43,7 @@ function of the array, and the supremum formula bounds each sector price.
 
 ## References
 
-* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Lemma 2.1
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Lemmas 2.1 and 11.1
   ][OpenAI2026HamiltonianPermanent]
 -/
 
@@ -57,7 +56,7 @@ namespace Cslib.PartyTensor
 variable {K : Type*} [Field K] {I : Type} [Fintype I] [DecidableEq I]
 
 /-- The entries of the `h`-th power of a tensor with the array `v`. -/
-@[expose] def powArr (t : PartyTensor K I) (h : ℕ) (v : (∀ p, t.Index p) → K) :
+private def powArr (t : PartyTensor K I) (h : ℕ) (v : (∀ p, t.Index p) → K) :
     (∀ p, Fin h → t.Index p) → K :=
   fun x => ∏ e, v fun p => x p e
 
@@ -67,9 +66,9 @@ private theorem pow_withEntry_entry (t : PartyTensor K I) (h : ℕ) (v : (∀ p,
   rfl
 
 /-- A tensor times a constant is a restriction of the tensor. -/
-theorem withEntry_mul_le [Nonempty I] (s : PartyTensor K I) (c : K) (v : (∀ p, s.Index p) → K) :
+private theorem withEntry_mul_le [Nonempty I] (s : PartyTensor K I) (c : K)
+    (v : (∀ p, s.Index p) → K) :
     s.withEntry (fun x => c * v x) ≤ s.withEntry v := by
-  classical
   obtain ⟨p₀⟩ := ‹Nonempty I›
   refine le_of_map (fun p _ => if p = p₀ then c else 1) (fun _ a => a) fun x => ?_
   rw [prod_ite_eq' univ p₀ (fun _ => c), ite_eq_left (mem_univ _)]
@@ -78,7 +77,8 @@ theorem withEntry_mul_le [Nonempty I] (s : PartyTensor K I) (c : K) (v : (∀ p,
 omit [Fintype I] [DecidableEq I] in
 /-- **Powers of a point of the Zariski closure.** If every polynomial vanishing on `S` vanishes
 at `U`, the `h`-th power of `U` lies in the span of the `h`-th powers of the arrays in `S`. -/
-theorem pow_mem_span [Finite I] (t : PartyTensor K I) (h : ℕ) (S : Set ((∀ p, t.Index p) → K))
+private theorem pow_mem_span [Finite I] (t : PartyTensor K I) (h : ℕ)
+    (S : Set ((∀ p, t.Index p) → K))
     {U : (∀ p, t.Index p) → K}
     (hU : ∀ F : MvPolynomial (∀ p, t.Index p) K,
       (∀ v ∈ S, MvPolynomial.eval v F = 0) → MvPolynomial.eval U F = 0) :
@@ -107,7 +107,7 @@ theorem pow_mem_span [Finite I] (t : PartyTensor K I) (h : ℕ) (S : Set ((∀ p
 
 /-- **The powers span few dimensions:** at most `(h + 1)^G` for `G` entries, since the entries of
 an `h`-th power are monomials of degree `h`. -/
-theorem finrank_span_pow_le (t : PartyTensor K I) (h : ℕ) (S : Set ((∀ p, t.Index p) → K)) :
+private theorem finrank_span_pow_le (t : PartyTensor K I) (h : ℕ) (S : Set ((∀ p, t.Index p) → K)) :
     Module.finrank K (Submodule.span K (powArr t h '' S)) ≤
       (h + 1) ^ Fintype.card (∀ p, t.Index p) := by
   classical
@@ -135,7 +135,7 @@ namespace PricedSpace
 variable [Nonempty I] {X : Type*} [PseudoMetricSpace X] (P : PricedSpace K X)
 
 /-- **The price of a power along the Zariski closure:** `h · price U ≤ h b + r(z) G log (h + 1)`. -/
-theorem mul_price_le_of_vanish (z : I → X) (t : PartyTensor K I)
+private theorem mul_price_le_of_vanish (z : I → X) (t : PartyTensor K I)
     (S : Set ((∀ p, t.Index p) → K)) {b : ℝ}
     (hS : ∀ v ∈ S, (∃ y, v y ≠ 0) → P.price z (t.withEntry v) ≤ b)
     {U : (∀ p, t.Index p) → K}
@@ -149,11 +149,9 @@ theorem mul_price_le_of_vanish (z : I → X) (t : PartyTensor K I)
   have hTfin : T.Finite := LinearIndependent.set_finite_of_isNoetherian hli
   let _ : Fintype T := hTfin.fintype
   have hcardT : (Fintype.card T : ℝ) ≤ ((h : ℝ) + 1) ^ Fintype.card (∀ p, t.Index p) := by
-    have h1 : Module.finrank K (Submodule.span K T) = Fintype.card T := by
-      rw [finrank_span_set_eq_card hli, Set.toFinset_card]
-    have h2 := finrank_span_pow_le t h S
-    rw [← hspan, h1] at h2
-    exact_mod_cast h2
+    have hdim := finrank_span_pow_le t h S
+    rw [← hspan, finrank_span_set_eq_card hli, Set.toFinset_card] at hdim
+    exact_mod_cast hdim
   -- the power of `U` as a combination of powers of arrays in `S`
   have hmem : powArr t h U ∈ Submodule.span K (Set.range ((↑) : T → _)) := by
     rw [Subtype.range_coe, hspan]
@@ -188,9 +186,7 @@ theorem mul_price_le_of_vanish (z : I → X) (t : PartyTensor K I)
       rw [pow_withEntry_entry]
       exact prod_eq_zero (mem_univ ⟨0, hh⟩) (hne _)
   have hprice := P.price_le_of_coveredBy z hcov hsy hb
-  have hpow : P.price z ((t.withEntry U) ^ h) = h * P.price z (t.withEntry U) :=
-    P.price_pow z _ h
-  rw [hpow] at hprice
+  rw [P.price_pow] at hprice
   have hlogT : Real.log (Fintype.card T) ≤
       Fintype.card (∀ p, t.Index p) * Real.log ((h : ℝ) + 1) := by
     obtain ⟨k, -, -⟩ := hcov.exists_entry_ne_zero hsy
@@ -213,12 +209,9 @@ theorem price_le_of_vanish (z : I → X) (t : PartyTensor K I) (S : Set ((∀ p,
       P.price z (t.withEntry U) ≤ b + P.scale z * G * (Real.log ((h : ℝ) + 1) / h) := by
     have := P.mul_price_le_of_vanish z t S hS hU hUne hh
     have hh' : (0 : ℝ) < h := by exact_mod_cast hh
-    rw [← sub_nonneg]
-    have e : b + P.scale z * G * (Real.log ((h : ℝ) + 1) / h) - P.price z (t.withEntry U) =
-        (h * b + P.scale z * (G * Real.log (h + 1)) - h * P.price z (t.withEntry U)) / h := by
-      field_simp
-    rw [e]
-    exact div_nonneg (by linarith) hh'.le
+    rw [← mul_le_mul_iff_right₀ hh']
+    field_simp
+    linarith
   have hx : Tendsto (fun h : ℕ => (h : ℝ) + 1) atTop atTop :=
     tendsto_atTop_add_const_right _ 1 tendsto_natCast_atTop_atTop
   have hlog := (Real.tendsto_pow_log_div_mul_add_atTop 1 (-1) 1 one_ne_zero).comp hx
@@ -272,11 +265,10 @@ theorem weightedPrice_le_of_vanish (z : I → X) (t : PartyTensor K I) (wt : ∀
   have hbind (F : MvPolynomial (∀ p, Fin h → t.Index p) K) (v : (∀ p, t.Index p) → K) :
       MvPolynomial.eval v (MvPolynomial.aeval σpoly F) =
         MvPolynomial.eval (sectorArr t wt h a v) F := by
-    have hcomp : (MvPolynomial.eval v).comp
-        (MvPolynomial.aeval σpoly : MvPolynomial _ K →ₐ[K] _).toRingHom =
-          MvPolynomial.eval (sectorArr t wt h a v) :=
-      MvPolynomial.ringHom_ext (fun c => by simp) (fun x => by simp [hσ])
-    exact RingHom.congr_fun hcomp F
+    change MvPolynomial.aeval v (MvPolynomial.aeval σpoly F) =
+      MvPolynomial.aeval (sectorArr t wt h a v) F
+    rw [MvPolynomial.comp_aeval_apply]
+    exact congrArg (fun f => MvPolynomial.aeval f F) (funext (hσ v))
   have hle := P.price_le_of_vanish z (t ^ h) (sectorArr t wt h a '' S)
     (b := h * β - ∑ p, a p) ?_ (U := sectorArr t wt h a U) ?_ ⟨x₀, ?_⟩
   · rw [hsec, div_le_iff₀ hh']

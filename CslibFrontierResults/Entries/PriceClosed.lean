@@ -23,8 +23,9 @@ register_result "tensor-price-sublevels-closed" where
   ]
   review := .recorded
   reviewNote := "Independent Codex reviewer net8 compared the statement and definitions at \
-    source digest 18a96f0023d9 with the 24 November 2026 preprint at openai/math \
-    3344da5. Pending upstream review."
+    original digest 18a96f0023d9 with the 24 November 2026 preprint at openai/math \
+    3344da5. Later edits preserve both statements and change only proofs and visibility. \
+    Pending upstream source review."
   scope := "At a fixed placement of a nonempty finite set of legs, polynomial vanishing \
     transfers every real price bound over an arbitrary field. For ordinary prices \
     the bound concerns nonzero arrays and the target is nonzero. For weighted \
