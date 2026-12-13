@@ -9,12 +9,12 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Placed
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Semiring
-import Mathlib.Algebra.BigOperators.GroupWithZero.Finset
 
 /-!
 # Transport of the weighted price
 
-**[OpenAI2026HamiltonianPermanent, Lemma 11.1, Equation (11.3)].** Let a tensor `t` with
+This intermediate step for #8623 establishes the transport estimate (11.3) toward
+[OpenAI2026HamiltonianPermanent, Lemma 11.1]. Let a tensor `t` with
 real weights `wt` on the letters of its legs have price at most `Q` with its legs at `y`, and let
 `V p` be a nonempty alphabet supporting `t` on the leg `p`. With the legs at `x`
 and `r_p = d(x_p, y_p)`,
@@ -23,7 +23,7 @@ is `max_{v ∈ V_p} wt_p(v)` if `r_p = 0` (`Cslib.PartyTensor.PricedSpace.weight
 
 A nonzero sector of the `h`-th power is a restriction of the power, so its price
 at `y` is at most `h Q`. It is equivalent to its restriction to the words of the prescribed weights
-over the alphabets (`Cslib.PartyTensor.restrictIndex`), and for `r_p > 0` there are at most
+over the alphabets, and for `r_p > 0` there are at most
 `e^{-w_p / r_p} (∑_{v ∈ V_p} e^{wt_p(v) / r_p})^h` such words on the leg `p`
 by a finite product expansion. Transport moves the legs from `y` to `x`.
 
@@ -37,8 +37,14 @@ and the sum rule of [OpenAI2026HamiltonianPermanent, Lemma 11.1] are proved ther
 
 ## Main definitions
 
-* `Cslib.PartyTensor.restrictIndex`: the restriction of each leg to a set of letters.
 * `Cslib.PartyTensor.PricedSpace.legBound`: the bound of one leg in the transport rule.
+
+## Main results
+
+* `Cslib.PartyTensor.PricedSpace.weightedPrice_le` bounds the weighted price after transport.
+* `Cslib.PartyTensor.sector_pow_le` compares a power of a sector with the larger sector.
+* `Cslib.PartyTensor.PricedSpace.sector_value_le` compares normalized prices along multiples.
+* `Cslib.PartyTensor.PricedSpace.weightedPrice_le_of_forall` removes logarithmic errors.
 
 ## References
 
@@ -55,7 +61,7 @@ namespace Cslib.PartyTensor
 variable {K : Type*} {I : Type}
 
 /-- The restriction of each leg `p` to the letters in `S p`. -/
-@[expose] def restrictIndex (t : PartyTensor K I)
+private def restrictIndex (t : PartyTensor K I)
     (S : ∀ p, Finset (t.Index p)) :
     PartyTensor K I where
   Index p := S p
@@ -66,11 +72,11 @@ section restrict
 variable [CommSemiring K] [Fintype I] [DecidableEq I] (t : PartyTensor K I)
     (S : ∀ p, Finset (t.Index p))
 
-theorem restrictIndex_le : t.restrictIndex S ≤ t :=
+private theorem restrictIndex_le : t.restrictIndex S ≤ t :=
   le_of_entry_eq (fun _ a => a.val) fun _ => rfl
 
 /-- A tensor supported on the letters `S p` is a restriction of its restriction to them. -/
-theorem le_restrictIndex
+private theorem le_restrictIndex
     (h : ∀ x, t.entry x ≠ 0 → ∀ p, x p ∈ S p) : t ≤ t.restrictIndex S := by
   classical
   by_cases hS : ∀ p, (S p).Nonempty
@@ -94,11 +100,11 @@ theorem le_restrictIndex
 
 end restrict
 
+open scoped Classical in
 /-- The words of length `h` over the alphabet `V` with weight `a`. -/
 private noncomputable def words {α : Type} (V : Finset α) (wt : α → ℝ) (h : ℕ)
-    (a : ℝ) : Finset (Fin h → α) := by
-  classical
-  exact (Fintype.piFinset fun _ => V).filter fun x => ∑ e, wt (x e) = a
+    (a : ℝ) : Finset (Fin h → α) :=
+  (Fintype.piFinset fun _ => V).filter fun x => ∑ e, wt (x e) = a
 
 private theorem mem_words {α : Type} {V : Finset α} {wt : α → ℝ} {h : ℕ} {a : ℝ}
     {x : Fin h → α} : x ∈ words V wt h a ↔ (∀ e, x e ∈ V) ∧ ∑ e, wt (x e) = a := by
@@ -170,18 +176,6 @@ namespace PricedSpace
 variable [Field K] [Fintype I] [DecidableEq I] {X : Type*} [PseudoMetricSpace X]
   (P : PricedSpace K X)
 
-/-- Mutually restricting tensors have the same price. -/
-theorem price_congr (z : I → X) {s t : PartyTensor K I} (h : AntisymmRel (· ≤ ·) s t) :
-    P.price z s = P.price z t := by
-  rw [price, price, (P.point z).toUpperFunctional.congr h]
-
-/-- The price of a power. -/
-theorem price_pow (z : I → X) (t : PartyTensor K I) (h : ℕ) :
-    P.price z (t ^ h) = h * P.price z t := by
-  rw [price, price, (P.point z).map_pow, Real.log_pow]
-  ring
-
-
 /-- The bound of one leg in the transport of the weighted price: `r log ∑_{v ∈ V} e^{wt(v) / r}`,
 or `max_{v ∈ V} wt(v)` if `r = 0`. -/
 @[expose] noncomputable def legBound {α : Type} (r : ℝ) (V : Finset α) (hV : V.Nonempty)
@@ -197,7 +191,6 @@ private theorem mul_log_card_words_add_le {α : Type} {r : ℝ} (hr : 0 ≤ r)
   rcases hr.lt_or_eq with hr | rfl
   · rw [legBound, ite_eq_left hr]
     have hcard : (0 : ℝ) < (words V wt h a).card := by exact_mod_cast hW.card_pos
-    have hsum : 0 < ∑ v ∈ V, Real.exp (wt v / r) := sum_pos (fun _ _ => Real.exp_pos _) hV
     have hle := Real.log_le_log (by positivity) (card_words_mul_exp_le V wt h a r)
     rw [Real.log_mul hcard.ne' (Real.exp_pos _).ne', Real.log_exp, Real.log_pow] at hle
     have := mul_le_mul_of_nonneg_left hle hr.le
@@ -209,7 +202,7 @@ private theorem mul_log_card_words_add_le {α : Type} {r : ℝ} (hr : 0 ≤ r)
     calc ∑ e, wt (x e) ≤ ∑ _e : Fin h, V.sup' hV wt := sum_le_sum fun e _ => le_sup' wt (hxV e)
       _ = h * V.sup' hV wt := by simp
 
-/-- **Transport of the weighted price** [OpenAI2026HamiltonianPermanent, Lemma 11.1,
+/-- Transport step for #8623 toward [OpenAI2026HamiltonianPermanent, Lemma 11.1,
 Equation (11.3)]. If `t` has price at most `Q` with its legs at `y` and the alphabets `V p` support
 it, then with the legs at `x` its weighted price is at most `Q + ∑_p legBound (d(x_p, y_p)) (V p)`.
 -/
