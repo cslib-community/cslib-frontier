@@ -269,11 +269,12 @@ theorem expected_finalFree (k : ℕ) (hk : 1 ≤ k) (hsum : ∑ h, (S h).card �
   let W : ℕ := ∑ ω ∈ outcomes S, weight L ω
   let e : Fin n → ℕ := fun x => ∑ ω ∈ outcomes S, weight L ω * (if ω.1 x = none then 1 else 0)
   let A : ℕ := ∑ ω ∈ outcomes S, weight L ω * (finalFree S f β ω).card
+  let B : Fin m → ℕ := fun h => ∑ ω ∈ outcomes S,
+    weight L ω * ((if NonConst f β ω h then 1 else 0) * (freeSupport S ω.1 h - 1))
   have hW : ∀ x, (1 + L * (gatesOf S x).card) * e x = W := fun x => weight_free S L x
   -- `|R| = Σ_x [free]` and `u_h = Σ_{x ∈ S h} [free]`
-  have hR : ∀ ω : Outcome n m, (freeSet ω.1).card = ∑ x, (if ω.1 x = none then 1 else 0) := by
-    intro ω
-    rw [freeSet, card_filter]
+  have hR : ∀ ω : Outcome n m, (freeSet ω.1).card = ∑ x, (if ω.1 x = none then 1 else 0) :=
+    fun ω => by rw [freeSet, card_filter]
   have hu : ∀ ω : Outcome n m, ∀ h, freeSupport S ω.1 h = ∑ x ∈ S h,
       (if ω.1 x = none then 1 else 0) := by
     intro ω h
@@ -282,14 +283,14 @@ theorem expected_finalFree (k : ℕ) (hk : 1 ≤ k) (hsum : ∑ h, (S h).card �
     ext x
     simp [freeSet, and_comm]
   -- step 1: `Σ w |R| ≤ A + Σ_h Σ w [χ] (u - 1)`
-  have s1 : ∑ x, e x ≤ A + ∑ h, ∑ ω ∈ outcomes S, weight L ω *
-      ((if NonConst f β ω h then 1 else 0) * (freeSupport S ω.1 h - 1)) := by
+  have s1 : ∑ x, e x ≤ A + ∑ h, B h := by
     have : ∑ x, e x = ∑ ω ∈ outcomes S, weight L ω * (freeSet ω.1).card := by
       simp only [e]
       rw [sum_comm]
       apply sum_congr rfl
       intro ω _
       rw [hR ω, mul_sum]
+    simp only [B]
     rw [this, sum_comm (s := (univ : Finset (Fin m)))]
     change _ ≤ ∑ ω ∈ outcomes S, weight L ω * (finalFree S f β ω).card + _
     rw [← sum_add_distrib]
@@ -298,9 +299,7 @@ theorem expected_finalFree (k : ℕ) (hk : 1 ≤ k) (hsum : ∑ h, (S h).card �
     rw [← mul_sum, ← mul_add]
     exact Nat.mul_le_mul_left _ (card_freeSet_le S f β ω)
   -- step 2: Lemma 5.2 with `q u = u - 1`
-  have s2 : ∀ h, L * ∑ ω ∈ outcomes S,
-      weight L ω * ((if NonConst f β ω h then 1 else 0) * (freeSupport S ω.1 h - 1))
-      ≤ ∑ x ∈ S h, e x := by
+  have s2 : ∀ h, L * B h ≤ ∑ x ∈ S h, e x := by
     intro h
     have := lemma_5_2 S L f β hf hS h (fun u => u - 1)
     simp only [Nat.add_sub_cancel] at this
@@ -316,16 +315,10 @@ theorem expected_finalFree (k : ℕ) (hk : 1 ≤ k) (hsum : ∑ h, (S h).card �
     intro x _
     rw [sum_const, smul_eq_mul]
   have s4 : L * ∑ x, e x ≤ L * A + ∑ x, (gatesOf S x).card * e x := by
-    calc L * ∑ x, e x ≤ L * (A + ∑ h, ∑ ω ∈ outcomes S, weight L ω *
-          ((if NonConst f β ω h then 1 else 0) * (freeSupport S ω.1 h - 1))) :=
-              Nat.mul_le_mul_left _ s1
-      _ = L * A + ∑ h, L * ∑ ω ∈ outcomes S, weight L ω *
-          ((if NonConst f β ω h then 1 else 0) * (freeSupport S ω.1 h - 1)) := by
-          rw [mul_add]
-          congr 1
-          rw [Finset.mul_sum]
-      _ ≤ L * A + ∑ h, ∑ x ∈ S h, e x := Nat.add_le_add_left (sum_le_sum (fun h _ => s2 h)) _
-      _ = _ := by rw [s3]
+    rw [← s3]
+    calc L * ∑ x, e x ≤ L * (A + ∑ h, B h) := Nat.mul_le_mul_left _ s1
+      _ = L * A + ∑ h, L * B h := by rw [mul_add, Finset.mul_sum (f := B)]
+      _ ≤ _ := Nat.add_le_add_left (sum_le_sum (fun h _ => s2 h)) _
   -- step 3: the tangent estimate, in `ℤ`
   have hδ : ∑ x : Fin n, ((gatesOf S x).card : ℤ) ≤ n * k := by
     have := sum_card_gatesOf S
@@ -355,14 +348,11 @@ theorem expected_finalFree (k : ℕ) (hk : 1 ≤ k) (hsum : ∑ h, (S h).card �
     have h6 : (0 : ℤ) ≤ W := by positivity
     nlinarith [mul_le_mul_of_nonneg_left s4z h5, mul_le_mul_of_nonneg_left hδ
       (mul_nonneg h6 (by positivity : (0 : ℤ) ≤ 1 + 4 * k * k))]
-  have key2 : (n : ℤ) * W ≤ (4 * k * k + 2) * A := by
-    have hp : (0 : ℤ) < k * (1 + 2 * k * k) := by positivity
-    have : (k * (1 + 2 * k * k)) * ((n : ℤ) * W) ≤
-        (k * (1 + 2 * k * k)) * ((4 * k * k + 2) * A) := by
-      nlinarith [key]
-    exact le_of_mul_le_mul_left this hp
-  have key3 : n * W ≤ (4 * k * k + 2) * A := by exact_mod_cast key2
-  exact key3
+  have hp : (0 : ℤ) < k * (1 + 2 * k * k) := by positivity
+  have key2 : (n : ℤ) * W ≤ (4 * k * k + 2) * A :=
+    le_of_mul_le_mul_left (by nlinarith [key] : (k * (1 + 2 * k * k)) * ((n : ℤ) * W) ≤
+      (k * (1 + 2 * k * k)) * ((4 * k * k + 2) * A)) hp
+  exact_mod_cast key2
 
 open scoped Classical in
 /-- **Lemma 3.1** [Impagliazzo, Paturi and Saks, Lemma 3.1]: functions with orientations and total
