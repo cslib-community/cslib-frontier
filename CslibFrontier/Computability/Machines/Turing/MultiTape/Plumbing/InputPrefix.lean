@@ -224,8 +224,10 @@ theorem step_step_config (tm : MultiTapeTM k Symbol Q) (pre : List Symbol)
       some (.route r (decide (a.inputTape = if r = .stored then .pos else .neg)) a.state) := rfl
   rw [firstStep tm pre c q hq, step_of_state hmid, step_of_state hq]
   simp only [machine, tr_ofTr]
-  change (route r _ a.state mid.inputSymbol (mid.workTapeSymbols (Fin.last k))).apply mid =
-    config pre (a.apply c)
+  let routing := route (k := k) r (decide (a.inputTape = if r = .stored then .pos else .neg))
+    a.state mid.inputSymbol (mid.workTapeSymbols (Fin.last k))
+  let next := config pre (a.apply c)
+  change routing.apply mid = next
   have hmidInput : mid.inputPos =
       moveInputPos (physicalPos pre input c.inputPos) (if r = .input then a.inputTape else 0) := rfl
   have hmidHead : mid.workTapePos (Fin.last k) =
@@ -268,32 +270,28 @@ theorem step_step_config (tm : MultiTapeTM k Symbol Q) (pre : List Symbol)
         · have hn : c.inputPos.val - pre.length - 1 - 1 < input.length := by omega
           simp [List.getElem?_eq_getElem hn, show c.inputPos.val ≠ pre.length + 1 by omega]
       | zero | pos => simp [r, region, hp]
-  refine Cfg.ext ?_ ?_ (funext fun i => ?_) (funext fun i => ?_) ?_
-  · simp only [Action.apply_state, route, config, Action.apply_inputPos]
-    simp only [hright, hleft]
-    apply congrArg (fun r => a.state.map (Control.run r))
-    simp only [r, region, movePos, List.length_append]
-    cases a.inputTape <;> simp only [reduceCtorEq, and_true, and_false, ite_false] <;>
-      split_ifs <;> first | rfl | exfalso; omega
-  · apply Fin.ext
-    simp only [Action.apply_inputPos, route, config, hmidInput, physicalPos]
-    simp only [hright]
-    by_cases hp : c.inputPos.val ≤ pre.length <;>
-      cases a.inputTape <;> by_cases hlast : c.inputPos.val = pre.length <;>
-      simp only [r, region, hp, hlast, le_refl, ite_true, ite_false, reduceCtorEq,
-        and_true, and_false, movePos, List.length_append] <;> omega
-  · refine Fin.lastCases ?_ (fun _ => ?_) i <;> simp [mid, execute, route, config, Action.apply]
-  · refine Fin.lastCases ?_ (fun _ => ?_) i
-    · simp only [Action.apply_workTapePos, route, config, Fin.lastCases_last, hmidHead,
-        prefixTape_isSome, Action.apply_inputPos]
-      simp only [hleft]
-      by_cases hp : c.inputPos.val ≤ pre.length <;> cases a.inputTape <;>
-        simp only [r, region, hp, ite_true, ite_false, reduceCtorEq, and_true, and_false,
-          true_and, false_and, ne_eq, not_false_eq_true, not_true_eq_false, true_or, false_or,
-          movePos, List.length_append, SignType.cast] <;>
-        (try split_ifs) <;> (try dsimp) <;> omega
-    · simp [mid, execute, route, config, Action.apply]
-  · simp [mid, execute, route, config, Action.apply]
+  -- One case split determines the next region and the physical-input and stored-prefix heads.
+  have routedHeads :
+      (if c.inputPos.val = pre.length ∧ a.inputTape = .pos then Region.input
+        else if c.inputPos.val = pre.length + 1 ∧ a.inputTape = .neg then .stored else r) =
+        region pre (moveInputPos c.inputPos a.inputTape).val ∧
+      (routing.apply mid).inputPos.val = next.inputPos.val ∧
+      (routing.apply mid).workTapePos (Fin.last k) = next.workTapePos (Fin.last k) := by
+    simp only [routing, next, Action.apply_inputPos, Action.apply_workTapePos, route, config,
+      Fin.lastCases_last, hmidInput, hmidHead, physicalPos, prefixTape_isSome, hright, hleft]
+    by_cases hp : c.inputPos.val ≤ pre.length <;> cases a.inputTape <;>
+      simp only [r, region, hp, ite_true, ite_false, reduceCtorEq, and_true, and_false,
+        true_and, false_and, ne_eq, not_false_eq_true, not_true_eq_false, true_or, false_or,
+        movePos, List.length_append, SignType.cast] <;>
+      (try split_ifs) <;> repeat' constructor <;> lia
+  refine Cfg.ext ?_ (Fin.ext routedHeads.2.1) (funext fun i => ?_) (funext fun i => ?_) ?_
+  · simp only [routing, next, Action.apply_state, route, config, Action.apply_inputPos,
+      hright, hleft, ← routedHeads.1]
+  · refine Fin.lastCases ?_ (fun _ => ?_) i <;>
+      simp [routing, next, mid, execute, route, config, Action.apply]
+  · refine Fin.lastCases routedHeads.2.2 (fun _ => ?_) i
+    simp [routing, next, mid, execute, route, config, Action.apply]
+  · simp [routing, next, mid, execute, route, config, Action.apply]
 
 /-- At even times, the simulator agrees with the corresponding source configuration.
 Both runs remain stationary after their first halt. -/

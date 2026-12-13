@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Tseitin
+import CslibFrontier.Foundations.Data.Nat.Bitwise.CommonPrefix
 import CslibFrontier.Foundations.Data.Nat.Div
-import Mathlib.Data.Nat.Log
-import Mathlib.Data.Nat.Size
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Field arithmetic for the decoder of the succinct tableau
@@ -177,17 +177,13 @@ with ties decided by `e`. -/
 def cmp (gt : Bool) (a b : ℕ) (e : Bool) : Bool :=
   if gt then decide (b < a) || (decide (a = b) && e) else decide (a < b) || (decide (a = b) && e)
 
-/-- The low `i + 1` bits of a number: its bit `i` above its low `i` bits. -/
-theorem mod_two_pow_succ (v i : ℕ) : v % 2 ^ (i + 1) = v % 2 ^ i + 2 ^ i * (v.testBit i).toNat := by
-  rw [Nat.mod_pow_succ, Nat.toNat_testBit]
-
 /-- **One step of a comparison chain**: comparing one more bit is a disjunction or a conjunction of
 the literal of the bit with the comparison of the lower bits, by the bit of the constant. -/
 theorem cmp_succ (gt : Bool) (v K i : ℕ) (e : Bool) :
     cmp gt (v % 2 ^ (i + 1)) (K % 2 ^ (i + 1)) e =
       (andOr (K.testBit i ^^ gt)).value (if gt then v.testBit i else !v.testBit i)
         (cmp gt (v % 2 ^ i) (K % 2 ^ i) e) := by
-  rw [mod_two_pow_succ v, mod_two_pow_succ K]
+  rw [Nat.mod_two_pow_succ_testBit v, Nat.mod_two_pow_succ_testBit K]
   have hv := Nat.mod_lt v (Nat.two_pow_pos i)
   have hK := Nat.mod_lt K (Nat.two_pow_pos i)
   generalize v % 2 ^ i = a at hv ⊢
@@ -377,9 +373,7 @@ theorem fieldVal_chain (idx : ℕ) {k i : ℕ} (hk : k < 14) (hi : i < s + cb + 
 theorem fieldVal_tree (idx : ℕ) {ℓ q : ℕ} (hℓ : ℓ ≤ Nat.size x.length) (hq : q < 2 ^ ℓ) :
     fieldVal s cb tb x n T idx (treeBase (4 + (s + cb + tb)) (s + cb + tb) + (2 ^ ℓ - 1) + q) =
       decide (idx / 16 % 2 ^ ℓ = q) := by
-  have hpow : 2 ^ ℓ + q < 2 ^ (Nat.size x.length + 1) :=
-    calc 2 ^ ℓ + q < 2 ^ (ℓ + 1) := by rw [Nat.pow_succ]; omega
-      _ ≤ 2 ^ (Nat.size x.length + 1) := Nat.pow_le_pow_right (by norm_num) (by omega)
+  have hpow : 2 ^ ℓ + q < 2 ^ (Nat.size x.length + 1) := by nat_log
   have h1 := Nat.one_le_two_pow (n := ℓ)
   rw [fieldVal]
   repeat rw [ite_eq_right (by simp only [treeBase, chainBase]; omega)]
@@ -483,7 +477,8 @@ theorem allGates_wellFormedAt_fieldGates (hm : Nat.size x.length ≤ s + cb + tb
 agree. -/
 theorem mod_two_pow_succ_eq_iff {p q ℓ : ℕ} (hq : q < 2 ^ (ℓ + 1)) :
     p % 2 ^ (ℓ + 1) = q ↔ p % 2 ^ ℓ = q % 2 ^ ℓ ∧ p.testBit ℓ = q.testBit ℓ := by
-  conv_lhs => rw [← Nat.mod_eq_of_lt hq, mod_two_pow_succ p, mod_two_pow_succ q]
+  conv_lhs => rw [← Nat.mod_eq_of_lt hq, Nat.mod_two_pow_succ_testBit p,
+    Nat.mod_two_pow_succ_testBit q]
   have ha := Nat.mod_lt p (Nat.two_pow_pos ℓ)
   have hb := Nat.mod_lt q (Nat.two_pow_pos ℓ)
   generalize p % 2 ^ ℓ = a, q % 2 ^ ℓ = b, 2 ^ ℓ = X at ha hb ⊢

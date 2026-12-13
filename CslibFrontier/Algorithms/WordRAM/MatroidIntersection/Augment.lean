@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Candidate
 public import CslibFrontier.Computability.WordRAM.ListArray
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Foundations.Data.Finset.SymmDiff
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Applying a matroid-intersection augmenting path on the word RAM
@@ -73,8 +74,7 @@ private theorem body_exec {w : ℕ} {b : Block} (I : Finset (Fin b.length))
       e.regs cur = d.regs cur + 1 ∧ e.regs base = b.base ∧ e.regs stop = d.regs stop ∧
       e.regs one = 1 ∧ ∀ a, ¬b.Owns a → e.mem a = d.mem a := by
   have hbit : d.mem (b.base + i.val) = membership I i := hm i
-  have hflip : Fits w (1 - membership I i) := hn.of_le (by omega)
-  wram_exec [augmentStep, hb, ho, hh, hbit, hw, hn, hflip]
+  wram_exec (disch := first | fits | omega) [augmentStep, hb, ho, hh, hbit]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [← update_bit]
     exact hm.update i _
@@ -129,9 +129,8 @@ theorem augment_exec {w : ℕ} {b : Block} (p : List (Fin b.length)) (I : Finset
       change d.regs cur < d.regs stop
       omega
     obtain ⟨hhead, htail⟩ := Block.holdsList_cons_iff.mp hp
-    have hnext : Fits w (d.regs cur + 1) := hw.of_le (by change _ ≤ d.regs stop; omega)
     obtain ⟨a, ha, hbits, hcur, hbase, hstop, hone, hframe⟩ :=
-      body_exec I i d hb ho hhead hm (hfit i) hnext
+      body_exec I i d hb ho hhead hm (hfit i) (by change Fits w (d.regs stop) at hw; fits)
     have hdisj' (k : ℕ) (hk : a.regs cur ≤ k) (hk' : k < a.regs stop) : ¬b.Owns k :=
       hdisj k (by change d.regs cur ≤ k; omega) (hstop ▸ hk')
     have hp' : Block.HoldsList (a.regs cur) (tail.map Fin.val) a.mem := by

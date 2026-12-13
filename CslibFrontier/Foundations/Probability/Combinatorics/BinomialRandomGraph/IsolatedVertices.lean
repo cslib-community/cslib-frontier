@@ -8,7 +8,9 @@ module
 -- upstream: candidate (Mathlib, `Mathlib/Probability/Combinatorics/BinomialRandomGraph/`)
 
 public import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.Connectivity
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Probability.Moments.Variance
 
 /-!
@@ -286,31 +288,18 @@ private theorem one_div_mul_one_sub_pow_le {n : ℕ} (hn : 0 < n) {p : ℝ} (hp0
     1 / (n * (1 - p) ^ (n - 1)) ≤ Real.exp (n * p - Real.log n + 2 * (Real.log n ^ 2 / n)) := by
   have hq : 0 < 1 - p := by linarith
   have hn0 : (0 : ℝ) < n := by exact_mod_cast hn
-  have h1 : Real.exp (-(p / (1 - p))) ≤ 1 - p :=
-    (Real.exp_le_exp.2 <| by
-      have := Real.one_sub_inv_le_log_of_pos hq
-      rwa [show 1 - (1 - p)⁻¹ = -(p / (1 - p)) by field_simp; ring] at this).trans_eq
-      (Real.exp_log hq)
+  have hlog : -(p / (1 - p)) ≤ Real.log (1 - p) := by
+    have := Real.one_sub_inv_le_log_of_pos hq
+    rwa [show 1 - (1 - p)⁻¹ = -(p / (1 - p)) by field_simp; ring] at this
   have h2 : p / (1 - p) ≤ p + 2 * p ^ 2 := (div_le_iff₀ hq).2 (by nlinarith [sq_nonneg p])
   have h3 : n * p ^ 2 ≤ Real.log n ^ 2 / n :=
     (le_div_iff₀ hn0).2 (by nlinarith [mul_self_le_mul_self (mul_nonneg hn0.le hp0) hL])
-  have h5 : Real.exp (-(n * p + 2 * (Real.log n ^ 2 / n))) ≤ (1 - p) ^ (n - 1) := by
-    calc Real.exp (-(n * p + 2 * (Real.log n ^ 2 / n)))
-        ≤ Real.exp (-((n - 1 : ℕ) * (p / (1 - p)))) := Real.exp_le_exp.2 <| by
-          have := mul_le_mul_of_nonneg_left h2 hn0.le
-          have : 0 ≤ p / (1 - p) := div_nonneg hp0 hq.le
-          cast_nlinarith [Nat.sub_le n 1]
-      _ = Real.exp (-(p / (1 - p))) ^ (n - 1) := by rw [← Real.exp_natCast_mul]; ring_nf
-      _ ≤ (1 - p) ^ (n - 1) := pow_le_pow_left₀ (Real.exp_pos _).le h1 _
-  rw [div_le_iff₀ (by positivity)]
-  calc (1 : ℝ) = Real.exp (n * p - Real.log n + 2 * (Real.log n ^ 2 / n)) * n *
-        Real.exp (-(n * p + 2 * (Real.log n ^ 2 / n))) := by
-        rw [mul_right_comm, ← Real.exp_add, show n * p - Real.log n + 2 * (Real.log n ^ 2 / n) +
-          -(n * p + 2 * (Real.log n ^ 2 / n)) = -Real.log n by ring, Real.exp_neg,
-          Real.exp_log hn0, inv_mul_cancel₀ hn0.ne']
-    _ ≤ Real.exp (n * p - Real.log n + 2 * (Real.log n ^ 2 / n)) * n * (1 - p) ^ (n - 1) := by
-        gcongr
-    _ = _ := by ring
+  have hsub : ((n - 1 : ℕ) : ℝ) * (p / (1 - p)) ≤ n * p + 2 * (Real.log n ^ 2 / n) := by
+    have := mul_le_mul_of_nonneg_left h2 hn0.le
+    have : 0 ≤ p / (1 - p) := div_nonneg hp0 hq.le
+    cast_nlinarith [Nat.sub_le n 1]
+  have hn1_nn : (0 : ℝ) ≤ (n - 1 : ℕ) := Nat.cast_nonneg _
+  real_log [hlog]
 
 /-- **Isolated vertices above the threshold**, the `G(n, p)` form of
 [Frieze and Karoński, Lemma 1.11][FriezeKaronski2016]: if `n p(n) - log n → ∞`, then `G(n, p(n))`
@@ -329,13 +318,10 @@ theorem tendsto_binomialRandom_real_exists_isIsolated_atTop {p : ℕ → I}
   rw [Fintype.card_fin]
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simp
-  have h1 : (1 - p n : ℝ) ^ (n - 1) ≤ Real.exp 1 * Real.exp (-(n * p n)) :=
-    calc (1 - p n : ℝ) ^ (n - 1) ≤ Real.exp (-(p n : ℝ)) ^ (n - 1) :=
-          pow_le_pow_left₀ (by linarith [unitInterval.le_one (p n)]) (Real.one_sub_le_exp_neg _) _
-      _ = Real.exp (-((n - 1 : ℕ) * (p n : ℝ))) := by rw [← Real.exp_natCast_mul]; ring_nf
-      _ ≤ Real.exp (1 + -(n * p n)) := Real.exp_le_exp.2 <| by
-          rw [Nat.cast_sub hn, Nat.cast_one]; nlinarith [unitInterval.le_one (p n)]
-      _ = Real.exp 1 * Real.exp (-(n * p n)) := Real.exp_add _ _
+  have h1 : (1 - p n : ℝ) ^ (n - 1) ≤ Real.exp 1 * Real.exp (-(n * p n)) := by
+    rw [← Real.exp_add, show (1 : ℝ) + -(n * p n) = -((n : ℝ) * p n - 1) by ring]
+    refine Real.one_sub_pow_le_exp (unitInterval.le_one (p n)) ?_
+    rw [Nat.cast_sub hn, Nat.cast_one]; nlinarith [unitInterval.le_one (p n)]
   calc (n : ℝ) * (1 - p n) ^ (n - 1) ≤ n * (Real.exp 1 * Real.exp (-(n * p n))) := by gcongr
     _ = _ := by ring
 

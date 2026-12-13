@@ -50,6 +50,8 @@ are public, and an adversary's running time may depend on their encoded length.
 * `Cslib.Crypto.encDescBitsPair`: encoding of public group parameters paired with two bit-string
   element words `(d, x, y)`.
 * `Cslib.Crypto.PrimeOrderGroupFamily`: cyclic groups of prime order with efficient operations.
+* `Cslib.Crypto.PrimeOrderGroupFamily.encDiscreteLogInput`: input encoding `(n, d, w)` of a
+  word-level discrete-logarithm adversary.
 * `Cslib.Crypto.PrimeOrderGroupFamily.discreteLogGame`: the discrete-logarithm experiment.
 * `Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog`: the discrete-logarithm assumption.
 
@@ -207,6 +209,12 @@ theorem uniform_smul_generator_add {α : Type*} (d : F.Desc) (m : F.Carrier d)
     ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun γ => f (γ • F.generator d + m)) =
       (PMF.uniformOfFintype (ZMod (F.order d))).bind fun γ => f (γ • F.generator d) :=
   uniformOfFintype_bind_smul_add (F.smul_generator_surjective d) m f
+
+/-- The input `(n, d, w)` of a word-level discrete-logarithm adversary: the security parameter in
+unary and the group parameters, each framed, then the instance word. It is the input encoding in
+`DiscreteLog`. -/
+abbrev encDiscreteLogInput : ℕ × F.Desc × List Bool ↪ List Bool :=
+  encProd encUnary (encProd F.encDesc encBits)
 
 /-- The discrete-logarithm experiment ([BonehShoup2023], Attack Game 10.4): draw public group
 parameters and a uniform `α`, give the adversary those parameters and the encoding of `α • g`,

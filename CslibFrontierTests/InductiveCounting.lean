@@ -18,10 +18,6 @@ namespace CslibFrontierTests.InductiveCounting
 
 open Cslib.InductiveCounting
 
--- Kernel-checked evaluation unfolds up to 120 controller instructions, each with ten-register
--- updates and progress checks. The larger elaborator stack is confined to these finite tests.
-set_option maxRecDepth 4096
-
 private def noEdge : ℕ → ℕ → Bool := fun _ _ => false
 private def noBad : ℕ → Bool := fun _ => false
 private def badAt (target : ℕ) : ℕ → Bool := fun u => u == target
@@ -45,6 +41,7 @@ private def cycleChoice (s : State) : Bool :=
 
 -- Singleton, edgeless, non-power-of-two, and cyclic graph runs of `drive`, together with `step`,
 -- `Bounded`, `initial`, and `accepts_iff`.
+attribute [local irreducible] drive in
 example :
     (drive 1 0 0 noEdge noBad (onlySource 0) 8 (initial 1 0)).phase = .accept ∧
     (drive 1 0 0 noEdge (badAt 0) (onlySource 0) 8 (initial 1 0)).phase = .reject ∧
@@ -67,7 +64,7 @@ example :
       { phase := .edge, current := 0, guess := 1, remaining := 1 } false = reject ∧
     initial 0 0 = reject ∧
     initial 2 2 = reject := by
-  decide
+  decide +kernel
 
 -- The primitive correctness theorem is uniform in the graph, not just these computations.
 example (edge : ℕ → ℕ → Bool) (bad : ℕ → Bool) :

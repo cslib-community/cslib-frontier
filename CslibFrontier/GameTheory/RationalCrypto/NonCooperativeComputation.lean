@@ -15,6 +15,7 @@ public import CslibFrontier.GameTheory.Strategic.Correlated
 public import CslibFrontier.GameTheory.Strategic.Payoff
 public import CslibFrontier.Probability.Minimax.Value
 import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Card
@@ -1176,22 +1177,18 @@ private theorem isKDominated_threshold_of_sub_lt {n j k : ℕ} (hj1 : 1 ≤ j) (
     rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
     intro m hm
     simp [ht ⟨m, hm⟩]
-  have hout : (Cᶜ.filter fun m => t m = true).card ≤ Cᶜ.card := Finset.card_filter_le _ _
-  have hcompl : Cᶜ.card = n - C.card := by rw [Finset.card_compl, Fintype.card_fin]
-  omega
+  finset_card
 
 /-- `threshold n j` is not `k`-dominated whenever `k < j` and `j + k ≤ n`. -/
 private theorem not_isKDominated_threshold {n j k : ℕ} (hkj : k < j) (hjk : j + k ≤ n) :
     ¬ IsKDominated (Cslib.threshold n j) k := by
   rintro ⟨C, -, hCcard, tC, c, hfix⟩
-  have hcompl : Cᶜ.card = n - C.card := by rw [Finset.card_compl, Fintype.card_fin]
   have hle : #{m : C | tC m = true} ≤ C.card := by
     simpa [Fintype.card_coe] using Finset.card_filter_le (Finset.univ : Finset C) _
   have hc1 := hfix (extBit C tC Cᶜ) (extBit_mem tC Cᶜ)
   have hc0 := hfix (extBit C tC ∅) (extBit_mem tC ∅)
-  rw [threshold_extBit_eq_true tC subset_rfl (by omega)] at hc1
-  rw [threshold_extBit_eq_false tC (Finset.empty_subset _)
-    (by simp only [Finset.card_empty, add_zero]; omega)] at hc0
+  rw [threshold_extBit_eq_true tC subset_rfl (by finset_card)] at hc1
+  rw [threshold_extBit_eq_false tC (Finset.empty_subset _) (by finset_card)] at hc0
   exact Bool.false_ne_true (hc0.trans hc1.symm)
 
 /-- `threshold n j` is not `k`-reversible whenever `k < j` and `j + k ≤ n`. -/

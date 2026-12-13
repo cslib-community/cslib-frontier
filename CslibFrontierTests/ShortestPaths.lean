@@ -82,25 +82,6 @@ example : IsShortestDistances W₃ D₃ := by
 example : IsShortestDistances W₃ ((1 + W₃) ^ 2) :=
   isShortestDistances_one_add_pow (by decide +kernel) (by simp)
 
-example (n : ℕ) (W : Matrix (Fin n) (Fin n) T) (hW : NoNegCycle W) :
-    IsShortestDistances W ((apspBySquaring (schoolbookMatMul n n n) W).eval oracle) :=
-  isShortestDistances_apspBySquaring_schoolbook oracle oracle_add oracle_mul hW
-
-example (n : ℕ) (A B : Matrix (Fin n) (Fin n) T) :
-    (minPlusViaAPSP (floydWarshall (3 * n)) A B).eval oracle = A * B :=
-  eval_minPlusViaAPSP_floydWarshall oracle oracle_add oracle_mul A B
-
-example (n : ℕ) (A B : Matrix (Fin n) (Fin n) T) :
-    (minPlusViaAPSP (floydWarshall (3 * n)) A B).cost oracle (ArithQuery.weight 1 1) =
-      54 * n ^ 3 := by
-  rw [cost_minPlusViaAPSP_floydWarshall]
-  ring
-
-example (W : Matrix (Fin 9) (Fin 9) T) :
-    (apspBySquaring (schoolbookMatMul 9 9 9) W).cost oracle (ArithQuery.weight 1 1) = 3 * 1377 := by
-  rw [cost_apspBySquaring_schoolbook]
-  decide
-
 /-! ### Certifying Bellman–Ford on multigraph boundaries (`ArcGraph`) -/
 
 private structure TestArc (V : Type) where

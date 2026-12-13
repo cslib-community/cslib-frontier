@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Streaming bit folds with polynomial-time transitions
@@ -34,12 +35,10 @@ theorem ComputableInO.foldl_bits_pair_of_polyTime {σ : Type} {enc : σ ↪ List
     ∃ d, ComputableInO (fun p : σ × List Bool => p.2.foldl step p.1) (encProd enc encBits) enc
       (fun p => (p.2.length + 1) * (D p + 1) ^ d) (fun p => (D p + 1) ^ d) := by
   obtain ⟨d, e, ⟨⟨t, s, ⟨ct, ht⟩, ⟨cs, hs⟩, hf⟩, -⟩⟩ := hstep.exists_degree
-  have hin : ∀ p : σ × List Bool, ∀ i (hi : i < p.2.length),
+  have hin (p : σ × List Bool) (i : ℕ) (hi : i < p.2.length) :
       (encProd enc encBool ((p.2.take i).foldl step p.1, p.2[i])).length + 1 ≤ 3 * (D p + 1) := by
-    intro p i hi
     have := hD p i hi.le
-    simp only [length_encProd, encBool_apply, List.length_singleton]
-    omega
+    enc_len
   obtain ⟨c, hc⟩ := hf.foldl_bits_pair_stream_sum
     (R := fun p _ => ct * (3 * (D p + 1)) ^ d + 2 * D p + 1)
     (Q := fun p => cs * (3 * (D p + 1)) ^ d) (B := D)

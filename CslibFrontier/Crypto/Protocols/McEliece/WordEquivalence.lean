@@ -812,27 +812,29 @@ private noncomputable def idealNiederreiterWordOWPMF (params : WordCodeParams) (
         (ProbComp.eval (A κ pk s)).bind fun e' =>
           PMF.pure (decide (e' = vecToBits e))
 
+private theorem map_map_eq_self_of_support {α β : Type*} (p : PMF α) (f : α → β) (g : β → α)
+    (h : ∀ x ∈ p.support, g (f x) = x) :
+    (p.map f).map g = p := by
+  classical
+  rw [PMF.map_comp]
+  ext w
+  rw [PMF.map_apply]
+  trans ∑' x : α, if w = x then p x else 0
+  · refine tsum_congr fun x => ?_
+    by_cases hx : x ∈ p.support
+    · simp [h x hx]
+    · simp only [PMF.mem_support_iff, not_not] at hx
+      simp [hx]
+  · rw [tsum_eq_single w fun x hx => ite_eq_right_iff.mpr fun h => absurd h.symm hx]
+    simp
+
 private theorem closeTo_sampleGLBits_inv_two_pow (m κ : ℕ) :
     CloseTo (ProbComp.eval (sampleGLBits m (4 * κ)))
       ((PMF.uniformOfFintype (GL (Fin m) (ZMod 2))).map fun S => matToBits S.val)
       ((2⁻¹ : ℝ≥0∞) ^ κ) := by
   have hmap := (closeTo_sampleGLBits_uniform m (4 * κ)).map matToBits
-  have hcomp : ((ProbComp.eval (sampleGLBits m (4 * κ))).map (matFromBits m m)).map matToBits =
-      ProbComp.eval (sampleGLBits m (4 * κ)) := by
-    rw [PMF.map_comp]
-    ext w
-    rw [PMF.map_apply]
-    have hsupp : ∀ x ∈ (ProbComp.eval (sampleGLBits m (4 * κ))).support,
-        matToBits (matFromBits m m x) = x := fun x hx =>
-      matToBits_matFromBits (mem_support_sampleGLBits hx).1
-    trans ∑' x : List Bool, if w = x then (ProbComp.eval (sampleGLBits m (4 * κ))) x else 0
-    · refine tsum_congr fun x => ?_
-      by_cases hx : x ∈ (ProbComp.eval (sampleGLBits m (4 * κ))).support
-      · simp [hsupp x hx]
-      · simp only [PMF.mem_support_iff, not_not] at hx
-        simp [hx]
-    · rw [tsum_eq_single w fun x hx => ite_eq_right_iff.mpr fun h => absurd h.symm hx]
-      simp
+  have hcomp := map_map_eq_self_of_support (ProbComp.eval (sampleGLBits m (4 * κ)))
+    (matFromBits m m) matToBits fun x hx => matToBits_matFromBits (mem_support_sampleGLBits hx).1
   rw [hcomp, PMF.map_comp] at hmap
   exact hmap.mono (three_quarters_pow_four_mul_le_inv_two_pow κ)
 
@@ -840,23 +842,10 @@ private theorem closeTo_samplePermList_inv_two_pow (n κ : ℕ) :
     CloseTo (ProbComp.eval (samplePermList n κ))
       ((PMF.uniformOfFintype (Equiv.Perm (Fin n))).map permOfEquiv) ((2⁻¹ : ℝ≥0∞) ^ κ) := by
   have hmap := (closeTo_samplePermList_uniform n κ).map permOfEquiv
-  have hcomp : ((ProbComp.eval (samplePermList n κ)).map (permFromList n)).map permOfEquiv =
-      ProbComp.eval (samplePermList n κ) := by
-    rw [PMF.map_comp]
-    ext w
-    rw [PMF.map_apply]
-    have hsupp : ∀ x ∈ (ProbComp.eval (samplePermList n κ)).support,
-        permOfEquiv (permFromList n x) = x := fun x hx => by
+  have hcomp := map_map_eq_self_of_support (ProbComp.eval (samplePermList n κ))
+    (permFromList n) permOfEquiv fun x hx => by
       rcases mem_support_samplePermList hx with ⟨π, rfl⟩
       rw [permFromList_permOfEquiv]
-    trans ∑' x : List ℕ, if w = x then (ProbComp.eval (samplePermList n κ)) x else 0
-    · refine tsum_congr fun x => ?_
-      by_cases hx : x ∈ (ProbComp.eval (samplePermList n κ)).support
-      · simp [hsupp x hx]
-      · simp only [PMF.mem_support_iff, not_not] at hx
-        simp [hx]
-    · rw [tsum_eq_single w fun x hx => ite_eq_right_iff.mpr fun h => absurd h.symm hx]
-      simp
   rw [hcomp] at hmap
   exact hmap
 
@@ -864,33 +853,45 @@ private theorem closeTo_sampleSubsetProgram_inv_two_pow {n t : ℕ} (ht : t ≤ 
     CloseTo (ProbComp.eval (sampleSubsetProgram n t (n + κ)))
       ((uniformWeightVecPMF n t ht).map vecToBits) ((2⁻¹ : ℝ≥0∞) ^ κ) := by
   have hmap := (closeTo_sampleSubsetProgram_uniform (width := n + κ) ht).map vecToBits
-  have hcomp : ((ProbComp.eval (sampleSubsetProgram n t (n + κ))).map (vecFromBits n)).map
-      vecToBits = ProbComp.eval (sampleSubsetProgram n t (n + κ)) := by
-    rw [PMF.map_comp]
-    ext w
-    rw [PMF.map_apply]
-    have hsupp : ∀ x ∈ (ProbComp.eval (sampleSubsetProgram n t (n + κ))).support,
-        vecToBits (vecFromBits n x) = x := fun x hx =>
+  have hcomp := map_map_eq_self_of_support (ProbComp.eval (sampleSubsetProgram n t (n + κ)))
+    (vecFromBits n) vecToBits fun x hx =>
       vecToBits_vecFromBits (mem_support_sampleSubsetProgram_bits ht hx).1
-    trans ∑' x : List Bool,
-        if w = x then (ProbComp.eval (sampleSubsetProgram n t (n + κ))) x else 0
-    · refine tsum_congr fun x => ?_
-      by_cases hx : x ∈ (ProbComp.eval (sampleSubsetProgram n t (n + κ))).support
-      · simp [hsupp x hx]
-      · simp only [PMF.mem_support_iff, not_not] at hx
-        simp [hx]
-    · rw [tsum_eq_single w fun x hx => ite_eq_right_iff.mpr fun h => absurd h.symm hx]
-      simp
   rw [hcomp] at hmap
   refine hmap.mono ((ENNReal.ofReal_le_ofReal (choose_div_two_pow_add_le n t κ)).trans_eq ?_)
   rw [ENNReal.ofReal_pow (by positivity), ENNReal.ofReal_inv_of_pos (by norm_num),
     ENNReal.ofReal_ofNat]
 
+private theorem mcElieceWord_pk_eq (params : WordCodeParams) (κ : ℕ)
+    (S : GL (Fin (params.dim κ)) (ZMod 2)) (P : Equiv.Perm (Fin (params.blockLen κ))) :
+    matMulBits (params.dim κ) (params.dim κ) (params.blockLen κ) (matToBits S.val)
+      (matMulBits (params.dim κ) (params.blockLen κ) (params.blockLen κ) (params.genMatWord κ)
+        (permMatBits (params.blockLen κ) (permOfEquiv P))) =
+      matToBits (mcEliecePubKey S.val (params.code κ).G P) := by
+  rw [params.genMatWord_eq κ, permMatBits_permOfEquiv,
+    ← matToBits_matFromBits (length_matMulBits ..)]
+  simp only [matFromBits_matMulBits, matFromBits_matToBits, mcEliecePubKey, Matrix.mul_assoc]
+
+private theorem mcElieceWord_c_eq (params : WordCodeParams) (κ : ℕ)
+    (pk : Matrix (Fin (params.dim κ)) (Fin (params.blockLen κ)) (ZMod 2))
+    (m : Fin (params.dim κ) → ZMod 2) (e : Fin (params.blockLen κ) → ZMod 2) :
+    vecXorBits (vecMatBits (params.dim κ) (params.blockLen κ) (matToBits pk) (vecToBits m))
+      (vecToBits e) = vecToBits (mcElieceEncrypt pk m e) := by
+  have hc_len : (vecXorBits
+      (vecMatBits (params.dim κ) (params.blockLen κ) (matToBits pk) (vecToBits m))
+      (vecToBits e)).length = params.blockLen κ := by
+    simp only [length_vecXorBits, length_vecMatBits, length_vecToBits, min_self]
+  rw [← vecToBits_vecFromBits hc_len,
+    vecFromBits_vecXorBits (length_vecMatBits _ _ _ _) (length_vecToBits e),
+    vecFromBits_vecMatBits (length_vecToBits m), matFromBits_matToBits, vecFromBits_vecToBits,
+    vecFromBits_vecToBits, mcElieceEncrypt]
+
 private theorem closeTo_mcElieceWordOW_ideal (params : WordCodeParams) (κ : ℕ)
     (A : ℕ → List Bool → List Bool → ProbComp (List Bool)) :
     CloseTo (ProbComp.eval (mcElieceWordOWExperiment params κ A))
       (idealMcElieceWordOWPMF params κ A) (3 * (2⁻¹ : ℝ≥0∞) ^ κ) := by
-  set k := params.dim κ; set n := params.blockLen κ; set t := params.weight κ
+  set k := params.dim κ
+  set n := params.blockLen κ
+  set t := params.weight κ
   have hstep1 : ProbComp.eval (mcElieceWordOWExperiment params κ A) =
       (ProbComp.eval (sampleGLBits k (4 * κ))).bind fun Sbits =>
         (ProbComp.eval (samplePermList n κ)).bind fun Plist =>
@@ -917,27 +918,13 @@ private theorem closeTo_mcElieceWordOW_ideal (params : WordCodeParams) (κ : ℕ
                 (ProbComp.eval (A κ pk c)).bind fun m' =>
                   PMF.pure (decide (m' = vecToBits m)) := by
     simp only [idealMcElieceWordOWPMF, PMF.bind_map]
-    congr 1; funext S; congr 1; funext P; congr 1; funext m; congr 1; funext e
+    refine congrArg _ (funext fun S => ?_)
+    refine congrArg _ (funext fun P => ?_)
+    refine congrArg _ (funext fun m => ?_)
+    refine congrArg _ (funext fun e => ?_)
     dsimp only [Function.comp_apply]
-    have hpk_eq : matMulBits k k n (matToBits S.val)
-        (matMulBits k n n (params.genMatWord κ) (permMatBits n (permOfEquiv P))) =
-        matToBits (mcEliecePubKey S.val (params.code κ).G P) := by
-      rw [params.genMatWord_eq κ, permMatBits_permOfEquiv,
-        ← matToBits_matFromBits (length_matMulBits ..)]
-      simp only [matFromBits_matMulBits, matFromBits_matToBits, mcEliecePubKey, Matrix.mul_assoc]
-    have hc_len : (vecXorBits (vecMatBits k n
-        (matToBits (mcEliecePubKey S.val (params.code κ).G P)) (vecToBits m))
-        (vecToBits e)).length = n := by
-      dsimp only [k, n]
-      simp only [length_vecXorBits, length_vecMatBits, length_vecToBits, min_self]
-    have hc_eq : vecXorBits (vecMatBits k n (matToBits (mcEliecePubKey S.val (params.code κ).G P))
-        (vecToBits m)) (vecToBits e) =
-        vecToBits (mcElieceEncrypt (mcEliecePubKey S.val (params.code κ).G P) m e) := by
-      rw [← vecToBits_vecFromBits hc_len,
-        vecFromBits_vecXorBits (length_vecMatBits k n _ _) (length_vecToBits e),
-        vecFromBits_vecMatBits (length_vecToBits m), matFromBits_matToBits, vecFromBits_vecToBits,
-        vecFromBits_vecToBits, mcElieceEncrypt]
-    rw [hpk_eq, hc_eq]
+    rw [mcElieceWord_pk_eq params κ S P,
+      mcElieceWord_c_eq params κ (mcEliecePubKey S.val (params.code κ).G P) m e]
   rw [hstep1, hideal]
   refine (CloseTo.bind (closeTo_sampleGLBits_inv_two_pow k κ) fun _ _ =>
     CloseTo.bind (closeTo_samplePermList_inv_two_pow n κ) fun _ _ =>

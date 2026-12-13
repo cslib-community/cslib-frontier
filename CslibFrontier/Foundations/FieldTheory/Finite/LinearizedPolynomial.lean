@@ -16,6 +16,7 @@ public import Mathlib.Algebra.Polynomial.Monic
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 import CslibFrontier.Foundations.Data.ZMod.NatCast
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import Mathlib.Algebra.CharP.Algebra
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.Polynomial.Degree.IsMonicOfDegree
@@ -226,6 +227,13 @@ theorem eval_subspacePoly_eq_zero_iff {m : ℕ} (b : Fin m → F) (x : F) :
   simp only [Finset.mem_univ, true_and, eval_sub, eval_X, eval_C]
   exact exists_congr fun c => by rw [sub_eq_zero, eq_comm]
 
+/-- The linear map of a subspace polynomial has kernel spanned by its generating family. -/
+theorem ker_toLinearMap_subspacePoly {m : ℕ} (b : Fin m → F) :
+    LinearMap.ker (isLinearized_subspacePoly b).toLinearMap =
+      Submodule.span (ZMod 2) (Set.range b) := by
+  ext x
+  exact eval_subspacePoly_eq_zero_iff b x
+
 /-- Every `𝔽₂`-subspace `U` of `F` is the kernel of a monic linearized polynomial of degree
 `2 ^ dim U`. -/
 private theorem exists_isLinearized_ker_eq [Finite F] (U : Submodule (ZMod 2) F) :
@@ -236,8 +244,7 @@ private theorem exists_isLinearized_ker_eq [Finite F] (U : Submodule (ZMod 2) F)
   have hb := hb₀.trans (Submodule.span_eq U)
   refine ⟨subspacePoly b, isLinearized_subspacePoly b, monic_subspacePoly b, ?_, ?_⟩
   · rw [natDegree_subspacePoly, Submodule.span_eq]
-  · ext x
-    rw [LinearMap.mem_ker, IsLinearized.toLinearMap_apply, eval_subspacePoly_eq_zero_iff, hb]
+  · rw [ker_toLinearMap_subspacePoly, hb]
 
 /-- If `P` and `Q` are monic linearized polynomials whose degrees multiply to `|F|` and `Q`
 vanishes on the values of `P`, then `P ∘ Q = X ^ |F| - X`. -/
@@ -593,14 +600,10 @@ theorem exists_coeffPattern [Finite F] {n s : ℕ} [NeZero n] (hn : finrank (ZMo
   have hScard : S.card = 2 ^ (n - d) := by
     have hrange : LinearMap.range hQ.toLinearMap = W := by
       ext y; rw [LinearMap.mem_range, hQW y]; rfl
-    have hker : finrank (ZMod 2) (LinearMap.ker hQ.toLinearMap) = n - d := by
-      have := LinearMap.finrank_range_add_finrank_ker hQ.toLinearMap
-      rw [hrange, hd, hn] at this
-      omega
-    have h1 := Module.card_eq_pow_finrank (K := ZMod 2) (V := LinearMap.ker hQ.toLinearMap)
-    rw [ZMod.card, hker] at h1
-    rw [← h1, hSdef, ← Fintype.card_subtype]
-    exact Fintype.card_congr (Equiv.subtypeEquivRight fun x => by simp)
+    rw [hSdef]
+    change (Finset.univ.filter fun x : F => hQ.toLinearMap x = 0).card = 2 ^ (n - d)
+    rw [LinearMap.card_filter_eq_card_ker hQ.toLinearMap ⟨0, map_zero _⟩,
+      LinearMap.card_ker_eq_pow_sub_finrank, hrange, hd, hn, ZMod.card]
   have hSzero : ∀ x ∈ S, linearizedEval a x = 0 := fun x hx =>
     hQa x ▸ (Finset.mem_filter.1 hx).2
   exact ⟨a, fun x => (hQW _).2 ⟨x, hQa x⟩, hdn, hlead ▸ one_ne_zero, hcan,

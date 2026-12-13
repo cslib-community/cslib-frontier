@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.CodeEdge
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.WordTransducers
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Nondeterministic space in alternating time for time-constructible bounds
@@ -96,8 +97,8 @@ private theorem map_drop_append_drop (w m : ℕ) :
 private theorem computableInO_map_false :
     ComputableInO (List.map fun _ => false) encBits encBits (fun l => (encBits l).length)
       fun l => (encBits l).length :=
-  .of_bounds (ComputableInTimeAndSpace.map_bits _) 12 (fun l => by simp only [encBits_apply]; omega)
-    (fun _ => Nat.zero_le _) fun l => by simp only [encBits_apply, List.length_map]; omega
+  .of_bounds (ComputableInTimeAndSpace.map_bits _) 12 (fun l => by enc_len)
+    (fun _ => Nat.zero_le _) fun l => by enc_len [List.length_map]
 
 /-- **The leaf test of the midpoint game runs within quadratic time** in the length of its encoded
 input: the edge test of codes is quadratic (`Turing.MultiTapeNTM.computableInO_codeEdge`), the code
@@ -159,14 +160,11 @@ theorem computableInO_midpointLeaf (ntm : MultiTapeNTM k Bool State) :
   have hbound (p : P) (o : Option (List Bool)) (ho : (encSilentOption encBits o).length ≤ N p) :
       N p + N p + ((encProd E (encSilentOption encBits) (p, o)).length +
         o.elim (N p) fun x => (encProd E encBits (p, x)).length) ≤ 8 * (N p + 1) := by
-    rcases o with _ | x <;>
-      simp only
-        [length_encProd, Option.elim, encBits_apply, encSilentOption_some, List.length_cons, hN]
-        at ho ⊢ <;> omega
+    rcases o with _ | x <;> enc_len [Option.elim, hN] at ho ⊢
   have hlenu : ∀ p : P, (encSilentOption encBits p.2.2.1).length ≤ N p := fun ⟨_, _, _, _⟩ => by
-    simp only [hN, hE, length_encProd]; omega
+    enc_len [hN, hE]
   have hlenv : ∀ p : P, (encSilentOption encBits p.2.2.2).length ≤ N p := fun ⟨_, _, _, _⟩ => by
-    simp only [hN, hE, length_encProd]; omega
+    enc_len [hN, hE]
   have ha := (((ComputableInO.optionElimSnd hcode (ComputableInO.snd E encBits)).comp
     ((ComputableInO.id' (encMid := E)).prod hu)).of_enc_eq (encC := encBits)
     (g := fun p : P => p.2.2.1.getD (viewCode p.1 (ntm.initView p.2.1)))

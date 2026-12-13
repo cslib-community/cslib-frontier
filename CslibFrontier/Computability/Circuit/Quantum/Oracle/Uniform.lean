@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Op
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Native uniform quantum oracle circuits with explicit inputs
@@ -128,9 +129,7 @@ query whose own code is empty. -/
 theorem width_add_length_le_encoding_length (D : OracleCircuitDescription) :
     D.width + D.instructions.length ≤ (encOracleCircuitDescription D).length := by
   have h := length_le_length_encList encOracleGateCode D.instructions
-  simp only [encOracleCircuitDescription_apply, encOracleCircuitDescriptionFields,
-    length_encProd, encUnary_apply, List.length_replicate]
-  omega
+  enc_len [encOracleCircuitDescription_apply, encOracleCircuitDescriptionFields]
 
 /-- All declared registers fit and every instruction is valid. The classical input is
 `encProd encUnary encBits (n, x)`, of length `2 * n + 1 + x.length`. -/
@@ -170,9 +169,7 @@ theorem exists_resource_bound : ∃ c d : ℕ, ∀ n ℓ,
   obtain ⟨c, d, h⟩ := F.computableInPolyTime_description.polyBounded_length.exists_le
   refine ⟨c, d, fun n ℓ => ?_⟩
   have hlen : (encOracleInputSize ⟨n, ℓ⟩).length + 1 = 2 * n + ℓ + 2 := by
-    simp only [encOracleInputSize_apply, encOracleInputSizeFields, length_encProd,
-      encUnary_apply, List.length_replicate]
-    omega
+    enc_len [encOracleInputSize_apply, encOracleInputSizeFields]
   simpa only [hlen] using h ⟨n, ℓ⟩
 
 /-- A polynomial bound on classical auxiliary lengths gives a native-computable polynomial

@@ -95,20 +95,18 @@ noncomputable def BandwidthCertificate.ofInjection {V E : Type*} [Fintype V] {n 
     (G : ConstraintGraph V E) (index : V → Fin n) (hi : Function.Injective index)
     (hspan : ∀ u v, ∀ p ∈ (G u).ports, ∀ r ∈ (G v).ports,
       p.port.edge = r.port.edge → Nat.dist (index u).val (index v).val ≤ bound) :
-    BandwidthCertificate G bound := by
-  classical
+    BandwidthCertificate G bound :=
+  open scoped Classical in
   let s := Finset.univ.image index
   let e : V ≃ s := Equiv.ofBijective (fun v => ⟨index v, Finset.mem_image.mpr ⟨v, by simp, rfl⟩⟩)
-    ⟨fun u v h => hi (congrArg Subtype.val h), by
-      rintro ⟨x, hx⟩
+    ⟨fun _ _ h => hi (congrArg Subtype.val h), fun ⟨_, hx⟩ => by
       obtain ⟨v, _, hv⟩ := Finset.mem_image.mp hx
       exact ⟨v, Subtype.ext hv⟩⟩
   let order := e.trans (s.orderIsoOfFin rfl).symm.toEquiv
   have ho (v : V) : s.orderEmbOfFin rfl (order v) = index v :=
     congrArg Subtype.val ((s.orderIsoOfFin rfl).apply_symm_apply (e v))
-  refine ⟨s.card, order, ?_⟩
-  intro u v p hp r hr he
-  exact (dist_le_of_strictMono (s.orderEmbOfFin rfl) (s.orderEmbOfFin rfl).strictMono
-    (order u) (order v)).trans (by simpa only [ho] using hspan u v p hp r hr he)
+  ⟨s.card, order, fun u v p hp r hr he =>
+    (dist_le_of_strictMono (s.orderEmbOfFin rfl) (s.orderEmbOfFin rfl).strictMono
+      (order u) (order v)).trans (by simpa only [ho] using hspan u v p hp r hr he)⟩
 
 end Cslib.Complexity.NCL.ConstraintGraph

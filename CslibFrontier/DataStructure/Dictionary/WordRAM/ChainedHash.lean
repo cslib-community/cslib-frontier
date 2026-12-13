@@ -15,10 +15,9 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 import Mathlib.Data.Nat.Log
 public import CslibFrontier.Tactic.WramOmega.Init
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Chained Hash Table on the Randomized Word RAM
@@ -171,8 +170,7 @@ theorem numBuckets_le (n_max : ℕ) : numBuckets n_max ≤ 2 * n_max + 4 := by
   rw [numBuckets, hm, pow_succ']; omega
 
 /-- Linear `O(n_max)` space bound: `space n_max ≤ 5 * n_max + 8`. -/
-theorem space_le (n_max : ℕ) : space n_max ≤ 5 * n_max + 8 := by
-  have := numBuckets_le n_max; unfold space; omega
+theorem space_le (n_max : ℕ) : space n_max ≤ 5 * n_max + 8 := by wram_omega [numBuckets_le n_max]
 
 theorem le_two_pow_hashBits (U n_max : ℕ) : U ≤ 2 ^ hashBits U n_max := by
   calc
@@ -454,12 +452,11 @@ theorem arguments_fit {U V n_max w base : ℕ}
     Fits w (encode o i) := by
   have hu_fit (u : Fin U) : Fits w u.val :=
     Fits.mono (u.isLt.trans_le (le_two_pow_hashBits U n_max)) (by omega)
-  have h1 : Fits w 1 := hS.of_le (by wram_omega)
-  cases o with
-  | query u => dsimp only [encode]; split_ifs <;> first | exact fits_zero w | exact hu_fit u
-  | insert u v =>
-    dsimp only [encode]
-    split_ifs <;> first | exact h1 | exact hu_fit u | exact hV.of_le hv.2.le | exact fits_zero w
+  have h1 : Fits w 1 := by wram_omega [hS]
+  cases o <;> dsimp only [encode]
+  · split_ifs <;> first | exact hu_fit _ | fits
+  · have := hv.2
+    split_ifs <;> first | exact hu_fit _ | fits
 
 theorem encode_matches {U : ℕ} (o : Dictionary.Op U) (regs : Fin rHash → ℕ) :
     argMatch o (fun i => if inputMask i then encode o i else regs i) := by
@@ -667,19 +664,11 @@ theorem Rep.supported {U V n_max w base : ℕ} {b : Fin (2 ^ (hashBits U n_max -
 
 /-! ## 4. Initialization execution (`allocSpan`, `storeHeader`, `initSetup`) -/
 
-private theorem fits_hashBits {U n_max w : ℕ} (hw : 2 * hashBits U n_max ≤ w) :
-    Fits w (hashBits U n_max) :=
-  Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right two_pos (by omega))
-
-private theorem fits_bucketBits {U n_max w : ℕ} (hw : 2 * hashBits U n_max ≤ w) :
-    Fits w (bucketBits n_max) :=
-  (fits_hashBits hw).of_le (bucketBits_le_hashBits U n_max)
-
 private theorem allocSpan_spec {n_max w base : ℕ} (hS : Fits w (base + space n_max))
     {x : Data rHash} (hfr : x.regs frontierReg = base) :
     ∃ x₁, ExecWithin w (allocSpan n_max) x x₁ 3 ∧ x₁.mem = x.mem ∧
       x₁.regs baseReg = base ∧ x₁.regs frontierReg = base + space n_max := by
-  wram_exec [allocSpan, hS.of_le, hfr]
+  wram_exec * [allocSpan]
   exact ⟨rfl, by wram_simp, by wram_simp⟩
 
 private theorem storeHeader_spec {U V n_max w base : ℕ}
@@ -693,8 +682,9 @@ private theorem storeHeader_spec {U V n_max w base : ℕ}
       y.regs frontierReg = base + space n_max ∧
       Rep U V n_max w base b (Dictionary.empty U) y ∧
       Modifies (Block.mk base (space n_max)).footprint x.mem y.mem := by
+  have := bucketBits_le_hashBits U n_max
   refine WP.Exact.exists_exec (WP.Exact.bounded hx ?_)
-  wram_exec [storeHeader, hS.of_le, fits_bucketBits hw, fits_hashBits hw, hbase, hb]
+  wram_exec * [storeHeader]
   intro hy_bdd
   obtain ⟨y, hy, hy_bdd⟩ : ∃ y : Data rHash, y = _ ∧ y.Bounded w := ⟨_, rfl, hy_bdd⟩
   rw [← hy]
@@ -772,7 +762,7 @@ private theorem evalBucket_spec {U V n_max w base : ℕ}
     {b : Fin (2 ^ (hashBits U n_max - 1))} {s : Dictionary.State U} {x : Data rHash}
     (hr : Rep U V n_max w base b s x) {u : Fin U} (hu : x.regs argU = u.val) :
     let bk := multiplyShift (hashBits U n_max) (bucketBits n_max) b (encodeKey u)
-    ∃ y, Exec w (evalBucket U n_max) x y 24 ∧
+    ∃ y, ExecWithin w (evalBucket U n_max) x y 24 ∧
       y.Bounded w ∧
       y.mem = x.mem ∧
       y.regs baseReg = base ∧
@@ -790,10 +780,11 @@ private theorem evalBucket_spec {U V n_max w base : ℕ}
       y.regs found = 0 := by
   intro bk
   have hbk_lt : bk < numBuckets n_max := multiplyShift_lt_numBuckets b u
-  have fcur : Fits w (x.mem (base + 4 + bk)) := hr.bounded.2 _
-  refine WP.Exact.exists_exec (WP.Exact.bounded hr.bounded ?_)
+  have hxb : x.Bounded w := hr.bounded
+  have hbase : x.regs baseReg = base := hr.reg_base
+  refine WP.exists_execWithin (WP.Exact.toWP (WP.Exact.bounded hxb ?_))
   unfold evalBucket prepHash loadBucketHead
-  wram_exec [hr.reg_base, hr.mem_seed, hu]
+  wram_exec * [hr.mem_seed]
   wram_call (MultiplyShift.evalCode_exec (M := bucketBits n_max) (hashBits_pos U n_max) hw)
     canonical [b.isLt, (encodeKey (n_max := n_max) u).isLt]
   refine WP.Exact.name fun x₂ hx₂ => ?_
@@ -805,11 +796,11 @@ private theorem evalBucket_spec {U V n_max w base : ℕ}
       (by wram_simp) (by wram_simp; rfl)
   have hbase2 : x₂.regs baseReg = base := by regs_frame
   have hmem2 : x₂.mem = x.mem := by subst hx₂; rfl
-  wram_exec [hS.of_le, hbase2, hout2, hmem2, fcur]
+  wram_exec * [hmem2]
   intro hy_bdd
-  exact ⟨rfl, hy_bdd, by mem_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
+  exact ⟨le_rfl, hy_bdd, by mem_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
     by regs_frame, by wram_simp, by wram_simp, by wram_simp; rfl, by wram_simp; rfl,
-    by wram_simp; rfl, by wram_simp; dsimp only [nextBase]; omega,
+    by wram_simp; rfl, by wram_simp; wram_omega,
     by wram_simp; rfl, by wram_simp⟩
 
 /-- One `findInChainBody` iteration at chain index `idx₀` (`cur = idx₀ + 1`) with successor
@@ -824,29 +815,14 @@ private theorem findInChainBody_spec {U n_max w base : ℕ} (hS : Fits w (base +
     (hnext : x.mem (nextBase base n_max + idx₀) = ptr') :
     ∃ x₁, Exec w findInChainBody x x₁ 7 ∧
       x₁.mem = x.mem ∧
-      x₁.regs baseReg = x.regs baseReg ∧
-      x₁.regs tagReg = x.regs tagReg ∧
-      x₁.regs argU = u.val ∧
-      x₁.regs argV = x.regs argV ∧
-      x₁.regs regOut = x.regs regOut ∧
-      x₁.regs zero = 0 ∧
-      x₁.regs one = 1 ∧
-      x₁.regs headBaseReg = x.regs headBaseReg ∧
-      x₁.regs keyBaseReg = keyBase base n_max ∧
-      x₁.regs valBaseReg = x.regs valBaseReg ∧
-      x₁.regs nextBaseReg = nextBase base n_max ∧
       (x.mem (keyBase base n_max + idx₀) = u.val →
         x₁.regs cur = 0 ∧ x₁.regs found = 1 ∧ x₁.regs matchIdx = idx₀) ∧
       (x.mem (keyBase base n_max + idx₀) ≠ u.val →
         x₁.regs cur = ptr' ∧ x₁.regs found = x.regs found) := by
   refine WP.Exact.exists_exec ?_
-  wram_exec [findInChainBody, hS.of_le, hcur, ho, hz, hkb, hxb, hu, hnext]
-  · exact ⟨rfl, by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
-      by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
-      fun _ => ⟨by wram_simp, by wram_simp, by wram_simp⟩, fun h => absurd hc h⟩
-  · exact ⟨rfl, by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
-      by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
-      fun h => absurd h hc, fun _ => ⟨by wram_simp, by regs_frame⟩⟩
+  wram_exec * [findInChainBody, hnext]
+  · exact ⟨rfl, fun _ => ⟨by wram_simp, by wram_simp, by wram_simp⟩, fun h => absurd hc h⟩
+  · exact ⟨rfl, fun h => absurd h hc, fun _ => ⟨by wram_simp, by regs_frame⟩⟩
 
 private theorem findInChain_spec {U n_max w base sz : ℕ}
     (hS : Fits w (base + space n_max)) (hsz : sz ≤ n_max)
@@ -862,42 +838,28 @@ private theorem findInChain_spec {U n_max w base sz : ℕ}
     ∃ y, ExecWithin w findInChain x y (9 * L.length + 2) ∧
       y.Bounded w ∧
       y.mem = mem ∧
-      y.regs baseReg = x.regs baseReg ∧
-      y.regs tagReg = x.regs tagReg ∧
-      y.regs argU = u.val ∧
-      y.regs argV = x.regs argV ∧
-      y.regs regOut = x.regs regOut ∧
-      y.regs zero = 0 ∧
-      y.regs one = 1 ∧
-      y.regs headBaseReg = x.regs headBaseReg ∧
-      y.regs keyBaseReg = keyBase base n_max ∧
-      y.regs valBaseReg = x.regs valBaseReg ∧
-      y.regs nextBaseReg = nextBase base n_max ∧
       ((∃ i ∈ L, mem (keyBase base n_max + i) = u.val ∧ y.regs found = 1 ∧ y.regs matchIdx = i) ∨
         ((∀ i ∈ L, mem (keyBase base n_max + i) ≠ u.val) ∧ y.regs found = x.regs found)) := by
   induction hc generalizing x with
   | nil =>
-    exact ⟨x, (Exec.loop_exit (by simp [Cond.Holds, hz, hcur])).within, hx, hmem, rfl, rfl,
-      hu, rfl, rfl, hz, ho, rfl, hkb, rfl, hxb, Or.inr ⟨(fun _ h => by cases h), rfl⟩⟩
+    exact ⟨x, (Exec.loop_exit (by simp [Cond.Holds, hz, hcur])).within, hx, hmem,
+      Or.inr ⟨(fun _ h => by cases h), rfl⟩⟩
   | @cons idx₀ ptr' L' hidx hnext hc' ih =>
-    obtain ⟨x₁, he1, hm1, hbase1, htag1, hargU1, hargV1, hout1, hz1, ho1,
-        hhb1, hkb1, hvb1, hxb1, hhitR, hmissR⟩ :=
+    obtain ⟨x₁, he1, hm1, hhitR, hmissR⟩ :=
       findInChainBody_spec hS (by omega) hz ho hkb hxb hu hcur (hmem ▸ hnext)
     by_cases hhit : mem (keyBase base n_max + idx₀) = u.val
     · obtain ⟨hcur1, hfnd1, hmidx1⟩ := hhitR (hmem ▸ hhit)
       have he_tot : Exec w findInChain x x₁ (7 + 2 + 2) := Exec.loop_iter
-        (by simp [Cond.Holds, hz, hcur]) he1 (Exec.loop_exit (by simp [Cond.Holds, hz1, hcur1]))
-      exact ⟨x₁, he_tot.within.mono (by simp), he_tot.within.bounded hx,
-        hm1.trans hmem, hbase1, htag1, hargU1, hargV1, hout1, hz1, ho1, hhb1, hkb1, hvb1, hxb1,
+        (by simp [Cond.Holds, hz, hcur]) he1
+        (Exec.loop_exit (by simp [Cond.Holds, show x₁.regs zero = 0 by regs_frame, hcur1]))
+      exact ⟨x₁, he_tot.within.mono (by simp), he_tot.within.bounded hx, hm1.trans hmem,
         Or.inl ⟨idx₀, List.mem_cons_self, hhit, hfnd1, hmidx1⟩⟩
     · obtain ⟨hcur1, hfnd1⟩ := hmissR (hmem ▸ hhit)
-      obtain ⟨y, ⟨m₂, hm₂_le, he2⟩, hy_bdd, hmy, hbase2, htag2, hargU2, hargV2, hout2,
-          hz2, ho2, hhb2, hkb2, hvb2, hxb2, hres⟩ :=
-        ih (hm1.trans hmem) (he1.within.bounded hx) hz1 ho1 hkb1 hxb1 hargU1 hcur1
+      obtain ⟨y, ⟨m₂, hm₂_le, he2⟩, hy_bdd, hmy, hres⟩ :=
+        ih (hm1.trans hmem) (he1.within.bounded hx) (by regs_frame) (by regs_frame)
+          (by regs_frame) (by regs_frame) (by regs_frame) hcur1
       refine ⟨y, ⟨7 + m₂ + 2, by simp; omega,
           Exec.loop_iter (by simp [Cond.Holds, hz, hcur]) he1 he2⟩, hy_bdd, hmy,
-        hbase2.trans hbase1, htag2.trans htag1, hargU2, hargV2.trans hargV1,
-        hout2.trans hout1, hz2, ho2, hhb2.trans hhb1, hkb2, hvb2.trans hvb1, hxb2,
         hres.imp (fun ⟨i, hi, h⟩ => ⟨i, List.mem_cons_of_mem _ hi, h⟩)
           fun ⟨hm, hf⟩ => ⟨fun i hi => (List.mem_cons.mp hi).elim (· ▸ hhit) (hm i),
             hf.trans hfnd1⟩⟩
@@ -935,15 +897,14 @@ private theorem finishQuery_spec {U V n_max w base : ℕ}
   · have hi_lt : i < n_max := (hbL.chain.lt_sz i hi).trans_le hr.card_le
     obtain ⟨u', hku', _, hsu'⟩ := hbL.sound i hi
     obtain rfl : u = u' := Fin.ext (hki.symm.trans hku')
-    have fv1 : Fits w (y.mem (valBase base n_max + i) + 1) :=
-      hmy ▸ hV.of_le (hr.vals_lt u _ hsu')
-    wram_exec [hS.of_le, htag, hz, ho, hyf, hvb, hym, fv1]
+    have hval_lt : x.mem (valBase base n_max + i) < V := hr.vals_lt u _ hsu'
+    wram_exec * [hmy]
     intro hz_bdd
     exact ⟨by omega, hr.of_mem_eq hz_bdd (by regs_frame) hmy,
-      by wram_simp; simp [decode, hmy, hsu', Dictionary.spec], by mem_frame⟩
+      by wram_simp; simp [decode, hsu', Dictionary.spec], by mem_frame⟩
   · have hsu : s u = none := Option.eq_none_iff_forall_not_mem.mpr fun v h =>
       (hbL.complete u v rfl h).elim fun i ⟨hi, hki⟩ => hmiss i hi hki
-    wram_exec [htag, hz, hyf]
+    wram_exec *
     intro hz_bdd
     exact ⟨by omega, hr.of_mem_eq hz_bdd (by regs_frame) hmy,
       by wram_simp; simp [decode, hsu, Dictionary.spec], by mem_frame⟩
@@ -972,7 +933,7 @@ private theorem finishInsertHit_spec {U V n_max w base : ℕ}
   have hcard_eq : (Dictionary.dom s').card = (Dictionary.dom s).card :=
     Dictionary.card_dom_insert_eq_of_isSome (by simp [hsu₀]) v
   refine WP.exists_execWithin (WP.bounded hy_bdd ?_)
-  wram_exec [finishOp, finishInsert, finishInsertHit, hS.of_le, htag, hz, hyf, hvb, hym, hargV]
+  wram_exec * [finishOp, finishInsert, finishInsertHit]
   intro hz_bdd
   obtain ⟨z, hz_eq, hz_bdd⟩ : ∃ z : Data rHash, z = _ ∧ z.Bounded w := ⟨_, rfl, hz_bdd⟩
   rw [← hz_eq]
@@ -1039,8 +1000,7 @@ private theorem finishInsertMiss_spec {U V n_max w base : ℕ}
     Dictionary.card_dom_insert_eq_of_eq_none hsu v
   have hmsz : y.mem (base + 3) = sz := hmy ▸ hr.mem_sz
   refine WP.exists_execWithin (WP.bounded hy_bdd ?_)
-  wram_exec [finishOp, finishInsert, finishInsertMiss,
-    hS.of_le, hbase, htag, hargU, hargV, hout, hz, ho, hhb, hkb, hvb, hxb, hyf, hmsz]
+  wram_exec * [finishOp, finishInsert, finishInsertMiss, hmsz]
   intro hz_bdd
   obtain ⟨z, hz_eq, hz_bdd⟩ : ∃ z : Data rHash, z = _ ∧ z.Bounded w := ⟨_, rfl, hz_bdd⟩
   rw [← hz_eq]
@@ -1112,34 +1072,37 @@ theorem opCode_spec {U V n_max w base : ℕ}
   have hu_reg : x.regs argU = u.val := by cases o <;> simp_all [argMatch, u, opKey]
   obtain ⟨L, hbL⟩ := hr.buckets _ (multiplyShift_lt_numBuckets b u)
   have hL_le : L.length ≤ 1 + collCount n_max s u b := hbL.length_le u
-  obtain ⟨x₁, he1, hx₁_bdd, hmx₁, hbase1, htag1, hargU1, hargV1, hout1,
-      hz1, ho1, hhb1, hkb1, hvb1, hxb1, hcur1, hfnd1⟩ := evalBucket_spec hw hS hr hu_reg
-  obtain ⟨y, he2, hy_bdd, hmy, hbase2, htag2, hargU2, hargV2, hout2,
-      hz2, ho2, hhb2, hkb2, hvb2, hxb2, hres⟩ :=
-    findInChain_spec hS hr.card_le hbL.chain hmx₁ hx₁_bdd hz1 ho1 hkb1 hxb1 hargU1 hcur1
+  have hbound : 20 + (9 * L.length + 2) + 24 ≤ 55 + 9 * collCount n_max s (opKey o) b := by
+    wram_omega
+  refine WP.exists_execWithin ?_
+  unfold opCode
+  wram_call (evalBucket_spec hw hS hr hu_reg)
+    with x₁ ⟨hx₁_bdd, hmx₁, hbase1, htag1, hargU1, hargV1, hout1, hz1, ho1,
+      hhb1, hkb1, hvb1, hxb1, hcur1, hfnd1⟩
+  wram_call (findInChain_spec hS hr.card_le hbL.chain hmx₁ hx₁_bdd hz1 ho1 hkb1 hxb1 hargU1 hcur1)
+    framed with v m ⟨hy_bdd, hmy, hres⟩
   have hres' :
-      (∃ i ∈ L, x.mem (keyBase base n_max + i) = u.val ∧ y.regs found = 1 ∧ y.regs matchIdx = i) ∨
-        ((∀ i ∈ L, x.mem (keyBase base n_max + i) ≠ u.val) ∧ y.regs found = 0) :=
+      (∃ i ∈ L, x.mem (keyBase base n_max + i) = u.val ∧ v found = 1 ∧ v matchIdx = i) ∨
+        ((∀ i ∈ L, x.mem (keyBase base n_max + i) ≠ u.val) ∧ v found = 0) :=
     hres.imp_right fun ⟨hm, hf⟩ => ⟨hm, hf.trans hfnd1⟩
-  have liftExec {z} (he3 : ExecWithin w finishOp y z 20) :
-      ExecWithin w (opCode U n_max) x z (55 + 9 * collCount n_max s u b) :=
-    (he1.within.seq (he2.seq he3)).mono (by omega)
   cases o with
   | query u₀ =>
-    obtain ⟨z, he3, hrep_z, hdec_z, hmod_z⟩ := finishQuery_spec hS hV hr hbL hy_bdd hmy
-      (hbase2.trans hbase1) (htag2.trans (htag1.trans harg.1)) hz2 ho2 (hvb2.trans hvb1) hres'
-    exact ⟨z, liftExec he3, hdec_z, hrep_z, hmod_z⟩
-  | insert u₀ v =>
-    have htag_y : y.regs tagReg ≠ 0 := by rw [htag2, htag1]; exact harg.1
-    have hargV_y := hargV2.trans (hargV1.trans harg.2.2)
+    have htag0 : x.regs tagReg = 0 := harg.1
+    wram_call (finishQuery_spec hS hV hr hbL hy_bdd ..) [hmy, htag0, hres']
+      with z ⟨hrep_z, hdec_z, hmod_z⟩
+    exact ⟨hbound, hdec_z, hrep_z, hmod_z⟩
+  | insert u₀ v₀ =>
+    have htag_y : (x₁.havoc findInChain v m).regs tagReg ≠ 0 := by
+      wram_simp [htag1]
+      exact harg.1
+    have hargV_x : x.regs argV = v₀ := harg.2.2
     rcases hres' with ⟨i, hi, hki, hyf, hym⟩ | ⟨hmiss, hyf⟩
-    · obtain ⟨z, he3, hrep_z, hmod_z⟩ := finishInsertHit_spec hS hr hv hbL hi hki hy_bdd hmy
-        (hbase2.trans hbase1) htag_y hargV_y hz2 (hvb2.trans hvb1) hyf hym
-      exact ⟨z, liftExec he3, rfl, hrep_z, hmod_z⟩
-    · obtain ⟨z, he3, hrep_z, hmod_z⟩ := finishInsertMiss_spec hS hr rfl hv hbL hmiss hy_bdd hmy
-        (hbase2.trans hbase1) htag_y hargU2 hargV_y (hout2.trans hout1) hz2 ho2
-        (hhb2.trans hhb1) hkb2 (hvb2.trans hvb1) hxb2 hyf
-      exact ⟨z, liftExec he3, rfl, hrep_z, hmod_z⟩
+    · wram_call (finishInsertHit_spec hS hr hv hbL hi hki hy_bdd ..) [hmy, hargV_x]
+        with z ⟨hrep_z, hmod_z⟩
+      exact ⟨hbound, rfl, hrep_z, hmod_z⟩
+    · wram_call (finishInsertMiss_spec hS hr rfl hv hbL hmiss hy_bdd ..) [hmy, hargV_x]
+        with z ⟨hrep_z, hmod_z⟩
+      exact ⟨hbound, rfl, hrep_z, hmod_z⟩
 
 /-! ## 6. Expected collision bounds and `Randomized.StateTransitionImpl` certificate -/
 
@@ -1196,6 +1159,87 @@ def charge (U V n_max : ℕ) :
     (Dictionary.spec U V n_max).State → (Dictionary.spec U V n_max).Op → ℕ :=
   fun _ _ => chargeVal
 
+private theorem impl_incCur_eval {U n_max w : ℕ} {x : Data rHash}
+    (hone : x.regs (subroutineCode U n_max).oneReg = 1)
+    (hfit : Fits w (x.regs (subroutineCode U n_max).curReg + 1)) :
+    (subroutineCode U n_max).incCur.eval w x =
+      some (x.set (subroutineCode U n_max).curReg
+        (x.regs (subroutineCode U n_max).curReg + 1)) := by
+  change Data.put w x regT1 (x.regs regT1 + x.regs one) =
+    some (x.set (subroutineCode U n_max).curReg (x.regs (subroutineCode U n_max).curReg + 1))
+  change x.regs one = 1 at hone
+  rw [hone]
+  exact Data.put_of_fits hfit
+
+private theorem impl_step_exec {U V n_max w base : ℕ}
+    (hw : 2 * hashBits U n_max ≤ w) (hS : Fits w (base + space n_max)) (hV : Fits w V)
+    {s : Dictionary.State U} {o : Dictionary.Op U}
+    {ν : PMF (Fin (2 ^ (hashBits U n_max - 1)) × Data rHash)}
+    (hv : (Dictionary.spec U V n_max).valid s o)
+    (hseed : ∀ θ, (ν.map Prod.fst) θ ≤
+      1 * PMF.uniformOfFintype (Fin (2 ^ (hashBits U n_max - 1))) θ)
+    (hsupp : ∀ p ∈ ν.support, Rep U V n_max w base p.1 s p.2 ∧ argMatch o p.2.regs) :
+    ∃ (μ_step : Fin (2 ^ (hashBits U n_max - 1)) × Data rHash →
+        PMF (Fin (2 ^ (hashBits U n_max - 1)) × Data rHash))
+      (T_step : Fin (2 ^ (hashBits U n_max - 1)) × Data rHash → ℝ≥0∞),
+      (∀ p ∈ ν.support,
+        ExecCodeDist w (subroutineCode U n_max).code p.2 ((μ_step p).map Prod.snd) (T_step p) ∧
+        ∀ q ∈ (μ_step p).support,
+          @decode U V n_max o q.2.regs = some ((Dictionary.spec U V n_max).stepFn s o).2 ∧
+          Rep U V n_max w base q.1 ((Dictionary.spec U V n_max).stepFn s o).1 q.2 ∧
+          Modifies (Block.mk base (space n_max)).footprint p.2.mem q.2.mem) ∧
+      (∀ θ', ((ν.bind μ_step).map Prod.fst) θ' ≤
+        1 * PMF.uniformOfFintype (Fin (2 ^ (hashBits U n_max - 1))) θ') ∧
+      (∑' p, ν p * (T_step p + ∑' q, μ_step p q * ((0 : ℕ) : ℝ≥0∞))) ≤
+        (charge U V n_max s o : ℝ≥0∞) + ∑' p, ν p * ((0 : ℕ) : ℝ≥0∞) := by
+  classical
+  let seedLaw := PMF.uniformOfFintype (Fin (2 ^ (hashBits U n_max - 1)))
+  have hstep_ex : ∀ p : Fin (2 ^ (hashBits U n_max - 1)) × Data rHash,
+      ∃ z : Data rHash, p ∈ ν.support →
+        ExecWithin w (opCode U n_max) p.2 z (55 + 9 * collCount n_max s (opKey o) p.1) ∧
+        @decode U V n_max o z.regs = some ((Dictionary.spec U V n_max).stepFn s o).2 ∧
+        Rep U V n_max w base p.1 ((Dictionary.spec U V n_max).stepFn s o).1 z ∧
+        Modifies (Block.mk base (space n_max)).footprint p.2.mem z.mem := fun p =>
+    if hp : p ∈ ν.support then
+      let ⟨hr, harg⟩ := hsupp p hp
+      let ⟨z, h⟩ := opCode_spec hw hS hV hr o hv harg
+      ⟨z, fun _ => h⟩
+    else ⟨p.2, fun h => absurd h hp⟩
+  choose z_of hz_spec using hstep_ex
+  refine ⟨fun p => PMF.pure (p.1, z_of p),
+    fun p => ((55 + 9 * collCount n_max s (opKey o) p.1 : ℕ) : ℝ≥0∞), ?_, ?_, ?_⟩
+  · intro p hp
+    obtain ⟨he, hdec, hrep, hmod⟩ := hz_spec p hp
+    exact ⟨PMF.pure_map Prod.snd _ ▸ ExecCodeDist.of_execWithin he, fun q hq => by
+      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hq
+      exact ⟨hdec, hrep, hmod⟩⟩
+  · intro θ'
+    have hmap : (ν.bind fun p => PMF.pure (p.1, z_of p)).map Prod.fst = ν.map Prod.fst := by
+      rw [PMF.map_bind]
+      simp only [PMF.pure_map]
+      rfl
+    exact hmap ▸ hseed θ'
+  · obtain ⟨p₀, hp₀⟩ := ν.support_nonempty
+    simp only [Nat.cast_zero, mul_zero, tsum_zero, add_zero, Nat.cast_add, Nat.cast_mul,
+      Nat.cast_ofNat]
+    calc
+      (∑' p, ν p * (55 + 9 * (collCount n_max s (opKey o) p.1 : ℝ≥0∞)))
+        = 55 + 9 * ∑' p, ν p * (collCount n_max s (opKey o) p.1 : ℝ≥0∞) := by
+          simpa only [add_comm (55 : ℝ≥0∞)] using
+            Cslib.Probability.PMF.tsum_mul_affine ν
+              (fun p => (collCount n_max s (opKey o) p.1 : ℝ≥0∞)) 9 55
+      _ = 55 + 9 * ∑' b, (ν.map Prod.fst) b * (collCount n_max s (opKey o) b : ℝ≥0∞) := by
+          rw [Cslib.Probability.PMF.tsum_map_mul]
+      _ ≤ 55 + 9 * ∑' b, seedLaw b * (collCount n_max s (opKey o) b : ℝ≥0∞) := by
+          gcongr with b
+          exact (hseed b).trans_eq (one_mul _)
+      _ ≤ 55 + 9 * (2 : ℝ≥0∞) := by
+          gcongr
+          exact expect_collCount_le_two (hsupp p₀ hp₀).1.card_le (opKey o)
+      _ = (charge U V n_max s o : ℝ≥0∞) := by
+          dsimp [charge, chargeVal]
+          norm_num
+
 /-- **Chained hash table `Randomized.StateTransitionImpl` certificate over `Basis.exact`.**
 Realizes `Dictionary.spec U V n_max` in `space n_max = 4 + 2 ^ M + 3 * n_max = O(n_max)` words of
 memory, `O(1)` (`16`-instruction) initialization on zeroed memory (`O(n_max)` via `initClear` on
@@ -1226,63 +1270,19 @@ noncomputable def impl (U V n_max w base : ℕ)
     (encode_matches := encode_matches)
     (rep_supported := fun hreg hmem hbx hr => hr.supported hreg hmem hbx)
     (potential_supported := fun _ _ _ => rfl)
-    (clear_nodup := by dsimp [subroutineCode]; decide)
+    (clear_nodup := by
+      dsimp only [subroutineCode]
+      decide)
     (params_not_clear := fun j => Fin.elim0 j)
-    (incCur_eval := fun {x} hone hfit => by
-      change Data.put w x regT1 (x.regs regT1 + x.regs one) =
-        some (x.set (subroutineCode U n_max).curReg (x.regs (subroutineCode U n_max).curReg + 1))
-      change x.regs one = 1 at hone
-      rw [hone]
-      exact Data.put_of_fits hfit)
-    (span_exec := fun {x} _ hfr _ => by
+    (incCur_eval := by exact fun hone hfit => impl_incCur_eval hone hfit)
+    (span_exec := fun _ hfr _ => by
       obtain ⟨x₁, he, hm, hb, hf⟩ := allocSpan_spec hS hfr
       exact ⟨x₁, he, hm, hb, hf, fun j => Fin.elim0 j⟩)
-    (setup_exec := fun {x₁} hx₁ hbase hfr _ hz => by
+    (setup_exec := fun hx₁ hbase hfr _ hz => by
       obtain ⟨ν₀, he, hseed, hsupp⟩ := initSetup_spec (V := V) hw hS hx₁ hbase hfr hz
       exact ⟨ν₀, he, hseed, fun p hp =>
         ⟨(hsupp p hp).1, (hsupp p hp).2.1, le_rfl, (hsupp p hp).2.2⟩⟩)
-    (step_exec := fun {s} o ν hv hseed hsupp => by
-      classical
-      let seedLaw := PMF.uniformOfFintype (Fin (2 ^ (hashBits U n_max - 1)))
-      have hstep_ex : ∀ p : Fin (2 ^ (hashBits U n_max - 1)) × Data rHash,
-          ∃ z : Data rHash, p ∈ ν.support →
-            ExecWithin w (opCode U n_max) p.2 z (55 + 9 * collCount n_max s (opKey o) p.1) ∧
-            @decode U V n_max o z.regs = some ((Dictionary.spec U V n_max).stepFn s o).2 ∧
-            Rep U V n_max w base p.1 ((Dictionary.spec U V n_max).stepFn s o).1 z ∧
-            Modifies (Block.mk base (space n_max)).footprint p.2.mem z.mem := fun p =>
-        if hp : p ∈ ν.support then
-          let ⟨hr, harg⟩ := hsupp p hp
-          let ⟨z, h⟩ := opCode_spec hw hS hV hr o hv harg
-          ⟨z, fun _ => h⟩
-        else ⟨p.2, fun h => absurd h hp⟩
-      choose z_of hz_spec using hstep_ex
-      refine ⟨fun p => PMF.pure (p.1, z_of p),
-        fun p => ((55 + 9 * collCount n_max s (opKey o) p.1 : ℕ) : ℝ≥0∞), ?_, ?_, ?_⟩
-      · intro p hp
-        obtain ⟨he, hdec, hrep, hmod⟩ := hz_spec p hp
-        exact ⟨PMF.pure_map Prod.snd _ ▸ ExecCodeDist.of_execWithin he, fun q hq => by
-          obtain rfl := (PMF.mem_support_pure_iff _ _).mp hq
-          exact ⟨hdec, hrep, hmod⟩⟩
-      · intro θ'
-        have hmap : (ν.bind fun p => PMF.pure (p.1, z_of p)).map Prod.fst = ν.map Prod.fst := by
-          rw [PMF.map_bind]; simp only [PMF.pure_map]; rfl
-        exact hmap ▸ hseed θ'
-      · obtain ⟨p₀, hp₀⟩ := ν.support_nonempty
-        simp only [Nat.cast_zero, mul_zero, tsum_zero, add_zero, Nat.cast_add, Nat.cast_mul,
-          Nat.cast_ofNat]
-        calc
-          (∑' p, ν p * (55 + 9 * (collCount n_max s (opKey o) p.1 : ℝ≥0∞)))
-            = 55 + 9 * ∑' p, ν p * (collCount n_max s (opKey o) p.1 : ℝ≥0∞) := by
-              simpa only [add_comm (55 : ℝ≥0∞)] using
-                Cslib.Probability.PMF.tsum_mul_affine ν
-                  (fun p => (collCount n_max s (opKey o) p.1 : ℝ≥0∞)) 9 55
-          _ = 55 + 9 * ∑' b, (ν.map Prod.fst) b * (collCount n_max s (opKey o) b : ℝ≥0∞) := by
-              rw [Cslib.Probability.PMF.tsum_map_mul]
-          _ ≤ 55 + 9 * ∑' b, seedLaw b * (collCount n_max s (opKey o) b : ℝ≥0∞) := by
-              gcongr with b; exact (hseed b).trans_eq (one_mul _)
-          _ ≤ 55 + 9 * (2 : ℝ≥0∞) := by
-              gcongr; exact expect_collCount_le_two (hsupp p₀ hp₀).1.card_le (opKey o)
-          _ = (charge U V n_max s o : ℝ≥0∞) := by dsimp [charge, chargeVal]; norm_num)
+    (step_exec := by exact fun _ _ hv hseed hsupp => impl_step_exec hw hS hV hv hseed hsupp)
 
 /-- **Chained hash table `Randomized.StateTransitionImpl` certificate over `Basis.standard`.**
 Obtained from `impl` by basis transport (`Randomized.StateTransitionImpl.toStandard`). -/

@@ -7,8 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.FirstOrder.Ordered.DomainInterpretation.Composition
+public import CslibFrontier.Logics.FirstOrder.Ordered.DomainInterpretation.Certificate
 public import CslibFrontier.Computability.Complexity.Reduction.ManyOne
+import CslibFrontier.Logics.FirstOrder.Ordered.DomainInterpretation.Composition
 import CslibFrontier.Tactic.FirstOrder
 
 /-!
@@ -49,7 +50,7 @@ interpretations, substituting the inner numeric definitions into the outer formu
   Exercise 2.15(1).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.FO.Ordered
 
@@ -125,7 +126,7 @@ variable {L L' L'' : Language}
 
 /-- The maps between ordered structures given by first-order queries: images under admissible
 ordered interpretations with numeric certificates. -/
-def IsFirstOrderMap [L'.IsRelational] (f : Structure L → Structure L') : Prop :=
+@[expose] def IsFirstOrderMap [L'.IsRelational] (f : Structure L → Structure L') : Prop :=
   ∃ (k : ℕ) (I : DomainInterpretation L L' k) (hI : I.Admissible),
     Nonempty I.Certificate ∧ f = I.map hI
 
@@ -164,7 +165,7 @@ Immerman's formulas for target constant symbols are not handled. The image is al
 lexicographically, Remark 1.32's default ("unless we state otherwise"), so this is the
 lexicographic case of `≤_fo`; reductions whose image order is another definable order are not
 covered. -/
-def Reduces [L'.IsRelational] (K : Query L) (K' : Query L') : Prop :=
+@[expose] def Reduces [L'.IsRelational] (K : Query L) (K' : Query L') : Prop :=
   ManyOneReducibleBy IsFirstOrderMap K K'
 
 namespace Reduces

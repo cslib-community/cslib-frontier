@@ -9,6 +9,9 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeClosure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeComposition
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearPrimitives
 import Lean.Elab.Command
 
 /-! A total framed-packet repair client with a linear, rather than merely polynomial, contract.

@@ -22,7 +22,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay.Load
 
-open MultiTapeNTM.ChoiceTable MultiTapeNTM.ConfigurationGraph
+open MultiTapeNTM.ConfigurationGraph
 
 variable {k s : ℕ} {Q : Type}
 
@@ -39,7 +39,7 @@ private theorem symbolCode_cellOfCode (n : ℕ) (hn : n ≤ 2) :
 /-- Interpreting a raw canonical window preserves its explicit row-major cells. -/
 private theorem windowCells_toView (b : ℕ) [NeZero b] (raw : RawResult k Q)
     (h : Fin k) (hlen : (raw.2.2.2 h).length = 3 * b) :
-    windowCells b ((raw.toView b).2 h) = (raw.2.2.2 h).map cellOfCode := by
+    windowCells b ((raw.toView b).window h) = (raw.2.2.2 h).map cellOfCode := by
   refine List.ext_getElem (by simp [windowCells, hlen]) fun i hi hright => ?_
   have hd : i / b < 3 :=
     (Nat.div_lt_iff_lt_mul (Nat.pos_of_neZero b)).mpr (by simpa [windowCells] using hi)
@@ -69,7 +69,7 @@ at runtime; work origins merely locate the unchanged relative windows in the cor
 theorem load_eq_loadView (N b positive negative : ℕ) [NeZero b]
     (raw : RawResult k Q) (hcanonical : CanonicalWindows b raw)
     (J : Option (Fin k) → ℤ) (hinput : J none = (positive : ℤ) - negative) :
-    load (N, b, (positive, negative), raw) = loadView N b J (raw.toView b) := by
+    load ⟨N, b, ⟨positive, negative⟩, raw⟩ = loadView N b J (raw.toView b) := by
   rcases raw with ⟨control, residues, track, cells⟩
   rcases hcanonical with ⟨hlen, hcodes⟩
   refine Config.ext rfl rfl rfl ?_ rfl ?_ ?_ rfl
@@ -79,11 +79,11 @@ theorem load_eq_loadView (N b positive negative : ℕ) [NeZero b]
     simp only [load, loadView, RawResult.toView, ZMod.val_natCast]
   · funext h
     change cells h = List.ofFn (fun r : Fin (3 * b) => symbolCode (windowCell b J
-      (RawResult.toView b (control, residues, track, cells)).2 h
+      (RawResult.toView b (control, residues, track, cells)).window h
         (b * (J (some h) - 1) + (r : ℤ))))
     refine List.ext_getElem (by simp [hlen]) fun i hi _ => ?_
     have hcell := windowCell_eq b J
-      (RawResult.toView b (control, residues, track, cells)).2 h (i : ℤ)
+      (RawResult.toView b (control, residues, track, cells)).window h (i : ℤ)
     rw [ite_eq_left (Int.natCast_nonneg i), Int.toNat_natCast,
       windowCells_toView b (control, residues, track, cells) h (hlen h)] at hcell
     rw [List.getElem_ofFn, hcell]
@@ -114,7 +114,7 @@ canonical-code guard. FAIL and noncanonical labels never initialize a replay sta
 theorem load_label_ofFn (e : Q ≃ Fin s) (N b positive negative : ℕ) [NeZero b]
     (bits : Cslib.BitString (Encoding.width k s b)) (J : Option (Fin k) → ℤ)
     (hinput : J none = (positive : ℤ) - negative) :
-    Label.load e (N, b, (positive, negative), List.ofFn bits) =
+    Label.load e ⟨N, b, (positive, negative), List.ofFn bits⟩ =
       (decodeChecked (Encoding.encode e) (Encoding.decode e) bits).map
         (loadView N b J) := by
   have hd := Encoding.NativeChecked.parse_ofFn e b bits
@@ -133,9 +133,9 @@ theorem length_runFrom_load_le (M : MultiTapeTM k Bool Q) (w : List Bool)
     (b positive negative : ℕ) [NeZero b] (raw : RawResult k Q)
     (hcanonical : CanonicalWindows b raw) (J : Option (Fin k) → ℤ)
     (hinput : J none = (positive : ℤ) - negative) (t : ℕ) :
-    (encConfig ((machine M).runFrom w (load (w.length, b, (positive, negative), raw)) t)).length ≤
+    (encConfig ((machine M).runFrom w (load ⟨w.length, b, ⟨positive, negative⟩, raw⟩) t)).length ≤
       1024 * (k + 1) * (b + Nat.log2 w.length + Nat.card (Option Q) +
-        Nat.card OutputTrack + 1) := by
+        Nat.card OutputSummary + 1) := by
   rw [load_eq_loadView w.length b positive negative raw hcanonical J hinput]
   exact length_runFrom_loadView_le M w b J (raw.toView b) t
 

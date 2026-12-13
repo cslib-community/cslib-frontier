@@ -25,8 +25,7 @@ Exact finite-type `Cslib.Crypto.PKE` instantiations of McEliece (1978) and Niede
 over binary `[n, k]` dual matrix pairs `(G, H)` with bounded-weight error distributions, together
 with the zero-loss, zero-error Li–Deng–Wang (1994) forward reductions in both directions
 (`owAdvantage_finiteNiederreiter_le_mcElieceToNiederreiter` and
-`owAdvantage_finiteNiederreiter_eq_mcEliece` /
-`owAdvantage_finiteMcEliece_le_of_niederreiter_reduction`),
+`owAdvantage_finiteNiederreiter_eq_mcEliece`),
 as well as the `+ (2⁻¹) ^ k` converse upper bound `owAdvantage_finiteMcEliece_le_niederreiter`.
 
 ## Main definitions
@@ -48,11 +47,9 @@ as well as the `+ (2⁻¹) ^ k` converse upper bound `owAdvantage_finiteMcEliece
   Adv_McEliece(finiteMcElieceToNiederreiter code A_N)`).
 * `Cslib.Crypto.Protocols.McEliece.owAdvantage_finiteMcEliece_le_niederreiter`: converse upper
   bound (`Adv_McEliece(finiteMcElieceToNiederreiter code A_N) ≤ Adv_Niederreiter(A_N) + 2⁻ᵏ`).
-* `Cslib.Crypto.Protocols.McEliece.owAdvantage_finiteNiederreiter_eq_mcEliece`,
-  `Cslib.Crypto.Protocols.McEliece.owAdvantage_finiteMcEliece_le_of_niederreiter_reduction`,
-  `Cslib.Crypto.Protocols.McEliece.owAdvantage_finiteNiederreiter_le_mcEliece`: exact zero-loss,
-  zero-error equality `Adv_Niederreiter(finiteNiederreiterToMcEliece code A_M) = Adv_McEliece(A_M)`
-  and both directed corollaries. -/
+* `Cslib.Crypto.Protocols.McEliece.owAdvantage_finiteNiederreiter_eq_mcEliece`:
+  exact zero-loss, zero-error equality
+  `Adv_Niederreiter(finiteNiederreiterToMcEliece code A_M) = Adv_McEliece(A_M)`. -/
 
 public section
 
@@ -107,11 +104,11 @@ private theorem rowMulSubmoduleMap_injective {k r n : ℕ}
   intro m₁ m₂ h
   exact hinj_vec (congrArg Subtype.val h)
 
-private noncomputable def rowMulEquivParityCheck {k r n : ℕ}
+private theorem rowMulSubmoduleMap_bijective {k r n : ℕ}
     {B : Matrix (Fin k) (Fin n) (ZMod 2)} {A : Matrix (Fin r) (Fin n) (ZMod 2)}
     (horth : B * A.transpose = 0) (hrankB : B.rank = k)
     (hrankA : A.rank = r) (hdim : k + r = n) :
-    (Fin k → ZMod 2) ≃ₗ[ZMod 2] Cslib.Code.parityCheckCode A := by
+    Function.Bijective (rowMulSubmoduleMap B A horth) := by
   have hinj := rowMulSubmoduleMap_injective horth hrankB
   have hfin_ker := Cslib.Code.finrank_parityCheckCode_add_rank A
   rw [hrankA, Fintype.card_fin] at hfin_ker
@@ -119,10 +116,17 @@ private noncomputable def rowMulEquivParityCheck {k r n : ℕ}
       Module.finrank (ZMod 2) (Cslib.Code.parityCheckCode A) := by
     rw [Module.finrank_fintype_fun_eq_card, Fintype.card_fin]
     omega
-  exact LinearEquiv.ofBijective (rowMulSubmoduleMap B A horth)
-    ⟨hinj, (LinearMap.injective_iff_surjective_of_finrank_eq_finrank hfin_eq).mp hinj⟩
+  exact ⟨hinj, (LinearMap.injective_iff_surjective_of_finrank_eq_finrank hfin_eq).mp hinj⟩
 
-theorem exists_vecMul_eq_of_mem_parityCheckCode {k r n : ℕ}
+private noncomputable def rowMulEquivParityCheck {k r n : ℕ}
+    {B : Matrix (Fin k) (Fin n) (ZMod 2)} {A : Matrix (Fin r) (Fin n) (ZMod 2)}
+    (horth : B * A.transpose = 0) (hrankB : B.rank = k)
+    (hrankA : A.rank = r) (hdim : k + r = n) :
+    (Fin k → ZMod 2) ≃ₗ[ZMod 2] Cslib.Code.parityCheckCode A :=
+  LinearEquiv.ofBijective (rowMulSubmoduleMap B A horth)
+    (rowMulSubmoduleMap_bijective horth hrankB hrankA hdim)
+
+private theorem exists_vecMul_eq_of_mem_parityCheckCode {k r n : ℕ}
     {B : Matrix (Fin k) (Fin n) (ZMod 2)} {A : Matrix (Fin r) (Fin n) (ZMod 2)}
     (horth : B * A.transpose = 0) (hrankB : B.rank = k) (hrankA : A.rank = r) (hdim : k + r = n)
     {w : Fin n → ZMod 2} (_hw : Matrix.mulVec A w = 0) :
@@ -133,7 +137,7 @@ theorem exists_vecMul_eq_of_mem_parityCheckCode {k r n : ℕ}
   have happ := congrArg Subtype.val (e.apply_symm_apply ⟨w, hw_mem⟩)
   exact happ
 
-theorem exists_gl_mul_eq_of_orth_rank {k r n : ℕ}
+private theorem exists_gl_mul_eq_of_orth_rank {k r n : ℕ}
     {B₀ B₁ : Matrix (Fin k) (Fin n) (ZMod 2)} {A : Matrix (Fin r) (Fin n) (ZMod 2)}
     (horth₀ : B₀ * A.transpose = 0) (horth₁ : B₁ * A.transpose = 0)
     (hrank₀ : B₀.rank = k) (hrank₁ : B₁.rank = k) (hrankA : A.rank = r) (hdim : k + r = n) :
@@ -1093,29 +1097,6 @@ theorem owAdvantage_finiteNiederreiter_eq_mcEliece {k r n : ℕ} (code : FiniteC
     exact tsum_congr fun P => tsum_congr fun e => tsum_congr fun S'' => tsum_congr fun u' => by
       ac_rfl
   exact ENNReal.coe_inj.mp heq_coe
-
-/-- **Forward finite reduction (`McEliece ≤ Niederreiter`):** for any finite McEliece adversary
-`A_M`, `finiteNiederreiterToMcEliece code A_M` achieves at least (in fact equal) OW-CPA advantage
-against `finiteNiederreiterPKE` with zero multiplicative loss and zero additive error. -/
-theorem owAdvantage_finiteMcEliece_le_of_niederreiter_reduction {k r n : ℕ}
-    (code : FiniteCode k r n) (sampleErr : ProbComp (Fin n → ZMod 2))
-    (A_M : Matrix (Fin k) (Fin n) (ZMod 2) → (Fin n → ZMod 2) → ProbComp (Fin k → ZMod 2)) :
-    PKE.owAdvantage (finiteMcEliecePKE code sampleErr)
-        (ProbComp.uniform (Fin k → ZMod 2)) A_M ≤
-      PKE.owAdvantage (finiteNiederreiterPKE code) sampleErr
-        (finiteNiederreiterToMcEliece code A_M) :=
-  (owAdvantage_finiteNiederreiter_eq_mcEliece code sampleErr A_M).ge
-
-/-- Converse inequality (`Niederreiter(finiteNiederreiterToMcEliece A_M) ≤ McEliece(A_M)`)
-derived directly from `owAdvantage_finiteNiederreiter_eq_mcEliece`. -/
-theorem owAdvantage_finiteNiederreiter_le_mcEliece {k r n : ℕ} (code : FiniteCode k r n)
-    (sampleErr : ProbComp (Fin n → ZMod 2))
-    (A_M : Matrix (Fin k) (Fin n) (ZMod 2) → (Fin n → ZMod 2) → ProbComp (Fin k → ZMod 2)) :
-    PKE.owAdvantage (finiteNiederreiterPKE code) sampleErr
-        (finiteNiederreiterToMcEliece code A_M) ≤
-      PKE.owAdvantage (finiteMcEliecePKE code sampleErr)
-        (ProbComp.uniform (Fin k → ZMod 2)) A_M :=
-  (owAdvantage_finiteNiederreiter_eq_mcEliece code sampleErr A_M).le
 
 end Reductions
 

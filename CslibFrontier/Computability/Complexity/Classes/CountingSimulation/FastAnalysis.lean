@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionSchedule
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionSize
 import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.ShapeBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -26,7 +25,7 @@ The rest of the analysis is proved here:
 
 * **the derivation** of the root over the reached calls (`FastContraction.reachInv`), with at most
   `m + 1` stack levels for every input (`FastContraction.exists_eval_reachInv`), and, from some size
-  on, with at most `2 ^ ((245760 C' + 37) m / √⌊log₂ m⌋)` nodes for `C' = ⌊p / m⌋ + 1`
+  on, with at most `2 ^ ((70218 C' + 37) m / √⌊log₂ m⌋)` nodes for `C' = ⌊p / m⌋ + 1`
   (`FastContraction.exists_eval_onSchedule`), which fit in the clock
   (`CountingSimulation.two_mul_sub_one_le_fuel`). The clock's fixed constant serves every precision
   because the call count's exponent is linear in `C'`;
@@ -75,11 +74,12 @@ open Cslib.Circuits.Frontier Cslib.Circuits.Frontier.ContractionSchedule
 /-! ### The clock -/
 
 /-- **The call count fits in the clock.** For a root with `m ≥ D + 2` edges and precision
-`p ≤ D m`, a derivation with at most `2 ^ ((245760 C' + 37) m / √⌊log₂ m⌋)` nodes,
-`C' = ⌊p / m⌋ + 1`, has `2 N - 1` at most the clock `2 ^ (K₀ (m + p) / √⌊log₂ (m + p)⌋)`: the
-exponent is at most `245797 (m + p) / √⌊log₂ m⌋`, and `⌊log₂ (m + p)⌋ ≤ 3 ⌊log₂ m⌋`. -/
-theorem two_mul_sub_one_le_fuel {m p N D : ℕ} (hm : D + 2 ≤ m) (hp : p ≤ D * m)
-    (hN : N ≤ 2 ^ ((245760 * (p / m + 1) + 37) * m / Nat.sqrt (Nat.log 2 m))) :
+`p ≤ D m`, a derivation with at most `2 ^ ((a C' + b) m / √⌊log₂ m⌋)` nodes, `C' = ⌊p / m⌋ + 1`
+and `6 (a + b) + 3 ≤ K₀`, has `2 N - 1` at most the clock `2 ^ (K₀ (m + p) / √⌊log₂ (m + p)⌋)`:
+the exponent is at most `(a + b) (m + p) / √⌊log₂ m⌋`, and `⌊log₂ (m + p)⌋ ≤ 3 ⌊log₂ m⌋`. -/
+theorem two_mul_sub_one_le_fuel {m p N D a b : ℕ} (hm : D + 2 ≤ m) (hp : p ≤ D * m)
+    (hab : 6 * (a + b) + 3 ≤ fuelConst)
+    (hN : N ≤ 2 ^ ((a * (p / m + 1) + b) * m / Nat.sqrt (Nat.log 2 m))) :
     2 * N - 1 ≤ 2 ^ (fuelConst * (m + p) / Nat.sqrt (Nat.log 2 (m + p))) := by
   set L := Nat.log 2 m with hLdef
   set σ := Nat.sqrt L with hσdef
@@ -89,7 +89,7 @@ theorem two_mul_sub_one_le_fuel {m p N D : ℕ} (hm : D + 2 ≤ m) (hp : p ≤ D
   -- The exponent of the count.
   have hCm : (p / m + 1) * m ≤ Y := by
     rw [add_mul, one_mul]; linarith [Nat.div_mul_le_self p m]
-  have hX : (245760 * (p / m + 1) + 37) * m ≤ 245797 * Y := by nlinarith
+  have hX : (a * (p / m + 1) + b) * m ≤ (a + b) * Y := by nlinarith
   -- `⌊log₂ (m + p)⌋ ≤ 3 ⌊log₂ m⌋`.
   have hYm : Y ≤ m * m := by nlinarith
   have hL1 : 1 ≤ L := Nat.le_log_of_pow_le one_lt_two (by simpa using hm2)
@@ -112,20 +112,21 @@ theorem two_mul_sub_one_le_fuel {m p N D : ℕ} (hm : D + 2 ≤ m) (hp : p ≤ D
   have hk : 1 ≤ k := (Nat.le_div_iff_mul_le hσ).mpr <| by
     simpa only [one_mul] using (Nat.sqrt_le_self L).trans
       ((Nat.log_lt_self 2 (by omega)).le.trans (Nat.le_add_right m p))
-  have hE1 : (245760 * (p / m + 1) + 37) * m / σ ≤ 245797 * k + 245797 :=
+  have hE1 : (a * (p / m + 1) + b) * m / σ ≤ (a + b) * k + (a + b) :=
     (Nat.div_le_div_right hX).trans (Nat.mul_div_le_mul_div_add _ _ _)
-  have hE2 : 1398101 * k ≤ fuelConst * Y / Nat.sqrt (Nat.log 2 Y) := by
-    have h4 : 1398101 * k ≤ fuelConst * k / 3 := by
-      rw [Nat.le_div_iff_mul_le (by norm_num), fuelConst]; omega
+  have hE2 : (2 * (a + b) + 1) * k ≤ fuelConst * Y / Nat.sqrt (Nat.log 2 Y) := by
+    have h4 : (2 * (a + b) + 1) * k ≤ fuelConst * k / 3 := by
+      rw [Nat.le_div_iff_mul_le (by norm_num)]
+      nlinarith
     refine (h4.trans (Nat.div_le_div_right ((Nat.le_div_iff_mul_le hσ).mpr
       ((Nat.mul_assoc ..).trans_le (Nat.mul_le_mul_left _ (Nat.div_mul_le_self Y σ)))))).trans ?_
     rw [Nat.div_div_eq_div_mul, Nat.mul_comm σ 3]
     gcongr
   have hpow : 2 * N ≤ 2 ^ (fuelConst * Y / Nat.sqrt (Nat.log 2 Y)) :=
-    calc 2 * N ≤ 2 * 2 ^ ((245760 * (p / m + 1) + 37) * m / σ) := Nat.mul_le_mul_left 2 hN
-      _ = 2 ^ ((245760 * (p / m + 1) + 37) * m / σ + 1) := by rw [pow_succ]; ring
+    calc 2 * N ≤ 2 * 2 ^ ((a * (p / m + 1) + b) * m / σ) := Nat.mul_le_mul_left 2 hN
+      _ = 2 ^ ((a * (p / m + 1) + b) * m / σ + 1) := by rw [pow_succ]; ring
       _ ≤ 2 ^ (fuelConst * Y / Nat.sqrt (Nat.log 2 Y)) :=
-          Nat.pow_le_pow_right (by norm_num) (by omega)
+          Nat.pow_le_pow_right (by norm_num) (by nlinarith)
   omega
 
 /-- The schedule's certificate for every constant up to `D + 1`, from some size on. -/
@@ -235,7 +236,7 @@ theorem fastAnalysis_nativeMk_of (hS : FastSizes) (hL : FastLeaves) : FastAnalys
     · have hm2 : D + 2 ≤ m := by omega
       obtain ⟨hB, hroot⟩ := activeBounds_onSchedule_root hg hm2 hp₀ rfl (hsA m (by omega))
       obtain ⟨N, H, he, hN, hH⟩ := exists_eval_onSchedule tableEntry hB hroot rfl (by omega)
-      exact ⟨N, H, he, fun _ => two_mul_sub_one_le_fuel hm2 hp₀ hN,
+      exact ⟨N, H, he, fun _ => two_mul_sub_one_le_fuel hm2 hp₀ (by decide) hN,
         hH.trans ((Nat.log_lt_self 2 (by omega)).le.trans (Nat.le_succ _))⟩
     · obtain ⟨N, H, he, hH⟩ := exists_eval_reachInv (mk := nativeMk) (x₀ := x₀) rfl
       exact ⟨N, H, he, fun h => absurd h hs₀, hH⟩

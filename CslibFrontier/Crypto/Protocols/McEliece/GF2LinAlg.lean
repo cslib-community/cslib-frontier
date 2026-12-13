@@ -146,18 +146,6 @@ theorem vecToBits_vecFromBits {n : ℕ} {w : List Bool} (hw : w.length = n) :
   rw [List.getElem_ofFn, List.getD, List.getElem?_eq_getElem hi, Option.getD_some,
     bitEquiv.apply_symm_apply]
 
-theorem vecFromBits_eq_zero_iff {n : ℕ} {w : List Bool} :
-    vecFromBits n w = 0 ↔ ∀ i : Fin n, w.getD i.val false = false := by
-  constructor
-  · intro h i
-    have hi := congrFun h i
-    simp only [vecFromBits, Pi.zero_apply] at hi
-    exact bitEquiv.symm.injective (hi.trans bitEquiv_symm_false.symm)
-  · intro h
-    ext i
-    simp only [vecFromBits, Pi.zero_apply]
-    rw [h i, bitEquiv_symm_false]
-
 /-! ### Word-level XOR, matrix-vector, matrix-matrix, and permutation operations -/
 
 /-- Pointwise XOR of two bit lists (stopping at the shorter length). -/

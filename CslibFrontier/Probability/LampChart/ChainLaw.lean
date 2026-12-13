@@ -13,6 +13,7 @@ public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.BitString.Prefix
 import CslibFrontier.Probability.HashChainLaw
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Comparing hash-chain and independent batches in a chart
@@ -50,10 +51,8 @@ private theorem expect_comp_eq_sum {X Y : Type*} [Fintype X] [Fintype Y] [Decida
     (F : Y → ℝ) :
     𝔼 x, F (π x) = ∑ y, (#{x | π x = y} : ℝ) / Fintype.card X * F y := by
   rw [Fintype.expect_eq_sum_div_card, ← Finset.sum_fiberwise univ π (fun x => F (π x)),
-    Finset.sum_div]
-  refine sum_congr rfl fun y _ => ?_
-  rw [sum_congr rfl (fun x hx => by rw [(mem_filter.1 hx).2]), sum_const, nsmul_eq_mul]
-  ring
+    sum_congr rfl fun y _ => sum_congr rfl fun x hx => congrArg F (mem_filter.1 hx).2]
+  sum_ring [div_eq_mul_inv]
 
 variable {n : ℕ} {r : ℕ → ℕ} {ι : Type} {P : ℕ} (b : ι → Fin n → Bool) (cut : ℕ → ι → ℕ)
   (N : ℕ)

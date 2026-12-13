@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Crypto.Computational.Rompel
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
@@ -210,10 +211,8 @@ theorem exists_rompelCandidateEval_step_collision (G : ShrinkingCollisionGrid)
   have hx₀ : x₀.length = M := List.length_ofFn
   have hx₁ : x₁.length = M := List.length_ofFn
   have hne : x₀ ≠ x₁ := fun h => hb_ne (List.ofFn_injective h)
-  have hcol : rompelCandidateEval G n q K x₀ = rompelCandidateEval G n q K x₁ := by
-    rw [← BitString.ofFn_ofList (length_rompelCandidateEval G n q K x₀),
-      ← BitString.ofFn_ofList (length_rompelCandidateEval G n q K x₁)]
-    exact congrArg List.ofFn hmap
+  have hcol := BitString.ofList_injOn _ (length_rompelCandidateEval G n q K x₀)
+    (length_rompelCandidateEval G n q K x₁) hmap
   obtain ⟨i, hi_pos, hi_le, hw_ne, hw_col⟩ :=
     exists_rompelCascadeInput_collision G hx₀ hx₁ hne hcol
   exact ⟨x₀, x₁, i, hx₀, hx₁, hne, hi_pos, hi_le, hw_ne, hw_col⟩

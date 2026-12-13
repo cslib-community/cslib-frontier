@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Allocation
 public import CslibFrontier.Computability.WordRAM.PrefixFrame
 public import CslibFrontier.Computability.WordRAM.Record
+import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 /-!
 # Append-only bump arena for `CostedIR` on the word RAM
@@ -129,34 +130,30 @@ theorem allocWords_exec {k w : ℕ} [NeZero k] (hp dst cursor one : Fin r) (fiel
       (Block.mk (y.regs dst) k).Realizes y.mem (fun i => x.regs (fields i)) ∧
       ∀ j, j ≠ hp → j ≠ dst → j ≠ cursor → y.regs j = x.regs j := by
   have hk : 1 ≤ k := Nat.pos_of_ne_zero (NeZero.ne k)
-  obtain ⟨y₁, hy₁, hy₁mem, -, hy₁cur, hy₁regs⟩ := storeRecord_exec hp cursor one fields x hone_ne
-    hfields_ne hone (hfit.of_le (by omega))
+  obtain ⟨y₁, hy₁, hy₁mem, -, hy₁cur, hy₁regs⟩ := storeRecord_exec (w := w) hp cursor one fields x
+    hone_ne hfields_ne hone (by fits)
   set y₂ := y₁.set dst (y₁.regs hp)
   have hy₂cur : y₂.regs cursor = x.regs hp + (k - 1) := by
-    simp only [y₂, Data.set_regs, Function.update_of_ne hdst_cur.symm, hy₁cur]
+    wram_simp [y₂, hy₁cur]
   have hy₂one : y₂.regs one = 1 := by
-    simp only [y₂, Data.set_regs, Function.update_of_ne hdst_one.symm, hy₁regs one hone_ne, hone]
-  have hadd : Fits w (BinOp.add.eval (y₂.regs cursor) (y₂.regs one)) := by
-    simpa only [BinOp.eval, hy₂cur, hy₂one, show x.regs hp + (k - 1) + 1 = x.regs hp + k by omega]
-      using hfit
+    wram_simp [y₂, hy₁regs one hone_ne, hone]
   set y₃ := y₂.set cursor (BinOp.add.eval (y₂.regs cursor) (y₂.regs one))
   set y₄ := y₃.set hp (y₃.regs cursor)
   have he : Exec w (allocWords hp dst cursor one fields) x y₄ (2 * k + 3) := by
     have hstep := hy₁.seq ((Exec.copy (d := dst) (s := hp)).seq
-      ((Exec.bin (f := .add) (d := cursor) hadd).seq (Exec.copy (d := hp) (s := cursor))))
+      ((Exec.bin (w := w) (f := .add) (d := cursor) (i := cursor) (j := one)
+        (show Fits w (y₂.regs cursor + y₂.regs one) by fits)).seq
+        (Exec.copy (d := hp) (s := cursor))))
     simpa only [allocWords, y₄, y₃, y₂, show 2 * k + (1 + (1 + 1)) = 2 * k + 3 by omega] using hstep
   have hy₄dst : y₄.regs dst = x.regs hp := by
-    simp only [y₄, y₃, y₂, Data.set_regs, Function.update_of_ne hdst_hp,
-      Function.update_of_ne hdst_cur, Function.update_self, hy₁regs hp hhp_cur]
+    wram_simp [y₄, y₃, y₂, hy₁regs hp hhp_cur]
   have hy₄hp : y₄.regs hp = x.regs hp + k := by
-    simp only [y₄, y₃, Data.set_regs, Function.update_self, BinOp.eval, hy₂cur, hy₂one]
+    wram_simp [y₄, y₃, hy₂cur, hy₂one]
     omega
-  have hy₄mem : y₄.mem = writeWords x.mem (x.regs hp) (fun i => x.regs (fields i)) := hy₁mem
-  refine ⟨y₄, he, hy₄dst, hy₄hp, hy₄mem, ?_, ?_, fun j hj_hp hj_dst hj_cur => ?_⟩
-  · rw [hy₄hp, hy₄mem]; exact prefixFrame_writeWords (x.regs hp) x.mem _
-  · rw [hy₄dst, hy₄mem]; exact Block.realizes_writeWords x.mem (x.regs hp) _
-  · simp only [y₄, y₃, y₂, Data.set_regs, Function.update_of_ne hj_hp, Function.update_of_ne hj_cur,
-      Function.update_of_ne hj_dst, hy₁regs j hj_cur]
+  refine ⟨y₄, he, hy₄dst, hy₄hp, hy₁mem,
+    hy₄hp ▸ hy₁mem ▸ prefixFrame_writeWords (x.regs hp) x.mem _,
+    hy₄dst ▸ hy₁mem ▸ Block.realizes_writeWords x.mem (x.regs hp) _,
+    fun j hj_hp hj_dst hj_cur => by wram_simp [y₄, y₃, y₂, hy₁regs j hj_cur]⟩
 
 /-! ## 3. Static-Offset Field Reads (`readField`, `readNullableField`) -/
 
@@ -191,20 +188,15 @@ theorem readField_exec {w : ℕ} (dst ptr cursor : Fin r) (offset : ℕ) (x : Da
       y.mem = x.mem ∧
       ∀ j, j ≠ dst → j ≠ cursor → y.regs j = x.regs j := by
   set x₁ := x.set cursor offset
-  have he1 : Exec (B := .standard) w (.op (.const cursor offset)) x x₁ 1 :=
-    Exec.const (hfit.of_le (Nat.le_add_left offset (x.regs ptr)))
-  have hx₁ptr : x₁.regs ptr = x.regs ptr := by
-    simp only [x₁, Data.set_regs, Function.update_of_ne hptr_cur]
-  have hx₁cur : x₁.regs cursor = offset := by
-    simp only [x₁, Data.set_regs, Function.update_self]
-  have hfit₁ : Fits w (x₁.regs ptr + x₁.regs cursor) := by
-    simpa only [hx₁ptr, hx₁cur] using hfit
-  have he2 := readAt_exec (w := w) (tmp := cursor) (dst := dst) (ptr := ptr) (idx := cursor) hfit₁
+  have he1 : Exec (B := .standard) w (.op (.const cursor offset)) x x₁ 1 := Exec.const (by fits)
+  have hx₁ptr : x₁.regs ptr = x.regs ptr := by wram_simp [x₁]
+  have hx₁cur : x₁.regs cursor = offset := by wram_simp [x₁]
+  have he2 := readAt_exec (w := w) (tmp := cursor) (dst := dst) (ptr := ptr) (idx := cursor)
+    (x := x₁) (by fits)
   refine ⟨(x₁.set cursor (x₁.regs ptr + x₁.regs cursor)).set dst
       (x₁.mem (x₁.regs ptr + x₁.regs cursor)),
-    he1.seq he2, ?_, rfl, fun j hj_dst hj_cur => ?_⟩
-  · simp only [Data.set_regs, Function.update_self, hx₁ptr, hx₁cur, x₁, Data.set_mem]
-  · simp only [x₁, Data.set_regs, Function.update_of_ne hj_dst, Function.update_of_ne hj_cur]
+    he1.seq he2, by wram_simp [x₁, hx₁ptr, hx₁cur], rfl,
+    fun j hj_dst hj_cur => by wram_simp [x₁]⟩
 
 /-- Read field `offset` of a nullable heap pointer `ptr`: sets `dst ← 0` when `ptr = 0`, and
 loads `*(ptr + offset)` via `readField` otherwise (at most `5` instructions for any `offset`).
@@ -240,11 +232,11 @@ theorem readNullableField_execWithin {w : ℕ} (dst ptr cursor zero : Fin r) (of
       y.mem = x.mem ∧
       ∀ j, j ≠ dst → j ≠ cursor → y.regs j = x.regs j := by
   by_cases hp : x.regs ptr = 0
-  · refine ⟨x.set dst 0, ?_, ?_, rfl, fun j hj_dst _ =>
-      by simp only [Data.set_regs, Function.update_of_ne hj_dst]⟩
-    · exact ((Exec.branch_pos (by simp [Cond.Holds, hp, hzero])
-        (Exec.const (fits_zero w))).within).mono (by omega)
-    · simp only [Data.set_regs, Function.update_self, hp, ↓reduceIte]
+  · refine ⟨x.set dst 0,
+      ((Exec.branch_pos (by simp [Cond.Holds, hp, hzero])
+        (Exec.const (fits_zero w))).within).mono (by omega),
+      by simp only [Data.set_regs, Function.update_self, hp, ↓reduceIte], rfl,
+      fun j hj_dst _ => by wram_simp⟩
   · obtain ⟨y, hy, hydst, hymem, hyregs⟩ :=
       readField_exec dst ptr cursor offset x hptr_cur (hfit hp)
     refine ⟨y, ?_, by simp only [hp, ↓reduceIte, hydst], hymem, hyregs⟩

@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Supp
 public import Mathlib.Analysis.Asymptotics.Defs
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 import CslibFrontier.Foundations.Data.Nat.LogRpow
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Asymptotics.Lemmas
 import Mathlib.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Tactic.FieldSimp
@@ -61,21 +62,20 @@ private theorem eventually_lt_of_support_bounds {a : ℝ} (ha : 0 < a) (d : ℕ)
     Cslib.eventually_mul_rpow_le_rpow (a := 1 / 2) (b := 1) (by norm_num)
       ((T + 1 : ℝ) * Real.sqrt 2 / δ),
     eventually_ge_atTop 1] with n hnK hnRoot hn1 q hq hbound
-  have hNpos : (0 : ℝ) < n := by exact_mod_cast hn1
   simp only [Real.norm_natCast] at hnK
   have hRoot : (T + 1 : ℝ) * Real.sqrt (2 * n) ≤ δ * n := by
     rw [← Real.sqrt_eq_rpow, Real.rpow_one, div_mul_eq_mul_div, div_le_iff₀ hδ] at hnRoot
     rw [Real.sqrt_mul two_pos.le]; linarith
   by_contra! hsmall
-  have hqbound : q ≤ 1 / a * n := by nlinarith [mul_nonneg hε.le hNpos.le]
+  have hqbound : q ≤ 1 / a * n := by cast_nlinarith
   have herror : (d : ℝ) / T * q ≤ δ * n :=
     (mul_le_mul_of_nonneg_left hqbound (by positivity)).trans <| by
-      rw [← mul_assoc]; exact mul_le_mul_of_nonneg_right hcoeff hNpos.le
+      rw [← mul_assoc]; exact mul_le_mul_of_nonneg_right hcoeff (Nat.cast_nonneg n)
   have hmain : a * q ≤ n - a * ε * n := by
     linarith [mul_le_mul_of_nonneg_left hsmall ha.le,
       show a * ((1 / a - ε) * n) = n - a * ε * n by field_simp]
   dsimp only [δ] at hnK hRoot herror
-  nlinarith [mul_pos (mul_pos ha hε) hNpos]
+  cast_nlinarith [mul_pos ha hε]
 
 private theorem eventually_lt_of_three_support_bounds {k : ℕ → ℕ}
     (hk : (fun n => (k n : ℝ)) =o[atTop] fun n => (n : ℝ))
@@ -87,7 +87,6 @@ private theorem eventually_lt_of_three_support_bounds {k : ℕ → ℕ}
   obtain ⟨T, hT⟩ := exists_nat_gt ((6 : ℝ) / ε)
   have hcoeff : (6 : ℝ) / (T + 1) ≤ ε :=
     (div_le_iff₀ (Nat.cast_add_one_pos T)).mpr (by nlinarith [(div_lt_iff₀ hε).mp hT])
-  have hDpos : (0 : ℝ) < (max 3 T : ℕ) := by exact_mod_cast (by omega : 0 < max 3 T)
   refine ⟨T, ?_⟩
   filter_upwards [hk.bound (by positivity : 0 < ε / 6),
     Nat.eventually_mul_log_add_pow_le_rpow one_lt_two 0 1 1
@@ -97,14 +96,14 @@ private theorem eventually_lt_of_three_support_bounds {k : ℕ → ℕ}
   simp only [Real.norm_natCast] at hnK
   simp only [Nat.add_zero, pow_one, Real.rpow_one, Nat.cast_one] at hlog
   by_contra! hsmall
-  have hqn : (q : ℝ) ≤ n := by nlinarith [Nat.cast_nonneg (α := ℝ) n]
+  have hqn : (q : ℝ) ≤ n := by cast_nlinarith
   have hlog_le : (Nat.log 2 (n + q) : ℝ) ≤ Nat.log 2 n + 1 := by
     have hnq : n + q ≤ 2 * n := by exact_mod_cast (by linarith : (n : ℝ) + q ≤ 2 * n)
     exact_mod_cast (Nat.log_mono_right (b := 2) (by omega : n + q ≤ n * 2)).trans_eq
       (Nat.log_mul_base one_lt_two (by omega))
   have hDlog : ((max 3 T : ℕ) : ℝ) * Nat.log 2 (n + q) ≤ ε / 2 * n := by
     rw [div_mul_eq_mul_div, div_le_iff₀ hε] at hlog
-    nlinarith [mul_le_mul_of_nonneg_left hlog_le hDpos.le]
+    nlinarith [mul_le_mul_of_nonneg_left hlog_le (Nat.cast_nonneg (max 3 T))]
   have herror : (6 : ℝ) / (T + 1) * q ≤ ε * n :=
     (mul_le_mul_of_nonneg_left hqn (by positivity)).trans
       (mul_le_mul_of_nonneg_right hcoeff (Nat.cast_nonneg n))
@@ -137,9 +136,8 @@ theorem eventually_lt_inputGates_of_inputSupport_card_le {d : ℕ} (hd : 0 < d)
   have hfinite := le_inputGates_of_inputSupport_card_le p readout hreadout hfn
     hsupport T hKn
   refine hfinite.trans ?_
-  have hTpos : (0 : ℝ) < T := by exact_mod_cast hT
   gcongr
-  linarith
+  cast_linarith
 
 /-- For direct support of size at most three, incidence layouts force more than
 `(2 / 3 - ε) n` input-reading gates for all sufficiently large input lengths. -/

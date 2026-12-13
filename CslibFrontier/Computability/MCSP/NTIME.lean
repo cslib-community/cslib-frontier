@@ -14,13 +14,12 @@ import CslibFrontier.Computability.MCSP.NP
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # MCSP in nondeterministic quasi-linear time
@@ -214,21 +213,13 @@ variable {s₁ : ℕ → ℕ}
 private theorem polyTime_init (hs₁ : ComputableInPolyTime s₁ encUnary encUnary) :
     ComputableInPolyTime (fun q : ℕ × List Bool => init s₁ q.1 q.2) (encProd encNat encBits)
       encState := by
-  unfold init
-  fun_prop
+  polytime [init]
 
 /-- The certificate length from the length of the table (in binary). -/
 private theorem polyTime_certLength (hs₁ : ComputableInPolyTime s₁ encUnary encUnary) :
     ComputableInPolyTime (fun n : ℕ => certLength (Nat.log 2 n) (s₁ (Nat.log 2 n))) encNat
       encUnary := by
-  have hlog := ComputableInPolyTime.binary_log_two
-  have hs := hs₁.comp hlog
-  unfold certLength
-  exact ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_add' hs
-    (ComputableInPolyTime.unary_add' hlog hs)) (ComputableInPolyTime.unary_mul' hs
-      (ComputableInPolyTime.unary_add' (ComputableInPolyTime.const 3)
-        (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2)
-          (ComputableInPolyTime.unary_add' hlog hs))))
+  polytime [certLength]
 
 /-- The bound on the states of the stream of the verifier. -/
 private def stateBound (q : State × List Bool) : ℕ :=
@@ -241,12 +232,9 @@ private theorem run_inO : ∃ d, ComputableInO run (encProd encState encBits) en
   obtain ⟨d, h⟩ := ComputableInO.foldl_bits_pair_of_polyTime polyTime_step stateBound
     (fun q i hi => by
       rw [foldl_step]
-      simp only [stateBound, encState_apply, length_encProd, encNat_apply, Nat.size_eq_bits_len,
-        encBool_apply, List.length_singleton, encUnary_apply, List.length_replicate,
-        encBits_apply]
       have := Nat.size_le_size (show q.1.next + (q.2.take i).length ≤ q.1.next + q.2.length by
         simp only [List.length_take]; omega)
-      omega)
+      enc_len [stateBound, encState_apply, encNat_apply, Nat.size_eq_bits_len])
   exact ⟨d, h⟩
 
 /-! ### The polylogarithmic bound -/
@@ -316,41 +304,37 @@ theorem exists_yesSet_mem_NTIME_polylog {s₁ : ℕ → ℕ}
     simp only [Function.comp_apply, length_encProd, encBits_apply]
     have hrun : (encState (run (init s₁ a.length w, a))).length =
         stateBound (init s₁ a.length w, a) := by
-      simp only [run, foldl_step, stateBound, init, encState_apply, length_encProd,
-        encUnary_apply, List.length_replicate, encNat_apply, Nat.size_eq_bits_len, encBool_apply,
-        List.length_singleton, encBits_apply]
-      omega
+      enc_len [run, foldl_step, stateBound, init, encState_apply, encNat_apply,
+        Nat.size_eq_bits_len]
     rw [hrun]
     simp only [stateBound, init, Nat.zero_add, encNat_apply, Nat.size_eq_bits_len, hw, certLen]
     set N := a.length
     set m := Nat.log 2 N
     set S := s₁ m
     set L := certLength m S
-    set E := dG + dI + dR + dF + 1 with hE
+    set E := dG + dI + dR + dF + 1
     have hX : phi s₁ N = 4 * m + 4 * S + 2 * L + 2 * Nat.size N + 8 := rfl
-    set Y := phi s₁ N ^ E with hYdef
+    set Y := phi s₁ N ^ E
     have hX1 : 1 ≤ phi s₁ N := by rw [hX]; omega
     have hpow : ∀ d, d ≤ E → ∀ u, u ≤ phi s₁ N → u ^ d ≤ Y := fun d hd u hu =>
       (Nat.pow_le_pow_left hu d).trans (Nat.pow_le_pow_right hX1 hd)
-    have h2 := hpow dG (by omega) (Nat.size N + 1) (by rw [hX]; omega)
-    have h3 := hpow dI (by omega) (2 * Nat.size N + 1 + L + 1) (by rw [hX]; omega)
-    have h4 := hpow dR (by omega) (2 * m + 2 * S + 2 * L + 2 * Nat.size N + 5 + 1)
-      (by rw [hX]; omega)
-    have h5 := hpow dF (by omega) (2 * m + 2 * S + 2 * L + 2 * Nat.size N + 5 + 1)
-      (by rw [hX]; omega)
-    have hL : L ≤ Y :=
-      (show L ≤ phi s₁ N by rw [hX]; omega).trans (Nat.le_self_pow (by omega) _)
-    have hY1 : 1 ≤ Y := Nat.one_le_pow _ _ hX1
-    have hY : Y ≤ c ^ E * (Nat.size N + 1) ^ (e * E) :=
-      calc Y ≤ (c * (Nat.size N + 1) ^ e) ^ E := Nat.pow_le_pow_left (hc N) E
-        _ = c ^ E * (Nat.size N + 1) ^ (e * E) := by rw [mul_pow, ← pow_mul]
-    have e4 := Nat.mul_le_mul_left (N + 1) h4
-    have hP1 : N + 1 ≤ (N + 1) * Y := Nat.le_mul_of_pos_right _ hY1
-    have hP2 : Y ≤ (N + 1) * Y := Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
-    have hP3 := Nat.mul_le_mul_left (N + 1) hY
-    set Z := (Nat.size N + 1) ^ (e * E)
-    have hZ : (N + 1) * (c ^ E * Z) ≤ (c ^ E + 1) * ((N + 1) * Z) := by nlinarith
-    nlinarith [e4, hP1, hP2, hP3, hZ, h2, h3, h5, hL]
+    have := hpow dG (by omega) (Nat.size N + 1) (by rw [hX]; omega)
+    have := hpow dI (by omega) (2 * Nat.size N + 1 + L + 1) (by rw [hX]; omega)
+    have := Nat.mul_le_mul_left (N + 1)
+      (hpow dR (by omega) (2 * m + 2 * S + 2 * L + 2 * Nat.size N + 5 + 1) (by rw [hX]; omega))
+    have := hpow dF (by omega) (2 * m + 2 * S + 2 * L + 2 * Nat.size N + 5 + 1) (by rw [hX]; omega)
+    have : L ≤ Y :=
+      (show L ≤ phi s₁ N by rw [hX]; omega).trans (Nat.le_self_pow (Nat.succ_ne_zero _) _)
+    have : N + 1 ≤ (N + 1) * Y := Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ hX1)
+    have : Y ≤ (N + 1) * Y := Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
+    have : (N + 1) * Y ≤ (N + 1) * (c ^ E * (Nat.size N + 1) ^ (e * E)) :=
+      Nat.mul_le_mul_left (N + 1) <|
+        (Nat.pow_le_pow_left (hc N) E).trans_eq (by rw [mul_pow, ← pow_mul])
+    have : (N + 1) * (c ^ E * (Nat.size N + 1) ^ (e * E)) ≤
+        (c ^ E + 1) * ((N + 1) * (Nat.size N + 1) ^ (e * E)) :=
+      Nat.mul_left_comm (N + 1) (c ^ E) _ ▸ Nat.mul_le_mul_right _ (Nat.le_succ _)
+    rw [Nat.mul_assoc 100]
+    omega
   have hsz : ∀ n, Nat.size n + 1 ≤ 2 * (Nat.log 2 n + 1) := fun n => by
     have := Nat.size_le_log_two_add_one n
     omega

@@ -47,8 +47,8 @@ theorem vertex_relabelDartEquiv (F : CSP Rel V) (f : V → W)
     rw [incidenceGraph_edges, CSP.occurrences_relabel, List.map_map]
     rw [List.getD_eq_getElem _ _ (by simpa only [List.length_map] using hi), List.getElem_map]
     change ((F.relabel f).distinctVars.idxOf
-      (f (F.occurrences[F.occurrences.idxOf o.record]'hidx).2.2),
-        (F.relabel f).numVars + (F.occurrences[F.occurrences.idxOf o.record]'hidx).1) = _
+      (f (F.occurrences[F.occurrences.idxOf o.record]'hidx).var),
+        (F.relabel f).numVars + (F.occurrences[F.occurrences.idxOf o.record]'hidx).constraint) = _
     rw [List.getElem_idxOf (List.idxOf_lt_length_of_mem (CSP.mem_occurrences.mpr ⟨o, rfl⟩))]
     rfl
   change (if side then ((incidenceGraph (F.relabel f)).edges.getD

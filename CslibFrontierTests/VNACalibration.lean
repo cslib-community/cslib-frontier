@@ -41,8 +41,14 @@ LibreVNA or any other file. The raw measurements are generated from them by the 
   (`correct_oslSolve_sub`).
 * `osl_error_illConditioned`: definition errors of the same size cause a corrected-value error
   more than ten times larger when two standards are defined close together.
+* `oslDenom_singular`, `oslMobius_singular`: pairwise distinct definitions `1, 2, 3` read as
+  `6, 3, 2` (the Möbius map `x ↦ 6 / x`, which takes `0` to `∞` and so is no finite error box)
+  make the OSL system singular, `oslDenom = 0`, while the Cramer matrix has determinant `-24`;
+  the projective solve `oslMobius` still takes the readings back to the definitions.
 
-Every check is by `decide +kernel` (equalities of error terms field by field); the whole
+Every check is by `decide +kernel` (equalities of error terms field by field; a determinant
+after its closed form `det_oslMatrix`), except that `oslMobius_singular` applies
+`oslMobius_smul_coe` to kernel-checked distinctness; the whole
 file takes about `7 s` on one thread.
 -/
 
@@ -194,5 +200,25 @@ theorem osl_error_illConditioned :
       normSq ((oslSolve badDef fun i => port1.measure (badTrue i)).correct
         (port1.measure load) - load) := by
   decide +kernel
+
+/-- Pairwise distinct definitions. -/
+def singularDefs : Fin 3 → ℚ := ![1, 2, 3]
+
+/-- Their readings through the Möbius map `x ↦ 6 / x`, which takes `0` to `∞`. -/
+def singularMeas : Fin 3 → ℚ := ![6, 3, 2]
+
+/-- **The OSL system is singular on distinct data**: `oslDenom = 0`, while the Cramer matrix is
+nonsingular, with determinant `-24`. -/
+theorem oslDenom_singular :
+    oslDenom singularDefs singularMeas = 0 ∧ (oslMatrix singularDefs singularMeas).det = -24 := by
+  rw [det_oslMatrix]
+  decide +kernel
+
+open scoped OnePoint in
+/-- **The projective solve still recovers the definitions** from the readings when
+`oslDenom = 0`. -/
+theorem oslMobius_singular (i : Fin 3) :
+    oslMobius singularDefs singularMeas • (singularMeas i : OnePoint ℚ) = singularDefs i :=
+  oslMobius_smul_coe (by decide +kernel) (by decide +kernel) i
 
 end CslibFrontierTests.VNACalibration

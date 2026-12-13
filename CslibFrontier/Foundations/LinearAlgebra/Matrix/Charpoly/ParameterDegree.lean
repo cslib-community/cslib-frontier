@@ -9,8 +9,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.Charpoly.Coeff
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Charpoly.TraceExponential
-import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.Algebra.Polynomial.Degree.Lemmas
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # Parameter degrees of characteristic coefficients from trace degrees
@@ -40,13 +39,11 @@ private theorem natDegree_charpolyRev_coeff_le (M : Matrix ι ι (Polynomial R))
     have hn : ((k + 1 : ℕ) : R) ≠ 0 := by exact_mod_cast Nat.succ_ne_zero k
     rw [← natDegree_C_mul (p := M.charpolyRev.coeff (k + 1)) hn,
       C_eq_natCast, charpolyRev_newton, natDegree_neg]
-    apply natDegree_sum_le_of_forall_le
-    intro j hj
+    nat_degree
+    rename_i j hj
     have hjk := Finset.mem_range.mp hj
-    exact natDegree_mul_le.trans
-      ((Nat.add_le_add (natDegree_charpolyRev_coeff_le M H ht (k - j) (by omega))
-        (ht (j + 1) (by omega) (by omega))).trans_eq
-          (by rw [← Nat.add_mul]; congr 1; omega))
+    nlinarith [natDegree_charpolyRev_coeff_le M H ht (k - j) (by omega),
+      ht (j + 1) (by omega) (by omega), Nat.sub_add_cancel (show j ≤ k by omega)]
 termination_by k
 
 /-- The degree in the parameter of characteristic coefficient `k` is at most
@@ -57,7 +54,7 @@ theorem natDegree_charpoly_coeff_le_of_trace_pow (M : Matrix ι ι (Polynomial R
     (ht : ∀ j, 1 ≤ j → j ≤ Fintype.card ι → ((M ^ j).trace).natDegree ≤ j * H)
     (k : ℕ) : (M.charpoly.coeff k).natDegree ≤ (Fintype.card ι - k) * H := by
   by_cases hk : k ≤ Fintype.card ι
-  · rw [← coeff_charpolyRev_card_sub M k hk]
+  · rw [← Cslib.ForMathlib.Matrix.coeff_charpolyRev_card_sub M k hk]
     exact natDegree_charpolyRev_coeff_le M H ht _ (Nat.sub_le _ k)
   · rw [coeff_eq_zero_of_natDegree_lt (by rw [charpoly_natDegree_eq_dim]; omega), natDegree_zero]
     exact Nat.zero_le _

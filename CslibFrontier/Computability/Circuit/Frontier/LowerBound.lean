@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Demand
 public import CslibFrontier.Computability.Circuit.Frontier.Reduction
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # The frontier lower bound
@@ -87,9 +87,7 @@ theorem logb_ncard_le_self {n : ℕ} {S : Set (Fin n → U)} (hS : S.Nonempty) :
   have hle : (S.ncard : ℝ) ≤ (Nat.card U : ℝ) ^ n := by
     simpa [Nat.card_fun] using (Nat.cast_le (α := ℝ)).2 (ncard_le_card S)
   have hpos : (0 : ℝ) < S.ncard := by exact_mod_cast (ncard_pos (toFinite S)).mpr hS
-  calc Real.logb (Nat.card U) S.ncard ≤ Real.logb (Nat.card U) ((Nat.card U : ℝ) ^ n) :=
-        Real.logb_le_logb_of_le hq hpos hle
-    _ = n := Real.logb_self_pow (zero_lt_one.trans hq) hq.ne' n
+  real_log [Real.logb, hle]
 
 omit [Finite U] [Nontrivial U] in
 /-- **Dense rectangle-free families**, the hypotheses on the problem in every frontier lower
@@ -127,7 +125,9 @@ theorem eventually_card_mul_sq_le_ncard (hSK : DenseRectangleFree S K) :
       (n * Real.log q - Real.log (S n).ncard)) =o[atTop] fun n => (n : ℝ) :=
     ((isLittleO_const_id_atTop _).natCast_atTop.add (hSK.isLittleO_log.const_mul_left 2)).add
       hSK.isLittleO_deficit
-  filter_upwards [hlog.eventually_le_mul (show 0 < Real.log q / 2 by positivity),
+  filter_upwards [
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul hlog
+      (show 0 < Real.log q / 2 by positivity),
     hSK.eventually_rectangleFree, eventually_ge_atTop 1] with n hn hfreen hn1
   have hKpos : (0 : ℝ) < K n := Nat.cast_pos.2 hfreen.pos
   have hlogK : 0 ≤ Real.log (K n) := Real.log_nonneg (Nat.one_le_cast.2 hfreen.pos)
@@ -135,10 +135,7 @@ theorem eventually_card_mul_sq_le_ncard (hSK : DenseRectangleFree S K) :
   have hSlog : Real.log q + 2 * Real.log (K n) < Real.log (S n).ncard := by cast_nlinarith [hn1]
   have hSpos : (0 : ℝ) < (S n).ncard :=
     Nat.cast_pos.2 (Nat.pos_of_ne_zero fun h0 => by simp [h0] at hSlog; linarith)
-  have hqK : (0 : ℝ) < q * K n ^ 2 := mul_pos (zero_lt_one.trans hq) (pow_pos hKpos 2)
-  exact_mod_cast (Real.log_le_log_iff hqK hSpos).mp <| by
-    rw [Real.log_mul (zero_lt_one.trans hq).ne' (pow_pos hKpos 2).ne', Real.log_pow]
-    cast_linarith
+  exact_mod_cast (by real_log : (q : ℝ) * K n ^ 2 ≤ (S n).ncard)
 
 private theorem eventually_lt_of_frontier_of_bound {A M : ℝ} (hA : 0 < A) (hM : 0 ≤ M) (d : ℝ)
     (hK : (fun n => Real.log (K n)) =o[atTop] fun n => (n : ℝ))

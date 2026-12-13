@@ -78,6 +78,13 @@ Definition 21.1, not that definition:
 * `Cslib.Crypto.AKE.Protocol.TooLong`: a word longer than the size bound, which the challenger
   refuses to hand to a protocol algorithm.
 
+## Implementation notes
+
+Runtime values are represented as `List Bool`, with `enc_structure` generating framing embeddings
+and `fun_prop` certificates for `StepInput`, `StepOutput`, `TTPInput`, and `TTPOutput`.
+`Protocol.TooLong` is exposed as a decidable predicate on `P.sizeBound n < w.length` so challenger
+guards and admissibility invariants simplify directly.
+
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023],
@@ -252,16 +259,18 @@ structure Protocol where
 
 namespace Protocol
 
+variable (P : Protocol) (n : ℕ)
+
 /-- A word is too long for `P` at security parameter `n` when it has more than `P.sizeBound n`
 bits. The challenger refuses any query that would hand such a user identity or message to a
 protocol algorithm. -/
-@[expose] def TooLong (P : Protocol) (n : ℕ) (w : List Bool) : Prop :=
+@[expose] def TooLong (w : List Bool) : Prop :=
   P.sizeBound n < w.length
 
-instance (P : Protocol) (n : ℕ) (w : List Bool) : Decidable (P.TooLong n w) :=
+instance (w : List Bool) : Decidable (P.TooLong n w) :=
   inferInstanceAs (Decidable (_ < _))
 
-@[simp] theorem not_tooLong_nil (P : Protocol) (n : ℕ) : ¬ P.TooLong n [] := by
+@[simp] theorem not_tooLong_nil : ¬ P.TooLong n [] := by
   simp [TooLong]
 
 end Protocol

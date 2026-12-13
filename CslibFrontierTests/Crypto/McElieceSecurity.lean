@@ -26,8 +26,6 @@ Concrete end-to-end tests for `CslibFrontier.Crypto.Protocols.McEliece.FiniteOW`
 * All bidirectional finite and word-level concrete OW-CPA reduction bounds
   (`owAdvantage_finiteNiederreiter_le_mcElieceToNiederreiter`,
   `owAdvantage_finiteMcEliece_le_niederreiter`, `owAdvantage_finiteNiederreiter_eq_mcEliece`,
-  `owAdvantage_finiteMcEliece_le_of_niederreiter_reduction`,
-  `owAdvantage_finiteNiederreiter_le_mcEliece`,
   `owAdvantage_niederreiter_le_mcElieceWord`, `owAdvantage_mcEliece_le_niederreiterWord`,
   `owAdvantage_mcElieceWord_le`, `owAdvantage_niederreiterWord_le`).
 * Asymptotic `wordMcElieceOWCPA_iff_wordNiederreiterOWCPA` and a negative constant-parameter
@@ -335,20 +333,6 @@ example (A_M : Matrix (Fin 4) (Fin 7) (ZMod 2) → (Fin 7 → ZMod 2) → ProbCo
       PKE.owAdvantage (finiteMcEliecePKE hamming7Code (pure hammingUnitErr))
         (ProbComp.uniform (Fin 4 → ZMod 2)) A_M :=
   owAdvantage_finiteNiederreiter_eq_mcEliece hamming7Code (pure hammingUnitErr) A_M
-
-example (A_M : Matrix (Fin 4) (Fin 7) (ZMod 2) → (Fin 7 → ZMod 2) → ProbComp (Fin 4 → ZMod 2)) :
-    PKE.owAdvantage (finiteMcEliecePKE hamming7Code (pure hammingUnitErr))
-        (ProbComp.uniform (Fin 4 → ZMod 2)) A_M ≤
-      PKE.owAdvantage (finiteNiederreiterPKE hamming7Code) (pure hammingUnitErr)
-        (finiteNiederreiterToMcEliece hamming7Code A_M) :=
-  owAdvantage_finiteMcEliece_le_of_niederreiter_reduction hamming7Code (pure hammingUnitErr) A_M
-
-example (A_M : Matrix (Fin 4) (Fin 7) (ZMod 2) → (Fin 7 → ZMod 2) → ProbComp (Fin 4 → ZMod 2)) :
-    PKE.owAdvantage (finiteNiederreiterPKE hamming7Code) (pure hammingUnitErr)
-        (finiteNiederreiterToMcEliece hamming7Code A_M) ≤
-      PKE.owAdvantage (finiteMcEliecePKE hamming7Code (pure hammingUnitErr))
-        (ProbComp.uniform (Fin 4 → ZMod 2)) A_M :=
-  owAdvantage_finiteNiederreiter_le_mcEliece hamming7Code (pure hammingUnitErr) A_M
 
 -- Word-level completeness and PPT / polytime certificates
 example (κ : ℕ) {keys : List Bool × List Bool}

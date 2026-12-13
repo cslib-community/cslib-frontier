@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Market.BalancedFlow
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
@@ -319,18 +318,14 @@ theorem surplusSqNorm_le_sub_sq_of_isBalancedFlow [Fintype I] [Fintype G]
       · simp only [ft, Finset.sum_add_distrib, ← Finset.mul_sum]
         nlinarith [hbal.1.2.2.2 j, hf.2.2.2 j]
     have hsurp_t (j : I) : M.surplus ft j = M.surplus fStar j + t * d j := by
-      simp only [surplus, ft, d, Finset.sum_add_distrib, ← Finset.mul_sum]; ring
+      sum_ring [surplus, ft, d, sub_mul]
     have hexpand : M.surplusSqNorm ft - M.surplusSqNorm fStar = t * (2 * inner + t * dnorm) := by
-      simp only [surplusSqNorm, hsurp_t, inner, dnorm, Finset.mul_sum, ← Finset.sum_add_distrib,
-        ← Finset.sum_sub_distrib]
-      exact Finset.sum_congr rfl fun j _ => by ring
+      sum_ring [surplusSqNorm, hsurp_t, inner, dnorm, add_sq, mul_add]
     have htd : t * (dnorm + 1) ≤ -inner := (le_div_iff₀ (by linarith)).1 (min_le_right _ _)
     have hneg_step : 2 * inner + t * dnorm < 0 := by nlinarith
     linarith [hbal.2 ft hft, mul_neg_of_pos_of_neg ht_pos hneg_step]
   have hdiff : M.surplusSqNorm f - M.surplusSqNorm fStar = 2 * inner + dnorm := by
-    simp only [surplusSqNorm, inner, dnorm, d, Finset.mul_sum, ← Finset.sum_add_distrib,
-      ← Finset.sum_sub_distrib]
-    exact Finset.sum_congr rfl fun j _ => by ring
+    sum_ring [surplusSqNorm, inner, dnorm, d, sub_sq, mul_sub]
   linarith [Finset.single_le_sum (f := fun j => (d j) ^ 2) (fun j _ => sq_nonneg _)
     (Finset.mem_univ i)]
 
@@ -1118,8 +1113,11 @@ private theorem surplusSqNorm_drop_of_event1 {M : LinearFisherMarket I G} {p : G
   obtain ⟨hbip, -, -, hnet⟩ := isBipFlow_ofRealFlow hF
   set fsub := ofRealFlow F
   have hnet_eq : ∑ g ∈ S1, ∑ i ∈ T1, fsub g i = x1 * M.goodValue p S1 := by
-    rw [← hnet, IsGreatest.unique hFmax (isMaxRealFlow_minRealCutBetween hW_nn (by simp)),
-      ← (source_minCut_bipCap_iff ha hb).2 hHall, cutWeight_bipCap_source]
+    rw [← hnet,
+      WithTop.coe_injective
+        (((isMaxRealFlow_minRealCutBetween hW_nn (by simp)).mp hFmax).trans
+          ((source_minCut_bipCap_iff ha hb).2 hHall).symm),
+      cutWeight_bipCap_source]
     exact goodValue_scaleActivePrices_of_subset M p hS1_sub x1
   have hsatB : ∀ i ∈ T1, ∑ g ∈ S1, fsub g i = M.budget i :=
     (Finset.sum_eq_sum_iff_of_le hbip.2.2.2).1 (by rw [Finset.sum_comm, hnet_eq, hS1_tight]; rfl)
