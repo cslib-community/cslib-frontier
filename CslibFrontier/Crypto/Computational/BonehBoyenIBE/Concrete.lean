@@ -39,11 +39,12 @@ and `0`-query sharpness/refutation witnesses ([BonehBoyen2004], [BonehShoup2023]
   predicates `{Within, WithinDBDH}`, stage query-bound admissibility `hqueries`, and explicit
   reduction admissibility `hwithin` directly on the constructed distinguishers
   `bb1SelectiveToDBDH` without deriving a concrete control-profile overhead map from the
-  adversary's stages (`#4088`, `#5285`, `#5739`, matching `SchnorrEavesdrop/Concrete.lean` and
-  `PseudorandomFunction/ToPRGConcrete.lean`). Subject to `#5285`, predicates `Within` /
-  `WithinDBDH` that omit finite-control state count, work-tape count, transition-table size, or
-  description-size bounds permit per-parameter lookup witnesses under pointwise
-  `Game.IndistinguishableWithin`.
+  adversary's stages (`#4088`, `#5285`, `#5739`, matching
+  `CslibFrontier/Crypto/Computational/SchnorrEavesdrop/Concrete.lean` and
+  `CslibFrontier/Crypto/Computational/PseudorandomFunction/ToPRGConcrete.lean`). Subject to
+  `#5285`, predicates `Within` / `WithinDBDH` that omit finite-control state count, work-tape
+  count, transition-table size, or description-size bounds permit per-parameter lookup witnesses
+  under pointwise `Game.IndistinguishableWithin`.
 * `exists_withinDBDHControl_bb1SelectiveToDBDH` unpacks asymptotic `isPPT_bb1SelectiveToDBDH`
   existentially rather than computing an explicit overhead function from adversary resources.
 
@@ -307,7 +308,8 @@ constructed-reduction premise). -/
 
 /-- Conditional algebraic helper step—not a self-contained concrete security reduction—lifting a
 Decision BDH `Game.IndistinguishableWithin` bound over `{Within, WithinDBDH}` (`#4088`, `#5285`,
-`#5739`; cf. `SchnorrEavesdrop/Concrete.lean` and `PseudorandomFunction/ToPRGConcrete.lean`).
+`#5739`; cf. `CslibFrontier/Crypto/Computational/SchnorrEavesdrop/Concrete.lean` and
+`CslibFrontier/Crypto/Computational/PseudorandomFunction/ToPRGConcrete.lean`).
 Assumes caller-supplied stage query-cap admissibility `hqueries` (`WithinBB1QueryBounds`) and
 explicit reduction admissibility `hwithin` directly on the constructed distinguishers
 `bb1SelectiveToDBDH` rather than deriving a finite-control `ControlProfile` overhead map from the
