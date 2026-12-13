@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SpectralPorts
-public import CslibFrontier.Foundations.Combinatorics.Expander.LooplessPorts
+public import CslibFrontier.Foundations.Combinatorics.Expander.SimpleGraph
+import CslibFrontier.Foundations.Combinatorics.Expander.LooplessPorts
 import CslibFrontier.Foundations.Combinatorics.Expander.PoincareSuperposition
 
 /-!
