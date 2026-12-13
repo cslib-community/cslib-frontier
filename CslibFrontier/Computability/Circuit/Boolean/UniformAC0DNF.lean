@@ -590,8 +590,8 @@ private theorem computableInLogSpace_finLookup (M : ℕ) (P : Fin M → Bool) :
   induction M with
   | zero =>
     exact (ComputableInLogSpace.const false :
-      ComputableInLogSpace (fun _ : ℕ => false) encUnary encBool).congr_fun fun j =>
-        (dif_neg (Nat.not_lt_zero j)).symm
+      ComputableInLogSpace (fun _ : ℕ => false) encUnary encBool).congr_fun fun j => by
+        simp
   | succ M ih =>
     have hstep := ComputableInLogSpace.ite
       (by logspace : ComputableInLogSpace (fun j : ℕ => decide (j = M)) encUnary encBool)
