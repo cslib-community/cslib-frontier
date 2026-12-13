@@ -8,6 +8,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ProgrammableROExecution
+import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.AuthenticatedConcrete
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 
@@ -1008,6 +1009,120 @@ example (A : ScopedAdv held Position.party Unit Bool networkQ networkR Oracle)
   exact ⟨h, fun w P q hq y t hy => ⟨(h.commit w).run κ q P hq y t hy,
     preserves_cached false κ P _ y t hy⟩⟩
 
+-- Concrete `Game.IndistinguishableWithin` transfer from `reader_secure` (`AuthEmulatesWithin`),
+-- including `authApplication_indistinguishableWithin` on the compiled `gGame` application.
+example (AQ AR : Type)
+    (A : Cslib.Crypto.Protocols.UC.GlobalPort.ScopedAdv held Position.party AQ AR
+      (RoutedNetQ 2 Unit Unit) (RoutedNetR Bool Unit) (Reply Bool Values))
+    (qA : ℕ → ℕ) (hA : ∀ κ C, (A κ C).IsBounded (qA κ)) :
+    ∃ S : Cslib.Crypto.Protocols.UC.GlobalPort.ScopedAdv held Position.party AQ AR
+        (RoutedNetQ 2 Unit Unit) (RoutedNetR Bool Unit) (Reply Bool Values),
+      (∀ κ C, (S κ C).IsBounded ((Polynomial.X * (1 + 2) + (1 + 1)).eval (κ + qA κ))) ∧
+      Cslib.Crypto.Game.IndistinguishableWithin
+        (Cslib.Crypto.Protocols.UC.GlobalPort.authGame Position.party
+          (resource 2 Bool Values) realReader
+          (Cslib.Crypto.Protocols.UC.GlobalPort.routeAccess A))
+        (Cslib.Crypto.Protocols.UC.GlobalPort.authGame Position.party
+          (resource 2 Bool Values) reinstall
+          (Cslib.Crypto.Protocols.UC.GlobalPort.routeAccess S))
+        (Cslib.Crypto.Protocols.UC.GlobalPort.authWithinCalls Position.party)
+        (fun _ _ => 0) ∧
+      Cslib.Crypto.Game.IndistinguishableWithin
+        (fun test κ => Cslib.Crypto.Protocols.UC.gGame (resource 2 Bool Values)
+          (Cslib.Crypto.Protocols.UC.GlobalPort.bindTarget
+            (Cslib.Crypto.Protocols.UC.GlobalPort.inside held) realReader)
+          (Cslib.Crypto.Protocols.UC.GlobalPort.routeAccess A)
+          (Cslib.Crypto.Protocols.UC.GlobalPort.appTest test) κ)
+        (fun test κ => Cslib.Crypto.Protocols.UC.gGame (resource 2 Bool Values)
+          (Cslib.Crypto.Protocols.UC.GlobalPort.bindTarget
+            (Cslib.Crypto.Protocols.UC.GlobalPort.inside held) reinstall)
+          (Cslib.Crypto.Protocols.UC.GlobalPort.routeAccess S)
+          (Cslib.Crypto.Protocols.UC.GlobalPort.appTest test) κ)
+        Cslib.Crypto.Protocols.UC.gWithinCalls (fun _ _ => 0) := by
+  obtain ⟨S, hS, hInd⟩ := Cslib.Crypto.Protocols.UC.GlobalPort.authEmulatesWithin_to_game
+    reader_secure A qA hA
+  refine ⟨S, hS, ?_, ?_⟩
+  · simpa using hInd
+  · simpa using Cslib.Crypto.Protocols.UC.GlobalPort.authApplication_indistinguishableWithin hInd
+
 end Oracle
+
+section ConcreteTransfers
+
+open Cslib.Crypto
+open Cslib.Crypto.Protocols.UC
+open Cslib.Crypto.Protocols.UC.GlobalPort
+
+-- Sharp `1 / 2` non-programmability separation against `stampedCoinSetup` at `qZ = 2`.
+example (S : _) (κ : ℕ) :
+    ¬ Game.IndistinguishableWithin
+        (authDummyGame (fun _ => none) (stampedCoinSetup Unit)
+          (stampedCoinReaderProto (⟨(), trivial⟩ : (Set.univ : Set Unit))))
+        (authGame (fun _ => none) (stampedCoinSetup Unit)
+          (stampedIndepCoinProto (Set.univ : Set Unit)) S)
+        (authWithinCalls (fun _ => none)) (fun _ _ => (1 / 3 : NNReal)) :=
+  not_authIndistinguishableWithin_stampedCoinSetup
+    ⟨(), trivial⟩ (fun _ => none) S κ (by norm_num)
+
+-- Zero-error dummy emulation of `tagWriteProto` by `tagIdleProto` on `{false}`, and disjoint
+-- concrete composition with `tagReadHybrid` on `{true}`.
+example (qρ : ℕ → ℕ)
+    (hρ : ∀ κ C, (tagReadHybrid ({true} : Set Bool) ⟨true, rfl⟩ κ C).IsBounded (qρ κ)) :
+    ∃ S_D : ScopedAdv ({false} : Set Bool) (fun _ => none)
+        (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)
+        (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit) (fun _ : Bool => Bool),
+      Game.IndistinguishableWithin
+        (authDummyGame (fun _ => none) tagFlagSetup
+          (GlobalPort.compose (tagReadHybrid ({true} : Set Bool) ⟨true, rfl⟩) tagWriteProto))
+        (authGame (fun _ => none) tagFlagSetup
+          (GlobalPort.compose (tagReadHybrid ({true} : Set Bool) ⟨true, rfl⟩) tagIdleProto)
+          (routeAccess (authHybridSim ({false} : Set Bool) ({true} : Set Bool)
+            (fun _ => none) S_D)))
+        (authWithinCalls (fun _ => none)) (fun _ _ => 0) := by
+  obtain ⟨S_D, hSD, hInd⟩ :=
+    authEmulatesDummyWithin_to_game authEmulatesDummyWithin_tagWrite_tagIdle
+  have hdisj : Disjoint ({false} : Set Bool) ({true} : Set Bool) := by simp
+  have ⟨_, hComp⟩ :=
+    authCompose_dummy_indistinguishableWithin hρ hdisj (fun κ => hSD κ) hInd
+  refine ⟨S_D, ?_⟩
+  simpa using hComp
+
+-- Overlapping setup region `E = {false}` breaks composition with concrete advantage `1`.
+example (S : _) (κ : ℕ) :
+    ¬ Game.IndistinguishableWithin
+        (authDummyGame (fun _ => none) tagFlagSetup
+          (GlobalPort.compose (tagReadHybrid ({false} : Set Bool) ⟨false, rfl⟩) tagWriteProto))
+        (authGame (fun _ => none) tagFlagSetup
+          (GlobalPort.compose (tagReadHybrid ({false} : Set Bool) ⟨false, rfl⟩) tagIdleProto) S)
+        (authWithinCalls (fun _ => none)) (fun _ _ => (1 / 2 : NNReal)) :=
+  not_authCompose_indistinguishableWithin_overlap S κ (by norm_num)
+
+-- Definitional checks for `appTest` projections and concrete `authTrans_indistinguishableWithin`.
+example (test : GlobalTest 1 Unit Bool Unit Unit (fun _ : Bool => Unit)) :
+    (appTest (I := Bool) test).corrupted = test.corrupted ∧
+      (appTest (I := Bool) test).aux = test.aux :=
+  ⟨rfl, rfl⟩
+
+example (κ qZ : ℕ)
+    (test : AuthTest 1 Unit Bool (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)
+      (fun _ : Bool => Bool) ({false} : Set Bool) (fun _ => none))
+    (htest : authWithinCalls (fun _ => none) κ qZ test) :
+    ∃ S_D : ScopedAdv ({false} : Set Bool) (fun _ => none)
+        (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)
+        (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit) (fun _ : Bool => Bool),
+      Cslib.Crypto.Game.advantage
+        (authDummyGame (fun _ => none) tagFlagSetup tagWriteProto test κ)
+        (authGame (fun _ => none) tagFlagSetup tagIdleProto (routeAccess S_D) test κ) ≤ 0 := by
+  obtain ⟨S_D, _, hInd⟩ :=
+    authEmulatesDummyWithin_to_game authEmulatesDummyWithin_tagWrite_tagIdle
+  have hRefl : Game.IndistinguishableWithin
+      (authGame (fun _ => none) tagFlagSetup tagIdleProto (routeAccess S_D))
+      (authGame (fun _ => none) tagFlagSetup tagIdleProto (routeAccess S_D))
+      (authWithinCalls (fun _ => none)) (fun _ _ => 0) :=
+    fun _ _ _ _ => le_of_eq (Game.advantage_self _)
+  have hTrans := authTrans_indistinguishableWithin hInd hRefl κ qZ test htest
+  exact ⟨S_D, by simpa [authDummyGame] using hTrans⟩
+
+end ConcreteTransfers
 
 end CslibFrontierTests.Crypto.UCGlobalSetup
