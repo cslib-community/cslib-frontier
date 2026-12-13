@@ -117,6 +117,15 @@ open Finset
 
 namespace Cslib.Electrical
 
+/-- The element seen from the midpoint of a branch that the symmetry axis cuts in half: a
+resistor `R / 2`, a capacitor `2 C` or an inductor `L / 2` carries the same current at half the
+voltage. Other elements are unchanged (they are never cut). -/
+@[expose] def Element.halve : Element → Element
+  | .resistor R => .resistor (R / 2)
+  | .capacitor C => .capacitor (2 * C)
+  | .inductor L => .inductor (L / 2)
+  | e => e
+
 namespace Mirror
 
 variable (S : Mirror)
@@ -603,7 +612,7 @@ private theorem IsTrajectoryOn.diffHalf_law (hS : S.check c = true) (hH : S.half
   rw [← branch_eq] at h1 h2
   have hcur : (fun τ => S.halfCurrent c (i τ) r) = fun τ =>
       S.halfSign c b * ((i τ ⟨b, hb⟩ - S.mapCurrent (i τ) ⟨b, hb⟩) / 2) :=
-    funext fun τ => by rw [halfCurrent, ← hbdef, ← oddCurrent_eq i τ ⟨b, hb⟩]
+    funext fun τ => by rw [halfCurrent, ← hbdef, ← oddCurrent_eq (i τ) ⟨b, hb⟩]
   obtain ⟨-, hctl⟩ := halfCheck_parts hH hb
   rw [hcur]
   by_cases hfix : S.branch b = b

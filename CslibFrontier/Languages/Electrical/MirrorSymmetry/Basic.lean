@@ -46,15 +46,6 @@ with its voltage and its current both negated. -/
   | .resistor _ | .capacitor _ | .inductor _ => true
   | _ => false
 
-/-- The element seen from the midpoint of a branch that the symmetry axis cuts in half: a
-resistor `R / 2`, a capacitor `2 C` or an inductor `L / 2` carries the same current at half the
-voltage. Other elements are unchanged (they are never cut). -/
-@[expose] def Element.halve : Element → Element
-  | .resistor R => .resistor (R / 2)
-  | .capacitor C => .capacitor (2 * C)
-  | .inductor L => .inductor (L / 2)
-  | e => e
-
 /-- A candidate mirror symmetry of a netlist: the image of each node `0, …, nodes` (ground
 first), of each branch, whether each branch is mapped with its terminals exchanged, and the image
 of each input port. Positions beyond the lists are fixed. -/
@@ -325,8 +316,8 @@ theorem oddPotential_eq (hS : S.check c = true) (φ : Fin c.nodes → ℝ) (k : 
   rw [oddPotential, potential_mapPotential hS]
 
 /-- Characterization of `oddCurrent` at a branch index in terms of `S.mapCurrent`. -/
-theorem oddCurrent_eq {nb : ℕ} (i : ℝ → Fin nb → ℝ) (τ : ℝ) (b : Fin nb) :
-    S.oddCurrent (i τ) b = (i τ b - S.mapCurrent (i τ) b) / 2 := by
+theorem oddCurrent_eq {nb : ℕ} (i : Fin nb → ℝ) (b : Fin nb) :
+    S.oddCurrent i b = (i b - S.mapCurrent i b) / 2 := by
   simp [oddCurrent, mapCurrent, current]
 
 /-- **A symmetry maps trajectories to trajectories.** If `(φ, i)` is a trajectory of `c` with
