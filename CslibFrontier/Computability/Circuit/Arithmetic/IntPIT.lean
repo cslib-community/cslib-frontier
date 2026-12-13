@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -15,8 +15,7 @@ public import CslibFrontier.Computability.Complexity.Reduction
 import CslibFrontier.Computability.Circuit.Arithmetic.Encoding.MapOp
 import CslibFrontier.Computability.Circuit.Encoding.MapOp
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
 import CslibFrontier.Tactic.PolyTime
@@ -164,20 +163,6 @@ and modulus zero uses modulus one. -/
   modularOutputs M xs
     (code.1.map fun g => (ArithOp.map (fun z : ℤ => (z % (M : ℤ)).toNat) g.1, g.2), code.2)
 
-/-- The residue of an integer in natural arithmetic: adding `M * |z|` makes it nonnegative. -/
-private theorem toNat_emod_natCast (z : ℤ) (M : ℕ) :
-    (z % (M : ℤ)).toNat = (z + (M : ℤ) * z.natAbs).toNat % M := by
-  rcases Nat.eq_zero_or_pos M with rfl | hM
-  · simp
-  · have hnonneg : 0 ≤ z + (M : ℤ) * z.natAbs := by
-      have h : (z.natAbs : ℤ) ≤ (M : ℤ) * z.natAbs :=
-        le_mul_of_one_le_left (Int.natCast_nonneg _) (by exact_mod_cast hM)
-      omega
-    apply Int.ofNat_inj.mp
-    rw [Int.toNat_of_nonneg (Int.emod_nonneg _ (by exact_mod_cast hM.ne')), Int.natCast_emod,
-      Int.toNat_of_nonneg hnonneg, Int.add_mul_emod_self_left]
-
-attribute [local fun_prop] binary_mod' in
 /-- One multi-tape machine evaluates encoded integer arithmetic circuit codes in polynomial time
 with the modulus supplied in binary. The runtime charges the whole input, including the bit
 lengths of the modulus, the inputs and every integer constant. -/
@@ -187,11 +172,7 @@ theorem computableInPolyTime_intModularOutputs :
   have hres : ComputableInPolyTime
       (fun p : (ℕ × List ℕ × (List (ArithOp ℤ × List ℕ) × List ℕ)) × ℤ =>
         (p.2 % (p.1.1 : ℤ)).toNat) (encProd encIntModularEvalArgs encIntBin) encNat := by
-    refine (by polytime : ComputableInPolyTime
-      (fun p : (ℕ × List ℕ × (List (ArithOp ℤ × List ℕ) × List ℕ)) × ℤ =>
-        (p.2 + (p.1.1 : ℤ) * p.2.natAbs).toNat % p.1.1)
-      (encProd encIntModularEvalArgs encIntBin) encNat).of_enc_eq fun p => ?_
-    rw [toNat_emod_natCast]
+    polytime
   have hcode := computableInPolyTime_code_arithOp_map
     (f := fun (q : ℕ × List ℕ × (List (ArithOp ℤ × List ℕ) × List ℕ)) (z : ℤ) =>
       (z % (q.1 : ℤ)).toNat)
