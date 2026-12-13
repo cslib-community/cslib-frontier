@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Edward Lockhart
 -/
 module
+-- upstream: local-only (tests)
 
 -- Uses `import all` to verify the private cable-subdivision construction (`MultiSubVertex`,
 -- `cableSubdivision`, `cablePartition`, `cableLayeredDigraph`) on `skipDAG` and `laneDAG`.
@@ -94,69 +95,45 @@ example :
   let P := cablePartition skipDAG 2 2 2 (by decide) skipDAG_inDegree_le (by decide)
   let L := cableLayeredDigraph skipDAG 2 2 2 (by decide) skipDAG_top skipDAG_inDegree_le (by decide)
   have hlen : cableLen skipDAG b₀ 0 5 = 4 := skipDAG_cableLen_0_5
-  let v0 : MultiSubVertex skipDAG (cableLen skipDAG b₀) := .orig 0
-  let v4 : MultiSubVertex skipDAG (cableLen skipDAG b₀) :=
-    .sub 0 5 skipDAG_adj_0_5 4 (by decide) (by rw [hlen])
-  let v3 : MultiSubVertex skipDAG (cableLen skipDAG b₀) :=
-    .sub 0 5 skipDAG_adj_0_5 3 (by decide) (by rw [hlen]; decide)
-  let v2 : MultiSubVertex skipDAG (cableLen skipDAG b₀) :=
-    .sub 0 5 skipDAG_adj_0_5 2 (by decide) (by rw [hlen]; decide)
-  let v1 : MultiSubVertex skipDAG (cableLen skipDAG b₀) :=
-    .sub 0 5 skipDAG_adj_0_5 1 (by decide) (by rw [hlen]; decide)
-  let v5 : MultiSubVertex skipDAG (cableLen skipDAG b₀) := .orig 5
-  have hr05 : inEdgeRank skipDAG 0 5 = 0 := by
-    simp [inEdgeRank]
-  have hP0 : P v0 = .init ⟨0, by decide⟩ := rfl
-  have hP4 : P v4 = .cable ⟨5, by decide⟩ ⟨4, by decide⟩ ⟨0, by decide⟩ := by
-    simp [P, v4, cablePartition, initBlockSize, hr05]
-  have hP3 : P v3 = .cable ⟨5, by decide⟩ ⟨3, by decide⟩ ⟨0, by decide⟩ := by
-    simp [P, v3, cablePartition, initBlockSize, hr05]
-  have hP2 : P v2 = .cable ⟨5, by decide⟩ ⟨2, by decide⟩ ⟨0, by decide⟩ := by
-    simp [P, v2, cablePartition, initBlockSize, hr05]
-  have hP1 : P v1 = .cable ⟨5, by decide⟩ ⟨1, by decide⟩ ⟨0, by decide⟩ := by
-    simp [P, v1, cablePartition, initBlockSize, hr05]
-  have hP5 : P v5 = .init ⟨5, by decide⟩ := rfl
+  have hr05 : inEdgeRank skipDAG 0 5 = 0 := by simp [inEdgeRank]
+  let mkSub (k : ℕ) (hk1 : 1 ≤ k) (hk2 : k ≤ 4) : MultiSubVertex skipDAG (cableLen skipDAG b₀) :=
+    .sub 0 5 skipDAG_adj_0_5 k hk1 (hlen ▸ hk2)
+  have hPsub (k : ℕ) (hk1 : 1 ≤ k) (hk2 : k ≤ 4) (hk6 : k < 6) :
+      P (mkSub k hk1 hk2) = .cable ⟨5, by decide⟩ ⟨k, hk6⟩ ⟨0, by decide⟩ := by
+    simp [P, mkSub, cablePartition, initBlockSize, hr05]
   have he04 : L.Adj (.init ⟨0, by decide⟩) (.cable ⟨5, by decide⟩ ⟨4, by decide⟩ ⟨0, by decide⟩) :=
-    ⟨by simp, v0, v4, hP0, hP4, ⟨rfl, hlen.symm⟩⟩
-  have he43 : L.Adj (.cable ⟨5, by decide⟩ ⟨4, by decide⟩ ⟨0, by decide⟩)
-      (.cable ⟨5, by decide⟩ ⟨3, by decide⟩ ⟨0, by decide⟩) :=
-    ⟨by simp, v4, v3, hP4, hP3, ⟨rfl, rfl, rfl⟩⟩
-  have he32 : L.Adj (.cable ⟨5, by decide⟩ ⟨3, by decide⟩ ⟨0, by decide⟩)
-      (.cable ⟨5, by decide⟩ ⟨2, by decide⟩ ⟨0, by decide⟩) :=
-    ⟨by simp, v3, v2, hP3, hP2, ⟨rfl, rfl, rfl⟩⟩
-  have he21 : L.Adj (.cable ⟨5, by decide⟩ ⟨2, by decide⟩ ⟨0, by decide⟩)
-      (.cable ⟨5, by decide⟩ ⟨1, by decide⟩ ⟨0, by decide⟩) :=
-    ⟨by simp, v2, v1, hP2, hP1, ⟨rfl, rfl, rfl⟩⟩
+    ⟨by simp, .orig 0, mkSub 4 (by decide) le_rfl, rfl,
+      hPsub 4 (by decide) le_rfl (by decide), ⟨rfl, hlen.symm⟩⟩
+  have hstep (k : ℕ) (hk1 : 1 ≤ k) (hk2 : k + 1 ≤ 4) (hk6 : k < 6) (hk6' : k + 1 < 6) :
+      L.Adj (.cable ⟨5, by decide⟩ ⟨k + 1, hk6'⟩ ⟨0, by decide⟩)
+        (.cable ⟨5, by decide⟩ ⟨k, hk6⟩ ⟨0, by decide⟩) :=
+    ⟨by simp [Fin.ext_iff], mkSub (k + 1) (by omega) hk2, mkSub k hk1 (by omega),
+      hPsub (k + 1) (by omega) hk2 hk6', hPsub k hk1 (by omega) hk6, ⟨rfl, rfl, rfl⟩⟩
   have he15 : L.Adj (.cable ⟨5, by decide⟩ ⟨1, by decide⟩ ⟨0, by decide⟩) (.init ⟨5, by decide⟩) :=
-    ⟨by simp, v1, v5, hP1, hP5, ⟨rfl, rfl⟩⟩
+    ⟨by simp, mkSub 1 le_rfl (by decide), .orig 5,
+      hPsub 1 le_rfl (by decide) (by decide), rfl, ⟨rfl, rfl⟩⟩
   let p : L.Path (.init ⟨0, by decide⟩) (.init ⟨5, by decide⟩) :=
-    ((((Cslib.LayeredDigraph.Path.ofAdj he04).comp (.ofAdj he43)).comp (.ofAdj he32)).comp
-      (.ofAdj he21)).comp (.ofAdj he15)
+    ((((Cslib.LayeredDigraph.Path.ofAdj he04).comp (.ofAdj (hstep 3 (by decide) le_rfl (by decide)
+      (by decide)))).comp (.ofAdj (hstep 2 (by decide) (by decide) (by decide) (by decide)))).comp
+      (.ofAdj (hstep 1 le_rfl (by decide) (by decide) (by decide)))).comp (.ofAdj he15)
   have hlen_p : p.length = 5 := by
-    have := p.layer_end
-    simpa [L, cableLayeredDigraph, cableBlockLayer] using this.symm
+    simpa [L, cableLayeredDigraph, cableBlockLayer] using p.layer_end.symm
   have hindeg_le : (quotientDigraph G' P).inDegree (.init ⟨5, by decide⟩) ≤ 2 :=
     inDegree_cableQuotient_le skipDAG (by decide) skipDAG_top skipDAG_inDegree_le (by decide) _
-  have h45_orig : G'.Adj (.orig 4) (.orig 5) := by
-    refine ⟨by simp, ?_⟩
-    simp [cableLen, b₀, initBlockSize]
   have he45 : (quotientDigraph G' P).Adj (.init ⟨4, by decide⟩) (.init ⟨5, by decide⟩) :=
-    ⟨by simp, .orig 4, .orig 5, rfl, rfl, h45_orig⟩
+    ⟨by simp, .orig 4, .orig 5, rfl, rfl, ⟨by simp, by simp [cableLen, b₀, initBlockSize]⟩⟩
   have hpair_sub :
       ({.init ⟨4, by decide⟩, .cable ⟨5, by decide⟩ ⟨1, by decide⟩ ⟨0, by decide⟩} :
         Finset (CableBlock (cableNumLayers 6 2 2 2) 2)) ⊆
         (quotientDigraph G' P).inNeighbors (.init ⟨5, by decide⟩) := by
     intro A hA
-    simp only [Finset.mem_insert, Finset.mem_singleton] at hA
-    rcases hA with rfl | rfl
+    rcases Finset.mem_insert.mp hA with rfl | hA
     · exact Digraph.mem_inNeighbors.mpr he45
-    · exact Digraph.mem_inNeighbors.mpr he15
+    · rw [Finset.mem_singleton.mp hA]
+      exact Digraph.mem_inNeighbors.mpr he15
   have hindeg_ge : 2 ≤ (quotientDigraph G' P).inDegree (.init ⟨5, by decide⟩) := by
     rw [← Digraph.card_inNeighbors]
-    have h2 : ({.init ⟨4, by decide⟩, .cable ⟨5, by decide⟩ ⟨1, by decide⟩ ⟨0, by decide⟩} :
-        Finset (CableBlock (cableNumLayers 6 2 2 2) 2)).card = 2 :=
-      Finset.card_pair (by simp)
-    exact h2.symm.le.trans (Finset.card_le_card hpair_sub)
+    exact (Finset.card_pair (by simp)).symm.le.trans (Finset.card_le_card hpair_sub)
   exact ⟨p, hlen_p,
     card_cablePartition_fiber_le skipDAG (by decide) skipDAG_inDegree_le (by decide) (by decide),
     le_antisymm hindeg_le hindeg_ge⟩
@@ -211,71 +188,38 @@ example :
       P x = .cable ⟨2, by decide⟩ ⟨1, by decide⟩ ⟨1, by decide⟩).card = 2 := by
   let b₀ := initBlockSize 2 3 2
   let P := cablePartition laneDAG 2 3 2 (by decide) laneDAG_inDegree_le (by decide)
-  have h04 : laneDAG.Adj 0 4 := by simp
-  have h14 : laneDAG.Adj 1 4 := by simp
-  have h05 : laneDAG.Adj 0 5 := by simp
-  have h15 : laneDAG.Adj 1 5 := by simp
-  have hl04 : cableLen laneDAG b₀ 0 4 = 1 := by simp [cableLen, b₀, initBlockSize]
-  have hl14 : cableLen laneDAG b₀ 1 4 = 1 := by simp [cableLen, b₀, initBlockSize]
-  have hl05 : cableLen laneDAG b₀ 0 5 = 1 := by simp [cableLen, b₀, initBlockSize]
-  have hl15 : cableLen laneDAG b₀ 1 5 = 1 := by simp [cableLen, b₀, initBlockSize]
-  let x04 : MultiSubVertex laneDAG (cableLen laneDAG b₀) := .sub 0 4 h04 1 le_rfl (by rw [hl04])
-  let x14 : MultiSubVertex laneDAG (cableLen laneDAG b₀) := .sub 1 4 h14 1 le_rfl (by rw [hl14])
-  let x05 : MultiSubVertex laneDAG (cableLen laneDAG b₀) := .sub 0 5 h05 1 le_rfl (by rw [hl05])
-  let x15 : MultiSubVertex laneDAG (cableLen laneDAG b₀) := .sub 1 5 h15 1 le_rfl (by rw [hl15])
-  have hr04 : inEdgeRank laneDAG 0 4 = 0 := by
-    change ((laneDAG.inNeighbors 4).filter fun w ↦ w < 0).card = 0
-    simp
-  have hr14 : inEdgeRank laneDAG 1 4 = 1 := by
-    change ((laneDAG.inNeighbors 4).filter fun w ↦ w < 1).card = 1
-    have hsing : (laneDAG.inNeighbors 4).filter (fun w ↦ w < 1) = {0} := by
-      ext w; fin_cases w <;> simp
+  have hlen {u v : Fin 6} (hu : u = 0 ∨ u = 1) (hv : v = 4 ∨ v = 5) :
+      cableLen laneDAG b₀ u v = 1 := by
+    rcases hu with rfl | rfl <;> rcases hv with rfl | rfl <;> simp [cableLen, b₀, initBlockSize]
+  let mkSub (u v : Fin 6) (hu : u = 0 ∨ u = 1) (hv : v = 4 ∨ v = 5) :
+      MultiSubVertex laneDAG (cableLen laneDAG b₀) :=
+    .sub u v ⟨hu, hv⟩ 1 le_rfl (by rw [hlen hu hv])
+  have hr0 (v : Fin 6) : inEdgeRank laneDAG 0 v = 0 := by simp [inEdgeRank]
+  have hr1 {v : Fin 6} (hv : v = 4 ∨ v = 5) : inEdgeRank laneDAG 1 v = 1 := by
+    change ((laneDAG.inNeighbors v).filter fun w ↦ w < 1).card = 1
+    have hsing : (laneDAG.inNeighbors v).filter (fun w ↦ w < 1) = {0} := by
+      rcases hv with rfl | rfl <;> (ext w; fin_cases w <;> simp)
     simp [hsing]
-  have hr05 : inEdgeRank laneDAG 0 5 = 0 := by
-    change ((laneDAG.inNeighbors 5).filter fun w ↦ w < 0).card = 0
-    simp
-  have hr15 : inEdgeRank laneDAG 1 5 = 1 := by
-    change ((laneDAG.inNeighbors 5).filter fun w ↦ w < 1).card = 1
-    have hsing : (laneDAG.inNeighbors 5).filter (fun w ↦ w < 1) = {0} := by
-      ext w; fin_cases w <;> simp
-    simp [hsing]
-  have hP04 : P x04 = .cable ⟨2, by decide⟩ ⟨1, by decide⟩ ⟨0, by decide⟩ := by
-    simp [P, x04, cablePartition, initBlockSize, hr04]
-  have hP14 : P x14 = .cable ⟨2, by decide⟩ ⟨1, by decide⟩ ⟨0, by decide⟩ := by
-    simp [P, x14, cablePartition, initBlockSize, hr14]
-  have hP05 : P x05 = .cable ⟨2, by decide⟩ ⟨1, by decide⟩ ⟨1, by decide⟩ := by
-    simp [P, x05, cablePartition, initBlockSize, hr05]
-  have hP15 : P x15 = .cable ⟨2, by decide⟩ ⟨1, by decide⟩ ⟨1, by decide⟩ := by
-    simp [P, x15, cablePartition, initBlockSize, hr15]
   have hle := card_cablePartition_fiber_le laneDAG (by decide) laneDAG_inDegree_le
     (d' := 3) (b := 2) (by decide) (by decide)
-  constructor
-  · have hsub : ({x04, x14} : Finset _) ⊆
-        Finset.univ.filter fun x ↦ P x = .cable ⟨2, by decide⟩ ⟨1, by decide⟩ ⟨0, by decide⟩ := by
+  have hcard2 {a b : MultiSubVertex laneDAG (cableLen laneDAG b₀)} {B}
+      (ha : P a = B) (hb : P b = B) (hne : a ≠ b) :
+      (Finset.univ.filter fun x ↦ P x = B).card = 2 := by
+    have hsub : ({a, b} : Finset _) ⊆ Finset.univ.filter fun x ↦ P x = B := by
       intro x hx
-      simp only [Finset.mem_insert, Finset.mem_singleton] at hx
-      rcases hx with rfl | rfl
-      · exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hP04⟩
-      · exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hP14⟩
-    have hne : x04 ≠ x14 := by
-      intro h
-      dsimp only [x04, x14] at h
-      have := (MultiSubVertex.sub.injEq ..).mp h
-      exact absurd this.1 (by decide)
-    exact le_antisymm (hle _) ((Finset.card_pair hne).symm.le.trans (Finset.card_le_card hsub))
-  · have hsub : ({x05, x15} : Finset _) ⊆
-        Finset.univ.filter fun x ↦ P x = .cable ⟨2, by decide⟩ ⟨1, by decide⟩ ⟨1, by decide⟩ := by
-      intro x hx
-      simp only [Finset.mem_insert, Finset.mem_singleton] at hx
-      rcases hx with rfl | rfl
-      · exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hP05⟩
-      · exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hP15⟩
-    have hne : x05 ≠ x15 := by
-      intro h
-      dsimp only [x05, x15] at h
-      have := (MultiSubVertex.sub.injEq ..).mp h
-      exact absurd this.1 (by decide)
-    exact le_antisymm (hle _) ((Finset.card_pair hne).symm.le.trans (Finset.card_le_card hsub))
+      rcases Finset.mem_insert.mp hx with rfl | hx
+      · exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, ha⟩
+      · exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_singleton.mp hx) ▸ hb⟩
+    exact le_antisymm (hle B) ((Finset.card_pair hne).symm.le.trans (Finset.card_le_card hsub))
+  have hsub_ne {v : Fin 6} (hv : v = 4 ∨ v = 5) :
+      mkSub 0 v (Or.inl rfl) hv ≠ mkSub 1 v (Or.inr rfl) hv := by
+    intro h
+    exact absurd ((MultiSubVertex.sub.injEq ..).mp h).1 (by decide)
+  refine ⟨hcard2 ?_ ?_ (hsub_ne (Or.inl rfl)), hcard2 ?_ ?_ (hsub_ne (Or.inr rfl))⟩
+  · simp [P, mkSub, cablePartition, initBlockSize, hr0]
+  · simp [P, mkSub, cablePartition, initBlockSize, hr1 (Or.inl rfl)]
+  · simp [P, mkSub, cablePartition, initBlockSize, hr0]
+  · simp [P, mkSub, cablePartition, initBlockSize, hr1 (Or.inr rfl)]
 
 /-! ### 3. Layer-count rounding boundary -/
 

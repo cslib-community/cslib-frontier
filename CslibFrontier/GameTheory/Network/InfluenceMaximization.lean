@@ -13,8 +13,6 @@ public import CslibFrontier.Algorithms.Lean.Submodular.Greedy
 public import CslibFrontier.GameTheory.Network.InfluenceModels
 import CslibFrontier.Foundations.Probability.SecondMoment
 import Mathlib.Probability.Distributions.Bernoulli
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.MeasureTheory.Measure.Haar.Unique
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
