@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pol
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Exponential
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Bounded existential quantification in exponential time
@@ -88,17 +89,9 @@ theorem exists_computableInO_any_enumList {β : Type} {encB : β ↪ List Bool}
     set X := 2 ^ (3 * (n + L))
     have hcost : overhead (x, L) + T (x, L) + S (x, L) ≤ C * 2 ^ (2 * n + 1 + L) := by
       simpa only [length_encProd, encUnary_apply, List.length_replicate] using hC (x, L)
-    have hI : 2 ^ n ≤ X := Nat.pow_le_pow_right (by decide) (by omega)
-    have hsingle : 2 ^ (2 * n + 1 + L) ≤ 2 * X := by
-      calc 2 ^ (2 * n + 1 + L) ≤ 2 ^ (3 * (n + L) + 1) :=
-            Nat.pow_le_pow_right (by decide) (by omega)
-        _ = 2 * X := by rw [pow_succ, Nat.mul_comm]
-  · have hprod : 2 ^ L * 2 ^ (2 * n + 1 + L) ≤ 2 * X := by
-      calc 2 ^ L * 2 ^ (2 * n + 1 + L) = 2 ^ (2 * (n + L) + 1) := by rw [← pow_add]; congr 1; omega
-        _ ≤ 2 ^ (3 * (n + L) + 1) := Nat.pow_le_pow_right (by decide) (by omega)
-        _ = 2 * X := by rw [pow_succ, Nat.mul_comm]
-    have hdouble : (2 ^ L + 1) * 2 ^ (2 * n + 1 + L) ≤ 4 * X := by
-      rw [Nat.add_mul, Nat.one_mul]; omega
+    have hI : 2 ^ n ≤ X := by nat_log
+    have hsingle : 2 ^ (2 * n + 1 + L) ≤ 2 * X := by dsimp only [X]; nat_log
+  · have hdouble : (2 ^ L + 1) * 2 ^ (2 * n + 1 + L) ≤ 4 * X := by dsimp only [X]; nat_log
     calc Ti x + (2 ^ L + 1) * (overhead (x, L) + T (x, L))
         ≤ CI * 2 ^ n + (2 ^ L + 1) * (C * 2 ^ (2 * n + 1 + L)) :=
           Nat.add_le_add (hCI x) (Nat.mul_le_mul_left _ (by omega))

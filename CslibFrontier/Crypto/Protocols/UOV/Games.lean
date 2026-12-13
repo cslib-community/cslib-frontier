@@ -127,11 +127,11 @@ theorem IdealKeyMaterial.publicMap_vanishesOn (key : IdealKeyMaterial F v o) :
 input hiding. Enumerating all linear equivalences is a finite model, not an efficiency claim. -/
 @[expose] noncomputable def idealKeyGen (F : Type) [Field F] [Fintype F] [DecidableEq F]
     (v o : ℕ) :
-    ProbComp (MultivariateQuadraticMap F (Fin (v + o)) (Fin o) × IdealKeyMaterial F v o) := by
+    ProbComp (MultivariateQuadraticMap F (Fin (v + o)) (Fin o) × IdealKeyMaterial F v o) :=
   letI : Fintype ((Fin (v + o) → F) ≃ₗ[F] (Fin (v + o) → F)) := FunLike.fintype _
   letI : Nonempty ((Fin (v + o) → F) ≃ₗ[F] (Fin (v + o) → F)) :=
     ⟨LinearEquiv.refl F _⟩
-  exact do
+  do
     let coefficients ← ProbComp.uniform (Fin o → Matrix (Fin (v + o)) (Fin (v + o)) F)
     let inputEquiv ← ProbComp.uniform ((Fin (v + o) → F) ≃ₗ[F] (Fin (v + o) → F))
     let key : IdealKeyMaterial F v o := ⟨coefficients, inputEquiv⟩

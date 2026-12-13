@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.Spread.Basic
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Talagrand's thinning conjectures and their elementary implication
@@ -74,10 +75,7 @@ theorem conjecture78At_of_conjecture711At {α : ℝ} (hα : 0 < α)
   calc _ ≤ ∑ J, (ν J).toReal * (productProb p A * coverScore (α * p) η J) :=
           sum_le_sum fun J _ => mul_le_mul_of_nonneg_left (hη J) ENNReal.toReal_nonneg
     _ = productProb p A * (∑ J, (ν J).toReal * coverScore (α * p) η J) := by
-          rw [mul_sum]
-          apply sum_congr rfl
-          intro J _
-          ring
+          sum_ring
     _ ≤ productProb p A * 1 := mul_le_mul_of_nonneg_left
       (average_coverScore_le_one (mul_pos hα hp) hν η) hb
     _ = _ := mul_one _

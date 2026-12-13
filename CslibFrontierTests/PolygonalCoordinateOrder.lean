@@ -7,11 +7,9 @@ Authors: Erik Demaine
 module
 -- upstream: local-only (ordinary coordinate-order clients)
 
-public import CslibFrontier.Foundations.Geometry.Polygonal.CoordinateOrder
-public import CslibFrontier.Foundations.Geometry.Polygonal.RadialOrder
+public import CslibFrontier.Foundations.Geometry.Polygonal.AngleOrder
 public import CslibFrontier.Foundations.Geometry.Polygonal.Join
 public import CslibFrontier.Foundations.Geometry.Polygonal.Segment
-import CslibFrontier.Foundations.Geometry.Polygonal.Reverse
 import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 import Mathlib.Order.Fin.Basic
 import Mathlib.Tactic.FinCases

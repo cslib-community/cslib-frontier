@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.Karger.Memory.Layout
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # The contraction structure over memory: contraction
@@ -582,17 +583,15 @@ theorem wp_contract {s : Memory.State} (hs : Inv L w s) {u v : ℕ}
     (by simpa using hm₂))
   · exact fun _ s' t ⟨hf, hfr, habs', hs', ht⟩ => ⟨hf, hfr, habs', hs', by omega⟩
   · have hout := L.not_owns_of_not_mem ha
-    simp only [hfr₂ a hout.1, Function.update_of_ne (hout.2.2.2 u (by omega)),
-      Function.update_of_ne hout.2.2.1]
-  · simp only [hfr₂ _ L.not_owns_total, Function.update_of_ne (L.total_ne_degree u),
-      Function.update_self]
+    rw [hfr₂ a hout.1]
+    update_simp [hout.2.2.2 u (by omega), hout.2.2.1]
+  · rw [hfr₂ _ L.not_owns_total]
+    update_simp [L.total_ne_degree]
   · intro a ha
     rw [hfr₂ _ (L.not_owns_degree (a.isLt.trans_le hk))]
-    dsimp only
     rcases eq_or_ne a u' with rfl | hau
     · exact Function.update_self _ _ _
-    · rw [Function.update_of_ne (fun h => hau (Fin.ext (Nat.add_left_cancel h))),
-        Function.update_of_ne (L.total_ne_degree a).symm, hdeg a,
-        rowDeg_mergePair_other hW huv' hau ha]
+    · update_simp [Fin.val_ne_of_ne hau, L.total_ne_degree] using
+        (hdeg a).trans (rowDeg_mergePair_other hW huv' hau ha).symm
 
 end Cslib.Algorithms.Lean.Karger.Memory

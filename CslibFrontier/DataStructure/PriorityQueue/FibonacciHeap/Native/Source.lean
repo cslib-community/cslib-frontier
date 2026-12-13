@@ -102,8 +102,8 @@ theorem link_scatterList_eq_iterate {n : ℕ} (L : Record.Layout (Cell.ok n))
     (w fuel : ℕ) (prep : Bool) (k x md : ℕ) :
     DataStructure.link (L.methods w) (scatterList fuel prep k x md) = (do
       let a ← Realization.iterate
-        (fun q : (ℕ × Bool) × (ℕ × ℕ) =>
-          DataStructure.link (L.methods w) (scatterListStep q.1.1 q.1.2 q.2))
+        (fun (((fuel', prep'), state) : (ℕ × Bool) × (ℕ × ℕ)) =>
+          DataStructure.link (L.methods w) (scatterListStep fuel' prep' state))
         (fuel, prep) k (x, md)
       pure a.2) := by
   induction k generalizing x md with
@@ -229,9 +229,9 @@ theorem link_scatter_eq_boundedWhile {n : ℕ} (L : Record.Layout (Cell.ok n))
     (w fuel u md : ℕ) :
     DataStructure.link (L.methods w) (scatter fuel u md) = (do
       let a ← Realization.boundedWhile
-        (fun (_ : Unit) (a : Option ℕ × ℕ) => Realization.optionWords a.1 0 ≠ 0)
-        (fun a : Unit × (Option ℕ × ℕ) => DataStructure.link (L.methods w)
-          (scatterStep (Realization.optionWords a.2.1 1, a.2.2)))
+        (fun (_ : Unit) ((root, _) : Option ℕ × ℕ) => Realization.optionWords root 0 ≠ 0)
+        (fun ((_, (root, curMd)) : Unit × (Option ℕ × ℕ)) => DataStructure.link (L.methods w)
+          (scatterStep (Realization.optionWords root 1, curMd)))
         () fuel (some u, md)
       pure a.2) := by
   induction fuel generalizing u md with

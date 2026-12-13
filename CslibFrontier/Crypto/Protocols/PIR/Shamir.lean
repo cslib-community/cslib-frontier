@@ -9,13 +9,12 @@ module
 
 public import Cslib.Crypto.Protocols.SecretSharing.Shamir
 public import CslibFrontier.Crypto.Protocols.PIR.Collusion
-public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Product
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Semantics
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # Polynomial Shamir `t`-private information retrieval
@@ -49,7 +48,7 @@ sharing ([Shamir][Shamir1979]; `Cslib.Crypto.Protocols.SecretSharing.Shamir`):
   `Scheme.rows (Fin ℓ)`, balanced `|S|`-server PIR communicating at most
   `|S| * ((d + 1) * ℓ * ⌈log₂ |F|⌉)` bits for `n ≤ ℓ ^ (d + 1)` when `d * t < |S|`
   (`hasTPrivateScheme_rows_of_le_pow`, instantiated over `ZMod p` for primes `p > k` via
-  `zmodShamirParams` in `hasTPrivateScheme_prime_of_le_pow` and
+  `Shamir.zmodShamirParams` in `hasTPrivateScheme_prime_of_le_pow` and
   `hasTPrivateScheme_prime_rows_of_le_pow`).
 * **Sharpness of the collusion threshold (`not_isTPrivate_succ_shamir`,
   `not_isTPrivate_succ_shamirCube`).** Any `t + 1` colluding servers are authorized in Shamir
@@ -75,8 +74,6 @@ sharing ([Shamir][Shamir1979]; `Cslib.Crypto.Protocols.SecretSharing.Shamir`):
 
 * `Cslib.Crypto.Protocols.PIR.shamir`: linear Shamir `t`-private PIR over a finite field `F`.
 * `Cslib.Crypto.Protocols.PIR.shamirCube`: degree-`d` polynomial `t`-private PIR on `D → ι`.
-* `Cslib.Crypto.Protocols.PIR.zmodShamirParams`: canonical `Shamir.Params (ZMod p) (Fin k)` for
-  `t < k < p` with `p` prime.
 
 ## Main results
 
@@ -161,7 +158,7 @@ of query vectors, independent of the queried index. -/
 theorem eval_coalitionQuery_shamir {ι : Type} [Fintype ι] [DecidableEq ι] [DecidableEq S]
     (params : Shamir.Params F S) (T : Finset S) (hT : T.card ≤ params.threshold) (i : ι) :
     ProbComp.eval ((shamir ι params).coalitionQuery T i) = PMF.uniformOfFintype (T → ι → F) := by
-  rw [Scheme.eval_coalitionQuery, shamir]
+  rw [IndexedScheme.eval_coalitionQuery, shamir]
   simp only [pmf_norm, ProbComp.eval_uniform]
   exact Shamir.uniformOfFintype_map_restrict_share_pi params T hT
     (fun j => if j = i then 1 else 0)
@@ -170,7 +167,8 @@ theorem eval_coalitionQuery_shamir {ι : Type} [Fintype ι] [DecidableEq ι] [De
 theorem isTPrivate_shamir {ι : Type} [Fintype ι] [DecidableEq ι] (params : Shamir.Params F S) :
     (shamir ι params).IsTPrivate params.threshold := by
   classical
-  exact (Scheme.isTPrivate_iff _ _).2 fun T hT i i' => by simp [eval_coalitionQuery_shamir, hT]
+  exact (IndexedScheme.isTPrivate_iff _ _).2 fun T hT i i' => by
+    simp [eval_coalitionQuery_shamir, hT]
 
 /-- On every supported query draw of `PIR.shamir`, Lagrange interpolation at `0` of the honest
 server answers equals `1` if `x i = true` and `0` if `x i = false`. -/
@@ -200,8 +198,21 @@ theorem reconstruct_answer_shamir {ι : Type} [Fintype ι] [DecidableEq ι]
 theorem isCorrect_shamir {ι : Type} [Fintype ι] [DecidableEq ι] (params : Shamir.Params F S) :
     (shamir ι params).IsCorrect := by
   classical
-  exact (Scheme.isCorrect_iff _).2 fun x i r q hrq => by
+  exact (IndexedScheme.isCorrect_iff _).2 fun x i r q hrq => by
     by_cases hxi : x i <;> simp [reconstruct_shamir, reconstruct_answer_shamir params x i hrq, hxi]
+
+/-- Any authorized coalition `T` (`params.threshold + 1 ≤ T.card`) reconstructs coordinate indicator
+`i₀` from `PIR.shamir` queries as `1` if `i₀ = idx` and `0` otherwise. -/
+theorem reconstruct_coalitionQuery_shamir {ι : Type} [Fintype ι] [DecidableEq ι]
+    (params : Shamir.Params F S) {T : Finset S} (hT : params.threshold + 1 ≤ T.card)
+    (i₀ idx : ι) :
+    (ProbComp.eval ((shamir ι params).coalitionQuery T idx)).map
+        (fun (qT : T → ι → F) => Shamir.reconstruct params T (fun s => qT s i₀)) =
+      PMF.pure (if i₀ = idx then (1 : F) else 0) := by
+  have hauth : Shamir.authorized params T := by rw [Shamir.authorized]; exact hT
+  rw [IndexedScheme.eval_coalitionQuery, shamir, ProbComp.eval_bind]
+  simp only [ProbComp.eval_pure, ProbComp.eval_uniform, PMF.map_bind, PMF.pure_map,
+    Shamir.reconstruct_share_eq_secret params _ _ hauth, PMF.bind_const]
 
 /-- **Sharpness of the collusion threshold**: `(params.threshold + 1)` servers are authorized in
 Shamir secret sharing and can reconstruct the target index, so `PIR.shamir` is not
@@ -213,14 +224,7 @@ theorem not_isTPrivate_succ_shamir {ι : Type} [Fintype ι] [DecidableEq ι] [No
   obtain ⟨i₀, i₁, hne⟩ := exists_pair_ne ι
   obtain ⟨T, -, hcard⟩ :=
     Finset.exists_subset_card_eq (Nat.succ_le_of_lt params.threshold_lt_card)
-  have hT : Shamir.authorized params T := by rw [Shamir.authorized, hcard]
-  have hrec (idx : ι) :
-      (ProbComp.eval ((shamir ι params).coalitionQuery T idx)).map
-          (fun (qT : T → ι → F) => Shamir.reconstruct params T (fun s => qT s i₀)) =
-        PMF.pure (if i₀ = idx then (1 : F) else 0) := by
-    rw [Scheme.eval_coalitionQuery, shamir, ProbComp.eval_bind]
-    simp only [ProbComp.eval_pure, ProbComp.eval_uniform, PMF.map_bind, PMF.pure_map,
-      Shamir.reconstruct_share_eq_secret params _ _ hT, PMF.bind_const]
+  have hrec := reconstruct_coalitionQuery_shamir params hcard.ge i₀
   exact Probability.PMF.ne_of_map_eq_pure (hrec i₀) (hrec i₁) (by simp [hne])
     (hpriv.eval_coalitionQuery_eq T hcard.le i₀ i₁)
 
@@ -233,7 +237,7 @@ theorem eval_coalitionQuery_shamirCube {D ι : Type} [Fintype D] [DecidableEq D]
       PMF.uniformOfFintype (T → D → ι → F) := by
   let cur := Equiv.curry D ι (Shamir.Randomness params)
   let outCur := Equiv.arrowCongr (Equiv.refl T) (Equiv.curry D ι F)
-  simp only [Scheme.eval_coalitionQuery, shamirCube, pmf_norm, ProbComp.eval_uniform]
+  simp only [IndexedScheme.eval_coalitionQuery, shamirCube, pmf_norm, ProbComp.eval_uniform]
   change (PMF.uniformOfFintype _).map _ = _
   have hcomp : ((fun (r : D → ι → Shamir.Randomness params) (s : T) l u =>
       Shamir.share params (r l u) (if u = i l then 1 else 0) s) ∘ cur) =
@@ -247,8 +251,21 @@ theorem isTPrivate_shamirCube {D ι : Type} [Fintype D] [DecidableEq D] [Fintype
     (params : Shamir.Params F S) :
     (shamirCube D ι params).IsTPrivate params.threshold := by
   classical
-  exact (Scheme.isTPrivate_iff _ _).2 fun T hT i i' => by
+  exact (IndexedScheme.isTPrivate_iff _ _).2 fun T hT i i' => by
     simp [eval_coalitionQuery_shamirCube, hT]
+
+/-- Any authorized coalition `T` (`params.threshold + 1 ≤ T.card`) reconstructs coordinate
+indicator `(l₀, u₀)` from `PIR.shamirCube` queries as `1` if `u₀ = idx l₀` and `0` otherwise. -/
+theorem reconstruct_coalitionQuery_shamirCube {D ι : Type} [Fintype D] [DecidableEq D]
+    [Fintype ι] [DecidableEq ι] (params : Shamir.Params F S) {T : Finset S}
+    (hT : params.threshold + 1 ≤ T.card) (l₀ : D) (u₀ : ι) (idx : D → ι) :
+    (ProbComp.eval ((shamirCube D ι params).coalitionQuery T idx)).map
+        (fun (qT : T → D → ι → F) => Shamir.reconstruct params T (fun s => qT s l₀ u₀)) =
+      PMF.pure (if u₀ = idx l₀ then (1 : F) else 0) := by
+  have hauth : Shamir.authorized params T := by rw [Shamir.authorized]; exact hT
+  rw [IndexedScheme.eval_coalitionQuery, shamirCube, ProbComp.eval_bind]
+  simp only [ProbComp.eval_pure, ProbComp.eval_uniform, PMF.map_bind, PMF.pure_map,
+    Shamir.reconstruct_share_eq_secret params _ _ hauth, PMF.bind_const]
 
 /-- **Sharpness of the collusion threshold for `PIR.shamirCube`**: even when `|S| > |D| * t`
 servers are used for degree-`d t` reconstruction, any `params.threshold + 1` colluding servers can
@@ -263,14 +280,7 @@ theorem not_isTPrivate_succ_shamirCube {D ι : Type} [Fintype D] [DecidableEq D]
   obtain ⟨u₀, u₁, hne⟩ := exists_pair_ne ι
   obtain ⟨T, -, hcard⟩ :=
     Finset.exists_subset_card_eq (Nat.succ_le_of_lt params.threshold_lt_card)
-  have hT : Shamir.authorized params T := by rw [Shamir.authorized, hcard]
-  have hrec (idx : D → ι) :
-      (ProbComp.eval ((shamirCube D ι params).coalitionQuery T idx)).map
-          (fun (qT : T → D → ι → F) => Shamir.reconstruct params T (fun s => qT s l₀ u₀)) =
-        PMF.pure (if u₀ = idx l₀ then (1 : F) else 0) := by
-    rw [Scheme.eval_coalitionQuery, shamirCube, ProbComp.eval_bind]
-    simp only [ProbComp.eval_pure, ProbComp.eval_uniform, PMF.map_bind, PMF.pure_map,
-      Shamir.reconstruct_share_eq_secret params _ _ hT, PMF.bind_const]
+  have hrec := reconstruct_coalitionQuery_shamirCube params hcard.ge l₀ u₀
   exact Probability.PMF.ne_of_map_eq_pure (hrec fun _ => u₀) (hrec fun _ => u₁) (by simp [hne])
     (hpriv.eval_coalitionQuery_eq T hcard.le (fun _ => u₀) (fun _ => u₁))
 
@@ -298,15 +308,12 @@ theorem reconstruct_answer_shamirCube {D ι : Type} [Fintype D] [DecidableEq D]
     simp only [poly, term, _root_.Polynomial.eval_finsetSum]
     refine Finset.sum_congr rfl fun j _ => ?_
     by_cases hxj : x j <;> simp [hxj, _root_.Polynomial.eval_prod, factor, Shamir.share]
-  have hpoly_deg : poly.degree < Fintype.card S :=
-    _root_.Polynomial.degree_le_natDegree.trans_lt <| WithBot.coe_lt_coe.2 <|
-      (_root_.Polynomial.natDegree_sum_le_of_forall_le _ _ fun j _ => by
-        by_cases hxj : x j
-        · simp only [term, hxj, ↓reduceIte]
-          exact (_root_.Polynomial.natDegree_prod_le _ _).trans
-            ((Finset.sum_le_sum fun l _ => Shamir.Polynomial.natDegree_sharingPolynomial_le _ _
-              (Shamir.Polynomial.tailPolynomial_degree_lt _ _)).trans_eq (by simp))
-        · simp [term, hxj]).trans_lt hdeg
+  have hpoly_deg : poly.degree < Fintype.card S := by
+    have _ (l : D) (u : ι) : (factor l u).natDegree ≤ params.threshold :=
+      Shamir.Polynomial.natDegree_sharingPolynomial_le _ _
+        (Shamir.Polynomial.tailPolynomial_degree_lt _ _)
+    nat_degree
+    by_cases hxj : x ‹_› <;> simp only [term, hxj, Bool.false_eq_true, ↓reduceIte] <;> nat_degree
   dsimp only [shamirCube]
   rw [hans,
     Shamir.Polynomial.reconstruct_eq_constantCoeff_of_eval_eq params.point_injective hpoly_deg]
@@ -329,7 +336,7 @@ theorem isCorrect_shamirCube {D ι : Type} [Fintype D] [DecidableEq D] [Fintype 
     (params : Shamir.Params F S) (hdeg : Fintype.card D * params.threshold < Fintype.card S) :
     (shamirCube D ι params).IsCorrect := by
   classical
-  exact (Scheme.isCorrect_iff _).2 fun x i r q hrq => by
+  exact (IndexedScheme.isCorrect_iff _).2 fun x i r q hrq => by
     by_cases hxi : x i <;>
       simp [reconstruct_shamirCube, reconstruct_answer_shamirCube params hdeg x i hrq, hxi]
 
@@ -422,39 +429,14 @@ theorem hasTPrivateScheme_rows_of_le_pow (params : Shamir.Params F S) {n d ℓ :
 
 end ShamirBounds
 
-/-- Canonical Shamir parameters for `k` servers over `ZMod p` using evaluation points `1, …, k`
-when `t < k < p` for a prime `p`. -/
-def zmodShamirParams {t k p : ℕ} [Fact p.Prime] (htk : t < k) (hkp : k < p) :
-    Shamir.Params (ZMod p) (Fin k) where
-  threshold := t
-  threshold_lt_card := by simpa using htk
-  point s := ((s.val + 1 : ℕ) : ZMod p)
-  point_injective := by
-    intro s₁ s₂ h
-    have hv := congrArg ZMod.val h
-    rw [ZMod.val_natCast_of_lt (by omega), ZMod.val_natCast_of_lt (by omega)] at hv
-    exact Fin.ext (by omega)
-  point_nonzero s := by
-    intro h
-    have hv := congrArg ZMod.val h
-    rw [ZMod.val_natCast_of_lt (by omega), ZMod.val_zero] at hv
-    omega
-
-@[simp] theorem threshold_zmodShamirParams {t k p : ℕ} [Fact p.Prime] (htk : t < k) (hkp : k < p) :
-    (zmodShamirParams htk hkp).threshold = t := by
-  rw [zmodShamirParams]
-
-@[simp] theorem point_zmodShamirParams {t k p : ℕ} [Fact p.Prime] (htk : t < k) (hkp : k < p)
-    (s : Fin k) : (zmodShamirParams htk hkp).point s = ((s.val + 1 : ℕ) : ZMod p) := by
-  rw [zmodShamirParams]
-
 /-- Concrete prime-field `t`-private `k`-server polynomial PIR for `d * t < k < p` and
 `n ≤ ℓ ^ d`. -/
 theorem hasTPrivateScheme_prime_of_le_pow {n d ℓ t k p : ℕ} [Fact p.Prime]
     (hdeg : d * t < k) (hd : 0 < d) (hkp : k < p) (hn : n ≤ ℓ ^ d) :
     HasTPrivateScheme (Fin n) t k (k * ((d * ℓ + 1) * Nat.clog 2 p)) := by
   simpa [ZMod.card] using hasTPrivateScheme_of_le_pow
-    (zmodShamirParams ((Nat.le_mul_of_pos_left t hd).trans_lt hdeg) hkp) (by simpa using hdeg) hn
+    (Shamir.zmodShamirParams ((Nat.le_mul_of_pos_left t hd).trans_lt hdeg) hkp)
+    (by simpa using hdeg) hn
 
 /-- Concrete prime-field `rows`-balanced `t`-private `k`-server polynomial PIR for `d * t < k < p`
 and `n ≤ ℓ ^ (d + 1)` (weaker finite-field communication variant of
@@ -464,6 +446,6 @@ theorem hasTPrivateScheme_prime_rows_of_le_pow {n d ℓ t k p : ℕ} [Fact p.Pri
     (htk : t < k) (hdeg : d * t < k) (hkp : k < p) (hn : n ≤ ℓ ^ (d + 1)) :
     HasTPrivateScheme (Fin n) t k (k * ((d + 1) * ℓ * Nat.clog 2 p)) := by
   simpa [ZMod.card] using
-    hasTPrivateScheme_rows_of_le_pow (zmodShamirParams htk hkp) (by simpa using hdeg) hn
+    hasTPrivateScheme_rows_of_le_pow (Shamir.zmodShamirParams htk hkp) (by simpa using hdeg) hn
 
 end Cslib.Crypto.Protocols.PIR

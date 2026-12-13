@@ -338,7 +338,8 @@ private theorem hLift4_unique {H_lift : List (IndexedEdge 4)} (hsub : H_lift.Sub
     hmsf.1.2.1 (fun _ _ => ⟨Finset.mem_univ _, Finset.mem_univ _⟩)
   simp only [Finset.card_univ, Fintype.card_fin, contractEdgeList, List.length_map] at hlen
   rcases H_lift with _ | ⟨x, r⟩
-  · have hrel := congrArg (fun p : Partition 2 => p.rel 0 1) hmsf.1.2.2; revert hrel; decide
+  · have hrel := congrArg (fun p : DisjointSet.Partition 2 => p.rel 0 1) hmsf.1.2.2
+    revert hrel; decide
   · have hr : r = [] :=
       List.eq_nil_of_length_eq_zero (by simp only [List.length_cons] at hlen; omega)
     subst hr; have hx := hsub.subset List.mem_cons_self

@@ -11,15 +11,11 @@ public import CslibFrontier.Computability.Complexity.Parameterized.Kernelization
 public import CslibFrontier.Computability.Complexity.Problems.VertexCover
 import CslibFrontier.Computability.Complexity.FineGrained.ExhaustiveSearch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.IterateWhile
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import Mathlib.Data.Nat.Bitwise
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.List.Finset
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Fixed-parameter tractability of vertex cover
@@ -182,12 +178,8 @@ private theorem exists_isCover_foldBranch {G : Graph} {S : Finset ℕ}
   obtain ⟨bs, hbs, hsub, hnodup, hcov | hlen⟩ := exists_foldBranch_subset G hS m
   · exact ⟨bs, hbs, hcov⟩
   · refine ⟨bs, hbs, isCover_eq_true_iff.mpr fun u hu v hv hadj => ?_⟩
-    have hsub' : (foldBranch G bs).toFinset ⊆ S :=
-      fun w hw => hsub w (List.mem_toFinset.mp hw)
-    have heq : (foldBranch G bs).toFinset = S :=
-      Finset.eq_of_subset_of_card_le hsub'
-        (by simpa [List.toFinset_card_of_nodup hnodup, hlen] using hm)
-    simpa only [← heq, List.mem_toFinset] using hS u hu v hv hadj
+    have hmem := fun {x} => hnodup.mem_of_subset_of_card_le_length hsub (hlen ▸ hm) (x := x)
+    exact (hS u hu v hv hadj).imp hmem hmem
 
 /-- **Completeness of the bounded search tree.** A graph `G` has a vertex cover of at most `m`
 declared vertices if and only if some `i < 2 ^ m` leads to a cover along the path of length `m`
@@ -289,17 +281,12 @@ open ComputableInPolyTime in
 private theorem computableInPolyTime_branchBits :
     ComputableInPolyTime (fun s : Cand => (List.range s.1.2).map s.2.testBit)
       encCand (encList encBool) := by
-  have heq : (fun s : Cand => (List.range s.1.2).map s.2.testBit) =
-      fun s => (List.range s.1.2).map fun j => (encNat s.2).getD j false := by
-    funext s
-    congr 1 with j : 1
-    rw [Nat.testBit_eq_inth]
-    rfl
-  rw [heq]
-  exact mapWithInput (range.comp ((snd _ _).comp (fst _ _)))
-    (bitsGetDWithInput
-      ((of_eq (f := encNat) (encIn := encNat) (encOut := encBits) fun _ => rfl).comp
-        ((snd _ _).comp (fst _ _))) (snd _ _) false)
+  refine (by polytime : ComputableInPolyTime
+    (fun s : Cand => (List.range s.1.2).map fun j => (encNat s.2).getD j false)
+    encCand (encList encBool)).of_enc_eq fun s => congrArg _ (by
+      congr 1 with j : 1
+      rw [Nat.testBit_eq_inth]
+      rfl)
 
 open ComputableInPolyTime in
 /-- Following a root-to-leaf path in the bounded search tree is polynomial-time. -/
@@ -307,12 +294,9 @@ private theorem computableInPolyTime_foldBranch :
     ComputableInPolyTime
       (fun s : Cand => foldBranch s.1.1.graph ((List.range s.1.2).map s.2.testBit))
       encCand (encList encNat) := by
-  have hG : ComputableInPolyTime (fun s : Cand => s.1.1.graph) encCand encGraph := by fun_prop
-  have hgrowth_poly : PolyBounded (fun s : Cand => (encCand s).length)
-      (fun s : Cand => 2 * (encGraph s.1.1.graph).length + 2) :=
-    ((PolyBounded.const 2).mul hG.polyBounded_length).add (.const 2)
+  have hG : ComputableInPolyTime (fun s : Cand => s.1.1.graph) encCand encGraph := by polytime
   exact foldlWith_of_bounded_growth hG computableInPolyTime_branchBits (const [])
-    computableInPolyTime_branchStep hgrowth_poly
+    computableInPolyTime_branchStep (by growth_poly)
     fun s C b _ => length_encList_branchStep_le s.1.1.graph C b
 
 open ComputableInPolyTime in
@@ -324,18 +308,9 @@ private theorem computableInPolyTime_checkCand :
         decide (s.1.2 = s.1.1.k) &&
           isCover s.1.1.graph (foldBranch s.1.1.graph ((List.range s.1.2).map s.2.testBit)))
       encCand encBool := by
-  have hcov : ComputableInPolyTime
-      (fun s : Cand => isCover s.1.1.graph
-        (foldBranch s.1.1.graph ((List.range s.1.2).map s.2.testBit)))
-      encCand encBool :=
-    computableInPolyTime_isCover.comp
-      ((show ComputableInPolyTime (fun s : Cand => s.1.1.graph) encCand encGraph
-        by fun_prop).prod computableInPolyTime_foldBranch)
-  exact bool_and'
-    (((unary_to_binary.comp ((snd _ _).comp (fst _ _))).beq
-      (show ComputableInPolyTime (fun s : Cand => s.1.1.k) encCand encNat by fun_prop)).of_enc_eq
-      fun _ => by simp [beq_eq_decide])
-    hcov
+  have _ := computableInPolyTime_foldBranch
+  have _ : ComputableInPolyTime (fun s : Cand => s.1.2) encCand encNat := by polytime
+  polytime
 
 end VertexCover
 

@@ -58,7 +58,7 @@ it, its word list must be computable in polynomial time, and the time bound at t
 polynomial in `|encIn a|`. -/
 theorem Program.DecidesInTime.mem_P_of_width
     (hop : ∀ op : B.Op, Turing.MultiTapeTM.ComputableInPolyTime (B.genericModel.checkedOp op)
-      encWidthOperands (encOption encNat))
+      encWidthOperands (encSilentOption encNat))
     {p : Program B r} {encode : ℕ → α → List ℕ} {A : Set α} {time : α → ℕ → ℕ}
     {allowed : α → ℕ → Prop} (h : p.DecidesInTime encode A time allowed) {width : α → ℕ}
     (hwidth : Turing.MultiTapeTM.ComputableInPolyTime width encIn encUnary)
@@ -79,7 +79,7 @@ list `encode a` is computable in polynomial time from `encIn a`, and `size a` is
 bounded in `|encIn a|`. -/
 theorem Program.DecidesInTime.mem_P
     (hop : ∀ op : B.Op, Turing.MultiTapeTM.ComputableInPolyTime (B.genericModel.checkedOp op)
-      encWidthOperands (encOption encNat))
+      encWidthOperands (encSilentOption encNat))
     {p : Program B r} {encode : α → List ℕ} {A : Set α} {size : α → ℕ} {T : ℕ → ℕ} {k : ℕ}
     (hT : PolynomiallyBounded T) (hsize : PolyBounded (fun a => (encIn a).length) size)
     (hencode : Turing.MultiTapeTM.ComputableInPolyTime encode encIn (encList encNat))
@@ -96,7 +96,7 @@ computable in polynomial time and a size measure polynomially bounded in the enc
 length. -/
 theorem UniformPolynomialTime.mem_P
     (hop : ∀ op : B.Op, Turing.MultiTapeTM.ComputableInPolyTime (B.genericModel.checkedOp op)
-      encWidthOperands (encOption encNat))
+      encWidthOperands (encSilentOption encNat))
     {encode : α → List ℕ} {A : Set α} {size : α → ℕ}
     (h : UniformPolynomialTime B A (fun _ => encode) size)
     (hsize : PolyBounded (fun a => (encIn a).length) size)
@@ -122,25 +122,15 @@ theorem uniformPolynomialTime_of_mem_P {A : Set α} (h : A ∈ Cslib.Complexity.
       (fun a => (encIn a).length) := by
   obtain ⟨f, ⟨t, s, ht, -, K, Q, hfin, tm, htm⟩, hA⟩ := h
   have := Fintype.ofFinite Q
-  -- The words of the simulator stay below `D (n + 1) ^ e`.
-  have hS : PolynomiallyBounded fun n => simBound K (Fintype.card Q) n (t n) := by
-    unfold simBound
-    fun_prop
-  obtain ⟨D, e, hD⟩ := polynomiallyBounded_iff_le.1 hS
+  obtain ⟨c, hc, hsim⟩ := exists_logWidth_simProgram ht tm (fun a => (htm a).runFrom_of_le le_rfl)
+    2 fun a => by
+    simp only [encBool_apply, List.length_singleton, logWidth]; nlinarith
   refine ⟨fun n => simTime K (Fintype.card Q) (t n),
-    (PolynomiallyBounded.const _).add (ht.mul (.const _)), D + e + 2, by omega, regs K,
+    (PolynomiallyBounded.const _).add (ht.mul (.const _)), c, hc, regs K,
     simProgram tm.tr tm.q₀ (Fintype.equivFin Q), fun a w hw _ => ?_,
     inputAdmissible_of_widthIndependent _ _⟩
-  obtain ⟨hhalt, hout⟩ := (htm a).runFrom_of_le le_rfl
-  have hb : simBound K (Fintype.card Q) (encIn a).length (t (encIn a).length) < 2 ^ w :=
-    calc _ ≤ D * ((encIn a).length + 1) ^ e := hD _
-      _ < 2 ^ logWidth (D + e) (encIn a).length := lt_two_pow_logWidth _ _ _
-      _ ≤ 2 ^ w := Nat.pow_le_pow_right (by norm_num)
-        ((logWidth_mono (by omega) le_rfl).trans hw)
-  have hw2 : 2 ≤ w := le_trans (by unfold logWidth; nlinarith) hw
-  obtain ⟨n, hn, hex⟩ := executes_simProgram (fun _ _ _ => rfl) (Fintype.equivFin Q) hhalt hb
-    (by simp only [hout, encBool_apply, List.length_singleton]; omega)
-  rw [hout, encBool_apply, Cslib.BitString.lsbValue_singleton] at hex
+  obtain ⟨n, hn, hex⟩ := hsim a w hw
+  rw [encBool_apply, Cslib.BitString.lsbValue_singleton] at hex
   refine ⟨(f a).toNat, n, hex, hn, Bool.toNat_le _, ?_⟩
   rw [hA a]
   cases f a <;> simp
@@ -151,7 +141,7 @@ one fixed word-RAM program over `B` decides it on the bits of its instances, wit
 many instructions in `|encIn a|`, at every word size above a logarithmic threshold. -/
 theorem mem_P_iff_uniformPolynomialTime (φ : Basis.additive.Hom B)
     (hop : ∀ op : B.Op, Turing.MultiTapeTM.ComputableInPolyTime (B.genericModel.checkedOp op)
-      encWidthOperands (encOption encNat)) {A : Set α} :
+      encWidthOperands (encSilentOption encNat)) {A : Set α} :
     A ∈ Cslib.Complexity.P encIn ↔
       UniformPolynomialTime B A (fun _ a => (encIn a).map Bool.toNat)
         (fun a => (encIn a).length) :=

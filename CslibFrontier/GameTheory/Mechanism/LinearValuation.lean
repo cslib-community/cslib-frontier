@@ -23,18 +23,13 @@ Running a general mechanism `M` on the reports `linearProfile x b` gives the sin
 mechanism `M.toSingleParameter x`, with allocation `x (M.outcome (linearProfile x b))`. It is DSIC
 in the single-parameter sense (nonnegative bids and values) exactly when `M` is DSIC on the linear
 domains (`isDSIC_toSingleParameter_iff`). In particular every DSIC general mechanism, such as VCG,
-gives a DSIC single-parameter mechanism (`Mechanism.IsDSIC.toSingleParameter`). Conversely, a
-single-parameter mechanism `M` is the general mechanism `M.toMechanism` on allocation vectors
-`Ω = ι → ℝ`, which reads each scalar bid off the reported value of a unit allocation and gives
-back `M` (`toSingleParameter_toMechanism`).
+gives a DSIC single-parameter mechanism (`Mechanism.IsDSIC.toSingleParameter`).
 
 ## Main definitions
 
 * `Cslib.GameTheory.Mechanism.linearValuation`, `Cslib.GameTheory.Mechanism.linearDomain`,
   `Cslib.GameTheory.Mechanism.linearProfile`.
 * `Cslib.GameTheory.Mechanism.toSingleParameter`: a general mechanism on linear valuations.
-* `Cslib.GameTheory.SingleParameter.Mechanism.toMechanism`: a single-parameter mechanism as a
-  general mechanism on allocation vectors.
 
 ## Main results
 
@@ -42,7 +37,6 @@ back `M` (`toSingleParameter_toMechanism`).
   linear domains.
 * `Cslib.GameTheory.Mechanism.IsDSIC.toSingleParameter`,
   `Cslib.GameTheory.Mechanism.IsIR.toSingleParameter`.
-* `Cslib.GameTheory.SingleParameter.Mechanism.isDSIC_iff_isDSICOn_toMechanism`.
 
 ## References
 
@@ -132,31 +126,5 @@ theorem IsIR.toSingleParameter {M : Mechanism ι Ω} (hM : M.IsIR) {x : Ω → �
   fun i b hb => hM i (linearProfile x b) fun ω => mul_nonneg (hb i) (hx ω i)
 
 end Mechanism
-
-namespace SingleParameter.Mechanism
-
-variable {ι : Type*} [DecidableEq ι]
-
-/-- A single-parameter mechanism as a general mechanism whose outcomes are allocation vectors:
-agent `j`'s scalar bid is its reported value `B j (Pi.single j 1)` of a unit allocation. -/
-@[expose] def toMechanism (M : Mechanism ι) : GameTheory.Mechanism ι (ι → ℝ) where
-  outcome B := M.allocation fun j => B j (Pi.single j 1)
-  payment B := M.payment fun j => B j (Pi.single j 1)
-
-/-- On linear valuations `toMechanism` gives back the single-parameter mechanism. -/
-@[simp]
-theorem toSingleParameter_toMechanism (M : Mechanism ι) :
-    M.toMechanism.toSingleParameter id = M := by
-  cases M
-  simp [GameTheory.Mechanism.toSingleParameter, toMechanism]
-
-/-- A single-parameter mechanism is DSIC exactly when its general form is DSIC on linear
-valuations of allocation vectors. -/
-theorem isDSIC_iff_isDSICOn_toMechanism {M : Mechanism ι} :
-    M.IsDSIC ↔ M.toMechanism.IsDSICOn (GameTheory.Mechanism.linearDomain id) := by
-  conv_lhs => rw [← toSingleParameter_toMechanism M]
-  exact GameTheory.Mechanism.isDSIC_toSingleParameter_iff
-
-end SingleParameter.Mechanism
 
 end Cslib.GameTheory

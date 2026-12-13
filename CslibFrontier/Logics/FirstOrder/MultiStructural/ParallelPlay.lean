@@ -640,7 +640,8 @@ theorem spoilerWinsWithPattern_iff_exists_hasPrefix
       have : Finite S := inferInstance
       let φ : L.BoundedFormula Empty k :=
         BoundedFormula.iSup fun T : S => atomicDiagramFormula T.val
-      refine ⟨φ, .qf (BoundedFormula.IsQF.iSup _ fun T => isQF_atomicDiagramFormula T.val), ?_, ?_⟩
+      refine ⟨φ, .qf (ForMathlib.FirstOrder.Language.BoundedFormula.IsQF.iSup _ fun T =>
+        isQF_atomicDiagramFormula T.val), ?_, ?_⟩
       · intro A hA
         rw [PebbledStructure.satisfies_iSup_iff]
         refine ⟨⟨atomicType A, ⟨⟨A, hA⟩, rfl⟩⟩, ?_⟩

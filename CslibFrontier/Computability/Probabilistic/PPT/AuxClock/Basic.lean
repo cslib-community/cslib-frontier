@@ -46,7 +46,7 @@ runs on `encProd input encBits (a, z) = delimit (input a) ++ z`, clocked by a po
 external oracle state for every stateful handler. -/
 def IsOraclePPTWithAux {Operation α β : Type} [DecidableEq Operation]
     (input : α ↪ List Bool) (output : β ↪ List Bool)
-    (program : α → List Bool → WordOracleComp Operation β) : Prop :=
+    (program : α → List Bool → FunctionOracleComp Operation β) : Prop :=
   Finite Operation ∧ ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
     (machine : Turing.MultiTapePTM k Bool Control Operation) (c d : ℕ),
     ∀ a z (State : Type) (oracle : Operation × List Bool → StateT State PMF (List Bool)) s,
@@ -84,7 +84,7 @@ theorem IsOraclePPTWithAux.of_machine [Finite Operation] {k : ℕ} {Control : Ty
   simp only [encBits, Function.Embedding.coe_refl, id_map]
 
 /-- Equality of the complete stateful semantics preserves `IsOraclePPTWithAux`. -/
-theorem IsOraclePPTWithAux.congr {program program' : α → List Bool → WordOracleComp Operation β}
+theorem IsOraclePPTWithAux.congr {program program' : α → List Bool → FunctionOracleComp Operation β}
     (h : IsOraclePPTWithAux input output program)
     (heq : ∀ a z (State : Type) (oracle : Operation × List Bool → StateT State PMF (List Bool)) s,
       ProbOracleComp.runWith oracle (program a z) s =

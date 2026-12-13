@@ -200,17 +200,12 @@ theorem exists_length_ge_lazyLanguage_disagree {β : List Bool → List Bool →
       List.any_eq_false, Cslib.BitString.mem_enumList, not_exists, not_and, Bool.not_eq_true]
     exact ⟨fun ⟨_, _, h⟩ v hv => h v hv,
       fun h => ⟨List.replicate _ false, List.length_replicate .., h⟩⟩
-  -- the chain from the start of the interval to its end
-  have hchain (j : ℕ) (hj : j ≤ U - P) :
-      x (U - j) ∈ lazyLanguage β L H ↔ x U ∈ lazyLanguage β L H := by
-    induction j with
-    | zero => rfl
-    | succ j ih =>
-      have heq : U - j = U - (j + 1) + 1 := by omega
-      rw [← ih (by omega), heq, ← hstep (U - (j + 1)) (by omega) (by omega)]
-  have h := hchain (U - P) le_rfl
-  rw [Nat.sub_sub_self (by omega), hend] at h
-  exact iff_not_self h
+  have propagate (m : ℕ) (hm : P ≤ m) (hmU : m ≤ U) :
+      x P ∈ lazyLanguage β L H ↔ x m ∈ lazyLanguage β L H := by
+    induction m, hm using Nat.le_induction with
+    | base => rfl
+    | succ m hm ih => exact (ih (Nat.le_of_succ_le hmU)).trans (hstep m hm hmU)
+  exact iff_not_self ((propagate U (by omega) le_rfl).trans hend)
 
 /-- **The lazy diagonal is not decidable in nondeterministic time `O(T)`** once certificates of
 length `L` (`hL`) and `β` simulated steps (`hβ`) eventually suffice for the linear-time verifiers

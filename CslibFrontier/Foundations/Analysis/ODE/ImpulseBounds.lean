@@ -423,18 +423,12 @@ private theorem sum_sq_eq_sum_mulVec_single [DecidableEq m] {k : Type*} [Fintype
   exact Finset.sum_comm
 
 omit [DecidableEq n] [Fintype p] in
-/-- `vᵀ (Bᵀ W B) v = (B v)ᵀ W (B v)`. -/
-private theorem dotProduct_transpose_mul_mul_mulVec (B : Matrix n m ℝ) (W : Matrix n n ℝ)
-    (v : m → ℝ) : v ⬝ᵥ (Bᵀ * W * B) *ᵥ v = B *ᵥ v ⬝ᵥ W *ᵥ (B *ᵥ v) := by
-  rw [← mulVec_mulVec, ← mulVec_mulVec, dotProduct_mulVec, vecMul_transpose]
-
-omit [DecidableEq n] [Fintype p] in
 /-- `tr (Bᵀ W B) = ∑ⱼ (B eⱼ)ᵀ W (B eⱼ)`. -/
 private theorem trace_eq_sum [DecidableEq m] (B : Matrix n m ℝ) (W : Matrix n n ℝ) :
     trace (Bᵀ * W * B) = ∑ j, B *ᵥ Pi.single j 1 ⬝ᵥ W *ᵥ (B *ᵥ Pi.single j 1) := by
   refine Finset.sum_congr rfl fun j _ => ?_
-  rw [← dotProduct_transpose_mul_mul_mulVec, diag_apply, mulVec_single_one, single_one_dotProduct,
-    col_apply]
+  rw [← Cslib.ForMathlib.Matrix.dotProduct_transpose_mul_mul_mulVec, diag_apply, mulVec_single_one,
+    single_one_dotProduct, col_apply]
 
 /-- The squared Frobenius norm of `h t` is the output energy density of the trajectories from the
 columns of `B`. -/
@@ -582,8 +576,8 @@ theorem responseKernel_mulVec_sq_le [DecidableEq m] {α γ β : ℝ}
     S.responseKernel t *ᵥ v ⬝ᵥ S.responseKernel t *ᵥ v ≤
       γ * β * Real.exp (-(2 * α) * t) * (v ⬝ᵥ v) := by
   have hb := dotProduct_mulVec_le_of_posSemidef_sub hB v
-  rw [dotProduct_transpose_mul_mul_mulVec, smul_mulVec, one_mulVec, dotProduct_smul,
-    smul_eq_mul] at hb
+  rw [Cslib.ForMathlib.Matrix.dotProduct_transpose_mul_mul_mulVec, smul_mulVec, one_mulVec,
+    dotProduct_smul, smul_eq_mul] at hb
   have he := mul_nonneg hγ (Real.exp_pos (-(2 * α) * t)).le
   calc _ ≤ γ * Real.exp (-(2 * α) * t) * (S.B *ᵥ v ⬝ᵥ P *ᵥ (S.B *ᵥ v)) :=
         responseKernel_mulVec_sq_le_energy hP hC hγ v ht

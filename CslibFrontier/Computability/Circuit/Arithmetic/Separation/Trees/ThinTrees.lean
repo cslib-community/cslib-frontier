@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Mov
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Accel
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Laws
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Data.Finset.CardCover
 
 /-!
 # Thin trees
@@ -230,16 +231,14 @@ private theorem card_filter_holds_le_units (hn : ∀ a, ∑ c, ((n a c : ℕ) + 
   set S := Play.cutUnits (UnitId.holder TT.moves.channelParty) id (TT.plan.cur n o TT.E \ TT.dead o)
   set B := fun q => S.filter fun u => s(UnitId.holder TT.moves.channelParty u false,
     UnitId.holder TT.moves.channelParty u true) = s(q, TT.parent n o q)
-  have hsub : S.filter (Play.Holds (UnitId.holder TT.moves.channelParty) p) ⊆
-      (univ.filter fun q => q ≠ TT.root ∧ (q = p ∨ TT.parent n o q = p)).biUnion B := by
-    intro u hu
-    obtain ⟨hu, d, hd⟩ := mem_filter.1 hu
+  refine (card_le_sum_of_forall_exists
+    (t := univ.filter fun q => q ≠ TT.root ∧ (q = p ∨ TT.parent n o q = p)) B (fun u hu => ?_)
+    fun q hq => TT.card_between_le n hn o hg q (mem_filter.1 hq).2.1).trans ?_
+  · obtain ⟨hu, d, hd⟩ := mem_filter.1 hu
     obtain ⟨q, hq, he⟩ := TT.exists_parent n hn o hg u hu
     have hp : p ∈ s(q, TT.parent n o q) := he ▸ hd ▸ by cases d <;> simp
-    exact mem_biUnion.2 ⟨q, mem_filter.2 ⟨mem_univ _, hq, (Sym2.mem_iff.1 hp).imp Eq.symm
-      Eq.symm⟩, mem_filter.2 ⟨hu, he⟩⟩
-  refine (card_le_card hsub).trans (card_biUnion_le.trans ?_)
-  refine (sum_le_sum fun q hq => TT.card_between_le n hn o hg q (mem_filter.1 hq).2.1).trans ?_
+    exact ⟨q, mem_filter.2 ⟨mem_univ _, hq, (Sym2.mem_iff.1 hp).imp Eq.symm Eq.symm⟩,
+      mem_filter.2 ⟨hu, he⟩⟩
   rw [← sum_filter_add_sum_filter_not _ (· = p)]
   refine add_le_add ((sum_le_sum_of_subset (t := {p}) fun q hq => ?_).trans_eq
     (sum_singleton _ _)) (sum_le_sum_of_subset fun q hq => ?_)

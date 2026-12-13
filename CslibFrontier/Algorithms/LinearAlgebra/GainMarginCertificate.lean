@@ -138,11 +138,6 @@ private theorem re_im_transferFunction (hc : G.resolventOk = true) (i : Fin p) (
   · simp [div_ofReal_re]
   · simp [div_ofReal_im]
 
-/-- `Q (ω²) > 0` from `Q (ω²) ≠ 0`. -/
-private theorem gainDen_pos {ω : ℝ} (hQ : aeval (ω ^ 2) (ofCoeffList G.gainDen) ≠ 0) :
-    0 < aeval (ω ^ 2) (ofCoeffList G.gainDen) :=
-  lt_of_le_of_ne (by rw [gainDen, ← normSq_aeval]; exact normSq_nonneg _) hQ.symm
-
 /-- `Q (ω²) ≠ 0` at a positive `ω` of a band where `Q` without its factor `uᵏ` has no root. -/
 private theorem gainDen_ne_zero_of_strip {B : FreqBand} (hlo : 0 ≤ B.lo)
     (hQ : rootFreeOn (G.gainDen.dropWhile (· == 0)) (B.lo * B.lo) B.sqHi = true) {ω : ℝ}
