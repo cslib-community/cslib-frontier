@@ -30,6 +30,7 @@ verifier receives the instance in its initial basis state, as in the single-prov
 * `Cslib.Quantum.UniformMultiproverVerifier`: the verifier and its partition of message qubits.
 * `Cslib.Quantum.UniformMultiproverVerifier.interaction` and
   `Cslib.Quantum.UniformMultiproverVerifier.acceptProb`: the complete joint experiment.
+
 ## Main results
 
 * `Cslib.Quantum.UniformMultiproverVerifier.proverWires_ne`: distinct provers' wires are disjoint.
@@ -58,7 +59,7 @@ variable (V : UniformMultiproverVerifier)
 
 /-- One response operation per prover per turn, each on a local register. -/
 abbrev Strategy (n p : ℕ) :=
-  Fin (V.turns n).1.length → Fin (V.proverCount n) → Gate (V.messagePerProver n + p)
+  Fin (V.exchangeTurns n).length → Fin (V.proverCount n) → Gate (V.messagePerProver n + p)
 
 /-- Place every pair of prover index and local wire index in the joint register.
 The message blocks precede all private blocks. -/
@@ -87,8 +88,13 @@ theorem proverWires_ne {n p : ℕ} {i j : Fin (V.proverCount n)} (hij : i ≠ j)
 /-- Apply all local response operations in prover index order between consecutive verifier turns. -/
 @[expose] noncomputable def interaction (n : ℕ) {p : ℕ} (strategy : V.Strategy n p) :
     Circuit (V.privateWidth n + V.messageWidth n + V.proverCount n * p) :=
-  V.toUniformInteractiveVerifier.composeTurns n (V.proverCount n * p) fun j =>
-    List.ofFn fun i : Fin (V.proverCount n) => ⟨_, strategy j i, V.proverWires n p i⟩
+  let q := V.proverCount n * p
+  let verifierTurn := fun gs => (Circuit.ofPhaseCodes _ gs).mapWires (V.verifierWires n q)
+  (List.ofFn fun j : Fin (V.exchangeTurns n).length =>
+    verifierTurn (V.exchangeTurns n)[j] ++
+      List.ofFn fun i : Fin (V.proverCount n) =>
+        ⟨_, strategy j i, V.proverWires n p i⟩).flatten ++
+    verifierTurn (V.finalTurn n)
 
 /-- The verifier's probability of acceptance from a joint unit vector on the prover registers.
 The verifier and the message registers start in the basis state specified by the input and zeros. -/
@@ -97,6 +103,12 @@ The verifier and the message registers start in the basis state specified by the
   let initial := embedState (Fin.natAddEmb (V.privateWidth x.length + V.messageWidth x.length))
     (inputState _ x) state
   measureProb ((V.interaction x.length strategy).eval initial) (accepting _)
+
+/-- The measurement has nonnegative probability. -/
+theorem acceptProb_nonneg (x : List Bool) {p : ℕ}
+    (state : Qubits (V.proverCount x.length * p)) (strategy : V.Strategy x.length p) :
+    0 ≤ V.acceptProb x state strategy :=
+  measureProb_nonneg _ _
 
 /-- The initial embedding and the joint circuit preserve norm. -/
 theorem acceptProb_le_one (x : List Bool) {p : ℕ}
