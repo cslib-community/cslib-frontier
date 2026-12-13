@@ -3328,7 +3328,7 @@ private lemma tryC1Frame_nl_setup {B : Basis} {r : ℕ} {p : Program B r} {w : �
     cost encHPVFrame (sav :: l) +
       stepSlope p w T_root * ((budget - 2 - M_c1) + ancFree (oracleEnv r (2 ^ w) (sav :: l))) ≤
       nRootCap p w T_root ∧
-    (encHPVFrame sav).length + cost encHPVFrame l ≤ nRootCap p w T_root := by
+    (encHPVFrame sav).length + 1 + cost encHPVFrame l ≤ nRootCap p w T_root := by
   subst hsav
   have hsav_bd : FrameBounded p w T_root (hpvBudgetMax T_root) (nRootCap p w T_root)
       (tryC1Frame L R targetA budget σL M_c1 j code q av aux mw sp false) :=
@@ -3367,7 +3367,7 @@ private lemma tryC1Frame_c1_setup {B : Basis} {r : ℕ} {p : Program B r} {w : �
     cost encHPVFrame (sav :: l) +
       stepSlope p w T_root * ((budget - 2 - M_c1) + ancFree (oracleEnv r (2 ^ w) (sav :: l))) ≤
       nRootCap p w T_root ∧
-    (encHPVFrame sav).length + cost encHPVFrame l ≤ nRootCap p w T_root := by
+    (encHPVFrame sav).length + 1 + cost encHPVFrame l ≤ nRootCap p w T_root := by
   subst hsav
   have hcode' : code ≤ if 3 ≤ sp then (R * 2 ^ w) ^ M_c1 else 0 := by
     rw [ite_eq_left hsp3]
@@ -3473,7 +3473,7 @@ private lemma tryC1_verifyStep_sub5 {B : Basis} {r : ℕ} {p : Program B r} {w :
       (nRootCap p w T_root) l ((sav5, some r1a), (w, 2 ^ w))
       (nRootCap p w T_root - cost encHPVFrame l) (res, (w, 2 ^ w)) ∧ P res from
     let ⟨res, hrc, hp⟩ := hsub
-    ⟨res, hpvCalls_call hw (by omega) hbody4 hsav4_bd hrla_bd hr1a_calls hrc le_rfl, hp⟩
+    ⟨res, hpvCalls_call hw hcap5 hbody4 hsav4_bd hrla_bd hr1a_calls hrc le_rfl, hp⟩
   by_cases hr1ok : r1a.ok = true
   · by_cases hdec : (codeLookup R (2 ^ w) M_c1 code (L + j + 1 + q) =
         if r1a.wrote then some r1a.val else none)
@@ -3612,7 +3612,7 @@ private lemma tryC1_verifyStep_sq_some {B : Basis} {r : ℕ} {p : Program B r} {
       (nRootCap p w T_root) l ((sav4, some rla), (w, 2 ^ w))
       (nRootCap p w T_root - cost encHPVFrame l) (res, (w, 2 ^ w)) ∧ P res from
     let ⟨res, hrc, hp⟩ := hsub
-    ⟨res, hpvCalls_call hw (by omega) hbody3 hf_bd hrl0_bd hrla_calls hrc le_rfl, hp⟩
+    ⟨res, hpvCalls_call hw hcap4 hbody3 hf_bd hrl0_bd hrla_calls hrc le_rfl, hp⟩
   by_cases hrla_ok : rla.ok = true
   · by_cases hmww' : (rla.wrote || (mw.hasWrite && decide (a2 = mw.addr))) = true
     · by_cases hlk : (codeLookup R (2 ^ w) M_c1 code (L + j + 1 + q)).isNone = true
@@ -3849,7 +3849,7 @@ private lemma tryC1_subPhase6_calls {B : Basis} {r : ℕ} {p : Program B r} {w :
     have hok_item : (tryC1CodeItem p w x (oracleEnv r (2 ^ w) l) L (L + j) R targetA Bchild M_c1
         (σL.toCPU r) (σM1.toCPU r) mw code).ok = true := by
       simpa [tryC1CodeItem, hvc] using combineSplit_ok_of_ok (hr2_ok_iff.symm.trans hr2ok)
-    exact ⟨res, hpvCalls_call hw (by omega) hbody hc01 hc02 hr2_calls hcomb_calls le_rfl,
+    exact ⟨res, hpvCalls_call hw hcap6 hbody hc01 hc02 hr2_calls hcomb_calls le_rfl,
       hWin res hcomb_bd hcomb_vr hitem_eq.symm hok_item⟩
   · have hr2f : r2.ok = false := Bool.eq_false_iff.mpr hr2ok
     obtain ⟨res, hnxt_calls, hp⟩ := hFail
@@ -3857,7 +3857,7 @@ private lemma tryC1_subPhase6_calls {B : Basis} {r : ℕ} {p : Program B r} {w :
       (sav6, some r2) hsav6_bd hr2_bd (by
         rw [hbody6]
         simp [combineRet, hr2f, sav6, tryC1Frame])
-    exact ⟨res, hpvCalls_call hw (by omega) hbody hc01 hc02 hr2_calls hnxt_calls le_rfl, hp⟩
+    exact ⟨res, hpvCalls_call hw hcap6 hbody hc01 hc02 hr2_calls hnxt_calls le_rfl, hp⟩
 
 private lemma tryC1_verifyQ_calls {B : Basis} {r : ℕ} {p : Program B r} {w : ℕ}
     {x : List Bool} {T_root M : ℕ} (hw : 0 < w)
@@ -4359,7 +4359,7 @@ private lemma tryC1_inner_calls {B : Basis} {r : ℕ} {p : Program B r} {w : ℕ
             hk hL hR hT hB hS hI hJ hAB rfl rfl rfl)))
       (tryC1_inner_codeOk hw hEval hlmem hLT hRT htAw hBT hσv hσw hσl hM4 hBM
         (by simpa only [Nat.mul_add] using hPot) hjLt hfailJ)
-    exact ⟨res, hpvCalls_call hw (by omega) hbody hc01 hc02 hr1_calls hrc le_rfl, hreq⟩
+    exact ⟨res, hpvCalls_call hw hcapf hbody hc01 hc02 hr1_calls hrc le_rfl, hreq⟩
 
 private lemma firstOkFrom_fail_of_forall {r n : ℕ} {f : ℕ → EvalRet r} {k : ℕ}
     (hf : ∀ i, k ≤ i → i < n → (f i).ok = false)
