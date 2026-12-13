@@ -21,7 +21,7 @@ import Mathlib.Analysis.Calculus.Deriv.Prod
 
 This module exercises the continuous-time model of
 `CslibFrontier.Computability.Complexity.Classes.ContinuousTime`
-([Ben-Hur, Siegelmann, and Fishman, §§4 and 7][BenHurSiegelmannFishman2002]) in three parts:
+([BenHurSiegelmannFishman2002]) in three parts:
 
 1. **A concrete input-reading analytic flow in `CLOGAC0` (and hence `CLOG` and `CP`).**
    The language `firstBitLang := {w : List Bool | w.headD false = true}` is decided by the
