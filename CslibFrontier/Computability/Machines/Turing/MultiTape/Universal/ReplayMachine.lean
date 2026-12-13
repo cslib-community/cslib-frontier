@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.In
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PrivateBatch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bound
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OLoops
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Fold
 import CslibFrontier.Tactic.Degree
 import Mathlib.Tactic.Ring
 
@@ -149,31 +149,37 @@ private abbrev statusLinearFactor (D : ℕ) :=
 
 private theorem linear_status_bound (d : Desc) (x : List ℕ) (j : ℕ) (z : Status)
     (hz : Within d x j z) :
-    (eStatus z).length ≤ statusLinearFactor (descLen d) * (x.length + j + 1) := by
+    (eStatus z).length ≤ statusLinearFactor (descLen d) *
+      ((encList encUnary x).length + j + 1) := by
+  let N := (encList encUnary x).length
   let D := descLen d
   let A := cfgBound D 0 0
   let B := 2 * D * (2 + 6 * (2 * D + 3))
   let C := A + 2 + B
-  change _ ≤ (2 * C + (2 * D + 1) + 2) * _
-  have hpos : 1 ≤ x.length + j + 1 := by omega
+  change _ ≤ (2 * C + (2 * D + 1) + 2) * (N + j + 1)
+  have hpos : 1 ≤ N + j + 1 := by omega
   cases z with
   | inl a =>
     have ha : (eStatus (.inl a)).length ≤ 2 := by cases a <;> decide
     exact ha.trans ((Nat.le_add_left _ _).trans (Nat.le_mul_of_pos_right _ hpos))
   | inr s =>
     obtain ⟨hc, ho, hs⟩ := hz s rfl
-    have he := (length_eCfg_le hc).trans (show cfgBound D x.length j ≤ C * (x.length + j + 1) from
+    have hcfg : (eCfg s.cfg).length ≤ cfgBound D N j := by
+      have hctx := length_eCtx_le d x hc
+      simp only [eCtx, length_encProd, descLen, ctxBound] at hctx
+      simpa only [D, N, descLen] using Nat.le_of_add_le_add_left hctx
+    have he := hcfg.trans (show cfgBound D N j ≤ C * (N + j + 1) from
       calc
-        _ = A + 2 * x.length + B * j := by dsimp [A, B, D]; ring
-        _ ≤ A * (x.length + j + 1) + 2 * (x.length + j + 1) +
-            B * (x.length + j + 1) := by
+        _ = A + 2 * N + B * j := by dsimp [A, B, D]; ring
+        _ ≤ A * (N + j + 1) + 2 * (N + j + 1) +
+            B * (N + j + 1) := by
           exact Nat.add_le_add (Nat.add_le_add (Nat.le_mul_of_pos_right _ hpos)
             (Nat.mul_le_mul_left _ (by omega))) (Nat.mul_le_mul_left _ (by omega))
         _ = _ := by dsimp [C]; ring)
     have hsize := length_encList_le encUnary s.output (b := D) fun o ho => by
       simpa only [encUnary_apply, List.length_replicate] using hs o ho
     have htotal := hsize.trans
-      (Nat.mul_le_mul_right (2 * D + 1) (ho.trans (show j ≤ x.length + j + 1 by omega)))
+      (Nat.mul_le_mul_right (2 * D + 1) (ho.trans (show j ≤ N + j + 1 by omega)))
     change ((encSum encSign eState) (.inr s)).length ≤ _
     have hcalc : ((encSum encSign eState) (.inr s)).length =
         2 * (eCfg s.cfg).length + ((encList encUnary) s.output).length + 2 := by
@@ -181,8 +187,8 @@ private theorem linear_status_bound (d : Desc) (x : List ℕ) (j : ℕ) (z : Sta
       omega
     rw [hcalc]
     calc
-      _ ≤ 2 * (C * (x.length + j + 1)) + (x.length + j + 1) * (2 * D + 1) +
-          2 * (x.length + j + 1) := by gcongr; omega
+      _ ≤ 2 * (C * (N + j + 1)) + (N + j + 1) * (2 * D + 1) +
+          2 * (N + j + 1) := by gcongr; omega
       _ = _ := by ring
 
 private abbrev StepArgs := (List ℕ × Status) × Bool
@@ -236,7 +242,8 @@ private theorem finishScan_degree (d : Desc) :
   refine (ComputableInDegree.ite_le hright hr hl (by decide) (by decide)).of_enc_eq fun p => ?_
   obtain ⟨x, a | b⟩ := p <;> rfl
 
-/-- Job symbols in unary and the chronological replay word as a framed Boolean list. -/
+/-- A framed product of the unary job list and the chronological list of Boolean choices.
+The product encoding delimits the first component before appending the second. -/
 abbrev eReplayArgs : (List ℕ × List Bool) ↪ List Bool :=
   encProd (encList encUnary) (encList encBool)
 
@@ -245,61 +252,20 @@ private def scanAll (d : Desc) (p : List ℕ × List Bool) : Status :=
 
 private theorem scanAll_degree (d : Desc) :
     ComputableInDegree (scanAll d) eReplayArgs eStatus 4 1 := by
-  let size (p : List ℕ × List Bool) := (eReplayArgs p).length
   let K := statusLinearFactor (descLen d)
-  have hK := linear_status_bound d
-  let B (p : List ℕ × List Bool) := K * (size p + 1)
-  let R (p : List ℕ × List Bool) := ((2 * K + 8) * (size p + 1)) ^ 3
-  have hlen (p : List ℕ × List Bool) : p.1.length + p.2.length ≤ size p := by
-    have hx := length_le_length_encList encUnary p.1
-    have hb := length_le_length_encList encBool p.2
-    simp only [size, eReplayArgs, length_encProd]
-    omega
-  have hstate (p : List ℕ × List Bool) (i : ℕ) :
-      (eStatus ((p.2.take i).foldl (scanIndex d p.1) (.inr (initial d)))).length ≤ B p := by
-    have hi := within_fold d p.1 (p.2.take i) (.inr (initial d)) 0 (within_start d p.1)
-    exact (hK p.1 _ _ hi).trans (Nat.mul_le_mul_left _ (by
-      have := hlen p
-      simp only [Nat.zero_add, List.length_take]
-      omega))
-  have hround (p : List ℕ × List Bool) (i : ℕ) (hi : i < p.2.length) :
-      ((eStepArgs ((p.1, (p.2.take i).foldl (scanIndex d p.1) (.inr (initial d))),
-        p.2[i])).length + 1) ^ 3 ≤ R p := by
-    have hs := hstate p i
-    apply Nat.pow_le_pow_left _ 3
-    simp only [eStepArgs, length_encProd, encBool_apply, List.length_singleton, B] at hs ⊢
-    have hp : (encList encUnary p.1).length ≤ size p := by
-      simp only [size, eReplayArgs, length_encProd]
-      omega
-    change _ ≤ (2 * K + 8) * (size p + 1)
-    rw [Nat.add_mul, Nat.mul_assoc]
-    omega
-  have hfold := ComputableInO.foldlWith
-    (ComputableInO.fst (encList encUnary) (encList encBool))
-    (ComputableInO.snd (encList encUnary) (encList encBool))
-    (ComputableInO.const (encMid := eStatus) (.inr (initial d))) (scanIndex_degree d).inO
-    (R := R) (Q := R) (B := B) hround hround (fun p i _ => hstate p i)
-  have hB : DegreeBounded size B 1 := ⟨K, fun p => by simp [B]⟩
-  have hR : DegreeBounded size R 3 := ⟨(2 * K + 8) ^ 3, fun p => by simp [R, Nat.mul_pow]⟩
-  have hA : DegreeBounded size (fun p => (encList encUnary p.1).length) 1 :=
-    DegreeBounded.self.mono fun p => by simp [size, eReplayArgs]; omega
-  have hL : DegreeBounded size (fun p => (encList encBool p.2).length) 1 :=
-    DegreeBounded.self.mono fun p => by simp [size, eReplayArgs]
-  have hN : DegreeBounded size (fun p => p.2.length + 1) 1 :=
-    (DegreeBounded.self.add_const 1).mono fun p => by have := hlen p; omega
-  have hpart := (hR.add (hB.mono_deg (by decide))).add
-    ((hA.mono_deg (by decide)).add (hL.mono_deg (by decide)))
-  have hsum := ((DegreeBounded.self.add DegreeBounded.self).add
-    (DegreeBounded.self : DegreeBounded size size 1))
-  have htime := (hsum.mono_deg (show 1 ≤ 4 by decide)).add (hN.mul hpart)
-  have hspace := (((hsum.mono_deg (show 1 ≤ 3 by decide)).add hR).add
-    (hB.mono_deg (by decide))).add ((hA.mono_deg (by decide)).add (hL.mono_deg (by decide)))
-  have hcert := hfold.computableInDegree
-    (by simpa only [size, eReplayArgs, Nat.add_assoc] using htime)
-    (by simpa only [size, eReplayArgs, Nat.add_assoc] using hspace)
-    (show 3 ≤ 4 by decide)
-  refine ⟨hcert.1, K, fun p => ?_⟩
-  simpa only [B, pow_one, scanAll, List.take_length] using hstate p p.2.length
+  have hB : DegreeBounded (fun p => (eReplayArgs p).length)
+      (fun p => K * ((eReplayArgs p).length + 1)) 1 := ⟨K, fun p => by simp⟩
+  refine ComputableInDegree.foldlWith (step := scanIndex d)
+    (ComputableInDegree.fst (encList encUnary) (encList encBool))
+    (ComputableInDegree.snd (encList encUnary) (encList encBool))
+    (ComputableInDegree.const (encMid := eStatus) (.inr (initial d)))
+    (scanIndex_degree d) hB ?_
+  intro p i _
+  have hi := within_fold d p.1 (p.2.take i) (.inr (initial d)) 0 (within_start d p.1)
+  refine (linear_status_bound d p.1 _ _ hi).trans (Nat.mul_le_mul_left _ ?_)
+  have := length_le_length_encList encBool p.2
+  simp only [eReplayArgs, length_encProd, List.length_take]
+  omega
 
 /-- The sign of one replayed private path. The word length supplies its simulated clock. -/
 def replaySign (d : Desc) (p : List ℕ × List Bool) : SignType :=
