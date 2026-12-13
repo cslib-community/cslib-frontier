@@ -11,16 +11,17 @@ public import CslibFrontier.Init
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import CslibFrontier.Foundations.RingTheory.MvPolynomial.Line
 import Mathlib.RingTheory.AlgebraicIndependent.TranscendenceBasis
-import Mathlib.Algebra.MvPolynomial.Funext
 
 /-!
 # Directions avoiding a polynomial image
 
-The cone of rays through an image parametrized by `h` variables has a polynomial
-parametrization with one extra variable. In more than `h + 1` ambient coordinates
-`exists_homogeneous_relation_of_lt_coordinates` extracts a homogeneous equation over
-any field. Over an infinite field, `exists_eval_ne_zero_and_ne_zero` selects a direction
-avoiding that equation in any specified coordinate chart.
+## Main results
+
+The cone of rays through an image parametrized by `h` variables is parametrized by
+one extra variable. In more than `h + 1` coordinates,
+`exists_homogeneous_relation_of_lt_coordinates` extracts a nonzero homogeneous
+equation over any integral domain. This algebraic step is used in the projection
+argument of Section 17 of [OpenAI2026HamiltonianPermanent].
 
 ## References
 
@@ -32,10 +33,10 @@ public section
 
 namespace MvPolynomial
 
-variable {K : Type*} [Field K]
+variable {K : Type*} [CommRing K] [IsDomain K]
 
 /-- A polynomial map with more output coordinates than parameters has a nonzero relation. -/
-theorem exists_relation_of_lt_coordinates {h n : ℕ} (Y : Fin n → MvPolynomial (Fin h) K)
+private theorem exists_relation_of_lt_coordinates {h n : ℕ} (Y : Fin n → MvPolynomial (Fin h) K)
     (hn : h < n) : ∃ F : MvPolynomial (Fin n) K, F ≠ 0 ∧ aeval Y F = 0 := by
   by_contra! hh
   have hi : AlgebraicIndependent K Y := algebraicIndependent_iff.mpr (by
@@ -47,6 +48,7 @@ theorem exists_relation_of_lt_coordinates {h n : ℕ} (Y : Fin n → MvPolynomia
     Nat.cast_le] at hcard
   omega
 
+omit [IsDomain K] in
 private theorem homogeneous_of_line {σ ι : Type*} (Y : ι → MvPolynomial σ K)
     (F : MvPolynomial ι K) (hF : F ≠ 0)
     (h : line Y (map (algebraMap K (MvPolynomial σ K)) F) = 0) :
@@ -90,19 +92,5 @@ theorem exists_homogeneous_relation_of_lt_coordinates {h n : ℕ}
     | add _ _ ih₁ ih₂ => rw [map_add, map_add, map_add, map_add, ih₁, ih₂]
     | mul_X _ i ih => rw [map_mul, map_mul, map_mul, map_mul, map_X, aeval_X, hx, ih, line_X]
   rw [he, hZ, map_zero]
-
-/-- A nonzero polynomial over an infinite field does not vanish everywhere on a given
-principal coordinate chart. -/
-theorem exists_eval_ne_zero_and_ne_zero [Infinite K] {ι : Type*}
-    (H : MvPolynomial ι K) (hH : H ≠ 0) (i : ι) :
-    ∃ v : ι → K, v i ≠ 0 ∧ eval v H ≠ 0 := by
-  classical
-  by_contra! h
-  apply mul_ne_zero hH (X_ne_zero i)
-  apply MvPolynomial.funext
-  intro v
-  by_cases hv : v i = 0
-  · simp [hv]
-  · simp [h v hv]
 
 end MvPolynomial
