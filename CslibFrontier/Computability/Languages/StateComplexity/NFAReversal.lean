@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Languages.StateComplexity
 public import Mathlib.Computability.NFA
 
-import Mathlib.Data.Fintype.Powerset
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FinCases
 

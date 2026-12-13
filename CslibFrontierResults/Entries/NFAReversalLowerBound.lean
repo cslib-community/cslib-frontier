@@ -23,11 +23,16 @@ register_result "nfa-size-reversal-lower-bound" where
     NFA.stateComplexity_reverse_accepts_le,
     Language.exists_nfa_four_le_stateComplexity_reverse
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by fidelity-rev-16616 at commit \
+    bccdbe97e4 against Yu1997 §2.1, pp. 46–48, §2.2 and §4.3, p. 95 (Theorems 4.10 and 4.11, \
+    Corollary 4.2, confirmed false); \
+    https://github.com/cslib-community/cslib-frontier/pull/16616#issuecomment-7673870959; agent \
+    review is not human review."
   scope := "Theorem 4.11, part for the reversal: the reversal of the language of a Mathlib NFA \
     with n states (start states form a set) has state complexity at most 2^n, i.e. an NFA for L \
     has at least ⌈log₂ k'⌉ states where k' is the state complexity of the reversal. The part for \
-    L itself is the subset construction bound, registered with the NFA determinization results. \
+    L itself is the subset construction bound, not included here. \
     Corollary 4.2 claims ⌈log₂ k⌉ + 1 states, for k > 1 the least number of states of a DFA for \
     the reversal; it is false: over two distinct letters a, b, the two-state NFA with transitions \
     0 -b→ 1 and 1 -a→ 0, start state 0 and both states final accepts the prefixes of (ba)*, and \
