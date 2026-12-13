@@ -11,14 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Quantum.PhaseCode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 public import CslibFrontier.Foundations.Quantum.DensityMatrix
--- `import all`: unfolds `PhaseGateCode.onesProb`, `PhaseGateCode.acceptProb`, and
--- `Circuit.RealSimulates`.
-import all CslibFrontier.Computability.Circuit.Quantum.PhaseCode
-import all CslibFrontier.Computability.Circuit.Quantum.RealEncoding
 import CslibFrontier.Computability.Circuit.Quantum.Controlled
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # General quantum circuit operations with mid-circuit measurements, resets, and classical control
@@ -95,13 +89,9 @@ open scoped ComplexOrder
 
 /-! ### Wire lists for gate codes -/
 
-/-- The list of qubit wires touched by a gate code: its target, then its controls. -/
-@[expose] def GateCode.qubits : GateCode → List ℕ
-  | (_, target, controls) => target :: controls
-
 /-- The list of qubit wires touched by a phase gate code. -/
 @[expose] def PhaseGateCode.qubits (g : PhaseGateCode) : List ℕ :=
-  g.2.qubits
+  g.gate.qubits
 
 /-! ### General channel operations and real channel steps -/
 
@@ -332,32 +322,9 @@ theorem flipBitMat_mul_self (w t : ℕ) :
 
 private theorem gateCode_disjoint_wires {q c : ℕ} {g : GateCode} {pg : PlacedGate q}
     (hp : GateCode.toPlacedGate? q g = some pg) (hc : c < q) (hnot : c ∉ g.qubits)
-    (i : Fin pg.arity) : pg.wires i ≠ ⟨c, hc⟩ := by
-  match g, hp, hnot with
-  | (true, t, []), hp, hnot =>
-    obtain ⟨ht, ⟨rfl⟩⟩ := Option.dite_none_right_eq_some.mp hp
-    fin_cases i
-    intro h
-    have hval : t = c := congrArg Fin.val h
-    exact hnot (by simp [GateCode.qubits, hval])
-  | (true, _, _ :: _), hp, _ => simp [GateCode.toPlacedGate?] at hp
-  | (false, t, []), hp, hnot =>
-    obtain ⟨ht, ⟨rfl⟩⟩ := Option.dite_none_right_eq_some.mp hp
-    fin_cases i
-    intro h
-    have hval : t = c := congrArg Fin.val h
-    exact hnot (by simp [GateCode.qubits, hval])
-  | (false, t, [c0]), hp, hnot =>
-    obtain ⟨_, ⟨rfl⟩⟩ := Option.dite_none_right_eq_some.mp hp
-    fin_cases i <;> intro h <;>
-      exact hnot (by
-        simp [GateCode.qubits, Fin.ext_iff, Function.Embedding.coeFn_mk] at h ⊢; omega)
-  | (false, t, [c0, c1]), hp, hnot =>
-    obtain ⟨_, ⟨rfl⟩⟩ := Option.dite_none_right_eq_some.mp hp
-    fin_cases i <;> intro h <;>
-      exact hnot (by
-        simp [GateCode.qubits, Fin.ext_iff, Function.Embedding.coeFn_mk] at h ⊢; omega)
-  | (false, _, _ :: _ :: _ :: _), hp, _ => simp [GateCode.toPlacedGate?] at hp
+    (i : Fin pg.arity) : pg.wires i ≠ ⟨c, hc⟩ :=
+  fun h => hnot ((show (pg.wires i : ℕ) = c from congrArg Fin.val h) ▸
+    GateCode.mem_qubits_toPlacedGate? hp i)
 
 private theorem commute_projBitMat_of_matrix_zero {w c : ℕ} (hc : c < w)
     (U : Matrix (Fin w → Bool) (Fin w → Bool) ℂ)
@@ -624,13 +591,8 @@ private theorem pureState_eval_placed (w : ℕ) (U : unitaryGroup (Fin w → Boo
     pureState (WithLp.toLp 2 ((U : Matrix _ _ ℂ) *ᵥ ψ.ofLp)) =
       (U : Matrix _ _ ℂ) * pureState ψ * (U : Matrix _ _ ℂ)ᴴ := by
   ext y x
-  simp only [pureState_apply, Matrix.mul_apply, Matrix.mulVec, dotProduct,
-    conjTranspose_apply, Finset.sum_mul, star_sum, star_mul']
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun b _ => ?_
-  ring
+  sum_ring [pureState_apply, Matrix.mul_apply, Matrix.mulVec, dotProduct,
+    conjTranspose_apply, star_sum, star_mul']
 
 private theorem runDM_map_unitary (w : ℕ) (gs : List PhaseGateCode) (ψ : Qubits w) :
     ChannelOpCode.runDM w (gs.map ChannelOpCode.unitary) (pureState ψ) =
@@ -652,7 +614,7 @@ theorem ChannelOpCode.onesProb_map_unitary (w : ℕ) (gs : List PhaseGateCode) (
     ChannelOpCode.onesProb w (gs.map ChannelOpCode.unitary) S =
       PhaseGateCode.onesProb w gs S [] := by
   rw [ChannelOpCode.onesProb, ChannelOpCode.evalDM, runDM_map_unitary,
-    PhaseGateCode.onesProb, measureProb, Circuit.run, Complex.re_sum]
+    PhaseGateCode.onesProb_eq, measureProb, Circuit.run, Complex.re_sum]
   refine Finset.sum_congr rfl fun y _ => ?_
   rw [pureState_apply, Complex.star_def, Complex.mul_conj, Complex.normSq_eq_norm_sq,
     Complex.ofReal_re]
@@ -660,8 +622,9 @@ theorem ChannelOpCode.onesProb_map_unitary (w : ℕ) (gs : List PhaseGateCode) (
 /-- Purely unitary channel circuits recover `PhaseGateCode.acceptProb` identically. -/
 theorem ChannelOpCode.acceptProb_map_unitary (w : ℕ) (gs : List PhaseGateCode) :
     ChannelOpCode.acceptProb w (gs.map ChannelOpCode.unitary) =
-      PhaseGateCode.acceptProb w gs [] :=
-  ChannelOpCode.onesProb_map_unitary w gs [0]
+      PhaseGateCode.acceptProb w gs [] := by
+  rw [ChannelOpCode.acceptProb, PhaseGateCode.acceptProb_eq_onesProb]
+  exact ChannelOpCode.onesProb_map_unitary w gs [0]
 
 /-! ### Stride-4 Aharonov real-encoding lowering of general channel operations -/
 
@@ -683,20 +646,20 @@ theorem ChannelOpCode.length_realSteps_le (r : ℕ) (op : ChannelOpCode) :
   cases op with
   | unitary g =>
     simp only [realSteps, List.length_map]
-    rcases g with ⟨isP, inv, t, cs⟩
+    rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
     cases isP <;> cases inv <;> simp [PhaseGateCode.realCodes, PhaseGateCode.phaseCodes]
   | measure _ => simp [realSteps]
   | reset _ => simp [realSteps]
   | condGate _ g =>
     simp only [realSteps, List.length_map]
-    rcases g with ⟨isP, inv, t, cs⟩
+    rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
     cases isP <;> cases inv <;> simp [PhaseGateCode.realCodes, PhaseGateCode.phaseCodes]
 
 private theorem not_mem_wires_realCodes {w c : ℕ} {g : PhaseGateCode}
     (hc : c < w) (hnot : c ∉ g.qubits) :
     ∀ gc ∈ PhaseGateCode.realCodes w g, c ∉ gc.qubits := by
   intro gc hgc
-  rcases g with ⟨isP, inv, t, cs⟩
+  rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
   cases isP with
   | false =>
     simp only [PhaseGateCode.realCodes, Bool.false_eq_true, ↓reduceIte, List.mem_singleton] at hgc
@@ -789,6 +752,16 @@ private theorem realToComplexMat_mul_of_realSimulates {w : ℕ}
     {C' : Circuit (w + 1)} {C : Circuit w} (hsim : C'.RealSimulates C) :
     realToComplexMat w * (C'.matrix : Matrix _ _ ℂ) =
       (C.matrix : Matrix _ _ ℂ) * realToComplexMat w := by
+  have hstep (ψ : Qubits w) :
+      (realToComplexMat w * (C'.matrix : Matrix _ _ ℂ)) *ᵥ (realEncode ψ).ofLp =
+        ((C.matrix : Matrix _ _ ℂ) * realToComplexMat w) *ᵥ (realEncode ψ).ofLp := by
+    rw [← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec, realToComplexMat_mulVec_realEncode]
+    have heval : (C'.matrix : Matrix _ _ ℂ) *ᵥ (realEncode ψ).ofLp =
+        (C'.eval (realEncode ψ)).ofLp := by
+      funext y; simp only [Circuit.eval, unitaryEquiv_apply]
+    have hevalC : (C.matrix : Matrix _ _ ℂ) *ᵥ ψ.ofLp = (C.eval ψ).ofLp := by
+      funext y; simp only [Circuit.eval, unitaryEquiv_apply]
+    rw [heval, hevalC, hsim.eval_realEncode ψ, realToComplexMat_mulVec_realEncode]
   have hvec (z : Fin (w + 1) → Bool) :
       (realToComplexMat w * (C'.matrix : Matrix _ _ ℂ)) *ᵥ (ket z).ofLp =
         ((C.matrix : Matrix _ _ ℂ) * realToComplexMat w) *ᵥ (ket z).ofLp := by
@@ -796,15 +769,8 @@ private theorem realToComplexMat_mul_of_realSimulates {w : ℕ}
     set x := Fin.init z
     cases z (Fin.last w) with
     | false =>
-      have hket : ket (Fin.snoc x false) = realEncode (ket x) := (realEncode_ket x).symm
-      rw [hket, ← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec,
-        realToComplexMat_mulVec_realEncode]
-      have heval : (C'.matrix : Matrix _ _ ℂ) *ᵥ (realEncode (ket x)).ofLp =
-          (C'.eval (realEncode (ket x))).ofLp := by
-        funext y; simp only [Circuit.eval, unitaryEquiv_apply]
-      have hevalC : (C.matrix : Matrix _ _ ℂ) *ᵥ (ket x).ofLp = (C.eval (ket x)).ofLp := by
-        funext y; simp only [Circuit.eval, unitaryEquiv_apply]
-      rw [heval, hevalC, hsim (ket x), realToComplexMat_mulVec_realEncode]
+      rw [← realEncode_ket x]
+      exact hstep (ket x)
     | true =>
       have hket : ket (Fin.snoc x true) = realEncode (Complex.I • ket x) := by
         ext u
@@ -812,16 +778,8 @@ private theorem realToComplexMat_mul_of_realSimulates {w : ℕ}
         simp only [ket_apply, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, eq_snoc_iff,
           Fin.init_snoc, Fin.snoc_last]
         by_cases hu : Fin.init u = x <;> cases u (Fin.last w) <;> simp [hu]
-      rw [hket, ← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec,
-        realToComplexMat_mulVec_realEncode]
-      have heval : (C'.matrix : Matrix _ _ ℂ) *ᵥ (realEncode (Complex.I • ket x)).ofLp =
-          (C'.eval (realEncode (Complex.I • ket x))).ofLp := by
-        funext y; simp only [Circuit.eval, unitaryEquiv_apply]
-      have hevalC : (C.matrix : Matrix _ _ ℂ) *ᵥ (Complex.I • ket x).ofLp =
-          (C.eval (Complex.I • ket x)).ofLp := by
-        funext y; simp only [Circuit.eval, unitaryEquiv_apply]
-      rw [heval, hevalC, hsim (Complex.I • ket x),
-        realToComplexMat_mulVec_realEncode]
+      rw [hket]
+      exact hstep (Complex.I • ket x)
   ext x z
   have h := congrFun (hvec z) x
   simpa only [Matrix.mulVec, dotProduct, ket_apply, mul_ite, mul_one, mul_zero,
@@ -1050,7 +1008,7 @@ private theorem complexProjDM_realSteps {w : ℕ} {op : ChannelOpCode} (hwf : op
   | condGate c g =>
     obtain ⟨hc, hg, hnot⟩ := hwf
     have hne : PhaseGateCode.realCodes w g ≠ [] := by
-      rcases g with ⟨isP, inv, t, cs⟩
+      rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
       cases isP <;> cases inv <;> simp [PhaseGateCode.realCodes, PhaseGateCode.phaseCodes]
     simp only [ChannelOpCode.realSteps]
     rw [runDM_map_condGate (Nat.lt_succ_of_lt hc) _ (not_mem_wires_realCodes hc hnot) hne,
@@ -1108,11 +1066,9 @@ private theorem isRealSym_conj {ι : Type*} [Fintype ι] {K σ : Matrix ι ι �
     rw [hre (K j a) (hK j a)]
     simp [Complex.mul_im, hK i b, hσ.1 b a, hK j a]
   · intro i j
-    simp only [Matrix.mul_apply, conjTranspose_apply, Finset.sum_mul]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => ?_
-    rw [hre (K j b) (hK j b), hre (K i a) (hK i a), hσ.2 a b]
-    ring
+    have hKstar (r c : ι) : star (K r c) = K r c := hre (K r c) (hK r c)
+    conv_lhs => rw [show σ = σ.transpose from Matrix.ext hσ.2]
+    sum_ring [Matrix.mul_apply, conjTranspose_apply, Matrix.transpose_apply, hKstar]
 
 /-- Every single-gate `GateCode` circuit matrix has real entries (zero imaginary part). -/
 theorem im_ofCodes_singleton {q : ℕ} (g : GateCode) (y x : Fin q → Bool) :

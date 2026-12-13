@@ -9,9 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.PPT
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
 # Strict-PPT closure for UC routing and lifting wrappers
@@ -28,9 +30,9 @@ model (not Definition 6 of [Canetti2020]).
   `J`-oracle program into a lowered `K`-oracle program via a `WordInterface.PortMap` may change
   reply word lengths (for instance, prepending a sum tag bit). The theorem takes an explicit inner
   reply bound `capIn` and a fit hypothesis `hfit` ensuring every translated `r a`-truncated reply
-  fits in `capIn a` bits; the polynomial-time reply allowance required by
-  `IsOraclePPTOn.interpret_preprocess_open'` is derived directly from `PortMap.replyMap_poly` and
-  `hr`, so `capIn` itself needs no computability certificate.
+  fits in `capIn a` bits; stateless open substitution (`IsOraclePPTOn.isOraclePPTOn_simulate`)
+  derives the reply-length bound from the handler's own certificate, so `capIn` itself needs no
+  computability certificate.
 * **Party-index extraction in `routeCorrupt` / `corruptRouter`.** For an arbitrary
   `party : WordPort (Fin n × In) (Option Out)`, `party.queryDecoder` certifies only the re-encoded
   pair `party.query ∘ party.queryDecoder.decode`, which does not in general expose the party index
@@ -229,7 +231,7 @@ theorem WordInterface.isOraclePPTOn_lowerWith_adapt {ιJ ιK α β : Type}
     (hfit : ∀ a c w, (m.replyMap c (List.take (r a) w)).length ≤ capIn a) :
     IsOraclePPTOn input output
       (fun a => ProbOracleComp.lowerWith iK (r a) (m.adapt (program a))) := by
-  let handler (a : α) (req : iJ.Channel × List Bool) : WordOracleComp iK.Channel (List Bool) :=
+  let handler (a : α) (req : iJ.Channel × List Bool) : FunctionOracleComp iK.Channel (List Bool) :=
     m.replyMap req.1 <$> (List.take (r a) <$>
       ProbOracleComp.query (spec := fun _ : iK.Channel × List Bool => List Bool)
         (m.channelMap req.1, m.wordMap req.1 req.2))
@@ -242,34 +244,15 @@ theorem WordInterface.isOraclePPTOn_lowerWith_adapt {ιJ ιK α β : Type}
     have := m.replyMap_poly
     unfold handler
     realize_ppt
-  obtain ⟨c, d, hreplyBound⟩ := m.replyMap_poly.polyBounded_length.exists_le
-  let resources (a : α) (_ : List Bool) : ℕ := c * (2 * Nat.card iJ.Channel + 2 + r a) ^ d
-  have hresources : ComputableInPolyTime (fun pair : α × List Bool => resources pair.1 pair.2)
-      (encProd input encBits) encUnary := by
-    dsimp only [resources]; fun_prop
-  have hbound : ∀ (a : α) (req : iJ.Channel × List Bool) (reply : List Bool),
-      reply ∈ OracleComp.support (handler a req) → reply.length ≤ resources a req.2 := by
-    intro a req reply hmem
-    simp only [handler, OracleComp.mem_supportWith_map_iff, ProbOracleComp.supportWith_query,
-      Set.mem_univ, true_and] at hmem
-    rcases hmem with ⟨u, ⟨w, rfl⟩, rfl⟩
-    have hle := hreplyBound (req.1, List.take (r a) w)
-    simp only [length_encProd, encBits_apply] at hle
-    have := length_encFinite_lt req.1
-    have := List.length_take_le (r a) w
-    exact hle.trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d))
-  convert hprogram.interpret_preprocess_open' (operationEncoding := encFinite iJ.Channel)
-      (handler := handler) (prepare := id) (resources := resources)
-      ComputableInPolyTime.id' hhandler hresources hbound using 2 with a
-  rw [← OracleComp.substitute_eq_interpret]
-  change ProbOracleComp.lowerWith iK (r a) (m.adapt (program a)) =
-    ProbOracleComp.simulate (handler a) (ProbOracleComp.lowerWith iJ (capIn a) (program a))
+  refine (hprogram.isOraclePPTOn_simulate (operationEncoding := encFinite iJ.Channel)
+      (handler := handler) (prepare := id) ComputableInPolyTime.id' hhandler).of_eq fun a => ?_
   rw [ProbOracleComp.lowerWith, ProbOracleComp.lowerWith, WordInterface.PortMap.adapt,
     ProbOracleComp.simulate_simulate, ProbOracleComp.simulate_simulate]
   congr 1 with j : 1
   simp only [WordInterface.lowerQuery, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query,
     handler, m.channelMap_channel j, m.wordMap_request j, Functor.map_map]
   congr 1 with w : 1
+  dsimp only [id_eq]
   rw [List.take_of_length_le (hfit a (iJ.channel j) w), m.decodeReply_replyMap j]
 
 /-- Library infrastructure (no cited result): adapting through a `PortMap` maps the support of
@@ -373,10 +356,8 @@ private theorem polyBounded_add_tail {n : ℕ} {g : PPTParam n → List Bool →
         (encProd (encPPTParam n) encBits pair).length) (fun pair => g pair.1 pair.2)) :
     PolyBounded (fun pair : PPTParam n × List Bool =>
         (encProd (encPPTParam n) encBits pair).length)
-      (fun pair => g pair.1 pair.2 + g pair.1 pair.2.tail) :=
-  hg.add (hg.comp (g := fun pair : PPTParam n × List Bool => (pair.1, pair.2.tail))
-    (PolyBounded.self.mono fun pair => by
-      simp only [length_encProd, encBits_apply, List.length_tail]; omega))
+      (fun pair => g pair.1 pair.2 + g pair.1 pair.2.tail) := by
+  growth_poly [List.length_tail]
 
 section CertifiedStep
 
@@ -390,7 +371,7 @@ encoded-state growth bound `g` relative to `cert.codec`. -/
 private structure CertifiedStep (cert : PPTCertificate M iJ iE) (iK : WordInterface K)
     {chOut : Type} [Finite chOut] (g : PPTParam n → List Bool → ℕ)
     (step : PPTParam n → chOut → List Bool → List Bool →
-      WordOracleComp iK.Channel (List Bool × List Bool)) : Prop where
+      FunctionOracleComp iK.Channel (List Bool × List Bool)) : Prop where
   ppt : IsOraclePPTOn (Operation := iK.Channel)
     (encHandlerCall (encPPTParam n) (encFinite chOut) encBits) (encProd encBits encBits)
     (fun x : HandlerCall n chOut => step x.1 x.2.1.1 x.2.1.2 x.2.2)
@@ -403,7 +384,7 @@ variable {cert : PPTCertificate M iJ iE} {g : PPTParam n → List Bool → ℕ}
 
 private theorem CertifiedStep.congr
     {step step' : PPTParam n → chOut → List Bool → List Bool →
-      WordOracleComp iK.Channel (List Bool × List Bool)}
+      FunctionOracleComp iK.Channel (List Bool × List Bool)}
     (h : CertifiedStep cert iK g step)
     (heq : ∀ p ch w state, step' p ch w state = step p ch w state) :
     CertifiedStep cert iK g step' where
@@ -413,7 +394,7 @@ private theorem CertifiedStep.congr
 
 private theorem CertifiedStep.byChannel
     {step : PPTParam n → chOut → List Bool → List Bool →
-      WordOracleComp iK.Channel (List Bool × List Bool)}
+      FunctionOracleComp iK.Channel (List Bool × List Bool)}
     (h : ∀ ch : chOut, CertifiedStep cert iK (chOut := chOut) g
       (fun p _ w state => step p ch w state)) :
     CertifiedStep cert iK g step where
@@ -429,7 +410,7 @@ private theorem CertifiedStep.cond
     (hb : ComputableInPolyTime (fun x : PPTParam n × List Bool => b x.1 x.2)
       (encProd (encPPTParam n) encBits) encBool)
     {stepT stepF : PPTParam n → chOut → List Bool → List Bool →
-      WordOracleComp iK.Channel (List Bool × List Bool)}
+      FunctionOracleComp iK.Channel (List Bool × List Bool)}
     (hT : CertifiedStep cert iK g stepT) (hF : CertifiedStep cert iK g stepF) :
     CertifiedStep cert iK g
       (fun p ch w state => if b p w then stepT p ch w state else stepF p ch w state) where
@@ -441,7 +422,7 @@ private theorem CertifiedStep.cond
 
 private theorem CertifiedStep.condHead
     {stepT stepF : PPTParam n → chOut → List Bool → List Bool →
-      WordOracleComp iK.Channel (List Bool × List Bool)}
+      FunctionOracleComp iK.Channel (List Bool × List Bool)}
     (hT : CertifiedStep cert iK g stepT) (hF : CertifiedStep cert iK g stepF) :
     CertifiedStep cert iK g
       (fun p ch w state => if w.headD false then stepT p ch w state else stepF p ch w state) :=
@@ -450,7 +431,7 @@ private theorem CertifiedStep.condHead
 private theorem CertifiedStep.mapReply
     (f : List Bool → List Bool) (hf : ComputableInPolyTime f encBits encBits)
     {step : PPTParam n → chOut → List Bool → List Bool →
-      WordOracleComp iK.Channel (List Bool × List Bool)}
+      FunctionOracleComp iK.Channel (List Bool × List Bool)}
     (h : CertifiedStep cert iK g step) :
     CertifiedStep cert iK g
       (fun p ch w state => (fun out : List Bool × List Bool => (f out.1, out.2)) <$>
@@ -462,7 +443,7 @@ private theorem CertifiedStep.mapReply
 
 private theorem CertifiedStep.tagReply
     {step : PPTParam n → chOut → List Bool → List Bool →
-      WordOracleComp iK.Channel (List Bool × List Bool)}
+      FunctionOracleComp iK.Channel (List Bool × List Bool)}
     (b : Bool) (h : CertifiedStep cert iK g step) :
     CertifiedStep cert iK g
       (fun p ch w state => (fun out : List Bool × List Bool => (b :: out.1, out.2)) <$>
@@ -1064,13 +1045,7 @@ requests. -/
     let c₀ := ((WordPort.sum sub subNet₂).reply (.inl none)).length
     cert.growth ⟨p.secParam, p.replyBound + c₀, p.corrupted⟩ w.tail.tail
   growth_poly := by
-    let c₀ := ((WordPort.sum sub subNet₂).reply (.inl none)).length
-    have hshift : ComputableInPolyTime
-        (fun pair : PPTParam n × List Bool =>
-          ((⟨pair.1.secParam, pair.1.replyBound + c₀, pair.1.corrupted⟩ : PPTParam n),
-            pair.2.tail.tail))
-        (encProd (encPPTParam n) encBits) (encProd (encPPTParam n) encBits) := by fun_prop
-    exact cert.growth_poly.comp hshift.polyBounded_length
+    growth_poly [cert.growth_poly, List.length_tail]
   handle := by exact (certifiedStep_hybridSim party raw sub subNet₁ subNet₂ cert).ppt
   preserve p req := by
     exact (certifiedStep_hybridSim party raw sub subNet₁ subNet₂ cert).preserve p req.1 req.2

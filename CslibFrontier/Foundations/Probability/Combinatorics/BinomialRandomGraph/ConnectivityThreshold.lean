@@ -13,6 +13,8 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
 import CslibFrontier.Foundations.Probability.Bonferroni
 import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.EdgePattern
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Data.Finset.Sym
@@ -206,24 +208,20 @@ theorem tendsto_mul_one_sub_pow_sub_one {p : ℕ → I} {c : ℝ}
       have hlog := Real.one_sub_inv_le_log_of_pos hq0
       have hsub : 1 - (1 - (p n : ℝ))⁻¹ + (p n : ℝ) = -((p n : ℝ) ^ 2 / (1 - (p n : ℝ))) := by
         field_simp [hq0.ne']; ring
-      have hmul := mul_le_mul_of_nonneg_left (show -((p n : ℝ) ^ 2 / (1 - (p n : ℝ))) ≤
-        Real.log (1 - (p n : ℝ)) + (p n : ℝ) by linarith) (Nat.cast_nonneg n)
       dsimp only [Pi.div_apply]
-      linarith [show -((n : ℝ) * (p n : ℝ) ^ 2 / (1 - (p n : ℝ))) =
+      cast_nlinarith [show -((n : ℝ) * (p n : ℝ) ^ 2 / (1 - (p n : ℝ))) =
         (n : ℝ) * -((p n : ℝ) ^ 2 / (1 - (p n : ℝ))) by ring]
     · filter_upwards [hq_ev] with n hq
       have hlog_ub := Real.log_le_sub_one_of_pos (by linarith : 0 < 1 - (p n : ℝ))
-      linarith [mul_nonpos_of_nonneg_of_nonpos (Nat.cast_nonneg n)
-        (show Real.log (1 - (p n : ℝ)) + (p n : ℝ) ≤ 0 by linarith)]
+      cast_nlinarith
   have hpow_n : Tendsto (fun n : ℕ => (n : ℝ) * (1 - (p n : ℝ)) ^ n)
       atTop (𝓝 (Real.exp (-c))) := by
     refine ((Real.continuous_exp.tendsto (-c)).comp (by simpa using hlog_err.sub hp)).congr' ?_
     filter_upwards [eventually_ge_atTop 1, hq_ev] with n hn hq
-    rw [Function.comp_apply, show ((n : ℝ) * Real.log (1 - (p n : ℝ)) + (n : ℝ) * (p n : ℝ)) -
-          ((n : ℝ) * (p n : ℝ) - Real.log n) =
-        Real.log n + Real.log (1 - (p n : ℝ)) * (n : ℝ) by ring,
-      Real.exp_add, Real.exp_log (by positivity),
-      ← Real.rpow_def_of_pos (by linarith : 0 < 1 - (p n : ℝ)), Real.rpow_natCast]
+    have hq0 : 0 < 1 - (p n : ℝ) := by linarith
+    have hn0 : (0 : ℝ) < n := by exact_mod_cast hn
+    dsimp only [Function.comp_apply]
+    real_log
   have hdiv := hpow_n.div h1sub one_ne_zero
   rw [div_one] at hdiv
   refine hdiv.congr' ?_
@@ -502,7 +500,7 @@ private theorem tendsto_componentGap_pair {p : ℕ → I} {c : ℝ}
       rw [Nat.cast_mul, Nat.cast_ofNat, Nat.cast_sub hn2, Nat.cast_ofNat]
   have hch2 : ((n.choose 2 : ℝ) * ((2 : ℕ).choose 2 |>.choose 1 : ℝ)) ≤ (n : ℝ) ^ 2 / 2 := by
     rw [Nat.cast_choose_two, show ((2 : ℕ).choose 2).choose 1 = 1 by decide, Nat.cast_one, mul_one]
-    nlinarith [Nat.cast_nonneg (α := ℝ) n]
+    cast_nlinarith
   have hp_nn : 0 ≤ (p n : ℝ) := unitInterval.nonneg _
   have hq_nn : 0 ≤ 1 - (p n : ℝ) := by linarith [unitInterval.le_one (p n)]
   dsimp only [componentGapTerm]
@@ -512,10 +510,8 @@ private theorem tendsto_componentGap_pair {p : ℕ → I} {c : ℝ}
         rw [pow_one]; gcongr
     _ = (p n : ℝ) / 2 * ((n : ℝ) * Real.exp (-((n : ℝ) * (p n : ℝ)))) ^ 2 *
           Real.exp (4 * (p n : ℝ)) := by
-        rw [mul_pow, ← Real.exp_natCast_mul]
         have : Real.exp (-(2 * ((n : ℝ) - 2) * (p n : ℝ))) =
-            Real.exp ((2 : ℕ) * -((n : ℝ) * (p n : ℝ))) * Real.exp (4 * (p n : ℝ)) := by
-          rw [← Real.exp_add]; congr 1; push_cast; ring
+            Real.exp (-((n : ℝ) * (p n : ℝ))) ^ 2 * Real.exp (4 * (p n : ℝ)) := by real_log
         rw [this]; ring
 
 private theorem componentGapTerm_le {p : ℕ → I} {n k : ℕ} (hk3 : 3 ≤ k) (hkn2 : k ≤ n / 2) :
@@ -539,32 +535,21 @@ private theorem componentGapTerm_le {p : ℕ → I} {n k : ℕ} (hk3 : 3 ≤ k) 
       Real.exp (-(k * ((n : ℝ) / 2) * (p n : ℝ))) :=
     Real.one_sub_pow_le_exp (unitInterval.le_one _) <| by
       rw [Nat.cast_mul, Nat.cast_sub hkn]
-      have h2k : (2 * k : ℝ) ≤ n := by exact_mod_cast (by omega : 2 * k ≤ n)
-      nlinarith [mul_le_mul_of_nonneg_left (show (n : ℝ) / 2 ≤ n - k by linarith)
-        (Nat.cast_nonneg k)]
-  have hpow_comb : ((n : ℝ) * Real.exp 1 / k) ^ k * ((k : ℝ) * Real.exp 1 / 2) ^ (k - 1) *
-        (p n : ℝ) ^ (k - 1) =
-      ((n : ℝ) * Real.exp 1 / k) * ((n : ℝ) * Real.exp 1 ^ 2 * (p n : ℝ) / 2) ^ (k - 1) := by
-    rw [← mul_pow_sub_one (by omega : k ≠ 0), mul_assoc, mul_assoc ((n : ℝ) * Real.exp 1 / k),
-      ← mul_pow, ← mul_pow]
-    congr 2; field_simp [Nat.cast_ne_zero.mpr (by omega : k ≠ 0)]
-  have hexp_split : Real.exp (-(k * ((n : ℝ) / 2) * (p n : ℝ))) =
-      Real.exp (-((n : ℝ) * (p n : ℝ) / 2)) * Real.exp (-((n : ℝ) * (p n : ℝ) / 2)) ^ (k - 1) := by
-    rw [← Real.exp_natCast_mul, ← Real.exp_add, Nat.cast_sub (by omega : 1 ≤ k)]; ring_nf
-  have hAn_div : (n : ℝ) * Real.exp 1 / k ≤ (n : ℝ) * Real.exp 1 :=
-    div_le_self (by positivity) (by exact_mod_cast (by omega : 1 ≤ k))
+      cast_nlinarith [show 2 * k ≤ n by omega, show (0 : ℝ) ≤ k * (p n : ℝ) by positivity]
   dsimp only [componentGapTerm]
-  calc (n.choose k : ℝ) * ((k.choose 2).choose (k - 1) : ℝ) * (p n : ℝ) ^ (k - 1) *
-        (1 - (p n : ℝ)) ^ (k * (n - k))
-      ≤ ((n : ℝ) * Real.exp 1 / k) ^ k * ((k : ℝ) * Real.exp 1 / 2) ^ (k - 1) *
-          (p n : ℝ) ^ (k - 1) * Real.exp (-(k * ((n : ℝ) / 2) * (p n : ℝ))) := by gcongr
-    _ = ((n : ℝ) * Real.exp 1 / k * Real.exp (-((n : ℝ) * (p n : ℝ) / 2))) *
-          (((n : ℝ) * Real.exp 1 ^ 2 * (p n : ℝ) / 2) *
-            Real.exp (-((n : ℝ) * (p n : ℝ) / 2))) ^ (k - 1) := by
-        rw [hpow_comb, hexp_split, mul_pow]; ring
-    _ ≤ ((n : ℝ) * Real.exp 1 * Real.exp (-((n : ℝ) * (p n : ℝ) / 2))) *
-          (((n : ℝ) * Real.exp 1 ^ 2 * (p n : ℝ) / 2) *
-            Real.exp (-((n : ℝ) * (p n : ℝ) / 2))) ^ (k - 1) := by gcongr
+  rcases hp_nn.eq_or_lt with h0 | hp_pos
+  · rw [← h0, zero_pow (by omega), mul_zero, zero_mul]
+    positivity
+  have h1 : (n.choose k : ℝ) * ((k.choose 2).choose (k - 1) : ℝ) * (p n : ℝ) ^ (k - 1) *
+      (1 - (p n : ℝ)) ^ (k * (n - k)) ≤
+      ((n : ℝ) * Real.exp 1 / k) ^ k * ((k : ℝ) * Real.exp 1 / 2) ^ (k - 1) *
+        (p n : ℝ) ^ (k - 1) * Real.exp (-(k * ((n : ℝ) / 2) * (p n : ℝ))) := by gcongr
+  refine h1.trans ?_
+  obtain ⟨m, rfl⟩ : ∃ m, k = m + 1 := ⟨k - 1, by omega⟩
+  rw [Nat.add_sub_cancel]
+  have hn0 : (0 : ℝ) < n := Nat.cast_pos.mpr (by omega)
+  push_cast
+  real_log [show (1 : ℝ) ≤ (m : ℝ) + 1 by linarith [Nat.cast_nonneg (α := ℝ) m]]
 
 private theorem tendsto_componentGap_tail {p : ℕ → I} {c : ℝ}
     (hp : Tendsto (fun n : ℕ => (n : ℝ) * (p n : ℝ) - Real.log n) atTop (𝓝 c)) :

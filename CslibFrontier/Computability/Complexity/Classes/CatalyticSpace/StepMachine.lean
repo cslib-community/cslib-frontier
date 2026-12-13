@@ -28,11 +28,14 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelZero
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Cursor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapesView
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OutputToTape
+import CslibFrontier.Tactic.Space
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.RunsBetween
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Sequential
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WhileCond
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WhileInput
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 
 /-!
@@ -49,9 +52,14 @@ catalytic multi-tape Turing machines (`Cslib.Complexity.CSPACE` and `Cslib.Compl
    `O(log n)`, the decided language lies in `CL` (`CatalyticStepMachine.mem_CL`).
 2. **`Cslib.Complexity.CatalyticCounterProgram`**: a register program reusing
    `Turing.CounterProgram.Expr` augmented with `inRead`, `catRead`, and `catFlip` instructions at
-   arbitrary expression-addressed positions. Both heads advance only while the current cell is
-   non-blank (`some _`), so head indices never exceed the tape length even when the catalytic tape
-   has length `0` or an expression evaluates out of range (`CatalyticCounterProgram.mem_CL`).
+   arbitrary expression-addressed positions, together with block-placement (`codeAt_of_prefix`,
+   `codeAt_append`) and reachability combinators (`Reaches.assign`, `Reaches.assign_bound`,
+   `Reaches.assign_pair`, `Reaches.lt`, `Reaches.inRead`, `Reaches.catRead`, `Reaches.catFlip`,
+   `Reaches.forLoop_init`, `Reaches.forLoop_or_rej`, `Reaches.forLoop_or_rej_init`,
+   `Reaches.unaryRead`). Both heads
+   advance only while the current cell is non-blank (`some _`), so head indices never exceed the
+   tape length even when the catalytic tape has length `0` or an expression evaluates out of range
+   (`CatalyticCounterProgram.mem_CL`).
 
 Both compilers preserve `IsBinaryCatalytic` unconditionally by hardware: a flip maps `some b` to
 `some (!b)` and leaves `none` unchanged.
@@ -299,6 +307,21 @@ theorem computableInSpace_stepAction_cont {α σ : Type} {encIn : α ↪ List Bo
   refine h6.of_enc_eq fun a => ?_
   rfl
 
+/-- Evaluate a fixed natural-number polynomial on a space-bounded natural-number output within
+the same space budget `Bs`. -/
+theorem budget_polyEval {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
+    (p : Polynomial ℕ) {f : α → ℕ} (hf : ComputableInSpace f encIn encNat Bs) :
+    ComputableInSpace (fun x => p.eval (f x)) encIn encNat Bs := by
+  have hsum : ∀ k : ℕ, ComputableInSpace
+      (fun x => ∑ i ∈ Finset.range k, p.coeff i * f x ^ i) encIn encNat Bs := by
+    intro k
+    induction k with
+    | zero => simpa using (by space : ComputableInSpace (fun _ => 0) encIn encNat Bs)
+    | succ k ih =>
+      simp only [Finset.sum_range_succ]
+      space
+  simpa only [Polynomial.eval_eq_sum_range] using hsum (p.natDegree + 1)
+
 /-! ### Abstract `CatalyticStepMachine` semantics -/
 
 /-- Flip cell `z` of a `ℤ`-indexed tape if it holds `some b`; leave `none` unchanged. -/
@@ -371,7 +394,8 @@ structure CatalyticStepCfg (σ : Type*) (w : List Bool) : Type _ where
 
 /-! ### Compositional `MultiTapeTM` compiler for `CatalyticStepMachine` -/
 
-private theorem inputSymAt_eq_inputSymbolAt (w : List Bool) (p : Fin (w.length + 2)) :
+/-- `inputSymAt` agrees with `Turing.inputSymbolAt` (and hence `Turing.inputAt`). -/
+theorem inputSymAt_eq_inputSymbolAt (w : List Bool) (p : Fin (w.length + 2)) :
     inputSymAt w p = inputSymbolAt w p := by
   dsimp only [inputSymAt, inputSymbolAt]
   by_cases h0 : p.val = 0
@@ -449,6 +473,37 @@ private theorem CatRuns.seq {k : ℕ} {S₀ S₁ : Type*}
     exact withState_runFrom_seq (P := CatSafe s cb) h₀.run_eq rfl
       (fun m hm => catSafe_withState.mpr (h₀.safe m hm.le))
       (fun n => catSafe_withState.mpr (h₁.safe_all n)) r
+
+/-- Multi-step safe execution of a `(k + 1)`-tape catalytic machine between arbitrary
+configurations (compositional building block for straight-line `CatRuns` proofs). -/
+private structure CatSteps {k : ℕ} {State : Type*} (tm : MultiTapeTM (k + 1) Bool State)
+    {w : List Bool} (s cb : ℕ) (c c' : Cfg (k + 1) Bool State w) (t : ℕ) : Prop where
+  run_eq : tm.runFrom c t = c'
+  safe : ∀ r ≤ t, CatSafe s cb (tm.runFrom c r)
+
+private theorem CatSteps.refl {k : ℕ} {State : Type*} {tm : MultiTapeTM (k + 1) Bool State}
+    {w : List Bool} {s cb : ℕ} {c : Cfg (k + 1) Bool State w} (hs : CatSafe s cb c) :
+    CatSteps tm s cb c c 0 where
+  run_eq := rfl
+  safe r hr := by obtain rfl := Nat.eq_zero_of_le_zero hr; exact hs
+
+private theorem CatSteps.step {k : ℕ} {State : Type*} {tm : MultiTapeTM (k + 1) Bool State}
+    {w : List Bool} {s cb t : ℕ} {c₀ c₁ c₂ : Cfg (k + 1) Bool State w}
+    (hstep : tm.step c₀ = c₁) (hs : CatSafe s cb c₀) (hrest : CatSteps tm s cb c₁ c₂ t) :
+    CatSteps tm s cb c₀ c₂ (t + 1) where
+  run_eq := by rw [runFrom, Function.iterate_succ_apply, hstep]; exact hrest.run_eq
+  safe r hr := by
+    cases r with
+    | zero => exact hs
+    | succ r => rw [runFrom, Function.iterate_succ_apply, hstep]; exact hrest.safe r (by omega)
+
+private theorem CatSteps.toCatRuns {k : ℕ} {State : Type*} {tm : MultiTapeTM (k + 1) Bool State}
+    {w : List Bool} {s cb t : ℕ} {c c' : Cfg (k + 1) Bool Unit w}
+    {c₀ c₁ : Cfg (k + 1) Bool State w}
+    (hstart : c.withState (some tm.q₀) = c₀) (hend : c₁ = c'.withState none)
+    (h : CatSteps tm s cb c₀ c₁ t) : CatRuns tm s cb c c' t where
+  run_eq := by rw [hstart, h.run_eq, hend]
+  safe r hr := by rw [hstart]; exact h.safe r hr
 
 /-- Lift any clean `k`-tape `TransformsTapes` machine onto the `k` clean tapes `Fin.castSucc`
 of a `(k + 1)`-tape catalytic machine via `freezeInput` + `extendTapes Fin.castSuccEmb`,
@@ -638,7 +693,7 @@ private theorem transformsTapes_drop6Slot4 {K : ℕ} (inT outT scratchT : Fin K)
     by_cases hl : l ∈ Set.range e
     · obtain ⟨j, rfl⟩ := hl
       have := congrFun hv j
-      fin_cases j <;> simp_all [e, threeTapes, hio.symm, his.symm]
+      fin_cases j <;> simpa [e, threeTapes, hq0, h1, h2, hio.symm, his.symm] using this
     · have hne0 : l ≠ inT := fun h => hl ⟨0, h.symm⟩
       rw [hx l hl, Function.update_of_ne hne0]
 
@@ -707,6 +762,39 @@ private theorem step_singleTapeAct {K : ℕ} {S : Type*} {tm : MultiTapeTM (K + 
     · subst hi; simp [Action.apply, singleTapeAct, catWorkCfg]
     · simp [Action.apply, singleTapeAct, catWorkCfg, hi]
 
+private theorem CatSteps.singleTapeMove {K : ℕ} {S : Type*} {tm : MultiTapeTM (K + 1) Bool S}
+    {w : List Bool} {s cb n : ℕ} {q : S} {q' : Option S}
+    {inPos : Fin (w.length + 2)} {tp : Fin (K + 1) → ℤ → Option Bool}
+    {t : Fin K} {p catPos : ℤ} {out : List Bool} {d : SignType}
+    {fin : Cfg (K + 1) Bool S w} (p' : ℤ)
+    (hp : p.natAbs ≤ s) (hbin : IsBinaryCatalytic cb (tp (Fin.last K)) catPos)
+    (hp' : p + (d : ℤ) = p')
+    (htr : tm.tr q (catWorkCfg w (some q) inPos tp t p catPos out).inputSymbol
+      (catWorkCfg w (some q) inPos tp t p catPos out).workTapeSymbols =
+      singleTapeAct t.castSucc none d q')
+    (hrest : CatSteps tm s cb (catWorkCfg w q' inPos tp t p' catPos out) fin n) :
+    CatSteps tm s cb (catWorkCfg w (some q) inPos tp t p catPos out) fin (n + 1) :=
+  .step (by rw [← hp']; exact step_singleTapeAct rfl (fun _ _ => rfl) htr)
+    (catSafe_catWorkCfg hp hbin) hrest
+
+private theorem CatSteps.singleTapeWrite {K : ℕ} {S : Type*} {tm : MultiTapeTM (K + 1) Bool S}
+    {w : List Bool} {s cb n : ℕ} {q : S} {q' : Option S}
+    {inPos : Fin (w.length + 2)} {tp : Fin (K + 1) → ℤ → Option Bool}
+    {t : Fin K} {p catPos : ℤ} {out : List Bool} {v : Option Bool} {d : SignType}
+    {fin : Cfg (K + 1) Bool S w} (p' : ℤ)
+    (hp : p.natAbs ≤ s) (hbin : IsBinaryCatalytic cb (tp (Fin.last K)) catPos)
+    (hp' : p + (d : ℤ) = p')
+    (htr : tm.tr q (catWorkCfg w (some q) inPos tp t p catPos out).inputSymbol
+      (catWorkCfg w (some q) inPos tp t p catPos out).workTapeSymbols =
+      singleTapeAct t.castSucc (some v) d q')
+    (hrest : CatSteps tm s cb
+      (catWorkCfg w q' inPos
+        (Function.update tp t.castSucc (Function.update (tp t.castSucc) p v))
+        t p' catPos out) fin n) :
+    CatSteps tm s cb (catWorkCfg w (some q) inPos tp t p catPos out) fin (n + 1) :=
+  .step (by rw [← hp']; exact step_singleTapeAct (by simp) (fun i hi => by simp [hi]) htr)
+    (catSafe_catWorkCfg hp hbin) hrest
+
 private theorem update4_tapeOfList (b0 b1 b2 b3 : Bool) (w : List Bool)
     (hw : w = [] ∨ 4 ≤ w.length) :
     Function.update (Function.update (Function.update (Function.update (tapeOfList w)
@@ -719,12 +807,8 @@ private theorem update4_tapeOfList (b0 b1 b2 b3 : Bool) (w : List Bool)
   · simp [tapeOfList]
   · simp [tapeOfList]
   · rw [Int.ofNat_eq_natCast]
-    have hne0 : ((n + 1 + 1 + 1 + 1 : ℕ) : ℤ) ≠ 0 := by omega
-    have hne1 : ((n + 1 + 1 + 1 + 1 : ℕ) : ℤ) ≠ 1 := by omega
-    have hne2 : ((n + 1 + 1 + 1 + 1 : ℕ) : ℤ) ≠ 2 := by omega
-    have hne3 : ((n + 1 + 1 + 1 + 1 : ℕ) : ℤ) ≠ 3 := by omega
-    simp only [Function.update_of_ne hne3, Function.update_of_ne hne2, Function.update_of_ne hne1,
-      Function.update_of_ne hne0, tapeOfList]
+    update_simp
+    simp only [tapeOfList]
     rcases hw with rfl | h4w
     · simp
     · change w[n + 4]? = ([b0, b1, b2, b3] ++ w.drop 4)[n + 4]?
@@ -782,80 +866,59 @@ private theorem catRuns_peekInAndCat {K : ℕ} (t : Fin K) {w : List Bool} {s cb
         catTape catPos out) 6 := by
   let tm := peekInAndCat t
   let tC : Fin (K + 1) := t.castSucc
-  let b0 := optBit0 (inputSymAt w inPos)
-  let b1 := optBit1 (inputSymAt w inPos)
-  let b2 := optBit0 (catTape catPos)
-  let b3 := optBit1 (catTape catPos)
+  let b0 := optBit0 (inputSymAt w inPos); let b1 := optBit1 (inputSymAt w inPos)
+  let b2 := optBit0 (catTape catPos); let b3 := optBit1 (catTape catPos)
   let tp0 : Fin (K + 1) → ℤ → Option Bool := Fin.lastCases catTape (fun i => tapeOfList (ws i))
-  let tp1 := Function.update tp0 tC (Function.update (tapeOfList (ws t)) 0 (some b0))
-  let tp2 := Function.update tp0 tC (Function.update (Function.update (tapeOfList (ws t))
-    0 (some b0)) 1 (some b1))
-  let tp3 := Function.update tp0 tC (Function.update (Function.update (Function.update
-    (tapeOfList (ws t)) 0 (some b0)) 1 (some b1)) 2 (some b2))
   let tp4 := Function.update tp0 tC (Function.update (Function.update (Function.update
     (Function.update (tapeOfList (ws t)) 0 (some b0)) 1 (some b1)) 2 (some b2)) 3 (some b3))
-  let mk q tp p := catWorkCfg (S := PeekCatState) w q inPos tp t p catPos out
   have hne : tC ≠ Fin.last K := Fin.castSucc_ne_last t
-  have hstart : (catCfg (State := Unit) w none inPos ws catTape catPos out).withState
-      (some tm.q₀) = mk (some .s0) tp0 0 := catWorkCfg_zero ..
-  have hstep1 : tm.step (mk (some .s0) tp0 0) = mk (some (.s1 b1 b2 b3)) tp1 1 := by
-    have hin : (mk (some .s0) tp0 0).inputSymbol = inputSymAt w inPos := by
-      rw [inputSymbol_eq_inputSymbolAt, ← inputSymAt_eq_inputSymbolAt]; rfl
-    have hcat : (mk (some .s0) tp0 0).workTapeSymbols (Fin.last K) = catTape catPos := by
-      simp [Cfg.workTapeSymbols, mk, catWorkCfg, tp0, (Fin.castSucc_ne_last t).symm]
-    simpa using step_singleTapeAct (tm := tm) (q := .s0) (tp := tp0) (tp' := tp1) (t := t) (p := 0)
-      (wCell := some (some b0)) (d := 1) (by simp [tp0, tp1, tC])
-      (fun i hi => by simp [tp1, tC, hi])
-      (by dsimp only [tm, peekInAndCat]; rw [tr_ofTr, hin, hcat])
-  have hstep2 : tm.step (mk (some (.s1 b1 b2 b3)) tp1 1) = mk (some (.s2 b2 b3)) tp2 2 := by
-    simpa using step_singleTapeAct (tm := tm) (q := .s1 b1 b2 b3) (tp := tp1) (tp' := tp2) (t := t)
-      (p := 1) (wCell := some (some b1)) (d := 1) (by simp [tp1, tp2, tC])
-      (fun i hi => by simp [tp1, tp2, tC, hi]) (by dsimp only [tm, peekInAndCat]; rw [tr_ofTr])
-  have hstep3 : tm.step (mk (some (.s2 b2 b3)) tp2 2) = mk (some (.s3 b3)) tp3 3 := by
-    simpa using step_singleTapeAct (tm := tm) (q := .s2 b2 b3) (tp := tp2) (tp' := tp3) (t := t)
-      (p := 2) (wCell := some (some b2)) (d := 1) (by simp [tp2, tp3, tC])
-      (fun i hi => by simp [tp2, tp3, tC, hi]) (by dsimp only [tm, peekInAndCat]; rw [tr_ofTr])
-  have hstep4 : tm.step (mk (some (.s3 b3)) tp3 3) = mk (some .r2) tp4 2 := by
-    simpa using step_singleTapeAct (tm := tm) (q := .s3 b3) (tp := tp3) (tp' := tp4) (t := t)
-      (p := 3) (wCell := some (some b3)) (d := -1) (by simp [tp3, tp4, tC])
-      (fun i hi => by simp [tp3, tp4, tC, hi]) (by dsimp only [tm, peekInAndCat]; rw [tr_ofTr])
-  have hstep5 : tm.step (mk (some .r2) tp4 2) = mk (some .r1) tp4 1 := by
-    simpa using step_singleTapeAct (tm := tm) (q := .r2) (tp := tp4) (tp' := tp4) (t := t) (p := 2)
-      (wCell := none) (d := -1) rfl (fun _ _ => rfl)
-      (by dsimp only [tm, peekInAndCat]; rw [tr_ofTr])
-  have hstep6 : tm.step (mk (some .r1) tp4 1) = mk none tp4 0 := by
-    simpa using step_singleTapeAct (tm := tm) (q := .r1) (tp := tp4) (tp' := tp4) (t := t) (p := 1)
-      (wCell := none) (d := -1) rfl (fun _ _ => rfl)
-      (by dsimp only [tm, peekInAndCat]; rw [tr_ofTr])
-  have hfin : mk none tp4 0 = (catCfg (State := Unit) w none inPos
-      (Function.update ws t (headerBits (inputSymAt w inPos) (catTape catPos) ++ (ws t).drop 4))
-      catTape catPos out).withState none := by
-    rw [catWorkCfg_zero (t := t)]
-    refine Cfg.ext rfl rfl (funext fun i => ?_) rfl rfl
-    induction i using Fin.lastCases with
-    | last => simp [mk, catWorkCfg, tp4, tp0, hne.symm]
-    | cast i =>
-      by_cases hi : i = t
-      · subst hi
-        simp only [mk, catWorkCfg, tp4, tC, Function.update_self, Fin.lastCases_castSucc]
-        exact update4_tapeOfList b0 b1 b2 b3 (ws i) hw
-      · simp [mk, catWorkCfg, tp4, tp0, tC,
-          Function.update_of_ne ((Fin.castSucc_injective K).ne hi), Function.update_of_ne hi]
-  refine ⟨by rw [hstart]; simp only [runFrom, Function.iterate_succ_apply,
-      Function.iterate_zero_apply, hstep1, hstep2, hstep3, hstep4, hstep5, hstep6, hfin],
-    fun r hr => ?_⟩
-  rw [hstart]
-  have hcases : r = 0 ∨ r = 1 ∨ r = 2 ∨ r = 3 ∨ r = 4 ∨ r = 5 ∨ r = 6 := by omega
-  rcases hcases with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-    simp only [runFrom, Function.iterate_succ_apply, Function.iterate_zero_apply,
-      hstep1, hstep2, hstep3, hstep4, hstep5, hstep6]
-  · exact catSafe_catWorkCfg (by omega) (by simpa [tp0] using hbin)
-  · exact catSafe_catWorkCfg (by omega) (by simpa [tp1, tp0, hne.symm] using hbin)
-  · exact catSafe_catWorkCfg (by omega) (by simpa [tp2, tp0, hne.symm] using hbin)
-  · exact catSafe_catWorkCfg (by omega) (by simpa [tp3, tp0, hne.symm] using hbin)
-  · exact catSafe_catWorkCfg (by omega) (by simpa [tp4, tp0, hne.symm] using hbin)
-  · exact catSafe_catWorkCfg (by omega) (by simpa [tp4, tp0, hne.symm] using hbin)
-  · exact catSafe_catWorkCfg (by omega) (by simpa [tp4, tp0, hne.symm] using hbin)
+  have hbin0 : IsBinaryCatalytic cb (tp0 (Fin.last K)) catPos := by simpa [tp0] using hbin
+  have hbinU (f : ℤ → Option Bool) :
+      IsBinaryCatalytic cb (Function.update tp0 tC f (Fin.last K)) catPos := by
+    simpa [tp0, hne.symm] using hbin
+  have hin : (catWorkCfg (S := PeekCatState) w (some .s0) inPos tp0 t 0 catPos out).inputSymbol =
+      inputSymAt w inPos := by
+    rw [inputSymbol_eq_inputSymbolAt, ← inputSymAt_eq_inputSymbolAt]; rfl
+  have hcat : (catWorkCfg (S := PeekCatState) w (some .s0) inPos tp0 t 0 catPos out).workTapeSymbols
+      (Fin.last K) = catTape catPos := by
+    simp [Cfg.workTapeSymbols, catWorkCfg, tp0, (Fin.castSucc_ne_last t).symm]
+  have hstepW {q : PeekCatState} {q' : Option PeekCatState} {p : ℤ} {f : ℤ → Option Bool}
+      {v : Option Bool} {d : SignType} {n : ℕ} (p' : ℤ) (hp : p.natAbs ≤ s)
+      (hp' : p + (d : ℤ) = p')
+      (htr : tm.tr q
+        (catWorkCfg w (some q) inPos (Function.update tp0 tC f) t p catPos out).inputSymbol
+        (catWorkCfg w (some q) inPos (Function.update tp0 tC f) t p catPos out).workTapeSymbols =
+        singleTapeAct tC (some v) d q')
+      (hrest : CatSteps tm s cb
+        (catWorkCfg w q' inPos (Function.update tp0 tC (Function.update f p v)) t p' catPos out)
+        (catWorkCfg w none inPos tp4 t 0 catPos out) n) :
+      CatSteps tm s cb (catWorkCfg w (some q) inPos (Function.update tp0 tC f) t p catPos out)
+        (catWorkCfg w none inPos tp4 t 0 catPos out) (n + 1) :=
+    .singleTapeWrite p' hp (hbinU f) hp' htr
+      (by simpa only [tC, Function.update_idem, Function.update_self] using hrest)
+  have hsteps : CatSteps tm s cb (catWorkCfg w (some .s0) inPos tp0 t 0 catPos out)
+      (catWorkCfg w none inPos tp4 t 0 catPos out) 6 := by
+    refine .singleTapeWrite 1 (by omega) hbin0 rfl
+      (by dsimp only [tm, peekInAndCat]; rw [tr_ofTr, hin, hcat]) ?_
+    simp only [tp0, Fin.lastCases_castSucc]
+    exact hstepW 2 (by omega) rfl (by dsimp only [tm, peekInAndCat]; rw [tr_ofTr]) <|
+      hstepW 3 (by omega) rfl (by dsimp only [tm, peekInAndCat]; rw [tr_ofTr]) <|
+      hstepW 2 (by omega) rfl (by dsimp only [tm, peekInAndCat]; rw [tr_ofTr]) <|
+      .singleTapeMove 1 (by omega) (hbinU _) rfl (by dsimp only [tm, peekInAndCat]; rw [tr_ofTr]) <|
+      .singleTapeMove 0 (by omega) (hbinU _) rfl (by dsimp only [tm, peekInAndCat]; rw [tr_ofTr]) <|
+      .refl (catSafe_catWorkCfg (by omega) (hbinU _))
+  refine hsteps.toCatRuns (catWorkCfg_zero ..) ?_
+  rw [catWorkCfg_zero (t := t)]
+  refine Cfg.ext rfl rfl (funext fun i => ?_) rfl rfl
+  induction i using Fin.lastCases with
+  | last => simp [catWorkCfg, tp4, tp0, hne.symm]
+  | cast i =>
+    by_cases hi : i = t
+    · subst hi
+      simp only [catWorkCfg, tp4, tC, Function.update_self, Fin.lastCases_castSucc]
+      exact update4_tapeOfList b0 b1 b2 b3 (ws i) hw
+    · simp [catWorkCfg, tp4, tp0, tC,
+        Function.update_of_ne ((Fin.castSucc_injective K).ne hi), Function.update_of_ne hi]
 
 /-- States of the straight-line `applyCatAction` primitive decoding the 6-bit action header on
 `outT`: emits `[b]` and clears `flagT` in 2 steps on `.halt b`, or applies `(idir, flip, cdir)`
@@ -946,38 +1009,29 @@ private theorem catRuns_applyCatAction_halt {K : ℕ} {outT flagT : Fin K} (hne 
   let outC : Fin (K + 1) := outT.castSucc
   let flagC : Fin (K + 1) := flagT.castSucc
   let tp0 : Fin (K + 1) → ℤ → Option Bool := Fin.lastCases catTape (fun i => tapeOfList (ws i))
-  let c0 := catWorkCfg (S := ApplyCatState) w (some .readTag) inPos tp0 outT 0 catPos out
   let c1 := catWorkCfg (S := ApplyCatState) w (some .readHalt) inPos tp0 outT 1 catPos out
   let c2 : Cfg (K + 1) Bool ApplyCatState w :=
-    (catCfg (State := Unit) w none inPos (Function.update ws flagT [])
-      catTape catPos (out ++ [b])).withState none
-  have hstart : (catCfg (State := Unit) w none inPos ws catTape catPos out).withState
-      (some tm.q₀) = c0 := catWorkCfg_zero ..
+    catCfg w none inPos (Function.update ws flagT []) catTape catPos (out ++ [b])
   have hneC : outC ≠ flagC := (Fin.castSucc_injective K).ne hne
   have hneL : outC ≠ Fin.last K := Fin.castSucc_ne_last outT
   have hneFL : flagC ≠ Fin.last K := Fin.castSucc_ne_last flagT
-  have hstep1 : tm.step c0 = c1 := by
-    have hread : c0.workTapeSymbols outT.castSucc = some false := by
-      simp [Cfg.workTapeSymbols, c0, catWorkCfg, tp0, hout, tapeOfList]
-    simpa [c0, c1] using step_singleTapeAct (tm := tm) (q := .readTag) (tp := tp0) (tp' := tp0)
-      (t := outT) (p := 0) (wCell := none) (d := 1) rfl (fun _ _ => rfl)
-      (by dsimp only [tm, applyCatAction]; rw [tr_ofTr]; dsimp only; rw [hread])
+  have hbin0 : IsBinaryCatalytic cb (tp0 (Fin.last K)) catPos := by simpa [tp0] using hbin
   have hstep2 : tm.step c1 = c2 := by
     rw [step_of_state rfl]
     have hread : c1.workTapeSymbols outT.castSucc = some b := by
       simp [Cfg.workTapeSymbols, c1, catWorkCfg, tp0, hout, tapeOfList]
     dsimp only [tm, applyCatAction]; rw [tr_ofTr, hread]
-    refine Cfg.ext rfl (by simp [Action.apply, c1, c2, catWorkCfg, catCfg, Cfg.withState])
+    refine Cfg.ext rfl (by simp [Action.apply, c1, c2, catWorkCfg, catCfg])
       (funext fun i => ?_) (funext fun i => ?_)
-      (by simp [Action.apply, c1, c2, catWorkCfg, catCfg, Cfg.withState])
+      (by simp [Action.apply, c1, c2, catWorkCfg, catCfg])
     · induction i using Fin.lastCases with
       | last =>
-        simp [Action.apply, c1, c2, catWorkCfg, tp0, catCfg, Cfg.withState, outC, flagC,
+        simp [Action.apply, c1, c2, catWorkCfg, tp0, catCfg, outC, flagC,
           hneL.symm, hneFL.symm]
       | cast i =>
         by_cases hif : i = flagT
         · subst hif
-          simp only [Action.apply, c1, c2, catWorkCfg, tp0, flagC, outC, catCfg, Cfg.withState,
+          simp only [Action.apply, c1, c2, catWorkCfg, tp0, flagC, outC, catCfg,
             Fin.lastCases_castSucc, Function.update_of_ne hneC.symm, Function.update_self, hflag]
           funext z; cases z with
           | ofNat n =>
@@ -990,31 +1044,32 @@ private theorem catRuns_applyCatAction_halt {K : ℕ} {outT flagT : Fin K} (hne 
         · have hifC : i.castSucc ≠ flagC := (Fin.castSucc_injective K).ne hif
           by_cases hio : i = outT
           · subst hio
-            simp [Action.apply, c1, c2, catWorkCfg, tp0, catCfg, Cfg.withState,
+            simp [Action.apply, c1, c2, catWorkCfg, tp0, catCfg,
               Function.update_of_ne hif]
-          · have hioC : i.castSucc ≠ outC := (Fin.castSucc_injective K).ne hio
-            simp [Action.apply, c1, c2, catWorkCfg, tp0, outC, flagC, catCfg, Cfg.withState,
-              hioC, hifC, hif]
+          · simp [Action.apply, c1, c2, catWorkCfg, tp0, flagC, catCfg,
+              (Fin.castSucc_injective K).ne hio, hifC, hif]
     · induction i using Fin.lastCases with
       | last =>
-        simp [Action.apply, c1, c2, catWorkCfg, catCfg, Cfg.withState, outC, flagC,
+        simp [Action.apply, c1, c2, catWorkCfg, catCfg, outC, flagC,
           hneL.symm, hneFL.symm]
       | cast i =>
         by_cases hio : i = outT
-        · subst hio; simp [Action.apply, c1, c2, catWorkCfg, catCfg, Cfg.withState]
+        · subst hio; simp [Action.apply, c1, c2, catWorkCfg, catCfg]
         · have hioC : i.castSucc ≠ outC := (Fin.castSucc_injective K).ne hio
           by_cases hif : i = flagT
-          · subst hif; simp [Action.apply, c1, c2, catWorkCfg, outC, hioC, catCfg, Cfg.withState]
-          · have hifC : i.castSucc ≠ flagC := (Fin.castSucc_injective K).ne hif
-            simp [Action.apply, c1, c2, catWorkCfg, outC, flagC, hioC, hifC, catCfg, Cfg.withState]
-  refine ⟨by rw [hstart]; simp only [runFrom, Function.iterate_succ_apply,
-      Function.iterate_zero_apply, hstep1, hstep2]; rfl, fun r hr => ?_⟩
-  rw [hstart]
-  rcases (by omega : r = 0 ∨ r = 1 ∨ r = 2) with rfl | rfl | rfl <;>
-    simp only [runFrom, Function.iterate_succ_apply, Function.iterate_zero_apply, hstep1, hstep2]
-  · exact catSafe_catWorkCfg (by omega) (by simpa [tp0] using hbin)
-  · exact catSafe_catWorkCfg (by omega) (by simpa [tp0] using hbin)
-  · exact catSafe_catCfg hbin
+          · subst hif; simp [Action.apply, c1, c2, catWorkCfg, outC, hioC, catCfg]
+          · simp [Action.apply, c1, c2, catWorkCfg, outC, hioC,
+              (Fin.castSucc_injective K).ne hif, catCfg]
+  have hsteps :
+      CatSteps tm s cb (catWorkCfg w (some .readTag) inPos tp0 outT 0 catPos out) c2 2 := by
+    refine .singleTapeMove (q' := some .readHalt) (d := 1) 1 (by omega) hbin0 rfl ?_
+      (.step hstep2 (catSafe_catWorkCfg (by omega) hbin0) (.refl (catSafe_catCfg hbin)))
+    have hread :
+        (catWorkCfg (S := ApplyCatState) w (some .readTag) inPos tp0 outT 0
+          catPos out).workTapeSymbols outT.castSucc = some false := by
+      simp [Cfg.workTapeSymbols, catWorkCfg, tp0, hout, tapeOfList]
+    dsimp only [tm, applyCatAction]; rw [tr_ofTr]; dsimp only; rw [hread]
+  exact hsteps.toCatRuns (catWorkCfg_zero ..) rfl
 
 private theorem catRuns_applyCatAction_cont {K : ℕ} (outT flagT : Fin K)
     {w : List Bool} {s cb : ℕ} (hs : 5 ≤ s) {inPos : Fin (w.length + 2)}
@@ -1040,52 +1095,16 @@ private theorem catRuns_applyCatAction_cont {K : ℕ} (outT flagT : Fin K)
   let mk0 q p := catWorkCfg (S := ApplyCatState) w q inPos tp0 outT p catPos out
   let mk1 q p := catWorkCfg (S := ApplyCatState) w q inPos' tp' outT p catPos' out
   have hneL : outC ≠ catC := Fin.castSucc_ne_last outT
-  have hstart : (catCfg (State := Unit) w none inPos ws catTape catPos out).withState
-      (some tm.q₀) = mk0 (some .readTag) 0 := catWorkCfg_zero ..
+  have hbin0 : IsBinaryCatalytic cb (tp0 (Fin.last K)) catPos := by simpa [tp0] using hbin
+  have hbin1 : IsBinaryCatalytic cb (tp' (Fin.last K)) catPos' := by simpa [tp'] using hbin'
   have hread (p : ℤ) (idx : ℕ) (hp : p = idx) (hidx : idx < 6) (q : Option ApplyCatState) :
-      (mk0 q p).workTapeSymbols outT.castSucc =
+      (catWorkCfg w q inPos tp0 outT p catPos out).workTapeSymbols outT.castSucc =
         some (([true, idir.bit0, idir.bit1, flip, cdir.bit0, cdir.bit1] ++ rest)[idx]'(by
           simp; omega)) := by
     subst hp
-    simp only [Cfg.workTapeSymbols, mk0, catWorkCfg, tp0, Function.update_self,
+    simp only [Cfg.workTapeSymbols, catWorkCfg, tp0, Function.update_self,
       Fin.lastCases_castSucc, hout, tapeOfList]
     exact List.getElem?_eq_getElem (by simp; omega)
-  have hs1 : tm.step (mk0 (some .readTag) 0) = mk0 (some .readId0) 1 := by
-    simpa [mk0] using step_singleTapeAct (tm := tm) (q := .readTag) (tp := tp0) (tp' := tp0)
-      (t := outT) (p := 0) (wCell := none) (d := 1) rfl (fun _ _ => rfl)
-      (by dsimp only [tm, applyCatAction]; rw [tr_ofTr]; dsimp only
-          rw [hread 0 0 rfl (by decide)]; rfl)
-  have hs2 : tm.step (mk0 (some .readId0) 1) = mk0 (some (.readId1 idir.bit0)) 2 := by
-    simpa [mk0] using step_singleTapeAct (tm := tm) (q := .readId0) (tp := tp0) (tp' := tp0)
-      (t := outT) (p := 1) (wCell := none) (d := 1) rfl (fun _ _ => rfl)
-      (by dsimp only [tm, applyCatAction]; rw [tr_ofTr]; dsimp only
-          rw [hread 1 1 rfl (by decide)]; rfl)
-  have hs3 : tm.step (mk0 (some (.readId1 idir.bit0)) 2) =
-      mk0 (some (.readFlip idir.bit0 idir.bit1)) 3 := by
-    simpa [mk0] using step_singleTapeAct (tm := tm) (q := .readId1 idir.bit0) (tp := tp0)
-      (tp' := tp0) (t := outT) (p := 2) (wCell := none) (d := 1) rfl (fun _ _ => rfl)
-      (by dsimp only [tm, applyCatAction]; rw [tr_ofTr]; dsimp only
-          rw [hread 2 2 rfl (by decide)]; rfl)
-  have hs4 : tm.step (mk0 (some (.readFlip idir.bit0 idir.bit1)) 3) =
-      mk0 (some (.readCd0 idir.bit0 idir.bit1 flip)) 4 := by
-    simpa [mk0] using step_singleTapeAct (tm := tm) (q := .readFlip idir.bit0 idir.bit1)
-      (tp := tp0) (tp' := tp0) (t := outT) (p := 3) (wCell := none) (d := 1) rfl (fun _ _ => rfl)
-      (by dsimp only [tm, applyCatAction]; rw [tr_ofTr]; dsimp only
-          rw [hread 3 3 rfl (by decide)]; rfl)
-  have hs5 : tm.step (mk0 (some (.readCd0 idir.bit0 idir.bit1 flip)) 4) =
-      mk0 (some (.readCd1 idir.bit0 idir.bit1 flip cdir.bit0)) 5 := by
-    simpa [mk0] using step_singleTapeAct (tm := tm) (q := .readCd0 idir.bit0 idir.bit1 flip)
-      (tp := tp0) (tp' := tp0) (t := outT) (p := 4) (wCell := none) (d := 1) rfl (fun _ _ => rfl)
-      (by dsimp only [tm, applyCatAction]; rw [tr_ofTr]; dsimp only
-          rw [hread 4 4 rfl (by decide)]; rfl)
-  have hs6 : tm.step (mk0 (some (.readCd1 idir.bit0 idir.bit1 flip cdir.bit0)) 5) =
-      mk0 (some (.applyPhys idir flip cdir)) 4 := by
-    simpa [mk0] using step_singleTapeAct (tm := tm)
-      (q := .readCd1 idir.bit0 idir.bit1 flip cdir.bit0) (tp := tp0) (tp' := tp0) (t := outT)
-      (p := 5) (wCell := none) (d := -1) rfl (fun _ _ => rfl)
-      (by dsimp only [tm, applyCatAction]; rw [tr_ofTr]; dsimp only; rw [hread 5 5 rfl (by decide)]
-          simp only [List.cons_append, List.getElem_cons_succ, List.getElem_cons_zero,
-            Option.getD_some, StepDir.ofBits_bits])
   have hs7 : tm.step (mk0 (some (.applyPhys idir flip cdir)) 4) = mk1 (some .rew3) 3 := by
     rw [step_of_state rfl]
     have hcatSym : (mk0 (some (.applyPhys idir flip cdir)) 4).workTapeSymbols catC =
@@ -1106,9 +1125,8 @@ private theorem catRuns_applyCatAction_cont {K : ℕ} (outT flagT : Fin K)
       | cast i =>
         by_cases hi : i = outT
         · subst hi; simp [Action.apply, mk0, mk1, catWorkCfg, tp0, tp']
-        · have hiC : i.castSucc ≠ outC := (Fin.castSucc_injective K).ne hi
-          have hiL : i.castSucc ≠ catC := Fin.castSucc_ne_last i
-          simp [Action.apply, mk0, mk1, catWorkCfg, tp0, tp', outC, catC, hiC, hiL]
+        · simp [Action.apply, mk0, mk1, catWorkCfg, tp0, tp',
+            (Fin.castSucc_injective K).ne hi, Fin.castSucc_ne_last i]
     · induction i using Fin.lastCases with
       | last =>
         simp only [Action.apply, mk0, mk1, catWorkCfg, catC, outC,
@@ -1117,35 +1135,39 @@ private theorem catRuns_applyCatAction_cont {K : ℕ} (outT flagT : Fin K)
       | cast i =>
         by_cases hi : i = outT
         · subst hi; simp [Action.apply, mk0, mk1, catWorkCfg]
-        · have hiC : i.castSucc ≠ outC := (Fin.castSucc_injective K).ne hi
-          have hiL : i.castSucc ≠ catC := Fin.castSucc_ne_last i
-          simp [Action.apply, mk0, mk1, catWorkCfg, outC, catC, hiC, hiL]
-  have hs8 : tm.step (mk1 (some .rew3) 3) = mk1 (some .rew2) 2 := by
-    simpa [mk1] using step_singleTapeAct (tm := tm) (q := .rew3) (tp := tp') (tp' := tp')
-      (t := outT) (p := 3) (wCell := none) (d := -1) rfl (fun _ _ => rfl)
-      (by dsimp only [tm, applyCatAction]; rw [tr_ofTr])
-  have hs9 : tm.step (mk1 (some .rew2) 2) = mk1 (some .rew1) 1 := by
-    simpa [mk1] using step_singleTapeAct (tm := tm) (q := .rew2) (tp := tp') (tp' := tp')
-      (t := outT) (p := 2) (wCell := none) (d := -1) rfl (fun _ _ => rfl)
-      (by dsimp only [tm, applyCatAction]; rw [tr_ofTr])
-  have hs10 : tm.step (mk1 (some .rew1) 1) = mk1 none 0 := by
-    simpa [mk1] using step_singleTapeAct (tm := tm) (q := .rew1) (tp := tp') (tp' := tp')
-      (t := outT) (p := 1) (wCell := none) (d := -1) rfl (fun _ _ => rfl)
-      (by dsimp only [tm, applyCatAction]; rw [tr_ofTr])
-  have hfin : mk1 none 0 =
-      (catCfg (State := Unit) w none inPos' ws catTape' catPos' out).withState none :=
-    (catWorkCfg_zero ..).symm
-  refine ⟨by rw [hstart]; simp only [runFrom, Function.iterate_succ_apply,
-      Function.iterate_zero_apply, hs1, hs2, hs3, hs4, hs5, hs6, hs7, hs8, hs9, hs10, hfin]; rfl,
-    fun r hr => ?_⟩
-  rw [hstart]
-  have hcases : r = 0 ∨ r = 1 ∨ r = 2 ∨ r = 3 ∨ r = 4 ∨ r = 5 ∨ r = 6 ∨ r = 7 ∨ r = 8 ∨
-      r = 9 ∨ r = 10 := by omega
-  rcases hcases with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-    simp only [runFrom, Function.iterate_succ_apply, Function.iterate_zero_apply,
-      hs1, hs2, hs3, hs4, hs5, hs6, hs7, hs8, hs9, hs10] <;>
-    exact catSafe_catWorkCfg (by omega)
-      (by first | simpa [tp0] using hbin | simpa [tp'] using hbin')
+        · simp [Action.apply, mk0, mk1, catWorkCfg,
+            (Fin.castSucc_injective K).ne hi, Fin.castSucc_ne_last i]
+  have hsteps : CatSteps tm s cb (mk0 (some .readTag) 0) (mk1 none 0) 10 := by
+    refine .singleTapeMove (q' := some .readId0) (d := 1) 1 (by omega) hbin0 rfl
+      (by dsimp only [tm, applyCatAction]; rw [tr_ofTr]; dsimp only
+          rw [hread 0 0 rfl (by decide)]; rfl) ?_
+    refine .singleTapeMove (q' := some (.readId1 idir.bit0)) 2 (by omega) hbin0 rfl
+      (by dsimp only [tm, applyCatAction]; rw [tr_ofTr]; dsimp only
+          rw [hread 1 1 rfl (by decide)]; rfl) ?_
+    refine .singleTapeMove (q' := some (.readFlip idir.bit0 idir.bit1)) 3 (by omega) hbin0 rfl
+      (by dsimp only [tm, applyCatAction]; rw [tr_ofTr]; dsimp only
+          rw [hread 2 2 rfl (by decide)]; rfl) ?_
+    refine .singleTapeMove (q' := some (.readCd0 idir.bit0 idir.bit1 flip)) 4 (by omega) hbin0 rfl
+      (by dsimp only [tm, applyCatAction]; rw [tr_ofTr]; dsimp only
+          rw [hread 3 3 rfl (by decide)]; rfl) ?_
+    refine .singleTapeMove (q' := some (.readCd1 idir.bit0 idir.bit1 flip cdir.bit0))
+      5 (by omega) hbin0 rfl
+      (by dsimp only [tm, applyCatAction]; rw [tr_ofTr]; dsimp only
+          rw [hread 4 4 rfl (by decide)]; rfl) ?_
+    refine .singleTapeMove (q' := some (.applyPhys idir flip cdir)) (d := -1) 4 (by omega) hbin0 rfl
+      (by dsimp only [tm, applyCatAction]; rw [tr_ofTr]; dsimp only
+          rw [hread 5 5 rfl (by decide)]
+          simp only [List.cons_append, List.getElem_cons_succ, List.getElem_cons_zero,
+            Option.getD_some, StepDir.ofBits_bits]) ?_
+    refine .step hs7 (catSafe_catWorkCfg (by omega) hbin0) ?_
+    refine .singleTapeMove 2 (by omega) hbin1 rfl
+      (by dsimp only [tm, applyCatAction]; rw [tr_ofTr]) ?_
+    refine .singleTapeMove 1 (by omega) hbin1 rfl
+      (by dsimp only [tm, applyCatAction]; rw [tr_ofTr]) ?_
+    refine .singleTapeMove 0 (by omega) hbin1 rfl
+      (by dsimp only [tm, applyCatAction]; rw [tr_ofTr]) ?_
+    exact .refl (catSafe_catWorkCfg (by omega) hbin1)
+  exact hsteps.toCatRuns (catWorkCfg_zero ..) (catWorkCfg_zero ..).symm
 
 /-- Replace an arbitrary time bound on a tidy computation by the configuration-counting bound
 `(input.length + 2) * storageBound Bool State k s`. -/
@@ -1388,6 +1410,61 @@ private theorem stepMachine_round_prefix {k1 : ℕ} {StateW : Type}
   rw [hws2_eq] at hr2
   exact ⟨hr1, hr2⟩
 
+/-- Shared post-`applyCatAction` cleanup: strip the 6-bit action header onto `inT'`, clear
+`outT'`, and refill the 4-bit `(inSym, catSym)` header on `inT'`. -/
+private theorem stepMachine_round_cleanup {K : ℕ} (inT' outT' flagT scratchT : Fin K)
+    (hio : inT' ≠ outT') (his : inT' ≠ scratchT) (hos : outT' ≠ scratchT)
+    (hof : outT' ≠ flagT) (hif : inT' ≠ flagT) (hfs : flagT ≠ scratchT)
+    (w : List Bool) (s cb : ℕ) (inPos : Fin (w.length + 2))
+    (catTape : ℤ → Option Bool) (catPos : ℤ) (actW wFlag out : List Bool)
+    (hdrop_len : (drop6Slot4T.run 0 actW).length ≤ actW.length)
+    (hdrop_shape : drop6Slot4T.run 0 actW = [] ∨ 4 ≤ (drop6Slot4T.run 0 actW).length)
+    (hs : 4 * actW.length + K + 18 ≤ s) (hbin : IsBinaryCatalytic cb catTape catPos) :
+    let wsStart := Function.update (Function.update (fun _ => []) flagT wFlag) outT' actW
+    let cleanupTM := (liftClean (drop6Slot4TM inT' outT' scratchT hio his hos)).seq
+      ((liftClean ((clearWork Bool).extendTapes (tapeEmb outT'))).seq (peekInAndCat inT'))
+    CatRuns cleanupTM s cb
+      (catCfg w none inPos wsStart catTape catPos out)
+      (catCfg w none inPos
+        (stepMachine_mkWs inT' flagT
+          (headerBits (inputSymAt w inPos) (catTape catPos) ++ (drop6Slot4T.run 0 actW).drop 4)
+          wFlag)
+        catTape catPos out)
+      (4 * actW.length + 8 + (drop6Slot4T.run 0 actW).length + 6 +
+        (3 * (actW.length + 1) + 6)) := by
+  intro wsStart cleanupTM
+  obtain ⟨ws4, em4, ⟨rfl, rfl⟩, hr4⟩ := CatRuns.of_clean
+    (transformsTapes_drop6Slot4 inT' outT' scratchT hio his hos actW) (s := s) (by omega)
+    (ws := wsStart)
+    ⟨by simp [wsStart], by simp [wsStart, hio, hif], by simp [wsStart, hos.symm, hfs.symm]⟩
+    hbin (w := w) (inPos := inPos) (out := out)
+  rw [List.append_nil] at hr4
+  obtain ⟨ws5, em5, ⟨rfl, rfl⟩, hr5⟩ := CatRuns.of_clean
+    (transformsTapes_clearWork_tapeEmb outT' actW) (s := s) (by omega)
+    (ws := Function.update wsStart inT' (drop6Slot4T.run 0 actW))
+    (by simp [wsStart, hio.symm]) hbin (w := w) (inPos := inPos) (out := out)
+  rw [List.append_nil] at hr5
+  have hws5_eq : Function.update (Function.update wsStart inT' (drop6Slot4T.run 0 actW)) outT' [] =
+      stepMachine_mkWs inT' flagT (drop6Slot4T.run 0 actW) wFlag := by
+    funext i; dsimp only [wsStart, stepMachine_mkWs]; simp only [Function.update_apply]
+    by_cases h1 : i = outT'
+    · subst h1; simp [hio.symm, hof]
+    · simp [h1]
+  rw [hws5_eq] at hr5
+  have hr6 := catRuns_peekInAndCat inT' (w := w) (s := s) (cb := cb) (by omega) (inPos := inPos)
+    (ws := stepMachine_mkWs inT' flagT (drop6Slot4T.run 0 actW) wFlag)
+    (by simpa [stepMachine_mkWs] using hdrop_shape) hbin (out := out)
+  have hfin_eq : Function.update
+      (stepMachine_mkWs inT' flagT (drop6Slot4T.run 0 actW) wFlag) inT'
+      (headerBits (inputSymAt w inPos) (catTape catPos) ++
+        (stepMachine_mkWs inT' flagT (drop6Slot4T.run 0 actW) wFlag inT').drop 4) =
+      stepMachine_mkWs inT' flagT
+        (headerBits (inputSymAt w inPos) (catTape catPos) ++ (drop6Slot4T.run 0 actW).drop 4)
+        wFlag := by
+    simp only [stepMachine_mkWs, Function.update_self, Function.update_idem]
+  rw [hfin_eq] at hr6
+  exact hr4.seq (hr5.seq hr6)
+
 private theorem stepMachine_round_tail_halt {K : ℕ} (inT' outT' flagT scratchT : Fin K)
     (hio : inT' ≠ outT') (his : inT' ≠ scratchT) (hos : outT' ≠ scratchT)
     (hof : outT' ≠ flagT) (hif : inT' ≠ flagT) (hfs : flagT ≠ scratchT)
@@ -1409,34 +1486,16 @@ private theorem stepMachine_round_tail_halt {K : ℕ} (inT' outT' flagT scratchT
   have hr3 := catRuns_applyCatAction_halt hof (s := s) (b := b) (by omega)
     (ws := ws2') (by simp [ws2']) (by simp [ws2', hof.symm]) hbin
     (w := w) (inPos := inPos) (out := [])
-  rw [List.nil_append] at hr3
-  let ws3' := Function.update ws2' flagT []
-  obtain ⟨ws4, em4, ⟨rfl, rfl⟩, hr4⟩ := CatRuns.of_clean
-    (transformsTapes_drop6Slot4 inT' outT' scratchT hio his hos [false, b]) (s := s)
-    (by rw [drop6Slot4T_run_halt]; simp only [List.length_cons, List.length_nil]; omega)
-    (ws := ws3')
-    ⟨by simp [ws3', ws2', hof], by simp [ws3', ws2', hif, hio],
-      by simp [ws3', ws2', hfs.symm, hos.symm]⟩
-    hbin (w := w) (inPos := inPos) (out := [b])
-  rw [List.append_nil, drop6Slot4T_run_halt] at hr4
-  obtain ⟨ws5, em5, ⟨rfl, rfl⟩, hr5⟩ := CatRuns.of_clean
-    (transformsTapes_clearWork_tapeEmb outT' [false, b]) (s := s)
-    (by simp only [List.length_cons, List.length_nil]; omega)
-    (ws := Function.update ws3' inT' [])
-    (by simp [ws3', ws2', hio.symm, hof]) hbin (w := w) (inPos := inPos) (out := [b])
-  rw [List.append_nil] at hr5
-  have hws5_eq : Function.update (Function.update ws3' inT' []) outT' [] = fun _ => [] := by
-    funext i; dsimp only [ws3', ws2']; simp only [Function.update_apply]; split_ifs <;> rfl
-  rw [hws5_eq] at hr5
-  have hr6 := catRuns_peekInAndCat inT' (w := w) (s := s) (cb := cb)
-    (by omega) (inPos := inPos) (ws := fun _ => []) (Or.inl rfl) hbin (out := [b])
-  have hfin_eq : Function.update (fun _ => []) inT'
-      (headerBits (inputSymAt w inPos) (catTape catPos) ++ List.drop 4 []) =
-      stepMachine_mkWs inT' flagT (headerBits (inputSymAt w inPos) (catTape catPos)) [] := by
-    simp only [List.drop_nil, List.append_nil, stepMachine_mkWs,
-      Function.update_eq_self_iff.mpr rfl]
-  rw [hfin_eq] at hr6
-  exact hr3.seq (hr4.seq (hr5.seq hr6))
+  have hws3 : Function.update ws2' flagT [] =
+      Function.update (Function.update (fun _ => []) flagT []) outT' [false, b] := by
+    dsimp only [ws2']
+    rw [Function.update_comm hof.symm, Function.update_idem, Function.update_comm hof]
+  rw [List.nil_append, hws3] at hr3
+  have hclean := stepMachine_round_cleanup inT' outT' flagT scratchT hio his hos hof hif hfs
+    w s cb inPos catTape catPos [false, b] [] [b]
+    (by rw [drop6Slot4T_run_halt]; simp) (Or.inl (drop6Slot4T_run_halt false b)) hs hbin
+  rw [drop6Slot4T_run_halt, List.drop_nil, List.append_nil] at hclean
+  exact hr3.seq hclean
 
 private theorem stepMachine_round_tail_cont {K : ℕ} (inT' outT' flagT scratchT : Fin K)
     (hio : inT' ≠ outT') (his : inT' ≠ scratchT) (hos : outT' ≠ scratchT)
@@ -1470,44 +1529,13 @@ private theorem stepMachine_round_tail_cont {K : ℕ} (inT' outT' flagT scratchT
     (idir := idir) (cdir := cdir) (flip := flip) (rest := rest)
     (by omega) (ws := ws2') (by simp [ws2', actW]) hbin hbin'
     (w := w) (inPos := inPos) (out := [])
-  obtain ⟨ws4, em4, ⟨rfl, rfl⟩, hr4⟩ := CatRuns.of_clean
-    (transformsTapes_drop6Slot4 inT' outT' scratchT hio his hos actW) (s := s)
-    (by
-      have hdrop_len : (drop6Slot4T.run 0 actW).length ≤ actW.length := by
-        change (drop6Slot4T.run 0
-          ([true, idir.bit0, idir.bit1, flip, cdir.bit0, cdir.bit1] ++ rest)).length ≤ actW.length
-        rw [drop6Slot4T_run_cont]; simp [actW]
-      dsimp only [actW] at hdrop_len ⊢; omega)
-    (ws := ws2')
-    ⟨by simp [ws2'], by simp [ws2', hio, hif], by simp [ws2', hos.symm, hfs.symm]⟩
-    hbin' (w := w) (inPos := inPos') (out := [])
-  rw [List.append_nil] at hr4; dsimp only [actW] at hr4; rw [drop6Slot4T_run_cont] at hr4
-  obtain ⟨ws5, em5, ⟨rfl, rfl⟩, hr5⟩ := CatRuns.of_clean
-    (transformsTapes_clearWork_tapeEmb outT' actW) (s := s) (by dsimp only [actW]; omega)
-    (ws := Function.update ws2' inT' ([false, false, false, false] ++ rest))
-    (by simp [ws2', hio.symm]) hbin' (w := w) (inPos := inPos') (out := [])
-  rw [List.append_nil] at hr5
-  have hws5_eq : Function.update (Function.update ws2' inT'
-        ([false, false, false, false] ++ rest)) outT' [] =
-      stepMachine_mkWs inT' flagT ([false, false, false, false] ++ rest) [true] := by
-    funext i; dsimp only [ws2', stepMachine_mkWs]; simp only [Function.update_apply]
-    by_cases h1 : i = outT'
-    · subst h1; simp [hio.symm, hof]
-    · simp [h1]
-  rw [hws5_eq] at hr5
-  have hr6 := catRuns_peekInAndCat inT' (w := w) (s := s) (cb := cb) (by omega) (inPos := inPos')
-    (ws := stepMachine_mkWs inT' flagT ([false, false, false, false] ++ rest) [true])
-    (Or.inr (by simp [stepMachine_mkWs])) hbin' (out := [])
-  have hfin_eq : Function.update
-      (stepMachine_mkWs inT' flagT ([false, false, false, false] ++ rest) [true]) inT'
-      (headerBits (inputSymAt w inPos') (catTape' catPos') ++
-        (stepMachine_mkWs inT' flagT ([false, false, false, false] ++ rest) [true] inT').drop 4) =
-      stepMachine_mkWs inT' flagT
-        (headerBits (inputSymAt w inPos') (catTape' catPos') ++ rest) [true] := by
-    simp only [stepMachine_mkWs, Function.update_self, Function.update_idem]
-    rfl
-  rw [hfin_eq] at hr6
-  exact hr3.seq (hr4.seq (hr5.seq hr6))
+  have hclean := stepMachine_round_cleanup inT' outT' flagT scratchT hio his hos hof hif hfs
+    w s cb inPos' catTape' catPos' actW [true] []
+    (by dsimp only [actW]; rw [drop6Slot4T_run_cont]; simp)
+    (Or.inr (by dsimp only [actW]; rw [drop6Slot4T_run_cont]; simp)) hs hbin'
+  dsimp only [actW] at hclean
+  rw [drop6Slot4T_run_cont] at hclean
+  exact hr3.seq hclean
 
 private theorem stepMachine_round_step {σ : Type} {encS : σ ↪ List Bool}
     (M : CatalyticStepMachine σ) {k0 k1 cN : ℕ} {State0 StateW : Type} [Fintype State0]
@@ -1886,6 +1914,16 @@ structure CatCounterCfg : Type where
   unfold flipBitList
   cases cat[j]? <;> simp
 
+/-- Reading bit `j` of `flipBitList cat idx` with default `d` when `idx < cat.length`. -/
+theorem getD_flipBitList {cat : List Bool} {idx j : ℕ} {d : Bool} (hidx : idx < cat.length) :
+    (flipBitList cat idx).getD j d =
+      if j = idx then !(cat.getD idx d) else cat.getD j d := by
+  simp only [flipBitList, List.getElem?_eq_getElem hidx]
+  by_cases hj : j = idx
+  · subst hj
+    simp [List.getD_eq_getElem?_getD, hidx]
+  · simp [List.getD_eq_getElem?_getD, List.getElem?_set_ne (Ne.symm hj), hj]
+
 theorem catalyticTape_flipBitList (cat : List Bool) (j : ℕ) :
     catalyticTape (flipBitList cat j) = flipCell (catalyticTape cat) (j : ℤ) := by
   funext z
@@ -1910,6 +1948,50 @@ theorem catalyticTape_flipBitList (cat : List Bool) (j : ℕ) :
       | none => rfl
       | some b => simp [List.getElem?_set_ne hne.symm]
     · rfl
+
+/-- Reading `catalyticTape cat` at an in-range natural index returns `some (cat.getD j false)`. -/
+theorem catalyticTape_at_nat {cat : List Bool} {j : ℕ} (hj : j < cat.length) :
+    catalyticTape cat (j : ℤ) = some (cat.getD j false) := by
+  simp [catalyticTape, List.getD_eq_getElem?_getD, hj]
+
+/-- Conditionally flipping one bit preserves the length of a catalytic tape list. -/
+theorem length_ite_flipBitList (cat : List Bool) (j : ℕ) (fl : Bool) :
+    (if fl then flipBitList cat j else cat).length = cat.length := by
+  cases fl <;> simp
+
+/-- Reading bit `j` after conditionally flipping `idx < cat.length` XORs index `idx` by `fl`. -/
+theorem getD_ite_flipBitList {cat : List Bool} {idx j : ℕ} {fl : Bool} (hidx : idx < cat.length) :
+    (if fl then flipBitList cat idx else cat).getD j false =
+      if j = idx then (cat.getD j false) ^^ fl else cat.getD j false := by
+  cases fl
+  · simp
+  · simp only [↓reduceIte, getD_flipBitList hidx]
+    by_cases h : j = idx
+    · subst h
+      simp
+    · simp [h]
+
+/-- Two equal-length lists agree if their defaulted lookups with `d` agree on all valid indices. -/
+theorem list_eq_of_length_and_getD {α : Type*} (d : α) {l₁ l₂ : List α}
+    (hlen : l₁.length = l₂.length)
+    (hget : ∀ j < l₁.length, l₁.getD j d = l₂.getD j d) : l₁ = l₂ := by
+  refine List.ext_getElem hlen fun i hi₁ hi₂ => ?_
+  have h := hget i hi₁
+  simpa [List.getD_eq_getElem?_getD, hi₁, hi₂] using h
+
+/-- Flipping the same index twice restores the catalytic tape list. -/
+theorem flipBitList_flipBitList (cat : List Bool) (idx : ℕ) :
+    flipBitList (flipBitList cat idx) idx = cat := by
+  by_cases hidx : idx < cat.length
+  · refine list_eq_of_length_and_getD false (by simp) fun j _ => ?_
+    rw [getD_flipBitList (by simpa using hidx)]
+    by_cases h : j = idx
+    · subst h
+      rw [ite_eq_left rfl, getD_flipBitList hidx, ite_eq_left rfl]
+      simp
+    · rw [ite_eq_right h, getD_flipBitList hidx, ite_eq_right h]
+  · have hge : cat.length ≤ idx := Nat.le_of_not_lt hidx
+    simp [flipBitList, List.getElem?_eq_none hge]
 
 /-- One high-level step of `P` on read-only input word `w`. -/
 @[expose] def CatalyticCounterProgram.exec (P : CatalyticCounterProgram) (w : List Bool)
@@ -1959,6 +2041,36 @@ theorem CatalyticCounterProgram.Reaches.mono {P : CatalyticCounterProgram} {w : 
 @[expose] def CatalyticCounterProgram.CodeAt (P : CatalyticCounterProgram) (base : ℕ)
     (block : List CatInstr) : Prop :=
   ∀ (i : ℕ) (hi : i < block.length), P.instr (base + i) = block[i]'hi
+
+/-- `block` appears at `base` when `P.code.drop base` starts with `block`. For programs whose
+`code` is `List.flatten` of fixed-length blocks, `codeAt_of_prefix ⟨_, rfl⟩` places any block. -/
+theorem CatalyticCounterProgram.codeAt_of_prefix {P : CatalyticCounterProgram} {base : ℕ}
+    {block : List CatInstr} (h : block <+: P.code.drop base) : P.CodeAt base block := fun i hi => by
+  have hlt := Nat.lt_of_lt_of_le hi h.length_le
+  rw [List.length_drop] at hlt
+  rw [CatalyticCounterProgram.instr, List.getD_eq_getElem?_getD,
+    List.getElem?_eq_getElem (by omega), Option.getD_some, h.getElem hi, List.getElem_drop]
+
+/-- A concatenated block appears at `base` iff its prefix appears at `base` and its suffix appears
+at `base + l₁.length`. -/
+theorem CatalyticCounterProgram.codeAt_append {P : CatalyticCounterProgram} {base : ℕ}
+    {l₁ l₂ : List CatInstr} :
+    P.CodeAt base (l₁ ++ l₂) ↔ P.CodeAt base l₁ ∧ P.CodeAt (base + l₁.length) l₂ := by
+  constructor
+  · intro h
+    refine ⟨fun i hi => ?_, fun i hi => ?_⟩
+    · rw [h i (by simp only [List.length_append]; omega), List.getElem_append_left]
+    · rw [Nat.add_assoc, h _ (by simp only [List.length_append]; omega),
+        List.getElem_append_right (by omega)]
+      simp
+  · rintro ⟨h₁, h₂⟩ i hi
+    rcases lt_or_ge i l₁.length with hlt | hge
+    · rw [List.getElem_append_left hlt]
+      exact h₁ i hlt
+    · rw [List.getElem_append_right hge,
+        ← h₂ (i - l₁.length) (by simp only [List.length_append] at hi; omega)]
+      congr 1
+      omega
 
 /-- Clean state of the compiled `CatalyticStepMachine`: `(label, regs, curInPos, curCatPos)`. -/
 structure CatSimState : Type where
@@ -2039,30 +2151,6 @@ private theorem catSimState_pair_inSpace :
       (fun x => (encStepInput encCatSimState x).length) :=
   (computableInSpace_stepInput_state encCatSimState).of_enc_eq fun _ => rfl
 
-private theorem catSimState_left_inSpace :
-    ComputableInSpace (fun x : StepInput CatSimState => (x.state.label, x.state.regs))
-      (encStepInput encCatSimState) (encProd encNat (encList encNat))
-      (fun x => (encStepInput encCatSimState x).length) :=
-  ComputableInSpace.budget_comp_linear
-    (encB := encProd (encProd encNat (encList encNat)) (encProd encNat encNat))
-    (ComputableInSpace.fst (encProd encNat (encList encNat)) (encProd encNat encNat))
-    catSimState_pair_inSpace
-
-private theorem catSimState_right_inSpace :
-    ComputableInSpace (fun x : StepInput CatSimState => (x.state.inOff, x.state.catOff))
-      (encStepInput encCatSimState) (encProd encNat encNat)
-      (fun x => (encStepInput encCatSimState x).length) :=
-  ComputableInSpace.budget_comp_linear
-    (encB := encProd (encProd encNat (encList encNat)) (encProd encNat encNat))
-    (ComputableInSpace.snd (encProd encNat (encList encNat)) (encProd encNat encNat))
-    catSimState_pair_inSpace
-
-private theorem catSimState_label_inSpace :
-    ComputableInSpace (fun x : StepInput CatSimState => x.state.label)
-      (encStepInput encCatSimState) encNat (fun x => (encStepInput encCatSimState x).length) :=
-  ComputableInSpace.budget_comp_linear (encB := encProd encNat (encList encNat))
-    (ComputableInSpace.fst encNat (encList encNat)) catSimState_left_inSpace
-
 private theorem catSimState_fields_inSpace :
     ComputableInSpace (fun x : StepInput CatSimState => x.state.label)
       (encStepInput encCatSimState) encNat (fun x => (encStepInput encCatSimState x).length) ∧
@@ -2073,14 +2161,10 @@ private theorem catSimState_fields_inSpace :
       (encStepInput encCatSimState) encNat (fun x => (encStepInput encCatSimState x).length) ∧
     ComputableInSpace (fun x : StepInput CatSimState => x.state.catOff)
       (encStepInput encCatSimState) encNat (fun x => (encStepInput encCatSimState x).length) :=
-  ⟨catSimState_label_inSpace,
-    ComputableInSpace.budget_comp_linear (encB := encProd encNat (encList encNat))
-      (ComputableInSpace.snd encNat (encList encNat)) catSimState_left_inSpace,
-    ComputableInSpace.budget_comp_linear (encB := encProd encNat encNat)
-      (ComputableInSpace.fst encNat encNat) catSimState_right_inSpace,
-    ComputableInSpace.budget_comp_linear (encB := encProd encNat encNat)
-      (ComputableInSpace.snd encNat encNat) catSimState_right_inSpace⟩
+  ⟨catSimState_pair_inSpace.fst'.fst', catSimState_pair_inSpace.fst'.snd',
+    catSimState_pair_inSpace.snd'.fst', catSimState_pair_inSpace.snd'.snd'⟩
 
+@[local fun_prop]
 private theorem mkCatSimState_inSpace {lbl inO catO : StepInput CatSimState → ℕ}
     {rg : StepInput CatSimState → List ℕ}
     (hl : ComputableInSpace lbl (encStepInput encCatSimState) encNat
@@ -2097,123 +2181,67 @@ private theorem mkCatSimState_inSpace {lbl inO catO : StepInput CatSimState → 
   ((ComputableInSpace.budget_prod (ComputableInSpace.budget_prod hl hr)
     (ComputableInSpace.budget_prod hi hc)).of_enc_eq fun _ => rfl)
 
+attribute [local fun_prop] computableInSpace_stepAction_cont_const computableInSpace_stepAction_halt
+
 private theorem catInstr_simStep_inSpace (ins : CatInstr) :
     ComputableInSpace ins.simStep (encStepInput encCatSimState) (encStepAction encCatSimState)
       fun x => (encStepInput encCatSimState x).length := by
+  let InS {β : Type} (f : StepInput CatSimState → β) (encB : β ↪ List Bool) :=
+    ComputableInSpace f (encStepInput encCatSimState) encB
+      fun x => (encStepInput encCatSimState x).length
   obtain ⟨hl, hr, hi, hc⟩ := catSimState_fields_inSpace
-  have hinSym := computableInSpace_stepInput_inSym encCatSimState
-  have hcatSym := computableInSpace_stepInput_catSym encCatSimState
-  have evalE (e : CounterProgram.Expr) :
-      ComputableInSpace (fun x : StepInput CatSimState => e.eval x.state.regs)
-        (encStepInput encCatSimState) encNat fun x => (encStepInput encCatSimState x).length :=
+  have hinSym : InS (fun x => x.inSym) (encOption encBool) :=
+    computableInSpace_stepInput_inSym encCatSimState
+  have hcatSym : InS (fun x => x.catSym) (encOption encBool) :=
+    computableInSpace_stepInput_catSym encCatSimState
+  have evalE (e : CounterProgram.Expr) : InS (fun x => e.eval x.state.regs) encNat :=
     ComputableInSpace.budget_comp_lin (CounterProgram.Expr.eval_inSpace e) (.refl _) hr
-  have boolAnd {f g : StepInput CatSimState → Bool}
-      (hf : ComputableInSpace f (encStepInput encCatSimState) encBool
-        fun x => (encStepInput encCatSimState x).length)
-      (hg : ComputableInSpace g (encStepInput encCatSimState) encBool
-        fun x => (encStepInput encCatSimState x).length) :
-      ComputableInSpace (fun x => f x && g x) (encStepInput encCatSimState) encBool
-        fun x => (encStepInput encCatSimState x).length :=
-    (ComputableInSpace.budget_ite hf hg (ComputableInSpace.budget_const false)).of_enc_eq
-      fun x => by cases f x <;> rfl
-  have walkAct {offFn : StepInput CatSimState → ℕ}
-      (hoff : ComputableInSpace offFn (encStepInput encCatSimState) encNat
-        fun x => (encStepInput encCatSimState x).length)
-      {symFn : StepInput CatSimState → Option Bool}
-      (hsym : ComputableInSpace symFn (encStepInput encCatSimState) (encOption encBool)
-        fun x => (encStepInput encCatSimState x).length)
-      (addr : CounterProgram.Expr)
-      {actR actL actAt : StepInput CatSimState → StepAction CatSimState}
-      (hR : ComputableInSpace actR (encStepInput encCatSimState) (encStepAction encCatSimState)
-        fun x => (encStepInput encCatSimState x).length)
-      (hL : ComputableInSpace actL (encStepInput encCatSimState) (encStepAction encCatSimState)
-        fun x => (encStepInput encCatSimState x).length)
-      (hAt : ComputableInSpace actAt (encStepInput encCatSimState) (encStepAction encCatSimState)
-        fun x => (encStepInput encCatSimState x).length) :
-      ComputableInSpace
-        (fun x => if (offFn x < addr.eval x.state.regs && (symFn x).isSome) = true then actR x
-          else if addr.eval x.state.regs < offFn x then actL x else actAt x)
-        (encStepInput encCatSimState) (encStepAction encCatSimState)
-        fun x => (encStepInput encCatSimState x).length :=
-    (ComputableInSpace.budget_ite
-      (boolAnd (ComputableInSpace.budget_natLt hoff (evalE addr))
-        (ComputableInSpace.budget_optionIsSome hsym))
-      hR (ComputableInSpace.budget_ite
-        (ComputableInSpace.budget_natLt (evalE addr) hoff) hL hAt)).of_enc_eq fun x => by
-      by_cases hc1 : offFn x < addr.eval x.state.regs ∧ (symFn x).isSome = true
-      · simp [hc1]
-      · by_cases hc2 : addr.eval x.state.regs < offFn x <;> simp [hc1, hc2]
   have readBranch {symFn : StepInput CatSimState → Option Bool}
-      (hsym : ComputableInSpace symFn (encStepInput encCatSimState) (encOption encBool)
-        fun x => (encStepInput encCatSimState x).length)
-      (onT onF onN : ℕ) :
-      ComputableInSpace
-        (fun x => match symFn x with | some true => onT | some false => onF | none => onN)
-        (encStepInput encCatSimState) encNat fun x => (encStepInput encCatSimState x).length :=
-    (ComputableInSpace.budget_ite (encB := encNat) (ComputableInSpace.budget_optionIsSome hsym)
-      (ComputableInSpace.budget_ite (encB := encNat)
-        (ComputableInSpace.budget_optionGetD false hsym)
-        (ComputableInSpace.budget_const onT) (ComputableInSpace.budget_const onF))
-      (ComputableInSpace.budget_const onN)).of_enc_eq fun x => by
-      rcases symFn x with _ | b
-      · simp
-      · cases b <;> simp
+      (hsym : InS symFn (encOption encBool)) (onT onF onN : ℕ) :
+      InS (fun x => match symFn x with | some true => onT | some false => onF | none => onN)
+        encNat :=
+    (by dsimp only [InS]; space : InS (fun x =>
+      if (symFn x).isSome then if (symFn x).getD false then onT else onF else onN) encNat).of_enc_eq
+      fun x => by
+        rcases symFn x with _ | b
+        · simp
+        · cases b <;> simp
   cases ins with
   | assign dst rhs next =>
-    exact computableInSpace_stepAction_cont_const encCatSimState
-      (mkCatSimState_inSpace (ComputableInSpace.budget_const next)
-        (ComputableInSpace.budget_set hr (ComputableInSpace.budget_const dst) (evalE rhs)) hi hc)
-      .stay false .stay
+    have := evalE rhs
+    space [CatInstr.simStep]
   | lt a b onT onF =>
-    have hlt := ComputableInSpace.budget_natLt (evalE a) (evalE b)
-    exact (computableInSpace_stepAction_cont_const encCatSimState
-      (mkCatSimState_inSpace
-        (ComputableInSpace.budget_ite hlt (ComputableInSpace.budget_const onT)
-          (ComputableInSpace.budget_const onF)) hr hi hc)
-      .stay false .stay).of_enc_eq fun x => by simp [CatInstr.simStep]
+    have := evalE a
+    have := evalE b
+    space [CatInstr.simStep]
   | inRead addr onT onF onN =>
-    exact (walkAct hi hinSym addr
-      (computableInSpace_stepAction_cont_const encCatSimState
-        (mkCatSimState_inSpace hl hr (ComputableInSpace.budget_natSucc hi) hc) .right false .stay)
-      (computableInSpace_stepAction_cont_const encCatSimState
-        (mkCatSimState_inSpace hl hr (ComputableInSpace.budget_natPred hi) hc) .left false .stay)
-      (computableInSpace_stepAction_cont_const encCatSimState
-        (mkCatSimState_inSpace (readBranch hinSym onT onF onN) hr hi hc)
-        .stay false .stay)).of_enc_eq fun _ => rfl
+    have := evalE addr
+    have := readBranch hinSym onT onF onN
+    space [CatInstr.simStep]
   | catRead addr onT onF onN =>
-    exact (walkAct hc hcatSym addr
-      (computableInSpace_stepAction_cont_const encCatSimState
-        (mkCatSimState_inSpace hl hr hi (ComputableInSpace.budget_natSucc hc)) .stay false .right)
-      (computableInSpace_stepAction_cont_const encCatSimState
-        (mkCatSimState_inSpace hl hr hi (ComputableInSpace.budget_natPred hc)) .stay false .left)
-      (computableInSpace_stepAction_cont_const encCatSimState
-        (mkCatSimState_inSpace (readBranch hcatSym onT onF onN) hr hi hc)
-        .stay false .stay)).of_enc_eq fun _ => rfl
+    have := evalE addr
+    have := readBranch hcatSym onT onF onN
+    space [CatInstr.simStep]
   | catFlip addr next =>
-    have hbase := mkCatSimState_inSpace (ComputableInSpace.budget_const next) hr hi hc
-    have hAt : ComputableInSpace
-        (fun x => StepAction.cont ⟨next, x.state.regs, x.state.inOff, x.state.catOff⟩
-          .stay (decide (x.state.catOff = addr.eval x.state.regs)) .stay)
-        (encStepInput encCatSimState) (encStepAction encCatSimState)
-        fun x => (encStepInput encCatSimState x).length :=
-      (ComputableInSpace.budget_ite (ComputableInSpace.budget_natEq hc (evalE addr))
-        (computableInSpace_stepAction_cont_const encCatSimState hbase .stay true .stay)
-        (computableInSpace_stepAction_cont_const encCatSimState hbase .stay false .stay)).of_enc_eq
-        fun x => by by_cases h : x.state.catOff = addr.eval x.state.regs <;> simp [h]
-    exact (walkAct hc hcatSym addr
-      (computableInSpace_stepAction_cont_const encCatSimState
-        (mkCatSimState_inSpace hl hr hi (ComputableInSpace.budget_natSucc hc)) .stay false .right)
-      (computableInSpace_stepAction_cont_const encCatSimState
-        (mkCatSimState_inSpace hl hr hi (ComputableInSpace.budget_natPred hc)) .stay false .left)
-      hAt).of_enc_eq fun _ => rfl
-  | halt accept =>
-    exact computableInSpace_stepAction_halt encCatSimState (ComputableInSpace.budget_const accept)
+    have := evalE addr
+    have : InS (fun x => StepAction.cont ⟨next, x.state.regs, x.state.inOff, x.state.catOff⟩
+        .stay (decide (x.state.catOff = addr.eval x.state.regs)) .stay)
+        (encStepAction encCatSimState) :=
+      (by dsimp only [InS]; space : InS (fun x =>
+        if x.state.catOff = addr.eval x.state.regs then
+          StepAction.cont ⟨next, x.state.regs, x.state.inOff, x.state.catOff⟩ .stay true .stay
+        else
+          StepAction.cont ⟨next, x.state.regs, x.state.inOff, x.state.catOff⟩ .stay false .stay)
+        (encStepAction encCatSimState)).of_enc_eq fun x => by
+        by_cases h : x.state.catOff = addr.eval x.state.regs <;> simp [h]
+    space [CatInstr.simStep]
+  | halt accept => space [CatInstr.simStep]
 
 private theorem toStepMachine_step_inSpace (P : CatalyticCounterProgram) :
     ComputableInSpace P.toStepMachine.step (encStepInput encCatSimState)
       (encStepAction encCatSimState) fun x => (encStepInput encCatSimState x).length :=
   ComputableInSpace.dispatch P.code (.halt false) (fun ins x => ins.simStep x)
-    catInstr_simStep_inSpace catSimState_fields_inSpace.1
+    (fun ins _ => catInstr_simStep_inSpace ins) catSimState_fields_inSpace.1
 
 private theorem inputSymAt_succ {w : List Bool} {i : ℕ} (hi : i ≤ w.length) :
     inputSymAt w ⟨i + 1, by omega⟩ = w[i]? := by
@@ -2309,6 +2337,21 @@ theorem iterate_walk_to_goal {α : Type*} (f : α → α) {bound goal : ℕ} (hg
     · exact hstep_rec (i - 1) (by omega) (by split_ifs at hd ⊢ <;> omega)
         (hleft i hi (by split_ifs at hd <;> omega))
 
+/-- Running abstract configuration of `P.toStepMachine` representing `(c, inOff, catOff)`. -/
+private def catSimCfg (w : List Bool) (c : CatCounterCfg) (i j : ℕ) (hi : i ≤ w.length) :
+    CatalyticStepCfg CatSimState w :=
+  ⟨some ⟨c.label, c.regs, i, j⟩, none, ⟨i + 1, by omega⟩, catalyticTape c.cat, (j : ℤ)⟩
+
+/-- Shared catalytic-head walking action for `catRead` and `catFlip`. -/
+private def catWalkAction (target : ℕ) (atGoal : StepInput CatSimState → StepAction CatSimState)
+    (x : StepInput CatSimState) : StepAction CatSimState :=
+  let s := x.state
+  if s.catOff < target && x.catSym.isSome then
+    .cont ⟨s.label, s.regs, s.inOff, s.catOff + 1⟩ .stay false .right
+  else if target < s.catOff then
+    .cont ⟨s.label, s.regs, s.inOff, s.catOff - 1⟩ .stay false .left
+  else atGoal x
+
 /-- Simulate one high-level `P.exec` step by a sequence of macro-steps of `P.toStepMachine`,
 keeping `inOff ≤ w.length`, `catOff ≤ cat.length`, and preserving `regs` and `label` during any
 head walk. -/
@@ -2317,56 +2360,39 @@ private theorem sim_one_catInstr (P : CatalyticCounterProgram) (w : List Bool)
     (hnotHalt : ∀ b, P.instr c.label ≠ .halt b) :
     ∃ (t inOff' catOff' : ℕ) (hi' : inOff' ≤ w.length),
       0 < t ∧ catOff' ≤ (P.exec w c).cat.length ∧
-      (P.toStepMachine.macroStep w)^[t]
-        ⟨some ⟨c.label, c.regs, inOff, catOff⟩, none,
-          ⟨inOff + 1, by omega⟩, catalyticTape c.cat, (catOff : ℤ)⟩ =
-        ⟨some ⟨(P.exec w c).label, (P.exec w c).regs, inOff', catOff'⟩, none,
-          ⟨inOff' + 1, by omega⟩, catalyticTape (P.exec w c).cat, (catOff' : ℤ)⟩ ∧
+      (P.toStepMachine.macroStep w)^[t] (catSimCfg w c inOff catOff hin) =
+        catSimCfg w (P.exec w c) inOff' catOff' hi' ∧
       ∀ r < t, ∃ (i' j' : ℕ) (hri' : i' ≤ w.length), j' ≤ c.cat.length ∧
-        (P.toStepMachine.macroStep w)^[r]
-          ⟨some ⟨c.label, c.regs, inOff, catOff⟩, none,
-            ⟨inOff + 1, by omega⟩, catalyticTape c.cat, (catOff : ℤ)⟩ =
-          ⟨some ⟨c.label, c.regs, i', j'⟩, none,
-            ⟨i' + 1, by omega⟩, catalyticTape c.cat, (j' : ℤ)⟩ := by
+        (P.toStepMachine.macroStep w)^[r] (catSimCfg w c inOff catOff hin) =
+          catSimCfg w c i' j' hri' := by
   let M := P.toStepMachine
-  have walkCat_finish : ∀ (addr : CounterProgram.Expr),
-      let goal := min (addr.eval c.regs) c.cat.length
-      (∀ j ≤ c.cat.length,
-        (j < goal →
-          M.macroStep w ⟨some ⟨c.label, c.regs, inOff, j⟩, none,
-            ⟨inOff + 1, by omega⟩, catalyticTape c.cat, (j : ℤ)⟩ =
-          ⟨some ⟨c.label, c.regs, inOff, j + 1⟩, none,
-            ⟨inOff + 1, by omega⟩, catalyticTape c.cat, ((j + 1 : ℕ) : ℤ)⟩) ∧
-        (goal < j →
-          M.macroStep w ⟨some ⟨c.label, c.regs, inOff, j⟩, none,
-            ⟨inOff + 1, by omega⟩, catalyticTape c.cat, (j : ℤ)⟩ =
-          ⟨some ⟨c.label, c.regs, inOff, j - 1⟩, none,
-            ⟨inOff + 1, by omega⟩, catalyticTape c.cat, ((j - 1 : ℕ) : ℤ)⟩)) →
-      M.macroStep w
-          ⟨some ⟨c.label, c.regs, inOff, goal⟩, none,
-            ⟨inOff + 1, by omega⟩, catalyticTape c.cat, (goal : ℤ)⟩ =
-        ⟨some ⟨(P.exec w c).label, (P.exec w c).regs, inOff, goal⟩, none,
-          ⟨inOff + 1, by omega⟩, catalyticTape (P.exec w c).cat, (goal : ℤ)⟩ →
-      goal ≤ (P.exec w c).cat.length →
+  have walkCat_finish (addr : CounterProgram.Expr)
+      (atGoal : StepInput CatSimState → StepAction CatSimState)
+      (hsim : ∀ x, (P.instr c.label).simStep x = catWalkAction (addr.eval x.state.regs) atGoal x)
+      (hfin : M.macroStep w (catSimCfg w c inOff (min (addr.eval c.regs) c.cat.length) hin) =
+        catSimCfg w (P.exec w c) inOff (min (addr.eval c.regs) c.cat.length) hin)
+      (hgoal_le' : min (addr.eval c.regs) c.cat.length ≤ (P.exec w c).cat.length) :
       ∃ (t inOff' catOff' : ℕ) (hi' : inOff' ≤ w.length),
         0 < t ∧ catOff' ≤ (P.exec w c).cat.length ∧
-        (M.macroStep w)^[t]
-          ⟨some ⟨c.label, c.regs, inOff, catOff⟩, none,
-            ⟨inOff + 1, by omega⟩, catalyticTape c.cat, (catOff : ℤ)⟩ =
-          ⟨some ⟨(P.exec w c).label, (P.exec w c).regs, inOff', catOff'⟩, none,
-            ⟨inOff' + 1, by omega⟩, catalyticTape (P.exec w c).cat, (catOff' : ℤ)⟩ ∧
+        (M.macroStep w)^[t] (catSimCfg w c inOff catOff hin) =
+          catSimCfg w (P.exec w c) inOff' catOff' hi' ∧
         ∀ r < t, ∃ (i' j' : ℕ) (hri' : i' ≤ w.length), j' ≤ c.cat.length ∧
-          (M.macroStep w)^[r]
-            ⟨some ⟨c.label, c.regs, inOff, catOff⟩, none,
-              ⟨inOff + 1, by omega⟩, catalyticTape c.cat, (catOff : ℤ)⟩ =
-            ⟨some ⟨c.label, c.regs, i', j'⟩, none,
-              ⟨i' + 1, by omega⟩, catalyticTape c.cat, (j' : ℤ)⟩ := by
-    intro addr goal hbranch hfin hgoal_le'
+          (M.macroStep w)^[r] (catSimCfg w c inOff catOff hin) = catSimCfg w c i' j' hri' := by
+    let goal := min (addr.eval c.regs) c.cat.length
     let d := if catOff ≤ goal then goal - catOff else catOff - goal
     obtain ⟨hw_end, hw_pre⟩ := iterate_walk_to_goal (M.macroStep w) (Nat.min_le_right _ _)
-      (fun j _ => ⟨some ⟨c.label, c.regs, inOff, j⟩, none,
-        ⟨inOff + 1, by omega⟩, catalyticTape c.cat, (j : ℤ)⟩)
-      (fun j hj hlt => (hbranch j hj).1 hlt) (fun j hj hgt => (hbranch j hj).2 hgt)
+      (fun j _ => catSimCfg w c inOff j hin)
+      (fun j hj hlt => by
+        simp [CatalyticStepMachine.macroStep, M, CatalyticCounterProgram.toStepMachine, catSimCfg,
+          hsim, catWalkAction, catalyticTape,
+          List.getElem?_eq_getElem (show j < c.cat.length by omega),
+          show j < addr.eval c.regs by omega, StepDir.toSign, StepDir.toInt])
+      (fun j hj hgt => by
+        have hgt' : addr.eval c.regs < j := by omega
+        have hnlt : ¬ (j < addr.eval c.regs) := by omega
+        simp [CatalyticStepMachine.macroStep, M, CatalyticCounterProgram.toStepMachine, catSimCfg,
+          hsim, catWalkAction, hnlt, hgt', StepDir.toSign, StepDir.toInt,
+          show (j : ℤ) + (-1 : ℤ) = ((j - 1 : ℕ) : ℤ) by omega])
       d catOff hcat rfl
     refine ⟨d + 1, inOff, goal, hin, by omega, hgoal_le', ?_, fun r hr => ?_⟩
     · rw [Function.iterate_succ_apply', hw_end]; exact hfin
@@ -2377,19 +2403,19 @@ private theorem sim_one_catInstr (P : CatalyticCounterProgram) (w : List Bool)
     refine ⟨1, inOff, catOff, hin, by omega, by simp [CatalyticCounterProgram.exec, hins, hcat],
       ?_, fun r hr => by obtain rfl : r = 0 := (by omega); exact ⟨inOff, catOff, hin, hcat, rfl⟩⟩
     simp [CatalyticCounterProgram.exec, CatalyticStepMachine.macroStep,
-      CatalyticCounterProgram.toStepMachine, hins, CatInstr.simStep, StepDir.toSign, StepDir.toInt]
+      CatalyticCounterProgram.toStepMachine, catSimCfg, hins, CatInstr.simStep,
+      StepDir.toSign, StepDir.toInt]
   | inRead addr onT onF onN =>
     let goal := min (addr.eval c.regs) w.length
     let d := if inOff ≤ goal then goal - inOff else inOff - goal
     have hgoal_le : goal ≤ w.length := Nat.min_le_right _ _
     obtain ⟨hw_end, hw_pre⟩ := iterate_walk_to_goal (M.macroStep w) hgoal_le
-      (fun i hi => ⟨some ⟨c.label, c.regs, i, catOff⟩, none,
-        ⟨i + 1, by omega⟩, catalyticTape c.cat, (catOff : ℤ)⟩)
+      (fun i hi => catSimCfg w c i catOff hi)
       (fun i hi hlt => by
         have hiw : i < w.length := by omega
         have hit : i < addr.eval c.regs := by omega
-        simp [CatalyticStepMachine.macroStep, M, CatalyticCounterProgram.toStepMachine, hins,
-          CatInstr.simStep, inputSymAt_succ hi, List.getElem?_eq_getElem hiw, hit,
+        simp [CatalyticStepMachine.macroStep, M, CatalyticCounterProgram.toStepMachine, catSimCfg,
+          hins, CatInstr.simStep, inputSymAt_succ hi, List.getElem?_eq_getElem hiw, hit,
           StepDir.toSign, StepDir.toInt, moveInputPos_right_succ hiw])
       (fun i hi hgt => by
         have hgt' : addr.eval c.regs < i := by omega
@@ -2397,22 +2423,19 @@ private theorem sim_one_catInstr (P : CatalyticCounterProgram) (w : List Bool)
         have hmv : moveInputPos (n := w.length) ⟨i + 1, by omega⟩ (-1 : SignType) =
             ⟨i - 1 + 1, by omega⟩ := by
           simpa [show i - 1 + 1 = i by omega] using moveInputPos_left_succ hi (by omega)
-        simp [CatalyticStepMachine.macroStep, M, CatalyticCounterProgram.toStepMachine, hins,
-          CatInstr.simStep, hnlt, hgt', StepDir.toSign, StepDir.toInt, hmv])
+        simp [CatalyticStepMachine.macroStep, M, CatalyticCounterProgram.toStepMachine, catSimCfg,
+          hins, CatInstr.simStep, hnlt, hgt', StepDir.toSign, StepDir.toInt, hmv])
       d inOff hin rfl
-    have hfin : M.macroStep w
-        ⟨some ⟨c.label, c.regs, goal, catOff⟩, none,
-          ⟨goal + 1, by omega⟩, catalyticTape c.cat, (catOff : ℤ)⟩ =
-        ⟨some ⟨(P.exec w c).label, (P.exec w c).regs, goal, catOff⟩, none,
-          ⟨goal + 1, by omega⟩, catalyticTape (P.exec w c).cat, (catOff : ℤ)⟩ := by
+    have hfin : M.macroStep w (catSimCfg w c goal catOff hgoal_le) =
+        catSimCfg w (P.exec w c) goal catOff hgoal_le := by
       dsimp only [M, goal]
       by_cases htw : addr.eval c.regs < w.length
       · simp [CatalyticCounterProgram.exec, CatalyticStepMachine.macroStep,
-          CatalyticCounterProgram.toStepMachine, hins, CatInstr.simStep,
+          CatalyticCounterProgram.toStepMachine, catSimCfg, hins, CatInstr.simStep,
           Nat.min_eq_left htw.le, inputSymAt_succ htw.le, StepDir.toSign, StepDir.toInt]
       · have hge : w.length ≤ addr.eval c.regs := by omega
         simp [CatalyticCounterProgram.exec, CatalyticStepMachine.macroStep,
-          CatalyticCounterProgram.toStepMachine, hins, CatInstr.simStep,
+          CatalyticCounterProgram.toStepMachine, catSimCfg, hins, CatInstr.simStep,
           Nat.min_eq_right hge, inputSymAt_succ le_rfl, not_lt_of_ge hge,
           StepDir.toSign, StepDir.toInt]
     refine ⟨d + 1, goal, catOff, hgoal_le, by omega,
@@ -2421,48 +2444,28 @@ private theorem sim_one_catInstr (P : CatalyticCounterProgram) (w : List Bool)
     · obtain ⟨i', hi', hri'⟩ := hw_pre r (by omega)
       exact ⟨i', catOff, hi', hcat, hri'⟩
   | catRead addr onT onF onN =>
-    refine walkCat_finish addr (fun j hj => ⟨fun hlt => by
-        simp [CatalyticStepMachine.macroStep, M, CatalyticCounterProgram.toStepMachine, hins,
-          CatInstr.simStep, catalyticTape,
-          List.getElem?_eq_getElem (show j < c.cat.length by omega),
-          show j < addr.eval c.regs by omega, StepDir.toSign, StepDir.toInt],
-      fun hgt => by
-        have hgt' : addr.eval c.regs < j := by omega
-        have hnlt : ¬ (j < addr.eval c.regs) := by omega
-        simp [CatalyticStepMachine.macroStep, M, CatalyticCounterProgram.toStepMachine, hins,
-          CatInstr.simStep, hnlt, hgt', StepDir.toSign, StepDir.toInt,
-          show (j : ℤ) + (-1 : ℤ) = ((j - 1 : ℕ) : ℤ) by omega]⟩) ?_
+    refine walkCat_finish addr _ (fun _ => by rw [hins]; rfl) ?_
       (by simp [CatalyticCounterProgram.exec, hins])
     dsimp only [M]
     by_cases htc : addr.eval c.regs < c.cat.length
     · simp [CatalyticCounterProgram.exec, CatalyticStepMachine.macroStep,
-        CatalyticCounterProgram.toStepMachine, hins, CatInstr.simStep, catalyticTape,
+        CatalyticCounterProgram.toStepMachine, catSimCfg, hins, CatInstr.simStep, catalyticTape,
         Nat.min_eq_left htc.le, StepDir.toSign, StepDir.toInt]
     · have hge : c.cat.length ≤ addr.eval c.regs := by omega
       simp [CatalyticCounterProgram.exec, CatalyticStepMachine.macroStep,
-        CatalyticCounterProgram.toStepMachine, hins, CatInstr.simStep, catalyticTape,
+        CatalyticCounterProgram.toStepMachine, catSimCfg, hins, CatInstr.simStep, catalyticTape,
         Nat.min_eq_right hge, not_lt_of_ge hge, StepDir.toSign, StepDir.toInt]
   | catFlip addr next =>
-    refine walkCat_finish addr (fun j hj => ⟨fun hlt => by
-        simp [CatalyticStepMachine.macroStep, M, CatalyticCounterProgram.toStepMachine, hins,
-          CatInstr.simStep, catalyticTape,
-          List.getElem?_eq_getElem (show j < c.cat.length by omega),
-          show j < addr.eval c.regs by omega, StepDir.toSign, StepDir.toInt],
-      fun hgt => by
-        have hgt' : addr.eval c.regs < j := by omega
-        have hnlt : ¬ (j < addr.eval c.regs) := by omega
-        simp [CatalyticStepMachine.macroStep, M, CatalyticCounterProgram.toStepMachine, hins,
-          CatInstr.simStep, hnlt, hgt', StepDir.toSign, StepDir.toInt,
-          show (j : ℤ) + (-1 : ℤ) = ((j - 1 : ℕ) : ℤ) by omega]⟩) ?_
+    refine walkCat_finish addr _ (fun _ => by rw [hins]; rfl) ?_
       (by simp [CatalyticCounterProgram.exec, hins])
     dsimp only [M]
     by_cases hle : addr.eval c.regs ≤ c.cat.length
     · simp [CatalyticCounterProgram.exec, CatalyticStepMachine.macroStep,
-        CatalyticCounterProgram.toStepMachine, hins, CatInstr.simStep, catalyticTape,
+        CatalyticCounterProgram.toStepMachine, catSimCfg, hins, CatInstr.simStep, catalyticTape,
         Nat.min_eq_left hle, catalyticTape_flipBitList, StepDir.toSign, StepDir.toInt]
     · have hgt : c.cat.length < addr.eval c.regs := by omega
       simp [CatalyticCounterProgram.exec, CatalyticStepMachine.macroStep,
-        CatalyticCounterProgram.toStepMachine, hins, CatInstr.simStep, catalyticTape,
+        CatalyticCounterProgram.toStepMachine, catSimCfg, hins, CatInstr.simStep, catalyticTape,
         Nat.min_eq_right hgt.le, not_lt_of_gt hgt, ne_of_lt hgt, flipBitList,
         StepDir.toSign, StepDir.toInt]
   | halt b => exact absurd hins (hnotHalt b)
@@ -2529,35 +2532,23 @@ theorem CatalyticCounterProgram.mem_CL {α : Type} {enc : α ↪ List Bool}
       ∀ (i₁ j₁ : ℕ) (hi₁ : i₁ ≤ w.length), j₁ ≤ c₁.cat.length → c₁.cat.length = p.eval w.length →
         ∃ (t i₂ j₂ : ℕ) (hi₂ : i₂ ≤ w.length), j₂ ≤ c₂.cat.length ∧
           c₂.cat.length = p.eval w.length ∧
-          (P.toStepMachine.macroStep w)^[t]
-            ⟨some ⟨c₁.label, c₁.regs, i₁, j₁⟩, none,
-              ⟨i₁ + 1, by omega⟩, catalyticTape c₁.cat, (j₁ : ℤ)⟩ =
-            ⟨some ⟨c₂.label, c₂.regs, i₂, j₂⟩, none,
-              ⟨i₂ + 1, by omega⟩, catalyticTape c₂.cat, (j₂ : ℤ)⟩ ∧
+          (P.toStepMachine.macroStep w)^[t] (catSimCfg w c₁ i₁ j₁ hi₁) =
+            catSimCfg w c₂ i₂ j₂ hi₂ ∧
           ∀ r < t, ∃ st,
-            ((P.toStepMachine.macroStep w)^[r]
-              ⟨some ⟨c₁.label, c₁.regs, i₁, j₁⟩, none,
-                ⟨i₁ + 1, by omega⟩, catalyticTape c₁.cat, (j₁ : ℤ)⟩).state = some st ∧
-            ((P.toStepMachine.macroStep w)^[r]
-              ⟨some ⟨c₁.label, c₁.regs, i₁, j₁⟩, none,
-                ⟨i₁ + 1, by omega⟩, catalyticTape c₁.cat, (j₁ : ℤ)⟩).out = none ∧
-            (encCatSimState st).length ≤ K * (Nat.log2 w.length + 1) ∧
-            0 ≤ ((P.toStepMachine.macroStep w)^[r]
-              ⟨some ⟨c₁.label, c₁.regs, i₁, j₁⟩, none,
-                ⟨i₁ + 1, by omega⟩, catalyticTape c₁.cat, (j₁ : ℤ)⟩).catPos ∧
-            ((P.toStepMachine.macroStep w)^[r]
-              ⟨some ⟨c₁.label, c₁.regs, i₁, j₁⟩, none,
-                ⟨i₁ + 1, by omega⟩, catalyticTape c₁.cat, (j₁ : ℤ)⟩).catPos ≤
-              p.eval w.length := by
+            let cfg_r := (P.toStepMachine.macroStep w)^[r] (catSimCfg w c₁ i₁ j₁ hi₁)
+            cfg_r.state = some st ∧ cfg_r.out = none ∧
+              (encCatSimState st).length ≤ K * (Nat.log2 w.length + 1) ∧
+              0 ≤ cfg_r.catPos ∧ cfg_r.catPos ≤ p.eval w.length := by
     intro c₁ c₂ hrc
     induction hrc with
     | refl c =>
       intro i₁ j₁ hi₁ hj₁ hlen₁
       exact ⟨0, i₁, j₁, hi₁, hj₁, hlen₁, rfl, fun r hr => absurd hr (Nat.not_lt_zero _)⟩
     | @step c c' hInv _ ih =>
+      obtain ⟨hInvR, hInvLen, hInvLbl, hInvNH⟩ := hInv
       intro i₁ j₁ hi₁ hj₁ hlen₁
       obtain ⟨t1, iM, jM, hiM, _, hjM, h1_end, h1_pre⟩ :=
-        sim_one_catInstr P w c i₁ j₁ hi₁ hj₁ hInv.2.2.2
+        sim_one_catInstr P w c i₁ j₁ hi₁ hj₁ hInvNH
       have hlenM : (P.exec w c).cat.length = p.eval w.length := by
         cases h : P.instr c.label <;> simp [CatalyticCounterProgram.exec, h, hlen₁]
       obtain ⟨t2, i₂, j₂, hi₂, hj₂, hlen₂, h2_end, h2_pre⟩ := ih iM jM hiM hjM hlenM
@@ -2565,48 +2556,405 @@ theorem CatalyticCounterProgram.mem_CL {α : Type} {enc : α ↪ List Bool}
       · rw [Nat.add_comm t1 t2, Function.iterate_add_apply, h1_end, h2_end]
       · by_cases hlt : r < t1
         · obtain ⟨i', j', hi', hj', hr_eq⟩ := h1_pre r hlt
-          rw [hr_eq]
           have hj'_le : j' ≤ p.eval w.length := hlen₁ ▸ hj'
-          exact ⟨⟨c.label, c.regs, i', j'⟩, rfl, rfl,
-            hstate_len _ hInv.2.2.1 hInv.2.1 hInv.1 hi' hj'_le,
+          refine ⟨⟨c.label, c.regs, i', j'⟩, ?_⟩
+          dsimp only; rw [hr_eq]
+          exact ⟨rfl, rfl, hstate_len _ hInvLbl hInvLen hInvR hi' hj'_le,
             Int.natCast_nonneg _, Int.ofNat_le.mpr hj'_le⟩
-        · rw [show r = (r - t1) + t1 by omega, Function.iterate_add_apply, h1_end]
+        · dsimp only
+          rw [show r = (r - t1) + t1 by omega, Function.iterate_add_apply, h1_end]
           exact h2_pre (r - t1) (by omega)
   have hr' : P.Reaches w (P.Running B) (P.initCfg τ) cEnd := by simpa [B, w] using hr
   obtain ⟨tRun, iEnd, jEnd, hiEnd, hjEnd, hlenEnd, hrun_end, hrun_pre⟩ :=
     hchain (P.initCfg τ) cEnd hr' 0 0 (Nat.zero_le _) (Nat.zero_le _) hlen
-  have hinit_cfg : P.toStepMachine.initCfg w τ =
-      ⟨some ⟨(P.initCfg τ).label, (P.initCfg τ).regs, 0, 0⟩, none,
-        ⟨0 + 1, by omega⟩, catalyticTape (P.initCfg τ).cat, ((0 : ℕ) : ℤ)⟩ := rfl
-  have hhalt_step : P.toStepMachine.macroStep w
-      ⟨some ⟨cEnd.label, cEnd.regs, iEnd, jEnd⟩, none,
-        ⟨iEnd + 1, by omega⟩, catalyticTape cEnd.cat, (jEnd : ℤ)⟩ =
+  have hinit_cfg : P.toStepMachine.initCfg w τ = catSimCfg w (P.initCfg τ) 0 0 (Nat.zero_le _) :=
+    rfl
+  have hhalt_step : P.toStepMachine.macroStep w (catSimCfg w cEnd iEnd jEnd hiEnd) =
       ⟨none, some (open scoped Classical in decide (a ∈ A)),
         ⟨iEnd + 1, by omega⟩, catalyticTape cEnd.cat, (jEnd : ℤ)⟩ := by
-    simp [CatalyticStepMachine.macroStep, CatalyticCounterProgram.toStepMachine, hEndHalt,
-      CatInstr.simStep]
+    simp [CatalyticStepMachine.macroStep, CatalyticCounterProgram.toStepMachine, catSimCfg,
+      hEndHalt, CatInstr.simStep]
   have hjEnd_le : jEnd ≤ p.eval w.length := hlenEnd ▸ hjEnd
-  refine ⟨tRun + 1, ?_, ?_, ?_, ?_, ?_⟩
-  · intro t ht
-    rcases lt_or_eq_of_le (Nat.lt_succ_iff.mp ht) with hlt | rfl
+  have hfinal : (P.toStepMachine.macroStep w)^[tRun + 1] (P.toStepMachine.initCfg w τ) =
+      ⟨none, some (open scoped Classical in decide (a ∈ A)),
+        ⟨iEnd + 1, by omega⟩, catalyticTape cEnd.cat, (jEnd : ℤ)⟩ := by
+    rw [Function.iterate_succ_apply', hinit_cfg, hrun_end, hhalt_step]
+  refine ⟨tRun + 1, fun t ht => ?_, fun t ht => ?_, by rw [show enc a = w from rfl, hfinal],
+    by rw [show enc a = w from rfl, hfinal, hEndCat], by rw [show enc a = w from rfl, hfinal]⟩
+  · rcases lt_or_eq_of_le (Nat.lt_succ_iff.mp ht) with hlt | rfl
     · obtain ⟨st, hst, hout, hlen_s, _, _⟩ := hrun_pre t hlt
       exact ⟨st, by rwa [hinit_cfg], by rwa [hinit_cfg], hlen_s⟩
     · rw [show enc a = w from rfl, hinit_cfg, hrun_end]
       exact ⟨⟨cEnd.label, cEnd.regs, iEnd, jEnd⟩, rfl, rfl,
         hstate_len _ hEndLbl hEndLen hEndR hiEnd hjEnd_le⟩
-  · intro t ht
-    rcases lt_or_eq_of_le ht with hlt | rfl
+  · rcases lt_or_eq_of_le ht with hlt | rfl
     · rcases lt_or_eq_of_le (Nat.lt_succ_iff.mp hlt) with hlt' | rfl
       · obtain ⟨_, _, _, _, hlo, hhi⟩ := hrun_pre t hlt'
         rw [show enc a = w from rfl, hinit_cfg]
         exact ⟨by omega, hhi⟩
       · rw [show enc a = w from rfl, hinit_cfg, hrun_end]
-        exact ⟨by dsimp only; omega, Int.ofNat_le.mpr hjEnd_le⟩
-    · rw [show enc a = w from rfl, Function.iterate_succ_apply', hinit_cfg, hrun_end, hhalt_step]
+        exact ⟨by dsimp only [catSimCfg]; omega, Int.ofNat_le.mpr hjEnd_le⟩
+    · rw [show enc a = w from rfl, hfinal]
       exact ⟨by dsimp only; omega, Int.ofNat_le.mpr hjEnd_le⟩
-  · rw [show enc a = w from rfl, Function.iterate_succ_apply', hinit_cfg, hrun_end, hhalt_step]
-  · rw [show enc a = w from rfl, Function.iterate_succ_apply', hinit_cfg, hrun_end, hhalt_step,
-      hEndCat]
-  · rw [show enc a = w from rfl, Function.iterate_succ_apply', hinit_cfg, hrun_end, hhalt_step]
+
+/-! #### Generic `CatalyticCounterProgram` reachability combinators -/
+
+private theorem CatalyticCounterProgram.lt_code_length_of_instr_ne_halt
+    {P : CatalyticCounterProgram} {lbl : ℕ} (h : P.instr lbl ≠ .halt false) :
+    lbl < P.code.length := by
+  by_contra hge
+  exact h (by simp [CatalyticCounterProgram.instr, List.getD_eq_getElem?_getD,
+    List.getElem?_eq_none (Nat.le_of_not_lt hge)])
+
+private theorem CatalyticCounterProgram.Reaches.step_ne_halt {P : CatalyticCounterProgram}
+    {w : List Bool} {B : ℕ} (lbl : ℕ) {regs : List ℕ} {cat : List Bool}
+    (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = P.registers)
+    (hne : ∀ b, P.instr lbl ≠ .halt b) :
+    P.Reaches w (P.Running B) ⟨lbl, regs, cat⟩ (P.exec w ⟨lbl, regs, cat⟩) :=
+  .step ⟨hB, hlen, (P.lt_code_length_of_instr_ne_halt (hne false)).le, hne⟩ (.refl _)
+
+/-- Single `.assign` step under `P.Running B`. -/
+theorem CatalyticCounterProgram.Reaches.assign {P : CatalyticCounterProgram} {w : List Bool}
+    {B lbl dst next : ℕ} {rhs : CounterProgram.Expr} {regs : List ℕ} {cat : List Bool}
+    (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = P.registers)
+    (hi : P.instr lbl = .assign dst rhs next) :
+    P.Reaches w (P.Running B) ⟨lbl, regs, cat⟩ ⟨next, regs.set dst (rhs.eval regs), cat⟩ := by
+  have h := Reaches.step_ne_halt (w := w) (cat := cat) lbl hB hlen (by simp [hi])
+  simpa [CatalyticCounterProgram.exec, hi] using h
+
+/-- Single `.assign` step with evaluated value `v ≤ B`, bundling the updated register-file bounds,
+length, and frame equations. -/
+theorem CatalyticCounterProgram.Reaches.assign_bound {P : CatalyticCounterProgram}
+    {w : List Bool} {B lbl dst next v : ℕ} {rhs : CounterProgram.Expr}
+    {regs : List ℕ} {cat : List Bool}
+    (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = P.registers)
+    (hi : P.instr lbl = .assign dst rhs next) (he : rhs.eval regs = v) (hv : v ≤ B) :
+    let regs' := regs.set dst v
+    P.Reaches w (P.Running B) ⟨lbl, regs, cat⟩ ⟨next, regs', cat⟩ ∧
+    (∀ x ∈ regs', x ≤ B) ∧ regs'.length = P.registers ∧
+    (∀ i, i ≠ dst → regs'.getD i 0 = regs.getD i 0) ∧
+    (dst < P.registers → regs'.getD dst 0 = v) :=
+  ⟨by simpa only [he] using Reaches.assign hB hlen hi,
+   List.forall_mem_set_of_forall_mem hB hv, by simp [hlen],
+   fun _ hne => List.getD_set_ne hne.symm,
+   fun hr => List.getD_set_self (by omega)⟩
+
+/-- Two consecutive `.assign` steps with evaluated values `v₁, v₂ ≤ B`, bundling the updated
+register-file bounds, length, and frame equations. -/
+theorem CatalyticCounterProgram.Reaches.assign_pair {P : CatalyticCounterProgram}
+    {w : List Bool} {B l₁ l₂ l₃ r₁ r₂ v₁ v₂ : ℕ} {e₁ e₂ : CounterProgram.Expr}
+    {regs : List ℕ} {cat : List Bool}
+    (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = P.registers)
+    (hi₁ : P.instr l₁ = .assign r₁ e₁ l₂) (hi₂ : P.instr l₂ = .assign r₂ e₂ l₃)
+    (he₁ : e₁.eval regs = v₁) (hv₁ : v₁ ≤ B)
+    (he₂ : e₂.eval (regs.set r₁ v₁) = v₂) (hv₂ : v₂ ≤ B) :
+    let regs' := (regs.set r₁ v₁).set r₂ v₂
+    P.Reaches w (P.Running B) ⟨l₁, regs, cat⟩ ⟨l₃, regs', cat⟩ ∧
+    (∀ x ∈ regs', x ≤ B) ∧ regs'.length = P.registers ∧
+    (∀ i, i ≠ r₁ → i ≠ r₂ → regs'.getD i 0 = regs.getD i 0) ∧
+    (r₁ ≠ r₂ → r₁ < P.registers → regs'.getD r₁ 0 = v₁) ∧
+    (r₂ < P.registers → regs'.getD r₂ 0 = v₂) := by
+  obtain ⟨hs1, hB1, hlen1, hne1, hself1⟩ :=
+    Reaches.assign_bound (w := w) (cat := cat) hB hlen hi₁ he₁ hv₁
+  obtain ⟨hs2, hB2, hlen2, hne2, hself2⟩ :=
+    Reaches.assign_bound (w := w) (cat := cat) hB1 hlen1 hi₂ he₂ hv₂
+  exact ⟨hs1.trans hs2, hB2, hlen2, fun i h1 h2 => (hne2 i h2).trans (hne1 i h1),
+    fun h12 hr1 => (hne2 r₁ h12).trans (hself1 hr1), hself2⟩
+
+/-- Single `.lt` comparison branch step under `P.Running B`. -/
+theorem CatalyticCounterProgram.Reaches.lt {P : CatalyticCounterProgram} {w : List Bool}
+    {B lbl onT onF : ℕ} {a b : CounterProgram.Expr} {regs : List ℕ} {cat : List Bool}
+    (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = P.registers)
+    (hi : P.instr lbl = .lt a b onT onF) :
+    P.Reaches w (P.Running B) ⟨lbl, regs, cat⟩
+      ⟨if a.eval regs < b.eval regs then onT else onF, regs, cat⟩ := by
+  have h := Reaches.step_ne_halt (w := w) (cat := cat) lbl hB hlen (by simp [hi])
+  simpa [CatalyticCounterProgram.exec, hi] using h
+
+/-- Single `.inRead` input-bit branch step under `P.Running B`. -/
+theorem CatalyticCounterProgram.Reaches.inRead {P : CatalyticCounterProgram} {w : List Bool}
+    {B lbl onT onF onN : ℕ} {addr : CounterProgram.Expr} {regs : List ℕ} {cat : List Bool}
+    (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = P.registers)
+    (hi : P.instr lbl = .inRead addr onT onF onN) :
+    P.Reaches w (P.Running B) ⟨lbl, regs, cat⟩
+      ⟨match w[addr.eval regs]? with | some true => onT | some false => onF | none => onN,
+        regs, cat⟩ := by
+  have h := Reaches.step_ne_halt (w := w) (cat := cat) lbl hB hlen (by simp [hi])
+  rw [CatalyticCounterProgram.exec, hi] at h
+  exact h
+
+/-- Single `.catRead` catalytic-bit branch step under `P.Running B`. -/
+theorem CatalyticCounterProgram.Reaches.catRead {P : CatalyticCounterProgram} {w : List Bool}
+    {B lbl onT onF onN : ℕ} {addr : CounterProgram.Expr} {regs : List ℕ} {cat : List Bool}
+    (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = P.registers)
+    (hi : P.instr lbl = .catRead addr onT onF onN) :
+    P.Reaches w (P.Running B) ⟨lbl, regs, cat⟩
+      ⟨match cat[addr.eval regs]? with | some true => onT | some false => onF | none => onN,
+        regs, cat⟩ := by
+  have h := Reaches.step_ne_halt (w := w) (cat := cat) lbl hB hlen (by simp [hi])
+  rw [CatalyticCounterProgram.exec, hi] at h
+  exact h
+
+/-- Single `.catFlip` catalytic-bit flip step under `P.Running B`. -/
+theorem CatalyticCounterProgram.Reaches.catFlip {P : CatalyticCounterProgram} {w : List Bool}
+    {B lbl next : ℕ} {addr : CounterProgram.Expr} {regs : List ℕ} {cat : List Bool}
+    (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = P.registers)
+    (hi : P.instr lbl = .catFlip addr next) :
+    P.Reaches w (P.Running B) ⟨lbl, regs, cat⟩
+      ⟨next, regs, flipBitList cat (addr.eval regs)⟩ := by
+  have h := Reaches.step_ne_halt (w := w) (cat := cat) lbl hB hlen (by simp [hi])
+  simpa [CatalyticCounterProgram.exec, hi] using h
+
+/-- Indexed counting loop starting at `lInit` (`idxReg := 0`), iterating `idxReg = 0, …, bound - 1`
+while maintaining a step-indexed invariant `Inv : ℕ → List ℕ → List Bool → Prop`. -/
+theorem CatalyticCounterProgram.Reaches.forLoop_init {P : CatalyticCounterProgram}
+    {w : List Bool} {B lInit lHead lBody lInc lExit idxReg bound : ℕ}
+    {boundE : CounterProgram.Expr}
+    (hInit : P.instr lInit = .assign idxReg (.const 0) lHead)
+    (hHead : P.instr lHead = .lt (.reg idxReg) boundE lBody lExit)
+    (hInc : P.instr lInc = .assign idxReg (.add (.reg idxReg) (.const 1)) lHead)
+    (hidx : idxReg < P.registers) (hboundB : bound ≤ B)
+    (Inv : ℕ → List ℕ → List Bool → Prop)
+    (hInv_set : ∀ k ≤ bound, ∀ rg ct, Inv k rg ct → Inv k (rg.set idxReg k) ct)
+    (hBound : ∀ k ≤ bound, ∀ rg ct, Inv k rg ct → boundE.eval rg = bound)
+    (hbody : ∀ k < bound, ∀ rg ct,
+      (∀ x ∈ rg, x ≤ B) → rg.length = P.registers → rg.getD idxReg 0 = k → Inv k rg ct →
+      ∃ rg1 ct1,
+        P.Reaches w (P.Running B) ⟨lBody, rg, ct⟩ ⟨lInc, rg1, ct1⟩ ∧
+        (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = P.registers ∧
+        rg1.getD idxReg 0 = k ∧ Inv (k + 1) rg1 ct1)
+    (rg : List ℕ) (ct : List Bool)
+    (hB : ∀ x ∈ rg, x ≤ B) (hlen : rg.length = P.registers) (hI : Inv 0 rg ct) :
+    ∃ rg' ct',
+      P.Reaches w (P.Running B) ⟨lInit, rg, ct⟩ ⟨lExit, rg', ct'⟩ ∧
+      (∀ x ∈ rg', x ≤ B) ∧ rg'.length = P.registers ∧ Inv bound rg' ct' := by
+  have hloop : ∀ (rem k : ℕ) (rg0 : List ℕ) (ct0 : List Bool),
+      k + rem = bound → (∀ x ∈ rg0, x ≤ B) → rg0.length = P.registers →
+      rg0.getD idxReg 0 = k → Inv k rg0 ct0 →
+      ∃ rg' ct',
+        P.Reaches w (P.Running B) ⟨lHead, rg0, ct0⟩ ⟨lExit, rg', ct'⟩ ∧
+        (∀ x ∈ rg', x ≤ B) ∧ rg'.length = P.registers ∧ Inv bound rg' ct' := by
+    intro rem
+    induction rem with
+    | zero =>
+      intro k rg0 ct0 hk hB0 hlen0 hix0 hI0
+      have hkb : k = bound := by omega
+      rw [hkb] at hix0 hI0
+      have hs := Reaches.lt (w := w) (cat := ct0) hB0 hlen0 hHead
+      simp only [CounterProgram.Expr.eval_reg, hix0, hBound bound le_rfl rg0 ct0 hI0,
+        Nat.lt_irrefl, ↓reduceIte] at hs
+      exact ⟨rg0, ct0, hs, hB0, hlen0, hI0⟩
+    | succ rem ih =>
+      intro k rg0 ct0 hk hB0 hlen0 hix0 hI0
+      have hlt : k < bound := by omega
+      have hsH := Reaches.lt (w := w) (cat := ct0) hB0 hlen0 hHead
+      simp only [CounterProgram.Expr.eval_reg, hix0, hBound k hlt.le rg0 ct0 hI0,
+        hlt, ↓reduceIte] at hsH
+      obtain ⟨rg1, ct1, hrunB, hB1, hlen1, hix1, hI1⟩ :=
+        hbody k hlt rg0 ct0 hB0 hlen0 hix0 hI0
+      obtain ⟨hsI, hB2, hlen2, _, hself2⟩ := Reaches.assign_bound (w := w) (cat := ct1) (v := k + 1)
+        hB1 hlen1 hInc (by simp only [CounterProgram.Expr.eval_add, CounterProgram.Expr.eval_reg,
+          CounterProgram.Expr.eval_const, hix1]) (by omega)
+      obtain ⟨rg', ct', htail, hB', hlen', hI'⟩ :=
+        ih (k + 1) (rg1.set idxReg (k + 1)) ct1 (by omega) hB2 hlen2 (hself2 hidx)
+          (hInv_set (k + 1) (by omega) rg1 ct1 hI1)
+      exact ⟨rg', ct', ((hsH.trans hrunB).trans hsI).trans htail, hB', hlen', hI'⟩
+  obtain ⟨hs0, hB0, hlen0, _, hself0⟩ := Reaches.assign_bound (w := w) (cat := ct) (v := 0)
+    hB hlen hInit rfl (Nat.zero_le _)
+  obtain ⟨rg', ct', hrun, hB', hlen', hI'⟩ := hloop bound 0 (rg.set idxReg 0) ct
+    (Nat.zero_add bound) hB0 hlen0 (hself0 hidx) (hInv_set 0 (Nat.zero_le _) rg ct hI)
+  exact ⟨rg', ct', hs0.trans hrun, hB', hlen', hI'⟩
+
+/-- Fail-fast indexed counting loop starting at `lHead` from `k ≤ bound`, carrying a step-indexed
+register invariant `Inv : ℕ → List ℕ → Prop` and checking `StepProp j` for each `k ≤ j < bound`
+without modifying `cat`. Exits to `lExit` with `∀ j, k ≤ j → j < bound → StepProp j` and
+`Inv bound rg'`, or early-exits to `lRej` refuting it. -/
+theorem CatalyticCounterProgram.Reaches.forLoop_or_rej {P : CatalyticCounterProgram}
+    {w : List Bool} {B lHead lBody lInc lExit lRej idxReg bound k : ℕ}
+    {lhsE rhsE : CounterProgram.Expr}
+    (hHead : P.instr lHead = .lt lhsE rhsE lBody lExit)
+    (hInc : P.instr lInc = .assign idxReg (.add (.reg idxReg) (.const 1)) lHead)
+    (hidx : idxReg < P.registers) (hboundB : bound ≤ B) (hk : k ≤ bound)
+    (Inv : ℕ → List ℕ → Prop)
+    (hInv_set : ∀ j, k < j → j ≤ bound → ∀ rg, Inv j rg → Inv j (rg.set idxReg j))
+    (hCond : ∀ j, k ≤ j → j ≤ bound → ∀ rg, rg.getD idxReg 0 = j → Inv j rg →
+      (lhsE.eval rg < rhsE.eval rg ↔ j < bound))
+    (StepProp : ℕ → Prop) (cat : List Bool)
+    (hbody : ∀ j, k ≤ j → j < bound → ∀ rg,
+      (∀ x ∈ rg, x ≤ B) → rg.length = P.registers → rg.getD idxReg 0 = j → Inv j rg →
+      (StepProp j ∧ ∃ rg1,
+          P.Reaches w (P.Running B) ⟨lBody, rg, cat⟩ ⟨lInc, rg1, cat⟩ ∧
+          (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = P.registers ∧
+          rg1.getD idxReg 0 = j ∧ Inv (j + 1) rg1) ∨
+      (¬ StepProp j ∧ ∃ rg1,
+          P.Reaches w (P.Running B) ⟨lBody, rg, cat⟩ ⟨lRej, rg1, cat⟩ ∧
+          (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = P.registers))
+    (rg : List ℕ) (hB : ∀ x ∈ rg, x ≤ B) (hlen : rg.length = P.registers)
+    (hix : rg.getD idxReg 0 = k) (hI : Inv k rg) :
+    ((∀ j, k ≤ j → j < bound → StepProp j) ∧ ∃ rg',
+        P.Reaches w (P.Running B) ⟨lHead, rg, cat⟩ ⟨lExit, rg', cat⟩ ∧
+        (∀ x ∈ rg', x ≤ B) ∧ rg'.length = P.registers ∧ Inv bound rg') ∨
+    ((¬ ∀ j, k ≤ j → j < bound → StepProp j) ∧ ∃ rg',
+        P.Reaches w (P.Running B) ⟨lHead, rg, cat⟩ ⟨lRej, rg', cat⟩ ∧
+        (∀ x ∈ rg', x ≤ B) ∧ rg'.length = P.registers) := by
+  have hloop : ∀ (rem j : ℕ) (rg0 : List ℕ),
+      k ≤ j → j + rem = bound → (∀ x ∈ rg0, x ≤ B) → rg0.length = P.registers →
+      rg0.getD idxReg 0 = j → Inv j rg0 →
+      ((∀ j', j ≤ j' → j' < bound → StepProp j') ∧ ∃ rg',
+          P.Reaches w (P.Running B) ⟨lHead, rg0, cat⟩ ⟨lExit, rg', cat⟩ ∧
+          (∀ x ∈ rg', x ≤ B) ∧ rg'.length = P.registers ∧ Inv bound rg') ∨
+      ((¬ ∀ j', j ≤ j' → j' < bound → StepProp j') ∧ ∃ rg',
+          P.Reaches w (P.Running B) ⟨lHead, rg0, cat⟩ ⟨lRej, rg', cat⟩ ∧
+          (∀ x ∈ rg', x ≤ B) ∧ rg'.length = P.registers) := by
+    intro rem
+    induction rem with
+    | zero =>
+      intro j rg0 hkj hj hB0 hlen0 hix0 hI0
+      have hjb : j = bound := by omega
+      rw [hjb] at hkj hix0 hI0
+      have hs := Reaches.lt (w := w) (cat := cat) hB0 hlen0 hHead
+      have hcond := (hCond bound hkj le_rfl rg0 hix0 hI0).not.mpr (Nat.lt_irrefl _)
+      simp only [hcond, ↓reduceIte] at hs
+      exact Or.inl ⟨fun j' h1 h2 => by omega, rg0, hs, hB0, hlen0, hI0⟩
+    | succ rem ih =>
+      intro j rg0 hkj hj hB0 hlen0 hix0 hI0
+      have hlt : j < bound := by omega
+      have hsH := Reaches.lt (w := w) (cat := cat) hB0 hlen0 hHead
+      have hcond := (hCond j hkj hlt.le rg0 hix0 hI0).mpr hlt
+      simp only [hcond, ↓reduceIte] at hsH
+      rcases hbody j hkj hlt rg0 hB0 hlen0 hix0 hI0 with
+        ⟨hPj, rg1, hrunB, hB1, hlen1, hix1, hI1⟩ | ⟨hnPj, rg1, hrunB, hB1, hlen1⟩
+      · obtain ⟨hsI, hB2, hlen2, _, hself2⟩ := Reaches.assign_bound (w := w) (cat := cat)
+          (v := j + 1) hB1 hlen1 hInc (by simp only [CounterProgram.Expr.eval_add,
+            CounterProgram.Expr.eval_reg, CounterProgram.Expr.eval_const, hix1]) (by omega)
+        rcases ih (j + 1) (rg1.set idxReg (j + 1)) (by omega) (by omega) hB2 hlen2 (hself2 hidx)
+            (hInv_set (j + 1) (by omega) (by omega) rg1 hI1) with
+          ⟨hAll, rg', htail, hB', hlen', hI'⟩ | ⟨hnAll, rg', htail, hB', hlen'⟩
+        · refine Or.inl ⟨fun j' hjj' hj' => ?_, rg', ((hsH.trans hrunB).trans hsI).trans htail,
+            hB', hlen', hI'⟩
+          rcases eq_or_lt_of_le hjj' with rfl | hgt
+          · exact hPj
+          · exact hAll j' (by omega) hj'
+        · exact Or.inr ⟨fun h => hnAll fun j' h1 h2 => h j' (by omega) h2, rg',
+            ((hsH.trans hrunB).trans hsI).trans htail, hB', hlen'⟩
+      · exact Or.inr ⟨fun h => hnPj (h j le_rfl hlt), rg1, hsH.trans hrunB, hB1, hlen1⟩
+  exact hloop (bound - k) k rg le_rfl (by omega) hB hlen hix hI
+
+/-- Fail-fast indexed counting loop with `idxReg := 0` entry at `lInit`. -/
+theorem CatalyticCounterProgram.Reaches.forLoop_or_rej_init {P : CatalyticCounterProgram}
+    {w : List Bool} {B lInit lHead lBody lInc lExit lRej idxReg bound : ℕ}
+    {lhsE rhsE : CounterProgram.Expr}
+    (hInit : P.instr lInit = .assign idxReg (.const 0) lHead)
+    (hHead : P.instr lHead = .lt lhsE rhsE lBody lExit)
+    (hInc : P.instr lInc = .assign idxReg (.add (.reg idxReg) (.const 1)) lHead)
+    (hidx : idxReg < P.registers) (hboundB : bound ≤ B)
+    (Inv : ℕ → List ℕ → Prop)
+    (hInv_set : ∀ j ≤ bound, ∀ rg, Inv j rg → Inv j (rg.set idxReg j))
+    (hCond : ∀ j ≤ bound, ∀ rg, rg.getD idxReg 0 = j → Inv j rg →
+      (lhsE.eval rg < rhsE.eval rg ↔ j < bound))
+    (StepProp : ℕ → Prop) (cat : List Bool)
+    (hbody : ∀ j < bound, ∀ rg,
+      (∀ x ∈ rg, x ≤ B) → rg.length = P.registers → rg.getD idxReg 0 = j → Inv j rg →
+      (StepProp j ∧ ∃ rg1,
+          P.Reaches w (P.Running B) ⟨lBody, rg, cat⟩ ⟨lInc, rg1, cat⟩ ∧
+          (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = P.registers ∧
+          rg1.getD idxReg 0 = j ∧ Inv (j + 1) rg1) ∨
+      (¬ StepProp j ∧ ∃ rg1,
+          P.Reaches w (P.Running B) ⟨lBody, rg, cat⟩ ⟨lRej, rg1, cat⟩ ∧
+          (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = P.registers))
+    (rg : List ℕ) (hB : ∀ x ∈ rg, x ≤ B) (hlen : rg.length = P.registers) (hI : Inv 0 rg) :
+    ((∀ j < bound, StepProp j) ∧ ∃ rg',
+        P.Reaches w (P.Running B) ⟨lInit, rg, cat⟩ ⟨lExit, rg', cat⟩ ∧
+        (∀ x ∈ rg', x ≤ B) ∧ rg'.length = P.registers ∧ Inv bound rg') ∨
+    ((¬ ∀ j < bound, StepProp j) ∧ ∃ rg',
+        P.Reaches w (P.Running B) ⟨lInit, rg, cat⟩ ⟨lRej, rg', cat⟩ ∧
+        (∀ x ∈ rg', x ≤ B) ∧ rg'.length = P.registers) := by
+  obtain ⟨hs0, hB0, hlen0, _, hself0⟩ := Reaches.assign_bound (w := w) (cat := cat) (v := 0)
+    hB hlen hInit rfl (Nat.zero_le _)
+  rcases Reaches.forLoop_or_rej hHead hInc hidx hboundB (Nat.zero_le bound) Inv
+      (fun j _ hj => hInv_set j hj) (fun j _ hj => hCond j hj) StepProp cat
+      (fun j _ hj => hbody j hj) (rg.set idxReg 0) hB0 hlen0 (hself0 hidx)
+      (hInv_set 0 (Nat.zero_le _) rg hI) with
+    ⟨hAll, rg', hrun, hB', hlen', hI'⟩ | ⟨hnAll, rg', hrun, hB', hlen'⟩
+  · exact Or.inl ⟨fun j hj => hAll j (Nat.zero_le _) hj, rg', hs0.trans hrun, hB', hlen', hI'⟩
+  · exact Or.inr ⟨fun h => hnAll fun j _ hj => h j hj, rg', hs0.trans hrun, hB', hlen'⟩
+
+/-- Unary counter loop starting at `lRead` with `rg.getD dstReg 0 = 0`: scans consecutive `true`
+bits of `w` from `off` until `false` (exiting to `lNext` with `dstReg := u`) or end-of-input `none`
+(exiting to `lRej` with `dstReg := w.length - off`). -/
+theorem CatalyticCounterProgram.Reaches.unaryRead {P : CatalyticCounterProgram} {w : List Bool}
+    {B lRead lInc lNext lRej dstReg off : ℕ} {addrE : CounterProgram.Expr}
+    (hRead : P.instr lRead = .inRead addrE lInc lNext lRej)
+    (hInc : P.instr lInc = .assign dstReg (.add (.reg dstReg) (.const 1)) lRead)
+    (hdst : dstReg < P.registers) (hLB : w.length - off ≤ B)
+    (RegInv : List ℕ → Prop)
+    (hRegInv : ∀ rg v, RegInv rg → RegInv (rg.set dstReg v))
+    (hAddr : ∀ rg, RegInv rg → addrE.eval rg = off + rg.getD dstReg 0)
+    (rg : List ℕ) (cat : List Bool)
+    (hB : ∀ x ∈ rg, x ≤ B) (hlen : rg.length = P.registers)
+    (h0 : rg.getD dstReg 0 = 0) (hRI : RegInv rg) :
+    (∃ u, off + u < w.length ∧ (∀ t < u, w[off + t]? = some true) ∧
+        w[off + u]? = some false ∧
+        P.Reaches w (P.Running B) ⟨lRead, rg, cat⟩ ⟨lNext, rg.set dstReg u, cat⟩ ∧
+        (∀ x ∈ rg.set dstReg u, x ≤ B)) ∨
+    ((∀ t, off + t < w.length → w[off + t]? = some true) ∧
+      P.Reaches w (P.Running B) ⟨lRead, rg, cat⟩ ⟨lRej, rg.set dstReg (w.length - off), cat⟩ ∧
+      (∀ x ∈ rg.set dstReg (w.length - off), x ≤ B)) := by
+  have hset_self : ∀ {rg0 : List ℕ} {j : ℕ}, rg0.length = P.registers → rg0.getD dstReg 0 = j →
+      rg0.set dstReg j = rg0 := fun {rg0 j} hlen0 hjd => by
+    rw [← hjd]
+    refine List.ext_getElem (by simp) fun i h1 h2 => ?_
+    by_cases hi : i = dstReg
+    · subst hi; simp [List.getD_eq_getElem?_getD, h2]
+    · rw [List.getElem_set_ne (Ne.symm hi)]
+  have hloop : ∀ (rem j : ℕ) (rg0 : List ℕ),
+      j + rem = w.length - off →
+      (∀ x ∈ rg0, x ≤ B) → rg0.length = P.registers → rg0.getD dstReg 0 = j → RegInv rg0 →
+      (∀ t < j, w[off + t]? = some true) →
+      (∃ u, off + u < w.length ∧ (∀ t < u, w[off + t]? = some true) ∧
+          w[off + u]? = some false ∧
+          P.Reaches w (P.Running B) ⟨lRead, rg0, cat⟩ ⟨lNext, rg0.set dstReg u, cat⟩ ∧
+          (∀ x ∈ rg0.set dstReg u, x ≤ B)) ∨
+      ((∀ t, off + t < w.length → w[off + t]? = some true) ∧
+        P.Reaches w (P.Running B) ⟨lRead, rg0, cat⟩ ⟨lRej, rg0.set dstReg (w.length - off), cat⟩ ∧
+        (∀ x ∈ rg0.set dstReg (w.length - off), x ≤ B)) := by
+    intro rem
+    induction rem with
+    | zero =>
+      intro j rg0 hj hB0 hlen0 hjd hRI0 hprev
+      have hj_eq : j = w.length - off := by omega
+      have hs := Reaches.inRead (w := w) (cat := cat) hB0 hlen0 hRead
+      rw [hAddr rg0 hRI0, hjd, List.getElem?_eq_none (by omega)] at hs
+      have hset : rg0.set dstReg (w.length - off) = rg0 := hj_eq ▸ hset_self hlen0 hjd
+      exact Or.inr ⟨fun t ht => hprev t (by omega), hset.symm ▸ hs, hset.symm ▸ hB0⟩
+    | succ rem ih =>
+      intro j rg0 hj hB0 hlen0 hjd hRI0 hprev
+      have hlt : off + j < w.length := by omega
+      have hs := Reaches.inRead (w := w) (cat := cat) hB0 hlen0 hRead
+      rw [hAddr rg0 hRI0, hjd, List.getElem?_eq_getElem hlt] at hs
+      cases hb : w[off + j] with
+      | false =>
+        simp only [hb] at hs
+        have hset := hset_self hlen0 hjd
+        exact Or.inl ⟨j, hlt, hprev, by rw [List.getElem?_eq_getElem hlt, hb],
+          hset.symm ▸ hs, hset.symm ▸ hB0⟩
+      | true =>
+        simp only [hb] at hs
+        obtain ⟨hsI, hB1, hlen1, _, hself1⟩ := Reaches.assign_bound (w := w) (cat := cat)
+          (v := j + 1) hB0 hlen0 hInc
+          (by simp only [CounterProgram.Expr.eval_add, CounterProgram.Expr.eval_reg,
+            CounterProgram.Expr.eval_const, hjd]) (by omega)
+        have hprev1 : ∀ t < j + 1, w[off + t]? = some true := fun t ht => by
+          rcases lt_or_eq_of_le (Nat.lt_succ_iff.mp ht) with h | rfl
+          · exact hprev t h
+          · rw [List.getElem?_eq_getElem hlt, hb]
+        rcases ih (j + 1) (rg0.set dstReg (j + 1)) (by omega) hB1 hlen1 (hself1 hdst)
+            (hRegInv rg0 (j + 1) hRI0) hprev1 with
+          ⟨u, hu, hpt, hpf, hrun, hBu⟩ | ⟨hall, hrun, hBu⟩
+        · rw [List.set_set] at hrun hBu
+          exact Or.inl ⟨u, hu, hpt, hpf, (hs.trans hsI).trans hrun, hBu⟩
+        · rw [List.set_set] at hrun hBu
+          exact Or.inr ⟨hall, (hs.trans hsI).trans hrun, hBu⟩
+  exact hloop (w.length - off) 0 rg (Nat.zero_add _) hB hlen h0 hRI (fun _ h => absurd h (by omega))
 
 end Cslib.Complexity

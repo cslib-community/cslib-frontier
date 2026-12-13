@@ -14,7 +14,9 @@ public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+public import Mathlib.Data.ENat.Lattice
 import CslibFrontier.Foundations.Data.BitString.Agree
+import CslibFrontier.Foundations.Data.ENat.IInf
 import CslibFrontier.Foundations.GroupTheory.Perm.Last
 import Mathlib.Analysis.MeanInequalities
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
@@ -341,65 +343,89 @@ theorem card_isolatedInputs_mul_two_rpow_le {k : ℕ} (hk1 : 1 ≤ k) (hk : ∀ 
 
 /-! ### Weights of solutions -/
 
-/-- The number of variables of a shortest clause critical for the direction `i` at `x`, or `0`
-if no clause is. -/
-noncomputable def critWidth (φ : CNF (Fin N)) (x : BitString N) (i : Fin N) : ℕ :=
-  sInf {v | ∃ c ∈ φ, Critical x c i ∧ (c.map Prod.fst).toFinset.card = v}
+/-- The minimum number of distinct variables in a clause of `φ` critical for the direction `i` at
+`x`, or `⊤` if no clause of `φ` is critical for `i` at `x`. -/
+noncomputable def critWidth (φ : CNF (Fin N)) (x : BitString N) (i : Fin N) : ℕ∞ :=
+  ⨅ c : {c : Clause (Fin N) // c ∈ φ ∧ Critical x c i}, ((c.val.map Prod.fst).toFinset.card : ℕ∞)
+
+/-- Every critical clause upper-bounds `φ.critWidth x i` by its number of distinct variables. -/
+theorem critWidth_le_card {x : BitString N} {i : Fin N} {c : Clause (Fin N)}
+    (hc : c ∈ φ) (hcrit : Critical x c i) :
+    φ.critWidth x i ≤ (c.map Prod.fst).toFinset.card :=
+  ENat.iInf_subtype_natCast_le (d := fun c : Clause (Fin N) => (c.map Prod.fst).toFinset.card)
+    ⟨hc, hcrit⟩
+
+/-- `φ.critWidth x i = ⊤` if and only if no clause of `φ` is critical for `i` at `x`. -/
+theorem critWidth_eq_top_iff {x : BitString N} {i : Fin N} :
+    φ.critWidth x i = ⊤ ↔ ¬ ∃ c ∈ φ, Critical x c i := by
+  rw [← not_ne_iff, critWidth,
+    ENat.iInf_subtype_natCast_ne_top_iff
+      (d := fun c : Clause (Fin N) => (c.map Prod.fst).toFinset.card)]
 
 /-- When some clause of `φ` is critical for direction `i` at `x`, there is a critical clause whose
 number of distinct variables equals `φ.critWidth x i`. -/
 theorem exists_critical_card_eq_critWidth {x : BitString N} {i : Fin N}
     (h : ∃ c ∈ φ, Critical x c i) :
-    ∃ c ∈ φ, Critical x c i ∧ (c.map Prod.fst).toFinset.card = φ.critWidth x i :=
-  let ⟨c, hc, hcrit⟩ := h
-  Nat.sInf_mem (s := {v | ∃ c ∈ φ, Critical x c i ∧ (c.map Prod.fst).toFinset.card = v})
-    ⟨_, c, hc, hcrit, rfl⟩
+    ∃ c ∈ φ, Critical x c i ∧ ((c.map Prod.fst).toFinset.card : ℕ∞) = φ.critWidth x i := by
+  obtain ⟨c, ⟨hc, hcrit⟩, hcard⟩ :=
+    ENat.exists_eq_iInf_subtype_natCast
+      (d := fun c : Clause (Fin N) => (c.map Prod.fst).toFinset.card) h
+  exact ⟨c, hc, hcrit, hcard⟩
 
-private theorem critWidth_eq_zero {x : BitString N} {i : Fin N} (h : ¬ ∃ c ∈ φ, Critical x c i) :
-    φ.critWidth x i = 0 := by
-  refine Nat.sInf_eq_zero.2 (Or.inr (Set.eq_empty_iff_forall_notMem.2 fun v hv => ?_))
-  obtain ⟨c, hc, hcrit, -⟩ := hv
-  exact h ⟨c, hc, hcrit⟩
+/-- Every critical width is positive (at least `1` when a critical clause exists, and `⊤`
+otherwise). -/
+theorem critWidth_pos (φ : CNF (Fin N)) (x : BitString N) (i : Fin N) :
+    0 < φ.critWidth x i :=
+  lt_of_lt_of_le (by decide : (0 : ℕ∞) < 1) <|
+    (ENat.le_iInf_subtype_natCast_iff
+      (d := fun c : Clause (Fin N) => (c.map Prod.fst).toFinset.card)).2 fun _ ⟨_, hcrit⟩ =>
+        ENat.natCast_le_natCast.2
+          (card_pos.2 ⟨i, List.mem_toFinset.2 (List.mem_map.2 ⟨_, hcrit.1, rfl⟩)⟩)
 
-/-- When some clause of `φ` is critical for direction `i` at `x`, `φ.critWidth x i` is positive. -/
-theorem critWidth_pos {x : BitString N} {i : Fin N} (h : ∃ c ∈ φ, Critical x c i) :
-    0 < φ.critWidth x i := by
-  obtain ⟨c, -, hcrit, hcard⟩ := exists_critical_card_eq_critWidth h
-  exact hcard ▸ card_pos.2 ⟨i, List.mem_toFinset.2 (List.mem_map.2 ⟨_, hcrit.1, rfl⟩)⟩
+/-- When some clause of `φ` is critical for direction `i` at `x`, `(φ.critWidth x i).toNat` is
+positive. -/
+theorem critWidth_toNat_pos {x : BitString N} {i : Fin N} (h : ∃ c ∈ φ, Critical x c i) :
+    0 < (φ.critWidth x i).toNat :=
+  ENat.toNat_pos (φ.critWidth_pos x i).ne' (mt critWidth_eq_top_iff.1 (not_not.2 h))
 
-/-- The average number of variables forced on `x` is at least its *weight*
-`∑ᵢ 1 / critWidth φ x i`. -/
+/-- The average number of variables forced on `x` is at least its *weight*, summing
+`1 / (φ.critWidth x i).toNat` over the directions `i` having a critical clause at `x`. -/
 private theorem sum_inv_critWidth_le (x : BitString N) :
-    ∑ i, 1 / (φ.critWidth x i : ℝ) ≤
+    ∑ i ∈ univ.filter fun i => ∃ c ∈ φ, Critical x c i, 1 / ((φ.critWidth x i).toNat : ℝ) ≤
       (∑ σ : Equiv.Perm (Fin N), ((φ.forced σ x).card : ℝ)) / N.factorial := by
   have hswap : ∑ σ : Equiv.Perm (Fin N), ((φ.forced σ x).card : ℝ) =
       ∑ i, ((univ.filter fun σ : Equiv.Perm (Fin N) => i ∈ φ.forced σ x).card : ℝ) := by
     exact_mod_cast (sum_card_filter_mem_forced x).symm
   have hF : (0 : ℝ) < N.factorial := by exact_mod_cast N.factorial_pos
   rw [hswap, sum_div]
-  refine sum_le_sum fun i _ => ?_
-  by_cases h : ∃ c ∈ φ, Critical x c i
-  · obtain ⟨c, hc, hcrit, hcard⟩ := exists_critical_card_eq_critWidth h
-    rw [div_le_div_iff₀ (mod_cast critWidth_pos h) hF, one_mul, mul_comm]
-    exact_mod_cast hcard ▸ factorial_le_card_mul_card_filter_mem_forced hc hcrit
-  · rw [critWidth_eq_zero h, Nat.cast_zero, div_zero]
-    positivity
+  refine le_trans ?_
+    (sum_le_sum_of_subset_of_nonneg (filter_subset (fun i => ∃ c ∈ φ, Critical x c i) univ)
+      fun _ _ _ => by positivity)
+  refine sum_le_sum fun i hi => ?_
+  have h := (mem_filter.1 hi).2
+  obtain ⟨c, hc, hcrit, hcard⟩ := exists_critical_card_eq_critWidth h
+  have htoNat : (c.map Prod.fst).toFinset.card = (φ.critWidth x i).toNat := by
+    rw [← hcard, ENat.toNat_natCast]
+  rw [div_le_div_iff₀ (mod_cast critWidth_toNat_pos h) hF, one_mul, mul_comm]
+  exact_mod_cast htoNat ▸ factorial_le_card_mul_card_filter_mem_forced hc hcrit
 
 /-- **The weighted coding lemma**, after [Paturi, Pudlák and Zane, Lemma 5][PaturiPudlakZane1999]:
 the solutions `x` of any formula satisfy `∑ₓ 2 ^ w(x) ≤ 2 ^ N`, where the weight
-`w(x) = ∑ᵢ 1 / critWidth φ x i` sums, over the directions in which `x` is isolated, the inverse
-number of variables of a shortest critical clause. -/
+`w(x) = ∑ᵢ 1 / critWidth φ x i` sums, over the directions `i` with a critical clause at `x`, the
+inverse number of variables of a shortest critical clause. -/
 theorem sum_two_rpow_sum_inv_critWidth_le (φ : CNF (Fin N)) :
     ∑ x ∈ univ.filter fun x : BitString N => φ.eval x = true,
-      (2 : ℝ) ^ (∑ i, 1 / (φ.critWidth x i : ℝ)) ≤ 2 ^ N :=
+      (2 : ℝ) ^ (∑ i ∈ univ.filter fun i => ∃ c ∈ φ, Critical x c i,
+        1 / ((φ.critWidth x i).toNat : ℝ)) ≤ 2 ^ N :=
   le_trans (sum_le_sum fun x _ => Real.rpow_le_rpow_of_exponent_le (by norm_num)
     (sum_inv_critWidth_le x)) (sum_two_rpow_average_card_forced_le φ)
 
 /-- **Few solutions of large weight** [Paturi, Pudlák and Zane, Lemma 5][PaturiPudlakZane1999]: at
 most `2 ^ (N - μ)` solutions have weight at least `μ`. -/
 theorem card_filter_le_sum_inv_critWidth_mul_two_rpow_le (φ : CNF (Fin N)) (μ : ℝ) :
-    (#{x : BitString N | φ.eval x = true ∧ μ ≤ ∑ i, 1 / (φ.critWidth x i : ℝ)} : ℝ) * 2 ^ μ ≤
-      2 ^ N := by
+    (#{x : BitString N | φ.eval x = true ∧
+      μ ≤ ∑ i ∈ univ.filter fun i => ∃ c ∈ φ, Critical x c i,
+        1 / ((φ.critWidth x i).toNat : ℝ)} : ℝ) * 2 ^ μ ≤ 2 ^ N := by
   refine le_trans ?_ (sum_two_rpow_sum_inv_critWidth_le φ)
   rw [← nsmul_eq_mul, ← sum_const]
   refine (sum_le_sum fun x hx => Real.rpow_le_rpow_of_exponent_le (by norm_num)

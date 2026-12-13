@@ -8,11 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Polymatrix.Basic
-import Mathlib.Algebra.BigOperators.Finsupp.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Geometry.Convex.ConvexSpace.Module
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Correlation transfers and local equilibrium certificates
@@ -44,6 +42,8 @@ zero-sum games or about a machine running time.
 * `PolymatrixGame.deviationCost_marginals`: fixed deviations have identical expected costs.
 * `PolymatrixGame.sum_correlationTransfer`: the exact per-player cost-change identity.
 * `PolymatrixGame.weighted_deviationGain_le`: nonnegative weighted regret budgets.
+* `PolymatrixGame.sum_deviationGain_le_cut`: the whole sum of positive unilateral gains
+  inside a player set obeys one cut budget.
 * `PolymatrixGame.deviationGain_le_cut`: errors inside a player set plus transfer capacities
   on its outgoing boundary bound every gain of a player in the set.
 
@@ -190,16 +190,8 @@ theorem correlationTransfer_antisymm (P : PolymatrixGame ι S)
   by_cases hij : i = j
   · subst j
     simp
-  rw [correlationTransfer_def, correlationTransfer_def, ite_eq_right hij,
-    ite_eq_right (ne_comm.mp hij)]
-  simp only [hzero j i (ne_comm.mp hij), mul_neg, sum_neg_distrib, Finsupp.sum]
-  have hprod : (∑ a, ∑ b, (σ.map (fun s => s i)).weights a *
-      ((σ.map (fun s => s j)).weights b * P.edgeCost i j a b)) =
-      ∑ b, ∑ a, (σ.map (fun s => s j)).weights b *
-        ((σ.map (fun s => s i)).weights a * P.edgeCost i j a b) := by
-    rw [sum_comm]
-    exact sum_congr rfl fun b _ => sum_congr rfl fun a _ => by ring
-  linarith
+  sum_ring [correlationTransfer_def, ite_eq_right hij, ite_eq_right (ne_comm.mp hij),
+    hzero j i (ne_comm.mp hij), Finsupp.sum, neg_sub]
 
 private theorem sum_correlationTransfer_cut (P : PolymatrixGame ι S)
     (σ : Convexity.StdSimplex ℝ (∀ i, S i))
@@ -210,12 +202,10 @@ private theorem sum_correlationTransfer_cut (P : PolymatrixGame ι S)
   have hinternal : (∑ i ∈ T, ∑ j ∈ T, P.correlationTransfer σ i j) = 0 := by
     have hneg : (∑ i ∈ T, ∑ j ∈ T, P.correlationTransfer σ i j) =
         -(∑ i ∈ T, ∑ j ∈ T, P.correlationTransfer σ i j) := by
-      calc
-        _ = ∑ j ∈ T, ∑ i ∈ T, P.correlationTransfer σ i j := sum_comm
-        _ = ∑ j ∈ T, ∑ i ∈ T, -P.correlationTransfer σ j i :=
-          sum_congr rfl fun j _ => sum_congr rfl fun i _ =>
-            P.correlationTransfer_antisymm σ hzero i j
-        _ = _ := by simp only [sum_neg_distrib]
+      calc _ = ∑ i ∈ T, ∑ j ∈ T, -P.correlationTransfer σ j i :=
+            sum_congr rfl fun i _ => sum_congr rfl fun j _ =>
+              P.correlationTransfer_antisymm σ hzero i j
+        _ = _ := by sum_ring
     linarith
   calc
     _ = ∑ i ∈ T, ((∑ j ∈ univ \ T, P.correlationTransfer σ i j) +
@@ -225,6 +215,30 @@ private theorem sum_correlationTransfer_cut (P : PolymatrixGame ι S)
     _ = (∑ i ∈ T, ∑ j ∈ univ \ T, P.correlationTransfer σ i j) +
         ∑ i ∈ T, ∑ j ∈ T, P.correlationTransfer σ i j := sum_add_distrib
     _ = _ := by rw [hinternal, add_zero]
+
+/-- The cut budget controls the sum of positive unilateral gains throughout `T`. The actions
+in `a` may simultaneously select best responses against the independent marginals. Each gain
+is evaluated as a separate deviation, with all other players using the marginal profile. -/
+theorem sum_deviationGain_le_cut (P : PolymatrixGame ι S)
+    (σ : Convexity.StdSimplex ℝ (∀ i, S i)) (ε : ι → ℝ) (c : ι → ι → ℝ)
+    (hregret : ∀ i a, σ.weights.sum (fun s q => q * P.toCostGame.cost i s) ≤
+      σ.weights.sum (fun s q => q * P.toCostGame.cost i (update s i a)) + ε i)
+    (hzero : ∀ i j, i ≠ j → ∀ a b, P.edgeCost i j a b = -P.edgeCost j i b a)
+    (hcap : ∀ i j, i ≠ j → P.correlationTransfer σ i j ≤ c i j)
+    (T : Finset ι) (a : ∀ i, S i) :
+    let p : ∀ j, S j → ℝ := fun j => (σ.map (fun s => s j)).weights
+    (∑ i ∈ T, max 0 (P.toCostGame.expectedCost p i - P.toCostGame.deviationCost p i (a i))) ≤
+      (∑ j ∈ T, ε j) + ∑ j ∈ T, ∑ k ∈ univ \ T, c j k := by
+  intro p
+  have hbudget := P.deviation_budget σ ε hregret
+  calc
+    _ ≤ ∑ j ∈ T, (ε j + ∑ k, P.correlationTransfer σ j k) :=
+      sum_le_sum fun j _ => max_le (hbudget j).1 ((hbudget j).2 (a j))
+    _ = (∑ j ∈ T, ε j) + ∑ j ∈ T, ∑ k ∈ univ \ T,
+        P.correlationTransfer σ j k := by
+      rw [sum_add_distrib, P.sum_correlationTransfer_cut σ hzero T]
+    _ ≤ _ := add_le_add_right (sum_le_sum fun j hj => sum_le_sum fun k hk =>
+      hcap j k (fun h => (mem_sdiff.mp hk).2 (h ▸ hj))) _
 
 /-- A cut containing player `i` bounds every unilateral gain of the independent marginal
 profile. The bound pays the coarse-regret errors inside the cut and only outgoing correlation
@@ -242,15 +256,13 @@ theorem deviationGain_le_cut (P : PolymatrixGame ι S)
     P.toCostGame.expectedCost (fun j => (σ.map (fun s => s j)).weights) i -
       P.toCostGame.deviationCost (fun j => (σ.map (fun s => s j)).weights) i a ≤
         (∑ j ∈ T, ε j) + ∑ j ∈ T, ∑ k ∈ univ \ T, c j k := by
-  have hbudget := P.deviation_budget σ ε hregret
-  calc
-    _ ≤ ε i + ∑ j, P.correlationTransfer σ i j := (hbudget i).2 a
-    _ ≤ ∑ j ∈ T, (ε j + ∑ k, P.correlationTransfer σ j k) :=
-      single_le_sum (fun j _ => (hbudget j).1) hi
-    _ = (∑ j ∈ T, ε j) + ∑ j ∈ T, ∑ k ∈ univ \ T,
-        P.correlationTransfer σ j k := by
-      rw [sum_add_distrib, P.sum_correlationTransfer_cut σ hzero T]
-    _ ≤ _ := add_le_add_right (sum_le_sum fun j hj => sum_le_sum fun k hk =>
-      hcap j k (fun h => (mem_sdiff.mp hk).2 (h ▸ hj))) _
+  obtain ⟨s⟩ := σ.nonempty
+  have h := P.sum_deviationGain_le_cut σ ε c hregret hzero hcap T (update s i a)
+  let p : ∀ j, S j → ℝ := fun j => (σ.map (fun y => y j)).weights
+  let gain := fun j => P.toCostGame.expectedCost p j -
+    P.toCostGame.deviationCost p j (update s i a j)
+  have hi' : gain i ≤ ∑ j ∈ T, max 0 (gain j) :=
+    (le_max_right _ _).trans (single_le_sum (fun j _ => le_max_left 0 (gain j)) hi)
+  simpa only [gain, update_self] using hi'.trans h
 
 end Cslib.GameTheory.PolymatrixGame

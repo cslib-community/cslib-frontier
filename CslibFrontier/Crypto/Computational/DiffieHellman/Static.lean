@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Finite
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 
 /-!
@@ -147,7 +148,7 @@ adversary outputs `α`. -/
 
 /-- Turn a discrete-logarithm adversary `A` into a 1-query static Diffie–Hellman adversary: query
 the SDH oracle at `g` to obtain `α • g` and run `A` on the reply. -/
-def dlToSDH {q : ℕ} (g : G) (A : G → ProbComp (ZMod q)) : SDHAdversary G q := do
+@[expose] def dlToSDH {q : ℕ} (g : G) (A : G → ProbComp (ZMod q)) : SDHAdversary G q := do
   let u ← ProbOracleComp.query (spec := SDHSpec G) g
   ProbOracleComp.sample (A u)
 
@@ -171,10 +172,9 @@ of `A`. -/
 omit [AddCommGroup G] in
 /-- `dlToSDH g A` makes at most `1` SDH query on every path. -/
 theorem isQueryBounded_dlToSDH {q : ℕ} (g : G) (A : G → ProbComp (ZMod q)) :
-    (dlToSDH g A).IsQueryBounded 1 := by
-  simpa [dlToSDH] using
-    (ProbOracleComp.IsQueryBounded.query (spec := SDHSpec G) g).bind fun u =>
-      ProbOracleComp.IsQueryBounded.sample (spec := SDHSpec G) (A u)
+    (dlToSDH g A).IsQueryBounded 1 :=
+  (ProbOracleComp.IsQueryBounded.query (spec := SDHSpec G) g).bind_zero_right fun u =>
+    ProbOracleComp.IsQueryBounded.sample (spec := SDHSpec G) (A u)
 
 omit [AddCommGroup G] in
 /-- Every SDH query made by `dlToSDH g A` is `g`. -/
@@ -229,7 +229,7 @@ with access to `elGamalDecryptOracle q α`, and accept when `B` outputs `α`. -/
 given a static-DH adversary `A`, build the key-recovery adversary `B` that runs `A` and answers each
 SDH query `v : G` by querying the ElGamal decryption oracle on `(-v, 0)` (the additive form of
 `(1 / v, 1)`). -/
-def sdhToElGamalKeyRecovery {q : ℕ} (A : SDHAdversary G q) :
+@[expose] def sdhToElGamalKeyRecovery {q : ℕ} (A : SDHAdversary G q) :
     ElGamalKeyRecoveryAdversary G q :=
   fun _ => ProbOracleComp.simulate (fun v => ProbOracleComp.query (-v, 0)) A
 
@@ -277,7 +277,7 @@ theorem queriesSatisfy_sdhToElGamalKeyRecovery {q : ℕ} (A : SDHAdversary G q) 
 /-- The converse reduction: turn an ElGamal key-recovery adversary `B` into a static-DH adversary
 by querying `g` to obtain the public key `α • g` and answering each decryption query `(v, e)` with
 `e - α • v` via one SDH query at `v`. -/
-def elGamalKeyRecoveryToSDH {q : ℕ} (g : G) (B : ElGamalKeyRecoveryAdversary G q) :
+@[expose] def elGamalKeyRecoveryToSDH {q : ℕ} (g : G) (B : ElGamalKeyRecoveryAdversary G q) :
     SDHAdversary G q := do
   let u ← ProbOracleComp.query (spec := SDHSpec G) g
   ProbOracleComp.simulate
@@ -313,12 +313,9 @@ queries on every public key, then `elGamalKeyRecoveryToSDH g B` makes at most `Q
 queries. -/
 theorem isQueryBounded_elGamalKeyRecoveryToSDH {q : ℕ} (g : G)
     {B : ElGamalKeyRecoveryAdversary G q} {Q : ℕ} (hQ : ∀ u, (B u).IsQueryBounded Q) :
-    (elGamalKeyRecoveryToSDH g B).IsQueryBounded (Q + 1) := by
-  rw [Nat.add_comm]
-  refine (ProbOracleComp.IsQueryBounded.query (spec := SDHSpec G) g).bind fun u => ?_
-  refine (hQ u).simulate fun ct => ?_
-  simpa using (ProbOracleComp.IsQueryBounded.query (spec := SDHSpec G) ct.1).bind fun w =>
-    OracleComp.IsCostBounded.pure (ct.2 - w) 0
+    (elGamalKeyRecoveryToSDH g B).IsQueryBounded (Q + 1) :=
+  ProbOracleComp.isCostBounded_query_bind fun u => (hQ u).simulate fun ct =>
+    (ProbOracleComp.IsQueryBounded.query (spec := SDHSpec G) ct.1).bind_pure
 
 end FixedGroup
 

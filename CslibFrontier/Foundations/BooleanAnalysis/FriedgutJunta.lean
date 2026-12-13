@@ -110,10 +110,7 @@ half the weight outside the subsets of `J`. The exercise rounds an `L¹` approxi
 threshold. The deterministic sign suffices here because the average over the other coordinates is
 the conditional mean: on each fiber the sign misses the smaller of the two values, at most half the
 variance on the fiber by Proposition 1.15 (`two_mul_min_le_expect_sub_expect_sq_signVal` in
-`CslibFrontier.Foundations.BooleanAnalysis.Variance`). The checked examples in
-[`CslibFrontierTests/BooleanAnalysisFriedgutConcentration.lean`](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisFriedgutConcentration.lean)
-apply all of these to the dictator on two bits, where the count and the threshold weight bound are
-attained.
+`CslibFrontier.Foundations.BooleanAnalysis.Variance`).
 
 ## References
 

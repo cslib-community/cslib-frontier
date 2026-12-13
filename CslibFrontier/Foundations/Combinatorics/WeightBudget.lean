@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
@@ -93,18 +94,13 @@ theorem sum_neg_log_one_sub_exp_le {θ : ℝ} (hθ : 0 < θ) (s : Finset ℕ) (h
   set q : ℝ := exp (-y) with hq
   have hq0 : 0 ≤ q := (exp_pos _).le
   have hq1 : q < 1 := exp_lt_one_iff.2 (neg_lt_zero.2 hy0)
-  have hpow : ∀ j : ℕ, exp (-(θ * j)) ^ (h + 1) = q ^ j := fun j => by
-    rw [hq, ← exp_natCast_mul, ← exp_natCast_mul, hy]
-    push_cast
-    ring_nf
+  have hpow (j : ℕ) : exp (-(θ * j)) ^ (h + 1) = q ^ j := by real_log [q, y]
   have hgeo : ∑ j ∈ s, q ^ j ≤ (1 - q)⁻¹ - 1 := by
     have := sum_le_hasSum (insert 0 s) (fun j _ => pow_nonneg hq0 j)
       (hasSum_geometric_of_lt_one hq0 hq1)
     rw [sum_insert hs, pow_zero] at this
     linarith
-  have hkey : q * (1 + y) ≤ 1 := by
-    calc q * (1 + y) ≤ q * exp y := mul_le_mul_of_nonneg_left (by linarith [add_one_le_exp y]) hq0
-      _ = 1 := by rw [hq, ← exp_add, neg_add_cancel, exp_zero]
+  have hkey : q * (1 + y) ≤ 1 := by real_log [q, add_one_le_exp y]
   have hq' : (1 - q)⁻¹ - 1 ≤ 1 / y := by
     have h1q : 0 < 1 - q := by linarith
     rw [show (1 - q)⁻¹ - 1 = q / (1 - q) by field_simp; ring, div_le_div_iff₀ h1q hy0]
@@ -152,9 +148,7 @@ theorem card_le_exp_of_sum_mul_lt {ι : Type*} [Fintype ι] {w : ι → ℕ} (hw
     exact sum_le_hasSum _ (fun _ _ => by positivity) (hasSum_geometric_of_lt_one hy0 hy1)
   -- Group the coordinates by weight.
   have h4 : ∑ i, -log (1 - x ^ w i) ≤ m * (π ^ 2 / (6 * θ)) := by
-    have hxj : ∀ j : ℕ, x ^ j = exp (-(θ * j)) := fun j => by
-      rw [hx, ← exp_natCast_mul]
-      ring_nf
+    have hxj (j : ℕ) : x ^ j = exp (-(θ * j)) := by real_log [x]
     have hnn (j : ℕ) : 0 ≤ -log (1 - x ^ j) := neg_nonneg.2 (log_nonpos
       (sub_nonneg.2 (pow_le_one₀ hx0.le hx1.le)) (sub_le_self _ (by positivity)))
     have h0 : 0 ∉ univ.image w := by simpa using fun i => (hw i).ne'
@@ -167,10 +161,7 @@ theorem card_le_exp_of_sum_mul_lt {ι : Type*} [Fintype ι] {w : ι → ℕ} (hw
           simp only [hxj]
       _ ≤ m * (π ^ 2 / (6 * θ)) :=
           mul_le_mul_of_nonneg_left (sum_neg_log_one_sub_exp_le hθ _ h0) (Nat.cast_nonneg m)
-  have hxp : x ^ p * exp (θ * p) = 1 := by
-    rw [hx, ← exp_natCast_mul, ← exp_add]
-    ring_nf
-    exact exp_zero
+  have hxp : x ^ p * exp (θ * p) = 1 := by real_log [x]
   calc (#S : ℝ) = #S * x ^ p * exp (θ * p) := by rw [mul_assoc, hxp, mul_one]
     _ ≤ exp (m * (π ^ 2 / (6 * θ))) * exp (θ * p) :=
         mul_le_mul_of_nonneg_right ((h1.trans h2).trans (h3.trans (exp_le_exp.2 h4)))
@@ -209,14 +200,8 @@ theorem card_le_two_pow_of_sum_mul_lt {ι : Type*} [Fintype ι] {w : ι → ℕ}
     rw [ha, hb, ← Real.sqrt_mul (Nat.cast_nonneg _), Real.sqrt_le_left (by positivity)]
     exact_mod_cast (Nat.lt_succ_sqrt' (m * p)).le
   have hreal : (#S : ℝ) ≤ 2 ^ (4 * n + 4) := by
-    calc (#S : ℝ) ≤ exp (a / b * p + m * (π ^ 2 / (6 * (a / b)))) :=
-          card_le_exp_of_sum_mul_lt hw hm hS (div_pos ha0 hb0)
-      _ = exp (a * b * (1 + π ^ 2 / 6)) := by rw [hexp]
-      _ ≤ exp (((4 * n + 4 : ℕ) : ℝ) * log 2) := by
-          have := mul_le_mul hab one_add_pi_sq_div_six_le (by positivity) (by positivity)
-          push_cast
-          exact exp_le_exp.2 (by linarith)
-      _ = 2 ^ (4 * n + 4) := by rw [exp_natCast_mul, exp_log two_pos]
+    have hpi := one_add_pi_sq_div_six_le
+    exact (card_le_exp_of_sum_mul_lt hw hm hS (div_pos ha0 hb0)).trans (by real_log)
   exact_mod_cast hreal
 
 end Cslib

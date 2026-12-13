@@ -82,7 +82,7 @@ theorem History.append_pending_inv_extension {P Obj : Type*} {Op Resp : Obj → 
   refine ⟨hwf_H₁R, hcomp_eq.trans heqS, fun e₀ e₁ hc₀ hc₁ ⟨r₀, i₁, hr₀, hi₁, hri⟩ => ?_⟩
   have hc_HR {e} (hc : History.IsCompletedOp (H₁ ++ R) e) : History.IsCompletedOp (H ++ R) e :=
     (History.isCompletedOp_complete_iff hwf' e).mp
-      ((hcomp_eq.isCompletedOp_iff e).mp ((History.isCompletedOp_complete_iff hwf_H₁R e).mpr hc))
+      ((History.isCompletedOp_iff_of_equivalent_complete hwf_H₁R hcomp_eq e).mp hc)
   have hc₁_HR := hc_HR hc₁
   have hlt_i₁ : 2 * e₁.idx < (History.procSubhistory H e₁.proc).length := by
     by_cases hep : e₁.proc = p
@@ -159,7 +159,7 @@ theorem History.linearize_pending_in_extension {P Obj : Type*} {Op Resp : Obj �
     exact Nat.lt_add_right _ ((History.nthProcPos_isSome_iff e₀.proc H (2 * e₀.idx + 1)).mp
       (by rw [← History.respPos, hr₀_H]; rfl))
   have hc₀_S : History.IsCompletedOp S e₀ :=
-    (heqS.isCompletedOp_iff e₀).mp ((History.isCompletedOp_complete_iff hwf' e₀).mpr hc₀_HR)
+    (History.isCompletedOp_iff_of_equivalent_complete hwf' heqS e₀).mp hc₀_HR
   have hresp_S' {rS : ℕ} (hrS : History.respPos S e₀ = some rS) :
       History.respPos S' e₀ = some rS := by
     rwa [History.respPos,
@@ -167,7 +167,7 @@ theorem History.linearize_pending_in_extension {P Obj : Type*} {Op Resp : Obj �
   by_cases hc₁_HR : History.IsCompletedOp (H ++ R) e₁
   · obtain ⟨rS, iS, hrS, hiS, hltS⟩ := hprecS e₀ e₁ hc₀_HR hc₁_HR ⟨r₀, i₁, hr₀_H, hi₁_H, hri⟩
     have hc₁_S : History.IsCompletedOp S e₁ :=
-      (heqS.isCompletedOp_iff e₁).mp ((History.isCompletedOp_complete_iff hwf' e₁).mpr hc₁_HR)
+      (History.isCompletedOp_iff_of_equivalent_complete hwf' heqS e₁).mp hc₁_HR
     exact ⟨rS, iS, hresp_S' hrS, by
       rwa [History.invPos, History.nthProcPos_append_left _ (Nat.lt_of_succ_lt
         ((History.isCompletedOp_iff_lt_length S e₁).mp hc₁_S))], hltS⟩
@@ -218,8 +218,7 @@ theorem History.flush_resp_from_extension {P Obj : Type*} {Op Resp : Obj → Typ
       ∀ e₀ e₁, History.IsCompletedOp (H₁ ++ R') e₀ →
         History.IsCompletedOp (H₁ ++ R') e₁ → History.prec H₁ e₀ e₁ → History.prec S e₀ e₁ := by
   intro H₁ R'
-  have hR'_resp : History.IsRespList R' :=
-    fun e hm => hR_resp e (List.mem_filter.mp hm).1
+  have hR'_resp : History.IsRespList R' := hR_resp.filter _
   have hproc_eq_all : ∀ q, History.procSubhistory (H₁ ++ R') q =
       History.procSubhistory (H ++ R) q := fun q => by
     simp only [H₁, R', List.append_assoc, History.procSubhistory_append,
@@ -266,10 +265,8 @@ theorem exists_linearizable_append_resp_of_total {P Obj : Type*} {Op Resp : Obj 
     ∃ res : Resp x, IsLinearizable spec (H ++ [.resp p x res]) := by
   obtain ⟨cs_p, hHp⟩ := hpending
   obtain ⟨H', ⟨R, hR_resp, rfl, hwf'⟩, S, hseqS, hlegS, heqS, hprecS⟩ := hlin
-  have hwfH : History.WellFormed H := fun q =>
-    History.isSequential_append_left (History.procSubhistory_append H R q ▸ hwf' q)
-  have hresp_Rp : History.IsRespList (History.procSubhistory R p) :=
-    fun e hm => hR_resp e (List.mem_filter.mp hm).1
+  have hwfH : History.WellFormed H := hwf'.of_append_left
+  have hresp_Rp : History.IsRespList (History.procSubhistory R p) := hR_resp.filter _
   rcases History.isRespList_le_one_of_isSequential (hwfH p) hresp_Rp
       (History.procSubhistory_append H R p ▸ hwf' p) with
     hRp_nil | ⟨cs', p', x', op', res, hL_eq, hRp_eq⟩

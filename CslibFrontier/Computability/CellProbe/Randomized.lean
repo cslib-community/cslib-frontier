@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.CellProbe.Defs
 public import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 import CslibFrontier.Computability.RandomizedCost
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
@@ -188,21 +189,17 @@ theorem run_bind (t : RandProbeTree S w α) (k : α → RandProbeTree S w β) (m
       simp only [ih, PMF.bind_bind]
     · change (run (cont (m i) >>= k) m).map (fun (out, p) => (out, p + 1)) =
         ((run (cont (m i)) m).map (fun (out, p) => (out, p + 1))).bind _
-      rw [ih (m i) m, PMF.map_bind, PMF.bind_map]
-      refine congrArg (PMF.bind (run (cont (m i)) m)) (funext fun ((a, m'), p₁) => ?_)
-      simp only [Function.comp_def, PMF.map_comp]
-      refine congrArg (fun f => PMF.map f ((k a).run m')) (funext fun (out, p₂) => ?_)
-      exact Prod.ext rfl (by omega)
+      simp only [ih (m i) m, pmf_norm]
+      refine congrArg (PMF.bind (run (cont (m i)) m)) (funext fun ((a, m'), p₁) =>
+        congrArg (PMF.map · ((k a).run m')) (funext fun (_, _) => Prod.ext rfl (by omega)))
     · change (run (cont PUnit.unit >>= k) (Function.update m i v)).map
           (fun (out, p) => (out, p + 1)) =
         ((run (cont PUnit.unit) (Function.update m i v)).map
           (fun (out, p) => (out, p + 1))).bind _
-      rw [ih PUnit.unit (Function.update m i v), PMF.map_bind, PMF.bind_map]
+      simp only [ih PUnit.unit (Function.update m i v), pmf_norm]
       refine congrArg (PMF.bind (run (cont PUnit.unit) (Function.update m i v)))
-        (funext fun ((a, m'), p₁) => ?_)
-      simp only [Function.comp_def, PMF.map_comp]
-      refine congrArg (fun f => PMF.map f ((k a).run m')) (funext fun (out, p₂) => ?_)
-      exact Prod.ext rfl (by omega)
+        (funext fun ((a, m'), p₁) =>
+          congrArg (PMF.map · ((k a).run m')) (funext fun (_, _) => Prod.ext rfl (by omega)))
 
 @[simp]
 theorem run_map (f : α → β) (t : RandProbeTree S w α) (m : Mem S w) :
@@ -313,9 +310,8 @@ theorem run_eq_coinLaw_bind_fixCoins (t : RandProbeTree S w α) (m : Mem S w) :
     · dsimp only [ProbOracleComp.Coins, ProbOracleComp.fixCoins]
       rw [ProbOracleComp.coinLaw_liftBind_inl]
       change (ProbComp.unifOracle n).bind (fun c => run (cont c) m) = _
-      simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
-      refine congrArg (PMF.bind (ProbComp.unifOracle n)) (funext fun c => ?_)
-      exact ih c m
+      simp only [pmf_norm]
+      exact congrArg (PMF.bind (ProbComp.unifOracle n)) (funext fun c => ih c m)
     · dsimp only [ProbOracleComp.Coins, ProbOracleComp.fixCoins]
       rw [ProbOracleComp.coinLaw_liftBind_inr]
       change (run (cont (m i)) m).map (fun (out, p) => (out, p + 1)) = _
@@ -535,9 +531,7 @@ theorem runFrom_cons_fst (P : Scheme Op Result cells w) (m : Mem cells w)
     (P.runFrom m (o :: ops)).map Prod.fst =
       (((P.step o).run m).map Prod.fst).bind fun (a, m') =>
         ((P.runFrom m' ops).map Prod.fst).map fun (tr, m'') => (⟨o, a⟩ :: tr, m'') := by
-  rw [runFrom_cons, PMF.map_bind, PMF.bind_map]
-  refine congrArg (PMF.bind ((P.step o).run m)) (funext fun ((a, m'), _) => ?_)
-  simp only [Function.comp_def, PMF.map_comp]
+  simp only [runFrom_cons, pmf_norm]
 
 /-- First-component `(transcript, postMem)` decomposition of `Randomized.Scheme.runFrom` across
 `ops₁ ++ ops₂`. -/
@@ -548,14 +542,9 @@ theorem runFrom_append_fst (P : Scheme Op Result cells w) (m : Mem cells w)
         ((P.runFrom m₁ ops₂).map Prod.fst).map fun (tr₂, m₂) => (tr₁ ++ tr₂, m₂) := by
   induction ops₁ generalizing m with
   | nil =>
-    simp only [List.nil_append, runFrom_nil, PMF.pure_map, PMF.pure_bind]
-    exact (PMF.map_id _).symm
+    simp only [List.nil_append, runFrom_nil, pmf_norm]
   | cons o rest ih =>
-    simp only [List.cons_append, P.runFrom_cons_fst, ih, PMF.bind_bind, PMF.map_bind]
-    refine congrArg (PMF.bind (((P.step o).run m).map Prod.fst)) (funext fun (a, m') => ?_)
-    rw [PMF.bind_map ((P.runFrom m' rest).map Prod.fst)]
-    refine congrArg (PMF.bind ((P.runFrom m' rest).map Prod.fst)) (funext fun (tr₁, m₁) => ?_)
-    simp only [Function.comp_def, PMF.map_comp, List.cons_append]
+    simp only [List.cons_append, P.runFrom_cons_fst, ih, pmf_norm]
 
 /-- Stepwise expected-probe recurrence for `Randomized.Scheme.expectedProbesFrom` on `o :: ops`. -/
 theorem expectedProbesFrom_cons (P : Scheme Op Result cells w) (m : Mem cells w)
@@ -778,14 +767,13 @@ theorem runSeq_eq_indexedSchemeLaw_bind [DecidableEq Op] [∀ o, Inhabited (Resu
     P.runSeq ops =
       (P.indexedSchemeLaw horizon opsAlphabet).bind fun D =>
         PMF.pure ((D.runSeq ops).1, D.seqProbes ops) := by
-  simp only [runSeq, indexedSchemeLaw, PMF.bind_bind, PMF.bind_map, Function.comp_def]
-  refine congrArg (PMF.bind P.init) (funext fun m₀ => ?_)
+  simp only [runSeq, indexedSchemeLaw, pmf_norm]
+  congr 1 with m₀ : 1
   have hpi := P.runFrom_eq_pi_bind_runInterval horizon opsAlphabet m₀ m₀ 0 ops
     (fun idx => ProbOracleComp.coinLaw (P.step idx.2.val))
     (by omega) halph (fun _ _ _ => rfl)
-  rw [← hpi, PMF.map_bind]
-  congr 1 with Ω : 1
-  simp only [PMF.pure_map]
+  rw [← hpi]
+  simp only [pmf_norm]
   rfl
 
 /-- Expected sequence probes of `P` on `ops` equals the `indexedSchemeLaw`-average of

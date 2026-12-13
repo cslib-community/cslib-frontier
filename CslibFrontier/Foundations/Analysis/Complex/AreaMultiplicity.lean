@@ -16,6 +16,7 @@ import Mathlib.Analysis.Complex.CauchyIntegral
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
 import Mathlib.Analysis.Calculus.InverseFunctionTheorem.Deriv
+import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Weighted area inequalities with multiplicity for holomorphic maps
@@ -197,10 +198,8 @@ private theorem encard_fibre_div_le (hp : p.natDegree ≤ d) (hq : q.natDegree �
     rintro z ⟨hz, hzw⟩
     rw [mem_rootSet_of_ne hw, coe_aeval_eq_eval, eval_sub,
       eval_mul, eval_C, (div_eq_iff hz).mp hzw, sub_self]
-  have hdeg : (p - C w * q).natDegree ≤ d :=
-    (natDegree_sub_le _ _).trans (max_le hp (natDegree_C_mul_le _ _ |>.trans hq))
   exact (encard_le_encard hsub).trans (encard_le_coe_iff_finite_ncard_le.mpr
-    ⟨rootSet_finite _ _, (ncard_rootSet_le _ _).trans hdeg⟩)
+    ⟨rootSet_finite _ _, (ncard_rootSet_le _ _).trans (by compute_degree!)⟩)
 
 /-- **Weighted area inequality for a polynomial quotient.** If `p` and `q` have degree at most
 `d`, then for every nonnegative weight `g`,

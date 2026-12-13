@@ -9,6 +9,14 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.SplayTree.BSTModel
+public import CslibFrontier.Foundations.Data.Nat.Radix.Reversal
+public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Order.Interval.Finset.Nat
+import Mathlib.Tactic.Ring
+import Mathlib.Tactic.Tauto
 
 /-!
 # Wilber's First Lower Bound (Interleave Bound) and Bit-Reversal Separation
@@ -58,15 +66,16 @@ accesses.
 * `leftRegion`, `rightRegion`, `regionSides`, `interleave`, `wilberFirst`: reference-tree left and
   right regions, projected side sequences, per-node interleaves, and Wilber's first lower bound.
 * `transitionPoint?`: Wilber's transition point and its side in a dynamic BST.
-* `completeBST`, `zipInterleave`, `bitRev`, `bitRevLeaves`: balanced reference tree and
-  bit-reversal access sequences.
+* `completeBST`, `zipInterleave`, `bitRevLeaves`: balanced reference tree and bit-reversal access
+  sequences (using `Cslib.Radix.bitRev`).
 
 ## Main results
 
 * `wilberFirst_le_two_mul_cost`, `wilberFirst_le_two_mul_touchedCost`,
   `wilberFirst_le_two_mul_stepCost`: **Wilber's First Lower Bound (Interleave Bound)**
   ([Wilber1989]) for all touched-subtree and pointer-and-rotation BST executions.
-* `bitRevLeaves_eq_map_bitRev`: agreement of `bitRevLeaves` with the explicit `bitRev` permutation.
+* `bitRevLeaves_eq_map_bitRev`: agreement of `bitRevLeaves` with the explicit `Cslib.Radix.bitRev`
+  permutation.
 * `wilberFirst_completeBST_replicate_bitRevLeaves`, `bitRev_stepCost_lower_bound`: exact
   `d * r * 2^d - (2^d - 1)` interleave evaluation and `Ω(m log n)` BST cost lower bound.
 
@@ -120,17 +129,11 @@ private theorem alternationsFrom_none_eq (bs : List Bool) :
 
 private theorem alternations_eq_zero_of_all_eq {bs : List Bool} {c : Bool}
     (h : ∀ b ∈ bs, b = c) : alternations bs = 0 := by
-  induction bs with
-  | nil => rfl
-  | cons a rest ih =>
-    cases rest with
-    | nil => rfl
-    | cons b tail =>
-      have ha : a = c := h a List.mem_cons_self
-      have hb : b = c := h b (List.mem_cons_of_mem a List.mem_cons_self)
-      have hab : a = b := ha.trans hb.symm
-      simp only [alternations_cons_cons, hab, ne_eq, not_true_eq_false, ↓reduceIte, zero_add]
-      exact ih fun z hz => h z (List.mem_cons_of_mem a hz)
+  fun_induction alternations bs with
+  | case1 | case2 => rfl
+  | case3 a b rest ih =>
+    have hab : a = b := (h a List.mem_cons_self).trans (h b (.tail _ List.mem_cons_self)).symm
+    simp [hab, ih fun z hz => h z (.tail _ hz)]
 
 end Alternations
 
@@ -152,7 +155,7 @@ variable {α : Type*} [LinearOrder α]
   | .nil => ∅
   | .node a _ r => Insert.insert a (elements r)
 
-private theorem leftRegion_union_rightRegion (P : BinaryTree α) (y : α) :
+theorem leftRegion_union_rightRegion (P : BinaryTree α) (y : α) :
     leftRegion P y ∪ rightRegion P y = elements (subtreeAt y P) := by
   simp only [leftRegion, rightRegion]
   cases subtreeAt y P with
@@ -269,15 +272,11 @@ over all nodes `y` of a static reference BST `P`. -/
 private theorem interleave_eq_zero_of_leftRegion_empty {P : BinaryTree α} {y : α}
     (hL : leftRegion P y = ∅) (xs : List α) : interleave P y xs = 0 := by
   refine alternations_eq_zero_of_all_eq (c := true) fun b hb => ?_
-  induction xs with
-  | nil => simp [regionSides] at hb
-  | cons x xs ih =>
-    simp only [regionSides, hL, Finset.notMem_empty, ↓reduceIte] at hb
-    split_ifs at hb
-    · rcases List.mem_cons.mp hb with rfl | hb
-      · rfl
-      · exact ih hb
-    · exact ih hb
+  fun_induction regionSides P y xs with
+  | case1 => simp at hb
+  | case2 _ _ hx => simp [hL] at hx
+  | case3 _ _ _ _ ih => rcases List.mem_cons.mp hb with rfl | hb; exacts [rfl, ih hb]
+  | case4 _ _ _ _ ih => exact ih hb
 
 /-! ### Transition Points and Their Three Structural Lemmas -/
 
@@ -614,20 +613,19 @@ section BitReversalWitness
 
 theorem mem_elements_completeBST (lo d x : ℕ) :
     x ∈ elements (completeBST lo d) ↔ lo < x ∧ x < lo + 2 ^ d := by
-  induction d generalizing lo with
-  | zero => simp [completeBST, elements]
-  | succ d ih =>
+  fun_induction completeBST lo d with
+  | case1 => simp only [elements, Finset.notMem_empty, pow_zero, false_iff]; omega
+  | case2 lo d ihl ihr =>
     have hpow : 1 ≤ 2 ^ d := Nat.one_le_two_pow
-    simp only [completeBST, mem_elements_node, ih, pow_succ]
+    simp only [mem_elements_node, ihl, ihr, pow_succ]
     omega
 
 theorem ordered_completeBST (lo d : ℕ) : Ordered (completeBST lo d) := by
-  induction d generalizing lo with
-  | zero => trivial
-  | succ d ih =>
-    refine ⟨ih lo, ih (lo + 2 ^ d), fun x hx => ?_, fun x hx => ?_⟩
-    · exact ((mem_elements_completeBST lo d x).mp hx).2
-    · exact ((mem_elements_completeBST (lo + 2 ^ d) d x).mp hx).1
+  fun_induction completeBST lo d with
+  | case1 => trivial
+  | case2 lo d ihl ihr =>
+    exact ⟨ihl, ihr, fun x hx => ((mem_elements_completeBST lo d x).mp hx).2,
+      fun x hx => ((mem_elements_completeBST (lo + 2 ^ d) d x).mp hx).1⟩
 
 theorem card_elements_completeBST (lo d : ℕ) :
     (elements (completeBST lo d)).card = 2 ^ d - 1 := by
@@ -643,11 +641,6 @@ theorem card_elements_completeBST (lo d : ℕ) :
   | xs, [] => xs
   | x :: xs, y :: ys => x :: y :: zipInterleave xs ys
 
-/-- `d`-bit reversal of `i` (low `d` bits reversed into MSB-first order). -/
-@[expose] def bitRev : ℕ → ℕ → ℕ
-  | 0, _ => 0
-  | d + 1, i => (i % 2) * 2 ^ d + bitRev d (i / 2)
-
 /-- The `2 ^ d` leaves of `completeBST lo (d + 1)` in bit-reversal order. -/
 @[expose] def bitRevLeaves (lo : ℕ) : ℕ → List ℕ
   | 0 => [lo + 1]
@@ -655,68 +648,52 @@ theorem card_elements_completeBST (lo d : ℕ) :
 
 @[simp] theorem length_zipInterleave {α : Type*} (xs ys : List α) :
     (zipInterleave xs ys).length = xs.length + ys.length := by
-  induction xs generalizing ys with
-  | nil => simp [zipInterleave]
-  | cons x xs ih =>
-    cases ys with
-    | nil => simp [zipInterleave]
-    | cons y ys => simp only [zipInterleave, List.length_cons, ih]; omega
+  fun_induction zipInterleave xs ys <;> simp_all
+  omega
 
 @[simp] theorem length_bitRevLeaves (lo d : ℕ) : (bitRevLeaves lo d).length = 2 ^ d := by
-  induction d generalizing lo with
-  | zero => rfl
-  | succ d ih => simp [bitRevLeaves, ih, pow_succ, mul_two]
+  fun_induction bitRevLeaves lo d <;> simp_all [pow_succ, mul_two]
 
 private theorem mem_zipInterleave {α : Type*} {xs ys : List α} {z : α} :
     z ∈ zipInterleave xs ys ↔ z ∈ xs ∨ z ∈ ys := by
-  induction xs generalizing ys with
-  | nil => simp [zipInterleave]
-  | cons x xs ih =>
-    cases ys with
-    | nil => simp [zipInterleave]
-    | cons y ys => simp only [zipInterleave, List.mem_cons, ih]; tauto
+  fun_induction zipInterleave xs ys <;> simp_all
+  tauto
 
 theorem mem_bitRevLeaves_mem_elements {lo d x : ℕ} (hx : x ∈ bitRevLeaves lo d) :
     x ∈ elements (completeBST lo (d + 1)) := by
-  induction d generalizing lo with
-  | zero =>
-    simp only [bitRevLeaves, List.mem_singleton] at hx
+  fun_induction bitRevLeaves lo d with
+  | case1 lo =>
+    simp only [List.mem_singleton] at hx
     subst hx
     simp [mem_elements_completeBST]
-  | succ d ih =>
-    rw [bitRevLeaves, mem_zipInterleave] at hx
+  | case2 lo d ihl ihr =>
+    rw [mem_zipInterleave] at hx
     rw [mem_elements_completeBST]
     rcases hx with hL | hR
-    · have h := (mem_elements_completeBST lo (d + 1) x).mp (ih hL)
+    · have h := (mem_elements_completeBST lo (d + 1) x).mp (ihl hL)
       have hpow : 2 ^ (d + 1) ≤ 2 ^ (d + 2) := Nat.pow_le_pow_right (by decide) (by omega)
       omega
-    · have h := (mem_elements_completeBST (lo + 2 ^ (d + 1)) (d + 1) x).mp (ih hR)
+    · have h := (mem_elements_completeBST (lo + 2 ^ (d + 1)) (d + 1) x).mp (ihr hR)
       rw [pow_succ]
       omega
 
 private theorem bitRevLeaves_shift (lo d : ℕ) :
     bitRevLeaves lo d = (bitRevLeaves 0 d).map (lo + ·) := by
+  have hzip : ∀ (xs ys : List ℕ) (f : ℕ → ℕ),
+      (zipInterleave xs ys).map f = zipInterleave (xs.map f) (ys.map f) := fun xs ys f => by
+    fun_induction zipInterleave xs ys <;> simp_all [zipInterleave]
   induction d generalizing lo with
   | zero => simp [bitRevLeaves]
   | succ d ih =>
-    have hzip : ∀ (xs ys : List ℕ) (f : ℕ → ℕ),
-        (zipInterleave xs ys).map f = zipInterleave (xs.map f) (ys.map f) := by
-      intro xs
-      induction xs with
-      | nil => intro ys f; simp [zipInterleave]
-      | cons x xs ihx =>
-        intro ys f
-        cases ys with
-        | nil => simp [zipInterleave]
-        | cons y ys => simp [zipInterleave, ihx]
     simp only [bitRevLeaves, hzip, ← ih, zero_add]
     congr 1
     rw [ih (lo + 2 ^ (d + 1)), ih (2 ^ (d + 1)), List.map_map]
     refine List.map_congr_left fun a _ => by simp [Nat.add_assoc]
 
-/-- `bitRevLeaves 0 d` lists the `2 ^ d` odd leaves `2 * bitRev d i + 1` for `i = 0, …, 2^d - 1`. -/
+/-- `bitRevLeaves 0 d` lists the `2 ^ d` odd leaves `2 * Radix.bitRev d i + 1` for
+`i = 0, …, 2^d - 1`. -/
 theorem bitRevLeaves_eq_map_bitRev (d : ℕ) :
-    bitRevLeaves 0 d = (List.range (2 ^ d)).map fun i => 2 * bitRev d i + 1 := by
+    bitRevLeaves 0 d = (List.range (2 ^ d)).map fun i => 2 * Radix.bitRev d i + 1 := by
   induction d with
   | zero => rfl
   | succ d ih =>
@@ -726,41 +703,25 @@ theorem bitRevLeaves_eq_map_bitRev (d : ℕ) :
           (hk : k < (zipInterleave xs ys).length),
           (zipInterleave xs ys)[k] =
             if k % 2 = 0 then xs[k / 2]'(by simp at hk; omega)
-            else ys[k / 2]'(by simp at hk; omega) := by
-        intro xs
-        induction xs with
-        | nil =>
-          intro ys k hlen hk
-          simp only [List.length_nil] at hlen
-          have hys : ys = [] := List.eq_nil_of_length_eq_zero hlen.symm
-          subst hys; simp [zipInterleave] at hk
-        | cons x xs ihx =>
-          intro ys k hlen hk
-          cases ys with
-          | nil => simp at hlen
-          | cons y ys =>
-            cases k with
-            | zero => simp [zipInterleave]
-            | succ k =>
-              cases k with
-              | zero => simp [zipInterleave]
-              | succ k =>
-                have hk' : k < (zipInterleave xs ys).length := by
-                  simp [zipInterleave] at hk ⊢; omega
-                have hrec := ihx ys k (by simp at hlen; omega) hk'
-                simp only [zipInterleave, List.getElem_cons_succ] at hrec ⊢
-                rw [hrec]
-                have hmod : (k + 2) % 2 = k % 2 := by omega
-                have hdiv : (k + 2) / 2 = k / 2 + 1 := by omega
-                split_ifs with h1 h2 h3
-                · simp [hdiv]
-                · omega
-                · omega
-                · simp [hdiv]
+            else ys[k / 2]'(by simp at hk; omega) := fun xs ys k => by
+        fun_induction zipInterleave xs ys generalizing k with
+        | case1 ys => intro hlen hk; cases ys <;> simp [zipInterleave] at hlen hk
+        | case2 xs hne => intro hlen; exact (hne (List.eq_nil_of_length_eq_zero hlen)).elim
+        | case3 x xs y ys ih =>
+          intro hlen hk
+          rcases k with _ | _ | k
+          · simp [zipInterleave]
+          · simp [zipInterleave]
+          · have hk' : k < (zipInterleave xs ys).length := by simp [zipInterleave] at hk ⊢; omega
+            have hrec := ih k (by simp at hlen; omega) hk'
+            simp only [zipInterleave, List.getElem_cons_succ] at hrec ⊢
+            rw [hrec]
+            have hdiv : (k + 2) / 2 = k / 2 + 1 := by omega
+            split_ifs <;> first | omega | simp [hdiv]
       simp only [bitRevLeaves] at hi₁ ⊢
       rw [hget_zip _ _ i (by simp) hi₁]
       simp only [zero_add, bitRevLeaves_shift (2 ^ (d + 1)) d, ih, List.getElem_map,
-        List.getElem_range, bitRev]
+        List.getElem_range, Radix.bitRev_succ]
       split_ifs with hmod
       · simp [hmod]
       · have hmod1 : i % 2 = 1 := by omega
@@ -770,13 +731,9 @@ theorem bitRevLeaves_eq_map_bitRev (d : ℕ) :
 private theorem regionSides_append {α : Type*} [LinearOrder α]
     (P : BinaryTree α) (y : α) (xs ys : List α) :
     regionSides P y (xs ++ ys) = regionSides P y xs ++ regionSides P y ys := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.cons_append, regionSides]
-    split_ifs <;> simp [ih]
+  fun_induction regionSides P y xs <;> simp_all [regionSides]
 
-private theorem alternations_altBool (n : ℕ) :
+theorem alternations_altBool (n : ℕ) :
     alternations (List.replicate n [false, true]).flatten = 2 * n - 1 := by
   induction n with
   | zero => rfl
@@ -789,60 +746,40 @@ private theorem alternations_altBool (n : ℕ) :
         Bool.true_eq_false] at ih ⊢
       omega
 
-private theorem regionSides_zipInterleave_root {lo d : ℕ} {xs ys : List ℕ}
+theorem regionSides_zipInterleave {α : Type*} [LinearOrder α]
+    {P : BinaryTree α} {v : α} (hP : Ordered P) {xs ys : List α}
     (hlen : xs.length = ys.length)
-    (hxs : ∀ x ∈ xs, x ∈ elements (completeBST lo (d + 1)))
-    (hys : ∀ y ∈ ys, y ∈ elements (completeBST (lo + 2 ^ (d + 1)) (d + 1))) :
-    regionSides (completeBST lo (d + 2)) (lo + 2 ^ (d + 1)) (zipInterleave xs ys) =
+    (hxs : ∀ x ∈ xs, x ∈ leftRegion P v)
+    (hys : ∀ y ∈ ys, y ∈ rightRegion P v) :
+    regionSides P v (zipInterleave xs ys) =
       (List.replicate xs.length [false, true]).flatten := by
-  have hroot : subtreeAt (lo + 2 ^ (d + 1)) (completeBST lo (d + 2)) =
-      completeBST lo (d + 2) := by
-    simp [completeBST, subtreeAt]
-  have hL : leftRegion (completeBST lo (d + 2)) (lo + 2 ^ (d + 1)) =
-      elements (completeBST lo (d + 1)) := by
-    rw [leftRegion, hroot]; rfl
-  have hR : rightRegion (completeBST lo (d + 2)) (lo + 2 ^ (d + 1)) =
-      Insert.insert (lo + 2 ^ (d + 1)) (elements (completeBST (lo + 2 ^ (d + 1)) (d + 1))) := by
-    rw [rightRegion, hroot]; rfl
-  induction xs generalizing ys with
-  | nil =>
-    have hys' : ys = [] := List.eq_nil_of_length_eq_zero hlen.symm
-    subst hys'; rfl
-  | cons x xs ih =>
-    cases ys with
-    | nil => simp at hlen
-    | cons y ys =>
-      have hxL : x ∈ leftRegion (completeBST lo (d + 2)) (lo + 2 ^ (d + 1)) :=
-        hL ▸ hxs x List.mem_cons_self
-      have hy_notL : y ∉ leftRegion (completeBST lo (d + 2)) (lo + 2 ^ (d + 1)) := by
-        rw [hL, mem_elements_completeBST]
-        have hy := (mem_elements_completeBST _ _ y).mp (hys y List.mem_cons_self)
-        omega
-      have hyR : y ∈ rightRegion (completeBST lo (d + 2)) (lo + 2 ^ (d + 1)) :=
-        hR ▸ Finset.mem_insert_of_mem (hys y List.mem_cons_self)
-      simp only [zipInterleave, regionSides, hxL, hy_notL, hyR, ↓reduceIte, List.length_cons,
-        List.replicate_succ, List.flatten_cons, List.cons_append, List.nil_append]
-      rw [ih (by simp at hlen; omega)
-        (fun a ha => hxs a (List.mem_cons_of_mem x ha))
-        (fun b hb => hys b (List.mem_cons_of_mem y hb))]
+  fun_induction zipInterleave xs ys with
+  | case1 ys =>
+    obtain rfl : ys = [] := List.eq_nil_of_length_eq_zero hlen.symm
+    rfl
+  | case2 _ hne => exact (hne (List.eq_nil_of_length_eq_zero hlen)).elim
+  | case3 x xs y ys ih =>
+    have hxL := hxs x List.mem_cons_self
+    have hyR := hys y List.mem_cons_self
+    have hy_notL : y ∉ leftRegion P v :=
+      Finset.disjoint_right.mp (disjoint_leftRegion_rightRegion hP v) hyR
+    simp only [regionSides, hxL, hy_notL, hyR, ↓reduceIte, List.length_cons,
+      List.replicate_succ, List.flatten_cons, List.cons_append, List.nil_append]
+    rw [ih (by simp at hlen; omega)
+      (fun a ha => hxs a (List.mem_cons_of_mem x ha))
+      (fun b hb => hys b (List.mem_cons_of_mem y hb))]
 
-private theorem zipInterleave_cons {α : Type*} (a : α) (l₁ l₂ : List α) :
-    zipInterleave (a :: l₁) l₂ = a :: zipInterleave l₂ l₁ := by
-  induction l₁ generalizing a l₂ with
-  | nil => cases l₂ <;> rfl
-  | cons x l₁ ih =>
-    cases l₂ with
-    | nil => rfl
-    | cons b l₂ => simp only [zipInterleave, ih]
+private theorem zipInterleave_cons {α : Type*} (a : α) :
+    ∀ (l₁ l₂ : List α), zipInterleave (a :: l₁) l₂ = a :: zipInterleave l₂ l₁
+  | [], [] | [], _ :: _ | _ :: _, [] => rfl
+  | x :: l₁, b :: l₂ => congrArg (a :: b :: ·) (zipInterleave_cons x l₁ l₂)
 
-private theorem regionSides_congr_subtreeAt {α : Type*} [LinearOrder α]
+theorem regionSides_congr_subtreeAt {α : Type*} [LinearOrder α]
     {P₁ P₂ : BinaryTree α} {z : α} (hsub : subtreeAt z P₁ = subtreeAt z P₂) (l : List α) :
     regionSides P₁ z l = regionSides P₂ z l := by
   have hL : leftRegion P₁ z = leftRegion P₂ z := by simp [leftRegion, hsub]
   have hR : rightRegion P₁ z = rightRegion P₂ z := by simp [rightRegion, hsub]
-  induction l with
-  | nil => rfl
-  | cons a l ih => simp only [regionSides, hL, hR, ih]
+  fun_induction regionSides P₁ z l <;> simp_all [regionSides]
 
 private theorem regionSides_cons_of_notMem {α : Type*} [LinearOrder α]
     {P : BinaryTree α} (z : α) {x : α} (hx : x ∉ elements P) (l : List α) :
@@ -860,20 +797,17 @@ private theorem regionSides_eq_nil_of_notMem {α : Type*} [LinearOrder α]
     rw [regionSides_cons_of_notMem z (hl y List.mem_cons_self)]
     exact ih fun b hb => hl b (List.mem_cons_of_mem y hb)
 
-private theorem regionSides_zipInterleave_of_notMem_right {α : Type*} [LinearOrder α]
+theorem regionSides_zipInterleave_of_notMem_right {α : Type*} [LinearOrder α]
     {P : BinaryTree α} (z : α) {l₁ l₂ : List α} (hl₂ : ∀ y ∈ l₂, y ∉ elements P) :
     regionSides P z (zipInterleave l₁ l₂) = regionSides P z l₁ := by
-  induction l₁ generalizing l₂ with
-  | nil => exact regionSides_eq_nil_of_notMem z hl₂
-  | cons x l₁ ih =>
-    cases l₂ with
-    | nil => rfl
-    | cons y l₂ =>
-      rw [zipInterleave, regionSides,
-        regionSides_cons_of_notMem z (hl₂ y List.mem_cons_self),
-        ih fun b hb => hl₂ b (List.mem_cons_of_mem y hb), ← regionSides]
+  fun_induction zipInterleave l₁ l₂ with
+  | case1 => exact regionSides_eq_nil_of_notMem z hl₂
+  | case2 => rfl
+  | case3 x l₁ y l₂ ih =>
+    rw [regionSides, regionSides_cons_of_notMem z (hl₂ y List.mem_cons_self),
+      ih fun b hb => hl₂ b (List.mem_cons_of_mem y hb), ← regionSides]
 
-private theorem regionSides_zipInterleave_of_notMem_left {α : Type*} [LinearOrder α]
+theorem regionSides_zipInterleave_of_notMem_left {α : Type*} [LinearOrder α]
     {P : BinaryTree α} (z : α) {l₁ l₂ : List α} (hl₁ : ∀ x ∈ l₁, x ∉ elements P) :
     regionSides P z (zipInterleave l₁ l₂) = regionSides P z l₂ := by
   cases l₁ with
@@ -932,9 +866,13 @@ theorem wilberFirst_completeBST_replicate_bitRevLeaves (lo d r : ℕ) (hr : 1 �
     have hroot_inter : interleave P root (List.replicate r (bitRevLeaves lo (d + 1))).flatten =
         r * 2 ^ (d + 1) - 1 := by
       rw [interleave, regionSides_replicate, bitRevLeaves,
-        regionSides_zipInterleave_root (by simp)
-          (fun _ hx => mem_bitRevLeaves_mem_elements hx)
-          (fun _ hy => mem_bitRevLeaves_mem_elements hy),
+        regionSides_zipInterleave hordP (by simp)
+          (fun _ hx => by
+            simp only [P, root, leftRegion, completeBST, subtreeAt_node_self]
+            exact mem_bitRevLeaves_mem_elements hx)
+          (fun _ hy => by
+            simp only [P, root, rightRegion, completeBST, subtreeAt_node_self]
+            exact Finset.mem_insert_of_mem (mem_bitRevLeaves_mem_elements hy)),
         length_bitRevLeaves, hrep_mul, alternations_altBool, pow_succ]
       ring_nf
     have hsub_sum : ∀ (C : BinaryTree ℕ) (cs : List ℕ),
@@ -965,7 +903,7 @@ theorem wilberFirst_completeBST_replicate_bitRevLeaves (lo d r : ℕ) (hr : 1 �
         have h1 : 1 ≤ (d' + 1) * r := Nat.mul_pos (Nat.succ_pos _) hr
         have h2 : 1 * 2 ^ (d' + 1) ≤ (d' + 1) * r * 2 ^ (d' + 1) := Nat.mul_le_mul_right _ h1
         omega
-    have hge2 : 1 ≤ r * 2 ^ (d + 1) := Nat.mul_pos hr (Nat.pos_of_ne_zero (by positivity))
+    have hge2 : 1 ≤ r * 2 ^ (d + 1) := Nat.mul_pos hr (Nat.two_pow_pos (d + 1))
     have hexpand : (d + 1) * r * 2 ^ (d + 1) = r * 2 ^ (d + 1) + 2 * (d * r * 2 ^ d) := by
       rw [pow_succ]; ring
     have hpow2 : 2 ^ (d + 1) = 2 * 2 ^ d := by rw [pow_succ]; ring

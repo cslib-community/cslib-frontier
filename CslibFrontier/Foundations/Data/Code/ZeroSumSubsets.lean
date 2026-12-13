@@ -12,6 +12,7 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.ZMod.Defs
 public import Mathlib.LinearAlgebra.Matrix.DotProduct
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -91,22 +92,16 @@ theorem sum_prod_mul_card_filter_sum_eq_zero (ν : κ → (ι → ZMod 2) → �
     split_ifs
     · rw [div_self (by positivity)]
     · rw [zero_div]
-  have hpt (s : κ → ι → ZMod 2) :
-      (∏ k, ν k (s k)) * ((univ.filter fun a : Finset κ => ∑ k ∈ a, s k = 0).card : ℝ) =
-        ∑ φ : ι → ZMod 2, ∑ a : Finset κ, (∏ k, ν k (s k)) *
-          (∏ k, if k ∈ a then (-1 : ℝ) ^ (φ ⬝ᵥ s k).val else 1) / 2 ^ Fintype.card ι := by
-    rw [Finset.natCast_card_filter, Finset.mul_sum, Finset.sum_comm]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    rw [hind, Finset.sum_div, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun φ _ => ?_
-    rw [neg_one_pow_val_dotProduct_sum]
-    ring
-  rw [Finset.sum_congr rfl fun s _ => hpt s, Finset.sum_comm, Finset.sum_div]
-  refine Finset.sum_congr rfl fun φ _ => ?_
-  rw [Finset.sum_comm, Finset.prod_one_add, Finset.powerset_univ, Finset.sum_div]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  rw [← Finset.sum_div]
+  have hstep : ∑ s : κ → ι → ZMod 2, (∏ k, ν k (s k)) *
+      ((univ.filter fun a : Finset κ => ∑ k ∈ a, s k = 0).card : ℝ) =
+      (∑ φ : ι → ZMod 2, ∑ a : Finset κ, ∑ s : κ → ι → ZMod 2,
+        (∏ k, ν k (s k)) * (∏ k, if k ∈ a then (-1 : ℝ) ^ (φ ⬝ᵥ s k).val else 1)) /
+        2 ^ Fintype.card ι := by
+    sum_ring [Finset.natCast_card_filter, hind, neg_one_pow_val_dotProduct_sum]
+  rw [hstep]
   congr 1
-  exact sum_prod_mul_prod_ite ν hν φ a
+  refine Finset.sum_congr rfl fun φ _ => ?_
+  rw [Finset.prod_one_add, Finset.powerset_univ]
+  exact Finset.sum_congr rfl fun a _ => sum_prod_mul_prod_ite ν hν φ a
 
 end Cslib.Code

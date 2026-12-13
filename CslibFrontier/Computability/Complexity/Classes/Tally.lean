@@ -10,13 +10,10 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.Sparse
 public import CslibFrontier.Computability.Complexity.Reduction.TruthTableVariants
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import Mathlib.Data.Set.Finite.List
 import Mathlib.NumberTheory.Chebyshev
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Tally problems
@@ -200,12 +197,8 @@ private theorem computableInPolyTime_residue {γ : Type} {encIn : γ ↪ List Bo
   have hstep : ComputableInPolyTime
       (fun p : (ℕ × ℕ) × Bool => (2 * p.1.2 + p.2.toNat) % (p.1.1 + 1))
       (encProd (encProd encUnary encUnary) encBool) encUnary := by
-    have hbool : ComputableInPolyTime Bool.toNat encBool encUnary := of_finite _
-    have hnum : ComputableInPolyTime (fun p : (ℕ × ℕ) × Bool => 2 * p.1.2 + p.2.toNat)
-        (encProd (encProd encUnary encUnary) encBool) encUnary := by fun_prop
-    have hden : ComputableInPolyTime (fun p : (ℕ × ℕ) × Bool => p.1.1 + 1)
-        (encProd (encProd encUnary encUnary) encBool) encUnary := by fun_prop
-    exact unary_mod.comp (hnum.prod hden)
+    have _ : ComputableInPolyTime Bool.toNat encBool encUnary := of_finite _
+    polytime
   exact foldlWith_of_bounded_growth (encA := encBool) (encL := encBits) (encP := encUnary)
     (encB := encUnary) (step := fun m r b => (2 * r + b.toNat) % (m + 1)) hm hu (const 0) hstep
     (growth := fun x => m x + 1) (hm.polyBounded.add (.const 1)) fun x r b _ => by
@@ -288,14 +281,7 @@ theorem PolyTimeCTTReducible.exists_encUnary_inter (h₁ : PolyTimeCTTReducible 
   refine ⟨{c | ((Nat.unpair c).1 = 0 ∧ (Nat.unpair c).2 ∈ A₁) ∨
       ((Nat.unpair c).1 = 1 ∧ (Nat.unpair c).2 ∈ A₂)}, fun a => r₁ a + r₂ a,
     fun p => if p.2 < r₁ p.1 then Nat.pair 0 (q₁ p) else Nat.pair 1 (q₂ (p.1, p.2 - r₁ p.1)),
-    ⟨by fun_prop, ?_⟩, fun a => ?_⟩
-  · have hfst := fst encA encUnary
-    have hsnd := snd encA encUnary
-    have hq₂' := hq₂.comp (hfst.prod (unary_sub' hsnd (hr₁.comp hfst)))
-    simpa only [Function.comp_def, decide_eq_true_eq] using
-      ite' (unary_lt' hsnd (hr₁.comp hfst))
-        (unary_pair.comp ((const 0).prod hq₁))
-        (unary_pair.comp ((const 1).prod hq₂'))
+    ⟨by polytime, by polytime⟩, fun a => ?_⟩
   · simp only [Set.mem_inter_iff, hL₁ a, hL₂ a]
     constructor
     · rintro ⟨h₁, h₂⟩ i hi
@@ -315,12 +301,8 @@ theorem PolyTimeCTTReducible.exists_encUnary_union (h₁ : PolyTimeCTTReducible 
   obtain ⟨r₁, q₁, ⟨hr₁, hq₁⟩, hL₁⟩ := h₁
   obtain ⟨r₂, q₂, ⟨hr₂, hq₂⟩, hL₂⟩ := h₂
   refine ⟨{c | (Nat.unpair c).1 ∈ A₁ ∨ (Nat.unpair c).2 ∈ A₂}, fun a => r₁ a * r₂ a,
-    fun p => Nat.pair (q₁ (p.1, p.2 / r₂ p.1)) (q₂ (p.1, p.2 % r₂ p.1)), ⟨by fun_prop, ?_⟩,
+    fun p => Nat.pair (q₁ (p.1, p.2 / r₂ p.1)) (q₂ (p.1, p.2 % r₂ p.1)), ⟨by polytime, by polytime⟩,
     fun a => ?_⟩
-  · have hfst := fst encA encUnary
-    have hr₂' := hr₂.comp hfst
-    exact unary_pair.comp ((hq₁.comp (hfst.prod (unary_div.comp ((snd _ _).prod hr₂')))).prod
-      (hq₂.comp (hfst.prod (unary_mod.comp ((snd _ _).prod hr₂')))))
   · simp only [Set.mem_union, hL₁ a, hL₂ a, Set.mem_ofPred_eq, Nat.unpair_pair]
     constructor
     · intro h i hi

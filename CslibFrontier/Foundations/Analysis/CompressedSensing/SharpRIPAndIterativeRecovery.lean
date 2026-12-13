@@ -12,6 +12,7 @@ public import CslibFrontier.Init
 import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Chebyshev
@@ -125,9 +126,7 @@ private lemma l2NormSq_smul {N : ℕ} (c : ℝ) (x : Fin N → ℝ) :
 private lemma mulVec_adjoint {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ)
     (w : Fin N → ℝ) (e : Fin m → ℝ) :
     ∑ j : Fin N, w j * A.transpose.mulVec e j = ∑ i : Fin m, A.mulVec w i * e i := by
-  simp only [Matrix.mulVec, dotProduct, Matrix.transpose_apply, Finset.mul_sum, Finset.sum_mul]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by ring
+  sum_ring [Matrix.mulVec, dotProduct, Matrix.transpose_apply]
 
 private lemma sum_restrictSupport_mul {N : ℕ} (S : Finset (Fin N)) (x y : Fin N → ℝ) :
     ∑ j : Fin N, restrictSupport S x j * y j = ∑ j ∈ S, x j * y j := by
@@ -169,10 +168,8 @@ private lemma l2NormSq_polarization {N : ℕ} (u v : Fin N → ℝ) :
     l2NormSq (u + v) - l2NormSq (u - v) = 4 * ∑ j : Fin N, u j * v j ∧
       l2NormSq (u + v) + l2NormSq (u - v) = 2 * (l2NormSq u + l2NormSq v) := by
   constructor
-  · simp only [l2NormSq, Pi.add_apply, Pi.sub_apply, ← Finset.sum_sub_distrib, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun j _ => by ring
-  · simp only [l2NormSq, Pi.add_apply, Pi.sub_apply, ← Finset.sum_add_distrib, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun j _ => by ring
+  · sum_ring [l2NormSq, Pi.add_apply, Pi.sub_apply]
+  · sum_ring [l2NormSq, Pi.add_apply, Pi.sub_apply]
 
 private lemma inner_sub_mulVec_eq_restrict {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ)
     (S : Finset (Fin N)) (u : Fin N → ℝ) (t : ℝ) :
@@ -180,23 +177,15 @@ private lemma inner_sub_mulVec_eq_restrict {m N : ℕ} (A : Matrix (Fin m) (Fin 
     let v := t • w
     ∑ j : Fin N, u j * v j - ∑ i : Fin m, A.mulVec u i * A.mulVec v i = t * l2NormSq w := by
   intro w v
-  have h1 : ∑ j : Fin N, u j * v j = t * ∑ j : Fin N, w j * u j := by
-    simp only [v, Pi.smul_apply, smul_eq_mul, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun j _ => by ring
   have h2 : ∑ i : Fin m, A.mulVec u i * A.mulVec v i =
-      t * ∑ j : Fin N, w j * A.transpose.mulVec (A.mulVec u) j := by
+      ∑ j : Fin N, v j * A.transpose.mulVec (A.mulVec u) j := by
     rw [mulVec_adjoint]
-    simp only [v, Matrix.mulVec_smul, Pi.smul_apply, smul_eq_mul, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun i _ => by ring
-  rw [h1, h2, ← mul_sub, ← Finset.sum_sub_distrib]
-  congr 1
-  have h3 : ∑ j : Fin N, (w j * u j - w j * A.transpose.mulVec (A.mulVec u) j) =
-      ∑ j : Fin N, w j * (u - A.transpose.mulVec (A.mulVec u)) j := by
-    refine Finset.sum_congr rfl fun j _ => ?_
-    simp only [Pi.sub_apply]
-    ring
-  rw [h3, sum_restrictSupport_mul, l2NormSq_restrictSupport_eq]
-  exact Finset.sum_congr rfl fun j _ => by ring
+    sum_ring
+  have h3 : l2NormSq w = ∑ j : Fin N, w j * (u - A.transpose.mulVec (A.mulVec u)) j := by
+    rw [l2NormSq_restrictSupport_eq, sum_restrictSupport_mul]
+    sum_ring
+  rw [h2, h3]
+  sum_ring [v, Pi.smul_apply, Pi.sub_apply]
 
 /-- **RIP restricted-adjoint contraction** ([FoucartRauhut2013]): `‖(u - Aᵀ A u)_S‖₂ ≤ δ ‖u‖₂`
 when `S ∪ supp(u)` fits inside a set `W` of size `≤ K`. -/
@@ -956,10 +945,7 @@ private lemma cai_zhang_convex_avg_inner {m N L : ℕ} {A : Matrix (Fin m) (Fin 
   have hAv : ∑ ℓ : Fin L, lam ℓ • A.mulVec (z₀ + w ℓ) = A.mulVec v := by
     have hlin : ∑ ℓ : Fin L, lam ℓ • A.mulVec (z₀ + w ℓ) =
         A.mulVec (∑ ℓ : Fin L, lam ℓ • (z₀ + w ℓ)) := funext fun i => by
-      simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Matrix.mulVec, dotProduct,
-        Finset.mul_sum]
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun ℓ _ => by ring
+      sum_ring [Finset.sum_apply, Pi.smul_apply, Matrix.mulVec, dotProduct]
     rw [hlin]
     congr 1
     have hsumz : ∑ ℓ : Fin L, lam ℓ • (z₀ + w ℓ) = z₀ + h₂ := funext fun j => by
@@ -973,11 +959,7 @@ private lemma cai_zhang_convex_avg_inner {m N L : ℕ} {A : Matrix (Fin m) (Fin 
       ∑ i : Fin m, A.mulVec z₀ i * A.mulVec v i := by
     calc ∑ ℓ : Fin L, lam ℓ * ∑ i : Fin m, A.mulVec z₀ i * A.mulVec (z₀ + w ℓ) i
         = ∑ i : Fin m, A.mulVec z₀ i * (∑ ℓ : Fin L, lam ℓ • A.mulVec (z₀ + w ℓ)) i := by
-          simp_rw [Finset.mul_sum, Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
-          rw [Finset.sum_comm]
-          exact Finset.sum_congr rfl fun i _ => by
-            rw [Finset.mul_sum]
-            exact Finset.sum_congr rfl fun ℓ _ => by ring
+          sum_ring [Finset.sum_apply, Pi.smul_apply]
       _ = ∑ i : Fin m, A.mulVec z₀ i * A.mulVec v i := by rw [hAv]
   rw [← h1, ← h2]
   exact Finset.sum_le_sum fun ℓ _ => mul_le_mul_of_nonneg_left (hstep ℓ) (hlam0 ℓ)
@@ -1230,10 +1212,7 @@ private lemma daviesGribonvalShifted_mulVec_block0 {s : ℕ} (η : ℝ) (v : Fin
         else if j.val < s then 1 / Real.sqrt (2 * (s : ℝ))
         else -(1 + η) / Real.sqrt (2 * (s : ℝ))) * v ⟨j.val, by omega⟩ =
       Real.sqrt (1 / 2) * ∑ j : Fin s, helmertRows s i j * v ⟨j.val, by omega⟩ := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    simp only [hhi0, j.isLt, ↓reduceDIte]
-    ring
+    sum_ring [hhi0, Fin.isLt, ↓reduceDIte]
   have h2 : ∑ j : Fin (3 * s), (if hi0 : i.val + 1 < s then
         if hj0 : s + j.val < s then
           Real.sqrt (1 / 2) * helmertRows s ⟨i.val, by omega⟩ ⟨s + j.val, hj0⟩
@@ -1299,10 +1278,7 @@ private lemma daviesGribonvalShifted_mulVec_last {s : ℕ} (hs : 1 ≤ s) (η : 
         else if j.val < s then 1 / Real.sqrt (2 * (s : ℝ))
         else -(1 + η) / Real.sqrt (2 * (s : ℝ))) * v ⟨j.val, by omega⟩ =
       (∑ j : Fin s, v ⟨j.val, by omega⟩) / Real.sqrt (2 * (s : ℝ)) := by
-    simp only [div_eq_mul_inv, Finset.sum_mul]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    simp only [hhi0, hhi1, j.isLt, ↓reduceDIte, ↓reduceIte]
-    ring
+    sum_ring [hhi0, hhi1, Fin.isLt, ↓reduceDIte, ↓reduceIte]
   have h2 : ∑ j : Fin (3 * s), (if hi0 : 4 * s - 2 + 1 < s then
         if hj0 : s + j.val < s then
           Real.sqrt (1 / 2) * helmertRows s ⟨4 * s - 2, by omega⟩ ⟨s + j.val, hj0⟩

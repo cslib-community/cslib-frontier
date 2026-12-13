@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration
-public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Active
+public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Cycle
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 

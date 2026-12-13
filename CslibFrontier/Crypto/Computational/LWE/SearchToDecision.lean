@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.LWE.NormalForm
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Coordinate-shift and trial-law semantics for prime-modulus LWE
@@ -120,9 +119,9 @@ theorem uniform_bind_lweSelfReduceDistinguisher {n m q : ℕ} [Fact (Nat.Prime q
       (PMF.uniformOfFintype (Fin m → ZMod q)).bind fun r =>
         eval (distinguisher (publicMatrix A s (fun i => e i + (g - s j) * r i)))) := by
   simp_rw [lweSelfReduceDistinguisher, eval_bind, eval_uniform, shiftCoordinate_publicMatrix]
-  rw [PMF.bind_comm, PMF.bind_comm (PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod q)))]
-  exact congrArg _ (funext fun r => PMF.uniformOfFintype_bind_equiv (shiftMatrixEquiv j r)
-    (fun A => eval (distinguisher (publicMatrix A s (fun i => e i + (g - s j) * r i)))))
+  pmf_hoist (PMF.uniformOfFintype (Fin m → ZMod q))
+  pmf_swap with r
+  relabel_uniform (shiftMatrixEquiv j r)
 
 /-- A correct guess leaves the law of an LWE sample with a uniform `A` unchanged. -/
 theorem lweSelfReduce_real {n m q : ℕ} [Fact (Nat.Prime q)]
@@ -145,9 +144,8 @@ theorem lweSelfReduce_ideal {n m q : ℕ} [Fact (Nat.Prime q)]
       (PMF.uniformOfFintype (Fin m → ZMod q)).bind fun v =>
         eval (distinguisher (publicMatrix A s v))) := by
   rw [uniform_bind_lweSelfReduceDistinguisher]
-  exact congrArg _ (funext fun A => PMF.uniformOfFintype_bind_equiv
-    (shiftErrorEquiv e (g - s j) (sub_ne_zero.mpr hg))
-    (fun v => eval (distinguisher (publicMatrix A s v))))
+  pmf_swap with A
+  relabel_uniform (shiftErrorEquiv e (g - s j) (sub_ne_zero.mpr hg))
 
 /-! ### Secret re-randomization and single trials -/
 
@@ -214,8 +212,7 @@ theorem sampleLaw_bind_coordinateTrial {n m q : ℕ} [Fact (Nat.Prime q)] (noise
           (PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod q))).bind fun A =>
             eval (lweSelfReduceDistinguisher distinguisher (publicMatrix A (s + s') e) j
               (g + s' j)) := by
-    simp only [sampleLaw, coordinateTrial, PMF.bind_bind, PMF.pure_bind, eval_bind, eval_uniform,
-      rerandomizeSecret_publicMatrix]
+    simp only [sampleLaw, coordinateTrial, eval_uniform, rerandomizeSecret_publicMatrix, pmf_norm]
     pmf_swap
   rw [hswap]
   split_ifs with hg
@@ -230,10 +227,7 @@ theorem sampleLaw_bind_coordinateTrial {n m q : ℕ} [Fact (Nat.Prime q)] (noise
           (PMF.pi fun _ : Fin m => noise).bind fun e =>
             (PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod q))).bind fun A =>
               eval (distinguisher (publicMatrix A s' e)) :=
-          PMF.uniformOfFintype_bind_equiv (Equiv.addLeft s) (fun s' =>
-            (PMF.pi fun _ : Fin m => noise).bind fun e =>
-              (PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod q))).bind fun A =>
-                eval (distinguisher (publicMatrix A s' e)))
+          by relabel_uniform (Equiv.addLeft s)
       _ = _ := by
           simp only [realLaw, publicMatrixLaw, pmf_norm]
           pmf_swap

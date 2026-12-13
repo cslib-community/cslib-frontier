@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Logic.Function.DependsOn
+import CslibFrontier.Foundations.Data.Finset.SumSubadd
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Tactic.FieldSimp
@@ -701,18 +702,6 @@ private theorem prod_nbrRel_le (R : ι → ι → Prop) [DecidableRel R] [Fintyp
     exact (prod_union_le_mul hf).trans (mul_le_mul_of_nonneg_left ih
       (prod_nonneg fun i _ => zero_le_one.trans (hf i)))
 
-private theorem sum_biUnion_le_of_nonneg {κ β : Type*} [DecidableEq β] (s : Finset κ)
-    (t : κ → Finset β) {f : β → ℝ} (hf : ∀ b, 0 ≤ f b) :
-    ∑ b ∈ s.biUnion t, f b ≤ ∑ a ∈ s, ∑ b ∈ t a, f b := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert a s ha ih =>
-    rw [biUnion_insert, sum_insert ha]
-    have h := sum_union_inter (s₁ := t a) (s₂ := s.biUnion t) (f := f)
-    have h0 : 0 ≤ ∑ b ∈ t a ∩ s.biUnion t, f b := sum_nonneg fun b _ => hf b
-    linarith
-
 private theorem lvl_union_image [DecidableEq ι] {S : Finset (ι × ℕ)} {H : ℕ}
     (hS : ∀ p ∈ S, p.2 ≤ H) (J : Finset ι) :
     lvl (S ∪ J.image fun j => (j, H + 1)) (H + 1) = J := by
@@ -769,7 +758,7 @@ private theorem sum_shapesRel_le (R : ι → ι → Prop) [DecidableRel R] [Deci
         0 ≤ (∏ p ∈ S, y p.1) * ∏ C ∈ lvl S l, zfRel R x C :=
       fun S l => mul_nonneg (prod_nonneg fun p _ => hy _)
         (prod_nonneg fun C _ => zero_le_one.trans (one_le_zfRel R hx C))
-    refine (sum_biUnion_le_of_nonneg _ _ fun S => hnn S (H + 1)).trans ?_
+    refine (sum_biUnion_le_of_nonneg _ _ fun S _ => hnn S (H + 1)).trans ?_
     refine (sum_le_sum fun S _ => sum_image_le_of_nonneg fun S _ => hnn S (H + 1)).trans ?_
     refine le_trans (sum_le_sum fun S hS => ?_) (sum_shapesRel_le R hx hy hyz i H)
     have hle := le_of_mem_shapesRel hS

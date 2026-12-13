@@ -11,18 +11,13 @@ public import CslibFrontier.Crypto.Computational.Encryption.PublicKeyReplacement
 public import CslibFrontier.Crypto.Computational.LWE.DualRegev
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import Cslib.Probability.StatisticalDistance
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
-import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -234,8 +229,7 @@ theorem eval_keyGenSerialized (n m w : ℕ) :
     hbits, ProbComp.eval_replicateFin, ProbComp.eval_uniform, PMF.pi_uniformOfFintype,
     publicKeySerialized_eq]
   dsimp only [_root_.Matrix]
-  congr 1 with A : 1
-  congr 1 with bits : 1
+  peel_binds A bits
   refine congrArg PMF.pure (Prod.ext (congrArg serializePublicKey ?_) ?_)
   · congr 1 <;> ext <;> simp [decodeKeyInputs]
   · simp only [secretSerialized, serializeSecret, List.map_range_eq_ofFn, List.getD_ofFn, id_eq]
@@ -349,9 +343,7 @@ theorem eval_encryptSerialized (n m w η : ℕ) (publicWord : List Bool) (messag
   simp only [pmf_norm, encryptSerialized, sampleEncCoinsSerialized,
     ProbComp.eval_replicate_sampleBinaryNat, hx, encrypt, LWE.eval_sampleVector,
     Function.comp_def, encryptWithCoinsSerialized_eq]
-  congr 1 with s : 1
-  congr 1 with x : 1
-  congr 1 with x₀ : 1
+  peel_binds s x x₀
   refine congrArg (PMF.pure ∘ serializeCiphertext) ?_
   congr 1 <;> ext k <;> simp [decodeEncSecret, decodeEncError]
 
@@ -449,8 +441,6 @@ theorem keyGenSerialized_encryptSerialized_correct {n m w η : ℕ} (hw : 0 < w)
 
 section PolyTime
 
-open Turing.MultiTapeTM.ComputableInPolyTime
-
 variable {α : Type} {input : α ↪ List Bool} {n m w η j idx : α → ℕ}
 
 /-- Uniform strict PPT generation of serialized dual-Regev key inputs. -/
@@ -461,10 +451,7 @@ theorem isPPTOn_sampleKeyInputsSerialized
     (hw : ComputableInPolyTime w input encUnary) :
     IsPPTOn input encSerializedKeyInputs
       (fun a => sampleKeyInputsSerialized (n a) (m a) (w a)) := by
-  have hmat := (hw.sampleBinaryNat.replicate hn).replicate hm
-  have hbits := (isPPTOn_uniform_bool input).replicate_bool hm
-  unfold sampleKeyInputsSerialized
-  ppt
+  realize_ppt [sampleKeyInputsSerialized]
 
 /-- Compute one coordinate of the binary syndrome `eᵀ A` modulo `2 ^ w` in polynomial time. -/
 @[fun_prop]
@@ -474,17 +461,7 @@ theorem computableInPolyTime_syndromeEntry {inputs : α → SerializedKeyInputs}
     (hinputs : ComputableInPolyTime inputs input encSerializedKeyInputs)
     (hj : ComputableInPolyTime j input encUnary) :
     ComputableInPolyTime (fun a => syndromeEntry (m a) (w a) (inputs a) (j a)) input encNat := by
-  have hp := id' (encIn := encProd input encUnary)
-  have hrow := listGetDWithInput ((encSerializedKeyInputs_publicPart_polyTime hinputs).comp hp.fst')
-    hp.snd' []
-  have hbit := ((encSerializedKeyInputs_bits_polyTime hinputs).comp hp.fst').bitsGetDWithInput
-    hp.snd' false
-  have hvalues := mapWithInput
-    (f := fun a i => if (inputs a).bits.getD i false then
-      ((inputs a).publicPart.getD i []).getD (j a) 0 else 0)
-    (range.comp hm) (hbit.ite (listGetDWithInput hrow (hj.comp hp.fst') 0) (const 0))
-  simpa only [syndromeEntry, Function.comp_def] using
-    binary_mod' (binary_sum.comp hvalues) (binary_two_pow.comp hw)
+  realize_ppt [syndromeEntry]
 
 /-- Construct the serialized dual-Regev public-key word `[u; A]` in polynomial time. -/
 @[fun_prop]
@@ -495,18 +472,7 @@ theorem computableInPolyTime_publicKeySerialized {inputs : α → SerializedKeyI
     (hinputs : ComputableInPolyTime inputs input encSerializedKeyInputs) :
     ComputableInPolyTime (fun a => publicKeySerialized (n a) (m a) (w a) (inputs a))
       input encBits := by
-  unfold publicKeySerialized
-  apply bitsAppend
-  · apply flatMapToBitsWithInput (range.comp hn)
-    exact bitsLow (by fun_prop) (by fun_prop)
-  · apply flatMapToBitsWithInput (range.comp hm)
-    apply flatMapToBitsWithInput (range.comp (hn.comp (fst input encUnary)))
-    have hrow := listGetDWithInput
-      ((encSerializedKeyInputs_publicPart_polyTime hinputs).comp (fst input encUnary))
-      (snd input encUnary) []
-    have hentry := listGetDWithInput (hrow.comp (fst (encProd input encUnary) encUnary))
-      (snd (encProd input encUnary) encUnary) 0
-    exact bitsLow (by fun_prop) (binary_mod' hentry (by fun_prop))
+  realize_ppt [publicKeySerialized]
 
 /-- Normalize the binary secret list to length `m` in polynomial time. -/
 @[fun_prop]
@@ -514,7 +480,7 @@ theorem computableInPolyTime_secretSerialized {bits : α → List Bool}
     (hm : ComputableInPolyTime m input encUnary)
     (hbits : ComputableInPolyTime bits input encBits) :
     ComputableInPolyTime (fun a => secretSerialized (m a) (bits a)) input encBits := by
-  fun_prop [secretSerialized]
+  realize_ppt [secretSerialized]
 
 /-- Serialized dual-Regev key generation is uniform strict PPT. -/
 @[fun_prop]
@@ -524,9 +490,7 @@ theorem isPPTOn_keyGenSerialized
     (hw : ComputableInPolyTime w input encUnary) :
     IsPPTOn input (encProd encBits encBits)
       (fun a => keyGenSerialized (n a) (m a) (w a)) := by
-  have hsample := isPPTOn_sampleKeyInputsSerialized hn hm hw
-  unfold keyGenSerialized
-  ppt
+  realize_ppt [keyGenSerialized]
 
 /-- Uniform strict PPT generation of serialized dual-Regev encryption coins. -/
 @[fun_prop]
@@ -537,11 +501,7 @@ theorem isPPTOn_sampleEncCoinsSerialized
     (hη : ComputableInPolyTime η input encUnary) :
     IsPPTOn input encSerializedEncCoins
       (fun a => sampleEncCoinsSerialized (n a) (m a) (w a) (η a)) := by
-  have hs := hw.sampleBinaryNat.replicate hn
-  have hx := (isPPTOn_sampleCenteredBinomial.preprocess hη).replicate hm
-  have hx₀ := isPPTOn_sampleCenteredBinomial.preprocess hη
-  unfold sampleEncCoinsSerialized
-  ppt
+  realize_ppt [sampleEncCoinsSerialized]
 
 /-- Compute one coordinate of the serialized dual-Regev ciphertext in polynomial time. -/
 @[fun_prop]
@@ -556,34 +516,10 @@ theorem computableInPolyTime_encryptEntry
     ComputableInPolyTime
       (fun a => encryptEntry (n a) (w a) (publicWord a) (message a) (coins a) (idx a))
       input encNat := by
+  have _ := ComputableInPolyTime.intBin_natCast
   unfold encryptEntry
-  have hterm : ComputableInPolyTime
-      (fun p : α × ℕ =>
-        Cslib.Matrix.binaryEntry (n p.1) (w p.1) (publicWord p.1) (idx p.1) p.2 *
-          (coins p.1).secret.getD p.2 0) (encProd input encUnary) encNat :=
-    binary_mul' (by fun_prop) (listGetDWithInput
-      ((encSerializedEncCoins_secret_polyTime hcoins).comp (fst input encUnary))
-      (snd input encUnary) 0)
-  have hsum := binary_sum.comp (mapWithInput
-    (f := fun a j => Cslib.Matrix.binaryEntry (n a) (w a) (publicWord a) (idx a) j *
-      (coins a).secret.getD j 0)
-    (range.comp hn) hterm)
-  have hzero : ComputableInPolyTime
-      (fun a => (coins a).scalarError + ((message a).toNat : ℤ) * 2 ^ (w a - 1)) input
-        encIntBin :=
-    intBin_add' (encSerializedEncCoins_scalarError_polyTime hcoins)
-      (intBin_mul' (intBin_natCast_unary.comp ((of_finite Bool.toNat).comp hmessage))
-        (intBin_natCast.comp (binary_pow' (const 2) (by fun_prop))))
-  have htail : ComputableInPolyTime
-      (fun a => (coins a).error.getD (idx a - 1) 0) input encIntBin :=
-    (listGetD (encA := encIntBin) 0).comp
-      ((encSerializedEncCoins_error_polyTime hcoins).prod (by fun_prop))
-  have herr : ComputableInPolyTime
-      (fun a => if idx a = 0 then (coins a).scalarError + ((message a).toNat : ℤ) * 2 ^ (w a - 1)
-        else (coins a).error.getD (idx a - 1) 0) input encIntBin := by
-    simpa only [Function.comp_apply, beq_iff_eq] using (beq hidx (const 0)).ite' hzero htail
-  simpa only [Function.comp_apply, Nat.cast_pow, Nat.cast_ofNat] using
-    intBin_emodNat' (intBin_add' (intBin_natCast.comp hsum) herr) (binary_pow' (const 2) hw)
+  simp only [show ∀ k : ℕ, (2 : ℤ) ^ k = ((2 ^ k : ℕ) : ℤ) from fun k => by norm_cast]
+  realize_ppt
 
 /-- Assemble all serialized dual-Regev ciphertext bits deterministically in polynomial time. -/
 @[fun_prop]
@@ -598,10 +534,7 @@ theorem computableInPolyTime_encryptWithCoinsSerialized
     ComputableInPolyTime
       (fun a => encryptWithCoinsSerialized (n a) (m a) (w a) (publicWord a) (message a) (coins a))
       input encBits := by
-  unfold encryptWithCoinsSerialized
-  apply flatMapToBitsWithInput (range.comp (by fun_prop))
-  apply bitsLow (by fun_prop)
-  fun_prop
+  realize_ppt [encryptWithCoinsSerialized]
 
 /-- Serialized dual-Regev encryption is uniform strict PPT on arbitrary public-key words. -/
 @[fun_prop]
@@ -615,9 +548,7 @@ theorem isPPTOn_encryptSerialized
     (hmessage : ComputableInPolyTime message input encBool) :
     IsPPTOn input encBits
       (fun a => encryptSerialized (n a) (m a) (w a) (η a) (publicWord a) (message a)) := by
-  have hsample := isPPTOn_sampleEncCoinsSerialized hn hm hw hη
-  unfold encryptSerialized
-  ppt
+  realize_ppt [encryptSerialized]
 
 /-- Compute the dual-Regev decryption residue `c₀ - ⟨e, b⟩` modulo `2 ^ w` in polynomial time. -/
 @[fun_prop]
@@ -713,8 +644,6 @@ noncomputable def lweDistinguisher (n m w : ℕ → ℕ)
 
 section DistinguisherPolyTime
 
-open Turing.MultiTapeTM.ComputableInPolyTime
-
 variable {α : Type} {input : α ↪ List Bool} {n m w : α → ℕ}
 
 /-- Extract the serialized dual-Regev public key `[u; A]` from a Decision-LWE word in
@@ -727,11 +656,7 @@ theorem computableInPolyTime_lweExtractPublicKey {lweWord : α → List Bool}
     (hlweWord : ComputableInPolyTime lweWord input encBits) :
     ComputableInPolyTime (fun a => lweExtractPublicKey (n a) (m a) (w a) (lweWord a))
       input encBits := by
-  unfold lweExtractPublicKey
-  apply flatMapToBitsWithInput (range.comp (by fun_prop))
-  apply flatMapToBitsWithInput (range.comp (hn.comp (fst input encUnary)))
-  apply bitsLow (hw.comp ((fst input encUnary).comp (fst (encProd input encUnary) encUnary)))
-  exact matrixBinaryEntry (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+  realize_ppt [lweExtractPublicKey]
 
 /-- Extract the serialized dual-Regev challenge ciphertext from column `0` in polynomial time. -/
 @[fun_prop]
@@ -743,17 +668,7 @@ theorem computableInPolyTime_lweExtractChallenge {lweWord : α → List Bool} {m
     (hmessage : ComputableInPolyTime message input encBool) :
     ComputableInPolyTime (fun a => lweExtractChallenge (m a) (n a) (w a) (lweWord a) (message a))
       input encBits := by
-  unfold lweExtractChallenge
-  apply bitsAppend
-  · apply bitsLow hw
-    have hhead := matrixBinaryEntry (by fun_prop) hw hlweWord (const 0) (const 0)
-      (cols := fun a => n a + 1)
-    have hpad := binary_mul' (unary_to_binary.comp ((of_finite Bool.toNat).comp hmessage))
-      (binary_pow' (exponent := fun a => w a - 1) (const 2) (by fun_prop))
-    exact binary_mod.comp ((binary_add.comp (hhead.prod hpad)).prod (binary_pow' (const 2) hw))
-  · apply flatMapToBitsWithInput (range.comp hm)
-    apply bitsLow (hw.comp (fst input encUnary))
-    exact matrixBinaryEntry (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (const 0)
+  realize_ppt [lweExtractChallenge]
 
 end DistinguisherPolyTime
 
@@ -763,10 +678,7 @@ theorem isPPT_lweDistinguisher {n m w : ℕ → ℕ} {adversary : Encryption.Adv
     (hm : ComputableInPolyTime m encUnary encUnary)
     (hw : ComputableInPolyTime w encUnary encUnary)
     (hadversary : adversary.IsPPT) : IsPPT encBool (lweDistinguisher n m w adversary) := by
-  have hchoose := hadversary.choose
-  have hguess := hadversary.guess
-  unfold lweDistinguisher
-  ppt
+  realize_ppt [lweDistinguisher]
 
 /-! ### Exact game identities and hybrid security proof -/
 
@@ -796,26 +708,24 @@ private theorem uniform_split_publicKey {m n w : ℕ} :
     simp [pow_succ]
 
 private theorem uniform_split_lweMatrix {m n w : ℕ} :
-    (PMF.uniformOfFintype (_root_.Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w)))).map
-      (fun M => ((⟨fun i j => M i.succ j.succ, fun j => M 0 j.succ⟩ : PublicKey n m w),
-        (⟨fun i => M i.succ 0, M 0 0⟩ : Ciphertext m w))) =
-      (PMF.uniformOfFintype (PublicKey n m w)).bind fun pk =>
-        (PMF.uniformOfFintype (Ciphertext m w)).map fun c => (pk, c) := by
-  relabel_uniform (fun (M : _root_.Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w))) =>
-    ((⟨fun i j => M i.succ j.succ, fun j => M 0 j.succ⟩ : PublicKey n m w),
-      (⟨fun i => M i.succ 0, M 0 0⟩ : Ciphertext m w)))
-  · intro M₁ M₂ h
-    obtain ⟨hpk, hc⟩ := Prod.mk.inj h
-    ext i j
-    refine Fin.cases
-      (Fin.cases (congrArg Ciphertext.scalar hc)
-        (fun c => congrFun (congrArg PublicKey.syndrome hpk) c) j)
-      (fun r => Fin.cases (congrFun (congrArg Ciphertext.vector hc) r)
-        (fun c => congrFun (congrFun (congrArg PublicKey.matrix hpk) r) c) j) i
-  · simp only [Fintype.card_prod, Fintype.ofEquiv_card]
-    rw [Fintype.card_congr Matrix.of.symm, Fintype.card_congr Matrix.of.symm]
-    simp
-    ring
+    ((PMF.uniformOfFintype (PublicKey n m w)).bind fun pk =>
+      (PMF.uniformOfFintype (Ciphertext m w)).map fun c =>
+        (_root_.Matrix.of (Fin.cons (Fin.cons c.scalar pk.syndrome)
+          (fun i => Fin.cons (c.vector i) (pk.matrix i))) :
+            _root_.Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w)))) =
+      PMF.uniformOfFintype (_root_.Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w))) := by
+  relabel_uniform
+    (Equiv.mk
+      (fun p : PublicKey n m w × Ciphertext m w =>
+        _root_.Matrix.of (Fin.cons (Fin.cons p.2.scalar p.1.syndrome)
+          (fun i => Fin.cons (p.2.vector i) (p.1.matrix i))))
+      (fun M => (⟨fun i j => M i.succ j.succ, fun j => M 0 j.succ⟩,
+        ⟨fun i => M i.succ 0, M 0 0⟩))
+      (fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => by ext <;> simp)
+      (fun M => by
+        ext i j
+        refine Fin.cases (Fin.cases rfl (fun _ => rfl) j)
+          (fun _ => Fin.cases rfl (fun _ => rfl) j) i))
 
 private theorem distinguishingGame_realEnsemble (n m w η : ℕ → ℕ)
     (adversary : Encryption.Adversary) (security : ℕ) :
@@ -835,10 +745,8 @@ private theorem distinguishingGame_realEnsemble (n m w η : ℕ → ℕ)
     LWE.eval_sampleVector, ProbComp.eval_uniform]
   rw [PMF.pi_fin_succ (m security) (LWE.noiseLaw (w security) (η security)),
     ← LWE.eval_errorVector_mod (m security) (w security) (η security)]
-  simp only [LWE.noiseLaw, PMF.bind_map, PMF.bind_bind, Function.comp_def,
-    Fin.cons_zero, Fin.cons_succ]
+  simp only [LWE.noiseLaw, pmf_norm, Fin.cons_zero, Fin.cons_succ]
   rw [← uniform_split_publicKey (m := m security) (n := n security) (w := w security)]
-  simp only [PMF.bind_map, Function.comp_def]
   pmf_swap
 
 private theorem distinguishingGame_uniformEnsemble (n m w : ℕ → ℕ)
@@ -850,31 +758,18 @@ private theorem distinguishingGame_uniformEnsemble (n m w : ℕ → ℕ)
           fun guess => guess ^^ bit) := by
   simp only [distinguishingGame_eq_bind, lweDistinguisher, LWE.uniformEnsemble, idealCipherGame,
     pmf_norm, lweExtractPublicKey_toBinary, lweExtractChallenge_toBinary, ProbComp.eval_uniform]
-  calc
-    _ = ((PMF.uniformOfFintype (PublicKey (n security) (m security) (w security))).bind fun pk =>
-          (PMF.uniformOfFintype (Ciphertext (m security) (w security))).map fun c => (pk, c)).bind
-        (fun p =>
-          (ProbComp.eval (adversary.choose security (serializePublicKey p.1))).bind fun choice =>
-            (PMF.uniformOfFintype Bool).bind fun bit =>
-              (ProbComp.eval (adversary.guess security (Encryption.ChoiceOut.state choice)
-                (serializeCiphertext ⟨p.2.vector, p.2.scalar + LWE.encodeBit (w security)
-                  (if bit then Encryption.ChoiceOut.msg₁ choice
-                    else Encryption.ChoiceOut.msg₀ choice)⟩))).bind fun guess =>
-                PMF.pure (guess ^^ bit)) := by
-      rw [← uniform_split_lweMatrix, PMF.bind_map]
-      rfl
-    _ = _ := by
-      simp only [PMF.bind_map, PMF.bind_bind, Function.comp_def]
-      pmf_swap with bit pk choice
-      let msg := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
-      let pad := LWE.encodeBit (w security) msg
-      let shiftEquiv :
-          Ciphertext (m security) (w security) ≃ Ciphertext (m security) (w security) :=
-        { toFun := fun c => ⟨c.vector, c.scalar + pad⟩
-          invFun := fun c => ⟨c.vector, c.scalar - pad⟩
-          left_inv := fun _ => by ext <;> simp
-          right_inv := fun _ => by ext <;> simp }
-      relabel_uniform shiftEquiv
+  rw [← uniform_split_lweMatrix]
+  simp only [pmf_norm, _root_.Matrix.of_apply, Fin.cons_zero, Fin.cons_succ]
+  pmf_swap with bit pk choice
+  let msg := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
+  let pad := LWE.encodeBit (w security) msg
+  let shiftEquiv :
+      Ciphertext (m security) (w security) ≃ Ciphertext (m security) (w security) :=
+    { toFun := fun c => ⟨c.vector, c.scalar + pad⟩
+      invFun := fun c => ⟨c.vector, c.scalar - pad⟩
+      left_inv := fun _ => by ext <;> simp
+      right_inv := fun _ => by ext <;> simp }
+  relabel_uniform shiftEquiv
 
 /-- The statistical hiding error `sqrt(2 ^ (w * n) / 2 ^ m)` from replacing `(A, eᵀ A)` by uniform
 `(A, u)`. -/

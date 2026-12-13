@@ -11,9 +11,12 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Rectifier.Basic
 public import Mathlib.FieldTheory.Finite.GaloisField
 public import Mathlib.RingTheory.Norm.Defs
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivConst
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.MvPolynomial.Equiv
@@ -61,9 +64,10 @@ matrices with `OR(A) = Ω(N^{7 / 4})`, strictly beating the `Ω(N^{5 / 3})` barr
    - a pigeonhole valuation-ring argument (`iInf_valuationSubring_superset`) proves `R` is integral
      (hence finite) over `A = F'[g_1, ..., g_s]`;
    - a characteristic-uniform minimal-degree `pderiv` and diagonal-Jacobian argument (reusing
-     `MvPolynomial.eq_C_of_pderiv_eq_zero`, `MvPolynomial.totalDegree_pderiv_le`, and
-     `MvPolynomial.pderiv_aeval`) proves `F'[Y_1, ..., Y_s] → A` is an isomorphism, so `A` is a UFD
-     and integrally closed;
+     `MvPolynomial.eq_C_of_pderiv_eq_zero`,
+     `Cslib.ForMathlib.MvPolynomial.totalDegree_pderiv_le`, and
+     `Cslib.ForMathlib.MvPolynomial.pderiv_aeval`) proves `F'[Y_1, ..., Y_s] → A` is an
+     isomorphism, so `A` is a UFD and integrally closed;
    - Nakayama's determinant trick (`Submodule.exists_sub_one_mem_and_smul_eq_zero_of_fg_of_le_smul`)
      and Gauss's lemma (`minpoly.isIntegrallyClosed_eq_field_fractions`) give every `θ ∈ R` a monic
      annihilating polynomial over `A` of degree `≤ s!`;
@@ -186,14 +190,7 @@ private theorem exists_span_mod_sup_mul {F R : Type*} [CommRing F] [CommRing R] 
       algebraMap F R (Fin.append c₁ c₂ k) * Fin.append f (fun k => v * e k) k =
       (∑ k : Fin q, algebraMap F R (c₁ k) * f k) +
         v * ∑ k : Fin p, algebraMap F R (c₂ k) * e k := by
-    rw [Fin.sum_univ_add]
-    congr 1
-    · refine sum_congr rfl fun k _ => ?_
-      simp [Fin.append_left]
-    · rw [Finset.mul_sum]
-      refine sum_congr rfl fun k _ => ?_
-      simp only [Fin.append_right]
-      ring
+    sum_ring [Fin.sum_univ_add, Fin.append_left, Fin.append_right]
   have hsub : r - ∑ k : Fin (q + p),
       algebraMap F R (Fin.append c₁ c₂ k) * Fin.append f (fun k => v * e k) k =
       (j₁ + v * j₂) + (u * v) * w := by
@@ -536,7 +533,7 @@ private theorem valuation_X_mem_of_prodLinearPoly_mem {F : Type*} [Field F] {s :
 /-- Lifting an integral relation in `FractionRing R` over `Subring.closure Sgen` back to a
 subalgebra `A ≤ R` whenever `Subring.closure Sgen` lies in the image of `A`. -/
 private theorem isIntegral_of_isIntegral_fractionRing_closure {F R : Type*} [CommRing F]
-    [CommRing R] [IsDomain R] [Algebra F R] (A : Subalgebra F R) (Sgen : Set (FractionRing R))
+    [CommRing R] [Algebra F R] (A : Subalgebra F R) (Sgen : Set (FractionRing R))
     (hsub : Subring.closure Sgen ≤ ((algebraMap R (FractionRing R)).comp A.val.toRingHom).range)
     {x : R} (hx : IsIntegral (Subring.closure Sgen) (algebraMap R (FractionRing R) x)) :
     IsIntegral A x := by
@@ -547,16 +544,7 @@ private theorem isIntegral_of_isIntegral_fractionRing_closure {F R : Type*} [Com
   choose coeffA hcoeffA using hlift
   let qA : Polynomial A :=
     Polynomial.X ^ q.natDegree + ∑ n ∈ range q.natDegree, Polynomial.C (coeffA n) * Polynomial.X ^ n
-  have hqA_monic : qA.Monic := by
-    refine Polynomial.monic_X_pow_add ((Polynomial.degree_sum_le _ _).trans_lt ?_)
-    refine (Finset.sup_lt_iff (WithBot.bot_lt_coe q.natDegree)).mpr fun n hn => ?_
-    calc (Polynomial.C (coeffA n) * Polynomial.X ^ n).degree
-        ≤ (Polynomial.C (coeffA n)).degree + (Polynomial.X ^ n).degree :=
-          Polynomial.degree_mul_le _ _
-      _ ≤ 0 + (n : WithBot ℕ) :=
-          add_le_add Polynomial.degree_C_le (by rw [Polynomial.degree_X_pow])
-      _ = (n : WithBot ℕ) := zero_add _
-      _ < (q.natDegree : WithBot ℕ) := WithBot.coe_lt_coe.mpr (mem_range.mp hn)
+  have hqA_monic : qA.Monic := Polynomial.monic_X_pow_add (by nat_degree)
   refine ⟨qA, hqA_monic, ?_⟩
   apply IsFractionRing.injective R (FractionRing R)
   rw [map_zero]
@@ -812,7 +800,7 @@ private theorem injective_aeval_prodLinearPoly {F : Type*} [Field F] [IsAlgClose
       exact not_lt_of_ge (hmin Q hQne hQ0) hQdeg_lt
   obtain ⟨i₀, hi₀⟩ := hex_pderiv
   have hder_lt : (pderiv i₀ P).totalDegree < n₀ := by
-    have hle := MvPolynomial.totalDegree_pderiv_le P i₀
+    have hle := Cslib.ForMathlib.MvPolynomial.totalDegree_pderiv_le P i₀
     omega
   have hv_ne : aeval (R := F) (prodLinearPoly a) (pderiv i₀ P) ≠ 0 := fun h0 =>
     not_lt_of_ge (hmin (pderiv i₀ P) hi₀ h0) hder_lt
@@ -823,7 +811,7 @@ private theorem injective_aeval_prodLinearPoly {F : Type*} [Field F] [IsAlgClose
   have hvJ : Matrix.vecMul v J = 0 := by
     ext j
     simp only [Matrix.vecMul, dotProduct, J, Matrix.of_apply, v, Pi.zero_apply]
-    rw [← MvPolynomial.pderiv_aeval, hP0, map_zero]
+    rw [← Cslib.ForMathlib.MvPolynomial.pderiv_aeval, hP0, map_zero]
   have hdet_mul : J.det * v i₀ = 0 := by
     have hmul : Matrix.vecMul (Matrix.vecMul v J) J.adjugate = 0 := by rw [hvJ, Matrix.zero_vecMul]
     rw [Matrix.vecMul_vecMul, Matrix.mul_adjugate, Matrix.vecMul_smul, Matrix.vecMul_one] at hmul
@@ -1039,11 +1027,7 @@ private theorem natDegree_minpoly_le_of_pows_mem_span {K E : Type*} [Field K] [F
         exact absurd (mem_univ k₀) h
     rw [hq0, Polynomial.coeff_zero] at hcoeff
     exact hk₀ hcoeff.symm
-  have hq_deg : q.natDegree ≤ d := by
-    refine (Polynomial.natDegree_sum_le _ _).trans ?_
-    rw [Finset.fold_max_le]
-    exact ⟨Nat.zero_le d, fun k _ =>
-      (Polynomial.natDegree_C_mul_X_pow_le (c k) k.val).trans (Nat.le_of_lt_succ k.isLt)⟩
+  have hq_deg : q.natDegree ≤ d := by nat_degree
   have hq_eval : Polynomial.aeval x q = 0 := by
     have hval := congrArg Subtype.val hsum0
     simp only [Submodule.coe_sum, SetLike.val_smul, ZeroMemClass.coe_zero, pows] at hval
@@ -1201,16 +1185,11 @@ theorem card_prod_linear_system_le_factorial {F : Type*} [Field F] {s : ℕ}
   obtain ⟨μ, hμ_monic, hμ_deg, hμ_eval⟩ := exists_monic_annihilator_le_factorial a' ha' θ
   let Q : Polynomial F' := μ.map (MvPolynomial.eval b')
   have hQ_monic : Q.Monic := hμ_monic.map (MvPolynomial.eval b')
-  have hroots : S'.image val ⊆ Q.roots.toFinset := by
-    intro w hw
-    obtain ⟨z, hz, rfl⟩ := mem_image.mp hw
-    rw [Multiset.mem_toFinset, Polynomial.mem_roots hQ_monic.ne_zero, Polynomial.IsRoot, ← hθ z hz]
-    exact eval_map_annihilator_eq_zero hμ_eval (hS' z hz)
   calc #S = #S' := (card_map emb).symm
-    _ = #(S'.image val) := (card_image_of_injOn hval_inj).symm
-    _ ≤ #Q.roots.toFinset := card_le_card hroots
-    _ ≤ Q.roots.card := Multiset.toFinset_card_le _
-    _ ≤ Q.natDegree := Polynomial.card_roots' Q
+    _ ≤ Q.natDegree := Polynomial.card_le_natDegree_of_injOn_eval_eq_zero hQ_monic.ne_zero
+        hval_inj fun z hz => by
+          rw [← hθ z hz]
+          exact eval_map_annihilator_eq_zero hμ_eval (hS' z hz)
     _ ≤ s.factorial := by rwa [hμ_monic.natDegree_map]
 
 end KollarRonyaiSzaboAlgebra

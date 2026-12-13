@@ -387,9 +387,9 @@ private noncomputable def cfgAt (p : ntm.RunPath x) (t : ℕ) : Cfg k Bool State
   p ⟨min t p.length, by omega⟩
 
 /-- An action that the step from time `t` of a run path takes, when it is running. -/
-private noncomputable def actionAt (p : ntm.RunPath x) (t : ℕ) : Action k Bool State := by
-  classical
-  exact if h : ∃ a : Action k Bool State, ∀ q, (cfgAt p t).state = some q →
+private noncomputable def actionAt (p : ntm.RunPath x) (t : ℕ) : Action k Bool State :=
+  open scoped Classical in
+  if h : ∃ a : Action k Bool State, ∀ q, (cfgAt p t).state = some q →
       ntm.Tr q (cfgAt p t).inputSymbol (cfgAt p t).workTapeSymbols a ∧
         cfgAt p (t + 1) = a.apply (cfgAt p t)
     then h.choose else idleAction

@@ -44,14 +44,18 @@ open scoped BigOperators
   | (_, x) => ⟨x.val, x.isLt⟩
 
 /-- Concrete witness: `toySaltHash` collides at salt `0`, succeeds at salt `1`, and satisfies
-`saltCollisionFree_minValidSalt`, `minValidSalt_mono`, and `supMinValidSaltMasked = 1`. -/
+`saltCollisionFree_minValidSalt`, `minValidSalt_mono`, `minValidSalt_eq_of_scf_iff`,
+`supMinValidSaltMasked_eq_of_bij`, and `supMinValidSaltMasked = 1`. -/
 theorem test_minValidSalt_concrete :
     ¬ SaltCollisionFree toySaltHash Finset.univ 0 ∧
       SaltCollisionFree toySaltHash Finset.univ 1 ∧
       minValidSalt toySaltHash Finset.univ 4 = 1 ∧
       SaltCollisionFree toySaltHash Finset.univ (minValidSalt toySaltHash Finset.univ 4) ∧
       minValidSalt toySaltHash {0} 4 ≤ minValidSalt toySaltHash Finset.univ 4 ∧
-      supMinValidSaltMasked (fun _ => 1) toySaltHash Finset.univ 4 = 1 := by
+      supMinValidSaltMasked (fun _ => 1) toySaltHash Finset.univ 4 = 1 ∧
+      supMinValidSaltMasked (fun _ => 1)
+        (fun (p : ℕ × Bool) => toySaltHash (p.1, ⟨if p.2 then 1 else 0, by cases p.2 <;> decide⟩))
+        Finset.univ 4 = 1 := by
   have h0 : ¬ SaltCollisionFree toySaltHash Finset.univ 0 := by
     intro h
     exact (h 0 (Finset.mem_univ _) 1 (Finset.mem_univ _) (by decide)) rfl
@@ -67,24 +71,32 @@ theorem test_minValidSalt_concrete :
       have : t = 0 := by omega
       subst this
       exact h0
-  refine ⟨h0, h1, hmin,
+  have hsup : supMinValidSaltMasked (fun _ => 1) toySaltHash Finset.univ 4 = 1 := by
+    have hsub : (Finset.univ : Finset (Fin 2)).powerset.filter (fun Q' => 2 ≤ #Q') =
+        {Finset.univ} := by
+      decide
+    unfold supMinValidSaltMasked
+    rw [hsub, Finset.sup_singleton]
+    refine minValidSalt_eq_of_first _ Finset.univ (by decide) (fun u _ v _ huv => ?_) fun t ht => ?_
+    · fin_cases u <;> fin_cases v <;> first | exact absurd rfl huv | decide
+    · have : t = 0 := by omega
+      subst this
+      intro h
+      exact (h 0 (Finset.mem_univ _) 1 (Finset.mem_univ _) (by decide)) rfl
+  have hbij : supMinValidSaltMasked (fun _ => 1)
+      (fun p : ℕ × Bool => toySaltHash (p.1, ⟨if p.2 then 1 else 0, by cases p.2 <;> decide⟩))
+      Finset.univ 4 = 1 :=
+    (supMinValidSaltMasked_eq_of_bij (fun _ => 1) _ toySaltHash Finset.univ Finset.univ 4
+      (fun b => ⟨if b then 1 else 0, by cases b <;> decide⟩) (fun _ _ => Finset.mem_univ _)
+      (fun a b h => by cases a <;> cases b <;> simp at h ⊢)
+      (fun v _ => by
+        fin_cases v
+        · exact ⟨false, Finset.mem_univ _, rfl⟩
+        · exact ⟨true, Finset.mem_univ _, rfl⟩)
+      fun _ _ _ _ => rfl).trans hsup
+  exact ⟨h0, h1, hmin,
     saltCollisionFree_minValidSalt toySaltHash Finset.univ (by simp [hmin]),
-    minValidSalt_mono toySaltHash (by decide) 4, ?_⟩
-  have hsub : (Finset.univ : Finset (Fin 2)).powerset.filter (fun Q' => 2 ≤ #Q') =
-      {Finset.univ} := by
-    decide
-  unfold supMinValidSaltMasked
-  rw [hsub, Finset.sup_singleton]
-  refine minValidSalt_eq_of_first _ Finset.univ (by decide) (fun u _ v _ huv => ?_) fun t ht => ?_
-  · fin_cases u <;> fin_cases v
-    · exact absurd rfl huv
-    · decide
-    · decide
-    · exact absurd rfl huv
-  · have : t = 0 := by omega
-    subst this
-    intro h
-    exact (h 0 (Finset.mem_univ _) 1 (Finset.mem_univ _) (by decide)) rfl
+    minValidSalt_mono toySaltHash (by decide) 4, hsup, hbij⟩
 
 open Classical in
 /-- Non-vacuous finite-universe `2`-wise independent witness exercising `SaltSearch` tail,

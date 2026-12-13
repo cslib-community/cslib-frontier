@@ -15,9 +15,10 @@ public import Mathlib.Data.Fin.Tuple.Basic
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
-import Mathlib.Algebra.Polynomial.Degree.SmallDegree
+import Mathlib.Data.List.GetD
 
 /-!
 # Composing a constraint polynomial with affine queries
@@ -26,6 +27,10 @@ A constraint in the address and queried values becomes a univariate polynomial w
 each queried value is obtained by evaluating one labeling polynomial at an affine
 function of the address. The address degree is counted once, and the sum of the
 individual query degrees is multiplied by the labeling degree.
+
+## Main definitions
+
+* `Cslib.PCP.affineConstraintEval`: evaluate the constraint on the queried values and the address.
 
 ## Main results
 
@@ -51,6 +56,32 @@ open Polynomial MvPolynomial
 open Finset
 open scoped BigOperators
 
+/-- Evaluate a constraint with the oracle answers to the affine queries in the first
+`k` slots and the address itself in the last slot. -/
+@[expose] def affineConstraintEval {F : Type*} [CommSemiring F] {k : ℕ}
+    (constraint : MvPolynomial (Fin (k + 1)) F) (scale offset : Fin k → F)
+    (oracle : F → F) (address : F) : F :=
+  MvPolynomial.eval (Fin.snoc (fun i => oracle (scale i * address + offset i)) address) constraint
+
+/-- Evaluating the naturally numbered constraint on the ordered labels followed by the
+address agrees with the typed affine evaluation when each label is the oracle answer at its
+affine query. -/
+theorem eval_rename_affineConstraint_eq {F : Type*} [CommSemiring F] {k : ℕ}
+    (constraint : MvPolynomial (Fin (k + 1)) F) (scale offset : Fin k → F)
+    (oracle : F → F) (point : F) (labels : List F) (hlen : labels.length = k)
+    (hlabels : ∀ i : Fin k, labels.getD i.val 0 = oracle (scale i * point + offset i)) :
+    MvPolynomial.eval (fun j => (labels ++ [point]).getD j 0)
+      (MvPolynomial.rename Fin.val constraint) =
+      affineConstraintEval constraint scale offset oracle point := by
+  rw [MvPolynomial.eval_rename, affineConstraintEval]
+  apply congrArg (fun values => MvPolynomial.eval values constraint)
+  funext i
+  refine Fin.lastCases ?_ (fun j => ?_) i
+  · simp [hlen]
+  · have hj : j.val < labels.length := hlen ▸ j.isLt
+    simpa only [Function.comp_apply, Fin.val_castSucc, Fin.snoc_castSucc,
+      List.getD_append _ _ _ _ hj] using hlabels j
+
 /-- The univariate polynomial of [BenSassonSudan2008], §3.3, equation (3.2), with
 the address in the last coordinate. Its evaluations agree with the constraint check. -/
 theorem exists_affineConstraintComposition {F : Type*} [Field F] {k : ℕ}
@@ -59,8 +90,7 @@ theorem exists_affineConstraintComposition {F : Type*} [Field F] {k : ℕ}
     ∃ p : Polynomial F,
       p.natDegree ≤ (∑ i : Fin k, constraint.degreeOf i.castSucc) * labeling.natDegree +
         constraint.degreeOf (Fin.last k) ∧
-      ∀ x, p.eval x = MvPolynomial.eval
-        (Fin.snoc (fun i => labeling.eval (scale i * x + offset i)) x) constraint := by
+      ∀ x, p.eval x = affineConstraintEval constraint scale offset labeling.eval x := by
   let query (i : Fin k) := Polynomial.C (scale i) * Polynomial.X + Polynomial.C (offset i)
   let argument : Fin (k + 1) → Polynomial F :=
     Fin.snoc (fun i => labeling.comp (query i)) Polynomial.X
@@ -69,13 +99,10 @@ theorem exists_affineConstraintComposition {F : Type*} [Field F] {k : ℕ}
   · have hw (i : Fin (k + 1)) : (argument i).natDegree ≤ weight i := by
       refine Fin.lastCases ?_ (fun j => ?_) i
       · simpa only [argument, weight, Fin.snoc_last] using (Polynomial.natDegree_X_le (R := F))
-      · simp only [argument, weight, Fin.snoc_castSucc]
-        refine Polynomial.natDegree_comp_le.trans ?_
-        have hquery : (query j).natDegree ≤ 1 := Polynomial.natDegree_linear_le
-        exact (Nat.mul_le_mul_left _ hquery).trans_eq (Nat.mul_one _)
+      · nat_degree [argument, weight, Fin.snoc_castSucc]
     simpa only [weight, Fin.sum_univ_castSucc, Fin.snoc_castSucc, Fin.snoc_last,
       Finset.sum_mul, Nat.mul_one] using natDegree_aeval_le_sum_degreeOf_mul hw constraint
-  · rw [eval_polynomial_aeval]
+  · rw [Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval, affineConstraintEval]
     apply congrArg (fun y : Fin (k + 1) → F => MvPolynomial.eval y constraint)
     funext i
     refine Fin.lastCases ?_ (fun j => ?_) i
@@ -85,8 +112,7 @@ theorem exists_affineConstraintComposition {F : Type*} [Field F] {k : ℕ}
 private theorem hammingDist_affineConstraint_le {F : Type*} [Field F] [Fintype F]
     [DecidableEq F] {k : ℕ} (constraint : MvPolynomial (Fin (k + 1)) F)
     (scale offset : Fin k → F) (hscale : ∀ i, scale i ≠ 0) (f g : F → F) :
-    let check (oracle : F → F) (x : F) :=
-      MvPolynomial.eval (Fin.snoc (fun i => oracle (scale i * x + offset i)) x) constraint
+    let check := affineConstraintEval constraint scale offset
     hammingDist (check f) (check g) ≤ k * hammingDist f g := by
   intro check
   classical
@@ -123,8 +149,7 @@ theorem card_agree_affineConstraint_le_of_eval_ne_zero {F : Type*} [Field F] [Fi
     (scale offset : Fin k → F) (hscale : ∀ i, scale i ≠ 0)
     (H : Set F) (labeling comparison : Polynomial F) (p₀ p₁ : F → F)
     (hvanish : ∀ x ∈ H, comparison.eval x = 0) :
-    let check (oracle : F → F) (x : F) :=
-      MvPolynomial.eval (Fin.snoc (fun i => oracle (scale i * x + offset i)) x) constraint
+    let check := affineConstraintEval constraint scale offset
     (∃ x ∈ H, check labeling.eval x ≠ 0) →
     #{x | p₁ x = check p₀ x} ≤
       k * hammingDist p₀ labeling.eval + hammingDist p₁ comparison.eval +
@@ -171,8 +196,7 @@ theorem affineConstraint_agreement_lt_twelve_percent {F : Type*} [Field F] [Fint
     (hfield : 100 * ((k * d + 1) * (H.card - 1)) < Fintype.card F)
     (hlabelError : 10 * (k * hammingDist p₀ labeling.eval) ≤ Fintype.card F)
     (hcomparisonError : 100 * hammingDist p₁ comparison.eval ≤ Fintype.card F) :
-    let check (oracle : F → F) (x : F) :=
-      MvPolynomial.eval (Fin.snoc (fun i => oracle (scale i * x + offset i)) x) constraint
+    let check := affineConstraintEval constraint scale offset
     (∃ x ∈ H, check labeling.eval x ≠ 0) →
     100 * #{x | p₁ x = check p₀ x} < 12 * Fintype.card F := by
   intro check hfail

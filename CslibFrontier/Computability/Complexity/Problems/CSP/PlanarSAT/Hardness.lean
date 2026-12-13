@@ -18,6 +18,7 @@ import CslibFrontier.Computability.PolyTime.CSP.OccurrenceInitialization
 import CslibFrontier.Computability.PolyTime.Graph.RotationSystem.Recognition.Recovery
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.CrossoverOriginal
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Ordered polygonal CSP hardness and classification
@@ -165,11 +166,8 @@ private theorem eraseRepeatedRows_polyTime (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime (eraseRepeatedRows (Rel := Rel)) (encCSP encRel encNat)
       (encCSP encRel encNat) := by
   classical
-  exact ComputableInPolyTime.eraseDupsByWithInput
-    (encA := encConstraint encRel encNat)
-    (ComputableInPolyTime.id' (encIn := encCSP encRel encNat))
-    (ComputableInPolyTime.decide_eq' (ComputableInPolyTime.fst _ _).snd'
-      (ComputableInPolyTime.snd _ _))
+  exact ComputableInPolyTime.eraseDupsByWithInput (encA := encConstraint encRel encNat)
+    .id' (by polytime)
 
 private theorem eraseRepeatedRows_mem_cspsat (arity : Rel → ℕ) (sem : Rel → List Bool → Bool)
     (F : CSP Rel ℕ) : eraseRepeatedRows F ∈ CSPSAT arity sem ↔ F ∈ CSPSAT arity sem := by

@@ -13,14 +13,10 @@ public import CslibFrontier.Computability.Complexity.ProofSystem.Razborov
 public import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Complexity.Classes.P.Complement
+import CslibFrontier.Computability.Complexity.Classes.TFNP
 import CslibFrontier.Computability.Complexity.ProofSystem.Exhaustive
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Foundations.Data.BitString.Enumeration
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Automatability, Weak Automatability, and Pudlák's Equivalence
@@ -120,9 +116,7 @@ theorem IsAutomatable.exists_poly_length_le {S : ProofSystem encCNF UNSAT} (hS :
   refine ⟨A, hA, p, fun x hx => ⟨hAyes x hx, (hlen x).trans ?_⟩⟩
   have henc : (encCanonicalPairUnary x).length + 1 ≤
       2 * ((encCNF x.formula).length + x.bound) + 2 := by
-    simp only [encCanonicalPairUnary_apply, encCanonicalPairUnaryFields, length_encProd,
-      encUnary_apply, List.length_replicate]
-    omega
+    enc_len [encCanonicalPairUnary_apply, encCanonicalPairUnaryFields]
   simp only [p, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_add,
     Polynomial.eval_X, Polynomial.eval_ofNat]
   exact Nat.mul_le_mul_left c (Nat.pow_le_pow_left henc d)
@@ -169,24 +163,11 @@ theorem canonicalPair_mem_PromiseP_of_isWeaklyAutomatable {S : ProofSystem encCN
 private def monotoneSep (sep : CanonicalPairInstance → Bool) (x : CanonicalPairInstance) : Bool :=
   decide (x.formula = [[]]) || (List.range (x.bound + 1)).any fun b => sep ⟨x.formula, b⟩
 
+@[local fun_prop]
 private theorem computableInPolyTime_monotoneSep {sep : CanonicalPairInstance → Bool}
     (hsepPoly : ComputableInPolyTime sep encCanonicalPairUnary encBool) :
     ComputableInPolyTime (monotoneSep sep) encCanonicalPairUnary encBool := by
-  have hrange : ComputableInPolyTime (fun x : CanonicalPairInstance => List.range (x.bound + 1))
-      encCanonicalPairUnary (encList encUnary) := by
-    have hsucc : ComputableInPolyTime (fun x : CanonicalPairInstance => x.bound + 1)
-        encCanonicalPairUnary encUnary := by
-      have hb := encCanonicalPairUnary_bound_polyTime (id' (encIn := encCanonicalPairUnary))
-      fun_prop
-    exact range.comp hsucc
-  have htest : ComputableInPolyTime
-      (fun p : CanonicalPairInstance × ℕ => sep ⟨p.1.formula, p.2⟩)
-      (encProd encCanonicalPairUnary encUnary) encBool :=
-    hsepPoly.comp (encCanonicalPairUnary_mk_polyTime
-      (encCanonicalPairUnary_formula_polyTime (fst encCanonicalPairUnary encUnary))
-      (snd encCanonicalPairUnary encUnary))
-  exact bool_or' (decide_eq' (encCanonicalPairUnary_formula_polyTime id') (const [[]]))
-    (anyWithInput hrange htest)
+  polytime [monotoneSep]
 
 private theorem monotoneSep_properties {S : ProofSystem encCNF UNSAT}
     {sep : CanonicalPairInstance → Bool}
@@ -229,19 +210,12 @@ theorem isWeaklyAutomatable_of_canonicalPair_mem_PromiseP {S : ProofSystem encCN
   let validCert : List Bool → Bool := fun π =>
     let y := decoderCanonicalPairUnary.decode π
     decide (y.bound ≤ π.length) && monotoneSep sep y
-  have hvalid : ComputableInPolyTime validCert encBits encBool :=
-    bool_and'
-      (unary_le'
-        (encCanonicalPairUnary_bound_polyTime decoderCanonicalPairUnary.computableInPolyTime)
-        length_bits)
-      ((computableInPolyTime_monotoneSep hsepPoly).comp
-        decoderCanonicalPairUnary.computableInPolyTime)
+  have hvalid : ComputableInPolyTime validCert encBits encBool := by
+    polytime [validCert]
   let T : ProofSystem encCNF UNSAT :=
     { toFun := fun π =>
         if validCert π then (decoderCanonicalPairUnary.decode π).formula else [[]]
-      computable := hvalid.ite'
-        (encCanonicalPairUnary_formula_polyTime decoderCanonicalPairUnary.computableInPolyTime)
-        (const [[]])
+      computable := by polytime
       range_eq := by
         refine Set.Subset.antisymm ?_ fun φ hφ => ?_
         · rintro _ ⟨π, rfl⟩
@@ -321,14 +295,25 @@ theorem ofDecider_isAutomatable {d : CNF ℕ → Bool}
   obtain ⟨π, hπ, _⟩ := hx
   exact ofDecider_enc cnfDecoder hd hL hφ₀ (hπ ▸ (ofDecider cnfDecoder hd hL hφ₀).mem π)
 
-private theorem isVerifier_UNSAT_compl :
-    IsVerifier encCNF Polynomial.X SAT.verifier UNSATᶜ := by
-  simpa only [← compl_SAT, compl_compl] using SAT.isVerifier
+/-- The certificates of `SAT.verifier`, as long as the encoded formula: the witness set of the
+complement of `UNSAT`. -/
+private abbrev satWitnesses : Set (CNF ℕ × List Bool) :=
+  searchGraph (verifierSearch encCNF Polynomial.X SAT.verifier)
+
+private theorem satWitnesses_mem_P : satWitnesses ∈ P (encProd encCNF encBits) :=
+  (verifierSearch_mem_FNP SAT.computableInPolyTime_verifier).2
+
+private theorem length_eq_of_mem_satWitnesses :
+    ∀ x ∈ satWitnesses, x.2.length = Polynomial.X.eval (encCNF x.1).length := fun _ hx => hx.1
+
+private theorem image_fst_satWitnesses : Prod.fst '' satWitnesses = UNSATᶜ := by
+  rw [image_fst_searchGraph, ← compl_SAT, compl_compl]
+  exact Set.ext fun φ => (SAT.isVerifier φ).symm
 
 /-- The canonical exhaustive truth-table refutation system on `UNSAT`, instantiating
 `Cslib.Complexity.ProofSystem.exhaustive`. -/
 noncomputable def unsatExhaustive : ProofSystem encCNF UNSAT :=
-  exhaustive cnfDecoder SAT.computableInPolyTime_verifier isVerifier_UNSAT_compl
+  exhaustive cnfDecoder satWitnesses_mem_P length_eq_of_mem_satWitnesses image_fst_satWitnesses
     empty_clause_mem_UNSAT
 
 /-- **Unconditional automatability of `unsatExhaustive`**: because `x.bound` is given in unary and
@@ -338,9 +323,8 @@ polynomial time and recovers a valid proof on every yes-instance. -/
 theorem unsatExhaustive_isAutomatable : unsatExhaustive.IsAutomatable := by
   let cap : CanonicalPairInstance → ℕ := fun x =>
     min (encCNF x.formula).length (Nat.log 2 x.bound)
-  have hcap : ComputableInPolyTime cap encCanonicalPairUnary encUnary :=
-    unary_min' ((encoding_length encCNF).comp (encCanonicalPairUnary_formula_polyTime id'))
-      (unary_log_two.comp (encCanonicalPairUnary_bound_polyTime id'))
+  have hcap : ComputableInPolyTime cap encCanonicalPairUnary encUnary := by
+    polytime [cap]
   have henum : ComputableInPolyTime (fun x => BitString.enumList (cap x))
       encCanonicalPairUnary (encList encBits) := by
     refine bitsEnumList_of_le_mul_log (c := 1) hcap fun x => ?_
@@ -355,11 +339,8 @@ theorem unsatExhaustive_isAutomatable : unsatExhaustive.IsAutomatable := by
   let A : CanonicalPairInstance → List Bool := fun x =>
     if decide (x.formula = [[]]) then []
     else delimit (encCNF x.formula) ++ List.replicate (2 ^ cap x) false
-  have hA : ComputableInPolyTime A encCanonicalPairUnary encBits :=
-    (decide_eq' (encCanonicalPairUnary_formula_polyTime id') (const [[]])).ite'
-      (const [])
-      (bitsAppend ((bitsFrame encCNF).comp (encCanonicalPairUnary_formula_polyTime id'))
-        ((bitsReplicate false).comp hpow))
+  have hA : ComputableInPolyTime A encCanonicalPairUnary encBits := by
+    polytime [A]
   refine ⟨A, hA, fun x hx => ?_⟩
   rw [yes_canonicalPair] at hx
   obtain ⟨π, hπ, hlen⟩ := hx
@@ -369,8 +350,8 @@ theorem unsatExhaustive_isAutomatable : unsatExhaustive.IsAutomatable := by
     rw [htriv]
     by_contra hne
     have hlog := eval_length_le_log_of_exhaustive_eq_of_ne cnfDecoder
-      SAT.computableInPolyTime_verifier isVerifier_UNSAT_compl empty_clause_mem_UNSAT
-      (π := []) rfl hne
+      satWitnesses_mem_P length_eq_of_mem_satWitnesses image_fst_satWitnesses
+      empty_clause_mem_UNSAT (π := []) rfl hne
     simp only [Polynomial.eval_X, List.length_nil, Nat.log_zero_right, Nat.le_zero,
       List.length_eq_zero_iff] at hlog
     have hnil : unsatExhaustive [] = [] := encCNF.injective hlog
@@ -378,14 +359,15 @@ theorem unsatExhaustive_isAutomatable : unsatExhaustive.IsAutomatable := by
   · rw [decide_eq_true_eq] at htriv
     have hlog : (encCNF x.formula).length ≤ Nat.log 2 π.length := by
       simpa only [Polynomial.eval_X] using eval_length_le_log_of_exhaustive_eq_of_ne cnfDecoder
-        SAT.computableInPolyTime_verifier isVerifier_UNSAT_compl empty_clause_mem_UNSAT hπ htriv
+        satWitnesses_mem_P length_eq_of_mem_satWitnesses image_fst_satWitnesses
+        empty_clause_mem_UNSAT hπ htriv
     have hcap_eq : cap x = (encCNF x.formula).length :=
       min_eq_left (hlog.trans (Nat.log_mono_right hlen))
     have hmem : x.formula ∈ UNSAT := hπ ▸ unsatExhaustive.mem π
     rw [hcap_eq]
     simpa only [unsatExhaustive, Polynomial.eval_X] using exhaustive_delimit_append_replicate
-      cnfDecoder SAT.computableInPolyTime_verifier isVerifier_UNSAT_compl empty_clause_mem_UNSAT
-      hmem
+      cnfDecoder satWitnesses_mem_P length_eq_of_mem_satWitnesses image_fst_satWitnesses
+      empty_clause_mem_UNSAT hmem
 
 end ProofSystem
 

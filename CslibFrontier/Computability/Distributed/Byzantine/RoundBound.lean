@@ -54,8 +54,9 @@ distinguish all-`false` from all-`true` in the fault-free (`F = ∅`) run:
   fault is already impossible, whereas at `n = 4, t = 2` Theorem 4 permits tolerating one fault
   while Theorem 3 rules out tolerating `t = 2` faults.)
 * For Boolean Byzantine agreement (`2 ≤ Fintype.card P`, `R ≤ t`), fault-threshold monotonicity
-  (`Protocol.SolvesByzantineAgreement.mono`) handles `R + 2 ≤ Fintype.card P`, while
-  `Protocol.not_solvesByzantineAgreement` (`NodeBound`) covers `2 ≤ Fintype.card P < R + 2 ≤ 3 * t`.
+  (`SyncProtocol.SolvesByzantineAgreement.mono`) handles `R + 2 ≤ Fintype.card P`, while
+  `SyncProtocol.not_solvesByzantineAgreement` (`NodeBound`) covers
+  `2 ≤ Fintype.card P < R + 2 ≤ 3 * t`.
 
 Even crash-like (silent-omission) schedules suffice. Fix a default message `m₀ : M`. A partial
 schedule `(C, alive)` up to round `k` designates at most `k` faulty processes `C` and specifies
@@ -137,7 +138,7 @@ private theorem state_crashAdv_eq (m₀ : M) (F : Finset P) (alive : ℕ → P �
   | 0, _ => rfl
   | r + 1, hr => by
     funext i
-    simp only [state, crashState, state_crashAdv_eq m₀ F alive x hF r (by omega)]
+    simp only [SyncProtocol.state, crashState, state_crashAdv_eq m₀ F alive x hF r (by omega)]
     refine congrArg _ (funext fun j => ?_)
     by_cases hj : j ∈ F <;> simp [hj, crashAdv, hF r (by omega)]
 
@@ -149,7 +150,7 @@ private theorem crashDecision_agree {R : ℕ}
     {i j : P} (hi : i ∉ C) (hj : j ∉ C) :
     π.output i (π.crashState m₀ alive x R i) = π.output j (π.crashState m₀ alive x R j) := by
   have heq := π.state_crashAdv_eq m₀ C alive x halive R le_rfl
-  simpa only [decision, heq] using hagr C hC (π.crashAdv m₀ alive x) x i hi j hj
+  simpa only [SyncProtocol.decision, heq] using hagr C hC (π.crashAdv m₀ alive x) x i hi j hj
 
 omit [DecidableEq P] in
 private theorem crashState_congr_lt (m₀ : M) {alive₁ alive₂ : ℕ → P → P → Bool} (x : P → Bool)
@@ -387,9 +388,9 @@ private theorem reindex_state {P Q S S' M M' : Type*} [DecidableEq P] [Decidable
       (reindex eP eS eM π).state F adv x r i =
         eS.symm (π.state (F.map eP.toEmbedding)
           (fun r j i => eM (adv r (eP.symm j) (eP.symm i))) (fun j => x (eP.symm j)) r (eP i))
-  | 0, i => by simp only [state, reindex, Equiv.symm_apply_apply]
+  | 0, i => by simp only [SyncProtocol.state, reindex, Equiv.symm_apply_apply]
   | r + 1, i => by
-    simp only [state, reindex_state]
+    simp only [SyncProtocol.state, reindex_state]
     simp only [reindex, Equiv.apply_symm_apply]
     congr 2
     funext j
@@ -401,8 +402,8 @@ private theorem reindex_decision {P Q S S' M M' : Type*} [DecidableEq P] [Decida
     (reindex eP eS eM π).decision F adv x R i =
       π.decision (F.map eP.toEmbedding)
         (fun r j i => eM (adv r (eP.symm j) (eP.symm i))) (fun j => x (eP.symm j)) R (eP i) := by
-  rw [decision, reindex_state]
-  simp only [reindex, decision, Equiv.apply_symm_apply]
+  rw [SyncProtocol.decision, reindex_state]
+  simp only [reindex, SyncProtocol.decision, Equiv.apply_symm_apply]
 
 private theorem solvesByzantineAgreement_reindex {P Q S S' M M' : Type*}
     [DecidableEq P] [DecidableEq Q] (eP : P ≃ Q) (eS : S' ≃ S) (eM : M' ≃ M)
@@ -419,19 +420,6 @@ private theorem solvesByzantineAgreement_reindex {P Q S S' M M' : Type*}
       (fun j hj => hv (eP.symm j) (by simpa only [Finset.mem_map_equiv] using hj))
       (eP i) (by simpa only [Finset.mem_map_equiv, Equiv.symm_apply_apply] using hi)
 
-/-- Protocols sharing `send` and `update` whose initial states agree at every process visit
-identical states at every round. -/
-private theorem state_eq_of_init_eq {P S M : Type*} [DecidableEq P]
-    (π₁ π₂ : Protocol P S M) (x₁ x₂ : P → Bool)
-    (hsend : π₁.send = π₂.send) (hupd : π₁.update = π₂.update)
-    (hinit : ∀ i, π₁.init i (x₁ i) = π₂.init i (x₂ i))
-    (F : Finset P) (adv : ℕ → P → P → M) :
-    ∀ r, π₁.state F adv x₁ r = π₂.state F adv x₂ r
-  | 0 => funext hinit
-  | r + 1 => funext fun i => by
-    simp only [Protocol.state, state_eq_of_init_eq π₁ π₂ x₁ x₂ hsend hupd hinit F adv r,
-      hsend, hupd]
-
 end Protocol
 
 /-! ### Interactive consistency and Fischer–Lynch Theorem 5 -/
@@ -442,46 +430,13 @@ processes `P` over value domain `V` ([Fischer and Lynch][FischerLynch1982], §§
 Process `i` starts with private value `inp i : V` in state `init i (inp i)`, exchanges
 point-to-point messages via `send` and `update` in synchronous rounds, and outputs a vector
 `output i s : P → V` estimating each process's private input. -/
-structure InteractiveProtocol (P V State Msg : Type*) where
-  /-- Initial state of process `i` with private input value `v : V`. -/
-  init : P → V → State
-  /-- `send r i s j`: message sent by `i` in state `s` to `j` in round `r + 1`. -/
-  send : ℕ → P → State → P → Msg
-  /-- `update r i s m`: state of `i` after round `r + 1`, where `m j` came from `j`. -/
-  update : ℕ → P → State → (P → Msg) → State
-  /-- Output vector `output i s : P → V` computed by process `i`, one coordinate per process. -/
-  output : P → State → P → V
+abbrev InteractiveProtocol (P V State Msg : Type*) := SyncProtocol P V (P → V) State Msg
 
 namespace InteractiveProtocol
 
 section Model
 
 variable {P V S M : Type*} [DecidableEq P] (π : InteractiveProtocol P V S M)
-
-/-- Local state of process `i` after `r` rounds on private inputs `inp : P → V`, inherited directly
-from `Protocol.state` on `π`'s underlying synchronous message-passing transitions. -/
-@[expose] def state (F : Finset P) (adv : ℕ → P → P → M) (inp : P → V) : ℕ → P → S :=
-  Protocol.state
-    { init := fun i _ => π.init i (inp i), send := π.send,
-      update := π.update, output := fun _ _ => false }
-    F adv (fun _ => false)
-
-/-- Any Boolean `Protocol` sharing `π.send` and `π.update` whose per-process initial state on `x`
-matches `π.init · (inp ·)` visits the exact same state `π.state F adv inp r` at every round `r`. -/
-private theorem protocol_state_eq (πB : Protocol P S M) (x : P → Bool) (inp : P → V)
-    (hsend : πB.send = π.send) (hupd : πB.update = π.update)
-    (hinit : ∀ i, πB.init i (x i) = π.init i (inp i))
-    (F : Finset P) (adv : ℕ → P → P → M) (r : ℕ) :
-    πB.state F adv x r = π.state F adv inp r :=
-  Protocol.state_eq_of_init_eq πB
-    { init := fun i _ => π.init i (inp i), send := π.send,
-      update := π.update, output := fun _ _ => false }
-    x (fun _ => false) hsend hupd hinit F adv r
-
-/-- Output vector computed by process `i` after `R` rounds. -/
-@[expose] def decision (F : Finset P) (adv : ℕ → P → P → M) (inp : P → V) (R : ℕ) (i : P) :
-    P → V :=
-  π.output i (π.state F adv inp R i)
 
 /-- `π` assures interactive consistency against at most `t` Byzantine faults in `R` rounds
 ([Fischer and Lynch][FischerLynch1982], §3, p. 184): whenever at most `t` processes are faulty,
@@ -529,11 +484,12 @@ theorem not_solvesInteractiveConsistency_of_rounds_le [Fintype P] [Nontrivial V]
   }
   have hstate (F : Finset P) (adv : ℕ → P → P → M) (x : P → Bool) :
       π₀.state F adv x R = π.state F adv (fun j => if x j then v₁ else v₀) R :=
-    π.protocol_state_eq π₀ x (fun j => if x j then v₁ else v₀) rfl rfl (fun _ => rfl) F adv R
+    SyncProtocol.state_eq_of_init_eq π₀ π x (fun j => if x j then v₁ else v₀)
+      rfl rfl (fun _ => rfl) F adv R
   have hR_solves := h.mono hR
   refine π₀.not_agreement_and_zero_unanimity (R := R) (by omega) ?_ (p₀ := p₀) ?_
   · intro F hF adv x i hi j hj
-    simp only [Protocol.decision, hstate, π₀]
+    simp only [SyncProtocol.decision, hstate, π₀]
     exact congrArg (fun vec => decide (vec p₀ = v₁))
       (hR_solves.agreement F hF adv (fun q => if x q then v₁ else v₀) i hi j hj)
   · intro adv
@@ -541,8 +497,8 @@ theorem not_solvesInteractiveConsistency_of_rounds_le [Fintype P] [Nontrivial V]
       (Finset.notMem_empty p₀) p₀ (Finset.notMem_empty p₀)
     have h₁ := hR_solves.validity ∅ (Nat.zero_le R) adv (fun _ => v₁) p₀
       (Finset.notMem_empty p₀) p₀ (Finset.notMem_empty p₀)
-    simp only [InteractiveProtocol.decision] at h₀ h₁
-    simp [Protocol.decision, hstate, π₀, h₀, h₁, hv]
+    simp only [SyncProtocol.decision] at h₀ h₁
+    simp [SyncProtocol.decision, hstate, π₀, h₀, h₁, hv]
 
 end Model
 
@@ -564,8 +520,8 @@ private theorem toByzantineAgreement_decision (F : Finset P) (adv : ℕ → P �
     π.toByzantineAgreement.decision F adv x R i =
       decide (Fintype.card P <
         2 * (Finset.univ.filter fun q => π.decision F adv x R i q).card) := by
-  rw [Protocol.decision,
-    π.protocol_state_eq π.toByzantineAgreement x x rfl rfl (fun _ => rfl) F adv R]
+  rw [SyncProtocol.decision,
+    SyncProtocol.state_eq_of_init_eq π.toByzantineAgreement π x x rfl rfl (fun _ => rfl) F adv R]
   rfl
 
 /-- When `2 * t < Fintype.card P`, strict majority over an `R`-round interactive consistency
@@ -603,11 +559,12 @@ For a finite process type `P`, fault bound `t`, and fixed decision round `R`, so
 synchronous protocol solves Byzantine agreement on `P` against `t` faults in `R` rounds if and only
 if `Fintype.card P ≤ 1` or both `3 * t < Fintype.card P` and `t + 1 ≤ R`:
 
-* `Fintype.card P ≤ 1`: solved in `0` rounds by `Protocol.ownInput`
-  (`Protocol.solvesByzantineAgreement_ownInput`).
+* `Fintype.card P ≤ 1`: solved in `0` rounds by `SyncProtocol.ownInput`
+  (`SyncProtocol.solvesByzantineAgreement_ownInput`).
 * `3 * t < Fintype.card P` and `t + 1 ≤ R`: solved by recursive oral messages `om`
   (`solvesByzantineAgreement_om`, [Lamport, Shostak and Pease][LamportShostakPease1982]).
-* `2 ≤ Fintype.card P ≤ 3 * t`: excluded by the node bound `Protocol.not_solvesByzantineAgreement`
+* `2 ≤ Fintype.card P ≤ 3 * t`: excluded by the node bound
+  `SyncProtocol.not_solvesByzantineAgreement`
   ([Fischer, Lynch and Merritt][FischerLynchMerritt1985]).
 * `2 ≤ Fintype.card P` and `R ≤ t`: excluded by the Boolean consensus round bound
   `Protocol.not_solvesByzantineAgreement_of_rounds_le` (adapted from
@@ -625,9 +582,9 @@ theorem exists_solvesByzantineAgreement_iff_full.{u, v, w} (P : Type u) [Fintype
   · rintro (h1 | ⟨h3, hR⟩)
     · have : Subsingleton P := Fintype.card_le_one_iff_subsingleton.1 h1
       exact ⟨ULift.{v} Bool, ULift.{w} Unit,
-        Protocol.reindex (Equiv.refl P) Equiv.ulift Equiv.ulift (Protocol.ownInput P),
+        Protocol.reindex (Equiv.refl P) Equiv.ulift Equiv.ulift (SyncProtocol.ownInput P Bool),
         Protocol.solvesByzantineAgreement_reindex (Equiv.refl P) Equiv.ulift Equiv.ulift
-          (Protocol.solvesByzantineAgreement_ownInput t R)⟩
+          (SyncProtocol.solvesByzantineAgreement_ownInput t R)⟩
     · let eP := Fintype.equivFin P
       exact ⟨ULift.{v} (List (Fin (Fintype.card P)) → Bool),
         ULift.{w} (List (Fin (Fintype.card P)) → Bool),

@@ -1133,80 +1133,52 @@ private theorem targetVal_mono {V : Type*} [Fintype V] (G : ParityGame V) [Decid
 
 private theorem treeValueIterFrom_spec {V : Type*} [Fintype V] [DecidableEq V]
     (G : ParityGame V) [DecidableRel G.adj] {h : ℕ} (T : OrdTree h)
-    (vList : List V) (hvList : ∀ u : V, u ∈ vList) :
-    ∀ μ : TreeMeasure V T,
-      let res := G.treeValueIterFrom T vList μ
-      G.IsTreeProgressMeasure T res.1 ∧
-      (∀ w : V, μ w ≤ res.1 w) ∧
-      (∀ ν : TreeMeasure V T, G.IsTreeProgressMeasure T ν → (∀ w, μ w ≤ ν w) →
-        ∀ w, res.1 w ≤ ν w) ∧
-      (∀ w : V, res.2.count w ≤ (res.1 w).val - (μ w).val) := by
-  intro μ
-  induction hpot : ∑ w : V, (T.leaves.length - (μ w).val)
-      using Nat.strong_induction_on generalizing μ with
-  | _ n ih =>
-    rw [treeValueIterFrom]
-    cases hf : vList.find? fun u => decide (μ u < G.targetVal T μ u) with
-    | none =>
-      refine ⟨fun u => (G.targetVal_le_iff T μ u).mp ?_, fun _ => le_rfl,
-        fun _ _ hle => hle, fun _ => Nat.zero_le _⟩
-      have hnot := List.find?_eq_none.mp hf u (hvList u)
-      exact not_lt.mp fun hlt => hnot (decide_eq_true hlt)
-    | some u =>
-      dsimp only
-      have hfb : decide (μ u < G.targetVal T μ u) = true :=
-        List.find?_some (p := fun u => decide (μ u < G.targetVal T μ u)) hf
-      have hlt : μ u < G.targetVal T μ u := of_decide_eq_true hfb
-      let μ' := Function.update μ u (G.targetVal T μ u)
-      have hdec : ∑ w : V, (T.leaves.length - (μ' w).val) < n :=
-        hpot ▸ potential_lt_of_update μ hlt
-      obtain ⟨hpm, hge, hmin, hcnt⟩ := ih _ hdec μ' rfl
-      refine ⟨hpm, fun w => ?_, fun ν hν hle => ?_, fun w => ?_⟩
-      · refine le_trans ?_ (hge w)
-        dsimp only [μ']
-        by_cases hwu : w = u
-        · subst hwu
-          rw [Function.update_self]
-          exact Nat.le_of_lt hlt
-        · rw [Function.update_of_ne hwu]
-      · refine hmin ν hν fun w => ?_
-        dsimp only [μ']
-        by_cases hwu : w = u
-        · subst hwu
-          rw [Function.update_self]
-          exact le_trans (G.targetVal_mono T hle w) ((G.targetVal_le_iff T ν w).mpr (hν w))
-        · rw [Function.update_of_ne hwu]
-          exact hle w
-      · have hcw := hcnt w
-        by_cases hwu : w = u
-        · subst hwu
-          rw [List.count_cons_self]
-          have h1 : (μ w).val < (μ' w).val := by
-            dsimp only [μ']
-            rw [Function.update_self]
-            exact hlt
-          have h2 : (μ' w).val ≤ ((G.treeValueIterFrom T vList μ').1 w).val := hge w
-          dsimp only [μ'] at h1 h2 hcw
-          omega
-        · rw [List.count_cons_of_ne (Ne.symm hwu)]
-          simpa only [μ', Function.update_of_ne hwu] using hcw
+    (vList : List V) (hvList : ∀ u : V, u ∈ vList) (μ : TreeMeasure V T) :
+    let res := G.treeValueIterFrom T vList μ
+    G.IsTreeProgressMeasure T res.1 ∧
+    (∀ w : V, μ w ≤ res.1 w) ∧
+    (∀ ν : TreeMeasure V T, G.IsTreeProgressMeasure T ν → (∀ w, μ w ≤ ν w) →
+      ∀ w, res.1 w ≤ ν w) ∧
+    (∀ w : V, res.2.count w ≤ (res.1 w).val - (μ w).val) := by
+  fun_induction G.treeValueIterFrom T vList μ with
+  | case1 μ hf =>
+    refine ⟨fun u => (G.targetVal_le_iff T μ u).mp ?_, fun _ => le_rfl,
+      fun _ _ hle => hle, fun _ => Nat.zero_le _⟩
+    have hnot := List.find?_eq_none.mp hf u (hvList u)
+    exact not_lt.mp fun hlt => hnot (decide_eq_true hlt)
+  | case2 μ u hf res ih =>
+    have hlt : μ u < G.targetVal T μ u :=
+      of_decide_eq_true (List.find?_some (p := fun u => decide (μ u < G.targetVal T μ u)) hf)
+    obtain ⟨hpm, hge, hmin, hcnt⟩ := ih
+    refine ⟨hpm, fun w => ?_, fun ν hν hle => ?_, fun w => ?_⟩
+    · refine le_trans ?_ (hge w)
+      by_cases hwu : w = u
+      · subst hwu; rw [Function.update_self]; exact Nat.le_of_lt hlt
+      · rw [Function.update_of_ne hwu]
+    · refine hmin ν hν fun w => ?_
+      by_cases hwu : w = u
+      · subst hwu
+        rw [Function.update_self]
+        exact le_trans (G.targetVal_mono T hle w) ((G.targetVal_le_iff T ν w).mpr (hν w))
+      · rw [Function.update_of_ne hwu]; exact hle w
+    · have hcw := hcnt w
+      by_cases hwu : w = u
+      · subst hwu
+        rw [List.count_cons_self]
+        have h2 := hge w
+        rw [Function.update_self] at h2 hcw
+        dsimp only [res]
+        omega
+      · rw [List.count_cons_of_ne (Ne.symm hwu)]
+        simpa only [Function.update_of_ne hwu] using hcw
 
 private theorem list_sum_map_eq_sum_count {V : Type*} [Fintype V] [DecidableEq V]
     (L : List V) (f : V → ℕ) :
     (L.map f).sum = ∑ w : V, L.count w * f w := by
-  induction L with
-  | nil => simp
-  | cons a rest ih =>
-    simp only [List.map_cons, List.sum_cons, ih]
-    have hpt : ∀ w : V, (a :: rest).count w * f w =
-        rest.count w * f w + (if w = a then f w else 0) := by
-      intro w
-      by_cases hwa : w = a
-      · subst hwa
-        simp only [List.count_cons_self, ↓reduceIte, Nat.add_mul, Nat.one_mul]
-      · simp only [List.count_cons_of_ne (Ne.symm hwa), hwa, ↓reduceIte, add_zero]
-    simp_rw [hpt]
-    rw [sum_add_distrib, sum_ite_eq' univ a, ite_eq_left (mem_univ a), Nat.add_comm]
+  rw [Finset.sum_list_map_count]
+  simp only [nsmul_eq_mul, Nat.cast_id]
+  refine Finset.sum_subset (Finset.subset_univ _) fun w _ hw => ?_
+  rw [List.count_eq_zero_of_not_mem (mt List.mem_toFinset.mpr hw), Nat.zero_mul]
 
 /-- Exact correctness and combinatorial lifted-vertex out-degree sum bound
 `(res.2.map G.outDeg).sum ≤ G.edgeCount * T.leafCount` for universal-tree value iteration
@@ -1476,117 +1448,99 @@ private theorem jlTree_embeds_three_way {h : ℕ} {cs csL csR : List (OrdTree h)
 ([JurdzinskiLazic2017]). -/
 theorem jlTree_isUniversalTree (n h : ℕ) :
     (jlTree n h).WellTrimmed ∧ IsUniversalTree n h (jlTree n h) := by
-  induction h generalizing n with
-  | zero =>
-    refine ⟨?_, fun S _ _ => ?_⟩
-    · rw [jlTree]
-      trivial
-    · cases S
-      rw [jlTree]
-      exact .leaf
-  | succ h ihH =>
-    induction n using Nat.strong_induction_on with
-    | _ n ihN =>
-      cases n with
-      | zero =>
-        rw [jlTree]
-        refine ⟨fun _ h => absurd h List.not_mem_nil, fun S hwt hcnt => ?_⟩
-        rw [eq_nil_of_wellTrimmed_leafCount_zero hwt hcnt]
-        exact .node Fin.elim0 (fun i => Fin.elim0 i) (fun i => Fin.elim0 i)
-      | succ n =>
-        obtain ⟨hL_wt, hL_univ⟩ := ihN ((n + 1) / 2) (Nat.div_lt_self (Nat.succ_pos n) (by decide))
-        obtain ⟨hR_wt, hR_univ⟩ := ihN (n - (n + 1) / 2) (by omega)
-        obtain ⟨hM_wt, hM_univ⟩ := ihH (n + 1)
-        let csL : List (OrdTree h) := jlTree ((n + 1) / 2) (h + 1)
-        let csR : List (OrdTree h) := jlTree (n - (n + 1) / 2) (h + 1)
-        let mid : OrdTree h := jlTree (n + 1) h
-        rw [show jlTree (n + 1) (h + 1) = .node (csL ++ [mid] ++ csR) by rw [jlTree]]
-        refine ⟨fun c hc => ?_, fun S hS_wt hS_cnt => ?_⟩
-        · simp only [List.mem_append, List.mem_singleton] at hc
-          rcases hc with (hcL | rfl) | hcR
-          · exact hL_wt c hcL
-          · exact ⟨jlTree_leafCount_pos (Nat.succ_pos n) h, hM_wt⟩
-          · exact hR_wt c hcR
-        · let cs : List (OrdTree h) := S
-          change (OrdTree.node cs).Embeds (.node (csL ++ [mid] ++ csR))
-          by_cases hsum : (cs.map OrdTree.leafCount).sum ≤ (n + 1) / 2
-          · exact jlTree_embeds_left (hL_univ (.node cs) hS_wt hsum)
-          · obtain ⟨m, hm1, hm2⟩ := exists_median_split cs ((n + 1) / 2) (not_le.mp hsum)
-            have hsuf_cnt : (OrdTree.node (cs.drop (m.val + 1))).leafCount ≤ n - (n + 1) / 2 := by
-              have hsum_eq : (cs.map OrdTree.leafCount).sum =
-                  ((cs.take (m.val + 1)).map OrdTree.leafCount).sum +
-                  ((cs.drop (m.val + 1)).map OrdTree.leafCount).sum := by
-                conv_lhs =>
-                  rw [← List.take_append_drop (m.val + 1) cs, List.map_append, List.sum_append]
-              change ((cs.drop (m.val + 1)).map OrdTree.leafCount).sum ≤ n - (n + 1) / 2
-              change (cs.map OrdTree.leafCount).sum ≤ n + 1 at hS_cnt
-              omega
-            have hmid_cnt : cs[m].leafCount ≤ n + 1 :=
-              le_trans (List.le_sum_of_mem (List.mem_map_of_mem (List.getElem_mem m.isLt))) hS_cnt
-            exact jlTree_embeds_three_way m
-              (hL_univ (.node (cs.take m.val)) (fun c hc => hS_wt c (List.mem_of_mem_take hc)) hm1)
-              (hM_univ cs[m] (hS_wt _ (List.getElem_mem m.isLt)).2 hmid_cnt)
-              (hR_univ (.node (cs.drop (m.val + 1)))
-                (fun c hc => hS_wt c (List.mem_of_mem_drop hc)) hsuf_cnt)
+  fun_induction jlTree n h with
+  | case1 n =>
+    exact ⟨trivial, fun S _ _ => by cases S; exact .leaf⟩
+  | case2 h =>
+    refine ⟨fun _ h => absurd h List.not_mem_nil, fun S hwt hcnt => ?_⟩
+    rw [eq_nil_of_wellTrimmed_leafCount_zero hwt hcnt]
+    exact .node Fin.elim0 (fun i => Fin.elim0 i) (fun i => Fin.elim0 i)
+  | case3 n h csL csR ihL ihR ihM =>
+    obtain ⟨hL_wt, hL_univ⟩ := ihL
+    obtain ⟨hR_wt, hR_univ⟩ := ihR
+    obtain ⟨hM_wt, hM_univ⟩ := ihM
+    let mid : OrdTree h := jlTree (n + 1) h
+    refine ⟨fun c hc => ?_, fun S hS_wt hS_cnt => ?_⟩
+    · simp only [List.mem_append, List.mem_singleton] at hc
+      rcases hc with (hcL | rfl) | hcR
+      · exact hL_wt c hcL
+      · exact ⟨jlTree_leafCount_pos (Nat.succ_pos n) h, hM_wt⟩
+      · exact hR_wt c hcR
+    · let cs : List (OrdTree h) := S
+      change (OrdTree.node cs).Embeds (.node (csL ++ [mid] ++ csR))
+      by_cases hsum : (cs.map OrdTree.leafCount).sum ≤ (n + 1) / 2
+      · exact jlTree_embeds_left (hL_univ (.node cs) hS_wt hsum)
+      · obtain ⟨m, hm1, hm2⟩ := exists_median_split cs ((n + 1) / 2) (not_le.mp hsum)
+        have hsuf_cnt : (OrdTree.node (cs.drop (m.val + 1))).leafCount ≤ n - (n + 1) / 2 := by
+          have hsum_eq : (cs.map OrdTree.leafCount).sum =
+              ((cs.take (m.val + 1)).map OrdTree.leafCount).sum +
+              ((cs.drop (m.val + 1)).map OrdTree.leafCount).sum := by
+            conv_lhs =>
+              rw [← List.take_append_drop (m.val + 1) cs, List.map_append, List.sum_append]
+          change ((cs.drop (m.val + 1)).map OrdTree.leafCount).sum ≤ n - (n + 1) / 2
+          change (cs.map OrdTree.leafCount).sum ≤ n + 1 at hS_cnt
+          omega
+        have hmid_cnt : cs[m].leafCount ≤ n + 1 :=
+          le_trans (List.le_sum_of_mem (List.mem_map_of_mem (List.getElem_mem m.isLt))) hS_cnt
+        exact jlTree_embeds_three_way m
+          (hL_univ (.node (cs.take m.val)) (fun c hc => hS_wt c (List.mem_of_mem_take hc)) hm1)
+          (hM_univ cs[m] (hS_wt _ (List.getElem_mem m.isLt)).2 hmid_cnt)
+          (hR_univ (.node (cs.drop (m.val + 1)))
+            (fun c hc => hS_wt c (List.mem_of_mem_drop hc)) hsuf_cnt)
 
 /-- Sharp binomial upper bound on `jlTree n h` (`n ≥ 1, h ≥ 0`) ([JurdzinskiLazic2017]). -/
 theorem jlTree_leafCount_le_choose {n : ℕ} (hn : 1 ≤ n) (h : ℕ) :
     (jlTree n h).leafCount ≤ n * Nat.choose (Nat.log 2 n + h) h := by
-  induction h generalizing n with
-  | zero =>
-    rw [jlTree]
+  fun_induction jlTree n h with
+  | case1 n =>
     simp only [OrdTree.leafCount, Nat.add_zero, Nat.choose_zero_right, mul_one]
     exact hn
-  | succ h ihH =>
-    induction n using Nat.strong_induction_on with
-    | _ n ihN =>
-      obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (n := n) (by omega)
-      rw [jlTree_leafCount_succ]
-      by_cases hm0 : m = 0
-      · subst hm0
-        have h0 : (0 + 1) / 2 = 0 := rfl
-        have h1 : 0 - (0 + 1) / 2 = 0 := rfl
-        rw [h0, h1, jlTree_leafCount_zero_succ, zero_add, add_zero]
-        have hmid := ihH le_rfl
-        simpa only [Nat.log_one_right, zero_add, Nat.choose_self, mul_one] using hmid
-      · have hlog_half : ∀ a : ℕ, 1 ≤ a → 2 * a ≤ m + 1 →
-            Nat.log 2 a + 1 ≤ Nat.log 2 (m + 1) := fun a ha h2a => by
-          rw [show Nat.log 2 a + 1 = Nat.log 2 (2 * a) by
-            rw [Nat.mul_comm 2 a, Nat.log_mul_base (by decide) (by omega)]]
-          exact Nat.log_mono_right h2a
-        let a := (m + 1) / 2
-        let b := m - (m + 1) / 2
-        have hhalf_le : ∀ x : ℕ, 2 * x ≤ m + 1 →
-            (jlTree x (h + 1)).leafCount ≤
-              x * Nat.choose (Nat.log 2 (m + 1) + h) (h + 1) := fun x h2x => by
-          by_cases hx0 : x = 0
-          · rw [hx0, jlTree_leafCount_zero_succ]
-            exact Nat.zero_le _
-          · have hx1 : 1 ≤ x := by omega
-            have h1 := ihN x (by omega) hx1
-            have hlog_x : Nat.log 2 x + (h + 1) ≤ Nat.log 2 (m + 1) + h := by
-              have := hlog_half x hx1 h2x
-              omega
-            exact le_trans h1 (Nat.mul_le_mul_left x (Nat.choose_le_choose (h + 1) hlog_x))
-        have hL_le := hhalf_le a (by omega)
-        have hR_le := hhalf_le b (by omega)
-        have hM_le : (jlTree (m + 1) h).leafCount ≤
-            (m + 1) * Nat.choose (Nat.log 2 (m + 1) + h) h := ihH hn
-        have hab : a + b ≤ m + 1 := by omega
-        calc (jlTree a (h + 1)).leafCount + (jlTree (m + 1) h).leafCount +
-              (jlTree b (h + 1)).leafCount
-            ≤ a * Nat.choose (Nat.log 2 (m + 1) + h) (h + 1) +
-              (m + 1) * Nat.choose (Nat.log 2 (m + 1) + h) h +
-              b * Nat.choose (Nat.log 2 (m + 1) + h) (h + 1) := by omega
-          _ = (a + b) * Nat.choose (Nat.log 2 (m + 1) + h) (h + 1) +
-              (m + 1) * Nat.choose (Nat.log 2 (m + 1) + h) h := by ring
-          _ ≤ (m + 1) * Nat.choose (Nat.log 2 (m + 1) + h) (h + 1) +
-              (m + 1) * Nat.choose (Nat.log 2 (m + 1) + h) h :=
-              Nat.add_le_add_right (Nat.mul_le_mul_right _ hab) _
-          _ = (m + 1) * (Nat.choose (Nat.log 2 (m + 1) + h) h +
-              Nat.choose (Nat.log 2 (m + 1) + h) (h + 1)) := by ring
-          _ = (m + 1) * Nat.choose (Nat.log 2 (m + 1) + (h + 1)) (h + 1) := by
-              rw [← Nat.add_assoc, Nat.choose_succ_succ]
+  | case2 => omega
+  | case3 n h csL csR ihL ihR ihM =>
+    have hlog_half : ∀ a : ℕ, 1 ≤ a → 2 * a ≤ n + 1 →
+        Nat.log 2 a + 1 ≤ Nat.log 2 (n + 1) := fun a ha h2a => by
+      rw [show Nat.log 2 a + 1 = Nat.log 2 (2 * a) by
+        rw [Nat.mul_comm 2 a, Nat.log_mul_base (by decide) (by omega)]]
+      exact Nat.log_mono_right h2a
+    let a := (n + 1) / 2
+    let b := n - (n + 1) / 2
+    have hhalf_le : ∀ (x : ℕ), 2 * x ≤ n + 1 →
+        (1 ≤ x → (jlTree x (h + 1)).leafCount ≤ x * Nat.choose (Nat.log 2 x + (h + 1)) (h + 1)) →
+        (jlTree x (h + 1)).leafCount ≤
+          x * Nat.choose (Nat.log 2 (n + 1) + h) (h + 1) := fun x h2x ihx => by
+      by_cases hx0 : x = 0
+      · rw [hx0, jlTree_leafCount_zero_succ]
+        exact Nat.zero_le _
+      · have hx1 : 1 ≤ x := by omega
+        have hlog_x : Nat.log 2 x + (h + 1) ≤ Nat.log 2 (n + 1) + h := by
+          have := hlog_half x hx1 h2x
+          omega
+        exact le_trans (ihx hx1) (Nat.mul_le_mul_left x (Nat.choose_le_choose (h + 1) hlog_x))
+    have hL_le := hhalf_le a (by omega) ihL
+    have hR_le := hhalf_le b (by omega) ihR
+    have hM_le := ihM (Nat.succ_pos n)
+    have hab : a + b ≤ n + 1 := by omega
+    have hlc : (OrdTree.node (csL ++ [jlTree (n + 1) h] ++ csR)).leafCount =
+        (jlTree a (h + 1)).leafCount + (jlTree (n + 1) h).leafCount +
+        (jlTree b (h + 1)).leafCount := by
+      simp only [OrdTree.leafCount, List.map_append, List.map_singleton, List.sum_append,
+        List.sum_singleton]
+      rfl
+    rw [hlc]
+    calc (jlTree a (h + 1)).leafCount + (jlTree (n + 1) h).leafCount +
+          (jlTree b (h + 1)).leafCount
+        ≤ a * Nat.choose (Nat.log 2 (n + 1) + h) (h + 1) +
+          (n + 1) * Nat.choose (Nat.log 2 (n + 1) + h) h +
+          b * Nat.choose (Nat.log 2 (n + 1) + h) (h + 1) := by omega
+      _ = (a + b) * Nat.choose (Nat.log 2 (n + 1) + h) (h + 1) +
+          (n + 1) * Nat.choose (Nat.log 2 (n + 1) + h) h := by ring
+      _ ≤ (n + 1) * Nat.choose (Nat.log 2 (n + 1) + h) (h + 1) +
+          (n + 1) * Nat.choose (Nat.log 2 (n + 1) + h) h :=
+          Nat.add_le_add_right (Nat.mul_le_mul_right _ hab) _
+      _ = (n + 1) * (Nat.choose (Nat.log 2 (n + 1) + h) h +
+          Nat.choose (Nat.log 2 (n + 1) + h) (h + 1)) := by ring
+      _ = (n + 1) * Nat.choose (Nat.log 2 (n + 1) + (h + 1)) (h + 1) := by
+          rw [← Nat.add_assoc, Nat.choose_succ_succ]
 
 private theorem choose_add_le_pow {h M : ℕ} (hM : h + 1 ≤ M) :
     ∀ k : ℕ, Nat.choose (k + h) k ≤ M ^ k
@@ -2072,72 +2026,59 @@ private theorem unorderedUnivTree_sorted_rank_bound {h n : ℕ} (cs : List (OrdT
 
 private theorem unorderedUnivTree_isUniversal (n h : ℕ) :
     IsUnorderedUniversalTree n h (unorderedUnivTree n h) := by
-  induction h generalizing n with
-  | zero =>
+  fun_induction unorderedUnivTree n h with
+  | case1 =>
     intro S _ _
     cases S
-    rw [unorderedUnivTree]
     exact .leaf
-  | succ h ih =>
-    cases n with
-    | zero =>
-      intro S hS_wt hS_cnt
-      rw [eq_nil_of_wellTrimmed_leafCount_zero hS_wt hS_cnt, unorderedUnivTree]
-      exact .node Fin.elim0 (fun i => Fin.elim0 i) (fun i => Fin.elim0 i)
-    | succ n =>
-      intro S hS_wt hS_cnt
-      let cs : List (OrdTree h) := S
-      obtain ⟨rank, hrank_inj, hrank_le⟩ := unorderedUnivTree_sorted_rank_bound cs hS_wt hS_cnt
-      change (OrdTree.node cs).UnorderedEmbeds (unorderedUnivTree (n + 1) (h + 1))
-      rw [unorderedUnivTree]
-      let ds := (List.range (n + 1)).map fun k => unorderedUnivTree ((n + 1) / (k + 1)) h
-      have hlen_ds : ∀ i : Fin cs.length, (rank i).val < ds.length := fun i => by
-        simp only [ds, List.length_map, List.length_range]
-        exact (rank i).isLt
-      let f : Fin cs.length → Fin ds.length := fun i => ⟨(rank i).val, hlen_ds i⟩
-      refine .node f (fun _ _ hij => hrank_inj (Fin.ext (Fin.mk.inj hij))) (fun i => ?_)
-      have hget : ds[f i] = unorderedUnivTree ((n + 1) / ((rank i).val + 1)) h := by
-        simp only [ds, f, Fin.getElem_fin, List.getElem_map, List.getElem_range]
-      rw [hget]
-      exact ih ((n + 1) / ((rank i).val + 1)) cs[i]
-        (hS_wt cs[i] (List.getElem_mem i.isLt)).2 (hrank_le i)
+  | case2 =>
+    intro S hS_wt hS_cnt
+    rw [eq_nil_of_wellTrimmed_leafCount_zero hS_wt hS_cnt]
+    exact .node Fin.elim0 (fun i => Fin.elim0 i) (fun i => Fin.elim0 i)
+  | case3 n h ih =>
+    intro S hS_wt hS_cnt
+    let cs : List (OrdTree h) := S
+    obtain ⟨rank, hrank_inj, hrank_le⟩ := unorderedUnivTree_sorted_rank_bound cs hS_wt hS_cnt
+    let ds := (List.range (n + 1)).map fun k => unorderedUnivTree ((n + 1) / (k + 1)) h
+    have hlen_ds : ∀ i : Fin cs.length, (rank i).val < ds.length := fun i => by
+      simp only [ds, List.length_map, List.length_range]
+      exact (rank i).isLt
+    let f : Fin cs.length → Fin ds.length := fun i => ⟨(rank i).val, hlen_ds i⟩
+    refine .node f (fun _ _ hij => hrank_inj (Fin.ext (Fin.mk.inj hij))) (fun i => ?_)
+    have hget : ds[f i] = unorderedUnivTree ((n + 1) / ((rank i).val + 1)) h := by
+      simp only [ds, f, Fin.getElem_fin, List.getElem_map, List.getElem_range]
+    rw [hget]
+    exact ih (rank i).val cs[i] (hS_wt cs[i] (List.getElem_mem i.isLt)).2 (hrank_le i)
 
 private theorem unorderedUnivTree_leafCount_eq (n h : ℕ) (hnh : 1 ≤ n ∨ 1 ≤ h) :
     (unorderedUnivTree n h).leafCount = universalTreeLB n h := by
-  induction h generalizing n with
-  | zero =>
+  fun_induction unorderedUnivTree n h with
+  | case1 n =>
     rcases hnh with hn | hh
     · obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (n := n) (by omega)
-      simp [unorderedUnivTree, universalTreeLB, OrdTree.leafCount]
+      simp [universalTreeLB, OrdTree.leafCount]
     · exact absurd hh (Nat.not_succ_le_zero 0)
-  | succ h ih =>
-    cases n with
-    | zero => simp [unorderedUnivTree, universalTreeLB, OrdTree.leafCount]
-    | succ n =>
-      rw [unorderedUnivTree, OrdTree.leafCount, universalTreeLB, List.map_map]
-      have hlist : ((List.range (n + 1)).map
-            (OrdTree.leafCount ∘ fun k => unorderedUnivTree ((n + 1) / (k + 1)) h)).sum =
-          ∑ k ∈ range (n + 1), universalTreeLB ((n + 1) / (k + 1)) h := by
-        have hmap : (List.range (n + 1)).map
-              (OrdTree.leafCount ∘ fun k => unorderedUnivTree ((n + 1) / (k + 1)) h) =
-            (List.range (n + 1)).map fun k => universalTreeLB ((n + 1) / (k + 1)) h := by
-          refine List.map_congr_left fun k hk => ?_
-          exact ih ((n + 1) / (k + 1))
-            (Or.inl (Nat.div_pos (List.mem_range.mp hk) (Nat.succ_pos k)))
-        rw [hmap, ← List.sum_toFinset _ List.nodup_range]
-        have hto : (List.range (n + 1)).toFinset = range (n + 1) := by
-          ext k
-          simp
-        rw [hto]
-      rw [hlist]
-      refine sum_bij (fun k _ => k + 1)
-        (fun k hk => mem_Icc.mpr ⟨Nat.succ_pos k, List.mem_range.mp (by simpa using hk)⟩)
-        (fun _ _ _ _ h => Nat.succ.inj h)
-        (fun δ hδ => ⟨δ - 1, mem_range.mpr ?_, ?_⟩) (fun _ _ => rfl)
-      · have := mem_Icc.mp hδ
-        omega
-      · have := mem_Icc.mp hδ
-        omega
+  | case2 => simp [universalTreeLB, OrdTree.leafCount]
+  | case3 n h ih =>
+    rw [OrdTree.leafCount, universalTreeLB, List.map_map]
+    have hlist : ((List.range (n + 1)).map
+          (OrdTree.leafCount ∘ fun k => unorderedUnivTree ((n + 1) / (k + 1)) h)).sum =
+        ∑ k ∈ range (n + 1), universalTreeLB ((n + 1) / (k + 1)) h := by
+      have hmap : (List.range (n + 1)).map
+            (OrdTree.leafCount ∘ fun k => unorderedUnivTree ((n + 1) / (k + 1)) h) =
+          (List.range (n + 1)).map fun k => universalTreeLB ((n + 1) / (k + 1)) h :=
+        List.map_congr_left fun k hk =>
+          ih k (Or.inl (Nat.div_pos (List.mem_range.mp hk) (Nat.succ_pos k)))
+      rw [hmap, ← List.sum_toFinset _ List.nodup_range]
+      have hto : (List.range (n + 1)).toFinset = range (n + 1) := by ext k; simp
+      rw [hto]
+    rw [hlist]
+    refine sum_bij (fun k _ => k + 1)
+      (fun k hk => mem_Icc.mpr ⟨Nat.succ_pos k, List.mem_range.mp (by simpa using hk)⟩)
+      (fun _ _ _ _ h => Nat.succ.inj h)
+      (fun δ hδ => ⟨δ - 1, mem_range.mpr ?_, ?_⟩) (fun _ _ => rfl)
+    · have := mem_Icc.mp hδ; omega
+    · have := mem_Icc.mp hδ; omega
 
 /-- Exact sharpness of `universalTreeLB` for unordered universality across all `(n, h) ≠ (0, 0)`,
 meeting `universalTreeLB_le_leafCount` on the exact same predicate `IsUnorderedUniversalTree`
@@ -2181,35 +2122,30 @@ private theorem universalTreeLB_ge_add_half {n : ℕ} (hn : 2 ≤ n) (h : ℕ) :
   have ⟨hγ1, hγ2⟩ := mem_Icc.mp hγ
   exact mem_Icc.mpr ⟨by omega, by omega⟩
 
-private theorem choose_le_universalTreeLB (h : ℕ) :
-    ∀ {n : ℕ}, 1 ≤ n → Nat.choose (Nat.log 2 n + h) h ≤ universalTreeLB n h := by
-  induction h with
+private theorem choose_le_universalTreeLB (h : ℕ) {n : ℕ} (hn : 1 ≤ n) :
+    Nat.choose (Nat.log 2 n + h) h ≤ universalTreeLB n h := by
+  generalize hs : Nat.log 2 n + h = s
+  induction s generalizing h n with
   | zero =>
-    intro n hn
-    obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (n := n) (by omega)
-    simp [universalTreeLB]
-  | succ h ihH =>
-    intro n
-    induction n using Nat.strong_induction_on with
-    | _ n ihN =>
-      intro hn
-      by_cases hn1 : n = 1
-      · subst hn1
-        simp [universalTreeLB_one]
-      · have hn2 : 2 ≤ n := by omega
-        have hhalf_pos : 1 ≤ n / 2 := by omega
-        have hhalf_lt : n / 2 < n := Nat.div_lt_self (by omega) (by decide)
-        have hlog_half : Nat.log 2 (n / 2) + 1 = Nat.log 2 n := by
-          rw [Nat.log_of_one_lt_of_le (by decide) hn2, Nat.add_comm]
-        have h1 := ihH hn
-        have h2 := ihN (n / 2) hhalf_lt hhalf_pos
-        have harg : Nat.log 2 (n / 2) + (h + 1) = Nat.log 2 n + h := by omega
-        rw [harg] at h2
-        calc Nat.choose (Nat.log 2 n + (h + 1)) (h + 1)
-            = Nat.choose (Nat.log 2 n + h) h + Nat.choose (Nat.log 2 n + h) (h + 1) := by
-              rw [← Nat.add_assoc, Nat.choose_succ_succ]
-          _ ≤ universalTreeLB n h + universalTreeLB (n / 2) (h + 1) := Nat.add_le_add h1 h2
-          _ ≤ universalTreeLB n (h + 1) := universalTreeLB_ge_add_half hn2 h
+    match h, n with
+    | 0, _ + 1 => simp [universalTreeLB]
+    | _, 0 => cases hn
+    | _ + 1, _ => cases hs
+  | succ s ih =>
+    match h, n with
+    | 0, _ + 1 => simp [universalTreeLB]
+    | _, 0 => cases hn
+    | _ + 1, 1 => simp [← hs, universalTreeLB_one]
+    | h + 1, n + 2 =>
+      have hn2 : 2 ≤ n + 2 := Nat.le_add_left 2 n
+      have hlog := Nat.log_of_one_lt_of_le (by decide) hn2
+      calc Nat.choose (s + 1) (h + 1)
+          = Nat.choose s h + Nat.choose s (h + 1) := Nat.choose_succ_succ s h
+        _ ≤ universalTreeLB (n + 2) h + universalTreeLB ((n + 2) / 2) (h + 1) :=
+            Nat.add_le_add (ih h hn (Nat.succ.inj hs))
+              (ih (h + 1) (Nat.div_pos hn2 (by decide))
+                (Nat.succ.inj (by rwa [hlog, Nat.add_right_comm] at hs)))
+        _ ≤ universalTreeLB (n + 2) (h + 1) := universalTreeLB_ge_add_half hn2 h
 
 private theorem pow_le_choose_mul (q k : ℕ) : q ^ k ≤ Nat.choose (q * k) k := by
   by_cases hq : q = 0
@@ -2239,19 +2175,16 @@ private theorem pow_le_choose_mul (q k : ℕ) : q ^ k ≤ Nat.choose (q * k) k :
     rw [Nat.descFactorial_self, Nat.descFactorial_eq_factorial_mul_choose, Nat.mul_comm] at hfull
     exact Nat.le_of_mul_le_mul_left hfull (Nat.factorial_pos k)
 
-private theorem le_two_pow_half_ceil : ∀ k : ℕ, 4 ≤ k → k ≤ 2 ^ (k - k / 2) := by
-  intro k
-  induction k using Nat.strong_induction_on with
-  | _ k ih =>
-    intro hk
-    by_cases hlt : k < 6
-    · have : k = 4 ∨ k = 5 := by omega
-      rcases this with rfl | rfl <;> decide
-    · have hk2 : 4 ≤ k - 2 := by omega
-      have hih := ih (k - 2) (by omega) hk2
-      have hexp : k - k / 2 = (k - 2 - (k - 2) / 2) + 1 := by omega
-      rw [hexp, pow_succ]
-      omega
+private theorem le_two_pow_half_ceil (k : ℕ) (hk : 4 ≤ k) : k ≤ 2 ^ (k - k / 2) := by
+  have hpow : ∀ d : ℕ, 2 * (d + 2) ≤ 2 ^ (d + 2) := fun d => by
+    induction d with
+    | zero => decide
+    | succ d ih => rw [pow_succ]; omega
+  have hm : 2 ≤ k - k / 2 := by omega
+  have h2m : k ≤ 2 * (k - k / 2) := by omega
+  have h := hpow (k - k / 2 - 2)
+  rw [Nat.sub_add_cancel hm] at h
+  exact le_trans h2m h
 
 /-- Two-sided all-`(n, h)` binomial pincer (`C(⌊log₂ n⌋ + h, h) ≤ T.leafCount` for every
 **unordered** `(n, h)`-universal tree `T`, matched from above by `jlTree n h` with

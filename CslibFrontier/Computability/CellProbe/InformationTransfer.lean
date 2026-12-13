@@ -115,22 +115,15 @@ theorem readBeforeWriteCells_pure (a : α) (m : Mem S w) :
 `#(t.readBeforeWriteCells m) ≤ t.probes m`. -/
 theorem card_readBeforeWriteCells_le_probes (t : ProbeTree S w α) (m : Mem S w) :
     #(t.readBeforeWriteCells m) ≤ t.probes m := by
+  refine (Finset.card_le_card ?_).trans (t.card_probedCells_le_probes m)
   induction t generalizing m with
-  | pure a => simp
+  | pure _ => exact Finset.Subset.refl _
   | liftBind q cont ih =>
     cases q with
-    | read i =>
-      change #(insert i (readBeforeWriteCells (cont (m i)) m)) ≤ 1 + probes (cont (m i)) m
-      have h1 := Finset.card_insert_le i (readBeforeWriteCells (cont (m i)) m)
-      have h2 := ih (m i) m
-      omega
+    | read i => exact Finset.insert_subset_insert i (ih (m i) m)
     | write i v =>
-      change #((readBeforeWriteCells (cont PUnit.unit) (Function.update m i v)).erase i) ≤
-        1 + probes (cont PUnit.unit) (Function.update m i v)
-      have h1 := Finset.card_erase_le (s := readBeforeWriteCells (cont PUnit.unit)
-        (Function.update m i v)) (a := i)
-      have h2 := ih PUnit.unit (Function.update m i v)
-      omega
+      exact (Finset.erase_subset i _).trans
+        ((ih PUnit.unit (Function.update m i v)).trans (Finset.subset_insert i _))
 
 /-- Cells outside `t.writtenCells m` retain their contents in `(t.run m).2`. -/
 theorem nextMem_eq_of_notMem_writtenCells (t : ProbeTree S w α) (m : Mem S w) {c : Fin S}
@@ -321,14 +314,9 @@ theorem card_readBeforeWriteInterval_le_probesInterval (D : IndexedScheme Op Res
 theorem nextMem_runInterval_eq_of_notMem_writtenCellsInterval (D : IndexedScheme Op Result cells w)
     (t₀ : ℕ) (m : Mem cells w) (ops : List Op) {c : Fin cells}
     (hc : c ∉ D.writtenCellsInterval t₀ m ops) :
-    (D.runInterval t₀ m ops).2 c = m c := by
-  induction ops generalizing t₀ m with
-  | nil => rfl
-  | cons o rest ih =>
-    simp only [writtenCellsInterval_cons, Finset.mem_union, not_or] at hc
-    simp only [runInterval_cons]
-    rw [ih (t₀ + 1) ((D.step t₀ o).run m).2 hc.2,
-      (D.step t₀ o).nextMem_eq_of_notMem_writtenCells m hc.1]
+    (D.runInterval t₀ m ops).2 c = m c :=
+  D.nextMem_runInterval_eq_of_notMem_cells (fun _ _ _ _ => rfl)
+    (fun t m o _ hc => (D.step t o).nextMem_eq_of_notMem_writtenCells m hc) t₀ m ops hc
 
 /-- **Multi-step read-before-write locality and replay:** if `m₂` agrees with `m₁` on
 `D.readBeforeWriteInterval t₀ m₁ ops`, then running `ops` from `(t₀, m₂)` yields the same
@@ -342,44 +330,11 @@ theorem runInterval_eq_of_eq_on_readBeforeWriteInterval (D : IndexedScheme Op Re
       D.writtenCellsInterval t₀ m₂ ops = D.writtenCellsInterval t₀ m₁ ops ∧
       D.readBeforeWriteInterval t₀ m₂ ops = D.readBeforeWriteInterval t₀ m₁ ops ∧
       (∀ c ∈ D.writtenCellsInterval t₀ m₁ ops,
-        (D.runInterval t₀ m₂ ops).2 c = (D.runInterval t₀ m₁ ops).2 c) := by
-  induction ops generalizing t₀ m₁ m₂ with
-  | nil => simp
-  | cons o rest ih =>
-    have hstep : ∀ c ∈ (D.step t₀ o).readBeforeWriteCells m₁, m₂ c = m₁ c :=
-      fun c hc => h c (Finset.mem_union_left _ hc)
-    obtain ⟨hout₁, hpr₁, hw₁, hrbw₁, hmem₁⟩ :=
-      (D.step t₀ o).run_eq_of_eq_on_readBeforeWriteCells hstep
-    have hrest : ∀ c ∈ D.readBeforeWriteInterval (t₀ + 1) ((D.step t₀ o).run m₁).2 rest,
-        ((D.step t₀ o).run m₂).2 c = ((D.step t₀ o).run m₁).2 c := by
-      intro c hc
-      by_cases hcw : c ∈ (D.step t₀ o).writtenCells m₁
-      · exact hmem₁ c hcw
-      · have hcw₂ : c ∉ (D.step t₀ o).writtenCells m₂ := by rwa [hw₁]
-        rw [(D.step t₀ o).nextMem_eq_of_notMem_writtenCells m₂ hcw₂,
-          (D.step t₀ o).nextMem_eq_of_notMem_writtenCells m₁ hcw]
-        exact h c (Finset.mem_union_right _ (Finset.mem_sdiff.mpr ⟨hc, hcw⟩))
-    obtain ⟨hout₂, hpr₂, hw₂, hrbw₂, hmem₂⟩ := ih (t₀ + 1) hrest
-    refine ⟨?_, ?_, ?_, ?_, ?_⟩
-    · simp only [runInterval_cons, hout₁, hout₂]
-    · simp only [probesInterval_cons, hpr₁, hpr₂]
-    · simp only [writtenCellsInterval_cons, hw₁, hw₂]
-    · simp only [readBeforeWriteInterval_cons, hrbw₁, hrbw₂, hw₁]
-    · intro c hc
-      simp only [runInterval_cons]
-      by_cases hcw₂ : c ∈ D.writtenCellsInterval (t₀ + 1) ((D.step t₀ o).run m₁).2 rest
-      · exact hmem₂ c hcw₂
-      · have hcw₁ : c ∈ (D.step t₀ o).writtenCells m₁ := by
-          rcases Finset.mem_union.mp hc with h1 | h2
-          · exact h1
-          · exact absurd h2 hcw₂
-        have hcw₂' : c ∉ D.writtenCellsInterval (t₀ + 1) ((D.step t₀ o).run m₂).2 rest := by
-          rwa [hw₂]
-        rw [D.nextMem_runInterval_eq_of_notMem_writtenCellsInterval
-              (t₀ + 1) ((D.step t₀ o).run m₂).2 rest hcw₂',
-            D.nextMem_runInterval_eq_of_notMem_writtenCellsInterval
-              (t₀ + 1) ((D.step t₀ o).run m₁).2 rest hcw₂]
-        exact hmem₁ c hcw₁
+        (D.runInterval t₀ m₂ ops).2 c = (D.runInterval t₀ m₁ ops).2 c) :=
+  D.runInterval_eq_of_eq_on_cells (fun _ _ => rfl) (fun _ _ _ _ => rfl)
+    (fun _ _ => rfl) (fun _ _ _ _ => rfl)
+    (fun t m o _ hc => (D.step t o).nextMem_eq_of_notMem_writtenCells m hc)
+    (fun t _ _ o hs => (D.step t o).run_eq_of_eq_on_readBeforeWriteCells hs) t₀ ops h
 
 /-! ### Information transfer and overlay simulation -/
 

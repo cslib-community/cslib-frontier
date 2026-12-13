@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Extensive.ZeroSum
+import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
@@ -1127,10 +1128,7 @@ theorem ExtensiveTree.subtree_treeSize_lt [∀ i h, Fintype (Act i h)] :
 private theorem sum_update_treeSize {α : Type*} [Fintype α] [DecidableEq α]
     (f : α → ℕ) (a : α) (val sub : ℕ) (hval : val + sub = f a + 1) :
     (∑ x : α, Function.update f a val x) + sub = (∑ x : α, f x) + 1 := by
-  rw [← add_sum_erase univ _ (mem_univ a), ← add_sum_erase univ f (mem_univ a)]
-  have herase : ∑ x ∈ univ.erase a, Function.update f a val x = ∑ x ∈ univ.erase a, f x :=
-    sum_congr rfl fun x hx => Function.update_of_ne (ne_of_mem_erase hx) _ _
-  rw [Function.update_self, herase]
+  have := Finset.sum_apply_update_add_of_mem (mem_univ a) (fun _ x => x) f val
   omega
 
 open Classical in

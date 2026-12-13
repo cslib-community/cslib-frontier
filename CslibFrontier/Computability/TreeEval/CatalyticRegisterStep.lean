@@ -12,11 +12,9 @@ public import CslibFrontier.Computability.TreeEval.Ary.IterativeEncoding
 public import CslibFrontier.Computability.TreeEval.Ary.Packed
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
+public import CslibFrontier.Computability.TreeEval.LagrangeUnmasking
 public import Mathlib.FieldTheory.Finite.GaloisField
 import CslibFrontier.Tactic.EncLen
-import Mathlib.Algebra.CharP.Lemmas
-import Mathlib.RingTheory.IntegralDomain
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -149,84 +147,6 @@ open MvPolynomial
 section Unmasking
 
 variable {K ι : Type*} [Field K]
-
-/-- Lagrange interpolation weight at `0` for `m` distinct nonzero nodes `α : Fin m ↪ Kˣ`. -/
-@[expose] noncomputable def lagrangeZeroWeight {m : ℕ} (α : Fin m ↪ Kˣ) (s : Fin m) : K :=
-  (Lagrange.basis Finset.univ (fun j : Fin m => (α j : K)) s).eval 0
-
-private theorem injOn_coe_units {m : ℕ} (α : Fin m ↪ Kˣ) :
-    Set.InjOn (fun j : Fin m => (α j : K)) ((Finset.univ : Finset (Fin m)) : Set (Fin m)) := by
-  intro a _ b _ hab
-  exact α.injective (Units.ext hab)
-
-/-- Explicit product formula `∏_{j ≠ s} (-(α j)) / (α s - α j)` for `lagrangeZeroWeight`. -/
-theorem lagrangeZeroWeight_eq_prod {m : ℕ} (α : Fin m ↪ Kˣ) (s : Fin m) :
-    lagrangeZeroWeight α s =
-      ∏ j ∈ (Finset.univ : Finset (Fin m)).erase s,
-        (-(α j : K)) / ((α s : K) - (α j : K)) := by
-  rw [lagrangeZeroWeight, Lagrange.eval_basis]
-  refine Finset.prod_congr rfl fun j _ => ?_
-  rw [zero_sub]
-
-/-- Every Lagrange weight at `0` is nonzero because `0` avoids all unit nodes `α j ∈ Kˣ`. -/
-theorem lagrangeZeroWeight_ne_zero {m : ℕ} (α : Fin m ↪ Kˣ) (s : Fin m) :
-    lagrangeZeroWeight α s ≠ 0 :=
-  Lagrange.eval_basis_ne_zero (injOn_coe_units α) (Finset.mem_univ s) fun j _ _ =>
-    (Units.ne_zero (α j)).symm
-
-/-- For `m > 0`, the Lagrange weights at `0` sum to `1`. -/
-theorem sum_lagrangeZeroWeight_eq_one {m : ℕ} (hm : 0 < m) (α : Fin m ↪ Kˣ) :
-    ∑ s : Fin m, lagrangeZeroWeight α s = 1 := by
-  have hs : (Finset.univ : Finset (Fin m)).Nonempty :=
-    ⟨⟨0, hm⟩, Finset.mem_univ _⟩
-  simp only [lagrangeZeroWeight]
-  rw [← Polynomial.eval_finsetSum, Lagrange.sum_basis (injOn_coe_units α) hs, Polynomial.eval_one]
-
-/-- **Characteristic-free `(D + 1)`-point Lagrange unmasking.** Over any field `K` (finite or
-infinite, of arbitrary characteristic), if `p` has total degree strictly below `m`, then weighting
-the masked evaluations `p((α s) • τ + x)` along any `m` distinct unit nodes `α : Fin m ↪ Kˣ`
-recovers `p(x)` in `m` evaluations, independent of `τ` and of the ambient field size. -/
-theorem sum_lagrangeZeroWeight_eval_mul_add {m : ℕ} (α : Fin m ↪ Kˣ)
-    {p : MvPolynomial ι K} (hp : p.totalDegree < m) (τ x : ι → K) :
-    ∑ s : Fin m, lagrangeZeroWeight α s *
-      MvPolynomial.eval (fun i => (α s : K) * τ i + x i) p =
-      MvPolynomial.eval x p := by
-  set g : Polynomial K := p.eval₂ Polynomial.C
-    (fun i => Polynomial.C (τ i) * Polynomial.X + Polynomial.C (x i))
-  have hg_eval (t : K) : g.eval t = MvPolynomial.eval (fun i => t * τ i + x i) p :=
-    FiniteField.eval_eval₂_line p τ x t
-  have hg_zero : g.eval 0 = MvPolynomial.eval x p := by
-    rw [hg_eval 0]
-    congr 2
-    funext i
-    rw [zero_mul, zero_add]
-  have hg_deg : g.degree < (Finset.univ : Finset (Fin m)).card := by
-    rw [Finset.card_univ, Fintype.card_fin]
-    have hnat : g.natDegree < m :=
-      (FiniteField.natDegree_eval₂_line_le p τ x).trans_lt hp
-    exact Polynomial.degree_le_natDegree.trans_lt (WithBot.coe_lt_coe.mpr hnat)
-  have hinterp := Lagrange.eval_eq_sum_eval_basis_mul_eval (injOn_coe_units α) hg_deg 0
-  rw [hg_zero] at hinterp
-  exact (Finset.sum_congr rfl fun s _ => by rw [lagrangeZeroWeight, hg_eval]).trans hinterp.symm
-
-/-- Compressed `(D + 1)`-point unmasking for any low-degree extension over grid `H ^ n`. -/
-theorem sum_lagrangeZeroWeight_lowDegreeExtension {H : Type*} [Fintype H] [DecidableEq H]
-    {n m : ℕ} (α : Fin m ↪ Kˣ) (emb : H ↪ K) (f : (Fin n → H) → K)
-    (hD : n * (Fintype.card H - 1) < m) (τ : Fin n → K) (a : Fin n → H) :
-    ∑ s : Fin m, lagrangeZeroWeight α s *
-      Code.lowDegreeExtension emb f (fun i => (α s : K) * τ i + emb (a i)) = f a := by
-  obtain ⟨P, hPdeg, hPeval⟩ :=
-    Code.mem_reedMuller.mp (Code.lowDegreeExtension_mem_reedMuller emb f)
-  have h1 : ∀ s : Fin m,
-      Code.lowDegreeExtension emb f (fun i => (α s : K) * τ i + emb (a i)) =
-        MvPolynomial.eval (fun i => (α s : K) * τ i + emb (a i)) P :=
-    fun s => congrFun hPeval.symm _
-  have h0 : MvPolynomial.eval (fun i => emb (a i)) P =
-      Code.lowDegreeExtension emb f (fun i => emb (a i)) :=
-    congrFun hPeval _
-  simp only [h1]
-  rw [sum_lagrangeZeroWeight_eval_mul_add α (hPdeg.trans_lt hD), h0,
-    Code.lowDegreeExtension_apply_embed]
 
 /-- Compressed `(D + 1)`-point unmasking for packed Cook–Mertz gate extensions
 (`Ary.Packed.gateExtension`). -/
@@ -996,17 +916,6 @@ theorem runSignSteps_root_eq {K : Type*} [Field K] {d b r m H : ℕ}
       ⟨compressedProc α e E T (signCoeff K neg) t S, [], .ret⟩ :=
   runSignSteps_call_eq hd hm α e E T.nodeAt T [] (fun _ => rfl) S neg t
 
-private theorem length_lt_of_ary_nodeAt_gate {d b H : ℕ} (T : Ary.Tree d b H)
-    {P : List (Fin d)} {f : Ary.Gate d b} (hf : T.nodeAt P = .gate f) : P.length < H := by
-  induction T generalizing P with
-  | leaf v => cases P <;> simp only [Ary.Tree.nodeAt, reduceCtorEq] at hf
-  | node g ch ih =>
-    cases P with
-    | nil => exact Nat.succ_pos _
-    | cons j P' =>
-      simp only [Ary.Tree.nodeAt_node_cons, List.length_cons] at hf ⊢
-      exact Nat.succ_lt_succ (ih j hf)
-
 /-- One step of `signStep` preserves the stack-depth bound `q.stack.length ≤ H`. -/
 theorem stack_length_signStep_le {K : Type*} [Field K] {d b r m H : ℕ}
     (hd : 0 < d) (hm : 0 < m) (α : Fin m ↪ Kˣ)
@@ -1026,7 +935,7 @@ theorem stack_length_signStep_le {K : Type*} [Field K] {d b r m H : ℕ}
       exact hq
     | gate f =>
       have hlt : st.length < H :=
-        length_signPath st ▸ length_lt_of_ary_nodeAt_gate T hread
+        length_signPath st ▸ T.length_lt_of_nodeAt_gate hread
       simp only [signStep, hread, beginSignRound, List.length_cons]
       omega
   | ret =>
@@ -1298,6 +1207,43 @@ theorem length_encCleanSignState_runSign_le {K : Type*} [Field K] {b r H : ℕ}
       CleanSignState d m k)
     (stack_length_runSign_le hd hm α e E T S neg t n)
 
+/-- Generic coupled clean-vs-catalytic space compression: for `m = d * r * (s - 1) + 1` and
+`k = Nat.clog 2 (m + 1)`, whenever `2 ^ (kMin - 1) ≤ d * r + 1`, `8 * H + 1 + Δ ≤ (d + 1) * r`,
+and `bound m k < 8 * H * m.size + k + kMin * Δ`, the coupled parameters satisfy `0 < k`,
+`d * r * (s - 1) < m`, `m ≤ 2 ^ k - 1`, and `bound m k < (d + 1) * r * k`. -/
+theorem cleanSpaceBound_lt_catalyticBankBits {d s r : ℕ} (H kMin Δ : ℕ) {bound : ℕ → ℕ → ℕ}
+    (hs : 2 ≤ s) (hdr : 2 ^ (kMin - 1) ≤ d * r + 1)
+    (hr : 8 * H + 1 + Δ ≤ (d + 1) * r)
+    (hbound : ∀ m k, bound m k < 8 * H * m.size + k + kMin * Δ) :
+    let m := d * r * (s - 1) + 1
+    let k := Nat.clog 2 (m + 1)
+    0 < k ∧ d * r * (s - 1) < m ∧ m ≤ 2 ^ k - 1 ∧ bound m k < (d + 1) * r * k := by
+  dsimp only
+  set m := d * r * (s - 1) + 1
+  set k := Nat.clog 2 (m + 1)
+  have hds : d * r ≤ d * r * (s - 1) := by
+    simpa only [mul_one] using Nat.mul_le_mul_left (d * r) (by omega : 1 ≤ s - 1)
+  have hm_pow_min : 2 ^ (kMin - 1) ≤ m := by omega
+  have hm_ge : 1 ≤ m := by omega
+  obtain ⟨hk_pos, hm_pow, _⟩ := clog_unit_nodes_bounds (m := m) hm_ge
+  change 0 < k at hk_pos
+  change m ≤ 2 ^ k - 1 at hm_pow
+  have hk_ge : kMin ≤ k := by
+    by_contra hlt
+    have hpow : 2 ^ k ≤ 2 ^ (kMin - 1) := Nat.pow_le_pow_right (by decide) (by omega)
+    have hclog : m + 1 ≤ 2 ^ k := Nat.le_pow_clog (b := 2) (by decide) (m + 1)
+    omega
+  have hclog : m + 1 ≤ 2 ^ k := Nat.le_pow_clog (b := 2) (by decide) (m + 1)
+  have hmsize : m.size ≤ k := Nat.size_le.mpr (by omega)
+  refine ⟨hk_pos, by omega, hm_pow, ?_⟩
+  have hm_term : 8 * H * m.size ≤ 8 * H * k := Nat.mul_le_mul_left (8 * H) hmsize
+  have hΔ_mul : kMin * Δ ≤ Δ * k := by
+    calc kMin * Δ = Δ * kMin := Nat.mul_comm kMin Δ
+      _ ≤ Δ * k := Nat.mul_le_mul_left Δ hk_ge
+  have hbank : (8 * H + 1 + Δ) * k ≤ (d + 1) * r * k := Nat.mul_le_mul_right k hr
+  have hbd := hbound m k
+  nlinarith
+
 /-- **Coupled clean-vs-catalytic space compression.** Setting `m = d * r * (s - 1) + 1` and
 `k = Nat.clog 2 (m + 1)` for fan-in `0 < d` and alphabet size `2 ≤ s`, both `m` and `k` depend on
 `r` (`k = Θ(log(d · r · s))`), yet `m.size ≤ k` bounds the `H`-frame clean stack by
@@ -1311,40 +1257,13 @@ theorem cleanSignSpaceBound_lt_catalyticBankBits {d s r H : ℕ}
     let k := Nat.clog 2 (m + 1)
     0 < k ∧ d * r * (s - 1) < m ∧ m ≤ 2 ^ k - 1 ∧
       cleanSignSpaceBound d m k H < (d + 1) * r * k := by
-  dsimp only
-  set m := d * r * (s - 1) + 1
-  set k := Nat.clog 2 (m + 1)
-  have hd1_size : 2 ≤ (d + 1).size := by
-    have h2 : (2 : ℕ).size = 2 := by decide
-    exact h2 ▸ Nat.size_le_size (by omega)
+  have hd1_size : 2 ≤ (d + 1).size := (by decide : (2 : ℕ).size = 2) ▸ Nat.size_le_size (by omega)
   have hdr_mul : (d + 1) * r ≤ 2 * (d * r) := by nlinarith
-  have hdr : 7 ≤ d * r := by omega
-  have hds : d * r ≤ d * r * (s - 1) := by
-    simpa only [mul_one] using Nat.mul_le_mul_left (d * r) (by omega : 1 ≤ s - 1)
-  have hm_ge : 8 ≤ m := by omega
-  obtain ⟨hk_pos, hm_pow, _⟩ := clog_unit_nodes_bounds (m := m) (by omega)
-  change 0 < k at hk_pos
-  change m ≤ 2 ^ k - 1 at hm_pow
-  have hk4 : 4 ≤ k := by
-    by_contra hlt
-    have hpow : 2 ^ k ≤ 2 ^ 3 := Nat.pow_le_pow_right (by decide) (by omega)
-    have hclog : m + 1 ≤ 2 ^ k := Nat.le_pow_clog (b := 2) (by decide) (m + 1)
-    omega
-  have hkp : 0 < 2 ^ k := Nat.two_pow_pos k
-  have hmsize : m.size ≤ k := Nat.size_le.mpr (by omega)
-  refine ⟨hk_pos, by omega, hm_pow, ?_⟩
-  unfold cleanSignSpaceBound signFrameBits
-  have hm_term : 8 * H * m.size ≤ 8 * H * k := Nat.mul_le_mul_left (8 * H) hmsize
-  set Δ := H * (2 * d.size + (d + 1).size + 9) + (d + 1).size + 11
-  have hΔ_mul : 4 * Δ ≤ Δ * k := by
-    calc 4 * Δ = Δ * 4 := Nat.mul_comm 4 Δ
-      _ ≤ Δ * k := Nat.mul_le_mul_left Δ hk4
-  have hbank : (8 * H + 1 + Δ) * k ≤ (d + 1) * r * k :=
-    Nat.mul_le_mul_right k (by
-      dsimp only [Δ]
-      linarith)
-  dsimp only [Δ] at hΔ_mul hbank
-  nlinarith
+  exact cleanSpaceBound_lt_catalyticBankBits H 4
+    (H * (2 * d.size + (d + 1).size + 9) + (d + 1).size + 11)
+    (bound := fun m k => cleanSignSpaceBound d m k H) hs
+    (by change 8 ≤ d * r + 1; omega) (by linarith) fun m k => by
+      unfold cleanSignSpaceBound signFrameBits; nlinarith
 
 end CleanEncoding
 

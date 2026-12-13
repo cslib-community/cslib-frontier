@@ -24,7 +24,6 @@ import Mathlib.Data.Fintype.List
 import Mathlib.Data.Int.Basic
 import Mathlib.Data.List.Nodup
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -1703,9 +1702,8 @@ private theorem le_karpMinCycleMean_of_simpleCycles {n : ℕ} (G : MeanPayoffGam
         ((n - k.val : ℕ) : ℚ) := by
       rw [le_div_iff₀ hpos]
       rw [hlen] at hqw
-      push_cast
       rw [← hwp]
-      linarith
+      cast_linarith
     have hle_kvr : ((exactWalkMin G n u - exactWalkMin G k.val u : ℤ) : ℚ) /
         ((n - k.val : ℕ) : ℚ) ≤ karpVertexRatio G hn u :=
       List.mem_le_foldl_max (List.mem_map_of_mem (List.mem_finRange k))
@@ -1820,12 +1818,10 @@ private theorem karpPotential_tight_on_min_cycle {n : ℕ} (G : MeanPayoffGame n
     have hne : (c₀.length : ℚ) ≠ 0 :=
       Nat.cast_ne_zero.mpr (List.length_pos_of_ne_nil hc₀_ne).ne'
     field_simp [hne]
-  have hwq : (walkWeight c₀ : ℚ) = (walkWeight (c₀.take i) : ℚ) + ((c₀[i]).weight : ℚ) +
-      (walkWeight (c₀.drop (i + 1)) : ℚ) := by exact_mod_cast hwsum
   have hlenq : (c₀.length : ℚ) = ((c₀.take i).length : ℚ) + 1 +
       ((c₀.drop (i + 1)).length : ℚ) := by exact_mod_cast hlensum
   rw [hlenq, mul_add, mul_add, mul_one] at hμlen
-  linarith
+  cast_linarith [hwsum]
 
 private theorem karpPotential_back_walk {n : ℕ} (G : MeanPayoffGame n) (hn : 0 < n)
     {u₀ : Fin n} {c₀ : List (Edge n)} (hc₀ : IsSimpleCycle G u₀ c₀)
@@ -1885,16 +1881,14 @@ private theorem karpMinCycleMean_le_of_min_simpleCycle {n : ℕ} (G : MeanPayoff
     omega
   have hmin_n : exactWalkMin G n uq ≤ walkWeight (q ++ p₀) :=
     exactWalkMin_le_walk G n uq (q ++ p₀) hqp_walk hqp_len
-  have hmin_n_q : (exactWalkMin G n uq : ℚ) ≤ (walkWeight (q ++ p₀) : ℚ) := by exact_mod_cast hmin_n
   have hFuq : (exactWalkMin G n uq : ℚ) - μ * (n : ℚ) ≤ karpPotential G hn μ uq := by
     have hsub : ((n - r.val : ℕ) : ℚ) = (n : ℚ) - (r.val : ℚ) := Nat.cast_sub (le_of_lt r.isLt)
     have hwa : (walkWeight (q ++ p₀) : ℚ) = (walkWeight q : ℚ) + (walkWeight p₀ : ℚ) := by
       rw [walkWeight_append, Int.cast_add]
-    have hp₀w_q : (walkWeight p₀ : ℚ) = (exactWalkMin G r.val u₀ : ℚ) := by exact_mod_cast hp₀w
     have hqF' : karpPotential G hn μ uq =
         (walkWeight q : ℚ) - μ * ((n - r.val : ℕ) : ℚ) + karpPotential G hn μ u₀ := hqF
     rw [hsub] at hqF'
-    linarith
+    cast_linarith [hmin_n, hp₀w]
   have hratio_le : ∀ k : Fin n,
       ((exactWalkMin G n uq - exactWalkMin G k.val uq : ℤ) : ℚ) /
         ((n - k.val : ℕ) : ℚ) ≤ μ := by

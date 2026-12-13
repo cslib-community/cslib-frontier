@@ -124,8 +124,8 @@ theorem satisfiable_addTrivial_iff (g : Graph C) (eval : C → α → α → Boo
     simp [ConstraintGraph.Satisfies, toGraph, List.get_eq_getElem, htruth]⟩⟩
 
 /-- Appending universally accepting constraints scales the value by the fraction of original
-edges. This also covers empty input and output edge sets. -/
-theorem unsatVal_addTrivial (g : Graph C) (eval : C → α → α → Bool)
+edges whenever the alphabet is nonempty. This also covers empty input and output edge sets. -/
+theorem unsatVal_addTrivial [Nonempty α] (g : Graph C) (eval : C → α → α → Bool)
     (truth : C) (htruth : ∀ a b, eval truth a b = true) (extra : List (ℕ × ℕ)) :
     ((g.addTrivial truth extra).toGraph eval).unsatVal =
       (g.edges.length : ℝ) / (g.edges.length + extra.length) * (g.toGraph eval).unsatVal := by
@@ -144,8 +144,8 @@ theorem satisfiable_addLoops_iff (g : Graph C) (eval : C → α → α → Bool)
   g.satisfiable_addTrivial_iff eval truth htruth _
 
 /-- Adding one universally accepting self-loop per vertex scales the value by the fraction
-of original edges. -/
-theorem unsatVal_addLoops (g : Graph C) (eval : C → α → α → Bool)
+of original edges whenever the alphabet is nonempty. -/
+theorem unsatVal_addLoops [Nonempty α] (g : Graph C) (eval : C → α → α → Bool)
     (truth : C) (htruth : ∀ a b, eval truth a b = true) :
     ((g.addLoops truth).toGraph eval).unsatVal =
       (g.edges.length : ℝ) / (g.edges.length + g.vertices) * (g.toGraph eval).unsatVal := by

@@ -9,11 +9,8 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryNormalization
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OPrimitives
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Running the simulation from a configuration, with an input oracle
@@ -58,7 +55,7 @@ variable {π : Type} (d : Desc) (look : π × ℕ → Option ℕ)
 
 /-- A step of the machine described by `d`, asking the oracle `look p` for the symbol under the
 input head at position `c.1.inputPos`, and appending the emitted symbol to the output `c.2`. -/
-def lookStep (p : π) (c : SCfg × List ℕ) : SCfg × List ℕ :=
+@[expose] def lookStep (p : π) (c : SCfg × List ℕ) : SCfg × List ℕ :=
   ((stepWith d c.1 (look (p, c.1.inputPos))).1,
     c.2 ++ (stepWith d c.1 (look (p, c.1.inputPos))).2.toList)
 
@@ -95,6 +92,20 @@ private lemma length_eWCtx_le_wTime (c : WCtx) : (eWCtx c).length ≤ wTime c :=
   have h : 1 ≤ (c.cfg.workTapes.length + c.desc.table.length + 1) * ((eDesc c.desc).length + 1) :=
     Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)
   nlinarith
+
+/-- The time of a step without the input, in the length of the description, of the configuration
+and of the position of the input head, for any bound `K` on the number of work tapes and table
+entries. -/
+lemma wTime_le_of_tapes_add_table_le (d : Desc) (c : SCfg) (o : Option ℕ)
+    (ho : (eSym o).length ≤ 2) {K : ℕ} (hK : c.workTapes.length + d.table.length + 1 ≤ K) :
+    wTime ((d, c), o) ≤ K * (descLen d + 1) * (4 * descLen d + 2 * (eCfg c).length + 12) +
+      ((encNat c.inputPos).length + 1) ^ 2 := by
+  have hl : (eWCtx ((d, c), o)).length + 1 ≤ 4 * descLen d + 2 * (eCfg c).length + 12 := by
+    enc_len [eWCtx, descLen]
+  unfold wTime
+  simp only [WCtx.cfg, WCtx.desc]
+  have h₂ := Nat.mul_le_mul (Nat.mul_le_mul hK (le_refl ((eDesc d).length + 1))) hl
+  exact Nat.add_le_add_right h₂ _
 
 variable {encP : π ↪ List Bool}
 
@@ -185,8 +196,7 @@ theorem lookRun_inO [Inhabited π] {R B : π × (SCfg × List ℕ) × List Bool 
     (fun q => ?_) fun q => ?_
   all_goals
     have hwL : q.2.2.length ≤
-        (encProd encP (encProd (encProd eCfg (encList encUnary)) encBits) q).length := by
-      simp only [length_encProd, encBits_apply]; omega
+        (encProd encP (encProd (encProd eCfg (encList encUnary)) encBits) q).length := by enc_len
     have hn := length_encNat_ofBits_le q.2.2
   · have hX : ((encNat (ofBits q.2.2)).length + 1) ^ 2 ≤ (q.2.2.length + 1) ^ 2 := by gcongr
     have h₂ := (Nat.mul_le_mul_left (ofBits q.2.2 + 1)

@@ -91,8 +91,8 @@ theorem abs_zeroStateOutput_sub_apply_le_of_single [Fintype p] {t : ℝ} (ht : 0
   refine (abs_add_le _ _).trans (le_trans ?_ (mul_le_mul_of_nonneg_right hε hI0))
   rw [add_mul, abs_mul]
   exact add_le_add (mul_le_mul_of_nonneg_left (hI t ⟨ht, le_rfl⟩) (abs_nonneg _))
-    (abs_intervalIntegral_mul_le ht (S.continuous_responseKernel_apply i j).continuousOn hw hI
-      hi.abs)
+    (abs_intervalIntegral_mul_le ht (S.continuous_responseKernel_apply i j).continuousOn
+      (hw.intervalIntegrable_of_Icc ht) hI hi.abs)
 
 /-- **Gain from one input entry.** Let `x₀`, `x₁` solve the state equation on `[0, ∞)` for inputs
 `u₀`, `u₁` continuous there, from the same state. If the inputs agree in every entry but `j`,

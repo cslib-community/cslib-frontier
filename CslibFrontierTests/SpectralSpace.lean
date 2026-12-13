@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: local-only (test driver)
 
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.System
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
 
 /-! The two-valued wire between distinct parties at one site has a zero placement rate.
 Its nonzero diagonal entries admit the cover bound at that rate. The scalar unit also

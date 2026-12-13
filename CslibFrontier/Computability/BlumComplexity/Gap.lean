@@ -93,7 +93,8 @@ private theorem exists_noCostIn (Φ : BlumMeasure) (g : ℕ → ℕ → ℕ) (n 
 
 private theorem computablePred_noCostIn (Φ : BlumMeasure) {g : ℕ → ℕ → ℕ} (hg : Computable₂ g) :
     ComputablePred fun x : (ℕ × ℕ) × ℕ => x.1.2 ≤ x.2 ∧ NoCostIn Φ g x.1.1 x.2 := by
-  refine (ComputablePred.nat_le (Computable.snd.comp Computable.fst) Computable.snd).and ?_
+  refine ForMathlib.ComputablePred.and
+    (ComputablePred.nat_le (Computable.snd.comp Computable.fst) Computable.snd) ?_
   refine ComputablePred.forall_lt
     (p := fun (x : (ℕ × ℕ) × ℕ) i =>
       ∀ m < g x.1.1 x.2 + 1, x.2 < m → m ∉ Φ.cost (ofNat Code i) x.1.1)

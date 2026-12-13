@@ -15,13 +15,12 @@ public import Cslib.Algorithms.Lean.Query.Bounds
 public import Cslib.Foundations.Control.Monad.IsMonadHom
 public import Mathlib.Analysis.Complex.Exponential
 import CslibFrontier.Foundations.Data.List.EraseDups
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.List.Sublists
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -1178,9 +1177,7 @@ private theorem exists_seed_card {f : Finset α → ℝ} (hf : IsSubmodular f) {
     have hdim := hf.marginalGain_le e (Finset.subset_insert y S₀) he_not
     have hmax : marginalGain f S₀ e ≤ f (insert y S₀) - f S₀ := hy_max e he_sdiff
     have hih := hS₀_mg e he_sdiff
-    have hk_nn : (0 : ℝ) ≤ k := Nat.cast_nonneg k
-    push_cast
-    nlinarith
+    cast_nlinarith
 
 private theorem one_div_three_lt_exp_neg_one : (1 / 3 : ℝ) < Real.exp (-1) := by
   rw [Real.exp_neg, one_div, inv_lt_inv₀ (by norm_num) (Real.exp_pos 1)]

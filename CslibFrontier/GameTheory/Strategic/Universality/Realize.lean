@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Strategic.Semialgebraic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.MvPolynomial.Variables
-import Mathlib.Tactic.Ring
 
 /-!
 # Games with prescribed expected-cost polynomials
@@ -107,8 +107,7 @@ theorem sum_productWeight_mul_eval_vertex {p : ∀ i, S i → ℝ} (hp : ∀ i, 
   simp only [eval_monomial, Finsupp.prod_fintype _ _ fun _ => pow_zero _, key]
   calc ∑ s, productWeight p s * (f.coeff m * ∏ i, ∏ b, vertex s ⟨i, b⟩ ^ m ⟨i, b⟩)
       = f.coeff m * ∑ s, ∏ i, (p i (s i) * ∏ b, vertex s ⟨i, b⟩ ^ m ⟨i, b⟩) := by
-        rw [mul_sum]
-        exact sum_congr rfl fun s _ => by rw [productWeight_def, prod_mul_distrib]; ring
+        sum_ring [productWeight_def, prod_mul_distrib]
     _ = f.coeff m * ∏ i, ∑ c, p i c * ∏ b, (if c = b then (1 : ℝ) else 0) ^ m ⟨i, b⟩ := by
         dsimp only [vertex]
         rw [← Fintype.prod_sum (fun i c => p i c * ∏ b, (if c = b then (1 : ℝ) else 0) ^ m ⟨i, b⟩)]

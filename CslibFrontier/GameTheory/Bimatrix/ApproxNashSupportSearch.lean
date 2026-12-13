@@ -15,21 +15,16 @@ public import CslibFrontier.GameTheory.Strategic.ApproxNash
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.LinearAlgebra.Matrix.Notation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.PolyTime.Int.DotProduct
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.List.GetD
+import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -38,10 +33,11 @@ import Mathlib.Tactic.Ring
 # Approximate bimatrix Nash equilibria beyond `1 / 2` via zero-sum difference mixing
 
 In a finite two-player bimatrix game `G : BimatrixGame M N` with payoffs normalized to `[0, 1]`
-([TardosVazirani2007]), two-step best-response support search (`isApproxNash_half_dmp` in
-`CslibFrontier.GameTheory.Strategic.ApproxNash`, formalizing [DaskalakisMehtaPapadimitriou2006],
-Section 3, Theorem 1; [Papadimitriou2007], Section 2.6.6, p. 45) achieves an additive `(1 / 2)`
-approximation on supports of sizes `(2, 1)`. Reaching strictly smaller additive regret requires
+([TardosVazirani2007]), the two-step best-response output bound (`isApproxNash_half_dmp` in
+`CslibFrontier.GameTheory.Strategic.ApproxNash`, after [DaskalakisMehtaPapadimitriou2006], full
+WINE 2006 text paywalled / internal locator unverified; cf. [Papadimitriou2007], Section 2.6.6,
+p. 45) achieves an additive `(1 / 2)` approximation on supports of sizes `(2, 1)`. Reaching
+strictly smaller additive regret requires
 departing from `(2, 1)` pure-column profiles and exploiting an equilibrium `(xStar, yStar)` of the
 auxiliary zero-sum difference game `zeroSum (G.A - G.B)`.
 
@@ -174,35 +170,26 @@ rational `(A - B)` refinement over `ℚ`. -/
 @[expose] def bbmRatApproxBound : ℚ :=
   73 / 200
 
-private lemma sqrt5_bounds : (2 : ℝ) < Real.sqrt 5 ∧ Real.sqrt 5 < 9 / 4 := by
-  have hs : Real.sqrt 5 ^ 2 = 5 := Real.sq_sqrt (by norm_num)
-  have hpos : 0 < Real.sqrt 5 := Real.sqrt_pos.2 (by norm_num)
-  refine ⟨?_, ?_⟩
-  · by_contra! h
-    nlinarith
-  · by_contra! h
-    nlinarith
+private lemma sqrt5_bounds : (2 : ℝ) < Real.sqrt 5 ∧ Real.sqrt 5 < 9 / 4 :=
+  ⟨Real.lt_sqrt (by norm_num) |>.2 (by norm_num),
+    (Real.sqrt_lt' (by norm_num)).2 (by norm_num)⟩
 
 private lemma sqrt6_bounds :
-    (244 / 100 : ℝ) < Real.sqrt 6 ∧ Real.sqrt 6 < 200 / 81 := by
-  have hs : Real.sqrt 6 ^ 2 = 6 := Real.sq_sqrt (by norm_num)
-  have hpos : 0 < Real.sqrt 6 := Real.sqrt_pos.2 (by norm_num)
-  refine ⟨?_, ?_⟩
-  · by_contra! h
-    nlinarith
-  · by_contra! h
-    nlinarith
+    (244 / 100 : ℝ) < Real.sqrt 6 ∧ Real.sqrt 6 < 200 / 81 :=
+  ⟨Real.lt_sqrt (by norm_num) |>.2 (by norm_num),
+    (Real.sqrt_lt' (by norm_num)).2 (by norm_num)⟩
 
 private lemma bbmApproxBound_eq_and_inv_sqrt6 :
     1 / Real.sqrt 6 = Real.sqrt 6 / 6 ∧ bbmApproxBound = 1 / 2 - Real.sqrt 6 / 18 := by
   have hs_sq : Real.sqrt 6 ^ 2 = 6 := Real.sq_sqrt (by norm_num)
   have hs_pos : 0 < Real.sqrt 6 := Real.sqrt_pos.2 (by norm_num)
-  refine ⟨?_, ?_⟩
-  · field_simp [hs_pos.ne']
-    nlinarith [hs_sq]
-  · dsimp only [bbmApproxBound]
+  have hinv : 1 / Real.sqrt 6 = Real.sqrt 6 / 6 := by
     field_simp [hs_pos.ne']
-    nlinarith [hs_sq]
+    linarith only [hs_sq]
+  refine ⟨hinv, ?_⟩
+  dsimp only [bbmApproxBound]
+  rw [show 1 / (3 * Real.sqrt 6) = (1 / Real.sqrt 6) / 3 by ring, hinv]
+  ring
 
 private lemma rat_mem_Icc_cast {q : ℚ} (hq : q ∈ Set.Icc (0 : ℚ) 1) :
     (q : ℝ) ∈ Set.Icc (0 : ℝ) 1 :=
@@ -429,16 +416,7 @@ private lemma payoffs_mixPure {M N : Type*} [Fintype M] [Fintype N]
       one_mul]
     have hlin : xStar ⬝ᵥ (fun i => (1 - δ) * (G.A *ᵥ yStar) i + δ * G.A i j₂) =
         (1 - δ) * G.payoff₁ xStar yStar + δ * (xStar ᵥ* G.A) j₂ := by
-      simp only [dotProduct, mul_add, sum_add_distrib, G.payoff₁_eq_dotProduct]
-      have h1 : ∑ i, xStar i * ((1 - δ) * (G.A *ᵥ yStar) i) =
-          (1 - δ) * ∑ i, xStar i * (G.A *ᵥ yStar) i := by
-        rw [mul_sum]
-        exact sum_congr rfl fun _ _ => by ring
-      have h2 : ∑ i, xStar i * (δ * G.A i j₂) = δ * ∑ i, xStar i * G.A i j₂ := by
-        rw [mul_sum]
-        exact sum_congr rfl fun _ _ => by ring
-      rw [h1, h2]
-      rfl
+      sum_ring [dotProduct, vecMul, mul_add, G.payoff₁_eq_dotProduct]
     rw [hlin]
     dsimp only [g₁]
     ring
@@ -446,14 +424,7 @@ private lemma payoffs_mixPure {M N : Type*} [Fintype M] [Fintype N]
     simp only [yHat, mixPure, add_dotProduct, smul_dotProduct, single_dotProduct, smul_eq_mul,
       one_mul]
     congr 1
-    simp only [hxHatB, dotProduct, mul_add, sum_add_distrib]
-    have h1 : ∑ j, yStar j * ((1 - α) * (xStar ᵥ* G.B) j) = (1 - α) * G.payoff₂ xStar yStar := by
-      rw [G.payoff₂_eq_dotProduct, dotProduct, mul_sum]
-      exact sum_congr rfl fun _ _ => by ring
-    have h2 : ∑ j, yStar j * (α * G.B i₁ j) = α * (G.B *ᵥ yStar) i₁ := by
-      simp only [mulVec, dotProduct, mul_sum]
-      exact sum_congr rfl fun _ _ => by ring
-    rw [h1, h2]
+    sum_ring [hxHatB, dotProduct, mulVec, mul_add, G.payoff₂_eq_dotProduct]
 
 /-- Scalar weight bounds for `bbmAdaptiveDelta`: proves `δ ∈ [0, 1]` and equalizes the row and
 column regret upper bounds at or below `ε`. -/
@@ -586,16 +557,19 @@ theorem isApproxNash_mixPure_of_zeroSumDiff {M N : Type*} [Fintype M] [Fintype N
     have hprod_le := mul_le_mul_of_nonneg_left hgap_le h1δ
     linarith [hj₂ j, hpay₂, hbound₂]
 
-/-- Core scalar schedule check for pure-switch `(3 - √5) / 2`. -/
-private lemma dmpGolden_schedule_bound {g₁ : ℝ}
-    (hg_lo : dmpGoldenBound < g₁) (hg_hi : g₁ ≤ 1) :
-    (0 + 1 * (1 - g₁)) * (1 - 0) ≤ dmpGoldenBound * (1 + 1 - g₁) := by
+private lemma dmpGolden_sq_eq : dmpGoldenBound * (2 - dmpGoldenBound) = 1 - dmpGoldenBound := by
   have hs5 : Real.sqrt 5 ^ 2 = 5 := Real.sq_sqrt (by norm_num)
-  have hgolden_eq : dmpGoldenBound * (2 - dmpGoldenBound) = 1 - dmpGoldenBound := by
-    dsimp only [dmpGoldenBound]
-    nlinarith
-  have hdmp_lt_one : dmpGoldenBound < 1 := by linarith [approxNash_milestone_chain]
-  nlinarith
+  dsimp only [dmpGoldenBound]
+  linear_combination -hs5 / 4
+
+/-- Core scalar schedule check for pure-switch `(3 - √5) / 2`. -/
+private lemma dmpGolden_schedule_bound {g₁ : ℝ} (hg_lo : dmpGoldenBound < g₁) :
+    (0 + 1 * (1 - g₁)) * (1 - 0) ≤ dmpGoldenBound * (1 + 1 - g₁) := by
+  have h1 : dmpGoldenBound < 1 := approxNash_milestone_chain.2.2.2.2.trans (by norm_num)
+  have hid : dmpGoldenBound * (1 + 1 - g₁) - (0 + 1 * (1 - g₁)) * (1 - 0) =
+      (1 - dmpGoldenBound) * (g₁ - dmpGoldenBound) +
+        (dmpGoldenBound * (2 - dmpGoldenBound) - (1 - dmpGoldenBound)) := by ring
+  linarith only [hid, mul_nonneg (sub_nonneg.2 h1.le) (sub_nonneg.2 hg_lo.le), dmpGolden_sq_eq]
 
 /-- Non-capped linear branch (`α = 1 - 3 * √6 / 2 + 8 * g₁ < 1`) of the Bosse–Byrka–Markakis
 quartic sum-of-squares bound around `g₁ = 1 / √6`. -/
@@ -615,9 +589,14 @@ private lemma bbm_schedule_active_bound {g₁ : ℝ}
     linarith [heps_eq]
   have hL₁₀_le : (1 - α) * g₁ ≤ bbmApproxBound := by
     rw [heps_eq]
-    have hsq : 0 ≤ (4 * g₁ - 3 / 8) ^ 2 := sq_nonneg _
-    dsimp only [α, s] at *
-    nlinarith [hs_lo, hs_hi]
+    set v : ℝ := g₁ - (1 / 2 - s / 18)
+    have hid : (1 / 2 - s / 18) - (1 - α) * g₁ =
+        8 * v ^ 2 + (8 - 43 / 18 * s) * v + (85 / 27 - 5 / 4 * s) := by
+      dsimp only [α, v]
+      linear_combination (35 / 324) * hs_sq
+    linarith only [hid, mul_pos (by linarith only [hs_hi] : 0 < 8 - 43 / 18 * s)
+      (show 0 < v from (by linarith only [hg_lo, heps_eq] : 0 < g₁ - (1 / 2 - s / 18))),
+      sq_nonneg v, hs_hi]
   have hden_pos : 0 < 1 + α - g₁ := by
     dsimp only [α, s] at *
     linarith [hα_pos]
@@ -636,7 +615,8 @@ private lemma bbm_schedule_active_bound {g₁ : ℝ}
       dsimp only [α, s] at *
       linarith [hcap, hs_hi]
     have hprod : 0 ≤ α * (3 * g₁ - 1) := mul_nonneg hα_pos.le h3g.le
-    nlinarith [ht.2]
+    linarith only [hdiff, mul_nonneg (sub_nonneg.2 ht.2)
+      (by linarith only [h1, h12g, hprod, ht.2] : 0 ≤ 1 - α * (1 - g₁) - tmax - t)]
   refine hmono.trans ?_
   set u : ℝ := g₁ - s / 6
   have hg_u : g₁ = s / 6 + u := by
@@ -656,8 +636,9 @@ private lemma bbm_schedule_active_bound {g₁ : ℝ}
       128 * (u + (-56 + 112 / 3 * s) / 256) ^ 2 +
         (19 - 11 / 2 * s - (-56 + 112 / 3 * s) ^ 2 / 512) := by ring
   have hconst_pos : 0 < 19 - 11 / 2 * s - (-56 + 112 / 3 * s) ^ 2 / 512 := by
-    dsimp only [s] at *
-    nlinarith [hs_sq, hs_lo, hs_hi]
+    have hid : 19 - 11 / 2 * s - (-56 + 112 / 3 * s) ^ 2 / 512 = 8 / 3 * s - 83 / 24 := by
+      linear_combination -(49 / 18) * hs_sq
+    linarith only [hid, hs_lo]
   have hquad_nn : 0 ≤ 128 * u ^ 2 + (-56 + 112 / 3 * s) * u + (19 - 11 / 2 * s) := by
     rw [hcomp]
     positivity
@@ -684,8 +665,12 @@ private lemma bbm_schedule_bound {g₁ : ℝ}
     · rw [hα_eq]
       linarith
     · have ht0 : t = 0 := le_antisymm (by simpa [hα_eq] using ht.2) ht.1
-      rw [ht0, hα_eq]
-      nlinarith [heps_eq, hs_lo, hs_hi, hcap]
+      rw [ht0, hα_eq, heps_eq]
+      have hid : (1 / 2 + Real.sqrt 6 / 18) * (3 * Real.sqrt 6 / 16) - Real.sqrt 6 / 9 =
+          1 / 16 - 5 / 288 * Real.sqrt 6 := by
+        linear_combination (1 / 96) * Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 6)
+      linarith only [mul_le_mul_of_nonneg_left (by linarith only [hcap] : 3 * Real.sqrt 6 / 16 ≤ g₁)
+        (by linarith only [hs_lo] : 0 ≤ 1 / 2 + Real.sqrt 6 / 18), hid, hs_hi]
   · push Not at hcap
     have hα_eq : min 1 (1 - 3 * Real.sqrt 6 / 2 + 8 * g₁) = 1 - 3 * Real.sqrt 6 / 2 + 8 * g₁ :=
       min_eq_right hcap.le
@@ -711,15 +696,16 @@ private lemma ratBound_schedule_bound {g₁ : ℝ}
           (t + 3 / 5 * (1 - g₁)) * (1 - t) =
           ((2 / 5) * g₁ - t) * (2 / 5 + 1 / 5 * g₁ - t) := by ring
       have ht_hi : t ≤ 2 / 5 * g₁ := by linarith [ht.2]
-      nlinarith
+      linarith only [hdiff, mul_nonneg (sub_nonneg.2 ht_hi)
+        (by linarith only [ht_hi, hle] : 0 ≤ 2 / 5 + 1 / 5 * g₁ - t)]
     refine hmono.trans ?_
-    nlinarith [hg_lo, hle, hb]
+    nlinarith only [hg_lo, hle, hb]
   · push Not at hle
     simp only [not_le.2 hle, ↓reduceIte, hb]
     refine ⟨⟨zero_le_one, le_rfl⟩, by norm_num, by linarith, fun t ht => ?_⟩
     have ht0 : t = 0 := le_antisymm (by simpa using ht.2) ht.1
     rw [ht0]
-    nlinarith
+    linarith only [hle]
 
 /-- Oriented helper when `colRegret ≤ rowRegret` and `ε < rowRegret`. -/
 private theorem exists_mixPure_isApproxNash_of_col_le {M N : Type*} [Fintype M] [Fintype N]
@@ -840,7 +826,7 @@ theorem isApproxNash_dmpGolden_of_zeroSumDiff {M N : Type*} [Fintype M] [Fintype
       fun t ht => ?_⟩
   have ht0 : t = 0 := le_antisymm (by simpa using ht.2) ht.1
   rw [ht0]
-  exact dmpGolden_schedule_bound hg_lo hg_hi
+  exact dmpGolden_schedule_bound hg_lo
 
 /-- **Unconditional `(3 - √5) / 2`-approximate Nash existence** ([BosseByrkaMarkakis2010,
 Theorem 1]; [DaskalakisMehtaPapadimitriou2007]) with support growth `≤ 1` over an auxiliary
@@ -1090,26 +1076,18 @@ private lemma solveGame_diff_isNash {m n : ℕ} [NeZero m] [NeZero n]
       rw [← Rat.cast_sum, hy1, Rat.cast_one]⟩
   have hmaximin : IsMaximinFeasible (G.A - G.B) xR (-(sol.value : ℝ)) := by
     refine ⟨hxR, fun j => ?_⟩
-    have hj : ((∑ i : Fin m, sol.row i * (B i j - A i j) : ℚ) : ℝ) ≤ (sol.value : ℝ) :=
-      (Rat.cast_le (K := ℝ)).2 (hrow_le j)
-    push_cast at hj
     have heq : (xR ᵥ* (G.A - G.B)) j =
         -(∑ i : Fin m, (sol.row i : ℝ) * ((B i j : ℝ) - (A i j : ℝ))) := by
       change (∑ i : Fin m, (sol.row i : ℝ) * ((A i j : ℝ) - (B i j : ℝ))) = _
-      rw [← sum_neg_distrib]
-      exact sum_congr rfl fun _ _ => by ring
-    linarith
+      sum_ring [mul_sub]
+    cast_linarith [hrow_le j]
   have hminimax : IsMinimaxFeasible (G.A - G.B) yR (-(sol.value : ℝ)) := by
     refine ⟨hyR, fun i => ?_⟩
-    have hi : (sol.value : ℝ) ≤ ((∑ j : Fin n, sol.col j * (B i j - A i j) : ℚ) : ℝ) :=
-      (Rat.cast_le (K := ℝ)).2 (hcol_ge i)
-    push_cast at hi
     have heq : ((G.A - G.B) *ᵥ yR) i =
         -(∑ j : Fin n, (sol.col j : ℝ) * ((B i j : ℝ) - (A i j : ℝ))) := by
       change (∑ j : Fin n, ((A i j : ℝ) - (B i j : ℝ)) * (sol.col j : ℝ)) = _
-      rw [← sum_neg_distrib]
-      exact sum_congr rfl fun _ _ => by ring
-    linarith
+      sum_ring [sub_mul, mul_sub]
+    cast_linarith [hcol_ge i]
   obtain ⟨hx_opt, hy_opt⟩ := isMaximinOptimal_and_isMinimaxOptimal_of_feasible hmaximin hminimax
   exact isNash_zeroSum_of_lpOptimal hx_opt hy_opt
 
@@ -1262,11 +1240,9 @@ private lemma bbmRefineOrientedRat_spec {m n : ℕ} [NeZero m] [NeZero n]
   by_cases hle : (A *ᵥ yStar) i₁ - xStar ⬝ᵥ (A *ᵥ yStar) ≤ bbmRatApproxBound
   · simp only [show (A *ᵥ yStar) (argmaxFinRat (A *ᵥ yStar)) - xStar ⬝ᵥ (A *ᵥ yStar) ≤
         bbmRatApproxBound from hle, ↓reduceIte]
-    have hg₁R_le : (G.A *ᵥ yR) i₁ - G.payoff₁ xR yR ≤ (bbmRatApproxBound : ℝ) :=
-      hg₁_cast ▸ (Rat.cast_le (K := ℝ)).2 hle
     refine isApproxNash_iff_pure.2 ⟨⟨hxR, fun i => ?_⟩, ⟨hyR, fun j => ?_⟩⟩
-    · linarith [hi₁_max i]
-    · linarith [hg₂_le_R j, hg₁_cast]
+    · cast_linarith [show g₁Q ≤ bbmRatApproxBound from hle, hi₁_max i, hg₁_cast]
+    · cast_linarith [show g₁Q ≤ bbmRatApproxBound from hle, hg₂_le_R j, hg₁_cast]
   · simp only [show ¬ ((A *ᵥ yStar) (argmaxFinRat (A *ᵥ yStar)) - xStar ⬝ᵥ (A *ᵥ yStar) ≤
         bbmRatApproxBound) from hle, ↓reduceIte]
     exact bbmRefineOrientedRat_active_spec A B hAR hBR hzs hi₁_max hg₁_cast hg₂_le_R hxB_cast
@@ -1519,10 +1495,6 @@ theorem not_isApproxNash_lt_dmpGoldenBound_pureSwitch
     ¬ dmpGoldenTightGame.IsApproxNash ε (Pi.single 0 1) (Pi.single 0 1) ∧
       ∀ δ : ℝ,
         ¬ dmpGoldenTightGame.IsApproxNash ε (Pi.single 1 1) (mixPure δ (Pi.single 0 1) 1) := by
-  have hs5 : Real.sqrt 5 ^ 2 = 5 := Real.sq_sqrt (by norm_num)
-  have hgolden_eq : dmpGoldenBound * (2 - dmpGoldenBound) = 1 - dmpGoldenBound := by
-    dsimp only [dmpGoldenBound]
-    nlinarith
   have hdmp_pos : 0 < dmpGoldenBound := by linarith [approxNash_milestone_chain]
   have hdmp_lt_one : dmpGoldenBound < 1 := by linarith [approxNash_milestone_chain]
   refine ⟨fun hn₀ => ?_, fun δ hn₁ => ?_⟩
@@ -1537,7 +1509,9 @@ theorem not_isApproxNash_lt_dmpGoldenBound_pureSwitch
     dsimp only [dmpGoldenTightGame] at hbr₁ hbr₂
     have hle1 : δ ≤ ε := by linarith [hbr₁ 2, hr₁]
     have hle2 : (1 - δ) * (1 - dmpGoldenBound) ≤ ε := by linarith [hbr₂ 1, hr₂]
-    nlinarith
+    linarith only [mul_le_mul_of_nonneg_right hle1 (sub_nonneg.2 hdmp_lt_one.le), hle2,
+      mul_lt_mul_of_pos_right hε (by linarith only [hdmp_lt_one] : 0 < 2 - dmpGoldenBound),
+      dmpGolden_sq_eq]
 
 /-- `bbmTightGame` has payoffs in `[0, 1]`, `(e_0, e_0)` is an exact Nash equilibrium of
 `bbmTightGame.zeroSumDiff`, `1` is a pure best response of player 1 to `e_0`, and `1` is a pure best
@@ -1560,11 +1534,11 @@ theorem bbmTightGame_zeroSumDiff_isNash :
   fin_cases j
   · change (_ ᵥ* _) 0 ≤ _
     rw [hxB0, hxB1]
-    nlinarith [hα.1, hg_pos, hg_lt_one, h1α]
+    nlinarith only [hα.1, hg_pos, hg_lt_one, h1α]
   · exact le_rfl
   · change (_ ᵥ* _) 2 ≤ _
     rw [hxB2, hxB1]
-    nlinarith [hα.1, hg_pos, h1α]
+    nlinarith only [hα.1, hg_pos, h1α]
 
 /-- **Sharp tightness of `1 / 2 - 1 / (3 * √6)` for two-sided BBM `(A - B)` mixing**: in
 `bbmTightGame`, for every `α ∈ [0, 1]`, every `δ : ℝ`, and every `ε < bbmApproxBound`, the
@@ -1593,11 +1567,12 @@ theorem not_isApproxNash_lt_bbmApproxBound_bbmTightGame
   have hw₁_pos : 0 < w₁ := by
     dsimp only [w₁]
     rw [hg_eq]
-    nlinarith [hα.1, hα.2, hs_lo, hs_hi]
+    nlinarith only [hα.1, hα.2, hs_lo, hs_hi]
   have hw₂_pos : 0 < w₂ := by
     dsimp only [w₂]
     rw [hg_eq]
-    nlinarith [hα.1, hα.2, hs_lo, hs_hi]
+    linarith only [mul_le_mul_of_nonneg_right (by linarith only [hα.1] : 1 - α ≤ 1)
+      (by linarith only [hs_lo] : 0 ≤ Real.sqrt 6 / 6), hs_hi]
   have hcomb_eq : w₁ * ((1 - δ) * (1 - α) * g + δ * (1 - (1 - α) * g)) +
       w₂ * ((1 - δ) * ((1 - α) * g + α * (1 - g))) = w₁ * (1 - (1 - α) * g) := by
     dsimp only [w₁, w₂]
@@ -1621,7 +1596,7 @@ theorem not_isApproxNash_lt_bbmApproxBound_bbmTightGame
     have hnn : 0 ≤ (g - 1 / 3) * (α - (1 - g)) ^ 2 := mul_nonneg hg_gt_third.le (sq_nonneg _)
     linarith [hsq_id]
   have hden_pos : 0 < 1 + α - g := by linarith [hw₁_pos, hw₂_pos, hw_sum]
-  nlinarith
+  exact (mul_lt_mul_of_pos_right hε hden_pos).not_ge (hge.trans hcomb_le)
 
 /-- **Exact attainment on `bbmTightGame`**: at `αStar = 1 - 1 / √6` and `δStar = (1 - 1 / √6) / 2`,
 the BBM profile `(mixPure αStar e_0 1, mixPure δStar e_0 1)` IS a `bbmApproxBound`-approximate Nash
@@ -1641,48 +1616,47 @@ theorem isApproxNash_bbmApproxBound_bbmTightGame :
   set δStar : ℝ := (1 - g) / 2
   set x : Fin 3 → ℝ := mixPure αStar (Pi.single (0 : Fin 3) 1) (1 : Fin 3)
   set y : Fin 3 → ℝ := mixPure δStar (Pi.single (0 : Fin 3) 1) (1 : Fin 3)
-  have hα_mem : αStar ∈ Set.Icc (0 : ℝ) 1 := by
-    dsimp only [αStar]
-    rw [hg_eq]
-    exact ⟨by linarith, by linarith⟩
-  have hδ_mem : δStar ∈ Set.Icc (0 : ℝ) 1 := by
-    dsimp only [δStar]
-    rw [hg_eq]
-    exact ⟨by linarith, by linarith⟩
+  have hg_mem : 0 ≤ g ∧ g ≤ 1 := ⟨by linarith [hg_eq], by linarith [hg_eq]⟩
+  have hα_mem : αStar ∈ Set.Icc (0 : ℝ) 1 := ⟨sub_nonneg.2 hg_mem.2, sub_le_self 1 hg_mem.1⟩
+  have hδ_mem : δStar ∈ Set.Icc (0 : ℝ) 1 :=
+    ⟨div_nonneg (sub_nonneg.2 hg_mem.2) zero_le_two,
+      (div_le_one zero_lt_two).2 (by linarith only [hg_mem.1])⟩
   have hx : IsMixedStrategy x := isMixedStrategy_mixPure (isMixedStrategy_single 0) hα_mem 1
   have hy : IsMixedStrategy y := isMixedStrategy_mixPure (isMixedStrategy_single 0) hδ_mem 1
-  obtain ⟨hAy0, hAy1, hAy2, hxB0, hxB1, hxB2, hp1, hp2⟩ :=
-    zeroSumTightFamily_payoffs g αStar δStar
+  obtain ⟨hAy0, hAy1, hAy2, hxB0, hxB1, hxB2, _, _⟩ := zeroSumTightFamily_payoffs g αStar δStar
+  obtain ⟨hr1, hr2⟩ := zeroSumTightFamily_regrets g αStar δStar
+  have hr1_eq : ((zeroSumTightFamily g).A *ᵥ y) 2 - (zeroSumTightFamily g).payoff₁ x y =
+      bbmApproxBound := by
+    rw [hr1, heps_eq, show αStar = 1 - g from rfl, show δStar = (1 - g) / 2 from rfl, hg_eq]
+    linear_combination (Real.sqrt 6 / 216) * hs_sq
+  have hr2_eq : (x ᵥ* (zeroSumTightFamily g).B) 1 - (zeroSumTightFamily g).payoff₂ x y =
+      bbmApproxBound := by
+    rw [hr2, heps_eq, show αStar = 1 - g from rfl, show δStar = (1 - g) / 2 from rfl, hg_eq]
+    linear_combination (Real.sqrt 6 / 216) * hs_sq
   have hnash : bbmTightGame.IsApproxNash bbmApproxBound x y := by
     refine isApproxNash_iff_pure.2 ⟨⟨hx, fun i => ?_⟩, ⟨hy, fun j => ?_⟩⟩
     · change ((zeroSumTightFamily g).A *ᵥ y) i ≤ (zeroSumTightFamily g).payoff₁ x y + bbmApproxBound
       fin_cases i
       · change (_ *ᵥ _) 0 ≤ _
-        rw [hAy0, hp1, heps_eq, show αStar = 1 - g from rfl, show δStar = (1 - g) / 2 from rfl,
-          hg_eq]
-        nlinarith [hs_sq, hs_lo, hs_hi]
+        rw [hAy0]
+        linarith only [hr1_eq, hAy2, mul_le_mul_of_nonneg_left hg_mem.2 hδ_mem.1,
+          mul_nonneg (sub_nonneg.2 hδ_mem.2) hg_mem.1]
       · change (_ *ᵥ _) 1 ≤ _
-        rw [hAy1, hp1, heps_eq, show αStar = 1 - g from rfl, show δStar = (1 - g) / 2 from rfl,
-          hg_eq]
-        nlinarith [hs_sq, hs_lo, hs_hi]
+        rw [hAy1]
+        linarith only [hr1_eq, hAy2, hδ_mem.1]
       · change (_ *ᵥ _) 2 ≤ _
-        rw [hAy2, hp1, heps_eq, show αStar = 1 - g from rfl, show δStar = (1 - g) / 2 from rfl,
-          hg_eq]
-        nlinarith [hs_sq]
+        linarith only [hr1_eq]
     · change (x ᵥ* (zeroSumTightFamily g).B) j ≤ (zeroSumTightFamily g).payoff₂ x y + bbmApproxBound
       fin_cases j
       · change (_ ᵥ* _) 0 ≤ _
-        rw [hxB0, hp2, heps_eq, show αStar = 1 - g from rfl, show δStar = (1 - g) / 2 from rfl,
-          hg_eq]
-        nlinarith [hs_sq, hs_lo, hs_hi]
+        rw [hxB0]
+        linarith only [hr2_eq, hxB1, mul_le_mul_of_nonneg_left hg_mem.2 hα_mem.1,
+          mul_nonneg (sub_nonneg.2 hα_mem.2) hg_mem.1]
       · change (_ ᵥ* _) 1 ≤ _
-        rw [hxB1, hp2, heps_eq, show αStar = 1 - g from rfl, show δStar = (1 - g) / 2 from rfl,
-          hg_eq]
-        nlinarith [hs_sq]
+        linarith only [hr2_eq]
       · change (_ ᵥ* _) 2 ≤ _
-        rw [hxB2, hp2, heps_eq, show αStar = 1 - g from rfl, show δStar = (1 - g) / 2 from rfl,
-          hg_eq]
-        nlinarith [hs_sq, hs_lo, hs_hi]
+        rw [hxB2]
+        linarith only [hr2_eq, hxB1, hα_mem.1, mul_nonneg (sub_nonneg.2 hα_mem.2) hg_mem.1]
   obtain ⟨_, _, hreg⟩ := bbmTightGame.isApproxNash_iff_maxRegret_le.1 hnash
   refine ⟨hnash, le_antisymm hreg ?_⟩
   by_contra! hlt
@@ -1699,14 +1673,6 @@ namespace Cslib.GameTheory
 
 open Cslib.GameTheory.BimatrixCode Cslib.GameTheory.BimatrixGame Mathlib.Tactic.Matrix Matrix
 open Turing.MultiTapeTM ComputableInPolyTime
-
-private lemma find?_congr_mem {α : Type*} {p q : α → Bool} {l : List α}
-    (h : ∀ x ∈ l, p x = q x) : l.find? p = l.find? q := by
-  induction l with
-  | nil => rfl
-  | cons a l ih =>
-    simp only [List.find?_cons, h a (List.mem_cons_self ..),
-      ih fun x hx => h x (List.mem_cons_of_mem _ hx)]
 
 private lemma all_congr_mem {α : Type*} {p q : α → Bool} {l : List α}
     (h : ∀ x ∈ l, p x = q x) : l.all p = l.all q := by
@@ -1754,85 +1720,22 @@ def dmpHalfCode (c : BimatrixCode) : StrategyPair :=
       y := (List.range c.cols).map fun j => if j = j₀ then (1 : ℚ) else 0 }
   else { x := [], y := [] }
 
+@[local fun_prop]
 private theorem bestColZeroRow_polytime :
     ComputableInPolyTime bestColZeroRow encBimatrix encUnary := by
-  unfold bestColZeroRow
-  have hmatB : ComputableInPolyTime (fun c : BimatrixCode => c.matB) encBimatrix
-      (encList (encList encRat)) := encBimatrix_matB_polyTime .id'
-  have hrow0 : ComputableInPolyTime (fun c : BimatrixCode => c.matB.headD []) encBimatrix
-      (encList encRat) := (headD (encA := encList encRat) []).comp hmatB
-  refine optionGetDWithInput (findWithInput (range.comp codeCols_polytime) ?_) (const 0)
-  refine allWithInput (range.comp (codeCols_polytime.comp (fst encBimatrix encUnary))) ?_
-  have hc := (fst encBimatrix encUnary).comp (fst (encProd encBimatrix encUnary) encUnary)
-  have hj := (snd encBimatrix encUnary).comp (fst (encProd encBimatrix encUnary) encUnary)
-  have hj' := snd (encProd encBimatrix encUnary) encUnary
-  exact rat_le' (listGetDWithInput (hrow0.comp hc) hj' 0)
-    (listGetDWithInput (hrow0.comp hc) hj 0)
+  polytime [bestColZeroRow]
 
+@[local fun_prop]
 private theorem bestRowAtCol_polytime :
     ComputableInPolyTime (fun p : BimatrixCode × ℕ => bestRowAtCol p.1 p.2)
       (encProd encBimatrix encUnary) encUnary := by
-  unfold bestRowAtCol
-  have hmatA : ComputableInPolyTime (fun c : BimatrixCode => c.matA) encBimatrix
-      (encList (encList encRat)) := encBimatrix_matA_polyTime .id'
-  have hc0 := fst encBimatrix encUnary
-  refine optionGetDWithInput
-    (findWithInput (range.comp (codeRows_polytime.comp hc0)) ?_) (const 0)
-  refine allWithInput
-    (range.comp (codeRows_polytime.comp (hc0.comp (fst (encProd encBimatrix encUnary) encUnary))))
-    ?_
-  have hp := (fst (encProd encBimatrix encUnary) encUnary).comp
-    (fst (encProd (encProd encBimatrix encUnary) encUnary) encUnary)
-  have hc := hc0.comp hp
-  have hj₀ := (snd encBimatrix encUnary).comp hp
-  have hi := (snd (encProd encBimatrix encUnary) encUnary).comp
-    (fst (encProd (encProd encBimatrix encUnary) encUnary) encUnary)
-  have hi' := snd (encProd (encProd encBimatrix encUnary) encUnary) encUnary
-  exact rat_le'
-    (listGetDWithInput (listGetDWithInput (hmatA.comp hc) hi' []) hj₀ 0)
-    (listGetDWithInput (listGetDWithInput (hmatA.comp hc) hi []) hj₀ 0)
+  polytime [bestRowAtCol]
 
 /-- **`dmpHalfCode` is computable in polynomial time on a multi-tape Turing machine.** -/
 @[fun_prop]
 theorem dmpHalfCode_polytime :
     ComputableInPolyTime dmpHalfCode encBimatrix encWitness := by
-  have hj₀ : ComputableInPolyTime bestColZeroRow encBimatrix encUnary := bestColZeroRow_polytime
-  have hi₁ : ComputableInPolyTime (fun c : BimatrixCode => bestRowAtCol c (bestColZeroRow c))
-      encBimatrix encUnary := bestRowAtCol_polytime.comp ((id' (encIn := encBimatrix)).prod hj₀)
-  have hx : ComputableInPolyTime
-      (fun c : BimatrixCode => (List.range c.rows).map fun i =>
-        (if i = 0 then (1 / 2 : ℚ) else 0) +
-          (if i = bestRowAtCol c (bestColZeroRow c) then (1 / 2 : ℚ) else 0))
-      encBimatrix (encList encRat) := by
-    refine mapWithInput (range.comp codeRows_polytime) ?_
-    have hc := fst encBimatrix encUnary
-    have hi := snd encBimatrix encUnary
-    have ht1 := ite_decide (decide_eq' hi (const 0))
-      (const (encOut := encRat) (1 / 2 : ℚ)) (const (encOut := encRat) 0)
-    have ht2 := ite_decide (decide_eq' hi (hi₁.comp hc))
-      (const (encOut := encRat) (1 / 2 : ℚ)) (const (encOut := encRat) 0)
-    exact rat_add' ht1 ht2
-  have hy : ComputableInPolyTime
-      (fun c : BimatrixCode => (List.range c.cols).map fun j =>
-        if j = bestColZeroRow c then (1 : ℚ) else 0)
-      encBimatrix (encList encRat) := by
-    refine mapWithInput (range.comp codeCols_polytime) ?_
-    exact ite_decide
-      (decide_eq' (snd encBimatrix encUnary) (hj₀.comp (fst encBimatrix encUnary)))
-      (const (encOut := encRat) (1 : ℚ)) (const (encOut := encRat) 0)
-  have hpair : ComputableInPolyTime
-      (fun c : BimatrixCode =>
-        if c.wellFormedB then
-          StrategyPair.mk
-            ((List.range c.rows).map fun i =>
-              (if i = 0 then (1 / 2 : ℚ) else 0) +
-                (if i = bestRowAtCol c (bestColZeroRow c) then (1 / 2 : ℚ) else 0))
-            ((List.range c.cols).map fun j => if j = bestColZeroRow c then (1 : ℚ) else 0)
-        else StrategyPair.mk [] [])
-      encBimatrix encWitness :=
-    ite' wellFormedB_polytime (encWitness_mk_polyTime hx hy)
-      (const (encOut := encWitness) ⟨[], []⟩)
-  exact hpair.of_enc_eq fun c => rfl
+  polytime [dmpHalfCode]
 
 /-- **Soundness of `dmpHalfCode`** ([DaskalakisMehtaPapadimitriou2006, Section 3, Theorem 1]): on
 any well-formed `[0, 1]`-normalized `BimatrixCode`, `dmpHalfCode c` outputs a `(1 / 2)`-approximate
@@ -2018,17 +1921,7 @@ private theorem ratListDot_polytime {α : Type} {encIn : α ↪ List Bool}
     (hu : ComputableInPolyTime u encIn (encList encRat))
     (hv : ComputableInPolyTime v encIn (encList encRat)) :
     ComputableInPolyTime (fun x => ratListDot (k x) (u x) (v x)) encIn encRat := by
-  unfold ratListDot
-  have hDu := prodDenList_polytime hu
-  have hDv := prodDenList_polytime hv
-  have hus : ComputableInPolyTime
-      (fun x => (u x).map (scaledEntry (prodDenList (u x)))) encIn (encList encIntBin) :=
-    mapWithInput hu (scaledEntry_polytime (hDu.comp (fst encIn encRat)) (snd encIn encRat))
-  have hvs : ComputableInPolyTime
-      (fun x => (v x).map (scaledEntry (prodDenList (v x)))) encIn (encList encIntBin) :=
-    mapWithInput hv (scaledEntry_polytime (hDv.comp (fst encIn encRat)) (snd encIn encRat))
-  have hdot := listDotProduct.comp (hk.prod (hus.prod hvs))
-  exact rat_divInt' hdot (intBin_mul' hDu hDv)
+  polytime [ratListDot]
 
 @[local fun_prop]
 private theorem matMulVecList_polytime {α : Type} {encIn : α ↪ List Bool}
@@ -2039,27 +1932,7 @@ private theorem matMulVecList_polytime {α : Type} {encIn : α ↪ List Bool}
     (hv : ComputableInPolyTime v encIn (encList encRat)) :
     ComputableInPolyTime (fun x => matMulVecList (m x) (n x) (M x) (v x)) encIn
       (encList encRat) := by
-  unfold matMulVecList
-  refine mapWithInput (range.comp hm) ?_
-  have hx := fst encIn encUnary
-  have hi := snd encIn encUnary
-  exact ratListDot_polytime (hn.comp hx)
-    (listTakeWithInput (listGetDWithInput (hM.comp hx) hi []) (hn.comp hx))
-    (listTakeWithInput (hv.comp hx) (hn.comp hx))
-
-private theorem ratMatCol_polytime {α : Type} {encIn : α ↪ List Bool}
-    {m : α → ℕ} {M : α → List (List ℚ)}
-    (hm : ComputableInPolyTime m encIn encUnary)
-    (hM : ComputableInPolyTime M encIn (encList (encList encRat))) :
-    ComputableInPolyTime
-      (fun p : α × ℕ => (List.range (m p.1)).map fun i => ((M p.1).getD i []).getD p.2 0)
-      (encProd encIn encUnary) (encList encRat) := by
-  have hx := fst encIn encUnary
-  have hj := snd encIn encUnary
-  refine mapWithInput (range.comp (hm.comp hx)) ?_
-  have hp := fst (encProd encIn encUnary) encUnary
-  have hi := snd (encProd encIn encUnary) encUnary
-  exact listGetDWithInput (listGetDWithInput (hM.comp (hx.comp hp)) hi []) (hj.comp hp) 0
+  polytime [matMulVecList]
 
 @[local fun_prop]
 private theorem vecMulMatList_polytime {α : Type} {encIn : α ↪ List Bool}
@@ -2070,11 +1943,7 @@ private theorem vecMulMatList_polytime {α : Type} {encIn : α ↪ List Bool}
     (hM : ComputableInPolyTime M encIn (encList (encList encRat))) :
     ComputableInPolyTime (fun x => vecMulMatList (m x) (n x) (u x) (M x)) encIn
       (encList encRat) := by
-  unfold vecMulMatList
-  refine mapWithInput (range.comp hn) ?_
-  have hx := fst encIn encUnary
-  exact ratListDot_polytime (hm.comp hx) (listTakeWithInput (hu.comp hx) (hm.comp hx))
-    (ratMatCol_polytime hm hM)
+  polytime [vecMulMatList]
 
 @[local fun_prop]
 private theorem argmaxListRat_polytime {α : Type} {encIn : α ↪ List Bool}
@@ -2082,14 +1951,7 @@ private theorem argmaxListRat_polytime {α : Type} {encIn : α ↪ List Bool}
     (hm : ComputableInPolyTime m encIn encUnary)
     (hl : ComputableInPolyTime l encIn (encList encRat)) :
     ComputableInPolyTime (fun x => argmaxListRat (m x) (l x)) encIn encUnary := by
-  unfold argmaxListRat
-  refine optionGetDWithInput (findWithInput (range.comp hm) ?_) (const 0)
-  refine allWithInput (range.comp (hm.comp (fst encIn encUnary))) ?_
-  have hp := fst (encProd encIn encUnary) encUnary
-  have hx := (fst encIn encUnary).comp hp
-  have hk := (snd encIn encUnary).comp hp
-  have hk' := snd (encProd encIn encUnary) encUnary
-  exact rat_le' (listGetDWithInput (hl.comp hx) hk' 0) (listGetDWithInput (hl.comp hx) hk 0)
+  polytime [argmaxListRat]
 
 @[local fun_prop]
 private theorem mixPureListRat_polytime {α : Type} {encIn : α ↪ List Bool}
@@ -2100,15 +1962,7 @@ private theorem mixPureListRat_polytime {α : Type} {encIn : α ↪ List Bool}
     (hidx : ComputableInPolyTime idx encIn encUnary) :
     ComputableInPolyTime (fun x => mixPureListRat (m x) (w x) (z x) (idx x)) encIn
       (encList encRat) := by
-  unfold mixPureListRat
-  refine mapWithInput (range.comp hm) ?_
-  have hx := fst encIn encUnary
-  have hk := snd encIn encUnary
-  have hterm1 := rat_mul' (rat_sub' (const (encOut := encRat) 1) (hw.comp hx))
-    (listGetDWithInput (hz.comp hx) hk 0)
-  have hterm2 := ite_decide (decide_eq' hk (hidx.comp hx))
-    (hw.comp hx) (const (encOut := encRat) 0)
-  exact rat_add' hterm1 hterm2
+  polytime [mixPureListRat]
 
 @[local fun_prop]
 private theorem transposeRatList_polytime {α : Type} {encIn : α ↪ List Bool}
@@ -2118,9 +1972,9 @@ private theorem transposeRatList_polytime {α : Type} {encIn : α ↪ List Bool}
     (hM : ComputableInPolyTime M encIn (encList (encList encRat))) :
     ComputableInPolyTime (fun x => transposeRatList (m x) (n x) (M x)) encIn
       (encList (encList encRat)) := by
-  unfold transposeRatList
-  exact mapWithInput (range.comp hn) (ratMatCol_polytime hm hM)
+  polytime [transposeRatList]
 
+@[local fun_prop]
 private theorem bbmRefineOrientedList_polytime {α : Type} {encIn : α ↪ List Bool}
     {m n : α → ℕ} {matA matB : α → List (List ℚ)} {xL yL : α → List ℚ}
     (hm : ComputableInPolyTime m encIn encUnary)
@@ -2132,80 +1986,24 @@ private theorem bbmRefineOrientedList_polytime {α : Type} {encIn : α ↪ List 
     ComputableInPolyTime
       (fun x => bbmRefineOrientedList (m x) (n x) (matA x) (matB x) (xL x) (yL x))
       encIn encWitness := by
-  have hAy := matMulVecList_polytime hm hn hA hyL
-  have hBy := matMulVecList_polytime hm hn hB hyL
-  have hxTake := listTakeWithInput hxL hm
-  have hyTake := listTakeWithInput hyL hn
-  have hu₁ := ratListDot_polytime hm hxTake hAy
-  have hu₂ := ratListDot_polytime hm hxTake hBy
-  have hi₁ := argmaxListRat_polytime hm hAy
-  have hg₁ := rat_sub' (listGetDWithInput hAy hi₁ 0) hu₁
-  have hα : ComputableInPolyTime
-      (fun x => if (matMulVecList (m x) (n x) (matA x) (yL x)).getD
-          (argmaxListRat (m x) (matMulVecList (m x) (n x) (matA x) (yL x))) 0 -
-          ratListDot (m x) ((xL x).take (m x)) (matMulVecList (m x) (n x) (matA x) (yL x)) ≤
-          9 / 20 then (3 / 5 : ℚ) else 1) encIn encRat :=
-    ite_decide (rat_le' hg₁ (const (9 / 20 : ℚ))) (const (3 / 5 : ℚ)) (const (1 : ℚ))
-  have hxHat := mixPureListRat_polytime hm hα hxL hi₁
-  have hxHatB := vecMulMatList_polytime hm hn hxHat hB
-  have hj₂ := argmaxListRat_polytime hn hxHatB
-  have hxStarB := vecMulMatList_polytime hm hn hxL hB
-  have hd := rat_sub' (listGetDWithInput hxStarB hj₂ 0) hu₂
-  have hmax0d := ite_decide (rat_le' (const (0 : ℚ)) hd) hd (const (0 : ℚ))
-  have h1subα := rat_sub' (const (1 : ℚ)) hα
-  have ht := rat_mul' h1subα hmax0d
-  have hL₂ := rat_add' ht (rat_mul' hα (rat_sub' (const (1 : ℚ)) hg₁))
-  have hL₁₀ := rat_mul' h1subα hg₁
-  have hδ := ite_decide (rat_le' hL₂ hL₁₀) (const (0 : ℚ))
-    (rat_div' (rat_sub' hL₂ hL₁₀)
-      (rat_sub' (rat_add' (const (1 : ℚ)) hα) hg₁))
-  have hyHat := mixPureListRat_polytime hn hδ hyL hj₂
-  have hfull := ite_decide (rat_le' hg₁ (const bbmRatApproxBound))
-    (encWitness_mk_polyTime hxTake hyTake)
-    (encWitness_mk_polyTime hxHat hyHat)
-  refine hfull.of_enc_eq fun x => congrArg encWitness ?_
-  have hmax_eq : ∀ q : ℚ, (if decide (0 ≤ q) = true then q else 0) = max 0 q := fun q => by
-    by_cases h : (0 : ℚ) ≤ q
-    · simp [h]
-    · push Not at h
-      simp [not_le.2 h, max_eq_left h.le]
-  dsimp only [bbmRefineOrientedList, bbmAdaptiveDeltaRat, Function.comp_apply]
-  simp only [decide_eq_true_eq] at hmax_eq ⊢
-  simp only [hmax_eq]
+  simp only [bbmRefineOrientedList, bbmAdaptiveDeltaRat, max_def]
+  fun_prop
 
 /-- **`bbmRefineFromZeroSum` is computable in polynomial time on a multi-tape Turing machine.** -/
 @[fun_prop]
 theorem bbmRefineFromZeroSum_polytime :
     ComputableInPolyTime bbmRefineFromZeroSum encBimatrixZeroSumInput encWitness := by
-  have hc := encBimatrixZeroSumInput_code_polyTime .id'
-  have hz := encBimatrixZeroSumInput_zeroSumEq_polyTime .id'
-  have hxL := encWitness_x_polyTime hz
-  have hyL := encWitness_y_polyTime hz
-  have hm := codeRows_polytime.comp hc
-  have hn := codeCols_polytime.comp hc
-  have hA := encBimatrix_matA_polyTime hc
-  have hB := encBimatrix_matB_polyTime hc
-  have hguard := bool_and'
-    (bool_and' (wellFormedB_polytime.comp hc)
-      (decide_eq' ((length_list encRat).comp hxL) hm))
-    (decide_eq' ((length_list encRat).comp hyL) hn)
-  have hAy := matMulVecList_polytime hm hn hA hyL
-  have hxB := vecMulMatList_polytime hm hn hxL hB
-  have hBy := matMulVecList_polytime hm hn hB hyL
-  have hxTake := listTakeWithInput hxL hm
-  have hg₁ := rat_sub' (listGetDWithInput hAy (argmaxListRat_polytime hm hAy) 0)
-    (ratListDot_polytime hm hxTake hAy)
-  have hg₂ := rat_sub' (listGetDWithInput hxB (argmaxListRat_polytime hn hxB) 0)
-    (ratListDot_polytime hm hxTake hBy)
-  have horient1 := bbmRefineOrientedList_polytime hm hn hA hB hxL hyL
-  have horient2 := bbmRefineOrientedList_polytime hn hm
-    (transposeRatList_polytime hm hn hB) (transposeRatList_polytime hm hn hA) hyL hxL
-  have hswap2 := encWitness_mk_polyTime (encWitness_y_polyTime horient2)
-    (encWitness_x_polyTime horient2)
-  have hbody := ite_decide (rat_le' hg₂ hg₁) horient1 hswap2
-  refine (ite' hguard hbody (const (encOut := encWitness) ⟨[], []⟩)).of_enc_eq fun inp =>
-    congrArg encWitness ?_
-  dsimp only [bbmRefineFromZeroSum, Function.comp_apply]
+  have hwf : ComputableInPolyTime (fun inp : BimatrixZeroSumInput => inp.code.wellFormedB)
+      encBimatrixZeroSumInput encBool := wellFormedB_polytime.comp (by polytime)
+  have hrows : ComputableInPolyTime (fun inp : BimatrixZeroSumInput => inp.code.rows)
+      encBimatrixZeroSumInput encUnary := codeRows_polytime.comp (by polytime)
+  have hcols : ComputableInPolyTime (fun inp : BimatrixZeroSumInput => inp.code.cols)
+      encBimatrixZeroSumInput encUnary := codeCols_polytime.comp (by polytime)
+  have hguard : ComputableInPolyTime (fun inp : BimatrixZeroSumInput =>
+      inp.code.wellFormedB && decide (inp.zeroSumEq.x.length = inp.code.rows) &&
+        decide (inp.zeroSumEq.y.length = inp.code.cols)) encBimatrixZeroSumInput encBool :=
+    bool_and' (bool_and' hwf (decide_eq' (by polytime) hrows)) (decide_eq' (by polytime) hcols)
+  exact (hguard.ite' (by fun_prop) (const (⟨[], []⟩ : StrategyPair))).of_enc_eq fun _ => rfl
 
 private lemma matMulVecList_getD {m n : ℕ} {M : List (List ℚ)} {v : List ℚ}
     (hrows : ∀ r ∈ M, r.length = n) (hMlen : M.length = m) (hv : v.length = n) (i : Fin m) :
@@ -2239,7 +2037,7 @@ private lemma argmaxListRat_eq_argmaxFinRat {m : ℕ} [NeZero m] (l : List ℚ) 
         if hk' : k' < m then decide (l.getD k' 0 ≤ l.getD k 0) else true
       else false
   have hfind_congr : (List.range m).find? predL = (List.range m).find? predF := by
-    refine find?_congr_mem fun k hk => ?_
+    refine List.find?_congr rfl fun k hk => ?_
     have hk_lt : k < m := List.mem_range.1 hk
     simp only [predL, predF, hk_lt, ↓reduceDIte]
     refine all_congr_mem fun k' hk' => ?_

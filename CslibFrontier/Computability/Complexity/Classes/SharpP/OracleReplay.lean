@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Aggregation
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Products
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.OfFn
 
 /-!
@@ -177,14 +177,10 @@ theorem replayWeightedSum_mem_SharpP [Finite Control] [Finite Operation]
     (hF : F ∈ SharpP (encProd enc encBits)) :
     replayWeightedSum machine input T fYes fNo F ∈ SharpP enc := by
   have hpath := replayPathCount_mem_SharpP machine hinput hYes hNo
-  have hpair : ComputableInPolyTime
-      (fun x : α × List Bool => (input x.1, x.2))
-      (encProd enc encBits) (encProd encBits encBits) := by
-    fun_prop
   have hout : (fun x : α × List Bool => F (x.1, machine.replayOutput (input x.1) x.2)) ∈
       SharpP (encProd enc encBits) :=
-    SharpP.comp_mem hF ((ComputableInPolyTime.fst enc encBits).prod
-      (machine.computableInPolyTime_replayOutput.comp hpair))
+    SharpP.comp_mem hF
+      (g := fun x : α × List Bool => (x.1, machine.replayOutput (input x.1) x.2)) (by polytime)
   exact SharpP.sum_bits_mem (SharpP.mul_mem hpath hout) hT
 
 /-- The canonical transcript of the clock length is the transcript of some `w : Fin n → Bool`. -/

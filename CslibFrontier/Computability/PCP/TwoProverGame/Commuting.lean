@@ -11,8 +11,8 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.CHSH
 public import CslibFrontier.Computability.PCP.TwoProverGame.Quantum
 public import CslibFrontier.Foundations.Quantum.Algebra.Measurement
 public import CslibFrontier.Foundations.Quantum.Algebra.SuccessfulAgreement
+import CslibFrontier.Foundations.Quantum.Algebra.Tsirelson
 import CslibFrontier.Probability.PMF.Event
-public import CslibFrontier.Foundations.Quantum.Algebra.Tsirelson
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Trigonometric.Basic
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Foundations.Quantum.Algebra.MaxEntangled
@@ -128,15 +128,14 @@ theorem sum_prob (S : CommutingStrategy X Y A B 𝒜) (x : X) (y : Y) :
 noncomputable def relabel {X' Y' A' B' : Type*} [Fintype A'] [Fintype B']
     [IsOrderedAddMonoid 𝒜] (S : CommutingStrategy X Y A B 𝒜)
     (qx : X' → X) (qy : Y' → Y) (fa : A → A') (fb : B → B') :
-    CommutingStrategy X' Y' A' B' 𝒜 := by
-  classical
-  exact
-    { state := S.state
-      alice := fun x => (S.alice (qx x)).map fa
-      bob := fun y => (S.bob (qy y)).map fb
-      commute := fun x y =>
-        Measurement.commute_map_map (S.alice (qx x)) (S.bob (qy y))
-          (S.commute (qx x) (qy y)) fa fb }
+    CommutingStrategy X' Y' A' B' 𝒜 :=
+  open scoped Classical in
+  { state := S.state
+    alice := fun x => (S.alice (qx x)).map fa
+    bob := fun y => (S.bob (qy y)).map fb
+    commute := fun x y =>
+      Measurement.commute_map_map (S.alice (qx x)) (S.bob (qy y))
+        (S.commute (qx x) (qy y)) fa fb }
 
 variable [IsOrderedAddMonoid 𝒜]
 

@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Encoding.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Checking circuit gate codes
@@ -45,8 +43,8 @@ open Turing.MultiTapeTM
 Boolean test: every entry has the arity of its operation and reads only inputs and earlier
 gates. -/
 def codeCheck (σ : Signature) (n : ℕ) (gates : List (σ.Op × List ℕ)) : Bool :=
-  gates.zipIdx.all fun g =>
-    decide (g.1.2.length = σ.Arity g.1.1) && g.1.2.all (· < n + g.2)
+  gates.zipIdx.all fun ((op, args), idx) =>
+    decide (args.length = σ.Arity op) && args.all (· < n + idx)
 
 private theorem all_zipIdx_eq_true_iff {σ : Signature} {n : ℕ} (k : ℕ)
     (gates : List (σ.Op × List ℕ)) :
@@ -75,15 +73,6 @@ protected theorem computableInPolyTime_codeCheck {σ : Signature} {eOp : σ.Op �
     (hn : ComputableInPolyTime n encIn encUnary)
     (hgates : ComputableInPolyTime gates encIn (encList (Circuit.encGate eOp))) :
     ComputableInPolyTime (fun a => codeCheck σ (n a) (gates a)) encIn encBool := by
-  have hbound : ComputableInPolyTime (fun p : (γ × ((σ.Op × List ℕ) × ℕ)) × ℕ =>
-      decide (p.2 < n p.1.1 + p.1.2.2))
-      (encProd (encProd encIn (encProd (Circuit.encGate eOp) encUnary)) encNat) encBool :=
-    binary_lt' (snd _ _) (unary_to_binary.comp (by fun_prop))
-  have hzip : ComputableInPolyTime (fun a => (gates a).zipIdx)
-      encIn (encList (encProd (Circuit.encGate eOp) encUnary)) := by fun_prop
-  unfold codeCheck
-  exact allWithInput hzip (bool_and'
-    (decide_eq' (unary_to_binary.comp (by fun_prop)) (harity.comp (by fun_prop)))
-    (allWithInput (by fun_prop) hbound))
+  polytime [codeCheck]
 
 end Cslib.Circuits

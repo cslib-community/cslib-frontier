@@ -10,7 +10,8 @@ module
 public import CslibFrontier.Computability.Communication.Functions
 public import CslibFrontier.Computability.Communication.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
-import Mathlib.Algebra.BigOperators.Field
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Data.Matrix.Mul
 
@@ -60,6 +61,8 @@ The sign-rank characterizes unbounded-error communication; see
   `Cslib.Communication.three_le_signRank_equality`,
   `Cslib.Communication.signRank_equality_eq_three`: bounds and exact value for equality, the
   sign-rank step of Claim 3 in [Alon, Moran and Yehudayoff][AlonMoranYehudayoff2016].
+* `Cslib.Communication.signRank_le_of_realThreshold`: rank-sum sign-rank bound for real linear
+  thresholds over arbitrary Boolean functions.
 
 ## References
 
@@ -130,30 +133,35 @@ theorem signRepresents_signMatrix (f : X → Y → Bool) : SignRepresents (signM
   intro x y
   by_cases h : f x y <;> simp [h]
 
-/-- The *sign-rank* of a Boolean function `f`: the least rank of a real matrix that
-sign-represents `f` [Sherstov and Wu, §2.8][SherstovWu2019]. The sign matrix itself is such a
-matrix, so the infimum is attained (`exists_signRepresents_rank_eq`). -/
-noncomputable def signRank (f : X → Y → Bool) : ℕ :=
+/-- The *sign-rank* of a Boolean function `f` on a finite column set `Y`: the least rank of a real
+matrix that sign-represents `f` [Sherstov and Wu, §2.8][SherstovWu2019]. The sign matrix itself is
+such a matrix, so the infimum is attained (`exists_signRepresents_rank_eq`), and `[Finite Y]`
+ensures every `Matrix X Y ℝ` has finite rank so `Matrix.rank` (`cRank.toNat`) never collapses
+infinite-rank representations to `0`. -/
+-- Finiteness restricts the public domain; `Matrix.rank` (`cRank.toNat`) itself does not require it.
+@[nolint unusedArguments]
+noncomputable def signRank [Finite Y] (f : X → Y → Bool) : ℕ :=
   sInf {r | ∃ A : Matrix X Y ℝ, SignRepresents A f ∧ A.rank = r}
 
 variable {f : X → Y → Bool}
 
-theorem signRank_le_rank {A : Matrix X Y ℝ} (hA : SignRepresents A f) : signRank f ≤ A.rank :=
+theorem signRank_le_rank [Finite Y] {A : Matrix X Y ℝ} (hA : SignRepresents A f) :
+    signRank f ≤ A.rank :=
   Nat.sInf_le ⟨A, hA, rfl⟩
 
 /-- Some sign-representation has rank exactly the sign-rank. -/
-theorem exists_signRepresents_rank_eq (f : X → Y → Bool) :
+theorem exists_signRepresents_rank_eq [Finite Y] (f : X → Y → Bool) :
     ∃ A : Matrix X Y ℝ, SignRepresents A f ∧ A.rank = signRank f :=
   Nat.sInf_mem (s := {r | ∃ A : Matrix X Y ℝ, SignRepresents A f ∧ A.rank = r})
     ⟨_, signMatrix ℝ f, signRepresents_signMatrix f, rfl⟩
 
-theorem signRank_le_iff {r : ℕ} :
+theorem signRank_le_iff [Finite Y] {r : ℕ} :
     signRank f ≤ r ↔ ∃ A : Matrix X Y ℝ, SignRepresents A f ∧ A.rank ≤ r := by
   refine ⟨fun h => ?_, fun ⟨A, hA, hr⟩ => (signRank_le_rank hA).trans hr⟩
   obtain ⟨A, hA, hr⟩ := exists_signRepresents_rank_eq f
   exact ⟨A, hA, hr ▸ h⟩
 
-theorem le_signRank_iff {r : ℕ} :
+theorem le_signRank_iff [Finite Y] {r : ℕ} :
     r ≤ signRank f ↔ ∀ A : Matrix X Y ℝ, SignRepresents A f → r ≤ A.rank := by
   refine ⟨fun h A hA => h.trans (signRank_le_rank hA), fun h => ?_⟩
   obtain ⟨A, hA, hr⟩ := exists_signRepresents_rank_eq f
@@ -177,7 +185,7 @@ theorem exists_mul_signRepresents [Finite Y] (f : X → Y → Bool) :
   exact hA
 
 /-- The sign-rank is at most the rank of the sign matrix. -/
-theorem signRank_le_rank_signMatrix (f : X → Y → Bool) :
+theorem signRank_le_rank_signMatrix [Finite Y] (f : X → Y → Bool) :
     signRank f ≤ (signMatrix ℝ f).rank :=
   signRank_le_rank (signRepresents_signMatrix f)
 
@@ -191,7 +199,8 @@ theorem signRank_le_card_right [Fintype Y] (f : X → Y → Bool) : signRank f �
   (signRank_le_rank_signMatrix f).trans (Matrix.rank_le_card_width _)
 
 /-- The sign-rank is at most the number of rows. -/
-theorem signRank_le_card_left [Fintype X] (f : X → Y → Bool) : signRank f ≤ Fintype.card X :=
+theorem signRank_le_card_left [Fintype X] [Finite Y] (f : X → Y → Bool) :
+    signRank f ≤ Fintype.card X :=
   (signRank_le_rank_signMatrix f).trans (Matrix.rank_le_card_height _)
 
 /-- **Monotonicity under submatrices**: restricting (or repeating) rows and columns does not
@@ -206,7 +215,7 @@ theorem signRank_comap_le [Finite Y] [Finite Y'] (f : X → Y → Bool) (a : X' 
     signRank (fun x y => !f x y) = signRank f := by
   have key (g : X → Y → Bool) : signRank (fun x y => !g x y) ≤ signRank g := by
     obtain ⟨A, hA, hr⟩ := exists_signRepresents_rank_eq g
-    exact (signRank_le_rank hA.neg).trans (by rw [Matrix.rank_neg, hr])
+    exact (signRank_le_rank hA.neg).trans (by rw [Cslib.ForMathlib.Matrix.rank_neg, hr])
   refine le_antisymm (key f) ?_
   simpa using key fun x y => !f x y
 
@@ -279,8 +288,7 @@ theorem exists_int_mul_signRepresents [Finite X] [Finite Y] {ι : Type*} [Fintyp
   have hxy := hN x y
   have heq : ∑ i, (⌊(N : ℝ) * U x i⌋ : ℝ) / N * ((⌊(N : ℝ) * V i y⌋ : ℝ) / N) =
       (∑ i, (⌊(N : ℝ) * U x i⌋ : ℝ) * ⌊(N : ℝ) * V i y⌋) / (N : ℝ) ^ 2 := by
-    rw [sum_div]
-    exact sum_congr rfl fun i _ => by ring
+    sum_ring
   rw [heq, mul_div_assoc'] at hxy
   rcases div_pos_iff.mp hxy with ⟨h1, _⟩ | ⟨_, h2⟩
   · simpa [Matrix.mul_apply] using h1
@@ -300,10 +308,8 @@ theorem signRank_equality_le_three [Finite Y] [DecidableEq Y] :
     have hne : (Fintype.equivFin Y x : ℕ) ≠ Fintype.equivFin Y y := fun h =>
       hxy ((Fintype.equivFin Y).injective (Fin.ext h))
     rcases Nat.lt_or_gt_of_ne hne with h | h
-    · have : e x + 1 ≤ e y := by simp only [e]; exact_mod_cast h
-      nlinarith
-    · have : e y + 1 ≤ e x := by simp only [e]; exact_mod_cast h
-      nlinarith
+    · dsimp only [e]; cast_nlinarith
+    · dsimp only [e]; cast_nlinarith
   let U : Matrix Y (Fin 3) ℝ := Matrix.of fun x i => ![e x ^ 2 - 1 / 4, e x, 1] i
   let V : Matrix (Fin 3) Y ℝ := Matrix.of fun i y => ![1, -2 * e y, e y ^ 2] i
   have hUV : ∀ x y, (U * V) x y = (e x - e y) ^ 2 - 1 / 4 := by
@@ -435,6 +441,67 @@ pairs it with a VC-dimension assertion not formalized here (see
 theorem signRank_equality_eq_three [Fintype Y] [DecidableEq Y] (hY : 3 < Fintype.card Y) :
     signRank (equality (X := Y)) = 3 :=
   le_antisymm signRank_equality_le_three (three_le_signRank_equality hY)
+
+/-- **Rank-sum sign-rank bound for real linear threshold combinations**: if
+`f x y = decide (θ ≤ ∑ j, w j * (g j x y).toNat)` on `X × Y` with `Y` finite for arbitrary real
+weights `w : ι → ℝ` and threshold `θ : ℝ`, then shifting `θ` downward by half the smallest positive
+deficit over `{0, 1}^ι` gives a real matrix strictly sign-representing `f` of rank at most
+`1 + ∑ j, (communicationMatrix ℝ (g j)).rank`. -/
+theorem signRank_le_of_realThreshold {ι : Type*} [Finite Y] [Fintype ι]
+    (w : ι → ℝ) (θ : ℝ) (g : ι → X → Y → Bool) :
+    signRank (fun x y => decide (θ ≤ ∑ j : ι, w j * ((g j x y).toNat : ℝ))) ≤
+      1 + ∑ j : ι, (communicationMatrix ℝ (g j)).rank := by
+  classical
+  have := Fintype.ofFinite Y
+  let evalB (b : ι → Bool) : ℝ := ∑ j : ι, w j * ((b j).toNat : ℝ)
+  let S (x : X) (y : Y) : ℝ := evalB fun j => g j x y
+  let negSet : Finset (ι → Bool) := univ.filter fun b => evalB b < θ
+  let δ : ℝ :=
+    if hne : negSet.Nonempty then
+      (negSet.image fun b => θ - evalB b).min' (hne.image _) / 2
+    else 1
+  have hδ_pos : 0 < δ := by
+    simp only [δ]
+    split_ifs with hne
+    · obtain ⟨b, hb, hbeq⟩ :=
+        Finset.mem_image.mp (Finset.min'_mem (negSet.image fun b => θ - evalB b) (hne.image _))
+      have hsb : evalB b < θ := (mem_filter.mp hb).2
+      linarith
+    · norm_num
+  have hδ_neg (x : X) (y : Y) (hneg : S x y < θ) : 2 * δ ≤ θ - S x y := by
+    let b : ι → Bool := fun j => g j x y
+    have hmem : b ∈ negSet := mem_filter.mpr ⟨mem_univ _, hneg⟩
+    have hne : negSet.Nonempty := ⟨b, hmem⟩
+    simp only [δ, hne, dite_true]
+    have hmin := Finset.min'_le (negSet.image fun b => θ - evalB b) (θ - evalB b)
+      (Finset.mem_image.mpr ⟨b, hmem, rfl⟩)
+    linarith
+  let C : Matrix X Y ℝ := Matrix.vecMulVec (fun _ : X => θ - δ) (fun _ : Y => (1 : ℝ))
+  let A : Matrix X Y ℝ := C - ∑ j : ι, w j • communicationMatrix ℝ (g j)
+  have hA (x : X) (y : Y) : A x y = (θ - δ) - S x y := by
+    simp only [A, C, S, evalB, Matrix.sub_apply, Matrix.vecMulVec_apply, mul_one, Matrix.sum_apply,
+      Matrix.smul_apply, smul_eq_mul, communicationMatrix_apply]
+    congr 1
+    refine sum_congr rfl fun j _ => ?_
+    cases g j x y <;> norm_num
+  have hrep : SignRepresents A (fun x y => decide (θ ≤ S x y)) := by
+    rw [SignRepresents.iff_lt]
+    intro x y
+    rw [hA x y]
+    by_cases hle : θ ≤ S x y
+    · simp only [hle, decide_true, ite_true]; linarith
+    · simp only [hle, decide_false, Bool.false_eq_true, ite_false]
+      linarith [hδ_neg x y (not_le.mp hle)]
+  have hsum : (∑ j : ι, w j • communicationMatrix ℝ (g j)).rank ≤
+      ∑ j : ι, (communicationMatrix ℝ (g j)).rank := by
+    induction (univ : Finset ι) using Finset.induction_on with
+    | empty => simp
+    | insert a s ha ih =>
+      rw [Finset.sum_insert ha, Finset.sum_insert ha]
+      exact (Cslib.ForMathlib.Matrix.rank_add_le _ _).trans
+        (Nat.add_le_add (Matrix.rank_smul_le _ _) ih)
+  exact (signRank_le_rank hrep).trans
+    ((Matrix.rank_sub_le _ _).trans (Nat.add_le_add (Matrix.rank_vecMulVec_le _ _) hsum))
 
 end Cslib.Communication
 

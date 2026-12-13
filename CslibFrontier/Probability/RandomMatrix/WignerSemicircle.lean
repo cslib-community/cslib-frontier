@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import Mathlib.Combinatorics.Enumerative.Catalan.Basic
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
+import CslibFrontier.Foundations.Analysis.Complex.CauchyKernel
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.Polynomial.Basic
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
@@ -41,8 +43,8 @@ on `[-2, 2]` with density `ρ_sc(x) = √(4 - x²) / (2π)` [Wigner][Wigner1955]
 3. **Cumulative distribution function and classical quantiles**:
    `semicircleCDF x = ∫_{(-∞, x]} ρ_sc`
    is continuous, monotone, strictly increasing on `[-2, 2]`, equals `0` on `(-∞, -2]` and `1` on
-   `[2, ∞)`, satisfies a quantitative linear lower bound in the bulk `[-2 + κ, 2 - κ]`, and defines
-   unique classical semicircle quantiles `semicircleQuantile m k ∈ (-2, 2)` at level
+   `[2, ∞)`, satisfies a quantitative linear lower bound in the bulk `[-2 + κ, 2 - κ]` (`0 ≤ κ`),
+   and defines unique classical semicircle quantiles `semicircleQuantile m k ∈ (-2, 2)` at level
    `(k + 1 / 2) / m` for every `k : Fin m` [Erdős, Yau, and Yin, Section 2][ErdosYauYin2012].
 
 ## Main definitions
@@ -331,39 +333,16 @@ theorem integral_pow_even_mul_wignerSemicircleDensity (k : ℕ) :
 @[expose] noncomputable def semicircleStieltjes (z : ℂ) : ℂ :=
   ∫ x : ℝ, ((x : ℂ) - z)⁻¹ * (wignerSemicircleDensity x : ℂ)
 
-private theorem real_sub_ne_zero_of_im_pos {z : ℂ} (hz : 0 < z.im) (x : ℝ) :
-    (x : ℂ) - z ≠ 0 := by
-  intro h
-  have him := congrArg Complex.im h
-  simp at him
-  linarith
-
-/-- Upper-half-plane pointwise bound on `‖(x - z)⁻¹‖` for real `x`. -/
-private theorem norm_inv_real_sub_complex_le {x : ℝ} {z : ℂ} (hz : 0 < z.im) :
-    ‖((x : ℂ) - z)⁻¹‖ ≤ z.im⁻¹ := by
-  rw [norm_inv]
-  refine inv_anti₀ hz ?_
-  have him : |((x : ℂ) - z).im| = z.im := by simp [abs_of_pos hz]
-  exact him ▸ Complex.abs_im_le_norm ((x : ℂ) - z)
-
-/-- Imaginary part of the Cauchy kernel `(x - z)⁻¹` for real `x`. -/
-private theorem im_inv_real_sub_complex_eq (x : ℝ) (z : ℂ) :
-    (((x : ℂ) - z)⁻¹).im = z.im / ((x - z.re) ^ 2 + z.im ^ 2) := by
-  rw [Complex.inv_def, Complex.normSq_apply]
-  simp only [Complex.mul_im, Complex.conj_re, Complex.conj_im, Complex.sub_re, Complex.sub_im,
-    Complex.ofReal_re, Complex.ofReal_im, zero_sub, neg_neg, div_eq_mul_inv]
-  ring
-
 private theorem integrable_semicircleStieltjes {z : ℂ} (hz : 0 < z.im) :
     Integrable (fun x : ℝ => ((x : ℂ) - z)⁻¹ * (wignerSemicircleDensity x : ℂ)) := by
   have hcont : Continuous (fun x : ℝ => ((x : ℂ) - z)⁻¹ * (wignerSemicircleDensity x : ℂ)) :=
-    (Continuous.inv₀ (by fun_prop) (real_sub_ne_zero_of_im_pos hz)).mul
+    (Continuous.inv₀ (by fun_prop) (Complex.ofReal_sub_ne_zero_of_im_pos hz)).mul
       (Complex.continuous_ofReal.comp continuous_wignerSemicircleDensity)
   refine (integrable_wignerSemicircleDensity.const_mul z.im⁻¹).mono' hcont.aestronglyMeasurable
     (Filter.Eventually.of_forall fun x => ?_)
   rw [norm_mul, Complex.norm_real,
     Real.norm_of_nonneg (wignerSemicircleDensity_nonneg x)]
-  exact mul_le_mul_of_nonneg_right (norm_inv_real_sub_complex_le hz)
+  exact mul_le_mul_of_nonneg_right (Complex.norm_inv_ofReal_sub_le hz)
     (wignerSemicircleDensity_nonneg x)
 
 /-- `semicircleStieltjes` maps the open upper half-plane into itself. -/
@@ -371,7 +350,7 @@ theorem semicircleStieltjes_im_pos {z : ℂ} (hz : 0 < z.im) :
     0 < (semicircleStieltjes z).im := by
   have hpt : ∀ x : ℝ, (((x : ℂ) - z)⁻¹ * (wignerSemicircleDensity x : ℂ)).im =
       (z.im / ((x - z.re) ^ 2 + z.im ^ 2)) * wignerSemicircleDensity x := fun x => by
-    rw [mul_comm, Complex.im_ofReal_mul, im_inv_real_sub_complex_eq, mul_comm]
+    rw [mul_comm, Complex.im_ofReal_mul, Complex.im_inv_ofReal_sub, mul_comm]
   have hre : (semicircleStieltjes z).im =
       ∫ x : ℝ, (z.im / ((x - z.re) ^ 2 + z.im ^ 2)) * wignerSemicircleDensity x :=
     (Complex.imCLM.integral_comp_comm (integrable_semicircleStieltjes hz)).symm.trans
@@ -400,7 +379,7 @@ theorem norm_semicircleStieltjes_le {z : ℂ} (hz : 0 < z.im) :
         refine integral_mono (integrable_semicircleStieltjes hz).norm
           (integrable_wignerSemicircleDensity.const_mul _) fun x => ?_
         rw [norm_mul, Complex.norm_real, Real.norm_of_nonneg (wignerSemicircleDensity_nonneg x)]
-        exact mul_le_mul_of_nonneg_right (norm_inv_real_sub_complex_le hz)
+        exact mul_le_mul_of_nonneg_right (Complex.norm_inv_ofReal_sub_le hz)
           (wignerSemicircleDensity_nonneg x)
     _ = z.im⁻¹ := by rw [integral_const_mul, integral_wignerSemicircleDensity, mul_one]
 
@@ -525,12 +504,10 @@ private theorem integral_inv_one_add_mul_exp {w : ℂ} (hw : ‖w‖ < 1) :
   have hgap : 0 < 1 - ‖w‖ := sub_pos.mpr hw
   refine eq_of_forall_dist_le fun ε hε => ?_
   obtain ⟨K, hK⟩ : ∃ K : ℕ, 2 * π * (‖w‖ ^ (K + 1) / (1 - ‖w‖)) ≤ ε := by
-    have htend : Filter.Tendsto
-        (fun K : ℕ => 2 * π * (‖w‖ ^ (K + 1) / (1 - ‖w‖))) Filter.atTop (nhds 0) := by
-      have h0 := (((tendsto_pow_atTop_nhds_zero_of_lt_one (norm_nonneg w) hw).comp
-        (Filter.tendsto_add_atTop_nat 1)).div_const (1 - ‖w‖)).const_mul (2 * π)
-      simpa only [Function.comp_def, zero_div, mul_zero] using h0
-    exact (htend.eventually (ge_mem_nhds hε)).exists
+    obtain ⟨K, hK⟩ := ((Filter.tendsto_add_atTop_nat 1).eventually
+      (Real.eventually_mul_pow_lt (2 * π / (1 - ‖w‖)) ‖w‖ (by rw [abs_norm]; exact hw) hε)).exists
+    exact ⟨K, by linarith [show 2 * π * (‖w‖ ^ (K + 1) / (1 - ‖w‖)) =
+      2 * π / (1 - ‖w‖) * ‖w‖ ^ (K + 1) by ring]⟩
   have hiA : IntervalIntegrable (fun θ : ℝ => (1 + w * Complex.exp ((θ : ℂ) * Complex.I))⁻¹)
       volume (-π) π :=
     Continuous.intervalIntegrable (Continuous.inv₀ (by fun_prop) (one_add_mul_exp_ne_zero hw)) _ _
@@ -624,7 +601,7 @@ private theorem semicircleStieltjes_eq_trig_integral {z : ℂ} (hz : 0 < z.im) :
       ∫ θ in (0 : ℝ)..π, (2 / (π : ℂ)) * ((sin θ : ℂ) ^ 2 / (2 * (cos θ : ℂ) - z)) := by
   let g : ℝ → ℂ := fun x => ((x : ℂ) - z)⁻¹ * ((√(4 - x ^ 2) / (2 * π) : ℝ) : ℂ)
   have hg : Continuous g :=
-    (Continuous.inv₀ (by fun_prop) (real_sub_ne_zero_of_im_pos hz)).mul (by fun_prop)
+    (Continuous.inv₀ (by fun_prop) (Complex.ofReal_sub_ne_zero_of_im_pos hz)).mul (by fun_prop)
   have hsupp : semicircleStieltjes z = ∫ x in (-2 : ℝ)..2, g x :=
     integral_eq_intervalIntegral_neg_two_two
       (fun x hx => by simp [wignerSemicircleDensity_eq_zero (two_le_abs_of_not_mem_Icc hx)])
@@ -637,7 +614,8 @@ private theorem semicircleStieltjes_eq_trig_integral {z : ℂ} (hz : 0 < z.im) :
     rw [show 4 - (2 * cos θ) ^ 2 = (2 * sin θ) ^ 2 by nlinarith [sin_sq_add_cos_sq θ],
       sqrt_sq (mul_nonneg (by norm_num) (sin_nonneg_of_mem_Icc hθ))]
   have hpi : (π : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr pi_ne_zero
-  have hd : (2 * (cos θ : ℂ) - z) ≠ 0 := by simpa using real_sub_ne_zero_of_im_pos hz (2 * cos θ)
+  have hd : (2 * (cos θ : ℂ) - z) ≠ 0 := by
+    simpa using Complex.ofReal_sub_ne_zero_of_im_pos hz (2 * cos θ)
   simp only [g, hsq]
   push_cast
   field_simp [hpi, hd]
@@ -652,7 +630,7 @@ private theorem joukowsky_partial_fraction {z w : ℂ} (hz : 0 < z.im) (hw : ‖
           (1 + w * Complex.exp (-((θ : ℂ) * Complex.I))))) -
       ((1 / (π : ℂ)) * (cos θ : ℂ) - (w + w⁻¹) / (2 * (π : ℂ))) := by
   have hden : 2 * (cos θ : ℂ) - z ≠ 0 := by
-    simpa using real_sub_ne_zero_of_im_pos hz (2 * cos θ)
+    simpa using Complex.ofReal_sub_ne_zero_of_im_pos hz (2 * cos θ)
   have h1 := one_add_mul_exp_ne_zero hw θ
   have h2 := one_add_mul_exp_neg_ne_zero hw θ
   have hpi : (π : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr pi_ne_zero
@@ -839,18 +817,20 @@ theorem strictMonoOn_semicircleCDF : StrictMonoOn semicircleCDF (Icc (-2) 2) := 
     ⟨(a + b) / 2, ⟨by linarith, by linarith⟩,
       wignerSemicircleDensity_pos (abs_lt.mpr ⟨by linarith [ha.1], by linarith [hb.2]⟩)⟩
 
-/-- Bulk lower bound on `wignerSemicircleDensity`: whenever `|x| ≤ 2 - κ`,
+/-- Bulk lower bound on `wignerSemicircleDensity`: whenever `0 ≤ κ` and `|x| ≤ 2 - κ`,
 `√(κ * (4 - κ)) / (2π) ≤ wignerSemicircleDensity x`. -/
-theorem wignerSemicircleDensity_bulk_lower_bound {κ x : ℝ} (hx : |x| ≤ 2 - κ) :
+theorem wignerSemicircleDensity_bulk_lower_bound {κ x : ℝ} (hκ : 0 ≤ κ) (hx : |x| ≤ 2 - κ) :
     √(κ * (4 - κ)) / (2 * π) ≤ wignerSemicircleDensity x := by
-  rw [wignerSemicircleDensity_eq_div]
+  have hx2 : |x| ≤ 2 := by linarith
+  simp only [wignerSemicircleDensity, hx2, ↓reduceIte]
   refine div_le_div_of_nonneg_right (sqrt_le_sqrt ?_) (by positivity)
   have hsq : |x| ^ 2 ≤ (2 - κ) ^ 2 :=
     pow_le_pow_left₀ (abs_nonneg x) hx 2
   nlinarith [sq_abs x]
 
-/-- Quantitative linear growth of `semicircleCDF` across a bulk interval `[a, b] ⊆ [-2+κ, 2-κ]`. -/
-theorem semicircleCDF_sub_ge_bulk {κ a b : ℝ}
+/-- Quantitative linear growth of `semicircleCDF` across a bulk interval `[a, b] ⊆ [-2 + κ, 2 - κ]`
+(`0 ≤ κ`). -/
+theorem semicircleCDF_sub_ge_bulk {κ a b : ℝ} (hκ : 0 ≤ κ)
     (ha : |a| ≤ 2 - κ) (hb : |b| ≤ 2 - κ) (hab : a ≤ b) :
     (√(κ * (4 - κ)) / (2 * π)) * (b - a) ≤ semicircleCDF b - semicircleCDF a := by
   rw [semicircleCDF_sub_eq_setIntegral hab]
@@ -862,7 +842,7 @@ theorem semicircleCDF_sub_ge_bulk {κ a b : ℝ}
           integrable_wignerSemicircleDensity.integrableOn measurableSet_Ioc fun t ht => ?_
         have hta := abs_le.mp ha
         have htb := abs_le.mp hb
-        exact wignerSemicircleDensity_bulk_lower_bound
+        exact wignerSemicircleDensity_bulk_lower_bound hκ
           (abs_le.mpr ⟨by linarith [ht.1], by linarith [ht.2]⟩)
 
 /-- Every classical quantile level `(k + 1 / 2) / m` (`k : Fin m`) is attained at a unique point

@@ -43,9 +43,9 @@ variable {A X Y α β : Type*} [Fintype α] [Fintype β] [Ring A] [StarRing A] [
 
 variable [TopologicalSpace A] [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint]
 
-private noncomputable def eventWeight (B : Measurement β A) (p : α → β → Prop) (a : α) : A := by
-  classical
-  exact ∑ b with p a b, B.effect b
+private noncomputable def eventWeight (B : Measurement β A) (p : α → β → Prop) (a : α) : A :=
+  open scoped Classical in
+  ∑ b with p a b, B.effect b
 
 private theorem event_prob_eq (S : CommutingStrategy X Y α β A) (x : X) (y : Y)
     (p : α → β → Prop) :

@@ -14,6 +14,7 @@ import CslibFrontier.Probability.Fooling
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.Event
 
@@ -240,14 +241,9 @@ theorem abs_bind_map_eval_apply_sub_le {R : Type*} [Finite R] {X : PMF (ι → B
       2 ^ t * ε := by
   cases nonempty_fintype R
   rw [Probability.PMF.bind_apply_toReal, Probability.PMF.bind_apply_toReal, ← sum_sub_distrib]
-  calc |∑ r, ((ρ r).toReal * ((X.map (T r).eval) true).toReal -
-          (ρ r).toReal * (((PMF.uniformOfFintype (ι → Bool)).map (T r).eval) true).toReal)|
-      ≤ ∑ r, (ρ r).toReal * (2 ^ t * ε) := by
-        refine (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun r _ => ?_)
-        rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-        exact mul_le_mul_of_nonneg_left (abs_map_eval_apply_sub_le ht hX (T r) (hT r))
-          ENNReal.toReal_nonneg
-    _ = 2 ^ t * ε := by rw [← sum_mul, Probability.PMF.sum_toReal, one_mul]
+  simp_rw [← mul_sub]
+  exact Probability.PMF.abs_sum_toReal_mul_le_of_support ρ fun r _ =>
+    abs_map_eval_apply_sub_le ht hX (T r) (hT r)
 
 end Cslib.DecisionTree
 

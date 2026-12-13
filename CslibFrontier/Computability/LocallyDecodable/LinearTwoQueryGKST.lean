@@ -13,16 +13,13 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 import CslibFrontier.Foundations.Combinatorics.Additive.MatchingCut
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Sym.Sym2
 import Mathlib.Data.ZMod.Basic
 import Mathlib.LinearAlgebra.Basis.VectorSpace
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Exponential Lower Bound for 2-Query `𝔽₂`-Linear Locally Decodable Codes (GKST)
@@ -160,10 +157,8 @@ private theorem predict_prob_eq_half_of_kernel_shift [Fintype ι] [DecidableEq �
   simp_rw [hflip] at hbij
   rw [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one] at hbij
   have hcard_ne : (Fintype.card (ι → Bool) : ℝ) ≠ 0 := by positivity
-  rw [PMF.toOuterMeasure_toReal_eq_sum_ite]
-  simp_rw [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast]
-  rw [← Finset.mul_sum]
-  change (Fintype.card (ι → Bool) : ℝ)⁻¹ * ∑ x : ι → Bool, (if x ∈ ev then (1 : ℝ) else 0) = 1 / 2
+  rw [PMF.toOuterMeasure_toReal_eq_sum_ite, PMF.sum_uniformOfFintype_toReal_mul_eq_div]
+  change (∑ x : ι → Bool, (if x ∈ ev then (1 : ℝ) else 0)) / Fintype.card (ι → Bool) = 1 / 2
   field_simp [hcard_ne]
   linarith
 
@@ -371,12 +366,10 @@ theorem DecodingMatching.two_rpow_le_card_of_isXorLinear [Fintype ι] [Decidable
     simpa [Finset.sum_const, nsmul_eq_mul] using
       Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) => hM i
   have hup := DecodingMatching.sum_card_le_of_isXorLinear hC hη M
-  have hmul : (Fintype.card P : ℝ) * (2 * (α * Fintype.card ι - 1)) ≤
-      (Fintype.card P : ℝ) * Real.logb 2 (Fintype.card P : ℝ) := by linarith
-  have hlog : 2 * (α * Fintype.card ι - 1) ≤ Real.logb 2 (Fintype.card P : ℝ) :=
-    le_of_mul_le_mul_left hmul hP
-  exact (Real.rpow_le_rpow_of_exponent_le (by norm_num) hlog).trans_eq
-    (Real.rpow_logb (by norm_num) (by norm_num) hP)
+  have hmul : 2 * (α * Fintype.card ι - 1) ≤ Real.logb 2 (Fintype.card P : ℝ) :=
+    le_of_mul_le_mul_left (by linarith) hP
+  rw [Real.logb, le_div_iff₀ (Real.log_pos one_lt_two)] at hmul
+  real_log
 
 /-- **Exponential lower bound for `(2, c, ε)` smooth decoders of `𝔽₂`-linear codes**
 ([GoldreichKarloffSchulmanTrevisan2006]): `2 ^ (ε / c · |ι| - 2) ≤ |P|`. -/

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -24,6 +25,8 @@ Neither the entries nor their encodings need to be finite or uniformly bounded.
 
 * `Turing.MultiTapeTM.ComputableInSpace.pi_linear`: assemble a fixed finite family in linear
   encoded-input space.
+* `Turing.MultiTapeTM.ComputableInSpace.pi_apply`: project one coordinate of a fixed finite
+  family in linear encoded-input space.
 -/
 
 public section
@@ -41,5 +44,12 @@ theorem pi_linear {α Index Value : Type} [Fintype Index]
   choose T hT using fun i => (hvalues i).exists_inO
   refine (of_inO (ComputableInO.pi hT)).weaken ?_
   exact ⟨Fintype.card Index + 1, fun a => by simp; nlinarith⟩
+
+/-- Project one coordinate of a fixed finite family in linear encoded-input space. -/
+@[fun_prop]
+theorem pi_apply {Index Value : Type} [Fintype Index] (enc : Value ↪ List Bool) (i : Index) :
+    ComputableInSpace (fun f : Index → Value => f i) (encPi enc) enc
+      (fun f => (encPi enc f).length) :=
+  of_inO (ComputableInO.pi_apply enc i)
 
 end Turing.MultiTapeTM.ComputableInSpace

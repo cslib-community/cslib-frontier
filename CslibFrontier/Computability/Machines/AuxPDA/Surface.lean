@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.AuxPDA.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.OutputSummary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial
 import CslibFrontier.Foundations.Data.Nat.Log
 
@@ -18,7 +19,7 @@ import CslibFrontier.Foundations.Data.Nat.Log
 A *surface configuration* (`Turing.AuxPDA.SurfaceCfg`) of a binary auxiliary pushdown automaton
 retains the control state, input head position, work-tape contents and head positions
 (`Turing.Storage`), the top stack symbol (`Option StackSym`), and the three-value acceptance summary
-of the write-only output tape (`Turing.AuxPDA.OutputSummary`), discarding the stack contents below
+of the write-only output tape (`Turing.OutputSummary`), discarding the stack contents below
 the top.
 
 A *realizable pair* (`Turing.AuxPDA.Realizable M input s₁ s₂ d`) characterizes same-height
@@ -50,7 +51,6 @@ the surface-configuration / realizable-pair interface of Ruzzo and Venkateswaran
 
 ## Main definitions
 
-* `Turing.AuxPDA.OutputSummary`: three-value acceptance summary of the write-only binary output.
 * `Turing.AuxPDA.SurfaceCfg`: surface configurations.
 * `Turing.AuxPDA.StayStep`, `Turing.AuxPDA.PushStep`, `Turing.AuxPDA.PopStep`: elementary surface
   transitions.
@@ -82,68 +82,7 @@ the surface-configuration / realizable-pair interface of Ruzzo and Venkateswaran
 
 namespace Turing.AuxPDA
 
-/-! ### Output summary and surface configurations -/
-
-/-- Three-value summary of the write-only binary output tape sufficient to determine `[true]`
-acceptance: empty (`[]`), exactly `[true]`, or any other word. -/
-inductive OutputSummary where
-  /-- Empty output `[]`. -/
-  | empty
-  /-- Exactly the accepting output `[true]`. -/
-  | accept
-  /-- Any output other than `[]` and `[true]`. -/
-  | other
-  deriving DecidableEq, Repr
-
-namespace OutputSummary
-
-instance : Fintype OutputSummary where
-  elems := {.empty, .accept, .other}
-  complete x := by cases x <;> simp
-
-@[simp]
-lemma card : Fintype.card OutputSummary = 3 := rfl
-
-/-- Summarize a binary output word. -/
-def ofList (w : List Bool) : OutputSummary :=
-  if w = [] then .empty else if w = [true] then .accept else .other
-
-/-- A canonical representative word realizing a given `OutputSummary`. -/
-def toList : OutputSummary → List Bool
-  | .empty => []
-  | .accept => [true]
-  | .other => [false]
-
-@[simp]
-lemma ofList_toList (o : OutputSummary) : ofList o.toList = o := by
-  cases o <;> rfl
-
-@[simp]
-lemma ofList_nil : ofList [] = .empty := rfl
-
-lemma ofList_eq_accept_iff {w : List Bool} : ofList w = .accept ↔ w = [true] := by
-  unfold ofList
-  split_ifs <;> simp_all
-
-/-- Update an output summary when appending an optional output bit. -/
-def append (o : OutputSummary) : Option Bool → OutputSummary
-  | none => o
-  | some true => match o with
-    | .empty => .accept
-    | .accept => .other
-    | .other => .other
-  | some false => .other
-
-/-- `ofList` is a homomorphism with respect to appending an optional output bit. -/
-lemma ofList_append (w : List Bool) (sym : Option Bool) :
-    ofList (w ++ sym.toList) = (ofList w).append sym := by
-  rcases sym with _ | b
-  · simp [append]
-  · rcases w with _ | ⟨a, rest⟩
-    · cases b <;> rfl
-    · cases a <;> cases rest <;> cases b <;> rfl
-
-end OutputSummary
+/-! ### Surface configurations -/
 
 /-- A surface configuration of a binary `AuxPDA` on `input`: input head position, work-tape storage
 (control state, tape contents and head positions), top stack symbol (`none` if empty), and
@@ -978,16 +917,17 @@ theorem encard_reachable_surfaceCfg_le [Fintype StackSym] [Fintype State]
 
 /-- Exponential form: the number of reachable surface configurations under work space `s` is at
 most `(n + 2) * a * 2 ^ (c * s)` with constants `a, c` depending only on `k`, `StackSym`, and
-`State`. -/
-theorem encard_reachable_surfaceCfg_le_pow [Finite StackSym] [Finite State]
-    (M : AuxPDA k Bool StackSym State) :
-    ∃ a c : ℕ, ∀ (input : List Bool) (s : ℕ), M.RunsInSpace input s →
+`State` (uniformly over all `M : AuxPDA k Bool StackSym State`). -/
+theorem encard_reachable_surfaceCfg_le_pow (k : ℕ) (StackSym State : Type*)
+    [Finite StackSym] [Finite State] :
+    ∃ a c : ℕ, ∀ (M : AuxPDA k Bool StackSym State) (input : List Bool) (s : ℕ),
+      M.RunsInSpace input s →
       (Set.range fun p : M.ComputationPath input => p.last.surface).encard ≤
         (input.length + 2) * a * 2 ^ (c * s) := by
   have : Fintype StackSym := Fintype.ofFinite StackSym
   have : Fintype State := Fintype.ofFinite State
   obtain ⟨a₀, c₀, hpow⟩ := Turing.storageBound_le_pow (Symbol := Bool) (State := State) (k := k)
-  refine ⟨(Fintype.card StackSym + 1) * 3 * a₀, c₀ * k, fun input s hs => ?_⟩
+  refine ⟨(Fintype.card StackSym + 1) * 3 * a₀, c₀ * k, fun _ input s hs => ?_⟩
   refine (encard_reachable_surfaceCfg_le hs).trans ?_
   have hle : surfaceCfgBound StackSym State k input.length (k * s) ≤
       (input.length + 2) * ((Fintype.card StackSym + 1) * 3 * a₀) * 2 ^ (c₀ * k * s) := by

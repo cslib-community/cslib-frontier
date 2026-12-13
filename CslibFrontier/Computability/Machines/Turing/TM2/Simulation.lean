@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.TM2.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time simulation of one Mathlib TM2 step
@@ -87,17 +86,9 @@ private theorem map_head {α : Type} {input : α ↪ List Bool}
     (hs : ComputableInPolyTime store input
       (encDPi (fun k => encList (encFinite (Γ k)))))
     (k : K) (f : σ → Option (Γ k) → σ) :
-    ComputableInPolyTime (fun a => f (state a) (store a k).head?) input (encFinite σ) := by
-  have hhead := (head? (encFinite (Γ k))).comp
-    ((dpi_apply (fun k => encList (encFinite (Γ k))) k).comp hs)
-  exact (of_finite (fun p : σ × Option (Γ k) => f p.1 p.2)).comp (hv.prod hhead)
-
-omit [Fintype K] in
-private theorem listTail_encFinite (k : K) :
-    ComputableInPolyTime (List.tail : List (Γ k) → List (Γ k))
-      (encList (encFinite (Γ k))) (encList (encFinite (Γ k))) := by
-  exact (ListEncoding.tail (enc₁ := encFinite (Γ k))
-    (enc := encList (encFinite (Γ k)))).computableInPolyTime
+    ComputableInPolyTime (fun a => f (state a) (store a k).head?) input (encFinite σ) :=
+  (of_finite (encIn := encProd (encFinite σ) (encSilentOption (encFinite (Γ k))))
+    (Function.uncurry f)).comp (g := fun a => (state a, (store a k).head?)) (by polytime)
 
 variable [DecidableEq K]
 
@@ -109,17 +100,14 @@ private theorem stepAux_with {α : Type} {input : α ↪ List Bool} (q : Stmt Γ
     ComputableInPolyTime (fun a => stepAux q (state a) (store a)) input encCfg := by
   induction q generalizing state store with
   | push k f q ih =>
-    have hsymbol := (of_finite f (encOut := encFinite (Γ k))).comp hv
-    have hstack := (dpi_apply (fun k => encList (encFinite (Γ k))) k).comp hs
-    exact ih hv (dpi_update hs (hsymbol.cons' hstack))
+    have := (of_finite f (encOut := encFinite (Γ k))).comp hv
+    exact ih hv (dpi_update hs (by polytime))
   | peek k f q ih => exact ih (map_head hv hs k f) hs
-  | pop k f q ih =>
-    have hstack := (dpi_apply (fun k => encList (encFinite (Γ k))) k).comp hs
-    exact ih (map_head hv hs k f) (dpi_update hs ((listTail_encFinite k).comp hstack))
+  | pop k f q ih => exact ih (map_head hv hs k f) (dpi_update hs (by polytime))
   | load f q ih => exact ih ((of_finite f).comp hv) hs
   | branch f q₁ q₂ ih₁ ih₂ =>
-    refine (((of_finite f (encOut := encBool)).comp hv).ite (ih₁ hv hs) (ih₂ hv hs)).of_enc_eq ?_
-    intro a
+    refine (((of_finite f (encOut := encBool)).comp hv).ite (ih₁ hv hs) (ih₂ hv hs)).of_enc_eq
+      fun a => ?_
     cases hf : f (state a) <;> simp [stepAux, hf]
   | goto f => exact cfg_mk ((of_finite (fun v => some (f v))).comp hv) hv hs
   | halt => exact cfg_mk (const none) hv hs

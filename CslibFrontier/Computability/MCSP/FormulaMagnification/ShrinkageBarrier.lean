@@ -9,13 +9,10 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage.Khrapchenko
 public import CslibFrontier.Computability.MCSP.FormulaMagnification.Locality
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Nat.Choose.Bounds
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Random-restriction shrinkage locality barrier for oracle formulas
@@ -38,14 +35,15 @@ random-restriction measure (`rpWeight`, `rpProb`) and `OracleFormula`:
    at most `ℓ`, and at most `b` non-oracle leaves satisfies, for every `p ∈ [0, 1]`, `c : ℕ`, and
    `B > 0`,
    `rpProb p {ρ | B < formulaSize ((E.eval (oracleInterpretation O)) ∘ ρ.fill)} ≤`
-   `  q * (ℓ * p) ^ c + (b * p + (2 ^ c - 2) * q * ℓ * p) / B`.
+   `  q * (ℓ * p) ^ c + (b * p + ((2 ^ c - 2 : ℕ) : ℝ) * q * ℓ * p) / B`,
+   where `2 ^ c - 2` uses truncated `ℕ` subtraction (`0` when `c ≤ 1`).
 2. **Application to `ApproxMCSP`:** composing with the Oliveira–Santhanam seed construction
    [OliveiraSanthanam2018] (`exists_seeds_approxMCSP`, which has `0` non-oracle leaves, at most
    `N = 2 ^ n` oracle gates, and deduplicated support at most
    `ℓ = approxMCSPQueryEncLength n (s₂ n) (k n)` per gate) yields a total separator
    `h : BooleanFunction (2 ^ n)` of `GapMCSP.yesSet s₁` and `ApproxMCSP.noSet s₂ k` whose
    `R_{N^{-1/2 + δ}}`-restriction (for `ε + δ < 1 / 2`, eventually `ℓ(n) ≤ N ^ ε`, and
-   `c = ⌈1 / (1 / 2 - ε - δ)⌉₊ + 1`) collapses with probability at least `1 - η` to an
+   `c = ⌈1 / (1 / 2 - ε - δ)⌉₊ + 1 ≥ 2`) collapses with probability at least `1 - η` to an
    oracle-free De Morgan formula of leaf size at most
    `(2 / η) * (2 ^ c - 2) * N ^ (1 / 2 + ε + δ) ≤ η * N`.
 
@@ -77,35 +75,6 @@ open Cslib.BitString Cslib.Circuits Cslib.Circuits.Formula.Hastad Finset Filter 
 section LiveVariableBounds
 
 variable {n : ℕ}
-
-/-- Under `R_p`, the probability that every coordinate in `T` stays free (`none`) is `p ^ #T`. -/
-private theorem rpProb_all_free_eq_pow (p : ℝ) (T : Finset (Fin n)) :
-    rpProb p (univ.filter fun ρ => ∀ i ∈ T, ρ i = none) = p ^ T.card := by
-  classical
-  let w : Fin n → Option Bool → ℝ := fun i o =>
-    if i ∈ T then (if o = none then coordWeight p o else 0) else coordWeight p o
-  have hprod : ∀ ρ : PartialAssignment (Fin n),
-      (if ∀ i ∈ T, ρ i = none then rpWeight p ρ else 0) = ∏ i : Fin n, w i (ρ i) := fun ρ => by
-    split_ifs with hfree
-    · refine Finset.prod_congr rfl fun i _ => ?_
-      by_cases hi : i ∈ T
-      · simp [w, hi, hfree i hi]
-      · simp [w, hi]
-    · push Not at hfree
-      obtain ⟨i, hiT, hine⟩ := hfree
-      exact (Finset.prod_eq_zero (mem_univ i) (by simp [w, hiT, hine])).symm
-  calc rpProb p (univ.filter fun ρ => ∀ i ∈ T, ρ i = none)
-      = ∑ ρ : PartialAssignment (Fin n), if ∀ i ∈ T, ρ i = none then rpWeight p ρ else 0 := by
-        rw [rpProb, Finset.sum_filter]
-    _ = ∑ ρ : Fin n → Option Bool, ∏ i : Fin n, w i (ρ i) :=
-        Finset.sum_congr rfl fun ρ _ => hprod ρ
-    _ = ∏ i : Fin n, ∑ o : Option Bool, w i o := (Fintype.prod_sum w).symm
-    _ = ∏ i : Fin n, (if i ∈ T then p else 1) := by
-        refine Finset.prod_congr rfl fun i _ => ?_
-        by_cases hi : i ∈ T
-        · simp [w, hi, coordWeight]
-        · simp only [w, hi, ↓reduceIte, sum_coordWeight_eq_one]
-    _ = p ^ T.card := by simp
 
 /-- Binomial union bound under `R_p`: the probability that at least `c` coordinates of `S` remain
 free is at most `(S.card.choose c) * p ^ c`. -/
@@ -436,7 +405,8 @@ private theorem sum_rpWeight_mul_length_filter_le {α : Type*} (p : ℝ) {B : �
         ring)
 
 /-- Truncated expected oracle-free De Morgan formula size on the `c`-good event
-`univ \ E.badRestrictions c`: at most `b * p + (2 ^ c - 2) * q * ℓ * p`. -/
+`univ \ E.badRestrictions c`: at most `b * p + ((2 ^ c - 2 : ℕ) : ℝ) * q * ℓ * p`
+(where `2 ^ c - 2` uses truncated `ℕ` subtraction, equal to `0` when `c ≤ 1`). -/
 private theorem expected_good_formulaSize_le (O : Language Bool) {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
     {E : OracleFormula n} {q ℓ b c : ℕ} (hq : E.queryCount ≤ q)
     (hℓ : E.maxQuerySupport ≤ ℓ) (hb : E.nonOracleLeafCount ≤ b) :
@@ -498,7 +468,8 @@ private theorem expected_good_formulaSize_le (O : Language Bool) {p : ℝ} (hp0 
 leaf-size threshold `B > 0`, the `R_p`-probability that
 `(E.eval (oracleInterpretation O)) ∘ ρ.fill` has oracle-free De Morgan formula size strictly
 greater than `B` is at most
-`q * (ℓ * p) ^ c + (b * p + (2 ^ c - 2) * q * ℓ * p) / B`. -/
+`q * (ℓ * p) ^ c + (b * p + ((2 ^ c - 2 : ℕ) : ℝ) * q * ℓ * p) / B`
+(where `2 ^ c - 2` denotes truncated `ℕ` subtraction, which equals `0` for `c ≤ 1`). -/
 theorem rpProb_formulaSize_gt_le (O : Language Bool) {p B : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
     (hB : 0 < B) {E : OracleFormula n} {q ℓ b c : ℕ} (hq : E.queryCount ≤ q)
     (hℓ : E.maxQuerySupport ≤ ℓ) (hb : E.nonOracleLeafCount ≤ b) :
@@ -553,7 +524,9 @@ end OracleFormula
 `ℓ := approxMCSPQueryEncLength n (s₂ n) (k n)`, the Oliveira–Santhanam local oracle formula yields
 a total Boolean function `h : BooleanFunction N` accepting `GapMCSP.yesSet s₁` and rejecting
 `ApproxMCSP.noSet s₂ k` such that, for every `p ∈ [0, 1]`, `c : ℕ`, and `B > 0`,
-`rpProb p {ρ | B < formulaSize (h ∘ ρ.fill)} ≤ N * (ℓ * p) ^ c + ((2 ^ c - 2) * N * ℓ * p) / B`. -/
+`rpProb p {ρ | B < formulaSize (h ∘ ρ.fill)} ≤`
+`  N * (ℓ * p) ^ c + (((2 ^ c - 2 : ℕ) : ℝ) * N * ℓ * p) / B`
+(with truncated `ℕ` subtraction `2 ^ c - 2`, equal to `0` when `c ≤ 1`). -/
 theorem exists_separator_approxMCSP_rpProb_formulaSize_gt_le {s₁ s₂ k : ℕ → ℕ} {n : ℕ}
     (hk : 1 ≤ k n) (hs : s₁ n ≤ s₂ n) :
     ∃ h : BooleanFunction (2 ^ n),
@@ -642,47 +615,29 @@ private theorem sublinear_tail_sum_le {N ℓ ε δ η : ℝ} {c : ℕ}
   have hp_pos : 0 < p := Real.rpow_pos_of_pos hNpos _
   have hBpos : 0 < B := by positivity
   have hℓp : ℓ * p ≤ N ^ (-γ) := by
-    calc ℓ * p
-        ≤ N ^ ε * N ^ (-(1 / 2 : ℝ) + δ) := mul_le_mul_of_nonneg_right hℓ hp_pos.le
-      _ = N ^ (-γ) := by
-        rw [← Real.rpow_add hNpos]
-        congr 1
-        dsimp only [γ]
-        ring
+    rcases hℓ0.eq_or_lt with h0 | hℓ_pos
+    · rw [← h0, zero_mul]
+      positivity
+    · real_log [hℓ, γ, p]
   have hterm1 : N * (ℓ * p) ^ c ≤ η / 2 := by
-    have hexp : 1 + (c : ℝ) * (-γ) ≤ -γ := by
-      have hcg : 1 + γ ≤ (c : ℝ) * γ := by
+    rcases hℓ0.eq_or_lt with h0 | hℓ_pos
+    · have hc0 : c ≠ 0 := by
+        intro hc'
+        rw [hc', Nat.cast_zero] at hc
+        linarith [div_pos one_pos hγ]
+      rw [← h0, zero_mul, zero_pow hc0, mul_zero]
+      positivity
+    · have hcg : 1 + γ ≤ (c : ℝ) * γ := by
         have := mul_le_mul_of_nonneg_right hc hγ.le
-        have hdiv : (1 / γ + 1) * γ = 1 + γ := by field_simp
+        have : (1 / γ + 1) * γ = 1 + γ := by field_simp
         linarith
-      linarith
-    calc N * (ℓ * p) ^ c
-        ≤ N * (N ^ (-γ)) ^ c :=
-          mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) hℓp c) hNpos.le
-      _ = N ^ ((1 : ℝ) + (c : ℝ) * (-γ)) := by
-          rw [← Real.rpow_natCast (N ^ (-γ)) c, ← Real.rpow_mul hNpos.le,
-            ← Real.rpow_one_add' hNpos.le (by linarith)]
-          congr 1
-          ring
-      _ ≤ N ^ (-γ) := Real.rpow_le_rpow_of_exponent_le hN1 hexp
-      _ ≤ η / 2 := h1
+      have : 0 ≤ Real.log N := Real.log_nonneg hN1
+      real_log [hℓp, h1]
   have hterm2 : (((2 ^ c - 2 : ℕ) : ℝ) * N * ℓ * p) / B ≤ η / 2 := by
-    have hnum : ((2 ^ c - 2 : ℕ) : ℝ) * N * ℓ * p ≤
-        ((2 ^ c - 2 : ℕ) : ℝ) * N ^ ((1 / 2 : ℝ) + ε + δ) := by
-      calc ((2 ^ c - 2 : ℕ) : ℝ) * N * ℓ * p
-          = ((2 ^ c - 2 : ℕ) : ℝ) * (N * (ℓ * p)) := by ring
-        _ ≤ ((2 ^ c - 2 : ℕ) : ℝ) * (N * N ^ (-γ)) :=
-            mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hℓp hNpos.le) hpow_pos.le
-        _ = ((2 ^ c - 2 : ℕ) : ℝ) * N ^ ((1 / 2 : ℝ) + ε + δ) := by
-            rw [mul_comm N (N ^ (-γ)), ← Real.rpow_add_one hNpos.ne']
-            congr 2
-            dsimp only [γ]
-            ring
-    have hBeq : ((2 ^ c - 2 : ℕ) : ℝ) * N ^ ((1 / 2 : ℝ) + ε + δ) = (η / 2) * B := by
-      dsimp only [B]
-      field_simp
-    rw [div_le_iff₀ hBpos]
-    linarith
+    rcases hℓ0.eq_or_lt with h0 | hℓ_pos
+    · simp only [← h0, mul_zero, zero_mul, zero_div]
+      positivity
+    · real_log [hℓp, γ, B]
   linarith
 
 /-- **Asymptotic `O_c(N^{1/2 + ε + δ}) = o(N)` random-restriction collapse of `ApproxMCSP`**
@@ -691,8 +646,8 @@ if eventually `1 ≤ k n`, `s₁ n ≤ s₂ n`, and `approxMCSPQueryEncLength n 
 then with `c := ⌈1 / (1 / 2 - ε - δ)⌉₊ + 1` and `p n := (2 ^ n) ^ (-1 / 2 + δ)`, for every
 sufficiently large `n` (writing `N := 2 ^ n`), there is a total separator `h` of
 `GapMCSP.yesSet s₁` and `ApproxMCSP.noSet s₂ k` whose `R_{p n}`-restriction exceeds oracle-free De
-Morgan formula leaf size `B_n := (2 / η) * (2 ^ c - 2) * N ^ (1 / 2 + ε + δ)` with probability at
-most `η`, and `B_n ≤ η * N`. -/
+Morgan formula leaf size `B_n := (2 / η) * (2 ^ c - 2) * N ^ (1 / 2 + ε + δ)` (with `c ≥ 2`)
+with probability at most `η`, and `B_n ≤ η * N`. -/
 theorem exists_separator_approxMCSP_sublinear_collapse {s₁ s₂ k : ℕ → ℕ} {ε δ η : ℝ}
     (hsum : ε + δ < 1 / 2) (hη : 0 < η)
     (hk : ∀ᶠ n in atTop, 1 ≤ k n) (hs : ∀ᶠ n in atTop, s₁ n ≤ s₂ n)
