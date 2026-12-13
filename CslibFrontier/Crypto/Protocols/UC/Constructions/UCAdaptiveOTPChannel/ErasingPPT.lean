@@ -419,8 +419,8 @@ private theorem bhDDHHandle_eq_word (F : DecodablePrimeOrderGroupFamily) (desc :
     cases x <;> dsimp only [SmtInput.equivOption, Option.isSome, Option.getD] <;>
       simp only [bhDDHFinishWord_eq] <;>
       split_ifs <;> simp_all [Machine.closeEval_pure, Prod.map] <;> rfl
-  · simp [bhDDHHandle, bhDDHHandleWord, StateT.run, bhDummyInterface, WordInterface.sum,
-      Machine.closeEval_pure]
+  · simp only [bhDDHHandle, bhDDHHandleWord, StateT.run, bhDummyInterface, WordInterface.sum,
+      Machine.closeEval_pure, PMF.pure_map, Prod.map_apply, id_eq]
     rfl
   case inr.net.deliverC =>
     dsimp only [bhDDHHandle, bhDDHHandleWord, bhDDHNetStepWord, StateT.run,
@@ -791,8 +791,9 @@ private theorem runWith_aborted_map_eq_pure_false {Q : Type} {spec : Q → Type}
     (ProbOracleComp.runWith h p st).map (fun res => if res.2.aborted then false else res.1) =
       PMF.pure false :=
   (PMF.bind_congr_on_support _ _ _ fun ⟨_, _⟩ hm => by
-    simp [ProbOracleComp.runWith_invariant h (fun s => s.aborted = true) hstep p st hab _ _ hm]
-    ).trans (PMF.bind_const _ _)
+    simp only [Function.comp_apply,
+      ProbOracleComp.runWith_invariant h (fun s => s.aborted = true) hstep p st hab _ _ hm,
+      ↓reduceIte]).trans (PMF.bind_const _ _)
 
 private theorem isPPTOn_bhDDHRun (F : DecodablePrimeOrderGroupFamily)
     {C₀ : ℕ → Finset (Fin 2)}
