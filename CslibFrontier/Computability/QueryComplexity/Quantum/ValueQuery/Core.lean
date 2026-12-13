@@ -23,8 +23,9 @@ linear isometry helpers used to lift and embed unitary steps across composite st
   unitaries.
 * `Cslib.Quantum.runValue`: final state of a `T`-query value-query algorithm.
 * `Cslib.Quantum.fiberEmb`, `Cslib.Quantum.piLpExtendByZero_fiberEmb_apply`,
-  `Cslib.Quantum.liftFiberIsoAt`, `Cslib.Quantum.liftFiberIsoAt_piLpExtendByZero`: product-fiber
-  embedding and sector-lifting primitives.
+  `Cslib.Quantum.liftFiberIsoAt`, `Cslib.Quantum.liftFiberIsoAt_apply`,
+  `Cslib.Quantum.liftFiberIsoAt_piLpExtendByZero`: product-fiber embedding and sector-lifting
+  primitives.
 
 ## Main definitions
 
@@ -155,6 +156,20 @@ noncomputable def liftFiberIsoAt {P A B : Type*} [Fintype P] [Fintype A] [Fintyp
     EuclideanSpace ℂ P →ₗᵢ[ℂ] EuclideanSpace ℂ P :=
   liftFiberIso e fun a => if a = a₀ then f else .id
 
+/-- Coordinate evaluation of `liftFiberIsoAt`. -/
+@[simp] theorem liftFiberIsoAt_apply {P A B : Type*} [Fintype P] [Fintype A] [Fintype B]
+    [DecidableEq A] (e : P ≃ A × B) (a₀ : A)
+    (f : EuclideanSpace ℂ B →ₗᵢ[ℂ] EuclideanSpace ℂ B) (φ : EuclideanSpace ℂ P) (p : P) :
+    (liftFiberIsoAt e a₀ f φ).ofLp p =
+      if (e p).1 = a₀ then
+        (f (WithLp.toLp 2 fun b => φ.ofLp (e.symm (a₀, b)))).ofLp (e p).2
+      else φ.ofLp p := by
+  rw [liftFiberIsoAt, liftFiberIso_apply]
+  split_ifs with h
+  · simp only [h, sliceSecond, reindexProd_apply]
+  · simp only [LinearIsometry.id_apply, sliceSecond_apply, reindexProd_apply,
+      Prod.mk.eta, Equiv.symm_apply_apply]
+
 /-- Embed the `a₀`-fiber `B` into `P` along a product equivalence `e : P ≃ A × B`. -/
 def fiberEmb {P A B : Type*} (e : P ≃ A × B) (a₀ : A) : B ↪ P where
   toFun b := e.symm (a₀, b)
@@ -188,14 +203,12 @@ theorem liftFiberIsoAt_piLpExtendByZero {P A B : Type*} [Fintype P] [Fintype A]
     liftFiberIsoAt e a₀ f (LinearIsometry.piLpExtendByZero 2 ℂ ℂ (fiberEmb e a₀) ψ) =
       LinearIsometry.piLpExtendByZero 2 ℂ ℂ (fiberEmb e a₀) (f ψ) := by
   ext p
-  simp only [liftFiberIsoAt, liftFiberIso_apply, piLpExtendByZero_fiberEmb_apply]
+  simp only [liftFiberIsoAt_apply, piLpExtendByZero_fiberEmb_apply]
   split_ifs with h
   · refine congrArg (fun u => (f u).ofLp (e p).2) ?_
     ext b
-    simp only [sliceSecond_apply, reindexProd_apply, piLpExtendByZero_fiberEmb_apply,
-      Equiv.apply_symm_apply, h, ↓reduceIte]
-  · simp only [LinearIsometry.id_apply, sliceSecond_apply, reindexProd_apply,
-      piLpExtendByZero_fiberEmb_apply, Equiv.apply_symm_apply, h, ↓reduceIte]
+    simp [Equiv.apply_symm_apply]
+  · rfl
 
 end FiberHelpers
 
