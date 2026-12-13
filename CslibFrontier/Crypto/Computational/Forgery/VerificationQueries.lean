@@ -574,8 +574,7 @@ private theorem step_wordVqToForger_eq_vqToForgerHandler (admit : ℕ → List B
         (ProbComp.eval (ProbOracleComp.logOracle signer req.2 extLog)).map
           fun x => (x.1, x.2.reverse))
     (hbound : ∀ extLog m prog, signer extLog m = some prog →
-      ∀ tag ∈ (ProbComp.eval prog).support, tag.length ≤ replyBound n m.length)
-    (hadmit : ∀ extLog m, (signer extLog m).isSome = admit n m) :
+      ∀ tag ∈ (ProbComp.eval prog).support, tag.length ≤ replyBound n m.length) :
     ∀ req : Bool × List Bool, ∀ state :
         ProbOracleComp.PlantedOracleState (List Bool × List Bool) (List (List Bool × List Bool)) ×
           List (List Bool × List Bool),
@@ -604,12 +603,17 @@ private theorem step_wordVqToForger_eq_vqToForgerHandler (admit : ℕ → List B
   · cases b
     · simp only [hcap, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_query]
       by_cases hadm : admit n raw = true
-      · obtain ⟨prog, hprog⟩ := Option.isSome_iff_exists.mp (hadmit extLog raw ▸ hadm)
-        simp only [hadm, ↓reduceIte, Functor.map_map, ProbOracleComp.runWith_map,
-          ProbOracleComp.runWith_query, ProbOracleComp.logOracle, hprog, ProbComp.eval_map,
-          hstep ((), raw) extLog, Prod.map, pmf_norm, Function.comp_def]
-        refine PMF.bind_congr_on_support _ _ _ fun tag htag => ?_
-        simp [List.take_of_length_le (hbound extLog raw prog hprog tag htag)]
+      · cases hprog : signer extLog raw with
+        | none =>
+          simp [hadm, Functor.map_map, ProbOracleComp.runWith_map,
+            ProbOracleComp.runWith_query, ProbOracleComp.logOracle, hprog, ProbComp.eval_pure,
+            hstep ((), raw) extLog, hdef]
+        | some prog =>
+          simp only [hadm, ↓reduceIte, Functor.map_map, ProbOracleComp.runWith_map,
+            ProbOracleComp.runWith_query, ProbOracleComp.logOracle, hprog,
+            hstep ((), raw) extLog, Prod.map, pmf_norm, Function.comp_def]
+          refine PMF.bind_congr_on_support _ _ _ fun tag htag => ?_
+          simp [List.take_of_length_le (hbound extLog raw prog hprog tag htag)]
       · simp only [hadm, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure,
           ProbOracleComp.logOracle, PMF.pure_map, hdef]
     · simp only [hcap, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_map,
@@ -659,8 +663,7 @@ theorem eval_wordVqToForger_run_eq (admit : ℕ → List Bool → Bool) (replyBo
         (ProbComp.eval (ProbOracleComp.logOracle signer req.2 extLog)).map
           fun x => (x.1, x.2.reverse))
     (hbound : ∀ extLog m prog, signer extLog m = some prog →
-      ∀ tag ∈ (ProbComp.eval prog).support, tag.length ≤ replyBound n m.length)
-    (hadmit : ∀ extLog m, (signer extLog m).isSome = admit n m) :
+      ∀ tag ∈ (ProbComp.eval prog).support, tag.length ≤ replyBound n m.length) :
     ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k)) pairOracle)
       (wordVqToForger admit replyBound width Qv passAux adversary n aux)).run []) =
@@ -685,7 +688,7 @@ theorem eval_wordVqToForger_run_eq (admit : ℕ → List Bool → Bool) (replyBo
     (repE := fun state => state.2.reverse)
     (fun req ⟨st, extLog⟩ =>
       step_wordVqToForger_eq_vqToForgerHandler admit replyBound n signer pairOracle
-        hstep hbound hadmit req ⟨st, extLog⟩)
+        hstep hbound req ⟨st, extLog⟩)
     (adversary n (if passAux then aux else []))
     (ProbOracleComp.PlantedOracleState.init j default [], [])
   simp only [ProbOracleComp.PlantedOracleState.init, ProbOracleComp.PlantedState.init,

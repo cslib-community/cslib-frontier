@@ -79,7 +79,7 @@ private theorem isOraclePPT_signAndStopAdversary :
 
 private theorem succProbability_signAndStop_eq_zero (n : ℕ) :
     Game.succProbability (ProbComp.eval (twoSigScheme.sufCmaVqGame signAndStopAdversary n)) = 0 :=
-  twoSigScheme.succProbability_sufCmaVqGame_zero signAndStopAdversary n fun _ _ _ =>
+  twoSigScheme.succProbability_sufCmaVqGame_zero fun _ _ _ =>
     ((OracleComp.isCostBounded_map_iff _ _ _).mpr
       (IsWordVerificationQueryBounded.query_sign [true, false])).bind fun _ => .pure () 0
 

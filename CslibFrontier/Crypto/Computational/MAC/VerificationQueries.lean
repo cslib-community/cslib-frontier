@@ -417,15 +417,12 @@ theorem eval_sufCmaGame_vqToSufForger_eq_forgeExperiment (M : MACScheme)
           Option.some.injEq] at hprog
         exact htagBound sk hsk m hmsg tag (hprog.symm ▸ htag)
       · simp [Signer.restrict_apply, beq_eq_false_iff_ne.mpr hmsg] at hprog)
-    (fun _ m => by
-      by_cases hmsg : m.length = M.msgLen n <;>
-        simp [Signer.restrict_apply, Signer.ofSign_apply, hmsg])
   dsimp only [vqToSufForger]
   rw [hrun, PMF.bind_map]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨cand, extLog⟩ _ => ?_
-  simp only [Function.comp_def, freshPair, List.contains_eq_mem, List.mem_reverse, decide_not]
-  cases cand.1.length == M.msgLen n <;> cases M.verify sk cand.1 cand.2 <;>
-    cases decide (cand ∈ extLog) <;> rfl
+  refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨m, t⟩, extLog⟩ _ => ?_
+  simp only [Function.comp_def, freshPair, List.contains_eq_mem, List.mem_reverse, decide_not,
+    Bool.and_assoc]
+  rw [Bool.and_comm (!decide ((m, t) ∈ extLog)) (M.verify sk m t)]
 
 private theorem signer_restrict_admit (M : MACScheme) (n : ℕ)
     (keys : Unit × List Bool) (_ : keys ∈ (ProbComp.eval (((), ·) <$> M.keyGen n)).support)

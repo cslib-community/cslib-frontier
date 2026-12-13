@@ -75,7 +75,6 @@ public section
 namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM
-open scoped ENNReal NNReal
 
 namespace WordSignatureScheme
 
@@ -406,7 +405,7 @@ private theorem eval_sufCmaVqGame_eq_restrict (S : WordSignatureScheme)
 /-- An adversary that issues zero verification queries has Attack Game 6.2 winning probability
 `0`. -/
 theorem succProbability_sufCmaVqGame_zero (S : WordSignatureScheme)
-    (adversary : VqForger) (n : ℕ)
+    {adversary : VqForger} {n : ℕ}
     (hQv : ∀ pk sk, (pk, sk) ∈ (ProbComp.eval (S.keyGen n)).support →
       IsWordVerificationQueryBounded (adversary n pk) 0) :
     Game.succProbability (ProbComp.eval (S.sufCmaVqGame adversary n)) = 0 := by
@@ -495,7 +494,6 @@ theorem eval_sufCmaGame_wordVqToForger_eq_forgeExperiment (S : WordSignatureSche
     (fun _ m prog hprog sig hsig => by
       simp only [Signer.ofSign_apply, Option.some.injEq] at hprog
       exact hsigBound pk sk hkeys m sig (hprog.symm ▸ hsig))
-    (fun _ _ => rfl)
   rw [hrun, PMF.bind_map]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨cand, extLog⟩ _ => ?_
   simp only [Function.comp_def, freshPair, List.contains_eq_mem, List.mem_reverse, decide_not]
@@ -518,12 +516,8 @@ private theorem eval_sufCmaGame_wordVqToForger_eq_restrict (S : WordSignatureSch
   dsimp only [forgeExperiment, vqToForger, vqToForgerOn]
   simp only [ProbComp.eval_bind]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys => ?_
-  dsimp only [restrictVqToKeySupport]
-  rw [show (if ∃ sk', (pk, sk') ∈ (ProbComp.eval (S.keyGen n)).support then
-      adversary.toTyped n pk else pure ()) = adversary.toTyped n pk from by
-    split_ifs with h
-    · rfl
-    · exact absurd ⟨sk, hkeys⟩ h]
+  have hpk : ∃ sk', (pk, sk') ∈ (ProbComp.eval (S.keyGen n)).support := ⟨sk, hkeys⟩
+  simp only [restrictVqToKeySupport, hpk, ↓reduceIte]
 
 /-- Quantitative fair-coin loss bound for the unrestricted-message `WordSignatureScheme` analogue
 of [BonehShoup2023] Section 6.2, Theorem 6.1 (stated there for MACs, pp. 221–223): when
