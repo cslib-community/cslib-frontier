@@ -256,6 +256,26 @@ example {ε : ℕ → ControlProfile → ℝ≥0}
     decodablePrimeFields.ProxyWarrantEUFCMA bertrandPrime fun n => n :=
   decodablePrimeFields.proxyWarrantEUFCMA_of_controlWithin hsec hneg
 
+example (n clock keysLen : ℕ) (B : ControlProfile)
+    (hn : 2 ^ n ≤ decodablePrimeFields.order (bertrandPrime n))
+    (hclock : ∀ m ≤ keysLen, B.profile (2 * n + 1 + m) ≤ clock)
+    (hkeys : ∀ keys ∈ (ProbComp.eval
+        (decodablePrimeFields.proxyWarrantNativeKeyGen n (bertrandPrime n))).support,
+      keys.1.length ≤ keysLen)
+    {wDL : ℝ≥0}
+    (hDL : ∀ (B' : ControlProfile), PolynomiallyBounded B'.profile →
+      ∀ A : ℕ → decodablePrimeFields.Desc × List Bool → ProbComp (List Bool),
+        (∀ j, decodablePrimeFields.toPrimeOrderGroupFamily.WithinDiscreteLogControl j B' A) →
+        Game.succProbability (decodablePrimeFields.discreteLogGame
+          (fun j => PMF.pure (bertrandPrime j)) A n) ≤ wDL)
+    (forger : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool))
+    (hadv : WithinProxyWarrantControl n B forger) :
+    Game.succProbability (wordProxyWarrantEufCmaGame (encBitString n)
+      (decodablePrimeFields.proxyWarrantNativeROMScheme n (bertrandPrime n) n) (forger n)) ≤
+      proxyConcreteError clock (decodablePrimeFields.order (bertrandPrime n)) n n wDL :=
+  decodablePrimeFields.succProbability_wordProxyWarrantEufCmaGame_le_of_controlWithin
+    bertrandPrime (fun n => n) (by fun_prop) n clock keysLen B hn hclock hkeys hDL forger hadv
+
 example (keysWord : List Bool) :
     (schnorrDecodableGroups.zeroChallengeWarrantForger d23 keysWord).IsQueryBounded 0 :=
   schnorrDecodableGroups.isQueryBounded_zeroChallengeWarrantForger d23 keysWord

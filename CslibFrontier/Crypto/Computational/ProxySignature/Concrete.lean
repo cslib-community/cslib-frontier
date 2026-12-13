@@ -34,14 +34,12 @@ cheating in `(k, |Control|)` is excluded:
 * `proxyConcreteForkingAdversary`, `isPPTOn_proxyConcreteForkingAdversary`, and
   `exists_withinDiscreteLogControl_proxyConcreteForkingAdversary`: concrete two-order forking
   discrete-logarithm extractor and its uniform PPT / finite-control certificates.
-* `succProbability_wordProxyWarrantEufCmaGame_le_of_runOracle`,
-  `exists_proxyConcreteForkingReduction_of_computesOracleInTime`, and
-  `succProbability_wordProxyWarrantEufCmaGame_le_of_controlWithin`: single-`(n, d)` and uniform
-  concrete ROM warrant-EUF-CMA bounds from `runOracle`, `ComputesOracleInTime`, and
-  `WithinProxyWarrantControl`.
-* `ProxyWarrantControlBudget`, `WithinProxyWarrantControl`, and
-  `proxyWarrantEUFCMA_of_controlWithin`: finite-control admissibility predicate and recovery of
-  asymptotic `ProxyWarrantEUFCMA`.
+* `succProbability_wordProxyWarrantEufCmaGame_le_of_runOracle` and
+  `succProbability_wordProxyWarrantEufCmaGame_le_of_controlWithin`: concrete ROM
+  warrant-EUF-CMA security transfers from `runOracle` and `WithinProxyWarrantControl`.
+* `WithinProxyWarrantControl`, `withinProxyWarrantControl_of_isOraclePPTOn`, and
+  `proxyWarrantEUFCMA_of_controlWithin`: finite-control admissibility predicate, extraction from
+  `IsOraclePPTOn`, and recovery of asymptotic `ProxyWarrantEUFCMA`.
 * `isQueryBounded_originalSignerCancellationForger` and `not_wordProxyProtection_succWithin`:
   unconditional `≤ 2`-RO-query (`0` delegation query), probability-`1` concrete refutation of
   proxy protection for KPW97.
@@ -57,8 +55,8 @@ cheating in `(k, |Control|)` is excluded:
   forking error term.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.proxyConcreteForkingAdversary`: concrete
   `(clock, keysLen)` discrete-logarithm extractor.
-* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.ProxyWarrantControlBudget`,
-  `WithinProxyWarrantControl`: finite-control and clock resource predicate (`#5285`).
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.WithinProxyWarrantControl`: finite-control and
+  clock resource predicate (`#5285`).
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.zeroChallengeWarrantForger`: `0`-query `1 / 2 ^ m`
   challenge-collision warrant forger.
 
@@ -66,8 +64,8 @@ cheating in `(k, |Control|)` is excluded:
 
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.proxyConcreteError_lt_one`
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isPPTOn_proxyConcreteForkingAdversary`
-* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.succProbability_wordProxyWarrantEufCmaGame_le`
-* `exists_proxyConcreteForkingReduction_of_computesOracleInTime`
+* `DecodablePrimeOrderGroupFamily.succProbability_wordProxyWarrantEufCmaGame_le_of_runOracle`
+* `DecodablePrimeOrderGroupFamily.succProbability_wordProxyWarrantEufCmaGame_le_of_controlWithin`
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.proxyWarrantEUFCMA_of_controlWithin`
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.not_wordProxyProtection_succWithin`
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.not_proxyWarrantEUFCMA_of_not_negligible`
@@ -192,6 +190,12 @@ theorem proxyConcreteError_lt_one (clock qOrd n m : ℕ) (wDL : ℝ≥0)
       _ = 1 / 3 := by rw [show (1 / 9 : ℝ) = (1 / 3) ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
   linarith
 
+/-- Monotonicity of `proxyConcreteError` in the discrete-logarithm advantage `wDL`. -/
+theorem proxyConcreteError_mono (clock qOrd n m : ℕ) {w₁ w₂ : ℝ≥0} (hw : w₁ ≤ w₂) :
+    proxyConcreteError clock qOrd n m w₁ ≤ proxyConcreteError clock qOrd n m w₂ := by
+  rw [← NNReal.coe_le_coe, coe_proxyConcreteError, coe_proxyConcreteError]
+  gcongr
+
 end ConcreteError
 
 section ConcreteReduction
@@ -287,46 +291,6 @@ theorem succProbability_wordProxyWarrantEufCmaGame_le_of_runOracle
   push_cast at hbound ⊢
   exact hbound
 
-/-- **Concrete reduction certificate from `ComputesOracleInTime`**: unpacking
-`ComputesOracleInTime` yields one fixed `MultiTapePTM` certifying `IsPPTOn`,
-`WithinDiscreteLogControl`, and `proxyConcreteError` simultaneously across all `n`, `clock`, and
-`keysLen` covering the runtime schedule and generated key lengths. -/
-theorem exists_proxyConcreteForkingReduction_of_computesOracleInTime
-    (description : ℕ → F.Desc) {width : ℕ → ℕ}
-    (hwidth : ComputableInPolyTime width encUnary encUnary)
-    (hwq : ∀ n, 2 ^ width n ≤ F.order (description n))
-    {t : ℕ → ℕ → ℕ} {adv : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
-    (hcomp : ComputesOracleInTime (encProd encBits encBits) t adv) :
-    ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
-      (machine : MultiTapePTM k Bool Control Bool),
-      ∀ n clock keysLen : ℕ,
-        (∀ m ≤ keysLen, t n m ≤ clock) →
-        (∀ keys ∈ (ProbComp.eval (F.proxyWarrantNativeKeyGen n (description n))).support,
-          keys.1.length ≤ keysLen) →
-        IsPPTOn F.toPrimeOrderGroupFamily.encDiscreteLogInput encBits
-          (fun input => F.proxyConcreteForkingAdversary machine width clock keysLen
-            input.1 input.2) ∧
-        (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-          ∀ j, F.toPrimeOrderGroupFamily.WithinDiscreteLogControl j B
-            (F.proxyConcreteForkingAdversary machine width clock keysLen)) ∧
-        Game.succProbability (wordProxyWarrantEufCmaGame (encBitString (width n))
-          (F.proxyWarrantNativeROMScheme n (description n) (width n)) (adv n)) ≤
-          proxyConcreteError clock (F.order (description n)) n (width n)
-            (Game.succProbability (F.discreteLogGame (fun j => PMF.pure (description j))
-              (F.proxyConcreteForkingAdversary machine width clock keysLen) n)) := by
-  obtain ⟨_, k, Control, hfin, machine, hmach⟩ := hcomp
-  refine ⟨k, Control, hfin, machine, fun n clock keysLen hclock hkeys => ?_⟩
-  refine ⟨F.isPPTOn_proxyConcreteForkingAdversary machine hwidth clock keysLen,
-    F.exists_withinDiscreteLogControl_proxyConcreteForkingAdversary machine hwidth clock keysLen,
-    F.succProbability_wordProxyWarrantEufCmaGame_le_of_runOracle description width machine n clock
-      keysLen (hwq n) hkeys (adv n) fun keysWord hlen State oracle s => ?_⟩
-  obtain ⟨hlaw, hhalt⟩ := hmach (n, keysWord) State oracle s
-  have hcfg := run_interpret_runOracleConfigFrom_eq_of_halted machine oracle
-    (machine.initialConfig (encProd encUnary encBits (n, keysWord)))
-    (hclock keysWord.length hlen) s hhalt
-  rw [hlaw, MultiTapePTM.runOracle_eq_map, MultiTapePTM.runOracle_eq_map,
-    ProbOracleComp.runWith_map, ProbOracleComp.runWith_map, hcfg]
-
 end ConcreteReduction
 
 section FiniteControl
@@ -376,39 +340,75 @@ theorem WithinProxyWarrantControl.mono {n : ℕ} {B₁ B₂ : ControlProfile}
 
 /-- **Concrete finite-control EUF-CMA reduction**: any native forger satisfying
 `WithinProxyWarrantControl n B` whose step schedule over keys up to `keysLen` is bounded by
-`clock` transfers to an explicit `proxyConcreteForkingAdversary` extracted from a realizing machine
-within `(B.tapes, B.states)`. -/
+`clock` transfers a polynomial-profile discrete-logarithm bound `wDL` at `n` to a
+`proxyConcreteError` bound on `wordProxyWarrantEufCmaGame`. -/
 theorem succProbability_wordProxyWarrantEufCmaGame_le_of_controlWithin
-    (description : ℕ → F.Desc) (width : ℕ → ℕ) (n clock keysLen : ℕ) (B : ControlProfile)
+    (description : ℕ → F.Desc) (width : ℕ → ℕ)
+    (hwidth : ComputableInPolyTime width encUnary encUnary)
+    (n clock keysLen : ℕ) (B : ControlProfile)
     (hn : 2 ^ width n ≤ F.order (description n))
     (hclock : ∀ m ≤ keysLen, B.profile (2 * n + 1 + m) ≤ clock)
     (hkeys : ∀ keys ∈ (ProbComp.eval (F.proxyWarrantNativeKeyGen n (description n))).support,
       keys.1.length ≤ keysLen)
+    {wDL : ℝ≥0}
+    (hDL : ∀ (B' : ControlProfile), PolynomiallyBounded B'.profile →
+      ∀ A : ℕ → F.Desc × List Bool → ProbComp (List Bool),
+        (∀ j, F.toPrimeOrderGroupFamily.WithinDiscreteLogControl j B' A) →
+        Game.succProbability (F.discreteLogGame (fun j => PMF.pure (description j)) A n) ≤ wDL)
     (forger : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool))
     (hadv : WithinProxyWarrantControl n B forger) :
-    ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
-      (machine : MultiTapePTM k Bool Control Bool),
-      k ≤ B.tapes ∧ Nat.card Control ≤ B.states ∧
-      Game.succProbability (wordProxyWarrantEufCmaGame (encBitString (width n))
-        (F.proxyWarrantNativeROMScheme n (description n) (width n)) (forger n)) ≤
-        proxyConcreteError clock (F.order (description n)) n (width n)
-          (Game.succProbability (F.discreteLogGame (fun j => PMF.pure (description j))
-            (F.proxyConcreteForkingAdversary machine width clock keysLen) n)) := by
-  obtain ⟨k, Control, hfin, machine, hk, hs, hrun⟩ := hadv
-  refine ⟨k, Control, hfin, machine, hk, hs, ?_⟩
-  refine F.succProbability_wordProxyWarrantEufCmaGame_le_of_runOracle description width machine n
-    clock keysLen hn hkeys (forger n) fun keysWord hlen Store oracle s => ?_
-  obtain ⟨hlaw, hhalt⟩ := hrun keysWord Store oracle s
-  have hlen_enc : (encProd encUnary encBits (n, keysWord)).length =
-      2 * n + 1 + keysWord.length := by
-    enc_len
-  have hle : B.profile ((encProd encUnary encBits (n, keysWord)).length) ≤ clock := by
-    rw [hlen_enc]
-    exact hclock keysWord.length hlen
+    Game.succProbability (wordProxyWarrantEufCmaGame (encBitString (width n))
+      (F.proxyWarrantNativeROMScheme n (description n) (width n)) (forger n)) ≤
+      proxyConcreteError clock (F.order (description n)) n (width n) wDL := by
+  obtain ⟨k, Control, hfin, machine, _, _, hrun⟩ := hadv
+  have hbound := F.succProbability_wordProxyWarrantEufCmaGame_le_of_runOracle description width
+    machine n clock keysLen hn hkeys (forger n) fun keysWord hlen Store oracle s => by
+      obtain ⟨hlaw, hhalt⟩ := hrun keysWord Store oracle s
+      have hlen_enc : (encProd encUnary encBits (n, keysWord)).length =
+          2 * n + 1 + keysWord.length := by
+        enc_len
+      have hle : B.profile ((encProd encUnary encBits (n, keysWord)).length) ≤ clock := by
+        rw [hlen_enc]
+        exact hclock keysWord.length hlen
+      have hcfg := run_interpret_runOracleConfigFrom_eq_of_halted machine oracle
+        (machine.initialConfig (encProd encUnary encBits (n, keysWord))) hle s hhalt
+      rw [hlaw, MultiTapePTM.runOracle_eq_map, MultiTapePTM.runOracle_eq_map,
+        ProbOracleComp.runWith_map, ProbOracleComp.runWith_map, hcfg]
+  obtain ⟨B', hB'poly, hB'⟩ :=
+    F.exists_withinDiscreteLogControl_proxyConcreteForkingAdversary machine hwidth clock keysLen
+  exact hbound.trans (proxyConcreteError_mono clock (F.order (description n)) n (width n)
+    (hDL B' hB'poly _ hB'))
+
+/-- Every `IsOraclePPTOn` proxy-warrant forger admits a single polynomial `ControlProfile`
+satisfying `WithinProxyWarrantControl n b` for all `n`. -/
+theorem withinProxyWarrantControl_of_isOraclePPTOn
+    {forger : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
+    (hprog : IsOraclePPTOn (encProd encUnary encBits) (encProd encBits encBits)
+      fun p => forger p.1 p.2) :
+    ∃ b : ControlProfile, PolynomiallyBounded b.profile ∧
+      ∀ n, WithinProxyWarrantControl n b forger := by
+  obtain ⟨t₀, ht₀, hcomp⟩ := isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn.mp hprog
+  obtain ⟨c, d, hle⟩ := ht₀.exists_le
+  obtain ⟨_, k, Control, hfin, machine, hmach⟩ := hcomp
+  let prof : ℕ → ℕ := fun len => c * (len + 1) ^ d
+  have hprof : PolynomiallyBounded prof :=
+    (PolynomiallyBounded.const c).mul
+      ((PolynomiallyBounded.id.add (PolynomiallyBounded.const 1)).pow d)
+  refine ⟨⟨k, Nat.card Control, prof⟩, hprof, fun n =>
+    ⟨k, Control, hfin, machine, le_rfl, le_rfl, fun keysWord Store oracle s => ?_⟩⟩
+  obtain ⟨hlaw, hhalt⟩ := hmach (n, keysWord) Store oracle s
   have hcfg := run_interpret_runOracleConfigFrom_eq_of_halted machine oracle
-    (machine.initialConfig (encProd encUnary encBits (n, keysWord))) hle s hhalt
-  rw [hlaw, MultiTapePTM.runOracle_eq_map, MultiTapePTM.runOracle_eq_map,
-    ProbOracleComp.runWith_map, ProbOracleComp.runWith_map, hcfg]
+    (machine.initialConfig (encProd encUnary encBits (n, keysWord)))
+    (hle (n, keysWord)) s hhalt
+  refine ⟨?_, ?_⟩
+  · rw [hlaw, MultiTapePTM.runOracle_eq_map, MultiTapePTM.runOracle_eq_map,
+      ProbOracleComp.runWith_map, ProbOracleComp.runWith_map, hcfg]
+  · intro final hmem
+    change final ∈ (ProbOracleComp.runWith oracle
+      (machine.runOracleConfigFrom (c * ((encProd encUnary encBits (n, keysWord)).length + 1) ^ d)
+        (machine.initialConfig (encProd encUnary encBits (n, keysWord)))) s).support at hmem
+    rw [hcfg] at hmem
+    exact hhalt final hmem
 
 /-- Recover asymptotic `ProxyWarrantEUFCMA` from `Game.SuccWithin` bounds under finite-control
 admissibility `WithinProxyWarrantControl`. -/
@@ -421,30 +421,8 @@ theorem proxyWarrantEUFCMA_of_controlWithin {description : ℕ → F.Desc} {widt
     (hneg : ∀ b : ControlProfile, PolynomiallyBounded b.profile → Negligible fun n => ε n b) :
     F.ProxyWarrantEUFCMA description width := by
   refine Game.Indistinguishable.of_negligible_succProbability fun program hprog => ?_
-  obtain ⟨t₀, ht₀, hcomp⟩ := isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn.mp hprog.on
-  obtain ⟨c, d, hle⟩ := ht₀.exists_le
-  obtain ⟨_, k, Control, hfin, machine, hmach⟩ := hcomp
-  let prof : ℕ → ℕ := fun len => c * (len + 1) ^ d
-  have hprof : PolynomiallyBounded prof :=
-    (PolynomiallyBounded.const c).mul
-      ((PolynomiallyBounded.id.add (PolynomiallyBounded.const 1)).pow d)
-  let b : ControlProfile := ⟨k, Nat.card Control, prof⟩
-  have hb_within : ∀ n, WithinProxyWarrantControl n b program := fun n => by
-    refine ⟨k, Control, hfin, machine, le_rfl, le_rfl, fun keysWord Store oracle s => ?_⟩
-    obtain ⟨hlaw, hhalt⟩ := hmach (n, keysWord) Store oracle s
-    have hcfg := run_interpret_runOracleConfigFrom_eq_of_halted machine oracle
-      (machine.initialConfig (encProd encUnary encBits (n, keysWord)))
-      (hle (n, keysWord)) s hhalt
-    refine ⟨?_, ?_⟩
-    · rw [hlaw, MultiTapePTM.runOracle_eq_map, MultiTapePTM.runOracle_eq_map,
-        ProbOracleComp.runWith_map, ProbOracleComp.runWith_map, hcfg]
-    · intro final hmem
-      change final ∈ (ProbOracleComp.runWith oracle
-        (machine.runOracleConfigFrom (c * ((encProd encUnary encBits (n, keysWord)).length + 1) ^ d)
-          (machine.initialConfig (encProd encUnary encBits (n, keysWord)))) s).support at hmem
-      rw [hcfg] at hmem
-      exact hhalt final hmem
-  exact negligible_of_le (hneg b hprof) fun n => hsec n b program (hb_within n)
+  obtain ⟨b, hb_poly, hb_within⟩ := withinProxyWarrantControl_of_isOraclePPTOn hprog.on
+  exact negligible_of_le (hneg b hb_poly) fun n => hsec n b program (hb_within n)
 
 end FiniteControl
 
