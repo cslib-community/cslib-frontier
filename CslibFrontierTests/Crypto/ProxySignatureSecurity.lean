@@ -8,8 +8,6 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Crypto.Computational.ProxySignature.Scheme
-import CslibFrontier.Crypto.Computational.ProxySignature.ForkPass
 import CslibFrontier.Crypto.Computational.ProxySignature.Security
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Negligible.Dyadic

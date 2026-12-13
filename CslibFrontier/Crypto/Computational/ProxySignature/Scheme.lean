@@ -15,8 +15,6 @@ public import CslibFrontier.Crypto.Computational.SchnorrSignature
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
 public import CslibFrontier.Crypto.Protocols.ProxySignature
 import CslibFrontier.Computability.Interactive.Security.Oracle
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
@@ -190,6 +188,11 @@ enc_structure encProxyWarrantKeys : ProxyWarrantKeys where
     ComputableInPolyTime decodeProxyWarrantKeys.decode encBits encProxyWarrantKeys :=
   decodeProxyWarrantKeys.computableInPolyTime
 
+/-- Encoding of four bit strings as a right-nested product, named so compound proxy
+key/delegation/verification inputs stay concise in public statements. -/
+abbrev encBitQuad : (List Bool × List Bool × List Bool × List Bool) ↪ List Bool :=
+  encProd encBits (encProd encBits (encProd encBits encBits))
+
 /-- Domain-separated query embedding for delegation hash `Hw (warrant, pkP, commitK)` (tag
 `false`). -/
 @[expose] def proxyHwPoint : (List Bool × List Bool × List Bool) ↪ List Bool where
@@ -201,16 +204,13 @@ enc_structure encProxyWarrantKeys : ProxyWarrantKeys where
     {w pkP commitK : γ → List Bool} (hw : ComputableInPolyTime w encIn encBits)
     (hpkP : ComputableInPolyTime pkP encIn encBits)
     (hK : ComputableInPolyTime commitK encIn encBits) :
-    ComputableInPolyTime (fun x => proxyHwPoint (w x, pkP x, commitK x)) encIn encBits :=
-  ComputableInPolyTime.encoding_comp
-    (output := encProd encBool (encProd encBits (encProd encBits encBits)))
-    ((ComputableInPolyTime.const false).prod (hw.prod (hpkP.prod hK)))
+    ComputableInPolyTime (fun x => proxyHwPoint (w x, pkP x, commitK x)) encIn encBits := by
+  polytime [proxyHwPoint]
 
 /-- Domain-separated query embedding for signing hash `Hm (warrant, commitK, msg, sigR)` (tag
 `true`). -/
 @[expose] def proxyHmPoint : (List Bool × List Bool × List Bool × List Bool) ↪ List Bool where
-  toFun p :=
-    encProd encBool (encProd encBits (encProd encBits (encProd encBits encBits))) (true, p)
+  toFun p := encProd encBool encBitQuad (true, p)
   inj' _ _ h := Prod.mk.inj ((encProd encBool _).injective h) |>.2
 
 /-- `proxyHmPoint` is computable in polynomial time. -/
@@ -219,10 +219,8 @@ enc_structure encProxyWarrantKeys : ProxyWarrantKeys where
     (hK : ComputableInPolyTime commitK encIn encBits)
     (hm : ComputableInPolyTime msg encIn encBits)
     (hR : ComputableInPolyTime sigR encIn encBits) :
-    ComputableInPolyTime (fun x => proxyHmPoint (w x, commitK x, msg x, sigR x)) encIn encBits :=
-  ComputableInPolyTime.encoding_comp
-    (output := encProd encBool (encProd encBits (encProd encBits (encProd encBits encBits))))
-    ((ComputableInPolyTime.const true).prod (hw.prod (hK.prod (hm.prod hR))))
+    ComputableInPolyTime (fun x => proxyHmPoint (w x, commitK x, msg x, sigR x)) encIn encBits := by
+  polytime [proxyHmPoint]
 
 /-- `proxyHwPoint` and `proxyHmPoint` have strictly disjoint images. -/
 theorem proxyHwPoint_ne_proxyHmPoint (a : List Bool × List Bool × List Bool)
@@ -260,9 +258,7 @@ variable (F : DecodablePrimeOrderGroupFamily)
 
 /-- `proxyPubKeyWord` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_proxyPubKeyWord :
-    ComputableInPolyTime F.proxyPubKeyWord
-      (encProd F.encDesc (encProd encBits (encProd encBits (encProd encBits encBits))))
-      encBits := by
+    ComputableInPolyTime F.proxyPubKeyWord (encProd F.encDesc encBitQuad) encBits := by
   fun_prop [proxyPubKeyWord]
 
 /-- Deterministic word delegation from commitment coins `kBits` and challenge word `hwOut`. -/
@@ -283,19 +279,8 @@ variable (F : DecodablePrimeOrderGroupFamily)
 
 /-- `proxyDelegateCoins` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_proxyDelegateCoins :
-    ComputableInPolyTime F.proxyDelegateCoins
-      (encProd F.encDesc (encProd encBits (encProd encBits (encProd encBits encBits))))
-      encWordDelegation := by
-  let E := encProd F.encDesc (encProd encBits (encProd encBits (encProd encBits encBits)))
-  have hc : ComputableInPolyTime
-      (fun p : F.Desc × List Bool × List Bool × List Bool × List Bool =>
-        F.toPrimeOrderGroupFamily.schnorrCommitBits (p.1, p.2.2.2.1)) E encBits :=
-    F.toPrimeOrderGroupFamily.computableInPolyTime_schnorrCommitBits.comp (by fun_prop)
-  have hr : ComputableInPolyTime
-      (fun p : F.Desc × List Bool × List Bool × List Bool × List Bool =>
-        F.toPrimeOrderGroupFamily.schnorrRespondBits (p.1, p.2.1, p.2.2.2.1, p.2.2.2.2))
-      E encBits :=
-    F.toPrimeOrderGroupFamily.computableInPolyTime_schnorrRespondBits.comp (by fun_prop)
+    ComputableInPolyTime F.proxyDelegateCoins (encProd F.encDesc encBitQuad) encWordDelegation := by
+  let E := encProd F.encDesc encBitQuad
   have hp : ComputableInPolyTime
       (fun p : F.Desc × List Bool × List Bool × List Bool × List Bool =>
         (p.2.2.1, F.toPrimeOrderGroupFamily.schnorrCommitBits (p.1, p.2.2.2.1),
@@ -337,25 +322,7 @@ message nonce `rBits`, and challenge `hmOut`. -/
     ComputableInPolyTime F.proxySignCoins
       (encProd F.encDesc (encProd encBits (encProd encWordDelegation (encProd encBits encBits))))
       encWordProxySig := by
-  let E := encProd F.encDesc (encProd encBits (encProd encWordDelegation
-    (encProd encBits encBits)))
-  have h1 : ComputableInPolyTime
-      (fun p : F.Desc × List Bool × WordDelegation × List Bool × List Bool =>
-        p.2.2.1.warrant) E encBits := by fun_prop
-  have h2 : ComputableInPolyTime
-      (fun p : F.Desc × List Bool × WordDelegation × List Bool × List Bool =>
-        p.2.2.1.commitK) E encBits := by fun_prop
-  have h3 : ComputableInPolyTime
-      (fun p : F.Desc × List Bool × WordDelegation × List Bool × List Bool =>
-        F.toPrimeOrderGroupFamily.schnorrCommitBits (p.1, p.2.2.2.1)) E encBits :=
-    F.toPrimeOrderGroupFamily.computableInPolyTime_schnorrCommitBits.comp (by fun_prop)
-  have h4 : ComputableInPolyTime
-      (fun p : F.Desc × List Bool × WordDelegation × List Bool × List Bool =>
-        F.toPrimeOrderGroupFamily.schnorrRespondBits (p.1, p.2.1, p.2.2.2.1, p.2.2.2.2))
-      E encBits :=
-    F.toPrimeOrderGroupFamily.computableInPolyTime_schnorrRespondBits.comp (by fun_prop)
-  exact (h1.prod (h2.prod (h3.prod h4))).of_enc_eq fun x => by
-    simp [proxySignCoins, encWordProxySig_apply]
+  polytime [proxySignCoins]
 
 /-- Word delegation verification against explicit challenge `hwOut`. -/
 @[expose] def proxyVerifyDelegationWord
@@ -498,10 +465,7 @@ sharing `(K, uP)` at distinct `Hw` challenges `(c₁, c₂)`. -/
     (hs₂ : ComputableInPolyTime s₂ encIn encBits) :
     ComputableInPolyTime (fun x => F.proxyExtractOriginalSk (d x) (c₁ x) (s₁ x) (c₂ x) (s₂ x))
       encIn encBits := by
-  have hex := F.toPrimeOrderGroupFamily.computableInPolyTime_extractNat hd
-    (ComputableInPolyTime.bitsToNat.comp hc₁) (ComputableInPolyTime.bitsToNat.comp hs₁)
-    (ComputableInPolyTime.bitsToNat.comp hc₂) (ComputableInPolyTime.bitsToNat.comp hs₂)
-  exact (ComputableInPolyTime.natBits.comp hex).of_enc_eq fun _ => rfl
+  polytime [proxyExtractOriginalSk]
 
 /-! ### Sampled native ROM oracle programs -/
 
@@ -557,10 +521,7 @@ and invokes `proxyVerifyWord`. -/
 
 /-- `proxyVerifyROM` is uniformly strict oracle-PPT. -/
 theorem isOraclePPTOn_proxyVerifyROM :
-    IsOraclePPTOn
-      (encProd F.encDesc
-        (encProd encUnary (encProd encBits (encProd encBits (encProd encBits encBits)))))
-      encBool
+    IsOraclePPTOn (encProd F.encDesc (encProd encUnary encBitQuad)) encBool
       (fun p : F.Desc × ℕ × List Bool × List Bool × List Bool × List Bool =>
         F.proxyVerifyROM p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2) := by
   ppt [DecodablePrimeOrderGroupFamily.proxyVerifyROM]
@@ -680,28 +641,8 @@ theorem eval_proxyVerifyROM_honest_eq_one (n : ℕ) (d : F.Desc) (m : ℕ)
 theorem isPPTOn_proxyWarrantNativeKeyGen :
     IsPPTOn (encProd encUnary F.encDesc) (encProd encBits encBits)
       (fun p => F.proxyWarrantNativeKeyGen p.1 p.2) := by
-  unfold proxyWarrantNativeKeyGen
-  have hkey := F.toPrimeOrderGroupFamily.isPPTOn_schnorrSigKeyGen
-  have h2 := hkey.preprocess
-    (ComputableInPolyTime.fst (encProd encUnary F.encDesc) (encProd encBits encBits))
-  refine hkey.bind_with (h2.bind_with ?_)
-  let E₁ := encProd encUnary F.encDesc
-  let E₂ := encProd encBits encBits
-  have hfst₁ := ComputableInPolyTime.fst (encProd E₁ E₂) E₂
-  have hsnd₁ := ComputableInPolyTime.snd (encProd E₁ E₂) E₂
-  have hkeypair := (ComputableInPolyTime.snd E₁ E₂).comp hfst₁
-  have hpkO := (ComputableInPolyTime.fst encBits encBits).comp hkeypair
-  have hskO := (ComputableInPolyTime.snd encBits encBits).comp hkeypair
-  have hpkP := (ComputableInPolyTime.fst encBits encBits).comp hsnd₁
-  have hskP := (ComputableInPolyTime.snd encBits encBits).comp hsnd₁
-  have hp1 := ComputableInPolyTime.encoding_comp (hpkO.prod (hpkP.prod hskP))
-  have hp2 := ComputableInPolyTime.encoding_comp (hskO.prod hpkP)
-  have hout : ComputableInPolyTime
-      (fun q : ((ℕ × F.Desc) × List Bool × List Bool) × List Bool × List Bool =>
-        (encProxyWarrantKeys ⟨q.1.2.1, q.2.1, q.2.2⟩, encProd encBits encBits (q.1.2.2, q.2.1)))
-      (encProd (encProd E₁ E₂) E₂) (encProd encBits encBits) :=
-    (hp1.prod hp2).of_enc_eq fun _ => by simp [encProxyWarrantKeys_apply]
-  exact hout.isPPTOn
+  have := F.toPrimeOrderGroupFamily.isPPTOn_schnorrSigKeyGen
+  ppt [DecodablePrimeOrderGroupFamily.proxyWarrantNativeKeyGen]
 
 /-- Ideal encoded key distribution for the warrant-unforgeability game. -/
 private noncomputable def proxyWarrantIdealKeyGen (d : F.Desc) :
@@ -1178,13 +1119,8 @@ private theorem isOraclePPT_originalSignerCancellationForger {description : ℕ 
     {width : ℕ → ℕ} (hwidth : ComputableInPolyTime width encUnary encUnary) :
     IsOraclePPT (encProd encBits encBits)
       (fun n keys => F.originalSignerCancellationForger (description n) (width n) keys) := by
-  have hprep : ComputableInPolyTime (fun p : ℕ × List Bool => (description p.1, width p.1, p.2))
-      (encProd encUnary encBits) (encProd F.encDesc (encProd encUnary encBits)) :=
-    (hdesc.comp (ComputableInPolyTime.fst encUnary encBits)).prod
-      ((hwidth.comp (ComputableInPolyTime.fst encUnary encBits)).prod
-        (ComputableInPolyTime.snd encUnary encBits))
-  exact (F.isOraclePPTOn_originalSignerCancellationForger.preprocess hprep).isOraclePPT.congr
-    fun _ _ _ _ _ => rfl
+  have := F.isOraclePPTOn_originalSignerCancellationForger
+  ppt
 
 /-- Corollary: the two-Schnorr KPW97 construction is unconditionally **not** proxy-protected
 against dishonest original signers whenever `description` and `width` are computable in

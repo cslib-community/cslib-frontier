@@ -39,9 +39,14 @@ import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Rewinding
+import CslibFrontier.Probability.Uniform.DyadicSum
 import CslibFrontier.Probability.UniformNat
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Algebra.Order.Chebyshev
 
 /-!
@@ -149,6 +154,19 @@ private theorem zmod_ofBits_ne_zero {d : F.Desc} {m : ℕ} (hm : 2 ^ m ≤ F.ord
     (ofBits (List.ofFn e) : ZMod (F.order d)) ≠ 0 := by
   simpa only [ofBits_listOfFn_false m, Nat.cast_zero] using F.zmod_ofBits_ne hm he
 
+private theorem extractNat_smul_eq (d : F.Desc) {c₁ c₂ s₁ s₂ : List Bool} {x : F.Carrier d}
+    (hne : (ofBits c₁ : ZMod (F.order d)) ≠ ofBits c₂)
+    (hdiff : ((ofBits s₁ : ZMod (F.order d)) - ofBits s₂) • F.generator d =
+      ((ofBits c₁ : ZMod (F.order d)) - ofBits c₂) • x) :
+    (ofBits (F.proxyExtractOriginalSk d c₁ s₁ c₂ s₂) : ZMod (F.order d)) • F.generator d = x := by
+  have : Fact (Nat.Prime (F.order d)) := ⟨F.prime_order d⟩
+  have hcast : ((ofBits (F.proxyExtractOriginalSk d c₁ s₁ c₂ s₂) : ℕ) : ZMod (F.order d)) =
+      ((ofBits c₁ : ZMod (F.order d)) - ofBits c₂)⁻¹ *
+        ((ofBits s₁ : ZMod (F.order d)) - ofBits s₂) := by
+    simp only [proxyExtractOriginalSk, ofBits_bits]
+    exact extractNat_cast hne
+  rw [hcast, mul_smul, hdiff, ← mul_smul, inv_mul_cancel₀ (sub_ne_zero.mpr hne), one_smul]
+
 private theorem extractE1_smul_eq (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.order d)
     {uO uP : F.Carrier d} {w kWord rWord s₁ s₂ : List Bool}
     {cW₁ cW₂ eM : BitString m} (hcW : cW₁ ≠ cW₂) (heM : eM ≠ fun _ => false)
@@ -160,33 +178,19 @@ private theorem extractE1_smul_eq (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.order
       (ofBits (List.ofFn eM) * ofBits (List.ofFn cW₁)).bits s₁
       (ofBits (List.ofFn eM) * ofBits (List.ofFn cW₂)).bits s₂) :
       ZMod (F.order d)) • F.generator d = uO := by
-  have : Fact (Nat.Prime (F.order d)) := ⟨F.prime_order d⟩
   rcases (F.proxyVerifyWord_encode d uO uP _ _ _).1 h₁ with ⟨K₁, R₁, hK₁, hR₁, hs₁⟩
   rcases (F.proxyVerifyWord_encode d uO uP _ _ _).1 h₂ with ⟨K₂, R₂, hK₂, hR₂, hs₂⟩
   have hK : K₁ = K₂ := F.encode_injective d (hK₁.symm.trans hK₂)
   have hR : R₁ = R₂ := F.encode_injective d (hR₁.symm.trans hR₂)
   subst hK; subst hR
-  let eZ : ZMod (F.order d) := (ofBits (List.ofFn eM) : ℕ)
-  let cZ₁ : ZMod (F.order d) := (ofBits (List.ofFn cW₁) : ℕ)
-  let cZ₂ : ZMod (F.order d) := (ofBits (List.ofFn cW₂) : ℕ)
-  have heZ : eZ ≠ 0 := F.zmod_ofBits_ne_zero hm heM
-  have hne : eZ * cZ₁ ≠ eZ * cZ₂ := fun h =>
-    F.zmod_ofBits_ne hm hcW (mul_left_cancel₀ heZ h)
-  have hcast : ((ofBits (F.proxyExtractOriginalSk d (ofBits (List.ofFn eM) *
-      ofBits (List.ofFn cW₁)).bits s₁ (ofBits (List.ofFn eM) *
-      ofBits (List.ofFn cW₂)).bits s₂) : ℕ) : ZMod (F.order d)) =
-      (eZ * cZ₁ - eZ * cZ₂)⁻¹ * ((ofBits s₁ : ZMod (F.order d)) - ofBits s₂) := by
-    have hne' : ((ofBits (List.ofFn eM) * ofBits (List.ofFn cW₁) : ℕ) : ZMod (F.order d)) ≠
-        ((ofBits (List.ofFn eM) * ofBits (List.ofFn cW₂) : ℕ) : ZMod (F.order d)) := by
-      simpa only [Nat.cast_mul] using hne
-    simp only [proxyExtractOriginalSk, ofBits_bits, extractNat_cast hne', Nat.cast_mul,
-      eZ, cZ₁, cZ₂]
-  have hdiff : ((ofBits s₁ : ZMod (F.order d)) - ofBits s₂) • F.generator d =
-      (eZ * cZ₁ - eZ * cZ₂) • uO := by
-    rw [sub_smul, hs₁, hs₂]
-    simp only [eZ, cZ₁, cZ₂, smul_add, sub_smul, mul_smul]
-    abel
-  rw [hcast, mul_smul, hdiff, ← mul_smul, inv_mul_cancel₀ (sub_ne_zero.mpr hne), one_smul]
+  have heZ : (ofBits (List.ofFn eM) : ZMod (F.order d)) ≠ 0 := F.zmod_ofBits_ne_zero hm heM
+  have hne : ((ofBits (List.ofFn eM) * ofBits (List.ofFn cW₁) : ℕ) : ZMod (F.order d)) ≠
+      ((ofBits (List.ofFn eM) * ofBits (List.ofFn cW₂) : ℕ) : ZMod (F.order d)) := by
+    simpa only [Nat.cast_mul] using fun h => F.zmod_ofBits_ne hm hcW (mul_left_cancel₀ heZ h)
+  refine F.extractNat_smul_eq d (by simpa only [ofBits_bits] using hne) ?_
+  rw [sub_smul, hs₁, hs₂]
+  simp only [ofBits_bits, Nat.cast_mul, smul_add, sub_smul, mul_smul]
+  abel
 
 private theorem extractInner_smul_eq (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.order d)
     {uO uP : F.Carrier d} {w kWord rWord s₁ s₂ : List Bool}
@@ -199,25 +203,13 @@ private theorem extractInner_smul_eq (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.or
       (ofBits (F.proxyExtractOriginalSk d (List.ofFn eM₁) s₁ (List.ofFn eM₂) s₂) :
         ZMod (F.order d)) • F.generator d =
         K + (ofBits (List.ofFn cW) : ZMod (F.order d)) • uO + uP := by
-  have : Fact (Nat.Prime (F.order d)) := ⟨F.prime_order d⟩
   rcases (F.proxyVerifyWord_encode d uO uP _ _ _).1 h₁ with ⟨K₁, R₁, hK₁, hR₁, hs₁⟩
   rcases (F.proxyVerifyWord_encode d uO uP _ _ _).1 h₂ with ⟨K₂, R₂, hK₂, hR₂, hs₂⟩
   have hK : K₁ = K₂ := F.encode_injective d (hK₁.symm.trans hK₂)
   have hR : R₁ = R₂ := F.encode_injective d (hR₁.symm.trans hR₂)
   subst hK; subst hR
-  refine ⟨K₁, hK₁.symm, ?_⟩
-  have hne := F.zmod_ofBits_ne hm heM
-  have hcast : ((ofBits (F.proxyExtractOriginalSk d (List.ofFn eM₁) s₁
-      (List.ofFn eM₂) s₂) : ℕ) : ZMod (F.order d)) =
-      ((ofBits (List.ofFn eM₁) : ZMod (F.order d)) - ofBits (List.ofFn eM₂))⁻¹ *
-        ((ofBits s₁ : ZMod (F.order d)) - ofBits s₂) := by
-    simp only [proxyExtractOriginalSk, ofBits_bits]
-    exact extractNat_cast hne
-  have hdiff : ((ofBits s₁ : ZMod (F.order d)) - ofBits s₂) • F.generator d =
-      ((ofBits (List.ofFn eM₁) : ZMod (F.order d)) - ofBits (List.ofFn eM₂)) •
-        (K₁ + (ofBits (List.ofFn cW) : ZMod (F.order d)) • uO + uP) := by
-    rw [sub_smul, hs₁, hs₂, sub_smul]; abel
-  rw [hcast, mul_smul, hdiff, ← mul_smul, inv_mul_cancel₀ (sub_ne_zero.mpr hne), one_smul]
+  refine ⟨K₁, hK₁.symm, F.extractNat_smul_eq d (F.zmod_ofBits_ne hm heM) ?_⟩
+  rw [sub_smul, hs₁, hs₂, sub_smul]; abel
 
 private theorem extractE2_smul_eq (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.order d)
     {K uO uP : F.Carrier d} {z₁ z₂ : List Bool} {cW₁ cW₂ : BitString m} (hcW : cW₁ ≠ cW₂)
@@ -227,18 +219,8 @@ private theorem extractE2_smul_eq (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.order
       K + (ofBits (List.ofFn cW₂) : ZMod (F.order d)) • uO + uP) :
     (ofBits (F.proxyExtractOriginalSk d (List.ofFn cW₁) z₁ (List.ofFn cW₂) z₂) :
       ZMod (F.order d)) • F.generator d = uO := by
-  have : Fact (Nat.Prime (F.order d)) := ⟨F.prime_order d⟩
-  have hne := F.zmod_ofBits_ne hm hcW
-  have hcast : ((ofBits (F.proxyExtractOriginalSk d (List.ofFn cW₁) z₁
-      (List.ofFn cW₂) z₂) : ℕ) : ZMod (F.order d)) =
-      ((ofBits (List.ofFn cW₁) : ZMod (F.order d)) - ofBits (List.ofFn cW₂))⁻¹ *
-        ((ofBits z₁ : ZMod (F.order d)) - ofBits z₂) := by
-    simp only [proxyExtractOriginalSk, ofBits_bits]
-    exact extractNat_cast hne
-  have hdiff : ((ofBits z₁ : ZMod (F.order d)) - ofBits z₂) • F.generator d =
-      ((ofBits (List.ofFn cW₁) : ZMod (F.order d)) - ofBits (List.ofFn cW₂)) • uO := by
-    rw [sub_smul, h₁, h₂, sub_smul]; abel
-  rw [hcast, mul_smul, hdiff, ← mul_smul, inv_mul_cancel₀ (sub_ne_zero.mpr hne), one_smul]
+  refine F.extractNat_smul_eq d (F.zmod_ofBits_ne hm hcW) ?_
+  rw [sub_smul, h₁, h₂, sub_smul]; abel
 
 /-! ### Answer-tape patching and `patchHandler` for two-order rewinding -/
 
@@ -513,64 +495,6 @@ private abbrev encE1In (F : DecodablePrimeOrderGroupFamily) :
   encProd encUnary (encProd F.encDesc (encProd encUnary
     (encProd encBits (encProd encBits (encList encTriple)))))
 
-private theorem isPPTOn_sampleWordBank {γ : Type} (encIn : γ ↪ List Bool)
-    (q m : γ → ℕ) (hq : ComputableInPolyTime q encIn encUnary)
-    (hm : ComputableInPolyTime m encIn encUnary) :
-    IsPPTOn encIn (encList encBits)
-      (fun x => OracleComp.replicate (q x) (BitString.sampleList (m x))) :=
-  (isPPTOn_sampleList.preprocess hm).replicate hq
-
-private theorem computableInPolyTime_patchWords {γ : Type} (encIn : γ ↪ List Bool)
-    {pre ans : γ → List (List Bool)} {t : γ → List Bool} {g q : γ → ℕ}
-    (hpre : ComputableInPolyTime pre encIn (encList encBits))
-    (hans : ComputableInPolyTime ans encIn (encList encBits))
-    (ht : ComputableInPolyTime t encIn encBits)
-    (hg : ComputableInPolyTime g encIn encUnary)
-    (hq : ComputableInPolyTime q encIn encUnary) :
-    ComputableInPolyTime
-      (fun x => (pre x).take (g x) ++ t x :: (ans x).take (q x - (g x + 1)))
-      encIn (encList encBits) := by
-  have ht1 := ComputableInPolyTime.listTakeWithInput hpre hg
-  have hsub := ComputableInPolyTime.unary_sub' hq
-    (ComputableInPolyTime.unary_add' hg (ComputableInPolyTime.const 1))
-  have ht2 := ComputableInPolyTime.listTakeWithInput hans hsub
-  have hcons := (ComputableInPolyTime.cons encBits).comp (ht.prod ht2)
-  exact (ComputableInPolyTime.listAppend encBits).comp (ht1.prod hcons)
-
-private theorem computableInPolyTime_spliceWords {γ : Type} (encIn : γ ↪ List Bool)
-    {a b : γ → List (List Bool)} {j : γ → ℕ}
-    (ha : ComputableInPolyTime a encIn (encList encBits))
-    (hb : ComputableInPolyTime b encIn (encList encBits))
-    (hj : ComputableInPolyTime j encIn encUnary) :
-    ComputableInPolyTime (fun x => (a x).take (j x) ++ (b x).drop (j x))
-      encIn (encList encBits) :=
-  (ComputableInPolyTime.listAppend encBits).comp
-    ((ComputableInPolyTime.listTakeWithInput ha hj).prod
-      (ComputableInPolyTime.listDropWithInput hb hj))
-
-private theorem isPPTOn_proxyForkPassOnE1 {k : ℕ} {Control : Type} [Finite Control]
-    {γ : Type} {encIn : γ ↪ List Bool}
-    (machine : Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
-    {e1 : γ → ℕ × F.Desc × ℕ × List Bool × List Bool × List (List Bool × List Bool × List Bool)}
-    {ans : γ → List (List Bool)}
-    (he1 : ComputableInPolyTime e1 encIn (encE1In F))
-    (hans : ComputableInPolyTime ans encIn (encList encBits)) :
-    IsPPTOn encIn encProxyForkOut (fun x => F.proxyForkPassWrap machine c e keyC keyD
-      (e1 x).2.1 (e1 x).2.2.1 (e1 x).2.2.2.1 (e1 x).2.2.2.2.1 (e1 x).2.2.2.2.2 (ans x)) := by
-  have hr := he1.snd'
-  have hbanks := encSchnorrForkBanks_mk_polyTime hr.snd'.snd'.snd'.snd' hans
-  have hin := encProxyForkPassInput_mk_polyTime hr.snd'.fst' hr.snd'.snd'.fst'
-    hr.snd'.snd'.snd'.fst' hbanks
-  exact ((F.isPPTOn_proxyForkPass machine c e keyC keyD).preprocess
-    (hr.fst'.prod hin)).congr fun _ => rfl
-
-private theorem computableInPolyTime_forkBudget {γ : Type} (encIn : γ ↪ List Bool)
-    (c e keyC keyD : ℕ) {fn : γ → ℕ} (hfn : ComputableInPolyTime fn encIn encUnary) :
-    ComputableInPolyTime (fun x => savedCoinBudget c e keyC keyD (fn x) + 2) encIn encUnary :=
-  ComputableInPolyTime.unary_add'
-    ((computableInPolyTime_savedCoinBudget c e keyC keyD).comp hfn)
-    (ComputableInPolyTime.const 2)
-
 private noncomputable def proxyForkE1 {k : ℕ} {Control : Type}
     (machine : Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (m : ℕ) (d : F.Desc) (n : ℕ) (keysWord tape : List Bool)
@@ -591,53 +515,12 @@ private theorem isPPTOn_proxyForkE1 {k : ℕ} {Control : Type} [Finite Control]
     IsPPTOn (encE1In F) encBits
       (fun x => F.proxyForkE1 machine c e keyC keyD x.1 x.2.1 x.2.2.1
         x.2.2.2.1 x.2.2.2.2.1 x.2.2.2.2.2) := by
-  have hfun : (fun x : ℕ × F.Desc × ℕ × List Bool × List Bool ×
-        List (List Bool × List Bool × List Bool) =>
-      F.proxyForkE1 machine c e keyC keyD x.1 x.2.1 x.2.2.1 x.2.2.2.1 x.2.2.2.2.1
-        x.2.2.2.2.2) = fun x =>
-      OracleComp.replicate (savedCoinBudget c e keyC keyD x.2.2.1 + 2)
-        (BitString.sampleList x.1) >>= fun ans₁ =>
-      F.proxyForkPassWrap machine c e keyC keyD x.2.1 x.2.2.1 x.2.2.2.1 x.2.2.2.2.1
-        x.2.2.2.2.2 ans₁ >>= fun out₁ =>
-      OracleComp.replicate (savedCoinBudget c e keyC keyD x.2.2.1 + 2)
-        (BitString.sampleList x.1) >>= fun ans₁' =>
-      F.proxyForkPassWrap machine c e keyC keyD x.2.1 x.2.2.1 x.2.2.2.1 x.2.2.2.2.1
-        x.2.2.2.2.2 (ans₁.take (out₁.tagW - 1) ++ ans₁'.drop (out₁.tagW - 1)) >>= fun out₂ =>
-      pure (F.proxyExtractOriginalSk x.2.1 (ofBits out₁.chalM * ofBits out₁.chalW).bits
-        out₁.sigS (ofBits out₂.chalM * ofBits out₂.chalW).bits out₂.sigS) := by
-    funext ⟨m, d, n, keysWord, tape, trs⟩; rfl
-  rw [hfun]
-  have h0 := ComputableInPolyTime.id' (encIn := encE1In F)
-  refine (isPPTOn_sampleWordBank _ _ _
-    (computableInPolyTime_forkBudget _ c e keyC keyD h0.snd'.snd'.fst') h0.fst').bind_with ?_
-  have h1 := ComputableInPolyTime.id' (encIn := encProd (encE1In F) (encList encBits))
-  refine (F.isPPTOn_proxyForkPassOnE1 machine c e keyC keyD h1.fst' h1.snd').bind_with ?_
-  have h2 := ComputableInPolyTime.id'
-    (encIn := encProd (encProd (encE1In F) (encList encBits)) encProxyForkOut)
-  refine (isPPTOn_sampleWordBank _ _ _
-    (computableInPolyTime_forkBudget _ c e keyC keyD h2.fst'.fst'.snd'.snd'.fst')
-    h2.fst'.fst'.fst').bind_with ?_
-  have h3 := ComputableInPolyTime.id'
-    (encIn := encProd (encProd (encProd (encE1In F) (encList encBits)) encProxyForkOut)
-      (encList encBits))
-  have hs := computableInPolyTime_spliceWords _ h3.fst'.fst'.snd' h3.snd'
-    (ComputableInPolyTime.unary_sub' (encProxyForkOut_tagW_polyTime h3.fst'.snd')
-      (ComputableInPolyTime.const 1))
-  refine (F.isPPTOn_proxyForkPassOnE1 machine c e keyC keyD h3.fst'.fst'.fst' hs).bind_with ?_
-  have h4 := ComputableInPolyTime.id'
-    (encIn := encProd (encProd (encProd (encProd (encE1In F) (encList encBits)) encProxyForkOut)
-      (encList encBits)) encProxyForkOut)
-  have hout1 := h4.fst'.fst'.snd'
-  have hout2 := h4.snd'
-  have hprod1 := ComputableInPolyTime.natBits.comp (ComputableInPolyTime.binary_mul'
-    (ComputableInPolyTime.bitsToNat.comp (encProxyForkOut_chalM_polyTime hout1))
-    (ComputableInPolyTime.bitsToNat.comp (encProxyForkOut_chalW_polyTime hout1)))
-  have hprod2 := ComputableInPolyTime.natBits.comp (ComputableInPolyTime.binary_mul'
-    (ComputableInPolyTime.bitsToNat.comp (encProxyForkOut_chalM_polyTime hout2))
-    (ComputableInPolyTime.bitsToNat.comp (encProxyForkOut_chalW_polyTime hout2)))
-  exact ComputableInPolyTime.isPPTOn (F.computableInPolyTime_proxyExtractOriginalSk
-    h4.fst'.fst'.fst'.fst'.snd'.fst' hprod1 (encProxyForkOut_sigS_polyTime hout1)
-    hprod2 (encProxyForkOut_sigS_polyTime hout2))
+  have := @isPPTOn_sampleList
+  have := computableInPolyTime_savedCoinBudget c e keyC keyD
+  have := F.isPPTOn_proxyForkPass machine c e keyC keyD
+  have := @encSchnorrForkBanks_mk_polyTime
+  have := @encProxyForkPassInput_mk_polyTime
+  realize_ppt [proxyForkE1, proxyForkPassWrap]
 
 private noncomputable def proxyForkInnerBranch {k : ℕ} {Control : Type}
     (machine : Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
@@ -661,64 +544,12 @@ private theorem isPPTOn_proxyForkInnerBranch {k : ℕ} {Control : Type} [Finite 
       (encProd encBits encBits)
       (fun x => F.proxyForkInnerBranch machine c e keyC keyD x.1.1 x.1.2.1 x.1.2.2.1
         x.1.2.2.2.1 x.1.2.2.2.2.1 x.1.2.2.2.2.2 x.2.1 x.2.2.1 x.2.2.2) := by
-  let encInner := encProd (encE1In F) (encProd encUnary (encProd (encList encBits) encBits))
-  have hfun : (fun x : (ℕ × F.Desc × ℕ × List Bool × List Bool ×
-        List (List Bool × List Bool × List Bool)) × (ℕ × (List (List Bool) × List Bool)) =>
-      F.proxyForkInnerBranch machine c e keyC keyD x.1.1 x.1.2.1 x.1.2.2.1
-        x.1.2.2.2.1 x.1.2.2.2.2.1 x.1.2.2.2.2.2 x.2.1 x.2.2.1 x.2.2.2) = fun x =>
-      OracleComp.replicate (savedCoinBudget c e keyC keyD x.1.2.2.1 + 2)
-        (BitString.sampleList x.1.1) >>= fun r =>
-      OracleComp.replicate (savedCoinBudget c e keyC keyD x.1.2.2.1 + 2)
-        (BitString.sampleList x.1.1) >>= fun r' =>
-      F.proxyForkPassWrap machine c e keyC keyD x.1.2.1 x.1.2.2.1 x.1.2.2.2.1 x.1.2.2.2.2.1
-        x.1.2.2.2.2.2 (x.2.2.1.take x.2.1 ++ x.2.2.2 ::
-          r.take (savedCoinBudget c e keyC keyD x.1.2.2.1 + 2 - (x.2.1 + 1))) >>= fun outA =>
-      F.proxyForkPassWrap machine c e keyC keyD x.1.2.1 x.1.2.2.1 x.1.2.2.2.1 x.1.2.2.2.2.1
-        x.1.2.2.2.2.2 (x.2.2.1.take x.2.1 ++ x.2.2.2 ::
-          (r.take (outA.tagM - (x.2.1 + 2)) ++ r'.drop (outA.tagM - (x.2.1 + 2))).take
-            (savedCoinBudget c e keyC keyD x.1.2.2.1 + 2 - (x.2.1 + 1))) >>= fun outB =>
-      pure (outA.chalW,
-        F.proxyExtractOriginalSk x.1.2.1 outA.chalM outA.sigS outB.chalM outB.sigS) := by
-    funext ⟨⟨m, d, n, keysWord, tape, trs⟩, g, pre, t⟩; rfl
-  rw [hfun]
-  have h0 := ComputableInPolyTime.id' (encIn := encInner)
-  refine (isPPTOn_sampleWordBank _ _ _
-    (computableInPolyTime_forkBudget _ c e keyC keyD h0.fst'.snd'.snd'.fst')
-    h0.fst'.fst').bind_with ?_
-  have h1 := ComputableInPolyTime.id' (encIn := encProd encInner (encList encBits))
-  refine (isPPTOn_sampleWordBank _ _ _
-    (computableInPolyTime_forkBudget _ c e keyC keyD h1.fst'.fst'.snd'.snd'.fst')
-    h1.fst'.fst'.fst').bind_with ?_
-  have h2 := ComputableInPolyTime.id'
-    (encIn := encProd (encProd encInner (encList encBits)) (encList encBits))
-  have base2 := h2.fst'.fst'
-  have hA := computableInPolyTime_patchWords _ base2.snd'.snd'.fst' h2.fst'.snd'
-    base2.snd'.snd'.snd' base2.snd'.fst'
-    (computableInPolyTime_forkBudget _ c e keyC keyD base2.fst'.snd'.snd'.fst')
-  refine (F.isPPTOn_proxyForkPassOnE1 machine c e keyC keyD base2.fst' hA).bind_with ?_
-  have h3 := ComputableInPolyTime.id'
-    (encIn := encProd (encProd (encProd encInner (encList encBits)) (encList encBits))
-      encProxyForkOut)
-  have base3 := h3.fst'.fst'.fst'
-  have hg3 := base3.snd'.fst'
-  have hs := computableInPolyTime_spliceWords _ h3.fst'.fst'.snd' h3.fst'.snd'
-    (ComputableInPolyTime.unary_sub' (encProxyForkOut_tagM_polyTime h3.snd')
-      (ComputableInPolyTime.unary_add' hg3 (ComputableInPolyTime.const 2)))
-  have hB := computableInPolyTime_patchWords _ base3.snd'.snd'.fst' hs
-    base3.snd'.snd'.snd' hg3
-    (computableInPolyTime_forkBudget _ c e keyC keyD base3.fst'.snd'.snd'.fst')
-  refine (F.isPPTOn_proxyForkPassOnE1 machine c e keyC keyD base3.fst' hB).bind_with ?_
-  have h4 := ComputableInPolyTime.id'
-    (encIn := encProd (encProd (encProd (encProd encInner (encList encBits)) (encList encBits))
-      encProxyForkOut) encProxyForkOut)
-  have houtA := h4.fst'.snd'
-  have houtB := h4.snd'
-  exact ComputableInPolyTime.isPPTOn (ComputableInPolyTime.prod
-    (encProxyForkOut_chalW_polyTime houtA)
-    (F.computableInPolyTime_proxyExtractOriginalSk
-      h4.fst'.fst'.fst'.fst'.fst'.snd'.fst'
-      (encProxyForkOut_chalM_polyTime houtA) (encProxyForkOut_sigS_polyTime houtA)
-      (encProxyForkOut_chalM_polyTime houtB) (encProxyForkOut_sigS_polyTime houtB)))
+  have := @isPPTOn_sampleList
+  have := computableInPolyTime_savedCoinBudget c e keyC keyD
+  have := F.isPPTOn_proxyForkPass machine c e keyC keyD
+  have := @encSchnorrForkBanks_mk_polyTime
+  have := @encProxyForkPassInput_mk_polyTime
+  realize_ppt [proxyForkInnerBranch, proxyForkPassWrap]
 
 private noncomputable def proxyForkE2 {k : ℕ} {Control : Type}
     (machine : Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
@@ -737,49 +568,10 @@ private theorem isPPTOn_proxyForkE2 {k : ℕ} {Control : Type} [Finite Control]
     IsPPTOn (encProd (encE1In F) encUnary) encBits
       (fun x => F.proxyForkE2 machine c e keyC keyD x.1.1 x.1.2.1 x.1.2.2.1
         x.1.2.2.2.1 x.1.2.2.2.2.1 x.1.2.2.2.2.2 x.2) := by
-  let encE2In := encProd (encE1In F) encUnary
-  have hfun : (fun x : (ℕ × F.Desc × ℕ × List Bool × List Bool ×
-        List (List Bool × List Bool × List Bool)) × ℕ =>
-      F.proxyForkE2 machine c e keyC keyD x.1.1 x.1.2.1 x.1.2.2.1
-        x.1.2.2.2.1 x.1.2.2.2.2.1 x.1.2.2.2.2.2 x.2) = fun x =>
-      OracleComp.replicate (savedCoinBudget c e keyC keyD x.1.2.2.1 + 2)
-        (BitString.sampleList x.1.1) >>= fun pre =>
-      BitString.sampleList x.1.1 >>= fun t₁ =>
-      BitString.sampleList x.1.1 >>= fun t₂ =>
-      F.proxyForkInnerBranch machine c e keyC keyD x.1.1 x.1.2.1 x.1.2.2.1
-        x.1.2.2.2.1 x.1.2.2.2.2.1 x.1.2.2.2.2.2 x.2 pre t₁ >>= fun p₁ =>
-      F.proxyForkInnerBranch machine c e keyC keyD x.1.1 x.1.2.1 x.1.2.2.1
-        x.1.2.2.2.1 x.1.2.2.2.2.1 x.1.2.2.2.2.2 x.2 pre t₂ >>= fun p₂ =>
-      pure (F.proxyExtractOriginalSk x.1.2.1 p₁.1 p₁.2 p₂.1 p₂.2) := by
-    funext ⟨⟨m, d, n, keysWord, tape, trs⟩, g⟩; rfl
-  rw [hfun]
-  have h0 := ComputableInPolyTime.id' (encIn := encE2In)
-  refine (isPPTOn_sampleWordBank _ _ _
-    (computableInPolyTime_forkBudget _ c e keyC keyD h0.fst'.snd'.snd'.fst')
-    h0.fst'.fst').bind_with ?_
-  have h1 := ComputableInPolyTime.id' (encIn := encProd encE2In (encList encBits))
-  refine (isPPTOn_sampleList.preprocess h1.fst'.fst'.fst').bind_with ?_
-  have h2 := ComputableInPolyTime.id'
-    (encIn := encProd (encProd encE2In (encList encBits)) encBits)
-  refine (isPPTOn_sampleList.preprocess h2.fst'.fst'.fst'.fst').bind_with ?_
-  have h3 := ComputableInPolyTime.id'
-    (encIn := encProd (encProd (encProd encE2In (encList encBits)) encBits) encBits)
-  have he3 := h3.fst'.fst'.fst'
-  refine ((F.isPPTOn_proxyForkInnerBranch machine c e keyC keyD).preprocess
-    (he3.fst'.prod (he3.snd'.prod (h3.fst'.fst'.snd'.prod h3.fst'.snd')))).bind_with ?_
-  have h4 := ComputableInPolyTime.id'
-    (encIn := encProd (encProd (encProd (encProd encE2In (encList encBits)) encBits) encBits)
-      (encProd encBits encBits))
-  have he4 := h4.fst'.fst'.fst'.fst'
-  refine ((F.isPPTOn_proxyForkInnerBranch machine c e keyC keyD).preprocess
-    (he4.fst'.prod (he4.snd'.prod (h4.fst'.fst'.fst'.snd'.prod h4.fst'.snd')))).bind_with ?_
-  have h5 := ComputableInPolyTime.id'
-    (encIn := encProd (encProd (encProd (encProd (encProd encE2In (encList encBits)) encBits)
-      encBits) (encProd encBits encBits)) (encProd encBits encBits))
-  have hp1 := h5.fst'.snd'
-  have hp2 := h5.snd'
-  exact ComputableInPolyTime.isPPTOn (F.computableInPolyTime_proxyExtractOriginalSk
-    h5.fst'.fst'.fst'.fst'.fst'.fst'.snd'.fst' hp1.fst' hp1.snd' hp2.fst' hp2.snd')
+  have := @isPPTOn_sampleList
+  have := computableInPolyTime_savedCoinBudget c e keyC keyD
+  have := F.isPPTOn_proxyForkInnerBranch machine c e keyC keyD
+  realize_ppt [proxyForkE2]
 
 /-- Strict-PPT two-order forking discrete-logarithm adversary built from a word-level proxy
 signature forger `machine`. Samples a selector bit choosing between the 2-pass `iM < iW`
@@ -807,69 +599,6 @@ noncomputable def proxyForkingAdversary {k : ℕ} {Control : Type}
   else
     pure []
 
-private theorem isPPTOn_proxyForkingBranch {k : ℕ} {Control : Type} [Finite Control]
-    (machine : Turing.MultiTapePTM k Bool Control Bool)
-    (c e keyC keyD : ℕ) (width : ℕ → ℕ)
-    (hwidth : ComputableInPolyTime width encUnary encUnary) :
-    IsPPTOn
-      (encProd (encProd (encProd (encProd (encProd (encProd encUnary (encProd F.encDesc encBits))
-        encBits) (encProd encBits encBits)) encBits) (encList encTriple)) encUnary)
-      encBits
-      (fun p : (((((ℕ × F.Desc × List Bool) × List Bool) × (List Bool × List Bool)) ×
-          List Bool) × List (List Bool × List Bool × List Bool)) × ℕ =>
-        if p.2 < savedCoinBudget c e keyC keyD p.1.1.1.1.1.1 + 2 then
-          if p.1.1.1.1.2.headD false then
-            F.proxyForkE2 machine c e keyC keyD (width p.1.1.1.1.1.1) p.1.1.1.1.1.2.1 p.1.1.1.1.1.1
-              (encProxyWarrantKeys ⟨p.1.1.1.1.1.2.2, p.1.1.1.2.1, p.1.1.1.2.2⟩)
-              p.1.1.2 p.1.2 p.2
-          else
-            F.proxyForkE1 machine c e keyC keyD (width p.1.1.1.1.1.1) p.1.1.1.1.1.2.1 p.1.1.1.1.1.1
-              (encProxyWarrantKeys ⟨p.1.1.1.1.1.2.2, p.1.1.1.2.1, p.1.1.1.2.2⟩)
-              p.1.1.2 p.1.2
-        else
-          pure []) := by
-  let enc0 := encProd encUnary (encProd F.encDesc encBits)
-  let enc5 := encProd (encProd (encProd (encProd (encProd enc0 encBits)
-    (encProd encBits encBits)) encBits) (encList encTriple)) encUnary
-  have h5 := ComputableInPolyTime.id' (encIn := enc5)
-  have in5 := h5.fst'.fst'.fst'.fst'.fst'
-  have hq5 := computableInPolyTime_forkBudget _ c e keyC keyD in5.fst'
-  refine IsPPTOn.ite ?_ ?_ (ComputableInPolyTime.isPPTOn (ComputableInPolyTime.const []))
-  · have hlt := ComputableInPolyTime.unary_beq
-      (ComputableInPolyTime.unary_sub'
-        (ComputableInPolyTime.unary_add' h5.snd' (ComputableInPolyTime.const 1)) hq5)
-      (ComputableInPolyTime.const 0)
-    have hltEq : (fun p : (((((ℕ × F.Desc × List Bool) × List Bool) ×
-        (List Bool × List Bool)) × List Bool) ×
-        List (List Bool × List Bool × List Bool)) × ℕ =>
-          decide (p.2 < savedCoinBudget c e keyC keyD p.1.1.1.1.1.1 + 2)) =
-        fun p => p.2 + 1 - (savedCoinBudget c e keyC keyD p.1.1.1.1.1.1 + 2) == 0 := by
-      funext p
-      by_cases h : p.2 < savedCoinBudget c e keyC keyD p.1.1.1.1.1.1 + 2
-      · have h0 : p.2 + 1 - (savedCoinBudget c e keyC keyD p.1.1.1.1.1.1 + 2) = 0 := by omega
-        rw [decide_eq_true h, h0]; rfl
-      · have hpos : p.2 + 1 - (savedCoinBudget c e keyC keyD p.1.1.1.1.1.1 + 2) ≠ 0 := by omega
-        rw [decide_eq_false h, eq_comm, Bool.eq_false_iff, ne_eq, beq_iff_eq]
-        exact hpos
-    rw [hltEq]
-    exact hlt
-  · have hmode := ComputableInPolyTime.listHeadDWithInput
-      (ComputableInPolyTime.bitsToList.comp h5.fst'.fst'.fst'.fst'.snd')
-      (ComputableInPolyTime.const false)
-    have hmode' : ComputableInPolyTime (fun p : (((((ℕ × F.Desc × List Bool) × List Bool) ×
-        (List Bool × List Bool)) × List Bool) ×
-        List (List Bool × List Bool × List Bool)) × ℕ =>
-        decide (List.headD p.1.1.1.1.2 false = true)) enc5 encBool := by
-      simpa only [Bool.decide_eq_true, Function.comp_def] using hmode
-    have hkeys := (encProxyWarrantKeys_mk_polyTime in5.snd'.snd'
-      h5.fst'.fst'.fst'.snd'.fst' h5.fst'.fst'.fst'.snd'.snd').encoding_comp
-    have he1 := (hwidth.comp in5.fst').prod (in5.snd'.fst'.prod (in5.fst'.prod
-      (hkeys.prod (h5.fst'.fst'.snd'.prod h5.fst'.snd'))))
-    refine IsPPTOn.ite hmode' ?_ ?_
-    · exact ((F.isPPTOn_proxyForkE2 machine c e keyC keyD).preprocess
-        (he1.prod h5.snd')).congr fun _ => rfl
-    · exact ((F.isPPTOn_proxyForkE1 machine c e keyC keyD).preprocess he1).congr fun _ => rfl
-
 /-- `proxyForkingAdversary` runs in strict probabilistic polynomial time when `width` is
 computable in polynomial time. -/
 theorem isPPTOn_proxyForkingAdversary {k : ℕ} {Control : Type} [Finite Control]
@@ -878,46 +607,18 @@ theorem isPPTOn_proxyForkingAdversary {k : ℕ} {Control : Type} [Finite Control
     (hwidth : ComputableInPolyTime width encUnary encUnary) :
     IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
       (fun input => F.proxyForkingAdversary machine c e keyC keyD width input.1 input.2) := by
-  have hfun : (fun input : ℕ × F.Desc × List Bool =>
-      F.proxyForkingAdversary machine c e keyC keyD width input.1 input.2) = fun input =>
-      BitString.sampleList 1 >>= fun modeBits =>
-      F.schnorrSigKeyGen input.1 input.2.1 >>= fun kp =>
-      BitString.sampleList (savedCoinBudget c e keyC keyD input.1) >>= fun tape =>
-      OracleComp.replicate (2 * savedCoinBudget c e keyC keyD input.1)
-        (F.schnorrSimulatedTranscript input.1 input.2.1 input.2.2 (width input.1)) >>= fun trs =>
-      ProbComp.sampleDyadicIndex (savedCoinBudget c e keyC keyD input.1 + 2) >>= fun g =>
-      if g < savedCoinBudget c e keyC keyD input.1 + 2 then
-        if modeBits.headD false then
-          F.proxyForkE2 machine c e keyC keyD (width input.1) input.2.1 input.1
-            (encProxyWarrantKeys { pkO := input.2.2, pkP := kp.1, skP := kp.2 }) tape trs g
-        else
-          F.proxyForkE1 machine c e keyC keyD (width input.1) input.2.1 input.1
-            (encProxyWarrantKeys { pkO := input.2.2, pkP := kp.1, skP := kp.2 }) tape trs
-      else
-        pure [] := by
-    funext ⟨n, d, pkO⟩; rfl
-  rw [hfun]
-  let enc0 := encProd encUnary (encProd F.encDesc encBits)
-  refine (isPPTOn_sampleList.preprocess (ComputableInPolyTime.const 1)).bind_with ?_
-  have h1 := ComputableInPolyTime.id' (encIn := encProd enc0 encBits)
-  refine (F.isPPTOn_schnorrSigKeyGen.preprocess (h1.fst'.fst'.prod h1.fst'.snd'.fst')).bind_with ?_
-  have h2 := ComputableInPolyTime.id' (encIn := encProd (encProd enc0 encBits)
-    (encProd encBits encBits))
-  refine (isPPTOn_sampleList.preprocess ((computableInPolyTime_savedCoinBudget c e keyC keyD).comp
-    h2.fst'.fst'.fst')).bind_with ?_
-  have h3 := ComputableInPolyTime.id' (encIn := encProd (encProd (encProd enc0 encBits)
-    (encProd encBits encBits)) encBits)
-  let in3 := h3.fst'.fst'.fst'
-  have htr := IsPPTOn.replicate (F.isPPTOn_schnorrSimulatedTranscript in3.fst'
-    in3.snd'.fst' in3.snd'.snd' (hwidth.comp in3.fst'))
-    (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2)
-      ((computableInPolyTime_savedCoinBudget c e keyC keyD).comp in3.fst'))
-  refine htr.bind_with ?_
-  have h4 := ComputableInPolyTime.id' (encIn := encProd (encProd (encProd (encProd enc0 encBits)
-    (encProd encBits encBits)) encBits) (encList encTriple))
-  exact (isPPTOn_sampleDyadicIndex
-    (computableInPolyTime_forkBudget _ c e keyC keyD h4.fst'.fst'.fst'.fst'.fst')).bind_with
-    (F.isPPTOn_proxyForkingBranch machine c e keyC keyD width hwidth)
+  have := @isPPTOn_sampleList
+  have := @isPPTOn_sampleDyadicIndex
+  have := F.isPPTOn_schnorrSigKeyGen
+  have := computableInPolyTime_savedCoinBudget c e keyC keyD
+  have := @encProxyWarrantKeys_mk_polyTime
+  have := F.isPPTOn_proxyForkE1 machine c e keyC keyD
+  have := F.isPPTOn_proxyForkE2 machine c e keyC keyD
+  have htr : IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encTriple
+      (fun input : ℕ × F.Desc × List Bool =>
+        F.schnorrSimulatedTranscript input.1 input.2.1 input.2.2 (width input.1)) :=
+    F.isPPTOn_schnorrSimulatedTranscript (by polytime) (by polytime) (by polytime) (by polytime)
+  realize_ppt [proxyForkingAdversary]
 
 /-! ### Quantitative query-order bounds (`E₀`, `E₁`, `E₂`) -/
 
@@ -1086,9 +787,8 @@ private theorem prob_zeroQueryHit_le (q m : ℕ) :
       ((q : ℕ) : ℝ≥0∞) * ((2 ^ m : ℕ) : ℝ≥0∞)⁻¹ := by
     refine hunion.trans_eq ?_
     simp [hcoord]
-  have hne : ((q : ℕ) : ℝ≥0∞) * ((2 ^ m : ℕ) : ℝ≥0∞)⁻¹ ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (ENNReal.inv_ne_top.2 (by positivity))
-  simpa [ENNReal.toReal_mul, ENNReal.toReal_inv, div_eq_mul_inv] using ENNReal.toReal_mono hne hsum
+  ennreal_to_real at hsum
+  simpa [div_eq_mul_inv] using hsum
 
 private theorem prob_typedProxy_won_le (d : F.Desc) {m : ℕ}
     (A : Forger (F.Carrier d × F.Carrier d × ZMod (F.order d))
@@ -1135,18 +835,9 @@ private theorem prob_typedProxy_won_le (d : F.Desc) {m : ℕ}
       obtain ⟨gW, hg⟩ := of_decide_eq_true ho
       exact ⟨gW, Finset.mem_univ gW, hg⟩
   have hle := hpart.trans (add_le_add (add_le_add le_rfl ho1) ho2)
-  have hreal := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨ENNReal.add_ne_top.mpr
-    ⟨PMF.apply_ne_top _ _, ENNReal.sum_ne_top.mpr fun _ _ => PMF.apply_ne_top _ _⟩,
-    ENNReal.sum_ne_top.mpr fun _ _ => PMF.apply_ne_top _ _⟩) hle
-  rw [ENNReal.toReal_add (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _,
-    ENNReal.sum_ne_top.mpr fun _ _ => PMF.apply_ne_top _ _⟩)
-    (ENNReal.sum_ne_top.mpr fun _ _ => PMF.apply_ne_top _ _),
-    ENNReal.toReal_add (PMF.apply_ne_top _ _)
-      (ENNReal.sum_ne_top.mpr fun _ _ => PMF.apply_ne_top _ _),
-    ENNReal.toReal_sum (fun _ _ => PMF.apply_ne_top _ _),
-    ENNReal.toReal_sum (fun _ _ => PMF.apply_ne_top _ _)] at hreal
+  ennreal_to_real at hle
   rw [heq]
-  linarith [prob_zeroQueryHit_le q m, hreal]
+  linarith [prob_zeroQueryHit_le q m, hle]
 
 private noncomputable def forkProgE1 (d : F.Desc) {m : ℕ}
     (A : Forger (F.Carrier d × F.Carrier d × ZMod (F.order d))
@@ -1472,8 +1163,8 @@ private theorem prob_forkE1_sum_le (d : F.Desc) {m k : ℕ} {Control : Type}
     dsimp only [Function.comp_def, B, A, uO, uP]
     simp only [decide_eq_true_eq]
     exact F.sum_onTapes_forkE1_le d machine c e keyC keyD n hm xO xP coins trs ans₁ ans₁'
-  rw [← ENNReal.toReal_sum (fun _ _ => PMF.apply_ne_top _ _)]
-  exact ENNReal.toReal_mono (PMF.apply_ne_top _ _) hsum_enn
+  ennreal_to_real at hsum_enn
+  exact hsum_enn
 
 private theorem prob_order1Hit_single_le (d : F.Desc) {m : ℕ}
     (A : Forger (F.Carrier d × F.Carrier d × ZMod (F.order d))
@@ -2409,15 +2100,15 @@ private theorem uniformList_one_bind_headD {α : Type*} (f : Bool → PMF α) :
 private theorem sum_fin_dyadic_lt {Q : ℕ} (f : ℕ → ℝ) :
     (∑ g : Fin (Probability.dyadicSize Q), if g.val < Q then f g.val else 0) =
       ∑ i : Fin Q, f i.val := by
-  symm
-  rw [← Finset.sum_filter]
-  refine Finset.sum_bij
-    (fun i _ => (⟨i.val, i.isLt.trans (Probability.lt_dyadicSize Q)⟩ :
-      Fin (Probability.dyadicSize Q)))
-    (fun i _ => Finset.mem_filter.mpr ⟨Finset.mem_univ _, i.isLt⟩)
-    (fun _ _ _ _ h => Fin.ext (congrArg (Fin.val : Fin (Probability.dyadicSize Q) → ℕ) h))
-    (fun g hg => ⟨⟨g.val, (Finset.mem_filter.mp hg).2⟩, Finset.mem_univ _, Fin.ext rfl⟩)
-    (fun _ _ => rfl)
+  by_cases hQ : Q = 0
+  · subst hQ; simp
+  · have hQpos : 0 < Q := Nat.pos_of_ne_zero hQ
+    have hDne : (Probability.dyadicSize Q : ℝ) ≠ 0 :=
+      Nat.cast_ne_zero.mpr (lt_of_lt_of_le hQpos (Probability.lt_dyadicSize Q).le).ne'
+    have h := Probability.mul_uniform_eq_padded_ite Q (Probability.dyadicSize Q)
+      hQpos (Probability.lt_dyadicSize Q).le f
+    rw [mul_div_cancel₀ _ (Nat.cast_ne_zero.mpr hQ), mul_div_cancel₀ _ hDne] at h
+    exact h.symm
 
 private noncomputable def proxyForkKeyGame {k : ℕ} {Control : Type}
     (machine : Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
@@ -2471,7 +2162,7 @@ private theorem ideal_proxyForkKeyGame_le_discreteLogGame {k : ℕ} {Control : T
       (1 / 2 ^ n : ℝ≥0) := by
     rw [F.discreteLogGame_proxyForkingAdversary_eq]
     unfold proxyForkKeyGame
-    refine CloseTo.bind_right _ fun _ _ => CloseTo.bind_right _ fun _ _ => ?_
+    peel_binds
     exact (F.toPrimeOrderGroupFamily.closeTo_schnorrSigKeyGen n d).bind_left _
   have hbound := Game.coe_succProbability_le_add_of_advantage_le
     (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp hclose))
@@ -2506,13 +2197,7 @@ private theorem ideal_proxyForkKeyGame_eq_bind_sampleLaw {k : ℕ} {Control : Ty
   unfold proxyForkKeyGame proxySampleLaw PrimeOrderGroupFamily.schnorrIdealKeyGen
   simp only [BitString.eval_sampleList, eval_replicate_schnorrSimulatedTranscript,
     ProbComp.eval_sampleDyadicIndex, pmf_norm, Function.comp_def]
-  refine congrArg _ (funext fun xO => ?_)
-  rw [PMF.bind_comm]
-  refine congrArg _ (funext fun xP => ?_)
-  rw [PMF.bind_comm]
-  refine congrArg _ (funext fun tape => ?_)
-  rw [PMF.bind_comm]
-  refine congrArg _ (funext fun trs => ?_)
+  pmf_swap
   symm
   rw [← uniformList_one_bind_headD]
 
@@ -2554,9 +2239,10 @@ private theorem ideal_fork_pt_le {k : ℕ} {Control : Type}
             (fun s => decide ((ofBits s : ZMod (F.order d)) = xO))) true).toReal := by
   intro D keysWord wE1 wE2
   rw [Probability.PMF.bind_apply_toReal, Fintype.sum_bool]
-  simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, ENNReal.toReal_inv,
-    ENNReal.toReal_ofNat, Probability.PMF.bind_apply_toReal, Fintype.card_fin,
-    ENNReal.toReal_natCast, ← Finset.mul_sum, ↓reduceIte, Bool.false_eq_true]
+  ennreal_to_real
+  simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat,
+    Probability.PMF.bind_apply_toReal, Fintype.card_fin, ← Finset.mul_sum, ↓reduceIte,
+    Bool.false_eq_true]
   have hsumT : ∑ gW : Fin Q, wE2 gW ≤
       ∑ g : Fin D, (((ProbComp.eval (if g.val < Q then
         F.proxyForkE2 machine c e keyC keyD m d n keysWord
@@ -2599,7 +2285,7 @@ private theorem ideal_fork_pt_le {k : ℕ} {Control : Type}
   rw [show (Q : ℝ) / (2 * D : ℝ) * wE1 + 1 / (2 * D : ℝ) * ∑ gW : Fin Q, wE2 gW =
       2⁻¹ * ((D : ℝ)⁻¹ * ∑ gW : Fin Q, wE2 gW) +
         2⁻¹ * ((D : ℝ)⁻¹ * ((Q : ℝ) * wE1)) by ring]
-  exact hcomb
+  exact hcomb.trans_eq (by simp [ENNReal.toReal_inv])
 
 private theorem proxySampleLaw_ideal_lower_bounds {k : ℕ} {Control : Type}
     (machine : Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
@@ -2871,7 +2557,7 @@ private theorem succProbability_typedProxy_ideal_le {k : ℕ} {Control : Type}
   intro m B A wAdv
   have hcall := F.callBounded_proxyWarrantDecodedForger d
     (callBounded_savedCoinForger machine (encBitString m) c e keyC keyD n)
-  have hbase := F.typedProxyWarrantEufCmaGame_le_sampled n d hm A hcall
+  have hbase := F.typedProxyWarrantEufCmaGame_le_sampled n d A hcall
   have hlaw : ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun xO =>
       (PMF.uniformOfFintype (ZMod (F.order d))).bind fun xP =>
       A.coins.bind fun coins =>
@@ -2891,24 +2577,15 @@ private theorem succProbability_typedProxy_ideal_le {k : ℕ} {Control : Type}
     have h2B : B + B = 2 * B := (two_mul B).symm
     rw [h2B]
   rw [hlaw] at hbase
-  have hntop : (↑(B * (B + B)) * (↑(F.order d))⁻¹ + ↑(B + B) * ↑(1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) ≠ ⊤ :=
-    ENNReal.add_ne_top.mpr ⟨ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-      (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero)),
-      ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) ENNReal.coe_ne_top⟩
-  have hreal := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, hntop⟩) hbase
-  rw [← Game.coe_succProbability, ENNReal.toReal_add (PMF.apply_ne_top _ _) hntop,
-    ENNReal.toReal_add (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-        (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero)))
-      (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) ENNReal.coe_ne_top),
-    Probability.PMF.bind_apply_toReal_tsum] at hreal
-  rw [← two_mul B] at hreal
-  have hcast : ((↑(B * (2 * B)) * (↑(F.order d))⁻¹ : ℝ≥0∞).toReal +
-      (↑(2 * B) * ↑(1 / 2 ^ n : ℝ≥0) : ℝ≥0∞).toReal) =
-      (B * (2 * B) : ℝ) / F.order d + (2 * B : ℝ) / 2 ^ n := by
-    simp [ENNReal.toReal_mul, div_eq_mul_inv]
+  have hqne : (F.order d : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero
+  ennreal_to_real at hbase
+  rw [← Game.coe_succProbability, Probability.PMF.bind_apply_toReal_tsum] at hbase
+  rw [← two_mul B] at hbase
+  simp only [NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow, NNReal.coe_ofNat, mul_one_div,
+    Nat.cast_mul, Nat.cast_ofNat, ← div_eq_mul_inv] at hbase
+  rw [show (savedCoinBudget c e keyC keyD n : ℝ) = B from rfl] at hbase
   have htsum := F.tsum_wonProb_proxySample_le n d width hm machine c e keyC keyD
-  rw [hcast] at hreal
-  linarith [hreal, htsum]
+  linarith [hbase, htsum]
 
 /-- **Concrete word-ROM EUF-CMA reduction bound** for `proxyWarrantNativeROMScheme`:
 every uniform oracle-PPT word forger `program` has a concrete Turing-machine discrete-log

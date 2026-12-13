@@ -12,20 +12,14 @@ public import CslibFrontier.Crypto.Computational.SchnorrSignature.ForkPass
 public import CslibFrontier.Crypto.Computational.SchnorrEavesdrop
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.OracleSimulation
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.FiatShamir
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.ForkingReduction
-import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
-import CslibFrontier.Foundations.Control.Monad.Memoize
+import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # One native pass of the proxy-signature two-order forking reduction
@@ -172,24 +166,8 @@ private theorem computableInPolyTime_proxyForkStep_proj :
       (encProd encBits encSchnorrForkState) := by
     unfold proxyForkDelegateFrom
     fun_prop
-  have hhash : ComputableInPolyTime (fun x : ProxyStepInput => schnorrForkStep x.1.2 x.2.1 x.2.2)
-      encProxyStepInput (encProd encBits encSchnorrForkState) := by
-    have hsub : ComputableInPolyTime
-        (fun x : ProxyStepInput => (x.1.2, x.2.1, x.2.2)) encProxyStepInput
-        (encProd encSchnorrForkBanks (encProd (encProd encBool encBits) encSchnorrForkState)) := by
-      fun_prop
-    exact computableInPolyTime_schnorrForkStep.comp hsub
-  have hread := ComputableInPolyTime.listGetDWithInput
-    (show ComputableInPolyTime (fun x : ProxyStepInput => x.1.2.transcripts)
-      encProxyStepInput (encList (encProd encBits (encProd encBits encBits))) by fun_prop)
-    (show ComputableInPolyTime (fun x : ProxyStepInput => x.2.2.used)
-      encProxyStepInput encUnary by fun_prop)
-    ([], [], [])
-  exact ComputableInPolyTime.ite'
-    (show ComputableInPolyTime (fun x : ProxyStepInput => x.2.1.1) encProxyStepInput encBool by
-      fun_prop)
-    hhash (hdeleg.comp ((by fun_prop : ComputableInPolyTime (fun x : ProxyStepInput => x)
-      encProxyStepInput encProxyStepInput).prod hread))
+  have := computableInPolyTime_schnorrForkStep
+  polytime
 
 /-- The native proxy forking step is computable in polynomial time. -/
 private theorem computableInPolyTime_proxyForkStep :
@@ -317,10 +295,7 @@ private theorem isPPTOn_proxyForkRun {k : ℕ} {Control : Type} [Finite Control]
       (fun x : ProxyForkPassInput × (Bool × List Bool) × SchnorrForkState =>
         (((decodeProxyWarrantKeys.decode x.1.keysWord).pkP, x.1.banks), x.2.1, x.2.2))
       E encProxyStepInput := by
-    have hpkP : ComputableInPolyTime
-        (fun x : ProxyForkPassInput × (Bool × List Bool) × SchnorrForkState =>
-          (decodeProxyWarrantKeys.decode x.1.keysWord).pkP) E encBits := by fun_prop
-    exact (hpkP.prod (by fun_prop)).prod (by fun_prop)
+    polytime
   have hhandler : IsPPTOn E (encProd encBits encSchnorrForkState)
       (fun (caller, request, state) =>
         pure (proxyForkStep (decodeProxyWarrantKeys.decode caller.keysWord).pkP
@@ -406,97 +381,21 @@ private def proxyFinishStage1 (x : ProxyFinishInput F) :
     fun entry => (entry.challenge, entry.tag, rW.2.2)
   (rW, rM)
 
-private theorem computableInPolyTime_proxyFinishLookupW :
+private theorem computableInPolyTime_proxyFinishLookup {γ : Type} {encIn : γ ↪ List Bool}
+    {table : γ → List SchnorrForkEntry} {answers : γ → List (List Bool)}
+    {pt : γ → List Bool} {cnt : γ → ℕ}
+    (htable : ComputableInPolyTime table encIn (encList encSchnorrForkEntry))
+    (hanswers : ComputableInPolyTime answers encIn (encList encBits))
+    (hpt : ComputableInPolyTime pt encIn encBits)
+    (hcnt : ComputableInPolyTime cnt encIn encUnary) :
     ComputableInPolyTime
-      (fun x : ProxyFinishInput F =>
-        let sig := decodeWordProxySig.decode x.2.1.2
-        (x.2.2.table.find? (fun entry =>
-            entry.point == proxyHwPoint (sig.warrant, x.1.2.2.1, sig.commitK))).elim
-          (x.1.2.2.2.getD x.2.2.count [], x.2.2.count + 1, x.2.2.count + 1)
-          fun entry => (entry.challenge, entry.tag, x.2.2.count))
-      (encProxyFinishInput F) (encProd encBits (encProd encUnary encUnary)) := by
-  let E := encProxyFinishInput F
-  have hsig : ComputableInPolyTime (fun x : ProxyFinishInput F =>
-      decodeWordProxySig.decode x.2.1.2) E encWordProxySig := by fun_prop
-  have hpt : ComputableInPolyTime (fun x : ProxyFinishInput F =>
-      proxyHwPoint ((decodeWordProxySig.decode x.2.1.2).warrant, x.1.2.2.1,
-        (decodeWordProxySig.decode x.2.1.2).commitK)) E encBits :=
-    computableInPolyTime_proxyHwPoint (by fun_prop) (by fun_prop) (by fun_prop)
-  have htest : ComputableInPolyTime (fun p : ProxyFinishInput F × SchnorrForkEntry =>
-      p.2.point == proxyHwPoint ((decodeWordProxySig.decode p.1.2.1.2).warrant, p.1.1.2.2.1,
-        (decodeWordProxySig.decode p.1.2.1.2).commitK))
-      (encProd E encSchnorrForkEntry) encBool :=
-    (show ComputableInPolyTime (fun p : ProxyFinishInput F × SchnorrForkEntry => p.2.point) _
-      encBits by fun_prop).beq (hpt.comp (by fun_prop))
+      (fun x => ((table x).find? (fun entry => entry.point == pt x)).elim
+        ((answers x).getD (cnt x) [], cnt x + 1, cnt x + 1)
+        fun entry => (entry.challenge, entry.tag, cnt x))
+      encIn (encProd encBits (encProd encUnary encUnary)) := by
   have hfind := ComputableInPolyTime.findWithInput
-    (test := fun (x : ProxyFinishInput F) (entry : SchnorrForkEntry) => entry.point ==
-      proxyHwPoint ((decodeWordProxySig.decode x.2.1.2).warrant, x.1.2.2.1,
-        (decodeWordProxySig.decode x.2.1.2).commitK))
-    (show ComputableInPolyTime (fun x : ProxyFinishInput F => x.2.2.table) E
-      (encList encSchnorrForkEntry) by fun_prop)
-    htest
-  have hfresh := ComputableInPolyTime.listGetDWithInput
-    (show ComputableInPolyTime (fun x : ProxyFinishInput F => x.1.2.2.2) E (encList encBits) by
-      fun_prop)
-    (show ComputableInPolyTime (fun x : ProxyFinishInput F => x.2.2.count) E encUnary by fun_prop)
-    []
-  have hmiss : ComputableInPolyTime
-      (fun x : ProxyFinishInput F => (x.1.2.2.2.getD x.2.2.count [], x.2.2.count + 1,
-        x.2.2.count + 1)) E (encProd encBits (encProd encUnary encUnary)) := by
-    fun_prop
-  have hhit : ComputableInPolyTime
-      (fun p : ProxyFinishInput F × SchnorrForkEntry => (p.2.challenge, p.2.tag, p.1.2.2.count))
-      (encProd E encSchnorrForkEntry) (encProd encBits (encProd encUnary encUnary)) := by
-    fun_prop
-  exact ComputableInPolyTime.optionElimWithInput hfind hmiss hhit
-
-private theorem computableInPolyTime_proxyFinishLookupM :
-    ComputableInPolyTime
-      (fun p : ProxyFinishInput F × (List Bool × ℕ × ℕ) =>
-        let sig := decodeWordProxySig.decode p.1.2.1.2
-        (p.1.2.2.table.find? (fun entry =>
-            entry.point == proxyHmPoint (sig.warrant, sig.commitK, p.1.2.1.1, sig.sigR))).elim
-          (p.1.1.2.2.2.getD p.2.2.2 [], p.2.2.2 + 1, p.2.2.2 + 1)
-          fun entry => (entry.challenge, entry.tag, p.2.2.2))
-      (encProd (encProxyFinishInput F) (encProd encBits (encProd encUnary encUnary)))
-      (encProd encBits (encProd encUnary encUnary)) := by
-  let E := encProd (encProxyFinishInput F) (encProd encBits (encProd encUnary encUnary))
-  have hpt : ComputableInPolyTime (fun p : ProxyFinishInput F × (List Bool × ℕ × ℕ) =>
-      proxyHmPoint ((decodeWordProxySig.decode p.1.2.1.2).warrant,
-        (decodeWordProxySig.decode p.1.2.1.2).commitK, p.1.2.1.1,
-        (decodeWordProxySig.decode p.1.2.1.2).sigR)) E encBits :=
-    computableInPolyTime_proxyHmPoint (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-  have htest : ComputableInPolyTime
-      (fun q : (ProxyFinishInput F × (List Bool × ℕ × ℕ)) × SchnorrForkEntry =>
-        q.2.point == proxyHmPoint ((decodeWordProxySig.decode q.1.1.2.1.2).warrant,
-          (decodeWordProxySig.decode q.1.1.2.1.2).commitK, q.1.1.2.1.1,
-          (decodeWordProxySig.decode q.1.1.2.1.2).sigR))
-      (encProd E encSchnorrForkEntry) encBool :=
-    (show ComputableInPolyTime (fun q : _ × SchnorrForkEntry => q.2.point) _ encBits by
-      fun_prop).beq (hpt.comp (by fun_prop))
-  have hfind := ComputableInPolyTime.findWithInput
-    (test := fun (p : ProxyFinishInput F × (List Bool × ℕ × ℕ)) (entry : SchnorrForkEntry) =>
-      entry.point == proxyHmPoint ((decodeWordProxySig.decode p.1.2.1.2).warrant,
-        (decodeWordProxySig.decode p.1.2.1.2).commitK, p.1.2.1.1,
-        (decodeWordProxySig.decode p.1.2.1.2).sigR))
-    (show ComputableInPolyTime (fun p : ProxyFinishInput F × (List Bool × ℕ × ℕ) => p.1.2.2.table)
-      E (encList encSchnorrForkEntry) by fun_prop)
-    htest
-  have hfresh := ComputableInPolyTime.listGetDWithInput
-    (show ComputableInPolyTime (fun p : ProxyFinishInput F × (List Bool × ℕ × ℕ) => p.1.1.2.2.2)
-      E (encList encBits) by fun_prop)
-    (show ComputableInPolyTime (fun p : ProxyFinishInput F × (List Bool × ℕ × ℕ) => p.2.2.2)
-      E encUnary by fun_prop)
-    []
-  have hmiss : ComputableInPolyTime
-      (fun p : ProxyFinishInput F × (List Bool × ℕ × ℕ) =>
-        (p.1.1.2.2.2.getD p.2.2.2 [], p.2.2.2 + 1, p.2.2.2 + 1))
-      E (encProd encBits (encProd encUnary encUnary)) := by fun_prop
-  have hhit : ComputableInPolyTime
-      (fun q : (ProxyFinishInput F × (List Bool × ℕ × ℕ)) × SchnorrForkEntry =>
-        (q.2.challenge, q.2.tag, q.1.2.2.2))
-      (encProd E encSchnorrForkEntry) (encProd encBits (encProd encUnary encUnary)) := by fun_prop
-  exact ComputableInPolyTime.optionElimWithInput hfind hmiss hhit
+    (test := fun (x : γ) (entry : SchnorrForkEntry) => entry.point == pt x) htable (by polytime)
+  exact ComputableInPolyTime.optionElimWithInput hfind (by polytime) (by polytime)
 
 private def proxyFinishFrom
     (p : ProxyFinishInput F × ((List Bool × ℕ × ℕ) × (List Bool × ℕ × ℕ))) : ProxyForkOut :=
@@ -518,41 +417,39 @@ private theorem computableInPolyTime_proxyForkFinish_proj :
     funext ⟨⟨d, pkO, pkP, answers⟩, ⟨msg, sig⟩, state⟩
     rfl
   rw [heq]
-  have hW := F.computableInPolyTime_proxyFinishLookupW
-  have hM := F.computableInPolyTime_proxyFinishLookupM.comp
-    ((by fun_prop : ComputableInPolyTime (fun x : ProxyFinishInput F => x) _ _).prod hW)
+  have hW : ComputableInPolyTime
+      (fun x : ProxyFinishInput F =>
+        let sig := decodeWordProxySig.decode x.2.1.2
+        (x.2.2.table.find? (fun entry =>
+            entry.point == proxyHwPoint (sig.warrant, x.1.2.2.1, sig.commitK))).elim
+          (x.1.2.2.2.getD x.2.2.count [], x.2.2.count + 1, x.2.2.count + 1)
+          fun entry => (entry.challenge, entry.tag, x.2.2.count))
+      (encProxyFinishInput F) (encProd encBits (encProd encUnary encUnary)) :=
+    computableInPolyTime_proxyFinishLookup (by fun_prop) (by fun_prop)
+      (computableInPolyTime_proxyHwPoint (by fun_prop) (by fun_prop) (by fun_prop)) (by fun_prop)
+  have hM : ComputableInPolyTime
+      (fun p : ProxyFinishInput F × (List Bool × ℕ × ℕ) =>
+        let sig := decodeWordProxySig.decode p.1.2.1.2
+        (p.1.2.2.table.find? (fun entry =>
+            entry.point == proxyHmPoint (sig.warrant, sig.commitK, p.1.2.1.1, sig.sigR))).elim
+          (p.1.1.2.2.2.getD p.2.2.2 [], p.2.2.2 + 1, p.2.2.2 + 1)
+          fun entry => (entry.challenge, entry.tag, p.2.2.2))
+      (encProd (encProxyFinishInput F) (encProd encBits (encProd encUnary encUnary)))
+      (encProd encBits (encProd encUnary encUnary)) :=
+    computableInPolyTime_proxyFinishLookup (by fun_prop) (by fun_prop)
+      (computableInPolyTime_proxyHmPoint (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop))
+      (by fun_prop)
   have hstage1 : ComputableInPolyTime (proxyFinishStage1 F) (encProxyFinishInput F)
       (encProd (encProd encBits (encProd encUnary encUnary))
-        (encProd encBits (encProd encUnary encUnary))) := hW.prod hM
-  let encP := encProd (encProxyFinishInput F)
-    (encProd (encProd encBits (encProd encUnary encUnary))
-      (encProd encBits (encProd encUnary encUnary)))
-  have harg : ComputableInPolyTime
-      (fun p : ProxyFinishInput F × ((List Bool × ℕ × ℕ) × (List Bool × ℕ × ℕ)) =>
-        (p.1.1.1, p.1.1.2.1, p.1.1.2.2.1, decodeWordProxySig.decode p.1.2.1.2,
-          p.2.1.1, p.2.2.1)) encP
-      (encProd F.encDesc (encProd encBits (encProd encBits
-        (encProd encWordProxySig (encProd encBits encBits))))) := by
-    fun_prop
-  have hv : ComputableInPolyTime
-      (fun p : ProxyFinishInput F × ((List Bool × ℕ × ℕ) × (List Bool × ℕ × ℕ)) =>
-        F.proxyVerifyWord (p.1.1.1, p.1.1.2.1, p.1.1.2.2.1,
-          decodeWordProxySig.decode p.1.2.1.2, p.2.1.1, p.2.2.1)) encP encBool :=
-    F.computableInPolyTime_proxyVerifyWord.comp harg
-  have hfrom : ComputableInPolyTime (proxyFinishFrom F) encP encProxyForkOut := by
-    unfold proxyFinishFrom
-    fun_prop
-  exact hfrom.comp ((by fun_prop : ComputableInPolyTime (fun x : ProxyFinishInput F => x)
-    (encProxyFinishInput F) (encProxyFinishInput F)).prod hstage1)
-
-/-- `proxyForkFinish` is computable in polynomial time. -/
-private theorem computableInPolyTime_proxyForkFinish :
-    ComputableInPolyTime (fun ((d, pkO, pkP, answers), out) =>
-        F.proxyForkFinish d pkO pkP answers out)
-      (encProd (encProd F.encDesc (encProd encBits (encProd encBits (encList encBits))))
-        (encProd (encProd encBits encBits) encSchnorrForkState))
-      encProxyForkOut :=
-  computableInPolyTime_proxyForkFinish_proj F
+        (encProd encBits (encProd encUnary encUnary))) := by
+    polytime [proxyFinishStage1]
+  have hfrom : ComputableInPolyTime (proxyFinishFrom F)
+      (encProd (encProxyFinishInput F)
+        (encProd (encProd encBits (encProd encUnary encUnary))
+          (encProd encBits (encProd encUnary encUnary))))
+      encProxyForkOut := by
+    polytime [proxyFinishFrom]
+  polytime
 
 /-- **One native pass of the proxy-signature forking reduction.** -/
 noncomputable def proxyForkPass {k : ℕ} {Control : Type}
@@ -1329,8 +1226,7 @@ private theorem proxyOverwriteHandler_eq_gameHandler (d : F.Desc) {m : ℕ}
       (F.toPrimeOrderGroupFamily.schnorrWordSigma_specialHVZK d m).transcript_eq xO
         (xO • F.generator d) rfl,
       SigmaProtocol.transcript, schnorrWordSigma]
-    rw [PMF.bind_comm]
-    congr 1 with k
+    pmf_swap
   | inr pt =>
     simp only [proxyOverwriteHandler, RandomOracle.overwriteProgramHandler,
       ForkingReduction.gameHandler, PMF.bind_const, oracle, memoize_instBEq_eq]
@@ -1540,8 +1436,7 @@ private theorem proxyCommit_map_fst_le (d : F.Desc) (t : List Bool) :
       fun a h => ht ⟨a, h.symm⟩
     simp only [Function.comp_def, hne, ↓reduceIte, tsum_zero, zero_le]
 
-private theorem typedProxyEufCma_key_le_idealSim (_n : ℕ) (d : F.Desc) {m : ℕ}
-    (_hm : 2 ^ m ≤ F.order d)
+private theorem typedProxyEufCma_key_le_idealSim (d : F.Desc) {m : ℕ}
     (A : Forger (F.Carrier d × F.Carrier d × ZMod (F.order d))
       (List Bool) (List Bool) (List Bool) (BitString m))
     {Qs Qro : ℕ} (hA : A.CallBounded Qs Qro)
@@ -1596,7 +1491,6 @@ private theorem typedProxyEufCma_key_le_idealSim (_n : ℕ) (d : F.Desc) {m : �
   rw [typedProxyProgram, map_run_typedProxyProgram_eq]
 
 private theorem typedProxyEufCma_key_le_sampled (n : ℕ) (d : F.Desc) {m : ℕ}
-    (hm : 2 ^ m ≤ F.order d)
     (A : Forger (F.Carrier d × F.Carrier d × ZMod (F.order d))
       (List Bool) (List Bool) (List Bool) (BitString m))
     {Qs Qro : ℕ} (hA : A.CallBounded Qs Qro)
@@ -1611,7 +1505,7 @@ private theorem typedProxyEufCma_key_le_sampled (n : ℕ) (d : F.Desc) {m : ℕ}
           0).map fun r => r.1.won) true +
       ((Qs * (Qs + Qro) : ℕ) * (F.order d : ℝ≥0∞)⁻¹ +
         (Qs + Qro : ℕ) * ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞)) := by
-  have h1 := F.typedProxyEufCma_key_le_idealSim n d hm A hA xO xP c
+  have h1 := F.typedProxyEufCma_key_le_idealSim d A hA xO xP c
   have hsim := ((show CloseTo
       (simulateConversation (F.schnorrWordSimulate d) (xO • F.generator d))
       (simulateConversation (schnorrSampledSimulate n d (m := m)) (xO • F.generator d))
@@ -1646,7 +1540,6 @@ private theorem typedProxyEufCma_key_le_sampled (n : ℕ) (d : F.Desc) {m : ℕ}
 `schnorrSampledSimulate`: pays `Qs * (Qs + Qro) / q` for fresh-commitment collision avoidance plus
 `(Qs + Qro) / 2 ^ n` for replacing the ideal HVZK simulator with the strict-PPT simulator. -/
 theorem typedProxyWarrantEufCmaGame_le_sampled (n : ℕ) (d : F.Desc) {m : ℕ}
-    (hm : 2 ^ m ≤ F.order d)
     (A : Forger (F.Carrier d × F.Carrier d × ZMod (F.order d))
       (List Bool) (List Bool) (List Bool) (BitString m))
     {Qs Qro : ℕ} (hA : A.CallBounded Qs Qro) :
@@ -1677,7 +1570,7 @@ theorem typedProxyWarrantEufCmaGame_le_sampled (n : ℕ) (d : F.Desc) {m : ℕ}
   refine Probability.PMF.bind_apply_le_add_const_on_support _ _ fun xO _ =>
     Probability.PMF.bind_apply_le_add_const_on_support _ _ fun xP _ =>
       Probability.PMF.bind_apply_le_add_const_on_support _ _ fun coins _ =>
-        F.typedProxyEufCma_key_le_sampled n d hm A hA xO xP coins
+        F.typedProxyEufCma_key_le_sampled n d A hA xO xP coins
 
 end DecodablePrimeOrderGroupFamily
 end Cslib.Crypto
