@@ -2574,6 +2574,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embeddi
 public import CslibFrontier.Computability.Communication.DirectSumInfo
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ClmulTabProg
 public import CslibFrontier.Algorithms.Lean.EditDistance.Grid
+public import CslibFrontier.Crypto.Computational.Pairing.ControlConcrete
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ActiveCall
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Runtime
 public import CslibFrontier.Crypto.Computational.NybergRueppelSig.Security
