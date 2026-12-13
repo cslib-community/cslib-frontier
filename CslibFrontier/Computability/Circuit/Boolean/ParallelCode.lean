@@ -44,15 +44,15 @@ open Turing.MultiTapeTM ComputableInPolyTime
 
 local notation "Code" => List (Op × List ℕ) × List ℕ
 
-/-- Run two raw circuit codes on consecutive disjoint input blocks.  This binary constructor is
-kept private as the implementation step of the list-level family compiler. -/
-private def parallelCode (leftInputs rightInputs : ℕ) (left right : Code) : Code :=
+/-- Run two raw circuit codes on consecutive disjoint input blocks. -/
+@[expose] def parallelCode (leftInputs rightInputs : ℕ) (left right : Code) : Code :=
   appendCode (leftInputs + rightInputs)
     (compCode (leftInputs + rightInputs) left ([], List.range leftInputs))
     (compCode (leftInputs + rightInputs) right
       ([], (List.range rightInputs).map (leftInputs + ·)))
 
-private theorem parallelCode_code {n m p q : ℕ}
+/-- Binary composition agrees with the encoding of the typed parallel circuit. -/
+theorem parallelCode_code {n m p q : ℕ}
     (left : Circuit signature n m) (right : Circuit signature p q) :
     parallelCode n p left.code right.code = (left.parallel right).code := by
   rw [parallelCode, Circuit.parallel]
