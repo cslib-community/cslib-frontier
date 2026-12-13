@@ -8413,6 +8413,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Len
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Text.Formula
 public import CslibFrontier.Foundations.Algebra.Polynomial.Lorentzian
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Relays
+public import CslibFrontier.Computability.WordRAM.Trace.PackedVertex
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.OfflineOnline.SimplePIR
 public import CslibFrontier.Computability.Probabilistic.Time
 public import CslibFrontier.Foundations.Data.MvPolynomial.Catalecticant
