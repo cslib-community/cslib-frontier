@@ -64,8 +64,7 @@ file checks `C = Fin 7`, `r = 2`, `S = Finset.univ.erase 0` (`|S| = 48`, density
   without-replacement scan over `C \ {x₀}` using `TailPerm` and `scanChallenges`.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.CoordStar`, `CoordStar.All`: 2-level coordinate-wise
   challenge star and its pointwise validity predicate.
-* `Cslib.Crypto.Protocols.TreeSpecialSound.seqOptCost`, `CoordCross`, `coordForkAt`,
-  `extractCoordStar`, `coordStarFork`: 1-level coordinate cross forker and composed `O(r²)` star
+* `Cslib.Crypto.Protocols.TreeSpecialSound.coordStarFork`: composed `O(r²)` coordinate-wise star
   extractor.
 
 ## Main results
@@ -441,7 +440,7 @@ theorem fiberScan_cost_avg_le {C α : Type} [Fintype C] [Nonempty C] [DecidableE
   dsimp only [extExpCost, extSuccProb] at hleR ⊢
   cast_linarith
 
-/-! ### 3. `CoordStar`, `coordForkAt`, and `O(r²)` `coordStarFork` -/
+/-! ### 3. `CoordStar` and `O(r²)` `coordStarFork` -/
 
 /-- Two-level coordinate-wise challenge star in `C^r`, carrying `1 + 2 * r + r * (r - 1) / 2`
 values: a base point `c`, two distinct single-coordinate deviations `c[i := c_i']`,
@@ -486,7 +485,7 @@ structure CoordStar (C : Type) (r : ℕ) (α : Type) where
 
 /-- Run `m` independent cost-tracking optional computations, summing all costs and succeeding iff
 every coordinate succeeds. -/
-@[expose] noncomputable def seqOptCost {β : Type} :
+private noncomputable def seqOptCost {β : Type} :
     (m : ℕ) → (Fin m → PMF (Option β × ℕ)) → PMF (Option (Fin m → β) × ℕ)
   | 0, _ => PMF.pure (some Fin.elim0, 0)
   | m + 1, fs => do
@@ -588,7 +587,7 @@ private theorem seqOptCost_expCostE {β : Type} :
 
 /-- One-level coordinate cross centered at `c₀`: its base value plus `need` distinct neighbors per
 coordinate `i : Fin r`. -/
-structure CoordCross (C : Type) (r need : ℕ) (α : Type) where
+private structure CoordCross (C : Type) (r need : ℕ) (α : Type) where
   /-- Value at the center `c₀`. -/
   baseVal : α
   /-- For each coordinate `i`, `need` distinct neighbor `(x, val)` pairs with `x ≠ c₀ i`. -/
@@ -602,7 +601,7 @@ private def CoordCross.All {C α : Type} {r need : ℕ} (P : (Fin r → C) → �
 
 /-- Probe `sub c₀`; if it succeeds, independently run `fiberScan need` along every coordinate
 `i : Fin r` to build a `CoordCross C r need α`. -/
-@[expose] noncomputable def coordForkAt {C α : Type} [Fintype C] [DecidableEq C] {r : ℕ}
+private noncomputable def coordForkAt {C α : Type} [Fintype C] [DecidableEq C] {r : ℕ}
     (need : ℕ) (sub : (Fin r → C) → PMF (Option α × ℕ)) (c₀ : Fin r → C) :
     PMF (Option (CoordCross C r need α) × ℕ) := do
   let r0 ← sub c₀
@@ -759,7 +758,7 @@ private theorem coordForkAt_expCost_le {C α : Type} [Fintype C] [Nonempty C] [D
 
 /-- Project a nested `CoordCross C r 2 (CoordCross C r 1 α)` centered at `c₀` into a
 `CoordStar C r α`, returning `none` only if the distinctness invariant is absent. -/
-@[expose] def extractCoordStar {C α : Type} [DecidableEq C] {r : ℕ} (c₀ : Fin r → C)
+private def extractCoordStar {C α : Type} [DecidableEq C] {r : ℕ} (c₀ : Fin r → C)
     (cr : CoordCross C r 2 (CoordCross C r 1 α)) : Option (CoordStar C r α) :=
   let p1 : Fin r → C × CoordCross C r 1 α := fun j =>
     (cr.arms j).val[0]'(by rw [(cr.arms j).property.1]; decide)
@@ -811,8 +810,9 @@ private theorem extractCoordStar_of_all {C α : Type} [DecidableEq C] {r : ℕ}
     fun i j hij => (hmc i j hij).2⟩
 
 /-- Probabilistic `O(r²)` `CoordStar` extractor (after [BeullensSeiler2023], locator not verified):
-composes `coordForkAt 2` over `coordForkAt 1` at a uniformly sampled base challenge `c₀ ← C^r`. -/
-@[expose] noncomputable def coordStarFork {C α : Type} [Fintype C] [Nonempty C] [DecidableEq C]
+composes a 2-neighbor coordinate scan over a 1-neighbor coordinate scan at a uniformly sampled base
+challenge `c₀ ← C^r`. -/
+noncomputable def coordStarFork {C α : Type} [Fintype C] [Nonempty C] [DecidableEq C]
     {r : ℕ} (sub : (Fin r → C) → PMF (Option α × ℕ)) :
     PMF (Option (CoordStar C r α) × ℕ) := do
   let c₀ ← PMF.uniformOfFintype (Fin r → C)
@@ -855,7 +855,8 @@ theorem coordStarFork_prob_ge {C α : Type} [Fintype C] [Nonempty C] [DecidableE
       extSuccProb (coordStarFork sub) := by
   have heq : extSuccProb (coordStarFork sub) =
       𝔼 c₀ : Fin r → C, extSuccProb (coordForkAt 2 (coordForkAt 1 sub) c₀) := by
-    simp only [coordStarFork, Probability.PMF.monad_bind_eq_bind, extSuccProb_uniform_bind]
+    dsimp only [coordStarFork]
+    simp only [Probability.PMF.monad_bind_eq_bind, extSuccProb_uniform_bind]
     refine Finset.expect_congr rfl fun c₀ _ => ?_
     dsimp only [extSuccProb]
     congr 1
@@ -893,7 +894,8 @@ theorem coordStarFork_expCost_le {C α : Type} [Fintype C] [Nonempty C] [Decidab
       (out.1.bind (extractCoordStar c), out.2)) ≠ ⊤ := fun c => by
     rw [extExpCostE_map_eq _ (fun o => o.bind (extractCoordStar c))]
     exact extExpCostE_ne_top (fun _ _ h => coordForkAt_cost_le hM1 c h)
-  simp only [coordStarFork, Probability.PMF.monad_bind_eq_bind, extExpCost_uniform_bind _ hfin]
+  dsimp only [coordStarFork]
+  simp only [Probability.PMF.monad_bind_eq_bind, extExpCost_uniform_bind _ hfin]
   have hmap : ∀ c₀, extExpCost ((coordForkAt 2 (coordForkAt 1 sub) c₀).map fun out =>
       (out.1.bind (extractCoordStar c₀), out.2)) =
       extExpCost (coordForkAt 2 (coordForkAt 1 sub) c₀) := fun c₀ => by
