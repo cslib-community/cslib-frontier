@@ -12,21 +12,11 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Computational.ChaumBlindRSA.Scheme
 public import CslibFrontier.Crypto.Computational.RSAUnitInversion
 public import CslibFrontier.Foundations.Control.Monad.Memoize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.Memoize
-import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.PPT
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # One-more unforgeability of FDH Chaum blind RSA in the random oracle model
@@ -93,12 +83,12 @@ enc_structure encOMRSAClaim : OMRSAClaim where
 
 /-- Adaptive word-level adversary for the chosen-target one-more RSA inversion game: channel
 `false` requests a fresh uniform unit target modulo `N`; channel `true` queries `(· ^ d mod N)`. -/
-abbrev OMRSAAdversary := ℕ → List Bool → WordOracleComp Bool (List OMRSAClaim)
+abbrev OMRSAAdversary := ℕ → List Bool → FunctionOracleComp Bool (List OMRSAClaim)
 
 /-- Adaptive word-level adversary for Chaum blind RSA one-more unforgeability in the FDH random
 oracle model: channel `false` queries the blind-signing oracle; channel `true` queries the random
 oracle `H : List Bool → (ZMod N)ˣ`. -/
-abbrev OMUFAdversary := ℕ → List Bool → WordOracleComp Bool (List Claim)
+abbrev OMUFAdversary := ℕ → List Bool → FunctionOracleComp Bool (List Claim)
 
 /-- Uniform unit residue sampler modulo `desc.modulus` in `[0, N)`. -/
 noncomputable def sampleUnitResidue (desc : RSADesc) : PMF ℕ :=
@@ -233,7 +223,7 @@ def findEntryByKey (cache : SimCache) (msg : List Bool) : Option (List Bool × L
 /-- Single-query stateful simulator translating FDH-ROM Chaum blind RSA oracle queries into
 chosen-target one-more RSA queries against `cache`. -/
 def simStep (caller : ℕ × List Bool) (req : Bool × List Bool) (cache : SimCache) :
-    WordOracleComp Bool (List Bool × SimCache) :=
+    FunctionOracleComp Bool (List Bool × SimCache) :=
   if !req.1 then do
     let reply ← List.take caller.2.length <$> ProbOracleComp.query (true, req.2)
     pure (reply, cache)
@@ -247,7 +237,7 @@ def simStep (caller : ℕ × List Bool) (req : Bool × List Bool) (cache : SimCa
 /-- Lazily resolves the head claim's message digest against the target oracle if absent from the
 simulation cache. -/
 def resolveStep (caller : ℕ × List Bool) (st : List Claim × SimCache) :
-    WordOracleComp Bool (List Claim × SimCache) :=
+    FunctionOracleComp Bool (List Claim × SimCache) :=
   if st.1.isEmpty then
     pure ([], st.2)
   else
@@ -261,7 +251,7 @@ def resolveStep (caller : ℕ × List Bool) (st : List Claim × SimCache) :
 
 /-- Runs an FDH-ROM Chaum blind RSA adversary `A` with the stateful `simStep` oracle handler. -/
 def runSimPhase (A : OMUFAdversary) (caller : ℕ × List Bool) :
-    WordOracleComp Bool (List Claim × SimCache) :=
+    FunctionOracleComp Bool (List Claim × SimCache) :=
   (OracleComp.interpret
     (OracleComp.sumHandler (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
       (simStep caller))
@@ -270,7 +260,7 @@ def runSimPhase (A : OMUFAdversary) (caller : ℕ × List Bool) :
 /-- Iterates `resolveStep` over all remaining output claims so every claim message appears in the
 resolved target cache. -/
 def resolveClaimsPhase (caller : ℕ × List Bool) (init : List Claim × SimCache) :
-    WordOracleComp Bool (List Claim × SimCache) :=
+    FunctionOracleComp Bool (List Claim × SimCache) :=
   OracleComp.iterate init.1.length (resolveStep caller) init
 
 /-- Certified reduction turning an FDH-ROM Chaum blind RSA adversary `A` into a chosen-target
@@ -290,66 +280,7 @@ private theorem isOraclePPTOn_simStep :
       (encHandlerCall (encProd encUnary encBits) encBool (encMemoCache encBits encBits))
       (encProd encBits (encMemoCache encBits encBits))
       (fun p => simStep p.1 p.2.1 p.2.2) := by
-  let encIn := encHandlerCall (encProd encUnary encBits) encBool (encMemoCache encBits encBits)
-  let encOut := encProd encBits (encMemoCache encBits encBits)
-  have hcaller : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × (Bool × List Bool) × SimCache => p.1) encIn
-      (encProd encUnary encBits) := by fun_prop
-  have hlimit : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × (Bool × List Bool) × SimCache => p.1.2.length) encIn encUnary := by
-    have hp := ComputableInPolyTime.snd encUnary encBits
-    exact ComputableInPolyTime.length_bits_comp (hp.comp hcaller)
-  have hreqWord : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × (Bool × List Bool) × SimCache => p.2.1.2) encIn encBits := by
-    have h1 := ComputableInPolyTime.snd (encProd encUnary encBits)
-      (encProd (encProd encBool encBits) (encMemoCache encBits encBits))
-    exact h1.fst'.snd'
-  have hcache : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × (Bool × List Bool) × SimCache => p.2.2) encIn
-      (encMemoCache encBits encBits) := by fun_prop
-  have hcond : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × (Bool × List Bool) × SimCache => !p.2.1.1) encIn encBool := by
-    fun_prop
-  have hSignBranch : IsOraclePPTOn encIn encOut (fun p => do
-      let reply ← List.take p.1.2.length <$>
-        ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (true, p.2.1.2)
-      pure (reply, p.2.2)) := by
-    refine IsOraclePPTOn.bind_with
-      (IsOraclePPTOn.query_take (Operation := Bool) true hreqWord hlimit) ?_
-    exact (ComputableInPolyTime.snd encIn encBits |>.prod
-      (hcache.comp (ComputableInPolyTime.fst encIn encBits))).isOraclePPTOn
-  have hfound : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × (Bool × List Bool) × SimCache => findEntryByKey p.2.2 p.2.1.2)
-      encIn (encSilentOption (encProd encBits encBits)) := by
-    unfold findEntryByKey
-    exact ComputableInPolyTime.findWithInput hcache (by fun_prop)
-  have hHashMiss : IsOraclePPTOn encIn encOut (fun p => do
-      let reply ← List.take p.1.2.length <$>
-        ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (false, [])
-      pure (reply, (p.2.1.2, reply) :: p.2.2)) := by
-    refine IsOraclePPTOn.bind_with
-      (IsOraclePPTOn.query_take (Operation := Bool) false (ComputableInPolyTime.const []) hlimit) ?_
-    have hpar := ComputableInPolyTime.fst encIn encBits
-    have hrep := ComputableInPolyTime.snd encIn encBits
-    have hcons : ComputableInPolyTime
-        (fun q : ((ℕ × List Bool) × (Bool × List Bool) × SimCache) × List Bool =>
-          (q.1.2.1.2, q.2) :: q.1.2.2)
-        (encProd encIn encBits) (encMemoCache encBits encBits) :=
-      ComputableInPolyTime.cons' ((hreqWord.comp hpar).prod hrep) (hcache.comp hpar)
-    exact (hrep.prod hcons).isOraclePPTOn
-  have hHashHit : IsOraclePPTOn (Operation := Bool) (encProd encIn (encProd encBits encBits)) encOut
-      (fun q => pure (q.2.2, q.1.2.2)) := by
-    have hpar := ComputableInPolyTime.fst encIn (encProd encBits encBits)
-    have hentry := ComputableInPolyTime.snd encIn (encProd encBits encBits)
-    exact (hentry.snd'.prod (hcache.comp hpar)).isOraclePPTOn
-  have hHashBranch : IsOraclePPTOn encIn encOut (fun p =>
-      (findEntryByKey p.2.2 p.2.1.2).elim
-        (do
-          let reply ← List.take p.1.2.length <$> ProbOracleComp.query (false, [])
-          pure (reply, (p.2.1.2, reply) :: p.2.2))
-        (fun entry => pure (entry.2, p.2.2))) :=
-    IsOraclePPTOn.optionElim hfound hHashMiss hHashHit
-  exact (IsOraclePPTOn.cond hcond hSignBranch hHashBranch).of_eq fun _ => rfl
+  realize_ppt [simStep, findEntryByKey]
 
 private theorem simStep_bounds (caller : ℕ × List Bool) (req : Bool × List Bool)
     (cache : SimCache) (hcache : ∀ e ∈ cache, e.2.length ≤ caller.2.length)
@@ -361,26 +292,17 @@ private theorem simStep_bounds (caller : ℕ × List Bool) (req : Bool × List B
           (4 * req.2.length + 2 * caller.2.length + 3) := by
   unfold simStep at hres
   split_ifs at hres with hsign
-  · simp only [OracleComp.support, OracleComp.mem_supportWith_bind_iff,
-      OracleComp.mem_supportWith_map_iff, OracleComp.supportWith_pure,
-      Set.mem_singleton_iff] at hres
-    obtain ⟨raw, ⟨raw0, _, rfl⟩, hres⟩ := hres
-    rw [hres]
+  · supp_cases hres
     exact ⟨hcache, (List.length_take_le _ _).trans (by omega), Nat.le_add_right _ _⟩
   · cases hfind : findEntryByKey cache req.2 with
     | some entry =>
-      rw [hfind, Option.elim_some, OracleComp.support, OracleComp.supportWith_pure,
-        Set.mem_singleton_iff] at hres
-      subst res
+      rw [hfind, Option.elim_some] at hres
+      supp_cases hres
       have hmem : entry ∈ cache := List.mem_of_find?_eq_some hfind
       exact ⟨hcache, (hcache entry hmem).trans (by omega), Nat.le_add_right _ _⟩
     | none =>
       rw [hfind, Option.elim_none] at hres
-      simp only [OracleComp.support, OracleComp.mem_supportWith_bind_iff,
-        OracleComp.mem_supportWith_map_iff, OracleComp.supportWith_pure,
-        Set.mem_singleton_iff] at hres
-      obtain ⟨raw, ⟨raw0, _, rfl⟩, hres⟩ := hres
-      rw [hres]
+      supp_cases hres with ⟨_, ⟨raw0, -, rfl⟩, rfl⟩
       refine ⟨?_, (List.length_take_le _ _).trans (by omega), ?_⟩
       · intro e he
         rcases List.mem_cons.mp he with rfl | he
@@ -399,13 +321,8 @@ private theorem isOraclePPTOn_runSimPhase {A : OMUFAdversary}
   have hres : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => bound p.1 p.2)
       (encProd (encProd encUnary encBits) encBits) encUnary := by
-    have hleft := ComputableInPolyTime.fst (encProd encUnary encBits) encBits
-    have hright := ComputableInPolyTime.snd (encProd encUnary encBits) encBits
-    have hp := (ComputableInPolyTime.snd encUnary encBits).comp hleft
-    have ha := ComputableInPolyTime.length_bits_comp hp
-    have hr := ComputableInPolyTime.length_bits_comp hright
     dsimp only [bound]
-    fun_prop
+    realize_ppt
   exact (hA.run_interpret_preprocess_open (operationEncoding := encBool)
     (stateEncoding := encMemoCache encBits encBits)
     (handler := simStep) (resources := bound)
@@ -422,78 +339,16 @@ private theorem isOraclePPTOn_resolveStep :
         (encProd (encList encClaim) (encMemoCache encBits encBits)))
       (encProd (encList encClaim) (encMemoCache encBits encBits))
       (fun pair => resolveStep pair.1.1 pair.2) := by
-  let encCaller := encProd encUnary encBits
-  let encState := encProd (encList encClaim) (encMemoCache encBits encBits)
-  let encMid := encProd encCaller encState
-  let encIn := encProd encMid encState
-  have hcaller : ComputableInPolyTime
-      (fun q : ((ℕ × List Bool) × (List Claim × SimCache)) × (List Claim × SimCache) =>
-        q.1.1) encIn encCaller :=
-    (ComputableInPolyTime.fst encMid encState).fst'
-  have hst : ComputableInPolyTime
-      (fun q : ((ℕ × List Bool) × (List Claim × SimCache)) × (List Claim × SimCache) => q.2)
-      encIn encState := by fun_prop
-  have hclaims : ComputableInPolyTime
-      (fun q : ((ℕ × List Bool) × (List Claim × SimCache)) × (List Claim × SimCache) =>
-        q.2.1) encIn (encList encClaim) := hst.fst'
-  have hcache : ComputableInPolyTime
-      (fun q : ((ℕ × List Bool) × (List Claim × SimCache)) × (List Claim × SimCache) =>
-        q.2.2) encIn (encMemoCache encBits encBits) := hst.snd'
-  have hempty : ComputableInPolyTime
-      (fun q : ((ℕ × List Bool) × (List Claim × SimCache)) × (List Claim × SimCache) =>
-        q.2.1.isEmpty) encIn encBool :=
-    (ComputableInPolyTime.listIsEmpty' encClaim).comp hclaims
   have hhead : ComputableInPolyTime
-      (fun q : ((ℕ × List Bool) × (List Claim × SimCache)) × (List Claim × SimCache) =>
-        q.2.1.headD ⟨[], 0⟩) encIn encClaim :=
-    ComputableInPolyTime.listHeadDWithInput hclaims (ComputableInPolyTime.const (⟨[], 0⟩ : Claim))
-  have htail : ComputableInPolyTime
-      (fun q : ((ℕ × List Bool) × (List Claim × SimCache)) × (List Claim × SimCache) =>
-        q.2.1.tail) encIn (encList encClaim) :=
-    (ComputableInPolyTime.listTail encClaim).comp hclaims
-  have hmsg : ComputableInPolyTime
-      (fun q : ((ℕ × List Bool) × (List Claim × SimCache)) × (List Claim × SimCache) =>
-        (q.2.1.headD ⟨[], 0⟩).message) encIn encBits := by fun_prop
-  have hfound : ComputableInPolyTime
-      (fun q : ((ℕ × List Bool) × (List Claim × SimCache)) × (List Claim × SimCache) =>
-        findEntryByKey q.2.2 (q.2.1.headD ⟨[], 0⟩).message)
-      encIn (encSilentOption (encProd encBits encBits)) := by
-    unfold findEntryByKey
-    exact ComputableInPolyTime.findWithInput hcache (by fun_prop)
-  have hlimit : ComputableInPolyTime
-      (fun q : ((ℕ × List Bool) × (List Claim × SimCache)) × (List Claim × SimCache) =>
-        q.1.1.2.length) encIn encUnary :=
-    ComputableInPolyTime.length_bits_comp
-      ((ComputableInPolyTime.snd encUnary encBits).comp hcaller)
-  have hNil : IsOraclePPTOn (Operation := Bool) encIn encState (fun q => pure ([], q.2.2)) :=
-    ((ComputableInPolyTime.const ([] : List Claim)).prod hcache).isOraclePPTOn
-  have hMiss : IsOraclePPTOn encIn encState (fun q => do
-      let reply ← List.take q.1.1.2.length <$>
-        ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (false, [])
-      pure (q.2.1.tail, ((q.2.1.headD ⟨[], 0⟩).message, reply) :: q.2.2)) := by
-    refine IsOraclePPTOn.bind_with
-      (IsOraclePPTOn.query_take (Operation := Bool) false (ComputableInPolyTime.const []) hlimit) ?_
-    have hpar := ComputableInPolyTime.fst encIn encBits
-    have hrep := ComputableInPolyTime.snd encIn encBits
-    have hcons : ComputableInPolyTime
-        (fun r : (((ℕ × List Bool) × (List Claim × SimCache)) ×
-            (List Claim × SimCache)) × List Bool =>
-          ((r.1.2.1.headD ⟨[], 0⟩).message, r.2) :: r.1.2.2)
-        (encProd encIn encBits) (encMemoCache encBits encBits) :=
-      ComputableInPolyTime.cons' ((hmsg.comp hpar).prod hrep) (hcache.comp hpar)
-    exact ((htail.comp hpar).prod hcons).isOraclePPTOn
-  have hHit : IsOraclePPTOn (Operation := Bool) (encProd encIn (encProd encBits encBits)) encState
-      (fun r => pure (r.1.2.1.tail, r.1.2.2)) := by
-    have hpar := ComputableInPolyTime.fst encIn (encProd encBits encBits)
-    exact ((htail.comp hpar).prod (hcache.comp hpar)).isOraclePPTOn
-  have hNonEmpty : IsOraclePPTOn encIn encState (fun q =>
-      (findEntryByKey q.2.2 (q.2.1.headD ⟨[], 0⟩).message).elim
-        (do
-          let reply ← List.take q.1.1.2.length <$> ProbOracleComp.query (false, [])
-          pure (q.2.1.tail, ((q.2.1.headD ⟨[], 0⟩).message, reply) :: q.2.2))
-        (fun _ => pure (q.2.1.tail, q.2.2))) :=
-    IsOraclePPTOn.optionElim hfound hMiss hHit
-  exact (IsOraclePPTOn.cond hempty hNil hNonEmpty).of_eq fun _ => rfl
+      (fun q : List Claim => q.headD ⟨[], 0⟩) (encList encClaim) encClaim :=
+    ComputableInPolyTime.listHeadDWithInput (by realize_ppt) (by realize_ppt)
+  have hempty : ComputableInPolyTime (fun q : List Claim => q.isEmpty)
+      (encList encClaim) encBool :=
+    ComputableInPolyTime.listIsEmpty' encClaim
+  have htail : ComputableInPolyTime (fun q : List Claim => q.tail)
+      (encList encClaim) (encList encClaim) :=
+    ComputableInPolyTime.listTail encClaim
+  realize_ppt [resolveStep, findEntryByKey]
 
 private theorem resolveStep_growth (p : (ℕ × List Bool) × (List Claim × SimCache))
     (st next : List Claim × SimCache) (hnext : next ∈ OracleComp.support (resolveStep p.1 st)) :
@@ -504,26 +359,20 @@ private theorem resolveStep_growth (p : (ℕ × List Bool) × (List Claim × Sim
   rcases st with ⟨claims, cache⟩
   cases claims with
   | nil =>
-    simp only [resolveStep, List.isEmpty_nil, ↓reduceIte, OracleComp.support,
-      OracleComp.supportWith_pure, Set.mem_singleton_iff] at hnext
-    subst next
+    simp only [resolveStep, List.isEmpty_nil, ↓reduceIte] at hnext
+    supp_cases hnext
     exact Nat.le_add_right _ _
   | cons c cs =>
     simp only [resolveStep, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, List.headD_cons,
       List.tail_cons] at hnext
     cases hfind : findEntryByKey cache c.message with
     | some entry =>
-      rw [hfind, Option.elim_some, OracleComp.support, OracleComp.supportWith_pure,
-        Set.mem_singleton_iff] at hnext
-      subst next
+      rw [hfind, Option.elim_some] at hnext
+      supp_cases hnext
       enc_len [encClaim_apply, encMemoCache]
     | none =>
       rw [hfind, Option.elim_none] at hnext
-      simp only [OracleComp.support, OracleComp.mem_supportWith_bind_iff,
-        OracleComp.mem_supportWith_map_iff, OracleComp.supportWith_pure,
-        Set.mem_singleton_iff] at hnext
-      obtain ⟨raw, ⟨raw0, _, rfl⟩, hnext⟩ := hnext
-      rw [hnext]
+      supp_cases hnext with ⟨_, ⟨raw0, -, rfl⟩, rfl⟩
       have htake : (raw0.take caller.2.length).length ≤ caller.2.length := List.length_take_le _ _
       enc_len [encClaim_apply, encMemoCache]
 
@@ -564,69 +413,17 @@ private theorem list_idxOf_beq_eq {α : Type*} [DecidableEq α] [BEq α] [Lawful
 /-- `omufToOMRSA A` is uniform strict oracle-PPT whenever `A` is uniform strict oracle-PPT. -/
 theorem isOraclePPT_omufToOMRSA {A : OMUFAdversary} (hA : IsOraclePPT (encList encClaim) A) :
     IsOraclePPT (encList encOMRSAClaim) (omufToOMRSA A) := by
-  let encCaller := encProd encUnary encBits
-  let encState := encProd (encList encClaim) (encMemoCache encBits encBits)
-  let encMid := encProd encCaller encState
-  let convert : (ℕ × List Bool) × (List Claim × SimCache) → List Claim × SimCache →
-      List OMRSAClaim :=
-    fun p resolved =>
-      let keys := resolved.2.reverse.map Prod.fst
-      p.2.1.map fun c => ⟨keys.idxOf c.message, c.signature⟩
-  have hkeys : ComputableInPolyTime
-      (fun q : ((ℕ × List Bool) × (List Claim × SimCache)) × (List Claim × SimCache) =>
-        q.2.2.reverse.map Prod.fst)
-      (encProd encMid encState) (encList encBits) := by
-    have hrev : ComputableInPolyTime
-        (fun q : ((ℕ × List Bool) × (List Claim × SimCache)) × (List Claim × SimCache) =>
-          q.2.2.reverse)
-        (encProd encMid encState) (encMemoCache encBits encBits) := by fun_prop
-    exact ComputableInPolyTime.mapWithInput hrev (by fun_prop)
+  have hsim := isOraclePPTOn_runSimPhase hA
+  have hres := isOraclePPTOn_resolveClaimsPhase
   have hidx : ComputableInPolyTime
-      (fun r : (((ℕ × List Bool) × (List Claim × SimCache)) × (List Claim × SimCache)) × Claim =>
-        (r.1.2.2.reverse.map Prod.fst).idxOf r.2.message)
-      (encProd (encProd encMid encState) encClaim) encNat := by
-    have hidxUnary : ComputableInPolyTime
-        (fun r : (((ℕ × List Bool) × (List Claim × SimCache)) ×
-            (List Claim × SimCache)) × Claim =>
-          (r.1.2.2.reverse.map Prod.fst).idxOf r.2.message)
-        (encProd (encProd encMid encState) encClaim) encUnary := by
-      have hk := hkeys.comp (ComputableInPolyTime.fst (encProd encMid encState) encClaim)
-      have hm : ComputableInPolyTime
-          (fun r : (((ℕ × List Bool) × (List Claim × SimCache)) ×
-              (List Claim × SimCache)) × Claim => r.2.message)
-          (encProd (encProd encMid encState) encClaim) encBits := by fun_prop
-      have hcomp := (ComputableInPolyTime.idxOf encBits).comp (hk.prod hm)
-      have hfun : ((fun p : List (List Bool) × List Bool =>
-          @List.idxOf (List Bool) instBEqOfDecidableEq p.2 p.1) ∘
-          fun a : (((ℕ × List Bool) × (List Claim × SimCache)) ×
-              (List Claim × SimCache)) × Claim =>
-            (((fun q => q.2.2.reverse.map Prod.fst) ∘ fun p => p.1) a, a.2.message)) =
-          fun r => (r.1.2.2.reverse.map Prod.fst).idxOf r.2.message :=
-        funext fun r => (list_idxOf_beq_eq r.2.message _).symm
-      rw [← hfun]
-      exact hcomp
-    exact ComputableInPolyTime.unary_to_binary.comp hidxUnary
-  have hmap : ComputableInPolyTime (fun q => convert q.1 q.2)
-      (encProd encMid encState) (encList encOMRSAClaim) := by
-    have hclaims : ComputableInPolyTime
-        (fun q : ((ℕ × List Bool) × (List Claim × SimCache)) × (List Claim × SimCache) =>
-          q.1.2.1)
-        (encProd encMid encState) (encList encClaim) := by fun_prop
-    refine ComputableInPolyTime.mapWithInput hclaims ?_
-    have hsig : ComputableInPolyTime
-        (fun r : (((ℕ × List Bool) × (List Claim × SimCache)) ×
-            (List Claim × SimCache)) × Claim => r.2.signature)
-        (encProd (encProd encMid encState) encClaim) encNat := by fun_prop
-    fun_prop
-  have hResolveAndMap : IsOraclePPTOn encMid (encList encOMRSAClaim)
-      (fun p => (fun resolved => convert p resolved) <$> resolveClaimsPhase p.1 p.2) :=
-    isOraclePPTOn_resolveClaimsPhase.map_with hmap
-  have hPair : IsOraclePPTOn encCaller encMid
-      (fun p => (fun res => (p, res)) <$> runSimPhase A p) :=
-    (isOraclePPTOn_runSimPhase hA).keep_input
-  exact (hPair.bind hResolveAndMap).of_eq fun p => by
-    dsimp only [omufToOMRSA, convert]
-    simp only [map_eq_pure_bind, bind_assoc, pure_bind]
+      (fun p : List (List Bool) × List Bool => p.1.idxOf p.2)
+      (encProd (encList encBits) encBits) encNat := by
+    have heq : (fun p : List (List Bool) × List Bool => p.1.idxOf p.2) =
+        fun p => @List.idxOf (List Bool) instBEqOfDecidableEq p.2 p.1 :=
+      funext fun p => list_idxOf_beq_eq p.2 p.1
+    rw [heq]
+    exact ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.idxOf encBits)
+  realize_ppt [omufToOMRSA]
 
 /-! ### Exact lockstep correspondence between `omufGame` and `omrsaGame` -/
 
@@ -699,12 +496,9 @@ private theorem simStep_preserves_simRel (desc : RSADesc) (n : ℕ) (q : Bool ×
     | none =>
       simp only [omrsaSimOracle, simStep, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hfind,
         Option.elim_none, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-        ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, omrsaOracle, PMF.map,
-        PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.pure_bind, Prod.map_apply, id_eq,
-        Function.comp_def, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff,
-        Prod.mk.injEq] at hst'
-      obtain ⟨y, hy, ha, hst'⟩ := hst'
-      rcases hst' with ⟨rfl, rfl, rfl⟩
+        ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, omrsaOracle] at hst'
+      supp_cases hst' with ⟨_, ⟨_, ⟨_, ⟨y, hy, rfl⟩, rfl⟩, rfl⟩, -, rfl⟩
+      dsimp only [Prod.map_apply, id_eq]
       have hyB := mem_support_sampleUnitResidue hy
       have htake : (encNat y).take (encRSAPublicKey desc.publicKey).length = encNat y :=
         List.take_of_length_le (length_encNat_le_encRSAPublicKey desc.publicKey hyB.1)
@@ -798,10 +592,8 @@ private theorem memoize_nodup_mono {desc : RSADesc} {msg : List Bool}
     rcases hm with ⟨rfl, rfl⟩
     exact ⟨hnodup, fun _ _ => id, h⟩
   | none =>
-    simp only [memoize, h, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-    obtain ⟨y', _, hy, rfl⟩ := hm
-    subst hy
+    simp only [memoize, h] at hm
+    supp_cases hm with ⟨y', -, rfl, rfl⟩
     have hnotin : msg ∉ cache.map Prod.fst := not_mem_fst_of_lookup_none h
     refine ⟨List.nodup_cons.mpr ⟨hnotin, hnodup⟩, fun k v hk => ?_, List.lookup_cons_self⟩
     have hne : (k == msg) = false := Bool.eq_false_iff.mpr fun hkm => by

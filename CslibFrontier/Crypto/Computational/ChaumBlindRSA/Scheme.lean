@@ -12,10 +12,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Crypto.Computational.RSASignatureAttacks
 public import CslibFrontier.Crypto.Computational.RSAUnitInversion
 public import CslibFrontier.Crypto.Protocols.ChaumBlindRSA
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -473,24 +469,17 @@ private theorem wordBlindnessView_eq_map {St : Type} (desc : RSADesc)
     wordBlindnessView desc signer m₀ m₁ b =
       (Protocols.ChaumBlindRSA.blindnessView desc.e (liftWordSigner desc.modulus signer)
         m₀ m₁ b).map (viewFromBlindness desc) := by
-  have hb₀ (r : (ZMod desc.modulus)ˣ) :
-      blind desc.publicKey (if b then (desc.unitResidue m₁ : ℕ) else (desc.unitResidue m₀ : ℕ))
+  have hb (m₁' m₂' r : (ZMod desc.modulus)ˣ) :
+      blind desc.publicKey
+        (if b then (desc.unitResidue m₁' : ℕ) else (desc.unitResidue m₂' : ℕ))
         (desc.unitResidue r : ℕ) =
-        ((Protocols.ChaumBlindRSA.blind desc.e (if b then m₁ else m₀) r :
+        ((Protocols.ChaumBlindRSA.blind desc.e (if b then m₁' else m₂') r :
           (ZMod desc.modulus)ˣ) : ZMod desc.modulus).val := by
-    have h := blind_eq_zmodUnits desc (if b then m₁ else m₀) r
-    cases b <;> simpa [RSADesc.unitResidue] using h
-  have hb₁ (r : (ZMod desc.modulus)ˣ) :
-      blind desc.publicKey (if b then (desc.unitResidue m₀ : ℕ) else (desc.unitResidue m₁ : ℕ))
-        (desc.unitResidue r : ℕ) =
-        ((Protocols.ChaumBlindRSA.blind desc.e (if b then m₀ else m₁) r :
-          (ZMod desc.modulus)ˣ) : ZMod desc.modulus).val := by
-    have h := blind_eq_zmodUnits desc (if b then m₀ else m₁) r
-    cases b <;> simpa [RSADesc.unitResidue] using h
+    cases b <;> simpa [RSADesc.unitResidue] using blind_eq_zmodUnits desc _ r
   simp only [wordBlindnessView, Protocols.ChaumBlindRSA.blindnessView, liftWordSigner,
     PMF.monad_bind_eq_bind, PMF.map_bind]
   refine congrArg (PMF.bind _) (funext fun r₀ => congrArg (PMF.bind _) (funext fun r₁ => ?_))
-  rw [hb₀ r₀, hb₁ r₁]
+  rw [hb m₁ m₀ r₀, hb m₀ m₁ r₁]
   refine congrArg (PMF.bind _) (funext fun res => ?_)
   rcases res with ⟨st, w₀, w₁⟩
   dsimp only

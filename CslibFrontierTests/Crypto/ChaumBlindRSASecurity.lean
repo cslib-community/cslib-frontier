@@ -4,11 +4,15 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann
 -/
 
-import CslibFrontier.Crypto.Computational.ChaumBlindRSA.Scheme
-import CslibFrontier.Crypto.Computational.ChaumBlindRSA.Security
+module
+-- upstream: local-only (tests)
+
+public import CslibFrontier.Crypto.Computational.ChaumBlindRSA.Scheme
+public import CslibFrontier.Crypto.Computational.ChaumBlindRSA.Security
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Probability.PMF.Bind
+
+set_option linter.privateModule false
 
 /-!
 # Tests and non-vacuity refutations for computational Chaum blind RSA
@@ -50,7 +54,8 @@ def desc77 : RSADesc :=
 
 /-! ### Scheme correctness, decoding, and word blindness tests -/
 
-private def unit15 (x : ℕ) (hx : Nat.Coprime x desc15.modulus) : (ZMod desc15.modulus)ˣ :=
+private noncomputable def unit15 (x : ℕ) (hx : Nat.Coprime x desc15.modulus) :
+    (ZMod desc15.modulus)ˣ :=
   ZMod.unitOfCoprime x hx
 
 private theorem unitResidue_unitOfCoprime (desc : RSADesc) {x : ℕ}
@@ -199,7 +204,7 @@ theorem succProbability_omrsaGame_constInvertingOMRSA (desc : RSADesc) (n : ℕ)
 
 /-- **`OMRSAHard` fails for every fixed RSA descriptor**: `constInvertingOMRSA desc` wins with
 constant probability `1`. -/
-theorem not_omrsaHard_const (desc : RSADesc) : ¬ OMRSAHard (fun _ => PMF.pure desc) := by
+public theorem not_omrsaHard_const (desc : RSADesc) : ¬ OMRSAHard (fun _ => PMF.pure desc) := by
   intro h
   have hneg := h (constInvertingOMRSA desc) (isOraclePPT_constInvertingOMRSA desc)
   simp only [succProbability_omrsaGame_constInvertingOMRSA] at hneg
@@ -324,7 +329,7 @@ theorem succProbability_omufGame_constForgingOMUF (desc : RSADesc) (n : ℕ) :
 
 /-- **`OMUFSecure` fails for every fixed RSA descriptor**: `constForgingOMUF desc` wins with
 constant probability `1`. -/
-theorem not_omufSecure_const (desc : RSADesc) : ¬ OMUFSecure (fun _ => PMF.pure desc) := by
+public theorem not_omufSecure_const (desc : RSADesc) : ¬ OMUFSecure (fun _ => PMF.pure desc) := by
   intro h
   have hneg := h (constForgingOMUF desc) (isOraclePPT_constForgingOMUF desc)
   simp only [succProbability_omufGame_constForgingOMUF] at hneg
