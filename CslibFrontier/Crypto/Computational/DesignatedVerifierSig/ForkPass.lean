@@ -9,14 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Computational.DesignatedVerifierSig.Scheme
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ForkingReduction
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
-import CslibFrontier.Computability.Probabilistic.OracleSimulation
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # One native pass of the DVS forking reduction
@@ -159,91 +155,24 @@ def dvsForkStep (banks : DVSForkBanks) (request : Bool × List Bool) (state : DV
     (tr.sigWord,
       ⟨⟨pt, tr.challengeWord, 0⟩ :: state.table, word :: state.log, state.count, state.used + 1⟩)
 
-private abbrev DVSStepInput := DVSForkBanks × (Bool × List Bool) × DVSForkState
-
-private abbrev encDVSStepInput : DVSStepInput ↪ List Bool :=
-  encProd encDVSForkBanks (encProd (encProd encBool encBits) encDVSForkState)
-
 @[fun_prop]
 private theorem computableInPolyTime_encDVSHashQuery {α : Type} {enc : α ↪ List Bool}
     {f : α → DVSHashQuery} (hf : ComputableInPolyTime f enc encDVSHashQuery) :
     ComputableInPolyTime (fun a => encDVSHashQuery (f a)) enc encBits :=
   hf.encoding_comp
 
-private def dvsForkSignFrom (p : DVSStepInput × DVSWordTranscript) : List Bool × DVSForkState :=
-  let pt := encDVSHashQuery ⟨p.1.1.pkSWord, p.1.1.pkVWord, p.2.r1Word, p.2.r2Word, p.1.2.1.2⟩
-  (p.2.sigWord,
-    ⟨⟨pt, p.2.challengeWord, 0⟩ :: p.1.2.2.table, p.1.2.1.2 :: p.1.2.2.log, p.1.2.2.count,
-      p.1.2.2.used + 1⟩)
-
-private def dvsForkFreshFrom (p : DVSStepInput × List Bool) : List Bool × DVSForkState :=
-  (p.2, ⟨⟨p.1.2.1.2, p.2, p.1.2.2.count + 1⟩ :: p.1.2.2.table, p.1.2.2.log,
-    p.1.2.2.count + 1, p.1.2.2.used + 1⟩)
-
-private def dvsForkSkipWith (p : DVSStepInput × List Bool) : List Bool × DVSForkState :=
-  (p.2, { p.1.2.2 with used := p.1.2.2.used + 1 })
-
-private def dvsForkStepProj (x : DVSStepInput) : List Bool × DVSForkState :=
-  if x.2.1.1 then
-    (x.2.2.table.find? (fun entry => entry.point == x.2.1.2)).elim
-      ((x.1.answers[x.2.2.count]?).elim (dvsForkSkipWith (x, [])) fun c =>
-        dvsForkFreshFrom (x, c))
-      fun entry => dvsForkSkipWith (x, entry.challenge)
-  else dvsForkSignFrom (x, x.1.transcripts.getD x.2.2.used ⟨[], [], [], []⟩)
-
-private theorem dvsForkStep_eq_proj (x : DVSStepInput) :
-    dvsForkStep x.1 x.2.1 x.2.2 = dvsForkStepProj x := by
-  obtain ⟨banks, ⟨hash, word⟩, state⟩ := x
-  cases hash
-  · rfl
-  · simp only [dvsForkStep, dvsForkStepProj, ite_true]
-    cases state.table.find? (fun entry => entry.point == word) with
-    | some _ => rfl
-    | none => cases banks.answers[state.count]? <;> rfl
-
 /-- `dvsForkStep` is computable in polynomial time. -/
 theorem computableInPolyTime_dvsForkStep :
     ComputableInPolyTime (fun (banks, request, state) => dvsForkStep banks request state)
       (encProd encDVSForkBanks (encProd (encProd encBool encBits) encDVSForkState))
       (encProd encBits encDVSForkState) := by
-  have h : (fun (banks, request, state) => dvsForkStep banks request state) = dvsForkStepProj :=
-    funext dvsForkStep_eq_proj
-  rw [h]
-  have hsign : ComputableInPolyTime dvsForkSignFrom
-      (encProd encDVSStepInput encDVSWordTranscript) (encProd encBits encDVSForkState) := by
-    unfold dvsForkSignFrom
-    fun_prop
-  have hfresh : ComputableInPolyTime dvsForkFreshFrom (encProd encDVSStepInput encBits)
-      (encProd encBits encDVSForkState) := by
-    unfold dvsForkFreshFrom; fun_prop
-  have hskip : ComputableInPolyTime dvsForkSkipWith (encProd encDVSStepInput encBits)
-      (encProd encBits encDVSForkState) := by
-    unfold dvsForkSkipWith; fun_prop
-  have hid : ComputableInPolyTime (fun x : DVSStepInput => x) encDVSStepInput encDVSStepInput := by
-    fun_prop
-  have hfind := ComputableInPolyTime.findWithInput
-    (test := fun x (entry : DVSForkEntry) => entry.point == x.2.1.2)
-    (show ComputableInPolyTime (fun x : DVSStepInput => x.2.2.table) encDVSStepInput
-      (encList encDVSForkEntry) by fun_prop) (by fun_prop)
-  have hanswer := ComputableInPolyTime.getElem? (encA := encBits)
-    (show ComputableInPolyTime (fun x : DVSStepInput => x.1.answers) encDVSStepInput
-      (encList encBits) by fun_prop)
-    (show ComputableInPolyTime (fun x : DVSStepInput => x.2.2.count) encDVSStepInput
-      encUnary by fun_prop)
-  have hmiss := ComputableInPolyTime.optionElimWithInput hanswer
-    (hskip.comp (hid.prod (ComputableInPolyTime.const [])))
-    (body := fun x c => dvsForkFreshFrom (x, c)) hfresh
-  have hhash := ComputableInPolyTime.optionElimWithInput hfind hmiss
-    (body := fun x entry => dvsForkSkipWith (x, entry.challenge)) (hskip.comp (by fun_prop))
-  have hread := ComputableInPolyTime.listGetDWithInput
-    (show ComputableInPolyTime (fun x : DVSStepInput => x.1.transcripts) encDVSStepInput
-      (encList encDVSWordTranscript) by fun_prop)
-    (show ComputableInPolyTime (fun x : DVSStepInput => x.2.2.used) encDVSStepInput
-      encUnary by fun_prop) ⟨[], [], [], []⟩
-  exact ComputableInPolyTime.ite'
-    (show ComputableInPolyTime (fun x : DVSStepInput => x.2.1.1) encDVSStepInput encBool by
-      fun_prop)
-    hhash (hsign.comp (hid.prod hread))
+  have hanswer : ComputableInPolyTime
+      (fun x : DVSForkBanks × (Bool × List Bool) × DVSForkState => x.1.answers[x.2.2.count]?)
+      (encProd encDVSForkBanks (encProd (encProd encBool encBits) encDVSForkState))
+      (encOption encBits) :=
+    ComputableInPolyTime.getElem? (by realize_ppt) (by realize_ppt)
+  unfold dvsForkStep
+  realize_ppt
 
 /-- Run a guarded saved-coin replay of a native forger against `dvsForkStep`. -/
 noncomputable def dvsForkRun {k : ℕ} {Control : Type}
@@ -387,86 +316,14 @@ def dvsForkFinish (d : F.Desc) (pkWord : List Bool) (answers : List (List Bool))
   let won := F.dvsVerifyBits d sigWord challenge && !state.log.contains msg
   (if won && 0 < tag && tag ≤ answers.length && tag ≤ queries then tag else 0, challenge, sigWord)
 
-private abbrev DVSFinishInput (F : PrimeOrderGroupFamily) :=
-  (F.Desc × List Bool × List (List Bool)) × ((List Bool × List Bool) × DVSForkState)
-
-private abbrev encDVSFinishInput : DVSFinishInput F ↪ List Bool :=
-  encProd (encProd F.encDesc (encProd encBits (encList encBits)))
-    (encProd (encProd encBits encBits) encDVSForkState)
-
-private def dvsFinishPoint (x : DVSFinishInput F) : List Bool :=
-  let pk := dvsPKDecoder.decode x.1.2.1
-  let sw := dvsSigWordDecoder.decode x.2.1.2
-  let r := F.dvsCommitWords x.1.1 pk.pkSWord pk.pkVWord sw
-  encDVSHashQuery ⟨pk.pkSWord, pk.pkVWord, r.1, r.2, x.2.1.1⟩
-
-private def dvsForkFinishLookup (x : DVSFinishInput F) : List Bool × ℕ × ℕ :=
-  (x.2.2.table.find? (fun entry => entry.point == dvsFinishPoint F x)).elim
-    (x.1.2.2.getD x.2.2.count [], x.2.2.count + 1, x.2.2.count + 1)
-    fun entry => (entry.challenge, entry.tag, x.2.2.count)
-
-private def dvsForkFinishFrom (p : DVSFinishInput F × (List Bool × ℕ × ℕ)) :
-    ℕ × List Bool × List Bool :=
-  (if (F.dvsVerifyBits p.1.1.1 p.1.2.1.2 p.2.1 &&
-      !p.1.2.2.log.contains p.1.2.1.1) && decide (0 < p.2.2.1) &&
-      decide (p.2.2.1 ≤ p.1.1.2.2.length) && decide (p.2.2.1 ≤ p.2.2.2) then p.2.2.1 else 0,
-    p.2.1, p.1.2.1.2)
-
-private theorem dvsForkFinish_eq_proj (x : DVSFinishInput F) :
-    F.dvsForkFinish x.1.1 x.1.2.1 x.1.2.2 x.2 =
-      dvsForkFinishFrom F (x, dvsForkFinishLookup F x) := by
-  obtain ⟨⟨d, pk, answers⟩, ⟨msg, sig⟩, state⟩ := x
-  rfl
-
-private theorem computableInPolyTime_dvsForkFinish_proj :
-    ComputableInPolyTime
-      (fun x : DVSFinishInput F => F.dvsForkFinish x.1.1 x.1.2.1 x.1.2.2 x.2)
-      (encDVSFinishInput F) (encProd encUnary (encProd encBits encBits)) := by
-  rw [show (fun x : DVSFinishInput F => F.dvsForkFinish x.1.1 x.1.2.1 x.1.2.2 x.2) =
-      fun x => dvsForkFinishFrom F (x, dvsForkFinishLookup F x) from
-      funext (dvsForkFinish_eq_proj F)]
-  have hpoint : ComputableInPolyTime (dvsFinishPoint F) (encDVSFinishInput F) encBits := by
-    unfold dvsFinishPoint; fun_prop
-  have htable : ComputableInPolyTime (fun x : DVSFinishInput F => x.2.2.table)
-      (encDVSFinishInput F) (encList encDVSForkEntry) := by fun_prop
-  have htest : ComputableInPolyTime
-      (fun p : DVSFinishInput F × DVSForkEntry => p.2.point == dvsFinishPoint F p.1)
-      (encProd (encDVSFinishInput F) encDVSForkEntry) encBool :=
-    (show ComputableInPolyTime (fun p : DVSFinishInput F × DVSForkEntry => p.2.point) _ encBits
-      by fun_prop).beq (hpoint.comp (by fun_prop))
-  have hfind := ComputableInPolyTime.findWithInput
-    (test := fun x (entry : DVSForkEntry) => entry.point == dvsFinishPoint F x) htable htest
-  have hfresh := ComputableInPolyTime.listGetDWithInput
-    (show ComputableInPolyTime (fun x : DVSFinishInput F => x.1.2.2) (encDVSFinishInput F)
-      (encList encBits) by fun_prop)
-    (show ComputableInPolyTime (fun x : DVSFinishInput F => x.2.2.count) (encDVSFinishInput F)
-      encUnary by fun_prop) []
-  have hmiss : ComputableInPolyTime
-      (fun x : DVSFinishInput F => (x.1.2.2.getD x.2.2.count [], x.2.2.count + 1, x.2.2.count + 1))
-      (encDVSFinishInput F) (encProd encBits (encProd encUnary encUnary)) := by fun_prop
-  have hhit : ComputableInPolyTime
-      (fun p : DVSFinishInput F × DVSForkEntry => (p.2.challenge, p.2.tag, p.1.2.2.count))
-      (encProd (encDVSFinishInput F) encDVSForkEntry)
-      (encProd encBits (encProd encUnary encUnary)) := by fun_prop
-  have hlookup : ComputableInPolyTime (dvsForkFinishLookup F) (encDVSFinishInput F)
-      (encProd encBits (encProd encUnary encUnary)) := by
-    unfold dvsForkFinishLookup
-    exact ComputableInPolyTime.optionElimWithInput hfind hmiss
-      (body := fun x entry => (entry.challenge, entry.tag, x.2.2.count)) hhit
-  have hfrom : ComputableInPolyTime (dvsForkFinishFrom F)
-      (encProd (encDVSFinishInput F) (encProd encBits (encProd encUnary encUnary)))
-      (encProd encUnary (encProd encBits encBits)) := by
-    unfold dvsForkFinishFrom; fun_prop
-  exact hfrom.comp ((by fun_prop : ComputableInPolyTime (fun x : DVSFinishInput F => x)
-    (encDVSFinishInput F) (encDVSFinishInput F)).prod hlookup)
-
 /-- `dvsForkFinish` is computable in polynomial time. -/
 theorem computableInPolyTime_dvsForkFinish :
     ComputableInPolyTime (fun ((d, pk, answers), out) => F.dvsForkFinish d pk answers out)
       (encProd (encProd F.encDesc (encProd encBits (encList encBits)))
         (encProd (encProd encBits encBits) encDVSForkState))
-      (encProd encUnary (encProd encBits encBits)) :=
-  computableInPolyTime_dvsForkFinish_proj F
+      (encProd encUnary (encProd encBits encBits)) := by
+  unfold dvsForkFinish
+  realize_ppt
 
 /-- **One native pass of the DVS forking reduction**. -/
 noncomputable def dvsForkPass {k : ℕ} {Control : Type}
@@ -480,17 +337,10 @@ theorem isPPTOn_dvsForkPass {k : ℕ} {Control : Type} [Finite Control]
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ) :
     IsPPTOn (encProd F.encDesc encDVSForkPassInput) (encProd encUnary (encProd encBits encBits))
       (fun (d, input) => F.dvsForkPass machine c e keyC keyD d input) := by
-  have hrun := (isPPTOn_dvsForkRun machine c e keyC keyD).preprocess
-    (input := encProd F.encDesc encDVSForkPassInput)
-    (prepare := fun x : F.Desc × DVSForkPassInput => x.2) (by fun_prop)
-  have hprep : ComputableInPolyTime
-      (fun p : (F.Desc × DVSForkPassInput) × ((List Bool × List Bool) × DVSForkState) =>
-        ((p.1.1, p.1.2.publicKey, p.1.2.banks.answers), p.2))
-      (encProd (encProd F.encDesc encDVSForkPassInput)
-        (encProd (encProd encBits encBits) encDVSForkState))
-      (encDVSFinishInput F) := by fun_prop
-  exact (hrun.map_with ((computableInPolyTime_dvsForkFinish_proj F).comp hprep)).congr
-    fun _ => rfl
+  have hrun := isPPTOn_dvsForkRun machine c e keyC keyD
+  have hfin := F.computableInPolyTime_dvsForkFinish
+  unfold dvsForkPass
+  realize_ppt
 
 /-! ### 4. Typed `ForkingReduction` components and agreement law -/
 

@@ -9,10 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.DesignatedVerifierSig
 public import CslibFrontierTests.Crypto.PrimeFieldGroups
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Foundations.Data.Nat.Bits
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Tactic.Negligible
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
@@ -134,7 +130,7 @@ theorem forkSig_extract_true :
 
 /-- Minimal adaptive word forger making one signing query and one hash query. -/
 private def dvsTestForger (_ : ℕ) (_ : List Bool) :
-    WordOracleComp Bool (List Bool × List Bool) := do
+    FunctionOracleComp Bool (List Bool × List Bool) := do
   let sig ← List.take 1 <$> ProbOracleComp.query (false, [])
   let digest ← List.take 3 <$> ProbOracleComp.query (true, sig)
   return (digest, sig)
