@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.StridedComparisonCount
-import all CslibFrontier.Computability.WordRAM.StridedComparisonCount
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.Call
+import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Computability.WordRAM.PreservesMask
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import Mathlib.Tactic.FinCases
@@ -22,6 +22,15 @@ The input tapes store keys and original scratch ordinals with stride two.
 The output stores one rank per original scratch row. A rank counts the strictly smaller
 keys in the same group, so equal keys share a rank. The theorem `exec` verifies `code`
 on `initial` states whose ordinal array specifies a permutation.
+
+## Main definitions
+
+* `Cslib.WordRAM.GroupedRanks.code` visits the groups and writes the ranks.
+* `Cslib.WordRAM.GroupedRanks.initial` loads the tape addresses and group dimensions.
+
+## Main results
+
+* `Cslib.WordRAM.GroupedRanks.exec` proves the ranks, memory frame and step bound.
 -/
 
 public section
@@ -62,6 +71,50 @@ def code : Code .exact 15 := .loop (.lt cursor stop) visit
 /-- The gather input address points to the second word of the first record. -/
 @[expose] def initial (keyBase ordBase dst count deg : ℕ) (mem : ℕ → ℕ) : Data 15 :=
   ⟨![0, 0, 2, 1, 0, 0, 0, 0, count, keyBase, ordBase, dst, deg, 0, 0], mem⟩
+
+private theorem exec_setup {w deg keyBase dst qry count : ℕ} (z : Data 15)
+    (i : Fin count) (iAt : z.regs cursor = i.val) (readTwo : z.regs two = 2)
+    (readOne : z.regs one = 1) (readDeg : z.regs degree = deg) (readKeys : z.regs keys = keyBase)
+    (hDeg : 0 < deg) (hread : z.mem (keyBase + i.val * 2) = qry)
+    (keyEnd : keyBase + 2 * count ≤ dst) (space : Fits w (dst + count))
+    (groupEnd : i.val / deg * deg + deg ≤ count) :
+    ∃ a, ExecWithin w setup z a 10 ∧ a.mem = z.mem ∧
+      StridedComparisonCount.Ready (keyBase + 2 * (i.val / deg * deg)) 2 deg qry
+        (a.comap localBank) := by
+  let firstRow := i.val / deg * deg
+  let groupBase := keyBase + 2 * firstRow
+  have hi := i.isLt
+  have iFit : Fits w (i.val / deg) := space.of_le ((Nat.div_le_self _ _).trans (by omega))
+  have gFit : Fits w firstRow := space.of_le (by omega)
+  have fromFit : Fits w groupBase := space.of_le (by omega)
+  have offFit : Fits w (2 * firstRow) := space.of_le (by omega)
+  have lenFit : Fits w (2 * deg) := space.of_le (by omega)
+  have stopFit : Fits w (groupBase + 2 * deg) := space.of_le (by omega)
+  have idxFit : Fits w (i.val * 2) := space.of_le (by omega)
+  have srcFit : Fits w (keyBase + i.val * 2) := space.of_le (by omega)
+  apply WP.exists_execWithin
+  wram_exec [setup, iAt, readTwo, readOne, readDeg, readKeys, Nat.ne_of_gt hDeg, iFit,
+    gFit, fromFit, offFit, lenFit, stopFit, idxFit, srcFit, hread, firstRow, groupBase]
+  refine ⟨rfl, ?_⟩
+  intro q hq
+  fin_cases q <;> first | rfl | exact readTwo | exact readOne | contradiction
+
+private theorem exec_finish {w count ordBase dst rank : ℕ} (b : Data 15) (i j : Fin count)
+    (idxAt : b.regs cursor = i.val) (twoAt : b.regs two = 2) (oneAt : b.regs one = 1)
+    (srcAt : b.regs source = ordBase) (dstAt : b.regs target = dst)
+    (ordAt : b.mem (ordBase + i.val * 2) = j.val) (actual : b.regs found = rank)
+    (ordEnd : ordBase + 2 * count ≤ dst) (space : Fits w (dst + count)) :
+    ∃ y, ExecWithin w finish b y 6 ∧ y.regs cursor = i.val + 1 ∧
+      y.mem = Function.update b.mem (dst + j.val) rank := by
+  have hi := i.isLt
+  have idxFit : Fits w (i.val * 2) := space.of_le (by omega)
+  have addressFit : Fits w (ordBase + i.val * 2) := space.of_le (by omega)
+  have destFit : Fits w (dst + j.val) := space.of_le (Nat.add_le_add_left j.isLt.le _)
+  have nextFit : Fits w (i.val + 1) := space.of_le (by omega)
+  apply WP.exists_execWithin
+  wram_exec [finish, idxAt, twoAt, oneAt, srcAt, dstAt, ordAt, actual, idxFit, addressFit,
+    destFit, nextFit]
+  exact ⟨rfl, rfl⟩
 
 /-- The original scratch ordinals form a permutation with equal-sized endpoint groups. -/
 theorem exec {w groups deg : ℕ} (order : Fin (groups * deg) ≃ Fin (groups * deg))
@@ -104,32 +157,17 @@ theorem exec {w groups deg : ℕ} (order : Fin (groups * deg) ≃ Fin (groups * 
       have h := Nat.mul_le_mul_right deg (Nat.succ_le_of_lt inGroup)
       rw [Nat.succ_mul] at h
       exact h
-    have fromEnd : groupBase + 2 * deg ≤ dst := by dsimp [groupBase]; omega
+    have hi := i.isLt
+    have fromEnd : groupBase + 2 * deg ≤ dst := by omega
     have hread : z.mem (keyBase + i.val * 2) = qry := by
       rw [Nat.mul_comm i.val]
-      exact frame _ (.inl (by have := i.isLt; omega))
-    have iFit : Fits w (i.val / deg) :=
-      space.of_le ((Nat.div_le_self _ _).trans (by have := i.isLt; omega))
-    have gFit : Fits w firstRow := space.of_le (by omega)
-    have fromFit : Fits w groupBase := space.of_le (by omega)
-    have offFit : Fits w (2 * firstRow) := space.of_le (by dsimp [groupBase] at fromEnd; omega)
-    have lenFit : Fits w (2 * deg) := space.of_le (by omega)
-    have stopFit : Fits w (groupBase + 2 * deg) := space.of_le (by omega)
-    have idxFit : Fits w (i.val * 2) := space.of_le (by have := i.isLt; omega)
-    have srcFit : Fits w (keyBase + i.val * 2) := space.of_le (by have := i.isLt; omega)
-    have iAt : z.regs cursor = i.val := rfl
+      exact frame _ (.inl (by omega))
     have readTwo : z.regs two = 2 := controls two (.inl rfl)
     have readOne : z.regs one = 1 := controls one (.inr (.inl rfl))
     have readDeg : z.regs degree = deg := controls degree (.inr (.inr (by decide)))
     have readKeys : z.regs keys = keyBase := controls keys (.inr (.inr (by decide)))
-    obtain ⟨a, aRun, aMem, ready⟩ : ∃ a, ExecWithin w setup z a 10 ∧ a.mem = z.mem ∧
-        StridedComparisonCount.Ready groupBase 2 deg qry (a.comap localBank) := by
-      apply WP.exists_execWithin
-      wram_exec [setup, iAt, readTwo, readOne, readDeg, readKeys, Nat.ne_of_gt hDeg, iFit,
-        gFit, fromFit, offFit, lenFit, stopFit, idxFit, srcFit, hread, firstRow, groupBase]
-      refine ⟨rfl, ?_⟩
-      intro q hq
-      fin_cases q <;> first | rfl | exact readTwo | exact readOne | contradiction
+    obtain ⟨a, aRun, aMem, ready⟩ :=
+      exec_setup z i rfl readTwo readOne readDeg readKeys hDeg hread keyEnd space groupEnd
     have queryRun := StridedComparisonCount.exec (a.comap localBank) ready (by decide)
       (space.of_le (by omega))
     obtain ⟨b, bRun, ⟨bMem, foundAt⟩, _⟩ :=
@@ -139,15 +177,21 @@ theorem exec {w groups deg : ℕ} (order : Fin (groups * deg) ≃ Fin (groups * 
       rw [foundAt]
       apply Finset.sum_congr rfl
       intro h _
+      have hh := h.isLt
       have hm : (a.comap localBank).mem (groupBase + 2 * h.val) = mem (groupBase + 2 * h.val) :=
-        (congrFun aMem _).trans (frame _ (.inl (by have := h.isLt; omega)))
+        (congrFun aMem _).trans (frame _ (.inl (by omega)))
       change (if (a.comap localBank).mem (groupBase + 2 * h.val) < qry then 1 else 0) =
         if mem (groupBase + 2 * h.val) < qry then 1 else 0
       simp only [hm]
     have keep (k : Fin 15) (hk : k = two ∨ k = one ∨
         (cursor.val ≤ k.val ∧ k.val ≤ degree.val)) : b.regs k = z.regs k :=
-      (aRun.seq bRun).regs_eq (Code.preserves_of_preservesAllPred (P := fun l =>
-        l = two ∨ l = one ∨ (cursor.val ≤ l.val ∧ l.val ≤ degree.val)) (by decide) k hk)
+      (bRun.regs_eq (Code.preserves_rename_of_forall fun j hj =>
+        StridedComparisonCount.preserves j (by
+          subst k
+          exact (by decide : ∀ i : Fin 7, localBank i = two ∨ localBank i = one ∨
+            (cursor.val ≤ i.val ∧ i.val ≤ degree.val) → i ≠ 0 ∧ i ≠ 5 ∧ i ≠ 6) j hk))).trans
+        (aRun.regs_eq (Code.preserves_of_preservesAllPred (P := fun l =>
+            l = two ∨ l = one ∨ (cursor.val ≤ l.val ∧ l.val ≤ degree.val)) (by decide) k hk))
     have idxAt : b.regs cursor = i.val := keep cursor (.inr (.inr (by decide)))
     have twoAt : b.regs two = 2 := (keep two (.inl rfl)).trans readTwo
     have oneAt : b.regs one = 1 := (keep one (.inr (.inl rfl))).trans readOne
@@ -157,22 +201,11 @@ theorem exec {w groups deg : ℕ} (order : Fin (groups * deg) ≃ Fin (groups * 
       (keep target (.inr (.inr (by decide)))).trans (controls target (.inr (.inr (by decide))))
     have unchanged : b.mem = z.mem := bMem.trans aMem
     have ordAt : b.mem (ordBase + i.val * 2) = (order i).val := by
-      rw [unchanged, Nat.mul_comm i.val, frame _ (.inl (by have := i.isLt; omega))]
+      rw [unchanged, Nat.mul_comm i.val, frame _ (.inl (by omega))]
       exact payload i
-    have addressFit : Fits w (ordBase + i.val * 2) :=
-      space.of_le (by have := i.isLt; omega)
-    have destFit : Fits w (dst + (order i).val) :=
-      space.of_le (Nat.add_le_add_left (order i).isLt.le _)
-    have nextFit : Fits w (i.val + 1) := space.of_le (by have := i.isLt; omega)
-    obtain ⟨y, run, pos, write⟩ : ∃ y, ExecWithin w finish b y 6 ∧
-        y.regs cursor = i.val + 1 ∧
-        y.mem = Function.update z.mem (dst + (order i).val) (expected i) := by
-      apply WP.exists_execWithin
-      wram_exec [finish, idxAt, twoAt, oneAt, srcAt, dstAt, ordAt, actual, idxFit, addressFit,
-        destFit, nextFit, unchanged]
-      refine ⟨rfl, ?_⟩
-      change Function.update b.mem (dst + (order i).val) (expected i) = _
-      rw [unchanged]
+    obtain ⟨y, run, pos, write⟩ :=
+      exec_finish b i (order i) idxAt twoAt oneAt srcAt dstAt ordAt actual ordEnd space
+    rw [unchanged] at write
     refine ⟨y, (aRun.seq (bRun.seq run)).mono (by omega), ⟨?_, ?_, ?_, ?_⟩, ?_⟩
     · intro k hk
       have before : k = two ∨ k = one ∨ (cursor.val ≤ k.val ∧ k.val ≤ degree.val) := by
@@ -199,11 +232,11 @@ theorem exec {w groups deg : ℕ} (order : Fin (groups * deg) ≃ Fin (groups * 
         change h.val < i.val
         omega
     · intro loc out
-      rw [write, Function.update_of_ne (by have := (order i).isLt; omega)]
+      have hj := (order i).isLt
+      rw [write, Function.update_of_ne (by omega)]
       exact frame _ out
     · rw [pos]
       change count - (i.val + 1) < count - i.val
-      have := i.isLt
       omega
   obtain ⟨y, run, ⟨ctl, lim, foundRanks, framed⟩, halted⟩ :=
     ExecWithin.loop_invariant I (fun z => count - z.regs cursor) progress first
@@ -217,6 +250,8 @@ theorem exec {w groups deg : ℕ} (order : Fin (groups * deg) ≃ Fin (groups * 
       show 7 * deg + 18 + 2 = 7 * deg + 20 by omega] at run
     exact run
   · intro i
-    exact foundRanks i (by rw [endAt]; exact i.isLt)
+    apply foundRanks
+    rw [endAt]
+    exact i.isLt
 
 end Cslib.WordRAM.GroupedRanks
