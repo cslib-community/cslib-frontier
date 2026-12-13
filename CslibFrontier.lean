@@ -1597,6 +1597,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Prices.B
 public import CslibFrontier.Computability.Communication.UniversalComposition.EIRS
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
 public import CslibFrontier.Probability.KWiseIndependent.SaltSearch
+public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Verification
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.Spec
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Sampling.Seeded
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Exponential
@@ -9379,6 +9380,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.QAC0Depth2Parity.Block
 public import CslibFrontier.Computability.PropertyTesting.DenseGraph.Basic
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.PermSpec
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.Fixed
+public import CslibFrontier.Computability.Complexity.Classes.NP.Projection
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixHybrid.Split
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.TwoParam
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.SpielmanEncoder
