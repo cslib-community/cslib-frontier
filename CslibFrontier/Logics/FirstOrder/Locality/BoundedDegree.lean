@@ -13,7 +13,6 @@ import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Basic.Finite.Sigma
 import Mathlib.SetTheory.Cardinal.NatCard
-import Mathlib.Tactic.FinCases
 
 /-!
 # Locality ranks and the bounded number of degrees property (BNDP)
@@ -49,8 +48,10 @@ This module develops Sections 4.1, 4.3, and 4.4 of [Libkin][Libkin2004]:
 nullary-relation counterexamples on empty carriers; Gaifman-locality (`IsGaifmanLocalAt`) and
 `HasBNDP` require `[Finite M]`. The degree definitions (`relDeg`, `degreeSet`, `structDegreeSet`,
 `HasBoundedRelDegree`, `HasBoundedGaifmanDegree`) measure cardinalities in `ℕ∞` via `ENat.card`
-(returning `⊤` on infinite neighborhoods rather than the `Nat.card = 0` junk value). Several
-conventions differ slightly from [Libkin][Libkin2004]:
+(returning `⊤` on infinite neighborhoods rather than the `Nat.card = 0` junk value), and Lemma 4.15
+(`exists_hasBoundedGaifmanDegree_of_relDegree`, `exists_hasBoundedRelDegree_of_gaifmanDegree`)
+holds on arbitrary (possibly infinite) structures without `[Finite M]`. Several conventions differ
+slightly from [Libkin][Libkin2004]:
 * **Arity `k = 0`:** Libkin restricts Definitions 4.7 and 4.16, Theorems 4.11 and 4.17, and
   Corollary 4.13 to positive arities (`m > 0`). Here `k = 0` is permitted: `Fin 0 → M` has a unique
   empty tuple with empty neighborhood, so `IsGaifmanLocalAt L 0 Q` (`gaifmanRank = 0`) and
@@ -292,16 +293,18 @@ private theorem le_maxRelArity [Finite (Σ m, L.Relations m)] {m : ℕ}
   Finset.le_sup (f := Sigma.fst)
     (Finset.mem_univ (⟨m, R⟩ : Σ k : ℕ, L.Relations k))
 
+private theorem finite_of_enatCard_le {α : Type*} {l : ℕ} (h : ENat.card α ≤ l) : Finite α :=
+  not_infinite_iff_finite.1 fun _ =>
+    ENat.natCast_ne_top l (top_unique (ENat.card_eq_top_of_infinite (α := α) ▸ h))
+
 /-- Uniform relation-degree bounds imply uniform Gaifman-graph-degree bounds over a language with
-finitely many relation symbols ([Libkin, Lemma 4.15][Libkin2004]). -/
+finitely many relation symbols, on arbitrary (possibly infinite) structures
+([Libkin, Lemma 4.15][Libkin2004]). -/
 theorem exists_hasBoundedGaifmanDegree_of_relDegree [Finite (Σ m, L.Relations m)] (l : ℕ) :
-    ∃ B : ℕ, ∀ (M : Type w) [L.Structure M] [Finite M],
+    ∃ B : ℕ, ∀ (M : Type w) [L.Structure M],
       HasBoundedRelDegree L l M → HasBoundedGaifmanDegree L B M := by
   classical
-  refine ⟨l * Nat.card (WitnessIndex L), fun M _ _ hdeg x => ?_⟩
-  have hfinN : Fintype ((gaifmanGraph L M).neighborSet x) :=
-    Fintype.ofFinite ((gaifmanGraph L M).neighborSet x)
-  rw [ENat.card_eq_coe_fintype_card, ← Nat.card_eq_fintype_card, Nat.cast_le]
+  refine ⟨l * Nat.card (WitnessIndex L), fun M _ hdeg x => ?_⟩
   let fiber (idx : WitnessIndex L) :=
     {t : Fin idx.arity → M // RelMap idx.rel t ∧ t idx.pos₁ = x}
   let W := Σ idx : WitnessIndex L, fiber idx
@@ -319,21 +322,21 @@ theorem exists_hasBoundedGaifmanDegree_of_relDegree [Finite (Σ m, L.Relations m
     have h2 : (inj y₂).2.val (inj y₂).1.pos₂ = y₂.val := Classical.choose_spec (hwit y₂)
     rw [← h1, ← h2]
     exact congrArg (fun w : W => w.2.val w.1.pos₂) heq
-  have : ∀ idx : WitnessIndex L, Finite (fiber idx) := fun idx => Subtype.finite
-  have hle : Nat.card ((gaifmanGraph L M).neighborSet x) ≤ Nat.card W :=
-    Nat.card_le_card_of_injective inj hinj
-  have hbound : ∀ idx : WitnessIndex L, Nat.card (fiber idx) ≤ l := fun idx =>
-    ENat.toNat_le_of_le_natCast (hdeg _ ⟨idx.arity, idx.rel, idx.pos₁, x, rfl⟩)
-  have : Fintype (WitnessIndex L) := Fintype.ofFinite (WitnessIndex L)
-  have : Fintype M := Fintype.ofFinite M
-  have (idx : WitnessIndex L) : Fintype (fiber idx) := Fintype.ofFinite (fiber idx)
-  rw [Nat.card_eq_fintype_card, Nat.card_eq_fintype_card, Fintype.card_sigma] at hle
-  calc Nat.card ((gaifmanGraph L M).neighborSet x)
-      ≤ ∑ idx : WitnessIndex L, Fintype.card (fiber idx) := by
-        simpa only [Nat.card_eq_fintype_card] using hle
-    _ ≤ ∑ _idx : WitnessIndex L, l := Finset.sum_le_sum fun idx _ => by
-        rw [← Nat.card_eq_fintype_card]
-        exact hbound idx
+  have hfiber (idx : WitnessIndex L) : ENat.card (fiber idx) ≤ l :=
+    hdeg _ ⟨idx.arity, idx.rel, idx.pos₁, x, rfl⟩
+  have (idx : WitnessIndex L) : Finite (fiber idx) := finite_of_enatCard_le (hfiber idx)
+  have : Finite ((gaifmanGraph L M).neighborSet x) := Finite.of_injective inj hinj
+  have : Fintype ((gaifmanGraph L M).neighborSet x) := Fintype.ofFinite _
+  have : Fintype (WitnessIndex L) := Fintype.ofFinite _
+  have (idx : WitnessIndex L) : Fintype (fiber idx) := Fintype.ofFinite _
+  have hbound (idx : WitnessIndex L) : Fintype.card (fiber idx) ≤ l := by
+    have h := hfiber idx
+    rwa [ENat.card_eq_coe_fintype_card, Nat.cast_le] at h
+  rw [ENat.card_eq_coe_fintype_card, Nat.cast_le]
+  calc Fintype.card ((gaifmanGraph L M).neighborSet x)
+      ≤ ∑ idx : WitnessIndex L, Fintype.card (fiber idx) :=
+        (Fintype.card_le_of_injective inj hinj).trans_eq Fintype.card_sigma
+    _ ≤ ∑ _idx : WitnessIndex L, l := Finset.sum_le_sum fun idx _ => hbound idx
     _ = l * Nat.card (WitnessIndex L) := by
         simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul, Nat.card_eq_fintype_card,
           mul_comm]
@@ -347,14 +350,17 @@ private theorem ncard_insert_neighborSet_le {M : Type w} [L.Structure M] {l : �
   exact (Set.ncard_insert_le _ _).trans (Nat.add_le_add_right hg 1)
 
 /-- Uniform Gaifman-graph-degree bounds imply uniform relation-degree bounds over a language with
-finitely many relation symbols ([Libkin, Lemma 4.15][Libkin2004]). -/
+finitely many relation symbols, on arbitrary (possibly infinite) structures
+([Libkin, Lemma 4.15][Libkin2004]). -/
 theorem exists_hasBoundedRelDegree_of_gaifmanDegree [Finite (Σ m, L.Relations m)] (l : ℕ) :
-    ∃ B : ℕ, ∀ (M : Type w) [L.Structure M] [Finite M],
+    ∃ B : ℕ, ∀ (M : Type w) [L.Structure M],
       HasBoundedGaifmanDegree L l M → HasBoundedRelDegree L B M := by
   classical
-  refine ⟨(l + 1) ^ maxRelArity L, fun M _ _ hdeg d ⟨m, R, i, a, hd⟩ => ?_⟩
+  refine ⟨(l + 1) ^ maxRelArity L, fun M _ hdeg d ⟨m, R, i, a, hd⟩ => ?_⟩
   subst hd
+  have : Finite ((gaifmanGraph L M).neighborSet a) := finite_of_enatCard_le (hdeg a)
   let Nb := {y : M // y ∈ insert a ((gaifmanGraph L M).neighborSet a)}
+  have : Finite Nb := Set.Finite.to_subtype (Set.Finite.insert a (Set.toFinite _))
   let f : {t : Fin m → M // RelMap R t ∧ t i = a} → (Fin m → Nb) := fun t j =>
     ⟨t.val j, by
       rcases eq_or_ne (t.val j) a with hja | hja
@@ -366,7 +372,7 @@ theorem exists_hasBoundedRelDegree_of_gaifmanDegree [Finite (Σ m, L.Relations m
   have hnb : Nat.card Nb ≤ l + 1 := by
     rw [Nat.card_coe_set_eq]
     exact ncard_insert_neighborSet_le hdeg a
-  have : Finite {t : Fin m → M // RelMap R t ∧ t i = a} := Subtype.finite
+  have : Finite {t : Fin m → M // RelMap R t ∧ t i = a} := Finite.of_injective f hinj
   have : Fintype {t : Fin m → M // RelMap R t ∧ t i = a} := Fintype.ofFinite _
   rw [relDeg, ENat.card_eq_coe_fintype_card, ← Nat.card_eq_fintype_card, Nat.cast_le]
   calc Nat.card {t : Fin m → M // RelMap R t ∧ t i = a}
@@ -437,8 +443,8 @@ private theorem hanfEquiv_exists_tupleEquiv {M : Type*} {N : Type*} [L.Structure
     let π : (Fin 1 → M) ≃ (Fin 1 → N) :=
       { toFun := fun c _ => f (c 0)
         invFun := fun c' _ => f.symm (c' 0)
-        left_inv := fun c => funext fun i => by fin_cases i; exact f.symm_apply_apply _
-        right_inv := fun c' => funext fun i => by fin_cases i; exact f.apply_symm_apply _ }
+        left_inv := fun c => funext fun i => by rw [Fin.eq_zero i]; exact f.symm_apply_apply _
+        right_inv := fun c' => funext fun i => by rw [Fin.eq_zero i]; exact f.apply_symm_apply _ }
     refine ⟨π, fun c => ?_⟩
     rw [Fin.append_right_eq_snoc, Fin.append_right_eq_snoc]
     exact hf (c 0)

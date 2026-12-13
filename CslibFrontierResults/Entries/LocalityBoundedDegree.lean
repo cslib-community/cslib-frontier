@@ -36,9 +36,12 @@ register_result "locality-bounded-degree-bndp" where
   reviewNote := "Not yet checked against fmt.pdf directly by a non-author. Locators match \
     results/libkin-2004.md and manual/sources.md (firsthand audit of fmt.pdf on 2026-11-29 UTC)."
   scope := "Finite structures (and finite nonempty structures for IsHanfLocalAt to avoid nullary \
-    empty-carrier counterexamples, matching Locality.Hanf); degree definitions (relDeg, degreeSet, \
-    structDegreeSet, HasBoundedRelDegree, HasBoundedGaifmanDegree) take cardinalities in ℕ∞ via \
-    ENat.card so infinite-degree structures are not assigned degree 0. Arity k = 0 is permitted, \
+    empty-carrier counterexamples, matching Locality.Hanf) for locality ranks, Claim 4.18, and \
+    BNDP; degree definitions (relDeg, degreeSet, structDegreeSet, HasBoundedRelDegree, \
+    HasBoundedGaifmanDegree) take cardinalities in ℕ∞ via ENat.card so infinite-degree structures \
+    are not assigned degree 0, and Lemma 4.15 (exists_hasBoundedGaifmanDegree_of_relDegree, \
+    exists_hasBoundedRelDegree_of_gaifmanDegree) holds on arbitrary (possibly infinite) structures \
+    without [Finite M]. Arity k = 0 is permitted, \
     so IsGaifmanLocalAt L 0 Q (gaifmanRank = 0) and HasBNDP L Q (degreeSet = ∅) hold vacuously for \
     every 0-ary Boolean query (Libkin restricts to m > 0); queries also omit IsoClosed \
     (Libkin Definition 2.7), making Theorems 4.11 and 4.17 slightly stronger. Theorem 4.11 proves \
