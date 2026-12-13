@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.FuzzyVOLEPSI.Soundness
 
 import CslibFrontier.Probability.MinEntropy.ChainRule
+import CslibFrontier.Probability.PMF.Subsingleton
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.UniformRelabel
@@ -21,16 +22,18 @@ import Mathlib.Tactic.NormNum.Prime
 **This is not receiver privacy.** In the cell-tagged VOLE-OPRF fuzzy matching construction
 `Cslib.Crypto.Protocols.FuzzyVOLEPSI.execDist` (after [vanBaarsenPu2025]), the sender receives the
 second-layer stores `Q_{k, j}` of every receiver query. This module proves a step toward receiver
-privacy: when the sender's points are `2δ`-separated and none lies within `L_∞` distance `δ` of
-the query point `Y k`, the table of the sender's decodings of `Q_{k, j}` at its own OPRF keys
-(`senderQueryView`) is close to uniform, in the ideal-VOLE hybrid with a polynomial second layer.
-The sender's full view also contains the stores themselves, which encode one share at `2 * δ + 1`
-hidden keys and are not uniform; simulating that view is open.
+privacy: when the sender's points lie in distinct grid cells (`Function.Injective (fun a ↦ gridCell
+δ (X a))`, in particular under `IsSeparated δ X` via `gridCell_injective_of_separated`) and no
+sender point is a cell-aligned match for query `k` (`∀ a, (a, k) ∉ cellMatches δ X Y G`), the table
+of the sender's decodings of `Q_{k, j}` at its own OPRF keys (`senderQueryView`) is close to
+uniform, in the ideal-VOLE hybrid with a polynomial second layer. The sender's full view also
+contains the stores themselves, which encode one share at `2 * δ + 1` hidden keys and are not
+uniform; simulating that view is open.
 
 The argument conditions on a round-1 sample without OPRF-key collisions. Then in every coordinate
-at most one sender point (the one in cell `G k`, by separation) hits a receiver key, and the other
+at most one sender point (the unique one in cell `G k`, if any) hits a receiver key, and the other
 decodings are jointly uniform by joint slack (`Cslib.Crypto.OKVS.vandermondeOKVS_rowsOutsideSpan`).
-Some coordinate has no hit at all, because the point in cell `G k` is farther than `δ` from `Y k`,
+Some coordinate has no hit at all, because no sender point in cell `G k` lies within `δ` of `Y k`,
 so the additive shares hide the hit coordinates' values.
 
 These are original analyses of a construction after [vanBaarsenPu2025], not statements of the
@@ -145,24 +148,25 @@ private def GoodCoord (O_P : LinearOKVS (CellKey d) F mP) (H : CellKey d → F) 
   ∀ a i, receiverOPRFKeys O_P H δ c P g (y j) i = senderOPRFKey O_P δ c (X a) j →
     cellKey δ (X a) j = ⟨g, coordWindow δ (y j) i⟩
 
-/-- If no separated sender point is within `δ` of `y`, some coordinate has no sender cell key
-among the receiver's window keys. -/
-private theorem exists_coord_no_hit [NeZero d] {y g : Fin d → ℤ} (hsep : IsSeparated δ X)
-    (hno : ∀ a, δ < distLinf (X a) y) :
+/-- If the sender's points lie in distinct grid cells and none in cell `g` lies within `δ` of `y`,
+some coordinate has no sender cell key among the receiver's window keys. -/
+private theorem exists_coord_no_hit [NeZero d] {y g : Fin d → ℤ}
+    (hinj : Function.Injective fun a ↦ gridCell δ (X a))
+    (hno : ∀ a, gridCell δ (X a) = g → δ < distLinf (X a) y) :
     ∃ j, ∀ a i, cellKey δ (X a) j ≠ ⟨g, coordWindow δ (y j) i⟩ := by
   by_cases hcell : ∃ a₀, gridCell δ (X a₀) = g
   · obtain ⟨a₀, ha₀⟩ := hcell
-    obtain ⟨j, hj⟩ := not_forall.1 (mt distLinf_le_iff.2 (not_le.2 (hno a₀)))
+    obtain ⟨j, hj⟩ := not_forall.1 (mt distLinf_le_iff.2 (not_le.2 (hno a₀ ha₀)))
     refine ⟨j, fun a i hi ↦ ?_⟩
-    obtain rfl : a = a₀ :=
-      gridCell_injective_of_separated hsep ((congrArg CellKey.cell hi).trans ha₀.symm)
+    obtain rfl : a = a₀ := hinj ((congrArg CellKey.cell hi).trans ha₀.symm)
     exact hj ((exists_coordWindow_eq_iff δ (y j) (X a j)).1 ⟨i, (congrArg CellKey.coord hi).symm⟩)
   · exact ⟨0, fun a _ hi ↦ hcell ⟨a, congrArg CellKey.cell hi⟩⟩
 
 /-- On a collision-free round-1 sample, round 2 makes the sender's decoded table exactly
 uniform. -/
 private theorem queryDist_map_view_eq_uniform [NeZero d] (hm : 2 * δ + 1 + nX ≤ mQ)
-    (hsep : IsSeparated δ X) {y g : Fin d → ℤ} (hno : ∀ a, δ < distLinf (X a) y) (target : F)
+    (hinj : Function.Injective fun a ↦ gridCell δ (X a)) {y g : Fin d → ℤ}
+    (hno : ∀ a, gridCell δ (X a) = g → δ < distLinf (X a) y) (target : F)
     {pc : (Fin d → Fin mP → F) × (Fin d → VOLECorrelation F mP)}
     (hgood : ∀ j, GoodCoord O_P H δ X y g j (pc.1 j) (pc.2 j)) :
     (queryDist O_P H (vandermondeOKVS F mQ) δ y g target pc.1 pc.2).map (fun sq j a ↦
@@ -181,7 +185,7 @@ private theorem queryDist_map_view_eq_uniform [NeZero d] (hm : 2 * δ + 1 + nX �
     refine congrArg _ (funext fun s ↦ ?_)
     rw [PMF.map_comp, PMF.pi_map]
     rfl
-  obtain ⟨jStar, hjStar⟩ := exists_coord_no_hit (g := g) hsep hno
+  obtain ⟨jStar, hjStar⟩ := exists_coord_no_hit (g := g) hinj hno
   obtain ⟨_, hxsStar, hcrossStar⟩ := hgood jStar
   have hmiss (t : F) : K jStar t = PMF.uniformOfFintype (Fin nX → F) :=
     encodeDist_decode_pi_eq_uniform O _ _ _ (vandermondeOKVS_rowsOutsideSpan
@@ -190,12 +194,12 @@ private theorem queryDist_map_view_eq_uniform [NeZero d] (hm : 2 * δ + 1 + nX �
   refine (congrArg PMF.pi (funext fun j ↦ ?_)).trans PMF.pi_uniformOfFintype
   obtain ⟨hr, hxs, hcross⟩ := hgood j
   refine bind_encodeDist_const_decode_eq_uniform hr hxs (fun a b i i' ha hb ↦ ?_) hm
-  exact gridCell_injective_of_separated hsep ((congrArg CellKey.cell (hcross a i ha.symm)).trans
+  exact hinj ((congrArg CellKey.cell (hcross a i ha.symm)).trans
     (congrArg CellKey.cell (hcross b i' hb.symm)).symm)
 
 /-- Over round 1, coordinate `j` has an OPRF-key collision for query `k` with probability at most
 `((2 * δ + 1).choose 2 + nX.choose 2 + nX * (2 * δ + 1)) / |F|`. -/
-private theorem round1_not_goodCoord_le (hsep : IsSeparated δ X)
+private theorem round1_not_goodCoord_le (hinj : Function.Injective fun a ↦ gridCell δ (X a))
     (hOP : ActiveRowsInjective O_P δ X Y G) (k : Fin nY) (j : Fin d) :
     (round1Dist O_P H δ X).toOuterMeasure
         {pc | ¬ GoodCoord O_P H δ X (Y k) (G k) j (pc.1 j) (pc.2 j)} ≤
@@ -225,7 +229,7 @@ private theorem round1_not_goodCoord_le (hsep : IsSeparated δ X)
       ((2 * δ + 1).choose 2 : ℝ≥0∞) * (Fintype.card F : ℝ≥0∞)⁻¹ :=
     (PMF.toOuterMeasure_exists_pair_le _ Finset.univ (fun c i i' ↦ r c i = r c i')
       (fun _ _ _ h ↦ h.symm) fun i _ i' _ hne ↦
-        (voleIdealDist_senderOPRF_eq_senderOPRF_prob O_P H P (hkey (Or.inr ⟨(k, i), rfl⟩)
+        (voleIdealDist_senderOPRF_eq_senderOPRF_prob O_P H (hkey (Or.inr ⟨(k, i), rfl⟩)
           (Or.inr ⟨(k, i'), rfl⟩) fun h ↦ hne (Fin.ext (by
             have := congrArg CellKey.coord h
             simp only [coordWindow] at this
@@ -236,7 +240,7 @@ private theorem round1_not_goodCoord_le (hsep : IsSeparated δ X)
       (fun _ _ _ h ↦ h.symm) fun a _ b _ hne ↦
         (voleIdealDist_receiverOPRF_eq_receiverOPRF_prob O_P (hkey (Or.inl ⟨a, rfl⟩)
           (Or.inl ⟨b, rfl⟩) fun h ↦
-            hne (gridCell_injective_of_separated hsep (congrArg CellKey.cell h)))).le).trans_eq
+            hne (hinj (congrArg CellKey.cell h)))).le).trans_eq
       (by simp)
   have h₃ : (voleIdealDist F mP).toOuterMeasure E₃ ≤
       ((nX * (2 * δ + 1) : ℕ) : ℝ≥0∞) * (Fintype.card F : ℝ≥0∞)⁻¹ := by
@@ -256,29 +260,22 @@ private theorem round1_not_goodCoord_le (hsep : IsSeparated δ X)
     _ = _ := by simp only [div_eq_mul_inv, Nat.cast_add, add_mul]
 
 /-- **Not receiver privacy.** A step toward it, in the ideal-VOLE hybrid with a polynomial second
-layer of `mQ ≥ 2 * δ + 1 + nX` slots: if the sender's points are `2δ`-separated, the first-layer
-rows separate the active keys, and no sender point is within `L_∞` distance `δ` of `Y k`, then the
+layer of `mQ ≥ 2 * δ + 1 + nX` slots: if the sender's points lie in distinct grid cells (for
+instance from `IsSeparated δ X` via `gridCell_injective_of_separated`), the first-layer rows
+separate the active keys, and no sender point is a cell-aligned match for query `k`, then the
 sender's decoded table of query `k` (`senderQueryView`) is within
 `d * ((2 * δ + 1).choose 2 + nX.choose 2 + nX * (2 * δ + 1)) / |F|` of uniform. The sender's full
 view also contains the stores `Q_{k, j}`; simulating it is open. -/
 theorem dist_senderQueryView_uniform_le (hm : 2 * δ + 1 + nX ≤ mQ)
-    (hsep : IsSeparated δ X) (hOP : ActiveRowsInjective O_P δ X Y G) {k : Fin nY}
-    (hno : ∀ a, δ < distLinf (X a) (Y k)) :
+    (hinj : Function.Injective fun a ↦ gridCell δ (X a)) (hOP : ActiveRowsInjective O_P δ X Y G)
+    {k : Fin nY} (hno : ∀ a, (a, k) ∉ cellMatches δ X Y G) :
     dist ((execDist O_P H (vandermondeOKVS F mQ) δ X Y G targets).map fun e ↦
         senderQueryView O_P (vandermondeOKVS F mQ) δ e X k)
         (PMF.uniformOfFintype (Fin d → Fin nX → F)) ≤
       d * ((((2 * δ + 1).choose 2 + nX.choose 2 + nX * (2 * δ + 1) : ℕ) : ℝ) /
         Fintype.card F) := by
   rcases Nat.eq_zero_or_pos d with rfl | hd
-  · have hconst : (execDist O_P H (vandermondeOKVS F mQ) δ X Y G targets).map (fun e ↦
-        senderQueryView O_P (vandermondeOKVS F mQ) δ e X k) =
-        PMF.uniformOfFintype (Fin 0 → Fin nX → F) := by
-      ext f
-      rw [show (fun e ↦ senderQueryView O_P (vandermondeOKVS F mQ) δ e X k) =
-            Function.const _ f from funext fun _ ↦ Subsingleton.elim _ _,
-        PMF.map_const, PMF.pure_apply_self, PMF.uniformOfFintype_apply,
-        Fintype.card_unique, Nat.cast_one, inv_one]
-    simp [hconst]
+  · simp [PMF.eq_of_subsingleton _ (PMF.uniformOfFintype _)]
   have : NeZero d := ⟨hd.ne'⟩
   let good : Set ((Fin d → Fin mP → F) × (Fin d → VOLECorrelation F mP)) :=
     {pc | ∀ j, GoodCoord O_P H δ X (Y k) (G k) j (pc.1 j) (pc.2 j)}
@@ -290,7 +287,7 @@ theorem dist_senderQueryView_uniform_le (hm : 2 * δ + 1 + nX ≤ mQ)
       (c := (((2 * δ + 1).choose 2 + nX.choose 2 + nX * (2 * δ + 1) : ℕ) : ℝ) / Fintype.card F)
       (fun pc hpc ↦ ?_) fun j _ ↦ ?_).trans_eq (by simp)
     · simpa [good] using hpc
-    · ennreal_to_real using round1_not_goodCoord_le (H := H) hsep hOP k j
+    · ennreal_to_real using round1_not_goodCoord_le (H := H) hinj hOP k j
   have hmap : (execDist O_P H (vandermondeOKVS F mQ) δ X Y G targets).map (fun e ↦
       senderQueryView O_P (vandermondeOKVS F mQ) δ e X k) =
       (round1Dist O_P H δ X).bind fun pc ↦
@@ -302,7 +299,9 @@ theorem dist_senderQueryView_uniform_le (hm : 2 * δ + 1 + nX ≤ mQ)
   rw [hmap, ← PMF.bind_const (round1Dist O_P H δ X) (PMF.uniformOfFintype (Fin d → Fin nX → F))]
   refine (PMF.dist_bind_le_of_compl_le _ _ _ good le_rfl hbad fun pc hpc _ ↦ ?_).trans_eq
     (add_zero _)
-  rw [queryDist_map_view_eq_uniform hm hsep hno _ hpc, dist_self]
+  have hno' : ∀ a, gridCell δ (X a) = G k → δ < distLinf (X a) (Y k) := fun a hcell ↦
+    lt_of_not_ge (by simpa [cellMatches, hcell] using hno a)
+  rw [queryDist_map_view_eq_uniform hm hinj hno' _ hpc, dist_self]
 
 end QueryView
 
@@ -311,9 +310,9 @@ end QueryView
 section Witness
 
 /-- Non-vacuity on the `ZMod 29` instance from `Soundness.lean`, with a five-slot second layer:
-`d = 2`, `δ = 1` over `ZMod 29`, the `2δ`-separated sender points `(0, 0), (4, 4)`, both farther
-than `1` from the second query `(2, 2)`, and a first-layer polynomial OKVS keyed through a hash
-that separates the active keys. The bound is `2 * (3 + 1 + 6) / 29 = 20 / 29 < 1`. -/
+`d = 2`, `δ = 1` over `ZMod 29`, sender points `(0, 0), (4, 4)` in distinct grid cells, neither a
+cell-aligned match for the second query `(2, 2)`, and a first-layer polynomial OKVS keyed through a
+hash that separates the active keys. The bound is `2 * (3 + 1 + 6) / 29 = 20 / 29 < 1`. -/
 private example :
     let h (p : CellKey 2) : ZMod 29 := ((5 * p.cell 0 + 11 * p.cell 1 + p.coord : ℤ) : ZMod 29)
     let O_P : LinearOKVS (CellKey 2) (ZMod 29) 2 := ⟨fun p j ↦ h p ^ (j : ℕ)⟩

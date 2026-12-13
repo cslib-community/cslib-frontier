@@ -83,6 +83,41 @@ sender's cell keys and the receiver's window keys `⟨G k, coordWindow δ (Y k j
   ∀ j, Set.InjOn O_P.row (Set.range (senderCellKeys δ X j) ∪
     Set.range fun p : Fin nY × Fin (2 * δ + 1) ↦ ⟨G p.1, coordWindow δ (Y p.1 j) p.2⟩)
 
+section Execution
+
+variable {R : Type} [CommRing R] [Fintype R] {d mP mQ nX nY : ℕ}
+  {O_P : LinearOKVS (CellKey d) R mP} {H : CellKey d → R} {O_Q : LinearOKVS R R mQ} {δ : ℕ}
+  {X : Fin nX → Fin d → ℤ} {Y G : Fin nY → Fin d → ℤ} {targets : Fin nY → R}
+
+/-- An event of one coordinate's store and correlation that has probability at most `ε` under the
+ideal VOLE functionality, for every store, has probability at most `ε` under `round1Dist`. -/
+theorem toOuterMeasure_round1Dist_le (j : Fin d)
+    {E : (Fin mP → R) → VOLECorrelation R mP → Prop} {ε : ℝ≥0∞}
+    (h : ∀ P, (voleIdealDist R mP).toOuterMeasure {c | E P c} ≤ ε) :
+    (round1Dist O_P H δ X).toOuterMeasure {pc | E (pc.1 j) (pc.2 j)} ≤ ε := by
+  refine PMF.toOuterMeasure_bind_le _ _ _ fun P ↦ ?_
+  rw [PMF.toOuterMeasure_map_apply, show (P, ·) ⁻¹' {pc : (Fin d → Fin mP → R) ×
+      (Fin d → VOLECorrelation R mP) | E (pc.1 j) (pc.2 j)} = (fun c ↦ c j) ⁻¹' {c | E (P j) c}
+      from rfl, ← PMF.toOuterMeasure_map_apply, PMF.pi_map_eval]
+  exact h (P j)
+
+/-- Any statistic of an execution that reads only round 1 and query `k` factors through round 1 and
+round 2 of query `k`. -/
+theorem execDist_map_query {β : Type*} (k : Fin nY)
+    (f : (Fin d → Fin mP → R) × (Fin d → VOLECorrelation R mP) →
+      (Fin d → R) × (Fin d → Fin mQ → R) → β) :
+    (execDist O_P H O_Q δ X Y G targets).map
+        (fun e ↦ f (e.storeP, e.vole) (e.shares k, e.storeQ k)) =
+      (round1Dist O_P H δ X).bind fun pc ↦
+        (queryDist O_P H O_Q δ (Y k) (G k) (targets k) pc.1 pc.2).map (f pc) := by
+  rw [execDist, PMF.map_bind]
+  refine congrArg _ (funext fun pc ↦ ?_)
+  rw [PMF.map_comp, ← PMF.pi_map_eval
+    (fun k ↦ queryDist O_P H O_Q δ (Y k) (G k) (targets k) pc.1 pc.2) k, PMF.map_comp]
+  rfl
+
+end Execution
+
 section Soundness
 
 variable {F : Type} [Field F] [Fintype F] {d mP mQ nX nY : ℕ}
@@ -100,18 +135,6 @@ private theorem exists_cellKey_ne_of_not_mem {a : Fin nX} {k : Fin nY}
     exact (exists_coordWindow_eq_iff δ (Y k j) (X a j)).1 ⟨i, (congrArg CellKey.coord hi).symm⟩
   · obtain ⟨j, _⟩ := Function.ne_iff.1 hcell
     exact ⟨j, fun _ hi ↦ hcell (congrArg CellKey.cell hi)⟩
-
-/-- An event of one coordinate's store and correlation that has probability at most `ε` under the
-ideal VOLE functionality, for every store, has probability at most `ε` under `round1Dist`. -/
-theorem toOuterMeasure_round1Dist_le (j : Fin d)
-    {E : (Fin mP → F) → VOLECorrelation F mP → Prop} {ε : ℝ≥0∞}
-    (h : ∀ P, (voleIdealDist F mP).toOuterMeasure {c | E P c} ≤ ε) :
-    (round1Dist O_P H δ X).toOuterMeasure {pc | E (pc.1 j) (pc.2 j)} ≤ ε := by
-  refine PMF.toOuterMeasure_bind_le _ _ _ fun P ↦ ?_
-  rw [PMF.toOuterMeasure_map_apply, show (P, ·) ⁻¹' {pc : (Fin d → Fin mP → F) ×
-      (Fin d → VOLECorrelation F mP) | E (pc.1 j) (pc.2 j)} = (fun c ↦ c j) ⁻¹' {c | E (P j) c}
-      from rfl, ← PMF.toOuterMeasure_map_apply, PMF.pi_map_eval]
-  exact h (P j)
 
 /-- If one coordinate of an independent product is uniform after `f jStar`, then the sum
 `∑ j, f j (x j)` is uniform. -/
@@ -147,21 +170,6 @@ private theorem queryDist_map_sum_eq_uniform (hOQ : O_Q.HasSlack (2 * δ + 1))
   drop_uniform with s
   exact pi_map_sum_eq_uniform _ (fun j Q ↦ O_Q.decode Q (senderOPRFKey O_P δ (c j) x j)) jStar
     (encodeDist_decode_eq_uniform O_Q _ _ _ (hOQ _ _ fun ⟨i, hi⟩ ↦ hmiss i hi))
-
-/-- Any statistic of an execution that reads only round 1 and query `k` factors through round 1 and
-round 2 of query `k`. -/
-theorem execDist_map_query {β : Type*} (k : Fin nY)
-    (f : (Fin d → Fin mP → F) × (Fin d → VOLECorrelation F mP) →
-      (Fin d → F) × (Fin d → Fin mQ → F) → β) :
-    (execDist O_P H O_Q δ X Y G targets).map
-        (fun e ↦ f (e.storeP, e.vole) (e.shares k, e.storeQ k)) =
-      (round1Dist O_P H δ X).bind fun pc ↦
-        (queryDist O_P H O_Q δ (Y k) (G k) (targets k) pc.1 pc.2).map (f pc) := by
-  rw [execDist, PMF.map_bind]
-  refine congrArg _ (funext fun pc ↦ ?_)
-  rw [PMF.map_comp, ← PMF.pi_map_eval
-    (fun k ↦ queryDist O_P H O_Q δ (Y k) (G k) (targets k) pc.1 pc.2) k, PMF.map_comp]
-  rfl
 
 /-- **Out-of-ball uniformity in the ideal-VOLE hybrid.** If `(a, k)` is not a cell-aligned match,
 the sender's evaluation of query `k` at `X a` is within `(2 * δ + 1) / |F|` of uniform, whatever
