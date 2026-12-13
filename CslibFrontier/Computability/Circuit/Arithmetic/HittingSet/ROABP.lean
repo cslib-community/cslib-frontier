@@ -41,8 +41,9 @@ The construction proceeds in three stages following [AgrawalGurjarKorwarSaxena20
    `MvPolynomial.aeval_X_pow_ne_zero_of_isolates` ([AgrawalGurjarKorwarSaxena2015, Lemma 6]) turns
    an isolating weight into a nonzero univariate polynomial in `τ`, evaluated on the first
    `n δ (B + p) ^ ⌈lg n⌉ + 1` points (`isHittingSet_roabpHittingSet`, `card_roabpHittingSet_le`,
-   `roabpPrime_le`). The library defines the finite set noncomputably; the timed generator of
-   [AgrawalGurjarKorwarSaxena2015, Theorem 1] remains open (#891).
+   `roabpPrime_le`). This module defines the finite set noncomputably; the computable,
+   quasipolynomial-time generator of [AgrawalGurjarKorwarSaxena2015, Theorem 1] is in
+   `CslibFrontier/Computability/Circuit/Arithmetic/HittingSet/ROABPGenerator.lean`.
 
 ## Main definitions
 
@@ -424,17 +425,13 @@ noncomputable def levelLists (p L : ℕ) : Finset (List ℕ) :=
   (range (L + 1)).biUnion fun k =>
     (Fintype.piFinset fun _ : Fin k => range p).image List.ofFn
 
-theorem mem_levelLists {p L : ℕ} {a : List ℕ} (hlen : a.length ≤ L) (ha : ∀ x ∈ a, x < p) :
-    a ∈ levelLists p L := by
-  classical
-  refine mem_biUnion.2 ⟨a.length, mem_range.2 (Nat.lt_succ_of_le hlen), mem_image.2
-    ⟨fun i => a.get i, Fintype.mem_piFinset.2 fun i => mem_range.2 (ha _ (a.get_mem i)),
-      List.ofFn_get a⟩⟩
-
-theorem mem_levelLists_iff {p L : ℕ} {a : List ℕ} :
+theorem mem_levelLists {p L : ℕ} {a : List ℕ} :
     a ∈ levelLists p L ↔ a.length ≤ L ∧ ∀ x ∈ a, x < p := by
   classical
-  refine ⟨fun h => ?_, fun ⟨hlen, ha⟩ => mem_levelLists hlen ha⟩
+  refine ⟨fun h => ?_, fun ⟨hlen, ha⟩ => mem_biUnion.2 ⟨a.length,
+    mem_range.2 (Nat.lt_succ_of_le hlen), mem_image.2 ⟨fun i => a.get i,
+      Fintype.mem_piFinset.2 fun i => mem_range.2 (ha _ (a.get_mem i)),
+      List.ofFn_get a⟩⟩⟩
   rcases mem_biUnion.1 h with ⟨k, hk, hmem⟩
   rcases mem_image.1 hmem with ⟨f, hf, rfl⟩
   refine ⟨by simpa only [List.length_ofFn] using Nat.lt_succ_iff.1 (mem_range.1 hk), fun x hx => ?_⟩
@@ -472,7 +469,7 @@ theorem mem_roabpHittingSet {v : Fin n → F} :
           v = fun i => (τ : F) ^ levelWeight (roabpPrime n w δ)
             (n * δ * roabpPrime n w δ + 1) a i := by
   classical
-  simp only [roabpHittingSet, mem_image, mem_product, mem_levelLists_iff, mem_range, Prod.exists]
+  simp only [roabpHittingSet, mem_image, mem_product, mem_levelLists, mem_range, Prod.exists]
   exact ⟨fun ⟨a, τ, ⟨⟨hlen, ha⟩, hτ⟩, hv⟩ => ⟨a, hlen, ha, τ, hτ, hv.symm⟩,
     fun ⟨a, hlen, ha, τ, hτ, hv⟩ => ⟨a, τ, ⟨⟨hlen, ha⟩, hτ⟩, hv.symm⟩⟩
 
@@ -535,7 +532,8 @@ theorem isHittingSet_roabpHittingSet [CharZero F] :
   obtain ⟨k, hk, rfl⟩ := mem_image.1 hx
   rw [Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval]
   exact not_ne_iff.1 fun hne' => hall ⟨fun i => (k : F) ^ c i,
-    mem_image.2 ⟨(a, k), mem_product.2 ⟨mem_levelLists hlen hap, hk⟩, rfl⟩, by simpa using hne'⟩
+    mem_image.2 ⟨(a, k), mem_product.2 ⟨mem_levelLists.2 ⟨hlen, hap⟩, hk⟩, rfl⟩,
+    by simpa using hne'⟩
 
 variable (F n w δ) in
 /-- The hitting set has at most `(⌈lg n⌉ + 1) p ^ ⌈lg n⌉ (n δ (B + p) ^ ⌈lg n⌉ + 1)` points,
