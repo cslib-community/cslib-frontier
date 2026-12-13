@@ -29,12 +29,6 @@ alongside the adversary's own advice, the bounded-word hybrid steps
 `NonuniformINDCPA.nonuniformINDCPAOn_bitwiseEncrypt`) require only `PolynomiallyBounded maxLen`
 (no computability assumption on `maxLen`).
 
-## Main definitions
-
-* `Cslib.Crypto.Encryption.advisedBitwiseToSingle`: advised single-bit coordinate-hybrid reduction
-  wrapping an `AdvisedAdversaryOf (List Bool)` and reading the length bound and adversary advice
-  from one packed advice word.
-
 ## Main results
 
 * `Cslib.Crypto.Encryption.NonuniformINDCPA.nonuniformINDCPAOn_bitwiseEncrypt`: bounded-length
@@ -85,7 +79,7 @@ private theorem polynomiallyBounded_bitwiseHybridAdvice {maxLen : ℕ → ℕ}
 /-- Advised single-bit coordinate-hybrid reduction wrapping an advised word adversary. The packed
 advice word `a` carries `(m, innerAdv)` under `encProd encUnary encBits`: `m` is read as
 `(undelimit a).length`, and `innerAdv` is read as `dropDelimited a`. -/
-noncomputable def advisedBitwiseToSingle
+private noncomputable def advisedBitwiseToSingle
     (valid : ℕ → List Bool → List Bool → List Bool → List Bool → Bool)
     (encrypt : ℕ → List Bool → Bool → ProbComp (List Bool))
     (maxLen : ℕ → List Bool → ℕ)
