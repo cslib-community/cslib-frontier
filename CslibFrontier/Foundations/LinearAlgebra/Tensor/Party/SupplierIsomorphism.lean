@@ -31,25 +31,7 @@ public section
 open Module Finset
 namespace Cslib.PartyTensor
 
-variable {K : Type*} [Field K] {I : Type} [Fintype I] [DecidableEq I] [Nonempty I]
-
-/-- A global nonzero scalar can be absorbed into one leg of a tensor. -/
-theorem antisymmRel_withEntry_mul (T : PartyTensor K I) {c : K} (hc : c ≠ 0) :
-    AntisymmRel (· ≤ ·) (T.withEntry fun x => c * T.entry x) T := by
-  let i := Classical.choice ‹Nonempty I›
-  have hp (a : K) : (∏ j : I, if j = i then a else 1) = a := by simp
-  constructor
-  · apply le_of_map (s := T.withEntry (fun x => c * T.entry x)) (t := T)
-      (fun j _ => if j = i then c else 1) (fun _ x => x)
-    intro x
-    change c * T.entry x = (∏ j, if j = i then c else 1) * T.entry x
-    rw [hp]
-  · apply le_of_map (s := T) (t := T.withEntry (fun x => c * T.entry x))
-      (fun j _ => if j = i then c⁻¹ else 1) (fun _ x => x)
-    intro x
-    change T.entry x = (∏ j, if j = i then c⁻¹ else 1) * (c * T.entry x)
-    rw [hp, inv_mul_cancel_left₀ hc]
-
+variable {K : Type*} [Field K]
 variable {n : ℕ} {E : Type*} [AddCommGroup E] [Module K E]
 variable {X : Fin n → Type*} [∀ i, AddCommGroup (X i)] [∀ i, Module K (X i)]
     [∀ i, FiniteDimensional K (X i)]
@@ -72,7 +54,7 @@ theorem exteriorSectorTensor_volume_equiv [Nonempty (Fin n)] (A : ∀ i, X i →
       apply he
     exact congrArg T.withEntry hfun
   rw [hentry]
-  exact antisymmRel_withEntry_mul T hc
+  exact antisymmRel_withEntry_mul T (isUnit_iff_ne_zero.mpr hc)
 
 variable {H : Type*} [AddCommGroup H] [Module K H]
 
