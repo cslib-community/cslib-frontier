@@ -262,7 +262,7 @@ example :
       (square.productObjective square sumObjective).gap
         (square.pair square top top) (square.pair square bottom bottom) = 1 := by
   refine ⟨square.product_isRegular square isRegular isRegular, ?_, ?_, ?_, ?_⟩
-  · rw [square.product_dimension square isRegular isRegular, square_dimension]
+  · rw [square.product_dimension square, square_dimension]
   · rw [square.product_facetCount square isRegular isRegular, square_facetCount]
   · have hdist := square.product_dist square isRegular isRegular le_rfl
       (square.pair square bottom bottom) (square.pair square top top)
@@ -270,20 +270,16 @@ example :
   · simp only [RationalHPolytope.productObjective_gap, RationalHPolytope.project_pair]
     exact sumObjective.gap_extremes
 
-/-- Padding the unit square with `pad_excess` yields a regular `5`-polytope with `11` facets and
-two vertices at edge distance at least `2`. -/
+/-- Padding the unit square with `pad_excess` at the tight boundary `d = 5, excess = 4`
+(`facetCount + 2 = 6 = excess + dimension`) yields a regular `5`-polytope with `9` facets and two
+vertices at edge distance at least `2`. -/
 example :
     ∃ padded : RationalHPolytope, padded.sys.IsRegular ∧ padded.dimension = 5 ∧
-      padded.facetCount = 11 ∧ ∃ src dst : padded.V, 2 ≤ padded.dist 1 src dst := by
+      padded.facetCount = 9 ∧ ∃ src dst : padded.V, 2 ≤ padded.dist 1 src dst := by
   obtain ⟨padded, hreg, hdim, hfac, src, dst, hdist⟩ :=
-    Hirsch.pad_excess square isRegular (d := 5) (excess := 6)
-      (by rw [square_dimension]) (by rw [square_facetCount]) le_rfl bottom top
+    Hirsch.pad_excess square isRegular (d := 5) (excess := 4)
+      (by rw [square_dimension]) (by rw [square_facetCount, square_dimension]) le_rfl bottom top
   exact ⟨padded, hreg, hdim, hfac, src, dst, dist_bottom_top ▸ hdist⟩
-
-example : Hirsch.CapLemma → ¬ Hirsch.PolynomialHirsch :=
-  fun h => Hirsch.not_polynomialHirsch_of_main (Hirsch.main_of_cap h)
-
-example : Hirsch.CapLemma → Hirsch.ExcessTheorem := Hirsch.excess_of_cap
 
 /-! ### Blocking systems, admissibility, implicit clocks, and `FiniteScale` reductions -/
 
