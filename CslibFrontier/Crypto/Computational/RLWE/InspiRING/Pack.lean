@@ -101,7 +101,7 @@ namespace Cslib.Crypto.RLWE.InspiRING
 
 section
 
-open Cslib Cslib.Crypto Cslib.Crypto.RLWE
+open Cslib Cslib.Negacyclic Cslib.Crypto Cslib.Crypto.RLWE
 open scoped Matrix
 
 /-! ### Negacyclic Reversal and LWE Inner-Product Embedding -/
@@ -436,7 +436,7 @@ end
 
 section
 
-open Cslib Cslib.Crypto Cslib.Crypto.RLWE
+open Cslib Cslib.Negacyclic Cslib.Crypto Cslib.Crypto.RLWE
 open scoped Matrix
 
 /-! ### Shared LWE Query Ciphertexts -/

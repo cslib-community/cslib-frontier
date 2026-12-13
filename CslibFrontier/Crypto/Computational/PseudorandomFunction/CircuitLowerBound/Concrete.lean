@@ -16,27 +16,26 @@ import CslibFrontier.Crypto.Game.Linear
 # Concrete security for the Boolean-PRF `2n - 2` circuit lower bound
 
 Query-bounded concrete counterparts of
-`CslibFrontier.Crypto.Computational.PseudorandomFunction.CircuitLowerBound`, using
+`CslibFrontier.Crypto.Computational.PseudorandomFunction.CircuitLowerBound` for arbitrary Boolean
+function ensembles `D : ∀ n, PMF (BooleanFunction n)`, using
 `Cslib.Crypto.Game.IndistinguishableWithin` and `Cslib.Crypto.Game.WithinQueries`:
 
-* **Concrete first-bit PRF transfer**: `indistinguishableWithin_booleanPRF_withinQueries_of_prf`
-  transfers any `q`-query `Game.WithinQueries` bound for `prfRealGame id family` to
-  `booleanPRFRealGame (prfFirstBitEnsemble family)` using `isQueryBounded_firstBitDistinguisher`.
-  Note that `Game.WithinQueries` leaves runtime unbounded, so keyed length-preserving word PRFs
-  with `n`-bit keys are only non-trivial for `q ≤ 1`, whereas Boolean ensembles `D` admit
-  unbounded-time query-bounded instantiations (such as uniform or `4 * n ^ 3`-wise independent
-  functions).
 * **Finite-`n` `B₂`-circuit complexity bounds**: the unconditional advantage inequality
   `prob_complexity_lt_two_mul_sub_two_le_advantage` (`5 ≤ n`), plus the query-bounded concrete
   counterparts after [FanLiYang2022], §7.1, Theorem 7.5:
   `prob_complexity_lt_two_mul_sub_two_le_withinQueries` and
   `exists_mem_support_two_mul_sub_two_le_complexity_withinQueries` (discharging query counts via
-  `isQueryBounded_isolatedVarDistinguisher` and `isQueryBounded_criticalPathDistinguisher`; because
-  `Game.WithinQueries` leaves runtime unbounded, these cover query-bounded Boolean ensembles rather
-  than computational PRFs, whose registered endpoint is
-  `BooleanPRF.eventually_exists_mem_support_two_mul_sub_two_le_complexity`). Note that the
-  `criticalPathDistinguisher` ideal-game slack `n ^ 2 * ((1 / 2) ^ n + (7 / 8) ^ n)` drops below
-  `1` only for `n ≥ 62` (`≈ 0.976` at `n = 62`, compared to `≈ 13.604` at `n = 5`).
+  `isQueryBounded_isolatedVarDistinguisher` and `isQueryBounded_criticalPathDistinguisher`). Because
+  `Game.WithinQueries` leaves runtime unbounded, these cover information-theoretic / query-bounded
+  Boolean ensembles (such as uniform or `(4 * n ^ 3)`-wise independent functions) rather than
+  `n`-bit-key computational word PRFs, whose computational bridge is
+  `PseudorandomFunction.booleanPRF` and whose registered endpoint is
+  `BooleanPRF.eventually_exists_mem_support_two_mul_sub_two_le_complexity` in `CircuitLowerBound`
+  (and whose finite-`n` first-bit games connect directly to
+  `prob_complexity_lt_two_mul_sub_two_le_advantage` via `booleanPRFRealGame_prfFirstBitEnsemble_eq`
+  and `booleanPRFIdealGame_eq_prfIdealGame`). Note that the `criticalPathDistinguisher` ideal-game
+  slack `n ^ 2 * ((1 / 2) ^ n + (7 / 8) ^ n)` drops below `1` only for `n ≥ 62` (`≈ 0.976` at
+  `n = 62`, compared to `≈ 13.604` at `n = 5`).
 * **Exact concrete distinguishing attacks**: `zeroInputDistinguisher` (querying `List.replicate n
   false` once, genuinely rejecting empty oracle replies, and achieving advantage `1 / 2`) together
   with subtraction-free positive additive advantage lower bounds and `Game.WithinQueries`
@@ -49,8 +48,6 @@ Query-bounded concrete counterparts of
 
 ## Main results
 
-* `Cslib.Crypto.indistinguishableWithin_booleanPRF_withinQueries_of_prf`: `Game.WithinQueries`
-  first-bit PRF transfer.
 * `Cslib.Crypto.prob_complexity_lt_two_mul_sub_two_le_advantage`,
   `Cslib.Crypto.prob_complexity_lt_two_mul_sub_two_le_withinQueries`,
   `Cslib.Crypto.exists_mem_support_two_mul_sub_two_le_complexity_withinQueries`: unconditional
@@ -82,29 +79,6 @@ namespace Cslib.Crypto
 
 open Probability Circuits Circuits.Boolean
 open scoped BigOperators ENNReal NNReal
-
-/-! ### Concrete first-bit PRF transfer -/
-
-/-- Query-bounded concrete first-bit PRF transfer (`Game.WithinQueries`): every `q`-query bound
-`ε n q` on `prfRealGame id family` transfers verbatim to
-`booleanPRFRealGame (prfFirstBitEnsemble family)` at every `0 < n` (and `1` at `n = 0`) using
-`isQueryBounded_firstBitDistinguisher`. -/
-theorem indistinguishableWithin_booleanPRF_withinQueries_of_prf
-    {family : List Bool → List Bool → List Bool}
-    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    {ε : ℕ → ℕ → ℝ≥0}
-    (hprf : Game.IndistinguishableWithin
-      (fun adversary n => ProbComp.eval (prfRealGame id family adversary n))
-      (fun adversary n => ProbComp.eval (prfIdealGame id id adversary n))
-      Game.WithinQueries ε) :
-    Game.IndistinguishableWithin (booleanPRFRealGame (prfFirstBitEnsemble family))
-      booleanPRFIdealGame Game.WithinQueries (fun n q => if n = 0 then 1 else ε n q) := by
-  intro n q adversary hw
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simpa only [↓reduceIte] using Game.advantage_le_one _ _
-  · simp only [hn.ne', ↓reduceIte, booleanPRFRealGame_prfFirstBitEnsemble_eq hlen adversary hn,
-      booleanPRFIdealGame_eq_prfIdealGame adversary hn]
-    exact hprf n q (firstBitDistinguisher adversary) (isQueryBounded_firstBitDistinguisher hw)
 
 /-! ### Finite-`n` `2 * n - 2` `B₂`-circuit lower bounds -/
 

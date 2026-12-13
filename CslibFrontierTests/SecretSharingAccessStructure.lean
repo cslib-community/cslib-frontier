@@ -9,9 +9,14 @@ import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Basic
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Designs
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Privacy
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Shamir
+import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.SingletonView
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.Uniform.Translate
 import Mathlib.Algebra.Field.ZMod
+import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.TwoOutOfN
+import Mathlib.Tactic.NormNum
+import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.AllOutOfR
+import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.FieldOps
 
 /-!
 # Tests for General Access-Structure Secret Sharing and Distribution Designs
@@ -585,3 +590,359 @@ example :
   exact one_ne_zero hview
 
 end CslibFrontierTests.SecretSharingAccessStructure
+
+/-! ### Two-party source boundaries -/
+
+section
+
+open Cslib.Crypto.Protocols.SecretSharing
+open Cslib.Probability
+open Cslib.Crypto.Protocols.SecretSharing.ImperfectRandomness
+open scoped Cslib.Probability.PMF
+
+namespace CslibFrontierTests.ImperfectRandomness
+
+private abbrev V4 := GaloisField 2 2
+noncomputable local instance : Fintype V4 := Fintype.ofFinite _
+noncomputable local instance : DecidableEq V4 := Classical.decEq _
+
+private theorem card_v4 : Fintype.card V4 = 4 := by
+  rw [← Nat.card_eq_fintype_card, GaloisField.card 2 2 (by decide)]
+  norm_num
+
+example : (keys (∅ : Finset V4)).card = 8 := by
+  classical
+  rw [card_keys, Finset.card_empty, card_v4]
+
+example : (keys (Finset.univ : Finset V4)).card = 4 := by
+  classical
+  rw [card_keys, Finset.card_univ, card_v4]
+
+/-- The two-element field cannot supply the required third slope. -/
+example : ¬∃ α : ZMod 2, α ≠ 0 ∧ α ≠ 1 := by decide
+
+-- With no parties, even a vacuous singleton hypothesis yields the same empty view.
+example :
+    AccessStructure.viewDistOf (PMF.pure ()) (fun (_ : Unit) (m : Bool) (_ : Fin 0) => m)
+        ∅ false =
+      AccessStructure.viewDistOf (PMF.pure ()) (fun (_ : Unit) (m : Bool) (_ : Fin 0) => m)
+        ∅ true :=
+  AccessStructure.viewDistOf_eq_of_card_le_one _ _ _ (by decide) _ _ fun j _ => Fin.elim0 j
+
+-- Party true sees the secret, but the singleton coalition at false has a different share type.
+private def dependentShare (_ : Unit) (m : Bool) : (j : Bool) → (if j then Bool else Unit) :=
+  fun j => match j with
+  | false => ()
+  | true => m
+
+example :
+    AccessStructure.viewDistOf (PMF.pure ()) dependentShare {false} false =
+      AccessStructure.viewDistOf (PMF.pure ()) dependentShare {false} true := by
+  apply AccessStructure.viewDistOf_eq_of_card_le_one _ _ _ (by decide)
+  intro j hj
+  obtain rfl : j = false := Finset.mem_singleton.mp hj
+  rfl
+
+-- Concrete executable evaluation of `shareCircuit` and `reconstructCircuit` over `ZMod 5`
+-- (`α = 2`, secret `m = 3`, index `i = 4`, plus non-trivial inverse `α = 3`, `m = 3`, `i = 1`).
+example :
+    let I := Cslib.Circuits.arithInterpretation (ZMod 5)
+    let sc (br : Option Branch) := (shareCircuit (2 : ZMod 5) br).eval I ![3, 4]
+    let rc (t₁ t₂ : Bool) (x y : ZMod 5) := (reconstructCircuit (2 : ZMod 5) t₁ t₂).eval I ![x, y] 0
+    (sc (some .central) 0 = 2 ∧ sc (some .central) 1 = 1) ∧
+    (sc (some .left) 0 = 2 ∧ sc (some .left) 1 = 4 ∧ rc false true 2 4 = 3) ∧
+    (sc (some .right) 0 = 4 ∧ sc (some .right) 1 = 1 ∧ rc true false 4 1 = 3) ∧
+    (sc none 0 = 2 ∧ sc none 1 = 1) ∧
+    rc true true 4 1 = 0 ∧
+    ((shareCircuit (3 : ZMod 5) (some .central)).eval I ![3, 1] 0 = 4 ∧
+     (shareCircuit (3 : ZMod 5) (some .central)).eval I ![3, 1] 1 = 1) := by
+  decide
+
+example :
+    let I := Cslib.Circuits.arithInterpretation (ZMod 5)
+    (reconstructCircuit (2 : ZMod 5) false false).eval I ![2, 1] 0 = 3 ∧
+      (reconstructCircuit (3 : ZMod 5) false false).eval I ![4, 1] 0 = 3 := by
+  have h2 : ((2 : ZMod 5) - 1)⁻¹ = 1 := by
+    rw [show (2 : ZMod 5) - 1 = 1 by decide, inv_one]
+  have h3 : ((3 : ZMod 5) - 1)⁻¹ = 3 := by
+    rw [show (3 : ZMod 5) - 1 = 2 by decide]
+    exact inv_eq_of_mul_eq_one_right (by decide)
+  dsimp only [reconstructCircuit]
+  rw [h2, h3]
+  decide
+
+-- Unified literal-bit Theorem 1.1 instance at `b = 2`: sharing (`shareC`) and reconstruction
+-- (`recC`) each run in `≤ 3` field operations and compose to round-trip every 2-bit message on
+-- every 4-bit key.
+example :
+    ∃ (scheme : AccessScheme (Fin 2 → Bool) (Fin 4 → Bool) Bool (fun _ => Fin 3 → Bool))
+      (em : V4 ≃ (Fin 2 → Bool))
+      (shareC : Option Branch → Cslib.Circuits.Circuit (Cslib.Circuits.arithSignature V4) 2 2)
+      (recC : Bool → Bool → Cslib.Circuits.Circuit (Cslib.Circuits.arithSignature V4) 2 1),
+      (∀ br, (shareC br).innerSize ≤ 3) ∧
+      (∀ t₁ t₂, (recC t₁ t₂).innerSize ≤ 3) ∧
+      ∀ k m,
+        let pk := (encodePaddedKey em).symm k
+        let out := (shareC pk.branch).eval (Cslib.Circuits.arithInterpretation V4)
+          ![em.symm m, pk.index]
+        let s₀ := encodeShare em (tagShare (shareTags pk.branch).1 (out 0))
+        let s₁ := encodeShare em (tagShare (shareTags pk.branch).2 (out 1))
+        scheme.share k m false = s₀ ∧ scheme.share k m true = s₁ ∧
+        em ((recC (s₀ 0) (s₁ 0)).eval (Cslib.Circuits.arithInterpretation V4)
+          ![em.symm (Fin.tail s₀), em.symm (Fin.tail s₁)] 0) = m := by
+  obtain ⟨_, scheme, em, shareC, recC, hacc, _, _, _, _, hshC, hrecC, hsh, hrec⟩ :=
+    binary_string_separation_with_field_ops 2 (by decide)
+  refine ⟨scheme, em, shareC, recC, hshC, hrecC, fun k m => ?_⟩
+  obtain ⟨h0, h1⟩ := hsh k m
+  have hcorr := scheme.correct k m Finset.univ (by rw [hacc]; simp)
+  rw [hrec, h0, h1] at hcorr
+  exact ⟨h0, h1, hcorr⟩
+
+end CslibFrontierTests.ImperfectRandomness
+
+end
+
+/-! ### Odd-source extraction boundaries -/
+
+section
+
+open Finset Cslib.Probability
+open scoped Cslib.Probability.PMF
+open Cslib.Crypto.Protocols.SecretSharing.ImperfectRandomness
+
+namespace CslibFrontierTests.OddSources
+
+private def small : Finset (Fin 3) := {0}
+private def large : Finset (Fin 3) := {1, 2}
+
+private theorem small_ne : small.Nonempty := by decide
+private theorem small_compl_ne : (univ \ small).Nonempty := by decide
+private theorem large_ne : large.Nonempty := by decide
+private theorem large_compl_ne : (univ \ large).Nonempty := by decide
+
+-- A half-index choice gives three keys and true probability exactly 1/3.
+example : (OddSources.keys small ({0} : Finset (Fin 2))).card = 3 := by decide
+
+example : (((OddSources.source small small_ne small_compl_ne ({0} : Finset (Fin 2))).map
+    (fun k => decide (k.index ∈ ({0} : Finset (Fin 2))))) true).toReal = 1 / 3 := by
+  rw [OddSources.source_index_probability]
+  norm_num [OddSources.indexCount, small, Fin.sum_univ_succ, OddSources.card_keys]
+
+-- The larger class can equally well be the class selected inside T.
+example : (((OddSources.source large large_ne large_compl_ne ({0} : Finset (Fin 2))).map
+    (fun k => decide (k.index ∈ ({0} : Finset (Fin 2))))) true).toReal = 2 / 3 := by
+  rw [OddSources.source_index_probability]
+  norm_num [OddSources.indexCount, large, Fin.sum_univ_succ, OddSources.card_keys]
+
+-- Matching all-source bounds and attained equality in the reversed orientation.
+example : ∃ g : Fin 4 → Bool,
+    (∀ T, dist ((OddSources.source large large_ne large_compl_ne T).map (fun k => g k.index))
+      (PMF.uniformOfFintype Bool) ≤ (1 : ℝ) / 6) ∧
+    (∃ T, dist ((OddSources.source large large_ne large_compl_ne T).map (fun k => g k.index))
+      (PMF.uniformOfFintype Bool) = (1 : ℝ) / 6) := by
+  obtain ⟨g, _, hu, T, ht⟩ := OddSources.exists_tight_index_extractor
+    (I := Fin 4) large large_ne large_compl_ne 1 (Or.inr (by decide)) (by decide)
+  exact ⟨g, by norm_num at hu; exact hu, T, by norm_num at ht; exact ht⟩
+
+-- A singleton index has no balanced bit and cannot attain the even-index upper bound.
+example (g : Fin 1 → Bool) :
+    dist ((source (∅ : Finset (Fin 1))).map (fun k => g k.index))
+      (PMF.uniformOfFintype Bool) = (1 : ℝ) / 2 := by
+  have he : (fun k : Key (Fin 1) => g k.index) = fun _ => g 0 := by
+    funext k
+    rw [Fin.eq_zero k.index]
+  rw [he]
+  have hm := PMF.map_const (source (∅ : Finset (Fin 1))) (g 0)
+  rw [← Function.const_def] at hm
+  rw [hm, PMF.dist_uniformOfFintype_bool]
+  cases hg : g 0 <;> norm_num [PMF.pure_apply]
+
+-- All three ambient branches are present across the two extreme original sources.
+example : keys (univ : Finset (Fin 4)) ∪ keys ∅ = univ := by
+  ext ⟨b, i⟩
+  cases b <;> simp
+
+-- Even branch cardinality permits perfect extraction on every source in this class.
+example : ∃ ext : OddSources.Key (Bool × Bool) (Fin 1) → Bool, ∀ T : Finset (Fin 1),
+    dist ((OddSources.source ({(false, false), (false, true)} : Finset (Bool × Bool))
+      (by decide) (by decide) T).map ext) (PMF.uniformOfFintype Bool) = 0 := by
+  refine ⟨fun k => k.branch.2, ?_⟩
+  intro T
+  rw [PMF.dist_uniformOfFintype_bool, PMF.map_apply_toReal,
+    ← (OddSources.productEquiv (Bool × Bool) (Fin 1)).sum_comp]
+  fin_cases T <;>
+    norm_num [OddSources.source, OddSources.productEquiv, PMF.uniformOfFinset_apply,
+      OddSources.card_keys, Fintype.sum_prod_type,
+      Fintype.sum_bool, Fin.sum_univ_succ]
+
+end CslibFrontierTests.OddSources
+
+end
+
+/-! ### Two-out-of-n sharing boundaries -/
+
+section
+
+open Cslib.Crypto.Protocols.SecretSharing.ImperfectRandomness
+open Cslib.Crypto.Protocols.SecretSharing
+open Cslib.Crypto.Protocols.SecretSharing.ImperfectRandomness.TwoOutOfN
+open Cslib.Probability Finset
+open scoped Cslib.Probability.PMF
+
+namespace TwoOutOfNTests
+
+/-- The four-element binary field used by the boundary clients. -/
+private abbrev V := GaloisField 2 2
+noncomputable local instance : Fintype V := Fintype.ofFinite _
+noncomputable local instance : DecidableEq V := Classical.decEq _
+
+private theorem field_card : Fintype.card V = 4 := by
+  rw [← Nat.card_eq_fintype_card, GaloisField.card 2 2 (by decide)]
+  norm_num
+
+private theorem slope_exists : ∃ α : Fin 3 → V, Function.Injective α ∧ ∀ j, α j ≠ 0 :=
+  exists_slopes (by rw [field_card]; decide)
+
+private noncomputable def α : Fin 3 → V := Classical.choose slope_exists
+private theorem slope_injective : Function.Injective α := (Classical.choose_spec slope_exists).1
+private theorem slope_nonzero : ∀ j, α j ≠ 0 := (Classical.choose_spec slope_exists).2
+
+-- An actual literal-bit scheme reconstructs from parties 0 and 2 at n=3, b=2.
+example : ∃ scheme : AccessScheme (Fin 2 → Bool) (Key 3 V) (Fin 3) (fun _ => Fin 3 → Bool),
+    ∀ m k, scheme.reconstruct {0, 2} (fun i => scheme.share k m i.val) = m := by
+  obtain ⟨scheme, haccess, _, _, _, _, _, _⟩ := binary_theorem4_1 3 2 (by decide) (by decide)
+  refine ⟨scheme, fun m k => scheme.correct k m {0, 2} ?_⟩
+  rw [haccess, AccessStructure.threshold_authorized_iff]
+  decide
+
+-- Only the owning side party sees a tag; both other parties receive ordinary shares.
+example (m i : V) : share α 1 m ⟨.inr 1, i⟩ = .inr i ∧
+    share α 0 m ⟨.inr 1, i⟩ = .inl (α 0 * i + m) ∧
+    share α 2 m ⟨.inr 1, i⟩ = .inl (α 2 * i + m) := by
+  simp [share, OddSources.taggedAffine]
+
+-- The duplicated central branches are distinct keys with identical complete sharing outputs.
+example (m i : V) : (⟨.inl 0, i⟩ : Key 3 V) ≠ ⟨.inl 1, i⟩ ∧
+    view α univ m ⟨.inl 0, i⟩ = view α univ m ⟨.inl 1, i⟩ := by
+  constructor
+  · simp
+  · rfl
+
+-- The full authorized coalition is not private: its reconstruction separates 0 and 1.
+example (T : Finset V) :
+    (source (by decide : 2 ≤ 3) T).map (view α univ 0) ≠
+      (source (by decide : 2 ≤ 3) T).map (view α univ 1) := by
+  obtain ⟨rec, hr⟩ := authorized_correctness slope_injective univ (by decide)
+  intro h
+  have hh := congrArg (fun p => PMF.map rec p) h
+  have hc (m : V) : rec ∘ view α univ m = Function.const _ m := funext (hr m)
+  rw [PMF.map_comp, PMF.map_comp, hc, hc, PMF.map_const, PMF.map_const] at hh
+  have he := congrArg (fun p : PMF V => p 0) hh
+  simp at he
+
+-- Extremal source choices attain both support bounds, without dropping any branch choices.
+example : (OddSources.keys (central 3) (∅ : Finset V)).card = 12 ∧
+    (OddSources.keys (central 3) (univ : Finset V)).card = 8 ∧
+    Fintype.card (Key 3 V) = 20 := by
+  simp [card_keys (by decide : 2 ≤ 3), field_card, card_key (by decide : 2 ≤ 3)]
+
+-- The tag probabilities also check the actual PMF laws at both extremal choices.
+example : (((source (by decide : 2 ≤ 3) (∅ : Finset V)).map (share α 1 0))
+    (.inr 0)).toReal = 1 / 12 := by
+  rw [share_apply_inr (by decide) α slope_nonzero]
+  norm_num [card_keys (by decide : 2 ≤ 3), field_card]
+
+example : (((source (by decide : 2 ≤ 3) (univ : Finset V)).map (share α 1 0))
+    (.inr 0)).toReal = 0 := by
+  rw [share_apply_inr (by decide) α slope_nonzero]
+  simp
+
+example : (((source (by decide : 2 ≤ 3) (univ : Finset V)).map (share α 1 0))
+    (.inl 0)).toReal = 1 / 4 := by
+  rw [share_apply_inl (by decide) α slope_nonzero]
+  norm_num [card_keys (by decide : 2 ≤ 3), field_card]
+
+example : ¬ (central 1).Nonempty := by simp [central]
+
+end TwoOutOfNTests
+
+end
+
+/-! ### All-out-of-r sharing boundaries -/
+
+section
+
+open scoped Cslib.Probability.PMF
+open Finset Cslib.Probability
+open Cslib.Crypto.Protocols.SecretSharing.ImperfectRandomness
+open AllOutOfR
+
+open Cslib.Crypto.Protocols.SecretSharing
+
+namespace CslibFrontierTests.AllOutOfR
+
+private abbrev V := GaloisField 2 3
+noncomputable local instance : Fintype V := Fintype.ofFinite _
+noncomputable local instance : DecidableEq V := Classical.decEq _
+
+private theorem card_v : Fintype.card V = 8 := by
+  rw [← Nat.card_eq_fintype_card, GaloisField.card 2 3 (by decide)]
+  norm_num
+
+example : Fintype.card (AllOutOfR.Branch 1) = 3 ∧
+    (oddBranches 1).card = 2 ∧ (univ \ oddBranches 1).card = 1 := by
+  norm_num [card_branch, card_oddBranches, card_evenBranches]
+
+example : Fintype.card (AllOutOfR.Branch 2) = 7 ∧
+    (oddBranches 2).card = 4 ∧ (univ \ oddBranches 2).card = 3 := by
+  norm_num [card_branch, card_oddBranches, card_evenBranches]
+
+/-- Empty and full index sets attain the exact support-size endpoints. -/
+example : (OddSources.keys (oddBranches 2) (∅ : Finset (Index V 2))).card = 192 := by
+  rw [AllOutOfR.card_keys]
+  simp [Index, card_v]
+
+example : (OddSources.keys (oddBranches 2) (univ : Finset (Index V 2))).card = 256 := by
+  rw [AllOutOfR.card_keys]
+  simp [Index, card_v]
+
+example (u : Index V 2) : pad u 0 = u 0 ∧ pad u 1 = u 1 ∧
+    pad u 2 = u 0 + u 1 := by
+  change pad u (0 : Fin 2).castSucc = u 0 ∧
+    pad u (1 : Fin 2).castSucc = u 1 ∧ pad u (Fin.last 2) = u 0 + u 1
+  refine ⟨?_, ?_, ?_⟩
+  · rfl
+  · rfl
+  · rw [pad_last, Fin.sum_univ_two]
+
+/-- One party has no nonempty even branch: the threshold assumption is essential. -/
+example : univ \ oddBranches 0 = ∅ := by
+  apply card_eq_zero.mp
+  norm_num [card_evenBranches]
+
+/-- For coefficients supplied by the actual basis construction, the full joint view
+of distinct messages is different, including on the smallest source. -/
+example : ∃ γ : Fin 3 → V, ∀ T : Finset (Index V 2),
+    (AllOutOfR.source (by decide : 1 ≤ 2) T).map (share γ 0) ≠
+      (AllOutOfR.source (by decide : 1 ≤ 2) T).map (share γ 1) := by
+  obtain ⟨γ, hγ⟩ := exists_coefficients (n := 2) (b := 3) (by decide)
+  exact ⟨γ, fun T => full_view_not_private hγ _ zero_ne_one⟩
+
+open scoped Classical in
+/-- The r=2 specialization has the paper's sharp 1/6 constant as well. -/
+example :
+    let W := GaloisField 2 2
+    let : Fintype W := Fintype.ofFinite _
+    ∃ g : Index W 1 → (Fin 1 → Bool),
+      (∀ T, dist ((AllOutOfR.source (by decide : 1 ≤ 1) T).map (fun k => g k.index))
+        (PMF.uniformOfFintype (Fin 1 → Bool)) ≤ (1 : ℝ) / 6) ∧
+      (∃ T, dist ((AllOutOfR.source (by decide : 1 ≤ 1) T).map (fun k => g k.index))
+        (PMF.uniformOfFintype (Fin 1 → Bool)) = (1 : ℝ) / 6) := by
+  classical
+  obtain ⟨_, _, _, _, _, _, _, g, _, hu, ht⟩ :=
+    binary_separation 1 2 (by decide) (by decide)
+  exact ⟨g, by norm_num at hu; exact hu, by norm_num at ht; exact ht⟩
+
+end CslibFrontierTests.AllOutOfR
+
+end

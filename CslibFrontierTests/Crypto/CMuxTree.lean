@@ -27,7 +27,7 @@ External-module multi-premise non-vacuity witness for
 
 set_option linter.privateModule false
 
-open Cslib Cslib.Crypto.RLWE
+open Cslib Cslib.Negacyclic Cslib.Crypto.RLWE
 open scoped Matrix
 
 /-- Concrete multi-premise non-vacuity witness at `d = 4`, `t = 2`, `k = 2`, `b = 4`, `ℓ = 3`,

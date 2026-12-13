@@ -104,6 +104,8 @@ evaluated at `κ` plus the adversary's budget.
   input against a corruption-routed ideal functionality.
 * `Cslib.Crypto.Protocols.UC.closeEval_ideal_queryNet_inr`: evaluating an adversary-routed
   backdoor query against a corruption-routed ideal functionality.
+* `Cslib.Crypto.Protocols.UC.queriesSatisfy_liftAdversary_runFrom`: syntactic admissible-query
+  transport through `liftAdversary`.
 * `Cslib.Crypto.Protocols.UC.advantage_self`, `Cslib.Crypto.Protocols.UC.advantage_comm`,
   `Cslib.Crypto.Protocols.UC.advantage_triangle`: the advantage is a pseudometric on executions.
 * `Cslib.Crypto.Protocols.UC.SimPolyBound.refl`, `Cslib.Crypto.Protocols.UC.SimPolyBound.trans`:
@@ -582,6 +584,47 @@ adversary's activations call the network port. -/
 abbrev liftAdversary (A : Machine (netSpec NetQ NetR) (netSpec AdvQ AdvR)) :
     Machine (protocolSpec n In Out NetQ NetR) (execSpec n In Out AdvQ AdvR) :=
   Machine.liftRight (partySpec n In Out) A
+
+/-- Library infrastructure (no cited result): syntactic admissible-query transport through
+`liftAdversary`. Because `OracleComp.QueriesSatisfy` inspects every syntactic continuation in the
+program tree (not only reachable branches), if every party query appearing in `prog` satisfies `Q`,
+`Q` implies `P` on party queries, and `P` admits every network query, then every syntactic query in
+`(liftAdversary A).runFrom prog sA` satisfies `P`. -/
+theorem queriesSatisfy_liftAdversary_runFrom
+    (A : Machine (netSpec NetQ NetR) (netSpec AdvQ AdvR))
+    {Q : (Fin n × In) ⊕ AdvQ → Prop} {P : (Fin n × In) ⊕ NetQ → Prop}
+    (hparty : ∀ q, Q (.inl q) → P (.inl q)) (hnet : ∀ q, P (.inr q))
+    {α : Type} (prog : ProbOracleComp (execSpec n In Out AdvQ AdvR) α)
+    (hprog : OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) Q) prog) (sA : A.State) :
+    OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) P)
+      ((liftAdversary (n := n) (In := In) (Out := Out) A).runFrom prog sA) := by
+  induction prog using OracleComp.induction generalizing sA with
+  | pure a =>
+    erw [Machine.runFrom_pure]
+    exact OracleComp.QueriesSatisfy.pure _
+  | query_bind q cont ih =>
+    erw [OracleComp.QueriesSatisfy.liftBind_iff] at hprog
+    rcases hprog with ⟨hq, hcont⟩
+    erw [PFunctor.FreeM.bind_eq_bind, Machine.runFrom_bind]
+    refine OracleComp.QueriesSatisfy.bind ?_ fun p => ih p.1 (by simpa using hcont p.1) p.2
+    rcases q with k | (⟨i, x⟩ | a)
+    · dsimp only [Machine.runFrom, liftAdversary, Machine.liftRight]
+      change OracleComp.QueriesSatisfy _ ((fun a => (a, sA)) <$> OracleComp.query (Sum.inl k))
+      rw [OracleComp.queriesSatisfy_map_iff]
+      exact OracleComp.QueriesSatisfy.query trivial
+    · erw [Machine.runFrom_query]
+      change OracleComp.QueriesSatisfy _
+        ((fun r => (r, sA)) <$> OracleComp.query (Sum.inr (Sum.inl (i, x))))
+      rw [OracleComp.queriesSatisfy_map_iff]
+      exact OracleComp.QueriesSatisfy.query (hparty (i, x) hq)
+    · erw [Machine.runFrom_query]
+      change OracleComp.QueriesSatisfy _
+        (Machine.liftRightProgram (partySpec n In Out) ((A.handle a).run sA))
+      refine OracleComp.IsCostBounded.interpret (cost := fun _ => 0) (fun q' => ?_)
+        (OracleComp.IsCostBounded.of_forall_cost_eq_zero (fun _ => rfl) _)
+      rcases q' with k | q'
+      · exact OracleComp.QueriesSatisfy.query trivial
+      · exact OracleComp.QueriesSatisfy.query (hnet q')
 
 /-- The closed system the environment talks to: the adversary in front of the corruption-routed
 protocol. -/

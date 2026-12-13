@@ -174,13 +174,9 @@ private theorem unit_rays_disjoint {n : ℕ} {X : List (Fin n)} {G : History n}
   have hqMem := colHeightBelow_mem_of_pos hqRec.2.1
   have hpSource : (p.1, colHeightBelow G q.1 q.2) ∈ G := hsource ▸ hpMem.1
   have hqSource : (q.1, colHeightBelow G p.1 p.2) ∈ G := hsource.symm ▸ hqMem.1
-  have hpLt : colHeightBelow G p.1 p.2 < p.2 :=
-    colHeightBelow_lt_of_all_lt (strictlyVisible_row_pos hp)
-  have hqLt : colHeightBelow G q.1 q.2 < q.2 :=
-    colHeightBelow_lt_of_all_lt (strictlyVisible_row_pos hq)
   rcases lt_or_gt_of_ne hcolne with hpqcol | hqpcol
-  · exact Or.inl (right_representatives_separated hpqcol hpSource hqLt rfl hqRec).le
-  · exact Or.inr (right_representatives_separated hqpcol hqSource hpLt rfl hpRec).le
+  · exact Or.inl (right_representatives_separated hpqcol hpSource rfl hqRec).le
+  · exact Or.inr (right_representatives_separated hqpcol hqSource rfl hpRec).le
 
 open scoped Classical in
 /-- Strictly visible points with nonoriginal sources lying strictly right of their raw access. -/

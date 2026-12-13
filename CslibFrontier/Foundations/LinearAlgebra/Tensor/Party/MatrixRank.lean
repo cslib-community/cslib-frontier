@@ -60,7 +60,7 @@ private theorem rank_le_of_cover {κ : Type} [Fintype κ] (s : PartyTensor K (Fi
   calc (∑ k, M k).rank ≤ ∑ k, (M k).rank := by
          classical
          exact Finset.le_sum_of_subadditive (Matrix.rank (R := K) (m := s.Index 0) (n := s.Index 1))
-           Matrix.rank_zero.le Matrix.rank_add_le Finset.univ M
+           Matrix.rank_zero.le Cslib.ForMathlib.Matrix.rank_add_le Finset.univ M
        _ ≤ _ := Finset.sum_le_sum fun k _ =>
          (Matrix.rank_mul_le_left _ _).trans (Matrix.rank_mul_le_right _ _)
 

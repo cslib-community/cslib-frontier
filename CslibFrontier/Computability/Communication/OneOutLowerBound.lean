@@ -319,7 +319,6 @@ private theorem exists_solves_depth_le [Fintype X] [Fintype Y] [Fintype Z] [None
   have hk' : (k : ℝ) ≠ 0 := by exact_mod_cast hk.ne'
   obtain ⟨V, hV⟩ := exists_forall_majTree_majTree_eq (w := w) (fun _ => ENNReal.toReal_nonneg)
     (Cslib.Probability.PMF.sum_toReal Λ') Finset.univ val f (ε := ((k : ℝ) ^ 2)⁻¹ / 4)
-    (by positivity)
     (fun z _ => by
       rcases z with x | y
       · simp only [val, f, a, Sum.elim_inl, ne_eq, decide_eq_true_eq]

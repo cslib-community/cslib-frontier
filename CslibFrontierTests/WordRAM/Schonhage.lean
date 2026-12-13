@@ -342,10 +342,10 @@ private def b (u : RightStr 1) : ℤ :=
   | .q i j => !![2, -1; 4, 0] i j
 
 private def leftValues (i : Fin 10) : ℤ := encodeLeft (fun _ : Fin 1 =>
-  Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Encoding.termDigits i) a
+  Cslib.Algorithms.MatrixMultiplication.Schonhage.DigitCodes.termDigits i) a
 
 private def rightValues (i : Fin 10) : ℤ := encodeRight (fun _ : Fin 1 =>
-  Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Encoding.termDigits i) b
+  Cslib.Algorithms.MatrixMultiplication.Schonhage.DigitCodes.termDigits i) b
 
 -- The only depth-zero cube is a fully fixed empty leaf; both signed reads are real.
 #guard match program.eval 12 100 ((State.init (input 0 0 0 (fun _ => 2) (fun _ => -3))).data) with

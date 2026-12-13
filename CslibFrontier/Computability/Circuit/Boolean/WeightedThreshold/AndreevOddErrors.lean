@@ -497,7 +497,7 @@ theorem card_le_natAbs_andreevReflectedForm_le (b m : ℕ) (S : Finset (Fin b)) 
         exact_mod_cast card_le_card hsub
     _ ≤ 2 * 2 ^ Fintype.card (Fin (2 ^ b + b * m)) *
           exp (-(2 * ((j : ℝ) / 2) ^ 2 / ∑ i, a i ^ 2)) :=
-        BitString.card_filter_le_abs_sum_mul_sub_half_le a (by positivity)
+        BitString.card_filter_le_abs_sum_mul_sub_half_le a hpos (by positivity)
     _ ≤ 2 * 2 ^ (2 ^ b + b * m) * exp (-((j : ℝ) ^ 2 / (8 * andreevVarianceProxy b m))) := by
         rw [Fintype.card_fin]
         refine mul_le_mul_of_nonneg_left ?_ (by positivity)

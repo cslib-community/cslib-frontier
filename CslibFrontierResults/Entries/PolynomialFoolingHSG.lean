@@ -53,16 +53,17 @@ register_result "f2-low-degree-hsg-almost-optimal-density" where
     Cslib.BitString.card_filter_lowDegree_ne_zero_ge,
     Cslib.BitString.exists_lowDegree_density_le,
     Cslib.BitString.linearCombGen_density_ge,
-    Cslib.BitString.exists_f2_lowDegree_hsg,
+    Cslib.BitString.f2LowDegreeHSG_density_ge,
     Cslib.BitString.exists_f2_lowDegree_hitting_point
   ]
   review := .recorded
   scope := "Clean-room construction inspired by the public ECCC TR26-267 abstract (Yankovitz2026; \
     primary report PDF not locally inspected, no PDF theorem/page locators claimed). Proves the \
-    Reed–Muller 2^(-d) density optimality barrier and constructs an explicit linear-combination \
-    generator hitting every nonzero n-variate degree-≤ d polynomial over ZMod 2 with density \
-    ≥ (1 - 2^(-t)) * 2^(-d) and seed length f2HSGSeedLen n d t = O((d + t) log n). Machine-level \
-    polynomial-time or circuit evaluation complexity of the generator is not certified."
+    Reed–Muller 2^(-d) density optimality barrier and constructs the concrete computable \
+    powering-backed linear-combination generator f2LowDegreeHSG hitting every nonzero n-variate \
+    degree-≤ d polynomial over ZMod 2 with density ≥ (1 - 2^(-t)) * 2^(-d) and seed length \
+    f2HSGSeedLen n d t = O((d + t) log n). Machine-level polynomial-time or circuit evaluation \
+    complexity of the generator is not certified (#14454)."
 
 register_result "large-field-low-degree-hsg-almost-optimal-density" where
   title := "Elementary large-field low-degree polynomial HSG matching Schwartz–Zippel density"

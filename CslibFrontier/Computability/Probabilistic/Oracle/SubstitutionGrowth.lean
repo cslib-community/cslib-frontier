@@ -85,9 +85,9 @@ calls have occurred and the request fits in `cap a` bits, forward to `handler` a
 call counter; otherwise return the empty word and leave `(state, count)` unchanged. -/
 private noncomputable def cappedHandler
     (handler : Caller → Operation × List Bool → State →
-      WordOracleComp External (List Bool × State))
+      FunctionOracleComp External (List Bool × State))
     (cap : Caller → ℕ) (a : Caller) (request : Operation × List Bool) (sk : State × ℕ) :
-    WordOracleComp External (List Bool × (State × ℕ)) :=
+    FunctionOracleComp External (List Bool × (State × ℕ)) :=
   if sk.2 < cap a ∧ request.2.length ≤ cap a then
     (fun result => (result.1, (result.2, sk.2 + 1))) <$> handler a request sk.1
   else
@@ -97,9 +97,9 @@ private noncomputable def cappedHandler
 requests whose payload has length at most `cap a`. -/
 private noncomputable def budgetHandler
     (handler : Caller → Operation × List Bool → State →
-      WordOracleComp External (List Bool × State))
+      FunctionOracleComp External (List Bool × State))
     (cap : Caller → ℕ) (a : Caller) (request : Operation × List Bool) (sk : State × ℕ) :
-    WordOracleComp External (List Bool × (State × ℕ)) :=
+    FunctionOracleComp External (List Bool × (State × ℕ)) :=
   if sk.2 < cap a then
     (fun result => (result.1, (result.2, sk.2 + 1))) <$> handler a request sk.1
   else
@@ -107,7 +107,7 @@ private noncomputable def budgetHandler
 
 private theorem cappedHandler_eq_budgetHandler
     (handler : Caller → Operation × List Bool → State →
-      WordOracleComp External (List Bool × State))
+      FunctionOracleComp External (List Bool × State))
     (cap : Caller → ℕ) (a : Caller) {request : Operation × List Bool}
     (hreq : request.2.length ≤ cap a) :
     cappedHandler handler cap a request = budgetHandler handler cap a request := by
@@ -119,7 +119,7 @@ private theorem isOraclePPTOn_cappedHandler [DecidableEq External]
     {input : Caller ↪ List Bool} {operationEncoding : Operation ↪ List Bool}
     {stateEncoding : State ↪ List Bool}
     {handler : Caller → Operation × List Bool → State →
-      WordOracleComp External (List Bool × State)}
+      FunctionOracleComp External (List Bool × State)}
     {cap : Caller → ℕ}
     (hhandler : IsOraclePPTOn (encHandlerCall input operationEncoding stateEncoding)
       (encProd encBits stateEncoding)
@@ -136,9 +136,9 @@ the capped handler with counter has the same joint law (with the counter forgott
 uncapped handler. -/
 private theorem runWith_cappedHandler_eq {β : Type}
     {handler : Caller → Operation × List Bool → State →
-      WordOracleComp External (List Bool × State)}
+      FunctionOracleComp External (List Bool × State)}
     {cap : Caller → ℕ} (a : Caller)
-    {program : WordOracleComp Operation β}
+    {program : FunctionOracleComp Operation β}
     (hq : program.IsQueryBounded (cap a))
     (hsat : program.QueriesSatisfy fun request => request.2.length ≤ cap a)
     {init : State} {ExtState : Type}
@@ -215,9 +215,9 @@ theorem IsOraclePPTOn.run_interpret_preprocess_open_of_budget
     {Operation External α β Caller State : Type} [DecidableEq Operation] [DecidableEq External]
     {source : α ↪ List Bool} {input : Caller ↪ List Bool} {output : β ↪ List Bool}
     {operationEncoding : Operation ↪ List Bool} {stateEncoding : State ↪ List Bool}
-    {program : α → WordOracleComp Operation β}
+    {program : α → FunctionOracleComp Operation β}
     {handler : Caller → Operation × List Bool → State →
-      WordOracleComp External (List Bool × State)}
+      FunctionOracleComp External (List Bool × State)}
     {prepare : Caller → α} {initial : Caller → State} {budget growth : Caller → ℕ}
     (hprogram : IsOraclePPTOn source output program)
     (hprepare : ComputableInPolyTime prepare input source)
@@ -299,9 +299,9 @@ theorem IsOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth
     {Operation External α β Caller State : Type} [DecidableEq Operation] [DecidableEq External]
     {source : α ↪ List Bool} {input : Caller ↪ List Bool} {output : β ↪ List Bool}
     {operationEncoding : Operation ↪ List Bool} {stateEncoding : State ↪ List Bool}
-    {program : α → WordOracleComp Operation β}
+    {program : α → FunctionOracleComp Operation β}
     {handler : Caller → Operation × List Bool → State →
-      WordOracleComp External (List Bool × State)}
+      FunctionOracleComp External (List Bool × State)}
     {prepare : Caller → α} {initial : Caller → State}
     {growth : Caller → List Bool → ℕ}
     (hprogram : IsOraclePPTOn source output program)
@@ -347,7 +347,7 @@ variable {Operation External α β Caller State : Type} [DecidableEq Operation] 
 /-- Closed `ProbComp` stateful substitution under polynomially bounded additive state growth,
 without a user-supplied reply-length bound. -/
 theorem IsOraclePPTOn.run_interpret_preprocess_of_bounded_growth
-    {program : α → WordOracleComp Operation β}
+    {program : α → FunctionOracleComp Operation β}
     {handler : Caller → Operation × List Bool → State → ProbComp (List Bool × State)}
     {prepare : Caller → α} {initial : Caller → State} {growth : Caller → List Bool → ℕ}
     (hprogram : IsOraclePPTOn source output program)
@@ -376,8 +376,9 @@ theorem IsOraclePPTOn.run_interpret_preprocess_of_bounded_growth
 /-- Open stateful substitution when every encoded state is bounded by a polynomial `bound` in the
 caller alone, requiring no invariant, growth allowance, or support case split. -/
 theorem IsOraclePPTOn.run_interpret_preprocess_open_of_state_le
-    {program : α → WordOracleComp Operation β}
-    {handler : Caller → Operation × List Bool → State → WordOracleComp External (List Bool × State)}
+    {program : α → FunctionOracleComp Operation β}
+    {handler : Caller → Operation × List Bool → State → FunctionOracleComp External
+        (List Bool × State)}
     {prepare : Caller → α} {initial : Caller → State} {bound : Caller → ℕ}
     (hprogram : IsOraclePPTOn source output program)
     (hprepare : ComputableInPolyTime prepare input source)
@@ -398,7 +399,7 @@ theorem IsOraclePPTOn.run_interpret_preprocess_open_of_state_le
 /-- Closed `ProbComp` stateful substitution when every encoded state is bounded by a polynomial
 `bound` in the caller alone, requiring no invariant, growth allowance, or support case split. -/
 theorem IsOraclePPTOn.run_interpret_preprocess_of_state_le
-    {program : α → WordOracleComp Operation β}
+    {program : α → FunctionOracleComp Operation β}
     {handler : Caller → Operation × List Bool → State → ProbComp (List Bool × State)}
     {prepare : Caller → α} {initial : Caller → State} {bound : Caller → ℕ}
     (hprogram : IsOraclePPTOn source output program)
@@ -418,7 +419,7 @@ theorem IsOraclePPTOn.run_interpret_preprocess_of_state_le
 
 /-- Running an oracle-PPT program via `ProbOracleComp.run` against an efficient memoryless
 `ProbComp` oracle is closed PPT, without a user-supplied reply-length bound. -/
-theorem IsOraclePPTOn.isPPTOn_run {program : α → WordOracleComp Operation β}
+theorem IsOraclePPTOn.isPPTOn_run {program : α → FunctionOracleComp Operation β}
     {oracle : Caller → Operation × List Bool → ProbComp (List Bool)} {prepare : Caller → α}
     (hprogram : IsOraclePPTOn source output program)
     (hprepare : ComputableInPolyTime prepare input source)
@@ -436,7 +437,7 @@ theorem IsOraclePPTOn.isPPTOn_run {program : α → WordOracleComp Operation β}
   rw [ProbOracleComp.run, OracleComp.run_interpret_sumHandler_readOnly]; simp
 
 /-- Running any `IsOraclePPTOn` program against `fun _ => pure []` is closed PPT. -/
-theorem IsOraclePPTOn.isPPTOn_runEmptyOracle {program : α → WordOracleComp Operation β}
+theorem IsOraclePPTOn.isPPTOn_runEmptyOracle {program : α → FunctionOracleComp Operation β}
     (hprogram : IsOraclePPTOn source output program) :
     IsPPTOn source output (fun a => (program a).run (fun _ => pure [])) := by
   have := hprogram.finite_operations
@@ -445,8 +446,9 @@ theorem IsOraclePPTOn.isPPTOn_runEmptyOracle {program : α → WordOracleComp Op
 
 /-- Parameterized `IsOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth`. -/
 theorem IsOraclePPT.run_interpret_preprocess_open_of_bounded_growth
-    {program : ℕ → List Bool → WordOracleComp Operation β}
-    {handler : Caller → Operation × List Bool → State → WordOracleComp External (List Bool × State)}
+    {program : ℕ → List Bool → FunctionOracleComp Operation β}
+    {handler : Caller → Operation × List Bool → State → FunctionOracleComp External
+        (List Bool × State)}
     {prepare : Caller → ℕ × List Bool} {initial : Caller → State} {growth : Caller → List Bool → ℕ}
     (hprogram : IsOraclePPT output program)
     (hprepare : ComputableInPolyTime prepare input (encProd encUnary encBits))
@@ -470,7 +472,7 @@ theorem IsOraclePPT.run_interpret_preprocess_open_of_bounded_growth
 
 /-- Parameterized `IsOraclePPTOn.run_interpret_preprocess_of_bounded_growth`. -/
 theorem IsOraclePPT.run_interpret_preprocess_of_bounded_growth
-    {program : ℕ → List Bool → WordOracleComp Operation β}
+    {program : ℕ → List Bool → FunctionOracleComp Operation β}
     {handler : Caller → Operation × List Bool → State → ProbComp (List Bool × State)}
     {prepare : Caller → ℕ × List Bool} {initial : Caller → State} {growth : Caller → List Bool → ℕ}
     (hprogram : IsOraclePPT output program)
@@ -494,8 +496,9 @@ theorem IsOraclePPT.run_interpret_preprocess_of_bounded_growth
 
 /-- Parameterized `IsOraclePPTOn.run_interpret_preprocess_open_of_state_le`. -/
 theorem IsOraclePPT.run_interpret_preprocess_open_of_state_le
-    {program : ℕ → List Bool → WordOracleComp Operation β}
-    {handler : Caller → Operation × List Bool → State → WordOracleComp External (List Bool × State)}
+    {program : ℕ → List Bool → FunctionOracleComp Operation β}
+    {handler : Caller → Operation × List Bool → State → FunctionOracleComp External
+        (List Bool × State)}
     {prepare : Caller → ℕ × List Bool} {initial : Caller → State} {bound : Caller → ℕ}
     (hprogram : IsOraclePPT output program)
     (hprepare : ComputableInPolyTime prepare input (encProd encUnary encBits))
@@ -513,7 +516,7 @@ theorem IsOraclePPT.run_interpret_preprocess_open_of_state_le
 
 /-- Parameterized `IsOraclePPTOn.run_interpret_preprocess_of_state_le`. -/
 theorem IsOraclePPT.run_interpret_preprocess_of_state_le
-    {program : ℕ → List Bool → WordOracleComp Operation β}
+    {program : ℕ → List Bool → FunctionOracleComp Operation β}
     {handler : Caller → Operation × List Bool → State → ProbComp (List Bool × State)}
     {prepare : Caller → ℕ × List Bool} {initial : Caller → State} {bound : Caller → ℕ}
     (hprogram : IsOraclePPT output program)
@@ -530,7 +533,7 @@ theorem IsOraclePPT.run_interpret_preprocess_of_state_le
   hprogram.on.run_interpret_preprocess_of_state_le hprepare hhandler hinitial hbound hstate
 
 /-- Parameterized `IsOraclePPTOn.isPPTOn_run`. -/
-theorem IsOraclePPT.isPPTOn_run {program : ℕ → List Bool → WordOracleComp Operation β}
+theorem IsOraclePPT.isPPTOn_run {program : ℕ → List Bool → FunctionOracleComp Operation β}
     {oracle : Caller → Operation × List Bool → ProbComp (List Bool)}
     {prepare : Caller → ℕ × List Bool}
     (hprogram : IsOraclePPT output program)

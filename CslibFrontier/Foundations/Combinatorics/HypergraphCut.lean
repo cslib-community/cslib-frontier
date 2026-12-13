@@ -13,22 +13,24 @@ public import Mathlib.Data.Fintype.Powerset
 import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli
 import CslibFrontier.Foundations.BooleanAnalysis.Influence
 import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Simultaneous deficits across a hypergraph cut
 
-For a family of supports of size at most `d`, a uniformly random set meets each support with
-probability at most `1 - 2⁻ᵈ`. If each coordinate occurs in at most `D` supports, changing one
-coordinate changes the number of selected coordinates minus the number of supports met by at
-most `D + 1`. The Boolean Poincaré inequality therefore controls the variance of this deficit.
+For a family of supports `S`, a uniformly random set meets each support `S j` with probability
+`1 - 2 ^ (-|S j|)`. Weighting each coordinate `i` by a real number `w i`, changing coordinate `i`
+changes the weighted cut deficit by `Δ - w i`, where `Δ` is the number of newly hit supports
+containing `i`, so `|Δ - w i| ≤ max (w i) (deg(i) - w i)`. The Boolean Poincaré inequality
+therefore controls the variance of this deficit.
 
-If every cut has a side whose deficit is below `k`, symmetry between a cut and its complement
-forces the mean deficit below `k + (D + 1) √(|ι| / 2)`.
+If every cut has a side whose weighted deficit is below `k`, symmetry between a cut and its
+complement forces the mean deficit below `k + √(∑ i, max (w i) (deg(i) - w i) ^ 2 / 2)`.
 
 ## Main results
 
+* `Cslib.HypergraphCut.sum_le_of_deficit`: a weighted support-sensitive bound retaining each
+  support's exact hit probability and per-coordinate variance.
 * `Cslib.HypergraphCut.card_le_of_deficit`: a finite support-sensitive bound from a deficit
   obstruction on every cut.
 * `Cslib.HypergraphCut.card_lt_of_deficit_chain`: a chain whose cuts cross few supports gives
@@ -40,7 +42,7 @@ The cut bound applies the Boolean Poincaré inequality
 [O'Donnell, Section 2.3][ODonnell2014].
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.HypergraphCut
 
@@ -52,8 +54,8 @@ variable {ι κ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ]
 private noncomputable def hits (s : Finset ι) (x : ι → Bool) : ℝ :=
   if ∃ i ∈ s, x i = true then 1 else 0
 
-private noncomputable def deficit (S : κ → Finset ι) (x : ι → Bool) : ℝ :=
-  (BitString.weight x : ℝ) - ∑ j, hits (S j) x
+private noncomputable def deficit (w : ι → ℝ) (S : κ → Finset ι) (x : ι → Bool) : ℝ :=
+  (∑ i, if x i then w i else 0) - ∑ j, hits (S j) x
 
 private theorem expect_hits (s : Finset ι) :
     (𝔼 x : ι → Bool, hits s x) = 1 - (1 / 2 : ℝ) ^ s.card := by
@@ -62,71 +64,76 @@ private theorem expect_hits (s : Finset ι) :
   norm_num [BitString.bernoulliAverage_one_half] at h
   simpa [BitString.weight, hits] using h
 
-private theorem expect_deficit (S : κ → Finset ι) :
-    (𝔼 x, deficit S x) = (Fintype.card ι : ℝ) / 2 -
-      ∑ j, (1 - (1 / 2 : ℝ) ^ (S j).card) := by
+private theorem expect_deficit (w : ι → ℝ) (S : κ → Finset ι) :
+    (𝔼 x, deficit w S x) = (∑ i, w i) / 2 - ∑ j, (1 - (1 / 2 : ℝ) ^ (S j).card) := by
   simp only [deficit, expect_sub_distrib, expect_sum_comm, expect_hits]
-  rw [← BitString.bernoulliAverage_one_half, BitString.bernoulliAverage_weight]
+  congr 1
+  rw [div_eq_mul_inv, sum_mul]
+  refine sum_congr rfl fun i _ => ?_
+  have hc := BitString.bernoulliAverage_coordinate (ι := ι) (1 / 2 : ℝ) i
+  rw [BitString.bernoulliAverage_one_half] at hc
+  have hite (x : ι → Bool) :
+      (if x i = true then w i else 0) = w i * (if x i = true then 1 else 0) := by
+    split_ifs <;> ring
+  simp only [hite, ← mul_expect, hc]
   ring
 
 omit [Fintype ι] in
-private theorem abs_hits_update_sub_le (s : Finset ι) (i : ι) (x : ι → Bool) :
-    |hits s (Function.update x i false) - hits s (Function.update x i true)| ≤
-      if i ∈ s then (1 : ℝ) else 0 := by
+private theorem hits_update_sub_bounds (s : Finset ι) (i : ι) (x : ι → Bool) :
+    0 ≤ hits s (Function.update x i true) - hits s (Function.update x i false) ∧
+      hits s (Function.update x i true) - hits s (Function.update x i false) ≤
+        if i ∈ s then (1 : ℝ) else 0 := by
   classical
   by_cases hi : i ∈ s
-  · simp only [hi, ite_true, hits]
+  · have ht : hits s (Function.update x i true) = 1 :=
+      ite_eq_left ⟨i, hi, Function.update_self i true x⟩
+    rw [ht]
+    simp only [hi, ite_true, hits]
     split_ifs <;> norm_num
-  · have hsame : (∃ j ∈ s, Function.update x i false j = true) ↔
-        (∃ j ∈ s, Function.update x i true j = true) :=
+  · have hsame : (∃ j ∈ s, Function.update x i true j = true) ↔
+        (∃ j ∈ s, Function.update x i false j = true) :=
       exists_congr fun j => and_congr_right fun hj => by
         have hji : j ≠ i := fun hji => hi (hji ▸ hj)
         rw [Function.update_of_ne hji, Function.update_of_ne hji]
-    simp only [hi, ite_false, hits, hsame, sub_self, abs_zero, le_refl]
+    simp only [hi, ite_false, hits, hsame, sub_self, le_refl, and_self]
 
-private theorem abs_deficit_update_sub_le (S : κ → Finset ι) {D : ℕ}
-    (hD : ∀ i, (univ.filter fun j => i ∈ S j).card ≤ D) (i : ι) (x : ι → Bool) :
-    |deficit S (Function.update x i false) - deficit S (Function.update x i true)| ≤ D + 1 := by
+private theorem abs_deficit_update_sub_le (w : ι → ℝ) (S : κ → Finset ι) (i : ι) (x : ι → Bool) :
+    |deficit w S (Function.update x i false) - deficit w S (Function.update x i true)| ≤
+      max (w i) (((univ.filter fun j => i ∈ S j).card : ℝ) - w i) := by
   classical
-  have hw : (BitString.weight (Function.update x i true) : ℝ) =
-      BitString.weight (Function.update x i false) + 1 :=
-    mod_cast (Function.update_idem (a := i) false true x ▸
-      BitString.weight_update_true (x := Function.update x i false) (i := i) (by simp))
-  have hsum : |∑ j, (hits (S j) (Function.update x i false) -
-      hits (S j) (Function.update x i true))| ≤ D := by
-    calc
-      _ ≤ ∑ j, |hits (S j) (Function.update x i false) -
-          hits (S j) (Function.update x i true)| := abs_sum_le_sum_abs _ _
-      _ ≤ ∑ j, if i ∈ S j then (1 : ℝ) else 0 :=
-        sum_le_sum fun j _ => abs_hits_update_sub_le (S j) i x
-      _ = ((univ.filter fun j => i ∈ S j).card : ℝ) := by rw [sum_boole]
-      _ ≤ D := by exact_mod_cast hD i
-  have heq : deficit S (Function.update x i false) - deficit S (Function.update x i true) =
-      -(1 + ∑ j, (hits (S j) (Function.update x i false) -
-        hits (S j) (Function.update x i true))) := by
-    rw [deficit, deficit, sum_sub_distrib, hw]; ring
-  rw [heq, abs_neg]
-  calc
-    _ ≤ |(1 : ℝ)| + |∑ j, (hits (S j) (Function.update x i false) -
-        hits (S j) (Function.update x i true))| := abs_add_le _ _
-    _ ≤ D + 1 := by rw [abs_one]; linarith
+  have hw : (∑ a, if Function.update x i false a then w a else 0) -
+      (∑ a, if Function.update x i true a then w a else 0) = -w i := by
+    rw [← sum_sub_distrib, sum_eq_single i]
+    · simp
+    · intro a _ hai
+      rw [Function.update_of_ne hai, Function.update_of_ne hai, sub_self]
+    · exact fun hi => absurd (mem_univ i) hi
+  let Δ := ∑ j, (hits (S j) (Function.update x i true) - hits (S j) (Function.update x i false))
+  have hΔ0 : 0 ≤ Δ := sum_nonneg fun j _ => (hits_update_sub_bounds (S j) i x).1
+  have hΔle : Δ ≤ ((univ.filter fun j => i ∈ S j).card : ℝ) :=
+    (sum_le_sum fun j _ => (hits_update_sub_bounds (S j) i x).2).trans_eq (sum_boole _ _)
+  have heq : deficit w S (Function.update x i false) - deficit w S (Function.update x i true) =
+      Δ - w i := by
+    dsimp only [deficit, Δ]
+    rw [sum_sub_distrib]
+    linarith
+  rw [heq, abs_le]
+  exact ⟨by linarith [le_max_left (w i) (((univ.filter fun j => i ∈ S j).card : ℝ) - w i)],
+    by linarith [le_max_right (w i) (((univ.filter fun j => i ∈ S j).card : ℝ) - w i)]⟩
 
-private theorem variance_deficit_le (S : κ → Finset ι) {D : ℕ}
-    (hD : ∀ i, (univ.filter fun j => i ∈ S j).card ≤ D) :
-    (𝔼 x, (deficit S x - 𝔼 y, deficit S y) ^ 2) ≤
-      Fintype.card ι * (D + 1 : ℝ) ^ 2 / 4 := by
-  refine (BitString.expect_sub_expect_sq_le_totalInfluence (deficit S)).trans ?_
-  have hi (i : ι) : BitString.influence i (deficit S) ≤ (D + 1 : ℝ) ^ 2 / 4 := by
-    rw [BitString.influence, ← Fintype.expect_const (ι := ι → Bool) ((D + 1 : ℝ) ^ 2 / 4)]
-    refine expect_le_expect fun x _ => ?_
-    have h := abs_deficit_update_sub_le S hD i x
-    rw [BitString.derivative, div_pow, ← sq_abs]
-    nlinarith [abs_nonneg (deficit S (Function.update x i false) -
-      deficit S (Function.update x i true))]
-  calc
-    BitString.totalInfluence (deficit S) ≤ ∑ _i : ι, (D + 1 : ℝ) ^ 2 / 4 :=
-      sum_le_sum fun i _ => hi i
-    _ = _ := by simp only [sum_const, card_univ, nsmul_eq_mul]; ring
+private theorem variance_deficit_le (w : ι → ℝ) (S : κ → Finset ι) :
+    (𝔼 x, (deficit w S x - 𝔼 y, deficit w S y) ^ 2) ≤
+      (∑ i, (max (w i) (((univ.filter fun j => i ∈ S j).card : ℝ) - w i)) ^ 2) / 4 := by
+  refine (BitString.expect_sub_expect_sq_le_totalInfluence (deficit w S)).trans ?_
+  rw [BitString.totalInfluence, div_eq_mul_inv, sum_mul]
+  refine sum_le_sum fun i _ => ?_
+  rw [BitString.influence, ← Fintype.expect_const (ι := ι → Bool)
+    ((max (w i) (((univ.filter fun j => i ∈ S j).card : ℝ) - w i)) ^ 2 * 4⁻¹)]
+  refine expect_le_expect fun x _ => ?_
+  have h := abs_deficit_update_sub_le w S i x
+  rw [BitString.derivative, div_pow, ← sq_abs]
+  nlinarith [abs_nonneg (deficit w S (Function.update x i false) -
+    deficit w S (Function.update x i true))]
 
 private theorem mean_le_of_complement_obstruction (f : (ι → Bool) → ℝ) {k V : ℝ}
     (hV : (𝔼 x, (f x - 𝔼 y, f y) ^ 2) ≤ V)
@@ -148,6 +155,34 @@ private theorem mean_le_of_complement_obstruction (f : (ι → Bool) → ℝ) {k
   have hsq : (μ - k) ^ 2 ≤ 2 * V := by dsimp only [μ] at *; linarith
   linarith [Real.le_sqrt_of_sq_le hsq]
 
+/-- Original weighted cut bound. Each coordinate `i` carries real weight `w i`, and each support
+`S j` retains its exact random-cut hit probability `1 - (1 / 2) ^ (S j).card`. The variance bound
+uses the exact per-coordinate step ceiling `max (w i) (deg(i) - w i)`. -/
+theorem sum_le_of_deficit (w : ι → ℝ) (S : κ → Finset ι) {k : ℝ}
+    (hcut : ∀ U : Finset ι,
+      (∑ i ∈ U, w i) - (univ.filter fun j => ¬Disjoint (S j) U).card < k ∨
+      (∑ i ∈ Uᶜ, w i) - (univ.filter fun j => ¬Disjoint (S j) Uᶜ).card < k) :
+    (∑ i, w i) / 2 ≤
+      (∑ j, (1 - (1 / 2 : ℝ) ^ (S j).card)) + k +
+        Real.sqrt
+          ((∑ i, (max (w i) (((univ.filter fun j => i ∈ S j).card : ℝ) - w i)) ^ 2) / 2) := by
+  classical
+  have hdef (x : ι → Bool) : deficit w S x =
+      (∑ i ∈ univ.filter fun i => x i = true, w i) -
+        (univ.filter fun j => ¬Disjoint (S j) (univ.filter fun i => x i = true)).card := by
+    simp only [deficit, sum_filter, hits, ← sum_boole, Finset.not_disjoint_iff, mem_filter,
+      mem_univ, true_and]
+  have hnot (x : ι → Bool) : (univ.filter fun i => (!x i) = true) =
+      (univ.filter fun i => x i = true)ᶜ :=
+    ext fun i => by cases x i <;> simp
+  have hm := mean_le_of_complement_obstruction (deficit w S) (variance_deficit_le w S)
+    (k := k) (fun x => by simpa only [hdef, hnot] using hcut (univ.filter fun i => x i = true))
+  have h24 :
+      2 * ((∑ i, (max (w i) (((univ.filter fun j => i ∈ S j).card : ℝ) - w i)) ^ 2) / 4) =
+      (∑ i, (max (w i) (((univ.filter fun j => i ∈ S j).card : ℝ) - w i)) ^ 2) / 2 := by ring
+  rw [expect_deficit, h24] at hm
+  linarith
+
 /-- If every cut of a finite support family has a side whose number of coordinates exceeds the
 number of supports it meets by less than `k`, then the family must be large. Supports have size
 at most `d`, and every coordinate belongs to at most `D` supports. -/
@@ -160,17 +195,8 @@ theorem card_le_of_deficit (S : κ → Finset ι) {d D : ℕ} {k : ℝ}
     (Fintype.card ι : ℝ) / 2 ≤
       (1 - (1 / 2 : ℝ) ^ d) * Fintype.card κ + k +
         (D + 1 : ℝ) * Real.sqrt (Fintype.card ι / 2) := by
-  classical
-  have hdef (x : ι → Bool) : deficit S x =
-      ((univ.filter fun i => x i = true).card : ℝ) -
-        (univ.filter fun j => ¬Disjoint (S j) (univ.filter fun i => x i = true)).card := by
-    simp only [deficit, BitString.weight, hits, ← sum_boole, Finset.not_disjoint_iff, mem_filter,
-      mem_univ, true_and]
-  have hnot (x : ι → Bool) : (univ.filter fun i => (!x i) = true) =
-      (univ.filter fun i => x i = true)ᶜ :=
-    ext fun i => by cases x i <;> simp
-  have hm := mean_le_of_complement_obstruction (deficit S) (variance_deficit_le S hD)
-    (k := k) (fun x => by simpa only [hdef, hnot] using hcut (univ.filter fun i => x i = true))
+  have hm := sum_le_of_deficit (fun _ : ι => (1 : ℝ)) S (k := k) (by simpa using hcut)
+  simp only [sum_const, card_univ, nsmul_eq_mul, mul_one] at hm
   have hs : (∑ j, (1 - (1 / 2 : ℝ) ^ (S j).card)) ≤
       (1 - (1 / 2 : ℝ) ^ d) * Fintype.card κ := by
     calc
@@ -178,9 +204,24 @@ theorem card_le_of_deficit (S : κ → Finset ι) {d D : ℕ} {k : ℝ}
         sum_le_sum fun j _ => sub_le_sub_left
           (pow_le_pow_of_le_one (by norm_num) (by norm_num) (hd j)) 1
       _ = _ := by simp only [sum_const, card_univ, nsmul_eq_mul]; ring
-  have h24 : 2 * ((Fintype.card ι : ℝ) * (D + 1 : ℝ) ^ 2 / 4) =
-      (D + 1 : ℝ) ^ 2 * (Fintype.card ι / 2) := by ring
-  rw [expect_deficit, h24, Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq (by positivity)] at hm
+  have hvar :
+      Real.sqrt ((∑ i : ι, (max (1 : ℝ) (((univ.filter fun j => i ∈ S j).card : ℝ) - 1)) ^ 2) / 2) ≤
+      (D + 1 : ℝ) * Real.sqrt (Fintype.card ι / 2) := by
+    have hsum : ∑ i : ι, (max (1 : ℝ) (((univ.filter fun j => i ∈ S j).card : ℝ) - 1)) ^ 2 ≤
+        (D + 1 : ℝ) ^ 2 * Fintype.card ι := by
+      calc
+        _ ≤ ∑ _i : ι, (D + 1 : ℝ) ^ 2 := sum_le_sum fun i _ => by
+          have hdi : ((univ.filter fun j => i ∈ S j).card : ℝ) ≤ D := by exact_mod_cast hD i
+          have hm1 : 0 ≤ max (1 : ℝ) (((univ.filter fun j => i ∈ S j).card : ℝ) - 1) :=
+            le_trans zero_le_one (le_max_left _ _)
+          have hm2 : max (1 : ℝ) (((univ.filter fun j => i ∈ S j).card : ℝ) - 1) ≤ D + 1 :=
+            max_le (by linarith [Nat.cast_nonneg (α := ℝ) D]) (by linarith)
+          nlinarith
+        _ = _ := by simp only [sum_const, card_univ, nsmul_eq_mul]; ring
+    calc
+      _ ≤ Real.sqrt ((D + 1 : ℝ) ^ 2 * (Fintype.card ι / 2)) :=
+        Real.sqrt_le_sqrt (by linarith)
+      _ = _ := by rw [Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq (by positivity)]
   linarith
 
 /-- If a chain from the empty set to the whole coordinate set adds at most one coordinate

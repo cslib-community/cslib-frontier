@@ -19,16 +19,17 @@ Sampling and counting arguments for colorings ([LevinPeres2017], Sections 3.3.1 
 work with arbitrary maps `x : V → Fin q`, proper or not, rather than with the bundled
 `SimpleGraph.Coloring`. This file provides the predicate `SimpleGraph.IsProperColoring`, the finset
 `SimpleGraph.properColorings` of proper `q`-colorings, and the colors allowed at a vertex,
-`SimpleGraph.allowedColors`: those absent from its neighbors. At most `Δ` colors are excluded
-(`SimpleGraph.sub_maxDegree_le_card_allowedColors`), and recoloring a vertex of a proper coloring
-with an allowed color keeps it proper (`SimpleGraph.IsProperColoring.update_of_mem`). The proper
-colorings agreeing with a fixed coloring `b` off a vertex set `U`, `SimpleGraph.frozenColorings`,
-are the state spaces of the approximate counting algorithm of [LevinPeres2017], Section 14.4.2.
+`Cslib.ForMathlib.SimpleGraph.allowedColors`: those absent from its neighbors. At most `Δ` colors
+are excluded (`SimpleGraph.sub_maxDegree_le_card_allowedColors`), and recoloring a vertex of a
+proper coloring with an allowed color keeps it proper
+(`SimpleGraph.IsProperColoring.update_of_mem`). The proper colorings agreeing with a fixed coloring
+`b` off a vertex set `U`, `SimpleGraph.frozenColorings`, are the state spaces of the approximate
+counting algorithm of [LevinPeres2017], Section 14.4.2.
 
 ## Main definitions
 
 * `SimpleGraph.IsProperColoring`: adjacent vertices have different colors.
-* `SimpleGraph.allowedColors`: the colors absent from the neighbors of a vertex.
+* `Cslib.ForMathlib.SimpleGraph.allowedColors`: the colors absent from the neighbors of a vertex.
 * `SimpleGraph.properColorings`: the finset of proper `q`-colorings.
 * `SimpleGraph.frozenColorings`: the proper colorings agreeing with `b` off `U`.
 
@@ -74,7 +75,11 @@ theorem isProperColoring_iff_exists_coloring {x : V → Fin q} :
 
 end Proper
 
-variable [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+end SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
+
+variable {V : Type*} {q : ℕ} [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
 
 /-- The colors absent from the neighbors of `w` under the coloring `x` ([LevinPeres2017],
 Section 3.3.1). -/
@@ -82,12 +87,20 @@ def allowedColors (x : V → Fin q) (w : V) : Finset (Fin q) :=
   Finset.univ \ (G.neighborFinset w).image x
 
 theorem mem_allowedColors {x : V → Fin q} {w : V} {c : Fin q} :
-    c ∈ G.allowedColors x w ↔ ∀ u, G.Adj w u → x u ≠ c := by
+    c ∈ allowedColors G x w ↔ ∀ u, G.Adj w u → x u ≠ c := by
   simp [allowedColors]
+
+end Cslib.ForMathlib.SimpleGraph
+
+namespace SimpleGraph
+
+open Cslib.ForMathlib.SimpleGraph (allowedColors)
+
+variable {V : Type*} {q : ℕ} [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
 
 /-- At most `Δ` colors are excluded. -/
 theorem sub_maxDegree_le_card_allowedColors (x : V → Fin q) (w : V) :
-    q - G.maxDegree ≤ (G.allowedColors x w).card := by
+    q - G.maxDegree ≤ (allowedColors G x w).card := by
   have h1 : ((G.neighborFinset w).image x).card ≤ G.maxDegree :=
     Finset.card_image_le.trans (G.degree_le_maxDegree w)
   have h2 := Finset.le_card_sdiff ((G.neighborFinset w).image x) Finset.univ
@@ -95,26 +108,40 @@ theorem sub_maxDegree_le_card_allowedColors (x : V → Fin q) (w : V) :
   rw [allowedColors]
   omega
 
+end SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
+
+variable {V : Type*} {q : ℕ} [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+
 theorem allowedColors_nonempty (hq : G.maxDegree < q) (x : V → Fin q) (w : V) :
-    (G.allowedColors x w).Nonempty := by
+    (allowedColors G x w).Nonempty := by
   rw [← Finset.card_pos]
   have := G.sub_maxDegree_le_card_allowedColors x w
   omega
 
 /-- The allowed colors at `w` depend only on the colors of the neighbors of `w`. -/
 theorem allowedColors_congr {x y : V → Fin q} {w : V} (h : ∀ u, G.Adj w u → x u = y u) :
-    G.allowedColors x w = G.allowedColors y w := by
+    allowedColors G x w = allowedColors G y w := by
   ext c
   simp only [mem_allowedColors]
   exact forall_congr' fun u => imp_congr_right fun hu => by rw [h u hu]
+
+end Cslib.ForMathlib.SimpleGraph
+
+namespace SimpleGraph
+
+open Cslib.ForMathlib.SimpleGraph (allowedColors)
+
+variable {V : Type*} {q : ℕ} [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
 
 instance (x : V → Fin q) : Decidable (G.IsProperColoring x) :=
   decidable_of_iff _ (isProperColoring_iff G).symm
 
 variable {G} in
 theorem IsProperColoring.mem_allowedColors {x : V → Fin q} (hx : G.IsProperColoring x) (w : V) :
-    x w ∈ G.allowedColors x w :=
-  (SimpleGraph.mem_allowedColors G).2 fun u hu => (hx w u hu).symm
+    x w ∈ allowedColors G x w :=
+  (Cslib.ForMathlib.SimpleGraph.mem_allowedColors G).2 fun u hu => (hx w u hu).symm
 
 variable [DecidableEq V]
 
@@ -173,8 +200,8 @@ theorem frozenColorings_erase (U : Finset V) (b : V → Fin q) (v : V) :
 
 /-- Recoloring a vertex of a proper coloring with an allowed color gives a proper coloring. -/
 theorem IsProperColoring.update_of_mem {x : V → Fin q} (hx : G.IsProperColoring x) {w : V}
-    {c : Fin q} (hc : c ∈ G.allowedColors x w) : G.IsProperColoring (Function.update x w c) := by
-  rw [SimpleGraph.mem_allowedColors] at hc
+    {c : Fin q} (hc : c ∈ allowedColors G x w) : G.IsProperColoring (Function.update x w c) := by
+  rw [Cslib.ForMathlib.SimpleGraph.mem_allowedColors] at hc
   intro u v huv
   rcases eq_or_ne u w with rfl | hu
   · simpa [Function.update_of_ne (G.ne_of_adj huv).symm] using (hc v huv).symm

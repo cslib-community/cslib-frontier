@@ -28,7 +28,15 @@ register_result "mod3-tseitin-nullstellensatz-degree" where
     Cslib.Logic.PL.Tseitin.minBalancedCut_le_of_mod3Tseitin_ns_refutableInDegree,
     Cslib.Logic.PL.CNF.exists_forall_univ_ns_refutableInDegree_le
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-11 at commit ad03a179de by reviewer-t1-1c-shard4 (agent review, \
+    not human review) for library-original entry (sources := []): inspected \
+    Multigraph.minBalancedCut (ℕ∞ return type after #14241, guarded by 2 ≤ Fintype.card V), \
+    CNF.mod3TseitinFormula, NS.RefutableInDegree, \
+    minBalancedCut_le_of_mod3Tseitin_ns_refutableInDegree, and \
+    CNF.exists_forall_univ_ns_refutableInDegree_le. Confirmed non-vacuous, faithful static \
+    Nullstellensatz statements with honest distinction from BGIP 2001 dynamic PC and Grigoriev \
+    1998."
   scope := "Library-original static Nullstellensatz formalization for 2-bit Mod₃-Tseitin CNFs \
     (CNF.mod3TseitinFormula) on connected finite multigraphs with |V| ≥ 2: over every field K \
     with (3 : K) ≠ 0 (including 𝔽₂), every static Nullstellensatz refutation \
@@ -62,8 +70,8 @@ register_result "bounded-depth-frege-count-two" where
     non-simulation AC⁰-Frege <_{exp} Frege. Paywalled/print-only sources remain unverified."
 
 register_result "bounded-depth-frege-grid-tseitin" where
-  title := "Ben-Sasson exponential AC⁰-Frege lower bounds and Frege separation on 3-CNF and 4-CNF \
-    grid Tseitin"
+  title := "Ben-Sasson stretched-exponential AC⁰-Frege lower bounds and superpolynomial Frege \
+    separation on 3-CNF and 4-CNF grid Tseitin"
   topic := "proof complexity"
   sources := [
     { paper := BenSasson2002, theorem := unverified, locator := unverified },
@@ -75,6 +83,8 @@ register_result "bounded-depth-frege-grid-tseitin" where
     Cslib.Logic.PL.Tseitin.two_pow_le_proofSize_of_grid3Tseitin_dmFrege_refutation,
     Cslib.Logic.PL.Frege.exists_two_pow_le_symbolSize_of_gridTseitin_refutation,
     Cslib.Logic.PL.Frege.exists_two_pow_le_symbolSize_of_grid3Tseitin_refutation,
+    Cslib.Logic.PL.Frege.exists_polynomiallyBounded_frege_gridTseitin,
+    Cslib.Logic.PL.Frege.exists_polynomiallyBounded_frege_grid3Tseitin,
     Cslib.Logic.PL.Frege.not_exists_polynomiallyBounded_bdFrege_simulates_gridTseitin,
     Cslib.Logic.PL.Frege.not_exists_polynomiallyBounded_bdFrege_simulates_grid3Tseitin
   ]
@@ -83,9 +93,9 @@ register_result "bounded-depth-frege-grid-tseitin" where
     gridTseitinCNF) and its degree-3 vertex-split grid (3-CNF, grid3TseitinCNF): depth-1 \
     diagonal L-routing reduction from Count₂(2n + 1) yields stretched-exponential lower bounds \
     with exponent 1 / (2 * 4^(d + O(1))) in DMFrege and Hilbert Frege, paired with polynomial \
-    ordinary Frege refutations for the 3-CNF and 4-CNF AC⁰-Frege <_{exp} Frege separations. \
-    Håstad's sharper 1/d exponent via multi-switching is not formalized here; paywalled/print-only \
-    sources remain unverified."
+    ordinary Frege refutations for unconditional 3-CNF and 4-CNF non-polynomial-simulation \
+    separations between AC⁰-Frege and ordinary Frege. Håstad's sharper 1/d exponent via \
+    multi-switching is not formalized here; paywalled/print-only sources remain unverified."
 
 register_result "res-lin-tseitin-and-separations" where
   title := "Res(lin_R) simulation of Resolution, polynomial Res(⊕) Tseitin refutations, and \
@@ -93,12 +103,13 @@ register_result "res-lin-tseitin-and-separations" where
   topic := "proof complexity"
   sources := [
     { paper := RazTzameret2008,
-      theorem := "Definition 3.1, Proposition 1 (soundness and Resolution simulation), and \
-        Theorem 19 (p = 2)",
-      locator := "arXiv:0708.1529, §3 pp. 9–10, §6.2 p. 22" },
+      theorem := "Section 3.2, Claim 1 (linear Resolution simulation, generalized here to \
+        Res(lin_R))",
+      locator := "arXiv:0708.1529v1, §3.2 p. 10" },
     { paper := PartTzameret2020,
-      theorem := "Definition 5 and Proposition 6 (soundness)",
-      locator := "LIPIcs ITCS 2020 vol. 151, §3 pp. 19:13–19:14" }
+      theorem := "Section 3.2, Theorem 16 (p = 2, DAG-like weakening of tree-like Res(lin_{𝔽₂}) \
+        Tseitin upper bound, under Section 3 Res(lin_R) bit-size)",
+      locator := "LIPIcs ITCS 2020 vol. 151, Art. 19, §3 pp. 19:13–19:14, §3.2 p. 19:19" }
   ]
   theorems := [
     Cslib.Logic.PL.ResLin.toResLin_of_resolution,
@@ -106,20 +117,31 @@ register_result "res-lin-tseitin-and-separations" where
     Cslib.Logic.PL.ResLin.not_exists_polynomiallyBounded_resolution_simulates_resXor,
     Cslib.Logic.PL.ResLin.not_exists_polynomiallyBounded_bdFrege_simulates_resXor_3cnf
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-11 at commit 0d67ba64b3 by reviewer-t1-1c-shard4 (agent review, \
+    not human review) against RazTzameret2008 (https://arxiv.org/pdf/0708.1529v1, SHA-256 \
+    04969893, §3.2 Claim 1 p. 10; Def. 3.1 p. 9, Prop. 1 p. 10, and §6.2 Thm. 19 pp. 22–23 in \
+    R⁰(lin) over ℤ are context omitted from sources) and PartTzameret2020 LIPIcs ITCS 2020 \
+    vol. 151 Art. 19 (SHA-256 2140c4d7, §3 pp. 19:13–19:14, §3.2 Thm. 16 p. 19:19; Prop. 6 \
+    soundness/completeness is not in theorems and omitted from sources). Corrected erroneous \
+    Definition 5 citation (width, not rules/bit-size) and verified all 4 Lean declarations \
+    (DAG-like p = 2 weakening of Thm. 16). APAL 2008 journal pagination was not inspected \
+    directly."
   scope := "Full contraction-enabled DAG-like Res(lin_R) with syntactic weakening over an \
     arbitrary commutative ring R (and Res(⊕) at R = ZMod 2), measured in Cook–Reckhow bit-size \
     ResXorRefutableInBitSize (summing 1 + ∑ e ∈ C, (1 + e.coeff.support.card) across clauses C, \
-    matching Part–Tzameret ITCS 2020 §3 Def. 5 p. 19:14): linearly simulates Resolution, \
+    matching Part–Tzameret ITCS 2020 §3 prose pp. 19:13–19:14): linearly simulates Resolution, \
     refutes odd-charge Tseitin CNFs of max degree Δ in bit-size ≤ (|V| * (7 * 2^Δ + 2) + 2) * \
     ((|V| + 2) * Δ + 5) (and 3-CNF grid3TseitinCNF in polynomial bit-size, matching \
-    Raz–Tzameret arXiv:0708.1529 Theorem 19 at p = 2), and unconditionally separates Res(⊕) in \
-    Cook–Reckhow bit-size from both Resolution (on expanders) and bounded-depth Hilbert \
-    AC⁰-Frege (on 3-CNF grid3TseitinCNF). Related work not formalized here: Part–Tzameret \
-    Proposition 6 also states implicational completeness (only soundness is proved here), \
-    Part–Tzameret ITCS 2020 Theorem 16 proves the strictly stronger tree-like mod-p Tseitin \
-    upper bound for general primes p, and Itsykson–Sokolov (2020) studies the semantic-weakening \
-    Res(⊕) variant (where these syntactic-weakening upper bounds hold a fortiori)."
+    Part–Tzameret ITCS 2020 §3.2 Theorem 16 at p = 2 in DAG-like Res(lin_{ZMod 2}) and analogous \
+    to Raz–Tzameret arXiv:0708.1529v1 §6.2 Theorem 19 in R⁰(lin) over ℤ), and unconditionally \
+    separates Res(⊕) in Cook–Reckhow bit-size from both Resolution (on expanders) and \
+    bounded-depth Hilbert AC⁰-Frege (on 3-CNF grid3TseitinCNF). Related work not formalized \
+    here: Part–Tzameret Proposition 6 also states implicational completeness (only soundness is \
+    proved here), Part–Tzameret ITCS 2020 Theorem 16 proves the strictly stronger tree-like \
+    mod-p Tseitin upper bound for general primes p, and Itsykson–Sokolov (2020) studies the \
+    semantic-weakening Res(⊕) variant (where these syntactic-weakening upper bounds hold a \
+    fortiori)."
 
 register_result "res-lin-subset-sum-bit-size" where
   title := "Exponential DAG Res(lin_ℚ) Cook–Reckhow bit-size lower bound for Binary Value \
@@ -132,7 +154,13 @@ register_result "res-lin-subset-sum-bit-size" where
     Cslib.Logic.PL.ResLin.refutableInBitSize_bvp,
     Cslib.Logic.PL.ResLin.not_exists_polynomiallyBounded_simulates_cuttingPlanes_bvp
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-11 at commit 0d67ba64b3 by reviewer-t1-1c-shard4 (agent review, \
+    not human review) for library-original entry (sources := []): inspected \
+    two_pow_le_bitSize_sq_bvp, refutableInBitSize_bvp, and \
+    not_exists_polynomiallyBounded_simulates_cuttingPlanes_bvp. Confirmed faithful \
+    binary-coefficient Cook–Reckhow bit-size lower bound and separation, with honest distinction \
+    from Part–Tzameret ITCS 2020 Thm. 21 clause-count lower bound."
   scope := "Library-original Cook–Reckhow binary coefficient bit-size (proofBitSize) lower bound \
     for full contraction-enabled DAG-like Res(lin_ℚ) refuting BVP_0(n): \
     1 + ∑_{i=0}^{n-1} 2^i x_i = 0. Proves 2^(n - 1) ≤ 24 * (proofBitSize ls)^2 for all n ≥ 2 via \
@@ -150,8 +178,9 @@ register_result "stabbing-planes-tseitin-quasipoly" where
   topic := "proof complexity"
   sources := [
     { paper := BeameEtAl2018StabbingPlanes,
-      theorem := "Definition 3, Theorem 6, and Theorem 12",
-      locator := "LIPIcs ITCS 2018 vol. 94, §2 p. 10:6, §3 p. 10:9, §4 p. 10:11" }
+      theorem := "Section 3, Theorem 6 (quasipolynomial SP refutations of Tseitin) and \
+        Section 4.2, Theorem 12 (SP polynomially simulates Cutting Planes)",
+      locator := "LIPIcs ITCS 2018 vol. 94, Art. 10, §3 p. 10:9, §4.2 p. 10:11" }
   ]
   theorems := [
     Cslib.Logic.PL.StabbingPlanes.of_cuttingPlanes,
@@ -159,7 +188,14 @@ register_result "stabbing-planes-tseitin-quasipoly" where
     Cslib.Logic.PL.StabbingPlanes.exists_tseitin_quasipoly,
     Cslib.Logic.PL.StabbingPlanes.exists_tseitinExpander_sp_quasipoly_vs_pc_and_res
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-11 at commit 0d67ba64b3 by reviewer-t1-1c-shard4 (agent review, \
+    not human review) against BeameEtAl2018StabbingPlanes primary LIPIcs ITCS 2018 vol. 94 \
+    Art. 10 PDF (SHA-256 84d73c80, §3 Thm. 6 p. 10:9 Tseitin quasipolynomial SP refutations, \
+    §4.2 Thm. 12 p. 10:11 SP simulates CP; SP defined in §2 Def. 3 pp. 10:6–10:7) and Lean \
+    declarations StabbingPlanes.Tree, FarkasCert, of_cuttingPlanes, of_resolution, \
+    exists_tseitin_quasipoly, and exists_tseitinExpander_sp_quasipoly_vs_pc_and_res. Confirmed \
+    faithful."
   scope := "Stabbing Planes binary decision trees (StabbingPlanes.Tree) with full multi-clause \
     integer [0, 1]^V-Farkas leaf infeasibility certificates (FarkasCert): linearly simulates \
     Cutting Planes and polynomially simulates Resolution, refutes odd-charge Tseitin CNFs on \
@@ -177,7 +213,13 @@ register_result "stabbing-planes-communication-depth-lb" where
     Cslib.Logic.PL.StabbingPlanes.exists_realProtocol_of_tree,
     Cslib.Logic.PL.StabbingPlanes.exists_realProtocol_exceedsAt_of_stabbingPlanes
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-11 at commit 0d67ba64b3 by reviewer-t1-1c-shard4 (agent review, \
+    not human review) for library-original entry (sources := []): inspected \
+    exists_realProtocol_of_tree and exists_realProtocol_exceedsAt_of_stabbingPlanes. Confirmed \
+    faithful, non-vacuous statements with both restrictions (|φ| binary search vs Carathéodory \
+    support and single-shared-variable hunit) transparently documented relative to \
+    BeameEtAl2018StabbingPlanes Lemma 17 / Cor. 23."
   scope := "Library-original clause-search two-party real communication extraction for \
     multi-clause-leaf Stabbing Planes trees with unrestricted internal coefficients and leaf \
     Farkas multipliers (related to, but strictly weaker than, Beame–Fleming–Impagliazzo–\
@@ -205,7 +247,14 @@ register_result "stabbing-planes-bounded-weight-depth-lb" where
     Cslib.Logic.PL.StabbingPlanes.boundedCoeff_spDepth_lowerBound_of_decisionTree_search,
     Cslib.Logic.PL.StabbingPlanes.exists_liftedTseitin_boundedCoeff_spDepth_lb
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-11 at commit 0d67ba64b3 by reviewer-t1-1c-shard4 (agent review, \
+    not human review) for library-original entry (sources := []): inspected \
+    exists_protocol_of_tree, ecomplexity_searchCNF_le, \
+    boundedCoeff_spDepth_lowerBound_of_decisionTree_search, and \
+    exists_liftedTseitin_boundedCoeff_spDepth_lb. Confirmed faithful bounded-weight deterministic \
+    communication extraction and Ω(n) depth lower bound, honestly distinguished from unrestricted \
+    SP rank lower bounds."
   scope := "Library-original bounded-weight deterministic communication extraction and depth \
     lower bound for Stabbing Planes (not ITCS 2018 Theorem 21, which proves an unrestricted SP \
     rank lower bound on constant-width Tseitin ∘ VER^n): compiles trees with bounded internal \

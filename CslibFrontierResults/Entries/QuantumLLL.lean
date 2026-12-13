@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Johannes Bausch
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Foundations.Quantum.QuantumLLL
@@ -19,8 +20,8 @@ register_result "quantum-lovasz-local-lemma" where
   sources := [
     { paper := AmbainisKempeSattath2012,
       theorem := "Theorem 4, Lemma 11, Theorem 14, Lemma 15, and Eq. (3)",
-      locator := "arXiv:0911.1696v1 (SHA-256 55e86110), Section 1 Theorem 4 p. 3, Section 2 \
-        Lemma 11 pp. 6–7, and Section 3 Theorem 14, Lemma 15, and Eq. (3), pp. 8–10" }
+      locator := "arXiv:0911.1696v1, Section 1 Theorem 4 p. 3, Section 2 Lemma 11 p. 7, \
+        and Section 3 Theorem 14, Lemma 15, and Eq. (3), pp. 8–10" }
   ]
   theorems := [
     Cslib.Quantum.quantum_lll_inductive_of_depGraph,
@@ -32,15 +33,14 @@ register_result "quantum-lovasz-local-lemma" where
   corollaries := [
     Cslib.Quantum.quantum_lll_inductive
   ]
-  review := .recorded
-  reviewNote := "Primary-source locators verified by authoring pass against \
-    AmbainisKempeSattath2012 arXiv:0911.1696v1 (SHA-256 55e86110, Section 1 Theorem 4 p. 3, \
-    Section 2 Lemma 11 pp. 6–7, Section 3 Theorem 14, Lemma 15, and Eq. (3), pp. 8–10); \
-    JACM 59(5) journal pagination was not inspected locally. Independent non-author 6-point \
-    statement-and-definition check by agent up-rev-12180-r3 (not human review; primary-source \
-    PDFs not inspected in that pass) at \
-    https://github.com/cslib-community/cslib-frontier/pull/12180#issuecomment-7494562124; \
-    awaiting independent non-author verification of the pinned PDF locators."
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit by reviewer-t1-1c-shard5 on 2026-12-11 at \
+    commit 6234d7e3c2 (not human review). Checked all five primary theorems, corollary \
+    quantum_lll_inductive, and opened QuantumSATInstance, relDim, liftSubspace, badProj, \
+    goodSubspace, relCodim, and conflictNeighbors against AmbainisKempeSattath2012 \
+    arXiv:0911.1696v1 (https://arxiv.org/pdf/0911.1696v1.pdf, SHA-256 55e86110): §1 Def. 3 & \
+    Thm 4 (p. 3), §2 Lemma 11 (p. 7), and §3 Thm 14, Lemma 15, and Eq. (3) (pp. 8–10). \
+    JACM 59(5) journal pagination was not inspected."
   scope := "For any QuantumSATInstance n q m on n qudits of local dimension q ≥ 1 with m local \
     orthogonal projectors badProj i lifted via KnillLaflamme.liftOp from supports supp i, \
     relative codimension relCodim i = dim(bad_i) / q^{|supp i|}, and conflict neighborhood \

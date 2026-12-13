@@ -255,7 +255,7 @@ private theorem dhTupleChallenge_isPPT (F : DecodablePrimeOrderGroupFamily)
             (fun b => onRaw (.inr (.inr b)) fl p.1))).of_eq fun ⟨_, q⟩ => by
       rcases q with ⟨⟩ | _ | _ <;>
         simp [onRaw, lower, dhTupleChallenge, ProbOracleComp.lowerWith_pure]
-  let branches : iE.Channel × DhFlags → DhCall → WordOracleComp Unit _
+  let branches : iE.Channel × DhFlags → DhCall → FunctionOracleComp Unit _
     | (.inl (), fl), x => onParty (party.queryDecoder.decode x.req) fl x.param.replyBound
     | (.inr (), fl), x => onRaw (raw.queryDecoder.decode x.req) fl x.param.replyBound
   have hhandle : IsOraclePPTOn encDhCall (encProd encBits encBits)

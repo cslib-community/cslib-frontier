@@ -271,7 +271,7 @@ private def stepCont (hash : List Bool → List Bool → List Bool)
   ⟨⟨st.pos.step + 1, nextHot⟩, nextEval, st.ciphertexts ++ [ct]⟩
 
 private def wordStep (hash : List Bool → List Bool → List Bool)
-    (p : StepInput) (st : StepState) : WordOracleComp Unit StepState := do
+    (p : StepInput) (st : StepState) : FunctionOracleComp Unit StepState := do
   let rShort ← List.take (p.params.secParam + 2) <$>
     ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), stepReq p st)
   pure (stepCont hash p st rShort)
@@ -773,7 +773,7 @@ private theorem run_wordStep_step (hash : List Bool → List Bool → List Bool)
     let nextE := evalStep (hashAt (CCR.atLevel hash k) (stepTweak k) t) x_t aNew ct prev.2
     let nextLabels := (stepCont hash ⟨⟨k, x⟩, A⟩ st (labelBits (O q))).evalLabels
     ProbOracleComp.run (wordStep hash ⟨⟨k, x⟩, A⟩ st)
-        ((CCR.codec k).wordOracle fun q => pure (O q)) =
+        ((CCR.codec k).functionOracle fun q => pure (O q)) =
       pure ⟨⟨t + 1, finIdx (BitString.ofList (t + 2) x)⟩,
         nextLabels, List.ofFn fun i : Fin (t + 1) =>
           labelBits ((Fin.snoc (α := fun _ => _) prev.1 ct) i)⟩ ∧
@@ -795,11 +795,11 @@ private theorem run_wordStep_step (hash : List Bool → List Bool → List Bool)
     · rw [show List.ofFn q.tweak = BitString.lowBits k t from by
         simp [q, stepTweak, BitString.ofFn_ofList (BitString.length_lowBits k t)]]
   have hrun : ProbOracleComp.run (wordStep hash ⟨⟨k, x⟩, A⟩ st)
-      ((CCR.codec k).wordOracle fun q => pure (O q)) =
+      ((CCR.codec k).functionOracle fun q => pure (O q)) =
       pure (stepCont hash ⟨⟨k, x⟩, A⟩ st (labelBits (O q))) := by
     simp only [wordStep, ProbOracleComp.run_bind, ProbOracleComp.run_map, ProbOracleComp.run_query,
       ProbOracleComp.run_pure]
-    rw [hreq, CCR.wordOracle_codec_encodeQuery, map_pure, pure_bind,
+    rw [hreq, CCR.functionOracle_codec_encodeQuery, map_pure, pure_bind,
       List.take_of_length_le (length_labelBits _).le]
   obtain ⟨hysM, hotherSum⟩ := stepYsMasked_otherSum hash k t x_t prev.2 st.evalLabels hstLen hstMap
   have hr : ((labelBits (O q) ++ List.replicate (k + 2) false).take (k + 2)) = labelBits (O q) := by
@@ -875,7 +875,7 @@ private theorem run_iterate_wordStep (hash : List Bool → List Bool → List Bo
     ∃ evalLabels : List (List Bool),
       ProbOracleComp.run
           (OracleComp.iterate c (wordStep hash ⟨⟨k, x⟩, A⟩) (wordInit ⟨⟨k, x⟩, A⟩))
-          ((CCR.codec k).wordOracle fun q => pure (O q)) =
+          ((CCR.codec k).functionOracle fun q => pure (O q)) =
         pure ⟨⟨c, finIdx (BitString.ofList (c + 1) x)⟩,
           evalLabels, List.ofFn fun i : Fin c => labelBits (typed.1 i)⟩ ∧
       evalLabels.length = 2 ^ (c + 1) ∧

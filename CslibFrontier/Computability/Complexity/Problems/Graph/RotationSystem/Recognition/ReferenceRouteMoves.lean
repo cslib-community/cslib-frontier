@@ -181,7 +181,7 @@ theorem exists_reference_drawing_with_move_rayParity {I : FixedRotationInput} (h
     {δ : ℝ} (hδ : δ ∈ Set.Ioo 0 1) {u : ℂ} (hu : u ≠ 0) :
     let ref := referenceDrawing I
     ∃ D : PolygonalDrawing (subdivisionGraph I), D.vertex = ref.vertex ∧
-      (∀ e, ((frame I).segments.getD e.val ((0, 0), false)).frozen = true →
+      (∀ e, ((frame I).segments.getD e.val ⟨(0, 0), false⟩).frozen = true →
         D.route e = ref.route e) ∧
       (∀ e side, ∃ k : ℝ, 0 < k ∧ (D.route e).germ side = k • (ref.route e).germ side) ∧
       (∀ e (v : Fin (frame I).vertexCount),
@@ -189,7 +189,7 @@ theorem exists_reference_drawing_with_move_rayParity {I : FixedRotationInput} (h
       (∀ e (v : Fin (frame I).vertexCount),
         (D.route e).rayParity u (D.vertex v.val) =
           (ref.route e).rayParity u (ref.vertex v.val) + readMove (frame I) moves e.val v.val) ∧
-      ∀ e, ((frame I).segments.getD e.val ((0, 0), false)).frozen ≠ true →
+      ∀ e, ((frame I).segments.getD e.val ⟨(0, 0), false⟩).frozen ≠ true →
         let a := D.vertex (Dart.vertex (e, false))
         let b := D.vertex (Dart.vertex (e, true))
         let m := AffineMap.lineMap a b (1 / 2 : ℝ)
@@ -209,7 +209,7 @@ theorem exists_reference_drawing_with_move_rayParity {I : FixedRotationInput} (h
     Fin.ext (referenceDrawing_vertices_injective hI (hvertex a) (hvertex b) hab)⟩
   let points : Finset ℂ := Finset.univ.map point
   have hpoint (v : V) : point v ∈ points := Finset.mem_map_of_mem point (Finset.mem_univ v)
-  let frozen (e : E) := (F.segments.getD e.val ((0, 0), false)).frozen = true
+  let frozen (e : E) := (F.segments.getD e.val ⟨(0, 0), false⟩).frozen = true
   have each (e : E) :
       let a := ref.vertex (Dart.vertex (e, false))
       let b := ref.vertex (Dart.vertex (e, true))

@@ -18,11 +18,16 @@ register_result "goldberg-tarjan-cost-scaling-min-cost-flow" where
   topic := "combinatorial optimization"
   sources := [
     { paper := GoldbergTarjan1990,
-      theorem := unverified,
-      locator := unverified },
+      theorem := "Section 2.2 Theorems 2.1–2.3, Section 4.1 Theorem 4.1, Section 5 Theorem 5.4 \
+        and Lemmas 5.8–5.9, and Section 6.2 Theorem 6.5 (weakly polynomial O(n³ log(nC)) \
+        first-active/wave specialization)",
+      locator := "MIT/LCS/TM-333 (July 1987, SHA-256 2430f200), §2.2 pp. 7–8 (PDF pp. 9–10), \
+        §4.1 pp. 13–14 (PDF pp. 15–16), §5 pp. 21–23 (PDF pp. 23–25), and §6.2 pp. 27–28 \
+        (PDF pp. 29–30)" },
     { paper := Schrijver2003,
       theorem := "Theorem 12.1 and Corollary 12.1a",
-      locator := "Chapter 12, Section 12.2, pp. 178–179 (Volume A, Part I)" }
+      locator := "Part I PDF A1.PDF (SHA-256 83a025cc), Chapter 12, Section 12.2, \
+        pp. 178–179 (display (12.7))" }
   ]
   theorems := [
     Cslib.Algorithms.WordRAM.CostScalingMinCostFlow.isMinCost_of_scaled_one_optimal,
@@ -39,44 +44,75 @@ register_result "goldberg-tarjan-cost-scaling-min-cost-flow" where
     Cslib.Algorithms.WordRAM.CostScalingMinCostFlow.turingComputableInPolyTime_costScaling,
     Cslib.Algorithms.WordRAM.CostScalingMinCostFlow.maxFlow_of_costScaling
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent source check (0 human reviews) on 2026-12-11 at \
+    654940697d against open-access GoldbergTarjan1990 technical report MIT/LCS/TM-333 \
+    (https://publications.csail.mit.edu/lcs/pubs/pdf/MIT-LCS-TM-333.pdf, July 1987, 55 pp., \
+    SHA-256 2430f200: §2.2 Thms. 2.1–2.3 pp. 7–8, §4.1 Thm. 4.1 pp. 13–14, §5 Thm. 5.4 & \
+    Lems. 5.8–5.9 pp. 21–23, §6.2 Thm. 6.5 & first-active variant pp. 27–28) and hosted \
+    Schrijver2003 Part I PDF A1.PDF (SHA-256 83a025cc, Ch. 12 §12.2 Thm. 12.1 & Cor. 12.1a \
+    pp. 178–179, display (12.7)). Opened CostFlowInstance, scaledNetwork, reducedCost, \
+    IsEpsOptimal, refinePhase, costScale, mcfTime, all 9 primary theorems, and both corollaries, \
+    plus concrete feasible/infeasible/max-flow witnesses in \
+    CslibFrontierTests/Algorithms/WordRAM/CostScalingMinCostFlow.lean. Published journal \
+    pagination (Math. Oper. Res. 15(3):430–466, 1990) is paywalled and was not inspected \
+    separately."
   scope := "Deterministic, width-independent WordRAM (Program .standard 38, \
     not_readsWidth_program, isRandFree_program) solving arbitrary CostFlowInstance inputs \
     (arbitrary n : ℕ including n = 0, nonnegative capacities, signed integer costs and balances, \
-    antiparallel arcs and self-loops admitted) via Goldberg–Tarjan successive cost scaling down \
-    to ε = 1 on (n + 1)-scaled integer costs, discharging active vertices by admissible pushes \
-    and relabels, certifying optimality via Schrijver Theorem 12.1 and Corollary 12.1a. Runs in \
-    mcfTime n C = 50000 * (n + 1) ^ 3 * (Nat.log 2 ((n + 1) * (C + 1) + 2) + 1) + \
-    50000 * (n + 1) ^ 3 instructions (O(n^3 log(n(C + 1) + 2)) under a dense n × n matrix \
-    layout rather than sparse O(n^2 m log(nC)) or dynamic-tree O(n m log(n^2/m) log(nC))) at \
-    every fitting word width Fits w inst.wordBound, lifting to \
-    Turing.MultiTapeTM.ComputableInPolyTime on encCostFlowInstance and reducing integral \
-    Network (Fin n) max-flow via maxFlow_of_costScaling. Weakly polynomial; strongly polynomial \
-    outer arc-fixing loop is not compiled. Primary GoldbergTarjan1990 PDF locators are \
-    unverified."
+    antiparallel arcs and self-loops admitted) via the weakly polynomial Goldberg–Tarjan \
+    successive cost-scaling framework (MIT/LCS/TM-333 §4.1 Theorem 4.1 and §6.2 Theorem 6.5 \
+    first-active/wave variant) down to ε = 1 on (n + 1)-scaled integer costs, discharging active \
+    vertices by admissible pushes and ε-step relabels (using opposite potential sign π = -p with \
+    reducedCost = cost + π u - π v on nonnegative directed CostNetwork V ℤ flows rather than \
+    antisymmetric circulations), and certifying exact optimality via Schrijver Theorem 12.1 and \
+    Corollary 12.1a. Runs in mcfTime n C = 50000 * (n + 1) ^ 3 * \
+    (Nat.log 2 ((n + 1) * (C + 1) + 2) + 1) + 50000 * (n + 1) ^ 3 instructions \
+    (O(n^3 log(n(C + 1) + 2)) under a dense n × n matrix layout) at every fitting word width \
+    Fits w inst.wordBound, lifting to Turing.MultiTapeTM.ComputableInPolyTime on \
+    encCostFlowInstance and reducing integral Network (Fin n) max-flow via \
+    maxFlow_of_costScaling. Deliberately scoped to the weakly polynomial O(n^3 log(nC)) \
+    first-active algorithm; separate extensions in MIT/LCS/TM-333 (the §4.2 Theorem 4.5 strongly \
+    polynomial O(m log n)-phase outer loop using §3.2 Karp minimum-mean-cycle tightening, §7 \
+    dynamic-tree O(n m log(n^2/m) log(nC)) speedup, and §8 blocking-flow/parallel variants) are \
+    outside this entry."
 
 register_result "tardos-goldberg-tarjan-arc-fixing" where
   title := "Reduced-cost arc-fixing criterion and sharp (n - 1)ε boundary for ε-optimal flows"
   topic := "combinatorial optimization"
   sources := [
-    { paper := Tardos1985,
-      theorem := unverified,
-      locator := unverified },
     { paper := GoldbergTarjan1990,
-      theorem := unverified,
-      locator := unverified }
+      theorem := "Section 4.2 Theorem 4.2 (ε' = 0 case sharpened to > (n - 1)ε, generalizing \
+        Tardos 1985) and Corollary 4.3 (2nε arc-fixing)",
+      locator := "MIT/LCS/TM-333 (July 1987, SHA-256 2430f200), §4.2 printed p. 16 (PDF p. 18)" }
   ]
   theorems := [
     Cslib.Algorithms.WordRAM.CostScalingMinCostFlow.priceFixed_of_abs_reducedCost_gt,
     Cslib.Algorithms.WordRAM.CostScalingMinCostFlow.epsOptimal_agree_of_abs_reducedCost_ge,
     Cslib.Algorithms.WordRAM.CostScalingMinCostFlow.sharpCycle_boundary_witness
   ]
-  review := .recorded
-  scope := "Pure combinatorial optimality theory on arbitrary finite CostNetwork V ℤ networks. \
-    Proves that any arc with |c_π(u, v)| > (n - 1) * ε (for 2 ≤ |V|, 0 ≤ ε) is price-fixed to 0 \
-    or cap(u, v) in every minimum-cost flow (priceFixed_of_abs_reducedCost_gt), that any arc \
-    with |c_π(u, v)| ≥ 2 * n * ε agrees across all ε-optimal flows \
-    (epsOptimal_agree_of_abs_reducedCost_ge), and constructs an explicit directed n-cycle witness \
-    for every n ≥ 2 and ε > 0 showing that the threshold |c_π| = (n - 1) * ε fails to fix the arc \
-    (sharpCycle_boundary_witness). Primary Tardos1985 and GoldbergTarjan1990 PDF locators are \
-    unverified; no strongly polynomial machine loop is compiled."
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent source check (0 human reviews) on 2026-12-11 at \
+    654940697d against open-access GoldbergTarjan1990 technical report MIT/LCS/TM-333 \
+    (https://publications.csail.mit.edu/lcs/pubs/pdf/MIT-LCS-TM-333.pdf, July 1987, 55 pp., \
+    SHA-256 2430f200: §4.2 Theorem 4.2 and Corollary 4.3, printed p. 16 / PDF p. 18, which \
+    explicitly credits Tardos [50] for the ε' = 0 lemma). Opened PriceFixed, IsEpsOptimal, \
+    reducedCost, sharpCycleNetwork, priceFixed_of_abs_reducedCost_gt, \
+    epsOptimal_agree_of_abs_reducedCost_ge, and sharpCycle_boundary_witness. Paywalled \
+    historical original Tardos1985 (Combinatorica 5(3):247–255, 1985) and published \
+    GoldbergTarjan1990 journal pagination (Math. Oper. Res. 15(3):430–466, 1990) were not \
+    inspected directly; Tardos1985 moved out of sources into scope as historical credit."
+  scope := "Pure combinatorial optimality theory on arbitrary finite CostNetwork V ℤ networks \
+    (with reducedCost M π u v = M.cost u v + π u - π v). Proves that any arc with \
+    |c_π(u, v)| > (n - 1) * ε (for 2 ≤ |V|, 0 ≤ ε) is price-fixed to 0 or cap(u, v) in every \
+    minimum-cost flow (priceFixed_of_abs_reducedCost_gt, sharpening the ε' = 0 case of \
+    MIT/LCS/TM-333 §4.2 Theorem 4.2 from ≥ n * ε to > (n - 1) * ε), proves that any arc with \
+    |c_π(u, v)| ≥ 2 * n * ε agrees across all ε'-optimal flows with ε' ≤ ε \
+    (epsOptimal_agree_of_abs_reducedCost_ge, matching §4.2 Theorem 4.2 and Corollary 4.3), and \
+    constructs a library-original directed n-cycle witness for every n ≥ 2 and ε > 0 showing \
+    that |c_π| = (n - 1) * ε fails to fix the arc (sharpCycle_boundary_witness). Historical \
+    credit: Tardos1985 (paywalled, not inspected directly; credited by MIT/LCS/TM-333 §4.2 p. 16 \
+    for the ε' = 0 arc-fixing lemma). Deliberately scoped to the pure combinatorial arc-fixing \
+    criteria; the separate strongly polynomial outer elimination loop (MIT/LCS/TM-333 §4.2 \
+    Lemma 4.4 and Theorem 4.5, and Tardos1985's strongly polynomial circulation algorithm) is \
+    outside this entry."
