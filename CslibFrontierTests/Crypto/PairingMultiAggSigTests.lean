@@ -7,7 +7,7 @@ Authors: Abdulrahman Diaa, Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.BBGHIBE.Concrete
+import CslibFrontier.Crypto.Computational.BBGHIBE.Security
 import CslibFrontier.Crypto.Computational.BonehFranklinIBE
 import CslibFrontier.Crypto.Computational.Pairing.BDN.Forking
 import CslibFrontier.Crypto.Computational.Pairing.BDN.Security
@@ -1301,7 +1301,7 @@ section BBGHIBESection
 
 namespace CslibFrontierTests.Crypto.BBGHIBE
 
-open Cslib Cslib.Crypto Cslib.Crypto.BBGHIBE Cslib.Probability
+open Cslib Cslib.Crypto Cslib.Crypto.BBGHIBE Cslib.Probability Turing.MultiTapeTM
 open CslibFrontierTests.Crypto.Pairing CslibFrontierTests.Crypto.PrimeFieldGroups
 
 private abbrev d11 : PrimeDesc := ⟨11, by norm_num⟩
@@ -1442,6 +1442,59 @@ example :
     simp [Game.advantage, Game.succProbability]
   exact ⟨hadv,
     hadv ▸ bbgSelectiveAdv_le_lbdheAdvantage primePairing d11 1 (by decide) winAdv11Depth1⟩
+
+/-- Concrete simulator primitives: `bbgFirstDiffIdx` locates the first differing component
+between `[2, 5]` and `[2, 3]`, and `bbgSimKeyOracle` rejects prefix `[2, 3]` regardless of
+`expSampler` while accepting non-prefix `[2, 5]` using the custom `expSampler`. -/
+example (y₀Low : Fin 3 → primePairing.G₀.Carrier d11)
+    (y₀High : Fin 2 → primePairing.G₀.Carrier d11)
+    (mpk : BBGMPK primePairing d11 3) (β' δ' : ZMod 11) (γ : Fin 3 → ZMod 11) :
+    bbgFirstDiffIdx ([2, 5] : List (ZMod 11)) [2, 3] = some 1 ∧
+      bbgSimKeyOracle primePairing (by decide) y₀Low y₀High mpk β' δ' γ [2, 3] [2, 3]
+        (some (pure 4)) = pure none ∧
+      bbgSimKeyOracle primePairing (by decide) y₀Low y₀High mpk β' δ' γ [2, 3] [2, 5]
+        (some (pure 4)) =
+        pure (some (bbgSimKey primePairing (by decide) y₀Low y₀High mpk β' δ' γ [2, 3] [2, 5]
+          4)) := by
+  refine ⟨by decide, ?_, ?_⟩
+  · simp [bbgSimKeyOracle, show bbgValidIDBool (q := 11) 3 [2, 3] = true by decide]
+  · simp [bbgSimKeyOracle, show bbgValidIDBool (q := 11) 3 [2, 5] = true by decide,
+      show ¬ (([2, 5] : List (ZMod 11)) <+: [2, 3]) by decide]
+
+/-- External `module`-boundary instantiation of the word-level BBG '05 strict-PPT certificates
+and `bbgWordSelective_of_decisionBDHEHard` on `primePairing`. -/
+example (ℓ : ℕ → ℕ) (hℓ_poly : PolynomiallyBounded ℓ) (hℓ_pos : ∀ n, 1 ≤ ℓ n)
+    (gen : ℕ → ProbComp PrimeDesc) (hgen : IsPPTOn encUnary primePairing.G₀.encDesc gen)
+    (hBDHE : BGWBroadcastEnc.DecisionBDHEHard primePairing fun n => ProbComp.eval (gen n))
+    (isElemT : PrimeDesc × List Bool → Bool)
+    (hT_ppt : ComputableInPolyTime isElemT (encProd primePairing.G₀.encDesc encBits) encBool)
+    (hT_sound : ∀ d w, isElemT (d, w) = true → w ∈ Set.range (primePairing.GT.encode d))
+    (A : Encryption.SelectiveIBEAdversaryOf (List Bool)) (hA : A.IsPPT encBits) :
+    IsPPTOn
+        (encProd primePairing.G₀.encDesc (encProd encUnary encUnary))
+        (encProd encBits encBits)
+        (fun ⟨d, dMax, n⟩ => bbgWordSetup primePairing d dMax n) ∧
+      IsPPTOn
+        (encProd primePairing.G₀.encDesc
+          (encProd encUnary (encProd encUnary (encProd encBits encBits))))
+        (encSilentOption encBits)
+        (fun ⟨d, dMax, n, mskW, idW⟩ => bbgWordKeyGen primePairing d dMax n mskW idW) ∧
+      IsPPTOn
+        (encProd primePairing.G₀.encDesc
+          (encProd encUnary (encProd encUnary (encProd encBits (encProd encBits encBits)))))
+        encBits
+        (fun ⟨d, dMax, n, mpkW, tgtW, mW⟩ =>
+          bbgWordEncrypt primePairing d dMax n mpkW tgtW mW) ∧
+      (∀ b : Bool, (bbgBDHEAdversary primePairing isElemT A b).IsPPT) ∧
+      Negligible fun n =>
+        Game.advantage
+          (bbgWordSelectiveGame primePairing ℓ (fun n => ProbComp.eval (gen n)) isElemT A false n)
+          (bbgWordSelectiveGame primePairing ℓ (fun n => ProbComp.eval (gen n)) isElemT A true
+            n) :=
+  ⟨isPPTOn_bbgWordSetup primePairing, isPPTOn_bbgWordKeyGen primePairing,
+    isPPTOn_bbgWordEncrypt primePairing, fun b => isPPT_bbgBDHEAdversary primePairing hT_ppt hA b,
+    bbgWordSelective_of_decisionBDHEHard primePairing hℓ_poly hℓ_pos hgen hBDHE hT_ppt hT_sound
+      hA⟩
 
 end CslibFrontierTests.Crypto.BBGHIBE
 

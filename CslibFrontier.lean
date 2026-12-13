@@ -4867,6 +4867,7 @@ public import CslibFrontier.Crypto.Computational.ProgrammablePRF.BallLeaves
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridLayout
 public import CslibFrontier.Computability.Circuit.Fusion.Counting
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ArborescenceIndep
+public import CslibFrontier.Crypto.Computational.BBGHIBE.Security
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Routes
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.ReplayWindow
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Enumeration

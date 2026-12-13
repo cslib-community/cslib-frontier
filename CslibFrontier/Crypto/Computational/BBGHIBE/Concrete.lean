@@ -11,8 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.BBGHIBE
 public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SumRing
@@ -54,8 +52,12 @@ are asserted):
 * `Cslib.Crypto.BBGHIBE.bbgKeySpec`, `.BBGSelectiveChoice`, `.BBGSelectiveAdversary`,
   `.bbgRealKeyOracle`, `.bbgSelectiveExperiment`, `.bbgSelectiveAdv`: fixed-group typed
   selective-ID IND-sID-CPA experiment and advantage.
+* `Cslib.Crypto.BBGHIBE.bbgFirstDiffIdx`, `.bbgLbdhePow₀`, `.bbgSimMPK`, `.bbgSimCT`,
+  `.bbgSimKeyAt`, `.bbgSimKey`, `.bbgSimKeyOracle`: exposed typed simulator primitives for
+  word-level certification (`CslibFrontier/Crypto/Computational/BBGHIBE/Security.lean`).
 * `Cslib.Crypto.BBGHIBE.bbgSimDistinguisher`: fixed-group selective-ID-to-`ℓ`-BDHE distinguisher
-  reduction.
+  reduction, optionally parameterized by `expSampler` and `γSampler` for statistical-distance
+  bridging from `sampleExp` to `PMF.uniformOfFintype`.
 
 ## Main results
 
@@ -196,7 +198,8 @@ are **not** prefixes of `targetID`, and returns `none` otherwise. -/
 
 /-! ### Selective-ID simulator and exact fixed-group reduction to `ℓ`-BDHE -/
 
-private def bbgFirstDiffIdx {q : ℕ} (ID targetID : List (ZMod q)) : Option ℕ :=
+/-- First index where `ID` and `targetID` differ when zero-padded with `getD · 0`. -/
+@[expose] def bbgFirstDiffIdx {q : ℕ} (ID targetID : List (ZMod q)) : Option ℕ :=
   (List.range ID.length).find? fun j => decide (ID.getD j 0 ≠ targetID.getD j 0)
 
 private theorem bbgFirstDiffIdx_some_of_not_prefix {q ℓ : ℕ}
@@ -223,7 +226,9 @@ private theorem bbgFirstDiffIdx_some_of_not_prefix {q ℓ : ℕ}
         simpa [List.getD_eq_getElem?_getD, htlt, List.getElem?_eq_none le_rfl] using
           heq targetID.length htlt)
 
-private def bbgLbdhePow₀ {d : P.G₀.Desc} {ℓ : ℕ}
+/-- Punctured `G₀` power lookup for `α^e • g₀` (`1 ≤ e ≤ 2ℓ`, `e ≠ ℓ + 1`) from `y₀Low` and
+`y₀High`. -/
+@[expose] def bbgLbdhePow₀ {d : P.G₀.Desc} {ℓ : ℕ}
     (y₀Low : Fin ℓ → P.G₀.Carrier d) (y₀High : Fin (ℓ - 1) → P.G₀.Carrier d) (e : ℕ) :
     P.G₀.Carrier d :=
   if h₁ : 1 ≤ e ∧ e ≤ ℓ then
@@ -252,7 +257,9 @@ private def bbgImplicitMSK {d : P.G₀.Desc} {ℓ : ℕ}
   δ := δ' - ∑ i : Fin ℓ, bbgPadID ℓ targetID i * α ^ (ℓ - i.val)
   h i := γ i + α ^ (ℓ - i.val)
 
-private def bbgSimMPK {d : P.G₀.Desc} {ℓ : ℕ} (hℓ : 0 < ℓ)
+/-- Simulated BBG '05 master public key embedded around `targetID` using `ℓ`-BDHE challenge
+components and blinding offsets `(β', δ', γ)`. -/
+@[expose] def bbgSimMPK {d : P.G₀.Desc} {ℓ : ℕ} (hℓ : 0 < ℓ)
     (y₀Low : Fin ℓ → P.G₀.Carrier d) (y₁Low : Fin ℓ → P.G₁.Carrier d)
     (β' δ' : ZMod (P.G₀.order d)) (γ : Fin ℓ → ZMod (P.G₀.order d))
     (targetID : List (ZMod (P.G₀.order d))) : BBGMPK P d ℓ where
@@ -265,7 +272,8 @@ private def bbgSimMPK {d : P.G₀.Desc} {ℓ : ℕ} (hℓ : 0 < ℓ)
     ∑ i : Fin ℓ, bbgPadID ℓ targetID i • y₁Low ⟨ℓ - 1 - i.val, by omega⟩
   hsOne i := γ i • P.G₁.generator d + y₁Low ⟨ℓ - 1 - i.val, by omega⟩
 
-private def bbgSimCT {d : P.G₀.Desc} {ℓ : ℕ} (hℓ : 0 < ℓ)
+/-- Simulated BBG '05 challenge ciphertext for `(s • g₁, Z)` and plaintext `m`. -/
+@[expose] def bbgSimCT {d : P.G₀.Desc} {ℓ : ℕ} (hℓ : 0 < ℓ)
     (y₀Low : Fin ℓ → P.G₀.Carrier d) (sG₁ : P.G₁.Carrier d) (Z : P.GT.Carrier d)
     (β' δ' : ZMod (P.G₀.order d)) (γ : Fin ℓ → ZMod (P.G₀.order d))
     (targetID : List (ZMod (P.G₀.order d))) (m : P.GT.Carrier d) : BBGCT P d where
@@ -273,7 +281,9 @@ private def bbgSimCT {d : P.G₀.Desc} {ℓ : ℕ} (hℓ : 0 < ℓ)
   c₁ := (δ' + ∑ i : Fin ℓ, bbgPadID ℓ targetID i * γ i) • sG₁
   c₂ := Z + β' • P.pair d (y₀Low ⟨0, hℓ⟩) sG₁ + m
 
-private def bbgSimKeyAt {d : P.G₀.Desc} {ℓ : ℕ} (hℓ : 0 < ℓ)
+/-- Simulated BBG '05 secret key for `ID` given a differing component index `j < ℓ` from
+`targetID` and rerandomization offset `r'`. -/
+@[expose] def bbgSimKeyAt {d : P.G₀.Desc} {ℓ : ℕ} (hℓ : 0 < ℓ)
     (y₀Low : Fin ℓ → P.G₀.Carrier d) (y₀High : Fin (ℓ - 1) → P.G₀.Carrier d)
     (mpk : BBGMPK P d ℓ) (β' δ' : ZMod (P.G₀.order d)) (γ : Fin ℓ → ZMod (P.G₀.order d))
     (targetID ID : List (ZMod (P.G₀.order d))) (j : ℕ) (hj : j < ℓ)
@@ -295,7 +305,8 @@ private def bbgSimKeyAt {d : P.G₀.Desc} {ℓ : ℕ} (hℓ : 0 < ℓ)
           inv • bbgLbdhePow₀ P y₀Low y₀High (ℓ - (ID.length + m) + j + 1)
       else 0 }
 
-private def bbgSimKey {d : P.G₀.Desc} {ℓ : ℕ} (hℓ : 0 < ℓ)
+/-- Simulated BBG '05 secret key for non-prefix `ID` using `bbgFirstDiffIdx ID targetID`. -/
+@[expose] def bbgSimKey {d : P.G₀.Desc} {ℓ : ℕ} (hℓ : 0 < ℓ)
     (y₀Low : Fin ℓ → P.G₀.Carrier d) (y₀High : Fin (ℓ - 1) → P.G₀.Carrier d)
     (mpk : BBGMPK P d ℓ) (β' δ' : ZMod (P.G₀.order d)) (γ : Fin ℓ → ZMod (P.G₀.order d))
     (targetID ID : List (ZMod (P.G₀.order d))) (r' : ZMod (P.G₀.order d)) : BBGSK P d :=
@@ -306,30 +317,45 @@ private def bbgSimKey {d : P.G₀.Desc} {ℓ : ℕ} (hℓ : 0 < ℓ)
     else ⟨0, 0, []⟩
   | none => ⟨0, 0, []⟩
 
-private noncomputable def bbgSimKeyOracle {d : P.G₀.Desc} {ℓ : ℕ} (hℓ : 0 < ℓ)
+/-- Simulated BBG '05 key-extraction oracle, optionally sampling rerandomization `r'` via
+`expSampler` instead of `ProbComp.uniform`. -/
+@[expose] noncomputable def bbgSimKeyOracle {d : P.G₀.Desc} {ℓ : ℕ} (hℓ : 0 < ℓ)
     (y₀Low : Fin ℓ → P.G₀.Carrier d) (y₀High : Fin (ℓ - 1) → P.G₀.Carrier d)
     (mpk : BBGMPK P d ℓ) (β' δ' : ZMod (P.G₀.order d)) (γ : Fin ℓ → ZMod (P.G₀.order d))
-    (targetID ID : List (ZMod (P.G₀.order d))) : ProbComp (Option (BBGSK P d)) :=
+    (targetID ID : List (ZMod (P.G₀.order d)))
+    (expSampler : Option (ProbComp (ZMod (P.G₀.order d))) := none) :
+    ProbComp (Option (BBGSK P d)) :=
   if bbgValidIDBool ℓ ID && !decide (ID <+: targetID) then do
-    let r' ← ProbComp.uniform (ZMod (P.G₀.order d))
+    let r' ← match expSampler with
+      | none => ProbComp.uniform (ZMod (P.G₀.order d))
+      | some samp => samp
     return some (bbgSimKey P hℓ y₀Low y₀High mpk β' δ' γ targetID ID r')
   else
     return none
 
 /-- The fixed-group Decision `ℓ`-BDHE distinguisher simulating `bbgSelectiveExperiment` for
-challenge bit `b`. -/
-noncomputable def bbgSimDistinguisher (d : P.G₀.Desc) (ℓ : ℕ) (hℓ : 0 < ℓ)
+challenge bit `b`, optionally parameterized by an exponent sampler `expSampler` (defaulting to
+exact uniform `ProbComp.uniform (ZMod (P.G₀.order d))`). -/
+@[expose] noncomputable def bbgSimDistinguisher (d : P.G₀.Desc) (ℓ : ℕ) (hℓ : 0 < ℓ)
     (A : BBGSelectiveAdversary P d ℓ) (b : Bool)
     (y₀Low : Fin ℓ → P.G₀.Carrier d) (y₀High : Fin (ℓ - 1) → P.G₀.Carrier d)
-    (y₁Low : Fin ℓ → P.G₁.Carrier d) (sG₁ : P.G₁.Carrier d) (Z : P.GT.Carrier d) :
+    (y₁Low : Fin ℓ → P.G₁.Carrier d) (sG₁ : P.G₁.Carrier d) (Z : P.GT.Carrier d)
+    (expSampler : Option (ProbComp (ZMod (P.G₀.order d))) := none)
+    (γSampler : Option (ProbComp (Fin ℓ → ZMod (P.G₀.order d))) := none) :
     ProbComp Bool := do
   let ⟨targetID, st₀⟩ ← A.target
   if bbgValidIDBool ℓ targetID then do
-    let β' ← ProbComp.uniform (ZMod (P.G₀.order d))
-    let δ' ← ProbComp.uniform (ZMod (P.G₀.order d))
-    let γ ← ProbComp.uniform (Fin ℓ → ZMod (P.G₀.order d))
+    let β' ← match expSampler with
+      | none => ProbComp.uniform (ZMod (P.G₀.order d))
+      | some samp => samp
+    let δ' ← match expSampler with
+      | none => ProbComp.uniform (ZMod (P.G₀.order d))
+      | some samp => samp
+    let γ ← match γSampler with
+      | none => ProbComp.uniform (Fin ℓ → ZMod (P.G₀.order d))
+      | some samp => samp
     let mpk := bbgSimMPK P hℓ y₀Low y₁Low β' δ' γ targetID
-    let oracle := bbgSimKeyOracle P hℓ y₀Low y₀High mpk β' δ' γ targetID
+    let oracle := bbgSimKeyOracle P hℓ y₀Low y₀High mpk β' δ' γ targetID (expSampler := expSampler)
     let choice ← (A.choose st₀ mpk).run oracle
     let ct := bbgSimCT P hℓ y₀Low sG₁ Z β' δ' γ targetID (if b then choice.m₁ else choice.m₀)
     (A.guess choice.state ct).run oracle
@@ -483,6 +509,7 @@ theorem eval_lbdheReal_bbgSimDistinguisher (d : P.G₀.Desc) (ℓ : ℕ) (hℓ :
     ProbComp.eval (lbdheRealExperiment P d ℓ (bbgSimDistinguisher P d ℓ hℓ A b)) =
       ProbComp.eval (bbgSelectiveExperiment P d ℓ A b) := by
   unfold lbdheRealExperiment bbgSimDistinguisher bbgSelectiveExperiment
+  dsimp only
   simp only [pmf_norm, ProbComp.eval_uniform]
   pmf_hoist (ProbComp.eval A.target)
   peel_binds target
@@ -542,6 +569,7 @@ theorem eval_lbdheRandom_bbgSimDistinguisher_eq (d : P.G₀.Desc) (ℓ : ℕ) (h
     ProbComp.eval (lbdheRandomExperiment P d ℓ (bbgSimDistinguisher P d ℓ hℓ A false)) =
       ProbComp.eval (lbdheRandomExperiment P d ℓ (bbgSimDistinguisher P d ℓ hℓ A true)) := by
   unfold lbdheRandomExperiment bbgSimDistinguisher
+  dsimp only
   simp only [pmf_norm, ProbComp.eval_uniform]
   pmf_hoist (ProbComp.eval A.target)
   peel_binds target
