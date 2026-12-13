@@ -14496,6 +14496,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.PilotRowTasks
 public import CslibFrontier.Foundations.Algebra.PBWGrassmann.PBWUniversalAndFiltration
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Correctness
 public import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
+public import CslibFrontier.Probability.PMF.SqrtExpect
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Prices.Law
 public import CslibFrontier.Computability.BlumComplexity.Union

@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Protocols.PietrzakVDF
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
-import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SqrtExpect
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -319,6 +319,21 @@ private theorem noLowOrder_round_avg {G S : Type} [CommGroup G] (M : ℕ) [NeZer
         mul_le_mul_of_nonneg_right hsum hMp.le
     _ = ((m + 1 : ℕ) : ℝ) * M := by field_simp [hMp.ne']; push_cast; ring
 
+private theorem runVdfRounds_succ_toReal_eq {G S : Type} [CommGroup G] (M : ℕ) [NeZero M]
+    (step : ℕ → S → PMF (G × (ℕ → S))) (m : ℕ) (s : S) (inst : VdfInstance G) :
+    (runVdfRounds M step (m + 1) s inst true).toReal =
+      ∑' p : G × (ℕ → S),
+        ((step (m + 1) s p) *
+          (∑' r : Fin M, (PMF.uniformOfFintype (Fin M) r) *
+            (runVdfRounds M step m (p.2 r.val) (foldInstance inst p.1 r.val) true))).toReal := by
+  have hsum_le : ∀ p : G × (ℕ → S),
+      (∑' r : Fin M, (PMF.uniformOfFintype (Fin M) r) *
+        (runVdfRounds M step m (p.2 r.val) (foldInstance inst p.1 r.val) true)) ≤ 1 :=
+    fun p => sum_uniformFin_bind_le_one M _ fun r => PMF.coe_le_one _ true
+  simp only [runVdfRounds, Bind.bind, PMF.bind_apply]
+  exact ENNReal.tsum_toReal_eq fun p => ENNReal.mul_ne_top (PMF.apply_ne_top _ _)
+    ((hsum_le p).trans_lt ENNReal.one_lt_top).ne
+
 private theorem runVdfRounds_succProbability_le_noLowOrder {G S : Type} [CommGroup G]
     (M : ℕ) [NeZero M] (hNo : NoSmallOrder G M) (step : ℕ → S → PMF (G × (ℕ → S))) :
     ∀ (rem : ℕ) (s : S) (inst : VdfInstance G), ¬ isHonestInstance rem inst →
@@ -327,13 +342,7 @@ private theorem runVdfRounds_succProbability_le_noLowOrder {G S : Type} [CommGro
     simp only [runVdfRounds, PMF.pure_apply, isHonestInstance, eval, pow_zero, pow_one] at hDis ⊢
     simp [hDis]
   | m + 1, s, inst, hDis => by
-    have hsum_le : ∀ p : G × (ℕ → S),
-        (∑' r : Fin M, (PMF.uniformOfFintype (Fin M) r) *
-          (runVdfRounds M step m (p.2 r.val) (foldInstance inst p.1 r.val) true)) ≤ 1 :=
-      fun p => sum_uniformFin_bind_le_one M _ fun r => PMF.coe_le_one _ true
-    simp only [runVdfRounds, Bind.bind, PMF.bind_apply]
-    rw [ENNReal.tsum_toReal_eq fun p => ENNReal.mul_ne_top (PMF.apply_ne_top _ _)
-      ((hsum_le p).trans_lt ENNReal.one_lt_top).ne]
+    rw [runVdfRounds_succ_toReal_eq]
     have hstep (p : G × (ℕ → S)) :
         ((step (m + 1) s p) *
           (∑' r : Fin M, (PMF.uniformOfFintype (Fin M) r) *
@@ -775,13 +784,7 @@ private theorem runVdfRounds_succ_step_le_lowOrder {G S : Type} [CommGroup G] (M
     (runVdfRounds M step (m + 1) s inst true).toReal ≤
       ((m + 1 : ℕ) : ℝ) / (M : ℝ) +
         ((m + 1 : ℕ) : ℝ) * Real.sqrt (lowOrderProb M step (m + 1) s inst) := by
-  have hsum_le : ∀ p : G × (ℕ → S),
-      (∑' r : Fin M, (PMF.uniformOfFintype (Fin M) r) *
-        (runVdfRounds M step m (p.2 r.val) (foldInstance inst p.1 r.val) true)) ≤ 1 :=
-    fun p => sum_uniformFin_bind_le_one M _ fun r => PMF.coe_le_one _ true
-  simp only [runVdfRounds, Bind.bind, PMF.bind_apply]
-  rw [ENNReal.tsum_toReal_eq fun p => ENNReal.mul_ne_top (PMF.apply_ne_top _ _)
-    ((hsum_le p).trans_lt ENNReal.one_lt_top).ne]
+  rw [runVdfRounds_succ_toReal_eq]
   exact (runVdfRounds_round_expectation_le M step m s inst ih).trans (add_le_add le_rfl
     (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt
       (lowOrderProb_step_lower M step m s inst hDis)) (Nat.cast_nonneg _)))

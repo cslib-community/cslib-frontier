@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.BulletproofIPA
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SqrtExpect
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 
@@ -719,6 +719,31 @@ private theorem noRelation_round_avg {F G S : Type} [Field F] [Fintype F] [Decid
     _ = (6 * ((m + 1 : ℕ) : ℝ)) * (Fintype.card Fˣ : ℝ) := by
         field_simp [hqr.ne']; push_cast; ring
 
+private theorem runIpaRounds_succ_toReal_eq {F G S : Type} [Field F] [Fintype F]
+    [DecidableEq F] [AddCommGroup G] [Module F G]
+    (roundStep : ℕ → S → PMF (IPARound G × (Fˣ → S))) (final : S → PMF (F × F))
+    (m : ℕ) (s : S) (gens : IPAGens F G (2 ^ (m + 1))) (P : G) :
+    (runIpaRounds roundStep final (m + 1) s gens P true).toReal =
+      ∑' p : IPARound G × (Fˣ → S),
+        ((roundStep (m + 1) s p) *
+          (∑' x : Fˣ, (PMF.uniformOfFintype Fˣ x) *
+            (runIpaRounds roundStep final m (p.2 x) (ipaFoldGenerators gens x)
+              (ipaFoldTarget P p.1 x) true))).toReal := by
+  have hsum_le : ∀ p : IPARound G × (Fˣ → S),
+      (∑' x : Fˣ, (PMF.uniformOfFintype Fˣ x) *
+        (runIpaRounds roundStep final m (p.2 x) (ipaFoldGenerators gens x)
+          (ipaFoldTarget P p.1 x) true)) ≤ 1 := fun p => by
+    rw [tsum_fintype]
+    calc _ ≤ ∑ x : Fˣ, (PMF.uniformOfFintype Fˣ x) * 1 :=
+          Finset.sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (PMF.coe_le_one _ true) bot_le
+      _ = 1 := by
+          simp [Finset.sum_const, nsmul_eq_mul,
+            ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
+              (ENNReal.natCast_ne_top _)]
+  simp only [runIpaRounds, Bind.bind, PMF.bind_apply]
+  exact ENNReal.tsum_toReal_eq fun p => ENNReal.mul_ne_top (PMF.apply_ne_top _ _)
+    ((hsum_le p).trans_lt ENNReal.one_lt_top).ne
+
 open Classical in
 private theorem runIpaRounds_succProbability_le_noRelation {F G S : Type} [Field F] [Fintype F]
     [DecidableEq F] [AddCommGroup G] [Module F G]
@@ -738,20 +763,7 @@ private theorem runIpaRounds_succProbability_le_noRelation {F G S : Type} [Field
       · exact mul_zero _
     simp [hzero]
   | m + 1, s, gens, P, hNo, hNoW => by
-    have hsum_le : ∀ p : IPARound G × (Fˣ → S),
-        (∑' x : Fˣ, (PMF.uniformOfFintype Fˣ x) *
-          (runIpaRounds roundStep final m (p.2 x) (ipaFoldGenerators gens x)
-            (ipaFoldTarget P p.1 x) true)) ≤ 1 := fun p => by
-      rw [tsum_fintype]
-      calc _ ≤ ∑ x : Fˣ, (PMF.uniformOfFintype Fˣ x) * 1 :=
-            Finset.sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (PMF.coe_le_one _ true) bot_le
-        _ = 1 := by
-            simp [Finset.sum_const, nsmul_eq_mul,
-              ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-                (ENNReal.natCast_ne_top _)]
-    simp only [runIpaRounds, Bind.bind, PMF.bind_apply]
-    rw [ENNReal.tsum_toReal_eq fun p => ENNReal.mul_ne_top (PMF.apply_ne_top _ _)
-      ((hsum_le p).trans_lt ENNReal.one_lt_top).ne]
+    rw [runIpaRounds_succ_toReal_eq]
     have hstep (p : IPARound G × (Fˣ → S)) :
         ((roundStep (m + 1) s p) *
           (∑' x : Fˣ, (PMF.uniformOfFintype Fˣ x) *
@@ -1292,17 +1304,6 @@ private theorem runIpaRounds_le_treeError_step {F G S : Type} [Field F] [Fintype
         (roundStep (m + 1) s p).toReal * B :=
     mul_le_mul_of_nonneg_left (ipaTreeErrorReal_mono _ (m + 1)
       (roundQuadProb_bounds roundStep final m gens P p).2) ENNReal.toReal_nonneg
-  have hsum_le : ∀ p : IPARound G × (Fˣ → S),
-      (∑' u : Fˣ, (PMF.uniformOfFintype Fˣ u) *
-        (runIpaRounds roundStep final m (p.2 u) (ipaFoldGenerators gens u)
-          (ipaFoldTarget P p.1 u) true)) ≤ 1 := fun p => by
-    rw [tsum_fintype]
-    calc _ ≤ ∑ u : Fˣ, (PMF.uniformOfFintype Fˣ u) * 1 :=
-          Finset.sum_le_sum fun u _ => mul_le_mul_of_nonneg_left (PMF.coe_le_one _ true) bot_le
-      _ = 1 := by
-          simp [Finset.sum_const, nsmul_eq_mul,
-            ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-              (ENNReal.natCast_ne_top _)]
   have hs1 : Summable fun p : IPARound G × (Fˣ → S) =>
       ((roundStep (m + 1) s p) * (∑' u : Fˣ, (PMF.uniformOfFintype Fˣ u) *
         (runIpaRounds roundStep final m (p.2 u) (ipaFoldGenerators gens u)
@@ -1315,9 +1316,7 @@ private theorem runIpaRounds_le_treeError_step {F G S : Type} [Field F] [Fintype
     Summable.of_nonneg_of_le (fun p => mul_nonneg ENNReal.toReal_nonneg
       (ipaTreeErrorReal_nonneg hqr.le (roundQuadProb_bounds roundStep final m gens P p).1 (m + 1)))
       hpt ((PMF.summable_toReal _).mul_right B)
-  simp only [runIpaRounds, Bind.bind, PMF.bind_apply]
-  rw [ENNReal.tsum_toReal_eq fun p => ENNReal.mul_ne_top (PMF.apply_ne_top _ _)
-    ((hsum_le p).trans_lt ENNReal.one_lt_top).ne]
+  rw [runIpaRounds_succ_toReal_eq]
   refine (hs1.tsum_le_tsum hstep hs2).trans ((ipa_expectation_iterate_le (roundStep (m + 1) s)
     (Fintype.card Fˣ) hqr e4 (fun p => (roundQuadProb_bounds roundStep final m gens P p).1)
     (fun p => (roundQuadProb_bounds roundStep final m gens P p).2) (m + 1)).trans ?_)
