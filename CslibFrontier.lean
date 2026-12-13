@@ -16325,6 +16325,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.KtTournament.Basic
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.Line
 public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Superset
 public import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Fsub.Determinism
+public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Transform
 public import CslibFrontier.MachineLearning.PACLearning.NatarajanDimension
 public import CslibFrontier.Foundations.Combinatorics.Young.Durfee
 public import CslibFrontier.Computability.Circuit.Linear.Basic

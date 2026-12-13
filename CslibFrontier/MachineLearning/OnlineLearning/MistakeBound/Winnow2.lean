@@ -7,37 +7,36 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Transform
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Winnow
 public import Mathlib.Logic.Equiv.Bool
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
-# WINNOW2 and attribute-transformation mistake bounds
+# WINNOW2 and attribute-transformation applications
 
 WINNOW2 [Littlestone1988, §5, Algorithm 4] extends WINNOW1 from monotone disjunctions to
-nonnegative linear-threshold functions with margin `δ` (`IsMarginLinearThreshold μ δ f`, the
-`X = {0, 1}^n` case of Littlestone's `ℱ(X, δ)`): every positive instance satisfies
-`winnowScore μ x ≥ 1` and every negative instance satisfies `winnowScore μ x ≤ 1 - δ`. Starting
-from all-one weights, WINNOW2 predicts with `winnowPredict θ tie`, multiplies active weights by
-`α > 1` on false negatives (`winnowPromote`), and divides active weights by `α` on false positives
-(`winnowDemote`).
+nonnegative linear-threshold separation with margin `δ ≤ 1`: on a labelled sequence `S`, every
+positive example satisfies `winnowScore μ x ≥ 1` and every negative example satisfies
+`winnowScore μ x ≤ 1 - δ`. Starting from all-one weights, WINNOW2 predicts with
+`winnowPredict θ tie`, multiplies active weights by `α > 1` on false negatives (`winnowPromote`),
+and divides active weights by `α` on false positives (`winnowDemote`).
 
 **Littlestone's Theorem 9** [Littlestone1988, §5] bounds WINNOW2's mistakes parametrically
-(`mistakes_winnow2_le`) for `α > 1`, `1 ≤ α * θ`, `α * (1 - δ) < 1`, and specializes at
-`α = 1 + δ / 2`, `θ = n` to `8 / δ ^ 2 + (4 / δ + 8 / δ ^ 2 * log n) * ∑ i, μ i`
-(`mistakes_winnow2_optimal_le`). Directly specializing WINNOW2 to `r`-of-`k` thresholds
-`rOfKThreshold R r` yields `8 r ^ 2 + 4 |R| + 8 r |R| log n` mistakes
+(`mistakes_winnow2_le`) for `α > 1`, `1 ≤ α * θ`, `α * (1 - δ) < 1`, and `δ ≤ 1`, and specializes
+at `α = 1 + δ / 2`, `θ = n` to `8 / δ ^ 2 + (4 / δ + 8 / δ ^ 2 * log n) * ∑ i, μ i`
+(`mistakes_winnow2_optimal_le`). Because both theorems are stated per sequence (matching
+`Perceptron`), they apply to Littlestone's `ℱ(X, δ)` over every subset `X ⊆ {0, 1}^n` (`0 < δ ≤ 1`)
+and compose directly with `transformLearner` (`Transform`) even when the image of an attribute
+transformation is a proper subset of `{0, 1}^N`. Directly specializing WINNOW2 to `r`-of-`k`
+thresholds `rOfKThreshold R r` yields `8 r ^ 2 + 4 |R| + 8 r |R| log n` mistakes
 (`mistakes_winnow2_rOfK_le`) [Littlestone1988, §5].
 
-**Littlestone's Theorem 10** [Littlestone1988, §6] transforms any learner `A : OnlineLearner β γ'`
-along an instance map `T : α → β` and an invertible label equivalence `e : γ ≃ γ'`
-(`transformLearner T e A`), preserving exact mistake counts (`mistakes_transformLearner`) and
-bounding `mistakeBound` and `optimalMistakeBound` on `{f | ∃ g ∈ C, f = e.symm ∘ g ∘ T}`
-(`mistakeBound_transformLearner_le`, `optimalMistakeBound_comp_le`). Taking `e = Equiv.boolNot`
-with bitwise negation gives a mistake bound for monotone `k`-conjunctions
-(`mistakeBound_monotoneConjunctions_le`); taking `e = Equiv.refl Bool` with the `2 * n`-literal
-expansion `literalExpand` gives mistake bounds for non-monotone `k`-literal disjunctions
-(`mistakeBound_disjunctions_le`) and signed-weight linear thresholds (`mistakes_winnow2_signed_le`).
+Combining WINNOW1 and WINNOW2 with `transformLearner` (`Transform`, **Littlestone's Theorem 10**
+[Littlestone1988, §6]) yields mistake bounds for monotone `k`-conjunctions via `Equiv.boolNot` and
+bitwise negation (`mistakeBound_monotoneConjunctions_le`), non-monotone `k`-literal disjunctions
+via the `2 * n`-literal expansion `literalExpand` (`mistakeBound_disjunctions_le`), and per-sequence
+signed-weight linear thresholds (`mistakes_winnow2_signed_le`).
 
 As in `Winnow`, weights are real numbers; no bit-cost or running-time bounds are claimed.
 
@@ -46,9 +45,6 @@ As in `Winnow`, weights are real numbers; no bit-cost or running-time bounds are
 * `Cslib.MachineLearning.OnlineLearning.MistakeBound.winnowDemote`: WINNOW2's demotion step.
 * `Cslib.MachineLearning.OnlineLearning.MistakeBound.winnow2Weight`: WINNOW2's weights.
 * `Cslib.MachineLearning.OnlineLearning.MistakeBound.winnow2`: WINNOW2 as an online learner.
-* `Cslib.MachineLearning.OnlineLearning.MistakeBound.IsMarginLinearThreshold`: margin-`δ`
-  nonnegative linear-threshold separability over `Fin n → Bool`.
-* `Cslib.MachineLearning.OnlineLearning.MistakeBound.transformLearner`: transformed learner.
 * `Cslib.MachineLearning.OnlineLearning.MistakeBound.literalExpand`: `2 * n`-literal expansion.
 * `Cslib.MachineLearning.OnlineLearning.MistakeBound.literalDisjunctions`: `k`-literal disjunctions.
 * `Cslib.MachineLearning.OnlineLearning.MistakeBound.rOfKThreshold`: `r`-of-`k` thresholds.
@@ -58,8 +54,6 @@ As in `Winnow`, weights are real numbers; no bit-cost or running-time bounds are
 * `Cslib.MachineLearning.OnlineLearning.MistakeBound.mistakes_winnow2_le`: Theorem 9 (parametric).
 * `Cslib.MachineLearning.OnlineLearning.MistakeBound.mistakes_winnow2_optimal_le`: Theorem 9
   specialized at `α = 1 + δ / 2`, `θ = n`.
-* `Cslib.MachineLearning.OnlineLearning.MistakeBound.mistakes_transformLearner`: mistake invariance.
-* `Cslib.MachineLearning.OnlineLearning.MistakeBound.mistakeBound_transformLearner_le`: Theorem 10.
 * `Cslib.MachineLearning.OnlineLearning.MistakeBound.mistakeBound_disjunctions_le`: non-monotone
   `k`-literal disjunction bound.
 * `Cslib.MachineLearning.OnlineLearning.MistakeBound.mistakeBound_monotoneConjunctions_le`:
@@ -106,19 +100,6 @@ prediction `tie` at the threshold. -/
 noncomputable def winnow2 (α θ : ℝ) (tie : Bool) : OnlineLearner (Fin n → Bool) Bool :=
   fun h x => winnowPredict θ tie (winnow2Weight α θ tie h) x
 
-/-- A Boolean function `f` is a nonnegative linear threshold function with weights `μ`, normalized
-threshold `1`, and margin `δ` over all `x : Fin n → Bool` (the `X = {0, 1}^n` case of `ℱ(X, δ)` in
-[Littlestone1988, §5]): positive instances have score at least `1` and negative instances have
-score at most `1 - δ`. -/
-structure IsMarginLinearThreshold (μ : Fin n → ℝ) (δ : ℝ)
-    (f : (Fin n → Bool) → Bool) : Prop where
-  /-- All target weights are nonnegative. -/
-  nonneg : ∀ i, 0 ≤ μ i
-  /-- Positive instances achieve score at least `1`. -/
-  le_score : ∀ x, f x = true → 1 ≤ winnowScore μ x
-  /-- Negative instances achieve score at most `1 - δ`. -/
-  score_le : ∀ x, f x = false → winnowScore μ x ≤ 1 - δ
-
 /-! ### Basic facts -/
 
 theorem winnowDemote_apply (α : ℝ) (w : Fin n → ℝ) (x : Fin n → Bool) (i : Fin n) :
@@ -156,17 +137,6 @@ theorem winnow2Weight_append_singleton (α θ : ℝ) (tie : Bool)
 theorem winnow2_apply (α θ : ℝ) (tie : Bool) (h : List ((Fin n → Bool) × Bool))
     (x : Fin n → Bool) :
     winnow2 α θ tie h x = winnowPredict θ tie (winnow2Weight α θ tie h) x := by rfl
-
-/-- Any margin of a nonnegative threshold function with threshold `1` satisfies `δ ≤ 1`, since the
-all-false vector has score `0` and therefore must be classified `false`. -/
-theorem IsMarginLinearThreshold.le_one {μ : Fin n → ℝ} {δ : ℝ} {f : (Fin n → Bool) → Bool}
-    (hf : IsMarginLinearThreshold μ δ f) : δ ≤ 1 := by
-  have hscore0 : winnowScore μ (fun _ => false) = 0 := by simp [winnowScore_def]
-  have hf0 : f (fun _ => false) = false := by
-    cases h : f (fun _ => false)
-    · rfl
-    · linarith [hf.le_score (fun _ => false) h]
-  linarith [hf.score_le (fun _ => false) hf0]
 
 /-! ### Invariants of WINNOW2 -/
 
@@ -237,9 +207,10 @@ private theorem logPotential_scale_active {α c : ℝ} (hc : 0 < c) {μ w : Fin 
     ring
   · ring
 
-private theorem winnow2_invariant {α θ δ : ℝ} {μ : Fin n → ℝ} {f : (Fin n → Bool) → Bool}
-    (hα : 1 < α) (hf : IsMarginLinearThreshold μ δ f) (tie : Bool)
-    (h S : List ((Fin n → Bool) × Bool)) (hS : ∀ p ∈ S, f p.1 = p.2) :
+private theorem winnow2_invariant {α θ δ : ℝ} {μ : Fin n → ℝ}
+    (hα : 1 < α) (tie : Bool) (h S : List ((Fin n → Bool) × Bool))
+    (hpos : ∀ p ∈ S, p.2 = true → 1 ≤ winnowScore μ p.1)
+    (hneg : ∀ p ∈ S, p.2 = false → winnowScore μ p.1 ≤ 1 - δ) :
     ∃ u v : ℕ, mistakesFrom (winnow2 α θ tie) h S = u + v ∧
       ∑ i, winnow2Weight α θ tie (h ++ S) i ≤
         ∑ i, winnow2Weight α θ tie h i + (α - 1) * θ * u - (1 - 1 / α) * θ * v ∧
@@ -252,8 +223,8 @@ private theorem winnow2_invariant {α θ δ : ℝ} {μ : Fin n → ℝ} {f : (Fi
   | cons p S ih =>
     obtain ⟨x, y⟩ := p
     obtain ⟨u, v, hm, hsum, hpot⟩ :=
-      ih (h ++ [(x, y)]) fun q hq => hS q (List.mem_cons_of_mem _ hq)
-    have hy : f x = y := hS (x, y) List.mem_cons_self
+      ih (h ++ [(x, y)]) (fun q hq => hpos q (List.mem_cons_of_mem _ hq))
+        (fun q hq => hneg q (List.mem_cons_of_mem _ hq))
     rw [mistakesFrom_cons, winnow2_apply]
     rw [winnow2Weight_append_singleton, List.append_assoc, List.singleton_append] at hsum hpot
     set w := winnow2Weight α θ tie h
@@ -271,7 +242,7 @@ private theorem winnow2_invariant {α θ δ : ℝ} {μ : Fin n → ℝ} {f : (Fi
       · simp only [hpred, Bool.false_eq_true, ↓reduceIte, hm]
         omega
       · cast_linarith
-      · cast_linarith [hf.le_score x hy]
+      · cast_linarith [hpos (x, true) List.mem_cons_self rfl]
     · have hd : winnowDemote α w x = fun i => if x i then α⁻¹ * w i else w i :=
         funext fun i => by rw [winnowDemote_apply, inv_mul_eq_div]
       rw [hd, sum_winnowScale, ← one_div] at hsum
@@ -283,27 +254,27 @@ private theorem winnow2_invariant {α θ δ : ℝ} {μ : Fin n → ℝ} {f : (Fi
       · simp only [hpred, Bool.true_eq_false, ↓reduceIte, hm]
         omega
       · cast_linarith
-      · cast_linarith [hf.score_le x hy]
+      · cast_linarith [hneg (x, false) List.mem_cons_self rfl]
 
 /-! ### Theorem 9: WINNOW2 mistake bounds -/
 
-/-- **Littlestone's Theorem 9** [Littlestone1988, §5] (parametric form, over `X = {0, 1}^n`): if `f`
-is a nonnegative linear-threshold function on `Fin n → Bool` with weights `μ` and margin `δ`
-(`IsMarginLinearThreshold`, the `X = {0, 1}^n` case of Littlestone's `ℱ(X, δ)`), and `α > 1`,
+/-- **Littlestone's Theorem 9** [Littlestone1988, §5] (parametric form, per sequence): if the
+nonnegative weights `μ` separate every example of `S` with normalized threshold `1` and margin
+`δ ≤ 1` (covering every target in `ℱ(X, δ)` over any subset `X ⊆ {0, 1}^n`), and `α > 1`,
 `1 ≤ α * θ`, `α * (1 - δ) < 1`, then WINNOW2 makes at most
 `((α + 1) * (∑ i, μ i) * (log_α θ + 1) + (2 - δ) * (α / (α - 1)) * (n / θ)) / (1 - α * (1 - δ))`
-mistakes on every sequence consistent with `f`. -/
-theorem mistakes_winnow2_le {α θ δ : ℝ} {μ : Fin n → ℝ} {f : (Fin n → Bool) → Bool}
-    (hα : 1 < α) (hθ : 1 ≤ α * θ) (hδ : α * (1 - δ) < 1)
-    (hf : IsMarginLinearThreshold μ δ f) (tie : Bool)
-    (S : List ((Fin n → Bool) × Bool)) (hS : ∀ p ∈ S, f p.1 = p.2) :
+mistakes on `S`. -/
+theorem mistakes_winnow2_le {α θ δ : ℝ} {μ : Fin n → ℝ}
+    (hα : 1 < α) (hθ : 1 ≤ α * θ) (hδ : α * (1 - δ) < 1) (hδ1 : δ ≤ 1)
+    (hμ : ∀ i, 0 ≤ μ i) (tie : Bool) (S : List ((Fin n → Bool) × Bool))
+    (hpos : ∀ p ∈ S, p.2 = true → 1 ≤ winnowScore μ p.1)
+    (hneg : ∀ p ∈ S, p.2 = false → winnowScore μ p.1 ≤ 1 - δ) :
     (mistakes (winnow2 α θ tie) S : ℝ) ≤
       ((α + 1) * (∑ i, μ i) * (Real.logb α θ + 1) +
         (2 - δ) * (α / (α - 1)) * (n / θ)) / (1 - α * (1 - δ)) := by
   have hα0 : 0 < α := zero_lt_one.trans hα
   have hθ0 : 0 < θ := pos_of_mul_pos_right (zero_lt_one.trans_le hθ) hα0.le
-  have hδ1 : δ ≤ 1 := hf.le_one
-  obtain ⟨u, v, hm, hsum, hpot⟩ := winnow2_invariant (θ := θ) hα hf tie [] S hS
+  obtain ⟨u, v, hm, hsum, hpot⟩ := winnow2_invariant (θ := θ) hα tie [] S hpos hneg
   have hpot0 : logPotential α μ (fun _ => 1) = 0 := by
     unfold logPotential
     simp
@@ -315,7 +286,7 @@ theorem mistakes_winnow2_le {α θ δ : ℝ} {μ : Fin n → ℝ} {f : (Fin n �
       (∑ i, μ i) * (Real.logb α θ + 1) := by
     unfold logPotential
     rw [Finset.sum_mul]
-    refine Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left ?_ (hf.nonneg i)
+    refine Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left ?_ (hμ i)
     have hlog := Real.logb_le_logb_of_le hα (winnow2Weight_pos hα0 tie S i)
       (winnow2Weight_le hα.le hθ tie S i)
     rw [Real.logb_mul hα0.ne' hθ0.ne', Real.logb_self_eq_one hα] at hlog
@@ -370,78 +341,23 @@ private theorem winnow2_optimal_log_bound {δ : ℝ} (hδ : 0 < δ) (hδ1 : δ �
     mul_le_mul_of_nonneg_right hpoly2 hlogn]
 
 /-- **Littlestone's Theorem 9** [Littlestone1988, §5] specialized to `α = 1 + δ / 2` and `θ = n`:
-at most `8 / δ ^ 2 + (4 / δ + 8 / δ ^ 2 * log n) * ∑ i, μ i` mistakes on every sequence consistent
-with `f`. -/
-theorem mistakes_winnow2_optimal_le {δ : ℝ} {μ : Fin n → ℝ} {f : (Fin n → Bool) → Bool}
-    (hδ : 0 < δ) (hn : 1 ≤ n) (hf : IsMarginLinearThreshold μ δ f) (tie : Bool)
-    (S : List ((Fin n → Bool) × Bool)) (hS : ∀ p ∈ S, f p.1 = p.2) :
+if the nonnegative weights `μ` separate every example of `S` with margin `0 < δ ≤ 1`, then
+WINNOW2 makes at most `8 / δ ^ 2 + (4 / δ + 8 / δ ^ 2 * log n) * ∑ i, μ i` mistakes on `S`. -/
+theorem mistakes_winnow2_optimal_le {δ : ℝ} {μ : Fin n → ℝ}
+    (hδ : 0 < δ) (hδ1 : δ ≤ 1) (hn : 1 ≤ n)
+    (hμ : ∀ i, 0 ≤ μ i) (tie : Bool) (S : List ((Fin n → Bool) × Bool))
+    (hpos : ∀ p ∈ S, p.2 = true → 1 ≤ winnowScore μ p.1)
+    (hneg : ∀ p ∈ S, p.2 = false → winnowScore μ p.1 ≤ 1 - δ) :
     (mistakes (winnow2 (1 + δ / 2) n tie) S : ℝ) ≤
       8 / δ ^ 2 + (4 / δ + 8 / δ ^ 2 * Real.log n) * ∑ i, μ i := by
   have hn1 : (1 : ℝ) ≤ n := Nat.one_le_cast.mpr hn
   have hmain := mistakes_winnow2_le (α := 1 + δ / 2) (θ := n) (by linarith) (by nlinarith)
-    (by nlinarith) hf tie S hS
+    (by nlinarith) hδ1 hμ tie S hpos hneg
   rw [div_self (zero_lt_one.trans_le hn1).ne', mul_one, add_div, mul_right_comm, mul_div_right_comm]
     at hmain
-  have hW : 0 ≤ ∑ i, μ i := Finset.sum_nonneg fun i _ => hf.nonneg i
-  linarith [mul_le_mul_of_nonneg_right (winnow2_optimal_log_bound hδ hf.le_one hn) hW,
+  have hW : 0 ≤ ∑ i, μ i := Finset.sum_nonneg fun i _ => hμ i
+  linarith [mul_le_mul_of_nonneg_right (winnow2_optimal_log_bound hδ hδ1 hn) hW,
     winnow2_optimal_const_bound hδ]
-
-/-! ### Theorem 10: Transformations to other target classes -/
-
-section Transform
-
-variable {α β γ γ' : Type*}
-
-/-- Transform an online learner `A : OnlineLearner β γ'` along an instance map `T : α → β` and an
-invertible label equivalence `e : γ ≃ γ'` [Littlestone1988, §6, Theorem 10]. -/
-def transformLearner (T : α → β) (e : γ ≃ γ') (A : OnlineLearner β γ') : OnlineLearner α γ :=
-  fun h x => e.symm (A (h.map (Prod.map T e)) (T x))
-
-@[simp] theorem transformLearner_apply (T : α → β) (e : γ ≃ γ') (A : OnlineLearner β γ')
-    (h : List (α × γ)) (x : α) :
-    transformLearner T e A h x = e.symm (A (h.map (Prod.map T e)) (T x)) := by rfl
-
-private theorem mistakesFrom_transformLearner [DecidableEq γ] [DecidableEq γ'] (T : α → β)
-    (e : γ ≃ γ') (A : OnlineLearner β γ') (h S : List (α × γ)) :
-    mistakesFrom (transformLearner T e A) h S =
-      mistakesFrom A (h.map (Prod.map T e)) (S.map (Prod.map T e)) := by
-  induction S generalizing h with
-  | nil => simp
-  | cons p S ih =>
-    obtain ⟨x, y⟩ := p
-    simp only [mistakesFrom_cons, transformLearner_apply, e.symm_apply_eq, List.map_cons,
-      List.map_nil, Prod.map_apply, ih, List.map_append]
-
-/-- The transformed learner makes the exact same number of mistakes on `S` as `A` makes on the
-transformed sequence `S.map (Prod.map T e)` [Littlestone1988, §6, Theorem 10]. -/
-theorem mistakes_transformLearner [DecidableEq γ] [DecidableEq γ'] (T : α → β) (e : γ ≃ γ')
-    (A : OnlineLearner β γ') (S : List (α × γ)) :
-    mistakes (transformLearner T e A) S = mistakes A (S.map (Prod.map T e)) := by
-  simpa [mistakes] using mistakesFrom_transformLearner T e A [] S
-
-/-- **Littlestone's Theorem 10** [Littlestone1988, §6]: transforming `A` along `T : α → β` and
-`e : γ ≃ γ'` gives mistake bound on `{f | ∃ g ∈ C, f = e.symm ∘ g ∘ T}` at most
-`mistakeBound A C`. -/
-theorem mistakeBound_transformLearner_le [DecidableEq γ] [DecidableEq γ'] (T : α → β) (e : γ ≃ γ')
-    (A : OnlineLearner β γ') (C : ConceptClass β γ') :
-    mistakeBound (transformLearner T e A) {f | ∃ g ∈ C, f = e.symm ∘ g ∘ T} ≤ mistakeBound A C := by
-  refine mistakeBound_le_iff.mpr fun S hS => ?_
-  obtain ⟨f, ⟨g, hg, rfl⟩, hfS⟩ := realizable_iff.mp hS
-  rw [mistakes_transformLearner]
-  refine mistakes_le_mistakeBound (realizable_iff.mpr ⟨g, hg, fun p hp => ?_⟩)
-  obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
-  exact e.symm_apply_eq.mp (hfS q hq)
-
-/-- Theorem 10 for the optimal mistake bound: pulling back a concept class along `(T, e)` cannot
-increase `optimalMistakeBound` [Littlestone1988, §6]. -/
-theorem optimalMistakeBound_comp_le [DecidableEq γ] [DecidableEq γ'] (T : α → β) (e : γ ≃ γ')
-    (C : ConceptClass β γ') :
-    optimalMistakeBound {f | ∃ g ∈ C, f = e.symm ∘ g ∘ T} ≤ optimalMistakeBound C :=
-  le_optimalMistakeBound_iff.mpr fun A =>
-    (optimalMistakeBound_le (transformLearner T e A) _).trans
-      (mistakeBound_transformLearner_le T e A C)
-
-end Transform
 
 /-! ### Applications: literal expansion, disjunctions, conjunctions, signed weights, `r`-of-`k` -/
 
@@ -508,33 +424,21 @@ private theorem sum_fin_two_mul {M : Type*} [AddCommMonoid M] (g : Fin (2 * n) �
 private def signedExpandWeights (w : Fin n → ℝ) : Fin (2 * n) → ℝ :=
   fun i => if h : i.val < n then max (w ⟨i.val, h⟩) 0 else max (-w ⟨i.val - n, by omega⟩) 0
 
-private noncomputable def signedRetract (w : Fin n → ℝ) (z : Fin (2 * n) → Bool) :
-    Fin n → Bool :=
-  fun j => if 0 ≤ w j then z ⟨j.val, by omega⟩ else !z ⟨n + j.val, by omega⟩
-
-private theorem signedRetract_literalExpand (w : Fin n → ℝ) (x : Fin n → Bool) :
-    signedRetract w (literalExpand x) = x := by
-  funext j
-  unfold signedRetract
-  split_ifs
-  · simp [literalExpand_lt]
-  · simp [literalExpand_ge]
-
-private theorem winnowScore_signedExpandWeights (w : Fin n → ℝ) (z : Fin (2 * n) → Bool) :
-    winnowScore (signedExpandWeights w) z =
-      winnowScore w (signedRetract w z) + ∑ j : Fin n, max (-w j) 0 := by
+private theorem winnowScore_signedExpandWeights (w : Fin n → ℝ) (x : Fin n → Bool) :
+    winnowScore (signedExpandWeights w) (literalExpand x) =
+      winnowScore w x + ∑ j : Fin n, max (-w j) 0 := by
   rw [winnowScore_def, sum_fin_two_mul, winnowScore_def, ← Finset.sum_add_distrib,
     ← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun j _ => ?_
-  unfold signedExpandWeights signedRetract
+  unfold signedExpandWeights
+  rw [literalExpand_lt _ _ j.isLt, literalExpand_ge _ _ (Nat.not_lt.mpr (Nat.le_add_right n j.val))]
   simp only [j.isLt, Nat.not_lt.mpr (Nat.le_add_right n j.val), ↓reduceDIte,
     Nat.add_sub_cancel_left, Fin.eta]
-  by_cases hw : 0 ≤ w j
-  · simp only [hw, ↓reduceIte, max_eq_left hw, max_eq_right (show -w j ≤ 0 by linarith),
-      ite_self, add_zero]
-  · simp only [hw, ↓reduceIte, max_eq_right (show w j ≤ 0 by linarith),
-      max_eq_left (show 0 ≤ -w j by linarith), ite_self, zero_add]
-    cases z ⟨n + j.val, by omega⟩ <;> simp
+  rcases le_total 0 (w j) with hw | hw
+  · rw [max_eq_left hw, max_eq_right (by linarith)]
+    cases x j <;> simp
+  · rw [max_eq_right hw, max_eq_left (by linarith)]
+    cases x j <;> simp
 
 private theorem sum_signedExpandWeights (w : Fin n → ℝ) :
     ∑ i : Fin (2 * n), signedExpandWeights w i = ∑ j : Fin n, |w j| := by
@@ -548,46 +452,46 @@ private theorem sum_signedExpandWeights (w : Fin n → ℝ) :
   · rw [max_eq_right hw, max_eq_left (by linarith), abs_of_nonpos hw, zero_add]
 
 /-- Signed-weight linear-threshold mistake bound via `literalExpand` and WINNOW2
-[Littlestone1988, §6, Theorem 10]: shifting negative weights onto negated literals converts any
-signed threshold `(w, t)` with margin `γ > 0` (and at least one negative instance) into a
-nonnegative threshold on `2 * n` literals with effective threshold `T = t + ∑ max (-wᵢ) 0` and
-margin `γ / T`. -/
-theorem mistakes_winnow2_signed_le {w : Fin n → ℝ} {t γ : ℝ} {f : (Fin n → Bool) → Bool}
-    (hn : 1 ≤ n) (hγ : 0 < γ) (hfalse : ∃ x, f x = false)
-    (hpos : ∀ x, f x = true → t ≤ winnowScore w x)
-    (hneg : ∀ x, f x = false → winnowScore w x ≤ t - γ)
-    (tie : Bool) (S : List ((Fin n → Bool) × Bool)) (hS : ∀ p ∈ S, f p.1 = p.2) :
+[Littlestone1988, §6, Theorem 10] (per sequence): shifting negative weights onto negated literals
+converts any signed threshold `(w, t)` separating `S` with margin `0 < γ ≤ T` (where
+`T = t + ∑ max (-wᵢ) 0` is the shifted threshold, automatic whenever `S` has a negative example)
+into a nonnegative threshold on `2 * n` literals with margin `γ / T`. -/
+theorem mistakes_winnow2_signed_le {w : Fin n → ℝ} {t γ : ℝ}
+    (hn : 1 ≤ n) (hγ : 0 < γ) (hγT : γ ≤ t + ∑ i, max (-w i) 0)
+    (tie : Bool) (S : List ((Fin n → Bool) × Bool))
+    (hpos : ∀ p ∈ S, p.2 = true → t ≤ winnowScore w p.1)
+    (hneg : ∀ p ∈ S, p.2 = false → winnowScore w p.1 ≤ t - γ) :
     (mistakes (transformLearner literalExpand (Equiv.refl Bool)
       (winnow2 (1 + γ / (2 * (t + ∑ i, max (-w i) 0))) (2 * n) tie)) S : ℝ) ≤
       8 * (t + ∑ i, max (-w i) 0) ^ 2 / γ ^ 2 +
         (4 / γ + 8 * (t + ∑ i, max (-w i) 0) / γ ^ 2 * Real.log (2 * n)) * ∑ i, |w i| := by
   set T := t + ∑ i, max (-w i) 0
+  have hT : 0 < T := hγ.trans_le hγT
   have hν_nonneg : ∀ i, 0 ≤ signedExpandWeights w i := fun i => by
     unfold signedExpandWeights
     split_ifs <;> exact le_max_right _ _
-  have hT : 0 < T := by
-    obtain ⟨x₀, hx₀⟩ := hfalse
-    have h0 := winnowScore_nonneg hν_nonneg (literalExpand x₀)
-    rw [winnowScore_signedExpandWeights, signedRetract_literalExpand] at h0
-    linarith [hneg x₀ hx₀]
   let μ : Fin (2 * n) → ℝ := fun i => signedExpandWeights w i / T
   have hμ_score : ∀ z, winnowScore μ z = winnowScore (signedExpandWeights w) z / T := fun z => by
     rw [winnowScore_def, winnowScore_def, div_eq_mul_inv, Finset.sum_mul]
     refine Finset.sum_congr rfl fun i _ => by split <;> simp [μ, div_eq_mul_inv]
-  have hmarg : IsMarginLinearThreshold μ (γ / T) (f ∘ signedRetract w) := by
-    refine ⟨fun i => div_nonneg (hν_nonneg i) hT.le, fun z hz => ?_, fun z hz => ?_⟩
-    · rw [hμ_score, winnowScore_signedExpandWeights, one_le_div hT]
-      linarith [hpos _ hz]
-    · rw [hμ_score, winnowScore_signedExpandWeights, div_le_iff₀ hT]
-      have h1 : (1 - γ / T) * T = T - γ := by field_simp [hT.ne']
-      linarith [hneg _ hz]
-  have hS' : ∀ p ∈ S.map (Prod.map literalExpand (Equiv.refl Bool)),
-      (f ∘ signedRetract w) p.1 = p.2 := by
-    intro p hp
+  have hpos' : ∀ p ∈ S.map (Prod.map literalExpand (Equiv.refl Bool)),
+      p.2 = true → 1 ≤ winnowScore μ p.1 := by
+    intro p hp hy
     obtain ⟨⟨x, y⟩, hxy, rfl⟩ := List.mem_map.mp hp
-    simpa [Function.comp, signedRetract_literalExpand] using hS (x, y) hxy
-  have hbound := mistakes_winnow2_optimal_le (div_pos hγ hT) (by omega : 1 ≤ 2 * n) hmarg tie
-    (S.map (Prod.map literalExpand (Equiv.refl Bool))) hS'
+    rw [Prod.map_apply, Equiv.refl_apply] at hy ⊢
+    rw [hμ_score, winnowScore_signedExpandWeights, one_le_div hT]
+    linarith [hpos (x, y) hxy hy]
+  have hneg' : ∀ p ∈ S.map (Prod.map literalExpand (Equiv.refl Bool)),
+      p.2 = false → winnowScore μ p.1 ≤ 1 - γ / T := by
+    intro p hp hy
+    obtain ⟨⟨x, y⟩, hxy, rfl⟩ := List.mem_map.mp hp
+    rw [Prod.map_apply, Equiv.refl_apply] at hy ⊢
+    rw [hμ_score, winnowScore_signedExpandWeights, div_le_iff₀ hT]
+    have h1 : (1 - γ / T) * T = T - γ := by field_simp [hT.ne']
+    linarith [hneg (x, y) hxy hy]
+  have hbound := mistakes_winnow2_optimal_le (div_pos hγ hT) ((div_le_one hT).mpr hγT)
+    (by omega : 1 ≤ 2 * n) (fun i => div_nonneg (hν_nonneg i) hT.le) tie
+    (S.map (Prod.map literalExpand (Equiv.refl Bool))) hpos' hneg'
   have hsum_μ : ∑ i, μ i = (∑ j, |w j|) / T := by
     simp only [μ, div_eq_mul_inv, ← Finset.sum_mul, sum_signedExpandWeights]
   have hαeq : 1 + γ / (2 * T) = 1 + (γ / T) / 2 := by rw [div_div, mul_comm T 2]
@@ -609,28 +513,6 @@ theorem rOfKThreshold_eq_false {R : Finset (Fin n)} {r : ℕ} {x : Fin n → Boo
     rOfKThreshold R r x = false ↔ (R.filter fun i => x i = true).card < r :=
   decide_eq_false_iff_not.trans not_le
 
-/-- An `r`-of-`k` threshold function (`1 ≤ r`) is a nonnegative linear threshold function with
-weight `1 / r` on `R`, `0` outside `R`, and margin `1 / r` [Littlestone1988, §5]. -/
-theorem isMarginLinearThreshold_rOfKThreshold (R : Finset (Fin n)) {r : ℕ} (hr : 1 ≤ r) :
-    IsMarginLinearThreshold (fun i => if i ∈ R then (1 : ℝ) / r else 0) (1 / r)
-      (rOfKThreshold R r) := by
-  have hr0 : (0 : ℝ) < r := Nat.cast_pos.mpr hr
-  have hscore : ∀ x : Fin n → Bool,
-      winnowScore (fun i => if i ∈ R then (1 : ℝ) / r else 0) x =
-        ((R.filter fun i => x i = true).card : ℝ) / r := by
-    intro x
-    simp only [winnowScore_def, Finset.card_filter, Nat.cast_sum, div_eq_mul_inv]
-    rw [Finset.sum_mul, ← Finset.sum_subset (Finset.subset_univ R)]
-    · refine Finset.sum_congr rfl fun i hi => by by_cases hx : x i <;> simp [hi, hx]
-    · intro i _ hi
-      by_cases hx : x i <;> simp [hi, hx]
-  refine ⟨fun i => by split <;> positivity, fun x hx => ?_, fun x hx => ?_⟩
-  · rw [hscore, one_le_div hr0]
-    exact_mod_cast rOfKThreshold_eq_true.mp hx
-  · have hlt : (R.filter fun i => x i = true).card + 1 ≤ r := rOfKThreshold_eq_false.mp hx
-    rw [hscore, le_sub_iff_add_le, ← add_div, div_le_one hr0]
-    exact_mod_cast hlt
-
 /-- WINNOW2 mistake bound for `r`-of-`k` threshold functions (`1 ≤ r`, `1 ≤ n`): at most
 `8 r ^ 2 + 4 |R| + 8 r |R| log n` mistakes (hence `O(r |R| (1 + log n))` for `1 ≤ r ≤ |R|`)
 [Littlestone1988, §5]. -/
@@ -640,16 +522,37 @@ theorem mistakes_winnow2_rOfK_le (hn : 1 ≤ n) (R : Finset (Fin n)) {r : ℕ} (
     (mistakes (winnow2 (1 + 1 / (2 * (r : ℝ))) n tie) S : ℝ) ≤
       8 * (r : ℝ) ^ 2 + 4 * R.card + 8 * r * R.card * Real.log n := by
   have hr0 : (0 : ℝ) < r := Nat.cast_pos.mpr hr
-  have hbound := mistakes_winnow2_optimal_le (one_div_pos.mpr hr0) hn
-    (isMarginLinearThreshold_rOfKThreshold R hr) tie S hS
+  have hr1 : (1 : ℝ) / r ≤ 1 := (div_le_one hr0).mpr (Nat.one_le_cast.mpr hr)
+  let μ : Fin n → ℝ := fun i => if i ∈ R then (1 : ℝ) / r else 0
+  have hμ : ∀ i, 0 ≤ μ i := fun i => by
+    dsimp only [μ]
+    split <;> positivity
+  have hscore : ∀ x : Fin n → Bool,
+      winnowScore μ x = ((R.filter fun i => x i = true).card : ℝ) / r := by
+    intro x
+    simp only [μ, winnowScore_def, Finset.card_filter, Nat.cast_sum, div_eq_mul_inv]
+    rw [Finset.sum_mul, ← Finset.sum_subset (Finset.subset_univ R)]
+    · refine Finset.sum_congr rfl fun i hi => by by_cases hx : x i <;> simp [hi, hx]
+    · intro i _ hi
+      by_cases hx : x i <;> simp [hi, hx]
+  have hpos : ∀ p ∈ S, p.2 = true → 1 ≤ winnowScore μ p.1 := by
+    intro p hp hy
+    rw [hscore, one_le_div hr0]
+    exact_mod_cast rOfKThreshold_eq_true.mp ((hS p hp).trans hy)
+  have hneg : ∀ p ∈ S, p.2 = false → winnowScore μ p.1 ≤ 1 - 1 / r := by
+    intro p hp hy
+    have hlt : (R.filter fun i => p.1 i = true).card + 1 ≤ r :=
+      rOfKThreshold_eq_false.mp ((hS p hp).trans hy)
+    rw [hscore, le_sub_iff_add_le, ← add_div, div_le_one hr0]
+    exact_mod_cast hlt
+  have hbound := mistakes_winnow2_optimal_le (one_div_pos.mpr hr0) hr1 hn hμ tie S hpos hneg
   rw [show 1 + 1 / (2 * (r : ℝ)) = 1 + (1 / (r : ℝ)) / 2 by ring]
   refine hbound.trans_eq ?_
-  rw [show ∑ i : Fin n, (if i ∈ R then (1 : ℝ) / r else 0) = (R.card : ℝ) / r by
-    simp [Finset.sum_ite_mem, div_eq_mul_inv]]
+  rw [show ∑ i : Fin n, μ i = (R.card : ℝ) / r by simp [μ, Finset.sum_ite_mem, div_eq_mul_inv]]
   field_simp [hr0.ne']
   ring
 
-/-! ### Non-vacuity witnesses -/
+/-! ### Non-vacuity and boundary witnesses -/
 
 -- Concrete 2-of-3 threshold on 10 variables: non-constant and strictly sub-exponential (`< 2^10`).
 private example (S : List ((Fin 10 → Bool) × Bool))
@@ -690,5 +593,92 @@ private example :
       norm_num
     norm_num [hlog] at h
     exact h.trans_lt (by norm_num)
+
+-- Proper-subset §6 composition witness: `T(a, b) = (a, b, a ∧ b)` with `μ = (1/5, 1/5, 7/10)` and
+-- margin `δ = 3/5`. Off-domain `(false, false, true)` falls inside the margin gap `(2/5, 1)` so no
+-- total `f' : (Fin 3 → Bool) → Bool` separates `Fin 3 → Bool`, yet `mistakes_transformLearner` and
+-- `mistakes_winnow2_optimal_le` compose cleanly on every `a ∧ b` sequence.
+private example (S : List ((Fin 2 → Bool) × Bool))
+    (hS : ∀ p ∈ S, (p.1 0 && p.1 1) = p.2) :
+    let T : (Fin 2 → Bool) → (Fin 3 → Bool) :=
+      fun x i => if h : i.val < 2 then x ⟨i.val, h⟩ else x 0 && x 1
+    let μ : Fin 3 → ℝ := fun i => if i.val < 2 then 1 / 5 else 7 / 10
+    let z : Fin 3 → Bool := fun i => decide (i.val = 2)
+    (1 - (3 / 5 : ℝ) < winnowScore μ z ∧ winnowScore μ z < 1) ∧
+    (mistakes (transformLearner T (Equiv.refl Bool)
+      (winnow2 (1 + (3 / 5 : ℝ) / 2) 3 false)) S : ℝ) ≤
+      8 / (3 / 5 : ℝ) ^ 2 + (4 / (3 / 5 : ℝ) + 8 / (3 / 5 : ℝ) ^ 2 * Real.log 3) * (11 / 10) := by
+  intro T μ z
+  have hscore : ∀ x : Fin 3 → Bool,
+      winnowScore μ x = (if x 0 then (1 / 5 : ℝ) else 0) +
+        (if x 1 then 1 / 5 else 0) + (if x 2 then 7 / 10 else 0) := by
+    intro x
+    simp [winnowScore_def, Fin.sum_univ_three, μ]
+  have hscoreT : ∀ x : Fin 2 → Bool,
+      winnowScore μ (T x) = (if x 0 then (1 / 5 : ℝ) else 0) +
+        (if x 1 then 1 / 5 else 0) + (if x 0 && x 1 then 7 / 10 else 0) := fun x => hscore (T x)
+  refine ⟨?_, ?_⟩
+  · simp only [hscore, z]
+    norm_num
+  · rw [mistakes_transformLearner]
+    have hpos : ∀ p ∈ S.map (Prod.map T (Equiv.refl Bool)),
+        p.2 = true → 1 ≤ winnowScore μ p.1 := by
+      intro p hp hy
+      obtain ⟨⟨x, y⟩, hxy, rfl⟩ := List.mem_map.mp hp
+      have hxy' : (x 0 && x 1) = true := (hS (x, y) hxy).trans hy
+      rw [Bool.and_eq_true] at hxy'
+      rw [Prod.map_apply, hscoreT, hxy'.1, hxy'.2]
+      norm_num
+    have hneg : ∀ p ∈ S.map (Prod.map T (Equiv.refl Bool)),
+        p.2 = false → winnowScore μ p.1 ≤ 1 - (3 / 5 : ℝ) := by
+      intro p hp hy
+      obtain ⟨⟨x, y⟩, hxy, rfl⟩ := List.mem_map.mp hp
+      have hxy' : (x 0 && x 1) = false := (hS (x, y) hxy).trans hy
+      rw [Prod.map_apply, hscoreT, hxy']
+      rcases Bool.and_eq_false_iff.mp hxy' with h0 | h1
+      · rw [h0]
+        cases x 1 <;> norm_num
+      · rw [h1]
+        cases x 0 <;> norm_num
+    have hμ : ∀ i, 0 ≤ μ i := fun i => by
+      dsimp only [μ]
+      split <;> norm_num
+    have hm := mistakes_winnow2_optimal_le (δ := 3 / 5) (by norm_num) (by norm_num)
+      (n := 3) (by omega) hμ false (S.map (Prod.map T (Equiv.refl Bool))) hpos hneg
+    have hsum : ∑ i : Fin 3, μ i = 11 / 10 := by
+      simp only [Fin.sum_univ_three, μ]
+      norm_num
+    rwa [hsum] at hm
+
+-- Per-sequence signed-threshold witness: `w = (1, 1)`, `t = 2`, `γ = 2` separates
+-- `[(0, 0) ↦ false, (1, 1) ↦ true]` even though off-sequence `(1, 0)` has score `1 ∈ (0, 2)`.
+private example :
+    let w : Fin 2 → ℝ := fun _ => 1
+    let S : List ((Fin 2 → Bool) × Bool) := [(fun _ => false, false), (fun _ => true, true)]
+    (0 < winnowScore w (fun i => decide (i.val = 0)) ∧
+      winnowScore w (fun i => decide (i.val = 0)) < 2) ∧
+    (mistakes (transformLearner literalExpand (Equiv.refl Bool)
+      (winnow2 (1 + 2 / (2 * (2 + ∑ i, max (-w i) 0))) (2 * 2) false)) S : ℝ) ≤
+      8 * (2 + ∑ i, max (-w i) 0) ^ 2 / 2 ^ 2 +
+        (4 / 2 + 8 * (2 + ∑ i, max (-w i) 0) / 2 ^ 2 * Real.log (2 * 2)) * ∑ i, |w i| := by
+  intro w S
+  refine ⟨?_, ?_⟩
+  · simp only [winnowScore_def, Fin.sum_univ_two, w]
+    norm_num
+  · refine mistakes_winnow2_signed_le (n := 2) (by omega) (by norm_num) ?_ false S ?_ ?_
+    · simp only [Fin.sum_univ_two, w]
+      norm_num
+    · intro p hp hy
+      simp only [S, List.mem_cons, List.not_mem_nil, or_false] at hp
+      rcases hp with rfl | rfl
+      · exact absurd hy (by decide)
+      · simp only [winnowScore_def, Fin.sum_univ_two, w]
+        norm_num
+    · intro p hp hy
+      simp only [S, List.mem_cons, List.not_mem_nil, or_false] at hp
+      rcases hp with rfl | rfl
+      · simp only [winnowScore_def, Fin.sum_univ_two, w]
+        norm_num
+      · exact absurd hy (by decide)
 
 end Cslib.MachineLearning.OnlineLearning.MistakeBound
