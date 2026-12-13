@@ -23,17 +23,18 @@ Formalizes Theorem 7 of Alman, Chattopadhyay, and Williams [AlmanChattopadhyayWi
 together with its sharp integer boundary:
 
 1. Over every commutative ring `R` with `IsUnit (2 : R)` (including every field of characteristic
-   `≠ 2` and `ZMod m` for odd `m`), `compBool n` admits an explicit `{-1, 1}`-basis probabilistic
-   polynomial of sparsity `≤ 2 ^ k` and error `≤ (2 ^ k : ℝ)⁻¹`
-   (`exists_probPoly_compBool_pmOne`), yielding polynomial sparsity `≤ 2 * (n + 2) ^ d` and
-   inverse-polynomial error `≤ ((n + 2) ^ d : ℝ)⁻¹` (`exists_poly_probPoly_compBool_pmOne`).
+   `≠ 2` and `ZMod m` for odd `m`), for all `n, k : ℕ`, `compBool n` admits a `{-1, 1}`-basis
+   probabilistic polynomial of sparsity `≤ 2 ^ k` and error `≤ (2 ^ k : ℝ)⁻¹`
+   (`exists_probPoly_compBool_pmOne`), yielding for all `n, d : ℕ` polynomial sparsity
+   `≤ 2 * (n + 2) ^ d` and inverse-polynomial error `≤ ((n + 2) ^ d : ℝ)⁻¹`
+   (`exists_poly_probPoly_compBool_pmOne`).
 2. Over `ℤ`, where `2` is not a unit, every `{-1, 1}`-basis probabilistic polynomial computing
    `compBool 2` has worst-case error at least `1 / 4` (`compBool_two_int_pmOne_error_ge_quarter`),
    showing that `IsUnit (2 : R)` cannot be weakened to `CharP R 0` or `2 ≠ 0`.
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.ProbabilisticPoly.exists_probPoly_compBool_pmOne`: explicit `2 ^ k`-sparse
+* `Cslib.Circuits.Boolean.ProbabilisticPoly.exists_probPoly_compBool_pmOne`: `2 ^ k`-sparse
   and `2 ^ (-k)`-error `{-1, 1}` probabilistic polynomial for `COMP_n` whenever `IsUnit (2 : R)`.
 * `Cslib.Circuits.Boolean.ProbabilisticPoly.exists_poly_probPoly_compBool_pmOne`: `poly(n)`-sparse,
   `1 / poly(n)`-error instantiation ([AlmanChattopadhyayWilliams2025], Theorem 7).
@@ -121,8 +122,9 @@ private def paritySupport {n k : ℕ} (T : Fin k → Finset (Fin n)) (U : Finset
     Finset (Fin n) :=
   univ.filter fun i => Odd #(U.filter fun j => i ∈ T j)
 
-/-- Explicit `{-1, 1}`-basis probabilistic polynomial for `COMP_n` at seed `T` over any
-commutative ring `R` with a unit `u2 = 2`. -/
+/-- Single-seed `{-1, 1}`-basis polynomial for `COMP_n` at seed `T` over a commutative ring `R`,
+parameterized by a unit `u2 : Rˣ` (instantiated with `(u2 : R) = 2` in
+`exists_probPoly_compBool_pmOne`). -/
 private noncomputable def compPmOnePoly {n k : ℕ} (u2 : Rˣ)
     (T : Fin k → Finset (Fin n)) : MvPolynomial (Fin n ⊕ Fin n) R :=
   C (-1) + C (2 * (u2.inv ^ k)) *
@@ -284,9 +286,9 @@ private theorem compPmOne_badS_card_le {n : ℕ}
 
 /-- **Alman–Chattopadhyay–Williams ([AlmanChattopadhyayWilliams2025], Theorem 7 — `{-1, 1}` upper
 bound):** over every commutative ring `R` with `IsUnit (2 : R)` (including every field of
-characteristic `≠ 2`, `ℚ`, `ℝ`, and `ZMod m` for odd `m`), for all `n, k : ℕ`, `compBool n` has an
-explicit `{-1, 1}`-basis probabilistic polynomial of sparsity at most `2 ^ k` and error at most
-`(2 ^ k : ℝ)⁻¹`. -/
+characteristic `≠ 2`, `ℚ`, `ℝ`, and `ZMod m` for odd `m`), for all `n, k : ℕ`, `compBool n` admits
+a `{-1, 1}`-basis probabilistic polynomial (witnessed in the proof by the uniform distribution over
+`compPmOnePoly`) of sparsity at most `2 ^ k` and error at most `(2 ^ k : ℝ)⁻¹`. -/
 theorem exists_probPoly_compBool_pmOne (h2 : IsUnit (2 : R)) (n k : ℕ) :
     ∃ P : ProbPoly R (Fin n ⊕ Fin n),
       P.SparsityLe (2 ^ k) ∧
@@ -384,7 +386,7 @@ theorem exists_probPoly_compBool_pmOne (h2 : IsUnit (2 : R)) (n k : ℕ) :
 
 /-- **Polynomial sparsity and inverse-polynomial error for `COMP_n` over `{-1, 1}`**
 ([AlmanChattopadhyayWilliams2025], Theorem 7): for every commutative ring `R` with
-`IsUnit (2 : R)` and every `d : ℕ`, `compBool n` admits a `{-1, 1}`-basis probabilistic polynomial
+`IsUnit (2 : R)` and all `n, d : ℕ`, `compBool n` admits a `{-1, 1}`-basis probabilistic polynomial
 with sparsity at most `2 * (n + 2) ^ d` and error at most `((n + 2) ^ d : ℝ)⁻¹`. -/
 theorem exists_poly_probPoly_compBool_pmOne (h2 : IsUnit (2 : R)) (n d : ℕ) :
     ∃ P : ProbPoly R (Fin n ⊕ Fin n),

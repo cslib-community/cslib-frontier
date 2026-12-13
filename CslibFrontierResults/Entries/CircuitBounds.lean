@@ -10,6 +10,7 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.DetPermLowerBound
 import CslibFrontier.Computability.Circuit.Boolean.FirstOrder.FiniteVariable
 import CslibFrontier.Computability.Circuit.Boolean.ProbabilisticPoly.SparsityLowerBounds.AndLowerBound
+import CslibFrontier.Computability.Circuit.Boolean.ProbabilisticPoly.SparsityLowerBounds.CompPmOne
 import CslibFrontier.Computability.Circuit.Boolean.ProbabilisticPoly.SparsityLowerBounds.DisjCompLowerBounds
 import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.FirstOrderHierarchy
 import CslibFrontier.Computability.Circuit.Boolean.SymmetricCircuit.CountingInvariance
@@ -500,7 +501,8 @@ register_result "alman-chattopadhyay-williams-disj-comp-sparsity-lower-bounds" w
     Cslib.Circuits.Boolean.ProbabilisticPoly.not_exists_probPoly_compBool
   ]
   corollaries := [
-    Cslib.Circuits.Boolean.ProbabilisticPoly.disjBool_sparsity_error_tradeoff
+    Cslib.Circuits.Boolean.ProbabilisticPoly.disjBool_sparsity_error_tradeoff,
+    Cslib.Circuits.Boolean.ProbabilisticPoly.compBool_sparsity_error_tradeoff
   ]
   review := .recorded
   scope := "Over every commutative ring R with Boolean basis {0, b} (0 representing false and \
@@ -508,7 +510,31 @@ register_result "alman-chattopadhyay-williams-disj-comp-sparsity-lower-bounds" w
     every e > 0, there exists c ≥ 1 such that for all sufficiently large n, neither disjBool n nor \
     compBool n admits an R-probabilistic polynomial (of arbitrary degree) simultaneously achieving \
     sparsity ≤ f c * 2^(d * n / c) and worst-case error ≤ f c / 2^(e * n / c). Also records the \
-    finite DISJ_n sparsity–error tradeoff for 1 ≤ r ≤ k ≤ n."
+    finite DISJ_n and COMP_n sparsity–error tradeoffs for 1 ≤ r ≤ k ≤ n (and arbitrary cutoff D \
+    for COMP_n)."
+
+register_result "alman-chattopadhyay-williams-comp-pmone-basis-sensitivity" where
+  title := "Alman–Chattopadhyay–Williams: {-1, 1}-basis COMP_n upper bound and sharp integer \
+    obstruction"
+  topic := "circuit complexity"
+  sources := [
+    { paper := AlmanChattopadhyayWilliams2025, theorem := "Theorem 7",
+      locator := "LIPIcs ITCS 2025 vol. 325, Art. 3, p. 3:5" }
+  ]
+  theorems := [
+    Cslib.Circuits.Boolean.ProbabilisticPoly.exists_probPoly_compBool_pmOne,
+    Cslib.Circuits.Boolean.ProbabilisticPoly.exists_poly_probPoly_compBool_pmOne
+  ]
+  corollaries := [
+    Cslib.Circuits.Boolean.ProbabilisticPoly.compBool_two_int_pmOne_error_ge_quarter
+  ]
+  review := .recorded
+  scope := "Over every commutative ring R with IsUnit (2 : R) (including every field of \
+    characteristic ≠ 2 and ZMod m for odd m), for all n, k : ℕ, compBool n admits a {-1, 1}-basis \
+    probabilistic polynomial of sparsity ≤ 2^k and worst-case error ≤ (2^k)⁻¹, yielding for all \
+    n, d : ℕ sparsity ≤ 2 * (n + 2)^d and error ≤ ((n + 2)^d)⁻¹. Also records the sharp 1/4 \
+    worst-case error lower bound for compBool 2 over ℤ showing IsUnit (2 : R) cannot be weakened \
+    to CharP R 0 or 2 ≠ 0."
 
 register_result "all-field-equality-lifting-monotone-span-program-gen" where
   title := "All-field equality-gadget rank lifting and 2^((1/2) n^(1/4)) monotone span program \
