@@ -15,8 +15,9 @@ meta import CslibFrontier.Languages.Probabilistic.Rational
 /-!
 # Concrete tests for `#NFA` sampling and Word RAM threshold draws
 
-Checks the ambiguous-word count, empty-slice and cap-breach guard paths, two-label independent
-thinning, the one-replica adaptive-rate counterexample, and a concrete Word RAM threshold draw.
+Checks the ambiguous-word count, single- and two-label independent thinning, median-based rate
+updates, length-zero live paths, empty-slice and cap-breach guard paths, the one-replica
+adaptive-rate counterexample, and a concrete Word RAM threshold draw.
 -/
 
 set_option linter.privateModule false
@@ -37,12 +38,33 @@ example : acceptedWordCount ambiguous = 1 := by decide +kernel
 
 example : acceptedWordCount { ambiguous with length := 1 } = 0 := by decide +kernel
 
+example :
+    ProbComp.evalRat (normalize (1 / 2) [([false], 1)]) [[false]] = 1 / 2 := by decide +kernel
+
 -- This uses the same normalization as the layer sampler. In the paper's shared-draw version
 -- both extensions would be retained with probability 1/2.
 example :
     ProbComp.evalRat (normalize (1 / 2) [([false, false], 1), ([false, true], 1)])
       [[false, false], [false, true]] = 1 / 4 := by
   rw [normalize_two]
+  decide +kernel
+
+example : rateOfSamples ⟨2, 3, 8⟩ 1 (fun r => if r < 2 then 0 else 2) = 1 / 2 := by
+  have htotals : batchTotals ⟨2, 3, 8⟩ (fun r => if r < 2 then 0 else 2) = [0, 4, 4] := rfl
+  have hsort : ([0, 4, 4].mergeSort fun a b => decide (a ≤ b)) = [0, 4, 4] :=
+    List.mergeSort_eq_self (· ≤ ·) (by decide)
+  rw [rateOfSamples, htotals, median, hsort, rateOfCount]
+  norm_num
+
+example :
+    ProbComp.evalRat (runCore { ambiguous with length := 0, accept := ambiguous.start } ⟨1, 1, 8⟩)
+      1 = 1 := by
+  decide +kernel
+
+example :
+    ProbComp.evalRat
+      (runClippedCore { ambiguous with length := 0, accept := ambiguous.start } ⟨1, 1, 8⟩) 1 =
+      1 := by
   decide +kernel
 
 #guard ProbComp.evalRat (runCore ambiguous ⟨1, 1, 8⟩) 1 == 1

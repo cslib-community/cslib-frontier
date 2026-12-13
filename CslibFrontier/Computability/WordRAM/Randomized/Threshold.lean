@@ -64,7 +64,7 @@ theorem thresholdSample_law {w : ℕ} {x : Data r} {bound threshold scratch out 
         (.op (.const out 1)) (.op (.const out 0))) (x.set scratch k.val) (finish k) 3 := by
     have hc : (Cond.lt scratch threshold).Holds (x.set scratch k.val) ↔
         k.val < x.regs threshold := by
-      simp [Cond.Holds, Data.set_regs, Function.update_of_ne hs.symm]
+      simp [Cond.holds_lt, Data.set_regs, Function.update_of_ne hs.symm]
     by_cases hk : k.val < x.regs threshold
     · simpa only [finish, ite_eq_left hk] using
         (ExecWithin.branch_pos (hc.mpr hk) (ExecWithin.const hbit)).mono (by decide : 2 ≤ 3)
