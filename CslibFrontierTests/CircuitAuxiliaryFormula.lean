@@ -4,10 +4,14 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Christian Reitwiessner
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Circuit.Boolean.AuxiliaryFormula
-import Mathlib.Tactic
 
 /-! Lemma 6.1 of submission 865 on the one-bit identity with one row. -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.CircuitAuxiliaryFormula
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.Communication

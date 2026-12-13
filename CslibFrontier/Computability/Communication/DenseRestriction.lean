@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Communication.Protocol
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Data.Finset.Half
-import Mathlib.Tactic
+import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Dense restrictions and the diagonal walk
@@ -30,8 +30,9 @@ set, always into the child that keeps at least half of them. After `t` steps the
 `X` has at least a `2^{-t}` fraction, and the current subprotocol answers like the original on
 `X × X`. `le_ecomplexity_of_dense` packages this for any relation on one type.
 
-This is infrastructure toward the source's Theorems 1.6–1.8. The dense-restriction lower bounds
-themselves (Lemmas 6.1–6.5, Theorem 6.6) and those theorems remain open.
+This is infrastructure toward the source's Theorems 1.6–1.8. Lemma 6.1 is in
+`CslibFrontier.Computability.Circuit.Boolean.AuxiliaryFormula`; the dense-restriction lower bounds
+themselves (Lemmas 6.2–6.5, Theorem 6.6) and Theorems 1.6–1.8 remain open.
 
 ## Main definitions
 
@@ -59,6 +60,27 @@ namespace Protocol
 
 variable {U Z : Type*}
 
+private theorem diagonal_step {t : ℕ} {S : Finset U} {send : U → Bool}
+    {p₀ p₁ p : Protocol U U Z}
+    (hrun : ∀ b x y, send x = b → send y = b → (cond b p₁ p₀).run x y = p.run x y)
+    (hdepth : ∀ b, (cond b p₁ p₀).depth + 1 ≤ p.depth)
+    (ih : ∀ b, ∃ X ⊆ S.filter (send · = b),
+      (S.filter (send · = b)).card ≤ 2 ^ t * X.card ∧
+      ∃ q : Protocol U U Z, (∀ x ∈ X, ∀ y ∈ X, q.run x y = (cond b p₁ p₀).run x y) ∧
+        (q.depth = 0 ∨ q.depth + t ≤ (cond b p₁ p₀).depth)) :
+    ∃ X ⊆ S, S.card ≤ 2 ^ (t + 1) * X.card ∧
+      ∃ q : Protocol U U Z, (∀ x ∈ X, ∀ y ∈ X, q.run x y = p.run x y) ∧
+        (q.depth = 0 ∨ q.depth + (t + 1) ≤ p.depth) := by
+  obtain ⟨b, hb⟩ := S.exists_card_le_two_mul_card_filter send
+  obtain ⟨X, hXS, hX, q, hq, hd⟩ := ih b
+  refine ⟨X, hXS.trans (Finset.filter_subset _ _), ?_, q, fun x hx y hy => ?_, ?_⟩
+  · calc S.card ≤ 2 * (S.filter (send · = b)).card := hb
+      _ ≤ 2 * (2 ^ t * X.card) := Nat.mul_le_mul_left 2 hX
+      _ = 2 ^ (t + 1) * X.card := by rw [pow_succ', mul_assoc]
+  · rw [hq x hx y hy,
+      hrun b x y (Finset.mem_filter.1 (hXS hx)).2 (Finset.mem_filter.1 (hXS hy)).2]
+  · exact hd.imp_right fun h => by have := hdepth b; omega
+
 /-- **The diagonal walk.** For a protocol `p` with both players' inputs in `U`, a finite set `S`
 and `t` steps, some `X ⊆ S` with `|S| ≤ 2 ^ t |X|` and some protocol `q` answer like `p` on
 `X × X`. Either `q` is a leaf, or `p` spent `t` bits to reach it. -/
@@ -67,39 +89,25 @@ theorem exists_diagonal_subprotocol :
       ∃ q : Protocol U U Z, (∀ x ∈ X, ∀ y ∈ X, q.run x y = p.run x y) ∧
         (q.depth = 0 ∨ q.depth + t ≤ p.depth)
   | 0, p, S => ⟨S, subset_rfl, by simp, p, fun _ _ _ _ => rfl, .inr (by simp)⟩
-  | t + 1, .output z, S => ⟨S, subset_rfl, by
-      have := Nat.one_le_two_pow (n := t + 1)
-      nlinarith, .output z, fun _ _ _ _ => rfl, .inl rfl⟩
-  | t + 1, .alice send p₀ p₁, S => by
-    obtain ⟨b, hb⟩ := S.exists_card_le_two_mul_card_filter send
-    obtain ⟨X, hXS, hX, q, hq, hd⟩ :=
-      exists_diagonal_subprotocol t (cond b p₁ p₀) (S.filter (send · = b))
-    refine ⟨X, hXS.trans (Finset.filter_subset _ _), ?_, q, fun x hx y hy => ?_, ?_⟩
-    · rw [pow_succ]
-      nlinarith
-    · rw [hq x hx y hy, run_alice, (Finset.mem_filter.1 (hXS hx)).2]
-      cases b <;> rfl
-    · rcases hd with hd | hd
-      · exact .inl hd
-      · refine .inr ?_
+  | t + 1, .output z, S => ⟨S, subset_rfl,
+      (one_mul S.card).symm.trans_le (Nat.mul_le_mul_right _ Nat.one_le_two_pow),
+      .output z, fun _ _ _ _ => rfl, .inl rfl⟩
+  | t + 1, .alice send p₀ p₁, S =>
+    diagonal_step (send := send) (p₀ := p₀) (p₁ := p₁)
+      (fun b x _ hx _ => by rw [run_alice, hx]; cases b <;> rfl)
+      (fun b => by
         have h₀ := le_max_left p₀.depth p₁.depth
         have h₁ := le_max_right p₀.depth p₁.depth
-        cases b <;> simp only [Bool.cond_true, Bool.cond_false, depth_alice] at hd ⊢ <;> omega
-  | t + 1, .bob send p₀ p₁, S => by
-    obtain ⟨b, hb⟩ := S.exists_card_le_two_mul_card_filter send
-    obtain ⟨X, hXS, hX, q, hq, hd⟩ :=
-      exists_diagonal_subprotocol t (cond b p₁ p₀) (S.filter (send · = b))
-    refine ⟨X, hXS.trans (Finset.filter_subset _ _), ?_, q, fun x hx y hy => ?_, ?_⟩
-    · rw [pow_succ]
-      nlinarith
-    · rw [hq x hx y hy, run_bob, (Finset.mem_filter.1 (hXS hy)).2]
-      cases b <;> rfl
-    · rcases hd with hd | hd
-      · exact .inl hd
-      · refine .inr ?_
+        cases b <;> simp only [Bool.cond_true, Bool.cond_false, depth_alice] <;> omega)
+      (fun b => exists_diagonal_subprotocol t (cond b p₁ p₀) (S.filter (send · = b)))
+  | t + 1, .bob send p₀ p₁, S =>
+    diagonal_step (send := send) (p₀ := p₀) (p₁ := p₁)
+      (fun b _ y _ hy => by rw [run_bob, hy]; cases b <;> rfl)
+      (fun b => by
         have h₀ := le_max_left p₀.depth p₁.depth
         have h₁ := le_max_right p₀.depth p₁.depth
-        cases b <;> simp only [Bool.cond_true, Bool.cond_false, depth_bob] at hd ⊢ <;> omega
+        cases b <;> simp only [Bool.cond_true, Bool.cond_false, depth_bob] <;> omega)
+      (fun b => exists_diagonal_subprotocol t (cond b p₁ p₀) (S.filter (send · = b)))
 
 /-- **Dense lower bounds lift.** If every `X` with `|U| ≤ 2 ^ t |X|` has `CC(R, X × X) ≥ d`, for
 some `d > 0`, then `CC(R) ≥ t + d`: a protocol for `R` is followed for `t` steps on the diagonal,
@@ -113,12 +121,11 @@ theorem le_ecomplexity_of_dense [Fintype U] {R : U → U → Z → Prop} {t d : 
   have hqs : q.Solves R (X : Set U) (X : Set U) := fun x hx y hy => by
     rw [hq x hx y hy]
     exact hp x trivial y trivial
-  have hdq : d ≤ q.depth := by
-    have := (h X (by simpa using hX)).trans (ecomplexity_le_depth hqs)
-    exact_mod_cast this
+  have hdq : d ≤ q.depth :=
+    ENat.natCast_le_natCast.1 ((h X (by simpa using hX)).trans (ecomplexity_le_depth hqs))
   rcases hqd with hqd | hqd
   · omega
-  · exact_mod_cast (by omega : t + d ≤ p.depth)
+  · exact ENat.natCast_le_natCast.2 (by omega)
 
 end Protocol
 

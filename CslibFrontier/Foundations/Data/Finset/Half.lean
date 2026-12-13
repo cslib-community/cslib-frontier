@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
-import Mathlib.Tactic.Linarith
 
 /-!
 # The larger half of a finset under a Boolean test
@@ -32,14 +31,9 @@ namespace Finset
 theorem exists_card_le_two_mul_card_filter {α : Type*} (s : Finset α) (f : α → Bool) :
     ∃ b : Bool, #s ≤ 2 * #(s.filter fun a => f a = b) := by
   have h := card_filter_add_card_filter_not (s := s) (fun a => f a = true)
-  have hf : (s.filter fun a => ¬ f a = true) = s.filter fun a => f a = false := by
-    ext a
-    simp
-  rw [hf] at h
-  by_contra hno
-  push Not at hno
-  have h1 := hno true
-  have h2 := hno false
-  omega
+  simp only [Bool.not_eq_true] at h
+  by_cases ht : #s ≤ 2 * #(s.filter fun a => f a = true)
+  · exact ⟨true, ht⟩
+  · exact ⟨false, by omega⟩
 
 end Finset

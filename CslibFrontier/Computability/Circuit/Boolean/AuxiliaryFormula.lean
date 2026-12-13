@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula
 public import CslibFrontier.Computability.Communication.DenseRestriction
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.BitString.Block
-import Mathlib.Tactic
 
 /-!
 # Protocols for dense restrictions as formulas with auxiliary variables
@@ -151,18 +150,13 @@ theorem auxFormula_monotone (g : BitString n → Bool)
     · simp
   | alice send p₀ p₁ ih₀ ih₁ =>
     intro q q' hqq'
-    simp only [auxFormula, eval_and]
-    have h₀ := ih₀ {Z ∈ A | send Z = false} B hqq'
-    have h₁ := ih₁ {Z ∈ A | send Z = true} B hqq'
-    simp only [Bool.le_iff_imp, Bool.and_eq_true] at h₀ h₁ ⊢
-    tauto
+    simp only [auxFormula, eval_and, Bool.le_iff_imp, Bool.and_eq_true]
+    exact fun ⟨ha, hb⟩ =>
+      ⟨Bool.le_iff_imp.1 (ih₀ _ _ hqq') ha, Bool.le_iff_imp.1 (ih₁ _ _ hqq') hb⟩
   | bob send p₀ p₁ ih₀ ih₁ =>
     intro q q' hqq'
-    simp only [auxFormula, eval_or]
-    have h₀ := ih₀ A {Z ∈ B | send Z = false} hqq'
-    have h₁ := ih₁ A {Z ∈ B | send Z = true} hqq'
-    simp only [Bool.le_iff_imp, Bool.or_eq_true] at h₀ h₁ ⊢
-    tauto
+    simp only [auxFormula, eval_or, Bool.le_iff_imp, Bool.or_eq_true]
+    exact fun h => h.imp (Bool.le_iff_imp.1 (ih₀ _ _ hqq')) (Bool.le_iff_imp.1 (ih₁ _ _ hqq'))
 
 /-- **The invariant of Lemma 6.1.** If `p` solves `R_g` on `A × B`, then its formula is at most
 `q_{gᵐ(Z)}` on `A` and at least `q_{gᵐ(Z)}` on `B`, for every assignment `q`. -/
@@ -174,85 +168,60 @@ theorem eval_auxFormula {g : BitString n → Bool}
       ∀ Z ∈ B, q (rowValues g Z) ≤ (auxFormula g p A B).eval interpretation (auxInput Z q) := by
   induction p generalizing A B with
   | output a =>
-    have hs : ∀ x ∈ A, ∀ y ∈ B, composeKW g x y a := fun x hx y hy => hp x hx y hy
     by_cases hA : A.Nonempty
-    · have hAn := hA
-      by_cases hB : B.Nonempty
-      · have hBn := hB
-        obtain ⟨y₀, hy₀⟩ := hB
+    · by_cases hB : B.Nonempty
+      · have ⟨x₀, hx₀⟩ := hA
+        have ⟨y₀, hy₀⟩ := hB
         cases a with
         | some c =>
           obtain ⟨i, j⟩ := c
-          have hne : ∀ x ∈ A, ∀ y ∈ B, x i j ≠ y i j := fun x hx y hy => hs x hx y hy
-          by_cases hex : ∃ Z ∈ A, Z i j = true
-          · obtain ⟨x₁, hx₁, hx₁t⟩ := hex
-            have hB' : ∀ y ∈ B, y i j = false := fun y hy => by
-              simpa [hx₁t] using (hne x₁ hx₁ y hy).symm
-            have hA' : ∀ x ∈ A, x i j = true := fun x hx => by
-              simpa [hB' y₀ hy₀] using hne x hx y₀ hy₀
-            have hex : ∃ Z ∈ A, Z i j = true := ⟨x₁, hx₁, hx₁t⟩
-            simp only [auxFormula, hAn, hBn, hex, ↓reduceDIte, ↓reduceIte]
-            refine ⟨fun Z hZ => by simp [hA' Z hZ], fun Z hZ => by simp [hB' Z hZ]⟩
-          · push Not at hex
-            have hA' : ∀ x ∈ A, x i j = false := fun x hx => by simpa using hex x hx
-            obtain ⟨x₀, hx₀⟩ := hA
-            have hB' : ∀ y ∈ B, y i j = true := fun y hy => by
-              simpa [hA' x₀ hx₀] using (hne x₀ hx₀ y hy).symm
-            have hex' : ¬ ∃ Z ∈ A, Z i j = true := by simpa using hex
-            simp only [auxFormula, hAn, hBn, hex', ↓reduceDIte, ↓reduceIte]
-            refine ⟨fun Z hZ => by simp [hA' Z hZ], fun Z hZ => by simp [hB' Z hZ]⟩
+          have hA' : ∀ x ∈ A, x i j = !(y₀ i j) := fun x hx =>
+            Bool.eq_not_of_ne (hp x hx y₀ hy₀)
+          have hB' : ∀ y ∈ B, y i j = y₀ i j := fun y hy => by
+            have := Bool.eq_not_of_ne (hp x₀ hx₀ y hy).symm
+            rw [hA' x₀ hx₀, Bool.not_not] at this
+            exact this
+          cases hy₀v : y₀ i j
+          · have hex : ∃ Z ∈ A, Z i j = true := ⟨x₀, hx₀, by rw [hA' x₀ hx₀, hy₀v]; rfl⟩
+            simp only [auxFormula, hA, hB, hex, ↓reduceDIte, ↓reduceIte]
+            exact ⟨fun Z hZ => by simp [hA' Z hZ, hy₀v], fun Z hZ => by simp [hB' Z hZ, hy₀v]⟩
+          · have hex : ¬ ∃ Z ∈ A, Z i j = true := fun ⟨Z, hZ, hZt⟩ => by
+              rw [hA' Z hZ, hy₀v] at hZt; exact Bool.noConfusion hZt
+            simp only [auxFormula, hA, hB, hex, ↓reduceDIte, ↓reduceIte]
+            exact ⟨fun Z hZ => by simp [hA' Z hZ, hy₀v], fun Z hZ => by simp [hB' Z hZ, hy₀v]⟩
         | none =>
-          have hrow : ∀ x ∈ A, ∀ y ∈ B, rowValues g x = rowValues g y := fun x hx y hy =>
-            funext (hs x hx y hy)
-          have hc (Z) (hZ : Z ∈ A ∪ B) : rowValues g hA.some = rowValues g Z := by
-            rcases hZ with hZ | hZ
-            · rw [hrow _ hA.some_mem y₀ hy₀, hrow Z hZ y₀ hy₀]
-            · exact hrow _ hA.some_mem Z hZ
-          simp only [auxFormula, hAn, hBn, ↓reduceDIte, ↓reduceIte, eval_input, auxInput_auxVar]
-          exact ⟨fun Z hZ => (congrArg q (hc Z (.inl hZ))).le,
-            fun Z hZ => (congrArg q (hc Z (.inr hZ))).ge⟩
-      · rw [Set.not_nonempty_iff_eq_empty] at hB
-        simp only [auxFormula, hA, dite_true, hB, Set.not_nonempty_empty, ite_false, eval_const]
-        exact ⟨fun _ _ => Bool.false_le _, fun _ h => h.elim⟩
-    · rw [Set.not_nonempty_iff_eq_empty] at hA
-      simp only [auxFormula, hA, Set.not_nonempty_empty, dite_false, eval_const]
-      exact ⟨fun _ h => h.elim, fun _ _ => Bool.le_true _⟩
+          have hrow : ∀ x ∈ A, ∀ y ∈ B, rowValues g x = rowValues g y :=
+            fun x hx y hy => funext (hp x hx y hy)
+          simp only [auxFormula, hA, hB, ↓reduceDIte, ↓reduceIte, eval_input, auxInput_auxVar]
+          exact ⟨fun Z hZ => (congrArg q ((hrow _ hA.some_mem y₀ hy₀).trans
+              (hrow Z hZ y₀ hy₀).symm)).le,
+            fun Z hZ => (congrArg q (hrow _ hA.some_mem Z hZ)).ge⟩
+      · simp only [auxFormula, hA, hB, ↓reduceDIte, ↓reduceIte, eval_const]
+        exact ⟨fun _ _ => Bool.false_le _, fun Z hZ => (hB ⟨Z, hZ⟩).elim⟩
+    · simp only [auxFormula, hA, ↓reduceDIte, eval_const]
+      exact ⟨fun Z hZ => (hA ⟨Z, hZ⟩).elim, fun _ _ => Bool.le_true _⟩
   | alice send p₀ p₁ ih₀ ih₁ =>
     have h₀ := ih₀ (A := {Z ∈ A | send Z = false}) (B := B) fun x hx y hy => by
       simpa [hx.2] using hp x hx.1 y hy
     have h₁ := ih₁ (A := {Z ∈ A | send Z = true}) (B := B) fun x hx y hy => by
       simpa [hx.2] using hp x hx.1 y hy
-    simp only [auxFormula, eval_and]
-    refine ⟨fun Z hZ => ?_, fun Z hZ => ?_⟩
-    · cases h : send Z
-      · have := h₀.1 Z ⟨hZ, h⟩
-        simp only [Bool.le_iff_imp, Bool.and_eq_true] at this ⊢
-        tauto
-      · have := h₁.1 Z ⟨hZ, h⟩
-        simp only [Bool.le_iff_imp, Bool.and_eq_true] at this ⊢
-        tauto
-    · have := h₀.2 Z hZ
-      have := h₁.2 Z hZ
-      simp only [Bool.le_iff_imp, Bool.and_eq_true] at *
-      tauto
+    simp only [auxFormula, eval_and, Bool.le_iff_imp, Bool.and_eq_true]
+    refine ⟨fun Z hZ => ?_, fun Z hZ h =>
+      ⟨Bool.le_iff_imp.1 (h₀.2 Z hZ) h, Bool.le_iff_imp.1 (h₁.2 Z hZ) h⟩⟩
+    cases h : send Z
+    · exact fun h' => Bool.le_iff_imp.1 (h₀.1 Z ⟨hZ, h⟩) h'.1
+    · exact fun h' => Bool.le_iff_imp.1 (h₁.1 Z ⟨hZ, h⟩) h'.2
   | bob send p₀ p₁ ih₀ ih₁ =>
     have h₀ := ih₀ (A := A) (B := {Z ∈ B | send Z = false}) fun x hx y hy => by
       simpa [hy.2] using hp x hx y hy.1
     have h₁ := ih₁ (A := A) (B := {Z ∈ B | send Z = true}) fun x hx y hy => by
       simpa [hy.2] using hp x hx y hy.1
-    simp only [auxFormula, eval_or]
-    refine ⟨fun Z hZ => ?_, fun Z hZ => ?_⟩
-    · have := h₀.1 Z hZ
-      have := h₁.1 Z hZ
-      simp only [Bool.le_iff_imp, Bool.or_eq_true] at *
-      tauto
-    · cases h : send Z
-      · have := h₀.2 Z ⟨hZ, h⟩
-        simp only [Bool.le_iff_imp, Bool.or_eq_true] at this ⊢
-        tauto
-      · have := h₁.2 Z ⟨hZ, h⟩
-        simp only [Bool.le_iff_imp, Bool.or_eq_true] at this ⊢
-        tauto
+    simp only [auxFormula, eval_or, Bool.le_iff_imp, Bool.or_eq_true]
+    refine ⟨fun Z hZ h =>
+      h.elim (Bool.le_iff_imp.1 (h₀.1 Z hZ)) (Bool.le_iff_imp.1 (h₁.1 Z hZ)), fun Z hZ => ?_⟩
+    cases h : send Z
+    · exact fun h' => Or.inl (Bool.le_iff_imp.1 (h₀.2 Z ⟨hZ, h⟩) h')
+    · exact fun h' => Or.inr (Bool.le_iff_imp.1 (h₁.2 Z ⟨hZ, h⟩) h')
 
 /-- **[ChukhinKulikovMihajlinSmal2026], Lemma 6.1.** A protocol of depth `d` solving `R_g(X)`
 gives a De Morgan formula `φ(Z, p)` of `binaryCost` depth at most `d`, monotone in the auxiliary
