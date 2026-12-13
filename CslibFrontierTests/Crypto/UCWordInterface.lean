@@ -5,9 +5,10 @@ Authors: Karn Seth
 -/
 
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.WordInterface
 import CslibFrontier.Crypto.Protocols.UC.WordInterfaceConcrete
-import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 
 /-!
 # Tests for `UC.WordInterface`
@@ -474,26 +475,6 @@ private def mixedCoinQueryProg : ProbOracleComp (netSpec Unit (List Bool)) Bool 
   let r ← ProbOracleComp.query ()
   return decide (c = 0) ^^ decide (r.length = 3)
 
-private theorem closeTo_runWith_of_step {ι α σ : Type} {E : ι → Type}
-    (o₁ o₂ : (q : ι) → StateT σ PMF (E q)) {δ : ℝ≥0∞}
-    (hstep : ∀ q s, CloseTo (o₁ q s) (o₂ q s) δ)
-    {program : ProbOracleComp E α} {Q : ℕ} (hQ : program.IsQueryBounded Q) (s : σ) :
-    CloseTo (ProbOracleComp.runWith o₁ program s) (ProbOracleComp.runWith o₂ program s)
-      (Q * δ) := by
-  have h := OracleComp.closeTo_run_interpret_simulation (Sum.elim (fun _ => 0) fun _ => 1)
-    (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) o₁)
-    (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) o₂)
-    PMF.pure δ (fun q t => ?_) program hQ s
-  · rw [ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_eq_run_interpret]
-    simpa only [PMF.pure_map, Prod.mk.eta, PMF.bind_pure, PMF.pure_bind] using h
-  · rcases q with m | q
-    · dsimp only [OracleComp.sumHandler, Sum.elim_inl]
-      simpa only [Nat.cast_zero, zero_mul, PMF.pure_bind, PMF.pure_map, Prod.mk.eta,
-        PMF.bind_pure] using Probability.CloseTo.refl _
-    · dsimp only [OracleComp.sumHandler, Sum.elim_inr]
-      simpa only [Nat.cast_one, one_mul, PMF.pure_bind, PMF.pure_map, Prod.mk.eta,
-        PMF.bind_pure] using hstep q t
-
 private theorem closeTo_unifFin3_branch {α : Type} (a b : α) :
     CloseTo ((ProbComp.eval (ProbComp.unifFin 3)).bind fun c =>
         PMF.pure (if c = 0 then a else b))
@@ -633,7 +614,7 @@ private theorem quarterCoin_vs_constFalse_functionOracle :
     exact closeTo_unifFin3_branch ([true, true, true], PUnit.unit) ([false], PUnit.unit)
   intro κ q W hq
   refine Game.closeTo_iff_advantage_le.mp ?_
-  unfold wordProgramFunctionOracleGame wordProgramGame
+  unfold wordProgramFunctionOracleGame typedOracleGame
   refine Probability.CloseTo.bind_right _ fun s _ => ?_
   have hstepW : ∀ cw t,
       CloseTo (tripleInterface.toOracleCodec.functionOracle quarterCoinOracle cw t)
@@ -644,7 +625,7 @@ private theorem quarterCoin_vs_constFalse_functionOracle :
     | none => exact (Probability.CloseTo.refl _).mono zero_le
     | some q' => exact (hstep q' t).map _
   simpa only [Nat.cast_mul, ENNReal.coe_mul, ENNReal.coe_natCast] using
-    (closeTo_runWith_of_step _ _ hstepW hq s).map Prod.fst
+    (ProbOracleComp.closeTo_runWith_of_isQueryBounded hstepW hq s).map Prod.fst
 
 /-- Non-reflexive canonical-request normalization transfers between `quarterCoinOracle` and
 `constFalseOracle` (`< 1` error `q * (1 / 4)`), paired with an explicit `1`-query distinguisher
@@ -669,7 +650,7 @@ example :
       (fun _ => PMF.pure PUnit.unit) [] quarterLen3Adv 0 =
       (ProbComp.eval (ProbComp.unifFin 3)).bind fun c =>
         PMF.pure (if c = 0 then true else false) := by
-    unfold wordProgramEncodeGame wordProgramGame quarterLen3Adv
+    unfold wordProgramEncodeGame typedOracleGame quarterLen3Adv
     rw [PMF.pure_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
     let ch : tripleInterface.Channel := ()
     change PMF.map Prod.fst (PMF.map (Prod.map (fun r => decide (r.length = 3)) id)
@@ -686,7 +667,7 @@ example :
     cases c using Fin.cases <;> rfl
   have hc : wordProgramEncodeGame tripleInterface (fun _ => constFalseOracle)
       (fun _ => PMF.pure PUnit.unit) [] quarterLen3Adv 0 = PMF.pure false := by
-    unfold wordProgramEncodeGame wordProgramGame quarterLen3Adv
+    unfold wordProgramEncodeGame typedOracleGame quarterLen3Adv
     rw [PMF.pure_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
     let ch : tripleInterface.Channel := ()
     change PMF.map Prod.fst (PMF.map (Prod.map (fun r => decide (r.length = 3)) id)
@@ -747,6 +728,10 @@ private theorem ucQuarter_handle_inr (L κ : ℕ) (C : Finset (Fin 1))
   let sA : (ucPassAdv κ C).State := s.1
   let sP : (ucQuarterProtocol L κ C).State := s.2
   let sR : (corruptRouter C (ucQuarterProtocol L κ C)).State := s.2
+  have hadv : ((ucPassAdv κ C).handle ()).run sA =
+      (fun x => (x, sA)) <$> (ProbOracleComp.query (.inr ()) >>= fun r =>
+        pure (match r with | .inl _ => [] | .inr bits => bits)) :=
+    (StateT.run_lift _ _).trans (bind_pure_comp _ _)
   have hproto : Machine.closeEval (((ucQuarterProtocol L κ C).handle (.inr ())).run sP) =
       (ProbComp.eval (ProbComp.unifFin 3)).bind fun c =>
         PMF.pure (if c = 0 then List.replicate (L + 1) true else [], sP) := by
@@ -755,52 +740,39 @@ private theorem ucQuarter_handle_inr (L κ : ℕ) (C : Finset (Fin 1))
       pure (if c = 0 then List.replicate (L + 1) true else [], sP))) = _
     rw [Machine.closeEval_sample, ProbComp.eval_bind]
     simp only [ProbComp.eval_pure]
-  have hadv : ((ucPassAdv κ C).handle ()).run sA =
-      (fun x => (x, sA)) <$> (ProbOracleComp.query (.inr ()) >>= fun r =>
-        pure (match r with | .inl _ => [] | .inr bits => bits)) :=
-    (StateT.run_lift _ _).trans (bind_pure_comp _ _)
-  have hinner :
-      ((Machine.closeEval (((corruptRouter C (ucQuarterProtocol L κ C)).handle
-          (.inr (.inr ()))).run sR)).bind fun x =>
-        ProbOracleComp.runWith
-          (fun q t => Machine.closeEval (((corruptRouter C (ucQuarterProtocol L κ C)).handle
-            (.inr q)).run t))
-          (pure (match x.1 with | .inl _ => [] | .inr bits => bits)) x.2) =
-        (ProbComp.eval (ProbComp.unifFin 3)).bind fun c =>
-          PMF.pure (if c = 0 then List.replicate (L + 1) true else [], sR) := by
-    have hc := closeEval_corruptRouter_inr_inr C (ucQuarterProtocol L κ C) () sR
-    rw [hc]
-    let g : protocolSpec 1 Unit Bool Unit (List Bool) (.inr ()) ×
-        (ucQuarterProtocol L κ C).State →
-        RoutedNetR Bool (List Bool) × (corruptRouter C (ucQuarterProtocol L κ C)).State :=
-      fun p => (Sum.inr p.1, p.2)
-    let k : RoutedNetR Bool (List Bool) ×
-        (corruptRouter C (ucQuarterProtocol L κ C)).State →
-        PMF (List Bool × (corruptRouter C (ucQuarterProtocol L κ C)).State) :=
-      fun x => ProbOracleComp.runWith
-        (fun q t => Machine.closeEval (((corruptRouter C (ucQuarterProtocol L κ C)).handle
-          (.inr q)).run t))
-        (pure (match x.1 with | .inl _ => [] | .inr bits => bits)) x.2
-    refine (congrArg (fun p => (PMF.map g p).bind k) hproto).trans ?_
-    rw [PMF.map_bind, PMF.bind_bind]
-    refine congrArg (PMF.bind (ProbComp.eval (ProbComp.unifFin 3))) (funext fun c => ?_)
-    rw [PMF.pure_map, PMF.pure_bind]
-    dsimp only [g, k]
-    rw [ProbOracleComp.runWith_pure]
   let f : (List Bool × (ucPassAdv κ C).State) ×
       (corruptRouter C (ucQuarterProtocol L κ C)).State →
       List Bool × (execMachine (ucQuarterProtocol L) ucPassAdv κ C).State :=
     fun x => (x.1.1, (x.1.2, x.2))
+  let g : protocolSpec 1 Unit Bool Unit (List Bool) (.inr ()) ×
+      (ucQuarterProtocol L κ C).State →
+      RoutedNetR Bool (List Bool) × (corruptRouter C (ucQuarterProtocol L κ C)).State :=
+    fun p => (Sum.inr p.1, p.2)
+  let k : RoutedNetR Bool (List Bool) ×
+      (corruptRouter C (ucQuarterProtocol L κ C)).State →
+      PMF (List Bool × (corruptRouter C (ucQuarterProtocol L κ C)).State) :=
+    fun x => ProbOracleComp.runWith
+      (fun q t => Machine.closeEval (((corruptRouter C (ucQuarterProtocol L κ C)).handle
+        (.inr q)).run t))
+      (pure (match x.1 with | .inl _ => [] | .inr bits => bits)) x.2
   change PMF.map f (ProbOracleComp.runWith
       (fun q t => Machine.closeEval (((corruptRouter C (ucQuarterProtocol L κ C)).handle
         (.inr q)).run t))
       (((ucPassAdv κ C).handle ()).run sA) sR) = _
-  rw [hadv, ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
-  refine (congrArg (fun p => PMF.map f (PMF.map (Prod.map (fun x => (x, sA)) id) p)) hinner).trans
-    ?_
-  rw [PMF.map_bind, PMF.map_bind]
+  rw [hadv, ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+    closeEval_corruptRouter_inr_inr C (ucQuarterProtocol L κ C) () sR]
+  have hmap : PMF.map g (Machine.closeEval (((ucQuarterProtocol L κ C).handle (.inr ())).run sP)) =
+      (ProbComp.eval (ProbComp.unifFin 3)).bind fun c =>
+        PMF.pure (g (if c = 0 then List.replicate (L + 1) true else [], sP)) := by
+    rw [hproto, PMF.map_bind]
+    refine congrArg (PMF.bind (ProbComp.eval (ProbComp.unifFin 3))) (funext fun c => ?_)
+    rw [PMF.pure_map]
+  change PMF.map f (PMF.map (Prod.map (fun x => (x, sA)) id) ((PMF.map g _).bind k)) = _
+  rw [hmap, PMF.bind_bind, PMF.map_bind, PMF.map_bind]
   refine congrArg (PMF.bind (ProbComp.eval (ProbComp.unifFin 3))) (funext fun c => ?_)
-  rw [PMF.pure_map, PMF.pure_map]
+  rw [PMF.pure_bind]
+  dsimp only [k]
+  rw [ProbOracleComp.runWith_pure, PMF.pure_map, PMF.pure_map]
   rfl
 
 private theorem closeEval_execMachine_inl_notMem_pure {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
@@ -825,83 +797,64 @@ private theorem closeEval_execMachine_inl_notMem_pure {n : ℕ} {In Out NetQ Net
 private theorem ucQuarter_vs_ucEmpty (L : ℕ) :
     Game.IndistinguishableWithin (ucGame (ucQuarterProtocol L) ucPassAdv)
       (ucGame ucEmptyProtocol ucPassAdv) ucWithinCalls (fun _ qZ => qZ * (1 / 4 : ℝ≥0)) := by
-  intro κ qZ test hZ
-  refine Game.closeTo_iff_advantage_le.mp ?_
-  let o₁ : (q : (Fin 1 × Unit) ⊕ Unit) → StateT (PUnit × PUnit) PMF
-      (execSpec 1 Unit Bool Unit (List Bool) q) := fun q s =>
-    Machine.closeEval
-      (((execMachine (ucQuarterProtocol L) ucPassAdv κ test.corrupted).handle q).run s)
-  let o₂ : (q : (Fin 1 × Unit) ⊕ Unit) → StateT (PUnit × PUnit) PMF
-      (execSpec 1 Unit Bool Unit (List Bool) q) := fun q s =>
-    Machine.closeEval
-      (((execMachine ucEmptyProtocol ucPassAdv κ test.corrupted).handle q).run s)
-  have hrun1 : ucGame (ucQuarterProtocol L) ucPassAdv test κ =
-      PMF.map Prod.fst
-        (ProbOracleComp.runWith o₁ (test.env κ test.aux) (PUnit.unit, PUnit.unit)) := by
-    unfold ucGame exec
-    rw [Machine.eval_run_eq_bind_closeEval]
-    let s0 : (execMachine (ucQuarterProtocol L) ucPassAdv κ test.corrupted).State :=
-      (PUnit.unit, PUnit.unit)
-    have hinit : (execMachine (ucQuarterProtocol L) ucPassAdv κ test.corrupted).init.eval =
-        PMF.pure s0 := rfl
-    rw [hinit, PMF.pure_bind, Machine.closeEval_runFrom]
-    rfl
-  have hrun2 : ucGame ucEmptyProtocol ucPassAdv test κ =
-      PMF.map Prod.fst
-        (ProbOracleComp.runWith o₂ (test.env κ test.aux) (PUnit.unit, PUnit.unit)) := by
-    unfold ucGame exec
-    rw [Machine.eval_run_eq_bind_closeEval]
-    let s0 : (execMachine ucEmptyProtocol ucPassAdv κ test.corrupted).State :=
-      (PUnit.unit, PUnit.unit)
-    have hinit : (execMachine ucEmptyProtocol ucPassAdv κ test.corrupted).init.eval =
-        PMF.pure s0 := rfl
-    rw [hinit, PMF.pure_bind, Machine.closeEval_runFrom]
-    rfl
-  rw [hrun1, hrun2]
-  have hstep : ∀ q (s : PUnit × PUnit), CloseTo (o₁ q s) (o₂ q s) ((1 / 4 : ℝ≥0) : ℝ≥0∞) := by
-    intro q s
-    rcases q with ⟨i, u⟩ | u
-    · cases u
-      have heq : o₁ (.inl (i, ())) s = o₂ (.inl (i, ())) s := by
-        let s₁ : (execMachine (ucQuarterProtocol L) ucPassAdv κ test.corrupted).State := s
-        let s₂ : (execMachine ucEmptyProtocol ucPassAdv κ test.corrupted).State := s
-        change Machine.closeEval (((execMachine (ucQuarterProtocol L) ucPassAdv κ
-            test.corrupted).handle (.inl (i, ()))).run s₁) =
-          Machine.closeEval (((execMachine ucEmptyProtocol ucPassAdv κ
-            test.corrupted).handle (.inl (i, ()))).run s₂)
-        by_cases hi : i ∈ test.corrupted
-        · rw [execMachine_handle_inl_of_mem (hi := hi), execMachine_handle_inl_of_mem (hi := hi)]
-          rfl
-        · rw [execMachine_handle_inl_of_notMem (hi := hi),
-            execMachine_handle_inl_of_notMem (hi := hi)]
-          rfl
-      rw [heq]
+  let rep : ∀ κ C, (ucQuarterProtocol L κ C).State → (ucEmptyProtocol κ C).State :=
+    fun _ _ s => s
+  refine (ucGame_indistinguishableWithin_of_protocol_closeTo
+    (π₁ := ucQuarterProtocol L) (π₂ := ucEmptyProtocol) (A := ucPassAdv)
+    (Within := ucWithinCalls) (qZ := fun _ qZ => qZ) (qA := fun _ => 1)
+    (δ := fun _ => 0) (ε := fun _ => (1 / 4 : ℝ≥0))
+    rep
+    (fun κ C => by
+      change CloseTo ((PMF.pure PUnit.unit).map id) (PMF.pure PUnit.unit) ↑(0 : ℝ≥0)
+      rw [PMF.map_id]
+      exact (Probability.CloseTo.refl _).mono zero_le)
+    (fun κ C q s => ?_)
+    (fun κ C a sA => ?_)
+    (fun κ qZ test hZ => ucWithinCalls_to_isQueryBounded hZ)).mono fun _ qZ => by simp
+  · let sP : PUnit := s
+    rcases q with ⟨i, u⟩ | u <;> cases u
+    · have hL : (Machine.closeEval (((ucQuarterProtocol L κ C).handle (.inl (i, ()))).run s)).map
+          (Prod.map _root_.id (rep κ C)) = PMF.pure ((none : Option Bool), sP) := by
+        change PMF.map (Prod.map _root_.id fun x : PUnit => x)
+          (Machine.closeEval (pure (none, sP))) = _
+        rw [Machine.closeEval_pure, PMF.pure_map]
+        rfl
+      have hR : Machine.closeEval (((ucEmptyProtocol κ C).handle (.inl (i, ()))).run (rep κ C s)) =
+          PMF.pure ((none : Option Bool), sP) := by
+        change Machine.closeEval (pure (none, sP)) = _
+        rw [Machine.closeEval_pure]
+      rw [hL, hR]
       exact (Probability.CloseTo.refl _).mono zero_le
-    · cases u
-      rcases s with ⟨⟨⟩, ⟨⟩⟩
-      let s₁ : (execMachine (ucQuarterProtocol L) ucPassAdv κ test.corrupted).State :=
-        (PUnit.unit, PUnit.unit)
-      have hq_eq : o₁ (.inr ()) (PUnit.unit, PUnit.unit) =
+    · have hq : Machine.closeEval (((ucQuarterProtocol L κ C).handle (.inr ())).run s) =
           (ProbComp.eval (ProbComp.unifFin 3)).bind fun c =>
-            PMF.pure (if c = 0 then
-                ((List.replicate (L + 1) true : execSpec 1 Unit Bool Unit (List Bool) (.inr ())),
-                  (PUnit.unit, PUnit.unit))
-              else (([] : execSpec 1 Unit Bool Unit (List Bool) (.inr ())),
-                (PUnit.unit, PUnit.unit))) := by
-        refine (ucQuarter_handle_inr L κ test.corrupted s₁).trans ?_
+            PMF.pure (if c = 0 then List.replicate (L + 1) true else [], s) := by
+        change Machine.closeEval (ProbOracleComp.sample (do
+          let c ← ProbComp.unifFin 3
+          pure (if c = 0 then List.replicate (L + 1) true else [], s))) = _
+        rw [Machine.closeEval_sample, ProbComp.eval_bind]
+        simp only [ProbComp.eval_pure]
+      have hL : (Machine.closeEval (((ucQuarterProtocol L κ C).handle (.inr ())).run s)).map
+          (Prod.map _root_.id (rep κ C)) =
+          (ProbComp.eval (ProbComp.unifFin 3)).bind fun c =>
+            PMF.pure (if c = 0 then (List.replicate (L + 1) true, rep κ C s)
+              else ([], rep κ C s)) := by
+        rw [hq, PMF.map_bind]
         refine congrArg (PMF.bind (ProbComp.eval (ProbComp.unifFin 3))) (funext fun c => ?_)
+        rw [PMF.pure_map]
         split_ifs <;> rfl
-      have he_eq : o₂ (.inr ()) (PUnit.unit, PUnit.unit) =
-          PMF.pure (([] : execSpec 1 Unit Bool Unit (List Bool) (.inr ())),
-            (PUnit.unit, PUnit.unit)) := rfl
-      rw [hq_eq, he_eq]
-      exact closeTo_unifFin3_branch
-        ((List.replicate (L + 1) true : execSpec 1 Unit Bool Unit (List Bool) (.inr ())),
-          (PUnit.unit, PUnit.unit))
-        (([] : execSpec 1 Unit Bool Unit (List Bool) (.inr ())), (PUnit.unit, PUnit.unit))
-  simpa only [Nat.cast_mul, ENNReal.coe_mul, ENNReal.coe_natCast] using
-    (closeTo_runWith_of_step o₁ o₂ hstep (ucWithinCalls_to_isQueryBounded hZ)
-      (PUnit.unit, PUnit.unit)).map Prod.fst
+      have hR : Machine.closeEval (((ucEmptyProtocol κ C).handle (.inr ())).run (rep κ C s)) =
+          PMF.pure ([], rep κ C s) := by
+        change Machine.closeEval (pure ([], rep κ C s)) = _
+        rw [Machine.closeEval_pure]
+      rw [hL, hR]
+      exact closeTo_unifFin3_branch (List.replicate (L + 1) true, rep κ C s) ([], rep κ C s)
+  · have hrun : ((ucPassAdv κ C).handle a).run sA =
+        (fun x => (x, sA)) <$> (ProbOracleComp.query (.inr ()) >>= fun r =>
+          pure (match r with | .inl _ => [] | .inr bits => bits)) :=
+      (StateT.run_lift _ _).trans (bind_pure_comp _ _)
+    rw [hrun]
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      ((ProbOracleComp.IsQueryBounded.query (Sum.inr ())).bind fun _ => .pure _ 0)
 
 private theorem ucQuarter_tail (L limit κ : ℕ) (C : Finset (Fin 1)) (q : (Fin 1 × Unit) ⊕ Unit)
     (s : (execMachine (ucQuarterProtocol L) ucPassAdv κ C).State) :
@@ -1010,10 +963,10 @@ example (κ : ℕ) :
     (fun _ => 0) (fun κ' C q s _ => ucEmpty_tail 3 κ' C q s)⟩
 
 /-- `ucWordRunGame` / `Computational.sampled` `0`-error transfer at non-empty corruption `C = {0}`,
-paired with concrete `1`-query sharpness refutations
+paired with concrete `1`-query sharpness thresholds
 (`WordInterface.exists_wordInterfaceLoweredGame_truncation_sharpness` and
-`WordInterface.exists_ucWordGame_truncation_sharpness`) at `L = 3`, `limit = 3`, `limit = 0`,
-and `aux = [true]`. -/
+`WordInterface.exists_ucWordGame_truncation_sharpness`) at `L = 3`, `limit = 4` (`0` error),
+`limit = 3`, `limit = 0` (`= 1` / refuted), and `aux = [true]`. -/
 example :
     Game.IndistinguishableWithin
       (fun draw n => (draw n).eval.bind fun z =>
@@ -1026,6 +979,11 @@ example :
       (oracle : (q : Unit) → StateT PUnit PMF (List Bool))
       (A : ℕ → List Bool → ProbOracleComp (netSpec Unit (List Bool)) Bool),
       (∀ κ, WithinOracleQueries [true] κ 1 A) ∧
+      Game.IndistinguishableWithin
+        (typedOracleGame (fun _ => oracle) (fun _ => PMF.pure PUnit.unit) [true])
+        (wordInterfaceLoweredGame I (fun _ => I.encodeOracle oracle)
+          (fun _ => PMF.pure PUnit.unit) (fun _ => 4) [true])
+        (WithinOracleQueries [true]) (fun _ _ => 0) ∧
       ¬ Game.IndistinguishableWithin
         (typedOracleGame (fun _ => oracle) (fun _ => PMF.pure PUnit.unit) [true])
         (wordInterfaceLoweredGame I (fun _ => I.encodeOracle oracle)
@@ -1041,23 +999,26 @@ example :
       (A : ExecAdversary 1 Unit Bool Unit (List Bool) Unit (List Bool))
       (test : UCTest 1 Unit Bool Unit (List Bool)),
       test.corrupted = {0} ∧ test.aux = [true] ∧ (∀ κ, ucWithinCalls κ 1 test) ∧
+      Game.IndistinguishableWithin (ucGame π A) (ucWordGame party adv (fun _ => 4) π A)
+        ucWithinCalls (fun _ _ => 0) ∧
       Game.advantage (ucGame π A test 0) (ucWordGame party adv (fun _ => 3) π A test 0) = 1 ∧
       ¬ Game.IndistinguishableWithin (ucGame π A) (ucWordGame party adv (fun _ => 0) π A)
         ucWithinCalls (fun _ _ => 3 / 4)) := by
-  obtain ⟨I, oracle, A, hq, _, hsharp⟩ :=
+  obtain ⟨I, oracle, A, hq, _, _, hupper_sha, hsharp⟩ :=
     WordInterface.exists_wordInterfaceLoweredGame_truncation_sharpness 3 [true]
-  obtain ⟨party, adv, π, A_uc, test, hC, haux, hcall, huc⟩ :=
+  obtain ⟨party, adv, π, A_uc, test, hC, haux, hcall, _, hupper_uc, huc⟩ :=
     WordInterface.exists_ucWordGame_truncation_sharpness 3 {0} [true]
-  refine ⟨?_, ⟨I, oracle, A, hq,
-      (hsharp (limit := 3) le_rfl 0).2 (fun _ _ => 3 / 4) ⟨0, by norm_num⟩,
-      (hsharp (limit := 0) (Nat.zero_le 3) 0).2 (fun _ _ => 3 / 4) ⟨0, by norm_num⟩⟩,
-    ⟨party, adv, π, A_uc, test, hC, haux, hcall, (huc (limit := 3) le_rfl 0).1,
-      (huc (limit := 0) (Nat.zero_le 3) 0).2 (fun _ _ => 3 / 4) ⟨0, by norm_num⟩⟩⟩
+  refine ⟨?_, ⟨I, oracle, A, hq, hupper_sha (limit := 4) le_rfl,
+      (hsharp (limit := 3) le_rfl).2 (fun _ _ => 3 / 4) ⟨0, by norm_num⟩,
+      (hsharp (limit := 0) (Nat.zero_le 3)).2 (fun _ _ => 3 / 4) ⟨0, by norm_num⟩⟩,
+    ⟨party, adv, π, A_uc, test, hC, haux, hcall, hupper_uc (limit := 4) le_rfl,
+      (huc (limit := 3) le_rfl).1 0,
+      (huc (limit := 0) (Nat.zero_le 3)).2 (fun _ _ => 3 / 4) ⟨0, by norm_num⟩⟩⟩
   refine ucWordRun_sampled_indistinguishableWithin_of_replyCap
     (WordPort.party (n := 1) unitBoolPort) bitsPort ucEmptyProtocol ucPassAdv
-    punitExecCodec {0} (ucLenTest 3 {0} [true]).env (fun _ => 0) ?_ _
-  intro e State oracle sO s0 _
-  have heq : ((execMachine ucEmptyProtocol ucPassAdv e.secParam {0}).handle (.inr ())).run s0 =
+    punitExecCodec {0} (ucLenTest 3 {0} [true]).env (fun _ => 0) _ ?_
+  intro κ _ draw _ z _ s0 _
+  have heq : ((execMachine ucEmptyProtocol ucPassAdv κ {0}).handle (.inr ())).run s0 =
       Pure.pure (([] : execSpec 1 Unit Bool Unit (List Bool) (.inr ())), s0) := by
     rcases s0 with ⟨⟨⟩, ⟨⟩⟩
     rfl
@@ -1065,10 +1026,10 @@ example :
       (.inr ()) []).length ≤ 0 := by
     simp [WordInterface.exec, WordInterface.sum, WordInterface.net, bitsPort]
   change RepliesFitOn _ _ _ _ _ _
-    (ProbOracleComp.query (Sum.inr ()) >>= fun r => pure (decide (r.length = 4))) s0 sO
+    (ProbOracleComp.query (Sum.inr ()) >>= fun r => pure (decide (r.length = 4))) s0 PUnit.unit
   exact RepliesFitOn.query_of_run_eq_pure
     (k := fun r : List Bool => pure (decide (r.length = 4))) (.inr ()) s0 s0 heq hlen
-    (.pure _ s0 sO)
+    (.pure _ s0 PUnit.unit)
 
 end ConcreteWordInterfaceTests
 

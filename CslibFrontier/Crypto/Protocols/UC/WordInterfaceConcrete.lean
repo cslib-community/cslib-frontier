@@ -7,13 +7,13 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
-import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -40,23 +40,22 @@ reply-length caps `limit : ℕ → ℕ`, fixed `n`-party static corruption, pull
 * **UC execution transfer and sharpness**: `ucWordGame` and `ucWordRunGame` lift these exact and
   `qZ * δ` tail transfers to `ucGame` and `Computational.ReplyCap` / `Computational.sampled`, and
   `exists_wordInterfaceLoweredGame_truncation_sharpness` / `exists_ucWordGame_truncation_sharpness`
-  provide `1`-query distinguishers achieving advantage `= 1` at every cap `limit ≤ L` against an
-  `(L + 1)`-bit reply (for arbitrary corruption set `C` and auxiliary input `aux`).
+  provide `(L + 1)`-bit-bounded `1`-query distinguishers achieving `0` error at every cap
+  `limit ≥ L + 1` and advantage `= 1` at every cap `limit ≤ L` (for arbitrary corruption set `C`
+  and auxiliary input `aux`).
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.WordInterface.truncOracle`: typed oracle obtained by encoding, taking
   `limit` bits, and decoding through `I`.
 * `Cslib.Crypto.Protocols.UC.WithinOracleQueries`: concrete `(κ, q)` external-query budget on
-  `ℕ → List Bool → ProbOracleComp spec Bool`.
+  `ℕ → List Bool → ProbOracleComp E α`.
 * `Cslib.Crypto.Protocols.UC.typedOracleGame`,
   `Cslib.Crypto.Protocols.UC.wordInterfaceLoweredGame`,
-  `Cslib.Crypto.Protocols.UC.wordProgramGame`,
   `Cslib.Crypto.Protocols.UC.wordProgramEncodeGame`,
   `Cslib.Crypto.Protocols.UC.wordProgramFunctionOracleGame`: concrete `Game` views of typed and word
   oracle runs.
 * `Cslib.Crypto.Protocols.UC.ucWordGame`,
-  `Cslib.Crypto.Protocols.UC.ucWordDummyGame`,
   `Cslib.Crypto.Protocols.UC.ucWordRunGame`: word-lowered concrete `Game` adapters for UC execution.
 
 ## Main results
@@ -67,9 +66,9 @@ reply-length caps `limit : ℕ → ℕ`, fixed `n`-party static corruption, pull
   `Cslib.ProbOracleComp.closeTo_runWith_lowerWith`: unconditional truncated semantics and
   `Q * δ` all-events `CloseTo` reply-truncation tail bounds.
 * `Cslib.Crypto.Protocols.UC.wordInterfaceLoweredGame_encodeOracle_indistinguishableWithin_of_fit`,
-  `Crypto.Protocols.UC.wordInterfaceLoweredGame_functionOracle_indistinguishableWithin_of_fit`,
+  `Cslib.Crypto.Protocols.UC.wordInterfaceLoweredGame_functionOracle_indistinguishableWithin_of_fit`,
   `Cslib.Crypto.Protocols.UC.wordInterfaceLoweredGame_encodeOracle_indistinguishableWithin_of_tail`,
-  `Crypto.Protocols.UC.wordInterfaceLoweredGame_functionOracle_indistinguishableWithin_of_tail`:
+  `Cslib.Crypto.Protocols.UC.wordInterfaceLoweredGame_functionOracle_indistinguishableWithin_of_tail`:
   `0`-error exact and `q * δ` tail-bounded `Game.IndistinguishableWithin` transfers.
 * `Cslib.Crypto.Protocols.UC.wordProgramGame_encodeOracle_eq_functionOracle`,
   `Cslib.Crypto.Protocols.UC.wordProgramGame_encodeOracle_to_functionOracle`,
@@ -84,9 +83,9 @@ reply-length caps `limit : ℕ → ℕ`, fixed `n`-party static corruption, pull
   concrete UC word-to-typed transfers under exact, tail-bounded, and `Computational.ReplyCap`
   reply caps.
 * `Cslib.Crypto.Protocols.UC.WordInterface.exists_wordInterfaceLoweredGame_truncation_sharpness`,
-  `Cslib.Crypto.Protocols.UC.WordInterface.exists_ucWordGame_truncation_sharpness`: exact `= 1`
-  advantage and concrete `IndistinguishableWithin` refutation on `1` query for every cap
-  `limit ≤ L`.
+  `Cslib.Crypto.Protocols.UC.WordInterface.exists_ucWordGame_truncation_sharpness`: `(L + 1)`-bit
+  reply fit (`0` error for `L + 1 ≤ limit`) together with exact `= 1` advantage and concrete
+  `IndistinguishableWithin` refutation on `1` query for every cap `limit ≤ L`.
 -/
 
 public section
@@ -151,98 +150,18 @@ theorem runWith_functionOracle_lowerWith {ι α σ : Type} {E : ι → Type}
       (I.queriesSatisfy_lowerWith limit program) s,
     runWith_encodeOracle_lowerWith]
 
-private noncomputable def flaggedOracle {ι σ : Type} {E : ι → Type}
+private theorem closeTo_truncOracle_step {ι σ : Type} {E : ι → Type}
     (I : WordInterface E) (limit : ℕ)
-    (oracle : (q : ι) → StateT σ PMF (E q)) (q : ι) : StateT (σ × Bool) PMF (E q) :=
-  fun st => (oracle q st.1).map fun x =>
-    (x.1, (x.2, st.2 && decide ((I.reply q x.1).length ≤ limit)))
-
-private noncomputable def flaggedTruncOracle {ι σ : Type} {E : ι → Type}
-    (I : WordInterface E) (limit : ℕ)
-    (oracle : (q : ι) → StateT σ PMF (E q)) (q : ι) : StateT (σ × Bool) PMF (E q) :=
-  fun st => (oracle q st.1).map fun x =>
-    if (I.reply q x.1).length ≤ limit then
-      (x.1, (x.2, st.2))
-    else
-      (I.decodeReply q (List.take limit (I.reply q x.1)), (x.2, false))
-
-private theorem runWith_flaggedOracle_map {ι α σ : Type} {E : ι → Type}
-    (I : WordInterface E) (limit : ℕ)
-    (oracle : (q : ι) → StateT σ PMF (E q)) (program : ProbOracleComp E α) (s : σ) :
-    (ProbOracleComp.runWith (flaggedOracle I limit oracle) program (s, true)).map
-        (Prod.map id Prod.fst) =
-      ProbOracleComp.runWith oracle program s := by
-  refine ProbOracleComp.runWith_map_state _ oracle Prod.fst (fun q st => ?_) program (s, true)
-  simp only [flaggedOracle, PMF.map_comp]
-  exact PMF.map_id _
-
-private theorem runWith_flaggedTruncOracle_map {ι α σ : Type} {E : ι → Type}
-    (I : WordInterface E) (limit : ℕ)
-    (oracle : (q : ι) → StateT σ PMF (E q)) (program : ProbOracleComp E α) (s : σ) :
-    (ProbOracleComp.runWith (flaggedTruncOracle I limit oracle) program (s, true)).map
-        (Prod.map id Prod.fst) =
-      ProbOracleComp.runWith (I.truncOracle limit oracle) program s := by
-  refine ProbOracleComp.runWith_map_state _ (I.truncOracle limit oracle) Prod.fst
-    (fun q st => ?_) program (s, true)
-  simp only [flaggedTruncOracle, WordInterface.truncOracle, PMF.map_comp]
-  refine congrArg (PMF.map · (oracle q st.1)) (funext fun x => ?_)
-  dsimp only [Function.comp_def, Prod.map_apply]
-  split_ifs with hlen
-  · simp [List.take_of_length_le hlen, I.decodeReply_reply]
-  · rfl
-
-private theorem flaggedOracle_le_flaggedTruncOracle {ι σ : Type} {E : ι → Type}
-    (I : WordInterface E) (limit : ℕ)
-    (oracle : (q : ι) → StateT σ PMF (E q)) (q : ι) (st : σ × Bool)
-    (hst : st.2 = true) (x : E q × (σ × Bool)) (hx : x.2.2 = true) :
-    flaggedOracle I limit oracle q st x ≤ flaggedTruncOracle I limit oracle q st x := by
+    (oracle : (q : ι) → StateT σ PMF (E q)) {δ : ℝ≥0∞} (q : ι) (s : σ)
+    (htail : (oracle q s).toOuterMeasure {x | limit < (I.reply q x.1).length} ≤ δ) :
+    CloseTo (oracle q s) (I.truncOracle limit oracle q s) δ := by
   classical
-  simp only [flaggedOracle, flaggedTruncOracle, PMF.map_apply, hst, Bool.true_and]
-  refine tsum_le_tsum fun y => ?_
-  by_cases hy : (I.reply q y.1).length ≤ limit
-  · simp [hy]
-  · simp only [hy, decide_false, ite_false]
-    have hneq : x ≠ (y.1, (y.2, false)) := fun h => by
-      have hfalse : x.2.2 = false := congrArg (fun p => p.2.2) h
-      rw [hx] at hfalse
-      cases hfalse
-    simp [hneq]
-
-private theorem flaggedOracle_bad_le {ι σ : Type} {E : ι → Type}
-    (I : WordInterface E) (limit : ℕ)
-    (oracle : (q : ι) → StateT σ PMF (E q)) (inv : σ → Prop)
-    (hinv : ∀ q s, inv s → ∀ x ∈ (oracle q s).support, inv x.2)
-    {δ : ℝ≥0∞}
-    (htail : ∀ q s, inv s → (oracle q s).toOuterMeasure {x | limit < (I.reply q x.1).length} ≤ δ)
-    (q : ι) (st : σ × Bool) (hs : inv st.1 ∧ st.2 = true) :
-    (flaggedOracle I limit oracle q st).toOuterMeasure
-        {r : E q × (σ × Bool) | ¬ (inv r.2.1 ∧ r.2.2 = true)} ≤
-      1 * δ + 1 * 0 := by
-  classical
-  have hle :
-      (flaggedOracle I limit oracle q st).toOuterMeasure
-          {r : E q × (σ × Bool) | ¬ (inv r.2.1 ∧ r.2.2 = true)} ≤
-        (oracle q st.1).toOuterMeasure {x : E q × σ | limit < (I.reply q x.1).length} := by
-    rw [flaggedOracle, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply,
-      PMF.toOuterMeasure_apply]
-    refine tsum_le_tsum fun x => ?_
-    by_cases hx : x ∈ (oracle q st.1).support
-    · by_cases hlen : (I.reply q x.1).length ≤ limit
-      · simp [hinv q st.1 hs.1 x hx, hs.2, hlen]
-      · have hgt : limit < (I.reply q x.1).length := Nat.lt_of_not_le hlen
-        have hrhs : Set.indicator {x : E q × σ | limit < (I.reply q x.1).length}
-            (oracle q st.1) x = oracle q st.1 x :=
-          Set.indicator_of_mem hgt _
-        rw [hrhs]
-        exact Set.indicator_le_self _ _ _
-    · have h0 : (oracle q st.1) x = 0 := (PMF.apply_eq_zero_iff _ _).mpr hx
-      simp [Set.indicator_apply, h0]
-  calc
-    (flaggedOracle I limit oracle q st).toOuterMeasure
-        {r : E q × (σ × Bool) | ¬ (inv r.2.1 ∧ r.2.2 = true)}
-      ≤ (oracle q st.1).toOuterMeasure {x | limit < (I.reply q x.1).length} := hle
-    _ ≤ δ := htail q st.1 hs.1
-    _ = 1 * δ + 1 * 0 := by simp
+  refine (CloseTo.of_le_off_event {x : E q × σ | limit < (I.reply q x.1).length}
+    fun x hx => ?_).mono htail
+  have hlen : (I.reply q x.1).length ≤ limit := Nat.le_of_not_lt hx
+  rw [WordInterface.truncOracle, PMF.map_apply]
+  refine le_trans (le_of_eq ?_) (le_tsum _ x)
+  simp [List.take_of_length_le hlen, I.decodeReply_reply]
 
 /-- **Invariant-guarded reply-truncation tail bound**: if `oracle` preserves `inv` and overflows
 `limit` bits with probability at most `δ` on every `inv`-state, then any `Q`-query program starting
@@ -260,23 +179,9 @@ theorem closeTo_runWith_lowerWith_of_inv {ι α σ : Type} {E : ι → Type}
       (ProbOracleComp.runWith (I.encodeOracle oracle) (program.lowerWith I limit) s)
       (Q * δ) := by
   rw [runWith_encodeOracle_lowerWith]
-  intro A
-  let preE : Set (α × (σ × Bool)) := Prod.map id Prod.fst ⁻¹' A
-  have hbound := ProbOracleComp.toOuterMeasure_runWith_le_of_good
-    (flaggedOracle I limit oracle) (flaggedTruncOracle I limit oracle)
-    (fun st : σ × Bool => inv st.1 ∧ st.2 = true) preE preE
-    (fun _ => 1) (fun _ => 1) (fun _ => 0) (fun _ => 0) Q Q δ 0
-    (fun _ _ ha => ha)
-    (fun q st hst x hx => flaggedOracle_le_flaggedTruncOracle I limit oracle q st hst.2 x hx.2)
-    (fun q st hst _ _ => by
-      simpa only [Nat.cast_one, add_zero] using
-        flaggedOracle_bad_le I limit oracle inv hinv htail q st hst)
-    (fun _ _ _ _ _ _ => ⟨by omega, by omega⟩)
-    hQ hQ (s := (s, true)) ⟨hs, rfl⟩ (by omega) (by omega)
-  rw [← runWith_flaggedOracle_map I limit oracle program s,
-    ← runWith_flaggedTruncOracle_map I limit oracle program s,
-    PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_map_apply]
-  simpa only [Nat.cast_mul, mul_zero, add_zero] using hbound
+  exact closeTo_runWith_of_isQueryBounded_of_inv oracle (I.truncOracle limit oracle) inv
+    (fun q s hst _ s' hx => hinv q s hst (_, s') hx)
+    (fun q s hst => closeTo_truncOracle_step I limit oracle q s (htail q s hst)) hQ hs
 
 /-- **Reply-truncation tail bound** (global state invariant `True`): if every activation overflows
 `limit` bits with probability at most `δ`, then a `Q`-query program has total variation distance
@@ -304,8 +209,8 @@ namespace Crypto.Protocols.UC
 /-- Concrete query-count predicate for oracle programs with auxiliary input `aux`: at parameter
 `κ`, `A κ aux` makes at most `q` external queries (specializing to `Game.WithinQueries` at `[]`).
 -/
-@[expose] def WithinOracleQueries {ι : Type} {E : ι → Type} (aux : List Bool)
-    (κ q : ℕ) (A : ℕ → List Bool → ProbOracleComp E Bool) : Prop :=
+@[expose] def WithinOracleQueries {ι α : Type} {E : ι → Type} (aux : List Bool)
+    (κ q : ℕ) (A : ℕ → List Bool → ProbOracleComp E α) : Prop :=
   (A κ aux).IsQueryBounded q
 
 /-- `Game` view of running a typed program `A` against a typed stateful oracle from initial state
@@ -324,30 +229,36 @@ oracle from initial state distribution `init κ`. -/
   (init κ).bind fun s =>
     (ProbOracleComp.runWith (oracle κ) ((A κ aux).lowerWith I (limit κ)) s).map Prod.fst
 
-/-- `Game` view of running a native word program `W` against a stateful word oracle from initial
-state distribution `init κ`. -/
-@[expose] noncomputable def wordProgramGame {Op σ : Type}
-    (oracle : ℕ → Op × List Bool → StateT σ PMF (List Bool)) (init : ℕ → PMF σ) (aux : List Bool)
-    (W : ℕ → List Bool → FunctionOracleComp Op Bool) (κ : ℕ) : Game :=
-  (init κ).bind fun s => (ProbOracleComp.runWith (oracle κ) (W κ aux) s).map Prod.fst
-
 /-- `Game` view of running a native word program `W` against `I.encodeOracle (oracle κ)` from
 initial state distribution `init κ`. -/
 @[expose] noncomputable def wordProgramEncodeGame {ι σ : Type} {E : ι → Type}
     (I : WordInterface E) (oracle : ℕ → (q : ι) → StateT σ PMF (E q)) (init : ℕ → PMF σ)
     (aux : List Bool) (W : ℕ → List Bool → FunctionOracleComp I.Channel Bool) (κ : ℕ) : Game :=
-  wordProgramGame (fun κ => I.encodeOracle (oracle κ)) init aux W κ
+  typedOracleGame (fun κ => I.encodeOracle (oracle κ)) init aux W κ
 
 /-- `Game` view of running a native word program `W` against
 `I.toOracleCodec.functionOracle (oracle κ)` from initial state distribution `init κ`. -/
 @[expose] noncomputable def wordProgramFunctionOracleGame {ι σ : Type} {E : ι → Type}
     (I : WordInterface E) (oracle : ℕ → (q : ι) → StateT σ PMF (E q)) (init : ℕ → PMF σ)
     (aux : List Bool) (W : ℕ → List Bool → FunctionOracleComp I.Channel Bool) (κ : ℕ) : Game :=
-  wordProgramGame (fun κ => I.toOracleCodec.functionOracle (oracle κ)) init aux W κ
+  typedOracleGame (fun κ => I.toOracleCodec.functionOracle (oracle κ)) init aux W κ
+
+private theorem wordInterfaceLoweredGame_functionOracle_eq_encodeOracle
+    {ι σ : Type} {E : ι → Type}
+    (I : WordInterface E) (oracle : ℕ → (q : ι) → StateT σ PMF (E q))
+    (init : ℕ → PMF σ) (limit : ℕ → ℕ) (aux : List Bool)
+    (A : ℕ → List Bool → ProbOracleComp E Bool) (κ : ℕ) :
+    wordInterfaceLoweredGame I (fun κ => I.toOracleCodec.functionOracle (oracle κ)) init limit aux
+        A κ =
+      wordInterfaceLoweredGame I (fun κ => I.encodeOracle (oracle κ)) init limit aux A κ := by
+  unfold wordInterfaceLoweredGame
+  refine congrArg (PMF.bind (init κ)) (funext fun s => ?_)
+  rw [← I.runWith_encodeOracle_eq_functionOracle_of_queriesSatisfy (oracle κ)
+    (I.queriesSatisfy_lowerWith (limit κ) (A κ aux)) s]
 
 /-- **Exact `0`-error reply-cap equivalence (`I.encodeOracle`)**: whenever every supported reply of
-`oracle κ` encodes within `limit κ` bits, `wordInterfaceLoweredGame` against `I.encodeOracle`
-matches `typedOracleGame` with error `0` over any resource family `Within`. -/
+`oracle κ` encodes within `limit κ` bits, `typedOracleGame` matches `wordInterfaceLoweredGame`
+against `I.encodeOracle` with error `0` over any resource family `Within`. -/
 theorem wordInterfaceLoweredGame_encodeOracle_indistinguishableWithin_of_fit
     {ι σ : Type} {E : ι → Type} {Resource : Type*}
     (I : WordInterface E) (oracle : ℕ → (q : ι) → StateT σ PMF (E q))
@@ -355,20 +266,22 @@ theorem wordInterfaceLoweredGame_encodeOracle_indistinguishableWithin_of_fit
     (Within : ℕ → Resource → (ℕ → List Bool → ProbOracleComp E Bool) → Prop)
     (hfit : ∀ κ q s, ∀ x ∈ (oracle κ q s).support, (I.reply q x.1).length ≤ limit κ) :
     Game.IndistinguishableWithin
+      (typedOracleGame oracle init aux)
       (wordInterfaceLoweredGame I (fun κ => I.encodeOracle (oracle κ)) init limit aux)
-      (typedOracleGame oracle init aux) Within (fun _ _ => 0) := by
+      Within (fun _ _ => 0) := by
   intro κ r A _
   have heq :
-      wordInterfaceLoweredGame I (fun κ => I.encodeOracle (oracle κ)) init limit aux A κ =
-        typedOracleGame oracle init aux A κ := by
-    unfold wordInterfaceLoweredGame typedOracleGame
+      typedOracleGame oracle init aux A κ =
+        wordInterfaceLoweredGame I (fun κ => I.encodeOracle (oracle κ)) init limit aux A κ := by
+    unfold typedOracleGame wordInterfaceLoweredGame
     refine congrArg (PMF.bind (init κ)) (funext fun s => ?_)
     rw [ProbOracleComp.runWith_lowerWith I (oracle κ) (hfit κ) (A κ aux) s]
   rw [heq, Game.advantage_self]
 
 /-- **Exact `0`-error reply-cap equivalence (`I.toOracleCodec.functionOracle`)**: whenever every
-supported reply of `oracle κ` encodes within `limit κ` bits, `wordInterfaceLoweredGame` against
-`I.toOracleCodec.functionOracle` matches `typedOracleGame` with error `0` over any `Within`. -/
+supported reply of `oracle κ` encodes within `limit κ` bits, `typedOracleGame` matches
+`wordInterfaceLoweredGame` against `I.toOracleCodec.functionOracle` with error `0` over any
+`Within`. -/
 theorem wordInterfaceLoweredGame_functionOracle_indistinguishableWithin_of_fit
     {ι σ : Type} {E : ι → Type} {Resource : Type*}
     (I : WordInterface E) (oracle : ℕ → (q : ι) → StateT σ PMF (E q))
@@ -376,20 +289,14 @@ theorem wordInterfaceLoweredGame_functionOracle_indistinguishableWithin_of_fit
     (Within : ℕ → Resource → (ℕ → List Bool → ProbOracleComp E Bool) → Prop)
     (hfit : ∀ κ q s, ∀ x ∈ (oracle κ q s).support, (I.reply q x.1).length ≤ limit κ) :
     Game.IndistinguishableWithin
+      (typedOracleGame oracle init aux)
       (wordInterfaceLoweredGame I (fun κ => I.toOracleCodec.functionOracle (oracle κ)) init limit
         aux)
-      (typedOracleGame oracle init aux) Within (fun _ _ => 0) := by
-  intro κ r A _
-  have heq :
-      wordInterfaceLoweredGame I (fun κ => I.toOracleCodec.functionOracle (oracle κ)) init limit aux
-          A κ =
-        typedOracleGame oracle init aux A κ := by
-    unfold wordInterfaceLoweredGame typedOracleGame
-    refine congrArg (PMF.bind (init κ)) (funext fun s => ?_)
-    rw [← I.runWith_encodeOracle_eq_functionOracle_of_queriesSatisfy (oracle κ)
-        (I.queriesSatisfy_lowerWith (limit κ) (A κ aux)) s,
-      ProbOracleComp.runWith_lowerWith I (oracle κ) (hfit κ) (A κ aux) s]
-  rw [heq, Game.advantage_self]
+      Within (fun _ _ => 0) := by
+  intro κ r A hw
+  rw [wordInterfaceLoweredGame_functionOracle_eq_encodeOracle]
+  exact wordInterfaceLoweredGame_encodeOracle_indistinguishableWithin_of_fit I oracle init limit aux
+    Within hfit κ r A hw
 
 private theorem advantage_wordInterfaceLoweredGame_encodeOracle_le_of_tail
     {ι σ : Type} {E : ι → Type}
@@ -455,15 +362,7 @@ theorem wordInterfaceLoweredGame_functionOracle_indistinguishableWithin_of_tail
         aux)
       (WithinOracleQueries aux) (fun κ q => q * δ κ) := by
   intro κ q A hq
-  have heq :
-      wordInterfaceLoweredGame I (fun κ => I.toOracleCodec.functionOracle (oracle κ)) init limit aux
-          A κ =
-        wordInterfaceLoweredGame I (fun κ => I.encodeOracle (oracle κ)) init limit aux A κ := by
-    unfold wordInterfaceLoweredGame
-    refine congrArg (PMF.bind (init κ)) (funext fun s => ?_)
-    rw [← I.runWith_encodeOracle_eq_functionOracle_of_queriesSatisfy (oracle κ)
-        (I.queriesSatisfy_lowerWith (limit κ) (A κ aux)) s]
-  rw [heq]
+  rw [wordInterfaceLoweredGame_functionOracle_eq_encodeOracle]
   exact advantage_wordInterfaceLoweredGame_encodeOracle_le_of_tail I oracle init inv hinit hinv
     limit δ htail aux κ q A hq
 
@@ -475,20 +374,21 @@ theorem wordProgramGame_encodeOracle_eq_functionOracle
     (I : WordInterface E) (oracle : ℕ → (q : ι) → StateT σ PMF (E q))
     (init : ℕ → PMF σ) (aux : List Bool)
     (W : ℕ → List Bool → FunctionOracleComp I.Channel Bool) (κ : ℕ) :
-    wordProgramGame (fun κ => I.encodeOracle (oracle κ)) init aux W κ =
-      wordProgramGame (fun κ => I.toOracleCodec.functionOracle (oracle κ)) init aux
+    wordProgramEncodeGame I oracle init aux W κ =
+      wordProgramFunctionOracleGame I oracle init aux
         (fun κ' z' => I.normalizeRequests (W κ' z')) κ := by
-  unfold wordProgramGame
+  unfold wordProgramEncodeGame wordProgramFunctionOracleGame typedOracleGame
   refine congrArg (PMF.bind (init κ)) (funext fun s => ?_)
   rw [I.runWith_encodeOracle_eq_functionOracle_normalizeRequests (oracle κ) (W κ aux) s]
 
 /-- Transfer `Game.IndistinguishableWithin` between two `I.toOracleCodec.functionOracle` games to
 the corresponding `I.encodeOracle` games with unchanged query budget and error. -/
 theorem wordProgramGame_functionOracle_to_encodeOracle
-    {ι σ : Type} {E : ι → Type}
+    {ι σ₁ σ₂ : Type} {E : ι → Type}
     (I : WordInterface E)
-    (oracle₁ oracle₂ : ℕ → (q : ι) → StateT σ PMF (E q))
-    (init₁ init₂ : ℕ → PMF σ) (aux : List Bool) {ε : ℕ → ℕ → ℝ≥0}
+    (oracle₁ : ℕ → (q : ι) → StateT σ₁ PMF (E q))
+    (oracle₂ : ℕ → (q : ι) → StateT σ₂ PMF (E q))
+    (init₁ : ℕ → PMF σ₁) (init₂ : ℕ → PMF σ₂) (aux : List Bool) {ε : ℕ → ℕ → ℝ≥0}
     (h : Game.IndistinguishableWithin
       (wordProgramFunctionOracleGame I oracle₁ init₁ aux)
       (wordProgramFunctionOracleGame I oracle₂ init₂ aux)
@@ -502,21 +402,22 @@ theorem wordProgramGame_functionOracle_to_encodeOracle
     (fun _ q => q) (fun _ _ => 1) (fun _ _ => 0)
     (fun κ q W hq => I.isQueryBounded_normalizeRequests hq) (fun κ q W _ => ?_)).mono
     fun _ _ => by simp
-  unfold wordProgramEncodeGame wordProgramFunctionOracleGame
   rw [wordProgramGame_encodeOracle_eq_functionOracle I oracle₁ init₁ aux W κ,
     wordProgramGame_encodeOracle_eq_functionOracle I oracle₂ init₂ aux W κ, one_mul, add_zero]
 
 /-- Transfer `Game.IndistinguishableWithin` between two `I.encodeOracle` games (or identically along
-`I.toOracleCodec.functionOracle` on canonical-request adversaries). -/
+`I.toOracleCodec.functionOracle` on canonical-request adversaries at `aux`). -/
 theorem wordProgramGame_encodeOracle_to_functionOracle
-    {ι σ : Type} {E : ι → Type}
+    {ι σ₁ σ₂ : Type} {E : ι → Type}
     (I : WordInterface E)
-    (oracle₁ oracle₂ : ℕ → (q : ι) → StateT σ PMF (E q))
-    (init₁ init₂ : ℕ → PMF σ) {Resource : Type*}
+    (oracle₁ : ℕ → (q : ι) → StateT σ₁ PMF (E q))
+    (oracle₂ : ℕ → (q : ι) → StateT σ₂ PMF (E q))
+    (init₁ : ℕ → PMF σ₁) (init₂ : ℕ → PMF σ₂) {Resource : Type*}
     (Within : ℕ → Resource → (ℕ → List Bool → FunctionOracleComp I.Channel Bool) → Prop)
+    (aux : List Bool)
     (hnorm : ∀ κ r W, Within κ r W →
-      ∀ z, (W κ z).QueriesSatisfy fun cw => ∃ q : ι, cw = (I.channel q, I.request q))
-    {ε : ℕ → Resource → ℝ≥0} (aux : List Bool)
+      (W κ aux).QueriesSatisfy fun cw => ∃ q : ι, cw = (I.channel q, I.request q))
+    {ε : ℕ → Resource → ℝ≥0}
     (h : Game.IndistinguishableWithin
       (wordProgramEncodeGame I oracle₁ init₁ aux)
       (wordProgramEncodeGame I oracle₂ init₂ aux) Within ε) :
@@ -524,18 +425,18 @@ theorem wordProgramGame_encodeOracle_to_functionOracle
       (wordProgramFunctionOracleGame I oracle₁ init₁ aux)
       (wordProgramFunctionOracleGame I oracle₂ init₂ aux) Within ε := by
   intro κ r W hw
-  have hcanon := hnorm κ r W hw aux
+  have hcanon := hnorm κ r W hw
   have h1 :
       wordProgramFunctionOracleGame I oracle₁ init₁ aux W κ =
         wordProgramEncodeGame I oracle₁ init₁ aux W κ := by
-    unfold wordProgramFunctionOracleGame wordProgramEncodeGame wordProgramGame
+    unfold wordProgramFunctionOracleGame wordProgramEncodeGame typedOracleGame
     refine congrArg (PMF.bind (init₁ κ)) (funext fun s => ?_)
     exact congrArg (PMF.map Prod.fst)
       (I.runWith_encodeOracle_eq_functionOracle_of_queriesSatisfy (oracle₁ κ) hcanon s).symm
   have h2 :
       wordProgramFunctionOracleGame I oracle₂ init₂ aux W κ =
         wordProgramEncodeGame I oracle₂ init₂ aux W κ := by
-    unfold wordProgramFunctionOracleGame wordProgramEncodeGame wordProgramGame
+    unfold wordProgramFunctionOracleGame wordProgramEncodeGame typedOracleGame
     refine congrArg (PMF.bind (init₂ κ)) (funext fun s => ?_)
     exact congrArg (PMF.map Prod.fst)
       (I.runWith_encodeOracle_eq_functionOracle_of_queriesSatisfy (oracle₂ κ) hcanon s).symm
@@ -574,13 +475,6 @@ with reply cap `limit κ` and executing it against `(execMachine π A κ test.co
         Machine.closeEval (((execMachine π A κ test.corrupted).handle q).run s'))
       ((test.env κ test.aux).lowerWith iE (limit κ)) s).map Prod.fst
 
-/-- `Game` view of word-lowered UC execution against `dummyAdversary`. -/
-@[expose] noncomputable def ucWordDummyGame {n : ℕ} {In Out NetQ NetR : Type}
-    (party : WordPort (Fin n × In) (Option Out)) (net : WordPort NetQ NetR)
-    (limit : ℕ → ℕ) (π : Protocol n In Out NetQ NetR) :
-    UCTest n In Out (RoutedNetQ n In NetQ) (RoutedNetR Out NetR) → ℕ → Game :=
-  ucWordGame party (WordPort.sum party net) limit π (dummyAdversary n _ _)
-
 private theorem ucGame_eq_bind_execOracle {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
     (π : Protocol n In Out NetQ NetR)
     (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
@@ -608,7 +502,7 @@ theorem ucWithinCalls_to_isQueryBounded {n : ℕ} {In Out AdvQ AdvR : Type}
 
 /-- **Exact `0`-error UC word-lowering transfer**: when every supported activation of
 `execMachine π A κ test.corrupted` encodes within `limit κ` bits under
-`WordInterface.exec party adv`, `ucWordGame` matches `ucGame` with error `0` over any resource
+`WordInterface.exec party adv`, `ucGame` matches `ucWordGame` with error `0` over any resource
 family `Within`. -/
 theorem ucWordGame_indistinguishableWithin_of_fit
     {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type} {Resource : Type*}
@@ -621,10 +515,10 @@ theorem ucWordGame_indistinguishableWithin_of_fit
       ∀ q s x,
         x ∈ (Machine.closeEval (((execMachine π A κ test.corrupted).handle q).run s)).support →
         ((WordInterface.exec party adv).reply q x.1).length ≤ limit κ) :
-    Game.IndistinguishableWithin (ucWordGame party adv limit π A) (ucGame π A)
+    Game.IndistinguishableWithin (ucGame π A) (ucWordGame party adv limit π A)
       Within (fun _ _ => 0) := by
   intro κ r test hw
-  have heq : ucWordGame party adv limit π A test κ = ucGame π A test κ := by
+  have heq : ucGame π A test κ = ucWordGame party adv limit π A test κ := by
     rw [ucGame_eq_bind_execOracle]
     unfold ucWordGame execOracle
     refine congrArg (PMF.bind _) (funext fun s => ?_)
@@ -802,10 +696,11 @@ theorem ucWordRunGame_indistinguishableWithin_of_replyCap
   rw [ucWordRunGame_eq_ucGame_of_repliesFit party adv π A codec cap test κ (hreach κ r test hw),
     Game.advantage_self]
 
-/-- **Computational `ReplyCap` to `Computational.sampled` bridge**: given a `Computational.ReplyCap`
-certificate witnessing `cap` for `execMachine π A` at `(party, adv, C, Z)`, the auxiliary-sampled
+/-- **Computational `ReplyCap` to `Computational.sampled` bridge**: given support-guarded
+`RepliesFitOn` caps on `(draw κ).eval.support` at `replyBound = 0`, `PUnit`, and the empty
+oracle (satisfied in one line by `Computational.ReplyCap`), the auxiliary-sampled
 `ucWordRunGame` execution matches `Computational.sampled (exec π A C Z)` identically (`0` error)
-across any `draw` predicate `Within : ℕ → Resource → Computational.Sampler → Prop`. -/
+across `Within : ℕ → Resource → Computational.Sampler → Prop`. -/
 theorem ucWordRun_sampled_indistinguishableWithin_of_replyCap
     {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type} {Resource : Type*}
     (party : WordPort (Fin n × In) (Option Out)) (adv : WordPort AdvQ AdvR)
@@ -814,30 +709,30 @@ theorem ucWordRun_sampled_indistinguishableWithin_of_replyCap
     (codec : StateCodec (fun κ C => execMachine π A κ C))
     (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR)
     (cap : EnvParam → ℕ)
-    (hcap : ∀ (e : EnvParam) (State : Type)
-      (oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool))
-      (sO : State) (s0 : (execMachine π A e.secParam C).State),
-      s0 ∈ (execMachine π A e.secParam C).init.eval.support →
-      RepliesFitOn (execMachine π A e.secParam C) WordInterface.empty
-        (WordInterface.exec party adv) e.replyBound (cap e) oracle
-        (Z e.secParam e.aux) s0 sO)
-    (Within : ℕ → Resource → Computational.Sampler → Prop) :
+    (Within : ℕ → Resource → Computational.Sampler → Prop)
+    (hcap : ∀ κ r draw, Within κ r draw →
+      ∀ z ∈ (draw κ).eval.support,
+        ∀ s0 ∈ (execMachine π A κ C).init.eval.support,
+          RepliesFitOn (execMachine π A κ C) WordInterface.empty
+            (WordInterface.exec party adv) 0 (cap ⟨κ, 0, z⟩)
+            (fun (cw : WordInterface.empty.Channel × List Bool) =>
+              (cw.1.elim : StateT (PUnit : Type) PMF (List Bool)))
+            (Z κ z) s0 (PUnit.unit : (PUnit : Type))) :
     Game.IndistinguishableWithin
       (fun draw κ => (draw κ).eval.bind fun z =>
         ucWordRunGame party adv π A codec cap ⟨C, Z, z⟩ κ)
       (Computational.sampled (exec π A C Z))
       Within (fun _ _ => 0) := by
-  intro κ r draw _
+  intro κ r draw hw
   dsimp only
   have heq :
       ((draw κ).eval.bind fun z =>
         ucWordRunGame party adv π A codec cap ⟨C, Z, z⟩ κ) =
         Computational.sampled (exec π A C Z) draw κ := by
     unfold Computational.sampled
-    refine congrArg (PMF.bind (draw κ).eval) (funext fun z => ?_)
+    refine Probability.PMF.bind_congr_on_support (draw κ).eval _ _ fun z hz => ?_
     exact ucWordRunGame_eq_ucGame_of_repliesFit party adv π A codec cap ⟨C, Z, z⟩ κ
-      fun s0 hs0 =>
-        hcap ⟨κ, 0, z⟩ (PUnit : Type) (fun cw => cw.1.elim) (PUnit.unit : (PUnit : Type)) s0 hs0
+      (hcap κ r draw hw z hz)
   rw [heq, Game.advantage_self]
 
 end Crypto.Protocols.UC
@@ -850,25 +745,13 @@ namespace Crypto.Protocols.UC.WordInterface
 
 private def sharpnessPort : WordPort Unit (List Bool) where
   query := Turing.MultiTapeTM.encUnit
-  queryDecoder := {
-    decode := fun _ => ()
-    decode_enc := fun _ => rfl
-    computable :=
-      (Turing.MultiTapeTM.ComputableInPolyTime.const
-        (encIn := Turing.MultiTapeTM.encBits) (encOut := Turing.MultiTapeTM.encUnit)
-        ()).exists_degree }
+  queryDecoder := Turing.MultiTapeTM.Decoder.unit
   reply := Turing.MultiTapeTM.encBits
   replyDecoder := Turing.MultiTapeTM.Decoder.bits
 
 private def sharpnessBoolPort : WordPort Unit Bool where
   query := Turing.MultiTapeTM.encUnit
-  queryDecoder := {
-    decode := fun _ => ()
-    decode_enc := fun _ => rfl
-    computable :=
-      (Turing.MultiTapeTM.ComputableInPolyTime.const
-        (encIn := Turing.MultiTapeTM.encBits) (encOut := Turing.MultiTapeTM.encUnit)
-        ()).exists_degree }
+  queryDecoder := Turing.MultiTapeTM.Decoder.unit
   reply := Turing.MultiTapeTM.encBool
   replyDecoder := Turing.MultiTapeTM.Decoder.bool
 
@@ -927,8 +810,17 @@ private theorem advantage_sharpnessEnv (L : ℕ) {limit : ℕ} (hlim : limit ≤
   rw [typedOracleGame_sharpnessEnv, wordInterfaceLoweredGame_sharpnessEnv_eq_false L hlim]
   simp [Game.advantage, Game.succProbability, NNReal.nnDist_eq]
 
+private theorem sharpnessOracle_reply_le (L : ℕ) (q : Unit) (s : PUnit)
+    (x : List Bool × PUnit) (hx : x ∈ (sharpnessOracle L q s).support) :
+    ((WordInterface.net sharpnessPort).reply q x.1).length ≤ L + 1 := by
+  rcases q with ⟨⟩
+  simp only [sharpnessOracle, PMF.support_pure, Set.mem_singleton_iff] at hx
+  rcases hx with rfl
+  simp [WordInterface.net, sharpnessPort]
+
 /-- **Sharpness of the `L`-bit reply cap (`1`-query oracle distinguisher)**: for every reply
-length `L` and auxiliary input `aux`, there exist a `WordInterface`, stateful oracle, and `1`-query
+length `L` and auxiliary input `aux`, there exist a `WordInterface`, stateful oracle whose encoded
+replies fit in `L + 1` bits (`0`-error indistinguishable for `L + 1 ≤ limit`), and `1`-query
 distinguisher `A` (`WithinOracleQueries aux` and total calls `OracleComp.IsQueryBounded`) that
 attains distinguishing advantage `= 1` for every truncation cap `limit ≤ L`, refuting any concrete
 error bound strictly below `1`. -/
@@ -938,11 +830,19 @@ theorem exists_wordInterfaceLoweredGame_truncation_sharpness (L : ℕ) (aux : Li
       (A : ℕ → List Bool → ProbOracleComp (netSpec Unit (List Bool)) Bool),
       (∀ κ, WithinOracleQueries aux κ 1 A) ∧
       (∀ κ, OracleComp.IsQueryBounded (A κ aux) 1) ∧
-      ∀ {limit : ℕ}, limit ≤ L → ∀ κ,
-        Game.advantage
-          (typedOracleGame (fun _ => oracle) (fun _ => PMF.pure PUnit.unit) aux A κ)
+      (∀ q s, ∀ x ∈ (oracle q s).support, (I.reply q x.1).length ≤ L + 1) ∧
+      (∀ {limit : ℕ}, L + 1 ≤ limit →
+        Game.IndistinguishableWithin
+          (typedOracleGame (fun _ => oracle) (fun _ => PMF.pure PUnit.unit) aux)
           (wordInterfaceLoweredGame I (fun _ => I.encodeOracle oracle)
-            (fun _ => PMF.pure PUnit.unit) (fun _ => limit) aux A κ) = 1 ∧
+            (fun _ => PMF.pure PUnit.unit) (fun _ => limit) aux)
+          (WithinOracleQueries aux) (fun _ _ => 0)) ∧
+      ∀ {limit : ℕ}, limit ≤ L →
+        (∀ κ,
+          Game.advantage
+            (typedOracleGame (fun _ => oracle) (fun _ => PMF.pure PUnit.unit) aux A κ)
+            (wordInterfaceLoweredGame I (fun _ => I.encodeOracle oracle)
+              (fun _ => PMF.pure PUnit.unit) (fun _ => limit) aux A κ) = 1) ∧
         ∀ ε : ℕ → ℕ → ℝ≥0, (∃ κ', ε κ' 1 < 1) →
           ¬ Game.IndistinguishableWithin
             (typedOracleGame (fun _ => oracle) (fun _ => PMF.pure PUnit.unit) aux)
@@ -951,8 +851,12 @@ theorem exists_wordInterfaceLoweredGame_truncation_sharpness (L : ℕ) (aux : Li
             (WithinOracleQueries aux) ε := by
   refine ⟨WordInterface.net sharpnessPort, sharpnessOracle L, sharpnessEnv L,
     fun κ => sharpnessEnv_isQueryBounded L κ aux,
-    fun κ => sharpnessEnv_totalCallsBounded L κ aux, fun hlim κ => ?_⟩
-  refine ⟨advantage_sharpnessEnv L hlim κ aux, ?_⟩
+    fun κ => sharpnessEnv_totalCallsBounded L κ aux, sharpnessOracle_reply_le L,
+    fun {limit} hlim => wordInterfaceLoweredGame_encodeOracle_indistinguishableWithin_of_fit
+      (WordInterface.net sharpnessPort) (fun _ => sharpnessOracle L)
+      (fun _ => PMF.pure PUnit.unit) (fun _ => limit) aux (WithinOracleQueries aux)
+      (fun _ q s x hx => (sharpnessOracle_reply_le L q s x hx).trans hlim),
+    fun {limit} hlim => ⟨fun κ => advantage_sharpnessEnv L hlim κ aux, ?_⟩⟩
   rintro ε ⟨κ', hlt⟩
   exact Game.IndistinguishableWithin.not_of_lt κ' 1 (sharpnessEnv L)
     (sharpnessEnv_isQueryBounded L κ' aux)
@@ -1041,11 +945,52 @@ private theorem advantage_uc_sharpnessEnv (L : ℕ) {limit : ℕ} (hlim : limit 
   rw [ucGame_sharpnessUcTest, ucWordGame_sharpnessUcTest_eq_false L hlim]
   simp [Game.advantage, Game.succProbability, NNReal.nnDist_eq]
 
+private theorem sharpnessUc_reply_le (L κ : ℕ) (C : Finset (Fin 1))
+    (q : (Fin 1 × Unit) ⊕ Unit)
+    (s : (execMachine (sharpnessUcProtocol L) sharpnessUcAdv κ C).State)
+    (x : execSpec 1 Unit Bool Unit (List Bool) q ×
+      (execMachine (sharpnessUcProtocol L) sharpnessUcAdv κ C).State)
+    (hx : x ∈ (Machine.closeEval
+      (((execMachine (sharpnessUcProtocol L) sharpnessUcAdv κ C).handle q).run s)).support) :
+    ((WordInterface.exec (WordPort.party (n := 1) sharpnessBoolPort) sharpnessPort).reply
+      q x.1).length ≤ L + 1 := by
+  rcases q with ⟨i, ⟨⟩⟩ | ⟨⟩
+  · have hstep :
+        Machine.closeEval
+          (((execMachine (sharpnessUcProtocol L) sharpnessUcAdv κ C).handle (.inl (i, ()))).run
+            s) =
+          PMF.pure ((none : execSpec 1 Unit Bool Unit (List Bool) (.inl (i, ()))), s) := by
+      by_cases hi : i ∈ C
+      · rw [execMachine_handle_inl_of_mem (hi := hi), StateT.run_pure, Machine.closeEval_pure]
+      · rw [execMachine_handle_inl_of_notMem (hi := hi), Machine.closeEval_map]
+        rcases s with ⟨⟨⟩, ⟨⟩⟩
+        change PMF.map (fun p : Option Bool × PUnit => (p.1, (PUnit.unit, p.2)))
+          (Machine.closeEval (pure (none, PUnit.unit))) = _
+        rw [Machine.closeEval_pure, PMF.pure_map]
+        rfl
+    rw [hstep] at hx
+    simp only [PMF.support_pure, Set.mem_singleton_iff] at hx
+    rcases hx with rfl
+    simp [WordInterface.exec, WordInterface.sum, WordInterface.net, WordPort.party]
+  · have hstep :
+        Machine.closeEval
+          (((execMachine (sharpnessUcProtocol L) sharpnessUcAdv κ C).handle (.inr ())).run s) =
+          PMF.pure
+            ((List.replicate (L + 1) true : execSpec 1 Unit Bool Unit (List Bool) (.inr ())),
+              s) := by
+      rcases s with ⟨⟨⟩, ⟨⟩⟩
+      rfl
+    rw [hstep] at hx
+    simp only [PMF.support_pure, Set.mem_singleton_iff] at hx
+    rcases hx with rfl
+    simp [WordInterface.exec, WordInterface.sum, WordInterface.net, sharpnessPort]
+
 /-- **UC `1`-query sharpness of the `L`-bit reply cap**: for every reply length `L`, corruption set
 `C`, and auxiliary input `aux`, there exist UC word ports, protocol, adversary, and `1`-call
-environment bundle `test` (`ucWithinCalls κ 1 test`) achieving distinguishing advantage `= 1`
-between `ucGame` and `ucWordGame` for every truncation cap `limit ≤ L`, refuting any concrete error
-bound strictly below `1`. -/
+environment bundle `test` (`ucWithinCalls κ 1 test`) whose supported machine replies fit in `L + 1`
+bits (`0`-error indistinguishable between `ucGame` and `ucWordGame` for `L + 1 ≤ limit`), while
+achieving distinguishing advantage `= 1` for every truncation cap `limit ≤ L`, refuting any
+concrete error bound strictly below `1`. -/
 theorem exists_ucWordGame_truncation_sharpness (L : ℕ) (C : Finset (Fin 1)) (aux : List Bool) :
     ∃ (party : WordPort (Fin 1 × Unit) (Option Bool))
       (adv : WordPort Unit (List Bool))
@@ -1055,16 +1000,27 @@ theorem exists_ucWordGame_truncation_sharpness (L : ℕ) (C : Finset (Fin 1)) (a
       test.corrupted = C ∧
       test.aux = aux ∧
       (∀ κ, ucWithinCalls κ 1 test) ∧
-      ∀ {limit : ℕ}, limit ≤ L → ∀ κ,
-        Game.advantage (ucGame π A test κ) (ucWordGame party adv (fun _ => limit) π A test κ) =
-          1 ∧
+      (∀ κ C' q s x,
+        x ∈ (Machine.closeEval (((execMachine π A κ C').handle q).run s)).support →
+        ((WordInterface.exec party adv).reply q x.1).length ≤ L + 1) ∧
+      (∀ {limit : ℕ}, L + 1 ≤ limit →
+        Game.IndistinguishableWithin (ucGame π A)
+          (ucWordGame party adv (fun _ => limit) π A) ucWithinCalls (fun _ _ => 0)) ∧
+      ∀ {limit : ℕ}, limit ≤ L →
+        (∀ κ,
+          Game.advantage (ucGame π A test κ)
+            (ucWordGame party adv (fun _ => limit) π A test κ) = 1) ∧
         ∀ ε : ℕ → ℕ → ℝ≥0, (∃ κ', ε κ' 1 < 1) →
           ¬ Game.IndistinguishableWithin (ucGame π A) (ucWordGame party adv (fun _ => limit) π A)
             ucWithinCalls ε := by
   refine ⟨WordPort.party (n := 1) sharpnessBoolPort, sharpnessPort, sharpnessUcProtocol L,
     sharpnessUcAdv, sharpnessUcTest L C aux, rfl, rfl,
-    fun κ => sharpnessUcTest_ucWithinCalls L κ C aux, fun hlim κ => ?_⟩
-  refine ⟨advantage_uc_sharpnessEnv L hlim κ C aux, ?_⟩
+    fun κ => sharpnessUcTest_ucWithinCalls L κ C aux, sharpnessUc_reply_le L,
+    fun {limit} hlim => ucWordGame_indistinguishableWithin_of_fit
+      (WordPort.party (n := 1) sharpnessBoolPort) sharpnessPort (fun _ => limit)
+      (sharpnessUcProtocol L) sharpnessUcAdv ucWithinCalls
+      fun κ _ test' _ q s x hx => (sharpnessUc_reply_le L κ test'.corrupted q s x hx).trans hlim,
+    fun {limit} hlim => ⟨fun κ => advantage_uc_sharpnessEnv L hlim κ C aux, ?_⟩⟩
   rintro ε ⟨κ', hlt⟩
   exact Game.IndistinguishableWithin.not_of_lt κ' 1 (sharpnessUcTest L C aux)
     (sharpnessUcTest_ucWithinCalls L κ' C aux)
