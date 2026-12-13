@@ -187,8 +187,8 @@ private theorem mem_paths [DecidableEq (L.Term α)] (ns : List (L.Term α))
 every triple of subterm occurrences. For small examples with decidable equality, use
 `(Cslib.TermRewriting.unify p.lhs p.rhs).isSome` (see `solve_eq_isSome_unify`).
 
-Keeping the pairs as terms lets us use the polynomial-time bound on Horn forward chaining
-directly. Deduplication and renumbering would require separate correctness and cost proofs. -/
+Using pairs of terms as Horn variables lets both closures reuse
+`HornSAT.computableInPolyTime_forced` without a separate cost proof for numbering subterms. -/
 def solve (p : UnificationInstance L α) : Bool :=
   letI := (encTerm code).injective.decidableEq
   let ns := nodes p
