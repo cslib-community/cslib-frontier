@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.BulletproofRange.Scheme.LeafExtract
 import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -49,13 +50,7 @@ namespace Cslib.Crypto.PrimeOrderGroupFamily
 
 open Turing.MultiTapeTM Protocols.BulletproofIPA Protocols.BulletproofRange
 
-/-! ### Private modular vector arithmetic and tree indexing helpers -/
-
-private def vecAddMod (q : ℕ) (u v : List ℕ) : List ℕ :=
-  (u.zip v).map fun p => (p.1 + p.2) % q
-
-private def vecSMulMod (q c : ℕ) (u : List ℕ) : List ℕ :=
-  u.map fun v => (c * v) % q
+/-! ### Private word-level opening helpers and tree indexing -/
 
 private def natOfBitsWord (q : ℕ) (aL : List ℕ) : ℕ :=
   aL.reverse.foldl (fun acc v => 2 * acc + if v % q = 0 then 0 else 1) 0
@@ -209,22 +204,6 @@ def rangeExtractIPAWord (d : F.Desc) (tree : RangeIPATreeWord) : RangeExtractRes
     F.rangeExtractClearWord d len tree (leafRes.map fun r => r.getLeft?.getD ⟨[], []⟩)
 
 /-! ### Polynomial-time certification -/
-
-@[local fun_prop]
-private theorem computableInPolyTime_vecAddMod {α : Type} {enc : α ↪ List Bool}
-    {q : α → ℕ} {u v : α → List ℕ} (hq : ComputableInPolyTime q enc encNat)
-    (hu : ComputableInPolyTime u enc (encList encNat))
-    (hv : ComputableInPolyTime v enc (encList encNat)) :
-    ComputableInPolyTime (fun a => vecAddMod (q a) (u a) (v a)) enc (encList encNat) := by
-  realize_ppt [vecAddMod]
-
-@[local fun_prop]
-private theorem computableInPolyTime_vecSMulMod {α : Type} {enc : α ↪ List Bool}
-    {q c : α → ℕ} {u : α → List ℕ} (hq : ComputableInPolyTime q enc encNat)
-    (hc : ComputableInPolyTime c enc encNat)
-    (hu : ComputableInPolyTime u enc (encList encNat)) :
-    ComputableInPolyTime (fun a => vecSMulMod (q a) (c a) (u a)) enc (encList encNat) := by
-  realize_ppt [vecSMulMod]
 
 @[local fun_prop]
 private theorem computableInPolyTime_natOfBitsWord {α : Type} {enc : α ↪ List Bool}
@@ -450,41 +429,6 @@ theorem computableInPolyTime_rangeExtractIPAWord {α : Type} {enc : α ↪ List 
 
 /-! ### Algebraic faithfulness and soundness specifications -/
 
-private theorem vecAddMod_ofFn {q n : ℕ} [NeZero q] (u v : Fin n → ZMod q) :
-    vecAddMod q (List.ofFn fun i => (u i).val) (List.ofFn fun i => (v i).val) =
-      List.ofFn fun i => (u i + v i).val := by
-  refine List.ext_getElem (by simp [vecAddMod]) fun i _ hi => ?_
-  simp only [List.length_ofFn] at hi
-  simp [vecAddMod, ZMod.val_add]
-
-private theorem vecSMulMod_ofFn {q n : ℕ} (c : ZMod q) (u : Fin n → ZMod q) :
-    vecSMulMod q c.val (List.ofFn fun i => (u i).val) = List.ofFn fun i => (c * u i).val := by
-  refine List.ext_getElem (by simp [vecSMulMod]) fun i _ hi => ?_
-  simp only [List.length_ofFn] at hi
-  simp [vecSMulMod, ZMod.val_mul]
-
-private theorem list_ofFn_getD {α : Type*} {n : ℕ} (f : Fin n → α) (d : α) (i : ℕ) (hi : i < n) :
-    (List.ofFn f).getD i d = f ⟨i, hi⟩ := by
-  simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, hi, ↓reduceDIte, Option.getD_some]
-
-private theorem invModNat_zmod_val {q : ℕ} (hq : q.Prime) {a : ZMod q} (ha : a ≠ 0) :
-    invModNat q a.val = a⁻¹.val := by
-  let : Fact q.Prime := ⟨hq⟩
-  have hne : ((a.val : ℕ) : ZMod q) ≠ 0 := by rwa [ZMod.natCast_zmod_val]
-  have hlt : invModNat q a.val < q := by
-    simp only [invModNat]
-    exact Nat.mod_lt _ hq.pos
-  have hv := congrArg ZMod.val (invModNat_cast hne)
-  rwa [ZMod.natCast_zmod_val, ZMod.val_natCast_of_lt hlt] at hv
-
-private theorem powVecWord_inv_unit {q : ℕ} (hq : q.Prime) (len : ℕ) (y : (ZMod q)ˣ) :
-    powVecWord q len (invModNat q y.val.val) =
-      List.ofFn fun i : Fin len => ((y⁻¹ : _).val ^ (i : ℕ)).val := by
-  have : NeZero q := ⟨hq.ne_zero⟩
-  have hyi : (invModNat q y.val.val : ZMod q) = (y⁻¹ : _).val := by
-    rw [invModNat_unit_val hq, ZMod.natCast_zmod_val]
-  simpa [hyi] using powVecWord_ofFn (q := q) len (invModNat q y.val.val)
-
 private theorem natOfBitsWord_toWord {q : ℕ} [Fact q.Prime] :
     ∀ {n : ℕ} (aL : Fin n → ZMod q),
       natOfBitsWord q (List.ofFn fun i => (aL i).val) = natOfBits aL
@@ -566,17 +510,12 @@ private theorem vAtWord_toWord (d : F.Desc) {k : ℕ}
   have hz3 : (((z : ZMod (F.order d)) ^ 2).val * z.val.val) % F.order d =
       ((z : ZMod (F.order d)) ^ 3).val := by
     simp [pow_succ, ZMod.val_mul]
-  have hdot (u v : Fin (2 ^ k) → ZMod (F.order d)) :
-      dotProductNat (F.order d) (List.ofFn fun i => (u i).val) (List.ofFn fun i => (v i).val) =
-        (u ⬝ᵥ v).val := by
-    have hc := congrArg ZMod.val (dotProductNat_ofFn (F.order d) (2 ^ k) u v)
-    rwa [ZMod.val_natCast_of_lt (dotProductNat_lt (F.prime_order d).pos _ _)] at hc
   dsimp only [vAtWord, asOpeningToWord]
   rw [replicate_zmod_val, hones, hz2, hz3,
     invModNat_zmod_val (F.prime_order d) (pow_ne_zero 2 z.ne_zero),
     powVecWord_ofFn, powVecWord_ofFn]
   simp only [ZMod.natCast_zmod_val, Nat.cast_ofNat, vecSubMod_ofFn, vecAddMod_ofFn,
-    vecMulMod_ofFn, vecSMulMod_ofFn, hdot, subModNat_cast, ← ZMod.val_mul]
+    vecMulMod_ofFn, vecSMulMod_ofFn, dotProductNat_ofFn_val, subModNat_cast, ← ZMod.val_mul]
   congr 2
   simp [t0, lVec, rVec, delta, powVec, dotProduct]
 
@@ -595,14 +534,12 @@ private theorem γAtWord_toWord (d : F.Desc) {k : ℕ}
   have hxs (s : Fin 3) (n : ℕ) (hn : n = s.val) :
       (treeZNode (t.toWord F d) j.val m.val).xs.getD n 0 = (t.x j m s).val := by
     subst hn
-    simp only [treeZNode, treeYNode, Tree.toWord, list_ofFn_getD _ _ _ j.isLt,
-      list_ofFn_getD _ _ _ m.isLt, list_ofFn_getD _ _ _ s.isLt, Fin.eta]
+    simp only [treeZNode, treeYNode, Tree.toWord, List.getD_ofFn]
   have hτs (s : Fin 3) (n : ℕ) (hn : n = s.val) :
       ((treeZNode (t.toWord F d) j.val m.val).leaves.getD n defLeaf).τx =
         (t.leaf j m s).τx.val := by
     subst hn
-    simp only [treeZNode, treeYNode, Tree.toWord, list_ofFn_getD _ _ _ j.isLt,
-      list_ofFn_getD _ _ _ m.isLt, list_ofFn_getD _ _ _ s.isLt, Fin.eta]
+    simp only [treeZNode, treeYNode, Tree.toWord, List.getD_ofFn]
   have hne (a b : Fin 3) (hab : a ≠ b) : t.x j m a - t.x j m b ≠ 0 :=
     sub_ne_zero.mpr ((t.x_injective j m).ne hab)
   dsimp only [γAtWord]
@@ -654,8 +591,7 @@ private theorem treeLeaf_toWord (d : F.Desc) {k : ℕ}
       ⟨(t.leaf j m s).τx.val, (t.leaf j m s).μ.val, (t.leaf j m s).tHat.val,
         ((t.leaf j m s).vec.w 0).val.val, ((t.leaf j m s).vec.w 1).val.val,
         ((t.leaf j m s).vec.tree 0).toWord F d, ((t.leaf j m s).vec.tree 1).toWord F d⟩ := by
-  simp only [treeLeaf, treeZNode, treeYNode, Tree.toWord, list_ofFn_getD _ _ _ j.isLt,
-    list_ofFn_getD _ _ _ m.isLt, list_ofFn_getD _ _ _ s.isLt, Fin.eta]
+  simp only [treeLeaf, treeZNode, treeYNode, Tree.toWord, List.getD_ofFn]
 
 private theorem asOpening_toWord (d : F.Desc) {k : ℕ}
     (t : Tree (ZMod (F.order d)) (F.Carrier d) k
@@ -679,8 +615,9 @@ private theorem asOpening_toWord (d : F.Desc) {k : ℕ}
       (vec ⟨p.1, h.1⟩ ⟨p.2.1, h.2.1⟩ ⟨p.2.2, h.2.2⟩).toWord else ⟨[], []⟩) ⟨[], []⟩
   rw [hwits, hw0, hw1, dite_eq_left_of_eq_true (eq_true ⟨j0.isLt, by decide, by decide⟩),
     dite_eq_left_of_eq_true (eq_true ⟨j0.isLt, by decide, by decide⟩)]
-  simp only [treeLeaf, treeZNode, treeYNode, Tree.toWord, list_ofFn_getD _ _ 0 j0.isLt,
-    list_ofFn_getD _ _ 0 (by decide : 0 < 3), list_ofFn_getD _ _ 1 (by decide : 1 < 3)]
+  simp only [treeLeaf, treeZNode, treeYNode, Tree.toWord,
+    List.getD_ofFn_of_lt _ (Nat.two_pow_pos k), List.getD_ofFn_of_lt _ (by decide : 0 < 3),
+    List.getD_ofFn_of_lt _ (by decide : 1 < 3)]
   exact F.openingOfTwoWord_toWord d (t.y j0) (t.z j0 0) (t.x j0 0 0) (t.x j0 0 1)
     (t.leaf j0 0 0).μ (t.leaf j0 0 1).μ ((t.x_injective j0 0).ne (by decide)) _ _
 
@@ -710,8 +647,8 @@ private theorem discAt_map_toWord (d : F.Desc) {k : ℕ}
   simp only [List.length_map, List.length_zip, min_self] at hi
   have hp := mem_indexTriples.mp (List.getElem_mem hi)
   simp only [List.getElem_map, List.getElem_zip, dite_eq_left_of_eq_true (eq_true hp),
-    treeLeaf, treeZNode, treeYNode, Tree.toWord, list_ofFn_getD _ _ _ hp.1,
-    list_ofFn_getD _ _ _ hp.2.1, list_ofFn_getD _ _ _ hp.2.2]
+    treeLeaf, treeZNode, treeYNode, Tree.toWord, List.getD_ofFn_of_lt _ hp.1,
+    List.getD_ofFn_of_lt _ hp.2.1, List.getD_ofFn_of_lt _ hp.2.2]
   exact F.discWord_toWord d tC.asOpening (t.y _) (t.z _ _) (t.x _ _ _) (t.leaf _ _ _).μ (vec _ _ _)
 
 private theorem opens_map_toWord (d : F.Desc) {k : ℕ}
@@ -732,7 +669,7 @@ private theorem opens_map_toWord (d : F.Desc) {k : ℕ}
   List.map_congr_left fun p hpMem => by
     have hp := mem_indexPairs.mp hpMem
     simp only [dite_eq_left_of_eq_true (eq_true hp),
-      list_ofFn_getD _ _ _ hp.1, treeYNode, Tree.toWord, list_ofFn_getD _ _ _ hp.2]
+      List.getD_ofFn_of_lt _ hp.1, treeYNode, Tree.toWord, List.getD_ofFn_of_lt _ hp.2]
     exact Prod.ext (F.vAtWord_toWord d _ (t.y _) (t.z _ _))
       (F.γAtWord_toWord d t ⟨p.1, hp.1⟩ ⟨p.2, hp.2⟩)
 
@@ -815,6 +752,21 @@ private theorem rangeExtractClearWord_spec (d : F.Desc) {k : ℕ}
         hspec.2.symm ▸ (ZMod.natCast_zmod_val (tC.γAt j0 0)).symm ▸
           tC.eq_vAt_γAt hclear (hdisc0 j0 0)⟩
 
+private theorem leafAtTriple_spec (d : F.Desc) {k : ℕ}
+    (gens : Fin (2 * 2 ^ k + 2) → F.Carrier d) (V : F.Carrier d)
+    (t : Tree (ZMod (F.order d)) (F.Carrier d) k
+      (IPALeaf (ZMod (F.order d)) (F.Carrier d) k))
+    (ht : t.Accepts (F.rangeParamsOfVec d k gens) V
+      (F.rangeParamsOfVec d k gens).IPALeafAccepts) (j : Fin (2 ^ k)) (m s : Fin 3) :
+    match F.leafAtTriple d (2 ^ k) (t.toWord F d) (j.val, m.val, s.val) with
+    | .inl wWord => ∃ w : IPAWitness (ZMod (F.order d)) (2 ^ k), w.toWord = wWord ∧
+        (F.rangeParamsOfVec d k gens).OpensVec ((F.rangeParamsOfVec d k gens).pVec t.A t.S
+          (t.leaf j m s).μ (t.y j) (t.z j m) (t.x j m s)) (t.y j) (t.leaf j m s).tHat w
+    | .inr relWord => F.IsVectorRelation d gens relWord := by
+  dsimp only [leafAtTriple]
+  rw [F.treeLeaf_toWord d t j m s, Tree.toWord, List.getD_ofFn]
+  exact F.rangeExtractLeafWord_spec d gens (t.leaf j m s).vec (ht j m s).2
+
 private theorem rangeExtractIPAWord_spec (d : F.Desc) {k : ℕ}
     (gens : Fin (2 * 2 ^ k + 2) → F.Carrier d) (V : F.Carrier d)
     (t : Tree (ZMod (F.order d)) (F.Carrier d) k
@@ -830,21 +782,11 @@ private theorem rangeExtractIPAWord_spec (d : F.Desc) {k : ℕ}
   have hlen : (t.toWord F d).ys.length = 2 ^ k := by simp [Tree.toWord]
   dsimp only [rangeExtractIPAWord]
   rw [hlen]
-  have hleaf (j : Fin (2 ^ k)) (m s : Fin 3) :
-      match F.rangeExtractLeafWord d (2 ^ k) ((t.toWord F d).ys.getD j.val 0)
-          (treeLeaf (t.toWord F d) j.val m.val s.val) with
-      | .inl wWord => ∃ w : IPAWitness (ZMod (F.order d)) (2 ^ k), w.toWord = wWord ∧
-          (F.rangeParamsOfVec d k gens).OpensVec ((F.rangeParamsOfVec d k gens).pVec t.A t.S
-            (t.leaf j m s).μ (t.y j) (t.z j m) (t.x j m s)) (t.y j) (t.leaf j m s).tHat w
-      | .inr relWord => F.IsVectorRelation d gens relWord := by
-    rw [F.treeLeaf_toWord d t j m s, Tree.toWord, list_ofFn_getD _ _ _ j.isLt, Fin.eta]
-    exact F.rangeExtractLeafWord_spec d gens (t.leaf j m s).vec (ht j m s).2
   split_ifs with hbf
   · obtain ⟨res, hresOpt⟩ := Option.isSome_iff_exists.mp hbf
-    obtain ⟨p, hpMem, hres⟩ := List.mem_map.mp (List.mem_of_find?_eq_some hresOpt)
-    have hp := mem_indexTriples.mp hpMem
-    have hsp := hleaf ⟨p.1, hp.1⟩ ⟨p.2.1, hp.2.1⟩ ⟨p.2.2, hp.2.2⟩
-    dsimp only [leafAtTriple] at hres
+    obtain ⟨⟨j, m, s⟩, hpMem, hres⟩ := List.mem_map.mp (List.mem_of_find?_eq_some hresOpt)
+    obtain ⟨hj, hm, hs⟩ := mem_indexTriples.mp hpMem
+    have hsp := F.leafAtTriple_spec d gens V t ht ⟨j, hj⟩ ⟨m, hm⟩ ⟨s, hs⟩
     rw [hres] at hsp
     cases res with
     | inl _ => exact absurd (List.find?_some hresOpt) (by simp)
@@ -852,21 +794,15 @@ private theorem rangeExtractIPAWord_spec (d : F.Desc) {k : ℕ}
       rw [hresOpt]
       simpa only [Option.getD_some, Sum.getRight?_inr]
   · have hnone := not_not.mp (mt Option.isSome_iff_ne_none.mpr hbf)
-    have hallInl (j : Fin (2 ^ k)) (m s : Fin 3) :
-        ∃ w : IPAWitness (ZMod (F.order d)) (2 ^ k),
-          F.rangeExtractLeafWord d (2 ^ k) ((t.toWord F d).ys.getD j.val 0)
-            (treeLeaf (t.toWord F d) j.val m.val s.val) = .inl w.toWord ∧
+    have hallInl (j : Fin (2 ^ k)) (m s : Fin 3) : ∃ w : IPAWitness (ZMod (F.order d)) (2 ^ k),
+        F.leafAtTriple d (2 ^ k) (t.toWord F d) (j.val, m.val, s.val) = .inl w.toWord ∧
           (F.rangeParamsOfVec d k gens).OpensVec ((F.rangeParamsOfVec d k gens).pVec t.A t.S
             (t.leaf j m s).μ (t.y j) (t.z j m) (t.x j m s)) (t.y j) (t.leaf j m s).tHat w := by
-      have hfalse := List.find?_eq_none.mp hnone _ (List.mem_map.mpr
-        ⟨(j.val, (m.val, s.val)), mem_indexTriples.mpr ⟨j.isLt, m.isLt, s.isLt⟩, rfl⟩)
-      have hsp := hleaf j m s
-      cases hval : F.rangeExtractLeafWord d (2 ^ k) ((t.toWord F d).ys.getD j.val 0)
-          (treeLeaf (t.toWord F d) j.val m.val s.val) with
-      | inr _ =>
-        dsimp only [leafAtTriple] at hfalse
-        rw [hval] at hfalse
-        simp at hfalse
+      have hfalse := List.find?_eq_none.mp hnone _ (List.mem_map_of_mem
+        ((mem_indexTriples (p := (j.val, m.val, s.val))).mpr ⟨j.isLt, m.isLt, s.isLt⟩))
+      have hsp := F.leafAtTriple_spec d gens V t ht j m s
+      cases hval : F.leafAtTriple d (2 ^ k) (t.toWord F d) (j.val, m.val, s.val) with
+      | inr _ => simp [hval] at hfalse
       | inl _ =>
         rw [hval] at hsp
         obtain ⟨w, rfl, hw⟩ := hsp
@@ -875,11 +811,11 @@ private theorem rangeExtractIPAWord_spec (d : F.Desc) {k : ℕ}
     refine F.rangeExtractClearWord_spec d gens V t vec
       (fun j m s => ⟨(ht j m s).1, hvecOpen j m s⟩) _ ?_
     rw [List.map_map]
-    refine List.map_congr_left fun p hpMem => ?_
+    refine List.map_congr_left fun ⟨j, m, s⟩ hpMem => ?_
     have hp := mem_indexTriples.mp hpMem
     rw [dite_eq_left_of_eq_true (eq_true hp)]
-    simp only [Function.comp_apply, leafAtTriple,
-      hvecEq ⟨p.1, hp.1⟩ ⟨p.2.1, hp.2.1⟩ ⟨p.2.2, hp.2.2⟩, Sum.getLeft?_inl, Option.getD_some]
+    simp only [Function.comp_apply, hvecEq ⟨j, hp.1⟩ ⟨m, hp.2.1⟩ ⟨s, hp.2.2⟩, Sum.getLeft?_inl,
+      Option.getD_some]
 
 /-- When `rangeExtractIPAWord` returns `.opening v γ` on an accepting range-proof transcript tree,
 `v < 2 ^ 2 ^ k`, `γ < F.order d`, and `(v, γ)` opens `V` under `(pp.g, pp.h)`. -/

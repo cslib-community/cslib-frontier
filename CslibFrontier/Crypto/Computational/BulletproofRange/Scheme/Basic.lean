@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme.TreeExtract
 public import CslibFrontier.Crypto.Protocols.BulletproofRange
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 
 /-!
 # Word-Level Bulletproofs Range Proof: Base Types and Vector-Relation Embeddings
@@ -27,9 +27,10 @@ over any `F : PrimeOrderGroupFamily`.
   `RangeIPATreeWord`, `encRangeIPALeafWord`, `encRangeIPAZNodeWord`, `encRangeIPAYNodeWord`,
   `encRangeIPATreeWord`, `Protocols.BulletproofRange.Tree.toWord`: word-level encodings of a
   range-proof transcript tree with `4 ^ k`-leaf IPA subtrees at every leaf.
-* `Cslib.Crypto.PrimeOrderGroupFamily.RangeExtractResultWord`, `encRangeExtractResultWord`:
-  word-level extraction output returning either an in-range opening `(v, γ)` or a unified
-  `VectorRelWord`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.RangeExtractResultWord`, `encRangeExtractResultWord`,
+  `RangeExtractResultWord.opening?`, `RangeExtractResultWord.relation?`: word-level extraction
+  output returning either an in-range opening `(v, γ)` or a unified `VectorRelWord`, with
+  polynomial-time constructors and projections.
 
 ## Main results
 
@@ -200,6 +201,35 @@ def encRangeExtractResultWord : RangeExtractResultWord ↪ List Bool where
     ComputableInPolyTime RangeExtractResultWord.relation
       encVectorRelWord encRangeExtractResultWord :=
   (ComputableInPolyTime.sumInr (encProd encNat encNat) encVectorRelWord).of_enc_eq fun _ => rfl
+
+/-- Extract `some (v, γ)` when the extractor returned `.opening v γ`, else `none`. -/
+@[expose] def RangeExtractResultWord.opening? : RangeExtractResultWord → Option (ℕ × ℕ)
+  | .opening v γ => some (v, γ)
+  | .relation _ => none
+
+/-- Extract `some rel` when the extractor returned `.relation rel`, else `none`. -/
+@[expose] def RangeExtractResultWord.relation? : RangeExtractResultWord → Option VectorRelWord
+  | .opening _ _ => none
+  | .relation rel => some rel
+
+/-- `RangeExtractResultWord.opening?` preserves polynomial-time computability. -/
+@[fun_prop] theorem computableInPolyTime_rangeExtractOpening? {α : Type} {enc : α ↪ List Bool}
+    {r : α → RangeExtractResultWord}
+    (hr : ComputableInPolyTime r enc encRangeExtractResultWord) :
+    ComputableInPolyTime (fun a => (r a).opening?) enc
+      (encSilentOption (encProd encNat encNat)) :=
+  let hsum : ComputableInPolyTime (fun a => (r a).toSum) enc
+      (encSum (encProd encNat encNat) encVectorRelWord) := hr.of_enc_eq fun _ => rfl
+  (ComputableInPolyTime.sumGetLeft? hsum).of_enc_eq fun a => by cases r a <;> rfl
+
+/-- `RangeExtractResultWord.relation?` preserves polynomial-time computability. -/
+@[fun_prop] theorem computableInPolyTime_rangeExtractRelation? {α : Type} {enc : α ↪ List Bool}
+    {r : α → RangeExtractResultWord}
+    (hr : ComputableInPolyTime r enc encRangeExtractResultWord) :
+    ComputableInPolyTime (fun a => (r a).relation?) enc (encSilentOption encVectorRelWord) :=
+  let hsum : ComputableInPolyTime (fun a => (r a).toSum) enc
+      (encSum (encProd encNat encNat) encVectorRelWord) := hr.of_enc_eq fun _ => rfl
+  (ComputableInPolyTime.sumGetRight? hsum).of_enc_eq fun a => by cases r a <;> rfl
 
 /-! ### Unified `IsVectorRelation` embedding for `(gVec, hVec, h)` and `(gVec, hVec, u)` -/
 
