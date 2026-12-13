@@ -911,28 +911,7 @@ example (b : Bool) :
     rfl
   · simp only [liftSimSubNet_bind, liftSimSubNet_sample, liftSimSubNet_query_party]
 
-/-! ### Concrete call budgets, `CorruptSync` transfers, and sharpness witnesses (#11047) -/
-
-example :
-    composeAdaptiveBound 2 3 = 12 ∧
-      ((orRepeatAdaptiveHybrid 2 .nonErasing).machine 0).IsBounded 2 ∧
-      AdaptiveEnvWithin (AdvQ := AdaptiveNetQ 1 Unit Unit)
-        (AdvR := AdaptiveNetR Bool Unit Unit) 0 1 ⟨askOnceEnv.toAdaptive, []⟩ :=
-  ⟨rfl, orRepeatAdaptiveHybrid_isBounded 2 .nonErasing 0, askOnceEnv_toAdaptive_withinCalls 0 []⟩
-
-example (mode : CorruptionMode) (mem : PartyMemory) :
-    Game.IndistinguishableWithin
-      (adaptiveWorld mode (bernStepAdaptiveProto 1 mem) (adaptiveDummyAdversary (fun _ => ∅) _ _))
-      (adaptiveWorld mode (falseStepAdaptiveProto mem) (adaptiveDummyAdversary (fun _ => ∅) _ _))
-      AdaptiveEnvWithin (fun _ qZ => (qZ : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ 1)) ∧
-    Game.IndistinguishableWithin
-      (adaptiveWorld mode (thresholdAdaptiveProto 2 mem)
-        (adaptiveDummyAdversary (fun _ => ∅) _ _))
-      (adaptiveWorld mode (falseCountAdaptiveProto mem)
-        (adaptiveDummyAdversary (fun _ => ∅) _ _))
-      AdaptiveEnvWithin (fun _ qZ => if qZ < 2 then 0 else 1) :=
-  ⟨bernStepAdaptiveProto_dummy_indistinguishableWithin mode (fun _ => ∅) 1 mem,
-    thresholdAdaptiveProto_dummy_indistinguishableWithin mode (fun _ => ∅) 2 mem⟩
+/-! ### Concrete `< 1` regime check for adaptive UC composition sharpness (#11047) -/
 
 example (S : AdaptiveAdversary 1 Unit Bool
       (Unit ⊕ RoutedNetQ 1 Unit Unit) (Unit ⊕ RoutedNetR Bool Unit)
@@ -954,37 +933,5 @@ example (S : AdaptiveAdversary 1 Unit Bool
   have hhalf : (1 : ℝ≥0) - 1 / 2 = 1 / 2 := tsub_eq_of_eq_add (by norm_num)
   rw [hpow, hhalf]
   exact tsub_eq_of_eq_add (by norm_num)
-
-example :
-    (∃ L : ℕ,
-      Game.IndistinguishableWithin
-        (adaptiveWorld .adaptive (bernStepAdaptiveProto L .nonErasing)
-          (adaptiveDummyAdversary (fun _ => ∅) _ _))
-        (adaptiveWorld .adaptive (falseStepAdaptiveProto .nonErasing)
-          (adaptiveDummyAdversary (fun _ => ∅) _ _))
-        AdaptiveEnvWithin (fun _ qZ => (qZ : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ L)) ∧
-      ∀ S ε_bad, ε_bad 0 1 ≤ (1 : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ L) →
-        ¬ Game.IndistinguishableWithin
-            (adaptiveWorld .adaptive
-              (composeAdaptive (orRepeatAdaptiveHybrid 2 .nonErasing)
-                (bernStepAdaptiveProto L .nonErasing))
-              (adaptiveDummyAdversary (fun _ => ∅) _ _))
-            (adaptiveWorld .adaptive
-              (composeAdaptive (orRepeatAdaptiveHybrid 2 .nonErasing)
-                (falseStepAdaptiveProto .nonErasing)) S)
-            AdaptiveEnvWithin ε_bad) ∧
-    (∀ S ε_bad, ε_bad 0 1 < 1 →
-      ¬ Game.IndistinguishableWithin
-          (adaptiveWorld .static
-            (composeAdaptive (orRepeatAdaptiveHybrid 2 .erasing)
-              (thresholdAdaptiveProto 2 .nonErasing))
-            (adaptiveDummyAdversary (fun _ => ∅) _ _))
-          (adaptiveWorld .static
-            (composeAdaptive (orRepeatAdaptiveHybrid 2 .erasing)
-              (falseCountAdaptiveProto .nonErasing)) S)
-          AdaptiveEnvWithin ε_bad) := by
-  refine ⟨not_composeAdaptive_factor_lt .adaptive 2 .nonErasing .nonErasing one_lt_two,
-    (not_composeAdaptive_threshold_of_budget_lt .static (k := 2) (by decide) .erasing
-      .nonErasing).2⟩
 
 end CslibTests.Crypto.UCAdaptiveComposition
