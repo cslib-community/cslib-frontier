@@ -18,7 +18,8 @@ import Mathlib.Tactic.Ring
 
 Resampling two disjoint blocks gives a quadrilateral. Its expected defect is
 twice the difference between the sum of the two pair variances and the pair
-variance of the union. In particular, the variances are subadditive.
+variance of the union. For overlapping blocks, sample four letters at each
+shared coordinate so that both diagonals still resample the full union.
 
 This grid calculation applies to uniform word resampling, a special case of the
 independent exchangeable pairs in [OpenAI2026HamiltonianPermanent].
@@ -26,7 +27,8 @@ independent exchangeable pairs in [OpenAI2026HamiltonianPermanent].
 ## Main results
 
 * `GridLaw.pv_eq_expect_slices` expresses pair variance by sampling slice settings first.
-* `GridLaw.pv_union_add_defect` computes the defect correction for two blocks.
+* `GridLaw.pv_union_add_defect` computes the defect correction for disjoint blocks.
+* `GridLaw.pv_union_le` gives subadditivity for arbitrary blocks.
 * `GridLaw.pv_le_sum_pv_singleton` bounds the cost of resampling a block by
   the sum of the costs of resampling individual coordinates.
 * `GridLaw.V_le_mul_V_one` gives the bound averaged over random active blocks.
@@ -123,13 +125,63 @@ theorem pv_union_add_defect {Y : Type*} [MetricSpace Y] (g : (ι → A) → Y)
     ← Finset.mul_expect, hdiag, hrev, hside, hrung] at h
   linarith
 
-/-- Pair variance is subadditive on disjoint blocks. -/
+/-- Read two words from a table of independent letters. Their labels agree exactly
+off the resampled block, so their expected squared distance is its pair variance. -/
+private theorem expect_dist_labels [Nonempty A] {Y : Type*} [MetricSpace Y]
+    (g : (ι → A) → Y) (S : Finset ι) (p q : ι → Bool × Bool)
+    (h : ∀ i, p i = q i ↔ i ∉ S) :
+    (𝔼 z : ι × Bool × Bool → A,
+      dist (g fun i => z (i, p i)) (g fun i => z (i, q i)) ^ 2) = pv g S := by
+  -- Complete the two labels to an injection by filling the unused slots outside S.
+  let r (i : ι) := if i ∈ S then q i else (!(p i).1, (p i).2)
+  have hr (i : ι) : p i ≠ r i := by
+    by_cases hi : i ∈ S
+    · simpa [r, hi] using mt (h i).mp (not_not.mpr hi)
+    · intro he
+      have := congrArg Prod.fst he
+      simp [r, hi] at this
+  let e : Bool × ι ↪ ι × Bool × Bool :=
+    ⟨fun x => (x.2, if x.1 then r x.2 else p x.2), by
+      rintro ⟨a, i⟩ ⟨b, j⟩ he
+      have hij : i = j := congrArg Prod.fst he
+      subst j
+      cases a <;> cases b <;> simp [hr i, (hr i).symm] at he ⊢⟩
+  let F (x : (ι → A) × (ι → A)) := dist (g x.1) (g (S.piecewise x.2 x.1)) ^ 2
+  let split := (Equiv.curry Bool ι A).trans (Equiv.boolArrowEquivProd (ι → A))
+  calc
+    _ = 𝔼 z, F (split (z ∘ e)) := by
+      refine expect_congr rfl fun z _ => ?_
+      have eq : S.piecewise (fun i => z (i, r i)) (fun i => z (i, p i)) =
+          (fun i => z (i, q i)) := by
+        funext i
+        by_cases hi : i ∈ S
+        · simp [hi, r]
+        · simp [hi, (h i).mpr hi]
+      exact congrArg (fun y => dist (g fun i => z (i, p i)) (g y) ^ 2) eq.symm
+    _ = 𝔼 x, F (split x) := Fintype.expect_comp_embedding e (fun x => F (split x))
+    _ = 𝔼 x, F x := Fintype.expect_equiv split _ _ fun _ => rfl
+    _ = pv g S := Fintype.expect_prod_type F
+
+/-- Pair variance is subadditive, including when the blocks overlap. -/
 theorem pv_union_le {Y : Type*} [MetricSpace Y] [CompleteCAT0Space Y] (g : (ι → A) → Y)
-    {S S' : Finset ι} (hd : Disjoint S S') : pv g (S ∪ S') ≤ pv g S + pv g S' := by
-  rw [← pv_union_add_defect g hd]
-  refine le_add_of_nonneg_right (div_nonneg ?_ (by norm_num))
-  exact expect_nonneg fun _ _ => expect_nonneg fun _ _ => expect_nonneg fun _ _ =>
+    (S S' : Finset ι) : pv g (S ∪ S') ≤ pv g S + pv g S' := by
+  rcases isEmpty_or_nonempty A with h | h
+  · have hd (x y : ι → A) : dist (g x) (g y) = 0 := by rw [Subsingleton.elim x y, dist_self]
+    simp [pv, hd]
+  -- Each bit changes on one block. In the overlap all four corners use distinct letters.
+  let a (_ : ι) := (false, false)
+  let b (i : ι) := (decide (i ∈ S), false)
+  let c (i : ι) := (decide (i ∈ S), decide (i ∈ S'))
+  let d (i : ι) := (false, decide (i ∈ S'))
+  let f (z : ι × Bool × Bool → A) (p : ι → Bool × Bool) := g fun i => z (i, p i)
+  have hq : 0 ≤ 𝔼 z, quadDefect (f z a) (f z b) (f z c) (f z d) :=
     expect_nonneg fun _ _ => quadDefect_nonneg _ _ _ _
+  simp only [quadDefect, f, expect_add_distrib, expect_sub_distrib] at hq
+  rw [expect_dist_labels g S a b, expect_dist_labels g S' b c,
+    expect_dist_labels g S c d, expect_dist_labels g S' d a,
+    expect_dist_labels g (S ∪ S') a c, expect_dist_labels g (S ∪ S') b d] at hq
+  · linarith
+  all_goals simp [a, b, c, d]
 
 /-- The cost of resampling a uniform word on a block is bounded by the sum of
 the costs for the individual coordinates. -/
@@ -139,7 +191,7 @@ theorem pv_le_sum_pv_singleton {Y : Type*} [MetricSpace Y] [CompleteCAT0Space Y]
   | empty => simp [pv]
   | @insert i T hi ih =>
     rw [Finset.sum_insert hi, ← Finset.singleton_union]
-    exact (pv_union_le g (Finset.disjoint_singleton_left.mpr hi)).trans (add_le_add_right ih _)
+    exact (pv_union_le g {i} T).trans (add_le_add_right ih _)
 
 variable {M : HadamardClass}
 
