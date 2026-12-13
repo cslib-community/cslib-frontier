@@ -7,8 +7,11 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.IntegerPower.Search
+public import CslibFrontier.Algorithms.IntegerPower.Basic
+public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.Analysis.Normed.Module.Normalize
+import CslibFrontier.Algorithms.IntegerPower.Search
+import CslibFrontier.Foundations.Analysis.InnerProductSpace.RankOnePerturbation
 
 /-!
 # Rank-one approximation by the exact integer power search
@@ -31,7 +34,7 @@ open scoped RealInnerProductSpace
 normalization is within squared distance `8 (r/k)²` of the signal direction, up to sign. -/
 theorem recoveredVector_alignment {n : ℕ} (M : Matrix (Fin n) (Fin n) ℤ) {k : ℕ}
     (hk : 0 < k) (hM : (M.map (Int.castRingHom ℝ)).IsHermitian)
-    {v : EuclideanSpace ℝ (Fin n)} (hv : ‖v‖ = 1) {a r : ℝ} (hr : 0 ≤ r)
+    {v : EuclideanSpace ℝ (Fin n)} (hv : ‖v‖ = 1) {a r : ℝ}
     (hgain : 2 * ((k : ℝ) ^ 2 / 4) ≤
       ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (M.map (Int.castRingHom ℝ)) v‖ ^ 2)
     (hresidual : ∀ y : EuclideanSpace ℝ (Fin n),
@@ -66,7 +69,7 @@ theorem recoveredVector_alignment {n : ℕ} (M : Matrix (Fin n) (Fin n) ℤ) {k 
     rw [hw]
     exact toLp_powerVector M (c.steps + 1) c.seed
   rw [hwcast, NormedSpace.normalize]
-  exact exists_sign_normalize_sub_sq_le_of_growth hv hz (Nat.cast_pos.mpr hk) hr
+  exact exists_sign_normalize_sub_sq_le_of_growth hv hz (Nat.cast_pos.mpr hk)
     (by rw [hzT]; exact hresidual y) hgrowth'
 
 end Cslib.Algorithms.IntegerPower

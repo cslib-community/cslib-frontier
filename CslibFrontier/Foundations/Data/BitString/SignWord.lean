@@ -30,8 +30,10 @@ real inner product space, such as the Cauchy–Schwarz inequality, apply to Bool
 
 * `Cslib.BitString.inner_signWord`: inner products of sign vectors are sign correlations.
 * `Cslib.BitString.norm_signWord_sq`: a sign vector has squared norm `|X|`.
+* `Cslib.BitString.norm_normalize_signWord`: a normalized sign vector on a nonempty domain is unit.
 * `Cslib.BitString.hammingDist_signRound_le_card_mul_norm_sub_sq`: Euclidean approximation
   to a normalized sign word bounds the number of rounding errors.
+* `Cslib.BitString.exists_eq_or_not_hammingDist_signRound_le`: signed-orientation rounding bound.
 -/
 
 public section
@@ -71,6 +73,13 @@ theorem norm_signWord_sq (f : X → Bool) : ‖signWord f‖ ^ 2 = Fintype.card 
 /-- The norm of a sign vector is the square root of its number of coordinates. -/
 theorem norm_signWord (f : X → Bool) : ‖signWord f‖ = Real.sqrt (Fintype.card X) := by
   rw [← norm_signWord_sq f, Real.sqrt_sq (norm_nonneg _)]
+
+/-- A normalized sign vector on a nonempty finite domain has unit Euclidean norm. -/
+theorem norm_normalize_signWord [Nonempty X] (f : X → Bool) :
+    ‖NormedSpace.normalize (signWord f)‖ = 1 :=
+  NormedSpace.norm_normalize (norm_pos_iff.mp (by
+    rw [norm_signWord]
+    exact Real.sqrt_pos.mpr (Nat.cast_pos.mpr Fintype.card_pos)))
 
 /-- Coordinates of the normalized sign vector. -/
 @[simp] theorem normalize_signWord_apply (f : X → Bool) (x : X) :
@@ -141,5 +150,21 @@ theorem hammingDist_signRound_le_card_mul_norm_sub_sq
       mul_inv_cancel₀ (Nat.cast_ne_zero.mpr hzero)]
   simpa only [← mul_assoc, hcard, one_mul] using
     mul_le_mul_of_nonneg_left h (Nat.cast_nonneg (Fintype.card X))
+
+/-- Rounding an approximation to either sign orientation of a normalized sign word makes at most
+the domain cardinality times its squared Euclidean error in mistakes relative to `g` or `!g`. -/
+theorem exists_eq_or_not_hammingDist_signRound_le (g : X → Bool) (x : EuclideanSpace ℝ X)
+    {s ε : ℝ} (hs : s = 1 ∨ s = -1)
+    (hclose : ‖x - s • NormedSpace.normalize (signWord g)‖ ^ 2 ≤ ε) :
+    ∃ g' : X → Bool, (g' = g ∨ g' = fun i => !g i) ∧
+      (hammingDist (signRound x) g' : ℝ) ≤ Fintype.card X * ε := by
+  have hstep (g' : X → Bool) (h : ‖x - NormedSpace.normalize (signWord g')‖ ^ 2 ≤ ε) :
+      (hammingDist (signRound x) g' : ℝ) ≤ Fintype.card X * ε :=
+    (hammingDist_signRound_le_card_mul_norm_sub_sq g' x).trans
+      (mul_le_mul_of_nonneg_left h (Nat.cast_nonneg _))
+  rcases hs with rfl | rfl
+  · exact ⟨g, Or.inl rfl, hstep g (by simpa only [one_smul] using hclose)⟩
+  · exact ⟨fun i => !g i, Or.inr rfl, hstep _ (by
+      simpa only [neg_one_smul, signWord_not, NormedSpace.normalize_neg] using hclose)⟩
 
 end Cslib.BitString

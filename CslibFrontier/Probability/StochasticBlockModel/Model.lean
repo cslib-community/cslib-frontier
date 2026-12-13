@@ -260,12 +260,13 @@ structure Instance (n : ℕ) where
 those labels. This is the hidden-state search experiment, with no labels given to the solver. -/
 theorem searchProblem_failure_le_of_fixedLabels
     (prior : PMF (Fin n → Bool)) (solve : SimpleGraph (Fin n) → Fin n → Bool)
-    {error : ℝ} (herror : 0 ≤ error)
+    {error : ℝ}
     (hsolve : ∀ labels : Fin n → Bool,
       ((coinLaw p q labels).toOuterMeasure {ω |
         ¬ (solve (sample ω) = labels ∨ solve (sample ω) = fun i => !labels i)}).toReal ≤ error) :
     ((searchProblem p q prior).experiment (fun G => PMF.pure (solve G)) false).toReal ≤
       error := by
+  have herror : 0 ≤ error := ENNReal.toReal_nonneg.trans (hsolve fun _ => false)
   rw [DistributionalSearchProblem.experiment_pure_false]
   have h := PMF.toOuterMeasure_bind_failure_toReal_le prior
     (fun labels => (graphLaw p q labels).map fun graph => (⟨labels, graph⟩ : Instance n))
@@ -277,5 +278,9 @@ theorem searchProblem_failure_le_of_fixedLabels
   simpa only [Set.compl_univ, MeasureTheory.measure_empty, ENNReal.toReal_zero, zero_add,
     searchProblem, instanceDistribution, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
     PMF.map, Function.comp_def] using h
+
+-- Equal within-community and between-community probabilities reveal no labels in the law.
+private example {n : ℕ} (p : I) (g h : Fin n → Bool) : graphLaw p p g = graphLaw p p h := by
+  simp [graphLaw, coinLaw, edgeProbability]
 
 end Cslib.Probability.StochasticBlockModel

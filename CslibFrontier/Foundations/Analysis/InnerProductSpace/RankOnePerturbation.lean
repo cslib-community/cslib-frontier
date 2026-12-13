@@ -154,23 +154,30 @@ theorem exists_sign_normalize_sub_sq_le_of_relative_error {z v : E}
 the input norm into normalized squared distance at most `8 (r/k)²` from one of the two
 unit directions of the rank-one part. -/
 theorem exists_sign_normalize_sub_sq_le_of_growth {y z v : E}
-    (hv : ‖v‖ = 1) (hz : z ≠ 0) {a k r : ℝ} (hk : 0 < k) (hr : 0 ≤ r)
+    (hv : ‖v‖ = 1) (hz : z ≠ 0) {a k r : ℝ} (hk : 0 < k)
     (herror : ‖z - a • v‖ ≤ r * ‖y‖)
     (hgain : k ^ 2 * ‖y‖ ^ 2 ≤ 4 * ‖z‖ ^ 2) :
     ∃ s : ℝ, (s = 1 ∨ s = -1) ∧
       ‖‖z‖⁻¹ • z - s • v‖ ^ 2 ≤ 8 * (r / k) ^ 2 := by
-  have hnormgain : k * ‖y‖ ≤ 2 * ‖z‖ := by
-    apply (sq_le_sq₀ (mul_nonneg hk.le (norm_nonneg _)) (by positivity)).mp
-    nlinarith [hgain]
-  have hrelative : ‖z - a • v‖ ≤ (2 * (r / k)) * ‖z‖ := by
-    calc ‖z - a • v‖ ≤ r * ‖y‖ := herror
-      _ = (r / k) * (k * ‖y‖) := by field_simp
-      _ ≤ (r / k) * (2 * ‖z‖) :=
-        mul_le_mul_of_nonneg_left hnormgain (div_nonneg hr hk.le)
-      _ = _ := by ring
-  obtain ⟨s, hs, hdist⟩ := exists_sign_normalize_sub_sq_le_of_relative_error hv hz
-    (by positivity : 0 ≤ 2 * (r / k)) hrelative
-  exact ⟨s, hs, by nlinarith only [hdist]⟩
+  by_cases hy : y = 0
+  · simp only [hy, norm_zero, mul_zero] at herror
+    obtain ⟨s, hs, hdist⟩ := exists_sign_normalize_sub_sq_le_of_relative_error hv hz le_rfl
+      (by simpa only [zero_mul] using herror)
+    exact ⟨s, hs, (by simpa using hdist : ‖‖z‖⁻¹ • z - s • v‖ ^ 2 ≤ 0).trans (by positivity)⟩
+  · have hr : 0 ≤ r := nonneg_of_mul_nonneg_left ((norm_nonneg _).trans herror)
+      (norm_pos_iff.mpr hy)
+    have hnormgain : k * ‖y‖ ≤ 2 * ‖z‖ := by
+      apply (sq_le_sq₀ (mul_nonneg hk.le (norm_nonneg _)) (by positivity)).mp
+      nlinarith [hgain]
+    have hrelative : ‖z - a • v‖ ≤ (2 * (r / k)) * ‖z‖ := by
+      calc ‖z - a • v‖ ≤ r * ‖y‖ := herror
+        _ = (r / k) * (k * ‖y‖) := by field_simp
+        _ ≤ (r / k) * (2 * ‖z‖) :=
+          mul_le_mul_of_nonneg_left hnormgain (div_nonneg hr hk.le)
+        _ = _ := by ring
+    obtain ⟨s, hs, hdist⟩ := exists_sign_normalize_sub_sq_le_of_relative_error hv hz
+      (by positivity : 0 ≤ 2 * (r / k)) hrelative
+    exact ⟨s, hs, by nlinarith only [hdist]⟩
 
 namespace LinearMap
 

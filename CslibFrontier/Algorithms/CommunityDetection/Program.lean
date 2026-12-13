@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.CommunityDetection.Algorithm
 public import CslibFrontier.Computability.PolyTime.Graph.Dense
 import CslibFrontier.Algorithms.IntegerPower.Program
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.PolyTime.Int.MatrixPower
 import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!

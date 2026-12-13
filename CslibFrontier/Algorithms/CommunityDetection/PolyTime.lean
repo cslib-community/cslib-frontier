@@ -9,11 +9,14 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.CommunityDetection.Program
-public import CslibFrontier.Algorithms.CommunityDetection.PowerAnalysis
+public import CslibFrontier.Probability.StochasticBlockModel.Model
 public import CslibFrontier.Computability.Probabilistic.PPT
+public import Mathlib.Analysis.SpecialFunctions.Exp
+import CslibFrontier.Algorithms.CommunityDetection.PowerAnalysis
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Probability.StochasticBlockModel.Recovery
 import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -116,7 +119,7 @@ private theorem power_size_parameters {D n : ℕ} {d : ℝ}
 open scoped Classical in
 private theorem recoverInput_correct_on_good_events {n : ℕ}
     (params : PowerParameters) (p q : I) (g : Fin n → Bool) (ω : Coins n)
-    (hpq : (q : ℝ) < p) (hresolution : 32 ≤ (params.resolution : ℝ) * gap p q)
+    (hresolution : 32 ≤ (params.resolution : ℝ) * gap p q)
     (hcenter_le : params.center ≤ params.resolution ^ 2)
     (hcenter : |(params.resolution : ℝ) ^ 2 * midpoint p q - params.center| ≤ 1)
     (hsize : 2 * params.resolution ^ 2 + 25 * params.resolution ^ 3 ≤ n)
@@ -128,12 +131,10 @@ private theorem recoverInput_correct_on_good_events {n : ℕ}
     (fun i : Fin n =>
       (recoverInput params (DenseGraphInput.ofGraph (sample ω))).getD i.val false) =
         fun i => !g i := by
-  have hD : 0 < params.resolution := by
-    by_contra h
-    have hz : params.resolution = 0 := Nat.eq_zero_of_not_pos h
-    norm_num [hz] at hresolution
+  have hD : 0 < params.resolution := Nat.pos_of_ne_zero fun h => by
+    norm_num [h] at hresolution
   have hd : gap p q ≤ 1 / 2 := by dsimp [gap]; linarith [p.property.2, q.property.1]
-  obtain ⟨hn, hbudget⟩ := power_size_parameters hD hresolution hd hsize
+  obtain ⟨_, hbudget⟩ := power_size_parameters hD hresolution hd hsize
   simp only [recoverInput_ofGraph, List.getD_ofFn]
   have hrecover :
       @recoverPower n params (sample ω) (fun _ _ => Classical.propDecidable _) =
@@ -141,15 +142,15 @@ private theorem recoverInput_correct_on_good_events {n : ℕ}
     congrArg (fun d : DecidableRel (sample ω).Adj => @recoverPower n params (sample ω) d)
       (Subsingleton.elim _ _)
   simp only [hrecover]
-  exact recoverPower_sample_eq_or_not_of_bounds params p q g ω hn hpq hD hcenter_le hcenter
-    ((5 / 2) * sqrt n) (by positivity) hnoise (by linarith) hbudget hmargin
+  exact recoverPower_sample_eq_or_not_of_bounds params p q g ω hcenter_le hcenter
+    ((5 / 2) * sqrt n) hnoise (by linarith) hbudget hmargin
 
 open scoped Classical in
 /-- The actual finite integer program recovers the SBM labels up to swap with the stated
 failure bound whenever its fixed centering parameters and the graph size satisfy these explicit
 sufficient inequalities. Its runtime certificate is unconditional and supplied by `Program`. -/
 theorem recoverInput_failure_le {n : ℕ} (params : PowerParameters) (p q : I)
-    (prior : PMF (Fin n → Bool)) (hpq : (q : ℝ) < p)
+    (prior : PMF (Fin n → Bool))
     (hresolution : 32 ≤ (params.resolution : ℝ) * gap p q)
     (hcenter_le : params.center ≤ params.resolution ^ 2)
     (hcenter : |(params.resolution : ℝ) ^ 2 * midpoint p q - params.center| ≤ 1)
@@ -158,13 +159,13 @@ theorem recoverInput_failure_le {n : ℕ} (params : PowerParameters) (p q : I)
       (fun G => PMF.pure (fun i : Fin n =>
         (recoverInput params (DenseGraphInput.ofGraph G)).getD i.val false)) false).toReal ≤
       2 * exp (-(n : ℝ)) + 2 * n * exp (-(gap p q) ^ 2 * n / 2) := by
+  have hd : 0 < gap p q := pos_of_mul_pos_right (by linarith) (Nat.cast_nonneg _)
   apply searchProblem_failure_le_of_fixedLabels p q prior
     (fun G i => (recoverInput params (DenseGraphInput.ofGraph G)).getD i.val false)
-    (by positivity)
   intro g
-  apply coinLaw_failure_le_of_noise_margin p q g _ (by dsimp [gap]; linarith)
+  apply coinLaw_failure_le_of_noise_margin p q g _ hd.le
   intro ω hnoise hmargin hfail
-  exact hfail (recoverInput_correct_on_good_events params p q g ω hpq hresolution
+  exact hfail (recoverInput_correct_on_good_events params p q g ω hresolution
     hcenter_le hcenter hsize hnoise hmargin)
 
 open scoped Classical in
@@ -188,7 +189,32 @@ theorem exists_recoverInput_ppt_tendsto_failure (p q : I) (hpq : (q : ℝ) < p) 
     (fun n G i => (recoverInput params (DenseGraphInput.ofGraph G)).getD i.val false) prior hpq
   filter_upwards [eventually_ge_atTop (2 * D ^ 2 + 25 * D ^ 3)] with n hn
   intro g ω hnoise hmargin
-  exact recoverInput_correct_on_good_events params p q g ω hpq hresolution
+  exact recoverInput_correct_on_good_events params p q g ω hresolution
     hcenter_le hcenter hn hnoise hmargin
+
+open scoped Classical in
+-- Non-vacuity check: at p = 3/4, q = 1/4, D = 128, c = 8192, n = 52461568, failure is < 1.
+private example (prior : PMF (Fin 52461568 → Bool)) :
+    let within : I := ⟨3 / 4, by constructor <;> norm_num⟩
+    let between : I := ⟨1 / 4, by constructor <;> norm_num⟩
+    ((searchProblem within between prior).experiment
+      (fun G => PMF.pure (fun i : Fin 52461568 =>
+        (recoverInput ⟨128, 8192⟩ (DenseGraphInput.ofGraph G)).getD i.val false)) false).toReal <
+      1 := by
+  intro within between
+  have h := recoverInput_failure_le ⟨128, 8192⟩ within between prior
+    (by norm_num [gap, within, between]) (by norm_num)
+    (by norm_num [Cslib.Probability.StochasticBlockModel.midpoint, within, between]) (by norm_num)
+  refine h.trans_lt ?_
+  norm_num [gap, within, between]
+  have h1 : 2 * exp (-52461568) < 1 / 2 := by
+    rw [exp_neg, ← div_eq_mul_inv, div_lt_iff₀ (exp_pos _)]
+    linarith [add_one_le_exp (52461568 : ℝ)]
+  have h2 : 104923136 * exp (-1639424) < 1 / 2 := by
+    have hexp := sum_le_exp_of_nonneg (by norm_num : (0 : ℝ) ≤ 1639424) 3
+    norm_num [Finset.sum_range_succ, Nat.factorial] at hexp
+    rw [exp_neg, ← div_eq_mul_inv, div_lt_iff₀ (exp_pos _)]
+    linarith
+  linarith
 
 end Cslib.Algorithms.CommunityDetection

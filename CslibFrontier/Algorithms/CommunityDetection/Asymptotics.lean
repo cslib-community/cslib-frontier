@@ -62,6 +62,6 @@ theorem tendsto_searchProblem_recoverSpectral_failure (p q : I)
     congrArg (fun d : DecidableRel (sample ω).Adj => @recoverSpectral n p q (sample ω) d)
       (Subsingleton.elim _ _)
   simp only [hrecover]
-  exact recoverSpectral_sample_eq_or_not p q g ω hpq hn hnoise hmargin
+  exact recoverSpectral_sample_eq_or_not p q g ω hn hnoise hmargin
 
 end Cslib.Algorithms.CommunityDetection

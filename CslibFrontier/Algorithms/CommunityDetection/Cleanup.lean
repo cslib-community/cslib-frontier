@@ -27,6 +27,7 @@ matrix used for cleanup; no independence or additional sample is needed by this 
 ## Main results
 
 * `Cslib.Algorithms.CommunityDetection.cleanup_eq_of_margin`: row margins correct label errors.
+* `Cslib.Algorithms.CommunityDetection.cleanup_eq_or_not_of_margin`: swap-invariant cleanup.
 -/
 
 public section
@@ -82,5 +83,22 @@ theorem cleanup_eq_of_margin {M : Matrix α α ℝ} {h g : α → Bool} {C : ℝ
     have hnegative : (∑ j, M i j * signVal (h j)) < 0 := by
       linarith [(abs_le.mp he).2]
     simp [hnegative]
+
+/-- Swap-invariant deterministic cleanup: if `h` is close to either `g` or `!g` relative to the
+true-label row margins of `g`, then one weighted vote recovers `g` up to global swap. -/
+theorem cleanup_eq_or_not_of_margin {M : Matrix α α ℝ} {h g g' : α → Bool} {C : ℝ}
+    (hg' : g' = g ∨ g' = fun i => !g i) (hM : ∀ i j, |M i j| ≤ C)
+    (hmargin : ∀ i, 2 * C * (hammingDist h g' : ℝ) <
+      signVal (g i) * ∑ j, M i j * signVal (g j)) :
+    cleanup M h = g ∨ cleanup M h = fun i => !g i := by
+  have hmargin' (i : α) : 2 * C * (hammingDist h g' : ℝ) <
+      signVal (g' i) * ∑ j, M i j * signVal (g' j) := by
+    rcases hg' with rfl | rfl
+    · exact hmargin i
+    · simpa only [signVal_not, mul_neg, sum_neg_distrib, neg_mul, neg_neg] using hmargin i
+  have hcorrect := cleanup_eq_of_margin hM hmargin'
+  rcases hg' with rfl | rfl
+  · exact Or.inl hcorrect
+  · exact Or.inr hcorrect
 
 end Cslib.Algorithms.CommunityDetection

@@ -121,8 +121,8 @@ private theorem coinLaw_low_margin_le (p q : I) (g : Fin n → Bool)
   have htail := PMF.pi_abs_sum_mul_ge_le_of_centered
     (fun e : Fin n × Fin n => PMF.coin (edgeProbability p q g e.1 e.2)) score
     (rowCoeff g i) (fun e => sum_coin_mul_centeredBitVal _)
-    (by norm_num : (0 : ℝ) < 1) (fun e => abs_centeredBitVal_sub_le_one _)
-    hn.le (sum_rowCoeff_sq_le g i) (show 0 ≤ gap p q * n / 2 by positivity)
+    (fun e => abs_centeredBitVal_sub_le_one _)
+    (sum_rowCoeff_sq_le g i) (show 0 ≤ gap p q * n / 2 by positivity)
   have hsub : {ω : Coins n |
       BitString.signVal (g i) *
         ∑ j, shiftedCenteredAdjacency p q (sample ω) i j * BitString.signVal (g j) ≤

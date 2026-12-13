@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.IntegerPower.Approximation
 public import CslibFrontier.Algorithms.PlantedClique.Algorithm
 public import CslibFrontier.Algorithms.PlantedClique.Indicator
+import CslibFrontier.Foundations.Analysis.InnerProductSpace.RankOnePerturbation
 
 /-!
 # Deterministic correctness of spectral planted-clique recovery
@@ -56,8 +57,7 @@ theorem approximateSet_overlap (M : Matrix (Fin n) (Fin n) ℤ) (S : Finset (Fin
   have hsignal : ‖T u - (S.card : ℝ) • u‖ ≤ (S.card : ℝ) / 16 := by
     simpa only [real_inner_self_eq_norm_sq, hu, one_pow, mul_one] using hresidual u
   have hgain := LinearMap.half_sq_le_norm_apply_sq (T := T.toLinearMap) hu hk hsignal
-  obtain ⟨s, hs, hclose⟩ := recoveredVector_alignment M hS.card_pos hM hu
-    (by positivity) hgain hresidual
+  obtain ⟨s, hs, hclose⟩ := recoveredVector_alignment M hS.card_pos hM hu hgain hresidual
   have hratio : (S.card : ℝ) / 16 / (S.card : ℝ) = 1 / 16 := by
     field_simp [hk.ne']
   rw [hratio] at hclose

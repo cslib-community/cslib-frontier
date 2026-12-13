@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.IntegerPower.Basic
-public import CslibFrontier.Foundations.Analysis.InnerProductSpace.RankOnePerturbation
 public import Mathlib.Analysis.CStarAlgebra.Matrix
+import CslibFrontier.Foundations.Analysis.InnerProductSpace.RankOnePerturbation
 import Mathlib.Analysis.Matrix.Hermitian
 import Mathlib.Tactic.Linarith
 

@@ -132,14 +132,12 @@ theorem pi_opNorm_symmetric_gt_le {n : ℕ} {α : (Fin n × Fin n) → Type*}
         |inner ℝ (Matrix.toEuclideanCLM (𝕜 := ℝ) (M ω) x) x|}).toReal
         ≤ 2 * exp (-((7 * c * sqrt n / 8) ^ 2) / L ^ 2) := by
     simp_rw [inner_eq_sum score _ _ (hM _) x]
-    convert pi_abs_sum_mul_ge_le_of_centered p score (quadraticCoeff x) hmean hL hosc
-      (by norm_num : (0 : ℝ) ≤ 2) (sum_quadraticCoeff_sq_le x hx)
-      (by positivity : 0 ≤ 7 * c * sqrt (n : ℝ) / 8) using 1
+    convert pi_abs_sum_mul_ge_le_of_centered p score (quadraticCoeff x) hmean hosc
+      (sum_quadraticCoeff_sq_le x hx) (by positivity : 0 ≤ 7 * c * sqrt (n : ℝ) / 8) using 1
     congr 2
     field_simp [hL.ne']
   have hbound := toOuterMeasure_opNorm_gt_le_of_quadratic_tail (pi p) M hsymm
-    (q := 16) (by norm_num) (by positivity : 0 ≤ 7 * c * sqrt (n : ℝ) / 8)
-    (by positivity) htail
+    (q := 16) (by norm_num) (by positivity : 0 ≤ 7 * c * sqrt (n : ℝ) / 8) htail
   norm_num only [Nat.cast_ofNat] at hbound
   rw [show (7 * c * sqrt n / 8) / ((7 : ℝ) / 8) = c * sqrt n by ring] at hbound
   have hsize : (33 : ℝ) ^ n ≤ exp ((7 : ℝ) / 2 * n) := by

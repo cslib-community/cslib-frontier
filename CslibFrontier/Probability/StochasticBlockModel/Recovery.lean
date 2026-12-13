@@ -8,9 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Probability.StochasticBlockModel.RandomMatrix
-public import CslibFrontier.Probability.StochasticBlockModel.Concentration
+public import CslibFrontier.Probability.StochasticBlockModel.Model
+public import Mathlib.Analysis.CStarAlgebra.Matrix
+public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Topology.Instances.ENNReal.Lemmas
+import CslibFrontier.Probability.StochasticBlockModel.RandomMatrix
+import CslibFrontier.Probability.StochasticBlockModel.Concentration
 import CslibFrontier.Probability.PMF.Event
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -106,7 +109,7 @@ theorem tendsto_searchProblem_failure_of_eventually_noise_margin (p q : I)
   refine squeeze_zero' (Eventually.of_forall fun _ => ENNReal.toReal_nonneg) ?_
     (tendsto_dense_error hd)
   filter_upwards [hcorrect] with n hn
-  apply searchProblem_failure_le_of_fixedLabels p q (prior n) (solve n) (by positivity)
+  apply searchProblem_failure_le_of_fixedLabels p q (prior n) (solve n)
   intro g
   exact coinLaw_failure_le_of_noise_margin p q g _ hd.le
     (fun ω hnoise hmargin hfail => hfail (hn g ω hnoise hmargin))

@@ -147,7 +147,7 @@ arbitrary-prior statement in [Final.lean](Final.lean) is:
 ```lean
 open scoped Classical in
 theorem searchProblem_recoverSpectral_failure_le (p q : I)
-    (prior : PMF (Fin n → Bool)) (hpq : (q : ℝ) < p)
+    (prior : PMF (Fin n → Bool))
     (hsize : 200 < (gap p q) ^ 3 * (n : ℝ)) :
     ((searchProblem p q prior).experiment
       (fun G => PMF.pure (recoverSpectral p q G)) false).toReal ≤
@@ -155,10 +155,10 @@ theorem searchProblem_recoverSpectral_failure_le (p q : I)
           2 * n * exp (-(gap p q) ^ 2 * n / 2)
 ```
 
-These are conservative sufficient conditions, not optimized constants. The checked client
-[CommunityDetection.lean](../../../CslibFrontierTests/CommunityDetection.lean) applies this
-theorem at $p=3/4$, $q=1/4$, $n=12{,}864$, where $d^3n=201>200$.
-That client checks a theorem application; it does not execute an eigensolver on that graph.
+These are conservative sufficient conditions, not optimized constants. An inline `private example`
+in [Final.lean](Final.lean) applies this theorem at $p=3/4$, $q=1/4$, $n=12{,}864$ (where
+$d^3n=201>200$) and proves the resulting failure bound is strictly below $1$.
+That example checks a theorem application; it does not execute an eigensolver on that graph.
 
 ## 2. Relation to the paper literature
 
@@ -337,10 +337,9 @@ $$
 \quad\text{equivalently}\quad d^3n>200.
 $$
 
-Because $0<d\le1/2$, the same size condition implies the required spectral separation
-$5\sqrt n\le dn$. The private arithmetic lemma `dense_parameters` checks both implications.
-`coinLaw_recoverSpectral_failure_le` puts the failure event inside the union of the two bad
-events. `searchProblem_failure_le_of_fixedLabels` then averages the conditional result over
+The private arithmetic lemma `dense_parameters` checks the positivity of $n$ and this margin
+budget. `coinLaw_recoverSpectral_failure_le` puts the failure event inside the union of the two
+bad events. `searchProblem_failure_le_of_fixedLabels` then averages the conditional result over
 any supplied prior.
 
 For fixed $d>0$, the size condition eventually holds and both exponential terms tend to zero.
@@ -443,9 +442,9 @@ the same failure estimate $2e^{-n}+2n e^{-d^2n/2}$. For fixed $D$, the size cond
 holds. This establishes the computational theorem without assuming an eigensolver, a spectral
 gap for a supplied instance, or an efficient sampler for the prior.
 
-The checked finite native client takes $p=3/4$, $q=1/4$, $D=128$, $c=8192$, and
-$n=52{,}461{,}568=2D^2+25D^3$. It checks the actual program's probability theorem under
-an arbitrary prior; the separate four-vertex client executes the program.
+An inline `private example` in [PolyTime.lean](PolyTime.lean) takes $p=3/4$, $q=1/4$, $D=128$,
+$c=8192$, and $n=52{,}461{,}568=2D^2+25D^3$, verifying that the actual program's finite failure
+bound is strictly below $1$ under any prior; the separate four-vertex client executes the program.
 
 ### Native resource accounting
 
@@ -482,12 +481,14 @@ varying encoded probability parameters would be additional results.
 | Native computation | Existing `ComputableInPolyTime`, `IsPPTOn`, and the deterministic-to-PPT bridge; native binary integer arithmetic, row tables, bounded iteration, and list search. The planted-clique power search and its alignment proof are extracted into shared modules. |
 | Graph representation | Shared `DenseGraphInput` with native lookup and a canonical graph-presentation inverse. Planted clique delegates to it while retaining its original three-field encoding: encoded words unchanged. |
 
-The ordinary-import clients check the exact-signal cleanup, the full native theorem, and
-equality of graph laws when $p=q$. The latter confirms that the model does not reveal labels
-merely through their representation. The
+Inline `private example` checks in [Model.lean](../../Probability/StochasticBlockModel/Model.lean),
+[Final.lean](Final.lean), and [PolyTime.lean](PolyTime.lean) verify equality of graph laws when
+$p=q$ (confirming that the model does not reveal labels merely through their representation) and
+non-vacuous `< 1` failure bounds at $p=3/4$, $q=1/4$. The
 [program client](../../../CslibFrontierTests/CommunityDetectionProgram.lean) executes the
 complete algorithm on two disjoint edges and obtains the correct two communities, checks the
-empty-input path, and applies the native certificate and exact representation bridge.
+empty-input path, and instantiates the native polynomial-time and asymptotic theorems via
+ordinary `module` imports.
 
 ## 7. Scope and remaining directions
 

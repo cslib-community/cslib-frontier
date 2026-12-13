@@ -39,13 +39,14 @@ The finite net has radius `1 / q`, with `q > 2`. -/
 theorem toOuterMeasure_opNorm_gt_le_of_quadratic_tail {Ω : Type*} {n : ℕ}
     (p : PMF Ω) (M : Ω → Matrix (Fin n) (Fin n) ℝ)
     (hsymm : ∀ ω, (Matrix.toEuclideanCLM (𝕜 := ℝ) (M ω)).toLinearMap.IsSymmetric)
-    {q : ℕ} (hq : 2 < q) {t b : ℝ} (ht : 0 ≤ t) (hb : 0 ≤ b)
+    {q : ℕ} (hq : 2 < q) {t b : ℝ} (ht : 0 ≤ t)
     (htail : ∀ x : EuclideanSpace ℝ (Fin n), ‖x‖ ≤ 1 →
       (p.toOuterMeasure {ω | t ≤ |inner ℝ (Matrix.toEuclideanCLM (𝕜 := ℝ) (M ω) x) x|}).toReal
         ≤ b) :
     (p.toOuterMeasure {ω | t / (1 - 2 / (q : ℝ)) <
       ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (M ω)‖}).toReal ≤ (2 * q + 1 : ℝ) ^ n * b := by
   classical
+  have hb : 0 ≤ b := ENNReal.toReal_nonneg.trans (htail 0 (by simp))
   obtain ⟨s, hcard, hs, hnet⟩ :=
     NormedSpace.exists_natInverseNet (EuclideanSpace ℝ (Fin n)) q (by omega)
   have hcard' : (s.card : ℝ) ≤ (2 * q + 1 : ℝ) ^ n := by

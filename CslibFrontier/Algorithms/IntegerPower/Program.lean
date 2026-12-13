@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.IntegerPower.Basic
-public import CslibFrontier.Computability.PolyTime.Int.MatrixPower
+public import CslibFrontier.Computability.PolyTime.Int.Table
+import CslibFrontier.Computability.PolyTime.Int.MatrixPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.PolyTime
 
