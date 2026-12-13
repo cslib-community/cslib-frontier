@@ -557,4 +557,54 @@ example (f : List Bool → ProbComp Bool) (hf : IsPPTOn encBits encBool f) :
         pure (!bit)).run p.1) := by
   ppt
 
+section
+attribute [local aesop safe apply] polyBounded_of_polyTag
+
+-- `default` Aesop rule set (without `rule_sets := [PPT]`) is recognized by `hasPolyBoundedSource`.
+example (step : List Bool → List Bool → ProbComp (List Bool))
+    (hstep : IsPPTOn (encProd encBits encBits) encBits (fun p => step p.1 p.2))
+    (f : List Bool → ℕ)
+    (hTag : PolyTag f)
+    (hgrowth : ∀ word state next, next ∈ (ProbComp.eval (step word state)).support →
+      next.length ≤ state.length + f word) :
+    IsPPTOn encBits encBits (fun word => OracleComp.iterate word.length (step word) word) := by
+  ppt
+
+end
+
+-- Local `let` alias hiding `PolyBounded` with a `simp`-assisted growth bound (`f word + 0`).
+example (step : List Bool → List Bool → ProbComp (List Bool))
+    (hstep : IsPPTOn (encProd encBits encBits) encBits (fun p => step p.1 p.2))
+    (f : List Bool → ℕ) :
+    let P : Prop := PolyBounded List.length f
+    P →
+    (∀ word state next, next ∈ (ProbComp.eval (step word state)).support →
+      next.length ≤ state.length + (f word + 0)) →
+    IsPPTOn encBits encBits (fun word => OracleComp.iterate word.length (step word) word) := by
+  intro P hP hgrowth
+  ppt
+
+-- Oracle `do`-block with pair destructuring, conditional branching, and a tuple-matching closed
+-- leaf certificate (`match x with | (n, state, input) => ...`).
+example {σ : Type} {encσ : σ ↪ List Bool}
+    (choose : ℕ → Unit → ProbComp (List Bool × σ))
+    (guess : ℕ → σ → Option (List Bool) → ProbComp Bool)
+    (hchoose : IsPPTOn (encProd encUnary encUnit) (encProd encBits encσ)
+      (fun x => choose x.1 x.2))
+    (hguess : IsPPTOn (encProd encUnary (encProd encσ (encOption encBits))) encBool
+      (fun x => match x with | (n, state, input) => guess n state input))
+    (loop : List Bool → FunctionOracleComp Unit (List Bool))
+    (hloop : IsOraclePPTOn encBits encBits loop)
+    (condFn : ℕ → List Bool → Bool)
+    (hcond : ComputableInPolyTime (fun p : ℕ × List Bool => condFn p.1 p.2)
+      (encProd encUnary encBits) encBool) :
+    IsOraclePPTOn (encProd encUnary encBits) encBool (fun input => do
+      let (ch, state) ← ProbOracleComp.sample (choose input.1 ())
+      if condFn input.1 ch then do
+        let st ← loop ch
+        ProbOracleComp.sample (guess input.1 state (some st))
+      else
+        ProbOracleComp.sample (guess input.1 state none)) := by
+  ppt
+
 end CslibFrontierTests.PPTTactic

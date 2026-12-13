@@ -99,6 +99,24 @@ private meta partial def stripBetaAnnotations (e : Expr) : Expr :=
   let e2 := e1.headBeta
   if e2 == e1 then e1 else stripBetaAnnotations e2
 
+/-- Strip leading metadata, beta-redexes, inline `let` bindings, and reducible pattern matchers
+(such as pair destructuring `match x with | (a, b) => ...`) without unfolding structure projections
+or opaque definitions. -/
+private meta def reduceHeadMatchers (e : Expr) (fuel : Nat := 16) : MetaM Expr := do
+  match fuel with
+  | 0 => return stripBetaAnnotations e
+  | fuel + 1 =>
+    let e := stripBetaAnnotations e
+    match e with
+    | .letE _ _ v b _ => reduceHeadMatchers (b.instantiate1 v) fuel
+    | _ =>
+      if let some fn := e.getAppFn.consumeMData.constName? then
+        if isMatcherCore (← getEnv) fn then
+          if let .reduced e' ← reduceMatcher? e then
+            if e' != e then
+              return ← reduceHeadMatchers e' fuel
+      return e
+
 /-- Whether `name` cannot reduce further under `whnfR` (neither reducible nor a matcher, recursor,
 auxiliary recursor, quotient eliminator, or projection function). -/
 private meta def isRigidHead (env : Environment) (name : Name) : MetaM Bool := do
@@ -106,15 +124,18 @@ private meta def isRigidHead (env : Environment) (name : Name) : MetaM Bool := d
   return !isMatcherCore env name && !isRecCore env name && !isAuxRecursor env name &&
     !(env.find? name matches some (.quotInfo _)) && !env.isProjectionFn name
 
+/-- Shared known-call specification for closed `IsPPTOn` goals. -/
+private meta def pptKnownCallSpec : Cslib.Tactic.KnownCallSpec := {
+  predicate := ``IsPPTOn
+  compositionRule := ``IsPPTOn.preprocess
+  argumentBinder := `prepare
+  certificateBinder := `hprogram
+}
+
 /-- Prepare local probabilistic routine calls through the same matcher as deterministic calls. -/
 @[aesop unsafe 99% tactic (rule_sets := [PPT])]
 private meta def pptKnownCall : Aesop.RuleTac :=
-  Cslib.Tactic.applyKnownCall {
-    predicate := ``IsPPTOn
-    compositionRule := ``IsPPTOn.preprocess
-    argumentBinder := `prepare
-    certificateBinder := `hprogram
-  }
+  Cslib.Tactic.applyKnownCall pptKnownCallSpec
 
 /-- Expose named probabilistic certificates as search alternatives. -/
 @[aesop unsafe 99% tactic (rule_sets := [PPT])]
@@ -320,22 +341,49 @@ private meta partial def conclusionHead? (type : Expr) : Option Name :=
   | .forallE _ _ b _ => conclusionHead? b
   | e => e.getAppFn.consumeMData.constName?
 
-/-- Whether any local hypothesis, Aesop rule set (`PolyTime`/`PPT`/`OraclePPT`), or `fun_prop`
-table can plausibly discharge a `PolyBounded` obligation (including via contradiction or reducible
-`Prop` wrappers). Avoids depth-30 `applyHyps` self-loops on unprovable captured-iteration
-obligations with an unconstrained `?growth` metavariable while staying complete for local, scoped,
-and global `PolyBounded` rules. -/
+/-- Whether a `Prop` expression in positive position (descending through universal conclusions and
+`And`/`Or`/`Iff`/`Exists`, never into implication premises) can plausibly derive `PolyBounded`
+(directly, via contradiction, via a reducible `Prop` wrapper, or via a bare/local `Prop` alias). -/
+private meta partial def propMayDerivePolyBounded (e : Expr) : MetaM Bool := do
+  let e := e.consumeMData
+  match e with
+  | .forallE _ _ b _ => propMayDerivePolyBounded b
+  | .letE _ _ _ b _ => propMayDerivePolyBounded b
+  | _ =>
+    if e.isAppOfArity ``And 2 || e.isAppOfArity ``Or 2 || e.isAppOfArity ``Iff 2 then
+      if ← propMayDerivePolyBounded (e.getArg! 0) then return true
+      return ← propMayDerivePolyBounded (e.getArg! 1)
+    if e.isAppOfArity ``Exists 2 then
+      match (e.getArg! 1).consumeMData with
+      | .lam _ _ b _ => return ← propMayDerivePolyBounded b
+      | _ => return true
+    match e.getAppFn.consumeMData.constName? with
+    | none => return true
+    | some h =>
+      if h == ``Turing.MultiTapeTM.PolyBounded || h == ``False || h == ``Empty ||
+          h == ``PEmpty || h == ``Not || h == ``Eq then
+        return true
+      isReducible h
+
+/-- Whether any local hypothesis or `let` alias, `byTarget` Aesop rule (`default`/`PolyTime`/
+`PPT`/`OraclePPT`), `fun_prop` entry, or `@[simp]`/`@[aesop norm simp]` rule targets `PolyBounded`
+(or can close it via contradiction, a reducible wrapper, or a bare `Prop` hypothesis). Avoids
+depth-30 `applyHyps` self-loops on unprovable captured-iteration obligations with an unconstrained
+`?growth` metavariable; unindexed `byHyp` forward/tactic rules outside these tables are not
+inspected. -/
 private meta def hasPolyBoundedSource : MetaM Bool := do
   let env ← getEnv
+  let hasRelevantConst (e : Expr) : Bool :=
+    e.containsConst fun n =>
+      n == ``Turing.MultiTapeTM.PolyBounded || n == ``False || n == ``Empty || n == ``PEmpty
   for decl in ← getLCtx do
     if decl.isImplementationDetail then continue
-    if decl.type.containsConst (fun n =>
-        n == ``Turing.MultiTapeTM.PolyBounded || n == ``False || n == ``Empty || n == ``PEmpty) then
-      return true
-    if ← isProp decl.type then
-      if let some h := conclusionHead? decl.type then
-        if h == ``Not || h == ``Eq || (← isReducible h) then
-          return true
+    let ty ← instantiateMVars decl.type
+    if hasRelevantConst ty then return true
+    if let some val := decl.value? then
+      if hasRelevantConst (← instantiateMVars val) then return true
+    if ← isProp ty then
+      if ← propMayDerivePolyBounded ty then return true
   let fpDecls := Mathlib.Meta.FunProp.funPropDeclsExt.getState env
   if fpDecls.decls.values.any (·.funPropName == ``Turing.MultiTapeTM.PolyBounded) then
     return true
@@ -345,12 +393,18 @@ private meta def hasPolyBoundedSource : MetaM Bool := do
     let m1 ← mkFreshExprMVar none
     let m2 ← mkFreshExprMVar none
     let polyPat := mkApp3 (mkConst ``Turing.MultiTapeTM.PolyBounded [u]) m0 m1 m2
-    for rs in #[`PolyTime, `PPT, `OraclePPT] do
-      let (ext, _, _, _, _) ← Aesop.Frontend.getGlobalRuleSetData rs
+    let simpTargetsPoly (thms : SimpTheorems) : MetaM Bool := do
+      if thms.toUnfold.contains ``Turing.MultiTapeTM.PolyBounded then return true
+      if !(← thms.pre.getUnify polyPat).isEmpty then return true
+      return !(← thms.post.getUnify polyPat).isEmpty
+    if ← simpTargetsPoly (← getSimpTheorems) then return true
+    for rs in #[`default, `PolyTime, `PPT, `OraclePPT] do
+      let (ext, _, simpExt, _, _) ← Aesop.Frontend.getGlobalRuleSetData rs
       let st := ext.getState env
       if !(← st.normRules.byTarget.getUnify polyPat).isEmpty then return true
       if !(← st.safeRules.byTarget.getUnify polyPat).isEmpty then return true
       if !(← st.unsafeRules.byTarget.getUnify polyPat).isEmpty then return true
+      if ← simpTargetsPoly (← simpExt.getTheorems) then return true
     return false
 
 /-- Whether a declaration with type `declType` could match a goal whose conclusion head is
@@ -718,10 +772,38 @@ private meta def unfoldOracleParameter : TacticM Unit := withMainContext do
     if expanded != target then goal ← goal.replaceTargetDefEq expanded
   for decl in ← getLCtx do
     if decl.isImplementationDetail then continue
-    let type ← if decl.type.hasMVar then instantiateMVars decl.type else pure decl.type
+    let mut type ← if decl.type.hasMVar then instantiateMVars decl.type else pure decl.type
+    let mut changed := false
     if type.containsConst parameterized then
       let expanded ← deltaExpand type parameterized
-      if expanded != type then goal ← goal.replaceLocalDeclDefEq decl.fvarId expanded
+      if expanded != type then
+        type := expanded
+        changed := true
+    if !decl.isLet then
+      let reduced? ← goal.withContext do
+        let some stmt := Cslib.Tactic.parseEfficiencyStatement? type.consumeMData | return none
+        unless stmt.predicate == ``IsPPTOn || stmt.predicate == ``IsOraclePPTOn do return none
+        let reducedProg? ← lambdaTelescope stmt.program fun xs body => do
+          let b0 := stripBetaAnnotations body
+          let some fn := b0.getAppFn.consumeMData.constName? | return none
+          if isMatcherCore (← getEnv) fn then
+            let b1 ← reduceHeadMatchers b0
+            if b1 != b0 then
+              return some (← mkLambdaFVars xs b1)
+          return none
+        let some reducedProg := reducedProg? | return none
+        let tyClean := type.consumeMData
+        let args := tyClean.getAppArgs
+        if args.isEmpty then return none
+        let newType := mkAppN tyClean.getAppFn (args.set! (args.size - 1) reducedProg)
+        if ← withoutModifyingState (withNewMCtxDepth (isDefEq type newType)) then
+          return some newType
+        return none
+      if let some newType := reduced? then
+        type := newType
+        changed := true
+    if changed then
+      goal ← goal.replaceLocalDeclDefEq decl.fvarId type
   let ops ← goal.withContext do
     let mut ops : Array Expr := #[]
     for decl in ← getLCtx do
@@ -755,13 +837,32 @@ private meta def hasPPTGoal (type : Expr) : Bool :=
     n == ``IsPPTOn || n == `Cslib.Probability.IsPPT ||
     n == ``IsOraclePPTOn || n == `Cslib.Probability.IsOraclePPT) type
 
-/-- `PolyTime` normalization simp skipped on PPT goals so structural PPT rules run before
-`simp_all` touches goals or local hypotheses, while arithmetic and deterministic subgoals keep
-full normalization. -/
+/-- Whether a closed `IsPPTOn` goal's program body has a structural combinator head (`bind`,
+`map`, `pure`, `iterate`, `ite`, `dite`, `cond`) that structural PPT rules peel without needing
+`norm`-priority `simp_all`. -/
+private meta def isStructuralClosedPPTGoal (target : Expr) : MetaM Bool := do
+  let some stmt := Cslib.Tactic.parseEfficiencyStatement? target.consumeMData | return false
+  unless stmt.predicate == ``IsPPTOn do return false
+  Cslib.Tactic.PolyTime.Internal.withProgramBody stmt.program fun body => do
+    let b := stripBetaAnnotations body
+    return b.isAppOf ``Bind.bind || b.isAppOf ``Functor.map || b.isAppOf ``Pure.pure ||
+      b.isAppOf ``OracleComp.iterate || b.isAppOf ``ite || b.isAppOf ``dite || b.isAppOf ``cond
+
+/-- `PolyTime` normalization simp skipped on oracle PPT goals, on structural closed PPT goals, and
+on closed PPT goals already closed by a local hypothesis or local call, while unmatched closed PPT
+leaves and deterministic/arithmetic side goals retain full `norm`-priority normalization. -/
 meta def Internal.nonOracleNormSimp : Aesop.RuleTac := fun input =>
   input.goal.withContext do
-    if hasPPTGoal (← instantiateMVars (← input.goal.getType)) then
-      throwError "PPT goal skips PolyTime simp normalization"
+    let target ← instantiateMVars (← input.goal.getType)
+    if hasOraclePPTGoal target then
+      throwError "oracle PPT goal skips PolyTime simp normalization"
+    if hasPPTGoal target then
+      if ← isStructuralClosedPPTGoal target then
+        throwError "structural PPT goal skips PolyTime simp normalization"
+      if ← withoutModifyingState (tryMatchLocalHyp input.goal true false) then
+        throwError "matched PPT goal skips PolyTime simp normalization"
+      if ← Cslib.Tactic.hasKnownCall pptKnownCallSpec input.goal then
+        throwError "known-call PPT goal skips PolyTime simp normalization"
     Aesop.RuleTac.tacticM ``Cslib.Tactic.PolyTime.Internal.polytimeNormSimp input
 
 /-- `PolyTime` fallback simp skipped on oracle PPT goals so charged queries stay intact; on closed
@@ -974,10 +1075,12 @@ private meta partial def pptFastSolve (goal : MVarId) (ranRootFunProp : IO.Ref B
     if ← goal.withContext hasPolyBoundedSource then
       return ← tryCapturedIter
     return false
-  -- 3. Inspect program head once (short-circuiting `Bind.bind` and `Functor.map` before `whnfR`).
+  -- 3. Inspect program head once (reducing inline `let`s and pair/tuple matchers via
+  -- `reduceHeadMatchers` without unfolding projections, while short-circuiting direct `Bind.bind`
+  -- and `Functor.map`).
   let headAction ← goal.withContext do
     Cslib.Tactic.PolyTime.Internal.withProgramBody stmt.program fun body => do
-      let body := stripBetaAnnotations body
+      let body ← reduceHeadMatchers body
       if body.isAppOf ``Bind.bind then
         return some (`bind, if isOracle then ``IsOraclePPTOn.bind_with else ``IsPPTOn.bind_with)
       if isOracle then
