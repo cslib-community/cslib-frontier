@@ -43,7 +43,7 @@ private theorem unit_growDirty :
       (growDirtyCode () rfl 0 1 2 3 5) unitInit
       (fun y peak =>
         y.Bounded 8 ∧ (y.addressSpaces ()).frontier = 5 ∧ (y.addressSpaces ()).width = 8 ∧
-          (y.addressSpaces ()).mem 1 = 20 ∧ y.regs 1 = 3 ∧ y.regs 6 = 0 ∧ peak () ≤ 5) 13 := by
+          (y.addressSpaces ()).mem 1 = 20 ∧ y.regs 1 = 3 ∧ y.regs 6 = 0 ∧ peak () = 5) 13 := by
   refine (growDirtyCode_exec (σ := unitSig) (t := ()) (hg := rfl) unitInit_bounded nodup_dirty
     fit8_one (by decide)).mono ?_ le_rfl
   rintro y peak ⟨⟨hb, hgb, -, hres, hfr⟩, hpk, -⟩
@@ -52,13 +52,13 @@ private theorem unit_growDirty :
 
 private theorem unit_growZero :
     CodeExecPeak (σ := unitSig) 8
-      (growZeroCode () rfl rfl 0 1 2 3 4 5) unitInit
+      (growZeroCode () rfl 0 1 2 3 4 5) unitInit
       (fun y peak =>
-        y.Bounded 8 ∧ (y.addressSpaces ()).toList = [10, 20, 30, 0, 0] ∧ peak () ≤ 5) 17 := by
-  refine (growZeroCode_exec (σ := unitSig) (t := ()) (hg := rfl) (hwc := rfl) unitInit_bounded
+        y.Bounded 8 ∧ (y.addressSpaces ()).toList = [10, 20, 30, 0, 0] ∧ peak () = 5) 17 := by
+  refine (growZeroCode_exec (σ := unitSig) (t := ()) (hg := rfl) (unitInit_bounded.2 ()).2
     nodup_zero fit8_one (by decide)).mono ?_ le_rfl
-  rintro _ peak ⟨rfl, hpk, -⟩
-  exact ⟨growZeroPost_bounded unitInit_bounded fit8_one (by decide), by decide, hpk⟩
+  rintro _ peak ⟨rfl, hpk⟩
+  exact ⟨growZeroPost_bounded unitInit_bounded fit8_one (by decide), by decide, hpk ()⟩
 
 private theorem unit_shrink :
     CodeExecPeak (σ := unitSig) 8
@@ -74,8 +74,8 @@ private theorem unit_shrink :
 example : ¬(growDirtyCode (σ := unitSig) (r := 7) () rfl 0 1 2 3 5).program.ReadsWidth :=
   (Code.readsWidth_program _).not.mpr (growDirtyCode_not_readsWidth _ _ _ _ _ _ _)
 
-example : ¬(growZeroCode (σ := unitSig) (r := 7) () rfl rfl 0 1 2 3 4 5).program.ReadsWidth :=
-  (Code.readsWidth_program _).not.mpr (growZeroCode_not_readsWidth _ _ _ _ _ _ _ _ _)
+example : ¬(growZeroCode (σ := unitSig) (r := 7) () rfl 0 1 2 3 4 5).program.ReadsWidth :=
+  (Code.readsWidth_program _).not.mpr (growZeroCode_not_readsWidth _ _ _ _ _ _ _ _)
 
 example : ¬(shrinkCode (σ := unitSig) (r := 7) () rfl 0 3 5).program.ReadsWidth :=
   (Code.readsWidth_program _).not.mpr (shrinkCode_not_readsWidth _ _ _ _ _)
@@ -105,7 +105,7 @@ private theorem bool_growDirty :
         y.Bounded 8 ∧ (y.addressSpaces true).frontier = 3 ∧
           Fits 3 ((y.addressSpaces true).mem 2) ∧
           y.addressSpaces false = boolStore false ∧
-          peak true ≤ 3 ∧ peak false = 1) 9 := by
+          peak true = 3 ∧ peak false = 1) 9 := by
   refine (growDirtyCode_exec (σ := boolSig) (t := true) (hg := rfl) boolInit_bounded nodup_dirty
     fit8_one (by decide)).mono ?_ le_rfl
   rintro y peak ⟨⟨hb, hgb, hother, -, -⟩, hpkt, hpkf⟩
@@ -114,16 +114,16 @@ private theorem bool_growDirty :
 
 private theorem bool_growZero :
     CodeExecPeak (σ := boolSig) 8
-      (growZeroCode true rfl rfl 0 1 2 3 4 5) boolInit
+      (growZeroCode true rfl 0 1 2 3 4 5) boolInit
       (fun y peak =>
         y.Bounded 8 ∧ (y.addressSpaces true).toList = [5, 6, 0] ∧
           y.addressSpaces false = boolStore false ∧
-          peak true ≤ 3 ∧ peak false = 1) 12 := by
-  refine (growZeroCode_exec (σ := boolSig) (t := true) (hg := rfl) (hwc := rfl) boolInit_bounded
+          peak true = 3 ∧ peak false = 1) 12 := by
+  refine (growZeroCode_exec (σ := boolSig) (t := true) (hg := rfl) (boolInit_bounded.2 true).2
     nodup_zero fit8_one (by decide)).mono ?_ le_rfl
-  rintro _ peak ⟨rfl, hpkt, hpkf⟩
+  rintro _ peak ⟨rfl, hpk⟩
   exact ⟨growZeroPost_bounded boolInit_bounded fit8_one (by decide), by decide, rfl,
-    hpkt, hpkf false Bool.false_ne_true⟩
+    hpk true, hpk false⟩
 
 private theorem bool_shrink :
     CodeExecPeak (σ := boolSig) 8
@@ -136,14 +136,5 @@ private theorem bool_shrink :
     fit8_one (by decide) (by decide)).mono ?_ le_rfl
   rintro _ peak ⟨rfl, hpk⟩
   exact ⟨shrinkPost_bounded boolInit_bounded fit8_one, by decide, rfl, hpk true, hpk false⟩
-
-example : ¬(growDirtyCode (σ := boolSig) (r := 7) true rfl 0 1 2 3 5).ReadsWidth :=
-  growDirtyCode_not_readsWidth _ _ _ _ _ _ _
-
-example : ¬(growZeroCode (σ := boolSig) (r := 7) true rfl rfl 0 1 2 3 4 5).ReadsWidth :=
-  growZeroCode_not_readsWidth _ _ _ _ _ _ _ _ _
-
-example : ¬(shrinkCode (σ := boolSig) (r := 7) true rfl 0 3 5).ReadsWidth :=
-  shrinkCode_not_readsWidth _ _ _ _ _
 
 end CslibFrontierTests.WordRAMAddressSpaceResize

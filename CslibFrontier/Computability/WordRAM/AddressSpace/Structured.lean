@@ -507,7 +507,9 @@ private theorem assemble_sound_iter [DecidableEq ι] {w pc bodyPc n₁ n₂ cont
   rw [hgo]
   exact ihb fun y peak₁ hy => .jump hback (ihl y peak₁ hy)
 
-private theorem CodeExecPeak.frontier_le [DecidableEq ι] {w bound : ℕ} {c : Code σ B r}
+/-- Strengthen a `CodeExecPeak` postcondition with per-address-space dominance of final frontiers
+by `peak`. -/
+theorem CodeExecPeak.frontier_le [DecidableEq ι] {w bound : ℕ} {c : Code σ B r}
     {x : Data ι r} {post : Data ι r → (ι → ℕ) → Prop}
     (hc : CodeExecPeak w c x post bound) :
     CodeExecPeak w c x

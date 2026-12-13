@@ -34,14 +34,15 @@ into each allocated cell and imposes no constraint relating the bank's cell widt
   extends another by `k` demonically filled fitting cells.
 * `Cslib.WordRAM.AddressSpace.growDirtyCode`: `4 * k + 5`-step demonic `k`-cell grow loop.
 * `Cslib.WordRAM.AddressSpace.growZeroPost`, `Cslib.WordRAM.AddressSpace.growZeroCode`:
-  deterministic post-state and `5 * k + 7`-step zero-initializing `k`-cell grow loop.
+  deterministic post-state (assuming `t` is zeroed at or above its frontier) and `5 * k + 7`-step
+  zero-initializing `k`-cell grow loop gated only by `canGrow` (since growth implies writability).
 * `Cslib.WordRAM.AddressSpace.shrinkPost`, `Cslib.WordRAM.AddressSpace.shrinkCode`: deterministic
   post-state (zeroing popped cells via `Cslib.WordRAM.clear`) and `4 * k + 4`-step `k`-cell shrink
   loop.
 
 ## Main results
 
-* `Cslib.WordRAM.AddressSpace.Data.write_bounded`: boundedness preservation for in-bounds fitting
+* `Cslib.WordRAM.AddressSpace.Data.Bounded.write`: boundedness preservation for in-bounds fitting
   cell updates.
 * `Cslib.WordRAM.AddressSpace.CodeExecPeak.seq_eq`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.seq_eq_le`,
@@ -66,7 +67,7 @@ into each allocated cell and imposes no constraint relating the bank's cell widt
 * `Cslib.WordRAM.AddressSpace.growDirtyCode_exec`,
   `Cslib.WordRAM.AddressSpace.growZeroCode_exec`,
   `Cslib.WordRAM.AddressSpace.shrinkCode_exec`: `CodeExecPeak` specifications for the three bulk
-  resize programs with disjoint-port framing and per-port peak bounds.
+  resize programs with disjoint-port framing and exact per-port peaks.
 * `Cslib.WordRAM.AddressSpace.growZeroPost_bounded`,
   `Cslib.WordRAM.AddressSpace.shrinkPost_bounded`: boundedness preservation for `growZeroPost` and
   `shrinkPost`.
@@ -94,7 +95,7 @@ and every other address space unchanged. -/
       Function.update (x.addressSpaces t).mem a v⟩
 
 /-- An in-bounds fitting `Data.write` preserves `Data.Bounded w`. -/
-theorem write_bounded [DecidableEq ι] {w a v : ℕ} {x : Data ι r} {t : ι}
+theorem Bounded.write [DecidableEq ι] {w a v : ℕ} {x : Data ι r} {t : ι}
     (hx : x.Bounded w) (ha : a < (x.addressSpaces t).frontier)
     (hv : Fits (x.addressSpaces t).width v) : (x.write t a v).Bounded w :=
   hx.setAddressSpace ((hx.2 t).write? (AddressSpace.write?_eq_some.mpr ⟨ha, hv, rfl⟩))
@@ -349,13 +350,14 @@ structure GrownBy (k : ℕ) (a b : AddressSpace) : Prop where
 
 namespace GrownBy
 
-/-- A bounded address space vacuously extends itself by `0` cells. -/
-theorem zero {a : AddressSpace} (ha : a.Bounded) : GrownBy 0 a a where
+/-- An address space zeroed at or above its frontier vacuously extends itself by `0` cells. -/
+theorem zero {a : AddressSpace} (ha : ∀ addr, a.frontier ≤ addr → a.mem addr = 0) :
+    GrownBy 0 a a where
   width_eq := rfl
   frontier_eq := rfl
   mem_lt _ _ := rfl
   mem_new_fits _ hlo hhi := absurd hhi (Nat.not_lt.mpr hlo)
-  zero_above addr hle := ha.2 addr hle
+  zero_above := ha
 
 /-- Extending a `k`-cell growth by one successful `push?` yields a `k + 1`-cell growth. -/
 theorem push? {k v : ℕ} {a b c : AddressSpace} (hab : GrownBy k a b)
@@ -399,7 +401,7 @@ private theorem seq_const [DecidableEq ι] {w n v : ℕ} {d : Fin r} {c : Code �
   CodeExecPeak.seq_eq_same (CodeExecPeak.const hv) (fun _ => le_rfl) hc
 
 private theorem seq_grow_store_zero [DecidableEq ι] {w n : ℕ} {t : ι}
-    {hg : (σ t).canGrow = true} {hw : (σ t).canWrite = true}
+    {hg : (σ t).canGrow = true}
     {dst zero : Fin r} {tail : Code σ B r} {x : Data ι r}
     {post : Data ι r → (ι → ℕ) → Prop}
     (hz : (x.addressSpaces t).mem (x.addressSpaces t).frontier = 0)
@@ -408,7 +410,8 @@ private theorem seq_grow_store_zero [DecidableEq ι] {w n : ℕ} {t : ι}
     (htail : CodeExecPeak w tail
       ((x.setAddressSpace t ⟨(x.addressSpaces t).width, (x.addressSpaces t).frontier + 1,
         (x.addressSpaces t).mem⟩).set dst (x.addressSpaces t).frontier) post n) :
-    CodeExecPeak w (.seq (.grow dst t hg) (.seq (.op (.store t hw dst zero)) tail)) x post
+    CodeExecPeak w (.seq (.grow dst t hg)
+      (.seq (.op (.store t (AddressSpaceMode.canWrite_of_canGrow hg) dst zero)) tail)) x post
       (1 + (1 + n)) := by
   refine CodeExecPeak.grow_seq hfit fun v t' hpush => ?_
   obtain ⟨-, rfl⟩ := AddressSpace.push?_eq_some.mp hpush
@@ -531,19 +534,6 @@ private theorem growLoop_inc [DecidableEq ι] {w f i : ℕ}
     · rw [Function.update_idem]
   simpa only [Data.set, hregs] using hp
 
-private theorem peak_update_of_le [DecidableEq ι] {w n k : ℕ} {c : Code σ B r}
-    {x : Data ι r} {t : ι} {P : Data ι r → Prop}
-    (h : CodeExecPeak w c x (fun y peak => P y ∧
-      ∀ p, peak p ≤ Function.update (fun i => (x.addressSpaces i).frontier) t
-        ((x.addressSpaces t).frontier + k) p) n) :
-    CodeExecPeak w c x (fun y peak => P y ∧
-      peak t ≤ (x.addressSpaces t).frontier + k ∧
-      ∀ t', t' ≠ t → peak t' = (x.addressSpaces t').frontier) n :=
-  (init_le_peak h).mono (fun _ _ ⟨⟨hy, hub⟩, hlb⟩ =>
-    ⟨hy, by simpa using hub t,
-      fun t' hne => le_antisymm (by simpa [Function.update_of_ne hne] using hub t') (hlb t')⟩)
-    le_rfl
-
 private theorem clear_shrink_step {m : ℕ → ℕ} {f i : ℕ} (hi : i < f) :
     Function.update (clear m (f - i) i) (f - i - 1) 0 = clear m (f - (i + 1)) (i + 1) := by
   funext a
@@ -572,7 +562,7 @@ theorem growDirtyCode_not_readsWidth (t : ι) (hg : (σ t).canGrow = true)
     simp [Atom.ReadsWidth, Op.ReadsWidth, Op.exactBin] at hr
 
 /-- `CodeExecPeak` certificate for `growDirtyCode`: boundedness, `GrownBy k` on `t`,
-disjoint-port and scratch-register framing, `result = old frontier`, and per-port peak bounds. -/
+disjoint-port and scratch-register framing, `result = old frontier`, and exact per-port peaks. -/
 theorem growDirtyCode_exec [DecidableEq ι] {w : ℕ} {t : ι} {hg : (σ t).canGrow = true}
     {count result cur idx one : Fin r} {x : Data ι r}
     (hx : x.Bounded w) (hd : [count, result, cur, idx, one].Nodup) (h1 : Fits w 1)
@@ -585,7 +575,7 @@ theorem growDirtyCode_exec [DecidableEq ι] {w : ℕ} {t : ι} {hg : (σ t).canG
           (∀ t', t' ≠ t → y.addressSpaces t' = x.addressSpaces t') ∧
           y.regs result = f ∧
           ∀ j, j ≠ result → j ≠ cur → j ≠ idx → j ≠ one → y.regs j = x.regs j) ∧
-        peak t ≤ f + k ∧ ∀ t', t' ≠ t → peak t' = (x.addressSpaces t').frontier)
+        peak t = f + k ∧ ∀ t', t' ≠ t → peak t' = (x.addressSpaces t').frontier)
       (4 * k + 5) := by
   intro f k
   simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or, ← ne_eq,
@@ -602,7 +592,7 @@ theorem growDirtyCode_exec [DecidableEq ι] {w : ℕ} {t : ι} {hg : (σ t).canG
     · simp [pk, Function.update_of_ne hpt, hfr p hpt]
   have hloop := growLoop_exec (σ := σ) (w := w) (stepBound := 1 + 1) (f := f) (k := k)
     (body := .seq (.grow cur t hg) (.op (.exactBin .add idx idx one)))
-    Q pk rfl hcd ⟨GrownBy.zero (hx.2 t), fun _ _ => rfl⟩
+    Q pk rfl hcd ⟨GrownBy.zero (hx.2 t).2, fun _ _ => rfl⟩
     (fun _ hs => hle_pk le_rfl hs) fun i hi s ⟨hgb, hfr⟩ => by
       have hfit' : Fits w ((s t).frontier + 1) := by
         rw [hgb.frontier_eq]
@@ -615,16 +605,20 @@ theorem growDirtyCode_exec [DecidableEq ι] {w : ℕ} {t : ι} {hg : (σ t).canG
       rw [hgb.frontier_eq]
       exact growLoop_inc hci' hco' hio hro (by fits)
         ⟨rfl, hQ', hle_pk (Nat.succ_le_of_lt hi) hQ'⟩
-  refine peak_update_of_le ((seq_grow_prologue h1 (by fits) hloop).mono ?_ (by omega))
-  rintro y peak ⟨⟨hr, hgb, hfr⟩, hub⟩
+  refine (seq_grow_prologue h1 (by fits) hloop).frontier_le.mono ?_ (by omega)
+  rintro y peak ⟨⟨⟨hr, hgb, hfr⟩, hub⟩, hlb⟩
   refine ⟨⟨⟨fun j => hr ▸ growLoopRegs_fits hx.1 h1 hw j, fun p => ?_⟩, hgb, hfr,
     hr ▸ growLoopRegs_result hrc hri,
-    fun j hjr hjc hji hjo => hr ▸ growLoopRegs_frame hjr hjc hji hjo⟩, hub⟩
+    fun j hjr hjc hji hjo => hr ▸ growLoopRegs_frame hjr hjc hji hjo⟩,
+    le_antisymm (by simpa [pk] using hub t) (hgb.frontier_eq ▸ hlb t),
+    fun t' hne => le_antisymm (by simpa [pk, Function.update_of_ne hne] using hub t')
+      (hfr t' hne ▸ hlb t')⟩
   by_cases hpt : p = t
   · exact hpt ▸ hgb.bounded (hx.2 t)
   · exact hfr p hpt ▸ hx.2 p
 
-/-- Deterministic post-state of `growZeroCode` on port `t`. -/
+/-- Deterministic post-state of `growZeroCode` on port `t`, keeping `(x.addressSpaces t).mem`
+verbatim (valid when `t` is zeroed at or above its frontier). -/
 @[expose] def growZeroPost [DecidableEq ι] (t : ι)
     (count result cur idx zero one : Fin r) (x : Data ι r) : Data ι r :=
   ⟨Function.update (Function.update (Function.update (Function.update (Function.update
@@ -633,10 +627,10 @@ theorem growDirtyCode_exec [DecidableEq ι] {w : ℕ} {t : ι} {hg : (σ t).canG
      ⟨(x.addressSpaces t).width, (x.addressSpaces t).frontier + x.regs count,
        (x.addressSpaces t).mem⟩⟩
 
-/-- Derived exact-basis subroutine appending `regs count` zero-initialized cells to growable,
-writable port `t` in `5 * count + 7` instructions and storing `t`'s original frontier in
-`result`. -/
-@[expose] def growZeroCode (t : ι) (hg : (σ t).canGrow = true) (hw : (σ t).canWrite = true)
+/-- Derived exact-basis subroutine appending `regs count` zero-initialized cells to growable port
+`t` in `5 * count + 7` instructions and storing `t`'s original frontier in `result`. Writability is
+derived internally via `AddressSpaceMode.canWrite_of_canGrow`. -/
+@[expose] def growZeroCode (t : ι) (hg : (σ t).canGrow = true)
     (count result cur idx zero one : Fin r) : Code σ .exact r :=
   .seq (.op (.const zero 0)) <|
   .seq (.op (.const one 1)) <|
@@ -644,29 +638,30 @@ writable port `t` in `5 * count + 7` instructions and storing `t`'s original fro
   .seq (.op (.const idx 0)) <|
   .seq (.loop (.lt idx count)
     (.seq (.grow cur t hg)
-      (.seq (.op (.store t hw cur zero)) (.op (.exactBin .add idx idx one))))) <|
+      (.seq (.op (.store t (AddressSpaceMode.canWrite_of_canGrow hg) cur zero))
+        (.op (.exactBin .add idx idx one))))) <|
   .op (.const cur 0)
 
 /-- `growZeroCode` does not read the CPU register width. -/
 theorem growZeroCode_not_readsWidth (t : ι) (hg : (σ t).canGrow = true)
-    (hw : (σ t).canWrite = true) (count result cur idx zero one : Fin r) :
-    ¬(growZeroCode t hg hw count result cur idx zero one).ReadsWidth := by
+    (count result cur idx zero one : Fin r) :
+    ¬(growZeroCode t hg count result cur idx zero one).ReadsWidth := by
   rintro ⟨a, ha, hr⟩
   simp only [growZeroCode, Cslib.Program.Code.ops, List.cons_append, List.nil_append,
     List.mem_cons, List.not_mem_nil, or_false] at ha
   rcases ha with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     simp [Atom.ReadsWidth, Op.ReadsWidth, Op.exactBin] at hr
 
-/-- `CodeExecPeak` certificate for `growZeroCode` yielding `growZeroPost` and per-port peaks. -/
-theorem growZeroCode_exec [DecidableEq ι] {w : ℕ} {t : ι}
-    {hg : (σ t).canGrow = true} {hwc : (σ t).canWrite = true}
+/-- `CodeExecPeak` certificate for `growZeroCode` when port `t` is zeroed at or above its frontier,
+yielding `growZeroPost` and exact final-frontier peaks. -/
+theorem growZeroCode_exec [DecidableEq ι] {w : ℕ} {t : ι} {hg : (σ t).canGrow = true}
     {count result cur idx zero one : Fin r} {x : Data ι r}
-    (hx : x.Bounded w) (hd : [count, result, cur, idx, zero, one].Nodup) (h1 : Fits w 1)
+    (hz : ∀ addr, (x.addressSpaces t).frontier ≤ addr → (x.addressSpaces t).mem addr = 0)
+    (hd : [count, result, cur, idx, zero, one].Nodup) (h1 : Fits w 1)
     (hw : Fits w ((x.addressSpaces t).frontier + x.regs count)) :
-    CodeExecPeak w (growZeroCode t hg hwc count result cur idx zero one) x
+    CodeExecPeak w (growZeroCode t hg count result cur idx zero one) x
       (fun y peak => y = growZeroPost t count result cur idx zero one x ∧
-        peak t ≤ (x.addressSpaces t).frontier + x.regs count ∧
-        ∀ t', t' ≠ t → peak t' = (x.addressSpaces t').frontier)
+        ∀ p, peak p = ((growZeroPost t count result cur idx zero one x).addressSpaces p).frontier)
       (5 * x.regs count + 7) := by
   set f := (x.addressSpaces t).frontier
   set k := x.regs count
@@ -674,9 +669,9 @@ theorem growZeroCode_exec [DecidableEq ι] {w : ℕ} {t : ι}
     List.nodup_nil, and_true] at hd
   obtain ⟨⟨hcr, hcc, hci, hcz, hco⟩, ⟨_, _, hrz, hro⟩, ⟨hci', hcz', hco'⟩,
     ⟨hiz, hio⟩, hzo, -⟩ := hd
-  let pk : ι → ℕ := Function.update (fun i => (x.addressSpaces i).frontier) t (f + k)
   let mkS (i : ℕ) : AddressSpaceStore ι :=
     Function.update x.addressSpaces t ⟨(x.addressSpaces t).width, f + i, (x.addressSpaces t).mem⟩
+  let pk (p : ι) : ℕ := (mkS k p).frontier
   have hle_pk : ∀ {i}, i ≤ k → ∀ p, (mkS i p).frontier ≤ pk p := by
     intro i hik p
     by_cases hpt : p = t <;> simp [mkS, pk, hpt, hik]
@@ -686,12 +681,12 @@ theorem growZeroCode_exec [DecidableEq ι] {w : ℕ} {t : ι}
   have hloop := growLoop_exec (σ := σ) (w := w) (stepBound := 1 + (1 + 1)) (f := f) (k := k)
     (regs := Function.update x.regs zero 0)
     (body := .seq (.grow cur t hg)
-      (.seq (.op (.store t hwc cur zero)) (.op (.exactBin .add idx idx one))))
+      (.seq (.op (.store t (AddressSpaceMode.canWrite_of_canGrow hg) cur zero))
+        (.op (.exactBin .add idx idx one))))
     (fun i s => s = mkS i) pk (Function.update_of_ne hcz 0 x.regs) ⟨hcr, hcc, hci, hco⟩ hs₀
-    (fun _ hs => hs ▸ hle_pk le_rfl) fun i hi s hs => by
+    (fun _ hs p => hs ▸ le_rfl) fun i hi s hs => by
       subst hs
-      refine seq_grow_store_zero
-        (by simpa [mkS] using (hx.2 t).zero_above (Nat.le_add_right f i)) hcz'.symm
+      refine seq_grow_store_zero (by simpa [mkS] using hz (f + i) (Nat.le_add_right f i)) hcz'.symm
         ((growLoopRegs_frame hrz.symm hcz'.symm hiz.symm hzo).trans (Function.update_self ..))
         (by simpa [mkS] using (by fits : Fits w (f + i + 1))) ?_
       have hupd : Function.update (mkS i) t
@@ -702,13 +697,16 @@ theorem growZeroCode_exec [DecidableEq ι] {w : ℕ} {t : ι}
       rw [hupd, hfr]
       exact growLoop_inc hci' hco' hio hro (by fits)
         ⟨rfl, rfl, hle_pk (Nat.succ_le_of_lt hi)⟩
-  refine peak_update_of_le ((seq_const (fits_zero w) <|
+  refine (seq_const (fits_zero w) <|
     seq_grow_prologue (x := x.set zero 0) h1 (show Fits w f by fits)
-      (hloop.seq fun y peak₁ ⟨⟨hyr, hys⟩, hp₁⟩ =>
+      (hloop.seq (post := fun y peak =>
+          y = growZeroPost t count result cur idx zero one x ∧ ∀ p, peak p ≤ pk p)
+        fun y peak₁ ⟨⟨hyr, hys⟩, hp₁⟩ =>
         (CodeExecPeak.const (d := cur) (fits_zero w)).mono
-          (fun _ _ ⟨hz, hp₂⟩ => ⟨?_, fun p => Nat.max_le.mpr
-            ⟨hp₁ p, (hp₂ p).le.trans (hys ▸ hle_pk le_rfl p)⟩⟩) le_rfl)).mono_bound (by omega))
-  subst hz
+          (fun _ _ ⟨hz', hp₂⟩ => ⟨?_, fun p => Nat.max_le.mpr
+            ⟨hp₁ p, (hp₂ p).le.trans (hys ▸ le_rfl)⟩⟩) le_rfl)).frontier_le.mono
+    (fun _ _ ⟨⟨hy, hub⟩, hlb⟩ => ⟨hy, fun p => le_antisymm (hub p) (hy ▸ hlb p)⟩) (by omega)
+  subst hz'
   refine Data.ext ?_ hys
   simp only [Data.set, hyr, growZeroPost, f]
   dsimp only [growLoopRegs]
@@ -795,25 +793,25 @@ theorem shrinkCode_exec [DecidableEq ι] {w : ℕ} {t : ι} {hs : (σ t).canShri
       ((CodeExecPeak.exactBin (v := i + 1)
         (by simp [BinOp.evalExact, Data.setAddressSpace, xs, base, hio.symm])
         (by fits)).mono
-        (fun _ _ ⟨hz, hp₂⟩ => ⟨?_, fun p => Nat.max_le.mpr
+        (fun _ _ ⟨hz, hp₂⟩ => ⟨by
+          subst hz
+          refine Data.ext (by simp [Data.set, Data.setAddressSpace, xs]) ?_
+          simp only [Data.set, Data.setAddressSpace, xs, Function.update_self, Function.update_idem,
+            clear_shrink_step (lt_of_lt_of_le hi hk_le)]
+          rw [show f - i - 1 = f - (i + 1) by omega], fun p => Nat.max_le.mpr
           ⟨hle_pk i p, (hp₂ p).le.trans (by
             by_cases hpt : p = t
             · simp only [Data.setAddressSpace, xs, pk, hpt, Function.update_self, f, bank]
               omega
             · simp [Data.setAddressSpace, xs, pk, hpt])⟩⟩) le_rfl)
-  · have hinit : (x.set one 1).set idx 0 = xs 0 := by
-      refine Data.ext rfl ?_
-      simp [Data.set, xs, bank, f]
-    have hrun := (seq_const h1 <|
-      seq_const (fits_zero w) (hinit.symm ▸ hloop)).mono_bound
-      (b₂ := 4 * k + 4) (by omega)
-    exact (init_le_peak hrun).mono (fun _ _ ⟨⟨hy, hub⟩, hlb⟩ =>
-      ⟨hy, fun p => le_antisymm (hub p) (hlb p)⟩) le_rfl
-  · subst hz
-    refine Data.ext (by simp [Data.set, Data.setAddressSpace, xs]) ?_
-    simp only [Data.set, Data.setAddressSpace, xs, Function.update_self, Function.update_idem,
-      clear_shrink_step (lt_of_lt_of_le hi hk_le)]
-    rw [show f - i - 1 = f - (i + 1) by omega]
+  have hinit : (x.set one 1).set idx 0 = xs 0 := by
+    refine Data.ext rfl ?_
+    simp [Data.set, xs, bank, f]
+  have hrun := (seq_const h1 <|
+    seq_const (fits_zero w) (hinit.symm ▸ hloop)).mono_bound
+    (b₂ := 4 * k + 4) (by omega)
+  exact (init_le_peak hrun).mono (fun _ _ ⟨⟨hy, hub⟩, hlb⟩ =>
+    ⟨hy, fun p => le_antisymm (hub p) (hlb p)⟩) le_rfl
 
 /-- `shrinkPost` preserves `Data.Bounded w` when `1` fits in `w` bits. -/
 theorem shrinkPost_bounded [DecidableEq ι] {w : ℕ} {t : ι}
