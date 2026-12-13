@@ -199,16 +199,9 @@ theorem integral_payment_eq_integral_virtualValue_mul [IsFiniteMeasure μ]
     filter_upwards [hae] with v hv
     rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg hv.1]
     exact mul_le_mul hv.2 (hB v hv) (abs_nonneg _) (hv.1.trans hv.2)
-  have h2 : Integrable (fun v => ∫ z in (0 : ℝ)..v, g z) μ := by
-    refine Integrable.of_bound
-      (measurable_intervalIntegral (G := fun _ z => g z) (hg.comp measurable_snd)
-        measurable_const measurable_id).aestronglyMeasurable (h * B) ?_
-    filter_upwards [hae] with v hv
-    refine (intervalIntegral.norm_integral_le_of_norm_le_const (C := B) fun z hz => ?_).trans ?_
-    · rw [uIoc_of_le hv.1] at hz
-      exact hB z ⟨hz.1.le, hz.2.trans hv.2⟩
-    · rw [sub_zero, abs_of_nonneg hv.1, mul_comm]
-      exact mul_le_mul_of_nonneg_right hv.2 ((abs_nonneg _).trans (hB v hv))
+  have h2 : Integrable (fun v => ∫ z in (0 : ℝ)..v, g z) μ :=
+    integrable_intervalIntegral aemeasurable_const aemeasurable_id
+      (hae.mono fun _ hv => ⟨⟨le_rfl, hv.1.trans hv.2⟩, hv⟩) hgI
   have h3 : Integrable (fun v => μ.real (Ioi v) / f v * g v) μ :=
     hμ.integrable_div_mul (measurable_measureReal_Ioi μ) hg (C := μ.real univ * B) fun v hv => by
       rw [abs_mul, abs_of_nonneg measureReal_nonneg]
@@ -220,7 +213,7 @@ theorem integral_payment_eq_integral_virtualValue_mul [IsFiniteMeasure μ]
     rw [virtualValue]
     ring
   rw [integral_sub h1 h2, hφ, integral_sub h1 h3,
-    integral_intervalIntegral_eq_integral_measureReal_Ici_mul hae hg hgI, hμ.integral_div_mul]
+    integral_intervalIntegral_eq_integral_measureReal_Ici_mul hae hgI, hμ.integral_div_mul]
   congr 1
   exact setIntegral_congr_fun measurableSet_Ioc fun z _ => by
     rw [measureReal_congr (Ioi_ae_eq_Ici (μ := μ) (a := z))]

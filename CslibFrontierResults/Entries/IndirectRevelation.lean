@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.GameTheory.Mechanism.Indirect
@@ -157,13 +158,14 @@ register_result "revelation-principle-ex-post-nash" where
   theorems := [
     Cslib.GameTheory.IndirectMechanism.revelation_isTruthful_of_isExPostNash,
     Cslib.GameTheory.IndirectMechanism.exists_truthful_of_implementsInExPostNash,
-    Cslib.GameTheory.IndirectMechanism.toMechanism_isDSICOn_of_isExPostNash
+    Cslib.GameTheory.IndirectMechanism.revelation_isDSICOn_of_isExPostNash
   ]
   scope := "For arbitrary player, type, action, and outcome types (with [DecidableEq ι]): \
     composing an indirect quasilinear mechanism M with an ex-post Nash equilibrium s yields a \
     truthful direct mechanism M.revelation s implementing the same social choice function with \
-    identical equilibrium payments (via Proposition 9.23), and induces an IsDSICOn V direct \
-    Mechanism ι Ω on valuation domains."
+    identical equilibrium payments (via Proposition 9.23), and induces an IsDSICOn val S direct \
+    mechanism on restricted type domains S (specializing to Mechanism.IsDSICOn on valuation \
+    domains)."
 
 register_result "revelation-principle-bayesian" where
   title := "Bayesian revelation principle for indirect mechanisms"
@@ -190,4 +192,4 @@ register_result "revelation-principle-bayesian" where
     expectation of interim payments via revelation_integral_payment_eq). All-types interim-payment \
     slice integrability is given separately in exists_truthful_hasIntegrableInterimPayment; \
     derived from the general measure-theoretic integral-preservation steps revelation_isTruthful, \
-    revelation_interimPayment_eq, and IndirectMechanism.toMechanism_isBICOn."
+    revelation_interimPayment_eq, and IndirectMechanism.revelation_isBICOn."

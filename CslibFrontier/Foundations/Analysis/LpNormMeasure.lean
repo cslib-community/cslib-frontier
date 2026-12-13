@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Analysis.LpNorm
 public import Cslib.Probability.PMF
 public import Mathlib.MeasureTheory.Function.LpSeminorm.Defs
 public import Mathlib.Probability.UniformOn
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.MeasureTheory.Function.LpSeminorm.Basic
 import Mathlib.MeasureTheory.Integral.Lebesgue.Countable
 
@@ -52,16 +53,15 @@ theorem lpNorm_eq_measureTheory_lpNorm_uniformOn {p : ℝ} (hp : 0 < p) (f : α 
     ENNReal.toReal_ofReal hp.le, one_div, ← ENNReal.toReal_rpow, MeasureTheory.lintegral_fintype,
     lpNorm]
   congr 1
-  have hcard : (Fintype.card α : ℝ≥0∞)⁻¹ ≠ ⊤ :=
-    ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
   have hsing (x : α) :
       ProbabilityTheory.uniformOn (Set.univ : Set α) {x} = (Fintype.card α : ℝ≥0∞)⁻¹ := by
     rw [ProbabilityTheory.uniformOn_univ, MeasureTheory.Measure.count_singleton, one_div]
   simp_rw [hsing]
-  rw [ENNReal.toReal_sum fun x _ =>
-    ENNReal.mul_ne_top (ENNReal.rpow_ne_top_of_nonneg hp.le eNorm_ne_top) hcard]
-  simp only [ENNReal.toReal_mul, ← ENNReal.toReal_rpow, toReal_eNorm, Real.norm_eq_abs,
-    ENNReal.toReal_inv, ENNReal.toReal_natCast, Fintype.expect_eq_sum_div_card, div_eq_mul_inv,
+  have hcard : (Fintype.card α : ℝ≥0∞)⁻¹ ≠ ⊤ :=
+    ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
+  have hrpow (x : α) : (eNorm (f x) ^ p) ≠ ⊤ := ENNReal.rpow_ne_top_of_nonneg hp.le eNorm_ne_top
+  ennreal_to_real
+  simp only [toReal_eNorm, Real.norm_eq_abs, Fintype.expect_eq_sum_div_card, div_eq_mul_inv,
     Finset.sum_mul]
 
 /-- For `0 < p` on a nonempty finite type with measurable singletons, `lpNorm p f` is Mathlib's

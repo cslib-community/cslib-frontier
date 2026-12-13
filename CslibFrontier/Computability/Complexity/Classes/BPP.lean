@@ -25,7 +25,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 `BPP` is defined through deterministic polynomial-time machines that read a random string
 [Arora and Barak, Section 7.1][AroraBarak09]: `A ∈ BPP enc` when there are a polynomial `p`
 and a function `V : α × List Bool → Bool`, computable in polynomial time on inputs
-`encPair enc encBits (a, r) = delimit (enc a) ++ r`, such that for every instance `a`, at least two
+`encProd enc encBits (a, r) = delimit (enc a) ++ r`, such that for every instance `a`, at least two
 thirds of the random strings `r` of length `p (enc a).length` give the right answer:
 `V (a, r) = true` exactly when `a ∈ A`.
 
@@ -160,14 +160,14 @@ polynomially long random strings, with respect to the encoding `enc` of instance
 [Goldreich, Definition 1.2][Goldreich2006]. -/
 def PromiseBPP (enc : α ↪ List Bool) : Set (PromiseProblem α) :=
   {Q | ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧ Q.SolvesWithBoundedError enc p V}
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧ Q.SolvesWithBoundedError enc p V}
 
 /-- The problems decided with bounded error by polynomial-time machines reading polynomially long
 random strings, with respect to the encoding `enc` of instances [Gill][Gill1977],
 [Arora and Barak, Section 7.1][AroraBarak09]. -/
 def BPP (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧ DecidesWithBoundedError enc p V A}
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧ DecidesWithBoundedError enc p V A}
 
 variable {enc : α ↪ List Bool} {Q : PromiseProblem α} {A : Set α}
 
@@ -175,11 +175,11 @@ variable {enc : α ↪ List Bool} {Q : PromiseProblem α} {A : Set α}
 bounded-error solver. -/
 theorem mem_PromiseBPP_iff : Q ∈ PromiseBPP enc ↔
     ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧ Q.SolvesWithBoundedError enc p V :=
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧ Q.SolvesWithBoundedError enc p V :=
   Iff.rfl
 
 theorem mem_BPP : A ∈ BPP enc ↔ ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
         DecidesWithBoundedError enc p V A :=
   Iff.rfl
 

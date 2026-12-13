@@ -11,10 +11,8 @@ public import CslibFrontier.Computability.PCP.Encoded.Encoding
 public import CslibFrontier.Computability.PCP.Encoded.ParallelEdges
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
 import CslibFrontier.Computability.PCP.Encoded.Count
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Removing loops from binary constraint graphs
@@ -136,25 +134,8 @@ record, reading its unary endpoints and its complete relation table. -/
 theorem isPolyTime_deloop [Fintype α] :
     ComputableInPolyTime (deloop (α := α))
       (Graph.encoding encConstraintTable) (Graph.encoding encConstraintTable) := by
-  let encE := Edge.encoding (encPi (encPi encBool) : (α → α → Bool) ↪ List Bool)
-  have hd : ComputableInPolyTime (fun d : Edge (α → α → Bool) => d) encE encE := .id'
   have hdiag : ComputableInPolyTime (fun R : α → α → Bool => fun a (_ : α) => R a a)
       (encPi (encPi encBool)) (encPi (encPi encBool)) := .of_finite _
-  have htwo : ComputableInPolyTime (fun _ : Edge (α → α → Bool) => 2) encE encUnary := .const _
-  have hsrc := ComputableInPolyTime.unary_mul' htwo (Edge.isPolyTime_src hd)
-  have hdst := ComputableInPolyTime.unary_mul' htwo (Edge.isPolyTime_dst hd)
-  have hedge : ComputableInPolyTime (deloopEdge (α := α)) encE encE := by
-    unfold deloopEdge
-    exact ComputableInPolyTime.ite' (ComputableInPolyTime.unary_beq (Edge.isPolyTime_src hd)
-      (Edge.isPolyTime_dst hd))
-      (Edge.isPolyTime_mk hsrc (ComputableInPolyTime.unary_add' hsrc (.const 1))
-        (hdiag.comp (Edge.isPolyTime_constraint hd)))
-      (Edge.isPolyTime_mk hsrc hdst (Edge.isPolyTime_constraint hd))
-  have hg : ComputableInPolyTime (fun g : Graph (α → α → Bool) => g)
-      (Graph.encoding (encPi (encPi encBool))) (Graph.encoding (encPi (encPi encBool))) := .id'
-  have hedges := ComputableInPolyTime.mapWithInput (f := fun _ => deloopEdge (α := α))
-    (Graph.isPolyTime_edges hg) (hedge.comp (.snd _ _))
-  exact Graph.isPolyTime_mk
-    (ComputableInPolyTime.unary_mul' (.const 2) (Graph.isPolyTime_vertices hg)) hedges
+  polytime [deloop, deloopEdge]
 
 end Cslib.PCP.Encoded.Graph

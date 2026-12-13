@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.Memory
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -41,14 +42,11 @@ structure PartitionArgs where
   /-- Field `liveLen` of `PartitionArgs`. -/
   liveLen : ℕ
 
-/-- Product equivalence encoding `PartitionArgs` as words. -/
-@[expose] def PartitionArgs.equiv : PartitionArgs ≃ (ℕ × ℕ) × ℕ where
-  toFun s := ((s.x, s.livePtr), s.liveLen)
-  invFun := fun ((x, livePtr), liveLen) => ⟨x, livePtr, liveLen⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful three-word encoding of `PartitionArgs`. -/
+word_enc_structure encPartitionArgs : PartitionArgs where
+  x : wordWords, livePtr : wordWords, liveLen : wordWords
 
-instance : WordEncoding PartitionArgs := .ofEquiv PartitionArgs.equiv
+instance : WordEncoding PartitionArgs := ⟨3, encPartitionArgs⟩
 
 private structure PartitionState where
   curDesc : ℕ
@@ -57,13 +55,10 @@ private structure PartitionState where
   rDst : ℕ
   rCnt : ℕ
 
-private def PartitionState.equiv : PartitionState ≃ (((ℕ × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun s := ((((s.curDesc, s.bDst), s.bCnt), s.rDst), s.rCnt)
-  invFun := fun ((((curDesc, bDst), bCnt), rDst), rCnt) => ⟨curDesc, bDst, bCnt, rDst, rCnt⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encPartitionState : PartitionState where
+  curDesc : wordWords, bDst : wordWords, bCnt : wordWords, rDst : wordWords, rCnt : wordWords
 
-private instance : WordEncoding PartitionState := .ofEquiv PartitionState.equiv
+private instance : WordEncoding PartitionState := ⟨5, encPartitionState⟩
 
 /-- Return record holding pointer/length pairs for bucket and rest factors. -/
 structure PartitionRes where
@@ -76,15 +71,11 @@ structure PartitionRes where
   /-- Field `restLen` of `PartitionRes`. -/
   restLen : ℕ
 
-/-- Product equivalence encoding `PartitionRes` as words. -/
-@[expose] def PartitionRes.equiv : PartitionRes ≃ ((ℕ × ℕ) × ℕ) × ℕ where
-  toFun s := (((s.bucketPtr, s.bucketLen), s.newLiveBuf), s.restLen)
-  invFun := fun (((bucketPtr, bucketLen), newLiveBuf), restLen) =>
-    ⟨bucketPtr, bucketLen, newLiveBuf, restLen⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful four-word encoding of `PartitionRes`. -/
+word_enc_structure encPartitionRes : PartitionRes where
+  bucketPtr : wordWords, bucketLen : wordWords, newLiveBuf : wordWords, restLen : wordWords
 
-instance : WordEncoding PartitionRes := .ofEquiv PartitionRes.equiv
+instance : WordEncoding PartitionRes := ⟨4, encPartitionRes⟩
 
 private def partitionStep (p : ℕ × PartitionState) : Memory.Prog PartitionState :=
   Memory.read p.2.curDesc >>= fun scPtr =>
@@ -151,14 +142,6 @@ private abbrev PartInv (w x livePtr L : ℕ) (live : List (FactorTable ℕ ℕ))
       AllDataBelow s.frontier s.frontier (partBucket x k live) t) ∧
     (HoldsFactorList (s.frontier + 4 * L + 4) (partRest x k live) t ∧
       AllDataBelow s.frontier (s.frontier + 4 * L + 4) (partRest x k live) t)
-
-/-- Descriptor `k` of a descriptor list. -/
-private theorem HoldsFactorList.getElem {base : ℕ} {fs : List (FactorTable ℕ ℕ)}
-    {s : Memory.State} (h : HoldsFactorList base fs s) {k : ℕ} (hk : k < fs.length) :
-    HoldsFactor (base + 4 * k) fs[k] s := by
-  rw [← List.take_append_drop k fs, holdsFactorList_append, List.drop_eq_getElem_cons hk,
-    List.length_take_of_le hk.le] at h
-  exact h.2.1
 
 /-- One step of the loop of `partitionLive` copies descriptor `k` to the bucket array if its scope
 contains `x`, and to the rest array otherwise. -/
@@ -256,15 +239,14 @@ theorem partitionLive_spec {w : ℕ} {args : PartitionArgs}
       HoldsFactorList (res.newLiveBuf + 4) rest s' ∧
       AllDataBelow s.frontier (res.newLiveBuf + 4) rest s' ∧
       memoryCost (partitionLive args) s ≤ 2 + args.liveLen * (8 + maxScope) := by
-  have hfit1 : Fits w (s.frontier + 4 * args.liveLen) := hfit.of_le (by omega)
-  have hfit2 : Fits w (s.frontier + 4 * args.liveLen + (4 + 4 * args.liveLen)) :=
-    hfit.of_le (by omega)
   obtain ⟨-, hloop⟩ := Memory.FramedTriple.iterate (w := w) (body := partitionStep)
     (safe := fun _ _ _ => True) (d := args.x) (n := args.liveLen) (c := 8 + maxScope)
     (s := ⟨s.mem, s.frontier + 4 * args.liveLen + (4 + 4 * args.liveLen)⟩)
     (a₀ := ⟨args.livePtr, s.frontier, 0, s.frontier + 4 * args.liveLen + 4, 0⟩)
     (S := Set.Ici s.frontier) (PartInv w args.x args.livePtr args.liveLen live s)
-    ⟨(hwf.step (o := .allocDirty _) hfit1).step (o := .allocDirty _) hfit2, by dsimp only; omega,
+    ⟨(hwf.step (o := .allocDirty _) (show Fits w _ by fits)).step (o := .allocDirty _)
+        (show Fits w _ by dsimp only [Memory.step]; fits),
+      by dsimp only; omega,
       rfl, rfl, rfl, rfl, rfl, ⟨show s.frontier ≤ s.frontier + _ + _ by omega, trivial⟩,
       ⟨show s.frontier + 4 * args.liveLen + 4 ≤ s.frontier + _ + _ by omega, trivial⟩⟩
     (fun k hk _ t hinv hmod => ⟨trivial, partitionStep_framed hlive hlen hk hmax
@@ -280,10 +262,11 @@ theorem partitionLive_spec {w : ℕ} {args : PartitionArgs}
         (HoldsFactorList (r.newLiveBuf + 4) (partRest args.x args.liveLen live) t ∧
           AllDataBelow s.frontier (r.newLiveBuf + 4) (partRest args.x args.liveLen live) t) := by
     unfold partitionLive
-    exact Memory.FramedTriple.mono (Memory.FramedTriple.allocDirty_bind hfit1
-      (Memory.FramedTriple.allocDirty_bind hfit2 (Memory.FramedTriple.call (c₂ := 0) hloop
-        subset_rfl fun _ _ h _ => Memory.FramedTriple.pure ⟨h.2.1, rfl, rfl, h.2.2.2.2.1,
-          h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2⟩))) (by rw [Nat.mul_comm]; omega) fun _ _ => id
+    exact Memory.FramedTriple.mono (Memory.FramedTriple.allocDirty_bind (by fits)
+      (Memory.FramedTriple.allocDirty_bind (by dsimp only; fits)
+        (Memory.FramedTriple.call (c₂ := 0) hloop subset_rfl fun _ _ h _ =>
+          Memory.FramedTriple.pure ⟨h.2.1, rfl, rfl, h.2.2.2.2.1,
+            h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2⟩))) (by rw [Nat.mul_comm]; omega) fun _ _ => id
   obtain ⟨hv, hc, hm, hfr, h1, h2, h3, h4, ⟨h5, h6⟩, h7, h8⟩ := framedTriple_iff_realization.mp hft
   simp only [partBucket, partRest, ← hlen, List.take_length] at h3 h4 h5 h6 h7 h8
   exact ⟨hv, hfr, preservesBelow_of_modifies hm (.refl le_rfl), h1, h2, h3, h4, h5,
@@ -297,16 +280,15 @@ theorem partitionLive_realizes :
       (fun _ _ => 0) := by
   unfold partitionLive
   realize [memScan_realizes, writeDesc_realizes]
-  iterate 3 · exact h.2.1.of_le (by omega)
+  iterate 3 · fits [h.2.1]
   · obtain ⟨h1, hfit, live, hlen, hlive⟩ := h
     have hlb := hlive.bound
     have hscK (f) (hf : f ∈ live) : f.scope.length ≤ (live.flatMap FactorTable.scope).length := by
       rw [List.length_flatMap]; exact List.le_sum_of_mem (List.mem_map_of_mem hf)
     refine (Memory.FramedTriple.iterate (w := w) (c := 8 + (live.flatMap FactorTable.scope).length)
       (S := Set.Ici s.frontier) (Q := fun _ _ => True) (PartInv w d.x d.livePtr d.liveLen live s)
-      ⟨(hmem.step (o := .allocDirty (4 * d.liveLen)) (hfit.of_le (by omega))).step
-        (o := .allocDirty (4 + 4 * d.liveLen))
-        (hfit.of_le (show s.frontier + 4 * d.liveLen + (4 + 4 * d.liveLen) ≤ _ by omega)),
+      ⟨(hmem.step (o := .allocDirty (4 * d.liveLen)) (show Fits w _ by fits)).step
+        (o := .allocDirty (4 + 4 * d.liveLen)) (show Fits w _ by dsimp only [Memory.step]; fits),
         show s.frontier + 4 * d.liveLen + (4 + 4 * d.liveLen) = _ by omega,
         rfl, rfl, rfl, rfl, rfl,
         ⟨show s.frontier ≤ s.frontier + _ + _ by omega, trivial⟩,
@@ -324,9 +306,8 @@ theorem partitionLive_realizes :
     have hRk : (partRest d.x k live).length ≤ k :=
       (List.length_filter_le _ _).trans (List.length_take_le ..)
     dsimp only
-    refine ⟨hfit.of_le (by omega), hfit.of_le (by omega), hfit.of_le (by omega),
-      ⟨h1, hfit.of_le (by rw [hm0, hm1, hcur, hsl]; have := hsc.1; omega)⟩, h1, ?_⟩
-    split_ifs <;> exact ⟨hfit.of_le (by omega), hfit.of_le (by omega), hfit.of_le (by omega),
-      hfit.of_le (by omega)⟩
+    refine ⟨by fits, by fits, by fits,
+      ⟨h1, by rw [hm0, hm1, hcur, hsl]; fits [hsc.1]⟩, h1, ?_⟩
+    split_ifs <;> exact ⟨by fits, by fits, by fits, by fits⟩
 
 end Cslib.Algorithms.WordRAM.VariableElimination

@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Packing
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
@@ -128,10 +129,9 @@ theorem map_mem_SubsetSum_iff {ι : Type*} [DecidableEq ι] {xs : List ι} (hxs 
     exact ⟨ys.toFinset, fun x hx => List.mem_toFinset.2 (hys.subset (List.mem_toFinset.1 hx)),
       List.sum_toFinset _ (hxs.sublist hys)⟩
   · rintro ⟨F, hF, rfl⟩
-    refine ⟨(xs.filter (· ∈ F)).map f, (List.filter_sublist).map f, ?_⟩
-    rw [← List.sum_toFinset _ (hxs.filter _)]
-    refine congrArg (·.sum f) (Finset.ext fun x => ?_)
-    simpa using fun hx => List.mem_toFinset.1 (hF hx)
+    exact ⟨(xs.filter (· ∈ F)).map f, (List.filter_sublist).map f,
+      (hxs.filter _).sum_map_eq_sum_of_mem_iff fun x => by
+        simpa using fun hx => List.mem_toFinset.1 (hF hx)⟩
 
 namespace SubsetSum
 
@@ -143,22 +143,23 @@ selected by the certificate mask sum to the target. -/
 /-- `SubsetSum.verifier` verifies `SubsetSum` with certificates as long as the encoded
 instance. -/
 theorem isVerifier :
-    IsVerifier encSubsetSum Polynomial.X verifier SubsetSum :=
+    ∀ a, a ∈ SubsetSum ↔ ∃ w : List Bool, w.length = Polynomial.X.eval (encSubsetSum a).length ∧
+      verifier (a, w) = true :=
   isVerifier_maskVerifier (fun x => by
     rw [Polynomial.eval_X]
-    exact (length_le_length_encList _ _).trans (length_le_encPair_left _ _ (x.numbers, x.target)))
+    exact (length_le_length_encList _ _).trans (length_le_encProd_left _ _ (x.numbers, x.target)))
     fun _ _ _ => by simp
 
 /-- The `SubsetSum` verifier is polynomial-time: it selects the masked numbers, adds them in
 binary and compares the sum with the target. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encSubsetSum encBits) encBool :=
+    ComputableInPolyTime verifier (encProd encSubsetSum encBits) encBool :=
   computableInPolyTime_maskVerifier (encγ := encNat) (by fun_prop) (by fun_prop)
 
 /-- `SubsetSum` belongs to `NP`. -/
 theorem mem_NP : SubsetSum ∈ NP encSubsetSum :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end SubsetSum
 
@@ -223,14 +224,11 @@ theorem covers_eq_true_iff {i : ℕ} {b : Bool} {j : ℕ} :
 
 /-- A clause covers at most as many literal numbers as it has literals. -/
 private theorem card_filter_covers_le (A : Finset (ℕ × Bool)) (j : ℕ) :
-    #{a ∈ A | covers φ a.1 a.2 j} ≤ (φ.getD j []).length := by
-  classical
-  calc #{a ∈ A | covers φ a.1 a.2 j}
-      ≤ #(((φ.getD j []).map fun l => (φ.distinctVars.idxOf l.1, l.2)).toFinset) := by
-        refine card_le_card fun a ha => ?_
-        obtain ⟨l, hl, hi, hb⟩ := covers_eq_true_iff.1 (mem_filter.1 ha).2
-        exact List.mem_toFinset.2 (List.mem_map.2 ⟨l, hl, by rw [hi, hb]⟩)
-    _ ≤ _ := (List.toFinset_card_le _).trans (List.length_map ..).le
+    #{a ∈ A | covers φ a.1 a.2 j} ≤ (φ.getD j []).length :=
+  (Finset.card_le_length_of_subset
+    (l := (φ.getD j []).map fun l => (φ.distinctVars.idxOf l.1, l.2)) fun a ha => by
+      obtain ⟨l, hl, hi, hb⟩ := covers_eq_true_iff.1 (mem_filter.1 ha).2
+      exact List.mem_map.2 ⟨l, hl, by rw [hi, hb]⟩).trans_eq (List.length_map ..)
 
 private theorem card_filter_fst_le (A : Finset (ℕ × Bool)) (i : ℕ) : #{a ∈ A | a.1 = i} ≤ 2 := by
   calc #{a ∈ A | a.1 = i} ≤ #({(i, true), (i, false)} : Finset (ℕ × Bool)) :=
@@ -536,14 +534,14 @@ private theorem eight_pow : ComputableInPolyTime (fun p : ℕ => 8 ^ p) encUnary
 theorem computableInPolyTime_covers :
     ComputableInPolyTime
       (fun p : ((CNF ℕ × ℕ) × Bool) × ℕ => covers p.1.1.1 p.1.1.2 p.1.2 p.2)
-      (encPair (encPair (encPair encCNF encUnary) encBool) encUnary) encBool := by
+      (encProd (encProd (encProd encCNF encUnary) encBool) encUnary) encBool := by
   fun_prop [covers]
 
 /-- Listing the digit positions of a literal number is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_literalDigits :
     ComputableInPolyTime (fun p : (CNF ℕ × ℕ) × Bool => literalDigits p.1.1 p.1.2 p.2)
-      (encPair (encPair encCNF encUnary) encBool) (encList encUnary) := by
+      (encProd (encProd encCNF encUnary) encBool) (encList encUnary) := by
   fun_prop [literalDigits]
 
 /-- Composition rule for `literalDigits`. -/

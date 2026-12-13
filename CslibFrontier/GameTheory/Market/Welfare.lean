@@ -10,12 +10,11 @@ module
 public import CslibFrontier.GameTheory.Market.EisenbergGale
 public import Mathlib.Analysis.Convex.Quasiconvex
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Foundations.Geometry.NegativeOrthant
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Convex.Jensen
-import Mathlib.Analysis.LocallyConvex.Separation
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -29,12 +28,10 @@ While the First Welfare Theorem (`ExchangeMarket.IsCompetitiveEquilibrium.isPare
 convexity of preferences and hyperplane separation to decentralize any Pareto-optimal allocation `x`
 via a nonzero nonnegative price vector `p`:
 
-1. **Negative-orthant separating hyperplane (`exists_price_of_convex_disjoint_negOrthant`):**
-   derived from `geometric_hahn_banach_open`, any nonempty convex subset `K ⊆ (G → ℝ)` disjoint from
-   the open negative orthant `negOrthant G = {z | ∀ g, z g < 0}` in which `0` is approximable admits
-   a nonzero nonnegative price vector `p ≥ 0` (`∃ g, 0 < p g`) with `∀ z ∈ K, 0 ≤ expenditure p z`.
-   This serves as the shared separation engine for both the Second Welfare Theorem and the
-   Debreu–Scarf core equivalence theorem in `CslibFrontier.GameTheory.Market.Core`.
+1. **Negative-orthant separation:** `Cslib.Geometry.exists_weights_of_disjoint_negOrthant` supplies
+   nonzero nonnegative prices `p` with `0 ≤ expenditure p z` for every `z` in a nonempty convex set
+   disjoint from the open negative orthant. Both the Second Welfare Theorem and the Debreu–Scarf
+   core equivalence theorem in `CslibFrontier.GameTheory.Market.Core` use this result.
 2. **Consumer quasi-demand and cheaper-point upgrade (`IsQuasiDemand`,
    `IsQuasiDemand.mem_demandSet_of_budget_pos`):** a bundle `x` is a quasi-demand at `(p, m)` if it
    is budget-feasible and every strictly preferred nonnegative bundle costs at least `m`. When `u`
@@ -59,7 +56,6 @@ via a nonzero nonnegative price vector `p`:
 
 ## Main definitions
 
-* `Cslib.GameTheory.Market.negOrthant`: open negative orthant `{z : G → ℝ | ∀ g, z g < 0}`.
 * `Cslib.GameTheory.Market.HasConvexPreferences`: convexity of strictly preferred upper contour sets
   `{b | (∀ g, 0 ≤ b g) ∧ u x < u b}` on `ℝ_+^G`.
 * `Cslib.GameTheory.Market.IsQuasiDemand`: budget feasibility paired with expenditure lower bound
@@ -70,9 +66,6 @@ via a nonzero nonnegative price vector `p`:
 
 ## Main results
 
-* `Cslib.GameTheory.Market.exists_price_of_convex_disjoint_negOrthant`: nonzero nonnegative
-  separating price vector for convex sets disjoint from `negOrthant G` containing `0` in their
-  closure.
 * `Cslib.GameTheory.Market.IsQuasiDemand.mem_demandSet_of_budget_pos`,
   `ExchangeMarket.IsPriceQuasiEquilibrium.isCompetitiveEquilibrium_of_income_pos`:
   cheaper-point upgrade from quasi-demand and price quasi-equilibrium to Marshallian demand and
@@ -100,114 +93,8 @@ public section
 namespace Cslib.GameTheory.Market
 
 open Finset
+open Cslib.Geometry (negOrthant mem_negOrthant)
 open scoped BigOperators
-
-/-! ### Negative-orthant hyperplane separation -/
-
-section Separation
-
-variable {G : Type*}
-
-/-- The open negative orthant `{z : G → ℝ | ∀ g, z g < 0}`. -/
-def negOrthant (G : Type*) : Set (G → ℝ) :=
-  {z | ∀ g : G, z g < 0}
-
-@[simp] theorem mem_negOrthant {z : G → ℝ} :
-    z ∈ negOrthant G ↔ ∀ g : G, z g < 0 := by rfl
-
-theorem convex_negOrthant : Convex ℝ (negOrthant G) := by
-  intro x hx y hy a b ha hb hab g
-  rw [mem_negOrthant] at hx hy
-  simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-  rcases eq_or_lt_of_le ha with rfl | ha_pos
-  · obtain rfl : b = 1 := by linarith
-    simpa using hy g
-  · linarith [mul_neg_of_pos_of_neg ha_pos (hx g), mul_nonpos_of_nonneg_of_nonpos hb (hy g).le]
-
-theorem isOpen_negOrthant [Finite G] : IsOpen (negOrthant G) := by
-  have hrep : negOrthant G = ⋂ g : G, (fun z : G → ℝ => z g) ⁻¹' Set.Iio (0 : ℝ) :=
-    Set.ext fun z => by simp [mem_negOrthant]
-  exact hrep ▸ isOpen_iInter_of_finite fun g => isOpen_Iio.preimage (continuous_apply g)
-
-/-- Finite-dimensional separating price lemma: if `K ⊆ (G → ℝ)` is convex, nonempty, disjoint from
-`negOrthant G`, and contains arbitrarily small vectors in `ℓ_∞` norm (`0 ∈ closure K`), then there
-exists a nonzero nonnegative price vector `p : G → ℝ` such that `0 ≤ expenditure p z` for all
-`z ∈ K`. -/
-theorem exists_price_of_convex_disjoint_negOrthant [Fintype G]
-    {K : Set (G → ℝ)} (hK_conv : Convex ℝ K) (hK_ne : K.Nonempty)
-    (hdisj : Disjoint (negOrthant G) K)
-    (hzero : ∀ ε : ℝ, 0 < ε → ∃ z ∈ K, ∀ g : G, |z g| < ε) :
-    ∃ p : G → ℝ, (∀ g, 0 ≤ p g) ∧ (∃ g, 0 < p g) ∧ ∀ z ∈ K, 0 ≤ expenditure p z := by
-  classical
-  obtain ⟨f, u, hlt, hge⟩ :=
-    geometric_hahn_banach_open convex_negOrthant isOpen_negOrthant hK_conv hdisj
-  let p : G → ℝ := fun g => f (Pi.single g 1)
-  have hf_eq (z : G → ℝ) : f z = expenditure p z := by
-    have hz : z = ∑ g : G, z g • Pi.single g (1 : ℝ) := funext fun k => by simp [Pi.single_apply]
-    conv_lhs => rw [hz]
-    simp only [map_sum, expenditure_eq_sum, f.map_smul, smul_eq_mul, mul_comm, p]
-  set S : ℝ := ∑ g : G, |p g|
-  have hS_nn : 0 ≤ S := sum_nonneg fun g _ => abs_nonneg _
-  -- Step 1: `0 ≤ u` via small uniform negative vectors `fun _ => -ε ∈ negOrthant G`.
-  have hu_nn : 0 ≤ u := by
-    by_contra! hu_neg
-    set ε : ℝ := (-u) / (2 * (1 + S))
-    have hε_pos : 0 < ε := div_pos (neg_pos.2 hu_neg) (by positivity)
-    have ha_lt : expenditure p (fun _ => -ε) < u := by
-      simpa only [hf_eq] using hlt (fun _ => -ε) (fun _ => by simp [hε_pos])
-    have ha_ge : -ε * S ≤ expenditure p (fun _ => -ε) := by
-      simp only [expenditure_eq_sum, S, mul_sum]
-      exact sum_le_sum fun g _ => by nlinarith [le_abs_self (p g)]
-    have hεS_le : ε * S ≤ (-u) / 2 := by
-      dsimp only [ε]
-      rw [div_mul_eq_mul_div, div_le_div_iff₀ (by positivity) (by positivity)]
-      nlinarith
-    linarith
-  -- Step 2: `∀ g, 0 ≤ p g` by scaling `-Pi.single g₀ 1` inside `negOrthant G`.
-  have hp_nn (g₀ : G) : 0 ≤ p g₀ := by
-    by_contra! hpg_neg
-    set M : ℝ := (|u| + S + 1) / (-p g₀)
-    have hM_pos : 0 < M := div_pos (by positivity) (neg_pos.2 hpg_neg)
-    let a : G → ℝ := (fun _ => (-1 : ℝ)) - M • Pi.single g₀ 1
-    have ha_mem : a ∈ negOrthant G := fun g => by
-      simp only [a, Pi.sub_apply, Pi.smul_apply, Pi.single_apply, smul_eq_mul, mul_ite, mul_one,
-        mul_zero]
-      split_ifs <;> linarith
-    have ha_lt : expenditure p a < u := by simpa only [hf_eq a] using hlt a ha_mem
-    have ha_val : expenditure p a = -(∑ g : G, p g) - M * p g₀ := by
-      rw [expenditure_sub, expenditure_smul_right]
-      simp [expenditure_eq_sum, Pi.single_apply]
-    have hM_mul : -M * p g₀ = |u| + S + 1 := by dsimp only [M]; field_simp [hpg_neg.ne]
-    linarith [sum_le_sum fun g (_ : g ∈ univ) => le_abs_self (p g), le_abs_self u]
-  -- Step 3: `∃ g, 0 < p g` since `p = 0` collapses `f` to `0`.
-  have hp_pos : ∃ g : G, 0 < p g := by
-    by_contra! hall
-    have hp0 : ∀ g : G, p g = 0 := fun g => le_antisymm (hall g) (hp_nn g)
-    obtain ⟨z₀, hz₀⟩ := hK_ne
-    have h1 := hlt (fun _ => (-1 : ℝ)) (fun _ => by norm_num)
-    have h2 := hge z₀ hz₀
-    simp only [hf_eq, expenditure_eq_sum, hp0, zero_mul, sum_const_zero] at h1 h2
-    linarith
-  -- Step 4: `u ≤ 0` from `hzero`, hence `0 ≤ expenditure p z` on `K`.
-  have hu_le : u ≤ 0 := by
-    by_contra! hu_pos
-    obtain ⟨g₀, hpg₀⟩ := hp_pos
-    set P : ℝ := ∑ g : G, p g with hP_def
-    have hP_pos : 0 < P :=
-      lt_of_lt_of_le hpg₀ (single_le_sum (fun g _ => hp_nn g) (mem_univ g₀))
-    obtain ⟨z, hzK, hz_norm⟩ := hzero (u / (2 * P)) (by positivity)
-    have hz_ge : u ≤ expenditure p z := by simpa only [hf_eq] using hge z hzK
-    have hz_le : expenditure p z ≤ u / 2 := calc
-      expenditure p z ≤ ∑ g : G, p g * (u / (2 * P)) := by
-        rw [expenditure_eq_sum]
-        exact sum_le_sum fun g _ => mul_le_mul_of_nonneg_left
-          ((le_abs_self (z g)).trans (hz_norm g).le) (hp_nn g)
-      _ = u / 2 := by rw [← sum_mul, ← hP_def]; field_simp [hP_pos.ne']
-    linarith
-  refine ⟨p, hp_nn, hp_pos, fun z hz => ?_⟩
-  simpa only [le_antisymm hu_le hu_nn, hf_eq z] using hge z hz
-
-end Separation
 
 /-! ### Convex preferences, strict finite Jensen, and consumer quasi-demand -/
 
@@ -457,29 +344,6 @@ theorem IsFeasibleAllocation.price_mul_excessDemand_eq_zero
     E.excessDemand_eq x k ▸ mul_nonpos_of_nonneg_of_nonpos (hp k) (sub_nonpos.2 (hx.2 k))
   exact (sum_eq_zero_iff_of_nonpos hnonpos).1 hex0 g (mem_univ g)
 
-omit [Fintype G] in
-/-- Under local nonsatiation, every feasible allocation `x` of a nonempty market can be perturbed
-to a nonnegative profile `y` strictly preferred by every trader whose aggregate excess over
-`E.totalSupply g` is at most any prescribed `δ > 0`. -/
-theorem IsFeasibleAllocation.exists_forall_utility_lt_sum_sub_totalSupply_le [Nonempty I]
-    {E : ExchangeMarket I G} {x : I → G → ℝ} (hx : E.IsFeasibleAllocation x)
-    (hlns : ∀ i, IsLocallyNonsatiated (E.utility i)) {δ : ℝ} (hδ : 0 < δ) :
-    ∃ y : I → G → ℝ, (∀ i g, 0 ≤ y i g) ∧ (∀ i, E.utility i (x i) < E.utility i (y i)) ∧
-      ∀ g : G, (∑ i : I, y i g) - E.totalSupply g ≤ δ := by
-  set m : ℝ := (Fintype.card I : ℝ)
-  have hm_pos : 0 < m := Nat.cast_pos.2 Fintype.card_pos
-  choose y hy_nn hy_dist hy_gt using fun i =>
-    hlns i (x i) (hx.1 i) (δ / m) (div_pos hδ hm_pos)
-  refine ⟨y, hy_nn, hy_gt, fun g => ?_⟩
-  have hsum_diff : (∑ i : I, y i g) - ∑ i : I, x i g ≤ δ := by
-    rw [← sum_sub_distrib]
-    calc
-      ∑ i : I, (y i g - x i g) ≤ ∑ _i : I, (δ / m) :=
-        sum_le_sum fun i _ => (le_abs_self _).trans (hy_dist i g).le
-      _ = m * (δ / m) := by simp [m]
-      _ = δ := mul_div_cancel₀ δ hm_pos.ne'
-  linarith [hx.2 g]
-
 omit [Fintype I] [Fintype G] in
 @[simp] theorem reendow_endowment (E : ExchangeMarket I G) (x : I → G → ℝ)
     (hx : ∀ i g, 0 ≤ x i g) : (E.reendow x hx).endowment = x := by rfl
@@ -576,10 +440,6 @@ theorem exists_priceQuasiEquilibrium_reendow_of_isParetoOptimal [Nonempty I]
     simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, sum_add_distrib, ← mul_sum]
     have hW : E.totalSupply g = (a + b) * E.totalSupply g := by rw [hab, one_mul]
     nlinarith [hz₁ g, hz₂ g]
-  have hK_ne : K.Nonempty := by
-    obtain ⟨y, hy_nn, hy_gt, -⟩ :=
-      hpo.1.exists_forall_utility_lt_sum_sub_totalSupply_le hlns zero_lt_one
-    exact ⟨fun g => (∑ i : I, y i g) - E.totalSupply g, y, hy_nn, hy_gt, fun _ => le_rfl⟩
   have hdisj : Disjoint (negOrthant G) K := by
     rw [Set.disjoint_left]
     rintro z hz_neg ⟨y, hy_nn, hy_gt, hz_le⟩
@@ -587,15 +447,12 @@ theorem exists_priceQuasiEquilibrium_reendow_of_isParetoOptimal [Nonempty I]
     obtain ⟨i₀⟩ := ‹Nonempty I›
     exact hpo.2 ⟨y, ⟨hy_nn, fun g => by linarith [hz_le g, hz_neg g]⟩,
       fun i => (hy_gt i).le, ⟨i₀, hy_gt i₀⟩⟩
-  have hzero : ∀ ε : ℝ, 0 < ε → ∃ z ∈ K, ∀ g : G, |z g| < ε := fun ε hε => by
-    obtain ⟨y, hy_nn, hy_gt, hy_le⟩ :=
-      hpo.1.exists_forall_utility_lt_sum_sub_totalSupply_le hlns (half_pos hε)
-    refine ⟨fun g => max ((∑ i : I, y i g) - E.totalSupply g) 0,
-      ⟨y, hy_nn, hy_gt, fun g => le_max_left _ _⟩, fun g => ?_⟩
-    rw [abs_of_nonneg (le_max_right _ _)]
-    exact max_lt ((hy_le g).trans_lt (half_lt_self hε)) hε
+  have hK : K.Nonempty := by
+    choose y hy_nn _ hy_gt using fun i => hlns i (x i) (hpo.1.1 i) 1 one_pos
+    exact ⟨fun g => (∑ i : I, y i g) - E.totalSupply g, y, hy_nn, hy_gt, fun _ => le_rfl⟩
   obtain ⟨p, hp_nn, hp_pos, hsep⟩ :=
-    exists_price_of_convex_disjoint_negOrthant hK_conv hK_ne hdisj hzero
+    Geometry.exists_weights_of_disjoint_negOrthant hK_conv hdisj hK
+  simp only [← expenditure_eq_sum] at hsep
   have hexp_excess : ∀ y : I → G → ℝ,
       expenditure p (fun g => (∑ i : I, y i g) - E.totalSupply g) =
         (∑ i : I, expenditure p (y i)) - expenditure p E.totalSupply := fun y => by

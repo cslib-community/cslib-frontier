@@ -81,6 +81,18 @@ namespace Diagonal
 def lazyAccepts (β : List Bool → List Bool → ℕ) (c y v : List Bool) : Bool :=
   !verdict (universal (decodeDesc c, (delimit y ++ v).map eBit, β y v))
 
+/-- The described verifier agrees with its native run when the supplied clock suffices. -/
+theorem lazyAccepts_desc {k : ℕ} {State : Type} [Fintype State]
+    (eS : State ↪ ℕ) (tm : MultiTapeTM k Bool State) (β : List Bool → List Bool → ℕ)
+    (y v : List Bool) (out : Bool)
+    (hhalt : (tm.runFrom (tm.initCfg (delimit y ++ v)) (β y v)).Halted)
+    (hout : (tm.runFrom (tm.initCfg (delimit y ++ v)) (β y v)).output = [out]) :
+    lazyAccepts β (eDesc (desc eS eBit tm)) y v = out := by
+  rw [lazyAccepts, decodeDesc_eDesc, universal_desc, hout]
+  simp only [List.map_cons, List.map_nil, Cfg.Halted] at hhalt ⊢
+  rw [hhalt]
+  cases out <;> simp [verdict, eBit]
+
 /-- **The verifier of the lazy diagonal** with step budget `β`, certificate length `L` and
 horizon `H`, on an input `x` of length `n` and a certificate `v`. The input carries a word `w`
 framed at its start, and `w` carries the description `undelimit w` framed at its start. When the
@@ -118,7 +130,7 @@ agree with a member of `NTIME encBits T` on all long enough inputs. -/
 theorem exists_length_ge_lazyLanguage_disagree {β : List Bool → List Bool → ℕ} {L H T : ℕ → ℕ}
     (hL : ∀ c, ∃ M, ∀ m, M ≤ m → c * T m + c ≤ L m)
     (hβ : ∀ c₂, ∃ M, ∀ y v : List Bool, M ≤ y.length → v.length = L y.length →
-      c₂ * ((encPair encBits encBits (y, v)).length + 1) ≤ β y v)
+      c₂ * ((encProd encBits encBits (y, v)).length + 1) ≤ β y v)
     (hH : ∀ P, P + 1 < 2 ^ H P) {B : Set (List Bool)} (hB : B ∈ NTIME encBits T) (N₀ : ℕ) :
     ∃ y : List Bool, N₀ ≤ y.length ∧ ¬ (y ∈ lazyLanguage β L H ↔ y ∈ B) := by
   by_contra hcon
@@ -135,11 +147,8 @@ theorem exists_length_ge_lazyLanguage_disagree {β : List Bool → List Bool →
   have hsim (y v : List Bool) (hy : M ≤ y.length) (hv : v.length = L y.length) :
       lazyAccepts β code y v = V (y, v) := by
     obtain ⟨hhalt, hout⟩ := (htm (y, v)).runFrom_of_le (hM₂ y v (by omega) hv)
-    simp only [encPair_apply, encBits_apply, encBool_apply] at hhalt hout
-    rw [lazyAccepts, hcode, decodeDesc_eDesc, universal_desc, hout]
-    simp only [List.map_cons, List.map_nil, Cfg.Halted] at hhalt ⊢
-    rw [hhalt]
-    cases V (y, v) <;> simp [verdict, eBit]
+    simp only [encProd_apply, encBits_apply, encBool_apply] at hhalt hout
+    exact lazyAccepts_desc eS tm β y v _ hhalt hout
   -- on long enough words, membership is acceptance by the simulated verifier
   have hiff (y : List Bool) (hy : M ≤ y.length) : y ∈ lazyLanguage β L H ↔
       ∃ v : List Bool, v.length = L y.length ∧ lazyAccepts β code y v = true := by
@@ -191,17 +200,12 @@ theorem exists_length_ge_lazyLanguage_disagree {β : List Bool → List Bool →
       List.any_eq_false, Cslib.BitString.mem_enumList, not_exists, not_and, Bool.not_eq_true]
     exact ⟨fun ⟨_, _, h⟩ v hv => h v hv,
       fun h => ⟨List.replicate _ false, List.length_replicate .., h⟩⟩
-  -- the chain from the start of the interval to its end
-  have hchain (j : ℕ) (hj : j ≤ U - P) :
-      x (U - j) ∈ lazyLanguage β L H ↔ x U ∈ lazyLanguage β L H := by
-    induction j with
-    | zero => rfl
-    | succ j ih =>
-      have heq : U - j = U - (j + 1) + 1 := by omega
-      rw [← ih (by omega), heq, ← hstep (U - (j + 1)) (by omega) (by omega)]
-  have h := hchain (U - P) le_rfl
-  rw [Nat.sub_sub_self (by omega), hend] at h
-  exact iff_not_self h
+  have propagate (m : ℕ) (hm : P ≤ m) (hmU : m ≤ U) :
+      x P ∈ lazyLanguage β L H ↔ x m ∈ lazyLanguage β L H := by
+    induction m, hm using Nat.le_induction with
+    | base => rfl
+    | succ m hm ih => exact (ih (Nat.le_of_succ_le hmU)).trans (hstep m hm hmU)
+  exact iff_not_self ((propagate U (by omega) le_rfl).trans hend)
 
 /-- **The lazy diagonal is not decidable in nondeterministic time `O(T)`** once certificates of
 length `L` (`hL`) and `β` simulated steps (`hβ`) eventually suffice for the linear-time verifiers
@@ -209,7 +213,7 @@ of `Cslib.Complexity.exists_verifier_of_mem_NTIME`, and every interval is nonemp
 theorem lazyLanguage_notMem_NTIME {β : List Bool → List Bool → ℕ} {L H T : ℕ → ℕ}
     (hL : ∀ c, ∃ M, ∀ m, M ≤ m → c * T m + c ≤ L m)
     (hβ : ∀ c₂, ∃ M, ∀ y v : List Bool, M ≤ y.length → v.length = L y.length →
-      c₂ * ((encPair encBits encBits (y, v)).length + 1) ≤ β y v)
+      c₂ * ((encProd encBits encBits (y, v)).length + 1) ≤ β y v)
     (hH : ∀ P, P + 1 < 2 ^ H P) :
     lazyLanguage β L H ∉ NTIME encBits T := fun hD =>
   let ⟨_, _, hy⟩ := exists_length_ge_lazyLanguage_disagree hL hβ hH hD 0

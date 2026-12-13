@@ -51,7 +51,7 @@ sentence read with `TC.interpretation` generally defines a different query. -/
 @[expose] def DTCDefinable {L : Language} (K : Query L) : Prop :=
   ∃ φ : Operator.Formula (language L) TC.shape [] Empty,
     ∀ M : Structure L,
-      M ∈ K ↔ φ.Realize (M := M) DTC.interpretation Operator.RelEnv.empty Empty.elim
+      M ∈ K ↔ φ.Realize (M := M) DTC.interpretation ScopedEnv.empty Empty.elim
 
 /-- Ordinary ordered first-order definability embeds into deterministic closure definability. -/
 theorem Definable.dtcDefinable {L : Language} {K : Query L} (hK : Definable K) :

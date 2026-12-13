@@ -64,6 +64,45 @@ def relaxWord (ins dec : ℕ → ℕ → Memory.Prog Unit) (T : Block)
   if t < n then relaxTarget ins dec T t du c
   else relaxTarget ins dec T u du 0
 
+/-- Scan the returned degree with a bounded increasing edge-index loop. -/
+def scanWord (ins dec : ℕ → ℕ → Memory.Prog Unit) (T : Block)
+    (A : AdjacencyList.Memory.Layout) (n u du : ℕ) : Memory.Prog Unit := do
+  let a ← read (A.offsets.base + u)
+  let b ← read (A.offsets.base + (u + 1))
+  let degree ← pure (b - a)
+  let _ ← WordRAM.Realization.boundedWhile (fun (b i : ℕ) => i < b)
+    (fun x => do relaxWord ins dec T A n u du x.2; pure (x.2 + 1)) degree degree 0
+  pure ()
+
+/-- Extract once; an empty or invalid observed entry sets the remaining rounds to zero. -/
+def loopStepWord (extract : Memory.Prog (Option (ℕ × ℕ)))
+    (ins dec : ℕ → ℕ → Memory.Prog Unit) (T : Block)
+    (A : AdjacencyList.Memory.Layout) (n : ℕ) (x : Unit × ℕ) : Memory.Prog ℕ := do
+  match ← extract with
+  | none => pure 0
+  | some (u, du) =>
+    if u < n then
+      scanWord ins dec T A n u du
+      pure (x.2 - 1)
+    else pure 0
+
+/-- The original round cutoff with a genuine empty-queue exit. -/
+def loopWord (extract : Memory.Prog (Option (ℕ × ℕ)))
+    (ins dec : ℕ → ℕ → Memory.Prog Unit) (T : Block)
+    (A : AdjacencyList.Memory.Layout) (n k : ℕ) : Memory.Prog Unit := do
+  let _ ← WordRAM.Realization.boundedWhile (fun (_ : Unit) (a : ℕ) => a ≠ 0)
+    (loopStepWord extract ins dec T A n) () k k
+  pure ()
+
+/-- Install the source distance, stage the zero key, and execute the original main loop. -/
+def clientWord (extract : Memory.Prog (Option (ℕ × ℕ)))
+    (ins dec : ℕ → ℕ → Memory.Prog Unit) (T : Block)
+    (A : AdjacencyList.Memory.Layout) (n src : ℕ) : Memory.Prog Unit := do
+  let z ← pure 0
+  write (T.base + src) (z + 1)
+  ins src z
+  loopWord extract ins dec T A n n
+
 private theorem relaxTarget_eq {n : ℕ} (ins dec : ℕ → ℕ → Memory.Prog Unit) (T : Block)
     (v : Fin n) (du c : ℕ) : relaxTarget ins dec T v du c = (do
       match ← Dictionary.Memory.query T v with
@@ -89,37 +128,51 @@ private theorem link_relaxEdge {n K V w : ℕ}
         pq (.decreaseKey v (du + c))) := by
   let M : Methods (spec n K V) (Memory.spec w) :=
     Methods.prod pq (Methods.prod (Dictionary.Memory.ops T) (AdjacencyList.Memory.ops A))
-  have he : (edge (K := K) (V := V) u i).liftM M = AdjacencyList.Memory.edge A u i :=
-    PFunctor.FreeM.liftM_lift (P := (spec n K V).signature) M (.inr (.inr (.edge u i)))
-  have hg (v : Fin n) : (getDist (K := K) (V := V) v).liftM M =
-      Dictionary.Memory.query T v :=
-    PFunctor.FreeM.liftM_lift (P := (spec n K V).signature) M (.inr (.inl (.query v)))
-  have hs (v : Fin n) (d : ℕ) : (setDist (K := K) (V := V) v d).liftM M =
-      Dictionary.Memory.insert T v d :=
-    PFunctor.FreeM.liftM_lift (P := (spec n K V).signature) M (.inr (.inl (.insert v d)))
-  have hp (o : IndexedMinPQ.Op n) : (queue (K := K) (V := V) o).liftM M = pq o :=
-    PFunctor.FreeM.liftM_lift (P := (spec n K V).signature) M (.inl o)
+  have hstep (v : Fin n) (d : ℕ) (o : IndexedMinPQ.Op n) :
+      ((do setDist (K := K) (V := V) v d; queue o) : (spec n K V).Client o.Result).liftM M =
+        (do Dictionary.Memory.insert T v d; pq o) :=
+    (PFunctor.FreeM.liftM_bind M (setDist v d) _).trans <| congrArg₂ Bind.bind
+      (PFunctor.FreeM.liftM_lift (P := (spec n K V).signature) M _)
+      (funext fun _ => PFunctor.FreeM.liftM_lift (P := (spec n K V).signature) M _)
   change (relaxEdge (K := K) (V := V) u du i).liftM M = _
   unfold relaxEdge
-  refine (PFunctor.FreeM.liftM_bind M (edge u i) _).trans ?_
-  rw [he]
-  congr 1 with ⟨v, c⟩ : 1
-  refine (PFunctor.FreeM.liftM_bind M (getDist v) _).trans ?_
-  rw [hg]
-  congr 1 with (_ | old) : 1
-  · exact (PFunctor.FreeM.liftM_bind M (setDist v (du + c)) _).trans (by rw [hs, hp])
-  · dsimp only
-    split_ifs
-    · exact (PFunctor.FreeM.liftM_bind M (setDist v (du + c)) _).trans (by rw [hs, hp])
-    · rfl
+  refine (PFunctor.FreeM.liftM_bind M (edge u i) _).trans <| congrArg₂ Bind.bind
+    (PFunctor.FreeM.liftM_lift (P := (spec n K V).signature) M _) (funext fun ⟨v, c⟩ => ?_)
+  refine (PFunctor.FreeM.liftM_bind M (getDist v) _).trans <| congrArg₂ Bind.bind
+    (PFunctor.FreeM.liftM_lift (P := (spec n K V).signature) M _) (funext fun
+      | none => hstep v (du + c) (.insert v (du + c))
+      | some old => by
+        dsimp only
+        split_ifs
+        · exact hstep v (du + c) (.decreaseKey v (du + c))
+        · rfl)
+
+private theorem erasure_implies_entry {n : ℕ} {extract : Memory.Prog (Option (ℕ × ℕ))}
+    {p : Memory.Prog (Option (Fin n × ℕ))}
+    (hex : extract = p.map (Option.map fun q => (q.1.val, q.2))) :
+    extract.map (fun a => a.bind fun q => BinaryHeap.Memory.entry n q.1 q.2) = p := by
+  have hcomp : ((fun a => a.bind fun q => BinaryHeap.Memory.entry n q.1 q.2) ∘
+      Option.map fun q => (q.1.val, q.2)) = id := funext fun
+    | none => rfl
+    | some q => by simp [BinaryHeap.Memory.entry, q.1.isLt]
+  rw [hex, PFunctor.FreeM.map_eq_map, PFunctor.FreeM.map_eq_map, ← comp_map, hcomp, id_map]
+
+section Transport
+
+variable {n K V w : ℕ}
+  (pq : Methods (indexedMinPQSpec n K) (Memory.spec w))
+  (extract : Memory.Prog (Option (ℕ × ℕ)))
+  (ins dec : ℕ → ℕ → Memory.Prog Unit)
+  (hins : ∀ (v : Fin n) d, ins v d = pq (.insert v d))
+  (hdec : ∀ (v : Fin n) d, dec v d = pq (.decreaseKey v d))
+
+section UpdateOps
+
+variable (T : Block) (A : AdjacencyList.Memory.Layout)
+include hins hdec
 
 /-- The natural-argument relaxation is the complete original linked program. -/
-theorem relaxWord_eq {n K V w : ℕ}
-    (pq : Methods (indexedMinPQSpec n K) (Memory.spec w))
-    (ins dec : ℕ → ℕ → Memory.Prog Unit)
-    (hins : ∀ (v : Fin n) d, ins v d = pq (.insert v d))
-    (hdec : ∀ (v : Fin n) d, dec v d = pq (.decreaseKey v d))
-    (T : Block) (A : AdjacencyList.Memory.Layout) (u : Fin n) (du i : ℕ) :
+theorem relaxWord_eq (u : Fin n) (du i : ℕ) :
     relaxWord ins dec T A n u du i =
       link (Methods.prod pq (Methods.prod (Dictionary.Memory.ops T)
         (AdjacencyList.Memory.ops A))) (relaxEdge (K := K) (V := V) u du i) := by
@@ -132,40 +185,17 @@ theorem relaxWord_eq {n K V w : ℕ}
   congr 1 with t : 1
   congr 1 with c : 1
   by_cases ht : t < n
-  · simpa only [ite_eq_left ht, dite_eq_left ht] using
-      relaxTarget_eq ins dec T ⟨t, ht⟩ du c
-  · simpa only [ite_eq_right ht, dite_eq_right ht] using
-      relaxTarget_eq ins dec T u du 0
-
-/-- Scan the returned degree with a bounded increasing edge-index loop. -/
-def scanWord (ins dec : ℕ → ℕ → Memory.Prog Unit) (T : Block)
-    (A : AdjacencyList.Memory.Layout) (n u du : ℕ) : Memory.Prog Unit := do
-  let a ← read (A.offsets.base + u)
-  let b ← read (A.offsets.base + (u + 1))
-  let degree ← pure (b - a)
-  let _ ← WordRAM.Realization.boundedWhile (fun (b i : ℕ) => i < b)
-    (fun x => do relaxWord ins dec T A n u du x.2; pure (x.2 + 1)) degree degree 0
-  pure ()
+  · simpa only [ite_eq_left ht, dite_eq_left ht] using relaxTarget_eq ins dec T ⟨t, ht⟩ du c
+  · simpa only [ite_eq_right ht, dite_eq_right ht] using relaxTarget_eq ins dec T u du 0
 
 /-- The natural-argument scan retains every original query in its original order. -/
-theorem scanWord_eq {n K V w : ℕ}
-    (pq : Methods (indexedMinPQSpec n K) (Memory.spec w))
-    (ins dec : ℕ → ℕ → Memory.Prog Unit)
-    (hins : ∀ (v : Fin n) d, ins v d = pq (.insert v d))
-    (hdec : ∀ (v : Fin n) d, dec v d = pq (.decreaseKey v d))
-    (T : Block) (A : AdjacencyList.Memory.Layout) (u : Fin n) (du : ℕ) :
+theorem scanWord_eq (u : Fin n) (du : ℕ) :
     scanWord ins dec T A n u du =
       link (Methods.prod pq (Methods.prod (Dictionary.Memory.ops T)
         (AdjacencyList.Memory.ops A))) (scan (K := K) (V := V) u du) := by
   rw [← scanView_eq]
   unfold scanWord scanView
-  change _ = (AdjacencyList.Memory.degree A u >>= fun d : ℕ => do
-    let _ ← WordRAM.Realization.boundedWhile (fun (b i : ℕ) => i < b)
-      (fun x => do
-        link (Methods.prod pq (Methods.prod (Dictionary.Memory.ops T)
-          (AdjacencyList.Memory.ops A))) (relaxEdge (K := K) (V := V) u du x.2)
-        pure (x.2 + 1)) d d 0
-    pure ())
+  change _ = (AdjacencyList.Memory.degree A u >>= fun d : ℕ => _)
   unfold AdjacencyList.Memory.degree Block.get
   simp only [bind_assoc, pure_bind]
   congr 1 with a : 1
@@ -174,106 +204,47 @@ theorem scanWord_eq {n K V w : ℕ}
   funext x
   exact congrArg (· >>= fun _ => pure (x.2 + 1)) (relaxWord_eq pq ins dec hins hdec T A u du x.2)
 
-/-- Extract once; an empty or invalid observed entry sets the remaining rounds to zero. -/
-def loopStepWord (extract : Memory.Prog (Option (ℕ × ℕ)))
-    (ins dec : ℕ → ℕ → Memory.Prog Unit) (T : Block)
-    (A : AdjacencyList.Memory.Layout) (n : ℕ) (x : Unit × ℕ) : Memory.Prog ℕ := do
-  match ← extract with
-  | none => pure 0
-  | some (u, du) =>
-    if u < n then
-      scanWord ins dec T A n u du
-      pure (x.2 - 1)
-    else pure 0
+end UpdateOps
+
+section Observed
+
+variable
+  (hex : extract.map (fun a => a.bind fun p => BinaryHeap.Memory.entry n p.1 p.2) =
+    pq .extractMin)
+  (T : Block) (A : AdjacencyList.Memory.Layout)
+include hins hdec hex
 
 /-- Checked observation transports one complete word-level extraction and scan. -/
-theorem loopStepWord_eq {n K V w : ℕ}
-    (pq : Methods (indexedMinPQSpec n K) (Memory.spec w))
-    (extract : Memory.Prog (Option (ℕ × ℕ)))
-    (ins dec : ℕ → ℕ → Memory.Prog Unit)
-    (hins : ∀ (v : Fin n) d, ins v d = pq (.insert v d))
-    (hdec : ∀ (v : Fin n) d, dec v d = pq (.decreaseKey v d))
-    (hex : extract.map (fun a => a.bind fun p => BinaryHeap.Memory.entry n p.1 p.2) =
-      pq .extractMin)
-    (T : Block) (A : AdjacencyList.Memory.Layout) (x : Unit × ℕ) :
+theorem loopStepWord_eq (x : Unit × ℕ) :
     loopStepWord extract ins dec T A n x =
       loopStep (K := K) (V := V) (Methods.prod pq (Methods.prod (Dictionary.Memory.ops T)
         (AdjacencyList.Memory.ops A))) x := by
   let M : Methods (spec n K V) (Memory.spec w) :=
     Methods.prod pq (Methods.prod (Dictionary.Memory.ops T) (AdjacencyList.Memory.ops A))
-  let cont : Option (Fin n × ℕ) → Memory.Prog ℕ := fun e =>
-    match e with
-    | none => pure 0
-    | some (u, du) => do scanView M u du; pure (x.2 - 1)
+  change _ = loopStep M x
   have hstep : loopStep M x =
-      Bind.bind (α := Option (Fin n × ℕ)) (pq .extractMin) cont := by
+      Bind.bind (α := Option (Fin n × ℕ)) (pq .extractMin) (fun
+        | none => pure 0
+        | some (u, du) => do scanView M u du; pure (x.2 - 1)) := by
     unfold loopStep
     congr 1 with e : 1
     change Option (Fin n × ℕ) at e
     cases e <;> rfl
-  change _ = loopStep M x
   rw [hstep]
-  unfold loopStepWord cont
+  unfold loopStepWord
   rw [← hex, ← PFunctor.FreeM.bind_pure_comp]
   simp only [PFunctor.FreeM.bind_eq_bind, bind_assoc, pure_bind, Function.comp_apply]
-  congr 1 with e : 1
-  cases e with
-  | none => rfl
-  | some e =>
-    rcases e with ⟨u, du⟩
-    dsimp only [Option.bind_some]
+  congr 1 with (_ | ⟨u, du⟩) : 1
+  · rfl
+  · dsimp only [Option.bind_some]
     unfold BinaryHeap.Memory.entry
     by_cases hu : u < n
     · simp only [ite_eq_left hu, dite_eq_left hu]
-      rw [scanWord_eq pq ins dec hins hdec (K := K) (V := V) T A ⟨u, hu⟩ du,
-        scanView_eq]
+      rw [scanWord_eq pq ins dec hins hdec (K := K) (V := V) T A ⟨u, hu⟩ du, scanView_eq]
     · simp only [ite_eq_right hu, dite_eq_right hu]
 
-private theorem erasure_implies_entry {n : ℕ} {extract : Memory.Prog (Option (ℕ × ℕ))}
-    {p : Memory.Prog (Option (Fin n × ℕ))}
-    (hex : extract = p.map (Option.map fun q => (q.1.val, q.2))) :
-    extract.map (fun a => a.bind fun q => BinaryHeap.Memory.entry n q.1 q.2) = p := by
-  rw [hex, ← PFunctor.FreeM.bind_pure_comp, ← PFunctor.FreeM.bind_pure_comp]
-  simp only [PFunctor.FreeM.bind_eq_bind, bind_assoc, pure_bind, Function.comp_apply]
-  refine (congrArg (p >>= ·) ?_).trans (bind_pure p)
-  funext e
-  cases e with
-  | none => rfl
-  | some q => simp [BinaryHeap.Memory.entry, q.1.isLt]
-
-/-- Exact erasure of the original typed extraction transports the complete word-level round.
-The checked runtime handle branch succeeds on every typed source reply; no decoder is assumed. -/
-theorem loopStepWord_eq_of_erasure {n K V w : ℕ}
-    (pq : Methods (indexedMinPQSpec n K) (Memory.spec w))
-    (extract : Memory.Prog (Option (ℕ × ℕ)))
-    (ins dec : ℕ → ℕ → Memory.Prog Unit)
-    (hins : ∀ (v : Fin n) d, ins v d = pq (.insert v d))
-    (hdec : ∀ (v : Fin n) d, dec v d = pq (.decreaseKey v d))
-    (hex : extract = (pq .extractMin).map (Option.map fun p => (p.1.val, p.2)))
-    (T : Block) (A : AdjacencyList.Memory.Layout) (x : Unit × ℕ) :
-    loopStepWord extract ins dec T A n x =
-      loopStep (K := K) (V := V) (Methods.prod pq (Methods.prod (Dictionary.Memory.ops T)
-        (AdjacencyList.Memory.ops A))) x :=
-  loopStepWord_eq pq extract ins dec hins hdec (erasure_implies_entry hex) T A x
-
-/-- The original round cutoff with a genuine empty-queue exit. -/
-def loopWord (extract : Memory.Prog (Option (ℕ × ℕ)))
-    (ins dec : ℕ → ℕ → Memory.Prog Unit) (T : Block)
-    (A : AdjacencyList.Memory.Layout) (n k : ℕ) : Memory.Prog Unit := do
-  let _ ← WordRAM.Realization.boundedWhile (fun (_ : Unit) (a : ℕ) => a ≠ 0)
-    (loopStepWord extract ins dec T A n) () k k
-  pure ()
-
 /-- The word-level main loop is exactly the original linked main loop. -/
-theorem loopWord_eq {n K V w : ℕ}
-    (pq : Methods (indexedMinPQSpec n K) (Memory.spec w))
-    (extract : Memory.Prog (Option (ℕ × ℕ)))
-    (ins dec : ℕ → ℕ → Memory.Prog Unit)
-    (hins : ∀ (v : Fin n) d, ins v d = pq (.insert v d))
-    (hdec : ∀ (v : Fin n) d, dec v d = pq (.decreaseKey v d))
-    (hex : extract.map (fun a => a.bind fun p => BinaryHeap.Memory.entry n p.1 p.2) =
-      pq .extractMin)
-    (T : Block) (A : AdjacencyList.Memory.Layout) (k : ℕ) :
+theorem loopWord_eq (k : ℕ) :
     loopWord extract ins dec T A n k =
       link (Methods.prod pq (Methods.prod (Dictionary.Memory.ops T)
         (AdjacencyList.Memory.ops A))) (loop (K := K) (V := V) k) := by
@@ -281,39 +252,8 @@ theorem loopWord_eq {n K V w : ℕ}
   unfold loopWord loopView
   rw [funext (loopStepWord_eq pq extract ins dec hins hdec hex T A)]
 
-/-- Exact typed-result erasure preserves the full early-exit loop and its query history. -/
-theorem loopWord_eq_of_erasure {n K V w : ℕ}
-    (pq : Methods (indexedMinPQSpec n K) (Memory.spec w))
-    (extract : Memory.Prog (Option (ℕ × ℕ)))
-    (ins dec : ℕ → ℕ → Memory.Prog Unit)
-    (hins : ∀ (v : Fin n) d, ins v d = pq (.insert v d))
-    (hdec : ∀ (v : Fin n) d, dec v d = pq (.decreaseKey v d))
-    (hex : extract = (pq .extractMin).map (Option.map fun p => (p.1.val, p.2)))
-    (T : Block) (A : AdjacencyList.Memory.Layout) (k : ℕ) :
-    loopWord extract ins dec T A n k =
-      link (Methods.prod pq (Methods.prod (Dictionary.Memory.ops T)
-        (AdjacencyList.Memory.ops A))) (loop (K := K) (V := V) k) :=
-  loopWord_eq pq extract ins dec hins hdec (erasure_implies_entry hex) T A k
-
-/-- Install the source distance, stage the zero key, and execute the original main loop. -/
-def clientWord (extract : Memory.Prog (Option (ℕ × ℕ)))
-    (ins dec : ℕ → ℕ → Memory.Prog Unit) (T : Block)
-    (A : AdjacencyList.Memory.Layout) (n src : ℕ) : Memory.Prog Unit := do
-  let z ← pure 0
-  write (T.base + src) (z + 1)
-  ins src z
-  loopWord extract ins dec T A n n
-
 /-- The word-level client retains the complete linked source. -/
-theorem clientWord_eq {n K V w : ℕ}
-    (pq : Methods (indexedMinPQSpec n K) (Memory.spec w))
-    (extract : Memory.Prog (Option (ℕ × ℕ)))
-    (ins dec : ℕ → ℕ → Memory.Prog Unit)
-    (hins : ∀ (v : Fin n) d, ins v d = pq (.insert v d))
-    (hdec : ∀ (v : Fin n) d, dec v d = pq (.decreaseKey v d))
-    (hex : extract.map (fun a => a.bind fun p => BinaryHeap.Memory.entry n p.1 p.2) =
-      pq .extractMin)
-    (T : Block) (A : AdjacencyList.Memory.Layout) (src : Fin n) :
+theorem clientWord_eq (src : Fin n) :
     clientWord extract ins dec T A n src =
       link (Methods.prod pq (Methods.prod (Dictionary.Memory.ops T)
         (AdjacencyList.Memory.ops A))) (dijkstra (K := K) (V := V) src) := by
@@ -323,19 +263,40 @@ theorem clientWord_eq {n K V w : ℕ}
   rw [hins src 0, loopWord_eq pq extract ins dec hins hdec hex T A n, ← loopView_eq]
   rfl
 
+end Observed
+
+section Erased
+
+variable
+  (hex : extract = (pq .extractMin).map (Option.map fun p => (p.1.val, p.2)))
+  (T : Block) (A : AdjacencyList.Memory.Layout)
+include hins hdec hex
+
+/-- Exact erasure of the original typed extraction transports the complete word-level round.
+The checked runtime handle branch succeeds on every typed source reply; no decoder is assumed. -/
+theorem loopStepWord_eq_of_erasure (x : Unit × ℕ) :
+    loopStepWord extract ins dec T A n x =
+      loopStep (K := K) (V := V) (Methods.prod pq (Methods.prod (Dictionary.Memory.ops T)
+        (AdjacencyList.Memory.ops A))) x :=
+  loopStepWord_eq pq extract ins dec hins hdec (erasure_implies_entry hex) T A x
+
+/-- Exact typed-result erasure preserves the full early-exit loop and its query history. -/
+theorem loopWord_eq_of_erasure (k : ℕ) :
+    loopWord extract ins dec T A n k =
+      link (Methods.prod pq (Methods.prod (Dictionary.Memory.ops T)
+        (AdjacencyList.Memory.ops A))) (loop (K := K) (V := V) k) :=
+  loopWord_eq pq extract ins dec hins hdec (erasure_implies_entry hex) T A k
+
 /-- The complete initialized source client is unchanged by erasing typed extraction results. -/
-theorem clientWord_eq_of_erasure {n K V w : ℕ}
-    (pq : Methods (indexedMinPQSpec n K) (Memory.spec w))
-    (extract : Memory.Prog (Option (ℕ × ℕ)))
-    (ins dec : ℕ → ℕ → Memory.Prog Unit)
-    (hins : ∀ (v : Fin n) d, ins v d = pq (.insert v d))
-    (hdec : ∀ (v : Fin n) d, dec v d = pq (.decreaseKey v d))
-    (hex : extract = (pq .extractMin).map (Option.map fun p => (p.1.val, p.2)))
-    (T : Block) (A : AdjacencyList.Memory.Layout) (src : Fin n) :
+theorem clientWord_eq_of_erasure (src : Fin n) :
     clientWord extract ins dec T A n src =
       link (Methods.prod pq (Methods.prod (Dictionary.Memory.ops T)
         (AdjacencyList.Memory.ops A))) (dijkstra (K := K) (V := V) src) :=
   clientWord_eq pq extract ins dec hins hdec (erasure_implies_entry hex) T A src
+
+end Erased
+
+end Transport
 
 /-- Read the graph header, allocate the original distance table and supplied queue,
 then run Dijkstra. -/

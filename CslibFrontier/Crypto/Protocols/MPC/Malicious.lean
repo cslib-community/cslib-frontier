@@ -12,9 +12,9 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.MPC.Basic
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Malicious Real/Ideal Multi-Party Computation Taxonomy
@@ -36,12 +36,16 @@ pp. 183–185; cf. [Goldreich2004]):
      `idealDelivery`):** the ideal adversary chooses effective coalition inputs `t'_C`, the trusted
      party evaluates `f` and delivers `some (y i)` to every honest party `i ∉ C`, and the simulator
      produces `advOut` from `y_C`.
-  2. **Fairness (`OutputGuarantee.fair`, `FairSimulator`, `idealFair`):** the ideal adversary may
-     instruct the trusted party to abort *before* `f` is evaluated (so no party learns its output),
-     or proceed to full delivery to all parties (`ExecutionOutcome.IsFair`).
+  2. **Fairness (`OutputGuarantee.fair`, `FairSimulator`, `idealFair`):** when the corrupted
+     coalition `C` is nonempty (`C.Nonempty`), the ideal adversary may instruct the trusted party
+     to abort *before* `f` is evaluated (so no party learns its output), or proceed to full
+     delivery to all parties (`ExecutionOutcome.IsFair`). When `C = ∅` (all parties honest), early
+     abort is prohibited (`FairSimulator.abort_nonempty`) and all honest parties receive `f`'s
+     outputs.
   3. **Correctness and privacy without fairness (`OutputGuarantee.withAbort`, `AbortSimulator`,
-     `idealWithAbort`):** the ideal adversary learns `y_C` first and then chooses which honest
-     parties receive `some (y i)` vs `none`, still preserving honest output correctness and privacy.
+     `idealWithAbort`):** the ideal adversary learns `y_C` first and, when `C.Nonempty`, may then
+     choose which honest parties receive `some (y i)` vs `none`, still preserving honest output
+     correctness and privacy. When `C = ∅`, all honest parties always receive `some (y i)`.
 * **Detectable-abort fair MPC** ([DodisRabin2007], Section 8.4.2, p. 194): `DetectableOutcome` and
   `DetectableFairModel` augment fair abort with a blamed cheater `blame : Option ι` that always
   identifies a member of the deviating coalition `C` upon abort (`none` upon delivery).
@@ -62,13 +66,19 @@ invariants, hierarchy, and passive bridge without claiming those external protoc
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.MPC.Malicious.OptFunctionality`,
-  `Cslib.Crypto.Protocols.MPC.Malicious.patchOptInput`: functionalities with refusal inputs `none`.
+  `Cslib.Crypto.Protocols.MPC.Malicious.OptAgreesOnSome`,
+  `Cslib.Crypto.Protocols.MPC.Malicious.optAgreesOnSome_ofTotalFunctionality`,
+  `Cslib.Crypto.Protocols.MPC.Malicious.patchInput`,
+  `Cslib.Crypto.Protocols.MPC.Malicious.restrict_patchInput`,
+  `Cslib.Crypto.Protocols.MPC.Malicious.patchOptInput`: functionalities with refusal inputs `none`,
+  agreement on total inputs, and coalition input-patching lemmas.
 * `Cslib.Crypto.Protocols.MPC.Malicious.ExecutionOutcome`,
   `Cslib.Crypto.Protocols.MPC.Malicious.ExecutionOutcome.Delivered`,
   `Cslib.Crypto.Protocols.MPC.Malicious.ExecutionOutcome.Aborted`,
   `Cslib.Crypto.Protocols.MPC.Malicious.ExecutionOutcome.IsFair`: joint real/ideal transcripts and
   honest delivery/fairness predicates.
-* `Cslib.Crypto.Protocols.MPC.Malicious.RealModel`: real-world malicious execution models.
+* `Cslib.Crypto.Protocols.MPC.Malicious.RealModel`: universe-polymorphic (`RealModel.{u, v}`)
+  real-world malicious execution models.
 * `Cslib.Crypto.Protocols.MPC.Malicious.OutputGuarantee`,
   `Cslib.Crypto.Protocols.MPC.Malicious.DeliverySimulator`,
   `Cslib.Crypto.Protocols.MPC.Malicious.FairSimulator`,
@@ -90,8 +100,9 @@ invariants, hierarchy, and passive bridge without claiming those external protoc
   `Cslib.Crypto.Protocols.MPC.Malicious.StatisticallyDetectableFairSecure`,
   `Cslib.Crypto.Protocols.MPC.Malicious.ComputationallyDetectableFairSecure`: detectable-abort fair
   MPC.
-* `Cslib.Crypto.Protocols.MPC.Malicious.Protocol.toPassiveRealModel`: passive embedding of
-  `MPC.Protocol`.
+* `Cslib.Crypto.Protocols.MPC.Malicious.Protocol.toPassiveRealModel`,
+  `Cslib.Crypto.Protocols.MPC.Malicious.StatisticallySemiHonestPrivateLe`: passive embedding of
+  `MPC.Protocol` and threshold `t`-private statistical semi-honest privacy.
 
 ## Main results
 
@@ -108,15 +119,22 @@ invariants, hierarchy, and passive bridge without claiming those external protoc
 * `Cslib.Crypto.Protocols.MPC.Malicious.PerfectMaliciousSecure.statisticallySecure`,
   `Cslib.Crypto.Protocols.MPC.Malicious.StatisticallyMaliciousSecure.computationallySecure`:
   indistinguishability-regime hierarchy (`perfect → statistical → computational`).
-* `Cslib.Crypto.Protocols.MPC.Malicious.StatisticallyMaliciousSecure.prob_not_delivered_le`,
+* `Cslib.Crypto.Protocols.MPC.Malicious.delivered_of_mem_support_idealExec_empty`,
+  `Cslib.Crypto.Protocols.MPC.Malicious.StatisticallyMaliciousSecure.prob_not_delivered_le`,
   `Cslib.Crypto.Protocols.MPC.Malicious.PerfectMaliciousSecure.delivered_of_mem_support`,
+  `Cslib.Crypto.Protocols.MPC.Malicious.StatisticallyMaliciousSecure.prob_not_delivered_empty_le`,
+  `Cslib.Crypto.Protocols.MPC.Malicious.PerfectMaliciousSecure.delivered_of_mem_support_empty`,
   `Cslib.Crypto.Protocols.MPC.Malicious.StatisticallyMaliciousSecure.prob_unfair_le`,
   `Cslib.Crypto.Protocols.MPC.Malicious.PerfectMaliciousSecure.isFair_of_mem_support`,
   `Cslib.Crypto.Protocols.MPC.Malicious.PerfectMaliciousSecure.honestOut_eq_of_deterministic`:
-  honest-party delivery, all-or-nothing fairness, and deterministic output-correctness invariants.
+  honest-party delivery (including mandatory delivery on all-honest `C = ∅` executions),
+  all-or-nothing fairness, and deterministic output-correctness invariants.
 * `Cslib.Crypto.Protocols.MPC.Malicious.PerfectDetectableFairSecure.blame_mem_of_aborted`,
-  `Cslib.Crypto.Protocols.MPC.Malicious.PerfectDetectableFairSecure.toFairSecure`: cheater
-  identifiability and forgetting-blame projection for detectable-abort fair MPC.
+  `Cslib.Crypto.Protocols.MPC.Malicious.PerfectDetectableFairSecure.statisticallySecure`,
+  `Cslib.Crypto.Protocols.MPC.Malicious.PerfectDetectableFairSecure.toFairSecure`,
+  `Cslib.Crypto.Protocols.MPC.Malicious.StatisticallyDetectableFairSecure.toFairSecure`: cheater
+  identifiability, statistical bridge, and forgetting-blame projections for detectable-abort fair
+  MPC.
 * `Cslib.Crypto.Protocols.MPC.Malicious.PerfectSemiHonestPrivateLe.toPerfectMaliciousSecure`:
   passive-coalition bridge from `MPC.Basic.PerfectSemiHonestPrivateLe`.
 
@@ -135,7 +153,7 @@ namespace Cslib.Crypto.Protocols.MPC.Malicious
 open Cslib.Crypto Cslib.Probability
 open scoped ENNReal NNReal
 
-universe u
+universe u v
 
 /-! ### Functionalities with refusal inputs (`⊥`) and real/ideal execution outcomes -/
 
@@ -159,6 +177,19 @@ whenever a party supplies `none` (`⊥`). -/
 @[expose] noncomputable def OptFunctionality.ofTotalFunctionality {m : ℕ} {In Out : Fin m → Type}
     (defaultIn : ∀ i, In i) (f : MPC.Functionality m In Out) : OptFunctionality (Fin m) In Out :=
   fun x => ProbComp.eval (f fun i => (x i).getD (defaultIn i))
+
+/-- Agreement of an `OptFunctionality` with a total `MPC.Functionality` whenever every party
+supplies a non-`⊥` input `some (x i)`. -/
+@[expose] def OptAgreesOnSome {m : ℕ} {In Out : Fin m → Type}
+    (fOpt : OptFunctionality (Fin m) In Out) (f : MPC.Functionality m In Out) : Prop :=
+  ∀ x : ∀ i, In i, fOpt (fun i => some (x i)) = ProbComp.eval (f x)
+
+/-- `OptFunctionality.ofTotalFunctionality defaultIn f` agrees with `f` on all-`some` input
+profiles. -/
+theorem optAgreesOnSome_ofTotalFunctionality {m : ℕ} {In Out : Fin m → Type}
+    (defaultIn : ∀ i, In i) (f : MPC.Functionality m In Out) :
+    OptAgreesOnSome (OptFunctionality.ofTotalFunctionality defaultIn f) f :=
+  fun _ => rfl
 
 /-- Replace the inputs of coalition `C` with the adversary's effective inputs `t'C` (possibly
 `none` = `⊥`), while keeping every honest party `i ∉ C`'s true input `some (t i)`. -/
@@ -185,6 +216,45 @@ theorem patchOptInput_some_self {ι : Type u} {In : ι → Type u} [DecidableEq 
     patchOptInput C t (fun i : C => some (t i.val)) = fun i => some (t i) := by
   funext i
   by_cases hi : i ∈ C <;> simp [patchOptInput, hi]
+
+/-- Replace the total inputs of coalition `C` with effective inputs `t'C`, keeping every honest
+party `i ∉ C`'s true input `t i`. -/
+@[expose] def patchInput {ι : Type u} {In : ι → Type u} [DecidableEq ι]
+    (C : Finset ι) (t : ∀ i, In i) (t'C : (i : C) → In i.val) : ∀ i, In i :=
+  fun i => if h : i ∈ C then t'C ⟨i, h⟩ else t i
+
+@[simp]
+theorem patchInput_mem {ι : Type u} {In : ι → Type u} [DecidableEq ι]
+    (C : Finset ι) (t : ∀ i, In i) (t'C : (i : C) → In i.val) {i : ι} (hi : i ∈ C) :
+    patchInput C t t'C i = t'C ⟨i, hi⟩ := by
+  simp [patchInput, hi]
+
+@[simp]
+theorem patchInput_notMem {ι : Type u} {In : ι → Type u} [DecidableEq ι]
+    (C : Finset ι) (t : ∀ i, In i) (t'C : (i : C) → In i.val) {i : ι} (hi : i ∉ C) :
+    patchInput C t t'C i = t i := by
+  simp [patchInput, hi]
+
+@[simp]
+theorem restrict_patchInput {ι : Type u} {In : ι → Type u} [DecidableEq ι]
+    (C : Finset ι) (t : ∀ i, In i) (t'C : (i : C) → In i.val) :
+    C.restrict (patchInput C t t'C) = t'C := by
+  funext i
+  exact patchInput_mem C t t'C i.property
+
+@[simp]
+theorem patchInput_restrict {ι : Type u} {In : ι → Type u} [DecidableEq ι]
+    (C : Finset ι) (t : ∀ i, In i) :
+    patchInput C t (C.restrict t) = t := by
+  funext i
+  by_cases hi : i ∈ C <;> simp [patchInput, hi]
+
+@[simp]
+theorem patchOptInput_some_patchInput {ι : Type u} {In : ι → Type u} [DecidableEq ι]
+    (C : Finset ι) (t : ∀ i, In i) (t'C : (i : C) → In i.val) :
+    patchOptInput C t (fun i => some (t'C i)) = fun i => some (patchInput C t t'C i) := by
+  funext i
+  by_cases hi : i ∈ C <;> simp [patchOptInput, patchInput, hi]
 
 /-- Joint transcript outcome of a real or ideal MPC execution with corrupted coalition `C`
 ([DodisRabin2007], Definition 8.1, pp. 183–184): each honest party `i ∉ C` receives either a value
@@ -225,7 +295,7 @@ end ExecutionOutcome
 coalitions `C` ([DodisRabin2007], Definition 8.1, p. 183). -/
 structure RealModel (ι : Type u) (In Out : ι → Type u) where
   /-- Admitted real-world adversaries controlling coalition `C`. -/
-  Adv : Finset ι → Type u
+  Adv : Finset ι → Type v
   /-- Output type of adversary `A` controlling coalition `C`. -/
   AdvOut : {C : Finset ι} → Adv C → Type u
   /-- Real joint execution distribution `REAL_{A, π}(t)`. -/
@@ -236,9 +306,11 @@ structure RealModel (ι : Type u) (In Out : ι → Type u) where
 
 /-- The three output-delivery guarantees of [DodisRabin2007], Section 8.1.1, pp. 183–184:
 * `delivery`: guaranteed output delivery (all honest parties always receive `f`'s outputs);
-* `fair`: fairness (the ideal adversary may abort only *before* learning `f`'s outputs);
+* `fair`: fairness (when `C.Nonempty`, the ideal adversary may abort only *before* learning `f`'s
+  outputs; when `C = ∅`, all honest parties receive `f`'s outputs);
 * `withAbort`: correctness and privacy without fairness (the ideal adversary learns `C`'s outputs
-  first and may then withhold outputs from honest parties). -/
+  first and, when `C.Nonempty`, may then withhold outputs from honest parties; when `C = ∅`, all
+  honest parties receive `f`'s outputs). -/
 inductive OutputGuarantee where
   | delivery
   | fair
@@ -258,9 +330,10 @@ structure DeliverySimulator (ι : Type u) (In Out : ι → Type u)
   finish : State → ((i : C) → Out i.val) → PMF AdvOut
 
 /-- Ideal-world adversary (simulator) for **fair abort** ([DodisRabin2007], Section 8.1.1, p. 184):
-chooses whether to abort *before* `f` is evaluated (`Sum.inl sa`) or supply effective inputs
-`Sum.inr (t'C, sd)` for full delivery to all parties. Separating `AbortState` and `DeliverState`
-avoids requiring any dummy witness when an ideal adversary never aborts. -/
+chooses whether to abort *before* `f` is evaluated (`Sum.inl sa`, permitted only when `C.Nonempty`)
+or supply effective inputs `Sum.inr (t'C, sd)` for full delivery to all parties. Separating
+`AbortState` and `DeliverState` avoids requiring any dummy witness when an ideal adversary never
+aborts. -/
 structure FairSimulator (ι : Type u) (In Out : ι → Type u)
     (C : Finset ι) (AdvOut : Type u) where
   /-- Simulator internal state carried into the early-abort branch. -/
@@ -271,6 +344,9 @@ structure FairSimulator (ι : Type u) (In Out : ι → Type u)
   (`Sum.inr (t'C, sd)`). -/
   chooseAction : ((i : C) → In i.val) →
     PMF (Sum AbortState (((i : C) → Option (In i.val)) × DeliverState))
+  /-- Early abort is permitted only when the corrupted coalition `C` is nonempty; when `C = ∅`
+  (all parties honest), no party can cause the trusted party to abort. -/
+  abort_nonempty : ∀ tC sa, Sum.inl sa ∈ (chooseAction tC).support → C.Nonempty
   /-- Produce simulated adversary output on early abort (without seeing any functionality
   output). -/
   finishAbort : AbortState → PMF AdvOut
@@ -280,7 +356,8 @@ structure FairSimulator (ι : Type u) (In Out : ι → Type u)
 /-- Ideal-world adversary (simulator) for **correctness and privacy without fairness**
 ([DodisRabin2007], Section 8.1.1, p. 184): chooses effective inputs `t'C`, receives `C`'s outputs
 from `f`, and then decides which honest parties receive `some (y i)` vs `none` alongside `AdvOut`.
--/
+In `idealWithAbort`, output withholding is honored only when `C.Nonempty`; when `C = ∅`, every
+honest party always receives `some (y i)`. -/
 structure AbortSimulator (ι : Type u) (In Out : ι → Type u)
     (C : Finset ι) (AdvOut : Type u) where
   /-- Simulator internal state. -/
@@ -301,7 +378,9 @@ structure AbortSimulator (ι : Type u) (In Out : ι → Type u)
       (S.finish st (fun i => y i.val)).map fun a =>
         ⟨fun i _ => some (y i), a⟩
 
-/-- Ideal execution `IDEAL_{S, f}(t)` with **fair abort**. -/
+/-- Ideal execution `IDEAL_{S, f}(t)` with **fair abort**. Because `S.abort_nonempty` forbids the
+early-abort branch when `C = ∅`, all-honest executions always evaluate `f` and deliver outputs to
+every party. -/
 @[expose] noncomputable def idealFair {ι : Type u} {In Out : ι → Type u} [DecidableEq ι]
     (f : OptFunctionality ι In Out) (C : Finset ι) {AdvOut : Type u}
     (S : FairSimulator ι In Out C AdvOut) (t : ∀ i, In i) :
@@ -314,7 +393,9 @@ structure AbortSimulator (ι : Type u) (In Out : ι → Type u)
         (S.finishDeliver sd (fun i => y i.val)).map fun a =>
           ⟨fun i _ => some (y i), a⟩
 
-/-- Ideal execution `IDEAL_{S, f}(t)` with **unfair abort (correctness and privacy only)**. -/
+/-- Ideal execution `IDEAL_{S, f}(t)` with **unfair abort (correctness and privacy only)**.
+Selective output withholding (`deliv i hi = false`) is honored only when the corrupted coalition
+`C` is nonempty; when `C = ∅` (all parties honest), every party receives `some (y i)`. -/
 @[expose] noncomputable def idealWithAbort {ι : Type u} {In Out : ι → Type u} [DecidableEq ι]
     (f : OptFunctionality ι In Out) (C : Finset ι) {AdvOut : Type u}
     (S : AbortSimulator ι In Out C AdvOut) (t : ∀ i, In i) :
@@ -322,7 +403,8 @@ structure AbortSimulator (ι : Type u) (In Out : ι → Type u)
   (S.chooseInput (fun i => t i.val)).bind fun ⟨t'C, st⟩ =>
     (f (patchOptInput C t t'C)).bind fun y =>
       (S.decideDelivery st (fun i => y i.val)).map fun ⟨deliv, a⟩ =>
-        ⟨fun i hi => if deliv i hi then some (y i) else none, a⟩
+        ⟨fun i hi =>
+          if C.Nonempty then (if deliv i hi then some (y i) else none) else some (y i), a⟩
 
 /-- Simulator type indexed by `OutputGuarantee`. -/
 abbrev IdealSimulator (g : OutputGuarantee) (ι : Type u) (In Out : ι → Type u)
@@ -350,6 +432,7 @@ noncomputable def DeliverySimulator.toFairSimulator {ι : Type u} {In Out : ι �
   AbortState := PEmpty
   DeliverState := S.State
   chooseAction tC := (S.chooseInput tC).map Sum.inr
+  abort_nonempty _ sa _ := PEmpty.elim sa
   finishAbort := PEmpty.elim
   finishDeliver := S.finish
 
@@ -382,14 +465,14 @@ theorem idealWithAbort_toAbortSimulator {ι : Type u} {In Out : ι → Type u} [
     (f : OptFunctionality ι In Out) (C : Finset ι) {AdvOut : Type u}
     (S : FairSimulator ι In Out C AdvOut) (t : ∀ i, In i) :
     idealWithAbort f C S.toAbortSimulator t = idealFair f C S t := by
-  simp only [idealWithAbort, idealFair, FairSimulator.toAbortSimulator, PMF.bind_map]
-  congr 1
-  funext act
+  simp only [idealWithAbort, idealFair, FairSimulator.toAbortSimulator, pmf_norm]
+  peel_binds act
   cases act with
   | inl sa =>
-    simp only [PMF.map_comp, Function.comp_def, Bool.false_eq_true, ↓reduceIte, PMF.bind_const]
+    have hne : C.Nonempty := S.abort_nonempty _ sa act_mem
+    simp only [hne, pmf_norm, Bool.false_eq_true, ↓reduceIte, PMF.bind_const]
   | inr p =>
-    simp only [PMF.map_comp, Function.comp_def, ↓reduceIte]
+    simp only [pmf_norm, ↓reduceIte, ite_self]
 
 /-- Embed a `DeliverySimulator` directly into `AbortSimulator`. -/
 noncomputable def DeliverySimulator.toAbortSimulator {ι : Type u} {In Out : ι → Type u}
@@ -412,10 +495,8 @@ theorem delivered_of_mem_support_idealDelivery {ι : Type u} {In Out : ι → Ty
     {S : DeliverySimulator ι In Out C AdvOut} {t : ∀ i, In i}
     {o : ExecutionOutcome ι Out C AdvOut} (ho : o ∈ (idealDelivery f C S t).support) :
     o.Delivered := by
-  simp only [idealDelivery, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at ho
-  rcases ho with ⟨⟨_, _⟩, _, _, _, _, _, rfl⟩
-  intro i hi
-  simp
+  supp_cases ho [idealDelivery]
+  exact fun _ _ => rfl
 
 /-- Every outcome in the support of `idealFair` satisfies all-or-nothing fairness: either every
 honest party receives an output or none does. -/
@@ -424,17 +505,10 @@ theorem isFair_of_mem_support_idealFair {ι : Type u} {In Out : ι → Type u} [
     {S : FairSimulator ι In Out C AdvOut} {t : ∀ i, In i}
     {o : ExecutionOutcome ι Out C AdvOut} (ho : o ∈ (idealFair f C S t).support) :
     o.IsFair := by
-  simp only [idealFair, PMF.mem_support_bind_iff] at ho
-  rcases ho with ⟨act, _, ho⟩
-  cases act with
-  | inl sa =>
-    simp only [PMF.mem_support_map_iff] at ho
-    rcases ho with ⟨_, _, rfl⟩
-    exact Or.inr fun _ _ => rfl
-  | inr p =>
-    simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at ho
-    rcases ho with ⟨_, _, _, _, rfl⟩
-    exact Or.inl fun _ _ => rfl
+  supp_cases ho [idealFair] with ⟨act, -, ho⟩
+  cases act <;> supp_cases ho
+  · exact Or.inr fun _ _ => rfl
+  · exact Or.inl fun _ _ => rfl
 
 /-- Deterministic correctness of `idealWithAbort`: in any supported outcome of `idealWithAbort`
 for a deterministic functionality `f`, there is a single effective coalition input `t'C` such that
@@ -449,13 +523,30 @@ theorem exists_effectiveInput_of_mem_support_idealWithAbort_deterministic
     ∃ t'C : (i : C) → Option (In i.val),
       ∀ (i : ι) (hi : i ∉ C) (y : Out i),
         o.honestOut i hi = some y → y = f (patchOptInput C t t'C) i := by
-  simp only [idealWithAbort, OptFunctionality.ofDeterministic, PMF.pure_bind,
-    PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at ho
-  rcases ho with ⟨⟨t'C, st⟩, _, ⟨deliv, a⟩, _, rfl⟩
+  supp_cases ho [idealWithAbort, OptFunctionality.ofDeterministic] with ⟨⟨t'C, _⟩, -, _, -, rfl⟩
   refine ⟨t'C, fun i hi y hy => ?_⟩
   dsimp only at hy
-  split_ifs at hy with h
-  exact (Option.some.inj hy).symm
+  split_ifs at hy
+  · exact (Option.some.inj hy).symm
+  · exact (Option.some.inj hy).symm
+
+/-- Every outcome in the support of `idealExec` against the empty corrupted coalition (`C = ∅`,
+all parties honest) delivers outputs to all parties, regardless of the output guarantee `g`
+([DodisRabin2007], Section 8.1.1, Definition 8.1). -/
+theorem delivered_of_mem_support_idealExec_empty {ι : Type u} {In Out : ι → Type u} [DecidableEq ι]
+    {g : OutputGuarantee} {f : OptFunctionality ι In Out} {AdvOut : Type u}
+    {S : IdealSimulator g ι In Out ∅ AdvOut} {t : ∀ i, In i}
+    {o : ExecutionOutcome ι Out ∅ AdvOut} (ho : o ∈ (idealExec g f ∅ S t).support) :
+    o.Delivered := by
+  have ⟨Sa, ho'⟩ : ∃ Sa : AbortSimulator ι In Out ∅ AdvOut,
+      o ∈ (idealWithAbort f ∅ Sa t).support := by
+    cases g with
+    | delivery => exact ⟨S.toAbortSimulator, by rwa [idealWithAbort_delivery_toAbortSimulator]⟩
+    | fair => exact ⟨S.toAbortSimulator, by rwa [idealWithAbort_toAbortSimulator]⟩
+    | withAbort => exact ⟨S, ho⟩
+  supp_cases ho' [idealWithAbort]
+  intro _ _
+  simp only [Finset.not_nonempty_empty, ↓reduceIte, Option.isSome_some]
 
 /-! ### Definition 8.1: Perfect, statistical, and computational malicious MPC security -/
 
@@ -648,13 +739,9 @@ theorem StatisticallyMaliciousSecure.computationallySecure {g : OutputGuarantee}
 private theorem toOuterMeasure_not_le_of_closeTo_support {α : Type u} {μ ν : PMF α} {ε : ℝ≥0∞}
     {P : α → Prop} (hclose : CloseTo μ ν ε) (hsupp : ∀ x ∈ ν.support, P x) :
     μ.toOuterMeasure {x | ¬ P x} ≤ ε := by
-  have hzero : ν.toOuterMeasure {x | ¬ P x} = 0 := by
-    rw [PMF.toOuterMeasure_apply, tsum_eq_zero_iff]
-    intro x
-    by_cases hx : x ∈ ν.support
-    · simp [hsupp x hx]
-    · rw [PMF.mem_support_iff, not_not] at hx
-      by_cases hmem : x ∈ ({x | ¬ P x} : Set α) <;> simp [hmem, hx]
+  have hzero : ν.toOuterMeasure {x | ¬ P x} = 0 :=
+    Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support ν fun x hx hmem =>
+      hmem (hsupp x hx)
   simpa [hzero] using hclose {x | ¬ P x}
 
 /-- Under statistical output-delivery security with error `ε`, the real execution fails to deliver
@@ -678,6 +765,28 @@ theorem PerfectMaliciousSecure.delivered_of_mem_support {k : ℕ}
   obtain ⟨S, hS⟩ := h C hC A
   rw [hS t] at ho
   exact delivered_of_mem_support_idealDelivery ho
+
+/-- Under statistical malicious security with error `ε` (for any output guarantee `g` and
+threshold `k`), an all-honest execution (`C = ∅`) fails to deliver all outputs with probability
+at most `ε`. -/
+theorem StatisticallyMaliciousSecure.prob_not_delivered_empty_le {g : OutputGuarantee} {k : ℕ}
+    {ε : ℝ≥0∞} {real : RealModel ι In Out} {f : OptFunctionality ι In Out}
+    (h : StatisticallyMaliciousSecure g k ε real f) (A : real.Adv ∅) (t : ∀ i, In i) :
+    (real.exec A t).toOuterMeasure {o | ¬ o.Delivered} ≤ ε :=
+  let ⟨_, hS⟩ := h ∅ (Nat.zero_le k) A
+  toOuterMeasure_not_le_of_closeTo_support (hS t) fun _ =>
+    delivered_of_mem_support_idealExec_empty
+
+/-- Under perfect malicious security (for any output guarantee `g` and threshold `k`), every
+outcome in the support of an all-honest execution (`C = ∅`) delivers outputs to all parties. -/
+theorem PerfectMaliciousSecure.delivered_of_mem_support_empty {g : OutputGuarantee} {k : ℕ}
+    {real : RealModel ι In Out} {f : OptFunctionality ι In Out}
+    (h : PerfectMaliciousSecure g k real f) (A : real.Adv ∅) (t : ∀ i, In i)
+    {o : ExecutionOutcome ι Out ∅ (real.AdvOut A)} (ho : o ∈ (real.exec A t).support) :
+    o.Delivered := by
+  obtain ⟨S, hS⟩ := h ∅ (Nat.zero_le k) A
+  rw [hS t] at ho
+  exact delivered_of_mem_support_idealExec_empty ho
 
 /-- Under statistical fair security with error `ε`, the real execution produces an unfair
 (partially delivered / partially aborted) honest outcome with probability at most `ε`. -/
@@ -744,7 +853,7 @@ structure DetectableFairModel (ι : Type u) (In Out : ι → Type u) where
 
 /-- Forget the `blame` field to view a `DetectableFairModel` as an ordinary `RealModel`. -/
 noncomputable def DetectableFairModel.toRealModel {ι : Type u} {In Out : ι → Type u}
-    (real : DetectableFairModel ι In Out) : RealModel ι In Out where
+    (real : DetectableFairModel ι In Out) : RealModel.{u, u} ι In Out where
   Adv := real.Adv
   AdvOut := real.AdvOut
   exec A t := (real.exec A t).map DetectableOutcome.outcome
@@ -790,6 +899,13 @@ noncomputable def DetectableFairSimulator.toFairSimulator {ι : Type u} {In Out 
     match act with
     | .inl ⟨_, sa⟩ => .inl sa
     | .inr p => .inr p
+  abort_nonempty tC sa h := by
+    supp_cases h with ⟨act, -, hact⟩
+    cases act with
+    | inl p =>
+      rcases p with ⟨q, _⟩
+      exact ⟨q.val, q.property⟩
+    | inr _ => cases hact
   finishAbort := S.finishAbort
   finishDeliver := S.finishDeliver
 
@@ -798,15 +914,9 @@ theorem map_outcome_idealFairDetectable {ι : Type u} {In Out : ι → Type u} [
     (S : DetectableFairSimulator ι In Out C AdvOut) (t : ∀ i, In i) :
     (idealFairDetectable f C S t).map DetectableOutcome.outcome =
       idealFair f C S.toFairSimulator t := by
-  simp only [idealFairDetectable, idealFair, DetectableFairSimulator.toFairSimulator, PMF.map_bind,
-    PMF.bind_map]
-  congr 1
-  funext act
-  cases act with
-  | inl p =>
-    simp [PMF.map_comp, Function.comp_def]
-  | inr p =>
-    simp [PMF.map_bind, PMF.map_comp, Function.comp_def]
+  simp only [idealFairDetectable, idealFair, DetectableFairSimulator.toFairSimulator, pmf_norm]
+  peel_binds act
+  cases act <;> simp only [pmf_norm]
 
 /-- Perfect security for **detectable-abort fair MPC**. -/
 @[expose] def PerfectDetectableFairSecure {ι : Type u} {In Out : ι → Type u} [DecidableEq ι]
@@ -850,16 +960,13 @@ theorem delivered_or_blame_mem_of_mem_support_idealFairDetectable
     {d : DetectableOutcome ι Out C AdvOut} (hd : d ∈ (idealFairDetectable f C S t).support) :
     (d.outcome.Delivered ∧ d.blame = none) ∨
       (d.outcome.Aborted ∧ ∃ p ∈ C, d.blame = some p) := by
-  simp only [idealFairDetectable, PMF.mem_support_bind_iff] at hd
-  rcases hd with ⟨act, _, hd⟩
+  supp_cases hd [idealFairDetectable] with ⟨act, -, hd⟩
   cases act with
   | inl p =>
-    simp only [PMF.mem_support_map_iff] at hd
-    rcases hd with ⟨_, _, rfl⟩
+    supp_cases hd
     exact Or.inr ⟨fun _ _ => rfl, p.1.val, p.1.property, rfl⟩
-  | inr p =>
-    simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hd
-    rcases hd with ⟨_, _, _, _, rfl⟩
+  | inr _ =>
+    supp_cases hd
     exact Or.inl ⟨fun _ _ => rfl, rfl⟩
 
 /-- Under perfect detectable-abort fair security, whenever an execution aborts (and at least one
@@ -892,6 +999,15 @@ theorem PerfectDetectableFairSecure.blame_mem_of_aborted {ι : Type u} {In Out :
   · have hsome := hdeliv i hi
     simp [hnone] at hsome
   · exact hblame
+
+/-- Perfect detectable-abort fair security implies `0`-statistical detectable-abort fair
+security. -/
+theorem PerfectDetectableFairSecure.statisticallySecure {ι : Type u} {In Out : ι → Type u}
+    [DecidableEq ι] {k : ℕ} {real : DetectableFairModel ι In Out} {f : OptFunctionality ι In Out}
+    (h : PerfectDetectableFairSecure k real f) :
+    StatisticallyDetectableFairSecure k 0 real f := fun C hC A =>
+  let ⟨S, hS⟩ := h C hC A
+  ⟨S, fun t => by rw [hS t]; exact CloseTo.refl _⟩
 
 /-- Forgetting `blame` turns perfect detectable-abort fair security into ordinary perfect fair
 security. -/
@@ -926,7 +1042,7 @@ passive adversary (`PUnit`) executes `proto` honestly and outputs the coalition'
 noncomputable def Protocol.toPassiveRealModel {m : ℕ} {spec : MultiOracleSpec}
     {sc : Schedule m spec} {In Coins Out : Fin m → Type}
     (proto : Protocol m spec sc In Coins Out) (W : MultiOracleWorld spec) :
-    RealModel (Fin m) In Out where
+    RealModel.{0, 0} (Fin m) In Out where
   Adv _ := PUnit
   AdvOut {C} _ := (i : C) → PartyView In Coins sc i
   exec {C} _ x :=
@@ -951,15 +1067,19 @@ theorem PerfectSemiHonestPrivateLe.toPerfectMaliciousSecure {m : ℕ} {spec : Mu
       chooseInput := fun tC => PMF.pure (fun i => some (tC i), tC)
       finish := fun tC yC => ProbComp.eval (S C tC yC) }
   refine ⟨sim, fun t => ?_⟩
-  have hreal := (h C hC t).symm
-  have hgetD : (fun i =>
-      (patchOptInput C t (fun i : C => some (t i.val)) i).getD (defaultIn i)) = t := by
-    funext i
-    simp [patchOptInput_some_self]
   simp only [Protocol.toPassiveRealModel, idealExec, idealDelivery, sim,
-    OptFunctionality.ofTotalFunctionality, hreal, eval_idealJoint, PMF.pure_bind, hgetD,
-    PMF.map_bind, PMF.map_comp, Function.comp_def]
+    OptFunctionality.ofTotalFunctionality, (h C hC t).symm, eval_idealJoint,
+    patchOptInput_some_self, Option.getD_some, pmf_norm]
   rfl
+
+/-- Threshold (`t`-private) statistical semi-honest privacy with error `ε : ℝ≥0∞`. -/
+@[expose] def StatisticallySemiHonestPrivateLe {m : ℕ} {spec : MultiOracleSpec}
+    {sc : Schedule m spec} {In Coins Out : Fin m → Type} (t : ℕ)
+    (proto : Protocol m spec sc In Coins Out) (W : MultiOracleWorld spec)
+    (f : MPC.Functionality m In Out)
+    (S : (I : Finset (Fin m)) → CoalitionSimulator sc In Coins Out I) (ε : ℝ≥0∞) : Prop :=
+  ∀ (I : Finset (Fin m)), I.card ≤ t → ∀ (x : (i : Fin m) → In i),
+    CloseTo (ProbComp.eval (idealJoint f I (S I) x)) (proto.realJoint W I x) ε
 
 end PassiveBridge
 

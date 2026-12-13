@@ -13,12 +13,9 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Crypto.Game.Order
 
 /-!
@@ -199,7 +196,7 @@ def CollisionResistantForOn {Param : Type} {Digest : Param → Type}
     (collisionGameFor setup H valid)
     (fun _ _ => PMF.pure false)
     (fun adversary =>
-      IsPPTOn (encPair encUnary encParam) (encPair encBits encBits)
+      IsPPTOn (encProd encUnary encParam) (encProd encBits encBits)
         (fun p => adversary p.1 p.2))
 
 /-- Unrestricted collision resistance of a setup-parameterized hash family `H`:
@@ -222,7 +219,7 @@ theorem CollisionResistantForOn.negligible {Param : Type} {Digest : Param → Ty
     {valid : ℕ → Param → List Bool → Bool}
     (h : CollisionResistantForOn encParam setup H valid)
     (adversary : CollisionFinderFor Param)
-    (hPPT : IsPPTOn (encPair encUnary encParam) (encPair encBits encBits)
+    (hPPT : IsPPTOn (encProd encUnary encParam) (encProd encBits encBits)
       (fun p => adversary p.1 p.2)) :
     Negligible (fun n => Game.succProbability (collisionGameFor setup H valid adversary n)) :=
   Game.Indistinguishable.negligible_succProbability h adversary hPPT
@@ -234,7 +231,7 @@ theorem CollisionResistantForOn.of_negligible {Param : Type} {Digest : Param →
     {setup : ℕ → PMF Param} {H : (d : Param) → List Bool → Digest d}
     {valid : ℕ → Param → List Bool → Bool}
     (h : ∀ adversary : CollisionFinderFor Param,
-      IsPPTOn (encPair encUnary encParam) (encPair encBits encBits)
+      IsPPTOn (encProd encUnary encParam) (encProd encBits encBits)
         (fun p => adversary p.1 p.2) →
       Negligible (fun n => Game.succProbability (collisionGameFor setup H valid adversary n))) :
     CollisionResistantForOn encParam setup H valid :=
@@ -248,7 +245,7 @@ theorem not_collisionResistantForOn_of_le_succProbability
     {encParam : Param ↪ List Bool} {setup : ℕ → PMF Param}
     {H : (d : Param) → List Bool → Digest d} {valid : ℕ → Param → List Bool → Bool}
     {c : ℝ≥0} (hc : c ≠ 0) (adversary : CollisionFinderFor Param)
-    (hPPT : IsPPTOn (encPair encUnary encParam) (encPair encBits encBits)
+    (hPPT : IsPPTOn (encProd encUnary encParam) (encProd encBits encBits)
       (fun p => adversary p.1 p.2))
     (h : ∀ n, c ≤ Game.succProbability (collisionGameFor setup H valid adversary n)) :
     ¬ CollisionResistantForOn encParam setup H valid :=
@@ -298,7 +295,7 @@ theorem CollisionResistantForOn.of_map
     {valid₂ : ℕ → Param₂ → List Bool → Bool}
     (hCR : CollisionResistantForOn encParam₁ setup₁ H₁ valid₁)
     (hf : ComputableInPolyTime (fun p : ℕ × Param₁ => f p.1 p.2)
-      (encPair encUnary encParam₁) encParam₂)
+      (encProd encUnary encParam₁) encParam₂)
     (hinj : ∀ᶠ n in Filter.atTop, ∀ p₁ ∈ (setup₁ n).support, ∀ m₁ m₂,
       valid₂ n (f n p₁) m₁ = true → valid₂ n (f n p₁) m₂ = true →
       H₂ (f n p₁) m₁ = H₂ (f n p₁) m₂ →
@@ -371,23 +368,14 @@ polynomial-time. -/
 theorem computableInPolyTime_isCollision
     {H : List Bool → List Bool → List Bool} {valid : ℕ → List Bool → Bool}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hvalid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
-      (encPair encUnary encBits) encBool) :
+      (encProd encUnary encBits) encBool) :
     ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool × List Bool =>
         isCollision H valid p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encPair encUnary (encPair encBits (encPair encBits encBits))) encBool := by
-  have hp1 := ComputableInPolyTime.fst encUnary (encPair encBits (encPair encBits encBits))
-  have hp2 := ComputableInPolyTime.snd encUnary (encPair encBits (encPair encBits encBits))
-  have hk := (ComputableInPolyTime.fst encBits (encPair encBits encBits)).comp hp2
-  have hm := (ComputableInPolyTime.snd encBits (encPair encBits encBits)).comp hp2
-  have hv₁ := hvalid.comp (hp1.prod ((ComputableInPolyTime.fst encBits encBits).comp hm))
-  have hv₂ := hvalid.comp (hp1.prod ((ComputableInPolyTime.snd encBits encBits).comp hm))
-  have hH₁ := hH.comp (hk.prod ((ComputableInPolyTime.fst encBits encBits).comp hm))
-  have hH₂ := hH.comp (hk.prod ((ComputableInPolyTime.snd encBits encBits).comp hm))
-  unfold isCollision
-  fun_prop
+      (encProd encUnary (encProd encBits (encProd encBits encBits))) encBool := by
+  realize_ppt [isCollision]
 
 /-- The keyed collision-finding experiment: sample a uniform `n`-bit key `k`, run `adversary n k`
 to obtain a candidate pair `(m₁, m₂)`, and accept when `isCollision H valid n k m₁ m₂` holds. -/
@@ -412,25 +400,22 @@ theorem collisionGameFor_sampleList_eq (H : List Bool → List Bool → List Boo
 theorem isPPTOn_collisionGame {H : List Bool → List Bool → List Bool}
     {valid : ℕ → List Bool → Bool} {adversary : CollisionFinder}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hvalid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
-      (encPair encUnary encBits) encBool)
-    (ha : IsPPT (encPair encBits encBits) adversary) :
+      (encProd encUnary encBits) encBool)
+    (ha : IsPPT (encProd encBits encBits) adversary) :
     IsPPTOn encUnary encBool (collisionGame H valid adversary) := by
-  have hHt := hH
-  have hvt := hvalid
-  unfold collisionGame
-  ppt
+  realize_ppt [collisionGame]
 
 /-- The collision experiment is uniformly strict PPT, independently of unused auxiliary input. -/
 @[program_certificate]
 theorem isPPT_collisionGame {H : List Bool → List Bool → List Bool}
     {valid : ℕ → List Bool → Bool} {adversary : CollisionFinder}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hvalid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
-      (encPair encUnary encBits) encBool)
-    (ha : IsPPT (encPair encBits encBits) adversary) :
+      (encProd encUnary encBits) encBool)
+    (ha : IsPPT (encProd encBits encBits) adversary) :
     IsPPT encBool (fun n _ => collisionGame H valid adversary n) :=
   ((isPPTOn_collisionGame hH hvalid ha).preprocess (ComputableInPolyTime.fst _ _)).isPPT
 
@@ -458,7 +443,7 @@ abbrev CollisionResistant (H : List Bool → List Bool → List Bool) : Prop :=
 adversary. -/
 theorem CollisionResistantOn.negligible {H : List Bool → List Bool → List Bool}
     {valid : ℕ → List Bool → Bool} (h : CollisionResistantOn H valid)
-    (adversary : CollisionFinder) (hPPT : IsPPT (encPair encBits encBits) adversary) :
+    (adversary : CollisionFinder) (hPPT : IsPPT (encProd encBits encBits) adversary) :
     Negligible
       (fun n => Game.succProbability (ProbComp.eval (collisionGame H valid adversary n))) := by
   simpa only [collisionGameFor_sampleList_eq] using
@@ -467,7 +452,7 @@ theorem CollisionResistantOn.negligible {H : List Bool → List Bool → List Bo
 /-- Establish collision resistance by bounding every strict PPT adversary's success probability. -/
 theorem CollisionResistantOn.of_negligible {H : List Bool → List Bool → List Bool}
     {valid : ℕ → List Bool → Bool}
-    (h : ∀ adversary : CollisionFinder, IsPPT (encPair encBits encBits) adversary →
+    (h : ∀ adversary : CollisionFinder, IsPPT (encProd encBits encBits) adversary →
       Negligible
         (fun n => Game.succProbability (ProbComp.eval (collisionGame H valid adversary n)))) :
     CollisionResistantOn H valid :=
@@ -506,8 +491,8 @@ theorem CollisionResistantOn.of_extract
     (extract : ℕ → List Bool → List Bool → List Bool → List Bool × List Bool)
     (hextract : ComputableInPolyTime
       (fun ((n, k, m₁, m₂) : ℕ × List Bool × List Bool × List Bool) => extract n k m₁ m₂)
-      (encPair encUnary (encPair encBits (encPair encBits encBits)))
-      (encPair encBits encBits))
+      (encProd encUnary (encProd encBits (encProd encBits encBits)))
+      (encProd encBits encBits))
     (himp : ∀ᶠ n in Filter.atTop, ∀ k, k.length = n → ∀ m₁ m₂,
       isCollision H₁ valid₁ n k m₁ m₂ = true →
       isCollision H₂ valid₂ n k (extract n k m₁ m₂).1 (extract n k m₁ m₂).2 = true) :
@@ -516,9 +501,7 @@ theorem CollisionResistantOn.of_extract
     (fun adversary n k => do
       let pair ← adversary n k
       return extract n k pair.1 pair.2)
-    (fun _ hadversary => hadversary.bind_with
-      (hextract.comp ((ComputableInPolyTime.fst _ _).fst'.prod
-        ((ComputableInPolyTime.fst _ _).snd'.prod (ComputableInPolyTime.snd _ _)))).isPPTOn)
+    (fun _ hadversary => by realize_ppt)
     fun adversary _ => himp.mono fun n hn => by
       simpa only [collisionGameFor_sampleList_eq] using
         succProbability_collisionGame_le_of_extract extract adversary n hn
@@ -537,7 +520,7 @@ parameter. -/
 theorem not_collisionResistantOn_of_le_succProbability
     {H : List Bool → List Bool → List Bool} {valid : ℕ → List Bool → Bool}
     {c : ℝ≥0} (hc : c ≠ 0) (adversary : CollisionFinder)
-    (hPPT : IsPPT (encPair encBits encBits) adversary)
+    (hPPT : IsPPT (encProd encBits encBits) adversary)
     (h : ∀ n, c ≤ Game.succProbability (ProbComp.eval (collisionGame H valid adversary n))) :
     ¬ CollisionResistantOn H valid :=
   not_collisionResistantForOn_of_le_succProbability hc adversary hPPT fun n => by
@@ -559,7 +542,7 @@ theorem CollisionResistantOn.collisionResistantForOn {Param : Type} {Digest : Pa
     (hinj : ∀ᶠ n in Filter.atTop, ∀ k, k.length = n → ∀ m₁ m₂,
       valid n m₁ = true → valid n m₂ = true →
       toDigest (d n) (H k m₁) = toDigest (d n) (H k m₂) → H k m₁ = H k m₂) :
-    CollisionResistantForOn (encPair encParam encBits)
+    CollisionResistantForOn (encProd encParam encBits)
       (fun m => (ProbComp.eval (BitString.sampleList m)).map (fun k => (d m, k)))
       (fun pk x => toDigest pk.1 (H pk.2 x)) (fun m _ x => valid m x) :=
   hCR.of_map (Digest₂ := fun pk : Param × List Bool => Digest pk.1)
@@ -583,9 +566,8 @@ theorem validCompressionInput_eq_true_iff {n : ℕ} {x : List Bool} :
 theorem computableInPolyTime_validCompressionInput :
     ComputableInPolyTime
       (fun p : ℕ × List Bool => validCompressionInput p.1 p.2)
-      (encPair encUnary encBits) encBool := by
-  unfold validCompressionInput
-  polytime
+      (encProd encUnary encBits) encBool := by
+  realize_ppt [validCompressionInput]
 
 /-- A keyed `2n → n` collision-resistant compression family: computable in deterministic
 polynomial time, mapping `2n`-bit inputs under an `n`-bit key to `n`-bit outputs, and
@@ -596,7 +578,7 @@ value and the block are one `2n`-bit word, keyed by a uniform `n`-bit key. -/
 structure CompressionFamily (h : List Bool → List Bool → List Bool) : Prop where
   /-- Deterministic polynomial-time evaluation of `(k, x) ↦ h k x`. -/
   polyTime : ComputableInPolyTime (fun p : List Bool × List Bool => h p.1 p.2)
-    (encPair encBits encBits) encBits
+    (encProd encBits encBits) encBits
   /-- Compressing a `2n`-bit input under an `n`-bit key produces an `n`-bit digest. -/
   length_eq : ∀ k x, x.length = 2 * k.length → (h k x).length = k.length
   /-- Finding two distinct `2n`-bit inputs with the same digest under a uniform `n`-bit key is
@@ -611,7 +593,7 @@ exactly `n` bits are a restriction of this interface; the source does not requir
 structure HashFamily (H : List Bool → List Bool → List Bool) : Prop where
   /-- Deterministic polynomial-time evaluation of `(k, msg) ↦ H k msg`. -/
   polyTime : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-    (encPair encBits encBits) encBits
+    (encProd encBits encBits) encBits
   /-- Hashing any message under an `n`-bit key produces an `n`-bit digest. -/
   length_eq : ∀ k msg, (H k msg).length = k.length
   /-- Finding two distinct bit strings of any lengths with the same digest under a uniform `n`-bit

@@ -7,6 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.MerkleDamgard
 public import CslibFrontier.Crypto.Encoding
@@ -14,10 +16,7 @@ public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Probability.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Negligible.Basic
@@ -25,7 +24,6 @@ import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Finiteness
@@ -103,6 +101,8 @@ singleton and `lowBits M` records `msg.length` injectively.
 
 * `Cslib.Crypto.TargetCollisionFinder`, `Cslib.Crypto.TargetCollisionFinder.IsPPT`: two-stage
   target-collision adversaries and uniform strict PPT admissibility.
+* `Cslib.Crypto.tcrToCollisionFinder`: collapse a two-stage `TargetCollisionFinder` into a
+  single-stage `CollisionFinder`.
 * `Cslib.Crypto.targetCollisionGame`, `Cslib.Crypto.TargetCollisionResistantOn`,
   `Cslib.Crypto.TargetCollisionResistant`: two-stage target-collision game and security predicates.
 * `Cslib.Crypto.KeyedCompressionFamily`, `Cslib.Crypto.KeyedHashFamily`: keyed compression and
@@ -110,13 +110,18 @@ singleton and `lowBits M` records `msg.length` injectively.
 * `Cslib.Crypto.uowhfLeaves`, `Cslib.Crypto.uowhfPairInput`, `Cslib.Crypto.uowhfTreeStep`,
   `Cslib.Crypto.uowhfTreeLevels`, `Cslib.Crypto.uowhfTreeHash`: level-keyed binary-tree +
   length-block domain extension.
-* `Cslib.Crypto.uowhfCandidateInput`, `Cslib.Crypto.uowhfTreeAdversary`: node compression-input
-  extractor and two-stage planted-subkey reduction.
+* `Cslib.Crypto.uowhfCandidateInput`, `Cslib.Crypto.UowhfTreeState`,
+  `Cslib.Crypto.encUowhfTreeState`, `Cslib.Crypto.uowhfTreeStateDecoder`,
+  `Cslib.Crypto.uowhfTreeAdversary`: node compression-input extractor, saved-state codec, and
+  two-stage planted-subkey reduction.
 
 ## Main results
 
 * `Cslib.Crypto.isPPTOn_targetCollisionGame`, `Cslib.Crypto.isPPT_targetCollisionGame`: strict PPT
   certificates for `targetCollisionGame`.
+* `Cslib.Crypto.isPPT_tcrToCollisionFinder`,
+  `Cslib.Crypto.eval_targetCollisionGame_eq_collisionGame_tcrToCollisionFinder`: strict PPT
+  certificate and exact `PMF` identity for `tcrToCollisionFinder`.
 * `Cslib.Crypto.CollisionResistantOn.targetCollisionResistantOn`: full collision resistance implies
   target collision resistance with identical game success probability.
 * `Cslib.Crypto.computableInPolyTime_uowhfTreeHash`: plain polynomial-time evaluation of
@@ -164,9 +169,9 @@ structure TargetCollisionFinder where
 saved-state word passed from `choose` to `find`. -/
 structure TargetCollisionFinder.IsPPT (adversary : TargetCollisionFinder) : Prop where
   /-- Target selection is uniform strict PPT on unary `n`. -/
-  choose : IsPPTOn encUnary (encPair encBits encBits) adversary.choose
+  choose : IsPPTOn encUnary (encProd encBits encBits) adversary.choose
   /-- Second-preimage search is uniform strict PPT on `(1^n, state, key)`. -/
-  find : IsPPTOn (encPair encUnary (encPair encBits encBits)) encBits
+  find : IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
     (fun ⟨n, state, key⟩ => adversary.find n state key)
 
 /-- The two-stage target-collision experiment ([NaorYung1989], Section 2; [BonehShoup2023],
@@ -192,7 +197,7 @@ theorem isPPTOn_targetCollisionGame
     (hH : ComputableInPolyTime (fun ⟨n, k, msg⟩ => H n k msg)
       (encKeyedInput encBits) encBits)
     (hvalid : ComputableInPolyTime (fun ⟨n, msg⟩ => valid n msg)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     (ha : adversary.IsPPT) :
     IsPPTOn encUnary encBool (targetCollisionGame keyLen H valid adversary) := by
   have ⟨hchoose, hfind⟩ := ha
@@ -208,7 +213,7 @@ theorem isPPT_targetCollisionGame
     (hH : ComputableInPolyTime (fun ⟨n, k, msg⟩ => H n k msg)
       (encKeyedInput encBits) encBits)
     (hvalid : ComputableInPolyTime (fun ⟨n, msg⟩ => valid n msg)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     (ha : adversary.IsPPT) :
     IsPPT encBool (fun n _ => targetCollisionGame keyLen H valid adversary n) :=
   ((isPPTOn_targetCollisionGame hkeyLen hH hvalid ha).preprocess
@@ -292,8 +297,36 @@ theorem not_targetCollisionResistantOn_of_le_succProbability
     ¬ TargetCollisionResistantOn keyLen H valid :=
   fun hTCR => not_negligible_const hc (negligible_of_le (hTCR.negligible adversary hPPT) h)
 
+/-- Collapse a two-stage `TargetCollisionFinder` into a single-stage `CollisionFinder` by running
+`adversary.choose n` and `adversary.find n state key` sequentially. -/
+@[expose]
+noncomputable def tcrToCollisionFinder (adversary : TargetCollisionFinder) : CollisionFinder :=
+  fun n k => do
+    let choice ← adversary.choose n
+    let m₁ ← adversary.find n choice.2 k
+    return (choice.1, m₁)
+
+/-- `tcrToCollisionFinder adversary` is uniform strict PPT whenever `adversary` is PPT. -/
+@[program_certificate]
+theorem isPPT_tcrToCollisionFinder {adversary : TargetCollisionFinder}
+    (ha : adversary.IsPPT) :
+    IsPPT (encProd encBits encBits) (tcrToCollisionFinder adversary) := by
+  have ⟨hchoose, hfind⟩ := ha
+  ppt [tcrToCollisionFinder]
+
+/-- Exact `PMF` identity between `targetCollisionGame` on `adversary` and `collisionGame` on
+`tcrToCollisionFinder adversary`, since `adversary.choose n` is independent of
+`BitString.sampleList (keyLen n)` (`PMF.bind_comm`). -/
+theorem eval_targetCollisionGame_eq_collisionGame_tcrToCollisionFinder
+    (H : List Bool → List Bool → List Bool) (valid : ℕ → List Bool → Bool)
+    (adversary : TargetCollisionFinder) (n : ℕ) :
+    ProbComp.eval (targetCollisionGame id (fun _ k msg => H k msg) valid adversary n) =
+      ProbComp.eval (collisionGame H valid (tcrToCollisionFinder adversary) n) := by
+  simp only [targetCollisionGame, collisionGame, tcrToCollisionFinder, id_eq, pmf_norm]
+  exact PMF.bind_comm _ _ _
+
 /-- **Full collision resistance implies target collision resistance**: running both stages of a
-`TargetCollisionFinder` inside a single-stage `CollisionFinder` produces the exact same game
+`TargetCollisionFinder` inside `tcrToCollisionFinder adversary` produces the exact same game
 distribution, since `adversary.choose n` is independent of `BitString.sampleList n`. -/
 theorem CollisionResistantOn.targetCollisionResistantOn
     {H : List Bool → List Bool → List Bool} {valid : ℕ → List Bool → Bool}
@@ -301,19 +334,8 @@ theorem CollisionResistantOn.targetCollisionResistantOn
     TargetCollisionResistantOn id (fun _ k msg => H k msg) valid := by
   apply TargetCollisionResistantOn.of_negligible
   intro adversary hadversary
-  let colFinder : CollisionFinder := fun n k => do
-    let choice ← adversary.choose n
-    let m₁ ← adversary.find n choice.2 k
-    return (choice.1, m₁)
-  have hcolPPT : IsPPT (encPair encBits encBits) colFinder := by
-    have ⟨hchoose, hfind⟩ := hadversary
-    ppt [colFinder]
-  have heq (n : ℕ) :
-      ProbComp.eval (targetCollisionGame id (fun _ k msg => H k msg) valid adversary n) =
-        ProbComp.eval (collisionGame H valid colFinder n) := by
-    simp only [targetCollisionGame, collisionGame, colFinder, id_eq, pmf_norm]
-    exact PMF.bind_comm _ _ _
-  simpa only [heq] using hCR.negligible colFinder hcolPPT
+  simpa only [eval_targetCollisionGame_eq_collisionGame_tcrToCollisionFinder] using
+    hCR.negligible (tcrToCollisionFinder adversary) (isPPT_tcrToCollisionFinder hadversary)
 
 /-! ### Bundled keyed compression and hash families -/
 
@@ -360,7 +382,7 @@ theorem validInput_eq_true_iff (C : KeyedCompressionFamily) {n : ℕ} {x : List 
 @[program_certificate]
 theorem computableInPolyTime_validInput (C : KeyedCompressionFamily) :
     ComputableInPolyTime (fun ⟨n, x⟩ => C.validInput n x)
-      (encPair encUnary encBits) encBool := by
+      (encProd encUnary encBits) encBool := by
   have := C.blockLen_polyTime
   polytime [validInput]
 
@@ -505,7 +527,7 @@ theorem uowhfLeaves_injective_of_length_eq {M : ℕ} (hM : 1 ≤ M) {m₀ m₁ :
 @[program_certificate]
 theorem computableInPolyTime_uowhfLeaves :
     ComputableInPolyTime (fun ⟨M, msg⟩ => uowhfLeaves M msg)
-      (encPair encUnary encBits) (encList encBits) := by
+      (encProd encUnary encBits) (encList encBits) := by
   polytime [uowhfLeaves]
 
 /-- Concatenate the `2 * j`-th and `(2 * j + 1)`-st blocks of `level`, normalizing each to exact
@@ -658,11 +680,11 @@ theorem computableInPolyTime_uowhfTreeLevels
     ComputableInPolyTime
       (fun a => uowhfTreeLevels h (n a) (κ a) (M a) (keys a) (init a))
       encIn (encList encBits) := by
-  let EPar := encPair encUnary (encPair encUnary encUnary)
+  let EPar := encProd encUnary (encProd encUnary encUnary)
   have hstep : ComputableInPolyTime
       (fun q : ((ℕ × ℕ × ℕ) × List (List Bool)) × List Bool =>
         uowhfTreeStep h q.1.1.1 q.1.1.2.1 q.1.1.2.2 q.2 q.1.2)
-      (encPair (encPair EPar (encList encBits)) encBits) (encList encBits) := by
+      (encProd (encProd EPar (encList encBits)) encBits) (encList encBits) := by
     polytime [uowhfTreeStep]
   let initLen (a : γ) : ℕ := (encList encBits (init a)).length
   let elemCap (a : γ) : ℕ := M a + initLen a
@@ -795,13 +817,13 @@ private theorem uowhfCandidateInput_take_eq (h : ℕ → List Bool → List Bool
     rw [BitString.listRows_take]
 
 /-- **Deterministic node-collision extraction for `uowhfTreeHash`**: whenever two distinct messages
-`m₀ ≠ m₁` of length `< 2 ^ n` (with `m₀.length ≤ B`, `1 ≤ B`, `1 ≤ n`, and `n ≤ blockLen n`) produce
+`m₀ ≠ m₁` of length `< 2 ^ n` (with `m₀.length ≤ B`, `1 ≤ B`, and `n ≤ blockLen n`) produce
 the same digest under `uowhfTreeHash`, there exist a subkey index `i ≤ n` and a pair index `j < B`
 whose `2 * blockLen n`-bit candidate inputs collide under `BitString.listRow (keyLen n) i K`. -/
 theorem exists_uowhfCandidateInput_collision
     {h : ℕ → List Bool → List Bool → List Bool} {keyLen blockLen : ℕ → ℕ}
     {n B : ℕ} {K m₀ m₁ : List Bool}
-    (hn : 1 ≤ n) (hM_ge : n ≤ blockLen n) (hB : 1 ≤ B)
+    (hM_ge : n ≤ blockLen n) (hB : 1 ≤ B)
     (hm₀_B : m₀.length ≤ B) (hm₀_pow : m₀.length < 2 ^ n) (hm₁_pow : m₁.length < 2 ^ n)
     (hlen_h : ∀ k x, k.length = keyLen n → x.length = 2 * blockLen n →
       (h n k x).length = blockLen n)
@@ -813,7 +835,11 @@ theorem exists_uowhfCandidateInput_collision
       x₀ ≠ x₁ ∧
         h n (BitString.listRow (keyLen n) i K) x₀ =
           h n (BitString.listRow (keyLen n) i K) x₁ := by
-  let κ := keyLen n; let M := blockLen n
+  have hn : 1 ≤ n := Nat.pos_of_ne_zero fun h0 => by
+    subst h0
+    cases m₀ <;> cases m₁ <;> simp_all
+  let κ := keyLen n
+  let M := blockLen n
   have hM_pos : 1 ≤ M := hn.trans hM_ge
   let xFinal (m : List Bool) := uowhfCandidateInput h n κ M n 0 K m
   have hxFinal_def (m : List Bool) : xFinal m =
@@ -862,7 +888,8 @@ theorem exists_uowhfCandidateInput_collision
     obtain ⟨i, hi_lt, hLi_ne, hLi_succ⟩ := exists_step_eq_of_ne (L m₀) (L m₁) hL0_ne hLn_eq
     have hstep_i (m : List Bool) :
         L m (i + 1) = uowhfTreeStep h n κ M (BitString.listRow κ i K) (L m i) := by
-      simp only [L, listRows_succ_eq_snoc, uowhfTreeLevels_append]; rfl
+      simp only [L, listRows_succ_eq_snoc, uowhfTreeLevels, List.foldl_append, List.foldl_cons,
+        List.foldl_nil]
     rw [hstep_i m₀, hstep_i m₁] at hLi_succ
     have hLi_len_eq : (L m₀ i).length = (L m₁ i).length :=
       length_uowhfTreeLevels_eq_of_length_eq h n κ M _ (by simp only [length_uowhfLeaves, hlen_eq])
@@ -870,8 +897,7 @@ theorem exists_uowhfCandidateInput_collision
       (length_uowhfTreeLevels_le h n κ M _ _).trans
         ((length_uowhfLeaves M m₀).le.trans (max_le hB hm₀_B))
     have hgt1 : ¬ (L m₀ i).length ≤ 1 := fun hle1 => by
-      have hle1' : (L m₁ i).length ≤ 1 := hLi_len_eq ▸ hle1
-      simp only [uowhfTreeStep, hle1, hle1', ↓reduceIte] at hLi_succ
+      simp only [uowhfTreeStep, hle1, hLi_len_eq ▸ hle1, ↓reduceIte] at hLi_succ
       exact hLi_ne hLi_succ
     have hmem (m : List Bool) : ∀ w ∈ L m i, w.length = M :=
       fun _ => length_mem_uowhfTreeLevels _ (fun _ => length_mem_uowhfLeaves)
@@ -893,13 +919,11 @@ theorem exists_uowhfCandidateInput_collision
           padOrTake_eq_self (hmem m₀ _ (List.getElem_mem hidx_lt)),
           padOrTake_eq_self (hmem m₁ _ (List.getElem_mem (hLi_len_eq ▸ hidx_lt)))] at heq
         exact hidx_ne heq
-      rcases (show 2 * j = idx ∨ 2 * j + 1 = idx by omega) with hk | hk
-      · exact hrefute hk heven
-      · exact hrefute hk hodd
+      exact (show 2 * j = idx ∨ 2 * j + 1 = idx by omega).elim (hrefute · heven) (hrefute · hodd)
     · simp only [uowhfCandidateInput, hi_lt, ↓reduceIte]
       simp only [uowhfTreeStep, hgt1, ↓reduceIte, ← hLi_len_eq] at hLi_succ
-      have hr₀ : j < (List.range (((L m₀ i).length + 1) / 2)).length := by
-        simpa only [List.length_range] using hj_half
+      have hr₀ : j < (List.range (((L m₀ i).length + 1) / 2)).length :=
+        List.length_range ▸ hj_half
       have hj_entry := congrArg (fun l => l[j]?) hLi_succ
       simp only [List.getElem?_map, List.getElem?_eq_getElem hr₀, List.getElem_range,
         Option.map_some, Option.some.injEq, padOrTake_eq_self (BitString.length_listRow κ i K)]
@@ -912,7 +936,7 @@ theorem exists_uowhfCandidateInput_collision
 /-! ### Two-stage planted-subkey reduction for `uowhfTreeHash` -/
 
 /-- The state `uowhfTreeAdversary` saves between its two stages. -/
-private structure TreeState where
+structure UowhfTreeState where
   /-- Whether the sampled dyadic slot encodes a node `(i, j)` with `i ≤ n`, `j < maxBlocks n`. -/
   active : Bool
   /-- The level `i` whose subkey is the challenge (`0` when inactive). -/
@@ -924,15 +948,18 @@ private structure TreeState where
   /-- The wrapped adversary's saved state. -/
   state : List Bool
 
-/-- The encoding of `TreeState`: the flag, level and block, then the subkeys and the saved state. -/
-private enc_structure encTreeState : TreeState where
+/-- Framed declaration-order encoding of `UowhfTreeState` with unary `level` and `block`
+(boolean `active`, unary `level` and `block`, bit-string `front` and `state`). -/
+enc_structure encUowhfTreeState : UowhfTreeState where
   active : encBool, level : encUnary, block : encUnary, front : encBits, state : encBits
 
-/-- The decoder of `encTreeState`. -/
-private def treeStateDecoder : Decoder encTreeState :=
+/-- The decoder of `encUowhfTreeState`. -/
+@[expose]
+def uowhfTreeStateDecoder : Decoder encUowhfTreeState :=
   (Decoder.bool.pair (Decoder.unary.pair (Decoder.unary.pair (Decoder.bits.pair Decoder.bits)))).map
-    (fun p => ⟨p.1, p.2.1, p.2.2.1, p.2.2.2.1, p.2.2.2.2⟩)
-    (fun s => (s.active, s.level, s.block, s.front, s.state)) (fun _ => rfl) (fun _ => rfl)
+    (fun (active, level, block, front, state) => ⟨active, level, block, front, state⟩)
+    (fun s => (s.active, s.level, s.block, s.front, s.state))
+    (fun _ => rfl) (fun (_, _, _, _, _) => rfl)
 
 /-- Two-stage target-collision reduction from `uowhfTreeHash` to the underlying compression family
 `h`: Stage 1 samples a dyadic slot `slot < (n + 1) * maxBlocks n` encoding `(i, j)` (`i ≤ n`,
@@ -940,6 +967,7 @@ private def treeStateDecoder : Decoder encTreeState :=
 challenge subkey, and outputs the `(i, j)` target compression input `x₀`; Stage 2 receives the
 challenge subkey `kStar`, samples the remaining `n - i` suffix subkeys `back`, runs
 `adversary.find` on `front ++ kStar ++ back`, and extracts the `(i, j)` candidate input `x₁`. -/
+@[expose]
 noncomputable def uowhfTreeAdversary
     (h : ℕ → List Bool → List Bool → List Bool)
     (keyLen blockLen maxBlocks : ℕ → ℕ)
@@ -952,9 +980,9 @@ noncomputable def uowhfTreeAdversary
     let j := if active then slot % maxBlocks n else 0
     let front ← BitString.sampleList (i * keyLen n)
     let x₀ := uowhfCandidateInput h n (keyLen n) (blockLen n) i j front choice.1
-    return (x₀, encTreeState ⟨active, i, j, front, choice.2⟩)
+    return (x₀, encUowhfTreeState ⟨active, i, j, front, choice.2⟩)
   find n savedState kStar := do
-    let s := treeStateDecoder.decode savedState
+    let s := uowhfTreeStateDecoder.decode savedState
     let i := min n s.level
     let back ← BitString.sampleList ((n - i) * keyLen n)
     let m₁ ← adversary.find n s.state (s.front ++ kStar ++ back)
@@ -975,7 +1003,7 @@ theorem isPPT_uowhfTreeAdversary
     (ha : adversary.IsPPT) :
     (uowhfTreeAdversary h keyLen blockLen maxBlocks adversary).IsPPT := by
   have ⟨hchoose, hfind⟩ := ha
-  have := treeStateDecoder.computableInPolyTime
+  have := uowhfTreeStateDecoder.computableInPolyTime
   exact ⟨by ppt [uowhfTreeAdversary], by ppt [uowhfTreeAdversary]⟩
 
 private theorem uniformList_bind_three_split {α : Type*} (a b c : ℕ)
@@ -987,7 +1015,7 @@ private theorem uniformList_bind_three_split {α : Type*} (a b c : ℕ)
       (BitString.uniformList (a + b + c)).bind (fun K =>
         Φ (K.take a) ((K.drop a).take b) K) := by
   rw [Nat.add_assoc, BitString.uniformList_add a (b + c), BitString.uniformList_add b c]
-  simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
+  simp only [pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun front hfront =>
     PMF.bind_congr_on_support _ _ _ fun mid hmid =>
       PMF.bind_congr_on_support _ _ _ fun back _ => ?_
@@ -1006,7 +1034,7 @@ private theorem listRow_eq_drop_take_of_le {κ n i : ℕ} (hi : i ≤ n) {K : Li
     omega
   unfold BitString.listRow; rw [List.take_append_of_le_length hrem]
 
-/-- **Concrete security bound for `uowhfTreeHash`**: at any security parameter `n ≥ 1` with
+/-- **Concrete security bound for `uowhfTreeHash`**: at any security parameter `n` with
 `n ≤ blockLen n`, `1 ≤ maxBlocks n`, and every supported message pair `(m₀, m₁)` of `adversary`
 satisfying `m₀.length ≤ maxBlocks n`, `m₀.length < 2 ^ n`, and `m₁.length < 2 ^ n`, the
 target-collision success probability of `adversary` against `uowhfTreeHash` is at most
@@ -1015,7 +1043,7 @@ theorem succProbability_targetCollisionGame_uowhfTreeHash_le
     {h : ℕ → List Bool → List Bool → List Bool}
     {keyLen blockLen maxBlocks : ℕ → ℕ}
     (adversary : TargetCollisionFinder) (n : ℕ)
-    (hn : 1 ≤ n) (hM_ge : n ≤ blockLen n) (hB : 1 ≤ maxBlocks n)
+    (hM_ge : n ≤ blockLen n) (hB : 1 ≤ maxBlocks n)
     (hlen_h : ∀ k x, k.length = keyLen n → x.length = 2 * blockLen n →
       (h n k x).length = blockLen n)
     (hm₀_bound : ∀ choice ∈ (ProbComp.eval (adversary.choose n)).support,
@@ -1059,7 +1087,7 @@ theorem succProbability_targetCollisionGame_uowhfTreeHash_le
           (uowhfTreeAdversary h keyLen blockLen maxBlocks adversary) n) =
         (PMF.uniformOfFintype (Fin (dyadicSize bound))).bind (fun s => slotTrial s.val) := by
     dsimp only [targetCollisionGame, uowhfTreeAdversary, slotTrial, κ, M, B, bound]
-    simp only [eval_sampleDyadicIndex, BitString.eval_sampleList, treeStateDecoder.decode_enc,
+    simp only [eval_sampleDyadicIndex, BitString.eval_sampleList, uowhfTreeStateDecoder.decode_enc,
       pmf_norm]
   have htree_eq :
       ProbComp.eval
@@ -1110,7 +1138,7 @@ theorem succProbability_targetCollisionGame_uowhfTreeHash_le
     obtain ⟨_, _, hne, hcol⟩ := isCollision_eq_true_iff.mp hW
     obtain ⟨hm₀_B, hm₀_pow⟩ := hm₀_bound choice' hchoice
     obtain ⟨i, hi_le, j, hj_lt, hx_ne, hx_col⟩ :=
-      exists_uowhfCandidateInput_collision hn hM_ge hB hm₀_B hm₀_pow
+      exists_uowhfCandidateInput_collision hM_ge hB hm₀_B hm₀_pow
         (hm₁_bound choice' hchoice K' hK m₁' hm₁) hlen_h hne hcol
     let slot := i * B + j
     have hslot_lt : slot < bound :=
@@ -1186,9 +1214,8 @@ theorem KeyedCompressionFamily.targetCollisionResistant_treeHash
   have hloss_pb : PolynomiallyBounded (fun n => dyadicSize ((n + 1) * maxBlocks n)) := by fun_prop
   refine negligible_of_eventually_le
     ((hC.negligible redAdversary hredPPT).polynomiallyBounded_mul hloss_pb) ?_
-  filter_upwards [Filter.eventually_ge_atTop 1,
-      hmaxBlocks_pb.eventually_lt_two_pow,
-      hfindCap_pb.eventually_lt_two_pow] with n hn hm₀_exp hm₁_exp
+  filter_upwards [hmaxBlocks_pb.eventually_lt_two_pow,
+      hfindCap_pb.eventually_lt_two_pow] with n hm₀_exp hm₁_exp
   have hchoice_le {choice} (hchoice : choice ∈ (ProbComp.eval (adversary.choose n)).support) :
       choice.1.length ≤ maxBlocks n ∧ choice.2.length ≤ maxBlocks n := by
     have henc := hlen₁ n choice hchoice
@@ -1197,14 +1224,14 @@ theorem KeyedCompressionFamily.targetCollisionResistant_treeHash
   dsimp only [redAdversary]
   refine succProbability_targetCollisionGame_uowhfTreeHash_le
     (h := C.eval) (keyLen := C.keyLen) (blockLen := C.blockLen) (maxBlocks := maxBlocks)
-    adversary n hn (C.le_blockLen n)
+    adversary n (C.le_blockLen n)
     (Nat.le_add_left 1 _) (C.length_eq n)
     (fun choice hchoice => ⟨(hchoice_le hchoice).1, (hchoice_le hchoice).1.trans_lt hm₀_exp⟩) ?_
   intro choice hchoice K hK m₁ hm₁
   have hst_le := (hchoice_le hchoice).2
   have hK_len : K.length = (n + 1) * C.keyLen n := BitString.length_of_mem_support_uniformList hK
   have henc₂ := hlen₂ (n, choice.2, K) m₁ hm₁
-  simp only [length_encPair, encBits, Function.Embedding.refl_apply, encUnary_apply,
+  simp only [length_encProd, encBits, Function.Embedding.refl_apply, encUnary_apply,
     List.length_replicate, hK_len] at henc₂
   have hinput_le :
       2 * n + 1 + (2 * choice.2.length + 1 + (n + 1) * C.keyLen n) + 1 ≤

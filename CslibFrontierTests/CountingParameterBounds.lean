@@ -90,5 +90,5 @@ example : ∃ c d : ℕ,
     (encProd encBool (encProd encUnary encCNF) (true, 0, [])).length = 4 ∧
     (encProd encBool (encProd encUnary encCNF) (false, 3, [])).length = 10 := by
   obtain ⟨c, d, h⟩ :=
-    (polyBounded_countingDepthCoeff_numGroups_encPair encBool encCNF (k := 3) (by decide)).exists_le
+    (polyBounded_countingDepthCoeff_numGroups_encProd encBool encCNF (k := 3) (by decide)).exists_le
   exact ⟨c, d, h, by decide, by decide⟩

@@ -59,8 +59,11 @@ theorem apply_mapAction (f : State → State') (action : Turing.Action k Symbol 
 
 private theorem runList_map (source : MultiTapeCTM k Symbol State)
     (target : MultiTapeCTM k Symbol State') (f : State → State')
-    (hstep : ∀ cfg : Cfg k Symbol State input,
-      target.actions (config f cfg) = (source.actions cfg).map (mapAction f))
+    (htr : ∀ state symbol work,
+      target.tr (f state) symbol work Empty.elim =
+        (source.tr state symbol work Empty.elim).map fun action =>
+          MultiTapeMachine.Action.emptyOracleEquiv.symm
+            (mapAction f (MultiTapeMachine.Action.emptyOracleEquiv action)))
     (fuel : ℕ) (cfg : Cfg k Symbol State input) :
     target.runList fuel (config f cfg) = (source.runList fuel cfg).map (config f) := by
   induction fuel generalizing cfg with
@@ -71,6 +74,10 @@ private theorem runList_map (source : MultiTapeCTM k Symbol State)
       rw [source.runList_halted hs, target.runList_halted (by simp [config, Cfg.Halted, hs])]
       rfl
     | some state =>
+      have hstep : target.actions (config f cfg) = (source.actions cfg).map (mapAction f) := by
+        simp only [actions, config, Cfg.mapState, hs, htr, List.map_map, Function.comp_def,
+          Option.map_some, Equiv.apply_symm_apply]
+        rfl
       rw [target.runList_succ _ fuel (f state) (by simp [config, hs]), hstep,
         source.runList_succ cfg fuel state hs, List.flatMap_map, List.map_flatMap]
       simp only [apply_mapAction, ih]
@@ -107,25 +114,15 @@ theorem Nonblocking.alternative {first : MultiTapeCTM k Symbol State₀}
 theorem runList_alternative_left (first : MultiTapeCTM k Symbol State₀)
     (second : MultiTapeCTM k Symbol State₁) (fuel : ℕ) (cfg : Cfg k Symbol State₀ input) :
     (alternative first second).runList fuel (config (some ∘ Sum.inl) cfg) =
-      (first.runList fuel cfg).map (config (some ∘ Sum.inl)) := by
-  apply runList_map
-  intro cfg
-  cases hs : cfg.state <;>
-    simp only [actions, config, Cfg.mapState, hs, alternative, List.map_map, Function.comp_def,
-      Option.map_none, Option.map_some, List.map_nil, Equiv.apply_symm_apply]
-  rfl
+      (first.runList fuel cfg).map (config (some ∘ Sum.inl)) :=
+  runList_map first (alternative first second) (some ∘ Sum.inl) (fun _ _ _ => rfl) fuel cfg
 
 /-- Entering the second component preserves its complete occurrence list. -/
 theorem runList_alternative_right (first : MultiTapeCTM k Symbol State₀)
     (second : MultiTapeCTM k Symbol State₁) (fuel : ℕ) (cfg : Cfg k Symbol State₁ input) :
     (alternative first second).runList fuel (config (some ∘ Sum.inr) cfg) =
-      (second.runList fuel cfg).map (config (some ∘ Sum.inr)) := by
-  apply runList_map
-  intro cfg
-  cases hs : cfg.state <;>
-    simp only [actions, config, Cfg.mapState, hs, alternative, List.map_map, Function.comp_def,
-      Option.map_none, Option.map_some, List.map_nil, Equiv.apply_symm_apply]
-  rfl
+      (second.runList fuel cfg).map (config (some ∘ Sum.inr)) :=
+  runList_map second (alternative first second) (some ∘ Sum.inr) (fun _ _ _ => rfl) fuel cfg
 
 /-- The selector contributes exactly one occurrence of each component, including equal outputs. -/
 theorem runList_alternative (first : MultiTapeCTM k Symbol State₀)

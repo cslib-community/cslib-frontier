@@ -13,14 +13,10 @@ public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Primitives
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -99,7 +95,7 @@ private theorem computableInPolyTime_prod_of_le {α : Type} {input : α ↪ List
 @[fun_prop]
 theorem computableInPolyTime_primesIoc :
     ComputableInPolyTime (fun q : ℕ × ℕ => primesIoc q.1 q.2)
-      (encPair encUnary encUnary) (encList encUnary) := by
+      (encProd encUnary encUnary) (encList encUnary) := by
   simp_rw [primesIoc, List.range'_eq_map_range]
   fun_prop
 
@@ -115,11 +111,11 @@ private theorem foldl_selectStep (T : ℕ) (ps chosen : List ℕ) :
 @[fun_prop]
 theorem computableInPolyTime_selectBelow :
     ComputableInPolyTime (fun q : ℕ × List ℕ => selectBelow q.1 q.2)
-      (encPair encUnary (encList encUnary)) (encList encUnary) := by
+      (encProd encUnary (encList encUnary)) (encList encUnary) := by
   have hstep : ComputableInPolyTime
       (fun q : (ℕ × List ℕ) × ℕ => selectStep q.1 q.2)
-      (encPair (encPair encUnary (encList encUnary)) encUnary)
-      (encPair encUnary (encList encUnary)) := by
+      (encProd (encProd encUnary (encList encUnary)) encUnary)
+      (encProd encUnary (encList encUnary)) := by
     unfold selectStep
     fun_prop
   have h := (foldl_spec (encA := encUnary) (encL := encList encUnary)
@@ -131,11 +127,11 @@ theorem computableInPolyTime_selectBelow :
       split_ifs
       · exact ⟨(Nat.div_le_self _ _).trans h.1, h.2.append (List.Sublist.refl _)⟩
       · exact ⟨h.1, h.2.trans (List.sublist_append_left _ _)⟩)
-    (size := fun q => (encPair encUnary (encList encUnary) q).length) .self
+    (size := fun q => (encProd encUnary (encList encUnary) q).length) .self
     (fun q consumed state hprefix h => by
       have hsub := ((h.2.trans hprefix.sublist).map fun a => 2 * (encUnary a).length + 1)
       have := hsub.sum_le_sum (fun _ _ => Nat.zero_le _)
-      simp only [length_encPair, length_encList, encUnary_apply, List.length_replicate] at this ⊢
+      simp only [length_encProd, length_encList, encUnary_apply, List.length_replicate] at this ⊢
       omega)).1
   simpa only [Function.comp_def, foldl_selectStep, List.nil_append] using
     (snd encUnary (encList encUnary)).comp h
@@ -230,13 +226,13 @@ theorem computableInPolyTime_explicitPowerTables :
 the radix is at most `N + 1`. -/
 private theorem computableInPolyTime_mixedDigit_degreePrimes :
     ComputableInPolyTime (fun q : (ℕ × ℕ) × ℕ => mixedDigit (degreePrimes q.1.1) q.1.2 q.2)
-      (encPair (encPair encUnary encUnary) encUnary) encUnary := by
+      (encProd (encProd encUnary encUnary) encUnary) encUnary := by
   have htake : ComputableInPolyTime (fun q : (ℕ × ℕ) × ℕ => (degreePrimes q.1.1).take q.2)
-      (encPair (encPair encUnary encUnary) encUnary) (encList encUnary) := by
+      (encProd (encProd encUnary encUnary) encUnary) (encList encUnary) := by
     fun_prop
   have hprod := computableInPolyTime_prod_of_le htake
     (fun q p hp => (prime_of_mem_degreePrimes (List.mem_of_mem_take hp)).2.2.pos)
-    (B := fun q => q.1.1 + 1) (.of_forall_le 1 1 fun q => by simp [encPair_apply]; omega)
+    (B := fun q => q.1.1 + 1) (.of_forall_le 1 1 fun q => by simp [encProd_apply]; omega)
     (fun q => by
       refine le_trans ?_ (prod_degreePrimes_le q.1.1)
       rw [← List.prod_take_mul_prod_drop (degreePrimes q.1.1) q.2]
@@ -259,7 +255,7 @@ theorem computableInPolyTime_mixedDigit_degreePrimes' {α : Type} {input : α �
 private theorem computableInPolyTime_monomialBit_explicit : ComputableInPolyTime
     (fun q : ((ℕ × ℕ) × ℕ) × ℕ =>
       monomialBit (degreePrimes q.1.1.1) (explicitPowerTables q.1.1.1) q.1.1.2 q.1.2 q.2)
-    (encPair (encPair (encPair encUnary encUnary) encUnary) encUnary) encBool := by
+    (encProd (encProd (encProd encUnary encUnary) encUnary) encUnary) encBool := by
   unfold monomialBit
   fun_prop
 
@@ -290,7 +286,7 @@ theorem computableInPolyTime_explicitTable :
 intermediate power has `n` coordinates. -/
 private theorem computableInPolyTime_powerPred : ComputableInPolyTime
     (fun p : List (List (List Bool)) × List Bool × ℕ => powerPred p.1 p.2.1 p.2.2)
-    (encPair encTable (encPair encBits encUnary)) encBits := by
+    (encProd encTable (encProd encBits encUnary)) encBits := by
   unfold powerPred
   refine iterateWithInput_of_bounded_growth (by fun_prop) (by fun_prop) (by fun_prop)
     ⟨(length_list (encList encBits)).comp (fst _ _) |>.polyBounded, fun p z => ?_⟩
@@ -311,7 +307,7 @@ theorem computableInPolyTime_powerPred' {α : Type} {input : α ↪ List Bool}
 private theorem computableInPolyTime_esymmStep : ComputableInPolyTime
     (fun p : (List (List (List Bool)) × List (List Bool)) × List Bool =>
       esymmStep p.1.1 p.1.2 p.2)
-    (encPair (encPair encTable (encList encBits)) encBits) (encList encBits) := by
+    (encProd (encProd encTable (encList encBits)) encBits) (encList encBits) := by
   unfold esymmStep
   fun_prop
 
@@ -319,13 +315,13 @@ private theorem computableInPolyTime_esymmStep : ComputableInPolyTime
 words of at most `n` coordinates. -/
 private theorem computableInPolyTime_esymmCoords : ComputableInPolyTime
     (fun p : (List (List (List Bool)) × ℕ) × List (List Bool) => esymmCoords p.1.1 p.1.2 p.2)
-    (encPair (encPair encTable encUnary) (encList encBits)) encBits := by
+    (encProd (encProd encTable encUnary) (encList encBits)) encBits := by
   have hsize : ComputableInPolyTime
       (fun p : (List (List (List Bool)) × ℕ) × List (List Bool) =>
         p.1.2 * (2 * p.1.1.length + 1))
-      (encPair (encPair encTable encUnary) (encList encBits)) encUnary := by
+      (encProd (encProd encTable encUnary) (encList encBits)) encUnary := by
     fun_prop
-  have h := (foldlWith_spec (encIn := encPair (encPair encTable encUnary) (encList encBits))
+  have h := (foldlWith_spec (encIn := encProd (encProd encTable encUnary) (encList encBits))
     (encA := encBits) (encL := encList encBits)
     (par := fun p : (List (List (List Bool)) × ℕ) × List (List Bool) => p.1.1)
     (list := Prod.snd) (init := fun p => List.replicate p.1.2 []) (step := esymmStep)
@@ -366,31 +362,8 @@ unary, and the input bits. -/
 theorem computableInPolyTime_traceSymCoords : ComputableInPolyTime
     (fun p : ((List (List (List Bool)) × ℕ) × ℕ) × List Bool =>
       traceSymCoords p.1.1.1 p.1.1.2 p.1.2 p.2)
-    (encPair (encPair (encPair encTable encUnary) encUnary) encBits) encBool := by
-  let encP := encPair (encPair (encPair encTable encUnary) encUnary) encBits
-  let encQ := encPair encP encUnary
-  have htabP : ComputableInPolyTime (fun p => p.1.1.1) encP encTable :=
-    (fst _ _).comp ((fst _ _).comp (fst _ _))
-  have hrP : ComputableInPolyTime (fun p => p.1.1.2) encP encUnary :=
-    (snd _ _).comp ((fst _ _).comp (fst _ _))
-  have htP : ComputableInPolyTime (fun p => p.1.2) encP encUnary :=
-    (snd _ _).comp (fst _ _)
-  have htabQ : ComputableInPolyTime (fun q => q.1.1.1.1) encQ encTable :=
-    htabP.comp (fst _ _)
-  have hlenQ : ComputableInPolyTime (fun q => q.1.1.1.1.length) encQ encUnary :=
-    (length_list (encList encBits)).comp htabQ
-  have hxQ : ComputableInPolyTime (fun q => q.1.2) encQ encBits :=
-    (snd _ _).comp (fst _ _)
-  have hiQ : ComputableInPolyTime (fun q => q.2) encQ encUnary := snd _ _
-  have hrQ : ComputableInPolyTime (fun q => q.1.1.1.2) encQ encUnary :=
-    hrP.comp (fst _ _)
-  unfold traceSymCoords
-  refine bitsListDot (computableInPolyTime_traceVector htabP)
-    (computableInPolyTime_esymmCoords' htabP htP ?_)
-  refine mapWithInput (unary_range' hrP) ?_
-  exact computableInPolyTime_powerPred' htabQ
-    (bitsTakeWithInput (bitsDropWithInput hxQ (unary_mul.comp (hlenQ.prod hiQ))) hlenQ)
-    (unary_sub.comp (hrQ.prod hiQ))
+    (encProd (encProd (encProd encTable encUnary) encUnary) encBits) encBool := by
+  polytime [traceSymCoords]
 
 /-! ### The explicit disperser -/
 
@@ -404,11 +377,8 @@ theorem computableInPolyTime_explicitDisperser :
       (fun x : List Bool => explicitDisperser x.length (BitString.ofList x.length x))
       encBits encBool := by
   rw [← funext explicitDisperserProgram_eq]
-  unfold explicitDisperserProgram
-  simpa only [Function.comp_def] using computableInPolyTime_traceSymCoords.comp
-    ((((computableInPolyTime_explicitTable.comp length_bits).prod
-      (computableInPolyTime_numBlocks.comp length_bits)).prod
-      (computableInPolyTime_symDegree.comp length_bits)).prod id')
+  have _ := computableInPolyTime_traceSymCoords
+  polytime [explicitDisperserProgram]
 
 /-- **The explicit affine disperser is in `P`**: the bit lists `x` with
 `explicitDisperser x.length (BitString.ofList x.length x) = true` form a problem in `P`. -/

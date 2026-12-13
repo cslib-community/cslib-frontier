@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayGate
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.Call
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
 import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Total checked replay with paid rejection output
@@ -55,21 +54,19 @@ variable [Finite Q]
 theorem blank_inSpace : ComputableInSpace (List.map (fun _ : Bool => false)) encBits encBits
     (fun word => (encBits word).length) := by
   have hid : ComputableInSpace (fun word : List Bool => word) encBits encBits
-      (fun word => (encBits word).length) := of_inO (ComputableInO.of_eq fun _ => rfl)
+      (fun word => (encBits word).length) := by space
   have hinit :=
     budget_const (encIn := encBits) (Bs := fun word => (encBits word).length) (encB := encBits) []
   have hstep : ComputableInSpace (fun q : List Bool × Bool => q.1 ++ [false])
-      (encPair encBits encBool) encBits (fun q => (encPair encBits encBool q).length) := by
-    exact ((fst encBits encBool).append
-      (budget_const (encB := encBits) [false]) (fun _ => rfl)).weaken
-      (.add (.refl _) (.refl _))
+      (encProd encBits encBool) encBits (fun q => (encProd encBits encBool q).length) := by
+    space
   have hstate (word : List Bool) (i : ℕ) (hi : i ≤ word.length) :
       (encBits ((word.take i).foldl (fun acc _ => acc ++ [false]) [])).length ≤
         4 * ((encBits word).length + 1) := by
     enc_len [List.foldl_append_singleton_eq_append_map, List.nil_append,
       List.length_map, List.length_take]
   have hspace (word : List Bool) (i : ℕ) (hi : i < word.length) :
-      (encPair encBits encBool
+      (encProd encBits encBool
         ((word.take i).foldl (fun acc _ => acc ++ [false]) [], word[i])).length ≤
           4 * ((encBits word).length + 1) := by
     enc_len [List.foldl_append_singleton_eq_append_map, List.nil_append,
@@ -86,20 +83,15 @@ theorem machine_query_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
 
 /-- A transition preserves its sum tag and charges the complete actual active state. -/
 theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).next (encPair encState (encOption encBool)) encState
-      (fun a => (encPair encState (encOption encBool) a).length) := by
-  have hleft := budget_comp_linear
-    (of_inO (ComputableInO.inl encBits (Gate.encState (k := k) (Q := Q))))
-    (fst encBits (encOption encBool))
-  have hright := budget_comp_linear
-    (of_inO (ComputableInO.inr encBits (Gate.encState (k := k) (Q := Q))))
-    (Gate.machine_next_inSpace M e)
-  exact sumElimFst hleft hright
+    ComputableInSpace (machine M e).next (encProd encState (encSilentOption encBool)) encState
+      (fun a => (encProd encState (encSilentOption encBool) a).length) := by
+  have := Gate.machine_next_inSpace M e
+  space [machine, encState]
 
 /-- No branch emits intermediate output. -/
 theorem machine_emit_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).emit (encPair encState (encOption encBool)) encBits
-      (fun a => (encPair encState (encOption encBool) a).length) :=
+    ComputableInSpace (machine M e).emit (encProd encState (encSilentOption encBool)) encBits
+      (fun a => (encProd encState (encSilentOption encBool) a).length) :=
   budget_const []
 
 /-- Rejection is immediately halted; accepted calls use the replay counter. -/

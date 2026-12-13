@@ -107,14 +107,14 @@ theorem pi_gather {Target : Type} [Fintype Index] [Fintype Target]
 @[fun_prop]
 theorem pi_update [Fintype Index] [DecidableEq Index] (enc : Value ↪ List Bool) (i : Index) :
     ComputableInO (fun p : (Index → Value) × Value => Function.update p.1 i p.2)
-      (encPair (encPi enc) enc) (encPi enc)
-      (fun p => (encPair (encPi enc) enc p).length)
-      (fun p => (encPair (encPi enc) enc p).length) := by
+      (encProd (encPi enc) enc) (encPi enc)
+      (fun p => (encProd (encPi enc) enc p).length)
+      (fun p => (encProd (encPi enc) enc p).length) := by
   have h : ∀ j, ComputableInO
       (fun p : (Index → Value) × Value => Function.update p.1 i p.2 j)
-      (encPair (encPi enc) enc) enc
-      (fun p => (encPair (encPi enc) enc p).length)
-      (fun p => (encPair (encPi enc) enc p).length) := by
+      (encProd (encPi enc) enc) enc
+      (fun p => (encProd (encPi enc) enc p).length)
+      (fun p => (encProd (encPi enc) enc p).length) := by
     intro j
     by_cases hji : j = i
     · subst j

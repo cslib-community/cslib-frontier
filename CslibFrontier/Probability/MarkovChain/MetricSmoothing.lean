@@ -132,13 +132,12 @@ theorem exists_cat0_smoothing [CompleteCAT0Space X] (P : MarkovChain V) (π : PM
   classical
   let : Nonempty X := ⟨x π.support_nonempty.choose⟩
   let A := P.lazy
-  let B (z : V → X) (i : V) := (exists_isBarycenter (fun j => (A i j).toReal)
-    (fun _ => ENNReal.toReal_nonneg) z).choose
+  let B (z : V → X) (i : V) := bary (fun j => (A i j).toReal) (fun _ => ENNReal.toReal_nonneg) z
   let z (g : ℕ) := B^[g] x
   have hb (g : ℕ) (i : V) : IsBarycenter (fun j => (A i j).toReal) (z g) (z (g + 1) i) := by
     change IsBarycenter _ _ (B^[g + 1] x i)
     rw [Function.iterate_succ_apply']
-    exact (exists_isBarycenter _ (fun _ => ENNReal.toReal_nonneg) _).choose_spec
+    exact isBarycenter_bary _ (fun _ => ENNReal.toReal_nonneg) _
   let u (g : ℕ) := crossEnergy π 1 x (z g)
   let q (g : ℕ) := crossEnergy π A (z (g + 1)) (z g)
   let e (h : ℕ) := crossEnergy π (A ^ h) x x

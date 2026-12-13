@@ -12,9 +12,9 @@ public import CslibFrontier.Computability.Complexity.Classes.SBP
 public import CslibFrontier.Computability.Complexity.Classes.US
 public import CslibFrontier.Computability.Complexity.Classes.WPP.Lowness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.CanonicalReplay
-import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Aggregation
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
+import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Products
 import CslibFrontier.Computability.Complexity.Classes.SharpP.OracleReplay
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -64,7 +64,7 @@ This module completes the unsigned and signed counting oracle-lowness characteri
   for `ModPWithOracle k`, `coModPWithOracle k`, and `ParityPWithOracle` via
   `GapPWithOracle_eq_GapP_of_mem_SPP` and `mem_ModP_iff_exists_GapP`.
 
-All results use the library's strict polynomial-time adaptive word-oracle verifier model; no
+All results use the library's strict polynomial-time adaptive function-oracle verifier model; no
 nondeterministic oracle-machine counting characterization or `FP^A`-threshold `SBP` relativization
 is claimed.
 
@@ -138,12 +138,12 @@ variable {α β : Type} {enc : α ↪ List Bool} {output : β ↪ List Bool} {A 
 open Classical in
 /-- **`#P` precomposition with encoded `FP^(UP ∩ coUP)` outputs.** If `A ∈ UP ∩ coUP`,
 `f : α → β` is computable in polynomial time relative to `A`, and `F : α × List Bool → ℕ` belongs to
-`SharpP (encPair enc encBits)`, then `a ↦ F (a, output (f a))` belongs to `SharpP enc`. -/
+`SharpP (encProd enc encBits)`, then `a ↦ F (a, output (f a))` belongs to `SharpP enc`. -/
 theorem SharpP.encoded_comp_mem_of_computableInPolyTimeWithOracle
     {f : α → β} {F : α × List Bool → ℕ}
     (hA_up : A ∈ UP encBits) (hA_coup : A ∈ coUP encBits)
     (hf : ComputableInPolyTimeWithOracle A f enc output)
-    (hF : F ∈ SharpP (encPair enc encBits)) :
+    (hF : F ∈ SharpP (encProd enc encBits)) :
     (fun a => F (a, output (f a))) ∈ SharpP enc := by
   obtain ⟨fYes, hYes_mem, hYes_le, hYes_iff⟩ := hA_up
   obtain ⟨fNo, hNo_mem, hNo_le, hNo_iff⟩ := hA_coup
@@ -181,7 +181,7 @@ theorem GapP.encoded_comp_mem_of_computableInPolyTimeWithOracle
     {f : α → β} {G : α × List Bool → ℤ}
     (hA_up : A ∈ UP encBits) (hA_coup : A ∈ coUP encBits)
     (hf : ComputableInPolyTimeWithOracle A f enc output)
-    (hG : G ∈ GapP (encPair enc encBits)) :
+    (hG : G ∈ GapP (encProd enc encBits)) :
     (fun a => G (a, output (f a))) ∈ GapP enc := by
   obtain ⟨F₁, hF₁, F₂, hF₂, hG_eq⟩ := hG
   refine ⟨_, SharpP.encoded_comp_mem_of_computableInPolyTimeWithOracle hA_up hA_coup hf hF₁,
@@ -211,12 +211,12 @@ theorem SharpPWithOracle_eq_SharpP_of_mem_UP_of_mem_coUP
   rintro f ⟨p, V, hV, hf⟩
   have hbit : ComputableInPolyTime
       (fun x : (α × List Bool) × List Bool => x.2.headD false)
-      (encPair (encPair enc encBits) encBits) encBool := by fun_prop
+      (encProd (encProd enc encBits) encBits) encBool := by fun_prop
   have hF_ind : (fun x : (α × List Bool) × List Bool => if x.2.headD false then 1 else 0) ∈
-      SharpP (encPair (encPair enc encBits) encBits) :=
+      SharpP (encProd (encProd enc encBits) encBits) :=
     SharpP.ite_mem hbit SharpP.one_mem SharpP.zero_mem
   have hV_sharp : (fun x : α × List Bool => if V x then 1 else 0) ∈
-      SharpP (encPair enc encBits) := by
+      SharpP (encProd enc encBits) := by
     convert SharpP.encoded_comp_mem_of_computableInPolyTimeWithOracle hA_up hA_coup hV hF_ind
       using 1
     funext x
@@ -319,7 +319,7 @@ def SBPWithFixedTarget (A : Set (List Bool)) (enc : α ↪ List Bool) : Set (Set
 accepts on each input, and exactly one accepts on members. -/
 theorem mem_UPWithOracle {L : Set α} :
     L ∈ UPWithOracle A enc ↔ ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTimeWithOracle A V (encPair enc encBits) encBool ∧
+      ComputableInPolyTimeWithOracle A V (encProd enc encBits) encBool ∧
       (∀ a, acceptCount V a (p.eval (enc a).length) ≤ 1) ∧
       ∀ a, a ∈ L ↔ acceptCount V a (p.eval (enc a).length) = 1 := by
   constructor
@@ -338,7 +338,7 @@ theorem compl_mem_coUPWithOracle {L : Set α} :
 /-- `FewPWithOracle` through oracle verifiers with a polynomial bound on accepting counts. -/
 theorem mem_FewPWithOracle {L : Set α} :
     L ∈ FewPWithOracle A enc ↔ ∃ (p q : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTimeWithOracle A V (encPair enc encBits) encBool ∧
+      ComputableInPolyTimeWithOracle A V (encProd enc encBits) encBool ∧
       (∀ a, acceptCount V a (p.eval (enc a).length) ≤ q.eval (enc a).length) ∧
       ∀ a, a ∈ L ↔ 0 < acceptCount V a (p.eval (enc a).length) := by
   constructor
@@ -396,7 +396,7 @@ theorem UPWithOracle_subset_FewPWithOracle (A : Set (List Bool)) (enc : α ↪ L
 theorem FewPWithOracle_subset_NPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) :
     FewPWithOracle A enc ⊆ NPWithOracle A enc := by
   rintro L ⟨f, ⟨p, V, hV, hf⟩, -, -, hL⟩
-  refine ⟨p, V, hV, fun a => ?_⟩
+  refine mem_NPWithOracle.2 ⟨p, V, hV, fun a => ?_⟩
   rw [hL a, hf a, acceptCount_pos_iff]
 
 /-- `UPWithOracle` is contained in `NPWithOracle`. -/
@@ -670,19 +670,8 @@ theorem SharpPWithOracle.natCast_mem (n : ℕ) : (n : α → ℕ) ∈ SharpPWith
 `SharpPWithOracle` constant multiplication. -/
 theorem GapPWithOracle.exists_SharpPWithOracle_emod {g : α → ℤ}
     (hg : g ∈ GapPWithOracle A enc) (hk : 0 < k) :
-    ∃ f ∈ SharpPWithOracle A enc, ∀ a, (f a : ℤ) % k = g a % k := by
-  obtain ⟨f₁, h₁, f₂, h₂, hg⟩ := hg
-  refine ⟨f₁ + (fun _ => k - 1) * f₂,
-    SharpPWithOracle.add_mem h₁
-      (SharpPWithOracle.mul_mem (SharpPWithOracle.natCast_mem (k - 1)) h₂),
-    fun a => ?_⟩
-  have heq : ((f₁ a + (k - 1) * f₂ a : ℕ) : ℤ) =
-      (f₁ a : ℤ) - f₂ a + k * f₂ a := by
-    rw [Nat.cast_add, Nat.cast_mul, Nat.cast_sub (by lia : 1 ≤ k)]
-    push_cast
-    ring
-  change ((f₁ a + (k - 1) * f₂ a : ℕ) : ℤ) % k = g a % k
-  rw [heq, hg a, Int.add_mul_emod_self_left]
+    ∃ f ∈ SharpPWithOracle A enc, ∀ a, (f a : ℤ) % k = g a % k :=
+  exists_emod_of_mem_gapSet (SharpPWithOracle.subsemiring A enc) hg hk
 
 /-- For a positive fixed modulus, nonzero residues of `GapPWithOracle` functions define
 `ModPWithOracle`. -/

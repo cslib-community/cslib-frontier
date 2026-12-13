@@ -56,8 +56,8 @@ theorem countdown_tr (q : Clock.Control Unit) (symbol : Option Bool)
     (work : Fin 1 → Option Bool) :
     countdown.tr q symbol work =
       if q.1 then AuxiliaryTape.move (some (false, q.2)) 1
-      else if work 0 = some true then AuxiliaryTape.move (some signalState) 0
-      else AuxiliaryTape.move none 0 := by
+      else if work 0 = some true then Turing.Action.idle (some signalState)
+      else Turing.Action.idle none := by
   rcases q with ⟨phase, state⟩
   cases phase <;> cases state <;> by_cases hwork : work 0 = some true
   all_goals
@@ -65,8 +65,15 @@ theorem countdown_tr (q : Clock.Control Unit) (symbol : Option Bool)
       MultiTapeMachine.withClock, toMachine, nop,
       Bool.false_eq_true, Fin.last_zero, hwork, ↓reduceIte,
       MultiTapeMachine.Action.emptyOracleEquiv,
-      Clock.tick, Clock.idle, AuxiliaryTape.move, signalState]
-    rfl
+      Clock.tick, signalState]
+    first
+    | rfl
+    | change AuxiliaryTape.liftAction (k := 0) true (Turing.Action.idle (none : Option Unit)) =
+        Turing.Action.idle (some signalState)
+      unfold AuxiliaryTape.liftAction Turing.Action.idle
+      congr 1
+      funext i
+      exact Fin.lastCases rfl (fun j => j.elim0) i
 
 private def sourceCfg (input : List Bool) : Config 0 Bool Unit Empty input where
   tapes := {

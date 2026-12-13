@@ -104,7 +104,7 @@ theorem exists_behavior_eq {f : List Bool → Bool} (hf : IsComputable f encBits
   set s : List Bool → List Bool := fun y => eDesc (hardwire (decodeDesc y) (delimit y))
   have hs : IsComputable s encBits encBits := computableInPolyTime_selfHardwire.isComputable
   have hg : IsComputable (fun p : List Bool × List Bool => f (s p.1) :: p.2)
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
     (ComputableInPolyTime.bitsCons (.fst _ _) (.snd _ _)).isComputable.comp
       ((hf.comp (hs.comp (ComputableInPolyTime.fst encBits encBits).isComputable)).prod
         (ComputableInPolyTime.snd encBits encBits).isComputable)

@@ -7,17 +7,10 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Data.Nat.Pairing
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
-import Mathlib.Data.Nat.Size
 
 /-!
 # Polynomial-time arithmetic on unary counters
@@ -64,21 +57,34 @@ theorem bool_toUnary : ComputableInPolyTime Bool.toNat encBool encUnary := of_fi
 indices. Selecting an index does not require a computable choice. -/
 theorem indexed_polynomial_bound {f : ℕ → ℕ → ℕ} {count : ℕ → ℕ}
     (hf : ComputableInPolyTime (fun input => f input.1 input.2)
-      (encPair encUnary encUnary) encUnary)
+      (encProd encUnary encUnary) encUnary)
     (hcount : Cslib.PolynomiallyBounded count) :
     ∃ c d : ℕ, ∀ n i, i < count n → f n i ≤ c * (n + 1) ^ d := by
   obtain ⟨c, d, hf⟩ := hf.polyBounded_length.exists_le
-  have hpoly : Cslib.PolynomiallyBounded (fun n => c * (2 * n + count n + 2) ^ d) := by fun_prop
-  obtain ⟨C, D, hpoly⟩ := Cslib.polynomiallyBounded_iff_le.mp hpoly
-  refine ⟨C, D, fun n i hi => ?_⟩
+  obtain ⟨c₀, d₀, hcount⟩ := Cslib.polynomiallyBounded_iff_le.mp hcount
+  refine ⟨c * (c₀ + 2) ^ d, (d₀ + 1) * d, fun n i hi => ?_⟩
   have h := hf (n, i)
-  simp only [length_encPair, encUnary_apply, List.length_replicate] at h
-  exact h.trans ((Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by lia) d)).trans (hpoly n))
+  simp only [length_encProd, encUnary_apply, List.length_replicate] at h
+  have hbase : 2 * n + 1 + i + 1 ≤ (c₀ + 2) * (n + 1) ^ (d₀ + 1) := by
+    have hc := hcount n
+    have hpow : n + 1 ≤ (n + 1) ^ (d₀ + 1) := Nat.le_self_pow (Nat.succ_ne_zero _) _
+    have hpow' : (n + 1) ^ d₀ ≤ (n + 1) ^ (d₀ + 1) :=
+      Nat.pow_le_pow_right (Nat.succ_pos n) (Nat.le_succ d₀)
+    have h1 : count n ≤ c₀ * (n + 1) ^ (d₀ + 1) := hc.trans (Nat.mul_le_mul_left c₀ hpow')
+    have h2 : 2 * (n + 1) ≤ 2 * (n + 1) ^ (d₀ + 1) := Nat.mul_le_mul_left 2 hpow
+    calc 2 * n + 1 + i + 1 ≤ 2 * (n + 1) + count n := by omega
+      _ ≤ 2 * (n + 1) ^ (d₀ + 1) + c₀ * (n + 1) ^ (d₀ + 1) := Nat.add_le_add h2 h1
+      _ = (c₀ + 2) * (n + 1) ^ (d₀ + 1) := by rw [Nat.add_comm, ← Nat.add_mul]
+  calc f n i ≤ c * (2 * n + 1 + i + 1) ^ d := h
+    _ ≤ c * ((c₀ + 2) * (n + 1) ^ (d₀ + 1)) ^ d :=
+        Nat.mul_le_mul_left c (Nat.pow_le_pow_left hbase d)
+    _ = c * (c₀ + 2) ^ d * (n + 1) ^ ((d₀ + 1) * d) := by
+        rw [Nat.mul_pow, ← Nat.pow_mul, Nat.mul_assoc]
 
 /-- Addition of unary naturals, by concatenating their encodings. -/
 @[fun_prop]
 theorem unary_add : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + p.2)
-    (encPair encUnary encUnary) encUnary :=
+    (encProd encUnary encUnary) encUnary :=
   ((ComputableInDegree.fst encUnary encUnary).append
     (ComputableInDegree.snd encUnary encUnary)
     (fun _ => by simp only [encUnary_apply, List.replicate_add])).computableInPolyTime
@@ -86,8 +92,8 @@ theorem unary_add : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + p.2)
 /-- Multiplication of unary naturals, by repeated addition. -/
 @[fun_prop]
 theorem unary_mul : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 * p.2)
-    (encPair encUnary encUnary) encUnary := by
-  have hq := fst (encPair encUnary encUnary) encBool
+    (encProd encUnary encUnary) encUnary := by
+  have hq := fst (encProd encUnary encUnary) encBool
   have h := foldlWith_of_bounded_growth (encA := encBool) (encL := encBits) (encB := encUnary)
     (par := fun p : ℕ × ℕ => p.1) (list := fun p => List.replicate p.2 true)
     (step := fun a n _ => n + a) (fst encUnary encUnary)
@@ -100,18 +106,16 @@ theorem unary_mul : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 * p.2)
 /-- Take the smaller of two unary naturals. -/
 @[fun_prop]
 theorem unary_min : ComputableInPolyTime (fun p : ℕ × ℕ => min p.1 p.2)
-    (encPair encUnary encUnary) encUnary :=
-  ComputableInDegree.unary_min.computableInPolyTime
+    (encProd encUnary encUnary) encUnary :=
+  (unary_le.ite (fst encUnary encUnary) (snd encUnary encUnary)).of_enc_eq fun p => by
+    simp only [decide_eq_true_eq, Nat.min_def]
 
 /-- Take the larger of two unary naturals. -/
 @[fun_prop]
 theorem unary_max : ComputableInPolyTime (fun p : ℕ × ℕ => max p.1 p.2)
-    (encPair encUnary encUnary) encUnary := by
-  have h : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + (p.2 - p.1))
-      (encPair encUnary encUnary) encUnary := by fun_prop
-  convert h using 1
-  funext p
-  omega
+    (encProd encUnary encUnary) encUnary :=
+  (unary_le.ite (snd encUnary encUnary) (fst encUnary encUnary)).of_enc_eq fun p => by
+    simp only [decide_eq_true_eq, Nat.max_def]
 
 /-- Equality of computed unary counters, fixing the intermediate encoding for proof search. -/
 @[fun_prop]
@@ -124,12 +128,14 @@ theorem unary_beq {α : Type} {input : α ↪ List Bool} {left right : α → �
 /-- The natural-number pairing function, with both arguments and the result in unary. -/
 @[fun_prop]
 theorem unary_pair : ComputableInPolyTime (fun p : ℕ × ℕ => Nat.pair p.1 p.2)
-    (encPair encUnary encUnary) encUnary := by
-  have hleft : ComputableInPolyTime (fun p : ℕ × ℕ => p.2 * p.2 + p.1)
-      (encPair encUnary encUnary) encUnary := by fun_prop
-  have hright : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 * p.1 + p.1 + p.2)
-      (encPair encUnary encUnary) encUnary := by fun_prop
-  simpa [Nat.pair] using unary_lt.ite' hleft hright
+    (encProd encUnary encUnary) encUnary := by
+  have hfst := fst encUnary encUnary
+  have hsnd := snd encUnary encUnary
+  have hleft := unary_add.comp ((unary_mul.comp (hsnd.prod hsnd)).prod hfst)
+  have hright :=
+    unary_add.comp ((unary_add.comp ((unary_mul.comp (hfst.prod hfst)).prod hfst)).prod hsnd)
+  exact (unary_lt.ite hleft hright).of_enc_eq fun p => by
+    simp only [Nat.pair, decide_eq_true_eq, Function.comp_apply]
 
 /-- A fixed power of a unary natural. -/
 @[fun_prop]

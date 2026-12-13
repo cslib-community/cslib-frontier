@@ -40,19 +40,10 @@ namespace Cslib.Languages.Imp
 /-- Drop the first `k` variables from a state (`(σ.dropVars k).get v = σ.get (v + k)`). -/
 def State.dropVars (σ : State) (k : ℕ) : State :=
   ⟨σ.vals.drop k, by
-    intro hlast
-    cases h : σ.vals.drop k with
-    | nil => simp [h] at hlast
-    | cons y ys =>
-      have hlen : k < σ.vals.length := by
-        by_contra hle
-        have : σ.vals.drop k = [] := List.drop_eq_nil_of_le (not_lt.1 hle)
-        simp [this] at h
-      have hlast_eq : (σ.vals.drop k).getLast? = σ.vals.getLast? := by
-        rw [List.getLast?_drop]
-        have : ¬σ.vals.length ≤ k := not_le.2 hlen
-        simp [this]
-      exact σ.no_trailing_zero (hlast_eq.symm.trans hlast)⟩
+    rw [List.getLast?_drop]
+    split_ifs
+    · simp
+    · exact σ.no_trailing_zero⟩
 
 /-- Reading variable `v` in `σ.dropVars k` reads variable `v + k` in `σ`. -/
 @[simp]
@@ -104,7 +95,8 @@ theorem State.splice_dropVars (k : ℕ) (σ : State) :
   by_cases h : v < k
   · exact State.get_splice_lt h σ _
   · rw [State.get_splice_ge (not_lt.1 h), State.get_dropVars]
-    congr 1; omega
+    congr 1
+    omega
 
 private theorem splice_splice (k : ℕ) (σ τ π : State) :
     State.splice k (State.splice k σ τ) π = State.splice k σ π := by
@@ -156,15 +148,6 @@ private theorem evalBExp_shiftBExp (k : ℕ) (σ : State) (b : BExp) :
   | and _ _ ih₁ ih₂ => simp [shiftBExp, evalBExp, ih₁, ih₂]
   | lt _ _ | eq _ _ => simp [shiftBExp, evalBExp]
 
-private theorem set_dropVars (k : ℕ) (σ : State) (v : ℕ) (z : ℤ) :
-    (σ.set (v + k) z).dropVars k = (σ.dropVars k).set v z := by
-  apply State.ext_get
-  intro w
-  by_cases h : w = v
-  · subst h; simp
-  · have h' : w + k ≠ v + k := by omega
-    simp [State.get_set_ne _ h, State.get_set_ne _ h']
-
 private theorem splice_set (k : ℕ) (σ τ : State) (v : ℕ) (z : ℤ) :
     State.splice k σ (τ.set v z) = (State.splice k σ τ).set (v + k) z := by
   apply State.ext_get
@@ -175,274 +158,205 @@ private theorem splice_set (k : ℕ) (σ τ : State) (v : ℕ) (z : ℤ) :
   · have hge : k ≤ w := not_lt.1 hlt
     rw [State.get_splice_ge hge]
     by_cases hw : w = v + k
-    · subst hw; simp
+    · subst hw
+      simp
     · have hw' : w - k ≠ v := by omega
       rw [State.get_set_ne _ hw', State.get_set_ne _ hw, State.get_splice_ge hge]
+
+private theorem execStmt_shiftStmt (k fuel : ℕ) (s : Stmt) (σ : State) :
+    execStmt fuel (shiftStmt k s) σ =
+      (execStmt fuel s (σ.dropVars k)).map (State.splice k σ) := by
+  induction fuel generalizing s σ with
+  | zero => rfl
+  | succ fuel ih =>
+    have continueShift (t : Stmt) (τ : State) :
+        execStmt fuel (shiftStmt k t) (State.splice k σ τ) =
+          (execStmt fuel t τ).map (State.splice k σ) := by
+      have hsplice : State.splice k (State.splice k σ τ) = State.splice k σ :=
+        funext (splice_splice k σ τ)
+      rw [ih t, State.dropVars_splice, hsplice]
+    cases s with
+    | assign v e =>
+      simp only [shiftStmt, execStmt, evalAExp_shiftAExp, Option.map_some,
+        splice_set, State.splice_dropVars]
+    | seq s₁ s₂ =>
+      simp only [shiftStmt, execStmt, ih s₁]
+      cases execStmt fuel s₁ (σ.dropVars k) with
+      | none => rfl
+      | some τ => exact continueShift s₂ τ
+    | ifThen b s =>
+      simp only [shiftStmt, execStmt, evalBExp_shiftBExp]
+      split
+      · exact ih s σ
+      · simp only [Option.map_some, State.splice_dropVars]
+    | whileDo b s =>
+      simp only [shiftStmt, execStmt, evalBExp_shiftBExp]
+      split
+      · rw [ih s]
+        cases execStmt fuel s (σ.dropVars k) with
+        | none => rfl
+        | some τ => exact continueShift (.whileDo b s) τ
+      · simp only [Option.map_some, State.splice_dropVars]
 
 /-- Soundness of variable shifting: executing `shiftStmt k s` preserves every variable `< k`
 and executes `s` on the shifted state `dropVars k`. -/
 theorem evalStmt_shiftStmt_iff (k : ℕ) {s : Stmt} {σ π : State} :
     EvalStmt (shiftStmt k s) σ π ↔
       EvalStmt s (σ.dropVars k) (π.dropVars k) ∧ ∀ v < k, π.get v = σ.get v := by
+  simp only [evalStmt_iff_exists_execStmt, execStmt_shiftStmt, Option.map_eq_some_iff]
   constructor
-  · intro h
-    generalize hs : shiftStmt k s = s' at h
-    induction h generalizing s with
-    | assign v e σ =>
-      cases s with
-      | assign v₀ e₀ =>
-        cases hs
-        refine ⟨?_, fun w hw ↦ State.get_set_ne σ (by omega) _⟩
-        rw [evalAExp_shiftAExp, set_dropVars]
-        exact EvalStmt.assign v₀ e₀ (σ.dropVars k)
-      | _ => cases hs
-    | seq _ _ ih₁ ih₂ =>
-      cases s with
-      | seq s₁ s₂ =>
-        cases hs
-        obtain ⟨a₁, p₁⟩ := ih₁ rfl
-        obtain ⟨a₂, p₂⟩ := ih₂ rfl
-        exact ⟨EvalStmt.seq a₁ a₂, fun w hw ↦ (p₂ w hw).trans (p₁ w hw)⟩
-      | _ => cases hs
-    | ifTrue hb _ ih =>
-      cases s with
-      | ifThen b₀ s₀ =>
-        cases hs
-        obtain ⟨a₁, p₁⟩ := ih rfl
-        rw [evalBExp_shiftBExp] at hb
-        exact ⟨EvalStmt.ifTrue hb a₁, p₁⟩
-      | _ => cases hs
-    | ifFalse hb =>
-      cases s with
-      | ifThen b₀ s₀ =>
-        cases hs
-        rw [evalBExp_shiftBExp] at hb
-        exact ⟨EvalStmt.ifFalse hb, fun _ _ ↦ rfl⟩
-      | _ => cases hs
-    | whileFalse hb =>
-      cases s with
-      | whileDo b₀ s₀ =>
-        cases hs
-        rw [evalBExp_shiftBExp] at hb
-        exact ⟨EvalStmt.whileFalse hb, fun _ _ ↦ rfl⟩
-      | _ => cases hs
-    | whileTrue hb _ _ ih₁ ih₂ =>
-      cases s with
-      | whileDo b₀ s₀ =>
-        cases hs
-        obtain ⟨a₁, p₁⟩ := ih₁ rfl
-        obtain ⟨a₂, p₂⟩ := ih₂ (s := .whileDo b₀ s₀) rfl
-        rw [evalBExp_shiftBExp] at hb
-        exact ⟨EvalStmt.whileTrue hb a₁ a₂, fun w hw ↦ (p₂ w hw).trans (p₁ w hw)⟩
-      | _ => cases hs
-  · rintro ⟨hs, hpres⟩
-    have hπ : π = State.splice k σ (π.dropVars k) := by
-      apply State.ext_get
-      intro v
-      by_cases hv : v < k
-      · rw [State.get_splice_lt hv, hpres v hv]
-      · rw [State.get_splice_ge (not_lt.1 hv), State.get_dropVars]
-        congr 1; omega
-    rw [hπ]
-    suffices ∀ {s₀ : Stmt} {τ₁ τ₂ : State}, EvalStmt s₀ τ₁ τ₂ →
-        ∀ σ₀ : State, σ₀.dropVars k = τ₁ → EvalStmt (shiftStmt k s₀) σ₀ (State.splice k σ₀ τ₂) from
-      this hs σ rfl
-    intro s₀ τ₁ τ₂ hev
-    induction hev with
-    | assign v e τ =>
-      intro σ₀ hσ₀
-      have hset : State.splice k σ₀ (τ.set v (evalAExp τ e)) =
-          σ₀.set (v + k) (evalAExp σ₀ (shiftAExp k e)) := by
-        rw [← hσ₀, splice_set, State.splice_dropVars, evalAExp_shiftAExp]
-      rw [hset]
-      exact EvalStmt.assign (v + k) (shiftAExp k e) σ₀
-    | @seq s₁ s₂ σ₁ τ π₁ _ _ ih₁ ih₂ =>
-      intro σ₀ hσ₀
-      have h2 := ih₂ (State.splice k σ₀ τ) (State.dropVars_splice k σ₀ τ)
-      rw [splice_splice] at h2
-      exact EvalStmt.seq (ih₁ σ₀ hσ₀) h2
-    | @ifTrue b₀ _ _ _ hb _ ih =>
-      intro σ₀ hσ₀
-      exact EvalStmt.ifTrue (by rw [evalBExp_shiftBExp, hσ₀]; exact hb) (ih σ₀ hσ₀)
-    | @ifFalse b₀ _ _ hb =>
-      intro σ₀ hσ₀
-      rw [← hσ₀, State.splice_dropVars]
-      exact EvalStmt.ifFalse (by rw [evalBExp_shiftBExp, hσ₀]; exact hb)
-    | @whileFalse b₀ _ _ hb =>
-      intro σ₀ hσ₀
-      rw [← hσ₀, State.splice_dropVars]
-      exact EvalStmt.whileFalse (by rw [evalBExp_shiftBExp, hσ₀]; exact hb)
-    | @whileTrue b₀ s₁ σ₁ τ π₁ hb _ _ ih₁ ih₂ =>
-      intro σ₀ hσ₀
-      have h2 := ih₂ (State.splice k σ₀ τ) (State.dropVars_splice k σ₀ τ)
-      rw [splice_splice] at h2
-      exact EvalStmt.whileTrue (by rw [evalBExp_shiftBExp, hσ₀]; exact hb) (ih₁ σ₀ hσ₀) h2
+  · rintro ⟨fuel, τ, hτ, rfl⟩
+    exact ⟨⟨fuel, by simpa only [State.dropVars_splice] using hτ⟩,
+      fun _ hv ↦ State.get_splice_lt hv _ _⟩
+  · rintro ⟨⟨fuel, h⟩, hpres⟩
+    refine ⟨fuel, π.dropVars k, h, State.ext_get fun v ↦ ?_⟩
+    by_cases hv : v < k
+    · rw [State.get_splice_lt hv, hpres v hv]
+    · rw [State.get_splice_ge (not_lt.1 hv), State.get_dropVars]
+      congr 1
+      omega
+
+private theorem primrec₂_denumerable_rec {α : Type} [Denumerable α] (f : ℕ → α → α)
+    (decode : ℕ → α) (hdec : decode = Denumerable.ofNat α)
+    (default : α) (off d : ℕ)
+    (step : ℕ → ℕ → ℕ → ℕ → α → α → α → α)
+    (hstep : ∀ {γ : Type} [Primcodable γ]
+        {fk flen fq fr : γ → ℕ} {fv0 fv1 fv2 : γ → α},
+        Primrec fk → Primrec flen → Primrec fq → Primrec fr →
+        Primrec fv0 → Primrec fv1 → Primrec fv2 →
+        Primrec fun x ↦ step (fk x) (flen x) (fq x) (fr x) (fv0 x) (fv1 x) (fv2 x))
+    (hrec : ∀ k n (v0 v1 v2 : α),
+      ((n - off) / d < n → v0 = f k (decode ((n - off) / d)) ∧
+        v1 = f k (decode ((n - off) / d).unpair.1) ∧
+        v2 = f k (decode ((n - off) / d).unpair.2)) →
+      f k (decode n) = step k n ((n - off) / d) ((n - off) % d) v0 v1 v2) :
+    Primrec₂ f := by
+  subst hdec
+  have hgetD (k n i : ℕ) (hi : i < n) :
+      ((List.range n).map fun j ↦ f k (Denumerable.ofNat α j)).getD i default =
+        f k (Denumerable.ofNat α i) := by
+    simp [List.getD_eq_getElem?_getD, List.getElem?_range hi]
+  have hlen : Primrec (fun p : ℕ × List α ↦ p.2.length) := Primrec.list_length.comp Primrec.snd
+  have hm := Primrec.nat_sub.comp hlen (Primrec.const off)
+  have hq := Primrec.nat_div.comp hm (Primrec.const d)
+  have hr := Primrec.nat_mod.comp hm (Primrec.const d)
+  have hg : Primrec₂ fun (k : ℕ) (prev : List α) ↦
+      let len := prev.length
+      let q := (len - off) / d
+      some (step k len q ((len - off) % d)
+        (prev.getD q default) (prev.getD q.unpair.1 default) (prev.getD q.unpair.2 default)) :=
+    Primrec.option_some.comp <| hstep Primrec.fst hlen hq hr
+      ((Primrec.list_getD default).comp Primrec.snd hq)
+      ((Primrec.list_getD default).comp Primrec.snd (Primrec.fst.comp (Primrec.unpair.comp hq)))
+      ((Primrec.list_getD default).comp Primrec.snd (Primrec.snd.comp (Primrec.unpair.comp hq)))
+  have hnat : Primrec₂ fun (k n : ℕ) ↦ f k (Denumerable.ofNat α n) := by
+    refine Primrec.nat_strong_rec _ hg fun k n ↦ ?_
+    simp only [List.length_map, List.length_range]
+    refine congrArg some (hrec k n _ _ _ fun hq_lt ↦ ⟨hgetD _ _ _ hq_lt, ?_, ?_⟩).symm
+    · exact hgetD _ _ _ (((n - off) / d).unpair_left_le.trans_lt hq_lt)
+    · exact hgetD _ _ _ (((n - off) / d).unpair_right_le.trans_lt hq_lt)
+  exact (hnat.comp Primrec.fst (Primrec.encode.comp Primrec.snd)).of_eq fun ⟨k, x⟩ ↦ by
+    rw [Denumerable.ofNat_encode]
 
 private theorem primrec_shiftAExp : Primrec₂ shiftAExp := by
-  have hnat : Primrec₂ fun (k n : ℕ) ↦ shiftAExp k (decodeAExp n) := by
-    let g : ℕ → List AExp → Option AExp := fun k prev ↦
-      let len := prev.length
-      let q := (len - 2) / 5
-      let r := (len - 2) % 5
-      let v1 := prev.getD q.unpair.1 .zero
-      let v2 := prev.getD q.unpair.2 .zero
-      some <|
-        if len = 0 then .zero
-        else if len = 1 then .one
-        else if r = 0 then .var (q + k)
-        else if r = 1 then .add v1 v2
-        else if r = 2 then .sub v1 v2
-        else if r = 3 then .mul v1 v2
-        else .div v1 v2
-    have hg : Primrec₂ g := by
-      have hlen := Primrec.list_length.comp (Primrec.snd (α := ℕ) (β := List AExp))
-      have hm := Primrec.nat_sub.comp hlen (Primrec.const 2)
-      have hq := Primrec.nat_div.comp hm (Primrec.const 5)
-      have hr := Primrec.nat_mod.comp hm (Primrec.const 5)
-      have hq1 := Primrec.fst.comp (Primrec.unpair.comp hq)
-      have hq2 := Primrec.snd.comp (Primrec.unpair.comp hq)
-      have hv1 := (Primrec.list_getD AExp.zero).comp Primrec.snd hq1
-      have hv2 := (Primrec.list_getD AExp.zero).comp Primrec.snd hq2
-      exact Primrec.option_some.comp <|
-        Primrec.ite (Primrec.eq.comp hlen (Primrec.const 0)) (Primrec.const AExp.zero) <|
-        Primrec.ite (Primrec.eq.comp hlen (Primrec.const 1)) (Primrec.const AExp.one) <|
-        Primrec.ite (Primrec.eq.comp hr (Primrec.const 0))
-          (primrec_aexp_var.comp (Primrec.nat_add.comp hq Primrec.fst)) <|
-        Primrec.ite (Primrec.eq.comp hr (Primrec.const 1)) (primrec_aexp_add.comp hv1 hv2) <|
-        Primrec.ite (Primrec.eq.comp hr (Primrec.const 2)) (primrec_aexp_sub.comp hv1 hv2) <|
-        Primrec.ite (Primrec.eq.comp hr (Primrec.const 3)) (primrec_aexp_mul.comp hv1 hv2)
-          (primrec_aexp_div.comp hv1 hv2)
-    refine Primrec.nat_strong_rec _ hg fun k n ↦ ?_
-    simp only [g, List.length_map, List.length_range]
-    match n with
-    | 0 | 1 => simp [decodeAExp, shiftAExp]
-    | m + 2 =>
-      have hq : m / 5 < m + 2 := by omega
-      have h1 : (m / 5).unpair.1 < m + 2 := lt_of_le_of_lt (m / 5).unpair_left_le hq
-      have h2 : (m / 5).unpair.2 < m + 2 := lt_of_le_of_lt (m / 5).unpair_right_le hq
-      simp only [decodeAExp, Nat.add_sub_cancel, List.getD_eq_getElem?_getD, List.getElem?_map,
-        List.getElem?_range h1, List.getElem?_range h2, Option.map_some, Option.getD_some]
-      have hlt : m % 5 < 5 := Nat.mod_lt m (by decide)
-      generalize m % 5 = r at hlt
-      match r with
-      | 0 | 1 | 2 | 3 | 4 => simp [shiftAExp]
-      | _ + 5 => omega
-  exact (hnat.comp Primrec.fst (Primrec.encode.comp Primrec.snd)).of_eq fun ⟨k, e⟩ ↦ by
-    change shiftAExp k (decodeAExp (encodeAExp e)) = shiftAExp k e
-    rw [decodeAExp_encodeAExp]
+  refine primrec₂_denumerable_rec shiftAExp decodeAExp rfl .zero 2 5
+    (fun k len q r _ v1 v2 ↦
+      if len = 0 then .zero
+      else if len = 1 then .one
+      else if r = 0 then .var (q + k)
+      else if r = 1 then .add v1 v2
+      else if r = 2 then .sub v1 v2
+      else if r = 3 then .mul v1 v2
+      else .div v1 v2)
+    (fun hk hlen hq hr _ hv1 hv2 ↦
+      Primrec.ite (Primrec.eq.comp hlen (Primrec.const 0)) (Primrec.const AExp.zero) <|
+      Primrec.ite (Primrec.eq.comp hlen (Primrec.const 1)) (Primrec.const AExp.one) <|
+      Primrec.ite (Primrec.eq.comp hr (Primrec.const 0))
+        (primrec_aexp_var.comp (Primrec.nat_add.comp hq hk)) <|
+      Primrec.ite (Primrec.eq.comp hr (Primrec.const 1)) (primrec_aexp_add.comp hv1 hv2) <|
+      Primrec.ite (Primrec.eq.comp hr (Primrec.const 2)) (primrec_aexp_sub.comp hv1 hv2) <|
+      Primrec.ite (Primrec.eq.comp hr (Primrec.const 3)) (primrec_aexp_mul.comp hv1 hv2)
+        (primrec_aexp_div.comp hv1 hv2)) ?_
+  intro k n v0 v1 v2 hv
+  match n with
+  | 0 | 1 => simp [decodeAExp, shiftAExp]
+  | m + 2 =>
+    obtain ⟨-, rfl, rfl⟩ := hv (by omega)
+    have hlt : m % 5 < 5 := Nat.mod_lt m (by decide)
+    simp only [decodeAExp, Nat.add_sub_cancel]
+    generalize m % 5 = r at hlt
+    match r with
+    | 0 | 1 | 2 | 3 | 4 => simp [shiftAExp]
+    | _ + 5 => omega
 
 private theorem primrec_shiftBExp : Primrec₂ shiftBExp := by
-  have hnat : Primrec₂ fun (k n : ℕ) ↦ shiftBExp k (decodeBExp n) := by
-    let g : ℕ → List BExp → Option BExp := fun k prev ↦
-      let len := prev.length
-      let q := (len - 2) / 4
-      let r := (len - 2) % 4
-      let bq := prev.getD q .ff
-      let b1 := prev.getD q.unpair.1 .ff
-      let b2 := prev.getD q.unpair.2 .ff
+  refine primrec₂_denumerable_rec shiftBExp decodeBExp rfl .ff 2 4
+    (fun k len q r bq b1 b2 ↦
       let a1 := shiftAExp k (decodeAExp q.unpair.1)
       let a2 := shiftAExp k (decodeAExp q.unpair.2)
-      some <|
-        if len = 0 then .tt
-        else if len = 1 then .ff
-        else if r = 0 then .not bq
-        else if r = 1 then .and b1 b2
-        else if r = 2 then .lt a1 a2
-        else .eq a1 a2
-    have hg : Primrec₂ g := by
-      have hlen := Primrec.list_length.comp (Primrec.snd (α := ℕ) (β := List BExp))
-      have hm := Primrec.nat_sub.comp hlen (Primrec.const 2)
-      have hq := Primrec.nat_div.comp hm (Primrec.const 4)
-      have hr := Primrec.nat_mod.comp hm (Primrec.const 4)
-      have hq1 := Primrec.fst.comp (Primrec.unpair.comp hq)
-      have hq2 := Primrec.snd.comp (Primrec.unpair.comp hq)
-      have hbq := (Primrec.list_getD BExp.ff).comp Primrec.snd hq
-      have hb1 := (Primrec.list_getD BExp.ff).comp Primrec.snd hq1
-      have hb2 := (Primrec.list_getD BExp.ff).comp Primrec.snd hq2
-      have ha1 := primrec_shiftAExp.comp Primrec.fst ((Primrec.ofNat (α := AExp)).comp hq1)
-      have ha2 := primrec_shiftAExp.comp Primrec.fst ((Primrec.ofNat (α := AExp)).comp hq2)
-      exact Primrec.option_some.comp <|
-        Primrec.ite (Primrec.eq.comp hlen (Primrec.const 0)) (Primrec.const BExp.tt) <|
-        Primrec.ite (Primrec.eq.comp hlen (Primrec.const 1)) (Primrec.const BExp.ff) <|
-        Primrec.ite (Primrec.eq.comp hr (Primrec.const 0)) (primrec_bexp_not.comp hbq) <|
-        Primrec.ite (Primrec.eq.comp hr (Primrec.const 1)) (primrec_bexp_and.comp hb1 hb2) <|
-        Primrec.ite (Primrec.eq.comp hr (Primrec.const 2)) (primrec_bexp_lt.comp ha1 ha2)
-          (primrec_bexp_eq.comp ha1 ha2)
-    refine Primrec.nat_strong_rec _ hg fun k n ↦ ?_
-    simp only [g, List.length_map, List.length_range]
-    match n with
-    | 0 | 1 => simp [decodeBExp, shiftBExp]
-    | m + 2 =>
-      have hq : m / 4 < m + 2 := by omega
-      have h1 : (m / 4).unpair.1 < m + 2 := lt_of_le_of_lt (m / 4).unpair_left_le hq
-      have h2 : (m / 4).unpair.2 < m + 2 := lt_of_le_of_lt (m / 4).unpair_right_le hq
-      simp only [decodeBExp, Nat.add_sub_cancel, List.getD_eq_getElem?_getD, List.getElem?_map,
-        List.getElem?_range hq, List.getElem?_range h1, List.getElem?_range h2, Option.map_some,
-        Option.getD_some]
-      have hlt : m % 4 < 4 := Nat.mod_lt m (by decide)
-      generalize m % 4 = r at hlt
-      match r with
-      | 0 | 1 | 2 | 3 => simp [shiftBExp]
-      | _ + 4 => omega
-  exact (hnat.comp Primrec.fst (Primrec.encode.comp Primrec.snd)).of_eq fun ⟨k, b⟩ ↦ by
-    change shiftBExp k (decodeBExp (encodeBExp b)) = shiftBExp k b
-    rw [decodeBExp_encodeBExp]
+      if len = 0 then .tt
+      else if len = 1 then .ff
+      else if r = 0 then .not bq
+      else if r = 1 then .and b1 b2
+      else if r = 2 then .lt a1 a2
+      else .eq a1 a2)
+    (fun hk hlen hq hr hbq hb1 hb2 ↦
+      let ha1 := primrec_shiftAExp.comp hk
+        ((Primrec.ofNat (α := AExp)).comp (Primrec.fst.comp (Primrec.unpair.comp hq)))
+      let ha2 := primrec_shiftAExp.comp hk
+        ((Primrec.ofNat (α := AExp)).comp (Primrec.snd.comp (Primrec.unpair.comp hq)))
+      Primrec.ite (Primrec.eq.comp hlen (Primrec.const 0)) (Primrec.const BExp.tt) <|
+      Primrec.ite (Primrec.eq.comp hlen (Primrec.const 1)) (Primrec.const BExp.ff) <|
+      Primrec.ite (Primrec.eq.comp hr (Primrec.const 0)) (primrec_bexp_not.comp hbq) <|
+      Primrec.ite (Primrec.eq.comp hr (Primrec.const 1)) (primrec_bexp_and.comp hb1 hb2) <|
+      Primrec.ite (Primrec.eq.comp hr (Primrec.const 2)) (primrec_bexp_lt.comp ha1 ha2)
+        (primrec_bexp_eq.comp ha1 ha2)) ?_
+  intro k n v0 v1 v2 hv
+  match n with
+  | 0 | 1 => simp [decodeBExp, shiftBExp]
+  | m + 2 =>
+    obtain ⟨rfl, rfl, rfl⟩ := hv (by omega)
+    have hlt : m % 4 < 4 := Nat.mod_lt m (by decide)
+    simp only [decodeBExp, Nat.add_sub_cancel]
+    generalize m % 4 = r at hlt
+    match r with
+    | 0 | 1 | 2 | 3 => simp [shiftBExp]
+    | _ + 4 => omega
 
 /-- Primitive recursiveness of `shiftStmt`. -/
 theorem primrec_shiftStmt : Primrec₂ shiftStmt := by
-  have hnat : Primrec₂ fun (k n : ℕ) ↦ shiftStmt k (decodeStmt n) := by
-    let g : ℕ → List Stmt → Option Stmt := fun k prev ↦
-      let q := prev.length / 4
-      let r := prev.length % 4
-      let s1 := prev.getD q.unpair.1 Stmt.noop
-      let s2 := prev.getD q.unpair.2 Stmt.noop
+  refine primrec₂_denumerable_rec shiftStmt decodeStmt rfl Stmt.noop 0 4
+    (fun k _ q r _ s1 s2 ↦
       let b1 := shiftBExp k (decodeBExp q.unpair.1)
-      some <|
-        if r = 0 then .assign (q.unpair.1 + k) (shiftAExp k (decodeAExp q.unpair.2))
-        else if r = 1 then .seq s1 s2
-        else if r = 2 then .ifThen b1 s2
-        else .whileDo b1 s2
-    have hg : Primrec₂ g := by
-      have hlen := Primrec.list_length.comp (Primrec.snd (α := ℕ) (β := List Stmt))
-      have hq := Primrec.nat_div.comp hlen (Primrec.const 4)
-      have hr := Primrec.nat_mod.comp hlen (Primrec.const 4)
-      have hq1 := Primrec.fst.comp (Primrec.unpair.comp hq)
-      have hq2 := Primrec.snd.comp (Primrec.unpair.comp hq)
-      have hs1 := (Primrec.list_getD Stmt.noop).comp Primrec.snd hq1
-      have hs2 := (Primrec.list_getD Stmt.noop).comp Primrec.snd hq2
-      have ha2 := primrec_shiftAExp.comp Primrec.fst ((Primrec.ofNat (α := AExp)).comp hq2)
-      have hb1 := primrec_shiftBExp.comp Primrec.fst ((Primrec.ofNat (α := BExp)).comp hq1)
-      exact Primrec.option_some.comp <|
-        Primrec.ite (Primrec.eq.comp hr (Primrec.const 0))
-          (primrec_stmt_assign.comp (Primrec.nat_add.comp hq1 Primrec.fst) ha2) <|
-        Primrec.ite (Primrec.eq.comp hr (Primrec.const 1)) (primrec_stmt_seq.comp hs1 hs2) <|
-        Primrec.ite (Primrec.eq.comp hr (Primrec.const 2)) (primrec_stmt_ifThen.comp hb1 hs2)
-          (primrec_stmt_whileDo.comp hb1 hs2)
-    refine Primrec.nat_strong_rec _ hg fun k n ↦ ?_
-    simp only [g, List.length_map, List.length_range]
-    have hlt : n % 4 < 4 := Nat.mod_lt n (by decide)
-    symm
-    conv_lhs => rw [decodeStmt]
-    split
-    · next h0 => simp [h0, shiftStmt]
-    · next h1 =>
-      have hq : n / 4 < n := by omega
-      have hlt1 : (n / 4).unpair.1 < n := lt_of_le_of_lt (n / 4).unpair_left_le hq
-      have hlt2 : (n / 4).unpair.2 < n := lt_of_le_of_lt (n / 4).unpair_right_le hq
-      simp [h1, shiftStmt, List.getD_eq_getElem?_getD, List.getElem?_range hlt1,
-        List.getElem?_range hlt2]
-    · next h2 =>
-      have hq : n / 4 < n := by omega
-      have hlt2 : (n / 4).unpair.2 < n := lt_of_le_of_lt (n / 4).unpair_right_le hq
-      simp [h2, shiftStmt, List.getD_eq_getElem?_getD, List.getElem?_range hlt2]
-    · next r h3 =>
-      have h3' : n % 4 = 3 := by omega
-      have hq : n / 4 < n := by omega
-      have hlt2 : (n / 4).unpair.2 < n := lt_of_le_of_lt (n / 4).unpair_right_le hq
-      simp [h3', shiftStmt, List.getD_eq_getElem?_getD, List.getElem?_range hlt2]
-  exact (hnat.comp Primrec.fst (Primrec.encode.comp Primrec.snd)).of_eq fun ⟨k, s⟩ ↦ by
-    change shiftStmt k (decodeStmt (encodeStmt s)) = shiftStmt k s
-    rw [decodeStmt_encodeStmt]
+      if r = 0 then .assign (q.unpair.1 + k) (shiftAExp k (decodeAExp q.unpair.2))
+      else if r = 1 then .seq s1 s2
+      else if r = 2 then .ifThen b1 s2
+      else .whileDo b1 s2)
+    (fun hk _ hq hr _ hs1 hs2 ↦
+      let hq1 := Primrec.fst.comp (Primrec.unpair.comp hq)
+      let hq2 := Primrec.snd.comp (Primrec.unpair.comp hq)
+      let ha2 := primrec_shiftAExp.comp hk ((Primrec.ofNat (α := AExp)).comp hq2)
+      let hb1 := primrec_shiftBExp.comp hk ((Primrec.ofNat (α := BExp)).comp hq1)
+      Primrec.ite (Primrec.eq.comp hr (Primrec.const 0))
+        (primrec_stmt_assign.comp (Primrec.nat_add.comp hq1 hk) ha2) <|
+      Primrec.ite (Primrec.eq.comp hr (Primrec.const 1)) (primrec_stmt_seq.comp hs1 hs2) <|
+      Primrec.ite (Primrec.eq.comp hr (Primrec.const 2)) (primrec_stmt_ifThen.comp hb1 hs2)
+        (primrec_stmt_whileDo.comp hb1 hs2)) ?_
+  intro k n v0 v1 v2 hv
+  have hlt : n % 4 < 4 := Nat.mod_lt n (by decide)
+  rw [decodeStmt]
+  split
+  · next h0 => simp [h0, shiftStmt]
+  · next h1 =>
+    obtain ⟨-, rfl, rfl⟩ := hv (by omega)
+    simp [h1, shiftStmt]
+  · next h2 =>
+    obtain ⟨-, -, rfl⟩ := hv (by omega)
+    simp [h2, shiftStmt]
+  · next h3 =>
+    have h3' : n % 4 = 3 := by omega
+    obtain ⟨-, -, rfl⟩ := hv (by omega)
+    simp [h3', shiftStmt]
 
 /-! ### IMP gadgets for Cantor pairing and unpairing -/
 
@@ -460,40 +374,31 @@ theorem evalStmt_stmtPair {aVar bVar outVar : ℕ} (ha : outVar ≠ aVar) (hb : 
     EvalStmt (stmtPair aVar bVar outVar) σ (σ.set outVar (Nat.pair a b : ℤ)) := by
   have h1 : EvalStmt
       (.assign outVar (.add (.add (.mul (.var aVar) (.var aVar)) (.var aVar)) (.var bVar)))
-      σ (σ.set outVar ((a * a + a + b : ℕ) : ℤ)) := by
-    have he : evalAExp σ (.add (.add (.mul (.var aVar) (.var aVar)) (.var aVar)) (.var bVar)) =
-        ((a * a + a + b : ℕ) : ℤ) := by
-      simp [evalAExp, hσa, hσb]
-    rw [← he]
-    exact EvalStmt.assign _ _ σ
+      σ (σ.set outVar ((a * a + a + b : ℕ) : ℤ)) :=
+    evalStmt_assign_eq (by simp [hσa, hσb])
   set τ := σ.set outVar ((a * a + a + b : ℕ) : ℤ)
-  have hτa : τ.get aVar = a := by rw [State.get_set_ne σ ha.symm, hσa]
-  have hτb : τ.get bVar = b := by rw [State.get_set_ne σ hb.symm, hσb]
+  have hτa : τ.get aVar = a := by simp [τ, ha.symm, hσa]
+  have hτb : τ.get bVar = b := by simp [τ, hb.symm, hσb]
   by_cases hlt : a < b
-  · have hb_true : evalBExp τ (.lt (.var aVar) (.var bVar)) = true := by
-      simp [evalBExp, evalAExp, hτa, hτb, hlt]
-    have h2 : EvalStmt (.assign outVar (.add (.mul (.var bVar) (.var bVar)) (.var aVar)))
+  · have h2 : EvalStmt (.assign outVar (.add (.mul (.var bVar) (.var bVar)) (.var aVar)))
         τ (σ.set outVar (Nat.pair a b : ℤ)) := by
-      have he : evalAExp τ (.add (.mul (.var bVar) (.var bVar)) (.var aVar)) =
-          (Nat.pair a b : ℤ) := by
-        simp [evalAExp, hτa, hτb, Nat.pair, hlt]
-      rw [← State.set_set_same σ outVar ((a * a + a + b : ℕ) : ℤ), ← he]
-      exact EvalStmt.assign _ _ τ
-    exact EvalStmt.seq h1 (EvalStmt.ifTrue hb_true h2)
-  · have hb_false : evalBExp τ (.lt (.var aVar) (.var bVar)) = false := by
-      simp [evalBExp, evalAExp, hτa, hτb, hlt]
-    have hEq : τ = σ.set outVar (Nat.pair a b : ℤ) := by
-      simp [τ, Nat.pair, hlt]
-    rw [← hEq]
-    exact EvalStmt.seq h1 (EvalStmt.ifFalse hb_false)
+      simpa [τ] using evalStmt_assign_eq (v := outVar) (σ := τ)
+        (show evalAExp τ (.add (.mul (.var bVar) (.var bVar)) (.var aVar)) =
+          (Nat.pair a b : ℤ) by simp [hτa, hτb, Nat.pair, hlt])
+    exact EvalStmt.seq h1 (EvalStmt.ifTrue (by simp [hτa, hτb, hlt]) h2)
+  · have hEq : τ = σ.set outVar (Nat.pair a b : ℤ) := by simp [τ, Nat.pair, hlt]
+    exact hEq ▸ EvalStmt.seq h1 (EvalStmt.ifFalse (by simp [hτa, hτb, hlt]))
+
+private def sqrtLoop (inVar sVar : ℕ) : Stmt :=
+  .whileDo
+    (.lt (.mul (.add (.var sVar) .one) (.add (.var sVar) .one)) (.add (.var inVar) .one))
+    (.assign sVar (.add (.var sVar) .one))
 
 /-- `IMP` statement computing `(lVar, rVar) := Nat.unpair inVar` using scratch `sVar`. -/
 def stmtUnpair (inVar lVar rVar sVar : ℕ) : Stmt :=
   let rem := AExp.sub (.var inVar) (.mul (.var sVar) (.var sVar))
   .seq (.assign sVar .zero) <|
-  .seq (.whileDo
-      (.lt (.mul (.add (.var sVar) .one) (.add (.var sVar) .one)) (.add (.var inVar) .one))
-      (.assign sVar (.add (.var sVar) .one))) <|
+  .seq (sqrtLoop inVar sVar) <|
   .seq (.assign lVar (.var sVar)) <|
   .seq (.assign rVar (.sub rem (.var sVar))) <|
   .ifThen (.lt rem (.var sVar))
@@ -501,12 +406,7 @@ def stmtUnpair (inVar lVar rVar sVar : ℕ) : Stmt :=
 
 private theorem evalStmt_sqrtLoop {inVar sVar : ℕ} (his : sVar ≠ inVar)
     {σ : State} {n : ℕ} (hσ : σ.get inVar = n) {k : ℕ} (hk : k ≤ Nat.sqrt n) :
-    EvalStmt
-      (.whileDo
-        (.lt (.mul (.add (.var sVar) .one) (.add (.var sVar) .one)) (.add (.var inVar) .one))
-        (.assign sVar (.add (.var sVar) .one)))
-      (σ.set sVar (k : ℤ))
-      (σ.set sVar (Nat.sqrt n : ℤ)) := by
+    EvalStmt (sqrtLoop inVar sVar) (σ.set sVar (k : ℤ)) (σ.set sVar (Nat.sqrt n : ℤ)) := by
   obtain ⟨d, hd⟩ := Nat.exists_eq_add_of_le hk
   induction d generalizing k with
   | zero =>
@@ -515,23 +415,21 @@ private theorem evalStmt_sqrtLoop {inVar sVar : ℕ} (his : sVar ≠ inVar)
     apply EvalStmt.whileFalse
     have hgt : n < (Nat.sqrt n + 1) * (Nat.sqrt n + 1) := by
       simpa [sq] using Nat.lt_succ_sqrt' n
-    have hgetIn : (σ.set sVar (Nat.sqrt n : ℤ)).get inVar = n := by
-      rw [State.get_set_ne σ his.symm, hσ]
-    simp only [evalBExp, evalAExp, State.get_set_self, hgetIn, decide_eq_false_iff_not, not_lt]
+    simp only [evalBExp, evalAExp, State.get_set_self, State.get_set_ne σ his.symm, hσ,
+      decide_eq_false_iff_not, not_lt]
     exact_mod_cast (show n + 1 ≤ (Nat.sqrt n + 1) * (Nat.sqrt n + 1) by omega)
   | succ d ih =>
     have hlt : k + 1 ≤ Nat.sqrt n := by omega
     have hsq : (k + 1) * (k + 1) ≤ n := Nat.le_sqrt.1 hlt
-    have hgetIn : (σ.set sVar (k : ℤ)).get inVar = n := by
-      rw [State.get_set_ne σ his.symm, hσ]
     have hb : evalBExp (σ.set sVar (k : ℤ))
         (.lt (.mul (.add (.var sVar) .one) (.add (.var sVar) .one)) (.add (.var inVar) .one)) =
         true := by
-      simp only [evalBExp, evalAExp, State.get_set_self, hgetIn, decide_eq_true_eq]
+      simp only [evalBExp, evalAExp, State.get_set_self, State.get_set_ne σ his.symm, hσ,
+        decide_eq_true_eq]
       exact_mod_cast (show (k + 1) * (k + 1) < n + 1 by omega)
     have hstep : EvalStmt (.assign sVar (.add (.var sVar) .one))
-        (σ.set sVar (k : ℤ)) (σ.set sVar ((k + 1 : ℕ) : ℤ)) := by
-      simpa [evalAExp] using EvalStmt.assign sVar (.add (.var sVar) .one) (σ.set sVar (k : ℤ))
+        (σ.set sVar (k : ℤ)) (σ.set sVar ((k + 1 : ℕ) : ℤ)) :=
+      State.set_set_same σ sVar k ((k + 1 : ℕ) : ℤ) ▸ evalStmt_assign_eq (by simp)
     exact EvalStmt.whileTrue hb hstep (ih hlt (by omega))
 
 /-- Correctness of `stmtUnpair`. -/
@@ -541,70 +439,49 @@ theorem evalStmt_stmtUnpair {inVar lVar rVar sVar : ℕ}
     {σ : State} {n : ℕ} (hσ : σ.get inVar = n) :
     EvalStmt (stmtUnpair inVar lVar rVar sVar) σ
       (((σ.set sVar (Nat.sqrt n : ℤ)).set lVar (n.unpair.1 : ℤ)).set rVar (n.unpair.2 : ℤ)) := by
+  let rem := AExp.sub (.var inVar) (.mul (.var sVar) (.var sVar))
   set s := Nat.sqrt n
   set σs := σ.set sVar (s : ℤ)
-  have h1 : EvalStmt (.assign sVar .zero) σ (σ.set sVar (0 : ℕ)) := by
-    simpa [evalAExp] using EvalStmt.assign sVar .zero σ
-  have h2 := evalStmt_sqrtLoop his hσ (Nat.zero_le s)
-  have hs_sq : s * s ≤ n := Nat.sqrt_le n
-  have hσs_in : σs.get inVar = n := by rw [State.get_set_ne σ his.symm, hσ]
-  have hσs_s : σs.get sVar = s := State.get_set_self σ sVar _
   set σl := σs.set lVar (s : ℤ)
-  have h3 : EvalStmt (.assign lVar (.var sVar)) σs σl := by
-    simpa [evalAExp, hσs_s] using EvalStmt.assign lVar (.var sVar) σs
-  have hσl_in : σl.get inVar = n := by rw [State.get_set_ne σs hil.symm, hσs_in]
-  have hσl_s : σl.get sVar = s := by rw [State.get_set_ne σs hls, hσs_s]
   set σr := σl.set rVar (((n : ℤ) - (s : ℤ) * (s : ℤ)) - (s : ℤ))
-  have h4 : EvalStmt (.assign rVar (.sub (.sub (.var inVar) (.mul (.var sVar) (.var sVar)))
-      (.var sVar))) σl σr := by
-    simpa [evalAExp, hσl_in, hσl_s] using
-      EvalStmt.assign rVar (.sub (.sub (.var inVar) (.mul (.var sVar) (.var sVar))) (.var sVar)) σl
-  have hσr_in : σr.get inVar = n := by rw [State.get_set_ne σl hir.symm, hσl_in]
-  have hσr_s : σr.get sVar = s := by rw [State.get_set_ne σl hrs, hσl_s]
-  have hrem_val : evalAExp σr (.sub (.var inVar) (.mul (.var sVar) (.var sVar))) =
-      ((n - s * s : ℕ) : ℤ) := by
-    simp only [evalAExp, hσr_in, hσr_s]; omega
-  refine EvalStmt.seq h1 (EvalStmt.seq h2 (EvalStmt.seq h3 (EvalStmt.seq h4 ?_)))
+  have hs_sq : s * s ≤ n := Nat.sqrt_le n
+  have hσr_s : σr.get sVar = s := by simp [σr, σl, σs, hrs, hls]
+  have hrem_val : evalAExp σr rem = ((n - s * s : ℕ) : ℤ) := by
+    simp only [rem, evalAExp, σr, σl, σs, hir.symm, hil.symm, his.symm, hrs, hls,
+      State.get_set_ne, State.get_set_self, ne_eq, not_false_eq_true, hσ]
+    omega
+  have hb_eq : evalBExp σr (.lt rem (.var sVar)) = decide (n - s * s < s) := by
+    simp [hrem_val, hσr_s]
+  have h3 : EvalStmt (.assign lVar (.var sVar)) σs σl := evalStmt_assign_eq (by simp [σs])
+  have h4 : EvalStmt (.assign rVar (.sub rem (.var sVar))) σl σr :=
+    evalStmt_assign_eq (by simp [rem, σl, σs, hil.symm, his.symm, hls, hσ])
+  refine EvalStmt.seq (EvalStmt.assign sVar .zero σ)
+    (EvalStmt.seq (evalStmt_sqrtLoop his hσ (Nat.zero_le s))
+      (EvalStmt.seq h3 (EvalStmt.seq h4 ?_)))
   by_cases hlt : n - s * s < s
-  · have hb : evalBExp σr (.lt (.sub (.var inVar) (.mul (.var sVar) (.var sVar))) (.var sVar)) =
-        true := by
-      simp only [evalBExp, hrem_val, decide_eq_true_eq]
-      change ((n - s * s : ℕ) : ℤ) < σr.get sVar
-      rw [hσr_s]; exact_mod_cast hlt
-    have hu : n.unpair = (n - s * s, s) := by simp [Nat.unpair, s, hlt]
+  · have hu : n.unpair = (n - s * s, s) := by simp [Nat.unpair, s, hlt]
     set σl' := σr.set lVar ((n - s * s : ℕ) : ℤ)
-    have ha1 :
-        EvalStmt (.assign lVar (.sub (.var inVar) (.mul (.var sVar) (.var sVar)))) σr σl' := by
-      simpa [σl', hrem_val] using
-        EvalStmt.assign lVar (.sub (.var inVar) (.mul (.var sVar) (.var sVar))) σr
-    have hσl'_s : σl'.get sVar = s := by rw [State.get_set_ne σr hls, hσr_s]
-    have ha2 : EvalStmt (.assign rVar (.var sVar)) σl'
-        ((σs.set lVar (n.unpair.1 : ℤ)).set rVar (n.unpair.2 : ℤ)) := by
-      have hEq : σl'.set rVar (evalAExp σl' (.var sVar)) =
-          (σs.set lVar (n.unpair.1 : ℤ)).set rVar (n.unpair.2 : ℤ) := by
-        rw [evalAExp, hσl'_s, hu]
-        apply State.ext_get; intro v
-        by_cases hv : v = rVar
-        · subst hv; simp
-        · rw [State.get_set_ne _ hv, State.get_set_ne _ hv]
-          by_cases hv2 : v = lVar
-          · subst hv2; simp [σl']
-          · simp [σl', σr, σl, State.get_set_ne _ hv, State.get_set_ne _ hv2]
-      rw [← hEq]; exact EvalStmt.assign _ _ σl'
-    exact EvalStmt.ifTrue hb (EvalStmt.seq ha1 ha2)
-  · have hb : evalBExp σr (.lt (.sub (.var inVar) (.mul (.var sVar) (.var sVar))) (.var sVar)) =
-        false := by
-      simp only [evalBExp, hrem_val, decide_eq_false_iff_not, not_lt]
-      change σr.get sVar ≤ ((n - s * s : ℕ) : ℤ)
-      rw [hσr_s]; exact_mod_cast not_lt.1 hlt
-    have hu : n.unpair = (s, n - s * s - s) := by simp [Nat.unpair, s, hlt]
+    have hEq : σl'.set rVar (s : ℤ) =
+        (σs.set lVar (n.unpair.1 : ℤ)).set rVar (n.unpair.2 : ℤ) := by
+      rw [hu]
+      apply State.ext_get
+      intro v
+      by_cases hvr : v = rVar
+      · simp [hvr]
+      · by_cases hvl : v = lVar
+        · subst hvl
+          simp [σl', hvr]
+        · simp [σl', σr, σl, hvr, hvl]
+    exact EvalStmt.ifTrue (hb_eq.trans (by simp [hlt]))
+      (EvalStmt.seq (evalStmt_assign_eq hrem_val)
+        (hEq ▸ evalStmt_assign_eq (by simp [hls, hσr_s])))
+  · have hu : n.unpair = (s, n - s * s - s) := by simp [Nat.unpair, s, hlt]
     have hEq : σr = (σs.set lVar (n.unpair.1 : ℤ)).set rVar (n.unpair.2 : ℤ) := by
       rw [hu]
-      apply State.ext_get; intro v
-      by_cases hv : v = rVar
-      · subst hv; simp only [σr, State.get_set_self]; omega
-      · simp [σr, σl, State.get_set_ne _ hv]
-    rw [← hEq]
-    exact EvalStmt.ifFalse hb
+      dsimp only [σr, σl]
+      congr 1
+      rw [← Int.natCast_mul]
+      omega
+    exact hEq ▸ EvalStmt.ifFalse (hb_eq.trans (by simp [hlt]))
 
 end Cslib.Languages.Imp

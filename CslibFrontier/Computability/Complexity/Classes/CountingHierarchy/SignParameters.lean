@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.ResidueAccess
 public import CslibFrontier.Foundations.NumberTheory.PrimeWindowSign
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Preparing short parameters for residue signs
@@ -33,18 +32,15 @@ variable {α : Type} {enc : α ↪ List Bool} {m L : α → ℕ}
 theorem cutoff_polyTime (hm : ComputableInPolyTime m enc encNat)
     (hL : ComputableInPolyTime L enc encNat) :
     ComputableInPolyTime (fun w => cutoff (m w) (L w)) enc encNat := by
-  have hZ := ComputableInPolyTime.binary_max' (ComputableInPolyTime.const 16)
-    (ComputableInPolyTime.binary_max' hm hL)
-  exact ComputableInPolyTime.binary_mul' (ComputableInPolyTime.const 2)
-    (ComputableInPolyTime.binary_pow' hZ (ComputableInPolyTime.const 4))
+  simp only [cutoff, max_def]
+  polytime
 
 /-- The dyadic precision counts polynomially many bits, so it is computable in unary. -/
 theorem precision_polyTime (hm : ComputableInPolyTime m enc encNat)
     (hL : ComputableInPolyTime L enc encNat) :
-    ComputableInPolyTime (fun w => (cutoff (m w) (L w)).size + 10) enc encUnary :=
-  ComputableInPolyTime.unary_add'
-    (ComputableInPolyTime.binary_size.comp (cutoff_polyTime hm hL))
-    (ComputableInPolyTime.const 10)
+    ComputableInPolyTime (fun w => (cutoff (m w) (L w)).size + 10) enc encUnary := by
+  have := cutoff_polyTime hm hL
+  polytime
 
 /-- The doubling limit has polynomial binary length even when exponentially large. -/
 theorem doublingLimit_polyTime (hm : ComputableInPolyTime m enc encNat)
@@ -52,9 +48,6 @@ theorem doublingLimit_polyTime (hm : ComputableInPolyTime m enc encNat)
     ComputableInPolyTime (fun w =>
       cutoff (m w) (L w) * (cutoff (m w) (L w)).size + 1) enc encNat := by
   have hY := cutoff_polyTime hm hL
-  have hsize := ComputableInPolyTime.unary_to_binary.comp
-    (ComputableInPolyTime.binary_size.comp hY)
-  exact ComputableInPolyTime.binary_add' (ComputableInPolyTime.binary_mul' hY hsize)
-    (ComputableInPolyTime.const 1)
+  polytime
 
 end Cslib.PrimeWindowSign

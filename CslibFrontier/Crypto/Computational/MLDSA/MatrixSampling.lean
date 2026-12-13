@@ -19,6 +19,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Languages.Probabilistic.RejectionSampling
+import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Auxiliary ML-DSA matrix sampling from bounded fair coins
@@ -42,16 +44,6 @@ noncomputable def sampleMatrixFair (s : Level) (attempts : ℕ) : ProbComp (Publ
   replicateFin s.params.k (replicateFin s.params.ℓ (replicateFin 256
     (ProbComp.sampleBlockCapped (uniformFinRejectionSpec 8380417) 0 attempts)))
 
-private theorem cost_sampleList (cost : ℕ → ℕ) (n : ℕ) :
-    IsCostBounded cost (BitString.sampleList n) (n * cost 1) := by
-  induction n with
-  | zero => exact .pure _ _
-  | succ n ih =>
-    have hb : IsCostBounded cost (ProbComp.uniform Bool) (cost 1) :=
-      (isCostBounded_map_iff _ _ _).mpr (IsCostBounded.query 1)
-    rw [BitString.sampleList, Nat.succ_mul, Nat.add_comm]
-    exact hb.bind fun bit => ih.bind fun rest => .pure (bit :: rest) 0
-
 /-- On every path the matrix tape costs at most 23 times the number of coefficient attempts
 times the price of one fair bit (query `1` selects from `Fin 2`). Giving all other queries
 unit price and fair bits price zero also shows the program uses only fair bits. -/
@@ -65,7 +57,7 @@ theorem cost_matrixTapeFair_le (s : Level) (Q attempts : ℕ) (cost : ℕ → �
   unfold ProbComp.sampleBlockCapped ProbComp.sampleSeededTrials
   rw [isCostBounded_map_iff, isCostBounded_map_iff,
     show (uniformFinRejectionSpec 8380417).width = 23 by decide]
-  simpa only [Nat.mul_assoc] using cost_sampleList cost (attempts * 23)
+  simpa only [Nat.mul_assoc] using BitString.isCostBounded_sampleList cost (attempts * 23)
 
 private theorem dist_replicateFin_uniform {α : Type} [Fintype α] [Nonempty α]
     (draw : ProbComp α) (n : ℕ) {δ : ℝ} (h : dist draw.eval (PMF.uniformOfFintype α) ≤ δ) :
@@ -81,12 +73,10 @@ theorem dist_matrixTapeFair_le (s : Level) (Q attempts : ℕ) :
       (PMF.uniformOfFintype (Fin Q → PublicMatrix s)) ≤
         (Q * s.params.k * s.params.ℓ * 256 : ℕ) * (8191 / 8388608 : ℝ) ^ attempts := by
   let spec := uniformFinRejectionSpec 8380417
-  have ha := congrArg ENNReal.toReal (spec.acceptProb_add_rejectProb)
-  have hfin : spec.acceptProb ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top tsub_le_self
-  rw [ENNReal.toReal_add hfin spec.rejectProb_ne_top,
-    acceptProb_uniformFinRejectionSpec, show Nat.clog 2 8380417 = 23 by decide,
-    ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.toReal_natCast,
-    ENNReal.toReal_one] at ha
+  have ha := spec.acceptProb_add_rejectProb
+  rw [acceptProb_uniformFinRejectionSpec, show Nat.clog 2 8380417 = 23 by decide] at ha
+  have := spec.rejectProb_ne_top
+  ennreal_to_real at ha
   have hr : spec.rejectProb.toReal = 8191 / 8388608 := by norm_num at ha ⊢; linarith
   have h := BlockRejectionSpec.dist_runCapped_le (singleLaw_uniformFinRejectionSpec_some 8380417)
     0 attempts
@@ -116,7 +106,7 @@ theorem isPPTOn_matrixTapeFair {α : Type} {input : α ↪ List Bool} (s : Level
   let spec := uniformFinRejectionSpec 8380417
   have hval := bitsBinaryValue.comp (snd input encBits)
   have htry : ComputableInPolyTime (fun p : α × List Bool => spec.attempt p.2)
-      (encProd input encBits) (encOption enc) := by
+      (encProd input encBits) (encSilentOption enc) := by
     refine (ite' (binary_lt' hval (const 8380417))
       (hval.trans (optionSome encNat)) (const none)).of_enc_eq fun p => ?_
     by_cases h : BitString.binaryValue p.2 < 8380417 <;>

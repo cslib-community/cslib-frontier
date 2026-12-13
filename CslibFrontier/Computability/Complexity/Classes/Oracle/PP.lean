@@ -15,25 +15,16 @@ public import CslibFrontier.Computability.Complexity.Classes.SharpP
 public import CslibFrontier.Computability.Complexity.Classes.Toda
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.PP.Characterization
-import CslibFrontier.Computability.Complexity.Classes.SharpP.Closure
 import CslibFrontier.Computability.Complexity.Classes.SharpP.MetricOracle
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import Mathlib.Data.Nat.Bitwise
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Polynomial time with a `PP` oracle
@@ -54,7 +45,7 @@ problem `{(b, k) | k ≤ f b}` is in `PP`, by the characterisation through `GapP
 (`Cslib.Complexity.PWithSharpPOracle_subset_PWithPPOracle`): every request of a `P^#P` program
 for bit `i` of `f b`, sent as the code `(b, i)`, is answered by a binary search
 (`Cslib.Complexity.BinarySearch.bitQuery`), substituted into the program by stateless open
-oracle substitution (`Cslib.Probability.IsOraclePPTOn.interpret_preprocess_open'`). The search reads
+oracle substitution (`Cslib.Probability.IsOraclePPTOn.interpret_preprocess_open`). The search reads
 the code of `b` and the position `i` from the request without decoding `b`, and runs for
 `r (n) + 1` rounds, for the length `n` of the request and `f b ≤ 2 ^ r (|b|)`.
 
@@ -156,7 +147,7 @@ theorem exists_mem_PP_mem_PWithOracle_image (hL : L ∈ PWithPPOracle enc) :
 /-- **Comparing with a `#P` value is in `PP`**: for `f ∈ #P`, the pairs `(a, k)` with `k ≤ f a`,
 `k` in binary, are the instances where the `GapP` function `f a + 1 - k` is positive. -/
 theorem setOf_le_mem_PP {f : α → ℕ} (hf : f ∈ SharpP enc) :
-    {x : α × ℕ | x.2 ≤ f x.1} ∈ PP (encPair enc encNat) := by
+    {x : α × ℕ | x.2 ≤ f x.1} ∈ PP (encProd enc encNat) := by
   refine mem_PP_iff_exists_GapP.2 ⟨fun x => ((f x.1 + 1 : ℕ) : ℤ) - (x.2 : ℕ),
     ⟨_, SharpP.add_one_mem (SharpP.comp_mem hf (.fst enc encNat)), _,
       mem_SharpP_of_polyTime (.snd enc encNat), fun _ => rfl⟩,
@@ -169,7 +160,7 @@ namespace BinarySearch
 /-! ### Answering bit requests -/
 
 /-- The handler answering a request for bit `i` of `f b`, sent as the code
-`encPair encβ encNat (b, i)`, by binary search for `f b < 2 ^ N` with `N = r (n) + 1` rounds,
+`encProd encβ encNat (b, i)`, by binary search for `f b < 2 ^ N` with `N = r (n) + 1` rounds,
 where `n` is the length of the request: the code of `b` is read from the request without decoding
 `b`, and the position is read in binary and capped at `N`. -/
 def bitQuery (r : Polynomial ℕ) (q : Unit × List Bool) : WordQueryComp Unit (List Bool) :=
@@ -182,18 +173,17 @@ of `f b` to the code of `(b, i)`, when `f b ≤ 2 ^ r (|encβ b|)`. -/
 private theorem interpret_id_bitQuery {β : Type} {encβ : β ↪ List Bool} {f : β → ℕ}
     {r : Polynomial ℕ}
     (hr : ∀ b, f b ≤ 2 ^ r.eval (encβ b).length) {A : Set (List Bool)}
-    (hA : ∀ x : β × ℕ, encPair encβ encNat x ∈ A ↔ x.2 ≤ f x.1) (b : β) (i : ℕ) :
-    OracleComp.interpret (m := Id) (languageOracle A) (bitQuery r ((), encPair encβ encNat (b, i)))
+    (hA : ∀ x : β × ℕ, encProd encβ encNat x ∈ A ↔ x.2 ≤ f x.1) (b : β) (i : ℕ) :
+    OracleComp.interpret (m := Id) (languageOracle A) (bitQuery r ((), encProd encβ encNat (b, i)))
       = [(f b).testBit i] := by
-  set N := r.eval (encPair encβ encNat (b, i)).length + 1
+  set N := r.eval (encProd encβ encNat (b, i)).length + 1
   have hfN : f b < 2 ^ N := (hr b).trans_lt <| Nat.pow_lt_pow_right one_lt_two <|
-    Nat.lt_succ_of_le (Polynomial.eval_mono _ (by simp only [length_encPair]; omega))
-  unfold bitQuery
-  rw [OracleComp.interpret_map]
+    Nat.lt_succ_of_le (Polynomial.eval_mono _ (by enc_len))
+  rw [bitQuery, OracleComp.interpret_map]
   change [(OracleComp.interpret (m := Id) (languageOracle A)
-    (search (undelimit (encPair encβ encNat (b, i))) N)).testBit
-      (min (ofBits (dropDelimited (encPair encβ encNat (b, i)))) N)] = _
-  rw [undelimit_encPair, dropDelimited_encPair,
+    (search (undelimit (encProd encβ encNat (b, i))) N)).testBit
+      (min (ofBits (dropDelimited (encProd encβ encNat (b, i)))) N)] = _
+  rw [undelimit_encProd, dropDelimited_encProd,
     show ofBits (encNat i) = i from Decoder.nat.decode_enc i,
     interpret_id_search (F := f b) (fun k => hA (b, k)) hfN]
   rcases le_total i N with hi | hi
@@ -212,32 +202,24 @@ theorem PWithSharpPOracle_subset_PWithPPOracle : PWithSharpPOracle enc ⊆ PWith
   classical
   rintro L ⟨β, encβ, f, hf, program, hcert, hL⟩
   obtain ⟨r, hr⟩ := SharpP.exists_le_two_pow hf
-  refine ⟨β × ℕ, encPair encβ encNat, {x | x.2 ≤ f x.1}, setOf_le_mem_PP hf,
+  refine ⟨β × ℕ, encProd encβ encNat, {x | x.2 ≤ f x.1}, setOf_le_mem_PP hf,
     fun a => OracleComp.interpret (bitQuery r) (program a), ?_, fun A hA a => ?_⟩
   · -- substitute the binary search for every bit request
-    have hindex : ComputableInPolyTime
-        (fun pair : List Bool × ℕ => min (ofBits (dropDelimited pair.1)) (r.eval pair.1.length + 1))
-        (encPair encBits encNat) encUnary :=
-      (ComputableInPolyTime.binary_min_unary' (by fun_prop) (by fun_prop)).of_enc_eq
-        fun _ => congrArg encUnary (Nat.min_comm _ _)
     have hlast : ComputableInPolyTime (fun pair : List Bool × ℕ =>
         [pair.2.testBit (min (ofBits (dropDelimited pair.1)) (r.eval pair.1.length + 1))])
-        (encPair encBits encNat) encBits :=
+        (encProd encBits encNat) encBits :=
       (ComputableInPolyTime.binary_testBit (ComputableInPolyTime.snd encBits encNat)
-        hindex).of_enc_eq fun _ => (encBool_apply _).symm
+        ((ComputableInPolyTime.binary_min_unary' (by realize_ppt) (by realize_ppt)).of_enc_eq
+          fun _ => congrArg encUnary (Nat.min_comm _ _))).of_enc_eq fun _ => (encBool_apply _).symm
     have hG : IsOraclePPTOn encBits encBits (fun w : List Bool =>
         OracleComp.interpret ProbOracleComp.query (bitQuery r ((), w))) := by
+      have _ := isOraclePPTOn_search (u := undelimit) (N := fun w => r.eval w.length + 1)
+        (by realize_ppt) (by realize_ppt)
       simp only [bitQuery, OracleComp.interpret_map]
-      exact (isOraclePPTOn_search (u := undelimit) (N := fun w => r.eval w.length + 1)
-        (by fun_prop) (by fun_prop)).map_with hlast
-    have h := hcert.interpret_preprocess_open' (operationEncoding := encFinEnum Unit)
+      realize_ppt
+    have h := hcert.interpret_preprocess_open (operationEncoding := encFinEnum Unit)
       (handler := fun _ q => OracleComp.interpret ProbOracleComp.query (bitQuery r q))
-      (prepare := id) (resources := fun _ _ => 1) ComputableInPolyTime.id'
-      (hG.preprocess (prepare := fun pair : α × (Unit × List Bool) => pair.2.2) (by fun_prop))
-      (ComputableInPolyTime.const 1) fun _ _ reply hreply => by
-        rw [bitQuery, OracleComp.interpret_map] at hreply
-        obtain ⟨lo, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-        simp
+      (prepare := id) ComputableInPolyTime.id' (by realize_ppt)
     convert h using 2 with a
     simp only [id, OracleComp.interpret_interpret, ProbOracleComp.interpret_query]
   · -- the bits answered by the handler
@@ -270,8 +252,7 @@ theorem ModP_subset_PWithSharpPOracle (k : ℕ) : ModP k enc ⊆ PWithSharpPOrac
   rintro L ⟨f, hf, hL⟩
   obtain ⟨r, hr⟩ := SharpP.exists_le_two_pow hf
   have hred : MetricReducible enc enc encBool encNat (fun a => decide (0 < f a % k)) f :=
-    ⟨id, fun q => decide (0 < q.2 % k), .id',
-      .binary_lt' (.const 0) (.binary_mod' (.snd _ _) (.const k)), fun _ => rfl⟩
+    ⟨id, fun q => decide (0 < q.2 % k), by realize_ppt, by realize_ppt, fun _ => rfl⟩
   obtain ⟨program, hcert, hprogram⟩ := hred.polyTimeOracleProgram (p := r + 1) fun a =>
     (hr a).trans_lt (Nat.pow_lt_pow_right (by norm_num) (by simp))
   exact ⟨α, enc, f, hf, program, hcert, fun A hA a => by
@@ -302,7 +283,7 @@ theorem mem_PWithPPOracle_of_testBit {f : α → ℕ} (hf : f ∈ SharpP enc)
 an instance and a random string is decided by one bit of a function in `#P`, found by binary
 search with a `PP` oracle. -/
 theorem BPOp_ParityP_subset_PWithPPOracle :
-    BPOp enc (ParityP (encPair enc encBits)) ⊆ PWithPPOracle enc :=
+    BPOp enc (ParityP (encProd enc encBits)) ⊆ PWithPPOracle enc :=
   BPOp_ParityP_subset_PWithSharpPOracle.trans PWithSharpPOracle_subset_PWithPPOracle
 
 /-- **Toda's theorem: `PH ⊆ P^PP`** [Toda][Toda1991]. Every problem in the polynomial hierarchy is

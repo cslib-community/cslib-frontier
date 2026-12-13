@@ -69,7 +69,7 @@ theorem encCode_apply (code : List (Op × List ℕ) × List ℕ) :
 theorem encCircuit_apply {m : ℕ} (c : Σ n, Circuit signature n m) :
     encCircuit m c = Boolean.encCircuit m ⟨c.1, c.2.mapOp toDeMorgan⟩ := by
   rw [Circuit.encCircuit_apply, Boolean.encCircuit_apply, Circuit.code_mapOp]
-  simp only [encPair]
+  simp only [encProd]
   exact congrArg _ (encCode_apply _)
 
 end Cslib.Circuits.Monotone

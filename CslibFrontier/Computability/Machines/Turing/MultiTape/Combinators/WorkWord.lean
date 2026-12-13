@@ -12,6 +12,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Cur
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.MarkWork
 public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ClearWork
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.CopyWord
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendCursor
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -55,10 +57,9 @@ theorem runsBetween_clearWorkFromCursor (pos : Fin (input.length + 2)) (w : List
   have hrewind := runFrom_rewindWork_none (Symbol := Symbol) pos (tapeOfList w) out rfl hp
   have hrun : (clearWorkFromCursor Symbol).runFrom
       (start.withState (some (clearWorkFromCursor Symbol).q₀))
-      (p + 2 + 3 * (w.length + 1)) = finish.withState none := by
-    refine (runFrom_seq hrewind rfl hclear rfl).trans (Cfg.ext rfl rfl ?_ rfl rfl)
-    funext i z
-    simp [wordsCfgAt, finish]
+      (p + 2 + 3 * (w.length + 1)) = finish.withState none :=
+    (runFrom_seq hrewind rfl hclear rfl).trans
+      (Cfg.ext rfl rfl (funext fun _ => funext fun _ => by simp [wordsCfgAt, finish]) rfl rfl)
   have hshift := (RunsBetween.of_runFrom hrun).shift (fun _ => o)
   simpa only [start, finish, Cfg.shift, zero_add, one_mul] using hshift
 
@@ -108,27 +109,19 @@ theorem runsBetween_clearWorkTapes {k : ℕ} (tapes : List (Fin k)) (hn : tapes.
     let mid : Cfg k Symbol Unit input := { c with
       workTapes := Function.update c.workTapes i (fun _ => none)
       workTapePos := Function.update c.workTapePos i (origins i) }
-    have hview : viewCfg (tapeEmb i) c =
-        ⟨c.state, c.inputPos, fun _ z => tapeOfList (words i) (z - origins i),
-          fun _ => (offsets i : ℤ) + origins i, c.output⟩ :=
-      Cfg.ext rfl rfl (funext fun _ => ht i List.mem_cons_self)
-        (funext fun _ => hh i List.mem_cons_self) rfl
-    let cleared : Cfg 1 Symbol Unit input :=
-      ⟨none, c.inputPos, fun _ _ => none, fun _ => origins i, c.output⟩
     have hfirst : RunsBetween ((clearWorkFromCursor Symbol).extendTapes (tapeEmb i)) c mid
         (offsets i + 2 + 3 * ((words i).length + 1))
         (offsets i + 2 + 3 * ((words i).length + 1) + 1 + (k - 1)) := by
-      have hsmall := runsBetween_clearWorkFromCursor c.inputPos (words i)
-        (origins i) c.output (offsets i) (hb i List.mem_cons_self)
-      have hsmall' : RunsBetween (clearWorkFromCursor Symbol) (viewCfg (tapeEmb i) c) cleared
+      have hsmall : RunsBetween (clearWorkFromCursor Symbol) (viewCfg (tapeEmb i) c)
+          ⟨none, c.inputPos, fun _ _ => none, fun _ => origins i, c.output⟩
           (offsets i + 2 + 3 * ((words i).length + 1))
           (offsets i + 2 + 3 * ((words i).length + 1) + 1) := by
-        rw [hview]
-        exact hsmall
-      have h := hsmall'.extendTapes (tapeEmb i) (c := c)
-      refine ⟨?_, h.2⟩
-      rw [h.1, embed_tapeEmb]
-      rfl
+        simpa only [RunsBetween, Cfg.withState, viewCfg, tapeEmb_apply,
+          ht i List.mem_cons_self, hh i List.mem_cons_self] using
+          runsBetween_clearWorkFromCursor c.inputPos (words i) (origins i) c.output (offsets i)
+            (hb i List.mem_cons_self)
+      simpa only [RunsBetween, Cfg.withState, embed_tapeEmb] using
+        hsmall.extendTapes (tapeEmb i) (c := c)
     have hn' (j) (hj : j ∈ rest) : j ≠ i := fun he => hi (he ▸ hj)
     have htail := ih hrest mid
       (fun j hj => (Function.update_of_ne (hn' j hj) _ _).trans (ht j (List.mem_cons_of_mem _ hj)))
@@ -140,9 +133,7 @@ theorem runsBetween_clearWorkTapes {k : ℕ} (tapes : List (Fin k)) (hn : tapes.
         Cfg k Symbol Unit input) = { c with
         workTapes := fun j => if j ∈ i :: rest then fun _ => none else c.workTapes j
         workTapePos := fun j => if j ∈ i :: rest then origins j else c.workTapePos j } := by
-      refine Cfg.ext rfl rfl (funext fun j => ?_) (funext fun j => ?_) rfl <;>
-        by_cases hj : j ∈ rest <;> by_cases he : j = i <;>
-          simp [mid, List.mem_cons, hj, he]
+      tm_step [mid, List.mem_cons]
     have hfull := hfirst.seq htail
     rw [heq] at hfull
     apply RunsBetween.of_runFrom
@@ -167,44 +158,14 @@ private theorem runsBetween_copyFrozenWorkWord {input : List Symbol}
   let idTapes := Function.Embedding.refl (Fin 3)
   let ws : Fin 3 → List Symbol := ![[], word, []]
   let updated := Function.update ws 0 word
-  let start := wordsCfgAt input c.inputPos (none : Option Unit) ws c.output
-  let finish := wordsCfgAt input c.inputPos (none : Option Unit) updated c.output
-  obtain ⟨pos', words', output', hr, ⟨hp', hw, ho⟩, hspace⟩ :=
-    (transformsTapes_copyWord idTapes mark word).freezeInput
-      input c.inputPos ws c.output ⟨rfl, rfl, rfl⟩
-  subst pos' words' output'
-  rw [List.append_nil] at hr
-  have hstart : viewCfg copy c = start.withState c.state :=
-    Cfg.ext rfl rfl (funext ht) (funext hp) rfl
-  have hrun : RunsBetween (copyWord idTapes mark).freezeInput (viewCfg copy c) finish
-      (3 * word.length + 10) (4 * word.length + 3 + 15) := by
-    rw [hstart]
-    exact ⟨hr, hspace⟩
-  have h := hrun.extendTapes copy
-  have hwork : (embed copy finish c.workTapes c.workTapePos).workTapes =
-      Function.update c.workTapes (copy 0) (tapeOfList word) := by
-    funext i
-    by_cases hi : i ∈ Set.range copy
-    · obtain ⟨j, rfl⟩ := hi
-      rw [embed_workTapes_embed, Function.update_apply]
-      change tapeOfList (updated j) = _
-      by_cases hj : j = 0
-      · subst j
-        simp [updated]
-      · rw [ite_eq_right (fun h => hj (copy.injective h))]
-        simpa only [updated, Function.update_of_ne hj] using (ht j).symm
-    · rw [embed_workTapes_of_notMem_range _ _ _ _ hi,
-        Function.update_of_ne (fun he => hi ⟨0, he.symm⟩)]
-  have hheads : (embed copy finish c.workTapes c.workTapePos).workTapePos = c.workTapePos := by
-    funext i
-    by_cases hi : i ∈ Set.range copy
-    · obtain ⟨j, rfl⟩ := hi
-      rw [embed_workTapePos_embed, hp]
-      rfl
-    · exact embed_workTapePos_of_notMem_range _ _ _ _ hi
-  refine ⟨?_, h.2⟩
-  rw [h.1]
-  exact Cfg.ext rfl rfl hwork hheads rfl
+  have hcopy := (transformsTapes_copyWord idTapes mark word).words
+    (ws := ws) (ws' := updated) (e := []) (fun _ => ⟨rfl, rfl, rfl⟩) (fun _ _ _ h => h)
+  obtain ⟨pos', hpos', hrun⟩ := (hcopy.freezeInput input c.inputPos.val).runsBetween_extendTapes
+    copy c rfl ht hp (tapes := Function.update c.workTapes (copy 0) (tapeOfList word))
+    (fun j => by fin_cases j <;> simp [updated, ws, copy.injective.eq_iff, ht])
+    (fun _ hj => Function.update_of_ne (fun h => hj ⟨0, h.symm⟩) _ _)
+  obtain rfl : pos' = c.inputPos := Fin.ext hpos'
+  simpa only [List.append_nil] using hrun
 
 /-- An in-place replacement at cell zero preserves the source, scratch, and all other
 tapes. The clock and the visited-cell bound are linear in the two word lengths
@@ -220,22 +181,18 @@ public theorem runsBetween_replaceWorkWord {input : List Symbol} (e : Fin 3 ↪ 
   let clear : Cfg k Symbol Unit input := { c with
     workTapes := fun i => if i ∈ [e 0] then fun _ => none else c.workTapes i
     workTapePos := fun i => if i ∈ [e 0] then 0 else c.workTapePos i }
-  have h0 : c.workTapes (e 0) = tapeOfList old := ht 0
   have hclear := runsBetween_clearWorkTapes [e 0] (List.nodup_singleton _) c
     (fun _ => old) (fun _ => 0) (fun _ => 0)
-    (by simpa using h0) (by simpa using hp 0) (fun _ _ => Nat.zero_le _)
-  have h1 : c.workTapes (e 1) = tapeOfList next := ht 1
-  have h2 : c.workTapes (e 2) = tapeOfList [] := ht 2
+    (by simpa using ht 0) (by simpa using hp 0) (fun _ _ => Nat.zero_le _)
   have ht' (i : Fin 3) : clear.workTapes (e i) = tapeOfList (![[], next, []] i) := by
-    fin_cases i <;> simp [clear, e.injective.eq_iff, h1, h2, tapeOfList_nil]
+    fin_cases i <;> simp [clear, e.injective.eq_iff, ht 1, ht 2, tapeOfList_nil]
   have hp' (i : Fin 3) : clear.workTapePos (e i) = 0 := by
     fin_cases i <;> simp [clear, hp]
   have hfull := hclear.seq (runsBetween_copyFrozenWorkWord e mark clear next ht' hp')
   have hfinish :
       { clear with workTapes := Function.update clear.workTapes (e 0) (tapeOfList next) } =
         { c with workTapes := Function.update c.workTapes (e 0) (tapeOfList next) } := by
-    refine Cfg.ext rfl rfl (funext fun i => ?_) (funext fun i => ?_) rfl <;>
-      by_cases hi : i = e 0 <;> simp [clear, hi, hp]
+    tm_step [clear, hp]
   rw [hfinish] at hfull
   exact RunsBetween.of_runFrom hfull.1
 

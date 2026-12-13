@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Matching
 public import Mathlib.GroupTheory.Perm.Cycle.Type
-import CslibFrontier.Foundations.GroupTheory.Perm.ReverseCycle
+import CslibFrontier.Foundations.GroupTheory.Perm.InvariantSign
 import Mathlib.Data.ZMod.Basic
 
 /-!

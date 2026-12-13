@@ -154,12 +154,8 @@ def Program.mapOp (φ : B.Hom B') (p : Program B r) : Program B' r := p.map (Ins
 
 /-- The structured program applying `φ f` in place of each operation `f` along a basis simulation.
 -/
-def Code.mapSimulates (φ : B.Simulates B') : Code B r → Code B' r
-  | .op o => .op (o.mapSimulates φ)
-  | .seq c₁ c₂ => .seq (c₁.mapSimulates φ) (c₂.mapSimulates φ)
-  | .branch c pos neg => .branch c (pos.mapSimulates φ) (neg.mapSimulates φ)
-  | .loop c body => .loop c (body.mapSimulates φ)
-  | .rand dst src => .rand dst src
+def Code.mapSimulates (φ : B.Simulates B') (c : Code B r) : Code B' r :=
+  Cslib.Program.Code.map (Sum.map (Op.mapSimulates φ) id) id c
 
 /-- The structured program applying `φ f` in place of each operation `f`. -/
 abbrev Code.mapOp (φ : B.Hom B') : Code B r → Code B' r := Code.mapSimulates (.ofHom φ)
@@ -175,7 +171,7 @@ theorem Program.length_mapOp (p : Program B r) : (p.mapOp φ).length = p.length 
 @[simp]
 theorem Code.size_mapSimulates (ψ : B.Simulates B') (c : Code B r) :
     (c.mapSimulates ψ).size = c.size := by
-  induction c <;> simp_all [Code.mapSimulates]
+  exact Cslib.Program.Code.size_map _ _ _
 
 /-- Translating a structured program along a basis homomorphism preserves its size. -/
 theorem Code.size_mapOp (c : Code B r) : (c.mapOp φ).size = c.size :=
@@ -233,12 +229,12 @@ theorem Program.readsWidth_of_mapOp {p : Program B r} (h : (p.mapOp φ).ReadsWid
 does. -/
 theorem Code.readsWidth_of_mapSimulates (ψ : B.Simulates B') {c : Code B r}
     (h : (c.mapSimulates ψ).ReadsWidth) : c.ReadsWidth := by
-  induction c with
+  induction c using Code.induct with
+  | skip | rand => exact h
   | op o => exact Op.readsWidth_of_mapSimulates ψ h
   | seq _ _ ih₁ ih₂ => exact h.imp ih₁ ih₂
   | branch _ _ _ ihp ihn => exact h.imp ihp ihn
-  | loop _ _ ih => exact ih h
-  | rand _ _ => exact h
+  | loop _ _ ih | loopUntil _ _ ih => exact ih h
 
 /-- A translated structured program reads the word size only if the program does. -/
 theorem Code.readsWidth_of_mapOp {c : Code B r} (h : (c.mapOp φ).ReadsWidth) : c.ReadsWidth :=
@@ -258,7 +254,9 @@ theorem Program.isRandFree_mapOp (p : Program B r) : (p.mapOp φ).IsRandFree ↔
 @[simp]
 theorem Code.isRandFree_mapSimulates (ψ : B.Simulates B') (c : Code B r) :
     (c.mapSimulates ψ).IsRandFree ↔ c.IsRandFree := by
-  induction c <;> simp_all [Code.mapSimulates, Code.IsRandFree]
+  induction c with
+  | op o => cases o <;> rfl
+  | _ => simp_all [Code.mapSimulates, Cslib.Program.Code.map, Code.IsRandFree]
 
 /-- Translating a structured program along a basis homomorphism preserves `IsRandFree`. -/
 theorem Code.isRandFree_mapOp (c : Code B r) : (c.mapOp φ).IsRandFree ↔ c.IsRandFree :=
@@ -307,13 +305,12 @@ theorem run_mapOp (w : ℕ) (p : Program B r) (fuel : ℕ) (s : State r) :
 /-- Non-faulting structured executions transfer instruction-for-instruction along `Simulates`. -/
 theorem Exec.mapSimulates {w : ℕ} (ψ : B.Simulates B') {c : Code B r} {x y : Data r} {n : ℕ}
     (h : Exec w c x y n) : Exec w (c.mapSimulates ψ) x y n := by
-  induction h with
-  | op ho => exact .op (Op.eval_mapSimulates_of_some ψ ho)
-  | seq _ _ ih₁ ih₂ => exact .seq ih₁ ih₂
-  | branch_pos hc _ ih => exact .branch_pos hc ih
-  | branch_neg hc _ ih => exact .branch_neg hc ih
-  | loop_exit hc => exact .loop_exit hc
-  | loop_iter hc _ _ ihb ihl => exact .loop_iter hc ihb ihl
+  apply Cslib.Program.Exec.map (I := instructionSet w B r) (J := instructionSet w B' r)
+    (state := id) (test := id) (op := Sum.map (Op.mapSimulates ψ) id) _ (fun _ _ => Iff.rfl) h
+  intro o x y ho
+  cases o with
+  | inl o => exact Op.eval_mapSimulates_of_some ψ ho
+  | inr regs => cases ho
 
 /-- A translated structured program runs in the same way, with the same instruction count. -/
 theorem Exec.mapOp {w : ℕ} {c : Code B r} {x y : Data r} {n : ℕ} (h : Exec w c x y n) :
@@ -335,14 +332,11 @@ theorem ExecWithin.mapOp {w T : ℕ} {c : Code B r} {x y : Data r} (h : ExecWith
 theorem Code.assemble_mapOp (c : Code B r) (pc : ℕ) :
     (c.mapOp φ).assemble pc = (c.assemble pc).mapOp φ := by
   induction c generalizing pc with
-  | op o => rfl
-  | seq c₁ c₂ ih₁ ih₂ =>
-    simp [Code.mapOp, Code.mapSimulates, Code.assemble, Program.mapOp, ih₁, ih₂]
-  | branch c pos neg ihp ihn =>
-    simp [Code.mapOp, Code.mapSimulates, Code.assemble, Program.mapOp, ihp, ihn, Instr.mapOp]
-  | loop c body ih =>
-    simp [Code.mapOp, Code.mapSimulates, Code.assemble, Program.mapOp, ih, Instr.mapOp]
-  | rand _ _ => rfl
+  | skip => rfl
+  | op o => cases o <;> rfl
+  | _ =>
+    simp_all [Code.mapOp, Code.mapSimulates, Cslib.Program.Code.map, Code.assemble,
+      Cslib.Program.Code.assemble, Program.mapOp, Instr.mapOp, flatMachine]
 
 /-- Translation commutes with compiling a structured program into a complete halting program. -/
 theorem Code.program_mapOp (c : Code B r) (out : Fin r) :

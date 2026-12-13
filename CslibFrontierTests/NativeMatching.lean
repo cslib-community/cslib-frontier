@@ -74,7 +74,8 @@ example : ∃ M : blossom.induced.Subgraph, M.IsPerfectMatching := by
       | rfl
       | exact False.elim (absurd hi (by decide +kernel))
 
-example (G : Graph) : G.maximumMatchingSubgraph.IsMaximumMatching :=
+example (G : Graph) :
+    Cslib.ForMathlib.SimpleGraph.Subgraph.IsMaximumMatching G.maximumMatchingSubgraph :=
   maximumMatchingSubgraph_isMaximumMatching G
 
 example (G : Graph) (M : G.induced.Subgraph) (hM : M.IsMatching) :
@@ -89,17 +90,11 @@ example (G : Graph) {edges : List (ℕ × ℕ)} (h : G.perfectMatching = some ed
     edges = G.maximumMatching ∧ G.maximumMatchingSubgraph.IsPerfectMatching :=
   perfectMatching_spec h
 
-example (G : Graph) : G.decidePerfectMatching = true ↔
-    ∃ M : G.induced.Subgraph, M.IsPerfectMatching := decidePerfectMatching_eq_true G
-
 example : ComputableInPolyTime maximumMatching encGraph encMatching :=
   computableInPolyTime_maximumMatching
 
-example : ComputableInPolyTime perfectMatching encGraph (encOption encMatching) :=
+example : ComputableInPolyTime perfectMatching encGraph (encSilentOption encMatching) :=
   computableInPolyTime_perfectMatching
-
-example : ComputableInPolyTime decidePerfectMatching encGraph encBool :=
-  computableInPolyTime_decidePerfectMatching
 
 example : perfectMatchingProblem ∈ P encGraph := perfectMatchingProblem_mem_P
 

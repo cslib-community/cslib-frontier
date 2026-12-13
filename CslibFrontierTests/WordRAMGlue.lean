@@ -19,6 +19,10 @@ namespace CslibFrontierTests.WordRAMGlue
 
 open Cslib.WordRAM
 
+-- The empty program is finite register glue, while an until-loop lies outside this fragment.
+example : (Code.skip : Code .exact 0).IsGlue := trivial
+example : ¬(Code.loopUntil (.eq 0 0) (.skip : Code .exact 1)).IsGlue := id
+
 -- The property must be indexed by the scalar function, not the admissibility predicate.
 run_cmd Lean.Elab.Command.liftTermElabM do
   let goal ← Lean.Elab.Term.elabTerm (← `(GlueComputable .exact

@@ -11,10 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.StateCount
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Field.GeomSum
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # The number of states
@@ -125,25 +123,16 @@ private theorem lem_count_upper {E : ℕ} (hE : 1 ≤ E) : Real.log (stateCount 
       _ ≤ Real.exp (1 / √(E : ℝ)) ^ E := pow_le_pow_left₀ (by positivity) h4 _
       _ = Real.exp √(E : ℝ) := by
           rw [← Real.exp_natCast_mul, mul_one_div, (div_eq_iff hs0.ne').2 hss.symm]
-  have h2 : ((lowSets E).card : ℝ) ≤ Real.exp (5 * √(E : ℝ)) := by
-    have h5 := lem_count_sets E ht0 ht1
-    have h6 : 1 / (1 - t) = 2 * √(E : ℝ) := by rw [ht, sub_sub_cancel, one_div_one_div]
-    rw [h6] at h5
-    have htE : 0 < t ^ E := by positivity
-    calc ((lowSets E).card : ℝ) = (lowSets E).card * t ^ E * (t ^ E)⁻¹ := by field_simp
-      _ ≤ Real.exp (2 * √(E : ℝ)) * Real.exp √(E : ℝ) :=
-          mul_le_mul h5 h3 (by positivity) (Real.exp_pos _).le
-      _ ≤ Real.exp (5 * √(E : ℝ)) :=
-          Real.exp_add _ _ ▸ Real.exp_le_exp.2 (by linarith)
-  change logLowStates E ≤ _
-  rw [logLowStates, Real.log_le_iff_le_exp (by exact_mod_cast lowStates_card_pos E)]
-  calc ((lowStates E).card : ℝ) ≤ (lowSets E).card * (lowSets E).card := by
-        exact_mod_cast card_lowStates_le E
-    _ ≤ Real.exp (5 * Real.sqrt E) * Real.exp (5 * Real.sqrt E) :=
-        mul_le_mul h2 h2 (Nat.cast_nonneg _) (Real.exp_pos _).le
-    _ = _ := by
-        rw [← Real.exp_add]
-        ring_nf
+  have h5 := lem_count_sets E ht0 ht1
+  have h6 : 1 / (1 - t) = 2 * √(E : ℝ) := by rw [ht, sub_sub_cancel, one_div_one_div]
+  rw [h6] at h5
+  have hstates_pos : (0 : ℝ) < (lowStates E).card := by exact_mod_cast lowStates_card_pos E
+  have hcards : ((lowStates E).card : ℝ) ≤ (lowSets E).card * (lowSets E).card := by
+    exact_mod_cast card_lowStates_le E
+  have hsets_pos : (0 : ℝ) < (lowSets E).card :=
+    pos_of_mul_pos_left (hstates_pos.trans_le hcards) (Nat.cast_nonneg _)
+  change Real.log ((lowStates E).card : ℝ) ≤ _
+  real_log [hcards, h5, h3]
 
 /-- **Paper: Lemma B.1.** There is `κ > 0` with `log P(E) ≤ κ √E` for all `E`, and
 `log P(E) ≥ (κ - ε) √E` for every `ε > 0` and all large `E`. -/
@@ -182,9 +171,7 @@ theorem exists_log_stateCount_asymptotic : ∃ κ : ℝ,
       (Nat.mul_le_mul_right _ (Nat.sqrt_le _)).trans (Nat.div_mul_le_self _ _)
     have hk3 : Real.sqrt E ≤ (k + 1) * Real.sqrt E₁ := by
       rw [Real.sqrt_le_left (by positivity), mul_pow, Real.sq_sqrt (Nat.cast_nonneg _)]
-      have : (E : ℝ) ≤ ((k + 1) * (k + 1) * E₁ : ℕ) := by
-        exact_mod_cast ((Nat.div_lt_iff_lt_mul hE₁).1 (Nat.lt_succ_sqrt (E / E₁))).le
-      push_cast at this; nlinarith
+      cast_nlinarith [((Nat.div_lt_iff_lt_mul hE₁).1 (Nat.lt_succ_sqrt (E / E₁))).le]
     nlinarith [(mul_lp_le k E₁).trans (logLowStates_mono hk1),
       mul_le_mul_of_nonneg_left hlt.le (Nat.cast_nonneg k),
       mul_le_mul_of_nonneg_left hk3 (by linarith : 0 ≤ c - ε / 2),

@@ -44,16 +44,16 @@ theorem sparseDerivativeTestResidue_mem {α : Type} {enc : α ↪ List Bool} {a 
     (hz : ComputableInPolyTime z enc encNat)
     (hbase : base ∈ CountingFunction (max a 3 + 1) enc encNat)
     (horders : ComputableInPolyTime orders enc (encList encNat))
-    (hc : c ∈ CountingFunction a (encPair enc encNat) encNat) :
+    (hc : c ∈ CountingFunction a (encProd enc encNat) encNat) :
     (fun w : α × ℕ => sparseDerivativeTestResidue (p w.1) (D w.1) (z w.1) (base w.1)
       (fun j => c (w.1, j)) (orders w.1) w.2) ∈
-        CountingFunction (max a 3 + 1) (encPair enc encNat) encNat := by
+        CountingFunction (max a 3 + 1) (encProd enc encNat) encNat := by
   have hf := ComputableInPolyTime.fst enc encNat
   have hi := ComputableInPolyTime.snd enc encNat
   have hindex := ComputableInPolyTime.binary_sub' hi (.const 1)
   have hk := ComputableInPolyTime.listGetD_binary (encA := encNat) 0 (horders.comp hf) hindex
   have hc' := CountingFunction.preprocess hc
-    (g := fun w : (α × ℕ) × ℕ => (w.1.1, w.2)) (input := encPair (encPair enc encNat) encNat)
+    (g := fun w : (α × ℕ) × ℕ => (w.1.1, w.2)) (input := encProd (encProd enc encNat) encNat)
     (by fun_prop)
   have hderivative := univariateDerivativeResidue_mem (Decoder.pair E Decoder.nat)
     (hp.comp hf) (hD.comp hf) hk (hz.comp hf) hc'

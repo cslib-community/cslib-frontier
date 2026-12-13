@@ -26,7 +26,7 @@ import Mathlib.Tactic.Ring
 /-!
 # Reading a prefix of a pair
 
-Projections of `encPair encA encBits (a, v) = delimit (encA a) ++ v` whose bounds do not depend on
+Projections of `encProd encA encBits (a, v) = delimit (encA a) ++ v` whose bounds do not depend on
 the second component. `Turing.MultiTapeTM.ComputableInO.fst` and the linear list operations charge
 the whole input instead.
 
@@ -46,7 +46,7 @@ namespace Turing.MultiTapeTM
 machine appends what `frameValueReader` reads to a work tape and emits that tape, so the second
 component is not scanned. -/
 theorem ComputableInO.fstAfterFrame {α β : Type} (encA : α ↪ List Bool) (encB : β ↪ List Bool) :
-    ComputableInO (fun p : α × β => p.1) (encPair encA encB) encA
+    ComputableInO (fun p : α × β => p.1) (encProd encA encB) encA
       (fun p => (encA p.1).length) (fun p => (encA p.1).length) := by
   refine ⟨30, ⟨2, _, inferInstance, (appendRead frameValueReader 0).seq
     (emitWord (Function.Embedding.refl (Fin (0 + 2))) true).freezeInput, fun ⟨a, b⟩ => ?_⟩,
@@ -259,16 +259,16 @@ private theorem exists_runPath_copyLenAfterFrame (u v : List Bool) (L : ℕ) :
     have hpt : p.time = 2 * u.length + 1 + t := rfl
     omega
 
-/-- Extracting `v.take (L a)` from `encPair encA encBits (a, v)`, for a length `L` computed in unary
+/-- Extracting `v.take (L a)` from `encProd encA encBits (a, v)`, for a length `L` computed in unary
 in time `T_L` and charged space `S_L`. The bounds do not depend on `v`; they cover `L a` itself, as
 computing `L a` in unary takes at least that long. -/
 theorem ComputableInO.takeAfterFrame {α : Type} {encA : α ↪ List Bool}
     {L T_L S_L : α → ℕ} (hL : ComputableInO L encA encUnary T_L S_L) :
     ComputableInO (fun p : α × List Bool => p.2.take (L p.1))
-      (encPair encA encBits) encBits
+      (encProd encA encBits) encBits
       (fun p => (encA p.1).length + T_L p.1) (fun p => (encA p.1).length + S_L p.1) := by
   have hcompL : ComputableInO (fun p : α × List Bool => L p.1)
-      (encPair encA encBits) encUnary
+      (encProd encA encBits) encUnary
       (fun p => (encA p.1).length + T_L p.1) (fun p => (encA p.1).length + S_L p.1) :=
     hL.comp (ComputableInO.fstAfterFrame encA encBits)
   obtain ⟨c, ⟨k, Q, hfin, tmL, htmL⟩, hlen⟩ := Internal.NormalForm.inO hcompL
@@ -276,7 +276,7 @@ theorem ComputableInO.takeAfterFrame {α : Type} {encA : α ↪ List Bool}
   let C : ℕ := 6 * c + 2 * k + 20
   have hC (n : ℕ) : C * n = 6 * (c * n) + 2 * k * n + 20 * n := by dsimp only [C]; ring
   refine ⟨C, ⟨k + 1, _, inferInstance, tm, fun ⟨a, v⟩ => ?_⟩, fun ⟨a, v⟩ => ?_⟩
-  · simp only [encPair_apply, encBits, Function.Embedding.refl_apply]
+  · simp only [encProd_apply, encBits, Function.Embedding.refl_apply]
     set u := encA a
     have hphase1 := (htmL (a, v)).outputToWord
     obtain ⟨ws₁, em₁, ⟨hws₁, hem₁⟩, p₀, hp₀_head, hp₀_last, hp₀_time, hp₀_space⟩ :=

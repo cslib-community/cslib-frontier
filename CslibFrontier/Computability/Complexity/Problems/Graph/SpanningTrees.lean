@@ -161,7 +161,7 @@ private theorem computableInPolyTime_tail_distinctVertices :
 /-- Tabulating a Laplacian entry is polynomial-time. -/
 private theorem computableInPolyTime_laplacianEntry :
     ComputableInPolyTime (fun p : (Graph × ℕ) × ℕ => p.1.1.laplacianEntry p.1.2 p.2)
-      (encPair (encPair encGraph encNat) encNat) encIntBin := by
+      (encProd (encProd encGraph encNat) encNat) encIntBin := by
   fun_prop [laplacianEntry]
 
 /-- Tabulating the reduced Laplacian rows is polynomial-time. -/

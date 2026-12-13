@@ -43,11 +43,11 @@ example {m m' : RMMessage} (h : m ≠ m') :
     320 ≤ hammingDist (drmEncode 5 m) (drmEncode 5 m') := by
   simpa using sixtyFour_mul_le_hammingDist_drmEncode 5 h
 
-private theorem weight_oneError3 : weight oneError3 = 1 := by decide
+private theorem weight_oneError3 : weight oneError3 = 1 :=
+  Finset.card_eq_one.mpr ⟨(0, 0), by ext p; simp [oneError3]⟩
 
--- This fixed 640-bit exhaustive check exceeds Lean's shallow default reduction stack.
-set_option maxRecDepth 10000 in
-private theorem weight_oneError5 : weight oneError5 = 1 := by decide
+private theorem weight_oneError5 : weight oneError5 = 1 :=
+  Finset.card_eq_one.mpr ⟨(0, 0), by ext p; simp [oneError5]⟩
 
 /-- The actual decoder corrects a nonzero HQC-1 inner-block error. -/
 example (m : RMMessage) : drmDecode (drmEncode 3 m + oneError3) = m :=
@@ -114,8 +114,6 @@ private def boundaryWord : DRMWord 1 :=
 private def positiveTieWord : DRMWord 3 :=
   fun p => p.2 2 ^^ (p.2 0 && p.2 1)
 
--- Evaluating the full 384-bit decoder exceeds Lean's default recursion depth.
-set_option maxRecDepth 10000 in
 /-- The source's strict scan picks slope 4, the smallest tied index, with a clear sign bit. -/
 example : drmDecode positiveTieWord =
     ⟨false, ![false, false, true, false, false, false, false]⟩ := by

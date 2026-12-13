@@ -30,9 +30,10 @@ of `x ++ r` of the same size up to two gates.
 
 ## Main definitions
 
-* `Cslib.Circuits.Boolean.frameWiring`, `Cslib.Circuits.Boolean.framedSlice`: the input-and-constant
-  substitution building `delimit x ++ r` from `x ++ r`, and the slice of a language pulled back
-  along that framing.
+* `Cslib.Circuits.Boolean.frameWiring`, `Cslib.Circuits.Boolean.paddingSubstitution`,
+  `Cslib.Circuits.Boolean.framedSlice`: the input-and-constant substitutions building
+  `delimit x ++ r` (resp. `delimit x ++ 1 ^ L`) from `x ++ r` (resp. `x`), and the slice of a
+  language pulled back along that framing.
 
 ## Main results
 
@@ -128,6 +129,20 @@ theorem ofFn_substitute_frameWiring {n P : ℕ} (x : Fin n → Bool) (r : Fin P 
       show j ≠ 2 * n by omega, length_delimit, List.length_ofFn, List.getElem_ofFn, Sum.elim_inl]
     exact Fin.append_right x r ⟨j - (2 * n + 1), by omega⟩
 
+/-- The projection feeding the padded word `delimit x ++ 1 ^ L` from `x`: the markers and the
+terminator of the frame and the padding are constants, and the odd positions below `2 * n` read the
+bits of `x`. It is `frameWiring n L` followed by fixing the last `L` inputs to `true`. -/
+def paddingSubstitution (n L : ℕ) : Fin (2 * n + 1 + L) → Fin n ⊕ Bool := fun j =>
+  (frameWiring n L j).elim (appendInputs fun _ => true) .inr
+
+/-- Substituting `x` along `paddingSubstitution n L` produces the padded framed word
+`delimit (List.ofFn x) ++ List.replicate L true`. -/
+theorem ofFn_substitute_paddingSubstitution (n L : ℕ) (x : Fin n → Bool) :
+    List.ofFn (substitute (paddingSubstitution n L) x) =
+      delimit (List.ofFn x) ++ List.replicate L true := by
+  unfold paddingSubstitution
+  rw [substitute_bind, substitute_appendInputs, ofFn_substitute_frameWiring, List.ofFn_const]
+
 /-- The function of `x ++ r` that tests `delimit x ++ r ∈ L`. -/
 noncomputable def framedSlice (L : Language Bool) (n P : ℕ) : BooleanFunction (n + P) :=
   fun y => L.slice (2 * n + 1 + P) (substitute (frameWiring n P) y)
@@ -152,11 +167,11 @@ variable {α : Type} {enc : α ↪ List Bool} {p : Polynomial ℕ} {V : α × Li
   {L : Language Bool}
 
 /-- The verifier on an encoded instance, as the framed slice of the language deciding it. -/
-theorem verifier_eq_true_iff (hVL : ∀ y, V y = true ↔ encPair enc encBits y ∈ L) {n : ℕ}
+theorem verifier_eq_true_iff (hVL : ∀ y, V y = true ↔ encProd enc encBits y ∈ L) {n : ℕ}
     {x : Fin n → Bool} {a : α} (ha : enc a = List.ofFn x) (r : List Bool) {P : ℕ}
     (r' : Fin P → Bool) (hr : r = List.ofFn r') :
     V (a, r) = true ↔ framedSlice L n P (Fin.append x r') = true := by
-  rw [hVL, framedSlice_append_eq_true, encPair_apply, encBits_apply, ha, hr]
+  rw [hVL, framedSlice_append_eq_true, encProd_apply, encBits_apply, ha, hr]
 
 /-- **BPP ⊆ P/poly.** A problem in `BPP`, with any encoding `enc` of its instances, is the
 preimage under `enc` of a language in `P/poly`. -/

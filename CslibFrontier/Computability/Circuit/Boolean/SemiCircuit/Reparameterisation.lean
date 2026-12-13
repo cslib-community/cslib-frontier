@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.SemiCircuit
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Exchanging parameters
@@ -213,9 +214,9 @@ theorem WellFormed.quad (hC : C.WellFormed) {x y z G D : ℕ} {α β γ c : Bool
     refine ⟨Function.update val D (u D), fun j hj => ?_, fun e he => ?_⟩
     · rcases Finset.mem_insert.1 hj with rfl | hj
       · exact Function.update_self _ _ _
-      · rw [Function.update_of_ne (show j ≠ D from fun he =>
-          hC.notMem_params_of_mem_gates h.mem_D (he ▸ Finset.mem_of_mem_erase hj)),
-          hu j (Finset.mem_of_mem_erase hj)]
+      · update_simp [fun he : j = D =>
+          hC.notMem_params_of_mem_gates h.mem_D (he ▸ Finset.mem_of_mem_erase hj)] using
+            hu j (Finset.mem_of_mem_erase hj)
     · exact (Equation.holds_congr fun i hi => Function.update_of_ne
         (show i ≠ D from fun he' => hC.notMem_terms_of_mem_gates h.mem_D he (he' ▸ hi)) _ _).2
           (heq e he)
@@ -225,11 +226,9 @@ theorem WellFormed.quad (hC : C.WellFormed) {x y z G D : ℕ} {α β γ c : Bool
     have := hC.unique _ _ (fun j hj => by
         by_cases hjz : j = z
         · subst hjz; simp only [Function.update_self]
-        · simp only [Function.update_of_ne hjz]
-          exact hagree j (Finset.mem_insert_of_mem (Finset.mem_erase.2 ⟨hjz, hj⟩)))
+        · update_simp using hagree j (Finset.mem_insert_of_mem (Finset.mem_erase.2 ⟨hjz, hj⟩)))
       (hold val heq) (hold val' heq') a ha
-    have haz : a ≠ z := fun he => hC.notMem_aux_of_mem_params (he ▸ h.mem_z) ha
-    simpa only [Function.update_of_ne haz] using this
+    update_simp [fun he : a = z => hC.notMem_aux_of_mem_params (he ▸ h.mem_z) ha] using this
 
 /-- The assignment of the original semi-circuit determined by an assignment of its quadratic
 reparameterisation: `z = D + G + c` and `G` takes its value. -/

@@ -15,6 +15,7 @@ public import Mathlib.Topology.MetricSpace.Pseudo.Pi
 public import Mathlib.Topology.Order.Compact
 public import Mathlib.Topology.Algebra.Order.Field
 public import Mathlib.Topology.Instances.Real.Lemmas
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Topology.UniformSpace.HeineCantor
 
 /-!
@@ -145,13 +146,10 @@ theorem exists_dist_le_of_forall_dist_le {f : (Fin n → ℝ) → Fin n → ℝ}
   have hNr : (0 : ℝ) < N := by exact_mod_cast hN
   have hclose : ∀ k l i, |gridPoint N (s.vertex k) i - gridPoint N (s.vertex l) i| ≤ 1 / N := by
     intro k l i
-    have h1 : (s.base i : ℝ) ≤ s.vertex k i := by exact_mod_cast base_le_vertex s k i
-    have h2 : (s.vertex k i : ℝ) ≤ s.base i + 1 := by exact_mod_cast vertex_le_base_add_one s k i
-    have h3 : (s.base i : ℝ) ≤ s.vertex l i := by exact_mod_cast base_le_vertex s l i
-    have h4 : (s.vertex l i : ℝ) ≤ s.base i + 1 := by exact_mod_cast vertex_le_base_add_one s l i
     unfold gridPoint
     rw [div_sub_div_same, abs_div, abs_of_pos hNr, div_le_div_iff_of_pos_right hNr, abs_le]
-    constructor <;> linarith
+    constructor <;> cast_linarith [base_le_vertex s k i, vertex_le_base_add_one s k i,
+      base_le_vertex s l i, vertex_le_base_add_one s l i]
   have hdist : ∀ k l, dist (gridPoint N (s.vertex k)) (gridPoint N (s.vertex l)) ≤ 1 / N :=
     fun k l => (dist_pi_le_iff (by positivity)).mpr fun i => by
       rw [Real.dist_eq]; exact hclose k l i

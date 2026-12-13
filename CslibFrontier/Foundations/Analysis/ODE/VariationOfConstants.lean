@@ -32,6 +32,8 @@ the difference of two solutions is a trajectory of `ẋ = A x` starting at `0`, 
 
 * `ContinuousLinearMap.hasDerivAt_exp_smul_apply_add_integral`: the variation-of-constants curve
   of a continuous forcing term on `ℝ` solves `ẋ = A x + f` at every time.
+* `ContinuousLinearMap.hasDerivAt_exp_smul_apply_add_integral_of_continuousAt`: the same at a
+  point where the forcing term is continuous, for a forcing term that may jump elsewhere.
 * `ContinuousLinearMap.hasDerivWithinAt_exp_smul_apply_add_integral_Icc` and
   `ContinuousLinearMap.hasDerivWithinAt_exp_smul_apply_add_integral_Ici`: existence on `[0, T]`
   and on `[0, ∞)` for a forcing term continuous there.
@@ -59,10 +61,47 @@ private theorem exp_add_smul (A : E →L[ℝ] E) (t s : ℝ) :
     ((expSeries_radius_eq_top ℝ (E →L[ℝ] E)).symm ▸ edist_lt_top _ _)
     ((expSeries_radius_eq_top ℝ (E →L[ℝ] E)).symm ▸ edist_lt_top _ _)
 
-private theorem exp_smul_apply_exp_neg_smul_apply (A : E →L[ℝ] E) (t : ℝ) (y : E) :
+/-- `exp (t • A)` inverts `exp (-t • A)`. -/
+theorem exp_smul_apply_exp_neg_smul_apply (A : E →L[ℝ] E) (t : ℝ) (y : E) :
     exp (t • A) (exp ((-t) • A) y) = y := by
   rw [← mul_apply_eq_comp, ← exp_add_smul, add_neg_cancel, zero_smul, exp_zero,
     one_apply_eq_self]
+
+/-- The factor `exp (t • A)` comes out of the variation-of-constants integral:
+`exp (t • A) x₀ + ∫ s in 0..t, exp ((t - s) • A) (f s) =
+exp (t • A) (x₀ + ∫ s in 0..t, exp (-s • A) (f s))` when `s ↦ exp (-s • A) (f s)` is interval
+integrable on `[0, t]`. -/
+theorem exp_smul_apply_add_integral_eq (A : E →L[ℝ] E) (x₀ : E) {f : ℝ → E} {t : ℝ}
+    (hk : IntervalIntegrable (fun s => exp ((-s) • A) (f s)) MeasureTheory.volume 0 t) :
+    exp (t • A) x₀ + ∫ s in 0..t, exp ((t - s) • A) (f s) =
+      exp (t • A) (x₀ + ∫ s in 0..t, exp ((-s) • A) (f s)) := by
+  rw [map_add, ← (exp (t • A)).intervalIntegral_comp_comm hk]
+  simp only [sub_eq_add_neg, exp_add_smul A t, mul_apply_eq_comp]
+
+/-- **Variation of constants at a point of continuity.** If `s ↦ exp (-s • A) (f s)` is interval
+integrable on every interval and `f` is continuous at `t`, the curve
+`τ ↦ exp (τ • A) x₀ + ∫ s in 0..τ, exp ((τ - s) • A) (f s)` has derivative `A (x t) + f t` at
+`t`. The forcing may be discontinuous elsewhere. -/
+theorem hasDerivAt_exp_smul_apply_add_integral_of_continuousAt (A : E →L[ℝ] E) (x₀ : E)
+    {f : ℝ → E}
+    (hk : ∀ a b, IntervalIntegrable (fun s => exp ((-s) • A) (f s)) MeasureTheory.volume a b)
+    {t : ℝ} (hf : ContinuousAt f t) :
+    HasDerivAt (fun τ => exp (τ • A) x₀ + ∫ s in 0..τ, exp ((τ - s) • A) (f s))
+      (A (exp (t • A) x₀ + ∫ s in 0..t, exp ((t - s) • A) (f s)) + f t) t := by
+  have hc : Continuous fun τ : ℝ => exp (τ • A) := (differentiable_exp_smul_const ℝ A).continuous
+  have key : ∀ τ : ℝ, exp (τ • A) x₀ + ∫ s in 0..τ, exp ((τ - s) • A) (f s) =
+      exp (τ • A) (x₀ + ∫ s in 0..τ, exp ((-s) • A) (f s)) := fun τ =>
+    exp_smul_apply_add_integral_eq A x₀ (hk 0 τ)
+  simp only [key]
+  have hm : StronglyMeasurableAtFilter (fun s => exp ((-s) • A) (f s)) (nhds t) :=
+    ⟨Ioo (t - 1) (t + 1), Ioo_mem_nhds (by linarith) (by linarith),
+      (hk (t - 1) (t + 1)).1.aestronglyMeasurable.mono_set Ioo_subset_Ioc_self⟩
+  have h := HasDerivAt.clm_apply (hasDerivAt_exp_smul_const' (𝕂 := ℝ) A t)
+    ((hasDerivAt_const t x₀).add (intervalIntegral.integral_hasDerivAt_right (hk 0 t) hm
+      ((hc.comp continuous_neg).continuousAt.clm_apply hf)))
+  convert h using 1
+  rw [zero_add, mul_apply_eq_comp, exp_smul_apply_exp_neg_smul_apply]
+  rfl
 
 /-- **Variation of constants, continuous forcing on `ℝ`.** For continuous `f`, the curve
 `t ↦ exp (t • A) x₀ + ∫ s in 0..t, exp ((t - s) • A) (f s)` has derivative `A (x t) + f t` at
@@ -70,20 +109,19 @@ every time `t`. -/
 theorem hasDerivAt_exp_smul_apply_add_integral (A : E →L[ℝ] E) (x₀ : E) {f : ℝ → E}
     (hf : Continuous f) (t : ℝ) :
     HasDerivAt (fun τ => exp (τ • A) x₀ + ∫ s in 0..τ, exp ((τ - s) • A) (f s))
-      (A (exp (t • A) x₀ + ∫ s in 0..t, exp ((t - s) • A) (f s)) + f t) t := by
-  have hc : Continuous fun τ : ℝ => exp (τ • A) := (differentiable_exp_smul_const ℝ A).continuous
-  have hk : Continuous fun s : ℝ => exp ((-s) • A) (f s) := (hc.comp continuous_neg).clm_apply hf
-  -- `exp ((τ - s) • A) = exp (τ • A) * exp (-s • A)` pulls the `τ`-dependence out of the integral.
-  have key : ∀ τ : ℝ, exp (τ • A) x₀ + ∫ s in 0..τ, exp ((τ - s) • A) (f s) =
-      exp (τ • A) (x₀ + ∫ s in 0..τ, exp ((-s) • A) (f s)) := fun τ => by
-    rw [map_add, ← (exp (τ • A)).intervalIntegral_comp_comm (hk.intervalIntegrable _ _)]
-    simp only [sub_eq_add_neg, exp_add_smul A τ, mul_apply_eq_comp]
-  simp only [key]
-  have h := HasDerivAt.clm_apply (hasDerivAt_exp_smul_const' (𝕂 := ℝ) A t)
-    ((hasDerivAt_const t x₀).add (hk.integral_hasStrictDerivAt 0 t).hasDerivAt)
-  convert h using 1
-  rw [zero_add, mul_apply_eq_comp, exp_smul_apply_exp_neg_smul_apply]
-  rfl
+      (A (exp (t • A) x₀ + ∫ s in 0..t, exp ((t - s) • A) (f s)) + f t) t :=
+  hasDerivAt_exp_smul_apply_add_integral_of_continuousAt A x₀ (fun _ _ =>
+    (((differentiable_exp_smul_const ℝ A).continuous.comp continuous_neg).clm_apply
+      hf).intervalIntegrable _ _) hf.continuousAt
+
+/-- The variation-of-constants curve is continuous when `s ↦ exp (-s • A) (f s)` is interval
+integrable on every interval. -/
+theorem continuous_exp_smul_apply_add_integral (A : E →L[ℝ] E) (x₀ : E) {f : ℝ → E}
+    (hk : ∀ a b, IntervalIntegrable (fun s => exp ((-s) • A) (f s)) MeasureTheory.volume a b) :
+    Continuous fun τ => exp (τ • A) x₀ + ∫ s in 0..τ, exp ((τ - s) • A) (f s) := by
+  simp only [fun τ => exp_smul_apply_add_integral_eq A x₀ (hk 0 τ)]
+  exact (differentiable_exp_smul_const ℝ A).continuous.clm_apply
+    (continuous_const.add (intervalIntegral.continuous_primitive hk 0))
 
 variable {A : E →L[ℝ] E} {f : ℝ → E}
 

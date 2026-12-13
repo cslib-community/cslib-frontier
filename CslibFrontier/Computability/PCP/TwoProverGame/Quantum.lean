@@ -200,8 +200,7 @@ theorem answersWinProb_eq_sum [Fintype X] [Fintype Y]
     [dec : ∀ x y a b, Decidable (G.accepts x y a b)] (ans : X → Y → PMF (A × B)) :
     G.answersWinProb ans = ∑ x, ∑ y, (G.questions (x, y)).toReal * ∑ a, ∑ b,
       if G.accepts x y a b then (ans x y (a, b)).toReal else 0 := by
-  let (q : X × Y) (a : A) (b : B) : Decidable (G.toSeeded.accepts q a b) :=
-    dec q.1 q.2 a b
+  let : ∀ q a b, Decidable (G.toSeeded.accepts q a b) := fun (x, y) a b => dec x y a b
   simpa only [answersWinProb, Fintype.sum_prod_type, toSeeded, id] using
     G.toSeeded.answersWinProb_eq_sum ans
 
@@ -246,11 +245,8 @@ theorem quantumWinProb_eq_sum [Fintype X] [Fintype Y] [∀ x y a b, Decidable (G
 /-- Relabelling the bases does not change the winning probability. -/
 theorem quantumWinProb_reindex {ι' κ' : Type*} [Fintype ι'] [DecidableEq ι'] [Fintype κ']
     [DecidableEq κ'] (S : QuantumStrategy X Y A B ι κ) (e : ι ≃ ι') (f : κ ≃ κ') :
-    G.quantumWinProb (S.reindex e f) = G.quantumWinProb S := by
-  rw [quantumWinProb, quantumWinProb]
-  congr 1
-  funext x y
-  exact QuantumStrategy.answers_reindex S e f x y
+    G.quantumWinProb (S.reindex e f) = G.quantumWinProb S :=
+  congrArg G.answersWinProb (funext₂ (S.answers_reindex e f))
 
 end WinProb
 
@@ -258,20 +254,19 @@ omit [Fintype A] [Fintype B] in
 /-- Point-mass answer laws reproduce the deterministic winning probability. -/
 theorem answersWinProb_pure (ha : X → A) (hb : Y → B) :
     G.answersWinProb (fun x y => PMF.pure (ha x, hb y)) = G.winProb ha hb := by
-  rw [answersWinProb_eq, winProb]
-  simp_rw [PMF.pure_map]
-  rw [show (fun q => PMF.pure (q, ha q.1, hb q.2)) =
-      PMF.pure ∘ fun q : X × Y => (q, ha q.1, hb q.2) from rfl, PMF.bind_pure_comp,
-    PMF.toOuterMeasure_map_apply]
+  rw [answersWinProb, SeededGame.answersWinProb, winProb]
+  have h : (fun r : X × Y => let (x, y) := r; (PMF.pure (ha x, hb y)).map fun ab => (r, ab)) =
+      PMF.pure ∘ fun (x, y) => ((x, y), ha x, hb y) :=
+    funext fun (_, _) => PMF.pure_map _ _
+  dsimp only [toSeeded, id]
+  rw [h, PMF.bind_pure_comp, PMF.toOuterMeasure_map_apply]
   rfl
 
 /-- The quantum embedding of a deterministic strategy wins with its classical probability. -/
 theorem quantumWinProb_ofDeterministic [DecidableEq A] [DecidableEq B] (ha : X → A)
-    (hb : Y → B) : G.quantumWinProb (QuantumStrategy.ofDeterministic ha hb) = G.winProb ha hb := by
-  rw [← G.answersWinProb_pure ha hb, quantumWinProb]
-  congr 1
-  funext x y
-  exact QuantumStrategy.answers_ofDeterministic ha hb x y
+    (hb : Y → B) : G.quantumWinProb (QuantumStrategy.ofDeterministic ha hb) = G.winProb ha hb :=
+  (congrArg G.answersWinProb (funext₂ (QuantumStrategy.answers_ofDeterministic ha hb))).trans
+    (G.answersWinProb_pure ha hb)
 
 /-- The **entangled value** `ω*(G)` of a game: the supremum of the winning probability of quantum
 strategies over all finite dimensions

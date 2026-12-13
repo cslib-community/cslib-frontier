@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Languages.Probabilistic.Memoize
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Union
 
 /-!
@@ -25,18 +27,66 @@ association-list cache via `Cslib.memoize`. Because `IdealFunctionality` does no
 `ProbComp.unifFin` call (`dyadicSample`), yielding an unconditional `IsBounded 1` budget on every
 state.
 
-## Scope and model notes
+## Functionality box (textbook style)
 
-* `fro` models a **local** single-session random oracle: when composed inside a hybrid protocol,
-  the ideal-world simulator owns and may program the oracle cache internally. This is in
-  contrast with setup that is global, which a simulator does not control; [CanettiDPW2007]
-  studies that setting and is cited here only for the contrast.
-* The constructors `fro` and `froDyadic` ask for lawful equality on `Query`, so that a repeated
-  query returns the cached answer (`evalRandomOracle_repeat`).
-* Callers needing session-tagged queries can instantiate the polymorphic `Query` parameter with a
-  session-prefixed query type.
-* `Protocol.PolyBounded` counts oracle calls and private coin draws only; local computation is
+```text
++-----------------------------------------------------------------------------------------+
+| Ideal Functionality fro (n : N, sample : N -> Query -> ProbComp Value)                  |
+|   [BEq Query] [LawfulBEq Query]                                                         |
+|   Special case: froDyadic n Query bits uses dyadicSample bits                           |
+|     (uniform on {0, ..., 2^(bits kappa) - 1} in 1 draw).                                |
+| Parties: i : Fin n. Static C routed externally by corruptRouter C.                      |
+| Locality: LOCAL single-session setup. As a fixed subroutine in UC.compose, fro exposes  |
+|   only query/sample (no cache inspection/overwrite); an ideal-world simulator for an    |
+|   outer functionality may simulate and program its own internal RO copy.                |
+| State:   secParam := kappa, cache : List (Query x Value) := [].                         |
++-----------------------------------------------------------------------------------------+
+| Party i -- q : Query:                                                                   |
+|   Run evalRandomOracle sample q (memoize (sample secParam) q on cache):                 |
+|     - cache hit (q, v): return some v, cache unchanged.                                 |
+|     - cache miss:       sample v <- sample secParam q, prepend (q, v) to cache,         |
+|                         return some v.  (Synchronous; honest queries are not leaked.)   |
+| Backdoor -- q : Query:                                                                  |
+|   Run the same evalRandomOracle sample q on the shared cache; return v.                 |
++-----------------------------------------------------------------------------------------+
+```
+
+*The Lean definitions below are authoritative; the box above is a reading aid.*
+
+## Model-specific mechanics (pull vs. textbook push)
+
+* **Synchronous pull returns (no adversary delay or query leakage)**: both party queries
+  (`onInput i q`) and backdoor queries (`onBackdoor q`) return immediately in a single activation
+  via `Cslib.memoize` over the shared association-list `cache`; honest party queries are never
+  forwarded to the backdoor.
+* **Security parameter stored in state**: because `IdealFunctionality` does not pass `κ` into
+  `onInput` or `onBackdoor`, `RandomOracleState` records `secParam := κ` at `init κ _`.
+* **Local setup vs. global setup (subroutine vs. simulated oracle)**: `fro` models a **local**
+  single-session random oracle. When `fro` is wired in as the fixed real-world subroutine via
+  `UC.compose`, `corruptRouter` and `fro.onBackdoor` expose only query evaluation (returning a
+  cached answer or sampling and recording a fresh one), with no cache-inspection or overwrite
+  operation. What makes `fro` local is that an ideal-world simulator realizing a higher-level
+  functionality simulates the hybrid protocol internally and may observe or program its own
+  private copy of the oracle cache. This contrasts with a shared global setup (framework in
+  `GlobalSetup.lean`; no global random oracle is defined there), which the environment queries
+  directly without simulator interposition; [CanettiDPW2007] studies that global-setup setting
+  and is cited here only for the contrast.
+* **Lawful equality contract and arbitrary sampler**: `fro` does not force `sample` to be uniform
+  (`froDyadic` specializes to single-call uniform `bits κ`-bit draws via `dyadicSample`, giving
+  `IsBounded 1`). Both `fro` and `froDyadic` require `[LawfulBEq Query]` so repeated queries hit
+  their cached entry (`evalRandomOracle_repeat`).
+* **Single implicit session and call budgets**: callers needing session-tagged queries can
+  instantiate the polymorphic `Query` parameter with a session-prefixed type.
+  `Protocol.PolyBounded` counts oracle calls and private coin draws only; local computation is
   unbounded.
+
+## How to audit this file
+
+See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. Any theorem over `fro` or
+`froDyadic` depends on `RandomOracleState`, `evalRandomOracle`, `Cslib.memoize`
+(`CslibFrontier/Foundations/Control/Monad/Memoize.lean`), `fro`, `dyadicSample`, and `froDyadic`
+below, plus the caller's `sample` or `bits` schedule (and note that sharing one local `fro`
+across independent sessions leaves this model).
 
 ## Main definitions
 
@@ -127,10 +177,9 @@ def froDyadic (n : ℕ) (Query : Type) [BEq Query] [LawfulBEq Query] (bits : ℕ
 
 /-- `dyadicSample` uses at most one uniform draw for every security parameter. -/
 theorem dyadicSample_isQueryBounded (bits : ℕ → ℕ) (κ : ℕ) :
-    (dyadicSample bits κ).IsQueryBounded 1 := by
-  simpa only [dyadicSample, ProbComp.unifFin, Nat.add_zero] using
-    (OracleComp.IsCostBounded.query (spec := unifSpec) (cost := fun _ => 1)
-      (2 ^ bits κ - 1)).bind fun x => OracleComp.IsCostBounded.pure x.val 0
+    (dyadicSample bits κ).IsQueryBounded 1 :=
+  (OracleComp.IsCostBounded.query (spec := unifSpec) (cost := fun _ => 1)
+    (2 ^ bits κ - 1)).bind_pure
 
 /-- Exact point-mass formula for `dyadicSample`: uniform on `{0, ..., 2 ^ bits κ - 1}`. -/
 theorem eval_dyadicSample_apply (bits : ℕ → ℕ) (κ y : ℕ) :
@@ -140,17 +189,12 @@ theorem eval_dyadicSample_apply (bits : ℕ → ℕ) (κ y : ℕ) :
       (PMF.uniformOfFintype (Fin (2 ^ bits κ - 1 + 1))).map Fin.val := by
     simp only [dyadicSample, ProbComp.eval_bind, ProbComp.eval_unifFin, ProbComp.eval_pure]
     rfl
-  rw [heval, PMF.map_apply]
+  rw [heval]
   split_ifs with hy
-  · let x₀ : Fin (2 ^ bits κ - 1 + 1) := ⟨y, by omega⟩
-    rw [tsum_eq_single x₀]
-    · simp [x₀, PMF.uniformOfFintype_apply, hcard]
-    · intro x hx
-      have hne : y ≠ x.val := fun h => hx (Fin.ext h.symm)
-      simp [hne]
-  · refine tsum_eq_zero_iff.mpr fun x => ?_
-    have hne : y ≠ x.val := by omega
-    simp [hne]
+  · rw [Cslib.Probability.PMF.map_apply_eq_of_unique _ (a₀ := ⟨y, by omega⟩) rfl
+      fun _ _ h => Fin.ext h]
+    simp [PMF.uniformOfFintype_apply, hcard]
+  · exact Cslib.Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun x _ h => hy (by omega)
 
 /-- Every outcome of `dyadicSample` has probability at most `2 ^ (-bits κ)`. -/
 theorem eval_dyadicSample_le (bits : ℕ → ℕ) (κ y : ℕ) :
@@ -186,19 +230,8 @@ theorem eval_evalRandomOracle {Query Value : Type} [BEq Query]
 theorem evalRandomOracle_isQueryBounded {Query Value : Type} [BEq Query]
     {sample : ℕ → Query → ProbComp Value} {B : ℕ}
     (hB : ∀ κ q, (sample κ q).IsQueryBounded B) (q : Query) (s : RandomOracleState Query Value) :
-    ((evalRandomOracle sample q).run s).IsQueryBounded B := by
-  change ((memoize (sample s.secParam) q s.cache) >>= fun (v, cache') =>
-    pure (v, { s with cache := cache' })).IsQueryBounded B
-  cases h : s.cache.lookup q with
-  | some v =>
-    rw [memoize_of_some _ _ _ _ h]
-    exact ((OracleComp.IsCostBounded.pure _ 0).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ B).mono (by omega)
-  | none =>
-    rw [memoize_of_none _ _ _ h]
-    exact (((hB s.secParam q).bind fun v =>
-      OracleComp.IsCostBounded.pure (v, (q, v) :: s.cache) 0).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+    ((evalRandomOracle sample q).run s).IsQueryBounded B :=
+  (OracleComp.IsCostBounded.memoize (sample s.secParam) q s.cache (hB s.secParam q)).bind_pure
 
 /-- `fro` has per-activation call budget `B` whenever its sampler makes at most `B` calls. -/
 theorem fro_isBounded (n : ℕ) {Query Value : Type} [BEq Query] [LawfulBEq Query]
@@ -207,8 +240,7 @@ theorem fro_isBounded (n : ℕ) {Query Value : Type} [BEq Query] [LawfulBEq Quer
     ((fro n sample).toProtocol κ C).IsBounded B := by
   refine ⟨OracleComp.IsCostBounded.pure _ B, fun q s => ?_⟩
   rcases q with ⟨_, q⟩ | q
-  · exact Machine.isQueryBounded_sample (((evalRandomOracle_isQueryBounded hB q s).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).mono (by omega))
+  · exact Machine.isQueryBounded_sample (evalRandomOracle_isQueryBounded hB q s).bind_pure
   · exact Machine.isQueryBounded_sample (evalRandomOracle_isQueryBounded hB q s)
 
 /-- `fro` has constant polynomial call budget `Polynomial.C B` when its sampler uses `≤ B` calls. -/

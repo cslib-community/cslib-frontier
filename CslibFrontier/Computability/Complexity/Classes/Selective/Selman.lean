@@ -13,9 +13,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.LeftSet
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Self-reducible and NP-hard P-selective sets: Selman's theorem
@@ -75,20 +73,12 @@ private def selectSearch {α : Type} (len : α → ℕ)
 binary witness tree using a Boolean selector to choose between the `true` and `false` children at
 each depth, and check the resulting leaf with `T.verify`. -/
 theorem mem_P_of_prefixSet_mem_PSel {α : Type} {enc : α ↪ List Bool} {A : Set α}
-    (T : WitnessTree enc A) (h : T.prefixSet ∈ PSel (encPair enc encBits)) : A ∈ P enc := by
+    (T : WitnessTree enc A) (h : T.prefixSet ∈ PSel (encProd enc encBits)) : A ∈ P enc := by
   obtain ⟨g, hg, hsel⟩ := mem_PSel_iff_bool.1 h
   let step (x : α) (u : List Bool) : List Bool :=
     u ++ [g ((x, u ++ [true]), (x, u ++ [false]))]
   have hstep : ComputableInPolyTime (fun p : α × List Bool => step p.1 p.2)
-      (encPair enc encBits) encBits := by
-    have hbit : ComputableInPolyTime (fun b : Bool => [b]) encBool encBits :=
-      ComputableInPolyTime.of_finite _
-    have htrue : ComputableInPolyTime (fun p : α × List Bool => (p.1, p.2 ++ [true]))
-        (encPair enc encBits) (encPair enc encBits) := by fun_prop
-    have hfalse : ComputableInPolyTime (fun p : α × List Bool => (p.1, p.2 ++ [false]))
-        (encPair enc encBits) (encPair enc encBits) := by fun_prop
-    exact ComputableInPolyTime.bitsAppend (ComputableInPolyTime.snd enc encBits)
-      (hbit.comp (hg.comp (htrue.prod hfalse)))
+      (encProd enc encBits) encBits := by polytime [step]
   have hlen_iter : ∀ x i, ((step x)^[i] []).length = i := fun x i => by
     induction i with
     | zero => rfl
@@ -97,8 +87,7 @@ theorem mem_P_of_prefixSet_mem_PSel {α : Type} {enc : α ↪ List Bool} {A : Se
     ComputableInPolyTime.iterateWith (par := id) (count := T.len) (init := fun _ => [])
       (step := step) .id' T.len_polytime (.const []) hstep T.len_polytime.polyBounded
       fun x i hi => by simpa [encBits_apply, hlen_iter x i] using hi
-  refine ⟨fun x => T.verify (x, selectSearch T.len g x),
-    T.verify_polytime.comp (ComputableInPolyTime.id'.prod hsearch), fun x => ?_⟩
+  refine ⟨fun x => T.verify (x, selectSearch T.len g x), by polytime, fun x => ?_⟩
   have hinv : ∀ i ≤ T.len x, x ∈ A → (x, (step x)^[i] []) ∈ T.prefixSet := by
     intro i hi hx
     induction i with
@@ -132,7 +121,7 @@ theorem mem_P_of_prefixSet_mem_PSel {α : Type} {enc : α ↪ List Bool} {A : Se
 polynomial time to `A` and `A ∈ PSel`, `T.prefixSet` is P-selective and `T` decides `A`. -/
 theorem mem_P_of_mem_PSel {α : Type} {enc : α ↪ List Bool} {A : Set α}
     (T : WitnessTree enc A)
-    (hred : PolyTimeReducible (encPair enc encBits) enc T.prefixSet A) (h : A ∈ PSel enc) :
+    (hred : PolyTimeReducible (encProd enc encBits) enc T.prefixSet A) (h : A ∈ PSel enc) :
     A ∈ P enc :=
   T.mem_P_of_prefixSet_mem_PSel (hred.mem_PSel h)
 

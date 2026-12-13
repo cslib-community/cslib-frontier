@@ -13,9 +13,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Instance.StepP
 public import CslibFrontier.Computability.Complexity.Classes.Space.Closure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.Reachability
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # AND/OR NCL configuration reachability is in PSPACE
@@ -102,31 +100,15 @@ private theorem computableInPolySpace_search :
     fun_prop
   have hedge : ComputableInPolyTime
       (fun q : (List Bool × List Bool) × Input => q.2.graph.checkStep q.1.1 q.1.2)
-      (encPair (encPair encBits encBits) encAndOrNCL) encBool := by
-    have := hg.comp (ComputableInPolyTime.snd (encPair encBits encBits) encAndOrNCL)
+      (encProd (encProd encBits encBits) encAndOrNCL) encBool := by
+    have := hg.comp (ComputableInPolyTime.snd (encProd encBits encBits) encAndOrNCL)
     fun_prop
   exact ComputableInPolySpace.reach (edge := fun x => x.graph.checkStep) (.of_polyTime hn)
     (.of_polyTime hn) (.of_polyTime hs) (.of_polyTime hd) (.of_polyTime hedge)
     fun x => ⟨rfl, length_fit x.initial.length x.target⟩
 
 private theorem computableInPolyTime_guard : ComputableInPolyTime guard encAndOrNCL encBool := by
-  have hg := computableInPolyTime_inputGraph
-  have hs := computableInPolyTime_inputStart
-  have ht := computableInPolyTime_inputTarget
-  have hw : ComputableInPolyTime (fun x : Input => x.graph.edgeCount) encAndOrNCL encNat := by
-    fun_prop
-  have hns : ComputableInPolyTime (fun x : Input => x.initial.length) encAndOrNCL encUnary := by
-    fun_prop
-  have hnt : ComputableInPolyTime (fun x : Input => x.target.length) encAndOrNCL encUnary := by
-    fun_prop
-  have hbs := ComputableInPolyTime.unary_to_binary.comp hns
-  have hbt := ComputableInPolyTime.unary_to_binary.comp hnt
-  have hsizeS := hbs.decide_eq' hw
-  have hsizeT := hbt.decide_eq' hw
-  have hv := AndOrGraph.computableInPolyTime_checkValid.comp hg
-  have hl := AndOrGraph.computableInPolyTime_checkLegal hg hs
-  exact ComputableInPolyTime.bool_and' hv
-    (ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and' hsizeS hsizeT) hl)
+  polytime [guard]
 
 private theorem decideConfig_eq_true_iff (x : Input) : decideConfig x = true ↔ x ∈ AndOrNCL := by
   simp only [decideConfig, guard, Bool.and_eq_true, decide_eq_true_eq]
@@ -148,7 +130,7 @@ private theorem decideConfig_eq_true_iff (x : Input) : decideConfig x = true ↔
 including graphs with loops. -/
 theorem AndOrNCL_mem_PSPACE : AndOrNCL ∈ PSPACE encAndOrNCL := by
   have hand : ComputableInPolyTime (fun p : Bool × Bool => p.1 && p.2)
-      (encPair encBool encBool) encBool := by fun_prop
+      (encProd encBool encBool) encBool := by fun_prop
   have hf : ComputableInPolySpace decideConfig encAndOrNCL encBool :=
     (ComputableInPolySpace.of_polyTime hand).comp
       ((ComputableInPolySpace.of_polyTime computableInPolyTime_guard).prod

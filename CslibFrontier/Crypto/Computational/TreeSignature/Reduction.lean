@@ -91,17 +91,17 @@ private theorem exists_signInput_length_bound (S : IndexedSignatureScheme) :
       ComputableInPolyTime pkB encUnary encUnary ∧
       ∀ n, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support, ∀ u ≤ 1, ∀ msg,
         TreeMsg S n msg →
-        (encPair encBits (encPair encUnary encBits) (keys.2, u, msg)).length + 1 ≤
+        (encProd encBits (encProd encUnary encBits) (keys.2, u, msg)).length + 1 ≤
           3 * pkB n + n + 5 := by
   obtain ⟨ck, dk, hkgLen⟩ := S.keyGen_ppt.length_le
   simp only [encUnary_apply, List.length_replicate] at hkgLen
   refine ⟨fun n => ck * (n + 1) ^ dk, by fun_prop, fun n keys hkeys u hu msg hmsg => ?_⟩
   have hskLen : keys.2.length ≤ ck * (n + 1) ^ dk :=
-    (length_le_encPair_right encBits encBits keys).trans (hkgLen n keys hkeys)
+    (length_le_encProd_right encBits encBits keys).trans (hkgLen n keys hkeys)
   have hmsgLen : msg.length ≤ ck * (n + 1) ^ dk + n := by
     rcases hmsg with rfl | ⟨keys', hkeys', rfl⟩
     · omega
-    · have hk' := (length_le_encPair_left encBits encBits keys').trans (hkgLen n keys' hkeys')
+    · have hk' := (length_le_encProd_left encBits encBits keys').trans (hkgLen n keys' hkeys')
       simp only [encBits_apply] at hk'
       omega
   enc_len
@@ -115,16 +115,16 @@ theorem length_signInput (path : List Bool) (u : ℕ) :
 
 theorem keyInput_injective : Function.Injective keyInput := by
   intro p q h
-  exact (Prod.mk.inj ((encPair encBool encBits).injective h)).2
+  exact (Prod.mk.inj ((encProd encBool encBits).injective h)).2
 
 theorem signInput_injective {p q : List Bool} {u v : ℕ} (h : signInput p u = signInput q v) :
     p = q ∧ u = v :=
-  Prod.mk.inj (Prod.mk.inj ((encPair encBool (encPair encBits encUnary)).injective h)).2
+  Prod.mk.inj (Prod.mk.inj ((encProd encBool (encProd encBits encUnary)).injective h)).2
 
 theorem keyInput_ne_signInput (p q : List Bool) (u : ℕ) : keyInput p ≠ signInput q u := by
   intro h
   have hu := congrArg undelimit h
-  simp only [keyInput, signInput, encPair_apply, undelimit_delimit_append] at hu
+  simp only [keyInput, signInput, encProd_apply, undelimit_delimit_append] at hu
   exact Bool.false_ne_true (encBool.injective hu)
 
 theorem padRequest_keyInput_injective {M d : ℕ} (hM : 2 * d + 4 ≤ M) {p q : List Bool}
@@ -291,7 +291,7 @@ once any leaf is sampled twice. -/
 @[expose] noncomputable def lazyTreeGame (S : IndexedSignatureScheme) (depth : ℕ → ℕ)
     (adversary : Forger) (n : ℕ) : ProbComp Bool := do
   let root ← S.keyGen n
-  let pk := encPair encUnary encBits (n, root.1)
+  let pk := encProd encUnary encBits (n, root.1)
   let init : LazyTreeState := ⟨⟨[([], root)], []⟩, ⟨[], [], false⟩⟩
   let (msig, state) ← (OracleComp.interpret
     (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
@@ -330,7 +330,7 @@ abbrev PlantedState := TreeState PlantedCaches
 
 /-- Assign `path` its cached slot or the next available slot `min visited.length cap`. -/
 @[expose] def visitNodeM (cap : ℕ) (path : List Bool) (visited : NodeSlotCache) :
-    WordOracleComp Unit (ℕ × NodeSlotCache) :=
+    FunctionOracleComp Unit (ℕ × NodeSlotCache) :=
   memoize (fun _ => pure (min visited.length cap)) path visited
 
 /-- Produce an edge signature at slot `idx` and index `u` on `msg`, querying the external indexed
@@ -338,9 +338,9 @@ signing oracle when `idx = target` and running `S.sign` locally otherwise, cappe
 bits. -/
 @[expose] noncomputable def signEdgeRaw (S : IndexedSignatureScheme)
     (keys : List (List Bool × List Bool)) (target sigCap idx u : ℕ) (msg : List Bool) :
-    WordOracleComp Unit (List Bool) :=
+    FunctionOracleComp Unit (List Bool) :=
   if idx = target then
-    List.take sigCap <$> ProbOracleComp.query ((), encPair encUnary encBits (u, msg))
+    List.take sigCap <$> ProbOracleComp.query ((), encProd encUnary encBits (u, msg))
   else
     List.take sigCap <$> ProbOracleComp.sample (S.sign (keys.getD idx ([], [])).2 u msg)
 
@@ -348,7 +348,7 @@ bits. -/
 @[expose] noncomputable def signEdgeM (S : IndexedSignatureScheme)
     (keys : List (List Bool × List Bool)) (target sigCap : ℕ) (path : List Bool) (idx u : ℕ)
     (msg : List Bool) (edges : EdgeSigCache) :
-    WordOracleComp Unit (List Bool × EdgeSigCache) :=
+    FunctionOracleComp Unit (List Bool × EdgeSigCache) :=
   memoize (fun _ => signEdgeRaw S keys target sigCap idx u msg) (path, u) edges
 
 /-- Certification-chain prefix state referencing node keys by their slot index `slot`. -/
@@ -374,7 +374,7 @@ structure PlantedCertState where
 /-- One step of planted certification along `leaf`. -/
 @[expose] noncomputable def certifyStepPlanted (S : IndexedSignatureScheme)
     (keys : List (List Bool × List Bool)) (target sigCap : ℕ) (leaf : List Bool)
-    (state : PlantedCertState) : WordOracleComp Unit PlantedCertState := do
+    (state : PlantedCertState) : FunctionOracleComp Unit PlantedCertState := do
   let ⟨⟨node, idx, certs⟩, ⟨visited, edges⟩⟩ := state
   let bit := leaf.getD node.length false
   let childPath := node ++ [bit]
@@ -386,7 +386,7 @@ structure PlantedCertState where
 /-- Certify `depth n - 1` steps from the root `[]` at slot `0` using planted keys. -/
 @[expose] noncomputable def certifyPlanted (S : IndexedSignatureScheme) (depth : ℕ → ℕ)
     (keys : List (List Bool × List Bool)) (target sigCap n : ℕ) (leaf : List Bool)
-    (caches : PlantedCaches) : WordOracleComp Unit PlantedCertState :=
+    (caches : PlantedCaches) : FunctionOracleComp Unit PlantedCertState :=
   OracleComp.iterate (depth n - 1) (certifyStepPlanted S keys target sigCap leaf)
     ⟨⟨[], 0, []⟩, caches⟩
 
@@ -395,7 +395,7 @@ aborting with `[]` on leaf collisions, and delegating signatures at slot `target
 indexed signing oracle. -/
 @[expose] noncomputable def plantedTreeHandler (S : IndexedSignatureScheme) (depth : ℕ → ℕ)
     (keys : List (List Bool × List Bool)) (target sigCap n : ℕ) (request : Unit × List Bool) :
-    StateT PlantedState (WordOracleComp Unit) (List Bool) := fun state =>
+    StateT PlantedState (FunctionOracleComp Unit) (List Bool) := fun state =>
   let msg := request.2
   let ⟨⟨visited, edges⟩, ⟨queried, seenLeaves, bad⟩⟩ := state
   if msg.length = n then
@@ -436,7 +436,7 @@ final message signature `(u, msg, last)` (when at depth `d - 1`). -/
     (depth slotBound sigCap : ℕ → ℕ) (adversary : Forger) (target : ℕ) : IndexedForger :=
   fun n vk => do
     let keys ← ProbOracleComp.sample (plantNodeKeys S slotBound n target vk)
-    let pk := encPair encUnary encBits (n, (keys.getD 0 ([], [])).1)
+    let pk := encProd encUnary encBits (n, (keys.getD 0 ([], [])).1)
     let (msig, state) ← (OracleComp.interpret
       (OracleComp.sumHandler (fun j => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin j)))
         (plantedTreeHandler S depth keys target (sigCap n) n))

@@ -119,7 +119,9 @@ vertices. -/
 theorem eqvGen_of_mem_cons {r : α → α → Prop} :
     ∀ {a : α} {l : List α}, (∀ e ∈ (a :: l).consecutivePairs, Relation.EqvGen r e.1 e.2) →
       ∀ y ∈ a :: l, Relation.EqvGen r a y
-  | a, [], _, y, hy => by rw [List.mem_singleton.mp hy]; exact .refl _
+  | a, [], _, y, hy => by
+      rw [List.mem_singleton.mp hy]
+      exact .refl _
   | a, b :: l, h, y, hy => by
     rcases List.mem_cons.mp hy with rfl | hy
     · exact .refl _
@@ -162,10 +164,10 @@ structure IsEulerCircuit (H : List (α × α)) (u : α) (w : List α) : Prop whe
   /-- The walk uses the edges of `H`, each once, in either direction. -/
   perm : (w.consecutivePairs.map undirected).Perm (H.map undirected)
 
-/-- **Euler's theorem, necessity of connectivity**: every edge of a multigraph with an Euler
-circuit from `u` is connected to `u`. -/
-theorem eqvGen_of_isEulerCircuit {H : List (α × α)} {u : α} {w : List α}
-    (h : IsEulerCircuit H u w) : ∀ e ∈ H, Relation.EqvGen (fun a b => (a, b) ∈ H) e.1 u := by
+/-- Every vertex visited by an Euler circuit from `u` is connected to `u` by edges of `H`. -/
+theorem eqvGen_mem_of_isEulerCircuit {H : List (α × α)} {u : α} {w : List α}
+    (h : IsEulerCircuit H u w) {v : α} (hv : v ∈ w) :
+    Relation.EqvGen (fun a b => (a, b) ∈ H) v u := by
   obtain ⟨w', rfl⟩ := List.head?_eq_some_iff.mp h.head
   have hstep :
       ∀ e ∈ (u :: w').consecutivePairs, Relation.EqvGen (fun a b => (a, b) ∈ H) e.1 e.2 := by
@@ -174,12 +176,18 @@ theorem eqvGen_of_isEulerCircuit {H : List (α × α)} {u : α} {w : List α}
     simp only [undirected_mk, Sym2.eq_iff] at hce
     rcases hce with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
     exacts [.rel _ _ hcd, .symm _ _ (.rel _ _ hcd)]
+  exact .symm _ _ (eqvGen_of_mem_cons hstep v hv)
+
+/-- **Euler's theorem, necessity of connectivity**: every edge of a multigraph with an Euler
+circuit from `u` is connected to `u`. -/
+theorem eqvGen_of_isEulerCircuit {H : List (α × α)} {u : α} {w : List α}
+    (h : IsEulerCircuit H u w) : ∀ e ∈ H, Relation.EqvGen (fun a b => (a, b) ∈ H) e.1 u := by
   intro ⟨a, b⟩ he
   obtain ⟨⟨c, d⟩, hf, hfe⟩ := List.mem_map.mp (h.perm.symm.subset (List.mem_map_of_mem he))
   simp only [undirected_mk, Sym2.eq_iff] at hfe
   rcases hfe with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-  · exact .symm _ _ (eqvGen_of_mem_cons hstep _ (List.fst_mem_of_mem_consecutivePairs hf))
-  · exact .symm _ _ (eqvGen_of_mem_cons hstep _ (List.snd_mem_of_mem_consecutivePairs hf))
+  · exact eqvGen_mem_of_isEulerCircuit h (List.fst_mem_of_mem_consecutivePairs hf)
+  · exact eqvGen_mem_of_isEulerCircuit h (List.snd_mem_of_mem_consecutivePairs hf)
 
 /-- An Euler circuit from `u` visits every vertex connected to `u` by edges of `H`. -/
 theorem mem_of_isEulerCircuit {H : List (α × α)} {u : α} {w : List α} (h : IsEulerCircuit H u w)
@@ -192,14 +200,9 @@ theorem mem_of_isEulerCircuit {H : List (α × α)} {u : α} {w : List α} (h : 
     simp only [undirected_mk, Sym2.eq_iff] at hfe
     rcases hfe with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
     exacts [hf12, hf12.symm]
-  suffices ∀ a b, Relation.EqvGen (fun a b => (a, b) ∈ H) a b → (a ∈ w ↔ b ∈ w) from
-    (this x u hx).2 (List.mem_of_mem_head? h.head)
-  intro a b hab
-  induction hab with
-  | rel a b hab => exact ⟨fun _ => (hedge _ hab).2, fun _ => (hedge _ hab).1⟩
-  | refl => exact Iff.rfl
-  | symm _ _ _ ih => exact ih.symm
-  | trans _ _ _ _ _ ih1 ih2 => exact ih1.trans ih2
+  refine (congrArg (Quot.lift (· ∈ w) fun a b hab => propext ?_) (Quot.eqvGen_sound hx)).mpr
+    (List.mem_of_mem_head? h.head)
+  exact ⟨fun _ => (hedge _ hab).2, fun _ => (hedge _ hab).1⟩
 
 /-- For a symmetric weight `δ`, an Euler circuit of `H` weighs as much as `H`. -/
 theorem sum_map_consecutivePairs_eq {β : Type*} [AddCommMonoid β] {δ : α → α → β}
@@ -260,8 +263,10 @@ theorem degree_consecutivePairs_cons (a : α) (l : List α) (x : α) :
     rw [List.consecutivePairs_cons_cons, degree_cons, List.getLast_cons_cons, List.count_cons]
     simp only [ends, beq_iff_eq] at this ⊢
     rcases eq_or_ne x a with rfl | h
-    · simp only [ite_true] at this ⊢; omega
-    · simp only [h, ite_false, Ne.symm h] at this ⊢; omega
+    · simp only [ite_true] at this ⊢
+      omega
+    · simp only [h, ite_false, Ne.symm h] at this ⊢
+      omega
 
 /-- **Euler's theorem, necessity of even degrees**: a multigraph with an Euler circuit has only
 vertices of even degree. -/
@@ -362,12 +367,15 @@ theorem walkFrom_spec (fuel : ℕ) (H : List (α × α)) (u t : α) (hfuel : H.l
     obtain rfl : u = t := by_contra fun h => by simpa [h, hdeg] using hpar u
     refine ⟨rfl, rfl, by simp, fun y => ?_⟩
     change degree H y % 2 = 0
-    have := hpar y; split_ifs at this <;> omega
+    have := hpar y
+    split_ifs at this <;> omega
   | case3 fuel H u e hfind r ih =>
     have he : e ∈ H := List.mem_of_find?_eq_some hfind
     have hte : touches u e = true := List.find?_some hfind
     have hperm : H.Perm (e :: H.erase e) := List.perm_cons_erase he
-    have hlen : (H.erase e).length ≤ fuel := by rw [List.length_erase_of_mem he]; omega
+    have hlen : (H.erase e).length ≤ fuel := by
+      rw [List.length_erase_of_mem he]
+      omega
     have hpar' : ∀ y, (degree (H.erase e) y + (if y = other u e then 1 else 0) +
         (if y = t then 1 else 0)) % 2 = 0 := by
       intro y
@@ -403,27 +411,22 @@ theorem eq_nil_of_forall_not_touches {H R : List (α × α)} {w : List α} {u : 
     (hconn : ∀ e ∈ H, Relation.EqvGen (fun a b => (a, b) ∈ H) e.1 u)
     (hperm : (H.map undirected).Perm ((w.consecutivePairs ++ R).map undirected))
     (hnt : ∀ x ∈ w, ∀ e ∈ R, touches x e = false) : R = [] := by
-  have key : ∀ y z, Relation.EqvGen (fun a b => (a, b) ∈ H) y z → (y ∈ w ↔ z ∈ w) := by
-    intro y z h
-    induction h with
-    | rel a b hab =>
-      obtain ⟨⟨f1, f2⟩, hf, hfe⟩ := List.mem_map.mp (hperm.subset (List.mem_map_of_mem hab))
-      simp only [undirected_mk, Sym2.eq_iff] at hfe
-      rcases List.mem_append.mp hf with hf | hf
-      · have hf1 := List.fst_mem_of_mem_consecutivePairs hf
-        have hf2 := List.snd_mem_of_mem_consecutivePairs hf
-        rcases hfe with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp_all
-      · have n1 : f1 ∉ w := fun hm => by simpa [touches] using hnt f1 hm _ hf
-        have n2 : f2 ∉ w := fun hm => by simpa [touches] using hnt f2 hm _ hf
-        rcases hfe with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp [n1, n2]
-    | refl => exact Iff.rfl
-    | symm _ _ _ ih => exact ih.symm
-    | trans _ _ _ _ _ ih1 ih2 => exact ih1.trans ih2
+  have hinv (a b : α) (hab : (a, b) ∈ H) : a ∈ w ↔ b ∈ w := by
+    obtain ⟨⟨f1, f2⟩, hf, hfe⟩ := List.mem_map.mp (hperm.subset (List.mem_map_of_mem hab))
+    simp only [undirected_mk, Sym2.eq_iff] at hfe
+    rcases List.mem_append.mp hf with hf | hf
+    · have hf1 := List.fst_mem_of_mem_consecutivePairs hf
+      have hf2 := List.snd_mem_of_mem_consecutivePairs hf
+      rcases hfe with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp_all
+    · have n1 : f1 ∉ w := fun hm => by simpa [touches] using hnt f1 hm _ hf
+      have n2 : f2 ∉ w := fun hm => by simpa [touches] using hnt f2 hm _ hf
+      rcases hfe with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp [n1, n2]
   rcases R with _ | ⟨⟨c, d⟩, R'⟩
   · rfl
   · obtain ⟨⟨a, b⟩, hh, hhe⟩ :=
       List.mem_map.mp (hperm.symm.subset (a := undirected (c, d)) (by simp))
-    have hfa := hnt a ((key _ _ (hconn _ hh)).mpr hu) (c, d) List.mem_cons_self
+    have hfa := hnt a ((congrArg (Quot.lift (· ∈ w) fun a b hab => propext (hinv a b hab))
+      (Quot.eqvGen_sound (hconn _ hh))).mpr hu) (c, d) List.mem_cons_self
     rw [undirected_mk, undirected_mk, Sym2.eq_iff] at hhe
     rcases hhe with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp [touches] at hfa
 
@@ -463,7 +466,9 @@ theorem eulerLoop_spec {H : List (α × α)} {u : α}
     obtain ⟨e, he, hte⟩ := List.any_eq_true.mp hxR
     have hpar : ∀ y,
         (degree R y + (if y = x then 1 else 0) + (if y = x then 1 else 0)) % 2 = 0 :=
-      fun y => by have := h4 y; split_ifs <;> omega
+      fun y => by
+        have := h4 y
+        split_ifs <;> omega
     obtain ⟨s1, s2, s3, s4⟩ := walkFrom_spec R.length R x x le_rfl hpar
     obtain ⟨A, B, hw, hsp⟩ := exists_splice (walkFrom R.length R x).1 hxw
     have hlt := length_walkFrom_snd_lt (List.length_pos_of_mem he) he hte

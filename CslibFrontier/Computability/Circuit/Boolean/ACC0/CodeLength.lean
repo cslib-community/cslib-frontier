@@ -11,12 +11,13 @@ public import CslibFrontier.Computability.Circuit.Boolean.ACC0.UniversalSimulati
 public import CslibFrontier.Computability.Circuit.Boolean.ModGates
 public import CslibFrontier.Computability.Circuit.Boolean.Multiplicity
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
+public import CslibFrontier.Computability.Circuit.FanIn
 public import CslibFrontier.Computability.Circuit.MapLines
 import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
+import CslibFrontier.Computability.Circuit.Encoding.MapOp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Fintype.Fin
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 
@@ -35,7 +36,8 @@ a code of length polynomial in its inputs, gates, outputs and fan-in
 same size and no larger depth whose code has polynomial length
 (`Unbounded.exists_length_encCode_le`). Hardwiring a prefix into small circuits for a language, or
 the encoding of a circuit into small circuits for circuit evaluation, then gives circuits of depth
-one larger whose codes have polynomial length (`Unbounded.exists_hardwirePrefix_code_le`,
+one larger whose codes have length polynomial in the size bound, so polynomial for polynomial size
+and quasi-polynomial for quasi-polynomial size (`Unbounded.exists_hardwirePrefix_code_le`,
 `Unbounded.exists_computes_code_le`).
 
 ## Main definitions
@@ -50,13 +52,17 @@ one larger whose codes have polynomial length (`Unbounded.exists_hardwirePrefix_
   `Cslib.Circuits.Boolean.Unbounded.depth_modCircuit_le`,
   `Cslib.Circuits.Boolean.Unbounded.arity_lines_modCircuit_le`: the function, the size and the depth
   bound are kept, and every fan-in is at most `q * (n + s)`.
-* `Cslib.Circuits.Boolean.Unbounded.length_encCode_le_of_arity_le`: the code length of a circuit of
-  bounded fan-in.
+* `Cslib.Circuits.Boolean.Unbounded.length_encCode_le_of_arity_le`,
+  `Cslib.Circuits.Boolean.Unbounded.length_encCode_le_of_totalFanIn`,
+  `Cslib.Circuits.Boolean.Unbounded.length_encExtCircuit_le_of_fanInAtMost`,
+  `Cslib.Circuits.Boolean.Unbounded.length_encCircuit_le_of_fanInAtMost`: code and circuit encoding
+  length bounds from bounded fan-in or total fan-in.
 * `Cslib.Circuits.Boolean.Unbounded.exists_length_encCode_le`: every `AC⁰[q]` circuit has an
   equivalent one of the same size, no larger depth and polynomial code length.
-* `Cslib.Circuits.Boolean.Unbounded.exists_hardwirePrefix_code_le`: polynomial-size depth-`d`
-  circuits for a language give, for every prefix, circuits of depth `d + 1` for the language with
-  the prefix hardwired, whose codes are polynomial in the prefix length and the number of inputs.
+* `Cslib.Circuits.Boolean.Unbounded.exists_hardwirePrefix_code_le_of_circuit`,
+  `Cslib.Circuits.Boolean.Unbounded.exists_hardwirePrefix_code_le`: hardwiring a prefix into a
+  single depth-`d` circuit (or a circuit family of size `s`) gives circuits of depth `d + 1` whose
+  codes are polynomial in the prefix length, the number of inputs and the size.
 * `Cslib.Circuits.Boolean.Unbounded.exists_computes_code_le`: the same for De Morgan circuits,
   from circuits for `circuitEvalLanguage`.
 -/
@@ -228,12 +234,11 @@ theorem length_encCode_le_of_arity_le (c : Circuit extSignature n m) {F : ℕ}
     have hop : (encExtOp line.op).length ≤ 3 * F + 3 := by
       have h := toNat_le_arity line.op
       have hFk : extSignature.Arity line.op ≤ F := hF k
-      simp only [encExtOp, Function.Embedding.coeFn_mk, encUnary_apply, List.length_replicate]
-      omega
+      enc_len [encExtOp, Function.Embedding.coeFn_mk]
     have hargs : (encList encNat line.code.2).length ≤ F * (2 * L + 1) := by
       have h := length_encList_encNat_wires_le line.wires fun j => hwire (line.wires j)
       exact h.trans (Nat.mul_le_mul_right _ (hF k))
-    rw [Circuit.encGate, length_encPair, Line.code_fst]
+    rw [Circuit.encGate, length_encProd, Line.code_fst]
     nlinarith
   have hgates := length_encList_le (Circuit.encGate encExtOp) c.code.1
     (b := 7 * ((F + 1) * (L + 1))) fun gate hg => by
@@ -246,7 +251,7 @@ theorem length_encCode_le_of_arity_le (c : Circuit extSignature n m) {F : ℕ}
       length_encList_encNat_wires_le c.outputs fun j => hwire (c.outputs j)
   have hLP : 2 * L + 1 ≤ 2 * ((F + 1) * (L + 1)) := by nlinarith
   have hP : 1 ≤ (F + 1) * (L + 1) := Nat.one_le_iff_ne_zero.2 (by positivity)
-  rw [Circuit.encCode, length_encPair,
+  rw [Circuit.encCode, length_encProd,
     show 32 * (F + 1) * (L + 1) * (c.size + m + 1) =
       32 * ((F + 1) * (L + 1)) * (c.size + m + 1) by ring]
   generalize (F + 1) * (L + 1) = P at hgates hLP hP ⊢
@@ -254,6 +259,60 @@ theorem length_encCode_le_of_arity_le (c : Circuit extSignature n m) {F : ℕ}
     nlinarith [Nat.mul_le_mul_left c.size hP]
   have hm : m * (2 * L + 1) ≤ 2 * (m * P) := by nlinarith [Nat.mul_le_mul_left m hLP]
   nlinarith
+
+/-- The code of a circuit over `extSignature` has length bounded in terms of its size, output
+count, and total fan-in. -/
+theorem length_encCode_le_of_totalFanIn (c : Circuit extSignature n m) :
+    (Circuit.encCode encExtOp c.code).length ≤
+      32 * (c.size + m + 1) * (c.totalFanIn + 1) * (n + c.size + 2) := by
+  have h := length_encCode_le_of_arity_le c (Program.fanInAtMost_iff.1 c.fanInAtMost_totalFanIn)
+  have hcomm : 32 * (c.totalFanIn + 1) * (n + c.size + 1) * (c.size + m + 1) =
+      32 * (c.size + m + 1) * (c.totalFanIn + 1) * (n + c.size + 1) := by
+    ac_rfl
+  exact (h.trans_eq hcomm).trans (Nat.mul_le_mul_left _ (by omega))
+
+/-- Canonical encoding length of a single-output `extSignature` circuit with bounded fan-in. -/
+theorem length_encExtCircuit_le_of_fanInAtMost {K : ℕ} (c : Circuit extSignature n 1)
+    (hfan : c.FanInAtMost K) :
+    (encExtCircuit 1 ⟨n, c⟩).length ≤
+      2 * n + 1 + 32 * (K + 1) * (n + c.size + 1) * (c.size + 2) := by
+  have h := length_encCode_le_of_arity_le c (Program.fanInAtMost_iff.1 hfan)
+  have h' : (Circuit.encCode encExtOp c.code).length ≤
+      32 * (K + 1) * (n + c.size + 1) * (c.size + 2) := by
+    simpa only [show c.size + 1 + 1 = c.size + 2 by omega] using h
+  have hpair : (encExtCircuit 1 ⟨n, c⟩).length =
+      2 * n + 1 + (Circuit.encCode encExtOp c.code).length := by
+    rw [encExtCircuit, Circuit.encCircuit_apply]
+    enc_len
+  omega
+
+/-- Canonical encoding length of a single-output `Unbounded.signature` circuit with bounded
+fan-in. -/
+theorem length_encCircuit_le_of_fanInAtMost {K : ℕ} (c : Circuit signature n 1)
+    (hfan : c.FanInAtMost K) :
+    (encCircuit 1 ⟨n, c⟩).length ≤
+      2 * n + 1 + 32 * (K + 1) * (n + c.size + 1) * (c.size + 2) := by
+  have hop (op : Op) : (encOp op).length ≤ (encExtOp (toExt op)).length := by
+    change (encOp op).length ≤ (encExtOp (ExtOp.ac op)).length
+    cases op <;> enc_len [encOp, encExtOp, Function.Embedding.coeFn_mk, Op.toNat, ExtOp.toNat]
+  have hle_ext : (encCircuit 1 ⟨n, c⟩).length ≤ (encExtCircuit 1 ⟨n, c.mapOp toExt⟩).length := by
+    simp only [encCircuit, encExtCircuit, Circuit.encCircuit_apply, Circuit.code_mapOp,
+      Circuit.encCode, length_encProd, length_encList, List.map_map]
+    have hsum := List.sum_le_sum (l := c.code.1) fun g _ =>
+      show 2 * (2 * (encOp g.1).length + 1 + (g.2.map fun a => 2 * (encNat a).length + 1).sum) + 1 ≤
+        2 * (2 * (encExtOp (toExt g.1)).length + 1 +
+          (g.2.map fun a => 2 * (encNat a).length + 1).sum) + 1 by
+      have := hop g.1
+      omega
+    exact Nat.add_le_add_left
+      (Nat.add_le_add_right (Nat.add_le_add_right (Nat.mul_le_mul_left 2 hsum) 1) _) _
+  have hfan_ext : (c.mapOp toExt).FanInAtMost K := by
+    change (c.program.mapOp toExt).FanInAtMost K
+    rw [Program.fanInAtMost_iff]
+    intro k
+    rw [Program.lines_mapOp]
+    exact Program.fanInAtMost_iff.1 hfan k
+  exact hle_ext.trans (length_encExtCircuit_le_of_fanInAtMost (c.mapOp toExt) hfan_ext)
 
 /-- **Every `AC⁰[q]` circuit has a short code**, for `0 < q`: an equivalent circuit of the same size
 and no larger depth whose code has length at most `32 (q (n + s) + 1) (n + s + 1) (s + m + 1)` for
@@ -269,65 +328,77 @@ theorem exists_length_encCode_le {q : ℕ} (hq : 0 < q) (C : Circuit extSignatur
 
 /-! ### Hardwired circuits with short codes -/
 
-/-- **Hardwiring a prefix into small circuits gives short codes.** Suppose a language `L` has
-circuits of depth at most `d` and polynomially bounded size over the extended basis with `MOD_q`
-gates, `0 < q`. Then there are `c` and `k` such that, for every prefix `p` and every number `r` of
-live inputs, some circuit `W` of depth at most `d + 1` on `r` inputs has the value `p ++ v ∈ L` at
-every input `v` and a code of length at most `c * (|p| + r + 1) ^ k`: hardwire `p` into the circuit
-at length `|p| + r` and normalize its fan-in (`exists_length_encCode_le`). -/
-theorem exists_hardwirePrefix_code_le {q d : ℕ} (hq : 0 < q) {L : Language Bool} {s : ℕ → ℕ}
-    (hs : PolynomiallyBounded s)
-    (hL : ∀ N, ∃ C : Circuit extSignature N 1,
-      C.Computes (extInterpretation (modGate q)) (single (L.slice N)) ∧
-      C.depth ≤ d ∧ C.size ≤ s N) :
-    ∃ c k : ℕ, ∀ (p : List Bool) (r : ℕ), ∃ W : Circuit extSignature r 1,
+/-- **Hardwiring a prefix into a single `AC⁰[q]` circuit gives a short code**: given a circuit `C`
+computing `L.slice (|p| + r)` over the extended basis with `MOD_q` gates (`0 < q`), hardwiring `p`
+and normalizing fan-in gives a depth-`≤ C.depth + 1` circuit on `r` inputs computing `p ++ v ∈ L`
+whose code has length at most `512 * (3 * q + 1) * (|p| + r + C.size + 1) ^ 3`. -/
+theorem exists_hardwirePrefix_code_le_of_circuit {q : ℕ} (hq : 0 < q) {L : Language Bool}
+    (p : List Bool) (r : ℕ) (C : Circuit extSignature (p.length + r) 1)
+    (hC : C.Computes (extInterpretation (modGate q)) (single (L.slice (p.length + r)))) :
+    ∃ W : Circuit extSignature r 1,
       (∀ v : BitString r,
         W.eval (extInterpretation (modGate q)) v 0 = true ↔ p ++ List.ofFn v ∈ L) ∧
-      W.depth ≤ d + 1 ∧
-      (Circuit.encCode encExtOp W.code).length ≤ c * (p.length + r + 1) ^ k := by
-  obtain ⟨cs, ks, hs_le⟩ := polynomiallyBounded_iff_le.1 hs
-  let P : ℕ → ℕ := fun N => cs * (N + 1) ^ ks + 2
-  let B : ℕ → ℕ := fun N => 32 * (q * (N + P N) + 1) * (N + P N + 1) * (P N + 1 + 1)
-  have hB : PolynomiallyBounded B := by dsimp only [B, P]; fun_prop
-  obtain ⟨cB, kB, hB_le⟩ := polynomiallyBounded_iff_le.1 hB
-  refine ⟨cB, kB, fun p r => ?_⟩
-  obtain ⟨C, hC, hCd, hCs⟩ := hL (p.length + r)
-  obtain ⟨W, hWe, hWs, hWd, hWc⟩ := exists_length_encCode_le hq (hardwirePrefix toExt p C)
-  refine ⟨W, fun v => ?_,
-    hWd.trans ((depth_hardwirePrefix_le _ _ _).trans (Nat.add_le_add_right hCd 1)), ?_⟩
+      W.depth ≤ C.depth + 1 ∧
+      (Circuit.encCode encExtOp W.code).length ≤
+        512 * (3 * q + 1) * (p.length + r + C.size + 1) ^ 3 := by
+  obtain ⟨W, hWe, -, hWd, hWc⟩ := exists_length_encCode_le hq (hardwirePrefix toExt p C)
+  refine ⟨W, fun v => ?_, hWd.trans (depth_hardwirePrefix_le _ _ _), ?_⟩
   · classical
     rw [hWe, eval_hardwirePrefix,
       congrFun (hC (BitString.ofList (p.length + r) (p ++ List.ofFn v))) 0]
     simp only [single, Language.slice]
     rw [BitString.ofFn_ofList (by simp), decide_eq_true_eq]
-  · have hS : (hardwirePrefix toExt p C).size ≤ P (p.length + r) := by
-      rw [size_hardwirePrefix]
-      have := hCs.trans (hs_le (p.length + r))
-      dsimp only [P]
-      omega
-    have hr : r ≤ p.length + r := Nat.le_add_left _ _
+  · have hS : (hardwirePrefix toExt p C).size = C.size + 2 := size_hardwirePrefix toExt p C
+    set S := (hardwirePrefix toExt p C).size
+    set u := p.length + r + C.size + 1 with hu
+    have hqu : q * (r + S) ≤ q * (2 * u) := Nat.mul_le_mul_left _ (by omega)
+    have h1 : q * (r + S) + 1 ≤ (3 * q + 1) * u := by nlinarith
     calc (Circuit.encCode encExtOp W.code).length
-        ≤ 32 * (q * (r + (hardwirePrefix toExt p C).size) + 1) *
-            (r + (hardwirePrefix toExt p C).size + 1) *
-            ((hardwirePrefix toExt p C).size + 1 + 1) := hWc
-      _ ≤ B (p.length + r) := by dsimp only [B]; gcongr
-      _ ≤ cB * (p.length + r + 1) ^ kB := hB_le _
+        ≤ 32 * (q * (r + S) + 1) * (r + S + 1) * (S + 1 + 1) := hWc
+      _ ≤ 32 * ((3 * q + 1) * u) * (4 * u) * (4 * u) := by
+          gcongr <;> omega
+      _ = 512 * (3 * q + 1) * u ^ 3 := by ring
+
+/-- **Hardwiring a prefix into small circuits gives short codes.** Suppose a language `L` has
+circuits of depth at most `d` and size at most `s N` at length `N` over the extended basis with
+`MOD_q` gates, `0 < q`. Then there is `c` such that, for every prefix `p` and every number `r` of
+live inputs, some circuit `W` of depth at most `d + 1` on `r` inputs has the value `p ++ v ∈ L` at
+every input `v` and a code of length at most `c * (|p| + r + s (|p| + r) + 1) ^ 3`: hardwire `p`
+into the circuit at length `|p| + r` and normalize its fan-in (`exists_length_encCode_le`). The
+bound is polynomial in `s`, so polynomially bounded `s` gives codes of polynomial length and
+quasi-polynomially bounded `s` codes of quasi-polynomial length. -/
+theorem exists_hardwirePrefix_code_le {q d : ℕ} (hq : 0 < q) {L : Language Bool} {s : ℕ → ℕ}
+    (hL : ∀ N, ∃ C : Circuit extSignature N 1,
+      C.Computes (extInterpretation (modGate q)) (single (L.slice N)) ∧
+      C.depth ≤ d ∧ C.size ≤ s N) :
+    ∃ c : ℕ, ∀ (p : List Bool) (r : ℕ), ∃ W : Circuit extSignature r 1,
+      (∀ v : BitString r,
+        W.eval (extInterpretation (modGate q)) v 0 = true ↔ p ++ List.ofFn v ∈ L) ∧
+      W.depth ≤ d + 1 ∧
+      (Circuit.encCode encExtOp W.code).length ≤ c * (p.length + r + s (p.length + r) + 1) ^ 3 := by
+  refine ⟨512 * (3 * q + 1), fun p r => ?_⟩
+  obtain ⟨C, hC, hCd, hCs⟩ := hL (p.length + r)
+  obtain ⟨W, hWe, hWd, hWc⟩ := exists_hardwirePrefix_code_le_of_circuit hq p r C hC
+  refine ⟨W, hWe, hWd.trans (Nat.add_le_add_right hCd 1), hWc.trans ?_⟩
+  gcongr
 
 /-- **Short codes for hardwired circuit evaluation.** Suppose `circuitEvalLanguage` has circuits of
-depth at most `d` and polynomially bounded size over the extended basis with `MOD_q` gates,
-`0 < q` (as `P ⊆ ACC⁰` gives). Then there are `c` and `k` such that every De Morgan circuit `C` on
-`r` inputs is computed by a circuit of depth at most `d + 1` over that basis whose code has length
-at most `c * (r + |C| + 1) ^ k`: hardwire `evalPrefix C`
+depth at most `d` and size at most `s N` at length `N` over the extended basis with `MOD_q` gates,
+`0 < q`, with `s` monotone (as `P ⊆ ACC⁰` gives, for a polynomially bounded `s`). Then there is `c`
+such that every De Morgan circuit `C` on `r` inputs is computed by a circuit of depth at most
+`d + 1` over that basis whose code has length at most `c * (M + s M) ^ 3`, where
+`M = 249 * (r + |C| + 1) ^ 2`: hardwire `evalPrefix C`
 (`exists_hardwirePrefix_code_le`, `length_evalPrefix_le`). -/
-theorem exists_computes_code_le {q d : ℕ} (hq : 0 < q) {s : ℕ → ℕ} (hs : PolynomiallyBounded s)
+theorem exists_computes_code_le {q d : ℕ} (hq : 0 < q) {s : ℕ → ℕ} (hs : Monotone s)
     (hEval : ∀ N, ∃ C : Circuit extSignature N 1,
       C.Computes (extInterpretation (modGate q)) (single (circuitEvalLanguage.slice N)) ∧
       C.depth ≤ d ∧ C.size ≤ s N) :
-    ∃ c k : ℕ, ∀ {r : ℕ} (C : Circuit Boolean.signature r 1), ∃ W : Circuit extSignature r 1,
+    ∃ c : ℕ, ∀ {r : ℕ} (C : Circuit Boolean.signature r 1), ∃ W : Circuit extSignature r 1,
       W.Computes (extInterpretation (modGate q)) (C.eval Boolean.interpretation) ∧ W.depth ≤ d + 1 ∧
-      (Circuit.encCode encExtOp W.code).length ≤ c * (r + C.size + 1) ^ k := by
-  obtain ⟨c, k, h⟩ := exists_hardwirePrefix_code_le hq hs hEval
-  refine ⟨c * 249 ^ k, 2 * k, fun {r} C => ?_⟩
+      (Circuit.encCode encExtOp W.code).length ≤
+        c * (249 * (r + C.size + 1) ^ 2 + s (249 * (r + C.size + 1) ^ 2)) ^ 3 := by
+  obtain ⟨c, h⟩ := exists_hardwirePrefix_code_le hq hEval
+  refine ⟨c, fun {r} C => ?_⟩
   obtain ⟨W, hWe, hWd, hWc⟩ := h (evalPrefix C) r
   refine ⟨W, fun v => ?_, hWd, ?_⟩
   · funext o
@@ -341,9 +412,8 @@ theorem exists_computes_code_le {q d : ℕ} (hq : 0 < q) {s : ℕ → ℕ} (hs :
         Nat.mul_le_mul (Nat.mul_le_mul_left _ hC) (by omega)
       have ht1 : t ≤ t ^ 2 := by nlinarith
       nlinarith
-    calc (Circuit.encCode encExtOp W.code).length ≤ c * ((evalPrefix C).length + r + 1) ^ k := hWc
-      _ ≤ c * (249 * (r + C.size + 1) ^ 2) ^ k :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hpre k)
-      _ = c * 249 ^ k * (r + C.size + 1) ^ (2 * k) := by rw [mul_pow, ← pow_mul]; ring
+    have hsM := hs (show (evalPrefix C).length + r ≤ 249 * (r + C.size + 1) ^ 2 by omega)
+    refine hWc.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left ?_ 3))
+    omega
 
 end Cslib.Circuits.Boolean.Unbounded

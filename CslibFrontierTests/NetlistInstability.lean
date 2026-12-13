@@ -7,7 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Control.Except
+import CslibFrontier.Tactic.DecideParse
 import CslibFrontier.Languages.Electrical.NetlistInstability
 
 /-! # Tests for the end-to-end circuit instability checker
@@ -60,8 +60,8 @@ abbrev oscParsed : ParsedNetlist where
   branchNames := ["C1".toList, "L1".toList, "R1".toList, "G1".toList]
 
 /-- **The reading of the text.** -/
-theorem oscText_parse : parse oscText = .ok oscParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem oscText_parse : parse oscText = .ok oscParsed := by
+  decide_parse
 
 /-- The decoupling of the oscillator: the state is the tank voltage and the inductor current. -/
 def oscDec : SparseDecouplingCert where

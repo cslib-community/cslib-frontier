@@ -9,10 +9,11 @@ module
 
 public import CslibFrontier.Computability.MCSP.PartialHardness.Knowledge
 import CslibFrontier.Computability.Circuit.Boolean.CountingBound
+import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Foundations.Combinatorics.WeightedTail
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.Nat.Log
-import Mathlib.Analysis.SpecificLimits.Normed
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 
@@ -81,16 +82,9 @@ open Cslib.Complexity Cslib.Circuits.Boolean Finset Filter
 /-- A linear function of `L` is eventually below any positive multiple of `2 ^ L`. -/
 private theorem eventually_mul_add_le_mul_two_pow (a b : ℝ) {c : ℝ} (hc : 0 < c) :
     ∀ᶠ L : ℕ in atTop, a * L + b ≤ c * 2 ^ L := by
-  have h1 := tendsto_pow_const_div_const_pow_of_one_lt 1 (r := (2 : ℝ)) one_lt_two
-  have h0 := tendsto_pow_const_div_const_pow_of_one_lt 0 (r := (2 : ℝ)) one_lt_two
-  have h : Tendsto (fun L : ℕ => a * ((L : ℝ) ^ 1 / 2 ^ L) + b * ((L : ℝ) ^ 0 / 2 ^ L)) atTop
-      (nhds 0) := by
-    simpa using (h1.const_mul a).add (h0.const_mul b)
-  filter_upwards [h.eventually (ge_mem_nhds hc)] with L hL
-  have h2 : (0 : ℝ) < 2 ^ L := by positivity
-  have he : a * ((L : ℝ) ^ 1 / 2 ^ L) + b * ((L : ℝ) ^ 0 / 2 ^ L) = (a * L + b) / 2 ^ L := by
-    field_simp
-  rwa [he, div_le_iff₀ h2] at hL
+  filter_upwards [eventually_mul_add_one_pow_lt_pow ((|a| + |b|) / c) 1 one_lt_two] with L hL
+  rw [pow_one, div_mul_eq_mul_div, div_lt_iff₀ hc] at hL
+  nlinarith [le_abs_self a, le_abs_self b, abs_nonneg a, abs_nonneg b, Nat.cast_nonneg (α := ℝ) L]
 
 /-- A gap `a < g (log 2 - H(δ₀))` above some `a ≥ 0` forces `g > 0`, and, with
 `(1 - 2 δ₀) ^ k ≤ 1 / (2 Δ ²)` and `δ₀ ≤ 1 / 2`, also `Δ > 0`: at `Δ = 0` the bound forces
@@ -193,10 +187,9 @@ private theorem card_cand_le_exp_mul (hwf : I.WellFormed Δ) (hk : Odd k) (hΔ :
   have hℓ : ((w * lam : ℕ) : ℝ) ≤ 2 ^ ℓ := by exact_mod_cast Nat.le_pow_clog Nat.one_lt_two _
   have hcard : (Fintype.card (BooleanFunction ℓ) : ℝ) = Real.exp (2 ^ ℓ * Real.log 2) := by
     have : Fintype.card (BooleanFunction ℓ) = 2 ^ 2 ^ ℓ := by simp [BooleanFunction, BitString]
-    rw [this, show (2 : ℝ) ^ ℓ = ((2 ^ ℓ : ℕ) : ℝ) by push_cast; rfl, Real.exp_natCast_mul,
-      Real.exp_log two_pos]
+    rw [this]
     push_cast
-    rfl
+    real_log
   have hpre : (4 * Δ ^ 4 * 2 ^ A : ℝ) = Real.exp B := by
     rw [hB, hA, Real.exp_add, Real.exp_log (by positivity), ← Real.log_pow,
       Real.exp_log (by positivity)]
@@ -263,12 +256,7 @@ theorem three_mul_card_le_of_log_le {g : ℝ} (hI : I ∈ (GapCMMSA Δ g 1).no) 
       (fun v => card_cand_le_exp_mul hwf hk hΔ hδ₀ hδ₀' hkδ h v) T
     rwa [Fintype.card_fin] at this
   have hF' : (#F : ℝ) ≤ 2 ^ M := by exact_mod_cast hF
-  have h2 (m : ℕ) : (2 : ℝ) ^ m = Real.exp (m * Real.log 2) := by
-    rw [← Real.log_pow, Real.exp_log (by positivity)]
-  have hfin : 3 * 2 ^ M * (2 ^ I.weights.length * Real.exp (-T)) ≤ (1 : ℝ) := by
-    rw [h2, h2, ← Real.exp_log (show (0 : ℝ) < 3 by norm_num)]
-    simp only [← Real.exp_add]
-    exact Real.exp_le_one_iff.2 (by linarith only [hlog])
+  have hfin : 3 * 2 ^ M * (2 ^ I.weights.length * Real.exp (-T)) ≤ (1 : ℝ) := by real_log [hlog]
   have key : (3 * #{f : VarFunctions I lam | Good f} : ℝ) ≤ Fintype.card (VarFunctions I lam) :=
     calc (3 * #{f : VarFunctions I lam | Good f} : ℝ)
         ≤ 3 * ∑ h ∈ F, (#(Bad h) : ℝ) := by

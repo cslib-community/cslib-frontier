@@ -15,6 +15,7 @@ public import CslibFrontier.Languages.Probabilistic.Sum
 public import Cslib.Probability.PMF
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Signatures in the random-oracle model
@@ -38,7 +39,7 @@ The shared interactive execution core (`world`, `logSigning`, `runLoggedForger`,
 `liftOracleForger`, `worldRealize`, `worldGame`) realizes the forger's signing/hash interface and
 the verifier's hash interface inside a single `Cslib.Interactive.World` whose state is the shared
 random-oracle cache `List (Query × Digest)`, with local signing-pair logging `List (M × Sig)`.
-Projecting the pair log recovers `handler` (`runWith_world_runLoggedForger_liftOracleForger`), and
+Projecting the pair log recovers `handler` (`runWith_world_runLoggedForger`), and
 specializing the post-verification acceptance predicate yields:
 
 * `eufCmaGame`, which gates only the final forged message `msg` by `FreshOutputsOnFinalMessage`,
@@ -87,13 +88,11 @@ its forgery experiments are instances of `worldGame`.
 * `Cslib.Crypto.Protocols.ROMSignature.FreshOutputs.freshOutputsOnFinalMessage`,
   `Cslib.Crypto.Protocols.ROMSignature.decide_freshOutputsOnFinalMessage`: full output freshness
   implies final-message freshness, decided by `!queried.contains msg`.
-* `Cslib.Crypto.Protocols.ROMSignature.lookup_of_mem_support_oracle`,
-  `Cslib.Crypto.Protocols.ROMSignature.length_le_of_mem_support_oracle`,
-  `Cslib.Crypto.Protocols.ROMSignature.lookup_mono_of_mem_support_oracle`,
-  `Cslib.Crypto.Protocols.ROMSignature.interpret_oracle_mono_and_replay`: post-call cache
-  lookup, monotonicity, growth bounds, and deterministic replay for `oracle`.
+* `Cslib.Crypto.Protocols.ROMSignature.length_le_of_mem_support_oracle`: single-call cache growth
+  bound for `oracle`.
 * `Cslib.Crypto.Protocols.ROMSignature.runWith_world_liftProver`,
   `Cslib.Crypto.Protocols.ROMSignature.runWith_world_liftVerify`,
+  `Cslib.Crypto.Protocols.ROMSignature.runWith_world_runLoggedForger`,
   `Cslib.Crypto.Protocols.ROMSignature.runWith_world_runLoggedForger_liftOracleForger`,
   `Cslib.Crypto.Protocols.ROMSignature.eval_world_worldRealize`,
   `Cslib.Crypto.Protocols.ROMSignature.eval_world_worldRealize_liftOracleForger`: exact execution
@@ -218,77 +217,13 @@ theorem run_oracle_of_lookup_eq_some {q : Query} {cache : List (Query × Digest)
     (h : cache.lookup q = some c) : (oracle Digest q).run cache = PMF.pure (c, cache) :=
   memoize_of_some (fun _ => PMF.uniformOfFintype Digest) q cache c h
 
-/-- A table entry produced by a call of `oracle` is found at its queried point. -/
-theorem lookup_of_mem_support_oracle {q : Query} {cache : List (Query × Digest)}
-    {result : Digest × List (Query × Digest)} (h : result ∈ (oracle Digest q cache).support) :
-    result.2.lookup q = some result.1 := by
-  cases hlookup : cache.lookup q <;>
-    simp only [oracle, memoize, hlookup, PMF.monad_pure_eq_pure, PMF.monad_bind_eq_bind,
-      PMF.mem_support_pure_iff, PMF.mem_support_bind_iff] at h
-  · obtain ⟨_, _, rfl⟩ := h
-    exact List.lookup_cons_self
-  · exact h.symm ▸ hlookup
-
 /-- A call of `oracle` adds at most one entry to the cache. -/
 theorem length_le_of_mem_support_oracle {q : Query} {cache : List (Query × Digest)}
     {result : Digest × List (Query × Digest)} (h : result ∈ (oracle Digest q cache).support) :
     result.2.length ≤ cache.length + 1 := by
-  cases hlookup : cache.lookup q <;>
-    simp only [oracle, memoize, hlookup, PMF.monad_pure_eq_pure, PMF.monad_bind_eq_bind,
-      PMF.mem_support_pure_iff, PMF.mem_support_bind_iff] at h
-  · obtain ⟨_, _, rfl⟩ := h
-    exact le_rfl
-  · exact h.symm ▸ Nat.le_succ _
-
-/-- Every cache transition of `oracle` preserves existing bindings and stores `d` at `q`. -/
-theorem lookup_mono_of_mem_support_oracle {q : Query} {c c₁ : List (Query × Digest)} {d : Digest}
-    (h : (d, c₁) ∈ ((oracle Digest q).run c).support) :
-    (∀ q' d', c.lookup q' = some d' → c₁.lookup q' = some d') ∧ c₁.lookup q = some d := by
-  refine ⟨?_, lookup_of_mem_support_oracle h⟩
-  cases hl : c.lookup q with
-  | some d₀ =>
-    rw [run_oracle_of_lookup_eq_some hl, PMF.mem_support_pure_iff] at h
-    rcases Prod.mk.inj h with ⟨_, rfl⟩
-    exact fun _ _ hq => hq
-  | none =>
-    rw [run_oracle_of_lookup_eq_none hl, PMF.mem_support_bind_iff] at h
-    obtain ⟨d₁, -, hp⟩ := h
-    rw [PMF.mem_support_pure_iff] at hp
-    rcases Prod.mk.inj hp with ⟨_, rfl⟩
-    intro q' d' hq'
-    by_cases hqq : q' = q
-    · subst hqq; rw [hl] at hq'; cases hq'
-    · simpa [List.lookup, beq_false_of_ne hqq] using hq'
-
-/-- Running an `OracleComp` against `oracle Digest` preserves existing cache entries, and the same
-program deterministically replays `(a, cFinal)` on any extending cache `cFinal`. -/
-theorem interpret_oracle_mono_and_replay {α : Type}
-    (prog : OracleComp (fun _ : Query => Digest) α)
-    {c c' : List (Query × Digest)} {a : α}
-    (hrun : (a, c') ∈ ((interpret (oracle Digest) prog).run c).support) :
-    (∀ q d, c.lookup q = some d → c'.lookup q = some d) ∧
-      ∀ cFinal : List (Query × Digest),
-        (∀ q d, c'.lookup q = some d → cFinal.lookup q = some d) →
-        (interpret (oracle Digest) prog).run cFinal = PMF.pure (a, cFinal) := by
-  induction prog generalizing c with
-  | pure x =>
-    change (a, c') ∈ (PMF.pure (x, c)).support at hrun
-    rw [PMF.mem_support_pure_iff] at hrun
-    rcases Prod.mk.inj hrun with ⟨rfl, rfl⟩
-    exact ⟨fun _ _ h => h, fun _ _ => rfl⟩
-  | liftBind q k ih =>
-    change (a, c') ∈ (((oracle Digest q).run c).bind fun (d, c₁) =>
-      (interpret (oracle Digest) (k d)).run c₁).support at hrun
-    rw [PMF.mem_support_bind_iff] at hrun
-    obtain ⟨⟨d, c₁⟩, hq, hk⟩ := hrun
-    obtain ⟨hm_q, hlu_q⟩ := lookup_mono_of_mem_support_oracle hq
-    obtain ⟨hm_k, hrep_k⟩ := ih d hk
-    refine ⟨fun q' d' h => hm_k q' d' (hm_q q' d' h), fun cFinal hcFinal => ?_⟩
-    have hlu : cFinal.lookup q = some d := hcFinal q d (hm_k q d hlu_q)
-    change ((oracle Digest q).run cFinal).bind (fun (d', c₁') =>
-      (interpret (oracle Digest) (k d')).run c₁') = PMF.pure (a, cFinal)
-    rw [run_oracle_of_lookup_eq_some hlu, PMF.pure_bind]
-    exact hrep_k cFinal hcFinal
+  cases hlookup : cache.lookup q <;> supp_cases h [oracle, memoize, hlookup]
+  · exact le_rfl
+  · exact Nat.le_succ _
 
 /-- Answer a forger's calls: sign with the secret key, recording the message, or query the
 oracle. Signing and the forger share the oracle. -/
@@ -407,6 +342,22 @@ theorem runWith_world_liftVerify (scheme : Scheme PK SK M Sig Query Digest) (sk 
   congr 2 with x s : 2
   simp [world, sumHandler]
 
+/-- Projecting the signing-pair log of a probabilistic forger to its messages gives the run
+of the same forger under the message-logging handler, with the same final oracle cache. -/
+theorem runWith_world_runLoggedForger
+    (scheme : Scheme PK SK M Sig Query Digest) (sk : SK)
+    (forger : ProbOracleComp (ForgerSpec M Query Sig Digest) (M × Sig))
+    (cache : List (Query × Digest)) :
+    (ProbOracleComp.runWith (forgerWorldImpl scheme sk) (runLoggedForger forger) cache).map
+        (fun ⟨⟨msig, pairs⟩, cache'⟩ => (msig, (cache', pairs.map Prod.fst))) =
+      ProbOracleComp.runWith (handler scheme sk) forger (cache, []) := by
+  rw [runLoggedForger, ProbOracleComp.runWith_run_interpret, PMF.map_comp]
+  refine ProbOracleComp.runWith_map_state _ _
+    (fun (state : List (M × Sig) × List (Query × Digest)) => (state.2, state.1.map Prod.fst))
+    (fun q ⟨pairs, curCache⟩ => ?_) forger ([], cache)
+  cases q <;> simp [logSigning, handler, forgerWorldImpl, sumHandler, StateT.run, PMF.map,
+    Function.comp_def, ProbOracleComp.runWith_query]
+
 /-- Running `runLoggedForger (liftOracleForger prog)` against `forgerWorldImpl scheme sk` and
 projecting the logged `(message, signature)` pairs to their first components reproduces
 `handler scheme sk`. -/
@@ -418,16 +369,10 @@ theorem runWith_world_runLoggedForger_liftOracleForger
       (runLoggedForger (liftOracleForger prog)) cache).map
         (fun ⟨⟨msig, pairs⟩, cache'⟩ => (msig, (cache', pairs.map Prod.fst))) =
     (interpret (handler scheme sk) prog).run (cache, []) := by
-  rw [runLoggedForger, ProbOracleComp.runWith_run_interpret, PMF.map_comp, liftOracleForger,
-    ProbOracleComp.runWith_interpret]
-  rw [OracleComp.runWith_eq_run_interpret]
-  refine OracleComp.run_interpret_map_state (oracle' := handler scheme sk)
-    (represent := fun (state : List (M × Sig) × List (Query × Digest)) =>
-      (state.2, state.1.map Prod.fst)) (step := fun q ⟨pairs, curCache⟩ => ?_) (program := prog)
-    (s := ([], cache))
-  rw [ProbOracleComp.runWith_query]
-  cases q <;> simp [logSigning, handler, forgerWorldImpl, sumHandler, StateT.run, PMF.map,
-    Function.comp_def]
+  rw [runWith_world_runLoggedForger, liftOracleForger, ProbOracleComp.runWith_interpret,
+    OracleComp.runWith_eq_run_interpret]
+  congr 2 with q state : 2
+  exact ProbOracleComp.runWith_query ..
 
 /-- Evaluating `worldRealize` on any `ProbOracleComp` forger in `world scheme sk` matches running
 `runLoggedForger forger` against `forgerWorldImpl scheme sk` and then running `scheme.verify` on

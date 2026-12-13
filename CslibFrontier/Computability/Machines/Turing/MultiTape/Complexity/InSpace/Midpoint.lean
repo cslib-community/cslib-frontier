@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -71,7 +72,37 @@ structure Frame where
 private enc_structure encFrame : Frame where
   level : encNat, src : encBits, dst : encBits, mid : encBits, phase : encBool
 
+/-- Active frame together with an optional child return bit. -/
+private structure AnswerConfig where
+  /-- Active Savitch midpoint search frame. -/
+  frame : Frame
+  /-- Return bit from the just-completed child subproblem, if any. -/
+  childVal : Option Bool
+
+/-- Private right-nested `encProd` framing for `AnswerConfig`: `frame` (`encFrame`) and
+`childVal` (`encSilentOption encBool`) in field order, matching
+`encProd encFrame (encSilentOption encBool)` bit-for-bit. -/
+private enc_structure encAnswerConfig : AnswerConfig logspace where
+  frame : encFrame, childVal : (encSilentOption encBool)
+
 variable {α : Type}
+
+/-- **The answer of a frame**, on a structured `AnswerConfig` and input. -/
+private def answerOn (edge : α → List Bool → List Bool → Bool) (w : α → ℕ)
+    (p : AnswerConfig × α) : (Frame × Frame) ⊕ Bool :=
+  if p.1.childVal.isSome then
+    if p.1.childVal.getD false then
+      if p.1.frame.phase then .inr true
+      else .inl (⟨p.1.frame.level, p.1.frame.src, p.1.frame.dst, p.1.frame.mid, true⟩,
+        ⟨p.1.frame.level - 1, p.1.frame.mid, p.1.frame.dst, [], false⟩)
+    else if p.1.frame.mid.all id then .inr false
+    else .inl (⟨p.1.frame.level, p.1.frame.src, p.1.frame.dst, increment p.1.frame.mid, false⟩,
+      ⟨p.1.frame.level - 1, p.1.frame.src, increment p.1.frame.mid, [], false⟩)
+  else if p.1.frame.level = 0 then
+    .inr (decide (p.1.frame.src = p.1.frame.dst) || edge p.2 p.1.frame.src p.1.frame.dst)
+  else .inl
+    (⟨p.1.frame.level, p.1.frame.src, p.1.frame.dst, List.replicate (w p.2) false, false⟩,
+      ⟨p.1.frame.level - 1, p.1.frame.src, List.replicate (w p.2) false, [], false⟩)
 
 /-- **The answer of a frame**, from the frame, the value returned to it and the input.
 * A fresh call at level `0` returns whether its target is its source or one edge away.
@@ -82,18 +113,7 @@ variable {α : Type}
   after the last midpoint the frame returns `false`. -/
 def answer (edge : α → List Bool → List Bool → Bool) (w : α → ℕ)
     (p : (Frame × Option Bool) × α) : (Frame × Frame) ⊕ Bool :=
-  if p.1.2.isSome then
-    if p.1.2.getD false then
-      if p.1.1.phase then .inr true
-      else .inl (⟨p.1.1.level, p.1.1.src, p.1.1.dst, p.1.1.mid, true⟩,
-        ⟨p.1.1.level - 1, p.1.1.mid, p.1.1.dst, [], false⟩)
-    else if p.1.1.mid.all id then .inr false
-    else .inl (⟨p.1.1.level, p.1.1.src, p.1.1.dst, increment p.1.1.mid, false⟩,
-      ⟨p.1.1.level - 1, p.1.1.src, increment p.1.1.mid, [], false⟩)
-  else if p.1.1.level = 0 then
-    .inr (decide (p.1.1.src = p.1.1.dst) || edge p.2 p.1.1.src p.1.1.dst)
-  else .inl (⟨p.1.1.level, p.1.1.src, p.1.1.dst, List.replicate (w p.2) false, false⟩,
-    ⟨p.1.1.level - 1, p.1.1.src, List.replicate (w p.2) false, [], false⟩)
+  answerOn edge w (⟨p.1.1, p.1.2⟩, p.2)
 
 /-! ### What a frame returns -/
 
@@ -213,7 +233,7 @@ theorem answer_call {saved child : Frame} (hc : Reach (w a) D c)
       child.level + 1 = c.1.level ∧ saved.level = c.1.level := by
   obtain ⟨⟨l, u, v, m, ph⟩, o⟩ := c
   obtain ⟨h₁, h₂, h₃, h₄, h₆⟩ := hc
-  unfold answer at hb
+  unfold answer answerOn at hb
   dsimp only at h₁ h₂ h₃ h₄ h₆ hb
   generalize w a = W at *
   generalize edge a = e at *
@@ -279,26 +299,24 @@ theorem answer_ret {r : Bool} (hc : Reach (w a) D c) (hb : answer edge w (c, a) 
   rcases o with _ | b
   · by_cases h0 : l = 0
     · subst h0
-      simpa [answer, val, reach] using hb
-    · simp [answer, h0] at hb
+      simpa [answer, answerOn, val, reach] using hb
+    · simp [answer, answerOn, h0] at hb
   · obtain ⟨-, hm⟩ := h₆ rfl
     cases b
     · by_cases hall : m.all id = true
       · have := later_eq_false_of_all (edge := edge a) (l - 1) u v hm hall
-        cases ph <;> simpa [answer, val, hall, this] using hb
-      · simp [answer, hall] at hb
+        cases ph <;> simpa [answer, answerOn, val, hall, this] using hb
+      · simp [answer, answerOn, hall] at hb
     · cases ph
-      · simp [answer] at hb
-      · simpa [answer, val] using hb
+      · simp [answer, answerOn] at hb
+      · simpa [answer, answerOn, val] using hb
 
 /-- A reachable frame is encoded within the width of its words and the size of the depth. -/
 theorem length_encFrame_le (hc : Reach (w a) D c) :
     (encFrame c.1).length ≤ 6 * w a + 2 * Nat.log2 D + 12 := by
   obtain ⟨h₁, h₂, h₃, h₄, -⟩ := hc
   have hl := length_encNat_le_log2 h₁
-  simp only [encFrame_apply, encFrameFields, length_encPair, encBits_apply, encBool_apply,
-    List.length_singleton]
-  omega
+  enc_len [encFrame_apply, encFrameFields]
 
 end Equations
 
@@ -320,7 +338,8 @@ theorem start_inSpace {d : α → ℕ} {u v : α → List Bool}
 the frame, and the logarithm of the length of the input. -/
 abbrev answerBudget (encA : α ↪ List Bool) (S : α → ℕ) (T : (List Bool × List Bool) × α → ℕ)
     (p : (Frame × Option Bool) × α) : ℕ :=
-  (encPair encFrame (encOption encBool) p.1).length + S p.2 + T ((p.1.1.src, p.1.1.dst), p.2) +
+  (encProd encFrame (encSilentOption encBool) p.1).length + S p.2 +
+    T ((p.1.1.src, p.1.1.dst), p.2) +
     Nat.log2 (encA p.2).length
 
 /-- **The answer of a frame within its budget.** The leaves are the registers, the width, a
@@ -328,23 +347,35 @@ function of the input alone, and the edge test on the endpoints of the frame; `s
 the rest. -/
 theorem answer_inSpace (hw : ComputableInSpace w encA encUnary S)
     (hedge : ComputableInSpace (fun q : (List Bool × List Bool) × α => edge q.2 q.1.1 q.1.2)
-      (encPair (encPair encBits encBits) encA) encBool T) :
-    ComputableInSpace (answer edge w) (encPair (encPair encFrame (encOption encBool)) encA)
-      (encSum (encPair encFrame encFrame) encBool) (answerBudget encA S T) := by
-  have hctx : CoversContext (encPair encFrame (encOption encBool)) encA (answerBudget encA S T) :=
-    .of_le fun p => by dsimp only [answerBudget]; omega
+      (encProd (encProd encBits encBits) encA) encBool T) :
+    ComputableInSpace (answer edge w) (encProd (encProd encFrame (encSilentOption encBool)) encA)
+      (encSum (encProd encFrame encFrame) encBool) (answerBudget encA S T) := by
+  let Bs (p : AnswerConfig × α) :=
+    answerBudget encA S T ((p.1.frame, p.1.childVal), p.2)
+  have hctx : CoversContext encAnswerConfig encA Bs :=
+    .of_le fun p => by
+      have hlen : (encAnswerConfig p.1).length =
+          (encProd encFrame (encSilentOption encBool) (p.1.frame, p.1.childVal)).length := rfl
+      dsimp only [Bs, answerBudget]
+      omega
   have hreg := budget_registers hctx
-  have hwidth := budget_ofInput hw hctx (.of_le fun p => by dsimp only [answerBudget]; omega)
+  have hwidth := budget_ofInput hw hctx (.of_le fun p => by dsimp only [Bs, answerBudget]; omega)
   have hframe : ComputableInLogSpace
-      (fun p : (Frame × Option Bool) × α =>
-        (p.1.1.level, p.1.1.src, p.1.1.dst, p.1.1.mid, p.1.1.phase))
-      (encPair (encPair encFrame (encOption encBool)) encA) encFrameFields :=
+      (fun p : AnswerConfig × α =>
+        (p.1.frame.level, p.1.frame.src, p.1.frame.dst, p.1.frame.mid, p.1.frame.phase))
+      (encProd encAnswerConfig encA) encFrameFields :=
     (ComputableInLogSpace.of_eq (f := fun f : Frame => (f.level, f.src, f.dst, f.mid, f.phase))
       fun f => (encFrame_apply f).symm).comp'
-      ((ComputableInLogSpace.fst encFrame _).comp' (.fst _ encA))
+      (encAnswerConfig_frame_logSpace.comp' (.fst _ encA))
   have hedge' := budget_subst hedge (hframe.snd'.fst'.pair hframe.snd'.snd'.fst') hctx
-    (.of_le fun p => by dsimp only [answerBudget]; omega)
-  space [answer]
+    (.of_le fun p => by dsimp only [Bs, answerBudget]; omega)
+  have hstruct : ComputableInSpace (answerOn edge w) (encProd encAnswerConfig encA)
+      (encSum (encProd encFrame encFrame) encBool) Bs := by
+    space [answerOn]
+  exact hstruct.of_encIn_eq
+    (encIn' := encProd (encProd encFrame (encSilentOption encBool)) encA)
+    (fun p : (Frame × Option Bool) × α => ((⟨p.1.1, p.1.2⟩ : AnswerConfig), p.2))
+    fun _ => rfl
 
 end Certificate
 
@@ -372,7 +403,7 @@ theorem reach {edge : α → List Bool → List Bool → Bool} {w d : α → ℕ
     (hw : ComputableInSpace w encA encUnary S) (hd : ComputableInSpace d encA encNat S)
     (hu : ComputableInSpace u encA encBits S) (hv : ComputableInSpace v encA encBits S)
     (hedge : ComputableInSpace (fun q : (List Bool × List Bool) × α => edge q.2 q.1.1 q.1.2)
-      (encPair (encPair encBits encBits) encA) encBool T)
+      (encProd (encProd encBits encBits) encA) encBool T)
     (hT : ∀ a x y, x.length = w a → y.length = w a → T ((x, y), a) ≤ E a)
     (hlen : ∀ a, (u a).length = w a ∧ (v a).length = w a) :
     ComputableInSpace (fun a => Cslib.Reachability.reach (edge a) (w a) (d a) (u a) (v a))
@@ -400,9 +431,9 @@ theorem reach {edge : α → List Bool → List Bool → Bool} {w d : α → ℕ
     (fun a c r hc hb => answer_ret hc hb)
     (fun a c hc => by
       have hsize := length_encFrame_le hc
-      have ho : (encOption encBool c.2).length ≤ 2 := by rcases c.2 with _ | b <;> simp
+      have ho : (encSilentOption encBool c.2).length ≤ 2 := by rcases c.2 with _ | b <;> simp
       have hedge := hT a c.1.src c.1.dst hc.2.1 hc.2.2.1
-      simp only [answerBudget, length_encPair]
+      simp only [answerBudget, length_encProd]
       nlinarith)
     (fun a => le_rfl)
   refine (hrec.of_enc_eq fun _ => rfl).weaken ⟨32, fun a => ?_⟩

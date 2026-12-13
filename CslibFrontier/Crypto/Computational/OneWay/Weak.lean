@@ -10,18 +10,13 @@ module
 public import CslibFrontier.Crypto.Computational.GeneratorReindex
 public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Crypto.Computational.OneWay.Normalize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Search
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 import CslibFrontier.Computability.Probabilistic.CoinTape
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import Cslib.Foundations.Data.Polynomial.Monotone
 
 /-!
@@ -247,7 +242,7 @@ theorem WeakOneWayAt.normalize {f : List Bool → List Bool} {α : ℕ → ℝ}
   refine ⟨OneWayNormalization.computableInPolyTime_normalize hf.polyTime hbound,
     fun adversary hPPT => ?_⟩
   have hreduce : IsPPT encBits (fun n image =>
-      adversary n (BitString.padWord (bound n) image)) := by ppt
+      adversary n (BitString.padWord (bound n) image)) := by realize_ppt
   filter_upwards [hf.weak _ hreduce] with n hn
   exact (mod_cast OneWayNormalization.inversion_le f bound adversary n : _ ≤ _).trans_lt hn
 
@@ -276,14 +271,14 @@ cf. [Goldreich, Vol. 1, §2.2.3, Proposition 2.2.3][Goldreich2001]) -/
 
 namespace OneWayReindex
 
-/-- Wrap a parameter `n` and a core image `y` into a single binary word via `encPair`. -/
+/-- Wrap a parameter `n` and a core image `y` into a single binary word via `encProd`. -/
 def wrappedImage (n : ℕ) (y : List Bool) : List Bool :=
-  encPair encUnary encBits (n, y)
+  encProd encUnary encBits (n, y)
 
 @[simp]
 theorem wrappedImage_inj {n₁ n₂ : ℕ} {y₁ y₂ : List Bool} :
     wrappedImage n₁ y₁ = wrappedImage n₂ y₂ ↔ n₁ = n₂ ∧ y₁ = y₂ := by
-  rw [wrappedImage, wrappedImage, (encPair encUnary encBits).injective.eq_iff, Prod.mk.injEq]
+  rw [wrappedImage, wrappedImage, (encProd encUnary encBits).injective.eq_iff, Prod.mk.injEq]
 
 /-- Extend a parameter-indexed family `core` on input lengths `m n` to all binary strings:
 find the greatest parameter `n` with `m n ≤ x.length` (`GeneratorReindex.parameter`), evaluate
@@ -301,16 +296,9 @@ def reindex (m : ℕ → ℕ) (core : ℕ → List Bool → List Bool) (x : List
 theorem computableInPolyTime_reindex {m : ℕ → ℕ} {core : ℕ → List Bool → List Bool}
     (hm : ComputableInPolyTime m encUnary encUnary)
     (hcore : ComputableInPolyTime (fun p : ℕ × List Bool => core p.1 p.2)
-      (encPair encUnary encBits) encBits) :
+      (encProd encUnary encBits) encBits) :
     ComputableInPolyTime (reindex m core) encBits encBits := by
-  have hparam : ComputableInPolyTime
-      (fun x : List Bool => GeneratorReindex.parameter m x.length) encBits encUnary :=
-    GeneratorReindex.isPolyTime_parameter hm
-      (ComputableInPolyTime.encoding_length encBits)
-  have htake : ComputableInPolyTime
-      (fun x : List Bool => x.take (m (GeneratorReindex.parameter m x.length))) encBits encBits :=
-    ComputableInPolyTime.bitsTakeWithInput ComputableInPolyTime.id' (hm.comp hparam)
-  exact (hparam.prod (hcore.comp (hparam.prod htake))).of_enc_eq fun _ => rfl
+  realize_ppt [reindex, wrappedImage]
 
 /-- The parameter-indexed inversion game for `core` at input length `m n`.
 Scores `core n (candidate.take (m n)) == core n input` by truncating the inverter's candidate to
@@ -329,9 +317,9 @@ private def coinBudget (m : ℕ → ℕ) (c d : ℕ) (n : ℕ) (y : List Bool) :
 
 private theorem le_coinBudget (m : ℕ → ℕ) (c d : ℕ) {n M : ℕ} (y : List Bool)
     (hM : M ≤ m (n + 1)) :
-    c * ((encPair encUnary encBits (M, wrappedImage n y)).length + 1) ^ d ≤
+    c * ((encProd encUnary encBits (M, wrappedImage n y)).length + 1) ^ d ≤
       coinBudget m c d n y := by
-  rw [coinBudget, length_encPair]
+  rw [coinBudget, length_encProd]
   simp only [encUnary_apply, List.length_replicate, encBits_apply]
   refine Nat.mul_le_mul_left c (Nat.pow_le_pow_left ?_ d)
   omega
@@ -372,38 +360,16 @@ private noncomputable def familyInverter (m : ℕ → ℕ) (core : ℕ → List 
 private theorem isPPT_familyInverter {m : ℕ → ℕ} {core : ℕ → List Bool → List Bool}
     (hm : ComputableInPolyTime m encUnary encUnary)
     (hcore : ComputableInPolyTime (fun p : ℕ × List Bool => core p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     {c d : ℕ} {evaluate : (ℕ × List Bool) → List Bool → List Bool}
     (heval : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => evaluate p.1 p.2)
-      (encPair (encPair encUnary encBits) encBits) encBits) :
+      (encProd (encProd encUnary encBits) encBits) encBits) :
     IsPPT encBits (familyInverter m core c d evaluate) := by
-  apply IsPPTOn.isPPT
-  let E1 := encPair encUnary encBits
-  let E2 := encPair E1 encBits
-  have hwrap : ComputableInPolyTime
-      (fun p : ℕ × List Bool => wrappedImage p.1 p.2) E1 encBits :=
-    ComputableInPolyTime.of_enc_eq ComputableInPolyTime.id' fun _ => rfl
-  have hbudget : ComputableInPolyTime
-      (fun p : ℕ × List Bool => coinBudget m c d p.1 p.2) E1 encUnary := by
-    unfold coinBudget
-    have hlen := (ComputableInPolyTime.encoding_length encBits).comp hwrap
-    fun_prop
-  have htry : ComputableInPolyTime
-      (fun q : ((ℕ × List Bool) × List Bool) × ℕ =>
-        decide (tryLength m core evaluate q.1.1.1 q.1.1.2 q.1.2 q.2 = true))
-      (encPair E2 encUnary) encBool := by
-    simp only [tryLength]
-    fun_prop
-  have hbest : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool =>
-        bestLength m core evaluate p.1.1 p.1.2 p.2) E2 encUnary :=
-    ComputableInPolyTime.findGreatest (by fun_prop) htry
-  have hsearch : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool =>
-        searchCandidate m core evaluate p.1.1 p.1.2 p.2) E2 encBits :=
-    heval.comp ((hbest.prod (hwrap.comp (ComputableInPolyTime.fst E1 encBits))).prod
-      (ComputableInPolyTime.snd E1 encBits))
-  exact IsPPTOn.map_with hbudget.sampleList hsearch
+  have _ : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool =>
+      bestLength m core evaluate p.1.1 p.1.2 p.2)
+      (encProd (encProd encUnary encBits) encBits) encUnary :=
+    ComputableInPolyTime.findGreatest (by realize_ppt) (by realize_ppt [tryLength, wrappedImage])
+  realize_ppt [familyInverter, searchCandidate, coinBudget, wrappedImage]
 
 /-- **Fundamental schedule-reindexing reduction
 (`OneWayReindex.exists_familyInverter_inversion_le`).**
@@ -415,7 +381,7 @@ theorem exists_familyInverter_inversion_le {m : ℕ → ℕ} {core : ℕ → Lis
     (hm : ComputableInPolyTime m encUnary encUnary)
     (hge : ∀ n, n + 1 ≤ m n)
     (hcore : ComputableInPolyTime (fun p : ℕ × List Bool => core p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (adversary : Inverter) (hPPT : IsPPT encBits adversary) :
     ∃ familyAdv : Inverter, IsPPT encBits familyAdv ∧
       ∀ {M : ℕ}, m 0 ≤ M →
@@ -468,7 +434,7 @@ theorem weakOneWay {m : ℕ → ℕ} {core : ℕ → List Bool → List Bool}
     (hm : ComputableInPolyTime m encUnary encUnary)
     (hge : ∀ n, n + 1 ≤ m n)
     (hcore : ComputableInPolyTime (fun p : ℕ × List Bool => core p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     {q : Polynomial ℕ} (hq : ∀ n, 0 < q.eval n)
     (hweak : ∀ adversary : Inverter, IsPPT encBits adversary →
       ∀ᶠ n in atTop,
@@ -496,7 +462,7 @@ theorem oneWay {m : ℕ → ℕ} {core : ℕ → List Bool → List Bool}
     (hm : ComputableInPolyTime m encUnary encUnary)
     (hge : ∀ n, n + 1 ≤ m n)
     (hcore : ComputableInPolyTime (fun p : ℕ × List Bool => core p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (hsecure : ∀ adversary : Inverter, IsPPT encBits adversary →
       Negligible (fun n =>
         Game.succProbability (ProbComp.eval (familyInversionGame m core adversary n)))) :

@@ -1,17 +1,18 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Anthropic, PBC, Aviv Bar Natan. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Karn Seth
+Authors: Karn Seth, Anthropic, PBC, Aviv Bar Natan
 -/
 
 module
 -- upstream: candidate (Mathlib, set-multilinear polynomials)
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.MvPolynomial.Shift
 public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Algebra.MvPolynomial.Degrees
-public import Mathlib.Data.Finsupp.Weight
 public import Mathlib.Data.Finset.Pi
+public import Mathlib.Data.Finsupp.Weight
 
 /-!
 # Set-multilinear polynomials
@@ -32,11 +33,28 @@ along the blocks is the product of the coefficients of the two parts
 (`MvPolynomial.coeff_mul_blockMonomial`); this is what makes the coefficient matrix of a product a
 Kronecker product.
 
+When the variables are pairs `(i, j) : Fin d × ι` and the block of a variable is its first
+component, a choice of one variable from every block of `S` (`MvPolynomial.BlockChoice`) is a
+family `y : Fin d → ι` restricted to `S` (`MvPolynomial.BlockChoice.ofProd`), and its monomial is
+the product of the variables `(i, y i)` with `i ∈ S`.
+
+The variables `σ` of a polynomial are split into blocks by a map `blk : σ → ι`. A polynomial is
+*set-partitioned* (`MvPolynomial.IsSetPartitioned`) if each of its monomials has at most one
+variable of each block, to the first power. A set-multilinear polynomial is set-partitioned
+(`MvPolynomial.IsSetMultilinear.isSetPartitioned`). Unlike set-multilinear polynomials,
+set-partitioned polynomials are closed under shifts `f ↦ f (X + a)`
+(`MvPolynomial.IsSetPartitioned.shift`), because every monomial of a shift divides a monomial of
+the polynomial (`MvPolynomial.exists_le_of_mem_support_shift`). When every block is a single
+variable, set-partitioned means multilinear (`MvPolynomial.isSetPartitioned_id_iff`).
+
 ## Main definitions
 
 * `MvPolynomial.BlockChoice`, `MvPolynomial.blockMonomial`: choices of one variable per block and
   their monomials.
 * `MvPolynomial.IsSetMultilinear`: set-multilinear polynomials on a set of blocks.
+* `MvPolynomial.BlockChoice.ofProd`: the choice of the variables `(i, y i)`.
+* `MvPolynomial.IsSetPartitioned`: every monomial has at most one variable of each block, to the
+  first power.
 
 ## Main results
 
@@ -48,6 +66,16 @@ Kronecker product.
   on disjoint blocks.
 * `MvPolynomial.IsSetMultilinear.degreeOf_le_one`, `MvPolynomial.IsSetMultilinear.totalDegree_le`:
   set-multilinear polynomials are multilinear, of degree at most the number of blocks.
+* `MvPolynomial.BlockChoice.ofProd_injective`: on all blocks, the choice determines the family.
+* `MvPolynomial.blockMonomial_ofProd`, `MvPolynomial.prod_X_eq_monomial_blockMonomial_ofProd`: the
+  monomial of the choice of a family.
+* `MvPolynomial.coeff_mul_blockMonomial_ofProd`: the coefficient of a product of set-multilinear
+  polynomials on a set of blocks and on its complement, at the monomial of a family.
+* `MvPolynomial.exists_le_of_mem_support_shift`: a monomial of `f (X + a)` divides a monomial
+  of `f`.
+* `MvPolynomial.IsSetPartitioned.shift`: shifts of set-partitioned polynomials are
+  set-partitioned.
+* `MvPolynomial.IsSetPartitioned.totalDegree_le`: the degree is at most the number of blocks.
 
 ## References
 
@@ -55,6 +83,10 @@ Kronecker product.
   circuits*][LimayeSrinivasanTavenas2021], §1, p. 2 (set-multilinear polynomials) and §2.1, p. 6
   (the sets `M^P_w`, `M^N_w` of set-multilinear monomials). The encoding by block maps and choices
   is original.
+* [A. Shpilka, *Polynomial-size hitting sets for multilinear any-order read-once algebraic
+  branching programs and for set-multilinear depth-3 circuits with constant-size variable
+  sets*][Shpilka2026], §2, where a polynomial that "respects" a partition is called
+  set-partitioned (unrefereed preprint)
 -/
 
 @[expose] public section
@@ -87,14 +119,12 @@ theorem blockMonomial_apply [DecidableEq σ] (blk : σ → Fin d) (S : Finset (F
   simp only [Finsupp.single_apply]
   have key (i : S) (hiv : (x i : σ) = v) : (i : Fin d) = blk v :=
     (x i).property.symm.trans (congrArg blk hiv)
-  split_ifs with h hx
-  · rw [Finset.sum_eq_single ⟨blk v, h⟩
+  by_cases h : blk v ∈ S
+  · rw [dite_eq_left h, Finset.sum_eq_single ⟨blk v, h⟩
       (fun i _ hi => ite_eq_right fun hiv => hi (Subtype.ext (key i hiv)))
-      (fun h' => absurd (Finset.mem_univ _) h'), ite_eq_left hx]
-  · refine Finset.sum_eq_zero fun i _ => ite_eq_right fun hiv => hx ?_
-    obtain rfl : i = ⟨blk v, h⟩ := Subtype.ext (key i hiv)
-    exact hiv
-  · exact Finset.sum_eq_zero fun i _ => ite_eq_right fun hiv => h (key i hiv ▸ i.property)
+      (fun h' => absurd (Finset.mem_univ _) h')]
+  · rw [dite_eq_right h]
+    exact Finset.sum_eq_zero fun i _ => ite_eq_right fun hiv => h (key i hiv ▸ i.property)
 
 /-- A variable outside the blocks of `S` does not occur in the monomial of a choice on `S`. -/
 theorem blockMonomial_apply_of_notMem (blk : σ → Fin d) {S : Finset (Fin d)}
@@ -130,9 +160,7 @@ theorem blockMonomial_restrict_apply (blk : σ → Fin d) {S T : Finset (Fin d)}
       if blk v ∈ T then blockMonomial blk S x v else 0 := by
   classical
   by_cases hT : blk v ∈ T
-  · rw [ite_eq_left hT, blockMonomial_apply, blockMonomial_apply, dite_eq_left hT,
-      dite_eq_left (hTS hT)]
-    rfl
+  · simp [blockMonomial_apply, hT, hTS hT, BlockChoice.restrict, Finset.restrict₂_def]
   · simp [hT, blockMonomial_apply_of_notMem]
 
 /-- Restricting a choice on `A` to the blocks of `A ∩ S` restricts its monomial to the blocks
@@ -212,24 +240,17 @@ end IsSetMultilinear
 
 /-- A constant is set-multilinear on the empty set of blocks. -/
 theorem isSetMultilinear_C (blk : σ → Fin d) (c : K) : IsSetMultilinear blk ∅ (C c) := by
-  classical
   intro m hm
-  rw [mem_support_iff, coeff_C] at hm
-  obtain rfl : m = 0 := by_contra fun h => hm (ite_eq_right (Ne.symm h))
+  rw [C_apply] at hm
+  obtain rfl := Finset.mem_singleton.mp (support_monomial_subset hm)
   exact ⟨fun i => absurd i.property (Finset.notMem_empty _), Finset.sum_of_isEmpty _⟩
 
 /-- A variable is set-multilinear on its own block. -/
 theorem isSetMultilinear_X (blk : σ → Fin d) (v : σ) :
     IsSetMultilinear blk {blk v} (X v : MvPolynomial σ K) := by
-  classical
   intro m hm
-  rw [mem_support_iff, coeff_X] at hm
-  obtain rfl : Finsupp.single v 1 = m := by_contra fun h => hm (ite_eq_right h)
-  refine ⟨fun i => ⟨v, (Finset.mem_singleton.mp i.property).symm⟩, Finsupp.ext fun u => ?_⟩
-  by_cases huv : v = u
-  · subst huv
-    simp [blockMonomial_apply]
-  · simp [blockMonomial_apply, huv]
+  obtain rfl := Finset.mem_singleton.mp (support_monomial_subset hm)
+  exact ⟨fun i => ⟨v, (Finset.mem_singleton.mp i.property).symm⟩, by simp [blockMonomial]⟩
 
 /-- The constant `1` is set-multilinear on the empty set of blocks. -/
 theorem IsSetMultilinear.one (blk : σ → Fin d) :
@@ -241,12 +262,9 @@ theorem IsSetMultilinear.sum {blk : σ → Fin d} {S : Finset (Fin d)} {ι : Typ
     {f : ι → MvPolynomial σ K} (hf : ∀ i ∈ s, IsSetMultilinear blk S (f i)) :
     IsSetMultilinear blk S (∑ i ∈ s, f i) := by
   classical
-  induction s using Finset.induction_on with
-  | empty => simpa using .zero
-  | insert a s ha ih =>
-    rw [Finset.sum_insert ha]
-    exact (hf a (Finset.mem_insert_self a s)).add
-      (ih fun i hi => hf i (Finset.mem_insert_of_mem hi))
+  intro m hm
+  obtain ⟨i, hi, hmi⟩ := Finset.mem_biUnion.mp (support_sum hm)
+  exact hf i hi m hmi
 
 /-- A finite product of set-multilinear polynomials on pairwise disjoint sets of blocks is
 set-multilinear on their union. -/
@@ -296,39 +314,155 @@ theorem coeff_mul_blockMonomial {blk : σ → Fin d} {A B S T : Finset (Fin d)}
           blockMonomial blk (B ∩ T) (BlockChoice.restrict Finset.inter_subset_left c)) := by
   classical
   set m := blockMonomial blk A r + blockMonomial blk B c
-  set mS := blockMonomial blk (A ∩ S) (BlockChoice.restrict Finset.inter_subset_left r) +
-    blockMonomial blk (B ∩ S) (BlockChoice.restrict Finset.inter_subset_left c)
-  set mT := blockMonomial blk (A ∩ T) (BlockChoice.restrict Finset.inter_subset_left r) +
-    blockMonomial blk (B ∩ T) (BlockChoice.restrict Finset.inter_subset_left c)
-  have hmS (v : σ) : mS v = if blk v ∈ S then m v else 0 := by
-    simp only [mS, m, Finsupp.add_apply, blockMonomial_inter_apply]
-    split_ifs <;> simp
-  have hmT (v : σ) : mT v = if blk v ∈ T then m v else 0 := by
-    simp only [mT, m, Finsupp.add_apply, blockMonomial_inter_apply]
+  let part (U : Finset (Fin d)) : σ →₀ ℕ :=
+    blockMonomial blk (A ∩ U) (BlockChoice.restrict Finset.inter_subset_left r) +
+      blockMonomial blk (B ∩ U) (BlockChoice.restrict Finset.inter_subset_left c)
+  have hpart (U : Finset (Fin d)) (v : σ) : part U v = if blk v ∈ U then m v else 0 := by
+    simp only [part, m, Finsupp.add_apply, blockMonomial_inter_apply]
     split_ifs <;> simp
   -- `m` lives on the blocks of `S ∪ T`, so it is the sum of its two parts.
-  have hm : mS + mT = m := Finsupp.ext fun v => by
-    rw [Finsupp.add_apply, hmS, hmT]
-    by_cases hS : blk v ∈ S
-    · simp [hS, Finset.disjoint_left.mp hST hS]
-    · by_cases hT : blk v ∈ T
-      · simp [hS, hT]
-      · have hv : blk v ∉ S ∪ T := by simp [hS, hT]
-        simp [hS, hT, m, blockMonomial_apply_of_notMem _ _ fun h => hv (hA h),
-          blockMonomial_apply_of_notMem _ _ fun h => hv (hB h)]
-  rw [coeff_mul, Finset.sum_eq_single (mS, mT) ?_ (absurd (Finset.mem_antidiagonal.mpr hm))]
+  have hm : part S + part T = m := Finsupp.ext fun v => by
+    rw [Finsupp.add_apply, hpart, hpart]
+    split_ifs with hS hT hT
+    · exact absurd hT (Finset.disjoint_left.mp hST hS)
+    · exact add_zero _
+    · exact zero_add _
+    · have hv : blk v ∉ S ∪ T := by simp [hS, hT]
+      simp [m, blockMonomial_apply_of_notMem _ _ fun h => hv (hA h),
+        blockMonomial_apply_of_notMem _ _ fun h => hv (hB h)]
+  rw [coeff_mul, Finset.sum_eq_single (part S, part T) ?_ (absurd (Finset.mem_antidiagonal.mpr hm))]
   rintro ⟨p₁, p₂⟩ hp hne
   rw [Finset.mem_antidiagonal] at hp
   by_contra h
   have h₁ : p₁ ∈ f.support := mem_support_iff.mpr (left_ne_zero_of_mul h)
   have h₂ : p₂ ∈ g.support := mem_support_iff.mpr (right_ne_zero_of_mul h)
-  refine hne (Prod.ext ?_ ?_) <;> ext v <;> simp only [hmS, hmT, ← hp, Finsupp.add_apply]
-  · by_cases hS : blk v ∈ S
-    · simp [hS, hg.apply_eq_zero h₂ (Finset.disjoint_left.mp hST hS)]
-    · simp [hS, hf.apply_eq_zero h₁ hS]
-  · by_cases hT : blk v ∈ T
-    · simp [hT, hf.apply_eq_zero h₁ (Finset.disjoint_right.mp hST hT)]
-    · simp [hT, hg.apply_eq_zero h₂ hT]
+  refine hne (Prod.ext ?_ ?_) <;> ext v <;> simp only [hpart, ← hp, Finsupp.add_apply]
+  · split_ifs with hS
+    · simp [hg.apply_eq_zero h₂ (Finset.disjoint_left.mp hST hS)]
+    · exact hf.apply_eq_zero h₁ hS
+  · split_ifs with hT
+    · simp [hf.apply_eq_zero h₁ (Finset.disjoint_right.mp hST hT)]
+    · exact hg.apply_eq_zero h₂ hT
 
+
+end MvPolynomial
+
+namespace MvPolynomial
+
+variable {K ι : Type*} {d : ℕ}
+
+/-- For variables `Fin d × ι` in blocks by their first components, a family `y` chooses the
+variable `(i, y i)` of the block `i`. -/
+def BlockChoice.ofProd (S : Finset (Fin d)) (y : Fin d → ι) :
+    BlockChoice (Prod.fst : Fin d × ι → Fin d) S :=
+  fun i => ⟨(i, y i), rfl⟩
+
+/-- On all blocks, the choice of a family determines the family. -/
+theorem BlockChoice.ofProd_injective :
+    Function.Injective (BlockChoice.ofProd (ι := ι) (Finset.univ : Finset (Fin d))) :=
+  fun _ _ h => funext fun i =>
+    congrArg (fun c => (c ⟨i, Finset.mem_univ i⟩ : Fin d × ι).2) h
+
+/-- The monomial of the choice of a family has the variables `(i, y i)` with `i ∈ S`. -/
+theorem blockMonomial_ofProd (S : Finset (Fin d)) (y : Fin d → ι) :
+    blockMonomial Prod.fst S (BlockChoice.ofProd S y) = ∑ i ∈ S, Finsupp.single (i, y i) 1 :=
+  Finset.sum_coe_sort S fun i => Finsupp.single (i, y i) 1
+
+/-- The product of the variables `(i, y i)` with `i ∈ S` is the monomial of the choice of `y`. -/
+theorem prod_X_eq_monomial_blockMonomial_ofProd [CommSemiring K] (S : Finset (Fin d))
+    (y : Fin d → ι) :
+    ∏ i ∈ S, (X (i, y i) : MvPolynomial (Fin d × ι) K) =
+      monomial (blockMonomial Prod.fst S (BlockChoice.ofProd S y)) 1 := by
+  rw [blockMonomial_ofProd, monomial_sum_one]
+  rfl
+
+/-- Restricting the choice of a family to fewer blocks gives the choice of the family there. -/
+private theorem BlockChoice.restrict_ofProd {S T : Finset (Fin d)} (hTS : T ⊆ S) (y : Fin d → ι) :
+    BlockChoice.restrict hTS (BlockChoice.ofProd S y) = BlockChoice.ofProd T y :=
+  rfl
+
+/-- The coefficient of the product of a set-multilinear polynomial on `S` and one on the
+complement of `S`, at the monomial of a family `y` on all blocks, is the product of their
+coefficients at the monomials of `y` on `S` and on the complement. -/
+theorem coeff_mul_blockMonomial_ofProd [CommSemiring K] {S : Finset (Fin d)}
+    {f g : MvPolynomial (Fin d × ι) K} (hf : IsSetMultilinear Prod.fst S f)
+    (hg : IsSetMultilinear Prod.fst Sᶜ g) (y : Fin d → ι) :
+    (f * g).coeff (blockMonomial Prod.fst Finset.univ (BlockChoice.ofProd Finset.univ y)) =
+      f.coeff (blockMonomial Prod.fst S (BlockChoice.ofProd S y)) *
+        g.coeff (blockMonomial Prod.fst Sᶜ (BlockChoice.ofProd Sᶜ y)) := by
+  simpa only [BlockChoice.restrict_ofProd, blockMonomial_ofProd, Finset.inter_self,
+    Finset.inter_comm Sᶜ S, Finset.inter_compl, Finset.sum_empty, add_zero, zero_add,
+    Finset.sum_add_sum_compl] using coeff_mul_blockMonomial hf hg disjoint_compl_right
+      Finset.subset_union_left Finset.subset_union_right (BlockChoice.ofProd S y)
+      (BlockChoice.ofProd Sᶜ y)
+
+end MvPolynomial
+
+namespace MvPolynomial
+
+variable {σ ι R A : Type*} [CommSemiring R]
+
+/-- A monomial of `f (X + a)` divides a monomial of `f`. -/
+theorem exists_le_of_mem_support_shift [CommSemiring A] [Algebra R A] (a : σ → A)
+    {f : MvPolynomial σ R} {m : σ →₀ ℕ} (hm : m ∈ (shift a f).support) :
+    ∃ m' ∈ f.support, m ≤ m' := by
+  classical
+  rw [f.as_sum, map_sum] at hm
+  obtain ⟨m', hm', hmm'⟩ := Finset.mem_biUnion.1 (support_sum hm)
+  exact ⟨m', hm', fun j => (monomial_le_degreeOf j hmm').trans
+    ((degreeOf_shift_le a _ j).trans (degreeOf_le_iff.2 fun d hd => by
+      rw [Finset.mem_singleton.1 (support_monomial_subset hd)]))⟩
+
+/-- Every monomial of `f` has at most one variable of each block of `blk`, to the first
+power. -/
+def IsSetPartitioned (blk : σ → ι) (f : MvPolynomial σ R) : Prop :=
+  ∀ m ∈ f.support, (∀ v, m v ≤ 1) ∧ Set.InjOn blk (m.support : Set σ)
+
+/-- A set-multilinear polynomial is set-partitioned. -/
+theorem IsSetMultilinear.isSetPartitioned {d : ℕ} {blk : σ → Fin d} {S : Finset (Fin d)}
+    {f : MvPolynomial σ R} (hf : IsSetMultilinear blk S f) : IsSetPartitioned blk f := by
+  classical
+  intro m hm
+  obtain ⟨x, rfl⟩ := hf m hm
+  have h1 (v : σ) (hv : blockMonomial blk S x v ≠ 0) : ∃ h : blk v ∈ S, (x ⟨blk v, h⟩ : σ) = v := by
+    rw [blockMonomial_apply] at hv
+    by_contra! hcon
+    split_ifs at hv with h hx
+    exacts [hcon h hx, hv rfl, hv rfl]
+  refine ⟨fun v => ?_, fun u hu v hv huv => ?_⟩
+  · rw [blockMonomial_apply]
+    split_ifs <;> simp
+  obtain ⟨_, hxu⟩ := h1 u (Finsupp.mem_support_iff.1 hu)
+  obtain ⟨_, hxv⟩ := h1 v (Finsupp.mem_support_iff.1 hv)
+  exact hxu.symm.trans ((congrArg (fun i : S => (x i : σ)) (Subtype.ext huv)).trans hxv)
+
+namespace IsSetPartitioned
+
+variable {blk : σ → ι} {f : MvPolynomial σ R}
+
+/-- A shift of a set-partitioned polynomial is set-partitioned. -/
+protected theorem shift [CommSemiring A] [Algebra R A] (hf : IsSetPartitioned blk f)
+    (a : σ → A) : IsSetPartitioned blk (shift a f) := fun m hm => by
+  obtain ⟨m', hm', hle⟩ := exists_le_of_mem_support_shift a hm
+  exact ⟨fun v => (hle v).trans ((hf m' hm').1 v),
+    (hf m' hm').2.mono (Finset.coe_subset.2 (Finsupp.support_mono hle))⟩
+
+/-- A set-partitioned polynomial has degree at most the number of blocks. -/
+theorem totalDegree_le [Fintype ι] (hf : IsSetPartitioned blk f) :
+    f.totalDegree ≤ Fintype.card ι := by
+  classical
+  refine Finset.sup_le fun m hm => ?_
+  calc (m.sum fun _ e => e) ≤ ∑ _v ∈ m.support, 1 := Finset.sum_le_sum fun v _ => (hf m hm).1 v
+    _ = (m.support.image blk).card := by
+      rw [Finset.card_image_of_injOn (hf m hm).2, Finset.card_eq_sum_ones]
+    _ ≤ Fintype.card ι := Finset.card_le_univ _
+
+end IsSetPartitioned
+
+/-- When every block is one variable, set-partitioned means multilinear. -/
+theorem isSetPartitioned_id_iff {f : MvPolynomial σ R} :
+    IsSetPartitioned id f ↔ ∀ i, f.degreeOf i ≤ 1 :=
+  ⟨fun h i => degreeOf_le_iff.2 fun m hm => (h m hm).1 i,
+    fun h _ hm => ⟨fun v => (monomial_le_degreeOf v hm).trans (h v), Set.injOn_id _⟩⟩
 
 end MvPolynomial

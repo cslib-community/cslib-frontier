@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.PolyTime.CSP.CrossTranspositionSchedule
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.AdjacentTrace
 import CslibFrontier.Foundations.Data.List.Blocks
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Sorting original metadata through the actual CROSS executor
@@ -79,11 +79,15 @@ private theorem requests_count (I : State Rel) (keys : List ℕ)
   intro j hj
   simpa only [decide_eq_true_eq, ← hl] using (components_compute keys).2.2 j hj
 
+/-- Original-index permutation obtained by replaying adjacent swaps on `List.range n`. -/
+abbrev replayIndexSwaps (requests : List ℕ) (n : ℕ) : List ℕ :=
+  requests.foldl (fun ps j => ps.swap j (j + 1)) (List.range n)
+
 private theorem value_replay (I : State Rel) (keys : List ℕ)
     (hl : keys.length = I.ports.length) (σ : ℕ → Bool) :
     (compute keys).requests.foldl (fun ps j => ps.swap j (j+1)) (I.ports.map σ) =
-      ((compute keys).requests.foldl (fun ps j => ps.swap j (j+1))
-        (List.range keys.length)).map (fun i => (I.ports.map σ).getD i false) := by
+      (replayIndexSwaps (compute keys).requests keys.length).map
+        (fun i => (I.ports.map σ).getD i false) := by
   have hinit : (List.range keys.length).map (fun i => (I.ports.map σ).getD i false) =
       I.ports.map σ := by simpa [hl] using List.map_getD_range (I.ports.map σ) false
   conv_lhs => rw [← hinit]
@@ -119,11 +123,10 @@ theorem recover_sortBoundaryMetadata (I : State Rel) (keys : List ℕ)
     (hl : keys.length = I.ports.length) (τ : ℕ → Bool)
     (ht : (sortBoundaryMetadata g w I keys).body.eval sem τ = true) :
     let T := (compute keys).requests.length
-    let ids := (compute keys).requests.foldl (fun ps j => ps.swap j (j+1))
-      (List.range keys.length)
     I.body.eval sem (fun z => τ (2^T*z)) = true ∧
       (sortBoundaryMetadata g w I keys).ports.map τ =
-        ids.map (fun i => (I.ports.map (fun z => τ (2^T*z))).getD i false) := by
+        (replayIndexSwaps (compute keys).requests keys.length).map
+          (fun i => (I.ports.map (fun z => τ (2^T*z))).getD i false) := by
   have hr := recover_transposeSchedule g w I (compute keys).requests τ
     (by simpa only [sortBoundaryMetadata, ite_eq_left hl] using ht)
   dsimp only at hr ⊢
@@ -139,13 +142,12 @@ requests use the identity lift; mismatch instead has its separate whole-State id
 theorem eval_sortBoundaryMetadata_iff (I : State Rel) (keys : List ℕ)
     (hl : keys.length = I.ports.length) (σ : ℕ → Bool) :
     let T := (compute keys).requests.length
-    let ids := (compute keys).requests.foldl (fun ps j => ps.swap j (j+1))
-      (List.range keys.length)
     I.body.eval sem σ = true ↔ ∃ τ : ℕ → Bool,
       (sortBoundaryMetadata g w I keys).body.eval sem τ = true ∧
       (∀ z, τ (2^T*z)=σ z) ∧
       (sortBoundaryMetadata g w I keys).ports.map τ =
-        ids.map (fun i => (I.ports.map σ).getD i false) := by
+        (replayIndexSwaps (compute keys).requests keys.length).map
+          (fun i => (I.ports.map σ).getD i false) := by
   dsimp only
   constructor
   · intro hs
@@ -166,19 +168,9 @@ its own prefix bound; the executor proves actual CROSS growth, including initial
 malformed table entries and fixed template symbol payload. -/
 theorem computableInPolyTime_sortBoundaryMetadata (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime (fun p : State Rel × List ℕ => sortBoundaryMetadata g w p.1 p.2)
-      (encPair (encState encRel) (encList encNat)) (encState encRel) := by
-  have hi := ComputableInPolyTime.fst (encState encRel) (encList encNat)
-  have hk := ComputableInPolyTime.snd (encState encRel) (encList encNat)
-  have hr := computableInPolyTime_compute.comp hk
-  have hj : ComputableInPolyTime
-      (fun p : State Rel × List ℕ => (compute p.2).requests)
-      (encPair (encState encRel) (encList encNat)) (encList encNat) := by fun_prop
-  have hex := (computableInPolyTime_transposeSchedule g w encRel).comp (hi.prod hj)
-  have hg : ComputableInPolyTime
-      (fun p : State Rel × List ℕ => decide (p.2.length=p.1.ports.length))
-      (encPair (encState encRel) (encList encNat)) encBool :=
-    ((ComputableInPolyTime.length_list encNat).comp hk).decide_eq'
-      ((ComputableInPolyTime.length_list encNat).comp (encState_ports_polyTime encRel hi))
-  exact ComputableInPolyTime.ite_decide hg hex hi
+      (encProd (encState encRel) (encList encNat)) (encState encRel) := by
+  have _ := computableInPolyTime_compute
+  have _ := computableInPolyTime_transposeSchedule g w encRel
+  polytime [sortBoundaryMetadata]
 
 end Cslib.Complexity.CSP.CrossInsertion

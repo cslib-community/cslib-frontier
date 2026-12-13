@@ -58,6 +58,8 @@ of numerical stage clocks is claimed.
 
 ## Main results
 
+* `Nat.RecursiveIn.KleenePost.exists_primrec_dom_iff_mem_halting`: the domain of every partial
+  computable function many-one reduces to `halting` by a primitive recursive function.
 * `Nat.RecursiveIn.KleenePost.halts_reducibleTo_halting`: the single-step halting question `Halts`
   is many-one reducible to `halting` via a primitive recursive function.
 * `Nat.RecursiveIn.KleenePost.rec_stageNat`: the encoded stage function `stageNat` is recursive in
@@ -143,43 +145,34 @@ private lemma partrec_haltsPredOpt_rfindOpt :
       Nat.rfindOpt (haltsPredOptAll p) :=
   Partrec.rfindOpt (Primrec₂.to_comp primrec_haltsPredOptAll)
 
+/-- `halting` is `Σ⁰₁`-hard: the domain of every partial computable function `F` many-one
+reduces to `halting` by a primitive recursive function `K`, that is, `F a` is defined if and only if
+`K a ∈ halting`. The code `K a` runs a fixed code for `F` on the constant input `a`, so it halts on
+its own index exactly when `F a` is defined. -/
+theorem exists_primrec_dom_iff_mem_halting {α σ : Type*} [Primcodable α] [Primcodable σ]
+    {F : α →. σ} (hF : Partrec F) :
+    ∃ K : α → ℕ, _root_.Primrec K ∧ ∀ a, (F a).Dom ↔ K a ∈ halting := by
+  obtain ⟨c, hc⟩ := Nat.Partrec.Code.exists_code.mp hF
+  refine ⟨fun a => encode (Nat.Partrec.Code.comp c (Nat.Partrec.Code.const (encode a))),
+    _root_.Primrec.encode.comp (Nat.Partrec.Code.primrec₂_comp.comp (_root_.Primrec.const c)
+      (Nat.Partrec.Code.primrec_const.comp _root_.Primrec.encode)), fun a => ?_⟩
+  have h_eval : ∀ n, Nat.Partrec.Code.eval
+      (Nat.Partrec.Code.comp c (Nat.Partrec.Code.const (encode a))) n = (F a).map encode := by
+    intro n
+    change ((Nat.Partrec.Code.const (encode a)).eval n).bind
+      (fun m => Nat.Partrec.Code.eval c m) = _
+    rw [Nat.Partrec.Code.eval_const, Part.bind_some, hc]
+    simp [Encodable.encodek]
+  change _ ↔ (Nat.Partrec.Code.eval (ofNat Nat.Partrec.Code (encode _)) _).Dom
+  rw [ofNat_encode, h_eval]
+  simp
+
 /-- The halting question `Halts c τ x` reduces primitive-recursively to `halting`. -/
 lemma halts_reducibleTo_halting :
     ∃ K : (Nat.RecursiveIn.Code × List Bool × ℕ) → ℕ,
       _root_.Primrec K ∧ ∀ c τ x, Halts c τ x ↔ K (c, τ, x) ∈ halting := by
-  have H : Partrec fun (p : Nat.RecursiveIn.Code × List Bool × ℕ) =>
-      Nat.rfindOpt (haltsPredOpt p.1 p.2.1 p.2.2) :=
-    partrec_haltsPredOpt_rfindOpt
-  obtain ⟨c_G, hc_G⟩ := Nat.Partrec.Code.exists_code.mp H
-  have hc_G' : Nat.Partrec.Code.eval c_G = fun n =>
-      (Encodable.decode (α := Nat.RecursiveIn.Code × List Bool × ℕ) n : Part _).bind
-        fun (a : Nat.RecursiveIn.Code × List Bool × ℕ) =>
-          Part.map (Encodable.encode : ℕ → ℕ) (Nat.rfindOpt (haltsPredOpt a.1 a.2.1 a.2.2)) :=
-    hc_G
-  let K := fun (p : Nat.RecursiveIn.Code × List Bool × ℕ) =>
-    Encodable.encode (Nat.Partrec.Code.comp c_G (Nat.Partrec.Code.const (Encodable.encode p)))
-  have hK : _root_.Primrec K :=
-    _root_.Primrec.encode.comp
-      (Nat.Partrec.Code.primrec₂_comp.comp (_root_.Primrec.const c_G)
-        (Nat.Partrec.Code.primrec_const.comp _root_.Primrec.encode))
-  use K, hK
-  intro c τ x
-  have h_eval : ∀ p,
-      Nat.Partrec.Code.eval
-        (Nat.Partrec.Code.comp c_G (Nat.Partrec.Code.const (Encodable.encode p))) (K p) =
-        Part.map (Encodable.encode : ℕ → ℕ) (Nat.rfindOpt (haltsPredOpt p.1 p.2.1 p.2.2)) := by
-    intro p
-    change ((Nat.Partrec.Code.const (Encodable.encode p)).eval (K p)).bind
-      (fun m => Nat.Partrec.Code.eval c_G m) = _
-    rw [Nat.Partrec.Code.eval_const, Part.bind_some, hc_G']
-    dsimp
-    rw [Encodable.encodek]
-    change (Part.some p).bind _ = _
-    rw [Part.bind_some]
-  change Halts c τ x ↔
-    (Nat.Partrec.Code.eval (ofNat Nat.Partrec.Code (K (c, τ, x))) (K (c, τ, x))).Dom
-  rw [ofNat_encode, h_eval]
-  exact halts_iff_haltsPredOpt_dom c τ x
+  obtain ⟨K, hK, h⟩ := exists_primrec_dom_iff_mem_halting partrec_haltsPredOpt_rfindOpt
+  exact ⟨K, hK, fun c τ x => (halts_iff_haltsPredOpt_dom c τ x).trans (h (c, τ, x))⟩
 
 private lemma rfindOpt_const_some (a : ℕ) :
     Nat.rfindOpt (fun _ : ℕ => Option.some a) = Part.some a := by

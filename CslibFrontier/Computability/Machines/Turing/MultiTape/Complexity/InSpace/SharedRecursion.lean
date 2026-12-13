@@ -61,10 +61,10 @@ theorem recWithState {body : ((φ × Option β) × σ) × α → ((φ × φ) ⊕
     {S B : α → ℕ} {T : ((φ × Option β) × σ) × α → ℕ}
     (val : α → (φ × Option β) × σ → β × σ) (rank need : α → (φ × Option β) × σ → ℕ)
     (Reach : α → (φ × Option β) × σ → Prop)
-    (hinit : ComputableInSpace init encA (encPair encF encS) S)
+    (hinit : ComputableInSpace init encA (encProd encF encS) S)
     (hbody : ComputableInSpace body
-      (encPair (encPair (encPair encF (encOption encB)) encS) encA)
-      (encPair (encSum (encPair encF encF) encB) encS) T)
+      (encProd (encProd (encProd encF (encSilentOption encB)) encS) encA)
+      (encProd (encSum (encProd encF encF) encB) encS) T)
     (hstart : ∀ a, Reach a (((init a).1, none), (init a).2))
     (hcall : ∀ a c saved child s, Reach a c → body (c, a) = (.inl (saved, child), s) →
       let r := val a ((child, none), s)
@@ -79,7 +79,7 @@ theorem recWithState {body : ((φ × Option β) × σ) × α → ((φ × φ) ⊕
     (hneed : ∀ a c, Reach a c → T (c, a) ≤ need a c)
     (hB : ∀ a, need a (((init a).1, none), (init a).2) ≤ B a) :
     ComputableInSpace (fun a => val a (((init a).1, none), (init a).2)) encA
-      (encPair encB encS) fun a => S a + B a + Nat.log2 (encA a).length := by
+      (encProd encB encS) fun a => S a + B a + Nat.log2 (encA a).length := by
   have hruns (a : α) (N : ℕ) : ∀ c l, rank a c = N → Reach a c →
       Runs (fun p => body ((p.1.1.1, p.1.2), p.2)) (fun p => T ((p.1.1.1, p.1.2), p.2)) encF a l c
         (need a c) (val a c) := by

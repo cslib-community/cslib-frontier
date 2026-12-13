@@ -11,11 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Complexity.Classes.ParityP
 public import CslibFrontier.Computability.Complexity.Classes.Toda.Isolation
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Combinators
-import CslibFrontier.Foundations.Data.BitString.WordCount
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
+import CslibFrontier.Tactic.PolyTime
 import Cslib.Foundations.Data.Polynomial.Monotone
 
 /-!
@@ -143,16 +139,10 @@ def notVerifier (enc : α ↪ List Bool) (ℓ ρ : Polynomial ℕ) (W : α × Li
 
 private theorem computableInPolyTime_notVerifier (ℓ ρ : Polynomial ℕ)
     {W : α × List Bool → Bool}
-    (hW : ComputableInPolyTime W (encPair enc encBits) encBool) :
-    ComputableInPolyTime (notVerifier enc ℓ ρ W) (encPair enc encBits) encBool := by
-  have ha := fst enc encBits
-  have hw := snd enc encBits
-  have hlen := (encoding_length enc).comp ha
-  have hn := unary_add.comp (((unary_eval ℓ).comp hlen).prod ((unary_eval ρ).comp hlen))
+    (hW : ComputableInPolyTime W (encProd enc encBits) encBool) :
+    ComputableInPolyTime (notVerifier enc ℓ ρ W) (encProd enc encBits) encBool := by
   unfold notVerifier succVerifier
-  exact computableInPolyTime_succTest (hw := bitsDropWithInput hw hn)
-    (hW.comp ((ha.comp (fst _ _)).prod
-      (bitsAppend ((bitsTake.comp (hw.prod hn)).comp (fst _ _)) (snd _ _))))
+  exact computableInPolyTime_succTest (hw := by polytime) (by polytime)
 
 /-- **Negation** adds one witness, with the same error. -/
 theorem IsRandomParityRep.not {ℓ e ρ ζ : Polynomial ℕ} {W : α × List Bool → Bool}
@@ -207,7 +197,7 @@ def existsVerifier (enc : α ↪ List Bool) (ℓ m ρ ζ e : Polynomial ℕ) (W 
 
 @[fun_prop]
 theorem computableInPolyTime_trialVerifier {W : α × List Bool → Bool}
-    (hW : ComputableInPolyTime W (encPair enc encBits) encBool)
+    (hW : ComputableInPolyTime W (encProd enc encBits) encBool)
     {γ : Type} {input : γ ↪ List Bool} {a : γ → α} {u r seed block : γ → List Bool}
     {M level : γ → ℕ}
     (ha : ComputableInPolyTime a input enc)
@@ -218,15 +208,12 @@ theorem computableInPolyTime_trialVerifier {W : α × List Bool → Bool}
     (hseed : ComputableInPolyTime seed input encBits)
     (hblock : ComputableInPolyTime block input encBits) :
     ComputableInPolyTime (fun x => trialVerifier W (a x) (u x) (r x) (M x) (level x)
-      (seed x) (block x)) input encBool  := by
-  let htake := bitsTake.comp (hblock.prod hM)
-  exact bool_and' (computableInPolyTime_hashesToZero hlevel hseed htake)
-    (hW.comp (ha.prod (bitsAppend (bitsAppend (bitsAppend hu htake) hr)
-      (bitsDropWithInput hblock hM))))
+      (seed x) (block x)) input encBool := by
+  polytime [trialVerifier]
 
 @[fun_prop]
 theorem computableInPolyTime_trialsVerifier {W : α × List Bool → Bool}
-    (hW : ComputableInPolyTime W (encPair enc encBits) encBool)
+    (hW : ComputableInPolyTime W (encProd enc encBits) encBool)
     {γ : Type} {input : γ ↪ List Bool} {a : γ → α} {u r seeds y : γ → List Bool}
     {M Z T B : γ → ℕ}
     (ha : ComputableInPolyTime a input enc)
@@ -243,8 +230,8 @@ theorem computableInPolyTime_trialsVerifier {W : α × List Bool → Bool}
   fun_prop [trialsVerifier]
 
 private theorem computableInPolyTime_existsVerifier (ℓ m ρ ζ e : Polynomial ℕ)
-    {W : α × List Bool → Bool} (hW : ComputableInPolyTime W (encPair enc encBits) encBool) :
-    ComputableInPolyTime (existsVerifier enc ℓ m ρ ζ e W) (encPair enc encBits) encBool := by
+    {W : α × List Bool → Bool} (hW : ComputableInPolyTime W (encProd enc encBits) encBool) :
+    ComputableInPolyTime (existsVerifier enc ℓ m ρ ζ e W) (encProd enc encBits) encBool := by
   fun_prop [existsVerifier]
 
 /-- One trial accepts, with the strings `w` passing the test as prefixes, the witnesses of `W`
@@ -375,9 +362,9 @@ theorem IsRandomParityRep.exists {ℓ m ρ ζ e : Polynomial ℕ} {W : α × Lis
 have a polynomial-time random parity representation at every prefix length `ℓ` with every error
 `2 ^ (-e)`. -/
 theorem exists_isRandomParityRep_alternation {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) (ps : List (Polynomial ℕ)) :
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) (ps : List (Polynomial ℕ)) :
     ∀ (q : Bool) (ℓ e : Polynomial ℕ), ∃ (ρ ζ : Polynomial ℕ) (W : α × List Bool → Bool),
-      ComputableInPolyTime W (encPair enc encBits) encBool ∧
+      ComputableInPolyTime W (encProd enc encBits) encBool ∧
       IsRandomParityRep enc ℓ e ρ ζ W fun a u =>
         Alternation q (ps.map fun p => p.eval (enc a).length) fun w => V (a, u ++ w) = true := by
   induction ps with
@@ -407,7 +394,7 @@ open Classical Toda in
 /-- **Toda's theorem, first half: `PH ⊆ BP·⊕P`.** Every problem in the polynomial hierarchy is
 decided with bounded error, using random strings of polynomial length, by a problem in `⊕P` about
 pairs of an instance and a random string. -/
-theorem PH_subset_BPOp_ParityP : PH enc ⊆ BPOp enc (ParityP (encPair enc encBits)) := by
+theorem PH_subset_BPOp_ParityP : PH enc ⊆ BPOp enc (ParityP (encProd enc encBits)) := by
   intro L hL
   obtain ⟨k, ps, V, -, hV, hLV⟩ := mem_PH.1 hL
   obtain ⟨ρ, ζ, W, hW, h⟩ := exists_isRandomParityRep_alternation hV ps true 0 2
@@ -417,12 +404,10 @@ theorem PH_subset_BPOp_ParityP : PH enc ⊆ BPOp enc (ParityP (encPair enc encBi
   · -- the inner problem is in `⊕P`, after padding the witnesses
     refine mem_ParityP.2 ⟨ζ, padVerifier (fun x => ζ.eval (enc x.1).length)
       (fun x => W (x.1.1, x.1.2 ++ x.2)),
-      computableInPolyTime_padVerifier
-        ((unary_eval ζ).comp ((encoding_length enc).comp (fst enc encBits)))
-        (hW.comp (((fst _ _).fst').prod (bitsAppend ((fst _ _).snd') (snd _ _)))),
+      computableInPolyTime_padVerifier (by polytime) (by polytime),
       fun x => ?_⟩
     rw [acceptCount_padVerifier_of_le _ _ (a := x)
-      (Polynomial.eval_mono _ (length_le_encPair_left _ _ x))]
+      (Polynomial.eval_mono _ (length_le_encProd_left _ _ x))]
     rfl
   · -- error `1 / 4` is bounded error
     have ha := h a [] (by simp)

@@ -16,9 +16,7 @@ import CslibFrontier.Languages.Probabilistic.Traverse.CoinTape
 import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Strict PPT list traversal
@@ -54,24 +52,15 @@ theorem IsPPTOn.mapM {α β : Type} {input : α ↪ List Bool} {output : β ↪ 
     IsPPTOn (encList input) (encList output) (fun list => list.mapM program) := by
   obtain ⟨c, d, evaluate, hevaluate, _, hlaw⟩ := hprogram.exists_total_seeded_evaluator
   let budget (list : List α) := c * ((encList input list).length + 1) ^ d
-  have hencode : ComputableInPolyTime (encList input) (encList input) encBits :=
-    .of_eq fun _ => rfl
-  have hbudget : ComputableInPolyTime budget (encList input) encUnary := by
-    dsimp only [budget]; fun_prop
-  have hcount : ComputableInPolyTime (List.length (α := α)) (encList input) encUnary := by fun_prop
+  have hbudget : ComputableInPolyTime budget (encList input) encUnary := by polytime [budget]
   have hrun : ComputableInPolyTime (fun p : List α × List Bool =>
       p.1.zipIdx.map (fun q => evaluate q.1 (BitString.listRow (budget p.1) q.2 p.2)))
-      (encPair (encList input) encBits) (encList output) :=
-    ComputableInPolyTime.mapWithInput (by fun_prop) (hevaluate.comp (show ComputableInPolyTime
-      (fun p : (List α × List Bool) × (α × ℕ) =>
-        (p.2.1, BitString.listRow (budget p.1.1) p.2.2 p.1.2))
-      (encPair (encPair (encList input) encBits) (encPair input encUnary))
-      (encPair input encBits) by fun_prop))
-  refine (((ComputableInPolyTime.unary_mul.comp (hcount.prod hbudget)).sampleList).map_with
+      (encProd (encList input) encBits) (encList output) := by polytime
+  refine (((by polytime : ComputableInPolyTime (fun list : List α => list.length * budget list)
+      (encList input) encUnary).sampleList).map_with
     (f := fun list tape => list.zipIdx.map
       (fun q => evaluate q.1 (BitString.listRow (budget list) q.2 tape))) hrun).congr fun list => ?_
   rw [ProbComp.eval_map, BitString.eval_sampleList]
-  dsimp only [Function.comp_def]
   rw [ProbComp.eval_mapM_of_uniformList program evaluate (budget list) list
     fun a ha => hlaw a _ (Nat.mul_le_mul_left c (Nat.pow_le_pow_left ?_ d))]
   · simp only [zipWith_listRows_eq]
@@ -84,11 +73,11 @@ charges for repeated captured data as well as all elements of the computed list.
 theorem IsPPTOn.mapMWith {α β γ : Type} {input : α ↪ List Bool}
     {element : β ↪ List Bool} {output : γ ↪ List Bool} {list : α → List β}
     {program : α → β → ProbComp γ}
-    (hprogram : IsPPTOn (encPair input element) output (fun p => program p.1 p.2))
+    (hprogram : IsPPTOn (encProd input element) output (fun p => program p.1 p.2))
     (hlist : ComputableInPolyTime list input (encList element)) :
     IsPPTOn input (encList output) (fun a => (list a).mapM (program a)) := by
   have hpairs : ComputableInPolyTime (fun a => (list a).map fun b => (a, b))
-      input (encList (encPair input element)) :=
+      input (encList (encProd input element)) :=
     ComputableInPolyTime.mapWithInput hlist ComputableInPolyTime.id'
   exact (hprogram.mapM.preprocess hpairs).congr fun a => by
     simp only [List.mapM_map, Function.comp_def]

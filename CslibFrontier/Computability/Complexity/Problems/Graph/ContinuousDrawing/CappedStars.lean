@@ -8,12 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing
+import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Numbering
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.OriginalFaces
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.VertexStars
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Foundations.Geometry.ComplementLogarithm
 import CslibFrontier.Foundations.Topology.RelativeComponents
-import Mathlib.Data.Finset.Sort
-import Mathlib.Data.List.GetD
 import Mathlib.LinearAlgebra.AffineSpace.Ordered
 import Mathlib.MeasureTheory.Integral.CircleIntegral
 
@@ -31,75 +31,6 @@ public section
 namespace Cslib.Complexity.Graph.ContinuousDrawing
 
 open Metric Set
-
-private theorem exists_numbered_embedding {V E : Type*} [Finite V] [Finite E]
-    (x : V → ℂ) (ends : E → Bool → V)
-    (p : ∀ e, Path (x (ends e false)) (x (ends e true)))
-    (hx : Function.Injective x)
-    (hsimple : ∀ e, InjOn (p e) (Ioo 0 1))
-    (hvertex : ∀ e t, t ∈ Ioo 0 1 → ∀ v, p e t ≠ x v)
-    (hedge : ∀ e f, e ≠ f → ∀ t u, t ∈ Ioo 0 1 → u ∈ Ioo 0 1 → p e t ≠ p f u) :
-    ∃ G : Graph, ∃ D : ContinuousDrawing G, D.IsEmbedding ∧
-      (∀ v ∈ G.incidenceVertices, v ∈ G.vertices) ∧
-      G.edges.length = Nat.card E ∧ D.support = range x ∪ ⋃ e, range (p e) := by
-  classical
-  let := Fintype.ofFinite V
-  let := Fintype.ofFinite E
-  let ev := Fintype.equivFin V
-  let ee := Fintype.equivFin E
-  let G : Graph := ⟨List.range (Fintype.card V), List.ofFn fun i =>
-    ((ev (ends (ee.symm i) false)).val, (ev (ends (ee.symm i) true)).val)⟩
-  have hlen : G.edges.length = Fintype.card E := List.length_ofFn
-  let edge (i : Fin G.edges.length) : E := ee.symm (Fin.cast hlen i)
-  let vertex (v : ℕ) : ℂ := if hv : v < Fintype.card V then x (ev.symm ⟨v, hv⟩) else 0
-  have hends (i : Fin G.edges.length) (b : Bool) :
-      G.edgeEndpoint i b = (ev (ends (edge i) b)).val := by
-    rw [Graph.edgeEndpoint, List.getD_eq_getElem _ _ i.isLt]
-    cases b <;> simp [G, edge, List.getElem_ofFn, Fin.cast]
-  have hpoint (v : V) : vertex (ev v).val = x v := by
-    simp [vertex, (ev v).isLt]
-  have hdecl : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices := by
-    simp only [Graph.incidenceVertices, G, List.mem_flatMap, List.mem_ofFn, List.mem_cons,
-      List.not_mem_nil, or_false, List.mem_range]
-    rintro _ ⟨_, ⟨i, rfl⟩, rfl | rfl⟩ <;> exact Fin.isLt _
-  let D : ContinuousDrawing G := ⟨vertex, fun i =>
-    (p (edge i)).cast (by rw [hends, hpoint]) (by rw [hends, hpoint])⟩
-  have hpath (e : Fin G.edges.length) {t : ℝ} (ht : t ∈ Icc 0 1) :
-      (D.route e).extend t = p (edge e) ⟨t, ht⟩ :=
-    (D.route e).extend_apply ht
-  refine ⟨G, D, ⟨?_, ?_, ?_, ?_⟩, hdecl, hlen.trans (Nat.card_eq_fintype_card).symm, ?_⟩
-  · intro a ha b hb heq
-    have hea : a < Fintype.card V := List.mem_range.mp ha
-    have heb : b < Fintype.card V := List.mem_range.mp hb
-    change vertex a = vertex b at heq
-    simp only [vertex, dite_eq_left hea, dite_eq_left heb] at heq
-    exact congrArg Fin.val (ev.symm.injective (hx heq))
-  · intro e a ha b hb heq
-    rw [hpath e (Ioo_subset_Icc_self ha), hpath e (Ioo_subset_Icc_self hb)] at heq
-    exact congrArg Subtype.val (hsimple (edge e) ha hb heq)
-  · intro e t ht v hv heq
-    have hv' : v < Fintype.card V := List.mem_range.mp hv
-    rw [hpath e (Ioo_subset_Icc_self ht)] at heq
-    change p (edge e) _ = vertex v at heq
-    rw [show vertex v = x (ev.symm ⟨v, hv'⟩) from dite_eq_left hv'] at heq
-    exact hvertex (edge e) _ ht _ heq
-  · intro e f hef t u ht hu heq
-    rw [hpath e (Ioo_subset_Icc_self ht), hpath f (Ioo_subset_Icc_self hu)] at heq
-    have hne : edge e ≠ edge f := fun he => hef
-      ((Fin.cast_injective hlen) (ee.symm.injective he))
-    exact hedge (edge e) (edge f) hne _ _ ht hu heq
-  · rw [D.support_eq_union_ranges]
-    congr 1
-    · ext z
-      constructor
-      · rintro ⟨v, hv, rfl⟩
-        exact ⟨ev.symm ⟨v, List.mem_range.mp hv⟩, by simp [D, vertex, List.mem_range.mp hv]⟩
-      · rintro ⟨v, rfl⟩
-        exact ⟨(ev v).val, List.mem_range.mpr (ev v).isLt, hpoint v⟩
-    · have hsurj : Function.Surjective edge :=
-        ee.symm.surjective.comp (Fin.castOrderIso hlen).surjective
-      have hroute (e : Fin G.edges.length) : range (D.route e) = range (p (edge e)) := rfl
-      exact (iUnion_congr hroute).trans (hsurj.iUnion_comp fun e => range (p e))
 
 private theorem exists_circle_breakpoints {ι : Type*} [Finite ι]
     {c : ℂ} {r : ℝ} (hr : 0 < r) (x : ι → ℂ) (hx : ∀ d, x d ∈ sphere c r) :
@@ -154,22 +85,12 @@ private theorem exists_circle_breakpoints {ι : Type*} [Finite ι]
 private theorem mem_consecutive_interval {n : ℕ} (hn : 0 < n) {θ : Fin (n + 1) → ℝ}
     (hθ : Monotone θ) {a : ℝ} (ha : a ∈ Icc (θ 0) (θ (Fin.last n))) :
     ∃ i : Fin n, a ∈ Icc (θ i.castSucc) (θ i.succ) := by
-  classical
-  have ex : ∃ k : ℕ, ∃ hk : k < n + 1, a ≤ θ ⟨k, hk⟩ :=
-    ⟨n, Nat.lt_succ_self n, ha.2⟩
-  obtain ⟨hk, hka⟩ := Nat.find_spec ex
-  cases he : Nat.find ex with
-  | zero =>
-    have hzero : (⟨Nat.find ex, hk⟩ : Fin (n + 1)) = 0 := Fin.ext he
-    refine ⟨⟨0, hn⟩, ha.1, ?_⟩
-    exact (hzero ▸ hka).trans (hθ (Fin.zero_le _))
-  | succ k =>
-    have hkn : k < n := by omega
-    refine ⟨⟨k, hkn⟩, ?_, ?_⟩
-    · exact le_of_not_gt (fun hlt => Nat.find_min ex (by omega : k < Nat.find ex)
-        ⟨Nat.lt_succ_of_lt hkn, hlt.le⟩)
-    · have hs : (⟨Nat.find ex, hk⟩ : Fin (n + 1)) = (⟨k, hkn⟩ : Fin n).succ := Fin.ext he
-      exact hs ▸ hka
+  by_cases h0 : a ≤ θ 0
+  · exact ⟨⟨0, hn⟩, ha.1, h0.trans (hθ (Fin.zero_le _))⟩
+  · obtain ⟨k, -, hkn, hk0, hk1⟩ := Nat.exists_not_and_succ
+      (P := fun k => ∃ hk : k < n + 1, a ≤ θ ⟨k, hk⟩)
+      (Nat.zero_le n) (fun ⟨_, h⟩ => h0 h) ⟨Nat.lt_succ_self n, ha.2⟩
+    exact ⟨⟨k, hkn⟩, (not_le.mp fun h => hk0 ⟨Nat.lt_succ_of_lt hkn, h⟩).le, hk1.2⟩
 
 private theorem exists_circle_subdivision {ι : Type*} [Finite ι] {c : ℂ} {r : ℝ}
     (hr : 0 < r) (x : ι → ℂ) (hs : ∀ d, x d ∈ sphere c r) :
@@ -311,8 +232,10 @@ private theorem exists_embedding_of_capped_star {ι : Type*} [Finite ι] {c : �
     · exact fun he => hseparate (hinside d t ht.2.ne) (he.symm ▸ hrim k u)
     · exact fun he => hseparate (hinside e u hu.2.ne) (he ▸ hrim i t)
     · exact hrim_disj i k (fun h => hef (congrArg Sum.inr h)) t u ht hu
-  obtain ⟨G, D, hD, hdecl, hlen, hsupport⟩ :=
+  obtain ⟨G, D, _, ei, hD, hdecl, _, _, _, _, hsupport⟩ :=
     exists_numbered_embedding vertex ends route hvinj hsimple hvertex hedge
+  have hlen : G.edges.length = Nat.card (ι ⊕ Fin n) := by
+    simpa only [Nat.card_fin] using (Nat.card_congr ei).symm
   have hE : G.edges ≠ [] := by
     intro h
     have : Nonempty (ι ⊕ Fin n) := ⟨.inr ⟨0, hn⟩⟩

@@ -18,7 +18,7 @@ import CslibFrontier.Foundations.Data.BitString.WordCount
 `⊕P` is the parity operator applied to `P` (`Cslib.Complexity.ParityP`)
 [Papadimitriou and Zachos][PapadimitriouZachos1983], [Arora and Barak, Section 17.4][AroraBarak09]:
 `L ∈ ⊕P` when, for a polynomial `p` and a function `V : α × List Bool → Bool` computable in
-polynomial time on inputs `encPair enc encBits (a, w) = delimit (enc a) ++ w`, `a ∈ L` exactly when
+polynomial time on inputs `encProd enc encBits (a, w) = delimit (enc a) ++ w`, `a ∈ L` exactly when
 an odd number of the strings `w` of length `p (enc a).length` have `V (a, w) = true`
 (`Cslib.Complexity.mem_ParityP`). Equivalently, `L` consists of the instances where some function
 in `#P` is odd (`Cslib.Complexity.mem_ParityP_iff_exists_SharpP`).
@@ -103,7 +103,7 @@ end Counting
 @[fun_prop]
 theorem computableInPolyTime_succTest {γ : Type} {input : γ ↪ List Bool}
     {g : γ → List Bool → Bool} {w : γ → List Bool}
-    (hg : ComputableInPolyTime (fun p : γ × List Bool => g p.1 p.2) (encPair input encBits)
+    (hg : ComputableInPolyTime (fun p : γ × List Bool => g p.1 p.2) (encProd input encBits)
       encBool)
     (hw : ComputableInPolyTime w input encBits) :
     ComputableInPolyTime (fun x => succTest (g x) (w x)) input encBool := by
@@ -113,8 +113,8 @@ theorem computableInPolyTime_succTest {γ : Type} {input : γ ↪ List Bool}
 /-- `succVerifier V` is polynomial-time when `V` is. -/
 @[fun_prop]
 theorem computableInPolyTime_succVerifier {enc : α ↪ List Bool}
-    {V : α × List Bool → Bool} (hV : ComputableInPolyTime V (encPair enc encBits) encBool) :
-    ComputableInPolyTime (succVerifier V) (encPair enc encBits) encBool := by
+    {V : α × List Bool → Bool} (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
+    ComputableInPolyTime (succVerifier V) (encProd enc encBits) encBool := by
   unfold succVerifier
   fun_prop
 
@@ -125,13 +125,13 @@ polynomial `p` and a polynomial-time `V`, `a ∈ L` exactly when an odd number o
 length `p (enc a).length` have `V (a, w) = true` (`mem_ParityP`)
 [Papadimitriou and Zachos][PapadimitriouZachos1983],
 [Arora and Barak, Section 17.4][AroraBarak09]. -/
-def ParityP (enc : α ↪ List Bool) : Set (Set α) := ParityOp enc (P (encPair enc encBits))
+def ParityP (enc : α ↪ List Bool) : Set (Set α) := ParityOp enc (P (encProd enc encBits))
 
 variable {enc : α ↪ List Bool} {L : Set α}
 
 /-- **`⊕P` through verifiers.** -/
 theorem mem_ParityP : L ∈ ParityP enc ↔ ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧
       ∀ a, a ∈ L ↔ Odd (acceptCount V a (p.eval (enc a).length)) := by
   classical
   constructor

@@ -54,6 +54,12 @@ universe uι
 
 variable {ι : Type uι}
 
+/-- A finite connected graph on `n` vertices has at least `n - 1` edges. -/
+theorem Connected.card_sub_one_le_ncard_edgeSet [Fintype ι] {G : SimpleGraph ι}
+    (h : G.Connected) : Fintype.card ι - 1 ≤ G.edgeSet.ncard := by
+  simpa only [Nat.sub_le_iff_le_add, Nat.card_eq_fintype_card, Nat.card_coe_set_eq] using
+    h.card_vert_le_card_edgeSet_add_one
+
 /-! ### Rooting a tree -/
 
 namespace IsTree
@@ -103,6 +109,10 @@ theorem adj_iff_parent {x y : ι} :
   · rintro (⟨hx, rfl⟩ | ⟨hy, rfl⟩)
     · exact hT.adj_parent r hx
     · exact (hT.adj_parent r hy).symm
+
+/-- In a tree rooted at `w`, any neighbor `v` of `w` has `w` as its parent. -/
+theorem parent_eq_of_adj {v w : ι} (hadj : T.Adj v w) : hT.parent w v = w :=
+  ((hT.adj_iff_parent w).mp hadj).resolve_right (fun h => h.1 rfl) |>.2
 
 end IsTree
 
@@ -178,7 +188,7 @@ theorem parentGraph_isTree_of_rank [Finite ι] (hr : p r = r)
         rw [h2] at h3
         exact (lt_asymm h3 (hrk y hy)).elim
     · rintro ⟨e, he⟩
-      induction e using Sym2.ind with | h x y =>
+      induction e using Sym2.ind with | mk x y =>
       rcases (parentGraph_adj_of_rank hr hrk).1 ((mem_edgeSet _).1 he) with ⟨hx, rfl⟩ | ⟨hy, rfl⟩
       · exact ⟨⟨x, hx⟩, rfl⟩
       · exact ⟨⟨y, hy⟩, Subtype.ext Sym2.eq_swap⟩

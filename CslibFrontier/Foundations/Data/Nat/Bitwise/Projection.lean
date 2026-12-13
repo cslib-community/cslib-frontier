@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Data.Nat.Bitwise
-public import Mathlib.Data.Finset.Sort
-public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+public import Mathlib.Data.Finset.Lattice.Fold
+public import Mathlib.Data.Finset.Sort
+public import Mathlib.Data.Nat.Bitwise
+import Batteries.Data.Nat.Bitwise.Lemmas
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.Ring
 
@@ -21,11 +22,13 @@ import Mathlib.Tactic.Ring
 Natural numbers represent bit strings, with an explicit width for bounded-word comparisons.
 Projections retain selected positions in list order; finite-set sketches sort those positions
 by significance. Prefix boundaries replace the low bits with fixed masks. The module also keeps
-five facts about single bits: `Nat.testBit_eq_false_of_lt_two_pow` (bits at or above the width
+seven facts about single bits: `Nat.testBit_eq_false_of_lt_two_pow` (bits at or above the width
 of a bounded word vanish), `Nat.shiftRight_and_one` (a right shift masked with `1` reads one bit,
-as Word-RAM bit tests compute it), `Bool.toNat_and_toNat` (the word conjunction of two bits is
-the bit of their conjunction), `Bool.toNat_xor_toNat_xor_one` (the complemented exclusive or of
-two bits is the bit of their equality) and `Bool.toNat_inj` (`Bool.toNat` is injective).
+as Word-RAM bit tests compute it), `Bool.toNat_and_toNat` and `Bool.toNat_or_toNat` (the word
+conjunction and disjunction of two bits are the bits of their conjunction and disjunction),
+`Bool.toNat_xor_one` (a bit complemented with `1` is the bit of its negation),
+`Bool.toNat_xor_toNat_xor_one` (the complemented exclusive or of two bits is the bit of their
+equality) and `Bool.toNat_inj` (`Bool.toNat` is injective).
 
 ## Main definitions
 
@@ -39,10 +42,14 @@ two bits is the bit of their equality) and `Bool.toNat_inj` (`Bool.toNat` is inj
 * `projectBits_lt`: a selected highest differing position preserves strict order.
 * `projectBits_ofFn_eq_sum`: the positional numeric value of a projection.
 * `boundary_prefix`: both boundaries preserve the high prefix.
+* `highestDiff_eq_log2_xor`: the highest differing bit is the highest set bit of exclusive or.
+* `highestDiff_le_of_xor_le`: comparing exclusive-or values suffices to compare divergences.
 
 ## References
 
 See [FredmanWillard1993] for the use of significant-bit projections in fusion trees.
+
+See [FredmanWillard1993] for longest-prefix selection in fusion nodes.
 -/
 
 @[expose] public section
@@ -71,6 +78,14 @@ theorem _root_.Nat.shiftRight_and_one (x c : ℕ) : (x >>> c) &&& 1 = (x.testBit
 /-- The word conjunction of two bits is the bit of their conjunction. -/
 theorem _root_.Bool.toNat_and_toNat (a b : Bool) : a.toNat &&& b.toNat = (a && b).toNat := by
   cases a <;> cases b <;> rfl
+
+/-- The word disjunction of two bits is the bit of their disjunction. -/
+theorem _root_.Bool.toNat_or_toNat (a b : Bool) : a.toNat ||| b.toNat = (a || b).toNat := by
+  cases a <;> cases b <;> rfl
+
+/-- A bit complemented with `1` is the bit of its negation. -/
+theorem _root_.Bool.toNat_xor_one (a : Bool) : a.toNat ^^^ 1 = (!a).toNat := by
+  cases a <;> rfl
 
 /-- The word exclusive or of two bits, complemented with `1`, is the bit of their equality. -/
 theorem _root_.Bool.toNat_xor_toNat_xor_one (a b : Bool) :
@@ -338,5 +353,40 @@ theorem projectBits_ofFn_eq_sum {r : ℕ} (b : Fin r → ℕ) (x : ℕ) :
       ← mul_assoc, ← Finset.sum_mul]
     cases x.testBit (b 0) <;> simp only [Nat.bit_false, Nat.bit_true,
       Bool.toNat_false, Bool.toNat_true] <;> ring
+
+end Cslib.BitString
+
+end
+
+public section
+
+namespace Cslib.BitString
+
+/-- The most significant set bit of exclusive or is the highest differing bit. Distinct
+inputs ensure that this index identifies an actual set bit. -/
+theorem highestDiff_eq_log2_xor {w x y : ℕ} (hx : x < 2 ^ w) (hy : y < 2 ^ w)
+    (hne : x ≠ y) : highestDiff w x y = (x ^^^ y).log2 := by
+  have hz : x ^^^ y ≠ 0 := fun h => hne (Nat.xor_eq_zero_iff.mp h)
+  apply highestDiff_eq_of_testBit ((Nat.log2_lt hz).mpr (Nat.xor_lt_two_pow hx hy))
+  · have h := Nat.testBit_log2 hz
+    rw [Nat.testBit_xor] at h
+    cases hxb : x.testBit (x ^^^ y).log2 <;>
+      cases hyb : y.testBit (x ^^^ y).log2 <;> simp_all
+  · intro i hi
+    have he := Nat.testBit_eq_false_of_lt
+      (Nat.lt_log2_self.trans_le (Nat.pow_le_pow_right (by decide) (by omega :
+        (x ^^^ y).log2 + 1 ≤ i)))
+    rw [Nat.testBit_xor] at he
+    cases hxb : x.testBit i <;> cases hyb : y.testBit i <;> simp_all
+
+/-- Smaller exclusive-or values have no higher differing position. This includes ties in the
+highest differing position while retaining a concrete one-comparison selection rule. -/
+theorem highestDiff_le_of_xor_le {w q x y : ℕ} (hq : q < 2 ^ w)
+    (hx : x < 2 ^ w) (hy : y < 2 ^ w) (hqx : q ≠ x) (hqy : q ≠ y)
+    (h : q ^^^ x ≤ q ^^^ y) : highestDiff w q x ≤ highestDiff w q y := by
+  rw [highestDiff_eq_log2_xor hq hx hqx, highestDiff_eq_log2_xor hq hy hqy]
+  have hz : q ^^^ x ≠ 0 := fun h => hqx (Nat.xor_eq_zero_iff.mp h)
+  have hl := (Nat.log2_lt hz).mpr (h.trans_lt Nat.lt_log2_self)
+  omega
 
 end Cslib.BitString

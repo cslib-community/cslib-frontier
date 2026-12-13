@@ -142,11 +142,11 @@ with the prover state `r`. -/
 `(u, v, w)`, sample `s` with `sampleExp n d` and return the encoded commitment `(s • g, s • u)` and
 the binary state `(s % q).bits`. It certifies `chaumPedersenCommit` (`eval_chaumPedersenCommitWord`,
 `isPPTOn_chaumPedersenCommitWord`). -/
-noncomputable def chaumPedersenCommitWord :
+@[expose] noncomputable def chaumPedersenCommitWord :
     (ℕ × F.Desc) × List Bool → ProbComp (List Bool × List Bool)
   | ((n, d), y) => do
     let s ← F.sampleExp n d
-    return (encPair encBits encBits
+    return (encProd encBits encBits
         (F.smul (d, s, F.encode d (F.generator d)),
           F.smul (d, s, undelimit y)),
       (s % F.order d).bits)
@@ -172,10 +172,10 @@ element encoding, and challenges and responses in binary. -/
     Encoding (ℕ × F.Desc) (fun i => F.Carrier i.2 × F.Carrier i.2 × F.Carrier i.2)
       (fun i => F.Carrier i.2 × F.Carrier i.2) (fun i => ZMod (F.order i.2))
       (fun i => ZMod (F.order i.2)) where
-  index := encPair encUnary F.encDesc
+  index := encProd encUnary F.encDesc
   statement i :=
-    encPair (F.encodeEmbedding i.2) (encPair (F.encodeEmbedding i.2) (F.encodeEmbedding i.2))
-  commitment i := encPair (F.encodeEmbedding i.2) (F.encodeEmbedding i.2)
+    encProd (F.encodeEmbedding i.2) (encProd (F.encodeEmbedding i.2) (F.encodeEmbedding i.2))
+  commitment i := encProd (F.encodeEmbedding i.2) (F.encodeEmbedding i.2)
   challenge i := F.encScalar i.2
   response i := F.encScalar i.2
 
@@ -190,7 +190,7 @@ is `(c - c')⁻¹ (z - z')` whenever `c ≠ c'`, and reads neither the statement
 `(n, d)`, on a statement `(u, v, w)` and a challenge `c`, sample `s` with `sampleExp n d`, read it
 as the response `z = s mod q`, and return the commitment `(z • g - c • v, z • u - c • w)` with
 `z`. -/
-noncomputable def chaumPedersenSimulator :
+@[expose] noncomputable def chaumPedersenSimulator :
     Simulator (ℕ × F.Desc) (fun i => F.Carrier i.2 × F.Carrier i.2 × F.Carrier i.2)
       (fun i => F.Carrier i.2 × F.Carrier i.2) (fun i => ZMod (F.order i.2))
       (fun i => ZMod (F.order i.2)) :=
@@ -202,11 +202,11 @@ noncomputable def chaumPedersenSimulator :
 `(u, v, w)` and a binary challenge `c`, sample `s` with `sampleExp n d` and return the encoding of
 `(s • g - c • v, s • u - c • w)` and of `s mod q`. It is the strict PPT certificate of
 `chaumPedersenSimulator` (`eval_chaumPedersenSimulateWord`). -/
-noncomputable def chaumPedersenSimulateWord :
+@[expose] noncomputable def chaumPedersenSimulateWord :
     (ℕ × F.Desc) × List Bool × List Bool → ProbComp (List Bool × List Bool)
   | ((n, d), y, c) => do
     let s ← F.sampleExp n d
-    return (encPair encBits encBits
+    return (encProd encBits encBits
         (F.add (d, F.smul (d, s, F.encode d (F.generator d)),
           F.smul (d, F.order d - ofBits c % F.order d, undelimit (dropDelimited y))),
         F.add (d, F.smul (d, s, undelimit y),
@@ -216,7 +216,7 @@ noncomputable def chaumPedersenSimulateWord :
 /-! ### Special soundness -/
 
 /-- Schnorr's `schnorrExtractWord` computes the Chaum–Pedersen extractor on encodings. -/
-private theorem extractorRealizedBy_chaumPedersen :
+theorem extractorRealizedBy_chaumPedersen :
     ExtractorRealizedBy F.chaumPedersenEncoding (fun i => F.encScalar i.2) F.chaumPedersenExtract
       F.schnorrExtractWord := by
   intro i y t c z c' z'
@@ -266,23 +266,23 @@ theorem eval_chaumPedersenCommitWord (i : ℕ × F.Desc) (β : ZMod (F.order i.2
   obtain ⟨n, d⟩ := i
   obtain ⟨u, v, w⟩ := y
   rw [show (F.chaumPedersenEncoding.statement (n, d)) (u, v, w) =
-      encPair (F.encodeEmbedding d) (encPair (F.encodeEmbedding d) (F.encodeEmbedding d))
+      encProd (F.encodeEmbedding d) (encProd (F.encodeEmbedding d) (F.encodeEmbedding d))
         (u, v, w) from rfl,
     chaumPedersenCommitWord, ProbComp.eval_bind, chaumPedersenCommit, linearProbCommit,
     ProbComp.eval_map, ProbComp.eval_map, PMF.map_comp, PMF.map_comp]
-  simp only [ProbComp.eval_pure, undelimit_encPair, encodeEmbedding, Function.Embedding.coeFn_mk,
+  simp only [ProbComp.eval_pure, undelimit_encProd, encodeEmbedding, Function.Embedding.coeFn_mk,
     F.smul_encode]
   rw [← PMF.bind_pure_comp]
   congr 1 with s : 1
   simp only [Function.comp_apply, Prod.map, chaumPedersenEncoding, encodeEmbedding, encScalar,
-    Function.Embedding.coeFn_mk, encNat_apply, ZMod.val_natCast, encPair_apply, encBits,
+    Function.Embedding.coeFn_mk, encNat_apply, ZMod.val_natCast, encProd_apply, encBits,
     Function.Embedding.refl_apply, LinearMap.prod_apply]
   rfl
 
 /-- `chaumPedersenCommitWord` is uniform strict PPT in the security parameter, the group
 description and the encoded statement. -/
 theorem isPPTOn_chaumPedersenCommitWord :
-    IsPPTOn (encPair F.chaumPedersenEncoding.index encBits) (encPair encBits encBits)
+    IsPPTOn (encProd F.chaumPedersenEncoding.index encBits) (encProd encBits encBits)
       F.chaumPedersenCommitWord := by
   ppt [chaumPedersenCommitWord]
 
@@ -311,26 +311,26 @@ theorem eval_chaumPedersenSimulateWord (i : ℕ × F.Desc)
   obtain ⟨n, d⟩ := i
   obtain ⟨u, v, w⟩ := y
   rw [show (F.chaumPedersenEncoding.statement (n, d)) (u, v, w) =
-      encPair (F.encodeEmbedding d) (encPair (F.encodeEmbedding d) (F.encodeEmbedding d))
+      encProd (F.encodeEmbedding d) (encProd (F.encodeEmbedding d) (F.encodeEmbedding d))
         (u, v, w) from rfl,
     show (F.chaumPedersenEncoding.challenge (n, d)) c = encNat c.val from rfl,
     chaumPedersenSimulateWord, ProbComp.eval_bind, chaumPedersenSimulator, ProbComp.eval_map,
     ProbComp.eval_map, PMF.map_comp, PMF.map_comp]
-  simp only [ProbComp.eval_pure, encNat_apply, ofBits_bits, undelimit_encPair,
-    dropDelimited_encPair,
+  simp only [ProbComp.eval_pure, encNat_apply, ofBits_bits, undelimit_encProd,
+    dropDelimited_encProd,
     encodeEmbedding, Function.Embedding.coeFn_mk, F.smul_encode, F.add_encode,
     ZMod.natCast_sub_mod_eq_neg, ZMod.natCast_zmod_val, neg_smul, ← sub_eq_add_neg]
   rw [← PMF.bind_pure_comp]
   congr 1 with a : 1
   simp only [Function.comp_apply, Prod.map, chaumPedersenEncoding, encodeEmbedding, encScalar,
-    Function.Embedding.coeFn_mk, encNat_apply, ZMod.val_natCast, encPair_apply, encBits,
+    Function.Embedding.coeFn_mk, encNat_apply, ZMod.val_natCast, encProd_apply, encBits,
     Function.Embedding.refl_apply]
 
 /-- `chaumPedersenSimulateWord` is uniform strict PPT in the security parameter, the description
 and the encoded statement and challenge. -/
 theorem isPPTOn_chaumPedersenSimulateWord :
-    IsPPTOn (encPair (encPair encUnary F.encDesc) (encPair encBits encBits))
-      (encPair encBits encBits) F.chaumPedersenSimulateWord := by
+    IsPPTOn (encProd (encProd encUnary F.encDesc) (encProd encBits encBits))
+      (encProd encBits encBits) F.chaumPedersenSimulateWord := by
   ppt [chaumPedersenSimulateWord]
 
 /-- `chaumPedersenSimulator` is uniform strict PPT, certified by `chaumPedersenSimulateWord`. -/

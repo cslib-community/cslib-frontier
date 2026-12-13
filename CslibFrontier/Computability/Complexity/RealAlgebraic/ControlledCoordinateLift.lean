@@ -39,7 +39,7 @@ noncomputable def rename {α : Type} {n m : α → ℕ}
     {enc : α ↪ List Bool} {a : ℕ} {P : (w : α) → MvPolynomial (Fin (n w)) ℤ}
     (C : Controlled P enc a) (hm : ComputableInPolyTime m enc encUnary)
     (f : (w : α) → Fin (n w) → Fin (m w)) (point : α × List ℕ → List ℕ)
-    (hpoint : ComputableInPolyTime point (encPair enc (encList encNat)) (encList encNat))
+    (hpoint : ComputableInPolyTime point (encProd enc (encList encNat)) (encList encNat))
     (hlookup : ∀ w z (i : Fin (n w)), (point (w, z)).getD i.val 0 = z.getD (f w i).val 0) :
     Controlled (fun w => MvPolynomial.rename (f w) (P w)) enc a where
   arity_computable := hm
@@ -53,7 +53,7 @@ noncomputable def rename {α : Type} {n m : α → ℕ}
   cutoff_computable := C.cutoff_computable
   evaluate := fun (w, p, z) => C.evaluate (w, p, point (w, z))
   evaluate_mem := by
-    let args := encPair encNat (encList encNat)
+    let args := encProd encNat (encList encNat)
     have hw := fst enc args
     have hargs := snd enc args
     have hp := (fst encNat (encList encNat)).comp hargs
@@ -72,7 +72,7 @@ noncomputable def rename {α : Type} {n m : α → ℕ}
     {enc : α ↪ List Bool} {a : ℕ} {P : (w : α) → MvPolynomial (Fin (n w)) ℤ}
     (C : Controlled P enc a) (hm : ComputableInPolyTime m enc encUnary)
     (f : (w : α) → Fin (n w) → Fin (m w)) (point : α × List ℕ → List ℕ)
-    (hpoint : ComputableInPolyTime point (encPair enc (encList encNat)) (encList encNat))
+    (hpoint : ComputableInPolyTime point (encProd enc (encList encNat)) (encList encNat))
     (hlookup : ∀ w z (i : Fin (n w)), (point (w, z)).getD i.val 0 = z.getD (f w i).val 0) :
     (C.rename hm f point hpoint hlookup).cutoff = C.cutoff := by
   simp only [rename]
@@ -83,22 +83,22 @@ noncomputable def renameByAddress {α : Type} {n m : α → ℕ}
     {enc : α ↪ List Bool} {a : ℕ} {P : (w : α) → MvPolynomial (Fin (n w)) ℤ}
     (C : Controlled P enc a) (hm : ComputableInPolyTime m enc encUnary)
     (f : (w : α) → Fin (n w) → Fin (m w)) (address : α × ℕ → ℕ)
-    (haddress : ComputableInPolyTime address (encPair enc encUnary) encNat)
+    (haddress : ComputableInPolyTime address (encProd enc encUnary) encNat)
     (hcoordinate : ∀ w (i : Fin (n w)), address (w, i.val) = (f w i).val) :
-    Controlled (fun w => MvPolynomial.rename (f w) (P w)) enc a := by
-  let input := encPair enc (encList encNat)
+    Controlled (fun w => MvPolynomial.rename (f w) (P w)) enc a :=
+  let input := encProd enc (encList encNat)
   have hw := fst enc (encList encNat)
   have hz := snd enc (encList encNat)
   have hinput := fst input encUnary
   have hquery := (hw.comp hinput).prod (snd input encUnary)
-  apply C.rename hm f
+  C.rename hm f
     (fun (w, z) => (List.range (n w)).map (fun i => z.getD (address (w, i)) 0))
     (mapWithInput (range.comp (C.arity_computable.comp hw))
       (listGetD_binary 0 (hz.comp hinput) (haddress.comp hquery)))
-  intro w z i
-  rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range i.isLt]
-  change z.getD (address (w, i.val)) 0 = _
-  rw [hcoordinate]
+    (fun w z i => by
+      rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range i.isLt]
+      change z.getD (address (w, i.val)) 0 = _
+      rw [hcoordinate])
 
 /-- Append a block of unused variables, preserving the controlled evaluator and its bounds.
 The block size is computed in unary, as is the original arity. -/

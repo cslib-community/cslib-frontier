@@ -9,20 +9,19 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
-import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import Mathlib.Data.List.Find
 
 /-!
 # Erasing duplicates, keeping first occurrences
 
 Core `List.eraseDups` keeps the first occurrence of each entry, in order, and core proves that it
-keeps every entry (`List.mem_eraseDups`). This file adds that the result is a duplicate-free
-sublist, that it fixes exactly the duplicate-free lists, and that its length is the number of
-distinct entries.
+keeps every entry (`List.mem_eraseDups`); Batteries proves that the result is a duplicate-free
+sublist (`List.eraseDups_sublist`, `List.nodup_eraseDups`). This file adds that it fixes exactly
+the duplicate-free lists, and that its length is the number of distinct entries.
 
 ## Main results
 
-* `List.eraseDups_sublist`, `List.nodup_eraseDups`, `List.eraseDups_eq_self`.
+* `List.eraseDups_eq_self`: `eraseDups` fixes exactly the duplicate-free lists.
 * `List.find?_eraseDups`: the first entry satisfying a predicate is that of the list.
 * `List.eraseDups_eq_map_fst_filter_zipIdx`: keeping the positions returned by `idxOf`.
 * `List.toFinset_eraseDups`, `List.length_eraseDups`.
@@ -34,19 +33,11 @@ namespace List
 
 variable {α : Type*}
 
-/-- `eraseDups` keeps a sublist. -/
-theorem eraseDups_sublist [BEq α] (l : List α) : l.eraseDups.Sublist l :=
-  eraseDupsBy_sublist l
-
-/-- `eraseDups` leaves no duplicates. -/
-theorem nodup_eraseDups [BEq α] [LawfulBEq α] (l : List α) : l.eraseDups.Nodup :=
-  (pairwise_eraseDupsBy l).imp fun h hab => by subst hab; simp at h
-
 /-- `eraseDups` fixes exactly the duplicate-free lists. -/
 theorem eraseDups_eq_self [BEq α] [LawfulBEq α] {l : List α} : l.eraseDups = l ↔ l.Nodup := by
-  refine ⟨fun h => h ▸ nodup_eraseDups l, fun h => ?_⟩
-  have hp := (List.perm_ext_iff_of_nodup (nodup_eraseDups l) h).mpr fun _ => List.mem_eraseDups
-  exact (eraseDups_sublist l).eq_of_length hp.length_eq
+  refine ⟨fun h => h ▸ nodup_eraseDups, fun h => ?_⟩
+  have hp := (List.perm_ext_iff_of_nodup nodup_eraseDups h).mpr fun _ => List.mem_eraseDups
+  exact eraseDups_sublist.eq_of_length hp.length_eq
 
 /-- `eraseDups` keeps first occurrences, so its first entry satisfying `p` is that of the list. -/
 theorem find?_eraseDups [BEq α] [LawfulBEq α] (p : α → Bool) (l : List α) :
@@ -89,6 +80,6 @@ variable [DecidableEq α]
 
 /-- The length of `eraseDups` is the number of distinct entries. -/
 theorem length_eraseDups (l : List α) : l.eraseDups.length = l.toFinset.card := by
-  rw [← toFinset_eraseDups, toFinset_card_of_nodup (nodup_eraseDups l)]
+  rw [← toFinset_eraseDups, toFinset_card_of_nodup nodup_eraseDups]
 
 end List

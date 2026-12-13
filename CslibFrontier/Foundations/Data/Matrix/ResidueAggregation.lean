@@ -248,7 +248,7 @@ theorem residueAggMatrix_eq_U_mul_V (ps : List ℕ) (hps : ∀ p ∈ ps, 0 < p) 
       rw [Int.ModEq, Int.emod_eq_of_lt (by positivity)
         (by exact_mod_cast (show i.val + 1 < ps[b] by omega))]
       have hcast : ((ℓ : ℤ) % (ps[b] : ℤ)) = (((ℓ : ℕ) % ps[b] : ℕ) : ℤ) := by
-        exact_mod_cast (Int.natCast_mod ℓ ps[b]).symm
+        exact_mod_cast (Int.natCast_emod ℓ ps[b]).symm
       rw [hcast]
       exact ⟨fun h => by exact_mod_cast h.symm, fun h => by exact_mod_cast h.symm⟩
     split_ifs with h1 h2 h2

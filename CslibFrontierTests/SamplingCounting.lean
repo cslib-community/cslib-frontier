@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 import CslibFrontier.Computability.Complexity.Classes.FPAUS.FPRAS
@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Probability.BitString
+import CslibFrontier.Probability.PMF.UniformImage
 
 /-! Checks of the reductions between sampling and counting. The family below has as witnesses of
 `(m, r, true)` the words of length `m + r` whose first `m` bits are `false`. Fixing a `true` bit
@@ -165,39 +166,9 @@ private noncomputable def S (x : ℕ × ℕ × Bool) (_ : ℕ) : ProbComp (Optio
 private theorem uniformList_eq (n : ℕ) :
     BitString.uniformList n = PMF.uniformOfFinset (allWords n) (allWords_nonempty n) := by
   classical
-  ext w
-  rw [BitString.uniformList, PMF.map_apply, tsum_fintype, PMF.uniformOfFinset_apply]
-  by_cases hw : w ∈ allWords n
-  · obtain ⟨a₀, -, rfl⟩ := Finset.mem_map.1 hw
-    have hw' : List.ofFn a₀ ∈ allWords n := hw
-    simp only [hw', Function.Embedding.coeFn_mk, List.ofFn_inj, PMF.uniformOfFintype_apply,
-      Finset.sum_ite_eq, Finset.mem_univ, ite_true, card_allWords, Fintype.card_fun,
-      Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
-  · simp only [hw, ite_false]
-    refine Finset.sum_eq_zero fun a _ => ?_
-    have hne : w ≠ List.ofFn a := fun h => hw (h ▸ mem_allWords.2 List.length_ofFn)
-    simp [hne]
-
-/-- Mapping a uniform law along an embedding gives the uniform law on the image. -/
-private theorem map_uniformOfFinset (s : Finset (List Bool)) (hs : s.Nonempty)
-    (f : List Bool ↪ List Bool) :
-    (PMF.uniformOfFinset s hs).map f = PMF.uniformOfFinset (s.map f) (hs.map) := by
-  classical
-  ext w
-  rw [PMF.map_apply, PMF.uniformOfFinset_apply, Finset.card_map]
-  by_cases hw : w ∈ s.map f
-  · obtain ⟨a₀, ha₀, rfl⟩ := Finset.mem_map.1 hw
-    rw [ite_eq_left hw, tsum_eq_single a₀]
-    · simp [ha₀]
-    · intro a ha
-      have : f a₀ ≠ f a := fun h => ha (f.injective h).symm
-      simp [this]
-  · rw [ite_eq_right hw]
-    refine tsum_eq_zero_iff.2 fun a => ?_
-    by_cases ha : a ∈ s
-    · have : w ≠ f a := fun h => hw (h ▸ Finset.mem_map_of_mem f ha)
-      simp [this]
-    · simp [ha]
+  rw [BitString.uniformList, PMF.uniformOfFintype,
+    PMF.map_uniformOfFinset_of_injOn _ _ List.ofFn_injective.injOn]
+  simp only [allWords, Finset.map_eq_image, Function.Embedding.coeFn_mk]
 
 private theorem eval_S (x : ℕ × ℕ × Bool) (q : ℕ) :
     ProbComp.eval (S x q) = uniformWitness (W x) := by
@@ -209,27 +180,29 @@ private theorem eval_S (x : ℕ × ℕ × Bool) (q : ℕ) :
     rw [uniformWitness_of_nonempty hne]
     simp only [S, ite_true, ProbComp.eval_map, BitString.eval_sampleList, uniformList_eq]
     have hcomp : (fun v => some (List.replicate m false ++ v)) = some ∘ pad m := rfl
-    rw [hcomp, ← PMF.map_comp, map_uniformOfFinset]
-    rfl
+    rw [hcomp, ← PMF.map_comp,
+      PMF.map_uniformOfFinset_of_injOn _ _ (pad m).injective.injOn]
+    simp [W, Finset.map_eq_image]
 
 private theorem isPPTOn_S :
-    IsPPTOn (encProd (encProd encUnary (encProd encUnary encBool)) encUnary) (encOption encBits)
+    IsPPTOn (encProd (encProd encUnary (encProd encUnary encBool)) encUnary)
+      (encSilentOption encBits)
       (Function.uncurry S) := by
   have hcond : ComputableInPolyTime (fun a : (ℕ × ℕ × Bool) × ℕ => a.1.2.2)
       (encProd (encProd encUnary (encProd encUnary encBool)) encUnary) encBool := by fun_prop
   have hout : ComputableInPolyTime
       (fun u : ((ℕ × ℕ × Bool) × ℕ) × List Bool => some (List.replicate u.1.1.1 false ++ u.2))
       (encProd (encProd (encProd encUnary (encProd encUnary encBool)) encUnary) encBits)
-      (encOption encBits) := by
+      (encSilentOption encBits) := by
     fun_prop
   have hyes : IsPPTOn (encProd (encProd encUnary (encProd encUnary encBool)) encUnary)
-      (encOption encBits) (fun a : (ℕ × ℕ × Bool) × ℕ =>
+      (encSilentOption encBits) (fun a : (ℕ × ℕ × Bool) × ℕ =>
         (fun v => some (List.replicate a.1.1 false ++ v)) <$> BitString.sampleList a.1.2.1) :=
     IsPPTOn.of_seeded (count := fun a : (ℕ × ℕ × Bool) × ℕ => a.1.2.1)
       (f := fun u : ((ℕ × ℕ × Bool) × ℕ) × List Bool =>
         some (List.replicate u.1.1.1 false ++ u.2)) (by fun_prop) hout
   have hno : IsPPTOn (encProd (encProd encUnary (encProd encUnary encBool)) encUnary)
-      (encOption encBits)
+      (encSilentOption encBits)
       (fun _ : (ℕ × ℕ × Bool) × ℕ => (pure none : ProbComp (Option (List Bool)))) :=
     (ComputableInPolyTime.const none).isPPTOn
   exact IsPPTOn.cond hcond hyes hno
@@ -315,13 +288,59 @@ example : IsFPAUS encBool (fun _ => {[]}) (fun _ _ =>
   · intro x q w hw
     have hne : w ≠ [] := by simpa using hw
     simp [ProbComp.eval_map, PMF.map_apply, tsum_fintype, hne]
-  · intro x
+  · intro x q
     refine ⟨1 / 2, by norm_num, ?_⟩
-    intro q w hw
+    intro w hw
     obtain rfl : w = [] := by simpa using hw
     change _ ≤ (ProbComp.eval s (some [])).toReal ∧ _ ≤ _
     rw [hsome, div_le_iff₀ (by positivity)]
     constructor <;> nlinarith [show 0 ≤ (1 / 2 : ℝ) ^ (q + 1) by positivity]
+
+/-- An exact uniform sampler whose failure probability `≤ 1 / 2` depends on the precision `q`
+(`1 / 2` at `q = 0` and `0` at `q ≥ 1`) satisfies `IsFPAUS` with `q`-dependent `φ`. -/
+example : IsFPAUS encBool (fun _ => {[]}) (fun _ q =>
+    if q == 0 then (fun b : Bool => if b then some [] else none) <$> ProbComp.uniform Bool
+    else pure (some [])) := by
+  let s0 := (fun b : Bool => if b then some ([] : List Bool) else none) <$> ProbComp.uniform Bool
+  have hnone0 : (ProbComp.eval s0 none).toReal = 1 / 2 := by
+    norm_num [s0, ProbComp.eval_map, PMF.map_apply, tsum_fintype, Fintype.sum_bool,
+      PMF.uniformOfFintype_apply, ENNReal.toReal_inv]
+  have hsome0 : (ProbComp.eval s0 (some [])).toReal = 1 / 2 := by
+    norm_num [s0, ProbComp.eval_map, PMF.map_apply, tsum_fintype, Fintype.sum_bool,
+      PMF.uniformOfFintype_apply, ENNReal.toReal_inv]
+  have hppt : IsPPTOn (encProd encBool encUnary) (encSilentOption encBits)
+      (fun p : Bool × ℕ => if p.2 == 0 then s0 else pure (some [])) := by
+    have hcond : ComputableInPolyTime (fun p : Bool × ℕ => p.2 == 0)
+        (encProd encBool encUnary) encBool := by fun_prop
+    exact IsPPTOn.cond hcond ((isPPTOn_uniform_bool _).map (by fun_prop))
+      (ComputableInPolyTime.const (some [])).isPPTOn
+  refine ⟨hppt, ?_, ?_, ?_⟩
+  · intro x q w hw
+    have hne : w ≠ [] := by simpa using hw
+    cases q with
+    | zero => simp [ProbComp.eval_map, PMF.map_apply, tsum_fintype, hne]
+    | succ q => simp [hne]
+  · intro x q _
+    cases q with
+    | zero => exact hnone0.le
+    | succ q => simp
+  · intro x q
+    cases q with
+    | zero =>
+      refine ⟨1 / 2, by norm_num, fun w hw => ?_⟩
+      obtain rfl : w = [] := by simpa using hw
+      change _ ≤ (ProbComp.eval s0 (some [])).toReal ∧ _ ≤ _
+      rw [hsome0, div_le_iff₀ (by positivity)]
+      constructor <;> norm_num
+    | succ q =>
+      refine ⟨1, by simp, fun w hw => ?_⟩
+      obtain rfl : w = [] := by simpa using hw
+      change 1 / _ ≤ (ProbComp.eval (pure (some [])) (some [])).toReal ∧
+        (ProbComp.eval (pure (some [])) (some [])).toReal ≤ _
+      simp only [ProbComp.eval_pure, PMF.pure_apply, ↓reduceIte, ENNReal.toReal_one]
+      rw [div_le_iff₀ (by positivity)]
+      have hpow : 0 ≤ (1 / 2 : ℝ) ^ (q + 1 + 1) := by positivity
+      constructor <;> linarith
 
 /-! ### Approximate counting gives almost uniform sampling -/
 
