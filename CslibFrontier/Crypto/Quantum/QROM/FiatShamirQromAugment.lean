@@ -8,16 +8,21 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Quantum.QROM.QuantumOracle
-import Mathlib.Tactic.Positivity
+import CslibFrontier.Crypto.Quantum.QROM.CompressedOracleMulti
 
 /-!
 # Message-Carrying Public-Coin IPs and Coherent Fiat–Shamir Verifier Augmentation
 
 This module defines message-carrying `r`-round public-coin interactive proofs (`PublicCoinIP`),
-round-by-round soundness (`IPRoundByRoundSoundness`), transcript-chained Fiat–Shamir verification
-(`ipFSVerify`), and the coherent `r`-query verifier augmentation `ipFsAugment` for a single-channel
-quantum random-oracle algorithm (`QuantumOracleAlg ι_FS Chal W`), used by
-`CslibFrontier.Crypto.Quantum.QROM.FiatShamirQrom` ([CanettiCHLRRW2019]; [CMS2019]).
+round-by-round soundness (`IPRoundByRoundSoundness`, following [CanettiCHLRRW2019]),
+transcript-chained Fiat–Shamir verification (`ipFSVerify`), and the coherent `r`-query verifier
+augmentation `ipFsAugment` for a single-channel quantum random-oracle algorithm
+(`QuantumOracleAlg ι_FS Chal W`), used by `CslibFrontier.Crypto.Quantum.QROM.FiatShamirQrom`
+([CMS2019]).
+
+**Model scope:** `ipFsAugment` acts on sequential unitary single-query oracle algorithms
+(`QuantumOracleAlg`: fixed query count, table-independent linear isometries, single final
+measurement, no intermediate measurements, parallel queries, or quantum advice).
 
 ## Main definitions
 
@@ -170,9 +175,8 @@ private theorem ipFSChallenges_take_eq (f : IPFSQuery Stmt Msg Chal → Chal) (x
   induction k with
   | zero => simp only [List.take_zero, ipFSChallenges_nil]
   | succ k ih =>
-    have hltM : k < (List.ofFn msgs).length := by rw [List.length_ofFn]; exact hk
-    have hltC : k < (List.ofFn (ipFSChallenge f x msgs)).length := by
-      rw [List.length_ofFn]; exact hk
+    have hltM : k < (List.ofFn msgs).length := List.length_ofFn ▸ hk
+    have hltC : k < (List.ofFn (ipFSChallenge f x msgs)).length := List.length_ofFn ▸ hk
     rw [List.take_succ_eq_append_getElem hltM, List.take_succ_eq_append_getElem hltC,
       ipFSChallenges_concat, List.getElem_ofFn, List.getElem_ofFn]
     have hch : ipFSChallenge f x msgs ⟨k, hk⟩ =
@@ -191,57 +195,6 @@ theorem ipFSChallenge_eq (f : IPFSQuery Stmt Msg Chal → Chal) (x : Stmt)
     ipFSChallenges_take_eq f x msgs j.val (Nat.le_of_lt j.isLt), prevChals]
 
 end ChainedFS
-
-/-! ### Private basis-pushforward helpers -/
-
-private noncomputable def fsPushState {α β : Type*} (f : α → β) (ψ : EuclideanSpace ℂ α) :
-    EuclideanSpace ℂ β :=
-  WithLp.toLp 2 (Function.extend f ψ.ofLp 0)
-
-private theorem fsPushState_apply_eq {α β : Type*} {f : α → β} (hf : Function.Injective f)
-    (ψ : EuclideanSpace ℂ α) (a : α) : (fsPushState f ψ).ofLp (f a) = ψ.ofLp a :=
-  hf.extend_apply ψ.ofLp 0 a
-
-private theorem fsPushState_apply_of_not_mem {α β : Type*} {f : α → β}
-    (ψ : EuclideanSpace ℂ α) {b : β} (hb : ∀ a, f a ≠ b) : (fsPushState f ψ).ofLp b = 0 :=
-  Function.extend_apply' ψ.ofLp (0 : β → ℂ) b (fun ⟨a, ha⟩ => hb a ha)
-
-private theorem piLpCongrLeft_fsPushState {α β γ : Type*} [Fintype β] [Fintype γ]
-    (φ : β ≃ γ) {f : α → β} (hf : Function.Injective f) (ψ : EuclideanSpace ℂ α) :
-    LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ φ (fsPushState f ψ) = fsPushState (φ ∘ f) ψ := by
-  ext c
-  simp only [LinearIsometryEquiv.piLpCongrLeft_apply, Equiv.piCongrLeft'_apply]
-  by_cases hc : ∃ a, φ (f a) = c
-  · obtain ⟨a, rfl⟩ := hc
-    rw [Equiv.symm_apply_apply, fsPushState_apply_eq hf]
-    exact (fsPushState_apply_eq (φ.injective.comp hf) ψ a).symm
-  · rw [fsPushState_apply_of_not_mem _ (fun a h => hc ⟨a, by rw [h, Equiv.apply_symm_apply]⟩),
-      fsPushState_apply_of_not_mem (f := φ ∘ f) _ (fun a h => hc ⟨a, h⟩)]
-
-private theorem measureProb_fsPushState {α β : Type*} [Fintype α] [Fintype β]
-    {f : α → β} (hf : Function.Injective f) (ψ : EuclideanSpace ℂ α)
-    (P : β → Prop) [DecidablePred P] :
-    measureProb (fsPushState f ψ) (univ.filter P) =
-      measureProb ψ (univ.filter fun a => P (f a)) := by
-  let : DecidableEq β := Classical.decEq β
-  let : DecidablePred (fun b : β => ∃ a, f a = b) := Classical.decPred _
-  rw [measureProb, measureProb, sum_filter, sum_filter,
-    ← sum_filter_add_sum_filter_not univ (fun b => ∃ a, f a = b)]
-  have hzero : ∑ b ∈ univ.filter (fun b => ¬ ∃ a, f a = b),
-      (if P b then ‖(fsPushState f ψ).ofLp b‖ ^ 2 else 0) = 0 :=
-    sum_eq_zero fun b hb => by
-      rw [fsPushState_apply_of_not_mem ψ (fun a ha => (mem_filter.mp hb).2 ⟨a, ha⟩),
-        norm_zero, zero_pow two_ne_zero, ite_self]
-  have himg : univ.filter (fun b => ∃ a, f a = b) = univ.image f := by
-    ext b; simp only [mem_filter, mem_univ, true_and, mem_image]
-  rw [hzero, add_zero, himg, sum_image (fun _ _ _ _ h => hf h)]
-  exact sum_congr rfl fun a _ => by rw [fsPushState_apply_eq hf]
-
-private theorem norm_fsPushState {α β : Type*} [Fintype α] [Fintype β]
-    {f : α → β} (hf : Function.Injective f) (ψ : EuclideanSpace ℂ α) :
-    ‖fsPushState f ψ‖ = ‖ψ‖ := by
-  refine (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp ?_
-  simpa only [filter_true, measureProb_univ] using measureProb_fsPushState hf ψ (fun _ => True)
 
 /-! ### Single-channel coherent `r`-query Fiat–Shamir verifier augmentation -/
 
@@ -354,81 +307,63 @@ private theorem valueOracle_addStep_eq_piLpCongrLeft {W' : Type*}
     Equiv.piCongrLeft'_apply]
   rfl
 
+private def fsAugSplitEquiv :
+    IPFsAugReg r ι_FS Chal W ≃ (ι_FS × Chal × W) × ((ι_FS × Chal × W) × (Fin r → Chal)) where
+  toFun := fun (x, y, (w, aCopy, c)) => ((x, y, w), (aCopy, c))
+  invFun := fun ((x, y, w), (aCopy, c)) => (x, y, (w, aCopy, c))
+  left_inv := fun (_, _, (_, _, _)) => rfl
+  right_inv := fun ((_, _, _), (_, _)) => rfl
+
 private noncomputable def fsLiftOrigAdv [Fintype ι_FS] [Fintype Chal] [Fintype W]
     (U : ValueState ι_FS Chal W →ₗᵢ[ℂ] ValueState ι_FS Chal W) :
     ValueState ι_FS Chal (IPFsAugWork r ι_FS Chal W) →ₗᵢ[ℂ]
       ValueState ι_FS Chal (IPFsAugWork r ι_FS Chal W) :=
-  let slice (ψ : ValueState ι_FS Chal (IPFsAugWork r ι_FS Chal W))
-      (aCopy : ι_FS × Chal × W) (c : Fin r → Chal) : ValueState ι_FS Chal W :=
-    WithLp.toLp 2 fun (x', y', w') => ψ.ofLp (x', y', (w', aCopy, c))
-  { toFun := fun ψ => WithLp.toLp 2 fun (x, y, (w, aCopy, c)) =>
-      (U (slice ψ aCopy c)).ofLp (x, y, w)
-    map_add' := fun ψ₁ ψ₂ => by
-      ext ⟨_, _, ⟨_, aCopy, c⟩⟩
-      have h : slice (ψ₁ + ψ₂) aCopy c = slice ψ₁ aCopy c + slice ψ₂ aCopy c := by
-        ext ⟨_, _, _⟩; rfl
-      change (U (slice (ψ₁ + ψ₂) aCopy c)).ofLp _ = _; rw [h, map_add]; rfl
-    map_smul' := fun α ψ => by
-      ext ⟨_, _, ⟨_, aCopy, c⟩⟩
-      have h : slice (α • ψ) aCopy c = α • slice ψ aCopy c := by ext ⟨_, _, _⟩; rfl
-      change (U (slice (α • ψ) aCopy c)).ofLp _ = _; rw [h, map_smul]; rfl
-    norm_map' := fun ψ => by
-      let e : IPFsAugReg r ι_FS Chal W ≃
-          (ι_FS × Chal × W) × ((ι_FS × Chal × W) × (Fin r → Chal)) :=
-        { toFun := fun (x, y, (w, aCopy, c)) => ((x, y, w), (aCopy, c))
-          invFun := fun ((x, y, w), (aCopy, c)) => (x, y, (w, aCopy, c))
-          left_inv := fun (_, _, (_, _, _)) => rfl
-          right_inv := fun ((_, _, _), (_, _)) => rfl }
-      refine (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp ?_
-      rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq, ← e.symm.sum_comp,
-        ← e.symm.sum_comp]
-      conv_lhs => rw [Fintype.sum_prod_type_right]
-      conv_rhs => rw [Fintype.sum_prod_type_right]
-      refine sum_congr rfl fun ⟨aCopy, c⟩ _ => ?_
-      have h := congrArg (· ^ 2) (U.norm_map (slice ψ aCopy c))
-      rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq] at h; exact h }
+  ((LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ fsAugSplitEquiv.symm).toLinearIsometry.comp
+    (liftLeftIso U)).comp (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ fsAugSplitEquiv).toLinearIsometry
 
-private theorem fsLiftOrigAdv_fsPushState [Fintype ι_FS] [Fintype Chal] [Fintype W] [Zero Chal]
+private theorem fsLiftOrigAdv_pushState [Fintype ι_FS] [Fintype Chal] [Fintype W] [Zero Chal]
     (x₀ : ι_FS) (w₀ : W) (U : ValueState ι_FS Chal W →ₗᵢ[ℂ] ValueState ι_FS Chal W)
     (ψ : ValueState ι_FS Chal W) :
-    fsLiftOrigAdv U (fsPushState (fsInitEmbed (r := r) x₀ w₀) ψ) =
-      fsPushState (fsInitEmbed (r := r) x₀ w₀) (U ψ) := by
+    fsLiftOrigAdv U (pushState (fsInitEmbed (r := r) x₀ w₀) ψ) =
+      pushState (fsInitEmbed (r := r) x₀ w₀) (U ψ) := by
   have hinj := fsInitEmbed_inj (r := r) (Chal := Chal) x₀ w₀
   ext ⟨x, y, ⟨w, aCopy, c⟩⟩
-  change (U (WithLp.toLp 2 fun (x', y', w') =>
-    (fsPushState (fsInitEmbed (r := r) x₀ w₀) ψ).ofLp (x', y', (w', aCopy, c)))).ofLp (x, y, w) = _
+  simp only [fsLiftOrigAdv, LinearIsometry.coe_comp, Function.comp_apply,
+    LinearIsometryEquiv.coe_toLinearIsometry, LinearIsometryEquiv.piLpCongrLeft_apply,
+    Equiv.piCongrLeft'_apply, Equiv.symm_symm, fsAugSplitEquiv, Equiv.coe_fn_mk,
+    Equiv.coe_fn_symm_mk, liftLeftIso_apply]
   by_cases hanc : aCopy = (x₀, 0, w₀) ∧ c = fun _ => 0
   · obtain ⟨rfl, rfl⟩ := hanc
     have hs : (WithLp.toLp 2 fun (x', y', w') =>
-        (fsPushState (fsInitEmbed (r := r) x₀ w₀) ψ).ofLp
+        (pushState (fsInitEmbed (r := r) x₀ w₀) ψ).ofLp
           (x', y', (w', (x₀, 0, w₀), fun _ => 0))) = ψ := by
       ext ⟨x', y', w'⟩
-      exact fsPushState_apply_eq hinj ψ (x', y', w')
+      exact pushState_apply_eq hinj ψ (x', y', w')
     rw [hs]
-    exact (fsPushState_apply_eq hinj (U ψ) (x, y, w)).symm
+    exact (pushState_apply_eq hinj (U ψ) (x, y, w)).symm
   · have hs : (WithLp.toLp 2 fun (x', y', w') =>
-        (fsPushState (fsInitEmbed (r := r) x₀ w₀) ψ).ofLp
+        (pushState (fsInitEmbed (r := r) x₀ w₀) ψ).ofLp
           (x', y', (w', aCopy, c))) = (0 : ValueState ι_FS Chal W) := by
       ext ⟨_, _, _⟩
-      exact fsPushState_apply_of_not_mem ψ (fsInitEmbed_ne hanc)
+      exact pushState_apply_of_not_mem ψ (fsInitEmbed_ne hanc)
     rw [hs, map_zero]
-    exact (fsPushState_apply_of_not_mem (U ψ) (fsInitEmbed_ne hanc)).symm
+    exact (pushState_apply_of_not_mem (U ψ) (fsInitEmbed_ne hanc)).symm
 
-private theorem valueOracle_fsPushState_init [Fintype ι_FS] [Fintype Chal] [Fintype W]
+private theorem valueOracle_pushState_init [Fintype ι_FS] [Fintype Chal] [Fintype W]
     [AddCommGroup Chal] (x₀ : ι_FS) (w₀ : W) (H : ι_FS → Chal) (ψ : ValueState ι_FS Chal W) :
-    valueOracle addStep H (fsPushState (fsInitEmbed (r := r) x₀ w₀) ψ) =
-      fsPushState (fsInitEmbed (r := r) x₀ w₀) (valueOracle addStep H ψ) := by
+    valueOracle addStep H (pushState (fsInitEmbed (r := r) x₀ w₀) ψ) =
+      pushState (fsInitEmbed (r := r) x₀ w₀) (valueOracle addStep H ψ) := by
   have hinj := fsInitEmbed_inj (r := r) (Chal := Chal) x₀ w₀
   ext ⟨x, y, ⟨w, aCopy, c⟩⟩
   rw [valueOracle_apply, addStep_apply]
   by_cases hanc : aCopy = (x₀, 0, w₀) ∧ c = fun _ => 0
   · obtain ⟨rfl, rfl⟩ := hanc
-    change (fsPushState (fsInitEmbed (r := r) x₀ w₀) ψ).ofLp (fsInitEmbed x₀ w₀ (x, y - H x, w)) =
-      (fsPushState (fsInitEmbed (r := r) x₀ w₀) (valueOracle addStep H ψ)).ofLp
+    change (pushState (fsInitEmbed (r := r) x₀ w₀) ψ).ofLp (fsInitEmbed x₀ w₀ (x, y - H x, w)) =
+      (pushState (fsInitEmbed (r := r) x₀ w₀) (valueOracle addStep H ψ)).ofLp
         (fsInitEmbed x₀ w₀ (x, y, w))
-    rw [fsPushState_apply_eq hinj, fsPushState_apply_eq hinj, valueOracle_apply, addStep_apply]
-  · exact (fsPushState_apply_of_not_mem ψ (fsInitEmbed_ne hanc)).trans
-      (fsPushState_apply_of_not_mem _ (fsInitEmbed_ne hanc)).symm
+    rw [pushState_apply_eq hinj, pushState_apply_eq hinj, valueOracle_apply, addStep_apply]
+  · exact (pushState_apply_of_not_mem ψ (fsInitEmbed_ne hanc)).trans
+      (pushState_apply_of_not_mem _ (fsInitEmbed_ne hanc)).symm
 
 variable [Fintype ι_FS] [DecidableEq ι_FS] [Fintype Chal] [AddCommGroup Chal] [Fintype W]
   (x₀ : ι_FS) (w₀ : W) (stmt : ι_FS × Chal × W → Stmt)
@@ -440,7 +375,7 @@ challenges into a fresh `Fin r → Chal` accumulator (`A.queries + r` total quer
 noncomputable def ipFsAugment (A : QuantumOracleAlg ι_FS Chal W) :
     QuantumOracleAlg ι_FS Chal (IPFsAugWork r ι_FS Chal W) where
   queries := A.queries + r
-  init := fsPushState (fsInitEmbed x₀ w₀) A.init
+  init := pushState (fsInitEmbed x₀ w₀) A.init
   unitary k :=
     if k < A.queries then fsLiftOrigAdv (A.unitary k)
     else if k = A.queries then
@@ -460,26 +395,26 @@ noncomputable def ipFsAugment (A : QuantumOracleAlg ι_FS Chal W) :
 /-- `ipFsAugment` preserves the norm of `A.init`. -/
 theorem norm_ipFsAugment_init (A : QuantumOracleAlg ι_FS Chal W) :
     ‖(ipFsAugment x₀ w₀ stmt msgs fsEnc A).init‖ = ‖A.init‖ :=
-  norm_fsPushState (fsInitEmbed_inj x₀ w₀) A.init
+  norm_pushState (fsInitEmbed_inj x₀ w₀) A.init
 
 private theorem ipFsAugment_phase1 (A : QuantumOracleAlg ι_FS Chal W) (H : ι_FS → Chal) :
     ∀ t < A.queries, (ipFsAugment x₀ w₀ stmt msgs fsEnc A).runAt addStep H t =
-      fsPushState (fsInitEmbed x₀ w₀) (A.runAt addStep H t) := by
+      pushState (fsInitEmbed x₀ w₀) (A.runAt addStep H t) := by
   intro t ht
   induction t with
   | zero =>
     simp only [QuantumOracleAlg.runAt, runValue, ipFsAugment, ht, ↓reduceIte]
-    exact fsLiftOrigAdv_fsPushState x₀ w₀ (A.unitary 0) A.init
+    exact fsLiftOrigAdv_pushState x₀ w₀ (A.unitary 0) A.init
   | succ t ih =>
     have hprev := ih (Nat.lt_of_succ_lt ht)
     simp only [QuantumOracleAlg.runAt, runValue] at hprev ⊢
     rw [hprev]
     simp only [ipFsAugment, ht, ↓reduceIte]
-    rw [valueOracle_fsPushState_init, fsLiftOrigAdv_fsPushState]
+    rw [valueOracle_pushState_init, fsLiftOrigAdv_pushState]
 
 private theorem ipFsAugment_boundary (A : QuantumOracleAlg ι_FS Chal W) (H : ι_FS → Chal) :
     (ipFsAugment x₀ w₀ stmt msgs fsEnc A).runAt addStep H A.queries =
-      fsPushState (fsPrepAt x₀ stmt msgs fsEnc 0 ∘ fsStageEmbed x₀ w₀ stmt msgs fsEnc H 0)
+      pushState (fsPrepAt x₀ stmt msgs fsEnc 0 ∘ fsStageEmbed x₀ w₀ stmt msgs fsEnc H 0)
         (A.run addStep H) := by
   have hswap : fsSwapAdvEquiv ∘ fsInitEmbed (r := r) x₀ w₀ =
       fsStageEmbed x₀ w₀ stmt msgs fsEnc H 0 := by
@@ -491,23 +426,21 @@ private theorem ipFsAugment_boundary (A : QuantumOracleAlg ι_FS Chal W) (H : ι
   have hraw : (ipFsAugment x₀ w₀ stmt msgs fsEnc A).runAt addStep H A.queries =
       LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ
         (fsSwapAdvEquiv.trans (fsPrepAt x₀ stmt msgs fsEnc 0))
-        (fsPushState (fsInitEmbed x₀ w₀) (A.run addStep H)) := by
+        (pushState (fsInitEmbed x₀ w₀) (A.run addStep H)) := by
     rw [QuantumOracleAlg.run]
     cases hq : A.queries with
     | zero =>
-      simp only [QuantumOracleAlg.runAt, runValue, ipFsAugment, hq, lt_self_iff_false, ↓reduceIte]
-      change LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ _
-        (fsLiftOrigAdv (A.unitary 0) (fsPushState _ A.init)) = _
-      rw [fsLiftOrigAdv_fsPushState]
+      simp only [QuantumOracleAlg.runAt, runValue, ipFsAugment, hq, lt_self_iff_false, ↓reduceIte,
+        LinearIsometry.coe_comp, Function.comp_apply, LinearIsometryEquiv.coe_toLinearIsometry]
+      rw [fsLiftOrigAdv_pushState]
     | succ k =>
       have hprev := ipFsAugment_phase1 x₀ w₀ stmt msgs fsEnc A H k (by omega)
       simp only [QuantumOracleAlg.runAt, runValue] at hprev ⊢
       rw [hprev]
-      simp only [ipFsAugment, hq, lt_self_iff_false, ↓reduceIte]
-      change LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ _
-        (fsLiftOrigAdv (A.unitary (k + 1)) (valueOracle addStep H _)) = _
-      rw [valueOracle_fsPushState_init, fsLiftOrigAdv_fsPushState]
-  rw [hraw, piLpCongrLeft_fsPushState _ (fsInitEmbed_inj x₀ w₀), Equiv.coe_trans,
+      simp only [ipFsAugment, hq, lt_self_iff_false, ↓reduceIte, LinearIsometry.coe_comp,
+        Function.comp_apply, LinearIsometryEquiv.coe_toLinearIsometry, valueOracle_pushState_init,
+        fsLiftOrigAdv_pushState]
+  rw [hraw, piLpCongrLeft_pushState _ (fsInitEmbed_inj x₀ w₀), Equiv.coe_trans,
     Function.comp_assoc, hswap]
 
 omit [Fintype ι_FS] [Fintype Chal] [Fintype W] in
@@ -527,10 +460,6 @@ private theorem ipFsAugment_step_embed (H : ι_FS → Chal) (s : ℕ) (hs : s < 
     congr 3
     exact prevChals_congr j fun i hi => by
       simp only [fsPartialChals, show i.val < s from hi, ↓reduceIte, trueC]
-  have hchal : H (ipFsQuerySlot stmt msgs fsEnc a trueC j) = trueC j :=
-    (ipFSChallenge_eq (H ∘ fsEnc) (stmt a) (msgs a) j).symm
-  have hzero : fsPartialChals stmt msgs fsEnc H a s j = 0 := by
-    simp only [fsPartialChals, j, lt_self_iff_false, ↓reduceIte]
   have hupd : Function.update (fsPartialChals stmt msgs fsEnc H a s) j (trueC j) =
       fsPartialChals stmt msgs fsEnc H a (s + 1) := by
     funext i
@@ -545,32 +474,33 @@ private theorem ipFsAugment_step_embed (H : ι_FS → Chal) (s : ℕ) (hs : s < 
   change (x₀, fsPartialChals stmt msgs fsEnc H a s j,
       (w₀, a, Function.update (fsPartialChals stmt msgs fsEnc H a s) j
         (H (ipFsQuerySlot stmt msgs fsEnc a (fsPartialChals stmt msgs fsEnc H a s) j)))) = _
-  rw [hslot, hchal, hzero, hupd]
+  have htrue : H (ipFsQuerySlot stmt msgs fsEnc a trueC j) = trueC j :=
+    (ipFSChallenge_eq (H ∘ fsEnc) (stmt a) (msgs a) j).symm
+  rw [hslot, htrue,
+    show fsPartialChals stmt msgs fsEnc H a s j = 0 by
+      simp only [fsPartialChals, j, lt_self_iff_false, ↓reduceIte], hupd]
 
 private theorem ipFsAugment_phase2 (A : QuantumOracleAlg ι_FS Chal W) (H : ι_FS → Chal) :
     ∀ s ≤ r, (ipFsAugment x₀ w₀ stmt msgs fsEnc A).runAt addStep H (A.queries + s) =
-      fsPushState (fsPrepAt x₀ stmt msgs fsEnc s ∘ fsStageEmbed x₀ w₀ stmt msgs fsEnc H s)
+      pushState (fsPrepAt x₀ stmt msgs fsEnc s ∘ fsStageEmbed x₀ w₀ stmt msgs fsEnc H s)
         (A.run addStep H) := by
   intro s hs
   induction s with
-  | zero => rw [add_zero]; exact ipFsAugment_boundary x₀ w₀ stmt msgs fsEnc A H
+  | zero =>
+    simpa only [add_zero] using ipFsAugment_boundary x₀ w₀ stmt msgs fsEnc A H
   | succ s ih =>
     have hinj : Function.Injective
         (fsPrepAt x₀ stmt msgs fsEnc s ∘ fsStageEmbed x₀ w₀ stmt msgs fsEnc H s) :=
       (fsPrepAt x₀ stmt msgs fsEnc s).injective.comp (fun _ _ h => congrArg ipFsAugOrig h)
-    rw [show A.queries + (s + 1) = (A.queries + s) + 1 by omega]
-    change (ipFsAugment x₀ w₀ stmt msgs fsEnc A).unitary (A.queries + s + 1)
-      (valueOracle addStep H ((ipFsAugment x₀ w₀ stmt msgs fsEnc A).runAt addStep H
-        (A.queries + s))) = _
-    have hu : (ipFsAugment x₀ w₀ stmt msgs fsEnc A).unitary (A.queries + s + 1) =
-        (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ ((fsSaveAt x₀ stmt msgs fsEnc s).trans
-          (fsPrepAt x₀ stmt msgs fsEnc (s + 1)))).toLinearIsometry := by
-      simp only [ipFsAugment, show ¬ (A.queries + s + 1 < A.queries) by omega,
-        show A.queries + s + 1 ≠ A.queries by omega, ↓reduceIte,
-        show A.queries + s + 1 - A.queries - 1 = s by omega]
-    rw [ih (Nat.le_of_lt hs), hu, LinearIsometryEquiv.coe_toLinearIsometry,
-      valueOracle_addStep_eq_piLpCongrLeft, piLpCongrLeft_fsPushState _ hinj,
-      piLpCongrLeft_fsPushState _ ((fsAddEquiv H).injective.comp hinj)]
+    have hprev := ih (Nat.le_of_lt hs)
+    simp only [QuantumOracleAlg.runAt] at hprev ⊢
+    rw [← Nat.add_assoc, runValue, hprev]
+    simp only [ipFsAugment, show ¬ (A.queries + s + 1 < A.queries) by omega,
+      show A.queries + s + 1 ≠ A.queries by omega, ↓reduceIte,
+      show A.queries + s + 1 - A.queries - 1 = s by omega,
+      LinearIsometryEquiv.coe_toLinearIsometry, valueOracle_addStep_eq_piLpCongrLeft,
+      piLpCongrLeft_pushState _ hinj,
+      piLpCongrLeft_pushState _ ((fsAddEquiv H).injective.comp hinj)]
     congr 1
     simpa only [Equiv.coe_trans, Function.comp_assoc] using
       congrArg (fsPrepAt x₀ stmt msgs fsEnc (s + 1) ∘ ·)
@@ -578,7 +508,7 @@ private theorem ipFsAugment_phase2 (A : QuantumOracleAlg ι_FS Chal W) (H : ι_F
 
 private theorem ipFsAugment_run_eq (A : QuantumOracleAlg ι_FS Chal W) (H : ι_FS → Chal) :
     (ipFsAugment x₀ w₀ stmt msgs fsEnc A).runAt addStep H (A.queries + r) =
-      fsPushState (fsFinalEmbed x₀ w₀ stmt msgs fsEnc H) (A.run addStep H) := by
+      pushState (fsFinalEmbed x₀ w₀ stmt msgs fsEnc H) (A.run addStep H) := by
   rw [ipFsAugment_phase2 x₀ w₀ stmt msgs fsEnc A H r le_rfl]
   congr 1
   funext a
@@ -598,7 +528,7 @@ theorem measureProb_ipFsAugment_run_eq (A : QuantumOracleAlg ι_FS Chal W) (H : 
         (univ.filter fun e => P (ipFsAugOrig e) (ipFsAugChals e)) =
       measureProb (A.run addStep H)
         (univ.filter fun a => P a (ipFSChallenge (H ∘ fsEnc) (stmt a) (msgs a))) := by
-  rw [ipFsAugment_run_eq, measureProb_fsPushState (f := fsFinalEmbed x₀ w₀ stmt msgs fsEnc H)
+  rw [ipFsAugment_run_eq, measureProb_pushState (f := fsFinalEmbed x₀ w₀ stmt msgs fsEnc H)
     (fun _ _ h => congrArg ipFsAugOrig h)]
   refine congrArg (measureProb _) ?_
   ext a
@@ -616,7 +546,7 @@ theorem ipFsAugment_run_support (A : QuantumOracleAlg ι_FS Chal W) (H : ι_FS �
   have hex : ∃ a, fsFinalEmbed x₀ w₀ stmt msgs fsEnc H a = e := by
     by_contra hno
     push Not at hno
-    exact hnz (fsPushState_apply_of_not_mem _ hno)
+    exact hnz (pushState_apply_of_not_mem _ hno)
   obtain ⟨a, rfl⟩ := hex
   exact (ipFSChallenge_eq (H ∘ fsEnc) (stmt a) (msgs a) j).symm
 
