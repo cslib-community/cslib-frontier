@@ -17,13 +17,8 @@ public import Mathlib.Data.Finset.Basic
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Nat.Choose.Basic
 
-import CslibFrontier.Foundations.BooleanAnalysis.Fourier
-import CslibFrontier.Foundations.BooleanAnalysis.PolynomialThreshold
-import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
-import CslibFrontier.Foundations.Data.BitString.Sign
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 

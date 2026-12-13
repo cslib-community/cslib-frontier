@@ -10,14 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.PatternMatrix
 public import CslibFrontier.Computability.Communication.SignRank
-public import CslibFrontier.Computability.Communication.SymmetricPatternSignRank.Bounds
 public import Mathlib.Data.Finset.Basic
 
-import CslibFrontier.Computability.Communication.SymmetricPatternSignRank.BinomialDual
-import Mathlib.Analysis.Real.Sqrt
-import Mathlib.Basic.Real.Basic
-import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Data.Nat.Choose.Bounds
+import CslibFrontier.Computability.Communication.SymmetricPatternSignRank.Bounds
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring

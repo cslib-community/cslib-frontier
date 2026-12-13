@@ -17,11 +17,10 @@ public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Nat.Choose.Basic
 
 import CslibFrontier.Foundations.BooleanAnalysis.Degree
-import CslibFrontier.Foundations.BooleanAnalysis.PolynomialThreshold
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Data.Nat.Choose.Vandermonde
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -92,8 +91,7 @@ theorem symThresholdEval_sign_pos {n : ℕ} (D : Fin (n + 1) → Bool) :
       have hlast : (⟨t, Nat.lt_succ_self t⟩ : Fin (t + 1)) = Fin.last t := rfl
       rw [hlast, symThresholdEval, ← mul_assoc, signVal_mul_self, one_mul]
       refine prod_pos fun j _ => ?_
-      have hj : (j.val : ℝ) + 1 ≤ (t : ℝ) := by exact_mod_cast j.isLt
-      linarith
+      cast_linarith [j.isLt]
     | succ d ih =>
       intro t htd
       have htn : t < n := by omega
@@ -172,8 +170,7 @@ private theorem neg_one_pow_mul_prod_half_shift_pos {n t : ℕ} (ht : t ≤ n) :
   have hlt_pos :
       0 < ∏ j ∈ univ.filter (fun j : Fin n => j.val < t), ((t : ℝ) - (j.val : ℝ) - 1 / 2) := by
     refine prod_pos fun j hj => ?_
-    have hjlt : (j.val : ℝ) + 1 ≤ (t : ℝ) := by exact_mod_cast (mem_filter.mp hj).2
-    linarith
+    cast_linarith [(mem_filter.mp hj).2]
   have hcard_ge : #(univ.filter fun j : Fin n => ¬ j.val < t) = n - t := by
     have hlt_card : #(univ.filter fun j : Fin n => j.val < t) = t := by
       refine (card_bij (fun (i : Fin t) _ => (⟨i.val, by omega⟩ : Fin n)) ?_ ?_ ?_).symm.trans
@@ -389,9 +386,7 @@ private theorem two_mul_abs_half_shift_eq_oddGap (t j : ℕ) :
     2 * |(t : ℝ) - (j : ℝ) - 1 / 2| = (oddGap t j : ℝ) := by
   dsimp only [oddGap]
   split_ifs with hlt
-  · have hpos : 0 ≤ (t : ℝ) - (j : ℝ) - 1 / 2 := by
-      have : (j : ℝ) + 1 ≤ (t : ℝ) := by exact_mod_cast hlt
-      linarith
+  · have hpos : 0 ≤ (t : ℝ) - (j : ℝ) - 1 / 2 := by cast_linarith [hlt]
     rw [abs_of_nonneg hpos]
     have hnat : ((2 * t - 2 * j - 1 : ℕ) : ℝ) = 2 * (t : ℝ) - 2 * (j : ℝ) - 1 := by
       have h1 : 2 * j + 1 ≤ 2 * t := by omega
