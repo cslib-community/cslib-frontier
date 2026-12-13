@@ -36,11 +36,13 @@ public section
 
 open Finset
 
-namespace Cslib.Circuits
+namespace Cslib.Code
+
+open Circuits
 
 /-- Hardwiring arbitrary advice into a fixed full binary circuit with one output yields
 at most `2^(1 + C.size)` distinct functions, for any advice length. -/
-theorem Circuit.card_image_eval_append_le {n a : ℕ}
+private theorem card_image_eval_append_le {n a : ℕ}
     (C : Circuit (fullSignature 2 Bool) (n + a) 1) :
     #(univ.image fun w : Fin a → Bool => fun x : Fin n → Bool =>
       C.eval fullInterpretation (Fin.append x w) 0) ≤ 2 ^ (1 + C.size) := by
@@ -64,12 +66,6 @@ theorem Circuit.card_image_eval_append_le {n a : ℕ}
   rw [card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_coe]
   apply Nat.pow_le_pow_right (by decide)
   simpa using C.card_inputSupport_le_size C.fanInAtMost_fullSignature
-
-end Cslib.Circuits
-
-namespace Cslib.Code
-
-open Circuits
 
 /-- Outside a fraction at most `2⁻ⁿ` of list and matrix pairs, any separator from a family of
 at most `2^k` full binary circuits needs at least `40 ⌊log₂ m⌋ m⁴ - k` gates. The family can
@@ -95,7 +91,7 @@ theorem exists_small_exceptional_set_regularXor_advice {m n b a k : ℕ}
     · refine (card_biUnion_le_card_mul _ _ (2 ^ (L - k)) ?_).trans ?_
       · intro C hC
         have := (mem_filter.mp hC).2
-        exact C.card_image_eval_append_le.trans (Nat.pow_le_pow_right (by decide) (by omega))
+        exact (card_image_eval_append_le C).trans (Nat.pow_le_pow_right (by decide) (by omega))
       · refine (Nat.mul_le_mul_right _ ((card_filter_le _ _).trans (hk g))).trans ?_
         rw [← pow_add, Nat.add_sub_of_le h]
     · have hempty : small g = ∅ := by
