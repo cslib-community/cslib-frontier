@@ -25,9 +25,10 @@ whether or not `u w v` lies in the language.
 
 ## Implementation notes
 
-As in the chapter's proof, for a DFA with `k` states the run on `w` from the state reached
-after `u` repeats a state within its first `k` steps (Mathlib's `DFA.evalFrom_split`). Pumping
-the loop does not change the state after `w`, hence not the state after `u w v`.
+The chapter omits the proof of Lemma 4.2 (p. 83). We use the standard state-repetition argument
+of its proofs of Lemmas 4.1 and 4.3: for a DFA with `k` states the run on `w` from the state
+reached after `u` repeats a state within its first `k` steps (Mathlib's `DFA.evalFrom_split`).
+Pumping the loop does not change the state after `w`, hence not the state after `u w v`.
 
 ## References
 
