@@ -8,10 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.StateComplexity
+public import CslibFrontier.Computability.Languages.QuotientBy
 public import Mathlib.Computability.NFA
 public import Mathlib.Data.Fintype.Card
 import Mathlib.GroupTheory.Perm.Closure
 import CslibFrontier.Foundations.GroupTheory.Perm.Fin
+import CslibFrontier.Foundations.Data.Nat.Div
 
 /-!
 # State Complexity of Reversal and Quotients
@@ -46,10 +48,13 @@ attains `2^n - 1` with `L = ⊤`, now using images of sets under the letters ins
   of whose states are reachable (`M.toNFA.reverse.toDFA` in Mathlib) gives a DFA for `L(M)ᴿ`
   whose reachable part has exactly `stateComplexity L(M)ᴿ` states, i.e. is minimal.
 * `DFA.stateComplexity_accepts_reverse_le`, `Language.stateComplexity_reverse_le`: the reversal
-  of a language accepted by a complete DFA with `n` states, or of state complexity `n`, has state
-  complexity at most `2^n` [Yu1997, §5.1.2, p. 102].
+  of a language accepted by a complete DFA with `n` states, or of state complexity at most `n`,
+  has state complexity at most `2^n` [Yu1997, §5.1.2, p. 102].
 * `Language.exists_stateComplexity_reverse_eq`: over three distinct letters, for every `n ≥ 2`
   some language of state complexity `n` has a reversal of state complexity `2^n`.
+* `NFA.stateComplexity_accepts_le`, `Language.exists_nfa_stateComplexity_eq`: the subset
+  construction bound `2^n` for `n`-state NFA, attained by the reversal of the reversal witness
+  [Yu1997, §5.1.2, p. 102].
 * `DFA.stateComplexity_leftQuotientBy_accepts_le`, `Language.stateComplexity_leftQuotientBy_le`,
   `Language.exists_stateComplexity_leftQuotientBy_eq`: the tight bound `2^n - 1` for left
   quotients by arbitrary languages [Yu1997, §5.1, p. 97].
@@ -188,33 +193,12 @@ namespace Language
 
 variable {α : Type u}
 
-/-- The left quotient `L \ M = {y | ∃ x ∈ L, x ++ y ∈ M}` of `M` by the language `L`. -/
-def leftQuotientBy (M L : Language α) : Language α :=
-  {y | ∃ x ∈ L, x ++ y ∈ M}
-
-/-- The right quotient `M / L = {y | ∃ x ∈ L, y ++ x ∈ M}` of `M` by the language `L`. -/
-def rightQuotientBy (M L : Language α) : Language α :=
-  {y | ∃ x ∈ L, y ++ x ∈ M}
-
 variable {L M : Language α}
-
-@[simp]
-theorem mem_leftQuotientBy {y : List α} : y ∈ M.leftQuotientBy L ↔ ∃ x ∈ L, x ++ y ∈ M :=
-  Iff.rfl
-
-@[simp]
-theorem mem_rightQuotientBy {y : List α} : y ∈ M.rightQuotientBy L ↔ ∃ x ∈ L, y ++ x ∈ M :=
-  Iff.rfl
 
 theorem leftQuotient_rightQuotientBy (z : List α) :
     (M.rightQuotientBy L).leftQuotient z = (M.leftQuotient z).rightQuotientBy L := by
   ext y
   simp [List.append_assoc]
-
-@[simp]
-theorem rightQuotientBy_one : M.rightQuotientBy 1 = M := by
-  ext y
-  simp [Language.mem_one]
 
 /-- **State complexity of the right quotient** [Yu1997, §5.1, p. 97]: the right quotient of a
 language by an arbitrary language has at most the state complexity of the former. Since
@@ -318,20 +302,10 @@ open Language Equiv
 
 variable {α : Type u}
 
-private theorem add_mod_eq_pred_iff {k i i' : ℕ} (hi : i < k) (hi' : i' < k) :
-    (i' + (k - 1 - i)) % k = k - 1 ↔ i' = i := by
-  rcases le_or_gt i' i with h | h
-  · rw [Nat.mod_eq_of_lt (by omega)]
-    omega
-  · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
-    omega
-
-private theorem pos_of_two_le {n : ℕ} (hn : 2 ≤ n) : 0 < n := by omega
-
 private theorem pred_lt_of_two_le {n : ℕ} (hn : 2 ≤ n) : n - 1 < n := by omega
 
 /-- The state `0`. -/
-private def zero {n : ℕ} (hn : 2 ≤ n) : Fin n := ⟨0, pos_of_two_le hn⟩
+private def zero {n : ℕ} (hn : 2 ≤ n) : Fin n := ⟨0, Nat.zero_lt_of_lt hn⟩
 
 /-- The state `n - 1`. -/
 private def last {n : ℕ} (hn : 2 ≤ n) : Fin n := ⟨n - 1, pred_lt_of_two_le hn⟩
@@ -379,7 +353,7 @@ private theorem replicate_mem_acceptsFrom_iff (p q : Fin n) :
   rw [mem_acceptsFrom]
   change _ = last hn ↔ _
   rw [Fin.ext_iff, val_evalFrom_replicate_a, Fin.ext_iff]
-  exact add_mod_eq_pred_iff p.isLt q.isLt
+  exact Nat.add_sub_one_sub_mod_eq_sub_one_iff p.isLt q.isLt
 
 private theorem eval_replicate_a (q : Fin n) :
     (dfa a b hn).eval (List.replicate q.val a) = q := Fin.ext <| by
@@ -643,15 +617,67 @@ theorem exists_stateComplexity_leftQuotientBy_eq {α : Type u} {a b c : α} (hab
   classical
   rcases Nat.lt_or_ge n 2 with h1 | h2
   · obtain rfl : n = 1 := by omega
-    have hle := stateComplexity_le_of_forall_exists (L := (⊤ : Language α))
-      (fun _ : Unit => ⊤) fun x => ⟨(), by ext; exact ⟨fun _ => trivial, fun _ => trivial⟩⟩
-    have htop : (⊤ : Language α).stateComplexity = 1 :=
-      le_antisymm (by simpa using hle) (one_le_stateComplexity _)
     have hq : (⊤ : Language α).leftQuotientBy ⊤ = ⊤ := by
       ext y
       exact ⟨fun _ => trivial, fun _ => ⟨[], trivial, trivial⟩⟩
-    exact ⟨⊤, ⊤, by rw [htop]; rfl, by rw [hq, htop]; rfl⟩
+    exact ⟨⊤, ⊤, by rw [stateComplexity_top]; rfl, by rw [hq, stateComplexity_top]; rfl⟩
   exact ⟨⊤, (dfa a b h2).accepts, stateComplexity_dfa,
     stateComplexity_leftQuotientBy_dfa hab hca hcb⟩
+
+end Language
+
+/-! ### Determinizing NFA -/
+
+namespace NFA
+
+variable {α : Type u} {σ : Type v}
+
+/-- **Subset construction bound** [Yu1997, §2.2, Lemma 2.2; §5.1.2, p. 102]: the language of an
+NFA with `n` states has state complexity at most `2^n`. -/
+theorem stateComplexity_accepts_le [Fintype σ] (N : NFA α σ) :
+    N.accepts.stateComplexity ≤ 2 ^ Fintype.card σ := by
+  classical
+  have := Language.stateComplexity_accepts_le_card N.toDFA
+  rwa [NFA.toDFA_correct, ENat.card_eq_coe_fintype_card, Fintype.card_set] at this
+
+end NFA
+
+namespace Language
+
+open DFA.RevWitness in
+/-- **Tightness of the subset construction** [Yu1997, §5.1.2, p. 102]: over an alphabet with
+three distinct letters, for every `n ≥ 1` some NFA with `n` states and a single start state, as in
+the chapter's definition, accepts a language of state complexity `2^n`. For `n ≥ 2` it is, as Yu
+remarks, the reversal of the reversal witness; for `n = 1` it accepts only the empty word. -/
+theorem exists_nfa_stateComplexity_eq {α : Type u} {a b c : α} (hab : a ≠ b) (hca : c ≠ a)
+    (hcb : c ≠ b) {n : ℕ} (hn : 1 ≤ n) :
+    ∃ N : NFA α (Fin n), (∃ q₀, N.start = {q₀}) ∧ N.accepts.stateComplexity = 2 ^ n := by
+  classical
+  obtain rfl | h2 := eq_or_lt_of_le hn
+  · let N : NFA α (Fin 1) := { step := fun _ _ => ∅, start := {0}, accept := {0} }
+    have hmem : ∀ x, x ∈ N.accepts ↔ x = [] := by
+      have hempty : ∀ x, N.evalFrom ∅ x = ∅ := fun x => by
+        induction x with
+        | nil => rfl
+        | cons c x ih => rw [NFA.evalFrom_cons, NFA.stepSet_empty, ih]
+      rintro (_ | ⟨c, x⟩)
+      · simp [N, NFA.mem_accepts]
+      · rw [NFA.mem_accepts, NFA.evalFrom_cons,
+          show N.stepSet N.start c = ∅ by simp [N, NFA.stepSet], hempty]
+        simp
+    refine ⟨N, ⟨0, rfl⟩, le_antisymm (by simpa using N.stateComplexity_accepts_le) ?_⟩
+    have := le_stateComplexity_of_injective (L := N.accepts)
+      (fun t : Bool => if t then [] else [a]) fun t t' h => by
+        have key : ∀ t : Bool, [] ∈ N.accepts.leftQuotient (if t then [] else [a]) ↔ t = true := by
+          intro t
+          cases t <;> simp [mem_leftQuotient, hmem]
+        have ht := key t
+        rw [Function.comp_apply, Function.comp_apply] at h
+        rw [h] at ht
+        exact Bool.eq_iff_iff.mpr (ht.symm.trans (key t'))
+    simpa using this
+  · refine ⟨(dfa a b h2).toNFA.reverse, ⟨last h2, rfl⟩, ?_⟩
+    rw [← NFA.toDFA_correct, DFA.toNFA_reverse_toDFA_accepts,
+      stateComplexity_reverse_dfa hab hca hcb]
 
 end Language

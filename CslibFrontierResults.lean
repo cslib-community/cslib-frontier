@@ -38,6 +38,7 @@ import CslibFrontierResults.Entries.ListDecodingCertificateBound
 import CslibFrontierResults.Entries.ReplicableDecisions
 import CslibFrontierResults.Entries.ZPPNPCollapses
 import CslibFrontierResults.Entries.CombinatorialAuction
+import CslibFrontierResults.Entries.AFALanguageEquations
 import CslibFrontierResults.Entries.HiddenMatchingFourier
 import CslibFrontierResults.Entries.AtseriasMullerSparseMagnification
 import CslibFrontierResults.Entries.HadamardDeterminant
@@ -73,6 +74,7 @@ import CslibFrontierResults.Entries.PolynomialCalculusSizeDegree
 import CslibFrontierResults.Entries.ProofComplexityGraphIsoAndThreeXOR
 import CslibFrontierResults.Entries.VenkateswaranLogCFL
 import CslibFrontierResults.Entries.HallSubgroupsAndPSL2
+import CslibFrontierResults.Entries.ContextPumping
 import CslibFrontierResults.Entries.BrentBalance
 import CslibFrontierResults.Entries.SergeevAdditiveMultiplicative
 import CslibFrontierResults.Entries.HopcroftPaulValiant
@@ -90,6 +92,7 @@ import CslibFrontierResults.Entries.NashWilliamsAndRadoTransversal
 import CslibFrontierResults.Entries.UniversalTraversal
 import CslibFrontierResults.Entries.AlonIndependentTransversal
 import CslibFrontierResults.Entries.UniversalTuringMachine
+import CslibFrontierResults.Entries.AFAMinStates
 import CslibFrontierResults.Entries.Frugality
 import CslibFrontierResults.Entries.StateComplexity
 import CslibFrontierResults.Entries.SeparatingWordsHorner
@@ -194,6 +197,7 @@ import CslibFrontierResults.Entries.LupanovFormula
 import CslibFrontierResults.Entries.RuzsaTriangle
 import CslibFrontierResults.Entries.KhinchinFlatness
 import CslibFrontierResults.Entries.CombinatoricsCodesQuantum
+import CslibFrontierResults.Entries.PumpingNotSufficient
 import CslibFrontierResults.Entries.PermanentBooleanSum
 import CslibFrontierResults.Entries.SinglePeaked
 import CslibFrontierResults.Entries.ODonnellSpectralConcentration
@@ -397,6 +401,7 @@ import CslibFrontierResults.Entries.HartmanisImmermanSewelson
 import CslibFrontierResults.Entries.FiniteDomainCSP
 import CslibFrontierResults.Entries.UnificationHardness
 import CslibFrontierResults.Entries.BorderROABP
+import CslibFrontierResults.Entries.StateComplexityNFA
 import CslibFrontierResults.Entries.HadamardPowerSeries
 import CslibFrontierResults.Entries.PositiveCharJacobianAndBMS
 import CslibFrontierResults.Entries.PrivacySmallUniverseHistogram
@@ -435,6 +440,7 @@ import CslibFrontierResults.Entries.OmegaKleeneClosure
 import CslibFrontierResults.Entries.KernelMethods
 import CslibFrontierResults.Entries.MasonLogConcavity
 import CslibFrontierResults.Entries.AFAReversal
+import CslibFrontierResults.Entries.StateComplexityConcat
 import CslibFrontierResults.Entries.PureReductionMagnification
 import CslibFrontierResults.Entries.PotentialPolymatrix
 import CslibFrontierResults.Entries.DualComposition
@@ -493,6 +499,7 @@ import CslibFrontierResults.Entries.ExternalRegret
 import CslibFrontierResults.Entries.PalindromicFactors
 import CslibFrontierResults.Entries.BarendregtBetaConfluence
 import CslibFrontierResults.Entries.UtilityGame
+import CslibFrontierResults.Entries.RegularFactors
 import CslibFrontierResults.Entries.ControlledGrammars
 import CslibFrontierResults.Entries.BlackWhitePebbling
 import CslibFrontierResults.Entries.GoldenThompson
