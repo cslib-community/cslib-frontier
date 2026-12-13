@@ -11,8 +11,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPart
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import Mathlib.Logic.Equiv.Fin.Basic
 public import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.GroupWithZero.Finset
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.DeriveFintype
 
 /-!
@@ -24,6 +22,15 @@ that edge's concatenated payload. A local map checks its copies and the announce
 payload widths. A passing entry is a monomial with one base-map entry per repetition.
 The same selector sequence is forced on every supply wire by connectivity of the motif.
 
+## Main definitions
+
+`SelectorField` pairs the selector header with the payload. `localEntry` verifies a party's
+incident fields and `evalEntry` evaluates the result.
+
+## Main results
+
+`localEntry_packSequence` recovers the original per-copy indices. Conversely,
+`validPacked_of_localEntries` recovers the common sequence from all six checks.
 `headers_agree_iff` expresses the connectivity argument. `SelectorField.equivBits`
 and `sliceFields` identify the literal strings, and `targetSlices_injective` gives
 the capacity condition for recovering the input. `evalEntry_eq_monomial` groups
@@ -32,7 +39,7 @@ factors by label, with total degree given by `sum_exponent`.
 ## References
 
 * [OpenAI, *Euclidean Geometry in the Asymptotic Spectrum of Tensors*][OpenAI2026EuclideanSpectrum],
-  “Conversion of a fixed motif,” selector grouping step.
+  §12.1, Figure 6 (p. 61) for the motif, and “Conversion of a fixed motif” for selector grouping.
 -/
 
 @[expose] public section
@@ -146,11 +153,13 @@ def targetSlices {u : ℕ} (old base : Demand → ℕ) (x : TargetFields old)
 
 /-- With enough total capacity the slices recover every demand field. -/
 theorem targetSlices_injective {u : ℕ} {old base : Demand → ℕ}
-    (fits : ∀ v, targetWidth old v ≤ ∑ _i : Fin u, targetWidth base v) :
+    (fits : ∀ d, old d ≤ u * base d) :
     Function.Injective (targetSlices (u := u) old base) := by
   intro x y h
   funext v
-  exact BitString.zeroExtend_injective (fits v)
+  have hv : targetWidth old v ≤ ∑ _i : Fin u, targetWidth base v := by
+    cases v <;> simp [targetWidth, fits]
+  exact BitString.zeroExtend_injective hv
     ((sliceFields (fun _ : Fin u => targetWidth base v)).injective (congrFun h v))
 
 /-- The payload width announced for each edge is the sum of its selected widths. -/
@@ -243,6 +252,107 @@ def evalEntry {R : Type*} [CommMonoid R] [Zero R] {N u : ℕ} {width : Fin N →
     {target : Demand → ℕ} (scalar : EntryIndex width target → R)
     (labels : Option (Fin u → EntryIndex width target)) : R :=
   labels.elim 0 (fun indices => ∏ i, scalar (indices i))
+
+section
+
+variable {N u s : ℕ}
+
+section
+
+variable {E : Type*}
+
+/-- Sequences in a single outer term, indexed by their announced total payload. -/
+abbrev Sequences (width : Fin N → E → ℕ) (payload : E → ℕ) :=
+  {selector : Fin u → Fin N // payloadWidth width selector = payload}
+
+/-- An assignment in the uncoupled sequence expansion, grouped by its chosen payload. -/
+abbrev SequenceFields (width : Fin N → E → ℕ) (payload : E → ℕ) :=
+  Σ selector : Sequences (u := u) width payload,
+    (e : E) → (i : Fin u) → BitString (width (selector.val i) e)
+
+/-- Copy the canonical selectors to all supply headers and concatenate each edge's payload. -/
+def packSequence (width : Fin N → E → ℕ) (payload : E → ℕ) (hN : N ≤ 2 ^ s)
+    (x : SequenceFields (u := u) width payload) (e : E) : SelectorField u s (payload e) :=
+  ⟨encodeSelectors hN x.1.val,
+    (sliceAtWidth (fun i => width (x.1.val i) e) (congrFun x.1.property e)).symm (x.2 e)⟩
+
+/-- A physical assignment is admitted when it comes from one sequence of the stated width. -/
+def ValidPacked (width : Fin N → E → ℕ) (payload : E → ℕ) (hN : N ≤ 2 ^ s)
+    (x : (e : E) → SelectorField u s (payload e)) : Prop :=
+  ∃ seq : Sequences (u := u) width payload, ∀ e, (x e).header = encodeSelectors hN seq.val
+
+end
+
+/-- The labels obtained from a packed term are exactly its base entries. -/
+theorem localEntry_packSequence (width : Fin N → Supply → ℕ) (target : Demand → ℕ)
+    (payload : Supply → ℕ) (hN : N ≤ 2 ^ s) (x : SequenceFields (u := u) width payload)
+    (v : Party) (output : Fin u → BitString (targetWidth target v)) :
+    localEntry width target v payload (fun e => packSequence width payload hN x e.val) output =
+      some (fun i => ⟨x.1.val i, v, fun e => x.2 e.val i, output i⟩) := by
+  have agree : HeadersAgree v (fun e => (packSequence width payload hN x e.val).header) :=
+    fun _ => rfl
+  rw [localEntry, ite_eq_left agree]
+  change (decodeSelectors N (encodeSelectors hN x.1.val)).bind _ = _
+  simp only [decode_encodeSelectors, Option.bind_some, dite_eq_left x.1.property,
+    packSequence]
+  congr 1
+  funext i
+  unfold readEntries
+  congr 1
+  funext e
+  exact congrFun ((sliceAtWidth (fun j => width (x.1.val j) e.val)
+    (congrFun x.1.property e.val)).apply_symm_apply (x.2 e.val)) i
+
+private theorem checks_of_validEntry (width : Fin N → Supply → ℕ) (target : Demand → ℕ)
+    (payload : Supply → ℕ) (x : (e : Supply) → SelectorField u s (payload e))
+    (v : Party) (output : Fin u → BitString (targetWidth target v))
+    (h : (localEntry width target v payload (fun e => x e.val) output).isSome) :
+    HeadersAgree v (fun e => (x e.val).header) ∧
+      ∃ seq, decodeSelectors N (x (anchor v).val).header = some seq ∧
+        payloadWidth width seq = payload := by
+  by_cases agree : HeadersAgree v (fun e => (x e.val).header)
+  · refine ⟨agree, ?_⟩
+    cases decoded : decodeSelectors N (x (anchor v).val).header with
+    | none => simp only [localEntry, ite_eq_left agree, decoded, Option.bind_none,
+        Option.isSome_none, Bool.false_eq_true] at h
+    | some seq =>
+      refine ⟨seq, rfl, ?_⟩
+      by_contra widthMismatch
+      simp only [localEntry, ite_eq_left agree, decoded, Option.bind_some,
+        dite_eq_right widthMismatch, Option.isSome_none, Bool.false_eq_true] at h
+  · simp only [localEntry, ite_eq_right agree, Option.isSome_none, Bool.false_eq_true] at h
+
+/-- Any assignment passing the checks at every party decodes a single canonical sequence. -/
+theorem validPacked_of_localEntries (width : Fin N → Supply → ℕ) (target : Demand → ℕ)
+    (payload : Supply → ℕ) (hN : N ≤ 2 ^ s) (x : (e : Supply) → SelectorField u s (payload e))
+    (output : (v : Party) → Fin u → BitString (targetWidth target v))
+    (h : ∀ v, (localEntry width target v payload (fun e => x e.val) (output v)).isSome) :
+    ValidPacked width payload hN x := by
+  have checks v := checks_of_validEntry width target payload x v (output v) (h v)
+  have common := (headers_agree_iff (fun e => (x e).header)).mp (fun v => (checks v).1)
+  obtain ⟨seq, decoded, hWidth⟩ := (checks .a).2
+  have hCanonical : encodeSelectors hN seq = (x .ac).header := encode_of_decodeSelectors hN decoded
+  exact ⟨⟨seq, hWidth⟩, fun e => (common e).trans hCanonical.symm⟩
+
+/-- The canonical sequence is unique because decoding its header recovers every selector. -/
+theorem ValidPacked.unique {E : Type*} [Nonempty E] {width : Fin N → E → ℕ} {payload : E → ℕ}
+    {hN : N ≤ 2 ^ s} {x : (e : E) → SelectorField u s (payload e)}
+    (h : ValidPacked width payload hN x) :
+    ∃! seq : Sequences (u := u) width payload, ∀ e, (x e).header = encodeSelectors hN seq.val := by
+  obtain ⟨seq, hs⟩ := h
+  refine ⟨seq, hs, fun t ht => ?_⟩
+  obtain ⟨e⟩ := ‹Nonempty E›
+  have he := congrArg (decodeSelectors N) ((ht e).symm.trans (hs e))
+  exact Subtype.ext (by simpa only [decode_encodeSelectors, Option.some.injEq] using he)
+
+/-- A rejected local assignment contributes zero to the contraction. -/
+theorem evalEntry_of_rejected {R : Type*} [CommMonoid R] [Zero R]
+    {width : Fin N → Supply → ℕ} {target : Demand → ℕ} (scalar : EntryIndex width target → R)
+    {labels : Option (Fin u → EntryIndex width target)} (h : ¬ labels.isSome) :
+    evalEntry scalar labels = 0 := by
+  cases labels <;> simp_all [evalEntry]
+
+end
 
 /-- The exponent of a scalar is the number of its occurrences in the checked entry. -/
 def exponent {N u : ℕ} {width : Fin N → Supply → ℕ} {target : Demand → ℕ}
