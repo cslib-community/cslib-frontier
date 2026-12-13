@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Probability.Conditioning
 public import CslibFrontier.Probability.ProductConditioning
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.PMF.Event
@@ -14,8 +15,8 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.RealExpect
-public import CslibFrontier.Probability.Conditioning
 import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Algebra.Order.Chebyshev
 
 /-!
@@ -60,7 +61,7 @@ the factor `1 / 2` from Pinsker's inequality in nats makes it stronger, since
 * [T. Holenstein, *Parallel repetition: simplifications and the no-signaling case*][Holenstein2009]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Probability.PMF
 
@@ -101,7 +102,8 @@ theorem sum_sq_dist_map_filter_le (p : ∀ i, PMF (β i)) (J : PMF ((∀ i, β i
   have hw : 0 < w := (toOuterMeasure_toReal_pos_iff J W).mpr hW
   set Q := (J.filter W hW).map Prod.fst
   have hmap : ∀ j, (J.filter W hW).map (fun x => x.1 j) = Q.map fun u => u j := fun j => by
-    rw [PMF.map_comp]; rfl
+    rw [PMF.map_comp]
+    rfl
   -- The conditioned marginal is dominated by `pi p / Pr[W]`.
   have hdom : ∀ u, (Q u).toReal ≤ ((pi p) u).toReal / w := by
     intro u
@@ -135,13 +137,49 @@ theorem dist_map_pair_bind_eq (Q : PMF (S × X)) (f : X → Y) (K : S → PMF Y)
 
 end Decomposition
 
+/-- If `w s = (μ s.1).toReal * c s / Pw` defines a probability distribution `w = Q` with `Pw > 0`,
+then `∑ s, w s * ln (1 / c s) ≤ ln (|V| / Pw)` by nonnegativity of `KL(Q ‖ μ × Unif(V))`. -/
+private theorem sum_mul_log_inv_slice_le {T V : Type*} [Fintype T] [Fintype V] [Nonempty V]
+    (μ : PMF T) (Q : PMF (T × V)) {c : T × V → ℝ} (hc_nn : ∀ s, 0 ≤ c s) {Pw : ℝ} (hPw : 0 < Pw)
+    (hw : ∀ s, (Q s).toReal = (μ s.1).toReal * c s / Pw) :
+    ∑ s, (Q s).toReal * Real.log (1 / c s) ≤ Real.log (Fintype.card V / Pw) := by
+  let R : PMF (T × V) := μ.bind fun t => (PMF.uniformOfFintype V).map (t, ·)
+  have hV : (Fintype.card V : ℝ) ≠ 0 := Nat.cast_ne_zero.2 Fintype.card_ne_zero
+  have hR : ∀ s, (R s).toReal = (μ s.1).toReal / Fintype.card V := fun s => by
+    rw [show R s = (μ.bind fun t => (PMF.uniformOfFintype V).map (t, ·)) (s.1, s.2) from rfl,
+      bind_map_prodMk_apply, PMF.uniformOfFintype_apply]
+    ennreal_to_real
+    rw [div_eq_mul_inv]
+  have hsupp : Q.support ⊆ R.support := fun s hs => by
+    have hpos : 0 < (Q s).toReal :=
+      ENNReal.toReal_pos ((PMF.mem_support_iff _ _).mp hs) (PMF.apply_ne_top _ _)
+    rw [PMF.mem_support_iff, show R s = μ s.1 * (Fintype.card V : ENNReal)⁻¹ by
+      rw [show R s = (μ.bind fun t => (PMF.uniformOfFintype V).map (t, ·)) (s.1, s.2) from rfl,
+        bind_map_prodMk_apply, PMF.uniformOfFintype_apply]]
+    exact mul_ne_zero (fun h0 => by simp [hw s, h0] at hpos)
+      (ENNReal.inv_ne_zero.mpr (ENNReal.natCast_ne_top _))
+  have hkl := sum_mul_log_div_nonneg hsupp
+  have hterm : ∀ s, (Q s).toReal * Real.log ((Q s).toReal / (R s).toReal) =
+      (Q s).toReal * Real.log (Fintype.card V / Pw) -
+        (Q s).toReal * Real.log (1 / c s) := fun s => by
+    rcases (ENNReal.toReal_nonneg : 0 ≤ (Q s).toReal).eq_or_lt with h0 | hpos
+    · simp [← h0]
+    have hmul := (div_pos_iff_of_pos_right hPw).mp (hw s ▸ hpos)
+    have hc0 : c s ≠ 0 := (pos_of_mul_pos_right hmul ENNReal.toReal_nonneg).ne'
+    have hμ0 : (μ s.1).toReal ≠ 0 := (pos_of_mul_pos_left hmul (hc_nn s)).ne'
+    rw [hR, hw, show ((μ s.1).toReal * c s / Pw) / ((μ s.1).toReal / Fintype.card V) =
+          (Fintype.card V / Pw) / (1 / c s) by field_simp,
+      Real.log_div (div_ne_zero hV hPw.ne') (one_div_ne_zero hc0), mul_sub]
+  simp_rw [hterm, sum_sub_distrib, ← sum_mul, sum_toReal, one_mul, sub_nonneg] at hkl
+  exact hkl
+
 section Corollary
 
 variable {ι : Type*} [Fintype ι] {β : ι → Type*} [∀ i, Fintype (β i)] {T V : Type*} [Fintype T]
   [Fintype V]
 
 /-- The joint law of `((t, v), u)`: `t` drawn from `μ`, then `(u, v)` from `J t`. -/
-noncomputable def sideJoint (μ : PMF T) (J : T → PMF ((∀ i, β i) × V)) :
+@[expose] noncomputable def sideJoint (μ : PMF T) (J : T → PMF ((∀ i, β i) × V)) :
     PMF ((T × V) × (∀ i, β i)) :=
   μ.bind fun t => (J t).map fun x => ((t, x.2), x.1)
 
@@ -152,7 +190,8 @@ theorem sideJoint_apply (μ : PMF T) (J : T → PMF ((∀ i, β i) × V)) (t : T
     ⟨congrArg (·.1.1) h, Prod.ext (congrArg Prod.snd h) (congrArg (·.1.2) h)⟩
 
 /-- The pairs `(u, v)` that complete `(t, v)` to an outcome in `W`. -/
-def sliceEvent (W : Set ((T × V) × (∀ i, β i))) (t : T) (v : V) : Set ((∀ i, β i) × V) :=
+@[expose] def sliceEvent (W : Set ((T × V) × (∀ i, β i))) (t : T) (v : V) :
+    Set ((∀ i, β i) × V) :=
   {x | x.2 = v ∧ ((t, v), x.1) ∈ W}
 
 omit [Fintype T] [Fintype V] in
@@ -249,13 +288,11 @@ theorem sum_dist_filter_sideJoint_le (μ : PMF T) (K : ∀ i, T → PMF (β i))
   have hw : ∀ s, w s = (μ s.1).toReal * c s / Pw := fun s =>
     map_fst_filter_sideJoint_toReal μ J W hW s.1 s.2
   have hw0 : ∀ s, 0 ≤ w s := fun s => ENNReal.toReal_nonneg
-  have hwsum : ∑ s, w s = 1 := sum_toReal _
   have hcpos : ∀ s, 0 < w s → 0 < c s := fun s hpos => by
     rw [hw, div_pos_iff_of_pos_right hPw] at hpos
     exact pos_of_mul_pos_right hpos ENNReal.toReal_nonneg
   -- Apply the conditioning bound to each slice before averaging its squared distances.
-  have hpoint : ∀ s, w s * ∑ j, d s j ^ 2 ≤ w s * (Real.log (1 / c s) / 2) := by
-    intro s
+  have hpoint : ∀ s, w s * ∑ j, d s j ^ 2 ≤ w s * (Real.log (1 / c s) / 2) := fun s => by
     rcases (hw0 s).eq_or_lt with h0 | hpos
     · rw [← h0, zero_mul, zero_mul]
     refine mul_le_mul_of_nonneg_left ?_ (hw0 s)
@@ -264,52 +301,27 @@ theorem sum_dist_filter_sideJoint_le (μ : PMF T) (K : ∀ i, T → PMF (β i))
         simp only [w, h, ENNReal.toReal_zero, lt_self_iff_false] at hpos
     have hWs : ∃ x ∈ sliceEvent W s.1 s.2, x ∈ (J s.1).support :=
       (toOuterMeasure_toReal_pos_iff _ _).mp (hcpos s hpos)
-    have hcond := conditionalSnd_filter_sideJoint μ J W hW s.1 s.2 hs hWs
-    have hside := sum_sq_dist_map_filter_le (fun i => K i s.1) (J s.1) (hJ s.1) _ hWs
     have hmap : ∀ j, (conditionalSnd Q s).map (fun u => u j) =
         ((J s.1).filter (sliceEvent W s.1 s.2) hWs).map fun x => x.1 j := fun j => by
-      rw [hcond, PMF.map_comp]; rfl
-    simpa only [d, hmap] using hside
-  have hsq : ∀ j, D j ^ 2 ≤ ∑ s, w s * d s j ^ 2 := by
-    intro j
+      rw [conditionalSnd_filter_sideJoint μ J W hW s.1 s.2 hs hWs, PMF.map_comp]
+      rfl
+    simpa only [d, hmap] using sum_sq_dist_map_filter_le (fun i => K i s.1) (J s.1) (hJ s.1) _ hWs
+  have hsq : ∀ j, D j ^ 2 ≤ ∑ s, w s * d s j ^ 2 := fun j => by
     dsimp only [D, d]
     nth_rewrite 1 [← bind_conditionalSnd Q]
     simpa only [PMF.map_bind, PMF.map_comp, Function.comp_def] using
       dist_bind_pair_sq_le (Q.map Prod.fst)
         (fun s => (conditionalSnd Q s).map fun u => u j) (fun s => K j s.1)
-  have hV : 0 < (Fintype.card V : ℝ) := Nat.cast_pos.2 (Fintype.card_pos_iff.2 ⟨hW.choose.1.2⟩)
-  -- The logarithm's tangent bound lets us average over all slices, including zero weights.
-  have hlog : ∑ s, w s * Real.log (1 / c s) ≤ Real.log (Fintype.card V / Pw) := by
-    calc
-      _ ≤ ∑ s : T × V, (w s * Real.log (Fintype.card V / Pw) +
-          (μ s.1).toReal / Fintype.card V - w s) := by
-        refine sum_le_sum fun s _ => ?_
-        rcases (hw0 s).eq_or_lt with h0 | hpos
-        · simp only [← h0, zero_mul, zero_add, sub_zero]
-          exact div_nonneg ENNReal.toReal_nonneg hV.le
-        have hc := hcpos s hpos
-        have hratio : w s * ((1 / c s) / (Fintype.card V / Pw)) =
-            (μ s.1).toReal / Fintype.card V := by
-          rw [hw]
-          field_simp [hc.ne', hPw.ne', hV.ne']
-        have htangent := mul_le_mul_of_nonneg_left
-          (Real.log_le_sub_one_of_pos (div_pos (one_div_pos.mpr hc) (div_pos hV hPw)))
-          (hw0 s)
-        rw [Real.log_div (one_div_ne_zero hc.ne') (div_ne_zero hV.ne' hPw.ne')] at htangent
-        simp only [mul_sub, mul_one, hratio] at htangent
-        linarith
-      _ = _ := by
-        rw [sum_sub_distrib, sum_add_distrib, ← sum_mul, hwsum, one_mul,
-          ← sum_div, Fintype.sum_prod_type]
-        simp only [sum_const, card_univ, nsmul_eq_mul]
-        rw [← mul_sum, sum_toReal, mul_one, div_self hV.ne', add_sub_cancel_right]
   have hsum : ∑ j, D j ^ 2 ≤ Real.log (Fintype.card V / Pw) / 2 := by
-    calc
-      _ ≤ ∑ j, ∑ s, w s * d s j ^ 2 := sum_le_sum fun j _ => hsq j
-      _ = ∑ s, w s * ∑ j, d s j ^ 2 := by rw [sum_comm]; simp only [mul_sum]
-      _ ≤ ∑ s, w s * (Real.log (1 / c s) / 2) := sum_le_sum fun s _ => hpoint s
-      _ = (∑ s, w s * Real.log (1 / c s)) / 2 := by simp only [sum_div, mul_div_assoc]
-      _ ≤ _ := div_le_div_of_nonneg_right hlog (by norm_num)
+    refine (sum_le_sum fun j _ => hsq j).trans ?_
+    rw [sum_comm]
+    simp_rw [← mul_sum]
+    refine (sum_le_sum fun s _ => hpoint s).trans ?_
+    simp_rw [← mul_div_assoc, ← sum_div]
+    let : Nonempty V := ⟨hW.choose.1.2⟩
+    exact div_le_div_of_nonneg_right
+      (sum_mul_log_inv_slice_le μ (Q.map Prod.fst) (fun _ => ENNReal.toReal_nonneg) hPw hw)
+      (by norm_num)
   refine Real.le_sqrt_of_sq_le ((sq_sum_le_card_mul_sum_sq (s := univ) (f := D)).trans ?_)
   rw [card_univ, mul_div_assoc]
   gcongr

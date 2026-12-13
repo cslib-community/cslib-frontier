@@ -16,6 +16,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.RealExpect
+import CslibFrontier.Probability.PMF.Subsingleton
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Product.Reindex
 import CslibFrontier.Probability.ProductConditioning
@@ -23,7 +24,6 @@ import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Marton–Talagrand weighted $T_1$ transportation-information inequalities
@@ -89,7 +89,7 @@ Hamming concentration inequality (`mul_toOuterMeasure_le_exp_neg_sq_div`).
   1995][Talagrand1995]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Probability.PMF
 
@@ -101,7 +101,7 @@ open scoped BigOperators ENNReal Cslib.Probability.PMF
 /-- Finite-sum Kullback–Leibler divergence `∑ a, P a * ln (P a / Q a)` in nats. When
 `P.support ⊆ Q.support`, this equals `(klDiv P.toMeasure Q.toMeasure).toReal` by
 `toReal_klDiv_toMeasure`. -/
-noncomputable def klSum {α : Type*} [Fintype α] (P Q : PMF α) : ℝ :=
+@[expose] noncomputable def klSum {α : Type*} [Fintype α] (P Q : PMF α) : ℝ :=
   ∑ a, (P a).toReal * Real.log ((P a).toReal / (Q a).toReal)
 
 theorem klSum_nonneg {α : Type*} [Fintype α] {P Q : PMF α} (h : P.support ⊆ Q.support) :
@@ -141,7 +141,8 @@ theorem sum_sq_sum_toReal_mul_le {α ι : Type*} [Fintype α] [Fintype ι] (P : 
       ≤ ∑ i, ∑ a, (P a).toReal * f a i ^ 2 :=
         Finset.sum_le_sum fun i _ => sq_sum_toReal_mul_le P (fun a => f a i)
     _ = ∑ a, (P a).toReal * ∑ i, f a i ^ 2 := by
-        rw [Finset.sum_comm]; simp_rw [Finset.mul_sum]
+        rw [Finset.sum_comm]
+        simp_rw [Finset.mul_sum]
 
 /-- Relabeling both distributions along an equivalence preserves `klSum`. -/
 theorem klSum_map_equiv {α β : Type*} [Fintype α] [Fintype β] (P Q : PMF α) (e : α ≃ β) :
@@ -169,9 +170,11 @@ private theorem klTerm_pair_bind {α β : Type*}
   rw [PMF.mem_support_iff, bind_map_prodMk_apply, mul_ne_zero_iff] at hmem
   have hJr : (J ab).toReal ≠ 0 := ENNReal.toReal_ne_zero.mpr ⟨hJ, PMF.apply_ne_top _ _⟩
   have hm0 : ((J.map Prod.fst) ab.1).toReal ≠ 0 := fun hz => by
-    rw [hz, zero_mul] at hprod; exact hJr hprod.symm
+    rw [hz, zero_mul] at hprod
+    exact hJr hprod.symm
   have hc0 : ((conditionalSnd J ab.1) ab.2).toReal ≠ 0 := fun hz => by
-    rw [hz, mul_zero] at hprod; exact hJr hprod.symm
+    rw [hz, mul_zero] at hprod
+    exact hJr hprod.symm
   have hq0 : (q₁ ab.1).toReal ≠ 0 := ENNReal.toReal_ne_zero.mpr ⟨hmem.1, PMF.apply_ne_top _ _⟩
   have hK0 : (K ab.1 ab.2).toReal ≠ 0 := ENNReal.toReal_ne_zero.mpr ⟨hmem.2, PMF.apply_ne_top _ _⟩
   rw [bind_map_prodMk_apply, ENNReal.toReal_mul, hprod, ← hprod,
@@ -221,7 +224,7 @@ variable {ι : Type*} [Fintype ι] {α : ι → Type*}
 
 open Classical in
 /-- Coordinate-weighted Hamming distance `∑ i, w i · 1_{u i ≠ v i}` on `∀ i, α i`. -/
-noncomputable def weightedHammingDist (w : ι → ℝ) (u v : ∀ i, α i) : ℝ :=
+@[expose] noncomputable def weightedHammingDist (w : ι → ℝ) (u v : ∀ i, α i) : ℝ :=
   ∑ i, if u i ≠ v i then w i else 0
 
 @[simp] theorem weightedHammingDist_self (w : ι → ℝ) (u : ∀ i, α i) :
@@ -253,10 +256,13 @@ theorem weightedHammingDist_triangle {w : ι → ℝ} (hw : ∀ i, 0 ≤ w i) (u
   by_cases huz : u i ≠ z i
   · rw [ite_eq_left huz]
     by_cases huv : u i ≠ v i
-    · rw [ite_eq_left huv]; linarith
+    · rw [ite_eq_left huv]
+      linarith
     · have hvz : v i ≠ z i := fun heq => huz ((not_ne_iff.mp huv).trans heq)
-      rw [ite_eq_left hvz]; linarith
-  · rw [ite_eq_right huz]; linarith
+      rw [ite_eq_left hvz]
+      linarith
+  · rw [ite_eq_right huz]
+    linarith
 
 /-- Marginal statistical distance at coordinate `i` is bounded by coordinate disagreement under any
 coupling `ω`. -/
@@ -265,11 +271,13 @@ theorem dist_map_eval_le_disagree {κ : Type*} {β : κ → Type*} (i : κ) [Fin
     dist (P.map fun u => u i) (Q.map fun v => v i) ≤
       (ω.toOuterMeasure {uv | uv.1 i ≠ uv.2 i}).toReal := by
   have hc : CoupledWithin (P.map fun u => u i) (Q.map fun v => v i)
-      (ω.toOuterMeasure {uv | uv.1 i ≠ uv.2 i}) := by
-    refine ⟨ω.map (Prod.map (· i) (· i)), ?_, ?_, ?_⟩
-    · rw [PMF.map_comp, ← hω.1, PMF.map_comp]; rfl
-    · rw [PMF.map_comp, ← hω.2, PMF.map_comp]; rfl
-    · rw [PMF.toOuterMeasure_map_apply]; exact le_rfl
+      (ω.toOuterMeasure {uv | uv.1 i ≠ uv.2 i}) :=
+    ⟨ω.map (Prod.map (· i) (· i)),
+      by simpa only [PMF.map_comp, Function.comp_def, Prod.map_fst] using
+        congrArg (PMF.map (· i)) hω.1,
+      by simpa only [PMF.map_comp, Function.comp_def, Prod.map_snd] using
+        congrArg (PMF.map (· i)) hω.2,
+      (PMF.toOuterMeasure_map_apply _ _ _).le⟩
   exact hc.dist_le (toOuterMeasure_ne_top _ _)
 
 section FiniteProduct
@@ -277,7 +285,7 @@ section FiniteProduct
 variable [DecidableEq ι] [∀ i, Fintype (α i)]
 
 /-- Expected weighted Hamming cost `E_{(u, v) ~ ω}[d_w(u, v)]` under a joint distribution `ω`. -/
-noncomputable def expectedWeightedHamming
+@[expose] noncomputable def expectedWeightedHamming
     (w : ι → ℝ) (ω : PMF ((∀ i, α i) × (∀ i, α i))) : ℝ :=
   ∑ uv, (ω uv).toReal * weightedHammingDist w uv.1 uv.2
 
@@ -318,7 +326,7 @@ private theorem bddBelow_range_expectedWeightedHamming
 /-- Weighted $L^1$-Wasserstein (Kantorovich–Rubinstein) distance `W_{1, w}(P, Q)` between two
 distributions on `∀ i, α i`, defined as the infimum of `expectedWeightedHamming w ω` over all exact
 couplings `ω` of `P` and `Q`. -/
-noncomputable def weightedWasserstein1 (w : ι → ℝ) (P Q : PMF (∀ i, α i)) : ℝ :=
+@[expose] noncomputable def weightedWasserstein1 (w : ι → ℝ) (P Q : PMF (∀ i, α i)) : ℝ :=
   ⨅ c : {ω : PMF ((∀ i, α i) × (∀ i, α i)) // IsCoupling ω P Q},
     expectedWeightedHamming w c.val
 
@@ -415,30 +423,20 @@ theorem exists_isCoupling_trans {w : ι → ℝ} (hw : ∀ i, 0 ≤ w i)
       expectedWeightedHamming w ω₃ ≤
         expectedWeightedHamming w ω₁ + expectedWeightedHamming w ω₂ := by
   let ω₃ := ω₁.bind fun ur => (conditionalSnd ω₂ ur.2).map (ur.1, ·)
-  have hfst : ω₃.map Prod.fst = P := by
-    have hconst (ur : (∀ i, α i) × (∀ i, α i)) :
-        ((conditionalSnd ω₂ ur.2).map (ur.1, ·)).map Prod.fst = PMF.pure ur.1 := by
-      rw [PMF.map_comp]; exact PMF.map_const _ ur.1
-    calc ω₃.map Prod.fst
-        = ω₁.bind fun ur => ((conditionalSnd ω₂ ur.2).map (ur.1, ·)).map Prod.fst :=
-          PMF.map_bind _ _ _
-      _ = ω₁.bind fun ur => PMF.pure ur.1 := congrArg ω₁.bind (funext hconst)
-      _ = P := h₁.1
+  have hfst : ω₃.map Prod.fst = P :=
+    (PMF.map_bind _ _ _).trans ((congrArg ω₁.bind (funext fun ur =>
+      (PMF.map_comp (ur.1, ·) (conditionalSnd ω₂ ur.2) Prod.fst).trans
+        (PMF.map_const _ ur.1))).trans h₁.1)
   have hsnd : ω₃.map Prod.snd = Q := by
-    have hid (ur : (∀ i, α i) × (∀ i, α i)) :
-        ((conditionalSnd ω₂ ur.2).map (ur.1, ·)).map Prod.snd = conditionalSnd ω₂ ur.2 := by
-      rw [PMF.map_comp]; exact PMF.map_id _
     have hbind : ω₃.map Prod.snd = R.bind (conditionalSnd ω₂) := by
       rw [← h₁.2, PMF.bind_map, PMF.map_bind]
-      exact congrArg ω₁.bind (funext hid)
+      exact congrArg ω₁.bind (funext fun ur =>
+        (PMF.map_comp (ur.1, ·) (conditionalSnd ω₂ ur.2) Prod.snd).trans (PMF.map_id _))
     have hrec := congrArg (PMF.map Prod.snd) (bind_conditionalSnd ω₂)
     rw [h₂.1, PMF.map_bind] at hrec
-    have hid2 (r : ∀ i, α i) :
-        ((conditionalSnd ω₂ r).map (r, ·)).map Prod.snd = conditionalSnd ω₂ r := by
-      rw [PMF.map_comp]; exact PMF.map_id _
-    have hrec' : R.bind (conditionalSnd ω₂) = ω₂.map Prod.snd :=
-      (congrArg R.bind (funext fun r => (hid2 r).symm)).trans hrec
-    exact hbind.trans (hrec'.trans h₂.2)
+    exact hbind.trans ((congrArg R.bind (funext fun r =>
+      ((PMF.map_comp (r, ·) (conditionalSnd ω₂ r) Prod.snd).trans (PMF.map_id _)).symm)).trans
+      (hrec.trans h₂.2))
   refine ⟨ω₃, ⟨hfst, hsnd⟩, ?_⟩
   unfold expectedWeightedHamming
   rw [sum_bind_mul]
@@ -489,7 +487,7 @@ end MetricAndCoupling
 
 /-- Head-and-tail equivalence `(∀ i : Fin (n + 1), δ i) ≃ δ 0 × (∀ j : Fin n, δ j.succ)` whose
 right inverse is definitionally `rfl`. -/
-def splitFinSucc {n : ℕ} (δ : Fin (n + 1) → Type*) :
+@[expose] def splitFinSucc {n : ℕ} (δ : Fin (n + 1) → Type*) :
     (∀ i, δ i) ≃ δ 0 × (∀ j : Fin n, δ j.succ) where
   toFun u := (u 0, fun j => u j.succ)
   invFun pair := Fin.cases pair.1 pair.2
@@ -508,7 +506,7 @@ theorem pi_map_splitFinSucc {n : ℕ} {δ : Fin (n + 1) → Type*} [∀ i, Finit
 
 /-- Combining a head coupling `ω₀` and a first-coordinate-indexed family of tail couplings `ωt`
 produces a joint coupling on `Fin (n + 1)` whenever each `ωt a₀` has second marginal `Qt`. -/
-noncomputable def seqCouplingFinSucc {n : ℕ} {δ : Fin (n + 1) → Type*}
+@[expose] noncomputable def seqCouplingFinSucc {n : ℕ} {δ : Fin (n + 1) → Type*}
     (ω₀ : PMF (δ 0 × δ 0))
     (ωt : δ 0 → PMF ((∀ j : Fin n, δ j.succ) × (∀ j : Fin n, δ j.succ))) :
     PMF ((∀ i, δ i) × (∀ i, δ i)) :=
@@ -528,36 +526,34 @@ theorem isCoupling_seqCouplingFinSucc {n : ℕ} {δ : Fin (n + 1) → Type*}
   have hfst_inner :
       (ω₀.bind fun ab₀ => (ωt ab₀.1).map fun uvt => ((ab₀.1, uvt.1), (ab₀.2, uvt.2))).map
         Prod.fst = P' := by
+    rw [PMF.map_bind]
     have hstep (ab₀ : δ 0 × δ 0) :
         ((ωt ab₀.1).map fun uvt => ((ab₀.1, uvt.1), (ab₀.2, uvt.2))).map Prod.fst =
           (conditionalSnd P' ab₀.1).map (ab₀.1, ·) := by
-      rw [← (hωt ab₀.1).1, PMF.map_comp, PMF.map_comp]; rfl
-    calc _ = ω₀.bind fun ab₀ => (conditionalSnd P' ab₀.1).map (ab₀.1, ·) := by
-            rw [PMF.map_bind]; exact congrArg ω₀.bind (funext hstep)
-      _ = (ω₀.map Prod.fst).bind fun a₀ => (conditionalSnd P' a₀).map (a₀, ·) :=
-            (PMF.bind_map ω₀ Prod.fst (fun a₀ => (conditionalSnd P' a₀).map (a₀, ·))).symm
-      _ = P' := by rw [hω₀.1, bind_conditionalSnd]
+      simpa only [PMF.map_comp, Function.comp_def] using
+        congrArg (PMF.map (ab₀.1, ·)) (hωt ab₀.1).1
+    simp_rw [hstep]
+    exact (PMF.bind_map ω₀ Prod.fst (fun a₀ => (conditionalSnd P' a₀).map (a₀, ·))).symm.trans
+      (by rw [hω₀.1, bind_conditionalSnd])
   have hsnd_inner :
       (ω₀.bind fun ab₀ => (ωt ab₀.1).map fun uvt => ((ab₀.1, uvt.1), (ab₀.2, uvt.2))).map
         Prod.snd = (pi p).map (splitFinSucc δ) := by
+    rw [PMF.map_bind]
     have hstep (ab₀ : δ 0 × δ 0) :
         ((ωt ab₀.1).map fun uvt => ((ab₀.1, uvt.1), (ab₀.2, uvt.2))).map Prod.snd =
           (pi fun j : Fin n => p j.succ).map (ab₀.2, ·) := by
-      rw [← (hωt ab₀.1).2, PMF.map_comp, PMF.map_comp]; rfl
-    calc _ = ω₀.bind fun ab₀ => (pi fun j : Fin n => p j.succ).map (ab₀.2, ·) := by
-            rw [PMF.map_bind]; exact congrArg ω₀.bind (funext hstep)
-      _ = (ω₀.map Prod.snd).bind fun b₀ => (pi fun j : Fin n => p j.succ).map (b₀, ·) :=
-            (PMF.bind_map ω₀ Prod.snd (fun b₀ => (pi fun j : Fin n => p j.succ).map (b₀, ·))).symm
-      _ = (pi p).map (splitFinSucc δ) := by rw [hω₀.2, pi_map_splitFinSucc]
-  refine ⟨?_, ?_⟩
-  · calc (seqCouplingFinSucc ω₀ ωt).map Prod.fst
-        = P'.map (splitFinSucc δ).symm := by
-            rw [seqCouplingFinSucc, PMF.map_comp, ← hfst_inner, PMF.map_comp]; rfl
-      _ = P := by dsimp only [P']; rw [PMF.map_comp, Equiv.symm_comp_self, PMF.map_id]
-  · calc (seqCouplingFinSucc ω₀ ωt).map Prod.snd
-        = ((pi p).map (splitFinSucc δ)).map (splitFinSucc δ).symm := by
-            rw [seqCouplingFinSucc, PMF.map_comp, ← hsnd_inner, PMF.map_comp]; rfl
-      _ = pi p := by rw [PMF.map_comp, Equiv.symm_comp_self, PMF.map_id]
+      simpa only [PMF.map_comp, Function.comp_def] using
+        congrArg (PMF.map (ab₀.2, ·)) (hωt ab₀.1).2
+    simp_rw [hstep]
+    exact (PMF.bind_map ω₀ Prod.snd (fun b₀ =>
+      (pi fun j : Fin n => p j.succ).map (b₀, ·))).symm.trans (by rw [hω₀.2, pi_map_splitFinSucc])
+  exact ⟨by
+    simpa only [seqCouplingFinSucc, P', PMF.map_comp, Function.comp_def, Prod.map_fst] using
+      (congrArg (PMF.map (splitFinSucc δ).symm) hfst_inner).trans
+        (by rw [PMF.map_comp, Equiv.symm_comp_self, PMF.map_id]),
+    by simpa only [seqCouplingFinSucc, P', PMF.map_comp, Function.comp_def, Prod.map_snd] using
+      (congrArg (PMF.map (splitFinSucc δ).symm) hsnd_inner).trans
+        (by rw [PMF.map_comp, Equiv.symm_comp_self, PMF.map_id])⟩
 
 /-- Head-coordinate disagreement probability of `seqCouplingFinSucc`. -/
 theorem disagree_zero_seqCouplingFinSucc {n : ℕ} {δ : Fin (n + 1) → Type*}
@@ -609,15 +605,8 @@ private theorem exists_isCoupling_fin_zero {δ : Fin 0 → Type*} [∀ i, Fintyp
     (P : PMF (∀ i, δ i)) (p : ∀ i, PMF (δ i)) (hsupp : P.support ⊆ (pi p).support) :
     ∃ ω, IsCoupling ω P (pi p) ∧
       ∑ i : Fin 0, (ω.toOuterMeasure {uv | uv.1 i ≠ uv.2 i}).toReal ^ 2 ≤ klSum P (pi p) / 2 := by
-  have hsub : Subsingleton (∀ i : Fin 0, δ i) := ⟨fun u v => funext fun i => i.elim0⟩
-  have hPQ : P = pi p := by
-    ext u
-    have hP1 := sum_toReal P
-    have hQ1 := sum_toReal (pi p)
-    rw [Finset.sum_eq_single u (fun v _ hv => (hv (Subsingleton.elim v u)).elim)
-      (fun h => (h (Finset.mem_univ u)).elim)] at hP1 hQ1
-    exact (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
-      (hP1.trans hQ1.symm)
+  have hsub : Subsingleton (∀ i : Fin 0, δ i) := ⟨fun _ _ => funext fun i => i.elim0⟩
+  have hPQ : P = pi p := eq_of_subsingleton P (pi p)
   refine ⟨P.map fun u => (u, u), ?_, ?_⟩
   · simpa only [← hPQ] using IsCoupling.refl P
   · simp only [Finset.univ_eq_empty, Finset.sum_empty]
@@ -729,13 +718,12 @@ theorem exists_isCoupling_sum_sq_disagree_le_half_kl (P : PMF (∀ i, α i)) (p 
       (fun k => p (e k)) hsupp
   let ω := ωf.map (Prod.map ePi.symm ePi.symm)
   refine ⟨ω, ⟨?_, ?_⟩, ?_⟩
-  · calc ω.map Prod.fst = (P.map ePi).map ePi.symm := by
-          rw [PMF.map_comp, ← hωf_coup.1, PMF.map_comp]; rfl
-      _ = P := by rw [PMF.map_comp, Equiv.symm_comp_self, PMF.map_id]
-  · calc ω.map Prod.snd = (pi fun k => p (e k)).map ePi.symm := by
-          rw [PMF.map_comp, ← hωf_coup.2, PMF.map_comp]; rfl
-      _ = ((pi p).map ePi).map ePi.symm := by rw [hpi]
-      _ = pi p := by rw [PMF.map_comp, Equiv.symm_comp_self, PMF.map_id]
+  · simpa only [ω, PMF.map_comp, Function.comp_def, Prod.map_fst] using
+      (congrArg (PMF.map ePi.symm) hωf_coup.1).trans
+        (by rw [PMF.map_comp, Equiv.symm_comp_self, PMF.map_id])
+  · simpa only [ω, PMF.map_comp, Function.comp_def, Prod.map_snd] using
+      (congrArg (PMF.map ePi.symm) hωf_coup.2).trans
+        (by rw [← hpi, PMF.map_comp, Equiv.symm_comp_self, PMF.map_id])
   · have hsum : ∑ i : ι, (ω.toOuterMeasure {uv | uv.1 i ≠ uv.2 i}).toReal ^ 2 =
         ∑ k : Fin (Fintype.card ι),
           (ωf.toOuterMeasure {uv | uv.1 k ≠ uv.2 k}).toReal ^ 2 := by
@@ -834,8 +822,10 @@ theorem mul_toOuterMeasure_le_exp_neg_sq_div {ι : Type*} [Fintype ι]
   have hB := (toOuterMeasure_toReal_pos_iff (pi p) B).mp hBpos
   set PA := (pi p).filter A hA
   set PB := (pi p).filter B hB
-  have hPA : PA.support ⊆ (pi p).support := by rw [PMF.support_filter]; exact Set.inter_subset_right
-  have hPB : PB.support ⊆ (pi p).support := by rw [PMF.support_filter]; exact Set.inter_subset_right
+  have hPA : PA.support ⊆ (pi p).support :=
+    (PMF.support_filter hA).subset.trans Set.inter_subset_right
+  have hPB : PB.support ⊆ (pi p).support :=
+    (PMF.support_filter hB).subset.trans Set.inter_subset_right
   have hd_le : d ≤ weightedWasserstein1 w PA PB := by
     refine le_weightedWasserstein1_iff.mpr fun ω hω => ?_
     have hsupp_ω : ∀ uv ∈ ω.support, d ≤ weightedHammingDist w uv.1 uv.2 := fun uv huv => by

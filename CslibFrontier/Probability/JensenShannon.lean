@@ -213,7 +213,9 @@ theorem half_hellingerSq_le_jensenShannon [Finite α] (p q : PMF α) :
   have h := efDiv_mono_gen (f := hellingerSqGen) (g := jensenShannonGen)
     (recF := 1 / 2) (recG := 1 / 2) (c := 2) zero_le_two
     (fun t ht => by linarith [half_hellingerSqGen_le_jensenShannonGen ht])
-    (by ennreal_to_real; norm_num) p q
+    (by
+      ennreal_to_real
+      norm_num) p q
   have := jensenShannon_nonneg p q
   rw [← ofReal_hellingerSq_eq_efDiv, ← ofReal_jensenShannon_eq_efDiv] at h
   ennreal_to_real at h
@@ -229,7 +231,8 @@ private noncomputable def jsGapDeriv (x : ℝ) : ℝ :=
 private lemma hasDerivAt_sqrt_one_sub_sq {x : ℝ} (hsq_pos : 0 < 1 - x ^ 2) :
     HasDerivAt (fun y : ℝ => Real.sqrt (1 - y ^ 2)) (-x / Real.sqrt (1 - x ^ 2)) x := by
   have hd_inner : HasDerivAt (fun y : ℝ => 1 - y ^ 2) (-2 * x) x := by
-    convert (hasDerivAt_pow 2 x).const_sub 1 using 1; ring
+    convert (hasDerivAt_pow 2 x).const_sub 1 using 1
+    ring
   convert hd_inner.sqrt hsq_pos.ne' using 1
   field_simp
 
@@ -257,11 +260,13 @@ private lemma hasDerivAt_jsGap {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x < 1) :
       ((Real.log (1 + x) - Real.log (1 - x)) / (2 * Real.log 2)) x := by
     have hd_num : HasDerivAt (fun y : ℝ => (1 + y) * Real.log (1 + y) + (1 - y) * Real.log (1 - y))
         (Real.log (1 + x) - Real.log (1 - x)) x := by
-      convert hd1.add hd2 using 1; ring
+      convert hd1.add hd2 using 1
+      ring
     exact hd_num.div_const (2 * Real.log 2)
   have hd_sub : HasDerivAt (fun y : ℝ => 1 - Real.sqrt (1 - y ^ 2))
       (x / Real.sqrt (1 - x ^ 2)) x := by
-    convert (hasDerivAt_sqrt_one_sub_sq hsq_pos).const_sub 1 using 1; ring
+    convert (hasDerivAt_sqrt_one_sub_sq hsq_pos).const_sub 1 using 1
+    ring
   exact hd_log.sub hd_sub
 
 private lemma hasDerivAt_jsGapDeriv {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x < 1) :
@@ -292,10 +297,84 @@ private lemma hasDerivAt_jsGapDeriv {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x < 1) :
     ring
   exact hd_l.sub hd_r
 
+private lemma continuousOn_jsGap : ContinuousOn jsGap (Set.Icc 0 1) := by
+  have h1 : ContinuousOn (fun y : ℝ => (1 + y) * Real.log (1 + y)) (Set.Icc 0 1) :=
+    Real.continuous_mul_log.comp_continuousOn (continuous_const.add continuous_id).continuousOn
+  have h2 : ContinuousOn (fun y : ℝ => (1 - y) * Real.log (1 - y)) (Set.Icc 0 1) :=
+    Real.continuous_mul_log.comp_continuousOn (continuous_const.sub continuous_id).continuousOn
+  have h3 : ContinuousOn (fun y : ℝ => 1 - Real.sqrt (1 - y ^ 2)) (Set.Icc 0 1) :=
+    continuousOn_const.sub (Real.continuous_sqrt.comp_continuousOn
+      (continuous_const.sub (continuous_pow 2)).continuousOn)
+  exact ((h1.add h2).div_const (2 * Real.log 2)).sub h3
+
+private lemma jsGap_monoOn {a b : ℝ} (ha : 0 ≤ a) (hb : b ≤ 1)
+    (hderiv : ∀ x ∈ Set.Ioo a b, 0 ≤ jsGapDeriv x) : MonotoneOn jsGap (Set.Icc a b) := by
+  refine monotoneOn_of_deriv_nonneg (convex_Icc a b)
+    (continuousOn_jsGap.mono (Set.Icc_subset_Icc ha hb))
+    (fun x hx => ?_) fun x hx => ?_
+  · rw [interior_Icc] at hx
+    exact (hasDerivAt_jsGap (ha.trans hx.1.le)
+      (hx.2.trans_le hb)).differentiableAt.differentiableWithinAt
+  · rw [interior_Icc] at hx
+    rw [(hasDerivAt_jsGap (ha.trans hx.1.le) (hx.2.trans_le hb)).deriv]
+    exact hderiv x hx
+
+private lemma jsGapDeriv_nonneg_le_tStar :
+    ∀ x ∈ Set.Icc (0 : ℝ) (Real.sqrt (1 - Real.log 2 ^ 2)), 0 ≤ jsGapDeriv x := by
+  have hlog2 : 0 < Real.log 2 := Real.log_pos (by norm_num)
+  have htStar_sq : Real.sqrt (1 - Real.log 2 ^ 2) ^ 2 = 1 - Real.log 2 ^ 2 :=
+    Real.sq_sqrt (by nlinarith [Real.log_two_lt_one])
+  have htStar_lt : Real.sqrt (1 - Real.log 2 ^ 2) < 1 :=
+    (Real.sqrt_lt' one_pos).mpr (by nlinarith)
+  have htStar_pos : 0 < Real.sqrt (1 - Real.log 2 ^ 2) :=
+    Real.sqrt_pos.mpr (by nlinarith [Real.log_two_lt_one])
+  have hmono : MonotoneOn jsGapDeriv (Set.Icc 0 (Real.sqrt (1 - Real.log 2 ^ 2))) := by
+    refine monotoneOn_of_deriv_nonneg (convex_Icc 0 _)
+      (fun x hx => (hasDerivAt_jsGapDeriv hx.1
+        (hx.2.trans_lt htStar_lt)).continuousAt.continuousWithinAt)
+      (fun x hx => (hasDerivAt_jsGapDeriv (interior_subset hx).1
+        ((interior_subset hx).2.trans_lt htStar_lt)).differentiableAt.differentiableWithinAt)
+      fun x hx => ?_
+    rw [interior_Icc] at hx
+    rw [(hasDerivAt_jsGapDeriv hx.1.le (hx.2.trans htStar_lt)).deriv, sub_nonneg]
+    have hsq_pos : 0 < 1 - x ^ 2 := by nlinarith [hx.1, hx.2, htStar_lt]
+    have hrt_ge : Real.log 2 ≤ Real.sqrt (1 - x ^ 2) := by
+      rw [Real.le_sqrt hlog2.le hsq_pos.le]
+      have : x ^ 2 ≤ Real.sqrt (1 - Real.log 2 ^ 2) ^ 2 := by nlinarith [hx.1, hx.2]
+      linarith [htStar_sq]
+    refine one_div_le_one_div_of_le (mul_pos hlog2 hsq_pos) ?_
+    linarith [mul_le_mul_of_nonneg_left hrt_ge hsq_pos.le]
+  intro x hx
+  simpa only [show jsGapDeriv 0 = 0 by simp [jsGapDeriv]] using
+    hmono ⟨le_rfl, htStar_pos.le⟩ hx hx.1
+
+private lemma jsGapDeriv_antitoneOn {c : ℝ} (hc1 : c < 1) :
+    AntitoneOn jsGapDeriv (Set.Icc (Real.sqrt (1 - Real.log 2 ^ 2)) c) := by
+  set tStar : ℝ := Real.sqrt (1 - Real.log 2 ^ 2)
+  have hlog2 : 0 < Real.log 2 := Real.log_pos (by norm_num)
+  have htStar_sq : tStar ^ 2 = 1 - Real.log 2 ^ 2 :=
+    Real.sq_sqrt (by nlinarith [Real.log_two_lt_one])
+  have htStar_pos : 0 < tStar := Real.sqrt_pos.mpr (by nlinarith [Real.log_two_lt_one])
+  refine antitoneOn_of_deriv_nonpos (convex_Icc tStar c)
+    (fun x hx => (hasDerivAt_jsGapDeriv (htStar_pos.le.trans hx.1)
+      (hx.2.trans_lt hc1)).continuousAt.continuousWithinAt)
+    (fun x hx => (hasDerivAt_jsGapDeriv (htStar_pos.le.trans (interior_subset hx).1)
+      ((interior_subset hx).2.trans_lt hc1)).differentiableAt.differentiableWithinAt)
+    fun x hx => ?_
+  rw [interior_Icc] at hx
+  have hxlt : x < 1 := hx.2.trans hc1
+  rw [(hasDerivAt_jsGapDeriv (htStar_pos.le.trans hx.1.le) hxlt).deriv, sub_nonpos]
+  have hsq_pos : 0 < 1 - x ^ 2 := by nlinarith [hx.1, htStar_pos, hxlt]
+  have hrt_le : Real.sqrt (1 - x ^ 2) ≤ Real.log 2 := by
+    rw [Real.sqrt_le_left hlog2.le]
+    have : tStar ^ 2 ≤ x ^ 2 := by nlinarith [hx.1, htStar_pos]
+    linarith [htStar_sq]
+  refine one_div_le_one_div_of_le (mul_pos hsq_pos (Real.sqrt_pos.mpr hsq_pos)) ?_
+  linarith [mul_le_mul_of_nonneg_left hrt_le hsq_pos.le]
+
 private lemma one_sub_sqrt_le_jsTerm {t : ℝ} (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
     1 - Real.sqrt (1 - t ^ 2) ≤
       ((1 + t) * Real.log (1 + t) + (1 - t) * Real.log (1 - t)) / (2 * Real.log 2) := by
-  have hlog2 : 0 < Real.log 2 := Real.log_pos (by norm_num)
   have hlog2_lt : Real.log 2 < 1 := Real.log_two_lt_one
   rw [← sub_nonneg]
   change 0 ≤ jsGap t
@@ -305,97 +384,33 @@ private lemma one_sub_sqrt_le_jsTerm {t : ℝ} (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
       sub_zero]
     field_simp
     ring
-  have hg'0 : jsGapDeriv 0 = 0 := by simp [jsGapDeriv]
-  have hg_cont : ContinuousOn jsGap (Set.Icc 0 1) := by
-    have h1 : ContinuousOn (fun y : ℝ => (1 + y) * Real.log (1 + y)) (Set.Icc 0 1) :=
-      Real.continuous_mul_log.comp_continuousOn ((continuous_const.add continuous_id).continuousOn)
-    have h2 : ContinuousOn (fun y : ℝ => (1 - y) * Real.log (1 - y)) (Set.Icc 0 1) :=
-      Real.continuous_mul_log.comp_continuousOn ((continuous_const.sub continuous_id).continuousOn)
-    have h3 : ContinuousOn (fun y : ℝ => 1 - Real.sqrt (1 - y ^ 2)) (Set.Icc 0 1) :=
-      continuousOn_const.sub
-        (Real.continuous_sqrt.comp_continuousOn
-          ((continuous_const.sub (continuous_pow 2)).continuousOn))
-    exact ((h1.add h2).div_const (2 * Real.log 2)).sub h3
   set tStar : ℝ := Real.sqrt (1 - Real.log 2 ^ 2)
-  have htStar_sq : tStar ^ 2 = 1 - Real.log 2 ^ 2 := Real.sq_sqrt (by nlinarith)
-  have htStar_pos : 0 < tStar := Real.sqrt_pos.mpr (by nlinarith)
-  have htStar_lt : tStar < 1 := (Real.sqrt_lt' one_pos).mpr (by nlinarith)
-  have hg'_nonneg : ∀ x ∈ Set.Icc (0 : ℝ) tStar, 0 ≤ jsGapDeriv x := by
-    have hmono : MonotoneOn jsGapDeriv (Set.Icc 0 tStar) := by
-      refine monotoneOn_of_deriv_nonneg (convex_Icc 0 tStar)
-        (fun x hx => (hasDerivAt_jsGapDeriv hx.1
-          (hx.2.trans_lt htStar_lt)).continuousAt.continuousWithinAt)
-        (fun x hx => (hasDerivAt_jsGapDeriv (interior_subset hx).1
-          ((interior_subset hx).2.trans_lt htStar_lt)).differentiableAt.differentiableWithinAt)
-        fun x hx => ?_
-      rw [interior_Icc] at hx
-      have hxlt : x < 1 := hx.2.trans htStar_lt
-      rw [(hasDerivAt_jsGapDeriv hx.1.le hxlt).deriv]
-      have hsq_pos : 0 < 1 - x ^ 2 := by nlinarith [hx.1]
-      have hrt_ge : Real.log 2 ≤ Real.sqrt (1 - x ^ 2) := by
-        rw [Real.le_sqrt hlog2.le hsq_pos.le]
-        have : x ^ 2 ≤ tStar ^ 2 := by nlinarith [hx.1, hx.2]
-        linarith [htStar_sq]
-      rw [sub_nonneg]
-      refine one_div_le_one_div_of_le (mul_pos hlog2 hsq_pos) ?_
-      linarith [mul_le_mul_of_nonneg_left hrt_ge hsq_pos.le]
-    intro x hx
-    simpa only [hg'0] using hmono ⟨le_rfl, htStar_pos.le⟩ hx hx.1
-  have hg_left : ∀ x ∈ Set.Icc (0 : ℝ) tStar, 0 ≤ jsGap x := by
-    have hmono : MonotoneOn jsGap (Set.Icc 0 tStar) := by
-      refine monotoneOn_of_deriv_nonneg (convex_Icc 0 tStar)
-        (hg_cont.mono (Set.Icc_subset_Icc_right htStar_lt.le))
-        (fun x hx => (hasDerivAt_jsGap (interior_subset hx).1
-          ((interior_subset hx).2.trans_lt htStar_lt)).differentiableAt.differentiableWithinAt)
-        fun x hx => ?_
-      rw [interior_Icc] at hx
-      rw [(hasDerivAt_jsGap hx.1.le (hx.2.trans htStar_lt)).deriv]
-      exact hg'_nonneg x ⟨hx.1.le, hx.2.le⟩
-    intro x hx
-    simpa only [hg0] using hmono ⟨le_rfl, htStar_pos.le⟩ hx hx.1
+  have htStar_pos : 0 < tStar :=
+    Real.sqrt_pos.mpr (by nlinarith [Real.log_pos (by norm_num : (1 : ℝ) < 2)])
+  have htStar_lt : tStar < 1 :=
+    (Real.sqrt_lt' one_pos).mpr (by nlinarith [Real.log_pos (by norm_num : (1 : ℝ) < 2)])
+  have hg_left : ∀ x ∈ Set.Icc (0 : ℝ) tStar, 0 ≤ jsGap x := fun x hx => by
+    simpa only [hg0] using (jsGap_monoOn le_rfl htStar_lt.le
+      fun y hy => jsGapDeriv_nonneg_le_tStar y ⟨hy.1.le, hy.2.le⟩) ⟨le_rfl, htStar_pos.le⟩ hx hx.1
   by_cases ht_le : t ≤ tStar
   · exact hg_left t ⟨ht0, ht_le⟩
   · push Not at ht_le
     by_cases ht_eq : t = 1
-    · subst ht_eq; linarith [hg1]
+    · subst ht_eq
+      linarith [hg1]
     have ht_lt : t < 1 := lt_of_le_of_ne ht1 ht_eq
     by_contra hneg
     push Not at hneg
     obtain ⟨c, ⟨htc, hc1⟩, hc_eq⟩ := exists_deriv_eq_slope jsGap ht_lt
-      (hg_cont.mono (Set.Icc_subset_Icc (by linarith) le_rfl))
-      (fun x hx => (hasDerivAt_jsGap (by linarith [hx.1])
+      (continuousOn_jsGap.mono (Set.Icc_subset_Icc ht0 le_rfl))
+      (fun x hx => (hasDerivAt_jsGap (ht0.trans hx.1.le)
         hx.2).differentiableAt.differentiableWithinAt)
     have hgc_pos : 0 < jsGapDeriv c := by
-      rw [← (hasDerivAt_jsGap (by linarith) hc1).deriv, hc_eq, hg1, zero_sub]
+      rw [← (hasDerivAt_jsGap (ht0.trans htc.le) hc1).deriv, hc_eq, hg1, zero_sub]
       exact div_pos (by linarith) (by linarith)
-    have hanti : AntitoneOn jsGapDeriv (Set.Icc tStar c) := by
-      refine antitoneOn_of_deriv_nonpos (convex_Icc tStar c)
-        (fun x hx => (hasDerivAt_jsGapDeriv (by linarith [hx.1])
-          (hx.2.trans_lt hc1)).continuousAt.continuousWithinAt)
-        (fun x hx => (hasDerivAt_jsGapDeriv (by linarith [(interior_subset hx).1])
-          ((interior_subset hx).2.trans_lt hc1)).differentiableAt.differentiableWithinAt)
-        fun x hx => ?_
-      rw [interior_Icc] at hx
-      have hxlt : x < 1 := hx.2.trans hc1
-      rw [(hasDerivAt_jsGapDeriv (by linarith [hx.1]) hxlt).deriv]
-      have hsq_pos : 0 < 1 - x ^ 2 := by nlinarith [hx.1, hxlt]
-      have hrt_pos : 0 < Real.sqrt (1 - x ^ 2) := Real.sqrt_pos.mpr hsq_pos
-      have hrt_le : Real.sqrt (1 - x ^ 2) ≤ Real.log 2 := by
-        rw [Real.sqrt_le_left hlog2.le]
-        have : tStar ^ 2 ≤ x ^ 2 := by nlinarith [hx.1, htStar_pos]
-        linarith [htStar_sq]
-      rw [sub_nonpos]
-      refine one_div_le_one_div_of_le (mul_pos hsq_pos hrt_pos) ?_
-      linarith [mul_le_mul_of_nonneg_left hrt_le hsq_pos.le]
-    have hg_mono_mid : MonotoneOn jsGap (Set.Icc tStar t) := by
-      refine monotoneOn_of_deriv_nonneg (convex_Icc tStar t)
-        (hg_cont.mono (Set.Icc_subset_Icc htStar_pos.le ht1))
-        (fun x hx => (hasDerivAt_jsGap (by linarith [(interior_subset hx).1])
-          ((interior_subset hx).2.trans_lt ht_lt)).differentiableAt.differentiableWithinAt)
-        fun x hx => ?_
-      rw [interior_Icc] at hx
-      rw [(hasDerivAt_jsGap (by linarith [hx.1]) (hx.2.trans ht_lt)).deriv]
-      exact hgc_pos.le.trans (hanti ⟨hx.1.le, hx.2.le.trans htc.le⟩
+    have hanti := jsGapDeriv_antitoneOn hc1
+    have hg_mono_mid := jsGap_monoOn htStar_pos.le ht1 fun x hx =>
+      hgc_pos.le.trans (hanti ⟨hx.1.le, hx.2.le.trans htc.le⟩
         ⟨ht_le.le.trans htc.le, le_rfl⟩ (hx.2.le.trans htc.le))
     have hgt_ge : jsGap tStar ≤ jsGap t :=
       hg_mono_mid ⟨le_rfl, ht_le.le⟩ ⟨ht_le.le, le_rfl⟩ ht_le.le
@@ -404,6 +419,9 @@ private lemma one_sub_sqrt_le_jsTerm {t : ℝ} (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
 private lemma pointwise_hellinger_le_js {u v : ℝ} (hu : 0 ≤ u) (hv : 0 ≤ v) :
     (Real.sqrt u - Real.sqrt v) ^ 2 / 2 ≤
       (Real.negMulLog ((u + v) / 2) - (Real.negMulLog u + Real.negMulLog v) / 2) / Real.log 2 := by
+  wlog hvu : v ≤ u generalizing u v
+  · simpa only [sub_sq_comm (Real.sqrt u), add_comm v u, add_comm (Real.negMulLog v)] using
+      this hv hu (le_of_not_ge hvu)
   by_cases hsum : u + v = 0
   · have hu0 : u = 0 := by linarith
     have hv0 : v = 0 := by linarith
@@ -419,39 +437,21 @@ private lemma pointwise_hellinger_le_js {u v : ℝ} (hu : 0 ≤ u) (hv : 0 ≤ v
     rw [div_le_one hsum_pos, abs_le]
     constructor <;> linarith
   have hlog2 : 0 < Real.log 2 := Real.log_pos (by norm_num)
-  have hpair : (u = s * (1 + t) ∧ v = s * (1 - t)) ∨ (u = s * (1 - t) ∧ v = s * (1 + t)) := by
-    rcases le_total v u with hvu | huv
-    · left
-      have habs : |u - v| = u - v := abs_of_nonneg (by linarith)
-      constructor
-      · dsimp only [s, t]
-        rw [habs]
-        field_simp
-        ring
-      · dsimp only [s, t]
-        rw [habs]
-        field_simp
-        ring
-    · right
-      have habs : |u - v| = v - u := by
-        rw [abs_sub_comm]
-        exact abs_of_nonneg (by linarith)
-      constructor
-      · dsimp only [s, t]
-        rw [habs]
-        field_simp
-        ring
-      · dsimp only [s, t]
-        rw [habs]
-        field_simp
-        ring
+  have habs : |u - v| = u - v := abs_of_nonneg (sub_nonneg.mpr hvu)
+  have hu_eq : u = s * (1 + t) := by
+    dsimp only [s, t]
+    rw [habs]
+    field_simp
+    ring
+  have hv_eq : v = s * (1 - t) := by
+    dsimp only [s, t]
+    rw [habs]
+    field_simp
+    ring
   have hlhs : (Real.sqrt u - Real.sqrt v) ^ 2 / 2 = s * (1 - Real.sqrt (1 - t ^ 2)) := by
     have hmul : u * v = s ^ 2 * (1 - t ^ 2) := by
-      rcases hpair with ⟨hu', hv'⟩ | ⟨hu', hv'⟩
-      · rw [hu', hv']
-        ring
-      · rw [hu', hv']
-        ring
+      rw [hu_eq, hv_eq]
+      ring
     have hsq : Real.sqrt (u * v) = s * Real.sqrt (1 - t ^ 2) := by
       rw [hmul, Real.sqrt_mul (sq_nonneg s), Real.sqrt_sq hs_pos.le]
     rw [sub_sq, Real.sq_sqrt hu, Real.sq_sqrt hv, mul_assoc 2, ← Real.sqrt_mul hu, hsq]
@@ -463,13 +463,9 @@ private lemma pointwise_hellinger_le_js {u v : ℝ} (hu : 0 ≤ u) (hv : 0 ≤ v
     have hnm : Real.negMulLog u + Real.negMulLog v =
         2 * Real.negMulLog s -
           s * ((1 + t) * Real.log (1 + t) + (1 - t) * Real.log (1 - t)) := by
-      rcases hpair with ⟨hu', hv'⟩ | ⟨hu', hv'⟩
-      · rw [hu', hv', Real.negMulLog_mul, Real.negMulLog_mul]
-        simp only [Real.negMulLog]
-        ring
-      · rw [hu', hv', Real.negMulLog_mul, Real.negMulLog_mul]
-        simp only [Real.negMulLog]
-        ring
+      rw [hu_eq, hv_eq, Real.negMulLog_mul, Real.negMulLog_mul]
+      simp only [Real.negMulLog]
+      ring
     rw [show (u + v) / 2 = s from rfl, hnm]
     field_simp
     ring
