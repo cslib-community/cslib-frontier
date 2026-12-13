@@ -223,64 +223,6 @@ section Composition
 
 open Circuits Circuits.Boolean GateCode
 
-/-- Copies `m` source wires (`src 0, …, src (m - 1)`) into the first `m` qubits of each of `k`
-contiguous `W`-qubit blocks starting at `blk0`. -/
-private def copyBlocksCodes (k m W blk0 : ℕ) (src : ℕ → ℕ) : List GateCode :=
-  (List.range k).flatMap fun ℓ =>
-    (List.range m).map fun i => ⟨false, blk0 + ℓ * W + i, [src i]⟩
-
-private theorem isClassical_copyBlocksCodes {N k m W blk0 : ℕ} {src : ℕ → ℕ}
-    (hm : m < W) (hN : blk0 + k * W ≤ N) (hsrc : ∀ i < m, src i < blk0) :
-    IsClassical N (copyBlocksCodes k m W blk0 src) := by
-  refine IsClassical.flatMap fun ℓ hℓ => ?_
-  have hℓk := List.mem_range.mp hℓ
-  have hmul : ℓ * W + W ≤ k * W := Nat.succ_mul ℓ W ▸ Nat.mul_le_mul_right W hℓk
-  exact isClassical_cnotCopy (fun i => blk0 + ℓ * W + i) src
-    (fun i hi => by omega) (fun i hi => by have := hsrc i hi; omega)
-    (fun i hi => by have := hsrc i hi; omega)
-
-private theorem readBit_classicalRun_copyBlocksCodes {N k m W blk0 : ℕ} {src : ℕ → ℕ}
-    (hm : m < W) (hN : blk0 + k * W ≤ N) (hsrc : ∀ i < m, src i < blk0) (X : Fin N → Bool) :
-    (∀ ℓ < k, ∀ i < m,
-      readBit (classicalRun (copyBlocksCodes k m W blk0 src) X) (blk0 + ℓ * W + i) =
-        (readBit X (blk0 + ℓ * W + i) ^^ readBit X (src i))) ∧
-    (∀ p, (∀ ℓ < k, ∀ i < m, p ≠ blk0 + ℓ * W + i) →
-      readBit (classicalRun (copyBlocksCodes k m W blk0 src) X) p = readBit X p) := by
-  have hread : ∀ g ∈ copyBlocksCodes k m W blk0 src, ∀ g' ∈ copyBlocksCodes k m W blk0 src,
-      target g ∉ controls g' := fun g hg g' hg' => by
-    simp only [copyBlocksCodes, List.mem_flatMap, List.mem_map, List.mem_range] at hg hg'
-    obtain ⟨_, _, _, _, rfl⟩ := hg
-    obtain ⟨_, _, i', hi', rfl⟩ := hg'
-    have := hsrc i' hi'
-    simp only [List.mem_cons, List.not_mem_nil, or_false]
-    omega
-  refine ⟨fun ℓ₀ hℓ₀ i₀ hi₀ => ?_, fun p hp => readBit_classicalRun_of_forall_ne (fun g hg => ?_) X⟩
-  · rw [readBit_classicalRun_of_forall_notMem (isClassical_copyBlocksCodes hm hN hsrc) hread,
-      copyBlocksCodes, List.foldl_flatMap]
-    have hinner (b : Bool) (ℓ : ℕ) :
-        List.foldl (fun b g => b ^^ (decide (blk0 + ℓ₀ * W + i₀ = target g) &&
-          (controls g).all (readBit X))) b
-          ((List.range m).map fun i => (⟨false, blk0 + ℓ * W + i, [src i]⟩ : GateCode)) =
-        (b ^^ (decide (ℓ = ℓ₀) && readBit X (src i₀))) := by
-      rw [List.foldl_map]
-      rcases eq_or_ne ℓ ℓ₀ with rfl | hne
-      · rw [foldl_xor_range m i₀ _ _ fun i _ h => by simp [Ne.symm h]]
-        simp [hi₀]
-      · rw [foldl_xor_range m m _ _ fun i hi _ => by
-          have hneq : blk0 + ℓ₀ * W + i₀ ≠ blk0 + ℓ * W + i := fun h => by
-            have hdiv := congrArg (· / W) (show i + ℓ * W = i₀ + ℓ₀ * W by omega)
-            simp only [Nat.add_mul_div_right _ _ (by omega : 0 < W),
-              Nat.div_eq_of_lt (hi.trans hm), Nat.div_eq_of_lt (hi₀.trans hm)] at hdiv
-            omega
-          simp [hneq]]
-        simp [hne]
-    simp only [hinner]
-    rw [foldl_xor_range k ℓ₀ _ _ fun ℓ _ h => by simp [h]]
-    simp [hℓ₀]
-  · simp only [copyBlocksCodes, List.mem_flatMap, List.mem_map, List.mem_range] at hg
-    obtain ⟨ℓ, hℓ, i, hi, rfl⟩ := hg
-    exact (hp ℓ hℓ i hi).symm
-
 /-- Fixed-width encoding of `g w` for inputs of length `n`: `M n + 1` one-hot length indicators
 for `(g w).length`, followed by `M n` zero-padded output bits of `g w`. -/
 private def redEncFn (M : ℕ → ℕ) (g : List Bool → List Bool) : ℕ × List Bool → List Bool :=
@@ -288,25 +230,38 @@ private def redEncFn (M : ℕ → ℕ) (g : List Bool → List Bool) : ℕ × Li
     ((List.range (M n + 1)).map fun ℓ => decide ((g w).length = ℓ)) ++
       ((List.range (M n)).map fun i => (g w).getD i false)
 
-private theorem computableInPolyTime_redEncFn {M : ℕ → ℕ} {g : List Bool → List Bool}
-    (hM : ComputableInPolyTime M encUnary encUnary)
-    (hg : ComputableInPolyTime g encBits encBits) :
-    ComputableInPolyTime (redEncFn M g) (encProd encUnary encBits) encBits := by
-  polytime [redEncFn]
+/-- Classical preprocessing prefix: reversibly evaluates `code n`, stages its `M n` data bits into
+the contiguous buffer at `z + 2`, and fans them out into `M n + 1` disjoint `W n`-qubit blocks via
+`Cslib.Quantum.Amplify.copyCodes`. -/
+private def preprocPrep (M W : ℕ → ℕ) (code : ℕ → List (Op × List ℕ) × List ℕ) (n : ℕ) :
+    List GateCode :=
+  let z := n + (code n).1.length
+  Reversible.codes n z (code n).1 ++
+    ((List.range (M n)).map fun i =>
+      ⟨false, z + 2 + i, [Reversible.outQubit z ((code n).2.getD (M n + 1 + i) 0)]⟩) ++
+    (Amplify.copyCodes (M n) (W n) (M n + 1)).map (GateCode.shift (z + 2))
 
-/-- Combined gate codes for preprocessing an input of length `n` via the Boolean circuit `code n`,
-copying its output bits into `M n + 1` disjoint `W n`-qubit blocks, running `F.gates 0, …,
-F.gates (M n)` on those blocks, and multiplexing the selected block's answer into qubit `0` via
-`Cslib.Quantum.parallelSelectCodes`. -/
+private theorem isClassical_preprocPrep {M W : ℕ → ℕ} {code : ℕ → List (Op × List ℕ) × List ℕ}
+    (hMW : ∀ n, M n < W n) (n : ℕ) :
+    IsClassical (n + (code n).1.length + 2 + W n + (M n + 1) * W n) (preprocPrep M W code n) := by
+  set z := n + (code n).1.length
+  have hMnW := hMW n
+  have hout (a : ℕ) : Reversible.outQubit z a < z + 1 := (Nat.min_le_left z a).trans_lt (by omega)
+  refine IsClassical.append.mpr ⟨IsClassical.append.mpr
+    ⟨Reversible.isClassical_codes le_rfl (by omega),
+      isClassical_cnotCopy _ _ (fun _ _ => by omega) (fun _ _ => (hout _).trans (by omega))
+        (fun _ _ => ne_of_gt ((hout _).trans (by omega)))⟩,
+    isClassical_map_shift (Amplify.base_eq (W n) (M n + 1) ▸ by omega)
+      (Amplify.isClassical_copyCodes hMnW.le le_rfl)⟩
+
+/-- Combined gate codes for preprocessing an input of length `n` via `preprocPrep`, running
+`F.gates 0, …, F.gates (M n)` on the copied blocks, and multiplexing the selected block's answer
+into qubit `0` via `Cslib.Quantum.parallelSelectCodes`. -/
 private def preprocGates (M W : ℕ → ℕ) (code : ℕ → List (Op × List ℕ) × List ℕ)
     (F : UniformCircuitFamily) (n : ℕ) : List GateCode :=
   let z := n + (code n).1.length
-  let outW := z + 1
-  let blk0 := z + 2
-  Reversible.codes n z (code n).1 ++
-    copyBlocksCodes (M n + 1) (M n) (W n) blk0
-      (fun i => Reversible.outQubit z ((code n).2.getD (M n + 1 + i) 0)) ++
-    parallelSelectCodes (M n + 1) (W n) blk0 outW
+  preprocPrep M W code n ++
+    parallelSelectCodes (M n + 1) (W n) (z + 2 + W n) (z + 1)
       (fun ℓ => Reversible.outQubit z ((code n).2.getD ℓ 0)) (fun ℓ => F.gates ℓ.val)
 
 private theorem computableInPolyTime_preprocGates {M W : ℕ → ℕ}
@@ -315,34 +270,26 @@ private theorem computableInPolyTime_preprocGates {M W : ℕ → ℕ}
     (hW : ComputableInPolyTime W encUnary encUnary)
     (hcode : ComputableInPolyTime code encUnary encCode) :
     ComputableInPolyTime (preprocGates M W code F) encUnary (encList encGateCode) := by
-  have hrev : ComputableInPolyTime (fun n => Reversible.codes n (n + (code n).1.length) (code n).1)
+  have _ : ComputableInPolyTime (fun n => Reversible.codes n (n + (code n).1.length) (code n).1)
       encUnary (encList encGateCode) :=
     Reversible.computableInPolyTime_codes (by polytime) (by polytime) (by polytime)
   have _ := F.computableInPolyTime_gates
   change ComputableInPolyTime (fun n => preprocGates M W code F n) encUnary (encList encGateCode)
-  simp only [preprocGates, parallelSelectCodes_eq_range]
-  polytime [copyBlocksCodes, Reversible.outQubit, GateCode.shift, GateCode.relabel,
+  simp only [preprocGates, preprocPrep, parallelSelectCodes_eq_range]
+  polytime [Amplify.copyCodes, Reversible.outQubit, GateCode.shift, GateCode.relabel,
     swapCodes, swapWireCodes]
 
 private theorem wellFormed_preprocGates {M W : ℕ → ℕ} {code : ℕ → List (Op × List ℕ) × List ℕ}
     {F : UniformCircuitFamily} (hMW : ∀ n, M n < W n) (hW_le : ∀ n ℓ, ℓ ≤ M n → F.width ℓ ≤ W n)
     (n : ℕ) :
     ∀ g ∈ preprocGates M W code F n,
-      g.WellFormed (n + (code n).1.length + 2 + (M n + 1) * W n) := by
-  set z := n + (code n).1.length
-  have hrev : IsClassical (z + 2 + (M n + 1) * W n) (Reversible.codes n z (code n).1) :=
-    Reversible.isClassical_codes le_rfl (by omega)
-  have hcp : IsClassical (z + 2 + (M n + 1) * W n) (copyBlocksCodes (M n + 1) (M n) (W n) (z + 2)
-      (fun i => Reversible.outQubit z ((code n).2.getD (M n + 1 + i) 0))) :=
-    isClassical_copyBlocksCodes (hMW n) le_rfl fun _ _ => (Nat.min_le_left z _).trans_lt (by omega)
-  have hsel := wellFormed_parallelSelectCodes (n := M n + 1) (W := W n) (blk0 := z + 2)
-    (outW := z + 1) (N := z + 2 + (M n + 1) * W n) (Nat.lt_of_le_of_lt (Nat.zero_le _) (hMW n))
-    (by omega) (by omega) le_rfl (flag := fun ℓ => Reversible.outQubit z ((code n).2.getD ℓ 0))
-    (fun _ _ => (Nat.min_le_left z _).trans_lt (by omega))
-    (fun _ _ => ne_of_lt ((Nat.min_le_left z _).trans_lt (by omega)))
-    (fun ℓ g hg => (F.wellFormed ℓ.val g hg).mono (hW_le n ℓ.val (Nat.lt_succ_iff.mp ℓ.isLt)))
-  exact List.forall_mem_append.mpr ⟨List.forall_mem_append.mpr
-    ⟨fun g hg => (hrev g hg).2, fun g hg => (hcp g hg).2⟩, hsel⟩
+      g.WellFormed (n + (code n).1.length + 2 + W n + (M n + 1) * W n) :=
+  List.forall_mem_append.mpr
+    ⟨fun g hg => (isClassical_preprocPrep hMW n g hg).2,
+     wellFormed_parallelSelectCodes (Nat.lt_of_le_of_lt (Nat.zero_le _) (hMW n)) (by omega)
+       (by omega) le_rfl (fun _ _ => (Nat.min_le_left _ _).trans_lt (by omega))
+       (fun _ _ => ne_of_lt ((Nat.min_le_left _ _).trans_lt (by omega)))
+       fun ℓ g hg => (F.wellFormed ℓ.val g hg).mono (hW_le n ℓ.val (Nat.lt_succ_iff.mp ℓ.isLt))⟩
 
 private theorem acceptProb_preprocGates {M W : ℕ → ℕ} {g : List Bool → List Bool}
     {C : (n : ℕ) → Circuit signature n (M n + 1 + M n)} {F : UniformCircuitFamily}
@@ -352,15 +299,15 @@ private theorem acceptProb_preprocGates {M W : ℕ → ℕ} {g : List Bool → L
       (C n).eval interpretation x j = (redEncFn M g (n, List.ofFn x)).getD j.val false)
     (x : List Bool) :
     Quantum.acceptProb
-        (x.length + (C x.length).code.1.length + 2 + (M x.length + 1) * W x.length)
+        (x.length + (C x.length).code.1.length + 2 + W x.length + (M x.length + 1) * W x.length)
         (preprocGates M W (fun k => (C k).code) F x.length) x =
       F.acceptProb (g x) := by
   set n := x.length
   set z := n + (C n).code.1.length
-  set blk0 := z + 2
-  set N := blk0 + (M n + 1) * W n
-  let bitWire (i : ℕ) : ℕ := Reversible.outQubit z ((C n).code.2.getD (M n + 1 + i) 0)
+  set N := z + 2 + W n + (M n + 1) * W n
+  have hMnW := hMW n
   have hout (a : ℕ) : Reversible.outQubit z a < z + 1 := (Nat.min_le_left z a).trans_lt (by omega)
+  have hN_base : z + 2 + Amplify.base (W n) (M n + 1) ≤ N := Amplify.base_eq .. ▸ by omega
   set X0 := classicalRun (Reversible.codes n z (C n).code.1) (inputState N x)
   have hrev := Reversible.readBit_shiftedCodes_outQubit (W := N) (xB := 0) (C n) (by omega) rfl
     (Y₀ := inputState N x) fun p _ _ => readBit_inputState (by omega) p
@@ -372,46 +319,47 @@ private theorem acceptProb_preprocGates {M W : ℕ → ℕ} {g : List Bool → L
       readBit X0 (Reversible.outQubit z ((C n).code.2.getD j.val 0)) =
         (redEncFn M g (n, x)).getD j.val false := by
     rw [hrev.2 j, hC_sem n (fun i : Fin n => x[i.val]) j, List.ofFn_getElem]
-  set X1 := classicalRun (copyBlocksCodes (M n + 1) (M n) (W n) blk0 bitWire) X0
-  obtain ⟨hX1_in, hX1_out⟩ := readBit_classicalRun_copyBlocksCodes (N := N) (k := M n + 1)
-    (src := bitWire) (hMW n) le_rfl (fun _ _ => (hout _).trans (by omega)) X0
-  have hX1_pre {p} (h : p < blk0) : readBit X1 p = readBit X0 p := hX1_out p fun _ _ _ _ => by omega
-  set ℓ₀ := (g x).length
-  have hℓ₀ : ℓ₀ ≤ M n := hM_bd x
-  have hX1_blk (h : blk0 + ℓ₀ * W n + W n ≤ N) :
-      X1 ∘ blockEmb (blk0 + ℓ₀ * W n) h = inputState (W n) (g x) := by
-    funext i
-    rw [Function.comp_apply, ← readBit_fin X1 (blockEmb _ h i), blockEmb_apply_val,
-      ← readBit_fin (inputState (W n) (g x)) i, readBit_inputState (hℓ₀.trans (hMW n).le)]
-    by_cases hi : i.val < M n
-    · rw [show i.val + (blk0 + ℓ₀ * W n) = blk0 + ℓ₀ * W n + i.val by omega,
-        hX1_in ℓ₀ (Nat.lt_succ_of_le hℓ₀) i.val hi, hX0_zero _ (by omega), Bool.false_xor,
-        show readBit X0 (bitWire i.val) = _ from hX0_out ⟨M n + 1 + i.val, by omega⟩,
-        redEncFn, List.getD_eq_getElem?_getD, List.getElem?_append_right (by simp)]
-      simp [hi]
-    · rw [hX1_out _ fun ℓ _ j hj heq => by
-          have hmod := congrArg (· % W n) (show i.val + ℓ₀ * W n = j + ℓ * W n by omega)
-          simp only [Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt i.isLt,
-            Nat.mod_eq_of_lt (hj.trans (hMW n))] at hmod
-          omega,
-        hX0_zero _ (by omega), List.getD_eq_default (g x) false (hℓ₀.trans (Nat.le_of_not_lt hi))]
-  rw [Quantum.acceptProb, preprocGates, Quantum.Circuit.run, Quantum.Circuit.ofCodes_append,
-    Quantum.Circuit.ofCodes_append, Quantum.Circuit.eval_append, Quantum.Circuit.eval_append,
-    Quantum.Circuit.eval_ofCodes_ket (Reversible.isClassical_codes le_rfl (by omega)),
-    Quantum.Circuit.eval_ofCodes_ket (isClassical_copyBlocksCodes (N := N) (k := M n + 1)
-      (src := bitWire) (hMW n) le_rfl fun _ _ => (hout _).trans (by omega)),
-    measureProb_parallelSelectCodes (n := M n + 1) (W := W n) (blk0 := blk0) (outW := z + 1)
-      (N := N) (flag := fun ℓ => Reversible.outQubit z ((C n).code.2.getD ℓ 0))
-      (Nat.lt_of_le_of_lt (Nat.zero_le _) (hMW n)) (by omega) (by omega) le_rfl
+  let bitWire (i : ℕ) : ℕ := Reversible.outQubit z ((C n).code.2.getD (M n + 1 + i) 0)
+  set X1 := classicalRun ((List.range (M n)).map fun i => ⟨false, z + 2 + i, [bitWire i]⟩) X0
+  obtain ⟨hX1_in, hX1_out⟩ := readBit_classicalRun_cnotCopy (m := N) (k := M n) (z + 2 + ·) bitWire
+    (fun _ _ => by omega) (fun _ _ _ _ h => by omega)
+    (fun _ _ _ _ => ne_of_gt ((hout _).trans (by omega))) X0
+  have hcopy_cl0 := Amplify.isClassical_copyCodes (n := M n) (k := M n + 1) hMnW.le le_rfl
+  set X2 := classicalRun ((Amplify.copyCodes (M n) (W n) (M n + 1)).map (shift (z + 2))) X1
+  have hX2_pre {p : ℕ} (hp : p < z + 2) : readBit X2 p = readBit X0 p :=
+    (congrArg (readBit · p) (classicalRun_map_shift hN_base hcopy_cl0 X1)).trans <|
+      (readBit_glue_of_forall_ne (blockEmb (z + 2) hN_base) _ X1 fun i =>
+        ne_of_gt (hp.trans_le (blockEmb_apply_val _ hN_base i ▸ Nat.le_add_left _ i.val))).trans
+        (hX1_out p fun _ _ => by omega)
+  set j₀ : Fin (M n + 1) := ⟨(g x).length, Nat.lt_succ_of_le (hM_bd x)⟩
+  have hblk_eq : z + 2 + (j₀.val + 1) * W n = z + 2 + W n + j₀.val * W n :=
+    Nat.add_mul j₀.val 1 (W n) ▸ by omega
+  have hX2_blk (h : z + 2 + W n + j₀.val * W n + W n ≤ N) :
+      X2 ∘ blockEmb (z + 2 + W n + j₀.val * W n) h = inputState (W n) (g x) := by
+    rw [show blockEmb (z + 2 + W n + j₀.val * W n) h = blockEmb (z + 2 + (j₀.val + 1) * W n)
+      (hblk_eq ▸ h) from Function.Embedding.ext fun i =>
+        Fin.ext (by simp only [blockEmb_apply_val, hblk_eq])]
+    exact Amplify.classicalRun_copyCodes_comp_blockEmb (o := z + 2) (j := j₀) hMnW.le le_rfl hN_base
+      (hM_bd x) (hblk_eq ▸ h)
+      (fun i hi => by
+        rw [hX1_in i hi, hX0_zero _ (by omega), Bool.false_xor,
+          show readBit X0 (bitWire i) = _ from hX0_out ⟨M n + 1 + i, by omega⟩]
+        simp [redEncFn, List.getD_eq_getElem?_getD, hi])
+      fun i _ => (hX1_out _ fun _ _ => by omega).trans (hX0_zero _ (by omega))
+  rw [Quantum.acceptProb, preprocGates, Circuit.run, Circuit.ofCodes_append,
+    Quantum.Circuit.eval_append,
+    Circuit.eval_ofCodes_ket (show IsClassical N (preprocPrep M W (fun k => (C k).code) n) from
+      isClassical_preprocPrep hMW n),
+    preprocPrep, classicalRun_append, classicalRun_append,
+    measureProb_parallelSelectCodes (by omega) (by omega) (by omega) le_rfl
       (fun _ _ => (hout _).trans (by omega)) (fun _ _ => ne_of_lt (hout _))
       (fun ℓ g hg => (F.wellFormed ℓ.val g hg).mono (hW_le n ℓ.val (Nat.lt_succ_iff.mp ℓ.isLt)))
-      X1 (by rw [hX1_pre (by omega), hX0_zero _ (by omega)])
-      (some ⟨ℓ₀, Nat.lt_succ_of_le hℓ₀⟩) fun ℓ hℓ => by
-        rw [hX1_pre ((hout _).trans (by omega)), hX0_out ⟨ℓ, by omega⟩, redEncFn,
+      X2 (by rw [hX2_pre (by omega), hX0_zero _ (by omega)]) (some j₀) fun ℓ hℓ => by
+        rw [hX2_pre ((hout _).trans (by omega)), hX0_out ⟨ℓ, by omega⟩, redEncFn,
           List.getD_eq_getElem?_getD, List.getElem?_append_left (by simp [hℓ])]
-        simp [hℓ, ℓ₀],
-    Option.elim_some, hX1_blk]
-  exact acceptProb_of_width_le (F.width_pos _) (hW_le n _ hℓ₀) (F.wellFormed _) (g x)
+        simp [hℓ, j₀],
+    Option.elim_some, hX2_blk]
+  exact acceptProb_of_width_le (F.width_pos _) (hW_le n _ (hM_bd x)) (F.wellFormed _) (g x)
 
 /-- **Exact composition of a uniform quantum circuit family with polynomial-time classical
 preprocessing**: for any polynomial-time function `f : α → β` and uniform quantum circuit family
@@ -436,10 +384,10 @@ theorem exists_uniformCircuitFamily_comp {α β : Type} {encA : α ↪ List Bool
       (Nat.mul_le_mul_left cF (Nat.pow_le_pow_left (Nat.succ_le_succ hℓ) dF))).trans
       (Nat.le_add_left _ _)
   obtain ⟨C, hC_pt, hC_sem⟩ := CircuitValue.exists_uniformCircuitFamily
-    (enc := encUnary) (n := id) (m := fun n => M n + 1 + M n)
-    (by fun_prop) (by fun_prop) (computableInPolyTime_redEncFn hM_pt hg_pt)
+    (enc := encUnary) (n := id) (m := fun n => M n + 1 + M n) (F := redEncFn M g)
+    (by fun_prop) (by fun_prop) (by polytime [redEncFn])
   refine ⟨{
-    width := fun n => n + (C n).code.1.length + 2 + (M n + 1) * W n
+    width := fun n => n + (C n).code.1.length + 2 + W n + (M n + 1) * W n
     gates := preprocGates M W (fun n => (C n).code) F
     computableInPolyTime_width := by fun_prop
     computableInPolyTime_gates := computableInPolyTime_preprocGates hM_pt hW_pt hC_pt
