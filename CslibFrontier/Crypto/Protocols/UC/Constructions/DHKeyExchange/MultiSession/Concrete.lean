@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession
-public import CslibFrontier.Crypto.Protocols.UC.MultiSessionConcrete
 public import CslibFrontier.Crypto.Protocols.UC.RuntimeConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Bind
@@ -24,8 +23,8 @@ import CslibFrontier.Tactic.RealizePPT
 This module extends
 `CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Concrete` and
 `CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession` with concrete
-call-budget bounds, `composeMulti` vs. shared-setup comparisons, `RuntimeBudget` concrete security
-and reply-invariant query-bound extraction, and concrete `ucWithinCalls` / runtime impossibility
+call-budget bounds, shared-setup query-bounded transfers, `RuntimeBudget` concrete security and
+reply-invariant query-bound extraction, and concrete `ucWithinCalls` / runtime impossibility
 separations (#11047, #8377, #6043).
 
 ## Model and scope
@@ -41,27 +40,23 @@ separations (#11047, #8377, #6043).
   `dhMulti_indistinguishableWithin_of_ddh_of_reduction_within`) live in
   `CslibFrontier/Crypto/Protocols/UC/Constructions/DHKeyExchange/Concrete.lean`; this module
   builds on them without duplicating them.
-* **Call-budgeted protocols and `composeMulti` vs. shared-setup comparison:**
+* **Call-budgeted protocols and shared-setup transfers:**
   `compSim_dhMultiSim_isBounded`, `fkeGroup_isBounded`, `dhReal_isBounded`,
   `fkeGroupMulti_isBounded`, `dhMultiReal_init_isQueryBounded`, and
-  `dhMultiReal_handle_isQueryBounded_of_secParam` establish exact per-activation call budgets.
-  Combining `MultiSessionConcrete.composeMulti` with
-  `dh_dummy_indistinguishableWithin_of_ddh_of_reduction_within` yields simulator call budget
-  `ucMultiSimBound m (dhSimBound κ orderBits) = m * (2 * (κ + orderBits) + 3) + 1` and
-  linear-`m` DDH loss `m * (εDDH + 4 / 2 ^ κ)`
-  (`dhComposeMulti_dummy_indistinguishableWithin_of_ddh_of_reduction_within`,
-  `dhComposeMulti_indistinguishableWithin_of_ddh_of_reduction_within`), contrasting directly with
-  shared-setup `dhMultiReal`'s session-independent `O(1)` simulator budget `dhSimBound κ orderBits`
-  and factor-`1` DDH loss (`dhMulti_all_indistinguishableWithin_of_ddh_of_reduction_within`).
+  `dhMultiReal_handle_isQueryBounded_of_secParam` establish exact per-activation call budgets
+  (providing the `IsBounded` components used by independent `composeMulti` as well as shared-setup
+  `dhMultiReal`). Shared-setup `dhMultiReal` achieves session-independent `O(1)` simulator budget
+  `dhSimBound κ orderBits` and factor-`1` DDH loss over caller-supplied computational `WithinUC`
+  predicates (`dhMulti_all_indistinguishableWithin_of_ddh_of_reduction_within`).
 * **Runtime-aware concrete UC (`RuntimeBudget` / `ConcreteProfile.ofRuntime`):**
   1. Unconditional `0`-error corrupted-session runtime security
      (`dhMulti_corrupt_dummy_concreteWitness`,
      `dhMulti_corrupt_concreteWitness`, `dhMulti_corrupt_concreteEmulates`) without DDH or reduction
      mapping hypotheses.
   2. Explicit all-honest (`C = ∅`) wire reply-length invariant (`dhMultiDummyReplyCap`) and
-     runtime-to-query-bounded extraction via `exists_queryBounded_equiv_of_withinEnvControlTime`
-     (`advantage_dhMulti_dummy_withinRuntime_le`, `advantage_dhMulti_withinRuntime_le`), eliminating
-     any `ucWithinCalls` assumption on TM environments `Z`.
+     runtime-to-query-bounded extraction via `exists_queryBounded_stageControl_of_withinEnv`
+     (`advantage_dhMulti_dummy_withinRuntime_le`, `advantage_dhMulti_withinRuntime_le`), preserving
+     `WithinStageEnvControlTime` on the extracted bounded-step environment `Z'`.
   3. Conditional `RuntimeBudget` `ConcreteWitness` and `ConcreteEmulates` reduction-transfer steps
      (`dhMulti_dummy_concreteWitness_of_ddh_of_reduction_within`,
      `dhMulti_concreteWitness_of_ddh_of_reduction_within`,
@@ -101,9 +96,6 @@ separations (#11047, #8377, #6043).
   call budgets.
 * `Cslib.Crypto.Protocols.UC.dhMulti_all_indistinguishableWithin_of_ddh_of_reduction_within`:
   unified all-`C` concrete DDH transfer step for shared-setup `dhMultiReal`.
-* `dhComposeMulti_dummy_indistinguishableWithin_of_ddh_of_reduction_within`,
-  `dhComposeMulti_indistinguishableWithin_of_ddh_of_reduction_within`:
-  linear-`m` independent-session `composeMulti` concrete DDH transfer steps.
 * `Cslib.Crypto.Protocols.UC.dhMulti_corrupt_dummy_concreteWitness`,
   `Cslib.Crypto.Protocols.UC.dhMulti_corrupt_concreteWitness`,
   `Cslib.Crypto.Protocols.UC.dhMulti_corrupt_concreteEmulates`: unconditional `0`-error corrupted
@@ -370,7 +362,7 @@ theorem dhMulti_all_indistinguishableWithin_of_ddh_of_reduction_within
     (SID : Type) [DecidableEq SID] {AdvQ AdvR : Type}
     (A : ExecAdversary 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool)
       (DhMultiNetQ SID) (DhNetR F) AdvQ AdvR)
-    {qA : ℕ → ℕ} (hA : ∀ κ C, (A κ C).IsBounded (qA κ))
+    {qA : ℕ → ℕ} (hA : ∀ κ, (A κ ∅).IsBounded (qA κ))
     {WithinUC : ℕ → UCRes → UCTest 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool)
       AdvQ AdvR → Prop}
     {WithinDDH : ℕ → DDHRes → F.toPrimeOrderGroupFamily.DDHDistinguisher → Prop}
@@ -391,88 +383,10 @@ theorem dhMulti_all_indistinguishableWithin_of_ddh_of_reduction_within
           10 * (ucAbsorbBound (qZ κ r) (qA κ) + 1 : ℝ≥0) / 2 ^ κ := by
   intro κ r test hW
   rcases test.corrupted.eq_empty_or_nonempty with _ | hNE
-  · exact dhMulti_indistinguishableWithin_of_ddh_of_reduction_within F gen SID A (fun κ => hA κ ∅)
+  · exact dhMulti_indistinguishableWithin_of_ddh_of_reduction_within F gen SID A hA
       qZ mapRes hQ hDDH hMap κ r test hW
   · exact le_trans (dhMulti_corrupt_indistinguishableWithin F gen SID A (Resource := UCRes)
       κ r test hNE) bot_le
-
-/-- Conditional independent-session `composeMulti` concrete dummy-adversary DDH transfer step
-(`m` independent copies of `dhReal F gen` inside `ρ`). Yields simulator call budget
-`ucMultiSimBound m (dhSimBound κ orderBits) = m * (2 * (κ + orderBits) + 3) + 1` and linear-`m`
-DDH loss `m * (εDDH + 4 / 2 ^ κ)`, contrasting with shared-setup `dhMultiReal`'s `O(1)` simulator
-budget and factor-`1` DDH loss. -/
-theorem dhComposeMulti_dummy_indistinguishableWithin_of_ddh_of_reduction_within
-    {m : ℕ} {In Out NetQ NetR DDHRes : Type}
-    (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
-    (ρ : MultiHybridProtocol m 2 In Out NetQ NetR KeGroupInput (F.Desc ⊕ List Bool))
-    {qρ qGen : ℕ → ℕ} {orderBits : ℕ}
-    (hρ : ∀ κ C, (ρ κ C).IsBounded (qρ κ))
-    (hGen : ∀ κ, (gen κ).IsQueryBounded (qGen κ))
-    (hord : ∀ d : F.Desc, (encNat (F.order d)).length ≤ orderBits)
-    {WithinDDH : ℕ → DDHRes → F.toPrimeOrderGroupFamily.DDHDistinguisher → Prop}
-    {εDDH : ℕ → DDHRes → NNReal} (mapRes : ℕ → ℕ → DDHRes)
-    (hDDH : Game.IndistinguishableWithin
-      (F.toPrimeOrderGroupFamily.ddhRealGame fun n => (gen n).eval)
-      (F.toPrimeOrderGroupFamily.ddhRandomGame fun n => (gen n).eval) WithinDDH εDDH)
-    (hMap : ∀ κ r test, ucWithinCalls κ r test → test.corrupted = ∅ →
-      WithinDDH κ (mapRes κ r)
-        (dhDistinguisher F (dummyAdversary 2 DhRealQ (DhRealR F)) test.env test.aux)) :
-    (∀ κ C,
-      ((multiHybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
-        fun _ : Fin m => dhSim F) κ C).IsBounded (ucMultiSimBound m (dhSimBound κ orderBits))) ∧
-    Game.IndistinguishableWithin
-      (ucDummyGame (composeMulti ρ (dhReal F gen)))
-      (ucGame (composeMulti ρ (fkeGroup F gen).toProtocol) (multiHybridSim fun _ => dhSim F))
-      ucWithinCalls fun κ qZ =>
-        (m : ℝ≥0) * (εDDH κ (mapRes κ
-          (ucSessionHopBound m qZ (qρ κ) (max (qGen κ + 2 * (κ + orderBits)) 2 + 1)
-            (qGen κ + 1) (dhSimBound κ orderBits))) + 4 / 2 ^ κ) :=
-  composeMulti_dummy_indistinguishableWithin hρ
-    (fun κ C => dhReal_isBounded F gen (hGen κ) hord C)
-    (fun κ C => fkeGroup_isBounded F gen (hGen κ) C)
-    (fun κ C => dhSim_isBounded F hord κ C)
-    (dh_dummy_indistinguishableWithin_of_ddh_of_reduction_within F gen mapRes hDDH hMap)
-
-/-- Conditional independent-session `composeMulti` concrete general-adversary DDH transfer step
-(`m` independent copies of `dhReal F gen` inside `ρ` with adversary `A` of budget `qA`). -/
-theorem dhComposeMulti_indistinguishableWithin_of_ddh_of_reduction_within
-    {m : ℕ} {In Out NetQ NetR AdvQ AdvR DDHRes : Type}
-    (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
-    (ρ : MultiHybridProtocol m 2 In Out NetQ NetR KeGroupInput (F.Desc ⊕ List Bool))
-    {qρ qGen qA : ℕ → ℕ} {orderBits : ℕ}
-    (hρ : ∀ κ C, (ρ κ C).IsBounded (qρ κ))
-    (hGen : ∀ κ, (gen κ).IsQueryBounded (qGen κ))
-    (hord : ∀ d : F.Desc, (encNat (F.order d)).length ≤ orderBits)
-    (A : ExecAdversary 2 In Out
-      (MultiNetQ m NetQ (RoutedNetQ 2 KeGroupInput DhNetQ))
-      (NetR ⊕ RoutedNetR (F.Desc ⊕ List Bool) (DhNetR F)) AdvQ AdvR)
-    (hA : ∀ κ C, (A κ C).IsBounded (qA κ))
-    {WithinDDH : ℕ → DDHRes → F.toPrimeOrderGroupFamily.DDHDistinguisher → Prop}
-    {εDDH : ℕ → DDHRes → NNReal} (mapRes : ℕ → ℕ → DDHRes)
-    (hDDH : Game.IndistinguishableWithin
-      (F.toPrimeOrderGroupFamily.ddhRealGame fun n => (gen n).eval)
-      (F.toPrimeOrderGroupFamily.ddhRandomGame fun n => (gen n).eval) WithinDDH εDDH)
-    (hMap : ∀ κ r test, ucWithinCalls κ r test → test.corrupted = ∅ →
-      WithinDDH κ (mapRes κ r)
-        (dhDistinguisher F (dummyAdversary 2 DhRealQ (DhRealR F)) test.env test.aux)) :
-    let S_out := compSim (multiHybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
-      fun _ : Fin m => dhSim F) A
-    (∀ κ C, (S_out κ C).IsBounded
-      (ucCompSimBound (ucMultiSimBound m (dhSimBound κ orderBits)) (qA κ))) ∧
-    Game.IndistinguishableWithin
-      (ucGame (composeMulti ρ (dhReal F gen)) A)
-      (ucGame (composeMulti ρ (fkeGroup F gen).toProtocol) S_out)
-      ucWithinCalls fun κ qZ =>
-        (m : ℝ≥0) * (εDDH κ (mapRes κ
-          (ucSessionHopBound m (ucAbsorbBound qZ (qA κ)) (qρ κ)
-            (max (qGen κ + 2 * (κ + orderBits)) 2 + 1) (qGen κ + 1)
-            (dhSimBound κ orderBits))) + 4 / 2 ^ κ) :=
-  composeMulti_indistinguishableWithin hρ
-    (fun κ C => dhReal_isBounded F gen (hGen κ) hord C)
-    (fun κ C => fkeGroup_isBounded F gen (hGen κ) C)
-    (fun κ C => dhSim_isBounded F hord κ C)
-    (dh_dummy_indistinguishableWithin_of_ddh_of_reduction_within F gen mapRes hDDH hMap)
-    A hA
 
 /-! ### 3. Runtime-Aware Concrete UC Security (`RuntimeBudget`) -/
 
@@ -1461,7 +1375,10 @@ private theorem exec_dhMultiDummy_eq_of_withinRuntime (F : DecodablePrimeOrderGr
       (dhMultiRealNetPort F descDecoder sidDecoder) κ b Z draw) :
     ∃ Z' : Environment 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool)
         (DhMultiRealQ SID) (DhMultiRealR F),
+      (∀ κ' z', OracleComp.IsQueryBounded (Z' κ' z') (2 * b.env.steps)) ∧
       (∀ κ' z', ProbOracleComp.IsQueryBounded (Z' κ' z') b.env.steps) ∧
+      Computational.WithinStageEnvControlTime (keGroupMultiPartyPort F descDecoder sidDecoder)
+        (dhMultiRealNetPort F descDecoder sidDecoder) κ b.replyCap b.auxLen b.env Z' ∧
       (∀ aux ∈ (draw κ).eval.support,
         aux.length ≤ b.auxLen ∧
         (exec (dhMultiReal F gen SID)
@@ -1470,9 +1387,9 @@ private theorem exec_dhMultiDummy_eq_of_withinRuntime (F : DecodablePrimeOrderGr
             (dummyAdversary 2 (DhMultiRealQ SID) (DhMultiRealR F)) ∅ Z' κ aux).eval ∧
         (exec (fkeGroupMulti F gen SID).toProtocol (dhMultiSim F SID) ∅ Z κ aux).eval =
           (exec (fkeGroupMulti F gen SID).toProtocol (dhMultiSim F SID) ∅ Z' κ aux).eval) := by
-  obtain ⟨Z', _, hQ, hEq⟩ :=
-    Computational.exists_queryBounded_equiv_of_withinEnvControlTime hZ.1 hcap
-  refine ⟨Z', hQ, fun aux haux => ?_⟩
+  obtain ⟨Z', hQtot, hQ, hTM, hEq⟩ :=
+    Computational.exists_queryBounded_stageControl_of_withinEnv hZ.1 le_rfl
+  refine ⟨Z', hQtot, hQ, hTM, fun aux haux => ?_⟩
   have hauxL : aux.length ≤ b.auxLen := hZ.2.2 aux haux
   refine ⟨hauxL, ?_, ?_⟩
   · rw [exec_dummyAdversary, exec_dummyAdversary]
@@ -1482,8 +1399,12 @@ private theorem exec_dhMultiDummy_eq_of_withinRuntime (F : DecodablePrimeOrderGr
     refine Probability.PMF.bind_congr_on_support _ _ _ fun s hs => ?_
     refine hEq aux hauxL _ (DhRealMsgInv F gen SID κ) ?_ s (dhRealMsgInv_init F gen SID κ s hs)
     rintro (⟨i, req⟩ | nq) st hst ⟨r, st'⟩ hr
-    · exact dhRealMsgInv_step_party F descDecoder gen sidDecoder κ hDesc hElem i req st hst r st' hr
-    · exact dhRealMsgInv_step_net F descDecoder gen sidDecoder κ hDesc hElem nq st hst r st' hr
+    · have hstep := dhRealMsgInv_step_party F descDecoder gen sidDecoder κ hDesc hElem i req st
+        hst r st' hr
+      exact ⟨hstep.1.trans hcap, hstep.2⟩
+    · have hstep := dhRealMsgInv_step_net F descDecoder gen sidDecoder κ hDesc hElem nq st hst
+        r st' hr
+      exact ⟨hstep.1.trans hcap, hstep.2⟩
   · unfold exec
     change ((dhMultiIdealMachine F gen SID κ ∅).run (Z κ aux)).eval =
       ((dhMultiIdealMachine F gen SID κ ∅).run (Z' κ aux)).eval
@@ -1491,13 +1412,16 @@ private theorem exec_dhMultiDummy_eq_of_withinRuntime (F : DecodablePrimeOrderGr
     refine Probability.PMF.bind_congr_on_support _ _ _ fun s hs => ?_
     refine hEq aux hauxL _ (DhIdealMsgInv F gen SID κ) ?_ s (dhIdealMsgInv_init F gen SID κ s hs)
     rintro (⟨i, req⟩ | nq) st hst ⟨r, st'⟩ hr
-    · exact dhIdealMsgInv_step_party F descDecoder gen sidDecoder κ hDesc hElem i req st hst r st'
-        hr
-    · exact dhIdealMsgInv_step_net F descDecoder gen sidDecoder κ hDesc hElem nq st hst r st' hr
+    · have hstep := dhIdealMsgInv_step_party F descDecoder gen sidDecoder κ hDesc hElem i req st
+        hst r st' hr
+      exact ⟨hstep.1.trans hcap, hstep.2⟩
+    · have hstep := dhIdealMsgInv_step_net F descDecoder gen sidDecoder κ hDesc hElem nq st hst
+        r st' hr
+      exact ⟨hstep.1.trans hcap, hstep.2⟩
 
 /-- **Runtime-extracted concrete dummy-adversary DDH bound (`C = ∅`):** eliminates any unlowered
 `ucWithinCalls` hypothesis on `Z` via `dhMultiDummyReplyCap` and
-`exists_queryBounded_equiv_of_withinEnvControlTime`. -/
+`exists_queryBounded_stageControl_of_withinEnv`, preserving `WithinStageEnvControlTime` on `Z'`. -/
 theorem advantage_dhMulti_dummy_withinRuntime_le (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (gen : ℕ → ProbComp F.Desc) {SID : Type} [DecidableEq SID]
     {encSID : SID ↪ List Bool} (sidDecoder : Decoder encSID) {descBits elemBits κ : ℕ}
@@ -1513,7 +1437,10 @@ theorem advantage_dhMulti_dummy_withinRuntime_le (F : DecodablePrimeOrderGroupFa
       (dhMultiRealNetPort F descDecoder sidDecoder) κ b Z draw) :
     ∃ Z' : Environment 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool)
         (DhMultiRealQ SID) (DhMultiRealR F),
+      (∀ κ' z', OracleComp.IsQueryBounded (Z' κ' z') (2 * b.env.steps)) ∧
       (∀ κ' z', ProbOracleComp.IsQueryBounded (Z' κ' z') b.env.steps) ∧
+      Computational.WithinStageEnvControlTime (keGroupMultiPartyPort F descDecoder sidDecoder)
+        (dhMultiRealNetPort F descDecoder sidDecoder) κ b.replyCap b.auxLen b.env Z' ∧
       ∀ aux ∈ (draw κ).eval.support,
         aux.length ≤ b.auxLen ∧
         advantage (dhMultiReal F gen SID) (fkeGroupMulti F gen SID).toProtocol
@@ -1527,9 +1454,9 @@ theorem advantage_dhMulti_dummy_withinRuntime_le (F : DecodablePrimeOrderGroupFa
                 (dummyAdversary 2 (DhMultiRealQ SID) (DhMultiRealR F)) Z' aux) κ) +
             (∑' d : F.Desc, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
             (10 * (b.env.steps + 1) : ℝ≥0) / 2 ^ κ := by
-  obtain ⟨Z', hQ, hEq⟩ := exec_dhMultiDummy_eq_of_withinRuntime F descDecoder gen sidDecoder
-    hDesc hElem hcap hZ
-  refine ⟨Z', hQ, fun aux haux => ?_⟩
+  obtain ⟨Z', hQtot, hQ, hTM, hEq⟩ := exec_dhMultiDummy_eq_of_withinRuntime F descDecoder gen
+    sidDecoder hDesc hElem hcap hZ
+  refine ⟨Z', hQtot, hQ, hTM, fun aux haux => ?_⟩
   obtain ⟨hauxL, hRealEq, hIdealEq⟩ := hEq aux haux
   refine ⟨hauxL, ?_⟩
   unfold advantage
@@ -1655,6 +1582,8 @@ private theorem exec_dhMulti_eq_of_withinRuntime (F : DecodablePrimeOrderGroupFa
     ∃ Z' : Environment 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool) AdvQ AdvR,
       (∀ κ' z', OracleComp.IsQueryBounded (Z' κ' z') (2 * b.env.steps)) ∧
       (∀ κ' z', ProbOracleComp.IsQueryBounded (Z' κ' z') b.env.steps) ∧
+      Computational.WithinStageEnvControlTime (keGroupMultiPartyPort F descDecoder sidDecoder)
+        control κ b.replyCap b.auxLen b.env Z' ∧
       (∀ aux ∈ (draw κ).eval.support,
         aux.length ≤ b.auxLen ∧
         (exec (dhMultiReal F gen SID) A ∅ Z κ aux).eval =
@@ -1662,17 +1591,18 @@ private theorem exec_dhMulti_eq_of_withinRuntime (F : DecodablePrimeOrderGroupFa
         (exec (fkeGroupMulti F gen SID).toProtocol (compSim (dhMultiSim F SID) A) ∅ Z κ aux).eval =
           (exec (fkeGroupMulti F gen SID).toProtocol (compSim (dhMultiSim F SID) A) ∅
             Z' κ aux).eval) := by
-  obtain ⟨Z', hQtot, hQprob, hEq⟩ :=
-    Computational.exists_queryBounded_equiv_of_withinEnvControlTime hZ.1 hcap
-  refine ⟨Z', hQtot, hQprob, fun aux haux => ?_⟩
+  obtain ⟨Z', hQtot, hQprob, hTM, hEq⟩ :=
+    Computational.exists_queryBounded_stageControl_of_withinEnv hZ.1 le_rfl
+  refine ⟨Z', hQtot, hQprob, hTM, fun aux haux => ?_⟩
   have hauxL : aux.length ≤ b.auxLen := hZ.2.2 aux haux
   refine ⟨hauxL, ?_, ?_⟩
   · unfold exec; rw [SSP.eval_run_eq_runWith, SSP.eval_run_eq_runWith]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun s hs => ?_
-    exact hEq aux hauxL _ (fun st => DhRealMsgInv F gen SID κ st.2)
-      (fun q st hst y hy => dhMultiReal_withinRuntime_step F descDecoder gen sidDecoder control A
-        hDesc hElem hAReply q st hst y hy)
+    refine hEq aux hauxL _ (fun st => DhRealMsgInv F gen SID κ st.2) (fun q st hst y hy => ?_)
       s (dhRealMsgInv_init F gen SID κ s.2 (mem_support_execMachine_init hs).2)
+    have hstep := dhMultiReal_withinRuntime_step F descDecoder gen sidDecoder control A
+      hDesc hElem hAReply q st hst y hy
+    exact ⟨hstep.1.trans hcap, hstep.2⟩
   · unfold exec; rw [SSP.eval_run_eq_runWith, SSP.eval_run_eq_runWith]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun s hs => ?_
     have hinit := mem_support_execMachine_init hs
@@ -1691,14 +1621,15 @@ private theorem exec_dhMulti_eq_of_withinRuntime (F : DecodablePrimeOrderGroupFa
       have hsim_eq : s.1.2 = sim0 := congrArg Prod.snd hsA0'
       rw [hsim_eq]
       exact ⟨sim0, hsim0, by erw [ProbComp.eval_pure, PMF.mem_support_pure_iff]⟩
-    exact hEq aux hauxL _ (fun st => DhIdealMsgInv F gen SID κ (st.1.2, st.2))
-      (fun q st hst y hy => dhMultiIdeal_withinRuntime_step F descDecoder gen sidDecoder control A
-        hDesc hElem hAReply q st hst y hy)
-      s (dhIdealMsgInv_init F gen SID κ (s.1.2, s.2) hsId)
+    refine hEq aux hauxL _ (fun st => DhIdealMsgInv F gen SID κ (st.1.2, st.2))
+      (fun q st hst y hy => ?_) s (dhIdealMsgInv_init F gen SID κ (s.1.2, s.2) hsId)
+    have hstep := dhMultiIdeal_withinRuntime_step F descDecoder gen sidDecoder control A
+      hDesc hElem hAReply q st hst y hy
+    exact ⟨hstep.1.trans hcap, hstep.2⟩
 
 /-- **Runtime-extracted concrete general-adversary DDH bound (`C = ∅`):** eliminates any
 unlowered `ucWithinCalls` hypothesis on `Z` for an adversary `A` bounded by `qA` calls and
-`advCap` reply bits. -/
+`advCap` reply bits, preserving `WithinStageEnvControlTime` on `Z'`. -/
 theorem advantage_dhMulti_withinRuntime_le (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (gen : ℕ → ProbComp F.Desc) {SID : Type} [DecidableEq SID]
     {encSID : SID ↪ List Bool} (sidDecoder : Decoder encSID) {AdvQ AdvR : Type}
@@ -1717,7 +1648,10 @@ theorem advantage_dhMulti_withinRuntime_le (F : DecodablePrimeOrderGroupFamily)
     (hZ : Computational.WithinRuntime (keGroupMultiPartyPort F descDecoder sidDecoder) control
       κ b Z draw) :
     ∃ Z' : Environment 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool) AdvQ AdvR,
+      (∀ κ' z', OracleComp.IsQueryBounded (Z' κ' z') (2 * b.env.steps)) ∧
       (∀ κ' z', ProbOracleComp.IsQueryBounded (Z' κ' z') b.env.steps) ∧
+      Computational.WithinStageEnvControlTime (keGroupMultiPartyPort F descDecoder sidDecoder)
+        control κ b.replyCap b.auxLen b.env Z' ∧
       ∀ aux ∈ (draw κ).eval.support,
         aux.length ≤ b.auxLen ∧
         advantage (dhMultiReal F gen SID) (fkeGroupMulti F gen SID).toProtocol
@@ -1731,9 +1665,9 @@ theorem advantage_dhMulti_withinRuntime_le (F : DecodablePrimeOrderGroupFamily)
                 (fun _ => ucAbsorbBound (2 * b.env.steps) qA) A Z' aux) κ) +
             (∑' d : F.Desc, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
             (10 * (ucAbsorbBound (2 * b.env.steps) qA + 1) : ℝ≥0) / 2 ^ κ := by
-  obtain ⟨Z', hQtot, hQprob, hEq⟩ := exec_dhMulti_eq_of_withinRuntime F descDecoder gen sidDecoder
-    control A hDesc hElem hAReply hcap hZ
-  refine ⟨Z', hQprob, fun aux haux => ?_⟩
+  obtain ⟨Z', hQtot, hQprob, hTM, hEq⟩ := exec_dhMulti_eq_of_withinRuntime F descDecoder gen
+    sidDecoder control A hDesc hElem hAReply hcap hZ
+  refine ⟨Z', hQtot, hQprob, hTM, fun aux haux => ?_⟩
   obtain ⟨hauxL, hRealEq, hIdealEq⟩ := hEq aux haux
   refine ⟨hauxL, ?_⟩
   unfold advantage; rw [hRealEq, hIdealEq]
@@ -1771,7 +1705,10 @@ theorem dhMulti_dummy_concreteWitness_of_ddh_of_reduction_within
         (DhMultiRealQ SID) (DhMultiRealR F))
       (aux : List Bool),
       dhMultiDummyReplyCap (descBits κ) (elemBits κ) ≤ b.replyCap →
+      (∀ κ' z', OracleComp.IsQueryBounded (Z' κ' z') (2 * b.env.steps)) →
       (∀ κ' z', ProbOracleComp.IsQueryBounded (Z' κ' z') b.env.steps) →
+      Computational.WithinStageEnvControlTime (keGroupMultiPartyPort F descDecoder sidDecoder)
+        (dhMultiRealNetPort F descDecoder sidDecoder) κ b.replyCap b.auxLen b.env Z' →
       aux.length ≤ b.auxLen →
       WithinDDH κ (mapRes κ b)
         (dhMultiDistinguisherOfQueryBounded F SID (fun _ => b.env.steps)
@@ -1794,14 +1731,14 @@ theorem dhMulti_dummy_concreteWitness_of_ddh_of_reduction_within
     · obtain ⟨_, hmin, hRun⟩ := hT
       have hcapB : dhMultiDummyReplyCap (descBits κ) (elemBits κ) ≤ b.replyCap :=
         (hcap₁ κ).trans hmin
-      obtain ⟨Z', hQ, hBd⟩ := advantage_dhMulti_dummy_withinRuntime_le F descDecoder gen sidDecoder
-        (hDesc κ) (hElem κ) hcapB hRun
+      obtain ⟨Z', hQtot, hQ, hTM, hBd⟩ := advantage_dhMulti_dummy_withinRuntime_le F descDecoder
+        gen sidDecoder (hDesc κ) (hElem κ) hcapB hRun
       refine Game.advantage_bind_le_of_support (draw κ).eval _ _ fun aux haux => ?_
       obtain ⟨hauxL, hAdv⟩ := hBd aux haux
       have hDDH' := hDDH κ (mapRes κ b)
         (dhMultiDistinguisherOfQueryBounded F SID (fun _ => b.env.steps)
           (dummyAdversary 2 (DhMultiRealQ SID) (DhMultiRealR F)) Z' aux)
-        (hMap κ b Z' aux hcapB hQ hauxL)
+        (hMap κ b Z' aux hcapB hQtot hQ hTM hauxL)
       exact hAdv.trans (by gcongr)
     · exact le_trans
         ((dhMulti_corrupt_dummy_concreteWitness F descDecoder sidDecoder gen hcap₂).bound
@@ -1834,7 +1771,10 @@ theorem dhMulti_concreteWitness_of_ddh_of_reduction_within
       (Z' : Environment 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool) AdvQ AdvR)
       (aux : List Bool),
       max (dhMultiDummyReplyCap (descBits κ) (elemBits κ)) (advCap κ) ≤ b.replyCap →
+      (∀ κ' z', OracleComp.IsQueryBounded (Z' κ' z') (2 * b.env.steps)) →
       (∀ κ' z', ProbOracleComp.IsQueryBounded (Z' κ' z') b.env.steps) →
+      Computational.WithinStageEnvControlTime (keGroupMultiPartyPort F descDecoder sidDecoder)
+        control κ b.replyCap b.auxLen b.env Z' →
       aux.length ≤ b.auxLen →
       WithinDDH κ (mapRes κ b)
         (dhMultiDistinguisherOfQueryBounded F SID
@@ -1854,14 +1794,14 @@ theorem dhMulti_concreteWitness_of_ddh_of_reduction_within
     · obtain ⟨_, hmin, hRun⟩ := hT
       have hcapB : max (dhMultiDummyReplyCap (descBits κ) (elemBits κ)) (advCap κ) ≤ b.replyCap :=
         (hcap₁ κ).trans hmin
-      obtain ⟨Z', hQ, hBd⟩ := advantage_dhMulti_withinRuntime_le F descDecoder gen sidDecoder
-        control A (hDesc κ) (hElem κ) (hA_bd κ) (hAReply κ) hcapB hRun
+      obtain ⟨Z', hQtot, hQ, hTM, hBd⟩ := advantage_dhMulti_withinRuntime_le F descDecoder gen
+        sidDecoder control A (hDesc κ) (hElem κ) (hA_bd κ) (hAReply κ) hcapB hRun
       refine Game.advantage_bind_le_of_support (draw κ).eval _ _ fun aux haux => ?_
       obtain ⟨hauxL, hAdv⟩ := hBd aux haux
       have hDDH' := hDDH κ (mapRes κ b)
         (dhMultiDistinguisherOfQueryBounded F SID
           (fun _ => ucAbsorbBound (2 * b.env.steps) (qA κ)) A Z' aux)
-        (hMap κ b Z' aux hcapB hQ hauxL)
+        (hMap κ b Z' aux hcapB hQtot hQ hTM hauxL)
       exact hAdv.trans (by gcongr)
     · exact le_trans ((dhMulti_corrupt_concreteWitness F descDecoder sidDecoder gen control hcap₂
         A hA).bound κ b C Z draw ⟨hNE, hT⟩) bot_le
@@ -1894,7 +1834,10 @@ theorem dhMulti_concreteEmulates_of_ddh_of_reduction_within
         (Z' : Environment 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool) AdvQ AdvR)
         (aux : List Bool),
         max (dhMultiDummyReplyCap (descBits κ) (elemBits κ)) (advCap κ) ≤ b.replyCap →
+        (∀ κ' z', OracleComp.IsQueryBounded (Z' κ' z') (2 * b.env.steps)) →
         (∀ κ' z', ProbOracleComp.IsQueryBounded (Z' κ' z') b.env.steps) →
+        Computational.WithinStageEnvControlTime (keGroupMultiPartyPort F descDecoder sidDecoder)
+          control κ b.replyCap b.auxLen b.env Z' →
         aux.length ≤ b.auxLen →
         WithinDDH κ (mapRes κ b)
           (dhMultiDistinguisherOfQueryBounded F SID
