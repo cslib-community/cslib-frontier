@@ -49,8 +49,9 @@ bodies (`initFullWordParamsCode`, `wrapAllocSpanBody`, `wrapInitPrefixBody`) ove
   `ExecCodeDistAvoid.toExecCodeDist`, `ExecCodeDistAvoid.of_traceExec`: memory preservation,
   width independence of `toBaseCode`, forgetful projections, and deterministic trace lifting
   for write-avoiding execution.
-- `bankSpanCode_execWithin`, `bankSpanCode_not_readsWidth`: `bankSpanCode` computes `B.tableWords`
-  and `B.scrWords` in `bankSpanTime qTab` steps without memory writes or width reads.
+- `bankSpanCode_execWithin`, `bankSpanCode_not_readsWidth`, `bankSpanCode_isRegOnly`:
+  `bankSpanCode` computes `B.tableWords` and `B.scrWords` in `bankSpanTime qTab` steps using only
+  register instructions (no memory writes or width reads).
 - `subAuxRegs_bounded`, `embedData_auxRegs_env`: word-boundedness and bank-environment lookup for
   the canonical auxiliary register vector.
 - `compileMixedSubCode_traceExec`, `compileMixedSubCode_execCodeDistAvoid`,
@@ -445,6 +446,22 @@ private theorem bankSpanAux_execWithin {qTab r w : ℕ} (B : BankSpec qTab)
       by rw [hS2, hf, Finset.sup_insert, max_comm], hL2, hF2, h22,
       fun reg hT' hS' hs => (hpres2 reg hT' hS' hs).trans (hpres1 reg hT' hS' hs)⟩
 
+/-- `bankSpanCode` executes only register instructions (no loads, stores, or randomness). -/
+theorem bankSpanCode_isRegOnly {qTab r : ℕ} (B : BankSpec qTab)
+    (rLc rLf rTabW rScrW : Fin r) (scr : Fin 5 → Fin r) :
+    IsRegOnlyCode (bankSpanCode B rLc rLf rTabW rScrW scr) := by
+  have haux : ∀ m hm, IsRegOnlyCode (bankSpanAux B rLc rLf rTabW rScrW scr m hm) := fun m hm => by
+    induction m with
+    | zero => exact trivial
+    | succ m ih =>
+      dsimp only [bankSpanAux, bankSpanStep, IsRegOnlyCode, IsRegOnlyOp, Op.bin]
+      refine ⟨ih _, ?_, trivial, trivial, trivial, trivial, trivial, trivial, trivial, trivial⟩
+      dsimp only [bankCapCode]
+      split_ifs
+      · exact trivial
+      · exact ⟨trivial, trivial, trivial, trivial⟩
+  exact ⟨trivial, trivial, trivial, haux qTab le_rfl⟩
+
 /-- Execute `bankSpanCode` to write `B.tableWords Lc Lf` into `rTabW` and `B.scrWords Lc Lf` into
 `rScrW` within `bankSpanTime qTab` steps, with zero memory writes. -/
 theorem bankSpanCode_execWithin {qTab r w : ℕ} (B : BankSpec qTab)
@@ -559,10 +576,13 @@ theorem subAuxRegs_bounded {r_ds qTab mScr w tabBase space' Lc Lf : ℕ} {B : Ba
 @[local simp] private theorem subLc_val (r q m : ℕ) : (subLcReg r q m).val = r := rfl
 @[local simp] private theorem subLf_val (r q m : ℕ) : (subLfReg r q m).val = r + 1 := rfl
 @[local simp] private theorem subW_val (r q m : ℕ) : (subWReg r q m).val = r + 3 := rfl
-@[local simp] private theorem subFr_val (r q m : ℕ) : (subFrontierReg r q m).val = r + 4 := rfl
-@[local simp] private theorem subEnv_val (r q m : ℕ) (u) :
+/-- Register index of `subFrontierReg`. -/
+theorem subFr_val (r q m : ℕ) : (subFrontierReg r q m).val = r + 4 := rfl
+/-- Register index of `subEnvReg u`. -/
+theorem subEnv_val (r q m : ℕ) (u : Fin (4 * q + 1)) :
     (subEnvReg r q m u).val = r + 5 + u.val := rfl
-@[local simp] private theorem subScr_val (r q m n : ℕ) (h : n ≤ m) (j) :
+/-- Register index of `subScrReg j`. -/
+theorem subScr_val (r q m n : ℕ) (h : n ≤ m) (j : Fin n) :
     (subScrReg r q m h j).val = r + 5 + (4 * q + 1) + j.val := rfl
 
 /-- Reading `subEnvReg u` from `embedData (subAuxRegs ...)` yields `(B.bank ...).env u`. -/
@@ -601,13 +621,15 @@ theorem subScr_ne_env {r_ds qTab mScr n : ℕ} (hn : n ≤ mScr) (j : Fin n)
     simp only [subScr_val, subEnv_val]
     omega)
 
-private theorem sub_lt5_ne_env {r q m : ℕ} {a : Fin (r + subAuxCount q m)} (ha : a.val < r + 5)
+/-- Registers below `r + 5` are distinct from every bank-environment register `subEnvReg`. -/
+theorem sub_lt5_ne_env {r q m : ℕ} {a : Fin (r + subAuxCount q m)} (ha : a.val < r + 5)
     (u : Fin (4 * q + 1)) : a ≠ subEnvReg r q m u :=
   Fin.ne_of_val_ne (by
     simp only [subEnv_val]
     omega)
 
-private theorem sub_lt5_ne_scr {r q m n : ℕ} (hn : n ≤ m) {a : Fin (r + subAuxCount q m)}
+/-- Registers below `r + 5` are distinct from every scratch register `subScrReg`. -/
+theorem sub_lt5_ne_scr {r q m n : ℕ} (hn : n ≤ m) {a : Fin (r + subAuxCount q m)}
     (ha : a.val < r + 5) (j : Fin n) : a ≠ subScrReg r q m hn j :=
   Fin.ne_of_val_ne (by
     simp only [subScr_val]
