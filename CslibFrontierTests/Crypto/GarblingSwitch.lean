@@ -218,9 +218,9 @@ private theorem muxAdv_isPPT :
 
 /-! ### Nonvacuity of `ArithmeticCCR` -/
 
-private theorem ringWord_zero (b : ℕ) :
-    ringWord b (0 : ZMod (2 ^ (b + 1))) = List.replicate (b + 1) false := by
-  rw [ringWord, BitString.lowBits_eq_ofFn, ZMod.val_zero]
+private theorem lowBits_zero (b : ℕ) :
+    BitString.lowBits (b + 1) 0 = List.replicate (b + 1) false := by
+  rw [BitString.lowBits_eq_ofFn]
   have h : (fun j : Fin (b + 1) => (0 : ℕ).testBit j.val) = fun _ => false := by
     funext j; simp
   rw [h]
@@ -231,23 +231,24 @@ private theorem ringWord_zero (b : ℕ) :
 private theorem switchLabelBits_zero (b d : ℕ) :
     switchLabelBits b d (0 : Fin (d + 1) → ZMod (2 ^ (b + 1))) =
       List.replicate ((d + 1) * (b + 1)) false := by
-  simp [switchLabelBits, ringWord_zero]
+  simp [switchLabelBits, lowBits_zero]
   ring
 
 private theorem switchLabelOfWord_nil (b d : ℕ) :
     switchLabelOfWord b d [] = (0 : Fin (d + 1) → ZMod (2 ^ (b + 1))) := by
   funext i
-  change wordToRing b (BitString.listRow (b + 1) i.val []) = 0
-  have hrow : BitString.listRow (b + 1) i.val [] = ringWord b (0 : ZMod (2 ^ (b + 1))) := by
-    simp [BitString.listRow, ringWord_zero]
-  rw [hrow, wordToRing_ringWord]
+  have hof : BitString.ofList (b + 1) (BitString.listRow (b + 1) i.val []) = fun _ => false := by
+    funext j
+    simp [BitString.ofList, BitString.listRow, j.isLt]
+  simp [switchLabelOfWord, hof, BitString.equivZModPow2_eq_sum]
 
 private theorem encodeQuery_zeroArith (b d : ℕ) :
     (codec b d).encodeQuery
         (⟨0, 0, 0⟩ : CCR.Arithmetic.Query (Fin (d + 1) → ZMod (2 ^ (b + 1)))
           (ZMod (2 ^ (b + 1)))) =
       ((), List.replicate ((d + 1) * (b + 1) + (b + 1)) false ++ encNat 0) := by
-  simp only [codec_encodeQuery, switchLabelBits_zero, ringWord_zero, Prod.mk.injEq, true_and]
+  simp only [codec_encodeQuery, switchLabelBits_zero, ZMod.val_zero, lowBits_zero,
+    Prod.mk.injEq, true_and]
   rw [← List.replicate_add]
 
 private def firstBitZeroArith (ringBits labelDims : ℕ → ℕ) : OracleDistinguisher := fun k _ => do
@@ -324,7 +325,7 @@ private theorem eval_realGame_firstBitZeroArith (ringBits labelDims : ℕ → �
   simp only [CCR.Arithmetic.realGame, PRF.realExperiment, OracleCodec.run_adapt,
     ProbOracleComp.run_bind, ProbOracleComp.run_map, ProbOracleComp.run_query,
     ProbOracleComp.run_pure]
-  simp_rw [← encodeQuery_zeroArith (ringBits k) (labelDims k), wordOracle_codec_encodeQuery]
+  simp_rw [← encodeQuery_zeroArith (ringBits k) (labelDims k), functionOracle_codec_encodeQuery]
   simp only [map_pure, pure_bind, ProbComp.eval_bind, ProbComp.eval_pure]
   simp_rw [hconst, hreply]
   simp only [List.headD_cons, Bool.not_false, PMF.bind_const]
@@ -353,7 +354,7 @@ private theorem eval_idealGame_firstBitZeroArith (ringBits labelDims : ℕ → �
   unfold firstBitZeroArith
   simp only [CCR.Arithmetic.idealGame, OracleCodec.run_adapt, ProbOracleComp.run_bind,
     ProbOracleComp.run_map, ProbOracleComp.run_query, ProbOracleComp.run_pure]
-  simp_rw [← encodeQuery_zeroArith (ringBits k) (labelDims k), wordOracle_codec_encodeQuery]
+  simp_rw [← encodeQuery_zeroArith (ringBits k) (labelDims k), functionOracle_codec_encodeQuery]
   simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_uniform, ProbComp.eval_pure,
     PMF.map_comp, PMF.bind_map, Function.comp_def, hhead]
   let b := ringBits k
