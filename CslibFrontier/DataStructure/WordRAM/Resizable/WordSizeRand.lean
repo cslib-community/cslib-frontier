@@ -211,7 +211,7 @@ abbrev rRandStepFactor (C a w₁ w₂ maxBits : ℕ) : ℕ :=
 (`baseZero = false`, recording `base` in `2` steps via `.grow`/`.shrink`) and
 `adjustRRandSubroutineCodeBaseZero` (`baseZero = true`, writing `0` in `1` step via `const`),
 reading `w₁` from `rWidthReg r (oversampleCap C a)`. -/
-def rRandInitCode (baseZero isExact : Bool) (C a k_init : ℕ) {r : ℕ}
+@[expose] def rRandInitCode (baseZero isExact : Bool) (C a k_init : ℕ) {r : ℕ}
     (initParams : Fin k_init → Fin r) (initCode : RCode (wordBasis isExact) r) :
     RCode .exact (rRandBidirRegs r C a) :=
   .seq (rInitPrefixCode baseZero r (oversampleCap C a) k_init initParams)
@@ -220,7 +220,7 @@ def rRandInitCode (baseZero isExact : Bool) (C a k_init : ℕ) {r : ℕ}
 /-- Uniform compiled randomized operation body wrapper for `adjustRRandSubroutineCode`: packs
 `inRegs` from caller-facing lanes, executes `compileRCodeRand isExact C a c` (clearing all
 non-persistent scratch registers on exit), and unpacks `outRegs`. -/
-def wrapRRandBidirBody (isExact : Bool) (C a : ℕ) {r : ℕ} (inRegs outRegs : List (Fin r))
+@[expose] def wrapRRandBidirBody (isExact : Bool) (C a : ℕ) {r : ℕ} (inRegs outRegs : List (Fin r))
     (c : RCode (wordBasis isExact) r) : RCode .exact (rRandBidirRegs r C a) :=
   let cap := oversampleCap C a
   .seq (liftBidirR (packSelectedRegs r (3 * cap) inRegs)) <|
@@ -585,6 +585,43 @@ private theorem rRandState_step_exec {base : ℕ}
         ((hbody ht').2 q.data ((PMF.mem_support_map_iff ..).mpr ⟨q, hq, rfl⟩)).2.2.1)
       (fun _ => rfl) hamort⟩
 
+include hw₂ hC hparams_w₁ hfit₀_w₁ in
+private theorem rRandState_init_exec {base : ℕ} (baseZero : Bool)
+    (hbase : if baseZero then base = 0 else 1 ≤ cert.spaceBound s₀)
+    {x₀ : RData (rRandBidirRegs r_ds C a)} (hx₀ : x₀.Bounded w₂) (hfr₀ : x₀.frontier = base)
+    (hpar : ∀ j, x₀.regs (rUniformInitParams (oversampleCap C a) P.initParams j) =
+      Fin.snoc (α := fun _ => ℕ) params w₁ j)
+    (hfit₀ : Fits w₂ (base + packedWords (cert.spaceBound s₀) w₁ w₂)) :
+    ∃ ν' : PMF (cert.Seed × RData (rRandBidirRegs r_ds C a)),
+      ExecRCodeDist w₂ (rRandInitCode baseZero isExact C a k_init P.initParams P.initCode) x₀
+        (ν'.map Prod.snd)
+        ((rRandStepFactor C a w₁ w₂ (rMaxConstBits P.initCode) : ℝ≥0∞) * cert.initTime +
+          (rDetInitOverhead r_ds (oversampleCap C a) k_init w₁ w₂ baseZero : ℝ≥0∞))
+        (base + packedWords (cert.spaceBound s₀) w₁ w₂) ∧
+      (∀ θ, (ν'.map Prod.fst) θ ≤ cert.seedSlack * cert.seedLaw s₀ θ) ∧
+      ∀ q ∈ ν'.support, rBidirRep base w₁ w₂ (cert.rep q.1) s₀ q.2 ∧
+        rRandStepFactor C a w₁ w₂ (rMaxConstBits P.code) *
+          cert.potential q.1 (rDecode r_ds (oversampleCap C a) base w₁ w₂ q.2) ≤
+          rRandStepFactor C a w₁ w₂ (rMaxConstBits P.code) * cert.initPotential ∧
+        ∀ addr < base, q.2.mem addr = x₀.mem addr := by
+  let cap := oversampleCap C a
+  obtain ⟨ν, hex, ⟨hseed, hsp⟩, henc⟩ := rRandInit_exec (baseZero := baseZero) P.initParams params
+    P.initCode Prod.snd
+    (fun ν => (∀ θ, (ν.map Prod.fst) θ ≤ cert.seedSlack * cert.seedLaw s₀ θ) ∧
+      ∀ p ∈ ν.support, cert.rep p.1 s₀ p.2 ∧ cert.potential p.1 p.2 ≤ cert.initPotential)
+    hw₂ hC hbase hparams_w₁ hfit₀_w₁
+    (fun hxb hfr hp hf => let ⟨ν, he, hs, hq⟩ := cert.init_exec hxb hfr hp (by simpa using hf)
+      ⟨ν, by simpa using he, hs, fun p hp' => ⟨(hq p hp').1, (hq p hp').2.1⟩⟩)
+    hx₀ hfr₀ hpar hfit₀
+  refine ⟨ν.map fun p => (p.1, rBidirEncode r_ds cap base w₁ w₂ x₀.mem p.2),
+    by simpa only [PMF.map_comp, Function.comp_def] using hex,
+    by simpa only [PMF.map_comp, Function.comp_def] using hseed, fun q hq => ?_⟩
+  supp_cases hq with ⟨p, hp, rfl⟩
+  obtain ⟨heb, her, hdec, hem⟩ := henc p hp
+  obtain ⟨hr, hpot⟩ := hsp p hp
+  exact ⟨⟨heb, by dsimp only; rw [hdec]; exact her, by dsimp only; rw [hdec]; exact hr⟩,
+    by dsimp only; rw [hdec]; exact Nat.mul_le_mul_left _ hpot, hem⟩
+
 include hw₂ hC hparams_w₁ hfit₀_w₁ hin_cov hin_only hin_fit_w₂ in
 /-- Shared `baseZero`-indexed drop-in uniform wrapper lifting a randomized Resizable Word RAM
 `StateTransitionImpl` (starting at `srcBase = 0`) bidirectionally from width `w₁` to `w₂`
@@ -650,28 +687,9 @@ verbatim. -/
       exact rLane_arguments_fit (cert.arguments_fit o hv) (fun h => hin_fit_w₂ h o hv) hq
   encode_matches o regs := by
     cases baseZero <;> exact rLane_encode_matches cert.encode_matches o regs
-  init_exec {x₀} hx₀ hfr₀ hpar hfit₀ := by
-    let cap := oversampleCap C a
-    have hpar' : ∀ j, x₀.regs (rUniformInitParams cap P.initParams j) =
-        Fin.snoc (α := fun _ => ℕ) params w₁ j := by
-      cases baseZero <;> exact hpar
-    obtain ⟨ν, hex, ⟨hseed, hsp⟩, henc⟩ := rRandInit_exec (baseZero := baseZero) P.initParams params
-      P.initCode Prod.snd
-      (fun ν => (∀ θ, (ν.map Prod.fst) θ ≤ cert.seedSlack * cert.seedLaw s₀ θ) ∧
-        ∀ p ∈ ν.support, cert.rep p.1 s₀ p.2 ∧ cert.potential p.1 p.2 ≤ cert.initPotential)
-      hw₂ hC hbase hparams_w₁ hfit₀_w₁
-      (fun hxb hfr hp hf => let ⟨ν, he, hs, hq⟩ := cert.init_exec hxb hfr hp (by simpa using hf)
-        ⟨ν, by simpa using he, hs, fun p hp' => ⟨(hq p hp').1, (hq p hp').2.1⟩⟩)
-      hx₀ hfr₀ hpar' hfit₀
-    refine ⟨ν.map fun p => (p.1, rBidirEncode r_ds cap base w₁ w₂ x₀.mem p.2), ?_,
-      by simpa only [PMF.map_comp, Function.comp_def] using hseed, fun q hq => ?_⟩
-    · cases baseZero <;> simpa only [PMF.map_comp, Function.comp_def, Bool.false_eq_true,
-        ↓reduceIte, adjustRRandSubroutineCodeBaseZero, adjustRRandSubroutineCode] using hex
-    · supp_cases hq with ⟨p, hp, rfl⟩
-      obtain ⟨heb, her, hdec, hem⟩ := henc p hp
-      obtain ⟨hr, hpot⟩ := hsp p hp
-      exact ⟨⟨heb, by dsimp only; rw [hdec]; exact her, by dsimp only; rw [hdec]; exact hr⟩,
-        by dsimp only; rw [hdec]; exact Nat.mul_le_mul_left _ hpot, hem⟩
+  init_exec hx₀ hfr₀ hpar hfit₀ := by
+    cases baseZero <;>
+      exact rRandState_init_exec cert hw₂ hC hparams_w₁ hfit₀_w₁ _ hbase hx₀ hfr₀ hpar hfit₀
   step_exec o ν' hsingle hseed hsupp := by
     cases baseZero <;> exact rRandState_step_exec cert inRegs outRegs hw₂ hC hin_cov hin_only
       hpeak_w₁ hout_sat o ν' hsingle hseed hsupp
@@ -778,21 +796,6 @@ private theorem obliviousPeakFits_of_packed {Op : Type u} {base w₁ w₂ : ℕ}
     refine ⟨?_, ih h.2 fun hlt => (hg hlt).2⟩
     simpa using fits_src_of_packed_guard hw₂ h.1 fun hlt => by simpa using (hg hlt).1
 
-private theorem prefixExecSteps_snoc {Op : Type u} {Result : Op → Type v} {Latent : Type z}
-    {Data : Type*} {step : List Op → (o : Op) → Data → PMF (StepOutcome Latent (Result o) Data) →
-      ℝ≥0∞ → Prop} {p₁ p₂ : List Op} {o : Op} {ν₀ ν₁ : PMF (SeqOutcome Latent Result Data)}
-    {μ : SeqOutcome Latent Result Data → PMF (StepOutcome Latent (Result o) Data)}
-    {T : ℝ≥0∞} {T_s : SeqOutcome Latent Result Data → ℝ≥0∞}
-    (h : SeedCoupled.PrefixExecSteps step p₁ p₂ ν₀ ν₁ T)
-    (hs : ∀ t ∈ ν₁.support, step (p₁ ++ p₂) o t.data (μ t) (T_s t)) :
-    SeedCoupled.PrefixExecSteps step p₁ (p₂ ++ [o]) ν₀
-      (ν₁.bind fun t => (μ t).map (t.appendStep o)) (T + ∑' t, ν₁ t * T_s t) := by
-  induction h with
-  | nil _ => simpa using SeedCoupled.PrefixExecSteps.cons hs (.nil _ _)
-  | cons hst _ ih =>
-    simpa only [List.cons_append, List.append_assoc, add_assoc] using
-      SeedCoupled.PrefixExecSteps.cons hst (ih (by simpa [List.append_assoc] using hs))
-
 private theorem rObliv_prepare_rel {isExact : Bool} {C a r_ds k_init base w₁ w₂ : ℕ}
     {O : Type u} (P : SubroutineCode (wordBasis isExact) r_ds k_init)
     (inRegs outRegs : List (Fin r_ds)) (encode : O → Fin r_ds → ℕ) (o : O)
@@ -895,8 +898,12 @@ private theorem rObliv_steps_exec {isExact : Bool} {C a r_ds k_init base w₁ w�
       rUnpackExit (base := base) (w₁ := w₁) hw₂ outRegs (rBidirEncode r_ds cap base w₁ w₂ z.mem y)
     let μ' t' := (μ_step (lowerS t')).map fun q =>
       (⟨q.latent, exitOf t'.data q.data, q.result⟩ : StepOutcome ..)
-    have hts {t'} (ht' : t' ∈ ν'.support) :=
-      hstep (lowerS t') (hmap ▸ (PMF.mem_support_map_iff ..).mpr ⟨t', ht', rfl⟩)
+    have hmem {t'} (ht' : t' ∈ ν'.support) :=
+      hmap ▸ (PMF.mem_support_map_iff ..).mpr ⟨t', ht', rfl⟩
+    have hqm {t' q} (hq : q ∈ (μ_step (lowerS t')).support) :=
+      (PMF.mem_support_map_iff (p := μ_step (lowerS t')) (f := StepOutcome.data)
+        (b := q.data)).mpr ⟨q, hq, rfl⟩
+    have hts {t'} (ht' : t' ∈ ν'.support) := hstep (lowerS t') (hmem ht')
     have hprep {t'} (ht' : t' ∈ ν'.support) := rObliv_prepare_rel (isExact := isExact) (C := C)
       (a := a) P inRegs outRegs encode o hin_cov hin_only (hts ht').2.1
       (fun hlt => hin_fit_w₂ hlt o List.mem_cons_self) (hsupp' t' ht')
@@ -904,44 +911,21 @@ private theorem rObliv_steps_exec {isExact : Bool} {C a r_ds k_init base w₁ w�
       let ⟨_, hpb, hrelP, hfi, hupd⟩ := hprep ht'
       rRandBody_exec (isExact := isExact) (C := C) (a := a) inRegs outRegs hw₂ hC hpb hrelP hfi
         hpeak.1 (by simpa [hupd] using (hts ht').2.2.2.1)
-    have hq_ok {t'} (ht' : t' ∈ ν'.support) {q} (hq : q ∈ (μ_step (lowerS t')).support) :=
-      let hqm := (PMF.mem_support_map_iff (p := μ_step (lowerS t')) (f := StepOutcome.data)
-        (b := q.data)).mpr ⟨q, hq, rfl⟩
-      let ⟨hyb, hyr, hdy, hyout, hym⟩ := (hbody ht').2 q.data hqm
-      let ⟨hqb, ⟨_, hfr, _⟩, hdec, _⟩ := (hts ht').2.2.2.2 q hq
-      let ⟨hlo, hhi⟩ :=
-        packed_frontier_bounds (S := spaceBound (pref ++ [o])) hyr (by simpa using hfr)
-      let ⟨u, hu, hpf⟩ := SeedCoupled.PrefixExecSteps.transcript_prefix hrest <|
-        (PMF.mem_support_bind_iff ..).mpr ⟨lowerS t',
-          hmap ▸ (PMF.mem_support_map_iff ..).mpr ⟨t', ht', rfl⟩,
-          (PMF.mem_support_map_iff ..).mpr ⟨q, hq, rfl⟩⟩
-      And.intro hyb <|
-      And.intro (And.intro hlo (And.intro hhi
-        (rData_comap_castAdd r_ds cap _ ▸ hyr.data_rel).base_eq)) <|
-      And.intro (laneDecode_sat_eq (phys := (exitOf t'.data q.data).regs ∘ Fin.castAdd 3) hyout <|
-        hout_sat rfl hpre_steps (hmap ▸ (PMF.mem_support_map_iff ..).mpr ⟨t', ht', rfl⟩)
-          (by simpa using (hts ht').2.2.2.1) hqm hqb (by simpa using hfr) hdec
-          ((PMF.mem_support_map_iff ..).mpr ⟨u, hu, rfl⟩)
-          (hpf.subset (List.mem_append.mpr (.inr List.mem_cons_self)))) <|
-      And.intro hym <| And.intro (show rDecode r_ds cap base w₁ w₂ (exitOf t'.data q.data) = q.data
-        from hdy) hyr
     have hmap' : (ν'.bind fun t' => (μ' t').map (t'.appendStep o)).map lowerS =
         ν_cur.bind fun t => (μ_step t).map (t.appendStep o) := by
       rw [← hmap, PMF.bind_map, PMF.map_bind]
       refine Cslib.Probability.PMF.bind_congr_on_support ν' _ _ fun t' ht' => by
         simp only [Function.comp_apply, PMF.map_comp, μ']
-        exact Cslib.Probability.PMF.map_congr_on_support _ _ _ fun q hq => by
-          dsimp only [Function.comp_apply, lowerS, SeqOutcome.appendStep]
-          rw [(hq_ok ht' hq).2.2.2.2.1]
+        exact Cslib.Probability.PMF.map_congr_on_support _ _ _ fun q hq =>
+          congrArg (SeqOutcome.mk q.latent · (t'.transcript ++ [⟨o, q.result⟩]))
+            ((hbody ht').2 q.data (hqm hq)).2.2.1
     obtain ⟨νf', hrest', htr⟩ := ih (fun h o' ho => hin_fit_w₂ h o' (List.mem_cons_of_mem _ ho))
       (fun h => hout_sat (by simpa only [List.append_assoc, List.singleton_append] using h))
-      (prefixExecSteps_snoc hpre_steps fun t ht => by simpa only [List.nil_append] using hstep t ht)
+      (hpre_steps.snoc fun t ht => by simpa only [List.nil_append] using hstep t ht)
       hpeak.2 hmap' fun u hu => by
         supp_cases hu [μ'] with ⟨t', ht', ⟨q', ⟨q, hq, rfl⟩, rfl⟩⟩
-        exact ⟨(hq_ok ht' hq).1, by
-          dsimp only [SeqOutcome.appendStep]
-          rw [(hq_ok ht' hq).2.2.2.2.1]
-          exact (hq_ok ht' hq).2.2.2.2.2⟩
+        obtain ⟨hyb, hyr, hdy, _⟩ := (hbody ht').2 q.data (hqm hq)
+        exact ⟨hyb, hdy.symm ▸ hyr⟩
     refine ⟨νf', ?_, htr⟩
     convert Randomized.ExecSteps.cons (μ_step := μ')
       (T_step := fun t' => (F : ℝ≥0∞) * T_step (lowerS t') + (ov : ℝ≥0∞))
@@ -950,7 +934,17 @@ private theorem rObliv_steps_exec {isExact : Bool} {C a r_ds k_init base w₁ w�
           SubroutineCode.prepare, F, ov] using (hbody ht').1,
         fun q' hq' => by
           supp_cases hq' [μ'] with ⟨q, hq, rfl⟩
-          exact let ⟨hyb, hfr, hdec, hym, _⟩ := hq_ok ht' hq; ⟨hyb, hfr, hdec, hym⟩⟩) hrest'
+          obtain ⟨hyb, hyr, _, hyout, hym⟩ := (hbody ht').2 q.data (hqm hq)
+          obtain ⟨hqb, ⟨_, hfr, _⟩, hdec, _⟩ := (hts ht').2.2.2.2 q hq
+          obtain ⟨hlo, hhi⟩ :=
+            packed_frontier_bounds (S := spaceBound (pref ++ [o])) hyr (by simpa using hfr)
+          obtain ⟨u, hu, hpf⟩ := hrest.transcript_prefix <| (PMF.mem_support_bind_iff ..).mpr
+            ⟨lowerS t', hmem ht', (PMF.mem_support_map_iff ..).mpr ⟨q, hq, rfl⟩⟩
+          exact ⟨hyb, ⟨hlo, hhi, (rData_comap_castAdd r_ds cap _ ▸ hyr.data_rel).base_eq⟩,
+            laneDecode_sat_eq (phys := (exitOf t'.data q.data).regs ∘ Fin.castAdd 3) hyout <|
+              hout_sat rfl hpre_steps (hmem ht') (by simpa using (hts ht').2.2.2.1) (hqm hq) hqb
+                (by simpa using hfr) hdec ((PMF.mem_support_map_iff ..).mpr ⟨u, hu, rfl⟩)
+                (hpf.subset (List.mem_append.mpr (.inr List.mem_cons_self))), hym⟩⟩) hrest'
       using 1
     rw [show ∑' t', ν' t' * ((F : ℝ≥0∞) * T_step (lowerS t') + (ov : ℝ≥0∞)) =
       (F : ℝ≥0∞) * (∑' t, ν_cur t * T_step t) + (ov : ℝ≥0∞) by

@@ -33,9 +33,6 @@ represented states `cert.rep s x` and valid operations `D.valid s o` at fixed so
 
 ## Main definitions
 
-* `Cslib.DataStructure.WordRAM.Resizable.WordSize.rLane_input_cov`, `rLane_argMatch`,
-  `rLane_input_only`, `rLane_decode_congr`: shared `rLane` calling-convention adapter lemmas reused
-  by `Resizable.WordSizeRand`.
 * `Cslib.DataStructure.WordRAM.Resizable.WordSize.reduceRLaneBaseZero`: general base-zero
   register-count reduction adapter for any `rLane`-bridged certificate over `rBidirRegs r_ds C`.
 * `Cslib.DataStructure.WordRAM.Resizable.WordSize.adjustAndReduceRStateTransitionBaseZero`:
@@ -43,6 +40,12 @@ represented states `cert.rep s x` and valid operations `D.valid s o` at fixed so
   `Resizable.RegisterReduce.reduceResizableStateTransitionBaseZero`, paired with
   `adjustAndReduceRStateTransitionBaseZeroWithWidthRule` (eliminating the trailing `w₁` parameter
   back to `k_init`).
+
+## Main results
+
+* `Cslib.DataStructure.WordRAM.Resizable.WordSize.rLane_input_cov`, `rLane_argMatch`,
+  `rLane_input_only`, `rLane_decode_congr`: shared `rLane` calling-convention adapter lemmas reused
+  by `Resizable.WordSizeRand`.
 -/
 
 public section

@@ -418,7 +418,7 @@ abbrev rDetInitOverhead (r C k_init w₁ w₂ : ℕ) (baseZero : Bool := false) 
   rDetInitPrefixSteps r C k_init baseZero + rBidirOverhead r C w₁ w₂
 
 /-- Embed a fixed-register `bidirRegs r C` routine into `RCode .exact (rBidirRegs r C)`. -/
-def liftBidirR {r C : ℕ} (c : Code .exact (bidirRegs r C)) :
+@[expose] def liftBidirR {r C : ℕ} (c : Code .exact (bidirRegs r C)) :
     RCode .exact (rBidirRegs r C) :=
   RCode.ofCode (c.rename (Fin.castAdd 3))
 
