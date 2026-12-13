@@ -57,117 +57,32 @@ open scoped ENNReal
 private theorem unifFin_pow_sub_one_map {α : Type*} (w : ℕ) (f : ℕ → α) :
     ((ProbComp.unifFin (2 ^ (w - 1) - 1)).eval.map fun k => f k.val) =
       (PMF.uniformOfFintype (Fin (2 ^ (w - 1)))).map fun m => f m.val := by
-  classical
-  have heq : 2 ^ (w - 1) - 1 + 1 = 2 ^ (w - 1) := by
-    have := Nat.one_le_pow (w - 1) 2 (by omega)
-    omega
-  let e : Fin (2 ^ (w - 1) - 1 + 1) ≃ Fin (2 ^ (w - 1)) := finCongr heq
-  rw [ProbComp.eval_unifFin]
-  ext a
-  simp only [PMF.map_apply, PMF.uniformOfFintype_apply, Fintype.card_fin, heq]
-  exact e.tsum_eq fun m => if a = f m.val then ((2 ^ (w - 1) : ℕ) : ℝ≥0∞)⁻¹ else 0
+  rw [ProbComp.eval_unifFin, ← PMF.uniformOfFintype_map_equiv
+    (finCongr (Nat.sub_add_cancel Nat.one_le_two_pow)), PMF.map_comp]
+  rfl
 
-private theorem popcountFamily_op_eval {w r v : ℕ} {d : Data r}
-    (dst a0 a1 : Fin r) (h0 : d.regs a0 = w) (h1 : d.regs a1 = v) (hv : v < 2 ^ w)
-    (hfit : Fits w v.bitIndices.length) :
-    (capMixedOp 0 w (.alu (B := popcountFamily.toBasis .standard none none)
-      (Sum.inr ⟨0, by simp only [popcountFamily, zero_add, Order.lt_one_iff]⟩)
-      dst ![a0, a1])).eval w d = some (d.set dst v.bitIndices.length) := by
-  dsimp only [capMixedOp, Sum.map, Op.eval, MixedOpFamily.toBasis, extendBitOps, Basis.interp,
-    popcountFamily]
-  refine Option.bind_eq_some_iff.mpr ⟨v.bitIndices.length, ?_,
-    by simp only [Data.put_of_fits hfit]⟩
-  have hcap : Fin.addCases (m := popcountFamily.qCompat) (n := popcountFamily.qFriendly)
-      (fun _ => some 0) (fun _ => some w) ⟨0, by simp only [popcountFamily, zero_add,
-        Order.lt_one_iff]⟩ = some w := rfl
-  have hcond : Option.all (fun y => decide ((d.regs ∘ ![a0, a1]) 0 ≤ y))
-      (Fin.addCases (m := popcountFamily.qCompat) (n := popcountFamily.qFriendly)
-        (fun _ => some 0) (fun _ => some w) ⟨0, by simp only [popcountFamily, zero_add,
-          Order.lt_one_iff]⟩) = true ∧
-      (d.regs ∘ ![a0, a1]) 1 < 2 ^ (d.regs ∘ ![a0, a1]) 0 := by
-    rw [hcap]
-    refine ⟨by simp only [Nat.succ_eq_add_one, Nat.reduceAdd, Fin.isValue, Function.comp_apply,
-      Matrix.cons_val_zero, h0, Option.all_some, Std.le_refl, decide_true], ?_⟩
-    simp only [Function.comp_apply, Matrix.cons_val_one, Matrix.cons_val_zero, h0, h1]
-    exact hv
-  have hpc : ∀ (k₁ : ℕ) (x₁ : Fin (2 ^ k₁)), x₁.val = v →
-      popcountBitOp k₁ x₁ = v.bitIndices.length := by
-    rintro _ ⟨_, _⟩ rfl
-    rfl
-  exact (dite_eq_left_of_eq_true (eq_true hcond)).trans (congrArg some
-    (hpc _ _ (by simp only [Fin.isValue, Function.comp_apply, Matrix.cons_val_one,
-      Matrix.cons_val_fin_one, h1])))
-
-private theorem execCodeDistAvoid_op {B : Basis} {r lo hi w : ℕ} {o : Op B r} {x y : Data r}
-    (hw : opWritesOutside lo hi o x) (he : o.eval w x = some y) :
-    ExecCodeDistAvoid lo hi w (.op o) x (PMF.pure y) 1 := by
-  have ht : TraceExec w (.op o) x y 1 (o.probes x) := TraceExec.op he
-  have hout : ∀ a ∈ Probe.writes (o.probes x), a < lo ∨ hi ≤ a := by
-    intro a ha
-    cases o with
-    | store _ _ =>
-      simp only [Op.probes, Probe.writes, Finset.union_empty, Finset.mem_singleton] at ha
-      exact ha ▸ hw
-    | const | copy | load | alu => simp only [Op.probes, Probe.writes, Finset.notMem_empty] at ha
-  simpa only [Nat.cast_one] using ExecCodeDistAvoid.of_traceExec ht hout
-
-private theorem execCodeDistAvoid_seq_pure {B : Basis} {r lo hi w : ℕ} {c₁ c₂ : Code B r}
-    {x y : Data r} {μ : PMF (Data r)} {T₁ T₂ : ℝ≥0∞}
-    (h₁ : ExecCodeDistAvoid lo hi w c₁ x (PMF.pure y) T₁)
-    (h₂ : ExecCodeDistAvoid lo hi w c₂ y μ T₂) :
-    ExecCodeDistAvoid lo hi w (.seq c₁ c₂) x μ (T₁ + T₂) := by
-  have hseq := h₁.seq (μ₂ := fun _ => μ) (T₂ := fun _ => T₂) fun z hz => by
-    simp only [PMF.support_pure, Set.mem_singleton_iff] at hz
-    exact hz ▸ h₂
-  simpa only [PMF.pure_bind, PMF.pure_apply, ite_mul, zero_mul, tsum_ite_eq, one_mul] using hseq
-
-private theorem execCodeDistAvoid_rand {B : Basis} {r lo hi w : ℕ} {dst src : Fin r} {x : Data r}
-    (hf : Fits w (x.regs src)) :
-    ExecCodeDistAvoid lo hi w (.rand dst src : Code B r) x
-      ((ProbComp.unifFin (x.regs src)).eval.map fun k => x.set dst k.val) 1 := by
-  classical
-  let m0 : ProbComp (Data r) :=
-    (fun k : Fin (x.regs src + 1) => x.set dst k.val) <$> ProbComp.unifFin (x.regs src)
-  let m : ProbComp (Data r × ℕ) := (fun y : Data r => (y, 1)) <$> m0
-  have hr : ExecRandAvoid (B := B) lo hi w (.rand dst src) x m := by
-    refine _root_.Cslib.Program.ExecRand.op (I := avoidInstructionSet lo hi w B r)
-      (evalRand := evalGenericOpAvoid lo hi w) (o := .inr ⟨dst, src⟩) ?_
-    simp only [m0, evalGenericOpAvoid, evalGenericOp, hf, ↓reduceIte]
-    rfl
-  have h1 : (Prod.fst <$> m).eval =
-      ((ProbComp.unifFin (x.regs src)).eval.map fun k => x.set dst k.val) := by
-    simp only [Functor.map_map, ProbComp.eval_map, ProbComp.eval_unifFin, m, m0]
-  have h2 : m.expect (fun z => (z.2 : ℝ≥0∞)) = 1 := by
-    simp only [Functor.map_map, ProbComp.expect_map, Nat.cast_one, ProbComp.expect_const, m, m0]
-  exact h1 ▸ h2 ▸ ExecCodeDistBy.of_execRand hr
-
-private theorem execCodeDistAvoid_cap_alu_inl {F : MixedOpFamily} {r lo hi w : ℕ}
+private theorem execCodeDistAvoid_cap_alu_inl {F : MixedOpFamily} {Lc Lf r lo hi w : ℕ}
     (f : StandardOp) (dst : Fin r) (args : Fin (Basis.standard.Arity f) → Fin r)
     {x y : Data r} (he : (Op.alu (B := .standard) f dst args).eval w x = some y) :
     ExecCodeDistAvoid lo hi w
-      (.op (capMixedOp (F := F) (B := .standard) 0 w (.alu (.inl f) dst args)))
+      (.op (capMixedOp (F := F) (B := .standard) Lc Lf (.alu (.inl f) dst args)))
       x (PMF.pure y) 1 :=
-  execCodeDistAvoid_op trivial he
+  ExecCodeDistAvoid.op trivial he
 
-private theorem execCodeDistAvoid_const {B : Basis} {r lo hi w : ℕ}
-    (dst : Fin r) (v : ℕ) {x : Data r} (hf : Fits w v) :
-    ExecCodeDistAvoid lo hi w (.op (.const dst v) : Code B r) x (PMF.pure (x.set dst v)) 1 :=
-  execCodeDistAvoid_op trivial (by simp only [Op.eval, Data.put_of_fits hf])
-
-private theorem execCodeDistAvoid_cap_width {F : MixedOpFamily} {r lo hi w : ℕ}
+private theorem execCodeDistAvoid_cap_width {F : MixedOpFamily} {Lc Lf r lo hi w : ℕ}
     (dst : Fin r) {x : Data r} :
     ExecCodeDistAvoid lo hi w
-      (.op (capMixedOp (F := F) (B := .standard) 0 w (.alu (.inl .width) dst Fin.elim0)))
+      (.op (capMixedOp (F := F) (B := .standard) Lc Lf (.alu (.inl .width) dst Fin.elim0)))
       x (PMF.pure (x.set dst w)) 1 :=
   execCodeDistAvoid_cap_alu_inl .width dst Fin.elim0 (by
     simp only [Op.eval, StandardOp.eval, Data.put, Fits, Option.bind_eq_bind, Option.bind_some,
       Nat.lt_two_pow_self, ↓reduceIte])
 
-private theorem execCodeDistAvoid_cap_bin {F : MixedOpFamily} {r lo hi w val : ℕ}
+private theorem execCodeDistAvoid_cap_bin {F : MixedOpFamily} {Lc Lf r lo hi w val : ℕ}
     (f : BinOp) (dst a0 a1 : Fin r) {x : Data r}
     (hv : f.eval (x.regs a0) (x.regs a1) = val) (hf : Fits w val) :
     ExecCodeDistAvoid lo hi w
-      (.op (capMixedOp (F := F) (B := .standard) 0 w (.alu (.inl (.bin f)) dst ![a0, a1])))
+      (.op (capMixedOp (F := F) (B := .standard) Lc Lf (.alu (.inl (.bin f)) dst ![a0, a1])))
       x (PMF.pure (x.set dst val)) 1 :=
   execCodeDistAvoid_cap_alu_inl (.bin f) dst ![a0, a1] (by
     change Data.put w x dst (f.eval (x.regs a0) (x.regs a1)) = some (x.set dst val)
@@ -268,12 +183,12 @@ private theorem filter_init_post {lo hi w base : ℕ} (hdis : hi ≤ base) (d0 :
   rcases (PMF.mem_support_map_iff _ _ _).mp hy with ⟨m, _, rfl⟩
   have hr4 : (d0.set 0 m.val).regs 4 = base := hb
   refine ExecCodeDistBy.mono (T := (1 : ℝ≥0∞) + (1 + 1)) ?_ (by norm_num)
-  exact execCodeDistAvoid_seq_pure
-    (execCodeDistAvoid_op (o := .store 4 0)
+  exact ExecCodeDistBy.seq_pure
+    (ExecCodeDistAvoid.op (o := .store 4 0)
       (y := (d0.set 0 m.val).write base ((d0.set 0 m.val).regs 0)) (Or.inr (hr4 ▸ hdis))
       (by simp only [Op.eval, Fin.isValue, hr4, Data.set_regs, Function.update_self]))
-    (execCodeDistAvoid_seq_pure (execCodeDistAvoid_const 0 0 (fits_zero w))
-      (execCodeDistAvoid_const 2 0 (fits_zero w)))
+    (ExecCodeDistBy.seq_pure (ExecCodeDistAvoid.const 0 0 (fits_zero w))
+      (ExecCodeDistAvoid.const 2 0 (fits_zero w)))
 
 private theorem filter_initSetup_exec {lo hi w base : ℕ} (hw : 1 ≤ w)
     (hdis : hi ≤ base) {x₁ : Data 6} (hx₁ : x₁.Bounded w) (hb : x₁.regs 4 = base) :
@@ -297,7 +212,7 @@ private theorem filter_initSetup_exec {lo hi w base : ℕ} (hw : 1 ≤ w)
       lo hi w (.rand 0 2) d0
       ((PMF.uniformOfFintype (Fin (2 ^ (w - 1)))).map fun m => d0.set 0 m.val) 1 := by
     rw [← unifFin_pow_sub_one_map, ← hr2]
-    exact execCodeDistAvoid_rand (hr2.symm ▸ hsub)
+    exact ExecCodeDistAvoid.rand (hr2.symm ▸ hsub)
   let tailStep (y : Data 6) : Data 6 := ((y.write base (y.regs 0)).set 0 0).set 2 0
   have hrand_post := (hrand.seq (filter_init_post hdis d0 hb)).mono
     (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
@@ -306,14 +221,14 @@ private theorem filter_initSetup_exec {lo hi w base : ℕ} (hw : 1 ≤ w)
         fun y => PMF.pure (tailStep y)) (1 + (1 + (1 + (1 + (1 + (1 + (1 + 3))))))) := by
     dsimp only [popcountFilterProg, capMixedCode, Cslib.Program.Code.map, Sum.elim,
       Function.comp_def, Sum.map, id]
-    exact execCodeDistAvoid_seq_pure (execCodeDistAvoid_cap_width 0)
-      (execCodeDistAvoid_seq_pure (execCodeDistAvoid_const 2 1 (Nat.one_lt_two_pow (by omega)))
-      (execCodeDistAvoid_seq_pure (execCodeDistAvoid_cap_bin .sub 0 0 2
+    exact ExecCodeDistBy.seq_pure (execCodeDistAvoid_cap_width 0)
+      (ExecCodeDistBy.seq_pure (ExecCodeDistAvoid.const 2 1 (Nat.one_lt_two_pow (by omega)))
+      (ExecCodeDistBy.seq_pure (execCodeDistAvoid_cap_bin .sub 0 0 2
         rfl ((Nat.sub_le w 1).trans_lt Nat.lt_two_pow_self))
-      (execCodeDistAvoid_seq_pure (execCodeDistAvoid_cap_bin .shiftLeft 2 2 0
+      (ExecCodeDistBy.seq_pure (execCodeDistAvoid_cap_bin .shiftLeft 2 2 0
         ((Nat.shiftLeft_eq 1 (w - 1)).trans (one_mul _)) hlt)
-      (execCodeDistAvoid_seq_pure (execCodeDistAvoid_const 0 1 (Nat.one_lt_two_pow (by omega)))
-      (execCodeDistAvoid_seq_pure (execCodeDistAvoid_cap_bin .sub 2 2 0 rfl hsub) hrand_post)))))
+      (ExecCodeDistBy.seq_pure (ExecCodeDistAvoid.const 0 1 (Nat.one_lt_two_pow (by omega)))
+      (ExecCodeDistBy.seq_pure (execCodeDistAvoid_cap_bin .sub 2 2 0 rfl hsub) hrand_post)))))
   have hdm : (((PMF.uniformOfFintype (Fin (2 ^ (w - 1)))).map fun m => d0.set 0 m.val).bind
       fun y => PMF.pure (tailStep y)) = (PMF.uniformOfFintype (Fin (2 ^ (w - 1)))).map d_m := by
     rw [PMF.bind_map]
@@ -340,27 +255,21 @@ private theorem filter_step_exec {lo hi w base : ℕ} (hw : 1 ≤ w)
   have hp4 : prep.regs 4 = base := hd4
   dsimp only [popcountFilterProg, capMixedCode, Cslib.Program.Code.map, Sum.elim, Function.comp_def,
     Sum.map]
-  have s1 : ExecCodeDistAvoid (B := popcountFamily.toBasis .standard (some 0) (some w))
-      lo hi w (.op (capMixedOp 0 w (.load 2 4))) prep (PMF.pure (prep.set 2 m.val)) 1 :=
-    execCodeDistAvoid_op trivial
-      (by simp only [Op.eval, capMixedOp, Fin.isValue, hp4,
-        show prep.mem base = m.val from hd_base])
-  have s4 : ExecCodeDistAvoid (B := popcountFamily.toBasis .standard (some 0) (some w))
-      lo hi w (.op (capMixedOp 0 w (.alu (.inr ⟨0, Nat.zero_lt_one⟩) 0 ![2, 0])))
-      (((prep.set 2 m.val).set 0 (x ^^^ m.val)).set 2 w)
-      (PMF.pure ((((prep.set 2 m.val).set 0 (x ^^^ m.val)).set 2 w).set 0
-        (x ^^^ m.val).bitIndices.length)) 1 :=
-    execCodeDistAvoid_op trivial (popcountFamily_op_eval 0 2 0 rfl rfl hxm_lt hpop_fit)
-  have hseq := execCodeDistAvoid_seq_pure s1
-    (execCodeDistAvoid_seq_pure (execCodeDistAvoid_cap_bin (F := popcountFamily) (.xor) 0 0 2
-      (congrArg (· ^^^ m.val) (rfl : prep.regs 0 = x)) hxm_lt)
-    (execCodeDistAvoid_seq_pure (execCodeDistAvoid_cap_width 2)
-    (execCodeDistAvoid_seq_pure s4 (execCodeDistAvoid_const 2 0 (fits_zero w)))))
   have hfin : ((((prep.set 2 m.val).set 0 (x ^^^ m.val)).set 2 w).set 0
       (x ^^^ m.val).bitIndices.length).set 2 0 =
       (prep.set 0 (x ^^^ m.val).bitIndices.length).set 2 0 :=
     Data.ext (funext fun i => by fin_cases i <;> rfl) rfl
-  exact (hfin ▸ hseq).mono (by norm_num)
+  refine ExecCodeDistBy.mono (T := (1 : ℝ≥0∞) + (1 + (1 + (1 + 1)))) ?_ (by norm_num)
+  rw [← hfin]
+  exact ExecCodeDistBy.seq_pure (ExecCodeDistAvoid.op trivial (by
+      simp only [Op.eval, capMixedOp, Fin.isValue, hp4,
+        show prep.mem base = m.val from hd_base]))
+    (ExecCodeDistBy.seq_pure (execCodeDistAvoid_cap_bin (F := popcountFamily) (.xor) 0 0 2
+      (x := prep.set 2 m.val) (val := x ^^^ m.val) rfl hxm_lt)
+    (ExecCodeDistBy.seq_pure (execCodeDistAvoid_cap_width 2)
+    (ExecCodeDistBy.seq_pure (ExecCodeDistAvoid.op trivial
+      (popcountFamily_op_eval 0 2 0 (le_refl w) rfl rfl hxm_lt hpop_fit))
+    (ExecCodeDistAvoid.const 2 0 (fits_zero w)))))
 
 private def filterStepData (w x : ℕ) (d : Data 6) (m : Fin (2 ^ (w - 1))) : Data 6 :=
   let prep := (capSubroutine 0 w popcountFilterProg).prepare filterEncode
@@ -380,44 +289,6 @@ private theorem filterStepData_bounded {w x : ℕ} (hw : 1 ≤ w) (hx_lt : x < 2
   let hbd_in := (capSubroutine 0 w popcountFilterProg).prepare_bounded filterEncode hd
     (filter_input_fit hx_lt)
   ((hbd_in.set (filter_xor_fit hw hx_lt m).2).set (fits_zero w))
-
-private theorem filter_step_single {lo hi w base : ℕ} (hw : 1 ≤ w) {x : ℕ} (hx_lt : x < 2 ^ w)
-    (d_m : Fin (2 ^ (w - 1)) → Data 6)
-    (hm : ∀ m, (d_m m).Bounded w ∧ (d_m m).regs 4 = base ∧ (d_m m).mem base = m.val)
-    (tr : Fin (2 ^ (w - 1)) → List (Sigma (popcountFilterSpec w).Result)) :
-    let μ_step (t : SeqOutcome (Fin (2 ^ (w - 1))) (popcountFilterSpec w).Result (Data 6)) :
-        PMF (StepOutcome (Fin (2 ^ (w - 1)))
-          ((popcountFilterSpec w).Result (PopcountFilterOp.query x)) (Data 6)) :=
-      PMF.pure
-        ⟨t.latent, filterStepData w x t.data t.latent, (x ^^^ t.latent.val).bitIndices.length⟩
-    ∀ t ∈ ((PMF.uniformOfFintype (Fin (2 ^ (w - 1)))).map fun m =>
-        (⟨m, d_m m, tr m⟩ : SeqOutcome _ _ (Data 6))).support,
-      t.data.Bounded w ∧ (∀ i, (capSubroutine 0 w popcountFilterProg).input i = true →
-        Fits w (filterEncode (.query x) i)) ∧
-      ((capSubroutine 0 w popcountFilterProg).prepare
-        filterEncode (PopcountFilterOp.query x) t.data).Bounded w ∧
-      ExecCodeDistAvoid lo hi w (capSubroutine 0 w popcountFilterProg).code
-        ((capSubroutine 0 w popcountFilterProg).prepare
-          filterEncode (PopcountFilterOp.query x) t.data)
-        ((μ_step t).map StepOutcome.data) 5 ∧
-      ∀ q ∈ (μ_step t).support, q.data.Bounded w ∧
-        filterDecode (PopcountFilterOp.query x) q.data.regs = some q.result ∧
-        Modifies (Block.mk base 1).footprint t.data.mem q.data.mem := by
-  intro μ_step t ht
-  rcases (PMF.mem_support_map_iff _ _ _).mp ht with ⟨m, _, rfl⟩
-  obtain ⟨hmb, hm4, hmbv⟩ := hm m
-  have hfin := filter_input_fit hx_lt
-  have hbd_in := (capSubroutine 0 w popcountFilterProg).prepare_bounded filterEncode hmb hfin
-  refine ⟨hmb, hfin, hbd_in, ?_, fun q hq => ?_⟩
-  · rw [show (μ_step ⟨m, d_m m, tr m⟩).map StepOutcome.data =
-        PMF.pure (filterStepData w x (d_m m) m) from by
-      simp only [PMF.map, Function.comp_def, PMF.pure_bind, μ_step]]
-    exact filter_step_exec hw hx_lt m hm4 hmbv
-  · simp only [μ_step, PMF.support_pure, Set.mem_singleton_iff] at hq
-    subst hq
-    exact ⟨filterStepData_bounded hw hx_lt hmb m, by
-      dsimp only [filterDecode, popcountFilterSpec, filterStepData, Data.set]
-      update_simp, fun _ _ => rfl⟩
 
 private theorem filter_steps_avoid {lo hi w base : ℕ} (hw : 1 ≤ w) (ops : List PopcountFilterOp)
     (hval : (popcountFilterSpec w).ValidOpSeq ops)
@@ -441,9 +312,8 @@ private theorem filter_steps_avoid {lo hi w base : ℕ} (hw : 1 ≤ w) (ops : Li
   | cons o os ih =>
     rcases o with ⟨x⟩
     have hx_lt : x < 2 ^ w := hval (.query x) List.mem_cons_self
-    let d_m' : Fin (2 ^ (w - 1)) → Data 6 := fun m => filterStepData w x (d_m m) m
-    let tr' : Fin (2 ^ (w - 1)) → List (Sigma (popcountFilterSpec w).Result) :=
-      fun m => tr m ++ [⟨.query x, (x ^^^ m.val).bitIndices.length⟩]
+    let d_m' := fun m => filterStepData w x (d_m m) m
+    let tr' := fun m => tr m ++ [⟨PopcountFilterOp.query x, (x ^^^ m.val).bitIndices.length⟩]
     have hm' : ∀ m, (d_m' m).Bounded w ∧ (d_m' m).regs 4 = base ∧ (d_m' m).mem base = m.val := by
       intro m
       obtain ⟨hmb, hm4, hmbv⟩ := hm m
@@ -474,8 +344,22 @@ private theorem filter_steps_avoid {lo hi w base : ℕ} (hw : 1 ≤ w) (ops : Li
       norm_cast
       simp only [List.length_cons, Nat.mul_succ, Nat.add_comm]
     refine ⟨ν_fin, hcost ▸ Randomized.ExecStepsBy.cons (μ_step := μ_step) (T_step := fun _ => 5)
-      (filter_step_single hw hx_lt d_m hm tr) (hν₁ ▸ hst_tail), htr_tail.trans ?_⟩
-    simp only [tr', List.map_cons, List.append_assoc, List.singleton_append]
+      (fun t ht => ?_) (hν₁ ▸ hst_tail), htr_tail.trans ?_⟩
+    · rcases (PMF.mem_support_map_iff _ _ _).mp ht with ⟨m, _, rfl⟩
+      obtain ⟨hmb, hm4, hmbv⟩ := hm m
+      have hfin := filter_input_fit hx_lt
+      refine ⟨hmb, hfin, (capSubroutine 0 w popcountFilterProg).prepare_bounded _ hmb hfin, ?_,
+        fun q hq => ?_⟩
+      · rw [show (μ_step ⟨m, d_m m, tr m⟩).map StepOutcome.data =
+            PMF.pure (filterStepData w x (d_m m) m) from by
+          simp only [PMF.map, Function.comp_def, PMF.pure_bind, μ_step]]
+        exact filter_step_exec hw hx_lt m hm4 hmbv
+      · simp only [μ_step, PMF.support_pure, Set.mem_singleton_iff] at hq
+        subst hq
+        exact ⟨filterStepData_bounded hw hx_lt hmb m, by
+          dsimp only [filterDecode, popcountFilterSpec, filterStepData, Data.set]
+          update_simp, fun _ _ => rfl⟩
+    · simp only [tr', List.map_cons, List.append_assoc, List.singleton_append]
 
 private theorem filterRaw_clear_nodup (w : ℕ) :
     [(capSubroutine 0 w popcountFilterProg).curReg,
