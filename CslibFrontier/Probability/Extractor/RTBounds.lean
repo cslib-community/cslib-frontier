@@ -80,7 +80,7 @@ corresponding to Radhakrishnan and Ta-Shma [RadhakrishnanTaShma2000] (*SIAM J. D
 5. **Seed-length and threshold sharpness (inline boundary examples):**
    `ext x s = s` (`M = D`) is a `(0, 0)`-extractor, showing `D < M` is necessary for weak bounds,
    and `ext x () = true` (`D = 1`, `M = 2`, where `2 * D ≤ M` holds while `D ≤ (1 - ε) * M / 2`
-   and `4 * D ≤ M` fail) shows non-strict `ε = 1 / 2` escapes the `2 * D ≤ M` bounds.
+   and `4 * D ≤ M` fail) shows non-strict `ε = 1 / 2` escapes the `2 * D ≤ M` seed bounds.
 
 ## Main definitions
 
@@ -529,6 +529,22 @@ theorem disperser_seed_lower_bound [Fintype Input] [Nonempty Input] [Fintype See
     rw [Real.log_exp] at hlog
     exact (div_le_iff₀ (by positivity : (0 : ℝ) < 32 * ε)).mpr (by linarith)
 
+private lemma disperser_one_sub_mul_le [Fintype Input] [Fintype Seed] [Fintype Output]
+    [DecidableEq Output] {disp : Input → Seed → Output} {K : ℕ} {ε : ℝ}
+    (hdisp : IsDisperser disp K ε) (hKN : K ≤ Fintype.card Input) :
+    (1 - ε) * Fintype.card Output ≤ (K : ℝ) * Fintype.card Seed := by
+  obtain ⟨A, -, hAcard⟩ := Finset.exists_subset_card_eq
+    (by simpa only [Finset.card_univ] using hKN : K ≤ (Finset.univ : Finset Input).card)
+  have hlb := hdisp A hAcard.ge
+  have hub_nat : (A.biUnion fun x => Finset.univ.image (disp x)).card ≤ K * Fintype.card Seed := by
+    calc (A.biUnion fun x => Finset.univ.image (disp x)).card
+        ≤ ∑ x ∈ A, (Finset.univ.image (disp x)).card := Finset.card_biUnion_le
+      _ ≤ ∑ _x ∈ A, Fintype.card Seed :=
+          Finset.sum_le_sum fun x _ => Finset.card_image_le.trans
+            (by simp only [Finset.card_univ, le_refl])
+      _ = K * Fintype.card Seed := by rw [Finset.sum_const, hAcard, smul_eq_mul]
+  exact hlb.trans (by exact_mod_cast hub_nat)
+
 /-- Non-asymptotic disperser seed lower bound `log (N / K) / log (2 / (1 - ε)) < D` for the
 `0 ≤ ε < 1` regime under `D ≤ (1 - ε) * M / 2`, covering the `1 / 2 ≤ ε < 1` high-error branch of
 [RadhakrishnanTaShma2000, Theorem 1.5(a), p. 4; App. A, pp. 15–16] (where
@@ -550,15 +566,9 @@ theorem disperser_seed_lower_bound_high_error [Fintype Input] [Nonempty Input] [
   rcases Nat.eq_zero_or_pos D with hD0 | hDpos
   · have hNK : N < K := by
       by_contra hle
-      push Not at hle
-      obtain ⟨A, -, hAcard⟩ := Finset.exists_subset_card_eq
-        (by simpa only [Finset.card_univ] using hle : K ≤ (Finset.univ : Finset Input).card)
-      have hlb := hdisp A hAcard.ge
-      have hempty : (Finset.univ : Finset Seed) = ∅ := Finset.card_eq_zero.mp hD0
-      have hbi : (A.biUnion fun x => Finset.univ.image (disp x)) = ∅ :=
-        Finset.eq_empty_iff_forall_notMem.mpr fun y hy => by simp [hempty] at hy
-      rw [hbi, Finset.card_empty, Nat.cast_zero] at hlb
-      nlinarith
+      have h := disperser_one_sub_mul_le hdisp (not_lt.mp hle)
+      rw [show Fintype.card Seed = 0 from hD0, Nat.cast_zero, mul_zero] at h
+      nlinarith [mul_pos h1sub hMpos]
     have hlog_neg : Real.log ((N : ℝ) / K) < 0 :=
       Real.log_neg (div_pos hNpos (by cast_linarith))
         ((div_lt_one (by cast_linarith)).mpr (by exact_mod_cast hNK))
@@ -591,22 +601,6 @@ theorem disperser_seed_lower_bound_high_error [Fintype Input] [Nonempty Input] [
     rw [Real.log_pow] at hlog
     exact (div_lt_iff₀ hden_pos).mpr hlog
 
-private lemma disperser_one_sub_mul_le [Fintype Input] [Fintype Seed] [Fintype Output]
-    [DecidableEq Output] {disp : Input → Seed → Output} {K : ℕ} {ε : ℝ}
-    (hdisp : IsDisperser disp K ε) (hKN : K ≤ Fintype.card Input) :
-    (1 - ε) * Fintype.card Output ≤ (K : ℝ) * Fintype.card Seed := by
-  obtain ⟨A, -, hAcard⟩ := Finset.exists_subset_card_eq
-    (by simpa only [Finset.card_univ] using hKN : K ≤ (Finset.univ : Finset Input).card)
-  have hlb := hdisp A hAcard.ge
-  have hub_nat : (A.biUnion fun x => Finset.univ.image (disp x)).card ≤ K * Fintype.card Seed := by
-    calc (A.biUnion fun x => Finset.univ.image (disp x)).card
-        ≤ ∑ x ∈ A, (Finset.univ.image (disp x)).card := Finset.card_biUnion_le
-      _ ≤ ∑ _x ∈ A, Fintype.card Seed :=
-          Finset.sum_le_sum fun x _ => Finset.card_image_le.trans
-            (by simp only [Finset.card_univ, le_refl])
-      _ = K * Fintype.card Seed := by rw [Finset.sum_const, hAcard, smul_eq_mul]
-  exact hlb.trans (by exact_mod_cast hub_nat)
-
 private lemma disperser_dual_choose_bound [Fintype Input] [Fintype Seed] [Fintype Output]
     [DecidableEq Output] {disp : Input → Seed → Output} {K : ℕ} {ε : ℝ}
     (hdisp : IsDisperser disp K ε) (hMpos : 1 ≤ Fintype.card Output) :
@@ -624,32 +618,22 @@ private lemma disperser_dual_choose_bound [Fintype Input] [Fintype Seed] [Fintyp
   have hedge : ∑ y : Output, (nbr y).card ≤ N * D := by
     simp only [nbr, Finset.card_filter]
     rw [Finset.sum_comm]
-    refine (Finset.sum_le_sum fun x _ => ?_).trans_eq
-      (by rw [Finset.sum_const, Finset.card_univ, smul_eq_mul])
+    refine (Finset.sum_le_card_nsmul _ _ D fun x _ => ?_).trans_eq (by simp [N])
     rw [← Finset.card_filter, Finset.filter_mem_eq_inter, Finset.univ_inter]
     exact Finset.card_image_le.trans (by simp only [Finset.card_univ, le_refl, D])
   set H := Finset.univ.filter fun y : Output => (nbr y).card ≤ D'
-  have hH_ge : M ≤ 2 * H.card := by
-    have hcomp_sum : Hᶜ.card * (2 * N * D + 1) ≤ M * (N * D) := by
-      refine (by rw [Finset.sum_const, smul_eq_mul] :
-        Hᶜ.card * (2 * N * D + 1) = ∑ _y ∈ Hᶜ, (2 * N * D + 1)).trans_le ?_
-      refine (Finset.sum_le_sum fun y hy =>
-        (show 2 * N * D + 1 ≤ M * (D' + 1) from
-          Nat.lt_mul_div_succ (2 * N * D) (by omega)).trans
-          (Nat.mul_le_mul_left M (not_le.mp (by simpa [H] using Finset.mem_compl.mp hy)))).trans ?_
-      rw [← Finset.mul_sum]
-      exact Nat.mul_le_mul_left M
-        ((Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _).trans hedge)
-    have hcompl_le : 2 * Hᶜ.card ≤ M := by
-      rcases Nat.eq_zero_or_pos (N * D) with hND | hND
-      · nlinarith
-      · exact Nat.le_of_mul_le_mul_right (by nlinarith : 2 * Hᶜ.card * (N * D) ≤ M * (N * D)) hND
-    linarith [Finset.card_add_card_compl H]
+  have hcomp : Hᶜ.card * (D' + 1) ≤ N * D := by
+    have h := Finset.card_nsmul_le_sum Hᶜ (fun y => (nbr y).card) (D' + 1)
+      fun y hy => not_le.mp (by simpa [H] using hy)
+    rw [smul_eq_mul] at h
+    exact h.trans ((Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _).trans hedge)
+  have hlt : 2 * N * D < M * (D' + 1) := Nat.lt_mul_div_succ _ (by omega)
+  have hH_ge : M ≤ 2 * H.card := by nlinarith [Finset.card_add_card_compl H]
   set P := (Finset.univ : Finset Input).powersetCard K
   have hupper : ∑ T ∈ P, (H.filter fun y => Disjoint (nbr y) T).card ≤
       ⌊ε * M⌋₊ * Nat.choose N K := by
-    refine (Finset.sum_le_sum fun T hT => ?_).trans_eq
-      (by rw [Finset.sum_const, smul_eq_mul, Finset.card_powersetCard, Finset.card_univ, mul_comm])
+    refine (Finset.sum_le_card_nsmul _ _ ⌊ε * M⌋₊ fun T hT => ?_).trans_eq
+      (by simp [P, N, mul_comm])
     refine ((Finset.card_le_card (fun y hy => by
       rw [Finset.mem_compl, Finset.mem_biUnion]
       rintro ⟨x, hxT, hxy⟩
@@ -661,16 +645,14 @@ private lemma disperser_dual_choose_bound [Fintype Input] [Fintype Seed] [Fintyp
     linarith [hdisp T (Finset.mem_powersetCard.mp hT).2.ge]
   have hlower : H.card * Nat.choose (N - D') K ≤
       ∑ T ∈ P, (H.filter fun y => Disjoint (nbr y) T).card := by
-    rw [show ∑ T ∈ P, (H.filter fun y => Disjoint (nbr y) T).card =
-        ∑ y ∈ H, (P.filter fun T => Disjoint (nbr y) T).card by
-      simp only [Finset.card_filter]
-      exact Finset.sum_comm]
-    refine (show H.card * Nat.choose (N - D') K = ∑ _y ∈ H, Nat.choose (N - D') K by
-      rw [Finset.sum_const, smul_eq_mul]).trans_le (Finset.sum_le_sum fun y hy => ?_)
-    rw [show (P.filter fun T => Disjoint (nbr y) T) = (nbr y)ᶜ.powersetCard K by
-        ext T
-        simp only [P, Finset.mem_filter, Finset.mem_powersetCard, Finset.subset_univ, true_and,
-          Finset.subset_compl_iff_disjoint_left, and_comm],
+    simp only [Finset.card_filter]
+    rw [Finset.sum_comm, ← smul_eq_mul]
+    refine Finset.card_nsmul_le_sum _ _ _ fun y hy => ?_
+    rw [← Finset.card_filter, show (P.filter fun T => Disjoint (nbr y) T) =
+        (nbr y)ᶜ.powersetCard K by
+      ext T
+      simp only [P, Finset.mem_filter, Finset.mem_powersetCard, Finset.subset_univ, true_and,
+        Finset.subset_compl_iff_disjoint_left, and_comm],
       Finset.card_powersetCard, Finset.card_compl]
     exact Nat.choose_le_choose K (Nat.sub_le_sub_left (Finset.mem_filter.mp hy).2 N)
   nlinarith
@@ -688,57 +670,48 @@ theorem disperser_entropy_loss_lower_bound [Fintype Input] [Fintype Seed] [Finty
   set M := Fintype.card Output
   have hMpos_nat : 1 ≤ M := Fintype.card_pos
   have hMpos : (0 : ℝ) < M := by cast_linarith
-  by_cases hε1 : 1 ≤ ε
-  · exact le_trans (div_nonpos_of_nonpos_of_nonneg
-      (Real.log_nonpos (by positivity) ((div_le_one (by linarith)).mpr hε1)) (by norm_num))
-      (by positivity)
-  · push Not at hε1
-    by_cases hε4 : 1 / 4 < ε
-    · have h1sub_le : 1 - ε ≤ (D : ℝ) * K / M :=
-        (le_div_iff₀ hMpos).mpr (by linarith [disperser_one_sub_mul_le hdisp (by omega)])
-      have h1 := Real.log_le_sub_one_of_pos (show (0 : ℝ) < 1 / ε by positivity)
-      have h2 : 1 / ε - 1 ≤ 4 * (1 - ε) := by
-        rw [div_sub_one (by linarith), div_le_iff₀ (by linarith)]
-        nlinarith
-      linarith
-    · have hε_le : ε ≤ 1 / 4 := not_lt.mp hε4
-      have hKpos_nat : 1 ≤ K := by
-        by_contra h0
-        have h := hdisp ∅ (by omega)
-        simp only [Finset.biUnion_empty, Finset.card_empty, Nat.cast_zero] at h
-        nlinarith
-      have hNpos : (0 : ℝ) < N := by cast_linarith
-      set D' := 2 * N * D / M
-      have h2D' : 2 * D' ≤ N := Nat.le_of_mul_le_mul_left (by
-        have hmul : M * D' ≤ 2 * N * D := Nat.mul_div_le (2 * N * D) M
-        nlinarith) hMpos_nat
-      have hdual := disperser_dual_choose_bound hdisp hMpos_nat
-      have hden_pos_nat : 1 ≤ Nat.choose (N - D') K := Nat.choose_pos (by omega)
-      have hεM_ge1 : 1 ≤ ε * M := by
-        by_contra hlt
-        rw [Nat.floor_eq_zero.mpr (not_le.mp hlt), mul_zero, zero_mul] at hdual
-        nlinarith
-      have hε0 : 0 < ε := by nlinarith
-      have hratio : 1 / (2 * ε) ≤ (Nat.choose N K : ℝ) / (Nat.choose (N - D') K : ℝ) := by
-        have hdualR : (M : ℝ) * (Nat.choose (N - D') K : ℝ) ≤
-            2 * (⌊ε * M⌋₊ : ℝ) * (Nat.choose N K : ℝ) := by exact_mod_cast hdual
-        have hfl_le : (⌊ε * M⌋₊ : ℝ) ≤ ε * M := Nat.floor_le (by linarith)
-        rw [div_le_div_iff₀ (by positivity) (by exact_mod_cast hden_pos_nat)]
-        nlinarith [Nat.cast_nonneg (α := ℝ) (Nat.choose N K)]
-      have hexp_le : 16 * (D' : ℝ) * K / N ≤ 32 * ((D : ℝ) * K / M) := by
-        have hD'_le : (D' : ℝ) * M ≤ 2 * (N : ℝ) * D := by
-          exact_mod_cast (mul_comm D' M ▸ Nat.mul_div_le (2 * N * D) M)
-        rw [show 32 * ((D : ℝ) * K / M) = 32 * (D : ℝ) * K / M by ring, div_le_div_iff₀ hNpos hMpos]
-        nlinarith [Nat.cast_nonneg (α := ℝ) K]
-      have hlog1 := Real.log_le_log (by positivity)
-        (hratio.trans (choose_div_choose_le_exp h2D' hKN))
-      rw [Real.log_exp] at hlog1
-      have hlog2 := Real.log_le_log (by positivity : (0 : ℝ) < 1 / ε)
-        (show 1 / ε ≤ (1 / (2 * ε)) ^ 2 by
-          rw [div_pow, one_pow, div_le_div_iff₀ hε0 (by positivity)]
-          nlinarith)
-      rw [Real.log_pow] at hlog2
-      linarith
+  by_cases hε4 : 1 / 4 < ε
+  · rcases le_or_gt 1 ε with hε1 | hε1
+    · have := Real.log_nonpos (by positivity) ((div_le_one (by linarith)).mpr hε1)
+      linarith [show (0 : ℝ) ≤ D * K / M by positivity]
+    have h1sub_le : 1 - ε ≤ (D : ℝ) * K / M :=
+      (le_div_iff₀ hMpos).mpr (by linarith [disperser_one_sub_mul_le hdisp (by omega)])
+    have h1 := Real.log_le_sub_one_of_pos (show (0 : ℝ) < 1 / ε by positivity)
+    have h2 : 1 / ε - 1 ≤ 4 * (1 - ε) := by
+      rw [div_sub_one (by linarith), div_le_iff₀ (by linarith)]
+      nlinarith
+    linarith
+  have hKpos_nat : 1 ≤ K := by
+    by_contra h0
+    have h := hdisp ∅ (by omega)
+    simp only [Finset.biUnion_empty, Finset.card_empty, Nat.cast_zero] at h
+    nlinarith
+  set D' := 2 * N * D / M
+  have hMD' : M * D' ≤ 2 * N * D := Nat.mul_div_le (2 * N * D) M
+  have h2D' : 2 * D' ≤ N := Nat.le_of_mul_le_mul_left (by nlinarith) hMpos_nat
+  have hdual : (M : ℝ) * Nat.choose (N - D') K ≤ 2 * ⌊ε * M⌋₊ * Nat.choose N K := by
+    exact_mod_cast disperser_dual_choose_bound hdisp hMpos_nat
+  have hden_pos : (0 : ℝ) < Nat.choose (N - D') K := by exact_mod_cast Nat.choose_pos (by omega)
+  have hε0 : 0 < ε := by
+    by_contra h
+    rw [Nat.floor_eq_zero.mpr (by nlinarith)] at hdual
+    simp only [Nat.cast_zero, mul_zero, zero_mul] at hdual
+    nlinarith [mul_pos hMpos hden_pos]
+  have hfl_le : (⌊ε * M⌋₊ : ℝ) ≤ ε * M := Nat.floor_le (by positivity)
+  have hratio : 1 / ε ≤ Real.exp (32 * ((D : ℝ) * K / M)) ^ 2 := by
+    refine (show 1 / ε ≤ (1 / (2 * ε)) ^ 2 by
+      rw [div_pow, one_pow, div_le_div_iff₀ hε0 (by positivity)]
+      nlinarith).trans (pow_le_pow_left₀ (by positivity) ?_ 2)
+    refine (show 1 / (2 * ε) ≤ (Nat.choose N K : ℝ) / Nat.choose (N - D') K by
+      rw [div_le_div_iff₀ (by positivity) hden_pos]
+      nlinarith [Nat.cast_nonneg (α := ℝ) (Nat.choose N K)]).trans
+      ((choose_div_choose_le_exp h2D' hKN).trans (Real.exp_le_exp.mpr ?_))
+    rw [show 32 * ((D : ℝ) * K / M) = 32 * (D : ℝ) * K / M by ring,
+      div_le_div_iff₀ (by cast_linarith) hMpos]
+    cast_nlinarith [hMD']
+  have hlog := Real.log_le_log (by positivity) hratio
+  rw [Real.log_pow, Real.log_exp, Nat.cast_ofNat] at hlog
+  linarith
 
 end Dispersers
 
@@ -1170,97 +1143,71 @@ private lemma extractor_one_le_mul_eps_of_small [Fintype Input] [Fintype Seed] [
     1 / 2 ≤ (2 * (K : ℝ) - 1) * ε := by
   classical
   have hKpos : (0 : ℝ) < K := by cast_linarith
+  have hMpos : (0 : ℝ) < Fintype.card Output := by cast_linarith [Fintype.card_pos (α := Output)]
   obtain ⟨A, -, hAcard⟩ := Finset.exists_subset_card_eq
     (by simpa only [Finset.card_univ] using (by omega : K ≤ Fintype.card Input) :
       K ≤ (Finset.univ : Finset Input).card)
-  have hAne : A.Nonempty := Finset.card_pos.mp (by omega)
-  have ⟨x₀, hx₀A⟩ := hAne
+  obtain ⟨x₀, hx₀A⟩ := Finset.card_pos.mp (by omega : 0 < A.card)
   set S₀ := Finset.univ.image (ext x₀)
-  let f (x : Input) : ℝ := ∑ y ∈ S₀, extProb ext x y
-  let outOf (B : Finset Input) (hB : B.Nonempty) : PMF Output :=
-    (PMF.uniformOfFinset B hB).bind fun u => (PMF.uniformOfFintype Seed).map fun s => ext u s
-  have hout (B : Finset Input) (hB : B.Nonempty) (hBc : B.card = K) :
-      ∑ y ∈ S₀, (outOf B hB y).toReal = (K : ℝ)⁻¹ * ∑ x ∈ B, f x := by
-    simp_rw [outOf, extDist_apply_toReal, hBc, ← Finset.mul_sum]
-    rw [Finset.sum_comm]
-  have hpair (x : Input) (hx : x ≠ x₀) : f x₀ - f x ≤ 2 * (K : ℝ) * ε := by
+  set g : Input → ℝ := fun x => radTest ext x fun y => decide (y ∉ S₀)
+  have hg₀ : 1 ≤ g x₀ := by
+    have hpt (y : Output) : extBias ext x₀ y * signVal (decide (y ∉ S₀)) = extProb ext x₀ y +
+        (1 - 2 * if y ∈ S₀ then 1 else 0) / Fintype.card Output := by
+      by_cases hy : y ∈ S₀
+      · simp only [extBias, hy, not_true_eq_false, decide_false, signVal_false, ↓reduceIte]
+        ring
+      · have h0 : extDeg ext x₀ y = 0 := Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr
+          fun s _ h => hy (h ▸ Finset.mem_image_of_mem _ (Finset.mem_univ s)))
+        simp only [extBias, extProb, h0, hy, not_false_eq_true, decide_true, signVal_true,
+          ↓reduceIte]
+        ring
+    have hS₀ : (S₀.card : ℝ) ≤ Fintype.card Seed := by
+      exact_mod_cast Finset.card_image_le.trans (by simp only [Finset.card_univ, le_refl])
+    have hg : g x₀ = 1 + (Fintype.card Output - 2 * S₀.card) / Fintype.card Output := by
+      simp only [g, radTest, hpt, Finset.sum_add_distrib, sum_extProb, ← Finset.sum_div,
+        Finset.sum_sub_distrib, ← Finset.mul_sum, Finset.sum_boole, Finset.sum_const,
+        Finset.card_univ, nsmul_eq_mul, mul_one, Finset.filter_mem_eq_inter, Finset.univ_inter]
+    exact hg ▸ le_add_of_nonneg_right (div_nonneg (by cast_linarith) hMpos.le)
+  have hsum (B : Finset Input) (hB : B.card = K) : |∑ x ∈ B, g x| ≤ 2 * ε * K := by
+    have h := extractor_radTest_sum_le hext hK hk hB.ge fun y => decide (y ∉ S₀)
+    rwa [hB] at h
+  have hpair (x : Input) (hx : x ≠ x₀) : g x₀ - g x ≤ 4 * ε * K := by
     obtain ⟨S, hSsub, hScard⟩ := Finset.exists_subset_card_eq
       (show K - 1 ≤ ((Finset.univ.erase x₀).erase x).card by finset_card)
     have hx₀S : x₀ ∉ S := fun h => (Finset.mem_erase.mp (Finset.mem_erase.mp (hSsub h)).2).1 rfl
     have hxS : x ∉ S := fun h => (Finset.mem_erase.mp (hSsub h)).1 rfl
-    have hA₁c : (insert x₀ S).card = K :=
-      (Finset.card_insert_of_notMem hx₀S).trans (hScard ▸ Nat.sub_add_cancel hK)
-    have hA₂c : (insert x S).card = K :=
-      (Finset.card_insert_of_notMem hxS).trans (hScard ▸ Nat.sub_add_cancel hK)
-    have hle : ∑ y ∈ S₀, ((outOf (insert x₀ S) (Finset.insert_nonempty x₀ S) y).toReal -
-        (outOf (insert x S) (Finset.insert_nonempty x S) y).toReal) ≤ 2 * ε :=
-      (le_abs_self _).trans ((abs_sum_sub_le_dist_finset _ _ S₀).trans
-        ((dist_triangle_right _ _ (PMF.uniformOfFintype Output)).trans (by
-          linarith [extractor_uniformFinset_dist_le hext hK hk hA₁c.ge,
-            extractor_uniformFinset_dist_le hext hK hk hA₂c.ge])))
-    rw [Finset.sum_sub_distrib, hout _ _ hA₁c, hout _ _ hA₂c,
-      Finset.sum_insert hx₀S, Finset.sum_insert hxS] at hle
-    exact ((inv_mul_le_iff₀ hKpos).mp
-      (show (K : ℝ)⁻¹ * (f x₀ - f x) ≤ 2 * ε by linarith)).trans_eq (by ring)
-  have hfx₀ : f x₀ = 1 := sum_extProb_image ext x₀
-  have hdiff : 1 - ∑ y ∈ S₀, (outOf A hAne y).toReal ≤ 2 * ((K : ℝ) - 1) * ε := by
-    rw [hout A hAne hAcard]
-    have hsum : ∑ x ∈ A, (f x₀ - f x) ≤ ((K : ℝ) - 1) * (2 * (K : ℝ) * ε) := by
-      rw [← Finset.add_sum_erase A _ hx₀A, sub_self, zero_add]
-      refine (Finset.sum_le_sum fun x hx => hpair x (Finset.mem_erase.mp hx).1).trans_eq ?_
-      rw [Finset.sum_const, Finset.card_erase_of_mem hx₀A, hAcard, nsmul_eq_mul,
-        Nat.cast_sub hK, Nat.cast_one]
-    rw [Finset.sum_sub_distrib, Finset.sum_const, hAcard, nsmul_eq_mul, hfx₀, mul_one] at hsum
-    have hinv := mul_le_mul_of_nonneg_left hsum (inv_nonneg.mpr hKpos.le)
-    rw [mul_sub, inv_mul_cancel₀ hKpos.ne'] at hinv
-    exact hinv.trans_eq (by field_simp [hKpos.ne'])
-  have hqA_S₀ := (le_abs_self _).trans ((abs_sum_sub_le_dist_finset (outOf A hAne)
-    (PMF.uniformOfFintype Output) S₀).trans (extractor_uniformFinset_dist_le hext hK hk hAcard.ge))
-  simp only [Finset.sum_sub_distrib, PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
-    ENNReal.toReal_natCast, Finset.sum_const, nsmul_eq_mul] at hqA_S₀
-  have hfrac : (S₀.card : ℝ) * (Fintype.card Output : ℝ)⁻¹ ≤ 1 / 2 := by
-    have hS₀_le : (S₀.card : ℝ) ≤ Fintype.card Seed := by
-      exact_mod_cast Finset.card_image_le.trans (by simp only [Finset.card_univ, le_refl])
-    rw [← div_eq_mul_inv, div_le_div_iff₀ (by cast_linarith [Fintype.card_pos (α := Output)])
-      (by norm_num)]
-    cast_linarith
-  linarith
+    have h₁ := hsum _ ((Finset.card_insert_of_notMem hx₀S).trans (hScard ▸ Nat.sub_add_cancel hK))
+    have h₂ := hsum _ ((Finset.card_insert_of_notMem hxS).trans (hScard ▸ Nat.sub_add_cancel hK))
+    rw [Finset.sum_insert hx₀S] at h₁
+    rw [Finset.sum_insert hxS] at h₂
+    linarith [(abs_le.mp h₁).2, (abs_le.mp h₂).1]
+  have hdiff : ∑ x ∈ A, (g x₀ - g x) ≤ ((K : ℝ) - 1) * (4 * ε * K) := by
+    rw [← Finset.add_sum_erase A _ hx₀A, sub_self, zero_add]
+    refine (Finset.sum_le_sum fun x hx => hpair x (Finset.mem_erase.mp hx).1).trans_eq ?_
+    rw [Finset.sum_const, Finset.card_erase_of_mem hx₀A, hAcard, nsmul_eq_mul, Nat.cast_sub hK,
+      Nat.cast_one]
+  rw [Finset.sum_sub_distrib, Finset.sum_const, hAcard, nsmul_eq_mul] at hdiff
+  nlinarith [(abs_le.mp (hsum A hAcard)).2]
 
 private lemma mul_two_div_exp_pow_le {K : ℕ} (hK : 24 ≤ K) :
     2 * (K : ℝ) * (2 / Real.exp 1) ^ K ≤ (1 / 128 : ℝ) * Real.sqrt (2 * (K : ℝ)) := by
-  have he_lt : 2 / Real.exp 1 ≤ 3 / 4 := by
-    rw [div_le_div_iff₀ (Real.exp_pos 1) (by norm_num)]
-    linarith [Real.exp_one_gt_d9]
   have hstep : ∀ n : ℕ, 24 ≤ n → 32768 * (n : ℝ) * (9 / 16 : ℝ) ^ n ≤ 1 := by
     intro n hn
     induction n, hn using Nat.le_induction with
     | base => norm_num
     | succ m hm ih =>
-        have hfac : ((m + 1 : ℕ) : ℝ) * (9 / 16 : ℝ) ≤ (m : ℝ) := by cast_linarith
-        have hpow_nn : (0 : ℝ) ≤ (9 / 16 : ℝ) ^ m := by positivity
-        calc 32768 * ((m + 1 : ℕ) : ℝ) * (9 / 16 : ℝ) ^ (m + 1)
-            = 32768 * (((m + 1 : ℕ) : ℝ) * (9 / 16 : ℝ)) * (9 / 16 : ℝ) ^ m := by
-                rw [pow_succ]
-                ring
-          _ ≤ 32768 * (m : ℝ) * (9 / 16 : ℝ) ^ m := by nlinarith
-          _ ≤ 1 := ih
-  have hsq :
-      (2 * (K : ℝ) * (2 / Real.exp 1) ^ K) ^ 2 ≤ ((1 / 128 : ℝ) * Real.sqrt (2 * K)) ^ 2 := by
-    have hKnn : (0 : ℝ) ≤ K := Nat.cast_nonneg K
-    have hpow2 : ((2 / Real.exp 1) ^ K) ^ 2 ≤ (9 / 16 : ℝ) ^ K := by
-      rw [← pow_mul, mul_comm K 2, pow_mul]
-      refine pow_le_pow_left₀ (by positivity) ?_ K
-      have hsq34 : (2 / Real.exp 1) ^ 2 ≤ (3 / 4 : ℝ) ^ 2 :=
-        pow_le_pow_left₀ (by positivity) he_lt 2
-      linarith [show (3 / 4 : ℝ) ^ 2 = 9 / 16 by norm_num]
-    rw [mul_pow (1 / 128 : ℝ), Real.sq_sqrt (by positivity), mul_pow (2 * (K : ℝ))]
-    have h1 := hstep K hK
-    have h2 :
-        (2 * (K : ℝ)) ^ 2 * ((2 / Real.exp 1) ^ K) ^ 2 ≤ 4 * (K : ℝ) ^ 2 * (9 / 16 : ℝ) ^ K := by
-      nlinarith [sq_nonneg (2 * (K : ℝ))]
-    nlinarith
-  have hsqrt := Real.sqrt_le_sqrt hsq
-  rwa [Real.sqrt_sq (by positivity), Real.sqrt_sq (by positivity)] at hsqrt
+        rw [pow_succ]
+        nlinarith [show ((m + 1 : ℕ) : ℝ) * (9 / 16 : ℝ) ≤ m by cast_linarith,
+          pow_nonneg (by norm_num : (0 : ℝ) ≤ 9 / 16) m]
+  have hpow : ((2 / Real.exp 1) ^ K) ^ 2 ≤ (9 / 16 : ℝ) ^ K := by
+    rw [← pow_mul, mul_comm, pow_mul]
+    refine pow_le_pow_left₀ (by positivity) ?_ K
+    rw [div_pow, div_le_iff₀ (by positivity)]
+    nlinarith [Real.exp_one_gt_d9]
+  refine (pow_le_pow_iff_left₀ (by positivity) (by positivity) two_ne_zero).mp ?_
+  rw [mul_pow, mul_pow (1 / 128 : ℝ), Real.sq_sqrt (by positivity)]
+  nlinarith [mul_le_mul_of_nonneg_left (hstep K hK) (Nat.cast_nonneg (α := ℝ) K),
+    mul_le_mul_of_nonneg_left hpow (sq_nonneg (2 * (K : ℝ)))]
 
 private lemma sum_abs_subsetDev_le [Fintype Input] [Fintype Seed] [Nonempty Seed]
     [Fintype Output] [Nonempty Output] [DecidableEq Output]

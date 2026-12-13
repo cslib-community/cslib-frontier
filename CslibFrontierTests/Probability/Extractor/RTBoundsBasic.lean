@@ -21,8 +21,9 @@ import Mathlib.Tactic.NormNum
 Concrete sanity and non-vacuity witnesses exercising the shared probability helpers
 (`Cslib.Probability.PMF.kl_change_of_measure_lower`,
 `Cslib.BitString.sum_sq_le_two_mul_expect_abs_sum_mul_signVal_sq`,
-`choose_div_choose_odd_le_exp`, `halfMeanCoin`, `bernoulli_card_lt_half_mean_prob`,
-`rademacher_one_sided_tail_ge`, and `sum_abs_le_three_mul_of_subset_sum_le`), and the
+`choose_div_choose_odd_le_exp`, `choose_div_choose_le_pow_of_sub`, `halfMeanCoin`,
+`bernoulli_card_lt_half_mean_prob`, `rademacher_one_sided_tail_ge`, and
+`sum_abs_le_three_mul_of_subset_sum_le`), and the
 disperser/extractor lower bounds in
 `CslibFrontier.Probability.Extractor.RTBounds` instantiated via `Cslib.BitString.LinearHash`.
 -/
@@ -241,7 +242,7 @@ example :
     strongExtractor_entropy_loss_log_lower_bound hext (by norm_num) h2k_hi hM (by norm_num)⟩
 
 /-- Small-`K` (`K = 2, 4, 8`) non-vacuous `LinearHash` witnesses exercising the lifted `1 ≤ K`
-(`0 ≤ k`) floor in `extractor_entropy_loss_lower_bound`,
+(`0 ≤ k`) floor in `extractor_entropy_loss_lower_bound`, `extractor_entropy_loss_log_lower_bound`,
 `strongExtractor_entropy_loss_lower_bound`, and `strongExtractor_entropy_loss_log_lower_bound`. -/
 example :
     (Fintype.card (BitString 1) : ℝ) ≤ 262144 * (2 : ℕ) * (1 / 2 : ℝ) ^ 2 ∧
@@ -250,6 +251,9 @@ example :
     Real.logb 2 (Fintype.card (BitString 2)) ≤ 2 - 2 * Real.logb 2 (1 / (1 / 2 : ℝ)) + 19 ∧
     (Fintype.card ((Fin 1 → BitString 6) × BitString 1) : ℝ) ≤
       262144 * (8 : ℕ) * Fintype.card (Fin 1 → BitString 6) * (1 / 4 : ℝ) ^ 2 ∧
+    Real.logb 2 (Fintype.card ((Fin 1 → BitString 6) × BitString 1)) ≤
+      3 + Real.logb 2 (Fintype.card (Fin 1 → BitString 6)) - 2 * Real.logb 2 (1 / (1 / 4 : ℝ)) +
+        19 ∧
     (Fintype.card (BitString 1) : ℝ) ≤ 262144 * (8 : ℕ) * (1 / 4 : ℝ) ^ 2 ∧
     Real.logb 2 (Fintype.card (BitString 1)) ≤ 3 - 2 * Real.logb 2 (1 / (1 / 4 : ℝ)) + 19 := by
   have hext2 : IsStrongExtractor (fun (x : BitString 4) (rows : Fin 1 → BitString 4) =>
@@ -288,6 +292,8 @@ example :
       (by norm_num [Fintype.card_fun]) (by simp) (by norm_num),
     extractor_entropy_loss_lower_bound (ext := fun x s => (s, LinearHash.hash s x)) hext8
       (by norm_num) hk8 (by simp) hDM8 (by norm_num),
+    extractor_entropy_loss_log_lower_bound (ext := fun x s => (s, LinearHash.hash s x)) hext8
+      (by norm_num) (by norm_num [Fintype.card_fun]) hDM8 (by norm_num),
     strongExtractor_entropy_loss_lower_bound hext8 (by norm_num) hk8 (by simp) (by simp)
       (by norm_num),
     strongExtractor_entropy_loss_log_lower_bound hext8 (by norm_num)

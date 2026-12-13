@@ -23,7 +23,8 @@ register_result "radhakrishnan-tashma-extractor-lower-bounds" where
   sources := [
     { paper := RadhakrishnanTaShma2000,
       theorem := "Definitions 1.2–1.3, 1.6–1.7, Propositions 1.4, 1.8, Theorem 1.5(a) \
-        (both 1 / M ≤ ε < 1 / 2 and 0 ≤ ε < 1 / ε ≥ 1 / 2 branches; eq. (2.2)), \
+        (both the 1 / M ≤ ε < 1 / 2 branch and the 1 / 2 ≤ ε < 1 branch, the latter proved \
+        for all 0 ≤ ε < 1; eq. (2.2)), \
         Theorem 1.5(b) (disperser entropy-loss bound), Theorem 1.9(a) \
         (0 < ε < 1 / 2; non-strict threshold), and Theorem 1.9(b) (all 1 ≤ K)",
       locator := "Author-hosted SIAM PDF RT.siam00.pdf \
@@ -50,11 +51,14 @@ register_result "radhakrishnan-tashma-extractor-lower-bounds" where
   ]
   review := .recorded
   reviewNote := "Prior #13685 theorems were source-checked by pr-rev-s1 \
-    (5be64c9ada3ecb6a319758c372babaa0c9de8f53) and schoppmp-rev-13685-r2 \
-    (29492a59ef4a86c365be019d15e5e9b97d3e21ae) against RT.siam00.pdf \
+    (5be64c9ada3ecb6a319758c372babaa0c9de8f53, \
+    https://github.com/cslib-community/cslib-frontier/pull/13685#issuecomment-7594399806) and \
+    schoppmp-rev-13685-r2 (29492a59ef4a86c365be019d15e5e9b97d3e21ae, \
+    https://github.com/cslib-community/cslib-frontier/pull/13685#pullrequestreview-6295510760) \
+    against RT.siam00.pdf \
     (SHA-256 14ebb0eb038656e4e7599d48253f6dcf9ce01d87efc6a72ee3632291100179dc). The #13959 \
     additions (disperser_seed_lower_bound_high_error for Theorem 1.5(a) ε ≥ 1 / 2, \
-    disperser_entropy_loss_lower_bound for Theorem 1.5(b), and lifting 131072 ≤ K to 1 ≤ K / \
+    disperser_entropy_loss_lower_bound for Theorem 1.5(b), and lifting 131072 ≤ K to 1 ≤ K and \
     0 ≤ k in Theorem 1.9(b)) await independent non-author PR delta source check; not human review."
   scope := "Non-asymptotic finite-type disperser and seeded weak/strong extractor lower bounds \
     over explicit finite types Input (size N), Seed (size D), Output (size M). Uses non-strict \
