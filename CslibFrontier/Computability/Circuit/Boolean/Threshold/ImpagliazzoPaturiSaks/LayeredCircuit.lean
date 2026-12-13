@@ -141,30 +141,33 @@ theorem eval_collapseLayered {F1 : Finset (Fin n)} (hT : ∀ i, C.level i = 1 �
     (collapseLayered C ρ1 T).eval α j = C.eval α j :=
   (eval_collapseLayered_eq C ρ1 T α _ j rfl hj1).trans (eval_collapse hT hα _ j rfl)
 
+/-- In a layered circuit, an input wire `x` of gate `j` after collapsing comes from a level-one
+gate `i` feeding `j` whose free variable is `x`. -/
+private theorem exists_of_collapseLayered_w_ne_zero (hC : C.IsLayered) {j : Fin C.N} {x : Fin n}
+    (hw : (collapseLayered C ρ1 T).w j x ≠ 0) :
+    C.level j ≠ 1 ∧ ∃ i, C.level i = 1 ∧ freeVar C T i = some x ∧ C.v j i ≠ 0 := by
+  have hw2 : (if C.level j = 1 then 0 else C.w j x + ∑ i,
+      (if C.level i = 1 ∧ freeVar C T i = some x then litDelta C ρ1 T j i else 0)) ≠ 0 := hw
+  split_ifs at hw2 with hj1
+  · exact absurd rfl hw2
+  have hw0 : C.w j x = 0 := by
+    by_contra h
+    exact hj1 (hC.level_eq_one j x h)
+  rw [hw0, zero_add] at hw2
+  obtain ⟨i, _, hi⟩ := exists_ne_zero_of_sum_ne_zero hw2
+  split_ifs at hi with hc
+  · exact ⟨hj1, i, hc.1, hc.2, fun hv0 => hi (by simp [litDelta, hv0])⟩
+  · exact absurd rfl hi
+
 /-- Collapsing keeps a circuit layered. -/
 theorem IsLayered.collapseLayered (hC : C.IsLayered) : (collapseLayered C ρ1 T).IsLayered := by
   constructor
   · intro j x hw
     change (if C.level j = 1 then 1 else C.level j - 1) = 1
-    have hw2 : (if C.level j = 1 then 0 else C.w j x + ∑ i,
-        (if C.level i = 1 ∧ freeVar C T i = some x
-        then litDelta C ρ1 T j i else 0)) ≠ 0 := hw
-    split_ifs at hw2 with hj1
-    · exact absurd rfl hw2
-    · have hw0 : C.w j x = 0 := by
-        by_contra h
-        exact hj1 (hC.level_eq_one j x h)
-      rw [hw0, zero_add] at hw2
-      obtain ⟨i, _, hi⟩ := exists_ne_zero_of_sum_ne_zero hw2
-      split_ifs at hi with hc
-      · have hv : C.v j i ≠ 0 := by
-          intro h0
-          apply hi
-          simp [litDelta, h0]
-        have := hC.level_eq_succ j i hv
-        rw [ite_eq_right hj1]
-        omega
-      · exact absurd rfl hi
+    obtain ⟨hj1, i, hi1, -, hv⟩ := exists_of_collapseLayered_w_ne_zero hC hw
+    have := hC.level_eq_succ j i hv
+    rw [ite_eq_right hj1]
+    omega
   · intro j i hv
     change (if C.level j = 1 then 1 else C.level j - 1) =
         (if C.level i = 1 then 1 else C.level i - 1) + 1
@@ -207,22 +210,9 @@ theorem inputWires_collapseLayered_le (hC : C.IsLayered) (F1 : Finset (Fin n)) :
               apply card_le_card
               intro x hx
               obtain ⟨_, hw⟩ := mem_filter.1 hx
-              have hw2 : (if C.level j = 1 then 0 else C.w j x + ∑ i, (if C.level i = 1 ∧
-                  freeVar C T i = some x then litDelta C ρ1 T j i else 0)) ≠ 0 := hw
-              split_ifs at hw2 with hj1
-              · exact absurd rfl hw2
-              · have hw0 : C.w j x = 0 := by
-                  by_contra h
-                  exact hj1 (hC.level_eq_one j x h)
-                rw [hw0, zero_add] at hw2
-                obtain ⟨i, _, hi⟩ := exists_ne_zero_of_sum_ne_zero hw2
-                split_ifs at hi with hc
-                · refine mem_biUnion.2 ⟨i, mem_filter.2 ⟨mem_univ _, hc.1, by simp [hc.2], ?_⟩,
-                    by simp [hc.2]⟩
-                  intro hv0
-                  apply hi
-                  simp [litDelta, hv0]
-                · exact absurd rfl hi
+              obtain ⟨-, i, hi1, hix, hv⟩ := exists_of_collapseLayered_w_ne_zero hC hw
+              exact mem_biUnion.2
+                ⟨i, mem_filter.2 ⟨mem_univ _, hi1, by simp [hix], hv⟩, by simp [hix]⟩
           _ ≤ ∑ i ∈ univ.filter (fun i => C.level i = 1 ∧ (freeVar C T i).isSome ∧ C.v j i ≠ 0),
                 ((freeVar C T i).toFinset).card := card_biUnion_le
           _ ≤ ∑ i ∈ univ.filter (fun i => C.level i = 1 ∧ (freeVar C T i).isSome ∧ C.v j i ≠ 0),

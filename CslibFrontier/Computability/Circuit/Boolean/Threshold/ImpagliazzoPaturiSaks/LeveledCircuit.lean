@@ -351,8 +351,7 @@ theorem eval_collapse (hT : ∀ i, C.level i = 1 → (T i).card ≤ 1 ∧
   have hC : ∑ i, (if (collapse C ρ1 T).eval α i then (collapse C ρ1 T).v j i else 0) = Sv := by
     apply sum_congr rfl
     intro i _
-    have hv' : (collapse C ρ1 T).v j i = if C.level i = 1 then 0 else C.v j i := rfl
-    rw [hv']
+    rw [show (collapse C ρ1 T).v j i = if C.level i = 1 then 0 else C.v j i from rfl]
     by_cases hi : C.level i = 1
     · simp [hi]
     · by_cases hvz : C.v j i = 0
@@ -363,15 +362,9 @@ theorem eval_collapse (hT : ∀ i, C.level i = 1 → (T i).card ≤ 1 ∧
         rw [ih (C.level i) (hj ▸ hlt) i rfl]
   unfold gateValue
   rw [hA, hB, hC]
-  simp only
-  congr 1
-  apply propext
-  rw [sub_le_iff_le_add]
-  constructor <;> intro h
-  · calc C.b j ≤ Sw + Lt + Sv + c := h
-      _ = Sw + (Sv + c + Lt) := by abel
-  · calc C.b j ≤ Sw + (Sv + c + Lt) := h
-      _ = Sw + Lt + Sv + c := by abel
+  simp only [decide_eq_decide]
+  change C.b j - c ≤ Sw + Lt + Sv ↔ C.b j ≤ Sw + (Sv + c + Lt)
+  rw [sub_le_iff_le_add, show Sw + Lt + Sv + c = Sw + (Sv + c + Lt) by abel]
 
 /-- Collapsing level one does not increase the number of wires. -/
 theorem wires_collapse {F : Finset (Fin n)} (hF : F1 ⊆ F) :
