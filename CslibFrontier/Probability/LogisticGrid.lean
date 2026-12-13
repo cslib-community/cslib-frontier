@@ -122,13 +122,14 @@ theorem sum_exp_neg_abs_midpointGrid_le {n : ℕ} {M c : ℝ} (hM : 0 < M) (hc :
     exact Fin.ext (by unfold rank at he; omega)
 
 /-- At least `n r / M - 1` of the midpoints of `[-M, M]` lie in `[-r, r]`. -/
-theorem le_card_abs_midpointGrid {n : ℕ} {M r : ℝ} (hM : 0 < M) (hr : 0 ≤ r) (hrM : r ≤ M) :
+theorem le_card_abs_midpointGrid {n : ℕ} {M r : ℝ} (hM : 0 < M) (hrM : r ≤ M) :
     n * r / M - 1 ≤ ((univ.filter fun j : Fin n => |midpointGrid n M j| ≤ r).card : ℝ) := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · norm_num
   have hn' : (0 : ℝ) < n := by exact_mod_cast hn
   let K := n * r / M
-  have hK : 0 ≤ K := by unfold K; positivity
+  rcases le_or_gt K 1 with hK | hK
+  · exact (sub_nonpos.mpr hK).trans (Nat.cast_nonneg _)
   have hKn : K ≤ n := (div_le_iff₀ hM).mpr (by gcongr)
   -- Round both endpoints in the same direction, losing at most one midpoint.
   let a := ⌊(n - K + 1) / 2⌋₊
@@ -184,7 +185,7 @@ theorem inv_eight_mul_le_expect_softplusEntropy {p : ℕ} {M : ℝ} (hM : 1 ≤ 
   have hp' : (0 : ℝ) < p := by linarith
   have hpn : 0 < p := by exact_mod_cast hp'
   let J := univ.filter fun j : Fin (2 * p) => |midpointGrid (2 * p) M j| ≤ 1
-  have hJ := le_card_abs_midpointGrid (n := 2 * p) hM0 zero_le_one hM
+  have hJ := le_card_abs_midpointGrid (n := 2 * p) hM0 hM
   change _ ≤ (J.card : ℝ) at hJ
   push_cast at hJ
   rw [Finset.expect_eq_sum_div_card, card_univ, Fintype.card_fin, le_div_iff₀ (by positivity)]
