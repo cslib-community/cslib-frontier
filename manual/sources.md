@@ -1001,7 +1001,7 @@ Boaz Barak and Mohammad Mahmoody-Ghidary.
 *Advances in Cryptology -- CRYPTO 2009*, Lecture Notes in Computer Science 5677, Springer, 374–390, 2009 (bibliography key `BarakMahmoody2009`).
 DOI: [10.1007/978-3-642-03356-8_22](https://doi.org/10.1007/978-3-642-03356-8_22); OpenAlex `W2100993438`.
 Bibliographic metadata only (`references.bib`); the paper was not inspected locally and no numbered result is claimed.
-Cited by [OracleLog.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/OracleLog.lean), [Model.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/Model.lean), [AdaptiveEve.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/AdaptiveEve.lean), [HeavyQuery.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/HeavyQuery.lean), [TwoTurnAttack.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/TwoTurnAttack.lean), [BipartiteGraph.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BipartiteGraph.lean), [BMGoodViews.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BMGoodViews.lean), and [BMState.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BMState.lean).
+Cited by [OracleLog.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/OracleLog.lean), [Model.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/Model.lean), [AdaptiveEve.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/AdaptiveEve.lean), [HeavyQuery.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/HeavyQuery.lean), [TwoTurnAttack.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/TwoTurnAttack.lean), [BipartiteGraph.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BipartiteGraph.lean), [BMGoodViews.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BMGoodViews.lean), [BMState.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BMState.lean), and [MerklePuzzles.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/MerklePuzzles.lean).
 
 <a id="barany1982"></a>
 ## barany1982
@@ -7928,6 +7928,16 @@ Shengzhe Meng, Xiaodong Wang, Xv Zhou, and Bei Liang.
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or section locators are asserted here.
 Motivated the original spatial-hash partitioned database and padded batch PIR schedule formalization in [UnbalancedFuzzyPSI/Schedule.lean](../CslibFrontier/Crypto/Protocols/UnbalancedFuzzyPSI/Schedule.lean) (`UFPSIParams`, `spatialPartitionDB`, `clientKeys`, `keysOfColor`, `scheduleIdx`, `scheduleIdx_eq_dummy`, `exists_slotKey_of_mem`).
 
+<a id="merkle1978"></a>
+## merkle1978
+
+Ralph C. Merkle.
+"Secure communications over insecure channels."
+*Communications of the ACM* 21(4), 294–299, 1978 (bibliography key `Merkle1978`).
+DOI: [10.1145/359460.359473](https://doi.org/10.1145/359460.359473).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally and no numbered result is claimed.
+Cited by [MerklePuzzles.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/MerklePuzzles.lean) (unregistered milestone toward `#13735`: random-oracle-model tag/key birthday-collision formulation — distinct from Merkle 1978's original symmetric-cipher puzzle construction — as an explicit `ROMKeyAgreement` protocol with honest agreement bound `≥ 1 / 2` for `N ≤ q ^ 2` and `≤ t / N` transcript-aware ROR security; citation metadata only).
+
 <a id="metcalfburton2011"></a>
 ## metcalfburton2011
 
@@ -8891,7 +8901,8 @@ Bibliography key `OpenAI2026HamiltonianPermanent`.
 For each split of the total degree `d` into `i` and `d - i`, take the tensor product of the corresponding exterior powers of the two source modules.
 Applying the wedge map on each summand of their direct sum gives a surjection onto the degree-`d` exterior power of the target.
 The manuscript takes the inclusions of two subspaces into their sum over a field; the Lean statement allows two linear maps whose ranges jointly span, over a commutative ring.
-The expansion in local bases of each split, the linear section and the price argument are not formalized here; they remain open under [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+`exteriorPower.exists_splitWedgeMap_sum` expands a preimage in local bases of the two factors for each split.
+The linear section and the price argument remain open under [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
 [Pinned manuscript passage](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/values.tex#L128-L138).
 
 <a id="openai-finite-fourier26"></a>
@@ -9744,11 +9755,12 @@ Tal Rabin and Michael Ben-Or.
 "Verifiable Secret Sharing and Multiparty Protocols with Honest Majority."
 *Proceedings of the Twenty-First Annual ACM Symposium on Theory of Computing (STOC '89)*, 73–85, 1989 (bibliography key `RabinBenOr1989`). https://doi.org/10.1145/73007.73014 ; OpenAlex `W1965492831`.
 Bibliographic metadata was verified via Crossref and OpenAlex on 2026-12-10 UTC; the ACM full-text PDF was gated behind an anti-bot challenge and was not inspected locally in that pass, so internal section and theorem locators were not cited from it.
-The scanned proceedings copy linked from [#10426](https://github.com/cslib-community/cslib-frontier/issues/10426) (https://www.cs.umd.edu/users/gasarch/TOPICS/secretsharing/rabinVSS.pdf, printed pp. 73–85) was read on 2026-12-12 UTC for the locators that [CutAndChoose.lean](../CslibFrontier/Crypto/Protocols/MPC/ICSignature/CutAndChoose.lean) and [Verification.lean](../CslibFrontier/Crypto/Protocols/MPC/WeakSecretSharing/Verification.lean) cite: properties 1 and 2 of the information-checking protocol (p. 75), Lemma 1 (pp. 75–76), "Verification of Check Vectors" with Lemma 2 (p. 76), and Phase 2 of the weak secret-sharing protocol (pp. 77–78) with Definition 2 and Lemma 4 (p. 78).
+The scanned proceedings copy linked from [#10426](https://github.com/cslib-community/cslib-frontier/issues/10426) (https://www.cs.umd.edu/users/gasarch/TOPICS/secretsharing/rabinVSS.pdf, printed pp. 73–85) was read on 2026-12-12 UTC for the locators that [CutAndChoose.lean](../CslibFrontier/Crypto/Protocols/MPC/ICSignature/CutAndChoose.lean), [Verification.lean](../CslibFrontier/Crypto/Protocols/MPC/WeakSecretSharing/Verification.lean), and [Reveal.lean](../CslibFrontier/Crypto/Protocols/MPC/WeakSecretSharing/Reveal.lean) cite: properties 1 and 2 of the information-checking protocol (p. 75), Lemma 1 (pp. 75–76), "Verification of Check Vectors" with Lemma 2 (p. 76), and the weak secret-sharing protocol (pp. 77–79, Definition 1, Phase 2 and Remark, Definition 2, Lemma 4, Phase 3, and Proof of the WSS Theorem).
 Cited as background motivation by [ICSignature.lean](../CslibFrontier/Crypto/Protocols/MPC/ICSignature.lean) and [ICPAuthenticatedShamir.lean](../CslibFrontier/Crypto/Protocols/MPC/ICPAuthenticatedShamir.lean), which generalize unit-key IC-signatures to finite fields and formalize the intermediate honest-dealer ICP-authenticated `(t, n)` Shamir sharing and reconstruction step (`2t + 1 ≤ n`, rushing corrupt openings).
 [CutAndChoose.lean](../CslibFrontier/Crypto/Protocols/MPC/ICSignature/CutAndChoose.lean) formalizes the cut-and-choose verification of check vectors: the exact fooling probability (`1 / C(2k, k)` when `k` of the `2k` vectors are consistent and `0` otherwise) from the proof of Lemma 2, and a `k / (|F| - 1)` unforgeability bound for the `k` unrevealed check vectors (the union bound over them is not stated in the source).
-[Verification.lean](../CslibFrontier/Crypto/Protocols/MPC/WeakSecretSharing/Verification.lean) formalizes Phase 2's modified verification of check vectors and the private-verification consistency half of Definition 2 and Lemma 4 for a fixed set of honest parties (static corruption), proving the explicit failure bound `|H| * (|H| - 1) / C(2k, k)` (the error term is left implicit in the source and is our union-bound analysis; the broadcast fallback and disqualification stay open).
-Public pieces, the reveal phase and dealer disqualification vote of weak secret sharing, Lemma 3 (privacy of the verification), and active honest-majority MPC multiplication remain open under [#10426](https://github.com/cslib-community/cslib-frontier/issues/10426).
+[Verification.lean](../CslibFrontier/Crypto/Protocols/MPC/WeakSecretSharing/Verification.lean) formalizes Phase 2's modified verification of check vectors and the private-verification consistency half of Definition 2 and Lemma 4 for a fixed set of honest parties (static corruption), proving the explicit failure bound `|H| * (|H| - 1) / C(2k, k)` (the error term is left implicit in the source and is our union-bound analysis).
+[Reveal.lean](../CslibFrontier/Crypto/Protocols/MPC/WeakSecretSharing/Reveal.lean) formalizes Definition 1 (`DefinesSecret`), Phase 2 public disclosure outcomes and committed pieces (Remark, p. 78), Phase 3's acceptance and `t + 1`-vote disqualification rule, corrupt-dealer binding and its `|H| * (|H| - 1) / C(2k, k)` failure bound (WSS Property 2, pp. 77–79), and deterministic honest-dealer non-disqualification given no forged IC acceptance.
+The probabilistic honest-dealer unforgeability bound, sharing-phase privacy and Lemma 3, polynomial-time complexity, VSS, and active honest-majority MPC multiplication remain open under [#10426](https://github.com/cslib-community/cslib-frontier/issues/10426).
 
 <a id="radhakrishnan97"></a>
 ## radhakrishnan97
