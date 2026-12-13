@@ -534,7 +534,7 @@ theorem advantage_eavGame_dhKeyExchangeProb_le (setup : ℕ → PMF F.Desc)
   rw [← F.realGame_dhKeyExchange, ← F.idealGame_dhKeyExchange]
   game_trans using [hreal, le_rfl, hideal]
 
-/-- **Under DDH, Diffie–Hellman key exchange is secure against passive eavesdroppers**
+/-- Under DDH, fair-coin Diffie–Hellman key exchange is secure against passive eavesdroppers
 ([KatzLindell2020], Section 11.3, Theorem 11.3, p. 394, locator not verified; registration pending
 a source check against [KatzLindell2020] Chapter 11, #5657; compare the session-key
 indistinguishability remark of [BonehShoup2023], Section 10.1, p. 400): if `F.DDH setup` holds,

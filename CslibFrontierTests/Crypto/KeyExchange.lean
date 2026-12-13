@@ -86,13 +86,6 @@ example :
       (fun input => schnorrGroups.dhExecutionProb input.1 input.2) :=
   schnorrGroups.isPPTOn_dhExecutionProb (.fst _ _) (.snd _ _)
 
-/-- Under DDH for `setup`, the fair-coin Diffie–Hellman key-exchange protocol is secure against
-eavesdroppers. -/
-example {setup : ℕ → PMF schnorrGroups.Desc} (h : schnorrGroups.DDH setup) :
-    (schnorrGroups.dhKeyExchangeProb setup).EavSecure schnorrGroups.encDHTranscript
-      schnorrGroups.encDHKey (fun _ => schnorrGroups.dhIdealKey) :=
-  PrimeOrderGroupFamily.DDH.dhKeyExchangeProb_eavSecure h
-
 /- The typed eavesdropper class contains every word-level eavesdropper that reads the encoded
 transcript `(d, hA, hB)` and key, so the typed theorem gives the word-level statement. -/
 

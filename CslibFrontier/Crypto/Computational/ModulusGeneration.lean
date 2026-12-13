@@ -105,17 +105,17 @@ Miller–Rabin test with `n` rounds on `p`. -/
   let verdict ← millerRabinTest p n
   return (p, verdict)
 
-/-- The **random prime generator** of [KatzLindell2020], Algorithm 9.34 (locator not verified):
-up to `3 n²` attempts, returning the first candidate that passes the test, or `none` when every
-attempt fails. -/
+/-- The random prime generator of [KatzLindell2020], Algorithm 9.34 (locator not verified; source
+audit tracked in #6060): up to `3 n²` attempts, returning the first candidate that passes the test,
+or `none` when every attempt fails. -/
 @[expose] noncomputable def randomPrime (n : ℕ) : ProbComp (Option ℕ) := do
   let found ← OracleComp.retry (fun attempt : ℕ × Bool => attempt.2 = true) (primeAttempt n)
     (3 * n ^ 2)
   return found.map Prod.fst
 
-/-- The **modulus generator** suggested in [KatzLindell2020], Section 9.2.3 (locator not
-verified): two independent runs of the random prime generator, multiplied. It returns `(N, p, q)`
-with `N = p q`, or `none` when either run fails. -/
+/-- The modulus generator suggested in [KatzLindell2020], Section 9.2.3 (locator not verified;
+source audit tracked in #6060): two independent runs of the random prime generator, multiplied. It
+returns `(N, p, q)` with `N = p q`, or `none` when either run fails. -/
 @[expose] noncomputable def genModulus (n : ℕ) : ProbComp (Option (ℕ × ℕ × ℕ)) := do
   let first ← randomPrime n
   let second ← randomPrime n
@@ -238,9 +238,10 @@ private theorem eval_retry_primeAttempt_some (n : ℕ) (a : ℕ × Bool) :
           (ProbComp.eval (primeAttempt n)).toOuterMeasure {a | ¬ a.2 = true} ^ i :=
   OracleComp.evalWith_retry_some _ _ _ _ _
 
-/-- **The generator returns a number that is not prime with probability at most `3 n² 2⁻ⁿ`**
-([KatzLindell2020], Section 9.2.1, locator not verified): by a union bound, each of the `3 n²`
-attempts passes the test on a number that is not prime with probability at most `4⁻ⁿ ≤ 2⁻ⁿ`. -/
+/-- The generator returns a number that is not prime with probability at most `3 n² 2⁻ⁿ`
+([KatzLindell2020], Section 9.2.1, locator not verified; source audit tracked in #6060): by a union
+bound, each of the `3 n²` attempts passes the test on a number that is not prime with probability
+at most `4⁻ⁿ ≤ 2⁻ⁿ`. -/
 theorem toOuterMeasure_randomPrime_not_prime_le (n : ℕ) :
     (ProbComp.eval (randomPrime n)).toOuterMeasure {found | ∃ p, found = some p ∧ ¬ p.Prime} ≤
       3 * n ^ 2 * (2 ^ n)⁻¹ := by
@@ -285,8 +286,9 @@ private theorem toOuterMeasure_primeCandidate {n : ℕ} (hn : 0 < n) (P : ℕ �
   rw [Finset.mem_filter, Finset.mem_Ico] at hp
   exact eval_primeCandidate_apply hp.1.1 hp.1.2
 
-/-- **A uniform `n`-bit candidate is prime with probability at least `1 / (3 n)`** for `1 < n`,
-by the density of the `n`-bit primes ([KatzLindell2020], Theorem 9.32, locator not verified). -/
+/-- A uniform `n`-bit candidate is prime with probability at least `1 / (3 n)` for `1 < n`, by
+the density of the `n`-bit primes ([KatzLindell2020], Theorem 9.32, locator not verified; source
+audit tracked in #6060). -/
 theorem inv_three_mul_le_toOuterMeasure_primeCandidate_prime {n : ℕ} (hn : 1 < n) :
     (3 * n : ℝ≥0∞)⁻¹ ≤ (ProbComp.eval (primeCandidate n)).toOuterMeasure {p | p.Prime} := by
   have hle : ((2 ^ (n - 1) : ℕ) : ℝ≥0∞) ≤
@@ -363,9 +365,9 @@ theorem eval_randomPrime_some {n p : ℕ} (hlow : 2 ^ (n - 1) ≤ p) (hhigh : p 
     eval_millerRabinTest_of_prime hp]
   simp
 
-/-- **Conditioned on returning a prime, the output is a uniform `n`-bit prime**
-([KatzLindell2020], Section 9.2.1, locator not verified): any two `n`-bit primes are returned
-with the same probability. -/
+/-- Conditioned on returning a prime, the output is a uniform `n`-bit prime ([KatzLindell2020],
+Section 9.2.1, locator not verified; source audit tracked in #6060): any two `n`-bit primes are
+returned with the same probability. -/
 theorem eval_randomPrime_some_eq {n p q : ℕ} (hp : p.Prime) (hq : q.Prime)
     (hp_low : 2 ^ (n - 1) ≤ p) (hp_high : p < 2 ^ n) (hq_low : 2 ^ (n - 1) ≤ q)
     (hq_high : q < 2 ^ n) :
@@ -438,10 +440,10 @@ private theorem eval_genModulus (n : ℕ) :
         PMF.pure (first.bind fun p => second.map fun q => (p * q, p, q)) := by
   simp only [genModulus, ProbComp.eval_bind, ProbComp.eval_pure]
 
-/-- **The modulus generator returns `(p q, p, q)` for `n`-bit primes `p` and `q`**
-([KatzLindell2020], Section 9.2.3, locator not verified) except with probability at most
-`2 ρ ^ (3 n²) + 6 n² 2⁻ⁿ`, where `ρ` is the probability that a uniform `n`-bit candidate is not
-prime: by a union bound over its two runs. -/
+/-- The modulus generator returns `(p q, p, q)` for `n`-bit primes `p` and `q`
+([KatzLindell2020], Section 9.2.3, locator not verified; source audit tracked in #6060) except with
+probability at most `2 ρ ^ (3 n²) + 6 n² 2⁻ⁿ`, where `ρ` is the probability that a uniform `n`-bit
+candidate is not prime: by a union bound over its two runs. -/
 theorem toOuterMeasure_genModulus_invalid_le (n : ℕ) :
     (ProbComp.eval (genModulus n)).toOuterMeasure {out | ¬ ∃ p q, out = some (p * q, p, q) ∧
         p.Prime ∧ q.Prime ∧ 2 ^ (n - 1) ≤ p ∧ p < 2 ^ n ∧ 2 ^ (n - 1) ≤ q ∧ q < 2 ^ n} ≤

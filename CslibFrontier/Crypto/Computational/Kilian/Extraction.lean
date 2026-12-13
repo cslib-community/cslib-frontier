@@ -1170,12 +1170,13 @@ theorem kilianExtract_mem_of_isPCP {enc : α ↪ List Bool} {r q : ℕ → ℕ} 
   have hsound := hpcp.sound ext.stmt hx (V.proofOfTable ext.stmt ext.table)
   omega
 
-/-- **Rewinding compact PCP-table extraction for arbitrary NP relations**: under a collision-
-resistant `HashFamily`, every `R : NPRelation enc` admits a polynomial-time `O(log n)`-coin PCP
-verifier `V` and witness compiler `compile` (from the PCP completeness bridge) such that every
-uniform strict PPT prover's acceptance probability is upper-bounded by the `1 / 2`-coin table
-extraction probability up to arbitrary inverse-polynomial slack and negligible cryptographic error.
-No NP witness `w` is extracted constructively by `kilianTableExtractor`; the existential guarantee
+/-- Rewinding compact PCP-table extraction step for arbitrary NP relations (full witness
+extraction and headline audit tracked in #643, #6060): under a collision-resistant `HashFamily`,
+every `R : NPRelation enc` admits a polynomial-time `O(log n)`-coin PCP verifier `V` and witness
+compiler `compile` (from the PCP completeness bridge) such that every uniform strict PPT prover's
+acceptance probability is upper-bounded by the `1 / 2`-coin table extraction probability up to
+arbitrary inverse-polynomial slack and negligible cryptographic error. No NP witness `w` is
+extracted constructively by `kilianTableExtractor`; the existential guarantee
 `∃ w, R.IsWitness ext.stmt w` is a non-constructive PCP-soundness consequence of
 `ext.stmt ∈ R.language` via `kilianExtract_mem_of_isPCP`. -/
 theorem HashFamily.kilianTableExtraction_npRelation {H : List Bool → List Bool → List Bool}

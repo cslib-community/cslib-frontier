@@ -241,7 +241,7 @@ private theorem advantage_publicKeyGameOn_dcrRealGame_le {setup : ℕ → PMF De
     exact advantage_encrypt_dcrReal_le d n (hsize d d_mem) adversary choice.snd _
   · simp only [hv, Bool.false_eq_true, ↓reduceIte, PMF.bind_const, Game.advantage_self, zero_le]
 
-/-- **Step toward Paillier IND-CPA security via `CloseTo`** (after [KatzLindell2020], Theorem
+/-- Step toward Paillier IND-CPA security via `CloseTo` (after [KatzLindell2020], Theorem
 15.13, locator not verified; tracked in #5293): if the public-key marginal of `keyGen n` is within
 `ε` statistical distance (`CloseTo`) of `(setup n).map (fun d => encNat d.modulus)`, where all
 `setup n` primes have at least `n` bits, then the IND-CPA advantage of `adversary` at `n` is at
@@ -272,7 +272,7 @@ theorem advantage_gameOn_le_dcr_of_closeTo
     dcrRandomGame_dcrDistinguisher_false_eq_true setup adversary n, le_rfl,
     advantage_publicKeyGameOn_dcrRealGame_le hsize adversary true, hclose_hop true]
 
-/-- **Step toward Paillier IND-CPA security under `DCR` via `CloseTo`** (after [KatzLindell2020],
+/-- Step toward Paillier IND-CPA security under `DCR` via `CloseTo` (after [KatzLindell2020],
 Theorem 15.13, locator not verified; tracked in #5293): if a key generator's public-key marginal
 is within negligible statistical distance (`CloseTo`) of a balanced-modulus law `setup` whose
 primes have at least `n` bits, and DCR is hard relative to `setup`, then `(keyGen, encrypt)` is
@@ -290,12 +290,13 @@ theorem DCR.indcpaOn_of_closeTo
   have hD (bit : Bool) := hDCR (dcrDistinguisher adversary bit) (isPPTOn_dcrDistinguisher hA bit)
   negligible using fun n => advantage_gameOn_le_dcr_of_closeTo (hclose n) (hsize n) adversary
 
-/-- **Paillier encryption is IND-CPA secure under DCR** ([KatzLindell2020], Theorem 15.13,
-locator not verified): if the decisional composite residuosity problem is hard relative to the
-generator's law, then `(keyGen gen, encrypt)` satisfies `Encryption.INDCPAOn validMessages
-encNat`. The hypothesis `hsize` (primes of at least `n` bits) makes the statistical distance
-between our encryption randomness and a uniform unit of `ZMod N` negligible; the book's encryption
-samples a uniform unit directly and needs no such hypothesis. -/
+/-- Step toward Paillier IND-CPA security under DCR (after [KatzLindell2020], Theorem 15.13,
+locator not verified; source audit and registration tracked in #5293, #6060): if the decisional
+composite residuosity problem is hard relative to the generator's law, then `(keyGen gen, encrypt)`
+satisfies `Encryption.INDCPAOn validMessages encNat`. The hypothesis `hsize` (primes of at least
+`n` bits) makes the statistical distance between our encryption randomness and a uniform unit of
+`ZMod N` negligible; the book's encryption samples a uniform unit directly and needs no such
+hypothesis. -/
 theorem DCR.indcpaOn_paillier {gen : ℕ → ProbComp Desc}
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hDCR : DCR fun n => ProbComp.eval (gen n)) :

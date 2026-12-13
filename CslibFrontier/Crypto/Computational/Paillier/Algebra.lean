@@ -85,8 +85,9 @@ private theorem coprime_sub_one {p q : ℕ} (hp : p.Prime) (hq : q.Prime) (hp2 :
   · have : 2 * p ≤ p * (k + 1 + 1) := by nlinarith
     lia
 
-/-- **Claim 15.7** ([KatzLindell2020], locator not verified): for distinct odd primes `p` and
-`q` of the same bit length, `p * q` is coprime to `φ(p * q) = (p - 1) * (q - 1)`. -/
+/-- Claim 15.7 ([KatzLindell2020], locator not verified; source audit tracked in #6060): for
+distinct odd primes `p` and `q` of the same bit length, `p * q` is coprime to
+`φ(p * q) = (p - 1) * (q - 1)`. -/
 theorem coprime_totient {p q : ℕ} (hp : p.Prime) (hq : q.Prime) (hne : p ≠ q) (hp2 : 2 < p)
     (hq2 : 2 < q) (hsize : p.size = q.size) : (p * q).Coprime (p * q).totient := by
   rw [Nat.totient_mul ((Nat.coprime_primes hp hq).mpr hne), Nat.totient_prime hp,
@@ -197,15 +198,15 @@ theorem bijective_coprod (N : ℕ) [NeZero N] (hcop : N.Coprime N.totient) :
   · rw [Fintype.card_prod, ZMod.card_units_eq_totient, ZMod.card_units_eq_totient, Nat.totient_sq,
       Fintype.card_congr Multiplicative.toAdd, ZMod.card]
 
-/-- **Claim 15.9** ([KatzLindell2020], locator not verified): when `gcd(N, φ(N)) = 1`, the map
-`(a, b) ↦ (1 + N) ^ a * b ^ N` is a group isomorphism
+/-- Claim 15.9 ([KatzLindell2020], locator not verified; source audit tracked in #6060): when
+`gcd(N, φ(N)) = 1`, the map `(a, b) ↦ (1 + N) ^ a * b ^ N` is a group isomorphism
 `Multiplicative (ZMod N) × (ZMod N)ˣ ≃* (ZMod (N ^ 2))ˣ`. -/
 noncomputable def unitsEquiv (N : ℕ) [NeZero N] (hcop : N.Coprime N.totient) :
     Multiplicative (ZMod N) × (ZMod N)ˣ ≃* (ZMod (N ^ 2))ˣ :=
   MulEquiv.ofBijective ((oneAddPowHom N).coprod (powSelfHom N)) (bijective_coprod N hcop)
 
-/-- **Claim 15.9** ([KatzLindell2020], locator not verified): `unitsEquiv` sends `(a, b)` to
-`(1 + N) ^ a * b ^ N`. -/
+/-- Claim 15.9 ([KatzLindell2020], locator not verified; source audit tracked in #6060):
+`unitsEquiv` sends `(a, b)` to `(1 + N) ^ a * b ^ N`. -/
 theorem coe_unitsEquiv_ofAdd (N : ℕ) [NeZero N] (hcop : N.Coprime N.totient) (a : ZMod N)
     (b : (ZMod N)ˣ) :
     ((unitsEquiv N hcop (Multiplicative.ofAdd a, b) : (ZMod (N ^ 2))ˣ) : ZMod (N ^ 2)) =
@@ -214,8 +215,8 @@ theorem coe_unitsEquiv_ofAdd (N : ℕ) [NeZero N] (hcop : N.Coprime N.totient) (
 
 /-! ### The decryption identity -/
 
-/-- **Decryption identity** ([KatzLindell2020], Construction 15.11, locator not verified): for
-`r` coprime to `N`, raising `(1 + N) ^ m * r ^ N` to the power `φ(N)` gives
+/-- Decryption identity ([KatzLindell2020], Construction 15.11, locator not verified; source audit
+tracked in #6060): for `r` coprime to `N`, raising `(1 + N) ^ m * r ^ N` to the power `φ(N)` gives
 `1 + m * φ(N) * N` in `ZMod (N ^ 2)`. -/
 theorem one_add_pow_mul_pow_pow_totient {N r : ℕ} (m : ℕ) (hr : r.Coprime N) :
     ((1 + (N : ZMod (N ^ 2))) ^ m * (r : ZMod (N ^ 2)) ^ N) ^ N.totient =

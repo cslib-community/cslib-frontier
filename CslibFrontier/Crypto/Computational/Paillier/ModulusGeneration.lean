@@ -574,7 +574,7 @@ theorem advantage_nativeGame_le_dcr (adversary : AdversaryOf ℕ) (n : ℕ) :
   push_cast
   ring
 
-/-- **Step toward Paillier IND-CPA security** (after [KatzLindell2020], Theorem 15.13, locator not
+/-- Step toward Paillier IND-CPA security (after [KatzLindell2020], Theorem 15.13, locator not
 verified; closing this gap is tracked in #5293): if decisional composite residuosity is hard
 relative to `balancedModulusSetup` (the output law of `genBalancedModulus n` conditioned on
 `GoodBalancedPair n`, whereas [KatzLindell2020] states DCR relative to `GenModulus` itself), then

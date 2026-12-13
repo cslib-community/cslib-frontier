@@ -1092,10 +1092,11 @@ theorem advantage_lubyRackoff4RandomRounds_strongPRPIdealGame_le
     Fintype.card_fin, Fintype.card_bool, Finset.prod_const, Finset.card_univ, Nat.cast_pow,
     Nat.cast_ofNat] using h
 
-/-- **Four-round Luby–Rackoff theorem** ([LubyRackoff1988]; [KatzLindell2020], Section 8.6,
+/-- Four-round Luby–Rackoff strong PRP theorem ([LubyRackoff1988]; [KatzLindell2020], Section 8.6,
 locator not verified; strongly secure block ciphers as in [BonehShoup2023], Section 4.1.3 and
-Exercise 4.9): the four-round Luby–Rackoff cipher built from a pseudorandom function is a strong
-pseudorandom permutation against oracle-PPT distinguishers. -/
+Exercise 4.9; source audit and registration tracked in #6060): the four-round Luby–Rackoff cipher
+built from a pseudorandom function is a strong pseudorandom permutation against oracle-PPT
+distinguishers. -/
 theorem PseudorandomFunction.strongPRP_lubyRackoff4Cipher
     {family : List Bool → List Bool → List Bool} (hfamily : PseudorandomFunction family) :
     (lubyRackoff4Cipher family hfamily.polyTime hfamily.length_eq).StrongPRP := by
