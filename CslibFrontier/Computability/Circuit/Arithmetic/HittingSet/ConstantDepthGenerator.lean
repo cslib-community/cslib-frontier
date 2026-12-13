@@ -26,7 +26,6 @@ import CslibFrontier.Foundations.Data.Nat.AffineBound
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.GetD
 
 /-!
 # Certified subexponential-time constant-depth hitting-set generator

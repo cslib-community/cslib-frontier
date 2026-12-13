@@ -21,13 +21,7 @@ import CslibFrontier.Foundations.Data.Nat.Radix.Digit
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.WelchBound
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Algebra.Polynomial.Coeff
-import Mathlib.Algebra.Polynomial.Degree.Defs
-import Mathlib.Algebra.Polynomial.Monic
-import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Nat.Prime.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.SigmaPiEncoding
 public import CslibFrontier.Computability.Complexity.Classes.InfinitelyOften
-import CslibFrontier.Computability.Circuit.Arithmetic.FormulaOps
 import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ConstantDepthGenerator
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Lists
