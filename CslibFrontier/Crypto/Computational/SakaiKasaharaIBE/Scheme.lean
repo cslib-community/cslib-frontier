@@ -141,6 +141,7 @@ enc_structure encCiphertextWord : CiphertextWord where
   let s ← P.G₀.sampleExp n d
   return skKeyGenPair P d β s
 
+/-- Uniform strict-PPT certificate for `skKeyGen`. -/
 theorem isPPTOn_skKeyGen (P : PairingGroupFamily) :
     IsPPTOn (encProd encUnary P.G₀.encDesc) (encProd (encPublicKey P) (encSecretKey P))
       (fun input => skKeyGen P input.1 input.2) := by
@@ -156,11 +157,14 @@ theorem isPPTOn_skKeyGen (P : PairingGroupFamily) :
     let inv := BinaryGcd.modInv denom q
     P.G₀.smul (sk.desc, (inv * sk.βNat) % q, P.G₀.encode sk.desc (P.G₀.generator sk.desc))
 
+/-- Uniform polynomial-time certificate for `skExtract`. -/
 @[fun_prop] theorem computableInPolyTime_skExtract (P : PairingGroupFamily) :
     ComputableInPolyTime (fun p : SecretKey P × ℕ => skExtract P p.1 p.2)
       (encProd (encSecretKey P) encNat) encBits := by
   realize_ppt [skExtract]
 
+/-- `skExtract` agrees unconditionally with the encoding of `Params.extractKey` (including at
+`s + idTag ≡ 0 (mod q)`, where both equal `P.G₀.encode sk.desc 0`). -/
 theorem skExtract_eq_encode (P : PairingGroupFamily) (sk : SecretKey P) (idTag : ℕ) :
     skExtract P sk idTag = P.G₀.encode sk.desc
       ((toParams P sk.desc (sk.βNat : ZMod (P.G₀.order sk.desc))).extractKey
@@ -195,12 +199,14 @@ using randomness `rNat`. -/
   let mask := P.GT.smul (d, rNat, P.pairEncoded (d, pk.g₁Word, g₂Word))
   ⟨uWord, P.GT.add (d, mWord, mask)⟩
 
+/-- Uniform polynomial-time certificate for `skEncryptWord`. -/
 @[fun_prop] theorem computableInPolyTime_skEncryptWord (P : PairingGroupFamily) :
     ComputableInPolyTime
       (fun p : PublicKey P × ℕ × ℕ × List Bool => skEncryptWord P p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encProd (encPublicKey P) (encProd encNat (encProd encNat encBits))) encCiphertextWord := by
   realize_ppt [skEncryptWord]
 
+/-- `skEncryptWord` agrees with the encoded algebraic `Params.encrypt` ciphertext. -/
 theorem skEncryptWord_eq (P : PairingGroupFamily) (d : P.G₀.Desc)
     (β s : ZMod (P.G₀.order d)) (idTag rNat : ℕ) (m : P.GT.Carrier d) :
     let pk : PublicKey P :=
@@ -222,6 +228,7 @@ congruent modulo `q` induce identical ciphertext distributions; `skDecrypt` reco
   let mWord := P.GT.smul (pk.desc, mNat, P.GT.toFamily.encode pk.desc (P.GT.generator pk.desc))
   return skEncryptWord P pk idTag r mWord
 
+/-- Uniform strict-PPT certificate for `skEncrypt`. -/
 theorem isPPTOn_skEncrypt (P : PairingGroupFamily) :
     IsPPTOn (encProd encUnary (encProd (encPublicKey P) (encProd encNat encNat)))
       encCiphertextWord (fun input => skEncrypt P input.1 input.2.1 input.2.2.1 input.2.2.2) := by
@@ -234,6 +241,7 @@ exponent-encoded ciphertexts from `skEncrypt`, `P.GT.encode d ((mNat : ZMod q) �
     (ct : CiphertextWord) : List Bool :=
   P.GT.toFamily.wordSub pk.desc ct.vWord (P.pairEncoded (pk.desc, skWord, ct.uWord))
 
+/-- Uniform polynomial-time certificate for `skDecrypt`. -/
 @[fun_prop] theorem computableInPolyTime_skDecrypt (P : PairingGroupFamily) :
     ComputableInPolyTime (fun p : PublicKey P × List Bool × CiphertextWord =>
       skDecrypt P p.1 p.2.1 p.2.2)
@@ -242,6 +250,7 @@ exponent-encoded ciphertexts from `skEncrypt`, `P.GT.encode d ((mNat : ZMod q) �
 
 /-! ### Decryption completeness -/
 
+/-- Word-level decryption completeness for `skEncryptWord` whenever `s + idTag ≠ 0` in `ZMod q`. -/
 theorem skDecrypt_skEncryptWord (P : PairingGroupFamily) (d : P.G₀.Desc)
     (β s : ZMod (P.G₀.order d)) (idTag rNat : ℕ) (m : P.GT.Carrier d)
     (hne : s + (idTag : ZMod (P.G₀.order d)) ≠ 0) :
