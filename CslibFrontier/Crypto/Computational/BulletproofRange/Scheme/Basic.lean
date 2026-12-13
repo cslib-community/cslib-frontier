@@ -80,7 +80,7 @@ two scaling challenges `(w0, w1)`, and their corresponding `4 ^ k`-leaf `IPATree
   tree1 : IPATreeWord
   deriving DecidableEq
 
-/-- Prefix-free encoding of `RangeIPALeafWord`. -/
+/-- Bit-string encoding of `RangeIPALeafWord`. -/
 enc_structure encRangeIPALeafWord : RangeIPALeafWord where
   τx : encNat,
   μ : encNat,
@@ -217,7 +217,6 @@ theorem isVectorRelation_of_blindOrBase (d : F.Desc) {k : ℕ}
     F.IsVectorRelation d gens
       ⟨0, dec.toWord.a ++ dec.toWord.b ++
         if isBase then [0, dec.toWord.z] else [dec.toWord.z, 0]⟩ := by
-  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
   set ab : List ℕ := dec.toWord.a ++ dec.toWord.b
   set tail : List ℕ := if isBase then [0, dec.toWord.z] else [dec.toWord.z, 0]
   set w : List ℕ := ab ++ tail
@@ -287,7 +286,6 @@ theorem isVectorRelation_of_collision (d : F.Desc) {k : ℕ}
     (h₁ : V = v₁ • (F.rangeParamsOfVec d k gens).g + γ₁ • (F.rangeParamsOfVec d k gens).h) :
     F.IsVectorRelation d gens
       ⟨(v₀ - v₁).val, List.replicate (2 * 2 ^ k) 0 ++ [(γ₀ - γ₁).val, 0]⟩ := by
-  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
   have hlen : (List.replicate (2 * 2 ^ k) 0 ++ [(γ₀ - γ₁).val, 0]).length = 2 * 2 ^ k + 2 := by
     simp
   have hg1 : (List.replicate (2 * 2 ^ k) 0 ++ [(γ₀ - γ₁).val, 0]).getD (2 * 2 ^ k) 0 =
@@ -322,7 +320,6 @@ theorem isVectorRelation_of_collision (d : F.Desc) {k : ℕ}
 /-- Non-vacuity of `isVectorRelation_of_blindOrBase` and `isVectorRelation_of_collision` at `k = 0`
 when all generators coincide with `F.generator d`. -/
 private example (F : PrimeOrderGroupFamily) (d : F.Desc) (isBase : Bool) :
-    let : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
     let gens : Fin (2 * 2 ^ 0 + 2) → F.Carrier d := fun _ => F.generator d
     let dec : IPABasisDecomp (ZMod (F.order d)) (2 ^ 0) := ⟨fun _ => 1, fun _ => 0, -1⟩
     F.IsVectorRelation d gens

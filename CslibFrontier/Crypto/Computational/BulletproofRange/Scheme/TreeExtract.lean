@@ -542,7 +542,6 @@ private theorem discWord_toWord (d : F.Desc) {k : ℕ}
     (z x μ : ZMod (F.order d)) (w : IPAWitness (ZMod (F.order d)) (2 ^ k)) :
     discWord (F.order d) (2 ^ k) (asOpeningToWord o) y.val.val z.val x.val μ.val w.toWord =
       (disc o y z x μ w).toWord := by
-  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
   have hz2 : (z.val * z.val) % F.order d = (z ^ 2).val := by simp [sq, ZMod.val_mul]
   dsimp only [discWord, disc, lVec, rVec, asOpeningToWord, IPAWitness.toWord,
     IPABasisDecomp.toWord]
