@@ -60,6 +60,32 @@ example :
   ⟨valid_authSacrificeTau 4 _ _ (by decide) (by decide) (by decide) (by decide),
     by rw [secret_authSacrificeTau_eq]; decide⟩
 
+/-- External `module` clients can unfold all five probabilistic sacrificing soundness, opening,
+and transcript simulation games in `MPC/Sacrifice.lean` directly by definitional equality. -/
+example (q k : ℕ) [NeZero q] (a b c f g h t : ZMod q) (fs gs hs : Fin k → ZMod q) :
+    (sacrificeCheckGame q a b c f g h =
+        (do
+          let t' ← ProbComp.uniform (ZMod q)
+          return decide (tau t' a b c f g h = 0))) ∧
+      (sacrificeBatchCheckGame q k a b c fs gs hs =
+        (do
+          let t' ← ProbComp.uniform (Fin k → ZMod q)
+          return decide (∀ j : Fin k, tau (t' j) a b c (fs j) (gs j) (hs j) = 0))) ∧
+      (sacrificeOpeningGame q a b t =
+        (do
+          let fg ← ProbComp.uniform (ZMod q × ZMod q)
+          return (rho t a fg.fst, b - fg.snd))) ∧
+      (sacrificeTranscriptGame q a b c t =
+        (do
+          let fg ← ProbComp.uniform (ZMod q × ZMod q)
+          let h' := fg.fst * fg.snd
+          return ((rho t a fg.fst, b - fg.snd), tau t a b c fg.fst fg.snd h'))) ∧
+      (sacrificeTranscriptSim q =
+        (do
+          let rs ← ProbComp.uniform (ZMod q × ZMod q)
+          return (rs, 0))) :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
+
 /-! ### 2. Two-party input consistency: shift attack (`ZMod 5`), char-2 collapse, and MAC repair -/
 
 example :

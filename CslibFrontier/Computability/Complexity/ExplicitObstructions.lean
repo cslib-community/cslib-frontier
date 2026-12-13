@@ -287,7 +287,8 @@ private theorem length_polyHashStep (g α : List Bool) (state : List Bool × Lis
   · simpa using h2
   · simp [h1, h2]
 
-private theorem length_polyHashMod (g α x : List Bool) :
+/-- Output length of `polyHashMod g α x`. -/
+theorem length_polyHashMod (g α x : List Bool) :
     (polyHashMod g α x).length = g.length - 1 := by
   have h (l : List Bool) (st : List Bool × List Bool)
       (h1 : st.1.length = g.length - 1) (h2 : st.2.length = g.length - 1) :
@@ -351,7 +352,7 @@ private theorem fieldOfBits_polyHashStep_foldl {w : ℕ} (hw : w ≠ 0) (α : Li
 
 /-- Algebraic specification of `polyHashMod`: with `g = modulusBits w`, `polyHashMod g α x`
 represents `aeval (fieldOfBits α) (polyOfBits x)` in `BinaryField w`. -/
-private theorem fieldOfBits_polyHashMod {w : ℕ} (hw : w ≠ 0) (α x : List Bool) :
+theorem fieldOfBits_polyHashMod {w : ℕ} (hw : w ≠ 0) (α x : List Bool) :
     BinaryField.fieldOfBits (BinaryField.basis hw)
         (polyHashMod (BinaryField.modulusBits w) α x) =
       aeval (BinaryField.fieldOfBits (BinaryField.basis hw) α) (polyOfBits x) := by
@@ -394,9 +395,9 @@ private theorem polyOfBits_ofFn_inj {n : ℕ} {x y : BitString n}
   cases hx : x i <;> cases hy : y i <;> simp_all
 
 /-- **Existence of an injective `𝔽₂`-linear polynomial hash.** For any finite set `S` of `n`-bit
-strings and any width `w ≥ 1` with `n * S.card * S.card < 2 ^ w`, there exists a seed
+strings and any width `w : ℕ` with `n * S.card * S.card < 2 ^ w`, there exists a seed
 `α : BitString w` such that `polyHashMod (modulusBits w) (List.ofFn α)` is injective on `S`. -/
-theorem exists_injective_polyHashMod {n w : ℕ} (hw : w ≠ 0) (S : Finset (BitString n))
+theorem exists_injective_polyHashMod {n w : ℕ} (S : Finset (BitString n))
     (hcard : n * S.card * S.card < 2 ^ w) :
     ∃ α : BitString w,
       ∀ x ∈ S, ∀ y ∈ S,
@@ -404,6 +405,17 @@ theorem exists_injective_polyHashMod {n w : ℕ} (hw : w ≠ 0) (S : Finset (Bit
           polyHashMod (BinaryField.modulusBits w) (List.ofFn α) (List.ofFn y) →
         x = y := by
   classical
+  rcases eq_or_ne w 0 with rfl | hw
+  · refine ⟨Fin.elim0, fun x hx y _ _ => ?_⟩
+    rcases eq_or_ne n 0 with rfl | hn
+    · exact Subsingleton.elim x y
+    · have hcard0 : S.card = 0 := by
+        have h1 : n * S.card * S.card < 1 := by simpa using hcard
+        rcases Nat.mul_eq_zero.mp (Nat.lt_one_iff.mp h1) with hns | hS
+        · exact (Nat.mul_eq_zero.mp hns).resolve_left hn
+        · exact hS
+      rw [Finset.card_eq_zero.mp hcard0] at hx
+      cases hx
   let badPair : BitString n × BitString n → Finset (BinaryField w) := fun p =>
     if p.1 = p.2 then ∅
     else Finset.univ.filter fun a : BinaryField w =>
@@ -470,7 +482,7 @@ theorem exists_injective_polyHashMod {n w : ℕ} (hw : w ≠ 0) (S : Finset (Bit
 
 /-- `𝔽₂`-linear mask evaluation: XOR of the bits of `x` selected by `mask`, defined via
 `Cslib.parityOn`. -/
-private def xorMask {n : ℕ} (mask : Fin n → Bool) (x : BitString n) : Bool :=
+@[expose] def xorMask {n : ℕ} (mask : Fin n → Bool) (x : BitString n) : Bool :=
   parityOn (Finset.univ.filter fun j => mask j = true) x
 
 /-- `xorMask` expressed as a Boolean-ring sum over `Fin n`. -/
@@ -481,10 +493,11 @@ private theorem xorMask_eq_sum {n : ℕ} (mask : Fin n → Bool) (x : BitString 
 
 /-- Every output bit of `polyHashMod (modulusBits w) α` is an `𝔽₂`-linear function `xorMask` of the
 input string. -/
-private theorem polyHashMod_eq_xorMask {n w : ℕ} (hw : w ≠ 0) (α : List Bool) (i : Fin w) :
+theorem polyHashMod_eq_xorMask {n w : ℕ} (α : List Bool) (i : Fin w) :
     ∃ mask : Fin n → Bool, ∀ x : BitString n,
       (polyHashMod (BinaryField.modulusBits w) α (List.ofFn x)).getD i.val false =
         xorMask mask x := by
+  have hw : w ≠ 0 := Nat.ne_of_gt (Nat.zero_lt_of_lt i.isLt)
   let a : BinaryField w := BinaryField.fieldOfBits (BinaryField.basis hw) α
   refine ⟨fun j => BinaryField.equivBits hw (a ^ j.val) i, fun x => ?_⟩
   rw [xorMask_eq_sum, ← BinaryField.equivBits_fieldOfBits hw, fieldOfBits_polyHashMod hw,
@@ -575,7 +588,7 @@ private theorem computableInPolyTime_fieldMulMod :
   exact hcomp.of_enc_eq fun p => by
     simp only [encBits_apply, BinaryField.fieldMulMod, hword_eq]
 
-private theorem computableInPolyTime_polyHashMod :
+private theorem computableInPolyTime_polyHashMod_in :
     ComputableInPolyTime
       (fun p : PolyHashIn => polyHashMod p.modulus p.point p.msg)
       encPolyHashIn encBits := by
@@ -640,6 +653,17 @@ private theorem computableInPolyTime_polyHashMod :
       polyHashStep, BinaryField.length_fieldMulMod]
     cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, List.length_zipWith] <;> omega
   exact ((ComputableInPolyTime.snd encBits encBits).comp hfold).of_enc_eq fun _ => rfl
+
+/-- `polyHashMod` is computable in polynomial time. -/
+theorem computableInPolyTime_polyHashMod :
+    ComputableInPolyTime
+      (fun p : List Bool × List Bool × List Bool => polyHashMod p.1 p.2.1 p.2.2)
+      (encProd encBits (encProd encBits encBits)) encBits := by
+  have hargs : ComputableInPolyTime
+      (fun p : List Bool × List Bool × List Bool => PolyHashIn.mk p.1 p.2.1 p.2.2)
+      (encProd encBits (encProd encBits encBits)) encPolyHashIn := by
+    polytime
+  exact computableInPolyTime_polyHashMod_in.comp hargs
 
 /-! ### Formula and circuit composition with `𝔽₂`-linear maps -/
 
@@ -823,19 +847,19 @@ private theorem complexity_comp_xorMasks_le {k n : ℕ} (g : BooleanFunction k)
 /-! ### Unconditional sub-threshold explicit obstructions -/
 
 /-- Strictly increasing `k`-tuples of indices `< n`. -/
-private def incTuples : ℕ → ℕ → List (List ℕ)
+@[expose] def incTuples : ℕ → ℕ → List (List ℕ)
   | 0, _ => [[]]
   | k + 1, n =>
     (incTuples k n).flatMap fun s =>
       ((List.range n).filter fun i => s.all fun j => decide (j < i)).map fun i => s ++ [i]
 
 /-- Indicator bit list of length `n` for an index list `s`. -/
-private def indicatorBits (n : ℕ) (s : List ℕ) : List Bool :=
+@[expose] def indicatorBits (n : ℕ) (s : List ℕ) : List Bool :=
   (List.range n).map fun i => s.any fun j => decide (j = i)
 
 /-- Unconditional Hamming-layer obstruction generator: assigns `false` to every weight-`c` string
 and `true` to every weight-`(c + 1)` string of length `n`. -/
-def hammingLayerObstruction (c n : ℕ) : List (List Bool × Bool) :=
+@[expose] def hammingLayerObstruction (c n : ℕ) : List (List Bool × Bool) :=
   ((incTuples c n).map fun s => (indicatorBits n s, false)) ++
     ((incTuples (c + 1) n).map fun s => (indicatorBits n s, true))
 
@@ -975,7 +999,8 @@ private theorem eq_of_indicatorBits_eq {n : ℕ} {s₁ s₂ : List ℕ}
     simpa using h
   · exact ⟨fun h => absurd (hb₁ i h) hi, fun h => absurd (hb₂ i h) hi⟩
 
-private theorem isValid_hammingLayerObstruction (c n : ℕ) :
+/-- `hammingLayerObstruction c n` is a valid partial-function table on `n`-bit inputs. -/
+theorem isValid_hammingLayerObstruction (c n : ℕ) :
     IsValidObstructionTable n (hammingLayerObstruction c n) := by
   refine ⟨?_, ?_⟩
   · intro p hp
@@ -1067,13 +1092,17 @@ theorem mem_hammingLayerObstruction {c n : ℕ} {x : List Bool} {b : Bool} :
       simp only [hammingLayerObstruction, List.mem_append, List.mem_map]
       exact Or.inr ⟨s, hs, by rw [hind, hof]⟩
 
-/-- **Khrapchenko lower bound on `hammingLayerObstruction c n`**: for every `c + 1 ≤ n`, every
-De Morgan formula consistent with `hammingLayerObstruction c n` has leaf size at least
-`(c + 1) * (n - c)`, so `hammingLayerObstruction c n` is a formula obstruction against leaf size
-`S < (c + 1) * (n - c)` [Khrapchenko1971b]. -/
-theorem isFormulaObstruction_hammingLayerObstruction {c n S : ℕ} (hcn : c + 1 ≤ n)
+/-- **Khrapchenko lower bound on `hammingLayerObstruction c n`**: every De Morgan formula
+consistent with `hammingLayerObstruction c n` has leaf size at least `(c + 1) * (n - c)`, so
+`hammingLayerObstruction c n` is a formula obstruction against leaf size `S < (c + 1) * (n - c)`
+[Khrapchenko1971b]. -/
+theorem isFormulaObstruction_hammingLayerObstruction {c n S : ℕ}
     (hS : S < (c + 1) * (n - c)) :
     IsFormulaObstruction n S (hammingLayerObstruction c n) := by
+  have hcn : c + 1 ≤ n := by
+    rcases Nat.lt_or_ge n (c + 1) with hlt | hge
+    · simp [Nat.sub_eq_zero_of_le (Nat.le_of_lt_succ hlt)] at hS
+    · exact hge
   refine ⟨isValid_hammingLayerObstruction c n, fun f hf hag => ?_⟩
   obtain ⟨F, hF, hFL⟩ := exists_computes_leafSize_eq f
   have hA : ∀ a ∈ BitString.weightLayer n (c + 1), F.eval interpretation a = true := fun a ha => by
@@ -1095,7 +1124,8 @@ theorem isFormulaObstruction_hammingLayerObstruction {c n S : ℕ} (hcn : c + 1 
   rw [mul_comm] at hlb
   omega
 
-private theorem computableInPolyTime_incTuples : ∀ k : ℕ,
+/-- Enumerating strictly increasing `k`-tuples `< n` is computable in polynomial time. -/
+theorem computableInPolyTime_incTuples : ∀ k : ℕ,
     ComputableInPolyTime (incTuples k) encUnary (encList (encList encUnary))
   | 0 => ComputableInPolyTime.const [[]]
   | k + 1 => by
@@ -1117,28 +1147,34 @@ private theorem computableInPolyTime_incTuples : ∀ k : ℕ,
         ComputableInPolyTime.mapWithInput hfilt (by polytime)
       exact ComputableInPolyTime.flatMapWithInput ih hinner
 
-private theorem computableInPolyTime_indicatorBits :
+/-- Constructing the `n`-bit indicator vector of an index list is computable in polynomial
+time. -/
+theorem computableInPolyTime_indicatorBits :
     ComputableInPolyTime (fun p : ℕ × List ℕ => indicatorBits p.1 p.2)
       (encProd encUnary (encList encUnary)) encBits := by
   polytime [indicatorBits]
+
+/-- For each constant `c : ℕ`, `hammingLayerObstruction c` is computable in polynomial time. -/
+theorem computableInPolyTime_hammingLayerObstruction (c : ℕ) :
+    ComputableInPolyTime (hammingLayerObstruction c) encUnary encObstruction := by
+  have hmap (k : ℕ) (b : Bool) : ComputableInPolyTime
+      (fun n : ℕ => (incTuples k n).map fun s => (indicatorBits n s, b))
+      encUnary encObstruction := by
+    have hind := computableInPolyTime_indicatorBits
+    exact ComputableInPolyTime.mapWithInput (computableInPolyTime_incTuples k) (by polytime)
+  unfold hammingLayerObstruction
+  have hc0 := hmap c false
+  have hc1 := hmap (c + 1) true
+  polytime
 
 /-- **Unconditional linear explicit obstruction for De Morgan formulas**: for every constant
 `c : ℕ`, `hammingLayerObstruction c` is a polynomial-time explicit obstruction against `c * n`-leaf
 De Morgan formulas. -/
 theorem exists_explicitFormulaObstructionAE_linear (c : ℕ) :
     HasExplicitFormulaObstructionAE (fun n => c * n) := by
-  refine ⟨hammingLayerObstruction c, ?_, ?_⟩
-  · have hmap (k : ℕ) (b : Bool) : ComputableInPolyTime
-        (fun n : ℕ => (incTuples k n).map fun s => (indicatorBits n s, b))
-        encUnary encObstruction := by
-      have hind := computableInPolyTime_indicatorBits
-      exact ComputableInPolyTime.mapWithInput (computableInPolyTime_incTuples k) (by polytime)
-    unfold hammingLayerObstruction
-    have hc0 := hmap c false
-    have hc1 := hmap (c + 1) true
-    polytime
+  refine ⟨hammingLayerObstruction c, computableInPolyTime_hammingLayerObstruction c, ?_⟩
   · refine eventually_atTop.mpr ⟨(c + 1) * c + 1, fun n hn => ?_⟩
-    refine isFormulaObstruction_hammingLayerObstruction (by nlinarith) ?_
+    refine isFormulaObstruction_hammingLayerObstruction ?_
     have hcn : c ≤ n := by nlinarith
     zify [hcn]
     nlinarith
@@ -1293,7 +1329,7 @@ private theorem hashLookupLang_mem_E {A : ℕ → List (List Bool × Bool)}
         (fun r : HashLookupPar × (List Bool × Bool) =>
           PolyHashIn.mk r.1.modulus r.1.point r.2.1)
         (encProd encHashLookupPar (encProd encBits encBool)) encPolyHashIn := by polytime
-    exact ComputableInPolyTime.decide_eq' (computableInPolyTime_polyHashMod.comp hargs)
+    exact ComputableInPolyTime.decide_eq' (computableInPolyTime_polyHashMod_in.comp hargs)
       (by polytime)
   have hpar : ComputableInPolyTime
       (fun p : List Bool × ℕ =>
@@ -1448,7 +1484,7 @@ private theorem exists_agrees_compressed {A : ℕ → List (List Bool × Bool)} 
   have hScard : S.card ≤ (A n).length := (List.toFinset_card_le _).trans (by simp)
   have hcardS : n * S.card * S.card < 2 ^ k :=
     (Nat.mul_le_mul (Nat.mul_le_mul_left n hScard) hScard).trans_lt hcard
-  obtain ⟨α, hα_inj⟩ := exists_injective_polyHashMod hk0 S hcardS
+  obtain ⟨α, hα_inj⟩ := exists_injective_polyHashMod S hcardS
   obtain ⟨qBits, hq_eq, hq_len⟩ := BinaryField.exists_modulusBits_eq hk0
   let pref : List Bool := binaryWord b n ++ qBits ++ List.ofFn α
   have hpos : pref.length + k ≤ m := by
@@ -1457,7 +1493,7 @@ private theorem exists_agrees_compressed {A : ℕ → List (List Bool × Bool)} 
     have hm_ge : (1 + 3 * W) * b ≤ m := by rw [hb]; exact Nat.mul_div_le m (1 + 3 * W)
     have : b + 2 * k + k = (1 + 3 * W) * b := by dsimp [k]; ring
     omega
-  choose masks hmasks using fun i : Fin k => polyHashMod_eq_xorMask (n := n) hk0 (List.ofFn α) i
+  choose masks hmasks using fun i : Fin k => polyHashMod_eq_xorMask (n := n) (List.ofFn α) i
   obtain ⟨hfg, hcg⟩ := complexity_bounds_embedHashInput (m := m) (k := k) (hashLookupLang A W) pref
   refine ⟨fun z => (hashLookupLang A W).slice m (embedHashInput (m := m) pref z), masks,
     ?_, hfg, hcg⟩

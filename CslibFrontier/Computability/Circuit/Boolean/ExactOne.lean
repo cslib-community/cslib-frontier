@@ -164,6 +164,38 @@ def tseitinSatAssignmentEquiv {n : ℕ} {gates : List (Op × List ℕ)} {o : ℕ
   left_inv x := Subtype.ext (tseitinSatAssignmentEquiv_left_inv x.val)
   right_inv σ := Subtype.ext (tseitinSatAssignmentEquiv_right_inv hcode σ)
 
+/-- Every wire value of `tseitinSatAssignmentEquiv hcode ho x` is given by `evalCode`. -/
+theorem tseitinSatAssignmentEquiv_apply {n : ℕ} {gates : List (Op × List ℕ)} {o : ℕ}
+    (hcode : Program.IsCodeFrom signature n 0 gates) (ho : o < n + gates.length)
+    (x : {x : Fin n → Bool // evalOutput (List.ofFn x) gates o = true})
+    (w : Finset.range (n + gates.length)) :
+    (tseitinSatAssignmentEquiv hcode ho x).val w =
+      (evalCode interpretation false (List.ofFn x.val) gates).getD w.val false := by
+  rfl
+
+/-- On input wires `i < n`, `tseitinSatAssignmentEquiv hcode ho x` agrees with `x`. -/
+@[simp]
+theorem tseitinSatAssignmentEquiv_apply_input {n : ℕ} {gates : List (Op × List ℕ)} {o : ℕ}
+    (hcode : Program.IsCodeFrom signature n 0 gates) (ho : o < n + gates.length)
+    (x : {x : Fin n → Bool // evalOutput (List.ofFn x) gates o = true}) (i : Fin n) :
+    (tseitinSatAssignmentEquiv hcode ho x).val
+        ⟨i.val, Finset.mem_range.mpr (Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right _ _))⟩ =
+      x.val i :=
+  congrArg (fun f => f i) (tseitinSatAssignmentEquiv_left_inv x.val)
+
+/-- The inverse map of `tseitinSatAssignmentEquiv` restricts `σ` to the `n` input wires. -/
+@[simp]
+theorem tseitinSatAssignmentEquiv_symm_apply {n : ℕ} {gates : List (Op × List ℕ)} {o : ℕ}
+    (hcode : Program.IsCodeFrom signature n 0 gates) (ho : o < n + gates.length)
+    (σ : {σ : Finset.range (n + gates.length) → Bool //
+      (tseitinSatCNF [] n gates o).eval
+        (fun w => if hw : w ∈ Finset.range (n + gates.length) then σ ⟨w, hw⟩ else false) =
+          true})
+    (i : Fin n) :
+    ((tseitinSatAssignmentEquiv hcode ho).symm σ).val i =
+      σ.val ⟨i.val, Finset.mem_range.mpr (Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right _ _))⟩ := by
+  rfl
+
 /-- **`tseitinSatCNF` preserves the exact number of accepting input bitstrings.** -/
 theorem card_evalOutput_eq_modelCountOn_tseitinSatCNF {n : ℕ} {gates : List (Op × List ℕ)} {o : ℕ}
     (hcode : Program.IsCodeFrom signature n 0 gates) (ho : o < n + gates.length) :

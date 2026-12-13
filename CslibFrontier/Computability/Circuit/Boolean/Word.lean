@@ -19,11 +19,11 @@ public import Init.Data.BitVec.Bitblast
 Words are Lean's `BitVec`s, stored least significant bit first (`Cslib.BitString.equivBitVec`). A
 word-valued function of the inputs is available when each of its coordinate functions is
 (`Boolean.wordWires`). This module bounds the gates needed to make words available from available
-words: addition, subtraction, unsigned comparison, comparison with a constant, complementation,
-constants, multiplexing, and selection of one of several words by a binary index. Equality of
-available bit strings is `Formula.equalBits` inserted by `Synthesis.circuit`. Their semantics are
-the `BitVec` operations, through the bit-blasting identities of the core library; no decision
-procedure or native evaluation is used.
+words: addition, subtraction, unsigned comparison, word equality, comparison with a constant,
+complementation, constants, multiplexing, and selection of one of several words by a binary index.
+Equality of available bit strings is `Formula.equalBits` inserted by `Synthesis.circuit`. Their
+semantics are the `BitVec` operations, through the bit-blasting identities of the core library; no
+decision procedure or native evaluation is used.
 
 Addition is a ripple-carry adder: every carry is computed once and shared by the sum bits, for
 `12 * w + 1` gates on `w`-bit words including the initial carry constant. All bounds charge every
@@ -38,7 +38,7 @@ gate, including constants and negations.
 
 * `Cslib.Circuits.Synthesis.mux`: a multiplexer in four gates.
 * `Cslib.Circuits.Synthesis.word_add`, `word_addCarry`, `word_sub`: ripple-carry arithmetic.
-* `Cslib.Circuits.Synthesis.word_ult`, `word_eq_const`: comparisons.
+* `Cslib.Circuits.Synthesis.word_ult`, `word_eq`, `word_eq_const`: comparisons.
 * `Cslib.Circuits.Synthesis.word_not`, `word_const`, `word_mux`: bitwise operations.
 * `Cslib.Circuits.Synthesis.selectBits`: selection charging one comparison per record and bit.
 
@@ -223,6 +223,21 @@ theorem word_mux (flag : BooleanFunction n) (hf : flag ∈ s)
       simpa only [apply_ite (BitVec.getLsbD · i.val)] using mux hf (ha i) (hb i)
 
 end Arithmetic
+
+/-- Testing equality of two available `w`-bit words needs five gates per bit and a conjunction. -/
+theorem word_eq (a b : BitString n → BitVec w)
+    (ha : ∀ i : Fin w, (fun x => (a x).getLsbD i.val) ∈ s)
+    (hb : ∀ i : Fin w, (fun x => (b x).getLsbD i.val) ∈ s) :
+    Synthesis interpretation s {fun x => decide (a x = b x)} (6 * w + 1) := by
+  have hall := forall_mem (s := s) (Finset.univ : Finset (Fin w))
+    (fun i x => !((a x).getLsbD i.val ^^ (b x).getLsbD i.val)) (fun _ => 5) fun i _ =>
+      ((of_mem (ha i)).xor (of_mem (hb i))).not
+  refine Synthesis.congr_iff (hall.mono Set.Subset.rfl Set.Subset.rfl ?_) fun x => ?_
+  · simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_comm, le_refl]
+  · simp only [Finset.mem_univ, forall_true_left, Bool.not_eq_true', bne_eq_false_iff_eq,
+      decide_eq_true_eq]
+    exact ⟨fun h => BitVec.eq_of_getLsbD_eq fun i hi => h ⟨i, hi⟩,
+      fun h i => congrArg (·.getLsbD i.val) h⟩
 
 /-- Testing a word against a constant needs one literal per bit and a conjunction. -/
 theorem word_eq_const (a : BitString n → BitVec k)

@@ -46,6 +46,9 @@ written as iterated finite averages. The tail bounds are finite-PMF event probab
 * `Cslib.Probability.hasBoundedDifferences_sum`: sums of bounded coordinate scores.
 * `Cslib.Probability.HasBoundedDifferences.ciSup`, `Cslib.Probability.HasBoundedDifferences.expect`:
   pointwise suprema and uniform averages of families with bounded differences.
+* `Cslib.Probability.HasBoundedDifferences.abs_sub_le_sum`,
+  `Cslib.Probability.HasBoundedDifferences.eq_of_zero`: total variation bound across all
+  coordinates and constancy when every coordinate difference vanishes.
 * `Cslib.Probability.HasBoundedDifferences.sum_pi_mul_exp_le`: the moment generating function
   bound.
 * `Cslib.Probability.HasBoundedDifferences.hasSubgaussianMGF_pi`: the sub-Gaussian form.
@@ -110,6 +113,40 @@ theorem expect {κ : Type*} [Fintype κ] {g : κ → (∀ i, α i) → ℝ} (hc 
   rcases isEmpty_or_nonempty κ with hκ | hκ
   · simpa only [Finset.univ_eq_empty, Finset.expect_empty] using hc i
   · exact Finset.expect_le Finset.univ_nonempty fun k _ => hg k x i a
+
+/-- A function with bounded differences `c` on a finite index type varies by at most
+`∑ i, c i` between any two points. -/
+theorem abs_sub_le_sum [Fintype ι] (hf : HasBoundedDifferences f c) (x y : ∀ i, α i) :
+    |f x - f y| ≤ ∑ i, c i := by
+  have hstep : ∀ (s : Finset ι) (w : ∀ i, α i),
+      (∀ i, i ∉ s → w i = y i) → |f w - f y| ≤ ∑ i ∈ s, c i := by
+    intro s
+    induction s using Finset.induction_on with
+    | empty =>
+      intro w hw
+      have hwy : w = y := funext fun i => hw i (Finset.notMem_empty i)
+      simp [hwy]
+    | insert j s hj ih =>
+      intro w hw
+      have hupd : ∀ i, i ∉ s → Function.update w j (y j) i = y i := fun i hi => by
+        by_cases hij : i = j
+        · subst hij; simp
+        · rw [Function.update_of_ne hij]; exact hw i (by simp [hij, hi])
+      rw [Finset.sum_insert hj]
+      calc |f w - f y|
+          ≤ |f (Function.update w j (y j)) - f w| + |f (Function.update w j (y j)) - f y| := by
+            rw [abs_sub_comm (f (Function.update w j (y j))) (f w)]
+            exact abs_sub_le _ _ _
+        _ ≤ c j + ∑ i ∈ s, c i := add_le_add (hf w j (y j)) (ih _ hupd)
+  exact hstep Finset.univ x fun i hi => absurd (Finset.mem_univ i) hi
+
+/-- A function with zero bounded differences on a finite index type is constant. -/
+theorem eq_of_zero [Finite ι] (hf : HasBoundedDifferences f c) (hc : ∀ i, c i = 0)
+    (x y : ∀ i, α i) : f x = f y := by
+  have := Fintype.ofFinite ι
+  have h := hf.abs_sub_le_sum x y
+  simp only [hc, Finset.sum_const_zero] at h
+  exact sub_eq_zero.1 (abs_nonpos_iff.1 h)
 
 end HasBoundedDifferences
 
@@ -325,42 +362,6 @@ private theorem integral_prefixAvg_succ_update {m : ℕ} {α : Fin m → Type*}
   simp_rw [prefixAvg, hupd]
   exact integral_integral_update_swap μ hint i
 
-private theorem abs_sub_le_sum_of_boundedDifferences {m : ℕ} {α : Fin m → Type*}
-    {f : (∀ i, α i) → ℝ} {c : Fin m → ℝ} (hdiff : HasBoundedDifferences f c)
-    (v v₀ : ∀ i, α i) :
-    |f v - f v₀| ≤ ∑ i : Fin m, c i := by
-  have hstep (k : ℕ) (hk : k ≤ m) :
-      |f (fun j => if j.val < k then v j else v₀ j) - f v₀| ≤
-        ∑ j : Fin m with j.val < k, c j := by
-    induction k with
-    | zero => simp
-    | succ k ih =>
-      let i : Fin m := ⟨k, hk⟩
-      have hupd : (fun j : Fin m => if j.val < k + 1 then v j else v₀ j) =
-          Function.update (fun j : Fin m => if j.val < k then v j else v₀ j) i (v i) := by
-        ext j
-        by_cases hji : j = i
-        · subst hji; simp [i]
-        · have : j.val ≠ k := fun e => hji (Fin.ext e)
-          have hiff : j.val < k + 1 ↔ j.val < k := by omega
-          simp only [hiff, Function.update_of_ne hji]
-      have hfilt : (Finset.univ.filter fun j : Fin m => j.val < k + 1) =
-          insert i (Finset.univ.filter fun j : Fin m => j.val < k) := by
-        ext j
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
-          Fin.ext_iff, i]
-        omega
-      have hi_not : i ∉ Finset.univ.filter fun j : Fin m => j.val < k := by simp [i]
-      rw [hupd, hfilt, Finset.sum_insert hi_not]
-      calc |f (Function.update (fun j : Fin m => if j.val < k then v j else v₀ j) i (v i)) -
-              f v₀|
-          ≤ |f (Function.update (fun j : Fin m => if j.val < k then v j else v₀ j) i (v i)) -
-              f (fun j : Fin m => if j.val < k then v j else v₀ j)| +
-            |f (fun j : Fin m => if j.val < k then v j else v₀ j) - f v₀| := abs_sub_le _ _ _
-        _ ≤ c i + ∑ j : Fin m with j.val < k, c j :=
-            add_le_add (hdiff _ i (v i)) (ih (Nat.le_of_succ_le hk))
-  simpa [Fin.is_lt] using hstep m le_rfl
-
 /-- **McDiarmid's bounded-differences sub-Gaussian inequality on general product probability
 spaces** [McDiarmid, Lemma 1.2][McDiarmid1989], extending
 `Cslib.Probability.HasBoundedDifferences.hasSubgaussianMGF_pi` from finite PMFs to arbitrary
@@ -374,7 +375,7 @@ theorem hasSubgaussianMGF_sub_integral_of_boundedDifferences_pi {m : ℕ} {α : 
   let v₀ : ∀ i, α i := fun i => (nonempty_of_isProbabilityMeasure (μ i)).some
   let B : ℝ := |f v₀| + ∑ i : Fin m, (c i : ℝ)
   have hB (v : ∀ i, α i) : |f v| ≤ B := by
-    have h := abs_sub_le_sum_of_boundedDifferences hdiff v v₀
+    have h := hdiff.abs_sub_le_sum v v₀
     linarith [abs_sub_abs_le_abs_sub (f v) (f v₀)]
   have hsplice_meas (k : ℕ) :
       Measurable (fun p : (∀ i, α i) × (∀ i, α i) =>
