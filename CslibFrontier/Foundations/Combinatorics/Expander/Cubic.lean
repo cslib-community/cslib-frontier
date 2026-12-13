@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CubicEdgeColor
 import CslibFrontier.Foundations.Combinatorics.Expander.AffineFamily
 public import CslibFrontier.Foundations.Combinatorics.Expander.Cheeger
 import CslibFrontier.Foundations.Combinatorics.Expander.Loops
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Cubic edge-coloured expanders
@@ -452,12 +453,12 @@ noncomputable def cubicArithmeticExpander (m : ℕ) : CubicEdgeColoring (Fin (8 
 /-- **Explicit cubic edge-coloured expanders.** There is `γ > 0` such that for every `m ≥ 2` the
 simple cubic graph `cubicArithmeticExpander m` on `8 ⋅ 257 ^ 12 ⋅ m` vertices, which comes with a
 proper `3`-edge-colouring, is a balanced-cut `γ`-edge expander. One can take
-`γ = h / (12 K (h + K + 1))` with `K = 2 ⋅ 257 ^ 12` and `h = 9 / (800 ⋅ 257 ^ 16)`. -/
+`γ = h / (12 K (h + K + 1))` with `K = 2 ⋅ 257 ^ 12` and `h = 3 / (20 ⋅ 257 ^ 8)`. -/
 theorem isBalancedCutExpander_cubicArithmeticExpander :
     ∃ γ : ℝ, 0 < γ ∧ ∀ m, 2 ≤ m →
       IsBalancedCutExpander (cubicArithmeticExpander m).toSimpleGraph γ := by
   set K : ℕ := 2 * 257 ^ 12
-  set h : ℝ := 9 / (800 * 257 ^ 16)
+  set h : ℝ := 3 / (20 * 257 ^ 8)
   refine ⟨h / (12 * K * (h + K + 1)), by positivity, fun m hm => ?_⟩
   have : Nontrivial (Fin m) := Fin.nontrivial_iff_two_le.2 hm
   set G := (arithmeticExpander m).relabel (Fintype.equivFinOfCardEq card_arithmeticExpanderLabel)
@@ -466,8 +467,7 @@ theorem isBalancedCutExpander_cubicArithmeticExpander :
       ((spectralExpansion_relabel _ _).trans_le (spectralExpansion_arithmeticExpander_le m)))
     simp only [h, Fintype.card_fin]
     have : (1 : ℝ) ≤ K := by norm_num [K]
-    push_cast at this ⊢
-    nlinarith
+    cast_nlinarith
   exact (G.isBalancedCutExpander_cubicReplacement (by norm_num) (by positivity) hG).map _
 
 /-- **Cubic edge-coloured expanders on unboundedly many vertex counts**: the part of

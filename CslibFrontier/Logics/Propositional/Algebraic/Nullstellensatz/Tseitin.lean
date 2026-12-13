@@ -8,23 +8,27 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
-public import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.Combination
 public import CslibFrontier.Logics.Propositional.Tseitin
+import CslibFrontier.Foundations.Data.MvPolynomial.Support
 import CslibFrontier.Logics.Propositional.Algebraic.CNF.Parity
-import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
+import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.Combination
 import Mathlib.Algebra.CharP.Two
 import Mathlib.RingTheory.MvPolynomial.Basic
+import Mathlib.Tactic.Ring
 
 /-!
 # Tseitin formulas are easy for the Nullstellensatz in characteristic `2`
 
 Over a ring of characteristic `2`, the clause polynomials of the Tseitin formula of a multigraph
-with odd total charge add up to `1` (`Cslib.Logic.PL.CNF.sum_toBoolPolys_parityOnEq` at each
-vertex, then the handshake argument). So if every vertex has at most `k` edges other than
-self-loops, the formula has a Nullstellensatz refutation of degree `k`, with every multiplier `1`
-and without the Boolean axioms
-(`Cslib.Logic.PL.CNF.ns_refutableInDegree_tseitinFormula_of_charP_two`). No connectivity is
-needed.
+with odd total charge add up to `1` (`Cslib.Logic.PL.CNF.sum_toBoolPolys_tseitinFormula`, via
+`Cslib.Logic.PL.CNF.sum_toBoolPolys_parityOnEq` at each vertex and the handshake argument). So if
+every vertex has at most `k` edges other than self-loops, the formula has a simultaneous
+Nullstellensatz refutation of linear monomial size `≤ 2 ^ (2 * k) * |V|` and degree `≤ k`, with
+every multiplier `1` and without the Boolean axioms
+(`Cslib.Logic.PL.CNF.exists_ns_refutation_tseitinFormula_of_charP_two`). This yields both the
+degree-`k` refutation (`Cslib.Logic.PL.CNF.ns_refutableInDegree_tseitinFormula_of_charP_two`) and
+the linear-size refutation with Boolean axioms
+(`Cslib.Logic.PL.CNF.ns_refutableInSize_tseitinFormula_of_charP_two`). No connectivity is needed.
 
 This is the easy side of the gap between characteristics of
 [Buss, Grigoriev, Impagliazzo and Pitassi][BussGrigorievImpagliazzoPitassi2001]. In characteristic
@@ -35,9 +39,15 @@ lower bound cannot be dropped.
 
 ## Main results
 
-* `Cslib.Logic.PL.CNF.ns_refutableInDegree_tseitinFormula_of_charP_two`: in characteristic `2`, a
-  Tseitin formula with odd total charge whose vertices have at most `k` edges has a
-  Nullstellensatz refutation of degree `k`.
+* `Cslib.Logic.PL.CNF.sum_toBoolPolys_tseitinFormula`: in characteristic `2`, the Boolean clause
+  polynomials of an odd-charged Tseitin formula sum to `1`.
+* `Cslib.Logic.PL.CNF.exists_ns_refutation_tseitinFormula_of_charP_two`: simultaneous linear-size
+  (`≤ 2 ^ (2 * k) * |V|`) and degree-`k` Nullstellensatz refutation in characteristic `2` (without
+  Boolean axioms).
+* `Cslib.Logic.PL.CNF.ns_refutableInDegree_tseitinFormula_of_charP_two`: degree-`k` Nullstellensatz
+  refutation in characteristic `2`.
+* `Cslib.Logic.PL.CNF.ns_refutableInSize_tseitinFormula_of_charP_two`: linear-size Nullstellensatz
+  refutation in characteristic `2` (with Boolean axioms).
 
 ## References
 
@@ -49,39 +59,19 @@ public section
 
 namespace Cslib.Logic.PL.CNF
 
-open Finset MvPolynomial
+open Finset MvPolynomial Cslib.Logic.PL.Algebraic
 
 variable {V E R : Type*} [Fintype V] [DecidableEq V] [Fintype E] [DecidableEq E]
   {ends : E → Sym2 V} {χ : V → Bool} [CommRing R] [CharP R 2]
 
-/-- In characteristic `2`, **a Tseitin formula with odd total charge whose vertices have at most
-`k` edges other than self-loops has a Nullstellensatz refutation of degree `k`**: its clause
-polynomials add up to `1`. The Boolean axioms are not needed, and neither is connectivity. -/
-theorem ns_refutableInDegree_tseitinFormula_of_charP_two {k : ℕ}
-    (hk : ∀ v, #(Multigraph.incidence ends v) ≤ k) (h : parityOn univ χ = true) :
-    NS.RefutableInDegree ((tseitinFormula ends χ).toBoolPolys R) k := by
-  -- the clauses, indexed by a vertex and an assignment of the wrong parity to its edges
-  let f : (Σ _ : V, Finset E) → MvPolynomial E R := fun p =>
-    (Clause.exclude (Multigraph.incidence ends p.1) fun i => decide (i ∈ p.2)).toBoolPoly R
-  let s : Finset (Σ _ : V, Finset E) := univ.sigma fun v =>
-    {A ∈ (Multigraph.incidence ends v).powerset |
-      parityOn (Multigraph.incidence ends v) (fun i => decide (i ∈ A)) ≠ χ v}
-  have hf : ∀ p ∈ s, f p ∈ (tseitinFormula ends χ).toBoolPolys R := fun p hp =>
-    List.mem_map.2 ⟨_, mem_tseitinFormula.2
-      ⟨p.1, List.mem_map.2 ⟨p.2, mem_toList.2 (mem_sigma.1 hp).2, rfl⟩⟩, rfl⟩
-  have hd : ∀ p ∈ s, (fun _ => (1 : MvPolynomial E R)) p ≠ 0 →
-      (f p).totalDegree + ((fun _ => (1 : MvPolynomial E R)) p).totalDegree ≤ k :=
-    fun p _ _ => by
-      rw [totalDegree_one, add_zero]
-      exact (Clause.totalDegree_toBoolPoly_le _).trans
-        ((Clause.length_exclude _ _).trans_le (hk p.1))
-  obtain ⟨P, hP, hPd⟩ := NS.exists_isProof_of_sum s f (fun _ => 1) hf hd
-  -- the total charge is odd
+/-- In characteristic `2`, the Boolean clause polynomials of a Tseitin formula with odd total
+charge sum to `1`. -/
+theorem sum_toBoolPolys_tseitinFormula (h : parityOn univ χ = true) :
+    ((tseitinFormula ends χ).toBoolPolys R).sum = 1 := by
   have hcharge : ∑ v, (if χ v then (1 : MvPolynomial E R) else 0) = 1 := by
     have hodd : #{v | χ v = true} % 2 = 1 := by simpa [parityOn] using h
     rw [sum_boole, CharP.cast_eq_mod (R := MvPolynomial E R) (p := 2) #{v | χ v = true},
       hodd, Nat.cast_one]
-  -- the handshake argument: every edge other than a self-loop is at exactly two vertices
   have hhand : ∑ v, ∑ i ∈ Multigraph.incidence ends v, (X i : MvPolynomial E R) = 0 := by
     rw [sum_comm' (t' := univ) (s' := fun e => if (ends e).IsDiag then ∅ else (ends e).toFinset)]
     · refine sum_eq_zero fun e _ => ?_
@@ -91,9 +81,65 @@ theorem ns_refutableInDegree_tseitinFormula_of_charP_two {k : ℕ}
           CharTwo.two_nsmul]
     · intro v e
       by_cases he : (ends e).IsDiag <;> simp [he, Sym2.mem_toFinset]
-  refine ⟨P, hP.trans ?_, hPd⟩
-  simp only [mul_one, s, f]
-  rw [sum_sigma, sum_congr rfl fun v _ => sum_toBoolPoly_exclude_parityOn_ne (R := R)
+  rw [CNF.toBoolPolys, tseitinFormula, List.map_flatMap, List.flatMap, List.sum_flatten,
+    List.map_map, sum_map_toList]
+  change ∑ v : V, ((parityOnEq (Multigraph.incidence ends v) (χ v)).toBoolPolys R).sum = 1
+  rw [sum_congr rfl fun v _ => sum_toBoolPolys_parityOnEq (R := R)
     (Multigraph.incidence ends v) (χ v), sum_add_distrib, hcharge, hhand, add_zero]
+
+/-- In characteristic `2`, a Tseitin formula with odd total charge whose vertices have at most `k`
+edges other than self-loops has a simultaneous Nullstellensatz refutation of linear monomial size
+`≤ 2 ^ (2 * k) * |V|` and degree `≤ k`, with every multiplier `1` and without Boolean axioms. -/
+theorem exists_ns_refutation_tseitinFormula_of_charP_two {k : ℕ}
+    (hk : ∀ v, #(Multigraph.incidence ends v) ≤ k) (h : parityOn univ χ = true) :
+    ∃ P, NS.IsProof ((tseitinFormula ends χ).toBoolPolys R) P 1 ∧
+      NS.size ((tseitinFormula ends χ).toBoolPolys R) P ≤ 2 ^ (2 * k) * Fintype.card V ∧
+      NS.degree ((tseitinFormula ends χ).toBoolPolys R) P ≤ k := by
+  let F := (tseitinFormula ends χ).toBoolPolys R
+  refine ⟨fun _ => 1, ?_, ?_, NS.degree_le_iff.2 fun i _ => ?_⟩
+  · change ∑ i : Fin F.length, F.get i * 1 = 1
+    simp only [mul_one, ← Fin.sum_ofFn, List.ofFn_get]
+    exact sum_toBoolPolys_tseitinFormula (R := R) h
+  · have h1 : (1 : MvPolynomial E R).support.card ≤ 1 := by
+      rw [← C_1, C_apply]
+      exact card_support_monomial_le_one _ _
+    have hterm (i : Fin F.length) :
+        (F.get i).support.card * (1 : MvPolynomial E R).support.card ≤ 2 ^ k := by
+      obtain ⟨c, hc, heq⟩ := List.mem_map.1 (List.get_mem F i)
+      rw [← heq]
+      exact (Nat.mul_le_mul_left _ h1).trans <| (mul_one _).le.trans <|
+        (Clause.card_support_toBoolPoly_le c).trans
+          (Nat.pow_le_pow_right two_pos (length_le_of_mem_tseitinFormula hk hc))
+    have hlen : F.length ≤ Fintype.card V * 2 ^ k := by
+      simpa [F, CNF.toBoolPolys] using length_tseitinFormula_le (χ := χ) hk
+    calc NS.size F (fun _ => 1)
+        ≤ ∑ _ : Fin F.length, 2 ^ k := Finset.sum_le_sum fun i _ => hterm i
+      _ = F.length * 2 ^ k := by simp
+      _ ≤ (Fintype.card V * 2 ^ k) * 2 ^ k := Nat.mul_le_mul_right _ hlen
+      _ = 2 ^ (2 * k) * Fintype.card V := by
+          rw [two_mul, pow_add]
+          ring
+  · obtain ⟨c, hc, heq⟩ := List.mem_map.1 (List.get_mem F i)
+    rw [← heq, totalDegree_one, add_zero]
+    exact (Clause.totalDegree_toBoolPoly_le c).trans (length_le_of_mem_tseitinFormula hk hc)
+
+/-- In characteristic `2`, **a Tseitin formula with odd total charge whose vertices have at most
+`k` edges other than self-loops has a Nullstellensatz refutation of degree `k`**: its clause
+polynomials add up to `1`. The Boolean axioms are not needed, and neither is connectivity. -/
+theorem ns_refutableInDegree_tseitinFormula_of_charP_two {k : ℕ}
+    (hk : ∀ v, #(Multigraph.incidence ends v) ≤ k) (h : parityOn univ χ = true) :
+    NS.RefutableInDegree ((tseitinFormula ends χ).toBoolPolys R) k := by
+  obtain ⟨P, hP, -, hdeg⟩ := exists_ns_refutation_tseitinFormula_of_charP_two (R := R) hk h
+  exact ⟨P, hP, hdeg⟩
+
+/-- In characteristic `2`, a Tseitin formula with odd total charge whose vertices have at most `k`
+edges other than self-loops has a Nullstellensatz refutation of linear monomial size
+`≤ 2 ^ (2 * k) * |V|` (with Boolean axioms). -/
+theorem ns_refutableInSize_tseitinFormula_of_charP_two {k : ℕ}
+    (hk : ∀ v, #(Multigraph.incidence ends v) ≤ k) (h : parityOn univ χ = true) :
+    NS.RefutableInSize ((tseitinFormula ends χ).toBoolPolys R ++ boolAxioms E R)
+      (2 ^ (2 * k) * Fintype.card V) := by
+  obtain ⟨P, hP, hs, -⟩ := exists_ns_refutation_tseitinFormula_of_charP_two (R := R) hk h
+  exact NS.RefutableInSize.mono ⟨P, hP, hs⟩ (List.subset_append_left _ _) le_rfl
 
 end Cslib.Logic.PL.CNF

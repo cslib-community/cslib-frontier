@@ -274,9 +274,10 @@ theorem exists_subtype_pairwise_iff {G : Graph} {P : ℕ → ℕ → Prop} {m : 
 relation agrees with `rel` on distinct vertices. -/
 theorem isVerifier_verifySubset {rel : Graph → ℕ → ℕ → Bool} {P : Graph → ℕ → ℕ → Prop}
     (hrel : ∀ G u v, u ≠ v → (rel G u v = true ↔ P G u v)) :
-    IsVerifier (encProd encGraph encNat) Polynomial.X (verifySubset rel)
-      {x | ∃ S : Finset {v // v ∈ x.1.vertices},
-        (S : Set {v // v ∈ x.1.vertices}).Pairwise (fun u v => P x.1 u v) ∧ S.card = x.2} := by
+    ∀ a, a ∈ {x | ∃ S : Finset {v // v ∈ x.1.vertices},
+        (S : Set {v // v ∈ x.1.vertices}).Pairwise (fun u v => P x.1 u v) ∧ S.card = x.2} ↔
+          ∃ w : List Bool, w.length = Polynomial.X.eval ((encProd encGraph encNat) a).length ∧
+          (verifySubset rel) (a, w) = true := by
   have hset :
       {x : Graph × ℕ | ∃ S : Finset {v // v ∈ x.1.vertices},
         (S : Set {v // v ∈ x.1.vertices}).Pairwise (fun u v => P x.1 u v) ∧ S.card = x.2} =
@@ -432,8 +433,9 @@ certificates of length `n ^ 2` for instances of encoded length `n`, as long as `
 theorem isVerifier_verifyOrdering {α : Type} {enc : α ↪ List Bool} {V : α → List ℕ}
     {check : α → List ℕ → Bool} {P : α → List ℕ → Prop}
     (hV : ∀ a, (V a).length ≤ (enc a).length) (hcheck : ∀ a p, check a p = true ↔ P a p) :
-    IsVerifier enc (Polynomial.X ^ 2) (verifyOrdering V check)
-      {a | ∃ p, p.Nodup ∧ (∀ v, v ∈ p ↔ v ∈ V a) ∧ P a p} := by
+    ∀ x, x ∈ {a | ∃ p, p.Nodup ∧ (∀ v, v ∈ p ↔ v ∈ V a) ∧ P a p} ↔
+      ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (enc x).length ∧ (verifyOrdering V check)
+      (x, w) = true := by
   intro a
   simp only [Set.mem_ofPred_eq, Polynomial.eval_pow, Polynomial.eval_X, verifyOrdering,
     Bool.and_eq_true, enumeratesBool_eq_true_iff, hcheck]

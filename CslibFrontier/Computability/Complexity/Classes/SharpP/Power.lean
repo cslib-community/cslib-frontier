@@ -8,67 +8,36 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Aggregation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Complexity.Classes.SharpP.Products
 
 /-!
 # Uniform powers of #P functions
 
-A polynomial-time unary repetition count permits a verifier to check an input-dependent
-number of certificate rows. The number of accepted tuples is the corresponding power,
-including exponent zero. Exact false-bit padding supplies a length-polynomial certificate.
-
-## Main definitions
-
-* `SharpP.powerVerifier`: accept precisely when every certificate row is accepted.
+Raising a `#P` function to an input-dependent polynomial-time unary exponent preserves `#P`, as
+the constant-factor case of `SharpP.prod_range_mem` (including exponent zero).
 
 ## Main results
 
-* `SharpP.acceptCount_powerVerifier`: exact counting identity, including zero rows and width.
-* `SharpP.pow_mem_polyTime`: unary polynomial-time powers preserve #P.
+* `SharpP.pow_mem_polyTime`: unary polynomial-time powers preserve `#P`.
 
 ## References
 
 * [S. Fenner, L. Fortnow, S. Kurtz, *Gap-definable counting classes*][FennerFortnowKurtz1994].
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.SharpP
 
-open Turing.MultiTapeTM Finset
+open Turing.MultiTapeTM
 
 variable {α : Type} {enc : α ↪ List Bool}
 
-/-- Check every row of the repeated certificate, accepting the empty tuple. -/
-def powerVerifier (r k : α → ℕ) (V : α × List Bool → Bool) (x : α × List Bool) : Bool :=
-  (BitString.listRows (r x.1) (k x.1) x.2).all fun row => V (x.1, row)
-
-/-- A row count and width computed in unary give a polynomial-time repeated verifier. -/
-@[fun_prop]
-theorem polyTime_powerVerifier {r k : α → ℕ} {V : α × List Bool → Bool}
-    (hr : ComputableInPolyTime r enc encUnary)
-    (hk : ComputableInPolyTime k enc encUnary)
-    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
-    ComputableInPolyTime (powerVerifier r k V) (encProd enc encBits) encBool := by
-  unfold powerVerifier
-  fun_prop
-
-/-- The number of accepted row tuples is the power of the number of accepted rows. -/
-theorem acceptCount_powerVerifier (r k : α → ℕ) (V : α × List Bool → Bool) (a : α) :
-    acceptCount (powerVerifier r k V) a (r a * k a) = acceptCount V a (k a) ^ r a := by
-  simp only [← Fin.prod_const, acceptCount, ← Fintype.card_piFinset]
-  exact card_equiv BitString.blocksEquiv fun x => by
-    simp [powerVerifier, BitString.listRows_eq_ofFn, Fintype.mem_piFinset]
-
-/-- A #P function raised to an input-dependent polynomial-time unary exponent remains in #P. -/
+/-- A `#P` function raised to an input-dependent polynomial-time unary exponent remains in `#P`. -/
 theorem pow_mem_polyTime {f : α → ℕ} {r : α → ℕ} (hf : f ∈ SharpP enc)
     (hr : ComputableInPolyTime r enc encUnary) :
     (fun a => f a ^ r a) ∈ SharpP enc := by
-  obtain ⟨p, V, hV, hf⟩ := mem_SharpP.mp hf
-  have hk : ComputableInPolyTime (fun a => p.eval (enc a).length) enc encUnary := by fun_prop
-  simpa only [acceptCount_powerVerifier, ← hf] using
-    mem_SharpP_of_polyTime_length (polyTime_powerVerifier hr hk hV) (hr.unary_mul' hk)
+  simpa only [Function.comp_apply, Finset.prod_const, Finset.card_range] using
+    SharpP.prod_range_mem (SharpP.comp_mem hf (.fst enc encUnary)) hr
 
 end Cslib.Complexity.SharpP

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.RestorationGerms
 public import CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitOrder
-import CslibFrontier.Foundations.Geometry.Polygonal.AttachmentParameters
+import CslibFrontier.Foundations.Geometry.Polygonal.Concatenate
 
 /-!
 # Local relocation of an actual embedded vertex

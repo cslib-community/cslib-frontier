@@ -238,7 +238,7 @@ private theorem isPPTOn_constZeroMsgs :
 
 /-- An adaptive malicious receiver sending `encNat 1` on the OT channel `false`, then hashing the
 received ciphertext prefix on the RO channel `true`. -/
-private def adaptiveReceiver (n : ℕ) (_ : List Bool) : WordOracleComp Bool Bool := do
+private def adaptiveReceiver (n : ℕ) (_ : List Bool) : FunctionOracleComp Bool Bool := do
   let ct ← List.take (n + 8) <$>
     ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (false, [true])
   let digest ← List.take 1 <$>
@@ -268,26 +268,24 @@ private theorem isOraclePPT_adaptiveReceiver :
 
 private theorem bertrand_cdh_sender_privacy_instantiation
     (hCDH : primeDecodableFields.toPrimeOrderGroupFamily.CDH fun n => PMF.pure (bertrandPrime n)) :
-    ∃ sim : ℕ → primeDecodableFields.Desc → WordOracleComp Unit Bool,
+    ∃ sim : ℕ → primeDecodableFields.Desc → FunctionOracleComp Unit Bool,
       IsOraclePPTOn (encProd encUnary primeDecodableFields.encDesc) encBool
         (fun p => sim p.1 p.2) ∧
       Negligible fun n =>
         Game.advantage
           (primeDecodableFields.coSenderRealGame (fun n => PMF.pure (bertrandPrime n))
             (fun n => n + 1) constZeroMsgs adaptiveReceiver n)
-          (coSenderIdealGame (fun n => PMF.pure (bertrandPrime n)) constZeroMsgs sim n) :=
-  CDH.coSenderPrivacy_pure hCDH polynomiallyBounded_bertrandPrime
-    (msgLen := fun n => n + 1) (by fun_prop)
-    constZeroMsgs isPPTOn_constZeroMsgs
-    (fun n _ m hm => by
-      simp only [constZeroMsgs, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hm
-      subst hm
-      simp)
-    adaptiveReceiver isOraclePPT_adaptiveReceiver
+          (coSenderIdealGame (fun n => PMF.pure (bertrandPrime n)) constZeroMsgs sim n) := by
+  obtain ⟨sim, hsim, hneg⟩ := CDH.coSenderPrivacy_pure hCDH polynomiallyBounded_bertrandPrime
+    (msgLen := fun n => n + 1) (by fun_prop) adaptiveReceiver isOraclePPT_adaptiveReceiver
+  refine ⟨sim, hsim, hneg constZeroMsgs isPPTOn_constZeroMsgs fun n _ m hm => ?_⟩
+  simp only [constZeroMsgs, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hm
+  subst hm
+  simp
 
 private theorem bertrand_ddh_sender_privacy_instantiation
     (hDDH : primeDecodableFields.toPrimeOrderGroupFamily.DDH fun n => PMF.pure (bertrandPrime n)) :
-    ∃ sim : ℕ → primeDecodableFields.Desc → WordOracleComp Unit Bool,
+    ∃ sim : ℕ → primeDecodableFields.Desc → FunctionOracleComp Unit Bool,
       IsOraclePPTOn (encProd encUnary primeDecodableFields.encDesc) encBool
         (fun p => sim p.1 p.2) ∧
       Negligible fun n =>
@@ -306,12 +304,11 @@ private theorem bertrand_ddh_sender_privacy_instantiation
         exact (two_pow_lt_order_bertrandPrime n).le)
       (by simpa only [Nat.cast_pow, Nat.cast_ofNat] using negligible_one_div_two_pow)
       (msgLen := fun n => n + 1) (by fun_prop)
-  exact hsec constZeroMsgs isPPTOn_constZeroMsgs
-    (fun n _ m hm => by
-      simp only [constZeroMsgs, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hm
-      subst hm
-      simp)
-    adaptiveReceiver isOraclePPT_adaptiveReceiver
+  obtain ⟨sim, hsim, hneg⟩ := hsec adaptiveReceiver isOraclePPT_adaptiveReceiver
+  refine ⟨sim, hsim, hneg constZeroMsgs isPPTOn_constZeroMsgs fun n _ m hm => ?_⟩
+  simp only [constZeroMsgs, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hm
+  subst hm
+  simp
 
 /-! ### Unconditional non-vacuity refutations on `primeFields` -/
 

@@ -10,7 +10,6 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Ring.Finset
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.LinearAlgebra.Pi
-public import Mathlib.Algebra.Field.Rat
 import Mathlib.Tactic.Abel
 
 /-!
@@ -25,10 +24,15 @@ depends only on its own coordinate. We enumerate a supplied finite measurement b
 unrealizable tuples. Representatives come from unrestricted fibers, not from the local
 restrictions. Empty restricted fibers contribute zero; unrealizable tuples also contribute zero.
 
-These are mathematical finite sums. A representative-selection function is explicit data, not
-an efficient oracle or a machine certificate. The kernel-shift lemma supplies the rational
-locality implication. Integer box bounds and
-scan/runtime analysis remain separate obligations.
+These are mathematical finite sums over any commutative semiring, with representative selection
+passed as explicit data. The kernel-shift lemma works over any scalar semiring, with the paper's
+rational locality implication as a specialization. Integer measurement-box bounds and
+domain-examination counts live in `CslibFrontier.Foundations.Combinatorics.ReplacementCounting`
+and `CslibFrontier.Foundations.Combinatorics.ReplacementDesignBridge`, and the executable
+measurement-fiber scan with native multi-tape Turing machine time/workspace certificates lives in
+`CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceExactness`,
+`CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceStepCert`, and
+`CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceCounter`.
 
 ## Main definitions
 
@@ -41,8 +45,8 @@ scan/runtime analysis remain separate obligations.
   unrestricted representatives.
 * `Cslib.SharedSummaries.sum_prod_eq_sum_measurement_fibers`: factorization over the full
   supplied finite measurement box.
-* `Cslib.SharedSummaries.fiber_locality_of_kernel_shifts`: the paper’s rational-kernel
-  invariance implies fiber locality.
+* `Cslib.SharedSummaries.fiber_locality_of_kernel_shifts`: kernel-shift invariance for
+  linear measurements over an arbitrary semiring implies fiber locality.
 -/
 
 public section
@@ -54,7 +58,7 @@ open scoped BigOperators
 
 variable {G : Type*} [Fintype G] [DecidableEq G]
   {X Y : G → Type*} [∀ g, Fintype (X g)] [∀ g, DecidableEq (Y g)]
-  {A : Type*} [CommRing A]
+  {A : Type*} [CommSemiring A]
 
 /-- The contribution at `y`, using representatives of its unrestricted measurement fibers.
 The selector need not respect `allowed`. No selector is invoked for an unrealizable tuple. -/
@@ -62,9 +66,9 @@ The selector need not respect `allowed`. No selector is invoked for an unrealiza
     (measure : ∀ g, X g → Y g) (allowed : ∀ g, Finset (X g))
     (factor : G → (∀ g, X g) → A)
     (representative : ∀ y : (∀ g, Y g), (∀ g, ∃ u, measure g u = y g) → ∀ g, X g)
-    (y : ∀ g, Y g) : A := by
-  classical
-  exact if hy : ∀ g, ∃ u, measure g u = y g then
+    (y : ∀ g, Y g) : A :=
+  open Classical in
+  if hy : ∀ g, ∃ u, measure g u = y g then
     ∏ g, ∑ u ∈ (allowed g).filter (fun u => measure g u = y g),
       factor g (Function.update (representative y hy) g u)
   else 0
@@ -139,14 +143,16 @@ theorem sum_prod_eq_sum_measurement_fibers
         hy fun g => ⟨x g, congrFun (Finset.mem_filter.mp hx).2 g⟩
     simp only [hempty, Finset.sum_empty, fiberContribution, dite_eq_right hy]
 
-omit [CommRing A] [Fintype G] in
+omit [CommSemiring A] [Fintype G] in
 /-- Kernel-shift invariance implies fiber locality. Each change in another group is extended
-by zero to the full tuple. This is the rational linear-summary hypothesis of Lemma 3.2;
-no rank, representative-selection or runtime assumption is needed. -/
+by zero to the full tuple. The scalar semiring is arbitrary; in particular, the result applies
+to finite-field measurements as well as the rational hypothesis of Lemma 3.2.
+No rank, representative-selection or runtime assumption is needed. -/
 theorem fiber_locality_of_kernel_shifts [Finite G]
-    {V W : G → Type*} [∀ g, AddCommGroup (V g)] [∀ g, Module ℚ (V g)]
-    [∀ g, AddCommGroup (W g)] [∀ g, Module ℚ (W g)]
-    (measure : ∀ g, V g →ₗ[ℚ] W g) (factor : G → (∀ g, V g) → A)
+    {K : Type*} [Semiring K]
+    {V W : G → Type*} [∀ g, AddCommGroup (V g)] [∀ g, Module K (V g)]
+    [∀ g, AddCommGroup (W g)] [∀ g, Module K (W g)]
+    (measure : ∀ g, V g →ₗ[K] W g) (factor : G → (∀ g, V g) → A)
     (shift : ∀ g h, h ≠ g → ∀ x delta, measure h delta = 0 →
       factor g (x + Pi.single h delta) = factor g x)
     (g : G) (x x' : ∀ h, V h)

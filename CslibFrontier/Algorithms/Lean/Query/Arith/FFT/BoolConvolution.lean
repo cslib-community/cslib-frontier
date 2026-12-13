@@ -14,6 +14,7 @@ public import Mathlib.Data.Nat.Log
 
 import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Correctness
 import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Cost
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Polynomial.OfFn
 
 /-!
@@ -100,26 +101,15 @@ theorem boolConv_eq_true_iff {n : ℕ} (a b : Fin n → Bool) (k : Fin (2 * n - 
   Nat.clog 2 (2 * n - 1) - 1
 
 theorem two_pow_fftConvExp_ge {n : ℕ} (hn : 0 < n) : 2 * n - 1 ≤ 2 ^ (fftConvExp n + 1) := by
+  have _ := hn
   dsimp only [fftConvExp]
-  rcases Nat.eq_or_lt_of_le hn with rfl | hn2
-  · simp
-  · have hclog : 1 ≤ Nat.clog 2 (2 * n - 1) := Nat.clog_pos one_lt_two (by omega)
-    rw [Nat.sub_add_cancel hclog]
-    exact Nat.le_pow_clog one_lt_two _
+  nat_log
 
 theorem two_pow_fftConvExp_le {n : ℕ} (hn : 0 < n) : 2 ^ (fftConvExp n + 1) ≤ 4 * n := by
   dsimp only [fftConvExp]
   rcases Nat.eq_or_lt_of_le hn with rfl | hn2
   · simp
-  · have hclog : 1 ≤ Nat.clog 2 (2 * n - 1) := Nat.clog_pos one_lt_two (by omega)
-    rw [Nat.sub_add_cancel hclog]
-    have hlt : 2 ^ (Nat.clog 2 (2 * n - 1) - 1) < 2 * n - 1 := by
-      by_contra hge
-      push Not at hge
-      have hle := Nat.clog_le_of_le_pow hge
-      omega
-    have hmul : 2 ^ Nat.clog 2 (2 * n - 1) = 2 * 2 ^ (Nat.clog 2 (2 * n - 1) - 1) := by
-      conv_lhs => rw [← Nat.sub_add_cancel hclog, pow_succ']
+  · have : 2 ^ (Nat.clog 2 (2 * n - 1) - 1 + 1) ≤ 2 * (2 * n - 1) := by nat_log
     omega
 
 /-- Linear convolution of `n`-dimensional vectors in `FreeM (ArithQuery α)` via zero-padded

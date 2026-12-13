@@ -13,9 +13,8 @@ public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Complexity.Reduction.Autoreducibility
 public import CslibFrontier.Computability.Complexity.Reduction.Turing
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Polynomial-time Turing autoreducibility
@@ -112,8 +111,8 @@ theorem polyTimeTuringAutoreducible_of_polyTimeReducible_fixedPointFree
   refine ⟨fun a => (fun reply => decide (reply = [true])) <$>
     (List.take 1 <$> OracleComp.query ((), encA (f a))), ?_, fun a q hq => ?_, fun a => ?_⟩
   · simp only [OracleComp.interpret_map, OracleComp.interpret_query]
-    exact (IsOraclePPTOn.query_take () (hf.of_enc_eq fun _ => rfl) (limit := fun _ => 1)
-      (by fun_prop)).map (by fun_prop)
+    have _ : ComputableInPolyTime (fun a => encA (f a)) encA encBits := hf.encoding_comp
+    realize_ppt
   · simp only [OracleComp.queriesWith_map, OracleComp.queriesWith_query,
       List.mem_singleton] at hq
     subst hq
@@ -189,14 +188,13 @@ theorem PolyTimeTruthTableAutoreducible.polyTimeTuringAutoreducible
   obtain ⟨r, q, d, ⟨⟨hr, hq, hd⟩, hne⟩, hA⟩ := h
   let words : α → List (List Bool) :=
     fun a => (List.range (r a)).map fun i => encA (q (a, i))
-  have hwords : ComputableInPolyTime words encA (encList encBits) :=
-    ComputableInPolyTime.mapWithInput
-      (ComputableInPolyTime.range.comp hr) hq.encoding_comp
   let program : α → WordQueryComp Unit Bool := fun a =>
     (fun ans => d (a, ans)) <$> queryWords (words a)
   refine ⟨program, ?_, fun a qr hqr => ?_, fun a => ?_⟩
-  · exact (IsOraclePPTOn.map_with (f := fun a ans => d (a, ans))
-      (isOraclePPTOn_queryWords.preprocess hwords) hd).congr fun a => by simp [program]
+  · have _ := hq.encoding_comp
+    have _ := isOraclePPTOn_queryWords
+    simp only [program, OracleComp.interpret_map]
+    realize_ppt [words]
   · simp only [program, OracleComp.queriesWith_map] at hqr
     obtain ⟨i, hi, hqi⟩ := by
       simpa only [words, List.mem_map, List.mem_range] using

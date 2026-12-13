@@ -84,7 +84,7 @@ private theorem readField_eq (b : Basis ι (ZMod 2) F) (pos : Fin r × ι → Fi
     (x : BitString N) : readField b pos x = readLinear b pos (toZModSpace (Fin N) x) := by
   funext i
   simp only [readField, ofBits, readLinear, LinearMap.pi_apply, LinearMap.coe_comp,
-    LinearEquiv.coe_coe, Function.comp_apply, Basis.equivFun_symm_apply]
+    LinearEquiv.coe_toLinearMap, Function.comp_apply, Basis.equivFun_symm_apply]
   rfl
 
 /-- Reading forgets at most `N - r n` dimensions. -/

@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.BitString.WordCount
 
 /-!
@@ -436,12 +437,6 @@ theorem computableInPolyTime_agrees {γ : Type} {enc : α ↪ List Bool} {encIn 
           msg (q.1.1.1, q.1.1.2, q.1.2.j, q.1.2.p)) encAg encBits :=
       hmsg.comp (by fun_prop)
     fun_prop
-  have hbound : PolyBounded (fun x => (encIn x).length)
-      (fun x => 2 * ((encUnary (j₀ x)).length + (encGameShape (g x)).length) +
-        4 * ((encBits (p₀ x)).length + (encBits (t₀ x)).length) + 6) :=
-    (((PolyBounded.const 2).mul (hj₀.polyBounded_length.add hg.polyBounded_length)).add
-      ((PolyBounded.const 4).mul (hp₀.polyBounded_length.add ht₀.polyBounded_length))).add
-        (.const 6)
   have hspec := ComputableInPolyTime.foldlWith_spec
     (encP := encProd enc encBits) (encB := encAgreesState)
     (encA := encProd encGamePlayer encUnary) (encL := encGameShape)
@@ -455,7 +450,9 @@ theorem computableInPolyTime_agrees {γ : Type} {enc : α ↪ List Bool} {encIn 
       simp only [agreesStep, List.length_append, List.length_singleton, List.length_take,
         List.length_drop] at hj' hlen' ⊢
       exact ⟨by omega, by omega⟩)
-    hbound
+    (size := fun x => 2 * ((encUnary (j₀ x)).length + (encGameShape (g x)).length) +
+      4 * ((encBits (p₀ x)).length + (encBits (t₀ x)).length) + 6)
+    (by growth_poly)
     (fun x pre st hpre ⟨hj', hlen'⟩ => by
       have hpfx : pre.length ≤ (encGameShape (g x)).length :=
         hpre.length_le.trans

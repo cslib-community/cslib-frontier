@@ -12,10 +12,8 @@ public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Crypto.Primitives.PRG.Game
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Languages.Probabilistic.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Uniform computational pseudorandom generators
@@ -40,6 +38,8 @@ are executable fair-bit programs; their efficiency follows from the generator an
 
 * `Cslib.Crypto.PRG.wordFamily_secure_iff`: equivalence to word-ensemble indistinguishability.
 * `Cslib.Crypto.PseudorandomGenerator.of_indistinguishable`: prove security with word programs.
+* `Cslib.Crypto.PseudorandomGenerator.indistinguishable_take_double`: a generator with at least
+  `2 * n` output bits, truncated to `2 * n` bits, is indistinguishable from uniform words.
 
 ## References
 
@@ -155,16 +155,14 @@ noncomputable def prgIdealGame (length : ℕ → ℕ) (adversary : Distinguisher
 theorem isPPTOn_prgRealGame {generator : List Bool → List Bool} {adversary : Distinguisher}
     (hg : ComputableInPolyTime generator encBits encBits) (ha : IsPPT encBool adversary) :
     IsPPTOn encUnary encBool (prgRealGame generator adversary) := by
-  unfold prgRealGame
-  ppt
+  realize_ppt [prgRealGame]
 
 /-- The ideal experiment is efficient when its length routine and distinguisher are. -/
 @[program_certificate]
 theorem isPPTOn_prgIdealGame {length : ℕ → ℕ} {adversary : Distinguisher}
     (hl : ComputableInPolyTime length encUnary encUnary) (ha : IsPPT encBool adversary) :
     IsPPTOn encUnary encBool (prgIdealGame length adversary) := by
-  unfold prgIdealGame
-  ppt
+  realize_ppt [prgIdealGame]
 
 /-- A plain polynomial-time stretching generator, secure in the existing finite-family API.
 
@@ -203,6 +201,19 @@ theorem PseudorandomGenerator.indistinguishable
       (fun n => BitString.uniformList (length n)) :=
   (PRG.wordFamily_secure_iff h.length_eq).mp h.secure
 
+/-- A generator supplying two full `n`-bit labels (`2 * n ≤ length n`), truncated to them, is
+computationally indistinguishable from uniform `2 * n`-bit words. GGM and its punctured keys use
+the two labels as the children of a node. -/
+theorem PseudorandomGenerator.indistinguishable_take_double
+    {generator : List Bool → List Bool} {length : ℕ → ℕ}
+    (h : PseudorandomGenerator generator length) (hdouble : ∀ n, 2 * n ≤ length n) :
+    ComputationallyIndistinguishable
+      (generatorEnsemble (fun seed => (generator seed).take (2 * seed.length)))
+      (fun n => BitString.uniformList (2 * n)) := by
+  have hsecure := h.indistinguishable.map (f := fun n word => word.take (2 * n)) (by fun_prop)
+  simpa only [← generatorEnsemble_postprocess generator (fun n word => word.take (2 * n)),
+    BitString.uniformList_take (hdouble _)] using hsecure
+
 /-- Compute the expansion length by evaluating the generator on a canonical seed. No separate
 efficiency or security assumption on the length function is needed. -/
 theorem PRG.polyTime_length
@@ -210,9 +221,9 @@ theorem PRG.polyTime_length
     (hg : ComputableInPolyTime generator encBits encBits)
     (hlen : ∀ word, (generator word).length = length word.length) :
     ComputableInPolyTime length encUnary encUnary := by
-  have hc : ComputableInPolyTime
-      (fun n => (generator (List.replicate n false)).length) encUnary encUnary := by fun_prop
-  simpa only [hlen, List.length_replicate] using hc
+  simpa only [hlen, List.length_replicate] using
+    (by realize_ppt : ComputableInPolyTime
+      (fun n => (generator (List.replicate n false)).length) encUnary encUnary)
 
 /-- A secure generator has an efficient unary expansion-length routine. -/
 @[fun_prop]

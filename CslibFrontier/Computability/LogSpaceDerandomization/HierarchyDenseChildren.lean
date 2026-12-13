@@ -6,8 +6,10 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCanonicalTargets
-public import CslibFrontier.Foundations.Probability.CoordinateFactorization
+public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCorrectionMean
+import CslibFrontier.Computability.LogSpaceDerandomization.HierarchySourceSampling
+import CslibFrontier.Foundations.Probability.CoordinateFactorization
+import CslibFrontier.Computability.LogSpaceDerandomization.TrueSampleMeans
 
 /-!
 # Genuine dense children on the shared hierarchy environment

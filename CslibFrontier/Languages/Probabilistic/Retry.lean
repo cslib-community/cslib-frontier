@@ -15,8 +15,12 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Option
+import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Bounded retries and independent coordinates
@@ -77,6 +81,9 @@ exact failure decay `q ^ fuel` (`eval_retrySome_none`), zero conditional bias ag
   bias, and statistical closeness bounds for `retrySome`.
 * `Cslib.OracleComp.expectedCost_retry`, `Cslib.OracleComp.expectedCost_retry_le_two_mul`: the
   expected cost of the loop is a geometric sum, at most twice a run when `q ≤ 1 / 2`.
+* `Cslib.OracleComp.evalWith_map_option_none`, `Cslib.OracleComp.evalWith_bind_elim_none_le`,
+  `Cslib.OracleComp.expectedCost_bind_elim_le`: `none`-probability and expected-cost laws for
+  sequenced `Option`-valued partial programs.
 * `Cslib.OracleComp.expectedCost_pi`, `Cslib.OracleComp.toOuterMeasure_evalWith_pi_exists_le`:
   expected cost and union bound for `OracleComp.pi`.
 -/
@@ -87,7 +94,7 @@ open scoped ENNReal
 
 namespace Cslib.OracleComp
 
-universe u v
+universe u v w
 
 variable {ι : Type u} {spec : OracleSpec.{u, v} ι} {α : Type v}
 
@@ -186,10 +193,8 @@ theorem evalWith_retry_some (fuel : ℕ) (a : α) :
       · by_cases hb : good b <;> simp [hb, hba, hba.symm]
     rw [retry_succ, evalWith_bind, PMF.bind_apply]
     refine (tsum_congr hterm).trans ?_
-    rw [tsum_add, tsum_ite_eq, ENNReal.tsum_mul_right, ← PMF.toOuterMeasure_apply, ih,
-      Finset.sum_range_succ', pow_zero]
-    simp only [pow_succ', ← Finset.mul_sum]
-    ring
+    rw [tsum_add, tsum_ite_eq, ENNReal.tsum_mul_right, ← PMF.toOuterMeasure_apply, ih]
+    sum_ring [Finset.sum_range_succ', pow_succ']
 
 variable (cost : ι → ℝ≥0∞)
 
@@ -211,9 +216,7 @@ theorem expectedCost_retry (fuel : ℕ) :
   induction fuel with
   | zero => simp
   | succ fuel ih =>
-    rw [expectedCost_retry_succ, ih, Finset.sum_range_succ', pow_zero]
-    simp only [pow_succ', ← Finset.mul_sum]
-    ring
+    sum_ring [expectedCost_retry_succ, ih, Finset.sum_range_succ', pow_succ']
 
 /-- **Expected cost of a retry loop.** If one run fails with probability at most `1 / 2`, the loop
 costs at most twice a run in expectation, whatever the fuel. -/
@@ -231,27 +234,34 @@ end Retry
 
 section Partial
 
-variable {β : Type v} (h : (q : ι) → PMF (spec q))
+variable (h : (q : ι) → PMF (spec q))
+
+/-- Post-composing a partial program with `Option.map f` preserves its `none` probability. -/
+theorem evalWith_map_option_none {α β : Type w} (f : α → β)
+    (program : OracleComp spec (Option α)) :
+    evalWith h (Option.map f <$> program) none = evalWith h program none := by
+  rw [evalWith_map, Probability.PMF.map_optionMap_apply_none]
 
 /-- **Union bound for sequenced partial programs.** A partial program followed, on success, by a
 partial continuation fails with probability at most the failure probability of the first program
-plus a bound on the failure probability of every continuation. -/
-theorem evalWith_bind_elim_none_le (program : OracleComp spec (Option α))
+plus a bound on the failure probability of every continuation reachable with positive
+probability. -/
+theorem evalWith_bind_elim_none_le {α β : Type w} (program : OracleComp spec (Option α))
     (next : α → OracleComp spec (Option β)) {c : ℝ≥0∞}
-    (hnext : ∀ a, evalWith h (next a) none ≤ c) :
+    (hnext : ∀ a, some a ∈ (evalWith h program).support → evalWith h (next a) none ≤ c) :
     evalWith h (program >>= fun o => o.elim (pure none) next) none ≤
       evalWith h program none + c := by
   have hcompl : ({o | o.isSome} : Set (Option α))ᶜ = {none} := by ext (_ | _) <;> simp
   have key := Probability.PMF.toOuterMeasure_bind_failure_le (evalWith h program)
-    (fun o => evalWith h (o.elim (pure none) next)) {o | o.isSome} {none} c fun o _ ho => by
+    (fun o => evalWith h (o.elim (pure none) next)) {o | o.isSome} {none} c fun o hsup ho => by
       obtain ⟨a, rfl⟩ := Option.isSome_iff_exists.mp ho
-      simpa only [Option.elim_some, PMF.toOuterMeasure_apply_singleton] using hnext a
+      simpa only [Option.elim_some, PMF.toOuterMeasure_apply_singleton] using hnext a hsup
   simpa only [evalWith_bind, hcompl, PMF.toOuterMeasure_apply_singleton] using key
 
 /-- The expected cost of a partial program followed, on success, by a continuation is at most the
 expected cost of the first program plus a bound on the expected cost of every continuation. -/
-theorem expectedCost_bind_elim_le (cost : ι → ℝ≥0∞) (program : OracleComp spec (Option α))
-    (next : α → OracleComp spec (Option β)) {c : ℝ≥0∞}
+theorem expectedCost_bind_elim_le {β : Type v} (cost : ι → ℝ≥0∞)
+    (program : OracleComp spec (Option α)) (next : α → OracleComp spec (Option β)) {c : ℝ≥0∞}
     (hnext : ∀ a, expectedCost h cost (next a) ≤ c) :
     expectedCost h cost (program >>= fun o => o.elim (pure none) next) ≤
       expectedCost h cost program + c := by
@@ -389,13 +399,11 @@ private theorem eval_retry_none_eq (attempt : ProbComp (Option α)) (fuel : ℕ)
 `(Pr[attempt = none]) ^ fuel`. -/
 theorem eval_retrySome_none (attempt : ProbComp (Option α)) (fuel : ℕ) :
     ProbComp.eval (retrySome attempt fuel) none = (ProbComp.eval attempt none) ^ fuel := by
-  rw [retrySome, ProbComp.eval_map, PMF.map_apply]
-  refine (tsum_eq_single (none : Option (Option α)) fun o ho => ?_).trans ?_
-  · rcases o with _ | (_ | b)
-    · exact absurd rfl ho
-    · simp [eval_retry_some_none attempt fuel]
-    · simp
-  · simpa using eval_retry_none_eq attempt fuel
+  rw [retrySome, ProbComp.eval_map,
+    Probability.PMF.map_apply_eq_of_unique _ (f := Option.join) (a₀ := none) (b := none) rfl
+      fun o ho h => by rcases o with _ | _ | b <;> simp_all [PMF.mem_support_iff,
+        eval_retry_some_none]]
+  exact eval_retry_none_eq attempt fuel
 
 /-- Exact probability of returning `some a` under `retrySome attempt fuel`:
 `Pr[attempt = some a] * ∑ i < fuel, (Pr[attempt = none]) ^ i`. -/
@@ -403,35 +411,24 @@ theorem eval_retrySome_some (attempt : ProbComp (Option α)) (fuel : ℕ) (a : �
     ProbComp.eval (retrySome attempt fuel) (some a) =
       ProbComp.eval attempt (some a) *
         ∑ i ∈ Finset.range fuel, (ProbComp.eval attempt none) ^ i := by
-  rw [retrySome, ProbComp.eval_map, PMF.map_apply, tsum_eq_single (some (some a))]
-  · simp only [Option.join_some, ↓reduceIte]
-    rw [ProbComp.eval_eq_evalWith, evalWith_retry_some]
-    simp only [Option.isSome_some, ↓reduceIte, ← ProbComp.eval_eq_evalWith]
-    congr 1
-    refine Finset.sum_congr rfl fun i _ => ?_
-    congr 1
-    have hset : {o : Option α | ¬ o.isSome = true} = ({none} : Set (Option α)) := by
-      ext o
-      cases o <;> simp
-    rw [hset, PMF.toOuterMeasure_apply_singleton]
-  · intro o ho
-    rcases o with _ | (_ | b)
-    · simp
-    · simp
-    · have hfalse : (some a = some b) = False := eq_false fun h => ho (by
-        have hb := Option.some.inj h
-        subst hb
-        rfl)
-      simp only [Option.join_some, hfalse, ↓reduceIte]
+  rw [retrySome, ProbComp.eval_map,
+    Probability.PMF.map_apply_eq_of_unique _ (f := Option.join) (a₀ := some (some a)) (b := some a)
+      rfl fun o _ h => by rcases o with _ | _ | b <;> simp_all]
+  rw [ProbComp.eval_eq_evalWith, evalWith_retry_some]
+  simp only [Option.isSome_some, ↓reduceIte, ← ProbComp.eval_eq_evalWith]
+  congr 1
+  refine Finset.sum_congr rfl fun i _ => ?_
+  congr 1
+  have hset : {o : Option α | ¬ o.isSome = true} = ({none} : Set (Option α)) := by
+    ext o
+    cases o <;> simp
+  rw [hset, PMF.toOuterMeasure_apply_singleton]
 
 private lemma toOuterMeasure_isSome_eq_one_sub (attempt : ProbComp (Option α)) :
     (ProbComp.eval attempt).toOuterMeasure {o : Option α | o.isSome = true} =
       1 - ProbComp.eval attempt none := by
-  have hset := setOf_isSome_compl_eq (α := α)
-  have hc := Probability.PMF.toOuterMeasure_add_compl_ennreal
-    (ProbComp.eval attempt) {o : Option α | o.isSome = true}
-  rw [hset, PMF.toOuterMeasure_apply_singleton] at hc
-  exact ENNReal.eq_sub_of_add_eq (ne_top_of_le_ne_top ENNReal.one_ne_top (PMF.coe_le_one _ _)) hc
+  rw [← PMF.toOuterMeasure_apply_singleton, ← setOf_isSome_compl_eq,
+    ← Probability.PMF.toOuterMeasure_compl, compl_compl]
 
 private lemma toOuterMeasure_isSome_ne_zero (attempt : ProbComp (Option α))
     (hgood : ∃ o ∈ ({o : Option α | o.isSome = true} : Set (Option α)),
@@ -552,10 +549,9 @@ theorem closeTo_retrySome_totalConditionedSome (attempt : ProbComp (Option α))
     exact closeTo_retrySome_conditioned attempt hgood fuel hfail
   · rw [totalConditionedSome_of_not_exists attempt hgood]
     have hnone : ProbComp.eval attempt none = 1 := by
-      have h0 : (ProbComp.eval attempt).toOuterMeasure {o : Option α | o.isSome = true} = 0 := by
-        rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
-        intro o ho hmem
-        exact hgood ⟨o, hmem, ho⟩
+      have h0 : (ProbComp.eval attempt).toOuterMeasure {o : Option α | o.isSome = true} = 0 :=
+        Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun o ho hmem =>
+          hgood ⟨o, hmem, ho⟩
       have hsub := toOuterMeasure_isSome_eq_one_sub attempt
       rw [h0] at hsub
       exact le_antisymm (PMF.coe_le_one _ _) (tsub_eq_zero_iff_le.mp hsub.symm)

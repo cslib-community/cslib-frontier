@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.OddForm
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.LinearCombination
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # The sharper score for Andreev's function
@@ -263,8 +263,8 @@ theorem andreevSharpScore_eq (x : BitString b → Bool) (s : Fin b → ℕ) :
     simpa only [ha, ← sq, mul_pow, hX, tableVal_sq, cast_andreevSharpMult_sq, hα, hε]
       using weighted_sum (2 * α + α ^ 2)
   have hsast : ∑ c, a c * st c = (1 + α) * ∑ i, X (Pi.single i true) * s i := by
-    simp_rw [hst, mul_comm (a _), sum_onSingles_mul, mul_sum, ha, andreevSharpMult_single]
-    exact sum_congr rfl fun _ _ => by push_cast; ring
+    simp_rw [hst, mul_comm (a _), sum_onSingles_mul, ha, andreevSharpMult_single]
+    sum_ring [Nat.cast_add, Nat.cast_one]
   have hsum_δ (F : BitString b → ℝ) : ∑ c, F c * δ c = F p := by
     simp [hδ]
   have hsst : ∑ c, st c = σ := by
@@ -282,15 +282,12 @@ theorem andreevSharpScore_eq (x : BitString b → Bool) (s : Fin b → ℕ) :
   have hg0 : g 0 = I0 := by simp only [hg, ha0, hst0, hδ0]; ring
   have hsgg : ∑ c, g c * g c = 4 * (z + (2 * α + α ^ 2) * E) + ∑ i, (s i : ℝ) ^ 2 + 1 +
       4 * ((1 + α) * ∑ i, X (Pi.single i true) * s i) + 4 * a p + 2 * st p := by
-    have h (c : BitString b) : g c * g c = 4 * (a c * a c) + st c * st c + δ c * δ c +
-        4 * (a c * st c) + 4 * (a c * δ c) + 2 * (st c * δ c) := by
-      simp only [hg]; ring
     have hδδ : ∑ c, δ c * δ c = 1 := by rw [hsum_δ]; simp [hδ]
-    simp only [h, sum_add_distrib, ← mul_sum, hsaa, hsstst, hδδ, hsast, hsum_δ]
+    rw [← hsaa, ← hsstst, ← hsast, ← hδδ, ← hsum_δ a, ← hsum_δ st]
+    sum_ring [hg, mul_add, add_mul]
   have hsεg : ∑ c, ε c * g c = 2 * ((1 + α) * E) + σ + ε p := by
-    have h (c : BitString b) : ε c * g c = 2 * (ε c * a c) + ε c * st c + ε c * δ c := by
-      simp only [hg]; ring
-    simp only [h, sum_add_distrib, ← mul_sum, hsεa, hsεst, hsum_δ]
+    rw [← hsεa, ← hsεst, ← hsum_δ ε]
+    sum_ring [hg, mul_add]
   rw [hsg, hg0, hsgg, hsε, hε0, hsεg] at hridge
   -- the load
   have hload : (andreevSharpLoad b m x s : ℝ) = 2 * (z + α * E) + σ := by

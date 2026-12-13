@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledCoordinateLift
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListBinaryLookup
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Analysis.Real.Sqrt
 
 /-!
@@ -88,10 +89,7 @@ theorem positivityEquation_of_le {n k j : ℕ} (Q : MvPolynomial (Fin n) ℤ) (h
 /-- An auxiliary equation adds at most two to the original total degree. -/
 theorem totalDegree_positivityEquation_le {n : ℕ} (Q : MvPolynomial (Fin n) ℤ) (k j : ℕ) :
     (positivityEquation Q k j).totalDegree ≤ Q.totalDegree + 2 := by
-  unfold positivityEquation
-  refine (totalDegree_add _ _).trans (max_le ?_ (by simp))
-  exact (totalDegree_mul _ _).trans (Nat.add_le_add (totalDegree_rename_le _ _)
-    ((totalDegree_pow _ _).trans (Nat.mul_le_mul_left 2 (coordinateOrZero_bounds _ _).1)))
+  total_degree [positivityEquation, coordinateOrZero]
 
 /-- An auxiliary equation adds at most one to the original coefficient norm. -/
 theorem coeffNorm1_positivityEquation_le {n : ℕ} (Q : MvPolynomial (Fin n) ℤ) (k j : ℕ) :

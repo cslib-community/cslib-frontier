@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.PlantedClique.EigenvectorSharp
 public import CslibFrontier.Algorithms.PlantedClique.PolyTime
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # A native hybrid eigenvector solver for all large clique sizes
@@ -59,9 +59,7 @@ recovery output on every dense input, with no probabilistic or spectral promise.
 
 private theorem sqrt_size_of_large_branch {n k : ℕ} (h : 1048576 * n ≤ k ^ 2) :
     1024 * Real.sqrt n ≤ (k : ℝ) := by
-  have h' : (1048576 : ℝ) * n ≤ (k : ℝ) ^ 2 := by exact_mod_cast h
-  nlinarith [Real.sq_sqrt (Nat.cast_nonneg n), Real.sqrt_nonneg (n : ℝ),
-    Nat.cast_nonneg (α := ℝ) k]
+  cast_nlinarith only [h, Real.sq_sqrt (Nat.cast_nonneg n), Real.sqrt_nonneg (n : ℝ)]
 
 private theorem sparse_of_small_branch {n k : ℕ} (hn : 2 ^ 64 ≤ n)
     (h : ¬1048576 * n ≤ k ^ 2) : 4096 * k ≤ n := by

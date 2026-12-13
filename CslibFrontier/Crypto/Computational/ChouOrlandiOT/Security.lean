@@ -25,6 +25,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Computability.Probabilistic.PPT.Cases
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.UniformNat
@@ -131,7 +132,7 @@ noncomputable def coIdealOTHandler (m0 m1 : List Bool) (req : Unit × List Bool)
 single-query ideal OT oracle `coIdealOTHandler`, and simulator `sim n d` interacts only with it. -/
 noncomputable def coSenderIdealGame {Desc : Type} (setup : ℕ → PMF Desc)
     (gen : ℕ → Desc → ProbComp (List Bool × List Bool))
-    (sim : ℕ → Desc → WordOracleComp Unit Bool) (n : ℕ) : Game :=
+    (sim : ℕ → Desc → FunctionOracleComp Unit Bool) (n : ℕ) : Game :=
   Game.withSetup (setup n) fun d => do
     let msgs ← gen n d
     let res ← (ProbOracleComp.runState (sim n d)
@@ -157,7 +158,7 @@ noncomputable def coRealHandler (msgLen : ℕ) (d : F.Desc) (keys : COKeyPair)
 message-pair sampler `gen`, and malicious oracle receiver `R`. -/
 noncomputable def coSenderRealGame (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ)
     (gen : ℕ → F.Desc → ProbComp (List Bool × List Bool))
-    (R : ℕ → List Bool → WordOracleComp Bool Bool) (n : ℕ) : Game :=
+    (R : ℕ → List Bool → FunctionOracleComp Bool Bool) (n : ℕ) : Game :=
   Game.withSetup (setup n) fun d => do
     let msgs ← gen n d
     let keys ← F.coSetupProb n d
@@ -166,19 +167,20 @@ noncomputable def coSenderRealGame (setup : ℕ → PMF F.Desc) (msgLen : ℕ �
       (F.coRealHandler (msgLen n) d keys msgs.1 msgs.2)).run ⟨[], false⟩
     return res.1
 
-/-- **Computational ROM sender privacy** for Chou–Orlandi OT: for every uniform strict-PPT
-message-pair sampler `gen` returning `msgLen n`-bit pairs and every uniform oracle-PPT malicious
-receiver `R`, there exists a uniform oracle-PPT simulator `sim` making only `Unit`-indexed ideal
-OT queries whose ideal game is computationally indistinguishable from `coSenderRealGame`. -/
+/-- **Computational ROM sender privacy** for Chou–Orlandi OT: for every uniform oracle-PPT
+malicious receiver `R`, there exists a uniform oracle-PPT simulator `sim` making only
+`Unit`-indexed ideal OT queries such that for every uniform strict-PPT message-pair sampler `gen`
+returning `msgLen n`-bit pairs, the ideal game is computationally indistinguishable from
+`coSenderRealGame`. -/
 def COSenderPrivacy (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ) : Prop :=
-  ∀ (gen : ℕ → F.Desc → ProbComp (List Bool × List Bool)),
-    IsPPTOn (encProd encUnary F.encDesc) (encProd encBits encBits) (fun p => gen p.1 p.2) →
-    (∀ n d m, m ∈ (ProbComp.eval (gen n d)).support →
-      m.1.length = msgLen n ∧ m.2.length = msgLen n) →
-    ∀ (R : ℕ → List Bool → WordOracleComp Bool Bool),
-      IsOraclePPT encBool R →
-      ∃ sim : ℕ → F.Desc → WordOracleComp Unit Bool,
-        IsOraclePPTOn (encProd encUnary F.encDesc) encBool (fun p => sim p.1 p.2) ∧
+  ∀ (R : ℕ → List Bool → FunctionOracleComp Bool Bool),
+    IsOraclePPT encBool R →
+    ∃ sim : ℕ → F.Desc → FunctionOracleComp Unit Bool,
+      IsOraclePPTOn (encProd encUnary F.encDesc) encBool (fun p => sim p.1 p.2) ∧
+      ∀ (gen : ℕ → F.Desc → ProbComp (List Bool × List Bool)),
+        IsPPTOn (encProd encUnary F.encDesc) (encProd encBits encBits) (fun p => gen p.1 p.2) →
+        (∀ n d m, m ∈ (ProbComp.eval (gen n d)).support →
+          m.1.length = msgLen n ∧ m.2.length = msgLen n) →
         Negligible fun n =>
           Game.advantage (F.coSenderRealGame setup msgLen gen R n)
             (coSenderIdealGame setup gen sim n)
@@ -218,7 +220,7 @@ private theorem computableInPolyTime_coLookup {α : Type} {enc : α ↪ List Boo
     (test := fun a (entry : List Bool × List Bool) => entry.1 == w a) hc (by fun_prop)
   fun_prop
 
-private def simQueryOT (msgLen : ℕ) (c : Bool) : WordOracleComp Unit (List Bool) :=
+private def simQueryOT (msgLen : ℕ) (c : Bool) : FunctionOracleComp Unit (List Bool) :=
   List.take msgLen <$>
     ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
       ((), if c then [true] else [])
@@ -232,7 +234,7 @@ private theorem isOraclePPTOn_simQueryOT {α : Type} {enc : α ↪ List Bool}
   exact IsOraclePPTOn.query_take ()
     (hc.ite (ComputableInPolyTime.const [true]) (ComputableInPolyTime.const [])) hlen
 
-private noncomputable def liftSampleBits (w : ℕ) : WordOracleComp Unit (List Bool) :=
+private noncomputable def liftSampleBits (w : ℕ) : FunctionOracleComp Unit (List Bool) :=
   ProbOracleComp.sample (Cslib.BitString.sampleList w)
 
 private theorem isOraclePPTOn_liftSampleBits {α : Type} {enc : α ↪ List Bool} {w : α → ℕ}
@@ -241,20 +243,20 @@ private theorem isOraclePPTOn_liftSampleBits {α : Type} {enc : α ↪ List Bool
   (ComputableInPolyTime.sampleList hw).isOraclePPTOn (Operation := Unit)
 
 private noncomputable def coSimROFresh (msgLen : ℕ) (w : List Bool) (state : COSimState) :
-    WordOracleComp Unit (List Bool × COSimState) := do
+    FunctionOracleComp Unit (List Bool × COSimState) := do
   let ans ← liftSampleBits msgLen
   return (ans, ⟨(w, ans) :: state.roCache, state.otUsed, state.pend0, state.pend1,
     state.otQueried⟩)
 
 private noncomputable def coSimROQueryPend (msgLen : ℕ) (w : List Bool) (state : COSimState)
     (c : Bool) (ct : List Bool) (p0 p1 : Option (List Bool × List Bool)) :
-    WordOracleComp Unit (List Bool × COSimState) := do
+    FunctionOracleComp Unit (List Bool × COSimState) := do
   let mc ← simQueryOT msgLen c
   let ans := Cslib.BitString.listXor msgLen [ct, mc]
   return (ans, ⟨(w, ans) :: state.roCache, state.otUsed, p0, p1, true⟩)
 
 private noncomputable def coSimROStep (msgLen : ℕ) (w : List Bool) (state : COSimState) :
-    WordOracleComp Unit (List Bool × COSimState) :=
+    FunctionOracleComp Unit (List Bool × COSimState) :=
   (coLookup state.roCache w).elim
     (if state.otUsed && !state.otQueried then
       state.pend0.elim
@@ -285,14 +287,14 @@ private theorem computableInPolyTime_coSimEncCt {α : Type} {enc : α ↪ List B
   exact (ComputableInPolyTime.optionSome encCOCiphertextPair |>.comp (by fun_prop)).encoding_comp
 
 private noncomputable def coSimOTFresh (msgLen : ℕ) (k0 k1 : List Bool) (state : COSimState) :
-    WordOracleComp Unit (List Bool × COSimState) := do
+    FunctionOracleComp Unit (List Bool × COSimState) := do
   let ct0 ← liftSampleBits msgLen
   let ct1 ← liftSampleBits msgLen
   return (coSimEncCt ct0 ct1,
     ⟨state.roCache, true, some (k0, ct0), some (k1, ct1), false⟩)
 
 private noncomputable def coSimOTPend (choose1 : Bool) (msgLen : ℕ) (kFresh eKnown : List Bool)
-    (state : COSimState) : WordOracleComp Unit (List Bool × COSimState) := do
+    (state : COSimState) : FunctionOracleComp Unit (List Bool × COSimState) := do
   let m ← simQueryOT msgLen choose1
   let ctFresh ← liftSampleBits msgLen
   let ctKnown := Cslib.BitString.listXor msgLen [eKnown, m]
@@ -301,7 +303,7 @@ private noncomputable def coSimOTPend (choose1 : Bool) (msgLen : ℕ) (kFresh eK
       if choose1 then none else some (kFresh, ctFresh), true⟩)
 
 private noncomputable def coSimOTBothCached (msgLen : ℕ) (e0 e1 : List Bool) (state : COSimState) :
-    WordOracleComp Unit (List Bool × COSimState) := do
+    FunctionOracleComp Unit (List Bool × COSimState) := do
   let m0 ← simQueryOT msgLen false
   let ct0 := Cslib.BitString.listXor msgLen [e0, m0]
   let ct1 := Cslib.BitString.listXor msgLen [e1, []]
@@ -309,7 +311,7 @@ private noncomputable def coSimOTBothCached (msgLen : ℕ) (e0 e1 : List Bool) (
 
 private noncomputable def coSimOTStep (msgLen : ℕ) (d : F.Desc) (keys : COKeyPair)
     (msgWord : List Bool) (state : COSimState) :
-    WordOracleComp Unit (List Bool × COSimState) :=
+    FunctionOracleComp Unit (List Bool × COSimState) :=
   if state.otUsed then
     pure ([], state)
   else if F.isElem (d, msgWord) then
@@ -329,14 +331,14 @@ private noncomputable def coSimOTStep (msgLen : ℕ) (d : F.Desc) (keys : COKeyP
 
 private noncomputable def coSimStep (msgLen : ℕ) (d : F.Desc) (keys : COKeyPair)
     (req : Bool × List Bool) (state : COSimState) :
-    WordOracleComp Unit (List Bool × COSimState) :=
+    FunctionOracleComp Unit (List Bool × COSimState) :=
   if req.1 then coSimROStep msgLen req.2 state
   else F.coSimOTStep msgLen d keys req.2 state
 
 /-- Universal ROM simulator for malicious Chou–Orlandi receivers `R`. -/
 noncomputable def coSim (msgLen : ℕ → ℕ)
-    (R : ℕ → List Bool → WordOracleComp Bool Bool) (n : ℕ) (d : F.Desc) :
-    WordOracleComp Unit Bool := do
+    (R : ℕ → List Bool → FunctionOracleComp Bool Bool) (n : ℕ) (d : F.Desc) :
+    FunctionOracleComp Unit Bool := do
   let keys ← ProbOracleComp.sample (F.coSetupProb n d)
   let res ← (OracleComp.interpret
     (OracleComp.sumHandler (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
@@ -702,7 +704,7 @@ private theorem coSimGrowth_polyBounded {msgLen : ℕ → ℕ}
 computable in unary polynomial time and `R` is uniform oracle PPT. -/
 theorem isOraclePPTOn_coSim {msgLen : ℕ → ℕ}
     (hlen : ComputableInPolyTime msgLen encUnary encUnary)
-    {R : ℕ → List Bool → WordOracleComp Bool Bool} (hR : IsOraclePPT encBool R) :
+    {R : ℕ → List Bool → FunctionOracleComp Bool Bool} (hR : IsOraclePPT encBool R) :
     IsOraclePPTOn (encProd encUnary F.encDesc) encBool (fun p => F.coSim msgLen R p.1 p.2) := by
   let initState : COSimState :=
     { roCache := [], otUsed := false, pend0 := none, pend1 := none, otQueried := false }
@@ -829,7 +831,7 @@ private noncomputable def coFnRealHandler (msgLen : ℕ) (d : F.Desc) (a : ZMod 
 
 private noncomputable def coRealUniformGame (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ)
     (gen : ℕ → F.Desc → ProbComp (List Bool × List Bool))
-    (R : ℕ → List Bool → WordOracleComp Bool Bool) (n : ℕ) : Game :=
+    (R : ℕ → List Bool → FunctionOracleComp Bool Bool) (n : ℕ) : Game :=
   (setup n).bind fun d =>
     (ProbComp.eval (gen n d)).bind fun msgs =>
       (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
@@ -882,7 +884,7 @@ private theorem coRealHandler_roLenInv (msgLen : ℕ) (d : F.Desc) (keys : COKey
       (fun u c hc a s' hx => (coLazyROHandler_len msgLen u c hc hx).2) _ _ hs otRes.1 otRes.2 hot
 
 private theorem coRealHandler_sim_fn (msgLen : ℕ) (d : F.Desc) (aNat : ℕ) (m0 m1 : List Bool)
-    (prog : WordOracleComp Bool Bool) :
+    (prog : FunctionOracleComp Bool Bool) :
     let keys : COKeyPair := ⟨F.smul (d, aNat, F.encode d (F.generator d)), encNat aNat⟩
     let a : ZMod (F.order d) := aNat
     (ProbOracleComp.runWith (fun q s => ProbComp.eval (F.coRealHandler msgLen d keys m0 m1 q s))
@@ -935,7 +937,7 @@ private theorem coRealHandler_sim_fn (msgLen : ℕ) (d : F.Desc) (aNat : ℕ) (m
 
 private theorem advantage_coSenderRealGame_coRealUniformGame_le (setup : ℕ → PMF F.Desc)
     (msgLen : ℕ → ℕ) (gen : ℕ → F.Desc → ProbComp (List Bool × List Bool))
-    (R : ℕ → List Bool → WordOracleComp Bool Bool) (n : ℕ) :
+    (R : ℕ → List Bool → FunctionOracleComp Bool Bool) (n : ℕ) :
     Game.advantage (F.coSenderRealGame setup msgLen gen R n)
       (F.coRealUniformGame setup msgLen gen R n) ≤ 1 / 2 ^ n := by
   unfold coSenderRealGame coRealUniformGame coSetupProb Game.withSetup
@@ -975,7 +977,7 @@ private noncomputable def coSimJointHandler (msgLen : ℕ) (d : F.Desc) (keys : 
 
 private noncomputable def coSimJointUniformGame (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ)
     (gen : ℕ → F.Desc → ProbComp (List Bool × List Bool))
-    (R : ℕ → List Bool → WordOracleComp Bool Bool) (n : ℕ) : Game :=
+    (R : ℕ → List Bool → FunctionOracleComp Bool Bool) (n : ℕ) : Game :=
   (setup n).bind fun d =>
     (ProbComp.eval (gen n d)).bind fun msgs =>
       (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
@@ -1015,7 +1017,7 @@ private theorem coSimStep_eq_coKeysOfExp (msgLen : ℕ) (d : F.Desc) (a : ℕ) :
 
 private theorem advantage_coSimJointUniform_coSenderIdeal_le (setup : ℕ → PMF F.Desc)
     (msgLen : ℕ → ℕ) (gen : ℕ → F.Desc → ProbComp (List Bool × List Bool))
-    (R : ℕ → List Bool → WordOracleComp Bool Bool) (n : ℕ) :
+    (R : ℕ → List Bool → FunctionOracleComp Bool Bool) (n : ℕ) :
     Game.advantage (coSenderIdealGame setup gen (F.coSim msgLen R) n)
       (F.coSimJointUniformGame setup msgLen gen R n) ≤ 1 / 2 ^ n := by
   unfold coSenderIdealGame coSimJointUniformGame coSim coSetupProb Game.withSetup
@@ -1576,7 +1578,7 @@ private theorem coSimJointHandler_agree_matched {msgLen : ℕ} {d : F.Desc} {key
   · exact F.coSimJointHandler_agree_matched_ro w st ans st' hb'
 
 private theorem closeTo_coSimJoint_coMatchedSim (msgLen : ℕ) (d : F.Desc)
-    {a : ZMod (F.order d)} (ha : a ≠ 0) (m0 m1 : List Bool) (prog : WordOracleComp Bool Bool) :
+    {a : ZMod (F.order d)} (ha : a ≠ 0) (m0 m1 : List Bool) (prog : FunctionOracleComp Bool Bool) :
     CloseTo
       (ProbOracleComp.runWith (F.coSimJointHandler msgLen d (F.coKeysOfExp d a) m0 m1)
         prog (⟨[], false, none, none, false⟩, false))
@@ -2315,7 +2317,7 @@ private theorem coMatchedSimHandler_step_ot {msgLen : ℕ} {d : F.Desc} {a : ZMo
 private theorem runWith_coMatchedSim_eq_coFnReal {msgLen : ℕ} {d : F.Desc}
     {a : ZMod (F.order d)} (ha : a ≠ 0) {m0 m1 : List Bool}
     (hm0Len : m0.length = msgLen) (hm1Len : m1.length = msgLen)
-    (prog : WordOracleComp Bool Bool) :
+    (prog : FunctionOracleComp Bool Bool) :
     (ProbOracleComp.runWith (F.coMatchedSimHandler msgLen d (F.coKeysOfExp d a) m0 m1)
         prog (⟨[], false, none, none, false⟩, false)).map Prod.fst =
       (ProbOracleComp.runWith (F.coFnRealHandler msgLen d a m0 m1) prog
@@ -2335,7 +2337,7 @@ private theorem runWith_coMatchedSim_eq_coFnReal {msgLen : ℕ} {d : F.Desc}
 
 private noncomputable def coSimBadOrZeroGame (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ)
     (gen : ℕ → F.Desc → ProbComp (List Bool × List Bool))
-    (R : ℕ → List Bool → WordOracleComp Bool Bool) (n : ℕ) : Game :=
+    (R : ℕ → List Bool → FunctionOracleComp Bool Bool) (n : ℕ) : Game :=
   (setup n).bind fun d =>
     (ProbComp.eval (gen n d)).bind fun msgs =>
       (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
@@ -2366,7 +2368,7 @@ private theorem advantage_coRealUniform_coSimJointUniform_le (setup : ℕ → PM
     (msgLen : ℕ → ℕ) (gen : ℕ → F.Desc → ProbComp (List Bool × List Bool))
     (hgenLen : ∀ n d m, m ∈ (ProbComp.eval (gen n d)).support →
       m.1.length = msgLen n ∧ m.2.length = msgLen n)
-    (R : ℕ → List Bool → WordOracleComp Bool Bool) (n : ℕ) :
+    (R : ℕ → List Bool → FunctionOracleComp Bool Bool) (n : ℕ) :
     Game.advantage (F.coRealUniformGame setup msgLen gen R n)
       (F.coSimJointUniformGame setup msgLen gen R n) ≤
       Game.succProbability (F.coSimBadOrZeroGame setup msgLen gen R n) := by
@@ -2442,22 +2444,6 @@ private enc_structure encCOCutState : COCutState where
   ans1 : (encSilentOption encBits),
   cap0 : (encSilentOption encBits),
   cap1 : (encSilentOption encBits)
-
-private theorem isPPTOn_cond {α β : Type} {enc : α ↪ List Bool} {out : β ↪ List Bool}
-    {c : α → Bool} {t f : α → ProbComp β}
-    (hc : ComputableInPolyTime c enc encBool)
-    (ht : IsPPTOn enc out t) (hf : IsPPTOn enc out f) :
-    IsPPTOn enc out (fun a => if c a then t a else f a) :=
-  ((IsOraclePPTOn.cond (Operation := Empty) hc ht.isOraclePPTOn hf.isOraclePPTOn).of_eq fun a =>
-    by by_cases h : c a <;> simp [h]).isPPTOn
-
-private theorem isPPTOn_optionElim {α β γ : Type} {enc : α ↪ List Bool} {payload : β ↪ List Bool}
-    {out : γ ↪ List Bool} {opt : α → Option β} {n : α → ProbComp γ}
-    {s : α → β → ProbComp γ} (hopt : ComputableInPolyTime opt enc (encOption payload))
-    (ho : IsPPTOn enc out n) (hs : IsPPTOn (encProd enc payload) out fun p => s p.1 p.2) :
-    IsPPTOn enc out (fun a => (opt a).elim (n a) (s a)) :=
-  ((IsOraclePPTOn.optionElim (Op := Empty) hopt ho.isOraclePPTOn hs.isOraclePPTOn).of_eq
-    fun a => by cases opt a <;> rfl).isPPTOn
 
 private noncomputable def coCutROAt (msgLen : ℕ) (m w : List Bool) (st : COCutState)
     (ctPrev : Option (List Bool)) (isZero : Bool) : ProbComp (List Bool × COCutState) :=
@@ -2542,7 +2528,7 @@ private theorem isPPTOn_coCutROAt {α : Type} {enc : α ↪ List Bool} {msgLen :
     IsPPTOn enc (encProd encBits encCOCutState)
       (fun a => coCutROAt (msgLen a) (m a) (w a) (st a) (ctPrev a) (isZero a)) := by
   unfold coCutROAt
-  refine isPPTOn_cond (by fun_prop) (isPPTOn_optionElim hct ?_ ?_) ?_
+  refine IsPPTOn.cond (by fun_prop) (IsPPTOn.optionElim hct ?_ ?_) ?_
   · exact (ComputableInPolyTime.sampleList hlen).bind_with (by fun_prop)
   · have hfst : ComputableInPolyTime (fun p : α × List Bool => p.1) (encProd enc encBits) enc :=
       ComputableInPolyTime.fst enc encBits
@@ -2575,10 +2561,10 @@ private theorem isPPTOn_coCutROStep {α : Type} {enc : α ↪ List Bool}
     IsPPTOn enc (encProd encBits encCOCutState) (fun a =>
       coCutROStep (msgLen a) (idx0 a) (idx1 a) (m0 a) (m1 a) (w a) (st a)) := by
   unfold coCutROStep
-  refine isPPTOn_optionElim (by fun_prop) ?_ (by fun_prop)
-  refine isPPTOn_cond (by fun_prop)
+  refine IsPPTOn.optionElim (by fun_prop) ?_ (by fun_prop)
+  refine IsPPTOn.cond (by fun_prop)
     (isPPTOn_coCutROAt hlen hm0 hw hst (by fun_prop) (.const true)) ?_
-  refine isPPTOn_cond (by fun_prop)
+  refine IsPPTOn.cond (by fun_prop)
     (isPPTOn_coCutROAt hlen hm1 hw hst (by fun_prop) (.const false)) ?_
   exact (ComputableInPolyTime.sampleList hlen).bind_with (by fun_prop)
 
@@ -2604,7 +2590,7 @@ private theorem isPPTOn_coCutOTStep_cached0 {α : Type} {enc : α ↪ List Bool}
   have hct0Words : ComputableInPolyTime (fun p : α × List Bool => [p.2, m0 p.1])
       (encProd enc encBits) (encList encBits) := by fun_prop
   have hct0 := ComputableInPolyTime.bitsXorWithInput (hlen.comp hfst0) hct0Words
-  refine isPPTOn_optionElim (by fun_prop) ?_ ?_
+  refine IsPPTOn.optionElim (by fun_prop) ?_ ?_
   · refine (ComputableInPolyTime.sampleList (hlen.comp hfst0)).bind_with ?_
     have hfst : ComputableInPolyTime (fun p : (α × List Bool) × List Bool => p.1.1)
         (encProd (encProd enc encBits) encBits) enc :=
@@ -2647,8 +2633,8 @@ private theorem isPPTOn_coCutOTStep {α : Type} {enc : α ↪ List Bool} {msgLen
     IsPPTOn enc (encProd encBits encCOCutState)
       (fun a => F.coCutOTStep (msgLen a) (d a) (m0 a) (m1 a) (w a) (st a)) := by
   unfold coCutOTStep
-  refine isPPTOn_cond (by fun_prop) (by fun_prop) (isPPTOn_cond (by fun_prop) ?_ (by fun_prop))
-  refine isPPTOn_optionElim (by fun_prop) (isPPTOn_optionElim (by fun_prop) ?_ ?_)
+  refine IsPPTOn.cond (by fun_prop) (by fun_prop) (IsPPTOn.cond (by fun_prop) ?_ (by fun_prop))
+  refine IsPPTOn.optionElim (by fun_prop) (IsPPTOn.optionElim (by fun_prop) ?_ ?_)
     (isPPTOn_coCutOTStep_cached0 hlen hm0 hst)
   · refine (ComputableInPolyTime.sampleList hlen).bind_with ?_
     exact (ComputableInPolyTime.sampleList (hlen.comp (by fun_prop))).bind_with (by fun_prop)
@@ -2825,7 +2811,7 @@ guesses the query indices `(i₀, i₁)` of `(K₀, K₁)`, runs `R` under `coCu
 `K₀ - K₁ = a^2 • g` via `F.coSubWord`. -/
 noncomputable def coToSqDH
     (gen : ℕ → F.Desc → ProbComp (List Bool × List Bool))
-    (R : ℕ → List Bool → WordOracleComp Bool Bool) (c deg n : ℕ) (d : F.Desc)
+    (R : ℕ → List Bool → FunctionOracleComp Bool Bool) (c deg n : ℕ) (d : F.Desc)
     (pkWord : List Bool) : ProbComp (List Bool) := do
   let input := encProd F.encDesc encBits (d, pkWord)
   let Q := c * (n + input.length + 2) ^ deg
@@ -2855,13 +2841,13 @@ private theorem isPPTOn_coCutStep :
         F.coCutStep caller.2.1.1.length caller.1.2.1 caller.2.2.1 caller.2.2.2
           caller.2.1.1 caller.2.1.2 req st := by
   unfold coCutStep
-  exact isPPTOn_cond (by fun_prop)
+  exact IsPPTOn.cond (by fun_prop)
     (isPPTOn_coCutROStep (ComputableInPolyTime.length_bits_comp (by fun_prop))
       (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop))
     (F.isPPTOn_coCutOTStep (ComputableInPolyTime.length_bits_comp (by fun_prop))
       (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop))
 
-private theorem isPPTOn_coCutRun {R : ℕ → List Bool → WordOracleComp Bool Bool}
+private theorem isPPTOn_coCutRun {R : ℕ → List Bool → FunctionOracleComp Bool Bool}
     (hR : IsOraclePPT encBool R) :
     IsPPTOn (encCOCutCaller F) (encProd encBool encCOCutState) fun caller =>
       (OracleComp.interpret
@@ -2898,7 +2884,7 @@ private theorem isPPTOn_coCutRun {R : ℕ → List Bool → WordOracleComp Bool 
     (fun caller req st _ _ hx => ⟨trivial, (F.coCutStep_preserve hx).trans (by
       dsimp only [growth]; omega)⟩)
 
-private noncomputable def coCutRunOut (R : ℕ → List Bool → WordOracleComp Bool Bool)
+private noncomputable def coCutRunOut (R : ℕ → List Bool → FunctionOracleComp Bool Bool)
     (caller : COCutCaller F) : ProbComp (List Bool) := do
   let out ← (OracleComp.interpret
     (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
@@ -2912,7 +2898,7 @@ private noncomputable def coCutRunOut (R : ℕ → List Bool → WordOracleComp 
         F.coSubWord caller.1.2.1 k0 k1
       else F.encode caller.1.2.1 0
 
-private theorem isPPTOn_coCutRunOut {R : ℕ → List Bool → WordOracleComp Bool Bool}
+private theorem isPPTOn_coCutRunOut {R : ℕ → List Bool → FunctionOracleComp Bool Bool}
     (hR : IsOraclePPT encBool R) :
     IsPPTOn (encCOCutCaller F) encBits (F.coCutRunOut R) := by
   unfold coCutRunOut
@@ -2952,7 +2938,7 @@ theorem isPPTOn_coToSqDH
     {gen : ℕ → F.Desc → ProbComp (List Bool × List Bool)}
     (hgen : IsPPTOn (encProd encUnary F.encDesc) (encProd encBits encBits)
       fun p => gen p.1 p.2)
-    {R : ℕ → List Bool → WordOracleComp Bool Bool} (hR : IsOraclePPT encBool R)
+    {R : ℕ → List Bool → FunctionOracleComp Bool Bool} (hR : IsOraclePPT encBool R)
     (c deg : ℕ) :
     IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
       fun p => F.coToSqDH gen R c deg p.1 p.2.1 p.2.2 := by
@@ -3016,7 +3002,7 @@ private noncomputable def coTrackedHandler (msgLen : ℕ) (d : F.Desc) (keys : C
 private theorem runWith_query_bind_inl {σ α : Type}
     (h : Bool × List Bool → σ → PMF (List Bool × σ)) (m : ℕ)
     (k : (probOracleSpec (fun _ : Bool × List Bool => List Bool) (Sum.inl m)) →
-      WordOracleComp Bool α)
+      FunctionOracleComp Bool α)
     (st : σ) :
     ProbOracleComp.runWith h (OracleComp.query (Sum.inl m) >>= k) st =
       (ProbComp.eval (ProbComp.unifFin m)).bind fun x =>
@@ -3031,7 +3017,7 @@ private theorem runWith_query_bind_inl {σ α : Type}
 private theorem runWith_query_bind_inr {σ α : Type}
     (h : Bool × List Bool → σ → PMF (List Bool × σ)) (req : Bool × List Bool)
     (k : (probOracleSpec (fun _ : Bool × List Bool => List Bool) (Sum.inr req)) →
-      WordOracleComp Bool α)
+      FunctionOracleComp Bool α)
     (st : σ) :
     ProbOracleComp.runWith h (OracleComp.query (Sum.inr req) >>= k) st =
       (h req st).bind fun x => ProbOracleComp.runWith h (k x.1) x.2 := by
@@ -3040,7 +3026,7 @@ private theorem runWith_query_bind_inr {σ α : Type}
     ProbOracleComp.runWith_query]
 
 private theorem runWith_coTrackedHandler_map {msgLen : ℕ} {d : F.Desc} {keys : COKeyPair}
-    {m0 m1 : List Bool} {α : Type} (prog : WordOracleComp Bool α) (st : COTrackedState × Bool) :
+    {m0 m1 : List Bool} {α : Type} (prog : FunctionOracleComp Bool α) (st : COTrackedState × Bool) :
     (ProbOracleComp.runWith (F.coTrackedHandler msgLen d keys m0 m1) prog st).map
         (fun (r, s') => (r, (s'.1.sim, s'.2))) =
       ProbOracleComp.runWith (F.coSimJointHandler msgLen d keys m0 m1) prog
@@ -3459,7 +3445,7 @@ private theorem coTrackedHandler_antiMono {msgLen : ℕ} {d : F.Desc} {a : ZMod 
 
 private theorem runWith_coTracked_inv_and_antiMono {msgLen : ℕ} {d : F.Desc}
     {a : ZMod (F.order d)} (ha : a ≠ 0) {m0 m1 : List Bool} {idx0 idx1 : ℕ}
-    {α : Type} (prog : WordOracleComp Bool α) {st : COTrackedState × Bool}
+    {α : Type} (prog : FunctionOracleComp Bool α) {st : COTrackedState × Bool}
     (hst : F.coTrackedInv msgLen d a st) {r : α} {st' : COTrackedState × Bool}
     (hmem : (r, st') ∈
       (ProbOracleComp.runWith (F.coTrackedHandler msgLen d (F.coKeysOfExp d a) m0 m1)
@@ -3532,7 +3518,7 @@ private theorem coBad_exists_pair {msgLen : ℕ} {d : F.Desc} {a : ZMod (F.order
     fun e he h => congrArg Prod.snd (roSteps_fst_inj hnd he he1m (h.trans hk1e.symm))⟩
 
 private theorem coTracked_step_le {msgLen : ℕ} {d : F.Desc} {keys : COKeyPair}
-    {m0 m1 : List Bool} {α : Type} {prog : WordOracleComp Bool α} {Q : ℕ}
+    {m0 m1 : List Bool} {α : Type} {prog : FunctionOracleComp Bool α} {Q : ℕ}
     (hQ : prog.IsQueryBounded Q) {st : COTrackedState × Bool} {r : α}
     {st' : COTrackedState × Bool}
     (hmem : (r, st') ∈
@@ -4381,20 +4367,10 @@ private theorem coTracked_coCut_step_le {msgLen : ℕ} {d : F.Desc} {a : ZMod (F
   · exact F.coTracked_coCut_step_ot_le ha hm0 hm1 hst hm f g hstep
   · exact F.coTracked_coCut_step_ro_le ha hneIdx hm0 hm1 hst hm f g hstep
 
-private theorem toOuterMeasure_bind_eq {α β : Type*} (μ : PMF α) (K : α → PMF β) (S : Set β) :
-    (μ.bind K).toOuterMeasure S = ∑' a, μ a * (K a).toOuterMeasure S := by
-  classical
-  simp only [PMF.toOuterMeasure_apply, PMF.bind_apply, Set.indicator]
-  have hswap : (∑' y, if y ∈ S then ∑' a, μ a * K a y else 0) =
-      ∑' y, ∑' a, μ a * (if y ∈ S then K a y else 0) :=
-    tsum_congr fun y => by split_ifs <;> simp
-  rw [hswap, tsum_comm]
-  exact tsum_congr fun a => ENNReal.tsum_mul_left
-
 private theorem runWith_coTracked_step_le_coCut {msgLen : ℕ} {d : F.Desc}
     {a : ZMod (F.order d)} (ha : a ≠ 0) {m0 m1 : List Bool} {idx0 idx1 : ℕ}
     (hneIdx : idx0 ≠ idx1) (hm0 : m0.length = msgLen) (hm1 : m1.length = msgLen)
-    {α : Type} (k : List Bool → WordOracleComp Bool α)
+    {α : Type} (k : List Bool → FunctionOracleComp Bool α)
     (P : α × COTrackedState × Bool → Prop) (Q : α × COCutState → Prop)
     (req : Bool × List Bool) {st : COTrackedState × Bool} {c : COCutState}
     (hst : F.coTrackedInv msgLen d a st) (hm : coCutMatch idx0 idx1 st c)
@@ -4452,7 +4428,7 @@ private theorem runWith_coTracked_step_le_coCut {msgLen : ℕ} {d : F.Desc}
 private theorem runWith_coTracked_le_coCut {msgLen : ℕ} {d : F.Desc} {a : ZMod (F.order d)}
     (ha : a ≠ 0) {m0 m1 : List Bool} {idx0 idx1 : ℕ}
     (hneIdx : idx0 ≠ idx1) (hm0 : m0.length = msgLen) (hm1 : m1.length = msgLen)
-    {α : Type} (prog : WordOracleComp Bool α)
+    {α : Type} (prog : FunctionOracleComp Bool α)
     (P : α × COTrackedState × Bool → Prop) (Q : α × COCutState → Prop)
     (hPQ : ∀ r t' c', F.coTrackedInv msgLen d a t' → coPairOk idx0 idx1 t'.1 →
       coCutMatch idx0 idx1 t' c' → P (r, t') → Q (r, c'))
@@ -4482,11 +4458,11 @@ private theorem runWith_coTracked_le_coCut {msgLen : ℕ} {d : F.Desc} {a : ZMod
     cases q with
     | inl m =>
       rw [runWith_query_bind_inl (k := k), runWith_query_bind_inl (k := k)]
-      simp only [toOuterMeasure_bind_eq]
+      simp only [PMF.toOuterMeasure_bind_apply]
       exact tsum_le_tsum fun x => mul_le_mul_right (ih x hst hm) _
     | inr req =>
       rw [runWith_query_bind_inr, runWith_query_bind_inr]
-      simp only [toOuterMeasure_bind_eq]
+      simp only [PMF.toOuterMeasure_bind_apply]
       exact F.runWith_coTracked_step_le_coCut ha hneIdx hm0 hm1 k P Q req hst hm
         fun r t' c' hinv' hok' hm' => ih r hinv' hm'
 
@@ -4496,7 +4472,7 @@ private noncomputable def coCutTarget (d : F.Desc) (st : COCutState) : List Bool
       if F.isElem (d, k0) && F.isElem (d, k1) then F.coSubWord d k0 k1 else F.encode d 0
 
 private theorem coTracked_toOuterMeasure_bad_le_sum {msgLen : ℕ} {d : F.Desc}
-    {a : ZMod (F.order d)} (ha : a ≠ 0) {m0 m1 : List Bool} {prog : WordOracleComp Bool Bool}
+    {a : ZMod (F.order d)} (ha : a ≠ 0) {m0 m1 : List Bool} {prog : FunctionOracleComp Bool Bool}
     {Q : ℕ} (hQ : prog.IsQueryBounded Q) :
     let μ := ProbOracleComp.runWith (F.coTrackedHandler msgLen d (F.coKeysOfExp d a) m0 m1)
       prog (coTrackedInit, false)
@@ -4559,7 +4535,7 @@ private theorem eval_sampleDyadicPair_eq {Q : ℕ} (g : ℕ → ℕ → ProbComp
 
 private theorem eval_run_interpret_decide_eq {α State : Type}
     (h : Bool × List Bool → State → ProbComp (List Bool × State))
-    (prog : WordOracleComp Bool α) (s : State) (P : α × State → Prop) [DecidablePred P] :
+    (prog : FunctionOracleComp Bool α) (s : State) (P : α × State → Prop) [DecidablePred P] :
     ProbComp.eval (do
       let out ← (OracleComp.interpret
         (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m)) h) prog).run s
@@ -4574,7 +4550,7 @@ private theorem eval_run_interpret_decide_eq {α State : Type}
 
 private theorem prob_coTracked_win_le_coCut {msgLen : ℕ} {d : F.Desc} {a : ZMod (F.order d)}
     (ha : a ≠ 0) {m0 m1 : List Bool} (hm0 : m0.length = msgLen) (hm1 : m1.length = msgLen)
-    {prog : WordOracleComp Bool Bool} {Q : ℕ} (hQ : prog.IsQueryBounded Q) :
+    {prog : FunctionOracleComp Bool Bool} {Q : ℕ} (hQ : prog.IsQueryBounded Q) :
     ((ProbOracleComp.runWith (F.coTrackedHandler msgLen d (F.coKeysOfExp d a) m0 m1)
         prog (coTrackedInit, false)).map fun x => coBadBool x.2.1.sim) true ≤
       ((Probability.dyadicSize Q : ENNReal) ^ 2) *
@@ -4639,7 +4615,7 @@ private theorem coSimBadOrZero_inner_le {msgLen : ℕ}
     (gen : F.Desc → ProbComp (List Bool × List Bool))
     (hgenLen : ∀ d m, m ∈ (ProbComp.eval (gen d)).support →
       m.1.length = msgLen ∧ m.2.length = msgLen)
-    (R : List Bool → WordOracleComp Bool Bool) {c deg QMax : ℕ} (n : ℕ) (d : F.Desc)
+    (R : List Bool → FunctionOracleComp Bool Bool) {c deg QMax : ℕ} (n : ℕ) (d : F.Desc)
     (hQb : ∀ a : ZMod (F.order d), a ≠ 0 →
       let inp := encProd F.encDesc encBits (d, F.encode d (a • F.generator d))
       let Q := c * (n + inp.length + 2) ^ deg
@@ -4707,7 +4683,7 @@ private theorem succProbability_coSimBadOrZeroGame_le
     (gen : ℕ → F.Desc → ProbComp (List Bool × List Bool))
     (hgenLen : ∀ n d m, m ∈ (ProbComp.eval (gen n d)).support →
       m.1.length = msgLen n ∧ m.2.length = msgLen n)
-    (R : ℕ → List Bool → WordOracleComp Bool Bool) {n c deg QMax : ℕ}
+    (R : ℕ → List Bool → FunctionOracleComp Bool Bool) {n c deg QMax : ℕ}
     (hQb : ∀ d ∈ (setup n).support, ∀ a : ZMod (F.order d), a ≠ 0 →
       let inp := encProd F.encDesc encBits (d, F.encode d (a • F.generator d))
       let Q := c * (n + inp.length + 2) ^ deg
@@ -4805,7 +4781,7 @@ theorem isPPTOn_sqDHToCDH
     have hc : ComputableInPolyTime
         (fun x : ℕ × F.Desc × List Bool × List Bool => decide (F.order x.2.1 < 3))
         F.toPrimeOrderGroupFamily.encWordCDHInput encBool := by fun_prop
-    refine isPPTOn_cond hc ?_ ?_
+    refine IsPPTOn.cond hc ?_ ?_
     · have hd : ComputableInPolyTime (fun x : ℕ × F.Desc × List Bool × List Bool => x.2.1)
           F.toPrimeOrderGroupFamily.encWordCDHInput F.encDesc := by fun_prop
       have hu : ComputableInPolyTime (fun x : ℕ × F.Desc × List Bool × List Bool => x.2.2.1)
@@ -5051,7 +5027,7 @@ private theorem coSenderPrivacy_adv_bound (setup : ℕ → PMF F.Desc) (msgLen :
     (gen : ℕ → F.Desc → ProbComp (List Bool × List Bool))
     (hgenLen : ∀ n d m, m ∈ (ProbComp.eval (gen n d)).support →
       m.1.length = msgLen n ∧ m.2.length = msgLen n)
-    (R : ℕ → List Bool → WordOracleComp Bool Bool) {descBound pkBound : ℕ → ℕ}
+    (R : ℕ → List Bool → FunctionOracleComp Bool Bool) {descBound pkBound : ℕ → ℕ}
     (hsetup : ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ descBound n)
     (hpk : ∀ n d (a : ZMod (F.order d)),
       (F.encDesc d).length ≤ descBound n → (F.encode d (a • F.generator d)).length ≤ pkBound n)
@@ -5124,8 +5100,8 @@ theorem CDH.coSenderPrivacy {F : DecodablePrimeOrderGroupFamily} {setup : ℕ �
     (hsetup : ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ descBound n)
     {msgLen : ℕ → ℕ} (hlen : ComputableInPolyTime msgLen encUnary encUnary) :
     F.COSenderPrivacy setup msgLen := by
-  intro gen hgen hgenLen R hR
-  refine ⟨F.coSim msgLen R, F.isOraclePPTOn_coSim hlen hR, ?_⟩
+  intro R hR
+  refine ⟨F.coSim msgLen R, F.isOraclePPTOn_coSim hlen hR, fun gen hgen hgenLen => ?_⟩
   obtain ⟨c, deg, hQuery⟩ := hR.query_bounds
   obtain ⟨pkBound, hpkPoly, hpk⟩ := F.exists_coPkWord_length_polyBound hdesc
   let QMax (n : ℕ) : ℕ := c * (n + (2 * descBound n + 2 * pkBound n + 3) + 2) ^ deg

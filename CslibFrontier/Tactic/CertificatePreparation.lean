@@ -37,6 +37,8 @@ erasure and the pre-Aesop compositional fast path shared by `polytime`, `ppt`, a
   `withEncodingGuard`.
 * `Cslib.Tactic.matchLocalCertificate`: match a local certificate fact without leaving unassigned
   argument metavariables.
+* `Cslib.Tactic.returnsEncoding` / `Cslib.Tactic.conclusionHeadName?`: syntactic predicates for
+  encoding declarations and declaration conclusion heads.
 * `Cslib.Tactic.withFunPropFastPath` / `Cslib.Tactic.isFailedFastPath`: try local certificates and
   bounded `fun_prop` before booting Aesop without repeating an unchanged root search on fallback.
 -/
@@ -130,7 +132,7 @@ private meta partial def isEncodingBody (e : Expr) : Bool :=
 
 open Lean in
 /-- Whether `type`, under universal binders, returns an encoding `α ↪ List Bool`. -/
-private meta partial def returnsEncoding (type : Expr) : Bool :=
+meta partial def returnsEncoding (type : Expr) : Bool :=
   match type.consumeMData with
   | .forallE _ _ b _ => returnsEncoding b
   | e => e.isAppOfArity ``Function.Embedding 2 &&
@@ -326,9 +328,9 @@ meta def matchLocalCertificate (fact : Expr) (target : Expr) : MetaM (Option Exp
   if args.any Expr.hasExprMVar then return none
   return some (mkAppN fact args)
 
-open Lean Meta in
+open Lean in
 /-- Strip leading universal binders to inspect the head constant of a declaration's conclusion. -/
-private meta partial def conclusionHeadName? (type : Expr) : Option Name :=
+meta partial def conclusionHeadName? (type : Expr) : Option Name :=
   match type.consumeMData with
   | .forallE _ _ b _ => conclusionHeadName? b
   | e => e.getAppFn.constName?
@@ -468,15 +470,17 @@ meta def withFunPropFastPath (eligible : MVarId → MetaM Bool)
 open Lean Meta Elab Tactic in
 /-- Prepare a certificate goal: unfold the hinted definitions in order (as `unfold` does, so an
 outer definition precedes any inner one it exposes and a name not occurring at its turn fails),
-inline literal `let`s in the goal, unfold local encoding `let`s, and expose certificates stored in
-fields of local structures. Inlining does not unfold named programs or change their certificate
-lookup. -/
-meta def prepareCertificateGoal (hints : Array Ident) : TacticM Unit := do
+optionally inline literal `let`s in the goal when `zetaReduceGoal` is `true`, unfold local
+encoding `let`s, and expose certificates stored in fields of local structures. Inlining does not
+unfold named programs or change their certificate lookup. -/
+meta def prepareCertificateGoal (hints : Array Ident) (zetaReduceGoal : Bool := true) :
+    TacticM Unit := do
   unless hints.isEmpty do
     evalTactic (← `(tactic| unfold $hints*))
-  liftMetaTactic1 fun goal => do
-    goal.replaceTargetDefEq (← zetaReduce (← instantiateMVars (← goal.getType))
-      (zetaDelta := !hints.isEmpty))
+  if zetaReduceGoal then
+    liftMetaTactic1 fun goal => do
+      goal.replaceTargetDefEq (← zetaReduce (← instantiateMVars (← goal.getType))
+        (zetaDelta := !hints.isEmpty))
   unfoldEncodingLets
   exposeFieldCertificates
 

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteMatching
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Tactic.FinsetCard
 
 /-!
@@ -98,18 +99,6 @@ omit [DecidableEq L] in
 
 variable {G : L × R → Bool} {M : Finset (L × R)}
 
-omit [DecidableEq L] [DecidableEq R] in
-private theorem IsMatching.injOn_fst (hM : IsMatching G M) :
-    Set.InjOn Prod.fst (M : Set (L × R)) := by
-  rintro ⟨u₁, v₁⟩ h₁ ⟨u₂, v₂⟩ h₂ (rfl : u₁ = u₂)
-  rw [hM.2.1 u₁ v₁ v₂ h₁ h₂]
-
-omit [DecidableEq L] [DecidableEq R] in
-private theorem IsMatching.injOn_snd (hM : IsMatching G M) :
-    Set.InjOn Prod.snd (M : Set (L × R)) := by
-  rintro ⟨u₁, v₁⟩ h₁ ⟨u₂, v₂⟩ h₂ (rfl : v₁ = v₂)
-  rw [hM.2.2 u₁ u₂ v₁ h₁ h₂]
-
 omit [DecidableEq R] in
 theorem card_matchedLeft (hM : IsMatching G M) : (matchedLeft M).card = M.card :=
   Finset.card_image_of_injOn hM.injOn_fst
@@ -192,10 +181,8 @@ theorem IsLayer.unique {u : L} {i j : ℕ} (hi : IsLayer G M u i) (hj : IsLayer 
   exacts [absurd hi.1 (hj.2 i h), rfl, absurd hj.1 (hi.2 j h)]
 
 theorem exists_isLayer {u : L} {j : ℕ} (h : u ∈ altLeft G M j) :
-    ∃ i ≤ j, IsLayer G M u i := by
-  classical
-  have hex : ∃ i, u ∈ altLeft G M i := ⟨j, h⟩
-  exact ⟨Nat.find hex, Nat.find_min' hex h, Nat.find_spec hex, fun i hi => Nat.find_min hex hi⟩
+    ∃ i ≤ j, IsLayer G M u i :=
+  Nat.exists_least_le (P := fun i => u ∈ altLeft G M i) h
 
 theorem isLayer_zero {u : L} : IsLayer G M u 0 ↔ u ∉ matchedLeft M := by
   simp [IsLayer, mem_altLeft_zero]

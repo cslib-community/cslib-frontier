@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bool
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 
 /-!
@@ -68,9 +69,12 @@ namespace Cslib.Quantum
 
 open Turing.MultiTapeTM
 
-/-- The encoding of gate codes `(h, t, cs)`: the Hadamard flag, then the target and the list of
-controls in unary. -/
-abbrev encGateCode : GateCode ↪ List Bool := encProd encBool (encProd encUnary (encList encUnary))
+/-- The encoding of gate codes: the framed Hadamard flag, then the framed unary target, then the
+list of controls in unary. -/
+enc_structure encGateCode : GateCode where
+  isHadamard : encBool,
+  target : encUnary,
+  controls : (encList encUnary)
 
 /-- A **polynomial-time uniform family of quantum circuits** over the Hadamard, NOT, CNOT and
 Toffoli gates. On inputs of length `n` it uses a register of `width n` qubits, at least `n` and at
@@ -119,7 +123,7 @@ noncomputable def postselectedAcceptProb (F : UniformCircuitFamily) (x : List Bo
 /-- The family with a final NOT gate on qubit `0`. -/
 def appendNot (F : UniformCircuitFamily) : UniformCircuitFamily where
   width := F.width
-  gates n := F.gates n ++ [(false, 0, [])]
+  gates n := F.gates n ++ [⟨false, 0, []⟩]
   computableInPolyTime_width := F.computableInPolyTime_width
   computableInPolyTime_gates := by
     have := F.computableInPolyTime_gates

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.BoundaryPartition
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.BoundaryRotation
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateColors
+import CslibFrontier.Foundations.Data.List.ColorPath
 import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.ProbeRestriction
 import Mathlib.Data.List.GetD
 

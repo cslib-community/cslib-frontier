@@ -457,35 +457,28 @@ private theorem honestROEval_true_preserves {outBits : ℕ → ℕ} {κ : ℕ} {
   intro ⟨v, s'⟩ hm
   cases hlook : s.cache.lookup q with
   | some v₀ =>
-    simp only [honestROEval, hlook, PMF.mem_support_pure_iff] at hm
-    obtain ⟨_, rfl⟩ := Prod.mk.inj hm
+    supp_cases hm [honestROEval, hlook]
     exact hinv
   | none =>
     cases hst : s.status with
     | idle =>
-      simp only [honestROEval, hlook, hst, PMF.mem_support_map_iff] at hm
-      obtain ⟨v₀, _, heq⟩ := hm; obtain ⟨_, rfl⟩ := Prod.mk.inj heq
+      supp_cases hm [honestROEval, hlook, hst]
       simp [G0Inv]
     | pending b h r =>
       by_cases hq : q = (b, r)
       · subst hq
-        simp only [honestROEval, hlook, hst, Bool.true_and, beq_self_eq_true, ↓reduceIte,
-          PMF.mem_support_pure_iff] at hm
-        obtain ⟨_, rfl⟩ := Prod.mk.inj hm
+        supp_cases hm [honestROEval, hlook, hst, Bool.true_and, beq_self_eq_true, ↓reduceIte]
         intro w hw
         simp only [List.lookup, BEq.rfl, Option.some.injEq] at hw
         exact hw.symm
-      · simp only [honestROEval, hlook, hst, Bool.true_and, beq_iff_eq, hq, ↓reduceIte,
-          PMF.mem_support_map_iff] at hm
-        obtain ⟨v₀, _, heq⟩ := hm; obtain ⟨_, rfl⟩ := Prod.mk.inj heq
+      · supp_cases hm [honestROEval, hlook, hst, Bool.true_and, beq_iff_eq, hq, ↓reduceIte]
         simp only [G0Inv, hst] at hinv
         intro w hw
         have hne : ((b, r) == q) = false := beq_false_of_ne (Ne.symm hq)
         simp only [List.lookup, hne] at hw
         exact hinv w hw
     | revealed b h r badF =>
-      simp only [honestROEval, hlook, hst, PMF.mem_support_map_iff] at hm
-      obtain ⟨v₀, _, heq⟩ := hm; obtain ⟨_, rfl⟩ := Prod.mk.inj heq
+      supp_cases hm [honestROEval, hlook, hst]
       have hne : q ≠ (b, r) := by
         rintro rfl
         simp only [G0Inv, hst] at hinv
@@ -623,23 +616,21 @@ private theorem honestROEval_absorb (useSecret : Bool) (outBits : ℕ → ℕ) (
   intro ⟨v, s'⟩ hm
   cases hlook : s.cache.lookup q with
   | some v₀ =>
-    simp only [honestROEval, hlook, PMF.mem_support_pure_iff] at hm
-    obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hs
+    supp_cases hm [honestROEval, hlook]
+    exact hs
   | none =>
     cases hst : s.status with
     | idle => simp [badG, hst] at hs
     | revealed b h r badF =>
-      simp only [honestROEval, hlook, hst, PMF.mem_support_map_iff] at hm
-      obtain ⟨_, _, heq⟩ := hm; obtain ⟨_, rfl⟩ := Prod.mk.inj heq
+      supp_cases hm [honestROEval, hlook, hst]
       simpa [badG, hst] using hs
     | pending b h r =>
       have hne : q ≠ (b, r) := by
         intro heq; subst heq; simp [badG, hst, hlook] at hs
       have hne' : ((b, r) == q) = false := beq_false_of_ne (Ne.symm hne)
       have hne'' : (q == (b, r)) = false := beq_false_of_ne hne
-      simp only [honestROEval, hlook, hst, hne'', Bool.and_false, Bool.false_eq_true, ↓reduceIte,
-        PMF.mem_support_map_iff] at hm
-      obtain ⟨_, _, heq⟩ := hm; obtain ⟨_, rfl⟩ := Prod.mk.inj heq
+      supp_cases hm [honestROEval, hlook, hst, hne'', Bool.and_false, Bool.false_eq_true,
+        ↓reduceIte]
       simpa [badG, hst, List.lookup, hne'] using hs
 
 /-- The bad event is absorbing: every step of `G₀` and of `G₁` preserves `badG`. -/
@@ -667,15 +658,11 @@ private theorem honestROEval_agree (outBits : ℕ → ℕ) (κ : ℕ) (q : ROCom
       · subst hq
         have h0 : honestROEval false outBits κ (b, r) s (a, s') = 0 := by
           rw [PMF.apply_eq_zero_iff]; intro hm
-          simp only [honestROEval, hlook, hst, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-            PMF.mem_support_map_iff] at hm
-          obtain ⟨v, _, heq⟩ := hm; obtain ⟨_, rfl⟩ := Prod.mk.inj heq
+          supp_cases hm [honestROEval, hlook, hst, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
           exact hs' (by simp [badG, List.lookup])
         have h1 : honestROEval true outBits κ (b, r) s (a, s') = 0 := by
           rw [PMF.apply_eq_zero_iff]; intro hm
-          simp only [honestROEval, hlook, hst, Bool.true_and, beq_self_eq_true, ↓reduceIte,
-            PMF.mem_support_pure_iff] at hm
-          obtain ⟨_, rfl⟩ := Prod.mk.inj hm
+          supp_cases hm [honestROEval, hlook, hst, Bool.true_and, beq_self_eq_true, ↓reduceIte]
           exact hs' (by simp [badG, List.lookup])
         rw [h0, h1]
       · simp [honestROEval, hlook, hst, beq_false_of_ne hq]
@@ -715,14 +702,12 @@ theorem g1_g0_identicalUntilBad (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C :
                 ((none : Option CommitmentOutput),
                   { s with status := .pending b h' r, opened := false })) (a, s') = 0 := by
               rw [PMF.apply_eq_zero_iff]; intro hm
-              simp only [PMF.mem_support_map_iff] at hm
-              obtain ⟨h', _, heq⟩ := hm; obtain ⟨_, rfl⟩ := Prod.mk.inj heq
+              supp_cases hm
               exact hs' (by simp [badG, hlook])
             have h1 : (PMF.pure ((none : Option CommitmentOutput),
                 { s with status := .pending b h r, opened := false })) (a, s') = 0 := by
               rw [PMF.apply_eq_zero_iff]; intro hm
-              simp only [PMF.mem_support_pure_iff] at hm
-              obtain ⟨_, rfl⟩ := Prod.mk.inj hm
+              supp_cases hm
               exact hs' (by simp [badG, hlook])
             simp [h0, h1]
         | pending _ _ _ | revealed _ _ _ _ => simp [honestStep, hst]

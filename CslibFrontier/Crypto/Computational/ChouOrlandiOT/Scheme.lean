@@ -198,7 +198,7 @@ theorem isPPTOn_coSetupProb :
 
 /-- Word-level Chou–Orlandi receiver decryption querying a `Unit`-indexed random oracle. -/
 noncomputable def coReceiverDecOracle (msgLen : ℕ) (c : Bool) (recvKey : List Bool)
-    (ct : COCiphertextPair) : WordOracleComp Unit (List Bool) := do
+    (ct : COCiphertextPair) : FunctionOracleComp Unit (List Bool) := do
   let pad ← List.take msgLen <$>
     ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), recvKey)
   return Cslib.BitString.listXor msgLen [pad, if c then ct.ct1 else ct.ct0]
@@ -311,7 +311,7 @@ theorem isPPTOn_coReceiverProb :
 /-- Word-level Chou–Orlandi sender encryption querying a `Unit`-indexed random oracle. Rejects
 malformed receiver messages `msgWord` (`none`) without querying the random oracle. -/
 noncomputable def coSenderEncOracle (msgLen : ℕ) (d : F.Desc) (keys : COKeyPair)
-    (m0 m1 msgWord : List Bool) : WordOracleComp Unit (Option COCiphertextPair) :=
+    (m0 m1 msgWord : List Bool) : FunctionOracleComp Unit (Option COCiphertextPair) :=
   if F.isElem (d, msgWord) then do
     let a := ofBits keys.secretKey
     let k0 := F.smul (d, a, msgWord)
@@ -434,11 +434,6 @@ noncomputable def coLazyROHandler (msgLen : ℕ) (req : Unit × List Bool)
     let ans ← Cslib.BitString.sampleList msgLen
     pure (ans, (req.2, ans) :: cache)
 
-private theorem eval_freeM_bind {α β : Type} (p : ProbComp α) (f : α → ProbComp β) :
-    ProbComp.eval (PFunctor.FreeM.bind p f) =
-      (ProbComp.eval p).bind (fun a => ProbComp.eval (f a)) :=
-  ProbComp.eval_bind p f
-
 private theorem eval_freeM_pure {α : Type} (a : α) :
     ProbComp.eval (PFunctor.FreeM.pure a) = PMF.pure a :=
   ProbComp.eval_pure a
@@ -508,7 +503,7 @@ private theorem coOT_complete_with {σ : Type} (msgLen n : ℕ) (d : F.Desc) (c 
     · simp only [↓reduceIte] at heq ⊢
       rw [h1]; exact congrArg (F.encode d) heq.symm
   rw [hagree]
-  simp only [eval_freeM_bind, eval_freeM_pure, PMF.bind_bind, PMF.pure_bind]
+  simp only [ProbComp.eval_freeMBind, eval_freeM_pure, PMF.bind_bind, PMF.pure_bind]
   cases c <;> exact hH k0 k1
 
 /-- Running `coReceiverDecOracle` on the ciphertext returned by `coSenderEncOracle` against any
@@ -565,7 +560,7 @@ theorem coOT_complete_lazyRO (msgLen n : ℕ) (d : F.Desc) (c : Bool) {m0 m1 : L
   refine F.coOT_complete_with msgLen n d c m0 m1 (coLazyROHandler msgLen) [] fun k0 k1 => ?_
   simp only [coLazyROHandler, List.find?_nil]
   dsimp only [Bind.bind, Pure.pure]
-  simp only [eval_freeM_bind, eval_freeM_pure, PMF.bind_bind, PMF.pure_bind]
+  simp only [ProbComp.eval_freeMBind, eval_freeM_pure, PMF.bind_bind, PMF.pure_bind]
   rw [← PMF.bind_const (ProbComp.eval (Cslib.BitString.sampleList msgLen))
     (PMF.pure (some (if c then m1 else m0)))]
   refine congrArg ((ProbComp.eval (Cslib.BitString.sampleList msgLen)).bind ·) (funext fun p0 => ?_)
@@ -574,7 +569,7 @@ theorem coOT_complete_lazyRO (msgLen n : ℕ) (d : F.Desc) (c : Bool) {m0 m1 : L
   · have hne : (k0 == k1) = false := beq_false_of_ne h01
     have hne' : (k1 == k0) = false := beq_false_of_ne (Ne.symm h01)
     simp only [List.find?_cons, List.find?_nil, hne]
-    simp only [eval_freeM_bind, eval_freeM_pure, PMF.bind_bind, PMF.pure_bind]
+    simp only [ProbComp.eval_freeMBind, eval_freeM_pure, PMF.bind_bind, PMF.pure_bind]
     rw [← PMF.bind_const (ProbComp.eval (Cslib.BitString.sampleList msgLen))
       (PMF.pure (some (if c then m1 else m0)))]
     refine congrArg ((ProbComp.eval (Cslib.BitString.sampleList msgLen)).bind ·)

@@ -7,8 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.UpdateSimp
 
 public import CslibFrontier.Init
 public import Cslib.Probability.PMF
@@ -160,15 +161,14 @@ private theorem sampleBitsLoop_law {w base n : ℕ}
     generalize hj : x.regs cnt = j at hd hbits ⊢
     have hjn : j < n := by omega
     have hc : (Cond.lt cnt nReg).Holds x := by simp [Cond.holds_lt, hn, hj]; omega
-    have : Fits w (base + j) := hw_end.of_le (by omega)
-    have : Fits w (j + 1) := hw_end.of_le (by omega)
     let Y (b : ℕ) : Data r :=
       (((x.set val b).set addr (base + j)).write (base + j) b).set cnt (j + 1)
     have hrest : ∀ b : Fin (x.regs one + 1),
         ExecWithin w (ram[addr ← baseReg + cnt; *addr ← val; cnt ← cnt + one])
           (x.set val b.val) (Y b.val) 3 := fun b =>
       WP.execWithin (c := ram[addr ← baseReg + cnt; *addr ← val; cnt ← cnt + one]) (by
-        wram_exec [hb_v, hc_v, hv_a, hc_a, hone_a, hone_v, hbReg, hj, ho]; rfl)
+        wram_exec * [hb_v, hc_v, hv_a, hc_a, hone_a, hone_v]
+        rfl)
     have hbody := ExecRandLaw.rand_seq (w := w) (f := fun y => bitsAt y.mem base n)
       (P := fun y => ∃ b ≤ 1, y = Y b) (y := fun b => Y b.val)
       (by rw [ho]; exact hw1) hrest
@@ -184,9 +184,7 @@ private theorem sampleBitsLoop_law {w base n : ℕ}
       subst hy
       have hYc : (Y b).regs cnt = j + 1 := by simp [Y, Data.set_regs]
       have hYreg : ∀ i : Fin r, i ≠ cnt → i ≠ val → i ≠ addr → (Y b).regs i = x.regs i :=
-        fun i hic hiv hia => by
-          simp [Y, Data.set_regs, Data.write_regs, Function.update_of_ne hic,
-            Function.update_of_ne hiv, Function.update_of_ne hia]
+        fun i hic hiv hia => by update_simp [Y]
       have h := sampleBitsLoop_law hnd hw1 hw_end d (Y b)
         ((hYreg one hone_c hone_v hone_a).trans ho)
         ((hYreg baseReg hb_c hb_v hb_a).trans hbReg)
@@ -200,9 +198,7 @@ private theorem sampleBitsLoop_law {w base n : ℕ}
       rw [hYc] at h
       exact h.mono (fun z ⟨hzb, hzm, hzr⟩ =>
         ⟨hzb,
-         fun a ha => (hzm a ha).trans (by
-           have hne : a ≠ base + j := by omega
-           simp [Y, Data.set_mem, Data.write_mem, Function.update_of_ne hne]),
+         fun a ha => (hzm a ha).trans (by update_simp [Y]),
          fun i hic hiv hia => (hzr i hic hiv hia).trans (hYreg i hic hiv hia)⟩) le_rfl le_rfl)
     refine (hlaw.congr_law ?_).mono (fun _ h => h) (by omega) (by omega)
     rw [ho, PMF.bind_map]

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Geometry.Polyhedra.RegularSystem
 public import Mathlib.Combinatorics.SimpleGraph.Metric
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Analysis.Convex.KreinMilman
 import Mathlib.LinearAlgebra.Basis.Prod
 
@@ -159,12 +160,8 @@ theorem IsRegular.improving_edge (reg : sys.IsRegular) (hc : IsCompact sys.body)
       · simp
     rw [show sys.directions rows = ⊥ from (vertex_iff start.property.1).mp start.property] at hz
     exact hz
-  have hex : ∃ pivot, 0 < obj (dir pivot) := by
-    by_contra! hn
-    have hh := Finset.sum_nonpos (s := Finset.univ) (fun pivot _ => hn pivot)
-    rw [← map_sum, he, map_sub] at hh
-    linarith
-  obtain ⟨pivot, himp⟩ := hex
+  obtain ⟨pivot, -, himp⟩ := Finset.exists_pos_of_sum_pos (s := Finset.univ)
+    (f := fun pivot => obj (dir pivot)) (by rw [← map_sum, he, map_sub]; linarith)
   have hn : ∀ row ∈ rows, 0 ≤ sys.normal row (dir pivot) := by
     intro row hr
     rw [hd pivot row hr]
