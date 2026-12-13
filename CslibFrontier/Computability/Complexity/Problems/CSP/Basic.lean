@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -16,7 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import Mathlib.Data.Finset.Lattice.Fold
 
 /-!
-# Native satisfiability for fixed finite Boolean constraint languages
+# Native satisfiability for fixed finite constraint languages
 
 `Cslib.Complexity.CSPSAT arity sem` is the Boolean (`D = Bool`) specialization of
 `Cslib.Complexity.ExactCSPSAT`: it contains exactly the well-formed satisfiable instances in
@@ -25,6 +25,8 @@ encoding is the existing `encCSP encRel encNat`: framed lists/pairs and binary v
 The relation alphabet, its encoding, arities and semantics are fixed independently of the
 instance [Chen2006CSP], Definitions 3.1–3.3. Repeated variables and empty scopes are allowed;
 incorrect scope lengths are rejected, and empty relations are interpreted as false.
+`Cslib.Complexity.CSP.FixedTemplateLanguages` collects the fixed-template CSP languages over
+finite nonempty domains (definition only).
 
 For every finite relation alphabet this problem belongs to native `NP`. The Boolean proof
 retains its specialized variable-preserving compilation of forbidden local assignments to
@@ -35,6 +37,8 @@ size of the language is claimed.
 ## Main definitions
 
 * `Cslib.Complexity.CSPSAT`: Boolean specialization of `Cslib.Complexity.ExactCSPSAT`.
+* `Cslib.Complexity.CSP.FixedTemplateLanguages`: fixed-template CSP languages over finite nonempty
+  domains (definition only).
 
 ## Main results
 
@@ -56,6 +60,13 @@ open Cslib.Logic.PL Turing.MultiTapeTM
 abbrev CSPSAT {Rel : Type} (arity : Rel → ℕ) (sem : Rel → List Bool → Bool) :
     Set (CSP Rel ℕ) :=
   ExactCSPSAT Bool arity sem
+
+/-- The fixed-template constraint satisfaction languages over a finite relation alphabet.
+A member fixes the finite nonempty domain, relation arities and relation tables before receiving
+an instance [Chen2006CSP]. -/
+@[expose] def CSP.FixedTemplateLanguages (Rel : Type) : Set (Set (CSP Rel ℕ)) :=
+  {L | Finite Rel ∧ ∃ (q : ℕ) (arity : Rel → ℕ) (sem : Rel → List (Fin (q + 1)) → Bool),
+    L = ExactCSPSAT (Fin (q + 1)) arity sem}
 
 namespace CSPSAT
 
