@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.SyncSig
-import CslibFrontier.Crypto.Protocols.UC.ComposeStep
-import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Probability.PMF.Support
 
 /-!
 # Concrete zero-error bounds for the ideal synchronous PKI hybrid `fsyncSig`
@@ -131,26 +130,27 @@ logs newly accepted honest outbox chains for round `s.sig.currentRound`. -/
   let step := s.sig.onInput sender rounds i x
   match x with
   | .readInbox =>
-    let r := s.sig.currentRound
-    let prev := if r = 0 then [] else s.sig.delivered (r - 1) i
-    let inv' := s.invalidChain ||
-      (0 < r && prev.any fun ch => !ch.isValid sender s.sig.corrupt s.sig.signed (r - 1))
-    let miss' := s.missingHonestSigner || (0 < r && prev.any fun ch =>
-      decide (s.sig.corrupt.card < ch.signers.length) &&
-        !(ch.signers.any fun p => decide (p ∉ s.sig.corrupt) && decide (ch.msg ∈ s.sig.signed p)))
-    let forg' := s.senderForgery ||
-      (0 < r && prev.any fun ch => !decide (ch.msg ∈ s.sig.signed sender))
-    let round' := s.roundInconsistency || !(decide (r ≤ rounds)) ||
-      (r == 0 && !prev.isEmpty) ||
-      (s.seenInboxes.any fun (r₀, i₀, prev₀) => r₀ == r && i₀ == i && prev₀ != prev) ||
-      (0 < r && !(s.honestSent (r - 1)).all fun ch => decide (ch ∈ prev))
-    (step.1, { s with
-      sig := step.2
-      seenInboxes := (r, i, prev) :: s.seenInboxes
-      invalidChain := inv'
-      missingHonestSigner := miss'
-      senderForgery := forg'
-      roundInconsistency := round' })
+    match step.1 with
+    | some (.inbox r prev) =>
+      let inv' := s.invalidChain ||
+        (0 < r && prev.any fun ch => !ch.isValid sender s.sig.corrupt s.sig.signed (r - 1))
+      let miss' := s.missingHonestSigner || (0 < r && prev.any fun ch =>
+        decide (s.sig.corrupt.card < ch.signers.length) &&
+          !(ch.signers.any fun p => decide (p ∉ s.sig.corrupt) && decide (ch.msg ∈ s.sig.signed p)))
+      let forg' := s.senderForgery ||
+        (0 < r && prev.any fun ch => !decide (ch.msg ∈ s.sig.signed sender))
+      let round' := s.roundInconsistency || !(decide (r ≤ rounds)) ||
+        (r == 0 && !prev.isEmpty) ||
+        (s.seenInboxes.any fun (r₀, i₀, prev₀) => r₀ == r && i₀ == i && prev₀ != prev) ||
+        (0 < r && !(s.honestSent (r - 1)).all fun ch => decide (ch ∈ prev))
+      (step.1, { s with
+        sig := step.2
+        seenInboxes := (r, i, prev) :: s.seenInboxes
+        invalidChain := inv'
+        missingHonestSigner := miss'
+        senderForgery := forg'
+        roundInconsistency := round' })
+    | _ => (step.1, { s with sig := step.2 })
   | .sendRound r _ =>
     let sent' :=
       if i ∉ s.sig.corrupt ∧ r = s.sig.currentRound ∧ s.sig.currentRound < rounds ∧
@@ -203,56 +203,37 @@ theorem exec_fsyncSigMonitor_eq {n : ℕ} {M : Type} [DecidableEq M] {AdvQ AdvR 
     (κ : ℕ) (z : List Bool) :
     exec (fsyncSigMonitor n sender rounds M).toProtocol A C Z κ z =
       exec (fsyncSig n sender rounds M).toProtocol A C Z κ z := by
+  let P := (fsyncSig n sender rounds M).toProtocol κ C
+  let PM := (fsyncSigMonitor n sender rounds M).toProtocol κ C
+  let s₀ : (corruptRouter C PM).State := ({ sig := { corrupt := C } } : SyncSigMonitorState n M)
+  let s₁ : (corruptRouter C P).State := s₀.sig
+  have hinitM : (corruptRouter C PM).init = pure s₀ := rfl
+  have hinitP : (corruptRouter C P).init = pure s₁ := rfl
   rw [exec_eq_exec_dummy (fsyncSigMonitor n sender rounds M).toProtocol,
     exec_eq_exec_dummy (fsyncSig n sender rounds M).toProtocol,
     exec_dummyAdversary, exec_dummyAdversary]
-  simp only [Machine.run, Machine.link, IdealFunctionality.toProtocol, fsyncSigMonitor, fsyncSig,
-    corruptRouter, ProbOracleComp.sample_pure, pure_bind]
+  simp only [Machine.run, Machine.link]
+  change Machine.closeProgram (Prod.fst <$> (ProbOracleComp.sample (corruptRouter C PM).init >>=
+      fun s => (corruptRouter C PM).runFrom (absorbAdversary C A Z κ z) s)) =
+    Machine.closeProgram (Prod.fst <$> (ProbOracleComp.sample (corruptRouter C P).init >>=
+      fun s => (corruptRouter C P).runFrom (absorbAdversary C A Z κ z) s))
+  rw [hinitM, hinitP, ProbOracleComp.sample_pure, ProbOracleComp.sample_pure, pure_bind, pure_bind]
   refine congrArg Machine.closeProgram ?_
-  rw [← bind_pure_comp Prod.fst, ← bind_pure_comp Prod.fst]
-  refine Machine.runFrom_intertwine
-    (corruptRouter C ((fsyncSigMonitor n sender rounds M).toProtocol κ C))
-    (corruptRouter C ((fsyncSig n sender rounds M).toProtocol κ C))
-    (fun _ => True) (fun s₀ s₁ => s₀.sig = s₁) (absorbAdversary C A Z κ z)
-    (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
-    _ _ rfl _ _ (fun a _ _ _ => rfl) fun q s₀ s₁ k₀ k₁ _ hrel hk => ?_
-  subst hrel
-  have hlM := (fsyncSigMonitor n sender rounds M).corruptRouter_handle_inl_run_pure κ C
-    (onIn := SyncSigMonitorState.input sender rounds) fun _ _ _ => rfl
-  have hlF := (fsyncSig n sender rounds M).corruptRouter_handle_inl_run_pure κ C
-    (onIn := SyncSigState.onInput sender rounds) fun _ _ _ => rfl
-  have hrM := (fsyncSigMonitor n sender rounds M).corruptRouter_handle_inr_run_pure κ C
-    (onIn := SyncSigMonitorState.input sender rounds)
-    (onBack := SyncSigMonitorState.backdoor sender rounds)
-    (fun _ _ _ => rfl) fun _ _ => rfl
-  have hrF := (fsyncSig n sender rounds M).corruptRouter_handle_inr_run_pure κ C
-    (onIn := SyncSigState.onInput sender rounds)
-    (onBack := SyncSigState.onBackdoor sender rounds)
-    (fun _ _ _ => rfl) fun _ _ => rfl
-  have hin : ∀ i x, (SyncSigMonitorState.input sender rounds i x s₀).1 =
-        (s₀.sig.onInput sender rounds i x).1 ∧
-      (SyncSigMonitorState.input sender rounds i x s₀).2.sig =
-        (s₀.sig.onInput sender rounds i x).2 := fun i x => by
-    cases x <;> exact ⟨rfl, rfl⟩
-  have step : ∀ (m₀ : ProbOracleComp OracleSpec.empty _) (m₁ : ProbOracleComp OracleSpec.empty _)
-      (p₀ : _ × SyncSigMonitorState n M) (p₁ : _ × SyncSigState n M),
-      m₀ = pure p₀ → m₁ = pure p₁ → p₀.1 = p₁.1 ∧ p₀.2.sig = p₁.2 → (m₀ >>= k₀) = (m₁ >>= k₁) :=
-    by
-      rintro _ _ ⟨r, a⟩ ⟨_, b⟩ rfl rfl ⟨rfl, hab⟩
-      exact (pure_bind _ _).trans ((hk r a b hab).trans (pure_bind _ _).symm)
-  rcases q with ⟨i, x⟩ | ⟨i, x⟩ | qb
-  · refine step _ _ _ _ (hlM i x s₀) (hlF i x s₀.sig) ?_
-    by_cases hi : i ∈ C
-    · simp [hi]
-    · simp [hi, hin i x]
-  · refine step _ _ _ _ (hrM (.inl (i, x)) s₀) (hrF (.inl (i, x)) s₀.sig) ?_
-    erw [routedPure_inl, routedPure_inl]
-    by_cases hi : i ∈ C
-    · simp [hi, hin i x]
-    · simp [hi]
-  · refine step _ _ _ _ (hrM (.inr qb) s₀) (hrF (.inr qb) s₀.sig) ?_
-    erw [routedPure_inr, routedPure_inr]
-    exact ⟨rfl, rfl⟩
+  have hStep : ∀ q (s : SyncSigMonitorState n M),
+      (P.handle q).run s.sig =
+        Prod.map _root_.id SyncSigMonitorState.sig <$> (PM.handle q).run s := by
+    rintro (⟨i, x⟩ | bq) s <;>
+    · change ProbOracleComp.sample (pure _) =
+        Prod.map _root_.id SyncSigMonitorState.sig <$> ProbOracleComp.sample (pure _)
+      rw [ProbOracleComp.sample_pure, ProbOracleComp.sample_pure, map_pure]
+      first | cases x <;> rfl | rfl
+  have hrun := Machine.runFrom_map_state (corruptRouter C P) (corruptRouter C PM)
+    SyncSigMonitorState.sig (handle_corruptRouter_map_state C P PM SyncSigMonitorState.sig hStep)
+    (absorbAdversary C A Z κ z) s₀
+  change Prod.fst <$> (corruptRouter C PM).runFrom (absorbAdversary C A Z κ z) s₀ =
+    Prod.fst <$> (corruptRouter C P).runFrom (absorbAdversary C A Z κ z) s₁
+  rw [hrun, Functor.map_map]
+  rfl
 
 /-! ### Invariant lifting and unconditional zero-error bounds -/
 
@@ -355,28 +336,29 @@ private theorem syncSigMonitorInv_onInput {n : ℕ} {M : Type} [DecidableEq M]
       have hsub : ∀ p m, m ∈ s.sig.signed p →
           m ∈ Function.update s.sig.signed i (chains.map SyncSigChain.msg ++ s.sig.signed i) p :=
         fun p m hm => by rcases eq_or_ne p i with rfl | hp <;> simp_all
-      exact ⟨hs.rounds_le, hs.corrupt_sender,
-        fun p hp => by
+      refine { hs with
+        ready_false_outbox := fun p hp => by
           rcases eq_or_ne p i with rfl | hpi
           · simp at hp
-          · simpa [hpi] using hs.ready_false_outbox p (by simpa [hpi] using hp),
-        fun _ _ _ hr₀ hm => SyncSigChain.isValid_mono hsub (hs.delivered_valid hr₀ hm),
-        fun p ch hp hm => by
+          · simpa [hpi] using hs.ready_false_outbox p (by simpa [hpi] using hp)
+        delivered_valid := fun _ _ _ hr₀ hm =>
+          SyncSigChain.isValid_mono hsub (hs.delivered_valid hr₀ hm)
+        outbox_valid := fun p ch hp hm => by
           rcases eq_or_ne p i with rfl | hpi
           · exact (List.mem_filter.mp (by simpa using hm)).2
-          · exact SyncSigChain.isValid_mono hsub (hs.outbox_valid hp (by simpa [hpi] using hm)),
-        fun _ _ hm => SyncSigChain.isValid_mono hsub (hs.injected_valid hm),
-        hs.seen_eq,
-        fun ch hch => by
+          · exact SyncSigChain.isValid_mono hsub (hs.outbox_valid hp (by simpa [hpi] using hm))
+        injected_valid := fun _ _ hm => SyncSigChain.isValid_mono hsub (hs.injected_valid hm)
+        honestSent_cur := fun ch hch => by
           simp only [Function.update_self, List.mem_append, List.mem_filter] at hch
           rcases hch with hc | hc
           · exact ⟨i, hiC, by simp [hc]⟩
           · obtain ⟨p, hpC, hpout⟩ := hs.honestSent_cur hc
             exact ⟨p, hpC, by simpa [Function.update_of_ne (show p ≠ i from fun h =>
-              absurd (h ▸ hpout) (by simp [hs.ready_false_outbox i hready]))] using hpout⟩,
-        fun _ _ _ hr₀ hch => hs.honestSent_deliv hr₀ (by simpa [Nat.ne_of_lt hr₀] using hch),
-        fun _ hr₀ => by simpa [Nat.ne_of_gt hr₀] using hs.honestSent_above hr₀,
-        hs.invalid_false, hs.missing_false, hs.forged_false, hs.round_false⟩
+              absurd (h ▸ hpout) (by simp [hs.ready_false_outbox i hready]))] using hpout⟩
+        honestSent_deliv := fun _ _ _ hr₀ hch =>
+          hs.honestSent_deliv hr₀ (by simpa [Nat.ne_of_lt hr₀] using hch)
+        honestSent_above := fun _ hr₀ => by
+          simpa [Nat.ne_of_gt hr₀] using hs.honestSent_above hr₀ }
     · dsimp only
       exact hs
 
@@ -391,9 +373,7 @@ private theorem syncSigMonitorInv_onBackdoor {n : ℕ} {M : Type} [DecidableEq M
     simp only [SyncSigMonitorState.backdoor, SyncSigState.onBackdoor]
     split_ifs with hc
     · dsimp only
-      refine ⟨hs.rounds_le, hs.corrupt_sender, hs.ready_false_outbox, hs.delivered_valid,
-        hs.outbox_valid, fun j _ hj => ?_, hs.seen_eq, hs.honestSent_cur, hs.honestSent_deliv,
-        hs.honestSent_above, hs.invalid_false, hs.missing_false, hs.forged_false, hs.round_false⟩
+      refine { hs with injected_valid := fun j _ hj => ?_ }
       rcases eq_or_ne j recipient with rfl | hjr
       · exact (List.mem_cons.mp (by simpa using hj)).elim
           (fun h => by simpa [h] using hc.2) (fun hm => hs.injected_valid hm)
@@ -404,32 +384,35 @@ private theorem syncSigMonitorInv_onBackdoor {n : ℕ} {M : Type} [DecidableEq M
     simp only [SyncSigMonitorState.backdoor, SyncSigState.onBackdoor]
     split_ifs with hc
     · dsimp only
-      exact ⟨hc.1, hs.corrupt_sender, fun _ _ => rfl,
-        fun r j ch hr hm => (Nat.lt_succ_iff_lt_or_eq.mp hr).elim
+      refine { hs with
+        rounds_le := hc.1
+        ready_false_outbox := fun _ _ => rfl
+        delivered_valid := fun r j ch hr hm => (Nat.lt_succ_iff_lt_or_eq.mp hr).elim
           (fun hlt => hs.delivered_valid hlt (by simpa [Nat.ne_of_lt hlt] using hm))
           (fun heq => by
             subst heq
             simp only [Function.update_self, List.mem_append, mem_honestOutboxChains_iff] at hm
             exact hm.elim (fun ⟨_, hpC, hpout⟩ => hs.outbox_valid hpC hpout)
-              (fun hm => hs.injected_valid hm)),
-        (fun _ _ _ h => by cases h), (fun _ _ h => by cases h),
-        fun r _ _ hm => ⟨Nat.le_succ_of_le (hs.seen_eq hm).1, by
+              (fun hm => hs.injected_valid hm))
+        outbox_valid := fun _ _ _ h => by cases h
+        injected_valid := fun _ _ h => by cases h
+        seen_eq := fun r _ _ hm => ⟨Nat.le_succ_of_le (hs.seen_eq hm).1, by
           by_cases hr0 : r = 0
           · simpa [hr0] using (hs.seen_eq hm).2
           · have := (hs.seen_eq hm).1
             simpa [hr0, Function.update_of_ne (by omega : r - 1 ≠ s.sig.currentRound)] using
-              (hs.seen_eq hm).2⟩,
-        fun _ hch => absurd hch (by simp [hs.honestSent_above (Nat.lt_succ_self _)]),
-        fun r j ch hr hch => (Nat.lt_succ_iff_lt_or_eq.mp hr).elim
+              (hs.seen_eq hm).2⟩
+        honestSent_cur := fun _ hch =>
+          absurd hch (by simp [hs.honestSent_above (Nat.lt_succ_self _)])
+        honestSent_deliv := fun r j ch hr hch => (Nat.lt_succ_iff_lt_or_eq.mp hr).elim
           (fun hlt => by
             simpa [Nat.ne_of_lt hlt] using
               hs.honestSent_deliv hlt (by simpa [Nat.ne_of_lt hlt] using hch) (j := j))
           (fun heq => by
             subst heq
             obtain ⟨_, hpC, hpout⟩ := hs.honestSent_cur hch
-            simpa [mem_honestOutboxChains_iff] using Or.inl ⟨_, hpC, hpout⟩),
-        fun _ hr => hs.honestSent_above (Nat.lt_trans (Nat.lt_succ_self _) hr),
-        hs.invalid_false, hs.missing_false, hs.forged_false, hs.round_false⟩
+            simpa [mem_honestOutboxChains_iff] using Or.inl ⟨_, hpC, hpout⟩)
+        honestSent_above := fun _ hr => hs.honestSent_above (Nat.lt_trans (Nat.lt_succ_self _) hr) }
     · dsimp only
       exact hs
 
@@ -448,53 +431,34 @@ theorem syncSigEventGame_dummyAdversary {n : ℕ} {M : Type} [DecidableEq M]
         fun res => res.2.event ev := by
   dsimp only [syncSigEventGame]
   let F := fsyncSigMonitor n sender rounds M
-  let M₁ := execMachine F.toProtocol (dummyAdversary n _ _) κ C
-  let s₀ : SyncSigMonitorState n M := { sig := { corrupt := C } }
-  let st₀ : M₁.State := (PUnit.unit, s₀)
-  have hinit : ProbComp.eval M₁.init = PMF.pure st₀ := by
-    simp [M₁, execMachine, Machine.comp, dummyAdversary, liftAdversary, Machine.liftRight,
-      Machine.id, corruptRouter, IdealFunctionality.toProtocol, F, fsyncSigMonitor, st₀, s₀]
-  have hinter :
-      (M₁.runFrom (Z κ z) st₀ >>= fun x => pure (SyncSigMonitorState.event x.2.2 ev)) =
-        ((corruptRouter C (F.toProtocol κ C)).runFrom (Z κ z) s₀ >>=
-          fun res => pure (SyncSigMonitorState.event res.2 ev)) := by
-    refine Machine.runFrom_intertwine M₁ (corruptRouter C (F.toProtocol κ C))
-      (fun _ => True) (fun st₁ st₂ => st₁.2 = st₂) (Z κ z)
-      (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
-      st₀ s₀ rfl
-      (fun x => pure (SyncSigMonitorState.event x.2.2 ev))
-      (fun res => pure (SyncSigMonitorState.event res.2 ev))
-      (fun _ _ _ h => h ▸ rfl) fun q s₁' s₂' k₁ k₂ _ hR hk => ?_
-    rcases q with ⟨i, x⟩ | q'
-    · by_cases hi : i ∈ C
-      · rw [execMachine_handle_inl_of_mem _ _ _ _ hi, corruptRouter_handle_inl_of_mem _ _ hi]
-        simp [StateT.run_pure, hk _ _ _ hR]
-      · rw [execMachine_handle_inl_of_notMem _ _ _ _ hi,
-          corruptRouter_handle_inl_of_notMem _ _ hi, bind_map_left, hR]
-        exact bind_congr fun (p : Option (SyncSigOut n M) × SyncSigMonitorState n M) =>
-          hk p.1 (s₁'.1, p.2) p.2 rfl
-    · have hhand : (M₁.handle (.inr q')).run s₁' =
-          (fun (p : RoutedNetR (SyncSigOut n M) (SyncSigBackR n M) × SyncSigMonitorState n M) =>
-              (p.1, (s₁'.1, p.2))) <$>
-            ((corruptRouter C (F.toProtocol κ C)).handle (.inr q')).run s₂' := by
-        rw [execMachine_handle_inr]
-        change _ <$> (corruptRouter C (F.toProtocol κ C)).runFrom
-            (Machine.liftRightProgram (partySpec n (SyncSigIn n M) (SyncSigOut n M))
-              ((fun a => (a, s₁'.1)) <$> ProbOracleComp.query q')) s₁'.2 = _
-        erw [Machine.liftRightProgram_map, Machine.liftRightProgram_query, Machine.runFrom_map,
-          Machine.runFrom_query, Functor.map_map, hR]
+  let A₁ := liftAdversary (n := n) (In := SyncSigIn n M) (Out := SyncSigOut n M)
+    (dummyAdversary n (RoutedNetQ n (SyncSigIn n M) (SyncSigBackQ n M))
+      (RoutedNetR (SyncSigOut n M) (SyncSigBackR n M)) κ C)
+  let s₀ : (corruptRouter C (F.toProtocol κ C)).State :=
+    ({ sig := { corrupt := C } } : SyncSigMonitorState n M)
+  have hinit : ProbComp.eval (execMachine F.toProtocol (dummyAdversary n _ _) κ C).init =
+      PMF.pure ((PUnit.unit, s₀) :
+        (execMachine F.toProtocol (dummyAdversary n _ _) κ C).State) := by
+    simp [execMachine, Machine.comp, dummyAdversary, liftAdversary, Machine.liftRight,
+      Machine.id, corruptRouter, IdealFunctionality.toProtocol, F, fsyncSigMonitor, s₀]
+  have hrun : (execMachine F.toProtocol (dummyAdversary n _ _) κ C).runFrom (Z κ z)
+      (PUnit.unit, s₀) = (fun x => (x.1, PUnit.unit, x.2)) <$>
+        (corruptRouter C (F.toProtocol κ C)).runFrom (Z κ z) s₀ := by
+    refine (Machine.runFrom_comp A₁ (corruptRouter C (F.toProtocol κ C)) (Z κ z)
+      (PUnit.unit : A₁.State) s₀).trans ?_
+    have hlid : A₁.runFrom (Z κ z) (PUnit.unit : A₁.State) =
+        (fun a => (a, PUnit.unit)) <$> Z κ z := by
+      refine (Machine.runFrom_map_state A₁ (Machine.id _) _root_.id (fun q s => ?_) (Z κ z)
+        (PUnit.unit : A₁.State)).trans ?_
+      · rcases q with _ | q <;> simp only [A₁, liftAdversary, dummyAdversary, Machine.liftRight,
+          Machine.id, StateT.run_lift, bind_pure_comp, Machine.liftRightProgram_map,
+          Machine.liftRightProgram_query, Prod.map_id, id_map] <;> rfl
+      · erw [Machine.runFrom_id, Functor.map_map]
         rfl
-      erw [hhand, bind_map_left]
-      exact bind_congr fun
-          (p : RoutedNetR (SyncSigOut n M) (SyncSigBackR n M) × SyncSigMonitorState n M) =>
-        hk p.1 (s₁'.1, p.2) p.2 rfl
-  change ((ProbComp.eval M₁.init).bind fun st =>
-      (Machine.closeEval (M₁.runFrom (Z κ z) st)).map fun x => x.2.2.event ev) =
-    (Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom (Z κ z) s₀)).map
-      fun res => res.2.event ev
-  rw [hinit, PMF.pure_bind, ← Machine.closeEval_map, ← Machine.closeEval_map]
-  exact (congrArg Machine.closeEval (bind_pure_comp _ _).symm).trans
-    ((congrArg Machine.closeEval hinter).trans (congrArg Machine.closeEval (bind_pure_comp _ _)))
+    erw [hlid, Machine.runFrom_map, Functor.map_map]
+    rfl
+  erw [hinit, PMF.pure_bind, hrun, Machine.closeEval_map, PMF.map_comp]
+  rfl
 
 /-- Every monitored failure event under `fsyncSigMonitor` has exact distribution `PMF.pure false`
 (assuming `sender ∉ C` for `.senderForgery`). -/
@@ -505,39 +469,32 @@ theorem syncSigEventGame_eq_pure_false {n : ℕ} {M : Type} [DecidableEq M] {Adv
     {C : Finset (Fin n)} (hev : ev = .senderForgery → sender ∉ C)
     (z : List Bool) (Z : Environment n (SyncSigIn n M) (SyncSigOut n M) AdvQ AdvR) (κ : ℕ) :
     syncSigEventGame sender rounds ev A C z Z κ = PMF.pure false := by
-  have hfalse : ∀ {b : Bool},
-      b ∈ (syncSigEventGame sender rounds ev A C z Z κ).support → b = false := by
-    intro b hb
-    dsimp only [syncSigEventGame] at hb
-    supp_cases hb with ⟨st₀, hst₀, ⟨_, ⟨_, s₁⟩⟩, hrun, rfl⟩
-    have hP₀ := (mem_support_execMachine_init hst₀).2
-    erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hP₀
-    have hInitInv : SyncSigMonitorInv sender rounds (decide (ev = .senderForgery)) st₀.2 :=
-      hP₀ ▸ ⟨Nat.zero_le _, fun hc => hev (of_decide_eq_true hc), fun _ _ => rfl,
-        (fun _ _ _ h => absurd h (Nat.not_lt_zero _)), (fun _ _ _ h => by cases h),
-        (fun _ _ h => by cases h), (fun _ _ _ h => by cases h), (fun _ h => by cases h),
-        (fun _ _ _ h => absurd h (Nat.not_lt_zero _)), (fun _ _ => rfl),
-        rfl, rfl, fun _ => rfl, rfl⟩
-    have hFinInv := execMachine_invariant_of_mem_support_runFrom
-      (fsyncSigMonitor n sender rounds M).toProtocol A κ C
-      (fun a b => SyncSigMonitorInv sender rounds _ a → SyncSigMonitorInv sender rounds _ b)
-      (fun _ h => h) (fun hab hbc h => hbc (hab h))
-      (fun q₀ s₀ r' hr => by
-        rcases q₀ with ⟨i, x⟩ | q₀ <;>
-          dsimp only [IdealFunctionality.toProtocol, fsyncSigMonitor, StateT.run,
-            ProbOracleComp.sample_pure] at hr <;>
-          rw [Machine.closeEval_pure] at hr <;> erw [PMF.mem_support_pure_iff] at hr <;> subst hr
-        · exact syncSigMonitorInv_onInput i x
-        · exact syncSigMonitorInv_onBackdoor q₀)
-      (Z κ z) st₀ hrun hInitInv
-    cases ev <;> first | exact hFinInv.invalid_false | exact hFinInv.missing_false |
-      exact hFinInv.forged_false rfl | exact hFinInv.round_false
-  have ht : syncSigEventGame sender rounds ev A C z Z κ true = 0 :=
-    (PMF.apply_eq_zero_iff _ true).2 fun hb => Bool.false_ne_true (hfalse hb).symm
-  have hf : syncSigEventGame sender rounds ev A C z Z κ false = 1 := by
-    simpa [ht] using (syncSigEventGame sender rounds ev A C z Z κ).tsum_coe
-  ext b
-  cases b <;> simp [ht, hf]
+  dsimp only [syncSigEventGame]
+  refine PMF.bind_eq_pure_of_forall_mem_support fun st₀ hst₀ => PMF.map_eq_pure_iff.2 ?_
+  rintro ⟨_, ⟨_, s₁⟩⟩ hrun
+  have hP₀ := (mem_support_execMachine_init hst₀).2
+  erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hP₀
+  have hInitInv : SyncSigMonitorInv sender rounds (decide (ev = .senderForgery)) st₀.2 :=
+    hP₀ ▸ ⟨Nat.zero_le _, fun hc => hev (of_decide_eq_true hc), fun _ _ => rfl,
+      (fun _ _ _ h => absurd h (Nat.not_lt_zero _)), (fun _ _ _ h => by cases h),
+      (fun _ _ h => by cases h), (fun _ _ _ h => by cases h), (fun _ h => by cases h),
+      (fun _ _ _ h => absurd h (Nat.not_lt_zero _)), (fun _ _ => rfl),
+      rfl, rfl, fun _ => rfl, rfl⟩
+  have hFinInv := execMachine_invariant_of_mem_support_runFrom
+    (fsyncSigMonitor n sender rounds M).toProtocol A κ C
+    (fun a b => SyncSigMonitorInv sender rounds _ a → SyncSigMonitorInv sender rounds _ b)
+    (fun _ h => h) (fun hab hbc h => hbc (hab h))
+    (fun q₀ s₀ r' hr => by
+      rcases q₀ with ⟨i, x⟩ | q₀ <;>
+        dsimp only [IdealFunctionality.toProtocol, fsyncSigMonitor, StateT.run,
+          ProbOracleComp.sample_pure] at hr <;>
+        erw [Machine.mem_support_closeEval_pure] at hr <;>
+        subst hr
+      · exact syncSigMonitorInv_onInput i x
+      · exact syncSigMonitorInv_onBackdoor q₀)
+    (Z κ z) st₀ hrun hInitInv
+  cases ev <;> first | exact hFinInv.invalid_false | exact hFinInv.missing_false |
+    exact hFinInv.forged_false rfl | exact hFinInv.round_false
 
 /-- **Concrete `0`-error valid-chain delivery of `fsyncSig`.** Every chain delivered to a party via
 `readInbox` satisfies `SyncSigChain.isValid` for its round, across arbitrary `A`, `C`, `z`, `Z`,
