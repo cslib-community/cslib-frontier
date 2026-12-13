@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Spectra
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Prices.Law
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.WireWidthCover
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.WireWidthRounding
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 
 /-!
 # Integral supply widths for refreshing the port degree
@@ -21,25 +20,25 @@ rotation-map arcs for supply. Dividing all masses by the old arc mass assigns
 `|V| / d₀` to each supply arc. The Poincaré bound gives the energy coefficient
 `2 γ d₀ / |D|`, independent of the port order. Self-pairs may be assigned zero width.
 
-`tieSrc` and `tieDst` give the endpoints. `exists_refresh_widths` rounds the supply
-widths and `eventually_exists_refresh_cover` packs them for a finite menu of demands.
+`tieSrc` and `tieDst` give the endpoints.
+`eventually_exists_refresh_cover` packs the rounded widths for a finite menu of demands.
 See “Restoring the degree” in [OpenAI2026EuclideanSpectrum].
 -/
 
 public section
 
-namespace Cslib.RotationMap
+namespace Cslib.Circuits.Frontier.PortRefresh
 
-open Finset Circuits.Frontier PartyTensor WireWidthCover Circuits.Arithmetic.Separation.Prices
+open Finset PartyTensor WireWidthCover Circuits.Arithmetic.Separation.Prices
 
 variable {K V D : Type} [Field K] [Fintype V] [Nonempty V] [Fintype D] [Nonempty D]
 
 /-- Source port of an internal demand in either dense tie layer. -/
-@[expose] def tieSrc {V : Type} : Fin 2 × V × V → V
+@[expose] def tieSrc {V : Type*} : Fin 2 × V × V → V
   | (_, src, _) => src
 
 /-- Destination port of an internal demand in either dense tie layer. -/
-@[expose] def tieDst {V : Type} : Fin 2 × V × V → V
+@[expose] def tieDst {V : Type*} : Fin 2 × V × V → V
   | (_, _, dst) => dst
 
 private theorem port_energy {G : RotationMap V D} {γ : ℝ} (hG : G.HasWirePoincareBound K γ)
@@ -68,7 +67,7 @@ private theorem port_energy {G : RotationMap V D} {γ : ℝ} (hG : G.HasWirePoin
 /-- For each wire spectral point the two dense layers of internal port ties admit integral
 widths on the actual directed expander arcs. The leading coefficient is independent of
 the number of ports when the Poincaré constant and both degrees are fixed. -/
-theorem exists_refresh_widths {G : RotationMap V D} {γ : ℝ} (hγ : 0 < γ)
+private theorem exists_refresh_widths {G : RotationMap V D} {γ : ℝ} (hγ : 0 ≤ γ)
     (hG : G.HasWirePoincareBound K γ) {d₀ : ℕ} (hd : 0 < d₀) {H : ℝ}
     (hH : 2 * γ * d₀ / Fintype.card D < H) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (b : Fin 2 × V × V → ℕ) (I : Type) [Fintype I] [DecidableEq I]
@@ -80,19 +79,24 @@ theorem exists_refresh_widths {G : RotationMap V D} {γ : ℝ} (hγ : 0 < γ)
   have hD : 0 < (Fintype.card D : ℝ) := by exact_mod_cast Fintype.card_pos
   let q (_ : V × D) := (Fintype.card V : ℝ) / d₀
   have hq (a) : 0 < q a := by dsimp [q]; positivity
-  obtain ⟨C, hC, hr⟩ := exists_integer_widths_of_price_sq_le q hq (by positivity) hH
+  -- An intermediate coefficient makes the rounding step positive even when γ is zero.
+  obtain ⟨g, hg, hgH⟩ := exists_between hH
+  have hg₀ : 0 < g := lt_of_le_of_lt (by positivity) hg
+  obtain ⟨C, hC, hr⟩ := exists_integer_widths_of_price_sq_le q hq hg₀ hgH
   refine ⟨C, hC, fun b I _ _ F f => ?_⟩
   refine hr _ _ _ (fun a => F.wireExponent_nonneg _ _) (sum_nonneg fun _ _ => sq_nonneg _) ?_
   exact (sum_mul_sq_le_sq_mul_sq univ (fun a => (b a : ℝ))
     (fun a => F.wireExponent (f a.2.1) (f a.2.2))).trans
-    (mul_le_mul_of_nonneg_left (port_energy hG F f hd) (sum_nonneg fun _ _ => sq_nonneg _))
+    (mul_le_mul_of_nonneg_left ((port_energy hG F f hd).trans
+      (mul_le_mul_of_nonneg_right hg.le (sum_nonneg fun _ _ => by positivity)))
+      (sum_nonneg fun _ _ => sq_nonneg _))
 
 open Filter in
 /-- Every sufficiently large powered demand in a fixed finite menu of port widths is an
 exact sum of local restrictions from integral widths on the expander arcs. The power and
 bound on the selector length work for all the directions simultaneously. -/
 theorem eventually_exists_refresh_cover [DecidableEq V] [DecidableEq D] {G : RotationMap V D}
-    {γ : ℝ} (hγ : 0 < γ) (hG : G.HasWirePoincareBound K γ) {d₀ : ℕ} (hd : 0 < d₀)
+    {γ : ℝ} (hγ : 0 ≤ γ) (hG : G.HasWirePoincareBound K γ) {d₀ : ℕ} (hd : 0 < d₀)
     {H : ℝ} (hH : 2 * γ * d₀ / Fintype.card D < H) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (directions : Finset (Fin 2 × V × V → ℕ)) (ε : ℝ), 0 < ε →
       ∀ᶠ n : ℕ in atTop, ∀ b ∈ directions, ∃ (m : ℕ) (w : Fin m → V × D → ℕ),
@@ -116,4 +120,4 @@ theorem eventually_exists_refresh_cover [DecidableEq V] [DecidableEq D] {G : Rot
   refine ⟨m, _, hm, fun k => ?_, pack_width_cover _ _ _ _ b (fun w : W => w.val) v hcov⟩
   simpa only [Nat.cast_sum, Nat.cast_mul] using hv k
 
-end Cslib.RotationMap
+end Cslib.Circuits.Frontier.PortRefresh
