@@ -54,10 +54,14 @@ on the canonical `RealAccThrCircuit` and `AccThrCircuit` representations from
 ## Scope note
 
 This module proves the circuit-class definitions, normal form, inclusions, non-vacuity witnesses,
-and polynomial padding transfer unconditionally. The deterministic `ACC⁰ ∘ THR` satisfiability
-algorithm and the unconditional lower bounds `NEXP ⊄ QuasiACC⁰ ∘ THR` ([Williams2014Thr],
-Theorem 1.3) and `NQuasiP ⊄ ACC⁰ ∘ THR` ([MurrayWilliams2018], Theorem 1.3) remain open under
-#13025 and #889.
+and polynomial padding transfer unconditionally. The faster-than-brute-force `ACC⁰[m] ∘ THR`
+satisfiability algorithm (`exists_accThrSAT_decider`) is proved in
+`CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrSAT`, and the unconditional lower
+bounds `NQuasiP ⊄ quasiPoly(ACC⁰ ∘ THR)` and `NQuasiP ⊄ ACC⁰ ∘ THR` ([MurrayWilliams2018],
+Theorem 1.3; `not_forall_NQuasiP_quasiPoly_ACC0Thr`, `not_forall_NQuasiP_mem_ACC0Thr`) are proved
+in `CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.NQuasiPNotACC0Thr`. The
+`NEXP ⊄ QuasiACC⁰ ∘ THR` separation ([Williams2014Thr], Theorem 1.3) is not stated separately in
+this module.
 
 ## Main definitions
 
@@ -357,15 +361,10 @@ theorem mem_ACC0Thr_of_polynomialPadded_mem {A : Language Bool} {k : ℕ}
   obtain ⟨m, hm, hM⟩ := mem_ACC0Thr_iff.1 h
   refine mem_ACC0Thr_iff.2 ⟨m, hm, mem_AC0ModThr_of_substitute
     (M := fun n => 2 * n + 1 + (n + 1) ^ k) (by fun_prop)
-    (fun n j => (frameWiring n ((n + 1) ^ k) j).elim (appendInputs fun _ => true) .inr)
-    (fun n x => ?_) hM⟩
+    (fun n => paddingSubstitution n ((n + 1) ^ k)) (fun n x => ?_) hM⟩
   rw [Bool.eq_iff_iff]
   refine Language.slice_eq_true_iff.trans (Iff.trans ?_ Language.slice_eq_true_iff.symm)
-  have hof : List.ofFn (substitute
-      (fun j => (frameWiring n ((n + 1) ^ k) j).elim (appendInputs fun _ => true) .inr) x) =
-      delimit (List.ofFn x) ++ List.replicate ((n + 1) ^ k) true := by
-    rw [substitute_bind, substitute_appendInputs, ofFn_substitute_frameWiring, List.ofFn_const]
-  rw [hof]
+  rw [ofFn_substitute_paddingSubstitution]
   exact (delimit_append_replicate_mem_polynomialPadded_iff (by simp)).symm
 
 /-- **Unconditional root-exponential polynomial padding transfer for `ACC⁰ ∘ THR`**

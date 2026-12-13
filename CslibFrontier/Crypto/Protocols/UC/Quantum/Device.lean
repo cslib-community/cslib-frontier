@@ -42,7 +42,8 @@ these ports therefore bound calls, not time: they are query- and call-bounded no
 ## Main results
 
 * `embedMatrix_isometry`, `zeroIndex_injective`: appending fresh wires is an isometry.
-* `zeroExtend_basis`, `measure_basis`: fresh wires and readouts on basis states.
+* `zeroExtend_basis`, `measure_basis`, `evolve_basis_ofPerm`: fresh wires,
+  readouts and classical reversible gates on basis states.
 -/
 
 public section
@@ -172,5 +173,34 @@ state unchanged. -/
   rw [classicalDensityBranch_apply]
   simp only [basis, pureState_apply, ket_apply, Function.comp_apply, Prod.mk.injEq, and_true]
   split_ifs <;> simp_all
+
+/-- **A classical reversible gate on a basis vector**: a placed permutation gate sends the basis
+vector of `x` to that of `y`, whose bits on the gate's wires are the permuted bits of `x` there,
+and which agrees with `x` elsewhere. -/
+private theorem place_ofPerm_ket {N k : ℕ} (w : Fin k ↪ Fin N) (σ : Equiv.Perm (Fin k → Bool))
+    (x y : Fin N → Bool) (hy : ∀ i, y (w i) = σ (x ∘ w) i)
+    (hoff : ∀ j, (¬∃ i, w i = j) → y j = x j) :
+    (place w (Gate.ofPerm σ) : Matrix _ _ ℂ).toEuclideanLin (ket x) = ket y := by
+  have hy' : (splitEquiv w).symm (σ (x ∘ w), (splitEquiv w x).2) = y := by
+    funext j
+    by_cases hj : ∃ i, w i = j
+    · obtain ⟨i, rfl⟩ := hj
+      rw [splitEquiv_symm_apply_wire, hy]
+    · rw [splitEquiv_symm_apply_of_not _ _ _ _ hj, hoff j hj, splitEquiv_apply_snd]
+  rw [← hy', ← PlacedGate.eval_ofPerm_ket σ w x]
+  rfl
+
+/-- A placed permutation gate permutes the specified wires of a basis state. -/
+theorem evolve_basis_ofPerm {N k : ℕ} (w : Fin k ↪ Fin N) (σ : Equiv.Perm (Fin k → Bool))
+    (x y : Fin N → Bool) (hy : ∀ i, y (w i) = σ (x ∘ w) i)
+    (hoff : ∀ j, (¬∃ i, w i = j) → y j = x j) :
+    (basis x).evolve (place w (Gate.ofPerm σ)) = basis y := by
+  apply DeviceState.ext
+  · rw [DeviceState.evolve_density]
+    simp only [basis]
+    rw [← prodState_ket x (), densityConj_kronecker_pureState, ← prodState_ket y ()]
+    congr 2
+    exact place_ofPerm_ket w σ x y hy hoff
+  · rfl
 
 end Cslib.Crypto.Protocols.UC.Quantum

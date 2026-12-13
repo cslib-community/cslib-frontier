@@ -33,8 +33,8 @@ and any nonzero `b ≠ 0 : R` representing `true`, and with **no degree restrict
 2. **Bitwise complements `COMP_n` (ITCS 2025, Theorem 5):** every probabilistic polynomial of
    sparsity `≤ S` and error `≤ ε` satisfies
    `1 ≤ (2 ^ r + 1) * ε + S / 2 ^ (D - k) + S * Nat.choose D r * (k / n) ^ r` for all
-   `1 ≤ r ≤ k ≤ D ≤ n` (`compBool_sparsity_error_tradeoff`), likewise ruling out sparsity
-   `≤ f c * 2 ^ (d * n / c)` and error `≤ f c / 2 ^ (e * n / c)` simultaneously
+   `1 ≤ r ≤ k ≤ n` and all cutoffs `D` (`compBool_sparsity_error_tradeoff`). This rules out
+   sparsity `≤ f c * 2 ^ (d * n / c)` and error `≤ f c / 2 ^ (e * n / c)` simultaneously
    (`not_exists_probPoly_compBool`).
 
 ## Main results
@@ -341,25 +341,27 @@ theorem disjBool_sparsity_error_tradeoff {b : R} (hb : b ≠ 0)
   linarith
 
 /-- **Alman–Chattopadhyay–Williams (ITCS 2025, Theorem 4):** for every commutative ring `R`,
-every `b ≠ 0 : R`, every function `f : ℝ → ℝ`, and all `d > 0`, `e > 0`, there exists `c ≥ 1` such
-that for all sufficiently large `n`, `disjBool n` (with `0` = false, `b` = true) has no
+every `b ≠ 0 : R`, every function `f : ℝ → ℝ`, every real `d`, and every `e > 0`, there exists
+`c ≥ 1` such that for all sufficiently large `n`, `disjBool n` (with `0` = false, `b` = true) has no
 `R`-probabilistic polynomial (of arbitrary degree) simultaneously achieving sparsity
 `≤ f c * 2 ^ (d * n / c)` and error `≤ f c / 2 ^ (e * n / c)`. -/
 theorem not_exists_probPoly_disjBool {b : R} (hb : b ≠ 0)
-    (f : ℝ → ℝ) {d e : ℝ} (hd : 0 < d) (he : 0 < e) :
+    (f : ℝ → ℝ) {d e : ℝ} (he : 0 < e) :
     ∃ c : ℝ, 1 ≤ c ∧ ∃ n₀ : ℕ, ∀ n ≥ n₀,
       ∀ {S : ℕ} {ε : ℝ} (P : ProbPoly R (Fin n ⊕ Fin n)),
         (S : ℝ) ≤ f c * (2 : ℝ) ^ (d * (n : ℝ) / c) →
         ε ≤ f c / (2 : ℝ) ^ (e * (n : ℝ) / c) →
         P.SparsityLe S →
         ¬ P.ComputesWithError 0 b (disjBool n) ε := by
+  let d' : ℝ := max 1 d
+  have hd : 0 < d' := lt_of_lt_of_le zero_lt_one (le_max_left _ _)
   -- Phase 1: Choose subcube fraction `p`, constant `c ≥ 1`, and threshold `n₀`.
-  let p : ℝ := min (1 / 2) ((2 : ℝ) ^ (-(3 * d / e + 1)))
+  let p : ℝ := min (1 / 2) ((2 : ℝ) ^ (-(3 * d' / e + 1)))
   have hp_pos : 0 < p := lt_min (by norm_num) (by positivity)
   have hp_half : p ≤ 1 / 2 := min_le_left _ _
-  have hp_exp : (2 : ℝ) ^ (3 * d / e) * p ≤ 1 / 2 := by
-    calc (2 : ℝ) ^ (3 * d / e) * p
-        ≤ (2 : ℝ) ^ (3 * d / e) * (2 : ℝ) ^ (-(3 * d / e + 1)) :=
+  have hp_exp : (2 : ℝ) ^ (3 * d' / e) * p ≤ 1 / 2 := by
+    calc (2 : ℝ) ^ (3 * d' / e) * p
+        ≤ (2 : ℝ) ^ (3 * d' / e) * (2 : ℝ) ^ (-(3 * d' / e + 1)) :=
           mul_le_mul_of_nonneg_left (min_le_right _ _) (by positivity)
       _ = (2 : ℝ) ^ (-(1 : ℝ)) := by
           rw [← Real.rpow_add (by norm_num)]
@@ -402,12 +404,12 @@ theorem not_exists_probPoly_disjBool {b : R} (hb : b ≠ 0)
   obtain ⟨h2r_ge, hterm1⟩ := term1_exp_le_quarter_of_rMin hr_ge_min hr_upper hε_bd
   have hterm2 : (S : ℝ) * ((k : ℝ) / (n : ℝ)) ^ r ≤ 1 / 8 := by
     have hkn_le : (k : ℝ) / (n : ℝ) ≤ p := (div_le_iff₀ hn_pos).2 (Nat.floor_le (by positivity))
-    have hS_le : (S : ℝ) ≤ F * ((2 : ℝ) ^ (3 * d / e)) ^ r :=
+    have hS_le : (S : ℝ) ≤ F * ((2 : ℝ) ^ (3 * d' / e)) ^ r :=
       sparsity_le_mul_rpow_r hd he hc_pos (le_trans zero_le_one (le_max_left _ _))
-        (hS_bd.trans (mul_le_mul_of_nonneg_right (le_max_right _ _) (by positivity))) hr_lower
+        (sparsity_le_max_one_rpow hn_pos.le hc_pos hS_bd) hr_lower
     calc (S : ℝ) * ((k : ℝ) / (n : ℝ)) ^ r
-        ≤ (F * ((2 : ℝ) ^ (3 * d / e)) ^ r) * p ^ r := by gcongr
-      _ = F * ((2 : ℝ) ^ (3 * d / e) * p) ^ r := by rw [mul_assoc, ← mul_pow]
+        ≤ (F * ((2 : ℝ) ^ (3 * d' / e)) ^ r) * p ^ r := by gcongr
+      _ = F * ((2 : ℝ) ^ (3 * d' / e) * p) ^ r := by rw [mul_assoc, ← mul_pow]
       _ ≤ 1 / 8 := mul_pow_le_eighth (by positivity) (by positivity) hp_exp h2r_ge
   linarith
 
@@ -775,17 +777,17 @@ private theorem compBool_goodMass_lb {b : R}
   linarith
 
 /-- **Exact finite degree-free sparsity–error tradeoff for `COMP_n` over any commutative ring `R`**
-with `0` = false and any `b ≠ 0` = true: for every `1 ≤ r ≤ k ≤ D ≤ n`,
-`1 ≤ (2 ^ r + 1) * ε + S / 2 ^ (D - k) + S * Nat.choose D r * (k / n) ^ r`. -/
+with `0` = false and any `b ≠ 0` = true: for every `1 ≤ r ≤ k ≤ n` and cutoff `D`,
+`1 ≤ (2 ^ r + 1) * ε + S / 2 ^ (D - k) + S * Nat.choose D r * (k / n) ^ r`.
+When `D < k`, the heavy term is `S` because natural subtraction truncates to zero. -/
 theorem compBool_sparsity_error_tradeoff {b : R} (hb : b ≠ 0)
     {n S D k r : ℕ} {ε : ℝ} (P : ProbPoly R (Fin n ⊕ Fin n))
     (hS : P.SparsityLe S)
     (herr : P.ComputesWithError 0 b (compBool n) ε)
-    (hr1 : 1 ≤ r) (hrk : r ≤ k) (hkD : k ≤ D) (hDn : D ≤ n) :
+    (hr1 : 1 ≤ r) (hrk : r ≤ k) (hkn : k ≤ n) :
     1 ≤ ((2 : ℝ) ^ r + 1) * ε + (S : ℝ) / (2 : ℝ) ^ (D - k) +
       (S : ℝ) * (Nat.choose D r : ℝ) * ((k : ℝ) / (n : ℝ)) ^ r := by
   classical
-  have hkn : k ≤ n := hkD.trans hDn
   let subs : Finset (Finset (Fin n)) := (univ : Finset (Fin n)).powersetCard k
   have hsubs_pos : (0 : ℝ) < (#subs : ℝ) * (2 : ℝ) ^ n :=
     mul_pos (card_powersetCard_fin_pos hkn) (by positivity)
@@ -869,43 +871,45 @@ private theorem compBool_heavy_term_le {S n k D rMin : ℕ} {d e c F : ℝ}
     _ = 1 / 8 := by field_simp [show F ≠ 0 by linarith]
 
 /-- **Alman–Chattopadhyay–Williams ([AlmanChattopadhyayWilliams2025], Theorem 5):** for every
-commutative ring `R`, every `b ≠ 0 : R`, every function `f : ℝ → ℝ`, and all `d > 0`, `e > 0`,
-there exists `c ≥ 1` such that for all sufficiently large `n`, `compBool n` (with `0` = false,
-`b` = true) has no `R`-probabilistic polynomial (of arbitrary degree) simultaneously achieving
-sparsity `≤ f c * 2 ^ (d * n / c)` and error `≤ f c / 2 ^ (e * n / c)`. -/
+commutative ring `R`, every `b ≠ 0 : R`, every function `f : ℝ → ℝ`, every real `d`, and every
+`e > 0`, there exists `c ≥ 1` such that for all sufficiently large `n`, `compBool n` (with
+`0` = false, `b` = true) has no `R`-probabilistic polynomial (of arbitrary degree) simultaneously
+achieving sparsity `≤ f c * 2 ^ (d * n / c)` and error `≤ f c / 2 ^ (e * n / c)`. -/
 theorem not_exists_probPoly_compBool {b : R} (hb : b ≠ 0)
-    (f : ℝ → ℝ) {d e : ℝ} (hd : 0 < d) (he : 0 < e) :
+    (f : ℝ → ℝ) {d e : ℝ} (he : 0 < e) :
     ∃ c : ℝ, 1 ≤ c ∧ ∃ n₀ : ℕ, ∀ n ≥ n₀,
       ∀ {S : ℕ} {ε : ℝ} (P : ProbPoly R (Fin n ⊕ Fin n)),
         (S : ℝ) ≤ f c * (2 : ℝ) ^ (d * (n : ℝ) / c) →
         ε ≤ f c / (2 : ℝ) ^ (e * (n : ℝ) / c) →
         P.SparsityLe S →
         ¬ P.ComputesWithError 0 b (compBool n) ε := by
-  -- Phase 1: Choose constant `c ≥ 1` and threshold `n₀` from `(d, e, f)`.
-  let c : ℝ := max 1 (max (e + 3 * d) (18 * (e + 3 * d) * (2 : ℝ) ^ (3 * d / e)))
+  let d' : ℝ := max 1 d
+  have hd : 0 < d' := lt_of_lt_of_le zero_lt_one (le_max_left _ _)
+  -- Phase 1: Choose constant `c ≥ 1` and threshold `n₀` from `(d', e, f)`.
+  let c : ℝ := max 1 (max (e + 3 * d') (18 * (e + 3 * d') * (2 : ℝ) ^ (3 * d' / e)))
   have hc1 : 1 ≤ c := le_max_left _ _
   have hc_pos : 0 < c := by linarith
-  have hc_ge_ed : e + 3 * d ≤ c := (le_max_left _ _).trans (le_max_right _ _)
-  have hc_ge_big : 18 * (e + 3 * d) * (2 : ℝ) ^ (3 * d / e) ≤ c :=
+  have hc_ge_ed : e + 3 * d' ≤ c := (le_max_left _ _).trans (le_max_right _ _)
+  have hc_ge_big : 18 * (e + 3 * d') * (2 : ℝ) ^ (3 * d' / e) ≤ c :=
     (le_max_right _ _).trans (le_max_right _ _)
   let F : ℝ := max 1 (f c)
   let rMin : ℕ := rMinOf (f c)
-  let n0 : ℕ := max (⌈(6 * (rMin : ℝ) + 18) * c / e⌉₊ + 1) (⌈((rMin : ℝ) + 2) * c / d⌉₊ + 1)
+  let n0 : ℕ := max (⌈(6 * (rMin : ℝ) + 18) * c / e⌉₊ + 1) (⌈((rMin : ℝ) + 2) * c / d'⌉₊ + 1)
   refine ⟨c, hc1, n0, fun n hn S ε P hS_bd hε_bd hS herr => ?_⟩
-  -- Phase 2: Set `r = ⌊e * n / (2 * c)⌋`, `k = ⌊e * n / c⌋`, `D = ⌊(e + 3 * d) * n / c⌋`.
+  -- Phase 2: Set `r = ⌊e * n / (2 * c)⌋`, `k = ⌊e * n / c⌋`, `D = ⌊(e + 3 * d') * n / c⌋`.
   have hn_e : (6 * (rMin : ℝ) + 18) * c / e ≤ (n : ℝ) :=
     (Nat.le_ceil _).trans (by exact_mod_cast (Nat.le_succ _).trans ((le_max_left _ _).trans hn))
-  have hn_d : ((rMin : ℝ) + 2) * c / d ≤ (n : ℝ) :=
+  have hn_d : ((rMin : ℝ) + 2) * c / d' ≤ (n : ℝ) :=
     (Nat.le_ceil _).trans (by exact_mod_cast (Nat.le_succ _).trans ((le_max_right _ _).trans hn))
   have hn_pos : (0 : ℝ) < (n : ℝ) := lt_of_lt_of_le (by positivity) hn_e
   set r : ℕ := ⌊e * (n : ℝ) / (2 * c)⌋₊
   set k : ℕ := ⌊e * (n : ℝ) / c⌋₊
-  set D : ℕ := ⌊(e + 3 * d) * (n : ℝ) / c⌋₊
+  set D : ℕ := ⌊(e + 3 * d') * (n : ℝ) / c⌋₊
   have hbase_e := (div_le_iff₀ he).1 hn_e
   have hbase_d := (div_le_iff₀ hd).1 hn_d
   have hen_ge : 3 * (rMin : ℝ) + 9 ≤ e * (n : ℝ) / (2 * c) :=
     (le_div_iff₀ (by positivity)).2 (by linarith)
-  have hdn_ge : (rMin : ℝ) + 2 ≤ d * (n : ℝ) / c :=
+  have hdn_ge : (rMin : ℝ) + 2 ≤ d' * (n : ℝ) / c :=
     (le_div_iff₀ hc_pos).2 (by linarith)
   have hr_ge_min : rMin ≤ r := Nat.le_floor (by linarith)
   have hr1 : 1 ≤ r := (one_le_rMinOf (f c)).trans hr_ge_min
@@ -918,38 +922,39 @@ theorem not_exists_probPoly_compBool {b : R} (hb : b ≠ 0)
   have hDn : D ≤ n := Nat.floor_le_of_le (by
     rw [div_le_iff₀ hc_pos, mul_comm (n : ℝ) c]
     exact mul_le_mul_of_nonneg_right hc_ge_ed hn_pos.le)
-  have htrade := compBool_sparsity_error_tradeoff hb P hS herr hr1 hrk hkD hDn
+  have htrade := compBool_sparsity_error_tradeoff hb (D := D) P hS herr hr1 hrk (hkD.trans hDn)
   -- Phase 3: Bound all three tradeoff terms below `1 / 4`, `1 / 8`, and `1 / 8`.
   obtain ⟨h2r_ge, hterm1⟩ := term1_exp_le_quarter_of_rMin hr_ge_min hr_upper hε_bd
-  have hS_F : (S : ℝ) ≤ F * (2 : ℝ) ^ (d * (n : ℝ) / c) :=
-    hS_bd.trans (mul_le_mul_of_nonneg_right (le_max_right _ _) (by positivity))
+  have hS_F : (S : ℝ) ≤ F * (2 : ℝ) ^ (d' * (n : ℝ) / c) :=
+    sparsity_le_max_one_rpow hn_pos.le hc_pos hS_bd
   have hterm2 : (S : ℝ) / (2 : ℝ) ^ (D - k) ≤ 1 / 8 :=
     compBool_heavy_term_le (le_max_left _ _) hkD (eight_mul_le_two_pow_rMin F) hdn_ge
       (Nat.sub_one_lt_floor _) (Nat.floor_le (by positivity)) hS_F
   have hterm3 : (S : ℝ) * (Nat.choose D r : ℝ) * ((k : ℝ) / (n : ℝ)) ^ r ≤ 1 / 8 := by
-    have hD_le : (D : ℝ) ≤ (e + 3 * d) * (n : ℝ) / c := Nat.floor_le (by positivity)
-    have hDr : 3 * (D : ℝ) ≤ (9 * (e + 3 * d) / e) * (r : ℝ) := by
-      calc 3 * (D : ℝ) ≤ 3 * ((e + 3 * d) * (n : ℝ) / c) := by linarith
-        _ = (9 * (e + 3 * d) / e) * (e * (n : ℝ) / (3 * c)) := by
+    have hD_le : (D : ℝ) ≤ (e + 3 * d') * (n : ℝ) / c := Nat.floor_le (by positivity)
+    have hDr : 3 * (D : ℝ) ≤ (9 * (e + 3 * d') / e) * (r : ℝ) := by
+      calc 3 * (D : ℝ) ≤ 3 * ((e + 3 * d') * (n : ℝ) / c) := by linarith
+        _ = (9 * (e + 3 * d') / e) * (e * (n : ℝ) / (3 * c)) := by
             field_simp [he.ne', hc_pos.ne']
             ring
-        _ ≤ (9 * (e + 3 * d) / e) * (r : ℝ) := mul_le_mul_of_nonneg_left hr_lower (by positivity)
-    have hchoose_le : (Nat.choose D r : ℝ) ≤ (9 * (e + 3 * d) / e) ^ r :=
+        _ ≤ (9 * (e + 3 * d') / e) * (r : ℝ) := mul_le_mul_of_nonneg_left hr_lower (by positivity)
+    have hchoose_le : (Nat.choose D r : ℝ) ≤ (9 * (e + 3 * d') / e) ^ r :=
       choose_le_pow_of_three_mul_le hDr
     have hkn_le : (k : ℝ) / (n : ℝ) ≤ e / c := by
       rw [div_le_iff₀ hn_pos]
       calc (k : ℝ) ≤ e * (n : ℝ) / c := Nat.floor_le (by positivity)
         _ = e / c * (n : ℝ) := by ring
-    have hS_le : (S : ℝ) ≤ F * ((2 : ℝ) ^ (3 * d / e)) ^ r :=
+    have hS_le : (S : ℝ) ≤ F * ((2 : ℝ) ^ (3 * d' / e)) ^ r :=
       sparsity_le_mul_rpow_r hd he hc_pos (le_trans zero_le_one (le_max_left _ _)) hS_F hr_lower
-    have hbase : (2 : ℝ) ^ (3 * d / e) * (9 * (e + 3 * d) / e) * (e / c) ≤ 1 / 2 := by
-      have hsimpl : (2 : ℝ) ^ (3 * d / e) * (9 * (e + 3 * d) / e) * (e / c) =
-          9 * (e + 3 * d) * (2 : ℝ) ^ (3 * d / e) / c := by field_simp [he.ne', hc_pos.ne']
+    have hbase : (2 : ℝ) ^ (3 * d' / e) * (9 * (e + 3 * d') / e) * (e / c) ≤ 1 / 2 := by
+      have hsimpl : (2 : ℝ) ^ (3 * d' / e) * (9 * (e + 3 * d') / e) * (e / c) =
+          9 * (e + 3 * d') * (2 : ℝ) ^ (3 * d' / e) / c := by field_simp [he.ne', hc_pos.ne']
       rw [hsimpl, div_le_iff₀ hc_pos]
       linarith
     calc (S : ℝ) * (Nat.choose D r : ℝ) * ((k : ℝ) / (n : ℝ)) ^ r
-        ≤ (F * ((2 : ℝ) ^ (3 * d / e)) ^ r) * (9 * (e + 3 * d) / e) ^ r * (e / c) ^ r := by gcongr
-      _ = F * ((2 : ℝ) ^ (3 * d / e) * (9 * (e + 3 * d) / e) * (e / c)) ^ r := by
+        ≤ (F * ((2 : ℝ) ^ (3 * d' / e)) ^ r) * (9 * (e + 3 * d') / e) ^ r * (e / c) ^ r := by
+          gcongr
+      _ = F * ((2 : ℝ) ^ (3 * d' / e) * (9 * (e + 3 * d') / e) * (e / c)) ^ r := by
           rw [mul_pow, mul_pow]
           ring
       _ ≤ 1 / 8 := mul_pow_le_eighth (by positivity) (by positivity) hbase h2r_ge

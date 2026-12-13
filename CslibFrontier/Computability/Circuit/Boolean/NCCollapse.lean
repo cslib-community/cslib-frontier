@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Complexity.Classes.Space
+public import Mathlib.Data.Nat.NthRoot.Defs
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.Boolean.TCSubsetNC
@@ -23,7 +24,9 @@ import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PH
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.EXPEqMA
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.NEXPEqEXP
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.PSPACEinMA
+import CslibFrontier.Computability.Complexity.Classes.Padding.NondeterministicExponential
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
+import CslibFrontier.Tactic.CircuitBound
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -64,6 +67,10 @@ via `EasyWitness` yields the joint uniform and fixed-level circuit collapses und
   `Cslib.Circuits.Boolean.EXP_collapse_of_EXP_subset_NCPoly`,
   `Cslib.Circuits.Boolean.NEXP_collapse_of_NEXP_subset_NCPoly`: simultaneous fixed-level `NC k₀`
   and Merlin–Arthur / PH collapses for `PSPACE`, `EXP`, and `NEXP`.
+* `Cslib.Circuits.Boolean.NEXP_subset_PPoly_of_NTIME_two_pow_nthRoot_subset_PPoly`,
+  `Cslib.Circuits.Boolean.NEXP_subset_NC_of_NTIME_two_pow_nthRoot_subset_NC`:
+  polynomial padding transfers from `NTIME (2 ^ Nat.nthRoot t n)` (`t ≥ 1`) to `NEXP` for
+  `P/poly` and `NC k`.
 
 ## References
 
@@ -270,5 +277,76 @@ theorem NEXP_collapse_of_NEXP_subset_NCPoly
     Set.Subset.antisymm (hNPH.le.trans PH_subset_PSPACE)
       (PSPACE_subset_EXP.trans EXP_subset_NEXP)
   exact ⟨hNM, hNE, hNS2, hNPH, hNPS⟩
+
+/-! ### Polynomial padding transfers for `P/poly` and `NCᵏ` -/
+
+/-- Polynomial padding transfer: `NTIME(2 ^ n^{1/t}) ⊆ P/poly` (`t ≥ 1`) implies `NEXP ⊆ P/poly`. -/
+theorem NEXP_subset_PPoly_of_NTIME_two_pow_nthRoot_subset_PPoly {t : ℕ} (ht : 1 ≤ t)
+    (h : ∀ L : Language Bool,
+      (L : Set (List Bool)) ∈ NTIME encBits (fun n => 2 ^ Nat.nthRoot t n) → L ∈ PPoly) :
+    ∀ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits → L ∈ PPoly := by
+  intro L hL
+  obtain ⟨k, hLk⟩ := mem_NEXP_iff.1 hL
+  let p : ℕ := t * (k + 1)
+  let L_pad : Language Bool := polynomialPadded (L : Set (List Bool)) p
+  obtain ⟨cP, dP, hCP⟩ := polynomiallyBounded_iff_le.mp
+    (mem_PPoly.mp (h L_pad (polynomialPadded_mem_NTIME_two_pow_nthRoot ht hLk)))
+  let M (n : ℕ) : ℕ := 2 * n + 1 + (n + 1) ^ p
+  refine mem_PPoly.mpr (PolynomiallyBounded.mono_of_le (g := fun n => cP * (M n + 1) ^ dP + 2)
+    (by dsimp only [M]; fun_prop) fun n => ?_)
+  have hslice : L.slice n =
+      fun x => L_pad.slice (M n) (substitute (paddingSubstitution n ((n + 1) ^ p)) x) := by
+    funext x
+    rw [Bool.eq_iff_iff, Language.slice_eq_true_iff, Language.slice_eq_true_iff,
+      ofFn_substitute_paddingSubstitution]
+    exact (delimit_append_replicate_mem_polynomialPadded_iff (by simp)).symm
+  rw [hslice]
+  exact (complexity_substitute_le (paddingSubstitution n ((n + 1) ^ p)) (L_pad.slice (M n))).trans
+    (Nat.add_le_add_right (hCP (M n)) 2)
+
+/-- Polynomial padding transfer: `NTIME(2 ^ n^{1/t}) ⊆ NC k` (`t ≥ 1`) implies `NEXP ⊆ NC k`. -/
+theorem NEXP_subset_NC_of_NTIME_two_pow_nthRoot_subset_NC {k t : ℕ} (ht : 1 ≤ t)
+    (h : ∀ L : Language Bool,
+      (L : Set (List Bool)) ∈ NTIME encBits (fun n => 2 ^ Nat.nthRoot t n) → L ∈ NC k) :
+    ∀ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits → L ∈ NC k := by
+  intro L hL
+  obtain ⟨e, hLe⟩ := mem_NEXP_iff.1 hL
+  let p : ℕ := t * (e + 1)
+  let L_pad : Language Bool := polynomialPadded (L : Set (List Bool)) p
+  obtain ⟨c, s, hs, hC⟩ := h L_pad (polynomialPadded_mem_NTIME_two_pow_nthRoot ht hLe)
+  let M (n : ℕ) : ℕ := 2 * n + 1 + (n + 1) ^ p
+  have hM_pb : PolynomiallyBounded M := by dsimp only [M]; fun_prop
+  obtain ⟨eM, heM⟩ := PolynomiallyBounded.exists_clog_le_mul_log (s := fun n => M n + 1)
+    (by fun_prop)
+  refine ⟨c * (eM + 1) ^ k + 1, fun n => s (M n) + 2, by fun_prop, fun n => ?_⟩
+  obtain ⟨C, hCc, hCd, hCs⟩ := hC (M n)
+  let ρ := paddingSubstitution n ((n + 1) ^ p)
+  refine ⟨C.comp (substituteCircuit ρ), fun x => ?_, ?_, ?_⟩
+  · funext o
+    rw [Subsingleton.elim o 0, Circuit.eval_comp, eval_substituteCircuit,
+      Circuit.computes_single_iff.mp hCc, Bool.eq_iff_iff]
+    simp only [single_apply, Language.slice_eq_true_iff, ρ, ofFn_substitute_paddingSubstitution]
+    exact delimit_append_replicate_mem_polynomialPadded_iff (by simp)
+  · have hlogM : Nat.log 2 (M n) + 1 ≤ (eM + 1) * (Nat.log 2 n + 1) := by
+      have h1 : Nat.log 2 (M n) ≤ Nat.clog 2 (M n + 1) :=
+        (Nat.log_mono_right (Nat.le_succ _)).trans (Nat.log_le_clog 2 _)
+      have h2 := h1.trans (heM n)
+      have h3 : 1 ≤ Nat.log 2 n + 1 := Nat.succ_pos _
+      nlinarith
+    have hpow : (Nat.log 2 (M n) + 1) ^ k ≤ (eM + 1) ^ k * (Nat.log 2 n + 1) ^ k := by
+      rw [← Nat.mul_pow]
+      exact Nat.pow_le_pow_left hlogM k
+    have hbase : 1 ≤ (Nat.log 2 n + 1) ^ k := Nat.one_le_pow k _ (Nat.succ_pos _)
+    have hdepth : (C.comp (substituteCircuit ρ)).depth ≤ C.depth + 1 := by
+      have := depth_substituteCircuit_le ρ
+      circuit_bound
+    calc (C.comp (substituteCircuit ρ)).depth
+        ≤ C.depth + 1 := hdepth
+      _ ≤ c * (Nat.log 2 (M n) + 1) ^ k + 1 := Nat.add_le_add_right hCd 1
+      _ ≤ c * ((eM + 1) ^ k * (Nat.log 2 n + 1) ^ k) + (Nat.log 2 n + 1) ^ k :=
+          Nat.add_le_add (Nat.mul_le_mul_left c hpow) hbase
+      _ = (c * (eM + 1) ^ k + 1) * (Nat.log 2 n + 1) ^ k := by ring
+  · simp only [Circuit.size_comp, size_substituteCircuit]
+    omega
 
 end Cslib.Circuits.Boolean
