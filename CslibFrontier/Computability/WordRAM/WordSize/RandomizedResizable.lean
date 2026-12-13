@@ -18,7 +18,8 @@ import CslibFrontier.Probability.PMF.Union
 # Flat-program and resizable randomized word-size lifting
 
 This original module builds on `CslibFrontier.Computability.WordRAM.WordSize.Randomized` to export
-flat-program expected-time lifting for fixed-memory `Code` (via `FlatLift`) and the bidirectional
+flat-program expected-time lifting for fixed-memory `Code` (supporting full `ExecCodeDistBounded`,
+including `Code.loopUntil` and unbounded `loop_geometric` retry loops) and the bidirectional
 randomized compiler `Cslib.WordRAM.WordSize.compileRCodeRand` for resizable `RCode` programs against
 adaptive adversaries.
 
