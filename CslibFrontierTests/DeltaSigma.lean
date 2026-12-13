@@ -129,8 +129,8 @@ example : (List.range' 5 4).map (fun k => MASH.period k 10) = [200, 200, 200, 40
 output sequence length 4096 from zero seeds and 32768 with the first seed at `1`. Here the
 minimal period of the state from zero seeds is 4096 (`MASH.minimalPeriod_reset`), and with the
 first seed at `1` the accumulators return exactly at the multiples of `2^15 = 32768`
-(`MASH.map_acc_runState_eq_iff_of_odd`), and so does the output, from cycle 3 on: its sequence
-length is exactly 32768 (`MASH.runOutput_add_eq_iff_of_odd_seed`). -/
+(`MASH.map_acc_runState_eq_iff_of_odd`), and the output is periodic with the same minimal period
+from cycle 3 on: its sequence length is 32768 (`MASH.runOutput_add_eq_iff_of_odd_seed`). -/
 example : Function.minimalPeriod (fun s => (MASH.step (2 ^ 14) 8 s).2) (MASH.reset 3) = 4096 ∧
     (∀ t, (runState (MASH.step (2 ^ 14)) (fun _ => 8) [⟨1, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩] t).map
         MASH.Stage.acc = [1, 0, 0] ↔ 2 ^ 15 ∣ t) ∧
@@ -142,7 +142,7 @@ example : Function.minimalPeriod (fun s => (MASH.step (2 ^ 14) 8 s).2) (MASH.res
   · rw [MASH.minimalPeriod_reset (by norm_num) 8 (by norm_num)]
     decide +kernel
   have h := MASH.runOutput_add_eq_iff_of_odd_seed (n := 14) (F := 8) (u := ⟨1, 0⟩)
-    (ss := [⟨0, 0⟩, ⟨0, 0⟩]) (by simp) (by decide +kernel) (by decide) t
+    (ss := [⟨0, 0⟩, ⟨0, 0⟩]) (by simp) (by norm_num) (by decide) t
   rw [show 14 + Nat.log 2 (if Odd 8 then [(⟨0, 0⟩ : MASH.Stage), ⟨0, 0⟩].length + 1
     else [(⟨0, 0⟩ : MASH.Stage), ⟨0, 0⟩].length) = 15 by decide +kernel] at h
   exact h
