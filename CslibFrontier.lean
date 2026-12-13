@@ -14993,6 +14993,7 @@ public import CslibFrontier.Foundations.Analysis.SpecialFunctions.BinomialSeries
 public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Toeplitz
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryCollarData
 public import CslibFrontier.Computability.PolyTime.BudgetTuples
+public import CslibFrontier.Crypto.Computational.DiffieHellman.SquareDH
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.GateAnswer
 public import CslibFrontier.Logics.Propositional.CSP.ToCNF.Count
 public import CslibFrontier.Logics.FirstOrder.Basic

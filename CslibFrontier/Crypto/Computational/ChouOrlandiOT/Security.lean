@@ -7,46 +7,27 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Computational.ChouOrlandiOT.Scheme
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable
+public import CslibFrontier.Crypto.Computational.DiffieHellman.SquareDH
 public import CslibFrontier.Crypto.Game
-public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
-import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
-import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Cases
-import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Game.UntilBad
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Languages.Probabilistic.BitString
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
+import CslibFrontier.Crypto.Game.CloseTo -- shake: keep
+import CslibFrontier.Crypto.Game.Order -- shake: keep
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Languages.Probabilistic.UntilBad
-import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
-import CslibFrontier.Probability.BitString.List
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Languages.Probabilistic.UntilBad.Flag -- shake: keep
+import CslibFrontier.Probability.BitString.List -- shake: keep
+import CslibFrontier.Probability.PMF.Bind -- shake: keep
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Computational sender privacy for Chou–Orlandi oblivious transfer in the ROM
@@ -54,36 +35,48 @@ import CslibFrontier.Tactic.PMFSwap
 This module proves computational sender privacy of the word-level 1-out-of-2 Chou–Orlandi
 oblivious transfer protocol (`ChouOrlandiOT.Scheme`) in the random-oracle model under the
 computational Diffie–Hellman (`CDH`) and decisional Diffie–Hellman (`DDH`) assumptions of the
-underlying `DecodablePrimeOrderGroupFamily`.
+underlying `DecodablePrimeOrderGroupFamily`, reusing the word-level Square-DH → CDH reduction from
+`CslibFrontier.Crypto.Computational.DiffieHellman.SquareDH`.
 
 ## Main definitions
 
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.coIdealOTHandler`: single-query ideal 1-out-of-2 OT
-  oracle returning `if c then m₁ else m₀` on its first call.
+  oracle returning `if req.2 == [true] then m₁ else m₀` on its first call.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.coSenderRealGame`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.coSenderIdealGame`: real-world (shared lazy ROM) and
   ideal-world (single-query `IdealOT`) sender-privacy experiments against uniform oracle-PPT
   malicious receivers.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.COSenderPrivacy`: simulation-based ROM sender
-  privacy against every uniform strict-PPT message-pair sampler and every uniform oracle-PPT
-  malicious receiver.
+  privacy against every uniform oracle-PPT malicious receiver and every uniform strict-PPT
+  message-pair sampler.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.coSim`: universal uniform strict oracle-PPT
   simulator programming the lazy RO lazily at the first queried key `K_c` via a single `IdealOT`
   query.
-* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.coToSqDH`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.sqDHToCDH`: certified uniform strict-PPT reductions
-  from an extraction event (`K₀` and `K₁` both queried) to Square-DH and via two bilinear queries
-  directly to `WordCDH` / `CDH`.
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.coToSqDH`: certified uniform strict-PPT reduction
+  from the both-keys-queried bad event to `PrimeOrderGroupFamily.sqDHWordGame`.
 
 ## Main results
 
-* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isOraclePPTOn_coSim`: uniform strict oracle-PPT
-  certificate for `coSim`.
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isOraclePPTOn_coSim`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isPPTOn_coToSqDH`: uniform strict (oracle-)PPT
+  certificates for `coSim` and `coToSqDH`.
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.advantage_coSenderReal_coSenderIdeal_le`:
+  quantitative ROM sender-privacy advantage bound in terms of `coSim`, `coToSqDH`, and
+  `sqDHWordGame`.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.CDH.coSenderPrivacy`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.CDH.coSenderPrivacy_pure`: computational ROM
   sender privacy under `F.CDH`.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.coSenderPrivacy`: corollary under `F.DDH`
   when `1 / order` is negligibly bounded.
+
+## Scope
+
+The protocol is inspired by [ChouOrlandi2015]; the primary paper PDF was not consulted at source
+(bibliographic metadata only), so the definitions and theorems here are standalone word-level
+random-oracle results rather than cited-paper locator claims. `COSenderPrivacy` models
+single-instance static non-UC sender privacy where the malicious receiver `R` outputs a single
+`Bool` without auxiliary input `z` or a post-execution distinguisher seeing `(m₀, m₁)` jointly
+with `R`'s output, and `coSenderEncOracle` hashes `k_i` alone rather than `(A, B, k_i)`.
 
 ## References
 
@@ -100,12 +93,12 @@ namespace DecodablePrimeOrderGroupFamily
 
 variable (F : DecodablePrimeOrderGroupFamily)
 
-@[expose] public section
+public section
 
 /-! ### Real-world and ideal-world ROM sender privacy games -/
 
 /-- Encoding of a Chou–Orlandi lazy random-oracle cache mapping bit-string queries to digests. -/
-abbrev encCOROCache : List (List Bool × List Bool) ↪ List Bool :=
+private abbrev encCOROCache : List (List Bool × List Bool) ↪ List Bool :=
   encList (encProd encBits encBits)
 
 /-- State of the real-world ROM sender-privacy challenger: shared lazy random-oracle cache and a
@@ -116,13 +109,9 @@ structure CORealState where
   /-- Whether the single OT encryption call has already occurred. -/
   otUsed : Bool
 
-/-- Encoding of `CORealState`. -/
-enc_structure encCORealState : CORealState where
-  roCache : encCOROCache, otUsed : encBool
-
 /-- Single-query ideal 1-out-of-2 OT oracle: answers the first query `[true]` with `m₁` (and any
 other word with `m₀`), then returns `[]` on all subsequent calls. -/
-noncomputable def coIdealOTHandler (m0 m1 : List Bool) (req : Unit × List Bool)
+@[expose] noncomputable def coIdealOTHandler (m0 m1 : List Bool) (req : Unit × List Bool)
     (used : Bool) : ProbComp (List Bool × Bool) :=
   -- Treat only the canonical encoding `[true]` as choice 1.
   if used then pure ([], true)
@@ -130,7 +119,7 @@ noncomputable def coIdealOTHandler (m0 m1 : List Bool) (req : Unit × List Bool)
 
 /-- Ideal-world ROM sender-privacy game: message pair `(m₀, m₁) ← gen n d` is placed behind the
 single-query ideal OT oracle `coIdealOTHandler`, and simulator `sim n d` interacts only with it. -/
-noncomputable def coSenderIdealGame {Desc : Type} (setup : ℕ → PMF Desc)
+@[expose] noncomputable def coSenderIdealGame {Desc : Type} (setup : ℕ → PMF Desc)
     (gen : ℕ → Desc → ProbComp (List Bool × List Bool))
     (sim : ℕ → Desc → FunctionOracleComp Unit Bool) (n : ℕ) : Game :=
   Game.withSetup (setup n) fun d => do
@@ -141,7 +130,7 @@ noncomputable def coSenderIdealGame {Desc : Type} (setup : ℕ → PMF Desc)
 
 /-- Real-world oracle handler for a malicious receiver with channel `false` (OT message `B`) and
 channel `true` (lazy random oracle `H`). -/
-noncomputable def coRealHandler (msgLen : ℕ) (d : F.Desc) (keys : COKeyPair)
+@[expose] noncomputable def coRealHandler (msgLen : ℕ) (d : F.Desc) (keys : COKeyPair)
     (m0 m1 : List Bool) (req : Bool × List Bool) (state : CORealState) :
     ProbComp (List Bool × CORealState) :=
   if req.1 then do
@@ -156,7 +145,7 @@ noncomputable def coRealHandler (msgLen : ℕ) (d : F.Desc) (keys : COKeyPair)
 
 /-- Real-world ROM sender-privacy game for group setup `setup`, message length `msgLen`,
 message-pair sampler `gen`, and malicious oracle receiver `R`. -/
-noncomputable def coSenderRealGame (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ)
+@[expose] noncomputable def coSenderRealGame (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ)
     (gen : ℕ → F.Desc → ProbComp (List Bool × List Bool))
     (R : ℕ → List Bool → FunctionOracleComp Bool Bool) (n : ℕ) : Game :=
   Game.withSetup (setup n) fun d => do
@@ -172,7 +161,7 @@ malicious receiver `R`, there exists a uniform oracle-PPT simulator `sim` making
 `Unit`-indexed ideal OT queries such that for every uniform strict-PPT message-pair sampler `gen`
 returning `msgLen n`-bit pairs, the ideal game is computationally indistinguishable from
 `coSenderRealGame`. -/
-def COSenderPrivacy (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ) : Prop :=
+@[expose] def COSenderPrivacy (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ) : Prop :=
   ∀ (R : ℕ → List Bool → FunctionOracleComp Bool Bool),
     IsOraclePPT encBool R →
     ∃ sim : ℕ → F.Desc → FunctionOracleComp Unit Bool,
@@ -184,10 +173,6 @@ def COSenderPrivacy (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ) : Prop :
         Negligible fun n =>
           Game.advantage (F.coSenderRealGame setup msgLen gen R n)
             (coSenderIdealGame setup gen sim n)
-
-end
-
-public section
 
 /-! ### Universal oracle-PPT simulator `coSim` -/
 
@@ -225,22 +210,8 @@ private def simQueryOT (msgLen : ℕ) (c : Bool) : FunctionOracleComp Unit (List
     ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
       ((), if c then [true] else [])
 
-private theorem isOraclePPTOn_simQueryOT {α : Type} {enc : α ↪ List Bool}
-    {msgLen : α → ℕ} {c : α → Bool}
-    (hlen : ComputableInPolyTime msgLen enc encUnary)
-    (hc : ComputableInPolyTime c enc encBool) :
-    IsOraclePPTOn enc encBits (fun a => simQueryOT (msgLen a) (c a)) := by
-  unfold simQueryOT
-  exact IsOraclePPTOn.query_take ()
-    (hc.ite (ComputableInPolyTime.const [true]) (ComputableInPolyTime.const [])) hlen
-
 private noncomputable def liftSampleBits (w : ℕ) : FunctionOracleComp Unit (List Bool) :=
   ProbOracleComp.sample (Cslib.BitString.sampleList w)
-
-private theorem isOraclePPTOn_liftSampleBits {α : Type} {enc : α ↪ List Bool} {w : α → ℕ}
-    (hw : ComputableInPolyTime w enc encUnary) :
-    IsOraclePPTOn enc encBits (fun a => liftSampleBits (w a)) :=
-  (ComputableInPolyTime.sampleList hw).isOraclePPTOn (Operation := Unit)
 
 private noncomputable def coSimROFresh (msgLen : ℕ) (w : List Bool) (state : COSimState) :
     FunctionOracleComp Unit (List Bool × COSimState) := do
@@ -317,7 +288,7 @@ private noncomputable def coSimOTStep (msgLen : ℕ) (d : F.Desc) (keys : COKeyP
   else if F.isElem (d, msgWord) then
     let a := ofBits keys.secretKey
     let k0 := F.smul (d, a, msgWord)
-    let k1 := F.smul (d, a, F.coSubWord d msgWord keys.publicKey)
+    let k1 := F.smul (d, a, F.wordSub d msgWord keys.publicKey)
     (coLookup state.roCache k0).elim
       ((coLookup state.roCache k1).elim
         (coSimOTFresh msgLen k0 k1 state)
@@ -352,151 +323,15 @@ private abbrev encSimCaller (F : DecodablePrimeOrderGroupFamily) :
     SimCaller F ↪ List Bool :=
   encProd (encProd encUnary F.encDesc) encCOKeyPair
 
-private theorem isOraclePPTOn_coSimROFresh {α : Type} {enc : α ↪ List Bool}
-    {msgLen : α → ℕ} {w : α → List Bool} {state : α → COSimState}
-    (hlen : ComputableInPolyTime msgLen enc encUnary)
-    (hw : ComputableInPolyTime w enc encBits)
-    (hs : ComputableInPolyTime state enc encCOSimState) :
-    IsOraclePPTOn enc (encProd encBits encCOSimState)
-      (fun a => coSimROFresh (msgLen a) (w a) (state a)) := by
-  unfold coSimROFresh
-  exact (isOraclePPTOn_liftSampleBits hlen).bind_with (by fun_prop)
-
-private theorem isOraclePPTOn_coSimROQueryPend {α : Type} {enc : α ↪ List Bool}
-    {msgLen : α → ℕ} {w : α → List Bool} {state : α → COSimState}
-    {c : α → Bool} {ct : α → List Bool} {p0 p1 : α → Option (List Bool × List Bool)}
-    (hlen : ComputableInPolyTime msgLen enc encUnary)
-    (hw : ComputableInPolyTime w enc encBits)
-    (hs : ComputableInPolyTime state enc encCOSimState)
-    (hc : ComputableInPolyTime c enc encBool)
-    (hct : ComputableInPolyTime ct enc encBits)
-    (hp0 : ComputableInPolyTime p0 enc (encOption (encProd encBits encBits)))
-    (hp1 : ComputableInPolyTime p1 enc (encOption (encProd encBits encBits))) :
-    IsOraclePPTOn enc (encProd encBits encCOSimState)
-      (fun a => coSimROQueryPend (msgLen a) (w a) (state a) (c a) (ct a) (p0 a) (p1 a)) := by
-  unfold coSimROQueryPend
-  refine (isOraclePPTOn_simQueryOT hlen hc).bind_with ?_
-  have hans : ComputableInPolyTime
-      (fun p : α × List Bool => Cslib.BitString.listXor (msgLen p.1) [ct p.1, p.2])
-      (encProd enc encBits) encBits := by
-    have hwords : ComputableInPolyTime (fun p : α × List Bool => [ct p.1, p.2])
-        (encProd enc encBits) (encList encBits) := by fun_prop
-    exact ComputableInPolyTime.bitsXorWithInput (hlen.comp (by fun_prop)) hwords
-  exact (hans.prod (by fun_prop)).isOraclePPTOn
-
-private theorem isOraclePPTOn_coSimROStep {msgLen : ℕ → ℕ}
-    (hlen : ComputableInPolyTime msgLen encUnary encUnary) :
-    IsOraclePPTOn (encHandlerCall (encSimCaller F) encBool encCOSimState)
-      (encProd encBits encCOSimState)
-      (fun ⟨caller, req, state⟩ => coSimROStep (msgLen caller.1.1) req.2 state) := by
-  unfold coSimROStep
-  refine IsOraclePPTOn.optionElim (by fun_prop) ?_ (by fun_prop)
-  refine IsOraclePPTOn.cond (by fun_prop) ?_
-    (isOraclePPTOn_coSimROFresh (by fun_prop) (by fun_prop) (by fun_prop))
-  refine IsOraclePPTOn.optionElim (by fun_prop) ?_ ?_
-  · refine IsOraclePPTOn.optionElim (by fun_prop)
-      (isOraclePPTOn_coSimROFresh (by fun_prop) (by fun_prop) (by fun_prop)) ?_
-    refine IsOraclePPTOn.cond (by fun_prop)
-      (isOraclePPTOn_coSimROQueryPend (by fun_prop) (by fun_prop) (by fun_prop)
-        (ComputableInPolyTime.const true) (by fun_prop) (ComputableInPolyTime.const none)
-        (ComputableInPolyTime.const none))
-      (isOraclePPTOn_coSimROFresh (by fun_prop) (by fun_prop) (by fun_prop))
-  · refine IsOraclePPTOn.cond (by fun_prop)
-      (isOraclePPTOn_coSimROQueryPend (by fun_prop) (by fun_prop) (by fun_prop)
-        (ComputableInPolyTime.const false) (by fun_prop) (ComputableInPolyTime.const none)
-        (by fun_prop)) ?_
-    refine IsOraclePPTOn.optionElim (by fun_prop)
-      (isOraclePPTOn_coSimROFresh (by fun_prop) (by fun_prop) (by fun_prop)) ?_
-    refine IsOraclePPTOn.cond (by fun_prop)
-      (isOraclePPTOn_coSimROQueryPend (by fun_prop) (by fun_prop) (by fun_prop)
-        (ComputableInPolyTime.const true) (by fun_prop) (by fun_prop)
-        (ComputableInPolyTime.const none))
-      (isOraclePPTOn_coSimROFresh (by fun_prop) (by fun_prop) (by fun_prop))
-
-private theorem isOraclePPTOn_coSimOTFresh {α : Type} {enc : α ↪ List Bool}
-    {msgLen : α → ℕ} {k0 k1 : α → List Bool} {state : α → COSimState}
-    (hlen : ComputableInPolyTime msgLen enc encUnary)
-    (hk0 : ComputableInPolyTime k0 enc encBits)
-    (hk1 : ComputableInPolyTime k1 enc encBits)
-    (hs : ComputableInPolyTime state enc encCOSimState) :
-    IsOraclePPTOn enc (encProd encBits encCOSimState)
-      (fun a => coSimOTFresh (msgLen a) (k0 a) (k1 a) (state a)) := by
-  unfold coSimOTFresh
-  refine (isOraclePPTOn_liftSampleBits hlen).bind_with ?_
-  refine (isOraclePPTOn_liftSampleBits (hlen.comp (by fun_prop))).bind_with ?_
-  fun_prop
-
-private theorem isOraclePPTOn_coSimOTPend {α : Type} {enc : α ↪ List Bool}
-    (choose1 : Bool) {msgLen : α → ℕ} {kFresh eKnown : α → List Bool} {state : α → COSimState}
-    (hlen : ComputableInPolyTime msgLen enc encUnary)
-    (hkFresh : ComputableInPolyTime kFresh enc encBits)
-    (heKnown : ComputableInPolyTime eKnown enc encBits)
-    (hs : ComputableInPolyTime state enc encCOSimState) :
-    IsOraclePPTOn enc (encProd encBits encCOSimState)
-      (fun a => coSimOTPend choose1 (msgLen a) (kFresh a) (eKnown a) (state a)) := by
-  unfold coSimOTPend
-  refine (isOraclePPTOn_simQueryOT hlen (ComputableInPolyTime.const choose1)).bind_with ?_
-  refine (isOraclePPTOn_liftSampleBits (hlen.comp (by fun_prop))).bind_with ?_
-  have hwords : ComputableInPolyTime
-      (fun p : (α × List Bool) × List Bool => [eKnown p.1.1, p.1.2])
-      (encProd (encProd enc encBits) encBits) (encList encBits) := by fun_prop
-  have hctKnown : ComputableInPolyTime
-      (fun p : (α × List Bool) × List Bool =>
-        Cslib.BitString.listXor (msgLen p.1.1) [eKnown p.1.1, p.1.2])
-      (encProd (encProd enc encBits) encBits) encBits :=
-    ComputableInPolyTime.bitsXorWithInput (hlen.comp (by fun_prop)) hwords
-  cases choose1
-  · exact ((computableInPolyTime_coSimEncCt hctKnown (by fun_prop)).prod
-      (by fun_prop)).isOraclePPTOn
-  · exact ((computableInPolyTime_coSimEncCt (by fun_prop) hctKnown).prod
-      (by fun_prop)).isOraclePPTOn
-
-private theorem isOraclePPTOn_coSimOTBothCached {α : Type} {enc : α ↪ List Bool}
-    {msgLen : α → ℕ} {e0 e1 : α → List Bool} {state : α → COSimState}
-    (hlen : ComputableInPolyTime msgLen enc encUnary)
-    (he0 : ComputableInPolyTime e0 enc encBits)
-    (he1 : ComputableInPolyTime e1 enc encBits)
-    (hs : ComputableInPolyTime state enc encCOSimState) :
-    IsOraclePPTOn enc (encProd encBits encCOSimState)
-      (fun a => coSimOTBothCached (msgLen a) (e0 a) (e1 a) (state a)) := by
-  unfold coSimOTBothCached
-  refine (isOraclePPTOn_simQueryOT hlen (ComputableInPolyTime.const false)).bind_with ?_
-  dsimp only
-  have hw0 : ComputableInPolyTime (fun p : α × List Bool => [e0 p.1, p.2])
-      (encProd enc encBits) (encList encBits) := by fun_prop
-  have hw1 : ComputableInPolyTime (fun p : α × List Bool => [e1 p.1, ([] : List Bool)])
-      (encProd enc encBits) (encList encBits) := by fun_prop
-  have hlen_p := hlen.comp (ComputableInPolyTime.fst enc encBits)
-  have hct0 := ComputableInPolyTime.bitsXorWithInput hlen_p hw0
-  have hct1 := ComputableInPolyTime.bitsXorWithInput hlen_p hw1
-  exact ((computableInPolyTime_coSimEncCt hct0 hct1).prod (by fun_prop)).isOraclePPTOn
-
-private theorem isOraclePPTOn_coSimOTStep {msgLen : ℕ → ℕ}
-    (hlen : ComputableInPolyTime msgLen encUnary encUnary) :
-    IsOraclePPTOn (encHandlerCall (encSimCaller F) encBool encCOSimState)
-      (encProd encBits encCOSimState)
-      (fun ⟨caller, req, state⟩ =>
-        F.coSimOTStep (msgLen caller.1.1) caller.1.2 caller.2 req.2 state) := by
-  unfold coSimOTStep
-  refine IsOraclePPTOn.cond (by fun_prop) (by fun_prop) ?_
-  refine IsOraclePPTOn.cond (by fun_prop) ?_ (by fun_prop)
-  refine IsOraclePPTOn.optionElim (by fun_prop) ?_ ?_
-  · refine IsOraclePPTOn.optionElim (by fun_prop) ?_ ?_
-    · exact isOraclePPTOn_coSimOTFresh (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-    · exact isOraclePPTOn_coSimOTPend true (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-  · refine IsOraclePPTOn.optionElim (by fun_prop) ?_ ?_
-    · exact isOraclePPTOn_coSimOTPend false (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-    · exact isOraclePPTOn_coSimOTBothCached (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-
 private theorem isOraclePPTOn_coSimStep {msgLen : ℕ → ℕ}
     (hlen : ComputableInPolyTime msgLen encUnary encUnary) :
     IsOraclePPTOn (encHandlerCall (encSimCaller F) encBool encCOSimState)
       (encProd encBits encCOSimState)
       (fun ⟨caller, req, state⟩ =>
         F.coSimStep (msgLen caller.1.1) caller.1.2 caller.2 req state) := by
-  unfold coSimStep
-  exact IsOraclePPTOn.cond (by fun_prop)
-    (F.isOraclePPTOn_coSimROStep hlen) (F.isOraclePPTOn_coSimOTStep hlen)
+  unfold coSimStep coSimROStep coSimROFresh coSimROQueryPend coSimOTStep coSimOTFresh
+    coSimOTPend coSimOTBothCached simQueryOT liftSampleBits
+  realize_ppt
 
 private theorem encCOSimState_length_eq (s : COSimState) :
     (encCOSimState s).length =
@@ -521,16 +356,14 @@ private theorem encSimStateGrowth_ro (msgLen : ℕ) (w ans : List Bool) (state :
     (u q : Bool) :
     (encCOSimState ⟨(w, ans) :: state.roCache, u, p0, p1, q⟩).length ≤
       (encCOSimState state).length + 2 * (2 * (2 * w.length + 2 + msgLen) + 2) := by
-  have hlen0 : (encSilentOption (encProd encBits encBits) p0).length ≤
-      (encSilentOption (encProd encBits encBits) state.pend0).length := by
-    rcases hp0 with rfl | rfl
+  have hlenOpt {o o' : Option (List Bool × List Bool)} (h : o' = o ∨ o' = none) :
+      (encSilentOption (encProd encBits encBits) o').length ≤
+        (encSilentOption (encProd encBits encBits) o).length := by
+    rcases h with rfl | rfl
     · exact le_rfl
     · simp only [encSilentOption_none, List.length_nil, Nat.zero_le]
-  have hlen1 : (encSilentOption (encProd encBits encBits) p1).length ≤
-      (encSilentOption (encProd encBits encBits) state.pend1).length := by
-    rcases hp1 with rfl | rfl
-    · exact le_rfl
-    · simp only [encSilentOption_none, List.length_nil, Nat.zero_le]
+  have h0 := hlenOpt hp0
+  have h1 := hlenOpt hp1
   rw [encCOSimState_length_eq, encCOSimState_length_eq]
   dsimp only
   have hcache : (encList (encProd encBits encBits) ((w, ans) :: state.roCache)).length =
@@ -547,16 +380,15 @@ private theorem encSimStateGrowth_ot (msgLen : ℕ) (k0 k1 : List Bool) (state :
     (encCOSimState ⟨state.roCache, u, p0, p1, q⟩).length ≤
       (encCOSimState state).length +
         2 * (2 * k0.length + 2 + msgLen + 1) + 2 * (2 * k1.length + 2 + msgLen + 1) := by
-  have hlen0 : (encSilentOption (encProd encBits encBits) p0).length ≤
-      2 * k0.length + 2 + msgLen + 1 := by
-    rcases hp0 with rfl | ⟨ct0, hc0, rfl⟩
+  have hlenOpt {k : List Bool} {p : Option (List Bool × List Bool)}
+      (hp : p = none ∨ ∃ ct, ct.length = msgLen ∧ p = some (k, ct)) :
+      (encSilentOption (encProd encBits encBits) p).length ≤ 2 * k.length + 2 + msgLen + 1 := by
+    rcases hp with rfl | ⟨ct, hc, rfl⟩
     · simp only [encSilentOption_none, List.length_nil, Nat.zero_le]
-    · rw [encSilentOption_some]; enc_len [encProd_apply]
-  have hlen1 : (encSilentOption (encProd encBits encBits) p1).length ≤
-      2 * k1.length + 2 + msgLen + 1 := by
-    rcases hp1 with rfl | ⟨ct1, hc1, rfl⟩
-    · simp only [encSilentOption_none, List.length_nil, Nat.zero_le]
-    · rw [encSilentOption_some]; enc_len [encProd_apply]
+    · rw [encSilentOption_some]
+      enc_len [encProd_apply]
+  have h0 := hlenOpt hp0
+  have h1 := hlenOpt hp1
   rw [encCOSimState_length_eq, encCOSimState_length_eq]
   dsimp only
   omega
@@ -567,9 +399,8 @@ private theorem coSimROFresh_preserve (msgLen : ℕ) (w : List Bool) (state : CO
     (encCOSimState result.2).length ≤
       (encCOSimState state).length + 2 * (2 * (2 * w.length + 2 + msgLen) + 2) := by
   unfold coSimROFresh at hres
-  obtain ⟨_, hmem, hpure⟩ := OracleComp.mem_supportWith_bind_iff.mp hres
-  obtain rfl := OracleComp.eq_of_mem_supportWith_pure hpure
-  exact encSimStateGrowth_ro msgLen w _ state
+  supp_cases hres with ⟨ans, hmem, rfl⟩
+  exact encSimStateGrowth_ro msgLen w ans state
     (length_mem_support_liftSampleBits hmem) (Or.inl rfl) (Or.inl rfl) _ _
 
 private theorem coSimROQueryPend_preserve (msgLen : ℕ) (w : List Bool) (state : COSimState)
@@ -580,8 +411,7 @@ private theorem coSimROQueryPend_preserve (msgLen : ℕ) (w : List Bool) (state 
     (encCOSimState result.2).length ≤
       (encCOSimState state).length + 2 * (2 * (2 * w.length + 2 + msgLen) + 2) := by
   unfold coSimROQueryPend at hres
-  obtain ⟨_, _, hpure⟩ := OracleComp.mem_supportWith_bind_iff.mp hres
-  obtain rfl := OracleComp.eq_of_mem_supportWith_pure hpure
+  supp_cases hres
   exact encSimStateGrowth_ro msgLen w _ state (BitString.length_listXor _ _) hp0 hp1 _ _
 
 private theorem coSimROStep_preserve (msgLen : ℕ) (w : List Bool) (state : COSimState)
@@ -592,10 +422,11 @@ private theorem coSimROStep_preserve (msgLen : ℕ) (w : List Bool) (state : COS
   unfold coSimROStep at hres
   rcases hlook : coLookup state.roCache w with _ | ans
   · simp only [hlook, Option.elim_none] at hres
-    split_ifs at hres
-    · rcases hp0 : state.pend0 with _ | p0
+    by_cases hcond : state.otUsed && !state.otQueried
+    · simp only [hcond, ↓reduceIte] at hres
+      rcases Option.eq_none_or_eq_some state.pend0 with hp0 | ⟨p0, hp0⟩
       · simp only [hp0, Option.elim_none] at hres
-        rcases hp1 : state.pend1 with _ | p1
+        rcases Option.eq_none_or_eq_some state.pend1 with hp1 | ⟨p1, hp1⟩
         · simp only [hp1, Option.elim_none] at hres
           exact coSimROFresh_preserve msgLen w state result hres
         · simp only [hp1, Option.elim_some] at hres
@@ -605,7 +436,7 @@ private theorem coSimROStep_preserve (msgLen : ℕ) (w : List Bool) (state : COS
       · simp only [hp0, Option.elim_some] at hres
         split_ifs at hres
         · exact coSimROQueryPend_preserve msgLen w state _ _ (Or.inr rfl) (Or.inl rfl) result hres
-        · rcases hp1 : state.pend1 with _ | p1
+        · rcases Option.eq_none_or_eq_some state.pend1 with hp1 | ⟨p1, hp1⟩
           · simp only [hp1, Option.elim_none] at hres
             exact coSimROFresh_preserve msgLen w state result hres
           · simp only [hp1, Option.elim_some] at hres
@@ -613,66 +444,50 @@ private theorem coSimROStep_preserve (msgLen : ℕ) (w : List Bool) (state : COS
             · exact coSimROQueryPend_preserve msgLen w state _ _ (Or.inl hp0.symm) (Or.inr rfl)
                 result hres
             · exact coSimROFresh_preserve msgLen w state result hres
-    · exact coSimROFresh_preserve msgLen w state result hres
+    · simp only [hcond, Bool.false_eq_true, ↓reduceIte] at hres
+      exact coSimROFresh_preserve msgLen w state result hres
   · simp only [hlook, Option.elim_some] at hres
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
-    dsimp only; omega
+    supp_cases hres
+    dsimp only
+    omega
 
 private theorem coSimOTStep_preserve (msgLen : ℕ) (d : F.Desc) (keys : COKeyPair)
     (w : List Bool) (state : COSimState) (result : List Bool × COSimState)
     (hres : result ∈ OracleComp.support (F.coSimOTStep msgLen d keys w state)) :
     let k0 := F.smul (d, ofBits keys.secretKey, w)
-    let k1 := F.smul (d, ofBits keys.secretKey, F.coSubWord d w keys.publicKey)
+    let k1 := F.smul (d, ofBits keys.secretKey, F.wordSub d w keys.publicKey)
     (encCOSimState result.2).length ≤ (encCOSimState state).length +
       2 * (2 * k0.length + 2 + msgLen + 1) + 2 * (2 * k1.length + 2 + msgLen + 1) := by
   unfold coSimOTStep at hres
   dsimp only at hres ⊢
   set k0 := F.smul (d, ofBits keys.secretKey, w)
-  set k1 := F.smul (d, ofBits keys.secretKey, F.coSubWord d w keys.publicKey)
+  set k1 := F.smul (d, ofBits keys.secretKey, F.wordSub d w keys.publicKey)
   split_ifs at hres
-  · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
-    dsimp only; omega
-  · cases hl0 : coLookup state.roCache k0 <;>
-      simp only [hl0, Option.elim_none, Option.elim_some] at hres
-    · cases hl1 : coLookup state.roCache k1 <;>
-        simp only [hl1, Option.elim_none, Option.elim_some] at hres
-      · unfold coSimOTFresh at hres
-        obtain ⟨_, hmem0, hbind⟩ := OracleComp.mem_supportWith_bind_iff.mp hres
-        obtain ⟨_, hmem1, hpure⟩ := OracleComp.mem_supportWith_bind_iff.mp hbind
-        obtain rfl := OracleComp.eq_of_mem_supportWith_pure hpure
-        exact encSimStateGrowth_ot msgLen k0 k1 state _ _
-          (Or.inr ⟨_, length_mem_support_liftSampleBits hmem0, rfl⟩)
-          (Or.inr ⟨_, length_mem_support_liftSampleBits hmem1, rfl⟩) _ _
-      · unfold coSimOTPend at hres
-        simp only [ite_true] at hres
-        obtain ⟨_, _, hbind⟩ := OracleComp.mem_supportWith_bind_iff.mp hres
-        obtain ⟨_, hmem0, hpure⟩ := OracleComp.mem_supportWith_bind_iff.mp hbind
-        obtain rfl := OracleComp.eq_of_mem_supportWith_pure hpure
-        exact encSimStateGrowth_ot msgLen k0 k1 state _ _
-          (Or.inr ⟨_, length_mem_support_liftSampleBits hmem0, rfl⟩) (Or.inl rfl) _ _
-    · cases hl1 : coLookup state.roCache k1 <;>
-        simp only [hl1, Option.elim_none, Option.elim_some] at hres
-      · unfold coSimOTPend at hres
-        simp only [Bool.false_eq_true, ite_false] at hres
-        obtain ⟨_, _, hbind⟩ := OracleComp.mem_supportWith_bind_iff.mp hres
-        obtain ⟨_, hmem1, hpure⟩ := OracleComp.mem_supportWith_bind_iff.mp hbind
-        obtain rfl := OracleComp.eq_of_mem_supportWith_pure hpure
-        exact encSimStateGrowth_ot msgLen k0 k1 state _ _
-          (Or.inl rfl) (Or.inr ⟨_, length_mem_support_liftSampleBits hmem1, rfl⟩) _ _
-      · unfold coSimOTBothCached at hres
-        obtain ⟨_, _, hpure⟩ := OracleComp.mem_supportWith_bind_iff.mp hres
-        obtain rfl := OracleComp.eq_of_mem_supportWith_pure hpure
-        exact encSimStateGrowth_ot msgLen k0 k1 state _ _ (Or.inl rfl) (Or.inl rfl) _ _
-  · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
-    rw [encCOSimState_length_eq, encCOSimState_length_eq]
+  · supp_cases hres
     dsimp only
-    simp only [encSilentOption_none, List.length_nil]
     omega
+  · cases hl0 : coLookup state.roCache k0 <;> cases hl1 : coLookup state.roCache k1 <;>
+      simp only [hl0, hl1, Option.elim_none, Option.elim_some, coSimOTFresh, coSimOTPend,
+        coSimOTBothCached, ite_true, Bool.false_eq_true, ite_false] at hres
+    · supp_cases hres with ⟨ct0, hmem0, ct1, hmem1, rfl⟩
+      exact encSimStateGrowth_ot msgLen k0 k1 state _ _
+        (Or.inr ⟨ct0, length_mem_support_liftSampleBits hmem0, rfl⟩)
+        (Or.inr ⟨ct1, length_mem_support_liftSampleBits hmem1, rfl⟩) _ _
+    · supp_cases hres with ⟨_, _, ct0, hmem0, rfl⟩
+      exact encSimStateGrowth_ot msgLen k0 k1 state _ _
+        (Or.inr ⟨ct0, length_mem_support_liftSampleBits hmem0, rfl⟩) (Or.inl rfl) _ _
+    · supp_cases hres with ⟨_, _, ct1, hmem1, rfl⟩
+      exact encSimStateGrowth_ot msgLen k0 k1 state _ _
+        (Or.inl rfl) (Or.inr ⟨ct1, length_mem_support_liftSampleBits hmem1, rfl⟩) _ _
+    · supp_cases hres
+      exact encSimStateGrowth_ot msgLen k0 k1 state _ _ (Or.inl rfl) (Or.inl rfl) _ _
+  · supp_cases hres
+    exact encSimStateGrowth_ot msgLen k0 k1 state _ _ (Or.inl rfl) (Or.inl rfl) _ _
 
 private noncomputable def coSimGrowth (msgLen : ℕ → ℕ) (caller : SimCaller F) (w : List Bool) : ℕ :=
   let k0 := F.smul (caller.1.2, ofBits caller.2.secretKey, w)
   let k1 := F.smul (caller.1.2, ofBits caller.2.secretKey,
-    F.coSubWord caller.1.2 w caller.2.publicKey)
+    F.wordSub caller.1.2 w caller.2.publicKey)
   2 * (2 * (2 * w.length + 2 + msgLen caller.1.1) + 2) +
     2 * (2 * k0.length + 2 + msgLen caller.1.1 + 1) +
     2 * (2 * k1.length + 2 + msgLen caller.1.1 + 1)
@@ -684,20 +499,7 @@ private theorem coSimGrowth_polyBounded {msgLen : ℕ → ℕ}
   have hp : ComputableInPolyTime (fun p : SimCaller F × List Bool => F.coSimGrowth msgLen p.1 p.2)
       (encProd (encSimCaller F) encBits) encUnary := by
     unfold coSimGrowth
-    have hlen_c : ComputableInPolyTime (fun p : SimCaller F × List Bool => msgLen p.1.1.1)
-        (encProd (encSimCaller F) encBits) encUnary := hlen.comp (by fun_prop)
-    have hk0 : ComputableInPolyTime
-        (fun p : SimCaller F × List Bool =>
-          (F.smul (p.1.1.2, ofBits p.1.2.secretKey, p.2)).length)
-        (encProd (encSimCaller F) encBits) encUnary :=
-      ComputableInPolyTime.length_bits_comp (by fun_prop)
-    have hk1 : ComputableInPolyTime
-        (fun p : SimCaller F × List Bool =>
-          (F.smul (p.1.1.2, ofBits p.1.2.secretKey,
-            F.coSubWord p.1.1.2 p.2 p.1.2.publicKey)).length)
-        (encProd (encSimCaller F) encBits) encUnary :=
-      ComputableInPolyTime.length_bits_comp (by fun_prop)
-    fun_prop
+    realize_ppt
   simpa only [encUnary_apply, List.length_replicate] using hp.polyBounded_length
 
 /-- The universal simulator `coSim` is uniformly strict oracle PPT whenever `msgLen` is
@@ -717,22 +519,20 @@ theorem isOraclePPTOn_coSim {msgLen : ℕ → ℕ}
     (initial := fun _ => initState) (growth := F.coSimGrowth msgLen)
     (by fun_prop) (F.isOraclePPTOn_coSimStep hlen) (.const initState)
     (fun _ _ => True) (fun _ => trivial) (F.coSimGrowth_polyBounded hlen) ?_
-  · have hsetup : IsOraclePPTOn (encProd encUnary F.encDesc) encCOKeyPair
-        (fun p : ℕ × F.Desc => ProbOracleComp.sample (F.coSetupProb p.1 p.2)) :=
-      F.isPPTOn_coSetupProb.isOraclePPTOn (Operation := Unit)
-    have hfst : ComputableInPolyTime
-        (fun p : SimCaller F × (Bool × COSimState) => p.2.1)
-        (encProd (encSimCaller F) (encProd encBool encCOSimState)) encBool := by fun_prop
-    exact (hsetup.bind_with (hrun.bind_with hfst.isOraclePPTOn)).of_eq fun _ => rfl
+  · have hsetup := F.isPPTOn_coSetupProb
+    unfold coSim
+    realize_ppt
   · intro caller req state _ result hres
     refine ⟨trivial, ?_⟩
     unfold coSimStep at hres
     dsimp only [coSimGrowth]
     split_ifs at hres with hro
-    · have h := coSimROStep_preserve (msgLen caller.1.1) req.2 state result hres; omega
+    · have h := coSimROStep_preserve (msgLen caller.1.1) req.2 state result hres
+      omega
     · have h := F.coSimOTStep_preserve (msgLen caller.1.1) caller.1.2 caller.2 req.2 state
         result hres
-      dsimp only at h; omega
+      dsimp only at h
+      omega
 
 /-! ### Game equivalence up to `BothQueried` -/
 
@@ -747,19 +547,19 @@ private theorem smul_ofBits_encNat_eq (d : F.Desc) {k₁ k₂ : ℕ}
   rw [← hB]
   simp only [encNat_apply, ofBits_bits, F.smul_encode, hk]
 
-private theorem coSubWord_of_isElem (d : F.Desc) (A : F.Carrier d) {w : List Bool}
+private theorem wordSub_of_isElem (d : F.Desc) (A : F.Carrier d) {w : List Bool}
     (hw : F.isElem (d, w) = true) :
-    F.isElem (d, F.coSubWord d w (F.encode d A)) = true := by
+    F.isElem (d, F.wordSub d w (F.encode d A)) = true := by
   rcases F.exists_decode_eq_some_of_isElem hw with ⟨B, _, hB⟩
-  rw [← hB, F.coSubWord_encode]
+  rw [← hB, F.wordSub_encode]
   exact F.isElem_encode d _
 
 private theorem coSenderKey_ne_of_ne_zero (d : F.Desc) {a : ZMod (F.order d)} (ha : a ≠ 0)
     {w : List Bool} (hw : F.isElem (d, w) = true) :
     F.smul (d, a.val, w) ≠
-      F.smul (d, a.val, F.coSubWord d w (F.encode d (a • F.generator d))) := by
+      F.smul (d, a.val, F.wordSub d w (F.encode d (a • F.generator d))) := by
   rcases F.exists_decode_eq_some_of_isElem hw with ⟨B, _, hB⟩
-  rw [← hB, F.coSubWord_encode, F.smul_encode, F.smul_encode, ZMod.natCast_zmod_val]
+  rw [← hB, F.wordSub_encode, F.smul_encode, F.smul_encode, ZMod.natCast_zmod_val]
   intro heq
   have hgrp : a • B = a • (B - a • F.generator d) := F.encode_injective d heq
   have hzero : a • (a • F.generator d) = 0 := by
@@ -821,7 +621,7 @@ private noncomputable def coFnRealHandler (msgLen : ℕ) (d : F.Desc) (a : ZMod 
     PMF.pure ([], st)
   else if F.isElem (d, req.2) then
     let k0 := F.smul (d, a.val, req.2)
-    let k1 := F.smul (d, a.val, F.coSubWord d req.2 (F.encode d (a • F.generator d)))
+    let k1 := F.smul (d, a.val, F.wordSub d req.2 (F.encode d (a • F.generator d)))
     (coFnLazyStep msgLen k0 st.1).bind fun (pad0, t1) =>
       (coFnLazyStep msgLen k1 t1).bind fun (pad1, t2) =>
         PMF.pure (coSimEncCt (Cslib.BitString.listXor msgLen [pad0, m0])
@@ -847,16 +647,15 @@ private theorem coLazyROHandler_len (msgLen : ℕ) (u : Unit × List Bool)
   unfold coLazyROHandler at hx
   cases hf : c.find? (fun entry => entry.1 == u.2) with
   | none =>
-    simp only [hf, ProbComp.eval_bind, BitString.eval_sampleList, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hx
-    rcases hx with ⟨y, hy, rfl⟩
+    simp only [hf] at hx
+    supp_cases hx [BitString.eval_sampleList] with ⟨y, hy, rfl⟩
     refine ⟨BitString.length_of_mem_support_uniformList hy, fun e he => ?_⟩
     rcases List.mem_cons.mp he with rfl | he'
     · exact BitString.length_of_mem_support_uniformList hy
     · exact hc e he'
   | some entry =>
-    simp only [hf, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hx
-    rcases hx with rfl
+    simp only [hf] at hx
+    supp_cases hx
     exact ⟨hc entry (List.mem_of_find?_eq_some hf), hc⟩
 
 private theorem coRealHandler_roLenInv (msgLen : ℕ) (d : F.Desc) (keys : COKeyPair)
@@ -867,18 +666,11 @@ private theorem coRealHandler_roLenInv (msgLen : ℕ) (d : F.Desc) (keys : COKey
     ∀ e ∈ s'.roCache, e.2.length = msgLen := by
   unfold coRealHandler at hmem
   split_ifs at hmem with h1 h2
-  · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hmem
-    rcases hmem with ⟨r, hr, h⟩
-    cases h
+  · supp_cases hmem with ⟨r, hr, _, rfl⟩
     exact (coLazyROHandler_len msgLen ((), q.2) s.roCache hs hr).2
-  · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmem
-    cases hmem
+  · supp_cases hmem
     exact hs
-  · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hmem
-    rcases hmem with ⟨otRes, hot, h⟩
-    cases h
+  · supp_cases hmem with ⟨otRes, hot, _, rfl⟩
     rw [ProbOracleComp.eval_runState, ProbOracleComp.runWith_eq_run_interpret] at hot
     exact ProbOracleComp.run_interpret_invariant _ _
       (fun u c hc a s' hx => (coLazyROHandler_len msgLen u c hc hx).2) _ _ hs otRes.1 otRes.2 hot
@@ -913,16 +705,16 @@ private theorem coRealHandler_sim_fn (msgLen : ℕ) (d : F.Desc) (aNat : ℕ) (m
     have hk0 : F.smul (d, ofBits keys.secretKey, q.2) = F.smul (d, a.val, q.2) := by
       simpa only [keys, encNat_apply, ofBits_bits] using
         F.smul_ofBits_encNat_eq d (ZMod.natCast_zmod_val a).symm h3
-    have hk1 : F.smul (d, ofBits keys.secretKey, F.coSubWord d q.2 keys.publicKey) =
-        F.smul (d, a.val, F.coSubWord d q.2 (F.encode d (a • F.generator d))) := by
+    have hk1 : F.smul (d, ofBits keys.secretKey, F.wordSub d q.2 keys.publicKey) =
+        F.smul (d, a.val, F.wordSub d q.2 (F.encode d (a • F.generator d))) := by
       have hpk : keys.publicKey = F.encode d (a • F.generator d) := by
         simp [keys, a, F.smul_encode]
       rw [hpk]
       simpa only [keys, encNat_apply, ofBits_bits] using F.smul_ofBits_encNat_eq d
-        (ZMod.natCast_zmod_val a).symm (F.coSubWord_of_isElem d (a • F.generator d) h3)
+        (ZMod.natCast_zmod_val a).symm (F.wordSub_of_isElem d (a • F.generator d) h3)
     rw [hk0, hk1]
     set k0 := F.smul (d, a.val, q.2)
-    set k1 := F.smul (d, a.val, F.coSubWord d q.2 (F.encode d (a • F.generator d)))
+    set k1 := F.smul (d, a.val, F.wordSub d q.2 (F.encode d (a • F.generator d)))
     rw [← run_coLazyROHandler_map msgLen k0 s.roCache]
     simp only [PMF.bind_map]
     refine PMF.bind_congr_on_support _ _ _ fun x0 hx0 => ?_
@@ -941,10 +733,8 @@ private theorem advantage_coSenderRealGame_coRealUniformGame_le (setup : ℕ →
     Game.advantage (F.coSenderRealGame setup msgLen gen R n)
       (F.coRealUniformGame setup msgLen gen R n) ≤ 1 / 2 ^ n := by
   unfold coSenderRealGame coRealUniformGame coSetupProb Game.withSetup
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.eval_runState,
-    PMF.bind_bind, PMF.pure_bind]
-  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
-  refine Game.advantage_bind_le_nnreal (ProbComp.eval (gen n d)) _ _ fun msgs => ?_
+  simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.eval_runState, pmf_norm]
+  peel_binds d msgs
   have hrew : (ProbComp.eval (F.sampleExp n d)).bind (fun a =>
       (ProbOracleComp.runWith
         (fun q s => ProbComp.eval (F.coRealHandler (msgLen n) d
@@ -1003,12 +793,12 @@ private theorem coSimStep_eq_coKeysOfExp (msgLen : ℕ) (d : F.Desc) (a : ℕ) :
             (F.coKeysOfExp d (a : ZMod (F.order d))).publicKey := by
           simp [coKeysOfExp, F.smul_encode]
         have hk1 : F.smul (d, ofBits (encNat a),
-              F.coSubWord d w (F.smul (d, a, F.encode d (F.generator d)))) =
+              F.wordSub d w (F.smul (d, a, F.encode d (F.generator d)))) =
             F.smul (d, ofBits (encNat (a : ZMod (F.order d)).val),
-              F.coSubWord d w (F.coKeysOfExp d (a : ZMod (F.order d))).publicKey) := by
+              F.wordSub d w (F.coKeysOfExp d (a : ZMod (F.order d))).publicKey) := by
           rw [hpk]
           exact F.smul_ofBits_encNat_eq d (ZMod.natCast_zmod_val _).symm
-            (F.coSubWord_of_isElem d _ his)
+            (F.wordSub_of_isElem d _ his)
         simp only [hu, Bool.false_eq_true, ↓reduceIte, his]
         dsimp only [coKeysOfExp] at hk1 ⊢
         rw [hk0, hk1]
@@ -1022,12 +812,11 @@ private theorem advantage_coSimJointUniform_coSenderIdeal_le (setup : ℕ → PM
       (F.coSimJointUniformGame setup msgLen gen R n) ≤ 1 / 2 ^ n := by
   unfold coSenderIdealGame coSimJointUniformGame coSim coSetupProb Game.withSetup
   simp only [ProbComp.eval_bind, ProbComp.eval_pure]
-  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
-  refine Game.advantage_bind_le_nnreal (ProbComp.eval (gen n d)) _ _ fun msgs => ?_
+  peel_binds d msgs
   simp only [ProbOracleComp.eval_runState, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure,
     ProbOracleComp.runWith_run_interpret, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.bind_bind, PMF.pure_bind, PMF.bind_map, Function.comp_def]
+    pmf_norm, Function.comp_def]
   have hrew : (ProbComp.eval (F.sampleExp n d)).bind (fun a =>
       (ProbOracleComp.runWith
         (fun q state =>
@@ -1108,7 +897,7 @@ private noncomputable def coMatchedSimHandler (msgLen : ℕ) (d : F.Desc) (keys 
   else if !s.otUsed ∧ F.isElem (d, req.2) then
     let a := ofBits keys.secretKey
     let k0 := F.smul (d, a, req.2)
-    let k1 := F.smul (d, a, F.coSubWord d req.2 keys.publicKey)
+    let k1 := F.smul (d, a, F.wordSub d req.2 keys.publicKey)
     match coLookup s.roCache k0, coLookup s.roCache k1 with
     | some e0, some e1 =>
       PMF.pure (coSimEncCt (Cslib.BitString.listXor msgLen [e0, m0])
@@ -1131,9 +920,9 @@ private theorem coSimROFresh_otUsed_eq {msgLen : ℕ} {w : List Bool} {s : COSim
         (coSimROFresh msgLen w s) b).support) :
     s'.otUsed = s.otUsed := by
   simp only [coSimROFresh, liftSampleBits, ProbOracleComp.runWith_bind,
-    ProbOracleComp.runWith_sample, BitString.eval_sampleList, ProbOracleComp.runWith_pure,
-    PMF.bind_map, Function.comp_def, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hrun
-  rcases hrun with ⟨_, _, he⟩; cases he; rfl
+    ProbOracleComp.runWith_sample, BitString.eval_sampleList, ProbOracleComp.runWith_pure] at hrun
+  supp_cases hrun
+  rfl
 
 private theorem coSimROQueryPend_otUsed_eq {msgLen : ℕ} {w : List Bool} {s : COSimState}
     {c : Bool} {ct : List Bool} {p0 p1 : Option (List Bool × List Bool)}
@@ -1190,9 +979,8 @@ private theorem coSimROFresh_pend_pres (isZero : Bool) {msgLen : ℕ} {w : List 
     ∃ p, (if isZero then s'.pend0 else s'.pend1) = some p ∧
       (coLookup s'.roCache p.1).isSome = true := by
   simp only [coSimROFresh, liftSampleBits, ProbOracleComp.runWith_bind,
-    ProbOracleComp.runWith_sample, BitString.eval_sampleList, ProbOracleComp.runWith_pure,
-    PMF.bind_map, Function.comp_def, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hrun
-  rcases hrun with ⟨_, _, he⟩; cases he
+    ProbOracleComp.runWith_sample, BitString.eval_sampleList, ProbOracleComp.runWith_pure] at hrun
+  supp_cases hrun
   exact ⟨p, hp, by simpa [coLookup_cons, hne.symm] using hsome⟩
 
 private theorem coSimROStep_pend_pres (isZero : Bool) {msgLen : ℕ} {w : List Bool} {s : COSimState}
@@ -1274,9 +1062,8 @@ private theorem coSimJointHandler_bad_absorb (msgLen : ℕ) (d : F.Desc) (keys :
         have hcond : (st.1.otUsed && !st.1.otQueried) = false := by simp [hu, hoq]
         simp only [hl, Option.elim_none, hcond, Bool.false_eq_true, ↓reduceIte, coSimROFresh,
           liftSampleBits, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-          BitString.eval_sampleList, ProbOracleComp.runWith_pure, PMF.mem_support_bind_iff,
-          PMF.mem_support_pure_iff] at hrun
-        rcases hrun with ⟨_, _, he⟩; cases he
+          BitString.eval_sampleList, ProbOracleComp.runWith_pure] at hrun
+        supp_cases hrun
         exact ⟨hu', Or.inl ⟨hp0, hp1, hoq⟩⟩
     · exact ⟨hu', Or.inr (Or.inl (coSimROStep_pend_pres true hp0 hrun))⟩
     · exact ⟨hu', Or.inr (Or.inr (coSimROStep_pend_pres false hp1 hrun))⟩
@@ -1301,8 +1088,8 @@ private theorem coSimROFresh_inv {msgLen : ℕ} {w : List Bool} {s : COSimState}
   rcases hs with ⟨hrc, hp0, hp1, hne, hot, hoq⟩
   simp only [coSimROFresh, liftSampleBits, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_sample, BitString.eval_sampleList, ProbOracleComp.runWith_pure,
-    PMF.bind_map, Function.comp_def, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hrun
-  rcases hrun with ⟨ans, hans, he⟩; cases he
+    PMF.bind_map, Function.comp_def] at hrun
+  supp_cases hrun with ⟨ans, hans, ⟨rfl, rfl⟩, rfl⟩
   refine ⟨fun e he => ?_, hp0, hp1, hne, hot, hoq⟩
   rcases List.mem_cons.mp he with rfl | he'
   · exact BitString.length_of_mem_support_uniformList hans
@@ -1385,59 +1172,54 @@ private theorem coSimOTStep_inv {msgLen : ℕ} {d : F.Desc} {a : ZMod (F.order d
         (F.coSimOTStep msgLen d (F.coKeysOfExp d a) w s) b).support) :
     coSimInv msgLen (s', b') := by
   rcases hs with ⟨hrc, hp0, hp1, hne, hot, hoq⟩
+  have hpend (choose1 : Bool) (kFresh eKnown : List Bool)
+      (h : ((r, s'), b') ∈
+        (ProbOracleComp.runWith (fun q x => ProbComp.eval (coIdealOTHandler m0 m1 q x))
+          (coSimOTPend choose1 msgLen kFresh eKnown s) b).support) :
+      coSimInv msgLen (s', b') := by
+    cases b <;>
+      simp only [coSimOTPend, simQueryOT, coIdealOTHandler, liftSampleBits,
+        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+        ProbOracleComp.runWith_sample, BitString.eval_sampleList, ProbOracleComp.runWith_pure,
+        Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map,
+        PMF.bind_map, Function.comp_def] at h <;>
+      · supp_cases h with ⟨ct, hct, ⟨rfl, rfl⟩, rfl⟩
+        have hlen := BitString.length_of_mem_support_uniformList hct
+        cases choose1 <;> exact ⟨hrc, by simp [hlen], by simp [hlen], by simp, by simp, rfl⟩
   unfold coSimOTStep at hrun
   split_ifs at hrun with hu his
-  · simp only [ProbOracleComp.runWith_pure, PMF.support_pure, Set.mem_singleton_iff] at hrun
-    cases hrun; exact ⟨hrc, hp0, hp1, hne, hot, hoq⟩
+  · simp only [ProbOracleComp.runWith_pure] at hrun
+    supp_cases hrun
+    exact ⟨hrc, hp0, hp1, hne, hot, hoq⟩
   · have huf : s.otUsed = false := Bool.eq_false_iff.mpr hu
     have hk_ne : F.smul (d, ofBits (F.coKeysOfExp d a).secretKey, w) ≠
         F.smul (d, ofBits (F.coKeysOfExp d a).secretKey,
-          F.coSubWord d w (F.coKeysOfExp d a).publicKey) := by
+          F.wordSub d w (F.coKeysOfExp d a).publicKey) := by
       simpa only [coKeysOfExp, encNat_apply, ofBits_bits] using
         F.coSenderKey_ne_of_ne_zero d ha his
     cases hl0 : coLookup s.roCache (F.smul (d, ofBits (F.coKeysOfExp d a).secretKey, w)) <;>
       cases hl1 : coLookup s.roCache (F.smul (d, ofBits (F.coKeysOfExp d a).secretKey,
-        F.coSubWord d w (F.coKeysOfExp d a).publicKey)) <;>
+        F.wordSub d w (F.coKeysOfExp d a).publicKey)) <;>
       simp only [hl0, hl1, Option.elim_none, Option.elim_some] at hrun
     · simp only [coSimOTFresh, liftSampleBits, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_sample, BitString.eval_sampleList, ProbOracleComp.runWith_pure,
-        PMF.bind_map, Function.comp_def, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hrun
-      rcases hrun with ⟨_, h0, _, h1, he⟩; cases he
-      refine ⟨hrc, fun p hp => ?_, fun p hp => ?_, fun p0 p1 h0 h1 => ?_,
-        fun h => absurd h (by simp), hoq.symm.trans (hot huf).2.2 |>.symm⟩
-      · cases hp; exact BitString.length_of_mem_support_uniformList h0
-      · cases hp; exact BitString.length_of_mem_support_uniformList h1
-      · cases h0; cases h1; exact hk_ne
-    · cases b <;>
-        simp only [coSimOTPend, simQueryOT, coIdealOTHandler, liftSampleBits,
-          ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-          ProbOracleComp.runWith_sample, BitString.eval_sampleList, ProbOracleComp.runWith_pure,
-          Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
-          PMF.bind_map, Function.comp_def, PMF.mem_support_bind_iff,
-          PMF.mem_support_pure_iff] at hrun <;>
-        · rcases hrun with ⟨_, h0, he⟩; cases he
-          refine ⟨hrc, fun p hp => ?_, by simp, by simp, fun h => absurd h (by simp), rfl⟩
-          cases hp; exact BitString.length_of_mem_support_uniformList h0
-    · cases b <;>
-        simp only [coSimOTPend, simQueryOT, coIdealOTHandler, liftSampleBits,
-          ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-          ProbOracleComp.runWith_sample, BitString.eval_sampleList, ProbOracleComp.runWith_pure,
-          Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
-          PMF.bind_map, Function.comp_def, PMF.mem_support_bind_iff,
-          PMF.mem_support_pure_iff] at hrun <;>
-        · rcases hrun with ⟨_, h1, he⟩; cases he
-          refine ⟨hrc, by simp, fun p hp => ?_, by simp, fun h => absurd h (by simp), rfl⟩
-          cases hp; exact BitString.length_of_mem_support_uniformList h1
+        ProbOracleComp.runWith_sample, BitString.eval_sampleList,
+        ProbOracleComp.runWith_pure, PMF.bind_map, Function.comp_def] at hrun
+      supp_cases hrun with ⟨c0, h0, c1, h1, ⟨rfl, rfl⟩, rfl⟩
+      have hlen0 := BitString.length_of_mem_support_uniformList h0
+      have hlen1 := BitString.length_of_mem_support_uniformList h1
+      exact ⟨hrc, by simp [hlen0], by simp [hlen1], by simp [hk_ne],
+        by simp, hoq.symm.trans (hot huf).2.2 |>.symm⟩
+    · exact hpend true _ _ hrun
+    · exact hpend false _ _ hrun
     · cases b <;>
         simp only [coSimOTBothCached, simQueryOT, coIdealOTHandler, ProbOracleComp.runWith_bind,
           ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-          Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
-          PMF.support_pure, Set.mem_singleton_iff] at hrun <;>
-        · cases hrun
-          exact ⟨hrc, by simp, by simp, by simp, fun h => absurd h (by simp), rfl⟩
-  · simp only [ProbOracleComp.runWith_pure, PMF.support_pure, Set.mem_singleton_iff] at hrun
-    cases hrun
-    exact ⟨hrc, by simp, by simp, by simp, fun h => absurd h (by simp), hoq⟩
+          Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure] at hrun <;>
+        · supp_cases hrun
+          exact ⟨hrc, by simp, by simp, by simp, by simp, rfl⟩
+  · simp only [ProbOracleComp.runWith_pure] at hrun
+    supp_cases hrun
+    exact ⟨hrc, by simp, by simp, by simp, by simp, hoq⟩
 
 private theorem coSimJointHandler_inv_preserve {msgLen : ℕ} {d : F.Desc}
     {a : ZMod (F.order d)} (ha : a ≠ 0) {m0 m1 : List Bool}
@@ -1469,9 +1251,8 @@ private theorem coSimJoint_fresh_pend_bad (isZero : Bool) {msgLen : ℕ} {d : F.
   unfold coSimJointHandler coSimStep at hmem
   simp only [hq, ↓reduceIte, coSimROStep, hl, Option.elim_none, hcond, Bool.false_eq_true,
     ↓reduceIte, coSimROFresh, liftSampleBits, ProbOracleComp.runWith_bind,
-    ProbOracleComp.runWith_sample, BitString.eval_sampleList, ProbOracleComp.runWith_pure,
-    PMF.mem_support_map_iff, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hmem
-  rcases hmem with ⟨⟨⟨r, s'⟩, b'⟩, ⟨y, _, hy⟩, he⟩; cases hy; cases he
+    ProbOracleComp.runWith_sample, BitString.eval_sampleList, ProbOracleComp.runWith_pure] at hmem
+  supp_cases hmem
   have hqp : p.1 = q.2 := (beq_iff_eq.mp heq).symm
   cases isZero
   · exact ⟨hu, Or.inr (Or.inr ⟨p, hp, by simp [coLookup_cons, hqp]⟩)⟩
@@ -1542,7 +1323,7 @@ private theorem coSimJointHandler_agree_matched_ot {msgLen : ℕ} {d : F.Desc} {
       | none => rfl
       | some e0 =>
         cases hl1 : coLookup st.1.roCache
-            (F.smul (d, ofBits keys.secretKey, F.coSubWord d w keys.publicKey)) with
+            (F.smul (d, ofBits keys.secretKey, F.wordSub d w keys.publicKey)) with
         | none => rfl
         | some e1 =>
           have hbad : coBad (⟨st.1.roCache, true, none, none, true⟩ : COSimState) :=
@@ -1658,9 +1439,16 @@ private theorem coSimTable_cons_none {msgLen : ℕ} {m0 m1 : List Bool} {s : COS
   unfold coSimTable
   cases hp0 : s.pend0 <;> cases hp1 : s.pend1 <;> simp only [Option.elim_none, Option.elim_some]
   · exact hl
-  · rw [Function.update_of_ne (h1 _ hp1), hl]
-  · rw [Function.update_of_ne (h0 _ hp0), hl]
-  · rw [Function.update_of_ne (h1 _ hp1), Function.update_of_ne (h0 _ hp0), hl]
+  · have := h1 _ hp1
+    update_simp
+    exact hl
+  · have := h0 _ hp0
+    update_simp
+    exact hl
+  · have := h0 _ hp0
+    have := h1 _ hp1
+    update_simp
+    exact hl
 
 private theorem coSimTable_cons_update {msgLen : ℕ} {m0 m1 : List Bool} {s : COSimState}
     {w ans : List Bool} (u : Bool)
@@ -1773,9 +1561,40 @@ private theorem coSimJointHandler_roFresh_mem {msgLen : ℕ} {d : F.Desc} {keys 
       · simpa [hcond] using hr
   simp only [coSimROFresh, liftSampleBits, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_sample, BitString.eval_sampleList, ProbOracleComp.runWith_pure,
-    PMF.bind_map, Function.comp_def, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hfresh
-  rcases hfresh with ⟨y, hy, hy'⟩; cases hy'
+    PMF.bind_map, Function.comp_def] at hfresh
+  supp_cases hfresh with ⟨y, hy, ⟨rfl, rfl⟩, rfl⟩
   exact ⟨rfl, BitString.length_of_mem_support_uniformList hy⟩
+
+private theorem coMatchedInv_cons_pend (isZero : Bool) {msgLen : ℕ} {m0 m1 : List Bool}
+    {s : COSimState} {b : Bool} {p : List Bool × List Bool}
+    (hst : coMatchedInv msgLen m0 m1 (s, b)) (hu : s.otUsed = true)
+    (hp : (if isZero then s.pend0 else s.pend1) = some p) :
+    coMatchedInv msgLen m0 m1
+      (⟨(p.1, BitString.listXor msgLen [p.2, if isZero then m0 else m1]) :: s.roCache,
+        s.otUsed, s.pend0, s.pend1, s.otQueried⟩, b) := by
+  rcases hst with ⟨⟨hrc, hp0, hp1, hne, hot, hoq⟩, hm0, hm1⟩
+  have hrc' : ∀ e ∈ (p.1, BitString.listXor msgLen [p.2, if isZero then m0 else m1]) :: s.roCache,
+      e.2.length = msgLen := fun e he =>
+    (List.mem_cons.mp he).elim (fun h => h ▸ BitString.length_listXor _ _) (hrc e)
+  refine ⟨⟨hrc', hp0, hp1, hne, fun h => absurd h (by simp [hu]), hoq⟩, ?_, ?_⟩
+  · intro q v hq hv
+    cases isZero <;> simp only [↓reduceIte, Bool.false_eq_true] at hp hv ⊢
+    · rw [coLookup_cons, Function.update_of_ne (hne q p hq hp)] at hv
+      exact hm0 q v hq hv
+    · rw [hp] at hq
+      cases hq
+      rw [coLookup_cons, Function.update_self] at hv
+      cases hv
+      rfl
+  · intro q v hq hv
+    cases isZero <;> simp only [↓reduceIte, Bool.false_eq_true] at hp hv ⊢
+    · rw [hp] at hq
+      cases hq
+      rw [coLookup_cons, Function.update_self] at hv
+      cases hv
+      rfl
+    · rw [coLookup_cons, Function.update_of_ne (hne p q hp hq).symm] at hv
+      exact hm1 q v hq hv
 
 private theorem coMatchedSimHandler_inv_preserve_ro_queried {msgLen : ℕ} {d : F.Desc}
     {keys : COKeyPair} {m0 m1 w : List Bool} {st : COSimState × Bool}
@@ -1784,112 +1603,56 @@ private theorem coMatchedSimHandler_inv_preserve_ro_queried {msgLen : ℕ} {d : 
     {ans : List Bool} {st' : COSimState × Bool}
     (hmem : (ans, st') ∈ (F.coMatchedSimHandler msgLen d keys m0 m1 (true, w) st).support) :
     coMatchedInv msgLen m0 m1 st' := by
-  rcases hst with ⟨⟨hrc, hp0, hp1, hne, hot, hoq⟩, hm0, hm1⟩
-  have hu : st.1.otUsed = true := ((Bool.and_eq_true _ _).mp hcond).1
-  have hoq1 : st.1.otQueried = true := ((Bool.and_eq_true _ _).mp hcond).2
-  have hnot : (st.1.otUsed && !st.1.otQueried) = false := by simp [hu, hoq1]
+  rcases st with ⟨s, b⟩
+  have hu : s.otUsed = true := ((Bool.and_eq_true _ _).mp hcond).1
+  have hoq1 : s.otQueried = true := ((Bool.and_eq_true _ _).mp hcond).2
+  have hnot : (s.otUsed && !s.otQueried) = false := by simp [hu, hoq1]
   unfold coMatchedSimHandler at hmem
   simp only [↓reduceIte, hl, hcond] at hmem
-  by_cases hhit0 : ∃ p0, st.1.pend0 = some p0 ∧ (w == p0.1) = true
-  · rcases hhit0 with ⟨p0, h0, heq0⟩
-    simp only [h0, heq0, ↓reduceIte, PMF.mem_support_pure_iff] at hmem; cases hmem
-    refine ⟨⟨fun e he => ?_, fun p hp => hp0 p (h0.symm ▸ hp), fun p hp => hp1 p hp,
-      fun q0 q1 h0' h1' => hne q0 q1 (h0.symm ▸ h0') h1', fun h => absurd h (by simp [hu]), hoq⟩,
-      ?_, ?_⟩
-    · rcases List.mem_cons.mp he with rfl | he'
-      · exact BitString.length_listXor _ _
-      · exact hrc e he'
-    · intro p v hp hv; cases hp
-      rw [coLookup_cons, ← beq_iff_eq.mp heq0, Function.update_self] at hv; cases hv; rfl
-    · intro p v hp hv
-      have hne' : p.1 ≠ w := (beq_iff_eq.mp heq0) ▸ (hne p0 p h0 hp).symm
-      rw [coLookup_cons, Function.update_of_ne hne'] at hv
-      exact hm1 p v hp hv
-  · have hne0 : ∀ p0, st.1.pend0 = some p0 → w ≠ p0.1 := fun p0 h0 hw =>
-      hhit0 ⟨p0, h0, beq_iff_eq.mpr hw⟩
-    have hmem1 : (ans, st') ∈ (match st.1.pend1 with
+  by_cases hhit0 : ∃ p0, s.pend0 = some p0 ∧ w = p0.1
+  · rcases hhit0 with ⟨p0, h0, rfl⟩
+    simp only [h0, beq_self_eq_true, ↓reduceIte] at hmem
+    supp_cases hmem
+    simpa [h0] using coMatchedInv_cons_pend true hst hu h0
+  · have hne0 : ∀ p0, s.pend0 = some p0 → w ≠ p0.1 := fun p0 h0 hw => hhit0 ⟨p0, h0, hw⟩
+    have hmem1 : (ans, st') ∈ (match s.pend1 with
         | some p1 => if w == p1.1 then PMF.pure (BitString.listXor msgLen [p1.2, m1],
-            ((⟨(w, BitString.listXor msgLen [p1.2, m1]) :: st.1.roCache,
-              st.1.otUsed, st.1.pend0, st.1.pend1, st.1.otQueried⟩ : COSimState), st.2))
-          else F.coSimJointHandler msgLen d keys m0 m1 (true, w) st
-        | none => F.coSimJointHandler msgLen d keys m0 m1 (true, w) st).support := by
-      cases h0 : st.1.pend0 <;> simp only [h0] at hmem
+            ((⟨(w, BitString.listXor msgLen [p1.2, m1]) :: s.roCache,
+              s.otUsed, s.pend0, s.pend1, s.otQueried⟩ : COSimState), b))
+          else F.coSimJointHandler msgLen d keys m0 m1 (true, w) (s, b)
+        | none => F.coSimJointHandler msgLen d keys m0 m1 (true, w) (s, b)).support := by
+      cases h0 : s.pend0 <;> simp only [h0] at hmem
       · exact hmem
-      · have hbf : (w == _) = false := beq_false_of_ne (hne0 _ h0)
-        simpa [hbf] using hmem
-    by_cases hhit1 : ∃ p1, st.1.pend1 = some p1 ∧ (w == p1.1) = true
-    · rcases hhit1 with ⟨p1, h1, heq1⟩
-      simp only [h1, heq1, ↓reduceIte, PMF.mem_support_pure_iff] at hmem1; cases hmem1
-      refine ⟨⟨fun e he => ?_, fun p hp => hp0 p hp, fun p hp => hp1 p (h1.symm ▸ hp),
-        fun q0 q1 h0' h1' => hne q0 q1 h0' (h1.symm ▸ h1'), fun h => absurd h (by simp [hu]), hoq⟩,
-        ?_, ?_⟩
-      · rcases List.mem_cons.mp he with rfl | he'
-        · exact BitString.length_listXor _ _
-        · exact hrc e he'
-      · intro p v hp hv
-        have hne' : p.1 ≠ w := (beq_iff_eq.mp heq1) ▸ (hne p p1 hp h1)
-        rw [coLookup_cons, Function.update_of_ne hne'] at hv
-        exact hm0 p v hp hv
-      · intro p v hp hv; cases hp
-        rw [coLookup_cons, ← beq_iff_eq.mp heq1, Function.update_self] at hv; cases hv; rfl
-    · have hne1 : ∀ p1, st.1.pend1 = some p1 → w ≠ p1.1 := fun p1 h1 hw =>
-        hhit1 ⟨p1, h1, beq_iff_eq.mpr hw⟩
+      · simpa [beq_false_of_ne (hne0 _ h0)] using hmem
+    by_cases hhit1 : ∃ p1, s.pend1 = some p1 ∧ w = p1.1
+    · rcases hhit1 with ⟨p1, h1, rfl⟩
+      simp only [h1, beq_self_eq_true, ↓reduceIte] at hmem1
+      supp_cases hmem1
+      simpa [h1] using coMatchedInv_cons_pend false hst hu h1
+    · have hne1 : ∀ p1, s.pend1 = some p1 → w ≠ p1.1 := fun p1 h1 hw => hhit1 ⟨p1, h1, hw⟩
       have hmem2 : (ans, st') ∈
-          (F.coSimJointHandler msgLen d keys m0 m1 (true, w) st).support := by
-        cases h1 : st.1.pend1 <;> simp only [h1] at hmem1
+          (F.coSimJointHandler msgLen d keys m0 m1 (true, w) (s, b)).support := by
+        cases h1 : s.pend1 <;> simp only [h1] at hmem1
         · exact hmem1
         · simpa [beq_false_of_ne (hne1 _ h1)] using hmem1
-      rcases st with ⟨s, b⟩
       rcases F.coSimJointHandler_roFresh_mem hl (Or.inl hnot) hmem2 with ⟨rfl, hans⟩
-      exact coMatchedInv_cons_roFresh ⟨⟨hrc, hp0, hp1, hne, hot, hoq⟩, hm0, hm1⟩ hans hne0 hne1
+      exact coMatchedInv_cons_roFresh hst hans hne0 hne1
 
-private theorem coMatchedSimHandler_inv_ro_pend1 {msgLen : ℕ} {d : F.Desc}
-    {keys : COKeyPair} {m0 m1 : List Bool} {s : COSimState} {b : Bool} {p1 : List Bool × List Bool}
-    (hst : coMatchedInv msgLen m0 m1 (s, b)) (hl : coLookup s.roCache p1.1 = none)
-    (hcond : (s.otUsed && s.otQueried) = false) (h1 : s.pend1 = some p1)
-    (hne0 : ∀ p0, s.pend0 = some p0 → p1.1 ≠ p0.1)
-    {ans : List Bool} {st' : COSimState × Bool}
-    (hmem' : (ans, st') ∈
-      (F.coSimJointHandler msgLen d keys m0 m1 (true, p1.1) (s, b)).support) :
-    coMatchedInv msgLen m0 m1 st' := by
-  rcases hst with ⟨⟨hrc, hp0, hp1, hne, hot, hoq⟩, hm0, hm1⟩
-  have hsinv : coSimInv msgLen st' := by
-    unfold coSimJointHandler coSimStep at hmem'
-    simp only [↓reduceIte, PMF.mem_support_map_iff] at hmem'
-    rcases hmem' with ⟨⟨⟨_, _⟩, _⟩, hr, he⟩; cases he
-    exact coSimROStep_inv ⟨hrc, hp0, hp1, hne, hot, hoq⟩ hr
-  have hu : s.otUsed = true := by
-    by_contra hnu
-    obtain ⟨_, hn1, _⟩ := hot (Bool.eq_false_iff.mpr hnu)
-    rw [hn1] at h1; cases h1
-  have hoq0 : s.otQueried = false := by simpa [hu] using hcond
-  have hb : b = false := hoq.symm.trans hoq0
-  subst hb
-  unfold coSimJointHandler coSimStep coSimROStep at hmem'
-  simp only [ite_true, hl, Option.elim_none, hu, hoq0, Bool.not_false,
-    Bool.and_self, h1, Option.elim_some, beq_self_eq_true] at hmem'
-  have hev : st'.1 =
-      ⟨(p1.1, BitString.listXor msgLen [p1.2, List.take msgLen m1]) :: s.roCache,
-        s.otUsed, s.pend0, none, true⟩ := by
-    cases h0 : s.pend0 with
-    | none =>
-      simp only [h0, Option.elim_none, coSimROQueryPend, simQueryOT, coIdealOTHandler,
-        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-        ProbOracleComp.runWith_pure, Bool.false_eq_true, ite_true, ite_false,
-        ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, Prod.map, id_eq, PMF.support_pure,
-        Set.mem_singleton_iff] at hmem'
-      cases hmem'; simp
-    | some p0 =>
-      simp only [h0, Option.elim_some, beq_false_of_ne (hne0 _ h0), Bool.false_eq_true,
-        ↓reduceIte, coSimROQueryPend, simQueryOT, coIdealOTHandler,
-        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-        ProbOracleComp.runWith_pure, ProbComp.eval_pure, PMF.pure_map,
-        PMF.pure_bind, Prod.map, id_eq, PMF.support_pure, Set.mem_singleton_iff] at hmem'
-      cases hmem'; simp
-  refine ⟨hsinv, fun p v hp hv => ?_, by simp [hev]⟩
-  rw [hev] at hv hp; dsimp only at hv hp
-  rw [coLookup_cons, Function.update_of_ne (hne p p1 hp h1)] at hv
-  exact hm0 p v hp hv
+private theorem coSimROStep_eq_queryPend_of_hit (isZero : Bool) {msgLen : ℕ} {s : COSimState}
+    {p : List Bool × List Bool} (hl : coLookup s.roCache p.1 = none)
+    (hu : s.otUsed = true) (hoq : s.otQueried = false)
+    (hp : (if isZero then s.pend0 else s.pend1) = some p)
+    (hne0 : isZero = false → ∀ p0, s.pend0 = some p0 → p.1 ≠ p0.1) :
+    coSimROStep msgLen p.1 s =
+      coSimROQueryPend msgLen p.1 s (!isZero) p.2
+        (if isZero then none else s.pend0) (if isZero then s.pend1 else none) := by
+  unfold coSimROStep
+  simp only [hl, Option.elim_none, hu, hoq, Bool.not_false, Bool.and_self, ↓reduceIte]
+  cases isZero <;> simp only [↓reduceIte, Bool.false_eq_true] at hp hne0 ⊢
+  · cases h0 : s.pend0 with
+    | none => simp [hp]
+    | some p0 => simp [hp, hne0 trivial p0 h0]
+  · simp [hp]
 
 private theorem coMatchedSimHandler_inv_preserve_ro_unqueried {msgLen : ℕ} {d : F.Desc}
     {keys : COKeyPair} {m0 m1 w : List Bool} {st : COSimState × Bool}
@@ -1899,39 +1662,50 @@ private theorem coMatchedSimHandler_inv_preserve_ro_unqueried {msgLen : ℕ} {d 
     (hmem : (ans, st') ∈ (F.coMatchedSimHandler msgLen d keys m0 m1 (true, w) st).support) :
     coMatchedInv msgLen m0 m1 st' := by
   have hmem' : (ans, st') ∈ (F.coSimJointHandler msgLen d keys m0 m1 (true, w) st).support := by
-    unfold coMatchedSimHandler at hmem; simpa [hl, hcond] using hmem
+    unfold coMatchedSimHandler at hmem
+    simpa [hl, hcond] using hmem
   rcases st with ⟨s, b⟩
-  rcases hst with ⟨⟨hrc, hp0, hp1, hne, hot, hoq⟩, hm0, hm1⟩
+  rcases hst with ⟨hsim, hm0, hm1⟩
   have hsinv : coSimInv msgLen st' := by
     unfold coSimJointHandler coSimStep at hmem'
-    simp only [↓reduceIte, PMF.mem_support_map_iff] at hmem'
-    rcases hmem' with ⟨⟨⟨_, _⟩, _⟩, hr, he⟩; cases he
-    exact coSimROStep_inv ⟨hrc, hp0, hp1, hne, hot, hoq⟩ hr
-  by_cases hhit0 : ∃ p0, s.pend0 = some p0 ∧ w = p0.1
-  · rcases hhit0 with ⟨p0, h0, rfl⟩
+    simp only [↓reduceIte] at hmem'
+    supp_cases hmem' with ⟨⟨⟨r, s'⟩, b'⟩, hx, _, rfl⟩
+    exact coSimROStep_inv hsim hx
+  have hpend_case (isZero : Bool) {p : List Bool × List Bool}
+      (hp : (if isZero then s.pend0 else s.pend1) = some p) (hw : w = p.1)
+      (hne0 : isZero = false → ∀ p0, s.pend0 = some p0 → p.1 ≠ p0.1) :
+      coMatchedInv msgLen m0 m1 st' := by
+    subst hw
     have hu : s.otUsed = true := by
-      by_contra hnu; obtain ⟨hn0, _⟩ := hot (Bool.eq_false_iff.mpr hnu); rw [hn0] at h0; cases h0
+      by_contra hnu
+      obtain ⟨hn0, hn1, _⟩ := hsim.2.2.2.2.1 (Bool.eq_false_iff.mpr hnu)
+      cases isZero <;> simp_all
     have hoq0 : s.otQueried = false := by simpa [hu] using hcond
-    unfold coSimJointHandler coSimStep coSimROStep at hmem'
+    have hstep := coSimROStep_eq_queryPend_of_hit isZero (msgLen := msgLen) hl hu hoq0 hp hne0
+    unfold coSimJointHandler coSimStep at hmem'
+    simp only [↓reduceIte, hstep] at hmem'
     cases b <;>
-      simp only [ite_true, ite_false, hl, Option.elim_none, hu, hoq0, Bool.not_false,
-        Bool.and_self, h0, Option.elim_some, beq_self_eq_true, coSimROQueryPend, simQueryOT,
-        coIdealOTHandler, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-        ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, Bool.false_eq_true,
-        ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, Prod.map, id_eq,
-        PMF.support_pure, Set.mem_singleton_iff] at hmem' <;>
-      · cases hmem'
-        refine ⟨hsinv, by simp, fun p v hp hv => ?_⟩
-        rw [coLookup_cons, Function.update_of_ne (hne p0 p h0 hp).symm] at hv
-        exact hm1 p v hp hv
+      simp only [coSimROQueryPend, simQueryOT, coIdealOTHandler, ProbOracleComp.runWith_bind,
+        ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
+        Bool.false_eq_true, ite_true, ite_false, ProbComp.eval_pure] at hmem' <;>
+      · supp_cases hmem'
+        cases isZero <;> simp only [↓reduceIte, Bool.false_eq_true] at hp
+        · refine ⟨hsinv, fun q v hq hv => ?_, by simp⟩
+          rw [coLookup_cons, Function.update_of_ne (hsim.2.2.2.1 q p hq hp)] at hv
+          exact hm0 q v hq hv
+        · refine ⟨hsinv, by simp, fun q v hq hv => ?_⟩
+          rw [coLookup_cons, Function.update_of_ne (hsim.2.2.2.1 p q hp hq).symm] at hv
+          exact hm1 q v hq hv
+  by_cases hhit0 : ∃ p0, s.pend0 = some p0 ∧ w = p0.1
+  · rcases hhit0 with ⟨p0, h0, hw⟩
+    exact hpend_case true h0 hw fun h => by cases h
   · have hne0 : ∀ p0, s.pend0 = some p0 → w ≠ p0.1 := fun p0 h0 hw => hhit0 ⟨p0, h0, hw⟩
     by_cases hhit1 : ∃ p1, s.pend1 = some p1 ∧ w = p1.1
-    · rcases hhit1 with ⟨p1, h1, rfl⟩
-      exact F.coMatchedSimHandler_inv_ro_pend1 ⟨⟨hrc, hp0, hp1, hne, hot, hoq⟩, hm0, hm1⟩
-        hl hcond h1 hne0 hmem'
+    · rcases hhit1 with ⟨p1, h1, hw⟩
+      exact hpend_case false h1 hw fun _ p0 h0 => hw ▸ hne0 p0 h0
     · have hne1 : ∀ p1, s.pend1 = some p1 → w ≠ p1.1 := fun p1 h1 hw => hhit1 ⟨p1, h1, hw⟩
       rcases F.coSimJointHandler_roFresh_mem hl (Or.inr ⟨hne0, hne1⟩) hmem' with ⟨rfl, hans⟩
-      exact coMatchedInv_cons_roFresh ⟨⟨hrc, hp0, hp1, hne, hot, hoq⟩, hm0, hm1⟩ hans hne0 hne1
+      exact coMatchedInv_cons_roFresh ⟨hsim, hm0, hm1⟩ hans hne0 hne1
 
 private theorem coMatchedSimHandler_inv_preserve_ro {msgLen : ℕ} {d : F.Desc} {keys : COKeyPair}
     {m0 m1 : List Bool} {w : List Bool} {st : COSimState × Bool}
@@ -1958,53 +1732,48 @@ private theorem coMatchedSimHandler_inv_preserve_ot_active {msgLen : ℕ} {d : F
     coMatchedInv msgLen m0 m1 st' := by
   rcases hst with ⟨hinv, _, _⟩
   have hcond : (!s.otUsed ∧ F.isElem (d, w)) := ⟨by simp [hu], his⟩
+  have hpend_inv (choose1 : Bool) (kFresh eKnown : List Bool)
+      (hinv' : coSimInv msgLen st') (hk : coLookup s.roCache kFresh = none)
+      (hm : (ans, st') ∈ ((ProbOracleComp.runWith
+        (fun q b => ProbComp.eval (coIdealOTHandler m0 m1 q b))
+        (coSimOTPend choose1 msgLen kFresh eKnown s) b).map
+        fun ⟨⟨r, s'⟩, b'⟩ => (r, (s', b'))).support) :
+      coMatchedInv msgLen m0 m1 st' := by
+    cases b <;>
+      simp only [coSimOTPend, simQueryOT, coIdealOTHandler, liftSampleBits,
+        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+        ProbOracleComp.runWith_sample, BitString.eval_sampleList, ProbOracleComp.runWith_pure,
+        Bool.false_eq_true, ite_true, ite_false, ProbComp.eval_pure] at hm <;>
+      · supp_cases hm
+        cases choose1
+        · exact ⟨hinv', by simp, fun p v hp hv => by cases hp; simp [hk] at hv⟩
+        · exact ⟨hinv', fun p v hp hv => by cases hp; simp [hk] at hv, by simp⟩
   unfold coMatchedSimHandler at hmem
   simp only [Bool.false_eq_true, ↓reduceIte, hcond, and_self] at hmem
   cases hl0 : coLookup s.roCache (F.smul (d, ofBits (F.coKeysOfExp d a).secretKey, w)) <;>
     cases hl1 : coLookup s.roCache (F.smul (d, ofBits (F.coKeysOfExp d a).secretKey,
-      F.coSubWord d w (F.coKeysOfExp d a).publicKey)) <;>
+      F.wordSub d w (F.coKeysOfExp d a).publicKey)) <;>
     simp only [hl0, hl1] at hmem
   · have hinv' := F.coSimJointHandler_inv_preserve ha (false, w) (s, b) hinv ans st' hmem
     unfold coSimJointHandler coSimStep coSimOTStep at hmem
     simp only [Bool.false_eq_true, ↓reduceIte, hu, his, hl0, hl1, Option.elim_none,
       coSimOTFresh, liftSampleBits, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-      BitString.eval_sampleList, ProbOracleComp.runWith_pure, PMF.bind_map, Function.comp_def,
-      PMF.mem_support_map_iff, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hmem
-    rcases hmem with ⟨⟨⟨_, _⟩, _⟩, ⟨_, _, _, _, hr'⟩, he⟩; cases hr'; cases he
-    exact ⟨hinv', fun p v hp hv => by cases hp; simp_all, fun p v hp hv => by cases hp; simp_all⟩
+      BitString.eval_sampleList, ProbOracleComp.runWith_pure] at hmem
+    supp_cases hmem
+    exact ⟨hinv', fun p v hp hv => by cases hp; simp [hl0] at hv,
+      fun p v hp hv => by cases hp; simp [hl1] at hv⟩
   · have hinv' := F.coSimJointHandler_inv_preserve ha (false, w) (s, b) hinv ans st' hmem
-    have hpend : st'.1.pend1 = none ∧
-        ∀ p, st'.1.pend0 = some p → coLookup st'.1.roCache p.1 = none := by
-      unfold coSimJointHandler coSimStep coSimOTStep at hmem
-      cases b <;>
-        simp only [Bool.false_eq_true, ite_true, ite_false, hu, his, hl0, hl1, Option.elim_none,
-          Option.elim_some, coSimOTPend, simQueryOT, coIdealOTHandler, liftSampleBits,
-          ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-          ProbOracleComp.runWith_sample, BitString.eval_sampleList, ProbOracleComp.runWith_pure,
-          ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, PMF.bind_map, Function.comp_def,
-          PMF.mem_support_map_iff, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hmem <;>
-        · rcases hmem with ⟨⟨⟨_, _⟩, _⟩, ⟨_, _, hr'⟩, he⟩; cases hr'; cases he
-          exact ⟨rfl, fun p hp => by cases hp; simp_all⟩
-    exact ⟨hinv', fun p v hp hv => by simpa [hv] using hpend.2 p hp,
-      fun p _ hp => by simp [hpend.1] at hp⟩
+    unfold coSimJointHandler coSimStep coSimOTStep at hmem
+    simp only [Bool.false_eq_true, ↓reduceIte, hu, his, hl0, hl1, Option.elim_none,
+      Option.elim_some] at hmem
+    exact hpend_inv true _ _ hinv' hl0 hmem
   · have hinv' := F.coSimJointHandler_inv_preserve ha (false, w) (s, b) hinv ans st' hmem
-    have hpend : st'.1.pend0 = none ∧
-        ∀ p, st'.1.pend1 = some p → coLookup st'.1.roCache p.1 = none := by
-      unfold coSimJointHandler coSimStep coSimOTStep at hmem
-      cases b <;>
-        simp only [Bool.false_eq_true, ite_true, ite_false, hu, his, hl0, hl1, Option.elim_none,
-          Option.elim_some, coSimOTPend, simQueryOT, coIdealOTHandler, liftSampleBits,
-          ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-          ProbOracleComp.runWith_sample, BitString.eval_sampleList, ProbOracleComp.runWith_pure,
-          ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, PMF.bind_map, Function.comp_def,
-          PMF.mem_support_map_iff, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hmem <;>
-        · rcases hmem with ⟨⟨⟨_, _⟩, _⟩, ⟨_, _, hr'⟩, he⟩; cases hr'; cases he
-          exact ⟨rfl, fun p hp => by cases hp; simp_all⟩
-    exact ⟨hinv', fun p _ hp => by simp [hpend.1] at hp,
-      fun p v hp hv => by simpa [hv] using hpend.2 p hp⟩
-  · simp only [PMF.mem_support_pure_iff] at hmem; cases hmem
-    exact ⟨⟨hinv.1, by simp, by simp, by simp, fun h => absurd h (by simp), rfl⟩,
-      by simp, by simp⟩
+    unfold coSimJointHandler coSimStep coSimOTStep at hmem
+    simp only [Bool.false_eq_true, ↓reduceIte, hu, his, hl0, hl1, Option.elim_none,
+      Option.elim_some] at hmem
+    exact hpend_inv false _ _ hinv' hl1 hmem
+  · supp_cases hmem
+    exact ⟨⟨hinv.1, by simp, by simp, by simp, by simp, rfl⟩, by simp, by simp⟩
 
 private theorem coMatchedSimHandler_inv_preserve_ot {msgLen : ℕ} {d : F.Desc}
     {a : ZMod (F.order d)} (ha : a ≠ 0) {m0 m1 w : List Bool} {st : COSimState × Bool}
@@ -2153,57 +1922,49 @@ private theorem coMatchedSimHandler_step_ro_unqueried {msgLen : ℕ} {d : F.Desc
   rcases hst with ⟨⟨_, _, _, hne, hot, hoq⟩, _, _⟩
   have hrw : F.coMatchedSimHandler msgLen d keys m0 m1 (true, w) st =
       F.coSimJointHandler msgLen d keys m0 m1 (true, w) st := by
-    unfold coMatchedSimHandler; simp [hl, hcond]
+    unfold coMatchedSimHandler
+    simp [hl, hcond]
   rw [hrw]
-  by_cases hhit0 : ∃ p0, st.1.pend0 = some p0 ∧ w = p0.1
-  · rcases hhit0 with ⟨p0, h0, rfl⟩
+  have hpend_step (isZero : Bool) {p : List Bool × List Bool}
+      (hp : (if isZero then st.1.pend0 else st.1.pend1) = some p) (hw : w = p.1)
+      (hne0 : isZero = false → ∀ p0, st.1.pend0 = some p0 → p.1 ≠ p0.1) :
+      (F.coSimJointHandler msgLen d keys m0 m1 (true, w) st).map
+          (fun (r, s') => (r, coCollapse msgLen m0 m1 s')) =
+        (coFnLazyStep msgLen w (coSimTable msgLen m0 m1 st.1)).map
+          fun p => (p.1, (p.2, st.1.otUsed)) := by
+    subst hw
     have hu : st.1.otUsed = true := by
-      by_contra hnu; obtain ⟨hn0, _⟩ := hot (Bool.eq_false_iff.mpr hnu); rw [hn0] at h0; cases h0
+      by_contra hnu
+      obtain ⟨hn0, hn1, _⟩ := hot (Bool.eq_false_iff.mpr hnu)
+      cases isZero <;> simp_all
     have hoq0 : st.1.otQueried = false := by simpa [hu] using hcond
-    have hbeq0 : (([] : List Bool) == [true]) = false := rfl
-    rw [coFnLazyStep, coSimTable_cons_pend0 h0 (fun p1 h1 => hne p0 p1 h0 h1) rfl]
-    unfold coSimJointHandler coSimStep coSimROStep coCollapse
-    simp only [↓reduceIte, hl, Option.elim_none, hu, hoq0, Bool.not_false, Bool.and_self, h0,
-      Option.elim_some, beq_self_eq_true, coSimROQueryPend, simQueryOT, coIdealOTHandler,
-      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-      ProbOracleComp.runWith_pure, hoq.symm.trans hoq0, Bool.false_eq_true, ProbComp.eval_pure,
-      PMF.pure_bind, PMF.pure_map, Prod.map, id_eq, hbeq0, List.take_of_length_le hm0Len.le]
-    exact congrArg PMF.pure (Prod.ext rfl (Prod.ext
-      (coSimTable_clear_pend0 h0 (fun p1 h1 => hne p0 p1 h0 h1) true true) rfl))
+    have hstep := coSimROStep_eq_queryPend_of_hit isZero (msgLen := msgLen) hl hu hoq0 hp hne0
+    unfold coSimJointHandler coSimStep coCollapse
+    simp only [↓reduceIte, hstep]
+    cases isZero <;> simp only [↓reduceIte, Bool.false_eq_true] at hp
+    · rw [coFnLazyStep, coSimTable_cons_pend1 hp rfl]
+      simp only [Bool.not_false, ↓reduceIte, coSimROQueryPend, simQueryOT, coIdealOTHandler,
+        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+        ProbOracleComp.runWith_pure, hoq.symm.trans hoq0, Bool.false_eq_true, ProbComp.eval_pure,
+        PMF.pure_bind, PMF.pure_map, Prod.map, id_eq, show ([true] == [true]) = true from rfl,
+        List.take_of_length_le hm1Len.le]
+      exact congrArg PMF.pure (Prod.ext rfl (Prod.ext
+        (coSimTable_clear_pend1 hp (fun q0 h => hne q0 p h hp) st.1.otUsed true) rfl))
+    · rw [coFnLazyStep, coSimTable_cons_pend0 hp (fun p1 h1 => hne p p1 hp h1) rfl]
+      simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, coSimROQueryPend, simQueryOT,
+        coIdealOTHandler, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+        ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, hoq.symm.trans hoq0,
+        ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map, Prod.map, id_eq,
+        show (([] : List Bool) == [true]) = false from rfl, List.take_of_length_le hm0Len.le]
+      exact congrArg PMF.pure (Prod.ext rfl (Prod.ext
+        (coSimTable_clear_pend0 hp (fun p1 h1 => hne p p1 hp h1) st.1.otUsed true) rfl))
+  by_cases hhit0 : ∃ p0, st.1.pend0 = some p0 ∧ w = p0.1
+  · rcases hhit0 with ⟨p0, h0, hw⟩
+    exact hpend_step true h0 hw fun h => by cases h
   · have hne0 : ∀ p0, st.1.pend0 = some p0 → w ≠ p0.1 := fun p0 h0 hw => hhit0 ⟨p0, h0, hw⟩
     by_cases hhit1 : ∃ p1, st.1.pend1 = some p1 ∧ w = p1.1
-    · rcases hhit1 with ⟨p1, h1, rfl⟩
-      have hu : st.1.otUsed = true := by
-        by_contra hnu; obtain ⟨_, hn1, _⟩ := hot (Bool.eq_false_iff.mpr hnu); simp [hn1] at h1
-      have hoq0 : st.1.otQueried = false := by simpa [hu] using hcond
-      have hbeq1 : ([true] == [true]) = true := rfl
-      rw [coFnLazyStep, coSimTable_cons_pend1 h1 rfl]
-      unfold coSimJointHandler coSimStep coSimROStep coCollapse
-      simp only [↓reduceIte, hl, Option.elim_none, hu, hoq0, Bool.not_false, Bool.and_self,
-        h1, Option.elim_some, beq_self_eq_true]
-      cases h0 : st.1.pend0 with
-      | none =>
-        simp only [Option.elim_none, coSimROQueryPend, simQueryOT, coIdealOTHandler,
-          ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-          ProbOracleComp.runWith_pure, hoq.symm.trans hoq0, Bool.false_eq_true, ite_false,
-          ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map, Prod.map, id_eq, hbeq1, ite_true,
-          List.take_of_length_le hm1Len.le]
-        have ht : coSimTable msgLen m0 m1
-            ⟨(p1.1, BitString.listXor msgLen [p1.2, m1]) :: st.1.roCache,
-              st.1.otUsed, none, none, true⟩ = coSimTable msgLen m0 m1 st.1 := by
-          simpa [h0] using coSimTable_clear_pend1 h1 (fun q0 h => hne q0 p1 h h1) st.1.otUsed true
-        exact congrArg PMF.pure (Prod.ext rfl (Prod.ext ht hu))
-      | some p0 =>
-        simp only [Option.elim_some, beq_false_of_ne (hne0 _ h0), Bool.false_eq_true, ↓reduceIte,
-          coSimROQueryPend, simQueryOT, coIdealOTHandler, ProbOracleComp.runWith_bind,
-          ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-          hoq.symm.trans hoq0, ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map,
-          Prod.map, id_eq, hbeq1, List.take_of_length_le hm1Len.le]
-        have ht : coSimTable msgLen m0 m1
-            ⟨(p1.1, BitString.listXor msgLen [p1.2, m1]) :: st.1.roCache,
-              st.1.otUsed, some p0, none, true⟩ = coSimTable msgLen m0 m1 st.1 := by
-          simpa [h0] using coSimTable_clear_pend1 h1 (fun q0 h => hne q0 p1 h h1) st.1.otUsed true
-        exact congrArg PMF.pure (Prod.ext rfl (Prod.ext ht hu))
+    · rcases hhit1 with ⟨p1, h1, hw⟩
+      exact hpend_step false h1 hw fun _ p0 h0 => hw ▸ hne0 p0 h0
     · have hne1 : ∀ p1, st.1.pend1 = some p1 → w ≠ p1.1 := fun p1 h1 hw => hhit1 ⟨p1, h1, hw⟩
       exact F.coSimJointHandler_roFresh_collapse hl hne0 hne1
 
@@ -2241,7 +2002,7 @@ private theorem coMatchedSimHandler_step_ot_active {msgLen : ℕ} {d : F.Desc}
         (fun (r, s') => (r, coCollapse msgLen m0 m1 s')) =
       F.coFnRealHandler msgLen d a m0 m1 (false, w) (coCollapse msgLen m0 m1 st) := by
   have hk_ne : F.smul (d, a.val, w) ≠
-      F.smul (d, a.val, F.coSubWord d w (F.encode d (a • F.generator d))) :=
+      F.smul (d, a.val, F.wordSub d w (F.encode d (a • F.generator d))) :=
     F.coSenderKey_ne_of_ne_zero d ha his
   have htbl : coSimTable msgLen m0 m1 st.1 = coLookup st.1.roCache := by simp [coSimTable, h0, h1]
   unfold coMatchedSimHandler coFnRealHandler; dsimp only [coCollapse]
@@ -2249,7 +2010,7 @@ private theorem coMatchedSimHandler_step_ot_active {msgLen : ℕ} {d : F.Desc}
     coKeysOfExp, encNat_apply, ofBits_bits]
   cases hl0 : coLookup st.1.roCache (F.smul (d, a.val, w)) <;>
     cases hl1 : coLookup st.1.roCache
-      (F.smul (d, a.val, F.coSubWord d w (F.encode d (a • F.generator d)))) <;>
+      (F.smul (d, a.val, F.wordSub d w (F.encode d (a • F.generator d)))) <;>
     simp only [hl0, coFnLazyStep]
   · simp only [hl0, hl1, ofBits_bits, Option.elim_none, coSimJointHandler, coSimStep,
       Bool.false_eq_true, ↓reduceIte, coSimOTStep, huf, his, coSimOTFresh, liftSampleBits,
@@ -2348,22 +2109,6 @@ private noncomputable def coSimBadOrZeroGame (setup : ℕ → PMF F.Desc) (msgLe
             (R n (encProd F.encDesc encBits (d, F.encode d (a • F.generator d))))
             (⟨[], false, none, none, false⟩, false)).map fun x => coBadBool x.2.1
 
-private theorem co_bind_apply_le_add_on_support {β : Type*} (μ : PMF β)
-    (game1 game2 err : β → Game)
-    (h : ∀ x ∈ μ.support, game1 x true ≤ game2 x true + err x true ∧
-      game2 x true ≤ game1 x true + err x true) :
-    (μ.bind game1) true ≤ (μ.bind game2) true + (μ.bind err) true ∧
-      (μ.bind game2) true ≤ (μ.bind game1) true + (μ.bind err) true := by
-  have hle (g1 g2 : β → Game) (hg : ∀ x ∈ μ.support, g1 x true ≤ g2 x true + err x true) :
-      (μ.bind g1) true ≤ (μ.bind g2) true + (μ.bind err) true := by
-    simp only [PMF.bind_apply, ← tsum_add]
-    refine tsum_le_tsum fun x => ?_
-    by_cases hx : x ∈ μ.support
-    · rw [← mul_add]; exact mul_le_mul_right (hg x hx) _
-    · have hz : μ x = 0 := by simpa [PMF.mem_support_iff] using hx
-      simp [hz]
-  exact ⟨hle game1 game2 fun x hx => (h x hx).1, hle game2 game1 fun x hx => (h x hx).2⟩
-
 private theorem advantage_coRealUniform_coSimJointUniform_le (setup : ℕ → PMF F.Desc)
     (msgLen : ℕ → ℕ) (gen : ℕ → F.Desc → ProbComp (List Bool × List Bool))
     (hgenLen : ∀ n d m, m ∈ (ProbComp.eval (gen n d)).support →
@@ -2374,47 +2119,51 @@ private theorem advantage_coRealUniform_coSimJointUniform_le (setup : ℕ → PM
       Game.succProbability (F.coSimBadOrZeroGame setup msgLen gen R n) := by
   unfold coRealUniformGame coSimJointUniformGame coSimBadOrZeroGame
   refine Game.advantage_bind_le_succProbability_bind (setup n) _ _ _ fun d => ?_
-  refine co_bind_apply_le_add_on_support (ProbComp.eval (gen n d)) _ _ _ fun msgs hmsgs => ?_
-  have ⟨hm0, hm1⟩ := hgenLen n d msgs hmsgs
-  refine co_bind_apply_le_add_on_support (PMF.uniformOfFintype (ZMod (F.order d))) _ _ _
-    fun a _ => ?_
-  by_cases ha : a = 0
-  · subst ha
-    simp only [↓reduceIte, PMF.pure_apply]
-    exact ⟨(PMF.coe_le_one _ true).trans (by simp), (PMF.coe_le_one _ true).trans (by simp)⟩
-  · simp only [ha, ↓reduceIte]
-    have hclose := ((F.closeTo_coSimJoint_coMatchedSim (msgLen n) d ha msgs.1 msgs.2
-      (R n (encProd F.encDesc encBits (d, F.encode d (a • F.generator d))))).map Prod.fst)
-    rw [F.runWith_coMatchedSim_eq_coFnReal ha hm0 hm1] at hclose
-    have hset : {x : Bool × COSimState × Bool | coBad x.2.1} =
-        {x : Bool × COSimState × Bool | coBadBool x.2.1 = true} := by
-      ext x; exact coBad_iff_coBadBool x.2.1
-    have hbad : (ProbOracleComp.runWith
-        (F.coSimJointHandler (msgLen n) d (F.coKeysOfExp d a) msgs.1 msgs.2)
-        (R n (encProd F.encDesc encBits (d, F.encode d (a • F.generator d))))
-        (⟨[], false, none, none, false⟩, false)).toOuterMeasure {x | coBad x.2.1} =
-        ((ProbOracleComp.runWith
+  have hpt : ∀ msgs ∈ (ProbComp.eval (gen n d)).support,
+      ∀ a ∈ (PMF.uniformOfFintype (ZMod (F.order d))).support,
+        let rGame := (ProbOracleComp.runWith
+          (F.coFnRealHandler (msgLen n) d a msgs.1 msgs.2)
+          (R n (encProd F.encDesc encBits (d, F.encode d (a • F.generator d))))
+          (fun _ => none, false)).map Prod.fst
+        let sGame := (ProbOracleComp.runWith
           (F.coSimJointHandler (msgLen n) d (F.coKeysOfExp d a) msgs.1 msgs.2)
           (R n (encProd F.encDesc encBits (d, F.encode d (a • F.generator d))))
-          (⟨[], false, none, none, false⟩, false)).map fun x => coBadBool x.2.1) true := by
-      rw [hset, PMF.toOuterMeasure_apply, PMF.map_apply]
-      refine tsum_congr fun x => by cases hcb : coBadBool x.2.1 <;> simp [Set.indicator, hcb]
-    have hbad' : (ProbOracleComp.runWith
-        (F.coSimJointHandler (msgLen n) d (F.coKeysOfExp d a) msgs.1 msgs.2)
-        (R n (encProd F.encDesc encBits (d, F.encode d (a • F.generator d))))
-        (⟨[], false, none, none, false⟩, false)).toOuterMeasure {x | coBad x.2.1} =
-        ↑(((ProbOracleComp.runWith
+          (⟨[], false, none, none, false⟩, false)).map Prod.fst
+        let bGame := if a = 0 then PMF.pure true else (ProbOracleComp.runWith
           (F.coSimJointHandler (msgLen n) d (F.coKeysOfExp d a) msgs.1 msgs.2)
           (R n (encProd F.encDesc encBits (d, F.encode d (a • F.generator d))))
-          (⟨[], false, none, none, false⟩, false)).map
-          fun x => coBadBool x.2.1) true).toNNReal := by
-      rw [hbad, ENNReal.coe_toNNReal (PMF.apply_ne_top _ true)]
-    rw [hbad'] at hclose
-    have ⟨h1, h2⟩ := Game.apply_true_le_of_advantage_le (Game.closeTo_iff_advantage_le.mp hclose)
-    have h1' : _ ≤ _ := h2
-    have h2' : _ ≤ _ := h1
-    rw [ENNReal.coe_toNNReal (PMF.apply_ne_top _ true)] at h1' h2'
-    exact ⟨h1', h2'⟩
+          (⟨[], false, none, none, false⟩, false)).map fun x => coBadBool x.2.1
+        rGame true ≤ sGame true + bGame true ∧ sGame true ≤ rGame true + bGame true := by
+    intro msgs hmsgs a _
+    have ⟨hm0, hm1⟩ := hgenLen n d msgs hmsgs
+    by_cases ha : a = 0
+    · subst ha
+      simp only [↓reduceIte, PMF.pure_apply]
+      exact ⟨(PMF.coe_le_one _ true).trans (by simp), (PMF.coe_le_one _ true).trans (by simp)⟩
+    · simp only [ha, ↓reduceIte]
+      have hclose := ((F.closeTo_coSimJoint_coMatchedSim (msgLen n) d ha msgs.1 msgs.2
+        (R n (encProd F.encDesc encBits (d, F.encode d (a • F.generator d))))).map Prod.fst)
+      rw [F.runWith_coMatchedSim_eq_coFnReal ha hm0 hm1] at hclose
+      have hbad : (ProbOracleComp.runWith
+          (F.coSimJointHandler (msgLen n) d (F.coKeysOfExp d a) msgs.1 msgs.2)
+          (R n (encProd F.encDesc encBits (d, F.encode d (a • F.generator d))))
+          (⟨[], false, none, none, false⟩, false)).toOuterMeasure {x | coBad x.2.1} =
+          ↑(((ProbOracleComp.runWith
+            (F.coSimJointHandler (msgLen n) d (F.coKeysOfExp d a) msgs.1 msgs.2)
+            (R n (encProd F.encDesc encBits (d, F.encode d (a • F.generator d))))
+            (⟨[], false, none, none, false⟩, false)).map
+            fun x => coBadBool x.2.1) true).toNNReal := by
+        rw [ENNReal.coe_toNNReal (PMF.apply_ne_top _ true), PMF.toOuterMeasure_apply, PMF.map_apply]
+        exact tsum_congr fun x => by
+          by_cases hcb : coBadBool x.2.1 <;> simp [Set.indicator, hcb, coBad_iff_coBadBool]
+      rw [hbad] at hclose
+      have ⟨h1, h2⟩ := Game.apply_true_le_of_advantage_le (Game.closeTo_iff_advantage_le.mp hclose)
+      rw [ENNReal.coe_toNNReal (PMF.apply_ne_top _ true)] at h1 h2
+      exact ⟨h2, h1⟩
+  exact ⟨PMF.bind_apply_le_add_on_support _ true fun msgs hm =>
+      PMF.bind_apply_le_add_on_support _ true fun a ha => (hpt msgs hm a ha).1,
+    PMF.bind_apply_le_add_on_support _ true fun msgs hm =>
+      PMF.bind_apply_le_add_on_support _ true fun a ha => (hpt msgs hm a ha).2⟩
 
 /-! ### Square-DH reduction (`coToSqDH`) and `coBad` extraction -/
 
@@ -2518,147 +2267,6 @@ private noncomputable def coCutStep (msgLen : ℕ) (d : F.Desc) (idx0 idx1 : ℕ
   if req.1 then coCutROStep msgLen idx0 idx1 m0 m1 req.2 st
   else F.coCutOTStep msgLen d m0 m1 req.2 st
 
-private theorem isPPTOn_coCutROAt {α : Type} {enc : α ↪ List Bool} {msgLen : α → ℕ}
-    {m w : α → List Bool} {st : α → COCutState} {ctPrev : α → Option (List Bool)}
-    {isZero : α → Bool} (hlen : ComputableInPolyTime msgLen enc encUnary)
-    (hm : ComputableInPolyTime m enc encBits) (hw : ComputableInPolyTime w enc encBits)
-    (hst : ComputableInPolyTime st enc encCOCutState)
-    (hct : ComputableInPolyTime ctPrev enc (encOption encBits))
-    (hz : ComputableInPolyTime isZero enc encBool) :
-    IsPPTOn enc (encProd encBits encCOCutState)
-      (fun a => coCutROAt (msgLen a) (m a) (w a) (st a) (ctPrev a) (isZero a)) := by
-  unfold coCutROAt
-  refine IsPPTOn.cond (by fun_prop) (IsPPTOn.optionElim hct ?_ ?_) ?_
-  · exact (ComputableInPolyTime.sampleList hlen).bind_with (by fun_prop)
-  · have hfst : ComputableInPolyTime (fun p : α × List Bool => p.1) (encProd enc encBits) enc :=
-      ComputableInPolyTime.fst enc encBits
-    have hwords : ComputableInPolyTime (fun p : α × List Bool => [p.2, m p.1])
-        (encProd enc encBits) (encList encBits) := by fun_prop
-    have hans := ComputableInPolyTime.bitsXorWithInput (hlen.comp hfst) hwords
-    have hst' : ComputableInPolyTime
-        (fun p : α × List Bool =>
-          COCutState.mk ((st p.1).step + 1)
-            ((w p.1, Cslib.BitString.listXor (msgLen p.1) [p.2, m p.1]) :: (st p.1).roCache)
-            (st p.1).otUsed (st p.1).ct0 (st p.1).ct1 true (st p.1).ans0 (st p.1).ans1
-            (if isZero p.1 then some (w p.1) else (st p.1).cap0)
-            (if isZero p.1 then (st p.1).cap1 else some (w p.1)))
-        (encProd enc encBits) encCOCutState := by
-      have hfstS := hst.comp hfst
-      have hw' := hw.comp hfst
-      have hz' := hz.comp hfst
-      fun_prop
-    exact (hans.prod hst').isPPTOn
-  · exact (ComputableInPolyTime.sampleList hlen).bind_with (by fun_prop)
-
-private theorem isPPTOn_coCutROStep {α : Type} {enc : α ↪ List Bool}
-    {msgLen idx0 idx1 : α → ℕ} {m0 m1 w : α → List Bool} {st : α → COCutState}
-    (hlen : ComputableInPolyTime msgLen enc encUnary)
-    (hi0 : ComputableInPolyTime idx0 enc encUnary)
-    (hi1 : ComputableInPolyTime idx1 enc encUnary)
-    (hm0 : ComputableInPolyTime m0 enc encBits) (hm1 : ComputableInPolyTime m1 enc encBits)
-    (hw : ComputableInPolyTime w enc encBits)
-    (hst : ComputableInPolyTime st enc encCOCutState) :
-    IsPPTOn enc (encProd encBits encCOCutState) (fun a =>
-      coCutROStep (msgLen a) (idx0 a) (idx1 a) (m0 a) (m1 a) (w a) (st a)) := by
-  unfold coCutROStep
-  refine IsPPTOn.optionElim (by fun_prop) ?_ (by fun_prop)
-  refine IsPPTOn.cond (by fun_prop)
-    (isPPTOn_coCutROAt hlen hm0 hw hst (by fun_prop) (.const true)) ?_
-  refine IsPPTOn.cond (by fun_prop)
-    (isPPTOn_coCutROAt hlen hm1 hw hst (by fun_prop) (.const false)) ?_
-  exact (ComputableInPolyTime.sampleList hlen).bind_with (by fun_prop)
-
-private theorem isPPTOn_coCutOTStep_cached0 {α : Type} {enc : α ↪ List Bool}
-    {msgLen : α → ℕ} {m0 : α → List Bool} {st : α → COCutState}
-    (hlen : ComputableInPolyTime msgLen enc encUnary)
-    (hm0 : ComputableInPolyTime m0 enc encBits)
-    (hst : ComputableInPolyTime st enc encCOCutState) :
-    IsPPTOn (encProd enc encBits) (encProd encBits encCOCutState) (fun p =>
-      let ct0 := BitString.listXor (msgLen p.1) [p.2, m0 p.1]
-      (st p.1).ans1.elim
-        (do
-          let ct1 ← BitString.sampleList (msgLen p.1)
-          return (coSimEncCt ct0 ct1, ⟨(st p.1).step + 1, (st p.1).roCache, true, (st p.1).ct0,
-            some ct1, true, (st p.1).ans0, (st p.1).ans1, (st p.1).cap0, (st p.1).cap1⟩))
-        (fun e1 =>
-          let ct1 := BitString.listXor (msgLen p.1) [e1, []]
-          pure (coSimEncCt ct0 ct1, ⟨(st p.1).step + 1, (st p.1).roCache, true, (st p.1).ct0,
-            (st p.1).ct1, true, (st p.1).ans0, (st p.1).ans1, (st p.1).cap0,
-            (st p.1).cap1⟩))) := by
-  have hfst0 : ComputableInPolyTime (fun p : α × List Bool => p.1) (encProd enc encBits) enc :=
-    ComputableInPolyTime.fst enc encBits
-  have hct0Words : ComputableInPolyTime (fun p : α × List Bool => [p.2, m0 p.1])
-      (encProd enc encBits) (encList encBits) := by fun_prop
-  have hct0 := ComputableInPolyTime.bitsXorWithInput (hlen.comp hfst0) hct0Words
-  refine IsPPTOn.optionElim (by fun_prop) ?_ ?_
-  · refine (ComputableInPolyTime.sampleList (hlen.comp hfst0)).bind_with ?_
-    have hfst : ComputableInPolyTime (fun p : (α × List Bool) × List Bool => p.1.1)
-        (encProd (encProd enc encBits) encBits) enc :=
-      hfst0.comp (ComputableInPolyTime.fst (encProd enc encBits) encBits)
-    have hst2 : ComputableInPolyTime
-        (fun p : (α × List Bool) × List Bool =>
-          COCutState.mk ((st p.1.1).step + 1) (st p.1.1).roCache true (st p.1.1).ct0
-            (some p.2) true (st p.1.1).ans0 (st p.1.1).ans1 (st p.1.1).cap0 (st p.1.1).cap1)
-        (encProd (encProd enc encBits) encBits) encCOCutState := by
-      have hfstS := hst.comp hfst
-      fun_prop
-    exact ((computableInPolyTime_coSimEncCt
-      (hct0.comp (ComputableInPolyTime.fst (encProd enc encBits) encBits))
-      (by fun_prop)).prod hst2).isPPTOn
-  · have hfst : ComputableInPolyTime (fun p : (α × List Bool) × List Bool => p.1.1)
-        (encProd (encProd enc encBits) encBits) enc :=
-      hfst0.comp (ComputableInPolyTime.fst (encProd enc encBits) encBits)
-    have hct1Words : ComputableInPolyTime
-        (fun p : (α × List Bool) × List Bool => [p.2, []])
-        (encProd (encProd enc encBits) encBits) (encList encBits) := by fun_prop
-    have hct1 := ComputableInPolyTime.bitsXorWithInput (hlen.comp hfst) hct1Words
-    have hst3 : ComputableInPolyTime
-        (fun p : (α × List Bool) × List Bool =>
-          COCutState.mk ((st p.1.1).step + 1) (st p.1.1).roCache true (st p.1.1).ct0
-            (st p.1.1).ct1 true (st p.1.1).ans0 (st p.1.1).ans1 (st p.1.1).cap0 (st p.1.1).cap1)
-        (encProd (encProd enc encBits) encBits) encCOCutState := by
-      have hfstS := hst.comp hfst
-      fun_prop
-    exact ((computableInPolyTime_coSimEncCt
-      (hct0.comp (ComputableInPolyTime.fst (encProd enc encBits) encBits)) hct1).prod
-      hst3).isPPTOn
-
-private theorem isPPTOn_coCutOTStep {α : Type} {enc : α ↪ List Bool} {msgLen : α → ℕ}
-    {d : α → F.Desc} {m0 m1 w : α → List Bool} {st : α → COCutState}
-    (hlen : ComputableInPolyTime msgLen enc encUnary)
-    (hd : ComputableInPolyTime d enc F.encDesc)
-    (hm0 : ComputableInPolyTime m0 enc encBits) (hm1 : ComputableInPolyTime m1 enc encBits)
-    (hw : ComputableInPolyTime w enc encBits)
-    (hst : ComputableInPolyTime st enc encCOCutState) :
-    IsPPTOn enc (encProd encBits encCOCutState)
-      (fun a => F.coCutOTStep (msgLen a) (d a) (m0 a) (m1 a) (w a) (st a)) := by
-  unfold coCutOTStep
-  refine IsPPTOn.cond (by fun_prop) (by fun_prop) (IsPPTOn.cond (by fun_prop) ?_ (by fun_prop))
-  refine IsPPTOn.optionElim (by fun_prop) (IsPPTOn.optionElim (by fun_prop) ?_ ?_)
-    (isPPTOn_coCutOTStep_cached0 hlen hm0 hst)
-  · refine (ComputableInPolyTime.sampleList hlen).bind_with ?_
-    exact (ComputableInPolyTime.sampleList (hlen.comp (by fun_prop))).bind_with (by fun_prop)
-  · refine (ComputableInPolyTime.sampleList
-      (hlen.comp (ComputableInPolyTime.fst enc encBits))).bind_with ?_
-    have hfst : ComputableInPolyTime (fun p : (α × List Bool) × List Bool => p.1.1)
-        (encProd (encProd enc encBits) encBits) enc :=
-      (ComputableInPolyTime.fst enc encBits).comp
-        (ComputableInPolyTime.fst (encProd enc encBits) encBits)
-    have hwords : ComputableInPolyTime
-        (fun p : (α × List Bool) × List Bool => [p.1.2, m1 p.1.1])
-        (encProd (encProd enc encBits) encBits) (encList encBits) := by fun_prop
-    have hct1 := ComputableInPolyTime.bitsXorWithInput (hlen.comp hfst) hwords
-    have hst1 : ComputableInPolyTime
-        (fun p : (α × List Bool) × List Bool =>
-          COCutState.mk ((st p.1.1).step + 1) (st p.1.1).roCache true (some p.2)
-            (st p.1.1).ct1 true (st p.1.1).ans0 (st p.1.1).ans1 (st p.1.1).cap0
-            (st p.1.1).cap1)
-        (encProd (encProd enc encBits) encBits) encCOCutState := by
-      have hfstS := hst.comp hfst
-      fun_prop
-    exact ((computableInPolyTime_coSimEncCt
-      (ComputableInPolyTime.snd (encProd enc encBits) encBits) hct1).prod hst1).isPPTOn
-
 private theorem encCOCutState_length_eq (s : COCutState) :
     (encCOCutState s).length =
       2 * (encUnary s.step).length +
@@ -2670,16 +2278,15 @@ private theorem encCOCutState_length_eq (s : COCutState) :
         2 * (encSilentOption encBits s.cap0).length +
         (encSilentOption encBits s.cap1).length + 13 := by
   rcases s with ⟨step, rc, u, c0, c1, q, a0, a1, p0, p1⟩
-  have hb : ∀ b : Bool, (encBool b).length = 1 := fun b => by cases b <;> rfl
-  simp only [encCOCutState_apply, length_encProd, hb]
-  omega
+  enc_len [encCOCutState_apply]
 
 private theorem encSilentOption_bits_grow_le (old new : Option (List Bool)) (B : ℕ)
     (h : new = old ∨ ∃ x, new = some x ∧ x.length ≤ B) :
     (encSilentOption encBits new).length ≤ (encSilentOption encBits old).length + (2 * B + 3) := by
   rcases h with rfl | ⟨x, rfl, hx⟩
   · omega
-  · rw [encSilentOption_some]; enc_len
+  · rw [encSilentOption_some]
+    enc_len
 
 private theorem encCutStateGrowth_step {msgLen : ℕ} {w : List Bool} {s s' : COCutState}
     (hst : s'.step = s.step + 1)
@@ -2697,8 +2304,10 @@ private theorem encCutStateGrowth_step {msgLen : ℕ} {w : List Bool} {s s' : CO
   have hcache : (encList (encProd encBits encBits) s'.roCache).length ≤
       (encList (encProd encBits encBits) s.roCache).length + 4 * w.length + 2 * msgLen + 4 := by
     rcases hrc with heq | ⟨ans, hans, heq⟩
-    · rw [heq]; omega
-    · rw [heq]; enc_len [encList_cons, encProd_apply]
+    · rw [heq]
+      omega
+    · rw [heq]
+      enc_len [encList_cons, encProd_apply]
   have g0 := encSilentOption_bits_grow_le s.ct0 s'.ct0 msgLen hc0
   have g1 := encSilentOption_bits_grow_le s.ct1 s'.ct1 msgLen hc1
   have g2 := encSilentOption_bits_grow_le s.ans0 s'.ans0 msgLen ha0
@@ -2708,34 +2317,46 @@ private theorem encCutStateGrowth_step {msgLen : ℕ} {w : List Bool} {s s' : CO
   rw [encCOCutState_length_eq, encCOCutState_length_eq]
   omega
 
+private theorem encCutStateGrowth_step_same {msgLen : ℕ} {w : List Bool} {s : COCutState}
+    (u q : Bool) :
+    (encCOCutState ⟨s.step + 1, s.roCache, u, s.ct0, s.ct1, q,
+        s.ans0, s.ans1, s.cap0, s.cap1⟩).length ≤
+      (encCOCutState s).length + 16 * w.length + 20 * msgLen + 64 :=
+  encCutStateGrowth_step rfl (Or.inl rfl) (Or.inl rfl) (Or.inl rfl)
+    (Or.inl rfl) (Or.inl rfl) (Or.inl rfl) (Or.inl rfl)
+
 private theorem coCutROAt_preserve {msgLen : ℕ} {m w : List Bool} {st : COCutState}
     {ctPrev : Option (List Bool)} {isZero : Bool} {res : List Bool × COCutState}
     (h : res ∈ (ProbComp.eval (coCutROAt msgLen m w st ctPrev isZero)).support) :
     (encCOCutState res.2).length ≤
       (encCOCutState st).length + 16 * w.length + 20 * msgLen + 64 := by
+  have hcap0 : (if isZero then some w else st.cap0) = st.cap0 ∨
+      ∃ x, (if isZero then some w else st.cap0) = some x ∧ x.length ≤ w.length := by
+    cases isZero <;> simp
+  have hcap1 : (if isZero then st.cap1 else some w) = st.cap1 ∨
+      ∃ x, (if isZero then st.cap1 else some w) = some x ∧ x.length ≤ w.length := by
+    cases isZero <;> simp
   unfold coCutROAt at h
   by_cases hcond : st.otUsed && !st.otQueried
   · simp only [hcond, ↓reduceIte] at h
     cases hct : ctPrev <;>
-      simp only [hct, Option.elim_none, Option.elim_some, ProbComp.eval_bind, ProbComp.eval_pure,
-        BitString.eval_sampleList, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at h
-    · rcases h with ⟨ans, hans, heq⟩; cases heq
+      simp only [hct, Option.elim_none, Option.elim_some] at h
+    · supp_cases h [BitString.eval_sampleList] with ⟨ans, hans, rfl⟩
       exact encCutStateGrowth_step rfl
         (Or.inr ⟨ans, BitString.length_of_mem_support_uniformList hans, rfl⟩)
-        (Or.inl rfl) (Or.inl rfl) (Or.inl rfl) (Or.inl rfl)
-        (by dsimp only; split_ifs <;> simp) (by dsimp only; split_ifs <;> simp)
-    · cases h
+        (Or.inl rfl) (Or.inl rfl) (Or.inl rfl) (Or.inl rfl) hcap0 hcap1
+    · supp_cases h
       exact encCutStateGrowth_step rfl (Or.inr ⟨_, BitString.length_listXor _ _, rfl⟩)
-        (Or.inl rfl) (Or.inl rfl) (Or.inl rfl) (Or.inl rfl)
-        (by dsimp only; split_ifs <;> simp) (by dsimp only; split_ifs <;> simp)
-  · simp only [hcond, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-      BitString.eval_sampleList, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at h
-    rcases h with ⟨ans, hans, heq⟩; cases heq
+        (Or.inl rfl) (Or.inl rfl) (Or.inl rfl) (Or.inl rfl) hcap0 hcap1
+  · simp only [hcond, Bool.false_eq_true, ↓reduceIte] at h
+    supp_cases h [BitString.eval_sampleList] with ⟨ans, hans, rfl⟩
     have hlen := BitString.length_of_mem_support_uniformList hans
-    exact encCutStateGrowth_step rfl (Or.inr ⟨ans, hlen, rfl⟩)
-      (Or.inl rfl) (Or.inl rfl) (by dsimp only; split_ifs <;> simp [hlen])
-      (by dsimp only; split_ifs <;> simp [hlen])
-      (by dsimp only; split_ifs <;> simp) (by dsimp only; split_ifs <;> simp)
+    have hansOpt (b : Bool) (a : Option (List Bool)) :
+        (if b then some ans else a) = a ∨
+          ∃ x, (if b then some ans else a) = some x ∧ x.length ≤ msgLen := by
+      cases b <;> simp [hlen]
+    exact encCutStateGrowth_step rfl (Or.inr ⟨ans, hlen, rfl⟩) (Or.inl rfl) (Or.inl rfl)
+      (hansOpt _ _) (hansOpt _ _) hcap0 hcap1
 
 private theorem coCutStep_preserve {msgLen : ℕ} {d : F.Desc} {idx0 idx1 : ℕ}
     {m0 m1 : List Bool} {req : Bool × List Bool} {st : COCutState} {res : List Bool × COCutState}
@@ -2747,68 +2368,46 @@ private theorem coCutStep_preserve {msgLen : ℕ} {d : F.Desc} {idx0 idx1 : ℕ}
   · simp only [hb, ↓reduceIte, coCutROStep] at h
     cases hl : coLookup st.roCache req.2 with
     | some ans =>
-      simp only [hl, Option.elim_some, ProbComp.eval_pure, PMF.mem_support_pure_iff] at h
-      cases h
-      exact encCutStateGrowth_step rfl (Or.inl rfl) (Or.inl rfl) (Or.inl rfl)
-        (Or.inl rfl) (Or.inl rfl) (Or.inl rfl) (Or.inl rfl)
+      simp only [hl, Option.elim_some] at h
+      supp_cases h
+      exact encCutStateGrowth_step_same st.otUsed st.otQueried
     | none =>
       simp only [hl, Option.elim_none] at h
-      by_cases h0 : st.step == idx0
-      · simp only [h0, ↓reduceIte] at h; exact coCutROAt_preserve h
-      · simp only [h0, Bool.false_eq_true, ↓reduceIte] at h
-        by_cases h1 : st.step == idx1
-        · simp only [h1, ↓reduceIte] at h; exact coCutROAt_preserve h
-        · simp only [h1, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-            BitString.eval_sampleList, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at h
-          rcases h with ⟨ans, hans, heq⟩; cases heq
-          exact encCutStateGrowth_step rfl
-            (Or.inr ⟨ans, BitString.length_of_mem_support_uniformList hans, rfl⟩)
-            (Or.inl rfl) (Or.inl rfl) (Or.inl rfl) (Or.inl rfl) (Or.inl rfl) (Or.inl rfl)
+      split_ifs at h
+      · exact coCutROAt_preserve h
+      · exact coCutROAt_preserve h
+      · supp_cases h [BitString.eval_sampleList] with ⟨ans, hans, rfl⟩
+        exact encCutStateGrowth_step rfl
+          (Or.inr ⟨ans, BitString.length_of_mem_support_uniformList hans, rfl⟩)
+          (Or.inl rfl) (Or.inl rfl) (Or.inl rfl) (Or.inl rfl) (Or.inl rfl) (Or.inl rfl)
   · simp only [hb, Bool.false_eq_true, ↓reduceIte, coCutOTStep] at h
-    by_cases hu : st.otUsed
-    · simp only [hu, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff] at h; cases h
-      exact encCutStateGrowth_step rfl (Or.inl rfl) (Or.inl rfl) (Or.inl rfl)
-        (Or.inl rfl) (Or.inl rfl) (Or.inl rfl) (Or.inl rfl)
-    · simp only [hu, Bool.false_eq_true, ↓reduceIte] at h
-      by_cases his : F.isElem (d, req.2)
-      · simp only [his, ↓reduceIte] at h
-        cases ha0 : st.ans0 <;> cases ha1 : st.ans1 <;>
-          simp only [ha0, ha1, Option.elim_none, Option.elim_some, ProbComp.eval_bind,
-            ProbComp.eval_pure, BitString.eval_sampleList, PMF.mem_support_bind_iff,
-            PMF.mem_support_pure_iff] at h
-        · rcases h with ⟨c0, hc0, c1, hc1, heq⟩; cases heq
-          exact encCutStateGrowth_step rfl (Or.inl rfl)
-            (Or.inr ⟨c0, rfl, (BitString.length_of_mem_support_uniformList hc0).le⟩)
-            (Or.inr ⟨c1, rfl, (BitString.length_of_mem_support_uniformList hc1).le⟩)
-            (Or.inl (by simp [ha0])) (Or.inl (by simp [ha1])) (Or.inl rfl) (Or.inl rfl)
-        · rcases h with ⟨c0, hc0, heq⟩; cases heq
-          exact encCutStateGrowth_step rfl (Or.inl rfl)
-            (Or.inr ⟨c0, rfl, (BitString.length_of_mem_support_uniformList hc0).le⟩)
-            (Or.inl rfl) (Or.inl (by simp [ha0])) (Or.inl (by simp [ha1]))
-            (Or.inl rfl) (Or.inl rfl)
-        · rcases h with ⟨c1, hc1, heq⟩; cases heq
-          exact encCutStateGrowth_step rfl (Or.inl rfl) (Or.inl rfl)
-            (Or.inr ⟨c1, rfl, (BitString.length_of_mem_support_uniformList hc1).le⟩)
-            (Or.inl (by simp [ha0])) (Or.inl (by simp [ha1])) (Or.inl rfl) (Or.inl rfl)
-        · cases h
-          exact encCutStateGrowth_step rfl (Or.inl rfl) (Or.inl rfl) (Or.inl rfl)
-            (Or.inl (by simp [ha0])) (Or.inl (by simp [ha1])) (Or.inl rfl) (Or.inl rfl)
-      · simp only [his, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
-          PMF.mem_support_pure_iff] at h
-        cases h
+    split_ifs at h
+    · supp_cases h
+      exact encCutStateGrowth_step_same st.otUsed st.otQueried
+    · cases ha0 : st.ans0 <;> cases ha1 : st.ans1 <;>
+        simp only [ha0, ha1, Option.elim_none, Option.elim_some] at h
+      · supp_cases h [BitString.eval_sampleList] with ⟨c0, hc0, c1, hc1, rfl⟩
+        exact encCutStateGrowth_step rfl (Or.inl rfl)
+          (Or.inr ⟨c0, rfl, (BitString.length_of_mem_support_uniformList hc0).le⟩)
+          (Or.inr ⟨c1, rfl, (BitString.length_of_mem_support_uniformList hc1).le⟩)
+          (Or.inl (by simp [ha0])) (Or.inl (by simp [ha1])) (Or.inl rfl) (Or.inl rfl)
+      · supp_cases h [BitString.eval_sampleList] with ⟨c0, hc0, rfl⟩
+        exact encCutStateGrowth_step rfl (Or.inl rfl)
+          (Or.inr ⟨c0, rfl, (BitString.length_of_mem_support_uniformList hc0).le⟩)
+          (Or.inl rfl) (Or.inl (by simp [ha0])) (Or.inl (by simp [ha1])) (Or.inl rfl) (Or.inl rfl)
+      · supp_cases h [BitString.eval_sampleList] with ⟨c1, hc1, rfl⟩
+        exact encCutStateGrowth_step rfl (Or.inl rfl) (Or.inl rfl)
+          (Or.inr ⟨c1, rfl, (BitString.length_of_mem_support_uniformList hc1).le⟩)
+          (Or.inl (by simp [ha0])) (Or.inl (by simp [ha1])) (Or.inl rfl) (Or.inl rfl)
+      · supp_cases h
         exact encCutStateGrowth_step rfl (Or.inl rfl) (Or.inl rfl) (Or.inl rfl)
-          (Or.inl rfl) (Or.inl rfl) (Or.inl rfl) (Or.inl rfl)
-
-private noncomputable def coSqDHGame (setup : ℕ → PMF F.Desc)
-    (adversary : ℕ → F.Desc → List Bool → ProbComp (List Bool)) (n : ℕ) : Game :=
-  Game.withSetup (setup n) fun d => do
-    let a ← $ᵗ ZMod (F.order d)
-    let guess ← adversary n d (F.encode d (a • F.generator d))
-    return decide (guess = F.encode d ((a * a) • F.generator d))
+          (Or.inl (by simp [ha0])) (Or.inl (by simp [ha1])) (Or.inl rfl) (Or.inl rfl)
+    · supp_cases h
+      exact encCutStateGrowth_step_same true st.otQueried
 
 /-- Explicit uniform strict-PPT reduction from `coSimBadOrZeroGame` to Square Diffie–Hellman:
 guesses the query indices `(i₀, i₁)` of `(K₀, K₁)`, runs `R` under `coCutStep`, and outputs
-`K₀ - K₁ = a^2 • g` via `F.coSubWord`. -/
+`K₀ - K₁ = a^2 • g` via `F.wordSub`. -/
 noncomputable def coToSqDH
     (gen : ℕ → F.Desc → ProbComp (List Bool × List Bool))
     (R : ℕ → List Bool → FunctionOracleComp Bool Bool) (c deg n : ℕ) (d : F.Desc)
@@ -2824,7 +2423,7 @@ noncomputable def coToSqDH
     (R n input)).run COCutState.init
   return out.2.cap0.elim (F.encode d 0) fun k0 =>
     out.2.cap1.elim (F.encode d 0) fun k1 =>
-      if F.isElem (d, k0) && F.isElem (d, k1) then F.coSubWord d k0 k1 else F.encode d 0
+      if F.isElem (d, k0) && F.isElem (d, k1) then F.wordSub d k0 k1 else F.encode d 0
 
 private abbrev COCutCaller (F : DecodablePrimeOrderGroupFamily) :=
   (ℕ × F.Desc × List Bool) × (List Bool × List Bool) × (ℕ × ℕ)
@@ -2840,12 +2439,8 @@ private theorem isPPTOn_coCutStep :
       fun ⟨caller, req, st⟩ =>
         F.coCutStep caller.2.1.1.length caller.1.2.1 caller.2.2.1 caller.2.2.2
           caller.2.1.1 caller.2.1.2 req st := by
-  unfold coCutStep
-  exact IsPPTOn.cond (by fun_prop)
-    (isPPTOn_coCutROStep (ComputableInPolyTime.length_bits_comp (by fun_prop))
-      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop))
-    (F.isPPTOn_coCutOTStep (ComputableInPolyTime.length_bits_comp (by fun_prop))
-      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop))
+  unfold coCutStep coCutROStep coCutROAt coCutOTStep
+  realize_ppt
 
 private theorem isPPTOn_coCutRun {R : ℕ → List Bool → FunctionOracleComp Bool Bool}
     (hR : IsOraclePPT encBool R) :
@@ -2861,13 +2456,7 @@ private theorem isPPTOn_coCutRun {R : ℕ → List Bool → FunctionOracleComp B
   have hgrowth_ppt : ComputableInPolyTime (fun p : COCutCaller F × List Bool => growth p.1 p.2)
       (encProd (encCOCutCaller F) encBits) encUnary := by
     dsimp only [growth]
-    have hw : ComputableInPolyTime (fun p : COCutCaller F × List Bool => p.2.length)
-        (encProd (encCOCutCaller F) encBits) encUnary :=
-      ComputableInPolyTime.length_bits_comp (by fun_prop)
-    have hm : ComputableInPolyTime (fun p : COCutCaller F × List Bool => p.1.2.1.1.length)
-        (encProd (encCOCutCaller F) encBits) encUnary :=
-      ComputableInPolyTime.length_bits_comp (by fun_prop)
-    fun_prop
+    realize_ppt
   have hgrowth : PolyBounded (fun p => (encProd (encCOCutCaller F) encBits p).length)
       (fun p => growth p.1 p.2) := by
     simpa only [encUnary_apply, List.length_replicate] using hgrowth_ppt.polyBounded_length
@@ -2882,56 +2471,8 @@ private theorem isPPTOn_coCutRun {R : ℕ → List Bool → FunctionOracleComp B
     (by fun_prop) F.isPPTOn_coCutStep (.const COCutState.init) (fun _ _ => True)
     (fun _ => trivial) hgrowth
     (fun caller req st _ _ hx => ⟨trivial, (F.coCutStep_preserve hx).trans (by
-      dsimp only [growth]; omega)⟩)
-
-private noncomputable def coCutRunOut (R : ℕ → List Bool → FunctionOracleComp Bool Bool)
-    (caller : COCutCaller F) : ProbComp (List Bool) := do
-  let out ← (OracleComp.interpret
-    (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-      (F.coCutStep caller.2.1.1.length caller.1.2.1 caller.2.2.1 caller.2.2.2
-        caller.2.1.1 caller.2.1.2))
-    (R caller.1.1 (encProd F.encDesc encBits (caller.1.2.1, caller.1.2.2)))).run
-      COCutState.init
-  return out.2.cap0.elim (F.encode caller.1.2.1 0) fun k0 =>
-    out.2.cap1.elim (F.encode caller.1.2.1 0) fun k1 =>
-      if F.isElem (caller.1.2.1, k0) && F.isElem (caller.1.2.1, k1) then
-        F.coSubWord caller.1.2.1 k0 k1
-      else F.encode caller.1.2.1 0
-
-private theorem isPPTOn_coCutRunOut {R : ℕ → List Bool → FunctionOracleComp Bool Bool}
-    (hR : IsOraclePPT encBool R) :
-    IsPPTOn (encCOCutCaller F) encBits (F.coCutRunOut R) := by
-  unfold coCutRunOut
-  exact (F.isPPTOn_coCutRun hR).map_pair (right := encBits)
-    (second := fun p => p.2.2.cap0.elim (F.encode p.1.1.2.1 0) fun k0 =>
-      p.2.2.cap1.elim (F.encode p.1.1.2.1 0) fun k1 =>
-        if F.isElem (p.1.1.2.1, k0) && F.isElem (p.1.1.2.1, k1) then
-          F.coSubWord p.1.1.2.1 k0 k1
-        else F.encode p.1.1.2.1 0)
-    (by fun_prop)
-
-private theorem isPPTOn_coSamplePair
-    (QFn : ℕ × F.Desc × List Bool → ℕ)
-    (hQ : ComputableInPolyTime QFn (encProd encUnary (encProd F.encDesc encBits)) encUnary) :
-    IsPPTOn (encProd (encProd encUnary (encProd F.encDesc encBits)) (encProd encBits encBits))
-      (encProd encUnary encUnary)
-      (fun q => do
-        let i0 ← ProbComp.sampleDyadicIndex (QFn q.1)
-        let i1 ← ProbComp.sampleDyadicIndex (QFn q.1)
-        pure (i0, i1)) := by
-  have hQ0 : ComputableInPolyTime (fun q : (ℕ × F.Desc × List Bool) × (List Bool × List Bool) =>
-      QFn q.1)
-      (encProd (encProd encUnary (encProd F.encDesc encBits)) (encProd encBits encBits)) encUnary :=
-    hQ.comp (ComputableInPolyTime.fst _ _)
-  have hQ1 : ComputableInPolyTime (fun p :
-      ((ℕ × F.Desc × List Bool) × (List Bool × List Bool)) × ℕ => QFn p.1.1)
-      (encProd (encProd (encProd encUnary (encProd F.encDesc encBits)) (encProd encBits encBits))
-        encUnary) encUnary :=
-    hQ0.comp (ComputableInPolyTime.fst _ _)
-  have hi1 := (Probability.isPPTOn_sampleDyadicIndex hQ1).map_pair
-    (((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)).prod
-      (ComputableInPolyTime.snd _ _))
-  exact (Probability.isPPTOn_sampleDyadicIndex hQ0).bind_pair hi1
+      dsimp only [growth]
+      omega)⟩)
 
 /-- `coToSqDH` is uniformly strict PPT whenever `gen` and `R` are uniform strict (oracle-)PPT. -/
 theorem isPPTOn_coToSqDH
@@ -2940,40 +2481,13 @@ theorem isPPTOn_coToSqDH
       fun p => gen p.1 p.2)
     {R : ℕ → List Bool → FunctionOracleComp Bool Bool} (hR : IsOraclePPT encBool R)
     (c deg : ℕ) :
-    IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
+    IsPPTOn F.toPrimeOrderGroupFamily.encWordSqDHInput encBits
       fun p => F.coToSqDH gen R c deg p.1 p.2.1 p.2.2 := by
-  let QFn (p : ℕ × F.Desc × List Bool) : ℕ :=
-    c * (p.1 + (encProd F.encDesc encBits (p.2.1, p.2.2)).length + 2) ^ deg
-  have hQ : ComputableInPolyTime QFn (encProd encUnary (encProd F.encDesc encBits)) encUnary := by
-    have hlen : ComputableInPolyTime
-        (fun p : ℕ × F.Desc × List Bool => (encProd F.encDesc encBits (p.2.1, p.2.2)).length)
-        (encProd encUnary (encProd F.encDesc encBits)) encUnary :=
-      (ComputableInPolyTime.encoding_length (encProd F.encDesc encBits)).comp
-        (ComputableInPolyTime.snd _ _)
-    dsimp only [QFn]; fun_prop
-  have hgen' : IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) (encProd encBits encBits)
-      fun p => gen p.1 p.2.1 :=
-    hgen.preprocess ((ComputableInPolyTime.fst _ _).prod
-      ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)))
-  have hprep : ComputableInPolyTime
-      (fun pair : ((ℕ × F.Desc × List Bool) × (List Bool × List Bool)) × (ℕ × ℕ) =>
-        ((pair.1.1, (pair.1.2, pair.2)) : COCutCaller F))
-      (encProd (encProd (encProd encUnary (encProd F.encDesc encBits)) (encProd encBits encBits))
-        (encProd encUnary encUnary))
-      (encCOCutCaller F) :=
-    ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)).prod
-      (((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)).prod
-        (ComputableInPolyTime.snd _ _))
-  have hcore := (F.isPPTOn_coCutRunOut hR).preprocess hprep
-  have h1 := (F.isPPTOn_coSamplePair QFn hQ).bind_pair hcore
-  refine (hgen'.bind_pair h1).congr fun p => congrArg ProbComp.eval ?_
-  dsimp only [coToSqDH, coCutRunOut, QFn]
-  refine congrArg (gen p.1 p.2.1 >>= ·) (funext fun msgs => ?_)
-  rw [bind_assoc]
-  refine congrArg (ProbComp.sampleDyadicIndex _ >>= ·) (funext fun i0 => ?_)
-  rw [bind_assoc]
-  refine congrArg (ProbComp.sampleDyadicIndex _ >>= ·) (funext fun i1 => ?_)
-  rw [pure_bind]
+  have hrun := F.isPPTOn_coCutRun hR
+  have hdy : IsPPTOn encUnary encUnary ProbComp.sampleDyadicIndex :=
+    Probability.isPPTOn_sampleDyadicIndex ComputableInPolyTime.id'
+  unfold coToSqDH
+  realize_ppt
 
 private structure COTrackedState where
   sim : COSimState
@@ -2995,7 +2509,7 @@ private noncomputable def coTrackedHandler (msgLen : ℕ) (d : F.Desc) (keys : C
     else
       let ot' := if !st.1.sim.otUsed && F.isElem (d, req.2) then
         some (F.smul (d, ofBits keys.secretKey, req.2),
-          F.smul (d, ofBits keys.secretKey, F.coSubWord d req.2 keys.publicKey))
+          F.smul (d, ofBits keys.secretKey, F.wordSub d req.2 keys.publicKey))
       else st.1.otTarget
       (r, (⟨sim', st.1.step + 1, st.1.roSteps, ot'⟩, b'))
 
@@ -3071,7 +2585,7 @@ private def coTrackedInv (msgLen : ℕ) (d : F.Desc) (a : ZMod (F.order d))
   (st.1.sim.otQueried = true → st.1.sim.pend0 = none ∨ st.1.sim.pend1 = none) ∧
   (∀ k0 k1, st.1.otTarget = some (k0, k1) →
     st.1.sim.otUsed = true ∧ k0 ≠ k1 ∧ F.isElem (d, k0) = true ∧ F.isElem (d, k1) = true ∧
-    F.coSubWord d k0 k1 = F.encode d ((a * a) • F.generator d) ∧
+    F.wordSub d k0 k1 = F.encode d ((a * a) • F.generator d) ∧
     (∀ p, st.1.sim.pend0 = some p → p.1 = k0) ∧
     (∀ p, st.1.sim.pend1 = some p → p.1 = k1) ∧
     (st.1.sim.pend0 = none → (coLookup st.1.sim.roCache k0).isSome = true) ∧
@@ -3088,23 +2602,23 @@ private theorem coTrackedInv_init (msgLen : ℕ) (d : F.Desc) (a : ZMod (F.order
     by simp [coTrackedInit], by simp [coTrackedInit], rfl⟩, ?_⟩
   simp [coTrackedInit]
 
-private theorem coSubWord_coSenderKey_eq {d : F.Desc} {a : ZMod (F.order d)} (ha : a ≠ 0)
+private theorem wordSub_coSenderKey_eq {d : F.Desc} {a : ZMod (F.order d)} (ha : a ≠ 0)
     {w : List Bool} (his : F.isElem (d, w) = true) :
     let k0 := F.smul (d, a.val, w)
-    let k1 := F.smul (d, a.val, F.coSubWord d w (F.encode d (a • F.generator d)))
+    let k1 := F.smul (d, a.val, F.wordSub d w (F.encode d (a • F.generator d)))
     k0 ≠ k1 ∧ F.isElem (d, k0) = true ∧ F.isElem (d, k1) = true ∧
-      F.coSubWord d k0 k1 = F.encode d ((a * a) • F.generator d) := by
+      F.wordSub d k0 k1 = F.encode d ((a * a) • F.generator d) := by
   obtain ⟨B, _, hB⟩ := F.exists_decode_eq_some_of_isElem his
   subst hB
   have hk0 : F.smul (d, a.val, F.encode d B) = F.encode d (a • B) := by
     simp [F.smul_encode]
-  have hk1 : F.smul (d, a.val, F.coSubWord d (F.encode d B) (F.encode d (a • F.generator d))) =
+  have hk1 : F.smul (d, a.val, F.wordSub d (F.encode d B) (F.encode d (a • F.generator d))) =
       F.encode d (a • (B - a • F.generator d)) := by
-    simp [F.coSubWord_encode, F.smul_encode]
+    simp [F.wordSub_encode, F.smul_encode]
   refine ⟨F.coSenderKey_ne_of_ne_zero d ha his, ?_, ?_, ?_⟩
-  · simp [hk0, F.isElem_encode]
-  · simp [hk1, F.isElem_encode]
-  · rw [hk0, hk1, F.coSubWord_encode]
+  · rw [hk0]; exact F.isElem_encode d _
+  · rw [hk1]; exact F.isElem_encode d _
+  · rw [hk0, hk1, F.wordSub_encode]
     simp only [smul_sub, sub_sub_cancel, mul_smul]
 
 private theorem coSimROStep_none_cases {msgLen : ℕ} {m0 m1 w : List Bool} {s : COSimState}
@@ -3126,10 +2640,9 @@ private theorem coSimROStep_none_cases {msgLen : ℕ} {m0 m1 w : List Bool} {s :
         (coSimROFresh msgLen w s) b).support) :
       sim' = ⟨(w, r) :: s.roCache, s.otUsed, s.pend0, s.pend1, s.otQueried⟩ := by
     simp only [coSimROFresh, liftSampleBits, ProbOracleComp.runWith_bind,
-      ProbOracleComp.runWith_sample, BitString.eval_sampleList, ProbOracleComp.runWith_pure,
-      PMF.bind_map, Function.comp_def, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hm
-    rcases hm with ⟨ans, _, hae⟩; cases hae; rfl
+      ProbOracleComp.runWith_sample, BitString.eval_sampleList, ProbOracleComp.runWith_pure] at hm
+    supp_cases hm
+    rfl
   have hpend (c : Bool) (ct : List Bool) (p0 p1 : Option (List Bool × List Bool))
       (hm : ((r, sim'), b') ∈
         (ProbOracleComp.runWith (fun q x => ProbComp.eval (coIdealOTHandler m0 m1 q x))
@@ -3138,39 +2651,42 @@ private theorem coSimROStep_none_cases {msgLen : ℕ} {m0 m1 w : List Bool} {s :
     cases b <;>
       simp only [coSimROQueryPend, simQueryOT, coIdealOTHandler, ProbOracleComp.runWith_bind,
         ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-        Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
-        PMF.support_pure, Set.mem_singleton_iff] at hm <;> cases hm <;> rfl
-  have hp0 : s.pend0 = none ∨ ∃ p0, s.pend0 = some p0 := by cases s.pend0 <;> simp
-  have hp1 : s.pend1 = none ∨ ∃ p1, s.pend1 = some p1 := by cases s.pend1 <;> simp
-  unfold coSimROStep at hr; simp only [hl, Option.elim_none] at hr
+        Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure] at hm <;>
+      · supp_cases hm
+        rfl
+  have hne_of {opt : Option (List Bool × List Bool)} {p : List Bool × List Bool}
+      (h : opt = some p) (hw : ¬(w == p.1) = true) : ∀ q, opt = some q → w ≠ q.1 := by
+    intro q hq heq
+    rw [h, Option.some.injEq] at hq
+    subst hq
+    exact hw (beq_iff_eq.mpr heq)
+  unfold coSimROStep at hr
+  simp only [hl, Option.elim_none] at hr
   by_cases hcond : s.otUsed && !s.otQueried
   · simp only [hcond, ↓reduceIte] at hr
     have hu : s.otUsed = true := ((Bool.and_eq_true _ _).mp hcond).1
-    rcases hp0 with h0 | ⟨p0, h0⟩ <;> simp only [h0, Option.elim_none, Option.elim_some] at hr
-    · rcases hp1 with h1 | ⟨p1, h1⟩ <;> simp only [h1, Option.elim_none, Option.elim_some] at hr
-      · exact Or.inl ⟨hfresh hr, Or.inr ⟨fun _ h => by simp [h0] at h,
-          fun _ h => by simp [h1] at h⟩⟩
-      · split_ifs at hr with hw
+    rcases Option.eq_none_or_eq_some s.pend0 with h0 | ⟨p0, h0⟩
+    · simp only [h0, Option.elim_none] at hr
+      rcases Option.eq_none_or_eq_some s.pend1 with h1 | ⟨p1, h1⟩
+      · simp only [h1, Option.elim_none] at hr
+        exact Or.inl ⟨hfresh hr, Or.inr ⟨by simp [h0], by simp [h1]⟩⟩
+      · simp only [h1, Option.elim_some] at hr
+        split_ifs at hr with hw
         · exact Or.inr (Or.inr ⟨p1, h1, beq_iff_eq.mp hw, hu, by
             simpa [hu, h0] using hpend true p1.2 none none hr⟩)
-        · exact Or.inl ⟨hfresh hr, Or.inr ⟨fun _ h => by simp [h0] at h,
-            fun q hq => by
-              rw [h1, Option.some.injEq] at hq; subst hq
-              intro heq; simp [heq] at hw⟩⟩
-    · split_ifs at hr with hw
+        · exact Or.inl ⟨hfresh hr, Or.inr ⟨by simp [h0], hne_of h1 hw⟩⟩
+    · simp only [h0, Option.elim_some] at hr
+      split_ifs at hr with hw
       · exact Or.inr (Or.inl ⟨p0, h0, beq_iff_eq.mp hw, hu, by
           simpa [hu] using hpend false p0.2 none s.pend1 hr⟩)
-      · rcases hp1 with h1 | ⟨p1, h1⟩ <;> simp only [h1, Option.elim_none, Option.elim_some] at hr
-        · exact Or.inl ⟨hfresh hr, Or.inr ⟨fun q hq => by
-              rw [h0, Option.some.injEq] at hq; subst hq; intro heq; simp [heq] at hw,
-            fun _ h => by simp [h1] at h⟩⟩
-        · split_ifs at hr with hw1
+      · rcases Option.eq_none_or_eq_some s.pend1 with h1 | ⟨p1, h1⟩
+        · simp only [h1, Option.elim_none] at hr
+          exact Or.inl ⟨hfresh hr, Or.inr ⟨hne_of h0 hw, by simp [h1]⟩⟩
+        · simp only [h1, Option.elim_some] at hr
+          split_ifs at hr with hw1
           · exact Or.inr (Or.inr ⟨p1, h1, beq_iff_eq.mp hw1, hu, by
               simpa [hu, h0] using hpend true p1.2 (some p0) none hr⟩)
-          · exact Or.inl ⟨hfresh hr, Or.inr ⟨fun q hq => by
-                rw [h0, Option.some.injEq] at hq; subst hq; intro heq; simp [heq] at hw,
-              fun q hq => by
-                rw [h1, Option.some.injEq] at hq; subst hq; intro heq; simp [heq] at hw1⟩⟩
+          · exact Or.inl ⟨hfresh hr, Or.inr ⟨hne_of h0 hw, hne_of h1 hw1⟩⟩
   · simp only [hcond, Bool.false_eq_true, ↓reduceIte] at hr
     exact Or.inl ⟨hfresh hr, Or.inl (Bool.eq_false_iff.mpr hcond)⟩
 
@@ -3194,39 +2710,41 @@ private theorem coTrackedHandler_inv_ro_none_pend {msgLen : ℕ} {d : F.Desc}
         (∀ p, sim'.pend0 = some p → coLookup sim'.roCache p.1 = none) ∧
         (∀ p, sim'.pend1 = some p → coLookup sim'.roCache p.1 = none)) := by
   rcases hst with ⟨hsim, _, _, _, _, _, hoq, htar, hnone, hpn⟩
+  have hcache_cons {k : List Bool} (hc : (coLookup st.1.sim.roCache k).isSome = true) :
+      (coLookup ((w, r) :: st.1.sim.roCache) k).isSome = true := by
+    rw [coLookup_isSome_iff_mem_map_fst] at hc ⊢
+    exact List.mem_cons_of_mem w hc
   unfold coSimJointHandler coSimStep at hmem
-  simp only [↓reduceIte, PMF.mem_support_map_iff] at hmem
-  rcases hmem with ⟨⟨⟨_, _⟩, _⟩, hr, he⟩; cases he
+  simp only [↓reduceIte] at hmem
+  supp_cases hmem with ⟨⟨⟨_, _⟩, _⟩, hr, rfl, rfl, rfl⟩
   rcases coSimROStep_none_cases hl hr with
       ⟨rfl, hfr⟩ | ⟨p0, hp0, rfl, hu, rfl⟩ | ⟨p1, hp1, rfl, hu, rfl⟩
   · refine ⟨rfl, hoq, fun k0 k1 ht => ?_, fun hu => hnone hu, fun hqf => ?_⟩
     · obtain ⟨hu', _, _, _, _, fp0, fp1, fc0, fc1⟩ := htar k0 k1 ht
-      refine ⟨hu', fp0, fp1, fun hn0 => ?_, fun hn1 => ?_⟩
-      · have := fc0 hn0; simp only [coLookup_isSome_iff_mem_map_fst] at this ⊢; simp [this]
-      · have := fc1 hn1; simp only [coLookup_isSome_iff_mem_map_fst] at this ⊢; simp [this]
+      exact ⟨hu', fp0, fp1, fun hn0 => hcache_cons (fc0 hn0), fun hn1 => hcache_cons (fc1 hn1)⟩
     · rcases hfr with hcond | ⟨hne0, hne1⟩
       · have huf : st.1.sim.otUsed = false := by cases h' : st.1.sim.otUsed <;> simp_all
-        exact ⟨fun p hp => False.elim (by rw [(hsim.2.2.2.2.1 huf).1] at hp; cases hp),
-          fun p hp => False.elim (by rw [(hsim.2.2.2.2.1 huf).2.1] at hp; cases hp)⟩
-      · refine ⟨fun p hp => ?_, fun p hp => ?_⟩
-        · rw [coLookup_cons, Function.update_of_ne (hne0 p hp).symm]
-          exact (hpn hqf).1 p hp
-        · rw [coLookup_cons, Function.update_of_ne (hne1 p hp).symm]
-          exact (hpn hqf).2 p hp
-  · refine ⟨rfl, fun _ => Or.inl rfl, fun k0 k1 ht => ?_, (fun _ hnt => by
-      have ⟨hn0, _⟩ := hnone hu hnt; rw [hn0] at hp0; cases hp0), by simp⟩
-    obtain ⟨hu', _, _, _, _, fp0, fp1, fc0, fc1⟩ := htar k0 k1 ht
-    have hk0 : p0.1 = k0 := fp0 _ hp0
-    refine ⟨rfl, by simp, fp1, fun _ => by
-      simp [coLookup_isSome_iff_mem_map_fst, hk0], fun hn1 => ?_⟩
-    have := fc1 hn1; simp only [coLookup_isSome_iff_mem_map_fst] at this ⊢; simp [this]
-  · refine ⟨rfl, fun _ => Or.inr rfl, fun k0 k1 ht => ?_, (fun _ hnt => by
-      have ⟨_, hn1, _⟩ := hnone hu hnt; rw [hn1] at hp1; cases hp1), by simp⟩
-    obtain ⟨hu', _, _, _, _, fp0, fp1, fc0, fc1⟩ := htar k0 k1 ht
-    have hk1 : p1.1 = k1 := fp1 _ hp1
-    refine ⟨rfl, fp0, by simp, fun hn0 => ?_, fun _ => by
-      simp [coLookup_isSome_iff_mem_map_fst, hk1]⟩
-    have := fc0 hn0; simp only [coLookup_isSome_iff_mem_map_fst] at this ⊢; simp [this]
+        obtain ⟨hn0, hn1, _⟩ := hsim.2.2.2.2.1 huf
+        dsimp only at hn0 hn1
+        exact ⟨by simp [hn0], by simp [hn1]⟩
+      · exact ⟨fun p hp => by
+            rw [coLookup_cons, Function.update_of_ne (hne0 p hp).symm]
+            exact (hpn hqf).1 p hp,
+          fun p hp => by
+            rw [coLookup_cons, Function.update_of_ne (hne1 p hp).symm]
+            exact (hpn hqf).2 p hp⟩
+  · refine ⟨rfl, fun _ => Or.inl rfl, fun k0 k1 ht => ?_, fun _ hnt => ?_, by simp⟩
+    · obtain ⟨_, _, _, _, _, fp0, fp1, _, fc1⟩ := htar k0 k1 ht
+      exact ⟨rfl, by simp, fp1, fun _ => by simp [coLookup_isSome_iff_mem_map_fst, fp0 _ hp0],
+        fun hn1 => hcache_cons (fc1 hn1)⟩
+    · have ⟨hn0, _⟩ := hnone hu hnt
+      simp [hn0] at hp0
+  · refine ⟨rfl, fun _ => Or.inr rfl, fun k0 k1 ht => ?_, fun _ hnt => ?_, by simp⟩
+    · obtain ⟨_, _, _, _, _, fp0, fp1, fc0, _⟩ := htar k0 k1 ht
+      exact ⟨rfl, fp0, by simp, fun hn0 => hcache_cons (fc0 hn0),
+        fun _ => by simp [coLookup_isSome_iff_mem_map_fst, fp1 _ hp1]⟩
+    · have ⟨_, hn1, _⟩ := hnone hu hnt
+      simp [hn1] at hp1
 
 private theorem coTrackedHandler_inv_ro {msgLen : ℕ} {d : F.Desc} {a : ZMod (F.order d)}
     (ha : a ≠ 0) {m0 m1 w : List Bool} {st : COTrackedState × Bool}
@@ -3282,7 +2800,7 @@ private theorem coSimOTStep_active_pend {msgLen : ℕ} {d : F.Desc} {a : ZMod (F
       (ProbOracleComp.runWith (fun q x => ProbComp.eval (coIdealOTHandler m0 m1 q x))
         (F.coSimOTStep msgLen d (F.coKeysOfExp d a) w s) false).support) :
     let k0 := F.smul (d, a.val, w)
-    let k1 := F.smul (d, a.val, F.coSubWord d w (F.encode d (a • F.generator d)))
+    let k1 := F.smul (d, a.val, F.wordSub d w (F.encode d (a • F.generator d)))
     sim'.roCache = s.roCache ∧ sim'.otUsed = true ∧
       (sim'.otQueried = true → sim'.pend0 = none ∨ sim'.pend1 = none) ∧
       (∀ p, sim'.pend0 = some p → p.1 = k0) ∧ (∀ p, sim'.pend1 = some p → p.1 = k1) ∧
@@ -3294,46 +2812,39 @@ private theorem coSimOTStep_active_pend {msgLen : ℕ} {d : F.Desc} {a : ZMod (F
   have hk0_eq : F.smul (d, ofBits (F.coKeysOfExp d a).secretKey, w) = F.smul (d, a.val, w) := by
     simp [coKeysOfExp, encNat_apply, ofBits_bits]
   have hk1_eq : F.smul (d, ofBits (F.coKeysOfExp d a).secretKey,
-      F.coSubWord d w (F.coKeysOfExp d a).publicKey) =
-      F.smul (d, a.val, F.coSubWord d w (F.encode d (a • F.generator d))) := by
+      F.wordSub d w (F.coKeysOfExp d a).publicKey) =
+      F.smul (d, a.val, F.wordSub d w (F.encode d (a • F.generator d))) := by
     simp [coKeysOfExp, encNat_apply, ofBits_bits]
   unfold coSimOTStep at hr
   simp only [huf, Bool.false_eq_true, ↓reduceIte, his, hk0_eq, hk1_eq] at hr
   cases hl0 : coLookup s.roCache (F.smul (d, a.val, w)) <;>
     cases hl1 : coLookup s.roCache
-      (F.smul (d, a.val, F.coSubWord d w (F.encode d (a • F.generator d)))) <;>
+      (F.smul (d, a.val, F.wordSub d w (F.encode d (a • F.generator d)))) <;>
     simp only [hl0, hl1, Option.elim_none, Option.elim_some] at hr
   · simp only [coSimOTFresh, liftSampleBits, ProbOracleComp.runWith_bind,
-      ProbOracleComp.runWith_sample, BitString.eval_sampleList, ProbOracleComp.runWith_pure,
-      PMF.bind_map, Function.comp_def, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hr
-    rcases hr with ⟨_, _, _, _, hr'⟩; cases hr'
+      ProbOracleComp.runWith_sample, BitString.eval_sampleList, ProbOracleComp.runWith_pure] at hr
+    supp_cases hr
     exact ⟨rfl, rfl, by simp, by simp, by simp, by simp, by simp,
       fun _ => ⟨fun p hp => by simp only [Option.some.injEq] at hp; subst hp; exact hl0,
         fun p hp => by simp only [Option.some.injEq] at hp; subst hp; exact hl1⟩⟩
   · simp only [coSimOTPend, simQueryOT, coIdealOTHandler, liftSampleBits,
       ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
       ProbOracleComp.runWith_sample, BitString.eval_sampleList, ProbOracleComp.runWith_pure,
-      Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
-      PMF.bind_map, Function.comp_def, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hr
-    rcases hr with ⟨_, _, hr'⟩; cases hr'
+      Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure] at hr
+    supp_cases hr
     exact ⟨rfl, rfl, fun _ => Or.inr rfl, by simp, by simp, by simp, fun _ => by simp [hl1],
       by simp⟩
   · simp only [coSimOTPend, simQueryOT, coIdealOTHandler, liftSampleBits,
       ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
       ProbOracleComp.runWith_sample, BitString.eval_sampleList, ProbOracleComp.runWith_pure,
-      Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
-      PMF.bind_map, Function.comp_def, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hr
-    rcases hr with ⟨_, _, hr'⟩; cases hr'
+      Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure] at hr
+    supp_cases hr
     exact ⟨rfl, rfl, fun _ => Or.inl rfl, by simp, by simp, fun _ => by simp [hl0], by simp,
       by simp⟩
   · simp only [coSimOTBothCached, simQueryOT, coIdealOTHandler, ProbOracleComp.runWith_bind,
       ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-      Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
-      PMF.mem_support_pure_iff] at hr
-    cases hr
+      Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure] at hr
+    supp_cases hr
     exact ⟨rfl, rfl, fun _ => Or.inl rfl, by simp, by simp,
       fun _ => by simp [hl0], fun _ => by simp [hl1], by simp⟩
 
@@ -3359,7 +2870,7 @@ private theorem coTrackedHandler_inv_ot {msgLen : ℕ} {d : F.Desc} {a : ZMod (F
   · have huf : st.1.sim.otUsed = false := Bool.eq_false_iff.mpr hu
     have hoq0 : st.2 = false := hoqSt.symm.trans (hotSim huf).2.2
     by_cases his : F.isElem (d, w) = true
-    · obtain ⟨hne, he0, he1, hsub⟩ := F.coSubWord_coSenderKey_eq ha his
+    · obtain ⟨hne, he0, he1, hsub⟩ := F.wordSub_coSenderKey_eq ha his
       unfold coSimJointHandler coSimStep at hjoin
       rw [hoq0] at hjoin
       simp only [Bool.false_eq_true, ↓reduceIte, PMF.mem_support_map_iff] at hjoin
@@ -3431,7 +2942,7 @@ private theorem coTrackedHandler_antiMono {msgLen : ℕ} {d : F.Desc} {a : ZMod 
     have ht' : (if !st.1.sim.otUsed && F.isElem (d, w) then
         some (F.smul (d, ofBits (F.coKeysOfExp d a).secretKey, w),
           F.smul (d, ofBits (F.coKeysOfExp d a).secretKey,
-            F.coSubWord d w (F.coKeysOfExp d a).publicKey)) else st.1.otTarget) =
+            F.wordSub d w (F.coKeysOfExp d a).publicKey)) else st.1.otTarget) =
         some (k0, k1) := by simpa [hu] using ht
     simpa using hok' k0 k1 ht'
   · simp only [coTrackedHandler, ↓reduceIte, PMF.mem_support_map_iff] at hmem
@@ -3480,7 +2991,7 @@ private theorem coBad_exists_pair {msgLen : ℕ} {d : F.Desc} {a : ZMod (F.order
     ∃ k0 k1 idx0 idx1, idx0 < st.1.step ∧ idx1 < st.1.step ∧
       st.1.otTarget = some (k0, k1) ∧
       F.isElem (d, k0) = true ∧ F.isElem (d, k1) = true ∧
-      F.coSubWord d k0 k1 = F.encode d ((a * a) • F.generator d) ∧
+      F.wordSub d k0 k1 = F.encode d ((a * a) • F.generator d) ∧
       (k0, idx0) ∈ st.1.roSteps ∧ (k1, idx1) ∈ st.1.roSteps ∧
       coPairOk idx0 idx1 st.1 := by
   rcases hst with ⟨_, hlt, hmap, hnd, huniq, _, hoq, htar, hnone, hpn⟩
@@ -3726,137 +3237,104 @@ private theorem coTracked_coCut_zero_of_notOk {msgLen : ℕ} {d : F.Desc} {a : Z
       simpa [PMF.mem_support_iff] using hp
     simp [hz]
 
-private theorem coTracked_coCut_step_ro_active_k0 {msgLen : ℕ} {d : F.Desc}
-    {a : ZMod (F.order d)} (ha : a ≠ 0) {m0 m1 k0 k1 : List Bool} {idx0 idx1 : ℕ}
-    [DecidablePred (coPairOk idx0 idx1)]
-    (hneIdx : idx0 ≠ idx1) (hm0 : m0.length = msgLen) {st : COTrackedState × Bool}
-    {c : COCutState} (hst : F.coTrackedInv msgLen d a st) (hm : coCutMatch idx0 idx1 st c)
-    (hl : coLookup st.1.sim.roCache k0 = none)
-    (hcond : (st.1.sim.otUsed && !st.1.sim.otQueried) = true)
-    (ht : st.1.otTarget = some (k0, k1)) (hs0 : st.1.step = idx0)
+private theorem coTracked_coCut_pure_le {msgLen : ℕ} {d : F.Desc} {a : ZMod (F.order d)}
+    (ha : a ≠ 0) {m0 m1 : List Bool} {idx0 idx1 : ℕ} [DecidablePred (coPairOk idx0 idx1)]
+    {req : Bool × List Bool} {st : COTrackedState × Bool} {c : COCutState}
+    (hst : F.coTrackedInv msgLen d a st) {ans : List Bool}
+    {t' : COTrackedState × Bool} {c' : COCutState}
+    (htr : F.coTrackedHandler msgLen d (F.coKeysOfExp d a) m0 m1 req st = PMF.pure (ans, t'))
+    (hcu : ProbComp.eval (F.coCutStep msgLen d idx0 idx1 m0 m1 req c) = PMF.pure (ans, c'))
+    (hm' : coPairOk idx0 idx1 t'.1 → coCutMatch idx0 idx1 t' c')
     (f : List Bool × COTrackedState × Bool → ENNReal) (g : List Bool × COCutState → ENNReal)
     (hstep : ∀ r t' c', F.coTrackedInv msgLen d a t' → coPairOk idx0 idx1 t'.1 →
       coCutMatch idx0 idx1 t' c' → f (r, t') ≤ g (r, c')) :
-    (∑' p, F.coTrackedHandler msgLen d (F.coKeysOfExp d a) m0 m1 (true, k0) st p *
+    (∑' p, F.coTrackedHandler msgLen d (F.coKeysOfExp d a) m0 m1 req st p *
         (if coPairOk idx0 idx1 p.2.1 then f p else 0)) ≤
-      (∑' q, ProbComp.eval (F.coCutStep msgLen d idx0 idx1 m0 m1 (true, k0) c) q * g q) := by
-  classical
-  have hu : st.1.sim.otUsed = true := ((Bool.and_eq_true _ _).mp hcond).1
-  have hqf : st.1.sim.otQueried = false := by simpa using ((Bool.and_eq_true _ _).mp hcond).2
-  have hst' := hst
-  rcases hst with ⟨hsim, hlt, _, _, _, _, _, htar, _, _⟩
-  rcases hm with ⟨hcstep, hcrc, hcu, hcq, hct, _, hcap1, _⟩
-  obtain ⟨_, _, _, _, _, fp0, _, fc0, _⟩ := htar k0 k1 ht
-  obtain ⟨ct0, hp0⟩ : ∃ ct0, st.1.sim.pend0 = some (k0, ct0) := by
-    cases h0 : st.1.sim.pend0 with
-    | none => have := fc0 h0; rw [hl] at this; cases this
-    | some p0 => exact ⟨p0.2, congrArg some (Prod.ext (fp0 p0 h0) rfl)⟩
-  have hct0 : c.ct0 = some ct0 := (hct hqf).1.trans (by simp [hp0])
-  have hhoq : st.2 = false := hsim.2.2.2.2.2.symm.trans hqf
-  have htr_pure : F.coTrackedHandler msgLen d (F.coKeysOfExp d a) m0 m1 (true, k0) st =
-      PMF.pure (Cslib.BitString.listXor msgLen [ct0, m0],
-        (⟨⟨(k0, Cslib.BitString.listXor msgLen [ct0, m0]) :: st.1.sim.roCache, true, none,
-          st.1.sim.pend1, true⟩, st.1.step + 1, (k0, st.1.step) :: st.1.roSteps,
-          st.1.otTarget⟩, true)) := by
-    simp only [coTrackedHandler, ↓reduceIte, hl, Option.isNone_none, coSimJointHandler,
-      coSimStep, coSimROStep, Option.elim_none, hu, hqf, Bool.not_false, Bool.and_self, hp0,
-      Option.elim_some, beq_self_eq_true, coSimROQueryPend, simQueryOT, coIdealOTHandler, hhoq,
-      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-      ProbOracleComp.runWith_pure, show (([] : List Bool) == [true]) = false from rfl,
-      Bool.false_eq_true, ↓reduceIte, Prod.map_apply, id_eq, List.take_of_length_le hm0.le,
-      ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
-  have hcut_pure : ProbComp.eval (F.coCutStep msgLen d idx0 idx1 m0 m1 (true, k0) c) =
-      PMF.pure (Cslib.BitString.listXor msgLen [ct0, m0],
-        ⟨c.step + 1, (k0, Cslib.BitString.listXor msgLen [ct0, m0]) :: c.roCache, true, c.ct0,
-          c.ct1, true, c.ans0, c.ans1, some k0, c.cap1⟩) := by
-    simp only [coCutStep, ↓reduceIte, coCutROStep, hcrc ▸ hl, Option.elim_none,
-      show (c.step == idx0) = true from beq_iff_eq.mpr (hcstep.trans hs0), coCutROAt, hcu, hcq,
-      hu, hqf, Bool.not_false, Bool.and_self, hct0, Option.elim_some, ProbComp.eval_pure]
-  rw [htr_pure, hcut_pure]
+      (∑' q, ProbComp.eval (F.coCutStep msgLen d idx0 idx1 m0 m1 req c) q * g q) := by
+  rw [htr, hcu]
   simp only [PMF.pure_apply, ite_mul, one_mul, zero_mul, tsum_ite_eq]
   split_ifs with hok
-  · refine hstep _ _ _ (F.coTrackedHandler_inv_ro ha hst'
-      (htr_pure ▸ (PMF.mem_support_pure_iff _ _).mpr rfl)) hok ?_
-    refine ⟨by simp [hcstep], by simp [hcrc], by simp, rfl, fun h => by simp at h,
-      fun w0 hw0 => ?_, fun w1 hw1 => ?_, fun h => by simp at h⟩
-    · rcases List.mem_cons.mp hw0 with heq | he'
-      · cases heq; rfl
-      · exact absurd hs0 (hlt (w0, idx0) he').ne'
-    · rcases List.mem_cons.mp hw1 with heq | he'
-      · cases heq; exact absurd hs0.symm hneIdx
-      · exact hcap1 w1 he'
+  · exact hstep ans t' c' (F.coTrackedHandler_inv_preserve ha req hst
+      (htr ▸ (PMF.mem_support_pure_iff _ _).mpr rfl)) hok (hm' hok)
   · exact bot_le
 
-private theorem coTracked_coCut_step_ro_active_k1 {msgLen : ℕ} {d : F.Desc}
+private theorem coTracked_coCut_step_ro_active_k (isZero : Bool) {msgLen : ℕ} {d : F.Desc}
     {a : ZMod (F.order d)} (ha : a ≠ 0) {m0 m1 k0 k1 : List Bool} {idx0 idx1 : ℕ}
-    [DecidablePred (coPairOk idx0 idx1)]
-    (hneIdx : idx0 ≠ idx1) (hm1 : m1.length = msgLen) {st : COTrackedState × Bool}
-    {c : COCutState} (hst : F.coTrackedInv msgLen d a st) (hm : coCutMatch idx0 idx1 st c)
-    (hl : coLookup st.1.sim.roCache k1 = none)
+    [DecidablePred (coPairOk idx0 idx1)] (hneIdx : idx0 ≠ idx1)
+    (hmLen : (if isZero then m0 else m1).length = msgLen)
+    {st : COTrackedState × Bool} {c : COCutState}
+    (hst : F.coTrackedInv msgLen d a st) (hm : coCutMatch idx0 idx1 st c)
+    (hl : coLookup st.1.sim.roCache (if isZero then k0 else k1) = none)
     (hcond : (st.1.sim.otUsed && !st.1.sim.otQueried) = true)
-    (ht : st.1.otTarget = some (k0, k1)) (hs1 : st.1.step = idx1)
+    (ht : st.1.otTarget = some (k0, k1))
+    (hs : st.1.step = if isZero then idx0 else idx1)
     (f : List Bool × COTrackedState × Bool → ENNReal) (g : List Bool × COCutState → ENNReal)
     (hstep : ∀ r t' c', F.coTrackedInv msgLen d a t' → coPairOk idx0 idx1 t'.1 →
       coCutMatch idx0 idx1 t' c' → f (r, t') ≤ g (r, c')) :
-    (∑' p, F.coTrackedHandler msgLen d (F.coKeysOfExp d a) m0 m1 (true, k1) st p *
+    (∑' p, F.coTrackedHandler msgLen d (F.coKeysOfExp d a) m0 m1
+        (true, if isZero then k0 else k1) st p *
         (if coPairOk idx0 idx1 p.2.1 then f p else 0)) ≤
-      (∑' q, ProbComp.eval (F.coCutStep msgLen d idx0 idx1 m0 m1 (true, k1) c) q * g q) := by
-  classical
-  have hu : st.1.sim.otUsed = true := ((Bool.and_eq_true _ _).mp hcond).1
-  have hqf : st.1.sim.otQueried = false := by simpa using ((Bool.and_eq_true _ _).mp hcond).2
-  have hst' := hst
-  rcases hst with ⟨hsim, hlt, _, _, _, _, _, htar, _, _⟩
-  rcases hm with ⟨hcstep, hcrc, hcu, hcq, hct, hcap0, _, _⟩
-  obtain ⟨_, hne, _, _, _, fp0, fp1, _, fc1⟩ := htar k0 k1 ht
-  obtain ⟨ct1, hp1⟩ : ∃ ct1, st.1.sim.pend1 = some (k1, ct1) := by
-    cases h1 : st.1.sim.pend1 with
-    | none => have := fc1 h1; rw [hl] at this; cases this
-    | some p1 => exact ⟨p1.2, congrArg some (Prod.ext (fp1 p1 h1) rfl)⟩
-  have hct1 : c.ct1 = some ct1 := (hct hqf).2.trans (by simp [hp1])
+      (∑' q, ProbComp.eval (F.coCutStep msgLen d idx0 idx1 m0 m1
+        (true, if isZero then k0 else k1) c) q * g q) := by
+  obtain ⟨hu, hqf⟩ : st.1.sim.otUsed = true ∧ st.1.sim.otQueried = false := by simpa using hcond
+  have ⟨hsim, hlt, _, _, _, _, _, htar, _, _⟩ := hst
+  rcases hm with ⟨hcstep, hcrc, hcu, hcq, hct, hcap0, hcap1, _⟩
+  obtain ⟨_, hne, _, _, _, fp0, fp1, fc0, fc1⟩ := htar k0 k1 ht
+  set k := if isZero then k0 else k1
+  set m := if isZero then m0 else m1
+  obtain ⟨ct, hpend⟩ :
+      ∃ ct, (if isZero then st.1.sim.pend0 else st.1.sim.pend1) = some (k, ct) := by
+    cases isZero
+    · rcases h1 : st.1.sim.pend1 with _ | p1
+      · exact absurd (fc1 h1) (by simpa [k] using congrArg Option.isSome hl)
+      · exact ⟨p1.2, congrArg some (Prod.ext (fp1 p1 h1) rfl)⟩
+    · rcases h0 : st.1.sim.pend0 with _ | p0
+      · exact absurd (fc0 h0) (by simpa [k] using congrArg Option.isSome hl)
+      · exact ⟨p0.2, congrArg some (Prod.ext (fp0 p0 h0) rfl)⟩
+  have hct_eq : (if isZero then c.ct0 else c.ct1) = some ct := by
+    cases isZero <;> simp only [↓reduceIte, Bool.false_eq_true] at hpend ⊢ <;> simp [hct hqf, hpend]
   have hhoq : st.2 = false := hsim.2.2.2.2.2.symm.trans hqf
-  have htr_pure : F.coTrackedHandler msgLen d (F.coKeysOfExp d a) m0 m1 (true, k1) st =
-      PMF.pure (Cslib.BitString.listXor msgLen [ct1, m1],
-        (⟨⟨(k1, Cslib.BitString.listXor msgLen [ct1, m1]) :: st.1.sim.roCache, true,
-          st.1.sim.pend0, none, true⟩, st.1.step + 1, (k1, st.1.step) :: st.1.roSteps,
-          st.1.otTarget⟩, true)) := by
-    cases h0 : st.1.sim.pend0
-    · simp only [coTrackedHandler, ↓reduceIte, hl, Option.isNone_none, coSimJointHandler,
-        coSimStep, coSimROStep, Option.elim_none, hu, hqf, Bool.not_false, Bool.and_self, h0, hp1,
-        Option.elim_some, beq_self_eq_true, Bool.false_eq_true, ↓reduceIte, coSimROQueryPend,
-        simQueryOT, coIdealOTHandler, hhoq, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-        ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, Prod.map_apply, id_eq,
-        List.take_of_length_le hm1.le, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
-    · rename_i p0
-      simp only [coTrackedHandler, ↓reduceIte, hl, Option.isNone_none, coSimJointHandler,
-        coSimStep, coSimROStep, Option.elim_none, hu, hqf, Bool.not_false, Bool.and_self, h0, hp1,
-        Option.elim_some, beq_false_of_ne (fun h => hne (h.trans (fp0 p0 h0)).symm),
-        beq_self_eq_true, Bool.false_eq_true, coSimROQueryPend, simQueryOT, coIdealOTHandler, hhoq,
-        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-        ProbOracleComp.runWith_pure, ↓reduceIte, Prod.map_apply, id_eq,
-        List.take_of_length_le hm1.le, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
-  have hcut_pure : ProbComp.eval (F.coCutStep msgLen d idx0 idx1 m0 m1 (true, k1) c) =
-      PMF.pure (Cslib.BitString.listXor msgLen [ct1, m1],
-        ⟨c.step + 1, (k1, Cslib.BitString.listXor msgLen [ct1, m1]) :: c.roCache, true, c.ct0,
-          c.ct1, true, c.ans0, c.ans1, c.cap0, some k1⟩) := by
-    simp only [coCutStep, ↓reduceIte, coCutROStep, hcrc ▸ hl, Option.elim_none,
-      beq_false_of_ne (by omega : c.step ≠ idx0),
-      show (c.step == idx1) = true from beq_iff_eq.mpr (hcstep.trans hs1),
-      Bool.false_eq_true, coCutROAt, hcu, hcq, hu, hqf, Bool.not_false, Bool.and_self, hct1,
-      Option.elim_some, ProbComp.eval_pure]
-  rw [htr_pure, hcut_pure]
-  simp only [PMF.pure_apply, ite_mul, one_mul, zero_mul, tsum_ite_eq]
-  split_ifs with hok
-  · refine hstep _ _ _ (F.coTrackedHandler_inv_ro ha hst'
-      (htr_pure ▸ (PMF.mem_support_pure_iff _ _).mpr rfl)) hok ?_
-    refine ⟨by simp [hcstep], by simp [hcrc], by simp, rfl, fun h => by simp at h,
-      fun w0 hw0 => ?_, fun w1 hw1 => ?_, fun h => by simp at h⟩
-    · rcases List.mem_cons.mp hw0 with heq | he'
-      · cases heq; exact absurd hs1 hneIdx
-      · exact hcap0 w0 he'
-    · rcases List.mem_cons.mp hw1 with heq | he'
-      · cases heq; rfl
-      · exact absurd hs1 (hlt (w1, idx1) he').ne'
-  · exact bot_le
+  have hstep_ro := coSimROStep_eq_queryPend_of_hit isZero (msgLen := msgLen) hl hu hqf hpend
+    fun hiz p0 h0 h => by
+      subst hiz
+      exact hne (h.trans (fp0 p0 h0)).symm
+  have htr : F.coTrackedHandler msgLen d (F.coKeysOfExp d a) m0 m1 (true, k) st =
+      PMF.pure (Cslib.BitString.listXor msgLen [ct, m],
+        (⟨⟨(k, Cslib.BitString.listXor msgLen [ct, m]) :: st.1.sim.roCache, true,
+          if isZero then none else st.1.sim.pend0, if isZero then st.1.sim.pend1 else none, true⟩,
+          st.1.step + 1, (k, st.1.step) :: st.1.roSteps, st.1.otTarget⟩, true)) := by
+    simp only [coTrackedHandler, ↓reduceIte, hl, Option.isNone_none, coSimJointHandler, coSimStep,
+      hstep_ro, coSimROQueryPend, simQueryOT, coIdealOTHandler, hhoq, hu,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+      ProbOracleComp.runWith_pure]
+    cases isZero <;>
+      simp [m, List.take_of_length_le (by simpa [m] using hmLen.le)]
+  have hcu_pure : ProbComp.eval (F.coCutStep msgLen d idx0 idx1 m0 m1 (true, k) c) =
+      PMF.pure (Cslib.BitString.listXor msgLen [ct, m],
+        ⟨c.step + 1, (k, Cslib.BitString.listXor msgLen [ct, m]) :: c.roCache, true, c.ct0, c.ct1,
+          true, c.ans0, c.ans1,
+          if isZero then some k else c.cap0, if isZero then c.cap1 else some k⟩) := by
+    have hcut_ro : coCutROStep msgLen idx0 idx1 m0 m1 k c =
+        coCutROAt msgLen m k c (if isZero then c.ct0 else c.ct1) isZero := by
+      cases isZero <;> simp [coCutROStep, hcrc, hl, hcstep, hs, hneIdx.symm, m]
+    simp only [coCutStep, ↓reduceIte, hcut_ro, coCutROAt, hcu, hcq, hu, hqf, Bool.not_false,
+      Bool.and_self, hct_eq, Option.elim_some, ProbComp.eval_pure]
+  have hcap_cons {idx : ℕ} {cap : Option (List Bool)}
+      (hcap : ∀ w, (w, idx) ∈ st.1.roSteps → cap = some w) (b : Bool)
+      (hb : b = true ↔ st.1.step = idx) (w : List Bool)
+      (hw : (w, idx) ∈ (k, st.1.step) :: st.1.roSteps) : (if b then some k else cap) = some w := by
+    rcases List.mem_cons.mp hw with heq | he'
+    · cases heq
+      simp [hb.mpr rfl]
+    · have hbf : b = false := Bool.eq_false_iff.mpr fun h => (hlt (w, idx) he').ne' (hb.mp h)
+      simpa [hbf] using hcap w he'
+  refine F.coTracked_coCut_pure_le ha hst htr hcu_pure (fun _ => ?_) f g hstep
+  refine ⟨by simp [hcstep], by simp [hcrc], rfl, rfl, by simp,
+    hcap_cons hcap0 isZero (by cases isZero <;> simp [hs, hneIdx.symm]),
+    fun w1 hw1 => by
+      have h1 := hcap_cons hcap1 (!isZero) (by cases isZero <;> simp [hs, hneIdx]) w1 hw1
+      cases isZero <;> simpa using h1,
+    by simp⟩
 
 private theorem coTracked_coCut_roFresh_map_le {msgLen : ℕ} {d : F.Desc}
     {a : ZMod (F.order d)} (ha : a ≠ 0) {m0 m1 w : List Bool} {idx0 idx1 : ℕ}
@@ -3925,13 +3403,16 @@ private theorem coTracked_coCut_step_ro_active_le {msgLen : ℕ} {d : F.Desc}
         PMF.mem_support_map_iff] at hp
       rcases hp with ⟨⟨_, _, _⟩, _, he⟩; cases he; exact ⟨List.mem_cons_self .., ht⟩
     by_cases hwk0 : w = k0
-    · subst hwk0; by_cases hs0 : st.1.step = idx0
-      · exact F.coTracked_coCut_step_ro_active_k0 ha hneIdx hm0 hst hm hl hcond ht hs0 f g hstep
+    · subst hwk0
+      by_cases hs0 : st.1.step = idx0
+      · exact F.coTracked_coCut_step_ro_active_k true ha hneIdx hm0 hst hm hl hcond ht hs0 f g hstep
       · exact F.coTracked_coCut_zero_of_notOk f _ fun p hp ⟨_, hok⟩ =>
           hs0 ((hok w k1 (hmem_ro p hp).2).2.2.1 _ (hmem_ro p hp).1 rfl)
     · by_cases hwk1 : w = k1
-      · subst hwk1; by_cases hs1 : st.1.step = idx1
-        · exact F.coTracked_coCut_step_ro_active_k1 ha hneIdx hm1 hst hm hl hcond ht hs1 f g hstep
+      · subst hwk1
+        by_cases hs1 : st.1.step = idx1
+        · exact F.coTracked_coCut_step_ro_active_k false ha hneIdx hm1 hst hm hl hcond ht hs1 f g
+            hstep
         · exact F.coTracked_coCut_zero_of_notOk f _ fun p hp ⟨_, hok⟩ =>
             hs1 ((hok k0 w (hmem_ro p hp).2).2.2.2 _ (hmem_ro p hp).1 rfl)
       · by_cases hs0 : st.1.step = idx0
@@ -3959,44 +3440,29 @@ private theorem coTracked_coCut_step_ro_le {msgLen : ℕ} {d : F.Desc} {a : ZMod
     (∑' p, F.coTrackedHandler msgLen d (F.coKeysOfExp d a) m0 m1 (true, w) st p *
         (if coPairOk idx0 idx1 p.2.1 then f p else 0)) ≤
       (∑' q, ProbComp.eval (F.coCutStep msgLen d idx0 idx1 m0 m1 (true, w) c) q * g q) := by
-  classical
   cases hl : coLookup st.1.sim.roCache w with
   | some ans =>
-    have htr_pure : F.coTrackedHandler msgLen d (F.coKeysOfExp d a) m0 m1 (true, w) st =
+    have htr : F.coTrackedHandler msgLen d (F.coKeysOfExp d a) m0 m1 (true, w) st =
         PMF.pure (ans, (⟨st.1.sim, st.1.step + 1, st.1.roSteps, st.1.otTarget⟩, st.2)) := by
       simp only [coTrackedHandler, ↓reduceIte, hl, Option.isNone_some, coSimJointHandler,
         coSimStep, coSimROStep, Option.elim_some, ProbOracleComp.runWith_pure, PMF.pure_map]
       rfl
-    have hcut_pure : ProbComp.eval (F.coCutStep msgLen d idx0 idx1 m0 m1 (true, w) c) =
+    have hcu : ProbComp.eval (F.coCutStep msgLen d idx0 idx1 m0 m1 (true, w) c) =
         PMF.pure (ans, ⟨c.step + 1, c.roCache, c.otUsed, c.ct0, c.ct1, c.otQueried, c.ans0,
           c.ans1, c.cap0, c.cap1⟩) := by
       simp only [coCutStep, ↓reduceIte, coCutROStep, hm.2.1 ▸ hl, Option.elim_some,
         ProbComp.eval_pure]
-    rw [htr_pure, hcut_pure]
-    simp only [PMF.pure_apply, ite_mul, one_mul, zero_mul, tsum_ite_eq]
-    split_ifs with hok
-    · exact hstep _ _ _ (F.coTrackedHandler_inv_ro ha hst
-        (htr_pure ▸ (PMF.mem_support_pure_iff _ _).mpr rfl)) hok
-        ⟨by simp [hm.1], hm.2.1, hm.2.2.1, hm.2.2.2.1, hm.2.2.2.2.1, hm.2.2.2.2.2.1,
-          hm.2.2.2.2.2.2.1, hm.2.2.2.2.2.2.2⟩
-    · exact bot_le
+    exact F.coTracked_coCut_pure_le ha hst htr hcu
+      (fun _ => ⟨by simp [hm.1], hm.2.1, hm.2.2.1, hm.2.2.2.1, hm.2.2.2.2.1, hm.2.2.2.2.2.1,
+        hm.2.2.2.2.2.2.1, hm.2.2.2.2.2.2.2⟩) f g hstep
   | none =>
     by_cases hcond : st.1.sim.otUsed && !st.1.sim.otQueried
     · exact F.coTracked_coCut_step_ro_active_le ha hneIdx hm0 hm1 hst hm hl hcond f g hstep
     · have hcf : (st.1.sim.otUsed && !st.1.sim.otQueried) = false := Bool.eq_false_iff.mpr hcond
       have hccf : (c.otUsed && !c.otQueried) = false := by
         simpa [hm.2.2.1, hm.2.2.2.1] using hcf
-      rw [F.coTrackedHandler_ro_eq_map_fresh hl (Or.inl hcf),
-        F.coCutStep_ro_eq_map_fresh (hm.2.1 ▸ hl) (Or.inl hccf)]
-      refine tsum_map_le_map _ _ _ _ _ fun ans hans => ?_
-      by_cases hok : coPairOk idx0 idx1 ⟨⟨(w, ans) :: st.1.sim.roCache, st.1.sim.otUsed,
-          st.1.sim.pend0, st.1.sim.pend1, st.1.sim.otQueried⟩, st.1.step + 1,
-          (w, st.1.step) :: st.1.roSteps, st.1.otTarget⟩
-      · simp only [eq_true hok, ↓reduceIte]
-        exact hstep ans _ _ (F.coTrackedHandler_inv_ro (m0 := m0) (m1 := m1) ha hst (by
-          rw [F.coTrackedHandler_ro_eq_map_fresh hl (Or.inl hcf), PMF.mem_support_map_iff]
-          exact ⟨ans, hans, rfl⟩)) hok (F.coCutMatch_roFresh hst hm hl hneIdx rfl)
-      · simp only [eq_false hok, ↓reduceIte]; exact bot_le
+      exact F.coTracked_coCut_roFresh_map_le ha hneIdx hst hm hl (Or.inl hcf) (Or.inl hccf)
+        f g hstep
 
 private theorem coCut_ans_eq_coLookup {msgLen : ℕ} {d : F.Desc} {a : ZMod (F.order d)}
     {idx0 idx1 : ℕ} {st : COTrackedState × Bool} {c : COCutState}
@@ -4033,10 +3499,10 @@ private theorem coTracked_coCut_step_ot_active_nn {msgLen : ℕ} {d : F.Desc}
     (huf : st.1.sim.otUsed = false) (his : F.isElem (d, w) = true)
     (hl0 : coLookup st.1.sim.roCache (F.smul (d, a.val, w)) = none)
     (hl1 : coLookup st.1.sim.roCache
-      (F.smul (d, a.val, F.coSubWord d w (F.encode d (a • F.generator d)))) = none)
+      (F.smul (d, a.val, F.wordSub d w (F.encode d (a • F.generator d)))) = none)
     (hokp : coPairOk idx0 idx1 ⟨st.1.sim, st.1.step + 1, st.1.roSteps,
       some (F.smul (d, a.val, w),
-        F.smul (d, a.val, F.coSubWord d w (F.encode d (a • F.generator d))))⟩)
+        F.smul (d, a.val, F.wordSub d w (F.encode d (a • F.generator d))))⟩)
     (f : List Bool × COTrackedState × Bool → ENNReal) (g : List Bool × COCutState → ENNReal)
     (hstep : ∀ r t' c', F.coTrackedInv msgLen d a t' → coPairOk idx0 idx1 t'.1 →
       coCutMatch idx0 idx1 t' c' → f (r, t') ≤ g (r, c')) :
@@ -4052,10 +3518,10 @@ private theorem coTracked_coCut_step_ot_active_nn {msgLen : ℕ} {d : F.Desc}
   have htr : F.coTrackedHandler msgLen d (F.coKeysOfExp d a) m0 m1 (false, w) st =
       μ.map fun p => (coSimEncCt p.1 p.2,
         (⟨⟨st.1.sim.roCache, true, some (F.smul (d, a.val, w), p.1),
-          some (F.smul (d, a.val, F.coSubWord d w (F.encode d (a • F.generator d))), p.2),
+          some (F.smul (d, a.val, F.wordSub d w (F.encode d (a • F.generator d))), p.2),
           false⟩, st.1.step + 1, st.1.roSteps,
           some (F.smul (d, a.val, w),
-            F.smul (d, a.val, F.coSubWord d w (F.encode d (a • F.generator d))))⟩, false)) := by
+            F.smul (d, a.val, F.wordSub d w (F.encode d (a • F.generator d))))⟩, false)) := by
     simp only [coTrackedHandler, Bool.false_eq_true, ↓reduceIte, coSimJointHandler, coSimStep,
       coSimOTStep, huf, his, coKeysOfExp, encNat_apply, ofBits_bits, hl0, hl1, Option.elim_none,
       Bool.not_false, Bool.and_self, coSimOTFresh, liftSampleBits, ProbOracleComp.runWith_bind,
@@ -4110,18 +3576,21 @@ private theorem coTracked_coCut_ot_active_map_le {msgLen : ℕ} {d : F.Desc}
     exact hs
   · exact bot_le
 
-private theorem coTracked_coCut_step_ot_active_ns {msgLen : ℕ} {d : F.Desc}
-    {a : ZMod (F.order d)} (ha : a ≠ 0) {m0 m1 w e1 : List Bool} {idx0 idx1 : ℕ}
-    [DecidablePred (coPairOk idx0 idx1)] (hm1 : m1.length = msgLen)
+private theorem coTracked_coCut_step_ot_active_one (choose1 : Bool) {msgLen : ℕ} {d : F.Desc}
+    {a : ZMod (F.order d)} (ha : a ≠ 0) {m0 m1 w eKnown : List Bool} {idx0 idx1 : ℕ}
+    [DecidablePred (coPairOk idx0 idx1)]
+    (hmLen : (if choose1 then m1 else m0).length = msgLen)
     {st : COTrackedState × Bool} {c : COCutState}
     (hst : F.coTrackedInv msgLen d a st) (hm : coCutMatch idx0 idx1 st c)
     (huf : st.1.sim.otUsed = false) (his : F.isElem (d, w) = true)
-    (hl0 : coLookup st.1.sim.roCache (F.smul (d, a.val, w)) = none)
+    (hl0 : coLookup st.1.sim.roCache (F.smul (d, a.val, w)) =
+      if choose1 then none else some eKnown)
     (hl1 : coLookup st.1.sim.roCache
-      (F.smul (d, a.val, F.coSubWord d w (F.encode d (a • F.generator d)))) = some e1)
+      (F.smul (d, a.val, F.wordSub d w (F.encode d (a • F.generator d)))) =
+      if choose1 then some eKnown else none)
     (hokp : coPairOk idx0 idx1 ⟨st.1.sim, st.1.step + 1, st.1.roSteps,
       some (F.smul (d, a.val, w),
-        F.smul (d, a.val, F.coSubWord d w (F.encode d (a • F.generator d))))⟩)
+        F.smul (d, a.val, F.wordSub d w (F.encode d (a • F.generator d))))⟩)
     (f : List Bool × COTrackedState × Bool → ENNReal) (g : List Bool × COCutState → ENNReal)
     (hstep : ∀ r t' c', F.coTrackedInv msgLen d a t' → coPairOk idx0 idx1 t'.1 →
       coCutMatch idx0 idx1 t' c' → f (r, t') ≤ g (r, c')) :
@@ -4131,85 +3600,41 @@ private theorem coTracked_coCut_step_ot_active_ns {msgLen : ℕ} {d : F.Desc}
   have ⟨hans0, hans1⟩ := F.coCut_ans_eq_coLookup hst hm huf hokp
   have hoq0 : st.2 = false := hst.1.2.2.2.2.2.symm.trans (hst.1.2.2.2.2.1 huf).2.2
   rcases hm with ⟨hcstep, hcrc, hcu, hcq, _, hcap0, hcap1, _⟩
+  set k0 := F.smul (d, a.val, w)
+  set k1 := F.smul (d, a.val, F.wordSub d w (F.encode d (a • F.generator d)))
+  set ctKnown := Cslib.BitString.listXor msgLen [eKnown, if choose1 then m1 else m0]
   have htr : F.coTrackedHandler msgLen d (F.coKeysOfExp d a) m0 m1 (false, w) st =
-      (ProbComp.eval (Cslib.BitString.sampleList msgLen)).map fun c0 =>
-        (coSimEncCt c0 (Cslib.BitString.listXor msgLen [e1, m1]),
-          (⟨⟨st.1.sim.roCache, true, some (F.smul (d, a.val, w), c0), none, true⟩,
-            st.1.step + 1, st.1.roSteps, some (F.smul (d, a.val, w),
-              F.smul (d, a.val, F.coSubWord d w (F.encode d (a • F.generator d))))⟩, true)) := by
-    simp only [coTrackedHandler, Bool.false_eq_true, ↓reduceIte, coSimJointHandler, coSimStep,
-      coSimOTStep, huf, his, coKeysOfExp, encNat_apply, ofBits_bits, hl0, hl1, Option.elim_none,
-      Option.elim_some, Bool.not_false, Bool.and_self, coSimOTPend, liftSampleBits, simQueryOT,
-      coIdealOTHandler, hoq0, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-      BitString.eval_sampleList, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-      ProbOracleComp.runWith_pure, show ([true] == [true]) = true from rfl,
-      Bool.false_eq_true, ↓reduceIte, Prod.map_apply, id_eq, List.take_of_length_le hm1.le,
-      ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, PMF.bind_map, Function.comp_def,
-      PMF.map_bind]
-    rfl
+      (ProbComp.eval (Cslib.BitString.sampleList msgLen)).map fun cFresh =>
+        (coSimEncCt (if choose1 then cFresh else ctKnown) (if choose1 then ctKnown else cFresh),
+          (⟨⟨st.1.sim.roCache, true,
+            if choose1 then some (k0, cFresh) else none,
+            if choose1 then none else some (k1, cFresh), true⟩,
+            st.1.step + 1, st.1.roSteps, some (k0, k1)⟩, true)) := by
+    cases choose1 <;>
+      simp only [↓reduceIte, Bool.false_eq_true] at hmLen hl0 hl1 ⊢ <;>
+      simp only [coTrackedHandler, Bool.false_eq_true, ↓reduceIte, coSimJointHandler, coSimStep,
+        coSimOTStep, huf, his, coKeysOfExp, encNat_apply, ofBits_bits, hl0, hl1, Option.elim_none,
+        Option.elim_some, Bool.not_false, Bool.and_self, coSimOTPend, liftSampleBits, simQueryOT,
+        coIdealOTHandler, hoq0, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
+        BitString.eval_sampleList, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+        ProbOracleComp.runWith_pure, show ([true] == [true]) = true from rfl,
+        show (([] : List Bool) == [true]) = false from rfl, Prod.map_apply, id_eq,
+        List.take_of_length_le hmLen.le, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
+        PMF.bind_map, Function.comp_def, PMF.map_bind, k0, k1, ctKnown] <;>
+      rfl
   have hcu0 : ProbComp.eval (F.coCutStep msgLen d idx0 idx1 m0 m1 (false, w) c) =
-      (ProbComp.eval (Cslib.BitString.sampleList msgLen)).map fun c0 =>
-        (coSimEncCt c0 (Cslib.BitString.listXor msgLen [e1, m1]),
-          ⟨c.step + 1, c.roCache, true, some c0, c.ct1, true, c.ans0, c.ans1, c.cap0, c.cap1⟩) := by
-    simp only [coCutStep, Bool.false_eq_true, ↓reduceIte, coCutOTStep, hcu ▸ huf, his,
-      hans0 ▸ hl0, hans1 ▸ hl1, Option.elim_none, Option.elim_some, ProbComp.eval_bind,
-      BitString.eval_sampleList, ProbComp.eval_pure]
-    rfl
+      (ProbComp.eval (Cslib.BitString.sampleList msgLen)).map fun cFresh =>
+        (coSimEncCt (if choose1 then cFresh else ctKnown) (if choose1 then ctKnown else cFresh),
+          ⟨c.step + 1, c.roCache, true,
+            if choose1 then some cFresh else c.ct0, if choose1 then c.ct1 else some cFresh,
+            true, c.ans0, c.ans1, c.cap0, c.cap1⟩) := by
+    cases choose1 <;>
+      simp only [coCutStep, Bool.false_eq_true, ↓reduceIte, coCutOTStep, hcu ▸ huf, his,
+        hans0 ▸ hl0, hans1 ▸ hl1, Option.elim_none, Option.elim_some, ProbComp.eval_bind,
+        BitString.eval_sampleList, ProbComp.eval_pure, ctKnown] <;>
+      rfl
   exact F.coTracked_coCut_ot_active_map_le ha hst htr hcu0
-    (fun _ _ => ⟨rfl, ⟨by simp [hcstep], hcrc, rfl, rfl, fun h => by simp at h,
-      hcap0, hcap1, fun h => by simp at h⟩⟩)
-    f g hstep
-
-private theorem coTracked_coCut_step_ot_active_sn {msgLen : ℕ} {d : F.Desc}
-    {a : ZMod (F.order d)} (ha : a ≠ 0) {m0 m1 w e0 : List Bool} {idx0 idx1 : ℕ}
-    [DecidablePred (coPairOk idx0 idx1)] (hm0 : m0.length = msgLen)
-    {st : COTrackedState × Bool} {c : COCutState}
-    (hst : F.coTrackedInv msgLen d a st) (hm : coCutMatch idx0 idx1 st c)
-    (huf : st.1.sim.otUsed = false) (his : F.isElem (d, w) = true)
-    (hl0 : coLookup st.1.sim.roCache (F.smul (d, a.val, w)) = some e0)
-    (hl1 : coLookup st.1.sim.roCache
-      (F.smul (d, a.val, F.coSubWord d w (F.encode d (a • F.generator d)))) = none)
-    (hokp : coPairOk idx0 idx1 ⟨st.1.sim, st.1.step + 1, st.1.roSteps,
-      some (F.smul (d, a.val, w),
-        F.smul (d, a.val, F.coSubWord d w (F.encode d (a • F.generator d))))⟩)
-    (f : List Bool × COTrackedState × Bool → ENNReal) (g : List Bool × COCutState → ENNReal)
-    (hstep : ∀ r t' c', F.coTrackedInv msgLen d a t' → coPairOk idx0 idx1 t'.1 →
-      coCutMatch idx0 idx1 t' c' → f (r, t') ≤ g (r, c')) :
-    (∑' p, F.coTrackedHandler msgLen d (F.coKeysOfExp d a) m0 m1 (false, w) st p *
-        (if coPairOk idx0 idx1 p.2.1 then f p else 0)) ≤
-      (∑' q, ProbComp.eval (F.coCutStep msgLen d idx0 idx1 m0 m1 (false, w) c) q * g q) := by
-  have ⟨hans0, hans1⟩ := F.coCut_ans_eq_coLookup hst hm huf hokp
-  have hoq0 : st.2 = false := hst.1.2.2.2.2.2.symm.trans (hst.1.2.2.2.2.1 huf).2.2
-  rcases hm with ⟨hcstep, hcrc, hcu, hcq, _, hcap0, hcap1, _⟩
-  have htr : F.coTrackedHandler msgLen d (F.coKeysOfExp d a) m0 m1 (false, w) st =
-      (ProbComp.eval (Cslib.BitString.sampleList msgLen)).map fun c1 =>
-        (coSimEncCt (Cslib.BitString.listXor msgLen [e0, m0]) c1,
-          (⟨⟨st.1.sim.roCache, true, none,
-            some (F.smul (d, a.val, F.coSubWord d w (F.encode d (a • F.generator d))), c1),
-            true⟩, st.1.step + 1, st.1.roSteps,
-            some (F.smul (d, a.val, w),
-              F.smul (d, a.val, F.coSubWord d w (F.encode d (a • F.generator d))))⟩, true)) := by
-    simp only [coTrackedHandler, Bool.false_eq_true, ↓reduceIte, coSimJointHandler, coSimStep,
-      coSimOTStep, huf, his, coKeysOfExp, encNat_apply, ofBits_bits, hl0, hl1, Option.elim_none,
-      Option.elim_some, Bool.not_false, Bool.and_self, coSimOTPend, liftSampleBits, simQueryOT,
-      coIdealOTHandler, hoq0, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-      BitString.eval_sampleList, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-      ProbOracleComp.runWith_pure, show (([] : List Bool) == [true]) = false from rfl,
-      Bool.false_eq_true, ↓reduceIte, Prod.map_apply, id_eq, List.take_of_length_le hm0.le,
-      ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, PMF.bind_map, Function.comp_def,
-      PMF.map_bind]
-    rfl
-  have hcu0 : ProbComp.eval (F.coCutStep msgLen d idx0 idx1 m0 m1 (false, w) c) =
-      (ProbComp.eval (Cslib.BitString.sampleList msgLen)).map fun c1 =>
-        (coSimEncCt (Cslib.BitString.listXor msgLen [e0, m0]) c1,
-          ⟨c.step + 1, c.roCache, true, c.ct0, some c1, true, c.ans0, c.ans1, c.cap0, c.cap1⟩) := by
-    simp only [coCutStep, Bool.false_eq_true, ↓reduceIte, coCutOTStep, hcu ▸ huf, his,
-      hans0 ▸ hl0, hans1 ▸ hl1, Option.elim_none, Option.elim_some, ProbComp.eval_bind,
-      BitString.eval_sampleList, ProbComp.eval_pure]
-    rfl
-  exact F.coTracked_coCut_ot_active_map_le ha hst htr hcu0
-    (fun _ _ => ⟨rfl, ⟨by simp [hcstep], hcrc, rfl, rfl, fun h => by simp at h,
-      hcap0, hcap1, fun h => by simp at h⟩⟩)
+    (fun _ _ => ⟨rfl, ⟨by simp [hcstep], hcrc, rfl, rfl, by simp, hcap0, hcap1, by simp⟩⟩)
     f g hstep
 
 private theorem coTracked_coCut_step_ot_active_ss {msgLen : ℕ} {d : F.Desc}
@@ -4220,47 +3645,40 @@ private theorem coTracked_coCut_step_ot_active_ss {msgLen : ℕ} {d : F.Desc}
     (huf : st.1.sim.otUsed = false) (his : F.isElem (d, w) = true)
     (hl0 : coLookup st.1.sim.roCache (F.smul (d, a.val, w)) = some e0)
     (hl1 : coLookup st.1.sim.roCache
-      (F.smul (d, a.val, F.coSubWord d w (F.encode d (a • F.generator d)))) = some e1)
+      (F.smul (d, a.val, F.wordSub d w (F.encode d (a • F.generator d)))) = some e1)
     (hokp : coPairOk idx0 idx1 ⟨st.1.sim, st.1.step + 1, st.1.roSteps,
       some (F.smul (d, a.val, w),
-        F.smul (d, a.val, F.coSubWord d w (F.encode d (a • F.generator d))))⟩)
+        F.smul (d, a.val, F.wordSub d w (F.encode d (a • F.generator d))))⟩)
     (f : List Bool × COTrackedState × Bool → ENNReal) (g : List Bool × COCutState → ENNReal)
     (hstep : ∀ r t' c', F.coTrackedInv msgLen d a t' → coPairOk idx0 idx1 t'.1 →
       coCutMatch idx0 idx1 t' c' → f (r, t') ≤ g (r, c')) :
     (∑' p, F.coTrackedHandler msgLen d (F.coKeysOfExp d a) m0 m1 (false, w) st p *
         (if coPairOk idx0 idx1 p.2.1 then f p else 0)) ≤
       (∑' q, ProbComp.eval (F.coCutStep msgLen d idx0 idx1 m0 m1 (false, w) c) q * g q) := by
-  classical
   have ⟨hans0, hans1⟩ := F.coCut_ans_eq_coLookup hst hm huf hokp
   have hoq0 : st.2 = false := hst.1.2.2.2.2.2.symm.trans (hst.1.2.2.2.2.1 huf).2.2
-  rcases hm with ⟨hcstep, hcrc, hcu, hcq, _, hcap0, hcap1, _⟩
   have htr : F.coTrackedHandler msgLen d (F.coKeysOfExp d a) m0 m1 (false, w) st =
       PMF.pure (coSimEncCt (Cslib.BitString.listXor msgLen [e0, m0])
           (Cslib.BitString.listXor msgLen [e1, []]),
         (⟨⟨st.1.sim.roCache, true, none, none, true⟩, st.1.step + 1, st.1.roSteps,
           some (F.smul (d, a.val, w),
-            F.smul (d, a.val, F.coSubWord d w (F.encode d (a • F.generator d))))⟩, true)) := by
+            F.smul (d, a.val, F.wordSub d w (F.encode d (a • F.generator d))))⟩, true)) := by
     simp only [coTrackedHandler, Bool.false_eq_true, ↓reduceIte, coSimJointHandler, coSimStep,
       coSimOTStep, huf, his, coKeysOfExp, encNat_apply, ofBits_bits, hl0, hl1, Option.elim_some,
       Bool.not_false, Bool.and_self, coSimOTBothCached, simQueryOT, coIdealOTHandler, hoq0,
       ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
       ProbOracleComp.runWith_pure, show (([] : List Bool) == [true]) = false from rfl,
-      Bool.false_eq_true, ↓reduceIte, Prod.map_apply, id_eq, List.take_of_length_le hm0.le,
-      ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
+      Prod.map_apply, id_eq, List.take_of_length_le hm0.le, ProbComp.eval_pure, PMF.pure_map,
+      PMF.pure_bind]
   have hcu0 : ProbComp.eval (F.coCutStep msgLen d idx0 idx1 m0 m1 (false, w) c) =
       PMF.pure (coSimEncCt (Cslib.BitString.listXor msgLen [e0, m0])
           (Cslib.BitString.listXor msgLen [e1, []]),
         ⟨c.step + 1, c.roCache, true, c.ct0, c.ct1, true, c.ans0, c.ans1, c.cap0, c.cap1⟩) := by
-    simp only [coCutStep, Bool.false_eq_true, ↓reduceIte, coCutOTStep, hcu ▸ huf, his,
+    simp only [coCutStep, Bool.false_eq_true, ↓reduceIte, coCutOTStep, hm.2.2.1 ▸ huf, his,
       hans0 ▸ hl0, hans1 ▸ hl1, Option.elim_some, ProbComp.eval_pure]
-  rw [htr, hcu0]
-  simp only [PMF.pure_apply, ite_mul, one_mul, zero_mul, tsum_ite_eq]
-  split_ifs with hok
-  · exact hstep _ _ _ (F.coTrackedHandler_inv_ot ha hst
-      (htr ▸ (PMF.mem_support_pure_iff _ _).mpr rfl))
-      hok ⟨by simp [hcstep], hcrc, rfl, rfl, fun h => by simp at h, hcap0, hcap1,
-        fun h => by simp at h⟩
-  · exact bot_le
+  exact F.coTracked_coCut_pure_le ha hst htr hcu0
+    (fun _ => ⟨by simp [hm.1], hm.2.1, rfl, rfl, by simp, hm.2.2.2.2.2.1, hm.2.2.2.2.2.2.1,
+      by simp⟩) f g hstep
 
 private theorem coTracked_coCut_step_ot_active_le {msgLen : ℕ} {d : F.Desc}
     {a : ZMod (F.order d)} (ha : a ≠ 0) {m0 m1 w : List Bool} {idx0 idx1 : ℕ}
@@ -4275,21 +3693,20 @@ private theorem coTracked_coCut_step_ot_active_le {msgLen : ℕ} {d : F.Desc}
         (if coPairOk idx0 idx1 p.2.1 then f p else 0)) ≤
       (∑' q, ProbComp.eval (F.coCutStep msgLen d idx0 idx1 m0 m1 (false, w) c) q * g q) := by
   let k0 := F.smul (d, a.val, w)
-  let k1 := F.smul (d, a.val, F.coSubWord d w (F.encode d (a • F.generator d)))
+  let k1 := F.smul (d, a.val, F.wordSub d w (F.encode d (a • F.generator d)))
   by_cases hokp : coPairOk idx0 idx1 ⟨st.1.sim, st.1.step + 1, st.1.roSteps, some (k0, k1)⟩
   · cases hl0 : coLookup st.1.sim.roCache k0 <;> cases hl1 : coLookup st.1.sim.roCache k1
     · exact F.coTracked_coCut_step_ot_active_nn ha hst hm huf his hl0 hl1 hokp f g hstep
-    · exact F.coTracked_coCut_step_ot_active_ns ha hm1 hst hm huf his hl0 hl1 hokp f g hstep
-    · exact F.coTracked_coCut_step_ot_active_sn ha hm0 hst hm huf his hl0 hl1 hokp f g hstep
+    · exact F.coTracked_coCut_step_ot_active_one true ha hm1 hst hm huf his hl0 hl1 hokp f g hstep
+    · exact F.coTracked_coCut_step_ot_active_one false ha hm0 hst hm huf his hl0 hl1 hokp f g hstep
     · exact F.coTracked_coCut_step_ot_active_ss ha hm0 hst hm huf his hl0 hl1 hokp f g hstep
   · refine F.coTracked_coCut_zero_of_notOk f _ fun p hp hok => hokp ?_
-    simp only [coTrackedHandler, Bool.false_eq_true, ↓reduceIte, coSimJointHandler, coSimStep,
-      PMF.mem_support_map_iff] at hp
-    rcases hp with ⟨⟨_, sim', _⟩, _, he⟩; cases he
+    simp only [coTrackedHandler, Bool.false_eq_true, ↓reduceIte, coSimJointHandler, coSimStep] at hp
+    supp_cases hp
     have htar' : (if !st.1.sim.otUsed && F.isElem (d, w) then
         some (F.smul (d, ofBits (F.coKeysOfExp d a).secretKey, w),
           F.smul (d, ofBits (F.coKeysOfExp d a).secretKey,
-            F.coSubWord d w (F.coKeysOfExp d a).publicKey)) else st.1.otTarget) =
+            F.wordSub d w (F.coKeysOfExp d a).publicKey)) else st.1.otTarget) =
         some (k0, k1) := by simp [huf, his, k0, k1, coKeysOfExp, encNat_apply, ofBits_bits]
     exact ⟨hok.1, fun k0' k1' heq => hok.2 k0' k1' (htar'.trans heq)⟩
 
@@ -4304,7 +3721,6 @@ private theorem coTracked_coCut_step_ot_le {msgLen : ℕ} {d : F.Desc} {a : ZMod
     (∑' p, F.coTrackedHandler msgLen d (F.coKeysOfExp d a) m0 m1 (false, w) st p *
         (if coPairOk idx0 idx1 p.2.1 then f p else 0)) ≤
       (∑' q, ProbComp.eval (F.coCutStep msgLen d idx0 idx1 m0 m1 (false, w) c) q * g q) := by
-  classical
   by_cases hu : st.1.sim.otUsed = true
   · have htr : F.coTrackedHandler msgLen d (F.coKeysOfExp d a) m0 m1 (false, w) st =
         PMF.pure ([], (⟨st.1.sim, st.1.step + 1, st.1.roSteps, st.1.otTarget⟩, st.2)) := by
@@ -4316,14 +3732,9 @@ private theorem coTracked_coCut_step_ot_le {msgLen : ℕ} {d : F.Desc} {a : ZMod
           c.ans1, c.cap0, c.cap1⟩) := by
       simp only [coCutStep, Bool.false_eq_true, ↓reduceIte, coCutOTStep, hm.2.2.1 ▸ hu,
         ProbComp.eval_pure]
-    rw [htr, hcu]
-    simp only [PMF.pure_apply, ite_mul, one_mul, zero_mul, tsum_ite_eq]
-    split_ifs with hok
-    · exact hstep _ _ _ (F.coTrackedHandler_inv_ot ha hst
-        (htr ▸ (PMF.mem_support_pure_iff _ _).mpr rfl))
-        hok ⟨by simp [hm.1], hm.2.1, hm.2.2.1, hm.2.2.2.1, hm.2.2.2.2.1, hm.2.2.2.2.2.1,
-          hm.2.2.2.2.2.2.1, hm.2.2.2.2.2.2.2⟩
-    · exact bot_le
+    exact F.coTracked_coCut_pure_le ha hst htr hcu
+      (fun _ => ⟨by simp [hm.1], hm.2.1, hm.2.2.1, hm.2.2.2.1, hm.2.2.2.2.1, hm.2.2.2.2.2.1,
+        hm.2.2.2.2.2.2.1, hm.2.2.2.2.2.2.2⟩) f g hstep
   · have huf : st.1.sim.otUsed = false := Bool.eq_false_iff.mpr hu
     by_cases his : F.isElem (d, w) = true
     · exact F.coTracked_coCut_step_ot_active_le ha hm0 hm1 hst hm huf his f g hstep
@@ -4339,17 +3750,12 @@ private theorem coTracked_coCut_step_ot_le {msgLen : ℕ} {d : F.Desc} {a : ZMod
             c.ans1, c.cap0, c.cap1⟩) := by
         simp only [coCutStep, Bool.false_eq_true, ↓reduceIte, coCutOTStep, hm.2.2.1 ▸ huf, hisf,
           ProbComp.eval_pure]
-      rw [htr, hcu]
-      simp only [PMF.pure_apply, ite_mul, one_mul, zero_mul, tsum_ite_eq]
-      split_ifs with hok
-      · have hqf := (hst.1.2.2.2.2.1 huf)
-        exact hstep _ _ _ (F.coTrackedHandler_inv_ot ha hst
-          (htr ▸ (PMF.mem_support_pure_iff _ _).mpr rfl))
-          hok ⟨by simp [hm.1], hm.2.1, rfl, hm.2.2.2.1, fun hq => by
-            have hct := hm.2.2.2.2.1 hq; exact ⟨hct.1.trans (congrArg _ hqf.1),
-              hct.2.trans (congrArg _ hqf.2.1)⟩,
-            hm.2.2.2.2.2.1, hm.2.2.2.2.2.2.1, fun h => by cases h⟩
-      · exact bot_le
+      have hqf := hst.1.2.2.2.2.1 huf
+      exact F.coTracked_coCut_pure_le ha hst htr hcu
+        (fun _ => ⟨by simp [hm.1], hm.2.1, rfl, hm.2.2.2.1, fun hq => by
+          have hct := hm.2.2.2.2.1 hq
+          exact ⟨hct.1.trans (congrArg _ hqf.1), hct.2.trans (congrArg _ hqf.2.1)⟩,
+          hm.2.2.2.2.2.1, hm.2.2.2.2.2.2.1, by simp⟩) f g hstep
 
 private theorem coTracked_coCut_step_le {msgLen : ℕ} {d : F.Desc} {a : ZMod (F.order d)}
     (ha : a ≠ 0) {m0 m1 : List Bool} {idx0 idx1 : ℕ} [DecidablePred (coPairOk idx0 idx1)]
@@ -4469,7 +3875,7 @@ private theorem runWith_coTracked_le_coCut {msgLen : ℕ} {d : F.Desc} {a : ZMod
 private noncomputable def coCutTarget (d : F.Desc) (st : COCutState) : List Bool :=
   st.cap0.elim (F.encode d 0) fun k0 =>
     st.cap1.elim (F.encode d 0) fun k1 =>
-      if F.isElem (d, k0) && F.isElem (d, k1) then F.coSubWord d k0 k1 else F.encode d 0
+      if F.isElem (d, k0) && F.isElem (d, k1) then F.wordSub d k0 k1 else F.encode d 0
 
 private theorem coTracked_toOuterMeasure_bad_le_sum {msgLen : ℕ} {d : F.Desc}
     {a : ZMod (F.order d)} (ha : a ≠ 0) {m0 m1 : List Bool} {prog : FunctionOracleComp Bool Bool}
@@ -4691,34 +4097,24 @@ private theorem succProbability_coSimBadOrZeroGame_le
     (Game.succProbability (F.coSimBadOrZeroGame setup msgLen gen R n) : ℝ) ≤
       Game.succProbability (F.coZeroEventGame setup n) +
         ((2 * (QMax + 1) : ℕ) : ℝ) ^ 2 *
-          Game.succProbability (F.coSqDHGame setup (F.coToSqDH gen R c deg) n) := by
+          Game.succProbability
+            (F.toPrimeOrderGroupFamily.sqDHWordGame setup (F.coToSqDH gen R c deg) n) := by
   let M : ℕ := (2 * (QMax + 1)) ^ 2
   have hENN : (F.coSimBadOrZeroGame setup msgLen gen R n) true ≤
       (F.coZeroEventGame setup n) true +
-        (M : ENNReal) * (F.coSqDHGame setup (F.coToSqDH gen R c deg) n) true := by
-    unfold coSimBadOrZeroGame coZeroEventGame coSqDHGame Game.withSetup
+        (M : ENNReal) *
+          (F.toPrimeOrderGroupFamily.sqDHWordGame setup (F.coToSqDH gen R c deg) n) true := by
+    unfold coSimBadOrZeroGame coZeroEventGame PrimeOrderGroupFamily.sqDHWordGame Game.withSetup
     simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-    rw [PMF.bind_apply, PMF.bind_apply, PMF.bind_apply, ← ENNReal.tsum_mul_left]
-    conv_rhs => arg 2; arg 1; ext d; rw [mul_left_comm]
-    rw [← tsum_add (α := ENNReal)]
-    refine tsum_le_tsum fun d => ?_
-    by_cases hd : d ∈ (setup n).support
-    · rw [← mul_add]
-      have hco : ∀ pk, F.coToSqDH (fun _ => gen n) (fun _ => R n) c deg n d pk =
-          F.coToSqDH gen R c deg n d pk := fun _ => rfl
-      dsimp only [M]
-      exact mul_le_mul_right (by simpa only [hco, ProbComp.eval_uniform] using
-        F.coSimBadOrZero_inner_le (gen n) (hgenLen n) (R n) n d (hQb d hd)) _
-    · have hz : setup n d = 0 := by simpa [PMF.mem_support_iff] using hd
-      simp [hz]
-  have hreal := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ true,
-    ENNReal.mul_ne_top (ENNReal.natCast_ne_top M) (PMF.apply_ne_top _ true)⟩) hENN
-  rw [ENNReal.toReal_add (PMF.apply_ne_top _ true)
-      (ENNReal.mul_ne_top (ENNReal.natCast_ne_top M) (PMF.apply_ne_top _ true)),
-    ENNReal.toReal_mul, ENNReal.toReal_natCast] at hreal
-  simpa only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, M, Nat.cast_pow] using hreal
+    refine bind_apply_le_add_mul (setup n) _ _ _ (M : ENNReal) true fun d hd => ?_
+    have hco : ∀ pk, F.coToSqDH (fun _ => gen n) (fun _ => R n) c deg n d pk =
+        F.coToSqDH gen R c deg n d pk := fun _ => rfl
+    simpa only [M, hco, ProbComp.eval_uniform] using
+      F.coSimBadOrZero_inner_le (gen n) (hgenLen n) (R n) n d (hQb d hd)
+  ennreal_to_real at hENN
+  simpa only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, M, Nat.cast_pow] using hENN
 
-/-! ### Reduction from Square-DH to CDH and final privacy theorems -/
+/-! ### Reduction to Square-DH and CDH/DDH sender privacy theorems -/
 
 private noncomputable def coTrivialZeroCDH :
     ℕ → F.Desc × List Bool × List Bool → ProbComp (List Bool) :=
@@ -4727,6 +4123,7 @@ private noncomputable def coTrivialZeroCDH :
 private theorem isPPTOn_coTrivialZeroCDH :
     IsPPTOn F.toPrimeOrderGroupFamily.encWordCDHInput encBits
       fun x => F.coTrivialZeroCDH x.1 x.2 := by
+  unfold coTrivialZeroCDH
   have hd : ComputableInPolyTime (fun x : ℕ × F.Desc × List Bool × List Bool => x.2.1)
       F.toPrimeOrderGroupFamily.encWordCDHInput F.encDesc := by fun_prop
   exact (PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd).isPPTOn
@@ -4741,289 +4138,16 @@ private theorem succProbability_coZeroEventGame_le_cdhWordGame (setup : ℕ → 
   refine PMF.bind_apply_mono_on_support _ _ fun d _ =>
     PMF.bind_apply_mono_on_support _ _ fun a _ => ?_
   by_cases ha : a = 0
-  · subst ha; simp [PMF.bind_const]
+  · subst ha
+    simp [PMF.bind_const]
   · simp [ha]
 
-/-- Word-level Square-DH to CDH reduction: solves exact group order `2` directly, and for odd
-prime order `q` queries `sqAdv` on `u + v` and `u - v` and computes `4⁻¹ • (z₁ - z₂)`. -/
-noncomputable def sqDHToCDH
-    (sqAdv : ℕ → F.Desc → List Bool → ProbComp (List Bool))
-    (n : ℕ) (p : F.Desc × List Bool × List Bool) : ProbComp (List Bool) :=
-  let (d, u, v) := p
-  let gWord := F.encode d (F.generator d)
-  if decide (F.order d < 3) then
-    pure (if u == gWord && v == gWord then gWord else F.encode d 0)
-  else do
-    let z1 ← sqAdv n d (F.add (d, u, v))
-    let z2 ← sqAdv n d (F.add (d, u, F.smul (d, F.order d - 1, v)))
-    let inv2 := (F.order d + 1) / 2
-    pure (F.smul (d, inv2 * inv2, F.add (d, z1, F.smul (d, F.order d - 1, z2))))
-
-/-- `sqDHToCDH` preserves uniform strict PPT whenever `sqAdv` is uniform strict PPT. -/
-theorem isPPTOn_sqDHToCDH
-    {sqAdv : ℕ → F.Desc → List Bool → ProbComp (List Bool)}
-    (hSq : IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
-      fun p => sqAdv p.1 p.2.1 p.2.2) :
-    IsPPTOn F.toPrimeOrderGroupFamily.encWordCDHInput encBits
-      fun x => F.sqDHToCDH sqAdv x.1 x.2 := by
-  have hcongr : IsPPTOn F.toPrimeOrderGroupFamily.encWordCDHInput encBits
-      (fun x =>
-        let gWord := F.encode x.2.1 (F.generator x.2.1)
-        if decide (F.order x.2.1 < 3) then
-          pure (if x.2.2.1 == gWord && x.2.2.2 == gWord then gWord else F.encode x.2.1 0)
-        else do
-          let z1 ← sqAdv x.1 x.2.1 (F.add (x.2.1, x.2.2.1, x.2.2.2))
-          let z2 ← sqAdv x.1 x.2.1
-            (F.add (x.2.1, x.2.2.1, F.smul (x.2.1, F.order x.2.1 - 1, x.2.2.2)))
-          let inv2 := (F.order x.2.1 + 1) / 2
-          pure (F.smul (x.2.1, inv2 * inv2,
-            F.add (x.2.1, z1, F.smul (x.2.1, F.order x.2.1 - 1, z2))))) := by
-    have hc : ComputableInPolyTime
-        (fun x : ℕ × F.Desc × List Bool × List Bool => decide (F.order x.2.1 < 3))
-        F.toPrimeOrderGroupFamily.encWordCDHInput encBool := by fun_prop
-    refine IsPPTOn.cond hc ?_ ?_
-    · have hd : ComputableInPolyTime (fun x : ℕ × F.Desc × List Bool × List Bool => x.2.1)
-          F.toPrimeOrderGroupFamily.encWordCDHInput F.encDesc := by fun_prop
-      have hu : ComputableInPolyTime (fun x : ℕ × F.Desc × List Bool × List Bool => x.2.2.1)
-          F.toPrimeOrderGroupFamily.encWordCDHInput encBits := by fun_prop
-      have hv : ComputableInPolyTime (fun x : ℕ × F.Desc × List Bool × List Bool => x.2.2.2)
-          F.toPrimeOrderGroupFamily.encWordCDHInput encBits := by fun_prop
-      have hg := F.computableInPolyTime_generator.comp hd
-      have hz := PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd
-      exact (ComputableInPolyTime.ite' ((hu.beq hg).bool_and' (hv.beq hg)) hg hz).isPPTOn
-    · have hd : ComputableInPolyTime (fun x : ℕ × F.Desc × List Bool × List Bool => x.2.1)
-          F.toPrimeOrderGroupFamily.encWordCDHInput F.encDesc := by fun_prop
-      have hadd1 : ComputableInPolyTime
-          (fun x : ℕ × F.Desc × List Bool × List Bool => F.add (x.2.1, x.2.2.1, x.2.2.2))
-          F.toPrimeOrderGroupFamily.encWordCDHInput encBits := by fun_prop
-      have hsub1 : ComputableInPolyTime
-          (fun x : ℕ × F.Desc × List Bool × List Bool =>
-            F.add (x.2.1, x.2.2.1, F.smul (x.2.1, F.order x.2.1 - 1, x.2.2.2)))
-          F.toPrimeOrderGroupFamily.encWordCDHInput encBits := by fun_prop
-      have hs1 : IsPPTOn F.toPrimeOrderGroupFamily.encWordCDHInput encBits fun x =>
-          sqAdv x.1 x.2.1 (F.add (x.2.1, x.2.2.1, x.2.2.2)) :=
-        hSq.preprocess (prepare := fun x : ℕ × F.Desc × List Bool × List Bool =>
-          (x.1, x.2.1, F.add (x.2.1, x.2.2.1, x.2.2.2))) (by fun_prop)
-      have hs2 : IsPPTOn (encProd F.toPrimeOrderGroupFamily.encWordCDHInput encBits) encBits
-          fun p => sqAdv p.1.1 p.1.2.1
-            (F.add (p.1.2.1, p.1.2.2.1, F.smul (p.1.2.1, F.order p.1.2.1 - 1, p.1.2.2.2))) :=
-        hSq.preprocess (prepare := fun p : (ℕ × F.Desc × List Bool × List Bool) × List Bool =>
-          (p.1.1, p.1.2.1,
-            F.add (p.1.2.1, p.1.2.2.1, F.smul (p.1.2.1, F.order p.1.2.1 - 1, p.1.2.2.2))))
-          (by fun_prop)
-      have hfin : IsPPTOn (encProd (encProd F.toPrimeOrderGroupFamily.encWordCDHInput encBits)
-            encBits) encBits
-          (fun q =>
-            let inv2 := (F.order q.1.1.2.1 + 1) / 2
-            pure (F.smul (q.1.1.2.1, inv2 * inv2,
-              F.add (q.1.1.2.1, q.1.2, F.smul (q.1.1.2.1, F.order q.1.1.2.1 - 1, q.2))))) :=
-        (show ComputableInPolyTime
-          (fun q : ((ℕ × F.Desc × List Bool × List Bool) × List Bool) × List Bool =>
-            let inv2 := (F.order q.1.1.2.1 + 1) / 2
-            F.smul (q.1.1.2.1, inv2 * inv2,
-              F.add (q.1.1.2.1, q.1.2, F.smul (q.1.1.2.1, F.order q.1.1.2.1 - 1, q.2))))
-          (encProd (encProd F.toPrimeOrderGroupFamily.encWordCDHInput encBits) encBits)
-          encBits by fun_prop).isPPTOn
-      exact hs1.bind_pair (hs2.bind_pair hfin)
-  exact hcongr.congr fun ⟨_, _, _, _⟩ => rfl
-
-private theorem sqDHToCDH_orderTwo_succ (n : ℕ) (d : F.Desc) (h2 : F.order d = 2)
-    (sqAdv : ℕ → F.Desc → List Bool → ProbComp (List Bool)) :
-    (F.toPrimeOrderGroupFamily.cdhWordGame (fun _ => PMF.pure d) (F.sqDHToCDH sqAdv) n) true =
-      1 := by
-  have hlt : F.order d < 3 := by omega
-  unfold PrimeOrderGroupFamily.cdhWordGame Game.withSetup sqDHToCDH
-  simp only [hlt, decide_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-  have h1 : ∀ a b : ZMod (F.order d),
-      (decide ((if (F.encode d (a • F.generator d) == F.encode d (F.generator d) &&
-            F.encode d (b • F.generator d) == F.encode d (F.generator d)) = true then
-          F.encode d (F.generator d)
-        else F.encode d 0) = F.encode d ((a * b) • F.generator d))) = true := by
-    intro a b
-    have hlt_a : a.val < 2 := h2 ▸ a.val_lt
-    have hlt_b : b.val < 2 := h2 ▸ b.val_lt
-    have hgen0 : F.encode d (F.generator d) ≠ F.encode d 0 :=
-      fun h => F.generator_ne_zero d (F.encode_injective d h)
-    have h0g : (F.encode d 0 == F.encode d (F.generator d)) = false :=
-      beq_false_of_ne hgen0.symm
-    have h1z : (1 : ZMod (F.order d)) • F.generator d = F.generator d := one_smul _ _
-    have h0z : (0 : ZMod (F.order d)) • F.generator d = 0 := zero_smul _ _
-    have ha01 : a.val = 0 ∨ a.val = 1 := by omega
-    have hb01 : b.val = 0 ∨ b.val = 1 := by omega
-    rcases ha01 with ha | ha <;> rcases hb01 with hb | hb
-    · have ha' : a = 0 := by rw [← ZMod.natCast_zmod_val a, ha, Nat.cast_zero]
-      have hb' : b = 0 := by rw [← ZMod.natCast_zmod_val b, hb, Nat.cast_zero]
-      simp [ha', hb', h0z, h0g]
-    · have ha' : a = 0 := by rw [← ZMod.natCast_zmod_val a, ha, Nat.cast_zero]
-      have hb' : b = 1 := by rw [← ZMod.natCast_zmod_val b, hb, Nat.cast_one]
-      simp [ha', hb', h0z, h0g]
-    · have ha' : a = 1 := by rw [← ZMod.natCast_zmod_val a, ha, Nat.cast_one]
-      have hb' : b = 0 := by rw [← ZMod.natCast_zmod_val b, hb, Nat.cast_zero]
-      simp [ha', hb', h0z, h1z, h0g]
-    · have ha' : a = 1 := by rw [← ZMod.natCast_zmod_val a, ha, Nat.cast_one]
-      have hb' : b = 1 := by rw [← ZMod.natCast_zmod_val b, hb, Nat.cast_one]
-      simp [ha', hb', h1z]
-  simp_rw [h1]
-  simp [PMF.bind_const]
-
-private theorem zmod_two_mul_half_add_one (q : ℕ) (hq : q.Prime) (h2 : q ≠ 2) :
-    (2 : ZMod q) * (((q + 1) / 2 : ℕ) : ZMod q) = 1 := by
-  rcases hq.odd_of_ne_two h2 with ⟨k, hk⟩
-  have hdiv : 2 * ((q + 1) / 2) = q + 1 := by omega
-  rw [← Nat.cast_two, ← Nat.cast_mul, hdiv, Nat.cast_add, ZMod.natCast_self, zero_add,
-    Nat.cast_one]
-
-private def coPolarEquiv (q : ℕ) (hq : q.Prime) (h2 : q ≠ 2) :
-    ZMod q × ZMod q ≃ ZMod q × ZMod q where
-  toFun p := (p.1 + p.2, p.1 - p.2)
-  invFun p :=
-    let inv2 : ZMod q := (((q + 1) / 2 : ℕ) : ZMod q)
-    (inv2 * (p.1 + p.2), inv2 * (p.1 - p.2))
-  left_inv p := by
-    have h2m := zmod_two_mul_half_add_one q hq h2
-    ext <;> dsimp
-    · linear_combination p.1 * h2m
-    · linear_combination p.2 * h2m
-  right_inv p := by
-    have h2m := zmod_two_mul_half_add_one q hq h2
-    ext <;> dsimp
-    · linear_combination p.1 * h2m
-    · linear_combination p.2 * h2m
-
-private theorem sqDHToCDH_odd_pt (n : ℕ) (d : F.Desc) (hn2 : ¬ F.order d < 3)
-    (sqAdv : ℕ → F.Desc → List Bool → ProbComp (List Bool)) (a b : ZMod (F.order d)) :
-    let q := F.order d
-    let inv2 := (q + 1) / 2
-    ProbComp.eval (sqAdv n d (F.encode d ((a + b) • F.generator d)))
-        (F.encode d (((a + b) * (a + b)) • F.generator d)) *
-      ProbComp.eval (sqAdv n d (F.encode d ((a - b) • F.generator d)))
-        (F.encode d (((a - b) * (a - b)) • F.generator d)) ≤
-      ((ProbComp.eval (sqAdv n d (F.add (d, F.encode d (a • F.generator d),
-        F.encode d (b • F.generator d))))).bind fun z1 =>
-        (ProbComp.eval (sqAdv n d (F.add (d, F.encode d (a • F.generator d),
-          F.smul (d, q - 1, F.encode d (b • F.generator d)))))).bind fun z2 =>
-          PMF.pure (decide (F.smul (d, inv2 * inv2,
-            F.add (d, z1, F.smul (d, q - 1, z2))) = F.encode d ((a * b) • F.generator d))))
-        true := by
-  dsimp only
-  have h2 : F.order d ≠ 2 := by have := (F.prime_order d).two_le; omega
-  have h2m := zmod_two_mul_half_add_one (F.order d) (F.prime_order d) h2
-  have hsub1 : ((F.order d - 1 : ℕ) : ZMod (F.order d)) = -1 := by
-    rw [Nat.cast_sub (F.prime_order d).pos, ZMod.natCast_self, Nat.cast_one, zero_sub]
-  have hpk1 : F.add (d, F.encode d (a • F.generator d), F.encode d (b • F.generator d)) =
-      F.encode d ((a + b) • F.generator d) := by rw [F.add_encode, add_smul]
-  have hpk2 : F.add (d, F.encode d (a • F.generator d),
-        F.smul (d, F.order d - 1, F.encode d (b • F.generator d))) =
-      F.encode d ((a - b) • F.generator d) := by
-    rw [F.smul_encode, hsub1, neg_one_smul, F.add_encode, ← sub_eq_add_neg, sub_smul]
-  have hex : F.smul (d, ((F.order d + 1) / 2) * ((F.order d + 1) / 2),
-        F.add (d, F.encode d (((a + b) * (a + b)) • F.generator d),
-          F.smul (d, F.order d - 1, F.encode d (((a - b) * (a - b)) • F.generator d)))) =
-      F.encode d ((a * b) • F.generator d) := by
-    rw [F.smul_encode, hsub1, neg_one_smul, F.add_encode, ← sub_eq_add_neg,
-      F.smul_encode, ← sub_smul, smul_smul]
-    refine congrArg (fun k : ZMod (F.order d) => F.encode d (k • F.generator d)) ?_
-    rw [Nat.cast_mul]
-    linear_combination (2 * (((F.order d + 1) / 2 : ℕ) : ZMod (F.order d)) + 1) * (a * b) * h2m
-  rw [hpk1, hpk2, PMF.bind_apply]
-  refine (le_tsum (f := fun z1 => ProbComp.eval _ z1 * _)
-    (F.encode d (((a + b) * (a + b)) • F.generator d))).trans' ?_
-  refine mul_le_mul_right ?_ _
-  rw [PMF.bind_apply]
-  refine (le_tsum (f := fun z2 => ProbComp.eval _ z2 * _)
-    (F.encode d (((a - b) * (a - b)) • F.generator d))).trans' ?_
-  simp [hex]
-
-private theorem sqDHToCDH_odd_succ_ge (n : ℕ) (d : F.Desc) (hn2 : ¬ F.order d < 3)
-    (sqAdv : ℕ → F.Desc → List Bool → ProbComp (List Bool)) :
-    ((F.coSqDHGame (fun _ => PMF.pure d) sqAdv n) true) ^ 2 ≤
-      (F.toPrimeOrderGroupFamily.cdhWordGame (fun _ => PMF.pure d)
-        (F.sqDHToCDH sqAdv) n) true := by
-  have h2 : F.order d ≠ 2 := by have := (F.prime_order d).two_le; omega
-  let q := F.order d
-  let pSucc (s : ZMod q) : ENNReal :=
-    ProbComp.eval (sqAdv n d (F.encode d (s • F.generator d)))
-      (F.encode d ((s * s) • F.generator d))
-  have hG : (F.coSqDHGame (fun _ => PMF.pure d) sqAdv n) true =
-      ∑ s : ZMod q, (q : ENNReal)⁻¹ * pSucc s := by
-    unfold coSqDHGame Game.withSetup
-    simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_bind,
-      PMF.bind_apply, PMF.uniformOfFintype_apply, ZMod.card, tsum_fintype]
-    refine Finset.sum_congr rfl fun s _ => congrArg _ ?_
-    simp [pSucc, PMF.pure_apply]
-  have hsq : (∑ s : ZMod q, (q : ENNReal)⁻¹ * pSucc s) ^ 2 =
-      ∑ p : ZMod q × ZMod q, (q : ENNReal)⁻¹ * ((q : ENNReal)⁻¹ * (pSucc p.1 * pSucc p.2)) := by
-    rw [sq, Finset.sum_mul_sum, Fintype.sum_prod_type]
-    refine Finset.sum_congr rfl fun s1 _ => Finset.sum_congr rfl fun s2 _ => by ring
-  rw [hG, hsq, ← (coPolarEquiv q (F.prime_order d) h2).sum_comp, Fintype.sum_prod_type]
-  unfold PrimeOrderGroupFamily.cdhWordGame Game.withSetup sqDHToCDH
-  simp only [hn2, decide_false, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
-    ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_bind]
-  rw [PMF.bind_apply]
-  simp only [PMF.uniformOfFintype_apply, ZMod.card, tsum_fintype]
-  refine Finset.sum_le_sum fun a _ => ?_
-  rw [← Finset.mul_sum]
-  refine mul_le_mul_right ?_ _
-  rw [PMF.bind_apply]
-  simp only [PMF.uniformOfFintype_apply, ZMod.card, tsum_fintype]
-  exact Finset.sum_le_sum fun b _ => mul_le_mul_right (F.sqDHToCDH_odd_pt n d hn2 sqAdv a b) _
-
-private theorem sqDH_to_cdh_bound (setup : ℕ → PMF F.Desc)
-    (sqAdv : ℕ → F.Desc → List Bool → ProbComp (List Bool)) (n : ℕ) :
-    (Game.succProbability (F.coSqDHGame setup sqAdv n) : ℝ) ^ 2 ≤
-      Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup (F.sqDHToCDH sqAdv) n) := by
-  let G (d : F.Desc) := F.coSqDHGame (fun _ => PMF.pure d) sqAdv n
-  let H (d : F.Desc) :=
-    F.toPrimeOrderGroupFamily.cdhWordGame (fun _ => PMF.pure d) (F.sqDHToCDH sqAdv) n
-  have hbind := Game.sq_sub_mul_le_bind (κ := 0) (setup n) G H fun d _ => ?_
-  · have hG : (setup n).bind G = F.coSqDHGame setup sqAdv n := by
-      simp [G, coSqDHGame, Game.withSetup, ProbComp.eval_bind]
-    have hH : (setup n).bind H =
-        F.toPrimeOrderGroupFamily.cdhWordGame setup (F.sqDHToCDH sqAdv) n := by
-      simp [H, PrimeOrderGroupFamily.cdhWordGame, Game.withSetup, ProbComp.eval_bind]
-    simpa only [hG, hH, zero_mul, sub_zero] using hbind
-  · by_cases hlt : F.order d < 3
-    · have h2 : F.order d = 2 := by have := (F.prime_order d).two_le; omega
-      have hs1 : Game.succProbability (H d) = 1 := by
-        dsimp only [H]
-        rw [Game.succProbability, F.sqDHToCDH_orderTwo_succ n d h2 sqAdv, ENNReal.toNNReal_one]
-      have hs0 : (Game.succProbability (G d) : ℝ) ≤ 1 := by
-        simpa [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal] using
-          Probability.PMF.toReal_apply_le_one (G d) true
-      rw [hs1, NNReal.coe_one, zero_mul, sub_zero]
-      exact pow_le_one₀ (NNReal.coe_nonneg _) hs0
-    · have hENN := F.sqDHToCDH_odd_succ_ge n d hlt sqAdv
-      have hreal := ENNReal.toReal_mono (PMF.apply_ne_top _ true) hENN
-      rw [ENNReal.toReal_pow] at hreal
-      simpa [G, H, Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, sub_zero] using hreal
-
-private theorem exists_coPkWord_length_polyBound
-    {descBound : ℕ → ℕ} (hdesc : PolynomiallyBounded descBound) :
-    ∃ pkBound : ℕ → ℕ, PolynomiallyBounded pkBound ∧
-      ∀ n d (a : ZMod (F.order d)), (F.encDesc d).length ≤ descBound n →
-        (F.encode d (a • F.generator d)).length ≤ pkBound n := by
-  have hsmul : ComputableInPolyTime
-      (fun p : F.Desc × ℕ => F.smul (p.1, p.2, F.encode p.1 (F.generator p.1)))
-      (encProd F.encDesc encNat) encBits := by fun_prop
-  obtain ⟨cs, ds, hs⟩ := hsmul.polyBounded_length.exists_le
-  obtain ⟨co, do_, ho⟩ := F.computableInPolyTime_order.polyBounded_length.exists_le
-  let pkBound (n : ℕ) : ℕ :=
-    cs * (2 * descBound n + 2 * (co * (descBound n + 1) ^ do_) + 4) ^ ds
-  refine ⟨pkBound, ?_, fun n d a hd => ?_⟩
-  · dsimp only [pkBound]; fun_prop
-  · have ha_len : (encNat a.val).length ≤ co * (descBound n + 1) ^ do_ := by
-      have h1 : (encNat a.val).length ≤ (encNat (F.order d)).length := by
-        simpa only [encNat_apply, ← Nat.size_eq_bits_len] using Nat.size_le_size a.val_lt.le
-      exact h1.trans ((ho d).trans (Nat.mul_le_mul_left co (Nat.pow_le_pow_left (by omega) do_)))
-    have hinp : (encProd F.encDesc encNat (d, a.val)).length + 1 ≤
-        2 * descBound n + 2 * (co * (descBound n + 1) ^ do_) + 4 := by
-      have : (encProd F.encDesc encNat (d, a.val)).length ≤
-          2 * (F.encDesc d).length + 2 * (encNat a.val).length + 3 := by enc_len
-      omega
-    have hsm := (hs (d, a.val)).trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left hinp ds))
-    simpa only [F.smul_encode, ZMod.natCast_zmod_val, encBits_apply] using hsm
-
-private theorem coSenderPrivacy_adv_bound (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ)
+/-- **Quantitative ROM sender-privacy bound**: for every message-pair sampler `gen` returning
+`msgLen n`-bit pairs and every query-bounded receiver `R`, the advantage between
+`coSenderRealGame` and `coSenderIdealGame` with universal simulator `coSim` is bounded by
+`2 / 2 ^ n`, the trivial zero-exponent CDH success probability, and `(2 * (QMax + 1))²` times the
+word-level Square-DH success probability of `coToSqDH`. -/
+theorem advantage_coSenderReal_coSenderIdeal_le (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ)
     (gen : ℕ → F.Desc → ProbComp (List Bool × List Bool))
     (hgenLen : ∀ n d m, m ∈ (ProbComp.eval (gen n d)).support →
       m.1.length = msgLen n ∧ m.2.length = msgLen n)
@@ -5037,10 +4161,11 @@ private theorem coSenderPrivacy_adv_bound (setup : ℕ → PMF F.Desc) (msgLen :
     (Game.advantage (F.coSenderRealGame setup msgLen gen R n)
       (coSenderIdealGame setup gen (F.coSim msgLen R) n) : ℝ) ≤
       ((1 / 2 ^ n : ℝ≥0) : ℝ) + ((1 / 2 ^ n : ℝ≥0) : ℝ) +
-        Game.succProbability (F.coZeroEventGame setup n) +
-        ((2 * (QMax + 1) : ℕ) : ℝ) ^ 2 * NNReal.sqrt (Game.succProbability
-          (F.toPrimeOrderGroupFamily.cdhWordGame setup
-            (F.sqDHToCDH (F.coToSqDH gen R c deg)) n)) := by
+        Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup
+          (fun _ p => pure (F.encode p.1 0)) n) +
+        ((2 * (QMax + 1) : ℕ) : ℝ) ^ 2 *
+          Game.succProbability
+            (F.toPrimeOrderGroupFamily.sqDHWordGame setup (F.coToSqDH gen R c deg) n) := by
   intro QMax
   have hQb : ∀ d ∈ (setup n).support, ∀ a : ZMod (F.order d), a ≠ 0 →
       let inp := encProd F.encDesc encBits (d, F.encode d (a • F.generator d))
@@ -5048,47 +4173,28 @@ private theorem coSenderPrivacy_adv_bound (setup : ℕ → PMF F.Desc) (msgLen :
       (R n inp).IsQueryBounded Q ∧ Q ≤ QMax := by
     intro d hd a _ inp Q
     refine ⟨hQuery n inp, Nat.mul_le_mul_left c (Nat.pow_le_pow_left ?_ deg)⟩
-    have hlenInp : inp.length ≤ 2 * descBound n + 2 * pkBound n + 3 := by
-      have hlen0 : inp.length ≤
-          2 * (F.encDesc d).length + 2 * (F.encode d (a • F.generator d)).length + 3 := by
-        dsimp only [inp]; enc_len
-      have h1 := hsetup n d hd
-      have h2 := hpk n d a h1
-      omega
+    have hlen0 : inp.length ≤
+        2 * (F.encDesc d).length + 2 * (F.encode d (a • F.generator d)).length + 3 := by
+      dsimp only [inp]
+      enc_len
+    have h1 := hsetup n d hd
+    have h2 := hpk n d a h1
     omega
   have h1 := F.advantage_coSenderRealGame_coRealUniformGame_le setup msgLen gen R n
   have h2 := F.advantage_coRealUniform_coSimJointUniform_le setup msgLen gen hgenLen R n
-  have h3 := (Game.advantage_comm _ _).le.trans
-    (F.advantage_coSimJointUniform_coSenderIdeal_le setup msgLen gen R n)
+  have h3 := F.advantage_coSimJointUniform_coSenderIdeal_le setup msgLen gen R n
   have htri : Game.advantage (F.coSenderRealGame setup msgLen gen R n)
       (coSenderIdealGame setup gen (F.coSim msgLen R) n) ≤
       (1 / 2 ^ n : ℝ≥0) +
         Game.succProbability (F.coSimBadOrZeroGame setup msgLen gen R n) +
         (1 / 2 ^ n : ℝ≥0) := by
-    calc Game.advantage (F.coSenderRealGame setup msgLen gen R n)
-          (coSenderIdealGame setup gen (F.coSim msgLen R) n)
-        ≤ Game.advantage (F.coSenderRealGame setup msgLen gen R n)
-            (F.coRealUniformGame setup msgLen gen R n) +
-          Game.advantage (F.coRealUniformGame setup msgLen gen R n)
-            (coSenderIdealGame setup gen (F.coSim msgLen R) n) :=
-          Game.advantage_triangle _ _ _
-      _ ≤ (1 / 2 ^ n : ℝ≥0) +
-            (Game.advantage (F.coRealUniformGame setup msgLen gen R n)
-              (F.coSimJointUniformGame setup msgLen gen R n) +
-            Game.advantage (F.coSimJointUniformGame setup msgLen gen R n)
-              (coSenderIdealGame setup gen (F.coSim msgLen R) n)) :=
-          add_le_add h1 (Game.advantage_triangle _ _ _)
-      _ ≤ (1 / 2 ^ n : ℝ≥0) +
-            (Game.succProbability (F.coSimBadOrZeroGame setup msgLen gen R n) +
-            (1 / 2 ^ n : ℝ≥0)) := add_le_add le_rfl (add_le_add h2 h3)
-      _ = _ := by ring
+    game_trans [F.coRealUniformGame setup msgLen gen R n,
+      F.coSimJointUniformGame setup msgLen gen R n] using [h1, h2, h3]
   have h4 := F.succProbability_coSimBadOrZeroGame_le setup msgLen gen hgenLen R hQb
-  have h5 : (Game.succProbability (F.coSqDHGame setup (F.coToSqDH gen R c deg) n) : ℝ) ≤
-      NNReal.sqrt (Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup
-        (F.sqDHToCDH (F.coToSqDH gen R c deg)) n)) := by
-    rw [Real.coe_sqrt]
-    exact Real.le_sqrt_of_sq_le (F.sqDH_to_cdh_bound setup (F.coToSqDH gen R c deg) n)
-  have h4' := h4.trans (add_le_add le_rfl (mul_le_mul_of_nonneg_left h5 (by positivity)))
+  have hzero : (Game.succProbability (F.coZeroEventGame setup n) : ℝ) ≤
+      Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup
+        (fun _ p => pure (F.encode p.1 0)) n) :=
+    NNReal.coe_le_coe.mpr (F.succProbability_coZeroEventGame_le_cdhWordGame setup n)
   have htriR := NNReal.coe_le_coe.mpr htri
   simp only [NNReal.coe_add] at htriR
   linarith
@@ -5103,22 +4209,38 @@ theorem CDH.coSenderPrivacy {F : DecodablePrimeOrderGroupFamily} {setup : ℕ �
   intro R hR
   refine ⟨F.coSim msgLen R, F.isOraclePPTOn_coSim hlen hR, fun gen hgen hgenLen => ?_⟩
   obtain ⟨c, deg, hQuery⟩ := hR.query_bounds
-  obtain ⟨pkBound, hpkPoly, hpk⟩ := F.exists_coPkWord_length_polyBound hdesc
+  obtain ⟨ce, ke, henc⟩ := F.toPrimeOrderGroupFamily.exists_length_encode_le
+  let pkBound (n : ℕ) : ℕ := ce * (descBound n + 1) ^ ke
+  have hpkPoly : PolynomiallyBounded pkBound := by dsimp only [pkBound]; fun_prop
+  have hpk : ∀ n d (a : ZMod (F.order d)), (F.encDesc d).length ≤ descBound n →
+      (F.encode d (a • F.generator d)).length ≤ pkBound n := fun n d a hd =>
+    (henc d (a • F.generator d)).trans
+      (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (Nat.add_le_add_right hd 1) ke))
   let QMax (n : ℕ) : ℕ := c * (n + (2 * descBound n + 2 * pkBound n + 3) + 2) ^ deg
   have hQMaxPoly : PolynomiallyBounded QMax := by dsimp only [QMax]; fun_prop
   have hWCDH := (F.cdh_iff_encoded setup).mp hCDH
-  have hZero := negligible_of_le (hWCDH _ F.isPPTOn_coTrivialZeroCDH)
-    (F.succProbability_coZeroEventGame_le_cdhWordGame setup)
-  have hSq := (hWCDH _ (F.isPPTOn_sqDHToCDH (F.isPPTOn_coToSqDH hgen hR c deg))).sqrt
+  have hZero := hWCDH _ F.isPPTOn_coTrivialZeroCDH
+  have hSq := (hWCDH _ (F.toPrimeOrderGroupFamily.isPPTOn_sqDHToCDH
+    (F.isPPTOn_coToSqDH hgen hR c deg))).sqrt
   have hBound : ∀ n, (Game.advantage (F.coSenderRealGame setup msgLen gen R n)
       (coSenderIdealGame setup gen (F.coSim msgLen R) n) : ℝ) ≤
       ((1 / 2 ^ n : ℝ≥0) : ℝ) + ((1 / 2 ^ n : ℝ≥0) : ℝ) +
-        Game.succProbability (F.coZeroEventGame setup n) +
+        Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup
+          F.coTrivialZeroCDH n) +
         ((2 * (QMax n + 1) : ℕ) : ℝ) ^ 2 * NNReal.sqrt (Game.succProbability
           (F.toPrimeOrderGroupFamily.cdhWordGame setup
-            (F.sqDHToCDH (F.coToSqDH gen R c deg)) n)) := fun n =>
-    F.coSenderPrivacy_adv_bound setup msgLen gen hgenLen R hsetup hpk
+            (F.toPrimeOrderGroupFamily.sqDHToCDH (F.coToSqDH gen R c deg)) n)) := fun n => by
+    have hadv := F.advantage_coSenderReal_coSenderIdeal_le setup msgLen gen hgenLen R hsetup hpk
       (fun m inp => (hQuery m inp).1) n
+    have hsq : (Game.succProbability
+        (F.toPrimeOrderGroupFamily.sqDHWordGame setup (F.coToSqDH gen R c deg) n) : ℝ) ≤
+        NNReal.sqrt (Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup
+          (F.toPrimeOrderGroupFamily.sqDHToCDH (F.coToSqDH gen R c deg)) n)) := by
+      rw [Real.coe_sqrt]
+      exact Real.le_sqrt_of_sq_le
+        (F.toPrimeOrderGroupFamily.sq_succProbability_sqDHWordGame_le_cdhWordGame setup
+          (F.coToSqDH gen R c deg) n)
+    exact hadv.trans (add_le_add le_rfl (mul_le_mul_of_nonneg_left hsq (by positivity)))
   negligible using hBound
 
 /-- **Computational ROM sender privacy for deterministic group setups (`CDH`)**. -/

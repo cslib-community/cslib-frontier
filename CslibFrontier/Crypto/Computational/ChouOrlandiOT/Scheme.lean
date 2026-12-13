@@ -7,29 +7,19 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
-public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-public import CslibFrontier.Crypto.Protocols.BellareMicaliOT
 public import CslibFrontier.Computability.Probabilistic.Oracle
-public import CslibFrontier.Probability.BitString
+public import CslibFrontier.Crypto.Computational.DiffieHellman
+public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
+public import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 public import CslibFrontier.Crypto.Encoding
+public import CslibFrontier.Crypto.Protocols.BellareMicaliOT
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
-import CslibFrontier.Probability.BitString.List
-import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Game.Statistical
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+public import CslibFrontier.Probability.BitString
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Oracle.RunState
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+import CslibFrontier.Crypto.Game.CloseTo -- shake: keep
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Word-level Chou–Orlandi oblivious transfer in the random-oracle model
@@ -37,16 +27,18 @@ import CslibFrontier.Tactic.PMFSwap
 This module defines the word-level algorithms, polynomial-time efficiency certificates,
 completeness, and unconditional/statistical receiver privacy for the 1-out-of-2 Chou–Orlandi
 oblivious transfer protocol [ChouOrlandi2015] over a `DecodablePrimeOrderGroupFamily` `F` in the
-random-oracle model.
+random-oracle model, reusing `PrimeOrderGroupFamily.wordSub` for group subtraction.
 
 ## Main definitions
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.COKeyPair`,
   `Cslib.Crypto.PrimeOrderGroupFamily.COReceiverState`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.COCiphertextPair`: word-level structures and
+  `Cslib.Crypto.PrimeOrderGroupFamily.COCiphertextPair`: word-level wire records and
   `enc_structure` encodings for Chou–Orlandi keys, receiver states, and ciphertext pairs.
-* `Cslib.Crypto.PrimeOrderGroupFamily.coSubWord`: word-level group subtraction `x - y` via
-  `F.add (d, x, F.smul (d, F.order d - 1, y))`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.COReceiverIn`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.COSenderEncIn`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.COReceiverDecIn`: structured algorithm inputs with
+  `enc_structure` encodings.
 * `Cslib.Crypto.PrimeOrderGroupFamily.coSetupProb`: uniform strict-PPT sender setup sampling
   `a ← F.sampleExp n d` and outputting `(encode (a • g), encNat a)`.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.coReceiverProb`: uniform strict-PPT receiver first
@@ -57,6 +49,8 @@ random-oracle model.
   `F.isElem (d, msgWord) = false`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.coReceiverDecOracle`: uniform strict oracle-PPT receiver
   decryption querying the random oracle at `recvKey`.
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.coLazyROHandler`: lazy random-oracle handler over
+  `Unit` queries sampling `msgLen` fresh bits on cache misses.
 
 ## Main results
 
@@ -74,6 +68,17 @@ random-oracle model.
   malformed), with statistical distance / advantage at most `2 / 2 ^ n` between `c = false` and
   `c = true` (and exact `0` whenever `pkWord` is invalid).
 
+## Scope
+
+The construction is inspired by [ChouOrlandi2015]; the primary paper PDF was not consulted at
+source (bibliographic metadata only), so the definitions and theorems here and in `Security.lean`
+are standalone word-level random-oracle results rather than cited-paper locator claims.
+`coSenderEncOracle` hashes the Diffie–Hellman key `k_i` alone rather than domain-separated
+`(A, B, k_i)`. The companion sender-privacy definition (`COSenderPrivacy` in `Security.lean`)
+models single-instance static non-UC sender privacy where the malicious receiver outputs a single
+`Bool` without auxiliary input `z` or a post-execution distinguisher seeing `(m₀, m₁)` jointly
+with the receiver's output.
+
 ## References
 
 * [ChouOrlandi2015] T. Chou and C. Orlandi, *The Simplest Protocol for Oblivious Transfer*,
@@ -83,7 +88,7 @@ random-oracle model.
   (`map_coReceiverMsg`).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto
 
@@ -125,51 +130,72 @@ structure COCiphertextPair where
 enc_structure encCOCiphertextPair : COCiphertextPair where
   ct0 : encBits, ct1 : encBits
 
-/-- Input `(1ⁿ, d, c, pkWord)` to `coReceiverProb`. -/
-abbrev encCOReceiverInput (F : PrimeOrderGroupFamily) :
-    (ℕ × F.Desc × Bool × List Bool) ↪ List Bool :=
-  encProd encUnary (encProd F.encDesc (encProd encBool encBits))
+/-- Input record `(1ⁿ, d, c, pkWord)` for `coReceiverProb`. -/
+structure COReceiverIn (F : PrimeOrderGroupFamily) where
+  /-- Unary security parameter `n`. -/
+  secParam : ℕ
+  /-- Group description `d`. -/
+  desc : F.Desc
+  /-- Receiver choice bit `c`. -/
+  choice : Bool
+  /-- Candidate sender public-key word `pkWord`. -/
+  publicKey : List Bool
 
-/-- Input `(d, keys, m₀, m₁, msgWord)` to `coSenderEncOracle` (alongside `n` in unary). -/
-abbrev encCOSenderEncInput (F : PrimeOrderGroupFamily) :
-    (ℕ × F.Desc × COKeyPair × List Bool × List Bool × List Bool) ↪ List Bool :=
-  encProd encUnary
-    (encProd F.encDesc (encProd encCOKeyPair (encProd encBits (encProd encBits encBits))))
+/-- Canonical encoding for `COReceiverIn`. -/
+enc_structure encCOReceiverIn (F : PrimeOrderGroupFamily) : COReceiverIn F where
+  secParam : encUnary,
+  desc : (F.encDesc),
+  choice : encBool,
+  publicKey : encBits
 
-/-- Input `(n, c, recvKey, ct)` to `coReceiverDecOracle`. -/
-abbrev encCOReceiverDecInput :
-    (ℕ × Bool × List Bool × COCiphertextPair) ↪ List Bool :=
-  encProd encUnary (encProd encBool (encProd encBits encCOCiphertextPair))
+/-- Input record `(1ⁿ, d, keys, m₀, m₁, msgWord)` for `coSenderEncOracle`. -/
+structure COSenderEncIn (F : PrimeOrderGroupFamily) where
+  /-- Unary security parameter `n`. -/
+  secParam : ℕ
+  /-- Group description `d`. -/
+  desc : F.Desc
+  /-- Sender key pair `(A, a)`. -/
+  keys : COKeyPair
+  /-- First sender message `m₀`. -/
+  msg0 : List Bool
+  /-- Second sender message `m₁`. -/
+  msg1 : List Bool
+  /-- Candidate receiver message word `msgWord`. -/
+  receiverMsg : List Bool
+
+/-- Canonical encoding for `COSenderEncIn`. -/
+enc_structure encCOSenderEncIn (F : PrimeOrderGroupFamily) : COSenderEncIn F where
+  secParam : encUnary,
+  desc : (F.encDesc),
+  keys : encCOKeyPair,
+  msg0 : encBits,
+  msg1 : encBits,
+  receiverMsg : encBits
+
+/-- Input record `(1ⁿ, c, recvKey, ct)` for `coReceiverDecOracle`. -/
+structure COReceiverDecIn where
+  /-- Unary security parameter `n`. -/
+  secParam : ℕ
+  /-- Receiver choice bit `c`. -/
+  choice : Bool
+  /-- Shared receiver key word `k • A`. -/
+  recvKey : List Bool
+  /-- Sender ciphertext pair `(ct₀, ct₁)`. -/
+  ciphertext : COCiphertextPair
+
+/-- Canonical encoding for `COReceiverDecIn`. -/
+enc_structure encCOReceiverDecIn : COReceiverDecIn where
+  secParam : encUnary,
+  choice : encBool,
+  recvKey : encBits,
+  ciphertext : encCOCiphertextPair
 
 variable (F : PrimeOrderGroupFamily)
 
-/-- Word-level subtraction `x - y` in `F.Carrier d`, implemented using `(q - 1) • y = -y`. -/
-def coSubWord (d : F.Desc) (x y : List Bool) : List Bool :=
-  F.add (d, x, F.smul (d, F.order d - 1, y))
-
-/-- On encoded group elements, `coSubWord` computes `encode d (x - y)`. -/
-theorem coSubWord_encode (d : F.Desc) (x y : F.Carrier d) :
-    F.coSubWord d (F.encode d x) (F.encode d y) = F.encode d (x - y) := by
-  have hq : 1 ≤ F.order d := (F.prime_order d).one_le
-  have hcast : ((F.order d - 1 : ℕ) : ZMod (F.order d)) = -1 := by
-    apply eq_neg_of_add_eq_zero_left
-    norm_cast
-    rw [Nat.sub_add_cancel hq, ZMod.natCast_self]
-  simp only [coSubWord, F.smul_encode, hcast, neg_one_smul, F.add_encode, sub_eq_add_neg]
-
-variable {F} in
-/-- Word-level subtraction is computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_coSubWord {α : Type} {enc : α ↪ List Bool}
-    {d : α → F.Desc} {x y : α → List Bool} (hd : ComputableInPolyTime d enc F.encDesc)
-    (hx : ComputableInPolyTime x enc encBits) (hy : ComputableInPolyTime y enc encBits) :
-    ComputableInPolyTime (fun a => F.coSubWord (d a) (x a) (y a)) enc encBits := by
-  unfold coSubWord
-  have hsub : ComputableInPolyTime (fun a => F.order (d a) - 1) enc encNat := by
-    fun_prop
-  fun_prop
+attribute [local program_certificate] PrimeOrderGroupFamily.isPPTOn_sampleExp
 
 /-- Fair-coin Chou–Orlandi sender setup at security parameter `n` and group parameters `d`. -/
-noncomputable def coSetupProb (n : ℕ) (d : F.Desc) : ProbComp COKeyPair := do
+@[expose] noncomputable def coSetupProb (n : ℕ) (d : F.Desc) : ProbComp COKeyPair := do
   let a ← F.sampleExp n d
   return ⟨F.smul (d, a, F.encode d (F.generator d)), encNat a⟩
 
@@ -177,27 +203,10 @@ noncomputable def coSetupProb (n : ℕ) (d : F.Desc) : ProbComp COKeyPair := do
 theorem isPPTOn_coSetupProb :
     IsPPTOn (encProd encUnary F.encDesc) encCOKeyPair (fun p => F.coSetupProb p.1 p.2) := by
   unfold coSetupProb
-  refine (F.isPPTOn_sampleExp (ComputableInPolyTime.fst encUnary F.encDesc)
-    (ComputableInPolyTime.snd encUnary F.encDesc)).bind_with ?_
-  have hd : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc) × ℕ => p.1.2) (encProd (encProd encUnary F.encDesc) encNat)
-      F.encDesc := by fun_prop
-  have ha : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc) × ℕ => p.2) (encProd (encProd encUnary F.encDesc) encNat)
-      encNat := by fun_prop
-  have hgen : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc) × ℕ => F.smul (p.1.2, p.2, F.encode p.1.2 (F.generator p.1.2)))
-      (encProd (encProd encUnary F.encDesc) encNat) encBits := by fun_prop
-  have hsk : ComputableInPolyTime (fun p : (ℕ × F.Desc) × ℕ => encNat p.2)
-      (encProd (encProd encUnary F.encDesc) encNat) encBits :=
-    ha.encoding_comp
-  exact (show ComputableInPolyTime
-    (fun p : (ℕ × F.Desc) × ℕ =>
-      (⟨F.smul (p.1.2, p.2, F.encode p.1.2 (F.generator p.1.2)), encNat p.2⟩ : COKeyPair))
-    (encProd (encProd encUnary F.encDesc) encNat) encCOKeyPair by fun_prop).isPPTOn
+  realize_ppt
 
 /-- Word-level Chou–Orlandi receiver decryption querying a `Unit`-indexed random oracle. -/
-noncomputable def coReceiverDecOracle (msgLen : ℕ) (c : Bool) (recvKey : List Bool)
+@[expose] noncomputable def coReceiverDecOracle (msgLen : ℕ) (c : Bool) (recvKey : List Bool)
     (ct : COCiphertextPair) : FunctionOracleComp Unit (List Bool) := do
   let pad ← List.take msgLen <$>
     ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), recvKey)
@@ -207,40 +216,11 @@ noncomputable def coReceiverDecOracle (msgLen : ℕ) (c : Bool) (recvKey : List 
 polynomial time. -/
 theorem isOraclePPTOn_coReceiverDecOracle {msgLen : ℕ → ℕ}
     (hlen : ComputableInPolyTime msgLen encUnary encUnary) :
-    IsOraclePPTOn encCOReceiverDecInput encBits
-      (fun p => let (n, c, recvKey, ct) := p; coReceiverDecOracle (msgLen n) c recvKey ct) := by
+    IsOraclePPTOn encCOReceiverDecIn encBits
+      (fun inp => coReceiverDecOracle (msgLen inp.secParam) inp.choice inp.recvKey
+        inp.ciphertext) := by
   unfold coReceiverDecOracle
-  have hq : IsOraclePPTOn encCOReceiverDecInput encBits
-      (fun p : ℕ × Bool × List Bool × COCiphertextPair =>
-        List.take (msgLen p.1) <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), p.2.2.1)) :=
-    IsOraclePPTOn.query_take () (by fun_prop)
-      (hlen.comp (ComputableInPolyTime.fst encUnary (encProd encBool (encProd encBits _))))
-  refine hq.bind_with ?_
-  have hn : ComputableInPolyTime
-      (fun p : (ℕ × Bool × List Bool × COCiphertextPair) × List Bool => p.1.1)
-      (encProd encCOReceiverDecInput encBits) encUnary := by fun_prop
-  have hc : ComputableInPolyTime
-      (fun p : (ℕ × Bool × List Bool × COCiphertextPair) × List Bool => p.1.2.1)
-      (encProd encCOReceiverDecInput encBits) encBool := by fun_prop
-  have hct0 : ComputableInPolyTime
-      (fun p : (ℕ × Bool × List Bool × COCiphertextPair) × List Bool => p.1.2.2.2.ct0)
-      (encProd encCOReceiverDecInput encBits) encBits := by fun_prop
-  have hct1 : ComputableInPolyTime
-      (fun p : (ℕ × Bool × List Bool × COCiphertextPair) × List Bool => p.1.2.2.2.ct1)
-      (encProd encCOReceiverDecInput encBits) encBits := by fun_prop
-  have hpad : ComputableInPolyTime
-      (fun p : (ℕ × Bool × List Bool × COCiphertextPair) × List Bool => p.2)
-      (encProd encCOReceiverDecInput encBits) encBits := by fun_prop
-  have hmsg : ComputableInPolyTime
-      (fun p : (ℕ × Bool × List Bool × COCiphertextPair) × List Bool =>
-        if p.1.2.1 then p.1.2.2.2.ct1 else p.1.2.2.2.ct0)
-      (encProd encCOReceiverDecInput encBits) encBits := hc.ite hct1 hct0
-  have hwords : ComputableInPolyTime
-      (fun p : (ℕ × Bool × List Bool × COCiphertextPair) × List Bool =>
-        [p.2, if p.1.2.1 then p.1.2.2.2.ct1 else p.1.2.2.2.ct0])
-      (encProd encCOReceiverDecInput encBits) (encList encBits) := by fun_prop
-  exact (ComputableInPolyTime.bitsXorWithInput (hlen.comp hn) hwords).isOraclePPTOn
+  realize_ppt
 
 end PrimeOrderGroupFamily
 
@@ -250,10 +230,12 @@ open PrimeOrderGroupFamily
 
 variable (F : DecodablePrimeOrderGroupFamily)
 
+attribute [local program_certificate] PrimeOrderGroupFamily.isPPTOn_sampleExp
+
 /-- Fair-coin Chou–Orlandi receiver first message at security parameter `n`, group parameters `d`,
 choice bit `c`, and candidate sender public key `pkWord`. Rejects malformed `pkWord` (`none`) so
 receiver privacy holds unconditionally against arbitrary bit strings. -/
-noncomputable def coReceiverProb (n : ℕ) (d : F.Desc) (c : Bool) (pkWord : List Bool) :
+@[expose] noncomputable def coReceiverProb (n : ℕ) (d : F.Desc) (c : Bool) (pkWord : List Bool) :
     ProbComp (Option COReceiverState) :=
   if F.isElem (d, pkWord) then do
     let k ← F.sampleExp n d
@@ -264,58 +246,20 @@ noncomputable def coReceiverProb (n : ℕ) (d : F.Desc) (c : Bool) (pkWord : Lis
 
 /-- `coReceiverProb` is uniformly strict PPT. -/
 theorem isPPTOn_coReceiverProb :
-    IsPPTOn (encCOReceiverInput F.toPrimeOrderGroupFamily)
+    IsPPTOn (encCOReceiverIn F.toPrimeOrderGroupFamily)
       (encSilentOption encCOReceiverState)
-      (fun p => let (n, d, c, pkWord) := p; F.coReceiverProb n d c pkWord) := by
+      (fun inp => F.coReceiverProb inp.secParam inp.desc inp.choice inp.publicKey) := by
   unfold coReceiverProb
-  have his : ComputableInPolyTime
-      (fun p : ℕ × F.Desc × Bool × List Bool => F.isElem (p.2.1, p.2.2.2))
-      (encCOReceiverInput F.toPrimeOrderGroupFamily) encBool := by fun_prop
-  refine IsPPTOn.cond his ?_ (ComputableInPolyTime.const none).isPPTOn
-  refine (F.isPPTOn_sampleExp
-    (ComputableInPolyTime.fst encUnary (encProd F.encDesc (encProd encBool encBits)))
-    (by fun_prop)).bind_with ?_
-  have hd : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc × Bool × List Bool) × ℕ => p.1.2.1)
-      (encProd (encCOReceiverInput F.toPrimeOrderGroupFamily) encNat) F.encDesc := by fun_prop
-  have hk : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc × Bool × List Bool) × ℕ => p.2)
-      (encProd (encCOReceiverInput F.toPrimeOrderGroupFamily) encNat) encNat := by fun_prop
-  have hc : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc × Bool × List Bool) × ℕ => p.1.2.2.1)
-      (encProd (encCOReceiverInput F.toPrimeOrderGroupFamily) encNat) encBool := by fun_prop
-  have hpk : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc × Bool × List Bool) × ℕ => p.1.2.2.2)
-      (encProd (encCOReceiverInput F.toPrimeOrderGroupFamily) encNat) encBits := by fun_prop
-  have hkG : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc × Bool × List Bool) × ℕ =>
-        F.smul (p.1.2.1, p.2, F.encode p.1.2.1 (F.generator p.1.2.1)))
-      (encProd (encCOReceiverInput F.toPrimeOrderGroupFamily) encNat) encBits := by fun_prop
-  have hadd : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc × Bool × List Bool) × ℕ =>
-        F.add (p.1.2.1, p.1.2.2.2,
-          F.smul (p.1.2.1, p.2, F.encode p.1.2.1 (F.generator p.1.2.1))))
-      (encProd (encCOReceiverInput F.toPrimeOrderGroupFamily) encNat) encBits := by fun_prop
-  have hmsg : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc × Bool × List Bool) × ℕ =>
-        if p.1.2.2.1 then
-          F.add (p.1.2.1, p.1.2.2.2,
-            F.smul (p.1.2.1, p.2, F.encode p.1.2.1 (F.generator p.1.2.1)))
-        else F.smul (p.1.2.1, p.2, F.encode p.1.2.1 (F.generator p.1.2.1)))
-      (encProd (encCOReceiverInput F.toPrimeOrderGroupFamily) encNat) encBits := hc.ite hadd hkG
-  have hkey : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc × Bool × List Bool) × ℕ => F.smul (p.1.2.1, p.2, p.1.2.2.2))
-      (encProd (encCOReceiverInput F.toPrimeOrderGroupFamily) encNat) encBits := by fun_prop
-  exact (ComputableInPolyTime.optionSome encCOReceiverState |>.comp (by fun_prop)).isPPTOn
+  realize_ppt
 
 /-- Word-level Chou–Orlandi sender encryption querying a `Unit`-indexed random oracle. Rejects
 malformed receiver messages `msgWord` (`none`) without querying the random oracle. -/
-noncomputable def coSenderEncOracle (msgLen : ℕ) (d : F.Desc) (keys : COKeyPair)
+@[expose] noncomputable def coSenderEncOracle (msgLen : ℕ) (d : F.Desc) (keys : COKeyPair)
     (m0 m1 msgWord : List Bool) : FunctionOracleComp Unit (Option COCiphertextPair) :=
   if F.isElem (d, msgWord) then do
     let a := ofBits keys.secretKey
     let k0 := F.smul (d, a, msgWord)
-    let k1 := F.smul (d, a, F.coSubWord d msgWord keys.publicKey)
+    let k1 := F.smul (d, a, F.wordSub d msgWord keys.publicKey)
     let pad0 ← List.take msgLen <$>
       ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), k0)
     let pad1 ← List.take msgLen <$>
@@ -328,70 +272,12 @@ noncomputable def coSenderEncOracle (msgLen : ℕ) (d : F.Desc) (keys : COKeyPai
 polynomial time. -/
 theorem isOraclePPTOn_coSenderEncOracle {msgLen : ℕ → ℕ}
     (hlen : ComputableInPolyTime msgLen encUnary encUnary) :
-    IsOraclePPTOn (encCOSenderEncInput F.toPrimeOrderGroupFamily)
+    IsOraclePPTOn (encCOSenderEncIn F.toPrimeOrderGroupFamily)
       (encSilentOption encCOCiphertextPair)
-      (fun p => let (n, d, keys, m0, m1, msgWord) := p
-        F.coSenderEncOracle (msgLen n) d keys m0 m1 msgWord) := by
+      (fun inp => F.coSenderEncOracle (msgLen inp.secParam) inp.desc inp.keys inp.msg0 inp.msg1
+        inp.receiverMsg) := by
   unfold coSenderEncOracle
-  have his : ComputableInPolyTime
-      (fun p : ℕ × F.Desc × COKeyPair × List Bool × List Bool × List Bool =>
-        F.isElem (p.2.1, p.2.2.2.2.2))
-      (encCOSenderEncInput F.toPrimeOrderGroupFamily) encBool := by fun_prop
-  refine IsOraclePPTOn.cond his ?_ (ComputableInPolyTime.const none).isOraclePPTOn
-  have hq0 : IsOraclePPTOn (encCOSenderEncInput F.toPrimeOrderGroupFamily) encBits
-      (fun p : ℕ × F.Desc × COKeyPair × List Bool × List Bool × List Bool =>
-        List.take (msgLen p.1) <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-            ((), F.smul (p.2.1, ofBits p.2.2.1.secretKey, p.2.2.2.2.2))) :=
-    IsOraclePPTOn.query_take () (by fun_prop)
-      (hlen.comp (ComputableInPolyTime.fst encUnary _))
-  refine hq0.bind_with ?_
-  have hq1 : IsOraclePPTOn (encProd (encCOSenderEncInput F.toPrimeOrderGroupFamily) encBits) encBits
-      (fun p : (ℕ × F.Desc × COKeyPair × List Bool × List Bool × List Bool) × List Bool =>
-        List.take (msgLen p.1.1) <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-            ((), F.smul (p.1.2.1, ofBits p.1.2.2.1.secretKey,
-              F.coSubWord p.1.2.1 p.1.2.2.2.2.2 p.1.2.2.1.publicKey))) :=
-    IsOraclePPTOn.query_take () (by fun_prop) (hlen.comp (by fun_prop))
-  refine hq1.bind_with ?_
-  have hn : ComputableInPolyTime
-      (fun p : ((ℕ × F.Desc × COKeyPair × List Bool × List Bool × List Bool) × List Bool) ×
-        List Bool => p.1.1.1)
-      (encProd (encProd (encCOSenderEncInput F.toPrimeOrderGroupFamily) encBits) encBits)
-      encUnary := by fun_prop
-  have hm0 : ComputableInPolyTime
-      (fun p : ((ℕ × F.Desc × COKeyPair × List Bool × List Bool × List Bool) × List Bool) ×
-        List Bool => p.1.1.2.2.2.1)
-      (encProd (encProd (encCOSenderEncInput F.toPrimeOrderGroupFamily) encBits) encBits)
-      encBits := by fun_prop
-  have hm1 : ComputableInPolyTime
-      (fun p : ((ℕ × F.Desc × COKeyPair × List Bool × List Bool × List Bool) × List Bool) ×
-        List Bool => p.1.1.2.2.2.2.1)
-      (encProd (encProd (encCOSenderEncInput F.toPrimeOrderGroupFamily) encBits) encBits)
-      encBits := by fun_prop
-  have hpad0 : ComputableInPolyTime
-      (fun p : ((ℕ × F.Desc × COKeyPair × List Bool × List Bool × List Bool) × List Bool) ×
-        List Bool => p.1.2)
-      (encProd (encProd (encCOSenderEncInput F.toPrimeOrderGroupFamily) encBits) encBits)
-      encBits := by fun_prop
-  have hpad1 : ComputableInPolyTime
-      (fun p : ((ℕ × F.Desc × COKeyPair × List Bool × List Bool × List Bool) × List Bool) ×
-        List Bool => p.2)
-      (encProd (encProd (encCOSenderEncInput F.toPrimeOrderGroupFamily) encBits) encBits)
-      encBits := by fun_prop
-  have hw0 : ComputableInPolyTime
-      (fun p : ((ℕ × F.Desc × COKeyPair × List Bool × List Bool × List Bool) × List Bool) ×
-        List Bool => [p.1.2, p.1.1.2.2.2.1])
-      (encProd (encProd (encCOSenderEncInput F.toPrimeOrderGroupFamily) encBits) encBits)
-      (encList encBits) := by fun_prop
-  have hw1 : ComputableInPolyTime
-      (fun p : ((ℕ × F.Desc × COKeyPair × List Bool × List Bool × List Bool) × List Bool) ×
-        List Bool => [p.2, p.1.1.2.2.2.2.1])
-      (encProd (encProd (encCOSenderEncInput F.toPrimeOrderGroupFamily) encBits) encBits)
-      (encList encBits) := by fun_prop
-  have hc0 := ComputableInPolyTime.bitsXorWithInput (hlen.comp hn) hw0
-  have hc1 := ComputableInPolyTime.bitsXorWithInput (hlen.comp hn) hw1
-  exact (ComputableInPolyTime.optionSome encCOCiphertextPair |>.comp (by fun_prop)).isOraclePPTOn
+  realize_ppt
 
 /-! ### Correspondence with `Protocols.BellareMicaliOT` -/
 
@@ -417,15 +303,15 @@ theorem coSenderEncOracle_keys (d : F.Desc) (a : ℕ) (B : F.Carrier d) :
     F.smul (d, ofBits (encNat a), F.encode d B) =
         F.encode d (coSenderKey (a : ZMod (F.order d)) A B 0) ∧
       F.smul (d, ofBits (encNat a),
-          F.coSubWord d (F.encode d B) (F.encode d A)) =
+          F.wordSub d (F.encode d B) (F.encode d A)) =
         F.encode d (coSenderKey (a : ZMod (F.order d)) A B 1) := by
-  simp [coSenderKey, F.coSubWord_encode, F.smul_encode, ofBits_bits]
+  simp [coSenderKey, F.wordSub_encode, F.smul_encode, ofBits_bits]
 
 /-! ### Completeness and statistical receiver privacy -/
 
 /-- Lazy random-oracle handler over `Unit` queries, caching answers in
 `List (List Bool × List Bool)` and sampling `msgLen` fresh fair bits on every cache miss. -/
-noncomputable def coLazyROHandler (msgLen : ℕ) (req : Unit × List Bool)
+@[expose] noncomputable def coLazyROHandler (msgLen : ℕ) (req : Unit × List Bool)
     (cache : List (List Bool × List Bool)) :
     ProbComp (List Bool × List (List Bool × List Bool)) :=
   match cache.find? (fun entry => entry.1 == req.2) with
@@ -484,7 +370,7 @@ private theorem coOT_complete_with {σ : Type} (msgLen n : ℕ) (d : F.Desc) (c 
   simp only [coSenderEncOracle, hmsg, F.isElem_encode, ite_true, coReceiverDecOracle,
     ProbOracleComp.runState, ProbOracleComp.query, OracleComp.sumHandler, OracleComp.interpret_bind,
     OracleComp.interpret_map, OracleComp.interpret_query, OracleComp.interpret_pure,
-    hkey, encNat_apply, ofBits_bits, F.coSubWord_encode]
+    hkey, encNat_apply, ofBits_bits, F.wordSub_encode]
   dsimp only [StateT.run, Bind.bind, StateT.bind, Functor.map, StateT.map, Pure.pure, StateT.pure]
   set k0 := F.smul (d, a, F.encode d msg)
   set k1 := F.smul (d, a, F.encode d (msg - A))
@@ -499,9 +385,11 @@ private theorem coOT_complete_with {σ : Type} (msgLen n : ℕ) (d : F.Desc) (c 
     rw [sub_self, zero_smul, add_zero] at heq
     cases c
     · simp only [Bool.false_eq_true, ↓reduceIte] at heq ⊢
-      rw [h0]; exact congrArg (F.encode d) heq.symm
+      rw [h0]
+      exact congrArg (F.encode d) heq.symm
     · simp only [↓reduceIte] at heq ⊢
-      rw [h1]; exact congrArg (F.encode d) heq.symm
+      rw [h1]
+      exact congrArg (F.encode d) heq.symm
   rw [hagree]
   simp only [ProbComp.eval_freeMBind, eval_freeM_pure, PMF.bind_bind, PMF.pure_bind]
   cases c <;> exact hH k0 k1
