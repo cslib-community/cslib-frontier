@@ -8,7 +8,6 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Automata.Weighted.OmegaContinuous
-import CslibFrontier.Computability.Automata.Weighted.KleeneSchutzenberger
 
 /-! # Collected results: Kleene–Schützenberger and normalized weighted automata (Handbook 1.9) -/
 
