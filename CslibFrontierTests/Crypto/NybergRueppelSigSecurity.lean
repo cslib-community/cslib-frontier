@@ -9,11 +9,7 @@ module
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Computational.NybergRueppelSig.Security
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Foundations.Data.Nat.Bits
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
 import CslibFrontierTests.Crypto.PrimeFieldGroups
@@ -47,7 +43,7 @@ open scoped NNReal
 /-! ### Concrete arithmetic, recovery, and fork extraction on `d23` -/
 
 private def d23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 example : 2 ^ 3 ≤ schnorrGroups.order d23 := by decide
 
@@ -151,7 +147,7 @@ example :
 /-! ### Native game equality, adaptive PPT forger, and security instantiation -/
 
 example (d : schnorrGroups.Desc) (n width msgWidth : ℕ)
-    (forger : List Bool → WordOracleComp Bool (List Bool × List Bool)) :
+    (forger : List Bool → FunctionOracleComp Bool (List Bool × List Bool)) :
     wordEufCmaGame (encBitString width) (schnorrGroups.nrNativeROMScheme n d width msgWidth)
         forger =
       worldGame (schnorrGroups.nrEncodedROMScheme d width msgWidth
@@ -165,7 +161,7 @@ example (d : schnorrGroups.Desc) (n width msgWidth : ℕ)
 /-- An adaptive native word forger that requests two signatures on `[]`, hashes the first bit of
 the first signature, and outputs `(digest, [firstBit])`. -/
 private def nativeForger (_ : ℕ) (_ : List Bool) :
-    WordOracleComp Bool (List Bool × List Bool) := do
+    FunctionOracleComp Bool (List Bool × List Bool) := do
   let sig ← List.take 1 <$> ProbOracleComp.query (false, [])
   let _ ← List.take 1 <$> ProbOracleComp.query (false, [])
   let digest ← List.take 3 <$> ProbOracleComp.query (true, sig)

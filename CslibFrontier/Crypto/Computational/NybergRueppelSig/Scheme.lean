@@ -14,21 +14,14 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.SchnorrIdentification
 public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
-public import CslibFrontier.Computability.Interactive.Security.Oracle
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Interactive.Security.Oracle
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Computational Nyberg–Rueppel signatures with message recovery in the ROM
@@ -51,7 +44,7 @@ message recovery in the random-oracle model over a `PrimeOrderGroupFamily`:
 
 * `nrRecoverCommitBits`, `nrSignCoins`, `nrRecoverMsg`, `nrSigVerifyBits`: deterministic bit-level
   Nyberg–Rueppel arithmetic.
-* `nrROMSign`, `nrROMRecover`, `nrROMVerify`: native `WordOracleComp` algorithms.
+* `nrROMSign`, `nrROMRecover`, `nrROMVerify`: native `FunctionOracleComp` algorithms.
 * `nrEncodedROMScheme`, `nrNativeROMScheme`, `nrWordROMScheme`: ROM signature schemes and their
   representation adapter `nrDecodedForger`.
 
@@ -170,32 +163,8 @@ theorem computableInPolyTime_nrSignCoins :
     ComputableInPolyTime F.nrSignCoins
       (encProd F.encDesc (encProd encBits encNRBitsTriple))
       (encProd encBits encBits) := by
-  let E := encProd F.encDesc (encProd encBits (encProd encBits (encProd encBits encBits)))
-  have hd : ComputableInPolyTime (fun p : F.Desc × List Bool × List Bool × List Bool ×
-      List Bool => p.1) E F.encDesc := by fun_prop
-  have hq : ComputableInPolyTime (fun p : F.Desc × List Bool × List Bool × List Bool ×
-      List Bool => F.order p.1) E encNat :=
-    F.computableInPolyTime_order.comp hd
-  have hsk : ComputableInPolyTime (fun p : F.Desc × List Bool × List Bool × List Bool ×
-      List Bool => ofBits p.2.1) E encNat := ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hm : ComputableInPolyTime (fun p : F.Desc × List Bool × List Bool × List Bool ×
-      List Bool => ofBits p.2.2.1) E encNat := ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hk : ComputableInPolyTime (fun p : F.Desc × List Bool × List Bool × List Bool ×
-      List Bool => ofBits p.2.2.2.1) E encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hc : ComputableInPolyTime (fun p : F.Desc × List Bool × List Bool × List Bool ×
-      List Bool => ofBits p.2.2.2.2) E encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hr : ComputableInPolyTime (fun p : F.Desc × List Bool × List Bool × List Bool ×
-      List Bool => (ofBits p.2.2.1 + ofBits p.2.2.2.2) % F.order p.1) E encNat :=
-    .binary_mod' (.binary_add' hm hc) hq
-  have hs : ComputableInPolyTime (fun p : F.Desc × List Bool × List Bool × List Bool ×
-      List Bool => (F.order p.1 + ofBits p.2.2.2.1 % F.order p.1 -
-        ((ofBits p.2.2.1 + ofBits p.2.2.2.2) % F.order p.1 *
-          (ofBits p.2.1 % F.order p.1)) % F.order p.1) % F.order p.1) E encNat :=
-    .binary_mod' (.binary_sub' (.binary_add' hq (.binary_mod' hk hq))
-      (.binary_mod' (.binary_mul' hr (.binary_mod' hsk hq)) hq)) hq
-  exact (hr.encoding_comp).prod (hs.encoding_comp)
+  unfold nrSignCoins
+  realize_ppt
 
 /-- Bit-level message recovery from `(d, msgWidth, rWord, roOut)`: compute
 `mVal = (r - roOut) mod q` and, if `mVal < 2 ^ msgWidth`, emit its `msgWidth`-bit word. -/
@@ -212,36 +181,8 @@ theorem computableInPolyTime_nrRecoverMsg :
     ComputableInPolyTime F.nrRecoverMsg
       (encProd F.encDesc encNRUnaryBitsPair)
       (encSilentOption encBits) := by
-  let E := encProd F.encDesc (encProd encUnary (encProd encBits encBits))
-  have hd : ComputableInPolyTime (fun p : F.Desc × ℕ × List Bool × List Bool => p.1)
-      E F.encDesc := by fun_prop
-  have hmw : ComputableInPolyTime (fun p : F.Desc × ℕ × List Bool × List Bool => p.2.1)
-      E encUnary := by fun_prop
-  have hq : ComputableInPolyTime (fun p : F.Desc × ℕ × List Bool × List Bool => F.order p.1)
-      E encNat := F.computableInPolyTime_order.comp hd
-  have hr : ComputableInPolyTime (fun p : F.Desc × ℕ × List Bool × List Bool => ofBits p.2.2.1)
-      E encNat := ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hc : ComputableInPolyTime (fun p : F.Desc × ℕ × List Bool × List Bool => ofBits p.2.2.2)
-      E encNat := ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hmVal : ComputableInPolyTime (fun p : F.Desc × ℕ × List Bool × List Bool =>
-      (F.order p.1 + ofBits p.2.2.1 % F.order p.1 -
-        ofBits p.2.2.2 % F.order p.1) % F.order p.1) E encNat :=
-    .binary_mod' (.binary_sub' (.binary_add' hq (.binary_mod' hr hq)) (.binary_mod' hc hq)) hq
-  have hpow : ComputableInPolyTime (fun p : F.Desc × ℕ × List Bool × List Bool => 2 ^ p.2.1)
-      E encNat := ComputableInPolyTime.binary_two_pow.comp hmw
-  have hcond : ComputableInPolyTime (fun p : F.Desc × ℕ × List Bool × List Bool =>
-      decide ((F.order p.1 + ofBits p.2.2.1 % F.order p.1 -
-        ofBits p.2.2.2 % F.order p.1) % F.order p.1 < 2 ^ p.2.1)) E encBool :=
-    ComputableInPolyTime.binary_lt' hmVal hpow
-  have hbits : ComputableInPolyTime (fun p : F.Desc × ℕ × List Bool × List Bool =>
-      Cslib.BitString.lowBits p.2.1 ((F.order p.1 + ofBits p.2.2.1 % F.order p.1 -
-        ofBits p.2.2.2 % F.order p.1) % F.order p.1)) E encBits :=
-    ComputableInPolyTime.bitsLow hmw hmVal
-  have hite := hcond.ite ((ComputableInPolyTime.optionSome encBits).comp hbits)
-    (ComputableInPolyTime.const none)
-  convert hite using 1
-  funext x
-  simp [nrRecoverMsg]
+  unfold nrRecoverMsg
+  realize_ppt
 
 /-- Check whether `nrRecoverMsg` recovers `msg`. -/
 def nrSigVerifyBits (input : F.Desc × ℕ × List Bool × List Bool × List Bool) : Bool :=
@@ -326,13 +267,13 @@ theorem nrSigVerifyBits_eq_true_iff (d : F.Desc) {msgWidth : ℕ} (hmw : 2 ^ msg
           (ofBits msg : ZMod (F.order d)) := by
   simpa [nrSigVerifyBits] using F.nrRecoverMsg_eq_some_iff d hmw msg rWord roOut
 
-/-! ### Native `WordOracleComp` signing, recovery, and verification -/
+/-! ### Native `FunctionOracleComp` signing, recovery, and verification -/
 
 /-- Native sampled Nyberg–Rueppel signing: if `msg` has length `msgWidth`, sample an exponent `k`,
 query the random oracle at `encode (k • g)`, read `width` bits, and emit the framed signature pair
 `(r.bits, s.bits)`; otherwise return the dummy framed pair without touching the oracle. -/
 noncomputable def nrROMSign (n : ℕ) (d : F.Desc) (width msgWidth : ℕ) (sk msg : List Bool) :
-    WordOracleComp Unit (List Bool) :=
+    FunctionOracleComp Unit (List Bool) :=
   if msg.length == msgWidth then do
     let k ← ProbOracleComp.sample (F.sampleExp n d)
     let nonce := (k % F.order d).bits
@@ -346,7 +287,7 @@ noncomputable def nrROMSign (n : ℕ) (d : F.Desc) (width msgWidth : ℕ) (sk ms
 commitment `K = s • g + r • pk`, query the random oracle at `K`, and decode `r - c` if below
 `2 ^ msgWidth`. -/
 def nrROMRecover (d : F.Desc) (width msgWidth : ℕ) (pk sig : List Bool) :
-    WordOracleComp Unit (Option (List Bool)) := do
+    FunctionOracleComp Unit (Option (List Bool)) := do
   let rs := (Decoder.bits.pair Decoder.bits).decode sig
   let K := F.nrRecoverCommitBits (d, pk, rs.1, rs.2)
   let c ← List.take width <$> ProbOracleComp.query ((), K)
@@ -354,7 +295,7 @@ def nrROMRecover (d : F.Desc) (width msgWidth : ℕ) (pk sig : List Bool) :
 
 /-- Native Nyberg–Rueppel verification: check whether `nrROMRecover` returns `some msg`. -/
 def nrROMVerify (d : F.Desc) (width msgWidth : ℕ) (pk msg sig : List Bool) :
-    WordOracleComp Unit Bool :=
+    FunctionOracleComp Unit Bool :=
   (· == some msg) <$> F.nrROMRecover d width msgWidth pk sig
 
 /-- The actual Nyberg–Rueppel signer is uniformly strict oracle-PPT. -/
@@ -451,7 +392,9 @@ theorem nrWordROMScheme_recover_of_sign (d : F.Desc) {width msgWidth : ℕ}
     nrSignCoins_encScalar] at hsigned
   rw [PMF.mem_support_map_iff] at hsigned
   obtain ⟨⟨c, cache'⟩, hc, hsigned⟩ := hsigned
-  have hlu := lookup_of_mem_support_oracle hc
+  dsimp only [oracle, StateT.run] at hc
+  have hlu :=
+    (@RandomOracle.mem_support_memoize_lookup _ _ instBEqOfDecidableEq _ _ _ _ _ _ hc).1
   rcases Prod.mk.inj hsigned with ⟨hrs, rfl⟩
   rcases Prod.mk.inj hrs with ⟨rfl, rfl⟩
   have hpt : F.nrRecoverCommitBits (d, F.encode d (x • F.generator d),
@@ -679,7 +622,7 @@ theorem exists_closeTo_wordEufCmaGame_nrNativeROMScheme
     (description : ℕ → F.Desc)
     (hdescription : PolynomiallyBounded fun n => (F.encDesc (description n)).length)
     (width msgWidth : ℕ → ℕ)
-    {program : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)}
+    {program : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
     (hprogram : IsOraclePPT (encProd encBits encBits) program) :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
       (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ),

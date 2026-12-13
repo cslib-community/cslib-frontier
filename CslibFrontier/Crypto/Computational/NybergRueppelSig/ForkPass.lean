@@ -12,19 +12,9 @@ public import CslibFrontier.Languages.Probabilistic.Forking
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 public import CslibFrontier.Languages.Probabilistic.Presample
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Computability.Probabilistic.OracleSimulation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
-import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # One native pass of the Nyberg–Rueppel forking reduction
@@ -216,128 +206,19 @@ abbrev encNRStepInput : NRStepInput F ↪ List Bool :=
   encProd (encProd F.encDesc (encProd encUnary (encProd encBits encNRForkBanks)))
     (encProd (encProd encBool encBits) encNRForkState)
 
-private def nrForkSignValid (p : NRStepInput F × (List Bool × List Bool)) :
-    List Bool × NRForkState :=
-  let rWord := ((ofBits p.1.2.1.2 + ofBits p.2.1) % F.order p.1.1.1).bits
-  let point := F.nrRecoverCommitBits (p.1.1.1, p.1.1.2.2.1, rWord, p.2.2)
-  (encProd encBits encBits (rWord, p.2.2),
-    ⟨⟨point, p.2.1, 0, rWord, p.2.2⟩ :: p.1.2.2.table,
-      p.1.2.1.2 :: p.1.2.2.log, p.1.2.2.count, p.1.2.2.used + 1⟩)
-
-private def nrForkSignInvalid (x : NRStepInput F) : List Bool × NRForkState :=
-  (encProd encBits encBits ([], []),
-    ⟨x.2.2.table, x.2.1.2 :: x.2.2.log, x.2.2.count, x.2.2.used + 1⟩)
-
-private def nrForkFresh (p : NRStepInput F × List Bool) : List Bool × NRForkState :=
-  (p.2, ⟨⟨p.1.2.1.2, p.2, p.1.2.2.count + 1, [], []⟩ :: p.1.2.2.table, p.1.2.2.log,
-    p.1.2.2.count + 1, p.1.2.2.used + 1⟩)
-
-private def nrForkSkip (p : NRStepInput F × List Bool) : List Bool × NRForkState :=
-  (p.2, ⟨p.1.2.2.table, p.1.2.2.log, p.1.2.2.count, p.1.2.2.used + 1⟩)
-
-private def nrForkStepProj (x : NRStepInput F) : List Bool × NRForkState :=
-  if x.2.1.1 then
-    (x.2.2.table.find? (fun entry => entry.point == x.2.1.2)).elim
-      ((x.1.2.2.2.answers[x.2.2.count]?).elim (nrForkSkip F (x, []))
-        fun c => nrForkFresh F (x, c))
-      fun entry => nrForkSkip F (x, entry.challenge)
-  else
-    if x.2.1.2.length == x.1.2.1 then
-      nrForkSignValid F (x, x.1.2.2.2.transcripts.getD x.2.2.used ([], []))
-    else
-      nrForkSignInvalid F x
-
-private theorem nrForkStep_eq_proj (x : NRStepInput F) :
-    F.nrForkStep x.1.1 x.1.2.1 x.1.2.2.1 x.1.2.2.2 x.2.1 x.2.2 = nrForkStepProj F x := by
-  obtain ⟨⟨d, mw, pk, banks⟩, ⟨hash, word⟩, state⟩ := x
-  cases hash
-  · by_cases hlen : word.length == mw <;> simp [nrForkStep, nrForkStepProj, hlen] <;> rfl
-  · simp only [nrForkStep, nrForkStepProj, ite_true]
-    cases state.table.find? (fun entry => entry.point == word) with
-    | some entry => rfl
-    | none => cases banks.answers[state.count]? <;> rfl
-
-/-- The valid-signing branch of `nrForkStep` is computable in polynomial time. -/
-private theorem computableInPolyTime_nrForkSignValid :
-    ComputableInPolyTime (nrForkSignValid F)
-      (encProd (encNRStepInput F) (encProd encBits encBits)) (encProd encBits encNRForkState) := by
-  let P := encProd (encNRStepInput F) (encProd encBits encBits)
-  have hd : ComputableInPolyTime (fun p : NRStepInput F × (List Bool × List Bool) => p.1.1.1)
-      P F.encDesc := by fun_prop
-  have hq : ComputableInPolyTime (fun p : NRStepInput F × (List Bool × List Bool) =>
-      F.order p.1.1.1) P encNat := F.computableInPolyTime_order.comp hd
-  have hm : ComputableInPolyTime (fun p : NRStepInput F × (List Bool × List Bool) =>
-      ofBits p.1.2.1.2) P encNat := ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hc : ComputableInPolyTime (fun p : NRStepInput F × (List Bool × List Bool) =>
-      ofBits p.2.1) P encNat := ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hrNat : ComputableInPolyTime (fun p : NRStepInput F × (List Bool × List Bool) =>
-      (ofBits p.1.2.1.2 + ofBits p.2.1) % F.order p.1.1.1) P encNat :=
-    .binary_mod' (.binary_add' hm hc) hq
-  have hr : ComputableInPolyTime (fun p : NRStepInput F × (List Bool × List Bool) =>
-      ((ofBits p.1.2.1.2 + ofBits p.2.1) % F.order p.1.1.1).bits) P encBits :=
-    hrNat.encoding_comp
-  have hpt : ComputableInPolyTime (fun p : NRStepInput F × (List Bool × List Bool) =>
-      F.nrRecoverCommitBits (p.1.1.1, p.1.1.2.2.1,
-        ((ofBits p.1.2.1.2 + ofBits p.2.1) % F.order p.1.1.1).bits, p.2.2)) P encBits :=
-    F.computableInPolyTime_nrRecoverCommitBits.comp (hd.prod ((by fun_prop :
-      ComputableInPolyTime (fun p : NRStepInput F × (List Bool × List Bool) => p.1.1.2.2.1)
-        P encBits).prod (hr.prod (by fun_prop))))
-  have hsig : ComputableInPolyTime (fun p : NRStepInput F × (List Bool × List Bool) =>
-      encProd encBits encBits (((ofBits p.1.2.1.2 + ofBits p.2.1) % F.order p.1.1.1).bits,
-        p.2.2)) P encBits :=
-    ComputableInPolyTime.encoding_comp (hr.prod (by fun_prop))
-  unfold nrForkSignValid
-  fun_prop
-
 /-- The native Nyberg–Rueppel forking step is computable in polynomial time. -/
 theorem computableInPolyTime_nrForkStep :
     ComputableInPolyTime
       (fun (x : (F.Desc × ℕ × List Bool × NRForkBanks) × (Bool × List Bool) × NRForkState) =>
         F.nrForkStep x.1.1 x.1.2.1 x.1.2.2.1 x.1.2.2.2 x.2.1 x.2.2)
       (encNRStepInput F) (encProd encBits encNRForkState) := by
-  have h : (fun x : NRStepInput F =>
-      F.nrForkStep x.1.1 x.1.2.1 x.1.2.2.1 x.1.2.2.2 x.2.1 x.2.2) = nrForkStepProj F :=
-    funext (nrForkStep_eq_proj F)
-  rw [h]
-  unfold nrForkStepProj
-  have hsignV := computableInPolyTime_nrForkSignValid F
-  have hsignI : ComputableInPolyTime (nrForkSignInvalid F) (encNRStepInput F)
-      (encProd encBits encNRForkState) := by
-    unfold nrForkSignInvalid; fun_prop
-  have hfresh : ComputableInPolyTime (nrForkFresh F) (encProd (encNRStepInput F) encBits)
-      (encProd encBits encNRForkState) := by
-    unfold nrForkFresh; fun_prop
-  have hskip : ComputableInPolyTime (nrForkSkip F) (encProd (encNRStepInput F) encBits)
-      (encProd encBits encNRForkState) := by
-    unfold nrForkSkip; fun_prop
-  have hid : ComputableInPolyTime (fun x : NRStepInput F => x) (encNRStepInput F)
-      (encNRStepInput F) := by fun_prop
-  have hfind := ComputableInPolyTime.findWithInput
-    (test := fun x (entry : NRForkEntry) => entry.point == x.2.1.2)
-    (show ComputableInPolyTime (fun x : NRStepInput F => x.2.2.table) (encNRStepInput F)
-      (encList encNRForkEntry) by fun_prop) (by fun_prop)
   have hanswer := ComputableInPolyTime.getElem? (encA := encBits)
     (show ComputableInPolyTime (fun x : NRStepInput F => x.1.2.2.2.answers) (encNRStepInput F)
       (encList encBits) by fun_prop)
     (show ComputableInPolyTime (fun x : NRStepInput F => x.2.2.count) (encNRStepInput F)
       encUnary by fun_prop)
-  have hmiss := ComputableInPolyTime.optionElimWithInput hanswer
-    (hskip.comp (hid.prod (ComputableInPolyTime.const [])))
-    (body := fun x c => nrForkFresh F (x, c)) hfresh
-  have hhash := ComputableInPolyTime.optionElimWithInput hfind hmiss
-    (body := fun x entry => nrForkSkip F (x, entry.challenge)) (hskip.comp (by fun_prop))
-  have hread := ComputableInPolyTime.listGetDWithInput
-    (show ComputableInPolyTime (fun x : NRStepInput F => x.1.2.2.2.transcripts) (encNRStepInput F)
-      (encList (encProd encBits encBits)) by fun_prop)
-    (show ComputableInPolyTime (fun x : NRStepInput F => x.2.2.used) (encNRStepInput F)
-      encUnary by fun_prop) ([], [])
-  have hsign := ComputableInPolyTime.ite'
-    (show ComputableInPolyTime (fun x : NRStepInput F => x.2.1.2.length == x.1.2.1)
-      (encNRStepInput F) encBool by fun_prop)
-    (hsignV.comp (hid.prod hread)) hsignI
-  exact ComputableInPolyTime.ite'
-    (show ComputableInPolyTime (fun x : NRStepInput F => x.2.1.1) (encNRStepInput F)
-      encBool by fun_prop) hhash hsign
+  unfold nrForkStep
+  realize_ppt
 
 /-! ### The native replay run and its strict-PPT certificate -/
 
@@ -364,29 +245,8 @@ private theorem computableInPolyTime_mkNRProgEntry :
     ComputableInPolyTime (mkNRProgEntry F)
       (encProd (encProd F.encDesc (encProd encBits encBits)) (encProd encBits encBits))
       encNRForkEntry := by
-  let E := encProd (encProd F.encDesc (encProd encBits encBits)) (encProd encBits encBits)
-  have hd : ComputableInPolyTime (fun x : (F.Desc × List Bool × List Bool) ×
-      (List Bool × List Bool) => x.1.1) E F.encDesc := by fun_prop
-  have hq : ComputableInPolyTime (fun x : (F.Desc × List Bool × List Bool) ×
-      (List Bool × List Bool) => F.order x.1.1) E encNat :=
-    F.computableInPolyTime_order.comp hd
-  have hm : ComputableInPolyTime (fun x : (F.Desc × List Bool × List Bool) ×
-      (List Bool × List Bool) => ofBits x.1.2.2) E encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hc : ComputableInPolyTime (fun x : (F.Desc × List Bool × List Bool) ×
-      (List Bool × List Bool) => ofBits x.2.1) E encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hr : ComputableInPolyTime (fun x : (F.Desc × List Bool × List Bool) ×
-      (List Bool × List Bool) => ((ofBits x.1.2.2 + ofBits x.2.1) % F.order x.1.1).bits) E
-      encBits := (ComputableInPolyTime.binary_mod' (.binary_add' hm hc) hq).encoding_comp
-  have hpt : ComputableInPolyTime (fun x : (F.Desc × List Bool × List Bool) ×
-      (List Bool × List Bool) => F.nrRecoverCommitBits (x.1.1, x.1.2.1,
-        ((ofBits x.1.2.2 + ofBits x.2.1) % F.order x.1.1).bits, x.2.2)) E encBits :=
-    F.computableInPolyTime_nrRecoverCommitBits.comp (hd.prod ((by fun_prop :
-      ComputableInPolyTime (fun x : (F.Desc × List Bool × List Bool) × (List Bool × List Bool) =>
-        x.1.2.1) E encBits).prod (hr.prod (by fun_prop))))
   unfold mkNRProgEntry
-  fun_prop
+  realize_ppt
 
 private theorem nrForkStep_sign_growth {eC eD : ℕ}
     (he : ∀ a, (encNRForkEntry (mkNRProgEntry F a)).length ≤
@@ -588,93 +448,13 @@ abbrev encNRFinishInput : NRFinishInput F ↪ List Bool :=
   encProd (encProd F.encDesc (encProd encUnary (encProd encBits (encList encBits))))
     (encProd (encProd encBits encBits) encNRForkState)
 
-private def nrFinishSome (x : NRFinishInput F) (entry : NRForkEntry) : NRForkOut :=
-  let rs := (Decoder.bits.pair Decoder.bits).decode x.2.1.2
-  let won := F.nrSigVerifyBits (x.1.1, x.1.2.1, x.2.1.1, rs.1, entry.challenge) &&
-    !x.2.2.log.contains x.2.1.1
-  if entry.tag == 0 then
-    ⟨0, entry.challenge, rs.1, rs.2, won,
-      if won then entry.rWord else [], if won then entry.sWord else []⟩
-  else
-    let idx := if won && 0 < entry.tag && entry.tag ≤ x.1.2.2.2.length &&
-      entry.tag ≤ x.2.2.count then entry.tag else 0
-    ⟨idx, entry.challenge, rs.1, rs.2, false, [], []⟩
-
-private def nrFinishNone (x : NRFinishInput F) : NRForkOut :=
-  let rs := (Decoder.bits.pair Decoder.bits).decode x.2.1.2
-  let challenge := x.1.2.2.2.getD x.2.2.count []
-  let tag := x.2.2.count + 1
-  let won := F.nrSigVerifyBits (x.1.1, x.1.2.1, x.2.1.1, rs.1, challenge) &&
-    !x.2.2.log.contains x.2.1.1
-  let idx := if won && tag ≤ x.1.2.2.2.length then tag else 0
-  ⟨idx, challenge, rs.1, rs.2, false, [], []⟩
-
-private theorem nrForkFinish_eq_proj (x : NRFinishInput F) :
-    F.nrForkFinish x.1.1 x.1.2.1 x.1.2.2.1 x.1.2.2.2 x.2 =
-      (x.2.2.table.find? (fun entry => entry.point ==
-        F.nrRecoverCommitBits (x.1.1, x.1.2.2.1,
-          ((Decoder.bits.pair Decoder.bits).decode x.2.1.2).1,
-          ((Decoder.bits.pair Decoder.bits).decode x.2.1.2).2))).elim
-        (nrFinishNone F x) (nrFinishSome F x) := by
-  obtain ⟨⟨d, mw, pk, answers⟩, ⟨msg, sig⟩, state⟩ := x
-  simp only [nrForkFinish, nrFinishNone]
-  cases state.table.find? _ <;> rfl
-
 /-- The final check of a native Nyberg–Rueppel pass is computable in polynomial time. -/
 theorem computableInPolyTime_nrForkFinish :
     ComputableInPolyTime (fun x : NRFinishInput F =>
         F.nrForkFinish x.1.1 x.1.2.1 x.1.2.2.1 x.1.2.2.2 x.2)
       (encNRFinishInput F) encNRForkOut := by
-  rw [show (fun x : NRFinishInput F => F.nrForkFinish x.1.1 x.1.2.1 x.1.2.2.1 x.1.2.2.2 x.2) =
-      fun x => (x.2.2.table.find? (fun entry => entry.point ==
-        F.nrRecoverCommitBits (x.1.1, x.1.2.2.1,
-          ((Decoder.bits.pair Decoder.bits).decode x.2.1.2).1,
-          ((Decoder.bits.pair Decoder.bits).decode x.2.1.2).2))).elim
-        (nrFinishNone F x) (nrFinishSome F x) from funext (nrForkFinish_eq_proj F)]
-  have hdecode := (Decoder.bits.pair Decoder.bits).computableInPolyTime
-  have hrs : ComputableInPolyTime
-      (fun x : NRFinishInput F => (Decoder.bits.pair Decoder.bits).decode x.2.1.2)
-      (encNRFinishInput F) (encProd encBits encBits) := hdecode.comp (by fun_prop)
-  have hpoint : ComputableInPolyTime
-      (fun x : NRFinishInput F => F.nrRecoverCommitBits (x.1.1, x.1.2.2.1,
-        ((Decoder.bits.pair Decoder.bits).decode x.2.1.2).1,
-        ((Decoder.bits.pair Decoder.bits).decode x.2.1.2).2))
-      (encNRFinishInput F) encBits := by
-    fun_prop
-  have htest : ComputableInPolyTime
-      (fun p : NRFinishInput F × NRForkEntry => p.2.point ==
-        F.nrRecoverCommitBits (p.1.1.1, p.1.1.2.2.1,
-          ((Decoder.bits.pair Decoder.bits).decode p.1.2.1.2).1,
-          ((Decoder.bits.pair Decoder.bits).decode p.1.2.1.2).2))
-      (encProd (encNRFinishInput F) encNRForkEntry) encBool := by
-    have hfst : ComputableInPolyTime (fun p : NRFinishInput F × NRForkEntry => p.1)
-        (encProd (encNRFinishInput F) encNRForkEntry) (encNRFinishInput F) := by fun_prop
-    exact (by fun_prop : ComputableInPolyTime (fun p : NRFinishInput F × NRForkEntry => p.2.point)
-      _ encBits).beq (hpoint.comp hfst)
-  have hfind := ComputableInPolyTime.findWithInput
-    (test := fun x (entry : NRForkEntry) => entry.point ==
-      F.nrRecoverCommitBits (x.1.1, x.1.2.2.1,
-        ((Decoder.bits.pair Decoder.bits).decode x.2.1.2).1,
-        ((Decoder.bits.pair Decoder.bits).decode x.2.1.2).2))
-    (by fun_prop : ComputableInPolyTime (fun x : NRFinishInput F => x.2.2.table)
-      (encNRFinishInput F) (encList encNRForkEntry)) htest
-  have hnone : ComputableInPolyTime (nrFinishNone F) (encNRFinishInput F) encNRForkOut := by
-    have hch : ComputableInPolyTime (fun x : NRFinishInput F => x.1.2.2.2.getD x.2.2.count [])
-        (encNRFinishInput F) encBits :=
-      ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) []
-    unfold nrFinishNone
-    fun_prop
-  have hsome : ComputableInPolyTime (fun p : NRFinishInput F × NRForkEntry =>
-      nrFinishSome F p.1 p.2)
-      (encProd (encNRFinishInput F) encNRForkEntry) encNRForkOut := by
-    have hrsP : ComputableInPolyTime
-        (fun p : NRFinishInput F × NRForkEntry =>
-          (Decoder.bits.pair Decoder.bits).decode p.1.2.1.2)
-        (encProd (encNRFinishInput F) encNRForkEntry) (encProd encBits encBits) :=
-      hdecode.comp (by fun_prop)
-    unfold nrFinishSome
-    fun_prop
-  exact ComputableInPolyTime.optionElimWithInput hfind hnone hsome
+  unfold nrForkFinish
+  realize_ppt
 
 /-- **One native pass of the Nyberg–Rueppel forking reduction**. -/
 noncomputable def nrForkPass {k : ℕ} {Control : Type}
