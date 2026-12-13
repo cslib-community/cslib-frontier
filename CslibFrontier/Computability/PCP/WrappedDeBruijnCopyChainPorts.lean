@@ -23,7 +23,9 @@ import CslibFrontier.Tactic.PolyTime
 of each occupied copy-chain pin as little-endian indices. Each pair specifies a
 route from a gate's input port to the output port supplying that argument.
 `wrappedDeBruijnCopyChainTable` completes these pairs to a permutation table on
-all routing words.
+all routing words. `wrappedDeBruijnCopyChainWidth` chooses the label width from
+the circuit's label budget. `wrappedDeBruijnCopyChainCircuitTable` uses that
+width to compile the normalized rows of a raw circuit to a routing table.
 
 ## Main results
 
@@ -34,7 +36,7 @@ all routing words.
 * `Cslib.PCP.wrappedDeBruijnCopyChainTable_spec`: the completed table routes each
   occupied pin to its supplying port.
 * `Cslib.PCP.wrappedDeBruijnCopyChainWidth_spec`: the chosen width fits every label
-  and gives a linear bound on the routing table length.
+  and gives a linear bound on the number of routing words.
 * `Cslib.PCP.computableInPolyTime_wrappedDeBruijnCopyChainCircuitTable`: native
   construction of the completed table from a raw circuit.
 -/
@@ -249,11 +251,11 @@ theorem wrappedDeBruijnCopyChainTable_spec {width : ℕ} (inputs : ℕ)
     exact Fin.ext ((hlookup (index src)).symm.trans (hfixed p hp))
 
 /-- Choose the binary length of the label budget. The routing words have two more bits. -/
-def wrappedDeBruijnCopyChainWidth (inputs gateCount : ℕ) : ℕ :=
+@[expose] def wrappedDeBruijnCopyChainWidth (inputs gateCount : ℕ) : ℕ :=
   (inputs + 5 * gateCount).size
 
-/-- The chosen width has room for all inputs, gates, copies and spares. The full
-routing table has at most eight entries per allocated label, plus four. -/
+/-- The chosen width has room for all inputs, gates, copies and spares. There are
+at most eight routing words per allocated label, plus four. -/
 theorem wrappedDeBruijnCopyChainWidth_spec (inputs gateCount : ℕ) :
     let width := wrappedDeBruijnCopyChainWidth inputs gateCount
     inputs + 5 * gateCount ≤ 2 ^ width ∧
@@ -265,7 +267,8 @@ theorem wrappedDeBruijnCopyChainWidth_spec (inputs gateCount : ℕ) :
   omega
 
 /-- Emit the normalized rows and complete their port pairs at the circuit's chosen width. -/
-def wrappedDeBruijnCopyChainCircuitTable (inputs : ℕ) (gates : List (Op × List ℕ)) : List ℕ :=
+@[expose] def wrappedDeBruijnCopyChainCircuitTable (inputs : ℕ)
+    (gates : List (Op × List ℕ)) : List ℕ :=
   wrappedDeBruijnCopyChainTable (wrappedDeBruijnCopyChainWidth inputs gates.length)
     inputs (copyChainGateRows inputs gates)
 
@@ -306,9 +309,7 @@ private example : (wrappedDeBruijnCopyChainCircuitTable 1 [(.and, [0, 0])]).leng
     simp [gates]
   obtain ⟨_, hlen, _, _⟩ := wrappedDeBruijnCopyChainTable_spec 1 gates hargs
     (wrappedDeBruijnCopyChainWidth_spec 1 gates.length).1
-  change (wrappedDeBruijnCopyChainTable (wrappedDeBruijnCopyChainWidth 1 gates.length)
-    1 (copyChainGateRows 1 gates)).length = 32
-  rw [hlen]
+  rw [wrappedDeBruijnCopyChainCircuitTable, hlen]
   decide
 
 end Cslib.PCP
