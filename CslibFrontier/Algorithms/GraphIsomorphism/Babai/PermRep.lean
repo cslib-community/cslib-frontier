@@ -16,21 +16,23 @@ public import Mathlib.GroupTheory.Perm.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.Range
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
-# Computable finite permutations and Schreier orbit trees
+# Computable finite permutations and BFS Schreier transversals
 
 This module is an intermediate prerequisite layer for Babai's quasipolynomial Graph Isomorphism
 algorithm ([Babai2017GraphIsomorphism]; this file does not claim or prove the GI algorithm itself,
 which remains open and is tracked in
 [issue #11385](https://github.com/cslib-community/cslib-frontier/issues/11385)). It provides
-computational permutation-group primitives for finite permutation representations and Schreier
-orbit trees ([DixonMortimer1996]) for the planned Schreier–Sims strong generating set and
-transversal-sifting consumer tracked under the same issue.
+computational permutation-group primitives for finite permutation representations and explicit
+BFS Schreier transversals ([DixonMortimer1996]) for the planned Schreier–Sims strong generating
+set and transversal-sifting consumer tracked under the same issue.
 
 ## Conventions
 
@@ -50,15 +52,16 @@ transversal-sifting consumer tracked under the same issue.
 * `PermGroupGen` (`encPermGroupGen`): concrete generator lists with subgroup semantics
   `PermGroupGen.toSubgroup`.
 * `SchreierEntry` (`encSchreierEntry`), `schreierOrbit`, and `orbitPoints`: deterministic
-  bounded-BFS Schreier transversal trees, certified duplicate-free (`schreierOrbit_nodup_points`),
-  in-range (`schreierOrbit_point_lt`), basepoint-initialized (`self_mem_schreierOrbit`), sound
-  (`schreierOrbit_sound`), exact for `MulAction.orbit` (`mem_orbitPoints_iff`), and
-  `ComputableInPolyTime` (`computableInPolyTime_schreierOrbit`,
+  bounded-BFS Schreier transversal storing one explicit coset representative per reached orbit
+  point (rather than parent-pointer tree edges), certified duplicate-free
+  (`schreierOrbit_nodup_points`), in-range (`schreierOrbit_point_lt`), basepoint-initialized
+  (`self_mem_schreierOrbit`), sound (`schreierOrbit_sound`), exact for `MulAction.orbit`
+  (`mem_orbitPoints_iff`), and `ComputableInPolyTime` (`computableInPolyTime_schreierOrbit`,
   `computableInPolyTime_orbitPoints`).
 
 ## References
 
-* [DixonMortimer1996] (permutation groups, orbits, and Schreier vectors)
+* [DixonMortimer1996] (permutation groups, orbits, and Schreier transversals)
 * [Babai2017GraphIsomorphism] (quasipolynomial Graph Isomorphism algorithm; intermediate
   prerequisite step tracked in
   [issue #11385](https://github.com/cslib-community/cslib-frontier/issues/11385))
@@ -108,12 +111,10 @@ theorem Valid.applyNat_lt {p : FinPerm} (hp : p.Valid) {i : ℕ} (hi : i < p.deg
   rw [applyNat, List.getD_eq_getElem _ _ (hi.trans_eq hp.1.symm)]
   exact hp.2.2 _ (List.getElem_mem _)
 
-theorem Valid.mem_img {p : FinPerm} (hp : p.Valid) {y : ℕ} (hy : y < p.deg) : y ∈ p.img := by
-  have hsub : p.img.toFinset ⊆ Finset.range p.deg := fun z hz =>
-    Finset.mem_range.2 (hp.2.2 z (List.mem_toFinset.1 hz))
-  have hcard : (Finset.range p.deg).card ≤ p.img.toFinset.card := by
-    rw [Finset.card_range, List.toFinset_card_of_nodup hp.2.1, hp.1]
-  exact List.mem_toFinset.1 (Finset.eq_of_subset_of_card_le hsub hcard ▸ Finset.mem_range.2 hy)
+theorem Valid.mem_img {p : FinPerm} (hp : p.Valid) {y : ℕ} (hy : y < p.deg) : y ∈ p.img :=
+  hp.2.1.mem_of_subset_of_card_le_length (s := Finset.range p.deg)
+    (fun z hz => Finset.mem_range.2 (hp.2.2 z hz))
+    ((Finset.card_range p.deg).trans hp.1.symm).le (Finset.mem_range.2 hy)
 
 /-- Convert a valid `FinPerm` into a Mathlib permutation `Equiv.Perm (Fin p.deg)`. -/
 @[expose] def toEquivPerm (p : FinPerm) (hp : p.Valid) : Equiv.Perm (Fin p.deg) where
@@ -299,7 +300,8 @@ end FinPerm
   gens : List FinPerm
   deriving DecidableEq, Repr, Inhabited
 
-/-- Framed encoding of `PermGroupGen`. -/
+/-- Framed encoding of `PermGroupGen` with unary-encoded `deg` (`encUnary`, load-bearing for
+polynomial-time `G.deg`-step BFS iterations) followed by `encList encFinPerm`. -/
 enc_structure encPermGroupGen : PermGroupGen where
   deg : encUnary,
   gens : (encList encFinPerm)
@@ -324,9 +326,9 @@ theorem mem_toSubgroup_of_mem_gens {G : PermGroupGen} (hG : G.Valid) {g : FinPer
 
 end PermGroupGen
 
-/-! ### Certified Schreier orbit BFS and transversal tree -/
+/-! ### Certified BFS Schreier transversal -/
 
-/-- A node in a Schreier transversal tree: a reached point and a concrete witness in `⟨G⟩`. -/
+/-- An entry in a BFS Schreier transversal: an orbit point and an explicit witness in `⟨G⟩`. -/
 @[ext] structure SchreierEntry where
   /-- Point in the orbit reached from the basepoint. -/
   point : ℕ
@@ -334,7 +336,8 @@ end PermGroupGen
   witness : FinPerm
   deriving DecidableEq, Repr, Inhabited
 
-/-- Framed encoding of `SchreierEntry`. -/
+/-- Framed encoding of `SchreierEntry` with unary-encoded `point` (`encUnary`) followed by
+`encFinPerm`. -/
 enc_structure encSchreierEntry : SchreierEntry where
   point : encUnary,
   witness : encFinPerm
@@ -356,11 +359,12 @@ private def schreierStep (G : PermGroupGen) (acc : List SchreierEntry) : List Sc
 private def schreierInit (G : PermGroupGen) (x : ℕ) : List SchreierEntry :=
   if decide (x < G.deg) then [⟨x, FinPerm.id G.deg⟩] else []
 
-/-- Deterministic bounded-BFS Schreier transversal tree for the orbit of `x` under `G`. -/
+/-- Deterministic bounded-BFS Schreier transversal for the orbit of `x` under `G`, storing one
+explicit coset representative per reached orbit point. -/
 def schreierOrbit (G : PermGroupGen) (x : ℕ) : List SchreierEntry :=
   (schreierStep G)^[G.deg] (schreierInit G x)
 
-/-- The list of orbit points collected by `schreierOrbit`. -/
+/-- The list of orbit points collected by the BFS Schreier transversal `schreierOrbit`. -/
 @[expose] def orbitPoints (G : PermGroupGen) (x : ℕ) : List ℕ :=
   (schreierOrbit G x).map SchreierEntry.point
 
@@ -370,14 +374,9 @@ def schreierOrbit (G : PermGroupGen) (x : ℕ) : List SchreierEntry :=
     unfold schreierInit
     rw [decide_eq_false (by omega)]
     rfl
-  have hnil : ∀ k, (schreierStep G)^[k] [] = [] := fun k => by
-    induction k with
-    | zero => rfl
-    | succ k ih =>
-      rw [Function.iterate_succ_apply', ih]
-      rfl
   unfold schreierOrbit
-  rw [hinit, hnil]
+  rw [hinit]
+  exact Function.iterate_fixed (rfl : schreierStep G [] = []) G.deg
 
 private theorem schreierInsert_eq_ite (n : ℕ) (acc : List SchreierEntry) (c : SchreierEntry) :
     schreierInsert n acc c =
@@ -462,16 +461,6 @@ private theorem schreierInit_inv {G : PermGroupGen} {P : SchreierEntry → Prop}
       List.mem_singleton.1 he ▸ ⟨of_decide_eq_true hx, h0 (of_decide_eq_true hx)⟩⟩
   · exact ⟨List.nodup_nil, fun _ h => nomatch h⟩
 
-private theorem length_le_of_nodup_lt {n : ℕ} {l : List SchreierEntry}
-    (hnd : (l.map SchreierEntry.point).Nodup) (hlt : ∀ e ∈ l, e.point < n) : l.length ≤ n := by
-  have hsub : (l.map SchreierEntry.point).toFinset ⊆ Finset.range n := fun y hy => by
-    obtain ⟨e, he, rfl⟩ := List.mem_map.1 (List.mem_toFinset.1 hy)
-    exact Finset.mem_range.2 (hlt e he)
-  calc l.length = (l.map SchreierEntry.point).length := (List.length_map _).symm
-    _ = (l.map SchreierEntry.point).toFinset.card := (List.toFinset_card_of_nodup hnd).symm
-    _ ≤ (Finset.range n).card := Finset.card_le_card hsub
-    _ = n := Finset.card_range n
-
 /-- The orbit points returned by `schreierOrbit` have no duplicates. -/
 theorem schreierOrbit_nodup_points (G : PermGroupGen) (x : ℕ) : (orbitPoints G x).Nodup :=
   have h := schreierInit_inv (G := G) (P := fun _ => True) (x := x) fun _ => trivial
@@ -545,7 +534,11 @@ private theorem iterate_schreierStep_fixed (G : PermGroupGen) {x : ℕ} (hx : x 
         · have heq := ((schreierStep_prefix G (f k)).sublist.eq_of_length_le (by omega)).symm
           exact Or.inr (by rw [heq, heq])
       · exact Or.inr (by rw [hfix, hfix])
-  have hbound := length_le_of_nodup_lt (schreierOrbit_nodup_points G x) (schreierOrbit_point_lt G x)
+  have hbound : (schreierOrbit G x).length ≤ G.deg :=
+    (List.length_map _).symm.trans_le <|
+      List.length_le_of_nodup_lt (schreierOrbit_nodup_points G x) fun _ hy =>
+        let ⟨e, he, h⟩ := List.mem_map.1 hy
+        h ▸ schreierOrbit_point_lt G x e he
   exact (hgrow G.deg).resolve_left (by change ¬1 + G.deg ≤ (schreierOrbit G x).length; omega)
 
 /-- `orbitPoints G x` captures the exact `MulAction.orbit` of `x` under `G.toSubgroup hG`. -/
@@ -659,8 +652,12 @@ private theorem encList_schreierEntry_length_le (G : PermGroupGen) {acc : List S
   have hdegL : G.deg ≤ L := by
     have h := encPermGroupGen_deg_length_le G
     enc_len at h
-  refine length_encList_le_mul encSchreierEntry
-    ((length_le_of_nodup_lt hnd fun e he => (hacc e he).1).trans hdegL) fun e he => ?_
+  have hlen : acc.length ≤ G.deg :=
+    (List.length_map _).symm.trans_le <|
+      List.length_le_of_nodup_lt hnd fun _ hy =>
+        let ⟨e, he, h⟩ := List.mem_map.1 hy
+        h ▸ (hacc e he).1
+  refine length_encList_le_mul encSchreierEntry (hlen.trans hdegL) fun e he => ?_
   obtain ⟨hpt, hw_deg, hw_len, hw_mem⟩ := hacc e he
   have himg : (encList encUnary e.witness.img).length ≤ L * (2 * L + 1) :=
     length_encList_unary_le hw_len hw_mem
