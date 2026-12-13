@@ -12,17 +12,18 @@ public import Mathlib.RingTheory.MvPolynomial.Basic
 import Mathlib.Algebra.MvPolynomial.Equiv
 import Mathlib.Algebra.Polynomial.Div
 import Mathlib.LinearAlgebra.Dimension.Finite
-import Mathlib.Data.Finsupp.Weight
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Ring
 
 /-!
 # Bounded relations among rational functions
 
-Rectangular sets of monomials give a degree bound for a polynomial relation among
-rational functions in fewer variables. The same bound applies to a relation on
-the image of a hypersurface: include its defining function in the family, remove
-the lowest power of its indeterminate, and retain the resulting constant
+Consider formal monomials with each exponent bounded by `M`.
+Multiplying their evaluations by a fixed denominator power maps their span into
+a space of smaller dimension. A nonzero element of the kernel gives a relation
+of degree at most `M` times the number of functions.
+
+For the image of a hypersurface, include its defining function in the family.
+Remove the lowest power of its indeterminate and retain the resulting constant
 coefficient in that indeterminate.
 
 ## Main definitions
@@ -48,7 +49,7 @@ variable {k : Type*} [Field k]
 Here `h` counts the independent variables, `r` counts the functions, and `D` bounds
 the degrees of their common denominator and all numerators. -/
 @[expose] def rationalRelationDegreeBound (h r D : ℕ) : ℕ :=
-  r * ((D * r + 1) ^ h + 1)
+  r * (D * r + 1) ^ h
 
 private theorem finrank_restrictDegree_eq {σ : Type*} [Fintype σ] (N : ℕ) :
     Module.finrank k (restrictDegree σ k N) = (N + 1) ^ Fintype.card σ := by
@@ -76,95 +77,68 @@ theorem exists_bounded_rational_relation {σ ι L : Type*} [Fintype σ] [Fintype
       F.totalDegree ≤ rationalRelationDegreeBound (Fintype.card σ) (Fintype.card ι) D ∧
       aeval (fun i => e (P i) / e Q) F = 0 := by
   classical
-  let M := (D * Fintype.card ι + 1) ^ Fintype.card σ + 1
+  let M := (D * Fintype.card ι + 1) ^ Fintype.card σ
   let B := Fintype.card ι * M
-  let m (v : ι → Fin M) : ι →₀ ℕ := Finsupp.equivFunOnFinite.symm (fun i => (v i).val)
-  have hmapply (v : ι → Fin M) (i : ι) : m v i = (v i).val := rfl
-  let w (v : ι → Fin M) := ∑ i, (v i).val
-  have hm (v : ι → Fin M) : (m v).degree = w v := by
-    rw [Finsupp.degree_apply]
-    exact Finsupp.sum_fintype (m v) (fun _ a => a) (fun _ => rfl)
-  have hb (v : ι → Fin M) : w v ≤ B := by
-    unfold w B
-    exact (sum_le_card_nsmul _ _ M (fun i _ => (v i).isLt.le)).trans_eq (by simp)
-  have hmi : Function.Injective m := by
-    intro v v' h
-    funext i
-    exact Fin.ext (DFunLike.congr_fun h i)
-  let N (v : ι → Fin M) := (∏ i, P i ^ (v i).val) * Q ^ (B - w v)
-  have hND (v : ι → Fin M) : (N v).totalDegree ≤ D * B := by
-    have hp : (∏ i, P i ^ (v i).val).totalDegree ≤ ∑ i, D * (v i).val := by
-      refine (totalDegree_finsetProd _ _).trans (sum_le_sum fun i _ => ?_)
-      exact (totalDegree_pow _ _).trans ((Nat.mul_le_mul_left _ (hP i)).trans_eq (mul_comm ..))
-    have hq' : (Q ^ (B - w v)).totalDegree ≤ D * (B - w v) :=
-      (totalDegree_pow _ _).trans ((Nat.mul_le_mul_left _ hq).trans_eq (mul_comm ..))
-    have hn := (totalDegree_mul (∏ i, P i ^ (v i).val) (Q ^ (B - w v))).trans
-      (Nat.add_le_add hp hq')
-    simpa only [← mul_sum, ← mul_add, Nat.add_sub_of_le (hb v), w] using hn
-  let V (v : ι → Fin M) : restrictDegree σ k (D * B) :=
-    ⟨N v, restrictTotalDegree_le_restrictDegree σ k _ ((mem_restrictTotalDegree _ _ _).mpr (hND v))⟩
-  have hn : ¬ LinearIndependent k V := by
-    intro hi
-    have hc := hi.fintype_card_le_finrank
-    rw [Fintype.card_fun, Fintype.card_fin, finrank_restrictDegree_eq] at hc
-    have hM : 1 ≤ M := Nat.succ_le_succ (Nat.zero_le _)
-    have hbound : D * B + 1 ≤ (D * Fintype.card ι + 1) * M := by
-      dsimp only [B]
-      rw [add_mul, one_mul, mul_assoc]
-      exact Nat.add_le_add_left hM _
-    have h1 := Nat.pow_le_pow_left hbound (Fintype.card σ)
-    have h2 : (D * Fintype.card ι + 1) ^ Fintype.card σ * M ^ Fintype.card σ <
-        M ^ (Fintype.card σ + 1) := by
-      rw [pow_succ, mul_comm]
-      exact Nat.mul_lt_mul_of_pos_left (Nat.lt_succ_self _) (pow_pos (by omega) _)
-    have h3 := Nat.pow_le_pow_right (by omega : 0 < M) (Nat.succ_le_of_lt hr)
-    rw [mul_pow] at h1
-    exact (lt_of_le_of_lt (hc.trans h1) h2).not_ge h3
-  obtain ⟨c, hc, v₀, hc₀⟩ := Fintype.not_linearIndependent_iff.mp hn
-  have hsum : ∑ v, c v • N v = 0 := by
-    simpa only [Submodule.coe_sum, Submodule.coe_smul, Submodule.coe_zero] using
-      congrArg Subtype.val hc
-  let F : MvPolynomial ι k := ∑ v, monomial (m v) (c v)
-  refine ⟨F, ?_, ?_, ?_⟩
-  · have he : F.coeff (m v₀) = c v₀ := by
-      rw [show F = _ from rfl, coeff_sum, sum_eq_single v₀]
-      · simp
-      · intro v _ hv
-        have hne : m v₀ ≠ m v := fun e => hv ((hmi e).symm)
-        simp [coeff_monomial, Ne.symm hne]
-      · simp
-    intro hz
-    rw [hz] at he
-    exact hc₀ (by simpa using he.symm)
-  · apply totalDegree_finsetSum_le
-    intro v _
-    refine (totalDegree_monomial_le _ _).trans ?_
-    change (m v).degree ≤ B
-    rw [hm]
-    exact hb v
-  · let q := e Q
-    let y (i : ι) := e (P i) / q
-    have hterm (v : ι → Fin M) :
-        q ^ B * aeval y (monomial (m v) (c v)) = e (c v • N v) := by
+  have hM : 0 < M := pow_pos (Nat.succ_pos _) _
+  have hbox (m : ι →₀ ℕ) (hm : ∀ i, m i ≤ M) : ∑ i, m i ≤ B :=
+    (sum_le_card_nsmul _ _ M (fun i _ => hm i)).trans_eq (by simp [B])
+  -- Clear all denominators at once. It suffices to bound the image of each monomial.
+  let y (i : ι) := e (P i) / e Q
+  let T : MvPolynomial ι k →ₗ[k] L := e Q ^ B • (aeval y).toLinearMap
+  let U := restrictDegree ι k M
+  let V := restrictDegree σ k (D * B)
+  have hrange : LinearMap.range (T.domRestrict U) ≤ V.map e.toLinearMap := by
+    dsimp only [U]
+    rw [LinearMap.range_domRestrict, restrictDegree, restrictSupport_eq_span,
+      Submodule.map_span, Submodule.span_le]
+    rintro _ ⟨_, ⟨m, hm, rfl⟩, rfl⟩
+    have hb := hbox m hm
+    refine ⟨(∏ i, P i ^ m i) * Q ^ (B - ∑ i, m i), ?_, ?_⟩
+    · apply restrictTotalDegree_le_restrictDegree
+      rw [mem_restrictTotalDegree]
+      refine (totalDegree_mul ..).trans ((Nat.add_le_add
+        (totalDegree_finsetProd _ _) (totalDegree_pow _ _)).trans ?_)
+      calc
+        _ ≤ (∑ i, m i * D) + (B - ∑ i, m i) * D :=
+          Nat.add_le_add (sum_le_sum fun i _ =>
+            (totalDegree_pow _ _).trans (Nat.mul_le_mul_left _ (hP i))) (Nat.mul_le_mul_left _ hq)
+        _ = _ := by rw [← sum_mul, ← add_mul, Nat.add_sub_of_le hb, mul_comm]
+    · change e _ = e Q ^ B * aeval y (monomial m 1)
       rw [aeval_monomial, Finsupp.prod_fintype _ _ (fun _ => pow_zero _)]
-      simp only [hmapply, y, div_pow, prod_div_distrib, prod_pow_eq_pow_sum,
-        Algebra.smul_def, map_mul, AlgHom.commutes, N, map_prod, map_pow]
-      have hb' : q ^ B = q ^ (B - w v) * q ^ w v := by rw [← pow_add, Nat.sub_add_cancel (hb v)]
-      rw [hb']
-      change _ = algebraMap k L (c v) * ((∏ i, e (P i) ^ (v i).val) * q ^ (B - w v))
-      field_simp [show q ≠ 0 from hQ]
-      ring
-    have hfull : q ^ B * aeval y F = 0 := by
-      rw [show F = _ from rfl, map_sum, mul_sum]
-      simp_rw [hterm]
-      rw [← map_sum, hsum, map_zero]
-    exact (mul_eq_zero.mp hfull).resolve_left (pow_ne_zero _ hQ)
-
+      simp only [y, div_pow, prod_div_distrib, prod_pow_eq_pow_sum, map_one, one_mul, map_mul,
+        map_prod, map_pow]
+      rw [show e Q ^ B = e Q ^ (B - ∑ i, m i) * e Q ^ ∑ i, m i by
+        rw [← pow_add, Nat.sub_add_cancel hb]]
+      field_simp
+  -- The box of input monomials has larger dimension than the image.
+  have hker : LinearMap.ker (T.domRestrict U) ≠ ⊥ := by
+    intro he
+    have h := (Submodule.finrank_mono hrange).trans (Submodule.finrank_map_le e.toLinearMap V)
+    rw [LinearMap.finrank_range_of_inj (LinearMap.ker_eq_bot.mp he)] at h
+    dsimp only [U, V] at h
+    rw [finrank_restrictDegree_eq, finrank_restrictDegree_eq] at h
+    refine (not_lt_of_ge h) ?_
+    calc
+      (D * B + 1) ^ Fintype.card σ ≤ ((D * Fintype.card ι + 1) * M) ^ Fintype.card σ := by
+        apply Nat.pow_le_pow_left
+        rw [add_mul, one_mul, mul_assoc]
+        exact Nat.add_le_add_left hM _
+      _ = M ^ (Fintype.card σ + 1) := by rw [mul_pow, pow_succ, mul_comm]
+      _ ≤ M ^ Fintype.card ι := Nat.pow_le_pow_right hM hr
+      _ < (M + 1) ^ Fintype.card ι := Nat.pow_lt_pow_left (Nat.lt_succ_self _) (by omega)
+  obtain ⟨F, hF, hne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hker
+  refine ⟨F.val, fun h => hne (Subtype.ext h), ?_, ?_⟩
+  · rw [totalDegree, Finset.sup_le_iff]
+    intro m hm
+    rw [Finsupp.sum_fintype _ _ (fun _ => rfl)]
+    exact hbox m ((mem_restrictDegree _ _ _).mp F.property m hm)
+  · change e Q ^ B * aeval y F.val = 0 at hF
+    exact (mul_eq_zero.mp hF).resolve_left (pow_ne_zero _ hQ)
 
 /-- A relation involving a nonzero function `b` gives a relation among the other
 functions modulo `b`, with no increase in total degree. -/
 theorem exists_relation_mod_span_singleton_of_aeval_eq_zero
-    {R ι : Type*} [CommRing R] [IsDomain R] [Algebra k R]
+    {k R ι : Type*} [CommRing k] [CommRing R] [NoZeroDivisors R] [Algebra k R]
     (f : ι → R) {b : R} (hb : b ≠ 0)
     (F : MvPolynomial (Option ι) k) (hF : F ≠ 0)
     (hzero : aeval (fun i => i.elim b f) F = 0) :
@@ -176,9 +150,7 @@ theorem exists_relation_mod_span_singleton_of_aeval_eq_zero
   let e : Polynomial (MvPolynomial ι k) →ₐ[k] R := Polynomial.aevalTower (aeval f) b
   have he : e.comp (optionEquivLeft k ι).toAlgHom = aeval (fun i => i.elim b f) := by
     apply algHom_ext
-    rintro (_ | i)
-    · simp [e]
-    · simp [e]
+    rintro (_ | i) <;> simp [e]
   have hz : e P = 0 := DFunLike.congr_fun he F ▸ hzero
   have hdvd : (Polynomial.X : Polynomial (MvPolynomial ι k)) ^ n ∣ P :=
     Polynomial.X_pow_dvd_iff.mpr (fun _ hi => Polynomial.coeff_eq_zero_of_lt_natTrailingDegree hi)
@@ -198,10 +170,10 @@ theorem exists_relation_mod_span_singleton_of_aeval_eq_zero
 
 /-- A family with at least as many functions as variables admits a bounded relation
 modulo a nonzero element defined by a bounded rational function. The functions
-are elements of a domain injected in the overfield used to represent their
+are elements of a commutative ring embedded in the field used to represent their
 rational expressions. The relation holds modulo the principal hypersurface ideal. -/
 theorem exists_bounded_relation_mod_span_singleton
-    {σ ι R L : Type*} [Fintype σ] [Fintype ι] [CommRing R] [IsDomain R] [Algebra k R]
+    {σ ι R L : Type*} [Fintype σ] [Fintype ι] [CommRing R] [Algebra k R]
     [Field L] [Algebra k L] (e : MvPolynomial σ k →ₐ[k] L)
     (φ : R →ₐ[k] L) (hφ : Function.Injective φ) (f : ι → R) {b : R} (hb : b ≠ 0)
     (P : Option ι → MvPolynomial σ k) (Q : MvPolynomial σ k) (D : ℕ)
@@ -213,11 +185,12 @@ theorem exists_bounded_relation_mod_span_singleton
       G.totalDegree ≤ rationalRelationDegreeBound (Fintype.card σ) (Fintype.card (Option ι)) D ∧
       aeval f G ∈ Ideal.span {b} := by
   obtain ⟨F, hF, hdeg, hf⟩ := exists_bounded_rational_relation e P Q hQ
-    (by rw [Fintype.card_option]; omega) D hP hq
+    (by simpa only [Fintype.card_option, Nat.lt_succ_iff] using hr) D hP hq
   have hz : aeval (fun i => i.elim b f) F = 0 := by
     apply hφ
     rw [map_zero, comp_aeval_apply]
     exact (funext hfrac).symm ▸ hf
+  have : NoZeroDivisors R := hφ.noZeroDivisors φ (map_zero φ) (map_mul φ)
   obtain ⟨G, hG, hGdeg, hg⟩ := exists_relation_mod_span_singleton_of_aeval_eq_zero f hb F hF hz
   exact ⟨G, hG, hGdeg.trans hdeg, hg⟩
 
