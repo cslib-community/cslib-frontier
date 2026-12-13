@@ -409,11 +409,13 @@ private theorem rMulti_bodyCond (cond : Cond r) (body : RCode (wordBasis isExact
   rw [show (2 : ℝ≥0∞) + (T₁ + (13 * D + 22 : ℕ)) = T₁ + (2 + (13 * D + 22 : ℕ)) by ac_rfl]
   exact add_le_add le_rfl (by exact_mod_cast (by omega : 2 + (13 * D + 22) ≤ 13 * D + 24))
 
-private theorem rMulti_loopIter (isU : Bool) (cond : Cond r) (body : RCode (wordBasis isExact) r)
+private theorem rMulti_loopIter {L_pk : ℕ} (isU : Bool) (cond : Cond r)
+    (body : RCode (wordBasis isExact) r)
     {src : RData r} {μ₁ : PMF (RData r)} {μ₂ : RData r → PMF (RData r)}
-    {T₁ : ℝ≥0∞} {T₂ : RData r → ℝ≥0∞} (hsrc : src.Bounded w₁) (hL : src.frontier ≤ S_out)
-    (hpb : ∀ y ∈ μ₁.support, y.Bounded w₁ ∧ y.frontier ≤ S_out)
-    (hpost : ∀ z ∈ (μ₁.bind μ₂).support, z.Bounded w₁ ∧ z.frontier ≤ S_out)
+    {T₁ : ℝ≥0∞} {T₂ : RData r → ℝ≥0∞} (hsrc : src.Bounded w₁) (hSo : L_pk ≤ S_out)
+    (hb : ExecRCodeDist w₁ body src μ₁ T₁ L_pk)
+    (hl : ∀ y ∈ μ₁.support, ExecRCodeDist w₁
+      (if isU then .loopUntil cond body else .loop cond body) y (μ₂ y) (T₂ y) L_pk)
     (hfitO : Fits w₂ (base + packedWords S_out w₁ w₂))
     (hc : if isU then ¬cond.Holds src.toData else cond.Holds src.toData)
     (hb' : ExecRCodeDist w₂
@@ -421,7 +423,7 @@ private theorem rMulti_loopIter (isU : Bool) (cond : Cond r) (body : RCode (word
       (rMultiEncode r (3 * oversampleCap C a) base w₁ w₂ bgMem src)
       (μ₁.map (rMultiEncode r (3 * oversampleCap C a) base w₁ w₂ bgMem))
       ((rRandMultiStepFactor C a maxBits : ℝ≥0∞) * T₁) (base + packedWords S_out w₁ w₂))
-    (hl' : ∀ y ∈ μ₁.support, ExecRCodeDist w₂ (rMultiLoopCode C a isU cond body)
+    (hl' : ∀ y ∈ μ₁.support, y.Bounded w₁ → ExecRCodeDist w₂ (rMultiLoopCode C a isU cond body)
       (rMultiEncodeSynced r (3 * oversampleCap C a) base w₁ w₂ bgMem cond y)
       ((μ₂ y).map (rMultiEncodeSynced r (3 * oversampleCap C a) base w₁ w₂ bgMem cond))
       ((rRandMultiStepFactor C a maxBits : ℝ≥0∞) * T₂ y - (13 * (3 * oversampleCap C a) + 24 : ℕ))
@@ -444,6 +446,12 @@ private theorem rMulti_loopIter (isU : Bool) (cond : Cond r) (body : RCode (word
   let D := 3 * oversampleCap C a
   set F := rRandMultiStepFactor C a maxBits
   set sC : ℕ := 13 * D + 24
+  have hL : src.frontier ≤ S_out := hb.frontier_le.trans hSo
+  have hpb y (hy : y ∈ μ₁.support) : y.Bounded w₁ ∧ y.frontier ≤ S_out :=
+    ⟨hb.post_bounded hsrc y hy, (hl y hy).frontier_le.trans hSo⟩
+  have hpost z (hz : z ∈ (μ₁.bind μ₂).support) : z.Bounded w₁ ∧ z.frontier ≤ S_out :=
+    let ⟨y, hy, hzy⟩ := (PMF.mem_support_bind_iff ..).mp hz
+    ⟨(hl y hy).post_bounded (hpb y hy).1 z hzy, ((hl y hy).post_frontier_le z hzy).trans hSo⟩
   have hFcond : (sC : ℝ≥0∞) + 2 ≤ F := by exact_mod_cast rMulti_F_ge_sC C a maxBits
   have hF2 : (sC : ℝ≥0∞) + 2 ≤ (F : ℝ≥0∞) * 2 :=
     hFcond.trans (le_mul_of_one_le_right zero_le one_le_two)
@@ -451,7 +459,7 @@ private theorem rMulti_loopIter (isU : Bool) (cond : Cond r) (body : RCode (word
   have hstep := rMulti_bodyCond hw₂ hC hw₁ hbg cond body hsrc hpb hfitO hb'
   obtain ⟨μ₂', T₂', hs, hbd, ht⟩ := ExecRCodeDist.lift_bind
     ((rMultiEncodeWith_injOn r D base w₁ w₂ (by omega) hcap' bgMem _ _).mono fun y hy =>
-      (hpb y hy).1) _ hl'
+      (hpb y hy).1) _ fun y hy => hl' y hy (hpb y hy).1
   have hraw : ExecRCodeDist w₂ (rMultiLoopCode C a isU cond body)
       (rMultiEncodeSynced r D base w₁ w₂ bgMem cond src)
       ((μ₁.map (rMultiEncodeSynced r D base w₁ w₂ bgMem cond)).bind μ₂')
@@ -553,6 +561,62 @@ private theorem rMulti_loopGeo {L_pk : ℕ} (cond : Cond r) (body : RCode (wordB
       (fun y hy => ⟨(hsup y hy).1, (hsup y hy).2.trans hSo⟩) hfitO hin,
     fun u _ _ heq => by cases u <;> cases heq; exact hin⟩
 
+private theorem rMulti_branch (takePos : Bool) (cond : Cond r)
+    (pos neg : RCode (wordBasis isExact) r) {src : RData r} {μ : PMF (RData r)} {T_b : ℝ≥0∞}
+    (hsrc : src.Bounded w₁) (hfl : src.frontier ≤ S_out)
+    (hfitO : Fits w₂ (base + packedWords S_out w₁ w₂))
+    (hc : if takePos then cond.Holds src.toData else ¬cond.Holds src.toData)
+    (hb' : ExecRCodeDist w₂
+      (compileRCodeMultiWithRand isExact (oversampleCap C a) (rMultiRand C a)
+        (if takePos then pos else neg))
+      (rMultiEncode r (3 * oversampleCap C a) base w₁ w₂ bgMem src)
+      (μ.map (rMultiEncode r (3 * oversampleCap C a) base w₁ w₂ bgMem))
+      ((rRandMultiStepFactor C a maxBits : ℝ≥0∞) * T_b) (base + packedWords S_out w₁ w₂)) :
+    let D := 3 * oversampleCap C a
+    let enc := rMultiEncode r D base w₁ w₂ bgMem
+    let k : ℝ≥0∞ := if takePos then 1 else 2
+    ExecRCodeDist w₂
+      (compileRCodeMultiWithRand isExact (oversampleCap C a) (rMultiRand C a)
+        (.branch cond pos neg))
+      (enc src) (μ.map enc) ((rRandMultiStepFactor C a maxBits : ℝ≥0∞) * (T_b + k))
+      (base + packedWords S_out w₁ w₂) ∧
+    ∀ isU cond' body', RCode.branch cond pos neg =
+        (if isU then .loopUntil cond' body' else .loop cond' body') →
+      ExecRCodeDist w₂ (rMultiLoopCode C a isU cond' body')
+        (rMultiEncodeSynced r D base w₁ w₂ bgMem cond' src)
+        (μ.map (rMultiEncodeSynced r D base w₁ w₂ bgMem cond'))
+        ((rRandMultiStepFactor C a maxBits : ℝ≥0∞) * (T_b + k) - (13 * D + 24 : ℕ))
+        (base + packedWords S_out w₁ w₂) := by
+  refine ⟨?_, fun u _ _ h => by cases u <;> cases h⟩
+  let D := 3 * oversampleCap C a
+  set F := rRandMultiStepFactor C a maxBits
+  rw [compileRCodeMultiWithRand_branch]
+  have hcc := rMulti_condClean_dist hw₂ (cap_mul_le (a := a) hC) hw₁ hbg cond hsrc hfl hfitO
+  have hcf := rMulti_clearFlags_dist hw₂ (cap_mul_le (a := a) hC) hw₁ hbg cond hsrc
+    (Nat.add_le_add_left (packedWords_mono hfl le_rfl) base) hfitO
+  have hF := rMulti_F_ge_sC C a maxBits
+  cases takePos
+  · refine (hcc.seq_pure (ExecRCodeDist.branch_neg (mt (rMulti_flag_synced ..).mp hc)
+      (hcf.seq_pure hb'))).mono ?_
+    have hle : ((13 * D + 22 : ℕ) : ℝ≥0∞) + 2 + 2 ≤ (F : ℝ≥0∞) * 2 := by
+      exact_mod_cast (show 13 * D + 22 + 2 + 2 ≤ F * 2 by
+        dsimp only [D]
+        omega)
+    calc ((13 * D + 22 : ℕ) : ℝ≥0∞) + (2 + (F : ℝ≥0∞) * T_b + 2)
+        = (F : ℝ≥0∞) * T_b + ((13 * D + 22 : ℕ) + 2 + 2) := by ac_rfl
+      _ ≤ (F : ℝ≥0∞) * T_b + (F : ℝ≥0∞) * 2 := add_le_add le_rfl hle
+      _ = (F : ℝ≥0∞) * (T_b + 2) := (mul_add ..).symm
+  · refine (hcc.seq_pure (ExecRCodeDist.branch_pos ((rMulti_flag_synced ..).mpr hc)
+      (hcf.seq_pure hb'))).mono ?_
+    have hle : ((13 * D + 22 : ℕ) : ℝ≥0∞) + 2 + 1 ≤ F := by
+      exact_mod_cast (show 13 * D + 22 + 2 + 1 ≤ F by
+        dsimp only [D]
+        omega)
+    calc ((13 * D + 22 : ℕ) : ℝ≥0∞) + (2 + (F : ℝ≥0∞) * T_b + 1)
+        = (F : ℝ≥0∞) * T_b + ((13 * D + 22 : ℕ) + 2 + 1) := by ac_rfl
+      _ ≤ (F : ℝ≥0∞) * T_b + F := add_le_add le_rfl hle
+      _ = (F : ℝ≥0∞) * (T_b + 1) := by rw [mul_add, mul_one]
+
 /-- Direct shrinking-path (`w₂ < w₁ ≤ C * w₂`) `ExecRCodeDist` lifting for
 `compileRCodeMultiWithRand` with `rMultiRand`, mapping `rMultiEncode src` directly to
 `μ.map (rMultiEncode ...)`. -/
@@ -608,58 +672,22 @@ theorem rMulti_execRCodeDist {S_peak : ℕ}
     exact ((ih₁ hbits.1 hsrc S_out hSo hfitO).1.seq hs).congr_dist hbd (by
       rw [ht, mul_add, ← ENNReal.tsum_mul_left]
       exact (congrArg _ (tsum_congr fun _ => mul_left_comm ..)).le)
-  | @branch_pos _ cond _ _ _ _ T_b hc hb ih =>
+  | @branch_pos _ cond pos neg _ _ _ hc hb ih =>
     simp only [rMaxConstBits, Nat.max_le] at hbits
-    refine fun S_out hSo hfitO => ⟨?_, fun u _ _ h => by cases u <;> cases h⟩
-    rw [compileRCodeMultiWithRand_branch]
-    have hfl := hb.frontier_le.trans hSo
-    have hcc := rMulti_condClean_dist hw₂ (cap_mul_le (a := a) hC) hw₁ hbg cond hsrc hfl hfitO
-    have hcf := rMulti_clearFlags_dist hw₂ (cap_mul_le (a := a) hC) hw₁ hbg cond hsrc
-      (Nat.add_le_add_left (packedWords_mono hfl le_rfl) base) hfitO
-    refine (hcc.seq_pure (ExecRCodeDist.branch_pos ((rMulti_flag_synced ..).mpr hc)
-      (hcf.seq_pure (ih hbits.1 hsrc S_out hSo hfitO).1))).mono ?_
-    rw [mul_add, mul_one]
-    have hle : ((13 * D + 22 : ℕ) : ℝ≥0∞) + 2 + 1 ≤ F := by
-      exact_mod_cast (by have := rMulti_F_ge_sC C a maxBits; dsimp only [D] at ⊢; omega :
-        13 * D + 22 + 2 + 1 ≤ F)
-    exact (show ((13 * D + 22 : ℕ) : ℝ≥0∞) + (2 + (F : ℝ≥0∞) * T_b + 1) =
-        (F : ℝ≥0∞) * T_b + ((13 * D + 22 : ℕ) + 2 + 1) by ac_rfl).trans_le
-      ((add_le_add le_rfl hle).trans_eq (by rw [mul_add, mul_one]))
-  | @branch_neg _ cond _ _ _ _ T_b hc hb ih =>
+    exact fun S_out hSo hfitO => rMulti_branch (a := a) hw₂ hC hw₁ hbg true cond pos neg hsrc
+      (hb.frontier_le.trans hSo) hfitO hc (ih hbits.1 hsrc S_out hSo hfitO).1
+  | @branch_neg _ cond pos neg _ _ _ hc hb ih =>
     simp only [rMaxConstBits, Nat.max_le] at hbits
-    refine fun S_out hSo hfitO => ⟨?_, fun u _ _ h => by cases u <;> cases h⟩
-    rw [compileRCodeMultiWithRand_branch]
-    have hfl := hb.frontier_le.trans hSo
-    have hcc := rMulti_condClean_dist hw₂ (cap_mul_le (a := a) hC) hw₁ hbg cond hsrc hfl hfitO
-    have hcf := rMulti_clearFlags_dist hw₂ (cap_mul_le (a := a) hC) hw₁ hbg cond hsrc
-      (Nat.add_le_add_left (packedWords_mono hfl le_rfl) base) hfitO
-    refine (hcc.seq_pure (ExecRCodeDist.branch_neg (mt (rMulti_flag_synced ..).mp hc)
-      (hcf.seq_pure (ih hbits.2 hsrc S_out hSo hfitO).1))).mono ?_
-    rw [mul_add]
-    have hle : ((13 * D + 22 : ℕ) : ℝ≥0∞) + 2 + 2 ≤ (F : ℝ≥0∞) * 2 := by
-      exact_mod_cast (by have := rMulti_F_ge_sC C a maxBits; dsimp only [D] at ⊢; omega :
-        13 * D + 22 + 2 + 2 ≤ F * 2)
-    exact (show ((13 * D + 22 : ℕ) : ℝ≥0∞) + (2 + (F : ℝ≥0∞) * T_b + 2) =
-        (F : ℝ≥0∞) * T_b + ((13 * D + 22 : ℕ) + 2 + 2) by ac_rfl).trans_le
-      ((add_le_add le_rfl hle).trans_eq (by rw [mul_add]))
-  | @loop_iter _ cond body _ μ₁ μ₂ _ _ hc hb hl ihb ihl =>
-    intro S_out hSo hfitO
-    have hpb y (hy : y ∈ μ₁.support) : y.Bounded w₁ ∧ y.frontier ≤ S_out :=
-      ⟨hb.post_bounded hsrc y hy, (hl y hy).frontier_le.trans hSo⟩
-    exact rMulti_loopIter (a := a) hw₂ hC hw₁ hbg false cond body hsrc (hb.frontier_le.trans hSo)
-      hpb (fun z hz => let ⟨y, hy, hzy⟩ := (PMF.mem_support_bind_iff ..).mp hz
-        ⟨(hl y hy).post_bounded (hpb y hy).1 z hzy, ((hl y hy).post_frontier_le z hzy).trans hSo⟩)
-      hfitO hc (ihb hbits hsrc S_out hSo hfitO).1
-      fun y hy => (ihl y hy hbits (hpb y hy).1 S_out hSo hfitO).2 false cond body rfl
-  | @loopUntil_iter _ cond body _ μ₁ μ₂ _ _ hc hb hl ihb ihl =>
-    intro S_out hSo hfitO
-    have hpb y (hy : y ∈ μ₁.support) : y.Bounded w₁ ∧ y.frontier ≤ S_out :=
-      ⟨hb.post_bounded hsrc y hy, (hl y hy).frontier_le.trans hSo⟩
-    exact rMulti_loopIter (a := a) hw₂ hC hw₁ hbg true cond body hsrc (hb.frontier_le.trans hSo)
-      hpb (fun z hz => let ⟨y, hy, hzy⟩ := (PMF.mem_support_bind_iff ..).mp hz
-        ⟨(hl y hy).post_bounded (hpb y hy).1 z hzy, ((hl y hy).post_frontier_le z hzy).trans hSo⟩)
-      hfitO hc (ihb hbits hsrc S_out hSo hfitO).1
-      fun y hy => (ihl y hy hbits (hpb y hy).1 S_out hSo hfitO).2 true cond body rfl
+    exact fun S_out hSo hfitO => rMulti_branch (a := a) hw₂ hC hw₁ hbg false cond pos neg hsrc
+      (hb.frontier_le.trans hSo) hfitO hc (ih hbits.2 hsrc S_out hSo hfitO).1
+  | @loop_iter _ cond body _ _ _ _ _ hc hb hl ihb ihl =>
+    exact fun S_out hSo hfitO => rMulti_loopIter (a := a) hw₂ hC hw₁ hbg false cond body hsrc hSo
+      hb hl hfitO hc (ihb hbits hsrc S_out hSo hfitO).1
+      fun y hy hby => (ihl y hy hbits hby S_out hSo hfitO).2 false cond body rfl
+  | @loopUntil_iter _ cond body _ _ _ _ _ hc hb hl ihb ihl =>
+    exact fun S_out hSo hfitO => rMulti_loopIter (a := a) hw₂ hC hw₁ hbg true cond body hsrc hSo
+      hb hl hfitO hc (ihb hbits hsrc S_out hSo hfitO).1
+      fun y hy hby => (ihl y hy hbits hby S_out hSo hfitO).2 true cond body rfl
   | @loop_geometric _ cond body _ _ _ _ _ _ _ hp_pos hp_top hb hB hinv hp_exit hfr hx ihb =>
     exact fun S_out hSo hfitO => rMulti_loopGeo (a := a) hw₂ hC hw₁ hbg cond body hsrc hSo hfitO
       hp_pos hp_top hb hB hinv hp_exit hfr hx

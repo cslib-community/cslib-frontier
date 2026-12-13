@@ -689,11 +689,6 @@ theorem rDetStep_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
   have h2 := compileRCode_exec (isExact := isExact) (C := C) (base := base)
     (S_peak := cert.peakSpaceBound s o) hw₂ hC hfit hru (by simpa using hex)
   let vCan := rBidirEncode r_ds C base w₁ w₂ z.mem ySrc
-  have h2can : RDemonicExec w₂ (base + packedWords (cert.peakSpaceBound s o) w₁ w₂)
-      (compileRCode isExact C P.code) _ _ (· = vCan) :=
-    h2.mono le_rfl fun v ⟨_, ht', _, hvr, hvscr, hvm⟩ =>
-      rBidirRel_eq_encode (by omega) (ht' ▸ hvr) hvscr fun a ha =>
-        (hvm a ha).trans (congrFun hpDm a)
   have h2info : RDemonicExec w₂ (base + packedWords (cert.peakSpaceBound s o) w₁ w₂)
       (compileRCode isExact C P.code) _ _
       fun v => v = vCan ∧ v.Bounded w₂ ∧
@@ -703,6 +698,7 @@ theorem rDetStep_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
       ⟨rBidirRel_eq_encode (by omega) (ht' ▸ hvr) hvscr fun a ha =>
           (hvm a ha).trans (congrFun hpDm a),
         hvb, ht' ▸ hvr, fun a ha => (hvm a ha).trans (congrFun hpDm a)⟩
+  have h2can := h2info.mono le_rfl fun _ h => h.1
   obtain ⟨v, ⟨hv_eq, hvb, hvr, hvm⟩, hvfr⟩ := h2info.exists_post_frontier_le
   subst hv_eq
   obtain ⟨qD, hqD, hqDb, hqDm, hqDr, hqOut, _⟩ := unpackSelectedRegs_exec hw₂ outRegs

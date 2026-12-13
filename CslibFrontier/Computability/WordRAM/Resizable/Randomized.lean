@@ -860,19 +860,22 @@ private theorem loop_geometric_embed {α : Type*} {r' w L_p : ℕ}
     change Probability.PMF.loopExit g₂ μ' (eS hxS) = (Probability.PMF.loopExit g₁ μ₁ hxS.val).map e
     rw [hmap₂, hmap₁, PMF.map_comp]
     rfl
+  have hμ' {z} (hI₁ : I₁ z) (hg : g₁ z) : μ' (e z) = (μ₁ z).map e :=
+    heS.extend_apply _ _ ⟨z, .inl ⟨hg, hI₁⟩⟩
+  have hT' {z} (hI₁ : I₁ z) (hg : g₁ z) : T' (e z) = T_body' z :=
+    heS.extend_apply _ _ ⟨z, .inl ⟨hg, hI₁⟩⟩
   have hinv' : ∀ z', I' z' → g₂ z' →
       ∀ y' ∈ (μ' z').support, Probability.PMF.LoopStateInv g₂ I' Q' y' := by
     rintro _ ⟨z, rfl, hI₁⟩ hcz y' hy'
     have hg : g₁ z := (hc z hI₁.2).mp hcz
-    rw [show μ' (e z) = (μ₁ z).map e from heS.extend_apply _ _ ⟨z, .inl ⟨hg, hI₁⟩⟩] at hy'
+    rw [hμ' hI₁ hg] at hy'
     supp_cases hy' with ⟨y, hy, rfl⟩
     exact (hinv₁ z hI₁ hg y hy).elim (fun ⟨h1, h2⟩ => .inl ⟨(hc y h2.2).mpr h1, y, rfl, h2⟩)
       fun ⟨h1, h2⟩ => .inr ⟨mt (hc y h2.2).mp h1, y, rfl, h2⟩
   have hp' : ∀ z', I' z' → g₂ z' → p_exit ≤ (μ' z').toOuterMeasure {y' | ¬g₂ y'} := by
     rintro _ ⟨z, rfl, hI₁⟩ hcz
     have hg : g₁ z := (hc z hI₁.2).mp hcz
-    rw [show μ' (e z) = (μ₁ z).map e from heS.extend_apply _ _ ⟨z, .inl ⟨hg, hI₁⟩⟩,
-      PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply]
+    rw [hμ' hI₁ hg, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply]
     refine (hp z hI₁.1 hg hI₁.2).trans_eq (by
       rw [PMF.toOuterMeasure_apply]
       refine tsum_congr fun y => ?_
@@ -883,14 +886,12 @@ private theorem loop_geometric_embed {α : Type*} {r' w L_p : ℕ}
     (fun _ ⟨z, hz, hI₁⟩ hcz => by
       subst hz
       have hg : g₁ z := (hc z hI₁.2).mp hcz
-      rw [show μ' (e z) = (μ₁ z).map e from heS.extend_apply _ _ ⟨z, .inl ⟨hg, hI₁⟩⟩,
-        show T' (e z) = T_body' z from heS.extend_apply _ _ ⟨z, .inl ⟨hg, hI₁⟩⟩]
+      rw [hμ' hI₁ hg, hT' hI₁ hg]
       exact hbody z hI₁.1 hg hI₁.2)
     (fun _ ⟨z, hz, hI₁⟩ hcz => by
       subst hz
-      have hg : g₁ z := (hc z hI₁.2).mp hcz
-      rw [show T' (e z) = T_body' z from heS.extend_apply _ _ ⟨z, .inl ⟨hg, hI₁⟩⟩]
-      exact hB z hI₁.1 hg hI₁.2)
+      rw [hT' hI₁ ((hc z hI₁.2).mp hcz)]
+      exact hB z hI₁.1 ((hc z hI₁.2).mp hcz) hI₁.2)
     hinv' hp'
     (fun _ hcz ⟨z, hz, hQ₁⟩ => by
       subst hz

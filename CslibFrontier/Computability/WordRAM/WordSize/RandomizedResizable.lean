@@ -218,6 +218,41 @@ private theorem rSingle_cond_encode (r base w₁ w₂ : ℕ) (bgMem : ℕ → �
         (rSingleEncode r base w₁ w₂ bgMem src).toData ↔ cond.Holds src.toData := by
   cases cond <;> simp [Cond.rename, Cond.Holds, rSingleEncode, singleReg]
 
+private theorem rSingle_loopIter {isExact : Bool} {r base w₁ w₂ L_p : ℕ} (hw₂ : 0 < w₂)
+    (bgMem : ℕ → ℕ) (isU : Bool) (cond : Cond r) (body : RCode (wordBasis isExact) r)
+    {src : RData r} {μ₁ : PMF (RData r)} {μ₂ : RData r → PMF (RData r)}
+    {T₁ : ℝ≥0∞} {T₂ : RData r → ℝ≥0∞} (hb₁ : ∀ y ∈ μ₁.support, y.Bounded w₁)
+    (hc : if isU then ¬cond.Holds src.toData else cond.Holds src.toData)
+    (hb' : ExecRCodeDist w₂ (compileRCodeSingleWithRand isExact (rSingleRandCode r) body)
+      (rSingleEncode r base w₁ w₂ bgMem src)
+      (μ₁.map (rSingleEncode r base w₁ w₂ bgMem)) (rSingleStepFactor * T₁) L_p)
+    (hl' : ∀ y ∈ μ₁.support, y.Bounded w₁ → ExecRCodeDist w₂
+      (compileRCodeSingleWithRand isExact (rSingleRandCode r)
+        (if isU then .loopUntil cond body else .loop cond body))
+      (rSingleEncode r base w₁ w₂ bgMem y)
+      ((μ₂ y).map (rSingleEncode r base w₁ w₂ bgMem)) (rSingleStepFactor * T₂ y) L_p) :
+    let enc := rSingleEncode r base w₁ w₂ bgMem
+    ExecRCodeDist w₂ (compileRCodeSingleWithRand isExact (rSingleRandCode r)
+      (if isU then .loopUntil cond body else .loop cond body))
+      (enc src) ((μ₁.bind μ₂).map enc) (rSingleStepFactor * (T₁ + 2 + ∑' y, μ₁ y * T₂ y)) L_p := by
+  let enc := rSingleEncode r base w₁ w₂ bgMem
+  obtain ⟨μ₂', T₂', hs, hbd, ht⟩ := ExecRCodeDist.lift_bind
+    ((rSingleEncode_injOn r base w₁ w₂ hw₂ bgMem).mono fun y hy => hb₁ y hy) enc
+    fun y hy => hl' y hy (hb₁ y hy)
+  have hraw : ExecRCodeDist w₂ (compileRCodeSingleWithRand isExact (rSingleRandCode r)
+      (if isU then .loopUntil cond body else .loop cond body))
+      (enc src) ((μ₁.map enc).bind μ₂')
+      (rSingleStepFactor * T₁ + 2 + ∑' z, (μ₁.map enc) z * T₂' z) L_p := by
+    cases isU
+    · simp only [Bool.false_eq_true, ↓reduceIte, compileRCodeSingleWithRand_loop] at hs ⊢
+      exact ExecRCodeDist.loop_iter ((rSingle_cond_encode ..).mpr hc) hb' hs
+    · simp only [↓reduceIte, compileRCodeSingleWithRand_loopUntil] at hs ⊢
+      exact ExecRCodeDist.loopUntil_iter (mt (rSingle_cond_encode ..).mp hc) hb' hs
+  exact hraw.congr_dist hbd (by
+    rw [ht, mul_add, mul_add, ← ENNReal.tsum_mul_left]
+    exact add_le_add (add_le_add le_rfl (by norm_num [rSingleStepFactor]))
+      (tsum_le_tsum fun _ => by rw [mul_left_comm]))
+
 private theorem rSingle_execRCodeDist {isExact : Bool} {r base S_peak w₁ w₂ : ℕ}
     (hw₂ : 0 < w₂) (hle : w₁ ≤ w₂) {bgMem : ℕ → ℕ} (hbg : ∀ a < base, Fits w₂ (bgMem a))
     (hfitEnd : Fits w₂ (base + packedWords S_peak w₁ w₂)) {c : RCode (wordBasis isExact) r}
@@ -280,30 +315,14 @@ private theorem rSingle_execRCodeDist {isExact : Bool} {r base S_peak w₁ w₂ 
     exact (ExecRCodeDist.branch_neg (mt (rSingle_cond_encode ..).mp hc)
       (ih hsrc S_out hSo hfitO)).mono
       (by rw [mul_add]; exact add_le_add le_rfl (by norm_num [rSingleStepFactor]))
-  | @loop_iter _ _ _ _ μ₁ _ _ T₂ hc hb _ ihb ihl =>
-    intro S_out hSo hfitO
-    rw [compileRCodeSingleWithRand_loop]
-    have hb₁ := hb.post_bounded hsrc
-    obtain ⟨μ₂', T₂', hs, hbd, ht⟩ := ExecRCodeDist.lift_bind (hinj.mono fun y hy => hb₁ y hy) enc
-      fun y hy => by
-        simpa only [compileRCodeSingleWithRand_loop] using ihl y hy (hb₁ y hy) S_out hSo hfitO
-    exact (ExecRCodeDist.loop_iter ((rSingle_cond_encode ..).mpr hc)
-      (ihb hsrc S_out hSo hfitO) hs).congr_dist hbd (by
-        rw [ht, mul_add, mul_add, ← ENNReal.tsum_mul_left]
-        exact add_le_add (add_le_add le_rfl (by norm_num [rSingleStepFactor]))
-          (tsum_le_tsum fun _ => by rw [mul_left_comm]))
-  | @loopUntil_iter _ _ _ _ μ₁ _ _ T₂ hc hb _ ihb ihl =>
-    intro S_out hSo hfitO
-    rw [compileRCodeSingleWithRand_loopUntil]
-    have hb₁ := hb.post_bounded hsrc
-    obtain ⟨μ₂', T₂', hs, hbd, ht⟩ := ExecRCodeDist.lift_bind (hinj.mono fun y hy => hb₁ y hy) enc
-      fun y hy => by
-        simpa only [compileRCodeSingleWithRand_loopUntil] using ihl y hy (hb₁ y hy) S_out hSo hfitO
-    exact (ExecRCodeDist.loopUntil_iter (mt (rSingle_cond_encode ..).mp hc)
-      (ihb hsrc S_out hSo hfitO) hs).congr_dist hbd (by
-        rw [ht, mul_add, mul_add, ← ENNReal.tsum_mul_left]
-        exact add_le_add (add_le_add le_rfl (by norm_num [rSingleStepFactor]))
-          (tsum_le_tsum fun _ => by rw [mul_left_comm]))
+  | @loop_iter _ cond body _ _ _ _ _ hc hb _ ihb ihl =>
+    exact fun S_out hSo hfitO => rSingle_loopIter hw₂ bgMem false cond body
+      (hb.post_bounded hsrc) hc (ihb hsrc S_out hSo hfitO)
+      fun y hy hby => ihl y hy hby S_out hSo hfitO
+  | @loopUntil_iter _ cond body _ _ _ _ _ hc hb _ ihb ihl =>
+    exact fun S_out hSo hfitO => rSingle_loopIter hw₂ bgMem true cond body
+      (hb.post_bounded hsrc) hc (ihb hsrc S_out hSo hfitO)
+      fun y hy hby => ihl y hy hby S_out hSo hfitO
   | @loop_geometric L_pk cond body I Q μ_body T_body B_body p_exit x₁ hp_pos hp_top hb hB hinv
       hp_exit hfr hx ihb =>
     intro S_out hSo hfitO
@@ -353,19 +372,13 @@ theorem compileRCodeRand_execRCodeDist {isExact : Bool} {C a r base S_peak w₁ 
   rw [compileRCodeRand, compileRCodeWithRand_def]
   by_cases hle : w₁ ≤ w₂
   · simp only [hle, ↓reduceIte]
-    obtain ⟨u, hrup, hub, hupm, hufr, hsu, husz, husz_fit⟩ :=
-      rBidir_unpackAllRegs_exec hw₂ hle (t := _) (by exact hfr0) hrel1
-    obtain ⟨uS, huSc, huSrel, huSscr, huSm⟩ :=
-      clearRSingleScratch_exec (hufr.trans hrel.frontier_eq.symm ▸ hfr0) hrel.src_bounded hsu hufr
-        hub.frontier_fits (fun _ => hub.zero_above) husz husz_fit
-    set u1 := uS.extend (rBidirSingleMap r cap) u
-    have hu1b := rBidir_extend_single_bounded huSrel.tgt_bounded hub
-    have huSeq : uS = rSingleEncode r base w₁ w₂ tgt.mem src :=
-      rSingleRel_eq_encode (by omega) huSrel huSscr fun j _ =>
-        (congrFun huSm j).trans (congrFun hupm j)
+    obtain ⟨_, u1, hrup, huSc, hu1b, hu1m, hu1rel, hu1scr⟩ :=
+      rBidir_unpackAndClear_exec hw₂ hle (t := _) (by exact hfr0) hrel1
+    have hu1eq : u1.comap (rBidirSingleMap r cap) = rSingleEncode r base w₁ w₂ tgt.mem src :=
+      rSingleRel_eq_encode (by omega) hu1rel hu1scr fun j _ => congrFun hu1m j
     have hs0 := rSingle_execRCodeDist (by omega) hle hbg hfitEnd hrel.src_bounded h
     dsimp only at hs0
-    rw [← huSeq, ← RData.comap_extend (rBidirSingleMap_injective r cap) uS u] at hs0
+    rw [← hu1eq] at hs0
     have hmid' : ExecRCodeDist w₂
         ((compileRCodeSingleWithRand isExact (rSingleRandCode r) c).rename (rBidirSingleMap r cap))
         u1 (μ.map fun y => (rSingleEncode r base w₁ w₂ tgt.mem y).extend (rBidirSingleMap r cap) u1)
@@ -386,26 +399,24 @@ theorem compileRCodeRand_execRCodeDist {isExact : Bool} {C a r base S_peak w₁ 
         have hfy : base + packedWords y.frontier w₁ w₂ ≤ Lp :=
           Nat.add_le_add_left (packedWords_mono (h.post_frontier_le y hy) le_rfl) base
         have hry := rSingleEncode_rel (by omega) hle hbg (hpost y hy) (hfitEnd.of_le hfy)
-        obtain ⟨yPk, hrpk, hpkm, hpkrel⟩ :=
-          rBidir_packAllRegs_exec hw₂ (cap_mul_le (a := a) hC)
-          (rBidir_extend_single_bounded hry.tgt_bounded hu1b) hfy
-          (by rwa [RData.comap_extend (rBidirSingleMap_injective r cap)])
-        obtain ⟨yCl, hcl, _, hclrel, hclscr, hclm⟩ := clearRBidirScratch_exec
-          (hpkrel.frontier_eq.trans rfl ▸ hfy) hpkrel
+        obtain ⟨yCl, hpc, _, hclm, hclrel, hclscr⟩ :=
+          rBidir_packAndClear_exec hw₂ (cap_mul_le (a := a) hC) hu1b hfy hry
         have heq := rBidirRel_eq_encode (bgMem := tgt.mem) (by omega) hclrel hclscr fun j hj => by
-          rw [congrFun hclm j, congrFun hpkm j, RData.extend_mem]
+          rw [congrFun hclm j]
           exact (packedRMem_spec (bgMem := tgt.mem) (by omega)
             fun i _ => (hpost y hy).mem_fits i).2.2.1 j hj
         simpa only [PMF.map, PMF.pure_bind, Function.comp_apply] using
-          ExecRCodeDist.of_demonicExec (hrpk.seq_eq (hcl.mono le_rfl fun _ hz => hz.trans heq))
+          ExecRCodeDist.of_demonicExec (hpc.mono le_rfl fun _ hz => hz.trans heq)
     have hbody := (ExecRCodeDist.of_demonicExec hrup).seq_pure <|
-      (ExecRCodeDist.of_demonicExec (huSc.rename_eq (rBidirSingleMap_injective r cap))).seq_pure <|
+      (ExecRCodeDist.of_demonicExec huSc).seq_pure <|
       (hmid'.seq hs).congr_dist (by rw [hbd, PMF.bind_pure]) (by
         rw [ht, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul])
     refine ((ExecRCodeDist.of_demonicExec h1).seq_pure
-      (ExecRCodeDist.branch_neg
-        (by change ¬(_ < _); simp only [RData.toData_regs]; rw [hwSlot, hw₁eq]; omega)
-        hbody)).mono ?_
+      (ExecRCodeDist.branch_neg (by
+        change ¬(_ < _)
+        simp only [RData.toData_regs]
+        rw [hwSlot, hw₁eq]
+        omega) hbody)).mono ?_
     exact le_of_eq (by
       dsimp only [rBidirOverhead, D, cap]
       rw [ite_eq_left hle]
@@ -430,8 +441,11 @@ theorem compileRCodeRand_execRCodeDist {isExact : Bool} {C a r base S_peak w₁ 
       simpa only [PMF.map_comp, Function.comp_def,
         rBidirEncode_extend_multi r (oversampleCap C a) base w₁ w₂ tgt.mem src] using hm
     refine ((ExecRCodeDist.of_demonicExec h1).seq_pure
-      (ExecRCodeDist.branch_pos
-        (by change _ < _; simp only [RData.toData_regs]; rw [hwSlot, hw₁eq]; omega)
+      (ExecRCodeDist.branch_pos (by
+        change _ < _
+        simp only [RData.toData_regs]
+        rw [hwSlot, hw₁eq]
+        omega)
         ((ExecRCodeDist.of_demonicExec hclr).seq_pure hm'))).mono ?_
     exact le_of_eq (by
       dsimp only [rBidirOverhead, D, cap]
