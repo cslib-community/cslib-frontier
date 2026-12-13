@@ -525,12 +525,14 @@ private def leakyBitEncrypt : ℕ → List Bool → Bool → ProbComp (List Bool
   fun _ _ b => pure [b]
 
 private def leakySingleBitDistinguisher : Encryption.Adversary where
-  choose _ _ := pure ((false, true), [])
+  choose _ _ := pure { msg₀ := false, msg₁ := true, state := [] }
   guess _ _ ct := pure (ct == [true])
 
 private theorem isPPT_leakySingleBitDistinguisher : leakySingleBitDistinguisher.IsPPT where
   choose :=
-    (ComputableInPolyTime.const ((false, true), ([] : List Bool))).isPPTOn.congr fun _ => rfl
+    (ComputableInPolyTime.const
+      ({ msg₀ := false, msg₁ := true, state := [] } : Encryption.ChoiceOut Bool)).isPPTOn.congr
+      fun _ => rfl
   guess := by
     have hcomp : ComputableInPolyTime
         (fun x : ℕ × List Bool × List Bool => x.2.2 == [true])
@@ -747,7 +749,7 @@ private theorem encForge_etm_concrete_n4_lt_one (A : CIAdversary) (hq : Game.Wit
 
 private theorem zeroQuery_sample_invariant
     (oracle₁ oracle₂ : (q : Unit × List Bool) → StateT (List Bool) PMF (List Bool)) :
-    let prog : WordOracleComp Unit Bool := do
+    let prog : FunctionOracleComp Unit Bool := do
       let x ← ProbOracleComp.sample (ProbComp.unifFin 3)
       return (x.val == 0)
     ProbOracleComp.runWith oracle₁ prog [] = ProbOracleComp.runWith oracle₂ prog [] := by

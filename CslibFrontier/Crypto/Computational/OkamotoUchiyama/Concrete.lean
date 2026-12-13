@@ -352,6 +352,14 @@ theorem isPPTOn_encrypt :
     IsPPTOn (encKeyedInput encNat) encBits (fun (n, pk, m) => encrypt n pk m) := by
   realize_ppt [encrypt]
 
+/-- `validMessages` is computable in polynomial time. -/
+theorem computableInPolyTime_validMessages :
+    ComputableInPolyTime (fun (n, pk, m₀, m₁) => validMessages n pk m₀ m₁)
+      (encChallengePairInput encNat) encBool := by
+  have hcube : ∀ m : ℕ, m ^ 3 = m * m * m := fun m => by ring
+  simp only [validMessages, hcube]
+  realize_ppt
+
 /-- `decrypt` is computable in polynomial time. -/
 theorem computableInPolyTime_decrypt :
     ComputableInPolyTime (fun x : List Bool × List Bool => decrypt x.1 x.2)
@@ -396,18 +404,15 @@ theorem exists_of_mem_support_encrypt {n N gVal hVal m : ℕ} {ct : List Bool}
   obtain ⟨r, _, rfl⟩ := hct
   exact ⟨r, rfl⟩
 
-private theorem powMod_sub_one_eq_val {p q : ℕ} (hp : p.Prime) (hq0 : 0 < q) (x : ℕ) :
+private theorem powMod_sub_one_eq_val {p q : ℕ} (hp : p.Prime) (x : ℕ) :
     powMod (p ^ 2) x (p - 1) =
       (reducePSq p q (x : ZMod (OkamotoUchiyama.modulus p q)) ^ (p - 1)).val := by
   have hp20 : p ^ 2 ≠ 0 := pow_ne_zero 2 hp.ne_zero
-  have : NeZero (OkamotoUchiyama.modulus p q) := ⟨mul_ne_zero hp20 hq0.ne'⟩
   have : NeZero (p ^ 2) := ⟨hp20⟩
-  have h : (reducePSq p q (x : ZMod (OkamotoUchiyama.modulus p q)) ^ (p - 1)).val =
-      x ^ (p - 1) % p ^ 2 := by
-    rw [reducePSq, map_natCast, ← Nat.cast_pow, ZMod.val_natCast]
-  rw [powMod_of_ne_zero hp20, h]
+  rw [powMod_of_ne_zero hp20, map_natCast, ← Nat.cast_pow, ZMod.val_natCast]
 
-private theorem decryptNat_eq {p q : ℕ} (hp : p.Prime) (hq0 : 0 < q) {gVal : ℕ}
+/-- Numeric decryption `decryptNat` computes the canonical residue of algebraic `dec`. -/
+theorem decryptNat_eq {p q : ℕ} (hp : p.Prime) {gVal : ℕ}
     (hvalid : ValidKey p q (gVal : ZMod (OkamotoUchiyama.modulus p q))) (c : ℕ) :
     decryptNat p gVal c = (dec p q (gVal : ZMod (OkamotoUchiyama.modulus p q))
       (c : ZMod (OkamotoUchiyama.modulus p q))).val := by
@@ -426,11 +431,11 @@ private theorem decryptNat_eq {p q : ℕ} (hp : p.Prime) (hq0 : 0 < q) {gVal : �
       exact (Nat.sub_le _ _).trans_lt (Nat.mod_lt _ (pow_pos hp.pos 2))
     have hlg_val : (powMod (p ^ 2) gVal (p - 1) - 1) / p = lg.val := by
       have hcast : (((powMod (p ^ 2) gVal (p - 1) - 1) / p : ℕ) : ZMod p) = lg := by
-        rw [powMod_sub_one_eq_val hp hq0 gVal]
+        rw [powMod_sub_one_eq_val hp gVal]
         rfl
       rw [← hcast, ZMod.val_natCast_of_lt hlg_lt]
     rw [decryptNat, ZMod.natCast_mod, Nat.cast_mul, hlg_val, powMod_sub_two_zmod lg hlg_ne,
-      powMod_sub_one_eq_val hp hq0 c]
+      powMod_sub_one_eq_val hp c]
     rfl
   have hlt : decryptNat p gVal c < p := Nat.mod_lt _ hp.pos
   rw [← hcast_eq, ZMod.val_natCast_of_lt hlt]
@@ -467,7 +472,7 @@ theorem decrypt_encrypt {gen : ℕ → ProbComp Desc} {n : ℕ} {keys : List Boo
   have hm_lt : m < d.p := d.lt_p_of_two_mul_cube_lt hm
   rw [decrypt_encProd]
   apply congrArg encNat
-  rw [decryptNat_eq d.p_prime d.q_pos d.validKey]
+  rw [decryptNat_eq d.p_prime d.validKey]
   rw [eval_enc_nat_of_Desc]
   rw [dec_enc d.q_pos d.validKey m r]
   rw [ZMod.val_natCast_of_lt hm_lt]
@@ -486,7 +491,7 @@ theorem decrypt_maulCiphertext {gen : ℕ → ProbComp Desc} {n : ℕ} {keys : L
   simp only [maulCiphertext, undelimit_encProd, dropDelimited_encProd, ofBits_encNat]
   rw [decrypt_encProd]
   apply congrArg encNat
-  rw [decryptNat_eq d.p_prime d.q_pos d.validKey, ZMod.natCast_mod,
+  rw [decryptNat_eq d.p_prime d.validKey, ZMod.natCast_mod,
     Nat.cast_mul, eval_enc_nat_of_Desc]
   have hprod : enc d.p d.q (d.gVal : ZMod d.modulus) (publicH d.p d.q (d.gVal : ZMod d.modulus))
       m r * (d.gVal : ZMod d.modulus) =
@@ -587,7 +592,7 @@ run `A n pk` with oracle access to `cca2Phase1Oracle encBits decryptOpt n sk`, a
 outputs a nontrivial factorization `1 < a`, `1 < b`, `a * b = ofBits (undelimit pk)`. Distinct
 from the ciphertext-inversion-to-factoring equivalence of Okamoto–Uchiyama §3 / Theorem 6. -/
 @[expose] noncomputable def ccaFactorGame (gen : ℕ → ProbComp Desc)
-    (A : ℕ → List Bool → WordOracleComp Unit (ℕ × ℕ)) (n : ℕ) : Game :=
+    (A : ℕ → List Bool → FunctionOracleComp Unit (ℕ × ℕ)) (n : ℕ) : Game :=
   ProbComp.eval do
     let (pk, sk) ← keyGen gen n
     let ((a, b), _) ← (OracleComp.interpret
@@ -600,7 +605,7 @@ from the ciphertext-inversion-to-factoring equivalence of Okamoto–Uchiyama §3
 choose `k = (n.size + 2) / 3` and `m = 2 ^ k`, query `cca2Phase1Oracle` once on `g ^ m mod n`
 (taking at most `pk.length + 1` reply bits) to obtain `m' = m mod p`, recover
 `p = Nat.gcd (m - m') n`, and return `(p, n / p)`. -/
-@[expose] def ccaFactorAdversary : ℕ → List Bool → WordOracleComp Unit (ℕ × ℕ) :=
+@[expose] def ccaFactorAdversary : ℕ → List Bool → FunctionOracleComp Unit (ℕ × ℕ) :=
   fun _ pk => do
     let N := ofBits (undelimit pk)
     let gVal := ofBits (undelimit (dropDelimited pk))
@@ -632,7 +637,7 @@ private theorem decryptNat_challenge_eq (d : Desc) [Fact d.p.Prime] :
         ((d.gVal : ZMod d.modulus) ^ (2 ^ d.p.size))).val := by
   have : NeZero d.modulus := ⟨d.modulus_ne_zero⟩
   have : NeZero d.p := ⟨d.p_prime.ne_zero⟩
-  rw [decryptNat_eq Fact.out d.q_pos d.validKey, natCast_powMod d.modulus_ne_zero]
+  rw [decryptNat_eq Fact.out d.validKey, natCast_powMod d.modulus_ne_zero]
 
 private theorem ccaFactorAdversary_reply_length_le (d : Desc) (n : ℕ) :
     (encSilentOption encBits
@@ -722,7 +727,7 @@ theorem succProbability_ccaFactorGame_ccaFactorAdversary_eq_one (gen : ℕ → P
 `ccaFactorAdversary` to break factoring with non-negligible success in this Phase-1
 decryption-oracle game. -/
 theorem not_ccaFactorHard_okamotoUchiyama (gen : ℕ → ProbComp Desc) :
-    ¬ ∀ A : ℕ → List Bool → WordOracleComp Unit (ℕ × ℕ),
+    ¬ ∀ A : ℕ → List Bool → FunctionOracleComp Unit (ℕ × ℕ),
       IsOraclePPT (Operation := Unit) (encProd encNat encNat) A →
       Negligible (fun n => Game.succProbability (ccaFactorGame gen A n)) := by
   intro h

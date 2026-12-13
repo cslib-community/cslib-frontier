@@ -14,8 +14,6 @@ import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
-import CslibFrontier.Tactic.ValidProg
-import Mathlib.Order.Fin.Basic
 
 /-!
 # Undirected Compressed Sparse Row (CSR) Graph Construction on the Word RAM
@@ -37,8 +35,8 @@ Constructs an undirected CSR adjacency representation (`UndirCSR`, `HoldsUndirCS
 ## Main results
 
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.HoldsUndirCSR.offset_le_end`,
-  `HoldsUndirCSR.congr`, `HoldsUndirCSR.mem_slice_iff`, `HoldsUndirCSR.slot`,
-  `HoldsUndirCSR.exists_slot`
+  `HoldsUndirCSR.congr`, `HoldsUndirCSR.of_modifies_Ico`, `HoldsUndirCSR.mem_slice_iff`,
+  `HoldsUndirCSR.slot`, `HoldsUndirCSR.exists_slot`
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.realizes_buildUndirCSR`, `buildUndirCSR_spec`
 -/
 
@@ -127,6 +125,18 @@ theorem HoldsUndirCSR.congr {n : ℕ} {offBase adjBase : ℕ} {es : List (Indexe
       · exact hadj _ (by omega) (by omega)
     rw [hmap]
     exact h.adj_perm u
+
+/-- Preserves `HoldsUndirCSR offBase adjBase es` across a `Memory.Modifies (Set.Ico lo hi)`
+when both `offBase + n + 1` and `adjBase + 4 * es.length` lie below `lo` and `s.frontier`. -/
+theorem HoldsUndirCSR.of_modifies_Ico {n offBase adjBase lo hi : ℕ} {es : List (IndexedEdge n)}
+    {s s' : Memory.State} (h : HoldsUndirCSR offBase adjBase es s.mem)
+    (hmod : Memory.Modifies (Set.Ico lo hi) s s')
+    (hoff : offBase + n + 1 ≤ lo) (hadj : adjBase + 4 * es.length ≤ lo)
+    (hoff_fr : offBase + n + 1 ≤ s.frontier) (hadj_fr : adjBase + 4 * es.length ≤ s.frontier) :
+    HoldsUndirCSR offBase adjBase es s'.mem :=
+  h.congr
+    (fun _ _ ha => hmod.mem_eq_of_not_mem (by omega) (by simp only [Set.mem_Ico]; omega))
+    (fun _ _ ha => hmod.mem_eq_of_not_mem (by omega) (by simp only [Set.mem_Ico]; omega))
 
 /-- Membership equivalence for vertex `u`'s CSR neighbor slice. -/
 theorem HoldsUndirCSR.mem_slice_iff {n : ℕ} {offBase adjBase : ℕ} {es : List (IndexedEdge n)}

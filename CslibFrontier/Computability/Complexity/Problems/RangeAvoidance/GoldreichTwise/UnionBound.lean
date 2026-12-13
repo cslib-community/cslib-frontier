@@ -11,10 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.GoldreichTwise.Hypergraph
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -44,47 +41,52 @@ open scoped BigOperators Topology
 
 section GeometricTelescoping
 
+private lemma sum_range_le_of_telescope {f F : ℕ → ℝ} (hstep : ∀ j, f j = F j - F (j + 1))
+    (hnonneg : ∀ j, 0 ≤ F j) (N : ℕ) :
+    ∑ j ∈ range N, f j ≤ F 0 := by
+  simp_rw [hstep]
+  rw [sum_range_sub' F N]
+  linarith [hnonneg N]
+
 private lemma sum_add_three_sq_mul_half_pow_le (N : ℕ) :
     ∑ j ∈ range N, ((j : ℝ) + 3) ^ 2 * (1 / 2 : ℝ) ^ j ≤ 36 := by
-  let F : ℕ → ℝ := fun j => (2 * (j : ℝ) ^ 2 + 16 * (j : ℝ) + 36) * (1 / 2 : ℝ) ^ j
-  have hterm (j : ℕ) : ((j : ℝ) + 3) ^ 2 * (1 / 2 : ℝ) ^ j = F j - F (j + 1) := by
-    dsimp only [F]
-    push_cast
-    rw [pow_succ']
-    ring
-  simp_rw [hterm]
-  rw [sum_range_sub' F N]
-  have hF0 : F 0 = 36 := by norm_num [F]
-  have hFN : 0 ≤ F N := by dsimp only [F]; positivity
-  linarith
+  refine (sum_range_le_of_telescope
+    (F := fun j => (2 * (j : ℝ) ^ 2 + 16 * (j : ℝ) + 36) * (1 / 2 : ℝ) ^ j)
+    (fun j => by
+      push_cast
+      rw [pow_succ']
+      ring)
+    (fun j => by positivity) N).trans_eq (by norm_num)
 
 private lemma sum_quarter_pow_succ_le (N : ℕ) :
     ∑ j ∈ range N, (1 / 4 : ℝ) ^ (j + 1) ≤ 1 / 3 := by
-  let G : ℕ → ℝ := fun j => (1 / 3 : ℝ) * (1 / 4 : ℝ) ^ j
-  have hterm (j : ℕ) : (1 / 4 : ℝ) ^ (j + 1) = G j - G (j + 1) := by
-    dsimp only [G]
-    rw [pow_succ']
-    ring
-  simp_rw [hterm]
-  rw [sum_range_sub' G N]
-  have hG0 : G 0 = 1 / 3 := by norm_num [G]
-  have hGN : 0 ≤ G N := by dsimp only [G]; positivity
-  linarith
+  refine (sum_range_le_of_telescope
+    (F := fun j => (1 / 3 : ℝ) * (1 / 4 : ℝ) ^ j)
+    (fun j => by
+      rw [pow_succ']
+      ring)
+    (fun j => by positivity) N).trans_eq (by norm_num)
 
 private lemma sum_sq_mul_quarter_pow_le (N : ℕ) :
     ∑ j ∈ range N, (j : ℝ) ^ 2 * (1 / 4 : ℝ) ^ j ≤ 20 / 27 := by
-  let H : ℕ → ℝ := fun j => ((4 / 3 : ℝ) * (j : ℝ) ^ 2 + (8 / 9 : ℝ) * (j : ℝ) + 20 / 27) *
-    (1 / 4 : ℝ) ^ j
-  have hterm (j : ℕ) : (j : ℝ) ^ 2 * (1 / 4 : ℝ) ^ j = H j - H (j + 1) := by
-    dsimp only [H]
-    push_cast
-    rw [pow_succ']
-    ring
-  simp_rw [hterm]
-  rw [sum_range_sub' H N]
-  have hH0 : H 0 = 20 / 27 := by norm_num [H]
-  have hHN : 0 ≤ H N := by dsimp only [H]; positivity
-  linarith
+  refine (sum_range_le_of_telescope
+    (F := fun j =>
+      ((4 / 3 : ℝ) * (j : ℝ) ^ 2 + (8 / 9 : ℝ) * (j : ℝ) + 20 / 27) * (1 / 4 : ℝ) ^ j)
+    (fun j => by
+      push_cast
+      rw [pow_succ']
+      ring)
+    (fun j => by positivity) N).trans_eq (by norm_num)
+
+private lemma card_div_le_sum_of_subset_biUnion {α ι : Type*} [DecidableEq α]
+    {A : Finset α} {I : Finset ι} {B : ι → Finset α} (hsub : A ⊆ I.biUnion B)
+    {N : ℝ} (hN : 0 ≤ N) :
+    (A.card : ℝ) / N ≤ ∑ i ∈ I, ((B i).card : ℝ) / N := by
+  have hc : (A.card : ℝ) ≤ ∑ i ∈ I, ((B i).card : ℝ) := by
+    exact_mod_cast (card_le_card hsub).trans card_biUnion_le
+  simp_rw [div_eq_mul_inv]
+  rw [← sum_mul]
+  exact mul_le_mul_of_nonneg_right hc (inv_nonneg.mpr hN)
 
 end GeometricTelescoping
 
@@ -166,11 +168,6 @@ private lemma pairBadProb_le {k r m n n₁ n₂ s v₁ v₂ : ℕ} {ε : ℝ}
         mem_product.mpr ⟨mem_powersetCard.mpr ⟨subset_univ U₁, hU₁⟩,
           mem_powersetCard.mpr ⟨subset_univ U₂, hU₂⟩⟩⟩,
       mem_filter.mpr ⟨mem_univ _, hall⟩⟩
-  have hsum_le :
-      (ev.card : ℝ) ≤
-        ∑ q ∈ idx, ((univ.filter fun C : Fin m → E =>
-          ∀ j ∈ q.1, (C j).a ⊆ q.2.1 ∧ (C j).b ⊆ q.2.2).card : ℝ) := by
-    exact_mod_cast (card_le_card hev_sub).trans card_biUnion_le
   have hterm_eq : ∀ q ∈ idx,
       ((univ.filter fun C : Fin m → E =>
         ∀ j ∈ q.1, (C j).a ⊆ q.2.1 ∧ (C j).b ⊆ q.2.2).card : ℝ) / N_tot =
@@ -190,13 +187,9 @@ private lemma pairBadProb_le {k r m n n₁ n₂ s v₁ v₂ : ℕ} {ε : ℝ}
     ring
   rw [hprob_eq]
   calc (ev.card : ℝ) / N_tot
-      ≤ (∑ q ∈ idx, ((univ.filter fun C : Fin m → E =>
-          ∀ j ∈ q.1, (C j).a ⊆ q.2.1 ∧ (C j).b ⊆ q.2.2).card : ℝ)) / N_tot :=
-        div_le_div_of_nonneg_right hsum_le hNpos.le
-    _ = ∑ q ∈ idx, ((univ.filter fun C : Fin m → E =>
-          ∀ j ∈ q.1, (C j).a ⊆ q.2.1 ∧ (C j).b ⊆ q.2.2).card : ℝ) / N_tot := by
-        rw [div_eq_mul_inv, sum_mul]
-        simp_rw [← div_eq_mul_inv]
+      ≤ ∑ q ∈ idx, ((univ.filter fun C : Fin m → E =>
+          ∀ j ∈ q.1, (C j).a ⊆ q.2.1 ∧ (C j).b ⊆ q.2.2).card : ℝ) / N_tot :=
+        card_div_le_sum_of_subset_biUnion hev_sub hNpos.le
     _ = ∑ _q ∈ idx, ((v₁.choose k : ℝ) / (n₁.choose k : ℝ)) ^ s *
           ((v₂.choose r : ℝ) / (n₂.choose r : ℝ)) ^ s := sum_congr rfl hterm_eq
     _ = (idx.card : ℝ) * (((v₁.choose k : ℝ) / (n₁.choose k : ℝ)) ^ s *
@@ -204,7 +197,8 @@ private lemma pairBadProb_le {k r m n n₁ n₂ s v₁ v₂ : ℕ} {ε : ℝ}
         rw [sum_const, nsmul_eq_mul]
     _ = (m.choose s : ℝ) * (n₁.choose v₁ : ℝ) * (((v₁.choose k : ℝ) / (n₁.choose k : ℝ)) ^ s) *
           (n₂.choose v₂ : ℝ) * (((v₂.choose r : ℝ) / (n₂.choose r : ℝ)) ^ s) := by
-        rw [hidx_card]; ring
+        rw [hidx_card]
+        ring
     _ ≤ (goldreichK k r * (s : ℝ) ^ (((k : ℝ) - 1) / 2) * (n : ℝ) ^ (-ε)) ^ s :=
         single_tuple_expectation_le hk hr hs2 hn1_ge hn2_ge hnpos hm_le
           hv1_lo hv1_hi hv1_n hv2_lo hv2_hi hv2_n
@@ -239,82 +233,66 @@ private lemma singleBadProb_le {k r m n n₁ n₂ s : ℕ} {ε : ℝ}
     dsimp only [singleBadProb, N_tot]
     rw [Nat.card_eq_fintype_card, Fintype.card_subtype]
   rw [hsingle_eq]
-  by_cases heven : Even (k * s)
-  · let pairs : Finset (ℕ × ℕ) := Icc k (k * s / 2) ×ˢ Icc r ((2 * r - 1) * s / 2)
-    let eventOfPair (p : ℕ × ℕ) : Finset (Fin m → E) :=
-      univ.filter fun C =>
-        ∃ S : Finset (Fin m), S.card = s ∧
-          ∃ U₁ : Finset (Fin n₁), U₁.card = p.1 ∧
-            ∃ U₂ : Finset (Fin n₂), U₂.card = p.2 ∧
-              ∀ j ∈ S, (C j).a ⊆ U₁ ∧ (C j).b ⊆ U₂
-    have hcov :
-        (univ.filter fun C : Fin m → E => ∃ S : Finset (Fin m), S.card = s ∧ IsBad C S) ⊆
-          pairs.biUnion eventOfPair := by
-      intro C hC
-      obtain ⟨S, hScard, hbad⟩ := (mem_filter.mp hC).2
-      obtain ⟨_, hv1⟩ := even_mul_card_and_two_mul_unionA_le_of_isBad hbad
-      have hv2 := two_mul_unionB_le_of_isBad (by omega : 1 ≤ r) hbad
-      let U₁ := S.biUnion fun j => (C j).a
-      let U₂ := S.biUnion fun j => (C j).b
-      obtain ⟨j₀, hj₀⟩ := hbad.1
-      have hkU1 : k ≤ U₁.card := by
-        rw [← (C j₀).card_a]
-        exact card_le_card (subset_biUnion_of_mem (fun j => (C j).a) hj₀)
-      have hrU2 : r ≤ U₂.card := by
-        rw [← (C j₀).card_b]
-        exact card_le_card (subset_biUnion_of_mem (fun j => (C j).b) hj₀)
-      have hU1_hi : U₁.card ≤ k * s / 2 := by have : 2 * U₁.card ≤ k * s := hScard ▸ hv1; omega
-      have hU2_hi : U₂.card ≤ (2 * r - 1) * s / 2 := by
-        have : 2 * U₂.card ≤ (2 * r - 1) * s := hScard ▸ hv2; omega
-      refine mem_biUnion.mpr ⟨(U₁.card, U₂.card),
-        mem_product.mpr ⟨mem_Icc.mpr ⟨hkU1, hU1_hi⟩, mem_Icc.mpr ⟨hrU2, hU2_hi⟩⟩,
-        mem_filter.mpr ⟨mem_univ C, S, hScard, U₁, rfl, U₂, rfl,
-          fun j hj => ⟨subset_biUnion_of_mem (fun j => (C j).a) hj,
-            subset_biUnion_of_mem (fun j => (C j).b) hj⟩⟩⟩
-    have hprob_pair (p : ℕ × ℕ) (hp : p ∈ pairs) :
-        ((eventOfPair p).card : ℝ) / N_tot ≤
+  let pairs : Finset (ℕ × ℕ) := Icc k (k * s / 2) ×ˢ Icc r ((2 * r - 1) * s / 2)
+  let eventOfPair (p : ℕ × ℕ) : Finset (Fin m → E) :=
+    univ.filter fun C =>
+      ∃ S : Finset (Fin m), S.card = s ∧
+        ∃ U₁ : Finset (Fin n₁), U₁.card = p.1 ∧
+          ∃ U₂ : Finset (Fin n₂), U₂.card = p.2 ∧
+            ∀ j ∈ S, (C j).a ⊆ U₁ ∧ (C j).b ⊆ U₂
+  have hcov :
+      (univ.filter fun C : Fin m → E => ∃ S : Finset (Fin m), S.card = s ∧ IsBad C S) ⊆
+        pairs.biUnion eventOfPair := by
+    intro C hC
+    obtain ⟨S, hScard, hbad⟩ := (mem_filter.mp hC).2
+    obtain ⟨_, hv1⟩ := even_mul_card_and_two_mul_unionA_le_of_isBad hbad
+    have hv2 := two_mul_unionB_le_of_isBad (by omega : 1 ≤ r) hbad
+    let U₁ := S.biUnion fun j => (C j).a
+    let U₂ := S.biUnion fun j => (C j).b
+    obtain ⟨j₀, hj₀⟩ := hbad.1
+    have hkU1 : k ≤ U₁.card := by
+      rw [← (C j₀).card_a]
+      exact card_le_card (subset_biUnion_of_mem (fun j => (C j).a) hj₀)
+    have hrU2 : r ≤ U₂.card := by
+      rw [← (C j₀).card_b]
+      exact card_le_card (subset_biUnion_of_mem (fun j => (C j).b) hj₀)
+    have hU1_hi : U₁.card ≤ k * s / 2 := by
+      have : 2 * U₁.card ≤ k * s := hScard ▸ hv1
+      omega
+    have hU2_hi : U₂.card ≤ (2 * r - 1) * s / 2 := by
+      have : 2 * U₂.card ≤ (2 * r - 1) * s := hScard ▸ hv2
+      omega
+    refine mem_biUnion.mpr ⟨(U₁.card, U₂.card),
+      mem_product.mpr ⟨mem_Icc.mpr ⟨hkU1, hU1_hi⟩, mem_Icc.mpr ⟨hrU2, hU2_hi⟩⟩,
+      mem_filter.mpr ⟨mem_univ C, S, hScard, U₁, rfl, U₂, rfl,
+        fun j hj => ⟨subset_biUnion_of_mem (fun j => (C j).a) hj,
+          subset_biUnion_of_mem (fun j => (C j).b) hj⟩⟩⟩
+  have hprob_pair (p : ℕ × ℕ) (hp : p ∈ pairs) :
+      ((eventOfPair p).card : ℝ) / N_tot ≤
+        (goldreichK k r * (s : ℝ) ^ (((k : ℝ) - 1) / 2) * (n : ℝ) ^ (-ε)) ^ s := by
+    obtain ⟨hp1, hp2⟩ := mem_product.mp hp
+    obtain ⟨hv1_lo, hv1_hi⟩ := mem_Icc.mp hp1
+    obtain ⟨hv2_lo, hv2_hi⟩ := mem_Icc.mp hp2
+    have heq : ((eventOfPair p).card : ℝ) / N_tot = pairBadProb n₁ n₂ k r m s p.1 p.2 := by
+      dsimp only [pairBadProb, eventOfPair, N_tot]
+      rw [Nat.card_eq_fintype_card, Fintype.card_subtype]
+    rw [heq]
+    exact pairBadProb_le hk hr hs2 hn1_ge hn2_ge hnpos hm_le hk_le_n1 hr_le_n2
+      hv1_lo (by omega) ((Nat.mul_le_mul_left k hst).trans ht_n1)
+      hv2_lo (by omega) ((Nat.mul_le_mul_left r hst).trans ht_n2)
+  calc ((univ.filter fun C : Fin m → E =>
+          ∃ S : Finset (Fin m), S.card = s ∧ IsBad C S).card : ℝ) / N_tot
+      ≤ ∑ p ∈ pairs, ((eventOfPair p).card : ℝ) / N_tot :=
+        card_div_le_sum_of_subset_biUnion hcov hNpos.le
+    _ ≤ ∑ _p ∈ pairs, (goldreichK k r * (s : ℝ) ^ (((k : ℝ) - 1) / 2) * (n : ℝ) ^ (-ε)) ^ s :=
+        sum_le_sum hprob_pair
+    _ = (pairs.card : ℝ) *
           (goldreichK k r * (s : ℝ) ^ (((k : ℝ) - 1) / 2) * (n : ℝ) ^ (-ε)) ^ s := by
-      obtain ⟨hp1, hp2⟩ := mem_product.mp hp
-      obtain ⟨hv1_lo, hv1_hi⟩ := mem_Icc.mp hp1
-      obtain ⟨hv2_lo, hv2_hi⟩ := mem_Icc.mp hp2
-      have heq : ((eventOfPair p).card : ℝ) / N_tot = pairBadProb n₁ n₂ k r m s p.1 p.2 := by
-        dsimp only [pairBadProb, eventOfPair, N_tot]
-        rw [Nat.card_eq_fintype_card, Fintype.card_subtype]
-      rw [heq]
-      exact pairBadProb_le hk hr hs2 hn1_ge hn2_ge hnpos hm_le hk_le_n1 hr_le_n2
-        hv1_lo (by omega) ((Nat.mul_le_mul_left k hst).trans ht_n1)
-        hv2_lo (by omega) ((Nat.mul_le_mul_left r hst).trans ht_n2)
-    have hsum_pairs :
-        ((univ.filter fun C : Fin m → E =>
-            ∃ S : Finset (Fin m), S.card = s ∧ IsBad C S).card : ℝ) ≤
-          ∑ p ∈ pairs, ((eventOfPair p).card : ℝ) := by
-      exact_mod_cast (card_le_card hcov).trans card_biUnion_le
-    calc ((univ.filter fun C : Fin m → E =>
-            ∃ S : Finset (Fin m), S.card = s ∧ IsBad C S).card : ℝ) / N_tot
-        ≤ (∑ p ∈ pairs, ((eventOfPair p).card : ℝ)) / N_tot :=
-          div_le_div_of_nonneg_right hsum_pairs hNpos.le
-      _ = ∑ p ∈ pairs, ((eventOfPair p).card : ℝ) / N_tot := by
-          rw [div_eq_mul_inv, sum_mul]
-          simp_rw [← div_eq_mul_inv]
-      _ ≤ ∑ _p ∈ pairs, (goldreichK k r * (s : ℝ) ^ (((k : ℝ) - 1) / 2) * (n : ℝ) ^ (-ε)) ^ s :=
-          sum_le_sum hprob_pair
-      _ = (pairs.card : ℝ) *
-            (goldreichK k r * (s : ℝ) ^ (((k : ℝ) - 1) / 2) * (n : ℝ) ^ (-ε)) ^ s := by
-          rw [sum_const, nsmul_eq_mul]
-      _ ≤ ((k : ℝ) * r / 2) * (s : ℝ) ^ 2 *
-            (goldreichK k r * (s : ℝ) ^ (((k : ℝ) - 1) / 2) * (n : ℝ) ^ (-ε)) ^ s :=
-          mul_le_mul_of_nonneg_right
-            (card_pair_range_le (by omega) (by omega) hs2) (by positivity)
-  · have hempty :
-        (univ.filter fun C : Fin m → E => ∃ S : Finset (Fin m), S.card = s ∧ IsBad C S) = ∅ := by
-      ext C
-      simp only [mem_filter, mem_univ, true_and, notMem_empty, iff_false]
-      rintro ⟨S, hScard, hbad⟩
-      have := (even_mul_card_and_two_mul_unionA_le_of_isBad hbad).1
-      rw [hScard] at this
-      exact heven this
-    rw [hempty, card_empty, Nat.cast_zero, zero_div]
-    positivity
+        rw [sum_const, nsmul_eq_mul]
+    _ ≤ ((k : ℝ) * r / 2) * (s : ℝ) ^ 2 *
+          (goldreichK k r * (s : ℝ) ^ (((k : ℝ) - 1) / 2) * (n : ℝ) ^ (-ε)) ^ s :=
+        mul_le_mul_of_nonneg_right
+          (card_pair_range_le (by omega) (by omega) hs2) (by positivity)
 
 private lemma union_bound_range1_le {k r m n n₁ n₂ : ℕ} {ε : ℝ}
     (hk : 2 ≤ k) (hr : 2 ≤ r)
@@ -403,22 +381,10 @@ private lemma union_bound_range2_le {k r m n n₁ n₂ s₀ : ℕ} {ε : ℝ}
         rw [← mul_sum]
     _ = ((k : ℝ) * r / 2) * (n : ℝ) ^ (-2 * ε) *
           ∑ j ∈ range (min s₀ t + 1 - 3), (((j : ℝ) + 3) ^ 2 * (1 / 2 : ℝ) ^ j) := by
+        rw [← Finset.Ico_add_one_right_eq_Icc, Finset.sum_Ico_eq_sum_range]
         congr 1
-        refine sum_bij (fun s _ => s - 3) ?_ ?_ ?_ ?_
-        · intro s hs; have := mem_Icc.mp hs; exact mem_range.mpr (by omega)
-        · intro s₁ hs₁ s₂ hs₂ heq
-          have h1 := (mem_Icc.mp hs₁).1
-          have h2 := (mem_Icc.mp hs₂).1
-          omega
-        · intro j hj
-          refine ⟨j + 3, mem_Icc.mpr ⟨by omega, ?_⟩, by omega⟩
-          have := mem_range.mp hj
-          omega
-        · intro s hs
-          have h1 := (mem_Icc.mp hs).1
-          have hs_eq : (s : ℝ) = ((s - 3 : ℕ) : ℝ) + 3 := by
-            exact_mod_cast (Nat.sub_add_cancel h1).symm
-          rw [hs_eq]
+        refine sum_congr rfl fun j _ => ?_
+        simp [add_comm]
     _ ≤ ((k : ℝ) * r / 2) * (n : ℝ) ^ (-2 * ε) * 36 :=
         mul_le_mul_of_nonneg_left (sum_add_three_sq_mul_half_pow_le _) (by positivity)
     _ = 18 * k * r * (n : ℝ) ^ (-2 * ε) := by ring
@@ -498,27 +464,18 @@ private lemma union_bound_range3_le {k r m n n₁ n₂ s₀ : ℕ} {ε : ℝ}
   let M := t - s₀
   have hs1 : ∑ s ∈ Icc (s₀ + 1) t, (1 / 4 : ℝ) ^ (s - s₀) =
       ∑ j ∈ range M, (1 / 4 : ℝ) ^ (j + 1) := by
-    refine sum_bij (fun s _ => s - (s₀ + 1)) ?_ ?_ ?_ ?_
-    · intro s hs; simp only [mem_Icc] at hs; exact mem_range.mpr (by omega)
-    · intro s₁ hs₁ s₂ hs₂ h; simp only [mem_Icc] at hs₁ hs₂; omega
-    · intro j hj; refine ⟨j + (s₀ + 1), mem_Icc.mpr ⟨by omega, ?_⟩, by omega⟩
-      have := mem_range.mp hj; omega
-    · intro s hs; simp only [mem_Icc] at hs; rw [show s - s₀ = s - (s₀ + 1) + 1 by omega]
-  have hs2 : ∑ s ∈ Icc (s₀ + 1) t, ((s - s₀ : ℕ) : ℝ) ^ 2 * (1 / 4 : ℝ) ^ (s - s₀) ≤
+    rw [← Finset.Ico_add_one_right_eq_Icc, Finset.sum_Ico_eq_sum_range,
+      show t + 1 - (s₀ + 1) = M from Nat.succ_sub_succ t s₀]
+    refine sum_congr rfl fun j _ => ?_
+    rw [show s₀ + 1 + j - s₀ = j + 1 by omega]
+  have hs2 : ∑ s ∈ Icc (s₀ + 1) t, ((s - s₀ : ℕ) : ℝ) ^ 2 * (1 / 4 : ℝ) ^ (s - s₀) =
       ∑ j ∈ range (M + 1), ((j : ℝ) ^ 2 * (1 / 4 : ℝ) ^ j) := by
-    have hinj :
-        ∑ s ∈ Icc (s₀ + 1) t, ((s - s₀ : ℕ) : ℝ) ^ 2 * (1 / 4 : ℝ) ^ (s - s₀) =
-          ∑ j ∈ (Icc (s₀ + 1) t).image (fun s => s - s₀), ((j : ℝ) ^ 2 * (1 / 4 : ℝ) ^ j) := by
-      rw [sum_image]
-      intro s₁ hs₁ s₂ hs₂ h
-      dsimp only at h
-      simp only [mem_coe, mem_Icc] at hs₁ hs₂
-      omega
-    rw [hinj]
-    refine sum_le_sum_of_subset_of_nonneg (fun j hj => ?_) (fun _ _ _ => by positivity)
-    obtain ⟨s, hs, rfl⟩ := mem_image.mp hj
-    simp only [mem_Icc] at hs
-    exact mem_range.mpr (by omega)
+    rw [← Finset.Ico_add_one_right_eq_Icc, Finset.sum_Ico_eq_sum_range,
+      show t + 1 - (s₀ + 1) = M from Nat.succ_sub_succ t s₀, sum_range_succ']
+    simp only [Nat.cast_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, zero_mul,
+      add_zero]
+    refine sum_congr rfl fun j _ => ?_
+    rw [show s₀ + 1 + j - s₀ = j + 1 by omega]
   calc ∑ s ∈ Icc (s₀ + 1) t, singleBadProb n₁ n₂ k r m s
       ≤ ∑ s ∈ Icc (s₀ + 1) t, ((k : ℝ) * r / 2) * (4 : ℝ) ^ (-(s₀ : ℝ)) *
           ((2 * (s₀ : ℝ) ^ 2) * (1 / 4 : ℝ) ^ (s - s₀) +
@@ -528,11 +485,10 @@ private lemma union_bound_range3_le {k r m n n₁ n₂ s₀ : ℕ} {ε : ℝ}
             2 * ∑ s ∈ Icc (s₀ + 1) t, ((s - s₀ : ℕ) : ℝ) ^ 2 * (1 / 4 : ℝ) ^ (s - s₀)) := by
         rw [← mul_sum, sum_add_distrib, ← mul_sum]
         simp_rw [mul_assoc, ← mul_sum]
-    _ ≤ ((k : ℝ) * r / 2) * (4 : ℝ) ^ (-(s₀ : ℝ)) *
+    _ = ((k : ℝ) * r / 2) * (4 : ℝ) ^ (-(s₀ : ℝ)) *
           ((2 * (s₀ : ℝ) ^ 2) * (∑ j ∈ range M, (1 / 4 : ℝ) ^ (j + 1)) +
             2 * ∑ j ∈ range (M + 1), ((j : ℝ) ^ 2 * (1 / 4 : ℝ) ^ j)) := by
-        rw [hs1]
-        gcongr
+        rw [hs1, hs2]
     _ ≤ ((k : ℝ) * r / 2) * (4 : ℝ) ^ (-(s₀ : ℝ)) *
           ((2 * (s₀ : ℝ) ^ 2) * (1 / 3) + 2 * (20 / 27)) := by
         gcongr
@@ -566,8 +522,12 @@ theorem union_bound_bad_subsets_prob_le {k r m n n₁ n₂ s₀ : ℕ} {ε : ℝ
   let t : ℕ := goldreichTMax k r n ε
   have hn1_ge : 2 * (n : ℝ) ≤ 5 * (n₁ : ℝ) := by exact_mod_cast (by omega : 2 * n ≤ 5 * n₁)
   have hn2_ge : (n : ℝ) ≤ 2 * (n₂ : ℝ) := by exact_mod_cast (by omega : n ≤ 2 * n₂)
-  have hk_le_n1 : k ≤ n₁ := by have := Nat.mul_le_mul_left k ht_ge; omega
-  have hr_le_n2 : r ≤ n₂ := by have := Nat.mul_le_mul_left r ht_ge; omega
+  have hk_le_n1 : k ≤ n₁ := by
+    have := Nat.mul_le_mul_left k ht_ge
+    omega
+  have hr_le_n2 : r ≤ n₂ := by
+    have := Nat.mul_le_mul_left r ht_ge
+    omega
   have : Nonempty E := BipartiteHyperedge.nonempty_of_le hk_le_n1 hr_le_n2
   have hNpos : 0 < N_tot := by
     dsimp only [N_tot]
@@ -590,43 +550,33 @@ theorem union_bound_bad_subsets_prob_le {k r m n n₁ n₂ s₀ : ℕ} {ε : ℝ
       ((univ.filter fun C : Fin m → E => ∃ S : Finset (Fin m), S.card ≤ t ∧ IsBad C S).card : ℝ) /
           N_tot ≤
         ∑ s ∈ Icc 2 t, singleBadProb n₁ n₂ k r m s := by
-    have hc :
-        ((univ.filter fun C : Fin m → E =>
-            ∃ S : Finset (Fin m), S.card ≤ t ∧ IsBad C S).card : ℝ) ≤
-          ∑ s ∈ Icc 2 t, ((univ.filter fun C : Fin m → E =>
-            ∃ S : Finset (Fin m), S.card = s ∧ IsBad C S).card : ℝ) := by
-      exact_mod_cast (card_le_card hcov_all).trans card_biUnion_le
-    calc _ ≤ (∑ s ∈ Icc 2 t, ((univ.filter fun C : Fin m → E =>
-              ∃ S : Finset (Fin m), S.card = s ∧ IsBad C S).card : ℝ)) / N_tot :=
-            div_le_div_of_nonneg_right hc hNpos.le
-      _ = ∑ s ∈ Icc 2 t, singleBadProb n₁ n₂ k r m s := by
-          rw [div_eq_mul_inv, sum_mul]
-          refine sum_congr rfl fun s _ => ?_
-          dsimp only [singleBadProb, N_tot]
-          rw [Nat.card_eq_fintype_card, Fintype.card_subtype, ← div_eq_mul_inv]
+    refine (card_div_le_sum_of_subset_biUnion hcov_all hNpos.le).trans_eq ?_
+    refine sum_congr rfl fun s _ => ?_
+    dsimp only [singleBadProb, N_tot]
+    rw [Nat.card_eq_fintype_card, Fintype.card_subtype]
   have hsplit_s :
       ∑ s ∈ Icc 2 t, singleBadProb n₁ n₂ k r m s ≤
         singleBadProb n₁ n₂ k r m 2 + (∑ s ∈ Icc 3 (min s₀ t), singleBadProb n₁ n₂ k r m s) +
           ∑ s ∈ Icc (s₀ + 1) t, singleBadProb n₁ n₂ k r m s := by
-    have h1 : Icc 2 t = insert 2 (Icc 3 t) := by ext s; simp only [mem_Icc, mem_insert]; omega
+    have h1 : Icc 2 t = insert 2 (Icc 3 t) := by
+      ext s
+      simp only [mem_Icc, mem_insert]
+      omega
     have h2not : 2 ∉ Icc 3 t := by simp
     rw [h1, sum_insert h2not]
     have hsub : Icc 3 t ⊆ Icc 3 (min s₀ t) ∪ Icc (s₀ + 1) t := fun s hs => by
-      simp only [mem_Icc, mem_union] at hs ⊢; omega
-    have hnn : ∀ s, 0 ≤ singleBadProb n₁ n₂ k r m s := fun _ =>
-      div_nonneg (Nat.cast_nonneg _) hNpos.le
+      simp only [mem_Icc, mem_union] at hs ⊢
+      omega
+    have hdisj : Disjoint (Icc 3 (min s₀ t)) (Icc (s₀ + 1) t) := by
+      rw [disjoint_left]
+      intro s h1 h2
+      simp only [mem_Icc] at h1 h2
+      omega
     have h3 : ∑ s ∈ Icc 3 t, singleBadProb n₁ n₂ k r m s ≤
         (∑ s ∈ Icc 3 (min s₀ t), singleBadProb n₁ n₂ k r m s) +
           ∑ s ∈ Icc (s₀ + 1) t, singleBadProb n₁ n₂ k r m s := by
-      calc ∑ s ∈ Icc 3 t, singleBadProb n₁ n₂ k r m s
-          ≤ ∑ s ∈ Icc 3 (min s₀ t) ∪ Icc (s₀ + 1) t, singleBadProb n₁ n₂ k r m s :=
-            sum_le_sum_of_subset_of_nonneg hsub fun s _ _ => hnn s
-        _ = (∑ s ∈ Icc 3 (min s₀ t), singleBadProb n₁ n₂ k r m s) +
-              ∑ s ∈ Icc (s₀ + 1) t \ Icc 3 (min s₀ t), singleBadProb n₁ n₂ k r m s := by
-            rw [← union_sdiff_self_eq_union, sum_union disjoint_sdiff_self_right]
-        _ ≤ (∑ s ∈ Icc 3 (min s₀ t), singleBadProb n₁ n₂ k r m s) +
-              ∑ s ∈ Icc (s₀ + 1) t, singleBadProb n₁ n₂ k r m s :=
-            add_le_add le_rfl (sum_le_sum_of_subset_of_nonneg sdiff_subset fun s _ _ => hnn s)
+      rw [← sum_union hdisj]
+      exact sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => div_nonneg (Nat.cast_nonneg _) hNpos.le
     linarith
   have hrange1 := union_bound_range1_le hk hr hn1_ge hn2_ge (by omega) hm_le ht_ge ht_n1 ht_n2
   have hrange2 := union_bound_range2_le hk hr hn1_ge hn2_ge (by omega) hm_le ht_ge ht_n1 ht_n2
@@ -717,47 +667,37 @@ theorem exists_goldreich_n0 {k r : ℕ} (hk : 2 ≤ k) (hr : 2 ≤ r) {ε : ℝ}
     have h12 : n ≤ 2 * ((n + 1) / 2) := by omega
     have h' : (n : ℝ) ≤ 2 * (((n + 1) / 2 : ℕ) : ℝ) := by exact_mod_cast h12
     linarith
+  have htend_log : Tendsto (fun n : ℕ => (k : ℝ) * Real.log n) atTop atTop :=
+    (Real.tendsto_log_atTop.comp tendsto_natCast_atTop_atTop).const_mul_atTop hk0
   have hev_s0 : ∀ᶠ n : ℕ in atTop, 4 ≤ Nat.ceil ((k : ℝ) * Real.log n) := by
-    have htend : Tendsto (fun n : ℕ => (k : ℝ) * Real.log n) atTop atTop :=
-      (Real.tendsto_log_atTop.comp tendsto_natCast_atTop_atTop).const_mul_atTop hk0
-    filter_upwards [htend.eventually_ge_atTop 4] with n hn
+    filter_upwards [htend_log.eventually_ge_atTop 4] with n hn
     have hreal : (4 : ℝ) ≤ (Nat.ceil ((k : ℝ) * Real.log n) : ℝ) := hn.trans (Nat.le_ceil _)
     exact_mod_cast hreal
-  have hlog_pow_tend (p : ℝ) (hp : 0 ≤ p) :
-      Tendsto (fun n : ℕ => (Nat.ceil ((k : ℝ) * Real.log n) : ℝ) ^ p * (n : ℝ) ^ (-ε))
-        atTop (𝓝 0) := by
+  have hev_ceil_le : ∀ᶠ n : ℕ in atTop,
+      (Nat.ceil ((k : ℝ) * Real.log n) : ℝ) ≤ 2 * (k : ℝ) * Real.log n := by
+    filter_upwards [htend_log.eventually_ge_atTop 1] with n hklog
+    have hceil := Nat.ceil_lt_add_one (by linarith : 0 ≤ (k : ℝ) * Real.log n)
+    linarith
+  have hev_log_pow (C p c : ℝ) (hp : 0 ≤ p) (hc : 0 < c) :
+      ∀ᶠ n : ℕ in atTop,
+        C * (Nat.ceil ((k : ℝ) * Real.log n) : ℝ) ^ p * (n : ℝ) ^ (-ε) ≤ c := by
     have hbase : Tendsto (fun n : ℕ =>
         (2 * (k : ℝ)) ^ p * (Real.log (n : ℝ) ^ p / (n : ℝ) ^ ε)) atTop (𝓝 0) := by
       have hl := (isLittleO_log_rpow_rpow_atTop p hε_pos).tendsto_div_nhds_zero.comp
         tendsto_natCast_atTop_atTop
       simpa only [Function.comp_def, mul_zero] using hl.const_mul ((2 * (k : ℝ)) ^ p)
-    refine squeeze_zero' (Eventually.of_forall fun n => by positivity) ?_ hbase
-    have htend_log := (Real.tendsto_log_atTop.comp tendsto_natCast_atTop_atTop).const_mul_atTop hk0
-    filter_upwards [eventually_ge_atTop 2, htend_log.eventually_ge_atTop 1] with n hn2 hklog
-    dsimp only [Function.comp_def] at hklog
-    have hn0 : (0 : ℝ) < n := by exact_mod_cast (by omega : 0 < n)
-    have hs0_le : (Nat.ceil ((k : ℝ) * Real.log n) : ℝ) ≤ 2 * (k : ℝ) * Real.log n := by
-      have hceil := Nat.ceil_lt_add_one (by linarith : 0 ≤ (k : ℝ) * Real.log n)
-      linarith
-    calc (Nat.ceil ((k : ℝ) * Real.log n) : ℝ) ^ p * (n : ℝ) ^ (-ε)
-        ≤ (2 * (k : ℝ) * Real.log n) ^ p * (n : ℝ) ^ (-ε) := by gcongr
-      _ = (2 * (k : ℝ)) ^ p * (Real.log (n : ℝ) ^ p / (n : ℝ) ^ ε) := by
-          rw [Real.mul_rpow (by positivity) (by positivity), Real.rpow_neg hn0.le, div_eq_mul_inv]
-          ring
-  have hev_half : ∀ᶠ n : ℕ in atTop,
-      goldreichK k r * (Nat.ceil ((k : ℝ) * Real.log n) : ℝ) ^ (((k : ℝ) - 1) / 2) *
-        (n : ℝ) ^ (-ε) ≤ 1 / 2 := by
-    have htend := (hlog_pow_tend (((k : ℝ) - 1) / 2) hk1_nn).const_mul (goldreichK k r)
-    rw [mul_zero] at htend
-    filter_upwards [htend.eventually_le_const (show (0 : ℝ) < 1 / 2 by norm_num)] with n hn
-    simpa only [mul_assoc] using hn
-  have hev_cubed : ∀ᶠ n : ℕ in atTop,
-      goldreichK k r ^ 3 * (Nat.ceil ((k : ℝ) * Real.log n) : ℝ) ^ (3 * (((k : ℝ) - 1) / 2)) *
-        (n : ℝ) ^ (-ε) ≤ 1 := by
-    have htend :=
-      (hlog_pow_tend (3 * (((k : ℝ) - 1) / 2)) (by positivity)).const_mul (goldreichK k r ^ 3)
-    rw [mul_zero] at htend
-    filter_upwards [htend.eventually_le_const zero_lt_one] with n hn
+    have htend : Tendsto (fun n : ℕ =>
+        C * ((Nat.ceil ((k : ℝ) * Real.log n) : ℝ) ^ p * (n : ℝ) ^ (-ε))) atTop (𝓝 0) := by
+      rw [← mul_zero C]
+      refine (squeeze_zero' (Eventually.of_forall fun n => by positivity) ?_ hbase).const_mul C
+      filter_upwards [eventually_ge_atTop 2, hev_ceil_le] with n hn2 hs0_le
+      have hn0 : (0 : ℝ) < n := by exact_mod_cast (by omega : 0 < n)
+      calc (Nat.ceil ((k : ℝ) * Real.log n) : ℝ) ^ p * (n : ℝ) ^ (-ε)
+          ≤ (2 * (k : ℝ) * Real.log n) ^ p * (n : ℝ) ^ (-ε) := by gcongr
+        _ = (2 * (k : ℝ)) ^ p * (Real.log (n : ℝ) ^ p / (n : ℝ) ^ ε) := by
+            rw [Real.mul_rpow (by positivity) (by positivity), Real.rpow_neg hn0.le, div_eq_mul_inv]
+            ring
+    filter_upwards [htend.eventually_le_const hc] with n hn
     simpa only [mul_assoc] using hn
   have hev_tail : ∀ᶠ n : ℕ in atTop,
       (Nat.ceil ((k : ℝ) * Real.log n) : ℝ) ^ 2 *
@@ -765,23 +705,21 @@ theorem exists_goldreich_n0 {k r : ℕ} (hk : 2 ≤ k) (hr : 2 ≤ r) {ε : ℝ}
     have hlog4 : 1 < Real.log 4 := by
       real_log [show Real.exp 1 < 4 by linarith [Real.exp_one_lt_d9]]
     let δ : ℝ := (k : ℝ) * Real.log 4 - 2 * ε
-    have hδ : 0 < δ := by dsimp only [δ]; nlinarith
+    have hδ : 0 < δ := by
+      dsimp only [δ]
+      nlinarith
     have htend : Tendsto (fun n : ℕ =>
         (2 * (k : ℝ)) ^ 2 * (Real.log (n : ℝ) ^ 2 / (n : ℝ) ^ δ)) atTop (𝓝 0) := by
       have hl := (isLittleO_log_rpow_rpow_atTop (2 : ℝ) hδ).tendsto_div_nhds_zero.comp
         tendsto_natCast_atTop_atTop
       simpa only [Function.comp_def, Real.rpow_two, mul_zero] using hl.const_mul ((2 * (k : ℝ)) ^ 2)
-    have htend_log := (Real.tendsto_log_atTop.comp tendsto_natCast_atTop_atTop).const_mul_atTop hk0
-    filter_upwards [eventually_ge_atTop 2, htend_log.eventually_ge_atTop 1,
-      htend.eventually_le_const zero_lt_one] with n hn2 hklog hle
-    dsimp only [Function.comp_def] at hklog
+    filter_upwards [eventually_ge_atTop 2, hev_ceil_le, htend.eventually_le_const zero_lt_one] with
+      n hn2 hs0_le hle
     have hn0 : (0 : ℝ) < n := by exact_mod_cast (by omega : 0 < n)
-    have hs0_ge_log : (k : ℝ) * Real.log n ≤ (Nat.ceil ((k : ℝ) * Real.log n) : ℝ) := Nat.le_ceil _
-    have hs0_le : (Nat.ceil ((k : ℝ) * Real.log n) : ℝ) ≤ 2 * (k : ℝ) * Real.log n := by
-      have hceil := Nat.ceil_lt_add_one (by linarith : 0 ≤ (k : ℝ) * Real.log n)
-      linarith
     have h4pow : (4 : ℝ) ^ (-(Nat.ceil ((k : ℝ) * Real.log n) : ℝ)) ≤
-        (n : ℝ) ^ (-((k : ℝ) * Real.log 4)) := by real_log [hs0_ge_log]
+        (n : ℝ) ^ (-((k : ℝ) * Real.log 4)) := by
+      real_log [show (k : ℝ) * Real.log n ≤ (Nat.ceil ((k : ℝ) * Real.log n) : ℝ) from
+        Nat.le_ceil _]
     have hprod_le :
         (Nat.ceil ((k : ℝ) * Real.log n) : ℝ) ^ 2 *
             (4 : ℝ) ^ (-(Nat.ceil ((k : ℝ) * Real.log n) : ℝ)) ≤
@@ -791,15 +729,13 @@ theorem exists_goldreich_n0 {k r : ℕ} (hk : 2 ≤ k) (hr : 2 ≤ r) {ε : ℝ}
       calc _ ≤ (2 * (k : ℝ) * Real.log n) ^ 2 * ((n : ℝ) ^ (-2 * ε) / (n : ℝ) ^ δ) := by gcongr
         _ = _ := by ring
     exact hprod_le.trans (mul_le_of_le_one_left (by positivity) hle)
-  have hall := ((((((eventually_ge_atTop (2 * max k r + 1)).and hev_t).and hev_n1).and hev_n2).and
-    hev_s0).and hev_half).and (hev_cubed.and hev_tail)
-  rw [eventually_atTop] at hall
-  obtain ⟨n₀, hn₀⟩ := hall
-  have h1 := (hn₀ n₀ le_rfl).1.1.1.1.1.1
-  refine ⟨n₀, h1, fun n hn => ?_⟩
-  have hnprop := hn₀ n hn
-  exact ⟨hnprop.1.1.1.1.1.2, hnprop.1.1.1.1.2, hnprop.1.1.1.2, hnprop.1.1.2, hnprop.1.2,
-    hnprop.2.1, hnprop.2.2⟩
+  obtain ⟨n₀, hn₀⟩ := eventually_atTop.mp <| show ∀ᶠ n : ℕ in atTop, _ by
+    filter_upwards [eventually_ge_atTop (2 * max k r + 1), hev_t, hev_n1, hev_n2, hev_s0,
+      hev_log_pow (goldreichK k r) (((k : ℝ) - 1) / 2) (1 / 2) hk1_nn (by norm_num),
+      hev_log_pow (goldreichK k r ^ 3) (3 * (((k : ℝ) - 1) / 2)) 1 (by positivity) zero_lt_one,
+      hev_tail] with n h0 h1 h2 h3 h4 h5 h6 h7
+    exact (⟨h0, h1, h2, h3, h4, h5, h6, h7⟩ : _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _)
+  exact ⟨n₀, (hn₀ n₀ le_rfl).1, fun n hn => (hn₀ n hn).2⟩
 
 end AsymptoticN0
 

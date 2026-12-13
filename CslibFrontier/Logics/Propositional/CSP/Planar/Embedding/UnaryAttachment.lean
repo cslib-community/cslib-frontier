@@ -45,7 +45,7 @@ private theorem cofactorLabel_kernel (n a b : ℕ) (j : Fin (n + 1))
         Function.update id (Sum.inl (Sum.inl j)) (Sum.inr (Sum.inl 0)) v := by
   change PPGadget.substitutePort _ _ (unaryInto n a b j u) =
     PPGadget.substitutePort _ _ (unaryInto n a b j v) ↔ _
-  rw [(projectPort_injective n (a + b) j).eq_iff, Function.update_id_apply_eq_iff]
+  rw [(projectPort_injective n (a + b) j).eq_iff, Cslib.ForMathlib.Function.update_id_apply_eq_iff]
   rcases u with (i | i) | (i | i) <;> rcases v with (k | k) | (k | k) <;>
     simp [unaryInto, Fin.ext_iff] <;> omega
 

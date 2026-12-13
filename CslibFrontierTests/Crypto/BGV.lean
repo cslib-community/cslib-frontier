@@ -314,4 +314,57 @@ theorem not_circularSecure_zeroSecretNoise :
     norm_num
   exact not_negligible_const (by norm_num) (hneg.congr hadv)
 
+/-- External-`module` definitional unfolding witnesses confirming that all nine BGV security-law,
+encoded-ensemble, and circular-security definitions are `@[expose]`d to downstream modules. -/
+example (errLaw secLaw : PMF (Negacyclic (ZMod 2) 1))
+    (s : Negacyclic (ZMod 2) 1) (m : Negacyclic (ZMod 1) 1) :
+    (encryptLaw errLaw s m = do
+        let a ← PMF.uniformOfFintype (Negacyclic (ZMod 2) 1)
+        let e ← errLaw
+        return encryptMod 1 s a e m) ∧
+      (ciphertextLaw secLaw errLaw m = do
+        let s' ← secLaw
+        encryptLaw errLaw s' m) ∧
+      (encodedEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 1)
+          (fun _ => secLaw) (fun _ => errLaw) (fun _ => m) 0 =
+        (ciphertextLaw secLaw errLaw m).map encodeCiphertext) ∧
+      (withEvalKeysLaw 1 1 1 ⟨0, rfl⟩ secLaw errLaw m = do
+        let s' ← secLaw
+        let rlk ← kskLaw 1 1 (errLaw.map ((1 : ZMod 2) • ·)) s' (s' ^ 2)
+        let autk ← kskLaw 1 1 (errLaw.map ((1 : ZMod 2) • ·)) s'
+          (galoisAutomorph 1 ⟨0, rfl⟩ s')
+        let ct ← encryptLaw errLaw s' m
+        return (⟨rlk, autk⟩, ct)) ∧
+      (withUniformEvalKeysLaw 1 secLaw errLaw m = do
+        let evk ← PMF.uniformOfFintype (EvalKeyPair 1 2 1)
+        let ct ← ciphertextLaw secLaw errLaw m
+        return (evk, ct)) ∧
+      (circularRealEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+          (fun _ => 1) (fun _ => ⟨0, rfl⟩) zeroRank1Law zeroRank1Law 0 = do
+        let s' ← zeroRank1Law 0
+        let sP := Negacyclic.ofCoeffs (s' 0)
+        let rlk ← kskLaw 1 1 ((polyLaw (zeroRank1Law 0)).map ((1 : ZMod 2) • ·)) sP (sP ^ 2)
+        let autk ← kskLaw 1 1 ((polyLaw (zeroRank1Law 0)).map ((1 : ZMod 2) • ·)) sP
+          (galoisAutomorph 1 ⟨0, rfl⟩ sP)
+        let A ← PMF.uniformOfFintype (Matrix (Fin 1) (Fin 1) (Fin 1 → ZMod 2))
+        let e ← zeroRank1Law 0
+        return encodeEvalAndSample ⟨rlk, autk⟩
+          (ModuleLWE.encodeSample (A, ModuleLWE.sample A s' e))) ∧
+      (circularIdealEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 1) 0 = do
+        let evk ← PMF.uniformOfFintype (EvalKeyPair 1 2 1)
+        let p ← PMF.uniformOfFintype
+          (Matrix (Fin 1) (Fin 1) (Fin 1 → ZMod 2) × (Fin 1 → Fin 1 → ZMod 2))
+        return encodeEvalAndSample evk (ModuleLWE.encodeSample p)) ∧
+      (CircularSecure (fun _ => 1) (fun _ => 2) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+          (fun _ => 1) (fun _ => ⟨0, rfl⟩) zeroRank1Law zeroRank1Law ↔
+        ComputationallyIndistinguishable
+          (circularRealEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+            (fun _ => 1) (fun _ => ⟨0, rfl⟩) zeroRank1Law zeroRank1Law)
+          (circularIdealEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 1))) ∧
+      (evalKeyEncodedEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+          (fun _ => 1) (fun _ => ⟨0, rfl⟩) zeroRank1Law zeroRank1Law (fun _ => m) 0 =
+        (withEvalKeysLaw 1 1 1 ⟨0, rfl⟩ (polyLaw (zeroRank1Law 0)) (polyLaw (zeroRank1Law 0)) m).map
+          fun x => encodeEvalAndSample x.1 (encodeCiphertext x.2)) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl⟩
+
 end CslibFrontierTests.Crypto.BGV

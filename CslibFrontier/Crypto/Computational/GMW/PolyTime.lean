@@ -333,7 +333,7 @@ enc_structure encProverCoins : ProverCoins where
 
 theorem isPPTOn_runTwoRound {α β Caller : Type} {enc : α ↪ List Bool} {encB : β ↪ List Bool}
     {input : Caller ↪ List Bool}
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit β}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit β}
     {prepare : Caller → ℕ × α × List Bool} {reply1 reply2 : Caller × List Bool → List Bool}
     {bound : Caller → ℕ}
     (hV : IsOraclePPTOn (encInstanceAuxInput enc) encB (fun (n, a, z) => Vstar n a z))
@@ -373,7 +373,7 @@ theorem isPPTOn_runTwoRound {α β Caller : Type} {enc : α ↪ List Bool} {encB
 @[fun_prop]
 theorem isPPTOn_runTwoRound_prover {α β Caller : Type} {enc : α ↪ List Bool}
     {encB : β ↪ List Bool} {input : Caller ↪ List Bool}
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit β}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit β}
     {generator : List Bool → List Bool} {n s m : Caller → ℕ} {a : Caller → α}
     {z : Caller → List Bool} {φ : Caller → CNF ℕ}
     {openFlags bits ch_guess : Caller → List Bool} {seeds pads : Caller → List (List Bool)}
@@ -442,7 +442,7 @@ theorem isPPTOn_gmwSampleSimCoins {α : Type} {input : α ↪ List Bool}
 witness: guess the challenge, commit to `simBits` for that guess, and return the verifier's output
 when its challenge equals the guess. -/
 noncomputable def gmwSimWithPads {β : Type} (generator : List Bool → List Bool) (s m : ℕ)
-    (φ : CNF ℕ) (prog : WordOracleComp Unit β) (pads : List (List Bool)) :
+    (φ : CNF ℕ) (prog : FunctionOracleComp Unit β) (pads : List (List Bool)) :
     ProbComp (Option β) := do
   let ch_guess ← BitString.sampleList 3
   let coins ← gmwSampleSimCoins s φ ch_guess
@@ -454,21 +454,21 @@ noncomputable def gmwSimWithPads {β : Type} (generator : List Bool → List Boo
 
 /-- One attempt of the GMW zero-knowledge simulator on `prog`, without any witness. -/
 noncomputable def gmwSimAttempt {β : Type} (generator : List Bool → List Bool) (s m : ℕ)
-    (φ : CNF ℕ) (prog : WordOracleComp Unit β) : ProbComp (Option β) := do
+    (φ : CNF ℕ) (prog : FunctionOracleComp Unit β) : ProbComp (Option β) := do
   let pads ← OracleComp.replicate (totalLen φ) (BitString.sampleList m)
   gmwSimWithPads generator s m φ prog pads
 
 /-- The GMW zero-knowledge simulator: run `gmwSimAttempt` `n + 1` times and return the first
 successful view, or `[]` when every attempt failed. -/
 noncomputable def gmwSimulator {α : Type} (generator : List Bool → List Bool) (length : ℕ → ℕ)
-    (f : α → CNF ℕ) (Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool))
+    (f : α → CNF ℕ) (Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool))
     (n : ℕ) (a : α) (z : List Bool) : ProbComp (List Bool) :=
   firstSuccess [] <$> OracleComp.replicate (n + 1)
     (gmwSimAttempt generator (n + 7) (length (n + 7)) (f a) (Vstar n a z))
 
 theorem isPPTOn_gmwSimWithPads {α β : Type} {enc : α ↪ List Bool} {encB : β ↪ List Bool}
     {generator : List Bool → List Bool} {length : ℕ → ℕ} {f : α → CNF ℕ}
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit β}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit β}
     (hg : ComputableInPolyTime generator encBits encBits)
     (hlen : ∀ s, (generator s).length = length s.length) (hf : ComputableInPolyTime f enc encCNF)
     (hV : IsOraclePPTOn (encInstanceAuxInput enc) encB (fun (n, a, z) => Vstar n a z)) :
@@ -481,7 +481,7 @@ theorem isPPTOn_gmwSimWithPads {α β : Type} {enc : α ↪ List Bool} {encB : �
 
 theorem isPPTOn_gmwSimAttempt {α β : Type} {enc : α ↪ List Bool} {encB : β ↪ List Bool}
     {generator : List Bool → List Bool} {length : ℕ → ℕ} {f : α → CNF ℕ}
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit β}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit β}
     (hg : ComputableInPolyTime generator encBits encBits)
     (hlen : ∀ s, (generator s).length = length s.length) (hf : ComputableInPolyTime f enc encCNF)
     (hV : IsOraclePPTOn (encInstanceAuxInput enc) encB (fun (n, a, z) => Vstar n a z)) :
@@ -495,7 +495,7 @@ theorem isPPTOn_gmwSimAttempt {α β : Type} {enc : α ↪ List Bool} {encB : β
 
 theorem isPPTOn_gmwSimulator {α : Type} {enc : α ↪ List Bool}
     {generator : List Bool → List Bool} {length : ℕ → ℕ} {f : α → CNF ℕ}
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool)}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool)}
     (hg : ComputableInPolyTime generator encBits encBits)
     (hlen : ∀ s, (generator s).length = length s.length) (hf : ComputableInPolyTime f enc encCNF)
     (hV : IsOraclePPTOn (encInstanceAuxInput enc) encBits (fun (n, a, z) => Vstar n a z)) :
@@ -528,7 +528,7 @@ theorem computableInPolyTime_honestReply2 {α : Type} {input : α ↪ List Bool}
 @[fun_prop]
 theorem isPPTOn_runTwoRound_honest {α Caller : Type} {enc : α ↪ List Bool}
     {input : Caller ↪ List Bool}
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool)}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool)}
     {generator : List Bool → List Bool} {n s m : Caller → ℕ} {a : Caller → α}
     {z : Caller → List Bool} {φ : Caller → CNF ℕ} {coins : Caller → ProverCoins}
     (hV : IsOraclePPTOn (encInstanceAuxInput enc) encBits (fun (n, a, z) => Vstar n a z))
@@ -558,7 +558,7 @@ theorem isPPTOn_sampleHonestCoins {α : Type} {input : α ↪ List Bool}
 
 theorem isPPTOn_gmwInteract {α : Type} {enc : α ↪ List Bool}
     {generator : List Bool → List Bool} {length : ℕ → ℕ} {f : α → CNF ℕ}
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool)}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool)}
     (hg : ComputableInPolyTime generator encBits encBits)
     (hlen : ∀ s, (generator s).length = length s.length) (hf : ComputableInPolyTime f enc encCNF)
     (hV : IsOraclePPTOn (encInstanceAuxInput enc) encBits (fun (n, a, z) => Vstar n a z)) :

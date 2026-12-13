@@ -44,7 +44,8 @@ assert_not_exists Turing.MultiTapePTM.Internal.Oracle.IsTidyOraclePPTOn
 
 /-! ### Plain numerical oracle combinators -/
 
-private noncomputable def selectedRequest (word : List Bool) : WordOracleComp Unit (List Bool) :=
+private noncomputable def selectedRequest (word : List Bool) :
+    FunctionOracleComp Unit (List Bool) :=
   if word.headD false then List.take 1 <$> ProbOracleComp.query ((), word) else pure []
 
 example : IsOraclePPTOn encBits encBits selectedRequest :=
@@ -59,7 +60,7 @@ example : ProbOracleComp.runWith echoCount (selectedRequest []) 0 = PMF.pure ([]
     ProbOracleComp.runWith echoCount (selectedRequest [true, false]) 0 = PMF.pure ([true], 1) := by
   simp [selectedRequest, echoCount]
 
-private noncomputable def askUnlessZero (n : ℕ) : WordOracleComp Unit (List Bool) :=
+private noncomputable def askUnlessZero (n : ℕ) : FunctionOracleComp Unit (List Bool) :=
   if n = 0 then pure [] else List.take n <$> ProbOracleComp.query ((), [])
 
 private theorem isOraclePPTOn_ask :
@@ -86,7 +87,7 @@ example :
         (askUnlessZero 2)).run 0 = PMF.pure ([true, true], 1) := by
   simp [askUnlessZero, run_constantOracle]
 
-private noncomputable def tagBranch (tag : Bool) (n : ℕ) : WordOracleComp Unit (List Bool) :=
+private noncomputable def tagBranch (tag : Bool) (n : ℕ) : FunctionOracleComp Unit (List Bool) :=
   if tag then pure [] else List.take n <$> ProbOracleComp.query ((), [])
 
 example : IsOraclePPTOn encUnary encBits (fun n : ℕ => tagBranch (decide (n = 0)) n) := by
@@ -98,7 +99,7 @@ example : IsOraclePPTOn encUnary encBits (fun n : ℕ => tagBranch (decide (n = 
   · exact (ComputableInPolyTime.const []).isOraclePPTOn
 
 private noncomputable def sampledStep (word : List Bool) (state : Bool) :
-    WordOracleComp Unit Bool :=
+    FunctionOracleComp Unit Bool :=
   if word.headD false then ProbOracleComp.sample (ProbComp.uniform Bool) else pure state
 
 example : IsOraclePPTOn encBits encBool
@@ -121,7 +122,7 @@ example : IsOraclePPTOn encBits encBool
       exact hstate hfalse)
     (size := fun _ => 1) (.const 1) (fun _ _ _ _ _ => by simp)).1
 
-private noncomputable def collectStep (bits : List Bool) : WordOracleComp Unit (List Bool) :=
+private noncomputable def collectStep (bits : List Bool) : FunctionOracleComp Unit (List Bool) :=
   (bits ++ ·) <$> (List.take 1 <$> ProbOracleComp.query ((), bits))
 
 example : IsOraclePPTOn encUnary encBits (fun n => OracleComp.iterate n collectStep []) := by
@@ -143,7 +144,7 @@ example : IsOraclePPTOn encUnary encBits (fun n => OracleComp.iterate n collectS
 
 /-! ### Closed and open stateful oracle substitution -/
 
-private noncomputable def requestHead (_ : List Bool) : WordOracleComp Unit (List Bool) :=
+private noncomputable def requestHead (_ : List Bool) : FunctionOracleComp Unit (List Bool) :=
   List.take 1 <$> ProbOracleComp.query ((), [])
 
 private theorem requestHead_isOraclePPTOn : IsOraclePPTOn encBits encBits requestHead :=
@@ -180,7 +181,7 @@ example (word : List Bool) :
   simp only [requestHead, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
   simp [respond, PMF.map_comp, Function.comp_def]
 
-private noncomputable def memoClient (n : ℕ) : WordOracleComp Unit (List Bool) := do
+private noncomputable def memoClient (n : ℕ) : FunctionOracleComp Unit (List Bool) := do
   let first ← List.take n <$> ProbOracleComp.query ((), [])
   let second ← List.take n <$> ProbOracleComp.query ((), first)
   let third ← List.take n <$> ProbOracleComp.query ((), [])
@@ -188,11 +189,11 @@ private noncomputable def memoClient (n : ℕ) : WordOracleComp Unit (List Bool)
 
 private noncomputable def cached (n : ℕ) (request : Unit × List Bool)
     (cache : List (List Bool × List Bool)) :
-    WordOracleComp Unit (List Bool × List (List Bool × List Bool)) :=
+    FunctionOracleComp Unit (List Bool × List (List Bool × List Bool)) :=
   memoize (fun key => List.take n <$> ProbOracleComp.query ((), key)) request.2 cache
 
 private noncomputable def twoLevel (n : ℕ) :
-    WordOracleComp Unit (List Bool × List (List Bool × List Bool)) :=
+    FunctionOracleComp Unit (List Bool × List (List Bool × List Bool)) :=
   (OracleComp.interpret
     (OracleComp.sumHandler (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
       (cached n)) (memoClient n)).run []
@@ -240,9 +241,9 @@ example : IsPPTOn encBits (encProd encBits encBits) (fun word =>
       (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifFin n))
         (fun (_ : Unit × List Bool) (state : List Bool) =>
           (pure ([], state) : ProbComp (List Bool × List Bool))))
-        (pure word : WordOracleComp Unit (List Bool))).run word) := by
+        (pure word : FunctionOracleComp Unit (List Bool))).run word) := by
   have hp : IsOraclePPTOn encBits encBits
-      (fun word => (pure word : WordOracleComp Unit (List Bool))) := by fun_prop
+      (fun word => (pure word : FunctionOracleComp Unit (List Bool))) := by fun_prop
   apply hp.run_interpret_preprocess (operationEncoding := encFinEnum Unit)
     (resources := fun _ _ => 0) (by fun_prop) (by fun_prop)
     (by fun_prop) (fun _ _ => True) (fun _ => trivial) (.const 0)

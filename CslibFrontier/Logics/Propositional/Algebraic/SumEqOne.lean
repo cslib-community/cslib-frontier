@@ -49,4 +49,30 @@ theorem totalDegree_sumEqOnePoly_le (s : Finset ι) (v : ι → V) :
     (sumEqOnePoly (R := R) s v).totalDegree ≤ 1 := by
   total_degree [sumEqOnePoly]
 
+/-- Over a nontrivial commutative ring, a sum-to-one polynomial on a nonempty index set with
+injective variable map has total degree `1`. -/
+theorem totalDegree_sumEqOnePoly_eq_one [Nontrivial R] {s : Finset ι} {v : ι → V}
+    (hs : s.Nonempty) (hv : Set.InjOn v s) :
+    (sumEqOnePoly (R := R) s v).totalDegree = 1 := by
+  classical
+  refine le_antisymm (totalDegree_sumEqOnePoly_le s v) ?_
+  obtain ⟨j₀, hj₀⟩ := hs
+  have hcoeff : (sumEqOnePoly (R := R) s v).coeff (Finsupp.single (v j₀) 1) = -1 := by
+    simp only [sumEqOnePoly, AddMonoidAlgebra.coeff_sub_apply, coeff_one, coeff_sum, coeff_X]
+    have h0ne : (0 : V →₀ ℕ) ≠ Finsupp.single (v j₀) 1 := fun h0 => by
+      have := congrArg (fun d : V →₀ ℕ => d (v j₀)) h0
+      simp at this
+    rw [ite_eq_right h0ne, zero_sub]
+    congr 1
+    rw [Finset.sum_eq_single j₀]
+    · exact ite_eq_left rfl
+    · intro j hj hne
+      exact ite_eq_right fun heq => hne (hv hj hj₀ (Finsupp.single_left_injective one_ne_zero heq))
+    · intro hnot
+      exact absurd hj₀ hnot
+  have hmem : Finsupp.single (v j₀) 1 ∈ (sumEqOnePoly (R := R) s v).support := by
+    rw [mem_support_iff, hcoeff]
+    exact neg_ne_zero.2 one_ne_zero
+  simpa only [Finsupp.sum_single_index] using MvPolynomial.le_totalDegree hmem
+
 end Cslib.Logic.PL.Algebraic

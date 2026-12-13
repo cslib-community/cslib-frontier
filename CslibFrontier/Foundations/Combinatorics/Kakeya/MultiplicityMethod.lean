@@ -19,25 +19,13 @@ import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.MvPolynomial.AffineLine
 import CslibFrontier.Foundations.Data.MvPolynomial.AffineTaylor
 import CslibFrontier.Foundations.Data.MvPolynomial.LastVariable
+import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 import CslibFrontier.Foundations.Data.MvPolynomial.ShiftDerivatives
-import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.MvPolynomial.Equiv
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.Algebra.Polynomial.FieldDivision
-import Mathlib.Algebra.Polynomial.Taylor
 import Mathlib.Analysis.SpecificLimits.Basic
-import Mathlib.Data.Finsupp.Order
-import Mathlib.Data.Nat.Choose.Sum
-import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.Dimension.FreeAndStrongRankCondition
-import Mathlib.LinearAlgebra.LinearIndependent.Basic
 import Mathlib.Tactic.Ring
 
 /-!
@@ -948,7 +936,7 @@ private theorem sum_vanishingMult_piFinset_one_le {R : Type*} [CommRing R] [IsDo
         ≤ ∑ t ∈ S, p.rootMultiplicity t := Finset.sum_le_sum fun t _ => by
       simpa only [Polynomial.eval_X] using
         vanishingMult_le_rootMultiplicity_aeval P (fun _ : Fin 1 => Polynomial.X) t hp_ne
-    _ ≤ p.natDegree := Polynomial.sum_rootMultiplicity_le_natDegree p S
+    _ ≤ p.natDegree := Cslib.ForMathlib.Polynomial.sum_rootMultiplicity_le_natDegree p S
     _ ≤ P.totalDegree := hdeg
 
 private theorem sum_piFinset_snoc_split {R : Type*} {m : ℕ} (S : Finset R)
@@ -1043,7 +1031,8 @@ private theorem sum_vanishingMult_fiber_le {R : Type*} [CommRing R] [IsDomain R]
     _ = S.card * vanishingMult P_lead a' + ∑ b ∈ S, g.rootMultiplicity b := by
       rw [Finset.sum_add_distrib, Finset.sum_const, smul_eq_mul]
     _ ≤ S.card * vanishingMult P_lead a' + dn :=
-      Nat.add_le_add_left ((Polynomial.sum_rootMultiplicity_le_natDegree g S).trans hg_deg) _
+      Nat.add_le_add_left
+        ((Cslib.ForMathlib.Polynomial.sum_rootMultiplicity_le_natDegree g S).trans hg_deg) _
 
 /-- **Extended Schwartz–Zippel lemma with multiplicities** ([DvirKoppartySarafSudan2013];
 extending [Schwartz1980] and [Zippel1979]): over any integral domain `R`, the sum of vanishing
@@ -1255,23 +1244,6 @@ section KakeyaBounds
 @[expose] def IsKakeyaSet {F : Type*} [Field F] {n : ℕ} (K : Finset (Fin n → F)) : Prop :=
   ∀ v : Fin n → F, v ≠ 0 → ∃ a : Fin n → F, ∀ t : F, a + t • v ∈ K
 
-private theorem homogeneousComponent_totalDegree_ne_zero {σ R : Type*} [CommSemiring R]
-    {P : MvPolynomial σ R} (hP : P ≠ 0) :
-    MvPolynomial.homogeneousComponent P.totalDegree P ≠ 0 := by
-  classical
-  obtain ⟨β, hβ_mem, hβ_max⟩ := Finset.exists_max_image P.support
-    (fun s => s.sum (fun _ k => k)) (MvPolynomial.support_nonempty.mpr hP)
-  have hβ_deg : β.degree = P.totalDegree := by
-    refine le_antisymm (MvPolynomial.le_totalDegree hβ_mem) ?_
-    change P.totalDegree ≤ β.sum (fun _ k => k)
-    rw [MvPolynomial.totalDegree, Finset.sup_le_iff]
-    exact fun s hs => hβ_max s hs
-  intro h0
-  have hc := congrArg (fun f : MvPolynomial σ R => f.coeff β) h0
-  rw [MvPolynomial.coeff_homogeneousComponent, ite_eq_left hβ_deg, AddMonoidAlgebra.coeff_zero,
-    Finsupp.zero_apply] at hc
-  exact MvPolynomial.mem_support_iff.mp hβ_mem hc
-
 private theorem kakeya_restrictAffineLine_eq_zero {F : Type*} [Field F] [Fintype F] {n d m ℓ : ℕ}
     {K : Finset (Fin n → F)} (hK : IsKakeyaSet K) {P : MvPolynomial (Fin n) F}
     (hP_deg : P.totalDegree ≤ d) (hP_van : ∀ a ∈ K, VanishesToOrder P a m)
@@ -1301,7 +1273,8 @@ private theorem kakeya_restrictAffineLine_eq_zero {F : Type*} [Field F] [Fintype
           = ∑ _t : F, (m - α.sum (fun _ k => k)) := by
         rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_comm]
       _ ≤ ∑ t : F, g.rootMultiplicity t := Finset.sum_le_sum fun t _ => hroot t
-      _ ≤ g.natDegree := Polynomial.sum_rootMultiplicity_le_natDegree g Finset.univ
+      _ ≤ g.natDegree :=
+        Cslib.ForMathlib.Polynomial.sum_rootMultiplicity_le_natDegree g Finset.univ
   have hg_deg : g.natDegree ≤ d - α.sum (fun _ k => k) :=
     (MvPolynomial.natDegree_restrictAffineLine_le _ _ _).trans
       ((totalDegree_mvHasseDeriv_le α P).trans (Nat.sub_le_sub_right hP_deg _))
@@ -1325,7 +1298,7 @@ theorem false_of_eval_mvHasseDeriv_homogeneousComponent_eq_zero
   set D := P.totalDegree
   set PD := MvPolynomial.homogeneousComponent D P
   have hPD_hom : PD.IsHomogeneous D := MvPolynomial.homogeneousComponent_isHomogeneous D P
-  have hPD_ne : PD ≠ 0 := homogeneousComponent_totalDegree_ne_zero hP_ne
+  have hPD_ne : PD ≠ 0 := MvPolynomial.homogeneousComponent_totalDegree_ne_zero hP_ne
   by_cases hD : D < r
   · obtain ⟨α, hα_mem⟩ := MvPolynomial.support_nonempty.mpr hPD_ne
     have hα_deg : α.sum (fun _ k => k) = D := by
@@ -2005,7 +1978,8 @@ private theorem curveKakeya_vanishes_on_U {F : Type*} [Field F] [Fintype F] [Dec
       have hsum_le : (m - β.sum (fun _ c => c)) * Kx.card ≤ g.natDegree :=
         (by rw [Finset.sum_const, smul_eq_mul, mul_comm] :
             (m - β.sum (fun _ c => c)) * Kx.card = ∑ _y ∈ Kx, (m - β.sum (fun _ c => c))).trans_le
-          ((Finset.sum_le_sum hroot).trans (Polynomial.sum_rootMultiplicity_le_natDegree g Kx))
+          ((Finset.sum_le_sum hroot).trans
+            (Cslib.ForMathlib.Polynomial.sum_rootMultiplicity_le_natDegree g Kx))
       have hg_deg : g.natDegree ≤ (d - β.sum (fun _ c => c)) * (r - 1) :=
         (MvPolynomial.natDegree_aeval_le_mul (fun j => natDegree_lagrangeCurvePoly_le α x j)
           (mvHasseDeriv β P)).trans (Nat.mul_le_mul_right (r - 1)
@@ -2022,7 +1996,7 @@ private theorem curveKakeya_vanishes_on_U {F : Type*} [Field F] [Fintype F] [Dec
       have hβ_le_real : ((β.sum (fun _ c => c) : ℕ) : ℝ) ≤ (ℓ : ℝ) := by exact_mod_cast hβ_le
       nlinarith
     have hev0 := congrArg (fun p => Polynomial.eval (α i₀) p) hg_zero
-    rw [Polynomial.eval_zero, MvPolynomial.eval_polynomial_aeval] at hev0
+    rw [Polynomial.eval_zero, Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval] at hev0
     change MvPolynomial.eval (lagrangeCurveMerger α x (α i₀)) (mvHasseDeriv β P) = 0 at hev0
     rwa [eval_lagrangeCurveMerger_node, hx_i0] at hev0
 

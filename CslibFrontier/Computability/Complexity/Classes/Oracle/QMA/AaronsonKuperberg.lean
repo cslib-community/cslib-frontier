@@ -11,15 +11,17 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.Collapse
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.Separation
 
 /-!
-# Aaronson–Kuperberg Unconditional Quantum-Oracle Separation and Two-Sided Collapse Barrier
+# Quantum-Oracle Separation (Aaronson–Kuperberg) and Two-Sided `QMA` vs `QCMA` Barrier
 
 Combines the unconditional quantum (unitary) oracle separation
 `Cslib.Complexity.exists_QCMAWithUnitaryOracle_ssubset_QMAWithUnitaryOracle`
-(`∃ U, QCMA^U ⊂ QMA^U`, in `Separation.lean`) with the complementary `TQBF` collapse
-`Cslib.Complexity.exists_QMAWithUnitaryOracle_eq_QCMAWithUnitaryOracle`
-(`∃ U, QMA^U = QCMA^U = BQP^U = PSPACE`, in `Collapse.lean`) to establish the two-sided
-quantum-oracle relativization barrier for `QMA` versus `QCMA`
-[Aaronson and Kuperberg][AaronsonKuperberg2007].
+(`∃ U, QCMA^U ⊂ QMA^U`, in `Separation.lean`, formalizing Theorem 1.1 of
+[Aaronson and Kuperberg][AaronsonKuperberg2007]) with the complementary library-original `TQBF`
+collapse `Cslib.Complexity.exists_QMAWithUnitaryOracle_eq_QCMAWithUnitaryOracle`
+(`∃ U, QMA^U = QCMA^U = BQP^U = PSPACE`, in `Collapse.lean`) into a two-sided quantum-oracle
+relativization barrier for `QMA` versus `QCMA`. [Aaronson and Kuperberg][AaronsonKuperberg2007]
+proves only the separation conjunct; the `TQBF` collapse and two-sided barrier packaging are
+library-original.
 
 ## Model and scientific scope
 
@@ -62,10 +64,11 @@ namespace Cslib.Complexity
 
 open Quantum Turing.MultiTapeTM
 
-/-- **Two-Sided Aaronson–Kuperberg Quantum-Oracle Relativization Barrier for `QMA` vs `QCMA`**
-[Aaronson and Kuperberg][AaronsonKuperberg2007]: relative to the `TQBF` unitary
-oracle `languageUnitaryOracle (encQBF '' TQBF)`, `QMA^U = QCMA^U = BQP^U = PSPACE`, whereas
-relative to the diagonalized phase-state reflection oracle `U`, `QCMA^U ⊂ QMA^U`. -/
+/-- **Two-Sided Quantum-Oracle Relativization Barrier for `QMA` vs `QCMA`**: pairs the
+library-original `TQBF` unitary-oracle collapse relative to
+`languageUnitaryOracle (encQBF '' TQBF)` (`QMA^U = QCMA^U = BQP^U = PSPACE`) with the
+unconditional phase-state reflection-oracle separation (`QCMA^U ⊂ QMA^U`, Theorem 1.1 of
+[Aaronson and Kuperberg][AaronsonKuperberg2007]). -/
 theorem aaronson_kuperberg_unitary_oracle_barrier :
     (∃ U : UnitaryOracle,
       QMAWithUnitaryOracle U encBits = QCMAWithUnitaryOracle U encBits ∧

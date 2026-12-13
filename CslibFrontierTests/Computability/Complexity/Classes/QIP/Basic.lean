@@ -443,15 +443,148 @@ example :
     (qipUnitaryValue_hadamardCoinVerifier 4).le
   have hhalf : qipUnitaryValue (halveVerifier (hadamardCoinVerifier 4) (by decide)) ≤
       (1 + Real.sqrt (1 / 2)) / 2 :=
-    halveVerifier_soundness (hadamardCoinVerifier 4) (by decide) (by norm_num) hle
+    halveVerifier_soundness (hadamardCoinVerifier 4) (by decide) hle
   have hsqrt : Real.sqrt (1 / 2 : ℝ) < 1 := by
     rw [Real.sqrt_lt' one_pos]
     norm_num
   have hcomp : qipUnitaryValue (compressToThreeVerifier (hadamardCoinVerifier 4) (by decide)) ≤
       1 - (1 - 1 / 2) / (4 : ℝ) ^ 2 :=
-    (kitaevWatrous_m_to_three (hadamardCoinVerifier 4) (by decide)).2.2
-      (by norm_num) (by norm_num) hle
+    (kitaevWatrous_m_to_three (hadamardCoinVerifier 4) (by decide)).2.2 hle
   refine ⟨hhalf, hhalf.trans_lt (by linarith), hcomp.trans (by norm_num)⟩
+
+/-- External-`module` register-type and `Fintype`/`DecidableEq` reduction checks under ordinary
+imports (no `import all`), including the recursive `m = 4` and `m = 8` branches. -/
+example :
+    CompressedVReg Bool Bool 0 = Bool ∧
+    CompressedMReg Bool Bool 0 = Bool ∧
+    CompressedVReg Bool Bool 1 = Bool ∧
+    CompressedMReg Bool Bool 1 = Bool ∧
+    CompressedVReg Bool Bool 2 = (Bool × Bool) ∧
+    CompressedVReg Bool Bool 3 = Bool ∧
+    CompressedMReg Bool Bool 3 = Bool ∧
+    CompressedVReg Bool Bool 4 = HalveVReg Bool ∧
+    CompressedMReg Bool Bool 4 = HalveMReg Bool Bool ∧
+    CompressedVReg Bool Bool 8 = HalveVReg (HalveVReg Bool) ∧
+    CompressedMReg Bool Bool 8 = HalveMReg (HalveVReg Bool) (HalveMReg Bool Bool) ∧
+    @Fintype.card (HalveVReg Bool) instFintypeHalveVReg = 16 ∧
+    @Fintype.card (HalveMReg Bool Bool) instFintypeHalveMReg = 8 ∧
+    @Fintype.card (CompressedVReg Bool Bool 2) instFintypeCompressedVReg = 4 ∧
+    @Fintype.card (CompressedVReg Bool Bool 3) instFintypeCompressedVReg = 2 ∧
+    @Fintype.card (CompressedMReg Bool Bool 3) instFintypeCompressedMReg = 2 ∧
+    @Fintype.card (CompressedVReg Bool Bool 4) instFintypeCompressedVReg = 16 ∧
+    @Fintype.card (CompressedMReg Bool Bool 4) instFintypeCompressedMReg = 8 :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+example :
+    @decide (((false, true, false, true) : HalveVReg Bool) = (false, false, false, true))
+      (instDecidableEqHalveVReg _ _) = false ∧
+    @decide (((false, true, false) : HalveMReg Bool Bool) = (false, true, false))
+      (instDecidableEqHalveMReg _ _) = true ∧
+    @decide ((true : CompressedVReg Bool Bool 3) = true)
+      (instDecidableEqCompressedVReg (VReg := Bool) (MReg := Bool) (m := 3) _ _) = true ∧
+    @decide ((false : CompressedMReg Bool Bool 3) = false)
+      (instDecidableEqCompressedMReg (VReg := Bool) (MReg := Bool) (m := 3) _ _) = true ∧
+    @decide (((false, true, false, true) : CompressedVReg Bool Bool 4) =
+        (false, false, false, true))
+      (instDecidableEqCompressedVReg (VReg := Bool) (MReg := Bool) (m := 4) _ _) = false ∧
+    @decide (((false, true, false) : CompressedMReg Bool Bool 4) = (false, true, false))
+      (instDecidableEqCompressedMReg (VReg := Bool) (MReg := Bool) (m := 4) _ _) = true ∧
+    @decide (((false, true, false, (false, true, false, true)) : CompressedVReg Bool Bool 8) =
+        (false, true, false, (false, false, false, true)))
+      (instDecidableEqCompressedVReg (VReg := Bool) (MReg := Bool) (m := 8) _ _) = false ∧
+    @decide (((false, (false, true, false, true), (false, true, false)) :
+          CompressedMReg Bool Bool 8) =
+        (false, (false, true, false, true), (false, true, false)))
+      (instDecidableEqCompressedMReg (VReg := Bool) (MReg := Bool) (m := 8) _ _) = true :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- Public verifier-interface checks for `compressToThreeVerifier` on `m ∈ {1, 2, 3}` and
+recursive halving on `m = 4` and `m = 8`, expressed strictly in terms of the input verifiers and
+`halveVerifier`. -/
+example (V₁ : QIPVerifier 1 Bool Bool) (V₂ : QIPVerifier 2 Bool Bool)
+    (V₃ : QIPVerifier 3 Bool Bool) (V₄ : QIPVerifier 4 Bool Bool)
+    (V₈ : QIPVerifier 8 Bool Bool) :
+    (compressToThreeVerifier V₁ (by decide)).v0 = V₁.v0 ∧
+    (compressToThreeVerifier V₁ (by decide)).step ⟨0, by decide⟩ = V₁.step ⟨0, by decide⟩ ∧
+    (compressToThreeVerifier V₁ (by decide)).step ⟨1, by decide⟩ = 1 ∧
+    (compressToThreeVerifier V₂ (by decide)).v0 = (V₂.v0, V₂.m0) ∧
+    ((true, false) ∈ (compressToThreeVerifier V₂ (by decide)).acc ↔ true ∈ V₂.acc) ∧
+    ((compressToThreeVerifier V₂ (by decide)).step ⟨0, by decide⟩ :
+        Matrix (CompressedVReg Bool Bool 2 × CompressedMReg Bool Bool 2)
+          (CompressedVReg Bool Bool 2 × CompressedMReg Bool Bool 2) ℂ)
+        ((false, true), false) ((false, false), true) =
+      (V₂.step ⟨0, by decide⟩ : Matrix _ _ ℂ) (false, false) (false, false) ∧
+    compressToThreeVerifier V₃ (by decide) = V₃ ∧
+    compressToThreeVerifier V₄ (by decide) = halveVerifier V₄ (by decide) ∧
+    compressToThreeVerifier V₈ (by decide) =
+      halveVerifier (halveVerifier V₈ (by decide)) (by decide) := by
+  refine ⟨compressToThreeVerifier_one_v0 V₁ (by decide),
+    compressToThreeVerifier_one_step V₁ (by decide) ⟨0, by decide⟩,
+    compressToThreeVerifier_one_step V₁ (by decide) ⟨1, by decide⟩,
+    compressToThreeVerifier_two_v0 V₂ (by decide),
+    mem_compressToThreeVerifier_two_acc V₂ (by decide) true false,
+    (compressToThreeVerifier_two_step_zero_apply V₂ (by decide)
+      false true false false false true).trans (by simp),
+    compressToThreeVerifier_three V₃ (by decide),
+    (eq_of_heq (compressToThreeVerifier_heq_of_four_le V₄ (by decide))).trans
+      (compressToThreeVerifier_three _ _), ?_⟩
+  have h1 := eq_of_heq (compressToThreeVerifier_heq_of_four_le V₈ (by decide))
+  have h2 := eq_of_heq
+    (compressToThreeVerifier_heq_of_four_le (halveVerifier V₈ (by decide)) (by decide))
+  exact h1.trans (h2.trans (compressToThreeVerifier_three _ _))
+
+/-- Concrete `m = 4` compression-path fixture on `hadamardCoinVerifier 4`: checks initial
+registers, accepting set, and both step-`0` and step-`1` unitary entries of
+`compressToThreeVerifier` against one `halveVerifier` step (catching any replacement of the
+recursive branch with an unrelated verifier). -/
+example :
+    let C := compressToThreeVerifier (hadamardCoinVerifier 4) (by decide)
+    C.v0 = (false, false, false, false) ∧
+    C.m0 = (false, false, false) ∧
+    ((false, true, false, false) : CompressedVReg Bool Bool 4) ∈ C.acc ∧
+    ((false, false, false, true) : CompressedVReg Bool Bool 4) ∉ C.acc ∧
+    (C.step ⟨0, by decide⟩ :
+        Matrix (CompressedVReg Bool Bool 4 × CompressedMReg Bool Bool 4)
+          (CompressedVReg Bool Bool 4 × CompressedMReg Bool Bool 4) ℂ)
+        ((true, false, false, false), (true, false, false))
+        ((false, false, false, false), (false, false, false)) =
+      ((Real.sqrt 2 : ℝ)⁻¹ : ℂ) ∧
+    (C.step ⟨1, by decide⟩ :
+        Matrix (CompressedVReg Bool Bool 4 × CompressedMReg Bool Bool 4)
+          (CompressedVReg Bool Bool 4 × CompressedMReg Bool Bool 4) ℂ)
+        ((true, true, false, true), (false, false, false))
+        ((true, false, false, false), (false, false, false)) =
+      ((Real.sqrt 2 : ℝ)⁻¹ : ℂ) ∧
+    (C.step ⟨1, by decide⟩ :
+        Matrix (CompressedVReg Bool Bool 4 × CompressedMReg Bool Bool 4)
+          (CompressedVReg Bool Bool 4 × CompressedMReg Bool Bool 4) ℂ)
+        ((false, true, false, false), (false, false, false))
+        ((false, false, false, false), (false, false, false)) = 1 := by
+  intro C
+  have hC : C = halveVerifier (hadamardCoinVerifier 4) (by decide) :=
+    (eq_of_heq (compressToThreeVerifier_heq_of_four_le (hadamardCoinVerifier 4) (by decide))).trans
+      (compressToThreeVerifier_three _ _)
+  rw [hC]
+  refine ⟨halveVerifier_v0 (hadamardCoinVerifier 4) (by decide),
+    halveVerifier_m0 (hadamardCoinVerifier 4) (by decide),
+    (mem_halveVerifier_acc (hadamardCoinVerifier 4) (by decide) false true false false).mpr rfl,
+    fun h => Bool.false_ne_true
+      ((mem_halveVerifier_acc (hadamardCoinVerifier 4) (by decide) false false false true).mp h),
+    ?_, ?_, ?_⟩
+  · exact (halveVerifier_step_zero_apply (hadamardCoinVerifier 4) (by decide)
+      true false false false true false false
+      false false false false false false false).trans
+      (by simp [Gate.hadamardMatrix, hadamardCoinVerifier])
+  · exact (halveVerifier_step_succ_apply (hadamardCoinVerifier 4) (by decide)
+      ⟨1, by decide⟩ (by decide)
+      true true false true false false false
+      true false false false false false false).trans
+      (by simp [halveMessages, hadamardCoinVerifier, kronUnitary_coe, hadamardBoolU])
+  · exact (halveVerifier_step_succ_apply (hadamardCoinVerifier 4) (by decide)
+      ⟨1, by decide⟩ (by decide)
+      false true false false false false false
+      false false false false false false false).trans
+      (by simp [hadamardCoinVerifier])
 
 end CslibFrontierTests.Computability.Complexity.Classes.QIP.Parallelization
 

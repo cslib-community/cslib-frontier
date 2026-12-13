@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Complexity.Classes.MIP.ConstraintCheck
 meta import CslibFrontier.Computability.Complexity.Classes.MIP.ConstraintCheck
 import CslibFrontier.Computability.Complexity.Classes.MIP.Correction
 import CslibFrontier.Computability.Complexity.Classes.MIPStar.Defs
+import CslibFrontier.Computability.Complexity.Classes.MIPStar.RE
 import CslibFrontier.Computability.Complexity.Problems.NEXPBoundedAcceptance
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Foundations.Data.MvPolynomial.DisjointVars
@@ -81,12 +82,12 @@ example (x : GraphIsomorphismInstance) :
     (x ∈ GraphNonIsomorphism →
       ∃ P : Fin 2 → Prover Unit,
         1 ≤ acceptProb
-          (WordOracleComp.singleOracle (0 : Fin 2) (GraphNonIsomorphism.verifier x))
+          (FunctionOracleComp.singleOracle (0 : Fin 2) (GraphNonIsomorphism.verifier x))
           (Prover.independent P)) ∧
     (x ∉ GraphNonIsomorphism →
       ∀ P : Fin 2 → Prover Unit,
         acceptProb
-          (WordOracleComp.singleOracle (0 : Fin 2) (GraphNonIsomorphism.verifier x))
+          (FunctionOracleComp.singleOracle (0 : Fin 2) (GraphNonIsomorphism.verifier x))
           (Prover.independent P) ≤ (17 / 32) ^ 2) :=
   ⟨(GraphNonIsomorphism.isInteractiveProof_verifier.isMultiproverProof_singleOracle
       (0 : Fin 2)).complete x,
@@ -132,7 +133,7 @@ example (P : Fin 2 → Prover Unit) :
   rw [Oracularize.acceptProb_roundBits, Oracularize.round, acceptProb_sample_bind]
   simp [Oracularize.checked, acceptProb, Prover.run_pure, OracleComp.interpret_pure, PMF.pure_apply]
 
-private noncomputable def repeatQuery : WordOracleComp Unit Bool := do
+private noncomputable def repeatQuery : FunctionOracleComp Unit Bool := do
   let first ← ProbOracleComp.query ((), [])
   let second ← ProbOracleComp.query ((), [])
   pure (first.headD false != second.headD false)
@@ -287,6 +288,9 @@ example (b : Bool) (bs : List Bool) :
 
 example : (matchNonemptyHead.game encBits []).quantumValue = 0 :=
   matchNonemptyHead.quantumValue_game_eq_zero_of_forall encBits fun _ _ _ => rfl
+
+example (A : Set (List Bool)) (hA : A ∈ NP encBits) : IsRE A encBits :=
+  MIPStar_subset_isRE encBits (NP_subset_MIPStar hA)
 
 end CslibFrontierTests.MIPStar
 end

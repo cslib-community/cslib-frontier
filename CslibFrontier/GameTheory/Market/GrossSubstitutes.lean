@@ -9,17 +9,16 @@ module
 
 public import CslibFrontier.GameTheory.Market.Basic
 public import Mathlib.Analysis.Convex.Basic
+public import Mathlib.Analysis.Convex.Function
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Analysis.ReverseHolder
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.WeightedGeomMean
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.MeanInequalities
+import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
 import Mathlib.Data.Fin.Tuple.Sort
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -83,6 +82,10 @@ Exercises 6.1–6.3:
   **Lemma 6.4** (Arrow–Block–Hurwicz / Arrow–Hurwicz separating hyperplane under WGS).
 * `Cslib.GameTheory.Market.IsWeakGrossSubstitutes.convex_setOf_isWalrasianEquilibrium`:
   **Exercise 6.3** (convexity of the set of positive equilibrium price vectors under WGS).
+* `Cslib.GameTheory.Market.continuous_cobbDouglasUtility`,
+  `Cslib.GameTheory.Market.concaveOn_cobbDouglasUtility`,
+  `Cslib.GameTheory.Market.isLocallyNonsatiated_cobbDouglasUtility`: continuity, concavity, and
+  local nonsatiation of Cobb–Douglas utilities.
 * `Cslib.GameTheory.Market.cobbDouglasDemand_mem_demandSet`,
   `Cslib.GameTheory.Market.demandSet_cobbDouglasUtility_eq`: **Exercise 6.1 (Cobb–Douglas)**
   optimality and uniqueness of Marshallian demand.
@@ -656,6 +659,125 @@ theorem cobbDouglasUtility_smul {α b : G → ℝ} (hα_sum : ∑ g : G, α g = 
   simp only [cobbDouglasUtility, Pi.smul_apply, smul_eq_mul]
   exact Real.prod_mul_rpow_of_sum_eq_one_of_pos hα_sum hc fun g _ => hb g
 
+/-- Continuity of Cobb–Douglas utility `∏ g, b g ^ α g` on `G → ℝ` when `∀ g, 0 ≤ α g`. -/
+theorem continuous_cobbDouglasUtility {α : G → ℝ} (hα : ∀ g, 0 ≤ α g) :
+    Continuous (cobbDouglasUtility α) := by
+  have heq : cobbDouglasUtility α = fun b => ∏ g : G, (b g) ^ (α g) :=
+    funext fun b => cobbDouglasUtility_eq_prod α b
+  rw [heq]
+  exact continuous_finsetProd Finset.univ fun g _ =>
+    (continuous_apply g).rpow_const fun _ => Or.inr (hα g)
+
+private lemma concaveOn_cobbDouglasUtility_zero {α : G → ℝ} {g₀ : G} (hα₀ : 0 < α g₀)
+    {x y : G → ℝ} (hx : ∀ g, 0 ≤ x g) (hy : ∀ g, 0 ≤ y g)
+    {a c : ℝ} (ha : 0 ≤ a) (hc : 0 ≤ c) (hg₀ : a * x g₀ + c * y g₀ = 0) :
+    a * cobbDouglasUtility α x + c * cobbDouglasUtility α y ≤
+      cobbDouglasUtility α (a • x + c • y) := by
+  have hterm_zero : ∀ {t : ℝ} {z : G → ℝ}, t * z g₀ = 0 →
+      t * cobbDouglasUtility α z = 0 := by
+    intro t z htz
+    rcases mul_eq_zero.mp htz with rfl | hz0
+    · exact zero_mul _
+    · rw [cobbDouglasUtility_eq_prod,
+        prod_eq_zero (mem_univ g₀) (by rw [hz0, Real.zero_rpow hα₀.ne']), mul_zero]
+  have hax0 : a * x g₀ = 0 := by linarith [mul_nonneg ha (hx g₀), mul_nonneg hc (hy g₀)]
+  have hcy0 : c * y g₀ = 0 := by linarith [mul_nonneg ha (hx g₀), mul_nonneg hc (hy g₀)]
+  rw [hterm_zero hax0, hterm_zero hcy0, add_zero]
+  exact cobbDouglasUtility_nonneg (α := α) fun g =>
+    add_nonneg (mul_nonneg ha (hx g)) (mul_nonneg hc (hy g))
+
+/-- Concavity of Cobb–Douglas utility `∏ g, b g ^ α g` on the nonnegative orthant when
+`α g ≥ 0` and `∑ g, α g = 1`. -/
+theorem concaveOn_cobbDouglasUtility {α : G → ℝ}
+    (hα_nn : ∀ g, 0 ≤ α g) (hα_sum : ∑ g : G, α g = 1) :
+    ConcaveOn ℝ {b : G → ℝ | ∀ g, 0 ≤ b g} (cobbDouglasUtility α) := by
+  classical
+  refine ⟨fun x hx y hy a c ha hc _ g => add_nonneg (mul_nonneg ha (hx g)) (mul_nonneg hc (hy g)),
+    fun x hx y hy a c ha hc _hac => ?_⟩
+  set S : Finset G := univ.filter (fun g => 0 < α g)
+  have hS_sum : ∑ g ∈ S, α g = 1 := by
+    rw [← hα_sum, ← sum_filter_add_sum_filter_not univ (fun g => 0 < α g) α,
+      sum_eq_zero fun g hg => le_antisymm (not_lt.1 (mem_filter.1 hg).2) (hα_nn g), add_zero]
+  have hprod_eq : ∀ z : G → ℝ, cobbDouglasUtility α z = ∏ g ∈ S, (z g) ^ (α g) := fun z => by
+    rw [cobbDouglasUtility_eq_prod, ← prod_filter_mul_prod_filter_not univ (fun g => 0 < α g),
+      prod_eq_one (s := univ.filter fun g => ¬ 0 < α g) fun g hg => by
+        rw [le_antisymm (not_lt.1 (mem_filter.1 hg).2) (hα_nn g), Real.rpow_zero], mul_one]
+  let w : G → ℝ := a • x + c • y
+  have hw_nn : ∀ g, 0 ≤ w g := fun g => add_nonneg (mul_nonneg ha (hx g)) (mul_nonneg hc (hy g))
+  by_cases hzero : ∃ g₀ ∈ S, w g₀ = 0
+  · obtain ⟨g₀, hg₀S, hg₀⟩ := hzero
+    simpa only [smul_eq_mul] using
+      concaveOn_cobbDouglasUtility_zero (mem_filter.1 hg₀S).2 hx hy ha hc hg₀
+  · push Not at hzero
+    have hw_pos : ∀ g ∈ S, 0 < w g := fun g hg => lt_of_le_of_ne (hw_nn g) (Ne.symm (hzero g hg))
+    have hW_pos : 0 < cobbDouglasUtility α w := by
+      rw [hprod_eq w]
+      exact prod_pos fun g hg => Real.rpow_pos_of_pos (hw_pos g hg) (α g)
+    have hle_div : ∀ {z : G → ℝ}, (∀ g, 0 ≤ z g) →
+        cobbDouglasUtility α z / cobbDouglasUtility α w ≤ ∑ g ∈ S, α g * (z g / w g) :=
+      fun {z} hz => by
+        have hgm := Real.geom_mean_le_arith_mean_weighted S α (fun g => z g / w g)
+          (fun g _ => hα_nn g) hS_sum fun g hg => div_nonneg (hz g) (hw_pos g hg).le
+        have hprod : ∏ g ∈ S, (z g / w g) ^ α g =
+            cobbDouglasUtility α z / cobbDouglasUtility α w := by
+          rw [hprod_eq z, hprod_eq w]
+          exact Real.prod_div_rpow (fun g _ => hz g) fun g hg => (hw_pos g hg).le
+        exact hprod ▸ hgm
+    have hle_sum : a * (cobbDouglasUtility α x / cobbDouglasUtility α w) +
+        c * (cobbDouglasUtility α y / cobbDouglasUtility α w) ≤ 1 := by
+      calc a * (cobbDouglasUtility α x / cobbDouglasUtility α w) +
+            c * (cobbDouglasUtility α y / cobbDouglasUtility α w)
+          ≤ a * ∑ g ∈ S, α g * (x g / w g) + c * ∑ g ∈ S, α g * (y g / w g) :=
+              add_le_add (mul_le_mul_of_nonneg_left (hle_div hx) ha)
+                (mul_le_mul_of_nonneg_left (hle_div hy) hc)
+        _ = ∑ g ∈ S, α g * ((a * x g + c * y g) / w g) := by
+            simp only [mul_sum, ← sum_add_distrib]
+            exact sum_congr rfl fun g _ => by ring
+        _ = ∑ g ∈ S, α g * 1 := sum_congr rfl fun g hg => by
+            rw [show (a * x g + c * y g) / w g = w g / w g from rfl, div_self (hw_pos g hg).ne']
+        _ = 1 := by simpa only [mul_one] using hS_sum
+    have hmul := (mul_le_mul_iff_left₀ hW_pos).mpr hle_sum
+    have hdiv_eq : cobbDouglasUtility α w *
+        (a * (cobbDouglasUtility α x / cobbDouglasUtility α w) +
+          c * (cobbDouglasUtility α y / cobbDouglasUtility α w)) =
+        a * cobbDouglasUtility α x + c * cobbDouglasUtility α y := by
+      field_simp [hW_pos.ne']
+    rw [mul_comm _ (cobbDouglasUtility α w), hdiv_eq, one_mul] at hmul
+    simpa only [smul_eq_mul] using hmul
+
+/-- Local nonsatiation of Cobb–Douglas utility `∏ g, b g ^ α g` when `∀ g, 0 ≤ α g` and at least
+one good has strictly positive exponent (`∃ g, 0 < α g`). -/
+theorem isLocallyNonsatiated_cobbDouglasUtility {α : G → ℝ}
+    (hα : ∀ g, 0 ≤ α g) (hpos : ∃ g : G, 0 < α g) :
+    IsLocallyNonsatiated (cobbDouglasUtility α) := by
+  classical
+  obtain ⟨g₀, hg₀⟩ := hpos
+  intro b hb ε hε
+  let b' : G → ℝ := fun g => b g + ε / 2
+  have hb'_nn : ∀ g, 0 ≤ b' g := fun g => add_nonneg (hb g) (half_pos hε).le
+  have hle_coord : ∀ g, b g ^ α g ≤ b' g ^ α g := fun g =>
+    Real.rpow_le_rpow (hb g) (lt_add_of_pos_right (b g) (half_pos hε)).le (hα g)
+  have hlt_g₀ : b g₀ ^ α g₀ < b' g₀ ^ α g₀ :=
+    Real.rpow_lt_rpow (hb g₀) (lt_add_of_pos_right (b g₀) (half_pos hε)) hg₀
+  have hlt_prod : cobbDouglasUtility α b < cobbDouglasUtility α b' := by
+    simp only [cobbDouglasUtility_eq_prod]
+    rw [← mul_prod_erase univ (fun g => b g ^ α g) (mem_univ g₀),
+      ← mul_prod_erase univ (fun g => b' g ^ α g) (mem_univ g₀)]
+    have hprod_le : ∏ g ∈ univ.erase g₀, b g ^ α g ≤ ∏ g ∈ univ.erase g₀, b' g ^ α g :=
+      Finset.prod_le_prod₀ (fun k _ => Real.rpow_nonneg (hb k) (α k))
+        fun k _ => hle_coord k
+    calc b g₀ ^ α g₀ * ∏ g ∈ univ.erase g₀, b g ^ α g
+        ≤ b g₀ ^ α g₀ * ∏ g ∈ univ.erase g₀, b' g ^ α g :=
+          mul_le_mul_of_nonneg_left hprod_le (Real.rpow_nonneg (hb g₀) (α g₀))
+      _ < b' g₀ ^ α g₀ * ∏ g ∈ univ.erase g₀, b' g ^ α g :=
+          mul_lt_mul_of_pos_right hlt_g₀
+            (prod_pos fun g _ =>
+              Real.rpow_pos_of_pos (add_pos_of_nonneg_of_pos (hb g) (half_pos hε)) _)
+  refine ⟨b', hb'_nn, fun g => ?_, hlt_prod⟩
+  dsimp [b']
+  rw [add_sub_cancel_left, abs_of_pos (half_pos hε)]
+  exact half_lt_self hε
+
 /-- Explicit **Cobb–Douglas Marshallian demand** `α g * m / p g` ([CodenottiVaradarajan2007],
 Section 6.1.5, p. 139; Exercise 6.1, p. 158): a Cobb–Douglas consumer spends fraction `α g` of
 budget `m` on good `g`. -/
@@ -978,6 +1100,20 @@ theorem cesUtility_nonneg {α b : G → ℝ} (hα : ∀ g, 0 ≤ α g) (ρ : ℝ
   · exact le_rfl
   · exact Real.rpow_nonneg (sum_nonneg fun g _ => mul_nonneg (hα g) (Real.rpow_nonneg (hb g) ρ)) _
 
+/-- Normalization denominator `∑ k, (α k) ^ (1 / (1 - ρ)) * (p k) ^ (- ρ / (1 - ρ))`
+in `cesDemand`. -/
+private noncomputable def cesDemandDenom (α : G → ℝ) (ρ : ℝ) (p : G → ℝ) : ℝ :=
+  ∑ k : G, (α k) ^ (1 / (1 - ρ)) * (p k) ^ (- ρ / (1 - ρ))
+
+private theorem cesDemandDenom_eq (α : G → ℝ) (ρ : ℝ) (p : G → ℝ) :
+    cesDemandDenom α ρ p = ∑ k : G, (α k) ^ (1 / (1 - ρ)) * (p k) ^ (- ρ / (1 - ρ)) := by
+  rfl
+
+private theorem cesDemandDenom_pos [Nonempty G] {α p : G → ℝ} (ρ : ℝ)
+    (hα : ∀ g, 0 < α g) (hp : ∀ g, 0 < p g) : 0 < cesDemandDenom α ρ p :=
+  sum_pos (fun k _ => mul_pos (Real.rpow_pos_of_pos (hα k) _) (Real.rpow_pos_of_pos (hp k) _))
+    univ_nonempty
+
 /-- Explicit **CES Marshallian demand** formula `(6.7)` ([CodenottiVaradarajan2007], Section 6.4.2,
 p. 149; Exercise 6.1, p. 158):
 `x_g(p, m) = (α_g / p_g)^{1 / (1 - ρ)} * m / ∑_k α_k^{1 / (1 - ρ)} p_k^{- ρ / (1 - ρ)}`. -/
@@ -990,20 +1126,22 @@ noncomputable def cesDemand (α : G → ℝ) (ρ : ℝ) (p : G → ℝ) (m : ℝ
       ((α g) ^ (1 / (1 - ρ)) / (p g) ^ (1 / (1 - ρ))) *
         (m / ∑ k : G, (α k) ^ (1 / (1 - ρ)) * (p k) ^ (- ρ / (1 - ρ))) := by rfl
 
+private theorem cesDemand_apply_denom (α : G → ℝ) (ρ : ℝ) (p : G → ℝ) (m : ℝ) (g : G) :
+    cesDemand α ρ p m g =
+      ((α g) ^ (1 / (1 - ρ)) / (p g) ^ (1 / (1 - ρ))) * (m / cesDemandDenom α ρ p) := by
+  rw [cesDemand_apply, cesDemandDenom_eq]
+
 theorem expenditure_cesDemand [Nonempty G] {α p : G → ℝ} {ρ : ℝ}
     (hα : ∀ g, 0 < α g) (hρ_lt : ρ < 1) (hp : ∀ g, 0 < p g) (m : ℝ) :
     expenditure p (cesDemand α ρ p m) = m := by
   have h10 : 1 - ρ ≠ 0 := by linarith
-  set D : ℝ := ∑ k : G, (α k) ^ (1 / (1 - ρ)) * (p k) ^ (- ρ / (1 - ρ))
-  have hD_pos : 0 < D := sum_pos
-    (fun k _ => mul_pos (Real.rpow_pos_of_pos (hα k) _) (Real.rpow_pos_of_pos (hp k) _))
-    univ_nonempty
+  set D : ℝ := cesDemandDenom α ρ p
+  have hD_pos : 0 < D := cesDemandDenom_pos ρ hα hp
   rw [expenditure_eq_sum]
   have hterm : ∀ g : G, p g * cesDemand α ρ p m g =
       ((α g) ^ (1 / (1 - ρ)) * (p g) ^ (- ρ / (1 - ρ))) * (m / D) := by
     intro g
-    simp only [cesDemand_apply]
-    change p g * (((α g) ^ (1 / (1 - ρ)) / (p g) ^ (1 / (1 - ρ))) * (m / D)) = _
+    rw [cesDemand_apply_denom]
     have hp_pow : p g / (p g) ^ (1 / (1 - ρ)) = (p g) ^ (- ρ / (1 - ρ)) :=
       calc p g / (p g) ^ (1 / (1 - ρ))
           = (p g) ^ (1 - 1 / (1 - ρ)) := by rw [Real.rpow_sub (hp g), Real.rpow_one]
@@ -1016,8 +1154,102 @@ theorem expenditure_cesDemand [Nonempty G] {α p : G → ℝ} {ρ : ℝ}
           (α g) ^ (1 / (1 - ρ)) * (p g / (p g) ^ (1 / (1 - ρ))) * (m / D) := by ring
       _ = ((α g) ^ (1 / (1 - ρ)) * (p g) ^ (- ρ / (1 - ρ))) * (m / D) := by rw [hp_pow]
   simp_rw [hterm, ← sum_mul]
-  change D * (m / D) = m
+  rw [← cesDemandDenom_eq]
   exact mul_div_cancel₀ m hD_pos.ne'
+
+/-- Exact CES indirect utility `cesUtility α ρ (cesDemand α ρ p m) = m * D ^ ((1 - ρ) / ρ)`
+for `0 < α`, `ρ < 1`, `ρ ≠ 0`, `0 < p`, and `0 < m` (`D = cesDemandDenom α ρ p`). -/
+private theorem cesUtility_cesDemand [Nonempty G] {α p : G → ℝ} {ρ m : ℝ}
+    (hα : ∀ g, 0 < α g) (hρ_lt : ρ < 1) (hρ_ne : ρ ≠ 0) (hp : ∀ g, 0 < p g) (hm : 0 < m) :
+    cesUtility α ρ (cesDemand α ρ p m) = m * (cesDemandDenom α ρ p) ^ ((1 - ρ) / ρ) := by
+  set D : ℝ := cesDemandDenom α ρ p
+  have hD_pos : 0 < D := cesDemandDenom_pos ρ hα hp
+  have h1ρ_pos : 0 < 1 - ρ := by linarith
+  have hx_pos : ∀ g, 0 < cesDemand α ρ p m g := fun g =>
+    mul_pos (div_pos (Real.rpow_pos_of_pos (hα g) _) (Real.rpow_pos_of_pos (hp g) _))
+      (div_pos hm hD_pos)
+  rw [cesUtility_of_bundle_pos α ρ hx_pos]
+  have hterm : ∀ g : G, α g * (cesDemand α ρ p m g) ^ ρ =
+      ((α g) ^ (1 / (1 - ρ)) * (p g) ^ (- ρ / (1 - ρ))) * (m / D) ^ ρ := by
+    intro g
+    have hαg := hα g
+    have hpg := hp g
+    have hmD : 0 < m / D := div_pos hm hD_pos
+    rw [cesDemand_apply_denom,
+      Real.mul_rpow (div_nonneg (Real.rpow_nonneg hαg.le _) (Real.rpow_nonneg hpg.le _)) hmD.le,
+      Real.div_rpow (Real.rpow_nonneg hαg.le _) (Real.rpow_nonneg hpg.le _),
+      ← Real.rpow_mul hαg.le, ← Real.rpow_mul hpg.le]
+    have h1 : α g * (α g) ^ (1 / (1 - ρ) * ρ) = (α g) ^ (1 / (1 - ρ)) :=
+      calc α g * (α g) ^ (1 / (1 - ρ) * ρ) = (α g) ^ (1 + 1 / (1 - ρ) * ρ) := by
+            rw [Real.rpow_add hαg, Real.rpow_one]
+        _ = (α g) ^ (1 / (1 - ρ)) := by
+            congr 1
+            field_simp [h1ρ_pos.ne']
+            ring
+    have h2 : ((p g) ^ (1 / (1 - ρ) * ρ))⁻¹ = (p g) ^ (- ρ / (1 - ρ)) := by
+      rw [← Real.rpow_neg hpg.le, one_div_mul_eq_div, neg_div]
+    calc α g * (((α g) ^ (1 / (1 - ρ) * ρ) / (p g) ^ (1 / (1 - ρ) * ρ)) * (m / D) ^ ρ) =
+          (α g * (α g) ^ (1 / (1 - ρ) * ρ) * ((p g) ^ (1 / (1 - ρ) * ρ))⁻¹) * (m / D) ^ ρ := by
+          rw [div_eq_mul_inv]
+          ring
+      _ = ((α g) ^ (1 / (1 - ρ)) * (p g) ^ (- ρ / (1 - ρ))) * (m / D) ^ ρ := by rw [h1, h2]
+  simp_rw [hterm, ← sum_mul]
+  rw [← cesDemandDenom_eq,
+    Real.mul_rpow hD_pos.le (Real.rpow_nonneg (div_pos hm hD_pos).le _),
+    ← Real.rpow_mul (div_pos hm hD_pos).le, mul_one_div_cancel hρ_ne, Real.rpow_one]
+  have hD_exp : D ^ (1 / ρ) * D⁻¹ = D ^ ((1 - ρ) / ρ) := by
+    rw [← Real.rpow_neg_one D, ← Real.rpow_add hD_pos]
+    congr 1
+    field_simp [hρ_ne]
+    ring
+  calc D ^ (1 / ρ) * (m / D) = m * (D ^ (1 / ρ) * D⁻¹) := by ring
+    _ = m * D ^ ((1 - ρ) / ρ) := by rw [hD_exp]
+
+private theorem cesUtility_le_cesDemand_of_pos_bundle [Nonempty G] {α p b : G → ℝ} {ρ m : ℝ}
+    (hα : ∀ g, 0 < α g) (hρ_lt : ρ < 1) (hρ_ne : ρ ≠ 0) (hp : ∀ g, 0 < p g)
+    (hb : IsBudgetFeasible p m b)
+    (hf_nn : ∀ g, 0 ≤ (α g) ^ (1 / ρ) * b g)
+    (hk_pos : ∀ g, 0 < p g * (α g) ^ (-(1 / ρ)))
+    (hrh : Cslib.lpNorm ρ (fun g => (α g) ^ (1 / ρ) * b g) *
+        Cslib.lpNorm (ρ / (ρ - 1)) (fun g => p g * (α g) ^ (-(1 / ρ))) ≤
+      𝔼 g, ((α g) ^ (1 / ρ) * b g) * (p g * (α g) ^ (-(1 / ρ)))) :
+    (∑ g : G, α g * (b g) ^ ρ) ^ (1 / ρ) ≤ m * (cesDemandDenom α ρ p) ^ ((1 - ρ) / ρ) := by
+  set D := cesDemandDenom α ρ p
+  have hD_pos : 0 < D := cesDemandDenom_pos ρ hα hp
+  have hN : (0 : ℝ) < Fintype.card G := Nat.cast_pos.2 Fintype.card_pos
+  have hρ1_ne : ρ - 1 ≠ 0 := by linarith
+  have h1ρ_ne : 1 - ρ ≠ 0 := by linarith
+  have hfk : ∀ g, ((α g) ^ (1 / ρ) * b g) * (p g * (α g) ^ (-(1 / ρ))) = p g * b g := fun g => by
+    rw [Real.rpow_neg (hα g).le, mul_comm (p g), ← mul_assoc, mul_right_comm _ (b g),
+      mul_inv_cancel₀ (Real.rpow_pos_of_pos (hα g) _).ne', one_mul, mul_comm]
+  have hf_pow : ∀ g, ((α g) ^ (1 / ρ) * b g) ^ ρ = α g * (b g) ^ ρ := fun g => by
+    rw [Real.mul_rpow (Real.rpow_nonneg (hα g).le _) (hb.1 g),
+      ← Real.rpow_mul (hα g).le, one_div_mul_cancel hρ_ne, Real.rpow_one]
+  have hk_pow : ∀ g, (p g * (α g) ^ (-(1 / ρ))) ^ (ρ / (ρ - 1)) =
+      (α g) ^ (1 / (1 - ρ)) * (p g) ^ (-ρ / (1 - ρ)) := fun g => by
+    rw [Real.mul_rpow (hp g).le (Real.rpow_nonneg (hα g).le _),
+      ← Real.rpow_mul (hα g).le, mul_comm ((p g) ^ _)]
+    congr 1 <;> congr 1 <;> field_simp [hρ_ne, hρ1_ne, h1ρ_ne] <;> ring
+  rw [Cslib.lpNorm_of_nonneg ρ hf_nn,
+    Cslib.lpNorm_of_nonneg (ρ / (ρ - 1)) (fun g => (hk_pos g).le)] at hrh
+  simp only [expect_eq_sum_div_card, card_univ, hf_pow, hk_pow, hfk] at hrh
+  set A := ∑ g : G, α g * (b g) ^ ρ
+  change (A / (Fintype.card G : ℝ)) ^ ρ⁻¹ * (D / (Fintype.card G : ℝ)) ^ (ρ / (ρ - 1))⁻¹ ≤
+    (∑ i : G, p i * b i) / (Fintype.card G : ℝ) at hrh
+  have hA_nn : 0 ≤ A := sum_nonneg fun g _ => mul_nonneg (hα g).le (Real.rpow_nonneg (hb.1 g) _)
+  rw [Real.div_rpow hA_nn hN.le, Real.div_rpow hD_pos.le hN.le,
+    div_mul_div_comm, ← Real.rpow_add hN] at hrh
+  have hexp1 : ρ⁻¹ + (ρ / (ρ - 1))⁻¹ = 1 := by
+    field_simp [hρ_ne, hρ1_ne]
+    ring
+  rw [hexp1, Real.rpow_one, div_le_div_iff_of_pos_right hN, ← expenditure_eq_sum] at hrh
+  have hD_inv : (D ^ (ρ / (ρ - 1))⁻¹)⁻¹ = D ^ ((1 - ρ) / ρ) := by
+    rw [← Real.rpow_neg hD_pos.le]
+    congr 1
+    field_simp [hρ_ne, hρ1_ne]
+    ring
+  rw [one_div, ← hD_inv, le_mul_inv_iff₀ (Real.rpow_pos_of_pos hD_pos _)]
+  exact hrh.trans hb.2
 
 /-- **NRTV Exercise 6.1 (CES demand optimality, Equation `(6.7)`)** ([CodenottiVaradarajan2007],
 Section 6.4.2, p. 149 and Exercise 6.1, p. 158): for strictly positive utility weights `α > 0`,
@@ -1026,117 +1258,24 @@ vector `cesDemand α ρ p m` belongs to `demandSet (cesUtility α ρ) p m`. -/
 theorem cesDemand_mem_demandSet [Nonempty G] {α p : G → ℝ} {ρ m : ℝ}
     (hα : ∀ g, 0 < α g) (hρ_lt : ρ < 1) (hρ_ne : ρ ≠ 0) (hp : ∀ g, 0 < p g) (hm : 0 ≤ m) :
     cesDemand α ρ p m ∈ demandSet (cesUtility α ρ) p m := by
-  set D : ℝ := ∑ k : G, (α k) ^ (1 / (1 - ρ)) * (p k) ^ (- ρ / (1 - ρ))
-  have hD_pos : 0 < D := sum_pos
-    (fun k _ => mul_pos (Real.rpow_pos_of_pos (hα k) _) (Real.rpow_pos_of_pos (hp k) _))
-    univ_nonempty
+  have hD_pos : 0 < cesDemandDenom α ρ p := cesDemandDenom_pos ρ hα hp
   set xStar := cesDemand α ρ p m
-  have hx_nn : ∀ g, 0 ≤ xStar g := fun g =>
-    mul_nonneg
-      (div_nonneg (Real.rpow_nonneg (hα g).le _) (Real.rpow_nonneg (hp g).le _))
+  have hx_nn : ∀ g, 0 ≤ xStar g := fun g => by
+    rw [show xStar g = _ from cesDemand_apply_denom α ρ p m g]
+    exact mul_nonneg (div_nonneg (Real.rpow_nonneg (hα g).le _) (Real.rpow_nonneg (hp g).le _))
       (div_nonneg hm hD_pos.le)
   have hx_exp : expenditure p xStar = m := expenditure_cesDemand hα hρ_lt hp m
   rw [mem_demandSet]
   refine ⟨⟨hx_nn, hx_exp.le⟩, fun b hb => ?_⟩
-  have h1ρ_pos : 0 < 1 - ρ := by linarith
-  have hρ1_ne : ρ - 1 ≠ 0 := by linarith
   rcases eq_or_lt_of_le hm with rfl | hm_pos
   · have hx0 : xStar = 0 := funext fun g => by simp [xStar, cesDemand_apply]
     rw [hb.eq_zero_of_zero hp, hx0]
-  · -- First evaluate `cesUtility α ρ xStar = m * D ^ ((1 - ρ) / ρ)`.
-    have hx_pos : ∀ g, 0 < xStar g := fun g =>
-      mul_pos
-        (div_pos (Real.rpow_pos_of_pos (hα g) _) (Real.rpow_pos_of_pos (hp g) _))
-        (div_pos hm_pos hD_pos)
-    have hux : cesUtility α ρ xStar = m * D ^ ((1 - ρ) / ρ) := by
-      rw [cesUtility_of_bundle_pos α ρ hx_pos]
-      have hterm : ∀ g : G, α g * (xStar g) ^ ρ =
-          ((α g) ^ (1 / (1 - ρ)) * (p g) ^ (- ρ / (1 - ρ))) * (m / D) ^ ρ := by
-        intro g
-        have hαg := hα g
-        have hpg := hp g
-        have hmD : 0 < m / D := div_pos hm_pos hD_pos
-        dsimp only [xStar]
-        rw [cesDemand_apply,
-          Real.mul_rpow
-            (div_nonneg (Real.rpow_nonneg hαg.le _) (Real.rpow_nonneg hpg.le _)) hmD.le,
-          Real.div_rpow (Real.rpow_nonneg hαg.le _) (Real.rpow_nonneg hpg.le _),
-          ← Real.rpow_mul hαg.le, ← Real.rpow_mul hpg.le]
-        have hα_pow : α g * ((α g) ^ (1 / (1 - ρ) * ρ) / (p g) ^ (1 / (1 - ρ) * ρ)) =
-            (α g) ^ (1 / (1 - ρ)) * (p g) ^ (- ρ / (1 - ρ)) := by
-          have h1 : α g * (α g) ^ (1 / (1 - ρ) * ρ) = (α g) ^ (1 / (1 - ρ)) :=
-            calc
-              α g * (α g) ^ (1 / (1 - ρ) * ρ) = (α g) ^ (1 + 1 / (1 - ρ) * ρ) := by
-                rw [Real.rpow_add hαg, Real.rpow_one]
-              _ = (α g) ^ (1 / (1 - ρ)) := by
-                congr 1
-                field_simp [h1ρ_pos.ne']
-                ring
-          have h2 : ((p g) ^ (1 / (1 - ρ) * ρ))⁻¹ = (p g) ^ (- ρ / (1 - ρ)) := by
-            rw [← Real.rpow_neg hpg.le, one_div_mul_eq_div, neg_div]
-          rw [div_eq_mul_inv, ← mul_assoc, h1, h2]
-        calc
-          α g * (((α g) ^ (1 / (1 - ρ) * ρ) / (p g) ^ (1 / (1 - ρ) * ρ)) * (m / D) ^ ρ) =
-              (α g * ((α g) ^ (1 / (1 - ρ) * ρ) / (p g) ^ (1 / (1 - ρ) * ρ))) * (m / D) ^ ρ := by
-            ring
-          _ = ((α g) ^ (1 / (1 - ρ)) * (p g) ^ (- ρ / (1 - ρ))) * (m / D) ^ ρ := by rw [hα_pow]
-      simp_rw [hterm, ← sum_mul]
-      change (D * (m / D) ^ ρ) ^ (1 / ρ) = m * D ^ ((1 - ρ) / ρ)
-      rw [Real.mul_rpow hD_pos.le (Real.rpow_nonneg (div_pos hm_pos hD_pos).le _),
-        ← Real.rpow_mul (div_pos hm_pos hD_pos).le, mul_one_div_cancel hρ_ne, Real.rpow_one]
-      have hD_exp : D ^ (1 / ρ) * D⁻¹ = D ^ ((1 - ρ) / ρ) := by
-        rw [← Real.rpow_neg_one D, ← Real.rpow_add hD_pos]
-        congr 1
-        field_simp [hρ_ne]
-        ring
-      calc D ^ (1 / ρ) * (m / D) = m * (D ^ (1 / ρ) * D⁻¹) := by ring
-        _ = m * D ^ ((1 - ρ) / ρ) := by rw [hD_exp]
-    -- Now bound `cesUtility α ρ b ≤ m * D ^ ((1 - ρ) / ρ)` via ReverseHolder!
+  · have hux : cesUtility α ρ xStar = m * (cesDemandDenom α ρ p) ^ ((1 - ρ) / ρ) :=
+      cesUtility_cesDemand hα hρ_lt hρ_ne hp hm_pos
     let f : G → ℝ := fun g => (α g) ^ (1 / ρ) * b g
-    let k : G → ℝ := fun g => p g * (α g) ^ (- (1 / ρ))
-    have hf_nn : ∀ g, 0 ≤ f g := fun g =>
-      mul_nonneg (Real.rpow_nonneg (hα g).le _) (hb.1 g)
-    have hk_pos : ∀ g, 0 < k g := fun g =>
-      mul_pos (hp g) (Real.rpow_pos_of_pos (hα g) _)
-    have hfk : ∀ g, f g * k g = p g * b g := fun g => by
-      dsimp only [f, k]
-      rw [Real.rpow_neg (hα g).le, mul_comm (p g), ← mul_assoc, mul_right_comm _ (b g),
-        mul_inv_cancel₀ (Real.rpow_pos_of_pos (hα g) _).ne', one_mul, mul_comm]
-    have hf_pow : ∀ g, (f g) ^ ρ = α g * (b g) ^ ρ := fun g => by
-      dsimp only [f]
-      rw [Real.mul_rpow (Real.rpow_nonneg (hα g).le _) (hb.1 g),
-        ← Real.rpow_mul (hα g).le, one_div_mul_cancel hρ_ne, Real.rpow_one]
-    have hk_pow : ∀ g, (k g) ^ (ρ / (ρ - 1)) =
-        (α g) ^ (1 / (1 - ρ)) * (p g) ^ (- ρ / (1 - ρ)) := fun g => by
-      dsimp only [k]
-      rw [Real.mul_rpow (hp g).le (Real.rpow_nonneg (hα g).le _),
-        ← Real.rpow_mul (hα g).le, mul_comm ((p g) ^ _)]
-      congr 1 <;> congr 1 <;> field_simp [hρ_ne, hρ1_ne, h1ρ_pos.ne'] <;> ring
-    have hfinish :
-        Cslib.lpNorm ρ f * Cslib.lpNorm (ρ / (ρ - 1)) k ≤ 𝔼 g, f g * k g →
-        (∑ g : G, α g * (b g) ^ ρ) ^ (1 / ρ) ≤ m * D ^ ((1 - ρ) / ρ) := by
-      intro hrh
-      have hN : (0 : ℝ) < Fintype.card G := Nat.cast_pos.2 Fintype.card_pos
-      rw [Cslib.lpNorm_of_nonneg ρ hf_nn,
-        Cslib.lpNorm_of_nonneg (ρ / (ρ - 1)) (fun g => (hk_pos g).le)] at hrh
-      simp only [expect_eq_sum_div_card, card_univ, hf_pow, hk_pow, hfk] at hrh
-      set A := ∑ g : G, α g * (b g) ^ ρ
-      change (A / (Fintype.card G : ℝ)) ^ ρ⁻¹ *
-        (D / (Fintype.card G : ℝ)) ^ (ρ / (ρ - 1))⁻¹ ≤
-        (∑ i : G, p i * b i) / (Fintype.card G : ℝ) at hrh
-      have hA_nn : 0 ≤ A := sum_nonneg fun g _ =>
-        mul_nonneg (hα g).le (Real.rpow_nonneg (hb.1 g) _)
-      rw [Real.div_rpow hA_nn hN.le, Real.div_rpow hD_pos.le hN.le,
-        div_mul_div_comm, ← Real.rpow_add hN] at hrh
-      have hexp1 : ρ⁻¹ + (ρ / (ρ - 1))⁻¹ = 1 := by field_simp [hρ_ne, hρ1_ne]; ring
-      rw [hexp1, Real.rpow_one, div_le_div_iff_of_pos_right hN, ← expenditure_eq_sum] at hrh
-      have hD_inv : (D ^ (ρ / (ρ - 1))⁻¹)⁻¹ = D ^ ((1 - ρ) / ρ) := by
-        rw [← Real.rpow_neg hD_pos.le]
-        congr 1
-        field_simp [hρ_ne, hρ1_ne]
-        ring
-      rw [one_div, ← hD_inv, le_mul_inv_iff₀ (Real.rpow_pos_of_pos hD_pos _)]
-      exact hrh.trans hb.2
+    let k : G → ℝ := fun g => p g * (α g) ^ (-(1 / ρ))
+    have hf_nn : ∀ g, 0 ≤ f g := fun g => mul_nonneg (Real.rpow_nonneg (hα g).le _) (hb.1 g)
+    have hk_pos : ∀ g, 0 < k g := fun g => mul_pos (hp g) (Real.rpow_pos_of_pos (hα g) _)
     rcases lt_or_gt_of_ne hρ_ne with hρ_neg | hρ_pos
     · by_cases hex_le0 : ∃ g : G, b g ≤ 0
       · rw [cesUtility_of_neg_of_exists_nonpos α hρ_neg hex_le0]
@@ -1145,10 +1284,11 @@ theorem cesDemand_mem_demandSet [Nonempty G] {α p : G → ℝ} {ρ m : ℝ}
         have hf_pos : ∀ g, 0 < f g := fun g =>
           mul_pos (Real.rpow_pos_of_pos (hα g) _) (hex_le0 g)
         rw [cesUtility_of_bundle_pos α ρ hex_le0, hux]
-        exact hfinish (Cslib.lpNorm_mul_lpNorm_le_expect_mul_of_neg hρ_neg hf_pos
-          fun g => (hk_pos g).le)
+        exact cesUtility_le_cesDemand_of_pos_bundle hα hρ_lt hρ_ne hp hb hf_nn hk_pos
+          (Cslib.lpNorm_mul_lpNorm_le_expect_mul_of_neg hρ_neg hf_pos fun g => (hk_pos g).le)
     · rw [cesUtility_of_pos_exp hρ_pos b, hux]
-      exact hfinish (Cslib.lpNorm_mul_lpNorm_le_expect_mul_of_pos hρ_pos hρ_lt hf_nn hk_pos)
+      exact cesUtility_le_cesDemand_of_pos_bundle hα hρ_lt hρ_ne hp hb hf_nn hk_pos
+        (Cslib.lpNorm_mul_lpNorm_le_expect_mul_of_pos hρ_pos hρ_lt hf_nn hk_pos)
 
 /-- In the **substitutes CES regime `0 < ρ < 1`** ([CodenottiVaradarajan2007], Section 6.1.5,
 p. 139), the individual excess demand `p ↦ cesDemand α ρ p (expenditure p w) - w` of a CES trader
@@ -1158,21 +1298,17 @@ theorem isWeakGrossSubstitutes_cesExcessDemand [Nonempty G] {α w : G → ℝ} {
     IsWeakGrossSubstitutes (fun p g => cesDemand α ρ p (expenditure p w) g - w g) := by
   refine IsWeakGrossSubstitutes.sub_const (fun p p' hp hle g hfg => ?_) w
   have hp' : ∀ k, 0 < p' k := fun k => lt_of_lt_of_le (hp k) (hle k)
-  simp only [cesDemand_apply, hfg]
+  simp only [cesDemand_apply_denom, hfg]
   have hfac_nn : 0 ≤ (α g) ^ (1 / (1 - ρ)) / (p g) ^ (1 / (1 - ρ)) :=
     div_nonneg (Real.rpow_nonneg (hα g).le _) (Real.rpow_nonneg (hp g).le _)
   refine mul_le_mul_of_nonneg_left ?_ hfac_nn
-  have hexp_le : expenditure p w ≤ expenditure p' w := by
-    simp only [expenditure_eq_sum]
-    exact sum_le_sum fun k _ => mul_le_mul_of_nonneg_right (hle k) (hw k)
+  have hexp_le : expenditure p w ≤ expenditure p' w := expenditure_mono_left hle hw
   have hexp_nn : 0 ≤ expenditure p w := expenditure_nonneg (fun k => (hp k).le) hw
   have hneg_exp : - ρ / (1 - ρ) ≤ 0 :=
     div_nonpos_of_nonpos_of_nonneg (by linarith) (by linarith)
-  set D := ∑ k : G, (α k) ^ (1 / (1 - ρ)) * (p k) ^ (- ρ / (1 - ρ))
-  set D' := ∑ k : G, (α k) ^ (1 / (1 - ρ)) * (p' k) ^ (- ρ / (1 - ρ))
-  have hD'_pos : 0 < D' := sum_pos
-    (fun k _ => mul_pos (Real.rpow_pos_of_pos (hα k) _) (Real.rpow_pos_of_pos (hp' k) _))
-    univ_nonempty
+  set D := cesDemandDenom α ρ p
+  set D' := cesDemandDenom α ρ p'
+  have hD'_pos : 0 < D' := cesDemandDenom_pos ρ hα hp'
   have hD'_le_D : D' ≤ D := sum_le_sum fun k _ =>
     mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_nonpos (hp k) (hle k) hneg_exp)
       (Real.rpow_nonneg (hα k).le _)

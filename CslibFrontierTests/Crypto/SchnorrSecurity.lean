@@ -57,7 +57,7 @@ open Cslib.Crypto.Protocols.ROMSignature Turing.MultiTapeTM
 open CslibFrontierTests.Crypto.PrimeFieldGroups
 
 private def d23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 private def answers : List (List Bool) := [[true], [false]]
 
@@ -88,7 +88,7 @@ example : schnorrGroups.schnorrForkOutput d23 answers answers' (2, [true], [true
 first bit of the first signature, and outputs the first three digest bits as its message with
 that bit as its signature. -/
 private def nativeForger (_ : ℕ) (_ : List Bool) :
-    WordOracleComp Bool (List Bool × List Bool) := do
+    FunctionOracleComp Bool (List Bool × List Bool) := do
   let sig ← List.take 1 <$> ProbOracleComp.query (false, [])
   let _ ← List.take 1 <$> ProbOracleComp.query (false, [])
   let digest ← List.take 3 <$> ProbOracleComp.query (true, sig)
@@ -108,7 +108,7 @@ private theorem nativeForger_ppt : IsOraclePPT (encProd encBits encBits) nativeF
 -- by definition, the shared-oracle game of the encoded scheme with the actual key generator and
 -- nonce sampler, the forger routed into it, and final-message freshness.
 example (d : schnorrGroups.Desc) (n m : ℕ)
-    (forger : List Bool → WordOracleComp Bool (List Bool × List Bool)) :
+    (forger : List Bool → FunctionOracleComp Bool (List Bool × List Bool)) :
     wordEufCmaGame (encBitString m) (schnorrGroups.schnorrNativeROMScheme n d m) forger =
       worldGame (schnorrGroups.schnorrEncodedROMScheme d m
           (ProbComp.eval (schnorrGroups.schnorrSigKeyGen n d))
@@ -192,7 +192,7 @@ open Turing.MultiTapeTM
 open scoped NNReal
 
 private def d23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 private def fixedReply (answer : List Bool) :
     Unit × List Bool → StateT (List (List Bool)) PMF (List Bool) :=
@@ -312,7 +312,7 @@ open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Protocols SigmaProtocol R
 open Turing.MultiTapeTM OracleComp
 
 private def d23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 local instance : AddCommGroup (schnorrGroups.Carrier d23) := schnorrGroups.addCommGroup d23
 local instance : Module (ZMod (schnorrGroups.order d23)) (schnorrGroups.Carrier d23) :=
@@ -462,7 +462,7 @@ open Turing Turing.MultiTapeTM OracleComp
 open scoped ENNReal NNReal
 
 private def d23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 local instance : NeZero (schnorrGroups.order d23) := ⟨by decide⟩
 
@@ -536,7 +536,7 @@ example : CloseTo (eufCmaGame (schnorrGroups.schnorrNativeROMScheme 4 d23 3) for
   norm_num
 
 private def nativeForger (_ : ℕ) (_ : List Bool) :
-    WordOracleComp Bool (List Bool × List Bool) := do
+    FunctionOracleComp Bool (List Bool × List Bool) := do
   let sig ← List.take 1 <$> ProbOracleComp.query (false, [])
   let _ ← List.take 1 <$> ProbOracleComp.query (false, [])
   let digest ← List.take 3 <$> ProbOracleComp.query (true, sig)
