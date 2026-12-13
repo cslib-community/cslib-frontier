@@ -21,8 +21,11 @@ import Mathlib.Data.Fin.Tuple.Take
 The input is a list of numbered symbols, each framed in binary. Given a
 polynomial-time way to distinguish variables and read function arities, one
 can enumerate all subterms and recover each list of immediate arguments.
-A right-to-left scan keeps a forest on a stack. A function symbol replaces
-its arguments by one tree without duplicating any symbols.
+The traversal in `nodes` presents the term graph of [DworkKanellakisMitchell1984],
+§2.1 (pp. 37–38), starting from explicit terms. Each symbol in a prefix word
+starts one subterm. To read that subterm from the word, a right-to-left scan
+keeps a forest on a stack. A function symbol replaces its arguments by one tree
+without duplicating any symbols.
 
 ## Main definitions
 
@@ -34,6 +37,10 @@ its arguments by one tree without duplicating any symbols.
 * `nodes_spec` shows the list contains both roots and is closed under arguments.
 * `computableInPolyTime_nodes` and `computableInPolyTime_children` bound the cost
   of constructing the subterm graph under the tag hypothesis.
+
+## References
+
+* [*On the Sequential Nature of Unification*][DworkKanellakisMitchell1984], §2.1.
 -/
 
 public section
@@ -99,50 +106,58 @@ private theorem decode_eq (xs : List (α ⊕ (Σ n, L.Functions n))) :
         rfl
       next => rfl
 
--- In a prefix traversal, every symbol starts a subterm. Decode each
--- suffix and keep its first tree, ignoring the rest of the forest.
-private def roots (xs : List (α ⊕ (Σ n, L.Functions n))) : List (L.Term α) :=
-  (List.range xs.length).flatMap fun i => (Term.listDecode (xs.drop i)).take 1
+private theorem listEncode_eq (t : L.Term α) :
+    t.listEncode = root t :: (children t).flatMap Term.listEncode := by
+  cases t <;> simp [Term.listEncode, root, children, List.flatMap_map]
 
-private theorem roots_spec (xs : List (α ⊕ (Σ n, L.Functions n))) :
-    Term.listDecode xs ⊆ roots xs ∧
-    ∀ t ∈ roots xs, ∀ u ∈ children t, u ∈ roots xs := by
-  induction xs with
-  | nil => simp [roots, Term.listDecode]
-  | cons x xs ih =>
-    have eq : roots (x :: xs) = (Term.listDecode (x :: xs)).take 1 ++ roots xs := by
-      simp only [roots, List.length_cons, List.range_succ_eq_map, List.flatMap_cons,
-        List.drop_zero, List.flatMap_map, List.drop_succ_cons]
-    rw [eq]
-    have closed_tail (r : L.Term α) : ∀ t ∈ roots xs, ∀ u ∈ children t, u ∈ r :: roots xs :=
-      fun t ht u hu => List.mem_cons_of_mem _ (ih.2 t ht u hu)
-    rcases x with x | ⟨n, f⟩
-    · simp only [Term.listDecode, List.take_succ_cons, List.take_zero, List.singleton_append]
-      exact ⟨List.cons_subset_cons _ ih.1,
-        List.forall_mem_cons.mpr ⟨by simp [children], closed_tail _⟩⟩
-    · rw [Term.listDecode]
-      split
-      · simp only [List.take_succ_cons, List.take_zero, List.singleton_append]
-        refine ⟨List.cons_subset_cons _ (List.Subset.trans (List.drop_subset _ _) ih.1),
-          List.forall_mem_cons.mpr ⟨?_, closed_tail _⟩⟩
-        intro u hu
-        obtain ⟨i, _, rfl⟩ := List.mem_map.mp hu
-        exact List.mem_cons_of_mem _ (ih.1 (List.getElem_mem _))
-      · simpa using ih.2
+-- Visit each node, then its children from left to right, then the remaining trees.
+-- Equal occurrences of a subterm name the same vertex.
+private def visit : List (L.Term α) → List (L.Term α)
+  | [] => []
+  | t :: ts => t :: visit (children t ++ ts)
+termination_by ts => (ts.flatMap Term.listEncode).length
+decreasing_by
+  rw [List.flatMap_cons, listEncode_eq t, List.cons_append, ← List.flatMap_append]
+  exact Nat.lt_succ_self _
 
 /-- One term per symbol of the equation, traversing the left side then the right. -/
-def nodes (p : UnificationInstance L α) : List (L.Term α) :=
-  roots (p.lhs.listEncode ++ p.rhs.listEncode)
+def nodes (p : UnificationInstance L α) : List (L.Term α) := visit [p.lhs, p.rhs]
+
+private theorem visit_spec (ts : List (L.Term α)) :
+    ts ⊆ visit ts ∧ ∀ t ∈ visit ts, ∀ u ∈ children t, u ∈ visit ts := by
+  induction ts using visit.induct with
+  | case1 => simp [visit]
+  | case2 t ts ih =>
+    rw [visit]
+    have sub := List.Subset.trans (List.subset_append_right _ _) ih.1
+    refine ⟨List.cons_subset_cons _ sub,
+      List.forall_mem_cons.mpr ⟨?_, ?_⟩⟩
+    · exact fun u hu => List.mem_cons_of_mem _ (ih.1 (List.mem_append_left _ hu))
+    · exact fun x hx u hu => List.mem_cons_of_mem _ (ih.2 x hx u hu)
 
 /-- The node list contains both roots and is closed under immediate arguments. -/
 theorem nodes_spec (p : UnificationInstance L α) :
     p.lhs ∈ nodes p ∧ p.rhs ∈ nodes p ∧
       ∀ t ∈ nodes p, ∀ u ∈ children t, u ∈ nodes p := by
-  have h := roots_spec (p.lhs.listEncode ++ p.rhs.listEncode)
-  have hd := Term.listDecode_encode_list [p.lhs, p.rhs]
-  simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil] at hd
-  rw [hd] at h
-  exact ⟨h.1 (by simp), h.1 (by simp), h.2⟩
+  obtain ⟨h, closed⟩ := visit_spec [p.lhs, p.rhs]
+  exact ⟨h (by simp), h (by simp), closed⟩
+
+-- A machine can recover the same traversal from prefix words. Every symbol
+-- starts a subterm. Decode each suffix and keep its first tree.
+private def roots (xs : List (α ⊕ (Σ n, L.Functions n))) : List (L.Term α) :=
+  (List.range xs.length).flatMap fun i => (Term.listDecode (xs.drop i)).take 1
+
+private theorem visit_eq_roots (ts : List (L.Term α)) :
+    visit ts = roots (ts.flatMap Term.listEncode) := by
+  induction ts using visit.induct with
+  | case1 => simp [roots, visit]
+  | case2 t ts ih =>
+    have hd := Term.listDecode_encode_list (t :: ts)
+    rw [List.flatMap_cons, listEncode_eq t, List.cons_append, ← List.flatMap_append] at hd
+    rw [visit, ih, List.flatMap_cons, listEncode_eq t, List.cons_append, ← List.flatMap_append]
+    simp only [roots, List.length_cons, List.range_succ_eq_map, List.flatMap_cons,
+      List.drop_zero, List.flatMap_map, List.drop_succ_cons, hd]
+    rfl
 
 variable {code} (htag : ComputableInPolyTime symbolTag (encSymbol code) encNat)
 include htag
@@ -192,7 +207,9 @@ attribute [local fun_prop] listEncode_polyTime decode_polyTime
 @[fun_prop]
 theorem computableInPolyTime_nodes :
     ComputableInPolyTime nodes (encUnificationInstance L α code) (encList (encTerm code)) := by
-  polytime [nodes, roots]
+  unfold nodes
+  simp only [visit_eq_roots, List.flatMap_cons, List.flatMap_nil, List.append_nil]
+  polytime [roots]
 
 /-- Recognize variable roots using just the tag of the first symbol. -/
 @[fun_prop]

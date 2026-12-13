@@ -8,29 +8,42 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Unification
+public import Cslib.Foundations.Relation.Defs
+import Cslib.Foundations.Relation.Basic
+import CslibFrontier.Foundations.Relation.Acyclic
 
 /-!
-# Unification on a finite set of subterms
+# Valid equivalences on a graph of subterms
 
-Identify syntactically equal subterms, including repeated variables. A unifier
-identifies the roots, and equal function applications have equal heads and
-corresponding arguments. To exclude cyclic equations, require a strict order
-from each child to its parent that respects the identifications.
+In [DworkKanellakisMitchell1984], §2.2, a finite unifier exists exactly when a
+valid equivalence identifies the two distinguished nodes. Here the nodes are
+the subterms themselves, so all occurrences of the same variable share a node.
+The node list is closed under `children`. Position `i` in this list of arguments
+corresponds to DKM's arc number `i + 1`. We call the two input terms the roots
+even if one is a subterm of the other.
+
+The predicate `Unifiable` uses arbitrary substitutions into finite terms.
+`mem_unifiable_iff_finite_support` recovers DKM's finite support convention.
 
 ## Main definitions
 
-* `ValidEquivalence` describes compatible identifications and a strict order
-  on a finite list of subterms, using `root` and `children`.
+* `CorrespondenceEquivalence` is the paper's c-e relation. It propagates
+  equality from parents to corresponding children.
+* `Homogeneous` rules out different function symbols in a class.
+* `QuotientChild` describes the arcs after coalescing equivalent nodes.
+* `ValidEquivalence` is a homogeneous c-e relation with acyclic quotient.
 
 ## Main results
 
-* `mem_unifiable_iff_validEquivalence` characterizes finite unifiability by the
-  existence of a valid equivalence identifying the roots.
+* `mem_unifiable_iff_validEquivalence` is Proposition 1 (finite case, p. 39)
+  for this graph. We construct a common instance by evaluating the classes
+  from children to parents.
+* `mem_unifiable_iff_of_isLeast` justifies the two tests in §3 (p. 42)
+  on the least c-e relation identifying the roots.
 
 ## References
 
-* [DworkKanellakisMitchell1984], §2.2, Proposition 1, finite case on the
-  graph of subterms.
+* [*On the Sequential Nature of Unification*][DworkKanellakisMitchell1984], §§2.1–2.2 and 3.
 -/
 
 public section
@@ -41,90 +54,105 @@ namespace Cslib.Complexity.Unification
 
 variable {L : Language} {α : Type*}
 
-/-- A valid equivalence relation in the sense of [DworkKanellakisMitchell1984], p. 39.
-The `args` condition makes `same` a correspondence. Together with reflexivity, symmetry
-and transitivity this gives a c-e relation. The `heads` condition gives homogeneity.
-The strict order `below` witnesses acyclicity of the classes. It needs to respect
-equivalence only at its upper endpoint. -/
-structure ValidEquivalence (nodes : List (L.Term α))
-    (same below : L.Term α → L.Term α → Prop) : Prop where
+/-- A correspondence that is also an equivalence (c-e relation,
+[DworkKanellakisMitchell1984], p. 39). On a list closed under `children`,
+all four conditions concern only pairs of nodes. -/
+structure CorrespondenceEquivalence (nodes : List (L.Term α))
+    (same : L.Term α → L.Term α → Prop) : Prop where
   /-- Identical subterms coincide. -/
   refl : ∀ x ∈ nodes, same x x
   /-- Equality is symmetric. -/
   symm : ∀ x ∈ nodes, ∀ y ∈ nodes, same x y → same y x
   /-- Equality is transitive. -/
   trans : ∀ x ∈ nodes, ∀ y ∈ nodes, ∀ z ∈ nodes, same x y → same y z → same x z
-  /-- Distinct function symbols cannot coincide. -/
-  heads : ∀ x ∈ nodes, ∀ y ∈ nodes, same x y → isVar x ∨ isVar y ∨ root x = root y
-  /-- Corresponding children of identified nodes are identified. -/
+  /-- Correspondence relates the children at each position present on both sides. -/
   args : ∀ x ∈ nodes, ∀ y ∈ nodes, same x y →
     ∀ p ∈ (children x).zip (children y), same p.1 p.2
-  /-- The strict order is irreflexive. -/
-  irrefl : ∀ x ∈ nodes, ¬ below x x
-  /-- Every argument lies strictly below its parent. -/
-  child : ∀ x ∈ nodes, ∀ y ∈ children x, below y x
-  /-- A chain of descents is strict. -/
-  chain : ∀ x ∈ nodes, ∀ y ∈ nodes, ∀ z ∈ nodes, below x y → below y z → below x z
-  /-- Equivalent nodes have the same strict predecessors. -/
-  transport : ∀ x ∈ nodes, ∀ y ∈ nodes, ∀ z ∈ nodes, below x y → same y z → below x z
+
+/-- Two related applications must have the same head. A variable can join any class. -/
+@[expose] def Homogeneous (nodes : List (L.Term α)) (same : L.Term α → L.Term α → Prop) : Prop :=
+  ∀ x ∈ nodes, ∀ y ∈ nodes, same x y → isVar x ∨ isVar y ∨ root x = root y
+
+/-- The class of `x` is a child of the class of `y` in DKM's reduced graph.
+We allow any representative at either end. Reversing DKM's arcs preserves cycles
+and makes a topological numbering visit children before parents. -/
+@[expose] def QuotientChild (nodes : List (L.Term α)) (same : L.Term α → L.Term α → Prop)
+    (x y : L.Term α) : Prop :=
+  x ∈ nodes ∧ y ∈ nodes ∧ ∃ t ∈ nodes, ∃ u ∈ children t, same x u ∧ same t y
+
+/-- A valid equivalence in the sense of [DworkKanellakisMitchell1984], p. 39.
+Acyclicity excludes a nonempty path from any class to itself. -/
+structure ValidEquivalence (nodes : List (L.Term α)) (same : L.Term α → L.Term α → Prop)
+    : Prop extends CorrespondenceEquivalence nodes same where
+  /-- A class contains at most one function symbol. -/
+  homogeneous : Homogeneous nodes same
+  /-- Identifying nodes creates no cycle. -/
+  acyclic : Relation.Acyclic (QuotientChild nodes same)
 
 namespace ValidEquivalence
 
-variable {nodes : List (L.Term α)} {same below : L.Term α → L.Term α → Prop}
+variable {nodes : List (L.Term α)} {same : L.Term α → L.Term α → Prop}
 
+-- A substitution identifies nodes with equal images. A child has strictly
+-- smaller image than its parent, even after changing representatives.
 private theorem of_subst (nodes : List (L.Term α)) (σ : α → L.Term α) :
-    ValidEquivalence nodes (fun x y => x.subst σ = y.subst σ)
-      (fun x y => termSize (x.subst σ) < termSize (y.subst σ)) where
+    ValidEquivalence nodes (fun x y => x.subst σ = y.subst σ) where
   refl _ _ := rfl
   symm _ _ _ _ := Eq.symm
   trans _ _ _ _ _ _ := Eq.trans
-  heads x _ y _ h := by
-    have hroot := congrArg root h
-    cases x <;> cases y <;> simp only [isVar_var, isVar_func, Bool.false_eq_true,
-      true_or, false_or]
-    exact hroot
   args x _ y _ h := by
     cases x <;> cases y <;> simp only [children, List.zip_nil_left, List.zip_nil_right,
       List.not_mem_nil, false_implies, implies_true]
     obtain ⟨rfl, _, ht⟩ := Term.func.inj h
     simp only [List.zip_map', List.forall_mem_map]
     exact fun i _ => congrFun (eq_of_heq ht) i
-  irrefl _ _ := lt_irrefl _
-  child x _ y hy := by
-    cases x with
-    | var => simp [children] at hy
+  homogeneous x _ y _ h := by
+    have hroot := congrArg root h
+    cases x <;> cases y <;> simp only [isVar_var, isVar_func, Bool.false_eq_true,
+      true_or, false_or]
+    exact hroot
+  acyclic := by
+    apply Relation.acyclic_of_rank (f := fun x => termSize (x.subst σ))
+    rintro x y ⟨_, _, t, _, u, hu, hx, hy⟩
+    rw [hx, ← hy]
+    cases t with
+    | var => simp [children] at hu
     | @func n f ts =>
-      obtain ⟨i, _, rfl⟩ := List.mem_map.mp hy
+      obtain ⟨i, _, rfl⟩ := List.mem_map.mp hu
       exact termSize_lt_termSize_func f (fun j => (ts j).subst σ) i
-  chain _ _ _ _ _ _ := lt_trans
-  transport _ _ _ _ _ _ h e := e ▸ h
 
--- Equivalent nodes have identical sets of predecessors. Along a strict
--- edge these sets increase properly, so their cardinalities give a rank.
-private theorem exists_level (h : ValidEquivalence nodes same below) :
-    ∃ level : L.Term α → ℕ, (∀ x, level x ≤ nodes.length) ∧
+-- A topological numbering may assign different ranks to different members
+-- of a class. Use one representative per class to make the rank constant.
+private theorem exists_level (h : ValidEquivalence nodes same) :
+    ∃ level : L.Term α → ℕ, (∀ x ∈ nodes, level x < nodes.length) ∧
       (∀ x ∈ nodes, ∀ y ∈ nodes, same x y → level x = level y) ∧
-      (∀ x ∈ nodes, ∀ y ∈ nodes, below x y → level x < level y) := by
+      ∀ x ∈ nodes, ∀ y ∈ children x, y ∈ nodes → level y < level x := by
   classical
-  let pred (x : L.Term α) := nodes.toFinset.filter fun t => below t x
-  refine ⟨fun x => (pred x).card, fun _ =>
-    (Finset.card_filter_le _ _).trans (List.toFinset_card_le _), ?_, ?_⟩
+  obtain ⟨rank, bound, strict⟩ := h.acyclic.exists_rank nodes.toFinset fun x y e =>
+    ⟨List.mem_toFinset.mpr e.1, List.mem_toFinset.mpr e.2.1⟩
+  let cls (x : L.Term α) := {t | t ∈ nodes ∧ same x t}
+  let rep x := if hc : (cls x).Nonempty then hc.some else x
+  have mem (x) (hx : x ∈ nodes) : rep x ∈ cls x := by
+    have hc : (cls x).Nonempty := ⟨x, hx, h.refl x hx⟩
+    simpa only [rep, dite_eq_left hc] using hc.some_mem
+  refine ⟨fun x => rank (rep x), fun x hx =>
+    lt_of_lt_of_le (bound _ (List.mem_toFinset.mpr (mem x hx).1))
+      (List.toFinset_card_le _), ?_, ?_⟩
   · intro x hx y hy he
-    refine congrArg Finset.card (Finset.filter_congr ?_)
-    intro t ht
-    rw [List.mem_toFinset] at ht
-    exact ⟨fun htx => h.transport t ht x hx y hy htx he,
-      fun hty => h.transport t ht y hy x hx hty (h.symm x hx y hy he)⟩
-  · intro x hx y hy hxy
-    have incl : pred x ⊆ pred y := Finset.monotone_filter_right _ fun t ht htx =>
-      h.chain t (List.mem_toFinset.mp ht) x hx y hy htx hxy
-    have hmem : x ∈ pred y := by simp [pred, hx, hxy]
-    have hnot : x ∉ pred x := by simp [pred, h.irrefl x hx]
-    exact Finset.card_lt_card ((Finset.ssubset_iff_of_subset incl).mpr ⟨x, hmem, hnot⟩)
+    have eq : cls x = cls y := by
+      ext t
+      exact and_congr_right fun ht => ⟨h.trans y hy x hx t ht (h.symm x hx y hy he),
+        h.trans x hx y hy t ht he⟩
+    have hc : (cls y).Nonempty := ⟨y, hy, h.refl y hy⟩
+    simp only [rep, eq, dite_eq_left hc]
+  · intro x hx y hy hmem
+    obtain ⟨hr, he⟩ := mem y hmem
+    exact strict _ _ ⟨hr, (mem x hx).1, x, hx, y, hy, h.symm y hmem _ hr he, (mem x hx).2⟩
 
--- Assign a new value to each class with a function application, using the
--- previous values of its children. The choice of application is immaterial.
-private theorem lift_values (h : ValidEquivalence nodes same below)
+-- Assign each application the value built from the previous values of its children.
+-- Homogeneity fixes the head throughout the class. Correspondence fixes the arguments.
+-- A class containing only variables keeps its old value.
+private theorem lift_values (h : ValidEquivalence nodes same)
     (closed : ∀ x ∈ nodes, ∀ y ∈ children x, y ∈ nodes)
     (v : L.Term α → L.Term α) (hv : ∀ x ∈ nodes, ∀ y ∈ nodes, same x y → v x = v y) :
     ∃ w : L.Term α → L.Term α,
@@ -149,7 +177,7 @@ private theorem lift_values (h : ValidEquivalence nodes same below)
       ⟨_, n, f, ts, ht, h.refl _ ht, rfl⟩
     simp only [choose, dite_eq_left hs]
     obtain ⟨m, g, us, hu, he, hz⟩ := hs.some_mem
-    have hh := h.heads _ ht _ hu he
+    have hh := h.homogeneous _ ht _ hu he
     simp only [isVar_func, Bool.false_eq_true, false_or, root, Sum.inr.injEq,
       Sigma.mk.inj_iff] at hh
     obtain ⟨rfl, rfl⟩ := hh
@@ -163,13 +191,13 @@ private theorem lift_values (h : ValidEquivalence nodes same below)
 
 -- Extend the valuation one level at a time. Keep all values below the
 -- current level, so applications just assigned have their final arguments.
-private theorem realize (h : ValidEquivalence nodes same below)
+private theorem realize (h : ValidEquivalence nodes same)
     (closed : ∀ x ∈ nodes, ∀ y ∈ children x, y ∈ nodes) (d : L.Term α) :
     ∃ σ : α → L.Term α, ∀ x ∈ nodes, ∀ y ∈ nodes, same x y → x.subst σ = y.subst σ := by
   obtain ⟨level, bound, agree, strict⟩ := h.exists_level
   have lower {n : ℕ} {f : L.Functions n} {ts : Fin n → L.Term α}
       (ht : Term.func f ts ∈ nodes) (i : Fin n) : level (ts i) < level (.func f ts) :=
-    strict _ (closed _ ht _ (by simp [children])) _ ht (h.child _ ht _ (by simp [children]))
+    strict _ ht _ (by simp [children]) (closed _ ht _ (by simp [children]))
   have stage (k : ℕ) : ∃ v : L.Term α → L.Term α,
       (∀ x ∈ nodes, ∀ y ∈ nodes, same x y → v x = v y) ∧
       ∀ {n} (f : L.Functions n) (ts : Fin n → L.Term α), Term.func f ts ∈ nodes →
@@ -193,29 +221,49 @@ private theorem realize (h : ValidEquivalence nodes same below)
         split
         · exact app f ts ht ‹_›
         · exact step f ts ht
-  obtain ⟨v, hv, app⟩ := stage (nodes.length + 1)
+  obtain ⟨v, hv, app⟩ := stage nodes.length
   let σ := v ∘ Term.var
   have eval (x : L.Term α) (hx : x ∈ nodes) : x.subst σ = v x := by
     induction x with
     | var => rfl
     | func f ts ih =>
-      rw [app f ts hx (Nat.lt_succ_of_le (bound _)), Term.subst]
+      rw [app f ts hx (bound _ hx), Term.subst]
       exact congrArg (Term.func f) (funext fun i => ih i (closed _ hx _ (by simp [children])))
   exact ⟨σ, fun x hx y hy he => (eval x hx).trans ((hv x hx y hy he).trans (eval y hy).symm)⟩
 
 end ValidEquivalence
 
-/-- On any finite list closed under taking arguments and containing both sides,
-a finite unifier exists exactly when a valid equivalence identifies the roots. -/
+/-- Proposition 1 of [DworkKanellakisMitchell1984], finite case on the subterm graph.
+A unifier exists exactly when a valid equivalence identifies the roots. -/
 theorem mem_unifiable_iff_validEquivalence (p : UnificationInstance L α)
     (nodes : List (L.Term α)) (hl : p.lhs ∈ nodes) (hr : p.rhs ∈ nodes)
     (closed : ∀ x ∈ nodes, ∀ y ∈ children x, y ∈ nodes) :
-    p ∈ Unifiable L α ↔ ∃ same below, ValidEquivalence nodes same below ∧ same p.lhs p.rhs := by
+    p ∈ Unifiable L α ↔ ∃ same, ValidEquivalence nodes same ∧ same p.lhs p.rhs := by
   constructor
   · rintro ⟨σ, hσ⟩
-    exact ⟨_, _, ValidEquivalence.of_subst nodes σ, hσ⟩
-  · rintro ⟨same, below, h, he⟩
+    exact ⟨_, ValidEquivalence.of_subst nodes σ, hσ⟩
+  · rintro ⟨same, h, he⟩
     obtain ⟨σ, hσ⟩ := h.realize closed p.lhs
     exact ⟨σ, hσ _ hl _ hr he⟩
+
+/-- The two tests of DKM's `naive-unification` (§3, p. 42) suffice on the least c-e
+relation identifying the roots. Any clash or quotient cycle survives further identifications. -/
+theorem mem_unifiable_iff_of_isLeast (p : UnificationInstance L α)
+    (nodes : List (L.Term α)) (hl : p.lhs ∈ nodes) (hr : p.rhs ∈ nodes)
+    (closed : ∀ x ∈ nodes, ∀ y ∈ children x, y ∈ nodes)
+    {same : L.Term α → L.Term α → Prop}
+    (least : IsLeast {r | CorrespondenceEquivalence nodes r ∧ r p.lhs p.rhs} same) :
+    p ∈ Unifiable L α ↔ Homogeneous nodes same ∧ Relation.Acyclic (QuotientChild nodes same) := by
+  rw [mem_unifiable_iff_validEquivalence p nodes hl hr closed]
+  constructor
+  · rintro ⟨r, valid, roots⟩
+    have sub : same ≤ r := least.2 ⟨valid.toCorrespondenceEquivalence, roots⟩
+    refine ⟨fun x hx y hy he => valid.homogeneous x hx y hy (sub x y he),
+      Relation.acyclic_le ?_ valid.acyclic⟩
+    rintro x y ⟨hx, hy, t, ht, u, hu, hxu, hty⟩
+    exact ⟨hx, hy, t, ht, u, hu, sub x u hxu, sub t y hty⟩
+  · rintro ⟨heads, acyclic⟩
+    obtain ⟨ce, roots⟩ := least.1
+    exact ⟨same, ⟨ce, heads, acyclic⟩, roots⟩
 
 end Cslib.Complexity.Unification

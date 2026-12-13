@@ -8,7 +8,6 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Complexity.Problems.Unification.Completeness
-import CslibFrontier.Computability.Complexity.Problems.Unification.ValidEquivalence
 
 /-!
 # Collected results: logspace P-completeness of explicit finite unifiability
@@ -19,12 +18,14 @@ register_result "explicit-finite-unification-logspace-p-complete" where
   topic := "structural complexity"
   sources := [
     { paper := DworkKanellakisMitchell1984,
-      theorem := "Proposition 1 on subterms and Theorem 2 adapted to explicit finite decision",
-      locator := "Sections 2.2 and 4, printed pp. 39 and 45 (PDF pp. 5 and 11)" }
+      theorem := "Proposition 1, naive-unification and Theorem 2 adapted to finite term decision",
+      locator := "§§2.2, 3 and 4, printed pp. 39, 42 and 45–46 (PDF pp. 5, 8 and 11–12)" }
   ]
   theorems := [Cslib.Complexity.Unification.logSpaceComplete]
   corollaries := [
     Cslib.Complexity.Unification.mem_unifiable_iff_validEquivalence,
+    Cslib.Complexity.Unification.isLeast_related,
+    Cslib.Complexity.Unification.solve_eq_true_iff_homogeneous_and_acyclic,
     Cslib.Complexity.Unification.solve_eq_true_iff,
     Cslib.Complexity.Unification.computableInPolyTime_solve,
     Cslib.Complexity.Unification.mem_P,
@@ -40,5 +41,5 @@ register_result "explicit-finite-unification-logspace-p-complete" where
   review := .recorded
   reviewNote := "DKM use RAM conventions and ask for a most general unifier graph on success \
     (p. 40). This entry concerns the decision question on explicit terms (p. 38). DKM cite \
-    earlier work for membership in P. The Horn proof is specific to this formalization. \
+    earlier work for membership in P. Horn saturation implements §3's c-e and cycle tests. \
     The simple DAG and unrestricted cases remain tracked in #16337."

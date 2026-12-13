@@ -8,27 +8,47 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Unification.TermEncoding
+public import CslibFrontier.Computability.Complexity.Problems.Unification.ValidEquivalence
 public import CslibFrontier.Computability.Complexity.Classes.P
+import Cslib.Foundations.Relation.Basic
 import CslibFrontier.Computability.Complexity.Problems.HornSAT
-import CslibFrontier.Computability.Complexity.Problems.Unification.ValidEquivalence
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 
 /-!
 # Polynomial-time decision of finite unifiability
 
-A Horn formula tests for a valid equivalence on the subterms of the two
-inputs. Atoms are indexed by terms, so repeated variables denote the same node.
-Two predicates on pairs of subterms record equality and strict descent.
-Forward chaining propagates equality to corresponding arguments and descent
-across equalities. Distinct rigid heads in a class or a strict descent back
-to the same node make the formula unsatisfiable.
+This is the finite decision branch of `naive-unification` in
+[DworkKanellakisMitchell1984], §3, pp. 41–42, on the subterm graph.
+
+1. Start by identifying the roots. Propagate equality to corresponding
+   children and close under transitivity until the relation stops growing.
+2. Check homogeneity. Distinct function symbols in one class cause failure.
+3. Coalesce the classes and check for cycles. A cycle rules out a finite unifier.
+
+We use Horn forward chaining for both closures. It applies all enabled rules
+in a pass, whereas DKM alternate propagation and transitivity. The first
+closure gives the same least c-e relation even on inputs that fail a later
+test. The second computes nonempty paths between classes using representatives.
+For example, `x = f(x, x)` passes the head test. Coalescing the two sides
+turns each argument edge into a self-loop.
+
+## Main definitions
+
+* `related` is membership in the first closure.
+* `solve` decides unifiability without constructing a substitution.
 
 ## Main results
 
-* `solve_eq_true_iff` proves the Boolean decider `solve` correct.
-* `computableInPolyTime_solve` and `mem_P` give a polynomial time bound in the
-  binary input length, assuming polynomial-time computation of `symbolTag`
-  from a numbered symbol.
+* `isLeast_related` identifies the relation computed in step 1.
+* `solve_eq_true_iff_homogeneous_and_acyclic` gives the tests in steps 2 and 3.
+* `solve_eq_true_iff` proves correctness via Proposition 1.
+* `computableInPolyTime_solve` and `mem_P` bound the cost in binary input bits
+  given a polynomial-time procedure for `symbolTag`.
+
+## References
+
+* [*On the Sequential Nature of Unification*][DworkKanellakisMitchell1984], §3, pp. 41–42.
 -/
 
 public section
@@ -37,105 +57,170 @@ open Cslib.TermRewriting Cslib.Logic.PL FirstOrder Turing.MultiTapeTM
 
 namespace Cslib.Complexity.Unification
 
-/-- A fact about two nodes of the subterm graph. -/
-private structure Atom (T : Type) where
-  /-- True for strict descent, false for identification. -/
-  strict : Bool
-  /-- The first node, a predecessor in a descent. -/
-  lhs : T
-  /-- The second node, a successor in a descent. -/
-  rhs : T
-  deriving DecidableEq
+variable {L : Language.{0, _}} {α : Type}
 
-private def same {T : Type} (x y : T) : Atom T := ⟨false, x, y⟩
+/-! ### Horn closure of pairs of nodes -/
 
-private def below {T : Type} (x y : T) : Atom T := ⟨true, x, y⟩
+private def transitivity (ns : List (L.Term α)) : CNF (L.Term α × L.Term α) :=
+  ns.flatMap fun x => ns.flatMap fun y => ns.map fun z =>
+    Clause.imp [(x, y), (y, z)] (x, z)
 
-variable {L : Language.{0, _}} {α : Type} (code : α ⊕ (Σ n, L.Functions n) ↪ ℕ)
+private theorem eval_transitivity (ns : List (L.Term α)) (a : L.Term α × L.Term α → Bool) :
+    (transitivity ns).eval a = true ↔
+      ∀ x ∈ ns, ∀ y ∈ ns, ∀ z ∈ ns, a (x, y) → a (y, z) → a (x, z) := by
+  simp [transitivity, CNF.eval_flatMap_eq_true_iff, CNF.eval_map_eq_true_iff, and_imp]
 
-private def compatible (x y : L.Term α) : Bool :=
-  isVar x || isVar y || decide (code (root x) = code (root y))
+private def saturate [DecidableEq (L.Term α)] (φ : CNF (L.Term α × L.Term α)) :=
+  HornSAT.forced φ (φ.numVars + 1)
 
--- Symmetry, exclusion of rigid clashes, and equality of corresponding children.
-private def pairClauses (x y : L.Term α) : CNF (Atom (L.Term α)) :=
-  Clause.imp [same x y] (same y x) ::
-    (if compatible code x y then [] else [ [(same x y, false)] ]) ++
-    ((children x).zip (children y)).map fun p => Clause.imp [same x y] (same p.1 p.2)
+-- Read the least Horn model as a binary relation on subterms. Both programs
+-- consist of positive rules, so the full relation witnesses satisfiability.
+private theorem isLeast_saturate [DecidableEq (L.Term α)] (φ : CNF (L.Term α × L.Term α))
+    (P : (L.Term α → L.Term α → Prop) → Prop) (horn : φ.IsHorn)
+    (spec : ∀ a, φ.eval a = true ↔ P (fun x y => a (x, y) = true))
+    (full : P (fun _ _ => True)) :
+    IsLeast {r | P r} (fun x y => (x, y) ∈ saturate φ) := by
+  classical
+  have least := HornSAT.isLeast_assignment horn
+    ⟨fun _ => true, (spec _).mpr (by simpa using full)⟩
+  constructor
+  · simpa only [HornSAT.assignment, List.contains_iff_mem, saturate, Set.mem_ofPred_eq] using
+      (spec _).mp least.1
+  · intro r hr x y h
+    let a (v : L.Term α × L.Term α) := decide (r v.1 v.2)
+    have ha : φ.eval a = true := (spec a).mpr (by simpa [a] using hr)
+    have hxy := Bool.le_iff_imp.mp (least.2 ha (x, y)) (List.contains_iff_mem.mpr h)
+    simpa [a] using hxy
 
--- Transitivity of each relation and transport of descent across equality.
-private def tripleClauses (x y z : L.Term α) : CNF (Atom (L.Term α)) :=
-  [Clause.imp [same x y, same y z] (same x z),
-   Clause.imp [below x y, below y z] (below x z),
-   Clause.imp [below x y, same y z] (below x z)]
+/-! ### Step 1. Identify the roots and close under correspondence and equivalence -/
 
-private def clauses (p : UnificationInstance L α) (nodes : List (L.Term α)) :
-    CNF (Atom (L.Term α)) :=
-  [(same p.lhs p.rhs, true)] :: nodes.flatMap fun x =>
-    [ [(same x x, true)], [(below x x, false)] ] ++
-    (children x).map (fun y => [(below y x, true)]) ++
-    nodes.flatMap fun y => pairClauses code x y ++ nodes.flatMap fun z => tripleClauses x y z
+private def identificationRules (p : UnificationInstance L α) (ns : List (L.Term α)) :
+    CNF (L.Term α × L.Term α) :=
+  [((p.lhs, p.rhs), true)] :: transitivity ns ++ ns.flatMap fun x =>
+    [((x, x), true)] :: ns.flatMap fun y =>
+      Clause.imp [(x, y)] (y, x) ::
+        ((children x).zip (children y)).map fun uv => Clause.imp [(x, y)] uv
 
-private theorem pairClauses_eval (x y : L.Term α) (a : Atom (L.Term α) → Bool) :
-    (pairClauses code x y).eval a = true ↔
-    (a (same x y) → a (same y x)) ∧
-    (a (same x y) → isVar x ∨ isVar y ∨ root x = root y) ∧
-    (∀ p ∈ (children x).zip (children y), a (same x y) → a (same p.1 p.2)) := by
-  have hc : compatible code x y = true ↔ isVar x ∨ isVar y ∨ root x = root y := by
-    simp [compatible, or_assoc]
-  rw [← hc]
-  cases h : compatible code x y <;>
-    simp [pairClauses, h, CNF.eval_map_eq_true_iff]
+variable (code : α ⊕ (Σ n, L.Functions n) ↪ ℕ)
 
-private theorem clauses_eval (p : UnificationInstance L α) (nodes : List (L.Term α))
-    (a : Atom (L.Term α) → Bool) :
-    (clauses code p nodes).eval a = true ↔ a (same p.lhs p.rhs) ∧
-    ValidEquivalence nodes (fun x y => a (same x y)) (fun x y => a (below x y)) := by
-  simp only [clauses, CNF.eval_cons, CNF.eval_flatMap_eq_true_iff, CNF.eval_map_eq_true_iff,
-    CNF.eval_append, Bool.and_eq_true, pairClauses_eval, tripleClauses, Clause.eval_imp,
-    CNF.eval_nil, Clause.eval_cons, Clause.eval_nil, Bool.or_false, Literal.eval_eq_true_iff,
-    List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true, and_imp,
-    forall_and, and_assoc, ← Bool.not_eq_true]
-  -- The remaining conjuncts are the fields of ValidEquivalence in clause order.
-  grind only [ValidEquivalence]
+/-- The pairs identified by forward chaining, including on rejected inputs. -/
+def related (p : UnificationInstance L α) (x y : L.Term α) : Prop :=
+  letI := (encTerm code).injective.decidableEq
+  (x, y) ∈ saturate (identificationRules p (nodes p))
 
-private theorem clauses_isHorn (p : UnificationInstance L α) (nodes : List (L.Term α)) :
-    (clauses code p nodes).IsHorn := by
-  simp [CNF.IsHorn, clauses, pairClauses, tripleClauses, Clause.imp, Clause.impLits,
-    Clause.IsHorn, Std.Sat.Literal.negate, or_imp, forall_and]
+/-- Forward chaining computes DKM's least c-e relation identifying the roots (p. 42). -/
+theorem isLeast_related (p : UnificationInstance L α) :
+    IsLeast {r | CorrespondenceEquivalence (nodes p) r ∧ r p.lhs p.rhs} (related code p) := by
+  let _ := (encTerm code).injective.decidableEq
+  refine isLeast_saturate (identificationRules p (nodes p))
+    (fun r => CorrespondenceEquivalence (nodes p) r ∧ r p.lhs p.rhs) ?_ ?_ ?_
+  · simp only [CNF.IsHorn, identificationRules, transitivity, List.forall_mem_cons,
+      List.forall_mem_append, List.forall_mem_flatMap, List.forall_mem_map]
+    simp [Clause.imp, Clause.impLits, Clause.IsHorn, Std.Sat.Literal.negate]
+  · intro a
+    simp only [identificationRules, CNF.eval_cons, CNF.eval_append, CNF.eval_flatMap_eq_true_iff,
+      CNF.eval_map_eq_true_iff, Bool.and_eq_true, eval_transitivity, Clause.eval_cons,
+      Literal.eval_eq_true_iff, Clause.eval_nil, Bool.or_false, Clause.eval_imp,
+      List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
+    grind only [CorrespondenceEquivalence]
+  · exact ⟨⟨by simp, by simp, by simp, by simp⟩, trivial⟩
 
-variable {T : Type} in
-private enc_structure encAtom (enc : T ↪ List Bool) : Atom T where
-  strict : encBool, lhs : enc, rhs : enc
+/-! ### Steps 2 and 3. Test homogeneity and the quotient graph -/
 
-/-- Decide unifiability by Horn forward chaining without constructing a substitution.
+private def checkHeads [DecidableEq (L.Term α)] (ns : List (L.Term α))
+    (pairs : List (L.Term α × L.Term α)) : Bool :=
+  ns.all fun x => ns.all fun y =>
+    !(pairs.contains (x, y)) || isVar x || isVar y || decide (code (root x) = code (root y))
 
-`#eval` can be very slow even on small inputs. The Horn solver repeatedly scans clauses
-generated for every ordered triple of subterm occurrences. For concrete examples, use
+-- Replace both ends of each child-parent edge by all representatives of their classes.
+private def quotientEdges [DecidableEq (L.Term α)] (ns : List (L.Term α))
+    (pairs : List (L.Term α × L.Term α)) : List (L.Term α × L.Term α) :=
+  ns.flatMap fun t => (children t).flatMap fun u =>
+    (ns.filter fun x => pairs.contains (x, u)).flatMap fun x =>
+      (ns.filter fun y => pairs.contains (t, y)).map fun y => (x, y)
+
+private theorem mem_quotientEdges [DecidableEq (L.Term α)] (ns : List (L.Term α))
+    (pairs : List (L.Term α × L.Term α)) (x y : L.Term α) :
+    (x, y) ∈ quotientEdges ns pairs ↔ QuotientChild ns (fun t u => (t, u) ∈ pairs) x y := by
+  simp [quotientEdges, QuotientChild]
+  grind
+
+private def pathRules [DecidableEq (L.Term α)] (ns : List (L.Term α))
+    (pairs : List (L.Term α × L.Term α)) : CNF (L.Term α × L.Term α) :=
+  (quotientEdges ns pairs).map (fun e => [(e, true)]) ++ transitivity ns
+
+private theorem mem_paths [DecidableEq (L.Term α)] (ns : List (L.Term α))
+    (pairs : List (L.Term α × L.Term α)) (x y : L.Term α) :
+    (x, y) ∈ saturate (pathRules ns pairs) ↔
+      Relation.TransGen (QuotientChild ns (fun t u => (t, u) ∈ pairs)) x y := by
+  let edge := QuotientChild ns (fun t u => (t, u) ∈ pairs)
+  have least := isLeast_saturate (pathRules ns pairs)
+    (fun r => edge ≤ r ∧ ∀ a ∈ ns, ∀ b ∈ ns, ∀ c ∈ ns, r a b → r b c → r a c)
+    (by
+      simp only [CNF.IsHorn, pathRules, transitivity, List.forall_mem_append,
+        List.forall_mem_flatMap, List.forall_mem_map]
+      simp [Clause.imp, Clause.impLits, Clause.IsHorn, Std.Sat.Literal.negate])
+    (by
+      intro a
+      simp only [pathRules, CNF.eval_append, Bool.and_eq_true, CNF.eval_map_eq_true_iff,
+        eval_transitivity, Clause.eval_cons, Literal.eval_eq_true_iff, Clause.eval_nil,
+        Bool.or_false, Prod.forall, mem_quotientEdges]
+      exact Iff.rfl)
+    ⟨fun _ _ _ => trivial, by simp⟩
+  constructor
+  · -- The transitive closure is a model of the path rules.
+    exact @least.2 (Relation.TransGen edge)
+      ⟨Relation.TransGen.le_transGen, fun _ _ _ _ _ _ => Relation.TransGen.trans⟩ x y
+  · -- Each nonempty path is generated by a seed and transitivity.
+    intro path
+    obtain ⟨step, chain⟩ := least.1
+    have hx : x ∈ ns := by
+      obtain ⟨_, first, _⟩ := Relation.TransGen.head'_iff.mp path
+      exact first.1
+    induction path with
+    | single e => exact step _ _ e
+    | tail pre e ih => exact chain x hx _ e.1 _ e.2.1 ih (step _ _ e)
+
+/-- Decide finite unifiability by the three steps of DKM §3 without expanding a substitution.
+
+`#eval` can be slow even on small inputs. Forward chaining scans transitivity rules for
+every triple of subterm occurrences. For small examples with decidable equality, use
 `(Cslib.TermRewriting.unify p.lhs p.rhs).isSome`.
 
-This construction reuses the polynomial-time bound for `HornSAT.solve` directly, avoiding
-separate correctness and cost proofs for deduplicating subterms or renumbering atoms. -/
+Keeping the pairs as terms lets us use the polynomial-time bound on Horn forward chaining
+directly. Deduplication and renumbering would require separate correctness and cost proofs. -/
 def solve (p : UnificationInstance L α) : Bool :=
   letI := (encTerm code).injective.decidableEq
-  HornSAT.solve (clauses code p (nodes p))
+  let ns := nodes p
+  let pairs := saturate (identificationRules p ns)
+  checkHeads code ns pairs &&
+    let paths := saturate (pathRules ns pairs)
+    ns.all fun x => !paths.contains (x, x)
 
-/-- The Horn decider accepts exactly the equations admitting a finite unifier. -/
+/-- The Boolean checks in `solve` test homogeneity and absence of cycles after coalescing
+the classes of the computed relation, as in [DworkKanellakisMitchell1984], §3, p. 42. -/
+theorem solve_eq_true_iff_homogeneous_and_acyclic (p : UnificationInstance L α) :
+    solve code p = true ↔ Homogeneous (nodes p) (related code p) ∧
+      Relation.Acyclic (QuotientChild (nodes p) (related code p)) := by
+  let _ := (encTerm code).injective.decidableEq
+  simp only [solve, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', Bool.eq_false_iff,
+    ne_eq, List.contains_iff_mem, mem_paths]
+  apply and_congr
+  · simp [checkHeads, Homogeneous, related, or_assoc, imp_iff_not_or]
+  · constructor
+    · refine fun h => ⟨fun x path => ?_⟩
+      obtain ⟨_, edge, _⟩ := Relation.TransGen.head'_iff.mp path
+      exact h x edge.1 path
+    · exact fun h x _ => h.irrefl x
+
+/-- The decider accepts exactly the equations admitting a finite unifier. -/
 theorem solve_eq_true_iff (p : UnificationInstance L α) :
     solve code p = true ↔ p ∈ Unifiable L α := by
-  let _ := (encTerm code).injective.decidableEq
-  classical
   obtain ⟨hl, hr, closed⟩ := nodes_spec p
-  rw [solve, HornSAT.solve_eq_true_iff, and_iff_right (clauses_isHorn code p _),
-    mem_unifiable_iff_validEquivalence p _ hl hr closed]
-  constructor
-  · rintro ⟨a, ha⟩
-    obtain ⟨he, h⟩ := (clauses_eval code p _ a).mp ha
-    exact ⟨_, _, h, he⟩
-  · rintro ⟨e, r, h, he⟩
-    let a (v : Atom (L.Term α)) := if v.strict then decide (r v.lhs v.rhs)
-      else decide (e v.lhs v.rhs)
-    refine ⟨a, (clauses_eval code p _ a).mpr ?_⟩
-    simpa [a, same, below] using And.intro he h
+  exact (solve_eq_true_iff_homogeneous_and_acyclic code p).trans
+    (mem_unifiable_iff_of_isLeast p _ hl hr closed (isLeast_related code p)).symm
+
+/-! ### Polynomial time in the length of the two encoded terms -/
 
 variable {code} (htag : ComputableInPolyTime symbolTag (encSymbol code) encNat)
 include htag
@@ -146,11 +231,22 @@ to the variable tag and binary function arity. -/
 theorem computableInPolyTime_solve :
     ComputableInPolyTime (solve code) (encUnificationInstance L α code) encBool := by
   let _ := (encTerm code).injective.decidableEq
-  -- The Horn certificates hold for any encoding of the atoms.
-  refine (HornSAT.computableInPolyTime_solve (enc := encAtom (encTerm code))).comp
-    (g := fun p => clauses code p (nodes p)) ?_
   have hc : ComputableInPolyTime code (encSymbol code) encNat := .of_eq fun _ => rfl
-  fun_prop [clauses, pairClauses, tripleClauses, compatible, same, below]
+  -- A single `fun_prop` call also works, but repeats the search for the rule generators
+  -- inside the checks below. Give each generator its own bound to reduce elaboration time.
+  let e := encTerm code
+  let encPair := encProd e e
+  have hs : ComputableInPolyTime saturate (encCNFOver encPair) (encList encPair) :=
+    HornSAT.computableInPolyTime_forced
+  have hident : ComputableInPolyTime
+      (fun p : UnificationInstance L α × List (L.Term α) => identificationRules p.1 p.2)
+      (encProd (encUnificationInstance L α code) (encList e)) (encCNFOver encPair) := by
+    fun_prop [identificationRules, transitivity]
+  have hpath : ComputableInPolyTime
+      (fun p : List (L.Term α) × List (L.Term α × L.Term α) => pathRules p.1 p.2)
+      (encProd (encList e) (encList encPair)) (encCNFOver encPair) := by
+    fun_prop [pathRules, quotientEdges, transitivity]
+  fun_prop [solve, checkHeads]
 
 /-- Finite unifiability is in P for any symbol numbering from which a machine
 can distinguish variables and read binary arities in polynomial time. -/
