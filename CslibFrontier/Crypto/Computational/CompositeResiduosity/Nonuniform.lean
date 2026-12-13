@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Computational.CompositeResiduosity
 public import CslibFrontier.Crypto.Computational.Nonuniform.Basic
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Decisional composite residuosity against adversaries with advice
@@ -71,14 +70,14 @@ noncomputable def dcrRandomEnsemble (setup : ℕ → PMF Desc) (n : ℕ) : PMF (
     (PMF.uniformOfFintype (ZMod (d.modulus ^ 2))ˣ).map fun y : (ZMod (d.modulus ^ 2))ˣ =>
       encProd encNat encNat (d.modulus, (y : ZMod (d.modulus ^ 2)).val)
 
-theorem distinguishingGame_dcrRealEnsemble (setup : ℕ → PMF Desc)
+private theorem distinguishingGame_dcrRealEnsemble (setup : ℕ → PMF Desc)
     (W : ℕ → List Bool → ProbComp Bool) (n : ℕ) :
     distinguishingGame (dcrRealEnsemble setup n) (W n) =
       dcrRealGame setup (fun k Ny => W k (encProd encNat encNat Ny)) n := by
   simp only [distinguishingGame_eq_bind, dcrRealEnsemble, dcrRealGame, Game.withSetup,
     dcrRealExperiment, ProbComp.eval_uniform, pmf_norm]
 
-theorem distinguishingGame_dcrRandomEnsemble (setup : ℕ → PMF Desc)
+private theorem distinguishingGame_dcrRandomEnsemble (setup : ℕ → PMF Desc)
     (W : ℕ → List Bool → ProbComp Bool) (n : ℕ) :
     distinguishingGame (dcrRandomEnsemble setup n) (W n) =
       dcrRandomGame setup (fun k Ny => W k (encProd encNat encNat Ny)) n := by

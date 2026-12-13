@@ -16,13 +16,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Computational.Paillier.Security
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Languages.Probabilistic.Traverse
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -121,7 +119,9 @@ theorem isPPTOn_paillierEncryptBit :
   unfold encKeyedInput at h ⊢
   realize_ppt [paillierEncryptBit]
 
-private def bitToNatAdversary (A : Encryption.Adversary) : Encryption.AdversaryOf ℕ where
+/-- Adapts a single-bit IND-CPA adversary to a natural-number adversary sending `false ↦ 0` and
+`true ↦ 1`. -/
+@[expose] def bitToNatAdversary (A : Encryption.Adversary) : Encryption.AdversaryOf ℕ where
   choose n pk :=
     (fun ((b₀, b₁), st) => ((if b₀ then (1 : ℕ) else 0, if b₁ then (1 : ℕ) else 0), st)) <$>
       A.choose n pk
@@ -135,11 +135,17 @@ private theorem isPPT_bitToNatAdversary {A : Encryption.Adversary} (hA : A.IsPPT
     realize_ppt [bitToNatAdversary]
   guess := hA.guess
 
-private theorem eval_game_bitToNatAdversary (gen : ℕ → ProbComp BalancedModulus.Desc)
+/-- Playing the single-bit IND-CPA game for `paillierEncryptBit` against `A` has the same output
+distribution as playing `Encryption.gameOn valid` for `Paillier.encrypt` against
+`bitToNatAdversary A`, whenever `valid` accepts message pairs strictly below `ofBits pk`. -/
+theorem eval_game_bitToNatAdversary (gen : ℕ → ProbComp BalancedModulus.Desc)
+    (valid : ℕ → List Bool → ℕ → ℕ → Bool)
+    (hvalid : ∀ n (pk : List Bool) (m₀ m₁ : ℕ), m₀ < ofBits pk → m₁ < ofBits pk →
+      valid n pk m₀ m₁ = true)
     (A : Encryption.Adversary) (bit : Bool) (n : ℕ) :
     ProbComp.eval (Encryption.game (Paillier.keyGen gen) paillierEncryptBit A bit n) =
       ProbComp.eval
-        (Encryption.gameOn Paillier.validMessages (Paillier.keyGen gen) Paillier.encrypt
+        (Encryption.gameOn valid (Paillier.keyGen gen) Paillier.encrypt
           (bitToNatAdversary A) bit n) := by
   rw [Encryption.eval_game, Encryption.eval_gameOn]
   refine PMF.bind_congr_on_support _ _ _ fun pk hpk => ?_
@@ -148,14 +154,12 @@ private theorem eval_game_bitToNatAdversary (gen : ℕ → ProbComp BalancedModu
   obtain ⟨d, rfl⟩ := Paillier.exists_of_mem_support_keyGen hkeys
   simp only [bitToNatAdversary, ProbComp.eval_map, PMF.monad_bind_eq_bind, PMF.bind_map]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨b₀, b₁⟩, st⟩ _ => ?_
-  have hvalid :
-      Paillier.validMessages n (encNat d.modulus)
-        (if b₀ then 1 else 0) (if b₁ then 1 else 0) = true := by
+  have hv : valid n (encNat d.modulus)
+      (if b₀ then 1 else 0) (if b₁ then 1 else 0) = true := by
     have hlt : 1 < d.modulus := d.one_lt_modulus
-    simp only [Paillier.validMessages, ofBits_encNat, decide_eq_true_eq]
-    constructor <;> split_ifs <;> omega
+    refine hvalid _ _ _ _ ?_ ?_ <;> rw [ofBits_encNat] <;> split_ifs <;> omega
   simp only [Function.comp_apply, Encryption.ChoiceOut.msg₀_mk, Encryption.ChoiceOut.msg₁_mk,
-    Encryption.ChoiceOut.state_mk, hvalid, ↓reduceIte, paillierEncryptBit]
+    Encryption.ChoiceOut.state_mk, hv, ↓reduceIte, paillierEncryptBit]
   cases bit <;> rfl
 
 /-- Single-bit Paillier encryption (`Paillier.keyGen gen`, `paillierEncryptBit`) is `INDCPA`-secure
@@ -167,7 +171,8 @@ theorem indcpa_paillierBit {gen : ℕ → ProbComp BalancedModulus.Desc}
   have hind := Paillier.DCR.indcpaOn_paillier hsize hDCR
   intro A hA
   have hred := hind (bitToNatAdversary A) (isPPT_bitToNatAdversary hA)
-  simpa only [← eval_game_bitToNatAdversary] using hred
+  simpa only [← eval_game_bitToNatAdversary gen Paillier.validMessages
+    (fun _ _ _ _ h₀ h₁ => by simp [Paillier.validMessages, h₀, h₁])] using hred
 
 private theorem modulus_lt_two_pow {d : BalancedModulus.Desc} {K : ℕ}
     (hp : d.p.size ≤ K) : d.modulus < 2 ^ (2 * K) := by
@@ -178,6 +183,17 @@ private theorem modulus_lt_two_pow {d : BalancedModulus.Desc} {K : ℕ}
     _ < 2 ^ K * 2 ^ K := Nat.mul_lt_mul'' hp_lt hq_lt
     _ = 2 ^ (2 * K) := by rw [← pow_add, two_mul]
 
+/-- Public-key bit-length bound for `Paillier.keyGen`: when every prime drawn by `gen n` has
+bit-length at most `K`, every public key in the support of `Paillier.keyGen gen n` has length at
+most `2 * K`. -/
+theorem length_paillierPublicKey_le {gen : ℕ → ProbComp BalancedModulus.Desc} {n K : ℕ}
+    (hupper : ∀ d ∈ (ProbComp.eval (gen n)).support, d.p.size ≤ K)
+    {keys : List Bool × List Bool}
+    (hkeys : keys ∈ (ProbComp.eval (Paillier.keyGen gen n)).support) :
+    keys.1.length ≤ 2 * K := by
+  supp_cases hkeys [Paillier.keyGen] with ⟨d, hd, rfl⟩
+  exact length_encNat_le_of_lt_two_pow (modulus_lt_two_pow (hupper d hd))
+
 /-- Bitwise multi-bit Paillier encryption (`Paillier.keyGen gen`, `paillierEncryptWord`) is
 `WordINDCPA`-secure under `DCR` whenever generated primes have bit-length between `n` and a
 polynomially bounded function `sizeBound n`. -/
@@ -186,16 +202,11 @@ theorem wordINDCPA_paillierBit {gen : ℕ → ProbComp BalancedModulus.Desc}
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hupper : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, d.p.size ≤ sizeBound n)
     (hDCR : DCR fun n => ProbComp.eval (gen n)) :
-    Encryption.WordINDCPA (Paillier.keyGen gen) paillierEncryptWord := by
-  have hpkBound : Cslib.PolynomiallyBounded (fun n => 2 * sizeBound n) :=
-    (Cslib.PolynomiallyBounded.const 2).mul hbound
-  have hpkLen : ∀ n keys, keys ∈ (ProbComp.eval (Paillier.keyGen gen n)).support →
-      keys.1.length ≤ 2 * sizeBound n := by
-    intro n keys hkeys
-    supp_cases hkeys [Paillier.keyGen] with ⟨d, hd, rfl⟩
-    exact length_encNat_le_of_lt_two_pow (modulus_lt_two_pow (hupper n d hd))
-  exact Encryption.INDCPA.wordINDCPA_bitwiseEncrypt_of_publicKey_length_le
-    hpkBound hpkLen isPPTOn_paillierEncryptBit (indcpa_paillierBit hsize hDCR)
+    Encryption.WordINDCPA (Paillier.keyGen gen) paillierEncryptWord :=
+  Encryption.INDCPA.wordINDCPA_bitwiseEncrypt_of_publicKey_length_le
+    ((Cslib.PolynomiallyBounded.const 2).mul hbound)
+    (fun n _ hkeys => length_paillierPublicKey_le (hupper n) hkeys)
+    isPPTOn_paillierEncryptBit (indcpa_paillierBit hsize hDCR)
 
 /-! ### Part B: Homomorphic Inner Product over `ℤ_N` -/
 

@@ -53,7 +53,7 @@ theorem nonuniformINDCPAOn_of_closeTo
     (hclose : ∀ n, CloseTo ((ProbComp.eval (keyGen n)).map Prod.fst)
       ((setup n).map fun d => encNat d.modulus) (ε n))
     (hneg : Negligible ε)
-    (hsize : ∀ n, ∀ d ∈ (setup n).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    (hsize : ∀ n, ∀ d ∈ (setup n).support, n ≤ d.p.size)
     (hDCR : Cslib.Crypto.NonuniformDCR setup) :
     NonuniformINDCPAOn validMessages encNat keyGen encrypt := by
   intro advice hadvice adversary hA
@@ -77,13 +77,15 @@ theorem nonuniformINDCPAOn_of_closeTo
   have hfalse := hD false
   have htrue := hD true
   negligible using fun n =>
-    advantage_gameOn_le_dcr_of_closeTo (hclose n) (hsize n) (adversary.withAdvice advice)
+    advantage_gameOn_le_dcr_of_closeTo (hclose n)
+      (fun d hd => ⟨hsize n d hd, d.property.size_eq ▸ hsize n d hd⟩)
+      (adversary.withAdvice advice)
 
 /-- Nonuniform IND-CPA security of Paillier encryption `(keyGen gen, encrypt)` under
 `NonuniformDCR` whenever every balanced modulus drawn by `gen n` has primes of at least `n`
 bits. -/
 theorem nonuniformINDCPAOn_paillier {gen : ℕ → ProbComp Desc}
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size)
     (hDCR : Cslib.Crypto.NonuniformDCR fun n => ProbComp.eval (gen n)) :
     NonuniformINDCPAOn validMessages encNat (keyGen gen) encrypt :=
   nonuniformINDCPAOn_of_closeTo (fun n => by

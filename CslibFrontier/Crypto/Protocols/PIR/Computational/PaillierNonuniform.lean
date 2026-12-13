@@ -8,16 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Computational.Encryption.Bitwise.Nonuniform
-public import CslibFrontier.Crypto.Computational.Paillier.Nonuniform
+public import CslibFrontier.Crypto.Computational.CompositeResiduosity.Nonuniform
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.Nonuniform
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.PaillierFamily
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Computational.Encryption.Bitwise.Nonuniform
+import CslibFrontier.Crypto.Computational.Paillier.Nonuniform
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Nonuniform Privacy of Paillier Block-Matrix Single-Server cPIR Families
@@ -64,49 +60,32 @@ private theorem isPPT_advisedBitToNat {A : Encryption.AdvisedAdversaryOf Bool}
     realize_ppt [advisedBitToNat]
   guess := hA.guess
 
-private theorem eval_game_advisedBitToNat (gen : ℕ → ProbComp BalancedModulus.Desc)
-    (advice : ℕ → List Bool) (A : Encryption.AdvisedAdversaryOf Bool) (bit : Bool) (n : ℕ) :
-    ProbComp.eval (Encryption.game (Paillier.keyGen gen) paillierEncryptBit
-        (A.withAdvice advice) bit n) =
-      ProbComp.eval
-        (Encryption.gameOn Paillier.validMessages (Paillier.keyGen gen) Paillier.encrypt
-          ((advisedBitToNat A).withAdvice advice) bit n) := by
-  rw [Encryption.eval_game, Encryption.eval_gameOn]
-  refine PMF.bind_congr_on_support _ _ _ fun pk hpk => ?_
-  rw [PMF.mem_support_map_iff] at hpk
-  obtain ⟨keys, hkeys, rfl⟩ := hpk
-  obtain ⟨d, rfl⟩ := Paillier.exists_of_mem_support_keyGen hkeys
-  simp only [advisedBitToNat, Encryption.AdvisedAdversaryOf.withAdvice, pmf_norm]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨b₀, b₁⟩, st⟩ _ => ?_
-  have hvalid :
-      Paillier.validMessages n (encNat d.modulus)
-        (if b₀ then 1 else 0) (if b₁ then 1 else 0) = true := by
-    have hlt : 1 < d.modulus := d.one_lt_modulus
-    simp only [Paillier.validMessages, ofBits_encNat, decide_eq_true_eq]
-    constructor <;> split_ifs <;> omega
-  simp only [Encryption.ChoiceOut.msg₀_mk, Encryption.ChoiceOut.msg₁_mk,
-    Encryption.ChoiceOut.state_mk, hvalid, ↓reduceIte, paillierEncryptBit]
-  cases bit <;> rfl
-
 namespace NonuniformDCR
 
 /-- Single-bit nonuniform IND-CPA security of Paillier encryption (`Paillier.keyGen gen`,
 `paillierEncryptBit`) from `NonuniformDCR` whenever generated primes have at least `n` bits. -/
 theorem nonuniformINDCPA_paillierBit {gen : ℕ → ProbComp BalancedModulus.Desc}
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size)
     (hDCR : Cslib.Crypto.NonuniformDCR fun n => ProbComp.eval (gen n)) :
     Encryption.NonuniformINDCPA (Paillier.keyGen gen) paillierEncryptBit := by
   have hind := Paillier.NonuniformDCR.nonuniformINDCPAOn_paillier hsize hDCR
   intro advice hadvice A hA
   have hred := hind advice hadvice (advisedBitToNat A) (isPPT_advisedBitToNat hA)
-  simpa only [← eval_game_advisedBitToNat] using hred
+  have hAdv : (advisedBitToNat A).withAdvice advice =
+      bitToNatAdversary (A.withAdvice advice) := rfl
+  refine hred.congr fun n => ?_
+  dsimp only
+  rw [hAdv, ← eval_game_bitToNatAdversary gen Paillier.validMessages
+      (fun _ _ _ _ h₀ h₁ => by simp [Paillier.validMessages, h₀, h₁]),
+    ← eval_game_bitToNatAdversary gen Paillier.validMessages
+      (fun _ _ _ _ h₀ h₁ => by simp [Paillier.validMessages, h₀, h₁])]
 
 /-- Length-bounded bitwise `NonuniformINDCPAOn` for `(Paillier.keyGen gen, paillierEncryptWord)`
 for any `PolynomiallyBounded` length cap `maxLen` (computable or not), from `NonuniformDCR`
 without any prime-size upper bound. -/
 theorem nonuniformINDCPAOn_validBoundedWords_paillierBit
     {gen : ℕ → ProbComp BalancedModulus.Desc}
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size)
     (hDCR : Cslib.Crypto.NonuniformDCR fun n => ProbComp.eval (gen n))
     {maxLen : ℕ → ℕ} (hmax : PolynomiallyBounded maxLen) :
     Encryption.NonuniformINDCPAOn (Encryption.validBoundedWords maxLen) encBits
@@ -119,26 +98,14 @@ theorem nonuniformINDCPAOn_validBoundedWords_paillierBit
 and a `PolynomiallyBounded` cap `sizeBound n`. -/
 theorem nonuniformWordINDCPA_paillierBit {gen : ℕ → ProbComp BalancedModulus.Desc}
     {sizeBound : ℕ → ℕ} (hbound : Cslib.PolynomiallyBounded sizeBound)
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size)
     (hupper : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, d.p.size ≤ sizeBound n)
     (hDCR : Cslib.Crypto.NonuniformDCR fun n => ProbComp.eval (gen n)) :
-    Encryption.NonuniformWordINDCPA (Paillier.keyGen gen) paillierEncryptWord := by
-  have hpkBound : Cslib.PolynomiallyBounded (fun n => 2 * sizeBound n) :=
-    (Cslib.PolynomiallyBounded.const 2).mul hbound
-  have hpkLen : ∀ n keys, keys ∈ (ProbComp.eval (Paillier.keyGen gen n)).support →
-      keys.1.length ≤ 2 * sizeBound n := by
-    intro n keys hkeys
-    supp_cases hkeys [Paillier.keyGen] with ⟨d, hd, rfl⟩
-    have hp : d.p < 2 ^ sizeBound n :=
-      (Nat.lt_size_self d.p).trans_le (Nat.pow_le_pow_right (by omega) (hupper n d hd))
-    have hq : d.q < 2 ^ sizeBound n :=
-      (Nat.lt_size_self d.q).trans_le
-        (Nat.pow_le_pow_right (by omega) (d.property.size_eq ▸ hupper n d hd))
-    exact length_encNat_le_of_lt_two_pow (by
-      rw [two_mul, pow_add]
-      exact Nat.mul_lt_mul'' hp hq)
-  exact (nonuniformINDCPA_paillierBit hsize
-    hDCR).nonuniformWordINDCPA_bitwiseEncrypt_of_publicKey_length_le hpkBound hpkLen
+    Encryption.NonuniformWordINDCPA (Paillier.keyGen gen) paillierEncryptWord :=
+  (nonuniformINDCPA_paillierBit hsize
+    hDCR).nonuniformWordINDCPA_bitwiseEncrypt_of_publicKey_length_le
+    ((Cslib.PolynomiallyBounded.const 2).mul hbound)
+    (fun n _ hkeys => length_paillierPublicKey_le (hupper n) hkeys)
     isPPTOn_paillierEncryptBit
 
 /-- Nonuniform query privacy of `paillierBlockFamily` under `NonuniformDCR`, for any
@@ -146,7 +113,7 @@ theorem nonuniformWordINDCPA_paillierBit {gen : ℕ → ProbComp BalancedModulus
 assumption on `s` and no prime-size upper bound. -/
 theorem isNonuniformPrivate_paillierBlockFamily {gen : ℕ → ProbComp BalancedModulus.Desc}
     (s B : ℕ → ℕ) (hs : PolynomiallyBounded s)
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size)
     (hDCR : Cslib.Crypto.NonuniformDCR fun n => ProbComp.eval (gen n)) :
     (paillierBlockFamily gen s B).IsNonuniformPrivate fun n => encFinNat (s n ^ 2) :=
   SingleServerCPIRFamily.nonuniformINDCPAOn_isNonuniformPrivate
