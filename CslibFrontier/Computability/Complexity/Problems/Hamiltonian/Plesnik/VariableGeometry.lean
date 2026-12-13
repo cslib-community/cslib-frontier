@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.RelayGeometry
+public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.RelayStations
 import CslibFrontier.Foundations.Geometry.Orthogonal.Separation
 import Mathlib.Tactic.Linarith
 
@@ -93,6 +93,13 @@ private def jog (left bend right low high : ℤ) : Route :=
 def fanRoute (F : Formula n) (lane : Fin (grouped F).length) (upper : Bool) : Route :=
   jog (fanLeft F) (fanBend F lane upper) (fanRight F)
     (laneHeight lane.val upper) (fanHeight F lane upper)
+
+/-- The fan path starts at the chosen vertex of its occurrence's final relay station. -/
+theorem fanRoute_head (F : Formula n) (lane : Fin (grouped F).length) (upper : Bool) :
+    (fanRoute F lane upper).head? =
+      some (relayStationPoint F (relayId F (lastCol F) (grouped F)[lane.val]) (!upper)) := by
+  rw [relayStationPoint_final]
+  cases upper <;> rfl
 
 private theorem fanBend_between (F : Formula n) (lane : Fin (grouped F).length)
     (upper : Bool) : fanLeft F < fanBend F lane upper ∧ fanBend F lane upper < fanRight F := by
