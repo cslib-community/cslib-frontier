@@ -128,11 +128,12 @@ example :
     unfold RandomAccessAltMachine.next
     simp only [hk, htr, RandomAccessAltMachine.initCfg, SignType.coe_zero, add_zero,
       Function.update_eq_self]
-    congr 1
-    · exact funext Fin.elim0
-    · exact funext Fin.elim0
   have hgr : GuessRun false M [] 1 2 M.initCfg cfgEnd := by
-    refine GuessRun.of_spec false M [] 1 1 cfgFwd cfgEnd (fun bs _ => by cases bs <;> rfl)
+    refine GuessRun.of_spec false M [] 1 1 cfgFwd cfgEnd
+      (fun bs _ => by
+        rcases bs with _ | ⟨b, _⟩
+        · rfl
+        · cases b <;> rfl)
       (fun bs b hbs => ?_) (fun bs hbs => ?_) (fun v hv => by
         rcases (by omega : v = 0 ∨ v = 1) with rfl | rfl <;> decide)
     · obtain rfl : bs = [] := List.length_eq_zero_iff.mp (Nat.lt_one_iff.mp hbs)
@@ -140,7 +141,7 @@ example :
     · rcases bs with _ | ⟨b, _ | _⟩
       · simp only [List.length_nil] at hbs
         omega
-      · refine DetRun.single false M [] rfl fun _ => ?_
+      · refine DetRun.single false M [] (by cases b <;> rfl) fun _ => ?_
         cases b
         · exact hstep 1 3 1 false rfl fun _ _ _ => rfl
         · exact hstep 2 4 1 true rfl fun _ _ _ => rfl
