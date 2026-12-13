@@ -992,7 +992,7 @@ Boaz Barak and Mohammad Mahmoody-Ghidary.
 *Advances in Cryptology -- CRYPTO 2009*, Lecture Notes in Computer Science 5677, Springer, 374–390, 2009 (bibliography key `BarakMahmoody2009`).
 DOI: [10.1007/978-3-642-03356-8_22](https://doi.org/10.1007/978-3-642-03356-8_22); OpenAlex `W2100993438`.
 Bibliographic metadata only (`references.bib`); the paper was not inspected locally and no numbered result is claimed.
-Cited by [OracleLog.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/OracleLog.lean), [Model.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/Model.lean), [AdaptiveEve.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/AdaptiveEve.lean), [HeavyQuery.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/HeavyQuery.lean), [TwoTurnAttack.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/TwoTurnAttack.lean), and [BipartiteGraph.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BipartiteGraph.lean).
+Cited by [OracleLog.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/OracleLog.lean), [Model.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/Model.lean), [AdaptiveEve.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/AdaptiveEve.lean), [HeavyQuery.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/HeavyQuery.lean), [TwoTurnAttack.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/TwoTurnAttack.lean), [BipartiteGraph.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BipartiteGraph.lean), and [BMGoodViews.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BMGoodViews.lean).
 
 <a id="barany1982"></a>
 ## barany1982
@@ -1708,6 +1708,14 @@ Jonah Blasiak, Thomas Church, Henry Cohn, Joshua A. Grochow, Eric Naslund, Willi
 *Discrete Analysis*, Paper No. 3, 27 pp., 2017 (bibliography key `BlasiakChurchCohnGrochowNaslundSawinUmans2017`). https://doi.org/10.19086/da.1245 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [EllenbergGijswijtCapSetAndNaslundSawin.lean](../CslibFrontier/Foundations/Combinatorics/Additive/EllenbergGijswijtCapSetAndNaslundSawin.lean).
 
+<a id="blassnoubir2026"></a>
+## blassnoubir2026
+
+Erik-Oliver Blass and Guevara Noubir.
+"Assumption-Free Fuzzy PSI via Predicate Encryption."
+*35th USENIX Security Symposium (USENIX Security 26)*, USENIX Association, 2026 (bibliography key `BlassNoubir2026`). https://eprint.iacr.org/2025/217 . Bibliographic metadata checked against USENIX / IACR ePrint (`references.bib`); the full proceedings PDF was not directly inspected, so internal theorem or page locators are not claimed.
+Original threshold-polynomial inner-product linearization and single-point ideal-IPE / ideal-OR hybrid fuzzy PSI abstraction in [HammingPredicatePSI.lean](../CslibFrontier/Crypto/Protocols/HammingPredicatePSI.lean), motivated by [BlassNoubir2026] and [KatzSahaiWaters2008] (does not formalize the paper's full multi-point weak-simulation protocol or concrete IPE construction).
+
 <a id="bluestein70"></a>
 ## bluestein70
 
@@ -1862,6 +1870,14 @@ Dan Boneh, Xavier Boyen, and Eu-Jin Goh.
 "Hierarchical Identity Based Encryption with Constant Size Ciphertext."
 *Advances in Cryptology – EUROCRYPT 2005*, LNCS 3494, Springer, 2005, pp. 440–456 (bibliography key `BonehBoyenGoh2005`). https://doi.org/10.1007/11426639_27 . Bibliographic metadata checked via web/DOI summaries on 2026-12-09 UTC; full proceedings PDF not inspected firsthand on disk, so no internal section, theorem, or page locators are asserted.
 Cited in [BBGHIBE.lean](../CslibFrontier/Crypto/Computational/BBGHIBE.lean) and [BBGHIBE/Concrete.lean](../CslibFrontier/Crypto/Computational/BBGHIBE/Concrete.lean) for the constant-size-ciphertext HIBE construction and fixed-group selective-ID reduction step.
+
+<a id="bonehboyenshacham2004"></a>
+## bonehboyenshacham2004
+
+Dan Boneh, Xavier Boyen, and Hovav Shacham.
+"Short Group Signatures."
+*Advances in Cryptology – CRYPTO 2004*, LNCS 3152, Springer, 2004, pp. 41–55 (bibliography key `BonehBoyenShacham2004`). https://doi.org/10.1007/978-3-540-28628-8_3 ; IACR ePrint 2004/174; author full version https://crypto.stanford.edu/~dabo/pubs/papers/groupsigs.pdf . Checked firsthand on 2026-12-12 UTC against `groupsigs.pdf` (19 pp., SHA-256 `c31369e7785a62cb58f8e2f1eeb4b91027d877f4c7e34f065ec4cf9e12f01a17`): §3.1 (p. 3, `q`-SDH assumption), §3.2.1 (p. 4, Linear encryption), §4 (pp. 4–6, Protocol 1 Equations (1)–(8), Theorem 4.1, Lemmas 4.2–4.4), §5 (pp. 7–9, KeyGen/Sign/Verify/Open Equations (9)–(11) and Theorem 5.1 correctness), and §6 (p. 13, member revocation key update).
+Cited in [BBS04GroupSig.lean](../CslibFrontier/Crypto/Protocols/BBS04GroupSig.lean) for the algebraic and exact-`PMF` core of the BBS04 group signature scheme, Protocol 1 SDH Sigma-protocol, opening soundness, and revocation update.
 
 <a id="bonehfranklin2003"></a>
 ## bonehfranklin2003
@@ -4476,8 +4492,8 @@ Cited as background on circuit-succinct representations in [SuccinctNFA/Basic.le
 Sumegha Garg, Ran Raz, and Avishay Tal.
 "Extractor-Based Time-Space Lower Bounds for Learning."
 *Proceedings of the 50th Annual ACM SIGACT Symposium on Theory of Computing (STOC 2018)*, 990–1002, ACM, 2018 (bibliography key `GargRazTal2018`). https://doi.org/10.1145/3188745.3188962 ; preprint arXiv:1708.02639v1, https://arxiv.org/pdf/1708.02639.pdf (31 pp., SHA-256 `bbc1848f4da57c7dea15348b09b1a8ddd941f0aa181fc072c14e7c010edb604d`).
-Checked firsthand against arXiv:1708.02639v1 on 2026-12-10 UTC: §2 Definition 2.1 (`(k, ℓ)`-`L₂`-extractor with error `2^(-r)`, p. 6) and Definition 2.3 (branching program for learning, p. 6), §4 Theorem 1 (p. 8, `Ω(k · ℓ)` memory vs. `2^(Ω(r))` samples for `L₂`-extractors), and §4 Lemma 4.1 and truncated-path martingale proof (pp. 10–19); published STOC pagination was not inspected locally.
-Cited by [ExtractorLearningLowerBound.lean](../CslibFrontier/Computability/BranchingProgram/ExtractorLearningLowerBound.lean) for `IsL2Extractor` (Definition 2.1) and the truncated-path proof strategy specialized to two-parameter second-moment extractors (`learningSuccProb_le_of_isSecondMomentExtractor`; full three-parameter Theorem 1 tracked under `#11937`).
+Checked firsthand against arXiv:1708.02639v1 on 2026-12-12 UTC: §2 Definition 2.1 (`(k, ℓ)`-`L₂`-extractor with error `2^(-r)`, p. 6) and Definition 2.3 (branching program for learning, p. 6), §4 Theorem 1 (p. 8, `Ω(k · ℓ)` memory vs. `2^(Ω(r))` samples for `L₂`-extractors), and §4 Lemma 4.1 and truncated-path martingale proof (pp. 10–19); published STOC pagination was not inspected locally.
+Cited by [ExtractorLearningLowerBound.lean](../CslibFrontier/Computability/BranchingProgram/ExtractorLearningLowerBound.lean) for `IsL2Extractor` (Definition 2.1), the full three-parameter Theorem 1 lower bound (`learningSuccProb_le_of_isL2Extractor`), and its parity-learning instance (`parityLearning_memory_sample_lower_bound`).
 
 <a id="garimellarosuleksingh2022"></a>
 ## garimellarosuleksingh2022
@@ -4486,7 +4502,9 @@ Gayathri Garimella, Mike Rosulek, and Jaspal Singh.
 "Structure-Aware Private Set Intersection, with Applications to Fuzzy Matching."
 *Advances in Cryptology -- CRYPTO 2022*, LNCS 13507, 323–352, Springer, 2022 (bibliography key `GarimellaRosulekSingh2022`). https://doi.org/10.1007/978-3-031-15802-5_12 . Bibliographic metadata checked via Springer LNCS record (`references.bib`); the full proceedings PDF was not directly inspected, so internal theorem or page locators are not claimed.
 Formalized in [StructureAwarePSI/SpatialHashing.lean](../CslibFrontier/Crypto/Protocols/StructureAwarePSI/SpatialHashing.lean) (integer-lattice `L_∞`/`L_1` balls, strict `2δ`-separation, and grid-width `2δ + 1` spatial hashing with `≤ 2 ^ d` query cover).
+Also cited as motivation for assumption-free fuzzy PSI over arbitrary overlapping inputs in [HammingPredicatePSI.lean](../CslibFrontier/Crypto/Protocols/HammingPredicatePSI.lean).
 Also motivates the original slack-OKVS analysis in [OKVS.lean](../CslibFrontier/Crypto/Primitives/OKVS.lean) (`Cslib.Crypto.OKVS.LinearOKVS.RowOutsideSpan`, uniform decoding outside the encoded row space) and the VOLE-OPRF unmatched-output bounds in [VOLE/PSI/SlackOPRF.lean](../CslibFrontier/Crypto/Protocols/VOLE/PSI/SlackOPRF.lean), which are not statements of the paper's theorems.
+Also motivates the original succinct `L_∞`-ball DIF in [StructureAwarePSI/SuccinctBallDIF.lean](../CslibFrontier/Crypto/Protocols/StructureAwarePSI/SuccinctBallDIF.lean) (clamped per-coordinate DIF intervals, inside-ball correctness, exact outside-ball uniformity and injective `δ`-independent key encoding), which is not a statement of the paper's theorems.
 The two-stage spatial-hashing protocol analysis in [StructureAwarePSI/TwoStage.lean](../CslibFrontier/Crypto/Protocols/StructureAwarePSI/TwoStage.lean) (`3δ` cell leakage, error bound and semi-honest simulation in the ideal-VOLE, non-programmable full random-function and ideal-stage-2 hybrid) is likewise original analysis after the paper.
 
 <a id="garsiawachs1977"></a>
@@ -6242,6 +6260,14 @@ Other numbered locators outside these passages and the additional check below re
 Additional source check on 2026-11-23 against an online copy of the third-edition text (not the publisher's): §15.2.3, Definition 15.14 (printed pp. 537–538), requires exact agreement between the product of two independent encryptions and fresh encryption of their sum, as well as correctness under decryption.
 The `10 / 2 ^ n` bound in [Paillier.Statistical](../CslibFrontier/Crypto/Computational/Paillier/Statistical.lean) is an original statistical approximation for the implemented dyadic sampler; its fixed-ciphertext comparison is stronger than the independent-product bound at the same error, and is not the source definition.
 
+<a id="katzsahaiwaters2008"></a>
+## katzsahaiwaters2008
+
+Jonathan Katz, Amit Sahai, and Brent Waters.
+"Predicate Encryption Supporting Disjunctions, Polynomial Equations, and Inner Products."
+*Advances in Cryptology -- EUROCRYPT 2008*, LNCS 4965, 146–162, Springer, 2008 (bibliography key `KatzSahaiWaters2008`). https://doi.org/10.1007/978-3-540-78967-3_9 . Bibliographic metadata checked against Springer LNCS / conference record (`references.bib`); the full proceedings PDF was not directly inspected, so internal theorem or page locators are not claimed.
+Cited in [HammingPredicatePSI.lean](../CslibFrontier/Crypto/Protocols/HammingPredicatePSI.lean) as motivation for the multilinear inner-product threshold polynomial encoding and ideal predicate-only IPE oracle (`idealIPEBit`).
+
 <a id="katzshapiro85"></a>
 ## katzshapiro85
 
@@ -6778,9 +6804,9 @@ Cited in [NovaFolding.lean](../CslibFrontier/Crypto/Protocols/NovaFolding.lean) 
 
 Michal Koucký, Ian Mertz, Edward Pyne and Sasha Sami.
 "Collapsing Catalytic Classes."
-Preprint arXiv:2504.08444v1, 2025 (bibliography key `KouckyMertzPyneSami2025`). https://arxiv.org/abs/2504.08444 . Section 2, Definitions 1–4 define deterministic, nondeterministic, bounded-error randomized, and unbounded-error randomized catalytic space classes (`CSPACE`, `CNSPACE`, `coCNSPACE`, `CBPSPACE`, `CPrSPACE`, `CL`, `CNL`, `coCNL`, `CBPL`, `CPrL`) with arbitrary binary initial catalyst, `c ≤ 2^s` addressability, branchwise halting, and exact catalyst restoration.
-`CatalyticSpace.lean` (`Cslib.Complexity.{CSPACE, CL}`) uses the `Cslib.Catalytic.ValidRun` model, while `CatalyticSpace/CNL.lean` and `CatalyticSpace/CBPL.lean` (`Cslib.Complexity.CatalyticStep.{CNSPACE, coCNSPACE, CNL, coCNL, CBPSPACE, CBPL}`) use the `CatalyticSpace/StepModel.lean` `CleanInWindow` / `IsBinaryCatalytic` model and enforce `c ≤ 2^s` on `CNSPACE`, `coCNSPACE`, and `CBPSPACE` (model unification is tracked in #12546).
-Cited by [CatalyticSpace.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace.lean), [CatalyticSpace/CNL.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/CNL.lean), and [CatalyticSpace/CBPL.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/CBPL.lean).
+Preprint arXiv:2504.08444v1, 2025 (bibliography key `KouckyMertzPyneSami2025`). https://arxiv.org/abs/2504.08444 . Section 2, Definitions 1–4 define deterministic, nondeterministic, bounded-error randomized, and unbounded-error randomized catalytic space classes (`CSPACE`, `CNSPACE`, `coCNSPACE`, `CBPSPACE`, `CPrSPACE`, `CL`, `CNL`, `coCNL`, `CBPL`, `CPrL`) with arbitrary binary initial catalyst, `c ≤ 2^s` addressability, branchwise halting, and exact catalyst restoration; Section 1.3, Theorems 1–2 establish the catalytic logspace collapses `CL = CPrL` and `CL = CNL = coCNL` (and hence `CL = CBPL`).
+`CatalyticSpace.lean` (`Cslib.Complexity.{CSPACE, CL}`) uses the `Cslib.Catalytic.ValidRun` model, while `CatalyticSpace/{CNL,CBPL,CPrL,CompressOrCompute}.lean` (`Cslib.Complexity.CatalyticStep.{CNSPACE, coCNSPACE, CNL, coCNL, CBPSPACE, CBPL, CPrSPACE, CPrL}` and the compress-or-compute collapses `CL = CPrL = CNL = coCNL = CBPL`) use the `CatalyticSpace/StepModel.lean` `CleanInWindow` / `IsBinaryCatalytic` model and enforce `c ≤ 2^s` on `CNSPACE`, `coCNSPACE`, `CBPSPACE`, and `CPrSPACE` (model unification is tracked in #12546).
+Cited by [CatalyticSpace.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace.lean), [CatalyticSpace/CNL.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/CNL.lean), [CatalyticSpace/CBPL.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/CBPL.lean), [CatalyticSpace/CPrL.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/CPrL.lean), [CatalyticSpace/EulerTour.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/EulerTour.lean), [CatalyticSpace/PTMForest.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/PTMForest.lean), [CatalyticSpace/KMPSStep.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/KMPSStep.lean), and [CatalyticSpace/CompressOrCompute.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/CompressOrCompute.lean).
 
 <a id="koumarkowskyberman1981"></a>
 ## koumarkowskyberman1981
@@ -6878,7 +6904,8 @@ Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boo
 
 Vladimir Kolesnikov, Thomas Schneider.
 "Improved Garbled Circuit: Free XOR Gates and Applications."
-*Automata, Languages and Programming, 35th International Colloquium (ICALP 2008)*, Lecture Notes in Computer Science 5126, 486–498, 2008. https://doi.org/10.1007/978-3-540-70583-3_40 ; author's copy: https://www.cs.toronto.edu/~vlad/papers/XOR_ICALP08.pdf . Cited at paper level for the free-XOR technique, which it proves secure in the random oracle model; no theorem numbers are claimed.
+*Automata, Languages and Programming, 35th International Colloquium (ICALP 2008)*, Lecture Notes in Computer Science 5126, 486–498, 2008. https://doi.org/10.1007/978-3-540-70583-3_40 ; author's copy: https://www.cs.toronto.edu/~vlad/papers/XOR_ICALP08.pdf (12 pp., SHA-256 `ab39cc31828f753cc761cce7d6825c203ca330d1c8c3c39c7e579eb59e202b89`, inspected 2026-12-12 UTC: §4 "Application of our SFE constructions — Integer Adder and Multiplier", pp. 10–11, Fig. 3 chaining `n` Free-XOR full-adder blocks from `c₀ = 0`, cited in [RippleCircuit.lean](../CslibFrontier/Crypto/Protocols/MPC/ABY/RippleCircuit.lean)).
+Also cited at paper level for the free-XOR technique, which it proves secure in the random oracle model; no theorem numbers are claimed.
 
 <a id="kufleitner2014"></a>
 ## kufleitner2014
@@ -9515,7 +9542,7 @@ Cited by [MatrixSpectral.lean](../CslibFrontier/Foundations/Analysis/Noncommutat
 Lucas Piske, Jaspal Singh, Ni Trieu, Vladimir Kolesnikov, and Vassilis Zikas.
 "Distance-Aware OT with Application to Fuzzy PSI."
 *Proceedings of the 2025 ACM SIGSAC Conference on Computer and Communications Security (CCS 2025)*, pp. 4679–4691, ACM, 2025 (bibliography key `PiskeSinghTrieuKolesnikovZikas2025`). https://doi.org/10.1145/3719027.3744857 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or section locators are asserted here.
-Motivated the original `da-ROT` geometry, wraparound counterexample, batched-OT 1D construction, and `L_p` additive-share composition formalization in [DistanceAwareOT/Basic.lean](../CslibFrontier/Crypto/Protocols/DistanceAwareOT/Basic.lean) (`ModBand`, `modBand_iff_natNear`, `modBand_false_match_of_lt`, `DaROTProtocol`, `daROT1DOfBatchOT`, `daROTLpOfAdditive`) and the preprocessing DIF-based 1D `da-ROT` formalization in [DistanceAwareOT/DIF.lean](../CslibFrontier/Crypto/Protocols/DistanceAwareOT/DIF.lean) (`cycWindow_sum`, `daROT1DOfDIF`, `daROT1DOfDIF_correct`, `daROT1DOfDIF_keys`, `daROT1DOfDIF_far_collision`).
+Motivated the original `da-ROT` geometry, wraparound counterexample, batched-OT 1D construction, and `L_p` additive-share composition formalization in [DistanceAwareOT/Basic.lean](../CslibFrontier/Crypto/Protocols/DistanceAwareOT/Basic.lean) (`ModBand`, `modBand_iff_natNear`, `modBand_false_match_of_lt`, `DaROTProtocol`, `daROT1DOfBatchOT`, `daROTLpOfAdditive`), the preprocessing DIF-based 1D `da-ROT` formalization in [DistanceAwareOT/DIF.lean](../CslibFrontier/Crypto/Protocols/DistanceAwareOT/DIF.lean) (`cycWindow_sum`, `daROT1DOfDIF`, `daROT1DOfDIF_correct`, `daROT1DOfDIF_keys`, `daROT1DOfDIF_far_collision`), and the `L_∞` sum composition and modular fuzzy PSI compiler in [DistanceAwareOT.lean](../CslibFrontier/Crypto/Protocols/DistanceAwareOT.lean) (`idealKeys_add`, `daROTLinfOf1D`, `psiExec`, `psiOutput`, `mem_psiOutput_iff`, `fuzzyPSI_of_daROT_correct`, `fuzzyPSI_of_daROT_receiver_private`, `fuzzyPSI_of_daROT_pairwisePattern_sim`, `fuzzyPSI_falsePositive_le`, `fuzzyPSI_psiOutput_falsePositive_le`).
 
 <a id="plautroughgarden20"></a>
 ## plautroughgarden20
@@ -9670,8 +9697,11 @@ Formalized for a single field-symbol block over arbitrary fields (using `Cslib.C
 Tal Rabin and Michael Ben-Or.
 "Verifiable Secret Sharing and Multiparty Protocols with Honest Majority."
 *Proceedings of the Twenty-First Annual ACM Symposium on Theory of Computing (STOC '89)*, 73–85, 1989 (bibliography key `RabinBenOr1989`). https://doi.org/10.1145/73007.73014 ; OpenAlex `W1965492831`.
-Bibliographic metadata was verified via Crossref and OpenAlex on 2026-12-10 UTC; the ACM full-text PDF is gated behind an anti-bot challenge and was not inspected locally in this pass, so internal section and theorem locators are not cited against the primary PDF.
-Cited as background motivation by [ICSignature.lean](../CslibFrontier/Crypto/Protocols/MPC/ICSignature.lean) and [ICPAuthenticatedShamir.lean](../CslibFrontier/Crypto/Protocols/MPC/ICPAuthenticatedShamir.lean), which generalize unit-key IC-signatures to finite fields and formalize the intermediate honest-dealer ICP-authenticated `(t, n)` Shamir sharing and reconstruction step (`2t + 1 ≤ n`, rushing corrupt openings); corrupt-dealer weak secret sharing, dealer consistency/dispute resolution, and active honest-majority MPC multiplication remain open under [#10426](https://github.com/cslib-community/cslib-frontier/issues/10426).
+Bibliographic metadata was verified via Crossref and OpenAlex on 2026-12-10 UTC; the ACM full-text PDF was gated behind an anti-bot challenge and was not inspected locally in that pass, so internal section and theorem locators were not cited from it.
+The scanned proceedings copy linked from [#10426](https://github.com/cslib-community/cslib-frontier/issues/10426) (https://www.cs.umd.edu/users/gasarch/TOPICS/secretsharing/rabinVSS.pdf, printed pp. 73–85) was read on 2026-12-12 UTC for the locators that [CutAndChoose.lean](../CslibFrontier/Crypto/Protocols/MPC/ICSignature/CutAndChoose.lean) cites: properties 1 and 2 of the information-checking protocol (p. 75), Lemma 1 (pp. 75–76), and "Verification of Check Vectors" with Lemma 2 (p. 76).
+Cited as background motivation by [ICSignature.lean](../CslibFrontier/Crypto/Protocols/MPC/ICSignature.lean) and [ICPAuthenticatedShamir.lean](../CslibFrontier/Crypto/Protocols/MPC/ICPAuthenticatedShamir.lean), which generalize unit-key IC-signatures to finite fields and formalize the intermediate honest-dealer ICP-authenticated `(t, n)` Shamir sharing and reconstruction step (`2t + 1 ≤ n`, rushing corrupt openings).
+[CutAndChoose.lean](../CslibFrontier/Crypto/Protocols/MPC/ICSignature/CutAndChoose.lean) formalizes the cut-and-choose verification of check vectors: the exact fooling probability (`1 / C(2k, k)` when `k` of the `2k` vectors are consistent and `0` otherwise) from the proof of Lemma 2, and a `k / (|F| - 1)` unforgeability bound for the `k` unrevealed check vectors (the union bound over them is not stated in the source).
+Corrupt-dealer weak secret sharing, the broadcast-based modified verification, dealer consistency/dispute resolution, and active honest-majority MPC multiplication remain open under [#10426](https://github.com/cslib-community/cslib-frontier/issues/10426).
 
 <a id="radhakrishnan97"></a>
 ## radhakrishnan97
@@ -9686,8 +9716,8 @@ Cited only as an alternative proof; the library does not formalize it.
 
 Jaikumar Radhakrishnan and Amnon Ta-Shma.
 "Bounds for Dispersers, Extractors, and Depth-Two Superconcentrators."
-*SIAM Journal on Discrete Mathematics* 13(1), 2–24, 2000 (bibliography key `RadhakrishnanTaShma2000`). https://doi.org/10.1137/s0895480197329508 . Checked firsthand on 2026-12-10 UTC against the author-hosted SIAM PDF `RT.siam00.pdf` (23 pages, printed pp. 2–24, SHA-256 `14ebb0eb038656e4e7599d48253f6dcf9ce01d87efc6a72ee3632291100179dc`): Definition 1.2 (disperser graphs, p. 3), Definition 1.3 and Proposition 1.4 (function dispersers and min-entropy `K = 2 ^ k`, pp. 3–4), Theorem 1.5(a) (disperser seed lower bound `D̄ = Ω((1 / ε) log (N / K))` for `1 / M ≤ ε ≤ 1 / 2`, p. 4; proved in §2.1 eqs. (2.1)–(2.2), p. 6, and Appendix A, pp. 15–16), Definitions 1.6–1.7 and Proposition 1.8 (extractors and extractor graphs, pp. 4–5), Theorem 1.9(a) (extractor seed lower bound `D = Ω((1 / ε²) log (N / K))` for `ε ≤ 1 / 2`, `D ≤ M / 2`, p. 5; §2.2.2, p. 8), and Theorem 1.9(b) (extractor entropy-loss lower bound `D K / M = Ω(1 / ε²)` for `D ≤ M / 4`, p. 5; §2.2.3, pp. 9–10).
-Cited in [Basic.lean](../CslibFrontier/Probability/Extractor/RTBounds/Basic.lean) and [RTBounds.lean](../CslibFrontier/Probability/Extractor/RTBounds.lean) (formalization notes and exact scope deviations for Theorems 1.5(a) and 1.9(a)–(b) are recorded in the module header, result entry [ExtractorRTBounds.lean](../CslibFrontierResults/Entries/ExtractorRTBounds.lean), and theorem docstrings).
+*SIAM Journal on Discrete Mathematics* 13(1), 2–24, 2000 (bibliography key `RadhakrishnanTaShma2000`). https://doi.org/10.1137/s0895480197329508 . Checked firsthand on 2026-12-10 and 2026-12-12 UTC against the author-hosted SIAM PDF `RT.siam00.pdf` (printed pp. 2–24, SHA-256 `14ebb0eb038656e4e7599d48253f6dcf9ce01d87efc6a72ee3632291100179dc`): Definition 1.2 (disperser graphs, p. 3), Definition 1.3 and Proposition 1.4 (function dispersers and min-entropy `K = 2 ^ k`, pp. 3–4), Theorem 1.5(a) (disperser seed lower bound `D̄ = Ω((1 / ε) log (N / K))` for `1 / M ≤ ε ≤ 1 / 2` and `D̄ = Ω((1 / log (1 / (1 - ε))) log (N / K))` for `ε > 1 / 2` under `D̄ ≤ (1 - ε) M / 2`, p. 4; proved in §2.1 eqs. (2.1)–(2.2), p. 6, and Appendix A, pp. 15–16), Theorem 1.5(b) (disperser entropy-loss lower bound `D̄ K / M = Ω(log (1 / ε))` under `K ≤ N / 2`, `D̄ ≤ M / 4`, p. 4; §2.1, p. 6), Definitions 1.6–1.7 and Proposition 1.8 (extractors and extractor graphs, pp. 4–5), Theorem 1.9(a) (extractor seed lower bound `D = Ω((1 / ε²) log (N / K))` for `ε ≤ 1 / 2`, `D ≤ M / 2`, p. 5; §2.2.2, p. 8), and Theorem 1.9(b) (extractor entropy-loss lower bound `D K / M = Ω(1 / ε²)` for `D ≤ M / 4`, p. 5; §2.2.3, pp. 9–10).
+Cited in [Basic.lean](../CslibFrontier/Probability/Extractor/RTBounds/Basic.lean) and [RTBounds.lean](../CslibFrontier/Probability/Extractor/RTBounds.lean) (formalization notes and exact scope deviations for Theorems 1.5(a)–(b) and 1.9(a)–(b) are recorded in the module header, result entry [ExtractorRTBounds.lean](../CslibFrontierResults/Entries/ExtractorRTBounds.lean), and theorem docstrings).
 
 <a id="rado1946"></a>
 ## rado1946
@@ -10455,8 +10485,8 @@ Footnote 5 on p. 5 elides parity and integer rounding in §3; the Lean proof rep
 Srinath Setty.
 "Spartan: Efficient and General-Purpose zkSNARKs Without Trusted Setup."
 *Advances in Cryptology – CRYPTO 2020*, Lecture Notes in Computer Science, 704–737, Springer, 2020 (bibliography key `Setty2020`). https://doi.org/10.1007/978-3-030-56877-1_25 . Bibliographic metadata verified via Crossref (`10.1007/978-3-030-56877-1_25`); the full conference PDF was not inspected locally for internal section or theorem locators.
-Motivated by this paper, [SpartanSumcheck.lean](../CslibFrontier/Crypto/Protocols/SpartanSumcheck.lean) formalizes a standalone committed-witness dense hypercube-indexed `SpartanR1CS` R1CS-to-Sumcheck polynomial IOP step (`OracleSpec.empty`) against a pre-fixed honest commitment `PCS.commit (multilinearExtension Z) rand` (`ValidPoly (multilinearExtension Z)`) under perfect `PolyCommitScheme.EvaluationBinding` and homogeneous `SpartanR1CS.Sat` (`spartanIOP_complete`, `spartanIOP_sound_le`).
-Sparse-matrix `Spark` encoding, affine public-input wiring, extraction/knowledge soundness, zero-knowledge, and Fiat–Shamir compilation are out of scope (tracked in [#13571](https://github.com/cslib-community/cslib-frontier/issues/13571)); this is not a primary-source checked `register_result` claim.
+Motivated by this paper, [SpartanSumcheck.lean](../CslibFrontier/Crypto/Protocols/SpartanSumcheck.lean) formalizes a standalone committed-witness dense hypercube-indexed `SpartanR1CS` R1CS-to-Sumcheck polynomial IOP step (`OracleSpec.empty`) against a pre-fixed honest commitment `PCS.commit (multilinearExtension Z) rand` (`ValidPoly (multilinearExtension Z)`) under perfect `PolyCommitScheme.EvaluationBinding` and homogeneous `SpartanR1CS.Sat` (`spartanIOP_complete`, `spartanIOP_sound_le`), and [Spartan/Spark.lean](../CslibFrontier/Crypto/Protocols/Spartan/Spark.lean) formalizes the original algebraic sparse-matrix `Spark` encoding, offline read-only memory checking (`honestMemTrace_valid`, `memTrace_val_eq_of_valid`), fingerprinted grand-product soundness (`toOuterMeasure_tripleGrandProd_eq_le`, `toOuterMeasure_memCheck_le`), sparse-to-dense evaluation (`SparseMatrix.evalMLE_eq_sum`), and the 3-stage public-coin `sparkIOP` (`sparkIOP_complete`, `sparkIOP_rbrSound`, `sparkIOP_sound_le`).
+PCS-committed Spark tables, layered grand-product sumcheck, affine public-input wiring, extraction/knowledge soundness, zero-knowledge, and Fiat–Shamir compilation remain open (tracked in [#13571](https://github.com/cslib-community/cslib-frontier/issues/13571)); neither module is a primary-source checked `register_result` claim.
 
 <a id="seymour1992"></a>
 ## seymour1992
@@ -10484,6 +10514,16 @@ Checked firsthand against the same PDF on 2026-12-10 UTC for §16.2 Theorem 16.1
 
 Yakov Shalunov.
 "Improved Bounds on the Space Complexity of Circuit Evaluation." arXiv:2504.20950 [cs.CC], 2025. https://arxiv.org/abs/2504.20950 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+
+<a id="shalunov2026"></a>
+## shalunov2026
+
+Yakov Shalunov.
+"Improved Bounds on the Space Complexity of Circuit Evaluation."
+*41st Computational Complexity Conference (CCC 2026)*, Leibniz International Proceedings in Informatics (LIPIcs) 383, 3:1–3:13, 2026. https://doi.org/10.4230/LIPIcs.CCC.2026.3 . Checked on 2026-12-01 against the published Dagstuhl LIPIcs HTML version https://drops.dagstuhl.de/storage/00lipics/lipics-vol383-ccc2026/html/LIPIcs.CCC.2026.3/LIPIcs.CCC.2026.3.html (SHA-256 `f3ff8c4cec12b7fc50a0008e1fbe0ca44cdecf93df11c04fc5abceee0614b616`).
+§§3.1–3.2 (cable construction with `b₀ = ⌊(d' - 1) b / d⌋` and `t = ⌈s / b₀⌉ - 1`, alongside §1 Lemma 5 for `d' = 2` and §3 Lemma 15): [LowDegreePartition.lean](../CslibFrontier/Foundations/Combinatorics/Digraph/LowDegreePartition.lean) formalizes the combinatorial rounded cable-construction bounds of §§3.1–3.2 (`Digraph.exists_lowDegree_dag_partition` for general `d' ≤ d + 1` and `Digraph.exists_lowDegree_dag_partition_two` for `d' = 2`) with exact rounded layer / path-length bound `< ⌈s / b₀⌉` (bridged to `(d / (d' - 1)) * (s / b)` under divisibility by `Digraph.cableNumLayers_sub_one_lt` and `Digraph.cableNumLayers_eq`, and unconditionally to `2 * d * s / ((d' - 1) * b) + 1` by `Digraph.cableNumLayers_le`).
+The unrounded bounds of §1 Lemma 5 (`< d * s / b`) and §3 Lemma 15(3) (`≤ (d / (d' - 1)) * (s / b)`) on non-divisible parameters and the `O(log s)`-space computability clause of §3 Lemma 15 remain open.
+Shalunov's separate companion Lean repository `Yakov-Shalunov/space-complexity-circuiteval-formalization` likewise formalizes only the combinatorial clauses with the rounded layer count `⌈s / b₀⌉` using a custom predecessor-finset DAG type assumed topologically sorted; [LowDegreePartition.lean](../CslibFrontier/Foundations/Combinatorics/Digraph/LowDegreePartition.lean) is an independent formalization over Mathlib's `Digraph` and `Cslib.LayeredDigraph`.
 
 <a id="shamir1979"></a>
 ## shamir1979
@@ -11047,6 +11087,18 @@ Cited as background in [`CostScalingMinCostFlow.lean`](../CslibFrontier/Algorith
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally and no internal theorem or page locators are asserted.
 Cited in [Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean) (circuit imbalance, conformal decomposition, KKT active-set variable fixing, and single-round Tardos ceiling rounding) and [Algorithms/WordRAM/LinearProgramming/CircuitImbalance.lean](../CslibFrontier/Algorithms/WordRAM/LinearProgramming/CircuitImbalance.lean) (unweighted Gram–Bareiss kernel projection on Word RAM).
 
+<a id="tardosbarrington1998"></a>
+## tardosbarrington1998
+
+Gábor Tardos and David A. Mix Barrington.
+"A Lower Bound on the Mod 6 Degree of the OR Function."
+*Computational Complexity* 7(2), 99–108, 1998. https://doi.org/10.1007/PL00001597 (bibliography key `TardosBarrington1998`); author PDF https://www.renyi.hu/~tardos/david.pdf (11 pp., SHA-256 `cf64ef3fa5c4f8f16ff957a838f95e998a0183b80ae5130c7a50c8a29244a2f0`).
+Checked firsthand against the author PDF on 2026-12-13 UTC, using its printed page numbers rather than the journal pagination.
+§2 Lemma 3 (p. 6) gives disjoint nonempty sets on which a polynomial modulo a prime power is constant, for `n ≥ k + (q − 1) ∑_{i=1}^{d} (d + 1 − i) C(k, i)`.
+§2 Theorem 6 (p. 8) bounds the weak degree of `OR` below by `((1/(p − 1) − o(1)) log n)^{1/(r − 1)}` for a modulus with `r ≥ 2` distinct prime divisors and smallest maximal prime power divisor `p`; for `r = 2` its proof uses Lemma 5 (p. 8) to bound the largest arity by `n(m, d) < k + (p₁ − 1) ∑_{i=1}^{d} (d + 1 − i) C(k, i)` with `k = (p − 1) d + 1`.
+§3, Open problems (p. 9), gives the quadratic bound `n ≤ 20` from sets of sizes 5, 7 and 9, and the ad hoc refinement `n ≤ 18`.
+Cited by [ModSixOR.lean](../CslibFrontier/Computability/Circuit/Boolean/Mod6/ModSixOR.lean) for the quadratic bounds and by [ModSixORDegree.lean](../CslibFrontier/Computability/Circuit/Boolean/Mod6/ModSixORDegree.lean) as a step toward Theorem 6 with `m = 6`; registration waits for an independent check against the source ([#14022](https://github.com/cslib-community/cslib-frontier/issues/14022)).
+
 <a id="tardosvazirani07"></a>
 ## tardosvazirani07
 
@@ -11378,7 +11430,7 @@ Stanley (Chapter 10 notes, p. 198) attributes the BEST theorem to its Theorem 5a
 Aron van Baarsen and Sihang Pu.
 "Fuzzy Private Set Intersection with Large Hyperballs."
 *Advances in Cryptology -- EUROCRYPT 2024*, LNCS 14655, 340–369, Springer, 2024 (bibliography key `vanBaarsenPu2024`). https://doi.org/10.1007/978-3-031-58740-5_12 ; IACR ePrint 2024/330, https://eprint.iacr.org/2024/330 . Bibliographic metadata checked against Springer LNCS / IACR ePrint (`references.bib`); the full proceedings PDF was not directly inspected, so internal theorem or page locators are not claimed.
-Motivated the original statistical two-message `FuzzyMapping` abstractions, black-box Fuzzy PSI compiler steps, and Diffie–Hellman `OPRF2` exact-equality witness in [FuzzyMapping.lean](../CslibFrontier/Crypto/Protocols/FuzzyMapping.lean) toward `#14000`.
+Motivated the original statistical two-message `FuzzyMapping` abstractions, black-box Fuzzy PSI compiler steps, and Diffie–Hellman `OPRF2` exact-equality witness in [FuzzyMapping.lean](../CslibFrontier/Crypto/Protocols/FuzzyMapping.lean), as well as the integer `L_p` metric and clear-mask-sum additive-share threshold instantiation in [FuzzyMapping/LpThreshold.lean](../CslibFrontier/Crypto/Protocols/FuzzyMapping/LpThreshold.lean), toward `#14000`.
 
 <a id="vanbaarsenpu2025"></a>
 ## vanbaarsenpu2025
@@ -11387,7 +11439,7 @@ Aron van Baarsen and Sihang Pu.
 "Fuzzy Private Set Intersection from VOLE."
 *Advances in Cryptology -- ASIACRYPT 2025, Part V*, LNCS, 327–360, Springer, 2025 (bibliography key `vanBaarsenPu2025`; https://doi.org/10.1007/978-981-95-5116-3_11 ; full version IACR Cryptology ePrint Archive, Paper 2025/911, https://eprint.iacr.org/2025/911).
 Bibliographic metadata checked against the Crossref record of the DOI and the open ePrint abstract page (revised 2025-10-15) on 2026-12-12 UTC; the full PDF was not read, so internal theorem, figure or page locators are not claimed.
-Motivated the original analysis of a cell-tagged VOLE-OPRF fuzzy matching construction in [FuzzyVOLEPSI/Basic.lean](../CslibFrontier/Crypto/Protocols/FuzzyVOLEPSI/Basic.lean) (`L_∞` correctness conditioned on full-rank first- and second-layer encodings `hP`, `hQ`, and exact semi-honest sender privacy in the ideal-VOLE hybrid), which is not a statement of the paper's theorems.
+Motivated the original analysis of a cell-tagged VOLE-OPRF fuzzy matching construction in [FuzzyVOLEPSI/Basic.lean](../CslibFrontier/Crypto/Protocols/FuzzyVOLEPSI/Basic.lean) (`L_∞` correctness conditioned on full-rank first- and second-layer encodings `hP`, `hQ`, and exact semi-honest sender privacy in the ideal-VOLE hybrid) and [FuzzyVOLEPSI/Soundness.lean](../CslibFrontier/Crypto/Protocols/FuzzyVOLEPSI/Soundness.lean) (out-of-ball uniformity and false-positive bounds), which are not statements of the paper's theorems.
 
 <a id="vanderzanden2015"></a>
 ## vanderzanden2015
