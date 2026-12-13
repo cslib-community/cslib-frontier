@@ -424,7 +424,8 @@ private noncomputable def factorEquivComap {G H : Type*} [Group G] [Group H]
     (QuotientGroup.mk' (A.subgroupOf B)).comp (f.subgroupComap B)
   (QuotientGroup.quotientMulEquivOfEq (show (A.comap f).subgroupOf (B.comap f) = ψ.ker by
     ext ⟨x, hx⟩
-    simp [ψ, QuotientGroup.eq_one_iff]
+    change f x ∈ A ↔ (f.subgroupComap B ⟨x, hx⟩ : B ⧸ A.subgroupOf B) = 1
+    rw [QuotientGroup.eq_one_iff]
     rfl)).trans
     (QuotientGroup.quotientKerEquivOfSurjective ψ
       ((QuotientGroup.mk'_surjective (A.subgroupOf B)).comp (f.subgroupComap_surjective B hf)))
