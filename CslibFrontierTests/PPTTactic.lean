@@ -390,7 +390,7 @@ example (step : List Bool → List Bool → ProbComp (List Bool))
     (hstep : IsPPTOn (encProd encBits encBits) encBits (fun p => step p.1 p.2))
     (hpoly : PolyBounded List.length (fun word : List Bool => word.length + word.length))
     (_hshadow : ∀ word state next, next ∈ (ProbComp.eval (step word state)).support →
-      @LE.le ℕ ⟨fun a b => a = b + 1⟩ next.length
+      @LE.le ℕ ⟨fun a b => b ≤ a⟩ next.length
         (@HAdd.hAdd ℕ ℕ ℕ ⟨fun a _ => a⟩ state.length (word.length + word.length)))
     (hgrowth : ∀ word state next, next ∈ (ProbComp.eval (step word state)).support →
       next.length ≤ state.length + word.length + word.length) :
@@ -438,7 +438,7 @@ example (step : List Bool → List Bool → ProbComp (List Bool))
     IsPPTOn encBits encBits (fun word => OracleComp.iterate word.length (step word) word) := by
   ppt
 
--- Multiple `PolyBounded` hypotheses where `hgrowth` needs Aesop `simp` (`f2 word + 0`), verifying
+-- Multiple `PolyBounded` hypotheses where `hgrowth` needs Aesop `simp` (`0 + f2 word`), verifying
 -- `applyIterate` leaves `?growth` unassigned so Aesop backtracks from `hpoly1` to `hpoly2`.
 example (step : List Bool → List Bool → ProbComp (List Bool))
     (hstep : IsPPTOn (encProd encBits encBits) encBits (fun p => step p.1 p.2))
@@ -446,7 +446,7 @@ example (step : List Bool → List Bool → ProbComp (List Bool))
     (_hpoly1 : PolyBounded List.length f1)
     (hpoly2 : PolyBounded List.length f2)
     (hgrowth : ∀ word state next, next ∈ (ProbComp.eval (step word state)).support →
-      next.length ≤ state.length + (f2 word + 0)) :
+      next.length ≤ state.length + (0 + f2 word)) :
     IsPPTOn encBits encBits (fun word => OracleComp.iterate word.length (step word) word) := by
   ppt
 
@@ -572,14 +572,14 @@ example (step : List Bool → List Bool → ProbComp (List Bool))
 
 end
 
--- Local `let` alias hiding `PolyBounded` with a `simp`-assisted growth bound (`f word + 0`).
+-- Local `let` alias hiding `PolyBounded` with a `simp`-assisted growth bound (`0 + f word`).
 example (step : List Bool → List Bool → ProbComp (List Bool))
     (hstep : IsPPTOn (encProd encBits encBits) encBits (fun p => step p.1 p.2))
     (f : List Bool → ℕ) :
     let P : Prop := PolyBounded List.length f
     P →
     (∀ word state next, next ∈ (ProbComp.eval (step word state)).support →
-      next.length ≤ state.length + (f word + 0)) →
+      next.length ≤ state.length + (0 + f word)) →
     IsPPTOn encBits encBits (fun word => OracleComp.iterate word.length (step word) word) := by
   intro P hP hgrowth
   ppt
