@@ -45,7 +45,7 @@ obtain the unconditional worst-case modular JL lower-tail theorem over all cente
   `Cslib.Probability.ModularJL.cos_sq_le_exp_neg_sq`: Gaussian Fourier representation and cosine
   bound.
 * `Cslib.Probability.ModularJL.jl_row_mgf_le_of_exists_ge`,
-  `Cslib.Probability.ModularJL.jl_row_mgf_le_of_forall_lt`,
+  `Cslib.Probability.ModularJL.jl_row_mgf_le_of_forall_le`,
   `Cslib.Probability.ModularJL.jl_integer_worst_case_lower_tail`: worst-case per-row MGF and
   `m`-row integer JL lower-tail bounds.
 * `Cslib.Probability.ModularJL.modular_jl_lower_tail_all_centered`: combined worst-case modular JL
@@ -383,12 +383,12 @@ private theorem integral_cos_sq_gaussianReal {t : ℝ} (ht : 0 ≤ t) (w : ℝ) 
 
 /-- **Case A Worst-Case Row MGF Bound**: when some coordinate satisfies `δ ≤ |u j*|`,
 `E[exp (-tA ⟨π, u⟩²)] ≤ 1/2 + (1/2) exp (-tA δ²)`. -/
-theorem jl_row_mgf_le_of_exists_ge {N : ℕ} {δ tA : ℝ} (htA : 0 < tA) (u : Fin N → ℝ)
+theorem jl_row_mgf_le_of_exists_ge {N : ℕ} {δ tA : ℝ} (htA : 0 ≤ tA) (u : Fin N → ℝ)
     (h_large : ∃ j_star : Fin N, δ ≤ |u j_star|) (hδ : 0 ≤ δ) :
     ∫ π, Real.exp (-tA * (∑ j, (π j : ℝ) * u j) ^ 2) ∂(jlRowPMF N).toMeasure ≤
       1 / 2 + (1 / 2) * Real.exp (-tA * δ ^ 2) := by
   obtain ⟨j_star, hj_star⟩ := h_large
-  rw [jl_row_mgf_eq_gaussian_prod_cos_sq u htA.le]
+  rw [jl_row_mgf_eq_gaussian_prod_cos_sq u htA]
   have hprod_le (g : ℝ) :
       (∏ j : Fin N, Real.cos (Real.sqrt (tA / 2) * g * u j) ^ 2) ≤
         Real.cos (Real.sqrt (tA / 2) * g * u j_star) ^ 2 := by
@@ -410,7 +410,7 @@ theorem jl_row_mgf_le_of_exists_ge {N : ℕ} {δ tA : ℝ} (htA : 0 < tA) (u : F
       ≤ ∫ g, Real.cos (Real.sqrt (tA / 2) * g * u j_star) ^ 2 ∂(gaussianReal 0 1) :=
         integral_mono hint_lhs hint_rhs hprod_le
     _ = 1 / 2 + (1 / 2) * Real.exp (-tA * u j_star ^ 2) :=
-        integral_cos_sq_gaussianReal htA.le (u j_star)
+        integral_cos_sq_gaussianReal htA (u j_star)
     _ ≤ 1 / 2 + (1 / 2) * Real.exp (-tA * δ ^ 2) := by
         have hsq : δ ^ 2 ≤ u j_star ^ 2 := by
           simpa only [sq_abs] using sq_le_sq' (by linarith [abs_nonneg (u j_star)]) hj_star
@@ -418,9 +418,9 @@ theorem jl_row_mgf_le_of_exists_ge {N : ℕ} {δ tA : ℝ} (htA : 0 < tA) (u : F
           Real.exp_le_exp.mpr (by nlinarith)
         linarith
 
-/-- Pointwise bound in Case B (`∀ j, |u j| < δ`) inside vs outside `[-G₀, G₀]`. -/
+/-- Pointwise bound in Case B (`∀ j, |u j| ≤ δ`, `1 ≤ ‖u‖₂²`) inside vs outside `[-G₀, G₀]`. -/
 private theorem jl_row_mgf_caseB_pointwise {N : ℕ} {δ tB : ℝ} (hδ : 0 < δ) (htB : 0 < tB)
-    (u : Fin N → ℝ) (hu : ∑ j : Fin N, u j ^ 2 = 1) (hall : ∀ j : Fin N, |u j| < δ) (g : ℝ) :
+    (u : Fin N → ℝ) (hu : 1 ≤ ∑ j : Fin N, u j ^ 2) (hall : ∀ j : Fin N, |u j| ≤ δ) (g : ℝ) :
     (∏ j : Fin N, Real.cos (Real.sqrt (tB / 2) * g * u j) ^ 2) ≤
       Real.exp (-(tB / 2) * g ^ 2) +
         (Set.Icc (-(Real.pi / (δ * Real.sqrt (2 * tB))))
@@ -437,7 +437,7 @@ private theorem jl_row_mgf_caseB_pointwise {N : ℕ} {δ tB : ℝ} (hδ : 0 < δ
         rw [abs_mul, abs_mul, abs_of_nonneg (Real.sqrt_nonneg _)]
         have h1 : Real.sqrt (tB / 2) * |g| * |u j| ≤ Real.sqrt (tB / 2) * G₀ * δ :=
           mul_le_mul (mul_le_mul_of_nonneg_left hg_abs (Real.sqrt_nonneg _))
-            (hall j).le (abs_nonneg _) (mul_nonneg (Real.sqrt_nonneg _) hG₀.le)
+            (hall j) (abs_nonneg _) (mul_nonneg (Real.sqrt_nonneg _) hG₀.le)
         have h2 : Real.sqrt (tB / 2) * G₀ * δ = Real.pi / 2 := by
           dsimp only [G₀]
           rw [← two_mul_sqrt_half htB.le]
@@ -454,21 +454,20 @@ private theorem jl_row_mgf_caseB_pointwise {N : ℕ} {δ tB : ℝ} (hδ : 0 < δ
           ≤ ∏ j : Fin N, Real.exp (-(tB / 2) * g ^ 2 * u j ^ 2) :=
             Finset.prod_le_prod₀ (fun _ _ => sq_nonneg _) fun j _ => hfactor j
         _ = Real.exp (∑ j : Fin N, -(tB / 2) * g ^ 2 * u j ^ 2) := by rw [Real.exp_sum]
-        _ = Real.exp (-(tB / 2) * g ^ 2) := by rw [← Finset.mul_sum, hu, mul_one]
+        _ ≤ Real.exp (-(tB / 2) * g ^ 2) := by
+            rw [← Finset.mul_sum]
+            exact Real.exp_le_exp.mpr <| by
+              simpa only [mul_one] using mul_le_mul_of_nonpos_left hu (by nlinarith [sq_nonneg g])
     exact hprod.trans (le_add_of_nonneg_right (Set.indicator_nonneg (fun _ _ => zero_le_one) _))
   · have hprod1 : (∏ j : Fin N, Real.cos (Real.sqrt (tB / 2) * g * u j) ^ 2) ≤ 1 :=
       Finset.prod_le_one₀ (fun _ _ => sq_nonneg _) fun _ _ => Real.cos_sq_le_one _
-    have hind1 : Sᶜ.indicator (fun _ => (1 : ℝ)) g = 1 :=
-      Set.indicator_of_mem (by simpa only [Set.mem_compl_iff] using hg) _
-    change (∏ j : Fin N, Real.cos (Real.sqrt (tB / 2) * g * u j) ^ 2) ≤
-      Real.exp (-(tB / 2) * g ^ 2) + Sᶜ.indicator (fun _ => (1 : ℝ)) g
-    rw [hind1]
+    rw [Set.indicator_of_mem (show g ∈ Sᶜ from hg)]
     linarith [Real.exp_pos (-(tB / 2) * g ^ 2)]
 
-/-- **Case B Worst-Case Row MGF Bound**: when all coordinates of unit vector `u` satisfy
-`|u j| < δ`, `E[exp (-tB ⟨π, u⟩²)] ≤ (√(1 + tB))⁻¹ + 2 exp (-π² / (4 δ² tB))`. -/
-theorem jl_row_mgf_le_of_forall_lt {N : ℕ} {δ tB : ℝ} (hδ : 0 < δ) (htB : 0 < tB)
-    (u : Fin N → ℝ) (hu : ∑ j : Fin N, u j ^ 2 = 1) (hall : ∀ j : Fin N, |u j| < δ) :
+/-- **Case B Worst-Case Row MGF Bound**: when `1 ≤ ∑ j, u j ^ 2` and all coordinates satisfy
+`|u j| ≤ δ`, `E[exp (-tB ⟨π, u⟩²)] ≤ (√(1 + tB))⁻¹ + 2 exp (-π² / (4 δ² tB))`. -/
+theorem jl_row_mgf_le_of_forall_le {N : ℕ} {δ tB : ℝ} (hδ : 0 < δ) (htB : 0 < tB)
+    (u : Fin N → ℝ) (hu : 1 ≤ ∑ j : Fin N, u j ^ 2) (hall : ∀ j : Fin N, |u j| ≤ δ) :
     ∫ π, Real.exp (-tB * (∑ j, (π j : ℝ) * u j) ^ 2) ∂(jlRowPMF N).toMeasure ≤
       (Real.sqrt (1 + tB))⁻¹ + 2 * Real.exp (-(Real.pi ^ 2) / (4 * δ ^ 2 * tB)) := by
   rw [jl_row_mgf_eq_gaussian_prod_cos_sq u htB.le]
@@ -650,12 +649,13 @@ theorem jl_integer_worst_case_lower_tail {m N : ℕ} {γ δ tA tB B_target : ℝ
   by_cases h_large : ∃ j_star : Fin N, δ ≤ |u j_star|
   · refine (jl_integer_markov_bound hγ hB s hs tA htA).trans ?_
     refine pow_le_pow_left₀ (by positivity) ?_ m
-    exact (mul_le_mul_of_nonneg_left (jl_row_mgf_le_of_exists_ge htA u h_large hδ.le)
+    exact (mul_le_mul_of_nonneg_left (jl_row_mgf_le_of_exists_ge htA.le u h_large hδ.le)
       (Real.exp_pos _).le).trans (le_max_left _ _)
   · push Not at h_large
     refine (jl_integer_markov_bound hγ hB s hs tB htB).trans ?_
     refine pow_le_pow_left₀ (by positivity) ?_ m
-    exact (mul_le_mul_of_nonneg_left (jl_row_mgf_le_of_forall_lt hδ htB u hu h_large)
+    exact (mul_le_mul_of_nonneg_left
+      (jl_row_mgf_le_of_forall_le hδ htB u hu.ge fun j => (h_large j).le)
       (Real.exp_pos _).le).trans (le_max_right _ _)
 
 /-! ### 3. Headline Worst-Case Modular JL Theorem and `m = 512, γ = 5/2` Instantiation -/
@@ -678,7 +678,8 @@ theorem modular_jl_lower_tail_all_centered {q m N k B₀ : ℕ} {γ δ tA tB B_t
         (rhoHS γ δ tA tB ^ m) := by
   intro B_p
   by_cases h_inf : ∃ j_star : Fin N, 2 * (B₀ : ℤ) < |s j_star|
-  · exact (jl_modular_large_coord_tail s hs_center h_inf hBp).trans (le_max_left _ _)
+  · obtain ⟨j_star, hj⟩ := h_inf
+    exact (jl_modular_large_coord_tail s ⟨j_star, hj, hs_center j_star⟩ hBp).trans (le_max_left _ _)
   · push Not at h_inf
     have hcase2 := jl_integer_worst_case_lower_tail (m := m) hγ hδ htA htB hB s hs_norm
     change ((jlMatrixPMF m N).toOuterMeasure _).toReal ≤ _ at hcase2

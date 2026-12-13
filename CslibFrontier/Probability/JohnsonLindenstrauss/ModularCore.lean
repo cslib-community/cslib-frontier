@@ -13,15 +13,14 @@ import CslibFrontier.Probability.StochasticDomination.PoissonBinomial
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # `CBD_1` Distributions and Case 1 Modular JL Anti-Concentration
 
 Provides the `CBD_1` (`{-1, 0, +1}` with weights `1/4, 1/2, 1/4`) entry, row, and matrix
 distributions and proves Case 1 unconditional modular anti-concentration for centered modular
-representatives `((x : ZMod q).valMinAbs) ∈ (-q/2, q/2]`: whenever some coordinate of a centered
-vector `s ∈ (-q/2, q/2]^N` satisfies `|s j*| > 2 B₀`, each row dot product satisfies
+representatives `((x : ZMod q).valMinAbs) ∈ (-q/2, q/2]`: whenever some coordinate of
+`s : Fin N → ℤ` satisfies `2 B₀ < |s j*|` and `2 |s j*| ≤ q`, each row dot product satisfies
 `Pr[|(⟨π_i, s⟩ : ZMod q).valMinAbs| ≤ B₀] ≤ 1 / 2`, yielding a `Bin(m, 1/2)` lower-tail bound via
 first-order stochastic domination (`poissonBinomial_stochasticallyDominates_replicate`).
 
@@ -34,7 +33,6 @@ first-order stochastic domination (`poissonBinomial_stochasticallyDominates_repl
 
 ## Main results
 
-* `Cslib.Probability.ModularJL.abs_cbd1OfBoolPair_le_one`: every `CBD_1` draw lies in `[-1, 1]`.
 * `Cslib.Probability.ModularJL.cbd1_modular_anticonc`,
   `Cslib.Probability.ModularJL.jl_row_modular_anticonc`,
   `Cslib.Probability.ModularJL.jl_modular_large_coord_tail`: Case 1 single-coordinate, full-row,
@@ -153,88 +151,43 @@ theorem cbd1_modular_anticonc {q B₀ : ℕ} {R s_star : ℤ}
     simp only [h0, ↓reduceIte, mul_zero, zero_add, add_zero]
     linarith
 
-/-- Conditional single-coordinate anti-concentration bound when resampling coordinate `j_star`
-of a fixed row seed `ω`. -/
-private theorem jl_row_update_anticonc {q N B₀ : ℕ} (s : Fin N → ℤ) (j_star : Fin N)
-    (hs_j : 2 * |s j_star| ≤ (q : ℤ)) (hj_star : 2 * (B₀ : ℤ) < |s j_star|)
-    (ω : Fin N → Bool × Bool) :
-    ((uniformOfFintype (Bool × Bool)).map fun p => Function.update ω j_star p).toOuterMeasure
-      ((fun ω' j => cbd1OfBoolPair (ω' j)) ⁻¹'
-        {π | |((∑ j, π j * s j : ℤ) : ZMod q).valMinAbs| ≤ (B₀ : ℤ)}) ≤ (1 / 2 : ℝ≥0∞) := by
-  let R : ℤ := ∑ j ∈ Finset.univ.erase j_star, cbd1OfBoolPair (ω j) * s j
-  have hpre :
-      (fun p : Bool × Bool => Function.update ω j_star p) ⁻¹'
-          ((fun ω' j => cbd1OfBoolPair (ω' j)) ⁻¹'
-            {π | |((∑ j, π j * s j : ℤ) : ZMod q).valMinAbs| ≤ (B₀ : ℤ)}) =
-        cbd1OfBoolPair ⁻¹' {π | |((R + π * s j_star : ℤ) : ZMod q).valMinAbs| ≤ (B₀ : ℤ)} := by
-    ext p
-    simp only [Set.mem_preimage, Set.mem_ofPred_eq]
-    have hsum :
-        ∑ j : Fin N, cbd1OfBoolPair (Function.update ω j_star p j) * s j =
-          R + cbd1OfBoolPair p * s j_star := by
-      rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ j_star), add_comm,
-        Function.update_self]
-      congr 1
-      exact Finset.sum_congr rfl fun j hj => by
-        rw [Function.update_of_ne (Finset.mem_erase.mp hj).1]
-    rw [hsum]
-  rw [PMF.toOuterMeasure_map_apply, hpre, ← PMF.toOuterMeasure_map_apply]
-  change cbd1PMF.toOuterMeasure
-    {π | |((R + π * s j_star : ℤ) : ZMod q).valMinAbs| ≤ (B₀ : ℤ)} ≤ (1 / 2 : ℝ≥0∞)
-  have hhalf : (1 / 2 : ℝ≥0∞) = ENNReal.ofReal (1 / 2 : ℝ) := by
-    rw [one_div, one_div, ENNReal.ofReal_inv_of_pos two_pos, ENNReal.ofReal_ofNat]
-  rw [hhalf, ← ENNReal.ofReal_toReal (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)]
-  exact ENNReal.ofReal_le_ofReal (cbd1_modular_anticonc (R := R) hj_star hs_j)
-
-/-- **Full-row modular anti-concentration**: for every `s : Fin N → ℤ` with `∀ j, 2 * |s j| ≤ q`
-and `∃ j_star, 2 * B₀ < |s j_star|`,
+/-- **Full-row modular anti-concentration**: whenever some coordinate `j_star` of `s : Fin N → ℤ`
+satisfies `2 * B₀ < |s j_star|` and `2 * |s j_star| ≤ q`,
 `Pr_{π ~ jlRowPMF N}[|((∑ j, π j * s j : ℤ) : ZMod q).valMinAbs| ≤ B₀] ≤ 1 / 2`. -/
 theorem jl_row_modular_anticonc {q N B₀ : ℕ} (s : Fin N → ℤ)
-    (hs_center : ∀ j, 2 * |s j| ≤ (q : ℤ))
-    (hs_large : ∃ j_star : Fin N, 2 * (B₀ : ℤ) < |s j_star|) :
+    (hs_large : ∃ j_star : Fin N, 2 * (B₀ : ℤ) < |s j_star| ∧ 2 * |s j_star| ≤ (q : ℤ)) :
     ((jlRowPMF N).toOuterMeasure
       {π | |((∑ j, π j * s j : ℤ) : ZMod q).valMinAbs| ≤ (B₀ : ℤ)}).toReal ≤ 1 / 2 := by
-  obtain ⟨j_star, hj_star⟩ := hs_large
+  obtain ⟨j_star, hj_star, hs_j⟩ := hs_large
   rw [jlRowPMF, PMF.toOuterMeasure_map_apply]
-  let E : Set (Fin N → Bool × Bool) :=
-    (fun ω j => cbd1OfBoolPair (ω j)) ⁻¹'
-      {π | |((∑ j, π j * s j : ℤ) : ZMod q).valMinAbs| ≤ (B₀ : ℤ)}
-  have hcomm :
-      (uniformOfFintype (Bool × Bool)).bind (fun p =>
-        (uniformOfFintype (Fin N → Bool × Bool)).map fun ω => Function.update ω j_star p) =
-      (uniformOfFintype (Fin N → Bool × Bool)).bind (fun ω =>
-        (uniformOfFintype (Bool × Bool)).map fun p => Function.update ω j_star p) := by
-    ext x
-    simp only [PMF.bind_apply, PMF.map_apply, tsum_fintype, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun ω _ => Finset.sum_congr rfl fun p _ => ?_
-    split_ifs
-    · ring
-    · ring
-  have hbind :
-      (uniformOfFintype (Fin N → Bool × Bool)).toOuterMeasure E =
-      ((uniformOfFintype (Fin N → Bool × Bool)).bind fun ω =>
-        (uniformOfFintype (Bool × Bool)).map fun p =>
-          Function.update ω j_star p).toOuterMeasure E := by
-    congr 1
-    conv_lhs => rw [← Cslib.Probability.PMF.uniformOfFintype_update j_star, hcomm]
-  change ((uniformOfFintype (Fin N → Bool × Bool)).toOuterMeasure E).toReal ≤ 1 / 2
-  rw [hbind, PMF.toOuterMeasure_bind_apply]
-  have hsum_le :
-      (∑' ω : Fin N → Bool × Bool,
-        (uniformOfFintype (Fin N → Bool × Bool)) ω *
-          ((uniformOfFintype (Bool × Bool)).map fun p => Function.update ω j_star p).toOuterMeasure
-            E) ≤ (1 / 2 : ℝ≥0∞) := by
-    calc ∑' ω, (uniformOfFintype (Fin N → Bool × Bool)) ω *
-            ((uniformOfFintype (Bool × Bool)).map fun p =>
-              Function.update ω j_star p).toOuterMeasure E
-        ≤ ∑' ω, (uniformOfFintype (Fin N → Bool × Bool)) ω * (1 / 2 : ℝ≥0∞) :=
-          tsum_le_tsum fun ω => mul_le_mul_of_nonneg_left
-            (jl_row_update_anticonc s j_star (hs_center j_star) hj_star ω) zero_le
-      _ = (∑' ω, (uniformOfFintype (Fin N → Bool × Bool)) ω) * (1 / 2 : ℝ≥0∞) :=
-          ENNReal.tsum_mul_right
-      _ = (1 / 2 : ℝ≥0∞) := by rw [PMF.tsum_coe, one_mul]
-  ennreal_to_real using hsum_le
+  have hle := Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_pi_le_of_update j_star
+    ((fun ω j => cbd1OfBoolPair (ω j)) ⁻¹'
+      {π | |((∑ j, π j * s j : ℤ) : ZMod q).valMinAbs| ≤ (B₀ : ℤ)})
+    (q := (1 / 2 : ℝ≥0∞)) fun ω => by
+    let R : ℤ := ∑ j ∈ Finset.univ.erase j_star, cbd1OfBoolPair (ω j) * s j
+    have hpre : {p : Bool × Bool |
+        |((∑ j, cbd1OfBoolPair (Function.update ω j_star p j) * s j : ℤ) : ZMod q).valMinAbs| ≤
+          (B₀ : ℤ)} =
+        cbd1OfBoolPair ⁻¹' {π | |((R + π * s j_star : ℤ) : ZMod q).valMinAbs| ≤ (B₀ : ℤ)} := by
+      ext p
+      simp only [Set.mem_ofPred_eq, Set.mem_preimage]
+      have hsum : ∑ j : Fin N, cbd1OfBoolPair (Function.update ω j_star p j) * s j =
+          R + cbd1OfBoolPair p * s j_star := by
+        rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ j_star), add_comm,
+          Function.update_self]
+        congr 1
+        exact Finset.sum_congr rfl fun j hj => by
+          rw [Function.update_of_ne (Finset.mem_erase.mp hj).1]
+      rw [hsum]
+    change (uniformOfFintype (Bool × Bool)).toOuterMeasure {p |
+      |((∑ j, cbd1OfBoolPair (Function.update ω j_star p j) * s j : ℤ) : ZMod q).valMinAbs| ≤
+        (B₀ : ℤ)} ≤ (1 / 2 : ℝ≥0∞)
+    rw [hpre, ← PMF.toOuterMeasure_map_apply]
+    have hhalf : (1 / 2 : ℝ≥0∞) = ENNReal.ofReal (1 / 2 : ℝ) := by
+      rw [one_div, one_div, ENNReal.ofReal_inv_of_pos two_pos, ENNReal.ofReal_ofNat]
+    rw [hhalf, ← ENNReal.ofReal_toReal (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)]
+    exact ENNReal.ofReal_le_ofReal (cbd1_modular_anticonc (R := R) hj_star hs_j)
+  ennreal_to_real using hle
 
 /-- Binomial domination by `Bin(m, 1/2)` via `Cslib.Probability.PMF.poissonBinomial`: if `m` i.i.d.
 draws from `uniformOfFintype α` fail predicate `good` with probability `≤ 1/2` each, then the
@@ -303,13 +256,13 @@ private theorem pi_uniform_count_le_binomHalf {α : Type*} [Fintype α] [Nonempt
   · rw [Nat.choose_eq_zero_of_lt (by omega), Nat.cast_zero, zero_mul, zero_mul, zero_div]
 
 /-- **Case 1 (Worst-Case Modular Anti-Concentration Tail)**:
-If `s : Fin N → ℤ` is centered (`∀ j, 2 * |s j| ≤ q`) and has at least one large coordinate
-`2 * B₀ < |s j_star|`, and `B_p ^ 2 ≤ (k + 1) * B₀ ^ 2`, then
+If `s : Fin N → ℤ` has at least one centered large coordinate `2 * B₀ < |s j_star|` with
+`2 * |s j_star| ≤ q`, and `B_p ^ 2 ≤ (k + 1) * B₀ ^ 2`, then
 `Pr_M[ ∑ i, ((∑ j, M i j * s j : ℤ) : ZMod q).valMinAbs ^ 2 ≤ B_p^2 ]` is at most
 `(∑_{j ≤ k} C(m, j)) / 2^m`. -/
 theorem jl_modular_large_coord_tail {q m N k B₀ : ℕ} {B_p : ℝ}
-    (s : Fin N → ℤ) (hs_center : ∀ j, 2 * |s j| ≤ (q : ℤ))
-    (hs_large : ∃ j_star : Fin N, 2 * (B₀ : ℤ) < |s j_star|)
+    (s : Fin N → ℤ)
+    (hs_large : ∃ j_star : Fin N, 2 * (B₀ : ℤ) < |s j_star| ∧ 2 * |s j_star| ≤ (q : ℤ))
     (hBp : B_p ^ 2 ≤ ((k : ℝ) + 1) * (B₀ : ℝ) ^ 2) :
     ((jlMatrixPMF m N).toOuterMeasure
       {M | ∑ i : Fin m, (((∑ j, M i j * s j : ℤ) : ZMod q).valMinAbs : ℝ) ^ 2 ≤ B_p ^ 2}).toReal ≤
@@ -319,7 +272,7 @@ theorem jl_modular_large_coord_tail {q m N k B₀ : ℕ} {B_p : ℝ}
   have hgood :
       ((uniformOfFintype (Fin N → Bool × Bool)).toOuterMeasure {ω | good ω = false}).toReal ≤
         1 / 2 := by
-    have hanti := jl_row_modular_anticonc s hs_center hs_large
+    have hanti := jl_row_modular_anticonc s hs_large
     rw [jlRowPMF, PMF.toOuterMeasure_map_apply] at hanti
     exact hanti.trans_eq' (congrArg (fun E => ((uniformOfFintype _).toOuterMeasure E).toReal)
       (Set.ext fun ω => by
