@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.Anchoring
+import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Noisy dependency breaking for anchored questions
@@ -83,6 +85,41 @@ theorem conditionalSnd_messagePair (μ : PMF (X × Y)) (α : I)
   · simpa [coin_apply, Option.isNone] using
       (ENNReal.ofReal_ne_zero_iff.mpr (sub_pos.mpr h₁) : ENNReal.ofReal (1 - (α : ℝ)) ≠ 0)
 
+/-- The original anchored pair is dominated by the message-and-other-question law
+with factor `2 / α` for positive `α`. The product form holds also at zero rate. -/
+theorem noise_mul_anchorPair_le_messagePair (μ : PMF (X × Y)) (α : I)
+    (q : Option X × Option Y) :
+    ((α : ℝ) / 2) * (anchorPair μ α α q).toReal ≤ (messagePair μ α q).toReal := by
+  have hα₀ := α.property.1
+  have hα₁ := α.property.2
+  have hden : 0 < 2 - (α : ℝ) := by linarith
+  have hβ₀ : (α : ℝ) / 2 ≤ (messageRate α : ℝ) := by
+    change _ ≤ (α : ℝ) / (2 - α)
+    rw [le_div_iff₀ hden]
+    nlinarith [sq_nonneg (α : ℝ)]
+  have hβ₁ : (messageRate α : ℝ) ≤ α := by
+    change (α : ℝ) / (2 - α) ≤ _
+    rw [div_le_iff₀ hden]
+    nlinarith [mul_nonneg hα₀ (sub_nonneg.mpr hα₁)]
+  have ha : (α : ℝ) / 2 * α ≤ messageRate α :=
+    (mul_le_of_le_one_right (by positivity) hα₁).trans hβ₀
+  have hb : (α : ℝ) / 2 * (1 - α) ≤ 1 - (messageRate α : ℝ) :=
+    (mul_le_of_le_one_left (sub_nonneg.mpr hα₁) (by linarith)).trans (sub_le_sub_left hβ₁ 1)
+  rcases q with ⟨x, y⟩
+  cases x <;> cases y <;>
+    simp only [messagePair, anchorPair_apply, ENNReal.toReal_mul,
+      ENNReal.toReal_ofReal α.property.1, ENNReal.toReal_ofReal (messageRate α).property.1,
+      ENNReal.toReal_ofReal (sub_nonneg.mpr α.property.2),
+      ENNReal.toReal_ofReal (sub_nonneg.mpr (messageRate α).property.2)]
+  all_goals
+    simp only [← mul_assoc]
+    first
+    | exact mul_le_mul_of_nonneg_right ha (by positivity)
+    | exact mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right ha (by positivity))
+        ENNReal.toReal_nonneg
+    | exact mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right hb (by positivity))
+        ENNReal.toReal_nonneg
+
 /-- Erase the revealed question with the additional noise probability. -/
 @[expose] noncomputable def noisyQuestion (α : I) (m : Option X) : PMF (Option X) :=
   (coin (noise α)).map fun k => if k then none else m
@@ -93,6 +130,12 @@ noncomputable def leftLaw (μ : PMF (X × Y)) (α : I) :
   ((messagePair μ α).map Prod.fst).bind fun m =>
     ((noisyQuestion α m).bind fun x =>
       (conditionalSnd (messagePair μ α) m).map (x, ·)).map (m, ·)
+
+/-- Forgetting the further noisy question leaves the original message and the other question. -/
+theorem map_messageAndBob_leftLaw (μ : PMF (X × Y)) (α : I) :
+    (leftLaw μ α).map (fun (m, _, y) => (m, y)) = messagePair μ α := by
+  conv_rhs => rw [← bind_conditionalSnd (messagePair μ α)]
+  simp only [leftLaw, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_const]
 
 /-- The point-mass factorization in Claim 4.1 for the left reveal. At positive message mass,
 the two kernels therefore give independent questions conditional on the message. -/
@@ -119,46 +162,17 @@ private theorem map_dropMessage_leftLaw (μ : PMF (X × Y)) (α : I) :
     (leftLaw μ α).map Prod.snd = (messagePair μ α).bind fun q =>
       (noisyQuestion α q.1).map (·, q.2) := by
   conv_rhs => rw [← bind_conditionalSnd (messagePair μ α)]
-  simp only [leftLaw, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_bind, PMF.bind_map]
-  congr 1 with m : 1
-  exact PMF.bind_comm _ _ _
+  simp only [leftLaw, pmf_norm]
+  pmf_swap
 
 /-- The left reveal has the original anchored question marginal (Claim 4.2). -/
 theorem map_snd_leftLaw (μ : PMF (X × Y)) (α : I) :
     (leftLaw μ α).map Prod.snd = anchorPair μ α α := by
-  rw [map_dropMessage_leftLaw]
-  let p := coin (messageRate α)
-  let q := coin α
-  let r := coin (noise α)
-  let f (i j k : Bool) (xy : X × Y) : Option X × Option Y :=
-    (if k then none else if i then none else some xy.1, if j then none else some xy.2)
-  calc
-    _ = p.bind (fun i => q.bind fun j => μ.bind fun xy => r.map fun k => f i j k xy) := by
-      simp only [messagePair, anchorPair, noisyQuestion, PMF.bind_bind, PMF.bind_map,
-        PMF.map_comp, Function.comp_def, p, q, r, f]
-    _ = p.bind (fun i => r.bind fun k => q.bind fun j => μ.map (f i j k)) := by
-      refine congrArg (PMF.bind p) (funext fun i => ?_)
-      calc
-        _ = q.bind (fun j => r.bind fun k => μ.map (f i j k)) := by
-          refine congrArg (PMF.bind q) (funext fun j => ?_)
-          exact PMF.bind_comm _ _ _
-        _ = _ := PMF.bind_comm _ _ _
-    _ = (p.bind fun i => r.map fun k => i || k).bind (fun z =>
-          q.bind fun j => μ.map fun xy => (if z then none else some xy.1,
-            if j then none else some xy.2)) := by
-      simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
-      refine congrArg (PMF.bind p) (funext fun i =>
-        congrArg (PMF.bind r) (funext fun k => ?_))
-      cases i <;> cases k <;> rfl
-    _ = _ := by
-      dsimp only [p, r]
-      rw [coin_messageRate_or_noise α]
-      rfl
-
-private theorem map_swap_anchorPair (μ : PMF (X × Y)) (α β : I) :
-    (anchorPair μ α β).map Prod.swap = anchorPair (μ.map Prod.swap) β α := by
-  simp only [anchorPair, PMF.map_bind, PMF.map_comp, Function.comp_def]
-  exact PMF.bind_comm _ _ _
+  rw [map_dropMessage_leftLaw, anchorPair]
+  conv_rhs => arg 1; rw [← coin_messageRate_or_noise α]
+  simp only [messagePair, anchorPair, noisyQuestion, pmf_norm]
+  pmf_swap with i k j
+  cases i <;> cases k <;> rfl
 
 /-- Draw the right reveal by exchanging the players, then restore the question order. -/
 noncomputable def rightLaw (μ : PMF (X × Y)) (α : I) :
@@ -212,6 +226,76 @@ private theorem law_inr_apply (μ : PMF (X × Y)) (α : I) (m : Option Y)
   simpa only [Bool.false_eq_true, ite_false, ite_true, hzero, mul_zero, zero_add,
     Prod.map_apply, id_eq] using congrArg ((uniformOfFintype Bool) false * ·) hmap
 
+/-- Choosing Alice's message tag and reading Bob's question dominates the anchored
+pair for every nonnegative score. The factor `α / 4` includes the fair tag choice. -/
+theorem sum_anchoredPair_le_sum_leftReveal [Fintype X] [Fintype Y]
+    (μ : PMF (X × Y)) (α : I) (score : Option X × Option Y → ℝ)
+    (hscore : ∀ q, 0 ≤ score q) :
+    ((α : ℝ) / 4) * (∑ q, (anchorPair μ α α q).toReal * score q) ≤
+      ∑ z, (law μ α z).toReal *
+        (match z with
+        | (.inl m, _, y) => score (m, y)
+        | (.inr _, _, _) => 0) := by
+  have h : (α : ℝ) / 2 * (∑ q, (anchorPair μ α α q).toReal * score q) ≤
+      ∑ q, (messagePair μ α q).toReal * score q := by
+    rw [Finset.mul_sum]
+    exact Finset.sum_le_sum fun q _ => by
+      rw [← mul_assoc]
+      exact mul_le_mul_of_nonneg_right (noise_mul_anchorPair_le_messagePair μ α q) (hscore q)
+  have hleft : ((uniformOfFintype Bool) true).toReal = 1 / 2 := by
+    norm_num [Probability.PMF.uniformOfFintype_apply]
+  have hsum : (∑ z, (law μ α z).toReal *
+        (match z with
+        | (.inl m, _, y) => score (m, y)
+        | (.inr _, _, _) => 0)) =
+      (1 / 2) * ∑ q, (messagePair μ α q).toReal * score q := by
+    rw [← map_messageAndBob_leftLaw, sum_map_mul]
+    simp only [Fintype.sum_prod_type, Fintype.sum_sum_type, law_inl_apply, ENNReal.toReal_mul,
+      hleft, mul_zero, Finset.sum_const_zero, add_zero, Finset.mul_sum, mul_assoc]
+  rw [hsum]
+  linarith
+
+/-- Exchanging both the message tag and the questions gives the reveal law of the exchanged
+question distribution. -/
+theorem map_swap_law (μ : PMF (X × Y)) (α : I) :
+    (law μ α).map (Prod.map Sum.swap Prod.swap) = law (μ.map Prod.swap) α := by
+  have hμ : (μ.map Prod.swap).map Prod.swap = μ := by
+    rw [PMF.map_comp, show Prod.swap ∘ (Prod.swap : X × Y → Y × X) = id from
+      funext Prod.swap_swap, PMF.map_id]
+  have hcoin : (uniformOfFintype Bool) true = (uniformOfFintype Bool) false := by
+    simp only [Probability.PMF.uniformOfFintype_apply]
+  ext ⟨m, y, x⟩
+  change ((law μ α).map ((Equiv.sumComm _ _).prodCongr (Equiv.prodComm _ _))) (m, y, x) = _
+  rw [map_equiv_apply]
+  cases m with
+  | inl m =>
+    change law μ α (Sum.inr m, x, y) = law (μ.map Prod.swap) α (Sum.inl m, y, x)
+    rw [law_inr_apply, law_inl_apply, hcoin, rightLaw, map_equiv_apply]
+    rfl
+  | inr m =>
+    change law μ α (Sum.inl m, x, y) = law (μ.map Prod.swap) α (Sum.inr m, y, x)
+    rw [law_inl_apply, law_inr_apply, hcoin, rightLaw, map_equiv_apply, hμ]
+    rfl
+
+/-- Choosing Bob's message tag and reading Alice's question has the corresponding
+domination bound with the players exchanged. -/
+theorem sum_anchoredPair_le_sum_rightReveal [Fintype X] [Fintype Y]
+    (μ : PMF (X × Y)) (α : I) (score : Option X × Option Y → ℝ)
+    (hscore : ∀ q, 0 ≤ score q) :
+    ((α : ℝ) / 4) * (∑ q, (anchorPair μ α α q).toReal * score q) ≤
+      ∑ z, (law μ α z).toReal *
+        (match z with
+        | (.inr m, x, _) => score (x, m)
+        | (.inl _, _, _) => 0) := by
+  have h := sum_anchoredPair_le_sum_leftReveal (μ.map Prod.swap) α (score ∘ Prod.swap)
+    (fun q => hscore q.swap)
+  rw [← map_swap_anchorPair, sum_map_mul, ← map_swap_law, sum_map_mul] at h
+  simp only [Function.comp_apply, Prod.swap_swap] at h
+  convert h using 1
+  refine Finset.sum_congr rfl ?_
+  rintro ⟨m, x, y⟩ _
+  cases m <;> rfl
+
 /-- Given a supported left message, the questions are sampled independently. -/
 theorem conditionalSnd_law_inl (μ : PMF (X × Y)) (α : I) (m : Option X)
     (hm : Sum.inl m ∈ ((law μ α).map Prod.fst).support) :
@@ -244,10 +328,8 @@ theorem conditionalSnd_law_inr (μ : PMF (X × Y)) (α : I) (m : Option Y)
       ((messagePair (μ.map Prod.swap) α).map Prod.fst).bind fun r =>
         ((conditionalSnd (messagePair (μ.map Prod.swap) α) r).bind fun x =>
           (noisyQuestion α r).map (x, ·)).map (r, ·) := by
-    simp only [rightLaw, leftLaw, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    congr 1 with r : 1
-    simp only [← PMF.bind_pure_comp, Function.comp_def]
-    exact PMF.bind_comm _ _ (fun y x => PMF.pure (r, x, y))
+    simp only [rightLaw, leftLaw, pmf_norm]
+    pmf_swap
   have hcond : conditionalSnd (law μ α) (Sum.inr m) = conditionalSnd (rightLaw μ α) m := by
     apply conditionalSnd_eq_of_scaled_slices _ _ _ _ 1 ((uniformOfFintype Bool) false) hm
       one_ne_zero ENNReal.one_ne_top

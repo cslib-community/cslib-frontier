@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Normed.Lp.WithLp
 public import Mathlib.Probability.Distributions.Cauchy
-import CslibFrontier.Foundations.MeasureTheory.Group.ConvolutionDensity
+import CslibFrontier.Foundations.MeasureTheory.Group.QuotientDensity
 import Mathlib.Analysis.SpecialFunctions.ImproperIntegrals
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus

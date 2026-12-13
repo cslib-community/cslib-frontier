@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PointerMachine.WordRAM.Memory
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Encoding pointer-machine states as word memory
@@ -48,6 +49,8 @@ zero; source data uses the explicitly supplied encoding `e`. -/
         e (n.data ⟨(a - 1) % stride L - L.ptrFields, by omega⟩)
       else 0
 
+attribute [local wram_arith] cellAddr nodeAddr
+
 private theorem encodeState_cell {e : M.Value ↪ ℕ} {x : State M L}
     {a f : ℕ} {n : Record M L} (hn : x.heap[a]? = some n) (hf : f < stride L) :
     (encodeState e x).mem (cellAddr L a f) =
@@ -55,14 +58,10 @@ private theorem encodeState_cell {e : M.Value ↪ ℕ} {x : State M L}
       else if hd : f < L.ptrFields + L.dataFields then
         e (n.data ⟨f - L.ptrFields, by omega⟩)
       else 0 := by
-  have hs : 0 < stride L := by simp [stride]
-  have hne : cellAddr L a f ≠ 0 := by unfold cellAddr nodeAddr; omega
-  have hsub : cellAddr L a f - 1 = stride L * a + f := by
-    unfold cellAddr nodeAddr; omega
-  have hdiv : (cellAddr L a f - 1) / stride L = a := by
-    rw [hsub, Nat.mul_add_div hs, Nat.div_eq_of_lt hf, Nat.add_zero]
-  have hmod : (cellAddr L a f - 1) % stride L = f := by
-    rw [hsub, Nat.mul_add_mod, Nat.mod_eq_of_lt hf]
+  have hne : cellAddr L a f ≠ 0 := by stride_omega
+  have hsub : cellAddr L a f - 1 = stride L * a + f := by stride_omega
+  have hdiv : (cellAddr L a f - 1) / stride L = a := by rw [hsub]; stride_omega
+  have hmod : (cellAddr L a f - 1) % stride L = f := by rw [hsub]; stride_omega
   simp [encodeState, hne, hdiv, hmod, hn]
 
 /-- Every source state is represented by its canonical word-memory encoding. -/

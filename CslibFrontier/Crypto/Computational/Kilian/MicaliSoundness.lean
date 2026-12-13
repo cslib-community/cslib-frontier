@@ -14,15 +14,14 @@ public import CslibFrontier.Crypto.Computational.MerkleTree.ROMExtract
 public import CslibFrontier.Computability.Complexity.Classes.NP.Relation
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Sum
-import CslibFrontier.Computability.Complexity.Classes.SharpP.Probability
 import CslibFrontier.Computability.PCP.Completeness
-import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.List.GetD
 
@@ -467,9 +466,7 @@ theorem isCostBounded_micaliFSCost_micaliSoundnessProg (V : PCPVerifier α) (L :
     IsCostBounded micaliFSCost (micaliSoundnessProg V L P) (t_FS + 1) := by
   unfold micaliSoundnessProg
   open Classical in
-  exact hFS.bind fun (x, proof) =>
-    (isCostBounded_micaliFSCost_micaliVerify V x proof).bind fun ok =>
-      IsCostBounded.pure (decide (x ∉ L) && ok) 0
+  exact hFS.bind fun (x, proof) => (isCostBounded_micaliFSCost_micaliVerify V x proof).bind_pure
 
 /-- If `P` makes at most `t_MT` Merkle hash queries and `micaliVerify V x proof` makes at most
 `q_V` Merkle hash queries for every `(x, proof)` that `P` can output, then
@@ -482,9 +479,7 @@ theorem isCostBounded_micaliMTCost_micaliSoundnessProg (V : PCPVerifier α) (L :
     IsCostBounded micaliMTCost (micaliSoundnessProg V L P) (t_MT + q_V) := by
   unfold micaliSoundnessProg
   open Classical in
-  exact hMT.bind_on_support fun (x, proof) hmem =>
-    (hV x proof hmem).bind fun ok =>
-      IsCostBounded.pure (decide (x ∉ L) && ok) 0
+  exact hMT.bind_on_support fun (x, proof) hmem => (hV x proof hmem).bind_pure
 
 /-- The Micali ROM soundness experiment with `σ`-bit Merkle digests and `m` PCP repetitions: runs
 `micaliSoundnessProg V L P` against the shared lazy random oracle
@@ -644,12 +639,10 @@ private theorem allOpenings_of_mem_support_mapM_kilianCheckProg
     (dist : List Bool → PMF (List Bool)) (V : PCPVerifier α) (x : α) (root : List Bool)
     (ra : List (List Bool × List (MerkleOpening Bool)))
     {tr tr' : List (List Bool × List Bool)} {checks : List Bool}
-    (hnodup : (tr.map Prod.fst).Nodup)
-    (hsupp : ∀ e ∈ tr, e.2 ∈ (dist e.1).support)
     (hmem : (checks, tr') ∈
       ((OracleComp.interpret (memoize dist)
         (ra.mapM fun (ρ, answers) => kilianCheckProg V x root ρ answers)).run tr).support)
-    {h : List Bool → List Bool} (hcons : TraceConsistentWith h tr') :
+    {h : List Bool → List Bool} (hh : ∀ k v, tr'.lookup k = some v → h k = v) :
     ∀ p ∈ ra, ∀ o ∈ (V.queries (x, p.1)).zip p.2,
       let (a, opening) := o
       PathQueriedInTrace (fun _ => h) [] tr' (kilianPosition V x a)
@@ -660,19 +653,15 @@ private theorem allOpenings_of_mem_support_mapM_kilianCheckProg
     rcases hd with ⟨ρ, answers⟩
     supp_cases hmem [List.mapM_cons, kilianCheckProg, run_interpret_bind, run_interpret_pure]
       with ⟨_, ⟨⟨subchecks, tr₁⟩, hsub, rfl⟩, ⟨cs, tr₂⟩, hcs, rfl, rfl⟩
-    obtain ⟨hsub₁, hnodup₁, hsupp₁, -⟩ :=
-      mem_support_run_memoize_invariant dist _ hnodup hsupp hsub
-    obtain ⟨hsub₂, -, -, -⟩ :=
-      mem_support_run_memoize_invariant dist _ hnodup₁ hsupp₁ hcs
-    have hcons₁ : TraceConsistentWith h tr₁ := fun p hp => hcons p (hsub₂ p hp)
-    have hhd := pathQueriedInTrace_of_mem_support_mapM_merkleVerifyProg hnodup hsupp hsub
+    obtain ⟨hlk₂, hsub₂, -, -⟩ := RandomOracle.mem_support_run_memoize_lookup dist _ hcs
+    have hhd := pathQueriedInTrace_of_mem_support_mapM_merkleVerifyProg hsub
       (kilianDepth V x) (fun _ => root) (fun (a, _) => kilianPosition V x a)
       (fun (_, opening) => [opening.leaf]) (fun (_, opening) => opening.path)
-      (fun ⟨_, _⟩ => rfl) hcons₁
+      (fun ⟨_, _⟩ => rfl) fun k v hk => hh k v (hlk₂ k v hk)
     rintro p hp ⟨a, opening⟩ ho
     rcases List.mem_cons.mp hp with rfl | htl
     · exact fun q hq => hsub₂ _ (hhd (a, opening) ho q hq)
-    · exact ih hnodup₁ hsupp₁ hcs p htl (a, opening) ho
+    · exact ih hcs p htl (a, opening) ho
 
 /-- Running `kilianVerifyProg V x root ρs response` under `memoize dist` records every opening path
 in `tr'`, so `AllOpeningsQueriedInTrace (fun _ => h) [] V tr' x ρs response` holds. -/
@@ -680,19 +669,17 @@ private theorem allOpeningsQueriedInTrace_of_mem_support_kilianVerifyProg
     (dist : List Bool → PMF (List Bool)) (V : PCPVerifier α) (x : α) (root : List Bool)
     (ρs : List (List Bool)) (response : KilianResponse)
     {tr tr' : List (List Bool × List Bool)} {ok : Bool}
-    (hnodup : (tr.map Prod.fst).Nodup)
-    (hsupp : ∀ e ∈ tr, e.2 ∈ (dist e.1).support)
     (hmem : (ok, tr') ∈
       ((OracleComp.interpret (memoize dist)
         (kilianVerifyProg V x root ρs response)).run tr).support)
-    {h : List Bool → List Bool} (hcons : TraceConsistentWith h tr') :
+    {h : List Bool → List Bool} (hh : ∀ k v, tr'.lookup k = some v → h k = v) :
     AllOpeningsQueriedInTrace (fun _ => h) [] V tr' x ρs response := by
   supp_cases hmem [kilianVerifyProg, run_interpret_bind, run_interpret_pure]
     with ⟨⟨checks, tr₁⟩, hchecks, rfl, rfl⟩
   rintro ⟨a, opening⟩ ho
   obtain ⟨p, hp, ho⟩ := List.mem_flatMap.mp ho
   exact allOpenings_of_mem_support_mapM_kilianCheckProg dist V x root (ρs.zip response)
-    hnodup hsupp hchecks hcons p hp (a, opening) ho
+    hchecks hh p hp (a, opening) ho
 
 /-- Any outcome `(true, st')` in the support of `micaliSoundnessProg V L P` under `micaliMemoize`
 must violate `MicaliGoodState V L st'`. -/
@@ -703,9 +690,8 @@ private theorem not_micaliGoodState_of_mem_support_micaliSoundnessProg [Decidabl
       ((OracleComp.interpret (micaliMemoize V σ m) (micaliSoundnessProg V L P)).run
         ([], [])).support) :
     ¬ MicaliGoodState V L st' := by
-  simp only [micaliSoundnessProg, interp_norm, pmf_norm, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-  obtain ⟨⟨⟨x, proof⟩, st₁⟩, hP, ⟨ok, st₃⟩, hMV, hwin, rfl⟩ := hmem
+  supp_cases hmem [micaliSoundnessProg, interp_norm] with
+    ⟨⟨⟨x, proof⟩, st₁⟩, hP, ⟨ok, st₃⟩, hMV, hwin, rfl⟩
   obtain ⟨hx_not_L, rfl⟩ : x ∉ L ∧ ok = true := by
     simpa [Bool.and_eq_true, decide_eq_true_eq] using hwin.symm
   supp_cases hMV [micaliVerify, run_interpret_bind] with ⟨⟨ρs, st₂⟩, hFS_call, hKV⟩
@@ -735,7 +721,7 @@ private theorem not_micaliGoodState_of_mem_support_micaliSoundnessProg [Decidabl
     traceConsistentWith_lookup_of_nodup tr_MT₃ [] hnodup_MT₃
   have hpaths : AllOpeningsQueriedInTrace (fun _ => hTree) [] V tr_MT₃ x ρs' proof.response :=
     allOpeningsQueriedInTrace_of_mem_support_kilianVerifyProg _ V x proof.root ρs' proof.response
-      hnodup_MT₁ hsupp_MT₁ hkv_mem hcons
+      hkv_mem fun k v hv => by simp [hTree, hv]
   have hver : kilianVerify (fun _ => hTree) V [] x proof.root ρs' proof.response = true := by
     simpa [evalPure_kilianVerifyProg] using (heval hTree hcons).symm
   have hρs_len : ∀ ρ ∈ ρs', ρ.length = V.coins x := by
@@ -762,17 +748,12 @@ theorem micaliSoundness_bound [DecidableEq α] (V : PCPVerifier α) (L : Set α)
     micaliSoundnessGame V L P σ m true ≤
       ((t_FS + 1 : ℕ) : ℝ≥0∞) * (1 / 2) ^ m +
         (Q_MT : ℝ≥0∞) * (((3 * Q_MT + (t_FS + 1) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) := by
-  rw [micaliSoundnessGame_eq_run_micaliMemoize, ← PMF.toOuterMeasure_apply_singleton,
-    PMF.toOuterMeasure_map_apply]
-  set run := (OracleComp.interpret (micaliMemoize V σ m) (micaliSoundnessProg V L P)).run ([], [])
-  calc run.toOuterMeasure (Prod.fst ⁻¹' {true})
-      ≤ run.toOuterMeasure {out | ¬ MicaliGoodState V L out.2} :=
-        run.toOuterMeasure_mono fun ⟨_, _⟩ ⟨hres, hmem⟩ =>
-          not_micaliGoodState_of_mem_support_micaliSoundnessProg V L σ m P (hres ▸ hmem)
-    _ ≤ ((t_FS + 1 : ℕ) : ℝ≥0∞) * (1 / 2) ^ m +
-          (Q_MT : ℝ≥0∞) * (((3 * Q_MT + (t_FS + 1) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) :=
-        toOuterMeasure_run_micaliMemoize_not_goodState_le V L σ m hsound hMT
-          (isCostBounded_micaliFSCost_micaliSoundnessProg V L hFS)
+  rw [micaliSoundnessGame_eq_run_micaliMemoize]
+  refine (Probability.PMF.map_apply_le_toOuterMeasure _ Prod.fst true
+    (s := {out | ¬ MicaliGoodState V L out.2}) fun ⟨_, _⟩ hmem hres =>
+      not_micaliGoodState_of_mem_support_micaliSoundnessProg V L σ m P (hres ▸ hmem)).trans
+    (toOuterMeasure_run_micaliMemoize_not_goodState_le V L σ m hsound hMT
+      (isCostBounded_micaliFSCost_micaliSoundnessProg V L hFS))
 
 /-- **Micali's ROM Soundness Theorem (separate prover/verifier Merkle budgets)**: if the cheating
 prover `P` makes at most `t_MT` Merkle hash queries and at most `t_FS` Fiat–Shamir queries, and

@@ -48,7 +48,8 @@ example :
     simp only [hsq, Fintype.expect_const, Real.sqrt_one, zero_lt_one]
   refine ⟨dens_le_rpow_of_lowDegree hdeg hpos le_rfl (Real.exp_pos _), ?_⟩
   simpa only [Nat.cast_one] using
-    dens_le_exp_neg_half_mul_exp_neg_mul_rpow hdeg hpos (t := Real.exp (1 / 2 : ℝ)) (by simp)
+    dens_le_exp_neg_half_mul_exp_neg_mul_rpow one_pos hdeg hpos (t := Real.exp (1 / 2 : ℝ))
+      (by simp)
 
 /-- Bonami–Markov beats Chebyshev on `k = 2, t = √66` (`66 > e ^ 4`), while it cannot beat
 Chebyshev at `k = 2, t = 7` (`7 < e ^ 2`). -/
@@ -101,7 +102,7 @@ example :
   exact ⟨noiseStability_le_expect_abs_rpow_of_abs_le_one (by norm_num) (by norm_num) hf,
     by simpa only [Nat.cast_one] using
       sum_filter_card_le_fourierCoeff_sq_le_log_pow_of_abs_le_one one_pos hf
-        (by simpa only [Nat.cast_one] using hlog10),
+        (by rw [habs]; norm_num) (by simpa only [Nat.cast_one] using hlog10),
     levelWeight_one_le_of_mem_Icc (fun x => by split_ifs <;> norm_num)
       (fun x => by split_ifs <;> norm_num),
     levelWeight_one_le_two_mul_sq_mul_log_two_div hf⟩

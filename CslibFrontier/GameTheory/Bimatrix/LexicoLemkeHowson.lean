@@ -12,8 +12,10 @@ public import CslibFrontier.Algorithms.Lean.Simplex.IntegerTableau
 public import CslibFrontier.GameTheory.Bimatrix.BestResponsePolytope
 public import Mathlib.Data.Matrix.ColumnRowPartitioned
 import CslibFrontier.Foundations.Data.List.FoldMax
+import CslibFrontier.Foundations.GroupTheory.Perm.Counting
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegMulVec
 import CslibFrontier.GameTheory.Bimatrix.RationalVertex
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Rat.Cast.Order
@@ -141,20 +143,6 @@ theorem eq_zero_of_lexLHMatQ_mulVec_eq_zero {m n : ℕ} {A : Matrix (Fin m) (Fin
 
 /-! ### Basis-set invariance and lexicographic pivoting graph -/
 
-/-- Two maps `Fin r → ι` with the same image, the second injective, differ by a permutation. -/
-private theorem exists_perm_of_image_eq {r : ℕ} {ι : Type*} [DecidableEq ι]
-    {f g : Fin r → ι} (hg : Function.Injective g)
-    (heq : Finset.univ.image f = Finset.univ.image g) :
-    ∃ π : Equiv.Perm (Fin r), g = f ∘ π := by
-  have hmem : ∀ i : Fin r, ∃ j : Fin r, f j = g i := fun i => by
-    have hgi : g i ∈ Finset.univ.image f := heq ▸ Finset.mem_image_of_mem g (Finset.mem_univ i)
-    obtain ⟨j, -, hj⟩ := Finset.mem_image.1 hgi
-    exact ⟨j, hj⟩
-  choose fn hfn using hmem
-  have hinj : Function.Injective fn := fun a b hab => hg (by rw [← hfn a, ← hfn b, hab])
-  exact ⟨Equiv.ofBijective fn (Finite.injective_iff_bijective.1 hinj),
-    funext fun i => (hfn i).symm⟩
-
 private theorem basisSet_pivot {r : ℕ} {ι : Type*} [DecidableEq ι] {A : Matrix (Fin r) ι ℤ}
     {b : Fin r → ℤ} {T : IntegerTableau r ι} (hT : T.IsValid A b) (pRow : Fin r) (enter : ι) :
     (T.pivot pRow enter).basisSet = insert enter (T.basisSet.erase (T.basis pRow)) := by
@@ -265,8 +253,15 @@ private theorem pivot_basisSet_eq_of_basisSet_eq {r : ℕ} {ι : Type*} [Decidab
     (hr₂ : T₂.lexMinRatioRow? slack enter = some r₂) :
     T₁.basis r₁ = T₂.basis r₂ ∧
       (T₁.pivot r₁ enter).basisSet = (T₂.pivot r₂ enter).basisSet := by
-  obtain ⟨π, hπ⟩ := exists_perm_of_image_eq h₂.basis_injective hset
-  have hmap := (h₁.lex_perm h₂ hslack π hπ).2 enter
+  obtain ⟨π, hπ⟩ := Equiv.Perm.exists_comp_eq_of_range_subset (f := T₁.basis) h₂.basis_injective
+    (by
+      rintro _ ⟨i, rfl⟩
+      have hx : T₂.basis i ∈ T₁.basisSet := by
+        rw [hset]
+        exact Finset.mem_image_of_mem T₂.basis (Finset.mem_univ i)
+      simpa only [IntegerTableau.basisSet, Finset.mem_image, Finset.mem_univ, true_and,
+        Set.mem_range] using hx)
+  have hmap := (h₁.lex_perm h₂ hslack π hπ.symm).2 enter
   rw [hr₁, hr₂] at hmap
   have hleave : T₁.basis r₁ = T₂.basis r₂ := (Option.some.inj hmap).symm
   refine ⟨hleave, ?_⟩
@@ -389,20 +384,11 @@ label `l ∉ basisP ∪ basisQ` (with `l ≠ k`). -/
 private theorem existsUnique_notMem_union_of_not_cl {m n : ℕ} {A B : Matrix (Fin m) (Fin n) ℤ}
     {k : Fin m ⊕ Fin n} {u : LexNode A B k} (hncl : ¬ u.IsCompletelyLabeled) :
     u.basisP ∩ u.basisQ = {k} ∧ ∃! l : Fin m ⊕ Fin n, l ∉ u.basisP ∧ l ∉ u.basisQ := by
-  have hne : (u.basisP ∩ u.basisQ).Nonempty := Finset.not_disjoint_iff_nonempty_inter.1 hncl
   have hinter : u.basisP ∩ u.basisQ = {k} := by
-    obtain ⟨x, hx⟩ := hne
-    have hxk : x = k := Finset.mem_singleton.1 (u.almostCL hx)
-    subst hxk
-    exact Finset.Subset.antisymm u.almostCL (Finset.singleton_subset_iff.2 hx)
-  have hcardU : (u.basisP ∪ u.basisQ).card + 1 = m + n := by
-    have h := Finset.card_union_add_card_inter u.basisP u.basisQ
-    rw [lexNode_card_basisP, lexNode_card_basisQ, hinter, Finset.card_singleton] at h
-    omega
+    finset_card [u.almostCL, LexNode.IsCompletelyLabeled]
   have hcardSdiff : (Finset.univ \ (u.basisP ∪ u.basisQ)).card = 1 := by
-    rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ, Fintype.card_sum,
-      Fintype.card_fin, Fintype.card_fin]
-    omega
+    finset_card [lexNode_card_basisP u, lexNode_card_basisQ u,
+      (by simp : Fintype.card (Fin m ⊕ Fin n) = m + n)]
   obtain ⟨l, hl⟩ := Finset.card_eq_one.1 hcardSdiff
   refine ⟨hinter, l, ?_, ?_⟩
   · have hmem : l ∈ Finset.univ \ (u.basisP ∪ u.basisQ) := hl ▸ Finset.mem_singleton_self l

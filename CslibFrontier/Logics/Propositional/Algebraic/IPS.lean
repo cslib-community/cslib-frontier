@@ -13,6 +13,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
 public import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.Proof
 import CslibFrontier.Computability.Circuit.Arithmetic.Power
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Data.Nat.Log
 
 /-!
@@ -414,14 +415,10 @@ theorem exists_isProof_of_ns {F : List (MvPolynomial V R)}
     simp only [nsTargetPoly, substZero, map_sum, map_mul, aeval_X, Sum.elim_inr,
       Pi.zero_apply, zero_mul, Finset.sum_const_zero]
   · unfold Certificate.degree
-    rw [hCpoly]
-    refine totalDegree_finsetSum_le fun t ht => (totalDegree_mul _ _).trans ?_
-    have h1 : (X (Sum.inr t.1) : MvPolynomial (V ⊕ Fin F.length) R).totalDegree ≤ 1 :=
-      (totalDegree_monomial_le _ _).trans (by simp)
-    have h2 : (rename (Sum.inl : V → V ⊕ Fin F.length)
-        (monomial t.2 ((nsFilteredMult F P t.1).coeff t.2))).totalDegree ≤ t.2.degree :=
-      (totalDegree_rename_le _ _).trans (totalDegree_monomial_le _ _)
-    have hdeg := nsTerms_degree_le ht
+    rw [hCpoly, nsTargetPoly]
+    total_degree
+    have := nsTerms_degree_le ‹_›
+    simp only [Finsupp.sum, id_eq, ← Finsupp.degree_apply]
     omega
 
 /-- Simultaneous size and formal-degree simulation of Nullstellensatz refutations in `IPS`. -/

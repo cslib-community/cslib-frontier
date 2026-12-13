@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.BipartitePerfectMatching
 public import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteMatching
 public import CslibFrontier.Computability.Complexity.Classes.P
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 import CslibFrontier.Algorithms.Lean.MaxFlow.AugmentingPath
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops

@@ -40,8 +40,8 @@ variable {C : Type} (enc : C ↪ List Bool)
 theorem Edge.length_encoding (edge : Edge C) :
     (Edge.encoding enc edge).length =
       2 * edge.src + 2 * edge.dst + (enc edge.constraint).length + 2 := by
-  change (encProd encUnary (encProd encUnary enc) (edge.src, edge.dst, edge.constraint)).length = _
-  simp only [length_encProd, encUnary_apply, List.length_replicate]
+  simp only [Edge.encoding_apply, Edge.encodingFields, length_encProd, encUnary_apply,
+    List.length_replicate]
   ring
 
 /-- Each edge receives an outer list frame, and the declared vertex count its own unary frame. -/
@@ -49,9 +49,8 @@ theorem Graph.length_encoding (g : Graph C) :
     (Graph.encoding enc g).length = 2 * g.vertices + 1 +
       (g.edges.map fun edge =>
         4 * edge.src + 4 * edge.dst + 2 * (enc edge.constraint).length + 5).sum := by
-  change (encProd encUnary (encList (Edge.encoding enc)) (g.vertices, g.edges)).length = _
-  simp only [length_encProd, encUnary_apply, List.length_replicate, length_encList,
-    Edge.length_encoding]
+  simp only [Graph.encoding_apply, Graph.encodingFields, length_encProd, encUnary_apply,
+    List.length_replicate, length_encList, Edge.length_encoding]
   congr 3 with edge : 1
   ring
 
@@ -67,8 +66,8 @@ theorem Graph.WellFormed.length_encoding_le {g : Graph C} (hg : g.WellFormed) (b
     have hdesc := hbound edge hedge
     lia
   have hlist := length_encList_le (Edge.encoding enc) g.edges he
-  change (encProd encUnary (encList (Edge.encoding enc)) (g.vertices, g.edges)).length ≤ _
-  simp only [length_encProd, encUnary_apply, List.length_replicate]
-  nlinarith
+  simp only [Graph.encoding_apply, Graph.encodingFields, length_encProd, encUnary_apply,
+    List.length_replicate]
+  exact Nat.add_le_add_left (hlist.trans_eq (by ring)) _
 
 end Cslib.PCP.Encoded

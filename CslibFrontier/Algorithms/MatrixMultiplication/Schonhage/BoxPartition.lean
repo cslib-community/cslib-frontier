@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxValues
+import CslibFrontier.Foundations.Combinatorics.FunctionPlaces
 
 /-!
 # Disjoint box decomposition of the contributing leaves

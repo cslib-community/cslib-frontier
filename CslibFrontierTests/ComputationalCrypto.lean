@@ -207,7 +207,7 @@ example : ¬ PseudorandomGenerator (fun w => false :: w) (· + 1) := by
   have hneg := h.indistinguishable firstBitFalse firstBitFalse_ppt
   simp only [hreal, hideal] at hneg
   refine not_negligible_const ?_ hneg
-  rw [Game.advantage, ne_eq, nndist_eq_zero]
+  rw [Game.advantage, ne_eq, nnDist_eq_zero]
   intro heq
   norm_num [Game.succProbability, PMF.uniformOfFintype_apply, ENNReal.toNNReal_ofNat] at heq
 
@@ -233,7 +233,7 @@ example : ¬ HardCore id (fun w => w.headD false) := by
     rw [predictionAdvantage, hgame]
   rw [hfun] at hneg
   refine not_negligible_const ?_ hneg
-  rw [Game.guessingAdvantage, Game.advantage, ne_eq, nndist_eq_zero]
+  rw [Game.guessingAdvantage, Game.advantage, ne_eq, nnDist_eq_zero]
   intro heq
   norm_num [Game.succProbability, PMF.uniformOfFintype_apply, ENNReal.toNNReal_ofNat] at heq
 

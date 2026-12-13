@@ -55,10 +55,7 @@ The statements match an expectation written exactly as
 `𝔼 x : Fin n → Bool, g ((√n)⁻¹ * ∑ i, signVal (x i))`, with `n` cast to `ℝ`; for another finite
 index type, reindex to `Fin n` first, for example with `Fintype.expect_comp_arrowCongr`. The
 form for functions of at most linear growth admits unbounded `h` of either sign; the second
-moments it uses are `expect_sq_inv_sqrt_card_mul_sum_signVal_le`. The checked clients in
-[CslibFrontierTests/BooleanAnalysisHammingBallWeight.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisHammingBallWeight.lean)
-apply it to `z - |z|`, which is unbounded below, and derive that `E[|∑ᵢ xᵢ / √n|]` is eventually
-below `1`.
+moments it uses are `expect_sq_inv_sqrt_card_mul_sum_signVal_le`.
 
 ## References
 
@@ -128,7 +125,7 @@ theorem tendsto_expect_indicator_inv_sqrt_mul_sum_signVal {E : Set ℝ} (hE : Me
   have h := tendstoInDistribution_signSeq
   have key := ProbabilityMeasure.tendsto_measure_of_null_frontier_of_tendsto' h.tendsto (E := E)
     (by simpa using h0)
-  simp only [ProbabilityMeasure.coe_mk, Measure.map_id] at key
+  simp only [Measure.coe_toProbabilityMeasure, Measure.map_id] at key
   refine ((ENNReal.tendsto_toReal (measure_ne_top _ E)).comp key).congr fun n => ?_
   rw [Function.comp_apply, ← measureReal_def, ← integral_indicator_one hE,
     integral_map (f := E.indicator 1) (h.forall_aemeasurable n)
@@ -166,7 +163,7 @@ theorem tendsto_expect_inv_sqrt_mul_sum_signVal_of_sq_le {h : ℝ → ℝ} (hc :
       simpa only [Fintype.card_fin] using expect_sq_inv_sqrt_card_mul_sum_signVal_le (ι := Fin n))
     (by simpa using (memLp_id_gaussianReal 2).integrable_sq)
     (by simp [integral_sq_gaussianReal]) hc hab
-  simp only [ProbabilityMeasure.coe_mk, Measure.map_id] at this
+  simp only [Measure.coe_toProbabilityMeasure, Measure.map_id] at this
   exact this.congr fun n => hlaw hc n
 
 /-- The mean absolute value of the normalized sign sum tends to that of a standard Gaussian,

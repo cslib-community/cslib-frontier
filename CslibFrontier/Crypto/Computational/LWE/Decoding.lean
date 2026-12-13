@@ -13,8 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.ZMod.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.Nat.Bitwise
 import Mathlib.Tactic.IntervalCases
 
@@ -84,12 +83,7 @@ theorem computableInPolyTime_decodeResidue {α : Type} {input : α ↪ List Bool
     (hw : ComputableInPolyTime w input encUnary)
     (hvalue : ComputableInPolyTime value input encNat) :
     ComputableInPolyTime (fun a => decodeResidue (w a) (value a)) input encBool := by
-  have hq := ComputableInPolyTime.binary_pow' (ComputableInPolyTime.const 2) hw
-  have hfour := ComputableInPolyTime.binary_mul' (ComputableInPolyTime.const 4) hvalue
-  exact ComputableInPolyTime.decide_and
-    (ComputableInPolyTime.binary_le' hq hfour)
-    (ComputableInPolyTime.binary_lt' hfour
-      (ComputableInPolyTime.binary_mul' (ComputableInPolyTime.const 3) hq))
+  realize_ppt [decodeResidue]
 
 /-- Decode the half-open middle half of the canonical residue interval as `true`. -/
 def decode (w : ℕ) (x : ZMod (2 ^ w)) : Bool :=

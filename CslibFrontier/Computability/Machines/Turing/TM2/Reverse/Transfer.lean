@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Bounds
 public import CslibFrontier.Computability.Machines.Turing.TM2.Recoding
 public import CslibFrontier.Computability.Complexity.Classes.Space.TM2
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
 # Resource transfer from multi-tape machines to Mathlib stack machines
@@ -54,9 +55,9 @@ theorem ComputableInTimeAndSpace.exists_tm2ComputableInPolyTime
     ∃ h : TM2ComputableInPolyTime encIn encOut f, ∀ stack, Finite (h.tm.Γ stack) := by
   obtain ⟨k, State, hfinite, tm, htm⟩ := h
   let : Fintype State := Fintype.ofFinite State
-  obtain ⟨p, hp⟩ := (((PolyBounded.self.add ((PolyBounded.const (k + 1)).mul
-    (ht.add (.const 1)))).add (ht.mono fun a => (htm a).length_output_le)).add
-      (.const 3)).exists_polynomial
+  obtain ⟨p, hp⟩ := (show PolyBounded (fun a => (encIn a).length)
+      (fun a => (encIn a).length + (k + 1) * (t a + 1) + (encOut (f a)).length + 3) by
+    growth_poly [fun a => (htm a).length_output_le]).exists_polynomial
   refine ⟨{
     tm := ToTM2.machine tm.q₀ tm.tr
     inputAlphabet := Equiv.refl Bool
@@ -94,7 +95,7 @@ theorem ComputableInTimeAndSpace.exists_tm2Computable
       simpa only [Equiv.refl, List.map_id] using ToTM2.outputs tm (htm a).1 }
   refine ⟨target, fun _ => inferInstance,
     fun a => (encIn a).length + s a + (encOut (f a)).length,
-    (PolyBounded.self.add hs).add hout, fun a i stack => ?_⟩
+    by growth_poly, fun a i stack => ?_⟩
   simpa only [target, Equiv.refl_symm, Equiv.coe_refl, List.map_id] using
     (Finset.single_le_sum (f := fun stack =>
       (((TM2.stepTotal (ToTM2.machine tm.q₀ tm.tr).m)^[i]
@@ -110,8 +111,7 @@ theorem ComputableInTimeAndSpace.exists_tm2Computable_bool {f : α → Bool}
     ∃ h : TM2Computable encIn encBool f, (∀ stack, Finite (h.tm.Γ stack)) ∧
       ∃ space : α → ℕ, PolyBounded (fun a => (encIn a).length) space ∧
         h.StacksBounded space :=
-  h.exists_tm2Computable hs (by simpa using (PolyBounded.const (size :=
-    fun a => (encIn a).length) 1))
+  h.exists_tm2Computable hs (by growth_poly)
 
 /-- A polynomial-space computation transfers with all target stacks polynomially bounded.
 The source notion explicitly bounds the encoded output length. -/
@@ -121,8 +121,7 @@ theorem ComputableInPolySpace.exists_tm2Computable
       ∃ space : α → ℕ, PolyBounded (fun a => (encIn a).length) space ∧
         h.StacksBounded space := by
   obtain ⟨_, _, hs, h, hout⟩ := h
-  have hspace := PolyBounded.of_polynomiallyBounded (fun a => (encIn a).length) hs
-  exact h.exists_tm2Computable hspace (hspace.mono hout)
+  exact h.exists_tm2Computable (by growth_poly) (by growth_poly)
 
 /-- Polynomial-time computability is the same for native multi-tape machines and Mathlib stack
 machines with finite working alphabets, under the original binary encodings. -/

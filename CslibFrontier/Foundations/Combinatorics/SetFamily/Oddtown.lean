@@ -11,11 +11,10 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Ring.Parity
 public import Mathlib.Data.Fintype.Card
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.UniformGram
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Data.Rat.Cast.Order
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Oddtown and the uniform Fisher inequality
@@ -88,10 +87,6 @@ theorem Fintype.card_le_of_card_eq_of_card_inter_eq (A : ι → Finset κ) {d c 
     split_ifs with h
     · subst h; rw [inter_self, hcard]
     · rw [hinter i j h]
-  · have h1 : (0 : ℚ) < d - c := by
-      have : (c : ℚ) < d := by exact_mod_cast hcd
-      linarith
-    have h2 : (0 : ℚ) ≤ (Fintype.card ι : ℚ) * c := by positivity
-    linarith
+  · cast_nlinarith
 
 end

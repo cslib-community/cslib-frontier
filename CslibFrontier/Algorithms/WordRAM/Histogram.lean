@@ -14,8 +14,7 @@ import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Charged word-RAM histograms
@@ -257,61 +256,44 @@ private theorem exec_insert {w : ℕ} (x : Data 11) (keys : ℕ → ℕ)
       y.regs total = pairs keys (x.regs len) ∧
       (∀ i, i.val < 4 → y.regs i = x.regs i) ∧ y.regs one = 1 := by
   let P (j : ℕ) (y : Data 11) : Prop :=
-    (∀ i, i.val < 4 → y.regs i = x.regs i) ∧ y.regs one = 1 ∧
-      y.regs total = pairs keys j ∧
-      y.mem = memory x.mem keys (x.regs dst) (x.regs bins) j
-  have hbody (y : Data 11) (hy : P (y.regs idx) y) (hlt : y.regs idx < x.regs len) :
-      ∃ z, ExecWithin w body y z 9 ∧ P (y.regs idx + 1) z ∧
-        z.regs idx = y.regs idx + 1 := by
-    obtain ⟨hr, ho, hp, hm⟩ := hy
-    have hsrc := hr src (by decide)
-    have hdst := hr dst (by decide)
+    y.regs total = pairs keys j ∧ y.mem = memory x.mem keys (x.regs dst) (x.regs bins) j
+  wram_exec [insert]
+  wram_loop_count P limit (x.regs len) cost 9
+  · refine ⟨by simp [pairs], ?_⟩
+    funext a
+    by_cases h : x.regs dst ≤ a ∧ a < x.regs dst + x.regs bins
+    · have ha : x.regs dst + (a - x.regs dst) = a := by omega
+      simpa [memory, h, ha] using hzero (a - x.regs dst) (by omega)
+    · simp only [memory, h, ↓reduceIte]
+  · intro j hlt v m hj ⟨hp, hm⟩
     have hkey := hkeys _ hlt
-    have hread : y.mem (y.regs src + y.regs idx) = keys (y.regs idx) := by
-      rw [hm, hsrc, memory_outside]
+    have hread : m (x.regs src + j) = keys j := by
+      rw [hm, memory_outside]
       · exact hinput _ hlt
       · omega
-    have hbucket : y.mem (y.regs dst + keys (y.regs idx)) =
-        count keys (y.regs idx) (keys (y.regs idx)) := by
-      rw [hm, hdst, memory_read _ _ _ _ _ _ hkey]
-    have ha : Fits w (y.regs src + y.regs idx) := hs.of_le (by rw [hsrc]; omega)
-    have hb : Fits w (y.regs dst + keys (y.regs idx)) := hd.of_le (by rw [hdst]; omega)
-    have hn : Fits w (y.regs idx + 1) := ht.of_le (by omega)
-    have hc := count_le keys (y.regs idx) (keys (y.regs idx))
-    have hpnext := pairs_le_sq keys (y.regs idx + 1)
-    have hsquare : (y.regs idx + 1) * (y.regs idx + 1) ≤ x.regs len * x.regs len :=
+    have hbucket : m (x.regs dst + keys j) = count keys j (keys j) := by
+      rw [hm, memory_read _ _ _ _ _ _ hkey]
+    have ha : Fits w (x.regs src + j) := hs.of_le (by omega)
+    have hb : Fits w (x.regs dst + keys j) := hd.of_le (by omega)
+    have hn : Fits w (j + 1) := ht.of_le (by omega)
+    have hc := count_le keys j (keys j)
+    have hpnext := pairs_le_sq keys (j + 1)
+    have hsquare : (j + 1) * (j + 1) ≤ x.regs len * x.regs len :=
       Nat.mul_self_le_mul_self (by omega)
-    have ht₂ : Fits w (pairs keys (y.regs idx) + count keys (y.regs idx) (keys (y.regs idx)) +
-        count keys (y.regs idx) (keys (y.regs idx))) := ht.of_le (by
+    have ht₂ : Fits w (pairs keys j + count keys j (keys j) + count keys j (keys j)) := ht.of_le (by
       dsimp only [pairs] at hpnext
       omega)
-    have ht₁ : Fits w (pairs keys (y.regs idx) + count keys (y.regs idx) (keys (y.regs idx))) :=
-      ht₂.of_le (by omega)
-    have hcount : Fits w (count keys (y.regs idx) (keys (y.regs idx)) + 1) :=
-      ht.of_le (by omega)
-    refine WP.exists_execWithin ?_
-    wram_exec [body, ha, hb, hn, ho, hread, hbucket, hp, ht₁, ht₂, hcount]
-    refine ⟨⟨fun i hi => by
-      have hri := hr i hi
-      fin_cases i <;> norm_num at hi <;> wram_simp [hri],
-      by wram_simp [ho], ?_, ?_⟩, by wram_simp⟩
+    have ht₁ : Fits w (pairs keys j + count keys j (keys j)) := ht₂.of_le (by omega)
+    have hcount : Fits w (count keys j (keys j) + 1) := ht.of_le (by omega)
+    wram_exec [body, ha, hb, hn, ho, hj, hread, hbucket, hp, ht₁, ht₂, hcount]
+    refine ⟨by wram_simp [hj], ?_, ?_⟩
     · wram_simp
       simp only [pairs, two_mul, Nat.add_assoc]
     · wram_simp
-      rw [hm, hdst, ← memory_succ _ _ _ _ _ hkey]
-  refine WP.exists_execWithin ?_
-  wram_exec [insert]
-  wram_call (ExecWithin.loop_count P (fun y hy => hy.1 len (by decide)) hbody
-    (by wram_simp; omega) ⟨fun i hi => by fin_cases i <;> norm_num at hi <;> wram_simp,
-      by wram_simp [ho], by wram_simp [pairs], by
-        wram_simp
-        funext a
-        by_cases h : x.regs dst ≤ a ∧ a < x.regs dst + x.regs bins
-        · have ha : x.regs dst + (a - x.regs dst) = a := by omega
-          simpa [memory, h, ha] using hzero (a - x.regs dst) (by omega)
-        · simp only [memory, h, ↓reduceIte]⟩)
-    with y ⟨⟨hr, ho, hp, hm⟩, _⟩
-  exact ⟨by wram_simp; omega, hm, hp, hr, ho⟩
+      rw [hm, ← memory_succ _ _ _ _ _ hkey]
+  · rintro v m - ⟨hp, hm⟩
+    exact ⟨by omega, hm, hp, fun i hi => by fin_cases i <;> norm_num at hi <;> wram_simp,
+      by wram_simp [ho]⟩
 
 /-- Build a histogram and count ordered collisions within `4M + 11n + 10` native instructions.
 The input keys lie in `[0,M)`. The input precedes the output block. Both one-past-end

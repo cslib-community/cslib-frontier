@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 public import CslibFrontier.Probability.BitString
+import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
 import CslibFrontier.Probability.Uniform
 
 /-!
@@ -27,6 +28,8 @@ polynomials, but all fibers over the evaluation domain have the same size.
 
 * `Cslib.PCP.uniformList_map_decodeBinaryEvaluationPoint`: a uniform tape decodes to a
   uniform point for any modulus.
+* `Cslib.PCP.uniformList_map_decodeBinaryEvaluationPoint_modulus`: a prefix at least as
+  wide as the monic modulus's degree samples the entire quotient uniformly.
 
 ## References
 
@@ -86,5 +89,38 @@ theorem uniformList_map_decodeBinaryEvaluationPoint (q : (ZMod 2)[X]) (n : ℕ)
       simp [coeff_polyOfBits, hi, hz]
   rw [BitString.uniformList, PMF.map_comp]
   exact Probability.PMF.uniformOfFintype_map_addHom decode hsurj
+
+/-- The decoded prefix is uniform over the entire quotient once it is at least as wide as
+the degree of the supplied monic binary modulus. The tape may have an unused suffix. -/
+theorem uniformList_map_decodeBinaryEvaluationPoint_modulus (modulusTail : List Bool)
+    [Fintype (AdjoinRoot (polyOfBits (modulusTail ++ [true])))]
+    {width tapeLength : ℕ} (hwidth : modulusTail.length ≤ width) (htape : width ≤ tapeLength) :
+    let g := polyOfBits (modulusTail ++ [true])
+    (BitString.uniformList tapeLength).map
+        (fun tape => (decodeBinaryEvaluationPoint g width tape : AdjoinRoot g)) =
+      Probability.PMF.uniformOfFintype (AdjoinRoot g) := by
+  let g := polyOfBits (modulusTail ++ [true])
+  let domain := (degreeLT (ZMod 2) width).map (AdjoinRoot.mkₐ g).toLinearMap
+  let point (tape : List Bool) : AdjoinRoot g := decodeBinaryEvaluationPoint g width tape
+  have hprefix : point ∘ List.take width = point := by
+    funext tape
+    simp only [point, Function.comp_apply, decodeBinaryEvaluationPoint, List.take_take, min_self]
+  have hsurj : Function.Surjective (Subtype.val : domain → AdjoinRoot g) := by
+    intro x
+    let B := BinaryField.modulusBasis modulusTail
+    let bits := BinaryField.fieldBits B x
+    have hlen : bits.length = modulusTail.length := BinaryField.length_fieldBits B x
+    refine ⟨decodeBinaryEvaluationPoint g width bits, ?_⟩
+    change AdjoinRoot.mk g (polyOfBits (bits.take width)) = x
+    rw [List.take_of_length_le (hlen.le.trans hwidth)]
+    exact (BinaryField.fieldOfBits_modulusBasis_of_length_le _ _ hlen.le).symm.trans
+      (BinaryField.fieldOfBits_fieldBits B x)
+  let e : domain ≃ AdjoinRoot g := Equiv.ofBijective Subtype.val ⟨Subtype.val_injective, hsurj⟩
+  let : Fintype domain := Fintype.ofEquiv _ e.symm
+  change (BitString.uniformList tapeLength).map point = _
+  rw [← hprefix, ← PMF.map_comp, BitString.uniformList_take htape]
+  change (BitString.uniformList width).map (e ∘ decodeBinaryEvaluationPoint g width) = _
+  rw [← PMF.map_comp, uniformList_map_decodeBinaryEvaluationPoint]
+  exact Probability.PMF.uniformOfFintype_map_equiv e
 
 end Cslib.PCP

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Deformation
 public import Mathlib.Data.Fintype.Option
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
 
@@ -240,10 +241,7 @@ theorem modeValue_congr {X X' : E → Bool} {Z : M}
 theorem mulVec_apply (X : E → Bool) (e : E) :
     W.mulVec (fun e' => if X e' then 1 else 0) e =
       S.localForm X e + ∑ Z, S.coeff e Z * S.modeValue X Z := by
-  simp only [Matrix.mulVec, dotProduct, S.apply_eq, add_mul, sum_add_distrib, localForm,
-    modeValue, mul_sum, sum_mul]
-  rw [sum_comm (s := univ) (t := univ) (f := fun e' Z => S.coeff e Z * S.form Z e' * _)]
-  simp only [mul_assoc]
+  sum_ring [Matrix.mulVec, dotProduct, S.apply_eq, localForm, modeValue]
 
 /-- The affine factor of a row port as the sum of its terms, each times the value of its mode. -/
 theorem affineFactor_mulVec (Y X : E → Bool) (e : E) :
@@ -629,9 +627,8 @@ theorem deformedContraction_eq_sum_prod_contraction_child_of_le [Fintype V] [Fin
     N.deformedContraction S.side W =
       ∑ β ∈ Fintype.piFinset (fun _ : M => range (Fintype.card E + 1)),
         ∏ g, (S.child β g).contraction := by
-  simp only [deformedContraction, S.prod_affineFactor_eq_sum, mul_sum]
-  exact (sum_congr rfl fun X _ => sum_comm).trans
-    (sum_comm.trans (sum_congr rfl fun β _ => S.sum_weight_eq_prod_contraction_child β))
+  sum_ring [deformedContraction, S.prod_affineFactor_eq_sum,
+    ← S.sum_weight_eq_prod_contraction_child]
 
 /-- **The child identity** ((D.16) of [OpenAI2026ETH]). If the coefficient of every mode `Z` is
 divisible by `π ^ w Z`, with positive weights, and `π ^ p = 0`, then the deformed contraction is
@@ -642,9 +639,8 @@ theorem deformedContraction_eq_sum_prod_contraction_child [Fintype V] [Fintype P
     (w : M → ℕ) (hw : ∀ Z, 0 < w Z) {π : R} {p : ℕ} (hπ : π ^ p = 0)
     (hdiv : ∀ e Z, π ^ w Z ∣ S.coeff e Z) :
     N.deformedContraction S.side W = ∑ β ∈ modeBudget w p, ∏ g, (S.child β g).contraction := by
-  simp only [deformedContraction, S.prod_affineFactor_eq_sum_modeBudget w hw hπ hdiv, mul_sum]
-  exact (sum_congr rfl fun X _ => sum_comm).trans
-    (sum_comm.trans (sum_congr rfl fun β _ => S.sum_weight_eq_prod_contraction_child β))
+  sum_ring [deformedContraction, S.prod_affineFactor_eq_sum_modeBudget w hw hπ hdiv,
+    ← S.sum_weight_eq_prod_contraction_child]
 
 end Child
 

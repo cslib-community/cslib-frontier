@@ -8,6 +8,7 @@ import CslibFrontier.Computability.Circuit.Boolean.KeyedSort
 import CslibFrontier.Foundations.Data.BitString.Basic
 import Mathlib.Data.List.Sort
 import CslibFrontierTests.CircuitMaterialize
+import CslibFrontier.Computability.Circuit.Evaluation
 
 /-!
 # Computed-key sorting clients

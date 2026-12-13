@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Languages.Probabilistic.Basic
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 public import Mathlib.Algebra.QuadraticAlgebra.Basic
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Exact fair-bit sampling in the four-element field
@@ -62,10 +62,7 @@ theorem card : Fintype.card (QuadraticAlgebra (ZMod 2) 1 1) = 4 :=
 /-- The two-fair-bit program has the exact uniform field distribution. -/
 theorem eval_sample : ProbComp.eval sample =
     PMF.uniformOfFintype (QuadraticAlgebra (ZMod 2) 1 1) := by
-  rw [sample, ProbComp.eval_bind]
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform]
-  rw [← Probability.PMF.uniformOfFintype_map_equiv equivBits.symm,
-    ← Probability.PMF.uniformOfFintype_prod, PMF.map_bind]
-  simp only [PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind]
+  simp only [sample, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform]
+  relabel_uniform equivBits.symm
 
 end Cslib.F4

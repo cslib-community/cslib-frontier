@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.Approximation.MaxThreeSAT
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Foundations.Data.Rat.Approximation
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # No polynomial-time approximation of MAX-3SAT within some ratio below one unless `P = NP`
@@ -63,9 +63,8 @@ theorem GapThreeSAT_mem_PromiseP_of_approx {A : CNF ℕ → List ℕ} {ρ s : �
       ρ * (1 - φ.unsatVal) * φ.length ≤
         φ.length - φ.countUnsat (fun v => decide (v ∈ A φ))) :
     GapThreeSAT s ∈ PromiseP encCNF := by
-  obtain ⟨a, b, hb, hsq, hqρ⟩ := exists_nat_div_nat_btwn hs0 hs
+  obtain ⟨a, b, hb, hsq, hqρ⟩ := exists_nat_div_nat_btwn (lt_of_le_of_lt hs0 hs) hs
   set u : CNF ℕ → ℕ := fun φ => φ.countUnsat fun v => decide (v ∈ A φ)
-  have hu (φ : CNF ℕ) : (u φ : ℝ) ≤ φ.length := by exact_mod_cast CNF.countUnsat_le_length _ φ
   /- The decider compares the satisfied clauses `|φ| - u φ` with `(a / b) · |φ|`,
   cleared of denominators and subtractions. -/
   have hiff (φ : CNF ℕ) :
@@ -73,12 +72,8 @@ theorem GapThreeSAT_mem_PromiseP_of_approx {A : CNF ℕ → List ℕ} {ρ s : �
     Nat.mul_add_mul_le_mul_iff_div_mul_le_sub hb
   refine mem_PromiseP_iff.2
     ⟨fun φ => decide (a * φ.length + b * u φ ≤ b * φ.length), ?_, fun φ hφ => ?_, fun φ hφ => ?_⟩
-  · have hm : ComputableInPolyTime (fun φ : CNF ℕ => φ.length) encCNF encNat :=
-      length_list_binary _
-    have hu' : ComputableInPolyTime u encCNF encNat :=
-      unary_to_binary.comp ((computableInPolyTime_countUnsat_mem encNat).comp (id'.prod hA))
-    exact binary_le' (binary_add' (binary_mul' (const a) hm) (binary_mul' (const b) hu'))
-      (binary_mul' (const b) hm)
+  · have hu' : ComputableInPolyTime u encCNF encNat := unary_to_binary.comp (by polytime)
+    polytime
   · rw [yes_GapThreeSAT] at hφ
     have h := happrox φ hφ.1
     rw [(CNF.unsatVal_eq_zero_iff φ).2 hφ.2, sub_zero, mul_one] at h

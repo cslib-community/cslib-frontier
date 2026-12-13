@@ -13,12 +13,9 @@ public import CslibFrontier.Computability.MCSP.NP
 public import CslibFrontier.Computability.MCSP.Succinct
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Computability.Circuit.Boolean.Hierarchy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Succinct MCSP is in NP
@@ -348,14 +345,20 @@ theorem exists_verifier_append {x : Instance} (hx : x ∈ SuccinctMCSP) :
   exact ⟨y, heq.symm, by simp [hagree (y, p.2) hy]⟩
 
 /-- `SuccinctMCSP.verifier` verifies `SuccinctMCSP` under `enc` (unary threshold). -/
-theorem isVerifier : IsVerifier enc MCSP.certPolynomial verifier SuccinctMCSP := by
-  refine IsVerifier.of_padding (fun x w _ hw => mem_of_verifier_eq_true hw) fun x hx => ?_
+theorem isVerifier : ∀ a, a ∈ SuccinctMCSP ↔
+    ∃ w : List Bool, w.length = MCSP.certPolynomial.eval (enc a).length ∧ verifier (a, w) = true :=
+    by
+  refine mem_iff_exists_certificate_of_padding (fun x w _ hw => mem_of_verifier_eq_true hw)
+    fun x hx => ?_
   obtain ⟨u, hu, hV⟩ := exists_verifier_append hx
   exact ⟨u, hu ▸ certLength_le_enc_of_encT encUnary x, fun k => hV _⟩
 
 /-- `SuccinctMCSP.verifier` verifies `SuccinctMCSP` under `encBinary` (binary threshold). -/
-theorem isVerifier_encBinary : IsVerifier encBinary MCSP.certPolynomial verifier SuccinctMCSP := by
-  refine IsVerifier.of_padding (fun x w _ hw => mem_of_verifier_eq_true hw) fun x hx => ?_
+theorem isVerifier_encBinary : ∀ a, a ∈ SuccinctMCSP ↔
+    ∃ w : List Bool, w.length = MCSP.certPolynomial.eval (encBinary a).length ∧
+    verifier (a, w) = true := by
+  refine mem_iff_exists_certificate_of_padding (fun x w _ hw => mem_of_verifier_eq_true hw)
+    fun x hx => ?_
   obtain ⟨u, hu, hV⟩ := exists_verifier_append hx
   exact ⟨u, hu ▸ certLength_le_enc_of_encT encNat x, fun k => hV _⟩
 
@@ -368,31 +371,17 @@ theorem computableInPolyTime_rawVerifier :
         (encProd encArityAndSamples encNat)
         encBits)
       encBool := by
-  let encSample := encProd encBits encBool
   let encIn := encProd (encProd encArityAndSamples encNat) encBits
-  have hn : ComputableInPolyTime
-      (fun r : ((ℕ × List (List Bool × Bool)) × ℕ) × List Bool => r.1.1.1)
-      encIn encUnary :=
-    (ComputableInPolyTime.fst _ _).fst'.fst'
-  have hsamples : ComputableInPolyTime
-      (fun r : ((ℕ × List (List Bool × Bool)) × ℕ) × List Bool => r.1.1.2)
-      encIn (encList encSample) :=
-    (ComputableInPolyTime.fst _ _).fst'.snd'
-  have hS := MCSP.computableInPolyTime_sampleBudget hn
-    ((ComputableInPolyTime.length_list encSample).comp hsamples)
-    (ComputableInPolyTime.fst _ _).snd'
-  have haccept : ComputableInPolyTime
-      (fun q : ((((ℕ × List (List Bool × Bool)) × ℕ) × List Bool) × (List Bool × Bool)) × Bool =>
-        q.2 == q.1.2.2)
-      (encProd (encProd encIn encSample) encBool) encBool :=
-    ComputableInPolyTime.beq (ComputableInPolyTime.snd _ _)
-      (ComputableInPolyTime.fst _ _).snd'.snd'
+  have hS := MCSP.computableInPolyTime_sampleBudget (encIn := encIn)
+    (m := fun r : ((ℕ × List (List Bool × Bool)) × ℕ) × List Bool => r.1.1.1)
+    (t := fun r => r.1.1.2.length) (s := fun r => r.1.2)
+    (by polytime) (by polytime) (by polytime)
   change ComputableInPolyTime
     (fun r : ((ℕ × List (List Bool × Bool)) × ℕ) × List Bool =>
       MCSP.checkCertificateOn r.1.1.2 Prod.fst (fun p out => out == p.2)
         r.1.1.1 (MCSP.sampleBudget r.1.1.1 r.1.1.2.length r.1.2) r.2) _ _
-  exact MCSP.computableInPolyTime_checkCertificateOn hn hS (ComputableInPolyTime.snd _ _)
-    hsamples (ComputableInPolyTime.fst encBits encBool) haccept
+  exact MCSP.computableInPolyTime_checkCertificateOn (by polytime) hS (by polytime)
+    (by polytime) (by polytime) (by polytime)
 
 /-- The `SuccinctMCSP` verifier is computable in polynomial time under `encBinary`. -/
 theorem computableInPolyTime_verifier_encBinary :
@@ -403,28 +392,26 @@ theorem computableInPolyTime_verifier_encBinary :
 encoding (`encBinary`) is computable in polynomial time. -/
 theorem computableInPolyTime_id_enc_encBinary :
     ComputableInPolyTime id enc encBinary := by
-  have hconv : ComputableInPolyTime
-      (fun r : (ℕ × List (List Bool × Bool)) × ℕ => (r.1, r.2))
-      (encProd encArityAndSamples encUnary) (encProd encArityAndSamples encNat) :=
-    (ComputableInPolyTime.fst _ _).prod
-      (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _))
-  exact (hconv.comp (.of_eq (f := toRaw) fun _ => rfl)).of_enc_eq fun _ => rfl
+  refine ((by polytime : ComputableInPolyTime
+    (fun r : (ℕ × List (List Bool × Bool)) × ℕ => (r.1, r.2))
+    (encProd encArityAndSamples encUnary) (encProd encArityAndSamples encNat)).comp
+    (.of_eq (f := toRaw) fun _ => rfl)).of_enc_eq fun _ => rfl
 
 /-- The `SuccinctMCSP` verifier is computable in polynomial time under `enc` (unary threshold). -/
 theorem computableInPolyTime_verifier :
     ComputableInPolyTime verifier (encProd enc encBits) encBool :=
   computableInPolyTime_verifier_encBinary.comp
-    ((computableInPolyTime_id_enc_encBinary.comp (ComputableInPolyTime.fst enc encBits)).prod
-      (ComputableInPolyTime.snd enc encBits))
+    ((computableInPolyTime_id_enc_encBinary.comp (by polytime)).prod (by polytime))
 
 /-- **`SuccinctMCSP` is in `NP`** under `SuccinctMCSP.enc` (unary arity, framed sample list, and
 unary threshold) [OliveiraPichSanthanam2019, Section 4.1, proof of Theorem 1.4]. -/
 theorem mem_NP : SuccinctMCSP ∈ NP enc :=
-  ⟨MCSP.certPolynomial, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Complexity.mem_NP.2 ⟨MCSP.certPolynomial, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 /-- **`SuccinctMCSP` is in `NP`** under `SuccinctMCSP.encBinary` (unary arity, framed sample list,
 and binary threshold). -/
 theorem mem_NP_encBinary : SuccinctMCSP ∈ NP encBinary :=
-  ⟨MCSP.certPolynomial, verifier, computableInPolyTime_verifier_encBinary, isVerifier_encBinary⟩
+  Complexity.mem_NP.2
+    ⟨MCSP.certPolynomial, verifier, computableInPolyTime_verifier_encBinary, isVerifier_encBinary⟩
 
 end Cslib.SuccinctMCSP

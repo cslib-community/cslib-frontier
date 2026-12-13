@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
+import CslibFrontier.Crypto.Game.Eval
 
 /-!
 # Concrete threshold privacy of Shamir sharing, and its failure one share above the threshold
@@ -90,11 +91,8 @@ theorem advantage_coalitionViewGame_reconstructTest [∀ κ, DecidableEq (F κ)]
     (κ : ℕ) (hI : authorized (params κ) (I κ)) (hne : s₁ κ ≠ s₀ κ) :
     Game.advantage (coalitionViewGame params I s₀ (reconstructTest params I s₀) κ)
       (coalitionViewGame params I s₁ (reconstructTest params I s₀) κ) = 1 := by
-  have key : ∀ s : ∀ κ, F κ, coalitionViewGame params I s (reconstructTest params I s₀) κ =
-      PMF.pure (decide (s κ = s₀ κ)) := fun s => by
-    simp [coalitionViewGame, reconstructTest, PMF.bind_map, Function.comp_def,
-      reconstruct_share_eq_secret (params κ) _ (s κ) hI]
-  rw [key s₀, key s₁]
-  simp [Game.advantage, Game.succProbability, hne]
+  simpa [coalitionViewGame, reconstructTest, PMF.bind_map, Function.comp_def,
+    reconstruct_share_eq_secret (params κ) _ _ hI, hne] using
+    Game.advantage_pure_of_ne Bool.false_ne_true.symm
 
 end Cslib.Crypto.Protocols.SecretSharing.Shamir

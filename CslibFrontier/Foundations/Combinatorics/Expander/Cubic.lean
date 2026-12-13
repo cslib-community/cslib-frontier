@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CubicEdgeColor
 import CslibFrontier.Foundations.Combinatorics.Expander.AffineFamily
 public import CslibFrontier.Foundations.Combinatorics.Expander.Cheeger
 import CslibFrontier.Foundations.Combinatorics.Expander.Loops
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Cubic edge-coloured expanders
@@ -466,8 +467,7 @@ theorem isBalancedCutExpander_cubicArithmeticExpander :
       ((spectralExpansion_relabel _ _).trans_le (spectralExpansion_arithmeticExpander_le m)))
     simp only [h, Fintype.card_fin]
     have : (1 : ℝ) ≤ K := by norm_num [K]
-    push_cast at this ⊢
-    nlinarith
+    cast_nlinarith
   exact (G.isBalancedCutExpander_cubicReplacement (by norm_num) (by positivity) hG).map _
 
 /-- **Cubic edge-coloured expanders on unboundedly many vertex counts**: the part of

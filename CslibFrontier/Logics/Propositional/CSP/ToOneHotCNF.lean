@@ -49,10 +49,12 @@ with an explicit assignment bijection (`CSP.toOneHotCNFEquiv`).
   `max q (max k 2)` and declared-variable bounds.
 * `Cslib.Logic.PL.CSP.vars_toOneHotCNF_toFinset`: exact occurring variable set `range (N * q)`
   for `0 < q`.
-* `Cslib.Logic.PL.CSP.eval_toOneHotCNF`, `Cslib.Logic.PL.CSP.modelCountOn_toOneHotCNF`,
+* `Cslib.Logic.PL.CSP.eval_toOneHotCNF`: syntactic evaluation unfolding into one-hot block
+  constraints on `range N` and `forbidOneHotClause` constraints.
+* `Cslib.Logic.PL.CSP.eval_toOneHotCNF_iff`, `Cslib.Logic.PL.CSP.modelCountOn_toOneHotCNF`,
   `Cslib.Logic.PL.CSP.modelCount_toOneHotCNF`,
-  `Cslib.Logic.PL.CSP.modelCountOn_toOneHotCNFBounded`: exact evaluation and model-count
-  preservation.
+  `Cslib.Logic.PL.CSP.modelCountOn_toOneHotCNFBounded`: semantic evaluation equivalence and
+  model-count preservation for `0 < q` and variables `< N`.
 
 ## References
 
@@ -231,8 +233,11 @@ private theorem eval_forbidOneHotClause_eq_false_iff {q : ℕ} (vs : List ℕ) (
         Bool.not_eq_false, decide_eq_true_eq]
       exact and_congr_right fun _ => ih ts hlen fun u hu => hrep u (List.mem_cons_of_mem _ hu)
 
-/-- **Evaluation correctness of `toOneHotCNF`**: for `0 < q`, `σ` satisfies `toOneHotCNF q N F sem`
-iff every `v < N` has a unique true one-hot bit `a < q` and the induced assignment satisfies `F`. -/
+/-- **Syntactic evaluation unfolding of `toOneHotCNF`**: `σ` satisfies `toOneHotCNF q N F sem` iff
+every `v < N` has a unique true one-hot bit `a < q` and, for every `c ∈ F` and tuple
+`ts : List (Fin q)` with `ts.length = c.scope.length` and `sem c.rel ts = false`, `σ` satisfies
+`forbidOneHotClause q c.scope ts`. See `eval_toOneHotCNF_iff` and `toOneHotCNFEquiv` for the
+semantic equivalence with `F.eval` under `0 < q` and `∀ v ∈ F.vars, v < N`. -/
 theorem eval_toOneHotCNF {q N : ℕ} {F : CSP Rel ℕ} (sem : Rel → List (Fin q) → Bool)
     (σ : ℕ → Bool) :
     (toOneHotCNF q N F sem).eval σ = true ↔
@@ -255,6 +260,52 @@ theorem eval_toOneHotCNF {q N : ℕ} {F : CSP Rel ℕ} (sem : Rel → List (Fin 
     refine ⟨⟨v * q + a, ⟨a, ha, rfl⟩, hsa⟩, ?_⟩
     rintro _ ⟨a₁, ha₁, rfl⟩ _ ⟨a₂, ha₂, rfl⟩ h1 h2
     rw [huniq a₁ ha₁ a₂ ha₂ h1 h2]
+
+/-- **Semantic evaluation equivalence of `toOneHotCNF`**: when `0 < q` and all variables of `F`
+are `< N`, `σ` satisfies `toOneHotCNF q N F sem` iff there is a `Fin q`-valued assignment `τ`
+satisfying `F` such that on `v < N`, `σ (v * q + a.val)` holds iff `τ v = a`. -/
+theorem eval_toOneHotCNF_iff {q N : ℕ} (hq : 0 < q) (F : CSP Rel ℕ)
+    (sem : Rel → List (Fin q) → Bool) (hvars : ∀ v ∈ F.vars, v < N) (σ : ℕ → Bool) :
+    (toOneHotCNF q N F sem).eval σ = true ↔
+      ∃ τ : ℕ → Fin q, F.eval sem τ = true ∧
+        ∀ v < N, ∀ a : Fin q, σ (v * q + a.val) = decide (τ v = a) := by
+  classical
+  constructor
+  · intro hσ
+    obtain ⟨hblk, hcls⟩ := (eval_toOneHotCNF sem σ).mp hσ
+    let τ : ℕ → Fin q := fun v =>
+      if hv : v < N then ⟨(hblk v hv).1.choose, (hblk v hv).1.choose_spec.1⟩ else ⟨0, hq⟩
+    have hrep : ∀ v < N, ∀ a : Fin q, σ (v * q + a.val) = decide (τ v = a) := by
+      intro v hv a
+      have hspec := (hblk v hv).1.choose_spec
+      simp only [τ, hv, ↓reduceDIte]
+      rw [Bool.eq_iff_iff, decide_eq_true_eq, Fin.ext_iff]
+      exact ⟨fun ha => ((hblk v hv).2 a.val a.isLt _ hspec.1 ha hspec.2).symm,
+        fun heq => heq ▸ hspec.2⟩
+    refine ⟨τ, ?_, hrep⟩
+    rw [eval, List.all_eq_true]
+    intro c hc
+    by_contra hcs
+    have hfalse : sem c.rel (c.scope.map τ) = false := Bool.eq_false_iff.mpr hcs
+    have hcl := hcls c hc (c.scope.map τ) (List.length_map _) hfalse
+    have hclF := (eval_forbidOneHotClause_eq_false_iff c.scope (c.scope.map τ)
+      (List.length_map _) σ τ fun v hv =>
+        hrep v (hvars v (List.mem_flatMap.mpr ⟨c, hc, hv⟩))).mpr rfl
+    exact Bool.noConfusion (hcl.symm.trans hclF)
+  · rintro ⟨τ, hτ, hrep⟩
+    rw [eval_toOneHotCNF]
+    refine ⟨fun v hv => ⟨⟨(τ v).val, (τ v).isLt, ?_⟩, fun a₁ ha₁ a₂ ha₂ h1 h2 => ?_⟩,
+      fun c hc ts hlen hfalse => by_contra fun hcs => ?_⟩
+    · simpa using hrep v hv (τ v)
+    · rw [hrep v hv ⟨a₁, ha₁⟩, decide_eq_true_eq] at h1
+      rw [hrep v hv ⟨a₂, ha₂⟩, decide_eq_true_eq] at h2
+      exact congrArg Fin.val (h1.symm.trans h2)
+    · have hf := (eval_forbidOneHotClause_eq_false_iff c.scope ts hlen σ τ
+        fun v hv => hrep v (hvars v (List.mem_flatMap.mpr ⟨c, hc, hv⟩))).mp
+        (Bool.eq_false_iff.mpr hcs)
+      have hsat : c.eval sem τ = true := (List.all_eq_true.mp hτ) c hc
+      rw [Constraint.eval, hf, hfalse] at hsat
+      cases hsat
 
 private theorem eval_toOneHotEncode {q N : ℕ} (hq : 0 < q) (F : CSP Rel ℕ)
     (sem : Rel → List (Fin q) → Bool) (hvars : ∀ v ∈ F.vars, v < N)
@@ -289,6 +340,120 @@ private theorem eval_toOneHotEncode {q N : ℕ} (hq : 0 < q) (F : CSP Rel ℕ)
     rw [Constraint.eval, hf, hfalse] at hsat
     cases hsat
 
+private noncomputable abbrev toOneHotCNFInvFun {q N : ℕ} (F : CSP Rel ℕ)
+    (sem : Rel → List (Fin q) → Bool)
+    (σ : {σ : Finset.range (N * q) → Bool //
+      (toOneHotCNF q N F sem).eval
+        (fun x => if hx : x ∈ Finset.range (N * q) then σ ⟨x, hx⟩ else false) = true})
+    (v : Finset.range N) : Fin q :=
+  let ext (x : ℕ) : Bool := if hx : x ∈ Finset.range (N * q) then σ.val ⟨x, hx⟩ else false
+  let hex := ((eval_toOneHotCNF sem ext).mp σ.property).1 v.val (Finset.mem_range.mp v.property)
+  ⟨hex.1.choose, hex.1.choose_spec.1⟩
+
+private theorem toOneHotCNFEquiv_invFun_prop {q N : ℕ} (hq : 0 < q) (F : CSP Rel ℕ)
+    (sem : Rel → List (Fin q) → Bool) (hvars : ∀ v ∈ F.vars, v < N)
+    (σ : {σ : Finset.range (N * q) → Bool //
+      (toOneHotCNF q N F sem).eval
+        (fun x => if hx : x ∈ Finset.range (N * q) then σ ⟨x, hx⟩ else false) = true}) :
+    letI : Inhabited (Fin q) := ⟨⟨0, hq⟩⟩
+    F.eval sem (fun v => if hv : v ∈ Finset.range N then toOneHotCNFInvFun F sem σ ⟨v, hv⟩
+      else default) = true := by
+  let : Inhabited (Fin q) := ⟨⟨0, hq⟩⟩
+  let ext (x : ℕ) : Bool := if hx : x ∈ Finset.range (N * q) then σ.val ⟨x, hx⟩ else false
+  rw [eval, List.all_eq_true]
+  intro c hc
+  let τExt (v : ℕ) : Fin q :=
+    if hv : v ∈ Finset.range N then toOneHotCNFInvFun F sem σ ⟨v, hv⟩ else default
+  change Constraint.eval sem τExt c = true
+  have hrep : ∀ v ∈ c.scope, ∀ a : Fin q, ext (v * q + a.val) = decide (τExt v = a) := by
+    intro v hv a
+    have hvN := hvars v (List.mem_flatMap.mpr ⟨c, hc, hv⟩)
+    have hmv : v ∈ Finset.range N := Finset.mem_range.mpr hvN
+    have huniq := ((eval_toOneHotCNF sem ext).mp σ.property).1 v hvN
+    have hspec := huniq.1.choose_spec
+    dsimp only [τExt, toOneHotCNFInvFun]
+    simp only [hmv, ↓reduceDIte]
+    rw [Bool.eq_iff_iff, decide_eq_true_eq, Fin.ext_iff]
+    refine ⟨fun ha => (huniq.2 a.val a.isLt huniq.1.choose hspec.1 ha hspec.2).symm,
+      fun heq => heq ▸ hspec.2⟩
+  by_contra hcs
+  have hfalse : sem c.rel (c.scope.map τExt) = false := Bool.eq_false_iff.mpr hcs
+  have hcl := ((eval_toOneHotCNF sem ext).mp σ.property).2 c hc (c.scope.map τExt)
+    (List.length_map _) hfalse
+  have hclF := (eval_forbidOneHotClause_eq_false_iff c.scope (c.scope.map τExt)
+    (List.length_map _) ext τExt hrep).mpr rfl
+  rw [hcl] at hclF
+  exact Bool.noConfusion hclF
+
+private theorem toOneHotCNFEquiv_left_inv {q N : ℕ} (hq : 0 < q) (F : CSP Rel ℕ)
+    (sem : Rel → List (Fin q) → Bool) (hvars : ∀ v ∈ F.vars, v < N)
+    (τ : letI : Inhabited (Fin q) := ⟨⟨0, hq⟩⟩
+      {τ : Finset.range N → Fin q //
+        F.eval sem (fun v => if hv : v ∈ Finset.range N then τ ⟨v, hv⟩ else default) = true}) :
+    letI : Inhabited (Fin q) := ⟨⟨0, hq⟩⟩
+    let τExt (v : ℕ) : Fin q := if hv : v ∈ Finset.range N then τ.val ⟨v, hv⟩ else default
+    toOneHotCNFInvFun F sem
+        ⟨fun x => decide (x.val % q = (τExt (x.val / q)).val),
+          eval_toOneHotEncode hq F sem hvars τ.val τ.property⟩ = τ.val := by
+  let : Inhabited (Fin q) := ⟨⟨0, hq⟩⟩
+  obtain ⟨τ, hτ⟩ := τ
+  ext v
+  dsimp only [toOneHotCNFInvFun]
+  have hvN := Finset.mem_range.mp v.property
+  have hdiv := Nat.mul_add_div_fin v.val (τ v)
+  have hlt : v.val * q + (τ v).val < N * q :=
+    (Nat.div_lt_iff_lt_mul hq).mp (hdiv.trans_lt hvN)
+  have hmod : (v.val * q + (τ v).val) % q = (τ v).val := by
+    rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt (τ v).isLt]
+  let τExt (u : ℕ) : Fin q := if hu : u ∈ Finset.range N then τ ⟨u, hu⟩ else default
+  have hσ0 := eval_toOneHotEncode hq F sem hvars τ hτ
+  have huniq := ((eval_toOneHotCNF sem _).mp hσ0).1 v.val hvN
+  have hspec := huniq.1.choose_spec
+  have heq : (if hx : v.val * q + (τ v).val ∈ Finset.range (N * q)
+      then decide ((v.val * q + (τ v).val) % q = (τExt ((v.val * q + (τ v).val) / q)).val)
+      else false) = true := by
+    simp [τExt, Finset.mem_range.mpr hlt, hdiv, hmod, hvN]
+  exact huniq.2 _ hspec.1 (τ v).val (τ v).isLt hspec.2 heq
+
+private theorem toOneHotCNFEquiv_right_inv {q N : ℕ} (hq : 0 < q) (F : CSP Rel ℕ)
+    (sem : Rel → List (Fin q) → Bool)
+    (σ : {σ : Finset.range (N * q) → Bool //
+      (toOneHotCNF q N F sem).eval
+        (fun x => if hx : x ∈ Finset.range (N * q) then σ ⟨x, hx⟩ else false) = true}) :
+    letI : Inhabited (Fin q) := ⟨⟨0, hq⟩⟩
+    let τExt (v : ℕ) : Fin q :=
+      if hv : v ∈ Finset.range N then toOneHotCNFInvFun F sem σ ⟨v, hv⟩ else default
+    (fun x : Finset.range (N * q) => decide (x.val % q = (τExt (x.val / q)).val)) = σ.val := by
+  let : Inhabited (Fin q) := ⟨⟨0, hq⟩⟩
+  obtain ⟨σ, hσ⟩ := σ
+  ext x
+  dsimp only [toOneHotCNFInvFun]
+  have hx := Finset.mem_range.mp x.property
+  have hvN : x.val / q < N := (Nat.div_lt_iff_lt_mul hq).mpr hx
+  have hmod : x.val % q < q := Nat.mod_lt x.val hq
+  have hmv : x.val / q ∈ Finset.range N := Finset.mem_range.mpr hvN
+  let ext (y : ℕ) : Bool := if hy : y ∈ Finset.range (N * q) then σ ⟨y, hy⟩ else false
+  have huniq := ((eval_toOneHotCNF sem ext).mp hσ).1 (x.val / q) hvN
+  have hspec := huniq.1.choose_spec
+  simp only [hmv, ↓reduceDIte]
+  change decide (x.val % q = huniq.1.choose) = σ x
+  have hmul : (x.val / q) * q + x.val % q = x.val := by rw [mul_comm, Nat.div_add_mod]
+  by_cases hval : σ x = true
+  · have hex : ext ((x.val / q) * q + x.val % q) = true := by
+      dsimp only [ext]
+      rw [hmul]
+      simp only [x.property, ↓reduceDIte]
+      exact hval
+    have heq : x.val % q = huniq.1.choose := huniq.2 (x.val % q) hmod _ hspec.1 hex hspec.2
+    simp [hval, heq]
+  · have hne : x.val % q ≠ huniq.1.choose := by
+      intro heq
+      apply hval
+      have heq_x : (x.val / q) * q + huniq.1.choose = x.val := by rw [← heq, hmul]
+      simpa only [ext, heq_x, x.property, ↓reduceDIte] using hspec.2
+    have hfalse : σ x = false := Bool.eq_false_iff.mpr hval
+    simp [hfalse, hne]
+
 /-- **Explicit assignment bijection for `toOneHotCNF`**: when `0 < q` and all variables of `F`
 are `< N`, declared solutions of `F` on `Finset.range N` biject with satisfying assignments of
 `toOneHotCNF q N F sem` on `Finset.range (N * q)`. -/
@@ -305,88 +470,9 @@ noncomputable def toOneHotCNFEquiv {q N : ℕ} (hq : 0 < q) (F : CSP Rel ℕ)
     let τExt (v : ℕ) : Fin q := if hv : v ∈ Finset.range N then τ.val ⟨v, hv⟩ else default
     ⟨fun x => decide (x.val % q = (τExt (x.val / q)).val),
       eval_toOneHotEncode hq F sem hvars τ.val τ.property⟩
-  invFun σ :=
-    letI : Inhabited (Fin q) := ⟨⟨0, hq⟩⟩
-    let ext (x : ℕ) : Bool := if hx : x ∈ Finset.range (N * q) then σ.val ⟨x, hx⟩ else false
-    ⟨fun v =>
-      let hex := ((eval_toOneHotCNF sem ext).mp σ.property).1 v.val (Finset.mem_range.mp v.property)
-      ⟨hex.1.choose, hex.1.choose_spec.1⟩, by
-      rw [eval, List.all_eq_true]
-      intro c hc
-      let τExt (v : ℕ) : Fin q :=
-        if hv : v ∈ Finset.range N then
-          let hex := ((eval_toOneHotCNF sem ext).mp σ.property).1 v (Finset.mem_range.mp hv)
-          ⟨hex.1.choose, hex.1.choose_spec.1⟩
-        else default
-      change Constraint.eval sem τExt c = true
-      have hrep : ∀ v ∈ c.scope, ∀ a : Fin q, ext (v * q + a.val) = decide (τExt v = a) := by
-        intro v hv a
-        have hvN := hvars v (List.mem_flatMap.mpr ⟨c, hc, hv⟩)
-        have hmv : v ∈ Finset.range N := Finset.mem_range.mpr hvN
-        have huniq := ((eval_toOneHotCNF sem ext).mp σ.property).1 v hvN
-        have hspec := huniq.1.choose_spec
-        dsimp only [τExt]
-        simp only [hmv, ↓reduceDIte]
-        rw [Bool.eq_iff_iff, decide_eq_true_eq, Fin.ext_iff]
-        refine ⟨fun ha => (huniq.2 a.val a.isLt huniq.1.choose hspec.1 ha hspec.2).symm,
-          fun heq => by rw [← heq]; exact hspec.2⟩
-      by_contra hcs
-      have hfalse : sem c.rel (c.scope.map τExt) = false := Bool.eq_false_iff.mpr hcs
-      have hcl := ((eval_toOneHotCNF sem ext).mp σ.property).2 c hc (c.scope.map τExt)
-        (List.length_map _) hfalse
-      have hclF := (eval_forbidOneHotClause_eq_false_iff c.scope (c.scope.map τExt)
-        (List.length_map _) ext τExt hrep).mpr rfl
-      rw [hcl] at hclF
-      exact Bool.noConfusion hclF⟩
-  left_inv τ := by
-    let : Inhabited (Fin q) := ⟨⟨0, hq⟩⟩
-    obtain ⟨τ, hτ⟩ := τ
-    ext v
-    dsimp only
-    have hvN := Finset.mem_range.mp v.property
-    have hdiv := Nat.mul_add_div_fin v.val (τ v)
-    have hlt : v.val * q + (τ v).val < N * q :=
-      (Nat.div_lt_iff_lt_mul hq).mp (hdiv.trans_lt hvN)
-    have hmod : (v.val * q + (τ v).val) % q = (τ v).val := by
-      rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt (τ v).isLt]
-    let τExt (u : ℕ) : Fin q := if hu : u ∈ Finset.range N then τ ⟨u, hu⟩ else default
-    have hσ0 := eval_toOneHotEncode hq F sem hvars τ hτ
-    have huniq := ((eval_toOneHotCNF sem _).mp hσ0).1 v.val hvN
-    have hspec := huniq.1.choose_spec
-    have heq : (if hx : v.val * q + (τ v).val ∈ Finset.range (N * q)
-        then decide ((v.val * q + (τ v).val) % q = (τExt ((v.val * q + (τ v).val) / q)).val)
-        else false) = true := by
-      simp [τExt, Finset.mem_range.mpr hlt, hdiv, hmod, hvN]
-    exact huniq.2 _ hspec.1 (τ v).val (τ v).isLt hspec.2 heq
-  right_inv σ := by
-    obtain ⟨σ, hσ⟩ := σ
-    ext x
-    dsimp only
-    have hx := Finset.mem_range.mp x.property
-    have hvN : x.val / q < N := (Nat.div_lt_iff_lt_mul hq).mpr hx
-    have hmod : x.val % q < q := Nat.mod_lt x.val hq
-    have hmv : x.val / q ∈ Finset.range N := Finset.mem_range.mpr hvN
-    let ext (y : ℕ) : Bool := if hy : y ∈ Finset.range (N * q) then σ ⟨y, hy⟩ else false
-    have huniq := ((eval_toOneHotCNF sem ext).mp hσ).1 (x.val / q) hvN
-    have hspec := huniq.1.choose_spec
-    simp only [hmv, ↓reduceDIte]
-    change decide (x.val % q = huniq.1.choose) = σ x
-    have hmul : (x.val / q) * q + x.val % q = x.val := by rw [mul_comm, Nat.div_add_mod]
-    by_cases hval : σ x = true
-    · have hex : ext ((x.val / q) * q + x.val % q) = true := by
-        dsimp only [ext]
-        rw [hmul]
-        simp only [x.property, ↓reduceDIte]
-        exact hval
-      have heq : x.val % q = huniq.1.choose := huniq.2 (x.val % q) hmod _ hspec.1 hex hspec.2
-      simp [hval, heq]
-    · have hne : x.val % q ≠ huniq.1.choose := by
-        intro heq
-        apply hval
-        have heq_x : (x.val / q) * q + huniq.1.choose = x.val := by rw [← heq, hmul]
-        simpa only [ext, heq_x, x.property, ↓reduceDIte] using hspec.2
-      have hfalse : σ x = false := Bool.eq_false_iff.mpr hval
-      simp [hfalse, hne]
+  invFun σ := ⟨toOneHotCNFInvFun F sem σ, toOneHotCNFEquiv_invFun_prop hq F sem hvars σ⟩
+  left_inv τ := Subtype.ext (toOneHotCNFEquiv_left_inv hq F sem hvars τ)
+  right_inv σ := Subtype.ext (toOneHotCNFEquiv_right_inv hq F sem σ)
 
 /-- **`toOneHotCNF` preserves exact declared-variable model counts.** -/
 theorem modelCountOn_toOneHotCNF {q N : ℕ} (hq : 0 < q) (F : CSP Rel ℕ)

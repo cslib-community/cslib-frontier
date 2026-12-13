@@ -13,8 +13,7 @@ public import CslibFrontier.Computability.Streaming.Frequency
 public import CslibFrontier.Foundations.Data.BitString.Positions
 import CslibFrontier.Computability.Communication.Disjointness
 import CslibFrontier.Computability.Streaming.Communication
-import CslibFrontier.Probability.PMF.Event
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -149,14 +148,11 @@ theorem decide_lt_four_thirds_eq {α : Type*} [DecidableEq α] {s : List α} (hs
     (hY : |Y - maxFreq s| < maxFreq s / 3) : decide (Y < 4 / 3) = decide s.Nodup := by
   rw [abs_lt] at hY
   by_cases hnd : s.Nodup
-  · have h1 : (maxFreq s : ℝ) = 1 := by
-      exact_mod_cast le_antisymm (maxFreq_le_one_of_nodup hnd) (one_le_maxFreq hs)
-    rw [h1] at hY
+  · have h1 := le_antisymm (maxFreq_le_one_of_nodup hnd) (one_le_maxFreq hs)
     simp only [hnd, decide_true, decide_eq_true_eq]
-    linarith
-  · have h2 : (2 : ℝ) ≤ maxFreq s := by exact_mod_cast two_le_maxFreq_of_not_nodup hnd
-    simp only [hnd, decide_false, decide_eq_false_iff_not, not_lt]
-    linarith
+    cast_linarith
+  · simp only [hnd, decide_false, decide_eq_false_iff_not, not_lt]
+    cast_linarith [two_le_maxFreq_of_not_nodup hnd]
 
 /-- **Approximating `F∞` needs `Ω(n)` bits of memory** [AlonMatiasSzegedy1999, Proposition 3.1]:
 a randomized streaming algorithm that estimates the largest frequency of a nonempty stream of at

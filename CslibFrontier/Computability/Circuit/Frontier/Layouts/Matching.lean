@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Median
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Support
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Ring
 
 /-!
@@ -801,9 +801,7 @@ theorem le_of_matchingKey_separated_grid [Finite V] [Finite E]
           Nat.mul_le_mul_left 3
             (ncard_matchingKey_pred_le hloop h3 hM score fun x => t ≤ x ∧ x < t')
       _ = 12 * {e | t ≤ score e ∧ score e < t'}.ncard := by ring
-  have hwinR : 3 * ((P \ P₀).ncard : ℝ) ≤ 12 * ({e | t ≤ score e ∧ score e < t'}.ncard : ℝ) := by
-    exact_mod_cast hwin
-  linarith [hf_step t hP₀, mid i hiK]
+  cast_linarith [hf_step t hP₀, mid i hiK]
 
 /-- **Cut bound for a threshold prefix.** For any set `P` separated by a threshold `m` of
 `matchingKey`, its cut size is bounded by a lower tail, upper tail, or the matching cost at the

@@ -28,8 +28,9 @@ This module factors the common DAG proof-list combinators once over an arbitrary
 * `Cslib.Logic.PL.LineProof.comp`: DAG cut / replay of a derivation from `Δ` on top of a derivation
   `ls` from `Γ` when `Δ ⊆ Γ ∪ {x | x ∈ ls}`, keeping only a duplicate-free sublist of new lines
   not already present in `ls`.
-* `Cslib.Logic.PL.LineProof.Grows` and `Cslib.Logic.PL.LineProof.simulate`: bounded-overhead
-  extension of an existing prefix and line-by-line simulation between rule systems.
+* `Cslib.Logic.PL.LineProof.GrowsWith`, `Cslib.Logic.PL.LineProof.Grows`, and
+  `Cslib.Logic.PL.LineProof.simulate`: bounded-overhead, predicate-preserving extension of an
+  existing prefix and line-by-line simulation between rule systems.
 
 The bridge from sound derivations of arity at most two to semantic derivations
 (`Cslib.Logic.PL.IsSemanticDerivation`) lives in
@@ -40,17 +41,18 @@ The bridge from sound derivations of arity at most two to semantic derivations
 * `Cslib.Logic.PL.LineRule`: an inference rule `premises ⊢ concl` over lines of type `L`.
 * `Cslib.Logic.PL.LineProof`: reverse-chronological DAG derivations from rules `R` and
   hypotheses `Γ`.
-* `Cslib.Logic.PL.LineProof.Grows`: extending an existing derivation by at most `n` prepended
-  lines.
+* `Cslib.Logic.PL.LineProof.GrowsWith`, `Cslib.Logic.PL.LineProof.Grows`: extending an existing
+  derivation by at most `n` prepended lines (optionally satisfying a line predicate `P`).
 
 ## Main results
 
 * `Cslib.Logic.PL.LineProof.holds`: inductive soundness with respect to any semantic predicate
   preserved by `R`.
-* `Cslib.Logic.PL.LineProof.comp`, `Cslib.Logic.PL.LineProof.Grows.comp`: DAG replay of a
-  derivation onto an existing prefix without re-deriving lines already present.
-* `Cslib.Logic.PL.LineProof.Grows.simulate`, `Cslib.Logic.PL.LineProof.simulate`: stepwise rule
-  simulation with linear line-count overhead.
+* `Cslib.Logic.PL.LineProof.comp`, `Cslib.Logic.PL.LineProof.GrowsWith.comp`,
+  `Cslib.Logic.PL.LineProof.Grows.comp`: DAG replay of a derivation onto an existing prefix
+  without re-deriving lines already present.
+* `Cslib.Logic.PL.LineProof.GrowsWith.simulate`, `Cslib.Logic.PL.LineProof.Grows.simulate`,
+  `Cslib.Logic.PL.LineProof.simulate`: stepwise rule simulation with linear line-count overhead.
 
 ## References
 
@@ -168,89 +170,95 @@ theorem comp (hΔ : LineProof R Δ ls') (h : LineProof R Γ ls)
 
 /-! ### Bounded-overhead prefix growth and simulation -/
 
-/-- `ls'` extends the derivation `ls` by prepending at most `n` lines. -/
-def Grows (R : Set (LineRule L)) (Γ : Set L) (ls ls' : List L) (n : ℕ) : Prop :=
-  ∃ m, ls' = m ++ ls ∧ LineProof R Γ ls' ∧ m.length ≤ n
+/-- `ls'` extends the derivation `ls` by prepending at most `n` lines, each satisfying `P`. -/
+def GrowsWith (R : Set (LineRule L)) (Γ : Set L) (P : L → Prop)
+    (ls ls' : List L) (n : ℕ) : Prop :=
+  ∃ m, ls' = m ++ ls ∧ LineProof R Γ ls' ∧ m.length ≤ n ∧ ∀ x ∈ m, P x
 
-namespace Grows
+namespace GrowsWith
 
-variable {ls₁ ls₂ ls₃ : List L} {m n : ℕ}
+variable {P Q : L → Prop} {ls₁ ls₂ ls₃ : List L} {m n : ℕ}
 
 /-- Zero prepended lines. -/
-theorem refl (h : LineProof R Γ ls₁) : Grows R Γ ls₁ ls₁ 0 :=
-  ⟨[], rfl, h, le_rfl⟩
+theorem refl (h : LineProof R Γ ls₁) : GrowsWith R Γ P ls₁ ls₁ 0 :=
+  ⟨[], rfl, h, le_rfl, fun _ hx => nomatch hx⟩
 
 /-- Growth composes, adding the line bounds. -/
-theorem trans (h₁ : Grows R Γ ls₁ ls₂ m) (h₂ : Grows R Γ ls₂ ls₃ n) :
-    Grows R Γ ls₁ ls₃ (m + n) := by
-  obtain ⟨m₁, rfl, -, hm₁⟩ := h₁
-  obtain ⟨m₂, rfl, hp, hm₂⟩ := h₂
-  exact ⟨m₂ ++ m₁, by simp, hp, by simp; omega⟩
+theorem trans (h₁ : GrowsWith R Γ P ls₁ ls₂ m) (h₂ : GrowsWith R Γ P ls₂ ls₃ n) :
+    GrowsWith R Γ P ls₁ ls₃ (m + n) := by
+  obtain ⟨m₁, rfl, -, hm₁, hP₁⟩ := h₁
+  obtain ⟨m₂, rfl, hp, hm₂, hP₂⟩ := h₂
+  exact ⟨m₂ ++ m₁, by simp, hp, by simp; omega,
+    fun x hx => (List.mem_append.1 hx).elim (hP₂ x) (hP₁ x)⟩
 
 /-- The extended list is a valid derivation. -/
-theorem lineProof (h : Grows R Γ ls₁ ls₂ n) : LineProof R Γ ls₂ :=
-  let ⟨_, _, hp, _⟩ := h
+theorem lineProof (h : GrowsWith R Γ P ls₁ ls₂ n) : LineProof R Γ ls₂ :=
+  let ⟨_, _, hp, _, _⟩ := h
   hp
 
 /-- Growth preserves all earlier lines. -/
-theorem subset (h : Grows R Γ ls₁ ls₂ n) : ls₁ ⊆ ls₂ :=
-  let ⟨_, e, _, _⟩ := h
+theorem subset (h : GrowsWith R Γ P ls₁ ls₂ n) : ls₁ ⊆ ls₂ :=
+  let ⟨_, e, _, _, _⟩ := h
   e ▸ List.subset_append_right _ _
 
 /-- Growth within `m` lines is growth within any `n ≥ m` lines. -/
-theorem mono (h : Grows R Γ ls₁ ls₂ m) (hmn : m ≤ n) : Grows R Γ ls₁ ls₂ n :=
-  let ⟨m₁, e, hp, hm₁⟩ := h
-  ⟨m₁, e, hp, hm₁.trans hmn⟩
+theorem mono (h : GrowsWith R Γ P ls₁ ls₂ m) (hmn : m ≤ n) : GrowsWith R Γ P ls₁ ls₂ n :=
+  let ⟨m₁, e, hp, hm₁, hP⟩ := h
+  ⟨m₁, e, hp, hm₁.trans hmn, hP⟩
+
+/-- Weakening the line predicate preserves growth. -/
+theorem mono_pred (h : GrowsWith R Γ P ls₁ ls₂ n) (hPQ : ∀ x, P x → Q x) :
+    GrowsWith R Γ Q ls₁ ls₂ n :=
+  let ⟨m₁, e, hp, hm₁, hP⟩ := h
+  ⟨m₁, e, hp, hm₁, fun x hx => hPQ x (hP x hx)⟩
 
 /-- Growing the empty derivation by at most `n` lines yields at most `n` lines. -/
-theorem length_of_nil (h : Grows R Γ [] ls₁ n) : ls₁.length ≤ n :=
-  let ⟨_, e, _, hm₁⟩ := h
+theorem length_of_nil (h : GrowsWith R Γ P [] ls₁ n) : ls₁.length ≤ n :=
+  let ⟨_, e, _, hm₁, _⟩ := h
   by simpa [e] using hm₁
 
-/-- Prepending a list `m₁` of at most `n` lines when `m₁ ++ ls₁` is a derivation. -/
-theorem of_append {m₁ : List L} (h : LineProof R Γ (m₁ ++ ls₁)) (hlen : m₁.length ≤ n) :
-    Grows R Γ ls₁ (m₁ ++ ls₁) n :=
-  ⟨m₁, rfl, h, hlen⟩
+/-- If every existing line in `ls₁` satisfies `P`, then every line of `ls₂` satisfies `P`. -/
+theorem forall_mem (h : GrowsWith R Γ P ls₁ ls₂ n) (h₁ : ∀ x ∈ ls₁, P x) : ∀ x ∈ ls₂, P x :=
+  let ⟨_, e, _, _, hP⟩ := h
+  fun x hx => (List.mem_append.1 (e ▸ hx)).elim (hP x) (h₁ x)
 
-/-- Adding one hypothesis line. -/
-theorem hyp (h : LineProof R Γ ls₁) {x : L} (hx : x ∈ Γ) : Grows R Γ ls₁ (x :: ls₁) 1 :=
-  ⟨[x], rfl, h.hyp hx, le_rfl⟩
+/-- Prepending a list `m₁` of at most `n` lines satisfying `P` when `m₁ ++ ls₁` is a derivation. -/
+theorem of_append {m₁ : List L} (h : LineProof R Γ (m₁ ++ ls₁)) (hlen : m₁.length ≤ n)
+    (hP : ∀ x ∈ m₁, P x) : GrowsWith R Γ P ls₁ (m₁ ++ ls₁) n :=
+  ⟨m₁, rfl, h, hlen, hP⟩
 
-/-- Adding one rule step. -/
+/-- Adding one hypothesis line satisfying `P`. -/
+theorem hyp (h : LineProof R Γ ls₁) {x : L} (hx : x ∈ Γ) (hP : P x) :
+    GrowsWith R Γ P ls₁ (x :: ls₁) 1 :=
+  ⟨[x], rfl, h.hyp hx, le_rfl, fun _ hy => List.mem_singleton.1 hy ▸ hP⟩
+
+/-- Adding one rule step whose conclusion satisfies `P`. -/
 theorem step (h : LineProof R Γ ls₁) {r : LineRule L} (hr : r ∈ R)
-    (hp : ∀ p ∈ r.premises, p ∈ ls₁) : Grows R Γ ls₁ (r.concl :: ls₁) 1 :=
-  ⟨[r.concl], rfl, h.step hr hp, le_rfl⟩
+    (hp : ∀ p ∈ r.premises, p ∈ ls₁) (hP : P r.concl) :
+    GrowsWith R Γ P ls₁ (r.concl :: ls₁) 1 :=
+  ⟨[r.concl], rfl, h.step hr hp, le_rfl, fun _ hy => List.mem_singleton.1 hy ▸ hP⟩
 
-/-- Replaying a derivation `ls'` from `Δ` onto `ls₁` via `LineProof.comp` grows `ls₁` by at most
-`ls'.length` lines. -/
+/-- Replaying a derivation `ls'` from `Δ` whose lines satisfy `P` onto `ls₁` via `LineProof.comp`
+grows `ls₁` by at most `ls'.length` lines satisfying `P`. -/
 theorem comp (hΔ : LineProof R Δ ls') (h : LineProof R Γ ls₁)
-    (hΔΓ : ∀ x ∈ Δ, x ∈ Γ ∨ x ∈ ls₁) :
-    ∃ ls₂, Grows R Γ ls₁ ls₂ ls'.length ∧ ∀ x ∈ ls', x ∈ ls₂ := by
+    (hΔΓ : ∀ x ∈ Δ, x ∈ Γ ∨ x ∈ ls₁) (hP : ∀ x ∈ ls', P x) :
+    ∃ ls₂, GrowsWith R Γ P ls₁ ls₂ ls'.length ∧ ∀ x ∈ ls', x ∈ ls₂ := by
   obtain ⟨m₁, hm₁, hmem, hsub, -, -⟩ := hΔ.comp h hΔΓ
-  exact ⟨m₁ ++ ls₁, ⟨m₁, rfl, hm₁, hsub.length_le⟩, hmem⟩
+  exact ⟨m₁ ++ ls₁, ⟨m₁, rfl, hm₁, hsub.length_le, fun x hx => hP x (hsub.subset hx)⟩, hmem⟩
 
-/-- Making every element of `xs` that lies in `Γ` or `ls₁` available on the derivation list costs at
-most `xs.length` new lines. -/
-theorem collect (h : LineProof R Γ ls₁) {xs : List L} (hxs : ∀ x ∈ xs, x ∈ Γ ∨ x ∈ ls₁) :
-    ∃ ls₂, Grows R Γ ls₁ ls₂ xs.length ∧ ∀ x ∈ xs, x ∈ ls₂ := by
-  have hp : ∀ ys : List L, LineProof R {x | x ∈ ys} ys := fun ys => by
-    induction ys with
-    | nil => exact .nil
-    | cons x ys ih => exact (ih.mono_hyp fun _ => List.mem_cons_of_mem x).hyp List.mem_cons_self
-  exact comp (hp xs) h hxs
-
-/-- **Stepwise simulation over an existing prefix**: if each hypothesis and rule step of `ls` can
-extend any target derivation already containing the translated premises by at most `k` lines to
-include the translated conclusion, then `ls` extends `ls₀` by at most `k * ls.length` lines. -/
+/-- **Stepwise predicate-preserving simulation over an existing prefix**: if each hypothesis and
+rule step of `ls` can extend any target derivation already containing the translated premises by at
+most `k` lines satisfying `P` to include the translated conclusion, then `ls` extends `ls₀` by at
+most `k * ls.length` lines satisfying `P`. -/
 theorem simulate {L₁ L₂ : Type*} {R₁ : Set (LineRule L₁)} {Γ₁ : Set L₁}
-    {R₂ : Set (LineRule L₂)} {Γ₂ : Set L₂} (tr : L₁ → L₂) (k : ℕ)
+    {R₂ : Set (LineRule L₂)} {Γ₂ : Set L₂} {P : L₂ → Prop} (tr : L₁ → L₂) (k : ℕ)
     {ls : List L₁} (h : LineProof R₁ Γ₁ ls) {ls₀ : List L₂} (h₀ : LineProof R₂ Γ₂ ls₀)
     (hhyp : ∀ {ls'}, LineProof R₂ Γ₂ ls' → ∀ x ∈ Γ₁, x ∈ ls →
-      ∃ ls'', Grows R₂ Γ₂ ls' ls'' k ∧ tr x ∈ ls'')
+      ∃ ls'', GrowsWith R₂ Γ₂ P ls' ls'' k ∧ tr x ∈ ls'')
     (hstep : ∀ {ls'}, LineProof R₂ Γ₂ ls' → ∀ r ∈ R₁, r.concl ∈ ls →
       (∀ p ∈ r.premises, p ∈ ls ∧ tr p ∈ ls') →
-      ∃ ls'', Grows R₂ Γ₂ ls' ls'' k ∧ tr r.concl ∈ ls'') :
-    ∃ ls', Grows R₂ Γ₂ ls₀ ls' (k * ls.length) ∧ ∀ x ∈ ls, tr x ∈ ls' := by
+      ∃ ls'', GrowsWith R₂ Γ₂ P ls' ls'' k ∧ tr r.concl ∈ ls'') :
+    ∃ ls', GrowsWith R₂ Γ₂ P ls₀ ls' (k * ls.length) ∧ ∀ x ∈ ls, tr x ∈ ls' := by
   induction h with
   | nil => exact ⟨ls₀, (refl h₀).mono (Nat.zero_le _), by simp⟩
   | @hyp _ x _ hx ih =>
@@ -268,6 +276,63 @@ theorem simulate {L₁ L₂ : Type*} {R₁ : Set (LineRule L₁)} {Γ₁ : Set L
       fun p hp' => ⟨List.mem_cons_of_mem _ (hp p hp'), h₁ p (hp p hp')⟩
     exact ⟨ls₂, (g₁.trans g₂).mono (le_of_eq (by rw [List.length_cons, Nat.mul_succ])),
       List.forall_mem_cons.2 ⟨h₂, fun y hy => g₂.subset (h₁ y hy)⟩⟩
+
+end GrowsWith
+
+/-- `ls'` extends the derivation `ls` by prepending at most `n` lines. -/
+abbrev Grows (R : Set (LineRule L)) (Γ : Set L) (ls ls' : List L) (n : ℕ) : Prop :=
+  GrowsWith R Γ (fun _ => True) ls ls' n
+
+namespace Grows
+
+variable {ls₁ : List L} {n : ℕ}
+
+/-- Zero prepended lines. -/
+theorem refl (h : LineProof R Γ ls₁) : Grows R Γ ls₁ ls₁ 0 :=
+  GrowsWith.refl h
+
+/-- Prepending a list `m₁` of at most `n` lines when `m₁ ++ ls₁` is a derivation. -/
+theorem of_append {m₁ : List L} (h : LineProof R Γ (m₁ ++ ls₁)) (hlen : m₁.length ≤ n) :
+    Grows R Γ ls₁ (m₁ ++ ls₁) n :=
+  GrowsWith.of_append h hlen fun _ _ => trivial
+
+/-- Adding one hypothesis line. -/
+theorem hyp (h : LineProof R Γ ls₁) {x : L} (hx : x ∈ Γ) : Grows R Γ ls₁ (x :: ls₁) 1 :=
+  GrowsWith.hyp h hx trivial
+
+/-- Adding one rule step. -/
+theorem step (h : LineProof R Γ ls₁) {r : LineRule L} (hr : r ∈ R)
+    (hp : ∀ p ∈ r.premises, p ∈ ls₁) : Grows R Γ ls₁ (r.concl :: ls₁) 1 :=
+  GrowsWith.step h hr hp trivial
+
+/-- Replaying a derivation `ls'` from `Δ` onto `ls₁` via `LineProof.comp` grows `ls₁` by at most
+`ls'.length` lines. -/
+theorem comp (hΔ : LineProof R Δ ls') (h : LineProof R Γ ls₁)
+    (hΔΓ : ∀ x ∈ Δ, x ∈ Γ ∨ x ∈ ls₁) :
+    ∃ ls₂, Grows R Γ ls₁ ls₂ ls'.length ∧ ∀ x ∈ ls', x ∈ ls₂ :=
+  GrowsWith.comp hΔ h hΔΓ fun _ _ => trivial
+
+/-- Making every element of `xs` that lies in `Γ` or `ls₁` available on the derivation list costs at
+most `xs.length` new lines. -/
+theorem collect (h : LineProof R Γ ls₁) {xs : List L} (hxs : ∀ x ∈ xs, x ∈ Γ ∨ x ∈ ls₁) :
+    ∃ ls₂, Grows R Γ ls₁ ls₂ xs.length ∧ ∀ x ∈ xs, x ∈ ls₂ := by
+  have hp : ∀ ys : List L, LineProof R {x | x ∈ ys} ys := fun ys => by
+    induction ys with
+    | nil => exact .nil
+    | cons x ys ih => exact (ih.mono_hyp fun _ => List.mem_cons_of_mem x).hyp List.mem_cons_self
+  exact comp (hp xs) h hxs
+
+/-- Stepwise simulation over an existing prefix (`GrowsWith.simulate` without a line predicate). -/
+theorem simulate {L₁ L₂ : Type*} {R₁ : Set (LineRule L₁)} {Γ₁ : Set L₁}
+    {R₂ : Set (LineRule L₂)} {Γ₂ : Set L₂} (tr : L₁ → L₂) (k : ℕ)
+    {ls : List L₁} (h : LineProof R₁ Γ₁ ls) {ls₀ : List L₂} (h₀ : LineProof R₂ Γ₂ ls₀)
+    (hhyp : ∀ {ls'}, LineProof R₂ Γ₂ ls' → ∀ x ∈ Γ₁, x ∈ ls →
+      ∃ ls'', Grows R₂ Γ₂ ls' ls'' k ∧ tr x ∈ ls'')
+    (hstep : ∀ {ls'}, LineProof R₂ Γ₂ ls' → ∀ r ∈ R₁, r.concl ∈ ls →
+      (∀ p ∈ r.premises, p ∈ ls ∧ tr p ∈ ls') →
+      ∃ ls'', Grows R₂ Γ₂ ls' ls'' k ∧ tr r.concl ∈ ls'') :
+    ∃ ls', Grows R₂ Γ₂ ls₀ ls' (k * ls.length) ∧ ∀ x ∈ ls, tr x ∈ ls' :=
+  GrowsWith.simulate tr k h h₀ hhyp hstep
 
 end Grows
 

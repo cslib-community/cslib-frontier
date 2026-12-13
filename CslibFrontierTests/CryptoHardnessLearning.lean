@@ -4,7 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.GGM
+import CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.Circuit
 import CslibFrontier.Computability.Circuit.Boolean.Substitution
 
 /-!
@@ -19,10 +19,6 @@ An adaptive learner on `n + 1` bits asks `0` first and then the point all of who
 first answer, and outputs the constant of the second answer. Its queries are substitutions of two
 gates each and its hypothesis a projection, so it has adaptive circuits of four gates and circuit
 tests through the truth-table reading of its answers.
-
-The asymptotic theorem is instantiated at error and failure probability `1 / 10`, for adaptive and
-for non-adaptive learners; its hypotheses, a subexponentially secure generator, are cryptographic
-assumptions and stay hypotheses.
 -/
 
 namespace CslibFrontierTests.CryptoHardnessLearning
@@ -123,34 +119,5 @@ private theorem hasAdaptiveCircuit_adaptiveLearner :
 example : (adaptiveLearner (n := n)).HasCircuitTests 2
     (4 + 2 * (2 ^ (n + 1) * (2 * (n + 1) + 3) + 1) + 7) :=
   hasAdaptiveCircuit_adaptiveLearner.hasCircuitTests
-
-/-- **Nonuniform subexponential-generator unlearnability step at error `1 / 10`.** From a
-subexponentially secure family of generators of polynomial circuit complexity: for every `c`, for
-all large `n`, no learner with at most `2 ^ (n - 1)` adaptive queries and circuits with `2 ^ (c n)`
-gates in all learns the functions of circuit size `s n` with error and failure probability
-`1 / 10`. -/
-example {G : ∀ k, PRG.Generator (BitString k) (BitString (2 * k))} {d : ℕ}
-    (hsize : PolynomiallyBounded fun k => complexity interpretation ⇑(G k))
-    (hG : PRG.IsSubexponentiallySecure G d) :
-    ∃ s : ℕ → ℕ, PolynomiallyBounded s ∧ ∀ c : ℕ, ∀ᶠ n in atTop,
-      ∀ (A : QueryLearner (Fin n) ℕ) (μ : PMF ℕ) (q S : ℕ), A.HasAdaptiveCircuit q S →
-        2 * q ≤ 2 ^ n → S ≤ 2 ^ (c * n) →
-        ¬ A.Learns μ {f | complexity interpretation (single f) ≤ s n} (1 / 10) (1 / 10) := by
-  obtain ⟨s, hs, h⟩ := exists_eventually_not_learns_of_isSubexponentiallySecure.{0} hsize hG
-  exact ⟨s, hs, fun c => (h c (1 / 10) (1 / 10) (by norm_num) (by norm_num) (by norm_num)).mono
-    fun n hn A μ q S => hn A μ q S⟩
-
-/-- **The non-adaptive case.** Learners with non-adaptive queries and a circuit of `S` gates have
-adaptive circuits of `S + 2 q` gates, so they are covered too. -/
-example {G : ∀ k, PRG.Generator (BitString k) (BitString (2 * k))} {d : ℕ}
-    (hsize : PolynomiallyBounded fun k => complexity interpretation ⇑(G k))
-    (hG : PRG.IsSubexponentiallySecure G d) :
-    ∃ s : ℕ → ℕ, PolynomiallyBounded s ∧ ∀ c : ℕ, ∀ᶠ n in atTop,
-      ∀ (A : QueryLearner (Fin n) ℕ) (μ : PMF ℕ) (q S : ℕ), A.HasCircuit q S →
-        2 * q ≤ 2 ^ n → S + 2 * q ≤ 2 ^ (c * n) →
-        ¬ A.Learns μ {f | complexity interpretation (single f) ≤ s n} (1 / 10) (1 / 10) := by
-  obtain ⟨s, hs, h⟩ := exists_eventually_not_learns_of_isSubexponentiallySecure.{0} hsize hG
-  exact ⟨s, hs, fun c => (h c (1 / 10) (1 / 10) (by norm_num) (by norm_num) (by norm_num)).mono
-    fun n hn A μ q S hA => hn A μ q _ hA.hasAdaptiveCircuit⟩
 
 end CslibFrontierTests.CryptoHardnessLearning

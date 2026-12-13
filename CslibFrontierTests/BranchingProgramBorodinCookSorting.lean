@@ -16,12 +16,12 @@ import CslibFrontier.Computability.BranchingProgram.BorodinCookSorting
 Concrete non-vacuity witnesses exercising:
 * `MultiOutputBranchingProgram.Graph.exists_program_runsInTime` compiling concrete 10-node
   2-element sorting graphs (`n = 2, R = 8`, time `≤ 2`) for both word-level and 3-bit bit-stream
-  outputs, instantiating `borodinCook_sorting_timeSpace_lower_bound` and
-  `borodinCook_bitStream_sorting_timeSpace_lower_bound` non-vacuously;
+  outputs, instantiating `orderedSorting_timeSpace_lower_bound` and
+  `bitStream_orderedSorting_timeSpace_lower_bound` non-vacuously;
 * `MultiOutputBranchingProgram.ofBranchingProgram` embedding a single-bit `BranchingProgram`;
 * `Turing.MultiTapeTM.exists_multiOutputBranchingProgram_runsInTime`,
-  `Turing.MultiTapeTM.borodinCook_sorting_timeSpace_lower_bound`, and
-  `Turing.MultiTapeTM.borodinCook_sorting_linearSpace_lower_bound` on both a `T = 0` halting
+  `Turing.MultiTapeTM.orderedSorting_timeSpace_lower_bound`, and
+  `Turing.MultiTapeTM.orderedSorting_linearSpace_lower_bound` on both a `T = 0` halting
   machine and a `T = 12` 0-tape 2-element sorting `MultiTapeTM` (`n = 2, R = 8, b = 3, s = 0`)
   exercising `.branch`, `stepEmit`, and multi-bit sorted output emission;
 * `sortedList` and `encodeWordVec`/`encodeSortedList` concrete evaluation checks.
@@ -73,7 +73,7 @@ private def sort2Graph :
     rcases v with (_ | _) | _ <;> cases h <;> exact Nat.lt_succ_self _
 
 /-- Non-vacuous instantiation of `Graph.exists_program_runsInTime` and
-`borodinCook_sorting_timeSpace_lower_bound` on `sort2Graph` (`n = 2, R = 8, T = 2, size = 10`). -/
+`orderedSorting_timeSpace_lower_bound` on `sort2Graph` (`n = 2, R = 8, T = 2, size = 10`). -/
 example : ∃ P : MultiOutputBranchingProgram (Fin 2) (Fin 8) (Fin 8),
     P.size = 10 ∧ P.RunsInTime 2 ∧ (∀ x, P.eval x = sortedList x) ∧
     2 ^ 2 ≤ 64 * 2 * Nat.clog 2 P.size := by
@@ -84,7 +84,7 @@ example : ∃ P : MultiOutputBranchingProgram (Fin 2) (Fin 8) (Fin 8),
   have hcard : P.size = 10 := by
     rw [hsize]; decide
   exact ⟨P, hcard, htime, hsort,
-    borodinCook_sorting_timeSpace_lower_bound (by decide) P htime hsort⟩
+    orderedSorting_timeSpace_lower_bound (by decide) P htime hsort⟩
 
 /-- Concrete 10-node ranked graph sorting 2 elements in `Fin 8` as 3-bit little-endian words. -/
 private def sort2BitGraph :
@@ -105,7 +105,7 @@ private def sort2BitGraph :
   rank_lt v _ _ _ _ h := by
     rcases v with (_ | _) | _ <;> cases h <;> exact Nat.lt_succ_self _
 
-/-- Non-vacuous instantiation of `borodinCook_bitStream_sorting_timeSpace_lower_bound` on
+/-- Non-vacuous instantiation of `bitStream_orderedSorting_timeSpace_lower_bound` on
 `sort2BitGraph` (`n = 2, R = 8, b = 3, T = 2, size = 10`). -/
 example : ∃ P : MultiOutputBranchingProgram (Fin 2) (Fin 8) Bool,
     P.size = 10 ∧ P.RunsInTime 2 ∧ (∀ x, P.eval x = encodeSortedList 3 x) ∧
@@ -118,7 +118,7 @@ example : ∃ P : MultiOutputBranchingProgram (Fin 2) (Fin 8) Bool,
   have hcard : P.size = 10 := by
     rw [hsize]; decide
   exact ⟨P, hcard, htime, hsort,
-    borodinCook_bitStream_sorting_timeSpace_lower_bound (by decide) (by decide) (by decide)
+    bitStream_orderedSorting_timeSpace_lower_bound (by decide) (by decide) (by decide)
       P htime hsort⟩
 
 /-- Concrete `ofBranchingProgram` witness on a constant `BranchingProgram`. -/
@@ -316,8 +316,8 @@ private theorem sort2TM_runFrom_12_output (x : Fin 2 → Fin 8) :
 
 /-- Concrete `T = 12 ≥ 1` non-vacuity witness exercising `.branch` and `stepEmit` in
 `Turing.MultiTapeTM.exists_multiOutputBranchingProgram_runsInTime`, together with
-`Turing.MultiTapeTM.borodinCook_sorting_timeSpace_lower_bound` and
-`Turing.MultiTapeTM.borodinCook_sorting_linearSpace_lower_bound`, on `sort2TM`
+`Turing.MultiTapeTM.orderedSorting_timeSpace_lower_bound` and
+`Turing.MultiTapeTM.orderedSorting_linearSpace_lower_bound`, on `sort2TM`
 (`n = 2, R = 8, b = 3, s = 0, T = 12`). -/
 example :
     ∃ P : MultiOutputBranchingProgram (Fin 2) (Fin 8) Bool,
@@ -337,9 +337,9 @@ example :
     sort2TM.exists_multiOutputBranchingProgram_runsInTime (n := 2) (R := 8) (b := 3)
       (by decide) (by decide) 0 12
   exact ⟨P, htime, fun x => (heval x (hspace x)).trans (sort2TM_runFrom_12_output x),
-    Turing.MultiTapeTM.borodinCook_sorting_timeSpace_lower_bound sort2TM
+    Turing.MultiTapeTM.orderedSorting_timeSpace_lower_bound sort2TM
       (by decide) (by decide) (by decide) hspace sort2TM_runFrom_12_output,
-    Turing.MultiTapeTM.borodinCook_sorting_linearSpace_lower_bound sort2TM
+    Turing.MultiTapeTM.orderedSorting_linearSpace_lower_bound sort2TM
       (by decide) (by decide) (by decide) hspace sort2TM_runFrom_12_output⟩
 
 /-- Concrete `encodeWordVec` and `encodeSortedList` check on `![5, 2] : Fin 2 → Fin 8` (`b = 3`). -/

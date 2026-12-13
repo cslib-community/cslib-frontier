@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Tactic.Degree
 import CslibFrontier.Tactic.EncLen
 
@@ -240,11 +241,9 @@ theorem parkedOutputCertificate_isPolynomial (L : ℕ)
         (fun addr => SparseMemory.read (s a).default addr (s a).memory) (v + 1) j)).length ≤
         j * (2 * W a + 1) := by
       rw [length_encList, readMemSlice, List.map_map]
-      refine (List.sum_le_length_nsmul _ (2 * W a + 1) fun x hx => ?_).trans (by simp)
-      obtain ⟨i, -, rfl⟩ := List.mem_map.mp hx
-      dsimp only [Function.comp_apply]
-      have := length_encNat_le_of_lt_two_pow (hsa.read_lt (v + 1 + i))
-      omega
+      refine (List.sum_map_le_length_mul (c := 2 * W a + 1) fun i _ => ?_).trans_eq (by simp)
+      exact Nat.add_le_add_right
+        (Nat.mul_le_mul_left 2 (length_encNat_le_of_lt_two_pow (hsa.read_lt (v + 1 + i)))) 1
     have hmem : 2 * (encNat (s a).default).length +
         (SparseMemory.encoding encNat encNat (s a).memory).length + 3 ≤
           (FiniteState.encoding B.encoding (s a)).length := by

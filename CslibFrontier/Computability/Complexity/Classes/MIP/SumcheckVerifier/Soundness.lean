@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.MIP.SumcheckVerifier
 import CslibFrontier.Probability.PMF.PolynomialAgreement
 import CslibFrontier.Probability.PMF.BindFailure
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Soundness of prefix-indexed static sumcheck rows
@@ -36,9 +36,7 @@ private theorem uniform_snoc (F : Type) [Fintype F] [Nonempty F] (i : ℕ) :
     PMF.uniformOfFintype (Fin (i + 1) → F) =
       (PMF.uniformOfFintype (Fin i → F)).bind fun z =>
         (PMF.uniformOfFintype F).map (Fin.snoc z) := by
-  let e := (Equiv.prodComm (Fin i → F) F).trans (Fin.snocEquiv fun _ => F)
-  rw [← PMF.uniformOfFintype_map_equiv e, ← PMF.uniformOfFintype_prod, PMF.map_bind]
-  simp [PMF.map_comp, e, Function.comp_def]
+  relabel_uniform ((Equiv.prodComm (Fin i → F) F).trans (Fin.snocEquiv fun _ => F))
 
 private abbrev fieldWords {p i : ℕ} (z : Fin i → ZMod p) := List.ofFn fun j => (z j).val
 

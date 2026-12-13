@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.MLDSA.AdaptiveSigningSimulation
 public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204SigningROM
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete quantitative signing-simulation bounds for ML-DSA
@@ -133,13 +134,10 @@ theorem fixedSigning_indistinguishableWithin (P : Params) (hP : P.Valid) (hq : 2
       (SigningHashWithin P Digest)
       (fun _ r => fixedSigningError P (by lia) sk.A K r.1 r.2) := by
   intro _ r forger hw
-  rw [← ENNReal.coe_le_coe]
-  have hclose := closeTo_runBoundedSigningROM_simulate P hP hq hβ d ω K dist expand sk
-    hs₁ hs₂ hc (hw.1 sk.publicKey) (hw.2 sk.publicKey)
-  rw [Game.closeTo_iff_coe_advantage_le] at hclose
-  refine hclose.trans_eq ?_
-  simp only [fixedSigningError, ENNReal.coe_mul, ENNReal.coe_natCast,
-    ENNReal.coe_toNNReal (commitmentGuessProbability_ne_top P (by lia) sk.A)]
+  have := commitmentGuessProbability_ne_top P (by lia) sk.A
+  ennreal_to_nnreal [fixedSigningError] using Game.closeTo_iff_coe_advantage_le.mp
+    (closeTo_runBoundedSigningROM_simulate P hP hq hβ d ω K dist expand sk
+      hs₁ hs₂ hc (hw.1 sk.publicKey) (hw.2 sk.publicKey))
 
 namespace FIPS204
 
@@ -231,13 +229,9 @@ theorem uniformSigning_indistinguishableWithin (s : Level) (d ω K : ℕ) {Diges
       (SigningHashWithin s.params Digest)
       (fun _ r => signingSimError s K r.1 r.2) := by
   intro _ r forger hw
-  rw [← ENNReal.coe_le_coe]
-  have hclose := closeTo_simulateSigning_uniformMatrix s d ω K dist expand hc s₁ s₂ hs₁ hs₂
-    forger hw.1 hw.2
-  rw [Game.closeTo_iff_coe_advantage_le] at hclose
-  refine hclose.trans_eq ?_
-  simp only [signingSimError, ENNReal.coe_mul, ENNReal.coe_natCast]
-  rfl
+  ennreal_to_nnreal [signingSimError] using Game.closeTo_iff_coe_advantage_le.mp
+    (closeTo_simulateSigning_uniformMatrix s d ω K dist expand hc s₁ s₂ hs₁ hs₂
+      forger hw.1 hw.2)
 
 /-- **Concrete FIPS 204 ROM signing simulation.** Within `(S, H)` signing and direct-hash
 queries, `fipsSigningRealGame` and `fipsSigningSimGame` are `signingSimError`-close (`814`
@@ -255,12 +249,8 @@ theorem fipsSigning_indistinguishableWithin (s : Level)
       (SigningHashWithin s.params (FixedBytes (digestBytes s)))
       (fun _ r => signingSimError s 814 r.1 r.2) := by
   intro _ r forger hw
-  rw [← ENNReal.coe_le_coe]
-  have hclose := closeTo_simulateSigning_sampleInBall s s₁ s₂ hs₁ hs₂ forger hw.1 hw.2
-  rw [Game.closeTo_iff_coe_advantage_le] at hclose
-  refine hclose.trans_eq ?_
-  simp only [signingSimError, ENNReal.coe_mul, ENNReal.coe_natCast]
-  rfl
+  ennreal_to_nnreal [signingSimError] using Game.closeTo_iff_coe_advantage_le.mp
+    (closeTo_simulateSigning_sampleInBall s s₁ s₂ hs₁ hs₂ forger hw.1 hw.2)
 
 /-- Explicit `noncomputable` rational relaxation (with power-of-two denominator) of
 `fipsSigning_indistinguishableWithin`. -/

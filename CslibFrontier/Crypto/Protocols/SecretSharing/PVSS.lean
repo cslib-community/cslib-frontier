@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Interpolation
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.LinearAlgebra.Vandermonde
 
@@ -376,10 +377,8 @@ theorem evalPoly_polyVec_eq_share (shamir : Shamir.Params (ZMod q) Party)
       shamir.threshold + 1 := by
     have hlt :=
       Shamir.Polynomial.degree_sharingPolynomial_tailPolynomial_lt_succ secret shamir.threshold r
-    by_cases hf : Shamir.Polynomial.sharingPolynomial secret
-        (Shamir.Polynomial.tailPolynomial shamir.threshold r) = 0
-    · simp [hf]
-    · exact (Polynomial.natDegree_lt_iff_degree_lt hf).mpr hlt
+    rw [← Nat.cast_one (R := WithBot ℕ), ← Nat.cast_add] at hlt
+    nat_degree
   rw [Polynomial.eval_eq_sum_range' hdeg, Finset.sum_range, evalPoly]
   refine Finset.sum_congr rfl fun j _ => ?_
   cases j using Fin.cases with
@@ -494,10 +493,7 @@ variable {q : ℕ} [Fact q.Prime] {Party G C : Type} [Fintype Party]
 private lemma eval_polyVec_fin_coeff (f : Polynomial (ZMod q)) {n : ℕ}
     (hdeg : f.degree < ((n + 1 : ℕ) : WithBot ℕ)) (x : ZMod q) :
     f.eval x = ∑ j : Fin (n + 1), f.coeff j.val * x ^ j.val := by
-  have hnat : f.natDegree < n + 1 := by
-    by_cases hf : f = 0
-    · simp [hf]
-    · exact (Polynomial.natDegree_lt_iff_degree_lt hf).mpr hdeg
+  have hnat : f.natDegree < n + 1 := by nat_degree
   rw [Polynomial.eval_eq_sum_range' hnat, Finset.sum_range]
 
 /-- A vector `D : Fin n → G` annihilated by the Vandermonde matrix of distinct points vanishes. -/

@@ -27,11 +27,14 @@ constant, and the other coordinates stay uniform.
 
 ## Main results
 
-* `Cslib.Probability.PMF.pi_map_piEquivPiSubtypeProd`: the two parts of a split product are
-  independent products.
+* `Cslib.Probability.PMF.pi_map_piEquivPiSubtypeProd`,
+  `Cslib.Probability.PMF.pi_eq_bind_map_piEquivPiSubtypeProd_symm`: the two parts of a split
+  product are independent products, and recombining them recovers the product.
 * `Cslib.Probability.PMF.pi_map_restrict`, `Cslib.Probability.PMF.pi_map_comp_injective`:
   restricting an independent product, or reading it along an injection, gives the independent
   product of the selected factors.
+* `Cslib.Probability.PMF.pi_eq_bind_map_resample_injOn`: resampling a subset of coordinates along a
+  map injective on that subset preserves an i.i.d. product law.
 * `Cslib.Probability.PMF.pi_map_sumPiEquivProdPi`, `Cslib.Probability.PMF.bind_pi_sum`: an
   independent product over `ι ⊕ κ` is a pair of independent products over `ι` and `κ`.
 * `Cslib.Probability.PMF.filter_uniformOfFintype_eval_eq`: conditioning a uniform tuple on one
@@ -58,6 +61,22 @@ theorem pi_map_piEquivPiSubtypeProd (P : ι → Prop) [DecidablePred P] (p : ∀
   congr 1 <;> refine Finset.prod_congr rfl fun i _ => ?_
   · simp [Equiv.piEquivPiSubtypeProd_symm_apply, i.property]
   · simp [Equiv.piEquivPiSubtypeProd_symm_apply, i.property]
+
+/-- Recombining independent products over `{i // P i}` and `{i // ¬P i}` recovers the full
+product. -/
+theorem pi_eq_bind_map_piEquivPiSubtypeProd_symm (P : ι → Prop) [DecidablePred P]
+    (p : ∀ i, PMF (α i)) :
+    pi p =
+      (pi fun i : {i // P i} => p i).bind fun a =>
+        (pi fun i : {i // ¬P i} => p i).map fun b =>
+          (Equiv.piEquivPiSubtypeProd P α).symm (a, b) := by
+  have h := congrArg (PMF.map (Equiv.piEquivPiSubtypeProd P α).symm)
+    (pi_map_piEquivPiSubtypeProd P p)
+  rw [PMF.map_comp, Equiv.symm_comp_self, PMF.map_id, PMF.map_bind] at h
+  rw [h]
+  congr 1 with a : 1
+  rw [PMF.map_comp]
+  rfl
 
 /-- Restricting an independent product to the coordinates satisfying `P` gives the independent
 product of those coordinates. -/
@@ -88,6 +107,36 @@ theorem pi_map_comp_injective {κ : Type*} [Fintype κ] (p : ∀ i, PMF (α i)) 
     (he : Function.Injective e) :
     (pi p).map (fun a k => a (e k)) = pi fun k => p (e k) :=
   pi_map_comp_subtypeEquiv (· ∈ Set.range e) p (Equiv.ofInjective e he)
+
+/-- Resampling any subset of coordinates selected by `p` along a map `inv : ι → κ` that is
+injective on `{x | p x}` preserves an i.i.d. product law. -/
+theorem pi_eq_bind_map_resample_injOn {κ : Type*} [Fintype κ] {γ : Type*} [Finite γ]
+    (μ : PMF γ) (p : ι → Prop) [DecidablePred p] (inv : ι → κ) (hinv : Set.InjOn inv {x | p x}) :
+    pi (fun _ : ι => μ) =
+      (pi fun _ : ι => μ).bind fun f =>
+        (pi fun _ : κ => μ).map fun g x => if p x then g (inv x) else f x := by
+  have hinj : Function.Injective fun x : {x // p x} => inv x.val := fun a b h =>
+    Subtype.ext (hinv a.property b.property h)
+  calc pi (fun _ : ι => μ)
+      = (pi fun _ : {i // p i} => μ).bind fun a =>
+          (pi fun _ : {i // ¬p i} => μ).map fun b =>
+            (Equiv.piEquivPiSubtypeProd p fun _ => γ).symm (a, b) :=
+        pi_eq_bind_map_piEquivPiSubtypeProd_symm p _
+    _ = (pi fun _ : {i // ¬p i} => μ).bind fun b =>
+          (pi fun _ : {i // p i} => μ).map fun a =>
+            (Equiv.piEquivPiSubtypeProd p fun _ => γ).symm (a, b) := by
+        simp only [PMF.map]
+        exact PMF.bind_comm _ _ _
+    _ = ((pi fun _ : ι => μ).map fun f (i : {i // ¬p i}) => f i).bind fun b =>
+          ((pi fun _ : κ => μ).map fun g (i : {i // p i}) => g (inv i.val)).map fun a =>
+            (Equiv.piEquivPiSubtypeProd p fun _ => γ).symm (a, b) := by
+        rw [pi_map_restrict (fun i => ¬p i), pi_map_comp_injective (fun _ : κ => μ) hinj]
+    _ = _ := by
+        rw [PMF.bind_map]
+        congr 1 with f : 1
+        dsimp only [Function.comp_def]
+        rw [PMF.map_comp]
+        congr 1 with g : 1
 
 section Sum
 

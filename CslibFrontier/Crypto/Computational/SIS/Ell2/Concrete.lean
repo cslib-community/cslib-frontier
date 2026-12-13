@@ -7,24 +7,29 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.CollisionResistant.GenericAttacks
 public import CslibFrontier.Crypto.Computational.SIS.Ell2
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Computational.SIS.Ajtai.Concrete
 import CslibFrontier.Crypto.Game.Order
+import Mathlib.Data.Fintype.Pigeonhole
 
 /-!
 # Concrete `ℓ₂`-SIS Games and Unconditional Boundary Refutations
 
 Packages the Euclidean (`ℓ₂`) short integer solution experiment of
 `CslibFrontier/Crypto/Computational/SIS/Ell2.lean` as fixed-dimension and family-indexed `Game`s
-(`sisEll2FixedGame`, `sisEll2ConcreteGame`), exposes the Micciancio–Regev Lemma 5.2 pigeonhole
-solver (`pigeonholeEll2FixedSolver`, `pigeonholeEll2Solver`), and proves unconditional boundary
-refutations:
+(`sisEll2FixedGame`, `sisEll2ConcreteGame`), exposes computable brute-force Micciancio–Regev
+Lemma 5.2 pigeonhole solvers (`pigeonholeEll2FixedSolver`, `pigeonholeEll2Solver`), and proves
+unconditional boundary refutations:
 
-* **MR07 Lemma 5.2 threshold (`√m · q^{n/m} ≤ β`, `0 < m`)**: the pigeonhole solver succeeds with
+* **MR07 Lemma 5.2 threshold (`√m · q^{n/m} ≤ β`, `0 < m`)**: `pigeonholeEll2FixedSolver` computes
+  `K = ⌊q^{n/m}⌋₊` in `ℕ` and performs a computable brute-force search over all `(K + 1)^m` vectors
+  in `{0, …, K}^m` (`finFunctionFinEquiv.symm` and `collidingPairList?`). It succeeds with
   probability `1` (`succProbability_sisEll2FixedGame_pigeonhole`,
   `succProbability_sisEll2ConcreteGame_pigeonhole`), refuting `Game.SuccWithin` for any
-  `(Within, ε)` admitting it with `ε κ r < 1`.
+  `(Within, ε)` admitting this exponential-time search (such as unbounded adversaries) with
+  `ε κ r < 1`. It is not claimed to be polynomial time.
 * **Trivial norm regime (`q ≤ β`, `0 < m`)**: `qBasisSolver` (`q · e₀` has `‖q · e₀‖₂ = q ≤ β`)
   refutes asymptotic `SISEll2 P` whenever `P.m` (in unary) and `P.q` (in binary) are computable
   in polynomial time and `0 < P.m κ ∧ P.q κ ≤ P.β κ` holds infinitely often
@@ -34,8 +39,8 @@ refutations:
 
 * `Cslib.Crypto.sisEll2FixedGame`, `Cslib.Crypto.sisEll2ConcreteGame`: fixed-dimension (real
   bound `β : ℝ`) and parameter-family `ℓ₂`-SIS `Game` experiments.
-* `Cslib.Crypto.pigeonholeEll2FixedSolver`, `Cslib.Crypto.pigeonholeEll2Solver`: explicit
-  MR07 Lemma 5.2 pigeonhole solvers.
+* `Cslib.Crypto.pigeonholeEll2FixedSolver`, `Cslib.Crypto.pigeonholeEll2Solver`: computable
+  exponential-time brute-force MR07 Lemma 5.2 pigeonhole solvers.
 
 ## Main results
 
@@ -73,20 +78,47 @@ section ConcreteEll2
 @[expose] noncomputable def sisEll2ConcreteGame (P : SISParams) (S : P.Solver) (κ : ℕ) : Game :=
   sisEll2FixedGame (P.q κ) (P.n κ) (P.m κ) (P.β κ : ℝ) (S κ) κ
 
-/-- Explicit fixed-dimension MR07 Lemma 5.2 pigeonhole solver returning an `ℓ₂`-SIS solution when
-`0 < m` and `√m · q^{n/m} ≤ β`, and `0` otherwise. -/
-@[expose] noncomputable def pigeonholeEll2FixedSolver (q n m : ℕ) [NeZero q] (β : ℝ) :
+/-- Computable fixed-dimension MR07 Lemma 5.2 brute-force pigeonhole solver: computes the smallest
+`K ≤ q ^ n` with `q ^ n < (K + 1) ^ m` (which equals `⌊q^{n / m}⌋₊` when `0 < m`), searches the
+finite box `{0, …, K}^m` via `finFunctionFinEquiv.symm` and `collidingPairList?` for two distinct
+vectors with equal image under `v ↦ A v mod q`, and returns their difference (or `0` if none
+exists). This is an exponential-time search over `(K + 1)^m` vectors and is not claimed to be
+polynomial time. -/
+@[expose] def pigeonholeEll2FixedSolver (q n m : ℕ) :
     Matrix (Fin n) (Fin m) (ZMod q) → ProbComp (Fin m → ℤ) :=
   fun A =>
+    let K := ((List.range (q ^ n + 1)).find? fun k => decide (q ^ n < (k + 1) ^ m)).getD 0
+    let box : List (Fin m → Fin (K + 1)) :=
+      (List.finRange ((K + 1) ^ m)).map finFunctionFinEquiv.symm
     pure <|
-      if h : 0 < m ∧ Real.sqrt m * (q : ℝ) ^ ((n : ℝ) / m) ≤ β then
-        Classical.choose (SIS.exists_isEll2Solution h.1 A h.2)
-      else
-        0
+      match collidingPairList? (fun x : Fin m → Fin (K + 1) => A *ᵥ fun i => ((x i : ℕ) : ZMod q))
+          box with
+      | some (x, y) => fun i => (x i : ℤ) - (y i : ℤ)
+      | none => 0
 
-/-- Family-indexed MR07 Lemma 5.2 pigeonhole solver. -/
-@[expose] noncomputable def pigeonholeEll2Solver (P : SISParams) : P.Solver :=
-  fun κ => pigeonholeEll2FixedSolver (P.q κ) (P.n κ) (P.m κ) (P.β κ : ℝ)
+/-- Computable family-indexed MR07 Lemma 5.2 brute-force pigeonhole solver (exponential-time finite
+search at each `κ`, not claimed to be polynomial time). -/
+@[expose] def pigeonholeEll2Solver (P : SISParams) : P.Solver :=
+  fun κ => pigeonholeEll2FixedSolver (P.q κ) (P.n κ) (P.m κ)
+
+private theorem mr07BoxBound_spec {q n m : ℕ} (hm : 0 < m) :
+    let K := ((List.range (q ^ n + 1)).find? fun k => decide (q ^ n < (k + 1) ^ m)).getD 0
+    q ^ n < (K + 1) ^ m ∧ K ^ m ≤ q ^ n := by
+  let p : ℕ → Bool := fun k => decide (q ^ n < (k + 1) ^ m)
+  obtain ⟨K, hfind⟩ := Option.isSome_iff_exists.mp <| (List.find?_isSome (p := p)).mpr
+    ⟨q ^ n, List.mem_range.mpr (Nat.lt_succ_self _), by
+      simpa [p] using (Nat.lt_succ_self (q ^ n)).trans_le
+        (by simpa using Nat.pow_le_pow_right (Nat.succ_pos (q ^ n)) hm)⟩
+  obtain ⟨hK, i, _, hget, hbefore⟩ := List.find?_eq_some_iff_getElem.mp hfind
+  have hiK : i = K := by simpa [List.getElem_range] using hget
+  refine ⟨by simpa [hfind, p] using hK, ?_⟩
+  rw [show ((List.range (q ^ n + 1)).find? p).getD 0 = K by simp [hfind]]
+  cases K with
+  | zero => simp [Nat.zero_pow hm]
+  | succ k =>
+    have hnot := hbefore k (by omega)
+    simp only [List.getElem_range, p, Bool.not_eq_true', decide_eq_false_iff_not] at hnot
+    exact Nat.le_of_not_lt hnot
 
 private theorem succProbability_sisEll2FixedGame_pure_of_forall {q n m : ℕ} [NeZero q] {β : ℝ}
     (wit : Matrix (Fin n) (Fin m) (ZMod q) → Fin m → ℤ)
@@ -102,32 +134,56 @@ private theorem succProbability_sisEll2FixedGame_pure_of_forall {q n m : ℕ} [N
       rw [(PMF.mem_support_pure_iff _ _).mp hz]
       exact h A
 
-/-- **MR07 Lemma 5.2 probability-`1` law**: whenever `0 < m` and `√m · q^{n/m} ≤ β`,
-`pigeonholeEll2FixedSolver` wins `sisEll2FixedGame` with probability `1` at every `κ`. -/
+/-- **MR07 Lemma 5.2 probability-`1` law**: whenever `0 < m` and `√m · q^{n/m} ≤ β`, the
+brute-force pigeonhole solver `pigeonholeEll2FixedSolver q n m` wins `sisEll2FixedGame` with
+probability `1` at every `κ`. -/
 theorem succProbability_sisEll2FixedGame_pigeonhole {q n m : ℕ} [NeZero q] (hm : 0 < m)
     {β : ℝ} (hβ : Real.sqrt m * (q : ℝ) ^ ((n : ℝ) / m) ≤ β) (κ : ℕ) :
     Game.succProbability
-      (sisEll2FixedGame q n m β (pigeonholeEll2FixedSolver q n m β) κ) = 1 := by
-  classical
-  let wit : Matrix (Fin n) (Fin m) (ZMod q) → Fin m → ℤ :=
-    fun A => Classical.choose (SIS.exists_isEll2Solution hm A hβ)
-  have heq : pigeonholeEll2FixedSolver q n m β = fun A => pure (wit A) := by
-    funext A
-    simp [pigeonholeEll2FixedSolver, hm, hβ, wit]
-  rw [heq]
-  exact succProbability_sisEll2FixedGame_pure_of_forall wit
-    (fun A => Classical.choose_spec (SIS.exists_isEll2Solution hm A hβ)) κ
+      (sisEll2FixedGame q n m β (pigeonholeEll2FixedSolver q n m) κ) = 1 := by
+  set K := ((List.range (q ^ n + 1)).find? fun k => decide (q ^ n < (k + 1) ^ m)).getD 0
+  set box : List (Fin m → Fin (K + 1)) :=
+    (List.finRange ((K + 1) ^ m)).map finFunctionFinEquiv.symm
+  obtain ⟨hpow_lt, hpow_le⟩ := mr07BoxBound_spec (q := q) (n := n) hm
+  have hK_le : (K : ℝ) ≤ (q : ℝ) ^ ((n : ℝ) / m) := by
+    have hq0 : (0 : ℝ) ≤ q := Nat.cast_nonneg q
+    refine le_of_pow_le_pow_left₀ hm.ne' (Real.rpow_nonneg hq0 _) ?_
+    rw [← Real.rpow_natCast ((q : ℝ) ^ _), ← Real.rpow_mul hq0,
+      div_mul_cancel₀ _ (Nat.cast_ne_zero.mpr hm.ne'), Real.rpow_natCast]
+    exact_mod_cast hpow_le
+  refine succProbability_sisEll2FixedGame_pure_of_forall (fun A =>
+    match collidingPairList? (fun x : Fin m → Fin (K + 1) => A *ᵥ fun i => ((x i : ℕ) : ZMod q))
+        box with
+    | some (x, y) => fun i => (x i : ℤ) - (y i : ℤ)
+    | none => 0) (fun A => ?_) κ
+  let f : (Fin m → Fin (K + 1)) → (Fin n → ZMod q) := fun x => A *ᵥ fun i => ((x i : ℕ) : ZMod q)
+  obtain ⟨x₀, y₀, hxy₀, hf₀⟩ := Fintype.exists_ne_map_eq_of_card_lt f
+    (by simpa [Fintype.card_fun, ZMod.card q, Fintype.card_fin] using hpow_lt)
+  have hmem (v : Fin m → Fin (K + 1)) : v ∈ box :=
+    List.mem_map.mpr ⟨finFunctionFinEquiv v, List.mem_finRange _, Equiv.symm_apply_apply _ _⟩
+  obtain ⟨⟨x, y⟩, hpair⟩ := Option.isSome_iff_exists.mp <|
+    isSome_collidingPairList?_iff.mpr ⟨x₀, hmem x₀, y₀, hmem y₀, hxy₀, hf₀⟩
+  obtain ⟨_, _, hxy, hf⟩ := collidingPairList?_eq_some hpair
+  have hbox (v : Fin m → Fin (K + 1)) (i : Fin m) : 0 ≤ (v i : ℤ) ∧ (v i : ℤ) ≤ K :=
+    ⟨Nat.cast_nonneg _, by exact_mod_cast Nat.le_of_lt_succ (v i).isLt⟩
+  have hcoll : IsAjtaiCollision A K (fun i => (x i : ℤ)) (fun i => (y i : ℤ)) :=
+    ⟨fun h => hxy (funext fun i => Fin.ext (by exact_mod_cast congrFun h i)),
+      hbox x, hbox y, by simpa [ajtaiHash, Function.comp_def] using hf⟩
+  simpa [f, hpair, Pi.sub_def] using hcoll.isSolution_sub.isEll2Solution.mono <| by
+    rw [Fintype.card_fin]
+    exact (mul_le_mul_of_nonneg_left hK_le (Real.sqrt_nonneg _)).trans hβ
 
-/-- **MR07 Lemma 5.2 fixed-dimension refutation**: for any `(Within, ε)` admitting
-`pigeonholeEll2FixedSolver q n m β` at `(κ, r)` with `ε κ r < 1`, `Game.SuccWithin` fails. -/
+/-- **MR07 Lemma 5.2 fixed-dimension brute-force refutation**: for any `(Within, ε)` admitting the
+exponential-time search `pigeonholeEll2FixedSolver q n m` at `(κ, r)` (for instance, unbounded
+adversaries) with `ε κ r < 1`, `Game.SuccWithin` fails. -/
 theorem not_sisEll2Fixed_succWithin_of_pigeonhole {q n m : ℕ} [NeZero q] {Resource : Type*}
     {Within : ℕ → Resource → (Matrix (Fin n) (Fin m) (ZMod q) → ProbComp (Fin m → ℤ)) → Prop}
     {ε : ℕ → Resource → ℝ≥0} (κ : ℕ) (r : Resource) (hm : 0 < m)
     {β : ℝ} (hβ : Real.sqrt m * (q : ℝ) ^ ((n : ℝ) / m) ≤ β)
-    (hadmit : Within κ r (pigeonholeEll2FixedSolver q n m β)) (hε : ε κ r < 1) :
+    (hadmit : Within κ r (pigeonholeEll2FixedSolver q n m)) (hε : ε κ r < 1) :
     ¬ Game.SuccWithin (sisEll2FixedGame q n m β) Within ε := by
   intro h
-  have hle := h κ r (pigeonholeEll2FixedSolver q n m β) hadmit
+  have hle := h κ r (pigeonholeEll2FixedSolver q n m) hadmit
   rw [succProbability_sisEll2FixedGame_pigeonhole hm hβ κ] at hle
   exact not_lt_of_ge hle hε
 
@@ -140,9 +196,9 @@ theorem succProbability_sisEll2ConcreteGame_pigeonhole (P : SISParams) (κ : ℕ
     Game.succProbability (sisEll2ConcreteGame P (pigeonholeEll2Solver P) κ) = 1 :=
   succProbability_sisEll2FixedGame_pigeonhole hm hβ κ
 
-/-- **MR07 Lemma 5.2 family refutation**: for any `(Within, ε)` admitting `pigeonholeEll2Solver P`
-at `(κ, r)` with `ε κ r < 1` and `√(P.m κ) · (P.q κ)^{P.n κ / P.m κ} ≤ P.β κ`, `Game.SuccWithin`
-fails. -/
+/-- **MR07 Lemma 5.2 family brute-force refutation**: for any `(Within, ε)` admitting the
+exponential-time search `pigeonholeEll2Solver P` at `(κ, r)` (for instance, unbounded adversaries)
+with `ε κ r < 1` and `√(P.m κ) · (P.q κ)^{P.n κ / P.m κ} ≤ P.β κ`, `Game.SuccWithin` fails. -/
 theorem not_sisEll2Concrete_succWithin_of_pigeonhole (P : SISParams) {Resource : Type*}
     {Within : ℕ → Resource → P.Solver → Prop} {ε : ℕ → Resource → ℝ≥0}
     (κ : ℕ) (r : Resource) (hm : 0 < P.m κ)

@@ -1,23 +1,26 @@
 /-
-Copyright (c) 2026 Bolton Bailey. All rights reserved.
+Copyright (c) 2026 Bolton Bailey, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Bolton Bailey
+Authors: Bolton Bailey, Samuel Schlesinger
 -/
 
 module
 -- upstream: candidate (Mathlib, `Mathlib/Computability/StateTransition.lean`)
 
 public import CslibFrontier.Init
+public import Cslib.Foundations.Relation.RelatesInSteps
 public import Mathlib.Computability.StateTransition
 
 /-!
-# Transport and clocked execution for `StateTransition`
+# Transport, step counts, and clocked execution for `StateTransition`
 
 When a map `tr : σ₁ → σ₂` commutes with step functions `f₁ : σ₁ → Option σ₁` and
 `f₂ : σ₂ → Option σ₂`, i.e., `(f₁ a).map tr = f₂ (tr a)` for every `a`, `tr` is a
 `StateTransition.Respects` refinement (`StateTransition.respects_of_map_step`) and commutes with
 running to completion (`StateTransition.eval_of_map_step`). A total clock uses the
 optional step when one is defined and stays at the last configuration once it halts.
+Successful iterations of a partial step function also correspond to paths of the same length in
+its transition relation (`StateTransition.flip_bind_iterate_eq_some_iff`).
 
 ## Main results
 
@@ -27,6 +30,9 @@ optional step when one is defined and stays at the last configuration once it ha
 * `StateTransition.EvalsTo.iterate_getD`: total iteration agrees with a successful exact run.
 * `StateTransition.iterate_getD_eq_iff_evalsToInTime`: total iteration reaches the clock limit
   or stays at the first halted configuration.
+* `StateTransition.flip_bind_iterate_eq_some_iff`, `StateTransition.reaches_iff_nonempty_evalsTo`,
+  `StateTransition.evalsToInTime_some_iff_relatesWithinSteps`: step-count correspondence with
+  `Relation.RelatesInSteps` and `Relation.RelatesWithinSteps`.
 -/
 
 public section
@@ -100,5 +106,42 @@ theorem iterate_getD_eq_iff_evalsToInTime {σ : Type*} {f : σ → Option σ} {a
     · obtain ⟨n, hn⟩ := Nat.exists_eq_add_of_le h.steps_le_m
       rw [hn, Nat.add_comm, Function.iterate_add_apply, h.toEvalsTo.iterate_getD.1]
       exact Function.iterate_fixed (f := fun c => (f c).getD c) (by simp [hhalt]) _
+
+end StateTransition
+
+namespace StateTransition
+
+open Relation
+
+/-- Exactly `n` applications of a partial step function reach `b` from `a` precisely when
+there is a path of length `n` in its transition relation. -/
+theorem flip_bind_iterate_eq_some_iff {σ : Type*} (f : σ → Option σ) (a b : σ) (n : ℕ) :
+    (flip bind f)^[n] (some a) = some b ↔ RelatesInSteps (fun x y => y ∈ f x) a b n := by
+  induction n generalizing b with
+  | zero =>
+    simp
+  | succ n ih =>
+    rw [Function.iterate_succ_apply', RelatesInSteps.succ_iff]
+    simp only [← ih]
+    cases (flip bind f)^[n] (some a) <;> simp [flip, Option.mem_def]
+
+/-- Reachability by partial steps is equivalent to existence of an execution to the same
+configuration with a recorded step count. -/
+theorem reaches_iff_nonempty_evalsTo {σ : Type*} {f : σ → Option σ} {a b : σ} :
+    Reaches f a b ↔ Nonempty (EvalsTo f a (some b)) := by
+  refine ⟨fun h => ?_, fun ⟨h⟩ => ?_⟩
+  · obtain ⟨n, hn⟩ := h.relatesInSteps
+    exact ⟨⟨n, (flip_bind_iterate_eq_some_iff f a b n).mpr hn⟩⟩
+  · exact ((flip_bind_iterate_eq_some_iff f a b h.steps).mp h.evals_in_steps).reflTransGen
+
+/-- Execution within a step budget is equivalent to a path within the same budget. -/
+theorem evalsToInTime_some_iff_relatesWithinSteps {σ : Type*} (f : σ → Option σ) (a b : σ) (m : ℕ) :
+    Nonempty (EvalsToInTime f a (some b) m) ↔
+      RelatesWithinSteps (fun x y => y ∈ f x) a b m := by
+  constructor
+  · rintro ⟨⟨⟨n, hn⟩, hnm⟩⟩
+    exact ⟨n, hnm, (flip_bind_iterate_eq_some_iff f a b n).mp hn⟩
+  · rintro ⟨n, hnm, hn⟩
+    exact ⟨⟨⟨n, (flip_bind_iterate_eq_some_iff f a b n).mpr hn⟩, hnm⟩⟩
 
 end StateTransition
