@@ -16945,6 +16945,7 @@ public import CslibFrontier.Crypto.Computational.LWR
 public import CslibFrontier.Computability.Automata.Timed.Basic
 public import CslibFrontier.Algorithms.Lean.Sort.AdjacentTrace
 public import CslibFrontier.Computability.PCP.GapTheorem
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.SubexpLowness
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryPrefix
 public import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Classes
