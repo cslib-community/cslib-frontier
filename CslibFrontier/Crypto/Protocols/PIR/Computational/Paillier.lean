@@ -97,7 +97,7 @@ public section
 namespace Cslib.Crypto.Protocols.PIR.Computational
 
 open Cslib Cslib.Crypto Cslib.Crypto.BalancedModulus Cslib.Probability Turing.MultiTapeTM
-open scoped Cslib.Probability.PMF
+open scoped Cslib.Probability.PMF Encryption
 
 /-! ### Part A: Bitwise Paillier `WordINDCPA` from `DCR` -/
 
@@ -119,19 +119,28 @@ theorem isPPTOn_paillierEncryptBit :
   unfold encKeyedInput at h ⊢
   realize_ppt [paillierEncryptBit]
 
+/-- Sends a single-bit message selection to the natural-number selection `false ↦ 0`, `true ↦ 1`,
+keeping the saved state. -/
+@[expose] def bitToNatChoice (c : Encryption.ChoiceOut Bool) : Encryption.ChoiceOut ℕ :=
+  { msg₀ := if c.msg₀ then 1 else 0, msg₁ := if c.msg₁ then 1 else 0, state := c.state }
+
+/-- `bitToNatChoice` is computable in polynomial time. -/
+theorem computableInPolyTime_bitToNatChoice :
+    ComputableInPolyTime bitToNatChoice (Encryption.encChoiceOut encBool)
+      (Encryption.encChoiceOut encNat) := by
+  realize_ppt [bitToNatChoice]
+
 /-- Adapts a single-bit IND-CPA adversary to a natural-number adversary sending `false ↦ 0` and
 `true ↦ 1`. -/
 @[expose] def bitToNatAdversary (A : Encryption.Adversary) : Encryption.AdversaryOf ℕ where
-  choose n pk :=
-    (fun ((b₀, b₁), st) => ((if b₀ then (1 : ℕ) else 0, if b₁ then (1 : ℕ) else 0), st)) <$>
-      A.choose n pk
+  choose n pk := bitToNatChoice <$> A.choose n pk
   guess n st ct := A.guess n st ct
 
 private theorem isPPT_bitToNatAdversary {A : Encryption.Adversary} (hA : A.IsPPT) :
     (bitToNatAdversary A).IsPPT encNat where
   choose := by
     have hc := hA.choose
-    unfold Encryption.encChoiceOut at hc ⊢
+    have _ := computableInPolyTime_bitToNatChoice
     realize_ppt [bitToNatAdversary]
   guess := hA.guess
 
@@ -158,8 +167,7 @@ theorem eval_game_bitToNatAdversary (gen : ℕ → ProbComp BalancedModulus.Desc
       (if b₀ then 1 else 0) (if b₁ then 1 else 0) = true := by
     have hlt : 1 < d.modulus := d.one_lt_modulus
     refine hvalid _ _ _ _ ?_ ?_ <;> rw [ofBits_encNat] <;> split_ifs <;> omega
-  simp only [Function.comp_apply, Encryption.ChoiceOut.msg₀_mk, Encryption.ChoiceOut.msg₁_mk,
-    Encryption.ChoiceOut.state_mk, hv, ↓reduceIte, paillierEncryptBit]
+  simp only [Function.comp_apply, bitToNatChoice, hv, ↓reduceIte, paillierEncryptBit]
   cases bit <;> rfl
 
 /-- Single-bit Paillier encryption (`Paillier.keyGen gen`, `paillierEncryptBit`) is `INDCPA`-secure

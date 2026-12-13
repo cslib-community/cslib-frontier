@@ -749,7 +749,8 @@ theorem expandCode_execRandBounded_inv {B B' : Basis} {r r' w L L' K : ℕ}
     hCode hinv h
   exact ⟨m', hm', hrm.1, hrm.2.1, hrm.2.2.1⟩
 
-private theorem mul_add_two_le {K : ℕ} (hK : 1 ≤ K) (a : ℝ≥0∞) :
+/-- Simple linear scaling inequality `K * a + 2 ≤ K * (a + 2)` in `ℝ≥0∞` for `1 ≤ K`. -/
+theorem mul_add_two_le {K : ℕ} (hK : 1 ≤ K) (a : ℝ≥0∞) :
     (K : ℝ≥0∞) * a + 2 ≤ K * (a + 2) := by
   rw [mul_add]
   exact add_le_add le_rfl (nat_le_mul_of_one_le (c := 2) hK)
@@ -837,7 +838,8 @@ private theorem expandCode_loop_geometric_inv {B' : Basis} {r r' w K : ℕ} {con
   exact ⟨(ExecCodeDist.loop_geometric _ _ hp_pos hp_top hbody' hB' hinv' hpx' hx').congr_dist
     heq (mul_geom_bound_le hK B_body p_exit), hsup⟩
 
-private theorem bind_dist_step {α β : Type} {G : β → PMF β → ℝ≥0∞ → Prop}
+/-- Lift sequential PMF composition through an injective state embedding `emb`. -/
+theorem bind_dist_step {α β : Type} {G : β → PMF β → ℝ≥0∞ → Prop}
     {R : PMF β → ℝ≥0∞ → Prop} (emb : α → β) (emb_inj : Function.Injective emb) (Inv : α → Prop)
     (K : ℕ) {μ₁ : PMF α} {μ₂ : α → PMF α} {T₂ : α → ℝ≥0∞} {T₀ T₀' : ℝ≥0∞}
     (hle : T₀ ≤ (K : ℝ≥0∞) * T₀') (hcongr : ∀ {μ₁' μ₂' T₁' T₂'}, μ₁' = μ₂' → T₁' ≤ T₂' →
@@ -932,6 +934,11 @@ theorem expandCode_execCodeDistBy_inv {B B' : Basis} {r r' w K : ℕ}
     exact bind_dist_step emb emb_inj Inv K (mul_add_two_le hK _) (fun h1 h2 hc' =>
       hc'.congr_dist h1 h2) (fun _ _ hb => .loop_iter ((hcond _ _).mpr hc) hc₁ hb) hInv₁
       fun y hy => ih₂ y hy hCode
+  | @loopUntil_iter _ _ _ μ₁ μ₂ _ T₂ hc _ _ ih₁ ih₂ =>
+    obtain ⟨hc₁, hInv₁⟩ := ih₁ hCode hinv
+    exact bind_dist_step emb emb_inj Inv K (mul_add_two_le hK _) (fun h1 h2 hc' =>
+      hc'.congr_dist h1 h2) (fun _ _ hb => .loopUntil_iter (mt (hcond _ _).mp hc) hc₁ hb) hInv₁
+      fun y hy => ih₂ y hy hCode
   | loop_geometric I Q hp_pos hp_top _ hB hinv_l hp_exit hx ih_body =>
     exact expandCode_loop_geometric_inv emb emb_inj Inv hK hcond hp_pos hp_top
       (fun z hz hc hiz => ih_body z hz hc hCode hiz) hB hinv_l hp_exit hx hinv
@@ -959,8 +966,7 @@ theorem expandRCodeWithGrow_demonicExec_if {B B' : Basis} {r r' w L_peak L_peak'
     {liftReg : Fin r → Fin r'} (embR : RData r → RData r') (Inv : RData r → Prop)
     (OpOk : Op B r → Prop) (AllowShrink : Prop) (hK : 1 ≤ K)
     (hfr : ∀ x, x.frontier ≤ L_peak → (embR x).frontier ≤ L_peak')
-    (hset : ∀ x (i : Fin r) v, embR (x.set i v) = (embR x).set (liftReg i) v)
-    (hInv_set : ∀ x (dst src : Fin r) v, Inv x → v ≤ x.regs src → Inv (x.set dst v))
+    (hcond : ∀ (t : Cond r) x, (t.rename liftReg).Holds (embR x).toData ↔ t.Holds x.toData)
     (hOp : ∀ o x y, OpOk o → x.frontier ≤ L_peak → Inv x → evalResizable w o x = some y →
       Inv y ∧ RDemonicExec w L_peak' (compileOp o) (embR x) K (· = embR y))
     (hGrow : ∀ dst x, x.frontier + 1 ≤ L_peak → Fits w (x.frontier + 1) → Inv x →
@@ -977,8 +983,6 @@ theorem expandRCodeWithGrow_demonicExec_if {B B' : Basis} {r r' w L_peak L_peak'
     (h : RDemonicExec w L_peak c x T P) (hinv : Inv x) : RDemonicExec w L_peak'
       (expandRCodeWithGrow compileOp compileGrow liftReg c) (embR x) (K * T)
       (fun y' => ∃ y, y' = embR y ∧ P y ∧ Inv y) := by
-  have hreg := rreg_of_set_eq hset
-  have hcond := rcond_of_reg_eq hreg
   induction h with
   | skip hf hp => exact .skip (hfr _ hf) ⟨_, rfl, hp, hinv⟩
   | op hf ho hp =>
@@ -990,10 +994,6 @@ theorem expandRCodeWithGrow_demonicExec_if {B B' : Basis} {r r' w L_peak L_peak'
   | shrink hf h1 hp =>
     obtain ⟨h1', heq, hy⟩ := hShrink (hShrinkOk.resolve_right id) _ hf h1 hinv
     exact .mono (.shrink (hfr _ hf) h1' (heq ▸ ⟨_, rfl, hp, hy⟩)) (by simpa using hK) fun _ => id
-  | @rand dst src x_r _ hf hfit hp =>
-    exact .mono (.rand (hfr _ hf) (hreg x_r src ▸ hfit) fun v hv => ⟨_, (hset _ dst v).symm,
-      hp v (hreg x_r src ▸ hv), hInv_set _ dst src v hinv (hreg x_r src ▸ hv)⟩)
-      (by simpa using hK) fun _ => id
   | seq _ _ ih₁ ih₂ =>
     exact ((ih₁ hCode.1 (hShrinkOk.imp id And.left) hinv).seq fun _ ⟨y, hy_eq, hq, hy⟩ =>
       hy_eq ▸ ih₂ y hq hCode.2 (hShrinkOk.imp id And.right) hy).mono (Nat.mul_add K _ _).ge
@@ -1020,7 +1020,8 @@ theorem expandRCodeWithGrow_demonicExec_if {B B' : Basis} {r r' w L_peak L_peak'
     exact .mono (ih hCode hShrinkOk hinv) (Nat.mul_le_mul_left K hT) fun _ ⟨y, heq, hp, hy⟩ =>
       ⟨y, heq, hPQ y hp, hy⟩
 
-private theorem expandRCode_loop_geometric {B' : Basis} {r r' w L_peak L_peak' K : ℕ}
+/-- Lift a geometric-exit resizable loop through an injective state embedding `embR`. -/
+theorem expandRCode_loop_geometric {B' : Basis} {r r' w L_peak L_peak' K : ℕ}
     {cond : Cond r} {body' : RCode B' r'} {liftReg : Fin r → Fin r'}
     (embR : RData r → RData r') (embR_inj : Function.Injective embR) (Inv : RData r → Prop)
     (hK : 1 ≤ K) (hfr : ∀ z, z.frontier ≤ L_peak → (embR z).frontier ≤ L_peak')
@@ -1085,8 +1086,8 @@ theorem expandRCodeWithGrow_execRCodeDist_if {B B' : Basis} {r r' w L_peak L_pea
   clear h hinv
   induction h₀ with
   | @of_demonicExec L_p n c₀ x₀ y₀ hd =>
-    have hd' := expandRCodeWithGrow_demonicExec_if embR Inv OpOk AllowShrink hK hfr hset
-      hInv_set hOp hGrow hShrink hCode hShrinkOk (hd.mono_peak hL_bound) hinv₀
+    have hd' := expandRCodeWithGrow_demonicExec_if embR Inv OpOk AllowShrink hK hfr hcond
+      hOp hGrow hShrink hCode hShrinkOk (hd.mono_peak hL_bound) hinv₀
     obtain ⟨_, ⟨z, _, hz_eq, hinvz⟩, _⟩ := hd'.exists_post_frontier_le
     refine ⟨(ExecRCodeDist.of_demonicExec (hd'.mono le_rfl fun _ ⟨_, hy1, hy2, _⟩ =>
       hy1.trans (congrArg embR hy2))).congr_dist (by simp [PMF.pure_map]) (by simp),

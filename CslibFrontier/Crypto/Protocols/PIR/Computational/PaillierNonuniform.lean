@@ -47,17 +47,12 @@ open scoped Cslib.Probability.PMF
 
 private def advisedBitToNat (A : Encryption.AdvisedAdversaryOf Bool) :
     Encryption.AdvisedAdversaryOf ℕ where
-  choose := fun x =>
-    (fun ((b₀, b₁), st) => ((if b₀ then (1 : ℕ) else 0, if b₁ then (1 : ℕ) else 0), st)) <$>
-      A.choose x
+  choose := fun x => bitToNatChoice <$> A.choose x
   guess := A.guess
 
 private theorem isPPT_advisedBitToNat {A : Encryption.AdvisedAdversaryOf Bool}
     (hA : A.IsPPT encBool) : (advisedBitToNat A).IsPPT encNat where
-  choose := by
-    have hc := hA.choose
-    unfold Encryption.encChoiceOut encAdvisedInput encAdvisedInputWith at hc ⊢
-    realize_ppt [advisedBitToNat]
+  choose := hA.choose.map computableInPolyTime_bitToNatChoice
   guess := hA.guess
 
 namespace NonuniformDCR
