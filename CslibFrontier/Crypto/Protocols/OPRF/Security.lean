@@ -7,7 +7,6 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Computability.Probabilistic.Memoize
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Computability.Probabilistic.Oracle.RunState
@@ -17,37 +16,25 @@ public import CslibFrontier.Crypto.Protocols.OPRF.Scheme
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 public import Mathlib.Data.FinEnum
-import CslibFrontier.Computability.Interactive.Security.Oracle
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.Oracle.CachedSampler
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.QueryBounds
-import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
+import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Computational.UnitSampling
-import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.SortedAssoc
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
+import CslibFrontier.Languages.Probabilistic.RandomOracle.AnswerList
 import CslibFrontier.Languages.Probabilistic.UniformNat.LowerBound
-import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Computational ROM security of Diffie–Hellman OPRF (`OPRF1` and `OPRF2`)
@@ -63,9 +50,9 @@ deviating-sender wrong-output randomness bound for `OPRF2` (p. 456).
   `includePK = true` for `OPRF2`, and `pk = []` when `includePK = false` for `OPRF1`) and oracle
   access `OPRFOp` to `.hashIn` (`H`), `.hashOut` (`H'`), and `.eval` (`F'(k, ·)` in real vs. an
   independent random function `R(·)` in ideal).
-* **Certified CDH reduction (`oprfToCDHWord`, `isPPTOn_oprfToCDHWord`, `CDH.oprfWordPRF`):** using a
-  `fillMissing` random-oracle simulation for unevaluated `H`-queries, `CloseTo` uniform-exponent
-  hops, `ProbOracleComp.closeTo_runWith_of_untilBad_inv`, and
+* **Certified CDH reduction (`oprfToCDHWord`, `isPPTOn_oprfToCDHWord`, `CDH.oprfWordPRF`):** using
+  commuting random-oracle presampling (`RandomOracle.answer_comm`) for `H`-queries, `CloseTo`
+  uniform-exponent hops, `ProbOracleComp.closeTo_runWith_of_untilBad_inv`, and
   `CDH.negligible_expected_inv_order`, standard `F.toPrimeOrderGroupFamily.CDH setup` (zero novel
   hardness assumptions!) implies both `OPRF2` (`includePK = true`) and `OPRF1`
   (`includePK = false`) word-level ROM PRF security whenever `setup` has polynomially bounded
@@ -422,21 +409,19 @@ private theorem oprfCDHHandler_size_bounds {F : PrimeOrderGroupFamily}
     have := BitString.length_of_mem_support_uniformList hy
     dsimp only [maxVal]; omega
   have hbd : bU a ≤ maxVal a ∧ bS a ≤ maxVal a := by dsimp only [maxVal]; constructor <;> omega
-  rcases hop : req.1 with _ | _ | _ <;>
-    simp only [oprfCDHHandler, hop, ProbComp.eval_map, PMF.mem_support_map_iff,
-      ProbComp.eval_bind, PMF.mem_support_bind_iff] at hmem
-  · obtain ⟨⟨r, cH₁⟩, hmr, ⟨rfl, rfl⟩⟩ := hmem
+  rcases hop : req.1 with _ | _ | _
+  · supp_cases hmem [oprfCDHHandler, hop] with ⟨⟨r, cH₁⟩, hmr, rfl, rfl⟩
     obtain ⟨hcH₁, hrlen, hgrow⟩ := oprfCDHHandler_hashIn_bound (bU a) (bS a) (maxVal a) h1
       hbd (hlenU a) hS hmr
     exact ⟨⟨hcH₁, h2, h3⟩, hrlen.trans (by omega),
       (length_encOPRFCDHState_add (st' := ⟨cH₁, st.cH', st.cEval⟩) (Δ₂ := 0) (Δ₃ := 0)
         hgrow (by simp) (by simp)).trans (by omega)⟩
-  · obtain ⟨⟨y, cH₁'⟩, hmy, ⟨rfl, rfl⟩⟩ := hmem
+  · supp_cases hmem [oprfCDHHandler, hop] with ⟨⟨y, cH₁'⟩, hmy, rfl, rfl⟩
     obtain ⟨hcH₁', hylen, hgrow⟩ := oprfCDHHandler_bits_bound h2 hB hmy
     exact ⟨⟨h1, hcH₁', h3⟩, hylen.trans (by omega),
       (length_encOPRFCDHState_add (st' := ⟨st.cH, cH₁', st.cEval⟩) (Δ₁ := 0) (Δ₃ := 0)
         (by simp) hgrow (by simp)).trans (by omega)⟩
-  · obtain ⟨⟨r, cH₁⟩, hmr, ⟨y, cEval₁⟩, hmy, ⟨rfl, rfl⟩⟩ := hmem
+  · supp_cases hmem [oprfCDHHandler, hop] with ⟨⟨r, cH₁⟩, hmr, ⟨y, cEval₁⟩, hmy, rfl, rfl⟩
     obtain ⟨hcH₁, _, hgrowH⟩ := oprfCDHHandler_hashIn_bound (bU a) (bS a) (maxVal a) h1
       hbd (hlenU a) hS hmr
     obtain ⟨hcEval₁, hylen, hgrowE⟩ := oprfCDHHandler_bits_bound h3 hB hmy
@@ -481,76 +466,27 @@ theorem isPPTOn_oprfToCDHWord {F : PrimeOrderGroupFamily} {includePK : Bool}
         extractOPRFCDH F q.1.1.2.1 q.1.2.2 q.2)
       (encProd (encProd F.encWordCDHInput (encProd encBool encOPRFCDHState)) encUnary)
       encBits := by
-    let E := encProd (encProd F.encWordCDHInput (encProd encBool encOPRFCDHState)) encUnary
-    have hqWord : ComputableInPolyTime (fun q : _ => (q.1.2.2.cH'.getD q.2 ([], [])).1) E
-        encBits :=
-      (ComputableInPolyTime.fst encBits encBits).comp
-        (ComputableInPolyTime.listGetDWithInput (by polytime) (by polytime)
-          (([], []) : List Bool × List Bool))
-    have hd : ComputableInPolyTime (fun q : _ => q.1.1.2.1) E F.encDesc := by polytime
-    have hfind : ComputableInPolyTime
-        (fun q : _ => q.1.2.2.cH.find?
-          (fun entry => undelimit (q.1.2.2.cH'.getD q.2 ([], [])).1 == entry.1))
-        E (encSilentOption (encProd encBits encNat)) :=
-      ComputableInPolyTime.findWithInput (by polytime) (by polytime)
-    have hsome : ComputableInPolyTime
-        (fun p : (((ℕ × F.Desc × List Bool × List Bool) × (Bool × OPRFCDHState)) × ℕ) ×
-            (List Bool × ℕ) =>
-          F.smul (p.1.1.1.2.1, invExpNat F p.1.1.1.2.1 p.2.2,
-            dropDelimited (p.1.1.2.2.cH'.getD p.1.2 ([], [])).1))
-        (encProd E (encProd encBits encNat)) encBits := by
-      have hd' := hd.comp (ComputableInPolyTime.fst E (encProd encBits encNat))
-      have hr' := (ComputableInPolyTime.snd encBits encNat).comp
-        (ComputableInPolyTime.snd E (encProd encBits encNat))
-      have hw' := (ComputableInPolyTime.dropDelimited.comp hqWord).comp
-        (ComputableInPolyTime.fst E (encProd encBits encNat))
-      exact F.computableInPolyTime_smul.comp
-        (hd'.prod ((computableInPolyTime_invExpNat hd' hr').prod hw'))
-    exact ComputableInPolyTime.optionElimWithInput
-      (body := fun q entry => F.smul
-        (q.1.1.2.1, invExpNat F q.1.1.2.1 entry.2,
-          dropDelimited (q.1.2.2.cH'.getD q.2 ([], [])).1))
-      hfind (F.computableInPolyTime_encode_zero hd) hsome
-  have hbody : IsPPTOn F.encWordCDHInput encBits fun a =>
-      (((adversary (prepare a)).runState fun req =>
-        oprfCDHHandler F a.1 a.2.1 (outLen a.1) a.2.2.2 req).run ⟨[], [], []⟩).bind fun r =>
-        (fun idx => extractOPRFCDH F a.2.1 r.2 idx) <$>
-          ProbComp.sampleModIndex a.1 r.2.cH'.length :=
-    hrun.bind_with (hidx.map_with hextract)
-  have hd0 : ComputableInPolyTime (fun a : ℕ × F.Desc × List Bool × List Bool => a.2.1)
-      F.encWordCDHInput F.encDesc := by polytime
-  have hv0 : ComputableInPolyTime (fun a : ℕ × F.Desc × List Bool × List Bool => a.2.2.2)
-      F.encWordCDHInput encBits := by polytime
-  have hzero0 := F.computableInPolyTime_encode_zero hd0
-  refine (IsPPTOn.cond (hv0.beq hzero0) (ComputableInPolyTime.isPPTOn hzero0) hbody).congr
-    fun a => ?_
+    realize_ppt [extractOPRFCDH]
+  have hmain : IsPPTOn F.encWordCDHInput encBits fun a =>
+      if a.2.2.2 == F.encode a.2.1 0 then
+        return F.encode a.2.1 0
+      else do
+        let r ← ((adversary (prepare a)).runState fun req =>
+          oprfCDHHandler F a.1 a.2.1 (outLen a.1) a.2.2.2 req).run ⟨[], [], []⟩
+        let idx ← ProbComp.sampleModIndex a.1 r.2.cH'.length
+        return extractOPRFCDH F a.2.1 r.2 idx := by
+    realize_ppt
+  refine hmain.congr fun a => ?_
   by_cases hzero : a.2.2.2 == F.encode a.2.1 0
   · simp only [oprfToCDHWord, hzero, ↓reduceIte]
   · simp only [oprfToCDHWord, prepare, hzero, Bool.false_eq_true, ↓reduceIte]
-    change ProbComp.eval (_ >>= _) = ProbComp.eval (_ >>= _)
     simp only [pmf_norm]
     refine congrArg (PMF.bind _) (funext fun r => ?_)
-    rw [← PMF.bind_pure_comp]
     refine congrArg (PMF.bind _) (funext fun idx => ?_)
-    dsimp only [Function.comp_apply]
     rw [extractOPRFCDH_eq]
     cases r.2.cH.lookup (undelimit (r.2.cH'.getD idx ([], [])).1) <;> simp [pmf_norm]
 
 /-! ### Hybrid game-hopping reduction to CDH -/
-
-private theorem closeTo_runWith_probOracle {Query State α : Type} {spec : Query → Type}
-    {prog : ProbOracleComp spec α} {Q : ℕ} (hQ : prog.IsQueryBounded Q)
-    (left right : (q : Query) → StateT State PMF (spec q)) (ε : ℝ≥0∞)
-    (hstep : ∀ q s, CloseTo (left q s) (right q s) ε) (s : State) :
-    CloseTo (ProbOracleComp.runWith left prog s)
-      (ProbOracleComp.runWith right prog s) (Q * ε) := by
-  rw [ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_eq_run_interpret]
-  simp only [← OracleComp.runWith_eq_run_interpret]
-  refine hQ.closeTo_runWith (left := OracleComp.sumHandler _ left)
-    (right := OracleComp.sumHandler _ right) (ε := ε) (fun q st => ?_) s
-  cases q with
-  | inl m => simp [OracleComp.sumHandler, CloseTo.refl]
-  | inr q => simpa [OracleComp.sumHandler] using hstep q st
 
 private theorem closeTo_answer_of_closeTo {Query Value : Type} [DecidableEq Query]
     {μ ν : PMF Value} {ε : ℝ≥0∞} (h : CloseTo μ ν ε) (q : Query)
@@ -790,19 +726,6 @@ private noncomputable def oprfIdealElemLazyHandler (F : PrimeOrderGroupFamily) (
       (fun (y, cEval₁) => (y, (cH, cH', cEval₁))) <$>
         RandomOracle.answer (fun _ => BitString.uniformList outLen) req.2 cEval
 
-private theorem oprf_answer_comm {Value : Type} (μ : PMF Value) {q x : List Bool} (hqx : q ≠ x)
-    (c : RandomOracle.Cache (fun _ => Value)) {β : Type}
-    (f : Value → Value → RandomOracle.Cache (fun _ => Value) → PMF β) :
-    ((RandomOracle.answer (fun _ => μ) q c).bind fun p =>
-      (RandomOracle.answer (fun _ => μ) x p.2).bind fun r => f p.1 r.1 r.2) =
-    ((RandomOracle.answer (fun _ => μ) x c).bind fun r =>
-      (RandomOracle.answer (fun _ => μ) q r.2).bind fun p => f p.1 r.1 p.2) := by
-  cases hcq : c q <;> cases hcx : c x <;>
-    simp only [RandomOracle.answer, hcq, hcx, Function.update_of_ne hqx.symm,
-      Function.update_of_ne hqx, pmf_norm, Function.comp_def]
-  simp only [Function.update_comm hqx.symm]
-  pmf_swap
-
 private theorem runWith_idealList_eq_idealFunc (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     (outLen : ℕ) (prog : FunctionOracleComp OPRFOp Bool) :
     ((ProbComp.eval ((prog.runState fun req =>
@@ -894,14 +817,17 @@ private theorem oprfIdealElemLazy_presample_cH (F : PrimeOrderGroupFamily) (d : 
       | hashIn =>
         simp only [OracleComp.runWith_bind, OracleComp.runWith_query, OracleComp.sumHandler,
           oprfIdealElemLazyHandler, PMF.monad_map_eq_map, pmf_norm, Function.comp_def]
-        by_cases hqx : q = x
-        · subst hqx
-          cases hc : cH q <;> simp [RandomOracle.answer, hc, pmf_norm, Function.comp_def]
-        · refine (oprf_answer_comm hDist hqx cH fun _ b c₂ =>
-            (OracleComp.runWith (OracleComp.sumHandler
-              (fun n => StateT.lift (ProbComp.unifOracle n))
-              (oprfIdealElemLazyHandler F d outLen hDist)) (cont (F.encode d b))
-                (c₂, cH', cEval)).map Prod.fst).trans ?_
+        trans ((RandomOracle.answer (fun _ => hDist) q cH).bind fun (v₁, c₁) =>
+            (RandomOracle.answer (fun _ => hDist) x c₁).map fun (v₂, c₂) => ((v₁, v₂), c₂)).bind
+            fun ((_, b), c₂) =>
+              (OracleComp.runWith (OracleComp.sumHandler
+                (fun n => StateT.lift (ProbComp.unifOracle n))
+                (oprfIdealElemLazyHandler F d outLen hDist)) (cont (F.encode d b))
+                  (c₂, cH', cEval)).map Prod.fst
+        · simp only [pmf_norm]
+          rfl
+        · rw [RandomOracle.answer_comm]
+          simp only [pmf_norm]
           exact congrArg (PMF.bind _) (funext fun r => ih (F.encode d r.1) r.2 cH' cEval)
       | hashOut =>
         simp only [OracleComp.runWith_bind, OracleComp.runWith_query, OracleComp.sumHandler,
@@ -1158,6 +1084,33 @@ private theorem answer_step_cases {α β : Type} [DecidableEq α] (μ : PMF β) 
     rw [RandomOracle.answer_of_some _ _ _ _ hc, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
     exact Or.inr ⟨hm.1 ▸ rfl, hm.2⟩
 
+private theorem oprf_answer_mono_isSome {β : Type} {μ : PMF β} {q : List Bool}
+    {c c₁ : RandomOracle.Cache (fun _ => β)} {y : β}
+    (hm : (y, c₁) ∈ (RandomOracle.answer (fun _ => μ) q c).support)
+    (z : List Bool) (hz : (c z).isSome = true) : (c₁ z).isSome = true := by
+  rcases answer_step_cases _ _ _ hm with ⟨_, rfl⟩ | ⟨_, rfl⟩
+  · by_cases hzq : z = q
+    · simp [Function.update, hzq]
+    · simp [Function.update, hzq, hz]
+  · exact hz
+
+private theorem oprf_answer_self_isSome {β : Type} {μ : PMF β} {q : List Bool}
+    {c c₁ : RandomOracle.Cache (fun _ => β)} {y : β}
+    (hm : (y, c₁) ∈ (RandomOracle.answer (fun _ => μ) q c).support) :
+    (c₁ q).isSome = true := by
+  rcases answer_step_cases _ _ _ hm with ⟨_, rfl⟩ | ⟨h1, rfl⟩
+  · simp [Function.update]
+  · simp [h1]
+
+private theorem oprf_answer_mono_eq {β : Type} {μ : PMF β} {q : List Bool}
+    {c c₁ : RandomOracle.Cache (fun _ => β)} {y : β}
+    (hm : (y, c₁) ∈ (RandomOracle.answer (fun _ => μ) q c).support)
+    (z : List Bool) (v : β) (hz : c z = some v) : c₁ z = some v := by
+  rcases answer_step_cases _ _ _ hm with ⟨hc, rfl⟩ | ⟨_, rfl⟩
+  · have hzq : z ≠ q := fun h => by subst h; simp [hz] at hc
+    simp [Function.update, hzq, hz]
+  · exact hz
+
 private theorem oprfCoupledRealHandler_inv (F : PrimeOrderGroupFamily) (d : F.Desc)
     (k : ZMod (F.order d)) (outLen : ℕ) (req : OPRFOp × List Bool)
     (st : OPRFCoupledState F d) (hst : oprfCoupledInv st)
@@ -1168,57 +1121,34 @@ private theorem oprfCoupledRealHandler_inv (F : PrimeOrderGroupFamily) (d : F.De
   rcases st with ⟨cH, cH', cEval, bad⟩
   rcases res with ⟨ans, ⟨cH₁, cH₁', cEval₁, bad₁⟩⟩
   rcases op with _ | _ | _
-  · simp only [oprfCoupledRealHandler, PMF.mem_support_map_iff] at hmem
-    obtain ⟨⟨h, cH₀⟩, hh, heq⟩ := hmem
-    simp only [Prod.mk.injEq] at heq
-    rcases heq with ⟨_, rfl, rfl, rfl, _⟩
-    intro x hx
-    rcases answer_step_cases _ _ _ hh with ⟨_, rfl⟩ | ⟨_, rfl⟩
-    · by_cases hxq : x = req
-      · simp [Function.update, hxq]
-      · simp [Function.update, hxq, hst x hx]
-    · exact hst x hx
+  · supp_cases hmem [oprfCoupledRealHandler] with ⟨⟨h, cH₀⟩, hh, _, rfl, rfl, rfl, _⟩
+    exact fun x hx => oprf_answer_mono_isSome hh x (hst x hx)
   · simp only [oprfCoupledRealHandler] at hmem
     cases hc : oprfCombinedH' F d k cH cH' cEval req with
     | some y =>
-      simp only [hc, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-      rcases hmem.2 with ⟨rfl, _, rfl, _⟩; exact hst
+      supp_cases hmem [hc] with ⟨_, rfl, _, rfl, _⟩
+      exact hst
     | none =>
-      simp only [hc, PMF.mem_support_map_iff] at hmem
-      obtain ⟨y, _, heq⟩ := hmem
-      simp only [Prod.mk.injEq] at heq
-      rcases heq with ⟨_, rfl, _, rfl, _⟩; exact hst
-  · simp only [oprfCoupledRealHandler, PMF.mem_support_bind_iff] at hmem
-    obtain ⟨⟨h, cH₀⟩, hh, hmem2⟩ := hmem
-    have hmem_cH : ∀ x, (cH x).isSome → (cH₀ x).isSome := fun x hx => by
-      rcases answer_step_cases _ _ _ hh with ⟨_, rfl⟩ | ⟨_, rfl⟩
-      · by_cases hxq : x = req
-        · simp [Function.update, hxq]
-        · simp [Function.update, hxq, hx]
-      · exact hx
-    have hcH₀_req : (cH₀ req).isSome = true := by
-      rcases answer_step_cases _ _ _ hh with ⟨_, rfl⟩ | ⟨h1, rfl⟩
-      · simp [Function.update]
-      · simp [h1]
+      supp_cases hmem [hc] with ⟨y, _, _, rfl, _, rfl, _⟩
+      exact hst
+  · supp_cases hmem [oprfCoupledRealHandler] with ⟨⟨h, cH₀⟩, hh, hmem2⟩
     cases hc' : cH' (encProd encBits encBits (req, F.encode d (k • h))) with
     | some y =>
-      simp only [hc', PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem2
-      rcases hmem2.2 with ⟨rfl, _, rfl, _⟩
+      supp_cases hmem2 [hc'] with ⟨_, rfl, _, rfl, _⟩
       intro x hx
       by_cases hxq : x = req
-      · subst hxq; exact hcH₀_req
-      · exact hmem_cH x (hst x (by simpa [Function.update, hxq] using hx))
+      · subst hxq
+        exact oprf_answer_self_isSome hh
+      · exact oprf_answer_mono_isSome hh x (hst x (by simpa [Function.update, hxq] using hx))
     | none =>
-      simp only [hc', PMF.mem_support_map_iff] at hmem2
-      obtain ⟨⟨y, cEval₀⟩, hy, heq⟩ := hmem2
-      simp only [Prod.mk.injEq] at heq
-      rcases heq with ⟨_, rfl, _, rfl, _⟩
+      supp_cases hmem2 [hc'] with ⟨⟨y, cEval₀⟩, hy, _, rfl, _, rfl, _⟩
       intro x hx
       rcases answer_step_cases _ _ _ hy with ⟨_, rfl⟩ | ⟨_, rfl⟩
       · by_cases hxq : x = req
-        · subst hxq; exact hcH₀_req
-        · exact hmem_cH x (hst x (by simpa [Function.update, hxq] using hx))
-      · exact hmem_cH x (hst x hx)
+        · subst hxq
+          exact oprf_answer_self_isSome hh
+        · exact oprf_answer_mono_isSome hh x (hst x (by simpa [Function.update, hxq] using hx))
+      · exact oprf_answer_mono_isSome hh x (hst x hx)
 
 private theorem oprfCombinedH'_encPair_of_none {F : PrimeOrderGroupFamily} {d : F.Desc}
     {k : ZMod (F.order d)} {cH : ElemCache F d} {cH' cEval : BitsCache} {x : List Bool}
@@ -1312,48 +1242,27 @@ private theorem oprfCoupledIdealHandler_inv (F : PrimeOrderGroupFamily) (d : F.D
   rcases st with ⟨cH, cH', cEval, bad⟩
   rcases res with ⟨ans, ⟨cH₁, cH₁', cEval₁, bad₁⟩⟩
   rcases op with _ | _ | _
-  · simp only [oprfCoupledIdealHandler, PMF.mem_support_map_iff] at hmem
-    obtain ⟨⟨h, cH₀⟩, hh, heq⟩ := hmem
-    simp only [Prod.mk.injEq] at heq
-    rcases heq with ⟨_, rfl, _, rfl, _⟩
-    intro x hx
-    rcases answer_step_cases _ _ _ hh with ⟨_, rfl⟩ | ⟨_, rfl⟩
-    · by_cases hxq : x = req
-      · simp [Function.update, hxq]
-      · simp [Function.update, hxq, hst x hx]
-    · exact hst x hx
-  · simp only [oprfCoupledIdealHandler, PMF.mem_support_map_iff] at hmem
-    obtain ⟨⟨y, cH₀'⟩, _, heq⟩ := hmem
-    simp only [Prod.mk.injEq] at heq
-    rcases heq with ⟨_, rfl, _, rfl, _⟩
+  · supp_cases hmem [oprfCoupledIdealHandler] with ⟨⟨h, cH₀⟩, hh, _, rfl, _, rfl, _⟩
+    exact fun x hx => oprf_answer_mono_isSome hh x (hst x hx)
+  · supp_cases hmem [oprfCoupledIdealHandler] with ⟨⟨y, cH₀'⟩, _, _, rfl, _, rfl, _⟩
     exact hst
-  · simp only [oprfCoupledIdealHandler, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hmem
-    obtain ⟨⟨h, cH₀⟩, hh, ⟨y, cEval₀⟩, hy, heq⟩ := hmem
-    simp only [Prod.mk.injEq] at heq
-    rcases heq with ⟨_, rfl, _, rfl, _⟩
-    have hcH₀_req : (cH₀ req).isSome = true := by
-      rcases answer_step_cases _ _ _ hh with ⟨_, rfl⟩ | ⟨h1, rfl⟩
-      · simp [Function.update]
-      · simp [h1]
-    have hmem_cH : ∀ x, (cH x).isSome → (cH₀ x).isSome := fun x hx => by
-      rcases answer_step_cases _ _ _ hh with ⟨_, rfl⟩ | ⟨_, rfl⟩
-      · by_cases hxq : x = req
-        · simp [Function.update, hxq]
-        · simp [Function.update, hxq, hx]
-      · exact hx
+  · supp_cases hmem [oprfCoupledIdealHandler] with
+      ⟨⟨h, cH₀⟩, hh, ⟨y, cEval₀⟩, hy, _, rfl, _, rfl, _⟩
     intro x hx
     rcases answer_step_cases _ _ _ hy with ⟨_, rfl⟩ | ⟨_, rfl⟩
     · by_cases hxq : x = req
-      · subst hxq; exact hcH₀_req
-      · exact hmem_cH x (hst x (by simpa [Function.update, hxq] using hx))
-    · exact hmem_cH x (hst x hx)
+      · subst hxq
+        exact oprf_answer_self_isSome hh
+      · exact oprf_answer_mono_isSome hh x (hst x (by simpa [Function.update, hxq] using hx))
+    · exact oprf_answer_mono_isSome hh x (hst x hx)
 
 private theorem coupled_apply_eq_zero_of_bad_true {F : PrimeOrderGroupFamily} {d : F.Desc}
     {μ : PMF (List Bool × OPRFCoupledState F d)} {a : List Bool} {s' : OPRFCoupledState F d}
     (hb' : s'.2.2.2 = false) (h : ∀ res ∈ μ.support, res.2.2.2.2 = true) :
     μ (a, s') = 0 :=
   (PMF.apply_eq_zero_iff _ _).mpr fun hm => by
-    have := h _ hm; simp [hb'] at this
+    have := h _ hm
+    simp [hb'] at this
 
 private theorem oprfCoupledIdealHandler_agree (F : PrimeOrderGroupFamily) (d : F.Desc)
     (k : ZMod (F.order d)) (outLen : ℕ) (req : OPRFOp × List Bool)
@@ -1365,20 +1274,23 @@ private theorem oprfCoupledIdealHandler_agree (F : PrimeOrderGroupFamily) (d : F
   have hb' : s'.2.2.2 = false := Bool.eq_false_iff.mpr hnb'
   rcases req with ⟨op, req⟩
   rcases st with ⟨cH, cH', cEval, bad⟩
-  simp only at hb; subst hb
+  simp only at hb
+  subst hb
   rcases op with _ | _ | _
   · rfl
   · by_cases hhit : oprfHitAt F d k cH req = true
     · rw [coupled_apply_eq_zero_of_bad_true hb' fun res hmem => by
-          simp only [oprfCoupledIdealHandler, hhit, Bool.or_true, PMF.mem_support_map_iff] at hmem
-          obtain ⟨_, _, rfl⟩ := hmem; rfl,
+          supp_cases hmem [oprfCoupledIdealHandler, hhit]
+          rfl,
         coupled_apply_eq_zero_of_bad_true hb' fun res hmem => by
           simp only [oprfCoupledRealHandler, hhit, Bool.or_true] at hmem
           cases hc : oprfCombinedH' F d k cH cH' cEval req with
-          | some _ => simp only [hc, PMF.mem_support_pure_iff] at hmem; subst hmem; rfl
+          | some _ =>
+            supp_cases hmem [hc]
+            rfl
           | none =>
-            simp only [hc, PMF.mem_support_map_iff] at hmem
-            obtain ⟨_, _, rfl⟩ := hmem; rfl]
+            supp_cases hmem [hc]
+            rfl]
     · have hhf : oprfHitAt F d k cH req = false := Bool.eq_false_iff.mpr hhit
       have hcomb : oprfCombinedH' F d k cH cH' cEval req = cH' req := by
         simp only [oprfCombinedH']
@@ -1392,12 +1304,15 @@ private theorem oprfCoupledIdealHandler_agree (F : PrimeOrderGroupFamily) (d : F
             simp only [hsp] at hhf
             cases hcH : cH p.1 with
             | none => simp [hcH]
-            | some _ => simp only [hcH, decide_eq_false_iff_not] at hhf; simp [hcH, hhf]
+            | some _ =>
+              simp only [hcH, decide_eq_false_iff_not] at hhf
+              simp [hcH, hhf]
       cases hc : cH' req with
       | some y =>
         have hupd : Function.update cH' req (some y) = cH' := funext fun z => by
           by_cases hz : z = req
-          · subst hz; simp [Function.update, hc]
+          · subst hz
+            simp [Function.update, hc]
           · simp [Function.update, hz]
         simp [oprfCoupledIdealHandler, oprfCoupledRealHandler, hhf, hcomb, hc,
           RandomOracle.answer_of_some _ _ _ _ hc, hupd]
@@ -1412,9 +1327,11 @@ private theorem oprfCoupledIdealHandler_agree (F : PrimeOrderGroupFamily) (d : F
     | some y =>
       simp only [Option.isSome_some, Bool.or_true]
       rw [coupled_apply_eq_zero_of_bad_true hb' fun res hmem => by
-          simp only [PMF.mem_support_map_iff] at hmem; obtain ⟨_, _, rfl⟩ := hmem; rfl,
+          supp_cases hmem
+          rfl,
         coupled_apply_eq_zero_of_bad_true hb' fun res hmem => by
-          simp only [PMF.mem_support_pure_iff] at hmem; subst hmem; rfl]
+          supp_cases hmem
+          rfl]
 
 private theorem closeTo_coupledIdeal_coupledReal (F : PrimeOrderGroupFamily) (d : F.Desc)
     (k : ZMod (F.order d)) (outLen : ℕ) (prog : FunctionOracleComp OPRFOp Bool) :
@@ -1432,19 +1349,11 @@ private theorem closeTo_coupledIdeal_coupledReal (F : PrimeOrderGroupFamily) (d 
     (fun req st hst _ a s' hmem _ =>
       oprfCoupledIdealHandler_inv F d k outLen req st hst (a, s') hmem)
     (fun ⟨op, req⟩ ⟨cH, cH', cEval, bad⟩ hbad ⟨ax, s1, s2, s3, b4⟩ hx => by
-      simp only at hbad; subst hbad
+      simp only at hbad
+      subst hbad
       rcases op with _ | _ | _ <;>
-        simp only [oprfCoupledIdealHandler, PMF.mem_support_map_iff,
-          PMF.mem_support_bind_iff] at hx
-      · obtain ⟨_, _, heq⟩ := hx
-        simp only [Prod.mk.injEq] at heq
-        simp [← heq.2.2.2.2]
-      · obtain ⟨_, _, heq⟩ := hx
-        simp only [Prod.mk.injEq] at heq
-        simp [← heq.2.2.2.2]
-      · obtain ⟨_, _, _, _, heq⟩ := hx
-        simp only [Prod.mk.injEq] at heq
-        simp [← heq.2.2.2.2])
+        supp_cases hx [oprfCoupledIdealHandler] <;>
+        simp)
     (oprfCoupledIdealHandler_agree F d k outLen) prog (fun x hx => by simp at hx) (by simp)
 
 private def oprfElemWin (F : PrimeOrderGroupFamily) (d : F.Desc) (k : ZMod (F.order d))
@@ -1458,25 +1367,6 @@ private theorem oprfElemWin_mono {F : PrimeOrderGroupFamily} {d : F.Desc} {k : Z
     (hw : oprfElemWin F d k cH cH') : oprfElemWin F d k cH₁ cH₁' :=
   let ⟨x, h, hx, hq⟩ := hw
   ⟨x, h, h1 x h hx, h2 _ hq⟩
-
-private theorem oprf_answer_mono_isSome {β : Type} {μ : PMF β} {q : List Bool}
-    {c c₁ : RandomOracle.Cache (fun _ => β)} {y : β}
-    (hm : (y, c₁) ∈ (RandomOracle.answer (fun _ => μ) q c).support)
-    (z : List Bool) (hz : (c z).isSome = true) : (c₁ z).isSome = true := by
-  rcases answer_step_cases _ _ _ hm with ⟨_, rfl⟩ | ⟨_, rfl⟩
-  · by_cases hzq : z = q
-    · simp [Function.update, hzq]
-    · simp [Function.update, hzq, hz]
-  · exact hz
-
-private theorem oprf_answer_mono_eq {β : Type} {μ : PMF β} {q : List Bool}
-    {c c₁ : RandomOracle.Cache (fun _ => β)} {y : β}
-    (hm : (y, c₁) ∈ (RandomOracle.answer (fun _ => μ) q c).support)
-    (z : List Bool) (v : β) (hz : c z = some v) : c₁ z = some v := by
-  rcases answer_step_cases _ _ _ hm with ⟨hc, rfl⟩ | ⟨_, rfl⟩
-  · have hzq : z ≠ q := fun h => by subst h; simp [hz] at hc
-    simp [Function.update, hzq, hz]
-  · exact hz
 
 private theorem oprfCoupledIdeal_bad_imp_win (F : PrimeOrderGroupFamily) (d : F.Desc)
     (k : ZMod (F.order d)) (outLen : ℕ) (prog : FunctionOracleComp OPRFOp Bool) :
@@ -1499,15 +1389,9 @@ private theorem oprfCoupledIdeal_bad_imp_win (F : PrimeOrderGroupFamily) (d : F.
       · simp [Function.update]
       · simp [h1]
   rcases op with _ | _ | _
-  · simp only [oprfCoupledIdealHandler, PMF.mem_support_map_iff] at hmem
-    obtain ⟨⟨h, cH₀⟩, hh, heq⟩ := hmem
-    simp only [Prod.mk.injEq] at heq
-    rcases heq with ⟨_, rfl, rfl, rfl, hbd⟩
+  · supp_cases hmem [oprfCoupledIdealHandler] with ⟨⟨h, cH₀⟩, hh, _, rfl, rfl, rfl, hbd⟩
     exact hhash_bad hh (hbd.trans hbad₁)
-  · simp only [oprfCoupledIdealHandler, PMF.mem_support_map_iff] at hmem
-    obtain ⟨⟨y, cH₀'⟩, hh', heq⟩ := hmem
-    simp only [Prod.mk.injEq] at heq
-    rcases heq with ⟨_, rfl, rfl, rfl, hbd⟩
+  · supp_cases hmem [oprfCoupledIdealHandler] with ⟨⟨y, cH₀'⟩, hh', _, rfl, rfl, rfl, hbd⟩
     rw [← hbd] at hbad₁
     rcases Bool.or_eq_true_iff.mp hbad₁ with hb | hhit
     · exact oprfElemWin_mono (fun _ _ h => h) (oprf_answer_mono_isSome hh') (hst hb)
@@ -1516,20 +1400,21 @@ private theorem oprfCoupledIdeal_bad_imp_win (F : PrimeOrderGroupFamily) (d : F.
       | none => simp [hsp] at hhit
       | some p =>
         rcases p with ⟨x', w'⟩
-        rw [hsp] at hhit; dsimp only at hhit
+        rw [hsp] at hhit
+        dsimp only at hhit
         cases hcH : cH x' with
-        | none => rw [hcH] at hhit; cases hhit
+        | none =>
+          rw [hcH] at hhit
+          cases hhit
         | some h =>
-          rw [hcH] at hhit; dsimp only at hhit; rw [decide_eq_true_eq] at hhit
+          rw [hcH] at hhit
+          dsimp only at hhit
+          rw [decide_eq_true_eq] at hhit
           refine ⟨x', h, hcH, ?_⟩
           rw [← hhit, ← eq_encPair_of_oprfSplitPair?_eq_some hsp]
-          rcases answer_step_cases _ _ _ hh' with ⟨_, rfl⟩ | ⟨h1, rfl⟩
-          · simp [Function.update]
-          · simp [h1]
-  · simp only [oprfCoupledIdealHandler, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hmem
-    obtain ⟨⟨h, cH₀⟩, hh, ⟨y, cEval₀⟩, _, heq⟩ := hmem
-    simp only [Prod.mk.injEq] at heq
-    rcases heq with ⟨_, rfl, rfl, rfl, hbd⟩
+          exact oprf_answer_self_isSome hh'
+  · supp_cases hmem [oprfCoupledIdealHandler] with
+      ⟨⟨h, cH₀⟩, hh, ⟨y, cEval₀⟩, _, _, rfl, rfl, rfl, hbd⟩
     exact hhash_bad hh (hbd.trans hbad₁)
 
 private theorem runWith_coupledIdeal_map_eq_idealElem (F : PrimeOrderGroupFamily) (d : F.Desc)
@@ -1562,9 +1447,7 @@ private theorem closeTo_oprfElemUnif_cdhDist (F : PrimeOrderGroupFamily) (n : �
       (fun ρ : (ZMod (F.order d))ˣ => (ρ : ZMod (F.order d)) • F.generator d) =
       (PMF.uniformOfFintype (ZMod (F.order d))ˣ).map
         (fun ρ : (ZMod (F.order d))ˣ => ((ρ : ZMod (F.order d)) * b) • F.generator d) := by
-    conv_lhs => rw [← PMF.uniformOfFintype_map_equiv mulU]
-    rw [PMF.map_comp]
-    rfl
+    relabel_uniform ← mulU with ρ
   have h1 : CloseTo (oprfElemUnifDist F d)
       ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).map
         (fun ρ : (ZMod (F.order d))ˣ => ((ρ : ZMod (F.order d)) * b) • F.generator d))
@@ -1607,18 +1490,14 @@ private theorem oprfCDHRun_cH_nonzero (F : PrimeOrderGroupFamily) (n : ℕ) (d :
       · exact F.natCast_ne_zero_of_mem_sampleNonzeroExp n d hr
       · exact hst e he
   rcases op with _ | _ | _
-  · simp only [oprfCDHHandler, ProbComp.eval_map, PMF.mem_support_map_iff] at hmem
-    obtain ⟨⟨r, cH₀⟩, hh, heq⟩ := hmem
-    have hc : cH₀ = cH₁ := congrArg OPRFCDHState.cH (Prod.mk.inj heq).2
+  · supp_cases hmem [oprfCDHHandler] with ⟨⟨r, cH₀⟩, hh, _, heq⟩
+    have hc : cH₀ = cH₁ := congrArg OPRFCDHState.cH heq
     exact hc ▸ hkeep hh
-  · simp only [oprfCDHHandler, ProbComp.eval_map, PMF.mem_support_map_iff] at hmem
-    obtain ⟨_, _, heq⟩ := hmem
-    have hc : cH = cH₁ := congrArg OPRFCDHState.cH (Prod.mk.inj heq).2
+  · supp_cases hmem [oprfCDHHandler] with ⟨_, _, _, heq⟩
+    have hc : cH = cH₁ := congrArg OPRFCDHState.cH heq
     exact hc ▸ hst
-  · simp only [oprfCDHHandler, ProbComp.eval_bind, ProbComp.eval_map,
-      PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hmem
-    obtain ⟨⟨r, cH₀⟩, hh, _, _, heq⟩ := hmem
-    have hc : cH₀ = cH₁ := congrArg OPRFCDHState.cH (Prod.mk.inj heq).2
+  · supp_cases hmem [oprfCDHHandler] with ⟨⟨r, cH₀⟩, hh, _, _, _, heq⟩
+    have hc : cH₀ = cH₁ := congrArg OPRFCDHState.cH heq
     exact hc ▸ hkeep hh
 
 private theorem runWith_cdhRun_map_eq_idealElem (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
@@ -1690,18 +1569,16 @@ private theorem oprfCDHRun_cH'_length_le (F : PrimeOrderGroupFamily) (n : ℕ) (
     (fun req => oprfCDHHandler F n d outLen vWord req)
     (fun st : OPRFCDHState => st.cH'.length) (fun ⟨op, req⟩ ⟨cH, cH', cEval⟩ ⟨a, ⟨cH₁, cH₁', _⟩⟩
       hm => by
-      rcases op with _ | _ | _ <;>
-        simp only [StateT.run, oprfCDHHandler, ProbComp.eval_map, PMF.mem_support_map_iff,
-          ProbComp.eval_bind, PMF.mem_support_bind_iff] at hm
-      · obtain ⟨_, _, heq⟩ := hm
-        have hc : cH' = cH₁' := congrArg OPRFCDHState.cH' (Prod.mk.inj heq).2
+      rcases op with _ | _ | _
+      · supp_cases hm [StateT.run, oprfCDHHandler] with ⟨_, _, _, heq⟩
+        have hc : cH' = cH₁' := congrArg OPRFCDHState.cH' heq
         simp [hc]
-      · obtain ⟨⟨y, c⟩, hy, heq⟩ := hm
-        have hc : c = cH₁' := congrArg OPRFCDHState.cH' (Prod.mk.inj heq).2
+      · supp_cases hm [StateT.run, oprfCDHHandler] with ⟨⟨y, c⟩, hy, _, heq⟩
+        have hc : c = cH₁' := congrArg OPRFCDHState.cH' heq
         rw [ProbComp.eval_memoize] at hy
         exact hc ▸ RandomOracle.length_le_of_mem_support_memoize _ _ _ hy
-      · obtain ⟨_, _, _, _, heq⟩ := hm
-        have hc : cH' = cH₁' := congrArg OPRFCDHState.cH' (Prod.mk.inj heq).2
+      · supp_cases hm [StateT.run, oprfCDHHandler] with ⟨_, _, _, _, _, heq⟩
+        have hc : cH' = cH₁' := congrArg OPRFCDHState.cH' heq
         simp [hc]) ⟨[], [], []⟩ res hres
   simpa using hmeas
 
@@ -1884,7 +1761,8 @@ private theorem closeTo_oprfPRF_real_unif (F : PrimeOrderGroupFamily) (includePK
       ((Q : ℝ≥0∞) * ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞)) := fun k => by
     have hQk := hQ (if includePK then F.encode d (k • F.generator d) else [])
       (by cases includePK <;> simp)
-    refine (closeTo_runWith_probOracle hQk _ _ _ (fun ⟨op, req⟩ ⟨cH, cH'⟩ => ?_) _).map _
+    refine (ProbOracleComp.closeTo_runWith_of_isQueryBounded (fun ⟨op, req⟩ ⟨cH, cH'⟩ => ?_)
+      hQk _).map _
     rcases op with _ | _ | _
     · exact (closeTo_answer_of_closeTo (closeTo_oprfElemUnif_samp F n d).symm req cH).map _
     · exact (CloseTo.refl _).mono bot_le
@@ -1942,7 +1820,8 @@ private theorem closeTo_oprfPRF_unif_ideal (F : PrimeOrderGroupFamily) (includeP
       ((Q : ℝ≥0∞) * ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞)) := fun k => by
     have hQk := hQ (if includePK then F.encode d (k • F.generator d) else [])
       (by cases includePK <;> simp)
-    refine (closeTo_runWith_probOracle hQk _ _ _ (fun ⟨op, req⟩ ⟨cH, cH', cEval⟩ => ?_) _).map _
+    refine (ProbOracleComp.closeTo_runWith_of_isQueryBounded (fun ⟨op, req⟩ ⟨cH, cH', cEval⟩ => ?_)
+      hQk _).map _
     rcases op with _ | _ | _
     · exact (closeTo_answer_of_closeTo (closeTo_oprfElemUnif_samp F n d) req cH).map _
     · exact (CloseTo.refl _).mono bot_le
@@ -1974,10 +1853,10 @@ private theorem oprfElemWin_prob_le_cdh_point (F : PrimeOrderGroupFamily) (inclu
   let pk := if includePK then F.encode d (k • F.generator d) else []
   have hQpk : (adversary (n, d, pk)).IsQueryBounded Q :=
     hQ pk (by cases includePK <;> simp [pk])
-  have hclose := closeTo_runWith_probOracle hQpk
-    (oprfIdealElemHandler F d (outLen n) (oprfElemUnifDist F d))
-    (oprfIdealElemHandler F d (outLen n) (oprfElemCDHDist F n d b))
-    ((F.order d : ℝ≥0∞)⁻¹ + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞))
+  have hclose := ProbOracleComp.closeTo_runWith_of_isQueryBounded
+    (o₁ := oprfIdealElemHandler F d (outLen n) (oprfElemUnifDist F d))
+    (o₂ := oprfIdealElemHandler F d (outLen n) (oprfElemCDHDist F n d b))
+    (ε := (F.order d : ℝ≥0∞)⁻¹ + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞))
     (fun ⟨op, req⟩ ⟨cH, cH', cEval⟩ => by
       rcases op with _ | _ | _
       · exact (closeTo_answer_of_closeTo (closeTo_oprfElemUnif_cdhDist F n d hb) req cH).map _
@@ -1988,7 +1867,7 @@ private theorem oprfElemWin_prob_le_cdh_point (F : PrimeOrderGroupFamily) (inclu
             fun (y, cEval₁) => (y, (cH₁, cH', cEval₁))
         exact (closeTo_answer_of_closeTo (closeTo_oprfElemUnif_cdhDist F n d hb)
           req cH).bind_left cont)
-    (fun _ => none, fun _ => none, fun _ => none) {x | oprfElemWin F d k x.2.1 x.2.2.1}
+    hQpk (fun _ => none, fun _ => none, fun _ => none) {x | oprfElemWin F d k x.2.1 x.2.2.1}
   have hcdh := oprfCDHState_win_bound F includePK outLen adversary n d (k := k) hb hQ
   refine hclose.trans ((add_le_add hcdh le_rfl).trans (le_of_eq ?_))
   push_cast [ENNReal.coe_div (pow_ne_zero n two_ne_zero)]
@@ -2152,7 +2031,8 @@ private theorem closeTo_oprfPRF_cond_d (F : PrimeOrderGroupFamily) (includePK : 
   have h1 := closeTo_oprfPRF_real_unif F includePK outLen adversary n d hQ
   have hmid := closeTo_oprfPRF_unif_mid F includePK outLen adversary n d hQ
   have h2 := closeTo_oprfPRF_unif_ideal F includePK outLen adversary n d hQ
-  refine ((h1.trans hmid).trans h2).mono (le_of_eq ?_)
+  game_trans using [h1, hmid, h2]
+  refine le_of_eq ?_
   simp only [div_eq_mul_inv]
   push_cast
   ring
@@ -2202,57 +2082,55 @@ theorem WordCDH.oprfWordPRF {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.D
   have hcdh_red := hCDH (oprfToCDHWord F includePK outLen adversary)
     (isPPTOn_oprfToCDHWord hout hA)
   have hinv_neg := hCDH.cdh.negligible_expected_inv_order
-  have hbound_nn : Negligible fun n =>
+  have hle : ∀ n, Game.advantage (oprfPRFWordRealGame F setup includePK outLen adversary n)
+      (oprfPRFWordIdealGame F setup includePK outLen adversary n) ≤
       (((4 * Q n + 2 : ℕ) : ℝ≥0) / 2 ^ n) +
         ((Q n + 1 : ℕ) : ℝ≥0) * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
         (Q n : ℝ≥0) * Game.succProbability (F.cdhWordGame setup
-          (oprfToCDHWord F includePK outLen adversary) n) := by
-    refine ((Cslib.PolynomiallyBounded.negligible_div_two_pow (by fun_prop)).add
-      (hinv_neg.polynomiallyBounded_mul (by fun_prop))).add
-      (hcdh_red.polynomiallyBounded_mul (by fun_prop))
-  refine negligible_of_le hbound_nn fun n => ?_
-  rw [← ENNReal.coe_le_coe, ← Game.closeTo_iff_coe_advantage_le]
-  have htsum := CloseTo.bind_right_tsum (setup n)
-    fun d hd => closeTo_oprfPRF_cond_d F includePK outLen adversary n d (hQ_bound n d hd)
-  have hgame_r : oprfPRFWordRealGame F setup includePK outLen adversary n =
-      (setup n).bind fun d => (ProbComp.eval (F.sampleExp n d)).bind fun kExp =>
-        let pk := if includePK then F.smul (d, kExp, F.encode d (F.generator d)) else []
-        (ProbComp.eval (((adversary (n, d, pk)).runState fun q =>
-          oprfPRFRealHandler F n d (outLen n) kExp q).run ([], []))).map Prod.fst := by
-    simp [oprfPRFWordRealGame, oprfKeyGenWord, Game.withSetup, pmf_norm]
-  have hgame_i : oprfPRFWordIdealGame F setup includePK outLen adversary n =
-      (setup n).bind fun d => (ProbComp.eval (F.sampleExp n d)).bind fun kExp =>
-        let pk := if includePK then F.smul (d, kExp, F.encode d (F.generator d)) else []
-        (ProbComp.eval (((adversary (n, d, pk)).runState fun q =>
-          oprfPRFIdealHandler F n d (outLen n) q).run ([], [], []))).map Prod.fst := by
-    simp [oprfPRFWordIdealGame, oprfKeyGenWord, Game.withSetup, pmf_norm]
-  rw [hgame_r, hgame_i]
-  refine htsum.mono (le_of_eq ?_)
-  have hcdh_true : (Game.succProbability (F.cdhWordGame setup
-      (oprfToCDHWord F includePK outLen adversary) n) : ℝ≥0∞) =
-      ∑' d : F.Desc, setup n d * ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
-          (ProbComp.eval (oprfToCDHWord F includePK outLen adversary n
-            (d, F.encode d (a • F.generator d), F.encode d (b • F.generator d)))).map
-            (fun guess => decide (guess = F.encode d ((a * b) • F.generator d)))) true := by
-    rw [Game.coe_succProbability_ennreal]
-    simp [PrimeOrderGroupFamily.cdhWordGame, Game.withSetup, ProbComp.eval_bind,
-      ProbComp.eval_uniform, PMF.bind_apply, PMF.map_apply]
-  have hinv_eq : ((∑' d : F.Desc, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal : ℝ≥0∞) =
-      ∑' d : F.Desc, setup n d * (F.order d : ℝ≥0∞)⁻¹ := by
-    refine ENNReal.coe_toNNReal (ne_top_of_le_ne_top ENNReal.one_ne_top ?_)
-    calc ∑' d : F.Desc, setup n d * (F.order d : ℝ≥0∞)⁻¹
-        ≤ ∑' d : F.Desc, setup n d * 1 := by
-          refine tsum_le_tsum fun d => ?_
-          gcongr
-          exact ENNReal.inv_le_one.mpr (by exact_mod_cast (F.prime_order d).pos)
-      _ = 1 := by simp [(setup n).tsum_coe]
-  simp_rw [mul_add]
-  rw [tsum_add, tsum_add, ENNReal.tsum_mul_right, (setup n).tsum_coe, one_mul]
-  simp_rw [mul_left_comm ((setup n) _)]
-  rw [ENNReal.tsum_mul_left, ENNReal.tsum_mul_left, ← hcdh_true, ← hinv_eq]
-  push_cast [ENNReal.coe_div (pow_ne_zero n two_ne_zero)]
-  rfl
+          (oprfToCDHWord F includePK outLen adversary) n) := fun n => by
+    rw [← ENNReal.coe_le_coe, ← Game.closeTo_iff_coe_advantage_le]
+    have htsum := CloseTo.bind_right_tsum (setup n)
+      fun d hd => closeTo_oprfPRF_cond_d F includePK outLen adversary n d (hQ_bound n d hd)
+    have hgame_r : oprfPRFWordRealGame F setup includePK outLen adversary n =
+        (setup n).bind fun d => (ProbComp.eval (F.sampleExp n d)).bind fun kExp =>
+          let pk := if includePK then F.smul (d, kExp, F.encode d (F.generator d)) else []
+          (ProbComp.eval (((adversary (n, d, pk)).runState fun q =>
+            oprfPRFRealHandler F n d (outLen n) kExp q).run ([], []))).map Prod.fst := by
+      simp [oprfPRFWordRealGame, oprfKeyGenWord, Game.withSetup, pmf_norm]
+    have hgame_i : oprfPRFWordIdealGame F setup includePK outLen adversary n =
+        (setup n).bind fun d => (ProbComp.eval (F.sampleExp n d)).bind fun kExp =>
+          let pk := if includePK then F.smul (d, kExp, F.encode d (F.generator d)) else []
+          (ProbComp.eval (((adversary (n, d, pk)).runState fun q =>
+            oprfPRFIdealHandler F n d (outLen n) q).run ([], [], []))).map Prod.fst := by
+      simp [oprfPRFWordIdealGame, oprfKeyGenWord, Game.withSetup, pmf_norm]
+    rw [hgame_r, hgame_i]
+    refine htsum.mono (le_of_eq ?_)
+    have hcdh_true : (Game.succProbability (F.cdhWordGame setup
+        (oprfToCDHWord F includePK outLen adversary) n) : ℝ≥0∞) =
+        ∑' d : F.Desc, setup n d * ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
+          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
+            (ProbComp.eval (oprfToCDHWord F includePK outLen adversary n
+              (d, F.encode d (a • F.generator d), F.encode d (b • F.generator d)))).map
+              (fun guess => decide (guess = F.encode d ((a * b) • F.generator d)))) true := by
+      rw [Game.coe_succProbability_ennreal]
+      simp [PrimeOrderGroupFamily.cdhWordGame, Game.withSetup, ProbComp.eval_bind,
+        ProbComp.eval_uniform, PMF.bind_apply, PMF.map_apply]
+    have hinv_eq : ((∑' d : F.Desc, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal : ℝ≥0∞) =
+        ∑' d : F.Desc, setup n d * (F.order d : ℝ≥0∞)⁻¹ := by
+      refine ENNReal.coe_toNNReal (ne_top_of_le_ne_top ENNReal.one_ne_top ?_)
+      calc ∑' d : F.Desc, setup n d * (F.order d : ℝ≥0∞)⁻¹
+          ≤ ∑' d : F.Desc, setup n d * 1 := by
+            refine tsum_le_tsum fun d => ?_
+            gcongr
+            exact ENNReal.inv_le_one.mpr (by exact_mod_cast (F.prime_order d).pos)
+        _ = 1 := by simp [(setup n).tsum_coe]
+    simp_rw [mul_add]
+    rw [tsum_add, tsum_add, ENNReal.tsum_mul_right, (setup n).tsum_coe, one_mul]
+    simp_rw [mul_left_comm ((setup n) _)]
+    rw [ENNReal.tsum_mul_left, ENNReal.tsum_mul_left, ← hcdh_true, ← hinv_eq]
+    push_cast [ENNReal.coe_div (pow_ne_zero n two_ne_zero)]
+    rfl
+  negligible using hle
 
 /-- **Typed CDH implies Diffie–Hellman OPRF pseudorandomness** for every
 `DecodablePrimeOrderGroupFamily` ([BonehShoup2023], §11.6.3, eq. (11.21) and Exercise 11.3,
@@ -2278,9 +2156,7 @@ private theorem oprfBlind2Word_unblind_eq (F : PrimeOrderGroupFamily) (n : ℕ) 
         (F.encode d (k • v + dev v)) =
       F.encode d (maskedUnblind (k • F.generator d) (expToUnit (F.order d) st.blindExp)
         (st.maskExp : ZMod (F.order d)) (k • v + dev v)) := by
-  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  simp only [oprfBlind2Word, pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hst
-  obtain ⟨ρ, hρsup, _, _, rfl⟩ := hst
+  supp_cases hst [oprfBlind2Word] with ⟨ρ, hρsup, _, _, rfl⟩
   exact oprfUnblind2Word_encode (F.natCast_ne_zero_of_mem_sampleNonzeroExp n d hρsup) _
 
 /-- **Deviating-sender `OPRF2` oracle-hit bound** ([BonehShoup2023], §11.6.3, p. 456): when a

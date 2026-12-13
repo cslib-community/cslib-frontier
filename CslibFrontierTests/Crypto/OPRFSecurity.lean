@@ -9,13 +9,9 @@ module
 
 import CslibFrontier.Crypto.Protocols.OPRF.Security
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -120,71 +116,22 @@ private noncomputable def oprfD23Breaker :
 
 private theorem isOraclePPTOn_oprfProbeBool (m : ℕ) :
     IsOraclePPTOn
-      (encProd (encOPRFPRFInput schnorrGroups) (encProd encBits encBits)) encBool
-      (fun p => oprfProbeBool p.1.1 p.1.2.1 p.2.1 p.2.2 m) := by
+      (encProd (encProd encUnary schnorrGroups.encDesc) (encProd encBits encBits)) encBool
+      (fun p => oprfProbeBool p.1.1 p.1.2 p.2.1 p.2.2 m) := by
   induction m with
-  | zero => exact (ComputableInPolyTime.isPPTOn (.const false)).isOraclePPTOn
+  | zero => realize_ppt [oprfProbeBool]
   | succ m ih =>
-    let E := encProd (encOPRFPRFInput schnorrGroups) (encProd encBits encBits)
-    have hn : ComputableInPolyTime (fun p : (ℕ × schnorrGroups.Desc × List Bool) ×
-        List Bool × List Bool => p.1.1) E encUnary :=
-      (ComputableInPolyTime.fst _ _).comp (.fst _ _)
-    have hd : ComputableInPolyTime (fun p : (ℕ × schnorrGroups.Desc × List Bool) ×
-        List Bool × List Bool => p.1.2.1) E schnorrGroups.encDesc :=
-      (ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.snd _ _).comp (.fst _ _))
-    have hh : ComputableInPolyTime (fun p : (ℕ × schnorrGroups.Desc × List Bool) ×
-        List Bool × List Bool => p.2.1) E encBits :=
-      (ComputableInPolyTime.fst _ _).comp (.snd _ _)
-    have hreq : ComputableInPolyTime (fun p : (ℕ × schnorrGroups.Desc × List Bool) ×
+    have hreq : ComputableInPolyTime (fun p : (ℕ × schnorrGroups.Desc) ×
         List Bool × List Bool =>
-        encProd encBits encBits ([], schnorrGroups.smul (p.1.2.1, m, p.2.1))) E encBits := by
-      have hsm := schnorrGroups.computableInPolyTime_smul.comp
-        (hd.prod ((ComputableInPolyTime.const m).prod hh))
-      exact ComputableInPolyTime.of_enc_eq
-        ((ComputableInPolyTime.const (encIn := E) (encOut := encBits) []).prod hsm)
-        fun _ => rfl
-    have hq := IsOraclePPTOn.query_take (Operation := OPRFOp) .hashOut hreq
-      (hn.unary_add' (.const 4))
-    refine hq.bind_with (IsOraclePPTOn.cond ?_
-      ((ComputableInPolyTime.isPPTOn (.const true)).isOraclePPTOn)
-      (ih.preprocess (.fst _ _)))
-    exact (ComputableInPolyTime.snd E encBits).beq
-      ((ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.snd _ _).comp (.fst _ _)))
+        encProd encBits encBits ([], schnorrGroups.smul (p.1.2, m, p.2.1)))
+        (encProd (encProd encUnary schnorrGroups.encDesc) (encProd encBits encBits)) encBits :=
+      ComputableInPolyTime.of_enc_eq (by polytime) fun _ => rfl
+    realize_ppt [oprfProbeBool]
 
 private theorem isOraclePPTOn_oprfD23BreakerOf (m : ℕ) :
     IsOraclePPTOn (encOPRFPRFInput schnorrGroups) encBool (oprfD23BreakerOf m) := by
-  have h1 : IsOraclePPTOn (encOPRFPRFInput schnorrGroups) encBits fun _ =>
-      List.take 5 <$> ProbOracleComp.query
-        (spec := fun _ : OPRFOp × List Bool => List Bool) (.hashIn, []) :=
-    IsOraclePPTOn.query_take (Operation := OPRFOp) .hashIn (.const []) (.const 5)
-  have h2 : IsOraclePPTOn (encProd (encOPRFPRFInput schnorrGroups) encBits) encBits fun p =>
-      List.take (p.1.1 + 4) <$> ProbOracleComp.query
-        (spec := fun _ : OPRFOp × List Bool => List Bool) (.eval, []) :=
-    IsOraclePPTOn.query_take (Operation := OPRFOp) .eval (.const [])
-      (((ComputableInPolyTime.fst _ _).comp (.fst _ _)).unary_add' (.const 4))
-  have hprep : ComputableInPolyTime
-      (fun q : ((ℕ × schnorrGroups.Desc × List Bool) × List Bool) × List Bool =>
-        (q.1.1, q.1.2, q.2))
-      (encProd (encProd (encOPRFPRFInput schnorrGroups) encBits) encBits)
-      (encProd (encOPRFPRFInput schnorrGroups) (encProd encBits encBits)) :=
-    ((ComputableInPolyTime.fst _ _).comp (.fst _ _)).prod
-      (((ComputableInPolyTime.snd _ _).comp (.fst _ _)).prod (.snd _ _))
-  have h3 : IsOraclePPTOn
-      (encProd (encProd (encOPRFPRFInput schnorrGroups) encBits) encBits) encBool
-      (fun q => oprfProbeBool q.1.1.1 q.1.1.2.1 q.1.2 q.2 m) :=
-    (isOraclePPTOn_oprfProbeBool m).preprocess hprep
-  have h23 : IsOraclePPTOn (encProd (encOPRFPRFInput schnorrGroups) encBits) encBool
-      (fun p => do
-        let yEval ← List.take (p.1.1 + 4) <$> ProbOracleComp.query
-          (spec := fun _ : OPRFOp × List Bool => List Bool) (.eval, [])
-        oprfProbeBool p.1.1 p.1.2.1 p.2 yEval m) :=
-    IsOraclePPTOn.bind_with
-      (second := fun p yEval => oprfProbeBool p.1.1 p.1.2.1 p.2 yEval m) h2 h3
-  exact IsOraclePPTOn.bind_with
-    (second := fun a hWord => do
-      let yEval ← List.take (a.1 + 4) <$> ProbOracleComp.query
-        (spec := fun _ : OPRFOp × List Bool => List Bool) (.eval, [])
-      oprfProbeBool a.1 a.2.1 hWord yEval m) h1 h23
+  have hprobe := isOraclePPTOn_oprfProbeBool m
+  realize_ppt [oprfD23BreakerOf]
 
 private theorem schnorr_d23_encode_length_le (h : schnorrGroups.Carrier d23) :
     (schnorrGroups.encode d23 h).length ≤ 5 := by

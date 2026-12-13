@@ -9,16 +9,12 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable
-public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
-public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Crypto.Protocols.OPRF.DiffieHellman
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Word-level Diffie–Hellman OPRF protocols (`OPRF1` and `OPRF2`)
@@ -287,18 +283,20 @@ with `none`, and otherwise return `some (F.smul (d, k, vWord))`. -/
 /-- On an encoded element `F.encode d w` and invertible `ρ`, `oprfUnblind1Word` computes
 `F.encode d ((expToUnit (F.order d) ρ)⁻¹ • w)`. -/
 theorem oprfUnblind1Word_encode {F : PrimeOrderGroupFamily} {d : F.Desc} {ρ : ℕ}
-    [Fact (F.order d).Prime] (hρ : (ρ : ZMod (F.order d)) ≠ 0) (w : F.Carrier d) :
+    (hρ : (ρ : ZMod (F.order d)) ≠ 0) (w : F.Carrier d) :
     oprfUnblind1Word F d ρ (F.encode d w) =
       F.encode d ((expToUnit (F.order d) ρ)⁻¹ • w) := by
+  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
   simp only [oprfUnblind1Word, F.smul_encode, natCast_invExpNat hρ, Units.smul_def,
     Units.val_inv_eq_inv_val, coe_expToUnit_of_ne_zero hρ]
 
 /-- On encoded `pk = F.encode d u`, reply `F.encode d w`, and invertible `ρ`, `oprfUnblind2Word`
 computes `F.encode d (maskedUnblind u (expToUnit (F.order d) ρ) (τ : ZMod (F.order d)) w)`. -/
 theorem oprfUnblind2Word_encode {F : PrimeOrderGroupFamily} {d : F.Desc} {u w : F.Carrier d}
-    {ρ : ℕ} [Fact (F.order d).Prime] (hρ : (ρ : ZMod (F.order d)) ≠ 0) (τ : ℕ) :
+    {ρ : ℕ} (hρ : (ρ : ZMod (F.order d)) ≠ 0) (τ : ℕ) :
     oprfUnblind2Word F d (F.encode d u) ρ τ (F.encode d w) =
       F.encode d (maskedUnblind u (expToUnit (F.order d) ρ) (τ : ZMod (F.order d)) w) := by
+  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
   have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
   have hsub1 : ((F.order d - 1 : ℕ) : ZMod (F.order d)) = -1 := by
     apply eq_neg_of_add_eq_zero_left
@@ -342,9 +340,7 @@ theorem oprfUnblind2Word_eval_blind2 {F : DecodablePrimeOrderGroupFamily} {n : �
         st.blindExp st.maskExp wWord =
         F.encode d ((k : ZMod (F.order d)) • h) := by
   have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  simp only [oprfBlind2Word, ProbComp.eval_bind, ProbComp.eval_map, PMF.mem_support_bind_iff,
-    PMF.mem_support_map_iff] at hst
-  obtain ⟨ρ, hρsup, τ, _, rfl⟩ := hst
+  supp_cases hst [oprfBlind2Word] with ⟨ρ, hρsup, τ, _, rfl⟩
   have hρne := F.toPrimeOrderGroupFamily.natCast_ne_zero_of_mem_sampleNonzeroExp n d hρsup
   let ρu := expToUnit (F.order d) ρ
   have hreq : F.add (d, F.smul (d, ρ, F.encode d h),
