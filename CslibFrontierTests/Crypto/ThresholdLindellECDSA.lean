@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
+import CslibFrontier.Crypto.Protocols.Threshold.LindellECDSA
 import CslibFrontier.Crypto.Protocols.Threshold.LindellECDSA.Word
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.NormNum
@@ -32,10 +33,11 @@ Concrete executable and theorem-level non-vacuity witnesses and negative boundar
     `lindell2PSign` disagrees with `ecdsaSign` and fails `ecdsaVerify`.
   - Degenerate zero-coordinate signatures `(0, s)` and `(r, 0)` are rejected by `ecdsaVerify`.
 * **Word-level Schnorr-group witness (`(p, q, g) = (23, 11, 2)`, `N = 59 * 61 = 3599`,
-  `B_ρ = 300`, `n = 6`)**: exercises `sampleUnitExp`, concrete executable word signing
-  (`lindellWordParty1Finish` on `lindellWordScaleAddC3`), `LindellWordSchedule schnorrGroups`,
-  `isPPTOn_lindellWordParty1SimView`, `lindellWordParty1Finish_mem_support_lindellWordParty2Msg`,
-  `closeTo_lindellWordParty2Msg_simC3`, and `closeTo_lindellWordParty1RealView_simView`.
+  `B_ρ = 300`, `n = 6`)**: exercises `sampleUnitExp` (`mem_support_sampleUnitExp_bounds`,
+  `closeTo_sampleUnitExp_uniform`), concrete executable word signing (`q = 5, N = 11 * 13 = 143`,
+  `lindellWordParty1Finish` on `lindellWordScaleAddC3`), `LindellWordSchedule schnorrGroups`,
+  `lindellWordParty1Finish_mem_support_lindellWordParty2Msg`,
+  `closeTo_lindellWordParty1RealView_simView`, and `isPPTOn_lindellWordParty1SimView`.
 -/
 
 set_option linter.privateModule false
@@ -291,8 +293,15 @@ section WordConcrete
 local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
 
 /-- Concrete Schnorr-group description `(p, q, g) = (23, 11, 2)` of prime order `q = 11`. -/
-private def schnorr23 : SchnorrGroup.Desc :=
-  ⟨(23, 11, 2), by decide, by decide, by decide, by decide, by decide⟩
+private def schnorr23 : SchnorrGroup.Desc where
+  modulus := 23
+  order := 11
+  generatorResidue := 2
+  prime_modulus := by decide
+  prime_order := by decide
+  one_lt_generator := by decide
+  generator_lt := by decide
+  generator_pow := by decide
 
 /-- Concrete balanced Paillier modulus `N = 59 * 61 = 3599` (both primes have `size = 6`). -/
 private def balMod3599 : BalancedModulus.Desc :=
