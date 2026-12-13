@@ -19,17 +19,18 @@ by a shunt capacitor from node `j + 2` to the ground. Its ports are `(1, 0)` and
 (`Netlist.ladderPorts`). This is the ladder `L₁, C₁, L₂, C₂, …` of an even-order low-pass filter
 whose first element is a series inductor. Odd-order ladders and ladders that start with a shunt
 capacitor are not covered (the latter is the dual case, with the roles of the terminations
-exchanged).
+exchanged; cslib-community/cslib-frontier#11877).
 
 At DC (`s = 0`) the inductors have no voltage and the capacitors carry no current, so the ladder
 is a direct connection (`Netlist.lowPassLadder_dc`): `V₀ = V₁` and `J₀ + J₁ = 0`, the latter from
-KCL at the ground node (`Netlist.sum_incidence_zero_mul`). Between a source `E` with internal
+KCL at the ground node (`Netlist.sum_incidence_zero_mul` of
+`CslibFrontier.Languages.Electrical.PhasorCircuit`). Between a source `E` with internal
 resistance `R_S` and a load `R_L` it follows that `|E|² = (R_S + R_L)² |J₁|²`
 (`Netlist.lowPassLadder_norm_sq_dc`): the transducer gain at DC is
 `G_T (0) = 4 R_S R_L / (R_S + R_L)²`, which is `1` exactly when `R_S = R_L`.
 
 **The obstruction.** An even-order Chebyshev or elliptic low-pass response has its passband
-minimum at DC, `G_T (0) = 1 / (1 + ε²) < 1`. So no equally terminated LC low-pass ladder has
+minimum at DC, `G_T (0) = 1 / (1 + ε²) < 1`. So no equally terminated such ladder has
 that response; the classical fix is unequal terminations with `4 R_S R_L / (R_S + R_L)² =
 1 / (1 + ε²)`. As a negative certificate: `Netlist.ladderDCRefutes R_S R_L g` checks
 `g (R_S + R_L)² < 4 R_S R_L` by rational arithmetic, and then no DC solution of any such ladder
@@ -46,7 +47,6 @@ terminations DC is a global maximum of the transmission (`Netlist.lowPassLadder_
 
 ## Main results
 
-* `Cslib.Electrical.Netlist.sum_incidence_zero_mul`: KCL at the ground node.
 * `Cslib.Electrical.Netlist.lowPassLadder_dc`, `Cslib.Electrical.Netlist.lowPassLadder_norm_sq_dc`.
 * `Cslib.Electrical.Netlist.not_transducerGain_le_of_ladderDCRefutes`,
   `Cslib.Electrical.Netlist.lowPassLadder_dc_max`.
@@ -65,33 +65,6 @@ public section
 open Complex
 
 namespace Cslib.Electrical
-
-/-! ### KCL at the ground node -/
-
-namespace Netlist
-
-variable {c : Netlist}
-
-private theorem potential_one {K : Type*} [Field K] {n k : ℕ} (hk : k ≤ n) :
-    potential (fun _ : Fin n => (1 : K)) k = if k = 0 then 0 else 1 := by
-  unfold potential
-  split_ifs <;> first | rfl | omega
-
-/-- **KCL at the ground node**: in a well-formed netlist, the currents of the branches at the
-ground sum to zero, as a consequence of KCL at every other node. -/
-theorem sum_incidence_zero_mul {K : Type*} [Field K] (hck : ∀ b : Fin c.branches.length,
-      (c.branches.get b).pos ≤ c.nodes ∧ (c.branches.get b).neg ≤ c.nodes)
-    {i : Fin c.branches.length → K}
-    (hkcl : ∀ k : Fin c.nodes, ∑ b, ((c.branches.get b).incidence (k + 1) : K) * i b = 0) :
-    ∑ b, ((c.branches.get b).incidence 0 : K) * i b = 0 := by
-  have h := c.sum_branchVoltage_mul_eq_zero (fun _ => (1 : K)) i hkcl
-  rw [← neg_eq_zero, ← h, ← Finset.sum_neg_distrib]
-  refine Finset.sum_congr rfl fun b _ => ?_
-  obtain ⟨hp, hn⟩ := hck b
-  simp only [branchVoltage, potential_one hp, potential_one hn, Branch.incidence]
-  split_ifs <;> simp
-
-end Netlist
 
 /-! ### Low-pass ladders -/
 
@@ -132,7 +105,7 @@ private theorem IsPhasor.law_inner {s : ℂ} {φ : Fin (c.withPorts ports).nodes
       (potential φ (c.branches.get b).pos - potential φ (c.branches.get b).neg)
       (i ⟨b, lt_length_withPorts _ b⟩) φ (0 : Fin (c.withPorts ports).inputs → ℂ) := by
   have hl := h.law ⟨b, lt_length_withPorts _ b⟩
-  rwa [branchVoltage, get_withPorts_inner] at hl
+  rwa [branchVoltage, get_withPorts_left _ b.isLt] at hl
 
 variable {secs : List LadderSection}
 
@@ -172,9 +145,7 @@ private theorem ladder_nodes_le
         ((lowPassLadder secs).withPorts (ladderPorts secs)).nodes := by
   obtain ⟨b, hb⟩ := b
   rcases Nat.lt_or_ge b (lowPassLadder secs).branches.length with hb' | hb'
-  · have := get_withPorts_inner (ports := ladderPorts secs) ⟨b, hb'⟩
-    simp only at this
-    rw [this, get_lowPassLadder]
+  · rw [get_withPorts_left _ hb', get_lowPassLadder]
     have h2 := hb'
     rw [length_lowPassLadder] at h2
     simp only [ladderBranch, withPorts, lowPassLadder]
@@ -184,9 +155,7 @@ private theorem ladder_nodes_le
     have hk : k < 2 := by
       rw [length_withPorts] at hb
       omega
-    have := get_withPorts_port (c := lowPassLadder secs) (ports := ladderPorts secs) ⟨k, hk⟩
-    simp only at this
-    rw [this]
+    rw [get_withPorts_right _ ⟨k, hk⟩]
     interval_cases k <;> simp [ladderPorts, withPorts, lowPassLadder]
 
 /-- At DC no ladder branch carries current into the ground: the inductors avoid it and the
@@ -200,7 +169,7 @@ private theorem ladder_ground_term
         ⟨b, lt_length_withPorts _ b⟩).incidence 0 *
       i ⟨b, lt_length_withPorts _ b⟩ = (0 : ℂ) := by
   have hl := hφ.law_inner b
-  rw [get_withPorts_inner, get_lowPassLadder]
+  rw [get_withPorts_left _ b.isLt, get_lowPassLadder]
   rw [get_lowPassLadder] at hl
   simp only [ladderBranch] at hl ⊢
   split_ifs at hl ⊢
@@ -208,9 +177,10 @@ private theorem ladder_ground_term
   · simp only [Element.PhasorLaw, zero_mul] at hl
     rw [hl, mul_zero]
 
-/-- **A low-pass LC ladder is a direct connection at DC.** Every phasor port behaviour at `s = 0`
-has equal port voltages, `V₀ = V₁`, and the current entering the input port leaves at the output
-port, `J₀ + J₁ = 0`: the inductors have no voltage and the capacitors carry no current. -/
+/-- **A series-inductor-first even-order LC low-pass ladder is a direct connection at DC.** Every
+phasor port behaviour of `lowPassLadder secs` at `s = 0` has equal port voltages, `V₀ = V₁`, and
+the current entering the input port leaves at the output port, `J₀ + J₁ = 0`: the inductors have no
+voltage and the capacitors carry no current. -/
 theorem lowPassLadder_dc {V J : Fin 2 → ℂ}
     (h : (lowPassLadder secs).PhasorPortBehavior (ladderPorts secs) 0 V J) :
     V 0 = V 1 ∧ J 0 + J 1 = 0 := by
@@ -221,12 +191,12 @@ theorem lowPassLadder_dc {V J : Fin 2 → ℂ}
       add_lt_length_withPorts _ k⟩ = J k := by
     intro k
     have hl := hφ.law ⟨(lowPassLadder secs).branches.length + k, add_lt_length_withPorts _ k⟩
-    rw [get_withPorts_port] at hl
+    rw [get_withPorts_right] at hl
     simp only [Element.PhasorLaw, Rat.cast_one, one_mul] at hl
     rw [hl, (hV k).2]
     simp [potential]
   simp only [ladder_ground_term hφ, Finset.sum_const_zero, zero_add, Fin.sum_univ_two] at hg
-  rw [get_withPorts_port, get_withPorts_port, hip, hip] at hg
+  rw [get_withPorts_right, get_withPorts_right, hip, hip] at hg
   have h0 := (hV 0).1
   have h1 := (hV 1).1
   rw [show (ladderPorts secs 0).pos = 1 from rfl, show (ladderPorts secs 0).neg = 0 from rfl]
@@ -260,11 +230,10 @@ and `R_L`: `g (R_S + R_L)² < 4 R_S R_L`. -/
 
 /-- **The equal-termination obstruction, as a negative certificate.** If `ladderDCRefutes` accepts
 `R_S, R_L, g`, then no DC phasor solution of any ladder `lowPassLadder` (even order, series
-inductor first) between `R_S` and `R_L`, driven
-by `E ≠ 0`, has transducer gain at most `g` (`4 R_S R_L |J₁|² ≤ g |E|²`). For equal terminations
-the check accepts every `g < 1`: an even-order Chebyshev or elliptic response, which requires the
-loss `1 + ε²` at DC (`g = 1 / (1 + ε²)`), has no equally terminated LC low-pass ladder
-realization. -/
+inductor first) between `R_S` and `R_L`, driven by `E ≠ 0`, has transducer gain at most `g`
+(`4 R_S R_L |J₁|² ≤ g |E|²`). For equal terminations the check accepts every `g < 1`: an even-order
+Chebyshev or elliptic response, which requires the loss `1 + ε²` at DC (`g = 1 / (1 + ε²)`), has no
+equally terminated realization as such a ladder. -/
 theorem not_transducerGain_le_of_ladderDCRefutes {RS RL g : ℚ}
     (hchk : ladderDCRefutes RS RL g = true) {V J : Fin 2 → ℂ}
     (h : (lowPassLadder secs).PhasorPortBehavior (ladderPorts secs) 0 V J) {E : ℂ}
@@ -278,15 +247,16 @@ theorem not_transducerGain_le_of_ladderDCRefutes {RS RL g : ℚ}
     have : 0 < ‖E‖ ^ 2 := by positivity
     rcases (sq_nonneg ‖J 1‖).lt_or_eq with h' | h'
     · exact h'
-    · rw [← h', mul_zero] at hn; linarith
+    · rw [← h', mul_zero] at hn
+      linarith
   rw [hn]
   intro hle
   nlinarith
 
-/-- **For equal terminations, DC is the transmission maximum of a low-pass ladder.** Between equal
-resistances `R`, every DC solution of a low-pass LC ladder transmits the available power,
-`4 R² |J₁ (0)|² = |E|²`, and at every frequency `ω` no solution transmits more,
-`4 R² |J₁ (ω)|² ≤ |E|²` (from `Netlist.PhasorPortBehavior.powerBalance`). -/
+/-- **For equal terminations, DC is the transmission maximum of `lowPassLadder`.** Between equal
+resistances `R`, every DC solution of a series-inductor-first even-order LC low-pass ladder
+transmits the available power, `4 R² |J₁ (0)|² = |E|²`, and at every frequency `ω` no solution
+transmits more, `4 R² |J₁ (ω)|² ≤ |E|²` (from `Netlist.PhasorPortBehavior.powerBalance`). -/
 theorem lowPassLadder_dc_max (hc : (lowPassLadder secs).isLC = true) {R : ℝ} {E : ℂ}
     {V J : Fin 2 → ℂ} (h : (lowPassLadder secs).PhasorPortBehavior (ladderPorts secs) 0 V J)
     (hS : V 0 = E - R * J 0) (hL : V 1 = -(R * J 1)) {ω : ℝ} {V' J' : Fin 2 → ℂ}
@@ -306,7 +276,11 @@ theorem lowPassLadder_dc_max (hc : (lowPassLadder secs).isLC = true) {R : ℝ} {
 private example :
     (lowPassLadder [⟨1, 1⟩]).PhasorPortBehavior (ladderPorts [⟨1, 1⟩]) 0 ![1, 1] ![1, -1] := by
   refine ⟨![1, 1, 1, -1], ![1, 0, 1, -1], ⟨fun k => ?_, fun b => ?_⟩, fun k => ?_⟩
-  · fin_cases k <;> erw [Fin.sum_univ_four] <;>
+  · have hsum (f : Fin ((lowPassLadder [⟨1, 1⟩]).withPorts
+        (ladderPorts [⟨1, 1⟩])).branches.length → ℂ) :
+        ∑ b, f b = f (0 : Fin 4) + f (1 : Fin 4) + f (2 : Fin 4) + f (3 : Fin 4) :=
+      Fin.sum_univ_four f
+    fin_cases k <;> rw [hsum] <;>
       simp +decide [lowPassLadder, ladderBranch, ladderPorts, Branch.incidence, portNode]
   · fin_cases b
     · change (1 : ℂ) - 1 = 0 * ((1 : ℚ) : ℂ) * 1
@@ -328,7 +302,8 @@ private example :
       norm_num
 
 /-- A second-order Chebyshev response with `ε² = 1/4` (about `0.97 dB` of ripple) needs
-`G_T (0) = 4/5`; no DC solution of an LC low-pass ladder between equal `1 Ω` terminations has it. -/
+`G_T (0) = 4/5`; no DC solution of a series-inductor-first even-order LC low-pass ladder between
+equal `1 Ω` terminations has it. -/
 private example {secs : List LadderSection} {V J : Fin 2 → ℂ}
     (h : (lowPassLadder secs).PhasorPortBehavior (ladderPorts secs) 0 V J) {E : ℂ} (hE : E ≠ 0)
     (hS : V 0 = E - ((1 : ℚ) : ℝ) * J 0) (hL : V 1 = -(((1 : ℚ) : ℝ) * J 1)) :

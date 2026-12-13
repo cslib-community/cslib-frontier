@@ -10,11 +10,12 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Languages.Electrical.LadderTermination
 
 /-!
-# The equal-termination obstruction for series-inductor-first LC low-pass ladders
+# The equal-termination obstruction for series-inductor-first even-order LC low-pass ladders
 -/
 
 register_result "lc-ladder-equal-termination" where
-  title := "An equally terminated series-inductor-first LC low-pass ladder has no loss at DC"
+  title :=
+    "An equally terminated series-inductor-first even-order LC low-pass ladder has no loss at DC"
   topic := "circuit theory"
   sources := [
     { paper := Daniels1974,
@@ -28,8 +29,9 @@ register_result "lc-ladder-equal-termination" where
   review := .recorded
   reviewNote := "The author checked the locators against the book. Not yet reviewed by a \
     non-author."
-  scope := "For the low-pass LC ladder of series inductors and shunt capacitors (first element a \
-    series inductor, one shunt capacitor per section) between a source E with internal \
+  scope := "For the even-order low-pass LC ladder of series inductors and shunt capacitors (first \
+    element a series inductor, one shunt capacitor per section; odd-order and \
+    shunt-capacitor-first ladders are not covered) between a source E with internal \
     resistance R_S and a load R_L, every DC phasor solution has |E|² = (R_S + R_L)²|J₁|², so the \
     transducer gain at DC is 4 R_S R_L / (R_S + R_L)², which is 1 for equal terminations. The \
     book states the DC loss 10 log((R₁ + R₂)²/(4R₁R₂)) for any lossless low-pass coupling \
