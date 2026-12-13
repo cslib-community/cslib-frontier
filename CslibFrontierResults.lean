@@ -246,6 +246,7 @@ import CslibFrontierResults.Entries.MCSPHiraharaSanthanam
 import CslibFrontierResults.Entries.ProjectiveNormGraphRectifier
 import CslibFrontierResults.Entries.BoostingMargin
 import CslibFrontierResults.Entries.MacWilliamsGleasonAndMDS
+import CslibFrontierResults.Entries.MR07Asymptotic
 import CslibFrontierResults.Entries.EntropicConeNonClosure
 import CslibFrontierResults.Entries.MissingStringAdviceHierarchy
 import CslibFrontierResults.Entries.OmegaLARAndInfiniteTrees
@@ -334,6 +335,7 @@ import CslibFrontierResults.Entries.ProtocolBalancing
 import CslibFrontierResults.Entries.D0LSequenceEquivalence
 import CslibFrontierResults.Entries.InductionNS
 import CslibFrontierResults.Entries.ODonnellStabilityDerivative
+import CslibFrontierResults.Entries.RandomizedResponse
 import CslibFrontierResults.Entries.CAT0Quadrilateral
 import CslibFrontierResults.Entries.LinearNondeterministicTime
 import CslibFrontierResults.Entries.MatrixMultiplicationOverFields
