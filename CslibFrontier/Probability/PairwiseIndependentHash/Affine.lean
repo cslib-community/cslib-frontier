@@ -11,7 +11,6 @@ public import CslibFrontier.Probability.PairwiseIndependentHash
 import CslibFrontier.Probability.PairwiseIndependentHash.Shift
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.Data.Matrix.Mul
-import Mathlib.Algebra.Group.Pi.Lemmas
 
 /-!
 # The affine hash family
@@ -91,8 +90,9 @@ theorem isPairwiseIndependentHash_affineHash :
 theorem isPairwiseIndependentHash_mul_add :
     IsPairwiseIndependentHash fun (p : F × F) (x : F) => p.1 * x + p.2 :=
   isPairwiseIndependentHash_add_of_surjective
-    (AddMonoidHom.mk' (fun (a x : F) => a * x) fun a b => funext fun x => add_mul a b x)
+    (AddMonoidHom.pi fun x : F => AddMonoidHom.mulRight x)
     fun x₁ x₂ hx c => ⟨c / (x₁ - x₂), by
-      simp only [AddMonoidHom.mk'_apply, ← mul_sub, div_mul_cancel₀ c (sub_ne_zero.2 hx)]⟩
+      simp only [AddMonoidHom.pi_apply, AddMonoidHom.mulRight_apply, ← mul_sub,
+        div_mul_cancel₀ c (sub_ne_zero.2 hx)]⟩
 
 end Cslib.Probability

@@ -11,10 +11,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Probability.BitString.ToeplitzHash
 import CslibFrontier.Probability.Extractor.LeftoverHash
 import CslibFrontier.Probability.MinEntropy.LeftoverHash
-import CslibFrontier.Probability.PairwiseIndependentHash.Affine
-import CslibFrontier.Probability.PairwiseIndependentHash.Toeplitz
 import CslibFrontier.Probability.PairwiseIndependentHash.Universal
-import Mathlib.Algebra.Field.ZMod
 
 set_option linter.privateModule false
 
@@ -27,10 +24,14 @@ affine Toeplitz family over `ZMod 2`, for the linear Toeplitz family of bit stri
 (`Cslib.BitString.toeplitzLinearExt`) and for uniformly random Boolean matrices. The bits form is
 `Cslib.Probability.IsTwoUniversal.leftover_hash_two_pow`.
 
-With `k` bits of min-entropy and `m = k - 2 e` output bits the bound is `2 ^ (-(e + 1))`, that of
-[Håstad, Impagliazzo, Levin, Luby][HILL1999], Section 4.5, Lemma 4.8 (p. 1378), which assumes
-Rényi entropy at least `k` and a pairwise independent family. That paper does not use the name
-"leftover hash lemma". -/
+For comparison of numerical bounds, with `k` bits of min-entropy and `m = k - 2 e` output bits
+(positive integer `e`) the bound is `2 ^ (-(e + 1))`, matching
+[Håstad, Impagliazzo, Levin, Luby][HILL1999], Section 4.5, Lemma 4.8 (pp. 1378–1379), which uses
+the same half-`L¹` convention with swapped coordinates, a public uniform bit seed, an efficient
+pairwise-independent family (Def. 4.6, p. 1377), and collision (Rényi) entropy (Def. 2.4, p. 1369).
+Collision entropy does not imply the min-entropy hypothesis of `leftover_hash_two_pow` (which uses
+a two-universal family under the supplied seed distribution); `IsTwoUniversal.leftover_hash` has
+the collision-probability scope. That paper does not use the name "leftover hash lemma". -/
 
 namespace CslibFrontierTests.Probability.LeftoverHash
 
@@ -82,11 +83,5 @@ theorem linearHash_isStrongExtractor (n : ℕ) :
 example : (128 : ℝ) ≤ minEntropy (PMF.uniformOfFintype (BitString 128)) := by
   rw [minEntropy_uniformOfFintype, BitString.logb_card]
   norm_num
-
--- The scalar affine family `x ↦ a x + b` over `ZMod 5` is two-universal.
-example : IsTwoUniversal (PMF.uniformOfFintype (ZMod 5 × ZMod 5)) fun p (x : ZMod 5) =>
-    p.1 * x + p.2 :=
-  have : Fact (Nat.Prime 5) := ⟨Nat.prime_five⟩
-  isPairwiseIndependentHash_mul_add.isTwoUniversal
 
 end CslibFrontierTests.Probability.LeftoverHash

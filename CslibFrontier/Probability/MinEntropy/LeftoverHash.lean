@@ -78,23 +78,25 @@ theorem IsTwoUniversal.leftover_hash_of_isSource {seed : PMF Seed}
         (hhash.leftover_hash_of_mass_le close ((le_minEntropy_iff close).mp hclose))
 
 omit [Fintype Input] in
-/-- **The leftover hash lemma in bits.** Hashing a source of min-entropy at least `k` with an
-independent two-universal seed into a set of `2 ^ m` values, with the seed revealed, is within
-`Real.sqrt (2 ^ (m - k)) / 2` of the seed paired with an independent uniform value. With
-`m = k - 2 e` this is `2 ^ (-(e + 1))`, the bound of [Håstad, Impagliazzo, Levin, Luby][HILL1999],
-Section 4.5, Lemma 4.8 (p. 1378), which assumes Rényi entropy at least `k` and a pairwise
-independent family. -/
+/-- **The leftover hash lemma in bits (min-entropy corollary).** Hashing a source of min-entropy
+at least `k` with an independent two-universal seed into a set of `2 ^ m` values, with the seed
+revealed, is within `Real.sqrt (2 ^ (m - k)) / 2` of the seed paired with an independent uniform
+value.
+
+For comparison of numerical bounds, when `m = k - 2 e` with positive integer `e`, this yields
+`2 ^ (-(e + 1))`, matching [Håstad, Impagliazzo, Levin, Luby][HILL1999], Section 4.5, Lemma 4.8
+(pp. 1378–1379), which uses the same half-`L¹` distance convention with swapped coordinates, a
+public uniform bit seed, an efficient pairwise-independent family (Def. 4.6, p. 1377), and
+collision (Rényi) entropy (Def. 2.4, p. 1369). Collision entropy does not imply this min-entropy
+hypothesis; `IsTwoUniversal.leftover_hash` covers the collision-probability scope. -/
 theorem IsTwoUniversal.leftover_hash_two_pow [Finite Input] {seed : PMF Seed}
     {hash : Seed → Input → Output} (hhash : IsTwoUniversal seed hash) {m : ℕ}
     (hm : Fintype.card Output = 2 ^ m) {source : PMF Input} {k : ℝ} (hk : k ≤ minEntropy source) :
     dist (seededHash seed source hash)
         (seed.bind (fun s => (PMF.uniformOfFintype Output).map (s, ·))) ≤
       Real.sqrt (2 ^ ((m : ℝ) - k)) / 2 := by
-  have := Fintype.ofFinite Input
-  have h := hhash.leftover_hash_of_isSource (isSource_of_le_minEntropy hk 0)
-  rw [hm, NNReal.coe_zero, zero_add] at h
-  refine h.trans_eq ?_
-  rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast, ← Real.rpow_add two_pos,
+  refine (hhash.leftover_hash_of_mass_le source ((le_minEntropy_iff source).mp hk)).trans_eq ?_
+  rw [hm, Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast, ← Real.rpow_add two_pos,
     sub_eq_add_neg]
 
 /-- **Entropy loss of leftover hashing.** If the source is a `(k, ε)`-source with

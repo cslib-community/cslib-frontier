@@ -11,8 +11,6 @@ public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 public import CslibFrontier.Probability.PairwiseIndependentHash.Toeplitz
 public import CslibFrontier.Probability.UniversalHash
-import CslibFrontier.Probability.PairwiseIndependentHash.Shift
-import CslibFrontier.Probability.Uniform
 
 /-!
 # Toeplitz hashing of bit strings
@@ -29,12 +27,10 @@ surjectivity of `a ↦ toeplitz a *ᵥ d` for `d ≠ 0` transfers from `ZMod 2` 
 
 Without the offset, the linear maps `x ↦ T x` (`Cslib.BitString.toeplitzLinearExt`, seed
 `m + n - 1` bits) are still two-universal (`Cslib.BitString.isTwoUniversal_toeplitzLinear`).
-Both families are images of one additive map `a ↦ (x ↦ T x)` of seeds
-(`Cslib.BitString.toeplitzMulVecHom`).
+Both families are images of the shared additive seed map `Cslib.Probability.toeplitzMulVecHom`.
 
 ## Main definitions
 
-* `Cslib.BitString.toeplitzMulVecHom`: the seed-to-map homomorphism `a ↦ (x ↦ T x)`.
 * `Cslib.BitString.toeplitzLinearExt`: the linear map `x ↦ T x` of bit strings, for the Toeplitz
   matrix `T` with diagonals given by the seed.
 
@@ -72,14 +68,6 @@ theorem toeplitz_mulVec_surjective_bool {d : Fin n → Bool} (hd : d ≠ 0) :
   simpa only [mulVec, dotProduct, toeplitz_apply, map_sum, map_mul, Function.comp_apply,
     RingEquiv.apply_symm_apply] using congrArg bitEquiv (congrFun ha i)
 
-/-- The Boolean Toeplitz matrix-vector product as an additive map of seeds: the seed
-`a : Fin (m + n - 1) → Bool` goes to the map `x ↦ T x` for the `m × n` Toeplitz matrix `T` with
-diagonals `a`. -/
-def toeplitzMulVecHom :
-    (Fin (m + n - 1) → Bool) →+ (Fin n → Bool) → Fin m → Bool :=
-  AddMonoidHom.mk' (fun a x => toeplitz a *ᵥ x)
-    fun a b => funext fun x => by rw [Pi.add_apply, toeplitz_add, add_mulVec]
-
 /-- **Toeplitz hashing of bit strings is pairwise independent**: the maps `x ↦ T x + v` from
 `n`-bit strings to `m`-bit strings, for a uniformly random `m × n` Toeplitz matrix `T` over `Bool`
 and an independent uniformly random offset `v`, form a pairwise independent hash family [Katz and
@@ -89,7 +77,7 @@ theorem isPairwiseIndependentHash_toeplitzHash_bool :
       (toeplitzHash : (Fin (m + n - 1) → Bool) × (Fin m → Bool) → (Fin n → Bool) → Fin m → Bool) :=
   isPairwiseIndependentHash_add_of_surjective toeplitzMulVecHom
     fun _ _ hx c => (toeplitz_mulVec_surjective_bool (m := m) (sub_ne_zero.2 hx) c).imp
-      fun _ ha => by simpa only [toeplitzMulVecHom, AddMonoidHom.mk'_apply, mulVec_sub] using ha
+      fun _ ha => by simpa only [toeplitzMulVecHom_apply, mulVec_sub] using ha
 
 /-- **Linear Toeplitz extractor**: multiplies `x : BitString n` by the `m × n` Boolean Toeplitz
 matrix with diagonals `a : BitString (m + n - 1)`. -/
@@ -97,7 +85,13 @@ matrix with diagonals `a : BitString (m + n - 1)`. -/
     BitString m :=
   Matrix.toeplitz a *ᵥ x
 
-/-- Linear Boolean Toeplitz hashing is `2⁻ᵐ`-Δ-universal (and hence two-universal). -/
+/-- **Linear Boolean Toeplitz hashing is two-universal**: without an additive offset, multiplying
+`x : BitString n` by a uniformly random `m × n` Boolean Toeplitz matrix has collision probability at
+most `2⁻ᵐ` on distinct inputs. The proof establishes uniform differences
+(`IsDeltaUniversalHash.of_map_sub_eq_uniform`). At the all-zero input a linear Toeplitz hash always
+returns zero, so the affine sibling's uniform-marginal conclusion requires the random offset
+[Katz and Lindell, 3rd ed., Exercise 4.26, p. 144 (locator not verified against primary
+PDF)][KatzLindell2020]. -/
 theorem isTwoUniversal_toeplitzLinear (n m : ℕ) :
     IsTwoUniversal (PMF.uniformOfFintype (BitString (m + n - 1)))
       (fun a x => toeplitzLinearExt n m x a) := by
@@ -107,6 +101,6 @@ theorem isTwoUniversal_toeplitzLinear (n m : ℕ) :
     (toeplitz_mulVec_surjective_bool (m := m) (sub_ne_zero.mpr hxy)))
   congr 1
   funext a
-  simp [toeplitzLinearExt, toeplitzMulVecHom, mulVec_sub]
+  simp [toeplitzLinearExt, mulVec_sub]
 
 end Cslib.BitString
