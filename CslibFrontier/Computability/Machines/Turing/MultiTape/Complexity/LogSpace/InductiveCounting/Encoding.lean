@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Na
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Binary storage for the inductive-counting controller
@@ -61,32 +62,17 @@ def stateData (s : State) : ℕ × List ℕ × Bool × Bool :=
   (phaseCode s.phase, registers s, s.hit, s.finalScan)
 
 theorem stateData_injective : Function.Injective stateData := by
-  intro s t h
-  cases s
-  cases t
+  rintro ⟨_, _, _, _, _, _, _, _, _, _, _, _, _⟩ ⟨_, _, _, _, _, _, _, _, _, _, _, _, _⟩ h
   simp only [stateData, registers, Prod.mk.injEq, List.cons.injEq, and_true] at h
-  obtain ⟨hp, ⟨hr, hc, ht, hn, hu, hd, hk, hv, hg, hb⟩, hh, hf⟩ := h
-  have hp' := phaseCode_injective hp
-  cases hp'
-  cases hr
-  cases hc
-  cases ht
-  cases hn
-  cases hu
-  cases hd
-  cases hk
-  cases hv
-  cases hg
-  cases hb
-  cases hh
-  cases hf
+  obtain ⟨hp, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩ := h
+  cases phaseCode_injective hp
   rfl
 
 /-- The encoded finite phase, binary registers and flags. -/
 def encState : State ↪ List Bool :=
-  ⟨fun s => encPair encNat (encPair (encList encNat) (encPair encBool encBool)) (stateData s),
+  ⟨fun s => encProd encNat (encProd (encList encNat) (encProd encBool encBool)) (stateData s),
     fun _ _ h => stateData_injective
-      ((encPair encNat (encPair (encList encNat) (encPair encBool encBool))).injective h)⟩
+      ((encProd encNat (encProd (encList encNat) (encProd encBool encBool))).injective h)⟩
 
 @[simp] theorem length_registers (s : State) : (registers s).length = 10 := rfl
 
@@ -106,10 +92,7 @@ theorem length_encState_le {s : State} {L : ℕ}
     (length_encNat_le_log2 hphase).trans (by decide)
   have hregs := length_encList_le encNat (registers s) h
   rw [length_registers] at hregs
-  change (encPair encNat (encPair (encList encNat) (encPair encBool encBool))
-    (stateData s)).length ≤ _
-  simp only [stateData, length_encPair, encBool_apply, List.length_singleton]
-  omega
+  enc_len [encState, Function.Embedding.coeFn_mk, stateData]
 
 /-- Every bounded controller state has logarithmic size in its register bound. -/
 theorem length_encState_le_log {N width : ℕ} {s : State} (h : Bounded N width s) :

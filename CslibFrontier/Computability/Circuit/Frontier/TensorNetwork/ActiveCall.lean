@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
 public import CslibFrontier.Foundations.Combinatorics.PacketPacking
 public import Mathlib.RingTheory.Ideal.Quotient.Defs
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ChildSize
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # One active call of the contraction recursion
@@ -120,15 +121,14 @@ end Lagrange
 
 namespace Cslib.Circuits.Frontier
 
-/-- The subring `ℤ_(2)` of rationals with odd denominator. -/
-local notation "ℤ₍₂₎" => Valuation.integer (Rat.padicValuation 2)
+open scoped TensorNetwork
 
 variable {K : Type*} [CommRing K] [Algebra ℚ K]
 
 /-- The inclusion of `ℤ_(2)` into a subring `B` of a `ℚ`-algebra containing it. -/
 @[expose] noncomputable def integerHom (B : Subring K) (hB : ∀ c ∈ ℤ₍₂₎, algebraMap ℚ K c ∈ B) :
     ℤ₍₂₎ →+* B :=
-  ((algebraMap ℚ K).comp (ℤ₍₂₎).subtype).codRestrict B fun c => hB c c.2
+  ((algebraMap ℚ K).comp (ℤ₍₂₎).subtype).codRestrict B fun c => hB c c.property
 
 theorem subtype_comp_integerHom (B : Subring K) (hB : ∀ c ∈ ℤ₍₂₎, algebraMap ℚ K c ∈ B) :
     B.subtype.comp (integerHom B hB) = (algebraMap ℚ K).comp (ℤ₍₂₎).subtype :=
@@ -187,14 +187,12 @@ theorem exists_recoverFromValues_eq_add (B : Subring K)
   have hnat : (N.localDeformation side (integerHom B hB) a t packet slot).natDegree < n :=
     (natDegree_localDeformation_le N side (integerHom B hB) hslot htS).trans_lt hn
   have hdeg : (N.localDeformation side (integerHom B hB) a t packet slot).degree <
-      ↑(#(univ : Finset (Fin n))) := by
-    rw [card_univ, Fintype.card_fin]
-    exact (degree_le_natDegree).trans_lt (Nat.cast_lt.mpr hnat)
+      ↑(#(univ : Finset (Fin n))) := by nat_degree
   obtain ⟨g, hg⟩ := Lagrange.exists_ringInterpolate_eq_add (s := univ) (v := ζ)
     (fun k _ l _ hkl => hζ hkl) hdeg
     (π := 2 ^ (p + 8 * h * 2 ^ (a - padicValInt 2 t) + 8 * Fintype.card E * (a + 1)))
     (fun k _ => hv t ht (by omega) k)
-  refine ⟨(g.coeff j : K), (g.coeff j).2, ?_⟩
+  refine ⟨(g.coeff j : K), (g.coeff j).property, ?_⟩
   rw [← map_localDeformation N side (integerHom B hB) B.subtype (subtype_comp_integerHom B hB)
     hslot htS, coeff_map, coeff_map, hg, coeff_add, coeff_C_mul, map_add, map_mul, map_pow]
   rfl

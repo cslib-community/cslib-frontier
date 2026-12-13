@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.Computability.GenericRAM.Native.Nat
-public import CslibFrontier.Computability.WordRAM.Native
+import CslibFrontier.Computability.GenericRAM.Native.Nat
+import CslibFrontier.Computability.WordRAM.Native
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Fin.VecNotation
 
@@ -19,12 +19,12 @@ Complete bundle nonvacuity, native computability without efficiency assumptions,
 composition and automation, and distinct fault paths in checked scalar/instruction semantics.
 -/
 
-@[expose] public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.GenericRAMNative
 
 open Cslib.GenericRAM Turing.MultiTapeTM
-open Turing.MultiTapeTM.ComputableTidilyInPolyTime
+open Turing.MultiTapeTM.ComputableInPolyTime
 open BoundedNat
 
 -- The bundle exists for an infinite runtime input domain, with every field polynomial.
@@ -48,15 +48,15 @@ example (c : ℕ) (op : model.operations.Op) (t : model.tests.Op) :
 -- machine existence, not a RAM implementation axiom.
 example :
     Nonempty (NativeCertificate (fun p => model.address p.1 p.2)
-      (encPair encNat encNat) (encOption encNat)) ∧
+      (encProd encNat encNat) (encSilentOption encNat)) ∧
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (tm : Turing.MultiTapeTM k Bool State),
-      ∀ p, tm.Computes (encPair encNat encNat p) (encOption encNat (model.address p.1 p.2)) :=
+      ∀ p, tm.Computes (encProd encNat encNat p) (encSilentOption encNat (model.address p.1 p.2)) :=
   ⟨NativeCertificate.nonempty_iff_isComputable.mpr nativePrimitives.address.isComputable,
    isComputable_iff.mp nativePrimitives.address.isComputable⟩
 
 -- Composition exposes the intermediate-dependent bounds and remains polynomial.
 private noncomputable def present : NativeCertificate
-    (fun x : Option ℕ => x.isSome) (encOption encNat) encBool :=
+    (fun x : Option ℕ => x.isSome) (encSilentOption encNat) encBool :=
   .ofPolyTime (ComputableInPolyTime.optionIsSome (ComputableInPolyTime.of_eq fun _ => rfl))
 
 private noncomputable def addressAccepted := present.comp nativePrimitives.address
@@ -66,7 +66,7 @@ example (p : ℕ × ℕ) :
       nativePrimitives.address.time p + present.time (model.address p.1 p.2) ∧
     addressAccepted.IsPolynomial ∧
     IsComputable (fun p => (model.address p.1 p.2).isSome)
-      (encPair encNat encNat) encBool :=
+      (encProd encNat encNat) encBool :=
   ⟨rfl,
    present.comp_isPolynomial nativePrimitives.address
      (NativeCertificate.ofPolyTime_isPolynomial
@@ -78,44 +78,44 @@ example (p : ℕ × ℕ) :
 -- `fun_prop`).
 example (op : Cslib.WordRAM.StandardOp) (opAdd : Cslib.WordRAM.Basis.additive.Op)
     (opArith : Cslib.WordRAM.Basis.arithmetic.Op) :
-    ComputableTidilyInPolyTime (model.checkedOp ())
-      (encPair encNat (encPi encNat)) (encOption encNat) ∧
-    ComputableTidilyInPolyTime
+    ComputableInPolyTime (model.checkedOp ())
+      (encProd encNat (encPi encNat)) (encSilentOption encNat) ∧
+    ComputableInPolyTime
       (fun k => (model.checkedConstant 7 k).getD 0) encNat encNat ∧
     ComputableInPolyTime
       (Cslib.WordRAM.Basis.standard.genericModel.checkedOp (.bin .add))
-      Cslib.WordRAM.encWidthOperands (encOption encNat) ∧
+      Cslib.WordRAM.encWidthOperands (encSilentOption encNat) ∧
     ComputableInPolyTime
       (Cslib.WordRAM.Basis.standard.genericModel.checkedOp op)
-      Cslib.WordRAM.encWidthOperands (encOption encNat) ∧
+      Cslib.WordRAM.encWidthOperands (encSilentOption encNat) ∧
     ComputableInPolyTime
       (Cslib.WordRAM.Basis.exact.genericModel.checkedOp op)
-      Cslib.WordRAM.encWidthOperands (encOption encNat) ∧
+      Cslib.WordRAM.encWidthOperands (encSilentOption encNat) ∧
     ComputableInPolyTime
       (Cslib.WordRAM.Basis.additive.genericModel.checkedOp opAdd)
-      Cslib.WordRAM.encWidthOperands (encOption encNat) ∧
+      Cslib.WordRAM.encWidthOperands (encSilentOption encNat) ∧
     ComputableInPolyTime
       (Cslib.WordRAM.Basis.arithmetic.genericModel.checkedOp opArith)
-      Cslib.WordRAM.encWidthOperands (encOption encNat) :=
+      Cslib.WordRAM.encWidthOperands (encSilentOption encNat) :=
   ⟨by polytime, by polytime, by polytime, by polytime, by polytime, by polytime, by polytime⟩
 
 example (B : Cslib.WordRAM.Basis) (c : ℕ) (t : Option Bool) (op : Cslib.WordRAM.StandardOp) :
-    ComputableInPolyTime (B.genericModel.checkedConstant c) encUnary (encOption encNat) ∧
-    ComputableInPolyTime (B.genericModel.checkedConstant c) encUnary (encOption encNat) ∧
+    ComputableInPolyTime (B.genericModel.checkedConstant c) encUnary (encSilentOption encNat) ∧
+    ComputableInPolyTime (B.genericModel.checkedConstant c) encUnary (encSilentOption encNat) ∧
     ComputableInPolyTime (fun p => B.genericModel.evalTest p.1 t p.2)
-      Cslib.WordRAM.encWidthOperands (encOption encBool) ∧
+      Cslib.WordRAM.encWidthOperands (encSilentOption encBool) ∧
     ComputableInPolyTime (fun p => B.genericModel.address p.1 p.2)
-      (encPair encUnary encNat) (encOption encNat) ∧
+      (encProd encUnary encNat) (encSilentOption encNat) ∧
     ComputableInPolyTime (fun p => B.genericModel.validMove p.1 p.2)
-      (encPair encUnary encNat) encBool ∧
+      (encProd encUnary encNat) encBool ∧
     ComputableInPolyTime (fun p => B.genericModel.validPC p.1 p.2)
-      (encPair encUnary encNat) encBool ∧
+      (encProd encUnary encNat) encBool ∧
     ComputableInPolyTime
       (Cslib.WordRAM.Basis.standard.genericModel.checkedOp op)
-      Cslib.WordRAM.encWidthOperands (encOption encNat) ∧
+      Cslib.WordRAM.encWidthOperands (encSilentOption encNat) ∧
     ComputableInPolyTime
       (Cslib.WordRAM.Basis.exact.genericModel.checkedOp op)
-      Cslib.WordRAM.encWidthOperands (encOption encNat) :=
+      Cslib.WordRAM.encWidthOperands (encSilentOption encNat) :=
   ⟨by polytime, by fun_prop, by polytime, by polytime, by polytime, by polytime,
    by fun_prop, by fun_prop⟩
 
@@ -126,18 +126,18 @@ example (B : Cslib.WordRAM.Basis) (t : Option Bool) :
 
 -- Binary bitwise, right-shift, bit-length, and unary-capped minimum plain certificates.
 example :
-    ComputableInPolyTime (fun p : ℕ × ℕ => p.1 &&& p.2) (encPair encNat encNat) encNat ∧
-    ComputableInPolyTime (fun p : ℕ × ℕ => p.1 &&& p.2) (encPair encNat encNat) encNat ∧
-    ComputableInPolyTime (fun p : ℕ × ℕ => p.1 ||| p.2) (encPair encNat encNat) encNat ∧
-    ComputableInPolyTime (fun p : ℕ × ℕ => p.1 ^^^ p.2) (encPair encNat encNat) encNat ∧
-    ComputableInPolyTime (fun p : ℕ × ℕ => p.1 >>> p.2) (encPair encNat encNat) encNat ∧
+    ComputableInPolyTime (fun p : ℕ × ℕ => p.1 &&& p.2) (encProd encNat encNat) encNat ∧
+    ComputableInPolyTime (fun p : ℕ × ℕ => p.1 &&& p.2) (encProd encNat encNat) encNat ∧
+    ComputableInPolyTime (fun p : ℕ × ℕ => p.1 ||| p.2) (encProd encNat encNat) encNat ∧
+    ComputableInPolyTime (fun p : ℕ × ℕ => p.1 ^^^ p.2) (encProd encNat encNat) encNat ∧
+    ComputableInPolyTime (fun p : ℕ × ℕ => p.1 >>> p.2) (encProd encNat encNat) encNat ∧
     ComputableInPolyTime Nat.size encNat encUnary ∧
     ComputableInPolyTime Nat.size encNat encUnary ∧
-    ComputableInPolyTime (fun p : ℕ × ℕ => min p.1 p.2) (encPair encUnary encNat) encUnary ∧
-    ComputableInPolyTime (fun p : ℕ × ℕ => min p.1 p.2) (encPair encUnary encNat) encUnary ∧
+    ComputableInPolyTime (fun p : ℕ × ℕ => min p.1 p.2) (encProd encUnary encNat) encUnary ∧
+    ComputableInPolyTime (fun p : ℕ × ℕ => min p.1 p.2) (encProd encUnary encNat) encUnary ∧
     ComputableInPolyTime
       (fun p : List ℕ × ℕ => (p.1.foldl (fun acc _ => acc) p.2) &&& p.2)
-      (encPair (encList encNat) encNat) encNat :=
+      (encProd (encList encNat) encNat) encNat :=
   ⟨by polytime, by fun_prop, by polytime, by polytime, by polytime,
    by polytime, by fun_prop, by polytime, by fun_prop, by polytime⟩
 
@@ -218,17 +218,35 @@ example :
     exactWord.checkedOp (.bin .mod) (2, ![3, 2]) = some 1 := by
   decide
 
--- Complete native primitive bundles for standard, additive, arithmetic, and exact bases.
-example :
-    Cslib.WordRAM.checkedAddCertificate.IsPolynomial ∧
-    Cslib.WordRAM.Basis.standard.nativePrimitives.IsPolynomial ∧
-    Cslib.WordRAM.Basis.additive.nativePrimitives.IsPolynomial ∧
-    Cslib.WordRAM.Basis.arithmetic.nativePrimitives.IsPolynomial ∧
-    Cslib.WordRAM.Basis.exact.nativePrimitives.IsPolynomial :=
-  ⟨NativeCertificate.ofPolyTime_isPolynomial Cslib.WordRAM.checkedAdd_polyTime,
-   Cslib.WordRAM.Basis.standard.nativePrimitives_isPolynomial,
-   Cslib.WordRAM.Basis.additive.nativePrimitives_isPolynomial,
-   Cslib.WordRAM.Basis.arithmetic.nativePrimitives_isPolynomial,
-   Cslib.WordRAM.Basis.exact.nativePrimitives_isPolynomial⟩
+/-! ### Direct binary arithmetic certificates and proof-irrelevance -/
+
+example (c : ℕ) : ComputableInPolyTime (model.checkedConstant c)
+    encNat (encSilentOption encNat) := by
+  change ComputableInPolyTime
+    (fun k => if decide (c < k) then some c else none) _ _
+  simpa only [decide_eq_true_eq, Function.comp_def] using
+    (binary_lt.comp ((const c).prod (of_eq (encIn := encNat) fun _ => rfl))).ite_decide
+      (const (some c)) (const none)
+
+example (op : model.operations.Op) : ComputableInPolyTime (model.checkedOp op)
+    (encProd encNat (encPi encNat)) (encSilentOption encNat) := by
+  have hx := (pi_apply encNat (0 : Fin 2)).comp (snd encNat (encPi encNat))
+  have hy := (pi_apply encNat (1 : Fin 2)).comp (snd encNat (encPi encNat))
+  have hadd := binary_add.comp (hx.prod hy)
+  change ComputableInPolyTime
+    (fun p : ℕ × (Fin 2 → ℕ) => if decide (p.2 0 + p.2 1 < p.1)
+      then some (p.2 0 + p.2 1) else none)
+    (encProd encNat (encPi encNat (Index := Fin 2))) (encSilentOption encNat)
+  simp only [decide_eq_true_eq]
+  exact (binary_lt.comp (hadd.prod (fst encNat (encPi encNat)))).ite_decide
+    ((optionSome encNat).comp hadd) (const none)
+
+example {α β : Type} {f : α → β} {ei : α ↪ List Bool} {eo : β ↪ List Bool}
+    (h₁ h₂ : ComputableInPolyTime f ei eo) :
+    model.checkedConstant 0 0 = none ∧
+    model.checkedConstant 0 1 = some 0 ∧
+    Cslib.GenericRAM.NativeCertificate.ofPolyTime h₁ =
+      Cslib.GenericRAM.NativeCertificate.ofPolyTime h₂ :=
+  ⟨rfl, rfl, rfl⟩
 
 end CslibFrontierTests.GenericRAMNative

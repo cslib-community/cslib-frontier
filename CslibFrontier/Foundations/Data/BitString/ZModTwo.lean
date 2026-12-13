@@ -30,7 +30,10 @@ identifies `ZMod 2` with `Bool`; it equals Mathlib's `ZMod.ringEquivOfPrime`
 * `Cslib.BitString.bitEquiv_eq_ringEquivOfPrime`: `bitEquiv` is `ZMod.ringEquivOfPrime Bool`.
 * `Cslib.BitString.bitEquiv_symm_apply`, `Cslib.BitString.bitEquiv_symm_false`,
   `Cslib.BitString.bitEquiv_symm_true`: `bitEquiv.symm` reads `false` as `0` and `true` as `1`.
+* `Cslib.BitString.bitVal_zmod_two_injective`, `Cslib.BitString.bitVal_zmod_two_surjective`:
+  reading bits in `𝔽₂` via `bitVal (ZMod 2)` is bijective.
 * `Cslib.BitString.bitEquiv_symm_foldl_xor`: `bitEquiv.symm` turns a fold over `xor` into a sum.
+* `Cslib.BitString.signVal_bitEquiv_add`: `signVal ∘ bitEquiv` is a character of `(ZMod 2, +)`.
 
 ## References
 
@@ -60,6 +63,17 @@ theorem bitEquiv_eq_ringEquivOfPrime :
 theorem bitEquiv_symm_apply (b : Bool) : bitEquiv.symm b = bitVal (ZMod 2) b := by
   cases b <;> rfl
 
+private theorem bitVal_zmod_two_eq_bitEquiv_symm : bitVal (ZMod 2) = bitEquiv.symm :=
+  funext fun b => (bitEquiv_symm_apply b).symm
+
+/-- Reading bits in `𝔽₂` is injective. -/
+theorem bitVal_zmod_two_injective : Function.Injective (bitVal (ZMod 2)) :=
+  bitVal_zmod_two_eq_bitEquiv_symm ▸ bitEquiv.symm.injective
+
+/-- Every element of `𝔽₂` is a bit. -/
+theorem bitVal_zmod_two_surjective : Function.Surjective (bitVal (ZMod 2)) :=
+  bitVal_zmod_two_eq_bitEquiv_symm ▸ bitEquiv.symm.surjective
+
 /-- `bitEquiv.symm` reads the bit `false` as `0`. -/
 @[simp]
 theorem bitEquiv_symm_false : bitEquiv.symm false = 0 := rfl
@@ -74,5 +88,11 @@ theorem bitEquiv_symm_foldl_xor (l : List Bool) :
   rw [← map_list_sum]
   congr 1
   simp [List.sum_eq_foldl, Bool.add_eq_xor, Bool.zero_eq_false]
+
+/-- The `{±1}` sign character `signVal ∘ bitEquiv` turns addition in `ZMod 2` into multiplication.
+-/
+theorem signVal_bitEquiv_add (a b : ZMod 2) :
+    signVal (bitEquiv (a + b)) = signVal (bitEquiv a) * signVal (bitEquiv b) := by
+  rw [map_add, Bool.add_eq_xor, signVal_xor]
 
 end Cslib.BitString

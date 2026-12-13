@@ -90,6 +90,14 @@ variable {seed : PMF ι} {hash : ι → X → Y} {ε ε' : ℝ≥0∞}
 theorem mono (hh : IsUniversalHash seed hash ε) (hε : ε ≤ ε') : IsUniversalHash seed hash ε' :=
   fun x x' hx => (hh x x' hx).trans hε
 
+/-- A pair of distinct inputs that collide at every key forces the universality bound to be at
+least one. -/
+theorem one_le_of_forall_eq (hh : IsUniversalHash seed hash ε) {x x' : X}
+    (hne : x ≠ x') (hcollision : ∀ i, hash i x = hash i x') : 1 ≤ ε := by
+  have h : seed.toOuterMeasure {i | hash i x = hash i x'} = 1 :=
+    (seed.toOuterMeasure_apply_eq_one_iff _).2 fun i _ => hcollision i
+  simpa only [h] using hh x x' hne
+
 /-- An injective input encoding preserves universality. -/
 theorem precompose (hh : IsUniversalHash seed hash ε) {encode : X' → X}
     (hencode : Function.Injective encode) :
@@ -134,7 +142,41 @@ theorem of_card_le [Fintype ι] [Nonempty ι] [DecidableEq Y] {c : ℕ}
   gcongr
   convert hc x x' hx
 
+/-- With a uniform seed, `ε`-universality bounds the fraction of colliding seeds by `ε.toReal`. -/
+theorem card_filter_le [Fintype ι] [Nonempty ι] [DecidableEq Y]
+    (hh : IsUniversalHash (PMF.uniformOfFintype ι) hash ε) (hε : ε ≠ ⊤)
+    {x x' : X} (hx : x ≠ x') :
+    ((Finset.univ.filter fun i => hash i x = hash i x').card : ℝ) /
+      (Fintype.card ι : ℝ) ≤ ε.toReal := by
+  have h := ENNReal.toReal_mono hε (hh x x' hx)
+  rw [PMF.toOuterMeasure_uniformOfFintype, ENNReal.toReal_mul, ENNReal.toReal_inv,
+    ENNReal.toReal_natCast, ENNReal.toReal_natCast, ← div_eq_mul_inv] at h
+  simpa [Set.coe_ofPred] using h
+
+/-- With a uniform seed, a real collision-fraction bound gives universality (converse to
+`card_filter_le`). -/
+theorem of_card_div_le [Fintype ι] [Nonempty ι] [DecidableEq Y] {ε : NNReal}
+    (hc : ∀ x x', x ≠ x' →
+      ((Finset.univ.filter fun i => hash i x = hash i x').card : ℝ) /
+        (Fintype.card ι : ℝ) ≤ (ε : ℝ)) :
+    IsUniversalHash (PMF.uniformOfFintype ι) hash ε := fun x x' hx => by
+  classical
+  rw [← ENNReal.toReal_le_toReal (PMF.toOuterMeasure_ne_top _ _) ENNReal.coe_ne_top,
+    PMF.toOuterMeasure_uniformOfFintype_toReal, ENNReal.coe_toReal]
+  simpa [Set.coe_ofPred] using hc x x' hx
+
 end IsUniversalHash
+
+/-- A key-independent hash difference for a pair of distinct inputs rules out
+`ε`-difference universality for any `ε < 1`, for any seed distribution. -/
+theorem not_isDeltaUniversalHash_of_sub_const [AddGroup Y] {seed : PMF ι}
+    {hash : ι → X → Y} {x x' : X} (hne : x ≠ x') (d : Y)
+    (hd : ∀ k, hash k x - hash k x' = d) {ε : ℝ≥0∞} (hε : ε < 1) :
+    ¬ IsDeltaUniversalHash seed hash ε := fun hh => by
+  have h : seed.toOuterMeasure {k | hash k x - hash k x' = d} = 1 :=
+    (seed.toOuterMeasure_apply_eq_one_iff _).2 fun k _ => hd k
+  apply hε.not_ge
+  simpa only [h] using hh x x' hne d
 
 namespace IsDeltaUniversalHash
 

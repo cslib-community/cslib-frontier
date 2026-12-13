@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Checkpoints
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Cycle
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
@@ -39,6 +40,8 @@ hull predecessor (`forestPredecessor_unique`).
   `forestSources f H`.
 * `Cslib.FunctionalGraph.forestMarks`: refined checkpoint set `H ∪ (forestRoots f H ∪
   forestBranches f H)`.
+* `Cslib.FunctionalGraph.IsForestEdge`: compressed edge from a mark `x ∈ forestMarks f H` to the
+  next mark `f^[d] x ∈ forestMarks f H` along the transient path.
 
 ## Main results
 
@@ -49,10 +52,19 @@ hull predecessor (`forestPredecessor_unique`).
 * `Cslib.FunctionalGraph.forestMarks_card`: `(forestMarks f H).card ≤ 2 * H.card`.
 * `Cslib.FunctionalGraph.forestPredecessor_unique`: unmarked states have at most one predecessor in
   `forestSources f H`.
+* `Cslib.FunctionalGraph.IsForestEdge.unique`,
+  `Cslib.FunctionalGraph.exists_short_forest_edge`,
+  `Cslib.FunctionalGraph.forest_edge_interior_inj`,
+  `Cslib.FunctionalGraph.forest_edge_last_injective`,
+  `Cslib.FunctionalGraph.forest_hull_partition`,
+  `Cslib.FunctionalGraph.forest_segment_contains_of_depth`,
+  `Cslib.FunctionalGraph.forest_reaches_through_edge`,
+  `Cslib.FunctionalGraph.checkpoint_before_distant_target`: short nonmerging compressed forest
+  edges.
 
 ## References
 
-* Adapted from lean/Proofs/CheckpointForest.lean in
+* Adapted from lean/Proofs/{CheckpointForest,ForestSegments}.lean in
   [S. Schlesinger,
   *Square-root circuit bounds for iterated functions*][Schlesinger2026IteratedFunctions].
 -/
@@ -80,14 +92,12 @@ noncomputable def checkpointHull (H : Finset α) : Finset α :=
     Nat.lt_succ_iff]
 
 /-- Every checkpoint lies in the checkpoint hull. -/
-theorem subset_checkpointHull (H : Finset α) : H ⊆ checkpointHull f H := by
-  intro h hh
-  exact (mem_checkpointHull f H h).mpr ⟨h, hh, 0, Nat.zero_le _, rfl⟩
+theorem subset_checkpointHull (H : Finset α) : H ⊆ checkpointHull f H := fun h hh =>
+  (mem_checkpointHull f H h).mpr ⟨h, hh, 0, Nat.zero_le _, rfl⟩
 
 /-- The checkpoint hull is monotone in the checkpoint set. -/
 theorem checkpointHull_subset_of_subset {H₁ H₂ : Finset α} (h : H₁ ⊆ H₂) :
-    checkpointHull f H₁ ⊆ checkpointHull f H₂ := by
-  intro x hx
+    checkpointHull f H₁ ⊆ checkpointHull f H₂ := fun x hx => by
   obtain ⟨a, ha, t, ht, rfl⟩ := (mem_checkpointHull f H₁ x).mp hx
   exact (mem_checkpointHull f H₂ _).mpr ⟨a, h ha, t, ht, rfl⟩
 
@@ -97,8 +107,7 @@ theorem checkpointHull_iterate (H : Finset α) {x : α} (hx : x ∈ checkpointHu
     {t : ℕ} (ht : t ≤ transientDepth f x) : f^[t] x ∈ checkpointHull f H := by
   obtain ⟨h, hh, d, hd, rfl⟩ := (mem_checkpointHull f H x).mp hx
   rw [transientDepth_iterate] at ht
-  apply (mem_checkpointHull f H _).mpr
-  exact ⟨h, hh, t + d, by lia, Function.iterate_add_apply _ _ _ _⟩
+  exact (mem_checkpointHull f H _).mpr ⟨h, hh, t + d, by lia, Function.iterate_add_apply _ _ _ _⟩
 
 /-- The checkpoint hull contains the successor of each of its transient states. -/
 theorem checkpointHull_step (H : Finset α) {x : α} (hx : x ∈ checkpointHull f H)
@@ -110,19 +119,12 @@ theorem checkpointHull_step (H : Finset α) {x : α} (hx : x ∈ checkpointHull 
 private theorem checkpointHull_predecessor (H : Finset α) {x : α}
     (hx : x ∈ checkpointHull f H) (hH : x ∉ H) :
     ∃ y ∈ checkpointHull f H, 0 < transientDepth f y ∧ f y = x := by
-  obtain ⟨h, hh, t, ht, he⟩ := (mem_checkpointHull f H x).mp hx
-  have hpos : 0 < t := by
-    by_contra h0
-    have hz : t = 0 := by lia
-    simp only [hz, Function.iterate_zero_apply] at he
-    exact hH (he ▸ hh)
-  refine ⟨f^[t - 1] h, checkpointHull_iterate f H (subset_checkpointHull f H hh)
-    (by lia), ?_, ?_⟩
-  · rw [transientDepth_iterate]
+  obtain ⟨h, hh, _ | t, ht, rfl⟩ := (mem_checkpointHull f H x).mp hx
+  · exact absurd hh hH
+  · refine ⟨f^[t] h, checkpointHull_iterate f H (subset_checkpointHull f H hh) (by lia), ?_,
+      (Function.iterate_succ_apply' f t h).symm⟩
+    rw [transientDepth_iterate]
     lia
-  · rw [← Function.iterate_succ_apply' f (t - 1) h, Nat.succ_eq_add_one,
-      show t - 1 + 1 = t by lia]
-    exact he
 
 open scoped Classical in
 /-- Sources of the forest edges after cutting outgoing edges at periodic vertices. -/
@@ -156,16 +158,14 @@ noncomputable def forestMarks (H : Finset α) : Finset α :=
 
 /-- The forest sources are exactly the hull states of positive transient depth. -/
 @[simp] theorem mem_forestSources (H : Finset α) (x : α) :
-    x ∈ forestSources f H ↔ x ∈ checkpointHull f H ∧ 0 < transientDepth f x := by
-  classical
-  exact Finset.mem_filter
+    x ∈ forestSources f H ↔ x ∈ checkpointHull f H ∧ 0 < transientDepth f x :=
+  Finset.mem_filter
 
 /-- The children of `x` are exactly the hull states of positive transient depth that `f` maps
 to `x`. -/
 @[simp] theorem mem_forestChildren (H : Finset α) (x y : α) :
     y ∈ forestChildren f H x ↔ y ∈ checkpointHull f H ∧
       0 < transientDepth f y ∧ f y = x := by
-  classical
   simp only [forestChildren, Finset.mem_filter, mem_forestSources, and_assoc]
 
 /-- The forest roots are exactly the hull states of transient depth zero. -/
@@ -177,15 +177,13 @@ to `x`. -/
 
 /-- The forest leaves are exactly the hull states with no children. -/
 @[simp] theorem mem_forestLeaves (H : Finset α) (x : α) :
-    x ∈ forestLeaves f H ↔ x ∈ checkpointHull f H ∧ (forestChildren f H x).card = 0 := by
-  classical
-  exact Finset.mem_filter
+    x ∈ forestLeaves f H ↔ x ∈ checkpointHull f H ∧ (forestChildren f H x).card = 0 :=
+  Finset.mem_filter
 
 /-- The forest branches are exactly the hull states with at least two children. -/
 @[simp] theorem mem_forestBranches (H : Finset α) (x : α) :
-    x ∈ forestBranches f H ↔ x ∈ checkpointHull f H ∧ 2 ≤ (forestChildren f H x).card := by
-  classical
-  exact Finset.mem_filter
+    x ∈ forestBranches f H ↔ x ∈ checkpointHull f H ∧ 2 ≤ (forestChildren f H x).card :=
+  Finset.mem_filter
 
 /-- A state is marked exactly when it is a checkpoint, a forest root, or a forest branch. -/
 @[simp] theorem mem_forestMarks (H : Finset α) (x : α) :
@@ -194,25 +192,21 @@ to `x`. -/
   simp only [forestMarks, Finset.mem_union]
 
 /-- Every leaf of the checkpoint hull belongs to `H`. -/
-theorem forestLeaves_subset (H : Finset α) : forestLeaves f H ⊆ H := by
+theorem forestLeaves_subset (H : Finset α) : forestLeaves f H ⊆ H := fun x hx => by
   classical
-  intro x hx
   obtain ⟨hx, hz⟩ := Finset.mem_filter.mp hx
   by_contra hH
   obtain ⟨y, hy, hd, he⟩ := checkpointHull_predecessor f H hx hH
-  have hmem := (mem_forestChildren f H x y).mpr ⟨hy, hd, he⟩
-  have := Finset.card_pos.mpr ⟨y, hmem⟩
+  have := Finset.card_pos.mpr ⟨y, (mem_forestChildren f H x y).mpr ⟨hy, hd, he⟩⟩
   lia
 
 /-- Count each nonroot's outgoing edge at its parent. -/
 theorem sum_forestChildren (H : Finset α) :
     ∑ x ∈ checkpointHull f H, (forestChildren f H x).card = (forestSources f H).card := by
   classical
-  symm
-  apply Finset.card_eq_sum_card_fiberwise
-  intro x hx
-  obtain ⟨hx, ht⟩ := (mem_forestSources f H x).mp hx
-  exact checkpointHull_step f H hx ht
+  exact (Finset.card_eq_sum_card_fiberwise fun x hx =>
+    checkpointHull_step f H ((mem_forestSources f H x).mp hx).1
+      ((mem_forestSources f H x).mp hx).2).symm
 
 /-- Branches and roots together are paid for by distinct leaves. -/
 theorem forestBranches_roots_le_leaves (H : Finset α) :
@@ -221,15 +215,10 @@ theorem forestBranches_roots_le_leaves (H : Finset α) :
   have hsum := Finset.sum_le_sum (s := checkpointHull f H)
     (f := fun x => 1 + if 2 ≤ (forestChildren f H x).card then 1 else 0)
     (g := fun x => (forestChildren f H x).card +
-      if (forestChildren f H x).card = 0 then 1 else 0) (fun x _ => by split_ifs <;> lia)
+      if (forestChildren f H x).card = 0 then 1 else 0) fun _ _ => by split_ifs <;> lia
   simp only [Finset.sum_add_distrib, Finset.sum_const, Nat.nsmul_eq_mul,
     Nat.mul_one, Nat.cast_id, Finset.sum_boole, sum_forestChildren] at hsum
-  have hcard := Finset.card_sdiff_add_card_eq_card
-    (show forestSources f H ⊆ checkpointHull f H from Finset.filter_subset _ _)
-  change (forestRoots f H).card + (forestSources f H).card = (checkpointHull f H).card at hcard
-  change (checkpointHull f H).card + (forestBranches f H).card ≤
-    (forestSources f H).card + (forestLeaves f H).card at hsum
-  lia
+  finset_card [forestRoots, forestSources, forestBranches, forestLeaves]
 
 /-- Every checkpoint is marked. -/
 theorem subset_forestMarks (H : Finset α) : H ⊆ forestMarks f H := by
@@ -255,18 +244,14 @@ theorem forestMarks_subset_hull (H : Finset α) : forestMarks f H ⊆ checkpoint
 /-- Refinement to a compressed forest needs at most twice as many marks. -/
 theorem forestMarks_card (H : Finset α) : (forestMarks f H).card ≤ 2 * H.card := by
   classical
-  have hcard : (forestMarks f H).card ≤ H.card +
-      ((forestRoots f H).card + (forestBranches f H).card) :=
-    (Finset.card_union_le ..).trans (Nat.add_le_add_left (Finset.card_union_le ..) H.card)
-  have hbound := forestBranches_roots_le_leaves f H
-  have hleaves := Finset.card_le_card (forestLeaves_subset f H)
-  lia
+  finset_card [forestMarks, forestBranches_roots_le_leaves f H, forestLeaves_subset f H]
 
 /-- A hull state of transient depth zero is marked. -/
 theorem forestRoot_mem_marks (H : Finset α) {x : α} (hx : x ∈ checkpointHull f H)
     (hd : transientDepth f x = 0) : x ∈ forestMarks f H := by
   classical
-  exact Finset.mem_union_right _ (Finset.mem_union_left _ ((mem_forestRoots f H x).mpr ⟨hx, hd⟩))
+  exact Finset.mem_union_right _ (Finset.mem_union_left _
+    ((mem_forestRoots f H x).mpr ⟨hx, hd⟩))
 
 /-- Between marks, two hull paths cannot merge. -/
 theorem forestPredecessor_unique (H : Finset α) {x y z : α}
@@ -274,13 +259,203 @@ theorem forestPredecessor_unique (H : Finset α) {x y z : α}
     (hfx : f x = z) (hfy : f y = z) (hz : z ∉ forestMarks f H) : x = y := by
   classical
   by_contra hne
-  have hzx : x ∈ forestChildren f H z := Finset.mem_filter.mpr ⟨hx, hfx⟩
-  have hzy : y ∈ forestChildren f H z := Finset.mem_filter.mpr ⟨hy, hfy⟩
-  have hdeg : 2 ≤ (forestChildren f H z).card :=
-    Finset.one_lt_card.mpr ⟨x, hzx, y, hzy, hne⟩
-  have hxs := (mem_forestSources f H x).mp hx
-  have hzS : z ∈ checkpointHull f H := hfx ▸ checkpointHull_step f H hxs.1 hxs.2
+  have hdeg : 2 ≤ (forestChildren f H z).card := Finset.one_lt_card.mpr
+    ⟨x, Finset.mem_filter.mpr ⟨hx, hfx⟩, y, Finset.mem_filter.mpr ⟨hy, hfy⟩, hne⟩
+  obtain ⟨hx1, hx2⟩ := (mem_forestSources f H x).mp hx
   exact hz (Finset.mem_union_right _ (Finset.mem_union_right _
-    (Finset.mem_filter.mpr ⟨hzS, hdeg⟩)))
+    (Finset.mem_filter.mpr ⟨hfx ▸ checkpointHull_step f H hx1 hx2, hdeg⟩)))
+
+/-! ### Short, nonmerging segments between refined checkpoints -/
+
+section ForestSegments
+
+variable (H : Finset α)
+
+/-- The cycle entry `f^[transientDepth f x] x` of a hull state `x` is marked. -/
+theorem forest_cycle_entry_mem {x : α} (hx : x ∈ checkpointHull f H) :
+    f^[transientDepth f x] x ∈ forestMarks f H := by
+  apply forestRoot_mem_marks f H (checkpointHull_iterate f H hx le_rfl)
+  rw [transientDepth_iterate, Nat.sub_self]
+
+/-- For a hull state `x` and `i < transientDepth f x`, the state `f^[i] x` is a forest source. -/
+theorem forest_iterate_mem_sources {x : α} (hx : x ∈ checkpointHull f H)
+    {i : ℕ} (hi : i < transientDepth f x) : f^[i] x ∈ forestSources f H :=
+  (mem_forestSources f H _).mpr ⟨checkpointHull_iterate f H hx hi.le,
+    by rw [transientDepth_iterate]; omega⟩
+
+/-- A compressed edge ends at the next mark, no later than cycle entry. -/
+structure IsForestEdge (x : α) (d : ℕ) : Prop where
+  /-- The starting vertex is a refined mark. -/
+  start_mem : x ∈ forestMarks f H
+  /-- The edge has positive length. -/
+  pos : 0 < d
+  /-- The edge does not cross the cycle entry of `x`. -/
+  le_depth : d ≤ transientDepth f x
+  /-- The upper endpoint is a refined mark. -/
+  end_mem : f^[d] x ∈ forestMarks f H
+  /-- No intermediate vertex is a refined mark. -/
+  interior : ∀ i, 0 < i → i < d → f^[i] x ∉ forestMarks f H
+
+/-- Every state `f^[i] x` with `i < d` on a compressed edge is a forest source. -/
+theorem IsForestEdge.source {x : α} {d : ℕ} (h : IsForestEdge f H x d)
+    {i : ℕ} (hi : i < d) : f^[i] x ∈ forestSources f H :=
+  forest_iterate_mem_sources f H (forestMarks_subset_hull f H h.start_mem) (hi.trans_le h.le_depth)
+
+/-- Two forest sources landing at the same interior vertex of a compressed edge must be equal. -/
+private theorem forest_edge_pred_eq {a b : α} {d i j : ℕ}
+    (ha : IsForestEdge f H a d) (hi : i + 1 < d)
+    (hb : f^[j] b ∈ forestSources f H) (he : f^[i + 1] a = f^[j + 1] b) :
+    f^[i] a = f^[j] b :=
+  forestPredecessor_unique f H (ha.source f H (by omega)) hb (z := f^[i + 1] a)
+    (Function.iterate_succ_apply' f i a).symm
+    ((Function.iterate_succ_apply' f j b).symm.trans he.symm)
+    (ha.interior (i + 1) (by omega) hi)
+
+/-- The length of a compressed edge from `x` is unique. -/
+theorem IsForestEdge.unique {x : α} {d₁ d₂ : ℕ}
+    (h₁ : IsForestEdge f H x d₁) (h₂ : IsForestEdge f H x d₂) : d₁ = d₂ :=
+  le_antisymm (not_lt.mp fun h => h₁.interior d₂ h₂.pos h h₂.end_mem)
+    (not_lt.mp fun h => h₂.interior d₁ h₁.pos h h₁.end_mem)
+
+/-- Applying checkpoint coverage after one step bounds each compressed edge by `2 * L`. -/
+theorem exists_short_forest_edge {L : ℕ} (_hL : 0 < L)
+    (hcover : ∀ x, Repeats f x L ∨ ∃ t < 2 * L, f^[t] x ∈ H)
+    {x : α} (hx : x ∈ forestMarks f H) (hd : 0 < transientDepth f x) :
+    ∃ d ≤ 2 * L, IsForestEdge f H x d := by
+  classical
+  have hxS := forestMarks_subset_hull f H hx
+  have hroot := forest_cycle_entry_mem f H hxS
+  have hex : ∃ d, 0 < d ∧ f^[d] x ∈ forestMarks f H := ⟨_, hd, hroot⟩
+  obtain ⟨t, ht, htL, htm⟩ : ∃ t, 0 < t ∧ t ≤ 2 * L ∧ f^[t] x ∈ forestMarks f H := by
+    rcases hcover (f x) with ⟨i, j, hij, hj, he⟩ | ⟨t, ht, hmem⟩
+    · have hperiod := transientDepth_add_cycleLength_le_of_iterate_eq f (f x) hij he
+      have hdepth : transientDepth f (f x) = transientDepth f x - 1 := by
+        simpa only [Function.iterate_one] using transientDepth_iterate f x 1
+      exact ⟨_, hd, by omega, hroot⟩
+    · exact ⟨t + 1, by omega, by omega,
+        (Function.iterate_succ_apply f t x).symm ▸ subset_forestMarks f H hmem⟩
+  let d := Nat.find hex
+  have hspec := Nat.find_spec hex
+  exact ⟨d, (Nat.find_min' hex ⟨ht, htm⟩).trans htL, hx, hspec.1,
+    Nat.find_min' hex ⟨hd, hroot⟩, hspec.2, fun i hi hid him => Nat.find_min hex hid ⟨hi, him⟩⟩
+
+/-- Interiors of compressed edges are disjoint, including their starting marks. -/
+theorem forest_edge_interior_inj {x y : α} {d e : ℕ}
+    (hx : IsForestEdge f H x d) (hy : IsForestEdge f H y e)
+    {i j : ℕ} (hi : i < d) (hj : j < e) (he : f^[i] x = f^[j] y) :
+    x = y ∧ i = j := by
+  induction i generalizing j with
+  | zero =>
+    cases j with
+    | zero => exact ⟨he, rfl⟩
+    | succ j => exact (hy.interior (j + 1) (by omega) hj (he ▸ hx.start_mem)).elim
+  | succ i ih =>
+    cases j with
+    | zero => exact (hx.interior (i + 1) (by omega) hi (he.symm ▸ hy.start_mem)).elim
+    | succ j =>
+      have hpred := forest_edge_pred_eq f H hx hi (hy.source f H (by omega)) he
+      obtain ⟨hxy, hij⟩ := ih (by omega) (by omega) hpred
+      exact ⟨hxy, by omega⟩
+
+/-- Last-predecessor keys identify compressed edges uniquely. -/
+theorem forest_edge_last_injective {x y : α} {d e : ℕ}
+    (hx : IsForestEdge f H x d) (hy : IsForestEdge f H y e)
+    (he : f^[d - 1] x = f^[e - 1] y) : x = y ∧ d = e := by
+  have h := forest_edge_interior_inj f H hx hy
+    (by have := hx.pos; omega) (by have := hy.pos; omega) he
+  exact ⟨h.1, by have := hx.pos; have := hy.pos; omega⟩
+
+/-- Every hull point is marked or belongs to a short compressed edge. -/
+theorem forest_hull_partition {L : ℕ} (hL : 0 < L)
+    (hcover : ∀ x, Repeats f x L ∨ ∃ t < 2 * L, f^[t] x ∈ H)
+    {y : α} (hy : y ∈ checkpointHull f H) :
+    y ∈ forestMarks f H ∨ ∃ a d i, IsForestEdge f H a d ∧
+      d ≤ 2 * L ∧ i < d ∧ f^[i] a = y := by
+  have visit (t : ℕ) : ∀ a ∈ forestMarks f H, t ≤ transientDepth f a →
+      f^[t] a ∈ forestMarks f H ∨ ∃ b d i, IsForestEdge f H b d ∧
+        d ≤ 2 * L ∧ i < d ∧ f^[i] b = f^[t] a :=
+    Nat.strong_induction_on t fun t ih a ha ht => by
+      rcases Nat.eq_zero_or_pos t with rfl | htpos
+      · exact Or.inl ha
+      obtain ⟨d, hd, hedge⟩ := exists_short_forest_edge f H hL hcover ha (htpos.trans_le ht)
+      rcases lt_or_ge t d with htd | hdt
+      · exact Or.inr ⟨a, d, t, hedge, hd, htd, rfl⟩
+      have he : f^[t - d] (f^[d] a) = f^[t] a := by
+        rw [← Function.iterate_add_apply, Nat.sub_add_cancel hdt]
+      simpa only [he] using ih (t - d) (Nat.sub_lt htpos hedge.pos) (f^[d] a) hedge.end_mem
+        ((Nat.sub_le_sub_right ht d).trans_eq (transientDepth_iterate f a d).symm)
+  obtain ⟨a, ha, t, ht, rfl⟩ := (mem_checkpointHull f H y).mp hy
+  exact visit t a (subset_forestMarks f H ha) ht
+
+/-- A matched interior can be traced backwards as far as its lower endpoint. -/
+private theorem forest_backtrack_interior {a y : α} {d i j : ℕ}
+    (ha : IsForestEdge f H a d) (hy : y ∈ checkpointHull f H)
+    (hi : i < d) (hji : j ≤ i) (hj : j < transientDepth f y)
+    (he : f^[i] a = f^[j] y) : f^[i - j] a = y := by
+  induction j generalizing i with
+  | zero => simpa only [Nat.sub_zero, Function.iterate_zero_apply] using he
+  | succ j ih =>
+    cases i with
+    | zero => omega
+    | succ i =>
+      have hpred := forest_edge_pred_eq f H ha hi (forest_iterate_mem_sources f H hy (by omega)) he
+      simpa only [Nat.succ_sub_succ_eq_sub] using ih (by omega) (by omega) (by omega) hpred
+
+/-- Depth filtering makes any eligible last-predecessor match identify the containing edge. -/
+theorem forest_segment_contains_of_depth {a y : α} {d k : ℕ}
+    (ha : IsForestEdge f H a d) (hy : y ∈ checkpointHull f H)
+    (hdepth : transientDepth f y ≤ transientDepth f a)
+    (he : f^[k] y = f^[d - 1] a) : ∃ i < d, f^[i] a = y := by
+  have hd : d - 1 < d := Nat.sub_one_lt ha.pos.ne'
+  have hlast := (mem_forestSources f H _).mp (ha.source f H hd)
+  have hdy := transientDepth_iterate f y k
+  have hda := transientDepth_iterate f a (d - 1)
+  rw [he] at hdy
+  have hbound := ha.le_depth
+  exact ⟨d - 1 - k, by omega,
+    forest_backtrack_interior f H ha hy hd (by omega) (by omega) he.symm⟩
+
+/-- A marked vertex reaches an edge interior only by passing its lower marked endpoint. -/
+theorem forest_reaches_through_edge {a h : α} {d i t : ℕ}
+    (ha : IsForestEdge f H a d) (hh : h ∈ forestMarks f H)
+    (hi : i < d) (he : f^[t] h = f^[i] a) : ∃ u, f^[u] h = a := by
+  induction i generalizing t with
+  | zero => exact ⟨t, he⟩
+  | succ i ih =>
+    cases t with
+    | zero => exact (ha.interior (i + 1) (by omega) hi (he ▸ hh)).elim
+    | succ t =>
+      have htarget := (mem_forestSources f H _).mp (ha.source f H hi)
+      have hdepth := transientDepth_iterate f h (t + 1)
+      rw [he] at hdepth
+      exact ih (by omega) (forest_edge_pred_eq f H ha hi
+        (forest_iterate_mem_sources f H (forestMarks_subset_hull f H hh) (by omega))
+        he.symm).symm
+
+/-- A state of positive transient depth that is reachable from a hull state lies in the hull. -/
+theorem forest_transient_reachable_mem {x y : α} (hx : x ∈ checkpointHull f H)
+    (hy : 0 < transientDepth f y) (hr : ∃ t, f^[t] x = y) : y ∈ checkpointHull f H := by
+  obtain ⟨t, rfl⟩ := hr
+  have hd := transientDepth_iterate f x t
+  exact checkpointHull_iterate f H hx (by omega)
+
+/-- A transient target beyond the inspected prefix lies above a prefix checkpoint. -/
+theorem checkpoint_before_distant_target {L : ℕ}
+    (hcover : ∀ x, Repeats f x L ∨ ∃ t < 2 * L, f^[t] x ∈ H)
+    {x y : α} (hy : 0 < transientDepth f y) (hr : ∃ t, f^[t] x = y)
+    (hfar : ∀ i ≤ 2 * L, f^[i] x ≠ y) :
+    ∃ d < 2 * L, f^[d] x ∈ H ∧ ∃ u, f^[u] (f^[d] x) = y := by
+  obtain ⟨t, ht⟩ := hr
+  have hgt : 2 * L < t := by by_contra h; exact hfar t (by omega) ht
+  have hdepth := transientDepth_iterate f x t
+  rw [ht] at hdepth
+  rcases hcover x with ⟨i, j, hij, hj, he⟩ | ⟨d, hd, hmem⟩
+  · have hrepeat := transientDepth_add_cycleLength_le_of_iterate_eq f x hij he
+    omega
+  · refine ⟨d, hd, hmem, t - d, ?_⟩
+    rw [← Function.iterate_add_apply, Nat.sub_add_cancel (by omega : d ≤ t)]
+    exact ht
+
+end ForestSegments
 
 end Cslib.FunctionalGraph

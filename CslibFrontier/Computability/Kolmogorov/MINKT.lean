@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Basic
 public import CslibFrontier.Computability.Kolmogorov.TimeBounded
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The Time-Bounded Kolmogorov Complexity Problem (`MINKT`)
@@ -114,29 +112,26 @@ unary ([Ko][Ko1991]; [Hirahara, Definition 9][Hirahara2018]). -/
 def enc : Instance ↪ List Bool :=
   (⟨fun i => (i.string, (i.time, i.size)), fun i j h => by
     cases i; cases j; simpa using h⟩ : Instance ↪ List Bool × (ℕ × ℕ)).trans
-    (encPair encBits (encPair encUnary encUnary))
+    (encProd encBits (encProd encUnary encUnary))
 
-/-- Applying `MINKT.enc` encodes `(i.string, (i.time, i.size))` via `encPair`. -/
+/-- Applying `MINKT.enc` encodes `(i.string, (i.time, i.size))` via `encProd`. -/
 @[simp]
 theorem enc_apply (i : Instance) :
-    enc i = encPair encBits (encPair encUnary encUnary) (i.string, (i.time, i.size)) :=
+    enc i = encProd encBits (encProd encUnary encUnary) (i.string, (i.time, i.size)) :=
   rfl
 
 /-- The unary size parameter `i.size` is at most the encoded instance length `(enc i).length`. -/
 theorem size_le_length_enc (i : Instance) : i.size ≤ (enc i).length := by
-  simp only [enc_apply, length_encPair, encBits_apply, encUnary_apply, List.length_replicate]
-  omega
+  enc_len [enc_apply]
 
 /-- The unary time parameter `i.time` is at most the encoded instance length `(enc i).length`. -/
 theorem time_le_length_enc (i : Instance) : i.time ≤ (enc i).length := by
-  simp only [enc_apply, length_encPair, encBits_apply, encUnary_apply, List.length_replicate]
-  omega
+  enc_len [enc_apply]
 
 /-- The target string length `i.string.length` is at most the encoded instance length
 `(enc i).length`. -/
 theorem length_string_le_length_enc (i : Instance) : i.string.length ≤ (enc i).length := by
-  simp only [enc_apply, length_encPair, encBits_apply, encUnary_apply, List.length_replicate]
-  omega
+  enc_len [enc_apply]
 
 /-- An instance `i` belongs to `MINKT` iff `timeBoundedAt i.time i.string ≤ i.size`. -/
 theorem mem_iff {i : Instance} :
@@ -178,7 +173,7 @@ theorem mem_of_time_le {x : List Bool} {t₁ t₂ s : ℕ}
 
 private theorem Instance.computableInPolyTime_toTuple :
     ComputableInPolyTime (fun i : Instance => (i.string, (i.time, i.size))) enc
-      (encPair encBits (encPair encUnary encUnary)) :=
+      (encProd encBits (encProd encUnary encUnary)) :=
   ComputableInPolyTime.of_eq fun _ => rfl
 
 /-- Extracting the target string `i.string` from a `MINKT.Instance` is computable in polynomial
@@ -186,32 +181,27 @@ time. -/
 @[fun_prop]
 theorem Instance.computableInPolyTime_string :
     ComputableInPolyTime Instance.string enc encBits :=
-  (ComputableInPolyTime.fst encBits (encPair encUnary encUnary)).comp
-    Instance.computableInPolyTime_toTuple
+  Instance.computableInPolyTime_toTuple.fst'
 
 /-- Extracting the unary step bound `i.time` from a `MINKT.Instance` is computable in polynomial
 time. -/
 @[fun_prop]
 theorem Instance.computableInPolyTime_time :
     ComputableInPolyTime Instance.time enc encUnary :=
-  (ComputableInPolyTime.fst encUnary encUnary).comp
-    ((ComputableInPolyTime.snd encBits (encPair encUnary encUnary)).comp
-      Instance.computableInPolyTime_toTuple)
+  Instance.computableInPolyTime_toTuple.snd'.fst'
 
 /-- Extracting the unary size bound `i.size` from a `MINKT.Instance` is computable in polynomial
 time. -/
 @[fun_prop]
 theorem Instance.computableInPolyTime_size :
     ComputableInPolyTime Instance.size enc encUnary :=
-  (ComputableInPolyTime.snd encUnary encUnary).comp
-    ((ComputableInPolyTime.snd encBits (encPair encUnary encUnary)).comp
-      Instance.computableInPolyTime_toTuple)
+  Instance.computableInPolyTime_toTuple.snd'.snd'
 
 /-- Constructing a `MINKT.Instance` from `(x, (t, s))` is computable in polynomial time. -/
 @[fun_prop]
 theorem Instance.computableInPolyTime_mk :
     ComputableInPolyTime (fun p : List Bool × (ℕ × ℕ) => Instance.mk p.1 p.2.1 p.2.2)
-      (encPair encBits (encPair encUnary encUnary)) enc :=
+      (encProd encBits (encProd encUnary encUnary)) enc :=
   ComputableInPolyTime.of_eq fun _ => rfl
 
 /-- The witness check for `MINKT`: given an instance `i` and a candidate program `p`, checks that
@@ -229,21 +219,9 @@ theorem check_eq_true_iff {i : Instance} {p : List Bool} :
 /-- Checking a candidate program for `MINKT` is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_check :
-    ComputableInPolyTime check (encPair enc encBits) encBool := by
-  open ComputableInPolyTime in
-  have hi := fst enc encBits
-  have hp := snd enc encBits
-  have hlen := (encoding_length encBits).comp hp
-  have hsize := Instance.computableInPolyTime_size.comp hi
-  have htime := Instance.computableInPolyTime_time.comp hi
-  have hstr := Instance.computableInPolyTime_string.comp hi
-  have hrun := computableInPolyTime_universalTMRunFor.comp (hp.prod htime)
-  have hsome := (optionSome encBits).comp hstr
-  have hle : ComputableInPolyTime
-      (fun ip : Instance × List Bool => decide (ip.2.length ≤ ip.1.size))
-      (encPair enc encBits) encBool :=
-    unary_le.comp (hlen.prod hsize)
-  exact bool_and.comp (hle.prod (hrun.decide_eq' hsome))
+    ComputableInPolyTime check (encProd enc encBits) encBool := by
+  have _ := computableInPolyTime_universalTMRunFor
+  polytime [check]
 
 /-- **`MINKT` is in `NP`** ([Ko][Ko1991]; [Hirahara][Hirahara2018]): a witness for `(x, 1^t, 1^s)`
 is a binary program `p` of length at most `s ≤ |(x, 1^t, 1^s)|`, verified in polynomial time by
@@ -309,9 +287,7 @@ theorem computableInPolyTime_toInstance {t s : ℕ → ℕ}
     (ht : ComputableInPolyTime t encUnary encUnary)
     (hs : ComputableInPolyTime s encUnary encUnary) :
     ComputableInPolyTime (toInstance t s) encBits MINKT.enc := by
-  open ComputableInPolyTime in
-  have hlen := encoding_length encBits
-  exact MINKT.Instance.computableInPolyTime_mk.comp (id'.prod ((ht.comp hlen).prod (hs.comp hlen)))
+  polytime [toInstance]
 
 /-- Whenever `t` and `s` are computable in polynomial time in unary, `MINKTAt t s` is
 polynomial-time many-one reducible to `MINKT`. -/

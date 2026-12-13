@@ -11,10 +11,8 @@ Distinguish an established result from an open problem or proposed research. -->
 ## Starting point and first milestone
 
 <!-- Link relevant CSLib, Mathlib and cslib-frontier APIs; identify missing prerequisites.
-Describe one independently useful and reviewable milestone and a concrete client.
-Identify the Operator's Manual task or model reference this changes, and how a human or agent
-will find and use the resulting API. Include the relevant instructions and checked example in
-the milestone, and assess Agent Operator's Manual impact when the workflow changes.
+Describe one reviewable milestone, its checked client, and what closes the issue.
+Link existing trackers for any broader objective.
 Mention planned collaborators, implementation or review help if known. -->
 
 ## Originated by

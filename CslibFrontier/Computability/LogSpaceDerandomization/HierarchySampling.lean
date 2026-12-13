@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyTaskMeans
 public import CslibFrontier.Computability.LogSpaceDerandomization.FourthRootHierarchyParams
-public import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndependentHash.AtomChannels
+import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndependentHash.AtomChannels
 
 /-!
 # Deriving correction sampling data from hierarchy channels
@@ -59,14 +59,11 @@ theorem correctionInput_count_le
   by_cases hV : ∃ w : V, w ≠ z
   · obtain ⟨w, hw⟩ := hV
     have hpair : 0 ≤ Cpair := by
-      have hp := hch.pair w z hw
-      rw [hch.dens_Y z] at hp
-      have h0 : (0 : ℝ) ≤ ({t | Y t w ∧ Y t z} : Finset κ).dens := NNRat.cast_nonneg _
-      nlinarith [mul_pos hf hpi_pos]
+      have hp := hch.dens_Y z ▸ hch.pair w z hw
+      nlinarith [mul_pos hf hpi_pos, (NNRat.cast_nonneg _ :
+        (0 : ℝ) ≤ ({t | Y t w ∧ Y t z} : Finset κ).dens)]
     have hct (t : ℝ) (ht : 0 ≤ t) : P.cutoff f t ≤ t :=
-      (P.cutoff_le hf t).trans (max_le (by
-        have := mul_nonneg P.θ_pos.le hf.le
-        linarith) ht)
+      (P.cutoff_le hf t).trans (max_le (by linarith [mul_nonneg P.θ_pos.le hf.le]) ht)
     have hpos : 0 < P.γ (P.pilot X Y f C z) := lt_of_le_of_ne (P.γ_nonneg _) hg.symm
     rw [P.pilot_eq] at hpos
     simp only [correctionInput, correctionIter, P.pilot_eq]
@@ -75,14 +72,10 @@ theorem correctionInput_count_le
       hC hC1 (P.cutoff_nonneg hf) hct (P.cutoff_mono hf) P.γ_nonneg P.γ_le_one
       P.γ_antitone P.γ_zero P.gate P.J_pos P.R_rank P.R_var hpos hi
   · push Not at hV
-    have hsub : ({w | P.δ₁ * f ≤ P.correctionInput X Y f C i w z} : Finset V) ⊆ {z} :=
-      fun w _ => mem_singleton.mpr (hV w)
-    have hcard : (#({w | P.δ₁ * f ≤ P.correctionInput X Y f C i w z} : Finset V) : ℝ) ≤ 1 := by
-      exact_mod_cast (card_le_card hsub).trans (card_singleton z).le
-    have hpi_le : π ≤ 1 := by
-      rw [← hch.dens_Y z]
-      exact_mod_cast Finset.dens_le_one
-    have hJ1 : (1 : ℝ) ≤ P.J := by exact_mod_cast P.J_pos
+    have hcard : (#({w | P.δ₁ * f ≤ P.correctionInput X Y f C i w z} : Finset V) : ℝ) ≤ 1 :=
+      mod_cast (card_le_card fun w _ => mem_singleton.mpr (hV w)).trans (card_singleton z).le
+    have hpi_le : π ≤ 1 := hch.dens_Y z ▸ mod_cast Finset.dens_le_one
+    have hJ1 : (1 : ℝ) ≤ P.J := mod_cast P.J_pos
     have hcπf : cπ * f ≤ cπ * P.R := (hch.lower.trans hpi_le).trans (by linarith [P.R_rank])
     exact hcard.trans ((one_le_div hf).mpr (le_of_mul_le_mul_left hcπf hcπ))
 
@@ -117,7 +110,7 @@ variable {q cπ Cπ Cpair Cvar : ℝ}
 
 /-- Common channel-to-gate construction. Clients derive the incoming count for their own true
 input and deterministic multiplier; the shared code derives ranks and both pair-count laws. -/
-noncomputable def ofHierarchyChannels
+@[expose] noncomputable def ofHierarchyChannels
     (hXY : Cslib.Probability.RetentionChannels X Y f π cπ Cπ Cpair Cvar)
     (hYX : Cslib.Probability.RetentionChannels Y X f π cπ Cπ Cpair Cvar)
     (hf : 0 < f) (hπ : 0 < π) (hpair : 0 ≤ Cpair) (hi : i < P.k)
@@ -203,39 +196,32 @@ variable
 /-- The hierarchy-channel laws preserve their `I` parameter. -/
 theorem ofHierarchyChannels_I :
     (ofHierarchyChannels P X Y hXY hYX hf hπ hpair hi hcount
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).I = I := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).I = I := rfl
 
 /-- The hierarchy-channel laws preserve their `τ` parameter. -/
 theorem ofHierarchyChannels_τ :
     (ofHierarchyChannels P X Y hXY hYX hf hπ hpair hi hcount
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).τ = τ := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).τ = τ := rfl
 
 /-- The hierarchy-channel laws preserve their `ρ` parameter. -/
 theorem ofHierarchyChannels_ρ :
     (ofHierarchyChannels P X Y hXY hYX hf hπ hpair hi hcount
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).ρ = P.ρ := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).ρ = P.ρ := rfl
 
 /-- The hierarchy-channel laws preserve their `Kc` parameter. -/
 theorem ofHierarchyChannels_Kc :
     (ofHierarchyChannels P X Y hXY hYX hf hπ hpair hi hcount
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).Kc = ⌈4
-        * (1 + Cpair * P.R)⌉₊ := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).Kc = ⌈4 * (1 + Cpair * P.R)⌉₊ := rfl
 
 /-- The hierarchy-channel laws retain the supplied preparation cutoff. -/
 theorem ofHierarchyChannels_h :
     (ofHierarchyChannels P X Y hXY hYX hf hπ hpair hi hcount
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).h = h := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).h = h := rfl
 
 /-- The hierarchy-channel laws retain the hierarchy row rank. -/
 theorem ofHierarchyChannels_K :
     (ofHierarchyChannels P X Y hXY hYX hf hπ hpair hi hcount
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).K = P.K := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).K = P.K := rfl
 
 end Matrix.CorrectionSamplingLaws
 
@@ -249,7 +235,7 @@ variable {q cπ Cπ Cpair Cvar : ℝ} (P : FourthRootHierarchyParams q cπ Cπ C
 
 /-- Build actual correction sampling data from two ordered channel laws and primitive cutoffs.
 The incoming count follows from the hierarchy detector, rather than being a supplied field. -/
-noncomputable def ofChannels
+@[expose] noncomputable def ofChannels
     (hXY : Cslib.Probability.RetentionChannels X Y f π cπ Cπ Cpair Cvar)
     (hYX : Cslib.Probability.RetentionChannels Y X f π cπ Cπ Cpair Cvar)
     (hf : 0 < f) (hπ : 0 < π) (hcπ : 0 < cπ) (hpair : 0 ≤ Cpair)
@@ -278,56 +264,46 @@ variable
 /-- The channel constructor uses the true stage rate for its source budget. -/
 theorem ofChannels_p :
     (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).p = Cpair * f := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).p = Cpair * f := rfl
 
 /-- The channel constructor preserves its `I` parameter. -/
 theorem ofChannels_I :
     (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).I = I := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).I = I := rfl
 
 /-- The channel constructor preserves its `τ` parameter. -/
 theorem ofChannels_τ :
     (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).τ = τ := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).τ = τ := rfl
 
 /-- The channel constructor preserves its `h` parameter. -/
 theorem ofChannels_h :
     (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).h = h := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).h = h := rfl
 
 /-- The channel constructor preserves its `ρ` parameter. -/
 theorem ofChannels_ρ :
     (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).ρ = P.ρ := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).ρ = P.ρ := rfl
 
 /-- The channel constructor preserves its `K` parameter. -/
 theorem ofChannels_K :
     (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).K = P.K := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).K = P.K := rfl
 
 /-- The channel constructor preserves its `Kc` parameter. -/
 theorem ofChannels_Kc :
     (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).Kc = ⌈4 * (1
-        + Cpair * P.R)⌉₊ := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).Kc = ⌈4 * (1 + Cpair * P.R)⌉₊ := rfl
 
 /-- The channel constructor uses the actual terminal pair constant. -/
 theorem ofChannels_c :
     (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).c = Cpair := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).c = Cpair := rfl
 
 /-- The channel constructor preserves its `π` parameter. -/
 theorem ofChannels_π :
     (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).π = π := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).π = π := rfl
 
 end Matrix.HierarchyParams.CorrectionSampling

@@ -63,14 +63,14 @@ structure Seeded (S : IndexedSignatureScheme) where
   /-- The number of coins signing `msg` at index `u` under `sk` needs. -/
   signBudget : List Bool → ℕ → List Bool → ℕ
   keyGenWith_polyTime : ComputableInPolyTime (fun p : ℕ × List Bool => keyGenWith p.1 p.2)
-    (encPair encUnary encBits) (encPair encBits encBits)
+    (encProd encUnary encBits) (encProd encBits encBits)
   keyGenBudget_polyTime : ComputableInPolyTime keyGenBudget encUnary encUnary
   keyGenWith_mem_support : ∀ n coins, keyGenWith n coins ∈ (ProbComp.eval (S.keyGen n)).support
   eval_keyGen : ∀ n length, keyGenBudget n ≤ length →
     ProbComp.eval (S.keyGen n) = (BitString.uniformList length).map (keyGenWith n)
   signWith_polyTime : ComputableInPolyTime
     (fun p : (List Bool × ℕ × List Bool) × List Bool => signWith p.1.1 p.1.2.1 p.1.2.2 p.2)
-    (encPair encIndexedSignInput encBits) encBits
+    (encProd encIndexedSignInput encBits) encBits
   signBudget_polyTime : ComputableInPolyTime
     (fun p : List Bool × ℕ × List Bool => signBudget p.1 p.2.1 p.2.2)
     encIndexedSignInput encUnary
@@ -86,16 +86,13 @@ attribute [program_certificate] Seeded.keyGenWith_polyTime Seeded.keyGenBudget_p
 input. -/
 theorem computableInPolyTime_coinBudget {α : Type} (enc : α ↪ List Bool) (c d : ℕ) :
     ComputableInPolyTime (fun a => c * ((enc a).length + 1) ^ d) enc encUnary := by
-  have hlen : ComputableInPolyTime (fun a => (enc a).length) enc encUnary :=
-    .of_tidy ((ComputableTidilyInPolyTime.length encBool).comp
-      (ComputableTidilyInPolyTime.encode enc))
-  polytime
+  fun_prop
 
 /-- Every indexed scheme has seeded key generation with a polynomial-time budget. -/
 theorem exists_keyGenWith (S : IndexedSignatureScheme) :
     ∃ (keyGenWith : ℕ → List Bool → List Bool × List Bool) (budget : ℕ → ℕ),
       ComputableInPolyTime (fun p : ℕ × List Bool => keyGenWith p.1 p.2)
-        (encPair encUnary encBits) (encPair encBits encBits) ∧
+        (encProd encUnary encBits) (encProd encBits encBits) ∧
       ComputableInPolyTime budget encUnary encUnary ∧
       (∀ n coins, keyGenWith n coins ∈ (ProbComp.eval (S.keyGen n)).support) ∧
       ∀ n length, budget n ≤ length →
@@ -110,7 +107,7 @@ theorem exists_signWith (S : IndexedSignatureScheme) :
     ∃ (signWith : List Bool × ℕ × List Bool → List Bool → List Bool)
       (budget : List Bool × ℕ × List Bool → ℕ),
       ComputableInPolyTime (fun p : (List Bool × ℕ × List Bool) × List Bool => signWith p.1 p.2)
-        (encPair encIndexedSignInput encBits) encBits ∧
+        (encProd encIndexedSignInput encBits) encBits ∧
       ComputableInPolyTime budget encIndexedSignInput encUnary ∧
       (∀ a coins,
         let (sk, u, msg) := a
@@ -121,33 +118,29 @@ theorem exists_signWith (S : IndexedSignatureScheme) :
           (BitString.uniformList length).map (signWith a) := by
   obtain ⟨c, d, evaluate, hpoly, hsupport, hlaw⟩ :=
     IsPPTOn.exists_total_seeded_evaluator S.sign_ppt
-  exact ⟨evaluate, fun a => c * ((encPair encBits (encPair encUnary encBits) a).length + 1) ^ d,
+  exact ⟨evaluate, fun a => c * ((encProd encBits (encProd encUnary encBits) a).length + 1) ^ d,
     hpoly, computableInPolyTime_coinBudget _ c d, hsupport, hlaw⟩
 
 /-- The seeded algorithms of any indexed scheme, read off its strict-PPT certificates. -/
 noncomputable def seeded (S : IndexedSignatureScheme) : S.Seeded :=
   let hk := S.exists_keyGenWith
-  let hk_spec := hk.choose_spec.choose_spec
-  let hk_rest := hk_spec.2
-  let hk_laws := hk_rest.2
+  let ⟨hkw_poly, hkb_poly, hkw_supp, hkw_eval⟩ := hk.choose_spec.choose_spec
   let hs := S.exists_signWith
-  let hs_spec := hs.choose_spec.choose_spec
-  let hs_rest := hs_spec.2
-  let hs_laws := hs_rest.2
+  let ⟨hsw_poly, hsb_poly, hsw_supp, hsw_eval⟩ := hs.choose_spec.choose_spec
   { keyGenWith := hk.choose
     keyGenBudget := hk.choose_spec.choose
     signWith := fun sk u msg coins => hs.choose (sk, u, msg) coins
     signBudget := fun sk u msg => hs.choose_spec.choose (sk, u, msg)
-    keyGenWith_polyTime := hk_spec.1
-    keyGenBudget_polyTime := hk_rest.1
-    keyGenWith_mem_support := hk_laws.1
-    eval_keyGen := hk_laws.2
-    signWith_polyTime := hs_spec.1
-    signBudget_polyTime := hs_rest.1
+    keyGenWith_polyTime := hkw_poly
+    keyGenBudget_polyTime := hkb_poly
+    keyGenWith_mem_support := hkw_supp
+    eval_keyGen := hkw_eval
+    signWith_polyTime := hsw_poly
+    signBudget_polyTime := hsb_poly
     signWith_mem_support := fun sk u msg coins =>
-      hs_laws.1 (sk, u, msg) coins
+      hsw_supp (sk, u, msg) coins
     eval_sign := fun sk u msg length h =>
-      hs_laws.2 (sk, u, msg) length h }
+      hsw_eval (sk, u, msg) length h }
 
 end IndexedSignatureScheme
 

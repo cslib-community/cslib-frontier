@@ -50,9 +50,8 @@ open Cslib.DataStructure.FusionTree
 /-- A nonempty valid tree's cached minimum is one of its actual leaf keys. -/
 theorem minimum_mem {B : ℕ} {t : Tree} (ht : Tree.Valid B t)
     (hne : t.keys ≠ []) : t.minimum ∈ t.keys := by
-  rw [Tree.minimum_eq_headD ht]
   obtain ⟨x, xs, hx⟩ := List.exists_cons_of_ne_nil hne
-  simp [hx]
+  simp [Tree.minimum_eq_headD ht, hx]
 
 private theorem minimum_fit {B w : ℕ} {t : Tree} (ht : Tree.Valid B t)
     (hb : ∀ x ∈ t.keys, Fits w x) : Fits w t.minimum := by
@@ -78,10 +77,9 @@ theorem childMinima_strictMono {B m : ℕ} {cs : List Tree}
     (hs : (FusionTree.Tree.node m cs).keys.Pairwise (· < ·)) :
     StrictMono (childMinima cs) := by
   simp only [Tree.keys] at hs
-  have hcross := (List.pairwise_flatMap.mp hs).2
-  intro i j hij
-  exact (List.pairwise_iff_getElem.mp hcross) i j i.isLt j.isLt hij _
-    (childMinima_mem ht i) _ (childMinima_mem ht j)
+  exact fun i j hij =>
+    List.pairwise_iff_getElem.mp (List.pairwise_flatMap.mp hs).2 i j i.isLt j.isLt hij _
+      (childMinima_mem ht i) _ (childMinima_mem ht j)
 
 /-- Every child minimum obeys the full-key bound on the leaves. -/
 theorem childMinima_fit {B w m : ℕ} {cs : List Tree}
@@ -93,25 +91,34 @@ theorem childMinima_fit {B w m : ℕ} {cs : List Tree}
 
 /-- Eligibility checks real width, occupancy, ordering and full-key bounds. Small-width
 binary nodes need no fusion parameters. -/
-def ParameterEligible (w : ℕ) (cs : List Tree) : Prop :=
-  9 ≤ Nat.log 2 w ∧ 2 ≤ cs.length ∧ cs.length ≤ branching w ∧
-    StrictMono (childMinima cs) ∧ ∀ i, Fits w (childMinima cs i)
+structure ParameterEligible (w : ℕ) (cs : List Tree) : Prop where
+  /-- Word width is large enough for fusion-node compression (`9 ≤ log₂ w`). -/
+  width : 9 ≤ Nat.log 2 w
+  /-- Internal nodes have at least two children. -/
+  two_le_length : 2 ≤ cs.length
+  /-- Child count fits the fusion branching factor. -/
+  length_le_branching : cs.length ≤ branching w
+  /-- Cached child minima are strictly increasing. -/
+  strictMono : StrictMono (childMinima cs)
+  /-- Every cached child minimum fits in a `w`-bit word. -/
+  fits : ∀ i, Fits w (childMinima cs i)
 
+open Classical in
 /-- One uniform static assignment for all trees. Leaves and ineligible nodes have fifteen
 zero parameter words. The remaining three header words are supplied by `encode`. -/
-noncomputable def parameterWords (w : ℕ) : Parameters := by
-  classical
-  exact fun t => match t with
-    | .leaf _ => fun _ => 0
-    | .node _ cs =>
-      if h : ParameterEligible w cs then
-        (NodeParameters.choose h.2.1 h.2.2.2.1 h.2.2.2.2 h.2.2.1 h.1).words
-      else fun _ => 0
+noncomputable def parameterWords (w : ℕ) : Parameters
+  | .leaf _ => fun _ => 0
+  | .node _ cs =>
+    if h : ParameterEligible w cs then
+      (NodeParameters.choose h.two_le_length h.strictMono h.fits
+        h.length_le_branching h.width).words
+    else fun _ => 0
 
 /-- Exact agreement with the chosen node witness, with no header-correctness hypothesis. -/
 theorem parameterWords_node {w m : ℕ} {cs : List Tree} (h : ParameterEligible w cs) :
     parameterWords w (.node m cs) =
-      (NodeParameters.choose h.2.1 h.2.2.2.1 h.2.2.2.2 h.2.2.1 h.1).words := by
+      (NodeParameters.choose h.two_le_length h.strictMono h.fits
+        h.length_le_branching h.width).words := by
   simp [parameterWords, h]
 
 /-- Leaves use no fusion parameters, including empty and singleton leaves. -/
@@ -121,7 +128,7 @@ theorem parameterWords_leaf (w : ℕ) (xs : List ℕ) :
 /-- Small-width internal nodes use no fusion parameters. -/
 theorem parameterWords_small {w : ℕ} (hw : ¬9 ≤ Nat.log 2 w) (m : ℕ) (cs : List Tree) :
     parameterWords w (.node m cs) = fun _ => 0 := by
-  simp [parameterWords, ParameterEligible, hw]
+  simp [parameterWords, show ¬ParameterEligible w cs from fun he => hw he.width]
 
 /-- All parameter words fit for every tree and width, independently of validity. -/
 theorem parameterWords_fit (w : ℕ) (t : Tree) (j : Fin 15) :
@@ -131,7 +138,8 @@ theorem parameterWords_fit (w : ℕ) (t : Tree) (j : Fin 15) :
   | node m cs =>
     by_cases h : ParameterEligible w cs
     · rw [parameterWords_node h]
-      exact NodeParameters.words_fit _ h.2.1 h.2.2.2.1 h.2.2.2.2 h.2.2.1 h.1 j
+      exact NodeParameters.words_fit _ h.two_le_length h.strictMono h.fits
+        h.length_le_branching h.width j
     · simpa only [parameterWords, dite_eq_right h] using fits_zero w
 
 /-- Every large-width valid ordered bounded node is eligible for actual preprocessing. -/
@@ -152,19 +160,11 @@ theorem preprocessed_contentFits {B w : ℕ} {t : Tree} (ht : Tree.Valid B t)
   | leaf xs => simpa only [ContentFits, Tree.keys] using hb
   | node m cs =>
     have hm := minimum_fit ht hb
-    simp only [Tree.Valid] at ht
-    simp only [Tree.keys] at hb
-    simp only [ContentFits]
-    refine ⟨hm, parameterWords_fit w (.node m cs), ?_⟩
-    intro u hu
-    exact preprocessed_contentFits (ht.2.2.2 u hu).1
-      (fun x hx => hb x (List.mem_flatMap.mpr ⟨u, hu, hx⟩))
+    simp only [Tree.Valid, Tree.keys, ContentFits] at ht hb ⊢
+    exact ⟨hm, parameterWords_fit w (.node m cs), fun u hu =>
+      preprocessed_contentFits (ht.2.2.2 u hu).1 fun x hx =>
+        hb x (List.mem_flatMap.mpr ⟨u, hu, hx⟩)⟩
 termination_by sizeOf t
-decreasing_by
-  have hlt := List.sizeOf_lt_of_mem hu
-  subst t
-  simp_wf
-  omega
 
 /-- The built tree has fitting actual preprocessing contents from full-key bounds alone. -/
 theorem preprocessed_contentFits_build (w : ℕ) (xs : List ℕ)

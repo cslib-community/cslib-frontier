@@ -35,11 +35,11 @@ At source modulus zero, the rational specification and the implementation both r
 @[fun_prop] theorem intBin_roundScale :
     ComputableInPolyTime
       (fun a : (ℕ × ℕ) × ℤ => round ((a.1.2 : ℚ) / a.1.1 * a.2))
-      (encPair (encPair encNat encNat) encIntBin) encIntBin := by
+      (encProd (encProd encNat encNat) encIntBin) encIntBin := by
   have h : ComputableInPolyTime
       (fun a : (ℕ × ℕ) × ℤ =>
         (2 * (a.1.2 : ℤ) * a.2 + a.1.1) / (2 * (a.1.1 : ℤ)))
-      (encPair (encPair encNat encNat) encIntBin) encIntBin := by fun_prop
+      (encProd (encProd encNat encNat) encIntBin) encIntBin := by fun_prop
   refine h.of_enc_eq fun a => congrArg encIntBin ?_
   rcases Nat.eq_zero_or_pos a.1.1 with hq | hq
   · simp [hq]
@@ -50,7 +50,7 @@ binary representative, returning a binary natural residue. The implementation is
 @[fun_prop] theorem modulusSwitchResidue :
     ComputableInPolyTime
       (fun a : (ℕ × ℕ) × ℤ => ZMod.modulusSwitchResidue a.1.1 a.1.2 a.2)
-      (encPair (encPair encNat encNat) encIntBin) encNat := by
+      (encProd (encProd encNat encNat) encIntBin) encNat := by
   unfold ZMod.modulusSwitchResidue
   fun_prop
 

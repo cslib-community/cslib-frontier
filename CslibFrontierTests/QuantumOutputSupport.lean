@@ -22,7 +22,7 @@ example : restorePositions [4, 1, 4] [true, false, true, false, false, true]
 
 -- A wire used only as a control is not a target; repeated targets appear once.
 private def controlCircuit : List GateCode :=
-  [(false, 3, [7]), (true, 3, []), (false, 1, [3])]
+  [⟨false, 3, [7]⟩, ⟨true, 3, []⟩, ⟨false, 1, [3]⟩]
 
 example : GateCode.targets controlCircuit = [3, 1] := by decide
 
@@ -30,7 +30,7 @@ example (input path : List Bool) :
     (pathRun controlCircuit input path).1.getD 7 false = input.getD 7 false :=
   getD_pathRun_of_not_mem_targets controlCircuit input path 7 (by decide)
 
-private def pairCircuit : List GateCode := [(true, 2, []), (false, 5, [2])]
+private def pairCircuit : List GateCode := [⟨true, 2, []⟩, ⟨false, 5, [2]⟩]
 
 private theorem pairCircuit_wellFormed : ∀ g ∈ pairCircuit, g.WellFormed 10 := by
   intro g hg

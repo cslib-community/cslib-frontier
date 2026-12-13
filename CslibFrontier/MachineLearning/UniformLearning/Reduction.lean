@@ -12,6 +12,7 @@ public import CslibFrontier.MachineLearning.UniformLearning.MembershipQuery
 import CslibFrontier.Computability.DecisionTree.Cost
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
@@ -120,13 +121,12 @@ theorem learns_reduce [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ
   set ok : Set (Ω × T) := {ω | uniformError f ((reduce A s post ω).eval f) ≤ ε}
   -- the first stage succeeds with probability at least `p`
   have hgood : p ≤ (μ.toOuterMeasure good).toReal := by
-    have hsum := PMF.toOuterMeasure_toReal_add_compl μ good
-    have hc : goodᶜ = {ω | ε' < uniformError (amp f) ((A ω).eval (amp f))} := by
-      ext ω
-      simp [good]
     have hbad : (μ.toOuterMeasure goodᶜ).toReal ≤ 1 - p := by
+      have hc : goodᶜ = {ω | ε' < uniformError (amp f) ((A ω).eval (amp f))} := Set.ext fun _ => by
+        simp [good]
       rw [hc]
       exact ENNReal.toReal_le_of_le_ofReal (by linarith) (learns_iff.1 hA (amp f) ⟨f, hf, rfl⟩)
+    rw [PMF.toOuterMeasure_toReal_compl] at hbad
     linarith
   -- from a good first stage, the post-processing succeeds with probability at least `ρ`
   have hstep : ∀ ω ∈ μ.support, ω ∈ good →
@@ -141,13 +141,10 @@ theorem learns_reduce [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ
     congr 3
     exact Finset.filter_congr fun τ _ => (hpre τ).symm
   have hmul := PMF.toOuterMeasure_bind_ge_mul μ _ good ok hρ hgood hstep
-  have hsum := PMF.toOuterMeasure_toReal_add_compl (reduceSeed μ T) ok
-  have hc : okᶜ = {ω | ε < uniformError f ((reduce A s post ω).eval f)} := by
-    ext ω
+  have hc : okᶜ = {ω | ε < uniformError f ((reduce A s post ω).eval f)} := Set.ext fun _ => by
     simp [ok]
-  rw [← hc, ← ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top _ _)]
-  refine ENNReal.ofReal_le_ofReal ?_
-  unfold reduceSeed at hsum ⊢
-  linarith
+  rw [← hc, ← ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top _ _),
+    PMF.toOuterMeasure_toReal_compl]
+  exact ENNReal.ofReal_le_ofReal (by unfold reduceSeed; linarith)
 
 end Cslib.MachineLearning.UniformLearning.QueryLearner

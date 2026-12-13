@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Pebbling.Basic
+import CslibFrontier.Foundations.Data.ENat.IInf
 
 /-!
 # The reversible pebble game
@@ -26,8 +27,8 @@ configuration, so this does not change which configurations are reachable.
 A vertex is *reversibly pebblable* with `s` pebbles if some run from the empty configuration that
 never holds more than `s` pebbles reaches a configuration containing it. It is *persistently*
 pebblable if the run can end holding the vertex alone, as when a reversible computation keeps its
-output and erases all its checkpoints. Both prices are the least such `s`, and `0` when no budget
-suffices, as for `blackPebblingPrice`.
+output and erases all its checkpoints. Both prices are the least such `s` in `ℕ∞`, and `⊤` when no
+budget suffices, as for `blackPebblingPrice`.
 
 ## Main definitions
 
@@ -101,15 +102,15 @@ configuration ends with `v` as the only pebble. -/
 @[expose] def PersistentReversiblePebblable (s : ℕ) (v : V) : Prop :=
   ∃ ms : List (Move V), (reversiblePebbleGame G s).MTr ∅ ms {v}
 
-/-- The reversible pebbling price of `v`: the least `s` such that `v` is reversibly pebblable with
-`s` pebbles, and `0` when no budget suffices. -/
-noncomputable def reversiblePebblingPrice (v : V) : ℕ :=
-  sInf {s | ReversiblePebblable G s v}
+/-- The reversible pebbling price of `v`: the least `s` in `ℕ∞` such that `v` is reversibly
+pebblable with `s` pebbles, and `⊤` when no budget suffices. -/
+noncomputable def reversiblePebblingPrice (v : V) : ℕ∞ :=
+  ⨅ s : {s : ℕ // ReversiblePebblable G s v}, (s.val : ℕ∞)
 
-/-- The persistent reversible pebbling price of `v`: the least `s` such that `v` is persistently
-reversibly pebblable with `s` pebbles, and `0` when no budget suffices. -/
-noncomputable def persistentReversiblePebblingPrice (v : V) : ℕ :=
-  sInf {s | PersistentReversiblePebblable G s v}
+/-- The persistent reversible pebbling price of `v`: the least `s` in `ℕ∞` such that `v` is
+persistently reversibly pebblable with `s` pebbles, and `⊤` when no budget suffices. -/
+noncomputable def persistentReversiblePebblingPrice (v : V) : ℕ∞ :=
+  ⨅ s : {s : ℕ // PersistentReversiblePebblable G s v}, (s.val : ℕ∞)
 
 end Game
 
@@ -131,11 +132,7 @@ theorem RevStep.blackStep {C D : Finset V} {m : Move V} (h : RevStep G C m D) :
 theorem RevStep.forall_adj_of_mem_iff {C D : Finset V} {m : Move V} (h : RevStep G C m D)
     {x : V} (hx : ¬ (x ∈ C ↔ x ∈ D)) : ∀ u, G.Adj u x → u ∈ C := by
   cases h with
-  | @place v _ h =>
-    by_cases hxv : x = v
-    · exact hxv ▸ h
-    · simp [hxv] at hx
-  | @remove v _ h =>
+  | @place v _ h | @remove v _ h =>
     by_cases hxv : x = v
     · exact hxv ▸ h
     · simp [hxv] at hx
@@ -145,14 +142,13 @@ theorem RevStep.swap (hG : ∀ v, ¬ G.Adj v v) {C D : Finset V} {m : Move V}
     (h : RevStep G C m D) : RevStep G D m.swap C := by
   cases h with
   | @place v hv h =>
-    have h' : ∀ u, G.Adj u v → u ∈ insert v C := fun u hu => Finset.mem_insert_of_mem (h u hu)
-    have := RevStep.remove (G := G) (Finset.mem_insert_self v C) h'
-    rwa [Finset.erase_insert hv] at this
+    simpa only [Move.swap, Finset.erase_insert hv] using
+      RevStep.remove (G := G) (Finset.mem_insert_self v C)
+        fun u hu => Finset.mem_insert_of_mem (h u hu)
   | @remove v hv h =>
-    have h' : ∀ u, G.Adj u v → u ∈ C.erase v := fun u hu =>
-      Finset.mem_erase.2 ⟨fun huv => hG v (huv ▸ hu), h u hu⟩
-    have := RevStep.place (G := G) (Finset.notMem_erase v C) h'
-    rwa [Finset.insert_erase hv] at this
+    simpa only [Move.swap, Finset.insert_erase hv] using
+      RevStep.place (G := G) (Finset.notMem_erase v C)
+        fun u hu => Finset.mem_erase.2 ⟨fun huv => hG u (huv ▸ hu), h u hu⟩
 
 /-- Restricting a move to a set of vertices closed under predecessors gives either a move or no
 change. -/
@@ -228,26 +224,49 @@ theorem ReversiblePebblable.blackPebblable {s : ℕ} {v : V} (h : ReversiblePebb
 
 theorem reversiblePebblingPrice_le {s : ℕ} {v : V} (h : ReversiblePebblable G s v) :
     reversiblePebblingPrice G v ≤ s :=
-  Nat.sInf_le h
+  ENat.iInf_subtype_natCast_le (d := fun s => s) h
 
-theorem reversiblePebblable_reversiblePebblingPrice {s : ℕ} {v : V}
-    (h : ReversiblePebblable G s v) : ReversiblePebblable G (reversiblePebblingPrice G v) v :=
-  Nat.sInf_mem (s := {s | ReversiblePebblable G s v}) ⟨s, h⟩
+theorem reversiblePebblingPrice_eq_top_iff {v : V} :
+    reversiblePebblingPrice G v = ⊤ ↔ ∀ s, ¬ ReversiblePebblable G s v := by
+  rw [← not_iff_not]
+  simpa only [reversiblePebblingPrice, not_forall, not_not] using
+    (ENat.iInf_subtype_natCast_ne_top_iff (P := fun s => ReversiblePebblable G s v)
+      (d := fun s => s))
+
+theorem reversiblePebblable_reversiblePebblingPrice {v : V}
+    (h : reversiblePebblingPrice G v ≠ ⊤) :
+    ReversiblePebblable G (reversiblePebblingPrice G v).toNat v := by
+  obtain ⟨s, hs, hmin⟩ := ENat.exists_eq_iInf_subtype_natCast (d := fun s => s)
+    ((ENat.iInf_subtype_natCast_ne_top_iff (d := fun s => s)).1 h)
+  change (s : ℕ∞) = reversiblePebblingPrice G v at hmin
+  rwa [← hmin, ENat.toNat_natCast]
 
 /-- The reversible price is `n` when `n` pebbles suffice and every successful budget is at least
 `n`. -/
 theorem reversiblePebblingPrice_eq {n : ℕ} {v : V} (h : ReversiblePebblable G n v)
     (hle : ∀ s, ReversiblePebblable G s v → n ≤ s) : reversiblePebblingPrice G v = n :=
-  le_antisymm (reversiblePebblingPrice_le h) (hle _ (reversiblePebblable_reversiblePebblingPrice h))
+  le_antisymm (reversiblePebblingPrice_le h)
+    ((ENat.le_iInf_subtype_natCast_iff (d := fun s => s)).2 fun _ hs =>
+      ENat.natCast_le_natCast.2 (hle _ hs))
 
 theorem persistentReversiblePebblingPrice_le {s : ℕ} {v : V}
     (h : PersistentReversiblePebblable G s v) : persistentReversiblePebblingPrice G v ≤ s :=
-  Nat.sInf_le h
+  ENat.iInf_subtype_natCast_le (d := fun s => s) h
 
-theorem persistentReversiblePebblable_persistentReversiblePebblingPrice {s : ℕ} {v : V}
-    (h : PersistentReversiblePebblable G s v) :
-    PersistentReversiblePebblable G (persistentReversiblePebblingPrice G v) v :=
-  Nat.sInf_mem (s := {s | PersistentReversiblePebblable G s v}) ⟨s, h⟩
+theorem persistentReversiblePebblingPrice_eq_top_iff {v : V} :
+    persistentReversiblePebblingPrice G v = ⊤ ↔ ∀ s, ¬ PersistentReversiblePebblable G s v := by
+  rw [← not_iff_not]
+  simpa only [persistentReversiblePebblingPrice, not_forall, not_not] using
+    (ENat.iInf_subtype_natCast_ne_top_iff (P := fun s => PersistentReversiblePebblable G s v)
+      (d := fun s => s))
+
+theorem persistentReversiblePebblable_persistentReversiblePebblingPrice {v : V}
+    (h : persistentReversiblePebblingPrice G v ≠ ⊤) :
+    PersistentReversiblePebblable G (persistentReversiblePebblingPrice G v).toNat v := by
+  obtain ⟨s, hs, hmin⟩ := ENat.exists_eq_iInf_subtype_natCast (d := fun s => s)
+    ((ENat.iInf_subtype_natCast_ne_top_iff (d := fun s => s)).1 h)
+  change (s : ℕ∞) = persistentReversiblePebblingPrice G v at hmin
+  rwa [← hmin, ENat.toNat_natCast]
 
 /-- The persistent reversible price is `n` when `n` pebbles suffice and every successful budget is
 at least `n`. -/
@@ -256,19 +275,20 @@ theorem persistentReversiblePebblingPrice_eq {n : ℕ} {v : V}
     (hle : ∀ s, PersistentReversiblePebblable G s v → n ≤ s) :
     persistentReversiblePebblingPrice G v = n :=
   le_antisymm (persistentReversiblePebblingPrice_le h)
-    (hle _ (persistentReversiblePebblable_persistentReversiblePebblingPrice h))
+    ((ENat.le_iInf_subtype_natCast_iff (d := fun s => s)).2 fun _ hs =>
+      ENat.natCast_le_natCast.2 (hle _ hs))
 
 /-- Reversible pebbling costs at least as much as black pebbling. -/
-theorem blackPebblingPrice_le_reversiblePebblingPrice {s : ℕ} {v : V}
-    (h : ReversiblePebblable G s v) : blackPebblingPrice G v ≤ reversiblePebblingPrice G v :=
-  blackPebblingPrice_le (reversiblePebblable_reversiblePebblingPrice h).blackPebblable
+theorem blackPebblingPrice_le_reversiblePebblingPrice {v : V} :
+    blackPebblingPrice G v ≤ reversiblePebblingPrice G v :=
+  (ENat.le_iInf_subtype_natCast_iff (d := fun s => s)).2 fun _ h =>
+    blackPebblingPrice_le h.blackPebblable
 
 /-- Ending with the vertex alone costs at least as much as visiting it. -/
-theorem reversiblePebblingPrice_le_persistentReversiblePebblingPrice {s : ℕ} {v : V}
-    (h : PersistentReversiblePebblable G s v) :
+theorem reversiblePebblingPrice_le_persistentReversiblePebblingPrice {v : V} :
     reversiblePebblingPrice G v ≤ persistentReversiblePebblingPrice G v :=
-  reversiblePebblingPrice_le
-    (persistentReversiblePebblable_persistentReversiblePebblingPrice h).reversiblePebblable
+  ENat.iInf_subtype_natCast_mono (d := fun s => s) fun _ =>
+    PersistentReversiblePebblable.reversiblePebblable
 
 end API
 

@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Orders
-public import CslibFrontier.Foundations.Algebra.GeometricTail
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Algebra.GeometricTail
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Sparse query bounds
@@ -73,14 +75,12 @@ theorem saving_le_one (m : ℕ) : saving m ≤ 1 :=
 
 /-- `2^{-m/9} · 2^{m/9} = 1`. -/
 theorem saving_mul_two_rpow (m : ℕ) : saving m * (2 : ℝ) ^ ((m : ℝ) / 9) = 1 := by
-  rw [saving, ← Real.rpow_add two_pos, show -(m : ℝ) / 9 + (m : ℝ) / 9 = 0 by ring, Real.rpow_zero]
+  real_log [saving]
 
 /-- Express `saving m` as the real power `D^(-1/18)` for `D = D m`. -/
 theorem saving_eq_D_rpow (m : ℕ) : saving m = (D m : ℝ) ^ (-(1 / 18 : ℝ)) := by
-  rw [saving, D_eq_two_pow, ← Real.rpow_natCast 2 (2 * m), ← Real.rpow_mul two_pos.le]
-  congr 1
-  push_cast
-  ring
+  rw [D_eq_two_pow]
+  real_log [saving]
 
 /-! ### The first inequality -/
 
@@ -104,18 +104,12 @@ theorem card_leaves_filter_order_le {L m : ℕ} (U : Finset (OutStr L))
   · -- There are only β_d leaves of order d in all.
     rcases U.eq_empty_or_nonempty with rfl | ⟨w₀, hw₀⟩
     · simp [leaves]
-    have hmL : m ≤ L := by
-      have h := card_le_univ (innerSetO w₀)
-      rwa [hU w₀ hw₀, Fintype.card_fin] at h
+    have hmL : m ≤ L := by simpa [hU w₀ hw₀] using card_le_univ (innerSetO w₀)
     rcases le_or_gt d m with hd | hd
     · rw [← card_filter_order_eq hmL d hd]
       exact card_le_card (filter_subset_filter _ (subset_univ _))
     · -- No leaf has an order above m.
-      have hempty : ((leaves U).filter fun τ => order m τ = d) = ∅ := by
-        refine filter_false_of_mem fun τ _ h => ?_
-        have hle := order_le m τ
-        omega
-      rw [hempty]
+      rw [filter_false_of_mem fun τ _ h => by have := order_le m τ; omega]
       exact Nat.zero_le _
 
 /-- Bound the cardinality of `leaves U` by summing the smaller of the per-output bound and the
@@ -125,21 +119,18 @@ theorem card_leaves_le_sum_min {L m : ℕ} (U : Finset (OutStr L))
     (hU : ∀ w ∈ U, (innerSetO w).card = m) :
     (leaves U).card ≤ ∑ d ∈ range (m + 1), min (U.card * alpha m d) (beta L m d) := by
   -- Every leaf of `leaves(U)` has an order between 0 and m.
-  have hord : ∀ τ ∈ leaves U, 0 ≤ order m τ := by
-    intro τ hτ
-    obtain ⟨w, hw, hc⟩ := mem_leaves.mp hτ
-    exact order_nonneg (hU w hw) hc
-  have hmaps : ∀ τ ∈ leaves U, (order m τ).toNat ∈ range (m + 1) := by
-    intro τ _
-    have hle := order_le m τ
-    rw [mem_range]
-    omega
+  have hord (τ : Leaf L) (hτ : τ ∈ leaves U) : 0 ≤ order m τ :=
+    let ⟨w, hw, hc⟩ := mem_leaves.mp hτ
+    order_nonneg (hU w hw) hc
+  have hmaps (τ : Leaf L) (_ : τ ∈ leaves U) : (order m τ).toNat ∈ range (m + 1) := by
+    have := order_le m τ
+    exact mem_range.mpr (by omega)
   -- Sum the smaller of the two bounds over the orders.
   rw [card_eq_sum_card_fiberwise hmaps]
-  refine sum_le_sum fun d _ => le_trans ?_ (card_leaves_filter_order_le U hU d)
-  refine card_le_card fun τ hτ => ?_
+  refine sum_le_sum fun d _ => (card_le_card fun τ hτ => ?_).trans
+    (card_leaves_filter_order_le U hU d)
   obtain ⟨hτU, hτd⟩ := mem_filter.mp hτ
-  have hnonneg := hord τ hτU
+  have := hord τ hτU
   exact mem_filter.mpr ⟨hτU, by omega⟩
 
 /-! ### The second inequality -/
@@ -147,10 +138,8 @@ theorem card_leaves_le_sum_min {L m : ℕ} (U : Finset (OutStr L))
 /-- Equation (5) over the reals: `β_d ≤ M 2^{-d}` for `0 ≤ d ≤ m` and `L = 19m`. -/
 private theorem beta_le_M_mul (m d : ℕ) (hd : d ≤ m) :
     (beta (19 * m) m d : ℝ) ≤ (M (19 * m) m : ℝ) * (1 / 2 : ℝ) ^ d := by
-  have h : (2 : ℝ) ^ d * (beta (19 * m) m d : ℝ) ≤ (M (19 * m) m : ℝ) := by
-    exact_mod_cast two_pow_mul_beta_le m d hd
   rw [one_div, inv_pow, ← div_eq_mul_inv, le_div_iff₀ (by positivity)]
-  linarith
+  cast_linarith only [two_pow_mul_beta_le m d hd]
 
 /-- By (5), the orders `d ≥ a` contribute `∑ β_d ≤ M ∑_{d ≥ a} 2^{-d} < 2 · 2^{-a} M`. -/
 private theorem sum_beta_lt_of_subset (m a : ℕ) (s : Finset ℕ) (hs : s ⊆ Ico a (m + 1)) :
@@ -175,19 +164,12 @@ theorem sum_beta_large_orders_lt (m : ℕ) :
     ((∑ d ∈ (range (m + 1)).filter (fun d => m < 9 * d), beta (19 * m) m d : ℕ) : ℝ)
       < 2 * saving m * (M (19 * m) m : ℝ) := by
   -- The orders d > m/9 are the orders d ≥ ⌊m/9⌋ + 1.
-  have hs : (range (m + 1)).filter (fun d => m < 9 * d) ⊆ Ico (m / 9 + 1) (m + 1) := by
-    intro d hd
-    obtain ⟨hdm, hd9⟩ := mem_filter.mp hd
-    rw [mem_range] at hdm
-    rw [mem_Ico]
-    omega
+  have hs : (range (m + 1)).filter (fun d => m < 9 * d) ⊆ Ico (m / 9 + 1) (m + 1) := fun d hd => by
+    simp only [mem_filter, mem_range, mem_Ico] at hd ⊢; omega
   refine (sum_beta_lt_of_subset m (m / 9 + 1) _ hs).trans_le ?_
   have hpow : (1 / 2 : ℝ) ^ (m / 9 + 1) ≤ saving m := by
-    have hfloor : (m : ℝ) ≤ 9 * ((m / 9 + 1 : ℕ) : ℝ) := by
-      exact_mod_cast (by omega : m ≤ 9 * (m / 9 + 1))
-    rw [show (1 / 2 : ℝ) ^ (m / 9 + 1) = (2 : ℝ) ^ (-((m / 9 + 1 : ℕ) : ℝ)) by
-      rw [Real.rpow_neg (by norm_num), Real.rpow_natCast, one_div, inv_pow]]
-    exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
+    real_log [saving, show (m : ℝ) ≤ 9 * ((m / 9 + 1 : ℕ) : ℝ) by
+      exact_mod_cast (show m ≤ 9 * (m / 9 + 1) by omega)]
   -- Multiply `hpow` by `2` and by `M`.
   gcongr
 
@@ -197,10 +179,8 @@ side a term of the expansion of `(1/8 + 1)^m`. -/
 private theorem alpha_le (m d : ℕ) (hd : 9 * d ≤ m) :
     (alpha m d : ℝ)
       ≤ (72 : ℝ) ^ ((m : ℝ) / 9) * ((1 / 8 : ℝ) ^ d * 1 ^ (m - d) * (m.choose d : ℝ)) := by
-  have hd' : (9 : ℝ) * d ≤ m := by exact_mod_cast hd
   have hpow : (72 : ℝ) ^ d ≤ (72 : ℝ) ^ ((m : ℝ) / 9) := by
-    rw [← Real.rpow_natCast (72 : ℝ) d]
-    exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
+    real_log [show (9 * d : ℝ) ≤ m by exact_mod_cast hd]
   calc (alpha m d : ℝ) = (72 : ℝ) ^ d * ((1 / 8 : ℝ) ^ d * 1 ^ (m - d) * (m.choose d : ℝ)) := by
         rw [alpha, one_pow, mul_one, ← mul_assoc, ← mul_pow]
         push_cast
@@ -230,35 +210,16 @@ the stated positivity hypothesis. -/
 theorem sum_alpha_small_orders_lt (m : ℕ) (hm : 1 ≤ m) :
     ((∑ d ∈ (range (m + 1)).filter (fun d => 9 * d ≤ m), alpha m d : ℕ) : ℝ)
       < (2 : ℝ) ^ m * saving m := by
-  have hm9 : (0 : ℝ) < (m : ℝ) / 9 := by
-    have : (0 : ℝ) < (m : ℝ) := by exact_mod_cast hm
-    positivity
+  have hm0 : (0 : ℝ) < m := by exact_mod_cast hm
   refine (sum_alpha_small_orders_le_aux m).trans_lt ?_
-  -- 72^{m/9} (9/8)^m = (72 · (9/8)^9)^{m/9}
-  have hleft : (72 : ℝ) ^ ((m : ℝ) / 9) * (9 / 8 : ℝ) ^ m
-      = (72 * (9 / 8 : ℝ) ^ 9) ^ ((m : ℝ) / 9) := by
-    rw [Real.mul_rpow (by norm_num) (by positivity), ← Real.rpow_natCast (9 / 8 : ℝ) 9,
-      ← Real.rpow_mul (by norm_num), ← Real.rpow_natCast (9 / 8 : ℝ) m]
-    congr 2
-    push_cast
-    ring
-  -- 256^{m/9} = 2^m · 2^{-m/9}
-  have hright : (256 : ℝ) ^ ((m : ℝ) / 9) = (2 : ℝ) ^ m * saving m := by
-    rw [saving, show (256 : ℝ) = (2 : ℝ) ^ ((8 : ℕ) : ℝ) by rw [Real.rpow_natCast]; norm_num,
-      ← Real.rpow_mul (by norm_num), ← Real.rpow_natCast (2 : ℝ) m, ← Real.rpow_add (by norm_num)]
-    congr 1
-    push_cast
-    ring
-  rw [hleft, ← hright]
-  -- `72 · (9/8)^9 < 208 < 256`.
-  exact Real.rpow_lt_rpow (by positivity) (by norm_num) hm9
+  real_log [saving, show (72 : ℝ) * (9 / 8 : ℝ) ^ (9 : ℕ) < 256 by norm_num]
 
 /-- The bound of `sum_alpha_small_orders_lt` with `≤`, which also holds for `m = 0`. -/
 private theorem sum_alpha_small_orders_le (m : ℕ) :
     ((∑ d ∈ (range (m + 1)).filter (fun d => 9 * d ≤ m), alpha m d : ℕ) : ℝ)
       ≤ (2 : ℝ) ^ m * saving m := by
   rcases Nat.eq_zero_or_pos m with rfl | hm
-  · simp [alpha, saving]
+  · simp [alpha, saving, Finset.filter_singleton]
   · exact (sum_alpha_small_orders_lt m hm).le
 
 /-- Split the order sum at `m / 9`, applying the query-dependent estimate below the cutoff

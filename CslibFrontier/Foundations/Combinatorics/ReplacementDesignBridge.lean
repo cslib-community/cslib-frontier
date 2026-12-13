@@ -10,9 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.ReplacementCounting
 public import CslibFrontier.Foundations.LinearAlgebra.ReplacementDesign
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
+import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -39,13 +41,14 @@ This module bridges the two layers without introducing a third intermediate inte
    - Variable groups `varGroup t v = D.varAssign v t` have group sets `varGroup D.varAssign t g` of
      cardinality at most `2 * n / r`.
    - Each group `(t, g)` has `D.h * #(measurementIndices Q r A₀ R)` integer measurement rows formed
-     by restricting the columns of `varMeasurementMatrix Q r A₀ R ℤ D.place (scopeVarOf scope)` to
+     by restricting the columns of `varMeasurementMatrix Q r A₀ R ℤ D.place ScopeIncidence.var` to
      `varGroup D.varAssign t g`, preserving the row `ℓ₁`-bound `≤ r ^ (2 * Q)`, total row bound
      `≤ 2 * τ * n`, and off-group kernel annihilation at `nodePoint t`.
    - Replacement polynomial rows
-     `(f, v) ↦ varReplacementRow Q r A₀ R D.place (scopeVarOf scope) ⟨f, v⟩` have degree at most
-     `R - 1 ≤ R`, evaluate to `δ_{v.1}` at `T = 0`, and retain the explicit cleared-denominator
-     identity and `ℓ₁` coefficient norm bound of Lemma 4.6 (`commonDenom Q R = (R - 1)! * Q!`).
+     `(f, v) ↦ varReplacementRow Q r A₀ R D.place ScopeIncidence.var ⟨f, v.val, v.property⟩` have
+     degree at most `R - 1 ≤ R`, evaluate to `δ_{v.1}` at `T = 0`, and retain the explicit
+     cleared-denominator identity and `ℓ₁` coefficient norm bound of Lemma 4.6
+     (`commonDenom Q R = (R - 1)! * Q!`).
 
 2. **Three-term exponential domain-examination bound (Section 3.5, eq. (3.16), p. 26):**
    `Cslib.ReplacementCounting.threeTermExponent r Q R D τ` defines the three-term counting-cost rate
@@ -61,7 +64,12 @@ This module bridges the two layers without introducing a third intermediate inte
    induced `D.toCountingDesign` satisfies Proposition 3.4's Hermite jet recovery, restricted-slice
    measurement-fiber factorization, and exponential domain-examination bounds while preserving all
    Lemma 4.5–4.7 incidence, copy, denominator, and coefficient-norm bounds.
-   Formal bit-length and native runtime-cost bounds remain separate.
+   Executable Lemma 4.6 bit-length bounds and polynomial-time Lemma 4.7 builder certificates live
+   in `CslibFrontier.Computability.PolyTime.LinearAlgebra.ExchangeReplacement` and
+   `CslibFrontier.Computability.PolyTime.LinearAlgebra.ReplacementDesignBuilder`, and native
+   multi-tape Turing machine time/workspace bounds for the counting pipeline live in
+   `CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceCounter` and
+   `CslibFrontier.Computability.Complexity.FineGrained.CountingNativeEndpoint`.
 
 ## Main definitions
 
@@ -110,7 +118,7 @@ variable {Q r A₀ R n : ℕ}
 /-- The 1-based integer evaluation node `t.1 + 1 ∈ {1, …, Q}` associated to `t : Fin Q`
 ([OpenAI2026ETH], Definition 3.1 and Section 4.3, pp. 21, 29). -/
 def nodeInt {Q : ℕ} (t : Fin Q) : ℤ :=
-  (t.1 : ℤ) + 1
+  (t.val : ℤ) + 1
 
 /-- Casting `nodeInt t` to `ℚ` recovers `nodePoint t`. -/
 @[simp]
@@ -128,10 +136,7 @@ theorem nodeInt_ne_zero {Q : ℕ} (t : Fin Q) : nodeInt t ≠ 0 :=
 
 /-- `nodeInt : Fin Q → ℤ` is injective. -/
 theorem nodeInt_injective (Q : ℕ) : Function.Injective (nodeInt (Q := Q)) := by
-  intro t₁ t₂ h
-  apply Fin.ext
-  unfold nodeInt at h
-  omega
+  fin_index [nodeInt]
 
 /-- Canonical equivalence indexing the `h * #(measurementIndices Q r A₀ R)` rows of the
 pulled-back measurement matrix `varMeasurementMatrix` by
@@ -155,13 +160,13 @@ variable {F : Type*} [Fintype F] {scope : F → Finset (Fin n)} {τ : ℚ}
   (D : ReplacementDesign scope Q r A₀ R τ)
 
 /-- The integer measurement matrix `C_{t,g}` on group `g` at node `t`, obtained by restricting
-`varMeasurementMatrix Q r A₀ R ℤ D.place (scopeVarOf scope)` to columns `v` with
+`varMeasurementMatrix Q r A₀ R ℤ D.place ScopeIncidence.var` to columns `v` with
 `D.varAssign v t = g` and extending by `0` outside `varGroup D.varAssign t g`
 ([OpenAI2026ETH], Definition 3.1(3) and equation (4.15), pp. 22, 32). -/
 def groupMeasurementRow (t : Fin Q) (g : Fin r)
     (k : Fin (D.h * #(measurementIndices Q r A₀ R))) (v : Fin n) : ℤ :=
   if D.varAssign v t = g then
-    varMeasurementMatrix Q r A₀ R ℤ D.place (scopeVarOf scope)
+    varMeasurementMatrix Q r A₀ R ℤ D.place ScopeIncidence.var
       (measurementRowEquiv Q r A₀ R D.h k) v
   else 0
 
@@ -176,7 +181,7 @@ theorem groupMeasurementRow_of_ne (t : Fin Q) (g : Fin r)
 theorem groupMeasurementRow_of_eq (t : Fin Q) (g : Fin r)
     (k : Fin (D.h * #(measurementIndices Q r A₀ R))) {v : Fin n} (hv : D.varAssign v t = g) :
     D.groupMeasurementRow t g k v =
-      varMeasurementMatrix Q r A₀ R ℤ D.place (scopeVarOf scope)
+      varMeasurementMatrix Q r A₀ R ℤ D.place ScopeIncidence.var
         (measurementRowEquiv Q r A₀ R D.h k) v := by
   simp only [groupMeasurementRow, hv, ↓reduceIte]
 
@@ -187,7 +192,7 @@ theorem sum_natAbs_groupMeasurementRow_le (t : Fin Q) (g : Fin r)
   let p := measurementRowEquiv Q r A₀ R D.h k
   have hle_pt : ∀ v : Fin n,
       (D.groupMeasurementRow t g k v).natAbs ≤
-        (varMeasurementMatrix Q r A₀ R ℤ D.place (scopeVarOf scope) p v).natAbs := by
+        (varMeasurementMatrix Q r A₀ R ℤ D.place ScopeIncidence.var p v).natAbs := by
     intro v
     unfold groupMeasurementRow
     split_ifs
@@ -195,11 +200,11 @@ theorem sum_natAbs_groupMeasurementRow_le (t : Fin Q) (g : Fin r)
     · exact Nat.zero_le _
   have hsum_le :
       (∑ v : Fin n, (D.groupMeasurementRow t g k v).natAbs) ≤
-        ∑ v : Fin n, (varMeasurementMatrix Q r A₀ R ℤ D.place (scopeVarOf scope) p v).natAbs :=
+        ∑ v : Fin n, (varMeasurementMatrix Q r A₀ R ℤ D.place ScopeIncidence.var p v).natAbs :=
     sum_le_sum fun v _ => hle_pt v
   have hcast :
       ((∑ v : Fin n,
-          (varMeasurementMatrix Q r A₀ R ℤ D.place (scopeVarOf scope) p v).natAbs : ℕ) : ℤ) ≤
+          (varMeasurementMatrix Q r A₀ R ℤ D.place ScopeIncidence.var p v).natAbs : ℕ) : ℤ) ≤
         (r ^ (2 * Q) : ℤ) := by
     rw [Nat.cast_sum]
     simpa only [Int.natCast_natAbs] using D.sum_abs_measurement_row_le p
@@ -207,12 +212,12 @@ theorem sum_natAbs_groupMeasurementRow_le (t : Fin Q) (g : Fin r)
 
 /-- When `ξ : Fin n → ℚ` vanishes outside `varGroup D.varAssign t g`, pairing `ξ` with row `k` of
 `D.groupMeasurementRow t g` equals row `measurementRowEquiv Q r A₀ R D.h k` of
-`(varMeasurementMatrix Q r A₀ R ℚ D.place (scopeVarOf scope)).mulVec ξ`. -/
+`(varMeasurementMatrix Q r A₀ R ℚ D.place ScopeIncidence.var).mulVec ξ`. -/
 theorem sum_groupMeasurementRow_mul_eq_mulVec (t : Fin Q) (g : Fin r)
     (k : Fin (D.h * #(measurementIndices Q r A₀ R))) {ξ : Fin n → ℚ}
     (hsupp : ∀ v : Fin n, D.varAssign v t ≠ g → ξ v = 0) :
     (∑ v : Fin n, (D.groupMeasurementRow t g k v : ℚ) * ξ v) =
-      (varMeasurementMatrix Q r A₀ R ℚ D.place (scopeVarOf scope)).mulVec ξ
+      (varMeasurementMatrix Q r A₀ R ℚ D.place ScopeIncidence.var).mulVec ξ
         (measurementRowEquiv Q r A₀ R D.h k) := by
   simp only [Matrix.mulVec, dotProduct]
   refine sum_congr rfl fun v _ => ?_
@@ -228,7 +233,7 @@ theorem sum_groupMeasurementRow_mul_eq_mulVec (t : Fin Q) (g : Fin r)
 def toCountingDesign (s : Finset F) (hr : 2 ≤ r) (hR : 1 ≤ R) (hRQ : R < Q)
     (hτ_pos : 0 < τ) (hτ_le : τ ≤ 1 / 2) :
     Cslib.ReplacementCounting.Design (Fin n) s (fun f => {v : Fin n // v ∈ scope f})
-      (fun _ v => v.1) r Q R (r ^ (2 * Q)) (τ : ℝ) where
+      (fun _ v => v.val) r Q R (r ^ (2 * Q)) (τ : ℝ) where
   two_le_r := hr
   one_le_D := Nat.one_le_pow (2 * Q) r (by omega)
   one_le_R := hR
@@ -258,19 +263,19 @@ def toCountingDesign (s : Finset F) (hr : 2 ≤ r) (hR : 1 ≤ R) (hRQ : R < Q)
   matrix := D.groupMeasurementRow
   matrix_support t g k v hv := D.groupMeasurementRow_of_ne t g k hv
   row_l1_le t g k := D.sum_natAbs_groupMeasurementRow_le t g k
-  row f v i := varReplacementRow Q r A₀ R D.place (scopeVarOf scope) ⟨f, v⟩ i
+  row f v i := varReplacementRow Q r A₀ R D.place ScopeIncidence.var ⟨f, v.val, v.property⟩ i
   row_eval_zero f _ v i := by
-    rw [D.eval_replacementRow_zero ⟨f, v⟩ i]
-    simp only [scopeVarOf, eq_comm]
+    rw [D.eval_replacementRow_zero ⟨f, v.val, v.property⟩ i]
+    simp only [eq_comm]
   row_natDegree_le f _ v i :=
-    (D.natDegree_replacementRow_le ⟨f, v⟩ i).trans (Nat.sub_le R 1)
+    (D.natDegree_replacementRow_le ⟨f, v.val, v.property⟩ i).trans (Nat.sub_le R 1)
   kernel_zero t f _ v g hg ξ hsupp hker := by
     have hsupp' : ∀ i ∉ varGroup D.varAssign t g, ξ i = 0 := by
       intro i hi
       rw [mem_varGroup] at hi
       exact hsupp i hi
     have hmulVec :
-        (varMeasurementMatrix Q r A₀ R ℚ D.place (scopeVarOf scope)).mulVec ξ = 0 := by
+        (varMeasurementMatrix Q r A₀ R ℚ D.place ScopeIncidence.var).mulVec ξ = 0 := by
       ext p
       let k := (measurementRowEquiv Q r A₀ R D.h).symm p
       have hk : measurementRowEquiv Q r A₀ R D.h k = p :=
@@ -278,7 +283,8 @@ def toCountingDesign (s : Finset F) (hr : 2 ≤ r) (hR : 1 ≤ R) (hRQ : R < Q)
       rw [← hk, ← D.sum_groupMeasurementRow_mul_eq_mulVec t g k hsupp]
       exact hker k
     simpa only [cast_nodeInt_rat, evalVarReplacementRow] using
-      D.evalReplacementRow_nodePoint_eq_zero_of_kernel ⟨f, v⟩ t g hg ξ hsupp' hmulVec
+      D.evalReplacementRow_nodePoint_eq_zero_of_kernel ⟨f, v.val, v.property⟩ t g hg ξ hsupp'
+        hmulVec
 
 @[simp]
 theorem toCountingDesign_nodes (s : Finset F) (hr : 2 ≤ r) (hR : 1 ≤ R) (hRQ : R < Q)
@@ -327,7 +333,7 @@ theorem toCountingDesign_matrix (s : Finset F) (hr : 2 ≤ r) (hR : 1 ≤ R) (hR
 theorem toCountingDesign_row (s : Finset F) (hr : 2 ≤ r) (hR : 1 ≤ R) (hRQ : R < Q)
     (hτ_pos : 0 < τ) (hτ_le : τ ≤ 1 / 2) (f : F) (v : {v : Fin n // v ∈ scope f}) (i : Fin n) :
     (D.toCountingDesign s hr hR hRQ hτ_pos hτ_le).row f v i =
-      varReplacementRow Q r A₀ R D.place (scopeVarOf scope) ⟨f, v⟩ i :=
+      varReplacementRow Q r A₀ R D.place ScopeIncidence.var ⟨f, v.val, v.property⟩ i :=
   rfl
 
 /-- Evaluating `(D.toCountingDesign ...).evalRowRat t f v x` agrees with
@@ -336,7 +342,8 @@ theorem toCountingDesign_evalRowRat (s : Finset F) (hr : 2 ≤ r) (hR : 1 ≤ R)
     (hτ_pos : 0 < τ) (hτ_le : τ ≤ 1 / 2) (t : Fin Q) (f : F) (v : {v : Fin n // v ∈ scope f})
     (x : Fin n → ℚ) :
     (D.toCountingDesign s hr hR hRQ hτ_pos hτ_le).evalRowRat t f v x =
-      evalVarReplacementRow Q r A₀ R D.place (scopeVarOf scope) ⟨f, v⟩ (nodePoint t) x := by
+      evalVarReplacementRow Q r A₀ R D.place ScopeIncidence.var ⟨f, v.val, v.property⟩
+        (nodePoint t) x := by
   simp only [Cslib.ReplacementCounting.Design.evalRowRat, toCountingDesign_row,
     toCountingDesign_nodes, cast_nodeInt_rat, evalVarReplacementRow]
 
@@ -346,7 +353,7 @@ theorem toCountingDesign_row_natDegree_le_pred (s : Finset F) (hr : 2 ≤ r) (hR
     (hRQ : R < Q) (hτ_pos : 0 < τ) (hτ_le : τ ≤ 1 / 2) (f : F) (v : {v : Fin n // v ∈ scope f})
     (i : Fin n) :
     ((D.toCountingDesign s hr hR hRQ hτ_pos hτ_le).row f v i).natDegree ≤ R - 1 :=
-  D.natDegree_replacementRow_le ⟨f, v⟩ i
+  D.natDegree_replacementRow_le ⟨f, v.val, v.property⟩ i
 
 /-- Consequently, `((D.toCountingDesign ...).targetPoly Φ).natDegree ≤ d * (R - 1)` whenever
 `(liftedFactorProduct s Φ).totalDegree ≤ d`. -/
@@ -363,14 +370,15 @@ theorem toCountingDesign_natDegree_targetPoly_le_mul_pred {A : Type*} [CommRing 
 
 /-- **Lemma 4.6 common-denominator clearing on `D.toCountingDesign`** (p. 33): multiplying
 `(D.toCountingDesign ...).row f v i` by `commonDenom Q R = (R - 1)! * Q!` yields the integer
-polynomial `varReplacementRowScaledInt Q r A₀ R D.place (scopeVarOf scope) ⟨f, v⟩ i`. -/
+polynomial
+`varReplacementRowScaledInt Q r A₀ R D.place ScopeIncidence.var ⟨f, v.val, v.property⟩ i`. -/
 theorem toCountingDesign_map_replacementRowScaledInt (s : Finset F) (hr : 2 ≤ r) (hR : 1 ≤ R)
     (hRQ : R < Q) (hτ_pos : 0 < τ) (hτ_le : τ ≤ 1 / 2) (f : F) (v : {v : Fin n // v ∈ scope f})
     (i : Fin n) :
-    (varReplacementRowScaledInt Q r A₀ R D.place (scopeVarOf scope) ⟨f, v⟩ i).map
+    (varReplacementRowScaledInt Q r A₀ R D.place ScopeIncidence.var ⟨f, v.val, v.property⟩ i).map
         (Int.castRingHom ℚ) =
       (commonDenom Q R : ℚ) • (D.toCountingDesign s hr hR hRQ hτ_pos hτ_le).row f v i :=
-  D.map_replacementRowScaledInt ⟨f, v⟩ i
+  D.map_replacementRowScaledInt ⟨f, v.val, v.property⟩ i
 
 /-- **Lemma 4.6 cleared-row `ℓ₁` coefficient norm bound on `D.toCountingDesign`** (p. 33): the
 sum of `coeffNorm1` across all `n` entries of the cleared integer row for `(f, v)` is at most
@@ -378,9 +386,10 @@ sum of `coeffNorm1` across all `n` entries of the cleared integer row for `(f, v
 theorem toCountingDesign_sum_coeffNorm1_le (f : F)
     (v : {v : Fin n // v ∈ scope f}) :
     (∑ i : Fin n,
-      ((varReplacementRowScaledInt Q r A₀ R D.place (scopeVarOf scope) ⟨f, v⟩ i).coeffNorm1 : ℤ)) ≤
+      ((varReplacementRowScaledInt Q r A₀ R D.place ScopeIncidence.var
+        ⟨f, v.val, v.property⟩ i).coeffNorm1 : ℤ)) ≤
       (commonDenom Q R : ℤ) * (1 + (1 + 2 ^ Q) * (R : ℤ) * (4 * (Q : ℤ)) ^ (R - 1)) :=
-  D.sum_coeffNorm1_replacementRowScaledInt_le ⟨f, v⟩
+  D.sum_coeffNorm1_replacementRowScaledInt_le ⟨f, v.val, v.property⟩
 
 end ReplacementDesign
 
@@ -404,14 +413,8 @@ theorem one_le_two_mul_log_two_mul_div {R Q : ℕ} (hR : 1 ≤ R) (hRQ : R ≤ Q
     1 ≤ 2 * Real.log (2 * (Q : ℝ) / R) := by
   have hR_pos : (0 : ℝ) < R := by exact_mod_cast hR
   have hRQ_real : (R : ℝ) ≤ Q := by exact_mod_cast hRQ
-  have h2_le : (2 : ℝ) ≤ 2 * (Q : ℝ) / R := by
-    rw [le_div_iff₀ hR_pos]
-    linarith
-  have hhalf_le_log2 : (1 : ℝ) - 2⁻¹ ≤ Real.log 2 :=
-    Real.one_sub_inv_le_log_of_pos zero_lt_two
-  have hlog2_le : Real.log 2 ≤ Real.log (2 * (Q : ℝ) / R) :=
-    Real.log_le_log zero_lt_two h2_le
-  linarith
+  have hhalf_le_log2 := Real.one_sub_inv_le_log_of_pos zero_lt_two
+  real_log [hRQ_real]
 
 /-- For `1 ≤ R ≤ Q` and `(q : ℝ) ≤ c * n * (R / Q)`, `subsetPairCount n q` is bounded by
 `exp ((c + 4) * n * ((R / Q) * log (2 Q / R)))` ([OpenAI2026ETH], Section 3.5, p. 26). -/
@@ -423,49 +426,15 @@ theorem subsetPairCount_le_exp_mul_log_ratio {R Q n q : ℕ} {c : ℝ}
   have hR_pos : (0 : ℝ) < R := by exact_mod_cast hR
   have hQ_pos : (0 : ℝ) < Q := by exact_mod_cast hR.trans hRQ
   have hRQ_real : (R : ℝ) ≤ Q := by exact_mod_cast hRQ
-  have hratio_pos : 0 < 2 * (Q : ℝ) / R := by positivity
-  have hlog_nonneg : 0 ≤ Real.log (2 * (Q : ℝ) / R) := by
-    refine Real.log_nonneg ((one_le_div hR_pos).mpr ?_)
-    linarith
-  have hpow_q : ((Q : ℝ) / R) ^ q ≤ Real.exp (c * (n : ℝ) * ((R : ℝ) / Q *
-      Real.log (2 * (Q : ℝ) / R))) := by
-    have hle_two : (Q : ℝ) / R ≤ 2 * (Q : ℝ) / R := by
-      refine div_le_div_of_nonneg_right ?_ hR_pos.le
-      linarith
-    calc ((Q : ℝ) / R) ^ q
-        ≤ (2 * (Q : ℝ) / R) ^ q := pow_le_pow_left₀ (by positivity) hle_two q
-      _ = Real.exp ((q : ℝ) * Real.log (2 * (Q : ℝ) / R)) := by
-          rw [← Real.rpow_natCast, Real.rpow_def_of_pos hratio_pos, mul_comm]
-      _ ≤ Real.exp (c * (n : ℝ) * ((R : ℝ) / Q * Real.log (2 * (Q : ℝ) / R))) := by
-          refine Real.exp_le_exp.mpr ?_
-          calc (q : ℝ) * Real.log (2 * (Q : ℝ) / R)
-              ≤ (c * (n : ℝ) * ((R : ℝ) / Q)) * Real.log (2 * (Q : ℝ) / R) :=
-                mul_le_mul_of_nonneg_right hq hlog_nonneg
-            _ = c * (n : ℝ) * ((R : ℝ) / Q * Real.log (2 * (Q : ℝ) / R)) := by ring
-  have hpow_n : (1 + 2 * ((R : ℝ) / Q)) ^ n ≤
-      Real.exp (4 * (n : ℝ) * ((R : ℝ) / Q * Real.log (2 * (Q : ℝ) / R))) := by
-    have h1 : 1 + 2 * ((R : ℝ) / Q) ≤ Real.exp (2 * ((R : ℝ) / Q)) := by
-      linarith [Real.add_one_le_exp (2 * ((R : ℝ) / Q))]
-    have hlog_one := one_le_two_mul_log_two_mul_div hR hRQ
-    calc (1 + 2 * ((R : ℝ) / Q)) ^ n
-        ≤ Real.exp (2 * ((R : ℝ) / Q)) ^ n := pow_le_pow_left₀ (by positivity) h1 n
-      _ = Real.exp ((n : ℝ) * (2 * ((R : ℝ) / Q))) := by
-          rw [← Real.exp_nat_mul]
-      _ ≤ Real.exp (4 * (n : ℝ) * ((R : ℝ) / Q * Real.log (2 * (Q : ℝ) / R))) := by
-          refine Real.exp_le_exp.mpr ?_
-          have hmul := mul_le_mul_of_nonneg_left hlog_one
-            (show 0 ≤ 2 * (n : ℝ) * ((R : ℝ) / Q) by positivity)
-          linarith
-  calc (subsetPairCount n q : ℝ)
-      ≤ ((Q : ℝ) / R) ^ q * (1 + 2 * ((R : ℝ) / Q)) ^ n :=
-        subsetPairCount_le_ratio_pow hR hRQ n q
-    _ ≤ Real.exp (c * (n : ℝ) * ((R : ℝ) / Q * Real.log (2 * (Q : ℝ) / R))) *
-          Real.exp (4 * (n : ℝ) * ((R : ℝ) / Q * Real.log (2 * (Q : ℝ) / R))) :=
-        mul_le_mul hpow_q hpow_n (by positivity) (by positivity)
-    _ = Real.exp ((c + 4) * (n : ℝ) * ((R : ℝ) / Q * Real.log (2 * (Q : ℝ) / R))) := by
-        rw [← Real.exp_add]
-        congr 1
-        ring
+  have hlog_one : 1 ≤ 2 * Real.log (2 * (Q : ℝ) / R) := one_le_two_mul_log_two_mul_div hR hRQ
+  have hpow_n : (1 + 2 * ((R : ℝ) / Q)) ^ n ≤ Real.exp (n * (2 * ((R : ℝ) / Q))) :=
+    Real.one_add_pow_le_exp (by positivity) n
+  have hqL : (q : ℝ) * Real.log (2 * (Q : ℝ) / R) ≤
+      c * n * ((R : ℝ) / Q) * Real.log (2 * (Q : ℝ) / R) := by gcongr; linarith
+  have hnL := mul_le_mul_of_nonneg_left hlog_one
+    (show 0 ≤ 2 * (n : ℝ) * ((R : ℝ) / Q) by positivity)
+  refine (subsetPairCount_le_ratio_pow hR hRQ n q).trans ?_
+  real_log [hpow_n, hqL, hnL]
 
 namespace Design
 
@@ -512,50 +481,26 @@ theorem domainExaminationBound_le_mul_exp_threeTermExponent {q : ℕ} {c : ℝ}
   have hmeas_exp :
       (2 * (D : ℝ) + 1) ^ (2 * τ * (n : ℝ)) ≤
         Real.exp ((c + 4) * (n : ℝ) * (τ * Real.log (2 * (D : ℝ) + 1))) := by
-    rw [Real.rpow_def_of_pos hD_pos]
-    refine Real.exp_le_exp.mpr ?_
-    have hle : (2 : ℝ) ≤ c + 4 := by linarith
     have hnn : 0 ≤ (n : ℝ) * (τ * Real.log (2 * (D : ℝ) + 1)) := by positivity
-    calc Real.log (2 * (D : ℝ) + 1) * (2 * τ * (n : ℝ))
-        = 2 * ((n : ℝ) * (τ * Real.log (2 * (D : ℝ) + 1))) := by ring
-      _ ≤ (c + 4) * ((n : ℝ) * (τ * Real.log (2 * (D : ℝ) + 1))) := by gcongr
-      _ = (c + 4) * (n : ℝ) * (τ * Real.log (2 * (D : ℝ) + 1)) := by ring
+    real_log
   have hgroup_exp :
-      (2 : ℝ) ^ (2 * (n : ℝ) / r) ≤
-        Real.exp ((c + 4) * (n : ℝ) * (1 / (r : ℝ))) := by
-    rw [Real.rpow_def_of_pos zero_lt_two]
-    refine Real.exp_le_exp.mpr ?_
-    have hle : 2 * Real.log 2 ≤ c + 4 := by linarith [Real.log_two_lt_one]
-    have hnn : 0 ≤ (n : ℝ) * (1 / (r : ℝ)) := by positivity
-    calc Real.log 2 * (2 * (n : ℝ) / r)
-        = (2 * Real.log 2) * ((n : ℝ) * (1 / (r : ℝ))) := by ring
-      _ ≤ (c + 4) * ((n : ℝ) * (1 / (r : ℝ))) := by gcongr
-      _ = (c + 4) * (n : ℝ) * (1 / (r : ℝ)) := by ring
+      (2 : ℝ) ^ (2 * (n : ℝ) / r) ≤ Real.exp ((c + 4) * (n : ℝ) * (1 / (r : ℝ))) := by
+    have hlog2 := Real.log_two_lt_one
+    have hn_nn : (0 : ℝ) ≤ n := Nat.cast_nonneg n
+    real_log
   have hprod :
       (subsetPairCount n q : ℝ) * (2 * (D : ℝ) + 1) ^ (2 * τ * (n : ℝ)) *
           (2 : ℝ) ^ (2 * (n : ℝ) / r) ≤
         Real.exp ((c + 4) * (n : ℝ) * threeTermExponent r Q R D τ) := by
-    calc (subsetPairCount n q : ℝ) * (2 * (D : ℝ) + 1) ^ (2 * τ * (n : ℝ)) *
-            (2 : ℝ) ^ (2 * (n : ℝ) / r)
-        ≤ Real.exp ((c + 4) * (n : ℝ) * ((R : ℝ) / Q * Real.log (2 * (Q : ℝ) / R))) *
-            Real.exp ((c + 4) * (n : ℝ) * (τ * Real.log (2 * (D : ℝ) + 1))) *
-            Real.exp ((c + 4) * (n : ℝ) * (1 / (r : ℝ))) := by
-          refine mul_le_mul (mul_le_mul hC hmeas_exp (by positivity) (by positivity))
-            hgroup_exp (by positivity) (by positivity)
-      _ = Real.exp ((c + 4) * (n : ℝ) * threeTermExponent r Q R D τ) := by
-          rw [← Real.exp_add, ← Real.exp_add]
-          congr 1
-          unfold threeTermExponent
-          ring
+    rw [threeTermExponent, mul_add, mul_add, Real.exp_add, Real.exp_add]
+    gcongr
   refine (M.domainExaminationBound_real q).trans ?_
   calc 2 * (Q : ℝ) * (r : ℝ) * (subsetPairCount n q : ℝ) *
           (2 * (D : ℝ) + 1) ^ (2 * τ * (n : ℝ)) * (2 : ℝ) ^ (2 * (n : ℝ) / r)
       = 2 * (Q : ℝ) * (r : ℝ) *
           ((subsetPairCount n q : ℝ) * (2 * (D : ℝ) + 1) ^ (2 * τ * (n : ℝ)) *
             (2 : ℝ) ^ (2 * (n : ℝ) / r)) := by ring
-    _ ≤ 2 * (Q : ℝ) * (r : ℝ) *
-          Real.exp ((c + 4) * (n : ℝ) * threeTermExponent r Q R D τ) :=
-        mul_le_mul_of_nonneg_left hprod (by positivity)
+    _ ≤ _ := by gcongr
 
 /-- Specialization of `domainExaminationBound_le_mul_exp_threeTermExponent` to the canonical
 truncation order `q = (d * R) / Q = jetOrder (d * R) Q - 1` (equation (3.5), p. 24) when
@@ -601,32 +546,31 @@ every `s : Finset F` (automatically inheriting `Design.targetSum_eq_of_taylorJet
 incidence, copy, denominator, and `ℓ₁` coefficient norm bounds on `D`). -/
 theorem exists_countingDesign_of_scopes {F : Type*} [Fintype F]
     (scope : F → Finset (Fin n)) (s : Finset F) {Q r A₀ R b w : ℕ} {τ : ℚ}
-    (hn : 1 ≤ n) (hb_pos : 1 ≤ b) (hw_pos : 1 ≤ w)
+    (hb_pos : 1 ≤ b)
     (hr : 2 ≤ r) (hR : 1 ≤ R) (hRQ : R < Q) (hτ_pos : 0 < τ) (hτ_le : τ ≤ 1 / 2)
     (hI : ∀ a < R - 1, A₀ + a ≤ Q)
     (hb : ∀ v : Fin n, #{f : F | v ∈ scope f} ≤ b)
     (hw : ∀ f : F, #(scope f) ≤ w)
-    (hM_le : (∑ f : F, #(scope f)) ≤ b * n)
     (hincidenceSize : 2 * (b + w) * (r ^ (2 * Q)) ^ 2 ≤ ∑ f : F, #(scope f))
     (hgroupSize : 2 * Q * r ^ 2 ≤ n)
     (htail : binomTailProb Q r A₀ R ≤ τ / ((r : ℚ) * (b : ℚ))) :
     ∃ D : ReplacementDesign scope Q r A₀ R τ,
       Nonempty
         (Cslib.ReplacementCounting.Design (Fin n) s (fun f => {v : Fin n // v ∈ scope f})
-          (fun _ v => v.1) r Q R (r ^ (2 * Q)) (τ : ℝ)) ∧
+          (fun _ v => v.val) r Q R (r ^ (2 * Q)) (τ : ℝ)) ∧
       D.h * r ^ (2 * Q) ≤ 2 * ∑ f : F, #(scope f) ∧
-      (∀ f : F, scope f = ∅ → ∀ t : Fin Q, (D.factorAssign f t).1 = 0) ∧
+      (∀ f : F, scope f = ∅ → ∀ t : Fin Q, (D.factorAssign f t).val = 0) ∧
       (∀ (f : F) (v : {v : Fin n // v ∈ scope f}) (i : Fin n),
-        (varReplacementRowScaledInt Q r A₀ R D.place (scopeVarOf scope) ⟨f, v⟩ i).map
-            (Int.castRingHom ℚ) =
+        (varReplacementRowScaledInt Q r A₀ R D.place ScopeIncidence.var
+            ⟨f, v.val, v.property⟩ i).map (Int.castRingHom ℚ) =
           (commonDenom Q R : ℚ) •
             (D.toCountingDesign s hr hR hRQ hτ_pos hτ_le).row f v i) ∧
       (∀ (f : F) (v : {v : Fin n // v ∈ scope f}),
         (∑ i : Fin n,
-          ((varReplacementRowScaledInt Q r A₀ R D.place (scopeVarOf scope) ⟨f, v⟩ i).coeffNorm1 :
-            ℤ)) ≤
+          ((varReplacementRowScaledInt Q r A₀ R D.place ScopeIncidence.var
+            ⟨f, v.val, v.property⟩ i).coeffNorm1 : ℤ)) ≤
           (commonDenom Q R : ℤ) * (1 + (1 + 2 ^ Q) * (R : ℤ) * (4 * (Q : ℤ)) ^ (R - 1))) := by
-  obtain ⟨D⟩ := exists_replacementDesign scope hn hb_pos hw_pos hr hR hRQ hτ_pos.le hI hb hw hM_le
+  obtain ⟨D⟩ := exists_replacementDesign scope hb_pos hr hR hRQ hτ_pos.le hI hb hw
     hincidenceSize hgroupSize htail
   exact ⟨D, ⟨D.toCountingDesign s hr hR hRQ hτ_pos hτ_le⟩, D.h_mul_D_le, D.factorAssign_of_empty,
     D.toCountingDesign_map_replacementRowScaledInt s hr hR hRQ hτ_pos hτ_le,

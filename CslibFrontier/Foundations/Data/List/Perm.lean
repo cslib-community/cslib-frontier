@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.List.Perm.Basic
+import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 
 /-!
-# Lifting a permutation through `List.map`
+# List permutations and keys
 
 If `l` is a permutation of `l'.map f`, some permutation of `l'` maps onto `l` exactly. This
 reorders a list of objects to follow a given order of their images: for example, the trees of a
@@ -20,6 +21,9 @@ forest in the order in which a linked list visits their roots.
 ## Main results
 
 * `List.Perm.exists_perm_map_eq`: the lifted permutation.
+* `List.flatMap_filter_key_perm`: gathering a list into buckets indexed by distinct keys
+  preserves all entries and their multiplicities.
+* `List.nodup_map_inl_append_map_inr`: sum tags separate the two sides of an append.
 -/
 
 public section
@@ -36,5 +40,35 @@ theorem Perm.exists_perm_map_eq {α β : Type*} {f : α → β} :
     have hl : l.Perm ((l₁ ++ l₂).map f) := (List.perm_cons (f a)).mp (h.trans (by simp))
     obtain ⟨l'', hp, rfl⟩ := exists_perm_map_eq hl
     exact ⟨a :: l'', (hp.cons a).trans List.perm_middle.symm, rfl⟩
+
+/-- Gathering the buckets of a list in a duplicate-free order that covers all its keys
+permutes the original list. -/
+theorem flatMap_filter_key_perm {α κ : Type*} [DecidableEq κ] {keys : List κ}
+    {xs : List α} (key : α → κ) (hkeys : keys.Nodup) (hcover : ∀ a ∈ xs, key a ∈ keys) :
+    (keys.flatMap fun k => xs.filter fun a => key a = k).Perm xs := by
+  classical
+  rw [perm_iff_count]
+  intro a
+  rw [count_flatMap, ← sum_toFinset _ hkeys]
+  calc
+    _ = ∑ k ∈ keys.toFinset, if key a = k then xs.count a else 0 := by
+      refine Finset.sum_congr rfl fun k _ => ?_
+      by_cases hk : key a = k
+      · simpa only [Function.comp_apply, hk, ite_true] using
+          (count_filter (l := xs) (a := a) (p := fun x => decide (key x = k)) (by simp [hk]))
+      · simp only [Function.comp_apply, hk, ite_false]
+        exact count_eq_zero.mpr fun h => hk (by simpa using (mem_filter.mp h).2)
+    _ = xs.count a := by
+      rw [Finset.sum_ite_eq]
+      by_cases ha : a ∈ xs
+      · simp [hcover a ha]
+      · simp [count_eq_zero.mpr ha]
+
+/-- Tagging the sides of an append by the two sum injections separates their entries. -/
+theorem nodup_map_inl_append_map_inr {α β : Type*} (xs : List α) (ys : List β) :
+    (xs.map Sum.inl ++ ys.map Sum.inr).Nodup ↔ xs.Nodup ∧ ys.Nodup := by
+  unfold List.Nodup
+  rw [List.pairwise_append, List.pairwise_map, List.pairwise_map]
+  simp
 
 end List

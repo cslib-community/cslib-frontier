@@ -8,10 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Bipartite
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Cycle
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Tree
 import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Cycle
-import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Interval
 import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Tree
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -212,20 +209,25 @@ private noncomputable def majorityStar3 : TreeEMVS star3 (Fin 3) where
 private theorem star3_leaf_dist_center {v : Fin 4} (hv : v ≠ 0) :
     dist (vertex 0 : MetricGraph star3) (vertex v) = 1 := by
   rw [dist_vertex, vertexDist_adj star3_isTree (Or.inl ⟨rfl, hv⟩)]
-  rfl
+  change (ENNReal.ofReal 1).toReal = 1
+  simp
 
 private theorem star3_leaf_dist_leaf {u v : Fin 4} (hu : u ≠ 0) (hv : v ≠ 0) (huv : u ≠ v) :
     dist (vertex u : MetricGraph star3) (vertex v) = 2 := by
   rw [dist_vertex]
   refine le_antisymm ?_ ?_
-  · have h1 := vertexDist_triangle star3.weight_nonneg (star3.connected u 0) (star3.connected 0 v)
-    rw [vertexDist_adj star3_isTree (Or.inr ⟨rfl, hu⟩),
-      vertexDist_adj star3_isTree (Or.inl ⟨rfl, hv⟩)] at h1
-    exact h1.trans_eq (by change (1 : ℝ) + 1 = 2; norm_num)
+  · have h1 : SimpleGraph.vertexDist star3.graph star3.weight u v ≤ ENNReal.ofReal 2 := by
+      refine (vertexDist_triangle (v := 0)).trans ?_
+      rw [vertexDist_adj star3_isTree (Or.inr ⟨rfl, hu⟩),
+        vertexDist_adj star3_isTree (Or.inl ⟨rfl, hv⟩)]
+      change ENNReal.ofReal 1 + ENNReal.ofReal 1 ≤ ENNReal.ofReal 2
+      rw [← ENNReal.ofReal_add zero_le_one zero_le_one]
+      norm_num
+    exact ENNReal.toReal_le_of_le_ofReal (by norm_num) h1
   · obtain ⟨p, -, hp⟩ :=
       SimpleGraph.exists_isPath_walkLength_eq_vertexDist star3.weight_nonneg
         (star3.connected u v)
-    rw [← hp]
+    rw [← hp, ENNReal.toReal_ofReal (walkLength_nonneg _ star3.weight_nonneg p)]
     cases p with
     | nil => exact absurd rfl huv
     | @cons _ b _ hadj q =>
@@ -374,31 +376,37 @@ private theorem triTail_adj_three {u : Fin 4} (h : triTailGraph.Adj 3 u) : u = 2
   revert u h; decide
 
 private theorem triTail_vertexDist_three_of_ne {u : Fin 4} (hu : u ≠ 3) :
-    SimpleGraph.vertexDist triTail.graph triTail.weight u 3 =
+    (SimpleGraph.vertexDist triTail.graph triTail.weight u 3).toReal =
+      (SimpleGraph.vertexDist triTail.graph triTail.weight u 2).toReal + 1 := by
+  have h : SimpleGraph.vertexDist triTail.graph triTail.weight u 3 =
       SimpleGraph.vertexDist triTail.graph triTail.weight u 2 + 1 := by
-  refine le_antisymm ?_ ?_
-  · have h := vertexDist_triangle triTail.weight_nonneg (triTail.connected u 2)
-      (triTail.connected 2 3)
-    have h23 : SimpleGraph.vertexDist triTail.graph triTail.weight 2 3 ≤ 1 := by
-      refine (vertexDist_le triTail.weight_nonneg
-        (Adj.toWalk (by decide : triTailGraph.Adj 2 3))).trans_eq ?_
-      change walkLength triTail.weight (Walk.cons (by decide : triTailGraph.Adj 2 3) .nil) = 1
-      rw [walkLength_cons, walkLength_nil, add_zero]; rfl
-    linarith
-  · obtain ⟨p, -, hp⟩ :=
-      SimpleGraph.exists_isPath_walkLength_eq_vertexDist triTail.weight_nonneg
-        (triTail.connected u 3)
-    rw [← hp, ← walkLength_reverse triTail.weight p]
-    cases hpr : p.reverse with
-    | nil => exact absurd rfl hu.symm
-    | @cons _ w _ hadj q =>
-      have hw : w = 2 := triTail_adj_three hadj
-      subst hw
-      rw [walkLength_cons]
-      have hwe : triTail.weight s(3, 2) = 1 := rfl
-      have hq := vertexDist_le triTail.weight_nonneg q
-      rw [vertexDist_comm] at hq
-      linarith
+    refine le_antisymm ?_ ?_
+    · have h23 : SimpleGraph.vertexDist triTail.graph triTail.weight 2 3 ≤ 1 := by
+        refine (vertexDist_le (Adj.toWalk (by decide : triTailGraph.Adj 2 3))).trans_eq ?_
+        change ENNReal.ofReal
+          (walkLength triTail.weight (Walk.cons (by decide : triTailGraph.Adj 2 3) .nil)) = 1
+        rw [walkLength_cons, walkLength_nil, add_zero]
+        exact ENNReal.ofReal_one
+      exact vertexDist_triangle.trans (add_le_add le_rfl h23)
+    · obtain ⟨p, -, hp⟩ :=
+        SimpleGraph.exists_isPath_walkLength_eq_vertexDist triTail.weight_nonneg
+          (triTail.connected u 3)
+      rw [← hp, ← walkLength_reverse triTail.weight p]
+      cases hpr : p.reverse with
+      | nil => exact absurd rfl hu.symm
+      | @cons _ w _ hadj q =>
+        have hw : w = 2 := triTail_adj_three hadj
+        subst hw
+        rw [walkLength_cons,
+          ENNReal.ofReal_add (triTail.weight_nonneg hadj)
+            (walkLength_nonneg _ triTail.weight_nonneg q)]
+        have hwe : ENNReal.ofReal (triTail.weight s(3, 2)) = 1 := ENNReal.ofReal_one
+        have hq := vertexDist_le (w := triTail.weight) q
+        rw [vertexDist_comm] at hq
+        rw [hwe, add_comm (1 : ENNReal)]
+        exact add_le_add hq le_rfl
+  rw [h, ENNReal.toReal_add (triTail.vertexDist_ne_top u 2) ENNReal.one_ne_top,
+    ENNReal.toReal_one]
 
 private noncomputable def tailPos : MetricGraph triTail → unitInterval :=
   MetricGraph.lift
@@ -478,16 +486,16 @@ private lemma dist_not_inTail_edgePoint (p : MetricGraph triTail) (hp : ¬ inTai
     intro hu
     have hu2 : u ≠ 2 := fun h => hu ⟨0, h ▸ (edgePoint_zero dart23).symm⟩
     have hu3 : u ≠ 3 := fun h => hu ⟨1, h ▸ (edgePoint_one dart23).symm⟩
-    have hvd : SimpleGraph.vertexDist triTail.graph triTail.weight u 3 =
-        SimpleGraph.vertexDist triTail.graph triTail.weight u 2 + 1 :=
+    have hvd : (SimpleGraph.vertexDist triTail.graph triTail.weight u 3).toReal =
+        (SimpleGraph.vertexDist triTail.graph triTail.weight u 2).toReal + 1 :=
       triTail_vertexDist_three_of_ne hu3
     refine ⟨?_, dist_pos.mpr (vertex_inj.ne.mpr hu2)⟩
     rw [dist_vertex_edgePoint, dist_vertex]
-    change min (SimpleGraph.vertexDist triTail.graph triTail.weight u 2 + (τ : ℝ) * 1)
-        (SimpleGraph.vertexDist triTail.graph triTail.weight u 3 + (1 - (τ : ℝ)) * 1) =
-      SimpleGraph.vertexDist triTail.graph triTail.weight u 2 + (τ : ℝ)
+    change min ((SimpleGraph.vertexDist triTail.graph triTail.weight u 2).toReal + (τ : ℝ) * 1)
+        ((SimpleGraph.vertexDist triTail.graph triTail.weight u 3).toReal + (1 - (τ : ℝ)) * 1) =
+      (SimpleGraph.vertexDist triTail.graph triTail.weight u 2).toReal + (τ : ℝ)
     rw [hvd, mul_one, mul_one]
-    exact min_eq_left (by linarith [τ.2.2])
+    exact min_eq_left (by linarith [τ.property.2])
   | edgePoint d t ht0 ht1 =>
     intro hnp
     have hne : d.edge ≠ dart23.edge := by
@@ -516,30 +524,33 @@ private lemma dist_not_inTail_edgePoint (p : MetricGraph triTail) (hp : ¬ inTai
     have hw_d : triTail.weight d.edge = 1 := rfl
     have hw_23 : triTail.weight dart23.edge = 1 := rfl
     change min
-        (min ((t : ℝ) * 1 + SimpleGraph.vertexDist triTail.graph triTail.weight d.fst 2 +
+        (min ((t : ℝ) * 1 + (SimpleGraph.vertexDist triTail.graph triTail.weight d.fst 2).toReal +
             (τ : ℝ) * 1)
-          ((t : ℝ) * 1 + SimpleGraph.vertexDist triTail.graph triTail.weight d.fst 3 +
+          ((t : ℝ) * 1 + (SimpleGraph.vertexDist triTail.graph triTail.weight d.fst 3).toReal +
             (1 - (τ : ℝ)) * 1))
-        (min ((1 - (t : ℝ)) * 1 + SimpleGraph.vertexDist triTail.graph triTail.weight d.snd 2 +
+        (min ((1 - (t : ℝ)) * 1 +
+            (SimpleGraph.vertexDist triTail.graph triTail.weight d.snd 2).toReal +
             (τ : ℝ) * 1)
-          ((1 - (t : ℝ)) * 1 + SimpleGraph.vertexDist triTail.graph triTail.weight d.snd 3 +
+          ((1 - (t : ℝ)) * 1 +
+            (SimpleGraph.vertexDist triTail.graph triTail.weight d.snd 3).toReal +
             (1 - (τ : ℝ)) * 1)) =
-      min ((t : ℝ) * 1 + SimpleGraph.vertexDist triTail.graph triTail.weight d.fst 2)
-        ((1 - (t : ℝ)) * 1 + SimpleGraph.vertexDist triTail.graph triTail.weight d.snd 2) +
+      min ((t : ℝ) * 1 + (SimpleGraph.vertexDist triTail.graph triTail.weight d.fst 2).toReal)
+        ((1 - (t : ℝ)) * 1 + (SimpleGraph.vertexDist triTail.graph triTail.weight d.snd 2).toReal) +
         (τ : ℝ)
     rw [hvd1, hvd2]
-    have h1 : (t : ℝ) * 1 + SimpleGraph.vertexDist triTail.graph triTail.weight d.fst 2 +
+    have h1 : (t : ℝ) * 1 + (SimpleGraph.vertexDist triTail.graph triTail.weight d.fst 2).toReal +
         (τ : ℝ) * 1 ≤ (t : ℝ) * 1 +
-          (SimpleGraph.vertexDist triTail.graph triTail.weight d.fst 2 + 1) +
-          (1 - (τ : ℝ)) * 1 := by linarith [τ.2.2]
-    have h2 : (1 - (t : ℝ)) * 1 + SimpleGraph.vertexDist triTail.graph triTail.weight d.snd 2 +
+          ((SimpleGraph.vertexDist triTail.graph triTail.weight d.fst 2).toReal + 1) +
+          (1 - (τ : ℝ)) * 1 := by linarith [τ.property.2]
+    have h2 : (1 - (t : ℝ)) * 1 +
+        (SimpleGraph.vertexDist triTail.graph triTail.weight d.snd 2).toReal +
         (τ : ℝ) * 1 ≤ (1 - (t : ℝ)) * 1 +
-          (SimpleGraph.vertexDist triTail.graph triTail.weight d.snd 2 + 1) +
-          (1 - (τ : ℝ)) * 1 := by linarith [τ.2.2]
+          ((SimpleGraph.vertexDist triTail.graph triTail.weight d.snd 2).toReal + 1) +
+          (1 - (τ : ℝ)) * 1 := by linarith [τ.property.2]
     rw [min_eq_left h1, min_eq_left h2]
     rcases le_total
-        ((t : ℝ) * 1 + SimpleGraph.vertexDist triTail.graph triTail.weight d.fst 2)
-        ((1 - (t : ℝ)) * 1 + SimpleGraph.vertexDist triTail.graph triTail.weight d.snd 2)
+        ((t : ℝ) * 1 + (SimpleGraph.vertexDist triTail.graph triTail.weight d.fst 2).toReal)
+        ((1 - (t : ℝ)) * 1 + (SimpleGraph.vertexDist triTail.graph triTail.weight d.snd 2).toReal)
         with hm | hm
     · rw [min_eq_left hm, min_eq_left (by linarith)]
       ring
@@ -550,34 +561,34 @@ private lemma dist_dart23_eq (s t : unitInterval) :
     dist (edgePoint dart23 s : MetricGraph triTail) (edgePoint dart23 t) = |(s : ℝ) - t| := by
   rw [dist_edgePoint_edgePoint_same]
   have hw : triTail.weight dart23.edge = 1 := rfl
-  have h22 : SimpleGraph.vertexDist triTail.graph triTail.weight 2 2 = 0 :=
-    vertexDist_self triTail.weight_nonneg 2
-  have h33 : SimpleGraph.vertexDist triTail.graph triTail.weight 3 3 = 0 :=
-    vertexDist_self triTail.weight_nonneg 3
-  have h23 : SimpleGraph.vertexDist triTail.graph triTail.weight 2 3 = 1 := by
+  have h22 : (SimpleGraph.vertexDist triTail.graph triTail.weight 2 2).toReal = 0 := by
+    simp
+  have h33 : (SimpleGraph.vertexDist triTail.graph triTail.weight 3 3).toReal = 0 := by
+    simp
+  have h23 : (SimpleGraph.vertexDist triTail.graph triTail.weight 2 3).toReal = 1 := by
     have h := triTail_vertexDist_three_of_ne (by decide : (2 : Fin 4) ≠ 3)
     simpa [h22] using h
-  have h32 : SimpleGraph.vertexDist triTail.graph triTail.weight 3 2 = 1 := by
+  have h32 : (SimpleGraph.vertexDist triTail.graph triTail.weight 3 2).toReal = 1 := by
     rw [vertexDist_comm, h23]
   change min (|(s : ℝ) - t| * triTail.weight dart23.edge)
       (min
         (min ((s : ℝ) * triTail.weight dart23.edge +
-            SimpleGraph.vertexDist triTail.graph triTail.weight 2 2 +
+            (SimpleGraph.vertexDist triTail.graph triTail.weight 2 2).toReal +
             (t : ℝ) * triTail.weight dart23.edge)
           ((s : ℝ) * triTail.weight dart23.edge +
-            SimpleGraph.vertexDist triTail.graph triTail.weight 2 3 +
+            (SimpleGraph.vertexDist triTail.graph triTail.weight 2 3).toReal +
             (1 - (t : ℝ)) * triTail.weight dart23.edge))
         (min ((1 - (s : ℝ)) * triTail.weight dart23.edge +
-            SimpleGraph.vertexDist triTail.graph triTail.weight 3 2 +
+            (SimpleGraph.vertexDist triTail.graph triTail.weight 3 2).toReal +
             (t : ℝ) * triTail.weight dart23.edge)
           ((1 - (s : ℝ)) * triTail.weight dart23.edge +
-            SimpleGraph.vertexDist triTail.graph triTail.weight 3 3 +
+            (SimpleGraph.vertexDist triTail.graph triTail.weight 3 3).toReal +
             (1 - (t : ℝ)) * triTail.weight dart23.edge))) = |(s : ℝ) - t|
   rw [hw, h22, h33, h23, h32]
   simp only [mul_one, add_zero]
   refine min_eq_left (le_min (le_min ?_ ?_) (le_min ?_ ?_)) <;>
-    exact abs_le.mpr ⟨by linarith [s.2.1, s.2.2, t.2.1, t.2.2],
-      by linarith [s.2.1, s.2.2, t.2.1, t.2.2]⟩
+    exact abs_le.mpr ⟨by linarith [s.property.1, s.property.2, t.property.1, t.property.2],
+      by linarith [s.property.1, s.property.2, t.property.1, t.property.2]⟩
 
 private lemma tailPos_not_inTail {p : MetricGraph triTail} (hp : ¬ inTail p) :
     tailPos p = 0 := by
@@ -608,14 +619,14 @@ private lemma dist_triTail_edgePoint_le_iff (p : MetricGraph triTail) (τ₁ τ�
     obtain ⟨h2, _⟩ := dist_not_inTail_edgePoint p hp τ₂
     rw [h1, h2, tailPos_not_inTail hp]
     simp only [Subtype.dist_eq, Real.dist_eq, Set.Icc.coe_zero, zero_sub, abs_neg]
-    rw [abs_of_nonneg τ₁.2.1, abs_of_nonneg τ₂.2.1]
+    rw [abs_of_nonneg τ₁.property.1, abs_of_nonneg τ₂.property.1]
     constructor <;> intro h <;> linarith
 
 private lemma tailScheme2_eval_le_zero (y : Fin 2 → unitInterval) :
     tailScheme2.eval y ≤ y 0 := by
   rw [← not_lt, ← Subtype.coe_lt_coe, tailScheme2.lt_eval_iff y (y 0)]
   have h0 : (0 : Fin 2) ∈ Finset.univ.filter fun i : Fin 2 => (y i : ℝ) ≤ y 0 := by simp
-  simp [tailScheme2, (y 0).2.1]
+  simp [tailScheme2, (y 0).property.1]
 
 private theorem triTailMech_isGroupStrategyProof :
     (Mechanism.deterministic triTailMech).IsGroupStrategyProof := by
@@ -664,7 +675,7 @@ private theorem triTailMech_isGroupStrategyProof :
         simpa [ht0, tailPos_dart23] using h
       have hdist_x : dist (x 0) (triTailMech x) ≤ (t0 : ℝ) := by
         rw [hf, ht0, dist_dart23_eq, abs_of_nonneg (sub_nonneg.mpr hτ_le)]
-        linarith [(tailScheme2.eval fun i => tailPos (x i)).2.1]
+        linarith [(tailScheme2.eval fun i => tailPos (x i)).property.1]
       have hle0 := h_le 0 h0A
       linarith
   · have hfx : triTailMech x = x 0 := by simp only [triTailMech, hx0, ↓reduceIte]

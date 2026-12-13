@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Positivstellensatz
 public import CslibFrontier.Logics.Propositional.CuttingPlanes
-import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Tactic.LinearCombination
+import Mathlib.Tactic.Ring
 
 /-!
 # Positivstellensatz refutations of CNF formulas
@@ -35,8 +36,8 @@ inequalities, fractional or not, is then a pseudo-expectation of degree `1`
 ## Main definitions
 
 * `Cslib.Logic.PL.Ineq.toPoly`: the polynomial `∑ᵥ aᵥ xᵥ - b` of `∑ᵥ aᵥ xᵥ ≥ b`.
-* `Cslib.Logic.PL.SOS.Psatz.cnfIneqs`: the inequality constraints of a CNF formula.
-* `Cslib.Logic.PL.SOS.Psatz.booleanAxioms`: the Boolean axioms `xᵥ ² - xᵥ = 0`.
+* `Cslib.Logic.PL.SOS.Psatz.cnfIneqs`: the inequality constraints of a CNF formula (built on
+  `Cslib.Logic.PL.SOS.Psatz.boxIneqs`).
 * `Cslib.Logic.PL.SOS.Psatz.degreeOnePseudoExpectation`: the degree-`1` pseudo-expectation of a
   fractional point.
 
@@ -96,12 +97,7 @@ theorem toPoly_sum {ι : Type*} (s : Finset ι) (f : ι → Ineq V) :
 
 /-- The polynomial of an inequality is affine. -/
 theorem totalDegree_toPoly_le (I : Ineq V) : (I.toPoly (R := R)).totalDegree ≤ 1 := by
-  rw [toPoly]
-  refine (totalDegree_sub _ _).trans (max_le ?_ (by rw [totalDegree_C]; omega))
-  refine totalDegree_finsetSum_le fun v _ => ?_
-  refine (totalDegree_mul _ _).trans ?_
-  rw [totalDegree_C, zero_add, X]
-  exact (totalDegree_monomial_le _ _).trans (by simp)
+  total_degree [Ineq.toPoly, Finsupp.sum]
 
 /-- At a `0/1` point, the polynomial of an inequality is its slack `lhs - bound`. -/
 theorem eval_toPoly_toInt (σ : V → Bool) (I : Ineq V) :
@@ -109,13 +105,10 @@ theorem eval_toPoly_toInt (σ : V → Bool) (I : Ineq V) :
   obtain ⟨c, b⟩ := I
   induction c using Finsupp.induction_linear generalizing b with
   | zero =>
-    have h0 : (⟨0, b⟩ : Ineq V).lhs σ = 0 := by
-      rw [lhs_of_coeff_eq_smul σ (J := 0) (c := 0) (by simp), zero_mul]
-    simp [toPoly, h0]
+    simp [toPoly, lhs_of_coeff_eq_smul σ (I := ⟨0, b⟩) (J := 0) (c := 0) (by simp)]
   | add f g hf hg =>
-    have hsplit : (⟨f + g, b⟩ : Ineq V) = ⟨f, b⟩ + ⟨g, 0⟩ := by
-      ext <;> simp
-    rw [hsplit, toPoly_add, map_add, hf, hg, lhs_add, bound_add]
+    rw [show (⟨f + g, b⟩ : Ineq V) = ⟨f, b⟩ + ⟨g, 0⟩ by ext <;> simp, toPoly_add, map_add,
+      hf, hg, lhs_add, bound_add]
     push_cast
     ring
   | single v a =>
@@ -144,50 +137,36 @@ namespace SOS.Psatz
 variable {V R : Type*} [CommRing R] [DecidableEq V]
 
 /-- The **inequality constraints of a CNF formula**: the polynomials of its clause inequalities and
-the box constraints `Xᵥ ≥ 0`, `1 - Xᵥ ≥ 0`. -/
+the box constraints `Xᵥ ≥ 0`, `1 - Xᵥ ≥ 0` (`boxIneqs`). -/
 noncomputable def cnfIneqs (φ : CNF V) : Set (MvPolynomial V R) :=
-  Ineq.toPoly '' (φ.toIneqs ∪ Set.range Ineq.nonneg ∪ Set.range Ineq.leOne)
-
-/-- The **Boolean axioms** `Xᵥ ² - Xᵥ = 0`. -/
-noncomputable def booleanAxioms (V R : Type*) [CommRing R] : Set (MvPolynomial V R) :=
-  Set.range fun v => X v ^ 2 - X v
+  (Ineq.toPoly '' φ.toIneqs) ∪ boxIneqs V R
 
 theorem toPoly_mem_cnfIneqs {φ : CNF V} {c : Clause V} (hc : c ∈ φ) :
     (c.toIneq.toPoly : MvPolynomial V R) ∈ cnfIneqs φ :=
-  ⟨_, Or.inl (Or.inl (CNF.toIneq_mem_toIneqs hc)), rfl⟩
+  Or.inl ⟨_, CNF.toIneq_mem_toIneqs hc, rfl⟩
+
+theorem boxIneqs_subset_cnfIneqs (φ : CNF V) :
+    boxIneqs V R ⊆ cnfIneqs φ :=
+  Set.subset_union_right
 
 theorem X_mem_cnfIneqs (φ : CNF V) (v : V) : (X v : MvPolynomial V R) ∈ cnfIneqs φ :=
-  ⟨_, Or.inl (Or.inr ⟨v, rfl⟩), Ineq.toPoly_nonneg v⟩
+  Or.inr (X_mem_boxIneqs v)
 
 theorem one_sub_X_mem_cnfIneqs (φ : CNF V) (v : V) :
     (1 - X v : MvPolynomial V R) ∈ cnfIneqs φ :=
-  ⟨_, Or.inr ⟨v, rfl⟩, Ineq.toPoly_leOne v⟩
+  Or.inr (one_sub_X_mem_boxIneqs v)
 
 /-- A property holds on the inequality constraints of `φ` exactly when it holds on the clause
 polynomials and the box constraints. -/
 theorem forall_mem_cnfIneqs_iff {φ : CNF V} {p : MvPolynomial V R → Prop} :
     (∀ f ∈ cnfIneqs φ, p f) ↔
       (∀ c ∈ φ, p c.toIneq.toPoly) ∧ (∀ v, p (X v)) ∧ ∀ v, p (1 - X v) := by
-  constructor
-  · intro h
-    exact ⟨fun c hc => h _ (toPoly_mem_cnfIneqs hc), fun v => h _ (X_mem_cnfIneqs φ v),
-      fun v => h _ (one_sub_X_mem_cnfIneqs φ v)⟩
-  · rintro ⟨hc, hX, h1⟩ _ ⟨I, (⟨c, hc', rfl⟩ | ⟨v, rfl⟩) | ⟨v, rfl⟩, rfl⟩
-    · exact hc c hc'
-    · rw [Ineq.toPoly_nonneg]
-      exact hX v
-    · rw [Ineq.toPoly_leOne]
-      exact h1 v
-
-omit [DecidableEq V] in
-theorem mem_booleanAxioms {g : MvPolynomial V R} :
-    g ∈ booleanAxioms V R ↔ ∃ v, X v ^ 2 - X v = g :=
-  Iff.rfl
-
-omit [DecidableEq V] in
-theorem X_sq_sub_X_mem_booleanAxioms (v : V) :
-    (X v ^ 2 - X v : MvPolynomial V R) ∈ booleanAxioms V R :=
-  ⟨v, rfl⟩
+  refine ⟨fun h => ⟨fun c hc => h _ (toPoly_mem_cnfIneqs hc), fun v => h _ (X_mem_cnfIneqs φ v),
+    fun v => h _ (one_sub_X_mem_cnfIneqs φ v)⟩, ?_⟩
+  rintro ⟨hc, hX, h1⟩ _ (⟨_, ⟨c, hc', rfl⟩, rfl⟩ | hbox)
+  · exact hc c hc'
+  · rcases mem_boxIneqs.mp hbox with ⟨v, rfl⟩ | ⟨v, rfl⟩
+    exacts [hX v, h1 v]
 
 variable [LinearOrder R] [IsStrictOrderedRing R]
 
@@ -196,32 +175,26 @@ solution exactly when `φ` is satisfiable. -/
 theorem exists_feasible_iff (φ : CNF V) :
     (∃ x : V → R, (∀ f ∈ cnfIneqs φ, 0 ≤ eval x f) ∧ ∀ g ∈ booleanAxioms V R, eval x g = 0) ↔
       φ.Satisfiable := by
-  constructor
-  · rintro ⟨x, hI, hE⟩
-    have h01 (v : V) : x v = 0 ∨ x v = 1 := by
-      have := hE _ (X_sq_sub_X_mem_booleanAxioms v)
-      simp only [map_sub, map_pow, eval_X] at this
-      have : x v * (x v - 1) = 0 := by linear_combination this
-      rcases mul_eq_zero.1 this with h | h
-      · exact Or.inl h
-      · exact Or.inr (by linear_combination h)
+  refine ⟨fun ⟨x, hI, hE⟩ => ?_, fun ⟨σ, hσ⟩ => ⟨fun v => ((σ v).toInt : R), ?_, ?_⟩⟩
+  · have h01 (v : V) : x v = 0 ∨ x v = 1 := by
+      have h := hE _ (X_sq_sub_X_mem_booleanAxioms v)
+      simp only [map_sub, map_pow, eval_X] at h
+      exact (mul_eq_zero.1 (by linear_combination h : x v * (x v - 1) = 0)).imp_right
+        fun h1 => by linear_combination h1
     let σ : V → Bool := fun v => decide (x v = 1)
-    have hx : x = fun v => ((σ v).toInt : R) := by
-      funext v
+    have hx : x = fun v => ((σ v).toInt : R) := funext fun v => by
       rcases h01 v with h | h <;> simp [σ, h]
     refine ⟨σ, (CNF.holds_toIneqs_iff σ φ).1 fun I hI' => ?_⟩
     rw [Ineq.holds_iff_eval_toPoly_nonneg (R := R), ← hx]
-    exact hI _ ⟨I, Or.inl (Or.inl hI'), rfl⟩
-  · rintro ⟨σ, hσ⟩
-    refine ⟨fun v => ((σ v).toInt : R), ?_, ?_⟩
-    · rintro _ ⟨I, hI', rfl⟩
-      rw [← Ineq.holds_iff_eval_toPoly_nonneg]
-      rcases hI' with (hI' | ⟨v, rfl⟩) | ⟨v, rfl⟩
-      · exact (CNF.holds_toIneqs_iff σ φ).2 hσ I hI'
-      · exact Ineq.holds_nonneg σ v
-      · exact Ineq.holds_leOne σ v
-    · rintro _ ⟨v, rfl⟩
-      cases σ v <;> simp [Bool.toInt]
+    exact hI _ (Or.inl ⟨I, hI', rfl⟩)
+  · rintro _ (⟨I, hI', rfl⟩ | hbox)
+    · rw [← Ineq.holds_iff_eval_toPoly_nonneg]
+      exact (CNF.holds_toIneqs_iff σ φ).2 hσ I hI'
+    · rcases mem_boxIneqs.mp hbox with ⟨v, rfl⟩ | ⟨v, rfl⟩ <;>
+        cases h : σ v <;> simp [h, Bool.toInt]
+  · intro _ hbool
+    obtain ⟨v, rfl⟩ := mem_booleanAxioms.mp hbool
+    cases σ v <;> simp [Bool.toInt]
 
 /-- **Soundness for CNF formulas**: a CNF formula whose constraints have a Positivstellensatz
 refutation is unsatisfiable. -/
@@ -229,25 +202,6 @@ theorem not_satisfiable_of_refutableInDegree {φ : CNF V} {d : ℕ}
     (h : RefutableInDegree (cnfIneqs φ) (booleanAxioms V R) d) : ¬ φ.Satisfiable := by
   rw [← exists_feasible_iff (R := R)]
   exact h.not_exists_eval
-
-omit [DecidableEq V] in
-/-- In degree at most `1` the Boolean axioms impose nothing: every multiple of `Xᵥ ² - Xᵥ` of
-total degree at most `1` is zero. -/
-theorem eq_zero_of_totalDegree_mul_le_one {g q : MvPolynomial V R} (hg : g ∈ booleanAxioms V R)
-    (hq : (q * g).totalDegree ≤ 1) : q * g = 0 := by
-  obtain ⟨v, rfl⟩ := hg
-  by_contra hne
-  have hq0 : q ≠ 0 := by
-    rintro rfl
-    simp at hne
-  have hg0 : (X v ^ 2 - X v : MvPolynomial V R) ≠ 0 := by
-    rintro h
-    simp [h] at hne
-  have hdeg : (X v ^ 2 - X v : MvPolynomial V R).totalDegree = 2 := by
-    rw [sub_eq_add_neg, totalDegree_add_eq_left_of_totalDegree_lt] <;>
-      simp [totalDegree_X_pow, totalDegree_neg, totalDegree_X]
-  rw [totalDegree_mul_of_isDomain hq0 hg0, hdeg] at hq
-  omega
 
 /-- **The degree-`1` pseudo-expectation of a fractional point**: evaluation at a point, not
 necessarily `0/1`, that satisfies the inequality constraints of `φ` is a pseudo-expectation of

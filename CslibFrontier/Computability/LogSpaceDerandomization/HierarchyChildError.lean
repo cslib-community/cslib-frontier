@@ -7,9 +7,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchySignedMean
-public import CslibFrontier.Computability.LogSpaceDerandomization.ProductError
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRawMoment
-public import CslibFrontier.Computability.LogSpaceDerandomization.RoutedBinAgreement
 
 /-!
 # Absolute errors of actual shared-environment request samples
@@ -71,48 +69,34 @@ theorem rawPositiveSample_sub_le (l bin : ℕ) (t : RawTask k)
         estimated canonical x y := by
   let R := rawRequests l bin t source midpoint endpoint b
   let T := univ.filter (fun z => estimated R.left x z ≠ 0 ∨ canonical R.left x z ≠ 0)
+  have hT : ∀ z ∉ T, estimated R.left x z = 0 ∧ canonical R.left x z = 0 := fun z hz => by
+    simpa only [T, mem_filter, mem_univ, true_and, not_or, not_not] using hz
   have he : (∑ z, estimated R.left x z * estimated R.right z y) =
-      ∑ z ∈ T, estimated R.left x z * estimated R.right z y := by
-    symm
-    apply sum_subset (filter_subset _ _)
-    intro z _ hz
-    have hz0 : estimated R.left x z = 0 := by
-      by_contra hn
-      exact hz (mem_filter.mpr ⟨mem_univ _, Or.inl hn⟩)
-    rw [hz0, zero_mul]
+      ∑ z ∈ T, estimated R.left x z * estimated R.right z y :=
+    (sum_subset (filter_subset _ _) fun z _ hz => by rw [(hT z hz).1, zero_mul]).symm
   have hc : (∑ z, canonical R.left x z * canonical R.right z y) =
-      ∑ z ∈ T, canonical R.left x z * canonical R.right z y := by
-    symm
-    apply sum_subset (filter_subset _ _)
-    intro z _ hz
-    have hz0 : canonical R.left x z = 0 := by
-      by_contra hn
-      exact hz (mem_filter.mpr ⟨mem_univ _, Or.inr hn⟩)
-    rw [hz0, zero_mul]
+      ∑ z ∈ T, canonical R.left x z * canonical R.right z y :=
+    (sum_subset (filter_subset _ _) fun z _ hz => by rw [(hT z hz).2, zero_mul]).symm
   have hs := abs_sum_mul_sub_mul_le T
     (estimated R.left x) (canonical R.left x)
     (fun z => estimated R.right z y) (fun z => canonical R.right z y)
     (fun z _ => hleft z) (fun z _ => hright z)
   rw [← he, ← hc] at hs
-  unfold rawPositiveSample positiveChildError
-  dsimp only
-  rw [show b * usageRatio channels endpoint R.direct y * estimated R.direct x y +
-      b * usageRatio channels endpoint R.right y *
-        (midpoint.rate / (dens {σ | midpoint.retains channels σ y} : ℝ)) *
-        (∑ z, estimated R.left x z * estimated R.right z y) -
-      (b * usageRatio channels endpoint R.direct y * canonical R.direct x y +
-      b * usageRatio channels endpoint R.right y *
-        (midpoint.rate / (dens {σ | midpoint.retains channels σ y} : ℝ)) *
-        (∑ z, canonical R.left x z * canonical R.right z y)) =
+  have hdiff : rawPositiveSample channels l bin t source midpoint endpoint b estimated x y -
+      rawPositiveSample channels l bin t source midpoint endpoint b canonical x y =
       b * usageRatio channels endpoint R.direct y *
         (estimated R.direct x y - canonical R.direct x y) +
-      (b * usageRatio channels endpoint R.right y *
-        (midpoint.rate / (dens {σ | midpoint.retains channels σ y} : ℝ))) *
+      b * usageRatio channels endpoint R.right y *
+        (midpoint.rate / (dens {σ | midpoint.retains channels σ y} : ℝ)) *
         ((∑ z, estimated R.left x z * estimated R.right z y) -
-          ∑ z, canonical R.left x z * canonical R.right z y) by ring]
-  exact (abs_add_le _ _).trans (by
-    simp only [abs_mul]
-    exact add_le_add le_rfl (mul_le_mul_of_nonneg_left hs (by positivity)))
+          ∑ z, canonical R.left x z * canonical R.right z y) := by
+    unfold rawPositiveSample
+    dsimp only; ring
+  rw [hdiff]
+  unfold positiveChildError
+  refine (abs_add_le _ _).trans ?_
+  simp only [abs_mul]
+  exact add_le_add le_rfl (mul_le_mul_of_nonneg_left hs (by positivity))
 
 omit [Fintype V] in
 /-- Literal special-negative perturbation, including the zero/base case. -/
@@ -138,7 +122,7 @@ theorem rawSample_sub_le (l bin : ℕ) (t : RawTask k)
       positiveChildError channels l bin t source midpoint endpoint b CA CB estimated canonical x y +
       negativeChildError channels l bin t source midpoint endpoint b estimated canonical x y := by
   unfold rawSample
-  rw [show ∀ a b c d : ℝ, (a-b)-(c-d) = (a-c)-(b-d) by intros; ring]
+  rw [sub_sub_sub_comm]
   exact (abs_sub _ _).trans (add_le_add
     (rawPositiveSample_sub_le channels l bin t source midpoint endpoint b CA CB
       estimated canonical x y hleft hright)
@@ -167,19 +151,15 @@ theorem residual_bins_sub_le (S : Finset Ω) (bins : Finset ℕ) (l : ℕ)
       negativeChildError channels l 0 .residual source midpoint endpoint (b 0)
         (estimated 0 σ) (canonical 0 σ) x y) := by
   rw [← expect_sub_distrib]
-  apply (abs_expect_le _ _).trans
-  apply expect_le_expect
-  intro σ hσ
-  rw [show ∀ a b c d : ℝ, (a-b)-(c-d) = (a-c)-(b-d) by intros; ring]
-  apply (abs_sub _ _).trans
-  apply add_le_add
-  · rw [← sum_sub_distrib]
-    exact (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun i hi =>
-      rawPositiveSample_sub_le channels l i .residual source midpoint endpoint (b i)
-        CA (CB i) (estimated i σ) (canonical i σ) x y
-        (hleft i hi σ hσ) (hright i hi σ hσ))
-  · exact (rawNegativeSample_sub_abs channels l 0 .residual source midpoint endpoint (b 0)
-      (estimated 0 σ) (canonical 0 σ) x y).le
+  refine (abs_expect_le _ _).trans (expect_le_expect fun σ hσ => ?_)
+  rw [sub_sub_sub_comm]
+  refine (abs_sub _ _).trans (add_le_add ?_
+    (rawNegativeSample_sub_abs channels l 0 .residual source midpoint endpoint (b 0)
+      (estimated 0 σ) (canonical 0 σ) x y).le)
+  rw [← sum_sub_distrib]
+  exact (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun i hi =>
+    rawPositiveSample_sub_le channels l i .residual source midpoint endpoint (b i)
+      CA (CB i) (estimated i σ) (canonical i σ) x y (hleft i hi σ hσ) (hright i hi σ hσ))
 
 end Matrix.HierarchyParams.HierarchyTask
 
@@ -203,21 +183,6 @@ theorem incomingChildren_final_range
   have hb := selectedRequest_mem_Icc HP D ident r Kc (raw r) (prep r) (maximum r) σ x y
   exact (abs_of_nonneg hb.1).trans_le hb.2
 
-/-- A normalized request is zero off its own usage channel. Source membership is not
-claimed: arbitrary completed inputs may give nonzero values outside the source domain. -/
-theorem normalizedRequest_zero_off_usage {q : ℕ}
-    (D : ZMod P) (ident : V → ZMod P)
-    (r : HierarchyTask.Request q (Fin J) (ZMod P)) (cutoff gate : ℝ → ℝ) (K : ℕ)
-    (raw prep : Environment P J → Matrix V V ℝ) (σ : Environment P J) (x y : V)
-    (hy : ¬ r.usage.retains (channels D) σ (ident y)) :
-    normalizedRequest D ident r cutoff gate K raw prep σ x y = 0 := by
-  unfold normalizedRequest
-  split_ifs with hr
-  · have ht : ¬ coordinate D r.usage (σ r.terminal.role) (ident y) := by
-      simpa only [coordinate, CorrectionRowTask.Channel.retains, channels, hr.2.1] using hy
-    simp only [DenseRowRecipe.normalized, Equiv.piSplitAt_apply, ht, ↓reduceIte]
-  · rfl
-
 /-- Every actual incoming child is zero off usage, including the literal correction base. -/
 theorem incomingChildren_zero_off_usage {q : ℕ}
     (HP : FourthRootHierarchyParams 16 1 16 32 8) (D : ZMod P) (ident : V → ZMod P)
@@ -229,11 +194,10 @@ theorem incomingChildren_zero_off_usage {q : ℕ}
     incomingChildren HP D ident Kc cutoff raw prep maximum r σ x y = 0 := by
   cases ht : r.task with
   | row stage task =>
-    cases task <;> simp only [incomingChildren, ht]
-    all_goals first
-    | rfl
-    | exact correctionRequest_eq_zero_of_not_usage D ident r _ _ _ _ _ _ _ _ _ _ σ x y hy
-    | exact normalizedRequest_zero_off_usage D ident r _ _ _ _ _ σ x y hy
+    cases task <;> simp only [incomingChildren, ht] <;> first
+      | rfl
+      | exact correctionRequest_eq_zero_of_not_usage D ident r _ _ _ _ _ _ _ _ _ _ σ x y hy
+      | exact normalizedRequest_zero_off_usage D ident r _ _ _ _ _ σ x y hy
   | _ =>
     simp only [incomingChildren, ht]
     exact normalizedRequest_zero_off_usage D ident r _ _ _ _ _ σ x y hy
@@ -278,15 +242,10 @@ theorem incomingChildren_mem_Icc {q : ℕ}
       Set.Icc 0 (max (2 * HP.Q HP.toHierarchyParams.atomCap) (2 * CB)) :=
     ⟨hc.1, hc.2.trans (le_max_left _ _)⟩
   have hd : normalizedRequest D ident r cutoff HP.ρ HP.K (raw r) (prep r) σ x y ∈
-      Set.Icc 0 (max (2 * HP.Q HP.toHierarchyParams.atomCap) (2 * CB)) := by
-    unfold normalizedRequest
-    split_ifs
-    · apply (show Set.Icc (0 : ℝ) (2 * CB) ⊆
-          Set.Icc 0 (max (2 * HP.Q HP.toHierarchyParams.atomCap) (2 * CB)) from
-          fun _ hv => ⟨hv.1, hv.2.trans (le_max_right _ _)⟩)
-      exact DenseRowRecipe.normalized_mem_Icc _ _ _ _ _ _ _ hCB hcutoff
-        (fun v => ⟨HP.ρ_nonneg v, HP.ρ_le_one v⟩) _ _ _ _ _
-    · exact hzero
+      Set.Icc 0 (max (2 * HP.Q HP.toHierarchyParams.atomCap) (2 * CB)) :=
+    Set.Icc_subset_Icc_right (le_max_right _ _)
+      (normalizedRequest_mem_Icc_of_gate D ident r cutoff HP.ρ HP.K hCB hcutoff
+        (fun v => ⟨HP.ρ_nonneg v, HP.ρ_le_one v⟩) (raw r) (prep r) σ x y)
   cases ht : r.task with
   | row stage task =>
     cases task <;> simp only [incomingChildren, ht]
@@ -306,22 +265,16 @@ theorem canonicalRequestChild_mem_Icc {q : ℕ}
     ⟨le_rfl, (by positivity : (0 : ℝ) ≤ 2 * CB).trans (le_max_right _ _)⟩
   cases ht : r.task with
   | baseNormalized stage bin =>
-    simp only [canonicalRequestChild, ht, denseChild, normalizedRequest]
-    split_ifs
-    · apply (show Set.Icc (0 : ℝ) (2 * CB) ⊆
-          Set.Icc 0 (max (2 * HP.Q HP.toHierarchyParams.atomCap) (2 * CB)) from
-          fun _ hv => ⟨hv.1, hv.2.trans (le_max_right _ _)⟩)
-      exact DenseRowRecipe.normalized_mem_Icc _ _ _ _ _ _ _ hCB hcutoff hρ _ _ _ _ _
-    · exact hzero
+    simp only [canonicalRequestChild, ht, denseChild]
+    exact Set.Icc_subset_Icc_right (le_max_right _ _)
+      (normalizedRequest_mem_Icc_of_gate D ident r cutoff ρ K hCB hcutoff hρ _ _ σ x y)
   | row stage task =>
     cases task <;> simp only [canonicalRequestChild, ht]
     all_goals first
     | exact hzero
     | (split_ifs with hr
-       · apply (show Set.Icc (0 : ℝ) (2 * HP.Q HP.toHierarchyParams.atomCap) ⊆
-             Set.Icc 0 (max (2 * HP.Q HP.toHierarchyParams.atomCap) (2 * CB)) from
-             fun _ hv => ⟨hv.1, hv.2.trans (le_max_left _ _)⟩)
-         exact selectedRequest_mem_Icc HP D ident r _ _ _ _ σ x y
+       · exact Set.Icc_subset_Icc_right (le_max_left _ _)
+           (selectedRequest_mem_Icc HP D ident r _ _ _ _ σ x y)
        · exact hzero)
   | _ => simpa [canonicalRequestChild, ht] using hzero
 
@@ -339,9 +292,7 @@ theorem residual_left_support_midpoint
       canonicalRequestChild HP D ident C cutoff h ρ K r σ x z ≠ 0 →
       midpoint.retains (channels D) σ (ident z) := by
   dsimp only
-  intro hs
-  by_contra hz
-  rcases hs with hs | hs
+  rintro (hs | hs) <;> by_contra hz
   · exact hs (incomingChildren_zero_off_usage HP D ident Kc bounded raw prep maximum _ σ x z hz)
   · exact hs (canonicalRequestChild_zero_off_usage HP D ident C cutoff h ρ K _ σ x z hz)
 
@@ -355,9 +306,7 @@ theorem denseChild_congr_cutoff (D : ZMod P) (ident : V → ZMod P)
       denseChild D ident r b h ρ K C σ := by
   ext x y
   unfold denseChild normalizedRequest
-  split_ifs
-  · simp only [DenseRowRecipe.normalized, hab]
-  · rfl
+  split_ifs <;> simp [DenseRowRecipe.normalized, hab]
 
 /-- The genuine dense child range is inherited from the same normalized evaluator.
 This remains valid on empty source/usage events. -/
@@ -367,11 +316,8 @@ theorem denseChild_range (D : ZMod P) (ident : V → ZMod P)
     {B : ℝ} (hB : 0 ≤ B) (hcutoff : ∀ v, cutoff v ∈ Set.Icc 0 B)
     (hρ : ∀ v, ρ v ∈ Set.Icc 0 1) (σ : Environment P J) (x y : V) :
     |denseChild D ident r cutoff h ρ K C σ x y| ≤ 2 * B := by
-  have hb : denseChild D ident r cutoff h ρ K C σ x y ∈ Set.Icc 0 (2 * B) := by
-    unfold denseChild normalizedRequest
-    split_ifs
-    · exact DenseRowRecipe.normalized_mem_Icc _ _ _ _ _ _ _ hB hcutoff hρ _ _ _ _ _
-    · exact ⟨le_rfl, by positivity⟩
+  have hb := normalizedRequest_mem_Icc_of_gate D ident r cutoff ρ K hB hcutoff hρ
+    (fun _ => C) (densePreparation D ident r h ρ K C) σ x y
   exact (abs_of_nonneg hb.1).trans_le hb.2
 
 end Matrix.HierarchyParams.H4RankEnvironment

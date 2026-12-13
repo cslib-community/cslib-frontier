@@ -111,7 +111,7 @@ example {ι κ : Type*} [Fintype ι] [Fintype κ] (X : ι → Fin 3 → Prop) (Y
         correctionAtom I τ 3 2 1 G X Y Yt Q (fun _ => 1) ρ g₀ d x y ≠ 0} < 3 := by
   refine ⟨card_filter_correctionAtom_col_ne_zero_lt (by norm_num) I_eq_one
       (by norm_num : (1 / 4 : ℝ) ≤ 1) τ_eq_zero d y,
-    card_filter_correctionAtom_row_ne_zero_lt (by norm_num) (by norm_num : (0 : ℝ) ≤ 1 / 4)
+    card_filter_correctionAtom_row_ne_zero_lt (by norm_num)
       Q_eq_zero (by norm_num : (1 / 1000 : ℝ) ≤ 1 / 4)
       (fun r hr => ?_) d x⟩
   unfold ρ

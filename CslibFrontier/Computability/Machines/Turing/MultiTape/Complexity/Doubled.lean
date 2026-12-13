@@ -11,6 +11,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InPlace
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearPrimitives
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
+
 /-!
 # Doubling bits
 
@@ -21,11 +24,12 @@ space of doubling.
 ## Main results
 
 * `Turing.MultiTapeTM.doubled_inSpace`: doubling bits uses linear work space.
-* `Turing.MultiTapeTM.doubled_flatten`, `Turing.MultiTapeTM.doubled_doubled_replicate`:
-  doubling a concatenation or a replicated word.
+* `Turing.MultiTapeTM.doubled_flatten`, `Turing.MultiTapeTM.doubled_iter_append`,
+  `Turing.MultiTapeTM.doubled_iter_replicate`, `Turing.MultiTapeTM.doubled_doubled_replicate`:
+  doubling a concatenation, iterated doubling, or a replicated word.
 -/
 
-@[expose] public section
+public section
 
 namespace Turing.MultiTapeTM
 
@@ -39,13 +43,32 @@ theorem doubled_flatten (L : List (List Bool)) :
   | nil => rfl
   | cons l L ih => simp [ih]
 
+/-- Iterated doubling commutes with list concatenation. -/
+theorem doubled_iter_append (m : ℕ) (u v : List Bool) :
+    doubled^[m] (u ++ v) = doubled^[m] u ++ doubled^[m] v := by
+  induction m generalizing u v with
+  | zero => rfl
+  | succ m ih => simp only [Function.iterate_succ_apply, doubled_append, ih]
+
+/-- Iterated doubling distributes over replicating a bit. -/
+theorem doubled_iter_replicate (m k : ℕ) (b : Bool) :
+    doubled^[m] (List.replicate k b) = (List.replicate k (doubled^[m] [b])).flatten := by
+  induction k with
+  | zero =>
+    simp only [List.replicate_zero, List.flatten_nil]
+    induction m with
+    | zero => rfl
+    | succ m ih => simp only [Function.iterate_succ_apply', ih, doubled_nil]
+  | succ k ih =>
+    rw [List.replicate_succ, List.replicate_succ, List.flatten_cons, ← ih,
+      show b :: List.replicate k b = [b] ++ List.replicate k b from rfl,
+      doubled_iter_append]
+
 /-- Two layers of doubling turn each true bit into four true bits. -/
 theorem doubled_doubled_replicate (n : ℕ) :
     doubled (doubled (List.replicate n true)) =
-      (List.replicate n [true, true, true, true]).flatten := by
-  induction n with
-  | zero => rfl
-  | succ n ih => simp [List.replicate_succ, doubled, ← ih]
+      (List.replicate n [true, true, true, true]).flatten :=
+  doubled_iter_replicate 2 n true
 
 private def doubledTransducer : Transducer Bool Unit :=
   { Encodings.frameT with final := fun _ => [], length_final_le := fun _ => by simp }
@@ -58,9 +81,9 @@ private theorem doubledTransducer_run (l : List Bool) :
 
 /-- Doubling the bits with framing markers uses linear work space. -/
 theorem doubled_inSpace :
-    ComputableTidilyInSpace doubled encBits encBits fun l => (encBits l).length :=
-  ComputableTidilyInSpace.of_inO (.of_linear
-    (doubledTransducer.computableTidilyInLinearTimeAndSpace fun l =>
+    ComputableInSpace doubled encBits encBits fun l => (encBits l).length :=
+  ComputableInSpace.of_inO (.of_linear
+    (ComputableInDegree.of_transducer doubledTransducer fun l =>
       (doubledTransducer_run l).symm))
 
 end Turing.MultiTapeTM

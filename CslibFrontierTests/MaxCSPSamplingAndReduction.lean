@@ -22,15 +22,17 @@ Exercises `MaxCSP`, `MaxCSPSampling`, and `MaxSAT.Reduction` across the strict `
 * nonvacuous instantiations of the `2 ^ (n + 1) * exp (-2 * s * δ ^ 2)` and
   `|D| ^ n * 2 * exp (-2 * s * δ ^ 2)` subsampling bounds, existence of sparse approximators, and
   tightness of the `2 * δ * m` optimality-loss bound;
-* concrete `thresholdToCNF` compilation, `O(log m)`-query `TimeM` binary-search optimization
-  (`optimumByBinarySearchM`), and native resource transfer (`FixedWidthSATSolver`).
+* concrete `thresholdToCNF` compilation, `O(log m)`-query `FreeM SATQuery` binary-search
+  optimization and witness recovery (`optimumByBinarySearchQ`, `optimizeByBinarySearchQ`,
+  `optimumMaxCSPByBinarySearchQ`), and native resource transfer (`FixedWidthSATSolver`,
+  `optimizeWith`, `maxCSPOptimizeBounded`, `exists_computableInPolyTime_optimize_of_KSAT_mem_P`).
 -/
 
 set_option linter.privateModule false
 
 namespace Cslib.Tests.MaxCSPSamplingAndReduction
 
-open Cslib.Algorithms.Lean Cslib.Complexity Cslib.Complexity.MaxSAT Cslib.Logic.PL
+open Cslib.Algorithms.Lean Cslib.Complexity Cslib.Complexity.MaxSAT Cslib.Logic.PL Cslib.Query
   Turing.MultiTapeTM
 
 /-! ### 1. Finite-domain `Max-CSP` (`Fin 3` 3-coloring on `K₃` and `K₄`) and clamped compilation -/
@@ -112,11 +114,11 @@ def xor2Sem (_ : Unit) : List Bool → Bool
 
 example : xorCycleCSP.optimum xor2Sem = 2 := by decide
 example : (maxCSPToStruct 2 xor2Sem xorCycleCSP).clauses.length = 6 := by decide
-example : (maxCSPToStruct 2 xor2Sem xorCycleCSP).optimum = 5 := by decide
+example : optimum (maxCSPToStruct 2 xor2Sem xorCycleCSP) = 5 := by decide
 
 /-- Verifies `5 + 3 = 6 + 2` via `optimum_maxCSPToStruct_add_length`. -/
 theorem xorCycle_affine_shift :
-    (maxCSPToStruct 2 xor2Sem xorCycleCSP).optimum + xorCycleCSP.constraints.length =
+    optimum (maxCSPToStruct 2 xor2Sem xorCycleCSP) + xorCycleCSP.constraints.length =
       (maxCSPToStruct 2 xor2Sem xorCycleCSP).clauses.length + xorCycleCSP.optimum xor2Sem :=
   optimum_maxCSPToStruct_add_length xor2Sem (by decide)
 
@@ -125,10 +127,10 @@ theorem xorCycle_affine_shift :
 /-- Instance on `1` variable with `4` clauses: `x₀` three times and `¬x₀` once (`m = 4`,
 `optimum = 3` at `x₀ = true`, while `x₀ = false` has score `1`, losing `2 = 2 * (1 / 4) * 4` when a
 `2`-sample picks `[x₀, ¬x₀]`). -/
-abbrev tightLossInst : StructInstance :=
+abbrev tightLossInst : MaxSAT.Instance :=
   ⟨1, [[(0, true)], [(0, true)], [(0, true)], [(0, false)]]⟩
 
-example : tightLossInst.optimum = 3 := by decide
+example : optimum tightLossInst = 3 := by decide
 
 /-- Sample `ω = ![0, 3]` selects `x₀` and `¬x₀` (`s = 2`, `m = 4`). Rescaled score `(4 / 2) * 1 = 2`
 is within `δ * m = (1 / 4) * 4 = 1` of the true scores `3` and `1` on *both* assignments, and the
@@ -142,21 +144,21 @@ abbrev falseAssign : BitString 1 := fun _ => false
 abbrev trueAssign : BitString 1 := fun _ => true
 
 theorem tight_two_delta_m_attained :
-    (tightLossInst.optimum : ℝ) - (tightLossInst.score falseAssign : ℝ) =
+    (optimum tightLossInst : ℝ) - (score tightLossInst falseAssign : ℝ) =
       2 * (1 / 4 : ℝ) * (tightLossInst.clauses.length : ℝ) ∧
     (∀ x : BitString tightLossInst.numVars,
       |(tightLossInst.clauses.length : ℝ) / (2 : ℝ) *
-          ((tightLossInst.sample tightSample).score x : ℝ) -
-        (tightLossInst.score x : ℝ)| ≤
+          (score (tightLossInst.sample tightSample) x : ℝ) -
+        (score tightLossInst x : ℝ)| ≤
       (1 / 4 : ℝ) * (tightLossInst.clauses.length : ℝ)) ∧
     (∀ x : BitString tightLossInst.numVars,
-      (tightLossInst.sample tightSample).score x ≤
-        (tightLossInst.sample tightSample).score falseAssign) := by
-  have hopt : tightLossInst.optimum = 3 := by decide
-  have hfalse_full : tightLossInst.score falseAssign = 1 := by decide
-  have hfalse_samp : (tightLossInst.sample tightSample).score falseAssign = 1 := by decide
-  have htrue_full : tightLossInst.score trueAssign = 3 := by decide
-  have htrue_samp : (tightLossInst.sample tightSample).score trueAssign = 1 := by decide
+      score (tightLossInst.sample tightSample) x ≤
+        score (tightLossInst.sample tightSample) falseAssign) := by
+  have hopt : optimum tightLossInst = 3 := by decide
+  have hfalse_full : score tightLossInst falseAssign = 1 := by decide
+  have hfalse_samp : score (tightLossInst.sample tightSample) falseAssign = 1 := by decide
+  have htrue_full : score tightLossInst trueAssign = 3 := by decide
+  have htrue_samp : score (tightLossInst.sample tightSample) trueAssign = 1 := by decide
   have hlen : tightLossInst.clauses.length = 4 := rfl
   refine ⟨by rw [hopt, hfalse_full, hlen]; norm_num, fun x => ?_, fun x => ?_⟩
   · by_cases hx : x 0 = true
@@ -213,36 +215,65 @@ theorem nonvacuous_fin3_weighted_sampling :
   simpa only [Fintype.card_fin, hnv, Nat.cast_ofNat] using
     F.exists_sample_score_abs_sub_ge_le neqFin3 (by decide) 20 hw (by norm_num)
 
-/-! ### 5. Fixed-width SAT reduction, `O(log m)` binary search, and native solver transfer -/
+/-! ### 5. Encoded words of constraints and `Max-CSP` instances
+
+`Constraint` is a structure and `MaxCSPInstance` stores a `CSP`, but the encodings still write
+the same words as the pair encodings they replaced (`encMaxConstraint` encoded `(c.rel, c.scope)`
+with `encProd encRel (encList encNat)`). -/
+
+example {Rel V : Type} (encRel : Rel ↪ List Bool) (encV : V ↪ List Bool) (c : Constraint Rel V) :
+    encConstraint encRel encV c = encProd encRel (encList encV) (c.rel, c.scope) := rfl
+
+example {Rel : Type} (encRel : Rel ↪ List Bool) (F : MaxCSPInstance Rel ℕ) :
+    encMaxCSPInstance encRel F =
+      encProd encUnary (encCSP encRel encNat) (F.numVars, F.constraints) := rfl
+
+example {Rel : Type} (encRel : Rel ↪ List Bool) (F : MaxCSPInstance Rel ℕ) :
+    encMaxCSPInstance encRel F =
+      encProd encUnary (encList (encProd encRel (encList encNat)))
+        (F.numVars, F.constraints.map fun c => (c.rel, c.scope)) := by
+  simp only [encMaxCSPInstance_apply, encProd_apply, encList, Function.Embedding.coeFn_mk,
+    List.flatMap_map, Function.comp_def, encConstraint_apply]
+
+example : encMaxCSPInstance encUnit xorCycleCSP =
+    encProd encUnary (encList (encProd encUnit (encList encNat)))
+      (3, [((), [0, 1]), ((), [1, 2]), ((), [0, 2])]) := rfl
+
+/-! ### 6. Fixed-width SAT reduction, `FreeM` binary search, and native witness transfer -/
 
 /-- Unsatisfiable 4-clause 2-CNF instance (`optimum = 3`). -/
-def fourClauseInst : StructInstance where
+def fourClauseInst : MaxSAT.Instance where
   numVars := 2
   clauses := [[(0, true)], [(0, false)], [(0, true), (1, true)], [(0, false), (1, false)]]
 
-example : fourClauseInst.optimum = 3 := by decide
+example : optimum fourClauseInst = 3 := by decide
 
-/-- Executable unit-cost `TimeM` SAT oracle backed by `BruteForce.search`. -/
-def bruteSolveM (φ : CNF ℕ) : TimeM ℕ Bool :=
-  ⟨BruteForce.search φ, 1⟩
-
-theorem bruteSolveM_spec (φ : CNF ℕ) (_ : ∀ c ∈ φ, c.length ≤ 3) :
-    (bruteSolveM φ).ret = true ↔ φ.Satisfiable :=
+theorem bruteForce_spec (φ : CNF ℕ) (_ : ∀ c ∈ φ, c.length ≤ 3) :
+    BruteForce.search φ = true ↔ φ.Satisfiable :=
   BruteForce.search_eq_true_iff φ
 
-/-- `optimumByBinarySearchM` finds the exact optimum `3` of `fourClauseInst` in at most
-`⌊log₂ 4⌋ + 1 = 3` oracle calls, and makes `0` calls on an empty formula. -/
-example : (optimumByBinarySearchM bruteSolveM fourClauseInst).ret = 3 :=
-  (optimumByBinarySearchM_ret (k := 3) le_rfl bruteSolveM_spec fourClauseInst).trans (by decide)
+/-- `SATQuery` oracle backed by `BruteForce.search`. -/
+def bruteOracle : {ι : Type} → SATQuery ι → ι :=
+  SATQuery.oracleOf BruteForce.search
 
-example : (optimumByBinarySearchM bruteSolveM fourClauseInst).time ≤ 3 := by
-  have h := optimumByBinarySearchM_time_le fourClauseInst (solveM := bruteSolveM) (C := 1)
-    (fun _ _ _ => le_rfl)
+/-- `optimumByBinarySearch` / `optimumByBinarySearchQ` find the exact optimum `3` of
+`fourClauseInst` in at most `⌊log₂ 4⌋ + 1 = 3` SAT queries, and make `0` queries on an empty
+formula. -/
+example : (optimumByBinarySearchQ fourClauseInst).eval bruteOracle = 3 := by
+  rw [eval_optimumByBinarySearchQ]
+  exact (optimumByBinarySearch_eq_optimum (k := 3) le_rfl bruteForce_spec fourClauseInst).trans
+    (by decide)
+
+example : (optimumByBinarySearchQ fourClauseInst).countQueries bruteOracle ≤ 3 := by
+  have h := countQueries_optimumByBinarySearchQ_le bruteOracle fourClauseInst
   have hlog : Nat.log 2 fourClauseInst.clauses.length + 1 = 3 := by decide
-  exact h.trans_eq (by rw [one_mul, hlog])
+  exact h.trans_eq hlog
 
-example : (optimumByBinarySearchM bruteSolveM ⟨2, []⟩).ret = 0 :=
-  (optimumByBinarySearchM_ret (k := 3) le_rfl bruteSolveM_spec ⟨2, []⟩).trans (by decide)
+example : optimumByBinarySearch BruteForce.search ⟨2, []⟩ = 0 :=
+  (optimumByBinarySearch_eq_optimum (k := 3) le_rfl bruteForce_spec ⟨2, []⟩).trans (by decide)
+
+example : (optimumByBinarySearchQ ⟨2, []⟩).countQueries bruteOracle = 0 :=
+  countQueries_optimumByBinarySearchQ_of_clauses_eq_nil bruteOracle rfl
 
 /-- Nonvacuous instantiation of the `η = 1 / 4` failure-probability sample-size bound on
 `xorCycleCSP` (`n = 3`, `δ = 1 / 2`, `s = 9`: `(3 + 1) * log 2 + log 4 = 6 * log 2 < 4.2 ≤ 4.5`). -/
@@ -271,34 +302,41 @@ theorem nonvacuous_sample_size_eta :
     (s := 9) (by norm_num) (by norm_num) hs
   linarith
 
-/-- Witness recovery (`optimizeByBinarySearchM`) finds both `optimum = 3` and an assignment `xHat`
-scoring `3` on `fourClauseInst` within `⌊log₂ 4⌋ + 1 + 2 = 5` oracle calls. -/
+/-- Witness recovery (`optimizeByBinarySearch` / `optimizeByBinarySearchQ`) finds both `optimum = 3`
+and a 2-bit assignment scoring `3` on `fourClauseInst` within `⌊log₂ 4⌋ + 1 + 2 = 5` SAT queries. -/
 theorem fourClause_optimize_witness :
-    (optimizeByBinarySearchM bruteSolveM fourClauseInst).ret.1 = 3 ∧
-      fourClauseInst.score (optimizeByBinarySearchM bruteSolveM fourClauseInst).ret.2 = 3 ∧
-      (optimizeByBinarySearchM bruteSolveM fourClauseInst).time ≤ 5 := by
-  obtain ⟨hopt, hscore⟩ :=
-    optimizeByBinarySearchM_ret (k := 3) le_rfl bruteSolveM_spec fourClauseInst
-  have h3 : fourClauseInst.optimum = 3 := by decide
-  have ht := optimizeByBinarySearchM_time_le fourClauseInst (solveM := bruteSolveM) (C := 1)
-    (fun _ _ _ => le_rfl)
+    (optimizeByBinarySearch BruteForce.search fourClauseInst).optValue = 3 ∧
+      (optimizeByBinarySearch BruteForce.search fourClauseInst).assignmentBits.length = 2 ∧
+      score fourClauseInst
+        (BitString.ofList fourClauseInst.numVars
+          (optimizeByBinarySearch BruteForce.search fourClauseInst).assignmentBits) = 3 ∧
+      (optimizeByBinarySearchQ fourClauseInst).eval bruteOracle =
+        optimizeByBinarySearch BruteForce.search fourClauseInst ∧
+      (optimizeByBinarySearchQ fourClauseInst).countQueries bruteOracle ≤ 5 := by
+  obtain ⟨hopt, hlen, hscore⟩ :=
+    optimizeByBinarySearch_spec (k := 3) le_rfl bruteForce_spec fourClauseInst
+  have h3 : optimum fourClauseInst = 3 := by decide
+  have ht := countQueries_optimizeByBinarySearchQ_le bruteOracle fourClauseInst
   have h5 : Nat.log 2 fourClauseInst.clauses.length + 1 + fourClauseInst.numVars = 5 := by decide
-  exact ⟨hopt.trans h3, hscore.trans h3, ht.trans_eq (by rw [one_mul, h5])⟩
+  exact ⟨hopt.trans h3, hlen, hscore.trans h3,
+    eval_optimizeByBinarySearchQ bruteOracle fourClauseInst, ht.trans_eq h5⟩
 
 /-- End-to-end subsampled witness-recovery guarantee under the `η = 1 / 2` sample-size bound on
 `fourClauseInst` (`n = 2`, `w = 2`, `δ = 1 / 2`, `s = 8`: `4 * log 2 < 2.8 ≤ 4`). -/
 theorem fourClause_sample_optimize_eta_spec :
     (∀ ω : Fin 8 → Fin fourClauseInst.clauses.length,
-      (optimizeByBinarySearchM bruteSolveM (fourClauseInst.sample ω)).time ≤ 6) ∧
+      (optimizeByBinarySearchQ (fourClauseInst.sample ω)).countQueries bruteOracle ≤ 6) ∧
     (1 / 2 : ℝ) ≤
       ((fourClauseInst.samplePMF (by decide) 8).toOuterMeasure
-        {ω | (fourClauseInst.optimum : ℝ) -
-              (fourClauseInst.score
-                (optimizeByBinarySearchM bruteSolveM (fourClauseInst.sample ω)).ret.2 : ℝ) ≤
+        {ω | (optimum fourClauseInst : ℝ) -
+              (score fourClauseInst
+                (BitString.ofList fourClauseInst.numVars
+                  (optimizeByBinarySearch BruteForce.search
+                    (fourClauseInst.sample ω)).assignmentBits) : ℝ) ≤
               2 * (1 / 2 : ℝ) * (fourClauseInst.clauses.length : ℝ) ∧
           |(fourClauseInst.clauses.length : ℝ) / (8 : ℝ) *
-              ((optimizeByBinarySearchM bruteSolveM (fourClauseInst.sample ω)).ret.1 : ℝ) -
-            (fourClauseInst.optimum : ℝ)| ≤
+              ((optimizeByBinarySearch BruteForce.search (fourClauseInst.sample ω)).optValue : ℝ) -
+            (optimum fourClauseInst : ℝ)| ≤
               (1 / 2 : ℝ) * (fourClauseInst.clauses.length : ℝ)}).toReal := by
   have hs : (fourClauseInst.numVars + 1 : ℝ) * Real.log 2 + Real.log (1 / (1 / 2 : ℝ)) ≤
       2 * (8 : ℝ) * (1 / 2 : ℝ) ^ 2 := by
@@ -307,35 +345,76 @@ theorem fourClause_sample_optimize_eta_spec :
     have hdiv : (1 : ℝ) / (1 / 2 : ℝ) = 2 := by norm_num
     rw [hn, hdiv]
     linarith
-  obtain ⟨ht, hprob⟩ := sample_optimizeByBinarySearchM_spec_of_sample_size (k := 3) (w := 2)
-    le_rfl bruteSolveM_spec (F := fourClauseInst) (by decide) (by decide) (s := 8) (C := 1)
-    (fun _ _ _ => le_rfl) (by norm_num) (η := 1 / 2) (by norm_num) hs
+  obtain ⟨ht, hprob⟩ := sample_optimizeByBinarySearch_spec_of_sample_size (k := 3) (w := 2)
+    le_rfl bruteForce_spec (F := fourClauseInst) (by decide) (by decide) (s := 8)
+    (weight := fun _ => 1) (C := 1) (fun _ _ _ => le_rfl) (by norm_num) (η := 1 / 2)
+    (by norm_num) hs
   have h6 : Nat.log 2 8 + 1 + fourClauseInst.numVars = 6 := by decide
-  exact ⟨fun ω => (ht ω).trans_eq (by rw [one_mul, h6]), by linarith⟩
+  refine ⟨fun ω => ?_, by linarith⟩
+  rw [FreeM.countQueries_eq_cost_one]
+  exact (ht ω).trans_eq (by rw [one_mul, h6])
 
 /-- Exponential-time decision transfer instantiated from `KSAT_decidableInExpTime_one 3`. -/
 theorem thresholdLanguage_expTime_bruteForce :
-    DecidableInExpTime ThresholdLanguage encThresholdQuery ThresholdQuery.workSize 957 := by
+    DecidableInExpTime ThresholdLanguage encQuery MaxSAT.Query.workSize 957 := by
   simpa only [mul_one] using
     decidableInExpTime_thresholdLanguage_of_KSAT (k := 3) le_rfl zero_le_one
       (KSAT_decidableInExpTime_one 3)
 
 /-- Native `FixedWidthSATSolver 3` instantiated via `FixedWidthSATSolver.exists_bruteForce` to
-verify `FixedWidthSATSolver.exists_optimum_algorithm` end-to-end in `2 ^ (957 * workSize + 957)`
-time and polynomial space. -/
+verify `FixedWidthSATSolver.exists_optimum_algorithm` end-to-end in
+`2 ^ thresholdVarBudget workSize` time and polynomial space. -/
 theorem exists_bruteForce_optimum_from_solver :
     ∃ d : ℕ,
-      ComputableInO StructInstance.optimum encStructInstance encNat
-        (fun F => 2 ^ (957 * F.workSize + 957) * ((encStructInstance F).length + 1) ^ d)
-        (fun F => ((encStructInstance F).length + 1) ^ d) := by
+      ComputableInO optimum encInstance encNat
+        (fun F => 2 ^ thresholdVarBudget (workSize F) * ((encInstance F).length + 1) ^ d)
+        (fun F => ((encInstance F).length + 1) ^ d) := by
   obtain ⟨solver, -, hrate⟩ := FixedWidthSATSolver.exists_bruteForce 3
   obtain ⟨d, hinO⟩ := solver.exists_optimum_algorithm (k := 3) le_rfl
   rw [hrate] at hinO
   exact ⟨d, hinO⟩
 
+/-- Native witness optimization (`optimizeWith` and `maxCSPOptimizeBounded`) checked on
+`fourClauseInst` (`optimum = 3`) and `xorCycleCSP` (`optimum = 2`), plus class-level transfer when
+`ThreeSAT ∈ P encCNF`. -/
+theorem native_optimizeWith_fourClause :
+    (optimizeWith BruteForce.search fourClauseInst).optValue = 3 ∧
+      (optimizeWith BruteForce.search fourClauseInst).assignmentBits.length = 2 ∧
+      score fourClauseInst
+        (BitString.ofList fourClauseInst.numVars
+          (optimizeWith BruteForce.search fourClauseInst).assignmentBits) = 3 := by
+  obtain ⟨hopt, hlen, hsc⟩ := optimizeWith_spec (k := 3) le_rfl bruteForce_spec fourClauseInst
+  have h3 : optimum fourClauseInst = 3 := by decide
+  exact ⟨hopt.trans h3, hlen, hsc.trans h3⟩
+
+theorem native_maxCSPOptimize_xorCycle :
+    (maxCSPOptimizeBounded 2 xor2Sem BruteForce.search xorCycleCSP).optValue = 2 ∧
+      (maxCSPOptimizeBounded 2 xor2Sem BruteForce.search xorCycleCSP).assignmentBits.length = 3 ∧
+      xorCycleCSP.score xor2Sem
+        (BitString.ofList xorCycleCSP.numVars
+          (maxCSPOptimizeBounded 2 xor2Sem BruteForce.search xorCycleCSP).assignmentBits) = 2 := by
+  obtain ⟨hopt, hlen, hsc⟩ :=
+    maxCSPOptimizeBounded_spec (w := 2) (k := 3) le_rfl xor2Sem bruteForce_spec
+      (F := xorCycleCSP) (by decide)
+  have h2 : xorCycleCSP.optimum xor2Sem = 2 := by decide
+  exact ⟨hopt.trans h2, hlen, hsc.trans h2⟩
+
+theorem polyTime_optimize_if_ThreeSAT_mem_P (hP : ThreeSAT ∈ P encCNF) :
+    ∃ solveOpt : MaxSAT.Instance → StructSolution,
+      ComputableInPolyTime solveOpt encInstance encStructSolution ∧
+      ∀ F : MaxSAT.Instance,
+        (solveOpt F).optValue = optimum F ∧
+        (solveOpt F).assignmentBits.length = F.numVars ∧
+        score F (BitString.ofList F.numVars (solveOpt F).assignmentBits) = optimum F :=
+  exists_computableInPolyTime_optimize_of_KSAT_mem_P (k := 3) le_rfl hP
+
 /-- Binary-search `Max-CSP` optimization instantiated on `xorCycleCSP` (`optimum = 2`). -/
-example : (optimumMaxCSPByBinarySearchM 2 xor2Sem bruteSolveM xorCycleCSP).ret = 2 :=
-  (optimumMaxCSPByBinarySearchM_ret (w := 2) (k := 3) le_rfl xor2Sem bruteSolveM_spec
+example : optimumMaxCSPByBinarySearch 2 xor2Sem BruteForce.search xorCycleCSP = 2 :=
+  (optimumMaxCSPByBinarySearch_eq_optimum (w := 2) (k := 3) le_rfl xor2Sem bruteForce_spec
     (by decide)).trans (by decide)
+
+example : (optimumMaxCSPByBinarySearchQ 2 xor2Sem xorCycleCSP).countQueries bruteOracle ≤
+    Nat.log 2 (maxCSPToStruct 2 xor2Sem xorCycleCSP).clauses.length + 1 :=
+  countQueries_optimumMaxCSPByBinarySearchQ_le bruteOracle 2 xor2Sem xorCycleCSP
 
 end Cslib.Tests.MaxCSPSamplingAndReduction

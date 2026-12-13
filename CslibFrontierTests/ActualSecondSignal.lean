@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: local-only (tests of actual preparatory second signals)
 
+import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.FirstSignal
 import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.MeanBias
 import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.ActualMoment
 
@@ -313,7 +314,7 @@ private lemma genuine_bias_eq (HP : FourthRootHierarchyParams 16 1 16 32 8)
 
 private lemma genuine_bias_mean (HP : FourthRootHierarchyParams 16 1 16 32 8)
     (x y : ZMod 5) :
-    genuineMean HP (0 : Fin 3) 2 5 5 (CopyPadding.identifier 1 [1] x) 1 [3]
+    genuineMean HP (0 : Fin 3) 2 5 5 1 [1] [3]
       0 biasTruth x y = biasTruth x y := by
   simp only [genuineMean, rowSliceMean, genuine_bias_eq, full_retains, and_self,
     filter_true, Fintype.expect_const]
@@ -321,15 +322,16 @@ private lemma genuine_bias_mean (HP : FourthRootHierarchyParams 16 1 16 32 8)
 -- Stationarity does not remove preparation bias: deleting a nonzero actual child
 -- residual gives second mean discrepancy one, even for an exact stationary walk.
 example (HP : FourthRootHierarchyParams 16 1 16 32 8) (i : ℕ) :
-    actualClippedMean HP (0 : Fin 3) 2 5 5 5 1 [1] [3] 0 biasTruth 3
+    actualClippedMean (0 : Fin 3) 2 5 5 5 1 [1] [3] 0 biasTruth
+      (genuineMean HP (0 : Fin 3) 2 5 5 1 [1] [3] 0 biasTruth) 3
       (firstSignalIncrement (fun _ _ _ _ => 7) 0
         (secondSignalIncrement (walk HP (fun _ => false)) 3))
       (fun _ _ _ _ => 0) 1 i 0 0 = 1 := by
   unfold walk
-  rw [actualClippedMean_second_eq HP (0 : Fin 3) 2 5 5 5 1 [1] [3]
+  rw [actualClippedMean_second_eq (0 : Fin 3) 2 5 5 5 1 [1] [3]
     (fun _ => fullGraph) (fun _ _ _ => 0)
     (fun _ σ x y => selected HP (fun _ => false) σ x y)
-    (fun _ _ _ _ => 7) 0 3 biasTruth i 0 0]
+    (fun _ _ _ _ => 7) 0 3 biasTruth _ i 0 0]
   simp only [rowSliceMean, selected_eq, child, Bool.false_eq_true, false_and, ↓reduceIte,
     genuine_bias_mean, biasTruth]
   norm_num
@@ -337,15 +339,16 @@ example (HP : FourthRootHierarchyParams 16 1 16 32 8) (i : ℕ) :
 -- Exact-zero residual perturbation gives exact-zero actual deterministic bias,
 -- while the selected preparation and genuine target are positive at endpoint zero.
 example (HP : FourthRootHierarchyParams 16 1 16 32 8) (i : ℕ) :
-    actualClippedMean HP (0 : Fin 3) 2 5 5 5 1 [1] [3] 0 biasTruth 3
+    actualClippedMean (0 : Fin 3) 2 5 5 5 1 [1] [3] 0 biasTruth
+      (genuineMean HP (0 : Fin 3) 2 5 5 1 [1] [3] 0 biasTruth) 3
       (firstSignalIncrement (fun _ _ _ _ => 7) 0
         (secondSignalIncrement (walk HP (fun _ => true)) 3))
       (fun _ _ _ _ => 0) 1 i 0 0 = 0 := by
   unfold walk
-  rw [actualClippedMean_second_eq HP (0 : Fin 3) 2 5 5 5 1 [1] [3]
+  rw [actualClippedMean_second_eq (0 : Fin 3) 2 5 5 5 1 [1] [3]
     (fun _ => fullGraph) (fun _ _ _ => 0)
     (fun _ σ x y => selected HP (fun _ => true) σ x y)
-    (fun _ _ _ _ => 7) 0 3 biasTruth i 0 0]
+    (fun _ _ _ _ => 7) 0 3 biasTruth _ i 0 0]
   simp only [rowSliceMean, selected_eq, child,
     retainedMask, full_retains, and_self, filter_true, genuine_bias_mean, biasTruth]
   norm_num
@@ -355,7 +358,7 @@ example (HP : FourthRootHierarchyParams 16 1 16 32 8) (i : ℕ) :
 example (HP : FourthRootHierarchyParams 16 1 16 32 8) :
     rowSliceMean (retainedMask (0 : Fin 3) 5 1 [1]) (retainedMask 2 0 1 [3])
       (fun σ x y => selected HP (fun _ => true) σ x y) 0 0 -
-    genuineMean HP (0 : Fin 3) 2 5 0 (CopyPadding.identifier 1 [1] 0) 1 [3]
+    genuineMean HP (0 : Fin 3) 2 5 0 1 [1] [3]
       0 biasTruth 0 0 = 0 := by
   have hz (σ : Environment 5 3) (y : ZMod 5) : ¬retainedMask (2 : Fin 3) 0 1 [3] σ y := by
     intro hh
@@ -468,7 +471,8 @@ example (HP : FourthRootHierarchyParams 16 1 16 32 8) (i : ℕ) :
     let T := fun j σ x y => selectedPreparation HP 1 threeRoles [3] 0 (A j) σ x y
     let H := fun j => conditionalWalk (retainedMask (0 : Fin 3) 5 1 [1])
       (retainedMask 2 5 1 [3]) fullGraph (fun _ _ => 7) (T j)
-    actualClippedMean HP (0 : Fin 3) 2 5 5 5 1 [1] [3] 0 biasTruth 3
+    actualClippedMean (0 : Fin 3) 2 5 5 5 1 [1] [3] 0 biasTruth
+      (genuineMean HP (0 : Fin 3) 2 5 5 1 [1] [3] 0 biasTruth) 3
       (firstSignalIncrement A 0 (secondSignalIncrement H 3))
       (fun _ _ _ _ => 0) 1 i 0 0 = 0 := by
   dsimp only
@@ -503,3 +507,74 @@ example (HP : FourthRootHierarchyParams 16 1 16 32 8) {ε : ℝ} (hε : 0 < ε) 
   exact actualSelectedSecondSignal_noise_le_dyadic HP (by have := bigK HP; omega)
     1 threeRoles smallHorizon 0 0 1 (by decide) (by decide) [1] [3]
     (completed HP true) (completed HP true) _ 3 biasTruth 2 4 hε (by rfl)
+
+namespace FirstSignal
+
+private def fullGraph (x y : ZMod 5) : RotationMap
+    (RetainedPairSlice (retainedMask (0 : Fin 2) 5 1 [1])
+      (retainedMask 1 5 1 [2]) x y) Unit :=
+  ⟨id, fun _ => rfl⟩
+
+private def input (j : ℕ) (_σ : Environment 5 2) (_x y : ZMod 5) : ℝ :=
+  (j + 1 : ℕ) * (y.val + 1 : ℕ)
+
+private def pref (j : ℕ) := conditionalWalk (retainedMask (0 : Fin 2) 5 1 [1])
+  (retainedMask 1 5 1 [2]) fullGraph (fun _ _ => 0) (input j)
+
+private theorem pref_eq (j : ℕ) (σ : Environment 5 2) (x y : ZMod 5) :
+    pref j σ x y = (j + 1 : ℕ) * (y.val + 1 : ℕ) := by
+  have hs : retainedMask (0 : Fin 2) 5 1 [1] σ x := by
+    exact full_retains _ _
+  have ht : retainedMask (1 : Fin 2) 5 1 [2] σ y := by
+    exact full_retains _ _
+  simp [pref, conditionalWalk, hs, ht, input]
+
+-- A nonconstant, nonzero actual prefix built from genuine walk differences and zero raw.
+example (σ : Environment 5 2) :
+    actualPrefix (firstSignalIncrement pref 0 (fun _ _ _ _ => 7)) (fun _ _ _ _ => 0)
+      0 σ 0 0 0 = 2 ∧
+    actualPrefix (firstSignalIncrement pref 0 (fun _ _ _ _ => 7)) (fun _ _ _ _ => 0)
+      0 σ 0 1 0 = 4 ∧
+    actualPrefix (firstSignalIncrement pref 0 (fun _ _ _ _ => 7)) (fun _ _ _ _ => 0)
+      2 σ 0 1 0 = 8 := by
+  simp only [actualPrefix_firstSignalIncrement pref 0 (fun _ _ _ _ => 7)
+    (fun _ _ _ _ => 0) (by intros; rfl), pref_eq]
+  norm_num [rate, ZMod.val_one_eq_one_mod]
+
+-- The first channel really divides by the fourth-power sampling rate.
+example (σ : Environment 5 2) :
+    actualPrefix (firstSignalIncrement pref 1 (fun _ _ _ _ => 0)) (fun _ _ _ _ => 0)
+      0 σ 0 1 0 = 64 := by
+  rw [actualPrefix_firstSignalIncrement pref 1 _ _ (by intros; rfl), pref_eq]
+  norm_num [rate, ZMod.val_one_eq_one_mod]
+
+-- Zero first input is preserved even with nonzero arbitrary second increments.
+example (σ : Environment 5 2) (x y : ZMod 5) (i k : ℕ) :
+    actualPrefix (firstSignalIncrement (fun _ _ _ _ => 0) k (fun _ _ _ _ => 9))
+      (fun _ _ _ _ => 0) i σ x y 0 = 0 := by
+  rw [actualPrefix_firstSignalIncrement _ _ _ _ (by intros; rfl), zero_div]
+
+-- Empty retained slices need no fabricated point or conditional probability.
+example (x y : Unit) :
+    rowSliceMean (fun (_ : Bool) (_ : Unit) => False) (fun _ _ => True)
+      (conditionalWalk (fun (_ : Bool) (_ : Unit) => False) (fun _ _ => True)
+        (fun _ _ => (⟨id, fun _ => rfl⟩ : RotationMap _ Unit)) (fun _ _ => 3)
+        (fun σ _ _ => if σ then 2 else 7)) x y = 0 := by
+  rw [rowSliceMean_conditionalWalk]
+  simp [rowSliceMean]
+
+-- Nonconstant randomness: the slice mean is 9/2 and centered row moment is 625/16.
+example :
+    rowSliceMean (fun (_ : Bool) (_ : Unit) => True) (fun _ _ => True)
+      (conditionalWalk (fun (_ : Bool) (_ : Unit) => True) (fun _ _ => True)
+        (fun _ _ => (⟨id, fun _ => rfl⟩ : RotationMap _ Unit)) (fun _ _ => 0)
+        (fun σ _ _ => if σ then 2 else 7)) () () = 9 / 2 := by
+  rw [rowSliceMean_conditionalWalk]
+  norm_num [rowSliceMean, expect_eq_sum_div_card, Fintype.sum_bool]
+
+example :
+    rowNormPow 4 1 1 (fun (_ : Bool) (_ : Unit) => True) (fun _ _ => True)
+      (fun σ _ _ => (if σ then (2 : ℝ) else 7) - 9 / 2) = 625 / 16 := by
+  norm_num [rowNormPow, expect_eq_sum_div_card, Fintype.sum_bool]
+
+end FirstSignal

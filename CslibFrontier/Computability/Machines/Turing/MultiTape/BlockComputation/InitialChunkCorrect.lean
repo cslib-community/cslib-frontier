@@ -45,11 +45,7 @@ private theorem readNat_append_false (word : List Bool) (n offset count : ℕ) :
     | zero =>
       cases count with
       | zero => rfl
-      | succ count =>
-        change Nat.bit bit (Encoding.NativeDecode.readNat
-          (word ++ List.replicate n false) 0 count) =
-          Nat.bit bit (Encoding.NativeDecode.readNat word 0 count)
-        rw [ih 0 count]
+      | succ count => exact congrArg (Nat.bit bit) (ih 0 count)
 
 /-- The source's full semantic word is its fixed prefix followed by blank bits. This identity
 is a specification only; the native implementation never allocates this suffix. -/
@@ -88,7 +84,7 @@ theorem encoded_initial_eq (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (b : ℕ
 /-- The native fixed-prefix reader returns the existing packed initial-source value. -/
 theorem chunk_eq_packBits {r m : ℕ} (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s)
     (b : ℕ) [NeZero b] (hb : Encoding.width k s b ≤ r * m) (j : Fin r) :
-    chunk M e (m, j) =
+    chunk M e ⟨m, j⟩ =
       (Packed.packBits hb
         (Encoding.encode e (some (initialView (MultiTapePTM.ofDeterministic M) b))) j).val := by
   rw [← QueryReplay.SupplierChunk.readNat_ofFn_eq_packBits hb _ j, encoded_initial_eq,
@@ -100,7 +96,7 @@ theorem chunk_eq_codeGate_zero {q r m : ℕ} (M : MultiTapeTM k Bool Q) (e : Q �
     (w : List Bool) (b : ℕ) [NeZero b] (σ : Schedule k q)
     (hb : Encoding.width k s b ≤ r * m) (j : Fin r)
     (children : Fin (k * 3 + 1) → Fin (Encoding.width k s b) → Bool) :
-    chunk M e (m, j) = (Packed.packBits hb
+    chunk M e ⟨m, j⟩ = (Packed.packBits hb
       (codeGate (MultiTapePTM.ofDeterministic M) w b σ
         (Encoding.encode e) (Encoding.decode e) 0 children) j).val := by
   simpa only [codeGate, intervalGate] using chunk_eq_packBits M e b hb j

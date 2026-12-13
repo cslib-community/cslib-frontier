@@ -11,17 +11,19 @@ public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 public import Mathlib.Combinatorics.SimpleGraph.Paths
 public import Mathlib.Combinatorics.SimpleGraph.Walk.Basic
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
 import Mathlib.Combinatorics.SimpleGraph.Walk.Maps
 import Mathlib.Combinatorics.SimpleGraph.Walk.Operations
 
 /-!
 # Separating vertex sets
 
-A set `Y` of vertices *separates* `A` from `B` in a simple graph `G` (`SimpleGraph.IsSeparator`)
-when every walk from a vertex of `A` to a vertex of `B` visits a vertex of `Y`. This is the
-`A`–`B` separator of graph theory; `Y` may meet `A` and `B`, and a vertex of `A ∩ B` must lie in
-`Y` (the trivial walk). A walk avoiding `Y` contains a path avoiding `Y` with the same endpoints,
-so quantifying over walks or over paths gives the same notion
+A set `Y` of vertices *separates* `A` from `B` in a simple graph `G`
+(`Cslib.ForMathlib.SimpleGraph.IsSeparator`) when every walk from a vertex of `A` to a vertex of
+`B` visits a vertex of `Y`. This is the `A`–`B` separator of graph theory; `Y` may meet `A` and `B`,
+and a vertex of `A ∩ B` must lie in `Y` (the trivial walk). A walk avoiding `Y` contains a path
+avoiding `Y` with the same endpoints, so quantifying over walks or over paths gives the same notion
 (`SimpleGraph.isSeparator_iff_forall_isPath`). For single terminals `A = {u}`, `B = {v}` with
 `u, v ∉ Y`, this is the `u`–`v` vertex separator `SimpleGraph.IsVertexSeparator` of Menger's
 theorem ([Diestel2025], §1.4; related by `SimpleGraph.isVertexSeparator_iff_isSeparator`).
@@ -35,7 +37,7 @@ minimum cut of a flow network certifies a vertex separator.
 
 ## Main definitions
 
-* `SimpleGraph.IsSeparator`: `Y` separates `A` from `B` in `G`.
+* `Cslib.ForMathlib.SimpleGraph.IsSeparator`: `Y` separates `A` from `B` in `G`.
 * `SimpleGraph.IsVertexSeparator`: finite `u`–`v` vertex separator avoiding `u` and `v`.
 * `SimpleGraph.reachAvoiding`: the vertices reached from `A` by walks avoiding `Y`.
 
@@ -52,13 +54,13 @@ minimum cut of a flow network certifies a vertex separator.
   `SimpleGraph.notMem_of_mem_reachAvoiding`: closure properties of `reachAvoiding`.
 * `SimpleGraph.isSeparator_of_forall_adj`: a labelling certificate for separation.
 * `SimpleGraph.isSeparator_iff_forall_isPath`: it suffices to check paths.
-* `SimpleGraph.IsSeparator.mono`: enlarging the separator.
+* `Cslib.ForMathlib.SimpleGraph.IsSeparator.mono`: enlarging the separator.
 * `SimpleGraph.isSeparator_of_subset_left`: a separator containing `A`.
 -/
 
 public section
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
 
 variable {V : Type*} (G : SimpleGraph V)
 
@@ -67,21 +69,31 @@ vertex of `Y`. A vertex of `A ∩ B` must lie in `Y`, because of its trivial wal
 def IsSeparator (A B Y : Set V) : Prop :=
   ∀ ⦃a⦄, a ∈ A → ∀ ⦃b⦄, b ∈ B → ∀ p : G.Walk a b, ∃ x ∈ p.support, x ∈ Y
 
+variable {G} {A B Y Y' : Set V}
+
+theorem IsSeparator.exists_mem_support (h : IsSeparator G A B Y) {a b : V} (ha : a ∈ A)
+    (hb : b ∈ B) (p : G.Walk a b) : ∃ x ∈ p.support, x ∈ Y :=
+  h ha hb p
+
+theorem IsSeparator.mono (h : IsSeparator G A B Y) (hY : Y ⊆ Y') : IsSeparator G A B Y' :=
+  fun _ ha _ hb p => (h ha hb p).imp fun _ hx => ⟨hx.1, hY hx.2⟩
+
+end Cslib.ForMathlib.SimpleGraph
+
+namespace SimpleGraph
+
+open Cslib.ForMathlib.SimpleGraph
+
+variable {V : Type*} (G : SimpleGraph V)
+
 /-- The vertices reached from `A` by walks of `G` that avoid `Y`. -/
 def reachAvoiding (A Y : Set V) : Set V :=
   {v | ∃ a ∈ A, ∃ p : G.Walk a v, ∀ x ∈ p.support, x ∉ Y}
 
-variable {G} {A B Y Y' : Set V}
-
-theorem IsSeparator.exists_mem_support (h : G.IsSeparator A B Y) {a b : V} (ha : a ∈ A)
-    (hb : b ∈ B) (p : G.Walk a b) : ∃ x ∈ p.support, x ∈ Y :=
-  h ha hb p
-
-theorem IsSeparator.mono (h : G.IsSeparator A B Y) (hY : Y ⊆ Y') : G.IsSeparator A B Y' :=
-  fun _ ha _ hb p => (h ha hb p).imp fun _ hx => ⟨hx.1, hY hx.2⟩
+variable {G} {A B Y : Set V}
 
 /-- A set containing `A` separates `A` from any `B`: every walk starts in `A`. -/
-theorem isSeparator_of_subset_left (h : A ⊆ Y) : G.IsSeparator A B Y :=
+theorem isSeparator_of_subset_left (h : A ⊆ Y) : IsSeparator G A B Y :=
   fun a ha _ _ p => ⟨a, p.start_mem_support, h ha⟩
 
 theorem mem_reachAvoiding_of_mem {v : V} (hA : v ∈ A) (hY : v ∉ Y) : v ∈ G.reachAvoiding A Y :=
@@ -96,55 +108,40 @@ theorem mem_reachAvoiding_of_adj {u v : V} (hu : u ∈ G.reachAvoiding A Y) (huv
     (hv : v ∉ Y) : v ∈ G.reachAvoiding A Y := by
   obtain ⟨a, ha, p, hp⟩ := hu
   refine ⟨a, ha, p.concat huv, fun x hx => ?_⟩
-  rw [Walk.support_concat, List.mem_append, List.mem_singleton] at hx
-  rcases hx with hx | rfl
+  rcases List.mem_append.1 (p.support_concat huv ▸ hx) with hx | hx
   · exact hp x hx
-  · exact hv
+  · exact List.mem_singleton.1 hx ▸ hv
 
 /-- It suffices to check paths: a walk avoiding `Y` contains a path (`Walk.bypass`) with the same
 endpoints and fewer vertices. -/
 theorem isSeparator_iff_forall_isPath :
-    G.IsSeparator A B Y ↔
+    IsSeparator G A B Y ↔
       ∀ ⦃a⦄, a ∈ A → ∀ ⦃b⦄, b ∈ B → ∀ p : G.Walk a b, p.IsPath → ∃ x ∈ p.support, x ∈ Y := by
   classical
-  refine ⟨fun h a ha b hb p _ => h ha hb p, fun h a ha b hb p => ?_⟩
-  obtain ⟨x, hx, hxY⟩ := h ha hb p.bypass p.bypass_isPath
-  exact ⟨x, p.support_bypass_subset_support hx, hxY⟩
+  exact ⟨fun h _ ha _ hb p _ => h ha hb p, fun h _ ha _ hb p =>
+    let ⟨x, hx, hxY⟩ := h ha hb p.bypass p.bypass_isPath
+    ⟨x, p.support_bypass_subset_support hx, hxY⟩⟩
 
 /-- `Y` separates `A` from `B` exactly when no vertex of `B` is reached from `A` avoiding `Y`. -/
 theorem isSeparator_iff_forall_notMem_reachAvoiding :
-    G.IsSeparator A B Y ↔ ∀ b ∈ B, b ∉ G.reachAvoiding A Y := by
-  constructor
-  · rintro h b hb ⟨a, ha, p, hp⟩
-    obtain ⟨x, hx, hxY⟩ := h ha hb p
+    IsSeparator G A B Y ↔ ∀ b ∈ B, b ∉ G.reachAvoiding A Y := by
+  refine ⟨fun h _ hb ⟨_, ha, p, hp⟩ => ?_, fun h a ha b hb p => ?_⟩
+  · obtain ⟨x, hx, hxY⟩ := h ha hb p
     exact hp x hx hxY
-  · intro h a ha b hb p
-    by_contra hp
-    push Not at hp
+  · by_contra! hp
     exact h b hb ⟨a, ha, p, hp⟩
-
-/-- A labelling `f` that is constant along walks avoiding `Y` takes the same value at both
-endpoints. -/
-private theorem apply_eq_of_forall_adj {f : V → Bool}
-    (hf : ∀ ⦃u v⦄, G.Adj u v → u ∉ Y → v ∉ Y → f u = f v) {a b : V} (p : G.Walk a b)
-    (hp : ∀ x ∈ p.support, x ∉ Y) : f a = f b := by
-  induction p with
-  | nil => rfl
-  | cons h q ih =>
-    rw [Walk.support_cons] at hp
-    exact (hf h (hp _ List.mem_cons_self) (hp _ (List.mem_cons_of_mem _ q.start_mem_support))).trans
-      (ih fun x hx => hp x (List.mem_cons_of_mem _ hx))
 
 /-- **Labelling certificate.** If `f` is constant along edges outside `Y`, true on `A \ Y` and
 false on `B \ Y`, then `Y` separates `A` from `B`. -/
 theorem isSeparator_of_forall_adj (f : V → Bool)
     (hf : ∀ ⦃u v⦄, G.Adj u v → u ∉ Y → v ∉ Y → f u = f v)
     (hA : ∀ a ∈ A, a ∉ Y → f a = true) (hB : ∀ b ∈ B, b ∉ Y → f b = false) :
-    G.IsSeparator A B Y := by
+    IsSeparator G A B Y := by
   intro a ha b hb p
-  by_contra hp
-  push Not at hp
-  have hab := apply_eq_of_forall_adj hf p hp
+  by_contra! hp
+  have hab : f a = f b :=
+    (p.induce Yᶜ hp).reachable.apply_eq_of_adj (f := fun x => f x.val)
+      fun x y (hxy : G.Adj x.val y.val) => hf hxy x.property y.property
   rw [hA a ha (hp a p.start_mem_support), hB b hb (hp b p.end_mem_support)] at hab
   exact Bool.noConfusion hab
 
@@ -154,9 +151,9 @@ theorem isSeparator_of_forall_adj (f : V → Bool)
   u ∉ T ∧ v ∉ T ∧ ∀ w : G.Walk u v, w.IsPath → ∃ x ∈ w.support, x ∈ T
 
 /-- `T` is a `u`–`v` vertex separator iff `u, v ∉ T` and `T` separates `{u}` from `{v}` in the
-`SimpleGraph.IsSeparator` sense. -/
+`Cslib.ForMathlib.SimpleGraph.IsSeparator` sense. -/
 theorem isVertexSeparator_iff_isSeparator {u v : V} {T : Finset V} :
-    G.IsVertexSeparator u v T ↔ u ∉ T ∧ v ∉ T ∧ G.IsSeparator {u} {v} ↑T := by
+    G.IsVertexSeparator u v T ↔ u ∉ T ∧ v ∉ T ∧ IsSeparator G {u} {v} ↑T := by
   simp only [IsVertexSeparator, isSeparator_iff_forall_isPath, Set.mem_singleton_iff,
     forall_eq, Finset.mem_coe]
 
@@ -171,18 +168,11 @@ theorem isVertexSeparator_iff_not_reachable_induce {u v : V} {T : Finset V} :
     G.IsVertexSeparator u v T ↔
       ∃ (hu : u ∉ T) (hv : v ∉ T), ¬ (G.induce (T : Set V)ᶜ).Reachable ⟨u, hu⟩ ⟨v, hv⟩ := by
   rw [isVertexSeparator_iff_forall_walk]
-  constructor
-  · rintro ⟨hu, hv, h⟩
-    refine ⟨hu, hv, fun ⟨w⟩ => ?_⟩
-    obtain ⟨x, hx, hxT⟩ := h (w.map ⟨Subtype.val, id⟩)
-    rw [Walk.support_map, List.mem_map] at hx
-    obtain ⟨⟨y, hy⟩, _, rfl⟩ := hx
-    exact hy hxT
-  · rintro ⟨hu, hv, h⟩
-    refine ⟨hu, hv, fun w => ?_⟩
-    by_contra hp
-    push Not at hp
-    exact h ⟨w.induce (T : Set V)ᶜ fun x hx => hp x hx⟩
+  refine ⟨fun ⟨hu, hv, h⟩ => ⟨hu, hv, fun ⟨w⟩ => ?_⟩, fun ⟨hu, hv, h⟩ => ⟨hu, hv, fun w => ?_⟩⟩
+  · obtain ⟨x, hx, hxT⟩ := h (w.map (Embedding.induce (T : Set V)ᶜ).toHom)
+    exact w.mem_of_mem_support_map_induce hx hxT
+  · by_contra! hp
+    exact h ⟨w.induce _ hp⟩
 
 /-- Closed-set certificate for a vertex separator: if `u ∈ S`, `v ∉ S`, `T` avoids `u` and `v`,
 and every edge leaving `S` ends in `T`, then `T` separates `u` from `v`. -/
@@ -191,21 +181,12 @@ theorem isVertexSeparator_of_forall_adj {u v : V} {S T : Finset V} (hu : u ∈ S
     G.IsVertexSeparator u v T := by
   classical
   refine isVertexSeparator_iff_isSeparator.mpr ⟨huT, hvT, isSeparator_of_forall_adj
-    (fun x => decide (x ∈ S)) (fun a b hab ha hb => ?_) (fun a ha _ => ?_) (fun b hb _ => ?_)⟩
-  · by_contra hne
-    rcases Bool.eq_false_or_eq_true (decide (a ∈ S)) with h | h <;>
-        rcases Bool.eq_false_or_eq_true (decide (b ∈ S)) with h' | h'
-    · exact hne (h.trans h'.symm)
-    · simp only [decide_eq_true_eq] at h
-      simp only [decide_eq_false_iff_not] at h'
-      exact hb (Finset.mem_coe.mpr (hST a h b hab h'))
-    · simp only [decide_eq_false_iff_not] at h
-      simp only [decide_eq_true_eq] at h'
-      exact ha (Finset.mem_coe.mpr (hST b h' a hab.symm h))
-    · exact hne (h.trans h'.symm)
-  · simp only [Set.mem_singleton_iff] at ha
-    simp [ha, hu]
-  · simp only [Set.mem_singleton_iff] at hb
-    simp [hb, hv]
+    (fun x => decide (x ∈ S)) (fun a b hab ha hb => ?_)
+    (fun _ ha _ => by simp [Set.mem_singleton_iff.mp ha, hu])
+    (fun _ hb _ => by simp [Set.mem_singleton_iff.mp hb, hv])⟩
+  by_cases haS : a ∈ S <;> by_cases hbS : b ∈ S
+  all_goals simp only [haS, hbS, decide_true, decide_false]
+  · exact (hb (Finset.mem_coe.mpr (hST a haS b hab hbS))).elim
+  · exact (ha (Finset.mem_coe.mpr (hST b hbS a hab.symm haS))).elim
 
 end SimpleGraph

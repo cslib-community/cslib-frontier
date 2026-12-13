@@ -4,9 +4,13 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Jonathan Katz
 -/
 
-import CslibFrontier.Crypto.Computational.OneWayToPRF
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.CircuitLowerBound
 import CslibFrontier.Crypto.Negligible.Basic
+
+set_option linter.privateModule false
 
 /-!
 # Tests for the `2n - 2` `B₂`-circuit lower bound on pseudorandom functions
@@ -28,13 +32,9 @@ and
    `key, query ↦ List.zipWith xor key query` has `B₂`-complexity at most `1` on its first output
    bit for every key, so `PseudorandomFunction.eventually_exists_key_two_mul_sub_two_le_complexity`
    rules out `PseudorandomFunction xorFamily`.
-4. **Unconditional and conditional non-vacuity**:
-   * `booleanPRF_uniform` verifies that `fun n => PMF.uniformOfFintype (BooleanFunction n)`
-     satisfies `BooleanPRF` unconditionally, giving the `2 * n - 2` gate lower bound for random
-     Boolean functions with no cryptographic assumption;
-   * composing `OneWay.exists_pseudorandomFunction` with Theorem 7.5 yields a
-     `PseudorandomFunction` family whose keys achieve `B₂`-complexity at least `2 * n - 2` with
-     overwhelming probability under any uniform one-way function.
+4. **Unconditional non-vacuity**: `booleanPRF_uniform` verifies that
+   `fun n => PMF.uniformOfFintype (BooleanFunction n)` satisfies `BooleanPRF` unconditionally
+   (with no cryptographic assumption).
 -/
 
 namespace CslibFrontierTests.Crypto.PRFCircuitLowerBound
@@ -110,6 +110,56 @@ example : ¬ xorCircuit.HasIsolatedVar := by decide
 example : xorCircuit.criticalPath 0 = [.input 0, .gate 0] := by decide
 example : xorCircuit.criticalPath 1 = [.input 1, .gate 0] := by decide
 
+/-- On `xorCircuit`, `exists_bottleneck_of_not_disjoint_criticalPath` witnesses gate `0`
+(`opXor`) with distinct input slots `tx ≠ ty` factoring `xorCircuit.eval fullInterpretation`. -/
+private theorem xorCircuit_bottleneck_witness :
+    ∃ (G : Fin xorCircuit.size)
+        (tx ty : Fin ((fullSignature 2 Bool).Arity (xorCircuit.program.lines G).op)),
+      (xorCircuit.program.lines G).op = opXor ∧ tx ≠ ty ∧
+      ∃ f₁ f₂ f₃ : Bool → Bool, ∀ bx by_ : Bool,
+        xorCircuit.eval fullInterpretation
+          (Function.update (Function.update (fun _ => false) 0 bx) 1 by_) 0 =
+          f₁ (fullInterpretation (xorCircuit.program.lines G).op
+            fun t => if t = tx then f₂ bx else f₃ by_) := by
+  obtain ⟨G, tx, ty, -, -, -, -, htxy, hbot⟩ :=
+    xorCircuit.exists_bottleneck_of_not_disjoint_criticalPath
+      (by decide) (by decide) (by decide : (0 : Fin 2) ≠ 1) (by decide)
+  obtain ⟨f₁, f₂, f₃, hf⟩ := hbot fullInterpretation (fun _ => false)
+  exact ⟨G, tx, ty, by fin_cases G; rfl, htxy, f₁, f₂, f₃, fun bx by_ => (hf bx by_).2⟩
+
+/-- Single binary constant-`0` signature showing `NoDeadGates` cannot be dropped from the
+gate-witnessed bottleneck theorem even over `ℕ`. -/
+private abbrev constZeroSig : Signature where
+  Op := Unit
+  Arity _ := 2
+
+/-- A `1`-gate fan-in-`2` circuit with intersecting critical paths whose only gate is dead
+(outputs `.input 0`), falsifying the gate-witnessed bottleneck conclusion over `ℕ`. -/
+private abbrev deadConstZeroCircuit : Circuit constZeroSig 2 1 where
+  program := Program.empty.gate ⟨(), ![.input 0, .input 1]⟩
+  outputs := fun _ => .input 0
+
+example : ¬ deadConstZeroCircuit.NoDeadGates := by decide
+example : ¬ Disjoint (deadConstZeroCircuit.criticalPath 0).toFinset
+    (deadConstZeroCircuit.criticalPath 1).toFinset := by decide
+
+private theorem deadConstZeroCircuit_not_bottleneck :
+    ¬ ∃ (G : Fin deadConstZeroCircuit.size)
+        (tx ty : Fin (constZeroSig.Arity (deadConstZeroCircuit.program.lines G).op)),
+      Wire.gate G ∈ deadConstZeroCircuit.criticalPath 0 ∧
+      Wire.gate G ∈ deadConstZeroCircuit.criticalPath 1 ∧
+      tx ≠ ty ∧
+      ∀ (ρ : Fin 2 → ℕ), ∃ f₁ f₂ f₃ : ℕ → ℕ, ∀ bx by_ : ℕ,
+        deadConstZeroCircuit.eval (fun _ _ => (0 : ℕ))
+          (Function.update (Function.update ρ 0 bx) 1 by_) 0 =
+          f₁ ((fun _ _ => (0 : ℕ)) (deadConstZeroCircuit.program.lines G).op
+            fun t => if t = tx then f₂ bx else f₃ by_) := by
+  rintro ⟨G, tx, -, -, -, -, hbot⟩
+  obtain ⟨f₁, f₂, f₃, hf⟩ := hbot (fun _ => 0)
+  have h0 : (0 : ℕ) = f₁ 0 := by simpa [Circuit.eval, Program.trace] using hf 0 0
+  have h1 : (1 : ℕ) = f₁ 0 := by simpa [Circuit.eval, Program.trace] using hf 1 0
+  exact Nat.zero_ne_one (h0.trans h1.symm)
+
 theorem succProbability_criticalPathDistinguisher_parity2 :
     Game.succProbability (evalBooleanOracle criticalPathDistinguisher 2 parity2) = 1 := by
   refine succProbability_criticalPathDistinguisher_of_not_disjoint_criticalPath
@@ -166,41 +216,70 @@ theorem not_pseudorandomFunction_xorFamily : ¬ PseudorandomFunction xorFamily :
   have hup := complexity_restriction_xorFamily_le_one (by omega : 1 ≤ n) key
   omega
 
-/-! ### 4. Unconditional `BooleanPRF` instance and conditional `OneWay` instance -/
+/-! ### 4. Unconditional `BooleanPRF` instance -/
 
 /-- Because `BooleanPRF` imposes no efficient sampling or evaluation condition, the uniform random
 Boolean function ensemble satisfies it unconditionally. -/
-theorem booleanPRF_uniform : BooleanPRF (fun n => PMF.uniformOfFintype (BooleanFunction n)) := by
+private theorem booleanPRF_uniform :
+    BooleanPRF (fun n => PMF.uniformOfFintype (BooleanFunction n)) := by
   intro adversary _
   simp only [booleanPRFRealGame, booleanPRFIdealGame, Game.advantage_self]
   exact negligible_zero
 
-/-- Unconditional consequence of Theorem 7.5 on `booleanPRF_uniform`: a uniformly random `n`-bit
-Boolean function has `B₂`-circuit complexity below `2 * n - 2` with negligible probability. -/
-theorem negligible_uniform_complexity_lt_two_mul_sub_two :
-    Negligible (fun n =>
-      ((PMF.uniformOfFintype (BooleanFunction n)).map (fun f =>
-        decide (complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2))
-        true).toNNReal) :=
-  booleanPRF_uniform.negligible_complexity_lt_two_mul_sub_two
+/-! ### 5. Concrete downstream distinguisher witnesses -/
 
-/-- Any uniform `OneWay` function yields a `PseudorandomFunction` family satisfying both forms of
-Fan–Li–Yang Theorem 7.5. -/
-theorem exists_prf_with_two_mul_sub_two_lower_bound_of_oneWay {f : List Bool → List Bool}
-    (hf : OneWay f) :
-    ∃ family : List Bool → List Bool → List Bool,
-      PseudorandomFunction family ∧
-      Negligible (fun n =>
-        ((BitString.uniformList n).map (fun key =>
-          decide (complexity (fullInterpretation (k := 2))
-            (fun x : BitString n => BitString.ofList n (family key (List.ofFn x))) <
-              2 * n - 2)) true).toNNReal) ∧
-      (∀ᶠ n in Filter.atTop,
-        ∃ key : BitString n,
-          2 * n - 2 ≤ complexity (fullInterpretation (k := 2))
-            (single (KabanetsCai.restriction (family (List.ofFn key)) n n))) := by
-  obtain ⟨family, hF⟩ := hf.exists_pseudorandomFunction
-  exact ⟨family, hF, hF.negligible_complexity_lt_two_mul_sub_two,
-    hF.eventually_exists_key_two_mul_sub_two_le_complexity⟩
+/-- Minimal distinguisher querying the all-zero `n`-bit string and returning its first bit. -/
+private def zeroQueryAdv : OracleDistinguisher := fun n _ => do
+  let r ← ProbOracleComp.query ((), List.replicate n false)
+  pure (r.headD false)
+
+/-- Concrete witnesses for `firstBitDistinguisher` on truncated replies and at `n = 0`. -/
+example :
+    evalBooleanOracle zeroQueryAdv 2 proj0 = PMF.pure false ∧
+    ProbComp.eval ((firstBitDistinguisher zeroQueryAdv 2 []).run fun req =>
+      pure (if req.2.length = 2 then booleanOracle 2 (fun x => !x 0) req.2 ++ [false] else [])) =
+        PMF.pure true ∧
+    ProbComp.eval ((firstBitDistinguisher zeroQueryAdv 0 []).run fun req =>
+      pure (if req.2 = [] then [true, false] else [false])) = PMF.pure true := by
+  refine ⟨?_, ?_, ?_⟩
+  · simp [evalBooleanOracle, ProbOracleComp.run, zeroQueryAdv, ProbComp.eval_pure,
+      booleanOracle, proj0, BitString.ofList]
+  · rw [← evalBooleanOracle_eq_run_firstBit zeroQueryAdv (f := fun x => !x 0)
+      (fun q => if q.length = 2 then booleanOracle 2 (fun x => !x 0) q ++ [false] else [])
+      (fun q => by
+        simp only [booleanOracle]
+        split_ifs <;> simp only [List.cons_append, List.take_succ_cons, List.take_zero,
+          List.take_nil])]
+    simp [evalBooleanOracle, ProbOracleComp.run, zeroQueryAdv, ProbComp.eval_pure,
+      booleanOracle, BitString.ofList]
+  · simp [ProbOracleComp.run, interpret_firstBitDistinguisher, zeroQueryAdv, ProbComp.eval_pure]
+
+/-- Concrete accept/reject evaluation of `isolatedVarDistinguisher` on `proj0`, `parity2`, and
+boundary `n = 0`. -/
+example :
+    evalBooleanOracle isolatedVarDistinguisher 2 proj0 = PMF.pure true ∧
+    evalBooleanOracle isolatedVarDistinguisher 2 parity2 = PMF.pure false ∧
+    evalBooleanOracle isolatedVarDistinguisher 0 (fun _ => false) = PMF.pure false := by
+  simp only [evalBooleanOracle_isolatedVarDistinguisher]
+  refine ⟨congrArg PMF.pure ?_, congrArg PMF.pure ?_, congrArg PMF.pure ?_⟩
+  · decide
+  · decide
+  · decide
+
+/-- Concrete accept/reject evaluation of `criticalPathDistinguisher` on `parity2` (accept),
+`and2` (accept), a `3`-bit mux (reject), and `n = 1` (reject). -/
+example :
+    let and2 : BooleanFunction 2 := fun x => x 0 && x 1
+    let mux3 : BooleanFunction 3 := fun x => if x 2 then (x 0 ^^ x 1) else (x 0 && x 1)
+    evalBooleanOracle criticalPathDistinguisher 2 parity2 = PMF.pure true ∧
+    evalBooleanOracle criticalPathDistinguisher 2 and2 = PMF.pure true ∧
+    evalBooleanOracle criticalPathDistinguisher 3 mux3 = PMF.pure false ∧
+    evalBooleanOracle criticalPathDistinguisher 1 (fun _ => false) = PMF.pure false := by
+  simp only [evalBooleanOracle_criticalPathDistinguisher]
+  refine ⟨congrArg PMF.pure ?_, congrArg PMF.pure ?_, congrArg PMF.pure ?_, congrArg PMF.pure ?_⟩
+  · decide
+  · decide
+  · decide
+  · decide
 
 end CslibFrontierTests.Crypto.PRFCircuitLowerBound

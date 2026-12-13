@@ -30,25 +30,53 @@ namespace Cslib.TreeEval.Ary.Packed.QueryGate
 
 open Turing Cslib.BitString
 
-/-- Supplier context, modulus, alphabet size, coordinate count, point and assignment limit. -/
-abbrev Params (γ : Type) := γ × (ℕ × ℕ × ℕ) × List ℕ × ℕ
+/-- Prime-field modulus, alphabet cardinality, and coordinate count of an interpolation grid. -/
+@[ext]
+structure GridParams where
+  /-- Field modulus `p`. -/
+  modulus : ℕ
+  /-- Alphabet size `s`. -/
+  alphabet : ℕ
+  /-- Coordinate count `n`. -/
+  coords : ℕ
 
-/-- Parameters, the current assignment index and the sum accumulator. -/
-abbrev State (γ : Type) := Params γ × ℕ × ℕ
+/-- Supplier context, grid dimensions, interpolation point, and assignment loop limit. -/
+@[ext]
+structure Params (γ : Type) where
+  /-- Supplier context carried across table calls. -/
+  context : γ
+  /-- Field modulus, alphabet size, and coordinate count. -/
+  grid : GridParams
+  /-- Interpolation point coordinates. -/
+  point : List ℕ
+  /-- Assignment loop limit. -/
+  limit : ℕ
+
+/-- Caller state of the interpolation loop: fixed parameters, current assignment index, and
+running modular sum accumulator. -/
+@[ext]
+structure State (γ : Type) where
+  /-- Fixed interpolation parameters. -/
+  params : Params γ
+  /-- Current assignment index. -/
+  counter : ℕ
+  /-- Running modular sum accumulator. -/
+  acc : ℕ
 
 variable {γ τ : Type}
 
 /-- The fixed parameters with fresh assignment and sum counters. -/
-def initial (q : Params γ) : State γ := (q, 0, 0)
+def initial (q : Params γ) : State γ := ⟨q, 0, 0⟩
 
 /-- One local sum update after the table subroutine returns. -/
 def resume (answer : τ → ℕ) (q : State γ) (t : τ) : State γ :=
-  (q.1, gridSumStep q.1.2.1.1 q.1.2.1.2.1 q.1.2.1.2.2
-    (fun _ => answer t) q.1.2.2.1 q.2)
+  let next := gridSumStep q.params.grid.modulus q.params.grid.alphabet q.params.grid.coords
+    (fun _ => answer t) q.params.point (q.counter, q.acc)
+  ⟨q.params, next.1, next.2⟩
 
 /-- Request one entry whenever the assignment index is below the explicit loop limit. -/
 def request (start : State γ → τ) (q : State γ) : Option τ :=
-  if q.2.1 < q.1.2.2.2 then some (start q) else none
+  if q.counter < q.params.limit then some (start q) else none
 
 /-- The controller only advances when its table subroutine returns. -/
 def controller (q : Params γ) : QueryMachine (State γ) where
@@ -56,7 +84,7 @@ def controller (q : Params γ) : QueryMachine (State γ) where
   query _ := 0
   next := Prod.fst
   emit _ := []
-  halted st := decide (st.1.2.2.2 ≤ st.2.1)
+  halted st := decide (st.params.limit ≤ st.counter)
   finish _ := []
 
 /-- The complete assignment loop and its same-original-input table subroutine. -/
@@ -66,29 +94,24 @@ def machine (q : Params γ) (N : QueryMachine τ) (start : State γ → τ)
 
 /-- Pure assignment-loop states, used only to state the simulation invariant. -/
 def sumState (q : Params γ) (table : ℕ → ℕ) (j : ℕ) : State γ :=
-  (q, (gridSumStep q.2.1.1 q.2.1.2.1 q.2.1.2.2 table q.2.2.1)^[j] (0, 0))
+  let st := (gridSumStep q.grid.modulus q.grid.alphabet q.grid.coords table q.point)^[j] (0, 0)
+  ⟨q, st.1, st.2⟩
 
 @[simp] theorem sumState_zero (q : Params γ) (table : ℕ → ℕ) :
     sumState q table 0 = initial q := rfl
 
 /-- The assignment counter advances by one after each returned entry. -/
 theorem sumState_counter (q : Params γ) (table : ℕ → ℕ) (j : ℕ) :
-    (sumState q table j).2.1 = j := by
+    (sumState q table j).counter = j := by
   induction j with
   | zero => rfl
   | succ j ih =>
     rw [sumState, Function.iterate_succ_apply']
-    change ((gridSumStep q.2.1.1 q.2.1.2.1 q.2.1.2.2 table q.2.2.1)
-      ((gridSumStep q.2.1.1 q.2.1.2.1 q.2.1.2.2 table q.2.2.1)^[j] (0, 0))).1 = j + 1
-    change ((gridSumStep q.2.1.1 q.2.1.2.1 q.2.1.2.2 table q.2.2.1)^[j]
-      (0, 0)).1 = j at ih
-    change ((gridSumStep q.2.1.1 q.2.1.2.1 q.2.1.2.2 table q.2.2.1)^[j]
-      (0, 0)).1 + 1 = j + 1
     exact congrArg (· + 1) ih
 
 /-- Every caller-prefix accumulator is reduced; no earlier table values are retained. -/
 theorem sumState_acc_lt (q : Params γ) (table : ℕ → ℕ) (j : ℕ)
-    (hp : 0 < q.2.1.1) : (sumState q table j).2.2 < q.2.1.1 := by
+    (hp : 0 < q.grid.modulus) : (sumState q table j).acc < q.grid.modulus := by
   cases j with
   | zero => exact hp
   | succ j =>
@@ -101,20 +124,23 @@ theorem resume_sumState (q : Params γ) (table : ℕ → ℕ) (j : ℕ)
     (answer : τ → ℕ) (t : τ) (ht : answer t = table j) :
     resume answer (sumState q table j) t = sumState q table (j + 1) := by
   have hc := sumState_counter q table j
-  have hstep : gridSumStep q.2.1.1 q.2.1.2.1 q.2.1.2.2
-      (fun _ => answer t) q.2.2.1 (sumState q table j).2 =
-      gridSumStep q.2.1.1 q.2.1.2.1 q.2.1.2.2 table q.2.2.1
-        (sumState q table j).2 := by
+  have hstep : gridSumStep q.grid.modulus q.grid.alphabet q.grid.coords
+      (fun _ => answer t) q.point ((sumState q table j).counter, (sumState q table j).acc) =
+      gridSumStep q.grid.modulus q.grid.alphabet q.grid.coords table q.point
+        ((sumState q table j).counter, (sumState q table j).acc) := by
     simp only [gridSumStep, hc, ht]
-  change (q, gridSumStep q.2.1.1 q.2.1.2.1 q.2.1.2.2
-    (fun _ => answer t) q.2.2.1 (sumState q table j).2) = _
+  change State.mk q
+    (gridSumStep q.grid.modulus q.grid.alphabet q.grid.coords
+      (fun _ => answer t) q.point ((sumState q table j).counter, (sumState q table j).acc)).1
+    (gridSumStep q.grid.modulus q.grid.alphabet q.grid.coords
+      (fun _ => answer t) q.point ((sumState q table j).counter, (sumState q table j).acc)).2 = _
   rw [hstep]
   simp only [sumState, Function.iterate_succ_apply']
 
 /-- One table call implements one sum iteration, with one entry and one return step. -/
 theorem runFrom_one (q : Params γ) (N : QueryMachine τ) (start : State γ → τ)
     (answer : τ → ℕ) (w : List Bool) (table : ℕ → ℕ) (j T : ℕ)
-    (hj : j < q.2.2.2)
+    (hj : j < q.limit)
     (hpre : ∀ i < T, N.halted (N.runFrom w (start (sumState q table j)) i) = false)
     (hhalt : N.halted (N.runFrom w (start (sumState q table j)) T) = true)
     (hanswer : answer (N.runFrom w (start (sumState q table j)) T) = table j) :
@@ -123,13 +149,12 @@ theorem runFrom_one (q : Params γ) (N : QueryMachine τ) (start : State γ → 
   have hc := sumState_counter q table j
   rw [← resume_sumState q table j answer _ hanswer]
   apply QueryMachine.withCalls_runFrom_call
-  · change decide (q.2.2.2 ≤ (sumState q table j).2.1) = false
+  · change decide (q.limit ≤ (sumState q table j).counter) = false
     rw [hc]
     exact decide_eq_false (by omega)
-  · change (if (sumState q table j).2.1 < q.2.2.2 then
+  · change (if (sumState q table j).counter < q.limit then
       some (start (sumState q table j)) else none) = _
-    rw [hc]
-    simp only [hj, ↓reduceIte]
+    simp only [hc, hj, ↓reduceIte]
   · exact hpre
   · exact hhalt
 
@@ -137,11 +162,11 @@ theorem runFrom_one (q : Params γ) (N : QueryMachine τ) (start : State γ → 
 The supplier contract is required at each actual requested state, including the current sum. -/
 theorem exists_runFrom_sumState (q : Params γ) (N : QueryMachine τ)
     (start : State γ → τ) (answer : τ → ℕ) (w : List Bool) (table : ℕ → ℕ)
-    (hsupplier : ∀ j < q.2.2.2, ∃ T,
+    (hsupplier : ∀ j < q.limit, ∃ T,
       (∀ i < T, N.halted (N.runFrom w (start (sumState q table j)) i) = false) ∧
       N.halted (N.runFrom w (start (sumState q table j)) T) = true ∧
       answer (N.runFrom w (start (sumState q table j)) T) = table j)
-    (j : ℕ) (hj : j ≤ q.2.2.2) :
+    (j : ℕ) (hj : j ≤ q.limit) :
     ∃ T, (machine q N start answer).runFrom w (.inl (initial q)) T =
       .inl (sumState q table j) := by
   induction j with
@@ -157,22 +182,17 @@ theorem exists_runFrom_sumState (q : Params γ) (N : QueryMachine τ)
 Its final accumulator, rather than the deliberately empty output stream, is the result. -/
 theorem exists_runFrom_interpolateGrid (q : Params γ) (N : QueryMachine τ)
     (start : State γ → τ) (answer : τ → ℕ) (w : List Bool) (table : ℕ → ℕ)
-    (hlimit : q.2.2.2 = q.2.1.2.1 ^ q.2.1.2.2)
-    (hsupplier : ∀ j < q.2.2.2, ∃ T,
+    (hlimit : q.limit = q.grid.alphabet ^ q.grid.coords)
+    (hsupplier : ∀ j < q.limit, ∃ T,
       (∀ i < T, N.halted (N.runFrom w (start (sumState q table j)) i) = false) ∧
       N.halted (N.runFrom w (start (sumState q table j)) T) = true ∧
       answer (N.runFrom w (start (sumState q table j)) T) = table j) :
     ∃ T, (machine q N start answer).runFrom w (.inl (initial q)) T =
-      .inl (q, q.2.2.2,
-        interpolateGrid q.2.1.1 q.2.1.2.1 q.2.1.2.2 table q.2.2.1) := by
-  obtain ⟨T, hT⟩ := exists_runFrom_sumState q N start answer w table hsupplier q.2.2.2 le_rfl
-  refine ⟨T, hT.trans ?_⟩
-  congr 1
-  apply Prod.ext
-  · rfl
-  · apply Prod.ext
-    · exact sumState_counter q table q.2.2.2
-    · simp only [sumState, interpolateGrid, hlimit]
+      .inl ⟨q, q.limit,
+        interpolateGrid q.grid.modulus q.grid.alphabet q.grid.coords table q.point⟩ := by
+  obtain ⟨T, hT⟩ := exists_runFrom_sumState q N start answer w table hsupplier q.limit le_rfl
+  refine ⟨T, hT.trans (congrArg Sum.inl (State.ext rfl (sumState_counter ..) ?_))⟩
+  simp only [sumState, interpolateGrid, hlimit]
 
 /-- The one-entry table consumed by the existing counter gate extension. -/
 def gateTable {s b d r : ℕ} (hs : 0 < s)
@@ -183,8 +203,10 @@ def gateTable {s b d r : ℕ} (hs : 0 < s)
 
 /-- Parameters for one output coordinate of the existing packed extension. -/
 def gateParams {p s d r : ℕ} (context : γ) (x : Fin d → Fin r → ZMod p) : Params γ :=
-  (context, (p, s, d * r),
-    List.ofFn (fun a : Fin (d * r) => (blocksEquiv.symm x a).val), s ^ (d * r))
+  { context
+    grid := ⟨p, s, d * r⟩
+    point := List.ofFn (fun a : Fin (d * r) => (blocksEquiv.symm x a).val)
+    limit := s ^ (d * r) }
 
 /-- A table supplier with the explicit same-input contract realizes the actual packed gate
 extension used by the iterative evaluator, rather than a separate interpolation specification. -/
@@ -205,7 +227,7 @@ theorem exists_runFrom_counterGateExtension {p s b d r : ℕ} (hs : 0 < s)
           T) = gateTable hs encode decode f i j) :
     ∃ T z, (machine (gateParams (s := s) context x) N start answer).runFrom w
         (.inl (initial (gateParams (s := s) context x))) T =
-        .inl (gateParams (s := s) context x, s ^ (d * r), z) ∧
+        .inl ⟨gateParams (s := s) context x, s ^ (d * r), z⟩ ∧
       (z : ZMod p) = counterGateExtension hs encode decode f x i := by
   obtain ⟨T, hT⟩ := exists_runFrom_interpolateGrid (gateParams (s := s) context x)
     N start answer w (gateTable hs encode decode f i) rfl hsupplier

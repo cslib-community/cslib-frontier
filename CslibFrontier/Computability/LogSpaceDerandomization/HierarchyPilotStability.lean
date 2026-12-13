@@ -5,7 +5,7 @@ Authors: Christian Reitwiessner
 -/
 module
 -- upstream: candidate
-public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCorrectionRawStability
+import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCorrectionRawStability
 public import CslibFrontier.Computability.LogSpaceDerandomization.PilotDetectorTransport
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchySourceSampling
 
@@ -79,7 +79,6 @@ theorem stageDetector_row_moment
   simp [hr.1, Equiv.prodCongr_apply, stageSource, splitTerminal, terminalSplit, coordinate,
     CorrectionRowTask.Channel.retains, channels]
 
-set_option backward.isDefEq.respectTransparency false in
 /-- The fixed-HP score contract and actual stage detector compose without an assumed
 score error. Raw children remain signed and terminal-dependent. The two displayed
 width factors pay parent rows and the raw terminal rank, respectively. Precision
@@ -125,8 +124,14 @@ theorem stageDetector_raw_row_moment
     (mul_pos hN hf).le
     (fun p => A p.1 (p.2 r.terminal.role))
     (fun p => B p.1 (p.2 r.terminal.role))
-  simpa only [score, PilotRowRecipe.score, splitTerminal, coordinate,
-    CorrectionRowTask.Channel.retains, channels] using h
+  have hset (p : Environment P J × Environment P J) :
+      ({w | splitTerminal D ident r (p.2 r.terminal.role) w} : Finset V) =
+        ({w | r.terminal.retains (channels D) p.2 (ident w)} : Finset V) := by
+    ext w
+    rw [mem_filter, mem_filter]
+    simp only [mem_univ, true_and, splitTerminal, coordinate,
+      CorrectionRowTask.Channel.retains, channels]
+  simpa only [score, PilotRowRecipe.score, hset] using h
 
 /-- The actual correction consumes the completed running maximum of two supplied
 children. Both are paid by their ordinary fourth moments on the same original pairs.
@@ -163,14 +168,12 @@ theorem correctionRequest_pilot_children_root_moment
   refine ⟨Cr, Cp, Cm, hCr, hCp, hCm, ?_⟩
   intro P J instP V instV k D ident r hr hf Kc hKc raw raw' prep prep'
     previous current previous' current' N u hNu hUY
-  have h := hc P J V k D ident r hr hf Kc hKc raw raw' prep prep'
+  refine (hc P J V k D ident r hr hf Kc hKc raw raw' prep prep'
     (fun σ => PilotRowRecipe.maximum (previous σ) (current σ))
-    (fun σ => PilotRowRecipe.maximum (previous' σ) (current' σ)) N u hNu hUY
-  apply h.trans
-  apply mul_le_mul_of_nonneg_left _ (by norm_num : (0 : ℝ) ≤ 64)
-  apply add_le_add le_rfl
-  apply mul_le_mul_of_nonneg_left _ (pow_nonneg hCm 4)
-  exact PilotRowRecipe.maximum_row_moment _ _ previous current previous' current' hNu
+    (fun σ => PilotRowRecipe.maximum (previous' σ) (current' σ)) N u hNu hUY).trans ?_
+  exact mul_le_mul_of_nonneg_left (add_le_add le_rfl (mul_le_mul_of_nonneg_left
+    (PilotRowRecipe.maximum_row_moment _ _ previous current previous' current' hNu)
+    (pow_nonneg hCm 4))) (by norm_num)
 
 /-- Full local pipeline: changing RAW/PREP correction children and a running maximum
 whose current child is the actual score/detector composition. All constants are fixed
@@ -222,12 +225,10 @@ theorem correctionRequest_stageDetector_root_moment
   refine ⟨Cr, Cp, Cm, C, hCr, hCp, hCm, hC, ?_⟩
   intro P J instP V instV k D ident r hr N u π hN hu hf hπ hY Kc hKc
     raw raw' prep prep' previous previous' A B hUY X Y U current
-  apply (hc P J V k D ident r hr hf Kc hKc raw raw' prep prep'
-    previous (current A) previous' (current B) N u (mul_pos hN hu).le hUY).trans
-  apply mul_le_mul_of_nonneg_left _ (by norm_num : (0 : ℝ) ≤ 64)
-  apply add_le_add le_rfl
-  apply mul_le_mul_of_nonneg_left _ (pow_nonneg hCm 4)
-  apply add_le_add le_rfl
-  exact hd P J V k D ident r hr N u π hN hu hf hπ hY A B
+  refine (hc P J V k D ident r hr hf Kc hKc raw raw' prep prep'
+    previous (current A) previous' (current B) N u (mul_pos hN hu).le hUY).trans ?_
+  exact mul_le_mul_of_nonneg_left (add_le_add le_rfl (mul_le_mul_of_nonneg_left
+    (add_le_add le_rfl (hd P J V k D ident r hr N u π hN hu hf hπ hY A B))
+    (pow_nonneg hCm 4))) (by norm_num)
 
 end Matrix.HierarchyParams.H4RankEnvironment

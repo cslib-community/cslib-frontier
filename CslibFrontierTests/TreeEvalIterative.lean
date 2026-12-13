@@ -9,7 +9,6 @@ module
 public import CslibFrontier.Computability.TreeEval.Ary.IterativePacked
 public import CslibFrontier.Computability.TreeEval.Ary.IterativeBounds
 public import CslibFrontier.Computability.TreeEval.Ary.Packed
-public import CslibFrontier.Computability.TreeEval.Iterative
 
 /-!
 # Iterative fan-in-d Cook–Mertz regressions
@@ -92,19 +91,6 @@ theorem arbitrary_masks {h : ℕ} (T : Ary.Tree 3 1 h) (S : Ary.State (ZMod 7) 3
         ⟨Ary.procWith value (extension 3 (by decide)) [1, -1] T c t S, [], .ret⟩ :=
   Ary.Iter.exists_runFrom_root (by decide) value (extension 3 (by decide)) [1, -1] T S c t
 
-/-- The existing binary recursive specification is recovered through its established bridge. -/
-theorem binary_recursive_compatibility {h : ℕ} (T : Cslib.TreeEval.Tree 1 h)
-    (S : Cslib.TreeEval.State (ZMod 7) 1) (c : ZMod 7) (t : Fin 3) : ∃ N,
-    Ary.Iter.runFrom (by decide) Cslib.TreeEval.embed
-      (fun f x i => MvPolynomial.eval (fun q => x q.1 q.2) (Ary.gatePoly f i))
-      [1, -1] (Ary.Tree.ofBinary T).nodeAt (Ary.Iter.initialCfg S c t) N =
-        ⟨Cslib.TreeEval.proc [1, -1] T c t S, [], .ret⟩ := by
-  obtain ⟨N, hN⟩ := Ary.Iter.exists_runFrom_root (by decide) Cslib.TreeEval.embed
-    (fun f x i => MvPolynomial.eval (fun q => x q.1 q.2) (Ary.gatePoly f i))
-    [1, -1] (Ary.Tree.ofBinary T) S c t
-  refine ⟨N, ?_⟩
-  rw [hN, Ary.procWith_embed, Ary.proc_ofBinary]
-
 /-- Pack three bits into two symbols, with a partially filled last chunk. -/
 def encode : (Fin 3 → Bool) → Fin 2 → Fin 4 :=
   Ary.Packed.packBits (r := 2) (m := 2) (by decide)
@@ -129,7 +115,7 @@ theorem packed_root {h : ℕ} (T : Ary.Tree 2 3 h) (S : Ary.State (ZMod 17) 2 2)
       (Ary.Packed.counterGateExtension (by decide : 0 < 4) encode decode)
       (Finset.univ : Finset (ZMod 17)ˣ).toList T.nodeAt (Ary.Iter.initialCfg S c t) N =
         ⟨Function.update S t (S t + c • fun i => alphabet (encode T.eval i)), [], .ret⟩ := by
-  apply Ary.Iter.exists_runFrom_counter_root (by decide) (by decide) (by decide)
+  apply Ary.Iter.exists_runFrom_counter_root (by decide) (by decide)
     alphabet (fun _ => rfl) encode decode
     (fun v => Ary.Packed.unpackBits_packBits (r := 2) (m := 2) (by decide) v)
     (by decide) (Finset.nodup_toList _) (fun u => Finset.mem_toList.mpr (Finset.mem_univ u))

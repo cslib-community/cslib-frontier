@@ -20,6 +20,8 @@
 #     tracking, so a plain `git push` cannot target the base branch.
 #
 # Cache seeding note:
+#   Seed build outputs only when the destination toolchain/manifest and clean checked-out pins
+#   match. Otherwise seed the clean matching source checkouts with independent Git controls.
 #   Package sources are hard-linked (`cp -al`) by default. Root build/config caches and every
 #   package's `.lake` cache are copied with independent inodes, preserving modes and mtimes.
 #   Cache symlinks and any package symlinks whose targets are absolute or escape the package
@@ -40,6 +42,19 @@
 # symlinked, dirty and unmerged worktrees. Git removes eligible worktrees and their caches.
 
 set -euo pipefail
+
+case "${1:-}" in
+  -h|--help)
+    cat <<'EOF'
+Usage:
+  scripts/worktree.sh create <branch> [dir_name] [base_ref] [--copy-cslib | --copy-packages | --source-only] [--force-reset]
+  scripts/worktree.sh seed <worktree_path> [--copy-cslib | --copy-packages]
+  scripts/worktree.sh list
+  scripts/worktree.sh prune-merged [base_ref] [--dry-run]
+EOF
+    exit 0
+    ;;
+esac
 
 SCRIPT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 GIT_COMMON_DIR="$(git -C "$SCRIPT_DIR" rev-parse --path-format=absolute --git-common-dir)"
@@ -204,15 +219,98 @@ walk_dir(pathlib.Path("."))
 PY
 }
 
-# seed_package <source> <destination> <copy_sources>. Copy caches without first hard-linking them.
+# Both native clone options fall back to copying bytes on filesystems without reflinks.
+# Select once per worktree, preserving the existing link-dereferencing copy on other platforms.
+cache_copy=(cp -aL)
+if cp --version 2>/dev/null | grep -q 'GNU coreutils'; then
+  cache_copy=(cp -aL --reflink=auto)
+elif [ "$(uname -s)" = Darwin ]; then
+  cache_copy=(/bin/cp -acL)
+fi
+
+# Print the copy mode followed by the verified package names. A pair of manifest-free
+# checkouts uses the legacy directory scan; a manifest-backed seed never scans for extra packages.
+# A different dependency or toolchain can invalidate even the matching packages' build outputs.
+seed_plan() {
+  python3 - "$ROOT" "$1" <<'PYTHON'
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+primary, target = map(Path, sys.argv[1:])
+
+def same_input(name):
+    source, dest = primary / name, target / name
+    if source.is_file() and dest.is_file():
+        return source.read_bytes() == dest.read_bytes()
+    return not (source.exists() or source.is_symlink() or dest.exists() or dest.is_symlink())
+
+def pinned_source(pkg, revision):
+    if not (pkg / ".git").exists():
+        return False
+    cmd = ["git", "--no-optional-locks", "-C", str(pkg)]
+    head = subprocess.run(cmd + ["rev-parse", "--verify", "HEAD"], capture_output=True, text=True)
+    if head.returncode or head.stdout.strip() != revision:
+        return False
+    status = subprocess.run(cmd + ["status", "--porcelain", "--untracked-files=normal",
+                                   "--", ".", ":(exclude).lake"], capture_output=True)
+    return status.returncode == 0 and not status.stdout
+
+try:
+    compatible = all(same_input(name) for name in (
+        "lean-toolchain", "lake-manifest.json", "lakefile.toml", "lakefile.lean"))
+    manifest = target / "lake-manifest.json"
+    existing_packages = (target / ".lake/packages").exists()
+    matched = []
+    if manifest.is_file():
+        entries = json.loads(manifest.read_bytes())["packages"]
+        if not isinstance(entries, list):
+            raise ValueError("expected manifest packages array")
+        seen = set()
+        for entry in entries:
+            name = entry["name"]
+            if (not isinstance(name, str) or not name or name in {".", "..", "*"} or "\n" in name
+                    or Path(name).name != name or name in seen):
+                raise ValueError("invalid or duplicate package name")
+            seen.add(name)
+            if entry["type"] == "git" and pinned_source(primary / ".lake/packages" / name, entry["rev"]):
+                matched.append(name)
+            else:
+                compatible = False
+            # prepare_lake preserves an existing packages directory rather than populating
+            # it. Its actual source trees must therefore match too, including missing pins.
+            if existing_packages and (entry["type"] != "git" or not pinned_source(
+                    target / ".lake/packages" / name, entry["rev"])):
+                compatible = False
+    elif existing_packages:
+        # Without a manifest there is no pinned destination identity to verify.
+        compatible = False
+    if compatible:
+        print("verified" if manifest.is_file() else "legacy")
+    else:
+        print(f"Skipping incompatible build outputs; reusing {len(matched)} pinned source checkouts.",
+              file=sys.stderr)
+        if matched:
+            print("sources")
+    for name in matched:
+        print(name)
+except (OSError, ValueError, KeyError, TypeError) as error:
+    print(f"Skipping initial cache copies: could not verify the seed inputs ({error}).", file=sys.stderr)
+PYTHON
+}
+
+# seed_package <source> <destination> <copy_sources> <copy_outputs>.
 seed_package() (
-  local source="$1" destination="$2" copy_sources="$3" entry base
+  local source="$1" destination="$2" copy_sources="$3" copy_outputs="$4" entry base
   mkdir -p "$destination"
   shopt -s dotglob nullglob
   for entry in "$source"/*; do
     base="$(basename "$entry")"
     if [ "$base" = ".lake" ]; then
-      cp -aL "$entry" "$destination/.lake"
+      if [ "$copy_outputs" = "true" ]; then
+        "${cache_copy[@]}" "$entry" "$destination/.lake"
+      fi
     elif [ "$base" = ".git" ]; then
       isolate_git_dir "$entry" "$destination/.git"
     elif [ "$copy_sources" = "true" ]; then
@@ -288,6 +386,25 @@ refuse_primary_or_symlink_target() {
       fi
       ;;
   esac
+  if [ "$mode" = "prospective" ]; then
+    if [ -L "$wt_path" ]; then
+      echo "Refusing to create worktree through symlink: $wt_path" >&2
+      return 1
+    fi
+    case "$wt_real" in
+      "$root_real/.worktrees/"*)
+        local rel_wt="${wt_real#"$root_real/.worktrees/"}"
+        if [ -z "$rel_wt" ] || [ "${rel_wt#*/}" != "$rel_wt" ]; then
+          echo "Refusing to create worktree outside direct children of $root_real/.worktrees/: $wt_path" >&2
+          return 1
+        fi
+        ;;
+      *)
+        echo "Refusing to create worktree outside $root_real/.worktrees/: $wt_path" >&2
+        return 1
+        ;;
+    esac
+  fi
   local path
   for path in "$wt_path/.lake" "$wt_path/.lake/packages" \
       "$wt_path/.lake/build" "$wt_path/.lake/config"; do
@@ -353,27 +470,93 @@ prepare_lake() {
     bootstrap_worktree_cache "$wt_path"
     return 0
   fi
+  local plan copy_outputs=false pkg name copy_sources
+  plan="$(seed_plan "$wt_path")"
+  if [ -z "$plan" ]; then
+    bootstrap_worktree_cache "$wt_path"
+    return 0
+  fi
+  local mode
+  local -a packages=()
+  {
+    IFS= read -r mode
+    while IFS= read -r name; do
+      packages+=("$ROOT/.lake/packages/$name")
+    done
+  } <<< "$plan"
+  if [ "$mode" = "legacy" ]; then
+    packages=("$ROOT"/.lake/packages/*)
+  fi
+  if [ "$mode" != "sources" ]; then copy_outputs=true; fi
   mkdir -p "$wt_path/.lake"
   if [ -d "$ROOT/.lake/packages" ] && [ ! -d "$wt_path/.lake/packages" ]; then
     mkdir -p "$wt_path/.lake/packages"
-    local pkg name copy_sources
-    for pkg in "$ROOT"/.lake/packages/*; do
+    for pkg in ${packages[@]+"${packages[@]}"}; do
       [ -d "$pkg" ] || continue
       name="$(basename "$pkg")"
       copy_sources="false"
       if [ "$copy_mode" = "all" ] || { [ "$copy_mode" = "cslib" ] && [ "$name" = "cslib" ]; }; then
         copy_sources="true"
       fi
-      seed_package "$pkg" "$wt_path/.lake/packages/$name" "$copy_sources"
+      seed_package "$pkg" "$wt_path/.lake/packages/$name" "$copy_sources" "$copy_outputs"
     done
   fi
-  if [ -d "$ROOT/.lake/config" ] && [ ! -d "$wt_path/.lake/config" ]; then
-    cp -aL "$ROOT/.lake/config" "$wt_path/.lake/config"
+  if [ "$copy_outputs" = "true" ] && [ -d "$ROOT/.lake/config" ] && [ ! -d "$wt_path/.lake/config" ]; then
+    "${cache_copy[@]}" "$ROOT/.lake/config" "$wt_path/.lake/config"
   fi
-  if [ -d "$ROOT/.lake/build" ] && [ ! -d "$wt_path/.lake/build" ]; then
-    cp -aL "$ROOT/.lake/build" "$wt_path/.lake/build"
+  if [ "$copy_outputs" = "true" ] && [ -d "$ROOT/.lake/build" ] && [ ! -d "$wt_path/.lake/build" ]; then
+    "${cache_copy[@]}" "$ROOT/.lake/build" "$wt_path/.lake/build"
   fi
   bootstrap_worktree_cache "$wt_path"
+}
+
+# check_branch_prefix <branch>: fast option-injection guard before path/git checks.
+check_branch_prefix() {
+  case "$1" in
+    ""|-*|@|*$'\n'*)
+      echo "Invalid branch name: $1" >&2
+      return 1
+      ;;
+  esac
+}
+
+# validate_branch <branch>: require a valid Git branch name without leading '-' or reflog syntax.
+validate_branch() {
+  local branch="$1" checked
+  check_branch_prefix "$branch"
+  if ! checked="$(git check-ref-format --branch "$branch" 2>/dev/null)" \
+      || [ "$checked" != "$branch" ] \
+      || ! git check-ref-format "refs/heads/$branch" >/dev/null 2>&1; then
+    echo "Invalid branch name: $branch" >&2
+    return 1
+  fi
+}
+
+# validate_base_ref <ref>: require a non-option single ref or commit-ish (no '..' range syntax).
+validate_base_ref() {
+  local ref="$1"
+  case "$ref" in
+    ""|-*|*..*|*$'\n'*|*[[:space:]]*)
+      echo "Invalid base_ref: $ref" >&2
+      return 1
+      ;;
+  esac
+  if ! git check-ref-format --allow-onelevel "$ref" >/dev/null 2>&1 \
+      && ! git rev-parse --verify --quiet --end-of-options "${ref}^{commit}" >/dev/null 2>&1; then
+    echo "Invalid base_ref: $ref" >&2
+    return 1
+  fi
+}
+
+# validate_dir_name <dir_name>: require a safe direct child name under .worktrees/.
+validate_dir_name() {
+  local name="$1"
+  case "$name" in
+    ""|.|..|-*|*/*|*..*|*$'\n'*)
+      echo "Invalid worktree directory name (must be a direct child of .worktrees/ without '..', '/' or leading '-'): $name" >&2
+      return 1
+      ;;
+  esac
 }
 
 # copy_mode_flag <current_mode> <arg>: print the new copy mode, or fail on conflicting flags.
@@ -397,8 +580,11 @@ case "$cmd" in
   create)
     branch="${1:?Usage: scripts/worktree.sh create <branch> [dir_name] [base_ref] [--copy-cslib | --copy-packages | --source-only] [--force-reset]}"
     shift
+    check_branch_prefix "$branch"
     dir_name=""
+    dir_name_set="false"
     base_ref=""
+    base_ref_set="false"
     copy_mode="none"
     source_only="false"
     force_reset="false"
@@ -409,10 +595,15 @@ case "$cmd" in
         source_only="true"
       elif [ "$arg" = "--force-reset" ]; then
         force_reset="true"
-      elif [ -z "$dir_name" ]; then
+      elif [ "${arg#-}" != "$arg" ]; then
+        echo "Unknown option or leading '-' argument: $arg" >&2
+        exit 1
+      elif [ "$dir_name_set" = "false" ]; then
         dir_name="$arg"
-      elif [ -z "$base_ref" ]; then
+        dir_name_set="true"
+      elif [ "$base_ref_set" = "false" ]; then
         base_ref="$arg"
+        base_ref_set="true"
       else
         echo "Unexpected argument: $arg" >&2
         exit 1
@@ -422,15 +613,22 @@ case "$cmd" in
       echo "--source-only cannot be combined with --copy-cslib or --copy-packages." >&2
       exit 1
     fi
-    if [ -z "$dir_name" ]; then
+    if [ "$dir_name_set" = "false" ]; then
       dir_name="${branch//\//-}"
+    elif [ -z "$dir_name" ]; then
+      validate_dir_name "$dir_name"
     fi
     wt_path="$ROOT/.worktrees/$dir_name"
     refuse_primary_or_symlink_target "$wt_path" "prospective"
-    if git show-ref --verify --quiet "refs/heads/$branch"; then
+    validate_branch "$branch"
+    validate_dir_name "$dir_name"
+    if [ "$base_ref_set" = "true" ]; then
+      validate_base_ref "$base_ref"
+    fi
+    if git show-ref --verify --quiet -- "refs/heads/$branch"; then
       if [ "$force_reset" = "true" ]; then
         effective_base="${base_ref:-origin/main}"
-        git worktree add -B "$branch" "$wt_path" "$effective_base"
+        git worktree add -B "$branch" -- "$wt_path" "$effective_base"
         prepare_lake "$wt_path" "$copy_mode" "$source_only"
         echo "Ready: $wt_path (branch $branch reset to $effective_base)"
       else
@@ -438,32 +636,32 @@ case "$cmd" in
           echo "Branch '$branch' already exists locally; refusing to reset it to '$base_ref' without --force-reset." >&2
           exit 1
         fi
-        git worktree add "$wt_path" "$branch"
+        git worktree add -- "$wt_path" "$branch"
         prepare_lake "$wt_path" "$copy_mode" "$source_only"
         echo "Ready: $wt_path (existing branch $branch)"
       fi
     else
       # Refresh origin/<branch> so a branch pushed by another worker is not mistaken for a new one.
       # A failed fetch (offline, or no such remote branch) falls back to the local remote refs.
-      git fetch --quiet origin "+refs/heads/$branch:refs/remotes/origin/$branch" 2>/dev/null || true
-      if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+      git fetch --quiet origin -- "+refs/heads/$branch:refs/remotes/origin/$branch" 2>/dev/null || true
+      if git show-ref --verify --quiet -- "refs/remotes/origin/$branch"; then
         if [ -n "$base_ref" ] && [ "$force_reset" != "true" ]; then
           echo "Branch '$branch' exists on origin; refusing to create it from '$base_ref' (that would discard the pushed work)." >&2
           echo "hint: omit base_ref to track origin/$branch, or pass --force-reset to start '$branch' from '$base_ref' anyway." >&2
           exit 1
         fi
         if [ -n "$base_ref" ]; then
-          git worktree add --no-track -b "$branch" "$wt_path" "$base_ref"
+          git worktree add --no-track -b "$branch" -- "$wt_path" "$base_ref"
           prepare_lake "$wt_path" "$copy_mode" "$source_only"
           echo "Ready: $wt_path (new branch $branch from $base_ref; origin/$branch ignored by --force-reset)"
         else
-          git worktree add --track -b "$branch" "$wt_path" "origin/$branch"
+          git worktree add --track -b "$branch" -- "$wt_path" "origin/$branch"
           prepare_lake "$wt_path" "$copy_mode" "$source_only"
           echo "Ready: $wt_path (branch $branch tracking origin/$branch)"
         fi
       else
         effective_base="${base_ref:-origin/main}"
-        git worktree add --no-track -b "$branch" "$wt_path" "$effective_base"
+        git worktree add --no-track -b "$branch" -- "$wt_path" "$effective_base"
         prepare_lake "$wt_path" "$copy_mode" "$source_only"
         echo "Ready: $wt_path (new branch $branch from $effective_base)"
       fi
@@ -472,6 +670,12 @@ case "$cmd" in
   seed)
     wt_path="${1:?Usage: scripts/worktree.sh seed <worktree_path> [--copy-cslib | --copy-packages]}"
     shift
+    case "$wt_path" in
+      -*)
+        echo "Unknown option or leading '-' worktree_path: $wt_path" >&2
+        exit 1
+        ;;
+    esac
     copy_mode="none"
     for arg in "$@"; do
       if [ "$arg" = "--copy-cslib" ] || [ "$arg" = "--copy-packages" ]; then
@@ -482,21 +686,30 @@ case "$cmd" in
       fi
     done
     prepare_lake "$wt_path" "$copy_mode"
-    echo "Seeded .lake cache in $wt_path"
+    echo "Cache preparation finished for $wt_path"
     ;;
   list)
     git worktree list
     ;;
   prune-merged)
     base_ref="origin/main"
+    base_ref_set="false"
     dry_run="false"
     for arg in "$@"; do
       if [ "$arg" = "--dry-run" ]; then
         dry_run="true"
-      else
+      elif [ "${arg#-}" != "$arg" ]; then
+        echo "Unknown option or leading '-' argument: $arg" >&2
+        exit 1
+      elif [ "$base_ref_set" = "false" ]; then
         base_ref="$arg"
+        base_ref_set="true"
+      else
+        echo "Unexpected argument: $arg" >&2
+        exit 1
       fi
     done
+    validate_base_ref "$base_ref"
     if [ ! -d "$ROOT/.worktrees" ]; then
       exit 0
     fi
@@ -531,7 +744,7 @@ case "$cmd" in
         echo "Keeping $wt (dirty working tree)"
         continue
       fi
-      unmerged="$(git -C "$wt" log --oneline "$base_ref..HEAD")"
+      unmerged="$(git -C "$wt" log --oneline --end-of-options "$base_ref..HEAD" --)"
       if [ -n "$unmerged" ]; then
         echo "Keeping $wt (has unmerged commits)"
         continue
@@ -541,7 +754,7 @@ case "$cmd" in
       else
         echo "Removing merged worktree $wt"
         # Git checks registration, locks and cleanliness again before deleting anything.
-        git worktree remove "$wt"
+        git worktree remove -- "$wt"
       fi
     done
     ;;

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
 public import CslibFrontier.DataStructure.WordRAM.Randomized.StateTransition
+public import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Randomized Word-RAM geometric loop and subroutine interface tests
@@ -32,6 +33,7 @@ interface `Cslib.DataStructure.WordRAM.Randomized.StateTransitionImpl`:
 namespace CslibFrontierTests.WordRAMRandomizedSubroutine
 
 open Cslib Cslib.WordRAM Cslib.DataStructure.WordRAM.Randomized
+open Cslib.DataStructure.SeedCoupled (CoupledState)
 open Cslib.Probability.PMF (uniformOfFintype uniformOfFintype_apply)
 open scoped ENNReal
 
@@ -74,7 +76,8 @@ theorem geomCoinLoop_execCodeDist {w : ℕ} (hw : 1 ≤ w) (x₀ : Data 2)
   have hB : ∀ z, geomInv w z → (Cond.eq g0 g1).Holds z → (1 : ℝ≥0∞) ≤ 1 :=
     fun _ _ _ => le_rfl
   have hinv : ∀ z, geomInv w z → (Cond.eq g0 g1).Holds z →
-      ∀ y ∈ (geomBodyDist z).support, LoopStateInv (.eq g0 g1) (geomInv w) (geomPost w) y := by
+      ∀ y ∈ (geomBodyDist z).support,
+        Probability.PMF.LoopStateInv (Cond.eq g0 g1).Holds (geomInv w) (geomPost w) y := by
     intro x ⟨hbx, hr1⟩ _ y hy
     rw [geomBodyDist, PMF.mem_support_map_iff] at hy
     obtain ⟨k, _, rfl⟩ := hy
@@ -124,12 +127,13 @@ theorem geomCoinLoop_execCodeDist {w : ℕ} (hw : 1 ≤ w) (x₀ : Data 2)
             le_tsum (f := fun y => Set.indicator {y | ¬(Cond.eq g0 g1).Holds y}
               (geomBodyDist x) y) y₀
     exact le_trans h1 h2
-  have hx₀_inv : LoopStateInv (.eq g0 g1) (geomInv w) (geomPost w) x₀ := Or.inl ⟨hx₀.2, hx₀.1⟩
-  refine ⟨loopExitPMF (.eq g0 g1) geomBodyDist x₀,
+  have hx₀_inv : Probability.PMF.LoopStateInv (Cond.eq g0 g1).Holds (geomInv w) (geomPost w) x₀ :=
+    Or.inl ⟨hx₀.2, hx₀.1⟩
+  refine ⟨Probability.PMF.loopExit (Cond.eq g0 g1).Holds geomBodyDist x₀,
     ExecCodeDist.loop_geometric (geomInv w) (geomPost w) hp_pos hp_top hbody hB hinv hp_exit
       hx₀_inv,
     fun y hy =>
-      (mem_support_loopExitPMF hp_pos hp_top hinv hp_exit hx₀_inv hy).1⟩
+      (Probability.PMF.mem_support_loopExit hp_pos hinv hp_exit hx₀_inv hy).1⟩
 
 /-- Complete flat program for the geometric coin-flipping loop exercises `program_halts`:
 it halts almost surely from `r0 = 1, r1 = 1` with finite expected step count. -/
@@ -539,7 +543,8 @@ noncomputable abbrev nondetCoinStateTransitionImpl (w base : ℕ) (hw : 1 ≤ w)
         · simp [x₂, Data.set, ← hb₁, coinSubroutineCode]
         · simp [x₂, Data.set]
   step_exec _ ν _ hseed hsupp := by
-    let μ_step : CoupledState (Fin 2) (Fin 2) 5 → PMF (CoupledState (Fin 2) (Fin 2) 5) := fun t =>
+    let μ_step : CoupledState (Fin 2) (Fin 2) (Data 5) →
+        PMF (CoupledState (Fin 2) (Fin 2) (Data 5)) := fun t =>
       (uniformOfFintype (Fin (t.data.regs 4 + 1))).map fun k =>
         ⟨t.seed, ⟨k.val % 2, Nat.mod_lt _ (by decide)⟩, t.data.set 3 k.val⟩
     refine ⟨μ_step, fun _ => 1, ?_, ?_, nofun, ?_⟩
@@ -578,7 +583,7 @@ theorem nondetCoinStateTransitionImpl_seq_amortized (w base : ℕ) (hw : 1 ≤ w
     (ops : List PUnit) {x₀ : Data 5}
     (hx₀ : x₀.Bounded w) (hfr : x₀.regs 1 = base) :
     let C := nondetCoinStateTransitionImpl w base hw
-    ∃ (ν₀ : PMF (C.Seed × Data 5)) (ν_final : PMF (CoupledState C.Seed (Fin 2) 5))
+    ∃ (ν₀ : PMF (C.Seed × Data 5)) (ν_final : PMF (CoupledState C.Seed (Fin 2) (Data 5)))
       (T_ops C_ops : ℝ≥0∞),
       ExecCodeDist w coinSubroutineCode.initFresh x₀ (ν₀.map Prod.snd) C.initTime ∧
       C.ExecSteps ops (ν₀.map fun p => ⟨p.1, 0, p.2⟩) ν_final T_ops C_ops ∧
@@ -597,14 +602,14 @@ theorem nondetCoinStateTransitionImpl_seq_amortized (w base : ℕ) (hw : 1 ≤ w
 /-- Relational caller framing across a randomized caller step over `nondetCoinSpec` via
 `frame_caller_dist` on `frameStateDist`. -/
 theorem nondetCoinStateTransitionImpl_caller_rand_frame (w base : ℕ) (hw : 1 ≤ w)
-    (ν : PMF (CoupledState (nondetCoinStateTransitionImpl w base hw).Seed (Fin 2) 6))
+    (ν : PMF (CoupledState (nondetCoinStateTransitionImpl w base hw).Seed (Fin 2) (Data 6)))
     (hseed : ∀ θ, (ν.map CoupledState.seed) θ ≤
       (nondetCoinStateTransitionImpl w base hw).seedSlack *
         (nondetCoinStateTransitionImpl w base hw).seedLaw θ)
     (hrep : ∀ t ∈ ν.support,
       (nondetCoinStateTransitionImpl w base hw).rep t.seed t.state (t.data.comap Fin.castSucc)) :
     let C := nondetCoinStateTransitionImpl w base hw
-    let μ_caller : CoupledState C.Seed (Fin 2) 6 → PMF (Data 6) := fun t =>
+    let μ_caller : CoupledState C.Seed (Fin 2) (Data 6) → PMF (Data 6) := fun t =>
       (uniformOfFintype (Fin 2)).map fun k => t.data.set 5 k.val
     (∀ θ, ((C.frameStateDist ν μ_caller).map CoupledState.seed) θ ≤ C.seedSlack * C.seedLaw θ) ∧
     (∀ q ∈ (C.frameStateDist ν μ_caller).support,
@@ -626,5 +631,14 @@ theorem nondetCoinStateTransitionImpl_caller_rand_frame (w base : ℕ) (hw : 1 �
   · intro i _
     have hne : Fin.castSucc i ≠ (5 : Fin 6) := Fin.castSucc_ne_last i
     simp [Data.set, hne]
+
+/-- Support-restricted expectation monotonicity ignores `⊤` values outside `p.support`. -/
+theorem tsum_mul_mono_support_ignores_off_support_top :
+    (∑' n : ℕ, PMF.pure 0 n * (if n = 0 then (3 : ℝ≥0∞) else ⊤)) ≤
+      ∑' n : ℕ, PMF.pure 0 n * 5 :=
+  Cslib.Probability.PMF.tsum_mul_mono_support (PMF.pure 0) fun n hn => by
+    rw [PMF.mem_support_pure_iff] at hn
+    subst hn
+    norm_num
 
 end CslibFrontierTests.WordRAMRandomizedSubroutine

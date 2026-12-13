@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Computational.Encryption.Authenticated
 
 /-!
@@ -13,7 +14,9 @@ Provides concrete instantiations of `SymmetricCipher`, verifies oracle behavior 
 proves that `echoCipher` fails both `INDCPA` (via `not_indcpa_of_ciphertext_length_eq`,
 Boneh–Shoup Example 5.1 / Exercise 5.10(a)) and `CiphertextIntegrity` (via an explicit zero-query
 oracle-PPT adversary), and exercises the composed runtime certificates (`IsPPT`, `IsOraclePPT`) and
-quantitative security bounds for Boneh–Shoup Theorem 9.1 (`AE ⇒ CCA`) on `echoCipher`.
+quantitative security bounds for Boneh–Shoup Theorem 9.1 (`AE ⇒ CCA`, displays (9.1)–(9.4)) on
+`echoCipher`, including the decryption-query budgets `Qd = 0` and `Qd = 1`, the latter for an
+adversary that makes one decryption query and so does not fit the budget `0`.
 
 The one-time notions fail for `echoCipher` too: one encryption query of `(0ⁿ, 1ⁿ)` reveals the
 challenge bit, so it is neither `OneTimeINDCPA` nor `OneTimeINDCCA`, and a zero-query adversary
@@ -46,7 +49,7 @@ noncomputable def echoCipher : SymmetricCipher where
 /-- Runtime bounds cover off-domain messages without changing the sampler's security parameter. -/
 example : ∃ cap : ℕ → ℕ → ℕ,
     ComputableInPolyTime (fun p : ℕ × ℕ => cap p.1 p.2)
-      (encPair encUnary encUnary) encUnary ∧
+      (encProd encUnary encUnary) encUnary ∧
     ∀ n ℓ, ℓ ≤ cap n ℓ := by
   obtain ⟨cap, hcap, hbound⟩ := echoCipher.exists_ciphertext_length_bound
   refine ⟨cap, hcap, fun n ℓ => ?_⟩
@@ -74,10 +77,7 @@ example (n : ℕ) : ¬ ∃ cap : ℕ, ∀ msg : List Bool,
   simp only [List.length_replicate] at h
   omega
 
-theorem echoCipher_ctLen :
-    ∀ n ke, ke ∈ (ProbComp.eval (echoCipher.keyGen n)).support →
-      ∀ msg, msg.length = n →
-      ∀ c ∈ (ProbComp.eval (echoCipher.encrypt n ke msg)).support, c.length = n := by
+theorem echoCipher_ctLen : ∀ n, echoCipher.CiphertextLength n n := by
   intro n _ _ msg hmsg c hc
   change c ∈ (ProbComp.eval (pure msg)).support at hc
   rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hc
@@ -107,10 +107,11 @@ example :
       pure ([], [[true, false]]) := by
   rfl
 
--- In `ccaOracle`, querying decryption on a fresh ciphertext returns `encOption encBits (some msg)`.
+-- In `ccaOracle`, querying decryption on a fresh ciphertext returns
+-- `encSilentOption encBits (some msg)`.
 example :
     echoCipher.ccaOracle 2 [] false (true, [true, false]) [] =
-      pure (encOption encBits (some [true, false]), []) := by
+      pure (encSilentOption encBits (some [true, false]), []) := by
   rfl
 
 /-- `echoCipher` does not satisfy `CiphertextIntegrity`: a zero-query oracle-PPT adversary that
@@ -120,11 +121,11 @@ theorem not_ciphertextIntegrity_echoCipher :
   intro hci
   let adversary : CIAdversary := fun n _ =>
     ProbOracleComp.sample (pure (List.replicate n false))
-  have hadvBody : IsPPTOn (encPair encUnary encBits) encBits
+  have hadvBody : IsPPTOn (encProd encUnary encBits) encBits
       (fun p : ℕ × List Bool => (pure (List.replicate p.1 false) : ProbComp (List Bool))) := by
     have hrep : ComputableInPolyTime
         (fun p : ℕ × List Bool => List.replicate p.1 false)
-        (encPair encUnary encBits) encBits := by polytime
+        (encProd encUnary encBits) encBits := by polytime
     exact hrep.isPPTOn
   have hadv : IsOraclePPT encBits adversary :=
     hadvBody.isOraclePPTOn.isOraclePPT
@@ -147,7 +148,7 @@ def zeroCCAAdversary : CCAAdversary :=
   fun _ _ => ProbOracleComp.sample (pure false)
 
 theorem isOraclePPT_zeroCCAAdversary : IsOraclePPT encBool zeroCCAAdversary := by
-  have hbody : IsPPTOn (encPair encUnary encBits) encBool
+  have hbody : IsPPTOn (encProd encUnary encBits) encBool
       (fun _ : ℕ × List Bool => (pure false : ProbComp Bool)) :=
     (ComputableInPolyTime.const false).isPPTOn
   exact hbody.isOraclePPTOn.isOraclePPT
@@ -155,6 +156,13 @@ theorem isOraclePPT_zeroCCAAdversary : IsOraclePPT encBool zeroCCAAdversary := b
 theorem isQueryBounded_zeroCCAAdversary (n : ℕ) :
     (zeroCCAAdversary n []).IsQueryBounded 0 :=
   ProbOracleComp.IsQueryBounded.sample (pure false)
+
+theorem isDecryptionQueryBounded_zeroCCAAdversary (n : ℕ) :
+    SymmetricCipher.IsDecryptionQueryBounded (zeroCCAAdversary n []) 0 :=
+  SymmetricCipher.isDecryptionQueryBounded_of_isQueryBounded (isQueryBounded_zeroCCAAdversary n)
+
+theorem echoCipher_ctLenLE (n : ℕ) : echoCipher.CiphertextLengthLE n (id n) :=
+  fun k hk msg hmsg ct hct => (echoCipher_ctLen n k hk msg hmsg ct hct).le
 
 -- Composed closed-game `IsPPT` and Theorem 9.1 reduction `IsOraclePPT` certificates on
 -- `echoCipher` with `ctBound = id` and `Q = 0`.
@@ -213,35 +221,112 @@ example (n : ℕ) :
   have hd : (dyadicSize 0 : ℝ) = 2 := by exact_mod_cast h0
   simpa [hd] using
     echoCipher.advantage_ccaGame_le id (fun _ => 0) zeroCCAAdversary n
-      (isQueryBounded_zeroCCAAdversary n) hct
+      (isDecryptionQueryBounded_zeroCCAAdversary n) hct
 
 example (n : ℕ) :
     (Game.advantage (ProbComp.eval (echoCipher.ccaGame zeroCCAAdversary false n))
         (ProbComp.eval (echoCipher.ccaGame zeroCCAAdversary true n)) : ℝ) ≤
-      4 *
-        (Game.succProbability
-          (ProbComp.eval
-            (echoCipher.ciGame
-              (SymmetricCipher.ccaToCIHiddenBitAdversary id (fun _ => 0) zeroCCAAdversary) n)) :
-            ℝ) +
       (Game.advantage
         (ProbComp.eval
           (echoCipher.cpaGame (SymmetricCipher.ccaToCPAAdversary id zeroCCAAdversary) false n))
         (ProbComp.eval
           (echoCipher.cpaGame (SymmetricCipher.ccaToCPAAdversary id zeroCCAAdversary) true n)) :
-          ℝ) := by
-  have hct (k : List Bool) (hk : k ∈ (ProbComp.eval (echoCipher.keyGen n)).support)
-      (msg : List Bool) (hmsg : msg.length = n)
-      (ct : List Bool) (hct : ct ∈ (ProbComp.eval (echoCipher.encrypt n k msg)).support) :
-      ct.length ≤ id n :=
-    (echoCipher_ctLen n k hk msg hmsg ct hct).le
+          ℝ) +
+      4 *
+        (Game.succProbability
+          (ProbComp.eval
+            (echoCipher.ciGame
+              (SymmetricCipher.ccaToCIHiddenBitAdversary id (fun _ => 0) zeroCCAAdversary) n)) :
+            ℝ) := by
   have hd : 2 * (dyadicSize 0 : ℝ) = 4 := by
     have h0 : dyadicSize 0 = 2 := by decide
     rw [h0]
     norm_num
   simpa [hd] using
     echoCipher.advantage_ccaGame_le_two_mul id (fun _ => 0) zeroCCAAdversary n
-      (isQueryBounded_zeroCCAAdversary n) hct
+      (isDecryptionQueryBounded_zeroCCAAdversary n) (echoCipher_ctLenLE n)
+
+-- Boneh–Shoup (9.1), printed p. 363: the CCA advantage is twice the guessing advantage of the
+-- bit-guessing game `Experiment.guessBit`, in which (9.4) is stated.
+example (E : SymmetricCipher) (adversary : CCAAdversary) (n : ℕ) :
+    Game.advantage (ProbComp.eval (E.ccaGame adversary false n))
+        (ProbComp.eval (E.ccaGame adversary true n)) =
+      2 * Game.guessingAdvantage
+        (ProbComp.eval (Experiment.guessBit fun b => E.ccaGame adversary b n)) :=
+  Experiment.advantage_eq_two_mul_guessingAdvantage_guessBit fun b => E.ccaGame adversary b n
+
+-- Bound (9.4) with factor `dyadicSize (Qd n - 1)`, instantiated at `Qd = 0`, where that factor is
+-- `dyadicSize 0 = 2`.
+example (n : ℕ) :
+    (Game.guessingAdvantage (ProbComp.eval
+        (Experiment.guessBit fun b => echoCipher.ccaGame zeroCCAAdversary b n)) : ℝ) ≤
+      (Game.guessingAdvantage (ProbComp.eval (Experiment.guessBit fun b =>
+        echoCipher.cpaGame (SymmetricCipher.ccaToCPAAdversary id zeroCCAAdversary) b n)) : ℝ) +
+      2 *
+        (Game.succProbability
+          (ProbComp.eval
+            (echoCipher.ciGame
+              (SymmetricCipher.ccaToCIHiddenBitAdversary id (fun _ => 0) zeroCCAAdversary) n)) :
+            ℝ) := by
+  have hd : (dyadicSize (0 - 1) : ℝ) = 2 := by
+    have h0 : dyadicSize (0 - 1) = 2 := by decide
+    exact_mod_cast h0
+  simpa only [hd] using
+    echoCipher.guessingAdvantage_guessBit_ccaGame_le id (fun _ => 0) zeroCCAAdversary n
+      (isDecryptionQueryBounded_zeroCCAAdversary n) (echoCipher_ctLenLE n)
+
+-- The factor-`2 * Qd` form of (9.4) at `Qd = 0`: the CI term vanishes, although the dyadic factor
+-- above is `2`, so an adversary without decryption queries keeps exactly its CPA guessing advantage
+-- as an upper bound.
+example (n : ℕ) :
+    (Game.guessingAdvantage (ProbComp.eval
+        (Experiment.guessBit fun b => echoCipher.ccaGame zeroCCAAdversary b n)) : ℝ) ≤
+      Game.guessingAdvantage (ProbComp.eval (Experiment.guessBit fun b =>
+        echoCipher.cpaGame (SymmetricCipher.ccaToCPAAdversary id zeroCCAAdversary) b n)) := by
+  simpa using
+    echoCipher.guessingAdvantage_guessBit_ccaGame_le_two_mul id (fun _ => 0) zeroCCAAdversary n
+      (isDecryptionQueryBounded_zeroCCAAdversary n) (echoCipher_ctLenLE n)
+
+-- The deviation from the book's factor `Qd`: at `Qd = 3` the index range `dyadicSize (Qd - 1)` is
+-- `4`, above `Qd` and within `2 * Qd`.
+example : dyadicSize (3 - 1) = 4 ∧ 3 < dyadicSize (3 - 1) ∧ dyadicSize (3 - 1) ≤ 2 * 3 := by
+  decide
+
+/-- One decryption query on the empty ciphertext, then a constant guess. -/
+def decOnceCCAAdversary : CCAAdversary :=
+  fun _ _ => do
+    let _ ← ProbOracleComp.query (true, ([] : List Bool))
+    return false
+
+theorem isDecryptionQueryBounded_decOnceCCAAdversary (n : ℕ) :
+    SymmetricCipher.IsDecryptionQueryBounded (decOnceCCAAdversary n []) 1 := by
+  unfold decOnceCCAAdversary
+  exact OracleComp.IsCostBounded.bind (n := 1) (m := 0)
+    (OracleComp.IsCostBounded.query _) fun _ => OracleComp.IsCostBounded.pure _ 0
+
+-- The decryption budget can fail: one decryption query does not fit in the budget `0`.
+example (n : ℕ) : ¬ SymmetricCipher.IsDecryptionQueryBounded (decOnceCCAAdversary n []) 0 := by
+  intro h
+  have h' := (OracleComp.IsCostBounded.liftBind_iff
+    (q := (Sum.inr (true, ([] : List Bool)) : ℕ ⊕ (Bool × List Bool)))).mp h
+  simp at h'
+
+-- Bound (9.4) with factor `2 * Qd` at `Qd = 1`, for an adversary that spends its one decryption
+-- query.
+example (n : ℕ) :
+    (Game.guessingAdvantage (ProbComp.eval
+        (Experiment.guessBit fun b => echoCipher.ccaGame decOnceCCAAdversary b n)) : ℝ) ≤
+      (Game.guessingAdvantage (ProbComp.eval (Experiment.guessBit fun b =>
+        echoCipher.cpaGame (SymmetricCipher.ccaToCPAAdversary id decOnceCCAAdversary) b n)) : ℝ) +
+      2 *
+        (Game.succProbability
+          (ProbComp.eval
+            (echoCipher.ciGame
+              (SymmetricCipher.ccaToCIHiddenBitAdversary id (fun _ => 1) decOnceCCAAdversary) n)) :
+            ℝ) := by
+  simpa only [Nat.cast_one, mul_one] using
+    echoCipher.guessingAdvantage_guessBit_ccaGame_le_two_mul id (fun _ => 1) decOnceCCAAdversary n
+      (isDecryptionQueryBounded_decOnceCCAAdversary n) (echoCipher_ctLenLE n)
 
 /-! ### One-Time Oracles, Games, and 1AE ⇒ 1CCA Bounds on `echoCipher` -/
 
@@ -249,10 +334,10 @@ example (n : ℕ) :
 -- second valid query returns `[]`.
 example :
     echoCipher.oneTimeCPAEncryptionOracle 2 [] false
-      ((), encPair encBits encBits ([true, false], [false, true])) false =
+      ((), encProd encBits encBits ([true, false], [false, true])) false =
       pure ([true, false], true) ∧
     echoCipher.oneTimeCPAEncryptionOracle 2 [] false
-      ((), encPair encBits encBits ([true, false], [false, true])) true =
+      ((), encProd encBits encBits ([true, false], [false, true])) true =
       pure ([], true) := by
   exact ⟨rfl, rfl⟩
 
@@ -269,15 +354,15 @@ example :
 -- rejected, and decryption of the challenge ciphertext is rejected while fresh ciphertexts decrypt.
 example :
     echoCipher.oneTimeCCAOracle 2 [] false
-      (false, encPair encBits encBits ([true, false], [false, true])) [] =
+      (false, encProd encBits encBits ([true, false], [false, true])) [] =
       pure ([true, false], [[true, false]]) ∧
     echoCipher.oneTimeCCAOracle 2 [] false
-      (false, encPair encBits encBits ([false, true], [true, false])) [[true, false]] =
+      (false, encProd encBits encBits ([false, true], [true, false])) [[true, false]] =
       pure ([], [[true, false]]) ∧
     echoCipher.oneTimeCCAOracle 2 [] false (true, [true, false]) [[true, false]] =
       pure ([], [[true, false]]) ∧
     echoCipher.oneTimeCCAOracle 2 [] false (true, [false, true]) [[true, false]] =
-      pure (encOption encBits (some [false, true]), [[true, false]]) := by
+      pure (encSilentOption encBits (some [false, true]), [[true, false]]) := by
   exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- `echoCipher` also fails `OneTimeCiphertextIntegrity` and `OneTimeAuthenticatedEncryption`. -/
@@ -286,11 +371,11 @@ theorem not_oneTimeCiphertextIntegrity_echoCipher :
   intro hci
   let adversary : CIAdversary := fun n _ =>
     ProbOracleComp.sample (pure (List.replicate n false))
-  have hadvBody : IsPPTOn (encPair encUnary encBits) encBits
+  have hadvBody : IsPPTOn (encProd encUnary encBits) encBits
       (fun p : ℕ × List Bool => (pure (List.replicate p.1 false) : ProbComp (List Bool))) := by
     have hrep : ComputableInPolyTime
         (fun p : ℕ × List Bool => List.replicate p.1 false)
-        (encPair encUnary encBits) encBits := by polytime
+        (encProd encUnary encBits) encBits := by polytime
     exact hrep.isPPTOn
   have hadv : IsOraclePPT encBits adversary :=
     hadvBody.isOraclePPTOn.isOraclePPT
@@ -305,46 +390,40 @@ theorem not_oneTimeAuthenticatedEncryption_echoCipher :
     ¬ echoCipher.OneTimeAuthenticatedEncryption :=
   fun hae => not_oneTimeCiphertextIntegrity_echoCipher hae.2
 
-theorem unframe_dropFrame_pair (a b : List Bool) :
-    unframe (encPair encBits encBits (a, b)) = a ∧
-      dropFrame (encPair encBits encBits (a, b)) = b := by
-  simp [encPair_apply, unframe_frame_append, dropFrame_frame_append]
-
 /-- Ask for one encryption of the pair `(0ⁿ, 1ⁿ)` and output the first bit of the answer. -/
 def firstBitCPAAdversary : OracleDistinguisher :=
   fun n _ => do
     let c ← List.take n <$> ProbOracleComp.query
-      ((), encPair encBits encBits (List.replicate n false, List.replicate n true))
+      ((), encProd encBits encBits (List.replicate n false, List.replicate n true))
     return c.headD false
 
 theorem isOraclePPT_firstBitCPAAdversary : IsOraclePPT encBool firstBitCPAAdversary := by
   have hq : ComputableInPolyTime
       (fun p : ℕ × List Bool =>
-        encPair encBits encBits (List.replicate p.1 false, List.replicate p.1 true))
-      (encPair encUnary encBits) encBits := by
+        encProd encBits encBits (List.replicate p.1 false, List.replicate p.1 true))
+      (encProd encUnary encBits) encBits := by
     polytime
   have hlim : ComputableInPolyTime
-      (fun p : ℕ × List Bool => p.1) (encPair encUnary encBits) encUnary := by
+      (fun p : ℕ × List Bool => p.1) (encProd encUnary encBits) encUnary := by
     fun_prop
   have hout : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => p.2.headD false)
-      (encPair (encPair encUnary encBits) encBits) encBool := by
+      (encProd (encProd encUnary encBits) encBits) encBool := by
     polytime
   unfold firstBitCPAAdversary
-  exact ((IsOraclePPTOn.query_take' () hq hlim).bind_with hout.isOraclePPTOn).isOraclePPT
+  exact ((IsOraclePPTOn.query_take () hq hlim).bind_with hout.isOraclePPTOn).isOraclePPT
 
 /-- In the one-time game at a positive parameter, the single query is answered by the chosen
 plaintext itself, so the adversary outputs the challenge bit. -/
 theorem eval_cpaOneTimeGame_firstBitCPAAdversary (bit : Bool) (n : ℕ) :
     ProbComp.eval (echoCipher.cpaOneTimeGame firstBitCPAAdversary bit (n + 1)) = PMF.pure bit := by
-  have hpair := unframe_dropFrame_pair (List.replicate (n + 1) false) (List.replicate (n + 1) true)
   simp only [SymmetricCipher.cpaOneTimeGame, firstBitCPAAdversary, OracleComp.interpret_bind,
     OracleComp.interpret_map, OracleComp.interpret_pure, ProbOracleComp.interpret_query,
     StateT.run_bind, StateT.run_map, StateT.run_pure, ProbComp.eval_bind, ProbComp.eval_map,
     ProbComp.eval_pure]
   unfold SymmetricCipher.oneTimeCPAEncryptionOracle
   dsimp only [StateT.run]
-  simp only [hpair.1, hpair.2]
+  simp only [undelimit_encProd_encBits, dropDelimited_encProd_encBits]
   cases bit <;> simp [echoCipher, List.replicate_succ]
 
 /-- **`echoCipher` is not one-time IND-CPA**: one query has advantage `1` at every positive
@@ -352,8 +431,7 @@ parameter. -/
 theorem not_oneTimeINDCPA_echoCipher : ¬ echoCipher.OneTimeINDCPA := by
   intro h
   have hneg := h firstBitCPAAdversary isOraclePPT_firstBitCPAAdversary
-  have hcomp := hneg.comp_of_polynomial_bound (index := fun n => n + 1) (bound := fun m => m)
-    (Filter.tendsto_add_atTop_nat 1) (by fun_prop) (Filter.Eventually.of_forall fun n => by omega)
+  have hcomp := hneg.shift 1
   have hconst : Negligible (fun _ : ℕ => (1 : ℝ≥0)) := hcomp.congr fun n => by
     simp [eval_cpaOneTimeGame_firstBitCPAAdversary, Game.advantage, Game.succProbability]
   exact not_negligible_const one_ne_zero hconst
@@ -362,19 +440,15 @@ theorem not_oneTimeINDCPA_echoCipher : ¬ echoCipher.OneTimeINDCPA := by
 answer is then `[]`: the adversary outputs `false` under both challenge bits, so the attack that
 breaks multi-query `INDCPA` has no advantage here. -/
 theorem eval_cpaOneTimeGame_detCPAAdversary (bit : Bool) (n : ℕ) :
-    ProbComp.eval (echoCipher.cpaOneTimeGame SymmetricCipher.detCPAAdversary bit (n + 1)) =
+    ProbComp.eval (echoCipher.cpaOneTimeGame (SymmetricCipher.detCPAAdversary id) bit (n + 1)) =
       PMF.pure false := by
-  have hpair1 := unframe_dropFrame_pair (List.replicate (n + 1) false)
-    (List.replicate (n + 1) true)
-  have hpair2 := unframe_dropFrame_pair (List.replicate (n + 1) false)
-    (List.replicate (n + 1) false)
-  simp only [SymmetricCipher.cpaOneTimeGame, SymmetricCipher.detCPAAdversary,
+  simp only [SymmetricCipher.cpaOneTimeGame, SymmetricCipher.detCPAAdversary, id_eq,
     OracleComp.interpret_bind, OracleComp.interpret_map, OracleComp.interpret_pure,
     ProbOracleComp.interpret_query, StateT.run_bind, StateT.run_map, StateT.run_pure,
     ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure]
   unfold SymmetricCipher.oneTimeCPAEncryptionOracle
   dsimp only [StateT.run]
-  simp only [hpair1.1, hpair1.2, hpair2.1, hpair2.2]
+  simp only [undelimit_encProd_encBits, dropDelimited_encProd_encBits]
   cases bit <;> simp [echoCipher, List.replicate_succ]
 
 /-- The one-query attack sent through the encryption channel `(false, ·)` of the one-time CCA
@@ -382,35 +456,34 @@ oracle. -/
 def firstBitCCAAdversary : CCAAdversary :=
   fun n _ => do
     let c ← List.take n <$> ProbOracleComp.query
-      (false, encPair encBits encBits (List.replicate n false, List.replicate n true))
+      (false, encProd encBits encBits (List.replicate n false, List.replicate n true))
     return c.headD false
 
 theorem isOraclePPT_firstBitCCAAdversary : IsOraclePPT encBool firstBitCCAAdversary := by
   have hq : ComputableInPolyTime
       (fun p : ℕ × List Bool =>
-        encPair encBits encBits (List.replicate p.1 false, List.replicate p.1 true))
-      (encPair encUnary encBits) encBits := by
+        encProd encBits encBits (List.replicate p.1 false, List.replicate p.1 true))
+      (encProd encUnary encBits) encBits := by
     polytime
   have hlim : ComputableInPolyTime
-      (fun p : ℕ × List Bool => p.1) (encPair encUnary encBits) encUnary := by
+      (fun p : ℕ × List Bool => p.1) (encProd encUnary encBits) encUnary := by
     fun_prop
   have hout : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => p.2.headD false)
-      (encPair (encPair encUnary encBits) encBits) encBool := by
+      (encProd (encProd encUnary encBits) encBits) encBool := by
     polytime
   unfold firstBitCCAAdversary
-  exact ((IsOraclePPTOn.query_take' false hq hlim).bind_with hout.isOraclePPTOn).isOraclePPT
+  exact ((IsOraclePPTOn.query_take false hq hlim).bind_with hout.isOraclePPTOn).isOraclePPT
 
 theorem eval_ccaOneTimeGame_firstBitCCAAdversary (bit : Bool) (n : ℕ) :
     ProbComp.eval (echoCipher.ccaOneTimeGame firstBitCCAAdversary bit (n + 1)) = PMF.pure bit := by
-  have hpair := unframe_dropFrame_pair (List.replicate (n + 1) false) (List.replicate (n + 1) true)
   simp only [SymmetricCipher.ccaOneTimeGame, firstBitCCAAdversary, OracleComp.interpret_bind,
     OracleComp.interpret_map, OracleComp.interpret_pure, ProbOracleComp.interpret_query,
     StateT.run_bind, StateT.run_map, StateT.run_pure, ProbComp.eval_bind, ProbComp.eval_map,
     ProbComp.eval_pure]
   unfold SymmetricCipher.oneTimeCCAOracle
   dsimp only [StateT.run]
-  simp only [hpair.1, hpair.2]
+  simp only [undelimit_encProd_encBits, dropDelimited_encProd_encBits]
   cases bit <;> simp [echoCipher, List.replicate_succ]
 
 /-- **`echoCipher` is not one-time IND-CCA**: the same single encryption query has advantage `1`
@@ -418,8 +491,7 @@ at every positive parameter. -/
 theorem not_oneTimeINDCCA_echoCipher : ¬ echoCipher.OneTimeINDCCA := by
   intro h
   have hneg := h firstBitCCAAdversary isOraclePPT_firstBitCCAAdversary
-  have hcomp := hneg.comp_of_polynomial_bound (index := fun n => n + 1) (bound := fun m => m)
-    (Filter.tendsto_add_atTop_nat 1) (by fun_prop) (Filter.Eventually.of_forall fun n => by omega)
+  have hcomp := hneg.shift 1
   have hconst : Negligible (fun _ : ℕ => (1 : ℝ≥0)) := hcomp.congr fun n => by
     simp [eval_ccaOneTimeGame_firstBitCCAAdversary, Game.advantage, Game.succProbability]
   exact not_negligible_const one_ne_zero hconst
@@ -455,12 +527,6 @@ example (bit : Bool) (n : ℕ) :
 example (n : ℕ) :
     (Game.advantage (ProbComp.eval (echoCipher.ccaOneTimeGame zeroCCAAdversary false n))
         (ProbComp.eval (echoCipher.ccaOneTimeGame zeroCCAAdversary true n)) : ℝ) ≤
-      4 *
-        (Game.succProbability
-          (ProbComp.eval
-            (echoCipher.ciOneTimeGame
-              (SymmetricCipher.ccaToCIHiddenBitAdversary id (fun _ => 0) zeroCCAAdversary) n)) :
-            ℝ) +
       (Game.advantage
         (ProbComp.eval
           (echoCipher.cpaOneTimeGame
@@ -468,18 +534,57 @@ example (n : ℕ) :
         (ProbComp.eval
           (echoCipher.cpaOneTimeGame
             (SymmetricCipher.ccaToCPAAdversary id zeroCCAAdversary) true n)) :
-          ℝ) := by
-  have hct (k : List Bool) (hk : k ∈ (ProbComp.eval (echoCipher.keyGen n)).support)
-      (msg : List Bool) (hmsg : msg.length = n)
-      (ct : List Bool) (hct : ct ∈ (ProbComp.eval (echoCipher.encrypt n k msg)).support) :
-      ct.length ≤ id n :=
-    (echoCipher_ctLen n k hk msg hmsg ct hct).le
+          ℝ) +
+      4 *
+        (Game.succProbability
+          (ProbComp.eval
+            (echoCipher.ciOneTimeGame
+              (SymmetricCipher.ccaToCIHiddenBitAdversary id (fun _ => 0) zeroCCAAdversary) n)) :
+            ℝ) := by
   have hd : 2 * (dyadicSize 0 : ℝ) = 4 := by
     have h0 : dyadicSize 0 = 2 := by decide
     rw [h0]
     norm_num
   simpa [hd] using
     echoCipher.advantage_ccaOneTimeGame_le_two_mul id (fun _ => 0) zeroCCAAdversary n
-      (isQueryBounded_zeroCCAAdversary n) hct
+      (isDecryptionQueryBounded_zeroCCAAdversary n) (echoCipher_ctLenLE n)
+
+-- Boneh–Shoup (9.2), printed p. 363: the one-time CCA advantage is twice the guessing advantage of
+-- the one-time bit-guessing game.
+example (E : SymmetricCipher) (adversary : CCAAdversary) (n : ℕ) :
+    Game.advantage (ProbComp.eval (E.ccaOneTimeGame adversary false n))
+        (ProbComp.eval (E.ccaOneTimeGame adversary true n)) =
+      2 * Game.guessingAdvantage
+        (ProbComp.eval (Experiment.guessBit fun b => E.ccaOneTimeGame adversary b n)) :=
+  Experiment.advantage_eq_two_mul_guessingAdvantage_guessBit fun b => E.ccaOneTimeGame adversary b n
+
+-- One-time bound (9.4) with factor `dyadicSize (Qd n - 1)` at `Qd = 0`.
+example (n : ℕ) :
+    (Game.guessingAdvantage (ProbComp.eval
+        (Experiment.guessBit fun b => echoCipher.ccaOneTimeGame zeroCCAAdversary b n)) : ℝ) ≤
+      (Game.guessingAdvantage (ProbComp.eval (Experiment.guessBit fun b =>
+        echoCipher.cpaOneTimeGame (SymmetricCipher.ccaToCPAAdversary id zeroCCAAdversary) b n)) :
+        ℝ) +
+      2 *
+        (Game.succProbability
+          (ProbComp.eval
+            (echoCipher.ciOneTimeGame
+              (SymmetricCipher.ccaToCIHiddenBitAdversary id (fun _ => 0) zeroCCAAdversary) n)) :
+            ℝ) := by
+  have hd : (dyadicSize (0 - 1) : ℝ) = 2 := by
+    have h0 : dyadicSize (0 - 1) = 2 := by decide
+    exact_mod_cast h0
+  simpa only [hd] using
+    echoCipher.guessingAdvantage_guessBit_ccaOneTimeGame_le id (fun _ => 0) zeroCCAAdversary n
+      (isDecryptionQueryBounded_zeroCCAAdversary n) (echoCipher_ctLenLE n)
+
+-- Encryption queries cost nothing in the decryption budget: the one-query attack
+-- `firstBitCCAAdversary` is decryption-query bounded by `0`.
+example (n : ℕ) : SymmetricCipher.IsDecryptionQueryBounded (firstBitCCAAdversary n []) 0 := by
+  unfold firstBitCCAAdversary
+  refine OracleComp.IsCostBounded.bind (n := 0) (m := 0) ?_ fun _ =>
+    OracleComp.IsCostBounded.pure _ 0
+  simp only [OracleComp.isCostBounded_map_iff]
+  exact OracleComp.IsCostBounded.query _
 
 end CslibFrontierTests.Crypto.AuthenticatedEncryption
