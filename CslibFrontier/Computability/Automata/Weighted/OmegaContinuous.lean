@@ -13,8 +13,6 @@ public import Mathlib.Data.ENat.Lattice
 public import Mathlib.Basic.ENNReal.Basic
 public import Mathlib.Order.CompletePartialOrder
 public import Mathlib.Order.OmegaCompletePartialOrder
-import Mathlib.Basic.ENNReal.Inv
-import Mathlib.Basic.ENNReal.Operations
 
 /-!
 # ω-continuous semirings, full Kleene star, and normalized weighted automata at `ε`
@@ -63,7 +61,7 @@ public section
 namespace Cslib.Automata.Weighted
 
 open Finset Matrix
-open scoped Computability ENNReal
+open scoped ENNReal
 
 section OmegaContinuousSemiring
 
@@ -380,9 +378,9 @@ noncomputable instance : OmegaCompletePartialOrder BoolSemiring where
       exact hi ▸ hx i
     · exact bot_le
 
-noncomputable instance : OmegaContinuousSemiring BoolSemiring where
-  zero_le _ := bot_le
-  add_ωScottContinuous a := OmegaCompletePartialOrder.ωScottContinuous.of_monotone_map_ωSup
+private theorem boolSemiring_add_ωScottContinuous (a : BoolSemiring) :
+    OmegaCompletePartialOrder.ωScottContinuous (a + ·) :=
+  OmegaCompletePartialOrder.ωScottContinuous.of_monotone_map_ωSup
     ⟨fun _ _ h => add_le_add_right h a, fun c => by
       classical
       change a + (if ∃ n, c n = 1 then 1 else 0) = if ∃ n, a + c n = 1 then 1 else 0
@@ -392,38 +390,35 @@ noncomputable instance : OmegaContinuousSemiring BoolSemiring where
           rcases x with ⟨_ | _⟩ <;> rfl
         have hex : ∃ n, (1 : BoolSemiring) + c n = 1 := ⟨0, h1 (c 0)⟩
         exact (h1 _).trans (ite_eq_left hex).symm⟩
-  ωScottContinuous_add a := OmegaCompletePartialOrder.ωScottContinuous.of_monotone_map_ωSup
-    ⟨fun _ _ h => add_le_add_left h a, fun c => by
-      have hadd : c.map ⟨(a + ·), fun _ _ h => add_le_add_right h a⟩ =
-          c.map ⟨(· + a), fun _ _ h => add_le_add_left h a⟩ :=
-        OmegaCompletePartialOrder.Chain.ext (funext fun n => add_comm a (c n))
-      rw [add_comm, ← hadd]
-      classical
-      change a + (if ∃ n, c n = 1 then 1 else 0) = if ∃ n, a + c n = 1 then 1 else 0
-      rcases BoolSemiring.eq_zero_or_eq_one a with rfl | rfl
-      · simp only [zero_add]
-      · have h1 : ∀ x : BoolSemiring, (1 : BoolSemiring) + x = 1 := fun x => by
-          rcases x with ⟨_ | _⟩ <;> rfl
-        have hex : ∃ n, (1 : BoolSemiring) + c n = 1 := ⟨0, h1 (c 0)⟩
-        exact (h1 _).trans (ite_eq_left hex).symm⟩
-  mul_ωScottContinuous a := OmegaCompletePartialOrder.ωScottContinuous.of_monotone_map_ωSup
+
+private theorem boolSemiring_ωScottContinuous_add (a : BoolSemiring) :
+    OmegaCompletePartialOrder.ωScottContinuous (· + a) := by
+  have h : (· + a) = (a + ·) := funext fun x => add_comm x a
+  rw [h]
+  exact boolSemiring_add_ωScottContinuous a
+
+private theorem boolSemiring_mul_ωScottContinuous (a : BoolSemiring) :
+    OmegaCompletePartialOrder.ωScottContinuous (a * ·) :=
+  OmegaCompletePartialOrder.ωScottContinuous.of_monotone_map_ωSup
     ⟨fun _ _ h => mul_le_mul_of_nonneg_left h bot_le, fun c => by
       classical
       change a * (if ∃ n, c n = 1 then 1 else 0) = if ∃ n, a * c n = 1 then 1 else 0
       rcases BoolSemiring.eq_zero_or_eq_one a with rfl | rfl
       · simp only [zero_mul, BoolSemiring.zero_ne_one, exists_false, ↓reduceIte]
       · simp only [one_mul]⟩
-  ωScottContinuous_mul a := OmegaCompletePartialOrder.ωScottContinuous.of_monotone_map_ωSup
-    ⟨fun _ _ h => mul_le_mul_of_nonneg_right h bot_le, fun c => by
-      have hmul : c.map ⟨(a * ·), fun _ _ h => mul_le_mul_of_nonneg_left h bot_le⟩ =
-          c.map ⟨(· * a), fun _ _ h => mul_le_mul_of_nonneg_right h bot_le⟩ :=
-        OmegaCompletePartialOrder.Chain.ext (funext fun n => mul_comm a (c n))
-      rw [mul_comm, ← hmul]
-      classical
-      change a * (if ∃ n, c n = 1 then 1 else 0) = if ∃ n, a * c n = 1 then 1 else 0
-      rcases BoolSemiring.eq_zero_or_eq_one a with rfl | rfl
-      · simp only [zero_mul, BoolSemiring.zero_ne_one, exists_false, ↓reduceIte]
-      · simp only [one_mul]⟩
+
+private theorem boolSemiring_ωScottContinuous_mul (a : BoolSemiring) :
+    OmegaCompletePartialOrder.ωScottContinuous (· * a) := by
+  have h : (· * a) = (a * ·) := funext fun x => mul_comm x a
+  rw [h]
+  exact boolSemiring_mul_ωScottContinuous a
+
+noncomputable instance : OmegaContinuousSemiring BoolSemiring where
+  zero_le _ := bot_le
+  add_ωScottContinuous := boolSemiring_add_ωScottContinuous
+  ωScottContinuous_add := boolSemiring_ωScottContinuous_add
+  mul_ωScottContinuous := boolSemiring_mul_ωScottContinuous
+  ωScottContinuous_mul := boolSemiring_ωScottContinuous_mul
 
 theorem scalarStar_enat_one : scalarStar (1 : ℕ∞) = ⊤ := by
   refine top_le_iff.mp (ENat.iSup_natCast ▸ iSup_le fun n => ?_)
