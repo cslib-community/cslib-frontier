@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Languages.StateComplexity
 public import Mathlib.Data.Fintype.Card
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
+import CslibFrontier.Foundations.Data.Nat.Div
 
 /-!
 # State Complexity of Catenation
@@ -294,14 +295,6 @@ private theorem val_evalFrom_replicate {k : ℕ} (hk : 0 < k) (M : DFA α (Fin k
     rw [List.replicate_succ', evalFrom_append_singleton, hd, val_cyc, ih, Nat.mod_add_mod,
       Nat.add_assoc]
 
-private theorem add_mod_eq_pred_iff {k i i' : ℕ} (hi : i < k) (hi' : i' < k) :
-    (i' + (k - 1 - i)) % k = k - 1 ↔ i' = i := by
-  rcases le_or_gt i' i with h | h
-  · rw [Nat.mod_eq_of_lt (by omega)]
-    omega
-  · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
-    omega
-
 private theorem two_pow_sub_two_pow_pred {n : ℕ} (hn : 1 ≤ n) :
     2 ^ n - 2 ^ (n - 1) = 2 ^ (n - 1) := by
   have : 2 ^ n = 2 * 2 ^ (n - 1) := by rw [← pow_succ', Nat.sub_add_cancel hn]
@@ -316,8 +309,9 @@ private theorem exists_shift_eq_pred_iff {k : ℕ} (hk : 0 < k) (S : Set (Fin k)
     (∃ r ∈ shift hk (k - 1 - i.val) '' S, r.val = k - 1) ↔ i ∈ S := by
   constructor
   · rintro ⟨_, ⟨r, hr, rfl⟩, hri⟩
-    exact (Fin.ext ((add_mod_eq_pred_iff i.isLt r.isLt).mp hri) : r = i) ▸ hr
-  · exact fun hi => ⟨_, ⟨i, hi, rfl⟩, (add_mod_eq_pred_iff i.isLt i.isLt).mpr rfl⟩
+    exact (Fin.ext ((Nat.add_sub_one_sub_mod_eq_sub_one_iff i.isLt r.isLt).mp hri) : r = i) ▸ hr
+  · exact fun hi =>
+      ⟨_, ⟨i, hi, rfl⟩, (Nat.add_sub_one_sub_mod_eq_sub_one_iff i.isLt i.isLt).mpr rfl⟩
 
 /-- Every set avoiding `0` arises from `∅` by rotations `cyc`, each optionally preceded by
 inserting `0`. Both reachability proofs of [Yu1997, §5.1.1, proof of Theorem 5.1] follow this
@@ -372,7 +366,7 @@ private theorem stateComplexity_counter {k : ℕ} (hk : 0 < k) (M : DFA α (Fin 
     rw [mem_leftQuotient, ← List.replicate_add, mem_accepts]
     change M.evalFrom M.start _ ∈ M.accept ↔ _
     rw [hacc, val_evalFrom_replicate hk M hd, hstart, zero_add,
-      add_mod_eq_pred_iff i.isLt i'.isLt, Fin.ext_iff]
+      Nat.add_sub_one_sub_mod_eq_sub_one_iff i.isLt i'.isLt, Fin.ext_iff]
   have := le_stateComplexity_of_injective (L := M.accepts)
     (fun i : Fin k => List.replicate i.val d) fun i i' h => by
       have hi := (key i i).mpr rfl
@@ -381,40 +375,39 @@ private theorem stateComplexity_counter {k : ℕ} (hk : 0 < k) (M : DFA α (Fin 
       exact ((key i i').mp hi).symm
   simpa using this
 
-private theorem pos_of_two_le {k : ℕ} (h : 2 ≤ k) : 0 < k := by omega
-
 variable [DecidableEq α]
 
 /-- The state `0` of the second automaton. -/
-private def zeroB {n : ℕ} (hn : 2 ≤ n) : Fin n := ⟨0, pos_of_two_le hn⟩
+private def zeroB {n : ℕ} (hn : 2 ≤ n) : Fin n := ⟨0, Nat.zero_lt_of_lt hn⟩
 
 /-- Yu's first automaton [Yu1997, §5.1.1, Fig. 15]: `a` counts modulo `m`, `b` resets, and every
 other letter is ignored; the last state accepts. -/
 private def dfaA (a b : α) {m : ℕ} (hm : 2 ≤ m) : DFA α (Fin m) where
-  step i x := if x = a then cyc (pos_of_two_le hm) i else if x = b then ⟨0, pos_of_two_le hm⟩ else i
-  start := ⟨0, pos_of_two_le hm⟩
+  step i x :=
+    if x = a then cyc (Nat.zero_lt_of_lt hm) i else if x = b then ⟨0, Nat.zero_lt_of_lt hm⟩ else i
+  start := ⟨0, Nat.zero_lt_of_lt hm⟩
   accept := {i | i.val = m - 1}
 
 /-- Yu's second automaton [Yu1997, §5.1.1, Fig. 16]: `b` counts modulo `n`, `a` is ignored, and
 every other letter moves to state `1`; the last state accepts. -/
 private def dfaB (a b : α) {n : ℕ} (hn : 2 ≤ n) : DFA α (Fin n) where
-  step p x := if x = b then cyc (pos_of_two_le hn) p else if x = a then p else ⟨1, hn⟩
+  step p x := if x = b then cyc (Nat.zero_lt_of_lt hn) p else if x = a then p else ⟨1, hn⟩
   start := zeroB hn
   accept := {p | p.val = n - 1}
 
 variable {a b c : α} {m n : ℕ} {hm : 2 ≤ m} {hn : 2 ≤ n}
 
-private theorem stepA_a (i : Fin m) : (dfaA a b hm).step i a = cyc (pos_of_two_le hm) i := by
+private theorem stepA_a (i : Fin m) : (dfaA a b hm).step i a = cyc (Nat.zero_lt_of_lt hm) i := by
   simp [dfaA]
 
 private theorem stepA_b (hab : a ≠ b) (i : Fin m) :
-    (dfaA a b hm).step i b = ⟨0, pos_of_two_le hm⟩ := by
+    (dfaA a b hm).step i b = ⟨0, Nat.zero_lt_of_lt hm⟩ := by
   simp [dfaA, hab.symm]
 
 private theorem stepA_c (hca : c ≠ a) (hcb : c ≠ b) (i : Fin m) : (dfaA a b hm).step i c = i := by
   simp [dfaA, hca, hcb]
 
-private theorem stepB_b (p : Fin n) : (dfaB a b hn).step p b = cyc (pos_of_two_le hn) p := by
+private theorem stepB_b (p : Fin n) : (dfaB a b hn).step p b = cyc (Nat.zero_lt_of_lt hn) p := by
   simp [dfaB]
 
 private theorem stepB_a (hab : a ≠ b) (p : Fin n) : (dfaB a b hn).step p a = p := by
@@ -460,7 +453,7 @@ private theorem Realizes.append_a (hab : a ≠ b) {x : List α} {j : ℕ} {S : S
 
 private theorem Realizes.append_b (hab : a ≠ b) {x : List α} {j : ℕ} {S : Set (Fin n)}
     (h : Realizes a b hm hn x j S) :
-    Realizes a b hm hn (x ++ [b]) 0 (cyc (pos_of_two_le hn) '' S) := by
+    Realizes a b hm hn (x ++ [b]) 0 (cyc (Nat.zero_lt_of_lt hn) '' S) := by
   obtain ⟨-, hS⟩ := h
   have hj' : ((dfaA a b hm).eval (x ++ [b])).val = 0 := by
     rw [eval_append_singleton, stepA_b hab]
@@ -483,7 +476,7 @@ private theorem Realizes.append_c (hca : c ≠ a) (hcb : c ≠ b) {x : List α} 
 private theorem Realizes.append_replicate_b (hab : a ≠ b) {x : List α} {j : ℕ}
     {S : Set (Fin n)} (h : Realizes a b hm hn x j S) (t : ℕ) :
     Realizes a b hm hn (x ++ List.replicate (t + 1) b) 0
-      (shift (pos_of_two_le hn) (t + 1) '' S) := by
+      (shift (Nat.zero_lt_of_lt hn) (t + 1) '' S) := by
   induction t with
   | zero =>
     refine (h.append_b hab).congr ?_
@@ -606,7 +599,7 @@ private theorem sdiff_zero_union {S : Set (Fin n)} {P : Prop} (hP : zeroB hn ∈
 [Yu1997, §5.1.1, proof of Theorem 5.1]. -/
 private theorem exists_realizes_zero (hab : a ≠ b) (S : Set (Fin n)) (h0 : zeroB hn ∉ S) :
     ∃ x, Realizes a b hm hn x 0 S :=
-  cyc_induction (pos_of_two_le hn) (P := fun S => ∃ x, Realizes a b hm hn x 0 S)
+  cyc_induction (Nat.zero_lt_of_lt hn) (P := fun S => ∃ x, Realizes a b hm hn x 0 S)
     ⟨[], realizes_nil⟩ (fun _ ⟨_, hy⟩ => ⟨_, hy.append_b hab⟩)
     (fun _ _ ⟨_, hy⟩ => ⟨_, ((hy.append_replicate_a hab (s := m - 1) (by omega)).congr (by
       have : 0 < m - 1 := by omega
@@ -765,7 +758,7 @@ private def dfaC (a : α) {n : ℕ} (hn : 2 ≤ n) : DFA α (Fin n) where
     if p.val = 0 then (if x = a then p else ⟨1, hn⟩)
     else if x = a then ⟨p.val % (n - 1) + 1, mod_pred_add_one_lt hn p.val⟩
     else p
-  start := ⟨0, pos_of_two_le hn⟩
+  start := ⟨0, Nat.zero_lt_of_lt hn⟩
   accept := {p | p.val = n - 1}
 
 private theorem stepC_a_zero {p : Fin n} (hp : p.val = 0) : (dfaC a hn).step p a = p := by
@@ -819,8 +812,8 @@ private theorem stateComplexity_dfaC (hba : b ≠ a) :
     · rw [val_evalFrom_replicate_a hq, Fin.ext_iff]
       have hp' := p.isLt
       have hq' := q.isLt
-      have key := add_mod_eq_pred_iff (k := n - 1) (i := p.val - 1) (i' := q.val - 1)
-        (by omega) (by omega)
+      have key := Nat.add_sub_one_sub_mod_eq_sub_one_iff (k := n - 1) (i := p.val - 1)
+        (i' := q.val - 1) (by omega) (by omega)
       rw [show n - 1 - 1 - (p.val - 1) = n - 1 - p.val by omega] at key
       omega
   have hreach : ∀ p : Fin n, ∃ x, (dfaC a hn).eval x = p := by
@@ -829,7 +822,7 @@ private theorem stateComplexity_dfaC (hba : b ≠ a) :
     · exact ⟨[], Fin.ext hp.symm⟩
     · refine ⟨b :: List.replicate (p.val - 1) a, Fin.ext ?_⟩
       change ((dfaC a hn).evalFrom ((dfaC a hn).step ⟨0, _⟩ b) _).val = _
-      have h1 : ((dfaC a hn).step ⟨0, pos_of_two_le hn⟩ b).val = 1 := val_stepC_b hba rfl
+      have h1 : ((dfaC a hn).step ⟨0, Nat.zero_lt_of_lt hn⟩ b).val = 1 := val_stepC_b hba rfl
       rw [val_evalFrom_replicate_a (by omega), h1, Nat.mod_eq_of_lt (by have := p.isLt; omega)]
       omega
   choose w hw using hreach
@@ -898,7 +891,7 @@ private theorem RealizesC.append_b (hba : b ≠ a) {x : List α} {S : Set (Fin (
   · rintro (h0 | ⟨r, hr, hpr⟩)
     · exact Or.inr ⟨Fin.ext h0, Set.mem_univ _⟩
     · rcases hr with rfl | hr
-      · exact Or.inl ⟨⟨0, pos_of_two_le hn⟩, (h _).mpr (Or.inl rfl),
+      · exact Or.inl ⟨⟨0, Nat.zero_lt_of_lt hn⟩, (h _).mpr (Or.inl rfl),
           Fin.ext ((val_stepC_b hba rfl).trans hpr.symm)⟩
       · exact Or.inl ⟨p, (h p).mpr (Or.inr ⟨r, hr, hpr⟩), stepC_b hba (by omega)⟩
 
@@ -996,8 +989,8 @@ theorem exists_stateComplexity_mul_eq {α : Type u} {a b c : α} (hab : a ≠ b)
         rw [one_mul, two_pow_sub_two_pow_pred (by omega)]).symm
   refine ⟨(dfaA a b hm2).accepts, (dfaB a b hn).accepts, ?_, ?_,
     stateComplexity_mul_dfa hab hca hcb⟩
-  · exact stateComplexity_counter (pos_of_two_le hm2) _ stepA_a rfl fun _ => mem_acceptA
-  · exact stateComplexity_counter (pos_of_two_le hn) _ stepB_b rfl fun _ => mem_acceptB
+  · exact stateComplexity_counter (Nat.zero_lt_of_lt hm2) _ stepA_a rfl fun _ => mem_acceptA
+  · exact stateComplexity_counter (Nat.zero_lt_of_lt hn) _ stepB_b rfl fun _ => mem_acceptB
 
 open DFA.CatWitness in
 /-- **Tightness of the catenation bound with a one-state language** [Yu1997, §5.1.1,
