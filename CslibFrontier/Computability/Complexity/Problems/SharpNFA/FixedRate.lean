@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.SharpNFA.Sampler
 public import CslibFrontier.Languages.Probabilistic.ExpectReal
-import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Markov
+import CslibFrontier.Probability.StatisticalDistance.Coupling
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SuppCases
@@ -904,14 +905,10 @@ private theorem eval_clipPi (cap : ℕ) :
         simp only [clipVec, Fin.cons_zero, Fin.cons_succ, ite_eq_left hstep, PMF.bind_map,
           ProbComp.eval_pure, Function.comp_def]
         rfl
-      · rw [ite_eq_right hstep, ProbComp.eval_pure]
-        simp only [clipVec, Fin.cons_zero, hstep, ite_false]
+      · simp only [hstep, ite_false, ProbComp.eval_pure, clipVec, Fin.cons_zero]
         exact (PMF.map_const _ _).symm
-    · rw [ite_eq_right hused, ProbComp.eval_pure]
-      have hclip : ∀ (ws : List (List Bool)) (rest : Fin m → List (List Bool)),
-          clipVec cap (Fin.cons ws rest) used = (fun _ => [], cap) := fun ws _ => by
-        simp [clipVec, show ¬ (used + ws.length < cap) by omega]
-      simp only [hclip, PMF.bind_const]
+    · simp only [hused, ite_false, ProbComp.eval_pure, clipVec, Fin.cons_zero,
+        show ∀ n, ¬ (used + n < cap) by omega, PMF.bind_const]
       exact (PMF.map_const _ _).symm
 
 private theorem clipVec_of_ge {cap : ℕ} :
@@ -929,26 +926,20 @@ private theorem clipVec_of_lt {cap : ℕ} :
     exact Prod.ext (funext fun i => i.elim0) rfl
   | _ + 1, v, used, hlt => by
     rw [Fin.sum_univ_succ, ← add_assoc] at hlt
-    have h0 : used + (v 0).length < cap := Nat.lt_of_le_of_lt (Nat.le_add_right _ _) hlt
-    have hrec := clipVec_of_lt (fun i => v i.succ) (used + (v 0).length) hlt
-    simp only [clipVec, ite_eq_left h0, hrec, Fin.sum_univ_succ, add_assoc]
+    simp only [clipVec, show used + (v 0).length < cap by omega, ite_true,
+      clipVec_of_lt (fun i => v i.succ) (used + (v 0).length) hlt,
+      Fin.sum_univ_succ, add_assoc]
     exact Prod.ext (Fin.cons_self_tail v) rfl
 
-private theorem clipVec_lt_imp {cap : ℕ} :
+private theorem clipVec_ge_of_ge {cap : ℕ} :
     ∀ {m : ℕ} (v : Fin m → List (List Bool)) (used : ℕ),
-      (clipVec cap v used).2 < cap → used < cap ∧ (clipVec cap v used).1 = v
-  | 0, v, used, hlt => ⟨hlt, funext fun i => i.elim0⟩
-  | _ + 1, v, used, hlt => by
-    dsimp only [clipVec] at hlt ⊢
-    by_cases h0 : used + (v 0).length < cap
-    · rw [ite_eq_left h0] at hlt ⊢
-      obtain ⟨_, h1⟩ := clipVec_lt_imp (fun i => v i.succ) (used + (v 0).length) hlt
-      refine ⟨by omega, ?_⟩
-      change Fin.cons (v 0) (clipVec cap (fun i => v i.succ) (used + (v 0).length)).1 = v
-      rw [h1]
-      exact Fin.cons_self_tail v
-    · rw [ite_eq_right h0] at hlt
-      exact (Nat.lt_irrefl cap hlt).elim
+      cap ≤ used + ∑ j : Fin m, (v j).length → cap ≤ (clipVec cap v used).2
+  | 0, _, _, h => by simpa [clipVec] using h
+  | _ + 1, v, used, h => by
+    unfold clipVec
+    split_ifs with h0
+    · exact clipVec_ge_of_ge _ _ (by rw [Fin.sum_univ_succ] at h; omega)
+    · exact le_rfl
 
 private theorem clipTracePrefix_congr {x : Instance} {cap k : ℕ}
     {S1 S2 : ℕ → Fin x.states → List (List Bool)} (h : ∀ t ≤ k, S1 t = S2 t) :
@@ -958,50 +949,22 @@ private theorem clipTracePrefix_congr {x : Instance} {cap k : ℕ}
   | succ k ih =>
     simp only [clipTracePrefix, ih fun t ht => h t (Nat.le_succ_of_le ht), h (k + 1) le_rfl]
 
-private theorem clipTracePrefix_eq_of_lt {x : Instance} {cap k : ℕ}
-    {S : ℕ → Fin x.states → List (List Bool)} (hlt : (clipTracePrefix x cap k S).2 < cap) :
-    ∀ t ≤ k, (clipTracePrefix x cap k S).1 t = S t := by
-  induction k with
-  | zero =>
-    intro t ht
-    obtain rfl : t = 0 := Nat.eq_zero_of_le_zero ht
-    simp [clipTracePrefix]
-  | succ k ih =>
-    dsimp only [clipTracePrefix] at hlt ⊢
-    obtain ⟨hused, hlay⟩ := clipVec_lt_imp (S (k + 1)) (clipTracePrefix x cap k S).2 hlt
-    intro t ht
-    rcases eq_or_lt_of_le ht with rfl | htlt
-    · simpa only [ite_true] using hlay
-    · simp only [Nat.ne_of_lt htlt, ite_false]
-      exact ih hused t (Nat.lt_succ_iff.mp htlt)
-
 private theorem clipTracePrefix_of_total_lt {x : Instance} {cap k : ℕ}
     {S : ℕ → Fin x.states → List (List Bool)}
     (htot : 1 + ∑ t ∈ Finset.range k, ∑ j : Fin x.states, (S (t + 1) j).length < cap) :
-    (∀ t ≤ k, (clipTracePrefix x cap k S).1 t = S t) ∧
-      (∀ t, k < t → (clipTracePrefix x cap k S).1 t = fun _ => []) ∧
-      (clipTracePrefix x cap k S).2 =
-        1 + ∑ t ∈ Finset.range k, ∑ j : Fin x.states, (S (t + 1) j).length := by
+    clipTracePrefix x cap k S =
+      (fun t => if t ≤ k then S t else fun _ => [],
+       1 + ∑ t ∈ Finset.range k, ∑ j : Fin x.states, (S (t + 1) j).length) := by
   induction k with
   | zero =>
-    refine ⟨fun t ht => ?_, fun t ht => by simp [clipTracePrefix, Nat.ne_of_gt ht], by
-      simp [clipTracePrefix]⟩
-    obtain rfl : t = 0 := Nat.eq_zero_of_le_zero ht
-    simp [clipTracePrefix]
+    exact Prod.ext (funext fun t => by by_cases ht : t = 0 <;> simp [clipTracePrefix, ht])
+      (by simp [clipTracePrefix])
   | succ k ih =>
     rw [Finset.sum_range_succ] at htot
-    obtain ⟨h1, htail, h2⟩ := ih (by omega)
     dsimp only [clipTracePrefix]
-    rw [h2, clipVec_of_lt _ _ (by omega)]
-    refine ⟨fun t ht => ?_, fun t ht => ?_, ?_⟩
-    · rcases eq_or_lt_of_le ht with rfl | hlt
-      · simp
-      · simp only [Nat.ne_of_lt hlt, ite_false]
-        exact h1 t (Nat.lt_succ_iff.mp hlt)
-    · simp only [Nat.ne_of_gt ht, ite_false]
-      exact htail t (Nat.lt_trans (Nat.lt_succ_self k) ht)
-    · rw [Finset.sum_range_succ]
-      omega
+    rw [ih (by omega), clipVec_of_lt _ _ (by omega)]
+    exact Prod.ext (funext fun t => by by_cases h1 : t = k + 1 <;> simp [h1, Nat.le_succ_iff])
+      (by rw [Finset.sum_range_succ]; omega)
 
 private theorem eval_fixedReplicaClippedPrefix (x : Instance) (cap : ℕ)
     (rates : ℕ → Fin x.states → ℚ) (k : ℕ) :
@@ -1010,26 +973,28 @@ private theorem eval_fixedReplicaClippedPrefix (x : Instance) (cap : ℕ)
   induction k with
   | zero =>
     simp only [fixedReplicaClippedPrefix, fixedReplicaPrefix, ProbComp.eval_pure, PMF.pure_map]
-    refine congrArg PMF.pure (Prod.ext (funext fun t => funext fun j => ?_) rfl)
-    by_cases ht : t = 0 <;> simp [clipTracePrefix, ht]
+    exact congrArg PMF.pure (Prod.ext (funext fun t => funext fun j => by
+      by_cases ht : t = 0 <;> simp [clipTracePrefix, ht]) rfl)
   | succ k ih =>
     simp only [fixedReplicaClippedPrefix, fixedReplicaPrefix, ProbComp.eval_bind,
       ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, ih, PMF.bind_map]
     refine congrArg _ (funext fun trace => ?_)
     have hcongr_next (next : Fin x.states → List (List Bool)) :
         clipTracePrefix x cap (k + 1) (fun t => if t = k + 1 then next else trace t) =
-        let p := clipTracePrefix x cap k trace
-        let q := clipVec cap next p.2
-        (fun t => if t = k + 1 then q.1 else p.1 t, q.2) := by
-      dsimp only [clipTracePrefix]
-      rw [clipTracePrefix_congr (S2 := trace) fun t ht =>
+        (fun t => if t = k + 1 then (clipVec cap next (clipTracePrefix x cap k trace).2).1
+          else (clipTracePrefix x cap k trace).1 t,
+         (clipVec cap next (clipTracePrefix x cap k trace).2).2) := by
+      simp only [clipTracePrefix, ite_true, clipTracePrefix_congr (S2 := trace) fun t ht =>
         ite_eq_right (Nat.ne_of_lt (Nat.lt_succ_of_le ht))]
-      simp only [ite_true]
     simp_rw [hcongr_next, eval_clipPi]
-    dsimp only [Function.comp_def]
     by_cases hlt : (clipTracePrefix x cap k trace).2 < cap
-    · rw [clipTracePrefix_eq_of_lt hlt k le_rfl]
-      simp [fixedLayerUncapped, PMF.bind_map, Function.comp_def]
+    · have hcur : (clipTracePrefix x cap k trace).1 k = trace k := by
+        cases k with
+        | zero => simp [clipTracePrefix]
+        | succ k =>
+          have hsum := lt_of_not_ge fun hge => not_le_of_gt hlt (clipVec_ge_of_ge _ _ hge)
+          simp [clipTracePrefix, clipVec_of_lt _ _ hsum]
+      simp [fixedLayerUncapped, hcur, PMF.bind_map, Function.comp_def]
     · simp [clipVec_of_ge x.start.pos _ (not_lt.mp hlt), PMF.bind_map, Function.comp_def]
 
 /-- Per-replica sample-count Markov bound ([MitzenmacherUpfal2017, §3.1]): under the per-state
@@ -1089,28 +1054,24 @@ theorem abs_prob_fixedReplicaClipped_sub_uncapped_le {x : Instance} {cap : ℕ} 
       2 * ((1 + x.length * x.states : ℕ) : ℝ) / (cap : ℝ) := by
   let P := ProbComp.eval (fixedReplicaUncapped x rates)
   let B : Set (ℕ → Fin x.states → List (List Bool)) := {S | cap ≤ totalReplicaSamples x S}
-  let clip : (ℕ → Fin x.states → List (List Bool)) → ℕ → Fin x.states → List (List Bool) :=
-    fun S => (clipTracePrefix x cap x.length S).1
-  have hclip_eq : ∀ S ∈ P.support, totalReplicaSamples x S < cap → clip S = S := fun S hS hlt => by
-    obtain ⟨h1, h2, _⟩ := clipTracePrefix_of_total_lt hlt
-    exact funext fun t => if ht : t ≤ x.length then h1 t ht
-      else (h2 t (not_le.mp ht)).trans ((mem_support_fixedReplicaPrefix hS).2 t (not_le.mp ht)).symm
+  let clip := fun S => (clipTracePrefix x cap x.length S).1
+  have hdiff : P.toOuterMeasure {S | clip S ≠ S} ≤ P.toOuterMeasure B :=
+    P.toOuterMeasure_mono fun S ⟨hne, hS⟩ => show cap ≤ totalReplicaSamples x S from
+      not_lt.mp fun hlt => hne <| (congrArg Prod.fst (clipTracePrefix_of_total_lt hlt)).trans <|
+        funext fun t => if ht : t ≤ x.length then ite_eq_left ht
+          else (ite_eq_right ht).trans ((mem_support_fixedReplicaPrefix hS).2 t (not_le.mp ht)).symm
+  have hclose : Probability.CloseTo (P.map clip) P
+      (ENNReal.ofReal (2 * ((1 + x.length * x.states : ℕ) : ℝ) / (cap : ℝ))) :=
+    (Probability.PMF.CoupledWithin.closeTo ⟨P.map fun S => (clip S, S),
+      by rw [PMF.map_comp]; rfl, by rw [PMF.map_comp]; exact P.map_id,
+      (PMF.toOuterMeasure_map_apply _ _ _).trans_le hdiff⟩).mono <|
+      (ENNReal.ofReal_toReal (Probability.PMF.toOuterMeasure_ne_top P B)).symm.trans_le
+        (ENNReal.ofReal_le_ofReal (prob_cap_le_totalReplicaSamples_le hcap hr hub))
   rw [show ProbComp.eval (fixedReplicaClipped x cap rates) = P.map clip by
-      rw [fixedReplicaClipped, ProbComp.eval_map, eval_fixedReplicaClippedPrefix, PMF.map_comp]
-      rfl, PMF.toOuterMeasure_map_apply]
-  have hsub (A1 A2 : Set (ℕ → Fin x.states → List (List Bool)))
-      (h : ∀ S ∈ P.support, totalReplicaSamples x S < cap → S ∈ A1 → S ∈ A2) :
-      (P.toOuterMeasure A1).toReal ≤ (P.toOuterMeasure A2).toReal + (P.toOuterMeasure B).toReal :=
-    (Probability.PMF.toOuterMeasure_toReal_mono_on_support P fun S hS hA1 =>
-      if hlt : totalReplicaSamples x S < cap then Or.inl (h S hS hlt hA1)
-      else Or.inr (not_lt.mp hlt)).trans
-      (ENNReal.toReal_le_add (MeasureTheory.measure_union_le A2 B)
-        (Probability.PMF.toOuterMeasure_ne_top P A2) (Probability.PMF.toOuterMeasure_ne_top P B))
-  have h1 := hsub (clip ⁻¹' E) E fun S hS hlt hpre => hclip_eq S hS hlt ▸ hpre
-  have h2 := hsub E (clip ⁻¹' E) fun S hS hlt hE => by
-    simpa [Set.mem_preimage, hclip_eq S hS hlt] using hE
-  have hB := prob_cap_le_totalReplicaSamples_le hcap hr hub
-  exact abs_le.mpr ⟨by linarith, by linarith⟩
+    simp only [fixedReplicaClipped, ProbComp.eval_map, eval_fixedReplicaClippedPrefix,
+      PMF.map_comp, Function.comp_def]
+    rfl]
+  exact hclose.abs_toReal_sub_le (by positivity) E
 
 /-! ### Non-vacuity and boundary witnesses -/
 
