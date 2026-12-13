@@ -27,9 +27,11 @@ expected uniform pair variance of the `k`-grid across all block positions.
 
 *Averaging slices* (`Cslib.CAT0.GridLaw.avgStep`): choose a block `J` of `j` active coordinates and
 two independent uniform settings `u, v` of it, and replace `g` by the pointwise midpoints of the two
-slices at `u` and `v`. By Equation (6.1) every `V_k` decreases by at least a quarter of the expected
-defect of the squares spanned by a change in `J` and a change in a `k`-block disjoint from it
-(`Cslib.CAT0.GridLaw.V_avgStep_le`): `V_k(avg L) ≤ V_k(L) - Def_{j,k}(L) / 4`.
+slices at `u` and `v`. Every sample loses exactly `j` active coordinates
+(`Cslib.CAT0.GridLaw.card_act_avgStep`). When `j + k` fits in every active set, Equation (6.1)
+gives `V_k(avg L) ≤ V_k(L) - Def_{j,k}(L) / 4` (`Cslib.CAT0.GridLaw.V_avgStep_le`).
+Here `Def_{j,k}` is the expected defect of the squares spanned by a change in `J` and a
+change in a disjoint `k`-block.
 
 ## Main definitions
 
@@ -57,7 +59,7 @@ namespace Cslib.CAT0
 universe u v
 
 /-- A *random grid* of words over `A` with coordinates `ι` in members of the class `M`. -/
-structure GridLaw (M : HadamardClass) (ι : Type u) (A : Type v) [Fintype ι] where
+structure GridLaw (M : HadamardClass) (ι : Type u) (A : Type v) where
   /-- The sample space. -/
   Ω : Type (max u v)
   [fΩ : Fintype Ω]
@@ -109,96 +111,85 @@ disjoint `k`-block of active coordinates. -/
 
 /-! ### Uniform slices -/
 
-omit [Fintype ι] in
-/-- Replacing a block by a uniform setting of a uniform word gives a uniform word. -/
-theorem expect_expect_piecewise [Fintype ι] [Nonempty A] (J : Finset ι) (F : (ι → A) → ℝ) :
+/-- Resampling a block of a uniform word preserves its law. When there are no words,
+both averages vanish. -/
+theorem expect_expect_piecewise (J : Finset ι) (F : (ι → A) → ℝ) :
     𝔼 u, 𝔼 x, F (J.piecewise u x) = 𝔼 z, F z := by
+  rcases isEmpty_or_nonempty (ι → A) with h | h
+  · simp [Finset.univ_eq_empty]
   rw [← Finset.expect_product' (f := fun u x => F (J.piecewise u x))]
   let Φ : Equiv.Perm ((ι → A) × (ι → A)) :=
     Function.Involutive.toPerm (fun p => (J.piecewise p.1 p.2, J.piecewise p.2 p.1)) fun p => by
-      ext i <;> by_cases h : i ∈ J <;> simp [Finset.piecewise_eq_of_mem, h,
-        Finset.piecewise_eq_of_notMem]
+      ext i <;> by_cases h : i ∈ J <;> simp [h]
   exact (Fintype.expect_equiv Φ _ (fun p => F p.1) (fun _ => rfl)).trans
     (Fintype.expect_comp_fst F)
 
 omit [Fintype ι] [Fintype A] in
-theorem piecewise_comm {J S : Finset ι} (hd : Disjoint J S) (u y x : ι → A) :
+private theorem piecewise_comm {J S : Finset ι} (hd : Disjoint J S) (u y x : ι → A) :
     J.piecewise u (S.piecewise y x) = S.piecewise y (J.piecewise u x) := by
   ext i
   by_cases hJ : i ∈ J
   · have hS : i ∉ S := Finset.disjoint_left.1 hd hJ
-    simp [Finset.piecewise_eq_of_mem, hJ, Finset.piecewise_eq_of_notMem, hS]
-  · by_cases hS : i ∈ S <;> simp [Finset.piecewise_eq_of_mem, Finset.piecewise_eq_of_notMem, hJ, hS]
+    simp [hJ, hS]
+  · by_cases hS : i ∈ S <;> simp [hJ, hS]
 
 /-- The pair variance of a uniform slice is the pair variance. -/
-theorem expect_pv_slice [Nonempty A] {Y : Type*} [MetricSpace Y] (g : (ι → A) → Y) {J S : Finset ι}
+theorem expect_pv_slice {Y : Type*} [MetricSpace Y] (g : (ι → A) → Y) {J S : Finset ι}
     (hd : Disjoint J S) :
     𝔼 u, pv (fun x => g (J.piecewise u x)) S = pv g S := by
-  have key := expect_expect_piecewise J fun z => 𝔼 y, dist (g z) (g (S.piecewise y z)) ^ 2
-  have e : ∀ u, pv (fun x => g (J.piecewise u x)) S =
-      𝔼 x, 𝔼 y, dist (g (J.piecewise u x)) (g (S.piecewise y (J.piecewise u x))) ^ 2 := by
-    intro u
-    unfold pv
-    refine Finset.expect_congr rfl fun x _ => Finset.expect_congr rfl fun y _ => ?_
-    simp only
-    rw [piecewise_comm hd]
-  simp only [e]
-  exact key
+  simpa only [pv, piecewise_comm hd] using
+    expect_expect_piecewise J fun z => 𝔼 y, dist (g z) (g (S.piecewise y z)) ^ 2
 
 /-! ### Averaging slices -/
 
-/-- A sample, a block and two settings of it. -/
-abbrev StepΩ (L : GridLaw M ι A) : Type (max u v) := L.Ω × Finset ι × (ι → A) × (ι → A)
+/-- A sample, a block of exactly `j` active coordinates and two words. -/
+abbrev StepΩ (L : GridLaw M ι A) (j : ℕ) : Type (max u v) :=
+  Σ ω : L.Ω, ↥((L.act ω).powersetCard j) × (ι → A) × (ι → A)
 
-/-- **Averaging slices**: the midpoints of the slices at two independent uniform settings of a
-uniform block of `j` active coordinates. -/
+/-- Choose a uniform block of `j` active coordinates and two independent uniform settings.
+Take the pointwise midpoints of the corresponding slices. -/
 @[expose] noncomputable def avgStep [Nonempty A] (L : GridLaw M ι A) (j : ℕ)
     (hj : ∀ ω, j ≤ (L.act ω).card) : GridLaw M ι A where
-  Ω := StepΩ L
-  p := fun ⟨ω, J, _⟩ => if J ∈ (L.act ω).powersetCard j then
-    L.p ω / (((L.act ω).powersetCard j).card * Fintype.card (ι → A) ^ 2) else 0
-  p_nonneg := fun ⟨ω, J, _⟩ => by
-    dsimp only
-    split_ifs
-    · exact div_nonneg (L.p_nonneg _) (by positivity)
-    · exact le_rfl
+  Ω := StepΩ L j
+  p := fun q => L.p q.1 / Fintype.card (↥((L.act q.1).powersetCard j) × (ι → A) × (ι → A))
+  p_nonneg := fun q => div_nonneg (L.p_nonneg q.1) (by positivity)
   p_sum := by
-    rw [Fintype.sum_prod_type, ← L.p_sum]
+    rw [Fintype.sum_sigma, ← L.p_sum]
     refine sum_congr rfl fun ω _ => ?_
-    have hJ : (0 : ℝ) < ((L.act ω).powersetCard j).card := by
-      exact_mod_cast Finset.card_pos.2 (Finset.powersetCard_nonempty.2 (hj ω))
-    have hA : (0 : ℝ) < Fintype.card (ι → A) := by exact_mod_cast Fintype.card_pos
-    rw [Fintype.sum_prod_type]
-    change (∑ J : Finset ι, ∑ _ : (ι → A) × (ι → A), if J ∈ (L.act ω).powersetCard j then
-      L.p ω / (((L.act ω).powersetCard j).card * Fintype.card (ι → A) ^ 2) else 0) = _
-    simp only [sum_const, card_univ, Fintype.card_prod, nsmul_eq_mul, mul_ite, mul_zero]
-    rw [← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter, sum_const,
-      nsmul_eq_mul]
-    push_cast
-    field_simp
+    have : Nonempty ↥((L.act ω).powersetCard j) := (powersetCard_nonempty.2 (hj ω)).coe_sort
+    simp +instances only [sum_const, card_univ, nsmul_eq_mul]
+    exact mul_div_cancel₀ _ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
   Y := fun q => L.Y q.1
   mem := fun q => L.mem q.1
-  g := fun ⟨ω, J, u, v⟩ x => mid (L.g ω (J.piecewise u x)) (L.g ω (J.piecewise v x))
-  act := fun ⟨ω, J, _⟩ => L.act ω \ J
-  dummy := fun ⟨ω, J, u, v⟩ x x' h => by
+  g := fun ⟨ω, ⟨J, _⟩, u, v⟩ x => mid (L.g ω (J.piecewise u x)) (L.g ω (J.piecewise v x))
+  act := fun ⟨ω, J, _⟩ => L.act ω \ J.val
+  dummy := fun ⟨ω, ⟨J, _⟩, u, v⟩ x x' h => by
     have e : ∀ w : ι → A, ∀ i ∈ L.act ω,
         (J.piecewise w x) i = (J.piecewise w x') i := fun w i hi => by
       by_cases hJ : i ∈ J
-      · simp [Finset.piecewise_eq_of_mem, hJ]
+      · simp [hJ]
       · simp only [Finset.piecewise_eq_of_notMem _ _ _ hJ]
         exact h i (Finset.mem_sdiff.2 ⟨hi, hJ⟩)
     change mid _ _ = mid _ _
     rw [L.dummy _ _ _ (e u), L.dummy _ _ _ (e v)]
 
+/-- Every sample loses exactly `j` active coordinates, so averaging can be iterated. -/
+theorem card_act_avgStep [Nonempty A] (L : GridLaw M ι A) (j : ℕ)
+    (hj : ∀ ω, j ≤ (L.act ω).card) (q : (L.avgStep j hj).Ω) :
+    ((L.avgStep j hj).act q).card = (L.act q.1).card - j := by
+  obtain ⟨ω, ⟨J, hJ⟩, u, v⟩ := q
+  obtain ⟨hsub, hcard⟩ := Finset.mem_powersetCard.1 hJ
+  change (L.act ω \ J).card = _
+  rw [Finset.card_sdiff_of_subset hsub, hcard]
+
 /-! ### Double counting of disjoint blocks -/
 
-omit [Fintype ι] [Fintype A] in
 private theorem choose_mul_choose_comm (n j k : ℕ) :
     n.choose j * (n - j).choose k = n.choose k * (n - k).choose j := by
-  have h1 := Nat.choose_mul (n := n) (k := j + k) (s := j) (by omega)
-  have h2 := Nat.choose_mul (n := n) (k := j + k) (s := k) (by omega)
-  rw [show j + k - j = k by omega] at h1
-  rw [show j + k - k = j by omega, ← Nat.choose_symm_add] at h2
+  have h1 := Nat.choose_mul (n := n) (Nat.le_add_right j k)
+  have h2 := Nat.choose_mul (n := n) (Nat.le_add_left k j)
+  rw [Nat.add_sub_cancel_left] at h1
+  rw [Nat.add_sub_cancel, ← Nat.choose_symm_add] at h2
   exact h1.symm.trans h2
 
 omit [Fintype ι] [Fintype A] in
@@ -207,23 +198,15 @@ omit [Fintype ι] [Fintype A] in
 theorem expect_powersetCard_sdiff (T : Finset ι) {j k : ℕ} (hjk : j + k ≤ T.card)
     (f : Finset ι → ℝ) :
     𝔼 J ∈ T.powersetCard j, 𝔼 S ∈ (T \ J).powersetCard k, f S = 𝔼 S ∈ T.powersetCard k, f S := by
-  have hcard : ∀ J ∈ T.powersetCard j, ((T \ J).powersetCard k).card = (T.card - j).choose k :=
-    fun J hJ => by
-      rw [Finset.card_powersetCard, Finset.card_sdiff_of_subset (Finset.mem_powersetCard.1 hJ).1,
-        (Finset.mem_powersetCard.1 hJ).2]
+  have hcard {a b : ℕ} (J : Finset ι) (hJ : J ∈ T.powersetCard a) :
+      ((T \ J).powersetCard b).card = (T.card - a).choose b := by
+    obtain ⟨hsub, hsize⟩ := Finset.mem_powersetCard.1 hJ
+    rw [Finset.card_powersetCard, Finset.card_sdiff_of_subset hsub, hsize]
   have hswap : ∑ J ∈ T.powersetCard j, ∑ S ∈ (T \ J).powersetCard k, f S =
       ∑ S ∈ T.powersetCard k, ∑ J ∈ (T \ S).powersetCard j, f S := by
     refine Finset.sum_comm' fun J S => ?_
-    simp only [Finset.mem_powersetCard, Finset.subset_sdiff]
-    constructor
-    · rintro ⟨⟨hJ, hj⟩, ⟨hS, hd⟩, hk⟩
-      exact ⟨⟨⟨hJ, hd.symm⟩, hj⟩, hS, hk⟩
-    · rintro ⟨⟨⟨hJ, hd⟩, hj⟩, hS, hk⟩
-      exact ⟨⟨hJ, hj⟩, ⟨hS, hd.symm⟩, hk⟩
-  have hcard' : ∀ S ∈ T.powersetCard k, ((T \ S).powersetCard j).card = (T.card - k).choose j :=
-    fun S hS => by
-      rw [Finset.card_powersetCard, Finset.card_sdiff_of_subset (Finset.mem_powersetCard.1 hS).1,
-        (Finset.mem_powersetCard.1 hS).2]
+    simp only [Finset.mem_powersetCard, Finset.subset_sdiff, disjoint_comm (a := S), and_assoc,
+      and_left_comm, and_comm]
   have hL : 𝔼 J ∈ T.powersetCard j, 𝔼 S ∈ (T \ J).powersetCard k, f S =
       (∑ J ∈ T.powersetCard j, ∑ S ∈ (T \ J).powersetCard k, f S) /
         ((T.card.choose j : ℝ) * (T.card - j).choose k) := by
@@ -236,78 +219,39 @@ theorem expect_powersetCard_sdiff (T : Finset ι) {j k : ℕ} (hjk : j + k ≤ T
       (T.card - k).choose j * ∑ S ∈ T.powersetCard k, f S := by
     rw [Finset.mul_sum]
     exact Finset.sum_congr rfl fun S hS => by
-      rw [Finset.sum_const, hcard' S hS, nsmul_eq_mul]
-  rw [h2]
-  have hc := choose_mul_choose_comm T.card j k
-  have hpos1 : (0 : ℝ) < (T.card - j).choose k := by
-    exact_mod_cast Nat.choose_pos (by omega)
-  have hpos2 : (0 : ℝ) < T.card.choose j := by exact_mod_cast Nat.choose_pos (by omega)
-  have hpos3 : (0 : ℝ) < T.card.choose k := by exact_mod_cast Nat.choose_pos (by omega)
-  have hpos4 : (0 : ℝ) < (T.card - k).choose j := by exact_mod_cast Nat.choose_pos (by omega)
-  have hc' : (T.card.choose j : ℝ) * (T.card - j).choose k =
+      rw [Finset.sum_const, hcard S hS, nsmul_eq_mul]
+  have hc : (T.card.choose j : ℝ) * (T.card - j).choose k =
       T.card.choose k * (T.card - k).choose j := by
-    exact_mod_cast hc
-  rw [hc']
-  field_simp
+    exact_mod_cast choose_mul_choose_comm T.card j k
+  rw [h2, hc, mul_comm (T.card.choose k : ℝ)]
+  exact mul_div_mul_left _ _ (by exact_mod_cast (Nat.choose_pos (by omega)).ne')
 
 /-! ### Averaging decreases the pair variances -/
 
-omit [Fintype ι] in
 /-- Averaging the pointwise midpoint inequality (6.1) bounds the pair variance. -/
-private theorem pv_mid_le [Fintype ι] {Y : Type*} [MetricSpace Y] [CompleteCAT0Space Y]
+private theorem pv_mid_le {Y : Type*} [MetricSpace Y] [CompleteCAT0Space Y]
     (g : (ι → A) → Y) (J S : Finset ι) (u v : ι → A) :
     pv (fun x => mid (g (J.piecewise u x)) (g (J.piecewise v x))) S ≤
       (pv (fun x => g (J.piecewise u x)) S + pv (fun x => g (J.piecewise v x)) S) / 2 -
         (𝔼 x, 𝔼 y, sqDefect g J S u v x y) / 4 := by
-  unfold pv sqDefect
-  calc 𝔼 x, 𝔼 y, dist (mid (g (J.piecewise u x)) (g (J.piecewise v x)))
-        (mid (g (J.piecewise u (S.piecewise y x))) (g (J.piecewise v (S.piecewise y x)))) ^ 2
-      ≤ 𝔼 x, 𝔼 y, ((dist (g (J.piecewise u x)) (g (J.piecewise u (S.piecewise y x))) ^ 2 +
-          dist (g (J.piecewise v x)) (g (J.piecewise v (S.piecewise y x))) ^ 2) / 2 -
-          quadDefect (g (J.piecewise u x)) (g (J.piecewise u (S.piecewise y x)))
-            (g (J.piecewise v (S.piecewise y x))) (g (J.piecewise v x)) / 4) :=
-        Finset.expect_le_expect fun x _ => Finset.expect_le_expect fun y _ =>
-          dist_mid_mid_sq_le_quadDefect _ _ _ _
-    _ = _ := by
-        simp only [Finset.expect_sub_distrib, ← Finset.expect_div, Finset.expect_add_distrib]
+  have h := Finset.expect_le_expect fun x (_ : x ∈ univ) =>
+    Finset.expect_le_expect fun y (_ : y ∈ univ) =>
+      dist_mid_mid_sq_le_quadDefect (g (J.piecewise u x)) (g (J.piecewise u (S.piecewise y x)))
+        (g (J.piecewise v (S.piecewise y x))) (g (J.piecewise v x))
+  simpa only [pv, sqDefect, Finset.expect_sub_distrib, ← Finset.expect_div,
+    Finset.expect_add_distrib] using h
 
 /-- Expectations over the averaged grid. -/
 theorem E_avgStep [Nonempty A] (L : GridLaw M ι A) (j : ℕ) (hj : ∀ ω, j ≤ (L.act ω).card)
     (F : (L.avgStep j hj).Ω → ℝ) :
     (L.avgStep j hj).E F =
-      L.E fun ω => 𝔼 J ∈ (L.act ω).powersetCard j, 𝔼 u, 𝔼 v, F (ω, J, u, v) := by
-  unfold E
-  change ∑ q : StepΩ L, (if q.2.1 ∈ (L.act q.1).powersetCard j then
-    L.p q.1 / (((L.act q.1).powersetCard j).card * Fintype.card (ι → A) ^ 2) else 0) * F q = _
-  rw [Fintype.sum_prod_type]
+      L.E fun ω => 𝔼 J : (L.act ω).powersetCard j, 𝔼 u, 𝔼 v, F ⟨ω, J, u, v⟩ := by
+  dsimp +instances only [E, avgStep]
+  rw [Fintype.sum_sigma]
   refine Finset.sum_congr rfl fun ω _ => ?_
-  beta_reduce
-  have hJ : (0 : ℝ) < ((L.act ω).powersetCard j).card := by
-    exact_mod_cast Finset.card_pos.2 (Finset.powersetCard_nonempty.2 (hj ω))
-  have hA : (0 : ℝ) < Fintype.card (ι → A) := by exact_mod_cast Fintype.card_pos
-  rw [Fintype.sum_prod_type]
-  rw [Finset.sum_congr rfl fun J _ => (show ∑ uv : (ι → A) × (ι → A),
-      (if J ∈ (L.act ω).powersetCard j then
-        L.p ω / (((L.act ω).powersetCard j).card * Fintype.card (ι → A) ^ 2) else 0) *
-          F (ω, J, uv) = if J ∈ (L.act ω).powersetCard j then ∑ uv : (ι → A) × (ι → A),
-        L.p ω / (((L.act ω).powersetCard j).card * Fintype.card (ι → A) ^ 2) * F (ω, J, uv)
-          else 0 by split_ifs <;> simp)]
-  rw [← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter]
-  set PC := (L.act ω).powersetCard j
-  set c := L.p ω / ((PC.card : ℝ) * Fintype.card (ι → A) ^ 2)
-  have e1 : ∑ J ∈ PC, ∑ uv : (ι → A) × (ι → A), c * F (ω, J, uv) =
-      c * ∑ J ∈ PC, ∑ u, ∑ v, F (ω, J, u, v) := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun J _ => ?_
-    rw [Fintype.sum_prod_type, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun u _ => by rw [Finset.mul_sum]
-  have e2 : 𝔼 J ∈ PC, 𝔼 u, 𝔼 v, F (ω, J, u, v) =
-      (∑ J ∈ PC, ∑ u, ∑ v, F (ω, J, u, v)) / (PC.card * Fintype.card (ι → A) ^ 2) := by
-    simp only [Finset.expect_eq_sum_div_card, ← Finset.sum_div, Finset.card_univ]
-    field_simp
-  rw [e1, e2]
-  simp only [c]
-  field_simp
+  dsimp +instances only
+  rw [← Finset.mul_sum, div_mul_eq_mul_div, mul_div_assoc, ← Fintype.expect_eq_sum_div_card]
+  simp only [Fintype.expect_prod_type]
 
 /-- **Averaging decreases the pair variances** [OpenAI2026HamiltonianPermanent, Section 6.1,
 consequence of Equation (6.1)] gives `V_k(avg L) ≤ V_k(L) - Def_{j,k}(L) / 4`. -/
@@ -316,56 +260,31 @@ theorem V_avgStep_le [Nonempty A] (L : GridLaw M ι A) (j k : ℕ)
     (L.avgStep j (fun ω => (Nat.le_add_right j k).trans (hjk ω))).V k ≤
       L.V k - L.defect j k / 4 := by
   unfold V defect
-  rw [E_avgStep L j _]
-  unfold E
-  beta_reduce
+  rw [E_avgStep]
+  dsimp only [E]
   rw [Finset.sum_div, ← Finset.sum_sub_distrib]
   refine Finset.sum_le_sum fun ω _ => ?_
   rw [mul_div_assoc, ← mul_sub]
   refine mul_le_mul_of_nonneg_left ?_ (L.p_nonneg ω)
-  change 𝔼 J ∈ (L.act ω).powersetCard j, 𝔼 u, 𝔼 v, 𝔼 S ∈ (L.act ω \ J).powersetCard k,
-    pv (fun x => mid (L.g ω (J.piecewise u x)) (L.g ω (J.piecewise v x))) S ≤ _
-  -- one sample `ω`
+  -- Draw the two disjoint blocks in the same order on both sides.
   rw [← expect_powersetCard_sdiff (L.act ω) (hjk ω) (fun S => pv (L.g ω) S), Finset.expect_div,
     ← Finset.expect_sub_distrib]
-  refine Finset.expect_le_expect fun J _ => ?_
-  set Ss := (L.act ω \ J).powersetCard k
-  have hpt : ∀ S ∈ Ss, 𝔼 u, 𝔼 v,
-      pv (fun x => mid (L.g ω (J.piecewise u x)) (L.g ω (J.piecewise v x))) S ≤
-        pv (L.g ω) S - (𝔼 u, 𝔼 v, 𝔼 x, 𝔼 y, sqDefect (L.g ω) J S u v x y) / 4 := by
-    intro S hS
-    have hd : Disjoint J S := by
-      have := (Finset.mem_powersetCard.1 hS).1
-      exact Finset.disjoint_of_subset_right this Finset.disjoint_sdiff
-    calc 𝔼 u, 𝔼 v, pv (fun x => mid (L.g ω (J.piecewise u x)) (L.g ω (J.piecewise v x))) S
-        ≤ 𝔼 u, 𝔼 v, ((pv (fun x => L.g ω (J.piecewise u x)) S +
-            pv (fun x => L.g ω (J.piecewise v x)) S) / 2 -
-              (𝔼 x, 𝔼 y, sqDefect (L.g ω) J S u v x y) / 4) :=
-          Finset.expect_le_expect fun u _ => Finset.expect_le_expect fun v _ =>
-            pv_mid_le (L.g ω) J S u v
-      _ = pv (L.g ω) S - (𝔼 u, 𝔼 v, 𝔼 x, 𝔼 y, sqDefect (L.g ω) J S u v x y) / 4 := by
-          have h1 : 𝔼 u : ι → A, 𝔼 v : ι → A, pv (fun x => L.g ω (J.piecewise u x)) S =
-              pv (L.g ω) S := by
-            rw [Finset.expect_congr rfl fun u _ => Finset.expect_const univ_nonempty _]
-            exact expect_pv_slice _ hd
-          have h2 : 𝔼 u : ι → A, 𝔼 v : ι → A, pv (fun x => L.g ω (J.piecewise v x)) S =
-              pv (L.g ω) S := by
-            rw [Finset.expect_const univ_nonempty]
-            exact expect_pv_slice _ hd
-          have h3 : 𝔼 u : ι → A, 𝔼 v : ι → A, ((pv (fun x => L.g ω (J.piecewise u x)) S +
-              pv (fun x => L.g ω (J.piecewise v x)) S) / 2 -
-                (𝔼 x, 𝔼 y, sqDefect (L.g ω) J S u v x y) / 4) =
-              (𝔼 u : ι → A, 𝔼 v : ι → A, pv (fun x => L.g ω (J.piecewise u x)) S +
-                𝔼 u : ι → A, 𝔼 v : ι → A, pv (fun x => L.g ω (J.piecewise v x)) S) / 2 -
-                (𝔼 u, 𝔼 v, 𝔼 x, 𝔼 y, sqDefect (L.g ω) J S u v x y) / 4 := by
-            simp only [Finset.expect_sub_distrib, Finset.expect_add_distrib, ← Finset.expect_div]
-          rw [h3, h1, h2]
-          ring
-  have hcomm : ∀ (P : (ι → A) → (ι → A) → Finset ι → ℝ),
-      𝔼 u, 𝔼 v, 𝔼 S ∈ Ss, P u v S = 𝔼 S ∈ Ss, 𝔼 u, 𝔼 v, P u v S := fun P => by
-    rw [Finset.expect_congr rfl fun u _ => Finset.expect_comm _ _ _, Finset.expect_comm]
-  rw [hcomm, Finset.expect_div, ← Finset.expect_sub_distrib]
-  exact Finset.expect_le_expect hpt
+  -- View the outer average as an average over the subtype of valid blocks.
+  rw [Finset.expect_eq_sum_div_card ((L.act ω).powersetCard j), ← Finset.sum_coe_sort,
+    ← Fintype.card_coe, ← Fintype.expect_eq_sum_div_card]
+  refine Finset.expect_le_expect fun ⟨J, _⟩ _ => ?_
+  dsimp only [avgStep]
+  -- Fix the untouched block before averaging over the two slice settings.
+  rw [Finset.expect_congr rfl fun u _ => Finset.expect_comm _ _ _, Finset.expect_comm,
+    Finset.expect_div, ← Finset.expect_sub_distrib]
+  refine Finset.expect_le_expect fun S hS => ?_
+  have hd : Disjoint J S :=
+    Finset.disjoint_of_subset_right (Finset.mem_powersetCard.1 hS).1 Finset.disjoint_sdiff
+  have h := Finset.expect_le_expect fun u (_ : u ∈ univ) =>
+    Finset.expect_le_expect fun v (_ : v ∈ univ) => pv_mid_le (L.g ω) J S u v
+  simp only [Finset.expect_sub_distrib, Finset.expect_add_distrib, ← Finset.expect_div,
+    Finset.expect_const univ_nonempty, expect_pv_slice _ hd, add_self_div_two] at h
+  exact h
 
 end GridLaw
 
