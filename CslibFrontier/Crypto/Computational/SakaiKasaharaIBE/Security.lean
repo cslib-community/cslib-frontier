@@ -147,12 +147,11 @@ against `SelectiveIBEAdversaryOf ℕ Bool`. -/
   let (chOut, s₁) ← ProbComp.eval
     ((ProbOracleComp.runState (A.choose n st₀ (encPublicKey P pk))
       (realROHandler P n idStar sk)).run ⟨[], false⟩)
-  let ((m₀, m₁), st₁) := chOut
   let (wStar, c₂) ← ProbComp.eval (realLookupOrSample P n d idStar s₁.cache)
-  let mNat := if bit then m₁ else m₀
+  let mNat := if bit then chOut.msg₁ else chOut.msg₀
   let ct ← ProbComp.eval (skEncrypt P n pk wStar mNat)
   let (b', s₃) ← ProbComp.eval
-    ((ProbOracleComp.runState (A.guess n st₁ (encCiphertextWord ct))
+    ((ProbOracleComp.runState (A.guess n chOut.state (encCiphertextWord ct))
       (realROHandler P n idStar sk)).run ⟨c₂, s₁.queriedTarget⟩)
   return (b' && !s₃.queriedTarget)
 
@@ -265,9 +264,9 @@ private noncomputable def qdbdhiTail (P : PairingGroupFamily) (deg : ℕ → ℕ
     let (chOut, s₁) ← (ProbOracleComp.runState (A.choose x.secParam x.st₀ (encPublicKey P pkSim))
       (fun req st => pure (simROHandler P cap x.inp x.idStar x.wStar x.deltas f
         (deg x.secParam) req st))).run ⟨[], false⟩
-    let mNat := if bit then chOut.1.2 else chOut.1.1
+    let mNat := if bit then chOut.msg₁ else chOut.msg₀
     let ct := bdhiChallengeCt P cap x.inp f mNat
-    let (b', s₂) ← (ProbOracleComp.runState (A.guess x.secParam chOut.2 (encCiphertextWord ct))
+    let (b', s₂) ← (ProbOracleComp.runState (A.guess x.secParam chOut.state (encCiphertextWord ct))
       (fun req st => pure (simROHandler P cap x.inp x.idStar x.wStar x.deltas f
         (deg x.secParam) req st))).run s₁
     return (b' && !s₂.queriedTarget)
@@ -423,13 +422,13 @@ private theorem isPPTOn_qdbdhiTail (P : PairingGroupFamily) (deg : ℕ → ℕ)
       (by realize_ppt [encGuessInput]) _ hpar1 (fun _ => ⟨[], false⟩) (by realize_ppt)
   have hprep2 : ComputableInPolyTime
       (fun p : QdbdhiCtx P × ChoiceOut ℕ × RealROMState =>
-        (p.1.secParam, p.2.1.2, encCiphertextWord (bdhiChallengeCt P
+        (p.1.secParam, p.2.1.state, encCiphertextWord (bdhiChallengeCt P
           (P.G₀.elemLenBound p.1.inp.desc) p.1.inp
           (polyProd (P.G₀.order p.1.inp.desc) p.1.β p.1.deltas)
-          (if bit then p.2.1.1.2 else p.2.1.1.1))))
+          (if bit then p.2.1.msg₁ else p.2.1.msg₀))))
       (encProd (encQdbdhiCtx P) (encProd (encChoiceOut encNat) encRealROMState)) encGuessInput := by
     have _ : ComputableInPolyTime (fun p : QdbdhiCtx P × ChoiceOut ℕ × RealROMState =>
-        if bit then p.2.1.1.2 else p.2.1.1.1)
+        if bit then p.2.1.msg₁ else p.2.1.msg₀)
         (encProd (encQdbdhiCtx P) (encProd (encChoiceOut encNat) encRealROMState)) encNat := by
       cases bit <;> dsimp only [encChoiceOut] <;> realize_ppt
     dsimp only [encGuessInput, encChoiceOut]
@@ -439,8 +438,8 @@ private theorem isPPTOn_qdbdhiTail (P : PairingGroupFamily) (deg : ℕ → ℕ)
       let x := p.1; let chOut := p.2.1; let s₁ := p.2.2
       let q := P.G₀.order x.inp.desc; let cap := P.G₀.elemLenBound x.inp.desc
       let f := polyProd q x.β x.deltas
-      let ct := bdhiChallengeCt P cap x.inp f (if bit then chOut.1.2 else chOut.1.1)
-      (ProbOracleComp.runState (A.guess x.secParam chOut.2 (encCiphertextWord ct))
+      let ct := bdhiChallengeCt P cap x.inp f (if bit then chOut.msg₁ else chOut.msg₀)
+      (ProbOracleComp.runState (A.guess x.secParam chOut.state (encCiphertextWord ct))
         (fun req st => pure (simROHandler P cap x.inp x.idStar x.wStar x.deltas f
           (deg x.secParam) req st))).run s₁) :=
     isPPTOn_simRunStage P hA.guess _ hprep2
@@ -669,10 +668,10 @@ private theorem qDbdhiRandomGame_false_eq_true (P : PairingGroupFamily) (deg : �
     if bdhiBadGuard P inp0 pkSim f then PMF.pure false
     else
       (ProbOracleComp.runWith ro (A.choose n idSt.2 (encPublicKey P pkSim)) ⟨[], false⟩).bind
-        fun chOutS => (ProbOracleComp.runWith ro (A.guess n chOutS.1.2 (encCiphertextWord
+        fun chOutS => (ProbOracleComp.runWith ro (A.guess n chOutS.1.state (encCiphertextWord
           (bdhiChallengeCt P (P.G₀.elemLenBound d)
             (mkBdhiInput P d (deg n) α (r : ZMod (P.G₀.order d)) ((r : ZMod (P.G₀.order d)) * z))
-            f (if b then chOutS.1.1.2 else chOutS.1.1.1)))) chOutS.2).bind
+            f (if b then chOutS.1.msg₁ else chOutS.1.msg₀)))) chOutS.2).bind
           fun res => PMF.pure (res.1 && !res.2.queriedTarget)
   change ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind (run false)) =
     (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind (run true)
@@ -687,7 +686,7 @@ private theorem qDbdhiRandomGame_false_eq_true (P : PairingGroupFamily) (deg : �
     peel_binds chOutS
     let shift : ZMod (P.G₀.order d) :=
       ((f.headD 0 : ZMod (P.G₀.order d)) * (r : ZMod (P.G₀.order d)))⁻¹ *
-        ((chOutS.1.1.1 : ZMod (P.G₀.order d)) - (chOutS.1.1.2 : ZMod (P.G₀.order d)))
+        ((chOutS.1.msg₀ : ZMod (P.G₀.order d)) - (chOutS.1.msg₁ : ZMod (P.G₀.order d)))
     relabel_uniform (Equiv.addRight shift) with z
     simp only [Equiv.coe_addRight]
     congr 4
@@ -695,7 +694,7 @@ private theorem qDbdhiRandomGame_false_eq_true (P : PairingGroupFamily) (deg : �
       bdhiChallengeCt_eq P d (deg n) β _ α _ _ deltas hdeltas]
     congr 3
     have hlin : (f.headD 0 : ZMod (P.G₀.order d)) * ((r : ZMod (P.G₀.order d)) * shift) =
-        (chOutS.1.1.1 : ZMod (P.G₀.order d)) - (chOutS.1.1.2 : ZMod (P.G₀.order d)) := by
+        (chOutS.1.msg₀ : ZMod (P.G₀.order d)) - (chOutS.1.msg₁ : ZMod (P.G₀.order d)) := by
       rw [← mul_assoc, mul_inv_cancel_left₀ (mul_ne_zero hc₀ hr0)]
     linear_combination -hlin
 
@@ -855,7 +854,7 @@ private def QueryBoundedAt (P : PairingGroupFamily) (A : SelectiveIBEAdversaryOf
       ∀ ct : CiphertextWord,
         (∃ u : P.G₁.Carrier d, ct.uWord = P.G₁.encode d u) →
         (∃ v : P.GT.Carrier d, ct.vWord = P.GT.encode d v) →
-        (A.guess n out₁.2 (encCiphertextWord ct)).IsQueryBounded deg₂
+        (A.guess n out₁.state (encCiphertextWord ct)).IsQueryBounded deg₂
 
 private noncomputable def skRealInner (P : PairingGroupFamily)
     (A : SelectiveIBEAdversaryOf ℕ Bool) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
@@ -864,12 +863,11 @@ private noncomputable def skRealInner (P : PairingGroupFamily)
   let (chOut, s₁) ← ProbComp.eval
     ((ProbOracleComp.runState (A.choose n st₀ (encPublicKey P pk))
       (realROHandler P n idStar sk)).run ⟨[], false⟩)
-  let ((m₀, m₁), st₁) := chOut
   let (wStar, c₂) ← ProbComp.eval (realLookupOrSample P n d idStar s₁.cache)
-  let mNat := if bit then m₁ else m₀
+  let mNat := if bit then chOut.msg₁ else chOut.msg₀
   let ct ← ProbComp.eval (skEncrypt P n pk wStar mNat)
   let (b', s₃) ← ProbComp.eval
-    ((ProbOracleComp.runState (A.guess n st₁ (encCiphertextWord ct))
+    ((ProbOracleComp.runState (A.guess n chOut.state (encCiphertextWord ct))
       (realROHandler P n idStar sk)).run ⟨c₂, s₁.queriedTarget⟩)
   return (b' && !s₃.queriedTarget)
 
@@ -884,14 +882,13 @@ private noncomputable def skIdealExpInner (P : PairingGroupFamily)
   let sk : SecretKey P := ⟨d, (uβ : ZMod (P.G₀.order d)).val, s.val⟩
   let (chOut, s₁) ← ProbOracleComp.runWith (idealROHandler P idStar sk)
     (A.choose n st₀ (encPublicKey P pk)) (fun _ => none, false)
-  let ((m₀, m₁), st₁) := chOut
   let (wStar, c₂) ← RandomOracle.answer (fun _ => unifVal (P.G₀.order d)) idStar s₁.1
-  let mNat := if bit then m₁ else m₀
+  let mNat := if bit then chOut.msg₁ else chOut.msg₀
   let mWord := P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d))
   let r' ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
   let ct := skEncryptWord P pk wStar r'.val mWord
   let (b', s₃) ← ProbOracleComp.runWith (idealROHandler P idStar sk)
-    (A.guess n st₁ (encCiphertextWord ct)) (c₂, s₁.2)
+    (A.guess n chOut.state (encCiphertextWord ct)) (c₂, s₁.2)
   return (b' && !s₃.2)
 
 private noncomputable def skIdealListInner (P : PairingGroupFamily)
@@ -905,14 +902,13 @@ private noncomputable def skIdealListInner (P : PairingGroupFamily)
   let sk : SecretKey P := ⟨d, (uβ : ZMod (P.G₀.order d)).val, s.val⟩
   let (chOut, s₁) ← ProbOracleComp.runWith (idealListROHandler P idStar sk)
     (A.choose n st₀ (encPublicKey P pk)) ⟨[], false⟩
-  let ((m₀, m₁), st₁) := chOut
   let (wStar, c₂) ← Cslib.memoize (fun _ => unifVal (P.G₀.order d)) idStar s₁.cache
-  let mNat := if bit then m₁ else m₀
+  let mNat := if bit then chOut.msg₁ else chOut.msg₀
   let mWord := P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d))
   let r' ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
   let ct := skEncryptWord P pk wStar r'.val mWord
   let (b', s₃) ← ProbOracleComp.runWith (idealListROHandler P idStar sk)
-    (A.guess n st₁ (encCiphertextWord ct)) ⟨c₂, s₁.queriedTarget⟩
+    (A.guess n chOut.state (encCiphertextWord ct)) ⟨c₂, s₁.queriedTarget⟩
   return (b' && !s₃.queriedTarget)
 
 private theorem skIdealListInner_eq_idealExpInner (P : PairingGroupFamily)
@@ -939,11 +935,11 @@ private theorem skIdealListInner_eq_idealExpInner (P : PairingGroupFamily)
   rw [← RandomOracle.memoize_map_ofList (fun _ => unifVal q) idStar chOutS.2.cache]
   simp only [pmf_norm]
   peel_binds wc r'
-  let mNat := if bit then chOutS.1.1.2 else chOutS.1.1.1
+  let mNat := if bit then chOutS.1.msg₁ else chOutS.1.msg₀
   let mWord := P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d))
   let ct := skEncryptWord P pk wc.1 r'.val mWord
   have h2 := congrArg (PMF.map fun x : Bool × IdealROMState => x.1 && !x.2.2)
-    (hsim (A.guess n chOutS.1.2 (encCiphertextWord ct)) ⟨wc.2, chOutS.2.queriedTarget⟩)
+    (hsim (A.guess n chOutS.1.state (encCiphertextWord ct)) ⟨wc.2, chOutS.2.queriedTarget⟩)
   simpa only [toIdeal, PMF.map, Function.comp_def, pmf_norm] using h2
 
 private theorem closeTo_skRealInner_idealInner (P : PairingGroupFamily)
@@ -977,7 +973,7 @@ private theorem closeTo_skRealInner_idealInner (P : PairingGroupFamily)
     exact closeTo_memoize (fun _ => ProbComp.eval (P.G₀.sampleExp n d))
       (fun _ => unifVal q) idStar s₁.cache (closeTo_sampleExp_uniformVal P.G₀ n d)
   refine hcLookup.bind fun ⟨wStar, c₂⟩ _ => ?_
-  let mNat := if bit then chOut.1.2 else chOut.1.1
+  let mNat := if bit then chOut.msg₁ else chOut.msg₀
   let mWord := P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d))
   have hcEnc : CloseTo (ProbComp.eval (skEncrypt P n pk wStar mNat))
       ((PMF.uniformOfFintype (ZMod q)).map fun r' : ZMod q =>
@@ -1080,12 +1076,12 @@ private noncomputable def skEagerWStarInner (P : PairingGroupFamily)
   let wStar ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
   let (chOut, s₁) ← ProbOracleComp.runWith (eagerWStarHandler P idStar sk wStar)
     (A.choose n st₀ (encPublicKey P pk)) ⟨[], false⟩
-  let mNat := if bit then chOut.1.2 else chOut.1.1
+  let mNat := if bit then chOut.msg₁ else chOut.msg₀
   let mWord := P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d))
   let r' ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
   let ct := skEncryptWord P pk wStar.val r'.val mWord
   let (b', s₃) ← ProbOracleComp.runWith (eagerWStarHandler P idStar sk wStar)
-    (A.guess n chOut.2 (encCiphertextWord ct)) s₁
+    (A.guess n chOut.state (encCiphertextWord ct)) s₁
   return (b' && !s₃.queriedTarget)
 
 private theorem skIdealExpInner_eq_eagerWStar (P : PairingGroupFamily)
@@ -1116,25 +1112,26 @@ private theorem skIdealExpInner_eq_eagerWStar (P : PairingGroupFamily)
       (A.choose n st₀ (encPublicKey P pk)) ⟨[], false⟩).symm
   have hguess (wStar : ZMod q) (chOut : ChoiceOut ℕ) (s₁ : RealROMState) (ct : CiphertextWord) :
       (ProbOracleComp.runWith (idealROHandler P idStar sk)
-        (A.guess n chOut.2 (encCiphertextWord ct))
+        (A.guess n chOut.state (encCiphertextWord ct))
         (embedWStarState idStar wStar.val s₁)).map (fun x => x.1 && !x.2.2) =
       (ProbOracleComp.runWith (eagerWStarHandler P idStar sk wStar)
-        (A.guess n chOut.2 (encCiphertextWord ct)) s₁).map
+        (A.guess n chOut.state (encCiphertextWord ct)) s₁).map
         (fun x => x.1 && !x.2.queriedTarget) := by
     have hsim := ProbOracleComp.runWith_map_state (eagerWStarHandler P idStar sk wStar)
       (idealROHandler P idStar sk) (embedWStarState idStar wStar.val)
       (eagerWStarHandler_step_embed P idStar sk wStar)
-      (A.guess n chOut.2 (encCiphertextWord ct)) s₁
+      (A.guess n chOut.state (encCiphertextWord ct)) s₁
     simpa only [embedWStarState, PMF.map_comp, Function.comp_def] using
       (congrArg (PMF.map fun x : Bool × IdealROMState => x.1 && !x.2.2) hsim).symm
   trans (((ProbOracleComp.runWith (idealROHandler P idStar sk)
       (A.choose n st₀ (encPublicKey P pk)) (fun _ => none, false)).bind fun x =>
       (preloadWStar q idStar x.2).map (x.1, ·)).bind fun (chOut, wStar, t₁) =>
-      let mWord := P.GT.smul (d, if bit then chOut.1.2 else chOut.1.1,
+      let mWord := P.GT.smul (d, if bit then chOut.msg₁ else chOut.msg₀,
         P.GT.toFamily.encode d (P.GT.generator d))
       (PMF.uniformOfFintype (ZMod q)).bind fun r' =>
+        let ct := encCiphertextWord (skEncryptWord P pk wStar r'.val mWord)
         (ProbOracleComp.runWith (idealROHandler P idStar sk)
-          (A.guess n chOut.2 (encCiphertextWord (skEncryptWord P pk wStar r'.val mWord))) t₁).map
+          (A.guess n chOut.state ct) t₁).map
           fun x => x.1 && !x.2.2)
   · simp only [preloadWStar, PMF.map, Function.comp_def, pmf_norm]
     rfl
@@ -1293,12 +1290,12 @@ private noncomputable def skEagerDeltaBody (P : PairingGroupFamily)
   (ProbOracleComp.runWith (fun req st => PMF.pure
     (eagerDeltaROHandler P d uβ α wStar idStar deltas degVal req st))
     (A.choose n st₀ (encPublicKey P pk)) ⟨[], false⟩).bind fun (chOut, s₁) =>
-    let mWord := P.GT.smul (d, if bit then chOut.1.2 else chOut.1.1,
+    let mWord := P.GT.smul (d, if bit then chOut.msg₁ else chOut.msg₀,
       P.GT.toFamily.encode d (P.GT.generator d))
     let ct := skEncryptWord P pk wStar.val r'.val mWord
     (ProbOracleComp.runWith (fun req st => PMF.pure
       (eagerDeltaROHandler P d uβ α wStar idStar deltas degVal req st))
-      (A.guess n chOut.2 (encCiphertextWord ct)) s₁).bind fun (b', s₃) =>
+      (A.guess n chOut.state (encCiphertextWord ct)) s₁).bind fun (b', s₃) =>
       PMF.pure (b' && !s₃.queriedTarget)
 
 private noncomputable def skEagerDeltasInner (P : PairingGroupFamily)
@@ -1332,11 +1329,11 @@ private theorem skEagerWStarInner_eq_eagerDeltas (P : PairingGroupFamily)
   let sk : SecretKey P := ⟨d, (uβ : ZMod q).val, (α - wStar).val⟩
   change ((ProbOracleComp.runWith (eagerWStarHandler P idStar sk wStar)
       (A.choose n st₀ (encPublicKey P pk)) ⟨[], false⟩).bind fun (chOut, s₁) =>
-      let mWord := P.GT.smul (d, if bit then chOut.1.2 else chOut.1.1,
+      let mWord := P.GT.smul (d, if bit then chOut.msg₁ else chOut.msg₀,
         P.GT.toFamily.encode d (P.GT.generator d))
       (PMF.uniformOfFintype (ZMod q)).bind fun r' =>
         (ProbOracleComp.runWith (eagerWStarHandler P idStar sk wStar)
-          (A.guess n chOut.2 (encCiphertextWord (skEncryptWord P pk wStar.val r'.val mWord)))
+          (A.guess n chOut.state (encCiphertextWord (skEncryptWord P pk wStar.val r'.val mWord)))
           s₁).bind fun (b', s₃) => PMF.pure (b' && !s₃.queriedTarget)) = _
   have ⟨hpd, hpg, hppk⟩ := skKeyGenPair_encoded P d uβ (α - wStar)
   have ⟨hq₁, hq₂⟩ := hq pk hpd hpg hppk
@@ -1352,24 +1349,24 @@ private theorem skEagerWStarInner_eq_eagerDeltas (P : PairingGroupFamily)
       (A.choose n st₀ (encPublicKey P pk)) ⟨[], false⟩).bind fun x =>
       (relTapeExp q wStar degVal x.2).map fun deltas => (deltas, x.1, relTapeRep q wStar x.2)).bind
       fun (deltas, chOut, stΔ₁) =>
-      let mWord := P.GT.smul (d, if bit then chOut.1.2 else chOut.1.1,
+      let mWord := P.GT.smul (d, if bit then chOut.msg₁ else chOut.msg₀,
         P.GT.toFamily.encode d (P.GT.generator d))
       (PMF.uniformOfFintype (ZMod q)).bind fun r' =>
         (ProbOracleComp.runWith (fun req st => PMF.pure (eagerDeltaROHandler P d uβ α wStar
           idStar deltas degVal req st))
-          (A.guess n chOut.2 (encCiphertextWord (skEncryptWord P pk wStar.val r'.val mWord)))
+          (A.guess n chOut.state (encCiphertextWord (skEncryptWord P pk wStar.val r'.val mWord)))
           stΔ₁).bind fun (b', s₃) => PMF.pure (b' && !s₃.queriedTarget))
   · simp only [pmf_norm]
     refine PMF.bind_congr_on_support _ _ _ fun ⟨chOut, s₁⟩ hs₁ => ?_
     obtain ⟨hl1, hc1⟩ := h1_inv chOut s₁ hs₁
     pmf_swap with r'
-    let mNat := if bit then chOut.1.2 else chOut.1.1
+    let mNat := if bit then chOut.msg₁ else chOut.msg₀
     let ct := skEncryptWord P pk wStar.val r'.val
       (P.GT.smul (d, mNat, P.GT.toFamily.encode d (P.GT.generator d)))
     have ⟨hu, hv⟩ := skEncryptWord_encoded P d uβ (α - wStar) wStar r' mNat
     have hqG := hq₂ ⟨[], false⟩ (eagerWStarHandler P idStar sk wStar) chOut s₁ hs₁ ct hu hv
     have h2 := (runWith_relTape P d uβ α wStar idStar degVal
-      (A.guess n chOut.2 (encCiphertextWord ct)) deg₂ 0 hqG s₁ (by omega) hc1).1
+      (A.guess n chOut.state (encCiphertextWord ct)) deg₂ 0 hqG s₁ (by omega) hc1).1
     have hpost := congrArg (PMF.map fun x : List ℕ × Bool × RealROMState =>
       x.2.1 && !x.2.2.queriedTarget) h2
     simp only [relTapeRep, PMF.map, Function.comp_def, PMF.bind_const, pmf_norm] at hpost
@@ -1534,11 +1531,11 @@ private noncomputable def bdhiSimBody (P : PairingGroupFamily)
     (ProbOracleComp.runWith
       (fun req st => PMF.pure (simROHandler P cap inp idStar wStar deltas f degVal req st))
       (A.choose n st₀ (encPublicKey P pkSim)) ⟨[], false⟩).bind fun (chOut, s₁) =>
-      let mNat := if bit then chOut.1.2 else chOut.1.1
+      let mNat := if bit then chOut.msg₁ else chOut.msg₀
       let ct := bdhiChallengeCt P cap inp f mNat
       (ProbOracleComp.runWith
         (fun req st => PMF.pure (simROHandler P cap inp idStar wStar deltas f degVal req st))
-        (A.guess n chOut.2 (encCiphertextWord ct)) s₁).bind fun (b', s₂) =>
+        (A.guess n chOut.state (encCiphertextWord ct)) s₁).bind fun (b', s₂) =>
         PMF.pure (b' && !s₂.queriedTarget)
 
 private noncomputable def bdhiIdealInner (P : PairingGroupFamily)
@@ -1696,12 +1693,12 @@ private theorem skEagerDeltas_pointwise_eq_bdhiIdeal (P : PairingGroupFamily)
   rw [hpk, hrun₁]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨chOut, s₁⟩ hs₁ => ?_
   obtain ⟨hl1, hm1⟩ := hinv₁ chOut s₁ hs₁
-  let mNat := if bit then chOut.1.2 else chOut.1.1
+  let mNat := if bit then chOut.msg₁ else chOut.msg₀
   rw [bdhiChallengeCt_eq_skEncryptWord P d degVal mNat uβ α r wStar deltas hlen hbad1 hα]
   have ⟨hu, hv⟩ := skEncryptWord_encoded P d u (α - wStar) wStar (r * α⁻¹) mNat
   have hqG := hq₂ ⟨[], false⟩ _ chOut s₁ hs₁ _ hu hv
   rw [(simROHandler_eq_eagerDeltaROHandler_run P d degVal uβ α wStar r (r * α⁻¹) idStar deltas hlen
-    hbad1 (A.guess n chOut.2 (encCiphertextWord _)) deg₂ 0 hqG s₁ (by omega) hm1).1]
+    hbad1 (A.guess n chOut.state (encCiphertextWord _)) deg₂ 0 hqG s₁ (by omega) hm1).1]
 
 private theorem closeTo_skEagerDeltasInner_bdhiIdealInner (P : PairingGroupFamily)
     (A : SelectiveIBEAdversaryOf ℕ Bool) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
@@ -1865,7 +1862,7 @@ theorem advantage_skSelectiveROM_le_bounded (P : PairingGroupFamily) (deg : ℕ 
           ∀ ct : CiphertextWord,
             (∃ u : P.G₁.Carrier d, ct.uWord = P.G₁.encode d u) →
             (∃ v : P.GT.Carrier d, ct.vWord = P.GT.encode d v) →
-            (A.guess n out₁.2 (encCiphertextWord ct)).IsQueryBounded deg₂) :
+            (A.guess n out₁.state (encCiphertextWord ct)).IsQueryBounded deg₂) :
     Game.advantage (skSelectiveROMGame P setup A false n)
         (skSelectiveROMGame P setup A true n) ≤
       Game.advantage (P.qDbdhiRealGame deg setup (qdbdhiAdversary P deg false A) n)

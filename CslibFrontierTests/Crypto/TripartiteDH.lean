@@ -299,7 +299,7 @@ private def inputReadingSelectiveAdv : SelectiveIBEAdversaryOf ℕ Bool where
   choose _ st₀ mpk := do
     let reply ← List.take 16 <$> ProbOracleComp.query
       (spec := fun _ : Bool × List Bool => List Bool) (false, st₀)
-    return ((mpk.length, mpk.length + reply.length + 1), reply)
+    return { msg₀ := mpk.length, msg₁ := mpk.length + reply.length + 1, state := reply }
   guess _ st₁ ct := do
     let reply ← List.take 16 <$> ProbOracleComp.query
       (spec := fun _ : Bool × List Bool => List Bool) (false, ct)
