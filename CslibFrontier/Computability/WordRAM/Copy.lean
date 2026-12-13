@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Computability.WordRAM.Allocation
 
 import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.ExactNotation
-import CslibFrontier.Computability.WordRAM.MapOp
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
@@ -20,10 +18,6 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 The seven-register copy routine charges every address calculation, load, store, increment,
 and loop test. Source and destination may be disjoint in either order or equal.
 It is a fixed program: neither the length nor either address is baked into the code.
-
-The proof of `exec_exact_with_registers` checks all arithmetic on the exact basis.
-The simulation `Basis.Simulates.exactStandard` transfers that execution of `exactProgram`
-to the standard basis with the same step count and register guarantees.
 
 ## Main definitions
 
@@ -100,37 +94,6 @@ def body : Code .standard 7 := ram[
 /-- A fixed copying program with all three parameters in registers. -/
 def program : Code .standard 7 := ram[ idx ← #0; one ← #1; while idx < len do [ ⟪body⟫ ] ]
 
-/-- The exact-basis copy routine shares the standard routine's calling convention. -/
-def exactProgram : Code .exact 7 :=
-  ram_exact[ idx ← #0; one ← #1; while idx < len do [
-    addr ← src + idx; value ← *addr; addr ← dst + idx; *addr ← value; idx ← idx + one ] ]
-
-/-- Exact-basis copying retains its source, destination and length registers. -/
-theorem exec_exact_with_registers {w : ℕ} (x : Data 7) (h1 : Fits w 1)
-    (hs : Fits w (x.regs src + x.regs len)) (hd : Fits w (x.regs dst + x.regs len))
-    (hdisj : x.regs src + x.regs len ≤ x.regs dst ∨
-      x.regs dst + x.regs len ≤ x.regs src ∨ x.regs src = x.regs dst) :
-    ∃ y, ExecWithin w exactProgram x y (7 * x.regs len + 4) ∧
-      y.mem = copyPrefix x.mem (x.regs src) (x.regs dst) (x.regs len) ∧
-      y.regs src = x.regs src ∧ y.regs dst = x.regs dst ∧ y.regs len = x.regs len := by
-  wram_exec [exactProgram]
-  let P (j : ℕ) (y : Data 7) : Prop :=
-    y.regs src = x.regs src ∧ y.regs dst = x.regs dst ∧ y.regs len = x.regs len ∧
-    y.regs one = 1 ∧ y.mem = copyPrefix x.mem (x.regs src) (x.regs dst) j
-  refine WP.of_spec
-    (ExecWithin.loop_count (N := x.regs len) (T := 5) P (fun _ hy => hy.2.2.1) ?_ ?_ ?_) ?_
-  · rintro y ⟨hys, hyd, hyl, hyo, hym⟩ hi
-    have hread : y.mem (x.regs src + y.regs idx) = x.mem (x.regs src + y.regs idx) := by
-      rw [hym]
-      exact copyPrefix_outside (by rcases hdisj with h | h | h <;> omega)
-    wram_exec [hys, hyd, hyo, hread]
-    dsimp only [P]
-    wram_simp [hys, hyd, hyl, hyo, hym, ← copyPrefix_succ]
-  · wram_simp [Nat.zero_le]
-  · dsimp only [P]; wram_simp [copyPrefix_zero]
-  · rintro y ⟨⟨hys, hyd, hyl, _, hym⟩, _⟩
-    exact ⟨by wram_simp; omega, hym, hys, hyd, hyl⟩
-
 /-- Low-level structured copying charges register setup and all loop instructions, excluding
 the final halt. The one-past-end addresses must fit a word. Boundedness of the input memory and
 registers is a separate premise when using `ExecWithin.bounded` to obtain bounded-word execution. -/
@@ -142,8 +105,22 @@ theorem exec_of_separated_or_eq {w : ℕ} (x : Data 7) (h1 : Fits w 1)
     ∃ y, ExecWithin w program x y (7 * x.regs len + 4) ∧
       y.mem = copyPrefix x.mem (x.regs src) (x.regs dst) (x.regs len) ∧
       y.regs src = x.regs src ∧ y.regs dst = x.regs dst ∧ y.regs len = x.regs len := by
-  obtain ⟨y, run, post⟩ := exec_exact_with_registers x h1 hs hd hdisj
-  exact ⟨y, run.mapSimulates .exactStandard, post⟩
+  wram_exec [program]
+  let P (j : ℕ) (y : Data 7) : Prop :=
+    y.regs src = x.regs src ∧ y.regs dst = x.regs dst ∧ y.regs len = x.regs len ∧
+    y.regs one = 1 ∧ y.mem = copyPrefix x.mem (x.regs src) (x.regs dst) j
+  refine WP.of_spec
+    (ExecWithin.loop_count (N := x.regs len) (T := 5) P (fun _ hy => hy.2.2.1) ?_ ?_ ?_) ?_
+  · rintro y ⟨hys, hyd, hyl, hyo, hym⟩ hi
+    have hread : y.mem (x.regs src + y.regs idx) = x.mem (x.regs src + y.regs idx) := by
+      rw [hym]; exact copyPrefix_outside (by rcases hdisj with h | h | h <;> omega)
+    wram_exec [body, hys, hyd, hyo, hread]
+    dsimp only [P]
+    wram_simp [hys, hyd, hyl, hyo, hym, ← copyPrefix_succ]
+  · wram_simp [Nat.zero_le]
+  · dsimp only [P]; wram_simp [copyPrefix_zero]
+  · rintro y ⟨⟨hys, hyd, hyl, _, hym⟩, _⟩
+    exact ⟨by wram_simp; omega, hym, hys, hyd, hyl⟩
 
 /-- Forward copying between disjoint arrays, retaining the original calling convention. -/
 theorem exec {w : ℕ} (x : Data 7) (h1 : Fits w 1)
