@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded
 public import CslibFrontier.Foundations.Combinatorics.MinIsolation.BaseSix
 public import CslibFrontier.Foundations.Data.Code.JustesenFamily
 
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Ring
 
 /-!
