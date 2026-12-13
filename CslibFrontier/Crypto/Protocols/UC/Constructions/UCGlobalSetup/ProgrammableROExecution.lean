@@ -26,11 +26,10 @@ computation can use arbitrary foreign controllers. All three can read the target
 
 * `globalExec_eq` exposes the joint output and oracle state without any resource hypothesis.
 * `globalExec_covered` bounds the target cache under pointwise call budgets.
-* `after_program` proves that later calls preserve installed answers.
+* `preserves_cached` shows that other callers preserve the target's cached answers.
 
-The target write remains available and the number of cached target addresses is bounded by
-the client's query budget. This is a statement about the real execution. It does not justify
-changing an answer at a previously read address in an ideal execution.
+In the real execution, the client's query budget bounds the number of cached target
+addresses. Changing an earlier answer in the ideal execution requires a separate argument.
 -/
 
 public noncomputable section
@@ -41,15 +40,15 @@ open GlobalPort
 
 variable {Sid X : Type} {V : X → Type} {n : ℕ}
 
-/-- The target write remains available and all cached cells of this session are covered by
+/-- All cached cells of this session are covered by
 at most `k` addresses. The witness depends on the actual run. -/
 @[expose] def Covered (t : Sid) (k : Nat) (s : State Sid V) : Prop :=
-  s.spent t = false ∧ ∃ xs : List X, xs.length ≤ k ∧ ∀ x, (s.cells t x).isSome → x ∈ xs
+  ∃ xs : List X, xs.length ≤ k ∧ ∀ x, (s.cells t x).isSome → x ∈ xs
 
 private theorem covered_mono {t : Sid} {j k : Nat} {s : State Sid V} (h : Covered t j s)
     (le : j ≤ k) : Covered t k s := by
-  obtain ⟨hf, xs, hl, hx⟩ := h
-  exact ⟨hf, xs, hl.trans le, hx⟩
+  obtain ⟨xs, hl, hx⟩ := h
+  exact ⟨xs, hl.trans le, hx⟩
 
 variable [DecidableEq Sid] [DecidableEq X]
 variable [∀ x, Fintype (V x)] [∀ x, Nonempty (V x)]
@@ -57,17 +56,17 @@ variable [∀ x, Fintype (V x)] [∀ x, Nonempty (V x)]
 private theorem covered_read {t u : Sid} (x : X) {k : Nat} {s : State Sid V}
     (hs : Covered t k s) (v : V x) (s' : State Sid V)
     (hh : (v, s') ∈ (read u x s).eval.support) : Covered t (k + 1) s' := by
-  obtain ⟨free, xs, len, tracks⟩ := hs
+  obtain ⟨xs, len, tracks⟩ := hs
   cases hcell : s.cells u x with
   | some old =>
     have eq : v = old ∧ s' = s := by simpa [read, hcell] using hh
     rw [eq.2]
-    exact ⟨free, xs, by omega, tracks⟩
+    exact ⟨xs, by omega, tracks⟩
   | none =>
     simp only [read, hcell, ProbComp.eval_map, PMF.mem_support_map_iff] at hh
     obtain ⟨v', _, eq⟩ := hh
     cases eq
-    refine ⟨free, x :: xs, by simpa using len, ?_⟩
+    refine ⟨x :: xs, by simpa using len, ?_⟩
     intro y hy
     rcases eq_or_ne t u with rfl | htu
     · rcases eq_or_ne y x with rfl | hyx
@@ -94,7 +93,7 @@ theorem covered_prefix {α : Type} (t : Sid) (κ q : ℕ)
     (hs : (out, s) ∈ (ProbOracleComp.runWith (kernel n t V κ) client empty).support) :
     Covered t q s := by
   have pre : q ≤ q ∧ Covered t (q - q) (empty : State Sid V) :=
-    ⟨le_rfl, rfl, [], by simp, fun x hx => by simp [empty] at hx⟩
+    ⟨le_rfl, [], by simp, fun x hx => by simp [empty] at hx⟩
   erw [ProbOracleComp.runWith_eq_run_interpret] at hs
   suffices h : 0 ≤ q ∧ Covered t (q - 0) s by simpa using h.2
   apply ProbOracleComp.IsQueryBounded.run_interpret_invariant (kernel n t V κ)
@@ -110,22 +109,20 @@ theorem covered_prefix {α : Type} (t : Sid) (κ q : ℕ)
       erw [PMF.support_pure, Set.mem_singleton_iff] at hsupport
       rw [show st' = _ from congrArg Prod.snd hsupport]
       have other := program_other c.val w st (t := t) c.property
-      obtain ⟨free, xs, len, tracks⟩ := h
-      exact ⟨by omega, other.2.trans free, xs, by omega,
-        fun x hx => tracks x (by rwa [other.1] at hx)⟩
+      obtain ⟨xs, len, tracks⟩ := h
+      exact ⟨by omega, xs, by omega,
+        fun x hx => tracks x (by rwa [other] at hx)⟩
 
-/-- After the authorized write, even an adaptive continuation with access to all
-controllers (including the target) cannot reset the permission or change a fixed answer. -/
-theorem after_program {α : Type} (t : Sid) (κ : ℕ)
-    (client : ProbOracleComp (Stamped (Position Sid n) (Reply Sid V)) α)
-    (s : State Sid V) (spent : s.spent t = true) (a : α) (s' : State Sid V)
-    (hs : (a, s') ∈ (Machine.closeEval ((resource n Sid V κ).runFrom client s)).support) :
-    s'.spent t = true ∧ ∀ x v, s.cells t x = some v → s'.cells t x = some v := by
-  erw [Machine.closeEval_runFrom] at hs
-  apply ProbOracleComp.runWith_invariant _
-    (fun st : State Sid V => st.spent t = true ∧
-      ∀ x v, s.cells t x = some v → st.cells t x = some v) ?_ client s
-    ⟨spent, fun _ _ h => h⟩ a s' hs
+/-- Any adaptive continuation without the target controller preserves previously cached
+answers for the target. This includes arbitrary reads and repeated writes to other sessions. -/
+theorem preserves_cached {α : Type} (t : Sid) (κ : ℕ)
+    (client : ProbOracleComp (Inside (others n t) (Reply Sid V)) α)
+    (s : State Sid V) (a : α) (s' : State Sid V)
+    (hs : (a, s') ∈ (ProbOracleComp.runWith (kernel n t V κ) client s).support) :
+    ∀ x v, s.cells t x = some v → s'.cells t x = some v := by
+  apply ProbOracleComp.runWith_invariant (kernel n t V κ)
+    (fun st => ∀ x v, s.cells t x = some v → st.cells t x = some v) ?_ client s
+    (fun _ _ h => h) a s' hs
   rintro ⟨c, ⟨u, x⟩ | w⟩ st h y r hr
   · change V x at y
     change State Sid V at r st
@@ -139,21 +136,19 @@ theorem after_program {α : Type} (t : Sid) (κ : ℕ)
       simp only [read, hit, ProbComp.eval_map, PMF.mem_support_map_iff] at hr
       obtain ⟨_, _, he⟩ := hr
       cases he
-      refine ⟨h.1, fun z v hv => ?_⟩
+      intro z v hv
       rcases eq_or_ne t u with rfl | htu
       · have hzx : z ≠ x := by
           rintro rfl
-          have bad := hit.symm.trans (h.2 _ _ hv)
+          have bad := hit.symm.trans (h _ _ hv)
           contradiction
-        simpa only [Function.update_self, Function.update_of_ne hzx] using h.2 z v hv
-      · simpa only [Function.update_of_ne htu] using h.2 z v hv
-  · change (y, r) ∈ (PMF.pure (program c w st)).support at hr
+        simpa only [Function.update_self, Function.update_of_ne hzx] using h z v hv
+      · simpa only [Function.update_of_ne htu] using h z v hv
+  · change (y, r) ∈ (PMF.pure (program c.val w st)).support at hr
     erw [PMF.support_pure, Set.mem_singleton_iff] at hr
     rw [show r = _ from congrArg Prod.snd hr]
-    rcases eq_or_ne c (.component ⟨t, none⟩) with rfl | hne
-    · simpa only [program, h.1, ↓reduceIte] using h
-    · have he := program_other c w st hne
-      exact ⟨he.2.trans h.1, fun z v hv => he.1.symm ▸ h.2 z v hv⟩
+    rw [program_other c.val w st c.property]
+    exact h
 
 variable {In Out NQ NR AQ AR : Type} {D : Set (Position Sid n)} {t : Sid}
 
@@ -244,8 +239,8 @@ theorem globalExec_eq :
     fun q => funext fun _ => ProbOracleComp.runWith_query _ _ _]
   rfl
 
-/-- In the joint execution of `globalExec_eq`, the target write stays available and
-only the bounded number of target addresses can be cached. The activation bounds
+/-- In the joint execution of `globalExec_eq`, the component call bounds limit the
+number of cached target addresses. The activation bounds
 include private samples. The setup's work to process a batch is unrestricted. -/
 theorem globalExec_covered {qπ qA qZ : ℕ}
     (hπ : (π κ C).IsBounded qπ) (hA : (A κ C).IsBounded qA)

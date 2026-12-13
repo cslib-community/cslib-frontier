@@ -15,9 +15,9 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 /-!
 # Authenticated programming of a shared classical random oracle
 
-This original construction gives a session's functionality one atomic batch write. Anyone can read
-any session, even before it starts. A write overwrites the listed answers, including earlier
-reads. The caller must account for any observable change in its own security proof.
+Anyone can read any session, even before it starts. A session's functionality can issue any
+number of atomic batch writes. Each batch replaces the listed answers, including those
+returned by earlier reads. The caller's proof must account for any observable change.
 
 The deployment reserves the functionality position `⟨sid, none⟩` in both experiments and
 uses `Position.party` as the ownership map in `GlobalPort.AuthEmulatesWithin`. An ordinary
@@ -28,12 +28,12 @@ caller. There is no registration race.
 As with other authenticated setups, the raw stamped interface is private to the wiring.
 This is a classical, static-corruption construction. The call bound counts private
 samples, with no time charge for processing a batch. The setup receives a complete
-batch in one activation. Even an empty batch spends the permission.
+batch in one activation. Protocols that limit writes must enforce that limit themselves.
 
 ## Main definitions
 
 * `Position` distinguishes party positions from the functionality of the same session.
-* `resource` combines lazy sampling with one authenticated batch write per session.
+* `resource` combines lazy sampling with authenticated batch writes.
 
 ## Main results
 
@@ -71,15 +71,13 @@ inductive Request (Sid : Type) (V : X → Type) where
   | .read _ x => V x
   | .program _ => Bool
 
-/-- The lazy table and the per-session record of successful programming. -/
+/-- One lazily populated cache per session. -/
 structure State (Sid : Type) (V : X → Type) where
-  /-- Answers fixed by sampling or by a write. -/
+  /-- Current answers from sampling or programming. -/
   cells : Sid → RandomOracle.Cache V
-  /-- A successful write consumes the session's permission, even for an empty batch. -/
-  spent : Sid → Bool
 
 /-- Initial state before any public reads or writes. -/
-@[expose] def empty : State Sid V := ⟨fun _ _ => none, fun _ => false⟩
+@[expose] def empty : State Sid V := ⟨fun _ _ => none⟩
 
 variable [DecidableEq Sid] [DecidableEq X]
 
@@ -104,26 +102,24 @@ theorem patch_apply (w : Writes V) (cells : RandomOracle.Cache V) (x : X) :
 
 /-- Apply an authorized batch to exactly one session. -/
 @[expose] def commit (sid : Sid) (w : Writes V) (s : State Sid V) : State Sid V :=
-  ⟨Function.update s.cells sid (patch w (s.cells sid)), Function.update s.spent sid true⟩
+  ⟨Function.update s.cells sid (patch w (s.cells sid))⟩
 
-/-- Only a functionality can spend its session's permission. -/
+/-- Only the functionality of a session can program that session. -/
 @[expose] def program (c : Caller (Position Sid n)) (w : Writes V) (s : State Sid V) :
     Bool × State Sid V :=
   match c with
-  | .component ⟨i, none⟩ => if s.spent i then (false, s) else (true, commit i w s)
+  | .component ⟨i, none⟩ => (true, commit i w s)
   | _ => (false, s)
 
 /-- Every rejected request leaves the entire state unchanged. -/
 theorem program_rejected (c : Caller (Position Sid n)) (w : Writes V) (s : State Sid V)
     (h : (program c w s).1 = false) : (program c w s).2 = s := by
-  rcases c with _ | _ | ⟨i, _ | p⟩ <;> try rfl
-  cases hi : s.spent i <;> simp [program, hi] at h ⊢
+  rcases c with _ | _ | ⟨i, _ | p⟩ <;> simp [program] at h ⊢
 
-/-- Successful programming characterizes both the origin and the unused permission. -/
+/-- The authenticated position alone determines whether a write succeeds. -/
 theorem program_iff (c : Caller (Position Sid n)) (w : Writes V) (s : State Sid V) :
-    (program c w s).1 = true ↔ ∃ i, c = .component ⟨i, none⟩ ∧ s.spent i = false := by
+    (program c w s).1 = true ↔ ∃ i, c = .component ⟨i, none⟩ := by
   rcases c with _ | _ | ⟨i, _ | p⟩ <;> simp [program]
-  cases s.spent i <;> rfl
 
 /-- A corrupt party cannot program through the direct adversary or simulator interface,
 even when every party is corrupt. -/
@@ -132,25 +128,18 @@ theorem program_access (D : Set (Position Sid n)) (C : Finset (Fin n))
     program c.val w s = (false, s) := by
   have h : (program c.val w s).1 = false := by
     rw [Bool.eq_false_iff, Ne, program_iff]
-    rintro ⟨i, hi, _⟩
+    rintro ⟨i, hi⟩
     exact no_access_of_unowned (owner := Position.party) (i := ⟨i, none⟩) rfl D C
       (hi ▸ c.property)
   exact Prod.ext h (program_rejected _ _ _ h)
 
-/-- Repeating a write under the same functionality position is ineffective. -/
-theorem program_once (i : Sid) (w v : Writes V) (s : State Sid V) :
-    let c : Caller (Position Sid n) := .component ⟨i, none⟩
-    let t := (program c w s).2
-    program c v t = (false, t) := by
-  cases h : s.spent i <;> simp [program, h, commit]
-
-/-- Foreign controllers cannot change the target's answers or consume its permission. -/
+/-- A client without the target position cannot program the target cache. -/
 theorem program_other (c : Caller (Position Sid n)) (w : Writes V) (s : State Sid V)
     {t : Sid} (h : c ≠ .component ⟨t, none⟩) :
-    (program c w s).2.cells t = s.cells t ∧ (program c w s).2.spent t = s.spent t := by
-  rcases c with _ | _ | ⟨i, _ | p⟩ <;> try exact ⟨rfl, rfl⟩
+    (program c w s).2.cells t = s.cells t := by
+  rcases c with _ | _ | ⟨i, _ | p⟩ <;> try rfl
   have hti : t ≠ i := fun e => h (e ▸ rfl)
-  cases hi : s.spent i <;> simp [program, hi, commit, Function.update_of_ne hti]
+  exact Function.update_of_ne hti _ _
 
 variable [∀ x, Fintype (V x)] [∀ x, Nonempty (V x)]
 
@@ -189,8 +178,7 @@ theorem read_hit (sid : Sid) (x : X)
     read sid x s = pure (v, s) := by simp [read, h]
 
 /-- Read with the ordinary random-oracle semantics in one session. The joint law
-records both the answer and its insertion on a miss. All other sessions and the
-programming permissions are preserved. -/
+records both the answer and its insertion on a miss. Other sessions are unchanged. -/
 theorem read_eval (sid : Sid) (x : X) (s : State Sid V) :
     (read sid x s).eval =
       (RandomOracle.answer (fun y => Probability.PMF.uniformOfFintype (V y)) x
@@ -204,12 +192,12 @@ theorem read_eval (sid : Sid) (x : X) (s : State Sid V) :
 /-- An accepted batch overwrites an earlier read. A later duplicate has no effect.
 The prefix condition identifies the first occurrence of the requested address. -/
 theorem read_installed (i : Sid) (x : X) (v : V x) (pre post : Writes V) (s : State Sid V)
-    (first : ∀ e ∈ pre, e.fst ≠ x) (fresh : s.spent i = false) :
+    (first : ∀ e ∈ pre, e.fst ≠ x) :
     let w := pre ++ ⟨x, v⟩ :: post
     let t := (program (.component (⟨i, none⟩ : Position Sid n)) w s).2
     read i x t = pure (v, t) := by
   apply read_hit
-  simp only [program, fresh, Bool.false_eq_true, ↓reduceIte, commit, Function.update_self]
+  simp only [program, commit, Function.update_self]
   have miss : pre.dlookup x = none :=
     List.dlookup_eq_none.mpr (List.notMem_keys.mpr fun v hv => first _ hv rfl)
   rw [patch_apply, List.dlookup_append, miss, List.dlookup_cons_eq]
@@ -218,10 +206,10 @@ theorem read_installed (i : Sid) (x : X) (v : V x) (pre post : Writes V) (s : St
 /-- At a fresh address, reading and programming the answer has the same joint law as
 sampling and installing it directly. The continuation can inspect the full state. -/
 theorem read_program_eq_sample (i : Sid) (x : X) (s : State Sid V)
-    (fresh : s.spent i = false) (miss : s.cells i x = none) :
+    (miss : s.cells i x = none) :
     let c : Caller (Position Sid n) := .component ⟨i, none⟩
     (read i x s >>= fun r => pure (r.1, (program c [⟨x, r.1⟩] r.2).2)) =
       (fun v => (v, (program c [⟨x, v⟩] s).2)) <$> ProbComp.uniform (V x) := by
-  simp [read, miss, program, fresh, commit, patch, Function.update_idem, bind_pure_comp]
+  simp [read, miss, program, commit, patch, Function.update_idem, bind_pure_comp]
 
 end Cslib.Crypto.Protocols.UC.ProgrammableRO

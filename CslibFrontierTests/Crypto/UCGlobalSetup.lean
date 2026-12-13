@@ -688,7 +688,7 @@ private abbrev held := ({controller false, ⟨false, some 0⟩} : Set Place)
 private abbrev parent := ({controller true} : Set Place)
 
 -- Exercise a fresh read, a cache hit and an overwrite. The first of two conflicting
--- entries wins. The second batch is refused even though it would restore the old bit.
+-- entries wins. The second batch restores the old bit.
 example :
     (do
       let (v, s) ← read false () (empty : State Bool Values)
@@ -696,12 +696,13 @@ example :
       let c := Caller.component (controller false)
       let (ok, r) := program c [⟨(), !v⟩, ⟨(), v⟩] t
       let (x, u) ← read false () r
-      let (again, _) := program c [⟨(), v⟩] u
-      return (v == w && ok && x == !v && !again)) =
+      let (again, t') := program c [⟨(), v⟩] u
+      let (y, _) ← read false () t'
+      return (v == w && ok && x == !v && again && y == v)) =
     (fun _ => true) <$> ProbComp.uniform Bool := by
   let store (v : Bool) : State Bool Values :=
     ⟨Function.update (empty : State Bool Values).cells false
-      (Function.update ((empty : State Bool Values).cells false) () (some v)), fun _ => false⟩
+      (Function.update ((empty : State Bool Values).cells false) () (some v))⟩
   have miss : read false () (empty : State Bool Values) =
       (fun v => (v, store v)) <$> ProbComp.uniform Bool := rfl
   rw [miss, bind_map_left, ← bind_pure_comp]
@@ -709,7 +710,7 @@ example :
   funext v
   cases v <;> rfl
 
--- The child writes true and checks that its second batch was refused.
+-- The child writes false, then overwrites it with true.
 private def childWriter : GlobalProtocol 2 Unit Bool Unit Unit (Inside held Oracle) :=
   fun _ _ => {
     State := Unit
@@ -718,10 +719,10 @@ private def childWriter : GlobalProtocol 2 Unit Bool Unit Unit (Inside held Orac
       | .inl _ => StateT.lift (do
           let c : ↥held := ⟨controller false, by simp [held]⟩
           let ok ← ProbOracleComp.query (spec := Inside held Oracle)
-            (c, .program [⟨(), true⟩])
-          let again ← ProbOracleComp.query (spec := Inside held Oracle)
             (c, .program [⟨(), false⟩])
-          return some (ok && !again))
+          let again ← ProbOracleComp.query (spec := Inside held Oracle)
+            (c, .program [⟨(), true⟩])
+          return some (ok && again))
       | .inr _ => pure () }
 
 -- The parent writes false at the same address under its own session identifier.
@@ -743,7 +744,7 @@ private def parentWriter :
 private abbrev compositeQ := RoutedNetQ 2 Unit (Unit ⊕ RoutedNetQ 2 Unit Unit)
 private abbrev compositeR := RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)
 
--- The adversary uses party zero's authenticated session position to try to preempt the write.
+-- The adversary tries to program the session through corrupted party zero's position.
 private def tryWrite :
     ScopedAdv (held ∪ parent) Position.party Unit Bool compositeQ compositeR Oracle :=
   fun _ C => {
@@ -781,7 +782,7 @@ example (κ : ℕ) (z : List Bool) :
       (routeAccess tryWrite) κ {0}
     let s : M.State := (((), ((), ())), empty)
     let t : M.State := (((), ((), ())), commit false [⟨(), true⟩]
-      (commit true [⟨(), false⟩] empty))
+      (commit false [⟨(), false⟩] (commit true [⟨(), false⟩] empty)))
     have denied : (M.handle (.inl (.inr ()))).run s = pure (false, s) := by rfl
     have both : (M.handle (.inl (.inl (1, ())))).run s = pure (some true, t) := by rfl
     have visible (i : Bool) :
