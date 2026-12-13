@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Logics.Propositional.StabbingPlanes
 import CslibFrontier.Logics.Propositional.StabbingPlanes.LowerBounds
 
 /-! # Tests for Stabbing Planes proof system and lower bounds -/
@@ -136,10 +135,72 @@ example :
 
 example : ∃ m, 18000 - 1 ≤ m ∧ m ≤ 120 * 18000 ∧
     let b := 2048 * Nat.clog 2 m
-    ∃ φ : CNF ((Fin m × Fin b) ⊕ (Fin m × Fin b)), ¬ φ.Satisfiable := by
-  obtain ⟨m, h1, h2, φ, hunsat, -, -, -⟩ :=
-    exists_liftedTseitin_boundedCoeff_spDepth_lb 18000 le_rfl
-  exact ⟨m, h1, h2, φ, hunsat⟩
+    ∃ φ : CNF ((Fin m × Fin b) ⊕ (Fin m × Fin b)),
+      ¬ φ.Satisfiable ∧
+      φ.length ≤ 2 ^ 120 * 18000 * 2 ^ (240 * b) ∧
+      (∀ d ∈ φ, d.length ≤ 240 * b) ∧
+      ∀ (W M : ℕ) (T : Tree φ []), T.maxCoeff ≤ W → T.maxLeafMul ≤ M →
+        18000 * b ≤ 18000 * 768 *
+          (T.depth * (Nat.clog 2 (2 * (m * b) * W + 1) + 1) +
+            Nat.clog 2 φ.length * (Nat.clog 2 (2 * (m * b) * φ.length * M + 1) + 1)) :=
+  exists_liftedTseitin_boundedCoeff_spDepth_lb 18000 le_rfl
+
+/-- Concrete intended-regime non-triviality check for
+`exists_liftedTseitin_boundedCoeff_spDepth_lb`: at `n = 2 ^ 64`, the `spDepth` lower bound strictly
+beats the leaf binary-search term and forces `1 ≤ T.depth` for every unit-coefficient,
+unit-leaf-multiplier refutation `T`. -/
+example : ∃ m, 2 ^ 64 - 1 ≤ m ∧ m ≤ 120 * 2 ^ 64 ∧
+    let b := 2048 * Nat.clog 2 m
+    ∃ φ : CNF ((Fin m × Fin b) ⊕ (Fin m × Fin b)),
+      ¬ φ.Satisfiable ∧
+      φ.length ≤ 2 ^ 120 * 2 ^ 64 * 2 ^ (240 * b) ∧
+      (∀ d ∈ φ, d.length ≤ 240 * b) ∧
+      ∀ T : Tree φ [], T.maxCoeff ≤ 1 → T.maxLeafMul ≤ 1 → 1 ≤ T.depth := by
+  obtain ⟨m, h1, h2, φ, hunsat, hlen, hwid, hlb⟩ :=
+    exists_liftedTseitin_boundedCoeff_spDepth_lb (2 ^ 64) (by decide)
+  let b : ℕ := 2048 * Nat.clog 2 m
+  refine ⟨m, h1, h2, φ, hunsat, hlen, hwid, fun T hW hM => ?_⟩
+  have hcm_lo : 64 ≤ Nat.clog 2 m :=
+    (Nat.lt_clog_iff_pow_lt (by decide)).2 (by omega)
+  have hcm_hi : Nat.clog 2 m ≤ 71 :=
+    (Nat.clog_le_iff_le_pow (by decide)).2 (by omega)
+  have hb_lo : 2048 * 64 ≤ b := Nat.mul_le_mul_left _ hcm_lo
+  have hb_hi : b ≤ 2048 * 71 := Nat.mul_le_mul_left _ hcm_hi
+  have hlen_pow : φ.length ≤ 2 ^ (184 + 240 * b) := by
+    calc φ.length ≤ 2 ^ 120 * 2 ^ 64 * 2 ^ (240 * b) := hlen
+      _ = 2 ^ (184 + 240 * b) := by rw [← pow_add, ← pow_add]
+  have hclog_len : Nat.clog 2 φ.length ≤ 184 + 240 * b :=
+    (Nat.clog_le_iff_le_pow (by decide)).2 hlen_pow
+  have hmb_pow : 2 * (m * b) * φ.length * 1 + 1 ≤ 2 ^ (275 + 240 * b) := by
+    have hm_pow : m ≤ 2 ^ 71 := by omega
+    have hb_pow : b ≤ 2 ^ 18 := by omega
+    have hmul : 2 * (m * b) * φ.length * 1 ≤ 2 ^ (274 + 240 * b) := by
+      calc 2 * (m * b) * φ.length * 1
+          = 2 ^ 1 * (m * b) * φ.length := by simp only [pow_one, mul_one]
+        _ ≤ 2 ^ 1 * (2 ^ 71 * 2 ^ 18) * 2 ^ (184 + 240 * b) :=
+            Nat.mul_le_mul (Nat.mul_le_mul_left _ (Nat.mul_le_mul hm_pow hb_pow)) hlen_pow
+        _ = 2 ^ (274 + 240 * b) := by
+            simp only [← pow_add]
+            congr 1
+            omega
+    have h1_le : 1 ≤ 2 ^ (274 + 240 * b) := Nat.one_le_two_pow
+    have hpow_succ : 2 ^ (274 + 240 * b) + 2 ^ (274 + 240 * b) = 2 ^ (275 + 240 * b) := by
+      rw [show 275 + 240 * b = (274 + 240 * b) + 1 by omega, pow_succ, Nat.mul_two]
+    omega
+  have hclog_arg : Nat.clog 2 (2 * (m * b) * φ.length * 1 + 1) ≤ 275 + 240 * b :=
+    (Nat.clog_le_iff_le_pow (by decide)).2 hmb_pow
+  by_contra h0
+  have hd0 : T.depth = 0 := by omega
+  have hbound := hlb 1 1 T hW hM
+  rw [hd0, zero_mul, zero_add] at hbound
+  have hleaf : Nat.clog 2 φ.length * (Nat.clog 2 (2 * (m * b) * φ.length * 1 + 1) + 1) ≤
+      (184 + 240 * (2048 * 71)) * (276 + 240 * (2048 * 71)) :=
+    Nat.mul_le_mul (hclog_len.trans (by omega)) (by omega)
+  have hlb_lo : 2 ^ 64 * (2048 * 64) ≤ 2 ^ 64 * b := Nat.mul_le_mul_left _ hb_lo
+  have hbound' : 2 ^ 64 * b ≤
+      18000 * 768 * ((184 + 240 * (2048 * 71)) * (276 + 240 * (2048 * 71))) :=
+    hbound.trans (Nat.mul_le_mul_left _ hleaf)
+  omega
 
 example :
     let ΓA : CNF (Fin 1 ⊕ Unit) := [[(.inl 0, true)]]

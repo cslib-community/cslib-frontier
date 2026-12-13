@@ -7,12 +7,12 @@ Authors: Renfei Zhou
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolProg
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackSwapProg
 import CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpLargeBlockPoolMetaAppend
 import CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpTestSupport
 
 /-!
-# Concrete End-to-End Tests for `LargeBlockPoolProg`
+# Concrete End-to-End Tests for `LargeBlockPoolProg`, `FallbackBaseProg`, and `FallbackSwapProg`
 
 Reuses `appendTestLayout` and `appendTestLayout_valid` from
 `ResizableSuccinctWhpLargeBlockPoolMetaAppend` together with `runNativeBounded` from
@@ -24,7 +24,13 @@ Reuses `appendTestLayout` and `appendTestLayout_valid` from
    of caller slot `26 ↦ 13`, out-of-footprint sentinel `2450 ↦ 99` preservation, and exact
    `(q, v)` readbacks.
 3. Native Word-RAM `ExecBounded 14` + `¬Code.ReadsWidth` + `y ≠ x` witness for `bpReadAtProg` via
-   `runNativeBounded realizesBounded_bpReadAt`.
+   `runNativeBounded realizesBounded_bpReadAt`, plus direct `FallbackBaseProg` checks
+   (`fullBlocks = 1`, `fbOwnerOfProg` full-block and tail branches, native `ExecBounded 14`
+   `fbScanProg` hit, scan miss `⟨0, 0, 0⟩`, and post-state sentinel `2450 ↦ 99` preservation).
+4. Direct `FallbackSwapProg` checks (`fbTestMem` & `swapTestMem`): `fbFindHeavyBktLoopProg`
+   (`tailLen = 64 < M * K = 128` via existential `hex`), `fbFindMatchLoopProg`, native
+   `ExecBounded 14` (`¬Code.ReadsWidth`) `fbSwapTailSlotsProg` with memory mutation `y.mem ≠ x.mem`,
+   `fbSwapRangeProg`, and post-state sentinel `2450 ↦ 99` preservation.
 -/
 
 set_option linter.privateModule false
@@ -36,6 +42,8 @@ open Cslib.WordRAM.Realization
 open Cslib.DataStructure
 open Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
+open Cslib.DataStructure.WordRAM.Resizable
+open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
 open CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpLargeBlockPoolMetaAppend
 open CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpTestSupport
@@ -263,5 +271,291 @@ theorem bpSys_chain_and_read_native :
   have h := congrArg (fun st : Data r => st.regs (out 0)) heq
   rw [ho0, hxout 0] at h
   exact (by decide : (55 : ℕ) ≠ 0) h
+
+private def fbTestBase : ℕ → ℕ := fun a =>
+  if a = 2450 then 99 else if a = 0 then 65 else if a = 1 then 1 else 0
+
+private def fbTestMeta : ℕ → ℕ :=
+  writePacked appendTestLayout.blkBase 11 14 fbTestBase 1 1
+
+private def fbTestMem : ℕ → ℕ :=
+  writePair 2300 8 4 14 fbTestMeta 0 55 9
+
+private def fbTestS : Memory.State := ⟨fbTestMem, 2500⟩
+
+private theorem fbTestMem_facts :
+    let fb := extractFallback testSysL.mp fbTestMem
+    Memory.WellFormed 14 fbTestS ∧ fbTestMem 2450 = 99 ∧ fb.nSide = 65 ∧ fb.fullBlocks = 1 ∧
+    testSysL.io.StateInvWithSlack fbTestMem fb.nSide 0 ∧
+    (∀ p < 64, fb.owner p = 1) ∧ fb.owner 64 = 0 ∧
+    slotIoPairAt testSysL.io fbTestMem 0 = (55, 9) ∧
+    ∀ p < 65, p ≠ 0 → (slotIoPairAt testSysL.io fbTestMem p).1 = 0 := by
+  have h112 : packedWords 128 (8 + 4) 14 = 112 := by decide
+  have h9 : packedWords (4 * 2) 11 14 = 9 := by decide
+  have hio_out : ∀ a, a < 2300 ∨ 2412 ≤ a → fbTestMem a = fbTestMeta a := fun a ha =>
+    writePair_outside (n := 128) (by decide) (by decide) fbTestMeta (by omega)
+  have hblk_out : ∀ a, a < 673 ∨ 682 ≤ a → fbTestMeta a = fbTestBase a := fun a ha =>
+    writePacked_outside (by decide) fbTestBase (N := 4 * 2) (by decide) 1 (by
+      simp only [appendTestLayout]
+      omega)
+  have hz : ∀ a, 682 ≤ a → a < 2412 → fbTestMeta a = 0 := fun a h1 h2 => by
+    rw [hblk_out a (Or.inr h1)]
+    dsimp only [fbTestBase]
+    split_ifs <;> omega
+  have hns : (extractFallback testSysL.mp fbTestMem).nSide = 65 :=
+    (hio_out 0 (Or.inl (by decide))).trans (hblk_out 0 (Or.inl (by decide)))
+  have hfb1 : (extractFallback testSysL.mp fbTestMem).fullBlocks = 1 :=
+    (hio_out 1 (Or.inl (by decide))).trans (hblk_out 1 (Or.inl (by decide)))
+  have hK : (extractFallback testSysL.mp fbTestMem).K = 64 := rfl
+  have hblk1 : testSysL.mp.rdBlkMeta1 fbTestMem 0 = 1 :=
+    (readPacked_congr (N := 4 * 2) (by decide) (fun a ha => hio_out a (Or.inl (by
+      simp only [testSysL, appendTestLayout] at ha
+      omega))) (by decide)).trans (readPacked_writePacked_self _ _ _ _ _ (by decide))
+  refine ⟨wellFormed_writePair (cfg := ⟨2300, 8, 4, 14⟩) (s := ⟨fbTestMeta, 2500⟩)
+      (d := 0) (q := 55) (v := 9)
+      ⟨by decide, writePacked_lt_two_pow (base := appendTestLayout.blkBase) (k := 11) (w := 14)
+        (mem := fbTestBase) (by decide) (fun a => by
+        dsimp only [fbTestBase]
+        split_ifs <;> decide) 1 1⟩ (by decide) (by decide),
+    (hio_out 2450 (Or.inr (by decide))).trans (hblk_out 2450 (Or.inr (by decide))), hns, hfb1,
+    by
+      rw [hns]
+      simp only [testSysL, SlotIoLayout.StateInvWithSlack, directSlotIo, ↓reduceIte]
+      decide,
+    fun p hp => by
+      rw [FallbackState.owner, hfb1, hK, Nat.one_mul, ite_eq_left hp, Nat.div_eq_of_lt hp]
+      exact (ite_eq_left (h := inferInstance) (e := 0) (by decide : 0 < 2)).trans hblk1,
+    by
+      rw [FallbackState.owner, hfb1, hK, ite_eq_right (by decide)]
+      exact (ite_eq_left (h := inferInstance) (e := 0)
+        (by decide : 64 - 1 * 64 < 8 * 2 * 64)).trans (readPacked_zero
+        ((hio_out 682 (Or.inl (by decide))).trans (hz 682 (by decide) (by decide)))
+        ((hio_out 683 (Or.inl (by decide))).trans (hz 683 (by decide) (by decide)))),
+    Prod.ext (pairQuotAt_writePair_self (by decide) fbTestMeta (by decide))
+      (pairValAt_writePair_self fbTestMeta (by decide)),
+    fun p hp hne => by
+      change pairQuotAt 2300 8 4 14 (writePair 2300 8 4 14 fbTestMeta 0 55 9) p = 0
+      rw [pairQuotAt_writePair_of_ne (by decide) fbTestMeta hne]
+      have hlt := wOffQ_add_one_lt_packedWords (n := 128) (q_bits := 8) (v_bits := 4) (w := 14)
+        (d := p) (by decide) (by omega)
+      exact readBitSlice_zero (hz _ (by omega) (by omega)) (hz _ (by omega) (by omega))⟩
+
+/-- Concrete native `ExecBounded 14` (`¬ReadsWidth`) witness for `fbOwnerOfProg` (full-block
+branch `p = 63 ↦ 1` with `fullBlocks = 1` and tail branch `p = 64 ↦ 0`), `fbScanProg` hit
+`(1, 55) ↦ ⟨1, 0, 9⟩` with `y ≠ x`, and post-state sentinel `2450 ↦ 99` across both programs. -/
+example :
+    (extractFallback testSysL.mp fbTestMem).fullBlocks = 1 ∧
+    (Memory.spec 14).clientResult fbTestS (fbOwnerOfProg (testSysL.mp, 63)) = 1 ∧
+    (Memory.spec 14).clientResult fbTestS (fbOwnerOfProg (testSysL.mp, 64)) = 0 ∧
+    ((Memory.spec 14).clientState fbTestS (fbOwnerOfProg (testSysL.mp, 63))).mem 2450 = 99 ∧
+    ∃ (r C : ℕ) (c : Code .exact r) (fr : Fin r) (src : Fin 29 → Fin r)
+      (out : Fin 3 → Fin r) (x y : Data r),
+      ¬c.ReadsWidth ∧ x.mem = fbTestMem ∧ x.regs fr = 2500 ∧
+      x.regs ∘ src =
+        WordEncoding.encode (α := BlockPoolSysLayout × (ℕ × ℕ)) (testSysL, (1, 55)) ∧
+      ExecBounded 14 (y.regs fr) c x y
+        (C * (memoryCost (fbScanProg (testSysL, (1, 55))) (memoryState fr x) + 1)) ∧
+      y.mem 2450 = 99 ∧
+      y.regs (out 0) = 1 ∧ y.regs (out 1) = 0 ∧ y.regs (out 2) = 9 ∧ y ≠ x := by
+  obtain ⟨hwf, h2450, hns, hfb1, hio, how_blk, how64, hpair0, hq0⟩ := fbTestMem_facts
+  have hfr := inFrontier_testSysL (fr := 2500) (by decide)
+  have hfo63 := fbOwnerOfProg_framedTriple (s₀ := fbTestS) (p := 63) valid_testSysL.mp_valid hfr.1
+  have hfo64 := fbOwnerOfProg_framedTriple (s₀ := fbTestS) (p := 64) valid_testSysL.mp_valid hfr.1
+  have hsc := fbScanProg_framedTriple (s₀ := fbTestS) (bkt := 1) (qU := 55) valid_testSysL hfr hio
+  have hfits : ∀ i, Fits 14
+      (WordEncoding.encode (α := BlockPoolSysLayout × (ℕ × ℕ)) (testSysL, (1, 55)) i) :=
+    fun i => by fin_cases i <;> decide
+  obtain ⟨r, C, c, fr, src, out, x, y, hnw, _, hxmem, hxfr, hsrc, hxout, hy, hym, hout⟩ :=
+    runNativeBounded realizesBounded_fbScan (w := 14) (fr := 2500) (d := (testSysL, (1, 55)))
+      (xMem := fbTestMem) (by decide) hwf.mem_fits hfits ⟨valid_testSysL, hfr⟩ hsc.validHistory
+  have hms : memoryState fr x = fbTestS := Memory.State.ext hxmem hxfr
+  have hst : memoryState fr y = fbTestS := by
+    rw [hym, hms]
+    exact hsc.post.1
+  have hres : (Memory.spec 14).clientResult fbTestS (fbScanProg (testSysL, (1, 55))) =
+      ⟨1, 0, 9⟩ := by
+    have hpost := hsc.post.2
+    set res := (Memory.spec 14).clientResult fbTestS (fbScanProg (testSysL, (1, 55)))
+    rcases hpost with ⟨_, hall⟩ | ⟨hf1, hlt, _, hpair⟩
+    · exact absurd ⟨how_blk 0 (by decide), congrArg Prod.fst hpair0⟩ (hall 0 (hns.symm ▸ by decide))
+    · by_cases hp0 : res.pos = 0
+      · have hpair' := hpair0.symm.trans (hp0 ▸ hpair)
+        exact (congrArg₂ (FallbackScanResult.mk · · res.val) hf1 hp0).trans
+          (congrArg (FallbackScanResult.mk 1 0) (congrArg Prod.snd hpair').symm)
+      · exact False.elim ((by decide : (0 : ℕ) ≠ 55)
+          ((hq0 res.pos (hns ▸ hlt) hp0).symm.trans (congrArg Prod.fst hpair)))
+  have hout' (i : Fin 3) :
+      y.regs (out i) = WordEncoding.encode (α := FallbackScanResult) ⟨1, 0, 9⟩ i :=
+    (hout i).trans (by rw [hms, hres])
+  have ho0 : y.regs (out 0) = 1 := (hout' 0).trans (by decide)
+  exact ⟨hfb1, hfo63.post.1.trans (how_blk 63 (by decide)), hfo64.post.1.trans how64,
+    (congrArg (fun st => st.mem 2450) hfo63.post.2).trans h2450,
+    r, C, c, fr, src, out, x, y, hnw, hxmem, hxfr, hsrc, hy,
+    (congrArg (fun st => st.mem 2450) hst).trans h2450,
+    ho0, (hout' 1).trans (by decide), (hout' 2).trans (by decide), fun heq =>
+      (by decide : (1 : ℕ) ≠ 0)
+        (ho0.symm.trans ((congrArg (fun st : Data r => st.regs (out 0)) heq).trans (hxout 0)))⟩
+
+/-- Concrete `fbScanProg` scan-miss check (`⟨0, 0, 0⟩`) on `fbTestS` for quotient mismatch
+`(1, 56)` (`56 ≠ 55`) with post-state sentinel preservation `mem 2450 = 99`. -/
+example :
+    (Memory.spec 14).clientResult fbTestS (fbScanProg (testSysL, (1, 56))) = ⟨0, 0, 0⟩ ∧
+    ((Memory.spec 14).clientState fbTestS (fbScanProg (testSysL, (1, 56)))).mem 2450 = 99 := by
+  obtain ⟨_, h2450, hns, _, hio, _, _, hpair0, hq0⟩ := fbTestMem_facts
+  have hmiss := fbScanProg_framedTriple (s₀ := fbTestS) (bkt := 1) (qU := 56) valid_testSysL
+    (inFrontier_testSysL (fr := 2500) (by decide)) hio
+  refine ⟨?_, (congrArg (fun st => st.mem 2450) hmiss.post.1).trans h2450⟩
+  have hpost := hmiss.post.2
+  set res := (Memory.spec 14).clientResult fbTestS (fbScanProg (testSysL, (1, 56)))
+  rcases hpost with ⟨hr0, _⟩ | ⟨_, hlt, _, hpair⟩
+  · exact hr0
+  · by_cases hp0 : res.pos = 0
+    · exact absurd (congrArg Prod.fst (hpair0.symm.trans (hp0 ▸ hpair))) (by decide)
+    · exact False.elim ((by decide : (0 : ℕ) ≠ 56)
+        ((hq0 res.pos (hns ▸ hlt) hp0).symm.trans (congrArg Prod.fst hpair)))
+
+private def swapTestMeta : ℕ → ℕ :=
+  writePacked appendTestLayout.tailOwnerBase 11 14 fbTestMem 2 1
+
+private def swapTestMem : ℕ → ℕ :=
+  writePair 2300 8 4 14 swapTestMeta 65 77 5
+
+private def swapTestS : Memory.State := ⟨swapTestMem, 2500⟩
+
+private theorem swapTestMem_facts :
+    let ot := (extractFallback testSysL.mp swapTestMem).ownerTail
+    Memory.WellFormed 14 swapTestS ∧ swapTestMem 2450 = 99 ∧ ot 0 = 0 ∧ ot 1 = 1 ∧
+    testSysL.io.StateInvWithSlack swapTestMem 66 0 ∧
+    slotIoPairAt testSysL.io swapTestMem 0 = (55, 9) ∧
+    slotIoPairAt testSysL.io swapTestMem 65 = (77, 5) := by
+  obtain ⟨hwf, h2450, hns, hfb1, hio65, _, how64, hpair0, _⟩ := fbTestMem_facts
+  have h112 : packedWords 128 (8 + 4) 14 = 112 := by decide
+  have htail_end : 682 + packedWords 2048 11 14 ≤ 2294 := by decide
+  have hio_out : ∀ a, a < 2300 ∨ 2412 ≤ a → swapTestMem a = swapTestMeta a := fun a ha =>
+    writePair_outside (n := 128) (by decide) (by decide) swapTestMeta (by omega)
+  have htail_out : ∀ a, a < 682 ∨ 2294 ≤ a → swapTestMeta a = fbTestMem a := fun a ha =>
+    writePacked_outside (by decide) fbTestMem (N := 2048) (by decide) 1 (by
+      simp only [appendTestLayout]
+      omega)
+  have hp0_m : slotIoPairAt testSysL.io swapTestMeta 0 = (55, 9) := ((testSysL.io.congr_of_outside
+    (by decide) hio65 fun a ha => htail_out a (Or.inr (by
+      simp only [testSysL, SlotIoLayout.ownedSet, directSlotIo, PageArenaLayout.itemSet,
+        Set.mem_Ico, ↓reduceIte] at ha
+      omega))).2 0 (hns.symm ▸ by decide)).trans hpair0
+  have hot_eq : ∀ i < 4, (extractFallback testSysL.mp swapTestMem).ownerTail i =
+      testSysL.mp.rdTailOwnerBkt swapTestMeta i := fun i hi =>
+    (ite_eq_left (h := inferInstance) (e := 0) (by omega : i < 8 * 2 * 64)).trans
+      (readPacked_congr (N := 2048) (by decide) (fun a ha => hio_out a (Or.inl (by
+        simp only [testSysL, appendTestLayout] at ha
+        omega))) (by omega))
+  have hot0_fb : testSysL.mp.rdTailOwnerBkt fbTestMem 0 = 0 := by
+    rw [FallbackState.owner, hfb1] at how64
+    change (if 64 < 1 * 64 then _ else
+      if 0 < 8 * 2 * 64 then testSysL.mp.rdTailOwnerBkt fbTestMem 0 else 0) = 0 at how64
+    rwa [ite_eq_right (by decide), ite_eq_left (by decide)] at how64
+  refine ⟨wellFormed_writePair (cfg := ⟨2300, 8, 4, 14⟩) (s := ⟨swapTestMeta, 2500⟩) (d := 65)
+    (q := 77) (v := 5) ⟨by decide, writePacked_lt_two_pow (base := appendTestLayout.tailOwnerBase)
+      (k := 11) (w := 14) (mem := fbTestMem) (by decide) hwf.mem_fits 2 1⟩ (by decide) (by decide),
+    (hio_out 2450 (Or.inr (by decide))).trans ((htail_out 2450 (Or.inr (by decide))).trans h2450),
+    (hot_eq 0 (by decide)).trans
+      ((readPacked_writePacked_of_ne (by decide) fbTestMem (by decide : 0 ≠ 2) 1).trans hot0_fb),
+    (hot_eq 1 (by decide)).trans (readPacked_writePacked_self _ _ _ _ _ (by decide)),
+    (ite_eq_left (rfl : testSysL.io.usePaged = 0)).mpr (by decide),
+    Prod.ext ((pairQuotAt_writePair_of_ne (by decide) swapTestMeta (by decide : 0 ≠ 65)).trans
+      (congrArg Prod.fst hp0_m)) ((pairValAt_writePair_of_ne (by decide) swapTestMeta
+        (by decide : 0 ≠ 65)).trans (congrArg Prod.snd hp0_m)),
+    Prod.ext (pairQuotAt_writePair_self (by decide) swapTestMeta (by decide))
+      (pairValAt_writePair_self swapTestMeta (by decide))⟩
+
+/-- Concrete witness for `fbFindHeavyBktLoopProg` on `fbTestMem` (`tailLen = 64 < M * K = 128`,
+exercising the generalized existential `hex` hypothesis) with post-state sentinel `2450 ↦ 99`. -/
+example :
+    (Memory.spec 14).clientResult fbTestS (fbFindHeavyBktLoopProg (testSysL.mp, 64)) = 0 ∧
+    ((Memory.spec 14).clientState fbTestS (fbFindHeavyBktLoopProg (testSysL.mp, 64))).mem 2450 =
+      99 := by
+  have htail_end : 682 + packedWords 2048 11 14 ≤ 2294 := by decide
+  have h682 : appendTestLayout.blkBase + packedWords 8 11 14 = 682 := by decide
+  have hot : ∀ i < 64, (extractFallback testSysL.mp fbTestS.mem).ownerTail i = 0 := fun i hi => by
+    have hlt := wordOffset_add_one_lt_packedWords (N := 2048) (k := 11) (w := 14) (idx := 2 * i)
+      (by decide) (by omega)
+    have hz : ∀ a, 682 ≤ a → a < 2300 → fbTestMem a = 0 := fun a h1 h2 => by
+      rw [fbTestMem, writePair_outside (n := 128) (by decide) (by decide) fbTestMeta fun ⟨h, _⟩ =>
+          absurd h (not_le_of_gt h2), fbTestMeta, writePacked_outside (by decide) fbTestBase
+          (N := 8) (by decide) 1 fun ⟨_, h⟩ => absurd (h682 ▸ h) (not_lt_of_ge h1),
+        fbTestBase, ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
+    change (if i < 8 * 2 * 64 then readPacked 682 11 14 fbTestMem (2 * i) else 0) = 0
+    rw [ite_eq_left (by omega)]
+    exact readPacked_zero (hz _ (Nat.le_add_right _ _) (by omega)) (hz _ (by omega) (by omega))
+  have hfh := fbFindHeavyBktLoop_spec (mp := testSysL.mp) (w := 14) (tailLen := 64)
+    (s₀ := fbTestS) valid_testSysL.mp_valid (inFrontier_testSysL (fr := 2500) (by decide)).1
+    (by decide) ⟨0, by decide, (Finset.filter_true_of_mem fun i hi => hot i
+      (Finset.mem_range.mp hi)).symm ▸ (by decide : testSysL.mp.K ≤ (Finset.range 64).card)⟩
+  obtain ⟨i, hi⟩ := Finset.card_pos.mp (Nat.lt_of_lt_of_le (by decide) hfh.post.2.2)
+  exact ⟨(Finset.mem_filter.mp hi).2.symm.trans (hot i (Finset.mem_range.mp
+    (Finset.mem_filter.mp hi).1)), (congrArg (·.mem 2450) hfh.post.1).trans fbTestMem_facts.2.1⟩
+
+/-- Concrete witness for `fbFindMatchLoopProg`, native `ExecBounded 14` (`¬Code.ReadsWidth`)
+`fbSwapTailSlotsProg` with memory mutation `y.mem ≠ x.mem`, `fbSwapRangeProg`, and post-state
+sentinel `2450 ↦ 99` preservation across all three programs. -/
+example :
+    let matchArgs : FbFindMatchArgs := ⟨testSysL.mp, 2, 1, 0⟩
+    let swapArgs : FbSwapTailArgs := ⟨testSysL, 64, 0, 1⟩
+    let rangeArgs : FbSwapRangeArgs := ⟨testSysL, 0, 65, 1⟩
+    let sR := (Memory.spec 14).clientState swapTestS (fbSwapRangeProg rangeArgs)
+    (Memory.spec 14).clientResult swapTestS (fbFindMatchLoopProg matchArgs) = 1 ∧
+    ((Memory.spec 14).clientState swapTestS (fbFindMatchLoopProg matchArgs)).mem 2450 = 99 ∧
+    slotIoPairAt testSysL.io sR.mem 0 = (77, 5) ∧
+    slotIoPairAt testSysL.io sR.mem 65 = (55, 9) ∧
+    sR.mem 2450 = 99 ∧
+    ∃ (r C : ℕ) (c : Code .exact r) (fr : Fin r) (src : Fin 30 → Fin r) (x y : Data r),
+      ¬c.ReadsWidth ∧ x.mem = swapTestMem ∧ x.regs fr = 2500 ∧
+      x.regs ∘ src = WordEncoding.encode (α := FbSwapTailArgs) swapArgs ∧
+      ExecBounded 14 (y.regs fr) c x y
+        (C * (memoryCost (fbSwapTailSlotsProg swapArgs) (memoryState fr x) + 1)) ∧
+      (extractFallback testSysL.mp y.mem).ownerTail 0 = 1 ∧
+      (extractFallback testSysL.mp y.mem).ownerTail 1 = 0 ∧
+      slotIoPairAt testSysL.io y.mem 64 = (77, 5) ∧
+      y.mem ≠ x.mem ∧ y.mem 2450 = 99 := by
+  obtain ⟨hwf, h2450, hot0, hot1, hio66, hp0, hp65⟩ := swapTestMem_facts
+  have hfr := inFrontier_testSysL (fr := 2500) (by decide)
+  have h2450_out : 2450 ∉ testSysL.mp.tailOwnerReg ∪ testSysL.io.ownedSet := fun h =>
+    let ⟨_, _, _, _, _, hts⟩ := testSysL.mp.reg_sub_fp
+    absurd ((inFrontier_testSysL (fr := 2412) le_rfl).mem_owned_lt (h.imp (hts ·) id)) (by decide)
+  have hfm := fbFindMatchLoop_spec (args := ⟨testSysL.mp, 2, 1, 0⟩) (s₀ := swapTestS)
+    valid_testSysL.mp_valid hfr.1 (by decide) ⟨1, by decide, by decide, hot1⟩
+  obtain ⟨hfm_s, _, hfm_lt, hfm_eq⟩ := hfm.post
+  have hrng := fbSwapRangeProg_spec (args := ⟨testSysL, 0, 65, 1⟩) (s₀ := swapTestS)
+    hwf valid_testSysL hfr hio66 (by decide) (by decide) (Or.inr (Or.inl (by decide)))
+  obtain ⟨_, _, _, _, hrng_arr, _⟩ := hrng.post
+  let swapArgs : FbSwapTailArgs := ⟨testSysL, 64, 0, 1⟩
+  have hsw := fbSwapTailSlotsProg_spec (args := swapArgs) (s₀ := swapTestS)
+    hwf valid_testSysL hfr hio66 (by decide) (by decide) (by decide) (by decide)
+  obtain ⟨_, _, _, hsw_fb, _, hsw_arr, _⟩ := hsw.post
+  have hfits : ∀ i, Fits 14 (WordEncoding.encode (α := FbSwapTailArgs) swapArgs i) :=
+    fun i => by fin_cases i <;> decide
+  obtain ⟨r, C, c, fr, src, _, x, y, hnw, _, hxmem, hxfr, hsrc, _, hy, hym, _⟩ :=
+    runNativeBounded realizesBounded_fbSwapTailSlots (w := 14) (fr := 2500) (d := swapArgs)
+      (xMem := swapTestMem) (by decide) hwf.mem_fits hfits ⟨valid_testSysL, hfr⟩ hsw.validHistory
+  have hst := (congrArg Memory.State.mem hym).trans (congrArg
+    (fun st => ((Memory.spec 14).clientState st (fbSwapTailSlotsProg swapArgs)).mem)
+    (Memory.State.ext hxmem hxfr : memoryState fr x = swapTestS))
+  have hy_ot (i : ℕ) : (extractFallback testSysL.mp y.mem).ownerTail i =
+      (extractFallback testSysL.mp swapTestMem).ownerTail (Equiv.swap 0 1 i) :=
+    (congrArg (fun m => (extractFallback testSysL.mp m).ownerTail i) hst).trans
+      ((congrArg (fun fb => fb.ownerTail i) hsw_fb).trans (PhysSwap.apply_eq_swap ⟨0, 1⟩ _ i))
+  have hy_ot0 := (hy_ot 0).trans ((congrArg _ (Equiv.swap_apply_left 0 1)).trans hot1)
+  exact ⟨(Nat.eq_or_lt_of_le (Nat.lt_succ_iff.mp hfm_lt)).resolve_right fun h0 =>
+      (by decide : (0 : ℕ) ≠ 1) (hot0.symm.trans ((Nat.lt_one_iff.mp h0) ▸ hfm_eq)),
+    (congrArg (fun st => st.mem 2450) hfm_s).trans h2450,
+    (hrng_arr 0 (by decide)).trans hp65, (hrng_arr 65 (by decide)).trans hp0,
+    (hrng.modifies.2 2450 (by decide) fun h => h2450_out (Or.inr h)).trans h2450,
+    r, C, c, fr, src, x, y, hnw, hxmem, hxfr, hsrc, hy, hy_ot0,
+    (hy_ot 1).trans ((congrArg _ (Equiv.swap_apply_right 0 1)).trans hot0),
+    (congrArg (fun m => slotIoPairAt testSysL.io m 64) hst).trans ((hsw_arr 64 (by decide)).trans
+      ((PhysSwap.apply_eq_swap ⟨64, 65⟩ _ 64).trans ((Equiv.swap_apply_left 64 65).symm ▸ hp65))),
+    fun heq => (by decide : (1 : ℕ) ≠ 0) (hy_ot0.symm.trans ((congrArg (fun m =>
+      (extractFallback testSysL.mp m).ownerTail 0) (heq.trans hxmem)).trans hot0)),
+    (congrArg (fun m => m 2450) hst).trans
+      ((hsw.modifies.2 2450 (by decide) h2450_out).trans h2450)⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpLargeBlockPool

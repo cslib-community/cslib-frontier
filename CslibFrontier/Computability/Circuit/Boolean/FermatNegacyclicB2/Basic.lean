@@ -16,8 +16,9 @@ import CslibFrontier.Computability.Circuit.Boolean.BitListSynthesis
 /-!
 # Stage Parameters, Canonical Fermat Encodings, and `B₂` Word Primitives
 
-This module lays the foundation for the explicit `B₂` Schönhage–Strassen Fermat-negacyclic
-multiplication circuits in `CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2`:
+This module lays the foundation for the `Synthesis`-based `B₂` Schönhage–Strassen
+Fermat-negacyclic multiplication circuit-size bounds in
+`CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2`:
 
 1. Dyadic stage parameters (`FermatStageParams`, `FermatStageParams.ofExp`) and the sharp
    multiplier-free Garner CRT congruence `(2 ^ m + 1) % 2 ^ (k + 2) = 1` for all `N ≥ 2`.

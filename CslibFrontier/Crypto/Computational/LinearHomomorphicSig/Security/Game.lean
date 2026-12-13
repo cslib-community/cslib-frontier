@@ -86,7 +86,7 @@ open scoped BigOperators ENNReal NNReal
 
 /-- Word-level adaptive chosen-ID adversary with access to a shared random oracle (channel
 `true`) and basis signing oracle (channel `false`). -/
-abbrev LHSAdversary := ℕ → List Bool → WordOracleComp Bool LHSWordForgery
+abbrev LHSAdversary := ℕ → List Bool → FunctionOracleComp Bool LHSWordForgery
 
 /-- Real-game hash table entry recording whether `(fid, idx)` came from a direct `Hash` query
 (`fromHash = true`) or a `Sign` query (`fromHash = false`). -/
@@ -169,43 +169,14 @@ structure LHSRealState (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc) wh
 @[expose] noncomputable def lhsSampleId (idLen : ℕ) : PMF (List Bool) :=
   (PMF.uniformOfFintype (BitString idLen)).map (encBitString idLen)
 
-/-- Real adaptive ROM oracle handler (`true` = `Hash`, `false` = `Sign`). -/
-@[expose] noncomputable def lhsRealOracle (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
+/-- Real adaptive ROM oracle handler parameterized by collision-abort mode (`abortOnColl = false`
+for `lhsRealOracle`, `abortOnColl = true` for `lhsNoCollOracle`). -/
+@[expose] noncomputable def lhsRealOracleStep (abortOnColl : Bool)
+    (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
     (d m idLen : ℕ) (gs : Fin d → P.G₀.Carrier desc) (sk : ZMod (P.G₀.order desc)) :
     Bool × List Bool → StateT (LHSRealState P desc) PMF (List Bool) :=
   fun q st =>
-    if q.1 then
-      match lhsHashReqDecoder.decode q.2 with
-      | some (fid, j) =>
-        if j < m then
-          (lhsRealHashStep P desc true fid j st).map fun ⟨h, st'⟩ =>
-            (P.G₀.encode desc h, st')
-        else PMF.pure ([], st)
-      | none => PMF.pure ([], st)
-    else
-      match lhsSignReqDecoder.decode q.2 with
-      | some basis =>
-        if isValidBasis d m basis then
-          (lhsSampleId idLen).bind fun fid =>
-            let coll := st.seenIds.any (· == fid)
-            let st0 := { st with collided := st.collided || coll }
-            (lhsRealFillTags P desc false fid (List.range m) st0).map fun ⟨hs, st1⟩ =>
-              let B := toBasis (q := P.G₀.order desc) d m basis
-              let sigs := List.ofFn fun j : Fin m =>
-                P.G₀.encode desc (sk • (∑ i : Fin d, B j i • gs i + hs.getD j.val 0))
-              let st2 := { st1 with
-                signedTable := (fid, basis) :: st1.signedTable
-                seenIds := lhsInsertSeen fid st1.seenIds }
-              (encLHSWordBasisSig ⟨fid, sigs⟩, st2)
-        else PMF.pure ([], st)
-      | none => PMF.pure ([], st)
-
-/-- Collision-aborting variant of `lhsRealOracle` (`IdenticalUntilBad` up to `st.collided`). -/
-@[expose] noncomputable def lhsNoCollOracle (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
-    (d m idLen : ℕ) (gs : Fin d → P.G₀.Carrier desc) (sk : ZMod (P.G₀.order desc)) :
-    Bool × List Bool → StateT (LHSRealState P desc) PMF (List Bool) :=
-  fun q st =>
-    if st.collided then PMF.pure ([], st)
+    if abortOnColl && st.collided then PMF.pure ([], st)
     else if q.1 then
       match lhsHashReqDecoder.decode q.2 with
       | some (fid, j) =>
@@ -219,10 +190,12 @@ structure LHSRealState (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc) wh
       | some basis =>
         if isValidBasis d m basis then
           (lhsSampleId idLen).bind fun fid =>
-            if st.seenIds.any (· == fid) then
+            if abortOnColl && st.seenIds.any (· == fid) then
               PMF.pure ([], { st with collided := true })
             else
-              (lhsRealFillTags P desc false fid (List.range m) st).map fun ⟨hs, st1⟩ =>
+              let st0 := if abortOnColl then st
+                else { st with collided := st.collided || st.seenIds.any (· == fid) }
+              (lhsRealFillTags P desc false fid (List.range m) st0).map fun ⟨hs, st1⟩ =>
                 let B := toBasis (q := P.G₀.order desc) d m basis
                 let sigs := List.ofFn fun j : Fin m =>
                   P.G₀.encode desc (sk • (∑ i : Fin d, B j i • gs i + hs.getD j.val 0))
@@ -232,6 +205,18 @@ structure LHSRealState (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc) wh
                 (encLHSWordBasisSig ⟨fid, sigs⟩, st2)
         else PMF.pure ([], st)
       | none => PMF.pure ([], st)
+
+/-- Real adaptive ROM oracle handler (`true` = `Hash`, `false` = `Sign`). -/
+@[expose] noncomputable def lhsRealOracle (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
+    (d m idLen : ℕ) (gs : Fin d → P.G₀.Carrier desc) (sk : ZMod (P.G₀.order desc)) :
+    Bool × List Bool → StateT (LHSRealState P desc) PMF (List Bool) :=
+  lhsRealOracleStep false P desc d m idLen gs sk
+
+/-- Collision-aborting variant of `lhsRealOracle` (`IdenticalUntilBad` up to `st.collided`). -/
+@[expose] noncomputable def lhsNoCollOracle (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
+    (d m idLen : ℕ) (gs : Fin d → P.G₀.Carrier desc) (sk : ZMod (P.G₀.order desc)) :
+    Bool × List Bool → StateT (LHSRealState P desc) PMF (List Bool) :=
+  lhsRealOracleStep true P desc d m idLen gs sk
 
 /-- Winning forgery predicate against completed tag table `H` and signed basis history
 `signedTable`: verification holds, `(w, α) ≠ (0, 0)`, and for every signed `(fid, basis)` matching
@@ -407,6 +392,64 @@ private theorem lhsRealFillTags_collided_seenIds (P : DecodablePairingGroupFamil
       · rw [hst1, hfidIn] at hf2
         cases hf2
 
+private theorem lhsRealOracleStep_support_cases (abortOnColl : Bool)
+    (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
+    (d m idLen : ℕ) (gs : Fin d → P.G₀.Carrier desc) (sk : ZMod (P.G₀.order desc))
+    (q : Bool × List Bool) (st : LHSRealState P desc) {x : List Bool × LHSRealState P desc}
+    (hmem : x ∈ (lhsRealOracleStep abortOnColl P desc d m idLen gs sk q st).support) :
+    x.2 = st ∨
+      (∃ fid j h, q.1 = true ∧ j < m ∧
+        (h, x.2) ∈ (lhsRealHashStep P desc true fid j st).support) ∨
+      (abortOnColl = true ∧ x.2 = { st with collided := true }) ∨
+      (∃ basis fid hs st1, q.1 = false ∧ isValidBasis d m basis = true ∧
+        (abortOnColl = false ∨ st.seenIds.any (· == fid) = false) ∧
+        (hs, st1) ∈ (lhsRealFillTags P desc false fid (List.range m)
+          (if abortOnColl then st
+            else { st with collided := st.collided || st.seenIds.any (· == fid) })).support ∧
+        x.2 = { st1 with
+          signedTable := (fid, basis) :: st1.signedTable
+          seenIds := lhsInsertSeen fid st1.seenIds }) := by
+  dsimp only [lhsRealOracleStep] at hmem
+  by_cases habort : (abortOnColl && st.collided) = true
+  · supp_cases hmem [habort]
+    exact Or.inl rfl
+  · simp only [habort, Bool.false_eq_true, ↓reduceIte] at hmem
+    rcases hq : q.1 with _ | _
+    · simp only [hq, Bool.false_eq_true, ↓reduceIte] at hmem
+      cases hdec : lhsSignReqDecoder.decode q.2 with
+      | none =>
+        supp_cases hmem [hdec]
+        exact Or.inl rfl
+      | some basis =>
+        simp only [hdec] at hmem
+        by_cases hval : isValidBasis d m basis = true
+        · simp only [hval, ↓reduceIte, PMF.support_bind, Set.mem_iUnion] at hmem
+          rcases hmem with ⟨fid, _, hmem⟩
+          by_cases hcoll : (abortOnColl && st.seenIds.any (· == fid)) = true
+          · supp_cases hmem [hcoll]
+            exact Or.inr (Or.inr (Or.inl ⟨((Bool.and_eq_true _ _).mp hcoll).1, rfl⟩))
+          · simp only [hcoll, Bool.false_eq_true, ↓reduceIte] at hmem
+            supp_cases hmem with ⟨⟨hs, st1⟩, h1, rfl⟩
+            have hcond : abortOnColl = false ∨ st.seenIds.any (· == fid) = false := by
+              cases abortOnColl
+              · exact Or.inl rfl
+              · exact Or.inr (Bool.eq_false_iff.mpr fun hs' => hcoll (by simp [hs']))
+            exact Or.inr (Or.inr (Or.inr ⟨basis, fid, hs, st1, rfl, hval, hcond, h1, rfl⟩))
+        · supp_cases hmem [hval]
+          exact Or.inl rfl
+    · simp only [hq, ↓reduceIte] at hmem
+      cases hdec : lhsHashReqDecoder.decode q.2 with
+      | none =>
+        supp_cases hmem [hdec]
+        exact Or.inl rfl
+      | some p =>
+        simp only [hdec] at hmem
+        by_cases hlt : p.2 < m
+        · supp_cases hmem [hlt] with ⟨⟨h, st1⟩, h1, rfl⟩
+          exact Or.inr (Or.inl ⟨p.1, p.2, h, rfl, hlt, h1⟩)
+        · supp_cases hmem [hlt]
+          exact Or.inl rfl
+
 private theorem lhsIdenticalUntilBad_agree (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
     (d m idLen : ℕ) (gs : Fin d → P.G₀.Carrier desc) (sk : ZMod (P.G₀.order desc)) :
     ∀ q st, ¬st.collided = true → ∀ a s', ¬s'.collided = true →
@@ -414,10 +457,10 @@ private theorem lhsIdenticalUntilBad_agree (P : DecodablePairingGroupFamily) (de
         lhsNoCollOracle P desc d m idLen gs sk q st (a, s') := by
   intro q st hgood1 a s' hgood2
   rcases st with ⟨ht, stbl, seen, _ | _⟩
-  · dsimp only [lhsRealOracle, lhsNoCollOracle]
+  · dsimp only [lhsRealOracle, lhsNoCollOracle, lhsRealOracleStep]
     cases q.1
     · -- `Sign` query: both oracles agree on fresh `fid` and have zero mass at good `s'` on clash.
-      simp only [Bool.false_eq_true, ↓reduceIte]
+      simp only [Bool.false_and, Bool.and_false, Bool.true_and, Bool.false_eq_true, ↓reduceIte]
       cases lhsSignReqDecoder.decode q.2 with
       | none => rfl
       | some basis =>
@@ -447,7 +490,7 @@ private theorem lhsIdenticalUntilBad_agree (P : DecodablePairingGroupFamily) (de
           · have hseenF : seen.any (· == fid) = false := Bool.eq_false_iff.mpr hseen
             simp only [hseenF, Bool.false_eq_true, ↓reduceIte, Bool.false_or]
         · simp only [hval, Bool.false_eq_true, ↓reduceIte]
-    · rfl
+    · simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte]
   · exact absurd rfl hgood1
 
 private theorem lhsIdenticalUntilBad_absorb_first (P : DecodablePairingGroupFamily)
@@ -456,32 +499,13 @@ private theorem lhsIdenticalUntilBad_absorb_first (P : DecodablePairingGroupFami
     ∀ q st, st.collided = true →
       ∀ res ∈ (lhsRealOracle P desc d m idLen gs sk q st).support, res.2.collided = true := by
   intro q st hbad res hmem
-  dsimp only [lhsRealOracle] at hmem
-  rcases hq : q.1 with _ | _
-  · simp only [hq, Bool.false_eq_true, ↓reduceIte] at hmem
-    cases hdec : lhsSignReqDecoder.decode q.2 with
-    | none =>
-      supp_cases hmem [hdec]
-      exact hbad
-    | some basis =>
-      simp only [hdec] at hmem
-      split_ifs at hmem with hval
-      · supp_cases hmem with ⟨fid, _, ⟨_, st1⟩, h1, rfl⟩
-        exact (lhsRealFillTags_collided_seenIds P desc false fid _ _ h1).1.trans (by simp [hbad])
-      · supp_cases hmem
-        exact hbad
-  · simp only [hq, ↓reduceIte] at hmem
-    cases hdec : lhsHashReqDecoder.decode q.2 with
-    | none =>
-      supp_cases hmem [hdec]
-      exact hbad
-    | some p =>
-      simp only [hdec] at hmem
-      split_ifs at hmem with hlt
-      · supp_cases hmem with ⟨⟨_, st1⟩, h1, rfl⟩
-        exact (lhsRealHashStep_collided P desc true p.1 p.2 st h1).1.trans hbad
-      · supp_cases hmem
-        exact hbad
+  rcases lhsRealOracleStep_support_cases false P desc d m idLen gs sk q st hmem with
+    h | ⟨fid, j, h, _, _, h1⟩ | ⟨hab, -⟩ | ⟨_, fid, _, _, _, _, _, h1, heq⟩
+  · exact h ▸ hbad
+  · exact (lhsRealHashStep_collided P desc true fid j st h1).1.trans hbad
+  · cases hab
+  · rw [heq]
+    exact (lhsRealFillTags_collided_seenIds P desc false fid _ _ h1).1.trans (by simp [hbad])
 
 private theorem lhsIdenticalUntilBad (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
     (d m idLen : ℕ) (gs : Fin d → P.G₀.Carrier desc) (sk : ZMod (P.G₀.order desc)) :
@@ -493,7 +517,7 @@ private theorem lhsIdenticalUntilBad (P : DecodablePairingGroupFamily) (desc : P
     { agree := lhsIdenticalUntilBad_agree P desc d m idLen gs sk
       absorb_first := lhsIdenticalUntilBad_absorb_first P desc d m idLen gs sk
       absorb_second := fun q st hbad res hmem => by
-        supp_cases hmem [lhsNoCollOracle, hbad]
+        supp_cases hmem [lhsNoCollOracle, lhsRealOracleStep, Bool.true_and, hbad]
         exact hbad }
 
 private theorem lhsSampleId_bad_le (idLen : ℕ) (seen : List (List Bool)) :
@@ -524,8 +548,8 @@ private theorem lhsRealOracle_bad_sign_le (P : DecodablePairingGroupFamily) (des
     (lhsRealOracle P desc d m idLen gs sk (false, payload) st).toOuterMeasure
         {x : List Bool × LHSRealState P desc | x.2.collided = true} ≤
       st.seenIds.length * ((2 : ℝ≥0∞) ^ idLen)⁻¹ := by
-  dsimp only [lhsRealOracle]
-  simp only [Bool.false_eq_true, ↓reduceIte]
+  dsimp only [lhsRealOracle, lhsRealOracleStep]
+  simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
   cases lhsSignReqDecoder.decode payload with
   | none =>
     simp [hcF]
@@ -573,19 +597,12 @@ private theorem lhsRealOracle_bad_hash_zero (P : DecodablePairingGroupFamily) (d
     (lhsRealOracle P desc d m idLen gs sk (true, payload) st).toOuterMeasure
         {x : List Bool × LHSRealState P desc | x.2.collided = true} = 0 := by
   refine Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun x hx => ?_
-  dsimp only [lhsRealOracle] at hx
-  simp only [↓reduceIte] at hx
-  cases hdec : lhsHashReqDecoder.decode payload with
-  | none =>
-    supp_cases hx [hdec]
-    simp [hcF]
-  | some p =>
-    simp only [hdec] at hx
-    split_ifs at hx
-    · supp_cases hx with ⟨⟨_, st1⟩, h1, rfl⟩
-      simp [(lhsRealHashStep_collided P desc true p.1 p.2 st h1).1, hcF]
-    · supp_cases hx
-      simp [hcF]
+  rcases lhsRealOracleStep_support_cases false P desc d m idLen gs sk (true, payload) st hx with
+    h | ⟨fid, j, _, _, _, h1⟩ | ⟨hab, -⟩ | ⟨_, _, _, _, hq, -⟩
+  · simp [h, hcF]
+  · simp [(lhsRealHashStep_collided P desc true fid j st h1).1, hcF]
+  · cases hab
+  · cases hq
 
 private theorem lhsRealOracle_bad_step_le (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
     (d m idLen : ℕ) (gs : Fin d → P.G₀.Carrier desc) (sk : ZMod (P.G₀.order desc)) :
@@ -605,43 +622,25 @@ private theorem lhsRealOracle_seenIds_grow (P : DecodablePairingGroupFamily) (de
       ∀ x ∈ (lhsRealOracle P desc d m idLen gs sk q st).support, ¬x.2.collided = true →
         x.2.seenIds.length ≤ st.seenIds.length + 1 := by
   intro q st _ x hx _
-  dsimp only [lhsRealOracle] at hx
-  rcases hq : q.1 with _ | _
-  · simp only [hq, Bool.false_eq_true, ↓reduceIte] at hx
-    cases hdec : lhsSignReqDecoder.decode q.2 with
-    | none =>
-      supp_cases hx [hdec]
+  rcases lhsRealOracleStep_support_cases false P desc d m idLen gs sk q st hx with
+    h | ⟨fid, j, _, _, _, h1⟩ | ⟨hab, -⟩ | ⟨_, fid, _, _, _, _, _, h1, heq⟩
+  · rw [h]
+    exact Nat.le_add_right _ _
+  · rcases (lhsRealHashStep_collided P desc true fid j st h1).2 with h | ⟨_, h⟩
+    · rw [h]
       exact Nat.le_add_right _ _
-    | some basis =>
-      simp only [hdec] at hx
-      split_ifs at hx with hval
-      · supp_cases hx with ⟨fid, _, ⟨_, st1⟩, h1, rfl⟩
-        have hfill := (lhsRealFillTags_collided_seenIds P desc false fid _ _ h1).2
-        dsimp only [lhsInsertSeen]
-        rcases hfill with hsame | ⟨_, hcons⟩
-        · rw [hsame]
-          split_ifs <;> simp
-        · rw [hcons]
-          have hmem : (fid :: st.seenIds).any (· == fid) = true := by simp
-          simp [hmem]
-      · supp_cases hx
-        exact Nat.le_add_right _ _
-  · simp only [hq, ↓reduceIte] at hx
-    cases hdec : lhsHashReqDecoder.decode q.2 with
-    | none =>
-      supp_cases hx [hdec]
-      exact Nat.le_add_right _ _
-    | some p =>
-      simp only [hdec] at hx
-      split_ifs at hx with hlt
-      · supp_cases hx with ⟨⟨_, st1⟩, h1, rfl⟩
-        rcases (lhsRealHashStep_collided P desc true p.1 p.2 st h1).2 with h | ⟨_, h⟩
-        · rw [h]
-          exact Nat.le_add_right _ _
-        · rw [h]
-          simp
-      · supp_cases hx
-        exact Nat.le_add_right _ _
+    · rw [h]
+      simp
+  · cases hab
+  · rw [heq]
+    have hfill := (lhsRealFillTags_collided_seenIds P desc false fid _ _ h1).2
+    dsimp only [lhsInsertSeen]
+    rcases hfill with hsame | ⟨_, hcons⟩
+    · rw [hsame]
+      split_ifs <;> simp
+    · rw [hcons]
+      have hmem : (fid :: st.seenIds).any (· == fid) = true := by simp
+      simp [hmem]
 
 private theorem succProbability_lhsNoColl_le_clean (P : DecodablePairingGroupFamily)
     (desc : P.G₀.Desc) (d m idLen : ℕ) (adversary : LHSAdversary) (n : ℕ)
@@ -790,6 +789,19 @@ theorem lhsRealInv_init (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc) (
     LHSRealInv P desc d m (lhsRealInit P desc) :=
   ⟨⟨List.nodup_nil, fun _ h => absurd h List.not_mem_nil, fun _ h => absurd h List.not_mem_nil⟩,
     List.nodup_nil, fun _ h => absurd h List.not_mem_nil, fun _ h => absurd h List.not_mem_nil⟩
+
+/-- If `fid` does not appear in `st.signedTable`, every hash entry for `fid` was allocated by a
+direct `Hash` query rather than `Sign`. -/
+theorem LHSRealInv.fromHash_of_not_signed {P : DecodablePairingGroupFamily} {desc : P.G₀.Desc}
+    {d m : ℕ} {st : LHSRealState P desc} (hinv : LHSRealInv P desc d m st) {fid : List Bool}
+    (hnone : (st.signedTable.filter fun p => decide (p.1 = fid)).isEmpty = true) :
+    ∀ e ∈ st.hashTable, e.fid = fid → e.fromHash = true := fun e he hfid => by
+  cases hfrom : e.fromHash with
+  | true => rfl
+  | false =>
+    obtain ⟨p, hp, hpe⟩ := hinv.hashFromSigned e he hfrom
+    exact absurd (List.isEmpty_iff.mp hnone ▸
+      List.mem_filter.mpr ⟨hp, decide_eq_true (hpe.trans hfid)⟩) List.not_mem_nil
 
 /-- Idempotence of `lhsInsertSeen`. -/
 theorem lhsInsertSeen_idem (fid : List Bool) (seen : List (List Bool)) :
@@ -1059,41 +1071,22 @@ theorem lhsNoCollOracle_preserves_inv (P : DecodablePairingGroupFamily)
       ∀ a st', (a, st') ∈ (lhsNoCollOracle P desc d m idLen gs sk q st).support →
         LHSRealInv P desc d m st' := by
   intro q st hinv a st' hmem
-  dsimp only [lhsNoCollOracle] at hmem
-  rcases hc : st.collided with _ | _
-  · simp only [hc, Bool.false_eq_true, ↓reduceIte] at hmem
-    rcases hq : q.1 with _ | _
-    · simp only [hq, Bool.false_eq_true, ↓reduceIte] at hmem
-      cases hdec : lhsSignReqDecoder.decode q.2 with
-      | none =>
-        supp_cases hmem [hdec]
-        exact hinv
-      | some basis =>
-        simp only [hdec] at hmem
-        by_cases hval : isValidBasis d m basis = true
-        · supp_cases hmem [hval] with ⟨fid, _, ⟨_, _, rfl⟩ | ⟨hseen, ⟨hs, st1⟩, h1, _, rfl⟩⟩
-          · exact ⟨⟨hinv.hashInv.nodup, hinv.hashInv.idx_lt, hinv.hashInv.fid_mem⟩,
-              hinv.signedNodup,
-              fun p hp => ⟨(hinv.signedSpec p hp).validBasis, (hinv.signedSpec p hp).fid_mem,
-                (hinv.signedSpec p hp).hasTag⟩,
-              hinv.hashFromSigned⟩
-          · exact lhsNoCollOracle_sign_preserves_inv P desc d m fid basis st hinv hval
-              (Bool.eq_false_iff.mpr hseen) h1
-        · supp_cases hmem [hval]
-          exact hinv
-    · simp only [hq, ↓reduceIte] at hmem
-      cases hdec : lhsHashReqDecoder.decode q.2 with
-      | none =>
-        supp_cases hmem [hdec]
-        exact hinv
-      | some p =>
-        simp only [hdec] at hmem
-        split_ifs at hmem with hlt
-        · supp_cases hmem with ⟨⟨h, st1⟩, h1, _, rfl⟩
-          exact lhsNoCollOracle_hash_preserves_inv P desc d m p.1 p.2 hlt st hinv h1
-        · supp_cases hmem
-          exact hinv
-  · supp_cases hmem [hc]
-    exact hinv
+  rcases lhsRealOracleStep_support_cases true P desc d m idLen gs sk q st hmem with
+    h | ⟨fid, j, _, _, hlt, h1⟩ | ⟨_, heq⟩ |
+    ⟨basis, fid, _, _, _, hval, hseen, h1, heq⟩
+  · dsimp only at h
+    exact h ▸ hinv
+  · exact lhsNoCollOracle_hash_preserves_inv P desc d m fid j hlt st hinv h1
+  · dsimp only at heq
+    rw [heq]
+    exact ⟨⟨hinv.hashInv.nodup, hinv.hashInv.idx_lt, hinv.hashInv.fid_mem⟩,
+      hinv.signedNodup,
+      fun p hp => ⟨(hinv.signedSpec p hp).validBasis, (hinv.signedSpec p hp).fid_mem,
+        (hinv.signedSpec p hp).hasTag⟩,
+      hinv.hashFromSigned⟩
+  · dsimp only at heq
+    rw [heq]
+    exact lhsNoCollOracle_sign_preserves_inv P desc d m fid basis st hinv hval
+      (hseen.resolve_left (by decide)) h1
 
 end Cslib.Crypto.LinearHomomorphicSig

@@ -84,7 +84,7 @@ variable (generator : List Bool → List Bool) (binBits ballBits : ℕ → ℕ)
 by the parity of bin `x` XORed with the first bit of the reply to `padTo n x`, and any other
 request by `[]`, without a query. -/
 private noncomputable def paddingHandler (n : ℕ) (msk : SmallDomainKey)
-    (request : Unit × List Bool) : WordOracleComp Unit (List Bool) :=
+    (request : Unit × List Bool) : FunctionOracleComp Unit (List Bool) :=
   if (smallDomainPRF generator binBits ballBits).valid n request.2 then
     (fun head => [binParity generator binBits ballBits n msk.puncturable msk.offset
         (binaryValue request.2) ^^ head.headD false]) <$>
@@ -235,22 +235,22 @@ private theorem eval_prfIdealGame_paddingReduction (adversary : OracleDistinguis
     binParity generator binBits ballBits (m + 1) msk.puncturable msk.offset (binaryValue x.val)
     with hc_def
   set answer : ({x : List Bool // valid x = true} → BitString 1) → PMF Bool := fun table =>
-    ProbComp.eval ((adversary (m + 1) []).run ((validCodec valid 1).wordOracle
+    ProbComp.eval ((adversary (m + 1) []).run ((validCodec valid 1).functionOracle
       fun q => (pure (table q) : ProbComp (BitString 1)))) with hanswer_def
   have horacle (msk : SmallDomainKey) (table : BitString (m + 1) → BitString (m + 1)) :
       (fun request => (pure (paddingAnswer generator binBits ballBits (m + 1) msk
         (randomFunctionOracle (m + 1) table) request) : ProbComp (List Bool))) =
-      (validCodec valid 1).wordOracle fun q =>
+      (validCodec valid 1).functionOracle fun q =>
         (pure fun (_ : Fin 1) => c msk q ^^ table (g q) 0 : ProbComp (BitString 1)) := by
     funext request
     by_cases hvalid : valid request.2 = true
     · have hlen := hlength ⟨request.2, hvalid⟩
-      simp only [paddingAnswer, ← hvalid_def, hvalid, ↓reduceIte, OracleCodec.wordOracle,
+      simp only [paddingAnswer, ← hvalid_def, hvalid, ↓reduceIte, OracleCodec.functionOracle,
         validCodec, ↓reduceDIte, map_pure, randomFunctionOracle, hlen, List.ofFn_succ,
         List.headD_cons, hc_def, hg_def]
       rfl
     · simp only [paddingAnswer, ← hvalid_def, hvalid, Bool.false_eq_true, ↓reduceIte,
-        OracleCodec.wordOracle, validCodec, ↓reduceDIte]
+        OracleCodec.functionOracle, validCodec, ↓reduceDIte]
   have hideal : ProbComp.eval (prfIdealGameOn (smallDomainPRF generator binBits ballBits).valid
       (smallDomainPRF generator binBits ballBits).outLen adversary (m + 1)) =
       (PMF.uniformOfFintype ({x : List Bool // valid x = true} → BitString 1)).bind answer := by

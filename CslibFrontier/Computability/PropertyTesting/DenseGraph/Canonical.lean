@@ -463,15 +463,14 @@ private theorem mem_support_answer_forward [Nonempty (Fin n)] {c : Cache (Fin n)
     (hc : CacheValid c) {u x : Fin n} {c' : Cache (Fin n)}
     (h : (x, c') ∈ (answer (.forward u) c).support) :
     CacheValid c' ∧ (u, x) ∈ c' ∧ (∀ e ∈ c, e ∈ c') ∧ c'.length ≤ c.length + 1 := by
-  dsimp [answer] at h
   cases hu : c.lookup u with
   | some y =>
-    rw [hu, PMF.mem_support_pure_iff] at h
+    rw [answer_forward_of_some hu, PMF.mem_support_pure_iff] at h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
     exact ⟨hc, mem_of_lookup_eq_some hu, fun e he => he, by omega⟩
   | none =>
     have hne := hc.1.unusedRange_nonempty hu
-    rw [hu, dite_eq_left hne, PMF.mem_support_map_iff] at h
+    rw [answer_forward_of_none hu, dite_eq_left hne, PMF.mem_support_map_iff] at h
     obtain ⟨y, hy, heq⟩ := h
     rw [PMF.mem_support_uniformOfFinset_iff, mem_unusedRange_iff] at hy
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
@@ -499,7 +498,7 @@ private theorem answer_bind_complete_posCache [NeZero n] {c : Cache (Fin n)} (hc
     (answer (.forward u) c).bind (fun p => complete (posCache p.2)) = complete (posCache c) := by
   cases hu : c.lookup u with
   | some y =>
-    simp only [answer, hu, PMF.pure_bind]
+    rw [answer_forward_of_some hu, PMF.pure_bind]
   | none =>
     have hne := hc.1.unusedRange_nonempty hu
     have hlen : c.length < n := by
@@ -509,8 +508,9 @@ private theorem answer_bind_complete_posCache [NeZero n] {c : Cache (Fin n)} (hc
     have hk := lookup_posCache_eq_none hlen
     have h := answer_bind_complete (.forward ⟨c.length % n, Nat.mod_lt _ (NeZero.pos n)⟩)
       (posCache c) (isPartialBijection_posCache hc)
-    rw [← h]
-    simp only [answer, hu, hk, unusedRange_posCache, dite_eq_left hne, PMF.bind_map]
+    rw [← h, answer_forward_of_none hu, answer_forward_of_none hk,
+      dite_eq_left hne]
+    simp only [unusedRange_posCache, dite_eq_left hne, PMF.bind_map]
     rfl
 
 end Lazy

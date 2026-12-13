@@ -125,7 +125,9 @@ theorem eventually_card_mul_sq_le_ncard (hSK : DenseRectangleFree S K) :
       (n * Real.log q - Real.log (S n).ncard)) =o[atTop] fun n => (n : ℝ) :=
     ((isLittleO_const_id_atTop _).natCast_atTop.add (hSK.isLittleO_log.const_mul_left 2)).add
       hSK.isLittleO_deficit
-  filter_upwards [hlog.eventually_le_mul (show 0 < Real.log q / 2 by positivity),
+  filter_upwards [
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul hlog
+      (show 0 < Real.log q / 2 by positivity),
     hSK.eventually_rectangleFree, eventually_ge_atTop 1] with n hn hfreen hn1
   have hKpos : (0 : ℝ) < K n := Nat.cast_pos.2 hfreen.pos
   have hlogK : 0 ≤ Real.log (K n) := Real.log_nonneg (Nat.one_le_cast.2 hfreen.pos)

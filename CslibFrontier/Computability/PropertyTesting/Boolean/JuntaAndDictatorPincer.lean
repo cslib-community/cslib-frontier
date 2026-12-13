@@ -25,7 +25,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 import CslibFrontier.Foundations.BooleanAnalysis.FriedgutJunta
 import CslibFrontier.Foundations.BooleanAnalysis.Linearity
 import CslibFrontier.Foundations.BooleanAnalysis.Variance
-import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Data.Finset.ExpectResample
 import CslibFrontier.Foundations.Data.Fintype.AgreeOn
 import CslibFrontier.Probability.BitString.Rademacher
 import CslibFrontier.Tactic.LinarithCast
@@ -1118,23 +1118,9 @@ private theorem cg_expect_flip_eq_infl {n k : ℕ} (hkn : k + 1 ≤ n) (i₀ : F
   let emb : Fin k ↪ Fin n :=
     ⟨fun j => ⟨(i₀.succAbove j).val, lt_of_lt_of_le (i₀.succAbove j).isLt hkn⟩,
       fun _ _ h => i₀.succAbove_right_injective (Fin.ext (by simpa using congrArg Fin.val h))⟩
-  let e : {l : Fin n // l ∈ univ.map emb} ≃ Fin k :=
-    { toFun := fun l => (mem_map.1 l.property).choose
-      invFun := fun j => ⟨emb j, mem_map.2 ⟨j, mem_univ j, rfl⟩⟩
-      left_inv := fun ⟨l, hl⟩ => Subtype.ext (mem_map.1 hl).choose_spec.2
-      right_inv := fun j =>
-        emb.injective (mem_map.1 (mem_map.2 ⟨j, mem_univ j, rfl⟩)).choose_spec.2 }
-  have hrew (x : BitString n) :
-      cgDrop i₀ (cgProj hkn x) = fun j => x (e.symm j).val := rfl
-  simp only [hrew]
-  rw [Fintype.expect_restrict_coordinates (p := (· ∈ univ.map emb))
-    (fun y : {l : Fin n // l ∈ univ.map emb} → Bool =>
-      if f (Fin.insertNth i₀ false (fun j => y (e.symm j))) ≠
-        f (Fin.insertNth i₀ true (fun j => y (e.symm j))) then (1 : ℝ) else 0)]
-  convert Fintype.expect_comp_arrowCongr e
+  exact Fintype.expect_comp_embedding emb
     (fun z => if f (Fin.insertNth i₀ false z) ≠ f (Fin.insertNth i₀ true z)
       then (1 : ℝ) else 0)
-  rfl
 
 private theorem cg_far_of_infl {n k : ℕ} (hkn : k + 1 ≤ n) (f : BitString (k + 1) → Bool)
     (hinf : ∀ i₀ : Fin (k + 1), (1 / 3 : ℝ) ≤ cgInfl i₀ f) :

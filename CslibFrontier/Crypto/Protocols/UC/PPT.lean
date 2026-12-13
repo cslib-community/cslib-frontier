@@ -164,7 +164,7 @@ typed reply and updated state. -/
     (M : ℕ → Finset (Fin n) → Machine I E)
     (iI : WordInterface I) (iE : WordInterface E) (codec : StateCodec M)
     (p : PPTParam n) (request : iE.Channel × List Bool) (state : List Bool) :
-    WordOracleComp iI.Channel (List Bool × List Bool) :=
+    FunctionOracleComp iI.Channel (List Bool × List Bool) :=
   let q := iE.decodeQuery request.1 request.2
   (fun result => (iE.reply q result.1, (codec p.secParam p.corrupted).enc result.2)) <$>
     ProbOracleComp.lowerWith iI p.replyBound
@@ -365,7 +365,7 @@ already-encoded machine state `state`. -/
     (Z : Environment n In Out AdvQ AdvR)
     (param : EnvParam → PPTParam n) (envParam : EnvParam → EnvParam)
     (e : EnvParam) (state : List Bool) :
-    WordOracleComp iI.Channel (Bool × List Bool) :=
+    FunctionOracleComp iI.Channel (Bool × List Bool) :=
   let iE := WordInterface.exec party adv
   let ep := envParam e
   (OracleComp.interpret
@@ -385,7 +385,7 @@ interpreting the lowered environment through `wordHandle`. -/
     (adv : WordPort AdvQ AdvR) (codec : StateCodec M)
     (Z : Environment n In Out AdvQ AdvR)
     (param : EnvParam → PPTParam n) (envParam : EnvParam → EnvParam) (e : EnvParam) :
-    WordOracleComp iI.Channel Bool := do
+    FunctionOracleComp iI.Channel Bool := do
   let p := param e
   let s0 ← ProbOracleComp.sample
     ((codec p.secParam p.corrupted).enc <$> (M p.secParam p.corrupted).init)
@@ -544,7 +544,7 @@ theorem IdealFunctionality.IsPPT.toProtocol {n : ℕ} {In Out BackQ BackR : Type
         (encHandlerCall (encPPTParam n) (encFinite iP.Channel) encBits)
         (encProd encBits encBits) := by realize_ppt [encHandlerCall]
     let branch : iP.Channel → PPTParam n × (iP.Channel × List Bool) × List Bool →
-        WordOracleComp WordInterface.empty.Channel (List Bool × List Bool) := fun c x =>
+        FunctionOracleComp WordInterface.empty.Channel (List Bool × List Bool) := fun c x =>
       match c with
       | .inl () => ProbOracleComp.sample
           (IdealFunctionality.wordStep party cert.stateCodec

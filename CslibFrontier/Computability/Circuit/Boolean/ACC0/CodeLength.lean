@@ -11,12 +11,13 @@ public import CslibFrontier.Computability.Circuit.Boolean.ACC0.UniversalSimulati
 public import CslibFrontier.Computability.Circuit.Boolean.ModGates
 public import CslibFrontier.Computability.Circuit.Boolean.Multiplicity
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
+public import CslibFrontier.Computability.Circuit.FanIn
 public import CslibFrontier.Computability.Circuit.MapLines
 import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
+import CslibFrontier.Computability.Circuit.Encoding.MapOp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Fintype.Fin
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 
@@ -51,8 +52,11 @@ and quasi-polynomial for quasi-polynomial size (`Unbounded.exists_hardwirePrefix
   `Cslib.Circuits.Boolean.Unbounded.depth_modCircuit_le`,
   `Cslib.Circuits.Boolean.Unbounded.arity_lines_modCircuit_le`: the function, the size and the depth
   bound are kept, and every fan-in is at most `q * (n + s)`.
-* `Cslib.Circuits.Boolean.Unbounded.length_encCode_le_of_arity_le`: the code length of a circuit of
-  bounded fan-in.
+* `Cslib.Circuits.Boolean.Unbounded.length_encCode_le_of_arity_le`,
+  `Cslib.Circuits.Boolean.Unbounded.length_encCode_le_of_totalFanIn`,
+  `Cslib.Circuits.Boolean.Unbounded.length_encExtCircuit_le_of_fanInAtMost`,
+  `Cslib.Circuits.Boolean.Unbounded.length_encCircuit_le_of_fanInAtMost`: code and circuit encoding
+  length bounds from bounded fan-in or total fan-in.
 * `Cslib.Circuits.Boolean.Unbounded.exists_length_encCode_le`: every `AC⁰[q]` circuit has an
   equivalent one of the same size, no larger depth and polynomial code length.
 * `Cslib.Circuits.Boolean.Unbounded.exists_hardwirePrefix_code_le_of_circuit`,
@@ -255,6 +259,60 @@ theorem length_encCode_le_of_arity_le (c : Circuit extSignature n m) {F : ℕ}
     nlinarith [Nat.mul_le_mul_left c.size hP]
   have hm : m * (2 * L + 1) ≤ 2 * (m * P) := by nlinarith [Nat.mul_le_mul_left m hLP]
   nlinarith
+
+/-- The code of a circuit over `extSignature` has length bounded in terms of its size, output
+count, and total fan-in. -/
+theorem length_encCode_le_of_totalFanIn (c : Circuit extSignature n m) :
+    (Circuit.encCode encExtOp c.code).length ≤
+      32 * (c.size + m + 1) * (c.totalFanIn + 1) * (n + c.size + 2) := by
+  have h := length_encCode_le_of_arity_le c (Program.fanInAtMost_iff.1 c.fanInAtMost_totalFanIn)
+  have hcomm : 32 * (c.totalFanIn + 1) * (n + c.size + 1) * (c.size + m + 1) =
+      32 * (c.size + m + 1) * (c.totalFanIn + 1) * (n + c.size + 1) := by
+    ac_rfl
+  exact (h.trans_eq hcomm).trans (Nat.mul_le_mul_left _ (by omega))
+
+/-- Canonical encoding length of a single-output `extSignature` circuit with bounded fan-in. -/
+theorem length_encExtCircuit_le_of_fanInAtMost {K : ℕ} (c : Circuit extSignature n 1)
+    (hfan : c.FanInAtMost K) :
+    (encExtCircuit 1 ⟨n, c⟩).length ≤
+      2 * n + 1 + 32 * (K + 1) * (n + c.size + 1) * (c.size + 2) := by
+  have h := length_encCode_le_of_arity_le c (Program.fanInAtMost_iff.1 hfan)
+  have h' : (Circuit.encCode encExtOp c.code).length ≤
+      32 * (K + 1) * (n + c.size + 1) * (c.size + 2) := by
+    simpa only [show c.size + 1 + 1 = c.size + 2 by omega] using h
+  have hpair : (encExtCircuit 1 ⟨n, c⟩).length =
+      2 * n + 1 + (Circuit.encCode encExtOp c.code).length := by
+    rw [encExtCircuit, Circuit.encCircuit_apply]
+    enc_len
+  omega
+
+/-- Canonical encoding length of a single-output `Unbounded.signature` circuit with bounded
+fan-in. -/
+theorem length_encCircuit_le_of_fanInAtMost {K : ℕ} (c : Circuit signature n 1)
+    (hfan : c.FanInAtMost K) :
+    (encCircuit 1 ⟨n, c⟩).length ≤
+      2 * n + 1 + 32 * (K + 1) * (n + c.size + 1) * (c.size + 2) := by
+  have hop (op : Op) : (encOp op).length ≤ (encExtOp (toExt op)).length := by
+    change (encOp op).length ≤ (encExtOp (ExtOp.ac op)).length
+    cases op <;> enc_len [encOp, encExtOp, Function.Embedding.coeFn_mk, Op.toNat, ExtOp.toNat]
+  have hle_ext : (encCircuit 1 ⟨n, c⟩).length ≤ (encExtCircuit 1 ⟨n, c.mapOp toExt⟩).length := by
+    simp only [encCircuit, encExtCircuit, Circuit.encCircuit_apply, Circuit.code_mapOp,
+      Circuit.encCode, length_encProd, length_encList, List.map_map]
+    have hsum := List.sum_le_sum (l := c.code.1) fun g _ =>
+      show 2 * (2 * (encOp g.1).length + 1 + (g.2.map fun a => 2 * (encNat a).length + 1).sum) + 1 ≤
+        2 * (2 * (encExtOp (toExt g.1)).length + 1 +
+          (g.2.map fun a => 2 * (encNat a).length + 1).sum) + 1 by
+      have := hop g.1
+      omega
+    exact Nat.add_le_add_left
+      (Nat.add_le_add_right (Nat.add_le_add_right (Nat.mul_le_mul_left 2 hsum) 1) _) _
+  have hfan_ext : (c.mapOp toExt).FanInAtMost K := by
+    change (c.program.mapOp toExt).FanInAtMost K
+    rw [Program.fanInAtMost_iff]
+    intro k
+    rw [Program.lines_mapOp]
+    exact Program.fanInAtMost_iff.1 hfan k
+  exact hle_ext.trans (length_encExtCircuit_le_of_fanInAtMost (c.mapOp toExt) hfan_ext)
 
 /-- **Every `AC⁰[q]` circuit has a short code**, for `0 < q`: an equivalent circuit of the same size
 and no larger depth whose code has length at most `32 (q (n + s) + 1) (n + s + 1) (s + m + 1)` for

@@ -12,14 +12,9 @@ public import CslibFrontier.Foundations.Analysis.ODE.LinearLyapunov
 public import Mathlib.Analysis.Convex.Hull
 public import Mathlib.Analysis.Normed.Algebra.Spectrum
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
-import Mathlib.Analysis.CStarAlgebra.Matrix
-import Mathlib.Analysis.SpecificLimits.Basic
-import Mathlib.LinearAlgebra.Matrix.Charpoly.Coeff
 import Mathlib.LinearAlgebra.Matrix.Integer
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Module
-import Mathlib.Topology.Instances.Matrix
-import Mathlib.Topology.Order.IntermediateValue
 
 /-!
 # Schur-stable matrices and the Stein inequality
@@ -123,7 +118,7 @@ theorem dotProduct_mulVec_le_of_posSemidef_stein {Φ P : Matrix n n ℝ} {c : �
     (Φ *ᵥ x) ⬝ᵥ P *ᵥ (Φ *ᵥ x) ≤ c * (x ⬝ᵥ P *ᵥ x) := by
   have h0 := h.dotProduct_mulVec_nonneg x
   simp only [star_trivial, sub_mulVec, smul_mulVec, dotProduct_sub, dotProduct_smul,
-    smul_eq_mul, dotProduct_transpose_mul_mul_mulVec] at h0
+    smul_eq_mul, Cslib.ForMathlib.Matrix.dotProduct_transpose_mul_mul_mulVec] at h0
   linarith
 
 omit [DecidableEq n] in

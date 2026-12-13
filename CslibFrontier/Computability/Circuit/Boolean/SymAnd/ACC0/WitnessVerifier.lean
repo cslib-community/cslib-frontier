@@ -9,36 +9,20 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.SuccinctVerifier
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.SAT
+public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.FramedDecode
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.FineNondeterministicExponentialTime
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
-import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Decoding
-import CslibFrontier.Computability.Circuit.Encoding.Check
+import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.FastSATSimulation
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Circuit.Simps
-import CslibFrontier.Computability.Complexity.Classes.P.Finite
-import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
-import CslibFrontier.Foundations.Data.Nat.LogRpow
-import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 import CslibFrontier.Foundations.Data.Nat.Quasipolynomial
-import Mathlib.Algebra.Order.Floor.Semifield
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
-import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
-import Mathlib.Data.Set.Finite.List
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -58,10 +42,10 @@ describing `2 ^ q` clauses over `2 ^ r` variables in the interleaved address/sig
    `ACC⁰[m]` circuit has `q` inputs, `D.size + 3 * W.size + 17` gates, depth at most
    `D.depth + W.depth + 5`, and is unsatisfiable precisely when `W`'s truth table satisfies
    `toCNFExt m D` (`not_mem_SignatureCircuitSAT_badClauseExt_iff`).
-2. **Depth-capped certificate compilation (`decodeExtWitness`, `certificateCircuitExt`)**: decodes
-   a framed canonical circuit code at the start of a bit string to a valid depth-`≤ d` witness
-   circuit `W` (rejecting non-canonical or malformed codes and circuits exceeding depth `d` by
-   emitting the always-satisfiable constant-`true` circuit), with a native polynomial-time
+2. **Depth-capped certificate compilation (`certificateCircuitExt`)**: decodes a framed canonical
+   circuit code at the start of a bit string (`Unbounded.decodeExtCircuit`) to a valid depth-`≤ d`
+   witness circuit `W` (rejecting non-canonical or malformed codes and circuits exceeding depth `d`
+   by emitting the always-satisfiable constant-`true` circuit), with a native polynomial-time
    compilation certificate (`computableInPolyTime_certificateCircuitExt`).
 3. **Subexponential-savings `NTIME` simulation (`smallACC0WitnessLanguage_mem_NTIME_of_acc0SAT`)**:
    combines `certificateCircuitExt` with Williams's `ACC⁰-SAT` algorithm (`exists_acc0SAT_decider`,
@@ -104,9 +88,8 @@ Wigderson.
   decoders `D (x, e)` with check circuits `C₁ (x, e)`, for a certificate `e` of quasi-polynomial
   length.
 * `Cslib.Circuits.Boolean.SymAnd.badClauseExt`: constant-depth `ACC⁰[m]` bad-clause verifier.
-* `Cslib.Circuits.Boolean.SymAnd.decodeExtWitness`,
-  `Cslib.Circuits.Boolean.SymAnd.certificateCircuitExt`: depth-capped witness decoder and total
-  verifier circuit compiler.
+* `Cslib.Circuits.Boolean.SymAnd.certificateCircuitExt`: total depth-capped verifier circuit
+  compiler backed by `Unbounded.decodeExtCircuit`.
 * `Cslib.Circuits.Boolean.SymAnd.smallACC0WitnessLanguage`: language of inputs whose succinct
   3-CNF admits a small constant-depth `ACC⁰[m]` satisfying witness circuit.
 * `Cslib.Circuits.Boolean.SymAnd.checkedACC0WitnessLanguage`: the checked-decoder variant, where
@@ -120,9 +103,8 @@ Wigderson.
   `Cslib.Circuits.Boolean.SymAnd.not_mem_SignatureCircuitSAT_badClauseExt_iff`: size, depth, and
   correctness of `badClauseExt`.
 * `Cslib.Circuits.Boolean.SymAnd.exists_cert_not_mem_SignatureCircuitSAT_iff`,
-  `Cslib.Circuits.Boolean.SymAnd.computableInPolyTime_decodeExtWitness`,
   `Cslib.Circuits.Boolean.SymAnd.computableInPolyTime_certificateCircuitExt`: witness equivalence
-  and native polynomial-time decoding and compilation.
+  and native polynomial-time compilation.
 * `Cslib.Circuits.Boolean.SymAnd.smallACC0WitnessLanguage_mem_NTIME_of_acc0SAT`: unconditional
   `NTIME(⌊2 ^ (n - c₀ * n ^ δ)⌋₊)` upper bound via `exists_acc0SAT_decider`.
 * `Cslib.Circuits.Boolean.SymAnd.exists_hard_acc0Witness_of_quasilinear_reduction`: witness-circuit
@@ -145,7 +127,7 @@ public section
 
 namespace Cslib.Circuits.Boolean.SymAnd
 
-open Turing.MultiTapeTM Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity Cslib.Logic.PL Filter
+open Turing.MultiTapeTM Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity Cslib.Logic.PL
 
 /-! ### 1. Succinct 3-CNF over `Unbounded.extSignature` and `badClauseExt` -/
 
@@ -262,78 +244,6 @@ end BadClause
 
 section CertDecode
 
-private theorem extArity_eq (op : Unbounded.ExtOp) :
-    Unbounded.extSignature.Arity op = if op.toNat = 0 then 1 else (op.toNat - 1) / 3 := by
-  rcases op with (_ | m | m) | m
-  · rfl
-  · simp [Unbounded.ExtOp.arity, Unbounded.Op.arity, Unbounded.ExtOp.toNat]
-  · simp [Unbounded.ExtOp.arity, Unbounded.Op.arity, Unbounded.ExtOp.toNat]; omega
-  · simp [Unbounded.ExtOp.arity, Unbounded.ExtOp.toNat]; omega
-
-private theorem computableInPolyTime_extArity :
-    ComputableInPolyTime Unbounded.extSignature.Arity Unbounded.encExtOp encNat := by
-  have h1 : ComputableInPolyTime (fun op : Unbounded.ExtOp =>
-      if op.toNat = 0 then 1 else (op.toNat - 1) / 3) Unbounded.encExtOp encNat := by
-    realize_ppt
-  exact h1.of_enc_eq fun op => congrArg encNat (extArity_eq op)
-
-/-- Decode a raw certificate bit string `w` into a valid `r`-input single-output `ACC⁰` witness
-circuit of depth at most `d`, reading the canonical framed code at the start of `w` via
-`undelimit w`. Returns `none` on non-canonical words, malformed codes, wrong output count,
-out-of-range wires, or depth `> d`. -/
-def decodeExtWitness (d r : ℕ) (w : List Bool) :
-    Option (Circuit Unbounded.extSignature r 1) :=
-  let u := undelimit w
-  let code := Unbounded.decExtCode.decode u
-  if Circuit.encCode Unbounded.encExtOp code = u then
-    match Circuit.ofCode (σ := Unbounded.extSignature) r 1 code with
-    | some W => if W.depth ≤ d then some W else none
-    | none => none
-  else none
-
-/-- Decoding a framed encoding of a valid depth-`≤ d` circuit recovers it regardless of trailing
-padding bits. -/
-theorem decodeExtWitness_delimit_append {d r : ℕ} (W : Circuit Unbounded.extSignature r 1)
-    (hdepth : W.depth ≤ d) (pad : List Bool) :
-    decodeExtWitness d r (delimit (Circuit.encCode Unbounded.encExtOp W.code) ++ pad) = some W := by
-  simp only [decodeExtWitness, undelimit_delimit_append, Unbounded.decExtCode.decode_enc,
-    ↓reduceIte, Circuit.ofCode_code, hdepth]
-
-/-- Decoding rejects a valid circuit whose depth exceeds the cap `d`. -/
-theorem decodeExtWitness_eq_none_of_depth_gt {d r : ℕ} (W : Circuit Unbounded.extSignature r 1)
-    (hdepth : d < W.depth) (pad : List Bool) :
-    decodeExtWitness d r (delimit (Circuit.encCode Unbounded.encExtOp W.code) ++ pad) = none := by
-  have hnot : ¬ W.depth ≤ d := Nat.not_le.mpr hdepth
-  simp only [decodeExtWitness, undelimit_delimit_append, Unbounded.decExtCode.decode_enc,
-    ↓reduceIte, Circuit.ofCode_code, hnot]
-
-/-- Decoding rejects the empty (non-canonical) certificate word. -/
-theorem decodeExtWitness_nil (d r : ℕ) : decodeExtWitness d r [] = none := by
-  unfold decodeExtWitness
-  dsimp only [undelimit]
-  split_ifs with h
-  · have := congrArg List.length h
-    simp [Circuit.encCode] at this
-  · rfl
-
-/-- Any circuit returned by `decodeExtWitness d r w` has depth at most `d` and canonical code
-length at most `w.length / 2`. -/
-theorem depth_and_codeLength_of_decodeExtWitness_eq_some {d r : ℕ} {w : List Bool}
-    {W : Circuit Unbounded.extSignature r 1} (h : decodeExtWitness d r w = some W) :
-    W.depth ≤ d ∧ 2 * (Circuit.encCode Unbounded.encExtOp W.code).length ≤ w.length := by
-  unfold decodeExtWitness at h
-  dsimp only at h
-  split_ifs at h with hcan
-  rcases hof : Circuit.ofCode (σ := Unbounded.extSignature) r 1
-      (Unbounded.decExtCode.decode (undelimit w)) with _ | W'
-  · simp [hof] at h
-  · simp only [hof] at h
-    split_ifs at h with hd
-    obtain rfl := Option.some.inj h
-    rw [Circuit.code_of_ofCode_eq_some hof, hcan]
-    have := length_undelimit_add_dropDelimited_le w
-    exact ⟨hd, by omega⟩
-
 /-- The constant `true` circuit is always satisfiable. -/
 private theorem constCircuit_true_mem_SignatureCircuitSAT (m q : ℕ) :
     ⟨q, Unbounded.constCircuit Unbounded.toExt true⟩ ∈
@@ -356,7 +266,7 @@ constant-`true` circuit so the verifier rejects `w`. -/
 def certificateCircuitExt {q r : ℕ}
     (D : Circuit Unbounded.extSignature q (3 * (r + 1))) (d : ℕ) (w : List Bool) :
     Circuit Unbounded.extSignature q 1 :=
-  match decodeExtWitness d r w with
+  match Unbounded.decodeExtCircuit d r 1 w with
   | some W => badClauseExt D W
   | none => Unbounded.constCircuit Unbounded.toExt true
 
@@ -365,10 +275,10 @@ theorem depth_certificateCircuitExt_le {q r : ℕ}
     (D : Circuit Unbounded.extSignature q (3 * (r + 1))) (d : ℕ) (w : List Bool) :
     (certificateCircuitExt D d w).depth ≤ D.depth + d + 5 := by
   unfold certificateCircuitExt
-  cases h : decodeExtWitness d r w with
+  cases h : Unbounded.decodeExtCircuit d r 1 w with
   | none => exact (Unbounded.depth_constCircuit_le true).trans (by omega)
   | some W =>
-    have hW := (depth_and_codeLength_of_decodeExtWitness_eq_some h).1
+    have hW := (Unbounded.depth_and_codeLength_of_decodeExtCircuit_eq_some h).1
     exact (depth_badClauseExt_le D W).trans (by omega)
 
 /-- `certificateCircuitExt D d w` is unsatisfiable iff `w` decodes to a depth-`≤ d` witness
@@ -377,11 +287,11 @@ theorem not_mem_SignatureCircuitSAT_certificateCircuitExt_iff {q r : ℕ} (m : �
     (D : Circuit Unbounded.extSignature q (3 * (r + 1))) (d : ℕ) (w : List Bool) :
     (⟨q, certificateCircuitExt D d w⟩ ∉
         SignatureCircuitSAT (Unbounded.extInterpretation (modGate m))) ↔
-      ∃ W : Circuit Unbounded.extSignature r 1, decodeExtWitness d r w = some W ∧
+      ∃ W : Circuit Unbounded.extSignature r 1, Unbounded.decodeExtCircuit d r 1 w = some W ∧
         (toCNFExt m D).eval
           (fun y => W.eval (Unbounded.extInterpretation (modGate m)) y 0) = true := by
   unfold certificateCircuitExt
-  cases h : decodeExtWitness d r w with
+  cases h : Unbounded.decodeExtCircuit d r 1 w with
   | none =>
     simp [constCircuit_true_mem_SignatureCircuitSAT]
   | some W =>
@@ -404,14 +314,14 @@ theorem exists_cert_not_mem_SignatureCircuitSAT_iff {q r : ℕ} (m : ℕ)
   · rintro ⟨w, hwlen, hunsat⟩
     obtain ⟨W, hdec, hsat⟩ :=
       (not_mem_SignatureCircuitSAT_certificateCircuitExt_iff m D d w).1 hunsat
-    obtain ⟨hdepth, hlen⟩ := depth_and_codeLength_of_decodeExtWitness_eq_some hdec
+    obtain ⟨hdepth, hlen⟩ := Unbounded.depth_and_codeLength_of_decodeExtCircuit_eq_some hdec
     exact ⟨W, hdepth, by omega, hsat⟩
   · rintro ⟨W, hdepth, hlen, hsat⟩
     set u := Circuit.encCode Unbounded.encExtOp W.code
     set w := delimit u ++ List.replicate (2 * L + 1 - (delimit u).length) false
     have hflen : (delimit u).length ≤ 2 * L + 1 := by enc_len
     refine ⟨w, ?_, (not_mem_SignatureCircuitSAT_certificateCircuitExt_iff m D d w).2
-      ⟨W, decodeExtWitness_delimit_append W hdepth _, hsat⟩⟩
+      ⟨W, Unbounded.decodeExtCircuit_delimit_append W hdepth _, hsat⟩⟩
     enc_len [w]
 
 /-- Raw code builder matching `(badClauseExt D W).code`. -/
@@ -446,13 +356,6 @@ private theorem code_badClauseExt {q r : ℕ}
     List.ofFn_succ, List.ofFn_zero, Fin.succ_zero_eq_one, Fin.succ_one_eq_two, haddr,
     Fin.val_zero, Fin.val_one, Fin.val_two]
 
-private theorem validRaw_iff {r : ℕ} (code : List (Unbounded.ExtOp × List ℕ) × List ℕ) :
-    (codeCheck Unbounded.extSignature r code.1 && decide (code.2.length = 1) &&
-        decide (code.2.getD 0 0 < r + code.1.length)) = true ↔
-      (Circuit.ofCode (σ := Unbounded.extSignature) r 1 code).isSome := by
-  rw [Circuit.isSome_ofCode_iff, Bool.and_eq_true, Bool.and_eq_true, codeCheck_eq_true_iff]
-  rcases code.2 with _ | ⟨a, _ | _⟩ <;> simp
-
 private theorem computableInPolyTime_badClauseExtCode :
     ComputableInPolyTime
       (fun p : (ℕ × ℕ) × ((List (Unbounded.ExtOp × List ℕ) × List ℕ) ×
@@ -462,71 +365,6 @@ private theorem computableInPolyTime_badClauseExtCode :
         (encProd (Circuit.encCode Unbounded.encExtOp) (Circuit.encCode Unbounded.encExtOp)))
       (Circuit.encCode Unbounded.encExtOp) := by
   realize_ppt [badClauseExtCode]
-
-/-- Decoding the certificate `w a` into a depth-`≤ d` witness circuit is computable in polynomial
-time. -/
-theorem computableInPolyTime_decodeExtWitness {α : Type} {enc : α ↪ List Bool}
-    {r : α → ℕ} {w : α → List Bool} (hr : ComputableInPolyTime r enc encUnary)
-    (hw : ComputableInPolyTime w enc encBits) (d : ℕ) :
-    ComputableInPolyTime
-      (fun a : α => (decodeExtWitness d (r a) (w a)).map
-        fun W => (⟨r a, W⟩ : Σ n, Circuit Unbounded.extSignature n 1))
-      enc (encSilentOption (Unbounded.encExtCircuit 1)) := by
-  let encC := Circuit.encCode Unbounded.encExtOp
-  let dec (a : α) := Unbounded.decExtCode.decode (undelimit (w a))
-  have hu : ComputableInPolyTime (fun a : α => undelimit (w a)) enc encBits :=
-    Internal.DecoderWords.undelimit_degree.computableInPolyTime.comp hw
-  have hcode : ComputableInPolyTime dec enc encC :=
-    Unbounded.decExtCode.computableInPolyTime.comp hu
-  have hck := Circuits.computableInPolyTime_codeCheck computableInPolyTime_extArity hr hcode.fst'
-  have hcan : ComputableInPolyTime
-      (fun a : α => decide (Circuit.encCode Unbounded.encExtOp (dec a) = undelimit (w a)))
-      enc encBool :=
-    ComputableInPolyTime.decide_eq' (hcode.of_enc_eq (encD := encBits) fun _ => rfl) hu
-  have hlen1 : ComputableInPolyTime (fun a : α => decide ((dec a).2.length = 1)) enc encBool := by
-    realize_ppt
-  have houtLt : ComputableInPolyTime
-      (fun a : α => decide ((dec a).2.getD 0 0 < r a + (dec a).1.length)) enc encBool :=
-    ComputableInPolyTime.binary_lt' (by realize_ppt) (by realize_ppt)
-  have hvalid := hcan.bool_and' ((hck.bool_and' hlen1).bool_and' houtLt)
-  let rawOpt (a : α) : Option (Σ n, Circuit Unbounded.extSignature n 1) :=
-    if Circuit.encCode Unbounded.encExtOp (dec a) = undelimit (w a) then
-      (Circuit.ofCode (σ := Unbounded.extSignature) (r a) 1 (dec a)).map fun W => ⟨r a, W⟩
-    else none
-  have hrawOpt : ComputableInPolyTime rawOpt enc (encSilentOption (Unbounded.encExtCircuit 1)) := by
-    have hcand := hvalid.ite
-      ((ComputableInPolyTime.optionSome (encProd encUnary encC)).comp (hr.prod hcode))
-      (.const none)
-    refine hcand.of_enc_eq fun a => ?_
-    dsimp only [rawOpt, Function.comp_apply]
-    by_cases hcanp : Circuit.encCode Unbounded.encExtOp (dec a) = undelimit (w a)
-    · have hval : (codeCheck Unbounded.extSignature (r a) (dec a).1 &&
-          decide ((dec a).2.length = 1) &&
-          decide ((dec a).2.getD 0 0 < r a + (dec a).1.length)) =
-          (Circuit.ofCode (σ := Unbounded.extSignature) (r a) 1 (dec a)).isSome :=
-        Bool.eq_iff_iff.mpr (validRaw_iff _)
-      simp only [hcanp, ↓reduceIte, decide_true, Bool.true_and, hval]
-      rcases hof : Circuit.ofCode (σ := Unbounded.extSignature) (r a) 1 (dec a) with _ | W
-      · simp
-      · simp [Unbounded.encExtCircuit, Circuit.encCircuit_apply,
-          Circuit.code_of_ofCode_eq_some hof, encC, dec]
-    · simp only [hcanp, ↓reduceIte, decide_false, Bool.false_and, Bool.false_eq_true,
-        encSilentOption_none]
-  have helim : ComputableInPolyTime
-      (fun a : α => (rawOpt a).elim none fun c => if decide (c.2.depth ≤ d) then some c else none)
-      enc (encSilentOption (Unbounded.encExtCircuit 1)) := by
-    have := computableInPolyTime_extCircuit_depth
-    realize_ppt
-  refine helim.of_enc_eq fun a => congrArg (encSilentOption (Unbounded.encExtCircuit 1)) ?_
-  dsimp only [rawOpt, decodeExtWitness, dec]
-  split_ifs with hcanp
-  · cases Circuit.ofCode (σ := Unbounded.extSignature) (r a) 1
-        (Unbounded.decExtCode.decode (undelimit (w a))) with
-    | none => rfl
-    | some W =>
-      simp only [Option.map_some, Option.elim_some, decide_eq_true_eq]
-      split_ifs <;> rfl
-  · rfl
 
 /-- The code of the constant-`true` circuit on `q a` inputs is polynomial-time computable. -/
 private theorem computableInPolyTime_constTrue_raw {α : Type} {enc : α ↪ List Bool}
@@ -540,19 +378,17 @@ private theorem computableInPolyTime_constTrue_raw {α : Type} {enc : α ↪ Lis
   simp only [hcodeConst]
   realize_ppt
 
-/-- The code of `badClauseExt (D a) W` is polynomial-time computable from `a` and `W`. -/
+/-- The code of `badClauseExt (D a) W` is polynomial-time computable from `a` and `W.code`. -/
 private theorem computableInPolyTime_badClauseExt_raw {α : Type} {enc : α ↪ List Bool}
     {q r : α → ℕ} (D : (a : α) → Circuit Unbounded.extSignature (q a) (3 * (r a + 1)))
     (hq : ComputableInPolyTime q enc encUnary) (hr : ComputableInPolyTime r enc encUnary)
     (hD : ComputableInPolyTime (fun a => (D a).code) enc (Circuit.encCode Unbounded.encExtOp)) :
     ComputableInPolyTime
-      (fun s : α × (Σ n, Circuit Unbounded.extSignature n 1) =>
-        (q s.1, badClauseExtCode (q s.1) (r s.1) (D s.1).code s.2.2.code))
-      (encProd enc (Unbounded.encExtCircuit 1))
+      (fun s : α × (List (Unbounded.ExtOp × List ℕ) × List ℕ) =>
+        (q s.1, badClauseExtCode (q s.1) (r s.1) (D s.1).code s.2))
+      (encProd enc (Circuit.encCode Unbounded.encExtOp))
       (encProd encUnary (Circuit.encCode Unbounded.encExtOp)) := by
   have := computableInPolyTime_badClauseExtCode
-  have := (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
-    Unbounded.encExtOp 1).snd'
   realize_ppt
 
 /-- Compiling `a ↦ ⟨q a, certificateCircuitExt (D a) d (w a)⟩` is computable in polynomial time
@@ -568,21 +404,17 @@ private theorem computableInPolyTime_certificateCircuitExt_of {α : Type} {enc :
       (fun a : α =>
         (⟨q a, certificateCircuitExt (D a) d (w a)⟩ : Σ n, Circuit Unbounded.extSignature n 1))
       enc (Unbounded.encExtCircuit 1) := by
-  let witnessOpt : α → Option (Σ n, Circuit Unbounded.extSignature n 1) :=
-    fun a => (decodeExtWitness d (r a) (w a)).map fun W => ⟨r a, W⟩
-  have hwitnessOpt : ComputableInPolyTime witnessOpt enc
-      (encSilentOption (Unbounded.encExtCircuit 1)) :=
-    computableInPolyTime_decodeExtWitness hr hw d
+  have hwitnessCode := Unbounded.computableInPolyTime_decodeExtCircuitCode hr (.const 1) hw d
   have hfinal : ComputableInPolyTime
-      (fun a : α => (witnessOpt a).elim
+      (fun a : α => ((Unbounded.decodeExtCircuit d (r a) 1 (w a)).map Circuit.code).elim
         (q a, (Unbounded.constCircuit Unbounded.toExt true : Circuit _ (q a) 1).code)
-        (fun c => (q a, badClauseExtCode (q a) (r a) (D a).code c.2.code)))
+        (fun c => (q a, badClauseExtCode (q a) (r a) (D a).code c)))
       enc (encProd encUnary (Circuit.encCode Unbounded.encExtOp)) :=
-    ComputableInPolyTime.optionElimWithInput hwitnessOpt (computableInPolyTime_constTrue_raw hq)
+    ComputableInPolyTime.optionElimWithInput hwitnessCode (computableInPolyTime_constTrue_raw hq)
       (computableInPolyTime_badClauseExt_raw D hq hr hD)
   refine hfinal.of_enc_eq fun a => ?_
-  dsimp only [witnessOpt, certificateCircuitExt]
-  cases decodeExtWitness d (r a) (w a) with
+  dsimp only [certificateCircuitExt]
+  cases Unbounded.decodeExtCircuit d (r a) 1 (w a) with
   | none =>
     simp only [Option.map_none, Option.elim_none, Unbounded.encExtCircuit, Circuit.encCircuit_apply]
   | some W =>
@@ -612,36 +444,6 @@ end CertDecode
 /-! ### 3. Input padding and asymptotic estimates -/
 
 section PadAndAsymptotics
-
-/-- Pad a single-output circuit on `q` inputs with unused dummy inputs up to `N ≥ q`. -/
-private def padTo {q : ℕ} (C : Circuit Unbounded.extSignature q 1) (N : ℕ) (h : q ≤ N) :
-    Circuit Unbounded.extSignature N 1 :=
-  C.comp (Circuit.wiring Unbounded.extSignature (Fin.castLE h))
-
-private theorem padTo_mem_SignatureCircuitSAT_iff {q : ℕ} (m : ℕ)
-    (C : Circuit Unbounded.extSignature q 1) (N : ℕ) (h : q ≤ N) :
-    (⟨N, padTo C N h⟩ ∈ SignatureCircuitSAT (Unbounded.extInterpretation (modGate m))) ↔
-      ⟨q, C⟩ ∈ SignatureCircuitSAT (Unbounded.extInterpretation (modGate m)) := by
-  simp only [mem_SignatureCircuitSAT, padTo, Circuit.eval_comp, Circuit.eval_wiring]
-  constructor
-  · rintro ⟨x, hx⟩
-    exact ⟨fun i => x (Fin.castLE h i), hx⟩
-  · rintro ⟨y, hy⟩
-    refine ⟨fun i => if hi : i.val < q then y ⟨i.val, hi⟩ else false, ?_⟩
-    have hfun : (fun i : Fin q =>
-        if hi : (Fin.castLE h i).val < q then y ⟨(Fin.castLE h i).val, hi⟩
-        else false) = y := by
-      funext i
-      simp [i.isLt]
-    simpa only [Function.comp_def, hfun] using hy
-
-private theorem code_padTo {q : ℕ} (C : Circuit Unbounded.extSignature q 1) (N : ℕ)
-    (h : q ≤ N) : (padTo C N h).code = Circuit.compCode N C.code ([], List.range q) := by
-  have hw : (Circuit.wiring Unbounded.extSignature (Fin.castLE h)).code =
-      ([], List.range q) := by
-    simpa using Circuit.code_wiring_eq_map (σ := Unbounded.extSignature)
-      (f := Fin.castLE h) (g := id) fun _ => rfl
-  simp only [padTo, Circuit.code_comp, hw]
 
 /-- The binary disjunction gate on two wires. -/
 private def orGate : Circuit Unbounded.extSignature 2 1 :=
@@ -674,14 +476,16 @@ private theorem code_orExt {n : ℕ} (A B : Circuit Unbounded.extSignature n 1) 
 private def checkedCircuit {q₁ q r : ℕ} (C₁ : Circuit Unbounded.extSignature q₁ 1)
     (D : Circuit Unbounded.extSignature q (3 * (r + 1))) (dW : ℕ) (w : List Bool) (N : ℕ)
     (h₁ : q₁ ≤ N) (h₂ : q ≤ N) : Circuit Unbounded.extSignature N 1 :=
-  orExt (padTo C₁ N h₁) (padTo (certificateCircuitExt D dW w) N h₂)
+  orExt (Unbounded.padTo C₁ N h₁) (Unbounded.padTo (certificateCircuitExt D dW w) N h₂)
 
 private theorem depth_checkedCircuit_le {q₁ q r : ℕ} (C₁ : Circuit Unbounded.extSignature q₁ 1)
     (D : Circuit Unbounded.extSignature q (3 * (r + 1))) (dW : ℕ) (w : List Bool) (N : ℕ)
     (h₁ : q₁ ≤ N) (h₂ : q ≤ N) :
     (checkedCircuit C₁ D dW w N h₁ h₂).depth ≤ max C₁.depth (D.depth + dW + 5) + 1 := by
   have := depth_certificateCircuitExt_le D dW w
-  circuit_bound [checkedCircuit, orExt, orGate, padTo]
+  have := Unbounded.depth_padTo_le C₁ N h₁
+  have := Unbounded.depth_padTo_le (certificateCircuitExt D dW w) N h₂
+  circuit_bound [checkedCircuit, orExt, orGate]
 
 private theorem checkedCircuit_not_mem_SignatureCircuitSAT_iff {q₁ q r : ℕ} (m : ℕ)
     (C₁ : Circuit Unbounded.extSignature q₁ 1)
@@ -692,17 +496,8 @@ private theorem checkedCircuit_not_mem_SignatureCircuitSAT_iff {q₁ q r : ℕ} 
       (⟨q₁, C₁⟩ ∉ SignatureCircuitSAT (Unbounded.extInterpretation (modGate m))) ∧
         ⟨q, certificateCircuitExt D dW w⟩ ∉
           SignatureCircuitSAT (Unbounded.extInterpretation (modGate m)) := by
-  simp only [checkedCircuit, orExt_mem_SignatureCircuitSAT_iff, padTo_mem_SignatureCircuitSAT_iff,
-    not_or]
-
-private theorem code_checkedCircuit {q₁ q r : ℕ} (C₁ : Circuit Unbounded.extSignature q₁ 1)
-    (D : Circuit Unbounded.extSignature q (3 * (r + 1))) (dW : ℕ) (w : List Bool) (N : ℕ)
-    (h₁ : q₁ ≤ N) (h₂ : q ≤ N) :
-    (checkedCircuit C₁ D dW w N h₁ h₂).code =
-      Circuit.compCode N orGate.code
-        (Circuit.appendCode N (Circuit.compCode N C₁.code ([], List.range q₁))
-          (Circuit.compCode N (certificateCircuitExt D dW w).code ([], List.range q))) := by
-  simp only [checkedCircuit, code_orExt, code_padTo]
+  simp only [checkedCircuit, orExt_mem_SignatureCircuitSAT_iff,
+    Unbounded.padTo_mem_SignatureCircuitSAT_iff, not_or]
 
 /-- Splitting the second component of a pair at a length computed in binary from the first is
 polynomial-time, since the length can be clamped to that of the second component. -/
@@ -756,21 +551,15 @@ private theorem computableInPolyTime_checkedPad {q₁ q r ℓ : List Bool → �
     (w := fun p : List Bool × List Bool => p.2.drop (ℓ p.1))
     (fun p : List Bool × List Bool => D (p.1, p.2.take (ℓ p.1)))
     (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) dW
-  have hcertCode : ComputableInPolyTime
+  have hC₁s : ComputableInPolyTime
       (fun p : List Bool × List Bool =>
-        (certificateCircuitExt (D (p.1, p.2.take (ℓ p.1))) dW (p.2.drop (ℓ p.1))).code)
-      encP (Circuit.encCode Unbounded.encExtOp) :=
-    (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
-      Unbounded.encExtOp 1).snd'.comp hcert
-  have hC₁c : ComputableInPolyTime
-      (fun p : List Bool × List Bool => (C₁ (p.1, p.2.take (ℓ p.1))).code) encP
-      (Circuit.encCode Unbounded.encExtOp) := by realize_ppt
-  have hrange (f : List Bool × List Bool → ℕ) (hf : ComputableInPolyTime f encP encUnary) :
-      ComputableInPolyTime
-        (fun p : List Bool × List Bool => (([] : List (Unbounded.ExtOp × List ℕ)),
-          List.range (f p))) encP (Circuit.encCode Unbounded.encExtOp) :=
-    (ComputableInPolyTime.const []).prod
-      ((ComputableInPolyTime.range.comp hf).reencodeList .unary_to_binary)
+        (⟨q₁ p.1, C₁ (p.1, p.2.take (ℓ p.1))⟩ : Σ n, Circuit Unbounded.extSignature n 1))
+      encP (Unbounded.encExtCircuit 1) :=
+    ((hq₁.comp (.fst _ _)).prod (by realize_ppt : ComputableInPolyTime
+      (fun p : List Bool × List Bool => (C₁ (p.1, p.2.take (ℓ p.1))).code)
+      encP (Circuit.encCode Unbounded.encExtOp))).of_enc_eq fun p => by
+        rw [Unbounded.encExtCircuit, Circuit.encCircuit_apply]
+        rfl
   have hq₁p : ComputableInPolyTime (fun p : List Bool × List Bool => q₁ p.1) encP encUnary :=
     hq₁.comp (.fst _ _)
   have hqp : ComputableInPolyTime (fun p : List Bool × List Bool => q p.1) encP encUnary :=
@@ -779,84 +568,20 @@ private theorem computableInPolyTime_checkedPad {q₁ q r ℓ : List Bool → �
       (fun p : List Bool × List Bool => max (max (q₁ p.1) (q p.1)) p.1.length) encP encUnary :=
     ComputableInPolyTime.unary_max' (ComputableInPolyTime.unary_max' hq₁p hqp)
       (((ComputableInPolyTime.encoding_length encBits).comp (.fst _ _)).of_enc_eq fun _ => rfl)
+  have hC₁Pad := Unbounded.computableInPolyTime_padTo
+    (fun p => (le_max_left _ _).trans (le_max_left _ _)) hC₁s hmax
+  have hcertPad := Unbounded.computableInPolyTime_padTo
+    (fun p => (le_max_right _ _).trans (le_max_left _ _)) hcert hmax
+  have hC₁PadCode := (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
+    Unbounded.encExtOp 1).snd'.comp hC₁Pad
+  have hcertPadCode := (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
+    Unbounded.encExtOp 1).snd'.comp hcertPad
   have hmaxBin := ComputableInPolyTime.unary_to_binary.comp hmax
   have hcode := Circuit.computableInPolyTime_compCode hmaxBin (.const orGate.code)
-    (Circuit.computableInPolyTime_appendCode hmaxBin
-      (Circuit.computableInPolyTime_compCode hmaxBin hC₁c (hrange _ hq₁p))
-      (Circuit.computableInPolyTime_compCode hmaxBin hcertCode (hrange _ hqp)))
+    (Circuit.computableInPolyTime_appendCode hmaxBin hC₁PadCode hcertPadCode)
   exact (hmax.prod hcode).of_enc_eq fun p => by
-    rw [Unbounded.encExtCircuit, Circuit.encCircuit_apply, checkedPad, code_checkedCircuit]
+    rw [Unbounded.encExtCircuit, Circuit.encCircuit_apply, checkedPad, checkedCircuit, code_orExt]
     rfl
-
-private theorem nthRoot_le_rpow_real {r_w : ℕ} (hr : 0 < r_w) (n : ℕ) :
-    (Nat.nthRoot r_w n : ℝ) ≤ (n : ℝ) ^ ((r_w : ℝ)⁻¹) := by
-  have hpow : (Nat.nthRoot r_w n : ℝ) ^ r_w ≤ (n : ℝ) := by
-    exact_mod_cast Nat.pow_nthRoot_le (n := r_w) (a := n) (Or.inl hr.ne')
-  calc (Nat.nthRoot r_w n : ℝ)
-      = ((Nat.nthRoot r_w n : ℝ) ^ r_w) ^ ((r_w : ℝ)⁻¹) := by
-        rw [← Real.rpow_natCast, ← Real.rpow_mul (Nat.cast_nonneg _),
-          mul_inv_cancel₀ (Nat.cast_ne_zero.mpr hr.ne'), Real.rpow_one]
-    _ ≤ (n : ℝ) ^ ((r_w : ℝ)⁻¹) :=
-        Real.rpow_le_rpow (pow_nonneg (Nat.cast_nonneg _) _) hpow (by positivity)
-
-/-- For `(r_w : ℝ)⁻¹ < ε`, any `C * (n + 1) ^ d * 2 ^ (d * Nat.nthRoot r_w n)` is eventually
-bounded by `2 ^ (n ^ ε)`. -/
-private theorem eventually_poly_mul_two_pow_nthRoot_le {r_w : ℕ} (hr : 0 < r_w) {ε : ℝ}
-    (hlt : (r_w : ℝ)⁻¹ < ε) (C d : ℕ) :
-    ∀ᶠ n : ℕ in atTop,
-      ((C * (n + 1) ^ d * 2 ^ (d * Nat.nthRoot r_w n) : ℕ) : ℝ) ≤
-        (2 : ℝ) ^ ((n : ℝ) ^ ε) := by
-  have hε : 0 < ε := lt_trans (by positivity) hlt
-  have hlog := Nat.eventually_mul_log_add_pow_le_rpow (b := 2) Nat.one_lt_two 1 1 1
-    (K := (2 * (C.size + d + 1) : ℝ)) (by positivity) hε
-  have hbound := eventually_mul_rpow_le_rpow hlt (2 * ((d : ℝ) + 1))
-  filter_upwards [hlog, hbound] with n hln hsn
-  have hnat : C * (n + 1) ^ d * 2 ^ (d * Nat.nthRoot r_w n) ≤
-      2 ^ (C.size + d * (Nat.log 2 (n + 1) + 1) + d * Nat.nthRoot r_w n) := by
-    rw [pow_add _ (C.size + _)]
-    exact Nat.mul_le_mul_right _ (Nat.mul_pow_succ_le_two_pow C d n)
-  have hcast : ((C * (n + 1) ^ d * 2 ^ (d * Nat.nthRoot r_w n) : ℕ) : ℝ) ≤
-      (2 : ℝ) ^ (((C.size + d * (Nat.log 2 (n + 1) + 1) + d * Nat.nthRoot r_w n : ℕ) : ℝ)) := by
-    rw [Real.rpow_natCast]
-    exact_mod_cast hnat
-  refine hcast.trans (Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_)
-  rw [pow_one] at hln
-  have hmul : 2 * ((d : ℝ) + 1) * (Nat.nthRoot r_w n : ℝ) ≤ (n : ℝ) ^ ε :=
-    (mul_le_mul_of_nonneg_left (nthRoot_le_rpow_real hr n) (by positivity)).trans hsn
-  cast_nlinarith
-
-/-- For `0 < ε < δ < 1`, `0 < c₀`, and `c : ℕ`, eventually:
-(a) `(n : ℝ) ^ ε ≤ (n : ℝ) - (c₀ / 2) * (n : ℝ) ^ δ`,
-(b) `c * (log₂(n + 2) + 1) ≤ (c₀ / 2) * (n : ℝ) ^ δ`, and
-(c) `1 ≤ (2 : ℝ) ^ ((n : ℝ) - (c₀ / 2) * (n : ℝ) ^ δ)`. -/
-private theorem eventually_subexp_envelope {ε δ c₀ : ℝ} (hε : 0 < ε) (hεδ : ε < δ) (hδ1 : δ < 1)
-    (hc₀ : 0 < c₀) (c : ℕ) :
-    ∀ᶠ n : ℕ in atTop,
-      (n : ℝ) ^ ε ≤ (n : ℝ) - (c₀ / 2) * (n : ℝ) ^ δ ∧
-      (c : ℝ) * ((Nat.log 2 (n + 2) : ℝ) + 1) ≤ (c₀ / 2) * (n : ℝ) ^ δ ∧
-      (1 : ℝ) ≤ (2 : ℝ) ^ ((n : ℝ) - (c₀ / 2) * (n : ℝ) ^ δ) := by
-  have hδ : 0 < δ := lt_trans hε hεδ
-  have hlog := Nat.eventually_mul_log_add_pow_le_rpow (b := 2) Nat.one_lt_two 2 1 1
-    (K := (2 * ((c : ℝ) + 1)) / c₀) (by positivity) hδ
-  have hs1 := eventually_mul_rpow_le_rpow (lt_trans hεδ hδ1) (2 : ℝ)
-  have hs2 := eventually_mul_rpow_le_rpow hδ1 (c₀ + 1)
-  filter_upwards [hlog, hs1, hs2] with n hln h1 h2
-  rw [Real.rpow_one] at h1 h2
-  have hc0le : (c₀ / 2) * (n : ℝ) ^ δ ≤ (1 / 2 : ℝ) * (n : ℝ) := by
-    have hnn : (0 : ℝ) ≤ (n : ℝ) ^ δ := Real.rpow_nonneg (Nat.cast_nonneg _) _
-    nlinarith
-  have hpart1 : (n : ℝ) ^ ε ≤ (n : ℝ) - (c₀ / 2) * (n : ℝ) ^ δ := by linarith
-  have hpart2 : (c : ℝ) * ((Nat.log 2 (n + 2) : ℝ) + 1) ≤ (c₀ / 2) * (n : ℝ) ^ δ := by
-    rw [pow_one] at hln
-    have hmul := mul_le_mul_of_nonneg_left hln (show (0 : ℝ) ≤ c₀ / 2 by positivity)
-    have hcancel : (c₀ / 2) * (2 * ((c : ℝ) + 1) / c₀) = (c : ℝ) + 1 := by
-      field_simp
-    rw [← mul_assoc, hcancel] at hmul
-    have hnn : (0 : ℝ) ≤ (Nat.log 2 (n + 2) : ℝ) + 1 := by positivity
-    nlinarith
-  have hpart3 : (1 : ℝ) ≤ (2 : ℝ) ^ ((n : ℝ) - (c₀ / 2) * (n : ℝ) ^ δ) :=
-    Real.one_le_rpow (by norm_num) (by linarith [Real.rpow_nonneg (Nat.cast_nonneg n) ε])
-  exact ⟨hpart1, hpart2, hpart3⟩
 
 end PadAndAsymptotics
 
@@ -874,262 +599,6 @@ of depth at most `dW` and canonical code length at most `L x`. -/
     W.depth ≤ dW ∧ (Circuit.encCode Unbounded.encExtOp W.code).length ≤ L x ∧
     (toCNFExt m (D x)).eval
       (fun y => W.eval (Unbounded.extInterpretation (modGate m)) y 0) = true}
-
-/-- The unary witness-budget length `2 * 2 ^ Nat.nthRoot r_w |x| + 1` is computable with time
-at most `C * (|x| + 1) ^ d * 2 ^ (d * Nat.nthRoot r_w |x|)`. -/
-private theorem exists_computableInO_witnessLength {r_w : ℕ} (hr : 0 < r_w) :
-    ∃ (T S : List Bool → ℕ) (C d : ℕ),
-      ComputableInO (fun x : List Bool => 2 * 2 ^ Nat.nthRoot r_w x.length + 1)
-        encBits encUnary T S ∧
-      ∀ x : List Bool, T x ≤ C * (x.length + 1) ^ d * 2 ^ (d * Nat.nthRoot r_w x.length) := by
-  have hnr_self (k : ℕ) : Nat.nthRoot r_w k ≤ k :=
-    (Nat.le_self_pow hr.ne' _).trans (Nat.pow_nthRoot_le (n := r_w) (a := k) (Or.inl hr.ne'))
-  have hroot : ComputableInPolyTime (fun x : List Bool => Nat.nthRoot r_w x.length)
-      encBits encUnary := by
-    polytime
-  obtain ⟨Tr, Sr, hTr, hSr, hrootO⟩ := hroot.exists_computableInO
-  obtain ⟨Cr, dr, hTr_le⟩ := hTr.exists_le
-  have hpowO := ComputableInO.unary_two_pow.comp hrootO
-  have h2p1_poly : ComputableInPolyTime (fun k : ℕ => 2 * k + 1) encUnary encUnary := by fun_prop
-  obtain ⟨Tm, Sm, hTm, hSm, hmO⟩ := h2p1_poly.exists_computableInO
-  obtain ⟨Cm, dm, hTm_le⟩ := hTm.exists_le
-  have hℓO : ComputableInO (fun x : List Bool => 2 * 2 ^ Nat.nthRoot r_w x.length + 1)
-      encBits encUnary _ _ := hmO.comp hpowO
-  refine ⟨_, _, Cr + 1 + Cm * 2 ^ dm, dr + dm + 1, hℓO, fun x => ?_⟩
-  set n := x.length with hn
-  set P := 2 ^ Nat.nthRoot r_w n with hP
-  have hP1 : 1 ≤ P := Nat.one_le_two_pow
-  set E := (n + 1) ^ (dr + dm + 1) * 2 ^ ((dr + dm + 1) * Nat.nthRoot r_w n) with hE
-  have hn1 : n + 1 ≤ (n + 1) ^ (dr + dm + 1) := Nat.le_self_pow (by omega) _
-  have h2P : P ≤ 2 ^ ((dr + dm + 1) * Nat.nthRoot r_w n) := by
-    rw [hP]
-    exact Nat.pow_le_pow_right Nat.one_lt_two.le (Nat.le_mul_of_pos_left _ (by omega))
-  have h2one : 1 ≤ 2 ^ ((dr + dm + 1) * Nat.nthRoot r_w n) := Nat.one_le_two_pow
-  have hTr_b : Tr x ≤ Cr * E := by
-    have h1 : (n + 1) ^ dr ≤ E :=
-      (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)).trans (Nat.le_mul_of_pos_right _ h2one)
-    have := hTr_le x
-    simp only [encBits_apply, ← hn] at this
-    exact this.trans (Nat.mul_le_mul_left Cr h1)
-  have hExp_b : (Nat.nthRoot r_w n + 1) * P ≤ E :=
-    Nat.mul_le_mul ((Nat.add_le_add_right (hnr_self n) 1).trans hn1) h2P
-  have hTm_b : Tm P ≤ Cm * 2 ^ dm * E := by
-    have h1 := hTm_le P
-    simp only [encUnary_apply, List.length_replicate] at h1
-    have hP2 : (P + 1) ^ dm ≤ 2 ^ dm * P ^ dm := by
-      rw [← Nat.mul_pow]
-      exact Nat.pow_le_pow_left (by omega) dm
-    have h3 : P ^ dm ≤ E := by
-      have h4 : P ^ dm ≤ 2 ^ ((dr + dm + 1) * Nat.nthRoot r_w n) := by
-        rw [hP, ← pow_mul]
-        exact Nat.pow_le_pow_right Nat.one_lt_two.le (by
-          rw [Nat.mul_comm (Nat.nthRoot r_w n) dm]
-          exact Nat.mul_le_mul_right _ (by omega))
-      exact h4.trans (Nat.le_mul_of_pos_left _ (Nat.pow_pos (Nat.succ_pos n)))
-    calc Tm P ≤ Cm * (P + 1) ^ dm := h1
-      _ ≤ Cm * (2 ^ dm * P ^ dm) := Nat.mul_le_mul_left Cm hP2
-      _ = Cm * 2 ^ dm * P ^ dm := by ring
-      _ ≤ Cm * 2 ^ dm * E := Nat.mul_le_mul_left _ h3
-  have heq : (Cr + 1 + Cm * 2 ^ dm) * E = Cr * E + E + Cm * 2 ^ dm * E := by ring
-  have hfin : (Cr + 1 + Cm * 2 ^ dm) * (n + 1) ^ (dr + dm + 1) *
-      2 ^ ((dr + dm + 1) * Nat.nthRoot r_w n) = (Cr + 1 + Cm * 2 ^ dm) * E := by
-    rw [hE, Nat.mul_assoc]
-  omega
-
-/-- **Shared `NTIME` simulation of padded unsatisfiability checks.** Suppose a language `L` is
-the set of `x` for which some certificate `w` of length `ℓ x` makes the padded `ACC⁰[m]` circuit
-`g (x, w)` of depth at most `d0` unsatisfiable, where `g` is polynomial-time computable, the input
-count of `g (x, w)` is quasilinear, and the certificate length, the encoding size and the time to
-compute `ℓ` are bounded by `a * (|x| + 1) ^ a * 2 ^ (a * Nat.nthRoot r_w |x|)`. Then `L` is in
-`NTIME(⌊2 ^ (n - c₀ * n ^ δ)⌋₊)`, for `r_w`, `δ`, `c₀` depending only on `d0` and `m`. -/
-private theorem exists_ntime_of_padded_unsat (d0 : ℕ) {m : ℕ} (hm : 0 < m) :
-    ∃ (r_w : ℕ) (δ c₀ : ℝ), 0 < r_w ∧ 0 < δ ∧ δ < 1 ∧ 0 < c₀ ∧
-      ∀ {ℓ Sℓ : List Bool → ℕ}
-        (g : List Bool × List Bool → Σ n, Circuit Unbounded.extSignature n 1)
-        (L : Set (List Bool)) (a c : ℕ), 0 < a →
-        ComputableInO ℓ encBits encUnary
-          (fun x => a * ((x.length + 1) ^ a * 2 ^ (a * Nat.nthRoot r_w x.length))) Sℓ →
-        ComputableInPolyTime g (encProd encBits encBits) (Unbounded.encExtCircuit 1) →
-        (∀ x w, w.length = ℓ x → (encProd encBits encBits (x, w)).length + 1 ≤
-          a * ((x.length + 1) ^ a * 2 ^ (a * Nat.nthRoot r_w x.length))) →
-        (∀ x w, (g (x, w)).2.depth ≤ d0) →
-        (∀ x w, x.length ≤ (g (x, w)).1) →
-        (∀ x w, (g (x, w)).1 ≤ x.length + c * Nat.log 2 (x.length + 2) + c) →
-        (∀ x, x ∈ L ↔ ∃ w : List Bool, w.length = ℓ x ∧
-          g (x, w) ∉ SignatureCircuitSAT (Unbounded.extInterpretation (modGate m))) →
-        L ∈ NTIME encBits fun n => ⌊(2 : ℝ) ^ ((n : ℝ) - c₀ * (n : ℝ) ^ δ)⌋₊ := by
-  classical
-  obtain ⟨ε, δ, c₀, hε, hεδ, hδ1, hc₀, decideSAT, T_sat, hSAT_O, hSAT_corr, M_sat, hSAT_time⟩ :=
-    exists_acc0SAT_decider d0 hm
-  set r_w : ℕ := Nat.ceil (2 / ε) + 1
-  have hrw_pos : 0 < r_w := Nat.succ_pos _
-  have hrw_lt : (r_w : ℝ)⁻¹ < ε := by
-    rw [inv_lt_comm₀ (by positivity) hε]
-    have : 2 / ε ≤ (Nat.ceil (2 / ε) : ℝ) := Nat.le_ceil _
-    have : 1 / ε < 2 / ε := by
-      gcongr
-      norm_num
-    dsimp only [r_w]
-    cast_linarith [one_div ε]
-  refine ⟨r_w, δ, c₀ / 2, hrw_pos, lt_trans hε hεδ, hδ1, by positivity, ?_⟩
-  intro ℓ Sℓ g L a c ha hℓO hg_poly hpair hdepth hn_le hq_le hL
-  let Φ (n : ℕ) := (n + 1) ^ a * 2 ^ (a * Nat.nthRoot r_w n)
-  change ComputableInO ℓ encBits encUnary (fun x => a * Φ x.length) Sℓ at hℓO
-  change ∀ x w, w.length = ℓ x →
-    (encProd encBits encBits (x, w)).length + 1 ≤ a * Φ x.length at hpair
-  obtain ⟨Tc, Sc, hTc, -, hpadO⟩ := hg_poly.exists_computableInO
-  obtain ⟨_, d_out, hdeg⟩ := hg_poly.exists_degree
-  obtain ⟨C_out, hC_out⟩ := hdeg.2
-  obtain ⟨Ct, dt, hTc_le⟩ := hTc.exists_le
-  have hΦpow (n k : ℕ) :
-      Φ n ^ k = (n + 1) ^ (a * k) * 2 ^ ((a * k) * Nat.nthRoot r_w n) := by
-    simp only [Φ, mul_pow, ← pow_mul, Nat.mul_right_comm a (Nat.nthRoot r_w n) k]
-  -- 2. Asymptotic threshold `M₀` where `|enc (g (x, w))| ≤ 2 ^ (n ^ ε)`
-  let C_enc : ℕ := C_out * a ^ d_out
-  have henc_ev := eventually_poly_mul_two_pow_nthRoot_le hrw_pos hrw_lt C_enc (a * d_out)
-  obtain ⟨M₀, hM₀⟩ := Filter.eventually_atTop.mp henc_ev
-  have hpad_len_bound (x w : List Bool) (hw : w.length = ℓ x) :
-      (Unbounded.encExtCircuit 1 (g (x, w))).length ≤
-        C_enc * (x.length + 1) ^ (a * d_out) *
-          2 ^ ((a * d_out) * Nat.nthRoot r_w x.length) := by
-    calc (Unbounded.encExtCircuit 1 (g (x, w))).length
-        ≤ C_out * ((encProd encBits encBits (x, w)).length + 1) ^ d_out := hC_out (x, w)
-      _ ≤ C_out * (a * Φ x.length) ^ d_out :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (hpair x w hw) d_out)
-      _ = C_enc * Φ x.length ^ d_out := by simp only [C_enc, Nat.mul_pow, Nat.mul_assoc]
-      _ = _ := by rw [hΦpow, ← Nat.mul_assoc]
-  have hpad_guarded (x w : List Bool) (hx : M₀ ≤ x.length) (hw : w.length = ℓ x) :
-      (g (x, w)).2.depth ≤ d0 ∧
-        ((Unbounded.encExtCircuit 1 (g (x, w))).length : ℝ) ≤
-          (2 : ℝ) ^ (((g (x, w)).1 : ℝ) ^ ε) := by
-    refine ⟨hdepth x w, ?_⟩
-    have h1 : ((Unbounded.encExtCircuit 1 (g (x, w))).length : ℝ) ≤
-        ((C_enc * (x.length + 1) ^ (a * d_out) *
-          2 ^ ((a * d_out) * Nat.nthRoot r_w x.length) : ℕ) : ℝ) := by
-      exact_mod_cast hpad_len_bound x w hw
-    have h2 := hM₀ x.length hx
-    have h3 : (2 : ℝ) ^ ((x.length : ℝ) ^ ε) ≤ (2 : ℝ) ^ (((g (x, w)).1 : ℝ) ^ ε) := by
-      refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
-      refine Real.rpow_le_rpow (Nat.cast_nonneg _) ?_ hε.le
-      exact_mod_cast hn_le x w
-    exact (h1.trans h2).trans h3
-  -- 3. Finite lookup table for `x.length < M₀`, and verifier `V`
-  obtain ⟨lookup, hlookup, hlookup_mem⟩ := Cslib.Complexity.mem_P.mp
-    (((List.finite_length_lt Bool M₀).inter_of_left L).mem_P (enc := encBits))
-  let V : List Bool × List Bool → Bool := fun p =>
-    if p.1.length < M₀ then lookup p.1 else !decideSAT (g p)
-  have hguard_poly : ComputableInPolyTime
-      (fun p : List Bool × List Bool => decide (p.1.length < M₀))
-      (encProd encBits encBits) encBool := by fun_prop
-  obtain ⟨Tg, Sg, hTg, -, hguardO⟩ := hguard_poly.exists_computableInO
-  obtain ⟨Cg, dg, hTg_le⟩ := hTg.exists_le
-  obtain ⟨Tf, Sf, -, -, hfinO⟩ :=
-    (hlookup.comp (ComputableInPolyTime.fst encBits encBits)).exists_computableInO
-  let verifyTime (p : List Bool × List Bool) := Tg p +
-    if p.1.length < M₀ then Tf p else Tc p + T_sat (g p)
-  have hVO := hguardO.iteDecide hfinO (hSAT_O.comp hpadO).not'
-  simp only [decide_eq_true_eq] at hVO
-  change ComputableInO V _ _ verifyTime _ at hVO
-  -- 4. Exactness of the verifier language
-  have hlang : {x | ∃ w : List Bool, w.length = ℓ x ∧ V (x, w) = true} = L := by
-    ext x
-    simp only [Set.mem_ofPred_eq]
-    by_cases hx : x.length < M₀
-    · simp only [V, hx, ↓reduceIte, ← hlookup_mem, Set.mem_inter_iff, Set.mem_ofPred_eq, true_and]
-      exact ⟨fun ⟨_, _, h⟩ => h, fun h => ⟨List.replicate (ℓ x) false, by simp, h⟩⟩
-    · have hxge : M₀ ≤ x.length := Nat.le_of_not_lt hx
-      simp only [V, hx, ↓reduceIte, Bool.not_eq_true']
-      rw [hL x]
-      refine exists_congr fun w => and_congr_right fun hw => ?_
-      obtain ⟨hd, hl⟩ := hpad_guarded x w hxge hw
-      simp [← hSAT_corr _ hd hl]
-  -- 5. Uniform time envelope for `setOf_exists_mem_NTIME`
-  let D_all : ℕ := dg + dt + 1
-  let C_poly : ℕ := a + 1 + Cg * a ^ dg + Ct * a ^ dt
-  have hev_poly := eventually_poly_mul_two_pow_nthRoot_le hrw_pos hrw_lt C_poly (a * D_all)
-  have hev_env := eventually_subexp_envelope hε hεδ hδ1 hc₀ c
-  obtain ⟨M₁, hM₁⟩ := Filter.eventually_atTop.mp (hev_poly.and hev_env)
-  set M_cut := max M₀ M₁
-  let tBound : ℕ → ℕ := fun n => ⌊(2 : ℝ) ^ ((n : ℝ) - (c₀ / 2) * (n : ℝ) ^ δ)⌋₊
-  let polyEnv : ℕ → ℕ := fun n =>
-    C_poly * (n + 1) ^ (a * D_all) * 2 ^ ((a * D_all) * Nat.nthRoot r_w n)
-  -- The verifier time bound has a finite maximum over short inputs and their allowed witnesses.
-  let cost (x w : List Bool) := x.length + a * Φ x.length + verifyTime (x, w)
-  let peak (x : List Bool) := (List.finite_length_eq Bool (ℓ x)).toFinset.sup (cost x)
-  let B_fin := (List.finite_length_lt Bool M_cut).toFinset.sup peak
-  let C_total := max (2 * M_sat + 2) B_fin
-  change L ∈ NTIME encBits tBound
-  rw [← hlang]
-  refine setOf_exists_mem_NTIME hℓO hVO (C := C_total) fun x w hw => ?_
-  set n := x.length with hn
-  by_cases hsmall : n < M_cut
-  · have hpeak : cost x w ≤ peak x :=
-      Finset.le_sup (f := cost x) (by simpa using hw)
-    have hfin : peak x ≤ B_fin := Finset.le_sup (f := peak) (by simpa using hsmall)
-    exact (hpeak.trans (hfin.trans (le_max_right _ _))).trans (Nat.le_add_left _ _)
-  have hge0 : M₀ ≤ n := (le_max_left M₀ M₁).trans (Nat.le_of_not_lt hsmall)
-  have hge1 : M₁ ≤ n := (le_max_right M₀ M₁).trans (Nat.le_of_not_lt hsmall)
-  have hpair' := hpair x w hw
-  rw [← hn] at hpair'
-  have hΦpos : 1 ≤ Φ n := Nat.mul_pos (Nat.pow_pos (Nat.succ_pos _)) (Nat.pow_pos (by decide))
-  have hnΦ : n ≤ Φ n := (Nat.le_succ n).trans ((Nat.le_self_pow ha.ne' _).trans
-    (Nat.le_mul_of_pos_right _ (Nat.pow_pos (by decide))))
-  have hΦX : Φ n ≤ Φ n ^ D_all := Nat.le_self_pow (by dsimp only [D_all]; omega) _
-  have hPairPow (k : ℕ) (hk : k ≤ D_all) :
-      ((encProd encBits encBits (x, w)).length + 1) ^ k ≤ a ^ k * Φ n ^ D_all :=
-    calc ((encProd encBits encBits (x, w)).length + 1) ^ k ≤ (a * Φ n) ^ k :=
-          Nat.pow_le_pow_left hpair' k
-      _ = a ^ k * Φ n ^ k := Nat.mul_pow _ _ _
-      _ ≤ a ^ k * Φ n ^ D_all := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hΦpos hk)
-  have hPairB {T : List Bool × List Bool → ℕ} {C d : ℕ}
-      (hT : ∀ p, T p ≤ C * ((encProd encBits encBits p).length + 1) ^ d) (hd : d ≤ D_all) :
-      T (x, w) ≤ C * a ^ d * Φ n ^ D_all := by
-    rw [Nat.mul_assoc]
-    exact (hT (x, w)).trans (Nat.mul_le_mul_left C (hPairPow d hd))
-  have hTg_b := hPairB hTg_le (by dsimp only [D_all]; omega)
-  have hTc_b := hPairB hTc_le (by dsimp only [D_all]; omega)
-  have hpolyEnv : polyEnv n = C_poly * Φ n ^ D_all := by
-    simp only [polyEnv]; rw [hΦpow, Nat.mul_assoc]
-  have hpoly_sum : n + a * Φ n + (Tg (x, w) + Tc (x, w)) ≤ polyEnv n := by
-    have haX := Nat.mul_le_mul_left a hΦX
-    rw [hpolyEnv]
-    simp only [C_poly, Nat.add_mul, Nat.one_mul]
-    omega
-  simp only [encBits_apply, verifyTime, ← hn, Nat.not_lt.mpr hge0, ↓reduceIte]
-  obtain ⟨hpolyR, hε_le, hlog_le, htarget_ge1⟩ := hM₁ n hge1
-  set target : ℝ := (2 : ℝ) ^ ((n : ℝ) - (c₀ / 2) * (n : ℝ) ^ δ)
-  have htarget_le_floor : target ≤ 2 * (tBound n : ℝ) := by
-    linarith only [show target / 2 < (tBound n : ℝ) from Nat.div_two_lt_floor htarget_ge1]
-  have hpoly_le_target : (polyEnv n : ℝ) ≤ target :=
-    hpolyR.trans (Real.rpow_le_rpow_of_exponent_le (by norm_num) hε_le)
-  obtain ⟨hd, hl⟩ := hpad_guarded x w hge0 hw
-  have hsatR := hSAT_time (g (x, w)) hd hl
-  have hq'_ge : n ≤ (g (x, w)).1 := hn_le x w
-  have hq'_le : (g (x, w)).1 ≤ n + c * Nat.log 2 (n + 2) + c :=
-    hq_le x w
-  have hexp_sat : ((g (x, w)).1 : ℝ) - c₀ * ((g (x, w)).1 : ℝ) ^ δ ≤
-      (n : ℝ) - (c₀ / 2) * (n : ℝ) ^ δ := by
-    have h1 : ((g (x, w)).1 : ℝ) ≤ (n : ℝ) + (c : ℝ) * ((Nat.log 2 (n + 2) : ℝ) + 1) := by
-      cast_linarith
-    have h2 : (n : ℝ) ^ δ ≤ ((g (x, w)).1 : ℝ) ^ δ :=
-      Real.rpow_le_rpow (Nat.cast_nonneg _) (by exact_mod_cast hq'_ge) (lt_trans hε hεδ).le
-    have h3 : c₀ * (n : ℝ) ^ δ ≤ c₀ * ((g (x, w)).1 : ℝ) ^ δ :=
-      mul_le_mul_of_nonneg_left h2 hc₀.le
-    linarith
-  have hsat_le_target : (T_sat (g (x, w)) : ℝ) ≤ (M_sat : ℝ) * target + (M_sat : ℝ) :=
-    hsatR.trans (by
-      have h2 := Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2) hexp_sat
-      have := mul_le_mul_of_nonneg_left h2 (Nat.cast_nonneg (α := ℝ) M_sat)
-      linarith)
-  have hsum_nat : polyEnv n + T_sat (g (x, w)) ≤
-      (2 * M_sat + 2) * tBound n + M_sat := by
-    exact_mod_cast (show (polyEnv n : ℝ) + T_sat (g (x, w)) ≤
-        (2 * (M_sat : ℝ) + 2) * tBound n + M_sat by
-      nlinarith only [hpoly_le_target, hsat_le_target, htarget_le_floor,
-        mul_le_mul_of_nonneg_left htarget_le_floor (Nat.cast_nonneg (α := ℝ) M_sat)])
-  have hC : 2 * M_sat + 2 ≤ C_total := le_max_left _ _
-  have hmul := Nat.mul_le_mul_right (tBound n) hC
-  omega
 
 /-- **Checked `ACC⁰` decoders of a succinct 3-CNF**: for an instance `x`, a certificate `e` of
 length `certLength x`, quasi-polynomial in `|x|`, selects a decoder `decoder (x, e)` of `J x`
@@ -1213,11 +682,16 @@ private theorem checkedACC0WitnessLanguage_mem_NTIME_subexp (dC dD dW : ℕ) {m 
         (∀ x, ℓ x ≤ c * 2 ^ Nat.nthRoot r_w x.length) →
         checkedACC0WitnessLanguage m dW C₁ D ℓ (fun x => 2 ^ Nat.nthRoot r_w x.length) ∈
           NTIME encBits fun n => ⌊(2 : ℝ) ^ ((n : ℝ) - c₀ * (n : ℝ) ^ δ)⌋₊ := by
-  obtain ⟨r_w, δ, c₀, hrw_pos, hδ0, hδ1, hc₀, hgen⟩ :=
-    exists_ntime_of_padded_unsat (max dC (dD + dW + 5) + 1) hm
+  obtain ⟨ε, δ', c₀', hε, hεδ, hδ1', hc₀', decideSAT, T_sat, hSAT_O, hSAT_corr, M_sat, hSAT_time⟩ :=
+    exists_acc0SAT_decider (max dC (dD + dW + 5) + 1) hm
+  obtain ⟨r_w, δ, c₀, hrw_pos, hδ0, hδ1, hc₀, hgen⟩ := exists_ntime_of_padded_unsat_of_fastSAT
+    (encC := Unbounded.encExtCircuit 1) (vars := Sigma.fst)
+    (Valid := fun c => c.2.depth ≤ max dC (dD + dW + 5) + 1)
+    (SAT := SignatureCircuitSAT (Unbounded.extInterpretation (modGate m)))
+    ⟨ε, δ', c₀', hε, hεδ, hδ1', hc₀', decideSAT, T_sat, T_sat, hSAT_O, hSAT_corr, M_sat, hSAT_time⟩
   refine ⟨r_w, δ, c₀, hrw_pos, hδ0, hδ1, hc₀, ?_⟩
   intro q₁ q r ℓ C₁ D c hq₁ hq hr hℓ hC₁ hD hdC hdD hq₁_le hq_le hℓ_le
-  obtain ⟨T, S, C, d, hℓ₂O, hT⟩ := exists_computableInO_witnessLength hrw_pos
+  obtain ⟨T, S, C, d, hℓ₂O, hT⟩ := exists_computableInO_two_pow_nthRoot r_w 2 1
   obtain ⟨Tℓ, _, hTℓ, -, hℓaO⟩ := hℓ.exists_computableInO
   obtain ⟨Cℓ, dℓ, hTℓ_le⟩ := hTℓ.exists_le
   obtain ⟨Ta, _, hTa, -, haddO⟩ := ComputableInPolyTime.unary_add.exists_computableInO
@@ -1264,7 +738,7 @@ private theorem checkedACC0WitnessLanguage_mem_NTIME_subexp (dC dD dW : ℕ) {m 
         Cℓ * Φ + c * Φ + C * Φ + Ca * (2 * c + 7) ^ da * Φ := by ring
     omega
   refine hgen (checkedPad (ℓ := ℓ) dW C₁ D) (checkedACC0WitnessLanguage m dW C₁ D ℓ
-    fun x => 2 ^ Nat.nthRoot r_w x.length) a c (by omega) hΛO'
+    fun x => 2 ^ Nat.nthRoot r_w x.length) a c hΛO'
     (computableInPolyTime_checkedPad (ℓ := ℓ) C₁ D hq₁ hq hr hℓ hC₁ hD dW) ?_ ?_
     (fun _ _ => le_max_right _ _)
     (fun x _ => max_le (max_le (hq₁_le x) (hq_le x)) (by change x.length ≤ _; omega)) fun x => ?_

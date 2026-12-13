@@ -59,7 +59,7 @@ simulator working uniformly across all polynomial auxiliary-length bounds `p`
 (`z.length ≤ p.eval n`), including alternating-length auxiliary ensembles (`[]` at even lengths,
 `[true]` at odd lengths). -/
 example :
-    let V : List Bool × List Bool → WordOracleComp Unit (List Bool) :=
+    let V : List Bool × List Bool → FunctionOracleComp Unit (List Bool) :=
       fun x => List.take 1 <$> ProbOracleComp.query ((), x.2)
     ∃ S : List Bool × List Bool → ProbComp (List Bool),
       IsPPTOn (encProd encBits encBits) encBits S ∧
@@ -68,7 +68,7 @@ example :
           fun x => zkRealView (Prover.const [true]) (V x))
         (selectLaw (fun n => some (List.replicate n false, if n % 2 = 0 then [] else [true]))
           fun x => ProbComp.eval (S x)) := by
-  let V : List Bool × List Bool → WordOracleComp Unit (List Bool) :=
+  let V : List Bool × List Bool → FunctionOracleComp Unit (List Bool) :=
     fun x => List.take 1 <$> ProbOracleComp.query ((), x.2)
   obtain ⟨S, hS, hind⟩ := hasSimulation_const encBits Set.univ [true] V
     (IsOraclePPTOn.query_take () (.snd encBits encBits) (.const 1))

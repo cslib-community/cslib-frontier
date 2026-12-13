@@ -70,7 +70,6 @@ private theorem testValid4 : testInitEnv.Valid 2 90 where
   two_mul_nLeaf_le_uLeaf := by decide
   chooseUn_eq := by decide
   chooseUn_lt_pow := by decide
-  uLeaf_add_nLeaf_lt_pow := by decide
   tables_choose_disjoint := by
     simp only [DisjointIntervals]
     decide

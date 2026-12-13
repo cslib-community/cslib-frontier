@@ -306,7 +306,7 @@ theorem isLowerSemicomputable_of_computable_monotone_tendsto {α : Type*} [Primc
       (Primrec.nat_add.to_comp.comp
         (Primrec.nat_mul.to_comp.comp hN hc1)
         (Primrec.nat_mul.to_comp.comp hb hD))
-  refine (ComputablePred.rePred_exists hpred).of_eq fun ⟨x, a, b, c⟩ => ?_
+  refine (ForMathlib.ComputablePred.rePred_exists hpred).of_eq fun ⟨x, a, b, c⟩ => ?_
   have hc_pos : (0 : ℝ) < ((c + 1 : ℕ) : ℝ) := Nat.cast_pos.mpr (Nat.succ_pos c)
   have hiff (t : ℕ) : a * den x t < num x t * (c + 1) + b * den x t ↔
       ((a : ℝ) - (b : ℝ)) / ((c + 1 : ℕ) : ℝ) < (num x t : ℝ) / (den x t : ℝ) := by

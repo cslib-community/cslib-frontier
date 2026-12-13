@@ -62,10 +62,6 @@ section PolynomialBounds
 
 variable {W R : Type*} [CommRing R]
 
-/-- A single variable has support cardinality at most `1`. -/
-theorem card_support_X_le_one (w : W) : (X w : MvPolynomial W R).support.card ≤ 1 := by
-  simpa only [X] using card_support_monomial_le_one (Finsupp.single w 1) (1 : R)
-
 /-- The constant polynomial `1` has support cardinality at most `1`. -/
 theorem card_support_one_le_one : (1 : MvPolynomial W R).support.card ≤ 1 := by
   simpa only [show (1 : MvPolynomial W R) = monomial 0 1 from rfl] using
