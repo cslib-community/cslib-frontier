@@ -35,6 +35,10 @@ Kernel-checked examples and non-vacuity witnesses (without `native_decide`) exer
    `exists_bipartiteMatching_program`, `exists_perfectMatching_program`, and
    `exists_minSeparator_program` instantiated at explicit word widths on non-trivial and boundary
    inputs.
+6. **Capacitated bipartite subgraphs (`exists_capacitated_subgraph_iff`):** non-uniform
+   `capL`/`capR` positive witness, empty-side and zero-capacity witnesses over infinite `R = ℕ`,
+   and a non-trivial negative Hall witness where all singletons and full-set capacity pass while a
+   2-vertex subset fails.
 -/
 
 public section
@@ -43,6 +47,7 @@ namespace CslibFrontierTests.MaxFlow
 
 open Cslib.Algorithms.Lean
 open Cslib.Algorithms.Lean.MaxFlow
+open Cslib.ForMathlib.SimpleGraph (IsSeparator)
 
 /-! ### 1. CLRS 6-vertex network (max flow = min cut = 23) -/
 
@@ -51,7 +56,7 @@ and `(2, 1) ↦ 4` from CLRS 2nd ed., Figure 26.1(a) (compare [CLRS2009], Figure
 pp. 710–711, which split the antiparallel pair while keeping maximum flow and minimum cut `23`). -/
 def clrsNet : Network (Fin 6) where
   cap u v :=
-    match u.1, v.1 with
+    match u.val, v.val with
     | 0, 1 => 16
     | 0, 2 => 13
     | 1, 2 => 10
@@ -101,7 +106,7 @@ example :
 ([CLRS2009], Figure 26.6, p. 727). -/
 def largeDiamondNet : Network (Fin 4) where
   cap u v :=
-    match u.1, v.1 with
+    match u.val, v.val with
     | 0, 1 => 1000000000
     | 0, 2 => 1000000000
     | 1, 2 => 1
@@ -122,7 +127,7 @@ example : largeDiamondNet.cutCapacity ({0} : Finset (Fin 4)) = 2000000000 := by 
 /-- Unit diamond network exercising residual backward-arc cancellation after a zig-zag path. -/
 def unitDiamondNet : Network (Fin 4) where
   cap u v :=
-    match u.1, v.1 with
+    match u.val, v.val with
     | 0, 1 => 1
     | 0, 2 => 1
     | 1, 2 => 1
@@ -152,7 +157,7 @@ example :
 flow in both directions (`f 1 2 = 2` and `f 2 1 = 1`). -/
 def antiparallelNet : Network (Fin 4) where
   cap u v :=
-    match u.1, v.1 with
+    match u.val, v.val with
     | 0, 1 => 5
     | 0, 2 => 5
     | 1, 2 => 3
@@ -166,7 +171,7 @@ def antiparallelNet : Network (Fin 4) where
 /-- Feasible flow on `antiparallelNet` carrying positive flow on both `(1, 2)` and `(2, 1)`. -/
 def bothWaysFlow : antiparallelNet.Flow where
   toFun u v :=
-    match u.1, v.1 with
+    match u.val, v.val with
     | 0, 1 => 2
     | 1, 2 => 2
     | 2, 1 => 1
@@ -302,7 +307,7 @@ example : ekBound 12 6 = 2611 := rfl
 /-- Dense Word-RAM Edmonds–Karp on `unitDiamondNet` (`B = 1`, width `7`): returns max flow `2`. -/
 example : ∃ (R C pc : ℕ), 0 < C ∧ ∃ prog : Program .exact R,
     ∃ (y : Data R) (steps : ℕ) (f : unitDiamondNet.Flow),
-      let C_cut : Finset (Fin 4) := Finset.univ.filter fun x => y.mem (ekCutAddr 4 x.1) < 4
+      let C_cut : Finset (Fin 4) := Finset.univ.filter fun x => y.mem (ekCutAddr 4 x.val) < 4
       Runs 7 prog (State.init (encodeFlowInput unitDiamondNet)) ⟨pc, y⟩ steps ∧
       step 7 prog ⟨pc, y⟩ = .halt 2 ∧
       steps + 1 ≤ C * 5 ^ 5 ∧
@@ -329,7 +334,7 @@ example : ∃ (R C pc : ℕ), 0 < C ∧ ∃ prog : Program .exact R,
   obtain ⟨R, C, pc, hC, prog, hprog⟩ := exists_edmondsKarp_program
   obtain ⟨y, steps, res, f, hruns, hhalt, htime, _, _, hmin, _, _, hres⟩ :=
     hprog edgelessNet 0 7 (by decide) (by decide) (by decide) (by decide)
-  have hzero : edgelessNet.cutCapacity (Finset.univ.filter fun x => y.mem (ekCutAddr 4 x.1) < 4) =
+  have hzero : edgelessNet.cutCapacity (Finset.univ.filter fun x => y.mem (ekCutAddr 4 x.val) < 4) =
       0 := by
     have hle := hmin.2 ({0} : Finset (Fin 4)) (by decide)
     have hc0 : edgelessNet.cutCapacity ({0} : Finset (Fin 4)) = 0 := by decide
@@ -398,34 +403,34 @@ example : ∃ (R C pc : ℕ), 0 < C ∧ ∃ prog : Program .exact R,
 unique minimum separator between `{0, 1}` and `{3, 4}`. -/
 def hourglassGraph : SimpleGraph (Fin 5) where
   Adj u v :=
-    (u.1 = 2 ∧ v.1 ≠ 2) ∨ (v.1 = 2 ∧ u.1 ≠ 2)
+    (u.val = 2 ∧ v.val ≠ 2) ∨ (v.val = 2 ∧ u.val ≠ 2)
   symm := ⟨fun _ _ h => h.symm⟩
   loopless := ⟨fun _ h => by omega⟩
 
 instance : DecidableRel hourglassGraph.Adj := fun u v =>
-  inferInstanceAs (Decidable ((u.1 = 2 ∧ v.1 ≠ 2) ∨ (v.1 = 2 ∧ u.1 ≠ 2)))
+  inferInstanceAs (Decidable ((u.val = 2 ∧ v.val ≠ 2) ∨ (v.val = 2 ∧ u.val ≠ 2)))
 
 /-- Word-RAM minimum vertex separator on `hourglassGraph` at width `12`: returns `1`, records
 `{2}` at `sepOutAddr`, and labels `{0, 1}` as `1` and `{3, 4}` as `0` at `sepSideAddr`. -/
 example : ∃ (R C pc : ℕ), 0 < C ∧ ∃ prog : Program .exact R,
     ∃ (y : Data R) (steps : ℕ),
       let Z : Vector Bool 5 := Vector.ofFn fun _ => false
-      let A : Vector Bool 5 := Vector.ofFn fun v => decide (v.1 < 2)
-      let B : Vector Bool 5 := Vector.ofFn fun v => decide (3 ≤ v.1)
+      let A : Vector Bool 5 := Vector.ofFn fun v => decide (v.val < 2)
+      let B : Vector Bool 5 := Vector.ofFn fun v => decide (3 ≤ v.val)
       Runs 12 prog (State.init (encodeSepInput hourglassGraph Z A B)) ⟨pc, y⟩ steps ∧
       step 12 prog ⟨pc, y⟩ = .halt 1 ∧
       steps + 1 ≤ C * 6 ^ 5 ∧
       y.mem (sepOutAddr 5 2) = 1 ∧ y.mem (sepOutAddr 5 0) = 0 ∧
       y.mem (sepSideAddr 5 0) = 1 ∧ y.mem (sepSideAddr 5 3) = 0 := by
   let Z : Vector Bool 5 := Vector.ofFn fun _ => false
-  let A : Vector Bool 5 := Vector.ofFn fun v => decide (v.1 < 2)
-  let B : Vector Bool 5 := Vector.ofFn fun v => decide (3 ≤ v.1)
+  let A : Vector Bool 5 := Vector.ofFn fun v => decide (v.val < 2)
+  let B : Vector Bool 5 := Vector.ofFn fun v => decide (3 ≤ v.val)
   obtain ⟨R, C, pc, hC, prog, hprog⟩ := exists_minSeparator_program
   obtain ⟨y, steps, res, out, hruns, hhalt, htime, _, _, hsep, hmin, _, hsideA, hsideB,
     hres, hout_mem, hside_mem⟩ := hprog (w := 12) hourglassGraph Z A B (by decide)
-  have hY2 : hourglassGraph.IsSeparator {v | vget A v = true} {v | vget B v = true}
+  have hY2 : IsSeparator hourglassGraph {v | vget A v = true} {v | vget B v = true}
       ({v | vget Z v = true} ∪ ↑({(2 : Fin 5)} : Finset (Fin 5))) := by
-    refine SimpleGraph.isSeparator_of_forall_adj (fun v : Fin 5 => decide (v.1 < 2)) ?_ ?_ ?_
+    refine SimpleGraph.isSeparator_of_forall_adj (fun v : Fin 5 => decide (v.val < 2)) ?_ ?_ ?_
     · intro u v huv hu hv
       have hu2 : u ≠ 2 := fun h => hu (Or.inr (by simp [h]))
       have hv2 : v ≠ 2 := fun h => hv (Or.inr (by simp [h]))
@@ -433,12 +438,12 @@ example : ∃ (R C pc : ℕ), 0 < C ∧ ∃ prog : Program .exact R,
       · exact absurd (Fin.ext h) hu2
       · exact absurd (Fin.ext h) hv2
     · intro a ha _; simpa [A, vget] using ha
-    · intro b hb _; have : 3 ≤ b.1 := by simpa [B, vget] using hb
-      simp [show ¬(b.1 < 2) by omega]
+    · intro b hb _; have : 3 ≤ b.val := by simpa [B, vget] using hb
+      simp [show ¬(b.val < 2) by omega]
   have hle1 : out.sep.length ≤ 1 := hmin {(2 : Fin 5)} hY2
   have h2mem : (2 : Fin 5) ∈ out.sep := by
     by_contra h2not
-    have hnot : ∀ a : Fin 5, a.1 < 2 → ∀ b : Fin 5, 3 ≤ b.1 →
+    have hnot : ∀ a : Fin 5, a.val < 2 → ∀ b : Fin 5, 3 ≤ b.val →
         a ∈ out.sep ∨ b ∈ out.sep := by
       intro a ha b hb
       have hpa : hourglassGraph.Adj a (2 : Fin 5) := Or.inr ⟨rfl, by omega⟩
@@ -506,5 +511,57 @@ example : ∃ (R C pc : ℕ), 0 < C ∧ ∃ prog : Program .exact R,
   exact ⟨R, C, pc, hC, prog, y, steps, hruns, hhalt, by simpa using htime⟩
 
 end WordRAMTests
+
+/-! ### 6. Capacitated bipartite subgraph witnesses (`exists_capacitated_subgraph_iff`) -/
+
+-- Positive witness with non-uniform left capacities and right demands exercising both directions.
+example :
+    let G : Finset (Fin 3 × Fin 3) := {(0, 0), (0, 1), (1, 1), (2, 1), (2, 2)}
+    let capL : Fin 3 → ℕ := fun u => if u = 1 then 1 else 2
+    let capR : Fin 3 → ℕ := fun v => if v = 1 then 2 else 1
+    (∀ U : Finset (Fin 3), ∑ v ∈ U, capR v ≤
+      ∑ u : Fin 3, min (capL u) (U.filter fun v => (u, v) ∈ G).card) ∧
+    (∃ M : Finset (Fin 3 × Fin 3), M ⊆ G ∧
+      (∀ u : Fin 3, (M.filter fun p => p.1 = u).card ≤ capL u) ∧
+      (∀ v : Fin 3, (M.filter fun p => p.2 = v).card = capR v)) :=
+  ⟨(exists_capacitated_subgraph_iff _ _ _).mp ⟨{(0, 0), (0, 1), (1, 1), (2, 2)}, by decide⟩,
+    (exists_capacitated_subgraph_iff _ _ _).mpr (by decide)⟩
+
+-- Empty-side and zero-capacity boundary witnesses over infinite `R = ℕ` (no `[Finite R]`).
+example : ∃ M : Finset (Fin 0 × ℕ), M ⊆ ∅ ∧
+    (∀ u : Fin 0, (M.filter fun p => p.1 = u).card ≤ Fin.elim0 u) ∧
+    (∀ v : ℕ, (M.filter fun p => p.2 = v).card = 0) :=
+  (exists_capacitated_subgraph_iff (∅ : Finset (Fin 0 × ℕ)) Fin.elim0 (fun _ => 0)).mpr (by simp)
+
+example : ¬ ∃ M : Finset (Fin 0 × ℕ), M ⊆ ∅ ∧
+    (∀ u : Fin 0, (M.filter fun p => p.1 = u).card ≤ Fin.elim0 u) ∧
+    (∀ v : ℕ, (M.filter fun p => p.2 = v).card = if v = 0 then 1 else 0) := by
+  rw [exists_capacitated_subgraph_iff]
+  intro h
+  have h0 := h {0}
+  simp at h0
+
+example : ∃ M : Finset (Fin 2 × ℕ), M ⊆ {(0, 7), (1, 42)} ∧
+    (∀ u : Fin 2, (M.filter fun p => p.1 = u).card ≤ 0) ∧
+    (∀ v : ℕ, (M.filter fun p => p.2 = v).card = 0) :=
+  (exists_capacitated_subgraph_iff ({(0, 7), (1, 42)} : Finset (Fin 2 × ℕ))
+    (fun _ => 0) (fun _ => 0)).mpr (by simp)
+
+-- Non-trivial negative Hall witness: all singletons and `Finset.univ` pass, but `{0, 1}` fails.
+example :
+    let G : Finset (Fin 4 × Fin 3) := {(0, 0), (0, 1), (1, 0), (1, 1), (2, 2), (3, 2)}
+    let capL : Fin 4 → ℕ := fun u => if u = 2 then 2 else 1
+    let capR : Fin 3 → ℕ := fun v => if v = 1 then 2 else 1
+    (∀ v : Fin 3, capR v ≤ ∑ u : Fin 4, min (capL u) (({v} : Finset (Fin 3)).filter
+      fun w => (u, w) ∈ G).card) ∧
+    (∑ v : Fin 3, capR v ≤ ∑ u : Fin 4, min (capL u) ((Finset.univ : Finset (Fin 3)).filter
+      fun w => (u, w) ∈ G).card) ∧
+    ¬ ∃ M : Finset (Fin 4 × Fin 3), M ⊆ G ∧
+      (∀ u : Fin 4, (M.filter fun p => p.1 = u).card ≤ capL u) ∧
+      (∀ v : Fin 3, (M.filter fun p => p.2 = v).card = capR v) := by
+  refine ⟨by decide, by decide, ?_⟩
+  rw [exists_capacitated_subgraph_iff]
+  intro h
+  exact absurd (h ({0, 1} : Finset (Fin 3))) (by decide)
 
 end CslibFrontierTests.MaxFlow

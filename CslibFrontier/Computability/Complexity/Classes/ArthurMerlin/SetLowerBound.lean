@@ -16,15 +16,10 @@ public import CslibFrontier.Probability.BitString.AffineHash.Word
 import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Amplification
 import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PerfectCompleteness
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Closure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Probabilistic.AffineHash
 import CslibFrontier.Foundations.Data.BitString.BlockPower
-import CslibFrontier.Foundations.Data.BitString.List.Operations
-import CslibFrontier.Foundations.Data.BitString.WordCount
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The set lower bound protocol and `SBP ⊆ AM`
@@ -158,37 +153,34 @@ def verifier (enc : α ↪ List Bool) (N c m T : Polynomial ℕ) (ℓ : α → �
 @[fun_prop]
 theorem computableInPolyTime_verifier {N c m T : Polynomial ℕ} {ℓ : α → ℕ}
     {R : α × List Bool → Bool} (hℓ : ComputableInPolyTime ℓ enc encUnary)
-    (hR : ComputableInPolyTime R (encPair enc encBits) encBool) :
-    ComputableInPolyTime (verifier enc N c m T ℓ R) (encPair enc encBits) encBool := by
-  have ha := ComputableInPolyTime.fst enc encBits
-  have hword := ComputableInPolyTime.snd enc encBits
-  have hn := (ComputableInPolyTime.encoding_length enc).comp ha
-  have hN := (ComputableInPolyTime.unary_eval N).comp hn
-  have hc := (ComputableInPolyTime.unary_eval c).comp hn
-  have hm := (ComputableInPolyTime.unary_eval m).comp hn
-  have hT := (ComputableInPolyTime.unary_eval T).comp hn
-  have hfiveN := ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 5) hN
-  have hM := ComputableInPolyTime.unary_add' hfiveN hT
-  have hP := ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_mul' hm hM) hm
-  have he := ComputableInPolyTime.bitsTakeWithInput
-    (ComputableInPolyTime.bitsDropWithInput hword hP) hM
-  have hblocks := ComputableInPolyTime.bitsTakeWithInput he hfiveN
-  have hcerts := ComputableInPolyTime.bitsDropWithInput hword
-    (ComputableInPolyTime.unary_add' hP hM)
-  have hrows := ComputableInPolyTime.allConst (List.range 5) fun i _ =>
-    hR.comp (ha.prod (ComputableInPolyTime.bitsAppend
-      (ComputableInPolyTime.bitsRowWithInput hN (ComputableInPolyTime.const i) hblocks)
-      (ComputableInPolyTime.bitsRowWithInput hc (ComputableInPolyTime.const i) hcerts)))
-  have hpadding := ComputableInPolyTime.bitsTakeWithInput
-    (ComputableInPolyTime.bitsDropWithInput he hfiveN) (hℓ.comp ha)
-  have hzero := ComputableInPolyTime.bool_not.comp
-    (ComputableInPolyTime.bitsAnyWithInput (test := fun _ b => b) hpadding
-      (ComputableInPolyTime.snd _ encBool))
-  have hhash := BitString.LinearHash.computableInPolyTime_hashZero hm hM
-    (ComputableInPolyTime.bitsTakeWithInput hword hP) he
-  change ComputableInPolyTime (fun x => verifier enc N c m T ℓ R x) _ _
-  simpa only [verifier, Function.comp_def] using
-    ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and' hrows hzero) hhash
+    (hR : ComputableInPolyTime R (encProd enc encBits) encBool) :
+    ComputableInPolyTime (verifier enc N c m T ℓ R) (encProd enc encBits) encBool := by
+  let fM (x : α × List Bool) := 5 * N.eval (enc x.1).length + T.eval (enc x.1).length
+  let fP (x : α × List Bool) := m.eval (enc x.1).length * fM x + m.eval (enc x.1).length
+  let fe (x : α × List Bool) := (x.2.drop (fP x)).take (fM x)
+  have hm : ComputableInPolyTime (fun x : α × List Bool => m.eval (enc x.1).length)
+      (encProd enc encBits) encUnary := by polytime
+  have hM : ComputableInPolyTime fM (encProd enc encBits) encUnary := by polytime [fM]
+  have hP : ComputableInPolyTime fP (encProd enc encBits) encUnary := by polytime [fP]
+  have he : ComputableInPolyTime fe (encProd enc encBits) encBits := by polytime [fe]
+  have hrows : ComputableInPolyTime (fun x : α × List Bool =>
+      (List.range 5).all fun i => R (x.1,
+        BitString.listRow (N.eval (enc x.1).length) i ((fe x).take (5 * N.eval (enc x.1).length)) ++
+        BitString.listRow (c.eval (enc x.1).length) i (x.2.drop (fP x + fM x))))
+      (encProd enc encBits) encBool :=
+    ComputableInPolyTime.allConst (List.range 5) fun i _ =>
+      hR.comp ((ComputableInPolyTime.fst enc encBits).prod (ComputableInPolyTime.bitsAppend
+        (ComputableInPolyTime.bitsRowWithInput (by polytime) (.const i) (by polytime))
+        (ComputableInPolyTime.bitsRowWithInput (by polytime) (.const i) (by polytime))))
+  have _ := BitString.LinearHash.computableInPolyTime_hashZero hm hM (by polytime) he
+  change ComputableInPolyTime (fun x : α × List Bool =>
+      ((List.range 5).all fun i => R (x.1,
+        BitString.listRow (N.eval (enc x.1).length) i ((fe x).take (5 * N.eval (enc x.1).length)) ++
+        BitString.listRow (c.eval (enc x.1).length) i (x.2.drop (fP x + fM x)))) &&
+      (!(((fe x).drop (5 * N.eval (enc x.1).length)).take (ℓ x.1)).any fun b => b) &&
+      BitString.LinearHash.hashZero (m.eval (enc x.1).length) (fM x) (x.2.take (fP x)) (fe x))
+    (encProd enc encBits) encBool
+  polytime
 
 /-- On a seed, an element and five certificates, the verifier accepts exactly when the blocks of
 the element have accepted certificates, the padding starts with `ℓ` bits `false` and the affine
@@ -214,7 +206,7 @@ private theorem verifier_ofFn_append {N c m T : Polynomial ℕ} {ℓ : α → �
   rw [List.drop_left' List.length_ofFn, hdrop', List.take_left' List.length_ofFn,
     List.take_left' List.length_ofFn, BitString.LinearHash.hashZero_ofFn, and_assoc]
   refine and_congr ⟨fun h i => ?_, fun h i hi => ?_⟩ Iff.rfl
-  · simpa only [BitString.listRow_eq_ofFn (count := 5) _ i, BitString.ofList_ofFn] using h i i.2
+  · simpa only [BitString.listRow_eq_ofFn (count := 5) _ i, BitString.ofList_ofFn] using h i i.isLt
   · simpa only [BitString.listRow_eq_ofFn (count := 5) _ ⟨i, hi⟩, BitString.ofList_ofFn] using
       h ⟨i, hi⟩
 
@@ -288,10 +280,10 @@ for at least two thirds of the random strings when the set of strings of `N(n)` 
 certificate of `c(n)` bits accepted by `R` has at least `K a` elements, and for at most a third
 when it has at most `K a / 2`. Inputs between the two bounds carry no obligation. -/
 theorem exists_verifier_of_card_certifiedSet {N c : Polynomial ℕ} {R : α × List Bool → Bool}
-    {K : α → ℕ} (hR : ComputableInPolyTime R (encPair enc encBits) encBool)
+    {K : α → ℕ} (hR : ComputableInPolyTime R (encProd enc encBits) encBool)
     (hK : ComputableInPolyTime K enc encNat) (hKpos : ∀ a, 0 < K a) :
     ∃ (p q : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
       ∀ a, (K a ≤ #(certifiedSet enc N c R a) → 2 * 2 ^ p.eval (enc a).length ≤
           3 * #{r : Fin (p.eval (enc a).length) → Bool |
             ∃ y : Fin (q.eval (enc a).length) → Bool, V (a, List.ofFn r ++ List.ofFn y) = true}) ∧
@@ -334,7 +326,7 @@ polynomials, and `K` a polynomial-time threshold in binary with `K a > 0`. If th
 of `N(n)` bits with a certificate of `c(n)` bits accepted by `R` has at least `K a` elements for
 every member `a` of `A`, and at most `K a / 2` for every non-member, then `A ∈ AM`. -/
 theorem mem_AM_of_card_certifiedSet {N c : Polynomial ℕ} {R : α × List Bool → Bool} {K : α → ℕ}
-    (hR : ComputableInPolyTime R (encPair enc encBits) encBool)
+    (hR : ComputableInPolyTime R (encProd enc encBits) encBool)
     (hK : ComputableInPolyTime K enc encNat) (hKpos : ∀ a, 0 < K a)
     (hmem : ∀ a ∈ A, K a ≤ #(certifiedSet enc N c R a))
     (hnot : ∀ a ∉ A, 2 * #(certifiedSet enc N c R a) ≤ K a) : A ∈ AM enc :=
@@ -345,7 +337,7 @@ theorem mem_AM_of_card_certifiedSet {N c : Polynomial ℕ} {R : α × List Bool 
 from the instance in unary. Padding every counted element with zeros preserves its multiplicity. -/
 theorem mem_AM_of_card_certifiedSet_of_length {N c K : α → ℕ} {R : α × List Bool → Bool}
     (hN : ComputableInPolyTime N enc encUnary) (hc : ComputableInPolyTime c enc encUnary)
-    (hR : ComputableInPolyTime R (encPair enc encBits) encBool)
+    (hR : ComputableInPolyTime R (encProd enc encBits) encBool)
     (hK : ComputableInPolyTime K enc encNat) (hKpos : ∀ a, 0 < K a)
     (hmem : ∀ a ∈ A, K a ≤ #{x : BitString (N a) | ∃ z : BitString (c a),
       R (a, List.ofFn x ++ List.ofFn z) = true})
@@ -357,19 +349,7 @@ theorem mem_AM_of_card_certifiedSet_of_length {N c K : α → ℕ} {R : α × Li
     let split := s.eval (enc p.1).length
     R (p.1, (p.2.take split).take (N p.1) ++ (p.2.drop split).take (c p.1)) &&
       !(((p.2.take split).drop (N p.1)).any fun b => b)
-  have hV : ComputableInPolyTime V (encPair enc encBits) encBool := by
-    have ha := ComputableInPolyTime.fst enc encBits
-    have hw := ComputableInPolyTime.snd enc encBits
-    have hn := hN.comp ha
-    have hsplit := (ComputableInPolyTime.unary_eval s).comp
-      ((ComputableInPolyTime.encoding_length enc).comp ha)
-    have hground := ComputableInPolyTime.bitsTakeWithInput hw hsplit
-    exact ComputableInPolyTime.bool_and' (hR.comp (ha.prod (ComputableInPolyTime.bitsAppend
-      (ComputableInPolyTime.bitsTakeWithInput hground hn)
-      (ComputableInPolyTime.bitsTakeWithInput (ComputableInPolyTime.bitsDropWithInput hw hsplit)
-        (hc.comp ha))))) (ComputableInPolyTime.bool_not.comp
-      (ComputableInPolyTime.bitsAnyWithInput (test := fun _ b => b)
-        (ComputableInPolyTime.bitsDropWithInput hground hn) (ComputableInPolyTime.snd _ encBool)))
+  have hV : ComputableInPolyTime V (encProd enc encBits) encBool := by polytime [V]
   have hcard (a : α) : #(certifiedSet enc s t V a) =
       #{x : BitString (N a) | ∃ z : BitString (c a), R (a, List.ofFn x ++ List.ofFn z) = true} := by
     unfold certifiedSet
@@ -396,11 +376,7 @@ theorem SBP_subset_AM : SBP enc ⊆ AM enc := fun A hA => by
       simp only [List.take_left' List.length_ofFn]
       exact ⟨fun ⟨_, h⟩ => h, fun h => ⟨fun _ => false, h⟩⟩)
   exact mem_AM_of_card_certifiedSet (N := s) (c := 0)
-    (R := fun x => W (x.1, x.2.take (s.eval (enc x.1).length)))
-    (hW.comp ((ComputableInPolyTime.fst enc encBits).prod
-      (ComputableInPolyTime.bitsTakeWithInput (.snd enc encBits)
-        (((ComputableInPolyTime.unary_eval s).comp
-          (ComputableInPolyTime.encoding_length enc)).comp (.fst enc encBits)))))
+    (R := fun x => W (x.1, x.2.take (s.eval (enc x.1).length))) (by polytime)
     hk hkpos (fun a ha => hcount a ▸ (hA a).1 ha) fun a ha => hcount a ▸ ((hA a).2 ha).le
 
 
@@ -427,10 +403,10 @@ subtype on which the two cases partition the inputs, and the constructed verifie
 the subtype is the verifier on the underlying input. -/
 theorem exists_perfectlyComplete_verifier_of_card_certifiedSet {N c : Polynomial ℕ}
     {R : α × List Bool → Bool} {K : α → ℕ}
-    (hR : ComputableInPolyTime R (encPair enc encBits) encBool)
+    (hR : ComputableInPolyTime R (encProd enc encBits) encBool)
     (hK : ComputableInPolyTime K enc encNat) (hKpos : ∀ a, 0 < K a) :
     ∃ (p q : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
       ∀ a, (K a ≤ #(certifiedSet enc N c R a) → ∀ r : Fin (p.eval (enc a).length) → Bool,
           ∃ y : Fin (q.eval (enc a).length) → Bool, V (a, List.ofFn r ++ List.ofFn y) = true) ∧
         (2 * #(certifiedSet enc N c R a) ≤ K a → 2 * 2 ^ p.eval (enc a).length ≤
@@ -441,9 +417,9 @@ theorem exists_perfectlyComplete_verifier_of_card_certifiedSet {N c : Polynomial
   -- the inputs outside the middle band, where membership is `K a ≤ #(S a)`
   let β := {a : α // K a ≤ #(certifiedSet enc N c R a) ∨ 2 * #(certifiedSet enc N c R a) ≤ K a}
   let encβ : β ↪ List Bool := (Function.Embedding.subtype _).trans enc
-  have hβ : IsArthurMerlinVerifier encβ p q (fun x => V (x.1.1, x.2))
-      {b : β | K b.1 ≤ #(certifiedSet enc N c R b.1)} := fun b =>
-    ⟨(h b.1).1, fun hb => (h b.1).2 (b.2.resolve_left hb)⟩
+  have hβ : IsArthurMerlinVerifier encβ p q (fun x => V (x.1.val, x.2))
+      {b : β | K b.val ≤ #(certifiedSet enc N c R b.val)} := fun b =>
+    ⟨(h b.val).1, fun hb => (h b.val).2 (b.property.resolve_left hb)⟩
   have hOne := ArthurMerlin.isArthurMerlinOneVerifier_piTwoVerifier (hβ.repeatMajority _)
     (ArthurMerlin.eval_lt_mul p) fun _ => Nat.lt_two_pow_self
   refine ⟨2 * 1 * ((12 * p + 1) * (12 * (12 * p + 1) * p)),

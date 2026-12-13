@@ -107,7 +107,7 @@ theorem bfind_eq_none {p : ℕ → Bool} {s n : ℕ} :
 theorem bfind_congr {p q : ℕ → Bool} {s n : ℕ} (h : ∀ i, s ≤ i → i < s + n → p i = q i) :
     bfind p s n = bfind q s n := by
   unfold bfind
-  exact List.find?_congr fun x hx => h x (List.mem_range'_1.1 hx).1 (List.mem_range'_1.1 hx).2
+  exact List.find?_congr rfl fun x hx => h x (List.mem_range'_1.1 hx).1 (List.mem_range'_1.1 hx).2
 
 /-! ### The priority run -/
 
@@ -231,7 +231,7 @@ theorem canc_congr {E₁ E₂ : ℕ → ℕ → Bool} {ov : ℕ → Bool} {u x :
 override are. -/
 theorem computable_canc {α : Type*} [Primcodable α] {E : α → ℕ → ℕ → Bool}
     {ov : α → ℕ → Bool} {u y : α → ℕ}
-    (hE : Computable fun p : α × ℕ × ℕ => E p.1 p.2.1 p.2.2) (hov : Computable₂ ov)
+    (hE : Computable fun (a, i, y) => E a i y) (hov : Computable₂ ov)
     (hu : Computable u) (hy : Computable y) :
     Computable fun a => canc (E a) (ov a) (u a) (y a) := by
   -- the step as a function of `((a, y), h)`

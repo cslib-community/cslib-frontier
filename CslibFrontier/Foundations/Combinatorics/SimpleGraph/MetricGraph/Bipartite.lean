@@ -82,22 +82,39 @@ private theorem walkLength_eq_of_const_weight {G : SimpleGraph V} {w : Sym2 V �
     push_cast
     ring
 
-theorem vertexDist_eq_of_const_weight [Finite V] {W : WeightedGraph V} {ℓ : ℝ} (hℓ : 0 < ℓ)
+theorem vertexDist_eq_of_const_weight {W : WeightedGraph V} {ℓ : ℝ}
     (hconst : ∀ e ∈ W.graph.edgeSet, W.weight e = ℓ) (u v : V) :
-    vertexDist W.graph W.weight u v = ℓ * (W.graph.dist u v : ℝ) := by
-  refine le_antisymm ?_ ?_
+    vertexDist W.graph W.weight u v = ENNReal.ofReal (ℓ * (W.graph.dist u v : ℝ)) := by
+  by_cases huv : u = v
+  · subst huv
+    rw [vertexDist_self, SimpleGraph.dist_self, Nat.cast_zero, mul_zero, ENNReal.ofReal_zero]
   · obtain ⟨p, hp⟩ := W.connected.exists_walk_length_eq_dist u v
-    refine (vertexDist_le W.weight_nonneg p).trans_eq ?_
-    rw [walkLength_eq_of_const_weight hconst p, hp, mul_comm]
-  · obtain ⟨p, -, hp⟩ := exists_isPath_walkLength_eq_vertexDist W.weight_nonneg (W.connected u v)
-    rw [← hp, walkLength_eq_of_const_weight hconst p, mul_comm ℓ]
-    exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (W.graph.dist_le p)) hℓ.le
+    have hℓ : 0 < ℓ := by
+      cases p with
+      | nil => exact absurd rfl huv
+      | cons hadj _ =>
+        rw [← hconst _ (W.graph.mem_edgeSet.mpr hadj)]
+        exact W.weight_pos hadj
+    refine le_antisymm ?_ (le_vertexDist_iff.2 fun q => ?_)
+    · refine (vertexDist_le p).trans_eq ?_
+      rw [walkLength_eq_of_const_weight hconst p, hp, mul_comm]
+    · rw [walkLength_eq_of_const_weight hconst q, mul_comm ℓ]
+      exact ENNReal.ofReal_le_ofReal
+        (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (W.graph.dist_le q)) hℓ.le)
 
-theorem dist_vertex_eq_of_const_weight [Finite V] {W : WeightedGraph V} {ℓ : ℝ} (hℓ : 0 < ℓ)
+theorem dist_vertex_eq_of_const_weight [Finite V] {W : WeightedGraph V} {ℓ : ℝ}
     (hconst : ∀ e ∈ W.graph.edgeSet, W.weight e = ℓ) (u v : V) :
     Dist.dist (vertex u : MetricGraph W) (vertex v) = ℓ * (W.graph.dist u v : ℝ) := by
-  rw [dist_vertex]
-  exact vertexDist_eq_of_const_weight hℓ hconst u v
+  by_cases huv : u = v
+  · subst huv
+    simp
+  · rw [dist_vertex, vertexDist_eq_of_const_weight hconst u v, ENNReal.toReal_ofReal]
+    obtain ⟨p⟩ := W.connected u v
+    cases p with
+    | nil => exact absurd rfl huv
+    | cons hadj _ =>
+      have hℓ : 0 ≤ ℓ := hconst _ (W.graph.mem_edgeSet.mpr hadj) ▸ W.weight_nonneg hadj
+      exact mul_nonneg hℓ (Nat.cast_nonneg _)
 
 /-! ### Bipartite parity and affine vertex distances -/
 
@@ -152,11 +169,14 @@ theorem bipartite_graph_dist_adj_succ {G : SimpleGraph V} (hbip : G.IsBipartite)
   omega
 
 theorem bipartite_dist_vertex_adj_diff [Finite V] {W : WeightedGraph V} (hbip : W.graph.IsBipartite)
-    {ℓ : ℝ} (hℓ : 0 < ℓ) (hconst : ∀ e ∈ W.graph.edgeSet, W.weight e = ℓ)
+    {ℓ : ℝ} (hconst : ∀ e ∈ W.graph.edgeSet, W.weight e = ℓ)
     (t₀ : V) {u v : V} (hadj : W.graph.Adj u v) :
     |Dist.dist (vertex t₀ : MetricGraph W) (vertex u) -
       Dist.dist (vertex t₀ : MetricGraph W) (vertex v)| = ℓ := by
-  rw [dist_vertex_eq_of_const_weight hℓ hconst, dist_vertex_eq_of_const_weight hℓ hconst]
+  have hℓ : 0 < ℓ := by
+    rw [← hconst _ (W.graph.mem_edgeSet.mpr hadj)]
+    exact W.weight_pos hadj
+  rw [dist_vertex_eq_of_const_weight hconst, dist_vertex_eq_of_const_weight hconst]
   rcases bipartite_graph_dist_adj_succ hbip W.connected t₀ hadj with h | h <;>
     rw [h, Nat.cast_add, Nat.cast_one]
   · rw [show ℓ * (W.graph.dist t₀ u : ℝ) - ℓ * ((W.graph.dist t₀ u : ℝ) + 1) = -ℓ by ring,
@@ -165,20 +185,20 @@ theorem bipartite_dist_vertex_adj_diff [Finite V] {W : WeightedGraph V} (hbip : 
       abs_of_pos hℓ]
 
 theorem bipartite_const_weight_dist_edgePoint_affine [Finite V] {W : WeightedGraph V}
-    (hbip : W.graph.IsBipartite) {ℓ : ℝ} (hℓ : 0 < ℓ)
+    (hbip : W.graph.IsBipartite) {ℓ : ℝ}
     (hconst : ∀ e ∈ W.graph.edgeSet, W.weight e = ℓ)
     (t₀ : V) (d : W.graph.Dart) (s : unitInterval) :
     Dist.dist (vertex t₀ : MetricGraph W) (edgePoint d s) =
       (1 - (s : ℝ)) * Dist.dist (vertex t₀ : MetricGraph W) (vertex d.fst) +
         (s : ℝ) * Dist.dist (vertex t₀ : MetricGraph W) (vertex d.snd) := by
   have hw : W.weight d.edge = ℓ := hconst d.edge d.edge_mem
-  rw [dist_vertex_edgePoint, hw,
-    vertexDist_eq_of_const_weight hℓ hconst, vertexDist_eq_of_const_weight hℓ hconst,
-    dist_vertex_eq_of_const_weight hℓ hconst, dist_vertex_eq_of_const_weight hℓ hconst]
+  have hℓ : 0 < ℓ := hw ▸ W.dart_weight_pos d
+  rw [dist_vertex_edgePoint, hw, ← dist_vertex, ← dist_vertex,
+    dist_vertex_eq_of_const_weight hconst, dist_vertex_eq_of_const_weight hconst]
   rcases bipartite_graph_dist_adj_succ hbip W.connected t₀ d.adj with h | h <;>
     rw [h, Nat.cast_add, Nat.cast_one]
-  · rw [min_eq_left (by nlinarith [hℓ, s.2.1, s.2.2])]; ring
-  · rw [min_eq_right (by nlinarith [hℓ, s.2.1, s.2.2])]; ring
+  · rw [min_eq_left (by nlinarith [hℓ, s.property.1, s.property.2])]; ring
+  · rw [min_eq_right (by nlinarith [hℓ, s.property.1, s.property.2])]; ring
 
 theorem bipartite_equalLength_dist_edgePoint_affine [Finite V] {G : SimpleGraph V}
     (hbip : G.IsBipartite) (hconn : G.Connected) {ℓ : ℝ} (hℓ : 0 < ℓ)
@@ -189,7 +209,7 @@ theorem bipartite_equalLength_dist_edgePoint_affine [Finite V] {G : SimpleGraph 
         (s : ℝ) *
           Dist.dist (vertex t₀ : MetricGraph (equalLength G hconn ℓ hℓ)) (vertex d.snd) :=
   bipartite_const_weight_dist_edgePoint_affine
-    (W := equalLength G hconn ℓ hℓ) hbip hℓ (fun _ _ => rfl) t₀ d s
+    (W := equalLength G hconn ℓ hℓ) hbip (fun _ _ => rfl) t₀ d s
 
 /-! ### Midpoint subdivision of an equal-length graph -/
 
@@ -277,19 +297,21 @@ private theorem midpoint_forward_cases [Finite V] (W : WeightedGraph V)
 private theorem midpoint_witness_diff [Finite V] (W : WeightedGraph V)
     {x y : { z : MetricGraph W // z ∈ midpointPoints W }}
     {d : W.graph.Dart} {s t : unitInterval} (hst : (s : ℝ) < t)
-    (hs : edgePoint d s = x.1) (ht : edgePoint d t = y.1)
+    (hs : edgePoint d s = x.val) (ht : edgePoint d t = y.val)
     (hno : ∀ r : unitInterval, (s : ℝ) < r → (r : ℝ) < t →
       edgePoint d r ∉ midpointPoints W) :
     ((t : ℝ) - s = 1 / 2) ∧
-      (((∃ v : V, x.1 = vertex v) ∧ (∃ e : W.graph.edgeSet,
-          y.1 = edgePoint (edgeDartOfSym2 e) halfUnit)) ∨
-       ((∃ e : W.graph.edgeSet, x.1 = edgePoint (edgeDartOfSym2 e) halfUnit) ∧
-          (∃ v : V, y.1 = vertex v))) := by
+      (((∃ v : V, x.val = vertex v) ∧ (∃ e : W.graph.edgeSet,
+          y.val = edgePoint (edgeDartOfSym2 e) halfUnit)) ∨
+       ((∃ e : W.graph.edgeSet, x.val = edgePoint (edgeDartOfSym2 e) halfUnit) ∧
+          (∃ v : V, y.val = vertex v))) := by
   let e : W.graph.edgeSet := ⟨d.edge, d.edge_mem⟩
   have hhalf : (halfUnit : ℝ) = 1 / 2 := rfl
   rcases (dart_edge_eq_iff d (edgeDartOfSym2 e)).mp (edgeDartOfSym2_edge e).symm with hd | hsym
-  · have hsB : edgePoint (edgeDartOfSym2 e) s ∈ midpointPoints W := by rw [← hd, hs]; exact x.2
-    have htB : edgePoint (edgeDartOfSym2 e) t ∈ midpointPoints W := by rw [← hd, ht]; exact y.2
+  · have hsB : edgePoint (edgeDartOfSym2 e) s ∈ midpointPoints W := by
+      rw [← hd, hs]; exact x.property
+    have htB : edgePoint (edgeDartOfSym2 e) t ∈ midpointPoints W := by
+      rw [← hd, ht]; exact y.property
     have hno' (r : unitInterval) (hr1 : (s : ℝ) < r) (hr2 : (r : ℝ) < t) :
         edgePoint (edgeDartOfSym2 e) r ∉ midpointPoints W := by
           rw [← hd]
@@ -303,9 +325,9 @@ private theorem midpoint_witness_diff [Finite V] (W : WeightedGraph V)
     let t' := unitInterval.symm s
     have hst' : (s' : ℝ) < t' := by change 1 - (t : ℝ) < 1 - s; linarith
     have hsB : edgePoint (edgeDartOfSym2 e) s' ∈ midpointPoints W := by
-      rw [edgePoint_symm', ← hsym, ht]; exact y.2
+      rw [edgePoint_symm', ← hsym, ht]; exact y.property
     have htB : edgePoint (edgeDartOfSym2 e) t' ∈ midpointPoints W := by
-      rw [edgePoint_symm', ← hsym, hs]; exact x.2
+      rw [edgePoint_symm', ← hsym, hs]; exact x.property
     have hno' (r : unitInterval) (hr1 : (s' : ℝ) < r) (hr2 : (r : ℝ) < t') :
         edgePoint (edgeDartOfSym2 e) r ∉ midpointPoints W := by
       have h := hno (unitInterval.symm r)
@@ -347,8 +369,8 @@ private theorem midpoint_witness_diff [Finite V] (W : WeightedGraph V)
 theorem midpointSubdivision_isBipartite [Finite V] (W : WeightedGraph V) :
     (midpointSubdivision W).graph.IsBipartite :=
   SimpleGraph.IsBipartiteWith.isBipartite
-    (s := { x | ∃ v : V, x.1 = vertex v })
-    (t := { x | ∃ e : W.graph.edgeSet, x.1 = edgePoint (edgeDartOfSym2 e) halfUnit })
+    (s := { x | ∃ v : V, x.val = vertex v })
+    (t := { x | ∃ e : W.graph.edgeSet, x.val = edgePoint (edgeDartOfSym2 e) halfUnit })
     { disjoint := Set.disjoint_left.mpr fun _ ⟨v, hv⟩ ⟨e, he⟩ =>
         midpoint_ne_vertex W e v (he.symm.trans hv)
       mem_of_adj := fun _ _ hadj => by
@@ -371,7 +393,7 @@ theorem midpointSubdivision_weight_eq [Finite V] {W : WeightedGraph V} {ℓ : �
   ring
 
 theorem midpointSubdivision_dist_edgePoint_affine [Finite V] {W : WeightedGraph V} {ℓ : ℝ}
-    (hℓ : 0 < ℓ) (hconst : ∀ e ∈ W.graph.edgeSet, W.weight e = ℓ)
+    (hconst : ∀ e ∈ W.graph.edgeSet, W.weight e = ℓ)
     (t₀ : { z : MetricGraph W // z ∈ midpointPoints W })
     (d' : (midpointSubdivision W).graph.Dart) (s : unitInterval) :
     Dist.dist (vertex t₀ : MetricGraph (midpointSubdivision W)) (edgePoint d' s) =
@@ -380,7 +402,7 @@ theorem midpointSubdivision_dist_edgePoint_affine [Finite V] {W : WeightedGraph 
         (s : ℝ) *
           Dist.dist (vertex t₀ : MetricGraph (midpointSubdivision W)) (vertex d'.snd) :=
   bipartite_const_weight_dist_edgePoint_affine
-    (midpointSubdivision_isBipartite W) (half_pos hℓ)
+    (midpointSubdivision_isBipartite W)
     (fun _ he => midpointSubdivision_weight_eq hconst he) t₀ d' s
 
 end MetricGraph

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.Resolution.ExistentialPebble
 public import CslibFrontier.Logics.Propositional.Resolution.Space
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Clause space bounds width
@@ -125,7 +126,7 @@ private theorem exists_subset_satisfies {σ : V → Bool} {d : Finset V} (N : Fi
     (h : ∀ c ∈ N, Satisfies σ d c) :
     ∃ d' ⊆ d, d'.card ≤ N.card ∧ ∀ c ∈ N, Satisfies σ d' c := by
   classical
-  choose l hl hd he using fun c : {c // c ∈ N} => h c c.2
+  choose l hl hd he using fun c : {c // c ∈ N} => h c c.property
   let vars := N.attach.image fun c => (l c).1
   refine ⟨vars, Finset.image_subset_iff.2 fun c _ => hd c,
     Finset.card_image_le.trans_eq Finset.card_attach, fun c hc => ?_⟩
@@ -172,11 +173,10 @@ private theorem Inv.step {k p s : ℕ} {S : DuplicatorStrategy φ p} (hk : ∀ c
     by_cases hR : c₁.resolvent c₂ v ∈ N ∧ c₁.resolvent c₂ v ∉ M
     · -- satisfy the parents of the resolvent and the other clauses of `N`
       obtain ⟨hRN, hRM⟩ := hR
-      have hMs : M.card + 1 ≤ s := Finset.card_insert_of_notMem hRM ▸ hcard
       set N' := insert c₁ (insert c₂ (N.erase (c₁.resolvent c₂ v)))
       have hN' : N' ⊆ M :=
         Finset.insert_subset h₁ (Finset.insert_subset h₂ (Finset.subset_insert_iff.1 hN))
-      obtain ⟨σ, d, hσ, -, hsat⟩ := h N' hN' (by have := Finset.card_le_card hN'; omega)
+      obtain ⟨σ, d, hσ, -, hsat⟩ := h N' hN' (by finset_card)
       have hsat' : ∀ c ∈ N, Satisfies σ d c := fun c hc => by
         by_cases hcR : c = c₁.resolvent c₂ v
         · rw [hcR]

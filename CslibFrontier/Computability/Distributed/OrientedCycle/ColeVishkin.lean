@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Distributed.OrientedCycle.Basic
 public import CslibFrontier.Foundations.Data.Nat.LogStar
-import Mathlib.Tactic.Linarith
 
 /-!
 # Cole–Vishkin colour reduction on oriented cycles
@@ -134,8 +133,10 @@ theorem cvColor_lt_of_lt_two_pow {a b L : ℕ} (hab : a ≠ b) (ha : a < 2 ^ L) 
   have hi : lowestDiffBit a b < L := by
     by_contra hL
     refine testBit_lowestDiffBit_ne hab ?_
-    rw [Nat.testBit_lt_two_pow (lt_of_lt_of_le ha (Nat.pow_le_pow_right two_pos (not_lt.1 hL))),
-      Nat.testBit_lt_two_pow (lt_of_lt_of_le hb (Nat.pow_le_pow_right two_pos (not_lt.1 hL)))]
+    rw [Nat.testBit_lt_two_pow
+          (lt_of_lt_of_le ha (Nat.pow_le_pow_right Nat.zero_lt_two (not_lt.1 hL))),
+      Nat.testBit_lt_two_pow
+          (lt_of_lt_of_le hb (Nat.pow_le_pow_right Nat.zero_lt_two (not_lt.1 hL)))]
   have := Bool.toNat_le (a.testBit (lowestDiffBit a b))
   simp only [cvColor]; omega
 
@@ -143,8 +144,8 @@ theorem cvColor_lt_of_lt_two_pow {a b L : ℕ} (hab : a ≠ b) (ha : a < 2 ^ L) 
 `2 ⌈log₂ M⌉`. -/
 theorem cvColor_lt {a b M : ℕ} (hab : a ≠ b) (ha : a < M) (hb : b < M) :
     cvColor a b < 2 * Nat.clog 2 M :=
-  cvColor_lt_of_lt_two_pow hab (lt_of_lt_of_le ha (Nat.le_pow_clog one_lt_two M))
-    (lt_of_lt_of_le hb (Nat.le_pow_clog one_lt_two M))
+  cvColor_lt_of_lt_two_pow hab (lt_of_lt_of_le ha (Nat.le_pow_clog Nat.one_lt_two M))
+    (lt_of_lt_of_le hb (Nat.le_pow_clog Nat.one_lt_two M))
 
 /-! ### Removing one colour per round -/
 
@@ -212,12 +213,9 @@ theorem iterate_cvBound_logStar_le (N : ℕ) : cvBound^[Nat.logStar N] N ≤ 6 :
 rounds keep the bound, since `cvBound M ≤ 6` for `M ≤ 6`. -/
 theorem iterate_cvBound_le_six {N k : ℕ} (hk : Nat.logStar N ≤ k) : cvBound^[k] N ≤ 6 := by
   obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le hk
-  clear hk
   rw [Nat.add_comm, Function.iterate_add_apply]
-  induction j with
-  | zero => exact iterate_cvBound_logStar_le N
-  | succ j ih =>
-    exact Function.iterate_succ_apply' cvBound j _ ▸ (cvBound_monotone ih).trans (by decide)
+  exact Set.MapsTo.iterate (s := Set.Iic 6)
+    (fun _ hv => (cvBound_monotone hv).trans (by decide)) j (iterate_cvBound_logStar_le N)
 
 /-- The Cole–Vishkin 3-colouring algorithm with parameter `K`: `K` bit-index reduction rounds, then
 three rounds removing colours `5`, `4` and `3`; afterwards nodes keep their colours. Its input is an

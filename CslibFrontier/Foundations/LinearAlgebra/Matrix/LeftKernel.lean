@@ -28,6 +28,7 @@ satisfying `H * F = 0` (`Matrix.exists_parityCheckMatrix`).
 
 * `Matrix.leftKernelDim_add_rank`: rank-nullity identity `leftKernelDim F + F.rank = m`.
 * `Matrix.sub_le_leftKernelDim`: lower bound `m - n ≤ leftKernelDim F`.
+* `Matrix.leftKernelDim_pos`: a nonzero `v` with `v ᵥ* F = 0` makes the left kernel nontrivial.
 * `Matrix.exists_parityCheckMatrix`: existence of a surjective left-kernel parity-check matrix
   `H` with `H * F = 0`.
 * `Matrix.parityCheck_mulVec_of_eq_zero`: `H * F = 0` implies `H *ᵥ (F *ᵥ w) = 0`.
@@ -47,8 +48,8 @@ noncomputable def leftKernelDim (F : Matrix (Fin m) (Fin n) K) : ℕ :=
 theorem leftKernelDim_add_rank (F : Matrix (Fin m) (Fin n) K) :
     leftKernelDim F + F.rank = m := by
   have hrn := Fᵀ.mulVecLin.finrank_range_add_finrank_ker
-  change Fᵀ.rank + leftKernelDim F = Module.finrank K (Fin m → K) at hrn
-  rw [Matrix.rank_transpose, Module.finrank_fin_fun] at hrn
+  rw [Matrix.finrank_range_mulVecLin, Matrix.rank_transpose, Module.finrank_fin_fun] at hrn
+  rw [leftKernelDim]
   omega
 
 /-- Any `m × n` matrix over a field has left-kernel dimension at least `m - n`. -/
@@ -57,6 +58,14 @@ theorem sub_le_leftKernelDim (F : Matrix (Fin m) (Fin n) K) :
   have hsum := leftKernelDim_add_rank F
   have hr : F.rank ≤ n := by simpa [Fintype.card_fin] using F.rank_le_card_width
   omega
+
+/-- A nonzero vector `v` with `v ᵥ* F = 0` lies in the left kernel, so its dimension is positive
+(and `F.rank < m` by `Matrix.leftKernelDim_add_rank`). -/
+theorem leftKernelDim_pos {F : Matrix (Fin m) (Fin n) K} {v : Fin m → K} (hv : v ≠ 0)
+    (hvF : v ᵥ* F = 0) : 0 < leftKernelDim F := by
+  rw [leftKernelDim, Nat.pos_iff_ne_zero, Ne, Submodule.finrank_eq_zero]
+  exact (Submodule.ne_bot_iff _).2
+    ⟨v, by rw [LinearMap.mem_ker, mulVecLin_apply, mulVec_transpose, hvF], hv⟩
 
 /-- Every `F : Matrix (Fin m) (Fin n) K` admits an explicit parity-check matrix `H` with
 `leftKernelDim F` rows such that `H * F = 0` and `H.mulVecLin` is surjective. -/
@@ -86,7 +95,7 @@ theorem exists_parityCheckMatrix (F : Matrix (Fin m) (Fin n) K) :
       ext i
       exact linearIndependent_iff'.mp b.linearIndependent Finset.univ c hsum i (Finset.mem_univ i)
     have hrank := leftKernelDim_add_rank H
-    rw [leftKernelDim, hHT_inj, finrank_bot, zero_add] at hrank
+    rw [leftKernelDim, hHT_inj, finrank_bot, zero_add, ← Matrix.finrank_range_mulVecLin] at hrank
     exact LinearMap.range_eq_top.mp (Submodule.eq_top_of_finrank_eq
       (hrank.trans (Module.finrank_fin_fun K).symm))
 

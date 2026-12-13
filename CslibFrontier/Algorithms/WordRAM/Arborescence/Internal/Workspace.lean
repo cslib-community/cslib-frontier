@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.WordRAM.ListOutput
 public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 import CslibFrontier.Foundations.Data.List.RowMajor
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.Fits
 import Mathlib.Tactic.Ring
 
 /-!
@@ -36,10 +36,8 @@ public theorem sq_le_wordBound (n M₀ : ℕ) : 32 * (n + 1) * (n + 1) ≤ wordB
 public theorem fits_signedEncode_add_one_of_wordBound {w n M₀ : ℕ} {z : ℤ}
     (hz : z.natAbs ≤ M₀) (hwb : Fits w (wordBound n M₀)) :
     Fits w (Signed.encode z + 1) := by
-  have hmul : 2 * z.natAbs ≤ 4 * (n + 1) * M₀ := by nlinarith only [hz]
-  have hsq1 : 1 ≤ (n + 1) ^ 2 := Nat.one_le_pow 2 (n + 1) (Nat.succ_pos _)
-  unfold Signed.encode
-  exact hwb.of_le (by dsimp only [wordBound]; split_ifs <;> linarith only [hmul, hsq1])
+  simp only [Signed.encode, wordBound] at hwb ⊢
+  split_ifs <;> fits
 
 /-- Word-pair encoding of two `ℕ` values into two words. -/
 public abbrev pairWords : ℕ × ℕ ↪ (Fin 2 → ℕ) :=
@@ -87,23 +85,23 @@ public theorem frame_le_frames {n k : ℕ} (hk : k < n) :
   simpa [Nat.succ_mul] using Nat.mul_le_mul_right (4 * n + 1) hk
 
 public theorem init_mem_encode_arb_adj (I : ArborescenceInput) (u v : Fin I.n) :
-    (Memory.State.init I.encode).mem (3 + (u.1 * I.n + v.1)) = if I.adj u v then 1 else 0 := by
-  rw [show 3 + (u.1 * I.n + v.1) = ((u.1 * I.n + v.1) + 2) + 1 by omega]
-  change (Data.init (r := 0) I.encode).mem (((u.1 * I.n + v.1) + 2) + 1) = _
+    (Memory.State.init I.encode).mem (3 + (u.val * I.n + v.val)) = if I.adj u v then 1 else 0 := by
+  rw [show 3 + (u.val * I.n + v.val) = ((u.val * I.n + v.val) + 2) + 1 by omega]
+  change (Data.init (r := 0) I.encode).mem (((u.val * I.n + v.val) + 2) + 1) = _
   rw [Data.init_mem_succ]
   dsimp only [ArborescenceInput.encode]
   rw [List.getD_cons_succ, List.getD_cons_succ]
-  have hlt : u.1 * I.n + v.1 < (flattenBoolMatrix I.n I.adj).length := by
+  have hlt : u.val * I.n + v.val < (flattenBoolMatrix I.n I.adj).length := by
     rw [length_flattenBoolMatrix]; exact List.mul_add_lt_sq u.isLt v.isLt
   rw [List.getD_eq_getElem?_getD, List.getElem?_append_left hlt, ← List.getD_eq_getElem?_getD]
   exact getD_flattenBoolMatrix I.n I.adj u v
 
 public theorem init_mem_encode_arb_cost (I : ArborescenceInput) (u v : Fin I.n) :
-    (Memory.State.init I.encode).mem (3 + I.n * I.n + (u.1 * I.n + v.1)) =
+    (Memory.State.init I.encode).mem (3 + I.n * I.n + (u.val * I.n + v.val)) =
       Signed.encode (I.cost u v) := by
-  rw [show 3 + I.n * I.n + (u.1 * I.n + v.1) =
-    ((I.n * I.n + (u.1 * I.n + v.1)) + 2) + 1 by omega]
-  change (Data.init (r := 0) I.encode).mem (((I.n * I.n + (u.1 * I.n + v.1)) + 2) + 1) = _
+  rw [show 3 + I.n * I.n + (u.val * I.n + v.val) =
+    ((I.n * I.n + (u.val * I.n + v.val)) + 2) + 1 by omega]
+  change (Data.init (r := 0) I.encode).mem (((I.n * I.n + (u.val * I.n + v.val)) + 2) + 1) = _
   rw [Data.init_mem_succ]
   dsimp only [ArborescenceInput.encode]
   rw [List.getD_cons_succ, List.getD_cons_succ]
@@ -118,12 +116,12 @@ public theorem fits_mem_flatten_adj_signed {w n m M₀ : ℕ}
     (hM : ∀ u v, (wt u v).natAbs ≤ M₀) (hwb : Fits w (wordBound m M₀))
     {x : ℕ} (hx : x ∈ flattenBoolMatrix n adj ++ flattenSignedMatrix n wt) :
     Fits w x := by
-  have hsq := sq_le_wordBound m M₀
+  unfold wordBound at hwb
   rcases List.mem_append.mp hx with hbool | hwt
   · simp only [flattenBoolMatrix, List.mem_flatMap, List.mem_finRange, List.mem_map,
       true_and] at hbool
     rcases hbool with ⟨u, v, rfl⟩
-    split_ifs <;> exact hwb.of_le (by nlinarith only [hsq])
+    split_ifs <;> fits
   · simp only [flattenSignedMatrix, List.mem_flatMap, List.mem_finRange, List.mem_map,
       true_and] at hwt
     rcases hwt with ⟨u, v, rfl⟩
@@ -132,17 +130,16 @@ public theorem fits_mem_flatten_adj_signed {w n m M₀ : ℕ}
 public theorem inputFits_arb_encode {w M₀ : ℕ} (I : ArborescenceInput)
     (hM : ∀ u v, (I.cost u v).natAbs ≤ M₀) (hwb : Fits w (wordBound I.n M₀)) :
     Fits w (I.encode.length + 1) ∧ InputFits w I.encode := by
-  have hsq := sq_le_wordBound I.n M₀
+  unfold wordBound at hwb
   have hlen : I.encode.length = 2 + 2 * (I.n * I.n) := by
     simp [ArborescenceInput.encode, length_flattenBoolMatrix, length_flattenSignedMatrix]
     omega
-  have hfit_len1 : Fits w (I.encode.length + 1) :=
-    hwb.of_le (by rw [hlen]; nlinarith only [hsq])
-  refine ⟨hfit_len1, hfit_len1.of_le (by omega), fun x hx => ?_⟩
+  have hfit_len1 : Fits w (I.encode.length + 1) := by rw [hlen]; fits
+  refine ⟨hfit_len1, by fits, fun x hx => ?_⟩
   simp only [ArborescenceInput.encode, List.mem_cons] at hx
   rcases hx with rfl | rfl | hrest
-  · exact hwb.of_le (by nlinarith only [hsq])
-  · exact hwb.of_le (by have hr := I.root.isLt; nlinarith only [hsq, hr])
+  · fits
+  · fits [I.root.isLt]
   · exact fits_mem_flatten_adj_signed I.adj I.cost hM hwb hrest
 
 end Cslib.Algorithms.WordRAM.Arborescence.Internal

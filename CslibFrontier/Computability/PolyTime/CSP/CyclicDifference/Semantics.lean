@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.FaceParity
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.WhiteChains
+import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.List.GetD
 
 /-!
@@ -134,7 +135,7 @@ theorem satisfiable_source_of_body (arity : Rel → ℕ) (sem : Rel → List Boo
   have hface := faceEven_of_body arity sem cert h σ hσ
   obtain ⟨spin, hspin⟩ := (faceEven_iff_exists_vertexSpins
     (polygonRotation (decode _ cert h)) polygon_endpoints_declared
-      (numericalGenusZero_polygon_with_nullaries _ horder hgenus) _).mp hface
+      ((numericalGenusZero_polygon_iff _ horder).mpr hgenus) _).mp hface
   have he (o : F.Occurrence) : σ (incidenceEdgeIndex o) =
       (polygonGraph F).edgeGradient spin (polygonDart o false).1 :=
     (congrFun hspin (polygonDart o false).1).symm
@@ -169,11 +170,10 @@ theorem satisfiable_body_of_source (arity : Rel → ℕ) (sem : Rel → List Boo
   obtain ⟨source, hsource⟩ := hsat
   let spin (v : ℕ) := source (F.distinctVars.getD v 0)
   let σ (n : ℕ) := (List.ofFn ((polygonGraph F).edgeGradient spin)).getD n false
-  have hspin (o : F.Occurrence) : spin (F.distinctVars.idxOf o.var) = source o.var := by
-    unfold spin
-    rw [List.getD_eq_getElem _ _ (List.idxOf_lt_length_of_mem (CSP.mem_distinctVars.mpr o.var_mem)),
-      List.getElem_idxOf (List.idxOf_lt_length_of_mem (CSP.mem_distinctVars.mpr o.var_mem))]
-  have hσ (i : Fin (polygonGraph F).2.length) : σ i.val = (polygonGraph F).edgeGradient spin i := by
+  have hspin (o : F.Occurrence) : spin (F.distinctVars.idxOf o.var) = source o.var :=
+    congrArg source (List.getD_idxOf (CSP.mem_distinctVars.mpr o.var_mem) 0)
+  have hσ (i : Fin (polygonGraph F).edges.length) :
+      σ i.val = (polygonGraph F).edgeGradient spin i := by
     unfold σ
     rw [List.getD_eq_getElem _ _ (by simpa only [List.length_ofFn] using i.isLt)]
     simp only [List.getElem_ofFn]
@@ -201,7 +201,7 @@ theorem satisfiable_body_of_source (arity : Rel → ℕ) (sem : Rel → List Boo
       simpa only [incidenceGraph_edges, List.length_map] using hlt)
     have hface := (polygonRotation (decode _ cert h)).faceEven_edgeGradient spin
       (Quotient.mk _ (polygonDart o true))
-    rw [← show (fun i : Fin (polygonGraph F).2.length => σ i.val) = _ from funext hσ,
+    rw [← show (fun i : Fin (polygonGraph F).edges.length => σ i.val) = _ from funext hσ,
       faceParity_white cert h] at hface
     simpa only [ho] using hface
   have hbound : ∀ scope ∈ whiteScopes F cert, ∀ v ∈ scope, v < F.occurrences.length := by

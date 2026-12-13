@@ -13,6 +13,8 @@ public import CslibFrontier.Languages.Probabilistic.UntilBad
 import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Distributional refinements of randomized specifications
@@ -182,10 +184,10 @@ theorem exists_clientRun_of_mem_support {p : D.toSpec.Client α} {s s' : D.toSpe
     ∃ tr, D.toSpec.ClientRun s p a s' tr := by
   induction hv generalizing a s' with
   | pure s b =>
-    obtain ⟨rfl, rfl⟩ := Prod.ext_iff.mp ((PMF.mem_support_pure_iff _ _).mp h)
+    supp_cases h [show D.run (.pure b) s = PMF.pure (b, s) from rfl]
     exact ⟨[], .pure _ _⟩
   | liftBind o k hv_o _ ih =>
-    obtain ⟨⟨r, s₁⟩, hstep, hrest⟩ := (PMF.mem_support_bind_iff _ _ _).mp h
+    supp_cases h [RandomizedSpec.run_liftBind] with ⟨⟨r, s₁⟩, hstep, hrest⟩
     obtain ⟨tr, htr⟩ := ih s₁ r hstep hrest
     exact ⟨_, .liftBind o k r hv_o hstep htr⟩
 
@@ -220,8 +222,7 @@ theorem expectedCost_bind (charge : D.State → D.Op → ℕ) (p : OracleComp D.
   induction p generalizing s with
   | pure a =>
     change D.expectedCost charge (k a) s = 0 + ∑' x, PMF.pure (a, s) x * _
-    rw [zero_add, tsum_eq_single (a, s) fun x hx => by simp [PMF.pure_apply, hx]]
-    simp
+    rw [zero_add, Probability.PMF.tsum_pure_mul]
   | liftBind o cont ih =>
     change D.expectedCost charge (.liftBind o fun r => cont r >>= k) s = _
     rw [expectedCost_liftBind, expectedCost_liftBind, run_liftBind,
@@ -237,10 +238,8 @@ theorem expectedCost_le_of_isCostBounded {cost : D.Op → ℕ} {p : OracleComp D
   | liftBind q cont n _ ih =>
     change D.expectedCost _ (.liftBind q cont) s ≤ _
     rw [expectedCost_liftBind, Nat.cast_add, add_comm (n : ℝ≥0∞)]
-    gcongr
-    calc ∑' x, D.law q s x * D.expectedCost (fun _ o => cost o) (cont x.1) x.2
-        ≤ ∑' x, D.law q s x * n := tsum_le_tsum fun x => by gcongr; exact ih _ _
-      _ = n := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+    exact add_le_add le_rfl (Probability.PMF.tsum_mul_le_of_forall_le (D.law q s)
+      fun x => ih x.1 x.2)
 
 /-- Issue a fixed list of operations and return the transcript of operations and answers. -/
 def obliviousClient : List D.Op → OracleComp D.Result (List (Sigma D.Result))
@@ -321,8 +320,7 @@ theorem demonicValid_sample_bind {q : ProbComp β} {k : β → OracleComp D.with
     refine StateTransitionSpec.DemonicValid.liftBind (D := D.withCoins.toSpec) (Sum.inl n)
       (fun i => ProbOracleComp.sample (cont i) >>= k) trivial fun s' i hstep => ?_
     change (i, s') ∈ ((ProbComp.unifOracle n).bind fun i => PMF.pure (i, s)).support at hstep
-    obtain ⟨_, _, h⟩ := (PMF.mem_support_bind_iff _ _ _).mp hstep
-    obtain ⟨-, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp h)
+    supp_cases hstep
     exact ih i
 
 /-- A closed sampler followed by a continuation draws a value, then runs the continuation from
@@ -466,8 +464,7 @@ theorem expectedCost_toRandomized (charge : D.State → D.Op → ℕ) (p : D.Cli
     change _ + ∑' x, PMF.pure ((D.stepFn s o).2, (D.stepFn s o).1) x * _ =
       ((charge s o + D.totalCost charge (D.stepFn s o).1
         (D.clientHistory (D.stepFn s o).1 (k (D.stepFn s o).2)) : ℕ) : ℝ≥0∞)
-    rw [tsum_eq_single ((D.stepFn s o).2, (D.stepFn s o).1) fun x hx => by
-      simp [PMF.pure_apply, hx], PMF.pure_apply_self, one_mul, ih, Nat.cast_add]
+    rw [Probability.PMF.tsum_pure_mul, ih, Nat.cast_add]
 
 end StateTransitionSpec
 
@@ -640,11 +637,9 @@ theorem ExpectedAmortized.client (A : M.ExpectedAmortized lower upper potential)
     simp only [← mul_add]
     calc _ ≤ F.expectedCost lower (M.methods o) e + ∑' x, F.run (M.methods o) e x *
           (D.expectedCost upper (k x.1) (M.abs x.2) + potential x.2) :=
-          add_le_add le_rfl <| tsum_le_tsum fun x => by
-            by_cases hx : x ∈ (F.run (M.methods o) e).support
-            · exact mul_le_mul_of_nonneg_left (ih x.1 (M.inv_of_mem_support o he hv_o hx)
-                (hv_k _ _ (M.step_of_mem_support o he hv_o hx))) zero_le
-            · rw [(PMF.apply_eq_zero_iff _ _).mpr hx, zero_mul, zero_mul]
+          add_le_add le_rfl <| Probability.PMF.tsum_mul_mono_support _ fun x hx =>
+            ih x.1 (M.inv_of_mem_support o he hv_o hx)
+              (hv_k _ _ (M.step_of_mem_support o he hv_o hx))
       _ = (F.expectedCost lower (M.methods o) e +
             ∑' x, F.run (M.methods o) e x * potential x.2) +
           ∑' x, D.law o (M.abs e) x * D.expectedCost upper (k x.1) x.2 := by
@@ -712,8 +707,7 @@ noncomputable def withCoins : RandomizedRefinement D.withCoins F.withCoins :=
       cases o with
       | inl n =>
         rw [coinMethods, RandomizedSpec.run_query, RandomizedSpec.withCoins_law_inl] at h
-        obtain ⟨_, _, h⟩ := (PMF.mem_support_map_iff _ _ _).mp h
-        obtain ⟨-, rfl⟩ := Prod.mk.inj h
+        supp_cases h with ⟨_, _, -, rfl⟩
         exact hi
       | inr o =>
         rw [coinMethods, RandomizedSpec.withCoins_run_liftRight] at h
@@ -838,9 +832,7 @@ noncomputable def toRandomized (M : Refinement D E) :
   .ofLaw M.methods M.inv M.abs
     (fun o hi hv => StateTransitionSpec.toRandomized_demonicValid (M.valid o hi hv))
     (fun {e} o hi hv a e' h => by
-      rw [StateTransitionSpec.run_toRandomized, PMF.mem_support_pure_iff] at h
-      have he' : e' = E.clientState e (M.methods o) := congrArg Prod.snd h
-      subst he'
+      supp_cases h [StateTransitionSpec.run_toRandomized]
       exact (M.correct o hi hv (E.clientRun_canonical e (M.methods o)
         ((E.demonicValid_iff_validHistory_runClient e _).mp (M.valid o hi hv)))).2)
     (fun {e} o hi hv => by
@@ -872,9 +864,8 @@ theorem Amortized.toRandomized {M : Refinement D E} {lower : E.State → E.Op �
       ((E.demonicValid_iff_validHistory_runClient e _).mp (M.valid o hi hv)))
     rw [E.totalCostTranscript_canonicalTranscript] at h
     rw [toRandomized_methods, StateTransitionSpec.expectedCost_toRandomized,
-      StateTransitionSpec.run_toRandomized,
-      tsum_eq_single (DataStructure.eval E (M.methods o) e) fun x hx => by
-        simp [PMF.pure_apply, hx], PMF.pure_apply_self, one_mul]
+      StateTransitionSpec.run_toRandomized]
+    simp only [Probability.PMF.tsum_pure_mul]
     exact_mod_cast h
 
 end Refinement

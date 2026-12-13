@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Combinatorics.SetFamily.LYM
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Erdős–Littlewood–Offord anti-concentration inequality
@@ -123,21 +124,21 @@ theorem card_filter_sum_bool_le_of_subset {ι : Type*} [Fintype ι] [DecidableEq
       2 ^ (Fintype.card ι - #S) * (#S).choose (#S / 2) := by
   let e := Equiv.piEquivPiSubtypeProd (· ∈ S) (fun _ => Bool)
   have hsum (w : ι → Bool) : (∑ i : ι, a i * (w i).toNat) =
-      (∑ i : {i // i ∈ S}, a i.1 * ((e w).1 i).toNat) +
-        ∑ i : {i // i ∉ S}, a i.1 * ((e w).2 i).toNat := by
+      (∑ i : {i // i ∈ S}, a i.val * ((e w).1 i).toNat) +
+        ∑ i : {i // i ∉ S}, a i.val * ((e w).2 i).toNat := by
     rw [← sum_add_sum_compl S (fun i => a i * (w i).toNat),
       Finset.sum_subtype S (fun _ => Iff.rfl), Finset.sum_subtype Sᶜ (fun _ => mem_compl)]
     rfl
   simp only [card_filter, hsum]
   rw [e.sum_comp (fun p : ({i // i ∈ S} → Bool) × ({i // i ∉ S} → Bool) =>
-    if P ((∑ i : {i // i ∈ S}, a i.1 * (p.1 i).toNat) +
-      ∑ i : {i // i ∉ S}, a i.1 * (p.2 i).toNat) then 1 else 0),
+    if P ((∑ i : {i // i ∈ S}, a i.val * (p.1 i).toNat) +
+      ∑ i : {i // i ∉ S}, a i.val * (p.2 i).toNat) then 1 else 0),
     Fintype.sum_prod_type_right]
   simp_rw [← card_filter]
   refine (sum_le_sum (g := fun _ => (#S).choose (#S / 2)) fun v _ => ?_).trans_eq ?_
   · simpa [Fintype.card_coe] using card_filter_sum_bool_le_choose_of_forall_le_abs
-      (fun i : {i // i ∈ S} => a i.1) (fun x => P (x + ∑ i : {i // i ∉ S}, a i.1 * (v i).toNat))
-      (fun i => hδ i.1 i.2) fun x y hx hy => by
+      (fun i : {i // i ∈ S} => a i.val) (fun x => P (x + ∑ i : {i // i ∉ S}, a i.val * (v i).toNat))
+      (fun i => hδ i.val i.property) fun x y hx hy => by
         simpa [add_sub_add_right_eq_sub] using hP _ _ hx hy
   · rw [sum_const, card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_subtype_compl,
       Fintype.card_coe, smul_eq_mul]
@@ -193,13 +194,10 @@ theorem card_filter_Ico_sum_le {α ι : Type*} [Fintype α]
       intro x hx
       simp only [mem_filter, mem_univ, true_and, mem_union] at hx ⊢
       exact if h : c₀ - δ i₀ ≤ g x then .inl ⟨h, hx.2⟩ else .inr ⟨by linarith [hx.1], not_le.mp h⟩
-    have hcard : (#{x : α | c₀ - (δ i₀ + ∑ i ∈ s, δ i) ≤ g x ∧ g x < c₀} : ℝ) ≤
-        (#{x : α | c₀ - δ i₀ ≤ g x ∧ g x < c₀} : ℝ) +
-          (#{x : α | (c₀ - δ i₀) - (∑ i ∈ s, δ i) ≤ g x ∧ g x < c₀ - δ i₀} : ℝ) := by
-      exact_mod_cast (card_le_card hsub).trans (card_union_le _ _)
     have hhead : (#{x : α | c₀ - δ i₀ ≤ g x ∧ g x < c₀} : ℝ) ≤ M i₀ := by
       simpa [sub_add_cancel] using hM i₀ (mem_insert_self i₀ s) (c₀ - δ i₀)
-    linarith [hhead, ih (fun i hi => hM i (mem_insert_of_mem hi)) (c₀ - δ i₀)]
+    cast_linarith [(card_le_card hsub).trans (card_union_le _ _), hhead,
+      ih (fun i hi => hM i (mem_insert_of_mem hi)) (c₀ - δ i₀)]
 
 /-! ### Reciprocal square-root rank sum bound -/
 
@@ -301,14 +299,14 @@ theorem mem_blockLiveSet {κ τ ι : Type*} [Fintype κ] [DecidableEq ι] (block
 /-- When `blockVar : κ → τ → ι` is injective across blocks and slots, each coordinate `i : ι`
 belongs to `blockLiveSet blockVar σ` for at most `(1 / |τ|) * |κ → τ|` choices of `σ : κ → τ`. -/
 theorem card_mem_blockLiveSet_le {κ τ ι : Type*} [Fintype κ] [DecidableEq κ]
-    [Fintype τ] [DecidableEq ι] (blockVar : κ → τ → ι)
+    [Fintype τ] [Nonempty τ] [DecidableEq ι] (blockVar : κ → τ → ι)
     (hinj : ∀ j₁ t₁ j₂ t₂, blockVar j₁ t₁ = blockVar j₂ t₂ → j₁ = j₂ ∧ t₁ = t₂) (i : ι) :
     (#{σ : κ → τ | i ∈ blockLiveSet blockVar σ} : ℝ) ≤
       (1 / (Fintype.card τ : ℝ)) * (Fintype.card (κ → τ) : ℝ) := by
   classical
   by_cases hex : ∃ j₀ t₀, blockVar j₀ t₀ = i
   · rcases hex with ⟨j₀, t₀, rfl⟩
-    have htau_pos : (0 : ℝ) < Fintype.card τ := Nat.cast_pos.mpr (Fintype.card_pos_iff.mpr ⟨t₀⟩)
+    have htau_pos : (0 : ℝ) < Fintype.card τ := Nat.cast_pos.mpr Fintype.card_pos
     have hcard : #{σ : κ → τ | blockVar j₀ t₀ ∈ blockLiveSet blockVar σ} =
         #{σ : κ → τ | σ j₀ = t₀} := by
       congr 1
@@ -328,7 +326,7 @@ theorem card_mem_blockLiveSet_le {κ τ ι : Type*} [Fintype κ] [DecidableEq κ
 `i₁ ≠ i₂` jointly belong to `blockLiveSet blockVar σ` for at most `(1 / |τ|) ^ 2 * |κ → τ|`
 choices of `σ : κ → τ`. -/
 theorem card_mem_and_mem_blockLiveSet_le {κ τ ι : Type*} [Fintype κ] [DecidableEq κ]
-    [Fintype τ] [DecidableEq ι] (blockVar : κ → τ → ι)
+    [Fintype τ] [Nonempty τ] [DecidableEq ι] (blockVar : κ → τ → ι)
     (hinj : ∀ j₁ t₁ j₂ t₂, blockVar j₁ t₁ = blockVar j₂ t₂ → j₁ = j₂ ∧ t₁ = t₂)
     {i₁ i₂ : ι} (hne : i₁ ≠ i₂) :
     (#{σ : κ → τ | i₁ ∈ blockLiveSet blockVar σ ∧ i₂ ∈ blockLiveSet blockVar σ} : ℝ) ≤
@@ -336,7 +334,7 @@ theorem card_mem_and_mem_blockLiveSet_le {κ τ ι : Type*} [Fintype κ] [Decida
   classical
   by_cases hex : (∃ j₁ t₁, blockVar j₁ t₁ = i₁) ∧ (∃ j₂ t₂, blockVar j₂ t₂ = i₂)
   · rcases hex with ⟨⟨j₁, t₁, rfl⟩, ⟨j₂, t₂, rfl⟩⟩
-    have htau_pos : (0 : ℝ) < Fintype.card τ := Nat.cast_pos.mpr (Fintype.card_pos_iff.mpr ⟨t₁⟩)
+    have htau_pos : (0 : ℝ) < Fintype.card τ := Nat.cast_pos.mpr Fintype.card_pos
     by_cases hj : j₁ = j₂
     · subst hj
       have ht : t₁ ≠ t₂ := fun h => hne (h ▸ rfl)

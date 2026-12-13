@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeParity
 public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 import Mathlib.RingTheory.RootsOfUnity.AlgebraicallyClosed
@@ -101,7 +102,7 @@ section LowerBounds
 
 /-- A `k`-bit suffix of weight `r` (when `r ≤ k`): its first `r` bits are `true`. -/
 private def padVec (k r : ℕ) : BitString k :=
-  fun j => decide (j.1 < r)
+  fun j => decide (j.val < r)
 
 /-- Appending `padVec (n - m) r` to `x : BitString m` produces an `n`-bit string when `m ≤ n`. -/
 private def padBits {m n : ℕ} (hmn : m ≤ n) (r : ℕ) (x : BitString m) : BitString n :=
@@ -111,10 +112,10 @@ private theorem weight_padVec {k r : ℕ} (hr : r ≤ k) : weight (padVec k r) =
   rw [weight]
   refine (card_bij (s := univ.filter fun j : Fin k => padVec k r j = true)
       (t := (univ : Finset (Fin r)))
-      (fun j hj => ⟨j.1, of_decide_eq_true (mem_filter.1 hj).2⟩)
+      (fun j hj => ⟨j.val, of_decide_eq_true (mem_filter.1 hj).2⟩)
       (fun _ _ => mem_univ _)
       (fun _ _ _ _ h => Fin.ext (congrArg (Fin.val (n := r)) h))
-      (fun j _ => ⟨Fin.castLE hr j, mem_filter.2 ⟨mem_univ _, decide_eq_true j.2⟩, rfl⟩)).trans
+      (fun j _ => ⟨Fin.castLE hr j, mem_filter.2 ⟨mem_univ _, decide_eq_true j.isLt⟩, rfl⟩)).trans
     (by simp)
 
 private theorem padBits_injective {m n : ℕ} (hmn : m ≤ n) (r : ℕ) :
@@ -273,19 +274,15 @@ theorem two_mul_two_pow_le_size_of_computes_modGate (hpq : p ≠ q)
   have htotal : #A + #B = 2 ^ m := by
     rw [card_filter_add_card_filter_not, card_univ, Fintype.card_fun, Fintype.card_bool,
       Fintype.card_fin]
-  have hB : #B ≤ (p - 1) * #E := by
-    have hsub : B ⊆ (Ico 1 p).biUnion fun r => univ.filter fun x => padBits hmn r x ∈ E := by
-      intro x hx
-      by_contra hnot
-      simp only [mem_biUnion, mem_filter, mem_univ, true_and, not_exists, not_and] at hnot
-      exact (mem_filter.1 hx).2 (hagree x hnot)
-    calc #B ≤ #((Ico 1 p).biUnion fun r => univ.filter fun x => padBits hmn r x ∈ E) :=
-          card_le_card hsub
-      _ ≤ ∑ r ∈ Ico 1 p, #(univ.filter fun x => padBits hmn r x ∈ E) := card_biUnion_le
-      _ ≤ ∑ _ ∈ Ico 1 p, #E := sum_le_sum fun r _ =>
-          card_le_card_of_injOn (padBits hmn r) (fun _ hx => (mem_filter.1 hx).2)
-            (padBits_injective hmn r).injOn
-      _ = (p - 1) * #E := by rw [sum_const, Nat.card_Ico, smul_eq_mul]
+  have hB : #B ≤ (p - 1) * #E :=
+    (card_le_card_mul_of_forall_exists (t := Ico 1 p)
+      (fun r => univ.filter fun x => padBits hmn r x ∈ E)
+      (fun x hx => by
+        by_contra hnot
+        simp only [mem_filter, mem_univ, true_and, not_exists, not_and] at hnot
+        exact (mem_filter.1 hx).2 (hagree x hnot))
+      fun r _ => card_le_card_of_injOn (padBits hmn r) (fun _ hx => (mem_filter.1 hx).2)
+        (padBits_injective hmn r).injOn).trans_eq (by rw [Nat.card_Ico])
   have hA : 10 * #A ≤ 6 * 2 ^ m :=
     (Nat.mul_le_mul_left 10 (card_agree_phaseChar_le hω0 hω1 hR)).trans
       (ten_mul_card_filter_card_le_le m _ hm)

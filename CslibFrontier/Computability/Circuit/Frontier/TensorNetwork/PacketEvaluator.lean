@@ -95,7 +95,7 @@ times its odd denominator is its numerator. -/
 theorem padicInteger_ringHom_ext {S : Type*} [CommRing S] {n : ℕ} (hn : (2 : S) ^ n = 0)
     (φ ψ : ℤ₍₂₎ →+* S) : φ = ψ := by
   ext x
-  have hden : ¬ 2 ∣ (x : ℚ).den := Rat.padicValuation_le_one_iff.mp x.2
+  have hden : ¬ 2 ∣ (x : ℚ).den := Rat.padicValuation_le_one_iff.mp x.property
   have h : x * ((x : ℚ).den : ℤ₍₂₎) = ((x : ℚ).num : ℤ₍₂₎) :=
     Subtype.ext (by push_cast; exact Rat.mul_den_eq_num _)
   have h1 := congrArg φ h
@@ -133,6 +133,7 @@ theorem subsingleton_of_length_eq_zero (h : fl.length = 0) : Subsingleton (Ring 
 theorem val_tabulate (g : ℕ → ℕ) :
     val p fl ((List.range fl.length).map g) =
       ∑ i ∈ range fl.length, (g i : Ring p fl) * AdjoinRoot.root _ ^ i := by
+  simp only [GaloisRingArith.val, modVal]
   refine sum_congr rfl fun i hi => ?_
   rw [List.getD_eq_getElem _ _ (by simpa using hi), List.getElem_map, List.getElem_range]
 
@@ -164,15 +165,15 @@ def sumList (p : ℕ) (fl : List ℕ) (cs : List (List ℕ)) : List ℕ :=
 
 private theorem val_foldl_mul (cs : List (List ℕ)) (c : List ℕ) :
     val p fl (cs.foldl (mul p fl) c) = val p fl c * (cs.map (val p fl)).prod := by
-  induction cs generalizing c with
-  | nil => simp
-  | cons d cs ih => rw [List.foldl_cons, ih, val_mul, List.map_cons, List.prod_cons, mul_assoc]
+  rw [← List.foldl_hom (val p fl) (g₂ := fun v d => v * val p fl d)
+    (fun c d => (val_mul c d).symm), ← List.foldl_map,
+    List.foldl_eq_apply_foldr (init := 1), ← List.prod_eq_foldr]
 
 private theorem val_foldl_add (cs : List (List ℕ)) (c : List ℕ) :
     val p fl (cs.foldl (add p fl) c) = val p fl c + (cs.map (val p fl)).sum := by
-  induction cs generalizing c with
-  | nil => simp
-  | cons d cs ih => rw [List.foldl_cons, ih, val_add, List.map_cons, List.sum_cons, add_assoc]
+  rw [← List.foldl_hom (val p fl) (g₂ := fun v d => v + val p fl d)
+    (fun c d => (val_add c d).symm), ← List.foldl_map,
+    List.foldl_eq_apply_foldr (init := 0), ← List.sum_eq_foldr]
 
 @[simp] theorem val_prodList (cs : List (List ℕ)) :
     val p fl (prodList p fl cs) = (cs.map (val p fl)).prod := by

@@ -8,9 +8,11 @@ module
 -- upstream: candidate (addition to `Cslib/Probability/PMF.lean`)
 
 public import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
-# Comparing two-stage experiments at one outcome
+# Comparing two-stage experiments
 
 These lemmas compare the probabilities that two-stage experiments `μ.bind f` give one outcome `b`,
 using facts about the continuations alone. Pointwise sum identities between continuations carry
@@ -27,6 +29,8 @@ The one-sided bounds, where the continuations need only be compared on the suppo
 
 ## Main results
 
+* `Cslib.Probability.PMF.bind_congr_of_map_eq_map`: compare mixtures through a common
+  representation with a left inverse.
 * `Cslib.Probability.PMF.bind_apply_add_of_forall`,
   `Cslib.Probability.PMF.bind_apply_add_eq_on_support`: sum identities between continuations
   carry over to the experiments.
@@ -43,6 +47,25 @@ namespace Cslib.Probability.PMF
 
 open scoped ENNReal
 
+variable {α β : Type*} in
+/-- Compare two mixtures when their sources agree after mapping into a common type. The second
+representation has a left inverse, and the continuations need to agree only on represented
+outcomes in the support of the first source. -/
+theorem bind_congr_of_map_eq_map {γ δ : Type*} {p : PMF α} {q : PMF β}
+    {f : α → γ} {g : β → γ} (h : p.map f = q.map g)
+    (recover : γ → β) (hleft : Function.LeftInverse recover g)
+    {k : α → PMF δ} {l : β → PMF δ}
+    (step : ∀ a ∈ p.support, f a = g (recover (f a)) → k a = l (recover (f a))) :
+    p.bind k = q.bind l := by
+  have hview := congrArg (PMF.map recover) h
+  rw [PMF.map_comp, PMF.map_comp, hleft.comp_eq_id, PMF.map_id] at hview
+  rw [← hview, PMF.bind_map]
+  refine bind_congr_on_support _ _ _ fun a ha => step a ha ?_
+  have hm := (PMF.mem_support_map_iff f p (f a)).2 ⟨a, ha, rfl⟩
+  rw [h, PMF.mem_support_map_iff] at hm
+  obtain ⟨b, _, hb⟩ := hm
+  rw [← hb, hleft]
+
 -- Moved from `CslibFrontier/Crypto/Primitives/PRG/NextBit.lean`, where it was private.
 /-- If every second stage satisfies `f x b + g x b = h x b + c`, so does the whole experiment. -/
 theorem bind_apply_add_of_forall {α β : Type*} (μ : PMF α) {f g h : α → PMF β} {b : β}
@@ -50,8 +73,8 @@ theorem bind_apply_add_of_forall {α β : Type*} (μ : PMF α) {f g h : α → P
     μ.bind f b + μ.bind g b = μ.bind h b + c := by
   simp only [PMF.bind_apply]
   rw [← tsum_add]
-  simp_rw [← mul_add, hfg, mul_add]
-  rw [tsum_add, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
+  simp_rw [← mul_add, hfg]
+  simpa only [one_mul] using tsum_mul_affine μ (fun a => h a b) 1 c
 
 -- Moved from `CslibFrontier/Crypto/Computational/Encryption/CCA.lean`, where it was
 -- `Cslib.Crypto.Encryption.bind_apply_add_eq_of_support`.
@@ -61,11 +84,8 @@ theorem bind_apply_add_eq_on_support {α β : Type*} {p : PMF α}
     {f₁ f₂ g₁ g₂ : α → PMF β} {b : β}
     (h : ∀ a ∈ p.support, f₁ a b + g₂ a b = f₂ a b + g₁ a b) :
     p.bind f₁ b + p.bind g₂ b = p.bind f₂ b + p.bind g₁ b := by
-  simp only [PMF.bind_apply, ← tsum_add]
-  refine tsum_congr fun a => ?_
-  by_cases ha : a ∈ p.support
-  · rw [← mul_add, ← mul_add, h a ha]
-  · simp [(PMF.apply_eq_zero_iff p a).mpr ha]
+  simp only [PMF.bind_apply, ← tsum_add, ← mul_add]
+  exact tsum_mul_congr_support p h
 
 -- Moved from `CslibFrontier/Crypto/Computational/WeakPRF.lean` (Karn Seth), where it was private.
 /-- Pointwise bounds away from one exceptional first-stage result bound a two-stage experiment,
@@ -88,8 +108,7 @@ theorem bind_apply_le_add_of_ne {T β : Type*} (μ : PMF T) (F G : T → PMF β)
       ≤ ∑' t, (μ t * G t b + μ t * ε + if t = bad then μ bad else 0) :=
         tsum_le_tsum hpoint
     _ = ∑' t, μ t * G t b + ε + μ bad := by
-        rw [tsum_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul,
-          tsum_ite_eq]
+        rw [tsum_add, tsum_add, tsum_mul_const, tsum_ite_eq]
 
 -- Moved from `CslibFrontier/Crypto/Protocols/KEM/FujisakiOkamoto/NotBot/Challenge.lean`, where it
 -- was private.

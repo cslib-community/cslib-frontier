@@ -19,6 +19,7 @@ public import Mathlib.Algebra.MvPolynomial.Rename
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Int.Interval
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Powerset
@@ -86,6 +87,7 @@ public section
 namespace Cslib.ReplacementCounting
 
 open Finset
+open Cslib.ForMathlib.Polynomial (hermiteMatrix)
 open scoped BigOperators
 
 /-! ### 1. Subset-pair count and weighted binomial bound (equations (3.14)–(3.15)) -/
@@ -284,7 +286,7 @@ theorem r_pos (M : Design ι s κ scope r Q R D τ) : 0 < r :=
 
 private theorem sum_groupSubtype {β : Type*} [AddCommMonoid β] (t : Fin Q) (g : Fin r)
     (f : {i : ι // M.varGroup t i = g} → β) (g' : ι → β)
-    (hfg : ∀ i : {i : ι // M.varGroup t i = g}, f i = g' i.1) :
+    (hfg : ∀ i : {i : ι // M.varGroup t i = g}, f i = g' i.val) :
     (∑ i : {i : ι // M.varGroup t i = g}, f i) = ∑ i ∈ M.groupSet t g, g' i := by
   rw [sum_congr rfl fun i _ => hfg i, ← sum_subtype (M.groupSet t g)
     (fun _ => by simp only [groupSet, mem_filter, mem_univ, true_and]) g']
@@ -324,7 +326,7 @@ theorem card_localCube (t : Fin Q) (g : Fin r) :
 /-- Local integer measurement of `u ∈ {0, 1}^{S_{t,g}}` under `C_{t,g}`. -/
 @[expose] def localMeasure (t : Fin Q) (g : Fin r) (u : M.LocalCube t g) :
     Fin (M.numRows t g) → ℤ :=
-  fun k => ∑ i : {i : ι // M.varGroup t i = g}, M.matrix t g k i.1 * BitString.bitVal ℤ (u i)
+  fun k => ∑ i : {i : ι // M.varGroup t i = g}, M.matrix t g k i.val * BitString.bitVal ℤ (u i)
 
 /-- Global integer measurement of `x : ι → Bool` on group `g` at node `t`. -/
 @[expose] def globalMeasure (t : Fin Q) (g : Fin r) (x : ι → Bool) :
@@ -339,7 +341,7 @@ theorem globalMeasure_piGroupEquiv (t : Fin Q) (g : Fin r)
   funext k
   rw [globalMeasure, localMeasure, M.sum_groupSubtype t g _
     (fun i => M.matrix t g k i * BitString.bitVal ℤ (piGroupEquiv (M.varGroup t) u i))
-    fun i => by rw [piGroupEquiv_apply_of_eq (M.varGroup t) u i.2]]
+    fun i => by rw [piGroupEquiv_apply_of_eq (M.varGroup t) u i.property]]
   refine (sum_subset (subset_univ _) fun i _ hi => ?_).symm
   rw [M.matrix_support t g k i (fun h => hi (mem_filter.mpr ⟨mem_univ i, h⟩)), zero_mul]
 
@@ -400,7 +402,7 @@ theorem evalRowRat_eq_of_eq_outside_group {t : Fin Q} {f : F} (hf : f ∈ s) (v 
 
 private def ratLocalMeasureLinearMap (t : Fin Q) (g : Fin r) :
     ({i : ι // M.varGroup t i = g} → ℚ) →ₗ[ℚ] (Fin (M.numRows t g) → ℚ) where
-  toFun ξ k := ∑ i : {i : ι // M.varGroup t i = g}, (M.matrix t g k i.1 : ℚ) * ξ i
+  toFun ξ k := ∑ i : {i : ι // M.varGroup t i = g}, (M.matrix t g k i.val : ℚ) * ξ i
   map_add' ξ₁ ξ₂ := funext fun k => by simp only [Pi.add_apply, mul_add, sum_add_distrib]
   map_smul' c ξ := funext fun k => by
     simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, mul_sum]
@@ -413,7 +415,7 @@ private theorem matrix_sum_extendFromGroup (t : Fin Q) (h : Fin r) (k : Fin (M.n
   simp only [ratLocalMeasureLinearMap, LinearMap.coe_mk, AddHom.coe_mk]
   rw [M.sum_groupSubtype t h _
     (fun i => (M.matrix t h k i : ℚ) * extendFromGroup (M.varGroup t) h delta i)
-    (fun i => by simp only [extendFromGroup, i.2, ↓reduceDIte])]
+    (fun i => by simp only [extendFromGroup, i.property, ↓reduceDIte])]
   refine (sum_subset (subset_univ _) fun i _ hi => ?_).symm
   have hne : M.varGroup t i ≠ h := fun hh => hi (mem_filter.mpr ⟨mem_univ i, hh⟩)
   simp only [extendFromGroup, hne, ↓reduceDIte, mul_zero]
@@ -431,7 +433,7 @@ theorem evalRowRat_eq_of_eq_on_assigned_group {t : Fin Q} {f : F} (hf : f ∈ s)
   let g₀ := M.factorGroup f t
   let xLoc := (piGroupEquiv (M.varGroup t)).symm x
   let xLoc' := (piGroupEquiv (M.varGroup t)).symm x'
-  have hg₀ : xLoc g₀ = xLoc' g₀ := funext fun i => hassigned i.1 i.2
+  have hg₀ : xLoc g₀ = xLoc' g₀ := funext fun i => hassigned i.val i.property
   have hsame : ∀ h, M.ratLocalMeasureLinearMap t h (xLoc h) =
       M.ratLocalMeasureLinearMap t h (xLoc' h) := fun h => by
     by_cases hh : h = g₀
@@ -442,7 +444,7 @@ theorem evalRowRat_eq_of_eq_on_assigned_group {t : Fin Q} {f : F} (hf : f ∈ s)
             ∑ i : ι, (M.matrix t h k i : ℚ) * z i := by
         rw [ratLocalMeasureLinearMap, LinearMap.coe_mk, AddHom.coe_mk,
           M.sum_groupSubtype t h
-            (fun i => (M.matrix t h k i.1 : ℚ) * (piGroupEquiv (M.varGroup t)).symm z h i)
+            (fun i => (M.matrix t h k i.val : ℚ) * (piGroupEquiv (M.varGroup t)).symm z h i)
             (fun i => (M.matrix t h k i : ℚ) * z i) fun _ => rfl]
         exact sum_subset (subset_univ _) fun i _ hi => by
           rw [M.matrix_support t h k i fun hh' => hi (mem_filter.mpr ⟨mem_univ i, hh'⟩),
@@ -568,15 +570,9 @@ theorem natDegree_eval₂_polynomial_le {σ A : Type*} [CommSemiring A] (p : MvP
     (q : σ → Polynomial A) {d₀ : ℕ} (hq : ∀ v, (q v).natDegree ≤ d₀) :
     (MvPolynomial.eval₂ Polynomial.C q p).natDegree ≤ p.totalDegree * d₀ := by
   classical
-  rw [MvPolynomial.eval₂_eq]
-  refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun m hm => ?_
-  refine (Polynomial.natDegree_C_mul_le _ _).trans ((Polynomial.natDegree_prod_le _ _).trans ?_)
-  calc
-    (∑ v ∈ m.support, (q v ^ m v).natDegree) ≤ ∑ v ∈ m.support, m v * d₀ :=
-      sum_le_sum fun v _ => Polynomial.natDegree_pow_le.trans (Nat.mul_le_mul_left (m v) (hq v))
-    _ = (∑ v ∈ m.support, m v) * d₀ := (sum_mul _ _ d₀).symm
-    _ ≤ p.totalDegree * d₀ :=
-      Nat.mul_le_mul_right d₀ (by simpa only [Finsupp.sum] using MvPolynomial.le_totalDegree hm)
+  nat_degree [MvPolynomial.eval₂_eq]
+  rw [← sum_mul]
+  exact Nat.mul_le_mul_right d₀ (by simpa only [Finsupp.sum] using MvPolynomial.le_totalDegree ‹_›)
 
 /-- **Degree bound for `H(T)` from the lifted product degree** ([OpenAI2026ETH], equations
 (3.2)–(3.3), p. 21): if `liftedFactorProduct s Φ` has total degree at most `d` and active
@@ -604,8 +600,7 @@ theorem natDegree_targetPolynomial_le_of_liftedTotalDegree_le {ι F A : Type*} [
   refine (natDegree_eval₂_polynomial_le _ q fun fv => ?_).trans (Nat.mul_le_mul_right d₀ hd)
   dsimp only [q]
   split_ifs with hfs
-  · exact Polynomial.natDegree_sum_le_of_forall_le _ _ fun i _ =>
-      (Polynomial.natDegree_mul_C_le _ _).trans (hP fv.1 hfs fv.2 i)
+  · nat_degree [replacementEval]
   · simp
 
 /-- **Sum-of-degrees bound for `H(T)`**: if active replacement rows have `natDegree` at most `d₀`,
@@ -664,12 +659,11 @@ theorem targetSum_eq_of_taylorJet {ι F : Type*} [Fintype ι] [DecidableEq ι] (
     (hzero : ∀ f ∈ s, ∀ v i, (P f v i).eval 0 = if i = scope f v then 1 else 0)
     {N J : ℕ} {nodes : Fin N → ℤ} (hnodes : Function.Injective nodes) (hN : 0 < N) (hJ : 0 < J)
     (hdeg : (targetPolynomial s Φ P).natDegree < N * J) :
-    targetSum s scope Φ = ((Polynomial.hermiteMatrix nodes J).det : ℚ)⁻¹ •
-      (((Polynomial.hermiteMatrix nodes J).map (Int.cast : ℤ → A)).updateCol (⟨0, hN⟩, ⟨0, hJ⟩)
+    targetSum s scope Φ = ((hermiteMatrix nodes J).det : ℚ)⁻¹ •
+      (((hermiteMatrix nodes J).map (Int.cast : ℤ → A)).updateCol (⟨0, hN⟩, ⟨0, hJ⟩)
         (Polynomial.taylorJet (fun i => (nodes i : A)) J (targetPolynomial s Φ P))).det := by
   rw [← eval_zero_targetPolynomial s scope Φ P hzero]
-  refine Polynomial.eval_zero_eq_of_taylorJet A hnodes hN hJ ?_
-  exact Polynomial.degree_le_natDegree.trans_lt (WithBot.coe_lt_coe.mpr hdeg)
+  exact Polynomial.eval_zero_eq_of_taylorJet A hnodes hN hJ (by nat_degree)
 
 /-! ### 6. Restricted-slice fiber sums and Proposition 3.4 bounds on a `Design` -/
 
@@ -683,7 +677,7 @@ variable {ι F : Type*} [Fintype ι] [DecidableEq ι] {s : Finset F} {κ : F →
 `i ∈ E ∩ S_{t,g}` ([OpenAI2026ETH], Lemma 3.2 proof, p. 23). -/
 @[expose] def restrictedLocalCube (t : Fin Q) (E : Finset ι) (g : Fin r) :
     Finset (M.LocalCube t g) :=
-  univ.filter fun u => ∀ i : {i : ι // M.varGroup t i = g}, i.1 ∈ E → u i = true
+  univ.filter fun u => ∀ i : {i : ι // M.varGroup t i = g}, i.val ∈ E → u i = true
 
 /-- Product of factors assigned to group `g` at node `t` when each factor `f` is evaluated on its
 baseline vector `v ↦ M.evalRow t f v x` ([OpenAI2026ETH], equation (3.11), p. 25). -/
@@ -739,7 +733,7 @@ theorem sum_restricted_prod_eq_sum_measurement_fibers {B : Type*} [CommRing B]
     rw [mem_coe, mem_filter] at hx
     exact ⟨(piGroupEquiv (M.varGroup t)).symm x,
       mem_coe.mpr (Fintype.mem_piFinset.mpr fun g => mem_filter.mpr ⟨mem_univ _, fun i hiE =>
-        hx.2 i.1 hiE⟩),
+        hx.2 i.val hiE⟩),
       (piGroupEquiv (M.varGroup t)).apply_symm_apply x⟩
   rw [hbij]
   exact SharedSummaries.sum_prod_eq_sum_measurement_fibers (M.localMeasure t) (M.groupBox t)
@@ -830,8 +824,8 @@ determinant expression in the order-`J` Taylor jets of `M.targetPoly Φ` at `M.n
 theorem targetSum_eq_of_taylorJet (A : Type*) [CommRing A] [Algebra ℚ A]
     (Φ : ∀ f, MvPolynomial (κ f) A) {d J : ℕ} (hd : (liftedFactorProduct s Φ).totalDegree ≤ d)
     (hJ : 0 < J) (hQJ : d * R < Q * J) :
-    targetSum s scope Φ = ((Polynomial.hermiteMatrix M.nodes J).det : ℚ)⁻¹ •
-      (((Polynomial.hermiteMatrix M.nodes J).map (Int.cast : ℤ → A)).updateCol
+    targetSum s scope Φ = ((hermiteMatrix M.nodes J).det : ℚ)⁻¹ •
+      (((hermiteMatrix M.nodes J).map (Int.cast : ℤ → A)).updateCol
         (⟨0, M.Q_pos⟩, ⟨0, hJ⟩)
         (Polynomial.taylorJet (fun i => (M.nodes i : A)) J (M.targetPoly Φ))).det := by
   rw [← M.eval_zero_targetPoly Φ]
@@ -844,8 +838,8 @@ theorem targetSum_eq_of_taylorJet (A : Type*) [CommRing A] [Algebra ℚ A]
 theorem targetSum_eq_of_taylorJet_jetOrder (A : Type*) [CommRing A] [Algebra ℚ A]
     (Φ : ∀ f, MvPolynomial (κ f) A) {d : ℕ} (hd : (liftedFactorProduct s Φ).totalDegree ≤ d) :
     targetSum s scope Φ =
-      ((Polynomial.hermiteMatrix M.nodes (jetOrder (d * R) Q)).det : ℚ)⁻¹ •
-        (((Polynomial.hermiteMatrix M.nodes (jetOrder (d * R) Q)).map (Int.cast : ℤ → A)).updateCol
+      ((hermiteMatrix M.nodes (jetOrder (d * R) Q)).det : ℚ)⁻¹ •
+        (((hermiteMatrix M.nodes (jetOrder (d * R) Q)).map (Int.cast : ℤ → A)).updateCol
           (⟨0, M.Q_pos⟩, ⟨0, jetOrder_pos _ _⟩)
           (Polynomial.taylorJet (fun i => (M.nodes i : A)) (jetOrder (d * R) Q)
             (M.targetPoly Φ))).det :=

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Cslib.Algorithms.Lean.Query.FreeM
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Topology.Instances.Real.Lemmas
+import CslibFrontier.Foundations.Data.List.SumBounds
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
@@ -327,9 +328,7 @@ theorem bundleVal_perm {B₁ B₂ : List CakePiece} (h : B₁.Perm B₂) :
 /-- Every bundle of pieces contained in `[0, 1]` has nonnegative value. -/
 theorem bundleVal_nonneg {B : List CakePiece}
     (hB : ∀ p ∈ B, 0 ≤ p.left ∧ p.right ≤ 1) : 0 ≤ v.bundleVal B :=
-  List.sum_nonneg fun _ hx => by
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hx
-    exact v.val_nonneg (hB p hp).1 (hB p hp).2
+  List.sum_map_nonneg fun p hp => v.val_nonneg (hB p hp).1 (hB p hp).2
 
 end CakeValuation
 
@@ -617,9 +616,9 @@ signature across all agent counts `n : ℕ` for `Cslib.Query.UpperBound`. -/
     FreeM (RWQuery (Fin n)) α → FreeM (RWQuery ℕ) α
   | .pure x => .pure x
   | .liftBind (.eval i a b) cont =>
-      .liftBind (.eval i.1 a b) (fun y => liftFin (cont y))
+      .liftBind (.eval i.val a b) (fun y => liftFin (cont y))
   | .liftBind (.cut i a t) cont =>
-      .liftBind (.cut i.1 a t) (fun y => liftFin (cont y))
+      .liftBind (.cut i.val a t) (fun y => liftFin (cont y))
 
 /-- Query count of `liftFin p` against an `ℕ`-indexed oracle equals the query count of `p` against
 the restricted `Fin n`-indexed oracle. -/
@@ -630,8 +629,8 @@ theorem countQueries_liftFin {n : ℕ} {α : Type}
     (liftFin p).countQueries oracle =
       p.countQueries (fun {ι} q =>
         match q with
-        | .eval i a b => oracle (.eval i.1 a b)
-        | .cut i a t => oracle (.cut i.1 a t)) := by
+        | .eval i a b => oracle (.eval i.val a b)
+        | .cut i a t => oracle (.cut i.val a t)) := by
   induction p with
   | pure _ => rfl
   | lift_bind op _ ih => cases op <;> exact congrArg (1 + ·) (ih _)

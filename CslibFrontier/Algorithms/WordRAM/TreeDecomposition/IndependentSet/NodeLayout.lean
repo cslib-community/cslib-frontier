@@ -9,8 +9,12 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.InstDP
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.Scan
+import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Algebra.BigOperators.Intervals
 
 /-!
@@ -234,69 +238,50 @@ structure InitNodesArgs where
   /-- Number of tree-decomposition nodes `numNodes + 1`. -/
   count : ℕ
 
-/-- Tuple equivalence encoding `InitNodesArgs` into Word-RAM registers. -/
-@[expose] def InitNodesArgs.equiv : InitNodesArgs ≃ ℕ × ℕ where
-  toFun a := (a.rawBagsPtr, a.count)
-  invFun := fun (r, c) => ⟨r, c⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful two-word encoding of `InitNodesArgs`. -/
+word_enc_structure encInitNodesArgs : InitNodesArgs where
+  rawBagsPtr : wordWords, count : wordWords
 
-instance : WordEncoding InitNodesArgs := .ofEquiv InitNodesArgs.equiv
+instance : WordEncoding InitNodesArgs := ⟨2, encInitNodesArgs⟩
 
-private structure InitNodeState where
-  curRaw : ℕ
-  curIdx : ℕ
-
-private def InitNodeState.equiv : InitNodeState ≃ ℕ × ℕ where
-  toFun s := (s.curRaw, s.curIdx)
-  invFun := fun (r, i) => ⟨r, i⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
-
-private instance : WordEncoding InitNodeState := .ofEquiv InitNodeState.equiv
-
-private def initNodeStep (p : ℕ × InitNodeState) : Memory.Prog InitNodeState := do
-  let descBase := p.1
-  let st := p.2
-  let bagLen ← Memory.read st.curRaw
-  let bagPtr := st.curRaw + 1
+private def initNodeBody (p : (ℕ × ℕ) × ℕ) : Memory.Prog ℕ := do
+  let ((descBase, curIdx), curRaw) := p
+  let bagLen ← Memory.read curRaw
+  let bagPtr := curRaw + 1
   let tblLen ← powProg ⟨2, bagLen⟩
   let tblPtr ← Memory.alloc tblLen
-  let dAddr := descBase + 4 * st.curIdx
+  let dAddr := descBase + 4 * curIdx
   Memory.write dAddr bagPtr
   Memory.write (dAddr + 1) bagLen
   Memory.write (dAddr + 2) tblPtr
   Memory.write (dAddr + 3) tblLen
-  pure ⟨bagPtr + bagLen, st.curIdx + 1⟩
+  pure (bagPtr + bagLen)
 
 /-- Allocate `4 * args.count` descriptor words, parse each length-prefixed bag, zero-allocate its
 `2 ^ bagLen`-word DP table, and return `descBase`. -/
 def initNodesProg (args : InitNodesArgs) : Memory.Prog ℕ := do
   let descBase ← Memory.allocDirty (4 * args.count)
-  let _ ← iterate initNodeStep descBase args.count ⟨args.rawBagsPtr, 0⟩
+  let _ ← forRangeFoldProg initNodeBody descBase args.count args.rawBagsPtr
   pure descBase
 
-private theorem initNodeStep_eval (descBase : ℕ) (st : InitNodeState) (t : Memory.State) :
-    let bagLen := t.mem st.curRaw
-    let bagPtr := st.curRaw + 1
+private theorem initNodeBody_eval (descBase curIdx curRaw : ℕ) (t : Memory.State) :
+    let bagLen := t.mem curRaw
+    let bagPtr := curRaw + 1
     let tblLen := 2 ^ bagLen
     let tblPtr := t.frontier
-    let dAddr := descBase + 4 * st.curIdx
+    let dAddr := descBase + 4 * curIdx
     let m0 := clear t.mem tblPtr tblLen
     let m1 := Function.update m0 dAddr bagPtr
     let m2 := Function.update m1 (dAddr + 1) bagLen
     let m3 := Function.update m2 (dAddr + 2) tblPtr
     let m4 := Function.update m3 (dAddr + 3) tblLen
-    (Memory.spec 0).clientState t (initNodeStep (descBase, st)) = ⟨m4, t.frontier + tblLen⟩ ∧
-    (Memory.spec 0).clientResult t (initNodeStep (descBase, st)) =
-      ⟨bagPtr + bagLen, st.curIdx + 1⟩ := by
-  have hr_st (x : ℕ) : (Memory.spec 0).clientState t (Memory.read x) = t := rfl
-  have hr_res (x : ℕ) : (Memory.spec 0).clientResult t (Memory.read x) = t.mem x := rfl
-  unfold initNodeStep
-  dsimp only
-  rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind, hr_st, hr_res,
-    StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind,
-    powProg_state, powProg_result]
+    (Memory.spec 0).clientState t (initNodeBody ((descBase, curIdx), curRaw)) =
+      ⟨m4, t.frontier + tblLen⟩ ∧
+    (Memory.spec 0).clientResult t (initNodeBody ((descBase, curIdx), curRaw)) =
+      bagPtr + bagLen := by
+  unfold initNodeBody
+  rw [clientState_bind_read, clientResult_bind_read, StateTransitionSpec.clientState_bind,
+    StateTransitionSpec.clientResult_bind, powProg_state, powProg_result]
   exact ⟨rfl, rfl⟩
 
 /-- `initNodesProg` establishes `NodeLayout` with zero-initialized tables in
@@ -325,17 +310,8 @@ theorem initNodesProg_spec {w : ℕ} (inst : MWISInstance) {s₀ : Memory.State}
       1 + count * (2 ^ inst.maxBagLen + inst.maxBagLen + 6) := by
   let rawBagsPtr := 3 + inst.numVerts + inst.numVerts * inst.numVerts + (inst.numNodes + 1)
   let count := inst.numNodes + 1
-  let M := inst.maxBagLen
   let descBase := s₀.frontier
-  let s_d := (Memory.spec 0).clientState s₀ (Memory.allocDirty (4 * count))
-  have hs_d_fr : s_d.frontier = descBase + 4 * count := rfl
-  have hp_d : PreservesBelow descBase s₀ s_d := preservesBelow_allocDirty s₀ (4 * count)
-  have hfit_d : Fits w (s₀.frontier + 4 * count) := hfit_peak.of_le (by omega)
-  have hv_d : (Memory.spec w).ValidHistory s₀
-      ((Memory.spec w).clientHistory s₀ (Memory.allocDirty (4 * count))) :=
-    validHistory_allocDirty hfit_d
   have hraw_lo : rawBagsPtr ≤ descBase := by have := hbags₀.1; omega
-  let stepCost := 2 ^ M + M + 6
   let NodeInv (m : ℕ) (t : Memory.State) : Prop :=
     (∀ i : Fin count, i.val < m →
       t.mem (descBase + 4 * i.val + 1) = (inst.bagAt i).length ∧
@@ -348,194 +324,135 @@ theorem initNodesProg_spec {w : ℕ} (inst : MWISInstance) {s₀ : Memory.State}
     ∀ i j : Fin count, i.val < m → j.val < m → i.val < j.val →
       t.mem (descBase + 4 * i.val + 2) + 2 ^ (inst.bagAt i).length ≤
         t.mem (descBase + 4 * j.val + 2)
-  suffices ∀ rem k curRaw st,
-      k + rem = count →
-      descBase + 4 * count ≤ st.frontier →
-      st.frontier ≤ descBase + 4 * count + k * 2 ^ M →
-      PreservesBelow descBase s₀ st →
-      HoldsIn curRaw ((inst.bags.drop k).flatMap encodeBag) st →
-      curRaw + ((inst.bags.drop k).flatMap encodeBag).length ≤ descBase →
-      NodeInv k st →
-      (Memory.spec w).ValidHistory st
-        ((Memory.spec w).clientHistory st (iterate initNodeStep descBase rem ⟨curRaw, k⟩)) ∧
-      (let sEnd := (Memory.spec 0).clientState st (iterate initNodeStep descBase rem ⟨curRaw, k⟩)
-       descBase + 4 * count ≤ sEnd.frontier ∧
-       sEnd.frontier ≤ descBase + 4 * count + count * 2 ^ M ∧
-       PreservesBelow descBase s₀ sEnd ∧
-       NodeInv count sEnd) ∧
-      memoryCost (iterate initNodeStep descBase rem ⟨curRaw, k⟩) st ≤ rem * stepCost by
-    obtain ⟨hv_loop, ⟨hfr_lo, hfr_hi, hpres_end, hnodes_end, hdisj_end⟩, hc_loop⟩ :=
-      this count 0 rawBagsPtr s_d (Nat.zero_add _) (by rw [hs_d_fr])
-        (by rw [hs_d_fr]; omega) hp_d
-        (by simpa only [List.drop_zero] using hbags₀.mono_frontier hp_d) hbags₀.1
-        ⟨fun _ hi => absurd hi (Nat.not_lt_zero _),
-          fun _ _ hi _ _ => absurd hi (Nat.not_lt_zero _)⟩
+  have hloop := forRangeFoldProg_framed_triple (w := w)
+    (s := ⟨s₀.mem, s₀.frontier + 4 * count⟩) (body := initNodeBody)
+    (c := 2 ^ inst.maxBagLen + inst.maxBagLen + 6) (S := Set.Ici descBase)
+    (env := descBase) (n := count) (init := rawBagsPtr)
+    (Q := fun _ t => descBase + 4 * count ≤ t.frontier ∧
+      t.frontier ≤ descBase + 4 * count + count * 2 ^ inst.maxBagLen ∧ NodeInv count t)
+    (fun k curRaw t =>
+      t.frontier ≤ descBase + 4 * count + k * 2 ^ inst.maxBagLen ∧
+      HoldsIn curRaw ((inst.bags.drop k).flatMap encodeBag) t ∧
+      curRaw + ((inst.bags.drop k).flatMap encodeBag).length ≤ descBase ∧ NodeInv k t)
+    ⟨by dsimp only; omega, by
+      rw [List.drop_zero]; exact hbags₀.mono_frontier (preservesBelow_allocDirty s₀ (4 * count)),
+      hbags₀.1, fun _ hi => absurd hi (Nat.not_lt_zero _),
+      fun _ _ hi _ _ => absurd hi (Nat.not_lt_zero _)⟩
+    (fun k hk curRaw t ⟨hfr_hi, hdrop, hdrop_end, hdone, hdisj⟩ hmod => by
+      have hfr_lo : descBase + 4 * count ≤ t.frontier := hmod.1
+      have hpres : PreservesBelow descBase s₀ t :=
+        ⟨le_rfl, (Nat.le_add_right _ _).trans hmod.1,
+          fun a ha => hmod.2 a (by dsimp only; omega) (by simpa using ha)⟩
+      have hk_bags : k < inst.bags.length := by rw [inst.bags_len]; exact hk
+      let kFin : Fin count := ⟨k, hk⟩
+      have hdrop_cons : inst.bags.drop k = inst.bagAt kFin :: inst.bags.drop (k + 1) :=
+        List.drop_eq_getElem_cons hk_bags
+      rw [hdrop_cons, List.flatMap_cons, encodeBag, List.cons_append] at hdrop hdrop_end
+      obtain ⟨_, hmem_len, hafter_len⟩ := HoldsIn.cons_iff.mp hdrop
+      obtain ⟨hbag_k, hrest_raw⟩ := HoldsIn.append_iff.mp hafter_len
+      simp only [List.length_cons, List.length_append] at hdrop_end
+      have hlenM := inst.bagAt_length_le kFin
+      have hpowM : 2 ^ (inst.bagAt kFin).length ≤ 2 ^ inst.maxBagLen :=
+        Nat.pow_le_pow_right (by decide) hlenM
+      have hfr_next_le : t.frontier + 2 ^ (inst.bagAt kFin).length ≤
+          descBase + 4 * count + (k + 1) * 2 ^ inst.maxBagLen :=
+        (Nat.add_le_add hfr_hi hpowM).trans_eq (by rw [Nat.add_assoc, ← Nat.succ_mul])
+      have hfit_alloc : Fits w (t.frontier + 2 ^ (inst.bagAt kFin).length) := by
+        fits [Nat.mul_le_mul_right (2 ^ inst.maxBagLen) (show k + 1 ≤ inst.numNodes + 1 by omega)]
+      have hpow := powProg_framed (w := w) ⟨2, (inst.bagAt kFin).length⟩ (by omega : 0 < t.frontier)
+      dsimp only at hpow
+      let bagLen := (inst.bagAt kFin).length
+      let bagPtr := curRaw + 1
+      let tblLen := 2 ^ bagLen
+      let tblPtr := t.frontier
+      let dAddr := descBase + 4 * k
+      let m1 := Function.update (clear t.mem t.frontier tblLen) dAddr bagPtr
+      let m2 := Function.update m1 (dAddr + 1) bagLen
+      let m3 := Function.update m2 (dAddr + 2) tblPtr
+      let m4 := Function.update m3 (dAddr + 3) tblLen
+      let st₁ : Memory.State := ⟨m4, t.frontier + tblLen⟩
+      have hp_writes : ∀ addr, (addr < dAddr ∨ dAddr + 4 ≤ addr) →
+          st₁.mem addr = clear t.mem t.frontier tblLen addr := fun addr _ => by
+        update_simp [st₁, m4, m3, m2, m1]
+      have hp_a : PreservesBelow t.frontier t
+          ⟨clear t.mem t.frontier tblLen, t.frontier + tblLen⟩ := preservesBelow_alloc t tblLen
+      have hmem_lt : ∀ a < dAddr, st₁.mem a = t.mem a := fun a ha =>
+        (hp_writes a (.inl ha)).trans (hp_a.2.2 a (by omega))
+      have hpres_step : PreservesBelow descBase t st₁ :=
+        ⟨by omega, Nat.le_add_right _ _, fun a ha => hmem_lt a (by omega)⟩
+      have hbag_k_st₁ : HoldsIn bagPtr (inst.bagAt kFin) st₁ :=
+        hbag_k.mono (by omega) hpres_step
+      have hrest_st₁ :
+          HoldsIn (bagPtr + bagLen) ((inst.bags.drop (k + 1)).flatMap encodeBag) st₁ :=
+        hrest_raw.mono (by omega) hpres_step
+      have htbl_zero_a := holdsIn_alloc_zero t tblLen
+      have htbl_k_st₁ : HoldsIn tblPtr (List.replicate tblLen 0) st₁ :=
+        ⟨htbl_zero_a.1, htbl_zero_a.2.frame fun a ha _ => hp_writes a (.inr (by omega))⟩
+      obtain ⟨hm4_0, hm4_1, hm4_2, hm4_3⟩ :
+          st₁.mem dAddr = bagPtr ∧ st₁.mem (dAddr + 1) = bagLen ∧
+            st₁.mem (dAddr + 2) = tblPtr ∧ st₁.mem (dAddr + 3) = tblLen := by
+        simp [st₁, m4, m3, m2, m1, Nat.left_eq_add]
+      have hinv₁ : NodeInv (k + 1) st₁ := by
+        refine ⟨fun i hi => ?_, fun i j hi hj hij => ?_⟩
+        · by_cases hik : i = kFin
+          · subst hik
+            change st₁.mem (dAddr + 1) = _ ∧ st₁.mem (dAddr + 3) = _ ∧
+              st₁.mem dAddr + _ ≤ _ ∧ HoldsIn (st₁.mem dAddr) _ _ ∧
+              _ ≤ st₁.mem (dAddr + 2) ∧ HoldsIn (st₁.mem (dAddr + 2)) _ _
+            rw [hm4_0, hm4_1, hm4_2, hm4_3]
+            exact ⟨rfl, rfl, by omega, hbag_k_st₁, hfr_lo, htbl_k_st₁⟩
+          · have hik_lt : i.val < k :=
+              Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hi) (Fin.val_ne_of_ne hik)
+            obtain ⟨h1, h3, hblo, hb, htlo, ht⟩ := hdone i hik_lt
+            rw [hmem_lt (descBase + 4 * i.val) (by omega),
+              hmem_lt (descBase + 4 * i.val + 1) (by omega),
+              hmem_lt (descBase + 4 * i.val + 2) (by omega),
+              hmem_lt (descBase + 4 * i.val + 3) (by omega)]
+            refine ⟨h1, h3, hblo, hb.mono hblo hpres_step, htlo,
+              ⟨ht.1.trans (Nat.le_add_right _ _), ht.2.frame fun a ha hlt => ?_⟩⟩
+            exact (hp_writes a (.inr (by omega))).trans
+              (hp_a.2.2 a (lt_of_lt_of_le hlt ht.1))
+        · have hi_lt_k : i.val < k := by omega
+          rw [hmem_lt (descBase + 4 * i.val + 2) (by omega)]
+          by_cases hjk : j = kFin
+          · subst hjk
+            obtain ⟨-, -, -, -, -, ht⟩ := hdone i hi_lt_k
+            exact (List.length_replicate ▸ ht.1).trans_eq hm4_2.symm
+          · have hj_lt_k : j.val < k :=
+              Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hj) (Fin.val_ne_of_ne hjk)
+            rw [hmem_lt (descBase + 4 * j.val + 2) (by omega)]
+            exact hdisj i j hi_lt_k hj_lt_k hij
+      unfold initNodeBody
+      dsimp only
+      framed_walk [hmem_len]
+      exact ⟨hfr_next_le, hrest_st₁, by dsimp only [bagPtr, bagLen] at *; omega, hinv₁⟩)
+    fun _ t ⟨hfr, _, _, hinv⟩ hmod => ⟨hmod.1, hfr, hinv⟩
+  have hft : Memory.FramedTriple w s₀ (initNodesProg ⟨rawBagsPtr, count⟩)
+      (1 + count * (2 ^ inst.maxBagLen + inst.maxBagLen + 6)) (Set.Ici descBase) fun r t =>
+        r = descBase ∧ descBase + 4 * count ≤ t.frontier ∧
+          t.frontier ≤ descBase + 4 * count + count * 2 ^ inst.maxBagLen ∧ NodeInv count t := by
     unfold initNodesProg
-    dsimp only
-    rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind,
-      StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind]
-    refine ⟨validHistory_bind_step hv_d (validHistory_bind_step hv_loop (validHistory_pure w _ _)),
-      rfl, hfr_hi,
-      { wt_holds := hwt₀.mono_frontier hpres_end
-        adj_holds := hadj₀.mono_frontier hpres_end
-        par_holds := hpar₀.mono_frontier hpres_end
-        desc_lo := hraw_lo
-        desc_hi := hfr_lo
-        bags_holds := fun i =>
-          let ⟨h1, h3, hblo, hb, _, _⟩ := hnodes_end i i.isLt
-          ⟨h1, h3, hblo, hb⟩
-        tbl_holds := fun i =>
-          let ⟨_, _, _, _, htlo, ht⟩ := hnodes_end i i.isLt
-          ⟨List.length_replicate, htlo, ht⟩
-        tbl_disj := fun i j => hdisj_end i j i.isLt j.isLt }, ?_⟩
-    rw [memoryCost_bind', memoryCost_allocDirty, memoryCost_bind', memoryCost_pure, Nat.add_zero]
-    change 1 + memoryCost (iterate initNodeStep descBase count ⟨rawBagsPtr, 0⟩) s_d ≤ _
-    dsimp only [count, stepCost, M] at hc_loop ⊢; omega
-  intro rem
-  induction rem with
-  | zero =>
-    intro k curRaw st hsum hfr_lo hfr_hi hpres _ _ hinv
-    obtain rfl : k = count := by omega
-    exact ⟨validHistory_pure w st _, ⟨hfr_lo, hfr_hi, hpres, hinv⟩,
-      by simp [iterate, memoryCost_pure]⟩
-  | succ rem ih =>
-    intro k curRaw st hsum hfr_lo hfr_hi hpres hdrop hdrop_end ⟨hdone, hdisj⟩
-    have hk_lt : k < count := by omega
-    have hk_bags : k < inst.bags.length := by rw [inst.bags_len]; exact hk_lt
-    let kFin : Fin count := ⟨k, hk_lt⟩
-    have hdrop_cons : inst.bags.drop k = inst.bagAt kFin :: inst.bags.drop (k + 1) :=
-      List.drop_eq_getElem_cons hk_bags
-    rw [hdrop_cons, List.flatMap_cons, encodeBag, List.cons_append] at hdrop hdrop_end
-    obtain ⟨_, hmem_len, hafter_len⟩ := HoldsIn.cons_iff.mp hdrop
-    obtain ⟨hbag_k, hrest_raw⟩ := HoldsIn.append_iff.mp hafter_len
-    simp only [List.length_cons, List.length_append] at hdrop_end
-    let bagLen := (inst.bagAt kFin).length
-    let bagPtr := curRaw + 1
-    let tblLen := 2 ^ bagLen
-    let tblPtr := st.frontier
-    let dAddr := descBase + 4 * k
-    have htblLen_le : tblLen ≤ 2 ^ M :=
-      Nat.pow_le_pow_right (by decide) (inst.bagAt_length_le kFin)
-    obtain ⟨hv_pow, hst_pow, hr_pow, hc_pow⟩ :=
-      powProg_spec (w := w) ⟨2, bagLen⟩ (by omega : 0 < st.frontier)
-    dsimp only at hr_pow hc_pow
-    have hfr_next_le : st.frontier + tblLen ≤ descBase + 4 * count + (k + 1) * 2 ^ M := by
-      calc st.frontier + tblLen
-          ≤ (descBase + 4 * count + k * 2 ^ M) + 2 ^ M := Nat.add_le_add hfr_hi htblLen_le
-        _ = descBase + 4 * count + (k + 1) * 2 ^ M := by rw [Nat.add_assoc, ← Nat.succ_mul]
-    have hfit_alloc : Fits w (st.frontier + tblLen) := hfit_peak.of_le (by
-      have hmul : (k + 1) * 2 ^ M ≤ count * 2 ^ M := Nat.mul_le_mul_right _ (by omega)
-      dsimp only [count, M, descBase] at hfr_next_le hmul ⊢; omega)
-    have hbagPtr_fit : Fits w bagPtr :=
-      hfit_raw.of_le (by dsimp only [bagPtr, bagLen, descBase, kFin] at *; omega)
-    have hbagLen_fit : Fits w bagLen :=
-      hfit_raw.of_le (by dsimp only [bagPtr, bagLen, descBase, kFin] at *; omega)
-    let st_a := (Memory.spec 0).clientState st (Memory.alloc tblLen)
-    have hp_a : PreservesBelow st.frontier st st_a := preservesBelow_alloc st tblLen
-    have htbl_zero_a : HoldsIn tblPtr (List.replicate tblLen 0) st_a :=
-      holdsIn_alloc_zero st tblLen
-    let m1 := Function.update st_a.mem dAddr bagPtr
-    let m2 := Function.update m1 (dAddr + 1) bagLen
-    let m3 := Function.update m2 (dAddr + 2) tblPtr
-    let m4 := Function.update m3 (dAddr + 3) tblLen
-    let st₁ : Memory.State := ⟨m4, st.frontier + tblLen⟩
-    obtain ⟨hst_step', hres_step'⟩ :
-        (Memory.spec 0).clientState st (initNodeStep (descBase, ⟨curRaw, k⟩)) = st₁ ∧
-        (Memory.spec 0).clientResult st (initNodeStep (descBase, ⟨curRaw, k⟩)) =
-          ⟨bagPtr + bagLen, k + 1⟩ := by
-      have h := initNodeStep_eval descBase ⟨curRaw, k⟩ st
-      dsimp only [bagLen, bagPtr, tblLen, tblPtr, dAddr] at h ⊢
-      rwa [hmem_len] at h
-    have hv_step : (Memory.spec w).ValidHistory st
-        ((Memory.spec w).clientHistory st (initNodeStep (descBase, ⟨curRaw, k⟩))) := by
-      unfold initNodeStep
-      dsimp only
-      refine validHistory_read_bind (by omega) ?_
-      rw [hmem_len]
-      refine validHistory_bind_step hv_pow ?_
-      rw [hst_pow, hr_pow]
-      refine validHistory_bind_step (validHistory_alloc hfit_alloc) ?_
-      have hd_lt (off : ℕ) (hoff : off < 4) : dAddr + off < st_a.frontier := by
-        change dAddr + off < st.frontier + tblLen
-        omega
-      exact validHistory_write_bind (by simpa only [Nat.add_zero] using hd_lt 0 (by decide))
-        hbagPtr_fit
-        (validHistory_write_bind (hd_lt 1 (by decide)) hbagLen_fit
-          (validHistory_write_bind (hd_lt 2 (by decide)) (hfit_alloc.of_le (Nat.le_add_right _ _))
-            (validHistory_write_bind (hd_lt 3 (by decide)) (hfit_alloc.of_le (Nat.le_add_left _ _))
-              (validHistory_pure w st₁ _))))
-    have hp_writes : ∀ addr, (addr < dAddr ∨ dAddr + 4 ≤ addr) → st₁.mem addr = st_a.mem addr :=
-      fun addr _ => by
-        dsimp only [st₁, m4, m3, m2, m1]
-        repeat rw [Function.update_of_ne (by omega)]
-    have hmem_lt : ∀ a < dAddr, st₁.mem a = st.mem a := fun a ha => by
-      rw [hp_writes a (.inl ha), hp_a.2.2 a (by dsimp only [dAddr, descBase, count] at *; omega)]
-    have hpres_step : PreservesBelow descBase st st₁ :=
-      ⟨by omega, Nat.le_add_right _ _,
-        fun a ha => hmem_lt a (by dsimp only [dAddr]; omega)⟩
-    have hpres₁ : PreservesBelow descBase s₀ st₁ := hpres.trans hpres_step
-    have hbag_k_st₁ : HoldsIn bagPtr (inst.bagAt kFin) st₁ :=
-      hbag_k.mono (by dsimp only [bagPtr, bagLen, descBase, kFin] at *; omega) hpres_step
-    have hrest_st₁ : HoldsIn (bagPtr + bagLen) ((inst.bags.drop (k + 1)).flatMap encodeBag) st₁ :=
-      hrest_raw.mono (by dsimp only [bagPtr, bagLen, descBase, kFin] at *; omega) hpres_step
-    have htbl_k_st₁ : HoldsIn tblPtr (List.replicate tblLen 0) st₁ :=
-      ⟨htbl_zero_a.1, htbl_zero_a.2.frame fun a ha _ =>
-        hp_writes a (.inr (by dsimp only [tblPtr, tblLen, dAddr, descBase, count] at *; omega))⟩
-    obtain ⟨hm4_0, hm4_1, hm4_2, hm4_3⟩ :
-        st₁.mem dAddr = bagPtr ∧ st₁.mem (dAddr + 1) = bagLen ∧
-          st₁.mem (dAddr + 2) = tblPtr ∧ st₁.mem (dAddr + 3) = tblLen := by
-      simp [st₁, m4, m3, m2, m1, Nat.left_eq_add]
-    have hinv₁ : NodeInv (k + 1) st₁ := by
-      refine ⟨fun i hi => ?_, fun i j hi hj hij => ?_⟩
-      · by_cases hik : i = kFin
-        · subst hik
-          change st₁.mem (dAddr + 1) = _ ∧ st₁.mem (dAddr + 3) = _ ∧
-            st₁.mem dAddr + _ ≤ _ ∧ HoldsIn (st₁.mem dAddr) _ _ ∧
-            _ ≤ st₁.mem (dAddr + 2) ∧ HoldsIn (st₁.mem (dAddr + 2)) _ _
-          rw [hm4_0, hm4_1, hm4_2, hm4_3]
-          exact ⟨rfl, rfl, by dsimp only [bagPtr, bagLen, descBase, kFin] at *; omega,
-            hbag_k_st₁, hfr_lo, htbl_k_st₁⟩
-        · have hik_lt : i.val < k :=
-            Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hi) (Fin.val_ne_of_ne hik)
-          obtain ⟨h1, h3, hblo, hb, htlo, ht⟩ := hdone i hik_lt
-          rw [hmem_lt (descBase + 4 * i.val) (by dsimp only [dAddr]; omega),
-            hmem_lt (descBase + 4 * i.val + 1) (by dsimp only [dAddr]; omega),
-            hmem_lt (descBase + 4 * i.val + 2) (by dsimp only [dAddr]; omega),
-            hmem_lt (descBase + 4 * i.val + 3) (by dsimp only [dAddr]; omega)]
-          refine ⟨h1, h3, hblo, hb.mono hblo hpres_step, htlo,
-            ⟨ht.1.trans (Nat.le_add_right _ _), ht.2.frame fun a ha hlt => ?_⟩⟩
-          rw [hp_writes a (.inr (by dsimp only [dAddr, descBase, count] at *; omega)),
-            hp_a.2.2 a (lt_of_lt_of_le hlt ht.1)]
-      · have hi_lt_k : i.val < k := by omega
-        rw [hmem_lt (descBase + 4 * i.val + 2) (by dsimp only [dAddr]; omega)]
-        by_cases hjk : j = kFin
-        · subst hjk
-          obtain ⟨-, -, -, -, -, ht⟩ := hdone i hi_lt_k
-          exact (List.length_replicate ▸ ht.1).trans_eq hm4_2.symm
-        · have hj_lt_k : j.val < k :=
-            Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hj) (Fin.val_ne_of_ne hjk)
-          rw [hmem_lt (descBase + 4 * j.val + 2) (by dsimp only [dAddr]; omega)]
-          exact hdisj i j hi_lt_k hj_lt_k hij
-    have hc_step : memoryCost (initNodeStep (descBase, ⟨curRaw, k⟩)) st ≤ stepCost := by
-      unfold initNodeStep
-      dsimp only
-      rw [memoryCost_bind', memoryCost_read, clientState_read, clientResult_read, hmem_len,
-        memoryCost_bind', hst_pow, hr_pow, memoryCost_bind', memoryCost_alloc]
-      simp only [memoryCost_bind', memoryCost_write, memoryCost_pure]
-      have := inst.bagAt_length_le kFin
-      dsimp only [stepCost, bagLen, tblLen] at *; omega
-    obtain ⟨hv_rem, hprops_rem, hc_rem⟩ :=
-      ih (k + 1) (bagPtr + bagLen) st₁ (by omega)
-        (by change descBase + 4 * count ≤ st.frontier + tblLen; omega)
-        hfr_next_le hpres₁ hrest_st₁ (by dsimp only [bagPtr, bagLen] at *; omega) hinv₁
-    rw [iterate]
-    refine ⟨validHistory_bind_step hv_step (by rwa [hst_step', hres_step']),
-      by rwa [StateTransitionSpec.clientState_bind, hst_step', hres_step'], ?_⟩
-    rw [memoryCost_bind', hst_step', hres_step']
-    calc memoryCost (initNodeStep (descBase, ⟨curRaw, k⟩)) st +
-          memoryCost (iterate initNodeStep descBase rem ⟨bagPtr + bagLen, k + 1⟩) st₁
-        ≤ stepCost + rem * stepCost := Nat.add_le_add hc_step hc_rem
-      _ = (rem + 1) * stepCost := by rw [Nat.succ_mul, Nat.add_comm]
+    exact Memory.FramedTriple.mono (Memory.FramedTriple.allocDirty_bind (by fits)
+      (Memory.FramedTriple.call (c₂ := 0) hloop subset_rfl fun _ _ h _ =>
+        Memory.FramedTriple.pure ⟨rfl, h⟩)) (by rw [Nat.mul_comm]; omega) fun _ _ => id
+  obtain ⟨hv, hc, hmod, hres, hfr_lo, hfr_hi, hnodes_end, hdisj_end⟩ :=
+    framedTriple_iff_realization.mp hft
+  have hpres_end : PreservesBelow descBase s₀ ((Memory.spec 0).clientState s₀
+      (initNodesProg ⟨rawBagsPtr, count⟩)) :=
+    ⟨le_rfl, hmod.1, fun a ha => hmod.2 a ha (by simpa using ha)⟩
+  refine ⟨hv, hres, hfr_hi, hres ▸
+    { wt_holds := hwt₀.mono_frontier hpres_end
+      adj_holds := hadj₀.mono_frontier hpres_end
+      par_holds := hpar₀.mono_frontier hpres_end
+      desc_lo := hraw_lo
+      desc_hi := hfr_lo
+      bags_holds := fun i =>
+        let ⟨h1, h3, hblo, hb, _, _⟩ := hnodes_end i i.isLt
+        ⟨h1, h3, hblo, hb⟩
+      tbl_holds := fun i =>
+        let ⟨_, _, _, _, htlo, ht⟩ := hnodes_end i i.isLt
+        ⟨List.length_replicate, htlo, ht⟩
+      tbl_disj := fun i j => hdisj_end i j i.isLt j.isLt }, hc⟩
 
 /-- Exact-basis Word-RAM realization certificate for `initNodesProg`. -/
 theorem initNodesProg_realizes :
@@ -548,64 +465,56 @@ theorem initNodesProg_realizes :
           HoldsIn args.rawBagsPtr (bags.flatMap encodeBag) s ∧
           Fits w (s.frontier + 4 * args.count + args.count * 2 ^ M))
       (fun _ _ => 0) := by
+  have hbody : Realizes .exact initNodeBody WordEncoding.encode WordEncoding.encode
+      (fun w ((descBase, curIdx), curRaw) t =>
+        Fits w 4 ∧ Fits w (curRaw + 1 + t.mem curRaw) ∧
+        Fits w (2 ^ t.mem curRaw) ∧ Fits w (t.frontier + 2 ^ t.mem curRaw) ∧
+        Fits w (descBase + 4 * curIdx + 3))
+      (fun _ _ => 0) := by
+    unfold initNodeBody
+    realize [powProg_realizes]
+    all_goals
+      obtain ⟨h4, hraw, hpow, hfr, hdesc⟩ := h
+      wram_omega
+  have hloop := realizes_forRangeFoldProg hbody fun ⟨⟨_, _⟩, _⟩ _ => by
+    rw [initNodeBody, memoryCost_bind']
+    exact Nat.le_add_right 1 _
   unfold initNodesProg
-  realize [powProg_realizes]
-  · obtain ⟨_, _, _, _, _, _, hfit_peak⟩ := h
-    exact hfit_peak.of_le (by omega)
-  · exact h.1
+  realize [hloop]
+  · exact h.2.elim fun _ ⟨_, _, _, _, hfit_peak⟩ => by fits
   · obtain ⟨h4, bags, M, hbags_len, hbags_M, hraw_h, hfit_peak⟩ := h
-    have h1 : Fits w 1 := h4.of_le (by decide)
-    have h2 : Fits w 2 := h4.of_le (by decide)
-    have h3 : Fits w 3 := h4.of_le (by decide)
     let descBase := s.frontier
     let s_d := (Memory.spec 0).clientState s (Memory.allocDirty (4 * d.count))
     have hp_d : PreservesBelow descBase s s_d := preservesBelow_allocDirty s (4 * d.count)
-    refine iterationSafe_of_stepInv _ _ w _
-      (fun (j : ℕ) (st : InitNodeState) (t : Memory.State) =>
-        j ≤ d.count ∧ st.curIdx + j = d.count ∧
+    refine forRangeFoldSafe_of_inv
+      (fun k curRaw t =>
         descBase + 4 * d.count ≤ t.frontier ∧
-        t.frontier ≤ descBase + 4 * d.count + st.curIdx * 2 ^ M ∧
-        HoldsIn st.curRaw ((bags.drop st.curIdx).flatMap encodeBag) t ∧
-        st.curRaw + ((bags.drop st.curIdx).flatMap encodeBag).length ≤ descBase)
-      (fun j st t ⟨hj_le, hidx, hfr_lo, hfr_hi, hrem_raw, hrem_end⟩ => ?_)
-      ⟨le_rfl, Nat.zero_add _, le_rfl, by simp [descBase], hraw_h.mono_frontier hp_d, hraw_h.1⟩
-    have hk_lt : st.curIdx < bags.length := by omega
-    have hdrop_cons : bags.drop st.curIdx = bags[st.curIdx] :: bags.drop (st.curIdx + 1) :=
+        t.frontier ≤ descBase + 4 * d.count + k * 2 ^ M ∧
+        HoldsIn curRaw ((bags.drop k).flatMap encodeBag) t ∧
+        curRaw + ((bags.drop k).flatMap encodeBag).length ≤ descBase)
+      ⟨le_rfl, by simp [descBase], hraw_h.mono_frontier hp_d, hraw_h.1⟩
+      fun k hk curRaw t ⟨hfr_lo, hfr_hi, hrem_raw, hrem_end⟩ => ?_
+    have hk_lt : k < bags.length := by omega
+    have hdrop_cons : bags.drop k = bags[k] :: bags.drop (k + 1) :=
       List.drop_eq_getElem_cons hk_lt
     rw [hdrop_cons, List.flatMap_cons, encodeBag, List.cons_append] at hrem_raw hrem_end
     obtain ⟨_, hmem_len, hafter_len⟩ := HoldsIn.cons_iff.mp hrem_raw
     obtain ⟨_, hrest_raw⟩ := HoldsIn.append_iff.mp hafter_len
-    have hblen_le : t.mem st.curRaw ≤ M := hmem_len ▸ hbags_M _ (List.getElem_mem hk_lt)
-    have hpow_le : 2 ^ t.mem st.curRaw ≤ 2 ^ M := Nat.pow_le_pow_right (by decide) hblen_le
-    have hfr_next : t.frontier + 2 ^ t.mem st.curRaw ≤
-        descBase + 4 * d.count + (st.curIdx + 1) * 2 ^ M := by
-      calc t.frontier + 2 ^ t.mem st.curRaw
-          ≤ (descBase + 4 * d.count + st.curIdx * 2 ^ M) + 2 ^ M := Nat.add_le_add hfr_hi hpow_le
-        _ = descBase + 4 * d.count + (st.curIdx + 1) * 2 ^ M := by
-          rw [Nat.add_assoc, ← Nat.succ_mul]
-    have hmul : (st.curIdx + 1) * 2 ^ M ≤ d.count * 2 ^ M :=
-      Nat.mul_le_mul_right _ (by omega)
-    have hpow_safe : Fits w 1 ∧ Fits w (2 ^ t.mem st.curRaw) :=
-      ⟨h1, hfit_peak.of_le (by omega)⟩
-    have hpow_res : (Memory.spec 0).clientResult t (powProg ⟨2, t.mem st.curRaw⟩) =
-        2 ^ t.mem st.curRaw := powProg_result _ t
+    have hblen_le : t.mem curRaw ≤ M := hmem_len ▸ hbags_M _ (List.getElem_mem hk_lt)
+    have hpow_le : 2 ^ t.mem curRaw ≤ 2 ^ M := Nat.pow_le_pow_right (by decide) hblen_le
+    have hfr_next : t.frontier + 2 ^ t.mem curRaw ≤
+        descBase + 4 * d.count + (k + 1) * 2 ^ M :=
+      (Nat.add_le_add hfr_hi hpow_le).trans_eq (by rw [Nat.add_assoc, ← Nat.succ_mul])
+    have hmul : (k + 1) * 2 ^ M ≤ d.count * 2 ^ M := Nat.mul_le_mul_right _ hk
     simp only [List.length_cons, List.length_append] at hrem_end
-    obtain ⟨hst_ev, hres_ev⟩ := initNodeStep_eval s.frontier st t
-    refine ⟨?_, Nat.le_of_succ_le hj_le,
-      by simp only [hres_ev]; omega,
-      by simp only [hst_ev, descBase] at *; omega,
-      by rwa [hst_ev, hres_ev], ?_,
-      by simp only [hres_ev, descBase] at *; omega⟩
-    · dsimp only [initNodeStep]
-      repeat (first
-        | exact hpow_safe
-        | assumption
-        | refine And.intro ?_ ?_
-        | exact hfit_peak.of_le (by omega))
+    obtain ⟨hst_ev, hres_ev⟩ := initNodeBody_eval s.frontier k curRaw t
+    refine ⟨⟨h4, by wram_omega, by wram_omega, by wram_omega, by wram_omega⟩,
+      hst_ev ▸ hfr_lo.trans (Nat.le_add_right _ _), hst_ev ▸ hfr_next, ?_, ?_⟩
     · simp only [hst_ev, hres_ev, hmem_len]
       refine ⟨hrest_raw.1.trans (Nat.le_add_right _ _), hrest_raw.2.frame fun a _ ha => ?_⟩
-      dsimp only
-      repeat rw [Function.update_of_ne (by dsimp only [descBase] at *; omega)]
-      exact clear_of_not_owns (by dsimp only [Block.Owns, descBase] at *; omega)
+      update_simp
+      exact clear_of_not_owns (by wram_omega)
+    · rw [hres_ev]
+      omega
 
 end Cslib.Algorithms.WordRAM.TreeDecomposition

@@ -8,27 +8,20 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
--- `import all`: reads private `ActiveGate`, `evalAct` from `ActiveSplit` and private
--- `amplitude_cut_factorization`, `exists_lift_domRestrict_glue`, `realCutLeft`, `realCutRight`,
--- `run_ofLp_eq_matrix_apply`, `sum_prod_subtype_compl_one` from `Observables`.
-import all CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.ActiveSplit
-import all CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.Observables
-import CslibFrontier.Computability.Circuit.Frontier.Layouts.Basic
-import CslibFrontier.Computability.Circuit.Quantum.Input
-import CslibFrontier.Computability.Communication.QuadFormSignRank
-import CslibFrontier.Foundations.Data.Set.Card
+public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.ActiveSplit
+public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.Observables
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Fintype.Sum
 
 /-!
 # Single-cut acceptance-probability, correlation, and sign-rank bounds
 
-Internal bilinear real factorization of single-qubit acceptance probabilities across any vertex cut
-`P` (`exists_quantumAcceptProb_affine_mul`), yielding single-cut `BQP` quadratic correlation
+Bilinear real factorization of single-qubit acceptance probabilities across any vertex cut `P`
+(`exists_quantumAcceptProb_affine_mul`), yielding single-cut `BQP` quadratic correlation
 (`sq_quantumCorrelation_mul_le_of_capped`) and `UQP` sign-rank (`signRank_uqp_le_of_capped`) bounds.
 -/
 
--- This proof-only companion is intentionally private; sibling WireNetwork modules use import all.
-set_option linter.privateModule false
+public section
 
 namespace Cslib.Circuits.Frontier
 
@@ -46,7 +39,7 @@ private theorem exists_quantumAcceptProb_affine_mul {n N : ℕ}
     (hsplit : ∀ y x : Fin N → Bool,
       (C.matrix : Matrix _ _ ℂ) y x =
         (evalAct L : Matrix (↥A → Bool) (↥A → Bool) ℂ) (A.domRestrict y) (A.domRestrict x) *
-          ∏ q : {q : Fin N // q ∉ A}, (inactU q : Matrix Bool Bool ℂ) (y q.1) (x q.1))
+          ∏ q : {q : Fin N // q ∉ A}, (inactU q : Matrix Bool Bool ℂ) (y q.val) (x q.val))
     {V_fin E_fin : Type} [Fintype V_fin] [Fintype E_fin] [DecidableEq E_fin]
     (G : Multigraph V_fin E_fin) (inVert outVert : ↥A ↪ V_fin)
     (F : V_fin → (↥A → Bool) → (↥A → Bool) → (E_fin → Bool) → ℂ)
@@ -77,7 +70,7 @@ private theorem exists_quantumAcceptProb_affine_mul {n N : ℕ}
           ‖(C.matrix : Matrix _ _ ℂ) y (Quantum.glue e x x₀)‖ ^ 2 := by
       rw [Finset.sum_filter]
       refine Finset.sum_congr rfl fun y _ => ?_
-      rw [run_ofLp_eq_matrix_apply C _ y]
+      rw [Quantum.Circuit.run, Quantum.Circuit.eval_ket_apply]
       split_ifs <;> ring
     rw [quantumAcceptProb, Quantum.measureProb, hfilt_sum]
     simp_rw [hsplit _ (Quantum.glue e x x₀), norm_mul, mul_pow]
@@ -86,45 +79,46 @@ private theorem exists_quantumAcceptProb_affine_mul {n N : ℕ}
           (‖(evalAct L : Matrix _ _ ℂ) (A.domRestrict y)
               (A.domRestrict (Quantum.glue e x x₀))‖ ^ 2 *
             ‖∏ q : {q : Fin N // q ∉ A},
-              (inactU q : Matrix Bool Bool ℂ) (y q.1) (Quantum.glue e x x₀ q.1)‖ ^ 2)) =
+              (inactU q : Matrix Bool Bool ℂ) (y q.val) (Quantum.glue e x x₀ q.val)‖ ^ 2)) =
         (∑ yA : ↥A → Bool, (if yA q_act = true then (1 : ℝ) else 0) *
           ‖(evalAct L : Matrix _ _ ℂ) yA (A.domRestrict (Quantum.glue e x x₀))‖ ^ 2) *
         ∑ yAc : {q : Fin N // q ∉ A} → Bool,
           ∏ q : {q : Fin N // q ∉ A},
-            ‖(inactU q : Matrix Bool Bool ℂ) (yAc q) (x₀ q.1)‖ ^ 2 := by
+            ‖(inactU q : Matrix Bool Bool ℂ) (yAc q) (x₀ q.val)‖ ^ 2 := by
       let fA (yA : ↥A → Bool) : ℝ :=
         (if yA q_act = true then (1 : ℝ) else 0) *
           ‖(evalAct L : Matrix _ _ ℂ) yA (A.domRestrict (Quantum.glue e x x₀))‖ ^ 2
       let fAc (yAc : {q : Fin N // q ∉ A} → Bool) : ℝ :=
-        ∏ q : {q : Fin N // q ∉ A}, ‖(inactU q : Matrix Bool Bool ℂ) (yAc q) (x₀ q.1)‖ ^ 2
+        ∏ q : {q : Fin N // q ∉ A}, ‖(inactU q : Matrix Bool Bool ℂ) (yAc q) (x₀ q.val)‖ ^ 2
       let eqvN : (Fin N → Bool) ≃ (↥A → Bool) × ({q : Fin N // q ∉ A} → Bool) :=
         Equiv.piEquivPiSubtypeProd (· ∈ A) fun _ => Bool
       refine (Fintype.sum_equiv eqvN _ (fun p => fA p.1 * fAc p.2) fun y => ?_).trans
         (by rw [Fintype.sum_prod_type, ← Finset.sum_mul_sum])
       have heq_p : (∏ q : {q : Fin N // q ∉ A},
-            (inactU q : Matrix Bool Bool ℂ) (y q.1) (Quantum.glue e x x₀ q.1)) =
-          ∏ q : {q : Fin N // q ∉ A}, (inactU q : Matrix Bool Bool ℂ) (y q.1) (x₀ q.1) :=
+            (inactU q : Matrix Bool Bool ℂ) (y q.val) (Quantum.glue e x x₀ q.val)) =
+          ∏ q : {q : Fin N // q ∉ A}, (inactU q : Matrix Bool Bool ℂ) (y q.val) (x₀ q.val) :=
         Finset.prod_congr (M := ℂ) rfl fun q _ =>
-          congrArg _ (Quantum.glue_of_not e x x₀ fun i hi => q.2 (heA ⟨i, hi⟩))
+          congrArg _ (Quantum.glue_of_not e x x₀ fun i hi => q.property (heA ⟨i, hi⟩))
       have heqv1 : (eqvN y).1 = A.domRestrict y := rfl
-      have heqv2 : (eqvN y).2 = fun q => y q.1 := rfl
+      have heqv2 : (eqvN y).2 = fun q => y q.val := rfl
       have hyq : y q_out = (A.domRestrict y) q_act := rfl
       dsimp only [fA, fAc]
       rw [heqv1, heqv2, hyq, heq_p, norm_prod, Finset.prod_pow]
       ring
     have hinact_one : (∑ yAc : {q : Fin N // q ∉ A} → Bool,
         ∏ q : {q : Fin N // q ∉ A},
-          ‖(inactU q : Matrix Bool Bool ℂ) (yAc q) (x₀ q.1)‖ ^ 2) = 1 := by
+          ‖(inactU q : Matrix Bool Bool ℂ) (yAc q) (x₀ q.val)‖ ^ 2) = 1 := by
       refine (Fintype.prod_sum fun q b =>
-        ‖(inactU q : Matrix Bool Bool ℂ) b (x₀ q.1)‖ ^ 2).symm.trans
+        ‖(inactU q : Matrix Bool Bool ℂ) b (x₀ q.val)‖ ^ 2).symm.trans
         (Finset.prod_eq_one fun q _ => ?_)
       have hcol := congrArg Complex.re
-        (congrFun (congrFun (Matrix.mem_unitaryGroup_iff'.mp (inactU q).2) (x₀ q.1)) (x₀ q.1))
+        (congrFun (congrFun (Matrix.mem_unitaryGroup_iff'.mp (inactU q).property)
+          (x₀ q.val)) (x₀ q.val))
       rw [Matrix.mul_apply, Matrix.one_apply] at hcol
       simp only [↓reduceIte, Complex.one_re, Fintype.sum_bool] at hcol
-      have hnorm_re (b : Bool) : ‖(inactU q : Matrix Bool Bool ℂ) b (x₀ q.1)‖ ^ 2 =
-          (star ((inactU q : Matrix Bool Bool ℂ)) (x₀ q.1) b *
-            (inactU q : Matrix Bool Bool ℂ) b (x₀ q.1)).re := by
+      have hnorm_re (b : Bool) : ‖(inactU q : Matrix Bool Bool ℂ) b (x₀ q.val)‖ ^ 2 =
+          (star ((inactU q : Matrix Bool Bool ℂ)) (x₀ q.val) b *
+            (inactU q : Matrix Bool Bool ℂ) b (x₀ q.val)).re := by
         simp only [Matrix.star_apply, RCLike.star_def]
         rw [mul_comm, Complex.mul_conj, Complex.normSq_eq_norm_sq, Complex.ofReal_re]
       rw [Fintype.sum_bool, hnorm_re false, hnorm_re true, ← Complex.add_re, hcol]
@@ -182,9 +176,7 @@ private theorem exists_quantumAcceptProb_affine_mul {n N : ℕ}
       rw [hw_prod yA, hnorm_sq, h1, ← Complex.re_ofReal_mul]
       congr 1
       dsimp only [YP, Ecut]
-      rw [star_sum, Finset.sum_mul_sum, ← Fintype.sum_prod_type', Complex.ofReal_mul,
-        Finset.mul_sum]
-      exact Finset.sum_congr rfl fun p _ => by rw [star_mul']; ring
+      sum_ring [star_sum, Fintype.sum_prod_type, Complex.ofReal_mul, star_mul']
     rw [hstep1]
     simp_rw [← Complex.re_sum]
     rw [Finset.sum_comm, Complex.re_sum, Complex.re_sum]
@@ -213,8 +205,7 @@ private theorem exists_quantumAcceptProb_affine_mul {n N : ℕ}
     have hmul_sum : (∑ x : ((Ecut → Bool) × (Ecut → Bool)) × Bool,
         α_coef * realCutLeft A_pair a x * realCutRight B_pair x b) =
         α_coef * (realCutLeft A_pair * realCutRight B_pair) a b := by
-      rw [Matrix.mul_apply, Finset.mul_sum]
-      exact Finset.sum_congr rfl fun _ _ => by ring
+      sum_ring [Matrix.mul_apply]
     rw [hmul_sum, realCutLeft_mul_realCutRight_apply, ← hprob_re]
 
 open Classical in
@@ -222,14 +213,14 @@ open Classical in
 inducing `X = {i | inVert ⟨e i, _⟩ ∈ P}`,
 `quantumCorrelation {x | BitString.quadForm Q x} prob ^ 2 * 2 ^ (Q + Qᵀ).cutRank X ≤
   4 * 4 ^ |G.edgeCut P|`. -/
-private theorem sq_quantumCorrelation_mul_le_of_capped {n N : ℕ}
+theorem sq_quantumCorrelation_mul_le_of_capped {n N : ℕ}
     {C : Quantum.Circuit N} {q_out : Fin N} {e : Fin n ↪ Fin N} {x₀ : Fin N → Bool}
     {A : Set (Fin N)} (heA : Set.range e ⊆ A) (hqA : q_out ∈ A)
     {L : List (ActiveGate ↥A)} {inactU : {q : Fin N // q ∉ A} → unitaryGroup Bool ℂ}
     (hsplit : ∀ y x : Fin N → Bool,
       (C.matrix : Matrix _ _ ℂ) y x =
         (evalAct L : Matrix (↥A → Bool) (↥A → Bool) ℂ) (A.domRestrict y) (A.domRestrict x) *
-          ∏ q : {q : Fin N // q ∉ A}, (inactU q : Matrix Bool Bool ℂ) (y q.1) (x q.1))
+          ∏ q : {q : Fin N // q ∉ A}, (inactU q : Matrix Bool Bool ℂ) (y q.val) (x q.val))
     {V_fin E_fin : Type} [Fintype V_fin] [Fintype E_fin] [DecidableEq E_fin]
     (G : Multigraph V_fin E_fin) (inVert outVert : ↥A ↪ V_fin)
     (F : V_fin → (↥A → Bool) → (↥A → Bool) → (E_fin → Bool) → ℂ)
@@ -289,14 +280,14 @@ private theorem sq_quantumCorrelation_mul_le_of_capped {n N : ℕ}
 open Classical in
 /-- Single-cut `UQP` sign-rank bound: if `quantumAcceptProb C q_out e x₀ x > θ ↔ f x = true`, then
 across any cut `P`, `signRank` across `(X, Xᶜ)` is at most `3 * 4 ^ |G.edgeCut P|`. -/
-private theorem signRank_uqp_le_of_capped {n N : ℕ}
+theorem signRank_uqp_le_of_capped {n N : ℕ}
     {C : Quantum.Circuit N} {q_out : Fin N} {e : Fin n ↪ Fin N} {x₀ : Fin N → Bool}
     {A : Set (Fin N)} (heA : Set.range e ⊆ A) (hqA : q_out ∈ A)
     {L : List (ActiveGate ↥A)} {inactU : {q : Fin N // q ∉ A} → unitaryGroup Bool ℂ}
     (hsplit : ∀ y x : Fin N → Bool,
       (C.matrix : Matrix _ _ ℂ) y x =
         (evalAct L : Matrix (↥A → Bool) (↥A → Bool) ℂ) (A.domRestrict y) (A.domRestrict x) *
-          ∏ q : {q : Fin N // q ∉ A}, (inactU q : Matrix Bool Bool ℂ) (y q.1) (x q.1))
+          ∏ q : {q : Fin N // q ∉ A}, (inactU q : Matrix Bool Bool ℂ) (y q.val) (x q.val))
     {V_fin E_fin : Type} [Fintype V_fin] [Fintype E_fin] [DecidableEq E_fin]
     (G : Multigraph V_fin E_fin) (inVert outVert : ↥A ↪ V_fin)
     (F : V_fin → (↥A → Bool) → (↥A → Bool) → (E_fin → Bool) → ℂ)

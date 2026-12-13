@@ -76,7 +76,8 @@ public section
 namespace Cslib.Algorithms.Lean.GomoryHu
 
 open Cslib.Algorithms.Lean.Submodular
-open SimpleGraph (parentGraph parentGraph_adj edgeSide edgeSide_eq_of_forall_adj edgeSide_swap)
+open SimpleGraph (parentGraph parentGraph_adj edgeSide_swap)
+open Cslib.ForMathlib.SimpleGraph (edgeSide edgeSide_eq_of_forall_adj)
 
 variable {V : Type*} {β : Type*}
 
@@ -226,12 +227,11 @@ private theorem reflTransGen_tAdj_symm {p : V → V} {x y : V}
 /-- Membership in a set closed under the parent pointers is constant along `TAdj` chains. -/
 private theorem mem_iff_of_reflTransGen_tAdj {p : V → V} {Y : Finset V} (hY : ∀ z, z ∈ Y ↔ p z ∈ Y)
     {x y : V} (h : Relation.ReflTransGen (TAdj p) x y) : x ∈ Y ↔ y ∈ Y := by
-  induction h with
-  | refl => rfl
-  | tail _ hbc ih =>
-    rcases hbc with h | h
-    · rw [ih, hY, h]
-    · rw [ih, ← h, ← hY]
+  refine Relation.reflTransGen_le_of_equivalence_of_le
+    ((Equivalence.of_isEquiv Iff).comap (fun z : V => z ∈ Y)) ?_ x y h
+  rintro a b (hab | hba)
+  · exact hab ▸ hY a
+  · exact hba ▸ (hY b).symm
 
 variable [Fintype V] [DecidableEq V] [Preorder β]
 

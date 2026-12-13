@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Matrix.RowTable
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time lookup and tabulation on rectangular integer row tables
@@ -31,11 +31,15 @@ polynomial-time composition rules (`Cslib.computableInPolyTime_rowEntry`,
 * `Cslib.rowEntry`: total `(i, j)` entry lookup on `List (List ℤ)` returning `0` when missing.
 * `Cslib.tabulateTable`: construct the `r × c` list of rows whose `(i, j)` entry is `g i j`.
 * `Cslib.encIntTable`: the encoding of a table as its list of rows of binary integers.
+* `Cslib.TableIndex`: context, row index, and column index record for rectangular tabulation.
+* `Cslib.encTableIndex`: encoding of `TableIndex` as `encProd encCtx (encProd encUnary encUnary)`
+  with unary row and column indices.
 
 ## Main results
 
-* `Cslib.isTableShape_tabulateTable`, `Cslib.rowEntry_tabulateTable`,
-  `Cslib.rowEntry_tabulateTable_of_lt`: shape and entry lookup of `tabulateTable`.
+* `Cslib.rowEntry_nil`, `Cslib.tabulateTable_zero_left`, `Cslib.getD_tabulateTable_of_lt`,
+  `Cslib.isTableShape_tabulateTable`, `Cslib.rowEntry_tabulateTable`,
+  `Cslib.rowEntry_tabulateTable_of_lt`: boundary, row, shape, and entry lookup of `tabulateTable`.
 * `Cslib.exists_rowEntry_eq_of_mem`, `Cslib.exists_rowEntry_eq`, `Cslib.rowEntry_rel_of_mem`:
   correspondence between stored list elements and indexed `rowEntry` values.
 * `Cslib.eq_of_isTableShape_of_rowEntry_eq`, `Cslib.tabulateTable_rowEntry`: extensionality and
@@ -44,23 +48,38 @@ polynomial-time composition rules (`Cslib.computableInPolyTime_rowEntry`,
   `@[fun_prop]` polynomial-time certificates over unary indices/dimensions and `encIntBin` entries.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib
 
 /-! ### Shape, lookup, and rectangular tabulation -/
 
 /-- Shape predicate for a dense `r × c` integer table: `r` rows, each of length `c`. -/
-def IsTableShape (r c : ℕ) (rows : List (List ℤ)) : Prop :=
+@[expose] def IsTableShape (r c : ℕ) (rows : List (List ℤ)) : Prop :=
   rows.length = r ∧ ∀ row ∈ rows, row.length = c
 
 /-- Entry `(i, j)` of a table stored as a list of integer rows; missing entries read as `0`. -/
-def rowEntry (rows : List (List ℤ)) (i j : ℕ) : ℤ :=
+@[expose] def rowEntry (rows : List (List ℤ)) (i j : ℕ) : ℤ :=
   (rows.getD i []).getD j 0
 
 /-- Construct the `r × c` list of rows whose `(i, j)` entry is `g i j` for `i < r` and `j < c`. -/
-def tabulateTable (r c : ℕ) (g : ℕ → ℕ → ℤ) : List (List ℤ) :=
+@[expose] def tabulateTable (r c : ℕ) (g : ℕ → ℕ → ℤ) : List (List ℤ) :=
   (List.range r).map fun i => (List.range c).map fun j => g i j
+
+/-- Looking up any entry of the empty table returns `0`. -/
+@[simp]
+theorem rowEntry_nil (i j : ℕ) : rowEntry [] i j = 0 := by
+  simp [rowEntry]
+
+/-- Tabulating a table with zero rows returns the empty list. -/
+@[simp]
+theorem tabulateTable_zero_left (c : ℕ) (g : ℕ → ℕ → ℤ) : tabulateTable 0 c g = [] :=
+  rfl
+
+/-- Row `i < r` of `tabulateTable r c g` is `(List.range c).map (g i)`. -/
+theorem getD_tabulateTable_of_lt {r c : ℕ} (g : ℕ → ℕ → ℤ) {i : ℕ} (hi : i < r) :
+    (tabulateTable r c g).getD i [] = (List.range c).map (g i) := by
+  simp [tabulateTable, List.getD, hi]
 
 /-- Tabulating an `r × c` table produces `r` rows. -/
 @[simp]
@@ -132,13 +151,32 @@ section PolyTime
 
 open Turing MultiTapeTM
 
-variable {α : Type} {encIn : α ↪ List Bool}
-
 /-- Integer tables as lists of rows with entries in binary: the concatenation of the framed rows,
 each row the concatenation of its framed entries, each entry encoded by `encIntBin`. Rows may have
 different lengths. -/
 abbrev encIntTable : List (List ℤ) ↪ List Bool :=
   encList (encList encIntBin)
+
+/-- Input record `(ctx, row, col)` for `computableInPolyTime_tabulateTable`: outer context `ctx`,
+zero-based row index `row`, and zero-based column index `col`. -/
+@[ext]
+structure TableIndex (α : Type) : Type where
+  /-- Outer context passed through from the tabulation caller. -/
+  ctx : α
+  /-- Zero-based row index of the entry being computed. -/
+  row : ℕ
+  /-- Zero-based column index of the entry being computed. -/
+  col : ℕ
+  deriving @[expose] DecidableEq, Repr
+
+variable {α : Type}
+
+/-- Encoding of `TableIndex α` as `encProd encCtx (encProd encUnary encUnary)`: the outer context
+framed via `encCtx`, followed by the framed unary row index and unary column index. -/
+enc_structure encTableIndex (encCtx : α ↪ List Bool) : TableIndex α where
+  ctx : encCtx, row : encUnary, col : encUnary
+
+variable {encIn : α ↪ List Bool}
 
 /-- Entry lookup `rowEntry` on a list of integer rows is computable in polynomial time. -/
 @[fun_prop]
@@ -146,26 +184,8 @@ theorem computableInPolyTime_rowEntry {rows : α → List (List ℤ)} {i j : α 
     (hrows : ComputableInPolyTime rows encIn encIntTable)
     (hi : ComputableInPolyTime i encIn encUnary)
     (hj : ComputableInPolyTime j encIn encUnary) :
-    ComputableInPolyTime (fun x => rowEntry (rows x) (i x) (j x)) encIn encIntBin :=
-  ((ComputableInPolyTime.listGetD (encA := encIntBin) 0).comp
-    (((ComputableInPolyTime.listGetD (encA := encList encIntBin) []).comp
-      (hrows.prod hi)).prod hj))
-
-/-- Input triple `((x, i), j)` for `computableInPolyTime_tabulateTable`: outer context `x`, row
-index `i`, and column index `j`. -/
-abbrev TableIndex (α : Type) : Type := (α × ℕ) × ℕ
-
-/-- Context-and-row pair `(x, i)` of a `TableIndex`. -/
-abbrev TableIndex.rowCtx (p : TableIndex α) : α × ℕ := p.1
-
-/-- Outer context `x` of a `TableIndex`. -/
-abbrev TableIndex.ctx (p : TableIndex α) : α := p.rowCtx.1
-
-/-- Row index `i` of a `TableIndex`. -/
-abbrev TableIndex.row (p : TableIndex α) : ℕ := p.rowCtx.2
-
-/-- Column index `j` of a `TableIndex`. -/
-abbrev TableIndex.col (p : TableIndex α) : ℕ := p.2
+    ComputableInPolyTime (fun x => rowEntry (rows x) (i x) (j x)) encIn encIntBin := by
+  polytime [rowEntry]
 
 /-- Tabulating an `r × c` table of binary integers from unary dimensions `(r, c)` is computable
 in polynomial time. -/
@@ -175,14 +195,12 @@ theorem computableInPolyTime_tabulateTable {r c : α → ℕ} {g : α → ℕ �
     (hc : ComputableInPolyTime c encIn encUnary)
     (hg : ComputableInPolyTime
       (fun p : TableIndex α => g p.ctx p.row p.col)
-      (encPair (encPair encIn encUnary) encUnary) encIntBin) :
+      (encTableIndex encIn) encIntBin) :
     ComputableInPolyTime (fun x => tabulateTable (r x) (c x) (g x))
       encIn encIntTable :=
-  ComputableInPolyTime.mapWithInput
-    (ComputableInPolyTime.range.comp hr)
-    (ComputableInPolyTime.mapWithInput
-      (ComputableInPolyTime.range.comp
-        (hc.comp (ComputableInPolyTime.fst encIn encUnary))) hg)
+  ComputableInPolyTime.mapWithInput (by polytime)
+    (ComputableInPolyTime.mapWithInput (by polytime)
+      (hg.comp (encTableIndex_mk_polyTime encIn (by polytime) (by polytime) (by polytime))))
 
 end PolyTime
 

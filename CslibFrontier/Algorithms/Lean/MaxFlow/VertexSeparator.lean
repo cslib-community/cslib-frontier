@@ -10,16 +10,17 @@ module
 public import CslibFrontier.Algorithms.Lean.MaxFlow.EdmondsKarp
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Separator
 public import Mathlib.Data.Fintype.Sum
-public import Mathlib.Tactic.DeriveFintype
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Tactic.DeriveFintype
 
 /-!
 # Minimum vertex separators by vertex splitting
 
 Given a simple graph `G` on `Fin n` and three vertex sets `Z`, `A` and `B` (Boolean vectors),
 `Cslib.Algorithms.Lean.MaxFlow.minSeparator` computes a set `X` of vertices outside `Z` of minimum
-size such that `Z ∪ X` separates `A` from `B` (`SimpleGraph.IsSeparator`). The vertices of `Z` are
+size such that `Z ∪ X` separates `A` from `B` (`Cslib.ForMathlib.SimpleGraph.IsSeparator`). The
+vertices of `Z` are
 forbidden in `X`, but walks may not pass through them either: `X` is a minimum separator of
 `A \ Z` from `B \ Z` in `G - Z`. For the checked Word-RAM running-time bound (`O(n ^ 5)`
 instructions), see `CslibFrontier.Algorithms.WordRAM.EdmondsKarp`.
@@ -76,7 +77,7 @@ public section
 
 namespace Cslib.Algorithms.Lean.MaxFlow
 
-open SimpleGraph
+open SimpleGraph Cslib.ForMathlib.SimpleGraph
 
 /-- The nodes of the split network on `Fin n`. -/
 inductive SplitNode (n : ℕ) where
@@ -97,15 +98,15 @@ the out-copies `n + 2, …, 2n + 1`. -/
 @[expose] def toFin {n : ℕ} : SplitNode n → Fin (n + n + 2)
   | src => ⟨0, by omega⟩
   | snk => ⟨1, by omega⟩
-  | inV v => ⟨v.1 + 2, by have := v.2; omega⟩
-  | outV v => ⟨v.1 + n + 2, by have := v.2; omega⟩
+  | inV v => ⟨v.val + 2, by have := v.isLt; omega⟩
+  | outV v => ⟨v.val + n + 2, by have := v.isLt; omega⟩
 
 /-- The split node with a given index, inverse to `toFin`. -/
 @[expose] def ofFin {n : ℕ} (i : Fin (n + n + 2)) : SplitNode n :=
-  if h0 : i.1 = 0 then src
-  else if h1 : i.1 = 1 then snk
-  else if h : i.1 < n + 2 then inV ⟨i.1 - 2, by omega⟩
-  else outV ⟨i.1 - n - 2, by have := i.2; omega⟩
+  if h0 : i.val = 0 then src
+  else if h1 : i.val = 1 then snk
+  else if h : i.val < n + 2 then inV ⟨i.val - 2, by omega⟩
+  else outV ⟨i.val - n - 2, by have := i.isLt; omega⟩
 
 /-- Split nodes are indexed by `Fin (n + n + 2)`. -/
 @[expose] def equivFin (n : ℕ) : SplitNode n ≃ Fin (n + n + 2) where
@@ -116,17 +117,17 @@ the out-copies `n + 2, …, 2n + 1`. -/
     | src => rfl
     | snk => rfl
     | inV v =>
-      have := v.2
-      simp only [toFin, ofFin, show v.1 + 2 ≠ 0 by omega, show v.1 + 2 ≠ 1 by omega,
-        show v.1 + 2 < n + 2 by omega, ↓reduceDIte, inV.injEq]
+      have := v.isLt
+      simp only [toFin, ofFin, show v.val + 2 ≠ 0 by omega, show v.val + 2 ≠ 1 by omega,
+        show v.val + 2 < n + 2 by omega, ↓reduceDIte, inV.injEq]
       exact Fin.ext (by simp)
     | outV v =>
-      have := v.2
-      simp only [toFin, ofFin, show v.1 + n + 2 ≠ 0 by omega, show v.1 + n + 2 ≠ 1 by omega,
-        show ¬(v.1 + n + 2 < n + 2) by omega, ↓reduceDIte, outV.injEq]
+      have := v.isLt
+      simp only [toFin, ofFin, show v.val + n + 2 ≠ 0 by omega, show v.val + n + 2 ≠ 1 by omega,
+        show ¬(v.val + n + 2 < n + 2) by omega, ↓reduceDIte, outV.injEq]
       exact Fin.ext (by dsimp only; omega)
   right_inv i := by
-    have := i.2
+    have := i.isLt
     apply Fin.ext
     simp only [ofFin]
     split_ifs <;> simp only [toFin] <;> omega
@@ -239,7 +240,7 @@ private def sepCutPred (G : SimpleGraph (Fin n)) (A : Vector Bool n) (R : Set (F
 and of the neighbours of `R`, and the out-copies of `R`, for `R` the vertices reached from `A`
 avoiding `Z ∪ Y`. -/
 private theorem exists_isCut_cutCapacity_le {Y : Finset (Fin n)}
-    (hY : G.IsSeparator {v | vget A v = true} {v | vget B v = true}
+    (hY : IsSeparator G {v | vget A v = true} {v | vget B v = true}
       ({v | vget Z v = true} ∪ ↑Y)) :
     ∃ T, (vertexSplitNetwork G Z A B).IsCut T ∧
       (vertexSplitNetwork G Z A B).cutCapacity T ≤ Y.card := by
@@ -286,7 +287,7 @@ private theorem exists_isCut_cutCapacity_le {Y : Finset (Fin n)}
 
 private theorem cutCapacity_le_of_isMinCut {S : Finset (SplitNode n)}
     (hS : (vertexSplitNetwork G Z A B).IsMinCut S) {Y : Finset (Fin n)}
-    (hY : G.IsSeparator {v | vget A v = true} {v | vget B v = true}
+    (hY : IsSeparator G {v | vget A v = true} {v | vget B v = true}
       ({v | vget Z v = true} ∪ ↑Y)) :
     (vertexSplitNetwork G Z A B).cutCapacity S ≤ Y.card := by
   obtain ⟨T, hT, hcap⟩ := exists_isCut_cutCapacity_le hY
@@ -357,7 +358,7 @@ theorem separatorOfCut_side_eq_false {S : Finset (SplitNode n)}
 `B`. -/
 theorem separatorOfCut_isSeparator {S : Finset (SplitNode n)}
     (hS : (vertexSplitNetwork G Z A B).IsMinCut S) :
-    G.IsSeparator {v | vget A v = true} {v | vget B v = true}
+    IsSeparator G {v | vget A v = true} {v | vget B v = true}
       ({v | vget Z v = true} ∪ {v | v ∈ (separatorOfCut Z S).sep}) := by
   refine isSeparator_of_forall_adj (fun v => vget (separatorOfCut Z S).side v)
     (fun u v huv hu hv => ?_) (fun a ha ha' => ?_)
@@ -371,7 +372,7 @@ theorem separatorOfCut_isSeparator {S : Finset (SplitNode n)}
 separator has at most `|Y|` vertices. -/
 theorem separatorOfCut_length_sep_le {S : Finset (SplitNode n)}
     (hS : (vertexSplitNetwork G Z A B).IsMinCut S) {Y : Finset (Fin n)}
-    (hY : G.IsSeparator {v | vget A v = true} {v | vget B v = true}
+    (hY : IsSeparator G {v | vget A v = true} {v | vget B v = true}
       ({v | vget Z v = true} ∪ ↑Y)) :
     (separatorOfCut Z S).sep.length ≤ Y.card := by
   classical
@@ -440,13 +441,13 @@ theorem minSeparator_side_eq_false {v : Fin n} (hB : vget B v = true) :
 
 /-- **Separation.** `Z ∪ sep` separates `A` from `B`. -/
 theorem minSeparator_isSeparator :
-    G.IsSeparator {v | vget A v = true} {v | vget B v = true}
+    IsSeparator G {v | vget A v = true} {v | vget B v = true}
       ({v | vget Z v = true} ∪ {v | v ∈ (minSeparator G Z A B).sep}) :=
   separatorOfCut_isSeparator isMinCut_minCut
 
 /-- **Minimality.** If `Z ∪ Y` separates `A` from `B`, the separator has at most `|Y|` vertices. -/
 theorem minSeparator_length_sep_le {Y : Finset (Fin n)}
-    (hY : G.IsSeparator {v | vget A v = true} {v | vget B v = true}
+    (hY : IsSeparator G {v | vget A v = true} {v | vget B v = true}
       ({v | vget Z v = true} ∪ ↑Y)) :
     (minSeparator G Z A B).sep.length ≤ Y.card :=
   separatorOfCut_length_sep_le isMinCut_minCut hY

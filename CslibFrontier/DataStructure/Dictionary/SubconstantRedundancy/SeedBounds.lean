@@ -13,6 +13,7 @@ public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.Canon
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Power
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -84,7 +85,8 @@ private theorem choose_add_le_choose_mul_pow_two {U E n Re : ℕ}
     calc (1 + (E : ℝ) / W) ^ n ≤ Real.exp (E / W) ^ n := by
           gcongr; linarith [Real.add_one_le_exp ((E : ℝ) / W)]
       _ ≤ Real.exp 1 ^ Re := by
-          rw [← Real.exp_nat_mul, ← Real.exp_nat_mul, mul_one]; exact Real.exp_le_exp.mpr hnδ
+          rw [← Real.exp_natCast_mul, ← Real.exp_natCast_mul, mul_one]
+          exact Real.exp_le_exp.mpr hnδ
       _ ≤ 2 ^ (2 * Re) := by
           rw [pow_mul]; gcongr; linarith [Real.exp_one_lt_d9]
   have hWE : ((W + E : ℕ) : ℝ) = W * (1 + E / W) := by push_cast; field_simp
@@ -162,8 +164,8 @@ theorem infoBits_paddedUniv_le {U V n R p_min q_min p_max q_max : ℕ}
   have hgap_U : 4 * n * L ^ 56 ≤ U := by
     have hq := h.q_min_pos
     have h4D2 : 4 * (57 * q_min) ^ 2 ≤ L := by
-      have hq4 : q_min ^ 2 ≤ (max q_min 1 + p_max + 4) ^ 4 :=
-        (Nat.pow_le_pow_left (by omega) 2).trans (Nat.pow_le_pow_right (by omega) (by decide))
+      have hq4 : q_min ^ 2 ≤ (max q_min 1 + p_max + 4) ^ 4 := by
+        gcongr <;> omega
       linarith [h.poly_le_log]
     refine (Nat.pow_le_pow_iff_left (by omega : q_min ≠ 0)).mp ?_
     calc (4 * n * L ^ 56) ^ q_min = n ^ q_min * (4 * L ^ 56) ^ q_min := by ring
@@ -182,13 +184,9 @@ theorem infoBits_paddedUniv_le {U V n R p_min q_min p_max q_max : ℕ}
       _ = 2 * ((U + 1 - n) * Re) := by ring
   have hch := choose_add_le_choose_mul_pow_two h2nU hnE
   rw [← hE] at hch
-  refine Nat.clog_le_of_le_pow ?_
-  calc P.paddedUniv.choose n * V ^ n
-      ≤ (U.choose n * 2 ^ (2 * Re)) * V ^ n := Nat.mul_le_mul_right _ hch
-    _ = (U.choose n * V ^ n) * 2 ^ (2 * Re) := by ring
-    _ ≤ 2 ^ infoBits U V n * 2 ^ (2 * Re + 1) := Nat.mul_le_mul
-        (Nat.le_pow_clog Nat.one_lt_two _) (Nat.pow_le_pow_right Nat.two_pos (by omega))
-    _ = 2 ^ (infoBits U V n + 2 * Re + 1) := by rw [← pow_add, add_assoc]
+  have : P.paddedUniv.choose n * V ^ n ≤ (U.choose n * V ^ n) * 2 ^ (2 * Re) :=
+    (Nat.mul_le_mul_right _ hch).trans_eq (by ring)
+  unfold infoBits Minimap.infoBits; nat_log
 
 /-! ## Section 2: `SuccinctBucket` metadata and regime-switched `routerSeedBits` bounds -/
 
@@ -224,8 +222,7 @@ theorem TreeSchedule.idCompressorSeedBits_le_of_two_le (P : TreeSchedule) {ℓ :
   rw [Nat.sub_add_cancel (by omega : 1 ≤ ℓ)] at hstep
   have hcl : Nat.clog 2 (max (P.idCompRightUniv ℓ) 2) ≤ max (P.idBits (ℓ - 1)) 1 := by
     rw [TreeSchedule.idCompRightUniv, ite_eq_right (by omega), TreeSchedule.remBits]
-    exact Nat.clog_le_of_le_pow (max_le (Nat.pow_le_pow_right Nat.two_pos (by omega))
-      (Nat.le_self_pow (by omega) 2))
+    exact Nat.clog_le_of_le_pow (max_le (by nat_log) (by nat_log))
   have := FeistelPerm.idCompressorSeedBits_le (P.idBits ℓ) (P.idCompRightUniv ℓ)
   omega
 
@@ -259,13 +256,12 @@ private theorem mul_spaceConst_le_threshold (ε_inv α_inv : ℕ) :
   set d := 2 * c * q
   have hcd : c ≤ d :=
     (Nat.le_mul_of_pos_left c Nat.two_pos).trans (Nat.le_mul_of_pos_right _ (by omega))
-  calc 256 * (d ^ E * 2 ^ (2 * c ^ 2 + c + 2))
-      ≤ 2 ^ 8 * ((2 ^ d) ^ E * 2 ^ (2 * c ^ 2 + c + 2)) := by
-        gcongr; exacts [by norm_num, Nat.lt_two_pow_self.le]
-    _ = 2 ^ (8 + (d * E + (2 * c ^ 2 + c + 2))) := by rw [← pow_mul, ← pow_add, ← pow_add]
-    _ ≤ 2 ^ (4 * (d + 1) ^ 2) := Nat.pow_le_pow_right Nat.two_pos (by nlinarith)
-    _ ≤ _ := Nat.pow_le_pow_right Nat.two_pos
-        ((le_max_right _ _).trans (Nat.le_mul_of_pos_left _ hA))
+  have : d ≤ 2 ^ d := Nat.lt_two_pow_self.le
+  have : 8 + (d * E + (2 * c ^ 2 + c + 2)) ≤ 4 * (d + 1) ^ 2 := by nlinarith
+  have : 4 * (d + 1) ^ 2 ≤
+      A * max (4 * c * d ^ q * (c * (6 * A + 8)) ^ d) (4 * (d + 1) ^ 2) :=
+    (le_max_right _ _).trans (Nat.le_mul_of_pos_left _ hA)
+  nat_log
 
 private theorem paddedUniv_le_two_mul_pow {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) :
@@ -288,12 +284,9 @@ theorem paddedUniv_le_two_pow_mul_log {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) :
     (canonicalSchedule h).paddedUniv ≤ 2 ^ (2 * (p_max + 2) * Nat.log 2 n) := by
   have hL4 : 4 ≤ Nat.log 2 n := h.four_le_log
-  calc (canonicalSchedule h).paddedUniv
-      ≤ 2 * n ^ (p_max + 2) := paddedUniv_le_two_mul_pow h
-    _ ≤ 2 * (2 ^ (Nat.log 2 n + 1)) ^ (p_max + 2) := Nat.mul_le_mul_left 2
-        (Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self Nat.one_lt_two n).le _)
-    _ = 2 ^ ((Nat.log 2 n + 1) * (p_max + 2) + 1) := by rw [← Nat.pow_mul, ← pow_succ']
-    _ ≤ 2 ^ (2 * (p_max + 2) * Nat.log 2 n) := Nat.pow_le_pow_right Nat.two_pos (by nlinarith)
+  have := paddedUniv_le_two_mul_pow h
+  have : 1 + (Nat.log 2 n + 1) * (p_max + 2) ≤ 2 * (p_max + 2) * Nat.log 2 n := by nlinarith
+  nat_log
 
 /-- At every tree level `j ≤ depth`, floor load satisfies `nFloor j ≥ 256 ^ 9`. -/
 theorem nFloor_ge_pow_256 {U V n R p_min q_min p_max q_max : ℕ}
@@ -399,7 +392,7 @@ private theorem routerSeedBits_sq_le_of_lt_threshold {U V n R p_min q_min p_max 
     set ly := Nat.clog 2 (2 * max y 1)
     have hly_ge : 72 < ly := (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mpr (by omega)
     have hly_pow : 2 ^ (ly - 1) < 2 * max y 1 :=
-      Nat.pow_pred_clog_lt_self Nat.one_lt_two (by omega)
+      Nat.pow_pred_clog_lt_self 2 (by omega)
     have hhd : 2 * P.delta ℓ ≤ y := canonicalSchedule_two_mul_delta_le_nFloor h hlt.le
     have hm_le : FeistelPerm.childRouterHalfInd (P.nHigh ℓ) ≤ 4 * ly := by
       have hcl : Nat.clog 2 (max (P.nHigh ℓ) 2) ≤ ly := Nat.clog_mono_right 2 <| by
@@ -416,8 +409,9 @@ private theorem routerSeedBits_sq_le_of_lt_threshold {U V n R p_min q_min p_max 
     have h2_sq : 2 * (96 * ly ^ 2) ^ 2 ≤ 2 ^ (ly - 1) :=
       calc 2 * (96 * ly ^ 2) ^ 2 ≤ 2 * (96 * (5 * (ly / 4)) ^ 2) ^ 2 := by gcongr; omega
         _ = 11520000 * ((ly / 4) ^ 2) ^ 2 := by ring
-        _ ≤ 2 ^ 24 * (2 ^ (ly / 4)) ^ 2 :=
-            Nat.mul_le_mul (by norm_num) (Nat.pow_le_pow_left (Nat.sq_le_two_pow (by omega)) 2)
+        _ ≤ 2 ^ 24 * (2 ^ (ly / 4)) ^ 2 := by
+            have := Nat.sq_le_two_pow (by omega : 4 ≤ ly / 4)
+            gcongr; norm_num
         _ = 2 ^ (24 + ly / 4 * 2) := by rw [← pow_mul, ← pow_add]
         _ ≤ 2 ^ (ly - 1) := Nat.pow_le_pow_right Nat.two_pos (by omega)
     have hprod : (2 * FeistelPerm.childRouterHalfInd (P.nHigh ℓ) *

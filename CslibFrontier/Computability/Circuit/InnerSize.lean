@@ -180,7 +180,8 @@ private theorem Program.mem_multiaryGates_gate_last (p : Program σ n g) (line :
     Fin.last g ∈ (p.gate line).multiaryGates ↔ 2 ≤ σ.Arity line.op := by
   simp [Program.multiaryGates]
 
-private theorem Program.card_multiaryGates_gate_of_lt (p : Program σ n g) (line : Line σ n g)
+/-- Appending a gate of arity less than `2` leaves the multiary-gate count unchanged. -/
+theorem Program.card_multiaryGates_gate_of_lt (p : Program σ n g) (line : Line σ n g)
     (h : ¬ 2 ≤ σ.Arity line.op) :
     (p.gate line).multiaryGates.card = p.multiaryGates.card := by
   have heq : (p.gate line).multiaryGates = p.multiaryGates.map Fin.castSuccEmb := by
@@ -190,7 +191,8 @@ private theorem Program.card_multiaryGates_gate_of_lt (p : Program σ n g) (line
     · simp [Program.multiaryGates]
   rw [heq, Finset.card_map]
 
-private theorem Program.card_multiaryGates_gate_of_le (p : Program σ n g) (line : Line σ n g)
+/-- Appending a gate of arity at least `2` increments the multiary-gate count by one. -/
+theorem Program.card_multiaryGates_gate_of_le (p : Program σ n g) (line : Line σ n g)
     (h : 2 ≤ σ.Arity line.op) :
     (p.gate line).multiaryGates.card = p.multiaryGates.card + 1 := by
   have heq : (p.gate line).multiaryGates =
@@ -209,14 +211,15 @@ private abbrev DedupTag (U : Type*) {g' : ℕ} (p' : Program σ n g') :=
 private def evalDedupTag {U : Type*} (I : Interpretation σ U) {g' : ℕ}
     (p' : Program σ n g') (x : Fin n → U) : DedupTag U p' → U
   | .inl u => u
-  | .inr (.inl k, f) => f (p'.trace I x (.gate k.1))
+  | .inr (.inl k, f) => f (p'.trace I x (.gate k.val))
   | .inr (.inr i, f) => f (x i)
 
 private def liftDedupTag {U : Type*} {g' : ℕ} (p' : Program σ n g')
     (line' : Line σ n g') : DedupTag U p' → DedupTag U (p'.gate line')
   | .inl u => .inl u
   | .inr (.inl k, f) =>
-    .inr (.inl ⟨k.1.castSucc, (Program.mem_multiaryGates_gate_castSucc p' line' k.1).mpr k.2⟩, f)
+    .inr (.inl ⟨k.val.castSucc,
+      (Program.mem_multiaryGates_gate_castSucc p' line' k.val).mpr k.property⟩, f)
   | .inr (.inr i, f) => .inr (.inr i, f)
 
 private theorem evalDedupTag_lift {U : Type*} (I : Interpretation σ U) {g' : ℕ}
@@ -224,7 +227,7 @@ private theorem evalDedupTag_lift {U : Type*} (I : Interpretation σ U) {g' : �
     evalDedupTag I (p'.gate line') x (liftDedupTag p' line' t) = evalDedupTag I p' x t := by
   rcases t with u | ⟨k | i, f⟩
   · rfl
-  · exact congrArg f (Program.trace_gate_castSucc p' line' I x (.gate k.1))
+  · exact congrArg f (Program.trace_gate_castSucc p' line' I x (.gate k.val))
   · rfl
 
 private theorem liftDedupTag_injective {U : Type*} {g' : ℕ} (p' : Program σ n g')

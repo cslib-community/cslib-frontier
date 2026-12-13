@@ -7,37 +7,251 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.PrimeTable
-public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Query
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.NormNum
-
+public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Count
 import CslibFrontier.Computability.GenericRAM.Signed.Fits
-import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.PreservesMask
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
-import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
-# Native least-prime collision searches
+# Native collision queries and least-prime collision searches
 
-The search scans the prime bitmap in increasing order. A candidate runs the complete native
-three-set collision query. Its first acceptance is retained while the remaining candidates
-are visited without further bitmap reads. If no candidate is accepted, the answer is one, matching
-`ChanHe.minOrOne`.
+This module builds the complete native least-prime search used by Chan–He modulus selection:
+`CountTriple.program` runs three charged collision-counting calls, `CollisionTest.program`
+checks the three scaled collision thresholds, `Query.program` composes them into a complete
+candidate query, and `Search.program` scans a prime bitmap in increasing order, retaining the
+first accepted candidate or returning one to match `minOrOne`.
 
 ## Main definitions
 
+* `CountTriple.program`: three complete native collision-count calls.
+* `CollisionTest.program`: native test of all three scaled collision inequalities.
+* `Query.program`: the complete native collision-count and threshold query.
 * `Search.program`: a fixed native prime search using charged collision queries.
 
 ## Main results
 
-* `Search.exec`: exact minimum/default selection with native fits, frames and charged cost.
+* `CountTriple.exec`: exact counts for all three sets and charged total time.
+* `CollisionTest.exec`: the exact acceptance flag in at most thirteen instructions.
+* `Query.exec`: exact three-inequality acceptance, input frame, and instruction bound.
+* `Search.exec`: exact minimum/default selection with native fits, frames, and charged cost.
 * `Search.preserves_caller`: the upper five caller registers are preserved.
 -/
 
 @[expose] public section
+
+namespace Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.CountTriple
+
+open Cslib.WordRAM Cslib.WordRAM.Signed
+
+/-- Run one full count call on each of the three arrays. -/
+def program : Code .standard 64 :=
+  .seq (CountCall.program 0) (.seq (CountCall.program 1) (CountCall.program 2))
+
+/-- Count collisions in all three injectively enumerated sets in at most
+`34(n₀+n₁+n₂)+15M+72` instructions, excluding halt. All caller registers except the
+three results are preserved, as is all memory before the counting workspace. -/
+theorem exec {w M : ℕ} (x : Data 64) (values : Fin 3 → ℕ → ℤ) (hM : 0 < M)
+    (hmod : GenericRAM.Signed.Fits w (M : ℤ))
+    (hmodreg : x.regs CountCall.modulus = encode (M : ℤ))
+    (hfit : ∀ j i, i < x.regs (CountCall.length j) → GenericRAM.Signed.Fits w (values j i))
+    (hs : ∀ j, Fits (w + 2) (x.regs (CountCall.source j) + x.regs (CountCall.length j)))
+    (hk : ∀ j, Fits (w + 2) (x.regs CountCall.scratch + x.regs (CountCall.length j)))
+    (hd : Fits (w + 2) (x.regs CountCall.histogram + M))
+    (ht : ∀ j, Fits (w + 2) (x.regs (CountCall.length j) * x.regs (CountCall.length j) +
+      x.regs (CountCall.length j) + 1))
+    (hsk : ∀ j, x.regs (CountCall.source j) + x.regs (CountCall.length j) ≤
+      x.regs CountCall.scratch)
+    (hkd : ∀ j, x.regs CountCall.scratch + x.regs (CountCall.length j) ≤
+      x.regs CountCall.histogram)
+    (hinput : ∀ j i, i < x.regs (CountCall.length j) →
+      x.mem (x.regs (CountCall.source j) + i) = encode (values j i))
+    (hinj : ∀ j, Set.InjOn (values j)
+      (↑(Finset.range (x.regs (CountCall.length j))) : Set ℕ)) :
+    ∃ y, ExecWithin (w + 2) program x y
+        (34 * (x.regs (CountCall.length 0) + x.regs (CountCall.length 1) +
+          x.regs (CountCall.length 2)) + 15 * M + 72) ∧
+      (∀ j, y.regs (CountCall.result j) = Cslib.Algorithms.ThreeSum.ChanHe.coll
+        ((Finset.range (x.regs (CountCall.length j))).image (values j)) M) ∧
+      (∀ i, (28 ≤ i.val ∧ i.val < 37) ∨ 40 ≤ i.val → y.regs i = x.regs i) ∧
+      ∀ a < x.regs CountCall.scratch, y.mem a = x.mem a := by
+  let P (i : Fin 64) : Prop := (28 ≤ i.val ∧ i.val < 37) ∨ 40 ≤ i.val
+  let R (y : Data 64) : Prop := (∀ i, P i → y.regs i = x.regs i) ∧
+    ∀ a < x.regs CountCall.scratch, y.mem a = x.mem a
+  have hcall (j : Fin 3) (y : Data 64) (hy : R y) :
+      ∃ z, ExecWithin (w + 2) (CountCall.program j) y z
+          (34 * x.regs (CountCall.length j) + 5 * M + 24) ∧ R z ∧
+        z.regs (CountCall.result j) = Cslib.Algorithms.ThreeSum.ChanHe.coll
+          ((Finset.range (x.regs (CountCall.length j))).image (values j)) M ∧
+        ∀ i, 28 ≤ i.val → i ≠ CountCall.result j → z.regs i = y.regs i := by
+    obtain ⟨hr, hm⟩ := hy
+    have hl := hr (CountCall.length j) (by fin_cases j <;> decide)
+    have hb := hr (CountCall.source j) (by fin_cases j <;> decide)
+    have hws := hr CountCall.scratch (by decide)
+    have hwh := hr CountCall.histogram (by decide)
+    have hwm : y.regs CountCall.modulus = encode (M : ℤ) := by regs_frame
+    obtain ⟨z, he, hzm, hzv, hzr⟩ := CountCall.exec j y (values j) hM hmod hwm
+      (by simpa only [hl] using hfit j) (by simpa only [hb, hl] using hs j)
+      (by simpa only [hws, hl] using hk j) (by simpa only [hwh] using hd)
+      (by simpa only [hl] using ht j) (by simpa only [hb, hl, hws] using hsk j)
+      (by simpa only [hws, hl, hwh] using hkd j)
+      (fun i hi => by
+        rw [hb, hm _ (by have := hsk j; omega)]; exact hinput j i (hl ▸ hi))
+      (by simpa only [hl] using hinj j)
+    refine ⟨z, by simpa only [hl] using he, ⟨fun i hi => (hzr i (by dsimp [P] at hi; omega)
+      fun heq => ?_).trans (hr i hi), fun a ha => ?_⟩, by simpa only [hl] using hzv, hzr⟩
+    · fin_cases j <;> exact absurd (heq ▸ hi) (by decide)
+    · rw [hzm, Count.memory_before]
+      exacts [hm a ha, hws.symm ▸ ha, by have := hkd j; omega]
+  have hx : R x := ⟨fun _ _ => rfl, fun _ _ => rfl⟩
+  obtain ⟨a, ha, hRa, hva, hfa⟩ := hcall 0 x hx
+  obtain ⟨b, hb, hRb, hvb, hfb⟩ := hcall 1 a hRa
+  obtain ⟨c, hc, hRc, hvc, hfc⟩ := hcall 2 b hRb
+  exact ⟨c, (ha.seq (hb.seq hc)).mono (by omega), fun j => by fin_cases j <;> regs_frame, hRc⟩
+
+end Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.CountTriple
+
+namespace Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.CollisionTest
+
+open Cslib.WordRAM
+
+/-- Number of candidate primes. -/
+abbrev card : Fin 64 := 42
+/-- Threshold for one of the three sets. -/
+def threshold (j : Fin 3) : Fin 64 := ⟨44 + j.val, by omega⟩
+/-- Constant zero. -/
+abbrev zero : Fin 64 := 52
+/-- Collision count times the number of candidate primes. -/
+abbrev scaled : Fin 64 := 57
+/-- Acceptance flag. -/
+abbrev good : Fin 64 := 58
+
+/-- One charged multiplication and comparison, retaining a previously false flag. -/
+def compare (j : Fin 3) : Code .standard 64 :=
+  let value := CountCall.result j
+  let cutoff := threshold j
+  ram[ scaled ← value * card;
+    if cutoff < scaled then [ good ← zero ] else [ good ← good ] ]
+
+/-- Initialize a true flag and test all three supplied collision counts. -/
+def program : Code .standard 64 :=
+  .seq (ram[ good ← #1 ]) (.seq (compare 0) (.seq (compare 1) (compare 2)))
+
+private theorem exec_compare {w : ℕ} (j : Fin 3) (x : Data 64)
+    (hz : x.regs zero = 0)
+    (hfit : Fits w (x.regs (CountCall.result j) * x.regs card)) :
+    ∃ y, ExecWithin w (compare j) x y 4 ∧
+      y.regs good = (if x.regs (CountCall.result j) * x.regs card ≤ x.regs (threshold j)
+        then x.regs good else 0) ∧ y.mem = x.mem ∧
+      ∀ i, i ≠ scaled → i ≠ good → y.regs i = x.regs i := by
+  have hcut : (x.set scaled (x.regs (CountCall.result j) * x.regs card)).regs (threshold j) =
+      x.regs (threshold j) := by fin_cases j <;> rfl
+  wram_exec [compare, hz, hcut] <;>
+    exact ⟨by wram_simp; split_ifs <;> omega, by wram_simp,
+      fun i hs hg => by wram_simp [Function.update_of_ne hs, Function.update_of_ne hg]⟩
+
+/-- Test all three inequalities with a shared acceptance flag. The only written registers
+are `scaled` and `good`; memory and every other caller register are unchanged. -/
+theorem exec {w : ℕ} (x : Data 64) (h1 : Fits w 1) (hz : x.regs zero = 0)
+    (hfit : ∀ j, Fits w (x.regs (CountCall.result j) * x.regs card)) :
+    ∃ y, ExecWithin w program x y 13 ∧
+      y.regs good = (if
+        x.regs (CountCall.result 0) * x.regs card ≤ x.regs (threshold 0) ∧
+        x.regs (CountCall.result 1) * x.regs card ≤ x.regs (threshold 1) ∧
+        x.regs (CountCall.result 2) * x.regs card ≤ x.regs (threshold 2) then 1 else 0) ∧
+      y.mem = x.mem ∧ ∀ i, i ≠ scaled → i ≠ good → y.regs i = x.regs i := by
+  let R (y : Data 64) : Prop := y.mem = x.mem ∧
+    ∀ i, i ≠ scaled → i ≠ good → y.regs i = x.regs i
+  have hcall (j : Fin 3) (y : Data 64) (hy : R y) :
+      ∃ z, ExecWithin w (compare j) y z 4 ∧ R z ∧
+        z.regs good = (if x.regs (CountCall.result j) * x.regs card ≤ x.regs (threshold j)
+          then y.regs good else 0) := by
+    obtain ⟨hm, hr⟩ := hy
+    have hvalue : y.regs (CountCall.result j) = x.regs (CountCall.result j) :=
+      hr _ (by fin_cases j <;> decide) (by fin_cases j <;> decide)
+    have hcard : y.regs card = x.regs card := hr _ (by decide) (by decide)
+    have hcut : y.regs (threshold j) = x.regs (threshold j) :=
+      hr _ (by fin_cases j <;> decide) (by fin_cases j <;> decide)
+    obtain ⟨z, he, hf, hzm, hzr⟩ := exec_compare j y
+      (by regs_frame)
+      (by simpa only [hvalue, hcard] using hfit j)
+    exact ⟨z, he, ⟨hzm.trans hm, fun i hs hg => (hzr i hs hg).trans (hr i hs hg)⟩,
+      by simpa only [hvalue, hcard, hcut] using hf⟩
+  let x₀ := x.set good 1
+  have hx₀ : R x₀ := ⟨rfl, fun i _ hg => Function.update_of_ne hg _ _⟩
+  obtain ⟨a, ha, hRa, hfa⟩ := hcall 0 x₀ hx₀
+  obtain ⟨b, hb, hRb, hfb⟩ := hcall 1 a hRa
+  obtain ⟨c, hc, hRc, hfc⟩ := hcall 2 b hRb
+  refine ⟨c, ?_, ?_, hRc⟩
+  · exact (ExecWithin.const h1).seq (ha.seq (hb.seq hc))
+  · rw [hfc, hfb, hfa]
+    change (if _ then (if _ then (if _ then 1 else 0) else 0) else 0) = _
+    split_ifs <;> omega
+
+end Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.CollisionTest
+
+namespace Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Query
+
+open Cslib.WordRAM Cslib.WordRAM.Signed
+open Cslib.Algorithms.ThreeSum.ChanHe
+
+/-- Count collisions and test all three inequalities. -/
+def program : Code .standard 64 := .seq CountTriple.program CollisionTest.program
+
+/-- Execute a complete three-set collision query within
+`34(n₀+n₁+n₂)+15M+85` instructions. Multiplication fits are bounded by `nⱼ²·card`,
+independently of the actual input collision count. The final halt is excluded. -/
+theorem exec {w M : ℕ} (x : Data 64) (values : Fin 3 → ℕ → ℤ) (hM : 0 < M)
+    (hmod : GenericRAM.Signed.Fits w (M : ℤ))
+    (hmodreg : x.regs CountCall.modulus = encode (M : ℤ))
+    (hfit : ∀ j i, i < x.regs (CountCall.length j) → GenericRAM.Signed.Fits w (values j i))
+    (hs : ∀ j, Fits (w + 2) (x.regs (CountCall.source j) + x.regs (CountCall.length j)))
+    (hk : ∀ j, Fits (w + 2) (x.regs CountCall.scratch + x.regs (CountCall.length j)))
+    (hd : Fits (w + 2) (x.regs CountCall.histogram + M))
+    (ht : ∀ j, Fits (w + 2) (x.regs (CountCall.length j) * x.regs (CountCall.length j) +
+      x.regs (CountCall.length j) + 1))
+    (hproduct : ∀ j, Fits (w + 2) (x.regs (CountCall.length j) * x.regs (CountCall.length j) *
+      x.regs CollisionTest.card))
+    (hz : x.regs CollisionTest.zero = 0)
+    (hsk : ∀ j, x.regs (CountCall.source j) + x.regs (CountCall.length j) ≤
+      x.regs CountCall.scratch)
+    (hkd : ∀ j, x.regs CountCall.scratch + x.regs (CountCall.length j) ≤
+      x.regs CountCall.histogram)
+    (hinput : ∀ j i, i < x.regs (CountCall.length j) →
+      x.mem (x.regs (CountCall.source j) + i) = encode (values j i))
+    (hinj : ∀ j, Set.InjOn (values j)
+      (↑(Finset.range (x.regs (CountCall.length j))) : Set ℕ)) :
+    ∃ y, ExecWithin (w + 2) program x y
+        (34 * (x.regs (CountCall.length 0) + x.regs (CountCall.length 1) +
+          x.regs (CountCall.length 2)) + 15 * M + 85) ∧
+      y.regs CollisionTest.good = (if
+        coll ((Finset.range (x.regs (CountCall.length 0))).image (values 0)) M *
+          x.regs CollisionTest.card ≤ x.regs (CollisionTest.threshold 0) ∧
+        coll ((Finset.range (x.regs (CountCall.length 1))).image (values 1)) M *
+          x.regs CollisionTest.card ≤ x.regs (CollisionTest.threshold 1) ∧
+        coll ((Finset.range (x.regs (CountCall.length 2))).image (values 2)) M *
+          x.regs CollisionTest.card ≤ x.regs (CollisionTest.threshold 2) then 1 else 0) ∧
+      (∀ i, ((28 ≤ i.val ∧ i.val < 37) ∨ 40 ≤ i.val) →
+        i ≠ CollisionTest.scaled → i ≠ CollisionTest.good → y.regs i = x.regs i) ∧
+      ∀ a < x.regs CountCall.scratch, y.mem a = x.mem a := by
+  obtain ⟨a, ha, hav, har, ham⟩ := CountTriple.exec x values hM hmod hmodreg
+    hfit hs hk hd ht hsk hkd hinput hinj
+  have hac : a.regs CollisionTest.card = x.regs CollisionTest.card := har _ (by decide)
+  have hat (j : Fin 3) : a.regs (CollisionTest.threshold j) =
+      x.regs (CollisionTest.threshold j) := har _ (by dsimp [CollisionTest.threshold]; omega)
+  have h1 : Fits (w + 2) 1 := (show Fits 2 1 from by decide).mono (by omega)
+  have hprod (j : Fin 3) :
+      Fits (w + 2) (a.regs (CountCall.result j) * a.regs CollisionTest.card) := by
+    rw [hav j, hac]
+    refine (hproduct j).of_le (Nat.mul_le_mul_right _ ((coll_le_sq _ _).trans ?_))
+    simpa only [pow_two] using
+      Nat.mul_self_le_mul_self (Finset.card_image_le.trans_eq (Finset.card_range _))
+  obtain ⟨b, hb, hbg, hbm, hbr⟩ := CollisionTest.exec a h1 (by regs_frame) hprod
+  refine ⟨b, (ha.seq hb).mono (by omega), ?_, ?_, ?_⟩
+  · simpa only [hav, hac, hat] using hbg
+  · exact fun i hi hs hg => (hbr i hs hg).trans (har i hi)
+  · exact fun i hi => hbm ▸ ham i hi
+
+end Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Query
 
 namespace Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Search
 
@@ -108,8 +322,7 @@ theorem preserves_caller (i : Fin 64) (hi : 59 ≤ i.val) : program.Preserves i 
 
 private abbrev Fixed (i : Fin 64) : Prop := (28 ≤ i.val ∧ i.val ≤ 35) ∨ (40 ≤ i.val ∧ i.val ≤ 46)
 
-private abbrev Control (i : Fin 64) : Prop :=
-  (28 ≤ i.val ∧ i.val ≤ 35) ∨ (40 ≤ i.val ∧ i.val ≤ 53)
+private theorem body_preserves_fixed : ∀ i : Fin 64, Fixed i → body.Preserves i := by decide +kernel
 
 private def Stable (x y : Data 64) : Prop :=
   (∀ i, Fixed i → y.regs i = x.regs i) ∧
@@ -149,118 +362,66 @@ private theorem exec_driver {w T : ℕ} (x : Data 64) (A : ℕ → Prop) [Decida
     (hbefore : x.regs primes + (x.regs limit + 1) ≤ x.regs CountCall.scratch)
     (hbitmap : ∀ q ≤ x.regs limit, x.mem (x.regs primes + q) = if q.Prime then 1 else 0)
     (hquery : ∀ y, Stable x y → y.regs cursor ≤ x.regs limit →
-      y.regs one = 1 → y.regs zero = 0 → y.regs two = 2 → (y.regs cursor).Prime →
-      ∃ z, ExecWithin w query y z T ∧ Stable x z ∧
+      y.regs zero = 0 → y.regs two = 2 → (y.regs cursor).Prime →
+      ∃ z, ExecWithin w query y z T ∧
         z.regs good = (if A (y.regs cursor) then 1 else 0) ∧
-        ∀ i, Control i → z.regs i = y.regs i) :
+        ∀ a < x.regs CountCall.scratch, z.mem a = y.mem a) :
     ∃ y, ExecWithin w program x y ((x.regs limit + 1) * (T + 15) + 9) ∧
       Stable x y ∧ y.regs answer = minOrOne {q ∈ Nat.primesLE (x.regs limit) | A q} := by
   let m := x.regs limit
-  let P (j : ℕ) (y : Data 64) : Prop := Stable x y ∧ y.regs stop = m + 1 ∧
-    y.regs one = 1 ∧ y.regs zero = 0 ∧ y.regs two = 2 ∧ Status A j y
-  have hbody (y : Data 64) (hy : P (y.regs cursor) y) (hlt : y.regs cursor < m + 1) :
-      ∃ z, ExecWithin w body y z (T + 13) ∧ P (y.regs cursor + 1) z ∧
-        z.regs cursor = y.regs cursor + 1 := by
-    obtain ⟨hstable, hstop, ho, hz, ht, hstatus⟩ := hy
-    have hinc : Fits w (y.regs cursor + 1) := hfit.of_le (by change _ ≤ m + 3; omega)
-    unfold body inner load pick nop
-    rcases hstatus with ⟨hf, ha, hn⟩ | hsome
-    · have hpr : y.regs primes = x.regs primes := hstable.1 _ (by decide)
-      have had : Fits w (x.regs primes + y.regs cursor) := haddr.of_le (by omega)
-      have hread : y.mem (x.regs primes + y.regs cursor) =
-          if (y.regs cursor).Prime then 1 else 0 := by
-        rw [hstable.2 (x.regs primes + y.regs cursor) (by omega)]
-        exact hbitmap _ (by change y.regs cursor ≤ m; omega)
-      by_cases hp : (y.regs cursor).Prime
-      · wram_exec [hf, hz, ho, hpr, had, hread, hp]
-        refine WP.name fun u hu => ?_
-        have hucur : u.regs cursor = y.regs cursor := by subst hu; wram_simp
-        have hus : Stable x u :=
-          ⟨fun i hF => (by
-              subst hu; dsimp only [Fixed] at hF
-              update_simp [addr, bit] : u.regs i = y.regs i).trans (hstable.1 i hF),
-            by subst hu; exact hstable.2⟩
-        wram_call (hquery u hus (by rw [hucur]; change _ ≤ m; omega)
-            (by subst hu; regs_frame) (by subst hu; regs_frame) (by subst hu; regs_frame)
-            (by rwa [hucur]))
-          with v ⟨hvs, hvg, hvr⟩
-        have hvy (i : Fin 64) (hc : Control i) : v.regs i = y.regs i := by
-          refine (hvr i hc).trans ?_
-          subst hu
-          dsimp only [Control] at hc
-          update_simp [addr, bit]
-        have hvcur : v.regs cursor = y.regs cursor := hvy cursor (by decide)
-        have hvo : v.regs one = 1 := (hvy one (by decide)).trans ho
-        have hvf : v.regs found = 0 := (hvy found (by decide)).trans hf
-        have hva : v.regs answer = 1 := (hvy answer (by decide)).trans ha
-        have hvsp : v.regs stop = m + 1 := (hvy stop (by decide)).trans hstop
-        have hvz : v.regs zero = 0 := (hvy zero (by decide)).trans hz
-        have hvt : v.regs two = 2 := (hvy two (by decide)).trans ht
-        rw [hucur] at hvg
-        by_cases hA : A (y.regs cursor)
-        · wram_exec [hvg, hvo, hvcur, hA, hinc]
-          refine ⟨⟨⟨fun i hF => ?_, hvs.2⟩,
-            by regs_frame, by regs_frame, by regs_frame, by regs_frame,
-            Or.inr ⟨by wram_simp, ?_, ?_, ?_, ?_⟩⟩, by wram_simp⟩
-          · dsimp only [Fixed] at hF
-            exact (by update_simp [answer, found, cursor] : _ = v.regs i).trans (hvs.1 i hF)
-          · wram_simp; omega
-          · wram_simp; exact hp
-          · wram_simp; exact hA
-          · wram_simp; exact hn
-        · wram_exec [hvg, hvo, hvcur, hA, hinc]
-          refine ⟨⟨⟨fun i hF => ?_, hvs.2⟩,
-            by regs_frame, by regs_frame, by regs_frame, by regs_frame,
-            Or.inl ⟨by wram_simp [hvf], by wram_simp [hva], fun q hq hqA => ?_⟩⟩,
-            by wram_simp⟩
-          · dsimp only [Fixed] at hF
-            exact (by update_simp [answer, cursor] : _ = v.regs i).trans (hvs.1 i hF)
-          · by_cases hqk : q < y.regs cursor
-            · exact hn q hqk hqA
-            · obtain rfl : q = y.regs cursor := by omega
-              exact hA hqA.2
-      · wram_exec [hf, hz, ho, hpr, had, hread, hp, hinc]
-        refine ⟨⟨⟨fun i hF => ?_, hstable.2⟩,
-          by regs_frame, by regs_frame, by regs_frame, by regs_frame,
-          Or.inl ⟨by regs_frame, by regs_frame, fun q hq hqA => ?_⟩⟩, by wram_simp⟩
-        · dsimp only [Fixed] at hF
-          exact (by update_simp [addr, bit, answer, cursor] : _ = y.regs i).trans (hstable.1 i hF)
-        · by_cases hqk : q < y.regs cursor
-          · exact hn q hqk hqA
-          · obtain rfl : q = y.regs cursor := by omega
-            exact hp hqA.1
-    · have hne : y.regs found ≠ y.regs zero := by rw [hsome.1, hz]; decide
-      wram_exec [hne, ho, hinc]
-      refine ⟨⟨⟨fun i hF => ?_, hstable.2⟩,
-        by regs_frame, by regs_frame, by regs_frame, by regs_frame,
-        Or.inr ⟨by wram_simp [hsome.1], ?_, ?_, ?_, ?_⟩⟩, by wram_simp⟩
-      · dsimp only [Fixed] at hF
-        exact (by update_simp [answer, cursor] : _ = y.regs i).trans (hstable.1 i hF)
-      · wram_simp; exact lt_trans hsome.2.1 (Nat.lt_succ_self _)
-      · wram_simp; exact hsome.2.2.1
-      · wram_simp; exact hsome.2.2.2.1
-      · wram_simp; exact hsome.2.2.2.2
-  have hm1 : Fits w (m + 1) := hfit.of_le (by change m + 1 ≤ m + 3; omega)
-  wram_exec [program, hm1]
-  refine WP.name fun x₀ hx₀ => ?_
-  have hi : P (x₀.regs cursor) x₀ := by
-    subst hx₀
-    refine ⟨⟨fun i hF => by
-        dsimp only [Fixed] at hF
-        update_simp [one, zero, two, cursor, stop, answer, found],
-      fun _ _ => rfl⟩,
-      by wram_simp [m], by wram_simp, by wram_simp, by wram_simp,
-      Or.inl ⟨by wram_simp, by wram_simp, fun _ hq => absurd hq (Nat.not_lt_zero _)⟩⟩
-  wram_call (ExecWithin.loop_count P (fun _ hy => hy.2.1) hbody
-      (by subst hx₀; wram_simp [m]) hi)
-    with y ⟨⟨hs, _, _, _, _, hstat⟩, _⟩
-  refine ⟨?_, hs, status_min hstat⟩
-  have hcur₀ : x₀.regs cursor = 0 := by subst hx₀; wram_simp
-  dsimp only [m] at *
-  have hmul : (x.regs limit + 1 - x₀.regs cursor) * (T + 13 + 2) =
-      (x.regs limit + 1) * (T + 15) := by
-    rw [hcur₀, Nat.sub_zero, show T + 13 + 2 = T + 15 by omega]
-  omega
+  have hfixed_ne : ∀ i : Fin 64, Fixed i →
+      i ≠ one ∧ i ≠ zero ∧ i ≠ two ∧ i ≠ cursor ∧ i ≠ stop ∧ i ≠ answer ∧ i ≠ found ∧
+        i ≠ addr ∧ i ≠ bit := by decide +kernel
+  have hst_havoc (v : Fin 64 → ℕ) (mem : ℕ → ℕ) (i : Fin 64) (hi : Fixed i) :
+      ((x.set one 1).set zero 0 |>.set two 2 |>.set cursor 0 |>.set stop (m + 1)
+        |>.set answer 1 |>.set found 0 |>.havoc body v mem).regs i = x.regs i := by
+    have hne := hfixed_ne i hi
+    rw [Data.havoc_regs_of_preserves (body_preserves_fixed i hi)]
+    wram_simp [hne.1, hne.2.1, hne.2.2.1, hne.2.2.2.1, hne.2.2.2.2.1, hne.2.2.2.2.2.1,
+      hne.2.2.2.2.2.2.1]
+  refine WP.exists_execWithin ?_
+  wram_exec * [program]
+  wram_loop_count (fun k y => (∀ a < x.regs CountCall.scratch, y.mem a = x.mem a) ∧ Status A k y)
+    limit (m + 1) cost (T + 13) [m, Status]
+  case step =>
+    rintro k hk v mem hcur ⟨hmem, hstat⟩
+    have hstep_neg (hn : ∀ q < k, ¬(q.Prime ∧ A q)) (hnot : ¬(k.Prime ∧ A k)) :
+        ∀ q < k + 1, ¬(q.Prime ∧ A q) := fun q hq => by
+      rcases lt_or_eq_of_le (Nat.lt_succ_iff.mp hq) with hlt | rfl
+      · exact hn q hlt
+      · exact hnot
+    rcases hstat with ⟨hf, ha, hn⟩ | ⟨hf, hlt, hp, hA, hn⟩
+    · have hread : mem (x.regs primes + k) = if k.Prime then 1 else 0 := by
+        rw [hmem _ (by omega)]
+        exact hbitmap _ (by omega)
+      by_cases hp : k.Prime
+      · wram_exec * [body, inner, load, pick, nop, hcur, hf, hread, hp]
+        wram_call (hquery _ ⟨fun i hi => by
+            have hne := hfixed_ne i hi
+            rw [Data.set_regs_of_ne hne.2.2.2.2.2.2.2.2, Data.set_regs_of_ne hne.2.2.2.2.2.2.2.1]
+            exact hst_havoc v mem i hi, by wram_simp; exact hmem⟩
+          (by wram_simp [hcur]; omega) (by wram_simp) (by wram_simp) (by wram_simp [hcur, hp]))
+          framed with v' mem' ⟨hvg, hvmem⟩
+        by_cases hA : A k
+        · wram_exec * [pick, hcur, hvg, hA]
+          wram_simp [Status, hcur]
+          exact ⟨fun a ha' => (hvmem a ha').trans (hmem a ha'), Or.inr ⟨by omega, hp, hA, hn⟩⟩
+        · wram_exec * [pick, hcur, hvg, hA]
+          wram_simp [Status, hcur, hf, ha]
+          exact ⟨fun a ha' => (hvmem a ha').trans (hmem a ha'),
+            Or.inl (hstep_neg hn (fun h => hA h.2))⟩
+      · wram_exec * [body, inner, load, pick, nop, hcur, hf, hread, hp]
+        wram_simp [Status, hcur, hf, ha]
+        exact ⟨hmem, Or.inl (hstep_neg hn (fun h => hp h.1))⟩
+    · wram_exec * [body, inner, load, pick, nop, hcur, hf]
+      wram_simp [Status, hcur, hf]
+      exact ⟨hmem, Or.inr ⟨by omega, hp, hA, hn⟩⟩
+  case post =>
+    rintro v mem _ ⟨hmem, hstat⟩
+    refine ⟨?_, ⟨fun i hi => hst_havoc v mem i hi, fun a ha => by wram_simp [hmem a ha]⟩,
+      status_min (y := ⟨v, mem⟩) hstat⟩
+    simp only [Nat.add_assoc, Nat.reduceAdd]
+    omega
 
 /-- The least prime whose three actual collision counts satisfy the supplied thresholds.
 Every candidate query is executed by `Query.program`; the hypotheses only constrain native
@@ -306,83 +467,66 @@ theorem exec {w : ℕ} (x : Data 64) (values : Fin 3 → ℕ → ℤ)
   let T := 34 * (x.regs (CountCall.length 0) + x.regs (CountCall.length 1) +
     x.regs (CountCall.length 2)) + 15 * (x.regs factor * x.regs limit) + 87
   have hquery (y : Data 64) (hy : Stable x y) (hiq : y.regs cursor ≤ x.regs limit)
-      (ho : y.regs one = 1) (hz : y.regs zero = 0) (htwo : y.regs two = 2)
-      (hp : (y.regs cursor).Prime) :
-      ∃ z, ExecWithin (w + 2) query y z T ∧ Stable x z ∧
+      (hz : y.regs zero = 0) (htwo : y.regs two = 2) (hp : (y.regs cursor).Prime) :
+      ∃ z, ExecWithin (w + 2) query y z T ∧
         z.regs good = (if A (y.regs cursor) then 1 else 0) ∧
-        ∀ i, Control i → z.regs i = y.regs i := by
+        ∀ a < x.regs CountCall.scratch, z.mem a = y.mem a := by
     let M := x.regs factor * y.regs cursor
     have hM : 0 < M := Nat.mul_pos hfactor hp.pos
     have hMle : M ≤ x.regs factor * x.regs limit := Nat.mul_le_mul_left _ hiq
     have hMf : GenericRAM.Signed.Fits w (M : ℤ) := hmod.of_natAbs_le hMle
     have henc : encode (M : ℤ) = 2 * M := by simp [encode]
-    have hencoded : Fits (w + 2) (2 * M) := by
-      rw [← henc]
-      exact (encode_fits hMf).mono (by omega)
-    have hraw : Fits (w + 2) M := hencoded.of_le (by omega)
+    have hencoded : Fits (w + 2) (2 * M) := henc ▸ (encode_fits hMf).mono (by omega)
+    have huf (v₁ v₂ : ℕ) (i : Fin 64) (hi : Fixed i) :
+        ((y.set rawModulus v₁).set modulus v₂).regs i = x.regs i := by
+      have hne : i ≠ rawModulus ∧ i ≠ modulus := by revert i hi; decide +kernel
+      rw [Data.set_regs_of_ne hne.2, Data.set_regs_of_ne hne.1, hy.1 i hi]
+    have hlen (v₁ v₂ : ℕ) (j : Fin 3) :
+        ((y.set rawModulus v₁).set modulus v₂).regs (CountCall.length j) =
+          x.regs (CountCall.length j) := huf v₁ v₂ _ (by dsimp [CountCall.length, Fixed]; omega)
+    have hsrc (v₁ v₂ : ℕ) (j : Fin 3) :
+        ((y.set rawModulus v₁).set modulus v₂).regs (CountCall.source j) =
+          x.regs (CountCall.source j) := huf v₁ v₂ _ (by dsimp [CountCall.source, Fixed]; omega)
+    have hcut (v₁ v₂ : ℕ) (j : Fin 3) :
+        ((y.set rawModulus v₁).set modulus v₂).regs (CollisionTest.threshold j) =
+          x.regs (CollisionTest.threshold j) :=
+      huf v₁ v₂ _ (by dsimp [CollisionTest.threshold, Fixed]; omega)
     have hyf : y.regs factor = x.regs factor := hy.1 _ (by decide)
-    wram_exec [query, hyf, htwo, hraw, hencoded, Nat.mul_comm]
-    refine WP.name fun u hu => ?_
-    have huc (i : Fin 64) (hi : Control i) : u.regs i = y.regs i := by
-      subst hu; dsimp only [Control] at hi
-      update_simp [rawModulus, modulus, CountCall.modulus]
-    have huf (i : Fin 64) (hi : Fixed i) : u.regs i = x.regs i :=
-      (huc i (by unfold Control Fixed at *; omega)).trans (hy.1 i hi)
-    have hlen (j : Fin 3) : u.regs (CountCall.length j) = x.regs (CountCall.length j) :=
-      huf _ (by dsimp [CountCall.length, Fixed]; omega)
-    have hsrc (j : Fin 3) : u.regs (CountCall.source j) = x.regs (CountCall.source j) :=
-      huf _ (by dsimp [CountCall.source, Fixed]; omega)
-    have hscratch : u.regs CountCall.scratch = x.regs CountCall.scratch := huf _ (by decide)
-    have hhist : u.regs CountCall.histogram = x.regs CountCall.histogram := huf _ (by decide)
-    have hcard : u.regs CollisionTest.card = x.regs CollisionTest.card := huf _ (by decide)
-    have hcut (j : Fin 3) : u.regs (CollisionTest.threshold j) =
-        x.regs (CollisionTest.threshold j) :=
-      huf _ (by dsimp [Fixed, CollisionTest.threshold]; omega)
-    have hmodreg : u.regs CountCall.modulus = encode (M : ℤ) := by
-      subst hu; wram_simp [henc, M]
-    have huinput : ∀ j i, i < u.regs (CountCall.length j) →
-        u.mem (u.regs (CountCall.source j) + i) = encode (values j i) := by
-      intro j i hi
-      rw [hlen] at hi
-      have humem : u.mem = y.mem := by subst hu; rfl
-      rw [humem, hsrc, hy.2 _ (by have := hsk j; omega)]
-      exact hinput j i hi
-    wram_call (Query.exec u values hM hMf hmodreg
+    have hscratch (v₁ v₂ : ℕ) :
+        ((y.set rawModulus v₁).set modulus v₂).regs CountCall.scratch =
+          x.regs CountCall.scratch := huf v₁ v₂ _ (by decide)
+    have hhist (v₁ v₂ : ℕ) :
+        ((y.set rawModulus v₁).set modulus v₂).regs CountCall.histogram =
+          x.regs CountCall.histogram := huf v₁ v₂ _ (by decide)
+    have hcard (v₁ v₂ : ℕ) :
+        ((y.set rawModulus v₁).set modulus v₂).regs CollisionTest.card =
+          x.regs CollisionTest.card := huf v₁ v₂ _ (by decide)
+    refine WP.exists_execWithin ?_
+    wram_exec * [query, hyf, htwo, hencoded, Nat.mul_comm]
+    wram_call (Query.exec _ values hM hMf (by wram_simp [henc, M])
         (by simpa only [hlen] using hvalues) (by simpa only [hsrc, hlen] using hs)
         (by simpa only [hscratch, hlen] using hk)
-        (by rw [hhist]; exact hd.of_le (Nat.add_le_add_left hMle _))
+        (by rw [hhist]; fits [hMle])
         (by simpa only [hlen] using ht) (by simpa only [hlen, hcard] using hproduct)
-        (by subst hu; regs_frame)
-        (by simpa only [hsrc, hlen, hscratch] using hsk)
-        (by simpa only [hscratch, hlen, hhist] using hkd) huinput
+        (by wram_simp [hz]) (by simpa only [hsrc, hlen, hscratch] using hsk)
+        (by simpa only [hscratch, hlen, hhist] using hkd)
+        (fun j i hi => by
+          rw [hlen] at hi
+          rw [Data.set_mem, Data.set_mem, hsrc, hy.2 _ (by have := hsk j; omega)]
+          exact hinput j i hi)
         (by simpa only [hlen] using hinj))
-      with z ⟨hgood, hreg, hmem⟩
-    have hcontrol (i : Fin 64) (hi : Control i) : z.regs i = y.regs i := by
-      have hscl : i ≠ CollisionTest.scaled := by
-        intro h; subst i; norm_num [Control, CollisionTest.scaled] at hi
-      have hg : i ≠ CollisionTest.good := by
-        intro h; subst i; norm_num [Control, CollisionTest.good] at hi
-      exact (hreg i (by unfold Control at hi; omega) hscl hg).trans (huc i hi)
-    refine ⟨?_, ?_, ?_, hcontrol⟩
-    · dsimp only [T]
-      rw [hlen 0, hlen 1, hlen 2]
-      have := Nat.mul_le_mul_left 15 hMle
-      omega
-    · refine ⟨fun i hi => (hcontrol i (by unfold Fixed Control at *; omega)).trans
-          (hy.1 i hi), ?_⟩
-      intro a ha
-      have humem : u.mem = y.mem := by subst hu; rfl
-      rw [hmem a (by simpa only [hscratch] using ha), humem]
-      exact hy.2 a ha
-    · have hA : A (y.regs cursor) ↔
-          coll ((Finset.range (x.regs (CountCall.length 0))).image (values 0)) M *
-            x.regs CollisionTest.card ≤ x.regs (CollisionTest.threshold 0) ∧
-          coll ((Finset.range (x.regs (CountCall.length 1))).image (values 1)) M *
-            x.regs CollisionTest.card ≤ x.regs (CollisionTest.threshold 1) ∧
-          coll ((Finset.range (x.regs (CountCall.length 2))).image (values 2)) M *
-            x.regs CollisionTest.card ≤ x.regs (CollisionTest.threshold 2) := by
-        simp [A, M, Fin.forall_fin_succ]
-      simpa only [hlen, hcard, hcut, ← hA] using hgood
+      with z ⟨hgood, _, hmem⟩
+    simp only [hlen, hcard, hcut, hscratch, Data.set_mem] at hgood hmem ⊢
+    refine ⟨by dsimp only [T]; omega, ?_, hmem⟩
+    have hA : A (y.regs cursor) ↔
+        coll ((Finset.range (x.regs (CountCall.length 0))).image (values 0)) M *
+          x.regs CollisionTest.card ≤ x.regs (CollisionTest.threshold 0) ∧
+        coll ((Finset.range (x.regs (CountCall.length 1))).image (values 1)) M *
+          x.regs CollisionTest.card ≤ x.regs (CollisionTest.threshold 1) ∧
+        coll ((Finset.range (x.regs (CountCall.length 2))).image (values 2)) M *
+          x.regs CollisionTest.card ≤ x.regs (CollisionTest.threshold 2) := by
+      simp [A, M, Fin.forall_fin_succ]
+    simpa only [← hA] using hgood
   obtain ⟨y, he, hs, ha⟩ := exec_driver x A hfit haddr hbefore hbitmap hquery
   refine ⟨y, he.mono ?_, hs.1, hs.2, ha⟩
   dsimp only [T]

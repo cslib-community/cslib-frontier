@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.VertexCover
+import CslibFrontier.Foundations.Data.List.Counting
 import Mathlib.Data.Set.Card
 
 /-!
@@ -83,28 +84,27 @@ variable {V : Type*}
 
 section Endpoints
 
+/-- Each edge contributes its two endpoints in order. -/
+theorem endpoints_eq_flatMap (M : List (V × V)) :
+    endpoints M = M.flatMap (fun e => [e.1, e.2]) := by
+  induction M with
+  | nil => rfl
+  | cons e M ih => simp only [endpoints, List.flatMap_cons, List.cons_append, List.nil_append, ih]
+
 /-- A vertex is an endpoint of `M` when it is an endpoint of some edge of `M`. -/
 theorem mem_endpoints {M : List (V × V)} {v : V} :
     v ∈ endpoints M ↔ ∃ e ∈ M, v = e.1 ∨ v = e.2 := by
-  induction M with
-  | nil => simp [endpoints]
-  | cons e M ih =>
-    simp only [endpoints, List.mem_cons, ih, exists_eq_or_imp, or_assoc]
+  simp only [endpoints_eq_flatMap, List.mem_flatMap, List.mem_cons, List.not_mem_nil, or_false]
 
 /-- Each edge contributes two endpoints. -/
 theorem length_endpoints (M : List (V × V)) : (endpoints M).length = 2 * M.length := by
-  induction M with
-  | nil => rfl
-  | cons e M ih =>
-    simp only [endpoints, List.length_cons, ih]
-    omega
+  rw [endpoints_eq_flatMap, List.length_flatMap_of_forall_length_eq (k := 2) (fun _ _ => rfl),
+    Nat.mul_comm]
 
 /-- `endpoints` distributes over concatenation. -/
 theorem endpoints_append (M N : List (V × V)) :
     endpoints (M ++ N) = endpoints M ++ endpoints N := by
-  induction M with
-  | nil => rfl
-  | cons e M ih => simp only [List.cons_append, endpoints, ih]
+  simp only [endpoints_eq_flatMap, List.flatMap_append]
 
 /-- `endpoints` is monotone for list containment. -/
 theorem endpoints_subset_of_subset {M N : List (V × V)} (h : M ⊆ N) :
@@ -140,26 +140,21 @@ they are distinct and unmatched. -/
 /-- The scan only adds edges: the initial matching is contained in the final one. -/
 theorem subset_foldl_matchingStep (es : List (V × V)) (M : List (V × V)) :
     M ⊆ es.foldl matchingStep M := by
-  induction es generalizing M with
-  | nil => exact List.Subset.refl M
-  | cons e es ih =>
-    rw [List.foldl_cons, matchingStep]
-    split_ifs
-    · exact List.Subset.trans (List.subset_append_left M [e]) (ih _)
-    · exact ih _
+  refine es.foldlRecOn (motive := (M ⊆ ·)) _ (List.Subset.refl M) fun T hT e _ => ?_
+  unfold matchingStep
+  split_ifs
+  · exact List.Subset.trans hT (List.subset_append_left T [e])
+  · exact hT
 
 /-- The scan keeps the endpoints of the matching distinct. -/
 theorem nodup_endpoints_foldl_matchingStep (es : List (V × V)) {M : List (V × V)}
     (hM : (endpoints M).Nodup) : (endpoints (es.foldl matchingStep M)).Nodup := by
-  induction es generalizing M with
-  | nil => exact hM
-  | cons e es ih =>
-    refine ih ?_
-    unfold matchingStep
-    split_ifs with h
-    · rw [endpoints_append, List.perm_append_comm.nodup_iff]
-      simpa [endpoints, not_or, and_assoc] using ⟨h.1, h.2.1, h.2.2, hM⟩
-    · exact hM
+  refine es.foldlRecOn (motive := fun T => (endpoints T).Nodup) _ hM fun _ hT _ _ => ?_
+  unfold matchingStep
+  split_ifs with h
+  · rw [endpoints_append, List.perm_append_comm.nodup_iff]
+    simpa [endpoints, not_or, and_assoc] using ⟨h.1, h.2.1, h.2.2, hT⟩
+  · exact hT
 
 /-- Every edge of the final matching is in the initial matching or is a listed edge with distinct
 endpoints. -/
@@ -196,12 +191,10 @@ theorem exists_endpoint_mem_foldl_matchingStep (es : List (V × V)) (M : List (V
 /-- Scanning with `matchingStep` and taking endpoints is scanning with `coverStep`. -/
 theorem endpoints_foldl_matchingStep (es : List (V × V)) (M : List (V × V)) :
     endpoints (es.foldl matchingStep M) = es.foldl coverStep (endpoints M) := by
-  induction es generalizing M with
-  | nil => rfl
-  | cons e es ih =>
-    rw [List.foldl_cons, List.foldl_cons, ih]
-    unfold matchingStep coverStep
-    split_ifs <;> simp only [endpoints_append, endpoints]
+  symm
+  refine List.foldl_hom endpoints fun T e => ?_
+  unfold matchingStep coverStep
+  split_ifs <;> simp only [endpoints_append, endpoints]
 
 /-- The matching cover is computed by the scan that tracks only the matched vertices. -/
 theorem matchingCover_eq_foldl_coverStep (es : List (V × V)) :

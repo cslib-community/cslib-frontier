@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.StableMatching.Incomplete.DeferredAcceptance
-import Mathlib.Data.Finset.Max
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import Mathlib.Data.Set.Finite.Basic
 
 /-!
@@ -147,11 +147,6 @@ private theorem turnsDown_run_mono {j k : ℕ} (hjk : j ≤ k) {p : Fin m} {r : 
               hyx.trans hxp⟩
         · exact Or.inr ⟨x, by simpa only [target, Function.update_of_ne hxq] using hx, hxp⟩
 
-private theorem getElem?_idxOf_of_mem {α : Type*} [DecidableEq α] {l : List α} {a : α}
-    (ha : a ∈ l) : l[l.idxOf a]? = some a := by
-  have hlt : l.idxOf a < l.length := List.idxOf_lt_length_iff.2 ha
-  exact List.getElem?_eq_getElem hlt |>.trans (congrArg some (List.getElem_idxOf hlt))
-
 /-- For every proposer `p`, the final state index of deferred acceptance equals the rank of
 `p`'s final outcome (`idxOf` when matched, `length` when unmatched), even with duplicate entries. -/
 theorem propRank_deferredAcceptance_eq_finalState (p : Fin m) :
@@ -167,7 +162,7 @@ theorem propRank_deferredAcceptance_eq_finalState (p : Fin m) :
   | some r =>
     rw [hd, propRank_some] at hlt
     exact I.not_rejected_finalState p ⟨r, hd, I.inv_finalState.turnsDown p _ r hlt
-      (getElem?_idxOf_of_mem (I.isIndividuallyRational_deferredAcceptance p r hd).1)⟩
+      (List.getElem?_idxOf (I.isIndividuallyRational_deferredAcceptance p r hd).1)⟩
 
 /-! ### The blocking lemma for incomplete lists -/
 
@@ -179,7 +174,7 @@ private theorem recvRank_deferredAcceptance_lt {q : Fin m} {r : Fin n}
   have hr_mem : r ∈ I.propPref q :=
     (I.propRank_some_lt_none_iff q r).1 (hq_lt.trans_le (I.propRank_le_propRank_none q _))
   rcases I.inv_finalState.turnsDown q _ r (I.propRank_deferredAcceptance_eq_finalState q ▸ hq_lt)
-      (getElem?_idxOf_of_mem hr_mem) with hnot | ⟨x, hx, hxq⟩
+      (List.getElem?_idxOf hr_mem) with hnot | ⟨x, hx, hxq⟩
   · exact absurd hqr hnot
   · exact ⟨x, hx, hxq⟩
 
@@ -187,35 +182,16 @@ private theorem exists_last_change (B : Finset (Fin m)) {p₀ : Fin m} (hp₀ : 
     (hpos : 0 < I.finalState p₀) :
     ∃ t < I.totalLength, ∃ p ∈ B, I.run t p ≠ I.run (t + 1) p ∧
       ∀ q ∈ B, I.run (t + 1) q = I.finalState q := by
-  classical
-  let N := I.totalLength
-  let T := (Finset.range N).filter fun k => ∃ p ∈ B, I.run k p ≠ I.run (k + 1) p
-  have hT : T.Nonempty := by
-    by_contra hTe
-    rw [Finset.not_nonempty_iff_eq_empty, Finset.filter_eq_empty_iff] at hTe
-    have key : ∀ k ≤ N, I.run k p₀ = 0 := by
-      intro k hk
-      induction k with
-      | zero => rfl
-      | succ k ih =>
-        have h1 := hTe (Finset.mem_range.2 (show k < N by omega))
-        push Not at h1
-        rw [← h1 p₀ hp₀, ih (by omega)]
-    have : I.finalState p₀ = 0 := key N le_rfl
-    omega
-  set t := T.max' hT
-  obtain ⟨htN, p, hpB, hp⟩ := Finset.mem_filter.1 (T.max'_mem hT)
-  rw [Finset.mem_range] at htN
-  refine ⟨t, htN, p, hpB, hp, fun q hq => ?_⟩
-  have stable (k) (hk : t + 1 ≤ k) (hkN : k ≤ N) : I.run (t + 1) q = I.run k q := by
-    induction k, hk using Nat.le_induction with
-    | base => rfl
-    | succ k hk ih =>
-      rw [ih (by omega)]
-      by_contra hne
-      have := T.le_max' k (Finset.mem_filter.2 ⟨Finset.mem_range.2 (by omega), q, hq, hne⟩)
-      omega
-  exact stable N (by omega) le_rfl
+  obtain ⟨t₀, -, ht₀N, ht₀0, ht₀1⟩ :=
+    Nat.exists_and_not_succ (P := fun k => I.run k p₀ = 0) (Nat.zero_le I.totalLength) rfl
+      (show I.finalState p₀ ≠ 0 by omega)
+  obtain ⟨t, -, htN, ⟨p, hpB, hp⟩, hmax⟩ :=
+    Nat.exists_greatest_between (P := fun k => ∃ p ∈ B, I.run k p ≠ I.run (k + 1) p)
+      (Nat.le_sub_one_of_lt ht₀N) ⟨p₀, hp₀, fun h => ht₀1 (h.symm.trans ht₀0)⟩
+  refine ⟨t, by omega, p, hpB, hp, fun q hq => by_contra fun hne => ?_⟩
+  obtain ⟨k, htk, hkN, hk1, hk2⟩ :=
+    Nat.exists_and_not_succ (P := fun k => I.run k q = I.run (t + 1) q) (by omega) rfl (Ne.symm hne)
+  exact hmax k (by omega) (by omega) ⟨q, hq, fun h => hk2 (h.symm.trans hk1)⟩
 
 private theorem run_succ_eq_update_of_ne {t : ℕ} {p₀ : Fin m}
     (h : I.run t p₀ ≠ I.run (t + 1) p₀) :
@@ -269,7 +245,7 @@ theorem exists_isBlockingPair_of_lt {μ : PartialMatching m n}
       exact ⟨x, hnot q hq r x hqr hxD hxlt, r, hqr, hxD⟩
     have honto : ∀ p ∈ B, ∃ q ∈ B, ∃ r : Fin n, μ q = some r ∧ D p = some r := by
       let f : {q // q ∈ B} → {p // p ∈ B} := fun q =>
-        ⟨(hclosed q.1 q.2).choose, (hclosed q.1 q.2).choose_spec.1⟩
+        ⟨(hclosed q.val q.property).choose, (hclosed q.val q.property).choose_spec.1⟩
       have hfinj : Function.Injective f := by
         rintro ⟨q₁, hq₁⟩ ⟨q₂, hq₂⟩ heq
         obtain ⟨r₁, hμ₁, hD₁⟩ := (hclosed q₁ hq₁).choose_spec.2
@@ -299,7 +275,7 @@ theorem exists_isBlockingPair_of_lt {μ : PartialMatching m n}
     have hk_q : (I.propPref q).idxOf r₀ < I.run t q := by
       simpa only [D, hμq, propRank_some, I.propRank_deferredAcceptance_eq_finalState q,
         ← hfin q hqB, hrun_ne q hqp] using (hB q).1 hqB
-    rcases (I.inv_run t).turnsDown q _ r₀ hk_q (getElem?_idxOf_of_mem hq_mem) with
+    rcases (I.inv_run t).turnsDown q _ r₀ hk_q (List.getElem?_idxOf hq_mem) with
       hnot_rec | ⟨x, hx, hxq⟩
     · exact absurd (hrecIR q r₀ hμq) hnot_rec
     have hxp : x ≠ p₀ := by

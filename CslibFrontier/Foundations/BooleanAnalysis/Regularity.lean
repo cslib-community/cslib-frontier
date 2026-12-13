@@ -52,9 +52,9 @@ it by `fun S hS => …` from a bound on each nonempty coefficient. In
 `𝔼 x, (f x - 𝔼 y, f y) ^ 2`, the form of `expect_sub_expect_sq_eq_sum_fourierCoeff_sq`; its second
 half needs `0 ≤ ε`: for negative `ε` and nonempty `ι` no function is `ε`-regular, and a constant
 then violates the bound. The checked clients in
-[CslibFrontierTests/BooleanAnalysisRegularity.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisRegularity.lean)
-show that constants are `0`-regular and that `χ_{0}` on three bits is not constant, is `1`-regular
-but not `1/2`-regular, and satisfies both halves of Proposition 6.7. The other cases of
+[CslibFrontierTests/BooleanAnalysis.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysis.lean)
+show that constants are `0`-regular and that `χ_{0}` on three bits is not constant and is
+`1`-regular. The other cases of
 [O'Donnell, Example 6.4][ODonnell2014] (random functions, indicators of affine subspaces, inner
 product and complete quadratic, majority) and `(ε, δ)`-regularity are not formalized.
 
@@ -120,7 +120,7 @@ theorem sum_fourierCoeff_pow_four_sub_le_of_isFourierRegular {ε : ℝ} {f : (ι
   rw [sum_fourierCoeff_pow_four_sub, expect_sub_expect_sq_eq_sum_fourierCoeff_sq, ← filter_ne',
     mul_sum]
   refine sum_le_sum fun S hS => ?_
-  have hS' : S.Nonempty := nonempty_iff_ne_empty.2 (mem_filter.1 hS).2
+  have hS' : S.Nonempty := ne_empty_iff_nonempty.1 (mem_filter.1 hS).2
   have hsq : fourierCoeff f S ^ 2 ≤ ε ^ 2 := by
     rw [← sq_abs]; exact pow_le_pow_left₀ (abs_nonneg _) (h S hS') 2
   calc fourierCoeff f S ^ 4 = fourierCoeff f S ^ 2 * fourierCoeff f S ^ 2 := by ring

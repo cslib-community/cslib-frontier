@@ -9,12 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Encoding.Evaluation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time evaluation of circuit codes over finite signatures and carriers
@@ -79,10 +75,10 @@ variable {σ : Signature} {U α : Type} [Finite σ.Op] [Finite U]
 private theorem polyTime_step (I : Interpretation σ U) (d : U) :
     ComputableInPolyTime (fun p : List U × (σ.Op × List ℕ) =>
       p.1 ++ [I p.2.1 fun a => p.2.2[a.val]?.elim d (p.1.getD · d)])
-      (encPair (encList eU) (Circuit.encGate eOp)) (encList eU) := by
+      (encProd (encList eU) (Circuit.encGate eOp)) (encList eU) := by
   have harg (i : ℕ) : ComputableInPolyTime (fun p : List U × (σ.Op × List ℕ) =>
       p.2.2[i]?.elim d (p.1.getD · d))
-      (encPair (encList eU) (Circuit.encGate eOp)) eU :=
+      (encProd (encList eU) (Circuit.encGate eOp)) eU :=
     optionElimWithInput (getElem? (snd _ _).snd' (const i)) (const d)
       (listGetD_binary d (fst _ _).fst' (snd _ _))
   exact listAppend' (.fst _ _) (cons' (finite_cases (tagEncoding := eOp)
@@ -104,7 +100,7 @@ protected theorem computableInPolyTime_evalCode (I : Interpretation σ U) (d : U
   refine ComputableInPolyTime.foldl_of_bounded_growth hgates hx
     (polyTime_step (eOp := eOp) (eU := eU) I d) (growth := 2 * bound + 1) fun _ _ => ?_
   simp only [evalCodeStep, encList_append, encList_cons, encList_nil, List.append_nil,
-    List.length_append, length_frame]
+    List.length_append, length_delimit]
   exact Nat.add_le_add_left (Nat.add_le_add_right (Nat.mul_le_mul_left 2
     (Finset.le_sup (f := fun u : U => (eU u).length) (Finset.mem_univ _))) 1) _
 
@@ -124,10 +120,8 @@ protected theorem computableInPolyTime_evalOutputs (I : Interpretation σ U) (d 
     {code : α → List (σ.Op × List ℕ) × List ℕ} {x : α → List U}
     (hcode : ComputableInPolyTime code encIn (Circuit.encCode eOp))
     (hx : ComputableInPolyTime x encIn (encList eU)) :
-    ComputableInPolyTime (fun a => evalOutputs I d (code a) (x a)) encIn (encList eU) :=
-  mapWithInput hcode.snd' (listGetD_binary d
-    ((Circuits.computableInPolyTime_evalCode I d hx hcode.fst').comp (fst encIn encNat))
-    (snd encIn encNat))
+    ComputableInPolyTime (fun a => evalOutputs I d (code a) (x a)) encIn (encList eU) := by
+  polytime [evalOutputs]
 
 end FiniteCarrier
 

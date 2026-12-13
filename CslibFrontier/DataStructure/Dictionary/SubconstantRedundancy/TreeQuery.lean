@@ -58,7 +58,7 @@ noncomputable def rawQueryLoop
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) (ℓ : ℕ) (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth) (c : P.LevelCoord ℓ) :
     Option (Fin P.valBound) :=
-  match st.nodeQuery scheme ℓ h1 hℓ c.1 c.id with
+  match st.nodeQuery scheme ℓ h1 hℓ c.node c.id with
   | some (q, v) =>
     if q == c.quot then some v
     else if hlt : ℓ < P.depth then
@@ -105,9 +105,9 @@ theorem nodeQuery_match_iff
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj <| Option.some.inj <|
       hq.symm.trans (hid_eq ▸ hwf.query_eq_of_storeLvl ℓ h1 hℓ _ y vy hvy hny hsl_y)
     by_cases hqx : st.seeds.quotAt ℓ h1 hℓ y == st.seeds.quotAt ℓ h1 hℓ x
-    · obtain rfl : y = x := (st.seeds.levelCoordEquiv ℓ h1 hℓ).injective <| Prod.ext
-        (by rw [st.seeds.levelCoordEquiv_fst, st.seeds.levelCoordEquiv_fst, hny])
-        (Prod.ext hid_eq (eq_of_beq hqx))
+    · obtain rfl : y = x := (st.seeds.levelCoordEquiv ℓ h1 hℓ).injective <|
+        LevelCoord.ext (by rw [st.seeds.levelCoordEquiv_node, st.seeds.levelCoordEquiv_node, hny])
+          hid_eq (eq_of_beq hqx)
       rw [ite_eq_left hqx, ite_eq_left hsl_y, hvy]
     · have hsl_ne : storeLvl x ≠ ℓ := fun hsl => hqx <| by
         rw [st.seeds.injOn_idAt_activeAt hwf.goodSeeds h1 hℓ _ hy_act
@@ -134,7 +134,7 @@ theorem rawQuery_eq
     have hm := nodeQuery_match_iff hwf h1 hml x
     simp only [SeedAssignment.idAt, SeedAssignment.quotAt] at hm
     unfold rawQueryLoop
-    rw [st.seeds.levelCoordEquiv_fst h1 hml x]
+    rw [st.seeds.levelCoordEquiv_node h1 hml x]
     simp only [hrec]
     rcases hq : st.nodeQuery scheme m h1 hml (st.seeds.nodeAt m hml x)
         (st.seeds.levelCoordEquiv m h1 hml x).id with _ | ⟨q, v⟩ <;>
@@ -193,8 +193,8 @@ private def overwriteLeafAt
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) (u : Fin (P.numNodes P.depth)) (k : Fin (2 ^ P.idBits P.depth))
     (qv : Fin (P.quotUniv P.depth) × Fin P.valBound) : P.TreeState :=
-  if hk : k ∈ (st.leaves u).dom then
-    st.updateLeaf u ((st.leaves u).overwrite scheme k qv hk)
+  if k ∈ (st.leaves u).dom then
+    st.updateLeaf u ((st.leaves u).overwrite scheme k qv)
   else st
 
 /-- Overwrite `(quot, val)` of an ID `k` at `(L, uL)` (`1 ≤ L ≤ depth`), acting as identity if
@@ -256,8 +256,8 @@ private theorem overwriteAtNode_cases
     · obtain rfl : L = P.depth := by omega
       rw [dite_eq_right hL1, dite_eq_right (lt_irrefl _)]; dsimp only [overwriteLeafAt]
       split_ifs with hk
-      exacts [Or.inr (Or.inr (Or.inr ⟨rfl, (st.leaves uL).overwrite scheme k qv hk,
-        rfl, rfl, LeafNode.dom_overwrite scheme (st.leaves uL) k qv hk, rfl⟩)), Or.inl rfl]
+      exacts [Or.inr (Or.inr (Or.inr ⟨rfl, (st.leaves uL).overwrite scheme k qv,
+        rfl, rfl, LeafNode.dom_overwrite scheme (st.leaves uL) k qv, rfl⟩)), Or.inl rfl]
 
 theorem seeds_overwriteAtNode
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
@@ -365,10 +365,10 @@ noncomputable def rawOverwriteLoop
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) (v_new : Fin P.valBound) (ℓ : ℕ) (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth)
     (c : P.LevelCoord ℓ) : P.TreeState :=
-  match st.nodeQuery scheme ℓ h1 hℓ c.1 c.id with
+  match st.nodeQuery scheme ℓ h1 hℓ c.node c.id with
   | some (q, _) =>
     if q == c.quot then
-      st.overwriteAtNode scheme ℓ h1 hℓ c.1 c.id (q, v_new)
+      st.overwriteAtNode scheme ℓ h1 hℓ c.node c.id (q, v_new)
     else if hlt : ℓ < P.depth then
       st.rawOverwriteLoop scheme v_new (ℓ + 1) (by omega) hlt
         (st.seeds.stepCoordEquiv h1 hlt c)
@@ -387,38 +387,52 @@ noncomputable def rawOverwrite
   st.rawOverwriteLoop scheme v_new 1 le_rfl (Nat.one_le_of_lt P.two_le_depth)
     (st.seeds.levelOneCoordEquiv x)
 
-private theorem sentCount_and_seeds_rawOverwriteLoop
+private theorem rawOverwriteLoop_preserves
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) (v_new : Fin P.valBound) (ℓ : ℕ) (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth)
     (c : P.LevelCoord ℓ) :
     (st.rawOverwriteLoop scheme v_new ℓ h1 hℓ c).sentCount = st.sentCount ∧
-    (st.rawOverwriteLoop scheme v_new ℓ h1 hℓ c).seeds = st.seeds := by
-  generalize hk : P.depth - ℓ = k
-  induction k using Nat.strongRecOn generalizing ℓ with
-  | ind k ih =>
+    (st.rawOverwriteLoop scheme v_new ℓ h1 hℓ c).seeds = st.seeds ∧
+    ∀ {j : ℕ} (h2 : 2 ≤ j) (hj : j ≤ P.depth) (u : Fin (P.numNodes j)),
+      (st.rawOverwriteLoop scheme v_new ℓ h1 hℓ c).nodeWait j h2 hj u = st.nodeWait j h2 hj u := by
+  induction ℓ using (_root_.measure fun ℓ => P.depth - ℓ).wf.induction with
+  | h ℓ ih =>
+    have next (hlt : ℓ < P.depth) :=
+      ih (ℓ + 1) (show P.depth - (ℓ + 1) < P.depth - ℓ by omega) (by omega) hlt
     unfold rawOverwriteLoop
     split
     · split_ifs with _ hlt
       · exact ⟨st.sentCount_overwriteAtNode scheme h1 hℓ _ _ _,
-          st.seeds_overwriteAtNode scheme h1 hℓ _ _ _⟩
-      · exact ih _ (by omega) (ℓ + 1) (by omega) hlt _ rfl
-      · exact ⟨rfl, rfl⟩
+          st.seeds_overwriteAtNode scheme h1 hℓ _ _ _,
+          fun h2 hj u => st.nodeWait_overwriteAtNode scheme h1 hℓ _ _ _ h2 hj u⟩
+      · exact next hlt _
+      · exact ⟨rfl, rfl, fun _ _ _ => rfl⟩
     · split_ifs with hlt
-      exacts [ih _ (by omega) (ℓ + 1) (by omega) hlt _ rfl, ⟨rfl, rfl⟩]
+      · exact next hlt _
+      · exact ⟨rfl, rfl, fun _ _ _ => rfl⟩
 
 theorem sentCount_rawOverwrite
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) (x : Fin P.paddedUniv) (v_new : Fin P.valBound) :
     (st.rawOverwrite scheme x v_new).sentCount = st.sentCount :=
-  (st.sentCount_and_seeds_rawOverwriteLoop scheme v_new 1 le_rfl
+  (st.rawOverwriteLoop_preserves scheme v_new 1 le_rfl
     (Nat.one_le_of_lt P.two_le_depth) _).1
 
 theorem seeds_rawOverwrite
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) (x : Fin P.paddedUniv) (v_new : Fin P.valBound) :
     (st.rawOverwrite scheme x v_new).seeds = st.seeds :=
-  (st.sentCount_and_seeds_rawOverwriteLoop scheme v_new 1 le_rfl
-    (Nat.one_le_of_lt P.two_le_depth) _).2
+  (st.rawOverwriteLoop_preserves scheme v_new 1 le_rfl
+    (Nat.one_le_of_lt P.two_le_depth) _).2.1
+
+/-- Overwriting a key leaves every waiting list unchanged. -/
+theorem nodeWait_rawOverwrite
+    (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
+    (st : P.TreeState) (x : Fin P.paddedUniv) (v_new : Fin P.valBound)
+    {j : ℕ} (h2 : 2 ≤ j) (hj : j ≤ P.depth) (u : Fin (P.numNodes j)) :
+    (st.rawOverwrite scheme x v_new).nodeWait j h2 hj u = st.nodeWait j h2 hj u :=
+  (st.rawOverwriteLoop_preserves scheme v_new 1 le_rfl
+    (Nat.one_le_of_lt P.two_le_depth) _).2.2 h2 hj u
 
 theorem wellFormedPadded_rawOverwrite
     {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
@@ -447,8 +461,8 @@ theorem wellFormedPadded_rawOverwrite
       | zero =>
         intro m hsum h1 hmL
         obtain rfl : m = L := by omega
-        have hcoord : st.seeds.levelCoordEquiv L h1 (hmL.trans hhi_x) x = (uL, idL, qL) :=
-          Prod.ext (st.seeds.levelCoordEquiv_fst h1 hhi_x x) rfl
+        have hcoord : st.seeds.levelCoordEquiv L h1 (hmL.trans hhi_x) x = ⟨uL, idL, qL⟩ :=
+          TreeSchedule.LevelCoord.ext (st.seeds.levelCoordEquiv_node h1 hhi_x x) rfl rfl
         unfold rawOverwriteLoop
         simp [hcoord, idL, qL, hwf.query_eq_of_storeLvl L h1 hhi_x uL x vx hvx rfl rfl, st_target]
       | succ k ih =>
@@ -460,7 +474,7 @@ theorem wellFormedPadded_rawOverwrite
         simp only [SeedAssignment.idAt, SeedAssignment.quotAt] at hnm
         have hih := ih (m + 1) (by omega) (by omega) (by omega)
         unfold rawOverwriteLoop
-        rw [st.seeds.levelCoordEquiv_fst h1 _ x]
+        rw [st.seeds.levelCoordEquiv_node h1 _ x]
         simp only [dite_eq_left hm_lt_d, ← Equiv.trans_apply,
           ← st.seeds.levelCoordEquiv_succ h1 hm_lt_d, hih]
         rcases hqm : st.nodeQuery scheme m h1 (hmL.trans hhi_x)

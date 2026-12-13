@@ -43,9 +43,9 @@ read-once branching programs of width `w` (`Cslib.Crypto.PRG.IsReadOnceTest`) wi
 Toeplitz hash family, seeds of `O(n k)` bits fool programs on `2 ^ k n` bits
 (`CslibFrontier.Crypto.Primitives.PRG.Nisan.Bits`): for width `w`, length `R` and error `ε` this is
 the seed length `O(log (w R / ε) log R)` of Nisan's theorem [Arora and Barak, Theorem
-16.48][AroraBarak07], [Vadhan, Section 8.2.1][Vadhan2012]; in this parametrized form it is the
-seed length of [Hatami and Hoza, Theorem 3.8][HatamiHoza2024], which the remark after that theorem
-attributes to Nisan as well.
+16.48][AroraBarak07] (locator not verified), [Vadhan, Section 8.2.1][Vadhan2012]; in this
+parametrized form it is the seed length of [Hatami and Hoza, Theorem 3.8][HatamiHoza2024]
+(locator not verified), which the remark after that theorem attributes to Nisan as well.
 
 ## Proof
 
@@ -90,6 +90,7 @@ the same hash seeds, so the induction runs over all start distributions with the
 
 * [N. Nisan, *Pseudorandom generators for space-bounded computation*][Nisan1992]
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak07], Section 16.7
+  (locator not verified)
 * [P. Hatami, W. Hoza, *Paradigms for Unconditional Pseudorandom Generators*][HatamiHoza2024]
 * [S. Vadhan, *Pseudorandomness*][Vadhan2012], Section 8.2.1
 -/
@@ -255,7 +256,7 @@ private theorem genP_zero [Fintype X] (h : ι → X → X) (δ : ℕ → S → X
     { toFun := fun x _ => x
       invFun := fun u => u ⟨0, Nat.one_pos⟩
       left_inv := fun _ => rfl
-      right_inv := fun u => funext fun j => congrArg u (Fin.ext (Nat.lt_one_iff.1 j.2).symm) }
+      right_inv := fun u => funext fun j => congrArg u (Fin.ext (Nat.lt_one_iff.1 j.isLt).symm) }
   rw [genP, uniP, prob_eq_expect, prob_eq_expect]
   exact Fintype.expect_equiv e _ _ fun _ => rfl
 

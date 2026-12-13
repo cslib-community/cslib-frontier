@@ -10,11 +10,16 @@ module
 public import CslibFrontier.Computability.WordRAM.Native
 public import CslibFrontier.Computability.WordRAM.Function
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.GenericRAM.Simulation.Degree
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Envelope
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Word-RAM polynomial time gives Turing-machine polynomial time
@@ -72,6 +77,7 @@ schedule chosen by the caller. Outputs are single words.
 * `Cslib.WordRAM.denote_initState`, `Cslib.WordRAM.initMemory_polyTime`: initialization is
   faithful and polynomial-time.
 * `Cslib.WordRAM.wordBounded_initState`, `Cslib.WordRAM.WordBounded.run`,
+  `Cslib.WordRAM.WordBounded.length_encoding_le`,
   `Cslib.WordRAM.WordBounded.length_resultEncoding_run_le`: from a fitting input, simulation states
   hold words and their encodings grow polynomially along a run.
 * `Cslib.WordRAM.inputFits_of_length_encList_le`: a word list fits its own encoded length.
@@ -80,6 +86,8 @@ schedule chosen by the caller. Outputs are single words.
 * `Cslib.WordRAM.Program.DecidesInTime.computesInTime`: a decider computes the indicator.
 * `Cslib.WordRAM.Program.ComputesInTime.turingComputableInPolyTime_of_width`: the simulation at a
   supplied polynomial-time width schedule.
+* `Cslib.WordRAM.Program.ComputesInTime.exists_computableInO_pow_of_width`: `ComputableInO`
+  simulation polynomial in any dominating measure `M` (for superpolynomial step budgets).
 * `Cslib.WordRAM.Program.ComputesInTime.turingComputableInPolyTime`,
   `Cslib.WordRAM.UniformComputableInPolyTime.turingComputableInPolyTime`: uniform polynomial
   word-RAM time gives `Turing.MultiTapeTM.ComputableInPolyTime`.
@@ -292,6 +300,28 @@ theorem run {p : GenericRAM.Program B.genericModel r} (h : WordBounded w s)
       | inr v =>
         simp +contextual [h.step_halt hs]
 
+/-- A word-bounded finite state with `t.pc ≤ L` and at most `E` sparse-memory entries has encoded
+length at most `stateBound r L w E` (with `2` wrapper bits of headroom for `resultEncoding`). -/
+theorem length_encoding_le {L E : ℕ} (h : WordBounded w t) (htpc : t.pc ≤ L)
+    (hE : (SparseMemory.entries t.memory).length ≤ E) :
+    (FiniteState.encoding B.encoding t).length + 2 ≤ stateBound r L w E := by
+  have hlen := FiniteState.length_encoding_le B.encoding t
+    (bound := w) fun i => length_encNat_le_of_lt_two_pow (h.regs_lt i)
+  have hpcl := length_encNat_mono htpc
+  have hdef : (B.encoding.value t.default).length ≤ w :=
+    length_encNat_le_of_lt_two_pow h.default_lt
+  have hkey : SparseMemory.maxKeyLength B.encoding.address t.memory ≤ w :=
+    listMax_le fun e he => length_encNat_le_of_lt_two_pow (h.entries_lt e he).1
+  have hval : SparseMemory.maxValueLength B.encoding.value t.memory ≤ w :=
+    listMax_le fun e he => length_encNat_le_of_lt_two_pow (h.entries_lt e he).2
+  have hmul : (SparseMemory.entries t.memory).length *
+        (4 * SparseMemory.maxKeyLength B.encoding.address t.memory +
+          2 * SparseMemory.maxValueLength B.encoding.value t.memory + 3) ≤
+      E * (6 * w + 3) :=
+    Nat.mul_le_mul hE (by omega)
+  simp only [stateBound, Basis.encoding] at *
+  omega
+
 /-- Encoded outcomes along a clocked run from a word-bounded state are bounded by `stateBound`,
 with at most one new stored cell per step. -/
 theorem length_resultEncoding_run_le {p : GenericRAM.Program B.genericModel r}
@@ -300,35 +330,16 @@ theorem length_resultEncoding_run_le {p : GenericRAM.Program B.genericModel r}
       stateBound r (labelBound p) w ((SparseMemory.entries s.memory).length + n) := by
   obtain ⟨hinl, hinr⟩ := h.run hpc n
   cases hrun : FiniteState.run w p n s with
-  | none => simp [resultEncoding, encOption_none]
+  | none => simp [resultEncoding, encSilentOption_none]
   | some u =>
     cases u with
     | inr v =>
       have hv := length_encNat_le_of_lt_two_pow (hinr v hrun)
-      simp only [resultEncoding, encOption_some, encSum_inr, List.length_cons, Basis.encoding,
-        stateBound]
-      omega
+      enc_len [resultEncoding, Basis.encoding, stateBound]
     | inl t =>
       obtain ⟨ht, htpc⟩ := hinl t hrun
-      have hE := length_entries_run_le hrun
-      have hlen := FiniteState.length_encoding_le B.encoding t
-        (bound := w) fun i => length_encNat_le_of_lt_two_pow (ht.regs_lt i)
-      have hpcl : (encNat t.pc).length ≤ (encNat (labelBound p)).length := by
-        simp only [encNat_apply, Nat.size_eq_bits_len]
-        exact Nat.size_le_size htpc
-      have hdef : (B.encoding.value t.default).length ≤ w :=
-        length_encNat_le_of_lt_two_pow ht.default_lt
-      have hkey : SparseMemory.maxKeyLength B.encoding.address t.memory ≤ w :=
-        listMax_le fun e he => length_encNat_le_of_lt_two_pow (ht.entries_lt e he).1
-      have hval : SparseMemory.maxValueLength B.encoding.value t.memory ≤ w :=
-        listMax_le fun e he => length_encNat_le_of_lt_two_pow (ht.entries_lt e he).2
-      have hmul : (SparseMemory.entries t.memory).length *
-            (4 * SparseMemory.maxKeyLength B.encoding.address t.memory +
-              2 * SparseMemory.maxValueLength B.encoding.value t.memory + 3) ≤
-          ((SparseMemory.entries s.memory).length + n) * (6 * w + 3) :=
-        Nat.mul_le_mul hE (by omega)
-      simp only [resultEncoding, encOption_some, encSum_inl, List.length_cons, stateBound]
-      omega
+      have hlen := ht.length_encoding_le htpc (length_entries_run_le hrun)
+      enc_len [resultEncoding]
 
 end WordBounded
 
@@ -439,16 +450,14 @@ theorem length_resultEncoding_run_initState_le {B : Basis} {r w : ℕ} {input : 
   rw [length_entries_initState] at hrun
   refine hrun.trans ?_
   simp only [stateBound]
-  have := Nat.mul_le_mul_right (6 * w + 3)
-    (show input.length + 1 + j ≤ input.length + 1 + T by omega)
-  omega
+  stride_omega
 
 /-- Building the initial memory is polynomial-time on framed lists of binary words. -/
 theorem initMemory_polyTime :
     Turing.MultiTapeTM.ComputableInPolyTime initMemory (encList encNat)
       (SparseMemory.encoding encNat encNat) := by
   have hentries : Turing.MultiTapeTM.ComputableInPolyTime initEntries (encList encNat)
-      (encList (encPair encNat encNat)) := by
+      (encList (encProd encNat encNat)) := by
     unfold initEntries
     fun_prop
   exact hentries.of_enc_eq fun l => by
@@ -542,7 +551,7 @@ output. The simulating machine computes the width, the input words and a step bu
 initial memory and runs the finite-state simulator; all of this is charged. -/
 theorem Program.ComputesInTime.turingComputableInPolyTime_of_width
     (hop : ∀ op : B.Op, Turing.MultiTapeTM.ComputableInPolyTime (B.genericModel.checkedOp op)
-      encWidthOperands (encOption encNat))
+      encWidthOperands (encSilentOption encNat))
     {p : Program B r} {encode : ℕ → α → List ℕ} {time : α → ℕ → ℕ}
     {allowed : α → ℕ → Prop} {f : α → ℕ}
     (h : p.ComputesInTime encode time allowed f) {width : α → ℕ}
@@ -572,6 +581,87 @@ theorem Program.ComputesInTime.turingComputableInPolyTime_of_width
     (B.nativePrimitivesOfPolyTime_isPolynomial hop) (ofPolyTime_isPolynomial hstepsT)
     (ofPolyTime_isPolynomial hwidth) hInit hstepsU.polyBounded hbound hOutLen
 
+/-- **Word-RAM time gives Turing-machine `ComputableInO` polynomial in a dominating measure.**
+
+Let `p` be a fixed program over a basis with a polynomial-time native primitive bundle `N`. Suppose
+`width a` (unary), `encode (width a) a` (word list), and a binary step budget
+`steps a ≥ time a (width a)` are computable in polynomial time in `|encIn a|`, with `width a`
+admitted and `encode (width a) a` fitting `width a`. For any measure `M : α → ℕ` in which both
+`|encIn a|` and `steps a` are polynomially bounded (`PolyBounded M`), there is an exponent `E`
+such that `f` is computable in time and space `O(M a ^ E)`. -/
+theorem Program.ComputesInTime.exists_computableInO_pow_of_width
+    {N : B.genericModel.NativePrimitives B.encoding} (hN : N.IsPolynomial)
+    {p : Program B r} {encode : ℕ → α → List ℕ} {time : α → ℕ → ℕ}
+    {allowed : α → ℕ → Prop} {f : α → ℕ}
+    (h : p.ComputesInTime encode time allowed f) {width steps M : α → ℕ}
+    (hwidth : Turing.MultiTapeTM.ComputableInPolyTime width encIn encUnary)
+    (hallowed : ∀ a, allowed a (width a))
+    (hfits : ∀ a, InputFits (width a) (encode (width a) a))
+    (hencode : Turing.MultiTapeTM.ComputableInPolyTime (fun a => encode (width a) a) encIn
+      (encList encNat))
+    (hsteps : Turing.MultiTapeTM.ComputableInPolyTime steps encIn encNat)
+    (htime : ∀ a, time a (width a) ≤ steps a)
+    (hLM : PolyBounded M (fun a => (encIn a).length))
+    (hstepsM : PolyBounded M steps) :
+    ∃ E, Turing.MultiTapeTM.ComputableInO f encIn encNat
+      (fun a => M a ^ E) (fun a => M a ^ E) := by
+  have hExec (a : α) :
+      ∃ m ≤ steps a, Executes (width a) p (State.init (encode (width a) a)) (f a) m := by
+    obtain ⟨m, hm, hle⟩ := h a (width a) (hallowed a) (hfits a)
+    exact ⟨m, hle.trans (htime a), hm⟩
+  let cSteps := ofPolyTime hsteps
+  let cCfg := ofPolyTime hwidth
+  let initS : α → FiniteState B.genericModel r := fun a => initState B r (encode (width a) a)
+  obtain ⟨cInit, hInit⟩ := exists_initState_certificate (B := B) (r := r) hencode
+  obtain ⟨hStepsT, hStepsS⟩ := ofPolyTime_isPolynomial hsteps
+  obtain ⟨hCfgT, hCfgS⟩ := ofPolyTime_isPolynomial hwidth
+  have hTrans := WordRAM.transport_inO B.encoding N p cSteps cCfg cInit
+    (u := fun a => State.init (encode (width a) a))
+    (fun a => denote_initState (encode (width a) a)) hExec
+  obtain ⟨hRoundT, hRoundS⟩ := FiniteState.roundCertificate_isPolynomial B.encoding N p.toGeneric hN
+  obtain ⟨Crt, Drt, hCrt⟩ := hRoundT.exists_le
+  obtain ⟨Crs, Drs, hCrs⟩ := hRoundS.exists_le
+  have hwidthM : PolyBounded M width := hwidth.polyBounded.comp hLM
+  have hencLenM : PolyBounded M (fun a => (encode (width a) a).length) :=
+    (hencode.polyBounded_length.mono fun a =>
+      length_le_length_encList encNat (encode (width a) a)).comp hLM
+  have hinitLenM : PolyBounded M (fun a => (FiniteState.encoding B.encoding (initS a)).length) :=
+    (cInit.polyTime hInit).polyBounded_length.comp hLM
+  have hcfgLen : ∀ a : α, (B.encoding.config (width a)).length = width a := fun _ => by
+    simp [Basis.encoding]
+  let rIn : α → ℕ := fun a =>
+    (FiniteState.runInputEncoding B.encoding (steps a, (width a, initS a))).length
+  let X : α → ℕ := fun a =>
+    2 * (B.encoding.config (width a)).length +
+      stateBound r (labelBound p.toGeneric) (width a)
+        ((encode (width a) a).length + 1 + steps a) + 2
+  let bTime (a : α) : ℕ := cSteps.time a + (cCfg.time a + cInit.time a) +
+    (3 * rIn a + (steps a + 1) * (Crt * (X a) ^ Drt + X a + ((encNat (steps a)).length + 1) ^ 2))
+  let bSpace (a : α) : ℕ := cSteps.space a + (cCfg.space a + cInit.space a) +
+    (3 * rIn a + Crs * (X a) ^ Drs + X a + (encNat (steps a)).length)
+  have hTS : PolyBounded M (fun a => bTime a + bSpace a) := by
+    simp only [bTime, bSpace, rIn, X, stateBound, FiniteState.runInputEncoding,
+      FiniteState.inputEncoding, length_encProd]
+    growth_poly [hcfgLen, length_encNat_le_self]
+  obtain ⟨K, hK⟩ := (hTS.comp
+    (PolyBounded.self.mono fun a => le_max_right 1 (M a))).exists_le_self_pow
+  have hpow (a : α) : max 1 (M a) ^ K ≤ M a ^ K + 1 := by
+    rcases eq_or_ne (M a) 0 with h0 | h0
+    · simp [h0]
+    · rw [Nat.max_eq_right (Nat.pos_of_ne_zero h0)]
+      exact Nat.le_succ _
+  have hOutLen (a : α) (j : ℕ) (hj : j ≤ steps a) :=
+    length_resultEncoding_run_initState_le (hfits a) p.toGeneric hj
+  refine ⟨K, hTrans.mono K (fun a => ?_) (fun a => ?_)⟩
+  · exact ((Nat.add_le_add_left (FiniteState.runTime_le B.encoding N p.toGeneric hCrt
+        (steps a) (width a) (initS a) (hOutLen a)) _).trans
+      ((Nat.le_add_right _ _).trans (hK a (le_max_left 1 (M a))))).trans
+      (Nat.mul_le_mul_left K (hpow a))
+  · exact ((Nat.add_le_add_left (FiniteState.runSpace_le B.encoding N p.toGeneric hCrs
+        (steps a) (width a) (initS a) (hOutLen a)) _).trans
+      ((Nat.le_add_left _ _).trans (hK a (le_max_left 1 (M a))))).trans
+      (Nat.mul_le_mul_left K (hpow a))
+
 /-- **Polynomial word-RAM time gives Turing-machine polynomial time** for a fixed program.
 
 Let `p` be a fixed program over a basis whose checked operations are polynomial-time on a unary
@@ -585,7 +675,7 @@ The simulating machine chooses a word size polynomial in `|encIn a|`, at least
 `logWidth k (size a)` and the encoded length of the input words, so the input fits. -/
 theorem Program.ComputesInTime.turingComputableInPolyTime
     (hop : ∀ op : B.Op, Turing.MultiTapeTM.ComputableInPolyTime (B.genericModel.checkedOp op)
-      encWidthOperands (encOption encNat))
+      encWidthOperands (encSilentOption encNat))
     {p : Program B r} {encode : α → List ℕ} {size f : α → ℕ} {T : ℕ → ℕ} {k : ℕ}
     (hT : PolynomiallyBounded T) (hsize : PolyBounded (fun a => (encIn a).length) size)
     (hencode : Turing.MultiTapeTM.ComputableInPolyTime encode encIn (encList encNat))
@@ -602,7 +692,7 @@ width-independent word encoding computable in polynomial time and a size measure
 bounded in the encoded input length. -/
 theorem UniformComputableInPolyTime.turingComputableInPolyTime
     (hop : ∀ op : B.Op, Turing.MultiTapeTM.ComputableInPolyTime (B.genericModel.checkedOp op)
-      encWidthOperands (encOption encNat))
+      encWidthOperands (encSilentOption encNat))
     {encode : α → List ℕ} {size f : α → ℕ}
     (h : UniformComputableInPolyTime B f (fun _ => encode) size)
     (hsize : PolyBounded (fun a => (encIn a).length) size)

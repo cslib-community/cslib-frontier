@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Network
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Data.Set.Card
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Combinatorics.SimpleGraph.Connectivity.EdgeConnectivity
@@ -88,6 +89,12 @@ library.
 * `Cslib.Circuits.Frontier.Dual.KirchhoffDecomposition.exists_splice_on_component_iff`,
   `Cslib.Circuits.Frontier.Dual.KirchhoffDecomposition.kirchhoff_splice`: exact `1`-symbol additive
   splicing iff and global simultaneous `COPY` + additive splicing.
+* `Cslib.Circuits.Frontier.Dual.KirchhoffDecomposition.cutFlow_eq_of_constraint_inter`,
+  `Cslib.Circuits.Frontier.Dual.KirchhoffDecomposition.existsUnique_normalized_on_component`,
+  `Cslib.Circuits.Frontier.Dual.KirchhoffDecomposition.existsUnique_splice_on_tree_iff`:
+  cut-flow invariance under local re-solving, unique chord-zeroed component normalization on a
+  chosen spanning tree, and unique chord-zeroed component splicing iff on possibly cyclic
+  components.
 * `Cslib.Circuits.Frontier.Dual.KirchhoffDecomposition.ncard_state_le`,
   `Cslib.Circuits.Frontier.Dual.KirchhoffDecomposition.logb_ncard_state_le`,
   `Cslib.Circuits.Frontier.Dual.KirchhoffDecomposition.accepted_branchingProgram`,
@@ -305,8 +312,8 @@ variable (G) in
 @[expose]
 def subgraph (K : Set V) (F : Set E) (hF : ∀ ⦃e⦄, e ∈ F → G.src e ∈ K ∧ G.tgt e ∈ K) :
     Multigraph K F where
-  src e := ⟨G.src e.1, (hF e.2).1⟩
-  tgt e := ⟨G.tgt e.1, (hF e.2).2⟩
+  src e := ⟨G.src e.val, (hF e.property).1⟩
+  tgt e := ⟨G.tgt e.val, (hF e.property).2⟩
 
 variable (G) in
 /-- A sub-multigraph `(K, F)` is a *simple forest* when it has no self-loops, no parallel edges,
@@ -339,15 +346,12 @@ private theorem netFlow_update_edge [Finite E] {F : Set E} {e : E} (he : e ∈ F
       G.netFlow F α v + ((if G.src e = v then δ else 0) - (if G.tgt e = v then δ else 0)) := by
   have hmem : e ∈ (toFinite F).toFinset := (toFinite F).mem_toFinset.mpr he
   dsimp only [netFlow]
-  rw [← Finset.add_sum_erase _ _ hmem,
-    ← Finset.add_sum_erase (toFinite F).toFinset (fun f => G.edgeContribution α f v) hmem]
-  have hrest : ∑ f ∈ ((toFinite F).toFinset).erase e,
-      G.edgeContribution (Function.update α e (α e + δ)) f v =
-      ∑ f ∈ ((toFinite F).toFinset).erase e, G.edgeContribution α f v := by
-    refine Finset.sum_congr rfl fun f hf => G.edgeContribution_congr ?_
-    exact Function.update_of_ne (Finset.ne_of_mem_erase hf) _ _
-  rw [hrest]
-  simp only [edgeContribution, Function.update_self]
+  let contribution (f : E) (c : A) := G.edgeContribution (fun _ => c) f v
+  change (∑ f ∈ _, contribution f (Function.update α e (α e + δ) f)) =
+    (∑ f ∈ _, contribution f (α f)) + _
+  rw [Finset.sum_apply_update_of_mem hmem contribution,
+    ← Finset.add_sum_erase _ (fun f => contribution f (α f)) hmem]
+  simp only [contribution, edgeContribution]
   by_cases hs : G.src e = v <;> by_cases ht : G.tgt e = v <;>
     simp only [hs, ht, ↓reduceIte] <;> abel
 
@@ -356,22 +360,22 @@ private theorem exists_netFlow_shift_adj [Finite E] {K : Set V} {F : Set E}
     (hF : ∀ ⦃e⦄, e ∈ F → G.src e ∈ K ∧ G.tgt e ∈ K) {u w : K}
     (hadj : (G.subgraph K F hF).toSimpleGraph.Adj u w) (α : E → A) (δ : A) :
     ∃ α' : E → A, EqOn α' α Fᶜ ∧ ∀ z : V,
-      G.netFlow F α' z = G.netFlow F α z + (if z = u.1 then δ else 0) -
-        (if z = w.1 then δ else 0) := by
+      G.netFlow F α' z = G.netFlow F α z + (if z = u.val then δ else 0) -
+        (if z = w.val then δ else 0) := by
   obtain ⟨hne, ⟨e, heF⟩, hends⟩ := toSimpleGraph_adj.mp hadj
-  have hval : u.1 ≠ w.1 := Subtype.coe_ne_coe.mpr hne
-  have hpair : s(G.src e, G.tgt e) = s(u.1, w.1) := by
+  have hval : u.val ≠ w.val := Subtype.coe_ne_coe.mpr hne
+  have hpair : s(G.src e, G.tgt e) = s(u.val, w.val) := by
     simpa [ends, subgraph, Sym2.map_mk] using congrArg (Sym2.map Subtype.val) hends
   rcases Sym2.eq_iff.mp hpair with ⟨hs, ht⟩ | ⟨hs, ht⟩
   · refine ⟨Function.update α e (α e + δ),
       fun f hf => Function.update_of_ne (fun hfe : f = e => hf (hfe.symm ▸ heF)) _ _, fun z => ?_⟩
     rw [G.netFlow_update_edge heF α δ z, hs, ht]
-    by_cases hzu : z = u.1 <;> by_cases hzw : z = w.1 <;>
+    by_cases hzu : z = u.val <;> by_cases hzw : z = w.val <;>
       simp only [hzu, hzw, hval, hval.symm, eq_comm, ↓reduceIte] <;> abel
   · refine ⟨Function.update α e (α e + -δ),
       fun f hf => Function.update_of_ne (fun hfe : f = e => hf (hfe.symm ▸ heF)) _ _, fun z => ?_⟩
     rw [G.netFlow_update_edge heF α (-δ) z, hs, ht]
-    by_cases hzu : z = u.1 <;> by_cases hzw : z = w.1 <;>
+    by_cases hzu : z = u.val <;> by_cases hzw : z = w.val <;>
       simp only [hzu, hzw, hval, hval.symm, eq_comm, ↓reduceIte] <;> abel
 
 open Classical in
@@ -379,8 +383,8 @@ private theorem exists_netFlow_shift_walk [Finite E] {K : Set V} {F : Set E}
     (hF : ∀ ⦃e⦄, e ∈ F → G.src e ∈ K ∧ G.tgt e ∈ K) {u r : K}
     (p : (G.subgraph K F hF).toSimpleGraph.Walk u r) (α : E → A) (δ : A) :
     ∃ α' : E → A, EqOn α' α Fᶜ ∧ ∀ z : V,
-      G.netFlow F α' z = G.netFlow F α z + (if z = u.1 then δ else 0) -
-        (if z = r.1 then δ else 0) := by
+      G.netFlow F α' z = G.netFlow F α z + (if z = u.val then δ else 0) -
+        (if z = r.val then δ else 0) := by
   induction p generalizing α with
   | nil =>
     exact ⟨α, eqOn_refl α Fᶜ, fun z => by abel⟩
@@ -416,7 +420,7 @@ theorem exists_netFlow_eq_iff [Finite V] [Finite E] {K : Set V} {F : Set E}
     -- Push each demand `b u` (`u ∈ K \ {r}`) along a walk in `(K, F)` to the root `r`.
     let S : Finset K := Finset.univ.erase r
     have hpush : ∀ T : Finset K, T ⊆ S → ∃ w : E → A, EqOn w α₀ Fᶜ ∧
-        ∀ u : K, u ≠ r → G.netFlow F w u.1 = if u ∈ T then b u.1 else 0 := by
+        ∀ u : K, u ≠ r → G.netFlow F w u.val = if u ∈ T then b u.val else 0 := by
       intro T hTS
       induction T using Finset.induction_on with
       | empty =>
@@ -426,25 +430,25 @@ theorem exists_netFlow_eq_iff [Finite V] [Finite E] {K : Set V} {F : Set E}
         obtain ⟨w₀, hw₀_compl, hw₀_flow⟩ := ih (Finset.Subset.trans (Finset.subset_insert _ _) hTS)
         have hu₀_ne : u₀ ≠ r := Finset.ne_of_mem_erase (hTS (Finset.mem_insert_self u₀ T))
         obtain ⟨p⟩ := hconn.preconnected u₀ r
-        obtain ⟨w₁, hw₁_compl, hw₁_flow⟩ := G.exists_netFlow_shift_walk hF p w₀ (b u₀.1)
+        obtain ⟨w₁, hw₁_compl, hw₁_flow⟩ := G.exists_netFlow_shift_walk hF p w₀ (b u₀.val)
         refine ⟨w₁, hw₁_compl.trans hw₀_compl, fun u hur => ?_⟩
-        have hur_val : u.1 ≠ r.1 := Subtype.coe_ne_coe.mpr hur
-        rw [hw₁_flow u.1, hw₀_flow u hur, ite_eq_right hur_val, sub_zero]
+        have hur_val : u.val ≠ r.val := Subtype.coe_ne_coe.mpr hur
+        rw [hw₁_flow u.val, hw₀_flow u hur, ite_eq_right hur_val, sub_zero]
         rcases eq_or_ne u u₀ with rfl | hu
         · simp [hu₀]
         · simp [hu, Subtype.coe_ne_coe.mpr hu]
     obtain ⟨w, hw_compl, hw_nonroot⟩ := hpush S Finset.Subset.rfl
     refine ⟨w, hw_compl, fun v hvK => ?_⟩
     by_cases hvr : (⟨v, hvK⟩ : K) = r
-    · obtain rfl : v = r.1 := congrArg Subtype.val hvr
-      have hK_erase : ∀ z ∈ ((toFinite K).toFinset).erase r.1, G.netFlow F w z = b z := by
+    · obtain rfl : v = r.val := congrArg Subtype.val hvr
+      have hK_erase : ∀ z ∈ ((toFinite K).toFinset).erase r.val, G.netFlow F w z = b z := by
         intro z hz
-        have hz_ne : z ≠ r.1 := Finset.ne_of_mem_erase hz
+        have hz_ne : z ≠ r.val := Finset.ne_of_mem_erase hz
         have hzK : z ∈ K := (toFinite K).mem_toFinset.mp (Finset.mem_of_mem_erase hz)
         have hsub_ne : (⟨z, hzK⟩ : K) ≠ r := fun h => hz_ne (congrArg Subtype.val h)
         have hmemS : (⟨z, hzK⟩ : K) ∈ S := Finset.mem_erase.mpr ⟨hsub_ne, Finset.mem_univ _⟩
         simpa [hmemS] using hw_nonroot ⟨z, hzK⟩ hsub_ne
-      have hr_mem : r.1 ∈ (toFinite K).toFinset := (toFinite K).mem_toFinset.mpr r.2
+      have hr_mem : r.val ∈ (toFinite K).toFinset := (toFinite K).mem_toFinset.mpr r.property
       have h0 := G.sum_netFlow_eq_zero_of_endpoints hF w
       rw [← Finset.add_sum_erase _ _ hr_mem] at h0 hsum
       rw [Finset.sum_congr rfl hK_erase] at h0
@@ -819,6 +823,86 @@ theorem exists_splice_on_component_iff [Finite V] {P : Set V} {x y z : ι → A}
       hdem_out ((toFinite _).mem_toFinset.mp hv).1 ((toFinite _).mem_toFinset.mp hv).2
   rw [hsum_in, hsum_out, ← sub_eq_add_neg, sub_eq_zero]
 
+/-- Any two assignments agreeing on external edges touching `D.addVerts j ∩ P` and satisfying
+every local constraint in `D.addVerts j ∩ P` have the same boundary `cutFlow` across `P`. -/
+theorem cutFlow_eq_of_constraint_inter [Finite V] (j : ιK) (P : Set V) {x : ι → A}
+    {α w : E → A}
+    (ha : ∀ v ∈ D.addVerts j ∩ P, N.Constraint v x α)
+    (hw : ∀ v ∈ D.addVerts j ∩ P, N.Constraint v x w)
+    (ho : EqOn w α (N.touching (D.addVerts j ∩ P) \ D.addEdges j)) :
+    N.cutFlow (D.addEdges j) P w = N.cutFlow (D.addEdges j) P α := by
+  rw [← N.sum_netFlow_inter_eq_cutFlow (D.addEdges_endpoints j) P w,
+    ← N.sum_netFlow_inter_eq_cutFlow (D.addEdges_endpoints j) P α]
+  refine Finset.sum_congr rfl fun v hv => ?_
+  have hv' : v ∈ D.addVerts j ∩ P := (toFinite _).mem_toFinset.mp hv
+  rw [(D.constraint_add_iff j v hv'.1 x w).mp (hw v hv'),
+    (D.constraint_add_iff j v hv'.1 x α).mp (ha v hv')]
+  exact D.demand_congr j v hv'.1 x x w α (fun _ _ => rfl) fun e he henot =>
+    ho ⟨he.imp (fun h : N.src e = v => h ▸ hv') (fun h : N.tgt e = v => h ▸ hv'), henot⟩
+
+/-- Original spanning-tree normalization on one additive component. With the external assignment
+fixed on `(D.addEdges j)ᶜ`, a chosen spanning tree `T ⊆ D.addEdges j` carries the local demands
+uniquely when every chord in `D.addEdges j \ T` is set to `0` (preserving every cut flow
+`N.cutFlow (D.addEdges j) P` by `cutFlow_eq_of_constraint_inter`). -/
+theorem existsUnique_normalized_on_component [Finite V] (j : ιK) {T : Set E}
+    (hT : T ⊆ D.addEdges j)
+    (hc : (N.subgraph (D.addVerts j) T
+      (fun _ he => D.addEdges_endpoints j (hT he))).toSimpleGraph.Connected)
+    (hf : N.IsForest (D.addVerts j) T (fun _ he => D.addEdges_endpoints j (hT he)))
+    {x : ι → A} {α : E → A} (ha : ∀ v ∈ D.addVerts j, N.Constraint v x α) :
+    ∃! w : E → A, EqOn w α (D.addEdges j)ᶜ ∧ EqOn w 0 (D.addEdges j \ T) ∧
+      ∀ v ∈ D.addVerts j, N.Constraint v x w := by
+  classical
+  let F := D.addEdges j
+  let a : E → A := F.piecewise 0 α
+  have hr {w : E → A} (hz : EqOn w 0 (F \ T)) (v : V) :
+      N.netFlow T w v = N.netFlow F w v := by
+    refine Finset.sum_subset (fun e he => (toFinite F).mem_toFinset.mpr
+      (hT ((toFinite T).mem_toFinset.mp he))) fun e he he' => ?_
+    have hw : w e = 0 := hz ⟨(toFinite F).mem_toFinset.mp he,
+      fun h => he' ((toFinite T).mem_toFinset.mpr h)⟩
+    simp [Multigraph.edgeContribution, hw]
+  have hd {w : E → A} (ho : EqOn w α Fᶜ) (v : V) (hv : v ∈ D.addVerts j) :
+      N.Constraint v x w ↔ N.netFlow F w v = N.netFlow F α v := by
+    rw [D.constraint_add_iff j v hv,
+      D.demand_congr j v hv x x w α (fun _ _ => rfl) (fun _ _ he => ho he),
+      (D.constraint_add_iff j v hv x α).mp (ha v hv)]
+  obtain ⟨w, hw, hwf⟩ := (N.exists_netFlow_eq_iff _ hc a (N.netFlow F α)).mpr
+    (N.sum_netFlow_eq_zero_of_endpoints (D.addEdges_endpoints j) α)
+  have ho : EqOn w α Fᶜ := fun e he =>
+    (hw (fun ht => he (hT ht))).trans (piecewise_eq_of_notMem F (0 : E → A) α he)
+  have hz : EqOn w 0 (F \ T) := fun e he =>
+    (hw he.2).trans (piecewise_eq_of_mem F (0 : E → A) α he.1)
+  refine ⟨w, ⟨ho, hz, fun v hv => (hd ho v hv).mpr ((hr hz v).symm.trans (hwf v hv))⟩, ?_⟩
+  rintro u ⟨hu, huz, huc⟩
+  refine N.eq_of_netFlow_eq_of_isForest hf ?_ fun v hv => ?_
+  · intro e he
+    by_cases h : e ∈ F
+    · exact (huz ⟨h, he⟩).trans (hz ⟨h, he⟩).symm
+    · exact (hu h).trans (ho h).symm
+  · exact (hr huz v).trans (((hd hu v hv).mp (huc v hv)).trans (hwf v hv).symm)
+
+open Classical in
+/-- Original spanning-tree splice characterization on one additive component. Across cut `P`, the
+same `1`-symbol `cutFlow` equation as `exists_splice_on_component_iff` characterizes existence of
+a unique spliced witness on `D.addEdges j` with zero flow on every chord in
+`D.addEdges j \ T`. -/
+theorem existsUnique_splice_on_tree_iff [Finite V] {P : Set V} {x y z : ι → A} {α β : E → A}
+    (hx : N.Satisfies x α) (hy : N.Satisfies y β)
+    (hcut : EqOn α β (N.edgeCut P \ D.allAddEdges))
+    (hzx : EqOn z x (N.readIn P)) (hzy : EqOn z y (N.readIn P)ᶜ) (j : ιK) {T : Set E}
+    (hT : T ⊆ D.addEdges j)
+    (hc : (N.subgraph (D.addVerts j) T
+      (fun _ he => D.addEdges_endpoints j (hT he))).toSimpleGraph.Connected)
+    (hf : N.IsForest (D.addVerts j) T (fun _ he => D.addEdges_endpoints j (hT he))) :
+    (∃! w : E → A, EqOn w ((N.touching P).piecewise α β) (D.addEdges j)ᶜ ∧
+      EqOn w 0 (D.addEdges j \ T) ∧ ∀ v ∈ D.addVerts j, N.Constraint v z w) ↔
+      N.cutFlow (D.addEdges j) P α = N.cutFlow (D.addEdges j) P β := by
+  rw [← D.exists_splice_on_component_iff hx hy hcut hzx hzy j]
+  refine ⟨fun ⟨w, ⟨ho, _, h⟩, _⟩ => ⟨w, ho, h⟩, fun ⟨w, ho, h⟩ => ?_⟩
+  obtain ⟨u, ⟨hu, hz, huc⟩, huniq⟩ := D.existsUnique_normalized_on_component j hT hc hf h
+  exact ⟨u, ⟨hu.trans ho, hz, huc⟩, fun v ⟨hv, hvz, hvc⟩ => huniq v ⟨hv.trans ho.symm, hvz, hvc⟩⟩
+
 /-- **Simultaneous `COPY` + Kirchhoff global splicing theorem.** If satisfying runs `(x, α)` and
 `(y, β)` have the same compressed state `D.state P` across cut `P`, then splicing `x` on
 `N.readIn P` with `y` on `(N.readIn P)ᶜ` produces a globally satisfying assignment `γ` that
@@ -1020,11 +1104,11 @@ theorem ncard_state_le [Finite A] [Finite ιC] [Finite ιK] (P : Set V) (W : Set
     _ = Nat.card A ^ D.compressedWidth P := by
         rw [ncard_univ, Nat.card_fun, D.card_cutSymbol_eq]
 
-/-- **Logarithmic frontier message bound (`log_{|A|}`).** For `1 < |A|`, the base-`|A|` logarithm
-of the number of compressed frontier states across `P` is at most
-`|δ(P)| - ∑_i (|E_copy i ∩ δ(P)| - 1) - ∑_j (|E_add j ∩ δ(P)| - 1)`. -/
+/-- **Logarithmic frontier message bound (`log_{|A|}`).** For `1 < |A|` and a nonempty set `W` of
+edge assignments, the base-`|A|` logarithm of the number of compressed frontier states across `P`
+is at most `|δ(P)| - ∑_i (|E_copy i ∩ δ(P)| - 1) - ∑_j (|E_add j ∩ δ(P)| - 1)`. -/
 theorem logb_ncard_state_le [Finite A] [Finite ιC] [Finite ιK] (hA : 1 < Nat.card A)
-    (P : Set V) (W : Set (E → A)) :
+    (P : Set V) (W : Set (E → A)) (hW : W.Nonempty) :
     Real.logb (Nat.card A) ((D.state P '' W).ncard : ℝ) ≤
       ((N.edgeCut P).ncard : ℝ) -
         ∑ i ∈ (toFinite (univ : Set ιC)).toFinset,
@@ -1049,14 +1133,13 @@ theorem logb_ncard_state_le [Finite A] [Finite ιC] [Finite ιK] (hA : 1 < Nat.c
       exact_mod_cast hex
     linarith
   rw [← hsum]
-  rcases Nat.eq_zero_or_pos (D.state P '' W).ncard with h0 | hpos
-  · rw [h0, Nat.cast_zero, Real.logb_zero]
-    positivity
-  · calc Real.logb (Nat.card A) ((D.state P '' W).ncard : ℝ)
-        ≤ Real.logb (Nat.card A) (((Nat.card A ^ D.compressedWidth P : ℕ) : ℝ)) :=
-          Real.logb_le_logb_of_le hb (by exact_mod_cast hpos) (by exact_mod_cast hcard)
-      _ = (D.compressedWidth P : ℝ) := by
-          rw [Nat.cast_pow, Real.logb_pow, Real.logb_self_eq_one hb, mul_one]
+  have hpos : 0 < (D.state P '' W).ncard :=
+    (Set.ncard_pos ((toFinite W).image _)).mpr (hW.image _)
+  calc Real.logb (Nat.card A) ((D.state P '' W).ncard : ℝ)
+      ≤ Real.logb (Nat.card A) (((Nat.card A ^ D.compressedWidth P : ℕ) : ℝ)) :=
+        Real.logb_le_logb_of_le hb (by exact_mod_cast hpos) (by exact_mod_cast hcard)
+    _ = (D.compressedWidth P : ℝ) := by
+        rw [Nat.cast_pow, Real.logb_pow, Real.logb_self_eq_one hb, mul_one]
 
 /-! ### Exact `ReadOnceNBP` and `Sweep` integration along a `Layout` -/
 
@@ -1248,21 +1331,6 @@ theorem unambiguous_branchingProgram [Finite V]
   obtain ⟨β, hβ, hδβ⟩ := D.exists_satisfies_of_isAcceptingPath π hδ
   rw [hγα t ht, hδβ t ht, D.satisfies_unique_of_isForest hfor hnonAdd x hα hβ]
 
-/-- At layer `t ≤ |V|`, the states visited by `D.branchingProgram π` on `N.accepted` number at most
-`|A| ^ D.compressedWidth (π.initial t)`. -/
-private theorem ncard_image_path_le [Finite V] [Finite A] [Finite ιC] [Finite ιK] {t : ℕ}
-    (ht : t ≤ Nat.card V) :
-    ((fun x => (D.branchingProgram π).path x t) '' N.accepted).ncard ≤
-      Nat.card A ^ D.compressedWidth (π.initial t) := by
-  have hsub : (fun x => (D.branchingProgram π).path x t) '' N.accepted ⊆
-      D.state (π.initial t) '' (univ : Set (E → A)) := by
-    rintro _ ⟨x, hx, rfl⟩
-    rw [← D.accepted_branchingProgram π] at hx
-    obtain ⟨α, -, hα⟩ := D.exists_satisfies_of_isAcceptingPath π
-      ((D.branchingProgram π).isAcceptingPath_path hx)
-    exact ⟨α, mem_univ α, (hα t (Nat.le_succ_of_le ht)).symm⟩
-  exact (ncard_le_ncard hsub (toFinite _)).trans (D.ncard_state_le (π.initial t) univ)
-
 /-- **Step-`t` edge count of `D.branchingProgram π`.** Because `D.state (π.initial (t + 1)) α` is
 uniquely determined by `D.cutMessage (π.initial t) α` and the incident wire values of `α` at the
 vertex processed at step `t`, step `t < |V|` has at most
@@ -1278,29 +1346,29 @@ private theorem ncard_edges_le [Finite V] [Finite ι] [Finite A] [Finite ιC] [F
   have hvP : v ∉ P := by simp [P, v, Layout.mem_initial]
   let f : (D.branchingProgram π).edges t →
       (D.CutSymbol P → A) × (↥(N.incidenceSet v) → A) × (↥(N.readAt v) → A) := fun e =>
-    let h := e.2
+    let h := e.property
     let x := h.choose
     let α := h.choose_spec.choose
     (D.cutMessage P α, (N.incidenceSet v).domRestrict α, (N.readAt v).domRestrict x)
   have hinj : Function.Injective f := by
     intro e₁ e₂ hfeq
-    have h₁ := e₁.2.choose_spec.choose_spec
-    have h₂ := e₂.2.choose_spec.choose_spec
-    set x₁ := e₁.2.choose
-    set α₁ := e₁.2.choose_spec.choose
-    set x₂ := e₂.2.choose
-    set α₂ := e₂.2.choose_spec.choose
+    have h₁ := e₁.property.choose_spec.choose_spec
+    have h₂ := e₂.property.choose_spec.choose_spec
+    set x₁ := e₁.property.choose
+    set α₁ := e₁.property.choose_spec.choose
+    set x₂ := e₂.property.choose
+    set α₂ := e₂.property.choose_spec.choose
     have hinc' : EqOn α₁ α₂ (N.incidenceSet v) :=
       domRestrict_eq_domRestrict_iff.mp (congrArg (Prod.fst ∘ Prod.snd) hfeq)
     have hread' : EqOn x₁ x₂ (N.readAt v) :=
       domRestrict_eq_domRestrict_iff.mp (congrArg (Prod.snd ∘ Prod.snd) hfeq)
     have hstP : D.state P α₁ = D.state P α₂ := D.state_eq_iff.mpr (congrArg Prod.fst hfeq)
-    have hm_eq : e₁.1.1 = e₂.1.1 := h₁.2.1.trans (hstP.trans h₂.2.1.symm)
-    have ha_eq : e₁.1.2.1 = e₂.1.2.1 := by
+    have hm_eq : e₁.val.1 = e₂.val.1 := h₁.2.1.trans (hstP.trans h₂.2.1.symm)
+    have ha_eq : e₁.val.2.1 = e₂.val.2.1 := by
       rw [← h₁.2.2.2, ← h₂.2.2.2]
       exact domRestrict_eq_domRestrict_iff.mpr (hread'.mono (N.revealedBy_succ_diff_subset π ht))
     -- `m'` at `π.initial (t + 1) = insert v P` is uniquely determined by `hstP` and `hinc'`.
-    have hm'_eq : e₁.1.2.2 = e₂.1.2.2 := by
+    have hm'_eq : e₁.val.2.2 = e₂.val.2.2 := by
       rw [h₁.2.2.1, h₂.2.2.1, π.initial_succ ht, D.state_eq_iff]
       funext s
       have hnonAdd {e : E} (heC : e ∈ N.edgeCut (insert v P)) (henotA : e ∉ D.allAddEdges) :
@@ -1338,14 +1406,14 @@ private theorem ncard_edges_last_le [Finite ι] [Finite A] :
     simp [ReadOnceNBP.newly, branchingProgram, Network.revealedBy, Network.read,
       π.initial_of_card_le le_rfl, compl_eq_univ_sdiff]
   let f : (D.branchingProgram π).edges (Nat.card V) →
-      ((D.branchingProgram π).newly (Nat.card V) → A) := fun e => e.1.2.1
+      ((D.branchingProgram π).newly (Nat.card V) → A) := fun e => e.val.2.1
   have hinj : Function.Injective f := by
     intro e₁ e₂ h
-    obtain ⟨x₁, α₁, -, hm₁, hm₁', _⟩ := e₁.2
-    obtain ⟨x₂, α₂, -, hm₂, hm₂', _⟩ := e₂.2
-    have h₁_eq : e₁.1.1 = e₂.1.1 :=
+    obtain ⟨x₁, α₁, -, hm₁, hm₁', _⟩ := e₁.property
+    obtain ⟨x₂, α₂, -, hm₂, hm₂', _⟩ := e₂.property
+    have h₁_eq : e₁.val.1 = e₂.val.1 :=
       (hm₁.trans (hempty _ le_rfl α₁)).trans (hm₂.trans (hempty _ le_rfl α₂)).symm
-    have h₂_eq : e₁.1.2.2 = e₂.1.2.2 :=
+    have h₂_eq : e₁.val.2.2 = e₂.val.2.2 :=
       (hm₁'.trans (hempty _ (Nat.le_succ _) α₁)).trans
         (hm₂'.trans (hempty _ (Nat.le_succ _) α₂)).symm
     exact Subtype.ext (Prod.ext h₁_eq (Prod.ext h h₂_eq))

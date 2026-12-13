@@ -61,6 +61,8 @@ or interior-point methods) is not formalized here.
 ## Main results
 
 * `Cslib.Complexity.LPFeasibility.mem_iff_exists_mulVec_le`: the matrix form of a system.
+* `Cslib.Complexity.LPFeasibility.mem_iff_exists_forall_sum_le`: a system is feasible over `ℚ`
+  iff it is feasible over any linearly ordered field.
 * `Cslib.Complexity.LPFeasibility.mem_of_check`,
   `Cslib.Complexity.LPFeasibility.notMem_of_certCheck`: soundness of the checks.
 * `Cslib.Complexity.LPFeasibility.computableInPolyTime_check`,
@@ -93,7 +95,7 @@ structure LinearInequality where
 
 /-- Signed-binary encoding of `LinearInequality`: a framed signed-binary list of coefficients
 (`encList encIntBin`) followed by the signed-binary bound (`encIntBin`), preserving the exact
-encoded words of `encPair (encList encIntBin) encIntBin`. -/
+encoded words of `encProd (encList encIntBin) encIntBin`. -/
 enc_structure encLinearInequality : LinearInequality where
   coeffs : (encList encIntBin), bound : encIntBin
 
@@ -113,10 +115,19 @@ abbrev encSystem : List LinearInequality ↪ List Bool :=
 
 /-- The constraint matrix of `C` with `n` columns, missing coefficients read as zero. -/
 @[expose] def matrix (C : List LinearInequality) (n : ℕ) : Matrix (Fin C.length) (Fin n) ℤ :=
-  of fun i j => C[i.1].coeffs.getD j 0
+  of fun i j => C[i.val].coeffs.getD j 0
 
 /-- The right-hand side of `C`. -/
-@[expose] def rhs (C : List LinearInequality) : Fin C.length → ℤ := fun i => C[i.1].bound
+@[expose] def rhs (C : List LinearInequality) : Fin C.length → ℤ := fun i => C[i.val].bound
+
+/-- The matrix inequality `matrix C n *ᵥ x ≤ rhs C` read row by row. -/
+private theorem mulVec_le_iff {K : Type*} [Ring K] [LE K]
+    {C : List LinearInequality} {n : ℕ} (x : Fin n → K) :
+    (matrix C n).map (Int.cast : ℤ → K) *ᵥ x ≤ (fun i => (rhs C i : K)) ↔
+      ∀ c ∈ C, ∑ j : Fin n, (c.coeffs.getD j 0 : K) * x j ≤ c.bound := by
+  simp only [Pi.le_def, mulVec, dotProduct, map_apply, matrix, of_apply, rhs,
+    List.forall_mem_iff_getElem]
+  exact ⟨fun h i hi => h ⟨i, hi⟩, fun h i => h i i.isLt⟩
 
 /-- **The matrix form.** When every row has at most `n` coefficients, `C` is feasible iff
 `matrix C n *ᵥ x ≤ rhs C` has a rational solution. -/
@@ -124,26 +135,18 @@ theorem mem_iff_exists_mulVec_le {C : List LinearInequality} {n : ℕ}
     (hn : ∀ c ∈ C, c.coeffs.length ≤ n) :
     C ∈ LPFeasibility ↔
       ∃ x : Fin n → ℚ, (matrix C n).map (Int.cast : ℤ → ℚ) *ᵥ x ≤ fun i => (rhs C i : ℚ) := by
+  have hsum {c} (hc : c ∈ C) (x : ℕ → ℚ) : ∑ j : Fin n, (c.coeffs.getD j 0 : ℚ) * x j =
+      ∑ j ∈ range c.coeffs.length, (c.coeffs.getD j 0 : ℚ) * x j :=
+    Fin.sum_eq_sum_range_of_eq_zero (hn c hc) (fun j => (c.coeffs.getD j 0 : ℚ) * x j)
+      fun j hj => by rw [List.getD_eq_default _ _ hj, Int.cast_zero, zero_mul]
+  simp only [mulVec_le_iff]
   constructor
   · rintro ⟨x, hx⟩
-    refine ⟨fun j => x j, fun i => ?_⟩
-    have h := hx _ (List.getElem_mem i.2)
-    simp only [mulVec, dotProduct, map_apply, matrix, of_apply, rhs]
-    rw [Fin.sum_eq_sum_range_of_eq_zero (hn _ (List.getElem_mem i.2))
-      (fun j => ((C[i.1].coeffs.getD j 0 : ℤ) : ℚ) * x j)
-      fun j hj => by rw [List.getD_eq_default _ _ hj, Int.cast_zero, zero_mul]]
-    exact h
+    exact ⟨fun j => x j, fun c hc => (hsum hc x).trans_le (hx c hc)⟩
   · rintro ⟨x, hx⟩
     refine ⟨fun j => if h : j < n then x ⟨j, h⟩ else 0, fun c hc => ?_⟩
-    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hc
-    have h := hx ⟨i, hi⟩
-    simp only [mulVec, dotProduct, map_apply, matrix, of_apply, rhs] at h
-    have h' : ∑ j : Fin n, ((C[i].coeffs.getD j 0 : ℤ) : ℚ) *
-        (if h : (j : ℕ) < n then x ⟨j, h⟩ else 0) ≤ C[i].bound := by
-      simpa only [Fin.is_lt, dite_true, Fin.eta] using h
-    rwa [Fin.sum_eq_sum_range_of_eq_zero (hn _ hc) (fun j => ((C[i].coeffs.getD j 0 : ℤ) : ℚ) *
-      if h : j < n then x ⟨j, h⟩ else 0)
-      fun j hj => by rw [List.getD_eq_default _ _ hj, Int.cast_zero, zero_mul]] at h'
+    rw [← hsum hc]
+    simpa only [Fin.is_lt, dite_true, Fin.eta] using hx c hc
 
 /-- A padded list dot product as a sum over the first list's length. -/
 private theorem dotProduct_eq_sum_range {R : Type*} [CommSemiring R] (a w : List R) :
@@ -157,25 +160,21 @@ private theorem dotProduct_eq_sum_range {R : Type*} [CommSemiring R] (a w : List
     decide (0 < d) &&
       C.all fun c => decide (ListMatrix.dotProduct c.coeffs.length c.coeffs w ≤ d * c.bound)
 
+/-- Clearing a positive integer denominator `d`: if `∑ j, a j * p j ≤ d * t` over the integers,
+then `p / d` satisfies `∑ j, a j * (p j / d) ≤ t` over the rationals. -/
+private theorem sum_mul_div_le {ι : Type*} (s : Finset ι) (a p : ι → ℤ) {d t : ℤ} (hd : 0 < d)
+    (h : ∑ j ∈ s, a j * p j ≤ d * t) : ∑ j ∈ s, (a j : ℚ) * (p j / d) ≤ t := by
+  simp only [mul_div_assoc', ← Finset.sum_div]
+  rw [div_le_iff₀ (by exact_mod_cast hd), mul_comm]
+  exact_mod_cast h
+
 /-- **Soundness of the `NP` check.** -/
 theorem mem_of_check {C : List LinearInequality} {d : ℤ} {w : List ℤ}
     (h : check (C, (d, w)) = true) : C ∈ LPFeasibility := by
   simp only [check, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
-  obtain ⟨hd, hc⟩ := h
-  have hdQ : (0 : ℚ) < d := by exact_mod_cast hd
-  refine ⟨fun j => (w.getD j 0 : ℚ) / d, fun c hcC => ?_⟩
-  have h1 := hc c hcC
-  rw [dotProduct_eq_sum_range] at h1
-  have key : (∑ j ∈ range c.coeffs.length, (c.coeffs.getD j 0 : ℚ) * ((w.getD j 0 : ℚ) / d)) * d =
-      ((∑ j ∈ range c.coeffs.length, c.coeffs.getD j 0 * w.getD j 0 : ℤ) : ℚ) := by
-    rw [Finset.sum_mul]
-    push_cast
-    exact Finset.sum_congr rfl fun j _ => by rw [mul_assoc, div_mul_cancel₀ _ hdQ.ne']
-  have h3 : ((∑ j ∈ range c.coeffs.length, c.coeffs.getD j 0 * w.getD j 0 : ℤ) : ℚ) ≤
-      c.bound * d := by
-    rw [mul_comm]
-    exact_mod_cast h1
-  exact le_of_mul_le_mul_right (key ▸ h3) hdQ
+  refine ⟨fun j => (w.getD j 0 : ℚ) / d, fun c hc => sum_mul_div_le _ _ _ h.1 ?_⟩
+  rw [← dotProduct_eq_sum_range]
+  exact h.2 c hc
 
 /-- The size bound of a basic solution, in the encoded length `L`. -/
 private theorem factorial_mul_pow_le {k l L B : ℕ} (hk : k ≤ 3 * L) (hl : l ≤ L + 1)
@@ -229,14 +228,34 @@ private theorem abs_matrix_le (C : List LinearInequality) (n : ℕ) (i : Fin C.l
     |matrix C n i j| ≤
       ((2 ^ (encSystem C).length : ℕ) : ℤ) := by
   simp only [matrix, of_apply]
-  by_cases hj : (j : ℕ) < C[i.1].coeffs.length
-  · exact abs_le_two_pow (List.getElem_mem i.2) (Or.inl (List.getD_mem 0 hj))
+  by_cases hj : (j : ℕ) < C[i.val].coeffs.length
+  · exact abs_le_two_pow (List.getElem_mem i.isLt) (Or.inl (List.getD_mem 0 hj))
   · rw [List.getD_eq_default _ _ (not_lt.1 hj), abs_zero]
     positivity
 
 private theorem abs_rhs_le (C : List LinearInequality) (i : Fin C.length) :
     |rhs C i| ≤ ((2 ^ (encSystem C).length : ℕ) : ℤ) :=
-  abs_le_two_pow (List.getElem_mem i.2) (Or.inr rfl)
+  abs_le_two_pow (List.getElem_mem i.isLt) (Or.inr rfl)
+
+/-- **Feasibility over any ordered field.** When every row has at most `n` coefficients, `C` has a
+rational solution iff it has a solution `x : Fin n → K` over a linearly ordered field `K`: a
+solution over `K` yields a rational one by the basic-solution bound
+`Matrix.exists_int_mulVec_le`. -/
+theorem mem_iff_exists_forall_sum_le {K : Type*} [Field K] [LinearOrder K]
+    [IsStrictOrderedRing K] {C : List LinearInequality} {n : ℕ}
+    (hn : ∀ c ∈ C, c.coeffs.length ≤ n) :
+    C ∈ LPFeasibility ↔
+      ∃ x : Fin n → K, ∀ c ∈ C, ∑ j : Fin n, (c.coeffs.getD j 0 : K) * x j ≤ c.bound := by
+  rw [mem_iff_exists_mulVec_le hn]
+  constructor
+  · rintro ⟨x, hx⟩
+    refine ⟨fun j => (x j : K), (mulVec_le_iff _).1 fun i => ?_⟩
+    simpa [mulVec, dotProduct] using (Rat.cast_le (K := K)).2 (hx i)
+  · rintro ⟨x, hx⟩
+    obtain ⟨d, p, hd, hAp, -, -⟩ :=
+      exists_int_mulVec_le (abs_matrix_le C n) (abs_rhs_le C) ((mulVec_le_iff x).2 hx)
+    refine ⟨fun j => (p j : ℚ) / d, fun i => ?_⟩
+    simpa only [mulVec, dotProduct, map_apply] using sum_mul_div_le _ _ _ hd (hAp i)
 
 /-- An integer of absolute value at most `2 ^ E` has an encoding of length at most `E + 2`. -/
 private theorem length_encIntBin_le {z : ℤ} {E : ℕ} (hz : |z| ≤ ((2 ^ E : ℕ) : ℤ)) :
@@ -265,7 +284,7 @@ private theorem eval_witnessPoly (L : ℕ) :
 /-- **Small witnesses.** A feasible system has a witness accepted by `check` of polynomial
 size, by `Matrix.exists_int_mulVec_le`. -/
 private theorem exists_check_of_mem {C : List LinearInequality} (hC : C ∈ LPFeasibility) :
-    ∃ w : ℤ × List ℤ, check (C, w) = true ∧ (encPair encIntBin (encList encIntBin) w).length ≤
+    ∃ w : ℤ × List ℤ, check (C, w) = true ∧ (encProd encIntBin (encList encIntBin) w).length ≤
       witnessPoly.eval (encSystem C).length := by
   set L := (encSystem C).length with hL
   have hrow : ∀ c ∈ C, c.coeffs.length ≤ L := fun c hc => length_le_encLength hc
@@ -294,7 +313,7 @@ private theorem exists_check_of_mem {C : List LinearInequality} (hC : C ∈ LPFe
     rwa [Fin.sum_eq_sum_range_of_eq_zero (hrow _ hc)
       (fun j => C[i].coeffs.getD j 0 * (List.ofFn p).getD j 0)
       fun j hj => by rw [List.getD_eq_default _ _ hj, zero_mul]] at h'
-  · rw [length_encPair, eval_witnessPoly]
+  · rw [length_encProd, eval_witnessPoly]
     dsimp only
     have h1 : (encIntBin d).length ≤ E + 2 :=
       length_encIntBin_le (by rw [abs_of_pos hd]; exact hdN.trans hNE)
@@ -314,13 +333,13 @@ private theorem sum_range_eq_of_vanish {M : Type*} [AddCommMonoid M] {k n : ℕ}
 /-- The padded dot product of `C.map f` with `q`, as a sum over the rows. -/
 private theorem dotProduct_map_eq_sum_fin (C : List LinearInequality) (f : LinearInequality → ℤ)
     (q : List ℤ) :
-    ListMatrix.dotProduct q.length (C.map f) q = ∑ i : Fin C.length, q.getD i 0 * f C[i.1] := by
+    ListMatrix.dotProduct q.length (C.map f) q = ∑ i : Fin C.length, q.getD i 0 * f C[i.val] := by
   rw [ListMatrix.dotProduct_eq_sum_map_range, List.sum_map_range_eq_sum_range]
-  have h1 : ∑ i : Fin C.length, q.getD i 0 * f C[i.1] =
+  have h1 : ∑ i : Fin C.length, q.getD i 0 * f C[i.val] =
       ∑ i ∈ range C.length, (C.map f).getD i 0 * q.getD i 0 := by
     rw [← Fin.sum_univ_eq_sum_range (fun i => (C.map f).getD i 0 * q.getD i 0)]
     refine Finset.sum_congr rfl fun i _ => ?_
-    rw [List.getD_eq_getElem (C.map f) 0 (by rw [List.length_map]; exact i.2), List.getElem_map,
+    rw [List.getD_eq_getElem (C.map f) 0 (by rw [List.length_map]; exact i.isLt), List.getElem_map,
       mul_comm]
   rw [h1]
   have hext : ∀ k, C.length ≤ k ∨ q.length ≤ k → (C.map f).getD k 0 * q.getD k 0 = 0 := by grind
@@ -357,7 +376,7 @@ theorem notMem_of_certCheck {C : List LinearInequality} {q : List ℤ}
     simp only [Pi.zero_apply]
     exact_mod_cast this
   · funext j
-    have hz : ∑ i : Fin C.length, q.getD i 0 * C[i.1].coeffs.getD j 0 = 0 := by
+    have hz : ∑ i : Fin C.length, q.getD i 0 * C[i.val].coeffs.getD j 0 = 0 := by
       rw [← dotProduct_map_eq_sum_fin C (fun c => c.coeffs.getD j 0) q]
       by_cases hj : ∃ c ∈ C, (j : ℕ) < c.coeffs.length
       · obtain ⟨c, hc, hjc⟩ := hj
@@ -371,7 +390,7 @@ theorem notMem_of_certCheck {C : List LinearInequality} {q : List ℤ}
         · rw [List.getD_eq_default _ _ (by simpa using not_lt.1 hk), zero_mul]
     simp only [vecMul, dotProduct, map_apply, matrix, of_apply, Pi.zero_apply]
     exact_mod_cast hz
-  · have hz : ∑ i : Fin C.length, q.getD i 0 * C[i.1].bound < 0 := by
+  · have hz : ∑ i : Fin C.length, q.getD i 0 * C[i.val].bound < 0 := by
       rw [← dotProduct_map_eq_sum_fin C LinearInequality.bound q]; exact hrhs
     simp only [dotProduct, rhs]
     exact_mod_cast hz
@@ -429,7 +448,7 @@ attribute [local fun_prop] listDotProduct_polyTime
 
 /-- The `NP` check is polynomial-time. -/
 theorem computableInPolyTime_check : ComputableInPolyTime check
-    (encPair encSystem (encPair encIntBin (encList encIntBin))) encBool := by
+    (encProd encSystem (encProd encIntBin (encList encIntBin))) encBool := by
   have h : check = fun x => decide (0 < x.2.1) &&
       x.1.all fun c =>
         decide (ListMatrix.dotProduct c.coeffs.length c.coeffs x.2.2 ≤ x.2.1 * c.bound) :=
@@ -439,7 +458,7 @@ theorem computableInPolyTime_check : ComputableInPolyTime check
 
 /-- The `coNP` check is polynomial-time. -/
 theorem computableInPolyTime_certCheck : ComputableInPolyTime certCheck
-    (encPair encSystem (encList encIntBin)) encBool := by
+    (encProd encSystem (encList encIntBin)) encBool := by
   have h : certCheck = fun x =>
       x.2.all (fun z => decide (0 ≤ z)) &&
         (x.1.all fun c => (List.range c.coeffs.length).all fun j =>

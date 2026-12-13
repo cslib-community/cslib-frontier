@@ -10,6 +10,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalCoordinateEvaluation
 import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalParameterEvaluation
 import CslibFrontier.Foundations.Algebra.Polynomial.BivariateSwap
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Modular evaluation of indexed coordinate candidates
@@ -40,9 +41,7 @@ theorem coordinateParameterDegreeBound_polyTime {α : Type} {enc : α ↪ List B
     {n d : α → ℕ} (hn : ComputableInPolyTime n enc encUnary)
     (hd : ComputableInPolyTime d enc encNat) :
     ComputableInPolyTime (fun w => coordinateParameterDegreeBound (n w) (d w)) enc encNat := by
-  have hell := binary_add' hd (.const 1)
-  exact binary_mul' (binary_pow' hell hn)
-    (binary_add' (.const 1) (binary_mul' (unary_to_binary.comp hn) hell))
+  polytime [coordinateParameterDegreeBound]
 
 /-- The binary coordinate characteristic norm exponent is computable in polynomial time
 from unary arity, binary pure-power exponent and the binary input norm exponent. -/
@@ -51,8 +50,7 @@ theorem parametricCoordinateCoeffNormExponent_polyTime {α : Type} {enc : α ↪
     (hell : ComputableInPolyTime ell enc encNat) (hb : ComputableInPolyTime b enc encNat) :
     ComputableInPolyTime (fun w => parametricCoordinateCoeffNormExponent (n w) (ell w) (b w))
       enc encNat :=
-  multiplicationMatrixCharpolyCoeffNormExponent_polyTime hn hell (.const 1) (.const 0)
-    (binary_add' (unary_to_binary.comp (binary_size.comp hell)) hb)
+  multiplicationMatrixCharpolyCoeffNormExponent_polyTime hn hell (.const 1) (.const 0) (by polytime)
 
 /-- Evaluate coefficient `j` in the deformation parameter at the coordinate value `t`. -/
 noncomputable def criticalCoordinateCandidateValue (p n d i j t : ℕ)
@@ -66,12 +64,12 @@ theorem criticalCoordinateCandidateValue_mem {α : Type} {enc : α ↪ List Bool
     (hp : ComputableInPolyTime p enc encNat) (hn : ComputableInPolyTime n enc encUnary)
     (hd : ComputableInPolyTime d enc encNat) (hi : ComputableInPolyTime i enc encNat)
     (hj : ComputableInPolyTime j enc encNat) (ht : ComputableInPolyTime t enc encNat)
-    (hv : value ∈ CountingFunction a (encPair enc (encList encNat)) encNat) :
+    (hv : value ∈ CountingFunction a (encProd enc (encList encNat)) encNat) :
     (fun w => criticalCoordinateCandidateValue (p w) (n w) (d w) (i w) (j w) (t w)
       (fun z => value (w, z))) ∈ CountingFunction (a + 11) enc encNat := by
   have hw := fst enc encNat
   have hsource := CountingFunction.preprocess hv
-    ((hw.comp (fst (encPair enc encNat) (encList encNat))).prod (snd _ _))
+    ((hw.comp (fst (encProd enc encNat) (encList encNat))).prod (snd _ _))
   have heval := criticalCoordinatePolynomialValue_mem (Decoder.pair E Decoder.nat)
     (hp.comp hw) (hn.comp hw) (hd.comp hw) (snd enc encNat) (hi.comp hw) (ht.comp hw) hsource
   have h := coefficientResidue_mem (a := a + 10)

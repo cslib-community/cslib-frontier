@@ -12,6 +12,7 @@ public import Mathlib.Algebra.Order.Floor.Div
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.List.Chain
 import CslibFrontier.Foundations.Data.List.FlatMapRange
+import CslibFrontier.Foundations.Data.List.NodupFlatMap
 import Mathlib.Algebra.BigOperators.Group.List.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.List.GetD
@@ -49,7 +50,8 @@ along `budgetTuples` (`sum_filter_weight_lt_eq`).
 * `Cslib.BudgetTuples.weight`: the weight of a tuple.
 * `Cslib.BudgetTuples.budgetTuples`: the tuples of weight below a budget, in lexicographic order.
 * `Cslib.BudgetTuples.budgetNext`: the successor of a tuple.
-* `Cslib.BudgetTuples.scanStep`, `Cslib.BudgetTuples.budgetNextScan`: the successor as a left scan.
+* `Cslib.BudgetTuples.ScanState`, `Cslib.BudgetTuples.scanStep`,
+  `Cslib.BudgetTuples.budgetNextScan`: the successor as a left scan.
 * `Cslib.BudgetTuples.ofList`: a listed tuple as a function of its coordinates.
 
 ## Main results
@@ -158,11 +160,9 @@ theorem nodup_budgetTuples (ws : List ℕ) (p : ℕ) : (budgetTuples ws p).Nodup
   induction ws generalizing p with
   | nil => by_cases hp : 0 < p <;> simp [hp]
   | cons w ws ih =>
-    rw [budgetTuples_cons, List.nodup_flatMap]
-    refine ⟨fun _ _ => (ih _).map List.cons_injective, List.nodup_range.imp fun hbb' x hx hy => ?_⟩
-    obtain ⟨_, -, rfl⟩ := List.mem_map.mp hx
-    obtain ⟨_, -, h⟩ := List.mem_map.mp hy
-    exact hbb' (List.cons.inj h).1.symm
+    rw [budgetTuples_cons]
+    exact List.nodup_flatMap_map List.nodup_range (fun _ => ih _)
+      (f := List.cons) fun _ _ _ _ h => List.cons.inj h
 
 /-! ### The successor walks the list -/
 
@@ -297,22 +297,35 @@ end Indexed
 
 /-! ### The successor as a left scan -/
 
-/-- One step of the left scan behind `budgetNext`, reading a weight and a coordinate `(w, b)`. The
-state holds the remaining budget, the number of remaining weights, the coordinates read so far,
-and the successor obtained by incrementing the deepest position read so far that has room. -/
-@[expose] def scanStep (s : ℕ × ℕ × List ℕ × Option (List ℕ)) (q : ℕ × ℕ) :
-    ℕ × ℕ × List ℕ × Option (List ℕ) :=
-  (s.1 - q.1 * q.2, s.2.1 - 1, s.2.2.1 ++ [q.2],
-    if q.1 * (q.2 + 1) < s.1 then some (s.2.2.1 ++ (q.2 + 1) :: List.replicate (s.2.1 - 1) 0)
-    else s.2.2.2)
+/-- The state of the left scan behind `budgetNext`. -/
+structure ScanState where
+  /-- The remaining budget. -/
+  budget : ℕ
+  /-- The number of remaining weights. -/
+  remaining : ℕ
+  /-- The coordinates read so far. -/
+  read : List ℕ
+  /-- The successor obtained by incrementing the deepest position read so far that has room. -/
+  best : Option (List ℕ)
+  deriving DecidableEq
+
+/-- One step of the left scan behind `budgetNext`, reading a weight and a coordinate `(w, b)`. -/
+@[expose] def scanStep (s : ScanState) (q : ℕ × ℕ) : ScanState :=
+  let (w, b) := q
+  { budget := s.budget - w * b
+    remaining := s.remaining - 1
+    read := s.read ++ [b]
+    best := if w * (b + 1) < s.budget then
+        some (s.read ++ (b + 1) :: List.replicate (s.remaining - 1) 0)
+      else s.best }
 
 /-- **The successor by a left scan**: the deepest position with room is incremented and the
 positions after it reset to zero. -/
 @[expose] def budgetNextScan (ws : List ℕ) (p : ℕ) (β : List ℕ) : Option (List ℕ) :=
-  ((ws.zip β).foldl scanStep (p, ws.length, [], none)).2.2.2
+  ((ws.zip β).foldl scanStep ⟨p, ws.length, [], none⟩).best
 
 private theorem foldl_scanStep (ws β : List ℕ) (r : ℕ) (pre : List ℕ) (best : Option (List ℕ)) :
-    ((ws.zip β).foldl scanStep (r, ws.length, pre, best)).2.2.2 =
+    ((ws.zip β).foldl scanStep ⟨r, ws.length, pre, best⟩).best =
       match budgetNext ws r β with
       | some t => some (pre ++ t)
       | none => best := by

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Probability.SmallBias
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.LinearAlgebra.Dimension.Constructions
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.LinearAlgebra.Dimension.Finite
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
@@ -75,9 +76,13 @@ theorem exists_abs_bias_eq_one_of_finrank_lt (G : σ → ι → Bool) (W : Submo
     simp only [Submodule.coe_sum, Submodule.coe_smul, Finset.sum_apply, Pi.smul_apply,
       Pi.sub_apply, Function.const_apply, smul_eq_mul, Submodule.coe_zero, Pi.zero_apply,
       w] at h
-    rw [parityOn_eq_sum, sum_filter, sum_filter, ← sub_eq_zero, ← sum_sub_distrib]
-    refine Eq.trans (sum_congr rfl fun i _ => ?_) h
-    cases g i <;> cases G s i <;> cases c i <;> rfl
+    rw [parityOn_eq_sum, ← sub_eq_zero, ← sum_sub_distrib]
+    calc
+      _ = ∑ i with g i = true, g i * (G s i - c i) :=
+        sum_congr rfl fun i hi => by
+          rw [show g i = (1 : Bool) from (mem_filter.mp hi).2, one_mul]
+      _ = 0 := (sum_filter_of_ne fun i _ hne => Bool.eq_true_of_not_eq_false fun hi =>
+        hne (by rw [show g i = (0 : Bool) from hi, zero_mul])).trans h
   rw [bias_uniformOfFintype_map]
   simp_rw [chi_eq_signVal_parityOn, hconst]
   rw [Finset.expect_const univ_nonempty]
@@ -175,9 +180,7 @@ theorem not_exists_linearMap_of_isSmallBias {k ℓ : ℕ} {G : (Fin k → Bool) 
   let e : Fin k → Fin k → Bool := fun j j' => if j = j' then 1 else 0
   let p : Fin ℓ → MvPolynomial (Fin k) Bool := fun i =>
     ∑ j, MvPolynomial.C (L (e j) i) * MvPolynomial.X j
-  have hdeg (i : Fin ℓ) : (p i).totalDegree ≤ 1 :=
-    MvPolynomial.totalDegree_finsetSum_le fun j _ =>
-      (MvPolynomial.totalDegree_mul _ _).trans (by simp [MvPolynomial.totalDegree_X])
+  have hdeg (i : Fin ℓ) : (p i).totalDegree ≤ 1 := by total_degree
   have hp (s : Fin k → Bool) (i : Fin ℓ) : MvPolynomial.eval s (p i) = L s i := by
     simp only [p, map_sum, map_mul, MvPolynomial.eval_C, MvPolynomial.eval_X,
       LinearMap.pi_apply_eq_sum_univ L s, Finset.sum_apply]

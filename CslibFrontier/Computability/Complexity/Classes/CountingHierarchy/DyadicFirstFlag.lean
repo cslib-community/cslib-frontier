@@ -144,18 +144,18 @@ The binary margin denominator, unary precision, binary endpoint, scale and all a
 are charged. This is a classifier certificate and assumes no integer sign-correctness property. -/
 theorem dyadicFirstFlagSign_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
     (D : Decoder enc) {N : α × ℕ → ℕ} {d B r : α → ℕ}
-    (hN : N ∈ CountingFunction a (encPair enc encNat) encNat)
+    (hN : N ∈ CountingFunction a (encProd enc encNat) encNat)
     (hd : ComputableInPolyTime d enc encNat) (hB : ComputableInPolyTime B enc encUnary)
     (hr : ComputableInPolyTime r enc encNat) :
     (fun x => dyadicFirstFlagSign (d x) (B x) (r x) (fun k => N (x, k))) ∈
       CountingFunction (a + 2) enc encIntBin := by
   have hd' : ComputableInPolyTime (fun p : α × ℕ => d p.1)
-      (encPair enc encNat) encNat := hd.comp (ComputableInPolyTime.fst _ _)
+      (encProd enc encNat) encNat := hd.comp (ComputableInPolyTime.fst _ _)
   have hs : ComputableInPolyTime (fun p : α × ℕ => 2 ^ B p.1)
-      (encPair enc encNat) encNat :=
+      (encProd enc encNat) encNat :=
     (ComputableInPolyTime.binary_two_pow.comp hB).comp (ComputableInPolyTime.fst _ _)
   have hu : ComputableInPolyTime (fun p : α × ℕ => (d p.1 - 1) * 2 ^ B p.1)
-      (encPair enc encNat) encNat := by fun_prop
+      (encProd enc encNat) encNat := by fun_prop
   have hmul := nat_mul (of_polyTime hd') hN
   have hlo := map (prod (of_polyTime hs) hmul) ComputableInPolyTime.binary_le
   have hhi := map (prod hmul (of_polyTime hu)) ComputableInPolyTime.binary_le

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.AlgebraicGeometry.Semialgebraic
 public import CslibFrontier.GameTheory.Strategic.Nash
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.MvPolynomial.Variables
 
@@ -84,13 +85,11 @@ theorem eval_deviationCostPoly {x : (Σ i, S i) → ℝ} {i : ι} (hx : ∑ b, x
   rw [← G.deviationCost_update_self p (q := Pi.single a 1) (by simpa [p, Sigma.curry] using hx.symm)
     a, deviationCost_def, deviationCostPoly, map_sum, sum_filter]
   refine sum_congr rfl fun s _ => ?_
-  rw [productWeight_def, ← mul_prod_erase univ _ (mem_univ i), update_self]
+  rw [productWeight_def,
+    prod_apply_update_of_mem (mem_univ i) (fun j (w : S j → ℝ) => w (s j))]
   by_cases hs : s i = a
   · subst hs
-    have hprod : ∏ j ∈ univ.erase i, update p i (Pi.single (s i) 1) j (s j) =
-        ∏ j ∈ univ.erase i, x ⟨j, s j⟩ :=
-      prod_congr rfl fun j hj => by rw [update_of_ne (ne_of_mem_erase hj)]; rfl
-    simp [hprod, mul_comm]
+    simp [p, Sigma.curry, mul_comm]
   · simp [hs]
 
 /-- `deviationCostPoly G i a` does not involve the coordinates of player `i`. -/
@@ -147,11 +146,6 @@ theorem blockDegree_of_mem_support_deviationCostPoly {i : ι} {a : S i} {m : (Σ
 private noncomputable def massPoly (i : ι) : MvPolynomial (Σ i, S i) ℝ :=
   ∑ a, X ⟨i, a⟩
 
-omit [Fintype ι] [DecidableEq ι] [∀ i, DecidableEq (S i)] in
-private theorem eval_massPoly (x : (Σ i, S i) → ℝ) (i : ι) : eval x (massPoly (S := S) i) =
-    ∑ a, x ⟨i, a⟩ := by
-  simp [massPoly]
-
 /-- The polynomials whose nonnegativity cuts out the mixed Nash equilibria: the coordinates, the
 two inequalities `∑ a, x⟨i, a⟩ ≥ 1` and `≤ 1`, and `deviationCostPoly - expectedCostPoly`. -/
 private noncomputable def nashPoly : (Σ i, S i) ⊕ ι ⊕ ι ⊕ (Σ i, S i) → MvPolynomial (Σ i, S i) ℝ
@@ -164,7 +158,7 @@ private theorem setOf_isMixedNash_eq_nashPoly :
     {x : (Σ i, S i) → ℝ | G.IsMixedNash (Sigma.curry x)} =
       {x | ∀ k, 0 ≤ eval x (G.nashPoly k)} := by
   ext x
-  simp only [Set.mem_ofPred_eq, Sum.forall, nashPoly, eval_X, map_sub, map_one, eval_massPoly,
+  simp only [Set.mem_ofPred_eq, Sum.forall, nashPoly, eval_X, map_sub, map_one, massPoly, eval_sum,
     sub_nonneg, eval_expectedCostPoly, Sigma.forall]
   refine ⟨fun ⟨hmix, hnash⟩ => ?_, fun ⟨hnn, hge, hle, hdev⟩ => ?_⟩
   · refine ⟨fun i => (hmix i).nonneg, fun i => (hmix i).sum_eq_one.ge,
@@ -218,6 +212,6 @@ theorem isSemialgebraic_setOf_isTotallyMixedNash :
     (IsSemialgebraic.iInter fun i => IsSemialgebraic.iInter fun a =>
       IsSemialgebraic.iInter fun b => IsSemialgebraic.setOf_eq _ _)
   · simpa using IsSemialgebraic.setOf_pos (X v)
-  · simpa [eval_massPoly] using IsSemialgebraic.setOf_eq (massPoly (S := S) i) 1
+  · simpa [massPoly] using IsSemialgebraic.setOf_eq (massPoly (S := S) i) 1
 
 end Cslib.GameTheory.CostGame

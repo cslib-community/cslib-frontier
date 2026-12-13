@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Attachment
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Structure
+import Mathlib.Data.List.Flatten
 
 /-!
 # Actual blossom arms ending at an external port
@@ -57,7 +58,7 @@ theorem inputArm_isWalk (hw : w.IsWalk) (j : Fin w.steps.length) (x : Occurrence
   change (Walk.edgesOf (w.steps.take (j.val + 1))).Nodup at hn
   rw [List.take_succ_eq_append_getElem j.isLt, Walk.edgesOf_append] at hn
   have hno : w.steps[j.val].1 ∉ (w.take j.val).edges := fun he =>
-    (List.nodup_append.mp hn).2.2 _ he _ (by simp [Walk.edgesOf]) rfl
+    List.disjoint_left.mp hn.disjoint he (by simp [Walk.edgesOf])
   have hnx : x ∉ (w.take j.val).edges := fun he => external_not_mem hx
     ((List.take_sublist j.val w.steps).flatMap (fun s => [s.1, s.2]) |>.subset he)
   exact ⟨(hw.take j.val).snoc hl.1 hc (boundary_ne_external hx hstep) hno hnx, rfl, by
@@ -199,8 +200,8 @@ theorem exists_valid_arm {f : OccurrenceLabeling F Bool} (hb : w.IsBlossom Table
       (mem_armCandidates x _).mpr ⟨k, hl.trans hac.symm, Or.inr rfl⟩, ?_⟩
     have hc : (⟨w.steps[j].2, ts[j]'(by have := hd.1; omega),
         decide (pivot ≤ j + 1)⟩ : Arc F).copy =
-        (w.steps[j].1.1, ts[j]'(by have := hd.1; omega)) :=
-      congrArg (fun i : Fin F.length => (i, ts[j]'(by have := hd.1; omega))) hl.symm
+        ⟨w.steps[j].1.1, ts[j]'(by have := hd.1; omega)⟩ :=
+      congrArg (fun i : Fin F.length => Copy.mk i (ts[j]'(by have := hd.1; omega))) hl.symm
     rw [← outputArm_flip (pivot := pivot) hb.1 hd h.supported k x f]
     exact hcuts (blossomDAG (w.drop (j + 1)) (ts.drop (j + 1)) (pivot - (j + 1))).copies
       (hc ▸ blossomDAG_copy_not_drop hb.1 hd (pivot - (j + 1)) j hj)

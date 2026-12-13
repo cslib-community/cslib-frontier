@@ -15,6 +15,7 @@ public import Mathlib.Data.Finset.SymmDiff
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Logics.Propositional.CNF.Eval
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Polynomial compilation of CNF parity tests over `𝔽₂`
@@ -322,13 +323,8 @@ theorem CNF.parityRowMonomials_add (φ : CNF V) (r₁ r₂ : Fin φ.length → B
   rw [hs]
   change #(symmDiff s₁ s₂) % 2 = 1 ↔
     (#s₁ % 2 = 1 ∧ ¬#s₂ % 2 = 1 ∨ #s₂ % 2 = 1 ∧ ¬#s₁ % 2 = 1)
-  have h1 := Finset.card_sdiff_add_card_inter s₁ s₂
-  have h2 := Finset.card_sdiff_add_card_inter s₂ s₁
-  rw [Finset.inter_comm] at h2
-  have hsd : #(symmDiff s₁ s₂) = #(s₁ \ s₂) + #(s₂ \ s₁) := by
-    rw [Finset.symmDiff_def]
-    exact Finset.card_union_of_disjoint disjoint_sdiff_sdiff
-  omega
+  rw [Finset.symmDiff_def]
+  finset_card
 
 /-- Every monomial in `φ.parityRowMonomials r` is supported on the variables of `φ`. -/
 theorem CNF.subset_vars_of_mem_parityRowMonomials {φ : CNF V} {r : Fin φ.length → Bool}
@@ -370,15 +366,10 @@ theorem CNF.card_parityRowMonomials_le {φ : CNF V} {k : ℕ}
       ≤ #( ({e : Fin φ.length | r e = true} : Finset (Fin φ.length)).biUnion
           fun e => (φ.get e).falsifyMonomials ) :=
         Finset.card_filter_le _ _
-    _ ≤ ∑ e ∈ {e : Fin φ.length | r e = true}, #(φ.get e).falsifyMonomials :=
-        Finset.card_biUnion_le
-    _ ≤ ∑ _e ∈ {e : Fin φ.length | r e = true}, 2 ^ k :=
-        Finset.sum_le_sum fun e _ =>
-          (Clause.card_falsifyMonomials_le (φ.get e)).trans
-            (Nat.pow_le_pow_right (by positivity) (hk _ (List.get_mem φ e)))
-    _ = weight r * 2 ^ k := by
-        rw [Finset.sum_const, smul_eq_mul]
-        rfl
+    _ ≤ weight r * 2 ^ k :=
+      Finset.card_biUnion_le_card_mul _ _ _ fun e _ =>
+        (Clause.card_falsifyMonomials_le (φ.get e)).trans
+          (Nat.pow_le_pow_right (by positivity) (hk _ (List.get_mem φ e)))
 
 /-- **Sparsity of a compiled test-list row** [OpenAI2026ETH, Lemma 6.2]. For any test list
 `γ : Fin P → Fin φ.length × Bool` on a `k`-CNF formula `φ`, `φ.parityRowMonomials (testRow γ)`
@@ -503,7 +494,7 @@ variable [Fintype V] [DecidableEq V]
 @[simp] theorem CNF.modelCountOn_univ (φ : CNF V) :
     φ.modelCountOn Finset.univ = #{σ : V → Bool | φ.eval σ = true} := by
   unfold CNF.modelCountOn
-  refine Finset.card_nbij' (fun σ v => σ ⟨v, Finset.mem_univ v⟩) (fun τ v => τ v.1)
+  refine Finset.card_nbij' (fun σ v => σ ⟨v, Finset.mem_univ v⟩) (fun τ v => τ v.val)
     (fun σ hσ => ?_) (fun τ hτ => ?_) (fun _ _ => rfl) (fun _ _ => rfl)
   · simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and, dite_true] at hσ ⊢
     exact hσ

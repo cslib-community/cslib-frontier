@@ -10,10 +10,13 @@ module
 public import CslibFrontier.Foundations.Combinatorics.Expander.Harmonic
 public import CslibFrontier.Foundations.Combinatorics.Expander.Lazy
 public import CslibFrontier.Foundations.Combinatorics.Expander.Walk
+public import CslibFrontier.Probability.MarkovChain.Conductance
 public import CslibFrontier.Probability.MarkovChain.HittingTime
 public import CslibFrontier.Probability.MarkovChain.Spectral
 public import Mathlib.Combinatorics.SimpleGraph.Metric
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 
 /-!
@@ -63,8 +66,11 @@ alone fails, so the hypothesis `|D| ≤ n` is kept.
   `Cslib.RotationMap.ten_mul_card_filter_walkAt_ne_le`: exercise 7.9(d).
 * `Cslib.RotationMap.isReversible_uniform_randomWalk`,
   `Cslib.RotationMap.stepOp_randomWalk`,
-  `Cslib.RotationMap.spectralContraction_randomWalk`: reversibility, transition-operator agreement,
-  and equality between `G.randomWalk.spectralContraction` and `G.spectralExpansion`.
+  `Cslib.RotationMap.spectralContraction_randomWalk`,
+  `Cslib.RotationMap.spectralGap_randomWalk`,
+  `Cslib.RotationMap.conductance_randomWalk`: reversibility, transition-operator agreement, and
+  identification of the Markov spectral contraction, spectral gap, and conductance with `λ(G)`,
+  `1 - λ₂(G)`, and `h(G) / |D|`.
 * `Cslib.RotationMap.distToStationary_randomWalk_le`,
   `Cslib.RotationMap.mixingTime_randomWalk_le`,
   `Cslib.RotationMap.mixingTime_lazy_randomWalk_le_of_edgeExpansion`: total-variation and
@@ -90,13 +96,17 @@ label. -/
 noncomputable def randomWalk : MarkovChain V where
   step x := (PMF.uniformOfFintype D).map (G.neighbor x)
 
+omit [Fintype V] [DecidableEq V] in
+/-- A step of the random walk is the image of a uniform edge label under the neighbor map. -/
+theorem randomWalk_apply_eq_map (x : V) :
+    G.randomWalk x = (PMF.uniformOfFintype D).map (G.neighbor x) := by rfl
+
 omit [Fintype V] in
 /-- The transition probabilities of the random walk are the edge multiplicities divided by the
 degree. -/
 theorem randomWalk_apply (x y : V) :
     G.randomWalk x y = G.edgeCount x y / Fintype.card D := by
-  change ((PMF.uniformOfFintype D).map (G.neighbor x)) y = _
-  rw [PMF.map_apply, tsum_fintype]
+  rw [randomWalk_apply_eq_map, PMF.map_apply, tsum_fintype]
   simp [PMF.uniformOfFintype_apply, ← sum_filter, div_eq_mul_inv, edgeCount_eq_card_filter,
     eq_comm]
 
@@ -250,17 +260,19 @@ theorem survival_randomWalk_mul_pow (t : V) :
     have hcount : #{k : Fin (T + 1) → D | ∀ i ≤ T + 1, G.walkAt (s, k) i ≠ t} =
         ∑ a, #{k : Fin T → D | ∀ i ≤ T, G.walkAt (G.neighbor s a, k) i ≠ t} := by
       rw [← card_sigma]
-      refine card_bij' (fun k _ => ⟨k 0, Fin.tail k⟩) (fun p _ => Fin.cons p.1 p.2)
-        (fun k hk => ?_) (fun p hp => ?_) (fun k _ => Fin.cons_self_tail k)
-        (fun p _ => by simp)
-      · simp only [mem_filter, mem_univ, true_and, mem_sigma] at hk ⊢
-        intro i hi
-        have := hk (i + 1) (Nat.succ_le_succ hi)
-        rwa [← Fin.cons_self_tail k, walkAt_cons_succ] at this
-      · simp only [mem_filter, mem_univ, true_and, mem_sigma] at hp ⊢
-        rintro (_ | i) hi
+      let e := (Fin.consEquiv fun _ : Fin (T + 1) => D).symm.trans
+        (Equiv.sigmaEquivProd D (Fin T → D)).symm
+      refine card_equiv e fun k => ?_
+      change k ∈ _ ↔ (⟨k 0, Fin.tail k⟩ : Σ _ : D, Fin T → D) ∈ _
+      simp only [mem_filter, mem_univ, true_and, mem_sigma]
+      constructor
+      · intro hk i hi
+        have h := hk (i + 1) (Nat.succ_le_succ hi)
+        rwa [← Fin.cons_self_tail k, walkAt_cons_succ] at h
+      · rintro hk (_ | i) hi
         · exact hs
-        · simpa only [walkAt_cons_succ] using hp i (Nat.le_of_succ_le_succ hi)
+        · rw [← Fin.cons_self_tail k, walkAt_cons_succ]
+          exact hk i (Nat.le_of_succ_le_succ hi)
     rw [hcount, Nat.cast_sum, G.sum_comp_neighbor s (fun y => (#{k : Fin T → D |
       ∀ i ≤ T, G.walkAt (y, k) i ≠ t} : ℝ≥0∞))]
     refine sum_congr rfl fun y _ => ?_
@@ -336,9 +348,7 @@ theorem isStationary_randomWalk_iff (hG : G.toSimpleGraph.Connected) (π : PMF V
           (Nat.cast_ne_zero.2 Fintype.card_ne_zero) (ENNReal.natCast_ne_top _)]
   set f : V → ℝ := fun x => (π x).toReal
   have hf : ∀ y, ∑ x, (G.edgeCount y x : ℝ) * f x = Fintype.card D * f y := fun y => by
-    have := congrArg ENNReal.toReal (hst y)
-    simpa [f, ENNReal.toReal_sum fun x _ => ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-      (π.apply_ne_top x), ENNReal.toReal_mul] using this
+    ennreal_to_real using hst y
   obtain ⟨u⟩ := hG.nonempty
   have hconst : ∀ x, π x = π u := fun x =>
     (ENNReal.toReal_eq_toReal_iff' (π.apply_ne_top x) (π.apply_ne_top u)).1
@@ -380,8 +390,6 @@ omit [Fintype V] [DecidableEq V] in
 theorem randomWalk_lazy : G.lazy.randomWalk = G.randomWalk.lazy := by
   classical
   ext x y
-  refine (ENNReal.toReal_eq_toReal_iff' ((G.lazy.randomWalk x).apply_ne_top y)
-    ((G.randomWalk.lazy x).apply_ne_top y)).mp ?_
   have hd : (0 : ℝ) < Fintype.card D := Nat.cast_pos.mpr Fintype.card_pos
   have hlhs : G.lazy.edgeCount x y = G.edgeCount x y + if y = x then Fintype.card D else 0 := by
     rw [edgeCount_eq_card_filter, edgeCount_eq_card_filter, card_filter, card_filter,
@@ -389,13 +397,9 @@ theorem randomWalk_lazy : G.lazy.randomWalk = G.randomWalk.lazy := by
     simp only [neighbor_lazy_inl, neighbor_lazy_inr]
     congr 1
     by_cases hxy : x = y <;> simp [hxy, eq_comm]
-  have hne1 : (2 : ℝ≥0∞)⁻¹ * G.randomWalk x y ≠ ⊤ :=
-    ENNReal.mul_ne_top (by simp) ((G.randomWalk x).apply_ne_top y)
   have hne2 : (if y = x then (2 : ℝ≥0∞)⁻¹ else 0) ≠ ⊤ := by split_ifs <;> simp
-  rw [G.lazy.randomWalk_apply, MarkovChain.lazy_apply, ENNReal.toReal_div, ENNReal.toReal_natCast,
-    ENNReal.toReal_natCast, Fintype.card_sum, Nat.cast_add, hlhs, Nat.cast_add,
-    ENNReal.toReal_add hne1 hne2, ENNReal.toReal_mul, G.randomWalk_apply, ENNReal.toReal_div,
-    ENNReal.toReal_natCast, ENNReal.toReal_natCast, ENNReal.toReal_inv, ENNReal.toReal_ofNat]
+  rw [G.lazy.randomWalk_apply, MarkovChain.lazy_apply, G.randomWalk_apply, Fintype.card_sum, hlhs]
+  ennreal_to_real
   split_ifs with hyx <;> simp <;> field_simp [hd.ne'] <;> ring
 
 omit [DecidableEq V] in
@@ -449,6 +453,83 @@ theorem mixingTime_randomWalk_le [Nonempty V] (hlam : G.spectralExpansion < 1)
   congr 2
   rw [hgap_eq, one_div (Fintype.card V : ℝ)⁻¹, inv_inv]
 
+omit [DecidableEq V] in
+/-- **Spectral gap of a regular random walk**: on at least two vertices,
+`γ(G.randomWalk, uniform) = 1 - λ₂(G)`. -/
+theorem spectralGap_randomWalk [Nontrivial V] :
+    G.randomWalk.spectralGap (PMF.uniformOfFintype V) = 1 - G.secondEigenvalue := by
+  have hunif (g : V → ℝ) :
+      ∑ v, (PMF.uniformOfFintype V v).toReal * g v = 𝔼 v, g v := by
+    simp [Fintype.expect_eq_sum_div_card, PMF.uniformOfFintype_apply, div_eq_inv_mul, mul_sum]
+  have hπ_nz : ∀ v : V, PMF.uniformOfFintype V v ≠ 0 := by
+    simp [PMF.uniformOfFintype_apply, ENNReal.natCast_ne_top]
+  have hdir (f : V → ℝ) :
+      G.randomWalk.dirichletForm (PMF.uniformOfFintype V) f =
+        (𝔼 v, f v ^ 2) - 𝔼 v, f v * G.walk f v := by
+    rw [(isReversible_uniform_randomWalk (G := G)).dirichletForm_eq_sub, stepOp_randomWalk,
+      hunif (fun v => f v ^ 2)]
+    simp_rw [mul_assoc, hunif (fun v => f v * G.walk f v)]
+  refine le_antisymm ?_ ?_
+  · have hle : G.secondEigenvalue ≤ 1 - G.randomWalk.spectralGap (PMF.uniformOfFintype V) := by
+      refine G.secondEigenvalue_le_iff.2 fun f hf => ?_
+      have hpoinc := G.randomWalk.spectralGap_mul_le_dirichletForm (PMF.uniformOfFintype V) f
+      rw [hunif f, hf] at hpoinc
+      simp only [sub_zero, hunif (fun v => f v ^ 2), hdir f] at hpoinc
+      linarith
+    linarith
+  · refine (le_spectralGap_iff hπ_nz).2 fun f hf => ?_
+    rw [hunif f] at hf
+    rw [hunif (fun v => f v ^ 2), hdir f]
+    linarith [G.expect_mul_walk_le_secondEigenvalue_mul hf]
+
+/-- **Conductance of a regular random walk**:
+`Φ_*(G.randomWalk, uniform) = h(G) / |D|`. -/
+theorem conductance_randomWalk [Nonempty V] :
+    G.randomWalk.conductance (PMF.uniformOfFintype V) = G.edgeExpansion / Fintype.card D := by
+  rcases subsingleton_or_nontrivial V with hV | hV
+  · rw [G.edgeExpansion_eq_zero_of_subsingleton, zero_div]
+    exact G.randomWalk.conductance_eq_zero_of_support_subsingleton
+      Set.subsingleton_of_subsingleton
+  have hcard : (0 : ℝ) < Fintype.card V := Nat.cast_pos.mpr Fintype.card_pos
+  have hD : (0 : ℝ) < Fintype.card D := Nat.cast_pos.mpr Fintype.card_pos
+  have hnt : (PMF.uniformOfFintype V).support.Nontrivial := by
+    obtain ⟨a, b, hab⟩ := exists_pair_ne V
+    exact ⟨a, by simp [PMF.uniformOfFintype_apply, ENNReal.natCast_ne_top],
+      b, by simp [PMF.uniformOfFintype_apply, ENNReal.natCast_ne_top], hab⟩
+  have hmass (A : Finset V) :
+      ∑ x ∈ A, (PMF.uniformOfFintype V x).toReal = (#A : ℝ) / Fintype.card V := by
+    simp [PMF.uniformOfFintype_apply, div_eq_mul_inv]
+  have hflow (A : Finset V) :
+      G.randomWalk.edgeFlow (PMF.uniformOfFintype V) A Aᶜ =
+        (#(G.interedges A Aᶜ) : ℝ) / (Fintype.card V * Fintype.card D) := by
+    rw [edgeFlow_eq_sum]
+    have hterm (u v : V) :
+        (PMF.uniformOfFintype V u).toReal * (G.randomWalk u v).toReal =
+          (G.edgeCount u v : ℝ) / (Fintype.card V * Fintype.card D) := by
+      rw [PMF.uniformOfFintype_apply, randomWalk_apply]
+      ennreal_to_real
+      ring
+    simp_rw [hterm, ← sum_div]
+    congr 1
+    exact_mod_cast G.sum_edgeCount_eq_card_interedges A Aᶜ
+  refine le_antisymm ?_ ?_
+  · rw [le_div_iff₀ hD]
+    refine G.le_edgeExpansion_iff.2 fun S hS => ?_
+    have hhalf : ∑ x ∈ S, (PMF.uniformOfFintype V x).toReal ≤ 1 / 2 := by
+      rw [hmass, div_le_iff₀ hcard]
+      cast_linarith only [hS]
+    have hmul := G.randomWalk.conductance_mul_le (PMF.uniformOfFintype V) hhalf
+    rw [hmass, hflow,
+      le_div_iff₀ (by positivity : (0 : ℝ) < Fintype.card V * Fintype.card D)] at hmul
+    refine le_of_eq_of_le ?_ hmul
+    field_simp [hcard.ne']
+  · refine (G.randomWalk.le_conductance_iff hnt).2 fun A _ hhalf => ?_
+    have h2 : 2 * #A ≤ Fintype.card V := by
+      rw [hmass, div_le_iff₀ hcard] at hhalf
+      exact_mod_cast (show (2 : ℝ) * #A ≤ Fintype.card V by linarith)
+    rw [hmass, hflow, div_mul_div_comm, mul_comm (Fintype.card D : ℝ)]
+    exact div_le_div_of_nonneg_right (G.edgeExpansion_mul_card_le h2) (by positivity)
+
 /-- **Cheeger mixing-time bound for the lazy random walk on a regular multigraph**:
 if `0 < h(G)`, then `G.randomWalk.lazy` mixes to within `ε` of uniform in at most
 `⌈(4 |D|² / h(G)²) ((1 / 2) log |V| + log(1 / (2 ε)))⌉₊` steps. -/
@@ -457,21 +538,15 @@ theorem mixingTime_lazy_randomWalk_le_of_edgeExpansion [Nontrivial V]
     G.randomWalk.lazy.mixingTime (PMF.uniformOfFintype V) ε ≤
       (⌈(4 * (Fintype.card D : ℝ) ^ 2 / G.edgeExpansion ^ 2) *
         ((1 / 2) * Real.log (Fintype.card V) + Real.log (1 / (2 * ε)))⌉₊ : ℕ) := by
-  rw [← randomWalk_lazy (G := G)]
+  have hcard : (0 : ℝ) < Fintype.card V := Nat.cast_pos.mpr Fintype.card_pos
   have hD : (0 : ℝ) < Fintype.card D := Nat.cast_pos.mpr Fintype.card_pos
-  have hgap_lb : G.edgeExpansion ^ 2 / (4 * (Fintype.card D : ℝ) ^ 2) ≤
-      1 - G.lazy.spectralExpansion := by
-    linarith [G.spectralExpansion_lazy_le_one_sub_edgeExpansion_sq_div]
-  have hpos_lb : 0 < G.edgeExpansion ^ 2 / (4 * (Fintype.card D : ℝ) ^ 2) := by positivity
-  have hlam : G.lazy.spectralExpansion < 1 := by linarith
-  refine (mixingTime_randomWalk_le (G := G.lazy) hlam hε).trans ?_
-  set L := (1 / 2) * Real.log (Fintype.card V) + Real.log (1 / (2 * ε))
-  by_cases hL : L ≤ 0
-  · rw [Nat.ceil_eq_zero.mpr (mul_nonpos_of_nonneg_of_nonpos (inv_nonneg.mpr (by linarith)) hL)]
-    exact zero_le
-  push Not at hL
-  exact ENat.natCast_le_natCast.mpr (Nat.ceil_mono (mul_le_mul_of_nonneg_right
-    ((inv_anti₀ hpos_lb hgap_lb).trans_eq (inv_div _ _)) hL.le))
+  have hΦ : 0 < G.randomWalk.conductance (PMF.uniformOfFintype V) := by
+    rw [conductance_randomWalk]
+    positivity
+  refine ((isReversible_uniform_randomWalk (G := G)).mixingTime_lazy_le_of_conductance_pos
+    (inv_pos.mpr hcard) (fun _ => by simp [PMF.uniformOfFintype_apply]) hΦ hε).trans_eq ?_
+  congr 2
+  rw [conductance_randomWalk, one_div (Fintype.card V : ℝ)⁻¹, inv_inv, div_pow, div_div_eq_mul_div]
 
 end SpectralMixing
 

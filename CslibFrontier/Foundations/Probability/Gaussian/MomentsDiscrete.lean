@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Probability.Gaussian.SmoothingParameter
 public import CslibFrontier.Foundations.Probability.IndependentSumNorm
 
 import CslibFrontier.Foundations.Probability.Gaussian.ShiftBounds
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.SmoothSeries
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Probability.ProbabilityMassFunction.Integrals
@@ -89,15 +90,10 @@ private theorem gaussianWeight_le_gaussianWeight_two_mul (s : ℝ) (x : E) :
     exact div_le_div_of_nonneg_left (by positivity) (sq_pos_of_ne_zero hs)
       (by rw [mul_pow]; linarith [sq_nonneg s])
 
-private theorem gaussianWeight_mul_exp_three_quarters (s : ℝ) (hs : 0 < s) (x : E) :
+private theorem gaussianWeight_mul_exp_three_quarters (s : ℝ) (x : E) :
     Real.exp (3 * Real.pi / 4 * (‖x‖ / s) ^ 2) * gaussianWeight s x =
       gaussianWeight (2 * s) x := by
-  unfold gaussianWeight
-  rw [← Real.exp_add]
-  congr 1
-  have hs0 : s ≠ 0 := hs.ne'
-  field_simp
-  ring
+  real_log [gaussianWeight]
 
 private theorem norm_mul_gaussianWeight_le (s : ℝ) (hs : 0 < s) (x : E) :
     ‖x‖ * gaussianWeight s x ≤ s * gaussianWeight (2 * s) x := by
@@ -106,7 +102,7 @@ private theorem norm_mul_gaussianWeight_le (s : ℝ) (hs : 0 < s) (x : E) :
     _ ≤ s * (Real.exp (3 * Real.pi / 4 * (‖x‖ / s) ^ 2) * gaussianWeight s x) := by
         have := (gaussianWeight_pos s x).le; have := hs.le
         gcongr; exact real_le_exp_three_quarters_pi_sq _
-    _ = s * gaussianWeight (2 * s) x := by rw [gaussianWeight_mul_exp_three_quarters s hs x]
+    _ = s * gaussianWeight (2 * s) x := by rw [gaussianWeight_mul_exp_three_quarters s x]
 
 private theorem norm_sq_mul_gaussianWeight_le (s : ℝ) (hs : 0 < s) (x : E) :
     ‖x‖ ^ 2 * gaussianWeight s x ≤ s ^ 2 * gaussianWeight (2 * s) x := by
@@ -115,7 +111,7 @@ private theorem norm_sq_mul_gaussianWeight_le (s : ℝ) (hs : 0 < s) (x : E) :
     _ ≤ s ^ 2 * (Real.exp (3 * Real.pi / 4 * (‖x‖ / s) ^ 2) * gaussianWeight s x) := by
         have := (gaussianWeight_pos s x).le; have := sq_nonneg s
         gcongr; exact sq_le_exp_three_quarters_pi_sq _
-    _ = s ^ 2 * gaussianWeight (2 * s) x := by rw [gaussianWeight_mul_exp_three_quarters s hs x]
+    _ = s ^ 2 * gaussianWeight (2 * s) x := by rw [gaussianWeight_mul_exp_three_quarters s x]
 
 private theorem gaussianWeight_sub_smul_le [NormedSpace ℝ E]
     (s : ℝ) (hs : 0 < s) (x u : E) {t : ℝ} (ht : |t| ≤ 1) :
@@ -231,7 +227,7 @@ private theorem integrable_of_summable_discreteGaussian [MeasurableSpace E] [Bor
 theorem memLp_sub_discreteGaussian [MeasurableSpace E] [BorelSpace E]
     (L : Submodule ℤ E) [DiscreteTopology L] (s : ℝ) (hs : 0 < s) (c : E) :
     MemLp (fun x : L ↦ (x : E) - c) 2 (discreteGaussian L s hs c).toMeasure := by
-  have hcont : Continuous (fun x : L ↦ (x : E) - c) := continuous_subtype_val.sub continuous_const
+  have hcont : Continuous (fun x : L ↦ (x : E) - c) := continuous_subtypeVal.sub continuous_const
   rw [memLp_two_iff_integrable_sq_norm hcont.measurable.aestronglyMeasurable]
   refine integrable_of_summable_discreteGaussian L s hs c ((hcont.norm).pow 2) ?_
   simpa only [Real.norm_of_nonneg (sq_nonneg _)] using
@@ -256,7 +252,7 @@ theorem integral_norm_sub_sq_discreteGaussian_eq_tsum [MeasurableSpace E] [Borel
   have hint :
       Integrable (fun x : L ↦ ‖(x : E) - c‖ ^ 2) (discreteGaussian L s hs c).toMeasure := by
     have hcont : Continuous (fun x : L ↦ (x : E) - c) :=
-      continuous_subtype_val.sub continuous_const
+      continuous_subtypeVal.sub continuous_const
     exact (memLp_two_iff_integrable_sq_norm hcont.measurable.aestronglyMeasurable).mp
       (memLp_sub_discreteGaussian L s hs c)
   simpa only [smul_eq_mul] using PMF.integral_eq_tsum (discreteGaussian L s hs c) _ hint

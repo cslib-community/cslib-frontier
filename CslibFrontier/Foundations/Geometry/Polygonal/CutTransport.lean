@@ -7,17 +7,15 @@ Authors: Erik Demaine, OpenAI
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Geometry.Polygonal.SegmentCuts
-import CslibFrontier.Foundations.Geometry.Polygonal.AttachmentParameters
-import CslibFrontier.Foundations.Geometry.Polygonal.CoordinateOrder
-import CslibFrontier.Foundations.Geometry.Polygonal.Germs
+public import CslibFrontier.Foundations.Geometry.Polygonal.Segment
+import CslibFrontier.Foundations.Geometry.Polygonal.Concatenate
+import CslibFrontier.Foundations.Geometry.Polygonal.AngleOrder
+import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import CslibFrontier.Foundations.Data.List.FlatMapPositions
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Convex.Basic
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -74,17 +72,15 @@ private theorem sourceSamples_ordered (p : Route) (S : Finset ℝ) (c : ℂ →�
       intro i j hij x hx y hy
       obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hx
       obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hy
-      have hstep : (i.val : ℝ) + 1 ≤ j.val := by exact_mod_cast hij
       dsimp [sourcePosition]
-      linarith [segmentCuts_dropLast_bounds hs, segmentCuts_dropLast_bounds ht]
+      cast_linarith [Fin.lt_def.1 hij,
+        segmentCuts_dropLast_bounds hs, segmentCuts_dropLast_bounds ht]
   · rintro x hx _ hy
     obtain ⟨i, _, ht⟩ := List.mem_flatMap.mp hx
     obtain ⟨t, hcut, rfl⟩ := List.mem_map.mp ht
     obtain rfl := List.mem_singleton.mp hy
-    have hi : i.val ≤ p.bends := by have := i.isLt; dsimp [Route.segments] at *; omega
-    have ht' := segmentCuts_dropLast_bounds hcut
     dsimp [sourcePosition]
-    cast_linarith [hi]
+    cast_linarith [show i.val < p.bends + 1 from i.isLt, segmentCuts_dropLast_bounds hcut]
 
 private theorem sourceBlock_length (p : Route) (S : Finset ℝ) (c : ℂ →ᵃ[ℝ] ℝ) (i : Fin p.segments) :
     1 ≤ (sourceBlock p S c i).length ∧ (sourceBlock p S c i).length ≤ S.card + 1 := by
@@ -399,19 +395,7 @@ private theorem mapAtCuts_atEnd (p : Route) (S : Finset ℝ) (c : ℂ →ᵃ[ℝ
   · intro he
     have hc : q.eval i t = q.endpoint b := by
       rw [parameterRoute_real p S c F i t, he, hend]
-    cases b
-    · have hz : q.eval 0 0 = q.endpoint false := by simp [Route.eval, Route.endpoint, Route.start]
-      have hp := hq.position_eq_of_eval_eq (parameterRoute_open p S c F) i 0 ht
-        (by constructor <;> norm_num) (hc.trans hz.symm)
-      simpa only [Route.AtEnd, Bool.false_eq_true, ↓reduceIte, Route.position,
-        Fin.val_zero, Nat.cast_zero, add_zero] using hp
-    · have hz : q.eval (Fin.last q.bends) 1 = q.endpoint true := by
-        simp [Route.eval, Route.endpoint, Route.finish, Route.segments]
-      have hp := hq.position_eq_of_eval_eq (parameterRoute_open p S c F) i (Fin.last q.bends) ht
-        (by constructor <;> norm_num) (hc.trans hz.symm)
-      simpa only [q, parameterRoute, Route.AtEnd, ↓reduceIte, Route.position, Fin.val_last,
-        Route.segments,
-        Nat.cast_add, Nat.cast_one] using hp
+    exact hq.atEnd_of_eval_eq_endpoint (parameterRoute_open p S c F) i ht b hc
 
 include hF in
 /-- Each indexed image piece comes from one strictly positive source parameter interval.

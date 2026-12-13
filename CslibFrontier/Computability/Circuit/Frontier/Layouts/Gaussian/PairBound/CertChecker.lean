@@ -13,9 +13,13 @@ public import CslibFrontier.Init
 # Exact fixed-point interval certificate checker for matched-pair Gaussian majorants
 
 This module defines the pure-integer fixed-point interval arithmetic (`Ival` at scale `10 ^ 8`),
-polynomial `arccos` majorant tables (`starQI`, `crossQI`), and balanced-tree stack-machine
-certificate verifier (`Prog`, `runProg`, `checkBox`) used to certify
-`pairCost u 0 ≤ 27735 / 100000` across the `6`-dimensional admissible Gram space. Splitting
+polynomial `arccos` majorant tables (`starQI`, `crossQI`), and a checker for subdivision proofs
+(`Step`, `runSteps`) used to certify
+`pairCost u 0 ≤ 27735 / 100000` across the `6`-dimensional admissible Gram space. A subdivision
+proof is a flat list of steps applied to a stack of open boxes, the preorder traversal of a
+subdivision tree. A planar step records only the choices that need a search (table indices and
+three multipliers to four decimal places); the checker computes the remaining witness parameters
+with integer square roots (`planarOfHint`) and validates them like any other witness. Splitting
 interval evaluations into short strict stages returning `Option` records pops intermediate WHNF
 reduction frames so kernel verification runs well within default recursion and heartbeat limits
 while avoiding analytic imports in the certificate shards.
@@ -32,15 +36,14 @@ while avoiding analytic imports in the certificate shards.
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.targetI`: fixed-point scale `10 ^ 8` and rational
   problem constants.
 * `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.forceNat`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.bindInt`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.forceInt`: strict kernel WHNF forcing barriers.
+* `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.bindInt`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.ible`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.iblt`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.intEq`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.natLt`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.natEq`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.imax`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.imin`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.cdiv`: strict `Int`/`Bool` arithmetic helpers.
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.cdiv`: `Int`/`Bool` arithmetic helpers.
 * `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.Ival`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.bindIval`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.ivConst`,
@@ -64,16 +67,12 @@ while avoiding analytic imports in the certificate shards.
   interval evaluators.
 * `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.BoxI`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.boxEq`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.bindBox`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.evalBox`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.rootBoxI`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.SubTree`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.lookupSub`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.SubTreeAll`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.PlanarStep`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.Step`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.Prog`: `6`-dimensional fixed-point boxes,
-  balanced lookup trees, certificate instructions, and balanced binary step trees.
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.PlanarRegion`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.ExpectationBound`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.PlanarStep`: `6`-dimensional fixed-point boxes
+  and planar witnesses.
 * `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.calcSchurRhsHi`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.clampBox`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.isEmptyBox`,
@@ -83,13 +82,28 @@ while avoiding analytic imports in the certificate shards.
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.chkShep`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.bound1dPt`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.bound1dIv`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.chkPlanar`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.stepOne`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.runProg`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.checkBox`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.Certified1`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.Certified2`: staged leaf checkers and
-  balanced-tree stack-machine verifier.
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.cubicCorrelation`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.chkPlanar`: staged leaf checkers.
+* `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.sqrtLoop`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.floorSqrt`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.ceilSqrt`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.ExpectationKind`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.expectationOfKind`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.planarOfHint`: planar witnesses computed
+  from the choices recorded in a step.
+* `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.Step`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.axisMid`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.splitStep`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.closeIf`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.stepBox`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.runSteps`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.Certified`: subdivision proofs and their
+  verifier.
+
+## Main results
+
+* `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.Certified.of_steps`: a subdivision proof
+  accepted by `runSteps` certifies its box.
 -/
 
 public section
@@ -124,43 +138,129 @@ namespace Cslib.Circuits.Frontier.Gaussian.PairBound.Cert
 @[expose] def forceNat {α : Type} (n : Nat) (k : Nat → α) : α :=
   Nat.casesOn n (k 0) (fun m => k (Nat.succ m))
 
-/-- Force an `Int` to a literal in kernel WHNF before continuing (`bindInt x k = k x`). -/
+/-- Negate a `Nat` to a canonical `Int` (`0 ↦ 0`, `m + 1 ↦ .negSucc m`). -/
+@[expose] def negNat (n : Nat) : Int :=
+  Nat.casesOn n (.ofNat 0) .negSucc
+
+/-- Helper for `intAdd` when `a` is nonnegative and `b` is negative. -/
+@[expose] def intAddPosNeg (m k : Nat) : Int :=
+  let j := Nat.add k 1
+  Bool.casesOn (Nat.ble j m)
+    (.negSucc (Nat.sub (Nat.sub j m) 1))
+    (.ofNat (Nat.sub m j))
+
+/-- Helper for `intAdd` when `a` is negative. -/
+@[expose] def intAddNeg (k : Nat) (b : Int) : Int :=
+  Int.casesOn b
+    (fun n =>
+      let j := Nat.add k 1
+      Bool.casesOn (Nat.ble j n)
+        (.negSucc (Nat.sub (Nat.sub j n) 1))
+        (.ofNat (Nat.sub n j)))
+    (fun j => .negSucc (Nat.add k (Nat.add j 1)))
+
+/-- Direct kernel-`Nat` integer addition with positive fast path and factored negative cases. -/
+@[expose] def intAdd (a b : Int) : Int :=
+  Int.casesOn a
+    (fun m => Int.casesOn b (fun n => .ofNat (Nat.add m n)) (fun k => intAddPosNeg m k))
+    (fun k => intAddNeg k b)
+
+/-- Helper for `intSub` when `a` is negative. -/
+@[expose] def intSubNeg (k : Nat) (b : Int) : Int :=
+  Int.casesOn b
+    (fun n => .negSucc (Nat.add k n))
+    (fun j => Bool.casesOn (Nat.ble k j)
+      (.negSucc (Nat.sub (Nat.sub k j) 1))
+      (.ofNat (Nat.sub j k)))
+
+/-- Direct kernel-`Nat` integer subtraction with nonnegative fast path and factored negative
+cases. -/
+@[expose] def intSub (a b : Int) : Int :=
+  Int.casesOn a
+    (fun m => Int.casesOn b
+      (fun n => Bool.casesOn (Nat.ble n m)
+        (.negSucc (Nat.sub (Nat.sub n m) 1))
+        (.ofNat (Nat.sub m n)))
+      (fun k => .ofNat (Nat.add m (Nat.add k 1))))
+    (fun k => intSubNeg k b)
+
+/-- Direct kernel-`Nat` integer negation. -/
+@[expose] def intNeg (a : Int) : Int :=
+  Int.casesOn a negNat (fun k => .ofNat (Nat.add k 1))
+
+/-- Direct kernel-`Nat` integer multiplication avoiding `Int.mul` indirection. -/
+@[expose] def intMul (a b : Int) : Int :=
+  Int.casesOn a
+    (fun m => Int.casesOn b
+      (fun n => .ofNat (Nat.mul m n))
+      (fun k => negNat (Nat.mul m (Nat.add k 1))))
+    (fun j => Int.casesOn b
+      (fun n => negNat (Nat.mul (Nat.add j 1) n))
+      (fun k => .ofNat (Nat.mul (Nat.add j 1) (Nat.add k 1))))
+
+/-- Pass an `Int` directly to its continuation (`bindInt x k = k x`), relying on kernel WHNF
+caching for shared subexpressions. -/
 @[expose] def bindInt {α : Type} (x : Int) (k : Int → α) : α :=
-  Int.casesOn x (fun n => forceNat n fun n' => k (.ofNat n'))
-    (fun n => forceNat n fun n' => k (.negSucc n'))
+  k x
 
-/-- Pure `Bool` order `a ≤ b` on `Int` without constructing propositional proof terms. -/
+/-- Ceiling division `⌈m / d⌉` for `m : Nat` and `d > 0` using only kernel `Nat` primitives. -/
+@[expose] def cdivNat (m d : Nat) : Nat :=
+  Nat.div (Nat.add m (Nat.sub d 1)) d
+
+/-- Floor division `⌊-m / d⌋` for `m : Nat` and `d > 0` using only kernel `Nat` primitives. -/
+@[expose] def fdivNeg (m d : Nat) : Int :=
+  Nat.casesOn m (.ofNat 0) (fun k => .negSucc (Nat.div k d))
+
+/-- Ceiling division `⌈-m / d⌉` for `m : Nat` and `d > 0` using only kernel `Nat` primitives. -/
+@[expose] def cdivNeg (m d : Nat) : Int :=
+  negNat (Nat.div m d)
+
+/-- Pure `Bool` order `a ≤ b` on `Int` via direct `Nat.ble` without `Int.sub`. -/
 @[expose] def ible (a b : Int) : Bool :=
-  Int.casesOn (Int.sub b a) (fun _ => true) (fun _ => false)
+  Int.casesOn a
+    (fun m => Int.casesOn b (fun n => Nat.ble m n) (fun _ => false))
+    (fun m => Int.casesOn b (fun _ => true) (fun n => Nat.ble n m))
 
-/-- Pure `Bool` strict order `a < b` on `Int` without constructing propositional proof terms. -/
+/-- Pure `Bool` strict order `a < b` on `Int` via direct `Nat.ble` without `Int.sub`. -/
 @[expose] def iblt (a b : Int) : Bool :=
-  Int.casesOn (Int.sub b a) (fun n => Nat.casesOn n false (fun _ => true)) (fun _ => false)
+  Int.casesOn a
+    (fun m => Int.casesOn b (fun n => Nat.ble (Nat.add m 1) n) (fun _ => false))
+    (fun m => Int.casesOn b (fun _ => true) (fun n => Nat.ble (Nat.add n 1) m))
 
-/-- Pure `Bool` equality on `Int` without constructing propositional proof terms. -/
+/-- Pure `Bool` equality on `Int` via direct `Nat.beq`. -/
 @[expose] def intEq (a b : Int) : Bool :=
-  ible a b && ible b a
+  Int.casesOn a
+    (fun m => Int.casesOn b (fun n => Nat.beq m n) (fun _ => false))
+    (fun m => Int.casesOn b (fun _ => false) (fun n => Nat.beq m n))
 
-/-- Pure `Bool` strict order on `Nat` via `iblt`. -/
-@[expose] def natLt (a b : Nat) : Bool :=
-  iblt (.ofNat a) (.ofNat b)
-
-/-- Pure `Bool` equality on `Nat` via `intEq`. -/
-@[expose] def natEq (a b : Nat) : Bool :=
-  intEq (.ofNat a) (.ofNat b)
-
-/-- Pure `Bool`-dispatched integer maximum without propositional proof terms. -/
+/-- Pure `Bool`-dispatched integer maximum without `ite` or `Decidable` terms. -/
 @[expose] def imax (a b : Int) : Int :=
-  if ible a b then b else a
+  Int.casesOn a
+    (fun m => Int.casesOn b
+      (fun n => Bool.casesOn (Nat.ble m n) (.ofNat m) (.ofNat n))
+      (fun _ => .ofNat m))
+    (fun k => Int.casesOn b
+      (fun n => .ofNat n)
+      (fun j => Bool.casesOn (Nat.ble j k) (.negSucc k) (.negSucc j)))
 
-/-- Pure `Bool`-dispatched integer minimum without propositional proof terms. -/
+/-- Pure `Bool`-dispatched integer minimum without `ite` or `Decidable` terms. -/
 @[expose] def imin (a b : Int) : Int :=
-  if ible a b then a else b
+  Int.casesOn a
+    (fun m => Int.casesOn b
+      (fun n => Bool.casesOn (Nat.ble m n) (.ofNat n) (.ofNat m))
+      (fun j => .negSucc j))
+    (fun k => Int.casesOn b
+      (fun _ => .negSucc k)
+      (fun j => Bool.casesOn (Nat.ble j k) (.negSucc j) (.negSucc k)))
 
-/-- Ceiling Euclidean division for `b > 0`: `(a + b - 1) / b`. -/
+/-- Ceiling Euclidean division for `b > 0`. For every integer divisor the result equals
+`(a + b - 1) / b`. -/
 @[expose] def cdiv (a b : Int) : Int :=
-  bindInt a fun a' => bindInt b fun b' =>
-  Int.ediv (Int.sub (Int.add a' b') 1) b'
+  Int.casesOn b
+    (fun d => Int.casesOn a
+      (fun m => .ofNat (cdivNat m d))
+      (fun km => cdivNeg (Nat.add km 1) d))
+    (fun n => Int.ediv (Int.sub (Int.add a (.negSucc n)) 1) (.negSucc n))
 
 /-- Closed real interval `[lo / 10 ^ 8, hi / 10 ^ 8]`. -/
 structure Ival where
@@ -170,10 +270,9 @@ structure Ival where
   hi : Int
   deriving DecidableEq, Repr
 
-/-- Force both endpoints of an `Ival` to literals in kernel WHNF (`bindIval v k = k v`). -/
+/-- Pass an `Ival` directly to its continuation (`bindIval v k = k v`). -/
 @[expose] def bindIval {α : Type} (v : Ival) (k : Ival → α) : α :=
-  Ival.casesOn v fun lo hi =>
-    bindInt lo fun lo' => bindInt hi fun hi' => k ⟨lo', hi'⟩
+  k v
 
 /-- Point interval `[n / 10 ^ 8, n / 10 ^ 8]`. -/
 @[expose] def ivConst (n : Int) : Ival := ⟨n, n⟩
@@ -181,74 +280,173 @@ structure Ival where
 /-- Verified enclosure `[piLoI / 10 ^ 8, piHiI / 10 ^ 8]` of `π`. -/
 @[expose] def ivPi : Ival := ⟨piLoI, piHiI⟩
 
+/-- Precomputed enclosure `ivScaleInt 2 ivPi` of `2π`. -/
+@[expose] def ivTwoPi : Ival := ⟨628318400, 628318600⟩
+
+/-- Precomputed enclosure `ivScaleInt 4 ivPi` of `4π`. -/
+@[expose] def ivFourPi : Ival := ⟨1256636800, 1256637200⟩
+
+/-- Precomputed enclosure `ivSq (ivDivPos (ivConst (2 * certScale)) ivPi)` of `(2 / π) ^ 2`. -/
+@[expose] def ivTwoOverPiSq : Ival := ⟨40528464, 40528491⟩
+
+/-- Precomputed enclosure `ivDivPos (ivConst (8 * certScale)) (ivScaleInt 3 ivPi)` of `8 / (3π)`. -/
+@[expose] def ivEightOverThreePi : Ival := ⟨84882626, 84882654⟩
+
 /-- Exact interval sum `a + b` at fixed-point scale `10 ^ 8`. -/
 @[expose] def ivAdd (a b : Ival) : Ival :=
-  Ival.casesOn a fun alo ahi => Ival.casesOn b fun blo bhi =>
-  ⟨Int.add alo blo, Int.add ahi bhi⟩
+  ⟨intAdd a.lo b.lo, intAdd a.hi b.hi⟩
 
 /-- Exact interval difference `a - b` at fixed-point scale `10 ^ 8`. -/
 @[expose] def ivSub (a b : Ival) : Ival :=
-  Ival.casesOn a fun alo ahi => Ival.casesOn b fun blo bhi =>
-  ⟨Int.sub alo bhi, Int.sub ahi blo⟩
+  ⟨intSub a.lo b.hi, intSub a.hi b.lo⟩
 
 /-- Exact interval negation `-a` at fixed-point scale `10 ^ 8`. -/
 @[expose] def ivNeg (a : Ival) : Ival :=
-  Ival.casesOn a fun alo ahi => ⟨Int.neg ahi, Int.neg alo⟩
+  ⟨intNeg a.hi, intNeg a.lo⟩
 
 /-- Pointwise interval maximum `max a b`. -/
 @[expose] def ivMax (a b : Ival) : Ival :=
-  Ival.casesOn a fun alo ahi => Ival.casesOn b fun blo bhi =>
-  ⟨imax alo blo, imax ahi bhi⟩
+  ⟨imax a.lo b.lo, imax a.hi b.hi⟩
+
+/-- Helper for `ivAbs` when `a.lo` is negative. -/
+@[expose] def ivAbsNeg (a0m : Nat) (ahi : Int) : Ival :=
+  Int.casesOn ahi
+    (fun a1 =>
+      let u := Nat.add a0m 1
+      ⟨.ofNat 0, .ofNat (Bool.casesOn (Nat.ble u a1) u a1)⟩)
+    (fun a1m => ⟨.ofNat (Nat.add a1m 1), .ofNat (Nat.add a0m 1)⟩)
 
 /-- Exact interval absolute value `|a|`. -/
 @[expose] def ivAbs (a : Ival) : Ival :=
-  Ival.casesOn a fun alo ahi =>
-  if ible 0 alo then ⟨alo, ahi⟩
-  else if ible ahi 0 then ⟨Int.neg ahi, Int.neg alo⟩
-  else ⟨0, imax (Int.neg alo) ahi⟩
+  Int.casesOn a.lo (fun _ => a) (fun a0m => ivAbsNeg a0m a.hi)
 
-/-- Outward-rounded interval product `a * b` at fixed-point scale `10 ^ 8`. -/
+/-- Helper for `ivMul` when `a ≥ 0` and `b.lo < 0`. -/
+@[expose] def ivMulPosNeg (a0 a1 b0m : Nat) (bhi : Int) : Ival :=
+  Int.casesOn bhi
+    (fun b1 =>
+      ⟨fdivNeg (Nat.mul a1 (Nat.add b0m 1)) 100000000,
+       .ofNat (Nat.div (Nat.add 99999999 (Nat.mul a1 b1)) 100000000)⟩)
+    (fun b1m =>
+      ⟨fdivNeg (Nat.mul a1 (Nat.add b0m 1)) 100000000,
+       cdivNeg (Nat.mul a0 (Nat.add b1m 1)) 100000000⟩)
+
+/-- Helper for `ivMul` when `a.lo < 0`. -/
+@[expose] def ivMulNeg (a0m : Nat) (ahi blo bhi : Int) : Ival :=
+  Int.casesOn ahi
+    (fun a1 => Int.casesOn blo
+      (fun _ => Int.casesOn bhi
+        (fun b1 =>
+          ⟨fdivNeg (Nat.mul (Nat.add a0m 1) b1) 100000000,
+           .ofNat (Nat.div (Nat.add 99999999 (Nat.mul a1 b1)) 100000000)⟩)
+        (fun _ => ⟨0, 0⟩))
+      (fun b0m => Int.casesOn bhi
+        (fun b1 =>
+          let u0 := Nat.add a0m 1
+          let v0 := Nat.add b0m 1
+          let n1 := Nat.mul u0 b1
+          let n2 := Nat.mul a1 v0
+          let p1 := Nat.mul u0 v0
+          let p2 := Nat.mul a1 b1
+          ⟨fdivNeg (Bool.casesOn (Nat.ble n1 n2) n1 n2) 100000000,
+           .ofNat (Nat.div (Nat.add 99999999 (Bool.casesOn (Nat.ble p1 p2) p1 p2)) 100000000)⟩)
+        (fun _ =>
+          let v0 := Nat.add b0m 1
+          ⟨fdivNeg (Nat.mul a1 v0) 100000000,
+           .ofNat (Nat.div (Nat.add 99999999 (Nat.mul (Nat.add a0m 1) v0)) 100000000)⟩)))
+    (fun a1m => Int.casesOn blo
+      (fun b0 => Int.casesOn bhi
+        (fun b1 =>
+          ⟨fdivNeg (Nat.mul (Nat.add a0m 1) b1) 100000000,
+           cdivNeg (Nat.mul (Nat.add a1m 1) b0) 100000000⟩)
+        (fun _ => ⟨0, 0⟩))
+      (fun b0m => Int.casesOn bhi
+        (fun b1 =>
+          let u0 := Nat.add a0m 1
+          ⟨fdivNeg (Nat.mul u0 b1) 100000000,
+           .ofNat (Nat.div (Nat.add 99999999 (Nat.mul u0 (Nat.add b0m 1))) 100000000)⟩)
+        (fun b1m =>
+          ⟨.ofNat (Nat.div (Nat.mul (Nat.add a1m 1) (Nat.add b1m 1)) 100000000),
+           .ofNat (Nat.div (Nat.add 99999999 (Nat.mul (Nat.add a0m 1) (Nat.add b0m 1)))
+             100000000)⟩)))
+
+/-- Outward-rounded interval product `a * b` at fixed-point scale `10 ^ 8` with nonnegative fast
+path and factored negative cases. -/
 @[expose] def ivMul (a b : Ival) : Ival :=
-  bindIval a fun a' => bindIval b fun b' =>
-  -- Fast-path nonnegative intervals (covers >85% of all multiplications in chkPlanar!):
-  if ible 0 a'.lo && ible 0 b'.lo then
-    ⟨Int.ediv (Int.mul a'.lo b'.lo) certScale, cdiv (Int.mul a'.hi b'.hi) certScale⟩
-  else
-    bindInt (Int.mul a'.lo b'.lo) fun p1 =>
-    bindInt (Int.mul a'.lo b'.hi) fun p2 =>
-    bindInt (Int.mul a'.hi b'.lo) fun p3 =>
-    bindInt (Int.mul a'.hi b'.hi) fun p4 =>
-    bindInt (imin p1 p2) fun m12 => bindInt (imin p3 p4) fun m34 =>
-    bindInt (imax p1 p2) fun x12 => bindInt (imax p3 p4) fun x34 =>
-    ⟨Int.ediv (imin m12 m34) certScale, cdiv (imax x12 x34) certScale⟩
+  Int.casesOn a.lo
+    (fun a0 => Int.casesOn a.hi
+      (fun a1 => Int.casesOn b.lo
+        (fun b0 => Int.casesOn b.hi
+          (fun b1 =>
+            ⟨.ofNat (Nat.div (Nat.mul a0 b0) 100000000),
+             .ofNat (Nat.div (Nat.add 99999999 (Nat.mul a1 b1)) 100000000)⟩)
+          (fun _ => ⟨0, 0⟩))
+        (fun b0m => ivMulPosNeg a0 a1 b0m b.hi))
+      (fun _ => ⟨0, 0⟩))
+    (fun a0m => ivMulNeg a0m a.hi b.lo b.hi)
+
+/-- Helper for `ivSq` when `a.lo < 0`. -/
+@[expose] def ivSqNeg (a0m : Nat) (ahi : Int) : Ival :=
+  Int.casesOn ahi
+    (fun a1 =>
+      let u := Nat.add a0m 1
+      Bool.casesOn (Nat.ble u a1)
+        ⟨.ofNat 0, .ofNat (Nat.div (Nat.add 99999999 (Nat.mul u u)) 100000000)⟩
+        ⟨.ofNat 0, .ofNat (Nat.div (Nat.add 99999999 (Nat.mul a1 a1)) 100000000)⟩)
+    (fun a1m =>
+      let u := Nat.add a1m 1
+      let v := Nat.add a0m 1
+      ⟨.ofNat (Nat.div (Nat.mul u u) 100000000),
+       .ofNat (Nat.div (Nat.add 99999999 (Nat.mul v v)) 100000000)⟩)
 
 /-- Outward-rounded interval square `a ^ 2` exploiting sign of `0` in `a`. -/
 @[expose] def ivSq (a : Ival) : Ival :=
-  bindIval a fun a' =>
-  if ible 0 a'.lo then
-    ⟨Int.ediv (Int.mul a'.lo a'.lo) certScale, cdiv (Int.mul a'.hi a'.hi) certScale⟩
-  else if ible a'.hi 0 then
-    ⟨Int.ediv (Int.mul a'.hi a'.hi) certScale, cdiv (Int.mul a'.lo a'.lo) certScale⟩
-  else
-    bindInt (imax (Int.neg a'.lo) a'.hi) fun mx =>
-    ⟨0, cdiv (Int.mul mx mx) certScale⟩
+  Int.casesOn a.lo
+    (fun a0 => Int.casesOn a.hi
+      (fun a1 =>
+        ⟨.ofNat (Nat.div (Nat.mul a0 a0) 100000000),
+         .ofNat (Nat.div (Nat.add 99999999 (Nat.mul a1 a1)) 100000000)⟩)
+      (fun _ => ⟨0, 0⟩))
+    (fun a0m => ivSqNeg a0m a.hi)
 
 /-- Outward-rounded interval quotient `a / b` when `0 < b.lo`. -/
 @[expose] def ivDivPos (a b : Ival) : Ival :=
-  bindIval a fun a' => bindIval b fun b' =>
-  let loDen := if ible 0 a'.lo then b'.hi else b'.lo
-  let hiDen := if ible 0 a'.hi then b'.lo else b'.hi
-  ⟨Int.ediv (Int.mul a'.lo certScale) loDen, cdiv (Int.mul a'.hi certScale) hiDen⟩
+  Int.casesOn b.lo
+    (fun b0 => Int.casesOn b.hi
+      (fun b1 =>
+        ⟨Int.casesOn a.lo
+           (fun a0 => .ofNat (Nat.div (Nat.mul 100000000 a0) b1))
+           (fun a0m => fdivNeg (Nat.mul 100000000 (Nat.add a0m 1)) b0),
+         Int.casesOn a.hi
+           (fun a1 => .ofNat (cdivNat (Nat.mul 100000000 a1) b0))
+           (fun a1m => cdivNeg (Nat.mul 100000000 (Nat.add a1m 1)) b1)⟩)
+      (fun _ => ⟨0, 0⟩))
+    (fun _ => ⟨0, 0⟩)
+
+/-- Helper for `ivScaleInt` when `k < 0`. -/
+@[expose] def ivScaleIntNeg (km : Nat) (a : Ival) : Ival :=
+  let m := Nat.add km 1
+  ⟨Int.casesOn a.hi (fun a1 => negNat (Nat.mul m a1))
+     (fun a1m => .ofNat (Nat.mul m (Nat.add a1m 1))),
+   Int.casesOn a.lo (fun a0 => negNat (Nat.mul m a0))
+     (fun a0m => .ofNat (Nat.mul m (Nat.add a0m 1)))⟩
 
 /-- Exact multiplication of an interval `a` by an integer scalar `k`. -/
 @[expose] def ivScaleInt (k : Int) (a : Ival) : Ival :=
-  Ival.casesOn a fun alo ahi =>
-  if ible 0 k then ⟨Int.mul k alo, Int.mul k ahi⟩ else ⟨Int.mul k ahi, Int.mul k alo⟩
+  Int.casesOn k
+    (fun m =>
+      ⟨Int.casesOn a.lo (fun a0 => .ofNat (Nat.mul m a0))
+         (fun a0m => negNat (Nat.mul m (Nat.add a0m 1))),
+       Int.casesOn a.hi (fun a1 => .ofNat (Nat.mul m a1))
+         (fun a1m => negNat (Nat.mul m (Nat.add a1m 1)))⟩)
+    (fun km => ivScaleIntNeg km a)
 
 /-- Outward-rounded division of an interval `a` by a positive integer `k`. -/
 @[expose] def ivDivInt (a : Ival) (k : Int) : Ival :=
-  Ival.casesOn a fun alo ahi =>
-  ⟨Int.ediv alo k, cdiv ahi k⟩
+  Int.casesOn k
+    (fun d =>
+      ⟨Int.casesOn a.lo (fun a0 => .ofNat (Nat.div a0 d)) (fun a0m => .negSucc (Nat.div a0m d)),
+       Int.casesOn a.hi (fun a1 => .ofNat (cdivNat a1 d)) (fun a1m => cdivNeg (Nat.add a1m 1) d)⟩)
+    (fun _ => ⟨0, 0⟩)
 
 /-- Coefficients of a concave quadratic upper bound
 `c0 / S - (c1 / S) * (r - r0 / S) - (c2 / S) * (r - r0 / S) ^ 2` valid on `[rmin / S, 1]`. -/
@@ -344,48 +542,55 @@ structure BoxI where
     intEq r0 r0' && intEq r1 r1' && intEq o10 o10' && intEq o11 o11' &&
     intEq o20 o20' && intEq o21 o21' && intEq t0 t0' && intEq t1 t1'
 
-/-- Balanced binary search tree of indexed sub-boxes for `O(log N)` WHNF lookup. -/
-inductive SubTree
-  | empty
-  | leaf (k : Nat) (b : BoxI)
-  | node (mid : Nat) (left right : SubTree)
-  deriving Repr
+/-- Force an `Int` to a literal in kernel WHNF before continuing (`forceInt x k = k x`). -/
+@[expose] def forceInt {α : Type} (x : Int) (k : Int → α) : α :=
+  Int.casesOn x
+    (fun n => forceNat n fun n' => k (.ofNat n'))
+    (fun n => forceNat n fun n' => k (.negSucc n'))
 
-/-- Lookup sub-box `idx` in a `SubTree` in `O(log N)` pure `Bool` comparisons. -/
-@[expose] def lookupSub : SubTree → Nat → Option BoxI
-  | .empty, _ => none
-  | .leaf k b, idx => if natEq idx k then some b else none
-  | .node mid l r, idx => if natLt idx mid then lookupSub l idx else lookupSub r idx
-
-/-- Conjunction of `P` over all leaf boxes stored in a `SubTree`. -/
-@[expose] def SubTreeAll (P : BoxI → Prop) : SubTree → Prop
-  | .empty => True
-  | .leaf _ b => P b
-  | .node _ l r => SubTreeAll P l ∧ SubTreeAll P r
-
-/-- Force all `12` coordinates of a `BoxI` to literals in kernel WHNF (`bindBox b k = k b`). -/
-@[expose] def bindBox {α : Type} (b : BoxI) (k : BoxI → α) : α :=
-  BoxI.casesOn b fun a0 a1 b0 b1 r0 r1 o10 o11 o20 o21 t0 t1 =>
-    bindInt a0 fun a0' => bindInt a1 fun a1' =>
-    bindInt b0 fun b0' => bindInt b1 fun b1' =>
-    bindInt r0 fun r0' => bindInt r1 fun r1' =>
-    bindInt o10 fun o10' => bindInt o11 fun o11' =>
-    bindInt o20 fun o20' => bindInt o21 fun o21' =>
-    bindInt t0 fun t0' => bindInt t1 fun t1' =>
-    k ⟨a0', a1', b0', b1', r0', r1', o10', o11', o20', o21', t0', t1'⟩
-
-/-- Force all `12` coordinates of `b` and wrap in `some`, popping `bindBox` stack frames. -/
+/-- Force all `12` coordinates of `b` to literals and wrap in `some`, popping WHNF stack frames. -/
 @[expose] def evalBox (b : BoxI) : Option BoxI :=
-  bindBox b some
+  BoxI.casesOn b fun a0 a1 b0 b1 r0 r1 o10 o11 o20 o21 t0 t1 =>
+    forceInt a0 fun a0' => forceInt a1 fun a1' =>
+    forceInt b0 fun b0' => forceInt b1 fun b1' =>
+    forceInt r0 fun r0' => forceInt r1 fun r1' =>
+    forceInt o10 fun o10' => forceInt o11 fun o11' =>
+    forceInt o20 fun o20' => forceInt o21 fun o21' =>
+    forceInt t0 fun t0' => forceInt t1 fun t1' =>
+    some ⟨a0', a1', b0', b1', r0', r1', o10', o11', o20', o21', t0', t1'⟩
 
 /-- Root `6`-dimensional box covering the entire symmetry-reduced hard Gram domain. -/
 @[expose] def rootBoxI : BoxI :=
   ⟨sminI, certScale, sminI, certScale, cminI, certScale, 0, maxoI, 0, maxoI, -maxoI, maxoI⟩
 
+/-- The planar volume bound used by a certificate leaf. -/
+inductive PlanarRegion
+  /-- Use the exterior volume bound. -/
+  | exterior
+  /-- Use the interior volume bound, with an upper bound on `1 / √(det K)`. -/
+  | interior (invSdetK : Int)
+  deriving DecidableEq, Repr
+
+/-- A bound for the correlated planar Gaussian expectation factor. Only the cubic correlation
+bound needs an enclosure of the absolute correlation. All parameters use `certScale`. -/
+inductive ExpectationBound
+  /-- Use the universal upper bound of one from Cauchy–Schwarz. -/
+  | unit
+  /-- Check the upper bound against a determinant lower bound. -/
+  | determinant (hi : Int)
+  /-- Check the upper bound on a certified interval for the absolute correlation. -/
+  | correlation (hi rhoLo rhoHi : Int)
+  deriving DecidableEq, Repr
+
+/-- The proposed fixed-point upper bound on the planar expectation factor. -/
+@[expose] def ExpectationBound.upper : ExpectationBound → Int
+  | .unit => certScale
+  | .determinant hi | .correlation hi _ _ => hi
+
 /-- Witness parameters for a planar-volume leaf (`volume_planarRectSet_le_out` or `_in`). -/
 structure PlanarStep where
-  /-- Whether to use the interior (`true`) or exterior (`false`) planar volume bound. -/
-  isIn : Bool
+  /-- The chosen planar volume bound and its region-specific witness. -/
+  region : PlanarRegion
   /-- Index in `starQI` for `sab`. -/
   ia : Nat
   /-- Index in `starQI` for `scd`. -/
@@ -398,8 +603,6 @@ structure PlanarStep where
   ic2 : Nat
   /-- Index in `crossQI` for `sbc`. -/
   ic3 : Nat
-  /-- Mode (`0`, `1`, or `2`) for bounding the planar Gaussian expectation factor `cex`. -/
-  cexMode : Nat
   /-- Nonnegative Lagrange multiplier for positive-sign Schur penalty. -/
   lam : Int
   /-- Nonnegative Lagrange multiplier for negative-sign Schur penalty. -/
@@ -412,32 +615,8 @@ structure PlanarStep where
   shi : Int
   /-- Midpoint expansion parameter `sm` for `D ^ (-3 / 2)`. -/
   sm : Int
-  /-- Certified upper bound `cex` on the planar Gaussian factor. -/
-  cex : Int
-  /-- Certified lower bound on `|ρ|` in `cexMode = 2`. -/
-  rhoLo : Int
-  /-- Certified upper bound on `|ρ|` in `cexMode = 2`. -/
-  rhoHi : Int
-  /-- Certified lower bound on `(det K) ^ (-1 / 2)` when `isIn = true`. -/
-  invSdetK : Int
-  deriving DecidableEq, Repr
-
-/-- Certificate stack-machine instruction. -/
-inductive Step
-  | clamp
-  | split (d : Nat) (m : Int)
-  | empty
-  | schur (sigPos : Bool)
-  | gram
-  | shep (mode ia ib ic0 ic1 ic2 ic3 : Nat)
-  | planar (p : PlanarStep)
-  | subbox (idx : Nat)
-  deriving DecidableEq, Repr
-
-/-- Balanced binary tree of certificate instructions (`O(log N)` recursion depth). -/
-inductive Prog
-  | step (s : Step)
-  | seq (p1 p2 : Prog)
+  /-- The bound on the planar expectation factor and its supporting witness. -/
+  expectation : ExpectationBound
   deriving DecidableEq, Repr
 
 /-- Validated first stage of `calcSchurRhsHi`. -/
@@ -608,7 +787,8 @@ structure ClampS3 where
             | none => some cs2.b
             | some cs3 => clampStep4 b1 cs2 cs3
 
-/-- Bisect box `b` along coordinate axis `d ∈ {0, .., 5}` at split point `m`. -/
+/-- Split `b` at `m` along axis `d`. Indices 0 through 4 select `a`, `b`, `r`, `o₁`, and `o₂`.
+Every index at least 5 selects `τ`. -/
 @[expose] def splitBox (b : BoxI) (d : Nat) (m : Int) : BoxI × BoxI :=
   match d with
   | 0 => ({ b with a1 := m }, { b with a0 := m })
@@ -748,23 +928,46 @@ structure ShepPre where
         | 11 => some (4 * (sp.vaHi + sp.vbHi + sp.vc3))
         | _ => none
       match lhsOpt with
-      | some lhs => ible (ivDivPos (ivConst lhs) (ivScaleInt 4 ivPi)).hi targetI
+      | some lhs => ible (ivDivPos (ivConst lhs) ivFourPi).hi targetI
       | none => false
   | _, _, _, _, _, _ => false
 
+/-- Nonnegative-radius core of `bound1dPt` operating directly on `|sl|` and `dmaxHi` as `Nat`. -/
+@[expose] def bound1dNat (absSl : Nat) (curvLo : Int) (d : Nat) : Int :=
+  let linHi : Nat := Nat.div (Nat.add 99999999 (Nat.mul absSl d)) 100000000
+  Int.casesOn curvLo
+    (fun c => Nat.casesOn c (.ofNat linHi) fun c' =>
+      let sqHi : Nat := Nat.div (Nat.add 99999999 (Nat.mul absSl absSl)) 100000000
+      let vertHi : Nat := cdivNat (Nat.mul 100000000 sqHi) (Nat.mul 4 (Nat.succ c'))
+      .ofNat (Bool.casesOn (Nat.ble linHi vertHi) vertHi linHi))
+    (fun ck =>
+      let dSqHi : Nat := Nat.div (Nat.add 99999999 (Nat.mul d d)) 100000000
+      let curvHi : Nat := Nat.div (Nat.add 99999999 (Nat.mul (Nat.add ck 1) dSqHi)) 100000000
+      .ofNat (Nat.add linHi curvHi))
+
 /-- Maximize `sl * δ - curvLo * δ ^ 2` over `|δ| ≤ dmaxHi` for fixed integer slope `sl`. -/
 @[expose] def bound1dPt (sl curvLo dmaxHi : Int) : Int :=
-  bindInt (Int.natAbs sl) fun absSl =>
-  bindInt (ivMul (ivConst absSl) (ivConst dmaxHi)).hi fun linHi =>
-  if ible curvLo 0 then
-    linHi + (ivMul (ivConst (-curvLo)) (ivSq (ivConst dmaxHi))).hi
-  else
-    bindInt (ivDivPos (ivSq (ivConst absSl)) (ivScaleInt 4 (ivConst curvLo))).hi fun vertHi =>
-    imin linHi vertHi
+  Int.casesOn dmaxHi
+    (fun d => bound1dNat (Int.natAbs sl) curvLo d)
+    (fun _ =>
+      bindInt (Int.natAbs sl) fun absSl =>
+      bindInt (ivMul (ivConst absSl) (ivConst dmaxHi)).hi fun linHi =>
+      if ible curvLo 0 then
+        linHi + (ivMul (ivConst (-curvLo)) (ivSq (ivConst dmaxHi))).hi
+      else
+        bindInt (ivDivPos (ivSq (ivConst absSl)) (ivScaleInt 4 (ivConst curvLo))).hi fun vertHi =>
+        imin linHi vertHi)
 
-/-- Maximize `s * δ - c * δ ^ 2` over `s ∈ sl`, `c ∈ curv`, and `|δ| ≤ dmaxHi`. -/
+/-- Maximize `s * δ - c * δ ^ 2` over `s ∈ sl`, `c ∈ curv`, and `|δ| ≤ dmaxHi`. Since `bound1dPt`
+depends monotonically on `|s|` for `dmaxHi ≥ 0`, only the endpoint of larger magnitude is
+evaluated. -/
 @[expose] def bound1dIv (sl curv : Ival) (dmaxHi : Int) : Int :=
-  imax (bound1dPt sl.lo curv.lo dmaxHi) (bound1dPt sl.hi curv.lo dmaxHi)
+  Int.casesOn dmaxHi
+    (fun _ =>
+      Bool.casesOn (Nat.ble (Int.natAbs sl.lo) (Int.natAbs sl.hi))
+        (bound1dPt sl.lo curv.lo dmaxHi)
+        (bound1dPt sl.hi curv.lo dmaxHi))
+    (fun _ => imax (bound1dPt sl.lo curv.lo dmaxHi) (bound1dPt sl.hi curv.lo dmaxHi))
 
 /-- Validated stage-1a output (polynomial table lookups and `D` enclosure). -/
 structure PlanarS1a where
@@ -980,40 +1183,42 @@ structure PlanarModel where
   /-- Quadratic curvature upper bound of `cEx` in `(o1, o2)`. -/
   cExCurv : Ival
 
-/-- Certify that `st.cex` upper-bounds the correlated planar Gaussian expectation factor. -/
-@[expose] def checkCexOk (st : PlanarStep) (absK01 kk : Ival) : Bool :=
+/-- Enclosure of the cubic correlation majorant `r + 8 / (3π) * (1 - r) * (1 - r + r ^ 2 / 2)` at
+the fixed-point correlation `ri`. -/
+@[expose] def cubicCorrelation (ri : Int) : Ival :=
   let one := ivConst certScale
-  match st.cexMode with
-  | 0 => ible certScale st.cex
-  | 1 =>
+  let r := ivConst ri
+  let omr := ivSub one r
+  bindIval (ivAdd omr (ivDivInt (ivSq r) 2)) fun q =>
+  ivAdd r (ivMul ivEightOverThreePi (ivMul omr q))
+
+/-- Check the expectation bound using enclosures of `|K₀₁|` and `K₀₀ K₁₁`. The caller must
+supply a nonnegative `bound.upper`, a condition checked by `planarStage1a`. -/
+@[expose] def checkCexOk (bound : ExpectationBound) (absK01 kk : Ival) : Bool :=
+  match bound with
+  | .unit => true
+  | .determinant hi =>
     let kkLo := ivConst kk.lo
     bindIval (ivSub kkLo (ivConst (ivSq absK01).hi)) fun detKLo =>
     if ible detKLo.lo 0 then false
     else
-      bindIval (ivMul (ivSq (ivDivPos (ivConst (2 * certScale)) ivPi)) kkLo) fun lhs =>
-      bindIval (ivMul (ivSq (ivConst st.cex)) detKLo) fun rhs =>
+      bindIval (ivMul ivTwoOverPiSq kkLo) fun lhs =>
+      bindIval (ivMul (ivSq (ivConst hi)) detKLo) fun rhs =>
       ible lhs.hi rhs.lo
-  | 2 =>
-    if iblt st.rhoLo 0 || iblt st.rhoHi st.rhoLo || iblt certScale st.rhoHi ||
+  | .correlation hi rhoLo rhoHi =>
+    if iblt rhoLo 0 || iblt rhoHi rhoLo || iblt certScale rhoHi ||
        ible kk.lo 0 then false
-    else if iblt (ivSq absK01).lo (ivMul (ivSq (ivConst st.rhoLo)) kk).hi ||
-            iblt (ivMul (ivSq (ivConst st.rhoHi)) kk).lo (ivSq absK01).hi then false
+    else if iblt (ivSq absK01).lo (ivMul (ivSq (ivConst rhoLo)) kk).hi ||
+            iblt (ivMul (ivSq (ivConst rhoHi)) kk).lo (ivSq absK01).hi then false
     else
-      bindIval (ivDivPos (ivConst (8 * certScale)) (ivScaleInt 3 ivPi)) fun c83pi =>
-      let hCub (ri : Int) : Ival :=
-        let r := ivConst ri
-        let omr := ivSub one r
-        bindIval (ivAdd omr (ivDivInt (ivSq r) 2)) fun q =>
-        ivAdd r (ivMul c83pi (ivMul omr q))
-      ible (hCub st.rhoLo).hi st.cex && ible (hCub st.rhoHi).hi st.cex
-  | _ => false
+      ible (cubicCorrelation rhoLo).hi hi && ible (cubicCorrelation rhoHi).hi hi
 
 /-- Stage 1a of `chkPlanar`: validate domain bounds, polynomial lookups, and `D` enclosure. -/
 @[expose] def planarStage1a (b : BoxI) (st : PlanarStep) : Option PlanarS1a :=
   if iblt b.o10 0 || iblt b.o20 0 || iblt b.r0 cminI || iblt certScale b.a1 ||
      iblt certScale b.b1 || iblt certScale b.r1 then none
   else if iblt st.lam 0 || iblt st.lamM 0 || ible st.rxy 0 || ible st.slo 0 ||
-          ible st.shi 0 || ible st.sm 0 || iblt st.cex 0 then none
+          ible st.shi 0 || ible st.sm 0 || iblt st.expectation.upper 0 then none
   else
     match starQI st.ia, starQI st.ib, crossQI st.ic0, crossQI st.ic1,
           crossQI st.ic2, crossQI st.ic3 with
@@ -1062,7 +1267,7 @@ structure PlanarModel where
     bindIval (ivAdd t (ivDivPos (ivMul (ivMul o1 o2) rb) s1a.dIv)) fun k01 =>
     bindIval (ivAbs k01) fun absK01 =>
     bindIval (ivMul k00 k11) fun kk =>
-    if checkCexOk st absK01 kk then
+    if checkCexOk st.expectation absK01 kk then
       some ⟨s1a.qa, s1a.qb, s1a.qc0, s1a.qc1, s1a.qc2, s1a.qc3,
         s1a.vx, s1a.vy, s1a.dIv, k00, k11, absK01, kk⟩
     else none
@@ -1240,7 +1445,7 @@ structure ModelOut1 where
   /-- Half-width of `K_{11} / √D`. -/
   vK1 : Int
 
-/-- First stage of exterior planar model (`isIn = false`). -/
+/-- First stage of exterior planar model. -/
 @[expose] def planarModelOut1 (st : PlanarStep) (s1 : PlanarS1) (s2 : PlanarS2)
     (s3 : PlanarS3) : Option ModelOut1 :=
   let sRange : Ival := ⟨st.slo, st.shi⟩
@@ -1269,17 +1474,16 @@ structure ModelOut2 where
   /-- Upper bound on bilinear `o1 * o2` coefficient of `pairCAB`. -/
   cO12Hi : Int
 
-/-- Second stage of exterior planar model (`isIn = false`). -/
+/-- Second stage of exterior planar model. -/
 @[expose] def planarModelOut2 (b : BoxI) (s1 : PlanarS1) (s2 : PlanarS2) (s3 : PlanarS3)
     (m1 : ModelOut1) : Option ModelOut2 :=
-  let fourPi := ivScaleInt 4 ivPi
   let rb : Ival := ⟨b.r0, b.r1⟩
-  bindIval (ivDivPos (ivMul (ivConst s2.cxU.hi) (ivConst m1.mK0)) fourPi) fun bK0Sl =>
-  bindIval (ivDivPos (ivMul (ivConst s2.ceU.hi) (ivConst m1.mK1)) fourPi) fun bK1Sl =>
+  bindIval (ivDivPos (ivMul (ivConst s2.cxU.hi) (ivConst m1.mK0)) ivFourPi) fun bK0Sl =>
+  bindIval (ivDivPos (ivMul (ivConst s2.ceU.hi) (ivConst m1.mK1)) ivFourPi) fun bK1Sl =>
   bindInt (ivDivPos (ivMul (ivMul (ivConst s2.cxU.hi) (ivConst m1.vK0))
-    (ivConst s3.do2Hi)) fourPi).hi fun bK0Rem =>
+    (ivConst s3.do2Hi)) ivFourPi).hi fun bK0Rem =>
   bindInt (ivDivPos (ivMul (ivMul (ivConst s2.ceU.hi) (ivConst m1.vK1))
-    (ivConst s3.do1Hi)) fourPi).hi fun bK1Rem =>
+    (ivConst s3.do1Hi)) ivFourPi).hi fun bK1Rem =>
   bindIval (ivSq s1.dIv) fun dSq =>
   if ible dSq.lo 0 then none
   else
@@ -1317,16 +1521,16 @@ structure ModelIn1 where
   /-- Upper bound on `pairCxe`. -/
   cExMHi : Int
 
-/-- First stage of interior planar model (`isIn = true`). -/
-@[expose] def planarModelIn1 (b : BoxI) (st : PlanarStep) (s1 : PlanarS1)
+/-- First stage of interior planar model. -/
+@[expose] def planarModelIn1 (b : BoxI) (invSdetK : Int) (s1 : PlanarS1)
     (s2 : PlanarS2) : Option ModelIn1 :=
   let one := ivConst certScale
   let rb : Ival := ⟨b.r0, b.r1⟩
   let o1 : Ival := ⟨b.o10, b.o11⟩
   bindIval (ivSub s2.detM s2.pIv) fun detM2 =>
   bindIval (ivSub s1.kk (ivSq s1.absK01)) fun detK =>
-  if ible detM2.lo 0 || ible detK.lo 0 || ible st.invSdetK 0 then none
-  else if iblt (ivMul (ivSq (ivConst st.invSdetK)) detK).lo one.lo then none
+  if ible detM2.lo 0 || ible detK.lo 0 || ible invSdetK 0 then none
+  else if iblt (ivMul (ivSq (ivConst invSdetK)) detK).lo one.lo then none
   else
     bindIval (ivMul (ivSq s2.u2) (ivSq (ivAdd rb o1))) fun s2Iv =>
     bindIval (ivSub (ivSq s2.omx1) s2Iv) fun qp =>
@@ -1358,7 +1562,7 @@ structure ModelIn2 where
   /-- Nonnegative-clamped enclosure of `cAB - 4`. -/
   cabM4 : Ival
 
-/-- Second stage of interior planar model (`isIn = true`). -/
+/-- Second stage of interior planar model. -/
 @[expose] def planarModelIn2 (b : BoxI) (s1 : PlanarS1) (s2 : PlanarS2)
     (mi1 : ModelIn1) : Option ModelIn2 :=
   let one := ivConst certScale
@@ -1380,9 +1584,9 @@ structure ModelIn2 where
   some ⟨acx, ace, k2, k1, cxmB, cemB, cabM4⟩
 
 /-- Assemble validated interior planar volume model (`volume_planarRectSet_le_in`). -/
-@[expose] def planarModelIn (b : BoxI) (st : PlanarStep) (s1 : PlanarS1)
+@[expose] def planarModelIn (b : BoxI) (invSdetK : Int) (s1 : PlanarS1)
     (s2 : PlanarS2) : Option PlanarModel :=
-  match planarModelIn1 b st s1 s2 with
+  match planarModelIn1 b invSdetK s1 s2 with
   | none => none
   | some mi1 =>
     match planarModelIn2 b s1 s2 mi1 with
@@ -1393,20 +1597,21 @@ structure ModelIn2 where
       bindIval (ivAdd mi2.cemB (ivAdd (ivMul mi2.cabM4 mi2.k1)
         (ivMul mi2.cxmB (ivSq mi2.k1)))) fun tce =>
       bindIval (ivMul (ivDivPos (ivScaleInt 4 (ivMul mi2.k2 s1.k00)) ivPi)
-        (ivConst st.invSdetK)) fun facX =>
+        (ivConst invSdetK)) fun facX =>
       bindIval (ivMul (ivDivPos (ivScaleInt 4 (ivMul mi2.k1 s1.k11)) ivPi)
-        (ivConst st.invSdetK)) fun facE =>
+        (ivConst invSdetK)) fun facE =>
       bindInt (ivAdd mi2.acx (ivMul tcx facX)).hi fun bK0MHi =>
       bindInt (ivAdd mi2.ace (ivMul tce facE)).hi fun bK1MHi =>
       let zIv := ivConst 0
       some ⟨ivConst bK0MHi, ivConst bK1MHi, ivConst mi1.cExMHi,
         zIv, zIv, 0, 0, zIv, zIv, zIv⟩
 
-/-- Dispatch to `planarModelOut` (`isIn = false`) or `planarModelIn` (`isIn = true`). -/
+/-- Dispatch to the planar model for the region chosen by the certificate. -/
 @[expose] def planarStageModel (b : BoxI) (st : PlanarStep) (s1 : PlanarS1) (s2 : PlanarS2)
     (s3 : PlanarS3) : Option PlanarModel :=
-  if !st.isIn then planarModelOut b st s1 s2 s3
-  else planarModelIn b st s1 s2
+  match st.region with
+  | .exterior => planarModelOut b st s1 s2 s3
+  | .interior invSdetK => planarModelIn b invSdetK s1 s2
 
 /-- First half of `planarStage4`. -/
 structure PlanarS4a where
@@ -1446,11 +1651,10 @@ structure PlanarS4 where
 @[expose] def planarStage4a (st : PlanarStep) (s3 : PlanarS3)
     (md : PlanarModel) : Option PlanarS4a :=
   let one := ivConst certScale
-  let fourPi := ivScaleInt 4 ivPi
   let rxyIv := ivConst st.rxy
   bindInt (ivDivPos one rxyIv).hi fun invRxy =>
   let invRxyIv := ivConst invRxy
-  bindInt (ivMul (ivConst md.cExM.hi) (ivConst st.cex)).hi fun cExP =>
+  bindInt (ivMul (ivConst md.cExM.hi) (ivConst st.expectation.upper)).hi fun cExP =>
   let cExProd := ivConst cExP
   bindInt (ivAdd md.bK0M (ivDivInt (ivMul cExProd rxyIv) 2)).hi fun ck0H =>
   bindInt (ivAdd md.bK1M (ivDivInt (ivMul cExProd invRxyIv) 2)).hi fun ck1H =>
@@ -1461,8 +1665,8 @@ structure PlanarS4 where
   bindIval (ivMul (ivSq s3.o1M) s3.vxM) fun f1M =>
   bindIval (ivMul (ivSq s3.o2M) s3.vyM) fun f2M =>
   bindIval (ivAdd (ivMul ck0 f1M) (ivMul ck1 f2M)) fun fM =>
-  bindIval (ivDivPos (ivSub (ivMul nM s3.invM) (ivMul fM s3.gM)) fourPi) fun rectM =>
-  bindIval (ivDivPos (ivSub (ivMul fM s3.gSl) (ivMul nM s3.cInv)) fourPi) fun cD =>
+  bindIval (ivDivPos (ivSub (ivMul nM s3.invM) (ivMul fM s3.gM)) ivFourPi) fun rectM =>
+  bindIval (ivDivPos (ivSub (ivMul fM s3.gSl) (ivMul nM s3.cInv)) ivFourPi) fun cD =>
   some ⟨invRxyIv, ck0, ck1, f1M, f2M, rectM, cD⟩
 
 /-- Stage 4 of `chkPlanar`: bound bilinear remainders and AM-GM cross factor `cSKK`. -/
@@ -1471,7 +1675,6 @@ structure PlanarS4 where
   match planarStage4a st s3 md with
   | none => none
   | some s4a =>
-    let fourPi := ivScaleInt 4 ivPi
     let o1 : Ival := ⟨b.o10, b.o11⟩
     let o2 : Ival := ⟨b.o20, b.o21⟩
     let rxyIv := ivConst st.rxy
@@ -1485,13 +1688,13 @@ structure PlanarS4 where
     bindIval (ivAdd (ivMul (ivDivInt (ivConst s3.dbHi) 2) (ivConst s3.dLMax))
       (ivAdd (ivMul (ivConst f2Var) (ivConst s3.gVarMax))
         (ivMul (ivMul (ivDivInt (ivConst s3.dbHi) 2) (ivConst o2SqVar)) s3.gM))) fun rem1 =>
-    bindInt ((ivDivPos (ivAdd (ivMul s4a.ck0 rem0) (ivMul s4a.ck1 rem1)) fourPi).hi +
+    bindInt ((ivDivPos (ivAdd (ivMul s4a.ck0 rem0) (ivMul s4a.ck1 rem1)) ivFourPi).hi +
       (ivMul (ivAbs s4a.cD) (ivDivInt (ivMul (ivConst s3.daHi) (ivConst s3.dbHi)) 4)).hi +
       md.bK0Rem + md.bK1Rem) fun remBilin =>
     bindInt (ivDivInt (ivAdd (ivMul rxyIv (ivConst s1.k00.hi))
       (ivMul s4a.invRxyIv (ivConst s1.k11.hi))) 2).hi fun sKKHi =>
-    bindInt (ivDivPos (ivMul (ivConst st.cex) (ivConst sKKHi))
-      (ivMul fourPi (ivConst st.slo))).hi fun cSKK =>
+    bindInt (ivDivPos (ivMul (ivConst st.expectation.upper) (ivConst sKKHi))
+      (ivMul ivFourPi (ivConst st.slo))).hi fun cSKK =>
     some ⟨s4a.ck0, s4a.ck1, s4a.rectM, s4a.cD, remBilin, ⟨0, cSKK⟩, ivConst cSKK⟩
 
 /-- Stage-5a output (Schur penalties and star midpoint evaluations). -/
@@ -1508,7 +1711,6 @@ structure PlanarS5a where
 /-- Stage 5a of `chkPlanar`: evaluate Schur penalties and intra-star midpoint values/slopes. -/
 @[expose] def planarStage5a (b : BoxI) (st : PlanarStep) (s1 : PlanarS1)
     (s3 : PlanarS3) : Option PlanarS5a :=
-  let twoPi := ivScaleInt 2 ivPi
   bindInt (if iblt 0 st.lam then calcSchurRhsHi b 1 else 0) fun srP =>
   bindInt (if iblt 0 st.lamM then calcSchurRhsHi b (-1) else 0) fun srM =>
   if (iblt 0 st.lam && iblt srP 0) || (iblt 0 st.lamM && iblt srM 0) then none
@@ -1530,7 +1732,7 @@ structure PlanarS5a where
         (ivMul (ivConst st.lamM) linM).hi
       else 0) fun schM =>
     bindInt (schP + schM) fun schPenHi =>
-    bindInt (ivDivPos (ivAdd (ivQeval s1.qa s3.aM) (ivQeval s1.qb s3.bM)) twoPi).hi
+    bindInt (ivDivPos (ivAdd (ivQeval s1.qa s3.aM) (ivQeval s1.qb s3.bM)) ivTwoPi).hi
       fun starMHi =>
     bindIval (ivQslope s1.qa s3.aM) fun saM =>
     bindIval (ivQslope s1.qb s3.bM) fun sbM =>
@@ -1551,14 +1753,13 @@ structure PlanarS5b1 where
 
 /-- Stage 5b1 of `chkPlanar`: evaluate cross-edge quadratic models at box midpoints. -/
 @[expose] def planarStage5b1 (s1 : PlanarS1) (s3 : PlanarS3) : Option PlanarS5b1 :=
-  let fourPi := ivScaleInt 4 ivPi
   bindIval (ivAdd (ivAdd s3.rM s3.o1M) (ivAdd s3.o2M s3.tM)) fun sacM =>
   bindIval (ivAdd (ivSub s3.rM s3.o1M) (ivSub s3.tM s3.o2M)) fun sbdM =>
   bindIval (ivSub (ivAdd s3.rM s3.o1M) (ivAdd s3.o2M s3.tM)) fun sadM =>
   bindIval (ivSub (ivSub s3.rM s3.o1M) (ivSub s3.tM s3.o2M)) fun sbcM =>
   bindIval (ivAdd (ivAdd (ivQeval s1.qc0 sacM) (ivQeval s1.qc1 sbdM))
     (ivAdd (ivQeval s1.qc2 sadM) (ivQeval s1.qc3 sbcM))) fun crossSum =>
-  bindInt (ivDivPos crossSum fourPi).hi fun crossMHi =>
+  bindInt (ivDivPos crossSum ivFourPi).hi fun crossMHi =>
   some ⟨sacM, sbdM, sadM, sbcM, crossMHi⟩
 
 /-- Stage-5b output (cross-correlation slopes and minimum curvature). -/
@@ -1606,32 +1807,30 @@ structure PlanarS5c where
 /-- Stage 5c of `chkPlanar`: assemble directional slope intervals along all `6` coordinates. -/
 @[expose] def planarStage5c (st : PlanarStep) (s3 : PlanarS3) (md : PlanarModel)
     (s4 : PlanarS4) (s5a : PlanarS5a) (s5b : PlanarS5b) : Option PlanarS5c :=
-  let twoPi := ivScaleInt 2 ivPi
-  let fourPi := ivScaleInt 4 ivPi
   let lamSum := ivConst (st.lam + st.lamM)
   let lamDiff := ivConst (st.lam - st.lamM)
-  bindIval (ivAdd (ivNeg (ivDivPos s5a.saM twoPi))
+  bindIval (ivAdd (ivNeg (ivDivPos s5a.saM ivTwoPi))
     (ivAdd (ivNeg (ivDivPos (ivDivInt (ivAdd (ivMul s4.ck0 s3.invM)
-      (ivMul (ivMul s4.ck0 (ivSq s3.o1M)) s3.gM)) 2) fourPi))
+      (ivMul (ivMul s4.ck0 (ivSq s3.o1M)) s3.gM)) 2) ivFourPi))
       (ivAdd (ivMul s4.cD (ivDivInt s3.vyM 2)) (ivDivInt lamSum 2)))) fun slA =>
-  bindIval (ivAdd (ivNeg (ivDivPos s5a.sbM twoPi))
+  bindIval (ivAdd (ivNeg (ivDivPos s5a.sbM ivTwoPi))
     (ivAdd (ivNeg (ivDivPos (ivDivInt (ivAdd (ivMul s4.ck1 s3.invM)
-      (ivMul (ivMul s4.ck1 (ivSq s3.o2M)) s3.gM)) 2) fourPi))
+      (ivMul (ivMul s4.ck1 (ivSq s3.o2M)) s3.gM)) 2) ivFourPi))
       (ivAdd (ivMul s4.cD (ivDivInt s3.vxM 2)) (ivDivInt lamSum 2)))) fun slB =>
   bindIval (ivAdd (ivSub (ivNeg (ivDivPos
-    (ivAdd (ivAdd s5b.slc0 s5b.slc1) (ivAdd s5b.slc2 s5b.slc3)) fourPi))
+    (ivAdd (ivAdd s5b.slc0 s5b.slc1) (ivAdd s5b.slc2 s5b.slc3)) ivFourPi))
     (ivScaleInt 2 (ivMul s4.cD s3.rM)))
     (ivDivInt (ivScaleInt 3 lamSum) 7)) fun slR =>
   bindIval (ivAdd (ivSub (ivNeg (ivDivPos
-    (ivAdd (ivSub s5b.slc0 s5b.slc1) (ivSub s5b.slc2 s5b.slc3)) fourPi))
-    (ivDivPos (ivScaleInt 2 (ivMul s4.ck0 (ivMul s3.o1M (ivMul s3.vxM s3.gM)))) fourPi))
+    (ivAdd (ivSub s5b.slc0 s5b.slc1) (ivSub s5b.slc2 s5b.slc3)) ivFourPi))
+    (ivDivPos (ivScaleInt 2 (ivMul s4.ck0 (ivMul s3.o1M (ivMul s3.vxM s3.gM)))) ivFourPi))
     (ivAdd md.bK1Sl (ivMul md.cExSl1 s4.cSKKIv))) fun slO1 =>
   bindIval (ivAdd (ivSub (ivNeg (ivDivPos
-    (ivSub (ivSub s5b.slc0 s5b.slc1) (ivSub s5b.slc2 s5b.slc3)) fourPi))
-    (ivDivPos (ivScaleInt 2 (ivMul s4.ck1 (ivMul s3.o2M (ivMul s3.vyM s3.gM)))) fourPi))
+    (ivSub (ivSub s5b.slc0 s5b.slc1) (ivSub s5b.slc2 s5b.slc3)) ivFourPi))
+    (ivDivPos (ivScaleInt 2 (ivMul s4.ck1 (ivMul s3.o2M (ivMul s3.vyM s3.gM)))) ivFourPi))
     (ivAdd md.bK0Sl (ivMul md.cExSl2 s4.cSKKIv))) fun slO2 =>
   bindIval (ivAdd (ivNeg (ivDivPos
-    (ivSub (ivAdd s5b.slc0 s5b.slc1) (ivAdd s5b.slc2 s5b.slc3)) fourPi))
+    (ivSub (ivAdd s5b.slc0 s5b.slc1) (ivAdd s5b.slc2 s5b.slc3)) ivFourPi))
     (ivDivInt (ivScaleInt 16 lamDiff) 35)) fun slT =>
   some ⟨slA, slB, slR, slO1, slO2, slT⟩
 
@@ -1647,12 +1846,11 @@ structure PlanarS5c where
       match planarStage5c st s3 md s4 s5a s5b with
       | none => false
       | some s5c =>
-        let twoPi := ivScaleInt 2 ivPi
         bindIval (ivDivPos (ivConst s5b.c2Min) ivPi) fun c2Pi =>
         bindIval (ivAdd c2Pi s4.cD) fun aR =>
         bindIval (ivSub c2Pi (ivMul md.cExCurv s4.cSKKHi)) fun aO =>
-        bindInt (bound1dIv s5c.slA (ivDivPos (ivConst s1.qa.c2) twoPi) s3.daHi) fun mDa =>
-        bindInt (bound1dIv s5c.slB (ivDivPos (ivConst s1.qb.c2) twoPi) s3.dbHi) fun mDb =>
+        bindInt (bound1dIv s5c.slA (ivDivPos (ivConst s1.qa.c2) ivTwoPi) s3.daHi) fun mDa =>
+        bindInt (bound1dIv s5c.slB (ivDivPos (ivConst s1.qb.c2) ivTwoPi) s3.dbHi) fun mDb =>
         bindInt (bound1dIv s5c.slR aR s3.drHi) fun mDr =>
         bindInt (bound1dIv s5c.slO1 aO s3.do1Hi) fun mDo1 =>
         bindInt (bound1dIv s5c.slO2 aO s3.do2Hi) fun mDo2 =>
@@ -1661,7 +1859,7 @@ structure PlanarS5c where
           mDa + mDb + mDr + mDo1 + mDo2 + mDt) fun total =>
         ible total targetI
 
-/-- Full staged verifier for a planar-volume leaf (`Step.planar st`) on box `b`. -/
+/-- Full staged verifier for a planar-volume leaf (`Certificate.planar st`) on box `b`. -/
 @[expose] def chkPlanar (b : BoxI) (st : PlanarStep) : Bool :=
   match planarStage1 b st with
   | none => false
@@ -1679,64 +1877,217 @@ structure PlanarS5c where
           | none => false
           | some s4 => planarStage5 b st s1 s3 md s4
 
-/-- Execute one certificate step on the box stack, popping all intermediate WHNF frames. -/
-@[expose] def stepOne (subs : SubTree) (st : Step) : List BoxI → Option (List BoxI)
-  | [] => none
-  | cur :: stk =>
-    match st with
-    | .subbox idx =>
-      match lookupSub subs idx with
-      | some target => if boxEq cur target then some stk else none
-      | none => none
-    | .clamp =>
-      match clampBox cur with
-      | some cur' => some (cur' :: stk)
-      | none => none
-    | .empty => if isEmptyBox cur then some stk else none
-    | .split d m =>
-      if isEmptyBox cur then none
-      else
-        let (bL, bR) := splitBox cur d m
-        match evalBox bL, evalBox bR with
-        | some bL', some bR' => some (bL' :: bR' :: stk)
-        | _, _ => none
-    | .schur sigPos =>
-      if isEmptyBox cur then none
-      else if chkSchur cur sigPos then some stk else none
-    | .gram =>
-      if isEmptyBox cur then none
-      else if chkGram cur then some stk else none
-    | .shep mode ia ib ic0 ic1 ic2 ic3 =>
-      if isEmptyBox cur then none
-      else if chkShep cur mode ia ib ic0 ic1 ic2 ic3 then some stk else none
-    | .planar p =>
-      if isEmptyBox cur then none
-      else if chkPlanar cur p then some stk else none
+/-- Fast upper bound on `√m` using only kernel-primitive `Nat.ble` comparisons (avoiding
+well-founded `Nat.log2` reduction in the kernel). -/
+@[expose] def sqrtInit (m : Nat) : Nat :=
+  if Nat.ble m 18446744073709551616 then
+    if Nat.ble m 4294967296 then
+      if Nat.ble m 65536 then
+        if Nat.ble m 256 then 16 else 256
+      else if Nat.ble m 16777216 then 4096 else 65536
+    else if Nat.ble m 281474976710656 then
+      if Nat.ble m 1099511627776 then 1048576 else 16777216
+    else if Nat.ble m 72057594037927936 then 268435456 else 4294967296
+  else if Nat.ble m 340282366920938463463374607431768211456 then
+    if Nat.ble m 1208925819614629174706176 then 1099511627776
+    else if Nat.ble m 79228162514264337593543950336 then 281474976710656
+    else 18446744073709551616
+  else Nat.shiftLeft 1 (Nat.log2 m / 2 + 1)
 
-/-- Execute a balanced binary tree of certificate steps on the obligation stack. -/
-@[expose] def runProg (subs : SubTree) : Prog → List BoxI → Option (List BoxI)
-  | .step s, stk => stepOne subs s stk
-  | .seq p1 p2, stk =>
-    match runProg subs p1 stk with
-    | some stk2 => runProg subs p2 stk2
+/-- Newton iteration for `floorSqrt`, decreasing from an upper estimate `x` of `√n`. -/
+@[expose] def sqrtLoop : Nat → Nat → Nat → Nat
+  | 0, _, x => x
+  | fuel + 1, n, x =>
+    forceNat (Nat.shiftRight (Nat.add x (Nat.div n x)) 1) fun y =>
+      if Nat.ble x y then x else sqrtLoop fuel n y
+
+/-- Integer square root `⌊√n⌋` of a nonnegative `n` (and `0` for negative `n`). Certificates use it
+only to propose witnesses that the checker then validates, so nothing is proved about it. -/
+@[expose] def floorSqrt (n : Int) : Int :=
+  Int.casesOn n
+    (fun m =>
+      if Nat.beq m 0 then 0
+      else forceNat (sqrtLoop 64 m (sqrtInit m)) fun r => .ofNat r)
+    (fun _ => 0)
+
+/-- Integer square root `⌈√n⌉` of a nonnegative `n`, used like `floorSqrt`. -/
+@[expose] def ceilSqrt (n : Int) : Int :=
+  Int.casesOn n
+    (fun m =>
+      Bool.casesOn (Nat.beq m 0)
+        (forceNat (sqrtLoop 64 m (sqrtInit m)) fun r =>
+          Bool.casesOn (Nat.beq (Nat.mul r r) m) (.ofNat (Nat.add r 1)) (.ofNat r))
+        0)
+    (fun _ => 0)
+
+/-- Which expectation bound a planar step uses. The checker computes the bound's parameters. -/
+inductive ExpectationKind
+  /-- The universal bound `ExpectationBound.unit`. -/
+  | unit
+  /-- The determinant bound `ExpectationBound.determinant`. -/
+  | det
+  /-- The cubic correlation bound `ExpectationBound.correlation`. -/
+  | corr
+  deriving DecidableEq, Repr
+
+/-- The tightest `ExpectationBound` of the requested kind that `checkCexOk` accepts, computed from
+enclosures of `|K₀₁| ^ 2` and `K₀₀ K₁₁`. -/
+@[expose] def expectationOfKind {α : Type} (kind : ExpectationKind) (sqK01 kk : Ival)
+    (k : ExpectationBound → α) : α :=
+  match kind with
+  | .unit => k .unit
+  | .det =>
+    bindInt (ivMul ivTwoOverPiSq (ivConst kk.lo)).hi fun lhs =>
+    bindInt (ceilSqrt (intMul (cdiv (intMul lhs certScale) (intSub kk.lo sqK01.hi)) certScale))
+      fun hi => k (.determinant hi)
+  | .corr =>
+    bindInt (floorSqrt (intMul (Int.ediv (intMul sqK01.lo certScale) kk.hi) certScale))
+      fun rhoLo =>
+    bindInt (imin certScale
+      (ceilSqrt (intMul (cdiv (intMul sqK01.hi certScale) kk.lo) certScale))) fun rhoHi =>
+    bindInt (imax (cubicCorrelation rhoLo).hi (cubicCorrelation rhoHi).hi) fun hi =>
+    k (.correlation hi rhoLo rhoHi)
+
+/-- The planar witness that a step abbreviates: the table indices and the multipliers `lam`,
+`lamM` and `rxy` (in units of `10 ^ (-4)`, multiplied by `10000` to reach `certScale`) are given,
+and the bounds on `√D`, the expansion point for `D ^ (-3 / 2)`, the interior bound on `1 / √(det K)`
+and the expectation bound are the tightest integers that `chkPlanar` accepts on `b`. -/
+@[expose] def planarOfHint (b : BoxI) (interior : Bool) (kind : ExpectationKind)
+    (ia ib ic0 ic1 ic2 ic3 lam lamM rxy : Nat) : PlanarStep :=
+  let one := ivConst certScale
+  let sab : Ival := ⟨b.a0, b.a1⟩
+  let scd : Ival := ⟨b.b0, b.b1⟩
+  let rb : Ival := ⟨b.r0, b.r1⟩
+  let o1 : Ival := ⟨b.o10, b.o11⟩
+  let o2 : Ival := ⟨b.o20, b.o21⟩
+  bindIval (ivDivInt (ivAdd one sab) 2) fun vx =>
+  bindIval (ivDivInt (ivAdd one scd) 2) fun vy =>
+  bindIval (ivSub (ivMul vx vy) (ivSq rb)) fun dIv =>
+  bindInt (floorSqrt (intMul dIv.lo certScale)) fun slo =>
+  bindInt (ceilSqrt (intMul dIv.hi certScale)) fun shi =>
+  bindIval (ivDivInt (ivAdd one (ivDivInt (ivConst (intAdd b.a0 b.a1)) 2)) 2) fun vxM =>
+  bindIval (ivDivInt (ivAdd one (ivDivInt (ivConst (intAdd b.b0 b.b1)) 2)) 2) fun vyM =>
+  bindInt (ivSub (ivMul vxM vyM) (ivSq (ivDivInt (ivConst (intAdd b.r0 b.r1)) 2))).lo fun dMLo =>
+  bindInt (imax (floorSqrt (intMul dMLo certScale))
+    (ceilSqrt (cdiv (intMul (intMul 3 dIv.hi) certScale) 5))) fun sm =>
+  bindIval (ivMax (ivConst 0)
+    (ivSub (ivDivInt (ivSub one sab) 2) (ivDivPos (ivMul (ivSq o1) vx) dIv))) fun k00 =>
+  bindIval (ivMax (ivConst 0)
+    (ivSub (ivDivInt (ivSub one scd) 2) (ivDivPos (ivMul (ivSq o2) vy) dIv))) fun k11 =>
+  bindIval (ivSq (ivAbs (ivAdd ⟨b.t0, b.t1⟩ (ivDivPos (ivMul (ivMul o1 o2) rb) dIv)))) fun sqK01 =>
+  bindIval (ivMul k00 k11) fun kk =>
+  let lam' : Int := .ofNat (Nat.mul lam 10000)
+  let lamM' : Int := .ofNat (Nat.mul lamM 10000)
+  let rxy' : Int := .ofNat (Nat.mul rxy 10000)
+  expectationOfKind kind sqK01 kk fun expectation =>
+  Bool.casesOn interior
+    ⟨.exterior, ia, ib, ic0, ic1, ic2, ic3, lam', lamM', rxy', slo, shi, sm, expectation⟩
+    (bindInt (ceilSqrt (intMul (cdiv (intMul certScale certScale) (intSub kk.lo sqK01.hi))
+      certScale)) fun invSdetK =>
+      ⟨.interior invSdetK, ia, ib, ic0, ic1, ic2, ic3, lam', lamM', rxy', slo, shi, sm,
+        expectation⟩)
+
+/-- One step of a subdivision proof, applied to the box on top of the stack of open boxes. A clamp
+replaces the box by its tightening and a split by its two halves, left half on top. Every other
+step discharges the box by a local inequality, emptiness, or a reference to a certified box. -/
+inductive Step
+  /-- Tighten the box with `clampBox`. -/
+  | clamp
+  /-- Bisect axis `d`. -/
+  | split (d : Nat)
+  /-- Split axis `d` at `m`. -/
+  | splitAt (d : Nat) (m : Int)
+  /-- The box is empty. -/
+  | empty
+  /-- The box violates the Schur inequality of the given sign (`chkSchur`). -/
+  | schur (sigPos : Bool)
+  /-- The box violates positive semidefiniteness of the Gram matrix (`chkGram`). -/
+  | gram
+  /-- A Sheppard or inclusion bound (`chkShep`). -/
+  | shep (mode ia ib ic0 ic1 ic2 ic3 : Nat)
+  /-- The exterior planar volume bound, with the witness `planarOfHint`. -/
+  | ext (kind : ExpectationKind) (ia ib ic0 ic1 ic2 ic3 lam lamM rxy : Nat)
+  /-- The interior planar volume bound, with the witness `planarOfHint`. -/
+  | int (kind : ExpectationKind) (ia ib ic0 ic1 ic2 ic3 lam lamM rxy : Nat)
+  /-- A planar volume bound with an explicit witness (`chkPlanar`). -/
+  | planar (p : PlanarStep)
+  /-- The box is entry `idx` of the list of certified boxes. -/
+  | sub (idx : Nat)
+  deriving Repr
+
+/-- Midpoint of axis `d` of `b`, rounded down, with the axis numbering of `splitBox`. -/
+@[expose] def axisMid (b : BoxI) (d : Nat) : Int :=
+  let s := match d with
+    | 0 => intAdd b.a0 b.a1
+    | 1 => intAdd b.b0 b.b1
+    | 2 => intAdd b.r0 b.r1
+    | 3 => intAdd b.o10 b.o11
+    | 4 => intAdd b.o20 b.o21
+    | _ => intAdd b.t0 b.t1
+  Int.casesOn s (fun m => .ofNat (Nat.shiftRight m 1)) (fun k => .negSucc (Nat.shiftRight k 1))
+
+/-- The halves of a nonempty `b` split at `m` along axis `d`, with literal endpoints. -/
+@[expose] def splitStep (b : BoxI) (d : Nat) (m : Int) : Option (List BoxI) :=
+  if isEmptyBox b then none
+  else
+    let (bL, bR) := splitBox b d m
+    match evalBox bL, evalBox bR with
+    | some l, some r => some [l, r]
+    | _, _ => none
+
+/-- A discharged box leaves nothing open; a failed check rejects the proof. -/
+@[expose] def closeIf (ok : Bool) : Option (List BoxI) :=
+  if ok then some [] else none
+
+/-- Apply one step to `b`: the boxes it leaves open, or `none` if its check fails. References
+resolve in `subs`. -/
+@[expose] def stepBox (subs : List BoxI) : Step → BoxI → Option (List BoxI)
+  | .clamp, b =>
+    match clampBox b with
+    | some b' => some [b']
+    | none => none
+  | .split d, b => bindInt (axisMid b d) fun m => splitStep b d m
+  | .splitAt d m, b => splitStep b d m
+  | .empty, b => closeIf (isEmptyBox b)
+  | .schur sigPos, b => closeIf (!isEmptyBox b && chkSchur b sigPos)
+  | .gram, b => closeIf (!isEmptyBox b && chkGram b)
+  | .shep mode ia ib ic0 ic1 ic2 ic3, b =>
+    closeIf (!isEmptyBox b && chkShep b mode ia ib ic0 ic1 ic2 ic3)
+  | .ext kind ia ib ic0 ic1 ic2 ic3 lam lamM rxy, b =>
+    PlanarStep.casesOn (planarOfHint b false kind ia ib ic0 ic1 ic2 ic3 lam lamM rxy)
+      fun r a b' c0 c1 c2 c3 l lM x slo shi sm e =>
+      closeIf (!isEmptyBox b && chkPlanar b ⟨r, a, b', c0, c1, c2, c3, l, lM, x, slo, shi, sm, e⟩)
+  | .int kind ia ib ic0 ic1 ic2 ic3 lam lamM rxy, b =>
+    PlanarStep.casesOn (planarOfHint b true kind ia ib ic0 ic1 ic2 ic3 lam lamM rxy)
+      fun r a b' c0 c1 c2 c3 l lM x slo shi sm e =>
+      closeIf (!isEmptyBox b && chkPlanar b ⟨r, a, b', c0, c1, c2, c3, l, lM, x, slo, shi, sm, e⟩)
+  | .planar p, b => closeIf (!isEmptyBox b && chkPlanar b p)
+  | .sub idx, b =>
+    match subs[idx]? with
+    | some target => closeIf (boxEq b target)
     | none => none
 
-/-- Verify that `p` discharges `[b]` using only certified sub-boxes from `subs`. -/
-@[expose] def checkBox (subs : SubTree) (p : Prog) (b : BoxI) : Bool :=
-  match evalBox b with
-  | none => false
-  | some b' =>
-    match runProg subs p [b'] with
-    | some [] => true
-    | _ => false
+/-- Run a subdivision proof on a stack of open boxes: each step applies to the top box, and the
+proof is accepted when it ends with no box left open. -/
+@[expose] def runSteps (subs : List BoxI) : List Step → List BoxI → Bool
+  | [], stack => stack.isEmpty
+  | _ :: _, [] => false
+  | s :: steps, b :: stack =>
+    match stepBox subs s b with
+    | some opened => runSteps subs steps (opened ++ stack)
+    | none => false
 
-/-- Direct certificate witness for `b` using no sub-boxes. -/
-@[expose] def Certified1 (b : BoxI) : Prop :=
-  ∃ p : Prog, checkBox .empty p b = true
+/-- A box is certified when a subdivision proof discharges it, referring only to certified
+boxes. -/
+inductive Certified : BoxI → Prop
+  /-- A subdivision proof accepted by `runSteps` certifies its box. -/
+  | run {subs : List BoxI} (hsubs : ∀ c ∈ subs, Certified c) (steps : List Step) {b : BoxI}
+      (h : runSteps subs steps [b] = true) : Certified b
 
-/-- Two-level certificate witness for `b` discharging into `Certified1` sub-boxes. -/
-@[expose] def Certified2 (b : BoxI) : Prop :=
-  ∃ (subs : SubTree) (p : Prog),
-    SubTreeAll Certified1 subs ∧ checkBox subs p b = true
+/-- A subdivision proof accepted by `runSteps` certifies its box, where step `Step.sub idx` refers
+to entry `idx` of the certified boxes `certs`. -/
+theorem Certified.of_steps (certs : List { c : BoxI // Certified c }) (steps : List Step)
+    {b : BoxI} (h : runSteps (certs.map Subtype.val) steps [b] = true) : Certified b :=
+  .run (fun _ hc => by obtain ⟨c, -, rfl⟩ := List.mem_map.mp hc; exact c.property) steps h
 
 end Cslib.Circuits.Frontier.Gaussian.PairBound.Cert

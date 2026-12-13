@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.Corr
 public import Mathlib.Combinatorics.SimpleGraph.Clique
 import CslibFrontier.Tactic.FinIndex
 import Mathlib.Data.Fin.Tuple.Basic
-import Mathlib.Tactic.FinCases
 
 /-!
 # Exponential extension-complexity lower bound for stable set polytopes
@@ -64,7 +63,7 @@ variable (K : Type*) [Semiring K] [PartialOrder K]
 [FioriniMassarPokuttaTiwaryDeWolf2015, Section 3.3]. -/
 @[expose] def stabPolytope {V : Type*} [DecidableEq V] (G : SimpleGraph V) : Set (V → K) :=
   convexHull K (Set.range fun S : {S : Finset V // G.IsIndepSet (S : Set V)} =>
-    stabVertex K S.1)
+    stabVertex K S.val)
 
 end Defs
 
@@ -83,7 +82,7 @@ structure CorrPairIdx (n : ℕ) where
 private def corrPairIdxEquivSubtype (n : ℕ) :
     CorrPairIdx n ≃ {p : Fin n × Fin n // p.1 < p.2} where
   toFun e := ⟨(e.fst, e.snd), e.lt⟩
-  invFun p := ⟨p.1.1, p.1.2, p.2⟩
+  invFun p := ⟨p.val.1, p.val.2, p.property⟩
   left_inv _ := rfl
   right_inv _ := rfl
 
@@ -115,7 +114,7 @@ private def corrGadgetVEquivSum (n : ℕ) :
 private def corrPairSuccEquiv (n : ℕ) : CorrPairIdx (n + 1) ≃ CorrPairIdx n ⊕ Fin n where
   toFun e :=
     if h : e.snd = Fin.last n then
-      Sum.inr ⟨e.fst.1, by have := e.lt; fin_index⟩
+      Sum.inr ⟨e.fst.val, by have := e.lt; fin_index⟩
     else
       Sum.inl ⟨e.fst.castPred (Fin.ne_last_of_lt (lt_of_lt_of_le e.lt (Fin.le_last _))),
         e.snd.castPred h, by have := e.lt; fin_index⟩
@@ -278,7 +277,7 @@ theorem extensionComplexity_corrPolytope_le_corrGadgetGraph
   have him : stabToCorrLinear K n '' (stabPolytope K (corrGadgetGraph n) ∩
       {x | c ⬝ᵥ x = (n + Fintype.card (CorrPairIdx n) : ℕ)}) = corrPolytope K (Fin n) := by
     rw [stabPolytope, convexHull_inter_dotProduct_eq fun S => by
-      rw [hdot]; exact_mod_cast card_le_of_isIndepSet_corrGadgetGraph S.2,
+      rw [hdot]; exact_mod_cast card_le_of_isIndepSet_corrGadgetGraph S.property,
       LinearMap.image_convexHull, corrPolytope]
     congr 1
     ext y
@@ -300,13 +299,12 @@ end Gadget
 section LowerBound
 
 private noncomputable def stabHardEmb (m : ℕ) :
-    CorrGadgetV (Nat.sqrt (m / 2)) ↪ Fin m := by
-  let p := Nat.sqrt (m / 2)
-  have hle : Fintype.card (CorrGadgetV p) ≤ m := by
-    rw [card_corrGadgetV]
-    have hsq : p ^ 2 ≤ m / 2 := Nat.sqrt_le' (m / 2)
-    omega
-  exact (Fintype.equivFin (CorrGadgetV p)).toEmbedding.trans (Fin.castLEEmb hle)
+    CorrGadgetV (Nat.sqrt (m / 2)) ↪ Fin m :=
+  (Fintype.equivFin (CorrGadgetV (Nat.sqrt (m / 2)))).toEmbedding.trans <|
+    Fin.castLEEmb <| by
+      rw [card_corrGadgetV]
+      have hsq := Nat.sqrt_le' (m / 2)
+      omega
 
 /-- An explicit `m`-vertex graph (`m ≥ 2`) obtained by embedding `corrGadgetGraph ⌊√(m / 2)⌋`
 together with isolated vertices [FioriniMassarPokuttaTiwaryDeWolf2015, Theorem 10]. -/

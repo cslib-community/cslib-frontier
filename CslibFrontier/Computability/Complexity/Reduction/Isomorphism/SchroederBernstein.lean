@@ -262,11 +262,9 @@ private theorem length_step_le (s : α × Bool × Bool) :
 include hf hg in
 private theorem length_step_iterate_le (n : ℕ) (s : α × Bool × Bool) :
     (encA ((step f f' g g')^[n] s).1).length ≤ (encA s.1).length := by
-  induction n generalizing s with
-  | zero => exact le_rfl
-  | succ n ih =>
-    rw [Function.iterate_succ_apply]
-    exact (ih _).trans (length_step_le hf hg s)
+  simpa only [Function.iterate_id, Function.comp_apply, id_eq] using
+    monotone_id.le_iterate_comp_of_le (g := step f f' g g')
+      (h := fun s => (encA s.1).length) (fun s => length_step_le hf hg s) n s
 
 end Loop
 
@@ -279,8 +277,8 @@ variable {f : α → β} {f' : β → α} {g : β → α} {g' : α → β}
 
 include pf pf' pg pg' in
 private theorem computableInPolyTime_step :
-    ComputableInPolyTime (step f f' g g') (encPair encA (encPair encBool encBool))
-      (encPair encA (encPair encBool encBool)) := by
+    ComputableInPolyTime (step f f' g g') (encProd encA (encProd encBool encBool))
+      (encProd encA (encProd encBool encBool)) := by
   unfold step
   fun_prop
 
@@ -289,7 +287,7 @@ private theorem computableInPolyTime_stop :
     ComputableInPolyTime (stop encA f f' g g') encA encBool := by
   have hloop : ComputableInPolyTime
       (fun a => (step f f' g g')^[(encA a).length] (a, false, true)) encA
-      (encPair encA (encPair encBool encBool)) := by
+      (encProd encA (encProd encBool encBool)) := by
     refine ComputableInPolyTime.iterate (bound := fun a => 2 * (encA a).length + 5)
       (ComputableInPolyTime.encoding_length encA) (by fun_prop)
       (computableInPolyTime_step pf pf' pg pg')

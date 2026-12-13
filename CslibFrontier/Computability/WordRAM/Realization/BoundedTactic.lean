@@ -102,10 +102,10 @@ private def boundedCombinators : Cslib.Tactic.Realize.Combinators where
 
 open Lean Meta Elab Tactic Cslib.WordRAM.Realization in
 /-- Extend `realize` to `RealizesBounded` goals directly via `Cslib.Tactic.Realize.elabRealize`. -/
-elab_rules : tactic | `(tactic| realize) => withMainContext do
+elab_rules : tactic | `(tactic| realize $[with $hv:ident]?) => withMainContext do
   let target ← instantiateMVars (← whnfR (← (← getMainGoal).getType))
   unless target.isAppOfArity ``RealizesBounded 10 do
     throwUnsupportedSyntax
-  Cslib.Tactic.Realize.elabRealize boundedCombinators
+  Cslib.Tactic.Realize.elabRealize boundedCombinators (hv.map (·.getId))
 
 end Cslib.WordRAM

@@ -165,7 +165,7 @@ theorem realize_covByFormula_fin (v : α → Fin m) (x y : α) :
 /-- `isTopFormula` on `Fin m`, in terms of values. -/
 theorem realize_isTopFormula_fin (v : α → Fin m) (x : α) :
     (isTopFormula x).Realize v ↔ (v x : ℕ) + 1 = m := by
-  have := (v x).2
+  have := (v x).isLt
   rw [realize_isTopFormula]
   refine ⟨fun h => ?_, fun _ => by omega⟩
   have := h ⟨m - 1, by omega⟩
@@ -174,7 +174,7 @@ theorem realize_isTopFormula_fin (v : α → Fin m) (x : α) :
 /-- `isBotFormula` on `Fin m`, in terms of values. -/
 theorem realize_isBotFormula_fin (v : α → Fin m) (x : α) :
     (isBotFormula x).Realize v ↔ (v x : ℕ) = 0 := by
-  have := (v x).2
+  have := (v x).isLt
   rw [realize_isBotFormula]
   refine ⟨fun h => ?_, fun _ => by omega⟩
   have := h ⟨0, by omega⟩
@@ -185,7 +185,7 @@ theorem realize_twoAboveFormula_fin (v : α → Fin m) (x y : α) :
     (twoAboveFormula x y).Realize v ↔ (v x : ℕ) + 2 = v y := by
   rw [realize_twoAboveFormula]
   simp only [Fin.covBy_iff, Nat.covBy_iff_add_one_eq]
-  have := (v y).2
+  have := (v y).isLt
   exact ⟨fun ⟨z, h₁, h₂⟩ => by omega, fun h => ⟨⟨v x + 1, by omega⟩, rfl, by simp only; omega⟩⟩
 
 end Fin
@@ -216,10 +216,10 @@ noncomputable def definedAdjFormula (δ : L.Formula (Fin 2)) : L.Formula (Fin 2 
 /-- `definedAdjFormula δ` defines adjacency in `definedGraph`. -/
 theorem realize_definedAdjFormula (δ : L.Formula (Fin 2)) (v : Fin 2 × Unit → M) :
     (definedAdjFormula δ).Realize v ↔ (definedGraph M δ).Adj (v (0, ())) (v (1, ())) := by
-  have h₁ : (v ∘ fun i : Fin 2 => (i, ())) = ![v (0, ()), v (1, ())] := by
-    funext i; fin_cases i <;> rfl
-  have h₂ : (v ∘ fun i : Fin 2 => (Fin.rev i, ())) = ![v (1, ()), v (0, ())] := by
-    funext i; fin_cases i <;> rfl
+  have h₁ : (v ∘ fun i : Fin 2 => (i, ())) = ![v (0, ()), v (1, ())] :=
+    funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩)
+  have h₂ : (v ∘ fun i : Fin 2 => (Fin.rev i, ())) = ![v (1, ()), v (0, ())] :=
+    funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩)
   fo_simp [definedAdjFormula, h₁, h₂, definedGraph_adj]
 
 /-- The one-dimensional interpretation of the language of graphs in `L` defined by `δ`. -/
@@ -235,14 +235,14 @@ noncomputable def graphInterpEquiv (δ : L.Formula (Fin 2)) :
     letI := (definedGraph M δ).structure
     (graphInterp δ).Model M ≃[Language.graph] M :=
   letI := (definedGraph M δ).structure
-  { toFun x := x.1 ()
+  { toFun x := x.val ()
     invFun y := Interpretation.Model.mk (fun _ => y) (Formula.realize_top.2 trivial)
     left_inv _ := Interpretation.Model.ext rfl
     right_inv _ := rfl
     map_fun' f := isEmptyElim f
     map_rel' {n} R x := by
       match n, R with
-      | 2, .adj => exact (realize_definedAdjFormula δ (fun p => (x p.1).1 p.2)).symm }
+      | 2, .adj => exact (realize_definedAdjFormula δ (fun p => (x p.1).val p.2)).symm }
 
 variable (M) in
 /-- An `L`-structure satisfies the pullback along `graphInterp δ` of a graph sentence exactly when
@@ -259,8 +259,8 @@ def definedGraphIso {N : Type*} [L.Structure N] {F : Type*} [EquivLike F M N]
     definedGraph M δ ≃g definedGraph N δ where
   toEquiv := EquivLike.toEquiv e
   map_rel_iff' {x y} := by
-    have h : ∀ a b : M, (e ∘ ![a, b]) = ![e a, e b] := fun a b => by
-      funext i; fin_cases i <;> rfl
+    have h (a b : M) : (e ∘ ![a, b]) = ![e a, e b] :=
+      funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩)
     simp only [definedGraph_adj, EquivLike.coe_coe, ne_eq, EmbeddingLike.apply_eq_iff_eq, ← h,
       StrongHomClass.realize_formula]
 

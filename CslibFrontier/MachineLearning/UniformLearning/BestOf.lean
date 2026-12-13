@@ -15,6 +15,7 @@ import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 
 /-!
@@ -99,6 +100,18 @@ section Selection
 def agreeCount (g h : (ι → Bool) → Bool) (x : Fin t → ι → Bool) : ℕ :=
   (Finset.univ.filter fun i => h (x i) = g (x i)).card
 
+/-- Unfolding of `agreeCount` as the cardinality of the agreeing sample indices. -/
+theorem agreeCount_eq_card (g h : (ι → Bool) → Bool) (x : Fin t → ι → Bool) :
+    agreeCount g h x = (Finset.univ.filter fun i => h (x i) = g (x i)).card := by
+  unfold agreeCount
+  rfl
+
+/-- The agreement count on `t` sample points is at most `t`. -/
+theorem agreeCount_le (g h : (ι → Bool) → Bool) (x : Fin t → ι → Bool) :
+    agreeCount g h x ≤ t := by
+  rw [agreeCount_eq_card]
+  exact (Finset.card_le_univ _).trans_eq (Fintype.card_fin t)
+
 /-- The index of a hypothesis among `hs` with the largest agreement count with `g` on the sample
 `x`; the first such index. -/
 def selectBest [NeZero k] (g : (ι → Bool) → Bool) (hs : Fin k → (ι → Bool) → Bool)
@@ -120,6 +133,50 @@ theorem selectBest_congr [NeZero k] {g g' : (ι → Bool) → Bool} (hs : Fin k 
     (x : Fin t → ι → Bool) (h : ∀ i, g (x i) = g' (x i)) :
     selectBest g hs x = selectBest g' hs x := by
   simp only [selectBest, agreeCount, h]
+
+/-- Tie-breaking characterization of `selectBest`: `j` is the selected index iff it has maximal
+agreement count and strictly beats every earlier index `j' < j`. -/
+theorem selectBest_eq_iff [NeZero k] (g : (ι → Bool) → Bool) (hs : Fin k → (ι → Bool) → Bool)
+    (x : Fin t → ι → Bool) (j : Fin k) :
+    selectBest g hs x = j ↔
+      ∀ j' : Fin k,
+        if j'.val < j.val then
+          agreeCount g (hs j') x < agreeCount g (hs j) x
+        else
+          agreeCount g (hs j') x ≤ agreeCount g (hs j) x := by
+  have hne : (List.finRange k).argmax (fun a => agreeCount g (hs a) x) ≠ none :=
+    mt List.argmax_eq_none.1 (List.ne_nil_of_mem (List.mem_finRange j))
+  obtain ⟨m, hm⟩ := Option.ne_none_iff_exists'.1 hne
+  have hsel : selectBest g hs x = m := by
+    simp only [selectBest, hm, Option.getD_some]
+  rw [hsel]
+  have hm_spec := List.argmax_eq_some_iff.1 hm
+  have hidx : ∀ a : Fin k, (List.finRange k).idxOf a = a.val := fun a => by
+    have h := List.Nodup.idxOf_getElem (List.nodup_finRange k) a.val (by simp)
+    simp only [List.getElem_finRange] at h
+    exact h
+  constructor
+  · rintro rfl j'
+    split_ifs with hlt
+    · by_contra hge
+      push Not at hge
+      have hle_idx := hm_spec.2.2 j' (List.mem_finRange j') hge
+      rw [hidx m, hidx j'] at hle_idx
+      omega
+    · exact hm_spec.2.1 j' (List.mem_finRange j')
+  · intro hj
+    by_contra hne_mj
+    rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hne_mj) with hmlt | hjlt
+    · have h1 := hj m
+      simp only [hmlt, ↓reduceIte] at h1
+      have h2 := hm_spec.2.1 j (List.mem_finRange j)
+      omega
+    · have h1 := hj m
+      have hnot : ¬(m.val < j.val) := by omega
+      simp only [hnot, ↓reduceIte] at h1
+      have hle_idx := hm_spec.2.2 j (List.mem_finRange j) h1
+      rw [hidx m, hidx j] at hle_idx
+      omega
 
 /-- The number of agreements at the sample points, as a sum of indicators. -/
 private theorem sum_agree_eq (f h : (ι → Bool) → Bool) (x : Fin t → ι → Bool) :
@@ -207,7 +264,7 @@ private theorem toOuterMeasure_agreeCount_dev_le (f h : (ι → Bool) → Bool) 
     (fun _ a _ => by split_ifs <;> norm_num) hθ
   simp only [Fintype.card_fin, sum_agree_eq, sum_uniform_agree, Finset.sum_const,
     Finset.card_univ, nsmul_eq_mul] at hH
-  exact (ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) (by positivity)).2 hH
+  ennreal_to_real using hH
 
 /-- **Confidence of best-of-`k` selection.** If `A` has error above `ε` with probability at most
 `δ`, then `bestOf A k t` has error above `ε + 2θ` with probability at most
@@ -253,24 +310,15 @@ theorem learns_bestOf [NeZero k] {A : QueryLearner ι Ω} {μ : PMF Ω}
         linarith
       linarith [lt_of_mul_lt_mul_left h4 ht]
     rw [PMF.toOuterMeasure_map_apply]
-    calc _ ≤ (PMF.uniformOfFintype (Fin t → ι → Bool)).toOuterMeasure (⋃ j, E j) :=
-          measure_mono hsub
-      _ ≤ ∑ j, (PMF.uniformOfFintype (Fin t → ι → Bool)).toOuterMeasure (E j) :=
-          measure_iUnion_fintype_le _ _
-      _ ≤ k • ENNReal.ofReal (2 * Real.exp (-2 * t * θ ^ 2)) :=
-          (Finset.sum_le_card_nsmul _ _ _ fun j _ =>
-            toOuterMeasure_agreeCount_dev_le f (hs j) hθ).trans_eq (by rw [Finset.card_univ,
-              Fintype.card_fin])
-      _ = _ := by
-        rw [nsmul_eq_mul, ← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (Nat.cast_nonneg k)]
-        congr 1
-        ring
-  calc _ ≤ (PMF.iid μ k).toOuterMeasure preᶜ +
-        ENNReal.ofReal (2 * k * Real.exp (-2 * t * θ ^ 2)) :=
-        PMF.toOuterMeasure_bind_failure_le _ _ pre _ _ hstep
-    _ ≤ ENNReal.ofReal (δ ^ k) + ENNReal.ofReal (2 * k * Real.exp (-2 * t * θ ^ 2)) := by
-        gcongr
-    _ = _ := (ENNReal.ofReal_add (by positivity) (by positivity)).symm
+    have hle := (measure_mono hsub).trans ((measure_iUnion_fintype_le _ _).trans
+      (Finset.sum_le_sum fun j _ => toOuterMeasure_agreeCount_dev_le f (hs j) hθ))
+    ennreal_to_real at hle ⊢
+    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] at hle
+    linarith
+  have hfail := PMF.toOuterMeasure_bind_failure_le _ _ pre _ _ hstep
+  dsimp only [bestOfSeed]
+  ennreal_to_real at hpre hfail ⊢
+  linarith
 
 /-- **Boosting the confidence.** If `A` has error at most `ε` with probability at least `p`, then
 `bestOf A k t` with `k ≥ log (2/η) / p` runs and `t ≥ log (4k/η) / (2θ²)` sample points has error at
@@ -284,11 +332,8 @@ theorem learns_bestOf_of_success [NeZero k] {A : QueryLearner ι Ω} {μ : PMF �
   refine (learns_bestOf hA (by linarith) hθ).mono le_rfl le_rfl ?_
   have hkpos : (0 : ℝ) < k := Nat.cast_pos.2 (Nat.pos_of_ne_zero (NeZero.ne k))
   -- all `k` runs fail with probability at most `η / 2`
-  have h1 : (1 - p) ^ k ≤ η / 2 := by
-    calc (1 - p) ^ k ≤ Real.exp (-Real.log (2 / η)) :=
-          Real.one_sub_pow_le_exp hp (by linarith)
-      _ = η / 2 := by
-          rw [Real.exp_neg, Real.exp_log (by positivity), inv_div]
+  have h1 : (1 - p) ^ k ≤ η / 2 :=
+    (Real.one_sub_pow_le_exp hp (by linarith)).trans (Real.exp_neg_le_div_of_log two_pos hη le_rfl)
   -- some agreement estimate is off by `t θ` with probability at most `η / 2`
   have h3 : 2 * k * Real.exp (-2 * t * θ ^ 2) ≤ η / 2 := by
     rw [show -2 * t * θ ^ 2 = -(1 * (2 * t * θ ^ 2)) by ring]

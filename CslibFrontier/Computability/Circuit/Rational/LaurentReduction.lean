@@ -120,14 +120,13 @@ private lemma reduction_mul {x y : F K} (hx : Integral x) (hy : Integral y) :
 private lemma normalize_vector {ι : Type*} [Finite ι] (x : ι → F K) (hx : x ≠ 0) :
     ∃ (c : ι) (u : F K), u ≠ 0 ∧ (∀ i, Integral (u * x i)) ∧ u * x c = 1 := by
   classical
-  have := Fintype.ofFinite ι
   obtain ⟨j, hj⟩ := Function.ne_iff.mp hx
-  obtain ⟨c, _, hc⟩ := Finset.exists_max_image Finset.univ (fun i => Valued.v (x i))
-    ⟨j, Finset.mem_univ _⟩
-  have hxc : x c ≠ 0 := fun hz => hj (by simpa [hz] using hc j (Finset.mem_univ _))
+  have : Nonempty ι := ⟨j⟩
+  obtain ⟨c, hc⟩ := Finite.exists_max (fun i => Valued.v (x i))
+  have hxc : x c ≠ 0 := fun hz => hj (by simpa [hz] using hc j)
   refine ⟨c, (x c)⁻¹, inv_ne_zero hxc, fun i => ?_, inv_mul_cancel₀ hxc⟩
   rw [integral_iff, mul_comm, ← div_eq_mul_inv, Valuation.map_div]
-  exact (div_le_one₀ (pos_iff_ne_zero.mpr ((map_ne_zero _).mpr hxc))).mpr (hc i (Finset.mem_univ _))
+  exact (div_le_one₀ (pos_iff_ne_zero.mpr ((map_ne_zero _).mpr hxc))).mpr (hc i)
 
 /-- Coefficientwise integrality, not an arbitrary sublattice. -/
 def IntegralVector {ι : Type*} (x : ι → F K) : Prop := ∀ i, Integral (x i)
@@ -520,11 +519,12 @@ lemma liftMap_apply (P : (ι → K) →ₗ[K] κ → K) (x : ι → F K) (j : κ
 omit [Fintype τ] [DecidableEq τ] in
 private lemma liftMap_comp (P : (κ → K) →ₗ[K] τ → K) (Q : (ι → K) →ₗ[K] κ → K) :
     liftMap (P ∘ₗ Q) = liftMap P ∘ₗ liftMap Q := by
-  simp only [liftMap, LinearMap.toMatrix'_comp, Matrix.map_mul, Matrix.toLin'_mul]
+  simp only [liftMap, LinearMap.toMatrix'_comp, Matrix.map_mul, Matrix.toLin'_apply',
+    Matrix.mulVecLin_mul]
 
 private lemma liftMap_id : liftMap (LinearMap.id : (ι → K) →ₗ[K] (ι → K)) = LinearMap.id := by
   simp only [liftMap, LinearMap.toMatrix'_id, Matrix.map_one _ (map_zero _) (map_one _),
-    Matrix.toLin'_one]
+    Matrix.toLin'_apply', Matrix.mulVecLin_one]
 
 omit [Fintype κ] [DecidableEq κ] in
 private lemma liftMap_integral (P : (ι → K) →ₗ[K] (κ → K)) {x : ι → F K}
@@ -537,7 +537,7 @@ private lemma reduction_liftMap (P : (ι → K) →ₗ[K] κ → K) (x : ι → 
     reduce (liftMap P x) = P (reduce x) := by
   -- constant multiplication commutes with reduction
   funext j
-  conv_rhs => rw [← Matrix.toLin'_toMatrix' P]
+  conv_rhs => rw [← LinearMap.mulVecLin_toMatrix' P]
   simp only [reduce, liftMap_apply, reduction, HahnSeries.coeff_sum, HahnSeries.C_mul_eq_smul]
   rfl
 

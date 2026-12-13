@@ -7,36 +7,234 @@ Authors: Anthropic, PBC, Aviv Bar Natan
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.CubePoints
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TwoCases.Basic
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.UnitExponent
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Fan
+import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
+import CslibFrontier.Foundations.Analysis.InnerProductSpace.Basic
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.MatrixMultiplication
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Random
 import Mathlib.Analysis.Normed.Affine.AddTorsor
 
 /-!
-# The unit exponent at the centres of the facets of a cube
+# Cube geometry, network endpoints, and unit-exponent convexity in the flat case
 
-In the flat case, the centres `±½ e_d` of some facets of the cube `[-½, ½] ^ k` have a spectral
-point whose scaled wire exponents are the Euclidean distances up to `ε`, and whose scaled unit
-exponent at these centres is at most `√k + ε` (`Flat.exists_spectralPoint_cube`, Proposition
-E.9 of [AnthropicVPVNP2026], p. 36).
+Geometric placements in `ℝ ^ k` for the flat-case lower bounds: cube points `u / 2`
+(`Flat.cubePoint`), wire endpoints and balanced-set hubs (`Flat.endPoint`,
+`Flat.exists_norm_eq_sum_dist_endPoint_le`), and Proposition E.9 (`Flat.exists_spectralPoint_cube`),
+which yields a spectral point on facet centres of `[-1/2, 1/2] ^ k` whose scaled wire exponents
+match distances and whose scaled unit exponent is at most `√k + δ`.
 
-The proof moves the centres in `k` steps from a main diagonal of the cube, where the unit exponent
-is at most the distance `√k` of two opposite vertices, by taking pointwise midpoints. Along a
-midpoint the scaled unit exponent is convex up to a small error (Lemma E.8, p. 35): a new party is
-placed half at each end by Proposition A.7 (`SpectralPoint.exists_extend_keep`), and the curvature
-bound for prices (Theorem C.1, `isPrice_sq_le_of_mid`) bounds its distance from the midpoint.
+## Main definitions
+
+* `Flat.boolSign`, `Flat.cubePoint`: sign-vector points `u / 2` of the cube `[-1/2, 1/2] ^ k`.
+* `Flat.endPoint`: endpoint placement in `ℝ ^ k` for Proposition E.5.
 
 ## Main results
 
+* `Flat.dist_cubePoint_neg`: opposite vertices of the cube are at distance `√k`.
+* `Flat.dist_endPoint`, `Flat.exists_norm_eq_sum_dist_endPoint_le`: unit-length wires and balanced
+  hub directions.
 * `Flat.exists_spectralPoint_cube`: Proposition E.9.
 
 ## References
 
 * [Anthropic, *VP ≠ VNP over every field*, paper and Lean formalization][AnthropicVPVNP2026],
-  Section E.5, Lemma E.8, p. 35, and Proposition E.9, p. 36; module `Paper.Convex`
+  Proposition E.5 (pp. 33–34), Proposition E.9 (p. 36); modules `Nc.CaseI.Cube`, `Nc.CaseI.Lower`,
+  `Paper.Flat`, and `Paper.Convex`
 -/
+
+/-! ## Cube points `u / 2` -/
+
+public section
+
+namespace Cslib.Circuits.Arithmetic.Separation.Flat
+
+variable {k : ℕ}
+
+/-- The sign `1` of `true` and `-1` of `false`. -/
+@[expose] def boolSign (b : Bool) : SignType := if b then 1 else -1
+
+/-- The point `u / 2` of `ℝ ^ k` for a sign vector `u`. -/
+noncomputable def cubePoint (u : Fin k → SignType) : EuclideanSpace ℝ (Fin k) :=
+  WithLp.toLp 2 fun x => ((u x : SignType) : ℝ) / 2
+
+/-- The coordinates of `u / 2`. -/
+@[simp] theorem cubePoint_apply (u : Fin k → SignType) (x : Fin k) :
+    cubePoint u x = ((u x : SignType) : ℝ) / 2 := by
+  rfl
+
+/-- Opposite vertices of the cube are at distance `√k`. -/
+theorem dist_cubePoint_neg (π : Fin k → Bool) :
+    dist (cubePoint fun x => boolSign (π x)) (cubePoint fun x => -boolSign (π x)) = √k := by
+  rw [EuclideanSpace.dist_eq]
+  congr 1
+  have h (x : Fin k) :
+      dist (cubePoint (fun x => boolSign (π x)) x) (cubePoint (fun x => -boolSign (π x)) x) ^ 2 =
+        1 := by
+    rw [cubePoint_apply, cubePoint_apply, Real.dist_eq]
+    cases π x <;> norm_num [boolSign]
+  simp only [h, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one]
+
+end Cslib.Circuits.Arithmetic.Separation.Flat
+
+end
+
+/-! ## Wire endpoints and balanced hubs -/
+
+public section
+
+namespace Cslib.Circuits.Arithmetic.Separation.Flat
+
+open Finset
+
+variable {k : ℕ}
+
+/-- The unit vector `(e_a - e_b) / √2`. -/
+private noncomputable def unitDiff (a b : Fin k) : EuclideanSpace ℝ (Fin k) :=
+  (√2)⁻¹ • (EuclideanSpace.single a 1 - EuclideanSpace.single b 1)
+
+private theorem unitDiff_swap (a b : Fin k) : unitDiff b a = -unitDiff a b := by
+  rw [unitDiff, unitDiff, ← smul_neg, neg_sub]
+
+private theorem norm_unitDiff {a b : Fin k} (h : a ≠ b) : ‖unitDiff a b‖ = 1 := by
+  have h1 : ‖(EuclideanSpace.single a (1 : ℝ) - EuclideanSpace.single b 1 :
+      EuclideanSpace ℝ (Fin k))‖ ^ 2 = 2 := by
+    rw [norm_sub_sq_real, PiLp.norm_single, PiLp.norm_single, EuclideanSpace.inner_single_left]
+    simp [h]
+    norm_num
+  rw [unitDiff, norm_smul, ← Real.sqrt_sq (norm_nonneg (_ - _)), h1, norm_inv,
+    Real.norm_of_nonneg (Real.sqrt_nonneg _)]
+  exact inv_mul_cancel₀ (by positivity)
+
+private theorem inner_unitDiff (a b : Fin k) (v : EuclideanSpace ℝ (Fin k)) :
+    inner ℝ (unitDiff a b) v = (√2)⁻¹ * (v a - v b) := by
+  rw [unitDiff, real_inner_smul_left, inner_sub_left, EuclideanSpace.inner_single_left,
+    EuclideanSpace.inner_single_left]
+  simp
+
+/-- The place of the end at `a` of the wire between the nodes `a` and `b`:
+`(e_a - e_b) / (2 √2)`. -/
+@[expose] noncomputable def endPoint (a b : Fin k) : EuclideanSpace ℝ (Fin k) :=
+  (1 / 2 : ℝ) • (√2)⁻¹ • (EuclideanSpace.single a 1 - EuclideanSpace.single b 1)
+
+private theorem endPoint_eq (a b : Fin k) : endPoint a b = (1 / 2 : ℝ) • unitDiff a b := rfl
+
+/-- The two ends of a wire are at distance one. -/
+theorem dist_endPoint {a b : Fin k} (h : a ≠ b) : dist (endPoint a b) (endPoint b a) = 1 := by
+  rw [endPoint_eq, endPoint_eq, unitDiff_swap a b, dist_eq_norm, smul_neg, sub_neg_eq_add,
+    ← add_smul]
+  norm_num
+  exact norm_unitDiff h
+
+/-- The direction of the hubs for the set `A`: `k - |A|` at the nodes of `A` and `-|A|` at the
+others. -/
+private noncomputable def hubDir (A : Finset (Fin k)) : EuclideanSpace ℝ (Fin k) :=
+  WithLp.toLp 2 fun a => if a ∈ A then (k : ℝ) - A.card else -(A.card : ℝ)
+
+private theorem hubDir_apply (A : Finset (Fin k)) (a : Fin k) :
+    hubDir A a = if a ∈ A then (k : ℝ) - A.card else -(A.card : ℝ) := rfl
+
+private theorem norm_hubDir_sq (A : Finset (Fin k)) :
+    ‖hubDir A‖ ^ 2 = A.card * ((k : ℝ) - A.card) * k := by
+  have h (a : Fin k) : ‖hubDir A a‖ ^ 2 =
+      if a ∈ A then ((k : ℝ) - A.card) ^ 2 else (A.card : ℝ) ^ 2 := by
+    rw [Real.norm_eq_abs, sq_abs, hubDir_apply]
+    split_ifs <;> ring
+  rw [EuclideanSpace.norm_sq_eq]
+  simp only [h, Fintype.sum_ite_mem_const, Fintype.card_fin]
+  ring
+
+/-- The gain of the two hubs: the signed sum of the differences of `hubDir A`. -/
+private theorem sum_sign_mul_hubDir_sub (A : Finset (Fin k)) :
+    ∑ a, ∑ b, (if a ∈ A then (1 : ℝ) else -1) * (hubDir A a - hubDir A b) =
+      2 * (A.card * ((k : ℝ) - A.card) * k) := by
+  have h0 : ∑ b, hubDir A b = 0 := by
+    simp only [hubDir_apply, Fintype.sum_ite_mem_const, Fintype.card_fin]
+    ring
+  have h (a : Fin k) : ∑ b, (if a ∈ A then (1 : ℝ) else -1) * (hubDir A a - hubDir A b) =
+      if a ∈ A then k * ((k : ℝ) - A.card) else k * A.card := by
+    rw [← mul_sum, sum_sub_distrib, h0, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul,
+      hubDir_apply]
+    split_ifs <;> ring
+  simp only [h, Fintype.sum_ite_mem_const, Fintype.card_fin]
+  ring
+
+/-- **Two hubs for a balanced set** ([AnthropicVPVNP2026], proof of Proposition E.5). For a set
+`A` of nodes with `k / 3 ≤ |A| ≤ 2 k / 3` there is a point `x` of norm `1 / (6 √k)` such that the
+distances from the ends at the nodes of `A` to `x` and from the other ends to `-x` add up to at
+most `k (k - 1) / 2 - k / 12`. -/
+theorem exists_norm_eq_sum_dist_endPoint_le (hk : 1 ≤ k) (A : Finset (Fin k))
+    (h1 : k ≤ 3 * A.card) (h2 : 3 * A.card ≤ 2 * k) :
+    ∃ x : EuclideanSpace ℝ (Fin k), ‖x‖ = 1 / (6 * √k) ∧
+      ∑ a, ∑ b, (if a = b then 0 else dist (endPoint a b) (if a ∈ A then x else -x)) ≤
+        (k : ℝ) * (k - 1) / 2 - k / 12 := by
+  have hk0 : (0 : ℝ) < k := by exact_mod_cast hk
+  have hs1 : (k : ℝ) ≤ 3 * A.card := by exact_mod_cast h1
+  have hs2 : 3 * (A.card : ℝ) ≤ 2 * k := by exact_mod_cast h2
+  set Q : ℝ := A.card * ((k : ℝ) - A.card) * k
+  have hQk : 2 / 9 * (k : ℝ) ^ 3 ≤ Q := by
+    have hpos := mul_nonneg hk0.le (mul_nonneg (sub_nonneg.2 hs1) (sub_nonneg.2 hs2))
+    linarith [show (k : ℝ) * ((3 * (A.card : ℝ) - k) * (2 * k - 3 * A.card)) =
+      9 * Q - 2 * (k : ℝ) ^ 3 by dsimp only [Q]; ring]
+  have hQ0 : 0 < Q := lt_of_lt_of_le (by positivity) hQk
+  set η : ℝ := 1 / (6 * √k)
+  have hη0 : 0 < η := by positivity
+  have hηsq : η ^ 2 = 1 / (36 * k) := by
+    dsimp only [η]; rw [div_pow, mul_pow, Real.sq_sqrt hk0.le]; norm_num
+  have hnormv : ‖hubDir A‖ = √Q := by
+    dsimp only [Q]; rw [← norm_hubDir_sq, Real.sqrt_sq (norm_nonneg _)]
+  have hnorm : ‖(η / √Q) • hubDir A‖ = η := by
+    rw [norm_smul, hnormv, Real.norm_of_nonneg (by positivity)]
+    exact div_mul_cancel₀ _ (Real.sqrt_pos.2 hQ0).ne'
+  refine ⟨(η / √Q) • hubDir A, hnorm, ?_⟩
+  -- every end pays at most its wire, plus `η ^ 2`, minus its gain in the direction of the hubs
+  have hterm (a b : Fin k) : (if a = b then 0 else dist (endPoint a b)
+      (if a ∈ A then (η / √Q) • hubDir A else -((η / √Q) • hubDir A))) ≤
+      (1 / 2 + η ^ 2 - if a = b then 1 / 2 + η ^ 2 else 0) - η / √Q * (√2)⁻¹ *
+        ((if a ∈ A then (1 : ℝ) else -1) * (hubDir A a - hubDir A b)) := by
+    by_cases hab : a = b
+    · simp [hab]
+    · rw [ite_eq_right hab, ite_eq_right hab, sub_zero, endPoint_eq]
+      refine (dist_half_smul_le (norm_unitDiff hab) _).trans (le_of_eq ?_)
+      split_ifs <;>
+        simp only [inner_neg_right, real_inner_smul_right, inner_unitDiff, norm_neg, hnorm] <;> ring
+  refine (sum_le_sum fun a _ => sum_le_sum fun b _ => hterm a b).trans ?_
+  have hsum : ∑ a, ∑ b, η / √Q * (√2)⁻¹ *
+      ((if a ∈ A then (1 : ℝ) else -1) * (hubDir A a - hubDir A b)) =
+      η / √Q * (√2)⁻¹ * (2 * Q) := by
+    rw [show 2 * Q = _ from (sum_sign_mul_hubDir_sub A).symm, mul_sum]
+    exact sum_congr rfl fun a _ => by rw [mul_sum]
+  simp only [sum_sub_distrib, hsum, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul,
+    sum_ite_eq, mem_univ, ite_true]
+  -- the gain is at least `k / 9`
+  have hgain : k / 9 ≤ η / √Q * (√2)⁻¹ * (2 * Q) := by
+    have e1 : η / √Q * (√2)⁻¹ * (2 * Q) = η * √(2 * Q) := by
+      rw [Real.sqrt_mul (by norm_num) Q]
+      calc η / √Q * (√2)⁻¹ * (2 * Q)
+          = η * (√2 * √2 * (√2)⁻¹) * (√Q * √Q / √Q) := by
+            rw [Real.mul_self_sqrt (by norm_num), Real.mul_self_sqrt hQ0.le]; ring
+        _ = η * (√2 * √Q) := by
+            rw [mul_inv_cancel_right₀ (Real.sqrt_ne_zero'.mpr (by norm_num)),
+              mul_div_cancel_right₀ _ (Real.sqrt_pos.2 hQ0).ne', mul_assoc]
+    have e2 : 2 / 3 * k * √k ≤ √(2 * Q) := by
+      refine Real.le_sqrt_of_sq_le ?_
+      rw [mul_pow, mul_pow, Real.sq_sqrt hk0.le]
+      linarith [show (2 / 3 * (k : ℝ)) ^ 2 * k = 4 / 9 * (k : ℝ) ^ 3 by ring]
+    rw [e1]
+    calc (k : ℝ) / 9 = η * (2 / 3 * k * √k) := by
+          have : √(k : ℝ) ≠ 0 := by positivity
+          dsimp only [η]; field_simp; norm_num
+      _ ≤ _ := mul_le_mul_of_nonneg_left e2 hη0.le
+  have hloss : (k : ℝ) * (k - 1) * η ^ 2 ≤ k / 36 := by
+    rw [hηsq, show (k : ℝ) * (k - 1) * (1 / (36 * k)) = (k - 1) / 36 by field_simp]
+    linarith
+  linarith
+
+end Cslib.Circuits.Arithmetic.Separation.Flat
+
+end
+
+/-! ## Unit-exponent convexity on facet centres -/
 
 public section
 
@@ -178,7 +376,7 @@ private theorem unitExponent_midpoint_le {n : ℕ} (V : Finset (EuclideanSpace �
     (I : Type) [Fintype I] [DecidableEq I] {ε : ℝ} (hε : 0 < ε) :
     ∃ δ > 0, ∀ (F : SpectralPoint K V) (c : ℝ), 0 ≤ c →
       (∀ x y : V, |c * F.wireExponent x y - dist x y| < δ) → ∀ a b m : I → V,
-        (∀ i, (m i : EuclideanSpace ℝ (Fin n)) = midpoint ℝ (a i).1 (b i).1) →
+        (∀ i, (m i : EuclideanSpace ℝ (Fin n)) = midpoint ℝ (a i).val (b i).val) →
           c * F.unitExponent m ≤ 1 / 2 * (c * F.unitExponent a) + 1 / 2 * (c * F.unitExponent b) +
             ε := by
   classical
@@ -198,8 +396,8 @@ section Cube
 (the sign `s`) stays where it is if `d < j`, and otherwise goes to `±½ χ_d (0, …, 0, χ)` with `j`
 zeros. -/
 private def cubeSign {k : ℕ} (j : ℕ) (χ : Fin k → Bool) (d : Fin k) (s : Bool) : Fin k → SignType :=
-  fun x => if d.1 < j then (if x = d then boolSign s else 0) else
-    (if x.1 < j then 0 else boolSign s * boolSign (χ d) * boolSign (χ x))
+  fun x => if d.val < j then (if x = d then boolSign s else 0) else
+    (if x.val < j then 0 else boolSign s * boolSign (χ d) * boolSign (χ x))
 
 /-- At level `0` the image lies on a main diagonal of the cube. -/
 private theorem cubeSign_zero {k : ℕ} (χ : Fin k → Bool) (d : Fin k) (s : Bool) :
@@ -228,19 +426,19 @@ private theorem cubePoint_cubeSign_succ {k j : ℕ} (hj : j < k) (χ : Fin k →
       (((cubeSign j (Function.update χ ⟨j, hj⟩ true) d s x : SignType) : ℝ) +
         ((cubeSign j (Function.update χ ⟨j, hj⟩ false) d s x : SignType) : ℝ)) / 2 := by
     unfold cubeSign
-    by_cases h1 : d.1 < j
+    by_cases h1 : d.val < j
     · simp [h1, h1.trans (Nat.lt_succ_self j)]
     · rcases eq_or_ne d ⟨j, hj⟩ with rfl | h2
       · rcases eq_or_ne x ⟨j, hj⟩ with rfl | h4
         · cases s <;> simp [boolSign]
-        · by_cases h3 : x.1 < j <;> cases s <;> cases hχ : χ x <;> simp [h3, h4, hχ, boolSign]
-      · have h2' : ¬ d.1 < j + 1 := fun h => h2 (Fin.ext (show d.1 = j by omega))
+        · by_cases h3 : x.val < j <;> cases s <;> cases hχ : χ x <;> simp [h3, h4, hχ, boolSign]
+      · have h2' : ¬ d.val < j + 1 := fun h => h2 (Fin.ext (show d.val = j by omega))
         rcases eq_or_ne x ⟨j, hj⟩ with rfl | h4
         · cases s <;> cases χ d <;> simp [h1, h2, h2', boolSign]
-        · have h4' : x.1 < j + 1 ↔ x.1 < j :=
+        · have h4' : x.val < j + 1 ↔ x.val < j :=
             ⟨fun h => Nat.lt_of_le_of_ne (Nat.le_of_lt_succ h) fun e => h4 (Fin.ext e),
               Nat.lt_succ_of_lt⟩
-          by_cases h3 : x.1 < j <;> simp [h1, h2, h2', h3, h4, h4']
+          by_cases h3 : x.val < j <;> simp [h1, h2, h2', h3, h4, h4']
   ext x
   rw [midpoint_eq_smul_add]
   simp only [PiLp.smul_apply, PiLp.add_apply, cubePoint_apply, smul_eq_mul, key, invOf_eq_inv]
@@ -257,20 +455,20 @@ theorem exists_spectralPoint_cube (hK : FlatCase K) {k : ℕ} (V : Finset (Eucli
     {ε : ℝ} (hε : 0 < ε) :
     ∃ (F : SpectralPoint K V) (c : ℝ), 0 ≤ c ∧
       (∀ x y : V, |c * F.wireExponent x y - dist x y| < ε) ∧
-      c * F.unitExponent (fun x : P => (⟨x.1, hPV x.2⟩ : V)) ≤ √k + ε := by
+      c * F.unitExponent (fun x : P => (⟨x.val, hPV x.property⟩ : V)) ≤ √k + ε := by
   classical
   have : Nonempty P := hP.coe_sort
   have hk : 0 < k := (hc hP.choose hP.choose_spec).choose.pos
   have hk' : (0 : ℝ) < k := Nat.cast_pos.2 hk
-  choose j b hjb using fun x : P => hc x.1 x.2
+  choose j b hjb using fun x : P => hc x.val x.property
   -- add the points `½ u` of the cube
   let V' : Finset (EuclideanSpace ℝ (Fin k)) := V ∪ univ.image cubePoint
-  let incl : V → V' := fun x => ⟨x.1, mem_union_left _ x.2⟩
+  let incl : V → V' := fun x => ⟨x.val, mem_union_left _ x.property⟩
   let pt : (Fin k → SignType) → V' :=
     fun u => ⟨cubePoint u, mem_union_right _ (mem_image_of_mem _ (mem_univ u))⟩
   have : Nonempty V' := ⟨pt fun _ => 0⟩
   obtain ⟨δ, hδ, hconv⟩ := unitExponent_midpoint_le K V' P (show 0 < ε / (2 * k) by positivity)
-  obtain ⟨F, c, hc0, hF⟩ := (hK k V' fun x => x.1).exists_spectralPoint id
+  obtain ⟨F, c, hc0, hF⟩ := (hK k V' fun x => x.val).exists_spectralPoint id
     (show 0 < min δ (ε / 2) by positivity)
   have hF' (x y : V') : |c * F.wireExponent x y - dist x y| < min δ (ε / 2) := by
     simpa only [abs_sub_comm, Subtype.dist_eq, id_eq] using hF x y
@@ -296,7 +494,7 @@ theorem exists_spectralPoint_cube (hK : FlatCase K) {k : ℕ} (V : Finset (Eucli
   refine ⟨F.pull incl, c, hc0, fun x y => ?_, ?_⟩
   · rw [F.pull_wireExponent, Subtype.dist_eq]
     exact (hF' (incl x) (incl y)).trans_le ((min_le_right _ _).trans (by linarith))
-  · have e : incl ∘ (fun x : P => (⟨x.1, hPV x.2⟩ : V)) = α k fun _ => true :=
+  · have e : incl ∘ (fun x : P => (⟨x.val, hPV x.property⟩ : V)) = α k fun _ => true :=
       funext fun x => Subtype.ext ((hjb x).trans (cubePoint_cubeSign_top _ _ _).symm)
     rw [F.pull_unitExponent, e]
     exact (hlevel k le_rfl _).trans_eq (by field_simp; ring)
@@ -304,3 +502,5 @@ theorem exists_spectralPoint_cube (hK : FlatCase K) {k : ℕ} (V : Finset (Eucli
 end Cube
 
 end Cslib.Circuits.Arithmetic.Separation.Flat
+
+end

@@ -166,7 +166,7 @@ theorem halting_problem_self :
 with a binary alphabet and finitely many states and every input, whether the machine halts on the
 input. -/
 theorem halting_problem :
-    ¬∃ f : List Bool × List Bool → Bool, IsComputable f (encPair encBits encBits) encBool ∧
+    ¬∃ f : List Bool × List Bool → Bool, IsComputable f (encProd encBits encBits) encBool ∧
       ∀ ⦃k : ℕ⦄ ⦃State : Type⦄ [Fintype State] (eS : State ↪ ℕ) (tm : MultiTapeTM k Bool State)
         (x : List Bool), f (eDesc (desc eS eBit tm), x) = true ↔ tm.Halts x :=
   fun ⟨f, hf, hdec⟩ => halting_problem_self ⟨fun w => f (w, w),
@@ -190,7 +190,7 @@ theorem acceptance_problem_self :
 machine with a binary alphabet and finitely many states and every input, whether the machine halts
 with output `[true]` on the input. -/
 theorem acceptance_problem :
-    ¬∃ f : List Bool × List Bool → Bool, IsComputable f (encPair encBits encBits) encBool ∧
+    ¬∃ f : List Bool × List Bool → Bool, IsComputable f (encProd encBits encBits) encBool ∧
       ∀ ⦃k : ℕ⦄ ⦃State : Type⦄ [Fintype State] (eS : State ↪ ℕ) (tm : MultiTapeTM k Bool State)
         (x : List Bool), f (eDesc (desc eS eBit tm), x) = true ↔ tm.Computes x [true] :=
   fun ⟨f, hf, hdec⟩ => acceptance_problem_self ⟨fun w => f (w, w),
@@ -286,11 +286,11 @@ theorem not_isDecidable_selfHaltingProblem : ¬IsDecidable selfHaltingProblem en
 /-- Running a word on itself is a mapping reduction of the self-application form of halting to
 halting. -/
 theorem selfHaltingProblem_mappingReducible :
-    MappingReducible encBits (encPair encBits encBits) selfHaltingProblem haltingProblem :=
+    MappingReducible encBits (encProd encBits encBits) selfHaltingProblem haltingProblem :=
   ⟨fun w => (w, w), (isComputable_id encBits).prod (isComputable_id encBits), fun _ => Iff.rfl⟩
 
 /-- **The halting problem is undecidable.** -/
-theorem not_isDecidable_haltingProblem : ¬IsDecidable haltingProblem (encPair encBits encBits) :=
+theorem not_isDecidable_haltingProblem : ¬IsDecidable haltingProblem (encProd encBits encBits) :=
   selfHaltingProblem_mappingReducible.not_isDecidable not_isDecidable_selfHaltingProblem
 
 /-- **The acceptance problem is undecidable, in self-application form.** -/
@@ -304,12 +304,12 @@ theorem not_isDecidable_selfAcceptanceProblem : ¬IsDecidable selfAcceptanceProb
 /-- Running a word on itself is a mapping reduction of the self-application form of acceptance to
 acceptance. -/
 theorem selfAcceptanceProblem_mappingReducible :
-    MappingReducible encBits (encPair encBits encBits) selfAcceptanceProblem acceptanceProblem :=
+    MappingReducible encBits (encProd encBits encBits) selfAcceptanceProblem acceptanceProblem :=
   ⟨fun w => (w, w), (isComputable_id encBits).prod (isComputable_id encBits), fun _ => Iff.rfl⟩
 
 /-- **The acceptance problem is undecidable.** -/
 theorem not_isDecidable_acceptanceProblem :
-    ¬IsDecidable acceptanceProblem (encPair encBits encBits) :=
+    ¬IsDecidable acceptanceProblem (encProd encBits encBits) :=
   selfAcceptanceProblem_mappingReducible.not_isDecidable not_isDecidable_selfAcceptanceProblem
 
 end Turing.MultiTapeTM

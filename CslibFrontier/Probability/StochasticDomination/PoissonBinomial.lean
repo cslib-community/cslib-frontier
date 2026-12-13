@@ -9,7 +9,10 @@ module
 
 public import CslibFrontier.Probability.PoissonBinomial
 public import CslibFrontier.Probability.StochasticDomination.Basic
+import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Stochastic domination for Poisson-binomial and binomial distributions
@@ -47,7 +50,7 @@ theorem coin_stochasticallyDominates_iff {p q : I} :
     StochasticallyDominates (coin q) (coin p) ↔ (p : ℝ) ≤ q := by
   rw [stochasticallyDominates_bool_iff, coin_apply, coin_apply]
   simp only [↓reduceIte]
-  exact ENNReal.ofReal_le_ofReal_iff q.2.1
+  exact ENNReal.ofReal_le_ofReal_iff q.property.1
 
 /-- `coin q` stochastically dominates `coin p` whenever `(p : ℝ) ≤ q`. -/
 theorem coin_stochasticallyDominates {p q : I} (hpq : (p : ℝ) ≤ q) :
@@ -99,13 +102,12 @@ theorem replicate_stochasticallyDominates_poissonBinomial {ps : List I} {p : I}
 theorem bind_add_stochasticallyDominates_left (p q : PMF ℕ) :
     StochasticallyDominates (p.bind fun a => q.map fun b => a + b) p := by
   intro U hU
-  rw [PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_apply]
-  refine tsum_le_tsum fun a => ?_
-  by_cases ha : a ∈ U
-  · rw [Set.indicator_of_mem ha, PMF.toOuterMeasure_map_apply,
-      (PMF.toOuterMeasure_apply_eq_one_iff q ((fun b => a + b) ⁻¹' U)).2 fun b _ =>
-        hU (Nat.le_add_right a b) ha, mul_one]
-  · simp [ha]
+  simpa only [mul_one] using
+    toOuterMeasure_bind_ge_mul_ennreal p (fun a => q.map fun b => a + b) U U (s₂ := 1) le_rfl
+      fun a _ ha => by
+        rw [PMF.toOuterMeasure_map_apply,
+          (PMF.toOuterMeasure_apply_eq_one_iff q ((fun b => a + b) ⁻¹' U)).2
+            fun b _ => hU (Nat.le_add_right a b) ha]
 
 /-- Adding more trials increases `poissonBinomial` in stochastic order. -/
 theorem poissonBinomial_append_stochasticallyDominates_left (ps qs : List I) :
@@ -170,9 +172,7 @@ theorem binomial_real_Iio_succ (t r : ℕ) (p : I) :
   simp only [hsum, List.replicate_succ]
   rw [Finset.sum_range_succ' (fun k => (PMF.poissonBinomial (p :: List.replicate t p) k).toReal),
     Finset.sum_range_succ' (fun k => (PMF.poissonBinomial (List.replicate t p) k).toReal)]
-  simp only [PMF.poissonBinomial_cons_zero_toReal, PMF.poissonBinomial_cons_succ_toReal,
-    Finset.sum_add_distrib, ← Finset.mul_sum]
-  ring
+  sum_ring [PMF.poissonBinomial_cons_zero_toReal, PMF.poissonBinomial_cons_succ_toReal]
 
 private theorem binomial_zero_real_Iio_succ (r : ℕ) (p : I) :
     (ProbabilityTheory.binomial 0 p).real (Set.Iio (r + 1)) = 1 := by
@@ -193,8 +193,8 @@ theorem sum_binomial_real_Iio_le (N r : ℕ) {p : I} (hp : 0 < (p : ℝ)) :
       linarith [binomial_real_Iio_succ t r p]
     simp_rw [Finset.sum_mul, hrec, Finset.sum_add_distrib, Finset.sum_range_sub',
       ← Finset.sum_mul, binomial_zero_real_Iio_succ]
-    push_cast
-    linarith [ih N, measureReal_nonneg (μ := ProbabilityTheory.binomial N p) (s := Set.Iio (r + 1))]
+    cast_linarith [ih N,
+      measureReal_nonneg (μ := ProbabilityTheory.binomial N p) (s := Set.Iio (r + 1))]
 
 /-- Summability of the waiting-time tail probabilities
 `(ProbabilityTheory.binomial t p).real (Set.Iio r)` for `0 < (p : ℝ)`. -/
@@ -220,7 +220,6 @@ theorem tsum_binomial_real_Iio (r : ℕ) {p : I} (hp : 0 < (p : ℝ)) :
       simp_rw [binomial_real_Iio_succ]
       rw [(hs1.mul_left _).tsum_add (hs0.mul_left _), tsum_mul_left, tsum_mul_left]
     rw [binomial_zero_real_Iio_succ] at h1
-    push_cast
-    linarith
+    cast_linarith
 
 end Cslib.Probability

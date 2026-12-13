@@ -46,7 +46,7 @@ the inner one certifies the composite. This is the substitution proof of
   Exercise 2.15(1).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.FO.Ordered
 
@@ -61,7 +61,7 @@ flatten each block of blocks to `l * k` source variables. -/
 noncomputable def Certificate.pullback {I : DomainInterpretation L L' k} (C : I.Certificate)
     {β : Type*} (φ : (language L').Formula (β × Fin l)) :
     (language L).Formula (β × Fin (l * k)) :=
-  (C.onFormula φ).relabel fun p => (p.1.1, finProdFinEquiv (p.1.2, p.2))
+  (C.onFormula φ).relabel fun ((b, j), i) => (b, finProdFinEquiv (j, i))
 
 /-- Compose an outer interpretation with a certified inner interpretation, flattening `(j, i)` to
 `j * k + i`. -/
@@ -99,10 +99,7 @@ private theorem exists_unrank_comp (hI : I.Admissible) :
       funext fun p => (congrFun (unrank_rank (hb p.1)) p.2).symm
     rw [hr, C.realize_onFormula hI J.domain r] at hJ
     obtain ⟨i, hi⟩ := exists_unrank_eq hJ
-    refine ⟨i, ?_⟩
-    rw [hi]
-    exact (congrArg flattenTuple (funext fun j => unrank_rank (hb j))).trans
-      (flattenTuple_finProdFinEquiv x)
+    exact ⟨i, by simp only [hi, r, unrank_rank, flattenTuple_finProdFinEquiv]⟩
   have hφ : StrictMono fun r : Fin (I.card M) => lexEquiv (I.unrank M r) :=
     fun _ _ h => Fin.lt_def.mpr (strictMono_lexRank_unrank h)
   have hmono : StrictMono fun i : Fin (J.card (I.map hI M)) =>

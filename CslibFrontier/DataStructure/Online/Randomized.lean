@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Online.Basic
 public import Mathlib.Probability.ProbabilityMassFunction.Constructions
+import CslibFrontier.Probability.PMF.Expect
 
 /-!
 # Randomized online strategies against an oblivious adversary
@@ -56,14 +57,16 @@ not modelled.
 * `Cslib.DataStructure.Online.RandStrategy`: randomized online strategies, as distributions over
   deterministic strategies.
 * `RandStrategy.expectedCost`: expected online cost on a fixed request sequence.
-* `RandStrategy.IsCompetitiveFrom`, `RandStrategy.IsCompetitive`: competitiveness in expectation
-  against an oblivious adversary, with `ℝ≥0∞` ratio and additive constant.
+* `RandStrategy.IsCompetitiveFrom`, `RandStrategy.IsCompetitive`,
+  `RandStrategy.IsCompetitiveAnyInit`: competitiveness in expectation against an oblivious
+  adversary, with `ℝ≥0∞` ratio and additive constant.
 
 ## Main results
 
-* `RandStrategy.expectedCost_pure`, `RandStrategy.isCompetitive_pure_iff`: deterministic strategies
-  as point masses.
-* `RandStrategy.expectedCost_map`: expected cost of a strategy drawn through a parametrization.
+* `RandStrategy.expectedCost_pure`, `RandStrategy.isCompetitive_pure_iff`,
+  `RandStrategy.isCompetitiveAnyInit_pure_iff`: deterministic strategies as point masses.
+* `RandStrategy.expectedCost_map`, `RandStrategy.expectedCost_bind`: expected cost of a strategy
+  drawn through a parametrization or mixture.
 * `RandStrategy.exists_le_mul_expectedCost`: the easy direction of Yao's principle for online
   lower bounds.
 
@@ -108,6 +111,20 @@ every admissible initial state. -/
 def IsCompetitive (μ : RandStrategy P) (c b : ℝ≥0∞) : Prop :=
   ∀ s₀, P.ValidInit s₀ → IsCompetitiveFrom μ s₀ c b
 
+/-- `μ` is `(c, b)`-competitive across arbitrary initial states when its expected cost from any
+admissible `s₀` is at most `c` times any valid offline schedule's cost from any admissible `s_off`,
+plus `b`. -/
+@[expose]
+def IsCompetitiveAnyInit (μ : RandStrategy P) (c b : ℝ≥0∞) : Prop :=
+  ∀ s₀ s_off reqs offStates, P.ValidInit s₀ → P.ValidInit s_off →
+    P.ValidSchedule s_off reqs offStates →
+    expectedCost μ s₀ reqs ≤ c * P.scheduleCost s_off reqs offStates + b
+
+/-- Competitiveness across arbitrary initial states implies same-initial-state competitiveness. -/
+theorem IsCompetitiveAnyInit.toIsCompetitive {μ : RandStrategy P} {c b : ℝ≥0∞}
+    (h : IsCompetitiveAnyInit μ c b) : IsCompetitive μ c b :=
+  fun s₀ hs₀ reqs offStates hv => h s₀ s₀ reqs offStates hs₀ hs₀ hv
+
 /-- A deterministic strategy, as a point mass, has its deterministic cost as expected cost. -/
 @[simp]
 theorem expectedCost_pure (A : DetStrategy P) (s₀ : P.State) (reqs : List P.Req) :
@@ -122,6 +139,13 @@ theorem isCompetitive_pure_iff (A : DetStrategy P) (c b : ℕ) :
   simp only [IsCompetitive, IsCompetitiveFrom, DetStrategy.IsCompetitive,
     DetStrategy.IsCompetitiveFrom, expectedCost_pure, key]
 
+/-- For natural coefficients, the point mass at `A` is `(c, b)`-competitive across arbitrary
+initial states exactly when `A` is. -/
+theorem isCompetitiveAnyInit_pure_iff (A : DetStrategy P) (c b : ℕ) :
+    IsCompetitiveAnyInit (PMF.pure A) c b ↔ A.IsCompetitiveAnyInit c b := by
+  have key : ∀ x y : ℕ, ((x : ℝ≥0∞) ≤ c * y + b) ↔ x ≤ c * y + b := fun x y => by norm_cast
+  simp only [IsCompetitiveAnyInit, DetStrategy.IsCompetitiveAnyInit, expectedCost_pure, key]
+
 /-- Monotonicity of `IsCompetitive` in the ratio and the additive constant. -/
 theorem IsCompetitive.mono {μ : RandStrategy P} {c₁ c₂ b₁ b₂ : ℝ≥0∞} (hc : c₁ ≤ c₂)
     (hb : b₁ ≤ b₂) (h : IsCompetitive μ c₁ b₁) : IsCompetitive μ c₂ b₂ :=
@@ -130,11 +154,14 @@ theorem IsCompetitive.mono {μ : RandStrategy P} {c₁ c₂ b₁ b₂ : ℝ≥0�
 /-- Expected cost of a strategy `f a` drawn by first sampling the parameter `a` from `ν`. -/
 theorem expectedCost_map {α : Type*} (ν : PMF α) (f : α → DetStrategy P) (s₀ : P.State)
     (reqs : List P.Req) :
-    expectedCost (ν.map f) s₀ reqs = ∑' a, ν a * ((f a).cost s₀ reqs : ℝ≥0∞) := by
-  simp only [expectedCost, PMF.map_apply, ← ENNReal.tsum_mul_right]
-  rw [tsum_comm]
-  refine tsum_congr fun a => ?_
-  rw [tsum_eq_single (f a) fun _ hA => by simp [hA], ite_eq_left rfl]
+    expectedCost (ν.map f) s₀ reqs = ∑' a, ν a * ((f a).cost s₀ reqs : ℝ≥0∞) :=
+  Cslib.Probability.PMF.tsum_map_mul ν f (fun A => (A.cost s₀ reqs : ℝ≥0∞))
+
+/-- Expected cost of a mixture `ν.bind f` of randomized strategies. -/
+theorem expectedCost_bind {α : Type*} (ν : PMF α) (f : α → RandStrategy P) (s₀ : P.State)
+    (reqs : List P.Req) :
+    expectedCost (ν.bind f) s₀ reqs = ∑' a, ν a * expectedCost (f a) s₀ reqs :=
+  Cslib.Probability.PMF.tsum_bind_mul ν f (fun A => (A.cost s₀ reqs : ℝ≥0∞))
 
 /-- **The easy direction of Yao's principle** [Yao1977] for online lower bounds against an
 oblivious adversary. Let `ν` be a distribution on indices `i`, each naming a request sequence

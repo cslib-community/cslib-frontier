@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Automata.MPDA.Holes
 import CslibFrontier.Foundations.Data.List.Extract
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 
 /-! # One hole is no hole
 
@@ -150,15 +151,16 @@ private theorem crossing_holePush_right (hij : i ≠ j) (hpq : p < q) (hqz : q <
   omega
 
 /-- Every open hole push lies in an open hole whose first pending push is on the same stack. -/
-private theorem exists_first_openHolePush {x : ℕ} (hq : OpenHolePush w x q) (hqi : IsPushOn w i q) :
+private theorem exists_first_openHolePush {x q : ℕ} (hq : OpenHolePush w x q)
+    (hqi : IsPushOn w i q) :
     ∃ r, OpenHolePush w x r ∧ IsPushOn w i r ∧ ¬∃ p, SameHole w x p r := by
-  induction q using Nat.strong_induction_on with
-  | _ q ih =>
-    by_cases h : ∃ p, SameHole w x p q
-    · obtain ⟨p, hpq, hp, -, ⟨j, hpj, hqj⟩, -⟩ := h
-      obtain rfl := hqi.unique hqj
-      exact ih p hpq hp hpj
-    · exact ⟨q, hq, hqi, h⟩
+  by_cases h : ∃ p, SameHole w x p q
+  · obtain ⟨p, hpq, hp, -, ⟨j, hpj, hqj⟩, -⟩ := h
+    obtain rfl := hqi.unique hqj
+    exact exists_first_openHolePush (q := p) hp hpj
+  · exact ⟨q, hq, hqi, h⟩
+termination_by q
+decreasing_by exact hpq
 
 private theorem openHoles_finite (w : List (α × Op n Γ)) (x : ℕ) :
     {q | OpenHolePush w x q ∧ ¬∃ p, SameHole w x p q}.Finite :=
@@ -294,13 +296,10 @@ then some push on stack `j` in `u` is still pending at the end of `u`. -/
 theorem exists_pending_push {j : Fin n} {u : List (α × Op n Γ)}
     (hk : ∀ k, 0 ≤ net j (u.take k)) (hpos : 0 < net j u) :
     ∃ q < u.length, IsPushOn u j q ∧ ∀ k, 0 ≤ net j ((u.drop (q + 1)).take k) := by
-  classical
-  let K := Nat.findGreatest (fun k => net j (u.take k) = 0) u.length
-  have hPK : net j (u.take K) = 0 :=
-    Nat.findGreatest_spec (P := fun k => net j (u.take k) = 0) (Nat.zero_le u.length) (by simp)
-  have hKle : K ≤ u.length := Nat.findGreatest_le _
+  obtain ⟨K, -, hKle, hPK, hKmax⟩ := Nat.exists_greatest_between
+    (P := fun k => net j (u.take k) = 0) (Nat.zero_le u.length) (by simp)
   have hgt (k : ℕ) (hk₁ : K < k) (hk₂ : k ≤ u.length) : 1 ≤ net j (u.take k) := by
-    have := Nat.findGreatest_is_greatest (P := fun k => net j (u.take k) = 0) hk₁ hk₂
+    have := hKmax k hk₁ hk₂
     have := hk k
     omega
   have hKlt : K < u.length := lt_of_le_of_ne hKle fun h => by

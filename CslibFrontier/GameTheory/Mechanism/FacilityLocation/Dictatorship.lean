@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Basic
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Ring
 
 /-!
@@ -151,8 +152,7 @@ theorem dictatorship_hasApproxRatio_one [Fintype ι] [Subsingleton ι] [Nonempty
 theorem dictatorship_hasApproxRatio_card_sub_one [Fintype ι] [Nonempty G]
     (hcard : 2 ≤ Fintype.card ι) (i₀ : ι) :
     (dictatorship (G := G) i₀).HasApproxRatio ((Fintype.card ι : ℝ) - 1) := by
-  have h2 : (2 : ℝ) ≤ Fintype.card ι := by exact_mod_cast hcard
-  simpa only [max_eq_right (by linarith : (1 : ℝ) ≤ Fintype.card ι - 1)] using
+  simpa only [max_eq_right (by cast_linarith only [hcard] : (1 : ℝ) ≤ Fintype.card ι - 1)] using
     dictatorship_hasApproxRatio (G := G) i₀
 
 end Dictatorship
@@ -196,10 +196,10 @@ theorem randomDictatorship_isStrategyProof [DecidableEq ι] :
   rw [expectedCost_randomDictatorship, expectedCost_randomDictatorship]
   have hpos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.2 Fintype.card_pos
   refine div_le_div_of_nonneg_right ?_ hpos.le
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i),
-    ← Finset.add_sum_erase _ _ (Finset.mem_univ i), dist_self, zero_add]
-  refine le_add_of_nonneg_of_le dist_nonneg (le_of_eq (Finset.sum_congr rfl fun j hj => ?_))
-  rw [Function.update_of_ne (Finset.ne_of_mem_erase hj)]
+  rw [← Finset.add_sum_erase _ (fun j => dist (x i) (x j)) (Finset.mem_univ i),
+    dist_self, zero_add,
+    Finset.sum_apply_update_of_mem (Finset.mem_univ i) (fun _ => dist (x i))]
+  exact le_add_of_nonneg_left dist_nonneg
 
 /-- Random dictatorship achieves approximation ratio `2 - 2 / n` for `n` agents on every
 pseudometric space ([AlonFeldmanProcacciaTennenholtz2010] §3.2, Theorem 3.1 and first remark,
@@ -209,10 +209,9 @@ theorem randomDictatorship_hasApproxRatio :
       (2 - 2 / (Fintype.card ι : ℝ)) := by
   classical
   have hpos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.2 Fintype.card_pos
-  have h1 : (1 : ℝ) ≤ Fintype.card ι := by exact_mod_cast Fintype.card_pos
   have hratio : 0 ≤ 2 - 2 / (Fintype.card ι : ℝ) := by
     rw [sub_nonneg, div_le_iff₀ hpos]
-    linarith
+    cast_linarith only [Fintype.card_pos (α := ι)]
   intro x
   have : Nonempty G := ⟨x (Classical.arbitrary ι)⟩
   rw [expectedSocialECost_eq_ofReal_expectedSocialCost fun i =>

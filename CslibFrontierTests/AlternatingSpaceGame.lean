@@ -137,7 +137,7 @@ open Cslib.Circuits.Boolean.Tableau Cslib.Circuits.Boolean.Tableau.ValueGame
 -- `encClaim` preserves the exact encoded words of the former right-nested tuple encoding.
 example (x : List Bool) (T w : ℕ) (v : Bool) :
     encClaim ⟨x, T, w, v⟩ =
-      encPair (encList encBool) (encPair encNat (encPair encNat encBool)) (x, T, w, v) :=
+      encProd (encList encBool) (encProd encNat (encProd encNat encBool)) (x, T, w, v) :=
   rfl
 
 -- `encClaim` exposes scoped `fun_prop` rules for projections and constructor across `module`.

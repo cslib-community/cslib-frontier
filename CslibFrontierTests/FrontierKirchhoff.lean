@@ -25,6 +25,13 @@ Exercises across the `module` boundary:
    edges (`2^6 = 64` naive frontier states), compressed width `6 - 2 - 2 = 2`, at most `2^2 = 4`
    compressed states (`ncard_state_le`, `logb_ncard_state_le`), exact acceptance
    (`accepted_branchingProgram`), and provable unambiguity (`unambiguous_branchingProgram`).
+4. **Spanning-tree normalization and unique chord-zeroed splicing on a cyclic component with
+   parallel edges and a self-loop:** On a `3`-vertex, `5`-edge `ZMod 7` additive component
+   (`0 → 1`, `1 → 2`, cycle chord `2 → 0`, parallel chord `0 → 1`, self-loop `0 → 0`), two
+   distinct satisfying witnesses exist for `![2, 3, 2]`, while
+   `existsUnique_normalized_on_component`, `cutFlow_eq_of_constraint_inter`, and
+   `existsUnique_splice_on_tree_iff` recover the unique chord-zeroed witness on spanning tree
+   `{0, 1}`, preserve cut flows, and decide unique chord-zeroed splicing across `{0}`.
 -/
 
 set_option linter.privateModule false
@@ -98,15 +105,15 @@ example : ¬∃ w : Fin 3 → ZMod 7,
 
 /-- Oriented `2`-edge path `0 → 1 → 2` on `Fin 3`. -/
 private def pathGraph : Multigraph (Fin 3) (Fin 2) where
-  src i := ⟨i.1, by omega⟩
-  tgt i := ⟨i.1 + 1, by omega⟩
+  src i := ⟨i.val, by omega⟩
+  tgt i := ⟨i.val + 1, by omega⟩
 
 private theorem pathGraph_isForest :
     pathGraph.IsForest univ univ (fun _ _ => ⟨trivial, trivial⟩) where
   loopless e := by
     obtain ⟨⟨i, hi⟩, _⟩ := e
     intro h
-    have := congrArg (fun x : {v : Fin 3 // v ∈ (univ : Set (Fin 3))} => x.1.1) h
+    have := congrArg (fun x : {v : Fin 3 // v ∈ (univ : Set (Fin 3))} => x.val.val) h
     dsimp [Multigraph.subgraph, pathGraph] at this
     omega
   ends_injOn e₁ _ e₂ _ h := by
@@ -144,18 +151,18 @@ example {A : Type*} [AddCommGroup A] (w₁ w₂ : Fin 2 → A)
 Across `P = {0, 4}`, all `6` edges cross `δ(P)` (`|δ(P)| = 6`), while simultaneous `COPY` +
 Kirchhoff deduplication compresses the cut to `6 - 2 - 2 = 2` bits (`≤ 4` states). -/
 private def dualGraph : Multigraph (Fin 8) (Fin 6) where
-  src e := if e.1 < 3 then 0 else 4
-  tgt e := if e.1 < 3 then ⟨e.1 + 1, by omega⟩ else ⟨e.1 + 2, by omega⟩
+  src e := if e.val < 3 then 0 else 4
+  tgt e := if e.val < 3 then ⟨e.val + 1, by omega⟩ else ⟨e.val + 2, by omega⟩
 
-private def copySet : Set (Fin 6) := {e | e.1 < 3}
-private def addVertSet : Set (Fin 8) := {v | 4 ≤ v.1}
-private def addEdgeSet : Set (Fin 6) := {e | 3 ≤ e.1}
+private def copySet : Set (Fin 6) := {e | e.val < 3}
+private def addVertSet : Set (Fin 8) := {v | 4 ≤ v.val}
+private def addEdgeSet : Set (Fin 6) := {e | 3 ≤ e.val}
 
 private noncomputable def dualNetwork : Network (ZMod 2) (Fin 8) (Fin 8) (Fin 6) where
   toMultigraph := dualGraph
   site i := some i
   Constraint v x α :=
-    if v.1 < 4 then
+    if v.val < 4 then
       (v = 0 → α 0 = x 0 ∧ α 1 = x 0 ∧ α 2 = x 0) ∧
       (v = 1 → α 0 = x 1) ∧ (v = 2 → α 1 = x 2) ∧ (v = 3 → α 2 = x 3)
     else
@@ -182,7 +189,7 @@ private theorem addEdgeSet_endpoints :
     ∀ ⦃e : Fin 6⦄, e ∈ addEdgeSet →
       dualNetwork.src e ∈ addVertSet ∧ dualNetwork.tgt e ∈ addVertSet := by
   intro e he
-  have he3 : ¬e.1 < 3 := by simp only [addEdgeSet, mem_ofPred_eq] at he; omega
+  have he3 : ¬e.val < 3 := by simp only [addEdgeSet, mem_ofPred_eq] at he; omega
   simp only [dualNetwork, dualGraph, addVertSet, he3, ↓reduceIte, mem_ofPred_eq]
   omega
 
@@ -191,7 +198,7 @@ private theorem addSubgraph_connected :
   let r : {v : Fin 8 // v ∈ addVertSet} := ⟨4, by simp [addVertSet]⟩
   refine (SimpleGraph.connected_iff_exists_forall_reachable _).mpr ⟨r, fun u => ?_⟩
   obtain ⟨uval, hu⟩ := u
-  have hu4 : 4 ≤ uval.1 := hu
+  have hu4 : 4 ≤ uval.val := hu
   fin_cases uval
   any_goals (dsimp at hu4; omega)
   · exact SimpleGraph.Reachable.refl r
@@ -205,6 +212,26 @@ private theorem addSubgraph_connected :
       ⟨(fun h => by cases h), (⟨5, by simp [addEdgeSet]⟩ : {e : Fin 6 // e ∈ addEdgeSet}),
         rfl⟩).reachable
 
+private theorem isAcyclic_of_star {W : Type*} {G : SimpleGraph W} (r : W)
+    (hstar : ∀ ⦃a b : W⦄, G.Adj a b → a = r ∨ b = r) : G.IsAcyclic := by
+  intro v c hc
+  have hlen := hc.three_le_length
+  rcases c with _ | ⟨h₁, _ | ⟨h₂, _ | ⟨h₃, p⟩⟩⟩
+  · simp at hlen
+  · simp at hlen
+  · simp at hlen
+  · have hnodup := hc.support_nodup
+    simp only [SimpleGraph.Walk.support_cons, List.tail_cons, List.nodup_cons] at hnodup
+    obtain ⟨hw₁, hw₂, _⟩ := hnodup
+    simp only [List.mem_cons, not_or] at hw₁
+    rcases hstar h₁ with rfl | rfl
+    · rcases hstar h₂ with h | rfl
+      · exact h₁.ne h.symm
+      · exact hw₂ (SimpleGraph.Walk.end_mem_support p)
+    · rcases hstar h₃ with h | rfl
+      · exact h₂.ne h.symm
+      · exact hw₁.2 (SimpleGraph.Walk.start_mem_support p)
+
 private theorem addSubgraph_isForest :
     dualNetwork.IsForest addVertSet addEdgeSet addEdgeSet_endpoints where
   loopless e := by
@@ -216,33 +243,14 @@ private theorem addSubgraph_isForest :
   isAcyclic := by
     let H := dualNetwork.subgraph addVertSet addEdgeSet addEdgeSet_endpoints
     let r : {v : Fin 8 // v ∈ addVertSet} := ⟨4, by simp [addVertSet]⟩
-    have hstar :
-        ∀ ⦃a b : {v : Fin 8 // v ∈ addVertSet}⦄, H.toSimpleGraph.Adj a b → a = r ∨ b = r := by
-      intro a b hadj
-      obtain ⟨_, ⟨e, he⟩, hends⟩ := Multigraph.toSimpleGraph_adj.mp hadj
-      have he3 : 3 ≤ e.1 := he
-      have hsrc : H.src ⟨e, he⟩ = r := by
-        fin_cases e <;> first | (dsimp at he3; omega) | rfl
-      rcases Sym2.eq_iff.mp hends with ⟨ha, _⟩ | ⟨ha, _⟩
-      · exact Or.inl (ha.symm.trans hsrc)
-      · exact Or.inr (ha.symm.trans hsrc)
-    intro v c hc
-    have hlen := hc.three_le_length
-    rcases c with _ | ⟨h₁, _ | ⟨h₂, _ | ⟨h₃, p⟩⟩⟩
-    · simp at hlen
-    · simp at hlen
-    · simp at hlen
-    · have hnodup := hc.support_nodup
-      simp only [SimpleGraph.Walk.support_cons, List.tail_cons, List.nodup_cons] at hnodup
-      obtain ⟨hw₁, hw₂, _⟩ := hnodup
-      simp only [List.mem_cons, not_or] at hw₁
-      rcases hstar h₁ with rfl | rfl
-      · rcases hstar h₂ with h | rfl
-        · exact h₁.ne h.symm
-        · exact hw₂ (SimpleGraph.Walk.end_mem_support p)
-      · rcases hstar h₃ with h | rfl
-        · exact h₂.ne h.symm
-        · exact hw₁.2 (SimpleGraph.Walk.start_mem_support p)
+    refine isAcyclic_of_star r fun a b hadj => ?_
+    obtain ⟨_, ⟨e, he⟩, hends⟩ := Multigraph.toSimpleGraph_adj.mp hadj
+    have he3 : 3 ≤ e.val := he
+    have hsrc : H.src ⟨e, he⟩ = r := by
+      fin_cases e <;> first | (dsimp at he3; omega) | rfl
+    rcases Sym2.eq_iff.mp hends with ⟨ha, _⟩ | ⟨ha, _⟩
+    · exact Or.inl (ha.symm.trans hsrc)
+    · exact Or.inr (ha.symm.trans hsrc)
 
 private noncomputable def dualDecomp : KirchhoffDecomposition dualNetwork Unit Unit where
   copyEdges _ := copySet
@@ -267,7 +275,7 @@ private noncomputable def dualDecomp : KirchhoffDecomposition dualNetwork Unit U
   demand v x _ := x v
   demand_congr _ v _ _ _ _ _ hx _ := hx v rfl
   constraint_add_iff _ v hv x α := by
-    have hv4 : ¬v.1 < 4 := by simp only [addVertSet, mem_ofPred_eq] at hv; omega
+    have hv4 : ¬v.val < 4 := by simp only [addVertSet, mem_ofPred_eq] at hv; omega
     simp [dualNetwork, hv4]
 
 /-- Across `P = {0, 4}`, all `6` edges cross `δ(P)`, while `dualDecomp.compressedWidth P = 2`,
@@ -307,7 +315,7 @@ example :
     simpa [hcardA, hcomp2] using dualDecomp.ncard_state_le P univ
   have hlog2 :
       Real.logb 2 ((dualDecomp.state P '' (univ : Set (Fin 6 → ZMod 2))).ncard : ℝ) ≤ 2 := by
-    have h := dualDecomp.logb_ncard_state_le (by rw [hcardA]; omega) P univ
+    have h := dualDecomp.logb_ncard_state_le (by rw [hcardA]; omega) P univ Set.univ_nonempty
     have hu : (toFinite (univ : Set Unit)).toFinset = {()} := by ext u; cases u; simp
     have hcE : dualDecomp.copyEdges () = copySet := rfl
     have haE : dualDecomp.addEdges () = addEdgeSet := rfl
@@ -319,11 +327,185 @@ example :
   refine ⟨hcut6, hcomp2, hstate4, hlog2, fun π => ⟨dualDecomp.accepted_branchingProgram π, ?_⟩⟩
   refine dualDecomp.unambiguous_branchingProgram π (fun _ => addSubgraph_isForest) ?_
   intro x α₁ α₂ h₁ h₂ e henot
-  have hlt3 : e.1 < 3 := by
+  have hlt3 : e.val < 3 := by
     by_contra hge
     exact henot (mem_iUnion.mpr ⟨(), by simp only [dualDecomp, addEdgeSet, mem_ofPred_eq]; omega⟩)
   have c₁ := (h₁ 0).1 rfl
   have c₂ := (h₂ 0).1 rfl
   fin_cases e <;> simp_all
+
+/-! ### 4. Spanning-tree normalization and unique splicing on a cyclic component over `ZMod 7` -/
+
+/-- `3`-vertex, `5`-edge cyclic multigraph: spanning path `0 → 1 → 2` (edges `0, 1`), cycle chord
+`2 → 0` (edge `2`), parallel chord `0 → 1` (edge `3`), and self-loop `0 → 0` (edge `4`). -/
+private def cyclicGraph : Multigraph (Fin 3) (Fin 5) where
+  src := ![0, 1, 2, 0, 0]
+  tgt := ![1, 2, 0, 1, 0]
+
+private def cyclicTree : Set (Fin 5) := {e | e.val < 2}
+
+private theorem cyclicTree_connected :
+    (cyclicGraph.subgraph univ cyclicTree
+      (fun _ _ => ⟨trivial, trivial⟩)).toSimpleGraph.Connected := by
+  let r : {v : Fin 3 // v ∈ (univ : Set (Fin 3))} := ⟨1, trivial⟩
+  refine (SimpleGraph.connected_iff_exists_forall_reachable _).mpr ⟨r, fun ⟨u, _⟩ => ?_⟩
+  fin_cases u
+  · exact (Multigraph.toSimpleGraph_adj.mpr
+      ⟨(fun h => by cases h), (⟨0, by simp [cyclicTree]⟩ : {e : Fin 5 // e ∈ cyclicTree}),
+        Sym2.eq_swap⟩).reachable
+  · exact SimpleGraph.Reachable.refl r
+  · exact (Multigraph.toSimpleGraph_adj.mpr
+      ⟨(fun h => by cases h), (⟨1, by simp [cyclicTree]⟩ : {e : Fin 5 // e ∈ cyclicTree}),
+        rfl⟩).reachable
+
+private theorem cyclicTree_isForest :
+    cyclicGraph.IsForest univ cyclicTree (fun _ _ => ⟨trivial, trivial⟩) where
+  loopless e := by
+    obtain ⟨e, he⟩ := e
+    have he2 : e.val < 2 := he
+    fin_cases e <;> first | (dsimp at he2; omega) | simp [Multigraph.subgraph, cyclicGraph]
+  ends_injOn e₁ h₁ e₂ h₂ h := by
+    have h1 : e₁.val < 2 := h₁
+    have h2 : e₂.val < 2 := h₂
+    fin_cases e₁ <;> fin_cases e₂ <;>
+      first | (dsimp at h1; omega) | (dsimp at h2; omega) |
+        simp_all [Multigraph.ends, cyclicGraph]
+  isAcyclic := by
+    refine isAcyclic_of_star ⟨1, trivial⟩ fun a b hadj => ?_
+    obtain ⟨_, ⟨e, he⟩, hends⟩ := Multigraph.toSimpleGraph_adj.mp hadj
+    have he2 : e.val < 2 := he
+    fin_cases e <;> try (dsimp at he2; omega)
+    · rcases Sym2.eq_iff.mp hends with ⟨_, hb⟩ | ⟨_, ha⟩
+      · exact Or.inr hb.symm
+      · exact Or.inl ha.symm
+    · rcases Sym2.eq_iff.mp hends with ⟨ha, _⟩ | ⟨hb, _⟩
+      · exact Or.inl ha.symm
+      · exact Or.inr hb.symm
+
+private noncomputable def cyclicNetwork : Network (ZMod 7) (Fin 3) (Fin 3) (Fin 5) where
+  toMultigraph := cyclicGraph
+  site i := some i
+  Constraint v x α := cyclicGraph.netFlow univ α v = x v
+  constraint_congr v x x' α α' hx hα hcon := by
+    rw [← hx v rfl, ← hcon]
+    exact cyclicGraph.netFlow_congr fun e _ heinc => (hα e heinc).symm
+
+private noncomputable def cyclicDecomp : KirchhoffDecomposition cyclicNetwork Empty Unit where
+  copyEdges := Empty.elim
+  copyEdges_pairwiseDisjoint i := i.elim
+  copy_const _ _ _ i := i.elim
+  addVerts _ := univ
+  addVerts_pairwiseDisjoint _ _ h := (h rfl).elim
+  addEdges _ := univ
+  addEdges_endpoints _ _ _ := ⟨trivial, trivial⟩
+  disjoint_copy_add i := i.elim
+  add_connected _ := cyclicTree_connected.mono fun _ _ h => by
+    obtain ⟨hne, ⟨e, _⟩, he⟩ := Multigraph.toSimpleGraph_adj.mp h
+    exact Multigraph.toSimpleGraph_adj.mpr ⟨hne, ⟨e, trivial⟩, he⟩
+  demand v x _ := x v
+  demand_congr _ v _ _ _ _ _ hx _ := hx v rfl
+  constraint_add_iff _ _ _ _ _ := Iff.rfl
+
+private theorem cyclicNetwork_satisfies (u : Fin 3 → ZMod 7) (w : Fin 5 → ZMod 7)
+    (h0 : w 0 - w 2 + w 3 = u 0) (h1 : -w 0 + w 1 - w 3 = u 1) (h2 : -w 1 + w 2 = u 2) :
+    cyclicNetwork.Satisfies u w := fun v => by
+  change cyclicGraph.netFlow univ w v = u v
+  rw [Multigraph.netFlow_univ, Fin.sum_univ_five]
+  fin_cases v
+  · simp only [Multigraph.edgeContribution, cyclicGraph, Fin.zero_eta, Fin.isValue,
+      Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val, Fin.reduceEq, ↓reduceIte,
+      sub_zero, zero_sub, sub_self, add_zero]
+    rw [← h0]
+    abel
+  · simp only [Multigraph.edgeContribution, cyclicGraph, Fin.mk_one, Fin.isValue,
+      Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val, Fin.reduceEq, ↓reduceIte,
+      sub_zero, zero_sub, add_zero]
+    rw [← h1]
+    abel
+  · simp only [Multigraph.edgeContribution, cyclicGraph, Fin.reduceFinMk, Fin.isValue,
+      Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val, Fin.reduceEq, ↓reduceIte,
+      sub_zero, zero_sub, add_zero, zero_add]
+    exact h2
+
+open Classical in
+/-- Across the `module` boundary on the cyclic `+` parallel-edge `+` self-loop component over
+`ZMod 7`: `α₁ ≠ α₂` both satisfy `![2, 3, 2]`, `existsUnique_normalized_on_component` certifies a
+unique chord-zeroed witness on `cyclicTree`, `cutFlow_eq_of_constraint_inter` preserves cut flow
+across `{0}`, and `existsUnique_splice_on_tree_iff` holds for matching cut flow (`2 = 2`) and fails
+for mismatching cut flow (`2 ≠ 3`). -/
+example :
+    let x : Fin 3 → ZMod 7 := ![2, 3, 2]
+    let α₁ : Fin 5 → ZMod 7 := ![2, 5, 0, 0, 0]
+    let α₂ : Fin 5 → ZMod 7 := ![1, 6, 1, 2, 4]
+    let y : Fin 3 → ZMod 7 := ![2, 1, 4]
+    let β : Fin 5 → ZMod 7 := ![2, 3, 0, 0, 0]
+    let β' : Fin 5 → ZMod 7 := ![3, 5, 0, 0, 0]
+    let z' : Fin 3 → ZMod 7 := ![2, 2, 2]
+    let P : Set (Fin 3) := {0}
+    α₁ ≠ α₂ ∧
+    cyclicNetwork.Satisfies x α₁ ∧ cyclicNetwork.Satisfies x α₂ ∧
+    cyclicNetwork.cutFlow univ P α₁ = cyclicNetwork.cutFlow univ P α₂ ∧
+    (∃! w : Fin 5 → ZMod 7, EqOn w α₂ univᶜ ∧ EqOn w 0 (univ \ cyclicTree) ∧
+      ∀ v ∈ (univ : Set (Fin 3)), cyclicNetwork.Constraint v x w) ∧
+    (∃! w : Fin 5 → ZMod 7,
+      EqOn w ((cyclicNetwork.touching P).piecewise α₂ β) univᶜ ∧
+      EqOn w 0 (univ \ cyclicTree) ∧
+      ∀ v ∈ (univ : Set (Fin 3)), cyclicNetwork.Constraint v y w) ∧
+    ¬(∃! w : Fin 5 → ZMod 7,
+      EqOn w ((cyclicNetwork.touching P).piecewise α₂ β') univᶜ ∧
+      EqOn w 0 (univ \ cyclicTree) ∧
+      ∀ v ∈ (univ : Set (Fin 3)), cyclicNetwork.Constraint v z' w) := by
+  intro x α₁ α₂ y β β' z' P
+  let y' : Fin 3 → ZMod 7 := ![3, 2, 2]
+  have hx₁ : cyclicNetwork.Satisfies x α₁ :=
+    cyclicNetwork_satisfies x α₁ (by decide) (by decide) (by decide)
+  have hx₂ : cyclicNetwork.Satisfies x α₂ :=
+    cyclicNetwork_satisfies x α₂ (by decide) (by decide) (by decide)
+  have hy : cyclicNetwork.Satisfies y β :=
+    cyclicNetwork_satisfies y β (by decide) (by decide) (by decide)
+  have hy' : cyclicNetwork.Satisfies y' β' :=
+    cyclicNetwork_satisfies y' β' (by decide) (by decide) (by decide)
+  have hcut_val (u : Fin 3 → ZMod 7) (w : Fin 5 → ZMod 7) (hw : cyclicNetwork.Satisfies u w) :
+      cyclicNetwork.cutFlow (cyclicDecomp.addEdges ()) P w = u 0 := by
+    rw [← cyclicNetwork.sum_netFlow_inter_eq_cutFlow (K := univ) (fun _ _ => ⟨trivial, trivial⟩)]
+    have hfin : (toFinite ((univ : Set (Fin 3)) ∩ P)).toFinset = {0} := by ext v; simp [P]
+    rw [hfin, Finset.sum_singleton]
+    exact hw 0
+  have hread : cyclicNetwork.readIn P = P := by
+    ext i; simp [Network.readIn, cyclicNetwork, P]
+  have hcut_eq := cyclicDecomp.cutFlow_eq_of_constraint_inter () P (fun v _ => hx₂ v)
+    (fun v _ => hx₁ v) (by simp [cyclicDecomp])
+  have hnorm := cyclicDecomp.existsUnique_normalized_on_component () (subset_univ _)
+    cyclicTree_connected cyclicTree_isForest (fun v _ => hx₂ v)
+  have hsp_pos := (cyclicDecomp.existsUnique_splice_on_tree_iff (P := P) (z := y) hx₂ hy
+    (fun _ ⟨_, h⟩ => (h (mem_iUnion.mpr ⟨(), trivial⟩)).elim)
+    (fun i hi => by
+      have hi0 : i = 0 := by simpa [hread, P] using hi
+      rw [hi0]
+      rfl)
+    (fun _ _ => rfl) () (subset_univ _) cyclicTree_connected cyclicTree_isForest).mpr
+    (by rw [hcut_val x α₂ hx₂, hcut_val y β hy]; rfl)
+  have hsp_neg : ¬(∃! w : Fin 5 → ZMod 7,
+      EqOn w ((cyclicNetwork.touching P).piecewise α₂ β') univᶜ ∧
+      EqOn w 0 (univ \ cyclicTree) ∧
+      ∀ v ∈ (univ : Set (Fin 3)), cyclicNetwork.Constraint v z' w) := by
+    intro h
+    have heq := (cyclicDecomp.existsUnique_splice_on_tree_iff (P := P) (z := z') hx₂ hy'
+      (fun _ ⟨_, h⟩ => (h (mem_iUnion.mpr ⟨(), trivial⟩)).elim)
+      (fun i hi => by
+        have hi0 : i = 0 := by simpa [hread, P] using hi
+        rw [hi0]
+        rfl)
+      (fun i hi => by
+        have hi0 : i ≠ 0 := by simpa [hread, P] using hi
+        fin_cases i
+        · exact (hi0 rfl).elim
+        · rfl
+        · rfl)
+      () (subset_univ _) cyclicTree_connected cyclicTree_isForest).mp h
+    rw [hcut_val x α₂ hx₂, hcut_val y' β' hy'] at heq
+    exact absurd heq (by decide)
+  exact ⟨fun h => absurd (congrFun h 0) (by decide),
+    hx₁, hx₂, hcut_eq, hnorm, hsp_pos, hsp_neg⟩
 
 end CslibFrontierTests.FrontierKirchhoff

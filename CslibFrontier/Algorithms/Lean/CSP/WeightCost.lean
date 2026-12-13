@@ -16,9 +16,9 @@ public import CslibFrontier.Computability.TreeEval.Ary.IterativeEncoding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import Mathlib.Algebra.BigOperators.Group.List.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Nat.Size
 import Mathlib.Data.Rat.Lemmas
@@ -291,11 +291,8 @@ theorem liveFieldBits_le_liveEntries_mul_size (p : ℕ) [NeZero p]
     refine List.Forall₂.sum_le_sum ?_
     simp only [List.forall₂_map_left_iff, List.forall₂_map_right_iff, List.forall₂_same]
     intro f _
-    simpa [Array.length_toList, smul_eq_mul] using
-      List.sum_le_length_nsmul (f.entries.toList.map fun x =>
-        (Cslib.TreeEval.Ary.Iter.encField p x).length) p.size fun b hb => by
-          rcases List.mem_map.mp hb with ⟨x, _, rfl⟩
-          exact Cslib.TreeEval.Ary.Iter.length_encField_le p x
+    exact (List.sum_map_le_length_mul fun x _ =>
+      Cslib.TreeEval.Ary.Iter.length_encField_le p x).trans_eq (by simp)
   have h2 : (live.map fun f => f.entries.size * p.size).sum = liveEntries live * p.size := by
     simpa [liveEntries] using List.sum_map_mul_right live (fun f => f.entries.size) p.size
   exact h2 ▸ h1
@@ -414,10 +411,10 @@ theorem rat_elimBucketTable_bounds {V : Type*} [DecidableEq V] {d A B : ℕ} (hB
   let term : ℕ → ℚ := fun i =>
     (bucket.map fun f => f.evalAt d fun v => if v = x then i else
       assignScope (bucketOutScope x bucket)
-        (lsbDecode d (bucketOutScope x bucket).length idx.1) v).prod
-  have hsum_eq : (∑ a : Fin d, term a.1) = ∑ i ∈ Finset.range d, term i :=
+        (lsbDecode d (bucketOutScope x bucket).length idx.val) v).prod
+  have hsum_eq : (∑ a : Fin d, term a.val) = ∑ i ∈ Finset.range d, term i :=
     Fin.sum_univ_eq_sum_range term d
-  change (∑ a : Fin d, term a.1).num.natAbs ≤ _ ∧ (∑ a : Fin d, term a.1).den ≤ _
+  change (∑ a : Fin d, term a.val).num.natAbs ≤ _ ∧ (∑ a : Fin d, term a.val).den ≤ _
   rw [hsum_eq]
   have hQ : 1 ≤ B ^ bucket.length := Nat.one_le_pow _ _ hB
   have hterm : ∀ i : ℕ, i < d →
@@ -426,7 +423,7 @@ theorem rat_elimBucketTable_bounds {V : Type*} [DecidableEq V] {d A B : ℕ} (hB
     have hprod := rat_list_prod_bounds
       (bucket.map fun f => f.evalAt d fun v => if v = x then i else
         assignScope (bucketOutScope x bucket)
-          (lsbDecode d (bucketOutScope x bucket).length idx.1) v)
+          (lsbDecode d (bucketOutScope x bucket).length idx.val) v)
       fun r hr => by
         rcases List.mem_map.mp hr with ⟨f, hf, rfl⟩
         rw [FactorTable.evalAt, Array.getD]
@@ -725,7 +722,7 @@ theorem length_encIntFactorRecord_le (rec : IntFactorRecord) {VBits WBits : ℕ}
     (hw : ∀ z ∈ rec.entries, z.natAbs.size + 1 ≤ WBits) :
     (encIntFactorRecord rec).length ≤
       2 * (rec.scope.length * (2 * VBits + 1)) + 1 + rec.entries.length * (2 * WBits + 1) := by
-  rw [encIntFactorRecord_apply, length_encPair]
+  rw [encIntFactorRecord_apply, length_encProd]
   dsimp only
   have hs : (encList encNat rec.scope).length ≤ rec.scope.length * (2 * VBits + 1) :=
     length_encList_le encNat rec.scope fun v hvm => (length_encNat_eq_size v).trans_le (hv v hvm)
@@ -740,7 +737,7 @@ theorem length_encRatFactorRecord_le (rec : RatFactorRecord) {VBits RBits : ℕ}
     (hq : ∀ q ∈ rec.entries, (encRat q).length ≤ RBits) :
     (encRatFactorRecord rec).length ≤
       2 * (rec.scope.length * (2 * VBits + 1)) + 1 + rec.entries.length * (2 * RBits + 1) := by
-  rw [encRatFactorRecord_apply, length_encPair]
+  rw [encRatFactorRecord_apply, length_encProd]
   dsimp only
   have hs : (encList encNat rec.scope).length ≤ rec.scope.length * (2 * VBits + 1) :=
     length_encList_le encNat rec.scope fun v hvm => (length_encNat_eq_size v).trans_le (hv v hvm)
@@ -755,7 +752,7 @@ theorem length_encModFactorRecord_le (rec : ModFactorRecord) {VBits : ℕ}
     (encModFactorRecord rec).length ≤
       2 * rec.modulus.size + 1 + 2 * (rec.scope.length * (2 * VBits + 1)) + 1 +
         rec.entries.length * (2 * rec.modulus.size + 1) := by
-  rw [encModFactorRecord_apply, length_encPair, length_encPair]
+  rw [encModFactorRecord_apply, length_encProd, length_encProd]
   dsimp only
   have hs : (encList encNat rec.scope).length ≤ rec.scope.length * (2 * VBits + 1) :=
     length_encList_le encNat rec.scope fun v hvm => (length_encNat_eq_size v).trans_le (hv v hvm)

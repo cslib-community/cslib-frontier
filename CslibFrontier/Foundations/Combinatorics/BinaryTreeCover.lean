@@ -12,7 +12,6 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Finset.Card
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogSum
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -81,13 +80,13 @@ def Node.root (h : ℕ) : Node h :=
 /-- Leaf `i` belongs to the subtree rooted at `v` ([BonehShoup2023], Definition 5.4). -/
 @[expose]
 def Node.CoversLeaf {h : ℕ} (v : Node h) (i : Fin (2 ^ h)) : Prop :=
-  i.1 / 2 ^ v.level = v.index
+  i.val / 2 ^ v.level = v.index
 
 instance {h : ℕ} (v : Node h) (i : Fin (2 ^ h)) : Decidable (v.CoversLeaf i) :=
-  inferInstanceAs (Decidable (i.1 / 2 ^ v.level = v.index))
+  inferInstanceAs (Decidable (i.val / 2 ^ v.level = v.index))
 
 private theorem Node.root_coversLeaf {h : ℕ} (i : Fin (2 ^ h)) : (Node.root h).CoversLeaf i := by
-  simp [Node.CoversLeaf, Node.root, Nat.div_eq_of_lt i.2]
+  simp [Node.CoversLeaf, Node.root, Nat.div_eq_of_lt i.isLt]
 
 /-- Embedding of the left subtree of height `h` into height `h + 1`. -/
 @[expose]
@@ -155,7 +154,7 @@ private theorem rightEmb_coversLeaf_natAdd {h : ℕ} (v : Node h) (i : Fin (2 ^ 
     (Node.rightEmb v).CoversLeaf
       (Fin.cast (by rw [pow_succ', two_mul]) (Fin.natAdd (2 ^ h) i)) ↔ v.CoversLeaf i := by
   simp only [Node.CoversLeaf, Node.level_rightEmb, Node.index_rightEmb]
-  change (2 ^ h + i.1) / 2 ^ v.level = 2 ^ (h - v.level) + v.index ↔ i.1 / 2 ^ v.level = v.index
+  change (2 ^ h + i.val) / 2 ^ v.level = 2 ^ (h - v.level) + v.index ↔ i.val / 2 ^ v.level = v.index
   rw [nat_two_pow_add_div v.level_le]
   omega
 
@@ -163,7 +162,7 @@ private theorem not_leftEmb_coversLeaf_natAdd {h : ℕ} (v : Node h) (i : Fin (2
     ¬ (Node.leftEmb v).CoversLeaf
       (Fin.cast (by rw [pow_succ', two_mul]) (Fin.natAdd (2 ^ h) i)) := by
   intro hcov
-  have hval : (2 ^ h + i.1) / 2 ^ v.level = v.index := hcov
+  have hval : (2 ^ h + i.val) / 2 ^ v.level = v.index := hcov
   rw [nat_two_pow_add_div v.level_le] at hval
   exact absurd hval (Nat.ne_of_gt (lt_of_lt_of_le v.index_lt (Nat.le_add_right _ _)))
 
@@ -171,10 +170,10 @@ private theorem not_rightEmb_coversLeaf_castAdd {h : ℕ} (v : Node h) (i : Fin 
     ¬ (Node.rightEmb v).CoversLeaf
       (Fin.cast (by rw [pow_succ', two_mul]) (Fin.castAdd (2 ^ h) i)) := by
   simp only [Node.CoversLeaf, Node.level_rightEmb, Node.index_rightEmb]
-  change ¬ i.1 / 2 ^ v.level = 2 ^ (h - v.level) + v.index
-  have hdiv : i.1 / 2 ^ v.level < 2 ^ (h - v.level) := by
+  change ¬ i.val / 2 ^ v.level = 2 ^ (h - v.level) + v.index
+  have hdiv : i.val / 2 ^ v.level < 2 ^ (h - v.level) := by
     rw [Nat.div_lt_iff_lt_mul (Nat.pow_pos (by omega)), ← pow_add, Nat.sub_add_cancel v.level_le]
-    exact i.2
+    exact i.isLt
   omega
 
 /-- A set `W` of nodes *covers* a leaf set `S` iff the leaves descending from `W` are
@@ -260,7 +259,7 @@ theorem covers_cover {h : ℕ} (S : Finset (Fin (2 ^ h))) : Covers (cover S) S :
   | zero =>
     have : Subsingleton (Fin (2 ^ 0)) := inferInstanceAs (Subsingleton (Fin 1))
     obtain rfl | hne := S.eq_empty_or_nonempty
-    · simp [cover, Covers]
+    · simp [cover, Covers, (Finset.singleton_nonempty _).ne_empty.symm]
     · exact hne.eq_univ ▸ huniv
   | succ h ih =>
     by_cases hS : S = Finset.univ
@@ -374,18 +373,15 @@ theorem card_cover_le {h r : ℕ} {S : Finset (Fin (2 ^ h))}
       rw [Finset.eq_univ_of_card T (by simpa using hT.symm), cover_univ, Finset.card_singleton,
         Nat.cast_one]
     rw [card_cover_of_ne_univ hSne, Nat.cast_add, logb_two_pow_div _ (by positivity)]
-    have hr' : (1 : ℝ) ≤ r := by exact_mod_cast hr
-    push_cast
     rcases Nat.eq_zero_or_pos r1 with rfl | h1
     · obtain rfl : r2 = r := by omega
-      linarith [hfull hS1, hhalf hr hS2]
+      cast_linarith [hfull hS1, hhalf hr hS2]
     rcases Nat.eq_zero_or_pos r2 with rfl | h2
     · obtain rfl : r1 = r := by omega
-      linarith [hfull hS2, hhalf hr hS1]
+      cast_linarith [hfull hS2, hhalf hr hS1]
     subst hrsum
     have hconv := add_mul_logb_le (Nat.cast_pos.2 h1 : (0 : ℝ) < r1) (Nat.cast_pos.2 h2)
-    push_cast
-    linarith [hhalf h1 hS1, hhalf h2 hS2]
+    cast_linarith [hhalf h1 hS1, hhalf h2 hS2]
 
 end Cslib.CompleteBinaryTree
 

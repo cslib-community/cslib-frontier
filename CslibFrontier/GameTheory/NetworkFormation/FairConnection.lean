@@ -11,17 +11,13 @@ public import CslibFrontier.Foundations.Combinatorics.Multidigraph.Connectivity
 public import CslibFrontier.GameTheory.Congestion.CostSharing
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 import CslibFrontier.Foundations.NumberTheory.Harmonic
-import CslibFrontier.GameTheory.Strategic.Stability
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.List
 import Mathlib.Data.Fintype.Option
+import Mathlib.Data.Rat.Cast.Order
 import Mathlib.Data.Sym.Sym2
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Fair connection games on directed and undirected networks
@@ -154,12 +150,12 @@ abbrev Path (i : ι) : Type _ :=
 
 /-- Underlying arc list of a player's simple path. -/
 @[expose] def Path.arcs {G : FairConnectionGame ι V E} {i : ι} (p : G.Path i) : List E :=
-  p.1
+  p.val
 
 /-- `Path.arcs p` is a valid simple dipath from `G.source i` to `G.sink i`. -/
 theorem Path.isDipath {G : FairConnectionGame ι V E} {i : ι} (p : G.Path i) :
     Multidigraph.IsDipath G.src G.tgt (G.source i) (G.sink i) (Path.arcs p) :=
-  p.2
+  p.property
 
 /-- Every strategy path uses each arc at most once. -/
 theorem Path.nodup {G : FairConnectionGame ι V E} {i : ι} (p : G.Path i) :
@@ -338,7 +334,7 @@ theorem exists_isPureNash_socialCost_le_harmonic_mul_steinerCost [DecidableEq ι
   obtain ⟨s, hs, hle⟩ := G.exists_isPureNash_socialCost_le_harmonic_mul hconn hc
   refine ⟨s, hs, fun F hF => ?_⟩
   obtain ⟨s', -, hs'⟩ := G.exists_profile_socialCost_le_steinerCost hc hF
-  exact (hle s').trans (mul_le_mul_of_nonneg_left hs' (by exact_mod_cast harmonic_nonneg _))
+  exact (hle s').trans (mul_le_mul_of_nonneg_left hs' (Rat.cast_nonneg.2 (harmonic_nonneg _)))
 
 /-- **Better-response dynamics from any profile reach an `H_k`-competitive pure Nash equilibrium**
 ([TardosWexler2007], Section 19.3.1 and Theorem 19.10): started at a socially optimal profile,

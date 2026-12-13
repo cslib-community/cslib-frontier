@@ -12,10 +12,9 @@ public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Complexity.Reduction.Guard
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
+import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Directed Hamiltonian paths and cycles are NP-hard
@@ -159,9 +158,7 @@ theorem satisfiable_diamondDetours_iff (φ : CNF ℕ) :
     obtain ⟨l, hl, hσl⟩ := (Clause.eval_eq_true_iff _ _).1
       ((CNF.eval_eq_true_iff _ _).1 hσ φ[j] (List.getElem_mem hj))
     refine ⟨_, mem_diamondDetours.2 ⟨j, hj, l, hl, rfl⟩, rfl, ?_⟩
-    simp only
-    rw [List.getD_eq_getElem?_getD, List.getElem?_idxOf (fst_mem_vars hj hl), Option.getD_some]
-    exact hσl
+    simpa only [List.getD_idxOf (fst_mem_vars hj hl)] using hσl
 
 /-- **Correctness of the diamond construction.** A formula is satisfiable exactly when its
 diamond graph has a Hamiltonian path from the top of the first diamond to the bottom of the last.
@@ -192,9 +189,7 @@ diamond, row, clause and first-occurrence indices, then converted to binary. -/
 @[fun_prop]
 theorem computableInPolyTime_diamondGraph :
     ComputableInPolyTime diamondGraph encCNF encGraph :=
-  Diamond.computableInPolyTime_graph
-    ((length_list encNat).comp computableInPolyTime_vars)
-    ((length_list _).comp (fst _ _)) (length_list _)
+  Diamond.computableInPolyTime_graph (by polytime) (by polytime) (by polytime)
     computableInPolyTime_diamondDetours
 
 /-- The reduction `toDirHamPath` is computable in polynomial time. -/
@@ -213,9 +208,7 @@ theorem toDirHamCycle_mem_iff (φ : CNF ℕ) : toDirHamCycle φ ∈ DirHamCycle 
 @[fun_prop]
 theorem computableInPolyTime_toDirHamCycle :
     ComputableInPolyTime toDirHamCycle encCNF encGraph :=
-  Diamond.computableInPolyTime_cycleGraph
-    ((length_list encNat).comp computableInPolyTime_vars)
-    ((length_list _).comp (fst _ _)) (length_list _)
+  Diamond.computableInPolyTime_cycleGraph (by polytime) (by polytime) (by polytime)
     computableInPolyTime_diamondDetours
 
 end SAT

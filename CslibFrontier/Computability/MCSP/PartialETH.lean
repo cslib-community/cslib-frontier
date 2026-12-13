@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Ilango's reduction to Partial-Function MCSP (`PartialMCSP`)
@@ -58,7 +59,7 @@ with $|V|$
 
 2. **Ilango's partial Boolean function $\gamma_G$** (`PartialMCSP.ilangoGamma`,
    [Ilango2020FOCS, Section III.B, p. 428; ECCC TR20-183, Section 3, p. 21]):
-   For $n = G.1$, $\gamma_G : \{0, 1\}^{6n} \to \mathrm{Option\ Bool}$ views a $6n$-bit input as a
+   For $n = G.n$, $\gamma_G : \{0, 1\}^{6n} \to \mathrm{Option\ Bool}$ views a $6n$-bit input as a
    triple $(x, y, z) \in \{0, 1\}^{2n} \times \{0, 1\}^{2n} \times \{0, 1\}^{2n}$ and is defined by
    seven clauses:
    * (1) If $x = 0^{2n}$: $\bigvee_{i \in [2n]} (y_i \wedge z_i)$.
@@ -104,10 +105,13 @@ with $|V|$
 
 ## Main results
 
+* `Cslib.PartialMCSP.ilangoGamma_packXYZ_antiUnitPair`,
+  `Cslib.PartialMCSP.ilangoGamma_congr_of_forall_packXYZ_ne`: the table of $\gamma_G$ reads the
+  edge list at one word for each potential edge and nowhere else.
 * `Cslib.Circuits.Boolean.PosFormula.exists_perm_of_agreesWith_ilango`: Ilango's Lemma 12
   [ECCC TR20-183, Section 3, Lemma 12, pp. 22, 24–26].
 * `Cslib.PartialMCSP.mem_BipartitePermutationIndependentSet_iff_ilangoInstance_mem`: correctness of
-  `ilangoInstance` for $2 \le G.1$ across `PartialMCSP`, `PartialMCSP.BinaryGate`, and
+  `ilangoInstance` for $2 \le G.n$ across `PartialMCSP`, `PartialMCSP.BinaryGate`, and
   `PartialMCSP.MonotoneReadOnce` [ECCC TR20-183, Section 3, Theorem 11, p. 20, proof pp. 21–24].
 * `Cslib.PartialMCSP.exists_computableInO_ilangoReduction`: `ilangoReduction` runs in time
   $2^{O(n)} \cdot \mathrm{poly}(|G|)$.
@@ -168,15 +172,15 @@ variable {n : ℕ}
 
 /-- Coordinate `i : Fin (2 * n)` of the first block `x` in `Fin (6 * n)`. -/
 @[expose] def xVar (i : Fin (2 * n)) : Fin (6 * n) :=
-  ⟨i.1, by omega⟩
+  ⟨i.val, by omega⟩
 
 /-- Coordinate `i : Fin (2 * n)` of the second block `y` in `Fin (6 * n)`. -/
 @[expose] def yVar (i : Fin (2 * n)) : Fin (6 * n) :=
-  ⟨2 * n + i.1, by omega⟩
+  ⟨2 * n + i.val, by omega⟩
 
 /-- Coordinate `i : Fin (2 * n)` of the third block `z` in `Fin (6 * n)`. -/
 @[expose] def zVar (i : Fin (2 * n)) : Fin (6 * n) :=
-  ⟨4 * n + i.1, by omega⟩
+  ⟨4 * n + i.val, by omega⟩
 
 private theorem xVar_injective : Function.Injective (xVar (n := n)) := by
   fin_index [xVar]
@@ -208,11 +212,11 @@ private theorem yVar_ne_zVar (i j : Fin (2 * n)) : yVar i ≠ zVar j := by
 /-- Every coordinate in `Fin (6 * n)` belongs to the `x`, `y`, or `z` block. -/
 private theorem eq_xVar_or_yVar_or_zVar (v : Fin (6 * n)) :
     (∃ i, v = xVar i) ∨ (∃ i, v = yVar i) ∨ (∃ i, v = zVar i) := by
-  by_cases h₁ : v.1 < 2 * n
-  · exact .inl ⟨⟨v.1, h₁⟩, rfl⟩
-  · by_cases h₂ : v.1 < 4 * n
-    · exact .inr (.inl ⟨⟨v.1 - 2 * n, by omega⟩, Fin.ext (by dsimp [yVar]; omega)⟩)
-    · exact .inr (.inr ⟨⟨v.1 - 4 * n, by omega⟩, Fin.ext (by dsimp [zVar]; omega)⟩)
+  by_cases h₁ : v.val < 2 * n
+  · exact .inl ⟨⟨v.val, h₁⟩, rfl⟩
+  · by_cases h₂ : v.val < 4 * n
+    · exact .inr (.inl ⟨⟨v.val - 2 * n, by omega⟩, Fin.ext (by dsimp [yVar]; omega)⟩)
+    · exact .inr (.inr ⟨⟨v.val - 4 * n, by omega⟩, Fin.ext (by dsimp [zVar]; omega)⟩)
 
 /-- The finset of `z`-coordinates in `Fin (6 * n)`. -/
 private def zSet (n : ℕ) : Finset (Fin (6 * n)) :=
@@ -247,22 +251,22 @@ private theorem mem_zSet {v : Fin (6 * n)} : v ∈ zSet n ↔ ∃ i, v = zVar i 
 
 /-- Pack three $2n$-bit strings `(x, y, z)` into a single $6n$-bit string. -/
 @[expose] def packXYZ (x y z : BitString (2 * n)) (v : Fin (6 * n)) : Bool :=
-  if h₁ : v.1 < 2 * n then x ⟨v.1, h₁⟩
-  else if h₂ : v.1 < 4 * n then y ⟨v.1 - 2 * n, by omega⟩
-  else z ⟨v.1 - 4 * n, by omega⟩
+  if h₁ : v.val < 2 * n then x ⟨v.val, h₁⟩
+  else if h₂ : v.val < 4 * n then y ⟨v.val - 2 * n, by omega⟩
+  else z ⟨v.val - 4 * n, by omega⟩
 
 @[simp] private theorem packXYZ_xVar (x y z : BitString (2 * n)) (i : Fin (2 * n)) :
     packXYZ x y z (xVar i) = x i := by
-  simp [packXYZ, xVar, i.2]
+  simp [packXYZ, xVar, i.isLt]
 
 @[simp] private theorem packXYZ_yVar (x y z : BitString (2 * n)) (i : Fin (2 * n)) :
     packXYZ x y z (yVar i) = y i := by
-  simp [packXYZ, yVar, show ¬(2 * n + i.1 < 2 * n) by omega, show 2 * n + i.1 < 4 * n by omega]
+  simp [packXYZ, yVar, show ¬(2 * n + i.val < 2 * n) by omega, show 2 * n + i.val < 4 * n by omega]
 
 @[simp] private theorem packXYZ_zVar (x y z : BitString (2 * n)) (i : Fin (2 * n)) :
     packXYZ x y z (zVar i) = z i := by
-  simp [packXYZ, zVar, show ¬(4 * n + i.1 < 2 * n) by omega,
-    show ¬(4 * n + i.1 < 4 * n) by omega]
+  simp [packXYZ, zVar, show ¬(4 * n + i.val < 2 * n) by omega,
+    show ¬(4 * n + i.val < 4 * n) by omega]
 
 @[simp] private theorem unpackX_packXYZ (x y z : BitString (2 * n)) :
     unpackX (packXYZ x y z) = x := by
@@ -315,31 +319,32 @@ private theorem update_packXYZ_zVar (x y z : BitString (2 * n)) (i : Fin (2 * n)
 @[expose] def ones2n : BitString (2 * n) := fun _ => true
 
 /-- Left-half indicator $1^n 0^n$. -/
-@[expose] def leftHalfOnes : BitString (2 * n) := fun i => decide (i.1 < n)
+@[expose] def leftHalfOnes : BitString (2 * n) := fun i => decide (i.val < n)
 
 /-- Right-half indicator $0^n 1^n$. -/
-@[expose] def rightHalfOnes : BitString (2 * n) := fun i => decide (n ≤ i.1)
+@[expose] def rightHalfOnes : BitString (2 * n) := fun i => decide (n ≤ i.val)
 
 /-- Pair-of-units vector $e_j e_{j'} \in \{0, 1\}^{2n}$ with ones at $j$ and $n + j'$. -/
 @[expose] def unitPair (j j' : Fin n) : BitString (2 * n) :=
-  fun i => decide (i.1 = j.1 ∨ i.1 = n + j'.1)
+  fun i => decide (i.val = j.val ∨ i.val = n + j'.val)
 
 /-- Complemented pair-of-units vector $\overline{e_k}\,\overline{e_{k'}} \in \{0, 1\}^{2n}$ with
 zeros at $k$ and $n + k'$ and ones elsewhere. -/
 @[expose] def antiUnitPair (k k' : Fin n) : BitString (2 * n) :=
-  fun i => !decide (i.1 = k.1 ∨ i.1 = n + k'.1)
+  fun i => !decide (i.val = k.val ∨ i.val = n + k'.val)
 
 @[simp] private theorem zeros2n_apply (i : Fin (2 * n)) : zeros2n i = false := rfl
 @[simp] private theorem ones2n_apply (i : Fin (2 * n)) : ones2n i = true := rfl
-@[simp] private theorem leftHalfOnes_apply (i : Fin (2 * n)) : leftHalfOnes i = decide (i.1 < n) :=
+@[simp] private theorem leftHalfOnes_apply (i : Fin (2 * n)) :
+    leftHalfOnes i = decide (i.val < n) :=
   rfl
 @[simp] private theorem rightHalfOnes_apply (i : Fin (2 * n)) :
-    rightHalfOnes i = decide (n ≤ i.1) := rfl
+    rightHalfOnes i = decide (n ≤ i.val) := rfl
 
 /-- **Ilango's partial Boolean function $\gamma_G$** [Ilango2020FOCS, Section III.B, p. 428; ECCC
 TR20-183, Section 3, p. 21] on $6n$ variables for a `BipartitePermutationGraph` $G = (n, E)$. -/
-@[expose] def ilangoGamma (G : BipartitePermutationGraph) (w : BitString (6 * G.1)) : Option Bool :=
-  let n := G.1
+@[expose] def ilangoGamma (G : BipartitePermutationGraph) (w : BitString (6 * G.n)) : Option Bool :=
+  let n := G.n
   let x := unpackX w
   let y := unpackY w
   let z := unpackZ w
@@ -352,11 +357,11 @@ TR20-183, Section 3, p. 21] on $6n$ variables for a `BipartitePermutationGraph` 
   else if z = zeros2n then
     some false
   else if z = leftHalfOnes ∧ y = zeros2n then
-    some (decide (∃ i : Fin (2 * n), i.1 < n ∧ x i = true))
+    some (decide (∃ i : Fin (2 * n), i.val < n ∧ x i = true))
   else if z = rightHalfOnes ∧ y = zeros2n then
-    some (decide (∃ i : Fin (2 * n), n ≤ i.1 ∧ x i = true))
+    some (decide (∃ i : Fin (2 * n), n ≤ i.val ∧ x i = true))
   else if decide (∃ j j' k k' : Fin n,
-      ((j.1, k.1), (j'.1, k'.1)) ∈ G.2 ∧
+      ((j.val, k.val), (j'.val, k'.val)) ∈ G.edges ∧
       x = antiUnitPair k k' ∧ y = zeros2n ∧ z = unitPair j j') then
     some true
   else
@@ -366,15 +371,15 @@ TR20-183, Section 3, p. 21] on $6n$ variables for a `BipartitePermutationGraph` 
 Section 3, Theorem 11, pp. 20–21]: partial truth table $\gamma_G$ on $6n$ variables with size
 threshold $s = 6n - 1$. -/
 @[expose] def ilangoInstance (G : BipartitePermutationGraph) : Instance where
-  arity := 6 * G.1
-  table i := ilangoGamma G ((BitString.equivFin (6 * G.1)).symm i)
-  threshold := 6 * G.1 - 1
+  arity := 6 * G.n
+  table i := ilangoGamma G ((BitString.equivFin (6 * G.n)).symm i)
+  threshold := 6 * G.n - 1
 
 @[simp] theorem ilangoInstance_arity (G : BipartitePermutationGraph) :
-    (ilangoInstance G).arity = 6 * G.1 := rfl
+    (ilangoInstance G).arity = 6 * G.n := rfl
 
 @[simp] theorem ilangoInstance_threshold (G : BipartitePermutationGraph) :
-    (ilangoInstance G).threshold = 6 * G.1 - 1 := rfl
+    (ilangoInstance G).threshold = 6 * G.n - 1 := rfl
 
 @[simp] theorem ilangoInstance_partialFunction (G : BipartitePermutationGraph) :
     (ilangoInstance G).partialFunction = ilangoGamma G := by
@@ -385,16 +390,16 @@ threshold $s = 6n - 1$. -/
 
 /-- Clause (1): when $x = 0^{2n}$, $\gamma_G(0^{2n}, y, z) = \bigvee_i (y_i \wedge z_i)$. -/
 @[simp] private theorem ilangoGamma_zeros2n_x (G : BipartitePermutationGraph)
-    (y z : BitString (2 * G.1)) :
+    (y z : BitString (2 * G.n)) :
     ilangoGamma G (packXYZ zeros2n y z) =
-      some (decide (∃ i : Fin (2 * G.1), y i = true ∧ z i = true)) := by
+      some (decide (∃ i : Fin (2 * G.n), y i = true ∧ z i = true)) := by
   simp [ilangoGamma]
 
 /-- Clause (2): when $x = 1^{2n}$, $\gamma_G(1^{2n}, y, z) = \bigvee_i z_i$. -/
 @[simp] private theorem ilangoGamma_ones2n_x (G : BipartitePermutationGraph)
-    (y z : BitString (2 * G.1)) :
+    (y z : BitString (2 * G.n)) :
     ilangoGamma G (packXYZ ones2n y z) =
-      some (decide (∃ i : Fin (2 * G.1), z i = true)) := by
+      some (decide (∃ i : Fin (2 * G.n), z i = true)) := by
   unfold ilangoGamma
   simp only [unpackX_packXYZ, unpackY_packXYZ, unpackZ_packXYZ, ite_true]
   split_ifs with h0
@@ -405,9 +410,9 @@ threshold $s = 6n - 1$. -/
 
 /-- Clause (3): when $z = 1^{2n}$, $\gamma_G(x, y, 1^{2n}) = \bigvee_i (x_i \vee y_i)$. -/
 @[simp] private theorem ilangoGamma_ones2n_z (G : BipartitePermutationGraph)
-    (x y : BitString (2 * G.1)) :
+    (x y : BitString (2 * G.n)) :
     ilangoGamma G (packXYZ x y ones2n) =
-      some (decide (∃ i : Fin (2 * G.1), x i = true ∨ y i = true)) := by
+      some (decide (∃ i : Fin (2 * G.n), x i = true ∨ y i = true)) := by
   unfold ilangoGamma
   simp only [unpackX_packXYZ, unpackY_packXYZ, unpackZ_packXYZ]
   split_ifs with hx0 hx1
@@ -419,7 +424,7 @@ threshold $s = 6n - 1$. -/
 
 /-- Clause (4): when $z = 0^{2n}$, $\gamma_G(x, y, 0^{2n}) = 0$. -/
 @[simp] private theorem ilangoGamma_zeros2n_z (G : BipartitePermutationGraph)
-    (x y : BitString (2 * G.1)) :
+    (x y : BitString (2 * G.n)) :
     ilangoGamma G (packXYZ x y zeros2n) = some false := by
   unfold ilangoGamma
   simp only [unpackX_packXYZ, unpackY_packXYZ, unpackZ_packXYZ]
@@ -429,16 +434,16 @@ threshold $s = 6n - 1$. -/
   · exact congrArg some (decide_eq_false fun ⟨i, _⟩ => Bool.false_ne_true (congrFun hz1 i))
   · rfl
 
-private theorem ilangoGamma_half_aux (G : BipartitePermutationGraph) (x : BitString (2 * G.1))
-    (z : BitString (2 * G.1)) (P : ℕ → Prop) [DecidablePred P]
-    (hz : ∀ i : Fin (2 * G.1), z i = decide (P i.1)) :
-    (if x = zeros2n then some (decide (∃ i : Fin (2 * G.1), zeros2n i = true ∧ z i = true))
-     else if x = ones2n then some (decide (∃ i : Fin (2 * G.1), z i = true))
-     else if z = ones2n then some (decide (∃ i : Fin (2 * G.1), x i = true ∨ zeros2n i = true))
+private theorem ilangoGamma_half_aux (G : BipartitePermutationGraph) (x : BitString (2 * G.n))
+    (z : BitString (2 * G.n)) (P : ℕ → Prop) [DecidablePred P]
+    (hz : ∀ i : Fin (2 * G.n), z i = decide (P i.val)) :
+    (if x = zeros2n then some (decide (∃ i : Fin (2 * G.n), zeros2n i = true ∧ z i = true))
+     else if x = ones2n then some (decide (∃ i : Fin (2 * G.n), z i = true))
+     else if z = ones2n then some (decide (∃ i : Fin (2 * G.n), x i = true ∨ zeros2n i = true))
      else if z = zeros2n then some false
-     else some (decide (∃ i : Fin (2 * G.1), P i.1 ∧ x i = true))) =
-    some (decide (∃ i : Fin (2 * G.1), P i.1 ∧ x i = true)) := by
-  have hz_eq : z = fun i => decide (P i.1) := funext hz
+     else some (decide (∃ i : Fin (2 * G.n), P i.val ∧ x i = true))) =
+    some (decide (∃ i : Fin (2 * G.n), P i.val ∧ x i = true)) := by
+  have hz_eq : z = fun i => decide (P i.val) := funext hz
   subst hz_eq
   split_ifs with hx0 hx1 hz1 hz0
   · simp [hx0]
@@ -453,50 +458,94 @@ private theorem ilangoGamma_half_aux (G : BipartitePermutationGraph) (x : BitStr
 /-- Clause (5): when $z = 1^n 0^n$ and $y = 0^{2n}$, $\gamma_G(x, 0^{2n}, 1^n 0^n) =
 \bigvee_{i < n} x_i$. -/
 @[simp] private theorem ilangoGamma_leftHalfOnes (G : BipartitePermutationGraph)
-    (x : BitString (2 * G.1)) :
+    (x : BitString (2 * G.n)) :
     ilangoGamma G (packXYZ x zeros2n leftHalfOnes) =
-      some (decide (∃ i : Fin (2 * G.1), i.1 < G.1 ∧ x i = true)) := by
+      some (decide (∃ i : Fin (2 * G.n), i.val < G.n ∧ x i = true)) := by
   unfold ilangoGamma
   simp only [unpackX_packXYZ, unpackY_packXYZ, unpackZ_packXYZ, and_true, ↓reduceIte]
-  exact ilangoGamma_half_aux G x leftHalfOnes (· < G.1) fun _ => rfl
+  exact ilangoGamma_half_aux G x leftHalfOnes (· < G.n) fun _ => rfl
 
 /-- Clause (6): when $z = 0^n 1^n$ and $y = 0^{2n}$, $\gamma_G(x, 0^{2n}, 0^n 1^n) =
 \bigvee_{n \le i < 2n} x_i$. -/
 @[simp] private theorem ilangoGamma_rightHalfOnes (G : BipartitePermutationGraph)
-    (x : BitString (2 * G.1)) :
+    (x : BitString (2 * G.n)) :
     ilangoGamma G (packXYZ x zeros2n rightHalfOnes) =
-      some (decide (∃ i : Fin (2 * G.1), G.1 ≤ i.1 ∧ x i = true)) := by
+      some (decide (∃ i : Fin (2 * G.n), G.n ≤ i.val ∧ x i = true)) := by
   unfold ilangoGamma
   simp only [unpackX_packXYZ, unpackY_packXYZ, unpackZ_packXYZ, and_true]
-  by_cases hleft : rightHalfOnes = leftHalfOnes (n := G.1)
-  · rcases Nat.eq_zero_or_pos G.1 with h0 | hpos
+  by_cases hleft : rightHalfOnes = leftHalfOnes (n := G.n)
+  · rcases Nat.eq_zero_or_pos G.n with h0 | hpos
     · simp [h0]
     · exfalso
       have h0 := congrFun hleft ⟨0, by omega⟩
       simp [rightHalfOnes, leftHalfOnes, hpos, Nat.not_le.mpr hpos] at h0
   · simp only [hleft, ↓reduceIte]
-    exact ilangoGamma_half_aux G x rightHalfOnes (G.1 ≤ ·) fun _ => rfl
+    exact ilangoGamma_half_aux G x rightHalfOnes (G.n ≤ ·) fun _ => rfl
 
-/-- Clause (7): for $2 \le G.1$ and any edge $((j, k), (j', k')) \in G.2$,
-$\gamma_G(\overline{e_k}\,\overline{e_{k'}}, 0^{2n}, e_j\,e_{j'}) = 1$. -/
-private theorem ilangoGamma_edge {G : BipartitePermutationGraph} (hn : 2 ≤ G.1)
-    (j j' k k' : Fin G.1) (he : ((j.1, k.1), (j'.1, k'.1)) ∈ G.2) :
-    ilangoGamma G (packXYZ (antiUnitPair k k') zeros2n (unitPair j j')) = some true := by
-  unfold ilangoGamma
-  simp only [unpackX_packXYZ, unpackY_packXYZ, unpackZ_packXYZ, and_true, true_and]
-  split_ifs with hx0 hx1 hz1 hz0 hzl hzr hedge
-  · have := congrFun hx0 ⟨1 - k.1, by omega⟩
+/-- `unitPair` determines both of its indices. -/
+private theorem unitPair_inj {j j' a b : Fin n} (h : unitPair j j' = unitPair a b) :
+    j = a ∧ j' = b := by
+  have h₁ : j.val = a.val ∨ j.val = n + b.val := by
+    simpa [unitPair] using (congrFun h ⟨j.val, by omega⟩).symm
+  have h₂ : n + j'.val = a.val ∨ n + j'.val = n + b.val := by
+    simpa [unitPair] using (congrFun h ⟨n + j'.val, by omega⟩).symm
+  exact ⟨Fin.ext (by omega), Fin.ext (by omega)⟩
+
+/-- `antiUnitPair` determines both of its indices. -/
+private theorem antiUnitPair_inj {k k' a b : Fin n} (h : antiUnitPair k k' = antiUnitPair a b) :
+    k = a ∧ k' = b :=
+  unitPair_inj (funext fun i => Bool.not_inj (congrFun h i))
+
+/-- Clause (7): for $2 \le G.n$, at the word of a potential edge $((j, k), (j', k'))$ the value
+$\gamma_G(\overline{e_k}\,\overline{e_{k'}}, 0^{2n}, e_j\,e_{j'})$ is $1$ if $G$ has the edge and
+undefined if it does not. -/
+theorem ilangoGamma_packXYZ_antiUnitPair {G : BipartitePermutationGraph} (hn : 2 ≤ G.n)
+    (j j' k k' : Fin G.n) :
+    ilangoGamma G (packXYZ (antiUnitPair k k') zeros2n (unitPair j j')) =
+      if ((j.val, k.val), (j'.val, k'.val)) ∈ G.edges then some true else none := by
+  -- none of the clauses (1)–(6) applies to this word
+  have hx0 : antiUnitPair k k' ≠ zeros2n := fun h => by
+    have := congrFun h ⟨1 - k.val, by omega⟩
     simp only [antiUnitPair, zeros2n, Bool.not_eq_false', decide_eq_true_eq] at this; omega
-  · simpa [antiUnitPair, ones2n] using congrFun hx1 ⟨k.1, by omega⟩
-  · have := congrFun hz1 ⟨1 - j.1, by omega⟩
+  have hx1 : antiUnitPair k k' ≠ ones2n := fun h => by
+    simpa [antiUnitPair, ones2n] using congrFun h ⟨k.val, by omega⟩
+  have hz1 : unitPair j j' ≠ ones2n := fun h => by
+    have := congrFun h ⟨1 - j.val, by omega⟩
     simp only [unitPair, ones2n, decide_eq_true_eq] at this; omega
-  · simpa [unitPair, zeros2n] using congrFun hz0 ⟨j.1, by omega⟩
-  · simpa [unitPair, leftHalfOnes] using congrFun hzl ⟨G.1 + j'.1, by omega⟩
-  · have := congrFun hzr ⟨j.1, by omega⟩
+  have hz0 : unitPair j j' ≠ zeros2n := fun h => by
+    simpa [unitPair, zeros2n] using congrFun h ⟨j.val, by omega⟩
+  have hzl : unitPair j j' ≠ leftHalfOnes := fun h => by
+    simpa [unitPair, leftHalfOnes] using congrFun h ⟨G.n + j'.val, by omega⟩
+  have hzr : unitPair j j' ≠ rightHalfOnes := fun h => by
+    have := congrFun h ⟨j.val, by omega⟩
     simp only [unitPair, rightHalfOnes, true_or, decide_true, eq_comm (a := true),
       decide_eq_true_eq] at this; omega
-  · rfl
-  · exact absurd (decide_eq_true ⟨j, j', k, k', he, rfl, rfl⟩) hedge
+  have hedge : (∃ a b c d : Fin G.n, ((a.val, c.val), (b.val, d.val)) ∈ G.edges ∧
+      antiUnitPair k k' = antiUnitPair c d ∧ unitPair j j' = unitPair a b) ↔
+      ((j.val, k.val), (j'.val, k'.val)) ∈ G.edges := by
+    refine ⟨fun ⟨a, b, c, d, hm, hx, hz⟩ => ?_, fun hm => ⟨j, j', k, k', hm, rfl, rfl⟩⟩
+    obtain ⟨rfl, rfl⟩ := antiUnitPair_inj hx
+    obtain ⟨rfl, rfl⟩ := unitPair_inj hz
+    exact hm
+  unfold ilangoGamma
+  simp only [unpackX_packXYZ, unpackY_packXYZ, unpackZ_packXYZ, and_true, true_and,
+    ite_eq_right hx0, ite_eq_right hx1, ite_eq_right hz1, ite_eq_right hz0, ite_eq_right hzl,
+    ite_eq_right hzr, decide_eq_true_eq]
+  exact if_congr hedge rfl rfl
+
+/-- Away from the words $(\overline{e_k}\,\overline{e_{k'}}, 0^{2n}, e_j\,e_{j'})$ of the
+potential edges, $\gamma_{(n, E)}$ does not depend on the edge list $E$. -/
+theorem ilangoGamma_congr_of_forall_packXYZ_ne (E E' : List ((ℕ × ℕ) × (ℕ × ℕ)))
+    (w : BitString (6 * n))
+    (hw : ∀ j j' k k' : Fin n, packXYZ (antiUnitPair k k') zeros2n (unitPair j j') ≠ w) :
+    ilangoGamma ⟨n, E⟩ w = ilangoGamma ⟨n, E'⟩ w := by
+  have h (F : List ((ℕ × ℕ) × (ℕ × ℕ))) : ¬∃ j j' k k' : Fin n,
+      ((j.val, k.val), (j'.val, k'.val)) ∈ F ∧ unpackX w = antiUnitPair k k' ∧
+        unpackY w = zeros2n ∧ unpackZ w = unitPair j j' :=
+    fun ⟨j, j', k, k', _, hx, hy, hz⟩ => hw j j' k k' (by rw [← hx, ← hy, ← hz, packXYZ_unpack])
+  unfold ilangoGamma
+  dsimp only
+  simp only [h, decide_false]
 
 /-! ### Positive essentiality of all $6n$ variables (`Claim 13`) -/
 
@@ -517,15 +566,15 @@ private theorem eval_update_packXYZ_ones2n {g : BitString (6 * n) → Bool}
       by rw [update_packXYZ_yVar, hg, decide_eq_true_iff]; exact ⟨i, .inr (by simp)⟩⟩
   · exact absurd (zVar_mem_zSet i) hv
 
-/-- **Claim 13** [ECCC TR20-183, Section 3, p. 24]: when $1 \le G.1$, every variable $v \in
+/-- **Claim 13** [ECCC TR20-183, Section 3, p. 24]: when $1 \le G.n$, every variable $v \in
 \mathrm{Fin}\,(6n)$ is positively essential for any total function $f$ agreeing with
 `ilangoInstance G`. -/
-private theorem ilangoInstance_posEssential {G : BipartitePermutationGraph} (_hn : 0 < G.1)
-    {f : BitString (6 * G.1) → Bool} (hf : (ilangoInstance G).AgreesWith f)
-    (v : Fin (6 * G.1)) :
-    ∃ w : BitString (6 * G.1),
+private theorem ilangoInstance_posEssential {G : BipartitePermutationGraph} (_hn : 0 < G.n)
+    {f : BitString (6 * G.n) → Bool} (hf : (ilangoInstance G).AgreesWith f)
+    (v : Fin (6 * G.n)) :
+    ∃ w : BitString (6 * G.n),
       f (Function.update w v false) = false ∧ f (Function.update w v true) = true := by
-  by_cases hv : v ∈ zSet G.1
+  by_cases hv : v ∈ zSet G.n
   · obtain ⟨i, rfl⟩ := mem_zSet.mp hv
     exact ⟨packXYZ ones2n zeros2n zeros2n,
       hf _ false (by rw [update_packXYZ_zVar, update_zeros2n_false]; simp),
@@ -1078,27 +1127,27 @@ private theorem eval_antiUnitPair_unitPair_of_isBlockPreserving
     (j j' k k' : Fin n) :
     (∃ i : Fin (2 * n),
       ((antiUnitPair k k' (π i) || zeros2n i) && unitPair j j' i) = true) ↔
-    ((π ⟨j.1, by omega⟩).1 = k.1 → (π ⟨n + j'.1, by omega⟩).1 ≠ n + k'.1) := by
-  have hj_lt : (π ⟨j.1, by omega⟩).1 < n := (hblock ⟨j.1, by omega⟩).mp j.2
-  have hj'_ge : ¬(π ⟨n + j'.1, by omega⟩).1 < n :=
-    mt (hblock ⟨n + j'.1, by omega⟩).mpr (by simp)
-  have h1 : antiUnitPair k k' (π ⟨j.1, by omega⟩) = true ↔ (π ⟨j.1, by omega⟩).1 ≠ k.1 := by
-    simp [antiUnitPair, show (π ⟨j.1, by omega⟩).1 ≠ n + k'.1 by omega]
-  have h2 : antiUnitPair k k' (π ⟨n + j'.1, by omega⟩) = true ↔
-      (π ⟨n + j'.1, by omega⟩).1 ≠ n + k'.1 := by
-    simp [antiUnitPair, show (π ⟨n + j'.1, by omega⟩).1 ≠ k.1 by omega]
+    ((π ⟨j.val, by omega⟩).val = k.val → (π ⟨n + j'.val, by omega⟩).val ≠ n + k'.val) := by
+  have hj_lt : (π ⟨j.val, by omega⟩).val < n := (hblock ⟨j.val, by omega⟩).mp j.isLt
+  have hj'_ge : ¬(π ⟨n + j'.val, by omega⟩).val < n :=
+    mt (hblock ⟨n + j'.val, by omega⟩).mpr (by simp)
+  have h1 : antiUnitPair k k' (π ⟨j.val, by omega⟩) = true ↔ (π ⟨j.val, by omega⟩).val ≠ k.val := by
+    simp [antiUnitPair, show (π ⟨j.val, by omega⟩).val ≠ n + k'.val by omega]
+  have h2 : antiUnitPair k k' (π ⟨n + j'.val, by omega⟩) = true ↔
+      (π ⟨n + j'.val, by omega⟩).val ≠ n + k'.val := by
+    simp [antiUnitPair, show (π ⟨n + j'.val, by omega⟩).val ≠ k.val by omega]
   rw [imp_iff_not_or, ← ne_eq, ← h1, ← h2]
   simp only [zeros2n, Bool.or_false, Bool.and_eq_true, unitPair, decide_eq_true_eq]
-  exact ⟨fun ⟨i, hi, h⟩ => h.elim (fun h => .inl ((Fin.ext h : i = ⟨j.1, by omega⟩) ▸ hi))
-      (fun h => .inr ((Fin.ext h : i = ⟨n + j'.1, by omega⟩) ▸ hi)),
-    fun h => h.elim (fun h => ⟨⟨j.1, by omega⟩, h, .inl rfl⟩)
-      fun h => ⟨⟨n + j'.1, by omega⟩, h, .inr rfl⟩⟩
+  exact ⟨fun ⟨i, hi, h⟩ => h.elim (fun h => .inl ((Fin.ext h : i = ⟨j.val, by omega⟩) ▸ hi))
+      (fun h => .inr ((Fin.ext h : i = ⟨n + j'.val, by omega⟩) ▸ hi)),
+    fun h => h.elim (fun h => ⟨⟨j.val, by omega⟩, h, .inl rfl⟩)
+      fun h => ⟨⟨n + j'.val, by omega⟩, h, .inr rfl⟩⟩
 
 /-- If $\pi \in S_{2n}$ satisfies `G.SatisfiesUndirected π`, then the read-once positive formula
 `ilangoPosFormula hn π` agrees with `ilangoInstance G` on every defined entry
 [ECCC TR20-183, Section 3, Theorem 11 (easy direction), pp. 23–24]. -/
 theorem agreesWith_ilangoPosFormula_of_satisfiesUndirected {G : BipartitePermutationGraph}
-    (hn : 0 < G.1) {π : Equiv.Perm (Fin (2 * G.1))} (hπ : G.SatisfiesUndirected π) :
+    (hn : 0 < G.n) {π : Equiv.Perm (Fin (2 * G.n))} (hπ : G.SatisfiesUndirected π) :
     (ilangoInstance G).AgreesWith (ilangoPosFormula hn π).eval := by
   intro w b hwb
   change (ilangoInstance G).partialFunction w = some b at hwb
@@ -1127,17 +1176,17 @@ theorem agreesWith_ilangoPosFormula_of_satisfiesUndirected {G : BipartitePermuta
     obtain ⟨j, j', k, k', he, rfl, rfl, rfl⟩ := hedge
     rw [← Option.some.inj hwb, decide_eq_true_iff,
       eval_antiUnitPair_unitPair_of_isBlockPreserving hπ.1]
-    exact hπ.2 ((j.1, k.1), (j'.1, k'.1)) he j.2 k.2 j'.2 k'.2
+    exact hπ.2 j.val k.val j'.val k'.val he j.isLt k.isLt j'.isLt k'.isLt
 
-/-- **Backward direction of Ilango's Theorem 11**: if $1 \le G.1$ and
+/-- **Backward direction of Ilango's Theorem 11**: if $1 \le G.n$ and
 `G ∈ BipartitePermutationIndependentSet`, then `ilangoInstance G ∈ PartialMCSP.MonotoneReadOnce`. -/
 private theorem ilangoInstance_mem_monotoneReadOnce_of_mem {G : BipartitePermutationGraph}
-    (hn : 0 < G.1) (hG : G ∈ BipartitePermutationIndependentSet) :
+    (hn : 0 < G.n) (hG : G ∈ BipartitePermutationIndependentSet) :
     ilangoInstance G ∈ PartialMCSP.MonotoneReadOnce := by
   obtain ⟨π, hπ⟩ :=
     (BipartitePermutationIndependentSet.mem_iff_exists_satisfiesUndirected G).mp hG
-  change ∃ F : PosFormula (6 * G.1),
-    F.IsReadOnce ∧ F.size ≤ 6 * G.1 - 1 ∧ (ilangoInstance G).AgreesWith F.eval
+  change ∃ F : PosFormula (6 * G.n),
+    F.IsReadOnce ∧ F.size ≤ 6 * G.n - 1 ∧ (ilangoInstance G).AgreesWith F.eval
   exact ⟨ilangoPosFormula hn π, isReadOnce_ilangoPosFormula hn π,
     by rw [size_ilangoPosFormula],
     agreesWith_ilangoPosFormula_of_satisfiesUndirected hn hπ⟩
@@ -1146,7 +1195,7 @@ private theorem isBlockPreserving_of_agreesWith_leftHalfOnes {n : ℕ}
     {π : Equiv.Perm (Fin (2 * n))}
     (h : ∀ x : BitString (2 * n),
       decide (∃ i : Fin (2 * n), ((x (π i) || zeros2n i) && leftHalfOnes i) = true) =
-        decide (∃ i : Fin (2 * n), i.1 < n ∧ x i = true)) :
+        decide (∃ i : Fin (2 * n), i.val < n ∧ x i = true)) :
     BipartitePermutationGraph.IsBlockPreserving π := by
   intro i
   have h1 := h (Function.update zeros2n (π i) true)
@@ -1155,26 +1204,26 @@ private theorem isBlockPreserving_of_agreesWith_leftHalfOnes {n : ℕ}
   simpa using h1
 
 /-- **Forward direction of Ilango's Theorem 11** [ECCC TR20-183, Section 3, Theorem 11, pp. 21–24]:
-if $2 \le G.1$ and `ilangoInstance G ∈ PartialMCSP.BinaryGate`, then
+if $2 \le G.n$ and `ilangoInstance G ∈ PartialMCSP.BinaryGate`, then
 `G ∈ BipartitePermutationIndependentSet`. -/
 private theorem mem_BipartitePermutationIndependentSet_of_ilangoInstance_mem_binaryGate
-    {G : BipartitePermutationGraph} (hG : 2 ≤ G.1)
+    {G : BipartitePermutationGraph} (hG : 2 ≤ G.n)
     (hmem : ilangoInstance G ∈ PartialMCSP.BinaryGate) :
     G ∈ BipartitePermutationIndependentSet := by
   obtain ⟨c, hc_cost, hc_agrees⟩ := hmem
-  change (c : Circuit signature (6 * G.1) 1).program.cost binaryCost ≤ 6 * G.1 - 1 at hc_cost
+  change (c : Circuit signature (6 * G.n) 1).program.cost binaryCost ≤ 6 * G.n - 1 at hc_cost
   change (ilangoInstance G).AgreesWith
-    (fun y => (c : Circuit signature (6 * G.1) 1).eval interpretation y 0) at hc_agrees
-  have hpos (i : Fin (6 * G.1)) : ∃ y₀ y₁ : BitString (6 * G.1),
+    (fun y => (c : Circuit signature (6 * G.n) 1).eval interpretation y 0) at hc_agrees
+  have hpos (i : Fin (6 * G.n)) : ∃ y₀ y₁ : BitString (6 * G.n),
       (∀ k, k ≠ i → y₀ k = y₁ k) ∧ y₀ i = false ∧ y₁ i = true ∧
       c.eval interpretation y₀ 0 = false ∧ c.eval interpretation y₁ 0 = true := by
     obtain ⟨w, h0, h1⟩ := ilangoInstance_posEssential (by omega) hc_agrees i
     exact ⟨Function.update w i false, Function.update w i true,
       fun k hk => by simp [Function.update_of_ne hk], by simp, by simp, h0, h1⟩
   obtain ⟨F, hro, hleaf, _, _, hF_eval⟩ :=
-    c.exists_posFormula_of_cost_binaryCost_le (show 0 < 6 * G.1 by omega)
-      (show c.program.cost binaryCost + 1 ≤ 6 * G.1 by omega) hpos
-  have hF_agrees (w : BitString (6 * G.1)) (b : Bool) (hwb : ilangoGamma G w = some b) :
+    c.exists_posFormula_of_cost_binaryCost_le (show 0 < 6 * G.n by omega)
+      (show c.program.cost binaryCost + 1 ≤ 6 * G.n by omega) hpos
+  have hF_agrees (w : BitString (6 * G.n)) (b : Bool) (hwb : ilangoGamma G w = some b) :
       F.eval w = b := by
     rw [hF_eval]
     exact hc_agrees w b (by rwa [ilangoInstance_partialFunction])
@@ -1188,36 +1237,37 @@ private theorem mem_BipartitePermutationIndependentSet_of_ilangoInstance_mem_bin
     isBlockPreserving_of_agreesWith_leftHalfOnes fun x => by
       rw [← hF_π]
       exact hF_agrees _ _ (ilangoGamma_leftHalfOnes G x)
-  refine ⟨π, hblock, fun e he hu₁ hu₂ hv₁ hv₂ => ?_⟩
+  refine ⟨π, hblock, fun u₁ u₂ v₁ v₂ he hu₁ hu₂ hv₁ hv₂ => ?_⟩
   have h7 := hF_agrees _ _
-    (ilangoGamma_edge hG ⟨e.1.1, hu₁⟩ ⟨e.2.1, hv₁⟩ ⟨e.1.2, hu₂⟩ ⟨e.2.2, hv₂⟩ he)
+    ((ilangoGamma_packXYZ_antiUnitPair hG ⟨u₁, hu₁⟩ ⟨v₁, hv₁⟩ ⟨u₂, hu₂⟩ ⟨v₂, hv₂⟩).trans
+      (ite_eq_left he))
   rwa [hF_π, decide_eq_true_iff, eval_antiUnitPair_unitPair_of_isBlockPreserving hblock] at h7
 
 /-- **Ilango's Theorem 11 (monotone read-once equivalence for $n \ge 2$)**
-[ECCC TR20-183, Section 3, Theorem 11, p. 20, proof pp. 21–24]: for $2 \le G.1$,
+[ECCC TR20-183, Section 3, Theorem 11, p. 20, proof pp. 21–24]: for $2 \le G.n$,
 `G ∈ BipartitePermutationIndependentSet ↔ ilangoInstance G ∈ PartialMCSP.MonotoneReadOnce`. -/
 theorem mem_BipartitePermutationIndependentSet_iff_ilangoInstance_mem_monotoneReadOnce
-    {G : BipartitePermutationGraph} (hG : 2 ≤ G.1) :
+    {G : BipartitePermutationGraph} (hG : 2 ≤ G.n) :
     G ∈ BipartitePermutationIndependentSet ↔ ilangoInstance G ∈ PartialMCSP.MonotoneReadOnce :=
   ⟨ilangoInstance_mem_monotoneReadOnce_of_mem (by omega), fun h =>
     mem_BipartitePermutationIndependentSet_of_ilangoInstance_mem_binaryGate hG
       (monotoneReadOnce_subset_binaryGate h)⟩
 
 /-- **Ilango's Theorem 11 (binary-gate equivalence for $n \ge 2$)**
-[ECCC TR20-183, Section 3, Theorem 11, p. 20, proof pp. 21–24]: for $2 \le G.1$,
+[ECCC TR20-183, Section 3, Theorem 11, p. 20, proof pp. 21–24]: for $2 \le G.n$,
 `G ∈ BipartitePermutationIndependentSet ↔ ilangoInstance G ∈ PartialMCSP.BinaryGate`. -/
 theorem mem_BipartitePermutationIndependentSet_iff_ilangoInstance_mem_binaryGate
-    {G : BipartitePermutationGraph} (hG : 2 ≤ G.1) :
+    {G : BipartitePermutationGraph} (hG : 2 ≤ G.n) :
     G ∈ BipartitePermutationIndependentSet ↔ ilangoInstance G ∈ PartialMCSP.BinaryGate :=
   ⟨fun h => monotoneReadOnce_subset_binaryGate
     (ilangoInstance_mem_monotoneReadOnce_of_mem (by omega) h),
     mem_BipartitePermutationIndependentSet_of_ilangoInstance_mem_binaryGate hG⟩
 
 /-- **Ilango's Theorem 11 (all-gates equivalence for $n \ge 2$)**
-[ECCC TR20-183, Section 3, Theorem 11, p. 20, proof pp. 21–24]: for $2 \le G.1$,
+[ECCC TR20-183, Section 3, Theorem 11, p. 20, proof pp. 21–24]: for $2 \le G.n$,
 `G ∈ BipartitePermutationIndependentSet ↔ ilangoInstance G ∈ PartialMCSP`. -/
 theorem mem_BipartitePermutationIndependentSet_iff_ilangoInstance_mem
-    {G : BipartitePermutationGraph} (hG : 2 ≤ G.1) :
+    {G : BipartitePermutationGraph} (hG : 2 ≤ G.n) :
     G ∈ BipartitePermutationIndependentSet ↔ ilangoInstance G ∈ PartialMCSP :=
   ⟨fun h => monotoneReadOnce_subset
     (ilangoInstance_mem_monotoneReadOnce_of_mem (by omega) h),
@@ -1237,7 +1287,7 @@ private def trivialYesInstance : Instance where
 $x_0 \wedge x_1$. -/
 private def trivialNoInstance : Instance where
   arity := 2
-  table i := some (i.1 == 3)
+  table i := some (i.val == 3)
   threshold := 0
 
 private theorem trivialYesInstance_mem_monotoneReadOnce :
@@ -1255,7 +1305,7 @@ private theorem trivialYesInstance_mem :
 private theorem trivialNoInstance_essentialAt :
     ∀ j : Fin trivialNoInstance.arity, trivialNoInstance.EssentialAt j := by
   intro j
-  refine ⟨fun i => decide (i.1 = 1 - j.1), fun _ => true, false, true, ?_, ?_, ?_, by decide⟩
+  refine ⟨fun i => decide (i.val = 1 - j.val), fun _ => true, false, true, ?_, ?_, ?_, by decide⟩
   · intro k hk; fin_cases j <;> fin_cases k <;> first | contradiction | rfl
   · fin_cases j <;> decide
   · fin_cases j <;> decide
@@ -1272,32 +1322,36 @@ private theorem trivialNoInstance_not_mem_monotoneReadOnce :
     trivialNoInstance ∉ PartialMCSP.MonotoneReadOnce :=
   fun h => trivialNoInstance_not_mem (monotoneReadOnce_subset h)
 
-/-- Direct decision procedure for `BipartitePermutationIndependentSet` when $G.1 < 2$. -/
+/-- Direct decision procedure for `BipartitePermutationIndependentSet` when $G.n < 2$. -/
 private def decideSmallBPIS (G : BipartitePermutationGraph) : Bool :=
-  if G.1 == 0 then true
-  else !(G.2.any fun e => e.1.1 == 0 && e.1.2 == 0 && e.2.1 == 0 && e.2.2 == 0)
+  if G.n == 0 then true
+  else !(G.edges.any fun e => e.1.1 == 0 && e.1.2 == 0 && e.2.1 == 0 && e.2.2 == 0)
 
-private theorem decideSmallBPIS_eq_true_iff {G : BipartitePermutationGraph} (hG : G.1 < 2) :
+private theorem decideSmallBPIS_eq_true_iff {G : BipartitePermutationGraph} (hG : G.n < 2) :
     decideSmallBPIS G = true ↔ G ∈ BipartitePermutationIndependentSet := by
   rcases G with ⟨n, E⟩
   dsimp at hG
   rcases (by omega : n = 0 ∨ n = 1) with rfl | rfl
   · simp only [decideSmallBPIS, beq_self_eq_true, ↓reduceIte, true_iff]
-    exact ⟨1, 1, fun e _ hu₁ => absurd hu₁ (Nat.not_lt_zero _)⟩
+    exact ⟨1, 1, fun _ _ _ _ _ hu₁ => absurd hu₁ (Nat.not_lt_zero _)⟩
   · simp only [decideSmallBPIS, show (1 == 0) = false by rfl, Bool.false_eq_true, ↓reduceIte,
       Bool.not_eq_true', List.any_eq_false, Bool.and_eq_true, beq_iff_eq]
-    refine ⟨fun h => ⟨1, 1, fun e he hu₁ hu₂ hv₁ hv₂ _ _ =>
-      absurd ⟨⟨⟨by omega, by omega⟩, by omega⟩, by omega⟩ (h e he)⟩, ?_⟩
-    rintro ⟨π₁, π₂, hSat⟩ e he ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩
-    exact hSat e he (by omega) (by omega) (by omega) (by omega)
+    refine ⟨fun h => ⟨1, 1, fun u₁ u₂ v₁ v₂ he hu₁ hu₂ hv₁ hv₂ _ _ => ?_⟩, ?_⟩
+    · have h0 := h ((u₁, u₂), (v₁, v₂)) he
+      dsimp only at h0 hu₁ hu₂ hv₁ hv₂
+      exact absurd ⟨⟨⟨by omega, by omega⟩, by omega⟩, by omega⟩ h0
+    rintro ⟨π₁, π₂, hSat⟩ ⟨⟨u₁, u₂⟩, ⟨v₁, v₂⟩⟩ he ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩
+    dsimp only at h1 h2 h3 h4
+    exact hSat u₁ u₂ v₁ v₂ he (by dsimp only; omega) (by dsimp only; omega)
+      (by dsimp only; omega) (by dsimp only; omega)
       (Subsingleton.elim _ _) (Subsingleton.elim _ _)
 
 /-- **Total reduction from `BipartitePermutationIndependentSet` to `PartialMCSP`**
 [Ilango2020FOCS, Section III.B, p. 428; ECCC TR20-183, Section 3, Theorem 11, pp. 20–21]: maps $G$
-to `ilangoInstance G` when $2 \le G.1$, and to `trivialYesInstance` / `trivialNoInstance` when
-$G.1 < 2$. -/
+to `ilangoInstance G` when $2 \le G.n$, and to `trivialYesInstance` / `trivialNoInstance` when
+$G.n < 2$. -/
 def ilangoReduction (G : BipartitePermutationGraph) : Instance :=
-  if G.1 < 2 then
+  if G.n < 2 then
     if decideSmallBPIS G then trivialYesInstance else trivialNoInstance
   else
     ilangoInstance G
@@ -1305,7 +1359,7 @@ def ilangoReduction (G : BipartitePermutationGraph) : Instance :=
 private theorem mem_BipartitePermutationIndependentSet_iff_ilangoReduction_of
     {S : Set Instance} (hyes : trivialYesInstance ∈ S) (hno : trivialNoInstance ∉ S)
     (hil : ∀ {G : BipartitePermutationGraph},
-      2 ≤ G.1 → (G ∈ BipartitePermutationIndependentSet ↔ ilangoInstance G ∈ S))
+      2 ≤ G.n → (G ∈ BipartitePermutationIndependentSet ↔ ilangoInstance G ∈ S))
     (G : BipartitePermutationGraph) :
     G ∈ BipartitePermutationIndependentSet ↔ ilangoReduction G ∈ S := by
   unfold ilangoReduction
@@ -1340,7 +1394,7 @@ theorem mem_BipartitePermutationIndependentSet_iff_ilangoReduction_mem
 
 /-- Bitwise list evaluator for the $m$-th truth-table entry of `ilangoInstance G`. -/
 private def ilangoEntry (G : BipartitePermutationGraph) (m : ℕ) : Option Bool :=
-  let n := G.1
+  let n := G.n
   let idx := List.range (2 * n)
   if idx.all fun i => !m.testBit i then
     some (idx.any fun i => m.testBit (2 * n + i) && m.testBit (4 * n + i))
@@ -1356,7 +1410,7 @@ private def ilangoEntry (G : BipartitePermutationGraph) (m : ℕ) : Option Bool 
   else if (idx.all fun i => m.testBit (4 * n + i) == decide (n ≤ i)) &&
       (idx.all fun i => !m.testBit (2 * n + i)) then
     some (idx.any fun i => decide (n ≤ i) && m.testBit i)
-  else if G.2.any fun e =>
+  else if G.edges.any fun e =>
       decide (e.1.1 < n) && decide (e.1.2 < n) && decide (e.2.1 < n) && decide (e.2.2 < n) &&
       (idx.all fun i => m.testBit i == !(i == e.1.2 || i == n + e.2.2)) &&
       (idx.all fun i => !m.testBit (2 * n + i)) &&
@@ -1366,7 +1420,7 @@ private def ilangoEntry (G : BipartitePermutationGraph) (m : ℕ) : Option Bool 
     none
 
 private theorem range_all_eq_decide {m : ℕ} (f : ℕ → Bool) (b g : Fin m → Bool)
-    (hf : ∀ i : Fin m, f i.1 = (b i == g i)) :
+    (hf : ∀ i : Fin m, f i.val = (b i == g i)) :
     (List.range m).all f = decide (b = g) := by
   rw [← Bool.decide_coe ((List.range m).all f), decide_eq_decide, List.all_eq_true]
   simp only [List.mem_range, funext_iff, Fin.forall_iff]
@@ -1374,7 +1428,7 @@ private theorem range_all_eq_decide {m : ℕ} (f : ℕ → Bool) (b g : Fin m �
   rw [hf ⟨i, hi⟩, beq_iff_eq]
 
 private theorem range_any_eq_decide {m : ℕ} (f : ℕ → Bool) (p : Fin m → Prop) [DecidablePred p]
-    (hf : ∀ i : Fin m, f i.1 = decide (p i)) :
+    (hf : ∀ i : Fin m, f i.val = decide (p i)) :
     (List.range m).any f = decide (∃ i : Fin m, p i) := by
   rw [← Bool.decide_coe ((List.range m).any f), decide_eq_decide, List.any_eq_true]
   simp only [List.mem_range]
@@ -1382,35 +1436,36 @@ private theorem range_any_eq_decide {m : ℕ} (f : ℕ → Bool) (p : Fin m → 
     fun ⟨⟨i, hi⟩, hpi⟩ => ⟨i, hi, by rw [hf ⟨i, hi⟩, decide_eq_true_iff]; exact hpi⟩⟩
 
 private theorem ilangoEntry_edge_eq_decide (G : BipartitePermutationGraph) (m : ℕ)
-    (x y z : BitString (2 * G.1))
-    (hx : ∀ i : Fin (2 * G.1), m.testBit i.1 = x i)
-    (hy : ∀ i : Fin (2 * G.1), m.testBit (2 * G.1 + i.1) = y i)
-    (hz : ∀ i : Fin (2 * G.1), m.testBit (4 * G.1 + i.1) = z i) :
-    (G.2.any fun e =>
-      decide (e.1.1 < G.1) && decide (e.1.2 < G.1) &&
-      decide (e.2.1 < G.1) && decide (e.2.2 < G.1) &&
-      ((List.range (2 * G.1)).all fun i =>
-        m.testBit i == !(i == e.1.2 || i == G.1 + e.2.2)) &&
-      ((List.range (2 * G.1)).all fun i => !m.testBit (2 * G.1 + i)) &&
-      ((List.range (2 * G.1)).all fun i =>
-        m.testBit (4 * G.1 + i) == (i == e.1.1 || i == G.1 + e.2.1))) =
-      decide (∃ j j' k₀ k₀' : Fin G.1,
-        ((j.1, k₀.1), (j'.1, k₀'.1)) ∈ G.2 ∧
+    (x y z : BitString (2 * G.n))
+    (hx : ∀ i : Fin (2 * G.n), m.testBit i.val = x i)
+    (hy : ∀ i : Fin (2 * G.n), m.testBit (2 * G.n + i.val) = y i)
+    (hz : ∀ i : Fin (2 * G.n), m.testBit (4 * G.n + i.val) = z i) :
+    (G.edges.any fun e =>
+      decide (e.1.1 < G.n) && decide (e.1.2 < G.n) &&
+      decide (e.2.1 < G.n) && decide (e.2.2 < G.n) &&
+      ((List.range (2 * G.n)).all fun i =>
+        m.testBit i == !(i == e.1.2 || i == G.n + e.2.2)) &&
+      ((List.range (2 * G.n)).all fun i => !m.testBit (2 * G.n + i)) &&
+      ((List.range (2 * G.n)).all fun i =>
+        m.testBit (4 * G.n + i) == (i == e.1.1 || i == G.n + e.2.1))) =
+      decide (∃ j j' k₀ k₀' : Fin G.n,
+        ((j.val, k₀.val), (j'.val, k₀'.val)) ∈ G.edges ∧
         x = antiUnitPair k₀ k₀' ∧ y = zeros2n ∧ z = unitPair j j') := by
-  have hy0 : ((List.range (2 * G.1)).all fun i => !m.testBit (2 * G.1 + i)) =
+  have hy0 : ((List.range (2 * G.n)).all fun i => !m.testBit (2 * G.n + i)) =
       decide (y = zeros2n) :=
     range_all_eq_decide _ y zeros2n fun i => by simp [hy i, zeros2n]
-  have hxEq (k₀ k₀' : Fin G.1) :
-      ((List.range (2 * G.1)).all fun i => m.testBit i == !(i == k₀.1 || i == G.1 + k₀'.1)) =
+  have hxEq (k₀ k₀' : Fin G.n) :
+      ((List.range (2 * G.n)).all fun i => m.testBit i == !(i == k₀.val || i == G.n + k₀'.val)) =
         decide (x = antiUnitPair k₀ k₀') :=
     range_all_eq_decide _ x (antiUnitPair k₀ k₀') fun i => by
       simp [hx i, antiUnitPair, Bool.decide_or, beq_eq_decide]
-  have hzEq (j j' : Fin G.1) :
-      ((List.range (2 * G.1)).all fun i =>
-        m.testBit (4 * G.1 + i) == (i == j.1 || i == G.1 + j'.1)) = decide (z = unitPair j j') :=
+  have hzEq (j j' : Fin G.n) :
+      ((List.range (2 * G.n)).all fun i =>
+        m.testBit (4 * G.n + i) == (i == j.val || i == G.n + j'.val)) =
+      decide (z = unitPair j j') :=
     range_all_eq_decide _ z (unitPair j j') fun i => by
       simp [hz i, unitPair, Bool.decide_or, beq_eq_decide]
-  rw [← Bool.decide_coe (G.2.any _), decide_eq_decide, List.any_eq_true]
+  rw [← Bool.decide_coe (G.edges.any _), decide_eq_decide, List.any_eq_true]
   constructor
   · rintro ⟨e, he, h⟩
     simp only [Bool.and_eq_true, decide_eq_true_eq] at h
@@ -1420,49 +1475,51 @@ private theorem ilangoEntry_edge_eq_decide (G : BipartitePermutationGraph) (m : 
       of_decide_eq_true (hy0.symm.trans hy_eq),
       of_decide_eq_true ((hzEq ⟨e.1.1, hj⟩ ⟨e.2.1, hj'⟩).symm.trans hz_eq)⟩
   · rintro ⟨j, j', k₀, k₀', he, hx_eq, hy_eq, hz_eq⟩
-    refine ⟨((j.1, k₀.1), (j'.1, k₀'.1)), he, ?_⟩
-    simp only [Bool.and_eq_true, j.2, k₀.2, j'.2, k₀'.2, true_and,
+    refine ⟨((j.val, k₀.val), (j'.val, k₀'.val)), he, ?_⟩
+    simp only [Bool.and_eq_true, j.isLt, k₀.isLt, j'.isLt, k₀'.isLt, true_and,
       hxEq k₀ k₀', hy0, hzEq j j', hx_eq, hy_eq, hz_eq, decide_true]
 
-private theorem ilangoEntry_eq_table (G : BipartitePermutationGraph) (k : Fin (2 ^ (6 * G.1))) :
-    ilangoEntry G k.1 = (ilangoInstance G).table k := by
-  set w := (BitString.equivFin (6 * G.1)).symm k
+private theorem ilangoEntry_eq_table (G : BipartitePermutationGraph) (k : Fin (2 ^ (6 * G.n))) :
+    ilangoEntry G k.val = (ilangoInstance G).table k := by
+  set w := (BitString.equivFin (6 * G.n)).symm k
   set x := unpackX w; set y := unpackY w; set z := unpackZ w
-  have hx (i : Fin (2 * G.1)) : k.1.testBit i.1 = x i := by simp [x, w, unpackX, xVar]
-  have hy (i : Fin (2 * G.1)) : k.1.testBit (2 * G.1 + i.1) = y i := by simp [y, w, unpackY, yVar]
-  have hz (i : Fin (2 * G.1)) : k.1.testBit (4 * G.1 + i.1) = z i := by simp [z, w, unpackZ, zVar]
+  have hx (i : Fin (2 * G.n)) : k.val.testBit i.val = x i := by simp [x, w, unpackX, xVar]
+  have hy (i : Fin (2 * G.n)) : k.val.testBit (2 * G.n + i.val) = y i := by
+    simp [y, w, unpackY, yVar]
+  have hz (i : Fin (2 * G.n)) : k.val.testBit (4 * G.n + i.val) = z i := by
+    simp [z, w, unpackZ, zVar]
   dsimp [ilangoEntry, ilangoInstance, ilangoGamma]
-  change (if ((List.range (2 * G.1)).all fun i => !k.1.testBit i) = true then _ else _) =
+  change (if ((List.range (2 * G.n)).all fun i => !k.val.testBit i) = true then _ else _) =
     if x = zeros2n then _ else _
-  rw [ilangoEntry_edge_eq_decide G k.1 x y z hx hy hz,
-    range_all_eq_decide (fun i => !k.1.testBit i) x zeros2n (fun i => by simp [hx i, zeros2n]),
-    range_all_eq_decide (fun i => k.1.testBit i) x ones2n (fun i => by simp [hx i, ones2n]),
-    range_all_eq_decide (fun i => k.1.testBit (4 * G.1 + i)) z ones2n
+  rw [ilangoEntry_edge_eq_decide G k.val x y z hx hy hz,
+    range_all_eq_decide (fun i => !k.val.testBit i) x zeros2n (fun i => by simp [hx i, zeros2n]),
+    range_all_eq_decide (fun i => k.val.testBit i) x ones2n (fun i => by simp [hx i, ones2n]),
+    range_all_eq_decide (fun i => k.val.testBit (4 * G.n + i)) z ones2n
       (fun i => by simp [hz i, ones2n]),
-    range_all_eq_decide (fun i => !k.1.testBit (4 * G.1 + i)) z zeros2n
+    range_all_eq_decide (fun i => !k.val.testBit (4 * G.n + i)) z zeros2n
       (fun i => by simp [hz i, zeros2n]),
-    range_all_eq_decide (fun i => k.1.testBit (4 * G.1 + i) == decide (i < G.1)) z leftHalfOnes
+    range_all_eq_decide (fun i => k.val.testBit (4 * G.n + i) == decide (i < G.n)) z leftHalfOnes
       (fun i => by simp [hz i, leftHalfOnes]),
-    range_all_eq_decide (fun i => k.1.testBit (4 * G.1 + i) == decide (G.1 ≤ i)) z rightHalfOnes
+    range_all_eq_decide (fun i => k.val.testBit (4 * G.n + i) == decide (G.n ≤ i)) z rightHalfOnes
       (fun i => by simp [hz i, rightHalfOnes]),
-    range_all_eq_decide (fun i => !k.1.testBit (2 * G.1 + i)) y zeros2n
+    range_all_eq_decide (fun i => !k.val.testBit (2 * G.n + i)) y zeros2n
       (fun i => by simp [hy i, zeros2n]),
-    range_any_eq_decide (fun i => k.1.testBit (2 * G.1 + i) && k.1.testBit (4 * G.1 + i))
+    range_any_eq_decide (fun i => k.val.testBit (2 * G.n + i) && k.val.testBit (4 * G.n + i))
       (fun i => y i = true ∧ z i = true) (fun i => by simp [hy i, hz i, Bool.decide_and]),
-    range_any_eq_decide (fun i => k.1.testBit (4 * G.1 + i))
+    range_any_eq_decide (fun i => k.val.testBit (4 * G.n + i))
       (fun i => z i = true) (fun i => by simp [hz i]),
-    range_any_eq_decide (fun i => k.1.testBit i || k.1.testBit (2 * G.1 + i))
+    range_any_eq_decide (fun i => k.val.testBit i || k.val.testBit (2 * G.n + i))
       (fun i => x i = true ∨ y i = true) (fun i => by simp [hx i, hy i, Bool.decide_or]),
-    range_any_eq_decide (fun i => decide (i < G.1) && k.1.testBit i)
-      (fun i => i.1 < G.1 ∧ x i = true) (fun i => by simp [hx i, Bool.decide_and]),
-    range_any_eq_decide (fun i => decide (G.1 ≤ i) && k.1.testBit i)
-      (fun i => G.1 ≤ i.1 ∧ x i = true) (fun i => by simp [hx i, Bool.decide_and])]
+    range_any_eq_decide (fun i => decide (i < G.n) && k.val.testBit i)
+      (fun i => i.val < G.n ∧ x i = true) (fun i => by simp [hx i, Bool.decide_and]),
+    range_any_eq_decide (fun i => decide (G.n ≤ i) && k.val.testBit i)
+      (fun i => G.n ≤ i.val ∧ x i = true) (fun i => by simp [hx i, Bool.decide_and])]
   simp only [Bool.and_eq_true, decide_eq_true_eq]
   rfl
 
 private theorem ofFn_ilangoInstance_table (G : BipartitePermutationGraph) :
     List.ofFn (ilangoInstance G).table =
-      (List.range (2 ^ (6 * G.1))).map (ilangoEntry G) := by
+      (List.range (2 ^ (6 * G.n))).map (ilangoEntry G) := by
   apply List.ext_getElem
   · simp [ilangoInstance]
   · intro i hi₁ hi₂
@@ -1470,22 +1527,22 @@ private theorem ofFn_ilangoInstance_table (G : BipartitePermutationGraph) :
     exact (ilangoEntry_eq_table G ⟨i, by simpa [ilangoInstance] using hi₁⟩).symm
 
 /-- Raw pair representation `(List.ofFn (ilangoReduction G).table, (ilangoReduction G).threshold)`
-computed from `(G, 2 ^ (6 * G.1))`. -/
+computed from `(G, 2 ^ (6 * G.n))`. -/
 private def ilangoRawFromFuel (p : BipartitePermutationGraph × ℕ) : List (Option Bool) × ℕ :=
-  if decide (p.1.1 < 2) then
+  if decide (p.1.n < 2) then
     if decideSmallBPIS p.1 then
       ([none, none], 0)
     else
       ([some false, some false, some false, some true], 0)
   else
-    ((List.range p.2).map (ilangoEntry p.1), 6 * p.1.1 - 1)
+    ((List.range p.2).map (ilangoEntry p.1), 6 * p.1.n - 1)
 
 private theorem ilangoRawFromFuel_eq (G : BipartitePermutationGraph) :
-    ilangoRawFromFuel (G, 2 ^ (6 * G.1)) =
+    ilangoRawFromFuel (G, 2 ^ (6 * G.n)) =
       (List.ofFn (ilangoReduction G).table, (ilangoReduction G).threshold) := by
-  change ilangoRawFromFuel (G, 2 ^ (6 * G.1)) =
+  change ilangoRawFromFuel (G, 2 ^ (6 * G.n)) =
     (fun I : Instance => (List.ofFn I.table, I.threshold)) (ilangoReduction G)
-  by_cases hG : G.1 < 2
+  by_cases hG : G.n < 2
   · rw [show ilangoReduction G =
       if decideSmallBPIS G then trivialYesInstance else trivialNoInstance from ite_eq_left hG]
     cases hsmall : decideSmallBPIS G <;>
@@ -1494,18 +1551,19 @@ private theorem ilangoRawFromFuel_eq (G : BipartitePermutationGraph) :
     simp [ilangoRawFromFuel, hG, ← ofFn_ilangoInstance_table]
 
 attribute [local fun_prop] ComputableInPolyTime.unary_range'
+  encBipartitePermutationGraph_n_polyTime encBipartitePermutationGraph_edges_polyTime
 
 open ComputableInPolyTime in
 @[local fun_prop] private theorem computableInPolyTime_decideSmallBPIS :
     ComputableInPolyTime decideSmallBPIS encBipartitePermutationGraph encBool := by
-  unfold decideSmallBPIS BipartitePermutationGraph encBipartitePermutationGraph
+  unfold decideSmallBPIS
   refine ite' (encC := encBool) (by fun_prop) (by fun_prop) (by fun_prop)
 
 open ComputableInPolyTime in
 @[local fun_prop] private theorem computableInPolyTime_ilangoEntry :
     ComputableInPolyTime (fun p : BipartitePermutationGraph × ℕ => ilangoEntry p.1 p.2)
-      (encPair encBipartitePermutationGraph encUnary) (encOption encBool) := by
-  unfold ilangoEntry BipartitePermutationGraph encBipartitePermutationGraph
+      (encProd encBipartitePermutationGraph encUnary) (encSilentOption encBool) := by
+  unfold ilangoEntry
   simp only [List.all_eq_not_any_not]
   repeat' refine ite' (encC := encBool) (by fun_prop) (by fun_prop) ?_
   fun_prop
@@ -1513,11 +1571,11 @@ open ComputableInPolyTime in
 open ComputableInPolyTime in
 private theorem computableInPolyTime_ilangoRawFromFuel :
     ComputableInPolyTime ilangoRawFromFuel
-      (encPair encBipartitePermutationGraph encUnary)
-      (encPair (encList (encOption encBool)) encUnary) := by
+      (encProd encBipartitePermutationGraph encUnary)
+      (encProd (encList (encSilentOption encBool)) encUnary) := by
   have h1 := computableInPolyTime_decideSmallBPIS
   have h2 := computableInPolyTime_ilangoEntry
-  unfold ilangoRawFromFuel BipartitePermutationGraph encBipartitePermutationGraph at *
+  unfold ilangoRawFromFuel at *
   refine ite' (by fun_prop)
     (ite' (by fun_prop) (by fun_prop) (by fun_prop)) ?_
   fun_prop
@@ -1525,53 +1583,50 @@ private theorem computableInPolyTime_ilangoRawFromFuel :
 private theorem computableInO_twoPow :
     ComputableInO (fun m : ℕ => 2 ^ m) encUnary encUnary
       (fun m => 2 ^ (2 * m)) (fun m => 2 ^ (2 * m)) := by
-  refine ComputableInO.unary_two_pow.mono 2 (fun m => ?_) fun m => ?_
-  · have hm : m < 2 ^ m := Nat.lt_two_pow_self
-    rw [show 2 ^ (2 * m) = 2 ^ m * 2 ^ m by rw [← pow_add, two_mul]]
-    generalize 2 ^ m = X at hm ⊢; nlinarith
-  · exact (Nat.pow_le_pow_right two_pos (by omega : m ≤ 2 * m)).trans (by omega)
+  refine ComputableInO.unary_two_pow.mono 2 (fun m => ?_) (fun m => by nat_log)
+  have : (m + 1) * 2 ^ m ≤ 2 * 2 ^ (2 * m) := by nat_log
+  omega
 
 private theorem computableInPolyTime_sixMulFst :
-    ComputableInPolyTime (fun G : BipartitePermutationGraph => 6 * G.1)
+    ComputableInPolyTime (fun G : BipartitePermutationGraph => 6 * G.n)
       encBipartitePermutationGraph encUnary := by
-  unfold BipartitePermutationGraph encBipartitePermutationGraph
   fun_prop
 
 private theorem ilangoReduction_time_bound (d₁ d₂ : ℕ) (G : BipartitePermutationGraph) :
     (encBipartitePermutationGraph G).length +
-      (((encBipartitePermutationGraph G).length + 1) ^ d₁ + 2 ^ (2 * (6 * G.1))) +
-      ((encPair encBipartitePermutationGraph encUnary (G, 2 ^ (6 * G.1))).length + 1) ^ d₂ ≤
+      (((encBipartitePermutationGraph G).length + 1) ^ d₁ + 2 ^ (2 * (6 * G.n))) +
+      ((encProd encBipartitePermutationGraph encUnary (G, 2 ^ (6 * G.n))).length + 1) ^ d₂ ≤
       (3 ^ d₂ + 3) *
-        (2 ^ ((12 + 6 * d₂) * G.1) *
+        (2 ^ ((12 + 6 * d₂) * G.n) *
           ((encBipartitePermutationGraph G).length + 1) ^ (d₁ + d₂ + 1) + 1) := by
   set C : ℕ := 12 + 6 * d₂
   set D : ℕ := d₁ + d₂ + 1
   set L := (encBipartitePermutationGraph G).length
-  set M := 2 ^ (6 * G.1)
+  set M := 2 ^ (6 * G.n)
   have hM1 : 1 ≤ M := Nat.one_le_two_pow
   have hL1 : 1 ≤ L + 1 := Nat.succ_pos L
-  have hX1 : 1 ≤ 2 ^ (C * G.1) := Nat.one_le_two_pow
-  have hpair : (encPair encBipartitePermutationGraph encUnary (G, M)).length + 1 ≤
+  have hX1 : 1 ≤ 2 ^ (C * G.n) := Nat.one_le_two_pow
+  have hpair : (encProd encBipartitePermutationGraph encUnary (G, M)).length + 1 ≤
       3 * M * (L + 1) := by
-    simp only [length_encPair, encUnary_apply, List.length_replicate, L]; nlinarith
-  have hpow_pair : ((encPair encBipartitePermutationGraph encUnary (G, M)).length + 1) ^ d₂ ≤
-      3 ^ d₂ * (2 ^ (C * G.1) * (L + 1) ^ D) := by
-    have hMd₂ : M ^ d₂ ≤ 2 ^ (C * G.1) := by
+    simp only [length_encProd, encUnary_apply, List.length_replicate, L]; nlinarith
+  have hpow_pair : ((encProd encBipartitePermutationGraph encUnary (G, M)).length + 1) ^ d₂ ≤
+      3 ^ d₂ * (2 ^ (C * G.n) * (L + 1) ^ D) := by
+    have hMd₂ : M ^ d₂ ≤ 2 ^ (C * G.n) := by
       simpa only [M, ← pow_mul] using Nat.pow_le_pow_right two_pos (by simp only [C]; nlinarith)
-    calc ((encPair encBipartitePermutationGraph encUnary (G, M)).length + 1) ^ d₂
+    calc ((encProd encBipartitePermutationGraph encUnary (G, M)).length + 1) ^ d₂
         ≤ (3 * M * (L + 1)) ^ d₂ := Nat.pow_le_pow_left hpair d₂
       _ = 3 ^ d₂ * (M ^ d₂ * (L + 1) ^ d₂) := by simp only [mul_pow, mul_assoc]
-      _ ≤ 3 ^ d₂ * (2 ^ (C * G.1) * (L + 1) ^ D) :=
+      _ ≤ 3 ^ d₂ * (2 ^ (C * G.n) * (L + 1) ^ D) :=
         Nat.mul_le_mul_left _ (Nat.mul_le_mul hMd₂ (Nat.pow_le_pow_right hL1 (by omega)))
-  have ht1 : L ≤ 2 ^ (C * G.1) * (L + 1) ^ D :=
+  have ht1 : L ≤ 2 ^ (C * G.n) * (L + 1) ^ D :=
     ((Nat.le_succ L).trans (Nat.le_self_pow (by omega : D ≠ 0) (L + 1))).trans
       (Nat.le_mul_of_pos_left _ hX1)
-  have ht2 : (L + 1) ^ d₁ ≤ 2 ^ (C * G.1) * (L + 1) ^ D :=
+  have ht2 : (L + 1) ^ d₁ ≤ 2 ^ (C * G.n) * (L + 1) ^ D :=
     (Nat.pow_le_pow_right hL1 (by omega)).trans (Nat.le_mul_of_pos_left _ hX1)
-  have ht3 : 2 ^ (2 * (6 * G.1)) ≤ 2 ^ (C * G.1) * (L + 1) ^ D :=
+  have ht3 : 2 ^ (2 * (6 * G.n)) ≤ 2 ^ (C * G.n) * (L + 1) ^ D :=
     (Nat.pow_le_pow_right two_pos (by simp only [C]; nlinarith)).trans
       (Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ hL1))
-  generalize 2 ^ (C * G.1) * (L + 1) ^ D = W at ht1 ht2 ht3 hpow_pair ⊢
+  generalize 2 ^ (C * G.n) * (L + 1) ^ D = W at ht1 ht2 ht3 hpow_pair ⊢
   generalize 3 ^ d₂ = K₃ at hpow_pair ⊢
   nlinarith
 
@@ -1581,8 +1636,8 @@ pp. 20–21]. -/
 theorem exists_computableInO_ilangoReduction :
     ∃ C D : ℕ, ComputableInO ilangoReduction
       encBipartitePermutationGraph PartialMCSP.enc
-      (fun G => 2 ^ (C * G.1) * ((encBipartitePermutationGraph G).length + 1) ^ D)
-      (fun G => 2 ^ (C * G.1) * ((encBipartitePermutationGraph G).length + 1) ^ D) := by
+      (fun G => 2 ^ (C * G.n) * ((encBipartitePermutationGraph G).length + 1) ^ D)
+      (fun G => 2 ^ (C * G.n) * ((encBipartitePermutationGraph G).length + 1) ^ D) := by
   obtain ⟨d₁, _, hd₁⟩ := computableInPolyTime_sixMulFst.exists_degree
   obtain ⟨d₂, _, hd₂⟩ := computableInPolyTime_ilangoRawFromFuel.exists_degree
   have hId : ComputableInO (fun G : BipartitePermutationGraph => G)
@@ -1591,10 +1646,10 @@ theorem exists_computableInO_ilangoReduction :
       (fun G => (encBipartitePermutationGraph G).length) :=
     ComputableInO.of_eq (encIn := encBipartitePermutationGraph)
       (encMid := encBipartitePermutationGraph) fun _ => rfl
-  have hFuel : ComputableInO (fun G : BipartitePermutationGraph => 2 ^ (6 * G.1))
+  have hFuel : ComputableInO (fun G : BipartitePermutationGraph => 2 ^ (6 * G.n))
       encBipartitePermutationGraph encUnary
-      (fun G => ((encBipartitePermutationGraph G).length + 1) ^ d₁ + 2 ^ (2 * (6 * G.1)))
-      (fun G => ((encBipartitePermutationGraph G).length + 1) ^ d₁ + 2 ^ (2 * (6 * G.1))) :=
+      (fun G => ((encBipartitePermutationGraph G).length + 1) ^ d₁ + 2 ^ (2 * (6 * G.n)))
+      (fun G => ((encBipartitePermutationGraph G).length + 1) ^ d₁ + 2 ^ (2 * (6 * G.n))) :=
     computableInO_twoPow.comp hd₁.inO
   have hComp := hd₂.inO.comp (hId.prod hFuel)
   refine ⟨12 + 6 * d₂, d₁ + d₂ + 1, (hComp.mono (3 ^ d₂ + 3)
@@ -1616,19 +1671,14 @@ theorem exists_computableInO_ilangoReduction :
 /-- The arity measure $m \log_2 m$ on `ilangoReduction G` is at most $24 n \log_2 n + 2$. -/
 private theorem arity_mul_log_ilangoReduction_le (G : BipartitePermutationGraph) :
     (ilangoReduction G).arity * Nat.log 2 (ilangoReduction G).arity ≤
-      24 * (G.1 * Nat.log 2 G.1) + 2 := by
+      24 * (G.n * Nat.log 2 G.n) + 2 := by
   unfold ilangoReduction
   split_ifs with hG hsmall
   · simp [trivialYesInstance]
   · have : (trivialNoInstance).arity * Nat.log 2 (trivialNoInstance).arity = 2 := by decide
     rw [this]; omega
   · simp only [ilangoInstance]
-    have hlog1 : 1 ≤ Nat.log 2 G.1 := Nat.log_pos Nat.one_lt_two (by omega)
-    have hlog_le : Nat.log 2 (6 * G.1) ≤ 4 * Nat.log 2 G.1 := by
-      have := Nat.log_mono_right (b := 2) (show 6 * G.1 ≤ G.1 * 2 * 2 * 2 by omega)
-      rw [Nat.log_mul_base Nat.one_lt_two (by omega), Nat.log_mul_base Nat.one_lt_two (by omega),
-        Nat.log_mul_base Nat.one_lt_two (by omega)] at this
-      omega
+    have hlog_le : Nat.log 2 (6 * G.n) ≤ 4 * Nat.log 2 G.n := by nat_log
     exact (Nat.mul_le_mul_left _ hlog_le).trans (by ring_nf; omega)
 
 /-- **Subexponential-time transfer along Ilango's $2^{O(n)}$-time reduction** (unary threshold
@@ -1650,7 +1700,7 @@ theorem decidableInSubexpTime_bpis_of_ilangoReduction
     (hiff : ∀ G, G ∈ BipartitePermutationIndependentSet ↔ ilangoReduction G ∈ B)
     (hsub : DecidableInSubexpTime B PartialMCSP.enc fun I => I.arity * Nat.log 2 I.arity) :
     DecidableInSubexpTime BipartitePermutationIndependentSet encBipartitePermutationGraph
-      fun G => G.1 * Nat.log 2 G.1 :=
+      fun G => G.n * Nat.log 2 G.n :=
   hsub.of_expReduction exists_computableInO_ilangoReduction hiff
     (c := 24) fun G => (arity_mul_log_ilangoReduction_le G).trans (by omega)
 

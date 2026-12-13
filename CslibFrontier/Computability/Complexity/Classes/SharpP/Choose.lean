@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Closure
 public import CslibFrontier.Foundations.Data.BitString.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.BitString.WordCount
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Binomial coefficients of #P counts
@@ -62,7 +60,7 @@ def subsetTest (acc : List Bool → Bool) (K Z k : ℕ) (zs : List Bool) : Bool 
 theorem computableInPolyTime_subsetTest {γ : Type} {input : γ ↪ List Bool}
     {acc : γ → List Bool → Bool}
     (hacc : ComputableInPolyTime (fun p : γ × List Bool => acc p.1 p.2)
-      (encPair input encBits) encBool)
+      (encProd input encBits) encBool)
     {K Z k : γ → ℕ} {zs : γ → List Bool}
     (hK : ComputableInPolyTime K input encUnary)
     (hZ : ComputableInPolyTime Z input encUnary)
@@ -138,7 +136,7 @@ theorem card_filter_subsetTest (acc : List Bool → Bool) {K k : ℕ} (Z : ℕ) 
     · intro t ht
       simp only [mem_filter, mem_univ, true_and, hP, SubsetBlockPred] at ht ⊢
       exact ⟨strictMono_of_lt_succ fun i hi => ht.2 i hi, fun i =>
-        mem_map.2 ⟨_, mem_filter.2 ⟨mem_univ _, (ht.1 _).1 i.2⟩, rfl⟩⟩
+        mem_map.2 ⟨_, mem_filter.2 ⟨mem_univ _, (ht.1 _).1 i.isLt⟩, rfl⟩⟩
     · intro t ht t' ht' h
       simp only [mem_filter, mem_univ, true_and, hP, SubsetBlockPred] at ht ht'
       funext j
@@ -148,7 +146,7 @@ theorem card_filter_subsetTest (acc : List Bool → Bool) {K k : ℕ} (Z : ℕ) 
     · intro g hg
       simp only [mem_filter, mem_univ, true_and] at hg
       refine ⟨fun j => if h : (j : ℕ) < k then ofLex (g ⟨j, h⟩) else 0, ?_,
-        funext fun i => by simp [i.2]⟩
+        funext fun i => by simp [i.isLt]⟩
       simp only [mem_filter, mem_univ, true_and, hP, SubsetBlockPred]
       refine ⟨fun j => ⟨fun hj => ?_, fun hj => by simp [show ¬(j : ℕ) < k by omega]⟩,
         fun i hi => ?_⟩
@@ -170,12 +168,10 @@ theorem choose_mem {f g : α → ℕ} (hf : f ∈ SharpP enc)
     (fun a => (f a).choose (g a)) ∈ SharpP enc := by
   obtain ⟨q, V, hV, hf⟩ := mem_SharpP.mp hf
   let Z : α → ℕ := fun a => q.eval (enc a).length
-  have hZ : ComputableInPolyTime Z enc encUnary := by fun_prop
   convert mem_SharpP_of_polyTime_length
     (V := fun x : α × List Bool => subsetTest (fun w => V (x.1, w)) (g x.1) (Z x.1) (g x.1) x.2)
-    (by fun_prop) (ComputableInPolyTime.unary_mul.comp (hg.prod hZ)) using 1
+    (r := fun a => g a * Z a) (by polytime [Z]) (by polytime [Z]) using 1
   ext a
-  change _ = acceptCount _ a (g a * Z a)
   rw [hf a]
   exact (card_filter_subsetTest (fun w => V (a, w)) (Z a) le_rfl).symm
 

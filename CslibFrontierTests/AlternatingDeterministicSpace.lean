@@ -35,7 +35,8 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.AlternatingDeterministicSpace
 
 open Cslib Cslib.Complexity Turing
-open Turing.MultiTapeTM (ComputableInSpace encBits encBool encPair)
+open Turing.MultiTapeTM (ComputableInSpace encBits encBool)
+open Cslib.Encoding (encProd)
 
 /-- Control states for testing whether the first two input bits are equal:
 `guess` existentially chooses `b`, `all b` universally picks index `0` or `1`, and `second b`
@@ -161,7 +162,7 @@ private theorem step_second (b m : Bool) (w : List Bool) :
 /-- Every 3-move path of `twoPrefixEqATM` halts. -/
 private theorem runsInTime_twoPrefixEqATM (w : List Bool) :
     twoPrefixEqATM.toPTM.toNTM.RunsInTime w 3 := by
-  refine MultiTapeATM.runsInTime_iff_stepCoins.mpr fun coins hlen => ?_
+  refine twoPrefixEqATM.toPTM.runsInTime_iff_stepCoins.mpr fun coins hlen => ?_
   rcases coins with _ | ⟨b₀, _ | ⟨b₁, _ | ⟨b₂, _ | _⟩⟩⟩ <;> simp at hlen
   change (twoPrefixEqATM.next b₂ (twoPrefixEqATM.next b₁
     (twoPrefixEqATM.next b₀ (twoPrefixEqATM.toPTM.toNTM.initCfg w)))).state = none
@@ -227,7 +228,7 @@ example :
       (fun p : List Bool × List Bool =>
         (twoPrefixEqATM.toPTM.stepCoins p.1
           (Cfg.init twoPrefixEqATM.toPTM.initial p.2)).state.isNone)
-      (encPair encBits encBits) encBool fun p => (encPair encBits encBits p).length :=
+      (encProd encBits encBits) encBool fun p => (encProd encBits encBits p).length :=
   ComputableInSpace.lastFlag twoPrefixEqATM.toPTM Option.isNone
 
 /-- Machine-level `gameValue` evaluates `[true, true]` to `true` and `[true, false]` and `[]` to

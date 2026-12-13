@@ -40,7 +40,7 @@ open Cslib.Quantum
 coins cost zero in these budgets; their computation is still charged by the native certificate. -/
 theorem IsOraclePPT.device_operation_bounds {Operation α : Type} [DecidableEq Operation]
     {output : α ↪ List Bool}
-    {program : ℕ → List Bool → WordOracleComp (DeviceOperation ⊕ Operation) α}
+    {program : ℕ → List Bool → FunctionOracleComp (DeviceOperation ⊕ Operation) α}
     (h : IsOraclePPT output program) :
     ∃ c d : ℕ, ∀ n input,
       (∀ operation, OracleComp.IsCostBounded

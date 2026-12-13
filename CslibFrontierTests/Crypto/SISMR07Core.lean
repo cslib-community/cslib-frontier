@@ -1,19 +1,26 @@
 /-
-Copyright (c) 2026 Mayank Rathee. All rights reserved.
+Copyright (c) 2026 Mayank Rathee, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Mayank Rathee
+Authors: Mayank Rathee, Samuel Schlesinger
 -/
 
 module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.SIS.MR07Core
+import all CslibFrontier.Crypto.Computational.SIS.SelfTargetFork
 import CslibFrontier.Foundations.Probability.Gaussian.MassBounds
 import CslibFrontier.Foundations.Probability.Gaussian.Smoothing
 import Mathlib.Analysis.Real.Pi.Bounds
 
 /-!
-# Tests for `CslibFrontier/Crypto/Computational/SIS/MR07Core.lean`
+# SIS MR07 core and self-target fork tests
+-/
+
+set_option linter.privateModule false
+
+/-!
+## Tests for `CslibFrontier/Crypto/Computational/SIS/MR07Core.lean`
 
 Ordinary `module` client verifying the public interfaces and non-vacuity of the finite
 Micciancio–Regev `IncGDD` to `ℓ₂`-SIS core reduction on the concrete 2-D lattice pair
@@ -37,9 +44,6 @@ Micciancio–Regev `IncGDD` to `ℓ₂`-SIS core reduction on the concrete 2-D l
    `t : EuclideanSpace ℝ (Fin 2)`, yielding an explicit strictly positive lower bound
    `1 / 4000 > 0`.
 -/
-
-set_option linter.privateModule false
-
 namespace CslibFrontierTests.Crypto.SISMR07Core
 
 open Cslib Cslib.Crypto Cslib.Crypto.SIS Cslib.Crypto.SIS.MR07 Cslib.Probability
@@ -107,7 +111,7 @@ private theorem dual_toyB_gap
   have hint : ∀ j : Fin 2, ∃ k : ℤ, (w : EuclideanSpace ℝ (Fin 2)) j = (k : ℝ) := by
     intro j
     have hmem : intCol toyB j ∈ intLattice toyB := Submodule.subset_span ⟨j, rfl⟩
-    obtain ⟨k, hk⟩ := w.2 (intCol toyB j) hmem
+    obtain ⟨k, hk⟩ := w.property (intCol toyB j) hmem
     refine ⟨k, ?_⟩
     simp only [LinearMap.toSpanSingleton_apply, zsmul_eq_mul, mul_one, innerₗ_apply_apply] at hk
     have hinner : ⟪(w : EuclideanSpace ℝ (Fin 2)), intCol toyB j⟫ =
@@ -163,7 +167,7 @@ private theorem toyB_dual_mass_le :
   have hpow : (2 : ℝ) ^ (40 : ℕ) ≤ Real.exp 40 := by
     calc (2 : ℝ) ^ (40 : ℕ) ≤ (Real.exp 1) ^ (40 : ℕ) :=
           pow_le_pow_left₀ (by norm_num) h2le 40
-      _ = Real.exp ((40 : ℕ) * (1 : ℝ)) := (Real.exp_nat_mul 1 40).symm
+      _ = Real.exp ((40 : ℕ) * (1 : ℝ)) := (Real.exp_natCast_mul 40 1).symm
       _ = Real.exp 40 := by norm_num
   have hexp_le : Real.exp (-40 : ℝ) ≤ ((2 : ℝ) ^ (40 : ℕ))⁻¹ := by
     rw [Real.exp_neg]
@@ -246,8 +250,8 @@ theorem test_part2_part3_interfaces
     (v : SublatticeQuot toyB toyS) (c : GridRep toyB 4) (k : Fin 2)
     (t : EuclideanSpace ℝ (Fin 2))
     (f : gridLattice 2 4 → GridRep toyB 4 × intLattice toyB)
-    (hf_fst : ∀ r, (f r).1.toVec = modParallelepiped toyB (-r.1))
-    (hf_snd : ∀ r, ((f r).2 : EuclideanSpace ℝ (Fin 2)) = r.1 + (f r).1.toVec) :
+    (hf_fst : ∀ r, (f r).1.toVec = modParallelepiped toyB (-r.val))
+    (hf_snd : ∀ r, ((f r).2 : EuclideanSpace ℝ (Fin 2)) = r.val + (f r).1.toVec) :
     idealGridSample toyB toyB_det_ne 4 (by decide) 6 (by norm_num) t =
       (ZLattice.discreteGaussian (gridLattice 2 4) 6 (by norm_num) t).map f ∧
     (quotientHom toyB toyS toyS_det_ne toyS_le_toyB x).toVec =
@@ -359,3 +363,41 @@ theorem test_part4_incGDD_nonvacuous (t : EuclideanSpace ℝ (Fin 2)) :
     linarith
 
 end CslibFrontierTests.Crypto.SISMR07Core
+
+namespace Merged_SelfTargetFork
+
+/-! ## Tests for the classical self-target Module-SIS experiment -/
+
+open Cslib Cslib.Crypto Cslib.Probability
+
+/-- With no oracle queries, a solver that always outputs zero guesses the one-bit challenge
+on its output point with probability one half. -/
+example : (ModuleSIS.SelfTarget.game some 0
+    (PMF.pure ()) (fun _ _ => pure ([], 0))
+    (0 : Matrix (Fin 1) (Fin 1) (Fin 1 → ZMod 2))) true = 1 / 2 := by
+  classical
+  have fresh (p : ModuleSIS.SelfTarget.Point 1 1 2) :
+      Protocols.ROMSignature.oracle (Fin 1 → ZMod 2) p [] =
+        (PMF.uniformOfFintype (Fin 1 → ZMod 2)).bind fun c => PMF.pure (c, [(p, c)]) :=
+    Protocols.ROMSignature.run_oracle_of_lookup_eq_none rfl
+  simp [ModuleSIS.SelfTarget.game, ModuleSIS.SelfTarget.accepts, fresh,
+    Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure,
+    OracleComp.interpret_pure, PMF.uniformOfFintype_apply]
+
+/-- Distinct one-bit digests that decode to the same successful polynomial lose exactly one
+half of the fresh replies in the worst case. -/
+example : ModuleSIS.SelfTarget.collisionMass (fun _ : Bool => some (0 : Fin 1 → ZMod 2)) =
+    1 / 2 := by
+  classical
+  rw [ModuleSIS.SelfTarget.collisionMass_eq_card]
+  have hu : (Finset.univ : Finset Bool) = {false, true} := by decide
+  simp [hu]
+
+/-- Failure at every digest never contributes a collision between accepted replies. -/
+example : ModuleSIS.SelfTarget.collisionMass (fun _ : Bool => (none : Option (Fin 1 → ZMod 2))) =
+    0 := by
+  rw [ModuleSIS.SelfTarget.collisionMass_eq_card]
+  have hu : (Finset.univ : Finset Bool) = {false, true} := by decide
+  simp [hu]
+
+end Merged_SelfTargetFork

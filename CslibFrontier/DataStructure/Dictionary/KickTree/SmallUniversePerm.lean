@@ -9,16 +9,15 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.FeistelPerm
-public import CslibFrontier.Probability.StatisticalDistance.Event
 public import CslibFrontier.Probability.UniformEmbedding
 import CslibFrontier.Probability.KWiseIndependent.Coupling
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.Coupling
+import CslibFrontier.Probability.StatisticalDistance.Event
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -40,6 +39,8 @@ abstract `k`-tuple statistical-distance contraction and intra-shard suffix bijec
 
 * `Cslib.DataStructure.Dictionary.KickTree.nrHalfLow`,
   `Cslib.DataStructure.Dictionary.KickTree.nrHalfHigh`,
+  `Cslib.DataStructure.Dictionary.KickTree.nrHalfLow_six_mul`,
+  `Cslib.DataStructure.Dictionary.KickTree.nrHalfHigh_six_mul`,
   `Cslib.DataStructure.Dictionary.KickTree.nrSplitEquiv`,
   `Cslib.DataStructure.Dictionary.KickTree.NRBlockFuncs`,
   `Cslib.DataStructure.Dictionary.KickTree.nrBlockEquiv`,
@@ -97,6 +98,12 @@ theorem nrHalfLow_add_nrHalfHigh (a' : ℕ) : nrHalfLow a' + nrHalfHigh a' = a' 
   Nat.add_sub_of_le (nrHalfLow_le a')
 
 theorem nrHalfLow_le_nrHalfHigh (a' : ℕ) : nrHalfLow a' ≤ nrHalfHigh a' := by wram_omega
+
+/-- Even-width lower NR half width `nrHalfLow (6 * ell) = 3 * ell`. -/
+theorem nrHalfLow_six_mul (ell : ℕ) : nrHalfLow (6 * ell) = 3 * ell := by wram_omega
+
+/-- Even-width upper NR half width `nrHalfHigh (6 * ell) = 3 * ell`. -/
+theorem nrHalfHigh_six_mul (ell : ℕ) : nrHalfHigh (6 * ell) = 3 * ell := by wram_omega
 
 /-- Split `Fin (2 ^ a') ≃ Fin (2 ^ ⌊a' / 2⌋) × Fin (2 ^ ⌈a' / 2⌉)` into low and high halves. -/
 @[expose] def nrSplitEquiv (a' : ℕ) :
@@ -615,9 +622,9 @@ theorem dist_caseB_shardTuple_le {Top ι_sh ι₀ ι₁ ι₂ ι_aux : Type*}
         (PMF.uniformOfFintype ι_sh).bind fun s_sh =>
           (nrComposedSeedDist (suffixBits a m) t (h_nr₀ τ) (h_nr₁ τ) (h_nr₂ τ)).bind fun π =>
             (PMF.uniformOfFintype ι_aux).map fun s_aux =>
-              ((fun u : T => (bitDomainEquiv (shardBits_le_of_le hma) u.1).1 ^^^
+              ((fun u : T => (bitDomainEquiv (shardBits_le_of_le hma) u.val).1 ^^^
                   h_sh τ s_sh (yEmb u)),
-                ((Equiv.refl T).embeddingCongr π yEmb, fun u : T => h_aux τ s_aux u.1))))
+                ((Equiv.refl T).embeddingCongr π yEmb, fun u : T => h_aux τ s_aux u.val))))
       (PMF.uniformOfFintype
         ((T → Fin (2 ^ shardBits m)) ×
           ((T ↪ Fin (2 ^ suffixBits a m)) × (T → Fin (2 ^ b_aux))))) ≤
@@ -635,24 +642,24 @@ theorem dist_caseB_shardTuple_le {Top ι_sh ι₀ ι₁ ι₂ ι_aux : Type*}
       dist ((PMF.uniformOfFintype ι_sh).bind fun s_sh =>
           (nrComposedSeedDist (suffixBits a m) t (h_nr₀ τ) (h_nr₁ τ) (h_nr₂ τ)).bind fun π =>
             (PMF.uniformOfFintype ι_aux).map fun s_aux =>
-              ((fun u : T => (bitDomainEquiv (shardBits_le_of_le hma) u.1).1 ^^^
+              ((fun u : T => (bitDomainEquiv (shardBits_le_of_le hma) u.val).1 ^^^
                   h_sh τ s_sh (yEmb u)),
-                ((Equiv.refl T).embeddingCongr π yEmb, fun u : T => h_aux τ s_aux u.1))) U_all ≤
+                ((Equiv.refl T).embeddingCongr π yEmb, fun u : T => h_aux τ s_aux u.val))) U_all ≤
         (1 / 2 : ℝ) * (3 * (κ : ℝ) ^ 2 / (2 ^ nrHalfLow (suffixBits a m) : ℝ)) ^ t := by
     have hsh_unif : ((PMF.uniformOfFintype ι_sh).map fun s_sh (u : T) =>
-        (bitDomainEquiv (shardBits_le_of_le hma) u.1).1 ^^^ h_sh τ s_sh (yEmb u)) = U_sh :=
+        (bitDomainEquiv (shardBits_le_of_le hma) u.val).1 ^^^ h_sh τ s_sh (yEmb u)) = U_sh :=
       map_xor_restrict_eq_uniform (hgood_sh τ hτ) hT_card _ yEmb.injective
     have haux_unif : ((PMF.uniformOfFintype ι_aux).map fun s_aux (u : T) =>
-        h_aux τ s_aux u.1) = U_aux :=
+        h_aux τ s_aux u.val) = U_aux :=
       uniformOfFintype_map_of_isKWise ((hgood_aux τ hτ).comp Subtype.val_injective) hT_card
     let μ_nr := permTupleKernel (nrComposedSeedDist (suffixBits a m) t
       (h_nr₀ τ) (h_nr₁ τ) (h_nr₂ τ)) yEmb
     have hrewrite : ((PMF.uniformOfFintype ι_sh).bind fun s_sh =>
           (nrComposedSeedDist (suffixBits a m) t (h_nr₀ τ) (h_nr₁ τ) (h_nr₂ τ)).bind fun π =>
             (PMF.uniformOfFintype ι_aux).map fun s_aux =>
-              ((fun u : T => (bitDomainEquiv (shardBits_le_of_le hma) u.1).1 ^^^
+              ((fun u : T => (bitDomainEquiv (shardBits_le_of_le hma) u.val).1 ^^^
                   h_sh τ s_sh (yEmb u)),
-                ((Equiv.refl T).embeddingCongr π yEmb, fun u : T => h_aux τ s_aux u.1))) =
+                ((Equiv.refl T).embeddingCongr π yEmb, fun u : T => h_aux τ s_aux u.val))) =
         U_sh.bind fun f_sh => (μ_nr.bind fun e => U_aux.map (e, ·)).map (f_sh, ·) := by
       rw [← hsh_unif, PMF.bind_map]
       refine congrArg ((PMF.uniformOfFintype ι_sh).bind ·) (funext fun s_sh => ?_)

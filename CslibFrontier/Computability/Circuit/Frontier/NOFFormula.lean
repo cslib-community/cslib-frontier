@@ -11,14 +11,17 @@ public import CslibFrontier.Computability.Circuit.Formula
 public import CslibFrontier.Computability.Communication.NOF.Discrepancy
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Computability.Communication.NOF.GeneralizedInnerProduct
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Combinatorics.Hall.Finite
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.Data.Nat.Log
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -259,14 +262,14 @@ theorem exists_nof_partition_of_bag_card_le {n r : ℕ} (hr : 1 ≤ r)
 
 /-! ### Part 2: Embedding multiparty block inputs and player views -/
 
+open Classical in
 /-- Embed multiparty block inputs `y : ∀ j : Fin k, X j → U` into `Fin n → U`, filling coordinates
 outside `⋃ j, X j` from the background assignment `z` (selecting the block index via
 `Classical.choose`; for pairwise disjoint `X`, use `embedBlocks_of_mem` and
 `embedBlocks_of_notMem`). -/
 noncomputable def embedBlocks {k n : ℕ} {U : Type*} (X : Fin k → Finset (Fin n)) (z : Fin n → U)
-    (y : ∀ j : Fin k, X j → U) (i : Fin n) : U := by
-  classical
-  exact if h : ∃ j : Fin k, i ∈ X j then
+    (y : ∀ j : Fin k, X j → U) (i : Fin n) : U :=
+  if h : ∃ j : Fin k, i ∈ X j then
     y (Classical.choose h) ⟨i, Classical.choose_spec h⟩
   else z i
 
@@ -294,12 +297,12 @@ theorem embedBlocks_of_notMem {k n : ℕ} {U : Type*} {X : Fin k → Finset (Fin
   unfold embedBlocks
   exact dite_eq_right_of_eq_false (eq_false hne)
 
+open Classical in
 /-- Player `j` reconstructs every coordinate outside `X j` from their NOF view `v` and the public
 background `z`. -/
 private noncomputable def reconstructFromView {k n : ℕ} {U : Type*} (X : Fin k → Finset (Fin n))
-    (z : Fin n → U) (j : Fin k) (v : NOF.View (fun j' => X j' → U) j) (i : Fin n) : U := by
-  classical
-  exact if h : ∃ j' : {j' : Fin k // j' ≠ j}, i ∈ X j'.1 then
+    (z : Fin n → U) (j : Fin k) (v : NOF.View (fun j' => X j' → U) j) (i : Fin n) : U :=
+  if h : ∃ j' : {j' : Fin k // j' ≠ j}, i ∈ X j'.val then
     v (Classical.choose h) ⟨i, Classical.choose_spec h⟩
   else z i
 
@@ -311,11 +314,11 @@ private theorem reconstructFromView_eq_embedBlocks {k n : ℕ} {U : Type*}
   by_cases hex : ∃ j₀ : Fin k, i ∈ X j₀
   · obtain ⟨j₀, hj₀⟩ := hex
     have hne : j₀ ≠ j := fun heq => hi (heq ▸ hj₀)
-    have hex' : ∃ j' : {j' : Fin k // j' ≠ j}, i ∈ X j'.1 := ⟨⟨j₀, hne⟩, hj₀⟩
+    have hex' : ∃ j' : {j' : Fin k // j' ≠ j}, i ∈ X j'.val := ⟨⟨j₀, hne⟩, hj₀⟩
     rw [embedBlocks_of_mem hdisj z y hj₀]
     unfold reconstructFromView
     rw [dite_eq_left_of_eq_true (eq_true hex')]
-    have hview : ∀ (c : {j' : Fin k // j' ≠ j}) (hc : i ∈ X c.1),
+    have hview : ∀ (c : {j' : Fin k // j' ≠ j}) (hc : i ∈ X c.val),
         NOF.view j y c ⟨i, hc⟩ = y j₀ ⟨i, hj₀⟩ := by
       rintro ⟨cval, hcne⟩ hc
       have hval : cval = j₀ := by
@@ -326,7 +329,7 @@ private theorem reconstructFromView_eq_embedBlocks {k n : ℕ} {U : Type*}
     exact hview (Classical.choose hex') (Classical.choose_spec hex')
   · have hnot : ∀ j₀ : Fin k, i ∉ X j₀ := fun j₀ hj₀ => hex ⟨j₀, hj₀⟩
     rw [embedBlocks_of_notMem z y hnot]
-    have hne' : ¬∃ j' : {j' : Fin k // j' ≠ j}, i ∈ X j'.1 := fun ⟨j', hj'⟩ => hnot j'.1 hj'
+    have hne' : ¬∃ j' : {j' : Fin k // j' ≠ j}, i ∈ X j'.val := fun ⟨j', hj'⟩ => hnot j'.val hj'
     unfold reconstructFromView
     exact dite_eq_right_of_eq_false (eq_false hne')
 
@@ -447,82 +450,78 @@ private theorem fanIn2_liftPrev {n m : ℕ} {T : ChopTree n m} (hT : T.FanIn2) :
   | prev _ => trivial
   | node _ _ _ ih => exact ⟨hT.1, fun s => ih s (hT.2 s)⟩
 
+private abbrev PluckSpec {n m : ℕ} (B : ℕ) (T : ChopTree n m)
+    (KC : ChopTree n m × ChopTree n (m + 1)) : Prop :=
+  KC.1.FanIn2 ∧ KC.2.FanIn2 ∧ B < KC.1.leafCount ∧ KC.1.leafCount ≤ 2 * B ∧
+  KC.2.leafCount + KC.1.leafCount = T.leafCount ∧
+  (∀ i : Fin n, KC.2.leafAt i + KC.1.leafAt i = T.leafAt i) ∧
+  ∀ (x : Fin n → Bool) (b : Fin m → Bool),
+    KC.2.eval x (Fin.snoc b (KC.1.eval x b)) = T.eval x b
+
+private theorem pluck_node_rec {n m B a : ℕ} {op : (Fin a → Bool) → Bool}
+    {args : Fin a → ChopTree n m} (ha : a ≤ 2) (hargs : ∀ s, (args s).FanIn2) (s₀ : Fin a)
+    {K : ChopTree n m} {C₀ : ChopTree n (m + 1)} (hsub : PluckSpec B (args s₀) (K, C₀)) :
+    PluckSpec B (node a op args)
+      (K, node a op (Function.update (fun s => (args s).liftPrev) s₀ C₀)) := by
+  classical
+  obtain ⟨hK_fan, hC₀_fan, hK_gt, hK_le, hsum_cnt, hsum_at, heval⟩ := hsub
+  refine ⟨hK_fan, ⟨ha, fun s => ?_⟩, hK_gt, hK_le, ?_, ?_, ?_⟩
+  · simp only [Function.update_apply]
+    split_ifs with h
+    · exact hC₀_fan
+    · exact fanIn2_liftPrev (hargs s)
+  · simp only [leafCount, Finset.sum_apply_update_of_mem (Finset.mem_univ s₀)
+      (fun _ (t : ChopTree n (m + 1)) => t.leafCount), leafCount_liftPrev]
+    rw [← Finset.add_sum_erase _ (fun s => (args s).leafCount) (Finset.mem_univ s₀),
+      add_right_comm, hsum_cnt]
+  · intro i
+    simp only [leafAt, Finset.sum_apply_update_of_mem (Finset.mem_univ s₀)
+      (fun _ (t : ChopTree n (m + 1)) => t.leafAt i), leafAt_liftPrev]
+    rw [← Finset.add_sum_erase _ (fun s => (args s).leafAt i) (Finset.mem_univ s₀),
+      add_right_comm, hsum_at i]
+  · intro x b
+    simp only [eval]
+    congr 1 with s : 1
+    simp only [Function.update_apply]
+    by_cases h : s = s₀
+    · subst h
+      simpa using heval x b
+    · simp [h, eval_liftPrev]
+
+private theorem pluck_node_base {n m B a : ℕ} {op : (Fin a → Bool) → Bool}
+    {args : Fin a → ChopTree n m} (hfan : (node a op args).FanIn2)
+    (hgt : B < (node a op args).leafCount) (hno : ¬∃ s : Fin a, B < (args s).leafCount) :
+    PluckSpec B (node a op args) (node a op args, prev (Fin.last m)) := by
+  have hall : ∀ s : Fin a, (args s).leafCount ≤ B := fun s => not_lt.mp fun hs => hno ⟨s, hs⟩
+  have hle2B : (node a op args).leafCount ≤ 2 * B := by
+    simp only [leafCount]
+    calc ∑ s : Fin a, (args s).leafCount
+        ≤ ∑ _s : Fin a, B := Finset.sum_le_sum fun s _ => hall s
+      _ = a * B := by simp
+      _ ≤ 2 * B := Nat.mul_le_mul_right B hfan.1
+  refine ⟨hfan, trivial, hgt, hle2B, ?_, ?_, ?_⟩
+  · simp [leafCount]
+  · intro i
+    simp [leafAt]
+  · intro x b
+    simp [eval]
+
+open Classical in
 /-- Pluck a deepest subtree `K` with `B < K.leafCount ≤ 2 * B` from `T`, replacing `K` by
 `prev (Fin.last m)`. -/
 private noncomputable def pluck {n m B : ℕ} (hB : 1 ≤ B) (T : ChopTree n m) (hfan : T.FanIn2)
-    (hgt : B < T.leafCount) :
-    {KC : ChopTree n m × ChopTree n (m + 1) //
-      KC.1.FanIn2 ∧ KC.2.FanIn2 ∧ B < KC.1.leafCount ∧ KC.1.leafCount ≤ 2 * B ∧
-      KC.2.leafCount + KC.1.leafCount = T.leafCount ∧
-      (∀ i : Fin n, KC.2.leafAt i + KC.1.leafAt i = T.leafAt i) ∧
-      ∀ (x : Fin n → Bool) (b : Fin m → Bool),
-        KC.2.eval x (Fin.snoc b (KC.1.eval x b)) = T.eval x b} := by
-  classical
+    (hgt : B < T.leafCount) : {KC : ChopTree n m × ChopTree n (m + 1) // PluckSpec B T KC} :=
   match T with
-  | input _ =>
-    exfalso
-    simp only [leafCount] at hgt
-    omega
-  | prev _ =>
-    exfalso
-    simp only [leafCount] at hgt
-    omega
+  | input _ => absurd hgt (Nat.not_lt.mpr hB)
+  | prev _ => absurd hgt (Nat.not_lt.mpr (Nat.zero_le B))
   | node a op args =>
-    obtain ⟨ha, hargs⟩ := hfan
-    by_cases hex : ∃ s : Fin a, B < (args s).leafCount
-    · let s₀ : Fin a := Classical.choose hex
-      have hs₀ : B < (args s₀).leafCount := Classical.choose_spec hex
-      let sub := pluck hB (args s₀) (hargs s₀) hs₀
-      let K := sub.1.1
-      let C₀ := sub.1.2
-      obtain ⟨hK_fan, hC₀_fan, hK_gt, hK_le, hsum_cnt, hsum_at, heval⟩ := sub.2
-      let args' : Fin a → ChopTree n (m + 1) :=
-        fun s => if s = s₀ then C₀ else (args s).liftPrev
-      refine ⟨(K, node a op args'), hK_fan, ⟨ha, fun s => ?_⟩, hK_gt, hK_le, ?_, ?_, ?_⟩
-      · dsimp only [args']
-        split_ifs with h
-        · exact hC₀_fan
-        · exact fanIn2_liftPrev (hargs s)
-      · simp only [leafCount]
-        rw [← Finset.sum_erase_add _ _ (Finset.mem_univ s₀),
-          ← Finset.sum_erase_add _ (fun s => (args s).leafCount) (Finset.mem_univ s₀)]
-        have h₀ : (args' s₀).leafCount = C₀.leafCount := by simp [args']
-        have hrest : ∑ s ∈ Finset.univ.erase s₀, (args' s).leafCount =
-            ∑ s ∈ Finset.univ.erase s₀, (args s).leafCount := by
-          refine Finset.sum_congr rfl fun s hs => ?_
-          have hne : s ≠ s₀ := (Finset.mem_erase.mp hs).1
-          simp [args', hne, leafCount_liftPrev]
-        rw [h₀, hrest, add_assoc, hsum_cnt]
-      · intro i
-        simp only [leafAt]
-        rw [← Finset.sum_erase_add _ _ (Finset.mem_univ s₀),
-          ← Finset.sum_erase_add _ (fun s => (args s).leafAt i) (Finset.mem_univ s₀)]
-        have h₀ : (args' s₀).leafAt i = C₀.leafAt i := by simp [args']
-        have hrest : ∑ s ∈ Finset.univ.erase s₀, (args' s).leafAt i =
-            ∑ s ∈ Finset.univ.erase s₀, (args s).leafAt i := by
-          refine Finset.sum_congr rfl fun s hs => ?_
-          have hne : s ≠ s₀ := (Finset.mem_erase.mp hs).1
-          simp [args', hne, leafAt_liftPrev]
-        rw [h₀, hrest, add_assoc, hsum_at i]
-      · intro x b
-        simp only [eval]
-        congr 1 with s : 1
-        dsimp only [args']
-        by_cases h : s = s₀
-        · subst h
-          simpa using heval x b
-        · simp [h, eval_liftPrev]
-    · have hall : ∀ s : Fin a, (args s).leafCount ≤ B := fun s => not_lt.mp fun hs => hex ⟨s, hs⟩
-      have hle2B : (node a op args).leafCount ≤ 2 * B := by
-        simp only [leafCount]
-        calc ∑ s : Fin a, (args s).leafCount
-            ≤ ∑ _s : Fin a, B := Finset.sum_le_sum fun s _ => hall s
-          _ = a * B := by simp
-          _ ≤ 2 * B := Nat.mul_le_mul_right B ha
-      refine ⟨(node a op args, prev (Fin.last m)), ⟨ha, hargs⟩, trivial, hgt, hle2B, ?_, ?_, ?_⟩
-      · simp [leafCount]
-      · intro i; simp [leafAt]
-      · intro x b; simp [eval]
+    if hex : ∃ s : Fin a, B < (args s).leafCount then
+      let s₀ := Classical.choose hex
+      let sub := pluck hB (args s₀) (hfan.2 s₀) (Classical.choose_spec hex)
+      ⟨(sub.val.1, node a op (Function.update (fun s => (args s).liftPrev) s₀ sub.val.2)),
+        pluck_node_rec hfan.1 hfan.2 s₀ sub.property⟩
+    else
+      ⟨(node a op args, prev (Fin.last m)), pluck_node_base hfan hgt hex⟩
 
 end ChopTree
 
@@ -560,9 +559,9 @@ private noncomputable def chopAux {n : ℕ} (B : ℕ) (hB : 1 ≤ B) :
     if hle : T.leafCount ≤ 2 * B then root T
     else
       let res := T.pluck hB hfan (by omega)
-      step res.1.1 (chopAux B hB fuel res.1.2 res.2.2.1 (by
-        have hgt := res.2.2.2.1
-        have hsum := res.2.2.2.2.2.1
+      step res.val.1 (chopAux B hB fuel res.val.2 res.property.2.1 (by
+        have hgt := res.property.2.2.1
+        have hsum := res.property.2.2.2.2.1
         omega))
 
 private theorem chopAux_spec {n B : ℕ} (hB : 1 ≤ B) (fuel : ℕ) {m : ℕ} (T : ChopTree n m)
@@ -583,16 +582,16 @@ private theorem chopAux_spec {n B : ℕ} (hB : 1 ≤ B) (fuel : ℕ) {m : ℕ} (
     refine ⟨hle, ?_, rfl, fun _ => rfl, fun _ _ => rfl⟩
     simp [steps]
   | case3 fuel T hfan hfuel hle res ih => -- pluck a piece, recurse on the rest
-    obtain ⟨hK_fan, hC_fan, hK_gt, hK_le, hsum_cnt, hsum_at, heval⟩ := res.2
-    have hC_fuel : res.1.2.leafCount ≤ fuel := by omega
+    obtain ⟨hK_fan, hC_fan, hK_gt, hK_le, hsum_cnt, hsum_at, heval⟩ := res.property
+    have hC_fuel : res.val.2.leafCount ≤ fuel := by omega
     obtain ⟨hbd, hsteps, htot, hat, hev⟩ := ih
-    have hpos : 1 ≤ (chopAux B hB fuel res.1.2 hC_fan hC_fuel).steps := by
-      cases chopAux B hB fuel res.1.2 hC_fan hC_fuel <;> simp [steps]
+    have hpos : 1 ≤ (chopAux B hB fuel res.val.2 hC_fan hC_fuel).steps := by
+      cases chopAux B hB fuel res.val.2 hC_fan hC_fuel <;> simp [steps]
     refine ⟨⟨hK_le, hbd⟩, ?_, ?_, ?_, ?_⟩
     · dsimp only [steps]
       rw [Nat.add_sub_cancel]
-      have hstep1 : ((chopAux B hB fuel res.1.2 hC_fan hC_fuel).steps - 1 + 1) =
-          (chopAux B hB fuel res.1.2 hC_fan hC_fuel).steps := by omega
+      have hstep1 : ((chopAux B hB fuel res.val.2 hC_fan hC_fuel).steps - 1 + 1) =
+          (chopAux B hB fuel res.val.2 hC_fan hC_fuel).steps := by omega
       rw [← hstep1, Nat.succ_mul]
       omega
     · dsimp only [totalLeaves]
@@ -708,12 +707,8 @@ private theorem bagFinalLoads_le {n r W m : ℕ} (load : Fin (r + 1) → ℕ) (S
     let load' := Function.update load j₀ (load j₀ + K.leafCount)
     have hsum' : (∑ j : Fin (r + 1), load' j) + rest.totalLeaves ≤ Total := by
       have hupd : ∑ j : Fin (r + 1), load' j = (∑ j : Fin (r + 1), load j) + K.leafCount := by
-        rw [← Finset.sum_erase_add _ _ (Finset.mem_univ j₀),
-          ← Finset.sum_erase_add _ load (Finset.mem_univ j₀)]
-        have hrest_eq : ∑ j ∈ Finset.univ.erase j₀, load' j =
-            ∑ j ∈ Finset.univ.erase j₀, load j :=
-          Finset.sum_congr rfl fun j hj => Function.update_of_ne (Finset.mem_erase.mp hj).1 _ _
-        simp only [load', Function.update_self, hrest_eq]
+        simp only [load', Finset.sum_update_of_mem (Finset.mem_univ j₀),
+          Finset.sdiff_singleton_eq_erase, ← Finset.add_sum_erase _ load (Finset.mem_univ j₀)]
         omega
       rw [hupd]
       simpa only [totalLeaves, add_assoc] using htot
@@ -743,12 +738,12 @@ private noncomputable def toProtocol {n r : ℕ} (X : Fin (r + 1) → Finset (Fi
       NOF.Protocol (fun j : Fin (r + 1) => X j → Bool) Bool
   | _, load, root T, b =>
     let j₀ := minBag load
-    NOF.Protocol.speak j₀ (fun v => T.eval (reconstructFromView X z j₀ v) b)
-      (NOF.Protocol.output false) (NOF.Protocol.output true)
+    .speak j₀ (fun v => T.eval (reconstructFromView X z j₀ v) b)
+      (.output false) (.output true)
   | _, load, step K rest, b =>
     let j₀ := minBag load
     let load' := Function.update load j₀ (load j₀ + K.leafCount)
-    NOF.Protocol.speak j₀ (fun v => K.eval (reconstructFromView X z j₀ v) b)
+    .speak j₀ (fun v => K.eval (reconstructFromView X z j₀ v) b)
       (toProtocol X z load' rest (Fin.snoc b false))
       (toProtocol X z load' rest (Fin.snoc b true))
 
@@ -758,7 +753,7 @@ private theorem depth_toProtocol {n r m : ℕ} (X : Fin (r + 1) → Finset (Fin 
   induction S generalizing load with
   | root _ => simp [toProtocol, steps]
   | step K rest ih =>
-    simp only [toProtocol, NOF.Protocol.depth_speak, ih, max_self, steps]
+    simp only [toProtocol, ViewProtocol.depth_speak, ih, max_self, steps]
 
 private theorem run_toProtocol {n r m : ℕ} {X : Fin (r + 1) → Finset (Fin n)}
     (hdisj : Pairwise fun j₁ j₂ => Disjoint (X j₁) (X j₂)) (z : Fin n → Bool)
@@ -768,7 +763,7 @@ private theorem run_toProtocol {n r m : ℕ} {X : Fin (r + 1) → Finset (Fin n)
     (S.toProtocol X z load b).run y = S.eval (embedBlocks X z y) b := by
   induction S generalizing load with
   | root T =>
-    simp only [toProtocol, NOF.Protocol.run_speak, NOF.Protocol.run_output, eval]
+    simp only [toProtocol, ViewProtocol.run_speak, ViewProtocol.run_output, eval]
     set j₀ := minBag load
     have hTeq : T.eval (reconstructFromView X z j₀ (NOF.view j₀ y)) b =
         T.eval (embedBlocks X z y) b := by
@@ -779,7 +774,7 @@ private theorem run_toProtocol {n r m : ℕ} {X : Fin (r + 1) → Finset (Fin n)
     rw [hTeq]
     cases T.eval (embedBlocks X z y) b <;> rfl
   | step K rest ih =>
-    simp only [toProtocol, NOF.Protocol.run_speak, eval]
+    simp only [toProtocol, ViewProtocol.run_speak, eval]
     set j₀ := minBag load
     let load' := Function.update load j₀ (load j₀ + K.leafCount)
     have hKeq : K.eval (reconstructFromView X z j₀ (NOF.view j₀ y)) b =
@@ -1022,10 +1017,10 @@ theorem one_le_two_pow_mul_nof_discrepancy_of_formula {σ : Signature} {n : ℕ}
   obtain ⟨p, hp_run, hp_depth⟩ := hprot z
   have hrun : p.run = fun y => f (embedBlocks X z y) :=
     funext fun y => (hp_run y).trans (hcomp (embedBlocks X z y))
-  have hdisc := p.one_le_two_pow_mul_discrepancy hrun
+  have hdisc := ViewProtocol.one_le_two_pow_mul_discrepancy hrun
     (PMF.uniformOfFintype (∀ j : Fin (4 * F.leafSize / n + 1 + 1), X j → Bool))
   exact hdisc.trans (mul_le_mul_of_nonneg_right
-    (pow_le_pow_right₀ one_le_two hp_depth) NOF.discrepancy_nonneg)
+    (pow_le_pow_right₀ one_le_two hp_depth) ViewProtocol.discrepancy_nonneg)
 
 /-- Bijection splitting `Fin n → Bool` into a multiparty block assignment `∀ j, X j → Bool` and a
 background assignment on the complement `(univ.biUnion X)ᶜ`. -/
@@ -1034,17 +1029,17 @@ private noncomputable def equivBlocksRest {k n : ℕ} {X : Fin k → Finset (Fin
     ((∀ j : Fin k, X j → Bool) × (↥(Finset.univ.biUnion X)ᶜ → Bool)) ≃ (Fin n → Bool) where
   toFun yw := embedBlocks X
     (fun i => if hi : i ∈ (Finset.univ.biUnion X)ᶜ then yw.2 ⟨i, hi⟩ else false) yw.1
-  invFun x := (fun _ u => x u.1, fun w => x w.1)
+  invFun x := (fun _ u => x u.val, fun w => x w.val)
   left_inv := by
     rintro ⟨y, w⟩
     refine Prod.ext (funext fun j => funext fun u => ?_) (funext fun u => ?_)
     · dsimp only
-      exact embedBlocks_of_mem hdisj _ y u.2
+      exact embedBlocks_of_mem hdisj _ y u.property
     · dsimp only
-      have hnot : ∀ j : Fin k, u.1 ∉ X j := fun j hj =>
-        (Finset.mem_compl.mp u.2) (Finset.mem_biUnion.mpr ⟨j, Finset.mem_univ j, hj⟩)
+      have hnot : ∀ j : Fin k, u.val ∉ X j := fun j hj =>
+        (Finset.mem_compl.mp u.property) (Finset.mem_biUnion.mpr ⟨j, Finset.mem_univ j, hj⟩)
       rw [embedBlocks_of_notMem _ y hnot]
-      exact dite_eq_left_of_eq_true (eq_true u.2)
+      exact dite_eq_left_of_eq_true (eq_true u.property)
   right_inv := by
     intro x
     funext i
@@ -1120,9 +1115,9 @@ theorem two_mul_le_two_pow_mul_nof_discrepancy_of_formula {σ : Signature} {n : 
   let ν : PMF Y := PMF.uniformOfFintype Y
   have hν_apply : ∀ y : Y, (ν y).toReal = (Fintype.card Y : ℝ)⁻¹ := fun y => by
     simp [ν, PMF.uniformOfFintype_apply]
-  have hslice := p.abs_sum_mul_signVal_le ν (fun y => f (embedBlocks X (zOf w₀) y))
+  have hslice := p.abs_sum_mul_signVal_le NOF.view ν (fun y => f (embedBlocks X (zOf w₀) y))
     (fun _ _ => true)
-  simp only [NOF.cylinderIntersection_true, Set.mem_univ, Finset.filter_true, hν_apply, hp_run]
+  simp only [ViewProtocol.viewCylinder_true, Set.mem_univ, Finset.filter_true, hν_apply, hp_run]
     at hslice
   simp only [mul_assoc, ← Finset.mul_sum] at hslice
   rw [abs_mul, abs_of_pos (inv_pos.mpr hY_pos), inv_mul_le_iff₀ hY_pos] at hslice
@@ -1130,7 +1125,8 @@ theorem two_mul_le_two_pow_mul_nof_discrepancy_of_formula {σ : Signature} {n : 
       NOF.discrepancy ν (fun y => f (embedBlocks X (zOf w₀) y)) :=
     le_of_mul_le_mul_left (by linarith [hw₀.trans hslice]) hY_pos
   refine ⟨X, zOf w₀, hdisj, hcard, h2γ.trans ?_⟩
-  exact mul_le_mul_of_nonneg_right (pow_le_pow_right₀ one_le_two hp_depth) NOF.discrepancy_nonneg
+  exact mul_le_mul_of_nonneg_right (pow_le_pow_right₀ one_le_two hp_depth)
+    ViewProtocol.discrepancy_nonneg
 
 /-- **Conditional `Ω(n log n)` formula leaf-size lower bound from balanced NOF cube discrepancy.**
 Let `f : (Fin n → Bool) → Bool` satisfy the Babai–Nisan–Szegedy cube discrepancy bound
@@ -1216,8 +1212,8 @@ private theorem embedBlocks_injective {k n : ℕ} {U : Type*} {X : Fin k → Fin
     Function.Injective (embedBlocks X z) := by
   intro y₁ y₂ heq
   funext j u
-  have h := congrFun heq u.1
-  rwa [embedBlocks_of_mem hdisj z y₁ u.2, embedBlocks_of_mem hdisj z y₂ u.2] at h
+  have h := congrFun heq u.val
+  rwa [embedBlocks_of_mem hdisj z y₁ u.property, embedBlocks_of_mem hdisj z y₂ u.property] at h
 
 private theorem card_bad_cylinder_le {k n : ℕ} {X : Fin k → Finset (Fin n)}
     (hdisj : Pairwise fun j₁ j₂ => Disjoint (X j₁) (X j₂)) (z₀ : Fin n → Bool)
@@ -1266,7 +1262,7 @@ private theorem card_bad_cylinder_le {k n : ℕ} {X : Fin k → Finset (Fin n)}
         field_simp
       rw [hlhs]
       exact div_le_div_of_nonneg_left (sq_nonneg t) (by positivity) (by linarith)
-    have hhoeff := Cslib.BitString.card_filter_le_abs_sum_mul_signVal_le a ht.le
+    have hhoeff := Cslib.BitString.card_filter_le_abs_sum_mul_signVal_le a hsq_pos ht.le
     have hcard_fn : (2 : ℝ) ^ Fintype.card Ω = Fintype.card (Ω → Bool) := by simp
     change ((Finset.univ.filter fun f : Ω → Bool =>
       t ≤ |∑ y ∈ C, ((PMF.uniformOfFintype Y) y).toReal *
@@ -1393,8 +1389,8 @@ theorem exists_balanced_nof_discrepancy (n : ℕ) :
           intro i
           unfold NOF.View
           rw [Fintype.card_pi]
-          have hterm : ∀ j : {j : Fin (r + 1) // j ≠ i}, Fintype.card (X j.1 → Bool) = 2 ^ q :=
-            fun j => by simp [hcard j.1]
+          have hterm : ∀ j : {j : Fin (r + 1) // j ≠ i}, Fintype.card (X j.val → Bool) = 2 ^ q :=
+            fun j => by simp [hcard j.val]
           simp only [hterm, Finset.prod_const, Finset.card_univ]
           have hcompl : Fintype.card {j : Fin (r + 1) // j ≠ i} = r := by simp
           rw [hcompl, ← pow_mul, mul_comm]
@@ -1416,11 +1412,8 @@ theorem exists_balanced_nof_discrepancy (n : ℕ) :
           have hne : (2 : ℝ) ^ (2 * m) ≠ 0 := by positivity
           field_simp
         have hexp_bound : Real.exp (-((2 : ℝ) ^ E)) ≤ ((2 : ℝ) ^ (2 ^ E))⁻¹ := by
-          have h2e : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp 1]
-          have hpow : (2 : ℝ) ^ (2 ^ E) ≤ Real.exp (2 ^ E : ℕ) :=
-            (pow_le_pow_left₀ zero_le_two h2e (2 ^ E)).trans_eq (by simp)
           rw [show (2 : ℝ) ^ E = ((2 ^ E : ℕ) : ℝ) by norm_cast, Real.exp_neg]
-          exact inv_anti₀ (by positivity) hpow
+          exact inv_anti₀ (by positivity) (Real.two_pow_le_exp (2 ^ E))
         have hcyl_le : ∀ φ, ((badCyl X φ).card : ℝ) ≤
             2 * (Fintype.card ℱ : ℝ) * ((2 : ℝ) ^ (2 ^ E))⁻¹ := by
           intro φ
@@ -1488,13 +1481,12 @@ theorem exists_balanced_nof_discrepancy (n : ℕ) :
     have h4 : 4 ≤ 2 ^ (r + 1) := Nat.pow_le_pow_right two_pos (by omega : 2 ≤ r + 1)
     have hexp_q : q ≤ m * 2 ^ (r + 1) := (show q ≤ m * 4 by omega).trans (Nat.mul_le_mul_left m h4)
     have hhalf_le : (1 / 2 : ℝ) ≤ 1 - 2 / (2 : ℝ) ^ (r + 1) := by
-      have h4R : (4 : ℝ) ≤ 2 ^ (r + 1) := by exact_mod_cast h4
       rw [le_sub_comm, div_le_iff₀ (by positivity)]
-      linarith
+      cast_linarith
     calc NOF.discrepancy (PMF.uniformOfFintype (∀ j : Fin (r + 1), X j → Bool))
           (fun y => f (embedBlocks X z₀ y)) ^ (2 ^ (r + 1))
         ≤ tOf r ^ (2 ^ (r + 1)) :=
-          pow_le_pow_left₀ NOF.discrepancy_nonneg hdisc_le (2 ^ (r + 1))
+          pow_le_pow_left₀ ViewProtocol.discrepancy_nonneg hdisc_le (2 ^ (r + 1))
       _ = (1 / 2 : ℝ) ^ (m * 2 ^ (r + 1)) := by
           change ((1 / 2 : ℝ) ^ m) ^ (2 ^ (r + 1)) = _
           rw [← pow_mul]

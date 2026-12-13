@@ -90,7 +90,8 @@ every equation. -/
 
 /-- `ZeroOneIP.verifier` verifies `ZeroOneIP` with certificates as long as the encoded system. -/
 theorem isVerifier :
-    IsVerifier encZeroOneIP Polynomial.X verifier ZeroOneIP := by
+    ∀ a, a ∈ ZeroOneIP ↔ ∃ w : List Bool, w.length = Polynomial.X.eval (encZeroOneIP a).length ∧
+      verifier (a, w) = true := by
   intro C
   simp only [ZeroOneIP, Set.mem_ofPred_eq, Polynomial.eval_X, verifier, List.all_eq_true,
     decide_eq_true_eq, sum_maskSelect]
@@ -98,7 +99,7 @@ theorem isVerifier :
   have hlen : ∀ c ∈ C, c.coeffs.length ≤ n := by
     intro c hc
     have hc_len : c.coeffs.length ≤ (encEquation c).length :=
-      (length_le_length_encList _ _).trans (length_le_encPair_left _ _ (c.coeffs, c.rhs))
+      (length_le_length_encList _ _).trans (length_le_encProd_left _ _ (c.coeffs, c.rhs))
     exact hc_len.trans (length_le_encList_of_mem _ hc)
   constructor
   · rintro ⟨x, hx⟩
@@ -113,12 +114,12 @@ theorem isVerifier :
 /-- The `ZeroOneIP` verifier is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encZeroOneIP encBits) encBool := by
+    ComputableInPolyTime verifier (encProd encZeroOneIP encBits) encBool := by
   fun_prop [verifier]
 
 /-- `ZeroOneIP` belongs to `NP`. -/
 theorem mem_NP : ZeroOneIP ∈ NP encZeroOneIP :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end ZeroOneIP
 

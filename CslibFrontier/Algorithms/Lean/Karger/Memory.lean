@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Algorithms.Lean.Karger.Memory.Contract
 public import CslibFrontier.DataStructure.Memory.Frame
 public import CslibFrontier.Foundations.Analysis.Asymptotics.CostBound
+import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # The contraction structure over memory
@@ -195,7 +197,7 @@ theorem two_div_le_toOuterMeasure_kargerProg {e : Memory.State} (he : Inv L w e)
     (hmin : 0 < minCut W₀) :
     (2 : ENNReal) / ((n * (n - 1) : ℕ) : ENNReal) ≤
       ((Memory.spec w).toRandomized.withCoins.run (kargerProg L w) e).toOuterMeasure
-        {x | x.1 = minCut W₀} := by
+        {x | (x.1 : ℕ∞) = minCut W₀} := by
   simpa only [← habs, ← map_run_kargerProg he (habs ▸ demonicValid_karger hn hW₀),
     PMF.toOuterMeasure_map_apply, Set.preimage_ofPred_eq] using
     two_div_le_toOuterMeasure_karger hn hW₀ hmin
@@ -226,8 +228,7 @@ theorem expectedCost_withCoins_query_bind {D : StateTransitionSpec.{0, 0, 0}}
   change D.toRandomized.withCoins.expectedCost _ (.liftBind (Sum.inr o) k) s = _
   rw [RandomizedSpec.expectedCost_liftBind]
   change (c s o : ENNReal) + ∑' x, PMF.pure ((D.stepFn s o).2, (D.stepFn s o).1) x * _ = _
-  rw [tsum_eq_single ((D.stepFn s o).2, (D.stepFn s o).1) fun x hx => by
-    simp [PMF.pure_apply, hx], PMF.pure_apply_self, one_mul]
+  rw [Probability.PMF.tsum_pure_mul]
 
 /-- **Expected calls of `karger` on the specification.** From a graph on `n` vertices, at one unit
 per coin and `K` per call of the structure, `karger` costs at most `(n - 2) (1 + 4 K) + 2 K` in
@@ -301,10 +302,8 @@ theorem exists_expectedCost_kargerProg_isBigO :
       (fun a b hab => by dsimp only; gcongr) ?_ fun _ => le_rfl
     refine Asymptotics.IsBigO.of_bound 85 ?_
     filter_upwards [Filter.eventually_ge_atTop 1] with n hn
-    have hn' : (1 : ℝ) ≤ n := by exact_mod_cast hn
     rw [Real.norm_of_nonneg (by positivity), Real.norm_of_nonneg (by positivity)]
-    push_cast
-    nlinarith
+    cast_nlinarith [hn]
   · refine (expectedCost_kargerProg_le he habs hn hW₀).trans ?_
     rw [hC]
     exact_mod_cast Nat.add_le_add_right (Nat.mul_le_mul_right _ (Nat.sub_le n 2)) _

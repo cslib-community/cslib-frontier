@@ -10,10 +10,11 @@ module
 public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 public import Mathlib.LinearAlgebra.Matrix.Permanent
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.BranchingProgramDeterminant
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.StrictUpperTriangular
 import Mathlib.Combinatorics.Colex
 import Mathlib.Data.Finset.Sort
 import Mathlib.Data.Fintype.Powerset
+import Mathlib.LinearAlgebra.Matrix.Adjugate
 
 /-!
 # Grenet's determinantal representation of the permanent
@@ -47,6 +48,10 @@ every commutative ring.
 
 ## Main results
 
+* `Matrix.det_mul_eq_det_neg_submatrix_of_vecMul_eq_single`,
+  `Matrix.eq_det_neg_submatrix_of_vecMul_eq_single`,
+  `Matrix.eq_det_submatrix_sub_one_of_eq_single_add_vecMul`: expressing an algebraic branching
+  program's path weights as an `m × m` determinant.
 * `Matrix.permanent_eq_det_grenetMatrix`: `A.permanent = A.grenetMatrix.det`.
 * `Matrix.grenetMatrix_apply_eq`: every entry of `A.grenetMatrix` is an entry of `A`, `0` or
   `-1`.
@@ -58,6 +63,58 @@ every commutative ring.
 -/
 
 public section
+
+namespace Matrix
+
+section BranchingProgramDeterminant
+
+variable {R : Type*} [CommRing R] {m : ℕ}
+
+/-- If `q ᵥ* B = Pi.single 0 1`, then `det B * q (last m)` is the `m × m` determinant of `-B`
+with its last row and first column deleted: by Cramer's rule, `det B • q` is the first row of the
+adjugate of `B`. -/
+theorem det_mul_eq_det_neg_submatrix_of_vecMul_eq_single
+    (B : Matrix (Fin (m + 1)) (Fin (m + 1)) R) {q : Fin (m + 1) → R}
+    (hq : q ᵥ* B = Pi.single 0 1) :
+    B.det * q (Fin.last m) = (-B.submatrix Fin.castSucc Fin.succ).det := by
+  have hq' : B.det • q = Pi.single 0 1 ᵥ* B.adjugate := by
+    rw [← hq, vecMul_vecMul, mul_adjugate, vecMul_smul, vecMul_one]
+  rw [← smul_eq_mul, ← Pi.smul_apply, hq', single_one_vecMul, row_apply,
+    adjugate_fin_succ_eq_det_submatrix, det_neg, Fintype.card_fin, Fin.succAbove_last,
+    Fin.succAbove_zero]
+  simp
+
+/-- If `q ᵥ* B = Pi.single 0 1` and `det B = 1`, then `q (last m)` is the `m × m` determinant
+of `-B` with its last row and first column deleted. -/
+theorem eq_det_neg_submatrix_of_vecMul_eq_single (B : Matrix (Fin (m + 1)) (Fin (m + 1)) R)
+    (hB : B.det = 1) {q : Fin (m + 1) → R} (hq : q ᵥ* B = Pi.single 0 1) :
+    q (Fin.last m) = (-B.submatrix Fin.castSucc Fin.succ).det := by
+  rw [← det_mul_eq_det_neg_submatrix_of_vecMul_eq_single B hq, hB, one_mul]
+
+/-- **Branching programs as determinants.** Let `N` be the weighted adjacency matrix of a
+directed acyclic graph on `0, …, m` in topological order (`N i j = 0` unless `i < j`), and let
+`q j` be the total weight of the paths from `0` to `j`, characterized by
+`q = Pi.single 0 1 + q ᵥ* N`. Then the total weight `q (last m)` of the paths from the source
+`0` to the sink `last m` is the determinant of the `m × m` matrix `N - 1` with its last row and
+first column deleted. -/
+theorem eq_det_submatrix_sub_one_of_eq_single_add_vecMul
+    (N : Matrix (Fin (m + 1)) (Fin (m + 1)) R) (hN : ∀ i j, j ≤ i → N i j = 0)
+    {q : Fin (m + 1) → R} (hq : q = Pi.single 0 1 + q ᵥ* N) :
+    q (Fin.last m) = ((N - 1).submatrix Fin.castSucc Fin.succ).det := by
+  have hdet : (1 - N).det = 1 := by
+    rw [sub_eq_add_neg]
+    exact IsStrictUpperTriangular.det_one_add fun i j hij => by simp [hN i j (not_lt.1 hij)]
+  rw [eq_det_neg_submatrix_of_vecMul_eq_single (1 - N) hdet (q := q)]
+  · congr 1
+    ext i j
+    simp
+  · rw [vecMul_sub, vecMul_one]
+    nth_rw 1 [hq]
+    abel
+
+end BranchingProgramDeterminant
+
+end Matrix
 
 open Finset
 
@@ -103,10 +160,9 @@ private theorem pathSum_succ (w : ℕ → α → R) (k : ℕ) (T : Finset α) :
   rw [sum_filter, ← (Fin.snocEquiv fun _ => α).sum_comp, Fintype.sum_prod_type]
   simp only [Fin.snocEquiv_apply, snoc_injective_and_image_eq_iff, Fin.prod_univ_castSucc,
     Fin.snoc_castSucc, Fin.snoc_last, Fin.val_castSucc, Fin.val_last]
-  rw [← sum_filter_add_sum_filter_not univ (· ∈ T),
-    sum_eq_zero (s := univ.filter (· ∉ T)) fun j hj => sum_eq_zero fun _ _ =>
-      by simp [(mem_filter.mp hj).2],
-    add_zero, filter_mem_eq_inter, univ_inter]
+  rw [← sum_filter_of_ne (p := (· ∈ T)) (fun j _ hne => by
+    by_contra hj
+    exact hne (by simp [hj])), filter_mem_eq_inter, univ_inter]
   exact sum_congr rfl fun j hj => by simp [sum_filter, sum_mul, hj]
 
 /-- The only path of length `0` is the empty path into `∅`. -/
@@ -157,15 +213,15 @@ private theorem pathSum_univ_fin {n : ℕ} (A : Matrix (Fin n) (Fin n) R) :
     pathSum (weight A) n univ = A.permanent := by
   rw [← permanent_transpose]
   unfold pathSum permanent
-  symm
-  refine sum_bij' (s := (univ : Finset (Equiv.Perm (Fin n))))
-    (t := univ.filter fun f : Fin n → Fin n => Function.Injective f ∧ univ.image f = univ)
-    (fun σ _ => (σ : Fin n → Fin n))
-    (fun f hf => Equiv.ofBijective f (Finite.injective_iff_bijective.1 (mem_filter.1 hf).2.1))
-    (fun σ _ => mem_filter.2 ⟨mem_univ _, σ.injective, image_univ_equiv σ⟩)
-    (fun _ _ => mem_univ _) (fun σ _ => Equiv.ext fun _ => rfl) (fun f hf => rfl) ?_
-  intro σ _
-  simp [weight]
+  have hmem (f : Fin n → Fin n) : f ∈ univ.filter
+      (fun f => Function.Injective f ∧ univ.image f = univ) ↔ Function.Bijective f := by
+    simp only [mem_filter, mem_univ, true_and]
+    exact ⟨fun h => Finite.injective_iff_bijective.mp h.1,
+      fun h => ⟨h.1, image_univ_of_surjective h.2⟩⟩
+  rw [sum_subtype _ hmem (fun f => ∏ i : Fin n, weight A i (f i))]
+  refine Fintype.sum_equiv Equiv.bijectiveEquiv _ _ fun f => ?_
+  simp only [weight, Fin.isLt, dite_true, transpose_apply]
+  rfl
 
 /-- The colex order on `Finset (Fin n)` is finite. -/
 private local instance instFintypeColex (n : ℕ) : Fintype (Colex (Finset (Fin n))) :=

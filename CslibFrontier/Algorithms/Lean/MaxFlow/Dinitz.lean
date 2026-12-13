@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.MaxFlow.LevelGraph
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Dinitz's Blocking-Flow Maximum-Flow Algorithm
@@ -101,7 +102,7 @@ theorem exists_saturated_augmentByBottleneck_of_slackNet (hst : L.s ≠ L.t) {g 
     ∃ e : V × V, g e.1 e.2 < L.cap e.1 e.2 ∧
       L.cap e.1 e.2 ≤ g.augmentByBottleneck p (isAugmentingPath_of_slackNet hp) e.1 e.2 := by
   have hp' := isAugmentingPath_of_slackNet hp
-  have hne : pathArcs p ≠ [] := pathArcs_ne_nil_of_head?_ne_getLast? hst hp'.head? hp'.getLast?
+  have hne := List.consecutivePairs_ne_nil_of_head?_ne_getLast? hst hp'.head? hp'.getLast?
   obtain ⟨e, he, heq⟩ := g.exists_mem_pathArcs_resCap_eq_bottleneck hne
   have hres := g.resCap_augment hp'.nodup hp'.head? hp'.getLast? (g.bottleneck p)
     (fun _ he => g.bottleneck_le_resCap he) e.1 e.2
@@ -143,10 +144,8 @@ theorem card_unsatArcs_zero_levelNet_le (f : N.Flow) (d : V → ℕ) :
     obtain ⟨⟨u, v⟩, hx, rfl⟩ := Finset.mem_image.mp he'
     exact (Nat.lt_succ_of_lt (Nat.lt_succ_self (d v))).ne
       (((hmem (u, v)).mp hx).1.trans (congrArg (· + 1) ((hmem (v, u)).mp he).1))
-  have hcard := (Finset.card_union_of_disjoint hdisj).symm.trans_le
-    ((Finset.card_le_card (Finset.union_subset hA hB)).trans N.card_symArcs_le_two_mul_posArcs)
-  rw [Finset.card_image_of_injective _ Prod.swap_injective] at hcard
-  omega
+  finset_card [Finset.card_image_of_injective A Prod.swap_injective,
+    N.card_symArcs_le_two_mul_posArcs]
 
 end Flow
 

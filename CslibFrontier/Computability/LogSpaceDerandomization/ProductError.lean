@@ -70,7 +70,8 @@ theorem abs_sum_mul_sub_mul_le {α : Type*} (T : Finset α)
   exact add_le_add (mul_le_mul_of_nonneg_right (ha z hz) (abs_nonneg _))
     (mul_le_mul_of_nonneg_left (hb' z hz) (abs_nonneg _))
 
-private theorem root_mul_sub_pow_le {s : ℕ} (hs : s ≠ 0) {a a' b b' : ℝ}
+/-- The difference of the roots of two products, from those of the factors. -/
+theorem root_mul_sub_pow_le {s : ℕ} (hs : s ≠ 0) {a a' b b' : ℝ}
     (ha : 0 ≤ a) (ha' : 0 ≤ a') (hb : 0 ≤ b) (hb' : 0 ≤ b') :
     |(a * b) ^ (s⁻¹ : ℝ) - (a' * b') ^ (s⁻¹ : ℝ)| ^ s ≤
       2 ^ (s - 1) * (b * |a ^ (s⁻¹ : ℝ) - a' ^ (s⁻¹ : ℝ)| ^ s +
@@ -244,7 +245,7 @@ theorem correctionAtom_denseAtom_rootDistPow_le
     (hKc : 0 < Kc) (hIQ : ∀ v r, Q v ≠ 0 → ρF r ≠ 0 → I v r = 1)
     {gF : ℝ} (hgF : gF ≤ 1) (hτclose : ∀ r, gF ≤ r → τ r = 0)
     (hYt : ∀ t y, Yt t y → Y t y) (hKB : 0 < KB)
-    {eB gB : ℝ} (heB : 0 ≤ eB) (hkzero : ∀ v, v ≤ eB → k v = 0)
+    {eB gB : ℝ} (hkzero : ∀ v, v ≤ eB → k v = 0)
     (hgB : gB ≤ eB) (hρBclose : ∀ r, gB ≤ r → ρB r = 0) :
     let F := fun σ => correctionAtom I τ KF Kc f (G σ) X Z Zt Q hF ρF (g σ) (drawF σ)
     let F' := fun σ => correctionAtom I τ KF Kc f (G' σ) X Z Zt Q hF ρF (g' σ) (drawF σ)
@@ -268,7 +269,7 @@ theorem correctionAtom_denseAtom_rootDistPow_le
     (by positivity) (by positivity) ?_ ?_
     (fun σ z _ => (card_le_card (filter_subset_filter _ (subset_univ _))).trans
       (card_filter_denseAtom_ne_zero_lt (h := hB) (a := b) (G := H σ)
-        hYt hKB heB hkzero hgB hρBclose (drawB σ) z).le)
+        hYt hKB hkzero hgB hρBclose (drawB σ) z).le)
     (fun σ z _ => (card_filter_correctionAtom_col_ne_zero_lt hKc hIQ hgF hτclose (drawF σ) z).le)
   · intro σ x z
     calc

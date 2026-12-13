@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.Schoening.Counter
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -108,9 +110,8 @@ theorem ofDigits_ceilStep {d : ℕ} (hd : 0 < d) (ds : List ℕ) :
 
 theorem ofDigits_mulStep_iterate (a m : ℕ) (ds : List ℕ) :
     Nat.ofDigits 2 ((mulStep a)^[m] ds) = Nat.ofDigits 2 ds * a ^ m := by
-  induction m with
-  | zero => simp
-  | succ m ih => rw [Function.iterate_succ_apply', ofDigits_mulStep, ih, pow_succ, Nat.mul_assoc]
+  have h : Function.Semiconj (Nat.ofDigits 2) (mulStep a) (· * a) := ofDigits_mulStep a
+  simpa only [mul_right_iterate_apply] using h.iterate_right m ds
 
 theorem ofDigits_ceilStep_iterate {d : ℕ} (hd : 0 < d) (m : ℕ) (ds : List ℕ) :
     Nat.ofDigits 2 ((ceilStep d)^[m] ds) = (Nat.ofDigits 2 ds + d ^ m - 1) / d ^ m := by
@@ -125,9 +126,8 @@ theorem schoeningTrials_eq {k : ℕ} (hk : 3 ≤ k) (n c : ℕ) :
     schoeningTrials k n c =
       ((3 * n + 1) * (2 * (k - 1)) ^ n * k ^ (k - 3) + k ^ n * (k - 1) ^ (k - 3) - 1) /
         (k ^ n * (k - 1) ^ (k - 3)) * c := by
-  have hk3 : (3 : ℝ) ≤ k := by exact_mod_cast hk
-  have hk0 : (k : ℝ) ≠ 0 := by linarith
-  have hk1 : (k : ℝ) - 1 ≠ 0 := by linarith
+  have hk0 : (k : ℝ) ≠ 0 := by cast_linarith only [hk]
+  have hk1 : (k : ℝ) - 1 ≠ 0 := by cast_linarith only [hk]
   have hden : 0 < k ^ n * (k - 1) ^ (k - 3) :=
     Nat.mul_pos (by positivity) (pow_pos (by omega : 0 < k - 1) _)
   rw [schoeningTrials, ← natCeil_natCast_div hden]
@@ -188,14 +188,11 @@ theorem length_iterate_le {F : List ℕ → List ℕ} {D : ℕ}
 
 /-- Iterating a step that does not shorten the list. -/
 theorem length_iterate_mono {F : List ℕ → List ℕ} (hF : ∀ ds, ds.length ≤ (F ds).length)
-    {i j : ℕ} (hij : i ≤ j) (ds : List ℕ) : (F^[i] ds).length ≤ (F^[j] ds).length := by
-  induction j with
-  | zero => rw [Nat.le_zero.mp hij]
-  | succ j ih =>
-    rcases Nat.lt_or_ge i (j + 1) with h | h
-    · rw [Function.iterate_succ_apply']
-      exact (ih (by omega)).trans (hF _)
-    · rw [Nat.le_antisymm hij h]
+    {i j : ℕ} (hij : i ≤ j) (ds : List ℕ) : (F^[i] ds).length ≤ (F^[j] ds).length :=
+  (monotone_nat_of_le_succ fun n => by
+    change (F^[n] ds).length ≤ (F^[n + 1] ds).length
+    rw [Function.iterate_succ_apply']
+    exact hF _) hij
 
 /-- The digits of the numerator are binary, and there are at most
 `(1 + n + (k - 3)) D` of them, with `D` the number of digits of `3 n + 2 k`. -/
@@ -271,28 +268,22 @@ theorem length_stages_le (k n c : ℕ) :
 /-- `(k / (k - 1)) ^ (k - 3) ≤ 3` for `k ≥ 3`: the constant factor of the trial count. -/
 theorem div_sub_one_pow_le_three {k : ℕ} (hk : 3 ≤ k) :
     ((k : ℝ) / ((k : ℝ) - 1)) ^ (k - 3) ≤ 3 := by
-  have hk3 : (3 : ℝ) ≤ k := by exact_mod_cast hk
-  have hk1 : (0 : ℝ) < (k : ℝ) - 1 := by linarith
-  have h1 : (k : ℝ) / ((k : ℝ) - 1) = 1 / ((k : ℝ) - 1) + 1 := by field_simp; ring
+  have hk1 : (0 : ℝ) < (k : ℝ) - 1 := by cast_linarith only [hk]
   have hcast : ((k - 3 : ℕ) : ℝ) = (k : ℝ) - 3 := by rw [Nat.cast_sub hk]; norm_num
-  calc ((k : ℝ) / ((k : ℝ) - 1)) ^ (k - 3) ≤ Real.exp (1 / ((k : ℝ) - 1)) ^ (k - 3) := by
-        rw [h1]
-        exact pow_le_pow_left₀ (by positivity) (Real.add_one_le_exp _) _
-    _ = Real.exp ((k - 3 : ℕ) * (1 / ((k : ℝ) - 1))) := by rw [Real.exp_nat_mul]
-    _ ≤ Real.exp 1 := by
-        rw [Real.exp_le_exp, hcast, ← mul_div_assoc, mul_one, div_le_one hk1]
-        linarith
-    _ ≤ 3 := Real.exp_one_lt_three.le
+  rw [show (k : ℝ) / ((k : ℝ) - 1) = 1 + 1 / ((k : ℝ) - 1) by field_simp; ring]
+  refine (Real.one_add_pow_le_exp (by positivity) (k - 3)).trans
+    ((Real.exp_le_exp.mpr ?_).trans Real.exp_one_lt_three.le)
+  rw [hcast, ← mul_div_assoc, mul_one, div_le_one hk1]
+  linarith
 
 /-- **The size of the trial count**: at most `(9 n + 4) (2 (k - 1) / k) ^ n c`. -/
 theorem schoeningTrials_le {k : ℕ} (hk : 3 ≤ k) (n c : ℕ) :
     (schoeningTrials k n c : ℝ) ≤ (9 * n + 4) * (2 * ((k : ℝ) - 1) / k) ^ n * c := by
-  have hk3 : (3 : ℝ) ≤ k := by exact_mod_cast hk
-  have hr : 1 ≤ 2 * ((k : ℝ) - 1) / k := (le_div_iff₀ (by linarith)).mpr (by linarith)
+  have hr : 1 ≤ 2 * ((k : ℝ) - 1) / k := (le_div_iff₀ (by cast_linarith)).mpr (by cast_linarith)
   have hrn : 1 ≤ (2 * ((k : ℝ) - 1) / k) ^ n := one_le_pow₀ hr
   have hq := div_sub_one_pow_le_three hk
   have hq0 : 0 ≤ ((k : ℝ) / ((k : ℝ) - 1)) ^ (k - 3) :=
-    pow_nonneg (div_nonneg (by positivity) (by linarith)) _
+    pow_nonneg (div_nonneg (by positivity) (by cast_linarith)) _
   set A := (3 * n + 1 : ℝ) * (2 * ((k : ℝ) - 1) / k) ^ n * ((k : ℝ) / ((k : ℝ) - 1)) ^ (k - 3)
   have hA : A ≤ 3 * (3 * n + 1) * (2 * ((k : ℝ) - 1) / k) ^ n := by
     linarith [mul_le_mul_of_nonneg_left hq

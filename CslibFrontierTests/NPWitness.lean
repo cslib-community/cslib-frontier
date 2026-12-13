@@ -11,15 +11,9 @@ import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
 import CslibFrontier.Computability.Complexity.Problems.VertexCover
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Computability.Complexity.Classes.NP.TruthTable
 
-/-!
-# NP membership from witness relations
-
-A toy witness relation through the builder with a total decoder (even numbers, witnessed by their
-halves), a toy subset problem through the subset builder (lists with `k` distinct entries),
-malformed and boundary certificates, the verifier of `VertexCover` as a subset verifier, unary
-blocks, and closure under reductions.
--/
+/-! # NP witness, inner-quantifier, and truth-table tests -/
 
 namespace CslibFrontierTests.NPWitness
 
@@ -34,13 +28,14 @@ theorem isHalf_iff (n m : ℕ) : isHalf (n, m) = true ↔ m + m = n := by
   simp [isHalf]
 
 theorem computableInPolyTime_isHalf :
-    ComputableInPolyTime isHalf (encPair encUnary encUnary) encBool := by
+    ComputableInPolyTime isHalf (encProd encUnary encUnary) encBool := by
   unfold isHalf
   fun_prop
 
 /-- Even numbers in unary are verified by framed unary halves, padded to length `2 * n + 1`. -/
-theorem isVerifier_even : IsVerifier encUnary (2 * Polynomial.X + 1)
-    (witnessVerifier Decoder.unary isHalf) {n | ∃ m, m + m = n} :=
+theorem isVerifier_even : ∀ a, a ∈ {n | ∃ m, m + m = n} ↔
+    ∃ w : List Bool, w.length = (2 * Polynomial.X + 1).eval (encUnary a).length ∧
+    (witnessVerifier Decoder.unary isHalf) (a, w) = true :=
   isVerifier_witnessVerifier Decoder.unary isHalf_iff fun _ m h => ⟨m, h, by simp; omega⟩
 
 example : {n | ∃ m, m + m = n} ∈ NP encUnary :=
@@ -56,9 +51,10 @@ example : encUnary '' {n | ∃ m, m + m = n} ∈ NP encBits :=
 -- In: the framed witness `2` for `4`, padded to the certificate length `2 * 4 + 1`; bits after
 -- the framed witness are ignored.
 example :
-    (frame (encUnary 2) ++ List.replicate 4 false).length = 2 * 4 + 1 ∧
-    witnessVerifier Decoder.unary isHalf (4, frame (encUnary 2) ++ List.replicate 4 false) = true ∧
-    witnessVerifier Decoder.unary isHalf (4, frame (encUnary 2) ++ [true, true, false, true]) =
+    (delimit (encUnary 2) ++ List.replicate 4 false).length = 2 * 4 + 1 ∧
+    witnessVerifier Decoder.unary isHalf (4, delimit (encUnary 2) ++ List.replicate 4 false) =
+      true ∧
+    witnessVerifier Decoder.unary isHalf (4, delimit (encUnary 2) ++ [true, true, false, true]) =
       true :=
   ⟨rfl, rfl, rfl⟩
 
@@ -76,14 +72,14 @@ example : 3 ∉ {n | ∃ m, m + m = n} := by
 -- Malformed certificates are rejected. The unterminated frame of nine `true` bits reads as the
 -- witness `4` of `8`, but it is not a framed encoding followed by padding, so it is rejected.
 example :
-    unframe (List.replicate 9 true) = List.replicate 4 true ∧
+    undelimit (List.replicate 9 true) = List.replicate 4 true ∧
     isHalf (8, 4) = true ∧
     witnessVerifier Decoder.unary isHalf (8, List.replicate 9 true) = false :=
   ⟨rfl, rfl, rfl⟩
 
 -- In general a certificate is accepted only if it is a framed witness followed by any bits.
 example (n : ℕ) (w : List Bool) (h : witnessVerifier Decoder.unary isHalf (n, w) = true) :
-    ∃ m v, w = frame (encUnary m) ++ v ∧ m + m = n := by
+    ∃ m v, w = delimit (encUnary m) ++ v ∧ m + m = n := by
   obtain ⟨m, v, hw, hm⟩ := witnessVerifier_eq_true_iff.1 h
   exact ⟨m, v, hw, (isHalf_iff n m).1 hm⟩
 
@@ -105,17 +101,19 @@ def DistinctEntries : Set (List ℕ × ℕ) :=
 /-- Checks that the selected list has `k` entries. -/
 def hasCount (y : (List ℕ × ℕ) × List ℕ) : Bool := decide (y.2.length = y.1.2)
 
-theorem isVerifier_distinctEntries : IsVerifier (encPair (encList encNat) encNat) Polynomial.X
-    (subsetVerifier (fun x => x.1) hasCount) DistinctEntries := by
+theorem isVerifier_distinctEntries : ∀ a, a ∈ DistinctEntries ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval ((encProd (encList encNat) encNat) a).length ∧
+    (subsetVerifier (fun x => x.1) hasCount) (a, w) = true := by
   refine isVerifier_subsetVerifier (fun x => ?_) fun x l hl _ => ?_
   · have := length_le_length_encList encNat x.1
-    simp only [Polynomial.eval_X, length_encPair]
+    simp only [Polynomial.eval_X, length_encProd]
     omega
   · simp [hasCount, List.toFinset_card_of_nodup hl]
 
-example : DistinctEntries ∈ NP (encPair (encList encNat) encNat) :=
+example : DistinctEntries ∈ NP (encProd (encList encNat) encNat) :=
   mem_NP_of_subsetWitness (check := hasCount) (ComputableInPolyTime.fst _ _)
-    (by unfold hasCount; fun_prop)
+    (ComputableInPolyTime.decide_eq'
+      (ComputableInPolyTime.length_list_binary' (by polytime)) (by polytime))
     fun x l hl _ => by simp [hasCount, List.toFinset_card_of_nodup hl]
 
 -- In: the mask `[true, false, true]` selects `1` and `2`, while a repeated entry is selected only
@@ -137,7 +135,7 @@ example :
   ⟨rfl, rfl, rfl⟩
 
 -- Out: `[1, 1]` has a single distinct entry, so no certificate is accepted.
-example : ¬∃ w : List Bool, w.length = Polynomial.X.eval (encPair (encList encNat) encNat
+example : ¬∃ w : List Bool, w.length = Polynomial.X.eval (encProd (encList encNat) encNat
     ([1, 1], 2)).length ∧ subsetVerifier (fun x : List ℕ × ℕ => x.1) hasCount (([1, 1], 2), w) =
       true := by
   rw [← isVerifier_distinctEntries]
@@ -191,3 +189,66 @@ example : IndependentSet ∈ NP encIndependentSetInstance :=
   polyTimeReducible_IndependentSet_Clique.mem_NP Clique.mem_NP
 
 end CslibFrontierTests.NPWitness
+
+namespace CslibFrontierTests.NPExistsAppend
+
+open Cslib.Complexity Turing.MultiTapeTM
+
+/-! ### The inner quantifier -/
+
+-- The words whose second bit is `true` once one more bit is appended form a problem in `NP` on
+-- pairs.
+example : {y : List Bool × List Bool | ∃ v : List Bool, v.length = 1 ∧
+    (y.2 ++ v).getD 1 false = true} ∈ NP (encProd encBits encBits) := by
+  have := mem_NP_setOf_exists_append (enc := encBits) (V := fun x => x.2.getD 1 false)
+    (by fun_prop) 1
+  simpa using this
+
+-- A zero-length suffix is also supported; the verifier can ignore both words.
+example : {y : List Bool × List Bool | ∃ v : List Bool, v.length = 0 ∧
+    (fun _ : List Bool × List Bool => true) (y.1, y.2 ++ v) = true} ∈
+      NP (encProd encBits encBits) := by
+  have h := mem_NP_setOf_exists_append (enc := encBits) (V := fun _ => true)
+    (.const true) 0
+  simpa only [Polynomial.eval_zero] using h
+
+end CslibFrontierTests.NPExistsAppend
+
+namespace CslibFrontierTests.NPTruthTable
+
+open Cslib.Complexity Turing.MultiTapeTM
+
+/-! ### A reduction making two different queries -/
+
+/-- Query `0` asks about the word, every later query about its reversal. -/
+def wordOrReverse (p : List Bool × ℕ) : List Bool := if p.2 = 0 then p.1 else p.1.reverse
+
+theorem computableInPolyTime_wordOrReverse :
+    ComputableInPolyTime wordOrReverse (encProd encBits encUnary) encBits := by
+  unfold wordOrReverse
+  fun_prop
+
+/-- Asking whether both a word and its reversal lie in `B` is a two-query conjunctive
+truth-table reduction to `B`. -/
+theorem polyTimeCTTReducible_and_reverse (B : Set (List Bool)) :
+    PolyTimeCTTReducible encBits encBits {w | w ∈ B ∧ w.reverse ∈ B} B := by
+  refine ⟨fun _ => 2, wordOrReverse, ⟨by fun_prop, computableInPolyTime_wordOrReverse⟩,
+    fun w => ?_⟩
+  simp only [Set.mem_ofPred_eq, wordOrReverse]
+  constructor
+  · rintro ⟨hw, hrev⟩ i hi
+    by_cases h0 : i = 0 <;> simp [h0, hw, hrev]
+  · intro h
+    exact ⟨by simpa using h 0 (by decide), by simpa using h 1 (by decide)⟩
+
+-- NP is closed under this two-query conjunctive reduction.
+example (B : Set (List Bool)) (hB : B ∈ NP encBits) :
+    {w | w ∈ B ∧ w.reverse ∈ B} ∈ NP encBits :=
+  (polyTimeCTTReducible_and_reverse B).mem_NP hB
+
+-- The same reduction, viewed as a positive truth-table reduction.
+example (B : Set (List Bool)) (hB : B ∈ NP encBits) :
+    {w | w ∈ B ∧ w.reverse ∈ B} ∈ NP encBits :=
+  (polyTimeCTTReducible_and_reverse B).polyTimePTTReducible.mem_NP hB
+
+end CslibFrontierTests.NPTruthTable

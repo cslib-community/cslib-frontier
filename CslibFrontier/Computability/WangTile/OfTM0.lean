@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.WangTile.Basic
 public import Mathlib.Computability.TuringMachine.PostTuringMachine
-import Mathlib.Data.Fintype.EquivFin
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Data.Fintype.Sigma
 import Mathlib.Data.Fintype.Prod
@@ -368,18 +368,6 @@ private def run (M : OneMachine S Q) (input : List S) (steps : ℕ) : Config S Q
 private def Halts (M : OneMachine S Q) (input : List S) : Prop :=
   ∃ steps, (run M input steps).state = M.halt
 
-/-- A halting computation has a first halting time and is nonhalting before
-it. -/
-private theorem exists_first_halting_time {M : OneMachine S Q} {input : List S}
-    (halts : Halts M input) :
-    ∃ steps, (run M input steps).state = M.halt ∧
-      ∀ previous, previous < steps →
-        (run M input previous).state ≠ M.halt := by
-  let steps := Nat.find halts
-  refine ⟨steps, Nat.find_spec halts, ?_⟩
-  intro previous before hhalt
-  exact (Nat.not_lt_of_ge (Nat.find_min' halts hhalt)) before
-
 /-- Iterate a machine until its next step enters the absorbing halt state. -/
 private def transition (M : OneMachine S Q) (config : Config S Q) : Option (Config S Q) :=
   let next := M.nextID config
@@ -475,7 +463,7 @@ private theorem transition_eval_dom_iff_halts (M : OneMachine S Q) (input : List
     rw [run_succ]
     exact (transition_eq_none_iff M _).1 hnone
   · intro halts
-    rcases exists_first_halting_time halts with ⟨steps, hhalt, before⟩
+    rcases Nat.exists_least halts with ⟨steps, hhalt, before⟩
     refine Part.dom_iff_mem.2 ⟨run M input (steps - 1), StateTransition.mem_eval.2 ?_⟩
     cases steps with
     | zero =>
@@ -783,6 +771,7 @@ private theorem initialTile_history (M : OneMachine S Q) (input : List S) (posit
           (historyTile M input 0 position) := by
   dsimp only
   rw [initialTile]
+  dsimp only
   split_ifs with hposition
   · rfl
   · congr 1
@@ -898,6 +887,7 @@ private theorem next_initialTile_of_hMatches_mem
     (hmem : right ∈ tiles M input) :
     right = initialTile M input (position + 1) := by
   rw [initialTile] at hmatch ⊢
+  dsimp only at hmatch ⊢
   rcases (mem_tiles_iff M input right).1 hmem with
     ⟨next, hnext, rfl⟩ | rfl | ⟨history, _hhistory, rfl⟩ <;> split_ifs at hmatch with hposition
   · obtain rfl : next = position + 1 :=
@@ -1170,7 +1160,7 @@ private theorem false_of_next_halt_from_decoded_row
 private theorem not_tilesQuadrant_of_halts
     {M : OneMachine S Q} {input : List S} (halts : Halts M input) :
     ¬ TilesQuadrant ⟨tiles M input, seed M input⟩ := by
-  rcases exists_first_halting_time halts with ⟨step, hhalt, before⟩
+  rcases Nat.exists_least halts with ⟨step, hhalt, before⟩
   rintro ⟨plane, seeded, valid⟩
   by_cases hstep : step ≤ 1
   · exact false_of_run_one_halt valid seeded (run_state_eq_halt_of_le hstep hhalt)

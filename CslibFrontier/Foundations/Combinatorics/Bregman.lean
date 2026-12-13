@@ -12,7 +12,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogSum
-import CslibFrontier.Foundations.Data.Matrix.Permanent.ZeroOne
+import CslibFrontier.Foundations.Data.Matrix.Permanent
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.GroupTheory.Perm.DomMulAct
 
@@ -27,7 +27,7 @@ bipartite graphs `K_{d,d}`, that is, by block-diagonal all-ones matrices.
 A bipartite graph is a relation `R : α → β → Prop` between finite types, and its perfect matchings
 are the bijections `e : α ≃ β` with `R a (e a)` for every `a`. The permanent of a 0/1 matrix `A`
 counts the perfect matchings of `fun i j => A i j = 1` (`Matrix.permanent_eq_card_filter_of_le_one`
-in `CslibFrontier.Foundations.Data.Matrix.Permanent.ZeroOne`).
+in `CslibFrontier.Foundations.Data.Matrix.Permanent`).
 
 The proof is Schrijver's induction on `n` [Schrijver1978]: the log-sum inequality
 (`Real.sum_mul_log_div_card_le`) bounds the number of matchings through the edges at one vertex,
@@ -150,14 +150,14 @@ private theorem log_card_le_sum_bregmanWeight :
           rw [← he]; exact e.injective.ne_iff.symm
         rw [← card_attach]
         refine card_le_card_of_injOn
-          (fun e => e.1.subtypeEquiv (hiff e.1 (mem_filter.1 e.2).2)) ?_ ?_
+          (fun e => e.val.subtypeEquiv (hiff e.val (mem_filter.1 e.property).2)) ?_ ?_
         · intro e _
           simp only [coe_filter, Set.mem_ofPred_eq, mem_univ, true_and]
-          exact fun a => (memM _).1 (mem_filter.1 e.2).1 a
+          exact fun a => (memM _).1 (mem_filter.1 e.property).1 a
         · intro e _ e' _ h
           refine Subtype.ext (Equiv.ext fun a => ?_)
           by_cases ha : a = i
-          · rw [ha, (mem_filter.1 e.2).2, (mem_filter.1 e'.2).2]
+          · rw [ha, (mem_filter.1 e.property).2, (mem_filter.1 e'.property).2]
           · simpa using congrArg (fun f => (f ⟨a, ha⟩ : β)) h
       have hlog : Real.log #{e ∈ M | e i = k} ≤
           Real.log #{e : {a // a ≠ i} ≃ {b // b ≠ k} | ∀ a : {a // a ≠ i}, R a (e a)} := by

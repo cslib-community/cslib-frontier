@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Crypto.Computational.OneWayToSignature
 import CslibFrontier.Crypto.Computational.Signature
+import CslibFrontier.Crypto.Computational.WordSignature.OneTime
 
 /-!
 # Tests for digital signature schemes, Lamport's one-time signature scheme, and OWF reductions
@@ -50,7 +51,7 @@ example :
   refine isPPT_lamportInverter .id' ?_
   have hpair : ComputableInPolyTime
       (fun p : ℕ × List Bool => (List.replicate p.1 false, ([] : List Bool)))
-      (encPair encUnary encBits) (encPair encBits encBits) := by polytime
+      (encProd encUnary encBits) (encProd encBits encBits) := by polytime
   exact hpair.isPPTOn.isOraclePPTOn.isOraclePPT
 
 -- Each message bit selects the corresponding secret from its pair.
@@ -141,14 +142,14 @@ theorem not_oneTimeEUFCMA_trivialSignatureScheme :
   intro hsec
   let forger : Forger := fun n _ =>
     ProbOracleComp.sample (pure (List.replicate n false, []))
-  have hforgerBody : IsPPTOn (encPair encUnary encBits) (encPair encBits encBits)
+  have hforgerBody : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p : ℕ × List Bool => (pure (List.replicate p.1 false, []) :
         ProbComp (List Bool × List Bool))) := by
     have hpair : ComputableInPolyTime
         (fun p : ℕ × List Bool => (List.replicate p.1 false, ([] : List Bool)))
-        (encPair encUnary encBits) (encPair encBits encBits) := by polytime
+        (encProd encUnary encBits) (encProd encBits encBits) := by polytime
     exact hpair.isPPTOn
-  have hforger : IsOraclePPT (encPair encBits encBits) forger :=
+  have hforger : IsOraclePPT (encProd encBits encBits) forger :=
     hforgerBody.isOraclePPTOn.isOraclePPT
   have hneg := hsec.negligible forger hforger
   have heval (n : ℕ) :
@@ -162,5 +163,37 @@ theorem not_oneTimeEUFCMA_trivialSignatureScheme :
 theorem not_eufCMA_trivialSignatureScheme :
     ¬ trivialSignatureScheme.EUFCMA :=
   fun h => not_oneTimeEUFCMA_trivialSignatureScheme h.oneTimeEUFCMA
+
+/-- Trivial always-accepting `WordSignatureScheme` used to witness non-vacuity of
+`WordSignatureScheme.OneTimeSUFCMA`. -/
+def trivialOTS : WordSignatureScheme where
+  keyGen _ := pure ([], [])
+  sign _ _ := pure []
+  verify _ _ _ := true
+  keyGen_ppt := by ppt
+  sign_ppt := by ppt
+  verify_polyTime := by polytime
+  verify_sign := fun _ _ _ _ _ _ _ => rfl
+
+/-- Non-vacuity witness for `WordSignatureScheme.OneTimeSUFCMA`: the always-accepting word
+signature scheme `trivialOTS` fails `OneTimeSUFCMA` against a zero-query PPT forger outputting
+`([], [])` (forgery probability `1` at every security parameter). -/
+theorem not_oneTimeSUFCMA_trivialOTS : ¬ trivialOTS.OneTimeSUFCMA := by
+  intro h
+  let zeroQueryForger : Forger := fun _ _ => pure ([], [])
+  have hforger : IsOraclePPT (encProd encBits encBits) zeroQueryForger := by
+    have hpair : ComputableInPolyTime
+        (fun _ : ℕ × List Bool => (([] : List Bool), ([] : List Bool)))
+        (encProd encUnary encBits) (encProd encBits encBits) := by polytime
+    exact hpair.isPPTOn.isOraclePPTOn.isOraclePPT
+  have hneg := h.negligible zeroQueryForger hforger
+  have hval : (fun n => Game.succProbability (ProbComp.eval (trivialOTS.sufOneTimeGame
+      zeroQueryForger n))) = fun _ => 1 := funext fun n => by
+    have heval : ProbComp.eval (trivialOTS.sufOneTimeGame zeroQueryForger n) = PMF.pure true := by
+      simp [WordSignatureScheme.sufOneTimeGame, trivialOTS, zeroQueryForger,
+        OracleComp.interpret_pure, StateT.run_pure, ProbComp.eval_pure]
+    simp [heval, Game.succProbability]
+  rw [hval] at hneg
+  exact not_negligible_const one_ne_zero hneg
 
 end CslibFrontierTests.Crypto.Signature

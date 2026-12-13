@@ -14,11 +14,9 @@ import CslibFrontier.Computability.Circuit.Frontier.Layouts.Support
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.Nat.Card
 import CslibFrontier.Foundations.Data.Nat.IntermediateValue
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Order.Prod.Lex.Basic
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 import CslibFrontier.Tactic.LRATTauto
 
 /-!
@@ -73,8 +71,8 @@ structure U2PairData (c : Circuit σ m_in m_out) (I : Interpretation σ Bool) wh
   /-- Vertex disjointness of the matched edges `M`. -/
   hM : Q.quotient.IsMatching M
   /-- Cleanliness (`COPY` or `U₂` gate) of both endpoint blocks of every edge in `M`. -/
-  hclean : ∀ e ∈ M, CleanBlock3 I {v | v ∈ (Q.quotient.src e).1} ∧
-    CleanBlock3 I {v | v ∈ (Q.quotient.tgt e).1}
+  hclean : ∀ e ∈ M, CleanBlock3 I {v | v ∈ (Q.quotient.src e).val} ∧
+    CleanBlock3 I {v | v ∈ (Q.quotient.tgt e).val}
   /-- Real score function on external quotient wires orienting each clean pair's outer wires. -/
   score : Q.external → ℝ
   /-- Linear layout of singletons and equal-key clean pairs of `Q.quotient`. -/
@@ -92,117 +90,80 @@ private theorem isMatching_eqPairs : D.Q.quotient.IsMatching D.eqPairs :=
   fun _ h₁ _ h₂ hne => D.hM h₁.1 h₂.1 hne
 
 private def pairVerts (e : D.eqPairs) : Set (Vertex c) :=
-  {v | v ∈ (D.Q.quotient.src e.1).1} ∪ {v | v ∈ (D.Q.quotient.tgt e.1).1}
+  {v | v ∈ (D.Q.quotient.src e.val).val} ∪ {v | v ∈ (D.Q.quotient.tgt e.val).val}
 
 private theorem mem_pairVerts_iff (e : D.eqPairs) (v : Vertex c) :
     v ∈ D.pairVerts e ↔
-      D.Q.blockOf v = D.Q.quotient.src e.1 ∨ D.Q.blockOf v = D.Q.quotient.tgt e.1 := by
+      D.Q.blockOf v = D.Q.quotient.src e.val ∨ D.Q.blockOf v = D.Q.quotient.tgt e.val := by
   simp only [pairVerts, mem_union, mem_ofPred_eq, D.Q.mem_iff_blockOf_eq]
 
 private theorem isCleanVertex_of_mem_pairVerts (e : D.eqPairs) {v : Vertex c}
     (hv : v ∈ D.pairVerts e) : IsCleanVertex v := by
   rcases hv with hv₁ | hv₂
-  · exact (D.hclean e.1 e.2.1).1.1 v hv₁
-  · exact (D.hclean e.1 e.2.1).2.1 v hv₂
+  · exact (D.hclean e.val e.property.1).1.1 v hv₁
+  · exact (D.hclean e.val e.property.1).2.1 v hv₂
 
 private theorem disjoint_pairVerts {e₁ e₂ : D.eqPairs} (hne : e₁ ≠ e₂) :
     Disjoint (D.pairVerts e₁) (D.pairVerts e₂) := by
   refine disjoint_left.mpr fun v hv₁ hv₂ => ?_
-  have hne_val : e₁.1 ≠ e₂.1 := fun h => hne (Subtype.ext h)
-  exact disjoint_left.mp (D.isMatching_eqPairs e₁.2 e₂.2 hne_val)
+  have hne_val : e₁.val ≠ e₂.val := fun h => hne (Subtype.ext h)
+  exact disjoint_left.mp (D.isMatching_eqPairs e₁.property e₂.property hne_val)
     ((D.mem_pairVerts_iff e₁ v).mp hv₁) ((D.mem_pairVerts_iff e₂ v).mp hv₂)
 
 private noncomputable def pinA (e : D.eqPairs) : D.Q.external :=
-  D.Q.quotient.outerLow D.score (D.Q.quotient.src e.1) e.1
+  D.Q.quotient.outerLow D.score (D.Q.quotient.src e.val) e.val
 
 private noncomputable def pinB (e : D.eqPairs) : D.Q.external :=
-  D.Q.quotient.outerHigh D.score (D.Q.quotient.src e.1) e.1
+  D.Q.quotient.outerHigh D.score (D.Q.quotient.src e.val) e.val
 
 private noncomputable def pinC (e : D.eqPairs) : D.Q.external :=
-  D.Q.quotient.outerLow D.score (D.Q.quotient.tgt e.1) e.1
+  D.Q.quotient.outerLow D.score (D.Q.quotient.tgt e.val) e.val
 
 private noncomputable def pinD (e : D.eqPairs) : D.Q.external :=
-  D.Q.quotient.outerHigh D.score (D.Q.quotient.tgt e.1) e.1
+  D.Q.quotient.outerHigh D.score (D.Q.quotient.tgt e.val) e.val
 
 private theorem block_edgeCut_sdiff (hM_ne : D.M.Nonempty) (B : D.Q.blocks) (f : D.Q.external)
     (hf : f ∈ D.Q.quotient.incidenceSet B) :
-    (D.Q.quotient.outerLow D.score B f).1 ≠ (D.Q.quotient.outerHigh D.score B f).1 ∧
-      (graph c).edgeCut {v | v ∈ B.1} \ {f.1} =
-        {(D.Q.quotient.outerLow D.score B f).1, (D.Q.quotient.outerHigh D.score B f).1} := by
+    (D.Q.quotient.outerLow D.score B f).val ≠ (D.Q.quotient.outerHigh D.score B f).val ∧
+      (graph c).edgeCut {v | v ∈ B.val} \ {f.val} =
+        {(D.Q.quotient.outerLow D.score B f).val, (D.Q.quotient.outerHigh D.score B f).val} := by
   have := Fintype.ofFinite (Edge c)
   have hspec := Multigraph.outerLow_outerHigh_spec (D.h3 hM_ne) D.score hf
   refine ⟨fun h => hspec.1 (Subtype.ext h), ?_⟩
-  have hpre : D.Q.blockOf ⁻¹' ({B} : Set D.Q.blocks) = {v | v ∈ B.1} := by
-    ext v; simp [D.Q.mem_iff_blockOf_eq]
-  have hcut : (graph c).edgeCut {v | v ∈ B.1} =
-      Subtype.val '' D.Q.quotient.incidenceSet B := by
-    rw [← hpre, ← Multigraph.edgeCut_singleton _ D.Q.quotient_loopless]
-    ext g
-    simp only [Multigraph.mem_edgeCut, mem_preimage, mem_singleton_iff, mem_image,
-      Subtype.exists, exists_and_right, exists_eq_right, Multigraph.Compression.quotient_src,
-      Multigraph.Compression.quotient_tgt]
-    exact ⟨fun h => ⟨fun heq => h (by rw [heq]), h⟩, fun ⟨_, h⟩ => h⟩
-  rw [hcut]
-  ext g
-  simp only [mem_sdiff, mem_image, mem_singleton_iff, mem_insert_iff]
-  constructor
-  · rintro ⟨⟨x, hx, rfl⟩, hne⟩
-    have hx' : x ∈ D.Q.quotient.incidenceSet B \ {f} := ⟨hx, fun h => hne (congrArg Subtype.val h)⟩
-    rw [hspec.2.1] at hx'
-    rcases hx' with rfl | rfl
-    · exact Or.inl rfl
-    · exact Or.inr rfl
-  · rintro (rfl | rfl)
-    · have hm : D.Q.quotient.outerLow D.score B f ∈ D.Q.quotient.incidenceSet B \ {f} := by
-        rw [hspec.2.1]; simp
-      exact ⟨⟨_, hm.1, rfl⟩, fun h => hm.2 (Subtype.ext h)⟩
-    · have hm : D.Q.quotient.outerHigh D.score B f ∈ D.Q.quotient.incidenceSet B \ {f} := by
-        rw [hspec.2.1]; simp
-      exact ⟨⟨_, hm.1, rfl⟩, fun h => hm.2 (Subtype.ext h)⟩
+  rw [D.Q.edgeCut_block,
+    ← Set.image_singleton (f := Subtype.val) (a := f),
+    ← Set.image_sdiff Subtype.val_injective, hspec.2.1, Set.image_insert_eq, Set.image_singleton]
 
 private theorem edgeCut_src_inter_tgt (e : D.eqPairs) :
-    (graph c).edgeCut {v | v ∈ (D.Q.quotient.src e.1).1} ∩
-      (graph c).edgeCut {v | v ∈ (D.Q.quotient.tgt e.1).1} = {e.1.1} := by
-  have := Fintype.ofFinite (Edge c)
+    (graph c).edgeCut {v | v ∈ (D.Q.quotient.src e.val).val} ∩
+      (graph c).edgeCut {v | v ∈ (D.Q.quotient.tgt e.val).val} = {e.val.val} := by
   have hinj := D.hsat.injective_ends_quotient
-  set B₁ := D.Q.quotient.src e.1
-  set B₂ := D.Q.quotient.tgt e.1
-  have hneB : B₁ ≠ B₂ := D.Q.quotient_loopless e.1
-  ext g
-  simp only [mem_inter_iff, mem_singleton_iff]
-  constructor
-  · rintro ⟨hg₁, hg₂⟩
-    rw [D.Q.mem_edgeCut_block] at hg₁ hg₂
-    have hext : g ∈ D.Q.external := fun heq => hg₁ (by rw [heq])
-    let gx : D.Q.external := ⟨g, hext⟩
-    suffices gx = e.1 from congrArg Subtype.val this
-    apply hinj
-    simp only [Multigraph.ends, Multigraph.Compression.quotient_src,
-      Multigraph.Compression.quotient_tgt, Sym2.eq_iff]
-    change (D.Q.blockOf (src g) = B₁ ∧ D.Q.blockOf (tgt g) = B₂) ∨
-      (D.Q.blockOf (src g) = B₂ ∧ D.Q.blockOf (tgt g) = B₁)
-    by_cases hs₁ : D.Q.blockOf (src g) = B₁
-    · have ht_ne₁ : D.Q.blockOf (tgt g) ≠ B₁ := fun h => hg₁ (iff_of_true hs₁ h)
-      by_cases hs₂ : D.Q.blockOf (src g) = B₂
-      · exact (hneB (hs₁.symm.trans hs₂)).elim
-      · have ht₂ : D.Q.blockOf (tgt g) = B₂ := by_contra fun hn => hg₂ (iff_of_false hs₂ hn)
-        exact Or.inl ⟨hs₁, ht₂⟩
-    · have ht₁ : D.Q.blockOf (tgt g) = B₁ := by_contra fun hn => hg₁ (iff_of_false hs₁ hn)
-      have ht_ne₂ : D.Q.blockOf (tgt g) ≠ B₂ := fun h => hneB (ht₁.symm.trans h)
-      have hs₂ : D.Q.blockOf (src g) = B₂ := by_contra fun hn => hg₂ (iff_of_false hn ht_ne₂)
-      exact Or.inr ⟨hs₂, ht₁⟩
-  · rintro rfl
-    rw [D.Q.mem_edgeCut_block, D.Q.mem_edgeCut_block]
-    exact ⟨fun h => hneB (h.mp rfl).symm, fun h => hneB (h.mpr rfl)⟩
+  have hne := D.Q.quotient_loopless e.val
+  have hquot : D.Q.quotient.incidenceSet (D.Q.quotient.src e.val) ∩
+      D.Q.quotient.incidenceSet (D.Q.quotient.tgt e.val) = {e.val} := by
+    ext f
+    simp only [mem_inter_iff, Multigraph.mem_incidenceSet, mem_singleton_iff]
+    constructor
+    · intro hf
+      apply hinj
+      simp only [Multigraph.ends, Sym2.eq_iff]
+      grind
+    · rintro rfl
+      exact ⟨Or.inl rfl, Or.inr rfl⟩
+  rw [D.Q.edgeCut_block, D.Q.edgeCut_block, ← Set.image_inter Subtype.val_injective, hquot,
+    Set.image_singleton]
 
 private theorem edgeCut_pairVerts (e : D.eqPairs) :
     (graph c).edgeCut (D.pairVerts e) =
-      {(D.pinA e).1, (D.pinB e).1, (D.pinC e).1, (D.pinD e).1} := by
-  have hd : Disjoint {v | v ∈ (D.Q.quotient.src e.1).1} {v | v ∈ (D.Q.quotient.tgt e.1).1} :=
-    D.Q.disjoint_of_ne (D.Q.quotient_loopless e.1)
+      {(D.pinA e).val, (D.pinB e).val, (D.pinC e).val, (D.pinD e).val} := by
+  have hd : Disjoint {v | v ∈ (D.Q.quotient.src e.val).val}
+      {v | v ∈ (D.Q.quotient.tgt e.val).val} :=
+    D.Q.disjoint_of_ne (D.Q.quotient_loopless e.val)
   obtain ⟨hc_u, _⟩ := edgeCut_union_of_inter_singleton hd (D.edgeCut_src_inter_tgt e)
-  have hs₁ := (D.block_edgeCut_sdiff ⟨e.1, e.2.1⟩ (D.Q.quotient.src e.1) e.1 (Or.inl rfl)).2
-  have hs₂ := (D.block_edgeCut_sdiff ⟨e.1, e.2.1⟩ (D.Q.quotient.tgt e.1) e.1 (Or.inr rfl)).2
+  have hs₁ :=
+    (D.block_edgeCut_sdiff ⟨e.val, e.property.1⟩ (D.Q.quotient.src e.val) e.val (Or.inl rfl)).2
+  have hs₂ :=
+    (D.block_edgeCut_sdiff ⟨e.val, e.property.1⟩ (D.Q.quotient.tgt e.val) e.val (Or.inr rfl)).2
   dsimp only [pairVerts, pinA, pinB, pinC, pinD]
   rw [hc_u, hs₁, hs₂]
   ext g
@@ -212,37 +173,37 @@ private theorem edgeCut_pairVerts (e : D.eqPairs) :
 private theorem exists_rect_cover (e : D.eqPairs) :
     ∃ (row col : Fin 3 → Bool × Bool → Bool),
       (∀ α, GateSatisfies I (D.pairVerts e) α →
-        ∃! r : Fin 3, (row r (α (D.pinB e).1, α (D.pinD e).1) &&
-          col r (α (D.pinA e).1, α (D.pinC e).1)) = true) ∧
+        ∃! r : Fin 3, (row r (α (D.pinB e).val, α (D.pinD e).val) &&
+          col r (α (D.pinA e).val, α (D.pinC e).val)) = true) ∧
       (∀ (r : Fin 3) (α : Edge c → Bool),
-        (row r (α (D.pinB e).1, α (D.pinD e).1) &&
-          col r (α (D.pinA e).1, α (D.pinC e).1)) = true →
+        (row r (α (D.pinB e).val, α (D.pinD e).val) &&
+          col r (α (D.pinA e).val, α (D.pinC e).val)) = true →
         ∃ β, EqOn β α (internalEdges c (D.pairVerts e))ᶜ ∧ GateSatisfies I (D.pairVerts e) β) := by
-  set B₁ := D.Q.quotient.src e.1
-  set B₂ := D.Q.quotient.tgt e.1
-  have hd : Disjoint {v | v ∈ B₁.1} {v | v ∈ B₂.1} :=
-    D.Q.disjoint_of_ne (D.Q.quotient_loopless e.1)
+  set B₁ := D.Q.quotient.src e.val
+  set B₂ := D.Q.quotient.tgt e.val
+  have hd : Disjoint {v | v ∈ B₁.val} {v | v ∈ B₂.val} :=
+    D.Q.disjoint_of_ne (D.Q.quotient_loopless e.val)
   have hint := D.edgeCut_src_inter_tgt e
-  have he_cut₁ : e.1.1 ∈ (graph c).edgeCut {v | v ∈ B₁.1} := (hint.symm ▸ mem_singleton _).1
-  have he_cut₂ : e.1.1 ∈ (graph c).edgeCut {v | v ∈ B₂.1} := (hint.symm ▸ mem_singleton _).2
-  obtain ⟨hne₁, hs₁⟩ := D.block_edgeCut_sdiff ⟨e.1, e.2.1⟩ B₁ e.1 (Or.inl rfl)
-  obtain ⟨hne₂, hs₂⟩ := D.block_edgeCut_sdiff ⟨e.1, e.2.1⟩ B₂ e.1 (Or.inr rfl)
-  obtain ⟨hb₁, hb₂⟩ := D.hclean e.1 e.2.1
+  have he_cut₁ : e.val.val ∈ (graph c).edgeCut {v | v ∈ B₁.val} := (hint.symm ▸ mem_singleton _).1
+  have he_cut₂ : e.val.val ∈ (graph c).edgeCut {v | v ∈ B₂.val} := (hint.symm ▸ mem_singleton _).2
+  obtain ⟨hne₁, hs₁⟩ := D.block_edgeCut_sdiff ⟨e.val, e.property.1⟩ B₁ e.val (Or.inl rfl)
+  obtain ⟨hne₂, hs₂⟩ := D.block_edgeCut_sdiff ⟨e.val, e.property.1⟩ B₂ e.val (Or.inr rfl)
+  obtain ⟨hb₁, hb₂⟩ := D.hclean e.val e.property.1
   obtain ⟨rel₁, hU₁, hsd₁, hrl₁⟩ :=
-    (hb₁.2.2 _ _ e.1.1 hne₁ hs₁ he_cut₁).1 (D.Q.mem_blockOf (src e.1.1))
+    (hb₁.2.2 _ _ e.val.val hne₁ hs₁ he_cut₁).1 (D.Q.mem_blockOf (src e.val.val))
   obtain ⟨rel₂, hI₂, hsd₂, hrl₂⟩ :=
-    (hb₂.2.2 _ _ e.1.1 hne₂ hs₂ he_cut₂).2 (D.Q.mem_blockOf (tgt e.1.1))
+    (hb₂.2.2 _ _ e.val.val hne₂ hs₂ he_cut₂).2 (D.Q.mem_blockOf (tgt e.val.val))
   obtain ⟨row, col, hcov⟩ := hasUnambiguousRectangles_u2 hU₁ hI₂
   refine ⟨row, col, fun α hsat => ?_, fun r α hr => ?_⟩
   · have h1 := hsd₁ α fun v hv => hsat v (Or.inl hv)
     have h2 := hsd₂ α fun v hv => hsat v (Or.inr hv)
-    have hpm : pairMatrix rel₁ rel₂ (α (D.pinB e).1, α (D.pinD e).1)
-        (α (D.pinA e).1, α (D.pinC e).1) = true := by
+    have hpm : pairMatrix rel₁ rel₂ (α (D.pinB e).val, α (D.pinD e).val)
+        (α (D.pinA e).val, α (D.pinC e).val) = true := by
       dsimp only [pinA, pinB, pinC, pinD, B₁, B₂] at h1 h2 ⊢
-      rcases Bool.dichotomy (α e.1.1) with hα | hα <;> rw [hα] at h1 h2
+      rcases Bool.dichotomy (α e.val.val) with hα | hα <;> rw [hα] at h1 h2
       · simp only [pairMatrix, h1, h2, Bool.and_self, Bool.true_or]
       · simp only [pairMatrix, h1, h2, Bool.and_self, Bool.or_true]
-    have hcard := hcov (α (D.pinB e).1, α (D.pinD e).1) (α (D.pinA e).1, α (D.pinC e).1)
+    have hcard := hcov (α (D.pinB e).val, α (D.pinD e).val) (α (D.pinA e).val, α (D.pinC e).val)
     simp only [hpm, ↓reduceIte] at hcard
     obtain ⟨r₀, hr₀⟩ := Finset.card_eq_one.mp hcard
     refine ⟨r₀, ?_, fun r' hr' => ?_⟩
@@ -251,43 +212,43 @@ private theorem exists_rect_cover (e : D.eqPairs) :
     · have hm : r' ∈ ({r₀} : Finset (Fin 3)) := hr₀ ▸ Finset.mem_filter.mpr ⟨Finset.mem_univ _, hr'⟩
       exact Finset.mem_singleton.mp hm
   · classical
-    have hcard := hcov (α (D.pinB e).1, α (D.pinD e).1) (α (D.pinA e).1, α (D.pinC e).1)
+    have hcard := hcov (α (D.pinB e).val, α (D.pinD e).val) (α (D.pinA e).val, α (D.pinC e).val)
     have hpos : 0 < (Finset.univ.filter fun r' : Fin 3 =>
-        row r' (α (D.pinB e).1, α (D.pinD e).1) &&
-          col r' (α (D.pinA e).1, α (D.pinC e).1)).card :=
+        row r' (α (D.pinB e).val, α (D.pinD e).val) &&
+          col r' (α (D.pinA e).val, α (D.pinC e).val)).card :=
       Finset.card_pos.mpr ⟨r, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hr⟩⟩
-    have hpm : pairMatrix rel₁ rel₂ (α (D.pinB e).1, α (D.pinD e).1)
-        (α (D.pinA e).1, α (D.pinC e).1) = true := by
+    have hpm : pairMatrix rel₁ rel₂ (α (D.pinB e).val, α (D.pinD e).val)
+        (α (D.pinA e).val, α (D.pinC e).val) = true := by
       by_contra hfalse
       simp only [Bool.not_eq_true] at hfalse
       simp only [hfalse, Bool.false_eq_true, ↓reduceIte] at hcard
       omega
     simp only [pairMatrix, Bool.or_eq_true, Bool.and_eq_true] at hpm
-    have hex_val : ∃ val_e : Bool, rel₁ (α (D.pinA e).1) (α (D.pinB e).1) val_e = true ∧
-        rel₂ (α (D.pinC e).1) (α (D.pinD e).1) val_e = true :=
+    have hex_val : ∃ val_e : Bool, rel₁ (α (D.pinA e).val) (α (D.pinB e).val) val_e = true ∧
+        rel₂ (α (D.pinC e).val) (α (D.pinD e).val) val_e = true :=
       hpm.elim (fun h => ⟨false, h⟩) (fun h => ⟨true, h⟩)
     obtain ⟨val_e, hv₁, hv₂⟩ := hex_val
-    let α₀ : Edge c → Bool := fun g => if g = e.1.1 then val_e else α g
-    have ha_mem : (D.pinA e).1 ∈ (graph c).edgeCut {v | v ∈ B₁.1} \ {e.1.1} := by
+    let α₀ : Edge c → Bool := fun g => if g = e.val.val then val_e else α g
+    have ha_mem : (D.pinA e).val ∈ (graph c).edgeCut {v | v ∈ B₁.val} \ {e.val.val} := by
       rw [hs₁]; exact Or.inl rfl
-    have hb_mem : (D.pinB e).1 ∈ (graph c).edgeCut {v | v ∈ B₁.1} \ {e.1.1} := by
+    have hb_mem : (D.pinB e).val ∈ (graph c).edgeCut {v | v ∈ B₁.val} \ {e.val.val} := by
       rw [hs₁]; exact Or.inr rfl
-    have hc_mem : (D.pinC e).1 ∈ (graph c).edgeCut {v | v ∈ B₂.1} \ {e.1.1} := by
+    have hc_mem : (D.pinC e).val ∈ (graph c).edgeCut {v | v ∈ B₂.val} \ {e.val.val} := by
       rw [hs₂]; exact Or.inl rfl
-    have hd_mem : (D.pinD e).1 ∈ (graph c).edgeCut {v | v ∈ B₂.1} \ {e.1.1} := by
+    have hd_mem : (D.pinD e).val ∈ (graph c).edgeCut {v | v ∈ B₂.val} \ {e.val.val} := by
       rw [hs₂]; exact Or.inr rfl
     refine patch_union hd hint α α₀ (fun g hne => ite_eq_right hne) ?_ ?_
     · refine hrl₁ α₀ ?_
-      have hA : α₀ (D.pinA e).1 = α (D.pinA e).1 := ite_eq_right ha_mem.2
-      have hB : α₀ (D.pinB e).1 = α (D.pinB e).1 := ite_eq_right hb_mem.2
-      have hE : α₀ e.1.1 = val_e := ite_eq_left rfl
+      have hA : α₀ (D.pinA e).val = α (D.pinA e).val := ite_eq_right ha_mem.2
+      have hB : α₀ (D.pinB e).val = α (D.pinB e).val := ite_eq_right hb_mem.2
+      have hE : α₀ e.val.val = val_e := ite_eq_left rfl
       dsimp only [pinA, pinB] at hA hB hv₁
       rwa [hA, hB, hE]
     · intro β₁ hβ₁
       refine hrl₂ β₁ ?_
-      have hC : β₁ (D.pinC e).1 = α (D.pinC e).1 := (hβ₁ hc_mem.1).trans (ite_eq_right hc_mem.2)
-      have hD : β₁ (D.pinD e).1 = α (D.pinD e).1 := (hβ₁ hd_mem.1).trans (ite_eq_right hd_mem.2)
-      have hE : β₁ e.1.1 = val_e := (hβ₁ he_cut₂).trans (ite_eq_left rfl)
+      have hC : β₁ (D.pinC e).val = α (D.pinC e).val := (hβ₁ hc_mem.1).trans (ite_eq_right hc_mem.2)
+      have hD : β₁ (D.pinD e).val = α (D.pinD e).val := (hβ₁ hd_mem.1).trans (ite_eq_right hd_mem.2)
+      have hE : β₁ e.val.val = val_e := (hβ₁ he_cut₂).trans (ite_eq_left rfl)
       dsimp only [pinC, pinD] at hC hD hv₂
       rwa [hC, hD, hE]
 
@@ -304,54 +265,52 @@ private noncomputable def rectIdxAux (e : D.eqPairs) (b d a c_val : Bool) : Fin 
   else 0
 
 private noncomputable def rectIdx (e : D.eqPairs) (α : Edge c → Bool) : Fin 3 :=
-  D.rectIdxAux e (α (D.pinB e).1) (α (D.pinD e).1) (α (D.pinA e).1) (α (D.pinC e).1)
+  D.rectIdxAux e (α (D.pinB e).val) (α (D.pinD e).val) (α (D.pinA e).val) (α (D.pinC e).val)
 
 private theorem rectIdx_congr (e : D.eqPairs) {α β : Edge c → Bool}
-    (hA : α (D.pinA e).1 = β (D.pinA e).1) (hB : α (D.pinB e).1 = β (D.pinB e).1)
-    (hC : α (D.pinC e).1 = β (D.pinC e).1) (hD : α (D.pinD e).1 = β (D.pinD e).1) :
+    (hA : α (D.pinA e).val = β (D.pinA e).val) (hB : α (D.pinB e).val = β (D.pinB e).val)
+    (hC : α (D.pinC e).val = β (D.pinC e).val) (hD : α (D.pinD e).val = β (D.pinD e).val) :
     D.rectIdx e α = D.rectIdx e β := by
   unfold rectIdx
   rw [hB, hD, hA, hC]
 
+private theorem rectIdx_congr_edgeCut (e : D.eqPairs) {α β : Edge c → Bool}
+    (h : EqOn α β ((graph c).edgeCut (D.pairVerts e))) :
+    D.rectIdx e α = D.rectIdx e β := by
+  rw [D.edgeCut_pairVerts] at h
+  exact D.rectIdx_congr e (h (by simp)) (h (by simp)) (h (by simp)) (h (by simp))
+
 private theorem rectIdx_spec_of_sat (e : D.eqPairs) {α : Edge c → Bool}
     (hsat : GateSatisfies I (D.pairVerts e) α) :
-    D.rowPred e (D.rectIdx e α) (α (D.pinB e).1, α (D.pinD e).1) = true ∧
-      D.colPred e (D.rectIdx e α) (α (D.pinA e).1, α (D.pinC e).1) = true := by
+    D.rowPred e (D.rectIdx e α) (α (D.pinB e).val, α (D.pinD e).val) = true ∧
+      D.colPred e (D.rectIdx e α) (α (D.pinA e).val, α (D.pinC e).val) = true := by
   obtain ⟨r, hr, _⟩ := (D.exists_rect_cover e).choose_spec.choose_spec.1 α hsat
-  have hex : ∃ r' : Fin 3, (D.rowPred e r' (α (D.pinB e).1, α (D.pinD e).1) &&
-      D.colPred e r' (α (D.pinA e).1, α (D.pinC e).1)) = true := ⟨r, hr⟩
+  have hex : ∃ r' : Fin 3, (D.rowPred e r' (α (D.pinB e).val, α (D.pinD e).val) &&
+      D.colPred e r' (α (D.pinA e).val, α (D.pinC e).val)) = true := ⟨r, hr⟩
   dsimp only [rectIdx, rectIdxAux]
   rw [dite_eq_left hex]
   exact Bool.and_eq_true_iff.mp hex.choose_spec
 
 private theorem rectIdx_eq_and_realize (e : D.eqPairs) {r : Fin 3} {α : Edge c → Bool}
-    (hrc : D.rowPred e r (α (D.pinB e).1, α (D.pinD e).1) = true ∧
-      D.colPred e r (α (D.pinA e).1, α (D.pinC e).1) = true) :
+    (hrc : D.rowPred e r (α (D.pinB e).val, α (D.pinD e).val) = true ∧
+      D.colPred e r (α (D.pinA e).val, α (D.pinC e).val) = true) :
     D.rectIdx e α = r ∧
       ∃ β, EqOn β α (internalEdges c (D.pairVerts e))ᶜ ∧ GateSatisfies I (D.pairVerts e) β := by
-  have hand : (D.rowPred e r (α (D.pinB e).1, α (D.pinD e).1) &&
-      D.colPred e r (α (D.pinA e).1, α (D.pinC e).1)) = true :=
+  have hand : (D.rowPred e r (α (D.pinB e).val, α (D.pinD e).val) &&
+      D.colPred e r (α (D.pinA e).val, α (D.pinC e).val)) = true :=
     Bool.and_eq_true_iff.mpr hrc
   obtain ⟨β, hβ_eq, hβ_sat⟩ := (D.exists_rect_cover e).choose_spec.choose_spec.2 r α hand
   refine ⟨?_, β, hβ_eq, hβ_sat⟩
-  -- `β` agrees with `α` on all four external pins of `pairVerts e`.
-  have hnot_int {g : Edge c} (hg : g ∈ (graph c).edgeCut (D.pairVerts e)) :
-      g ∉ internalEdges c (D.pairVerts e) := fun hin => hg (iff_of_true hin.1 hin.2)
-  have hA : β (D.pinA e).1 = α (D.pinA e).1 :=
-    hβ_eq (hnot_int (by rw [D.edgeCut_pairVerts]; simp))
-  have hB : β (D.pinB e).1 = α (D.pinB e).1 :=
-    hβ_eq (hnot_int (by rw [D.edgeCut_pairVerts]; simp))
-  have hC : β (D.pinC e).1 = α (D.pinC e).1 :=
-    hβ_eq (hnot_int (by rw [D.edgeCut_pairVerts]; simp))
-  have hD : β (D.pinD e).1 = α (D.pinD e).1 :=
-    hβ_eq (hnot_int (by rw [D.edgeCut_pairVerts]; simp))
+  have hcut : EqOn β α ((graph c).edgeCut (D.pairVerts e)) := fun g hg =>
+    hβ_eq fun hin => hg (iff_of_true hin.1 hin.2)
+  rw [← D.rectIdx_congr_edgeCut e hcut]
   obtain ⟨r₀, _, huniq⟩ := (D.exists_rect_cover e).choose_spec.choose_spec.1 β hβ_sat
-  have hex : ∃ r' : Fin 3, (D.rowPred e r' (α (D.pinB e).1, α (D.pinD e).1) &&
-      D.colPred e r' (α (D.pinA e).1, α (D.pinC e).1)) = true := ⟨r, hand⟩
-  dsimp only [rectIdx, rectIdxAux]
-  rw [dite_eq_left hex]
-  have h1 : hex.choose = r₀ := huniq hex.choose (by rw [hB, hD, hA, hC]; exact hex.choose_spec)
-  have h2 : r = r₀ := huniq r (by rw [hB, hD, hA, hC]; exact hand)
+  have hspec := D.rectIdx_spec_of_sat e hβ_sat
+  have h1 : D.rectIdx e β = r₀ := huniq _ (Bool.and_eq_true_iff.mpr hspec)
+  rw [D.edgeCut_pairVerts] at hcut
+  have h2 : r = r₀ := huniq r (by
+    rw [hcut (by simp), hcut (by simp), hcut (by simp), hcut (by simp)]
+    exact hand)
   exact h1.trans h2.symm
 
 /-- Individual vertices outside equal-key clean pairs, plus one super-node per `e : D.eqPairs`. -/
@@ -361,25 +320,25 @@ private abbrev SingleVert :=
 private abbrev StepNode := D.SingleVert ⊕ D.eqPairs
 
 private instance : Finite D.StepNode := by
-  have := Finite.of_injective (fun u : D.SingleVert => u.1) Subtype.val_injective
+  have := Finite.of_injective (fun u : D.SingleVert => u.val) Subtype.val_injective
   have := Fintype.ofFinite (Edge c)
   infer_instance
 
 private theorem card_stepNode_le : Nat.card D.StepNode ≤ Nat.card (Vertex c) := by
   let rep : D.StepNode → Vertex c
-    | .inl u => u.1
-    | .inr e => (D.Q.quotient.src e.1).1.head (D.Q.ne_nil _ (D.Q.quotient.src e.1).2)
+    | .inl u => u.val
+    | .inr e => (D.Q.quotient.src e.val).val.head (D.Q.ne_nil _ (D.Q.quotient.src e.val).property)
   refine Nat.card_le_card_of_injective rep ?_
   rintro (u₁ | e₁) (u₂ | e₂) h <;> dsimp only [rep] at h
   · exact congrArg Sum.inl (Subtype.ext h)
-  · have hm : rep (.inr e₂) ∈ (D.Q.quotient.src e₂.1).1 := List.head_mem _
+  · have hm : rep (.inr e₂) ∈ (D.Q.quotient.src e₂.val).val := List.head_mem _
     dsimp only [rep] at hm
     rw [← h] at hm
-    exact (u₁.2 ⟨e₂.1, e₂.2, Or.inl (D.Q.mem_iff_blockOf_eq.mp hm).symm⟩).elim
-  · have hm : rep (.inr e₁) ∈ (D.Q.quotient.src e₁.1).1 := List.head_mem _
+    exact (u₁.property ⟨e₂.val, e₂.property, Or.inl (D.Q.mem_iff_blockOf_eq.mp hm).symm⟩).elim
+  · have hm : rep (.inr e₁) ∈ (D.Q.quotient.src e₁.val).val := List.head_mem _
     dsimp only [rep] at hm
     rw [h] at hm
-    exact (u₂.2 ⟨e₁.1, e₁.2, Or.inl (D.Q.mem_iff_blockOf_eq.mp hm).symm⟩).elim
+    exact (u₂.property ⟨e₁.val, e₁.property, Or.inl (D.Q.mem_iff_blockOf_eq.mp hm).symm⟩).elim
   · have hm₁ : rep (.inr e₁) ∈ D.pairVerts e₁ := Or.inl (List.head_mem _)
     have hm₂ : rep (.inr e₂) ∈ D.pairVerts e₂ := Or.inl (List.head_mem _)
     dsimp only [rep] at hm₁ hm₂
@@ -388,12 +347,12 @@ private theorem card_stepNode_le : Nat.card D.StepNode ≤ Nat.card (Vertex c) :
     exact disjoint_left.mp (D.disjoint_pairVerts fun heq => hne (congrArg Sum.inr heq)) hm₁ hm₂
 
 private noncomputable def stepPairNode : D.StepNode → D.Q.quotient.PairNode D.M D.M D.score
-  | .inl u => .inl ⟨D.Q.blockOf u.1, u.2⟩
+  | .inl u => .inl ⟨D.Q.blockOf u.val, u.property⟩
   | .inr e => .inr e
 
 open Classical in
 private noncomputable def stepSubIdx : D.StepNode → ℕ
-  | .inl u => (D.Q.blockOf u.1).1.idxOf u.1
+  | .inl u => (D.Q.blockOf u.val).val.idxOf u.val
   | .inr _ => 0
 
 private noncomputable def stepKey (x : D.StepNode) : ℕ ×ₗ ℕ :=
@@ -403,7 +362,7 @@ private theorem stepKey_injective : Function.Injective D.stepKey := by
   classical
   rintro (u₁ | e₁) (u₂ | e₂) h
   · obtain ⟨hp, hi⟩ := Prod.mk.inj (toLex.injective h)
-    have hb : D.Q.blockOf u₁.1 = D.Q.blockOf u₂.1 :=
+    have hb : D.Q.blockOf u₁.val = D.Q.blockOf u₂.val :=
       Subtype.mk.inj (Sum.inl.inj (D.pairLay.injective (Fin.ext hp)))
     dsimp only [stepSubIdx] at hi
     rw [hb] at hi
@@ -424,17 +383,17 @@ private theorem stepLayout_lt_iff (x y : D.StepNode) :
   (Layout.exists_lt_iff D.stepKey_injective).choose_spec x y
 
 private def nodeVerts : D.StepNode → Set (Vertex c)
-  | .inl u => {u.1}
+  | .inl u => {u.val}
   | .inr e => D.pairVerts e
 
 private theorem pairwiseDisjoint_nodeVerts :
     (univ : Set D.StepNode).PairwiseDisjoint D.nodeVerts := by
   rintro (u₁ | e₁) - (u₂ | e₂) - hne
   · refine disjoint_singleton.mpr fun h => hne (congrArg Sum.inl (Subtype.ext h))
-  · refine disjoint_singleton_left.mpr fun hm => u₁.2 ?_
-    exact ⟨e₂.1, e₂.2, (D.mem_pairVerts_iff e₂ u₁.1).mp hm |>.imp Eq.symm Eq.symm⟩
-  · refine disjoint_singleton_right.mpr fun hm => u₂.2 ?_
-    exact ⟨e₁.1, e₁.2, (D.mem_pairVerts_iff e₁ u₂.1).mp hm |>.imp Eq.symm Eq.symm⟩
+  · refine disjoint_singleton_left.mpr fun hm => u₁.property ?_
+    exact ⟨e₂.val, e₂.property, (D.mem_pairVerts_iff e₂ u₁.val).mp hm |>.imp Eq.symm Eq.symm⟩
+  · refine disjoint_singleton_right.mpr fun hm => u₂.property ?_
+    exact ⟨e₁.val, e₁.property, (D.mem_pairVerts_iff e₁ u₂.val).mp hm |>.imp Eq.symm Eq.symm⟩
   · exact D.disjoint_pairVerts fun h => hne (congrArg Sum.inr h)
 
 private theorem exists_mem_nodeVerts (v : Vertex c) : ∃ x : D.StepNode, v ∈ D.nodeVerts x := by
@@ -486,6 +445,14 @@ private theorem mem_edgeCut_of_subset {P Q : Set (Vertex c)} (hQP : Q ⊆ P) {g 
     (hend : src g ∈ Q ∨ tgt g ∈ Q) (hg : g ∈ (graph c).edgeCut P) : g ∈ (graph c).edgeCut Q :=
   mem_edgeCut_of_touching hend (mem_touching_compl_of_mem_edgeCut hQP hg)
 
+/-- An edge crossing `A` that does not cross `A ∪ B` (for `Disjoint A B`) crosses `B`. -/
+private theorem mem_edgeCut_of_sdiff_union {A B : Set (Vertex c)} (hdisj : Disjoint A B)
+    {g : Edge c} (hA : g ∈ (graph c).edgeCut A) (hAB : g ∉ (graph c).edgeCut (A ∪ B)) :
+    g ∈ (graph c).edgeCut B := by
+  simp only [Multigraph.mem_edgeCut, mem_union, not_not] at hA hAB ⊢
+  lrat_tauto [(disjoint_left.mp hdisj) (a := (graph c).src g),
+    (disjoint_left.mp hdisj) (a := (graph c).tgt g)]
+
 private theorem disjoint_nodeVerts_pastVerts {x : D.StepNode} {t : ℕ}
     (hx : x ∉ D.stepLayout.initial t) : Disjoint (D.nodeVerts x) (D.pastVerts t) :=
   disjoint_iUnion₂_right.mpr fun _ _ =>
@@ -511,7 +478,7 @@ private theorem pastVerts_succ_sdiff {t : ℕ} (ht : t < Nat.card D.StepNode) :
 private theorem pairVerts_subset_pastVerts_iff (e : D.eqPairs) (t : ℕ) :
     D.pairVerts e ⊆ D.pastVerts t ↔ .inr e ∈ D.stepLayout.initial t := by
   refine ⟨fun hsub => ?_, fun hm v hv => mem_biUnion hm hv⟩
-  obtain ⟨v, hv⟩ := List.exists_mem_of_ne_nil _ (D.Q.ne_nil _ (D.Q.quotient.src e.1).2)
+  obtain ⟨v, hv⟩ := List.exists_mem_of_ne_nil _ (D.Q.ne_nil _ (D.Q.quotient.src e.val).property)
   have hv_pair : v ∈ D.pairVerts e := Or.inl hv
   obtain ⟨y, hy_in, hvy⟩ := mem_iUnion₂.mp (hsub hv_pair)
   have hy_eq : y = .inr e := by
@@ -526,48 +493,48 @@ private theorem end_mem_pastVerts {e : D.eqPairs} {t : ℕ} (he : .inr e ∈ D.s
 
 private noncomputable def actPairs (t : ℕ) : Set D.eqPairs :=
   {e | .inr e ∈ D.stepLayout.initial t ∧
-    (D.pinB e).1 ∈ (graph c).edgeCut (D.pastVerts t) ∧
-    (D.pinD e).1 ∈ (graph c).edgeCut (D.pastVerts t)}
+    (D.pinB e).val ∈ (graph c).edgeCut (D.pastVerts t) ∧
+    (D.pinD e).val ∈ (graph c).edgeCut (D.pastVerts t)}
 
 private noncomputable def singleCut (t : ℕ) : Set (Edge c) :=
-  (graph c).edgeCut (D.pastVerts t) \ ⋃ e ∈ D.actPairs t, {(D.pinB e).1, (D.pinD e).1}
+  (graph c).edgeCut (D.pastVerts t) \ ⋃ e ∈ D.actPairs t, {(D.pinB e).val, (D.pinD e).val}
 
-private theorem pinB_ne_pinD (e : D.eqPairs) : (D.pinB e).1 ≠ (D.pinD e).1 := by
+private theorem pinB_ne_pinD (e : D.eqPairs) : (D.pinB e).val ≠ (D.pinD e).val := by
   have := Fintype.ofFinite (Edge c)
   intro h
   exact Multigraph.outerHigh_src_ne_tgt D.Q.quotient_loopless
-    D.hsat.injective_ends_quotient (D.h3 ⟨e.1, e.2.1⟩) D.score e.1 (Subtype.ext h)
+    D.hsat.injective_ends_quotient (D.h3 ⟨e.val, e.property.1⟩) D.score e.val (Subtype.ext h)
 
 private theorem pin_end_in_pairVerts (e : D.eqPairs) (g : Edge c)
-    (hg : g ∈ ({(D.pinA e).1, (D.pinB e).1, (D.pinC e).1, (D.pinD e).1} : Set (Edge c))) :
+    (hg : g ∈ ({(D.pinA e).val, (D.pinB e).val, (D.pinC e).val, (D.pinD e).val} : Set (Edge c))) :
     src g ∈ D.pairVerts e ∨ tgt g ∈ D.pairVerts e :=
   end_mem_of_mem_edgeCut (D.edgeCut_pairVerts e ▸ hg)
 
 private theorem pinA_end (e : D.eqPairs) :
-    src (D.pinA e).1 ∈ D.pairVerts e ∨ tgt (D.pinA e).1 ∈ D.pairVerts e :=
-  D.pin_end_in_pairVerts e (D.pinA e).1 (by simp)
+    src (D.pinA e).val ∈ D.pairVerts e ∨ tgt (D.pinA e).val ∈ D.pairVerts e :=
+  D.pin_end_in_pairVerts e (D.pinA e).val (by simp)
 
 private theorem pinB_end (e : D.eqPairs) :
-    src (D.pinB e).1 ∈ D.pairVerts e ∨ tgt (D.pinB e).1 ∈ D.pairVerts e :=
-  D.pin_end_in_pairVerts e (D.pinB e).1 (by simp)
+    src (D.pinB e).val ∈ D.pairVerts e ∨ tgt (D.pinB e).val ∈ D.pairVerts e :=
+  D.pin_end_in_pairVerts e (D.pinB e).val (by simp)
 
 private theorem pinC_end (e : D.eqPairs) :
-    src (D.pinC e).1 ∈ D.pairVerts e ∨ tgt (D.pinC e).1 ∈ D.pairVerts e :=
-  D.pin_end_in_pairVerts e (D.pinC e).1 (by simp)
+    src (D.pinC e).val ∈ D.pairVerts e ∨ tgt (D.pinC e).val ∈ D.pairVerts e :=
+  D.pin_end_in_pairVerts e (D.pinC e).val (by simp)
 
 private theorem pinD_end (e : D.eqPairs) :
-    src (D.pinD e).1 ∈ D.pairVerts e ∨ tgt (D.pinD e).1 ∈ D.pairVerts e :=
-  D.pin_end_in_pairVerts e (D.pinD e).1 (by simp)
+    src (D.pinD e).val ∈ D.pairVerts e ∨ tgt (D.pinD e).val ∈ D.pairVerts e :=
+  D.pin_end_in_pairVerts e (D.pinD e).val (by simp)
 
 private theorem pinBD_end (e : D.eqPairs) {g : Edge c}
-    (hg : g ∈ ({(D.pinB e).1, (D.pinD e).1} : Set (Edge c))) :
+    (hg : g ∈ ({(D.pinB e).val, (D.pinD e).val} : Set (Edge c))) :
     src g ∈ D.pairVerts e ∨ tgt g ∈ D.pairVerts e := by
   rcases hg with rfl | rfl
   · exact D.pinB_end e
   · exact D.pinD_end e
 
 private theorem mem_edgeCut_of_mem_pinBD {t : ℕ} {e : D.eqPairs} (he : e ∈ D.actPairs t)
-    {g : Edge c} (hg : g ∈ ({(D.pinB e).1, (D.pinD e).1} : Set (Edge c))) :
+    {g : Edge c} (hg : g ∈ ({(D.pinB e).val, (D.pinD e).val} : Set (Edge c))) :
     g ∈ (graph c).edgeCut (D.pastVerts t) := by
   rcases hg with rfl | rfl
   exacts [he.2.1, he.2.2]
@@ -593,29 +560,59 @@ private theorem mem_actPairs_of_le {s t : ℕ} (hst : s ≤ t) {e : D.eqPairs}
     mem_edgeCut_of_subset (D.pastVerts_mono hst) (D.end_mem_pastVerts hs (D.pinD_end e)) he.2.2⟩
 
 private theorem pairwiseDisjoint_actPairs (t : ℕ) :
-    (D.actPairs t).PairwiseDisjoint fun e => ({(D.pinB e).1, (D.pinD e).1} : Set (Edge c)) := by
+    (D.actPairs t).PairwiseDisjoint fun e => ({(D.pinB e).val, (D.pinD e).val} : Set (Edge c)) := by
   intro e₁ he₁ e₂ he₂ hne
   exact disjoint_left.mpr fun g hg₁ hg₂ => D.notMem_edgeCut_of_ends hne he₁.1 he₂.1
     (D.pinBD_end e₁ hg₁) (D.pinBD_end e₂ hg₂) (D.mem_edgeCut_of_mem_pinBD he₁ hg₁)
+
+/-- If `S` is a set of pairs whose `{pinB, pinD}` wires are pairwise disjoint, each crosses `A`,
+and no pair keeps both wires in `edgeCut (A ∪ B)` (with `Disjoint A B`), then
+`S.ncard ≤ ((graph c).edgeCut B).ncard`. -/
+private theorem ncard_le_edgeCut_of_lost_pinBD {A B : Set (Vertex c)} (hdisj : Disjoint A B)
+    {S : Set D.eqPairs}
+    (hpd : S.PairwiseDisjoint fun e => ({(D.pinB e).val, (D.pinD e).val} : Set (Edge c)))
+    (hB : ∀ e ∈ S, (D.pinB e).val ∈ (graph c).edgeCut A)
+    (hD : ∀ e ∈ S, (D.pinD e).val ∈ (graph c).edgeCut A)
+    (hlost : ∀ e ∈ S,
+      ¬ ((D.pinB e).val ∈ (graph c).edgeCut (A ∪ B) ∧
+        (D.pinD e).val ∈ (graph c).edgeCut (A ∪ B))) :
+    S.ncard ≤ ((graph c).edgeCut B).ncard := by
+  classical
+  have := Fintype.ofFinite (Edge c)
+  have hwit : ∀ e : S, ∃ g ∈ (graph c).edgeCut B,
+      g ∈ ({(D.pinB e.val).val, (D.pinD e.val).val} : Set (Edge c)) := fun e =>
+    (not_and_or.mp (hlost e.val e.property)).elim
+      (fun h => ⟨(D.pinB e.val).val, mem_edgeCut_of_sdiff_union hdisj (hB e.val e.property) h,
+        Or.inl rfl⟩)
+      (fun h => ⟨(D.pinD e.val).val, mem_edgeCut_of_sdiff_union hdisj (hD e.val e.property) h,
+        Or.inr rfl⟩)
+  choose g_of hg_cut hg_pin using hwit
+  have hinj : Function.Injective fun e : S => (⟨g_of e, hg_cut e⟩ : (graph c).edgeCut B) := by
+    intro e₁ e₂ heq
+    have hg_eq : g_of e₁ = g_of e₂ := congrArg Subtype.val heq
+    by_contra hne
+    exact disjoint_left.mp (hpd e₁.property e₂.property (fun h => hne (Subtype.ext h)))
+      (hg_pin e₁) (hg_eq.symm ▸ hg_pin e₂)
+  simpa only [Nat.card_coe_set_eq] using Nat.card_le_card_of_injective _ hinj
 
 private theorem ncard_singleCut_add_actPairs (t : ℕ) :
     (D.singleCut t).ncard + 2 * (D.actPairs t).ncard =
       ((graph c).edgeCut (D.pastVerts t)).ncard := by
   classical
   have := Fintype.ofFinite (Edge c)
-  set U := ⋃ e ∈ D.actPairs t, ({(D.pinB e).1, (D.pinD e).1} : Set (Edge c))
+  set U := ⋃ e ∈ D.actPairs t, ({(D.pinB e).val, (D.pinD e).val} : Set (Edge c))
   have hU_sub : U ⊆ (graph c).edgeCut (D.pastVerts t) := by
     rintro g ⟨_, ⟨e, rfl⟩, _, ⟨he, rfl⟩, hg⟩
     exact D.mem_edgeCut_of_mem_pinBD he hg
   have hU_card : U.ncard = 2 * (D.actPairs t).ncard := by
     have := Fintype.ofFinite D.eqPairs
     let Afin : Finset D.eqPairs := (D.actPairs t).toFinset
-    have hU_eq : U = ((Afin.biUnion fun e => {(D.pinB e).1, (D.pinD e).1}) : Set (Edge c)) := by
+    have hU_eq : U = ((Afin.biUnion fun e => {(D.pinB e).val, (D.pinD e).val}) : Set (Edge c)) := by
       ext g
       simp only [U, Afin, Finset.coe_biUnion, Finset.mem_coe, mem_toFinset, mem_iUnion,
         Finset.coe_insert, Finset.coe_singleton]
     rw [hU_eq, ncard_coe_finset, Finset.card_biUnion]
-    · have h2 (e : D.eqPairs) : ({(D.pinB e).1, (D.pinD e).1} : Finset (Edge c)).card = 2 :=
+    · have h2 (e : D.eqPairs) : ({(D.pinB e).val, (D.pinD e).val} : Finset (Edge c)).card = 2 :=
         Finset.card_pair (D.pinB_ne_pinD e)
       simp only [h2, Finset.sum_const, smul_eq_mul, mul_comm _ 2, Afin, ncard_eq_toFinset_card']
     · intro e₁ he₁ e₂ he₂ hne
@@ -629,133 +626,46 @@ private theorem ncard_singleCut_add_actPairs (t : ℕ) :
   exact hsdiff
 
 private theorem pinAC_notMem_masked (t : ℕ) {e : D.eqPairs} (he : e ∈ D.actPairs t) :
-    (D.pinA e).1 ∉ (⋃ e' ∈ D.actPairs t, ({(D.pinB e').1, (D.pinD e').1} : Set (Edge c))) ∧
-      (D.pinC e).1 ∉ (⋃ e' ∈ D.actPairs t, ({(D.pinB e').1, (D.pinD e').1} : Set (Edge c))) := by
-  have check (g : D.Q.external) (hg_end : g ∈ D.Q.quotient.incidenceSet (D.Q.quotient.src e.1) \
-      {e.1} ∪ D.Q.quotient.incidenceSet (D.Q.quotient.tgt e.1) \ {e.1})
-      (hg_ne_B : g.1 ≠ (D.pinB e).1) (hg_ne_D : g.1 ≠ (D.pinD e).1) :
-      g.1 ∉ ⋃ e' ∈ D.actPairs t, ({(D.pinB e').1, (D.pinD e').1} : Set (Edge c)) := by
+    (D.pinA e).val ∉ (⋃ e' ∈ D.actPairs t, ({(D.pinB e').val, (D.pinD e').val} : Set (Edge c))) ∧
+      (D.pinC e).val ∉
+        (⋃ e' ∈ D.actPairs t, ({(D.pinB e').val, (D.pinD e').val} : Set (Edge c))) := by
+  have check (g : Edge c) (hend₁ : src g ∈ D.pairVerts e ∨ tgt g ∈ D.pairVerts e)
+      (hg_ne_B : g ≠ (D.pinB e).val) (hg_ne_D : g ≠ (D.pinD e).val) :
+      g ∉ ⋃ e' ∈ D.actPairs t, ({(D.pinB e').val, (D.pinD e').val} : Set (Edge c)) := by
     rintro ⟨_, ⟨e', rfl⟩, _, ⟨he', rfl⟩, hmem⟩
-    by_cases hee' : e = e'
-    · subst hee'
-      rcases hmem with h | h
-      · exact hg_ne_B h
-      · exact hg_ne_D h
-    · have hend₁ : src g.1 ∈ D.pairVerts e ∨ tgt g.1 ∈ D.pairVerts e := by
-        rcases hg_end with hg₁ | hg₂
-        · have hs₁ :=
-            (D.block_edgeCut_sdiff ⟨e.1, e.2.1⟩ (D.Q.quotient.src e.1) e.1 (Or.inl rfl)).2
-          have hm : g.1 ∈ (graph c).edgeCut {v | v ∈ (D.Q.quotient.src e.1).1} \ {e.1.1} := by
-            have := Fintype.ofFinite (Edge c)
-            have hspec := (Multigraph.outerLow_outerHigh_spec (D.h3 ⟨e.1, e.2.1⟩) D.score
-              (v := D.Q.quotient.src e.1) (Or.inl rfl)).2.1
-            rw [hspec] at hg₁
-            rw [hs₁]
-            rcases hg₁ with rfl | rfl <;> simp
-          rw [hs₁] at hm
-          rcases hm with h | h <;> rw [h]
-          · exact D.pinA_end e
-          · exact D.pinB_end e
-        · have hs₂ :=
-            (D.block_edgeCut_sdiff ⟨e.1, e.2.1⟩ (D.Q.quotient.tgt e.1) e.1 (Or.inr rfl)).2
-          have hm : g.1 ∈ (graph c).edgeCut {v | v ∈ (D.Q.quotient.tgt e.1).1} \ {e.1.1} := by
-            have := Fintype.ofFinite (Edge c)
-            have hspec := (Multigraph.outerLow_outerHigh_spec (D.h3 ⟨e.1, e.2.1⟩) D.score
-              (v := D.Q.quotient.tgt e.1) (Or.inr rfl)).2.1
-            rw [hspec] at hg₂
-            rw [hs₂]
-            rcases hg₂ with rfl | rfl <;> simp
-          rw [hs₂] at hm
-          rcases hm with h | h <;> rw [h]
-          · exact D.pinC_end e
-          · exact D.pinD_end e
-      exact D.notMem_edgeCut_of_ends hee' he.1 he'.1 hend₁ (D.pinBD_end e' hmem)
+    rcases eq_or_ne e e' with rfl | hee'
+    · exact hmem.elim hg_ne_B hg_ne_D
+    · exact D.notMem_edgeCut_of_ends hee' he.1 he'.1 hend₁ (D.pinBD_end e' hmem)
         (D.mem_edgeCut_of_mem_pinBD he' hmem)
-  have := Fintype.ofFinite (Edge c)
-  have hinj := D.hsat.injective_ends_quotient
-  have hbs := Multigraph.outerLow_outerHigh_spec (D.h3 ⟨e.1, e.2.1⟩) D.score
-    (v := D.Q.quotient.src e.1) (Or.inl rfl)
-  have hdt := Multigraph.outerLow_outerHigh_spec (D.h3 ⟨e.1, e.2.1⟩) D.score
-    (v := D.Q.quotient.tgt e.1) (Or.inr rfl)
-  have ha_mem : D.pinA e ∈ D.Q.quotient.incidenceSet (D.Q.quotient.src e.1) \ {e.1} := by
-    dsimp only [pinA]; rw [hbs.2.1]; simp
-  have hc_mem : D.pinC e ∈ D.Q.quotient.incidenceSet (D.Q.quotient.tgt e.1) \ {e.1} := by
-    dsimp only [pinC]; rw [hdt.2.1]; simp
-  have hd_mem : D.pinD e ∈ D.Q.quotient.incidenceSet (D.Q.quotient.tgt e.1) \ {e.1} := by
-    dsimp only [pinD]; rw [hdt.2.1]; simp
-  have hb_mem : D.pinB e ∈ D.Q.quotient.incidenceSet (D.Q.quotient.src e.1) \ {e.1} := by
-    dsimp only [pinB]; rw [hbs.2.1]; simp
-  have no_cross {x y : D.Q.external}
-      (hx : x ∈ D.Q.quotient.incidenceSet (D.Q.quotient.src e.1) \ {e.1})
-      (hy : y ∈ D.Q.quotient.incidenceSet (D.Q.quotient.tgt e.1) \ {e.1}) : x.1 ≠ y.1 := by
-    intro hxy
-    have hxy' : x = y := Subtype.ext hxy
-    subst hxy'
-    rcases hx.1 with hs | ht <;> rcases hy.1 with hs' | ht'
-    · exact D.Q.quotient_loopless e.1 (hs.symm.trans hs')
-    · exact hx.2 (hinj (by simp only [Multigraph.ends, hs, ht']))
-    · exact hx.2 (hinj (by simp only [Multigraph.ends, ht, hs', Sym2.eq_swap]))
-    · exact D.Q.quotient_loopless e.1 (ht.symm.trans ht')
-  exact ⟨check (D.pinA e) (Or.inl ha_mem) (fun h => hbs.1 (Subtype.ext h)) (no_cross ha_mem hd_mem),
-    check (D.pinC e) (Or.inr hc_mem) (fun h => no_cross hb_mem hc_mem h.symm)
-      (fun h => hdt.1 (Subtype.ext h))⟩
+  obtain ⟨hne₁, hs₁⟩ :=
+    D.block_edgeCut_sdiff ⟨e.val, e.property.1⟩ (D.Q.quotient.src e.val) e.val (Or.inl rfl)
+  obtain ⟨hne₂, hs₂⟩ :=
+    D.block_edgeCut_sdiff ⟨e.val, e.property.1⟩ (D.Q.quotient.tgt e.val) e.val (Or.inr rfl)
+  have no_cross {x y : Edge c}
+      (hx : x ∈ ({(D.pinA e).val, (D.pinB e).val} : Set (Edge c)))
+      (hy : y ∈ ({(D.pinC e).val, (D.pinD e).val} : Set (Edge c))) : x ≠ y := by
+    rintro rfl
+    have hx' : x ∈ (graph c).edgeCut {v | v ∈ (D.Q.quotient.src e.val).val} \ {e.val.val} :=
+      hs₁ ▸ hx
+    have hy' : x ∈ (graph c).edgeCut {v | v ∈ (D.Q.quotient.tgt e.val).val} \ {e.val.val} :=
+      hs₂ ▸ hy
+    exact hx'.2 (D.edgeCut_src_inter_tgt e ▸ ⟨hx'.1, hy'.1⟩)
+  exact ⟨check (D.pinA e).val (D.pinA_end e) hne₁ (no_cross (Or.inl rfl) (Or.inr rfl)),
+    check (D.pinC e).val (D.pinC_end e) (no_cross (Or.inr rfl) (Or.inl rfl)).symm hne₂⟩
 
-private theorem notMem_internalEdges_pairVerts {e : D.eqPairs} {g : D.Q.external}
-    (hg_not : g ∉ D.eqPairs) : g.1 ∉ internalEdges c (D.pairVerts e) := by
+/-- No boundary pin of a pair `e` is internal to any pair `e'`. -/
+private theorem notMem_internalEdges_of_mem_edgeCut {e e' : D.eqPairs} {g : Edge c}
+    (hg : g ∈ (graph c).edgeCut (D.pairVerts e)) : g ∉ internalEdges c (D.pairVerts e') := by
   rintro ⟨hs, ht⟩
-  have hinj := D.hsat.injective_ends_quotient
-  rw [D.mem_pairVerts_iff] at hs ht
-  rcases hs with hs₁ | hs₂ <;> rcases ht with ht₁ | ht₂
-  · exact g.2 (hs₁.trans ht₁.symm)
-  · change D.Q.quotient.src g = _ at hs₁
-    change D.Q.quotient.tgt g = _ at ht₂
-    have hge : g = e.1 := hinj (by simp only [Multigraph.ends, hs₁, ht₂])
-    exact hg_not (hge ▸ e.2)
-  · change D.Q.quotient.src g = _ at hs₂
-    change D.Q.quotient.tgt g = _ at ht₁
-    have hge : g = e.1 := hinj (by simp only [Multigraph.ends, hs₂, ht₁, Sym2.eq_swap])
-    exact hg_not (hge ▸ e.2)
-  · exact g.2 (hs₂.trans ht₂.symm)
-
-private theorem pin_notMem_eqPairs {B : D.Q.blocks} {e : D.eqPairs}
-    (hB : B = D.Q.quotient.src e.1 ∨ B = D.Q.quotient.tgt e.1) (g : D.Q.external)
-    (hg : g ∈ D.Q.quotient.incidenceSet B \ {e.1}) : g ∉ D.eqPairs := by
-  intro hg_eq
-  refine hg.2 ?_
-  by_contra hne
-  exact disjoint_left.mp (D.isMatching_eqPairs hg_eq e.2 hne) (hg.1.imp Eq.symm Eq.symm) hB
-
-private theorem pinA_notMem_eqPairs (e : D.eqPairs) : D.pinA e ∉ D.eqPairs := by
-  have := Fintype.ofFinite (Edge c)
-  refine D.pin_notMem_eqPairs (e := e) (Or.inl rfl) (D.pinA e) ?_
-  dsimp only [pinA]
-  rw [(Multigraph.outerLow_outerHigh_spec (D.h3 ⟨e.1, e.2.1⟩) D.score (Or.inl rfl)).2.1]
-  exact Or.inl rfl
-
-private theorem pinB_notMem_eqPairs (e : D.eqPairs) : D.pinB e ∉ D.eqPairs := by
-  have := Fintype.ofFinite (Edge c)
-  refine D.pin_notMem_eqPairs (e := e) (Or.inl rfl) (D.pinB e) ?_
-  dsimp only [pinB]
-  rw [(Multigraph.outerLow_outerHigh_spec (D.h3 ⟨e.1, e.2.1⟩) D.score (Or.inl rfl)).2.1]
-  exact Or.inr rfl
-
-private theorem pinC_notMem_eqPairs (e : D.eqPairs) : D.pinC e ∉ D.eqPairs := by
-  have := Fintype.ofFinite (Edge c)
-  refine D.pin_notMem_eqPairs (e := e) (Or.inr rfl) (D.pinC e) ?_
-  dsimp only [pinC]
-  rw [(Multigraph.outerLow_outerHigh_spec (D.h3 ⟨e.1, e.2.1⟩) D.score (Or.inr rfl)).2.1]
-  exact Or.inl rfl
-
-private theorem pinD_notMem_eqPairs (e : D.eqPairs) : D.pinD e ∉ D.eqPairs := by
-  have := Fintype.ofFinite (Edge c)
-  refine D.pin_notMem_eqPairs (e := e) (Or.inr rfl) (D.pinD e) ?_
-  dsimp only [pinD]
-  rw [(Multigraph.outerLow_outerHigh_spec (D.h3 ⟨e.1, e.2.1⟩) D.score (Or.inr rfl)).2.1]
-  exact Or.inr rfl
+  rcases eq_or_ne e e' with rfl | hne
+  · exact hg (iff_of_true hs ht)
+  · exact (end_mem_of_mem_edgeCut hg).elim
+      (fun h => disjoint_left.mp (D.disjoint_pairVerts hne) h hs)
+      (fun h => disjoint_left.mp (D.disjoint_pairVerts hne) h ht)
 
 open Classical in
 private noncomputable def intraPrefix : D.StepNode → Set (Vertex c)
-  | .inl u => {v | v ∈ (D.Q.blockOf u.1).1.take ((D.Q.blockOf u.1).1.idxOf u.1)}
+  | .inl u => {v | v ∈ (D.Q.blockOf u.val).val.take ((D.Q.blockOf u.val).val.idxOf u.val)}
   | .inr _ => ∅
 
 private theorem disjoint_preimage_intraPrefix (x : D.StepNode) :
@@ -764,9 +674,9 @@ private theorem disjoint_preimage_intraPrefix (x : D.StepNode) :
   classical
   rcases x with u | e
   · refine disjoint_left.mpr fun v hvP hvT => ?_
-    have hB : D.Q.blockOf v = D.Q.blockOf u.1 :=
+    have hB : D.Q.blockOf v = D.Q.blockOf u.val :=
       D.Q.mem_iff_blockOf_eq.mp (List.mem_of_mem_take hvT)
-    rw [mem_preimage, hB, Multigraph.mem_pairNodeVerts_of_notMem u.2,
+    rw [mem_preimage, hB, Multigraph.mem_pairNodeVerts_of_notMem u.property,
       Layout.mem_initial] at hvP
     exact lt_irrefl _ hvP
   · exact disjoint_empty _
@@ -777,11 +687,11 @@ private theorem ncard_edgeCut_intraPrefix_le (x : D.StepNode) :
   have := Fintype.ofFinite (Vertex c)
   rcases x with u | e
   · dsimp only [intraPrefix]
-    refine (D.Q.ncard_edgeCut_take_le _ (D.Q.blockOf u.1).2 _
-      (List.idxOf_lt_length_of_mem (D.Q.mem_blockOf u.1))).trans
+    refine (D.Q.ncard_edgeCut_take_le _ (D.Q.blockOf u.val).property _
+      (List.idxOf_lt_length_of_mem (D.Q.mem_blockOf u.val))).trans
       (Nat.mul_le_mul_left 3 (Nat.log_mono_right ?_))
     rw [Nat.card_eq_fintype_card]
-    exact (D.Q.nodup _ (D.Q.blockOf u.1).2).length_le_card
+    exact (D.Q.nodup _ (D.Q.blockOf u.val).property).length_le_card
   · dsimp only [intraPrefix]; simp
 
 private theorem pastVerts_eq_preimage_union {t : ℕ} (ht : t < Nat.card D.StepNode) :
@@ -801,7 +711,7 @@ private theorem pastVerts_eq_preimage_union {t : ℕ} (ht : t < Nat.card D.StepN
     · left
       rcases y with u' | e'
       · rcases hvy with rfl
-        exact (Multigraph.mem_pairNodeVerts_of_notMem u'.2).mpr hlt
+        exact (Multigraph.mem_pairNodeVerts_of_notMem u'.property).mpr hlt
       · obtain hblk := (D.mem_pairVerts_iff e' v).mp hvy
         exact (Multigraph.mem_pairNodeVerts_of_mem D.hM (Subset.refl _) e'
           (hblk.imp Eq.symm Eq.symm)).mpr hlt
@@ -810,7 +720,7 @@ private theorem pastVerts_eq_preimage_union {t : ℕ} (ht : t < Nat.card D.StepN
         D.pairLay.injective (Fin.ext hp_eq)
       rcases x with u | e
       · rcases y with u' | e'
-        · have hb : D.Q.blockOf u'.1 = D.Q.blockOf u.1 :=
+        · have hb : D.Q.blockOf u'.val = D.Q.blockOf u.val :=
             Subtype.mk.inj (Sum.inl.inj hp_node)
           rcases hvy with rfl
           dsimp only [stepSubIdx, intraPrefix] at hsub_lt ⊢
@@ -830,12 +740,12 @@ private theorem pastVerts_eq_preimage_union {t : ℕ} (ht : t < Nat.card D.StepN
         exact ⟨.inl ⟨v, hv_mat⟩, Or.inl hinl, rfl⟩
     · rcases x with u | e
       · dsimp only [intraPrefix] at hvT
-        have hv_mem : v ∈ (D.Q.blockOf u.1).1 := List.mem_of_mem_take hvT
-        have hblk : D.Q.blockOf v = D.Q.blockOf u.1 := D.Q.mem_iff_blockOf_eq.mp hv_mem
-        have hp_eq : D.stepPairNode (.inl ⟨v, hblk ▸ u.2⟩) = D.stepPairNode (.inl u) := by
+        have hv_mem : v ∈ (D.Q.blockOf u.val).val := List.mem_of_mem_take hvT
+        have hblk : D.Q.blockOf v = D.Q.blockOf u.val := D.Q.mem_iff_blockOf_eq.mp hv_mem
+        have hp_eq : D.stepPairNode (.inl ⟨v, hblk ▸ u.property⟩) = D.stepPairNode (.inl u) := by
           dsimp only [stepPairNode]
           exact congrArg Sum.inl (Subtype.ext hblk)
-        refine ⟨.inl ⟨v, hblk ▸ u.2⟩, Or.inr ⟨?_, ?_⟩, rfl⟩
+        refine ⟨.inl ⟨v, hblk ▸ u.property⟩, Or.inr ⟨?_, ?_⟩, rfl⟩
         · exact congrArg (fun p => (D.pairLay p : ℕ)) hp_eq
         · dsimp only [stepSubIdx]
           rw [hblk]
@@ -877,10 +787,7 @@ private theorem effective_cut_le {lam B_sup : ℝ} (hlam0 : 0 ≤ lam) (hlam1 : 
   have hident : ((D.singleCut t).ncard : ℝ) + (1 + lam) * ((D.actPairs t).ncard : ℝ) =
       (((graph c).edgeCut (D.pastVerts t)).ncard : ℝ) -
         (1 - lam) * ((D.actPairs t).ncard : ℝ) := by
-    have h := D.ncard_singleCut_add_actPairs t
-    have hR : ((D.singleCut t).ncard : ℝ) + 2 * ((D.actPairs t).ncard : ℝ) =
-        (((graph c).edgeCut (D.pastVerts t)).ncard : ℝ) := by exact_mod_cast h
-    linarith
+    cast_linarith [D.ncard_singleCut_add_actPairs t]
   rw [hident]
   rcases lt_or_ge t (Nat.card D.StepNode) with ht | ht
   · let x := D.stepLayout.symm ⟨t, ht⟩
@@ -895,80 +802,37 @@ private theorem effective_cut_le {lam B_sup : ℝ} (hlam0 : 0 ≤ lam) (hlam1 : 
         (D.Q.quotient.edgeCut P_s).ncard + ((graph c).edgeCut T_part).ncard := by
       rw [hpast_eq, ← D.Q.ncard_edgeCut_preimage P_s]
       exact (graph c).ncard_edgeCut_union_le _ _
-    let Lost : Set D.Q.external :=
-      {e₀ | ∃ he : e₀ ∈ D.Q.quotient.activeCleanPairs D.M D.M D.score P_s,
-        (⟨e₀, ⟨he.1, he.2.1⟩⟩ : D.eqPairs) ∉ D.actPairs t}
+    let Lost : Set D.eqPairs :=
+      {e | e.val ∈ D.Q.quotient.activeCleanPairs D.M D.M D.score P_s ∧ e ∉ D.actPairs t}
     have hact_split : (D.Q.quotient.activeCleanPairs D.M D.M D.score P_s).ncard ≤
         (D.actPairs t).ncard + Lost.ncard := by
       have hsub : D.Q.quotient.activeCleanPairs D.M D.M D.score P_s ⊆
-          (Subtype.val '' D.actPairs t) ∪ Lost := by
-        intro e₀ he₀
-        by_cases hm : (⟨e₀, ⟨he₀.1, he₀.2.1⟩⟩ : D.eqPairs) ∈ D.actPairs t
-        · exact Or.inl ⟨_, hm, rfl⟩
-        · exact Or.inr ⟨he₀, hm⟩
-      refine (ncard_le_ncard hsub).trans ((ncard_union_le _ _).trans ?_)
+          Subtype.val '' (D.actPairs t ∪ Lost) := fun e₀ he₀ =>
+        ⟨⟨e₀, ⟨he₀.1, he₀.2.1⟩⟩,
+          (em ((⟨e₀, ⟨he₀.1, he₀.2.1⟩⟩ : D.eqPairs) ∈ D.actPairs t)).imp_right (⟨he₀, ·⟩), rfl⟩
+      refine (ncard_le_ncard hsub).trans ?_
       rw [ncard_image_of_injective _ Subtype.val_injective]
-    have hLost_le : Lost.ncard ≤ ((graph c).edgeCut T_part).ncard := by
-      have h_wit : ∀ e₀ ∈ Lost, ∃ g ∈ (graph c).edgeCut T_part,
-          g ∈ ({(D.Q.quotient.outerHigh D.score (D.Q.quotient.src e₀) e₀).1,
-            (D.Q.quotient.outerHigh D.score (D.Q.quotient.tgt e₀) e₀).1} : Set (Edge c)) := by
-        rintro e₀ ⟨he₀, hnot⟩
-        let e : D.eqPairs := ⟨e₀, ⟨he₀.1, he₀.2.1⟩⟩
-        have hinr_s : .inr e ∈ D.pairLay.initial s :=
-          (Multigraph.mem_pairNodeVerts_of_mem D.hM (Subset.refl _) e (Or.inl rfl)).mp he₀.2.2.1
-        have hinr_t : .inr e ∈ D.stepLayout.initial t := by
-          simp only [Layout.initial_eq_of_lt_iff D.stepLayout_lt_iff ht, mem_ofPred_eq, stepKey,
-            Prod.Lex.toLex_lt_toLex]
-          exact Or.inl hinr_s
-        have hB_pre : (D.pinB e).1 ∈ (graph c).edgeCut (D.Q.blockOf ⁻¹' P_s) := he₀.2.2.2.2.1
-        have hD_pre : (D.pinD e).1 ∈ (graph c).edgeCut (D.Q.blockOf ⁻¹' P_s) := he₀.2.2.2.2.2
-        have sdiff_cut {g : Edge c} (hg₁ : g ∈ (graph c).edgeCut (D.Q.blockOf ⁻¹' P_s))
-            (hg₂ : g ∉ (graph c).edgeCut (D.pastVerts t)) : g ∈ (graph c).edgeCut T_part := by
-          rw [hpast_eq] at hg₂
-          simp only [Multigraph.mem_edgeCut, mem_union, not_not] at hg₁ hg₂ ⊢
-          lrat_tauto [(disjoint_left.mp hT_disj) (a := (graph c).src g),
-            (disjoint_left.mp hT_disj) (a := (graph c).tgt g)]
-        by_cases hB_t : (D.pinB e).1 ∈ (graph c).edgeCut (D.pastVerts t)
-        · have hD_not : (D.pinD e).1 ∉ (graph c).edgeCut (D.pastVerts t) :=
-            fun hD_t => hnot ⟨hinr_t, hB_t, hD_t⟩
-          exact ⟨(D.pinD e).1, sdiff_cut hD_pre hD_not, Or.inr rfl⟩
-        · exact ⟨(D.pinB e).1, sdiff_cut hB_pre hB_t, Or.inl rfl⟩
-      choose g_of hg_cut hg_pair using fun e₀ : Lost => h_wit e₀.1 e₀.2
-      have hinj_g : Function.Injective fun e₀ : Lost =>
-          (⟨g_of e₀, hg_cut e₀⟩ : (graph c).edgeCut T_part) := by
-        intro x₁ x₂ heq
-        have hg_eq : g_of x₁ = g_of x₂ := congrArg Subtype.val heq
-        by_contra hne
-        have hne_val : x₁.1 ≠ x₂.1 := fun h => hne (Subtype.ext h)
-        have hdisj := Multigraph.pairwiseDisjoint_activeCleanPairs D.hM (Subset.refl _)
-          (D.h3 ⟨x₁.1, x₁.2.1.1⟩) D.score P_s x₁.2.1 x₂.2.1 hne_val
-        have hg_ext : g_of x₁ ∈ D.Q.external := by
-          rcases hg_pair x₁ with h | h <;> rw [h] <;> exact Subtype.prop _
-        let gx : D.Q.external := ⟨g_of x₁, hg_ext⟩
-        have hm₁ : gx ∈ ({D.Q.quotient.outerHigh D.score (D.Q.quotient.src x₁.1) x₁.1,
-            D.Q.quotient.outerHigh D.score (D.Q.quotient.tgt x₁.1) x₁.1} : Set D.Q.external) :=
-          Or.imp Subtype.ext Subtype.ext (hg_pair x₁)
-        have hm₂ : gx ∈ ({D.Q.quotient.outerHigh D.score (D.Q.quotient.src x₂.1) x₂.1,
-            D.Q.quotient.outerHigh D.score (D.Q.quotient.tgt x₂.1) x₂.1} : Set D.Q.external) :=
-          Or.imp (fun h => Subtype.ext (hg_eq.trans h)) (fun h => Subtype.ext (hg_eq.trans h))
-            (hg_pair x₂)
-        exact disjoint_left.mp hdisj hm₁ hm₂
-      have h1 := Nat.card_le_card_of_injective _ hinj_g
-      rwa [Nat.card_coe_set_eq, Nat.card_coe_set_eq] at h1
+      exact ncard_union_le _ _
+    have hLost_le : Lost.ncard ≤ ((graph c).edgeCut T_part).ncard :=
+      D.ncard_le_edgeCut_of_lost_pinBD hT_disj
+        (fun e₁ he₁ e₂ he₂ hne => by
+          have h := Multigraph.pairwiseDisjoint_activeCleanPairs D.hM (Subset.refl _)
+            (D.h3 ⟨e₁.val, he₁.1.1⟩) D.score P_s he₁.1 he₂.1 (fun h => hne (Subtype.ext h))
+          simpa [pinB, pinD, image_pair] using
+            h.image Subtype.val_injective.injOn (subset_univ _) (subset_univ _))
+        (fun _ he => he.1.2.2.2.2.1) (fun _ he => he.1.2.2.2.2.2)
+        (fun e he ⟨hB_t, hD_t⟩ => by
+          have hinr_s : .inr e ∈ D.pairLay.initial s :=
+            (Multigraph.mem_pairNodeVerts_of_mem D.hM (Subset.refl _) e (Or.inl rfl)).mp he.1.2.2.1
+          have hinr_t : .inr e ∈ D.stepLayout.initial t := by
+            simp only [Layout.initial_eq_of_lt_iff D.stepLayout_lt_iff ht, mem_ofPred_eq, stepKey,
+              Prod.Lex.toLex_lt_toLex]
+            exact Or.inl hinr_s
+          exact he.2 ⟨hinr_t, hpast_eq ▸ hB_t, hpast_eq ▸ hD_t⟩)
     have hsup_s := hsup s
     dsimp only at hsup_s
-    have hcut_R : (((graph c).edgeCut (D.pastVerts t)).ncard : ℝ) ≤
-        ((D.Q.quotient.edgeCut P_s).ncard : ℝ) + ((graph c).edgeCut T_part).ncard := by
-      exact_mod_cast hcut_le
-    have hact_R : ((D.Q.quotient.activeCleanPairs D.M D.M D.score P_s).ncard : ℝ) ≤
-        ((D.actPairs t).ncard : ℝ) + ((graph c).edgeCut T_part).ncard := by
-      exact_mod_cast hact_split.trans (Nat.add_le_add_left hLost_le _)
-    have hT_R : (((graph c).edgeCut T_part).ncard : ℝ) ≤
-        3 * Nat.log 2 (Nat.card (Vertex c)) := by exact_mod_cast hT_cut
-    have hm1 := mul_le_mul_of_nonneg_left hact_R h1lam
-    have hm2 := mul_le_mul_of_nonneg_right h1lam_le
-      (Nat.cast_nonneg ((graph c).edgeCut T_part).ncard)
-    linarith
+    cast_nlinarith [hact_split.trans (Nat.add_le_add_left hLost_le _),
+      Nat.cast_nonneg (α := ℝ) ((graph c).edgeCut T_part).ncard]
   · have hp_univ : D.pastVerts t = univ := D.pastVerts_of_card_le ht
     have hc0 : (graph c).edgeCut (D.pastVerts t) = ∅ := by ext g; simp [hp_univ]
     have ha0 : D.actPairs t = ∅ := by ext e; simp [actPairs, hc0]
@@ -983,20 +847,20 @@ private noncomputable def stateAt (t : ℕ) (α : Edge c → Bool) :
   (fun f => if f ∈ D.singleCut t then some (α f) else none,
     fun e => if e ∈ D.actPairs t then some (D.rectIdx e α) else none)
 
-private theorem stateAt_zero (α : Edge c → Bool) :
-    D.stateAt 0 α = (fun _ => none, fun _ => none) := by
-  have hc0 : (graph c).edgeCut (D.pastVerts 0) = ∅ := by simp [D.pastVerts_zero]
-  have hs0 : D.singleCut 0 = ∅ := by simp [singleCut, hc0]
-  have ha0 : D.actPairs 0 = ∅ := by ext e; simp [actPairs, hc0]
-  ext f <;> simp [stateAt, hs0, ha0]
-
-private theorem stateAt_of_card_le {t : ℕ} (ht : Nat.card D.StepNode ≤ t) (α : Edge c → Bool) :
+private theorem stateAt_eq_none_of_edgeCut_eq_empty {t : ℕ}
+    (hc0 : (graph c).edgeCut (D.pastVerts t) = ∅) (α : Edge c → Bool) :
     D.stateAt t α = (fun _ => none, fun _ => none) := by
-  have hc0 : (graph c).edgeCut (D.pastVerts t) = ∅ := by
-    ext g; simp [D.pastVerts_of_card_le ht]
   have hs0 : D.singleCut t = ∅ := by simp [singleCut, hc0]
   have ha0 : D.actPairs t = ∅ := by ext e; simp [actPairs, hc0]
   ext f <;> simp [stateAt, hs0, ha0]
+
+private theorem stateAt_zero (α : Edge c → Bool) :
+    D.stateAt 0 α = (fun _ => none, fun _ => none) :=
+  D.stateAt_eq_none_of_edgeCut_eq_empty (by simp [D.pastVerts_zero]) α
+
+private theorem stateAt_of_card_le {t : ℕ} (ht : Nat.card D.StepNode ≤ t) (α : Edge c → Bool) :
+    D.stateAt t α = (fun _ => none, fun _ => none) :=
+  D.stateAt_eq_none_of_edgeCut_eq_empty (by ext g; simp [D.pastVerts_of_card_le ht]) α
 
 private theorem stateAt_eq_iff {t : ℕ} {α β : Edge c → Bool} :
     D.stateAt t α = D.stateAt t β ↔
@@ -1044,6 +908,32 @@ noncomputable def branchingProgram {ι : Type*}
 theorem length_branchingProgram_pos {ι : Type*}
     (N : Network Bool ι (Vertex c) (Edge c)) : 0 < (D.branchingProgram N).length :=
   Nat.succ_pos _
+
+private theorem state_count_le_rpow {B_sup : ℝ}
+    (hsup : ∀ s : ℕ,
+      let P := D.Q.quotient.pairNodeVerts D.M D.M D.score (D.pairLay.initial s)
+      ((D.Q.quotient.edgeCut P).ncard : ℝ) -
+          (2 - Real.logb 2 3) *
+            ((D.Q.quotient.activeCleanPairs D.M D.M D.score P).ncard : ℝ) ≤ B_sup)
+    (t : ℕ) :
+    ((2 ^ (D.singleCut t).ncard * 3 ^ (D.actPairs t).ncard : ℕ) : ℝ) ≤
+      (2 : ℝ) ^ (B_sup + 6 * Nat.log 2 (Nat.card (Vertex c))) := by
+  have hlog23_lo : (1 : ℝ) ≤ Real.logb 2 3 := by
+    rw [Real.le_logb_iff_rpow_le (by norm_num) (by norm_num)]; norm_num
+  have hlog23_hi : Real.logb 2 3 ≤ 2 := by
+    rw [Real.logb_le_iff_le_rpow (by norm_num) (by norm_num)]; norm_num
+  set lam : ℝ := Real.logb 2 3 - 1
+  have heff := D.effective_cut_le (lam := lam) (by dsimp [lam]; linarith)
+    (by dsimp [lam]; linarith) (fun s => by
+      change _ - (1 - lam) * _ ≤ B_sup
+      rw [show 1 - lam = 2 - Real.logb 2 3 by dsimp [lam]; ring]
+      exact hsup s) t
+  rw [show 1 + lam = Real.logb 2 3 by dsimp [lam]; ring, Real.logb] at heff
+  have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
+  have heff' := mul_le_mul_of_nonneg_right heff hlog2.le
+  field_simp [hlog2.ne'] at heff'
+  push_cast
+  real_log
 
 section NetworkProps
 
@@ -1097,53 +987,49 @@ private theorem exists_satisfies_of_isAcceptingPath {x : ι → Bool}
     obtain ⟨heq_single, heq_rect⟩ := D.stateAt_eq_iff.mp hst_eq
     -- Splice inputs on `revealed t`.
     let x' : ι → Bool := fun i => if i ∈ (D.branchingProgram N).revealed t then x_t i else y i
-    have hx'_eq : EqOn x' x ((D.branchingProgram N).revealed (t + 1)) := by
-      intro i hi
+    have hx'_on_rev : EqOn x' x_t ((D.branchingProgram N).revealed t) :=
+      fun _ hi => ite_eq_left hi
+    have hx'_on_compl : EqOn x' y ((D.branchingProgram N).revealed t)ᶜ :=
+      fun _ hi => ite_eq_right hi
+    have hx'_eq : EqOn x' x ((D.branchingProgram N).revealed (t + 1)) := fun i hi => by
       by_cases hit : i ∈ (D.branchingProgram N).revealed t
-      · dsimp only [x']; rw [ite_eq_left hit]; exact hx_t hit
-      · dsimp only [x']; rw [ite_eq_right hit]
-        exact congrFun hdom ⟨i, hi, hit⟩
+      · exact (hx'_on_rev hit).trans (hx_t hit)
+      · exact (hx'_on_compl hit).trans (congrFun hdom ⟨i, hi, hit⟩)
     have hrev (ht : t ≤ Nat.card D.StepNode) :
         (D.branchingProgram N).revealed t = N.readIn (D.pastVerts t) := ite_eq_left ht
     -- At `t = Nat.card D.StepNode`, `pastVerts t = univ` and only unread inputs are updated.
     rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp ht_all) with rfl | ht_lt
     · refine ⟨α_t, x', hx'_eq, ?_, fun s hs => ?_⟩
-      · intro v hv
-        refine N.constraint_congr v x_t x' α_t α_t (fun i hsite => ?_) (fun _ _ => rfl)
+      · intro v _
+        refine N.constraint_congr v x_t x' α_t α_t (fun i hsite => (hx'_on_rev (by
+          rw [hrev le_rfl, D.pastVerts_of_card_le le_rfl]
+          exact ⟨v, trivial, hsite⟩)).symm) (fun _ _ => rfl)
           (hsat_t v (by rw [D.pastVerts_of_card_le le_rfl]; trivial))
-        have hirev : i ∈ (D.branchingProgram N).revealed (Nat.card D.StepNode) := by
-          rw [hrev le_rfl, D.pastVerts_of_card_le le_rfl]; exact ⟨v, trivial, hsite⟩
-        dsimp only [x']; exact (ite_eq_left hirev).symm
       · rcases Nat.of_le_succ hs with hs' | rfl
         · exact hγ_t s hs'
         · exact hγ.accept.trans (D.stateAt_of_card_le (Nat.le_succ _) α_t).symm
     -- Main step `t < Nat.card D.StepNode`: three-region splice of `α_t` and `β`.
-    -- Baseline assignment `γ₀`: `β` on `(graph c).touching (D.pastVerts t)ᶜ`, `α_t` elsewhere.
     let γ₀ : Edge c → Bool := fun g =>
       if g ∈ (graph c).touching (D.pastVerts t)ᶜ then β g else α_t g
-    -- `γ₀ = α_t` on edges with an endpoint in `D.pastVerts t` that, if they cross it, are not
-    -- masked pins of an active pair.
     have hγ₀_eq {g : Edge c} (hend : src g ∈ D.pastVerts t ∨ tgt g ∈ D.pastVerts t)
         (hnotM : g ∈ (graph c).edgeCut (D.pastVerts t) →
-          g ∉ ⋃ e' ∈ D.actPairs t, ({(D.pinB e').1, (D.pinD e').1} : Set (Edge c))) :
+          g ∉ ⋃ e' ∈ D.actPairs t, ({(D.pinB e').val, (D.pinD e').val} : Set (Edge c))) :
         γ₀ g = α_t g := by
       dsimp only [γ₀]
       split_ifs with htc
       · have hg_cut := mem_edgeCut_of_touching hend htc
         exact (heq_single ⟨hg_cut, hnotM hg_cut⟩).symm
       · rfl
-    -- On every `e ∈ D.actPairs t`, check `(γ₀ pinB, γ₀ pinD) = (β pinB, β pinD)` and
-    -- `(γ₀ pinA, γ₀ pinC) = (α_t pinA, α_t pinC)`, giving internal witness `β_e`.
     have hex_patch : ∀ e : D.actPairs t,
-        D.rectIdx e.1 γ₀ = D.rectIdx e.1 α_t ∧
+        D.rectIdx e.val γ₀ = D.rectIdx e.val α_t ∧
         ∃ β_e : Edge c → Bool,
-          EqOn β_e γ₀ (internalEdges c (D.pairVerts e.1))ᶜ ∧
-          GateSatisfies I (D.pairVerts e.1) β_e := by
+          EqOn β_e γ₀ (internalEdges c (D.pairVerts e.val))ᶜ ∧
+          GateSatisfies I (D.pairVerts e.val) β_e := by
       rintro ⟨e, he⟩
       obtain ⟨hA_notM, hC_notM⟩ := D.pinAC_notMem_masked t he
-      have hB : γ₀ (D.pinB e).1 = β (D.pinB e).1 :=
+      have hB : γ₀ (D.pinB e).val = β (D.pinB e).val :=
         ite_eq_left (mem_touching_compl_of_mem_edgeCut subset_rfl he.2.1)
-      have hD : γ₀ (D.pinD e).1 = β (D.pinD e).1 :=
+      have hD : γ₀ (D.pinD e).val = β (D.pinD e).val :=
         ite_eq_left (mem_touching_compl_of_mem_edgeCut subset_rfl he.2.2)
       have hA := hγ₀_eq (D.end_mem_pastVerts he.1 (D.pinA_end e)) fun _ => hA_notM
       have hC := hγ₀_eq (D.end_mem_pastVerts he.1 (D.pinC_end e)) fun _ => hC_notM
@@ -1158,81 +1044,67 @@ private theorem exists_satisfies_of_isAcceptingPath {x : ι → Bool}
     choose hrect_γ₀ β_patch hβ_eq hβ_sat using hex_patch
     -- Assemble `α'` by patching `internalEdges c (D.pairVerts e)` for each `e : D.actPairs t`.
     let α' : Edge c → Bool := fun g =>
-      if h : ∃ e : D.actPairs t, g ∈ internalEdges c (D.pairVerts e.1) then
+      if h : ∃ e : D.actPairs t, g ∈ internalEdges c (D.pairVerts e.val) then
         β_patch h.choose g
       else γ₀ g
     have hα'_not_int {g : Edge c}
-        (hn : ¬∃ e : D.actPairs t, g ∈ internalEdges c (D.pairVerts e.1)) : α' g = γ₀ g := by
-      dsimp only [α']; exact dite_eq_right hn
+        (hn : ¬∃ e : D.actPairs t, g ∈ internalEdges c (D.pairVerts e.val)) : α' g = γ₀ g :=
+      dite_eq_right hn
+    have hα'_eq_α {g : Edge c}
+        (hn : ¬∃ e : D.actPairs t, g ∈ internalEdges c (D.pairVerts e.val))
+        (hend : src g ∈ D.pastVerts t ∨ tgt g ∈ D.pastVerts t)
+        (hnotM : g ∈ (graph c).edgeCut (D.pastVerts t) →
+          g ∉ ⋃ e' ∈ D.actPairs t, ({(D.pinB e').val, (D.pinD e').val} : Set (Edge c))) :
+        α' g = α_t g :=
+      (hα'_not_int hn).trans (hγ₀_eq hend hnotM)
     have hα'_on_pair (e : D.actPairs t) :
-        EqOn α' (β_patch e) ((graph c).touching (D.pairVerts e.1)) := by
-      intro g hg
+        EqOn α' (β_patch e) ((graph c).touching (D.pairVerts e.val)) := fun g hg => by
       dsimp only [α']
       split_ifs with hex
-      · set e' := hex.choose
-        have he' : g ∈ internalEdges c (D.pairVerts e'.1) := hex.choose_spec
-        suffices e' = e by rw [this]
+      · suffices hex.choose = e by rw [this]
         by_contra hne
-        have hne_val : e'.1 ≠ e.1 := fun h => hne (Subtype.ext h)
-        rcases hg with hs | ht
-        · exact disjoint_left.mp (D.disjoint_pairVerts hne_val) he'.1 hs
-        · exact disjoint_left.mp (D.disjoint_pairVerts hne_val) he'.2 ht
-      · have hni : g ∉ internalEdges c (D.pairVerts e.1) := fun hin => hex ⟨e, hin⟩
-        exact (hβ_eq e hni).symm
-    have hα'_touch_compl : EqOn α' β ((graph c).touching (D.pastVerts t)ᶜ) := by
-      intro g hg
+        have hne_val : hex.choose.val ≠ e.val := fun h => hne (Subtype.ext h)
+        exact hg.elim (disjoint_left.mp (D.disjoint_pairVerts hne_val) hex.choose_spec.1)
+          (disjoint_left.mp (D.disjoint_pairVerts hne_val) hex.choose_spec.2)
+      · exact (hβ_eq e fun hin => hex ⟨e, hin⟩).symm
+    have hα'_touch_compl : EqOn α' β ((graph c).touching (D.pastVerts t)ᶜ) := fun g hg => by
       rw [hα'_not_int]
       · exact ite_eq_left hg
       · rintro ⟨⟨e, he⟩, hin⟩
         have hsub_e := (D.pairVerts_subset_pastVerts_iff e t).mpr he.1
-        rcases hg with hs | ht
-        · exact hs (hsub_e hin.1)
-        · exact ht (hsub_e hin.2)
-    -- Pins are never internal to a pair, so `α'` and `γ₀` have the same rectangle indices.
-    have hrect_α' (e : D.eqPairs) : D.rectIdx e α' = D.rectIdx e γ₀ := by
-      have hpin (p : D.Q.external) (hp : p ∉ D.eqPairs) : α' p.1 = γ₀ p.1 :=
-        hα'_not_int fun ⟨_, hin⟩ => D.notMem_internalEdges_pairVerts hp hin
-      exact D.rectIdx_congr e (hpin _ (D.pinA_notMem_eqPairs e)) (hpin _ (D.pinB_notMem_eqPairs e))
-        (hpin _ (D.pinC_notMem_eqPairs e)) (hpin _ (D.pinD_notMem_eqPairs e))
+        exact hg.elim (· (hsub_e hin.1)) (· (hsub_e hin.2))
+    have hrect_α' (e : D.eqPairs) : D.rectIdx e α' = D.rectIdx e γ₀ :=
+      D.rectIdx_congr_edgeCut e fun _ hg =>
+        hα'_not_int fun ⟨_, hin⟩ => D.notMem_internalEdges_of_mem_edgeCut hg hin
     refine ⟨α', x', hx'_eq, ?_, ?_⟩
     · -- Satisfaction on `D.pastVerts (t + 1)`.
-      obtain ⟨hsdiff, hun, _⟩ := D.pastVerts_succ_sdiff ht_lt
+      obtain ⟨hsdiff, hun, hdisj_t⟩ := D.pastVerts_succ_sdiff ht_lt
       rw [hun]
       rintro v (hv_new | hv_old)
-      · -- Vertex in `D.nodeVerts x = pastVerts (t + 1) \ pastVerts t ⊆ (pastVerts t)ᶜ`.
-        have hv_compl : v ∈ (D.pastVerts t)ᶜ :=
-          disjoint_left.mp (D.pastVerts_succ_sdiff ht_lt).2.2 hv_new
-        refine N.constraint_congr v y x' β α' (fun i hsite => ?_) (fun g hg => ?_)
+      · have hv_compl : v ∈ (D.pastVerts t)ᶜ := disjoint_left.mp hdisj_t hv_new
+        refine N.constraint_congr v y x' β α' (fun i hsite => (hx'_on_compl fun hi => by
+          rw [hrev ht_lt.le] at hi
+          obtain ⟨u, hu, husite⟩ := hi
+          exact hv_compl (Option.some.inj (husite.symm.trans hsite) ▸ hu)).symm)
+          (fun g hg => (hα'_touch_compl (by
+            rw [hG] at hg
+            exact hg.elim (fun hs => Or.inl (hs.symm ▸ hv_compl))
+              (fun ht => Or.inr (ht.symm ▸ hv_compl)))).symm)
           (hcon_step v (hsdiff ▸ hv_new))
-        · have hnot_rev : i ∉ (D.branchingProgram N).revealed t := by
-            rw [hrev ht_lt.le]
-            rintro ⟨u, hu, husite⟩
-            exact hv_compl (Option.some.inj (husite.symm.trans hsite) ▸ hu)
-          dsimp only [x']; exact (ite_eq_right hnot_rev).symm
-        · symm
-          apply hα'_touch_compl
-          rw [hG] at hg
-          rcases hg with hs | ht
-          · exact Or.inl (hs.symm ▸ hv_compl)
-          · exact Or.inr (ht.symm ▸ hv_compl)
-      · -- Vertex in `D.pastVerts t`: either in some `pairVerts e` (`e ∈ actPairs t`) or outside.
-        by_cases hv_act : ∃ e : D.actPairs t, v ∈ D.pairVerts e.1
+      · by_cases hv_act : ∃ e : D.actPairs t, v ∈ D.pairVerts e.val
         · obtain ⟨e, hve⟩ := hv_act
-          have hv_cl := D.isCleanVertex_of_mem_pairVerts e.1 hve
-          rw [(hclean_N v hv_cl).1 x' α']
+          rw [(hclean_N v (D.isCleanVertex_of_mem_pairVerts e.val hve)).1 x' α']
           exact gateSatisfies_congr (fun g hg => (hα'_on_pair e hg).symm) (hβ_sat e) v hve
-        · refine N.constraint_congr v x_t x' α_t α' (fun i hsite => ?_) (fun g hg => ?_)
-            (hsat_t v hv_old)
-          · have hirev : i ∈ (D.branchingProgram N).revealed t := by
-              rw [hrev ht_lt.le]; exact ⟨v, hv_old, hsite⟩
-            dsimp only [x']; exact (ite_eq_left hirev).symm
-          · rw [hG] at hg
-            symm
-            rw [hα'_not_int]
-            · refine hγ₀_eq ?_ fun hg_cut => ?_
-              · rcases hg with hs | ht
-                · exact .inl (show (graph c).src g ∈ _ from hs ▸ hv_old)
-                · exact .inr (show (graph c).tgt g ∈ _ from ht ▸ hv_old)
+        · refine N.constraint_congr v x_t x' α_t α'
+            (fun i hsite => (hx'_on_rev (by rw [hrev ht_lt.le]; exact ⟨v, hv_old, hsite⟩)).symm)
+            (fun g hg => by
+              rw [hG] at hg
+              symm
+              refine hα'_eq_α (fun ⟨e', hin⟩ => hv_act ⟨e',
+                hg.elim (fun hs => hs ▸ hin.1) (fun ht => ht ▸ hin.2)⟩)
+                (hg.elim (fun hs => Or.inl (show (graph c).src g ∈ _ from hs ▸ hv_old))
+                  (fun ht => Or.inr (show (graph c).tgt g ∈ _ from ht ▸ hv_old)))
+                fun hg_cut => ?_
               rintro ⟨_, ⟨e', rfl⟩, _, ⟨he', rfl⟩, hmem⟩
               have hsub := (D.pairVerts_subset_pastVerts_iff e' t).mpr he'.1
               refine hv_act ⟨⟨e', he'⟩, ?_⟩
@@ -1240,78 +1112,56 @@ private theorem exists_satisfies_of_isAcceptingPath {x : ι → Bool}
               · exact hs ▸ hs'
               · exact (hg_cut (iff_of_true (hs.symm ▸ hv_old) (hsub ht'))).elim
               · exact (hg_cut (iff_of_true (hsub hs') (ht.symm ▸ hv_old))).elim
-              · exact ht ▸ ht'
-            · rintro ⟨e', hin⟩
-              rcases hg with hs | ht
-              · exact hv_act ⟨e', hs ▸ hin.1⟩
-              · exact hv_act ⟨e', ht ▸ hin.2⟩
+              · exact ht ▸ ht')
+            (hsat_t v hv_old)
     · -- Path agreement `∀ s ≤ t + 1, γ s = D.stateAt s α'`.
       intro s hs_le
       rcases Nat.of_le_succ hs_le with hs_lt | rfl
       · -- Earlier layer `s ≤ t`: show `D.stateAt s α' = D.stateAt s α_t`.
         rw [hγ_t s hs_lt, eq_comm, D.stateAt_eq_iff]
         have hpast_sub : D.pastVerts s ⊆ D.pastVerts t := D.pastVerts_mono hs_lt
-        refine ⟨fun g hg => ?_, fun e he_s => ?_⟩
-        · -- `g ∈ D.singleCut s`: cannot be internal to any `pairVerts e'`.
-          rw [hα'_not_int]
-          · refine hγ₀_eq ((end_mem_of_mem_edgeCut hg.1).imp (fun h => hpast_sub h)
-              fun h => hpast_sub h) fun hg_cut_t => ?_
-            -- If `g ∈ {pinB e', pinD e'}` for `e' ∈ actPairs t`, then `e' ∈ actPairs s`,
-            -- contradicting `g ∈ singleCut s`!
+        refine ⟨fun g hg => hα'_eq_α (fun ⟨⟨e', _⟩, hin⟩ => by
+          by_cases hinr_s : .inr e' ∈ D.stepLayout.initial s
+          · have hsub_s := (D.pairVerts_subset_pastVerts_iff e' s).mpr hinr_s
+            exact hg.1 (iff_of_true (hsub_s hin.1) (hsub_s hin.2))
+          · have hdisj_s := D.disjoint_nodeVerts_pastVerts hinr_s
+            exact hg.1 (iff_of_false (disjoint_left.mp hdisj_s hin.1)
+              (disjoint_left.mp hdisj_s hin.2)))
+          ((end_mem_of_mem_edgeCut hg.1).imp (hpast_sub ·) (hpast_sub ·)) fun hg_cut_t => by
             rintro ⟨_, ⟨e', rfl⟩, _, ⟨he'_t, rfl⟩, hmem⟩
             have hinr_s : .inr e' ∈ D.stepLayout.initial s := by
               by_contra hnot_s
-              -- One endpoint of `g` is in `pairVerts e'` (`∉ pastVerts s`) and the other is in
-              -- `(pastVerts t)ᶜ ⊆ (pastVerts s)ᶜ`, contradicting `g ∈ edgeCut (pastVerts s)`!
               have hdisj_s := D.disjoint_nodeVerts_pastVerts hnot_s
               have hsub_t := (D.pairVerts_subset_pastVerts_iff e' t).mpr he'_t.1
-              rcases D.pinBD_end e' hmem with hs_p | ht_p
-              · exact hg.1 (iff_of_false (disjoint_left.mp hdisj_s hs_p)
-                  fun ht_in => hg_cut_t (iff_of_true (hsub_t hs_p) (hpast_sub ht_in)))
+              rcases D.pinBD_end e' hmem with hp | hp
+              · exact hg.1 (iff_of_false (disjoint_left.mp hdisj_s hp)
+                  fun ht_in => hg_cut_t (iff_of_true (hsub_t hp) (hpast_sub ht_in)))
               · exact hg.1 (iff_of_false
-                  (fun hs_in => hg_cut_t (iff_of_true (hpast_sub hs_in) (hsub_t ht_p)))
-                  (disjoint_left.mp hdisj_s ht_p))
-            exact hg.2 (mem_biUnion (D.mem_actPairs_of_le hs_lt he'_t hinr_s) hmem)
-          · rintro ⟨⟨e', he'⟩, hin⟩
-            by_cases hinr_s : .inr e' ∈ D.stepLayout.initial s
-            · have hsub_s := (D.pairVerts_subset_pastVerts_iff e' s).mpr hinr_s
-              exact hg.1 (iff_of_true (hsub_s hin.1) (hsub_s hin.2))
-            · have hdisj_s := D.disjoint_nodeVerts_pastVerts hinr_s
-              exact hg.1 (iff_of_false (disjoint_left.mp hdisj_s hin.1)
-                (disjoint_left.mp hdisj_s hin.2))
-        · -- `e ∈ D.actPairs s`: check `D.rectIdx e α' = D.rectIdx e α_t`.
-          have hinr_t : .inr e ∈ D.stepLayout.initial t := lt_of_lt_of_le he_s.1 hs_lt
-          rw [hrect_α']
-          by_cases he_t : e ∈ D.actPairs t
-          · exact hrect_γ₀ ⟨e, he_t⟩
-          · -- When `e ∉ actPairs t`, no pin of `e` is a masked pin of some `e' ∈ actPairs t`,
-            -- so `γ₀` agrees with `α_t` on all 4 pins of `e`!
-            have pin_eq (g : Edge c) (hend : src g ∈ D.pairVerts e ∨ tgt g ∈ D.pairVerts e) :
-                γ₀ g = α_t g := by
-              refine hγ₀_eq (D.end_mem_pastVerts hinr_t hend) fun hg_cut_t => ?_
-              rintro ⟨_, ⟨e', rfl⟩, _, ⟨he'_t, rfl⟩, hmem⟩
-              exact D.notMem_edgeCut_of_ends (fun (hee' : e = e') => he_t (hee' ▸ he'_t)) hinr_t
-                he'_t.1 hend (D.pinBD_end e' hmem) hg_cut_t
-            exact D.rectIdx_congr e (pin_eq _ (D.pinA_end e)) (pin_eq _ (D.pinB_end e))
-              (pin_eq _ (D.pinC_end e)) (pin_eq _ (D.pinD_end e))
+                  (fun hs_in => hg_cut_t (iff_of_true (hpast_sub hs_in) (hsub_t hp)))
+                  (disjoint_left.mp hdisj_s hp))
+            exact hg.2 (mem_biUnion (D.mem_actPairs_of_le hs_lt he'_t hinr_s) hmem),
+          fun e he_s => by
+            have hinr_t : .inr e ∈ D.stepLayout.initial t := lt_of_lt_of_le he_s.1 hs_lt
+            rw [hrect_α']
+            by_cases he_t : e ∈ D.actPairs t
+            · exact hrect_γ₀ ⟨e, he_t⟩
+            · exact D.rectIdx_congr_edgeCut e fun g hg =>
+                hγ₀_eq (D.end_mem_pastVerts hinr_t (end_mem_of_mem_edgeCut hg)) fun hg_cut_t => by
+                  rintro ⟨_, ⟨e', rfl⟩, _, ⟨he'_t, rfl⟩, hmem⟩
+                  exact D.notMem_edgeCut_of_ends (fun (hee' : e = e') => he_t (hee' ▸ he'_t))
+                    hinr_t he'_t.1 (end_mem_of_mem_edgeCut hg) (D.pinBD_end e' hmem) hg_cut_t⟩
       · -- Layer `t + 1`: show `γ (t + 1) = D.stateAt (t + 1) α'`.
         rw [hm', eq_comm, D.stateAt_eq_iff]
         refine ⟨fun g hg => hα'_touch_compl
           (mem_touching_compl_of_mem_edgeCut (D.pastVerts_mono (Nat.le_succ t)) hg.1),
           fun e he_t1 => ?_⟩
-        -- Either `e ∈ actPairs t`, or `e` was processed at step `t` (`pairVerts e ⊆
-        -- (pastVerts t)ᶜ`, so all 4 pins touch `(pastVerts t)ᶜ`)!
         by_cases hinr_t : .inr e ∈ D.stepLayout.initial t
         · have he_t := D.mem_actPairs_of_le (Nat.le_succ t) he_t1 hinr_t
           rw [hrect_α', hrect_γ₀ ⟨e, he_t⟩, heq_rect e he_t]
         · have hdisj_e := D.disjoint_nodeVerts_pastVerts hinr_t
-          have touch_pin {g : Edge c} (hend : src g ∈ D.pairVerts e ∨ tgt g ∈ D.pairVerts e) :
-              g ∈ (graph c).touching (D.pastVerts t)ᶜ :=
-            hend.imp (fun hs => disjoint_left.mp hdisj_e hs) (fun ht => disjoint_left.mp hdisj_e ht)
-          exact D.rectIdx_congr e (hα'_touch_compl (touch_pin (D.pinA_end e)))
-            (hα'_touch_compl (touch_pin (D.pinB_end e)))
-            (hα'_touch_compl (touch_pin (D.pinC_end e)))
-            (hα'_touch_compl (touch_pin (D.pinD_end e)))
+          exact D.rectIdx_congr_edgeCut e fun g hg => hα'_touch_compl
+            ((end_mem_of_mem_edgeCut hg).imp
+              (disjoint_left.mp hdisj_e ·) (disjoint_left.mp hdisj_e ·))
 
 theorem accepted_branchingProgram : (D.branchingProgram N).accepted = N.accepted := by
   ext x
@@ -1345,10 +1195,11 @@ private theorem ncard_newly_le [Finite ι] (hm : ∀ v, (N.readAt v).ncard ≤ 1
     · exact (hi₂ ⟨v, hv_old, hsite⟩).elim
   refine (ncard_le_ncard hsub).trans ?_
   rcases D.stepLayout.symm ⟨t, ht⟩ with u | e
-  · have hread_eq : N.readIn {u.1} = N.readAt u.1 := by ext i; simp [Network.readIn, Network.readAt]
+  · have hread_eq : N.readIn {u.val} = N.readAt u.val := by
+      ext i; simp [Network.readIn, Network.readAt]
     dsimp only [nodeVerts]
     rw [hread_eq]
-    exact hm u.1
+    exact hm u.val
   · have hem : N.readIn (D.pairVerts e) = ∅ := by
       ext i
       simp only [Network.readIn, mem_ofPred_eq, mem_empty_iff_false, iff_false]
@@ -1456,7 +1307,7 @@ private theorem ncard_edges_step_le [Finite ι] (hdeg : (graph c).MaxDegreeLE 3)
     rcases x with u | e
     · dsimp only [E_touch, nodeVerts]
       rw [Multigraph.edgeCut_singleton _ loopless]
-      exact (hdeg u.1).trans (by decide)
+      exact (hdeg u.val).trans (by decide)
     · dsimp only [E_touch, nodeVerts]
       rw [D.edgeCut_pairVerts e]
       refine (ncard_insert_le _ _).trans (Nat.add_le_add_right ?_ 1)
@@ -1464,48 +1315,22 @@ private theorem ncard_edges_step_le [Finite ι] (hdeg : (graph c).MaxDegreeLE 3)
       refine (ncard_insert_le _ _).trans (Nat.add_le_add_right ?_ 1)
       simp
   set A_lost : Set D.eqPairs := D.actPairs t \ D.actPairs (t + 1)
-  have hAlost_le : A_lost.ncard ≤ 4 := by
-    have sdiff_cut {g : Edge c} (hg₀ : g ∈ (graph c).edgeCut (D.pastVerts t))
-        (hg₁ : g ∉ (graph c).edgeCut (D.pastVerts (t + 1))) : g ∈ E_touch := by
-      rw [hun] at hg₁
-      simp only [Multigraph.mem_edgeCut, mem_union, not_not] at hg₀ hg₁
-      simp only [E_touch, Multigraph.mem_edgeCut]
-      lrat_tauto [(disjoint_left.mp hdisj) (a := (graph c).src g),
-        (disjoint_left.mp hdisj) (a := (graph c).tgt g)]
-    have hwit : ∀ e ∈ A_lost, ∃ g ∈ E_touch, g ∈ ({(D.pinB e).1, (D.pinD e).1} : Set (Edge c)) := by
-      rintro e ⟨he_t, he_not⟩
-      have hinr_1 : .inr e ∈ D.stepLayout.initial (t + 1) :=
-        lt_of_lt_of_le he_t.1 (Nat.le_succ t)
-      by_cases hB₁ : (D.pinB e).1 ∈ (graph c).edgeCut (D.pastVerts (t + 1))
-      · have hD₁ : (D.pinD e).1 ∉ (graph c).edgeCut (D.pastVerts (t + 1)) :=
-          fun h => he_not ⟨hinr_1, hB₁, h⟩
-        exact ⟨(D.pinD e).1, sdiff_cut he_t.2.2 hD₁, Or.inr rfl⟩
-      · exact ⟨(D.pinB e).1, sdiff_cut he_t.2.1 hB₁, Or.inl rfl⟩
-    choose g_of hg_mem hg_pin using fun e : A_lost => hwit e.1 e.2
-    have hinj : Function.Injective fun e : A_lost => (⟨g_of e, hg_mem e⟩ : E_touch) := by
-      intro e₁ e₂ heq
-      have hg_eq : g_of e₁ = g_of e₂ := congrArg Subtype.val heq
-      by_contra hne
-      have hne_val : e₁.1 ≠ e₂.1 := fun h => hne (Subtype.ext h)
-      exact disjoint_left.mp (D.pairwiseDisjoint_actPairs t e₁.2.1 e₂.2.1 hne_val)
-        (hg_pin e₁) (hg_eq.symm ▸ hg_pin e₂)
-    have h1 := Nat.card_le_card_of_injective _ hinj
-    rw [Nat.card_coe_set_eq, Nat.card_coe_set_eq] at h1
-    exact h1.trans htouch_le
-  set E_unmask : Set (Edge c) := ⋃ e ∈ A_lost, ({(D.pinB e).1, (D.pinD e).1} : Set (Edge c))
+  have hAlost_le : A_lost.ncard ≤ 4 :=
+    (D.ncard_le_edgeCut_of_lost_pinBD hdisj.symm
+      ((D.pairwiseDisjoint_actPairs t).subset sdiff_subset)
+      (fun _ he => he.1.2.1) (fun _ he => he.1.2.2)
+      (fun _ ⟨he_t, he_not⟩ ⟨hB₁, hD₁⟩ =>
+        he_not ⟨lt_of_lt_of_le he_t.1 (Nat.le_succ t),
+          by rwa [hun, union_comm], by rwa [hun, union_comm]⟩)).trans htouch_le
+  set E_unmask : Set (Edge c) := ⋃ e ∈ A_lost, ({(D.pinB e).val, (D.pinD e).val} : Set (Edge c))
   have hEunmask_le : E_unmask.ncard ≤ 8 := by
-    let Lfin : Finset D.eqPairs := A_lost.toFinset
-    have hU_eq : E_unmask =
-        ((Lfin.biUnion fun e => {(D.pinB e).1, (D.pinD e).1}) : Set (Edge c)) := by
-      ext g; simp [E_unmask, Lfin]
-    rw [hU_eq, ncard_coe_finset]
-    calc (Lfin.biUnion fun e => {(D.pinB e).1, (D.pinD e).1}).card
-        ≤ ∑ e ∈ Lfin, ({(D.pinB e).1, (D.pinD e).1} : Finset (Edge c)).card :=
-          Finset.card_biUnion_le
-      _ ≤ ∑ _e ∈ Lfin, 2 := Finset.sum_le_sum fun _ _ => Finset.card_insert_le _ _
-      _ = 2 * A_lost.ncard := by
-          rw [Finset.sum_const, smul_eq_mul, mul_comm, ← ncard_eq_toFinset_card']
-      _ ≤ 8 := by omega
+    have hsub : E_unmask ⊆ ((fun e => (D.pinB e).val) '' A_lost) ∪
+        ((fun e => (D.pinD e).val) '' A_lost) := by
+      rintro g ⟨_, ⟨e, rfl⟩, _, ⟨he, rfl⟩, rfl | rfl⟩
+      exacts [Or.inl ⟨e, he, rfl⟩, Or.inr ⟨e, he, rfl⟩]
+    exact (ncard_le_ncard hsub).trans ((ncard_union_le _ _).trans
+      ((Nat.add_le_add (ncard_image_le (toFinite _)) (ncard_image_le (toFinite _))).trans
+        (by omega)))
   set E_extra : Set (Edge c) := E_touch ∪ E_unmask
   have hEextra_le : E_extra.ncard ≤ 12 := (ncard_union_le _ _).trans (by omega)
   set A_gain : Set D.eqPairs := D.actPairs (t + 1) \ D.actPairs t
@@ -1521,20 +1346,12 @@ private theorem ncard_edges_step_le [Finite ι] (hdeg : (graph c).MaxDegreeLE 3)
   -- Every `f ∈ singleCut (t + 1) \ E_extra` lies in `singleCut t`.
   have hpersist_single {f : Edge c} (hf₁ : f ∈ D.singleCut (t + 1)) (hnot_ex : f ∉ E_extra) :
       f ∈ D.singleCut t := by
-    have hf_not_touch : f ∉ E_touch := fun h => hnot_ex (Or.inl h)
-    have hf_not_unmask : f ∉ E_unmask := fun h => hnot_ex (Or.inr h)
-    have hf_cut_t : f ∈ (graph c).edgeCut (D.pastVerts t) := by
-      have hf_cut_1 := hf₁.1
-      rw [hun] at hf_cut_1
-      simp only [Multigraph.mem_edgeCut, mem_union] at hf_cut_1
-      simp only [E_touch, Multigraph.mem_edgeCut, not_not] at hf_not_touch
-      simp only [Multigraph.mem_edgeCut]
-      tauto
-    refine ⟨hf_cut_t, ?_⟩
+    refine ⟨((graph c).edgeCut_union_subset _ _ (hun ▸ hf₁.1)).resolve_left
+      (fun h => hnot_ex (Or.inl h)), ?_⟩
     rintro ⟨_, ⟨e', rfl⟩, _, ⟨he'_t, rfl⟩, hmem⟩
     by_cases he'_1 : e' ∈ D.actPairs (t + 1)
     · exact hf₁.2 (mem_biUnion he'_1 hmem)
-    · exact hf_not_unmask (mem_biUnion ⟨he'_t, he'_1⟩ hmem)
+    · exact hnot_ex (Or.inr (mem_biUnion ⟨he'_t, he'_1⟩ hmem))
   set F := D.singleCut t
   set A := D.actPairs t
   set Nw := (D.branchingProgram N).newly t
@@ -1590,34 +1407,6 @@ theorem size_branchingProgram_le [Finite ι] (hdeg : (graph c).MaxDegreeLE 3)
       24576 * (Nat.card (Vertex c) : ℝ) *
         (2 : ℝ) ^ (B_sup + 6 * Nat.log 2 (Nat.card (Vertex c))) +
       (2 : ℝ) ^ N.readᶜ.ncard := by
-  have hlog23_lo : (1 : ℝ) ≤ Real.logb 2 3 := by
-    rw [Real.le_logb_iff_rpow_le (by norm_num) (by norm_num)]
-    norm_num
-  have hlog23_hi : Real.logb 2 3 ≤ 2 := by
-    rw [Real.logb_le_iff_le_rpow (by norm_num) (by norm_num)]
-    norm_num
-  set lam : ℝ := Real.logb 2 3 - 1
-  have hlam0 : 0 ≤ lam := by dsimp [lam]; linarith
-  have hlam1 : lam ≤ 1 := by dsimp [lam]; linarith
-  have h1m : 1 - lam = 2 - Real.logb 2 3 := by dsimp [lam]; ring
-  have h1p : 1 + lam = Real.logb 2 3 := by dsimp [lam]; ring
-  have hsup' : ∀ s : ℕ,
-      let P := D.Q.quotient.pairNodeVerts D.M D.M D.score (D.pairLay.initial s)
-      ((D.Q.quotient.edgeCut P).ncard : ℝ) -
-          (1 - lam) * ((D.Q.quotient.activeCleanPairs D.M D.M D.score P).ncard : ℝ) ≤ B_sup := by
-    intro s; rw [h1m]; exact hsup s
-  have hstate_rpow (t : ℕ) :
-      ((2 ^ (D.singleCut t).ncard * 3 ^ (D.actPairs t).ncard : ℕ) : ℝ) ≤
-        (2 : ℝ) ^ (B_sup + 6 * Nat.log 2 (Nat.card (Vertex c))) := by
-    have heff := D.effective_cut_le hlam0 hlam1 hsup' t
-    rw [h1p] at heff
-    have h3eq : ((3 : ℝ) ^ (D.actPairs t).ncard) =
-        (2 : ℝ) ^ (Real.logb 2 3 * (D.actPairs t).ncard) := by
-      rw [Real.rpow_mul (by norm_num), Real.rpow_logb (by norm_num) (by norm_num) (by norm_num),
-        Real.rpow_natCast]
-    push_cast
-    rw [h3eq, ← Real.rpow_natCast (2 : ℝ), ← Real.rpow_add (by norm_num)]
-    exact Real.rpow_le_rpow_of_exponent_le (by norm_num) heff
   rw [ReadOnceNBP.size, show (D.branchingProgram N).length = Nat.card D.StepNode + 1 from rfl,
     Finset.sum_range_succ, Nat.cast_add, Nat.cast_sum]
   refine add_le_add ?_ ?_
@@ -1629,16 +1418,15 @@ theorem size_branchingProgram_le [Finite ι] (hdeg : (graph c).MaxDegreeLE 3)
           have hstep : (((D.branchingProgram N).edges t).ncard : ℝ) ≤
               24576 * ((2 ^ (D.singleCut t).ncard * 3 ^ (D.actPairs t).ncard : ℕ) : ℝ) := by
             exact_mod_cast D.ncard_edges_step_le N hclean_N hdeg hm ht'
-          exact hstep.trans (mul_le_mul_of_nonneg_left (hstate_rpow t) (by norm_num))
+          exact hstep.trans
+            (mul_le_mul_of_nonneg_left (D.state_count_le_rpow hsup t) (by norm_num))
       _ = (Nat.card D.StepNode : ℝ) *
             (24576 * (2 : ℝ) ^ (B_sup + 6 * Nat.log 2 (Nat.card (Vertex c)))) := by
           simp
       _ ≤ 24576 * (Nat.card (Vertex c) : ℝ) *
             (2 : ℝ) ^ (B_sup + 6 * Nat.log 2 (Nat.card (Vertex c))) := by
-          have hcard : (Nat.card D.StepNode : ℝ) ≤ Nat.card (Vertex c) := by
-            exact_mod_cast D.card_stepNode_le
           have hrpos : 0 ≤ (2 : ℝ) ^ (B_sup + 6 * Nat.log 2 (Nat.card (Vertex c))) := by positivity
-          nlinarith
+          cast_nlinarith [D.card_stepNode_le]
   · exact_mod_cast D.ncard_edges_last_le N
 
 omit hG in
@@ -1666,14 +1454,13 @@ theorem mul_size_branchingProgram_le_rpow [Finite ι]
   have hsize := D.size_branchingProgram_le N hclean_N hdeg hm hsup'
   have hV1 : (1 : ℝ) ≤ V := by exact_mod_cast hV_pos
   have hK1 : (1 : ℝ) ≤ K := by exact_mod_cast hK
-  have huR : (2 : ℝ) ^ N.readᶜ.ncard ≤ K := by exact_mod_cast hu
   have hpow1 : (1 : ℝ) ≤ (2 : ℝ) ^ (B' + 6 * Nat.log 2 V) :=
     Real.one_le_rpow (by norm_num) (add_nonneg (le_max_left 0 B_sup) (by positivity))
   have hsize' : ((D.branchingProgram N).size : ℝ) ≤
       24577 * K * V * (2 : ℝ) ^ (B' + 6 * Nat.log 2 V) := by
     have hVK : (1 : ℝ) ≤ V * K := by nlinarith
     have hpow0 : 0 ≤ (2 : ℝ) ^ (B' + 6 * Nat.log 2 V) := by positivity
-    nlinarith [mul_le_mul_of_nonneg_right hVK hpow0,
+    cast_nlinarith [mul_le_mul_of_nonneg_right hVK hpow0,
       mul_le_mul_of_nonneg_left hK1 (by positivity : 0 ≤ 24576 * (V : ℝ) *
         (2 : ℝ) ^ (B' + 6 * Nat.log 2 V))]
   have hKsq : (((K - 1 : ℕ) ^ 2 : ℕ) : ℝ) ≤ (K : ℝ) ^ 2 := by
@@ -1686,30 +1473,11 @@ theorem mul_size_branchingProgram_le_rpow [Finite ι]
         ≤ (K : ℝ) ^ 2 * (24577 * K * V * (2 : ℝ) ^ (B' + 6 * Nat.log 2 V)) := by gcongr
       _ = 24577 * (K : ℝ) ^ 3 * V * (2 : ℝ) ^ (B' + 6 * Nat.log 2 V) := by ring
   have h15 : (24577 : ℝ) ≤ (2 : ℝ) ^ (15 : ℝ) := by norm_num
-  have hK_rpow : (K : ℝ) ^ 3 = (2 : ℝ) ^ (3 * Real.logb 2 K) := by
-    have hKr : (K : ℝ) = (2 : ℝ) ^ Real.logb 2 K :=
-      (Real.rpow_logb (by norm_num) (by norm_num) (by positivity)).symm
-    conv_lhs => rw [hKr, ← Real.rpow_natCast]
-    rw [← Real.rpow_mul (by norm_num)]
-    ring_nf
-  have hV_rpow : (V : ℝ) = (2 : ℝ) ^ Real.logb 2 V :=
-    (Real.rpow_logb (by norm_num) (by norm_num) (by positivity)).symm
-  have hnatlog : (Nat.log 2 V : ℝ) ≤ Real.logb 2 V := by
-    rw [Real.le_logb_iff_rpow_le (by norm_num) (by positivity), Real.rpow_natCast]
-    exact_mod_cast Nat.pow_log_le_self 2 (by omega)
+  have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
+  have hV_pow : (2 : ℝ) ^ Nat.log 2 V ≤ V := by exact_mod_cast Nat.pow_log_le_self 2 (by omega)
   refine hprod.trans ?_
-  calc 24577 * (K : ℝ) ^ 3 * V * (2 : ℝ) ^ (B' + 6 * Nat.log 2 V)
-      ≤ (2 : ℝ) ^ (15 : ℝ) * (2 : ℝ) ^ (3 * Real.logb 2 K) * (2 : ℝ) ^ Real.logb 2 V *
-          (2 : ℝ) ^ (B' + 6 * Nat.log 2 V) := by
-        rw [hK_rpow]
-        conv_lhs => rw [show 24577 * (2 : ℝ) ^ (3 * Real.logb 2 K) * (V : ℝ) =
-          24577 * (2 : ℝ) ^ (3 * Real.logb 2 K) * (2 : ℝ) ^ Real.logb 2 V by rw [← hV_rpow]]
-        gcongr
-    _ = (2 : ℝ) ^ (15 + 3 * Real.logb 2 K + Real.logb 2 V + (B' + 6 * Nat.log 2 V)) := by
-        rw [← Real.rpow_add (by norm_num), ← Real.rpow_add (by norm_num),
-          ← Real.rpow_add (by norm_num)]
-    _ ≤ (2 : ℝ) ^ (B' + 15 + 3 * Real.logb 2 K + 7 * Real.logb 2 V) :=
-        Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
+  rw [Real.logb, Real.logb]
+  real_log [h15, hV_pow]
 
 end NetworkProps
 
@@ -1730,117 +1498,56 @@ theorem sq_correlation_quadForm_le {n : ℕ} {c : Circuit σ n 1}
   set T := {x : Fin n → Bool | c.eval I x 0 ∈ Acc}
   set N₁ := network c I fun _ => Acc
   set N₀ := network c I fun _ => Accᶜ
-  have hclean₁ : ∀ v, IsCleanVertex v →
-      (∀ x α, N₁.Constraint v x α ↔ Constraint I (fun _ => univ) v (fun _ => false) α) ∧
-        N₁.readAt v = ∅ :=
-    fun v hv => ⟨constraint_iff_of_isCleanVertex I _ hv, readAt_eq_empty_of_isCleanVertex I _ hv⟩
-  have hclean₀ : ∀ v, IsCleanVertex v →
-      (∀ x α, N₀.Constraint v x α ↔ Constraint I (fun _ => univ) v (fun _ => false) α) ∧
-        N₀.readAt v = ∅ :=
-    fun v hv => ⟨constraint_iff_of_isCleanVertex I _ hv, readAt_eq_empty_of_isCleanVertex I _ hv⟩
+  have hclean (A : Set Bool) (v : Vertex c) (hv : IsCleanVertex v) :
+      (∀ x α, (network c I fun _ => A).Constraint v x α ↔
+        Constraint I (fun _ => univ) v (fun _ => false) α) ∧
+      (network c I fun _ => A).readAt v = ∅ :=
+    ⟨constraint_iff_of_isCleanVertex I _ hv, readAt_eq_empty_of_isCleanVertex I _ hv⟩
   set P₁ := D.branchingProgram N₁
   set P₀ := D.branchingProgram N₀
   have hT₁ : P₁.accepted = T := by
-    rw [D.accepted_branchingProgram N₁ rfl hclean₁, accepted_network_eq_eval]
+    rw [D.accepted_branchingProgram N₁ rfl (hclean Acc), accepted_network_eq_eval]
   have hT₀ : P₀.accepted = Tᶜ := by
-    rw [D.accepted_branchingProgram N₀ rfl hclean₀, accepted_network_eq_eval]; rfl
+    rw [D.accepted_branchingProgram N₀ rfl (hclean Accᶜ), accepted_network_eq_eval]; rfl
   obtain ⟨t, ht, hX⟩ :=
-    D.exists_ncard_revealed_eq N₁ hclean₁ (ncard_readAt_le I _) hread
+    D.exists_ncard_revealed_eq N₁ (hclean Acc) (ncard_readAt_le I _) hread
   have hrev_eq : P₀.revealed t = P₁.revealed t := rfl
   have htP₁ : t ≤ P₁.length := Nat.le_succ_of_le ht
   have htP₀ : t ≤ P₀.length := Nat.le_succ_of_le ht
-  let msg : (Fin n → Bool) →
-      Bool × ((Edge c → Option Bool) × (D.eqPairs → Option (Fin 3))) := fun x =>
-    if x ∈ T then (true, P₁.path x t) else (false, P₀.path x t)
-  have hclass₁ {x : Fin n → Bool} (hx : x ∈ T) : {y | msg y = msg x} = P₁.sweep.peers t x := by
-    ext y
-    rw [mem_ofPred_eq, ReadOnceNBP.mem_peers_sweep, hT₁]
-    by_cases hy : y ∈ T <;> simp [msg, hx, hy]
-  have hclass₀ {x : Fin n → Bool} (hx : x ∉ T) : {y | msg y = msg x} = P₀.sweep.peers t x := by
-    ext y
-    rw [mem_ofPred_eq, ReadOnceNBP.mem_peers_sweep, hT₀]
-    by_cases hy : y ∈ T <;> simp [msg, hx, hy]
-  have H := sq_correlation_quadForm_mul_le Q T msg (P₁.revealed t)
-    (fun x y h => by by_cases hx : x ∈ T <;> by_cases hy : y ∈ T <;> simp_all [msg]) fun x => ?_
-  · have hrange : range msg ⊆ Prod.mk true '' ((fun x => P₁.path x t) '' N₁.accepted) ∪
-        Prod.mk false '' ((fun x => P₀.path x t) '' N₀.accepted) := by
-      rintro _ ⟨x, rfl⟩
-      by_cases hx : x ∈ T
-      · refine Or.inl ⟨_, ⟨x, ?_, rfl⟩, by simp [msg, hx]⟩
-        rwa [accepted_network_eq_eval]
-      · refine Or.inr ⟨_, ⟨x, ?_, rfl⟩, by simp [msg, hx]⟩
-        rw [accepted_network_eq_eval]; exact hx
-    have h₁ := D.ncard_image_path_le N₁ rfl hclean₁ htP₁
-    have h₀ := D.ncard_image_path_le N₀ rfl hclean₀ htP₀
-    have hcount : (range msg).ncard ≤
-        2 * (2 ^ (D.singleCut t).ncard * 3 ^ (D.actPairs t).ncard) :=
-      calc (range msg).ncard
-          ≤ (Prod.mk true '' ((fun x => P₁.path x t) '' N₁.accepted)).ncard +
-              (Prod.mk false '' ((fun x => P₀.path x t) '' N₀.accepted)).ncard :=
-            (ncard_le_ncard hrange (toFinite _)).trans (ncard_union_le _ _)
-        _ ≤ ((fun x => P₁.path x t) '' N₁.accepted).ncard +
-              ((fun x => P₀.path x t) '' N₀.accepted).ncard :=
-            Nat.add_le_add (ncard_image_le (toFinite _)) (ncard_image_le (toFinite _))
-        _ ≤ 2 ^ (D.singleCut t).ncard * 3 ^ (D.actPairs t).ncard +
-              2 ^ (D.singleCut t).ncard * 3 ^ (D.actPairs t).ncard :=
-            Nat.add_le_add h₁ h₀
-        _ = 2 * (2 ^ (D.singleCut t).ncard * 3 ^ (D.actPairs t).ncard) := (two_mul _).symm
-    have hlog23_lo : (1 : ℝ) ≤ Real.logb 2 3 := by
-      rw [Real.le_logb_iff_rpow_le (by norm_num) (by norm_num)]; norm_num
-    have hlog23_hi : Real.logb 2 3 ≤ 2 := by
-      rw [Real.logb_le_iff_le_rpow (by norm_num) (by norm_num)]; norm_num
-    set lam : ℝ := Real.logb 2 3 - 1
-    have heff := D.effective_cut_le (lam := lam) (by dsimp [lam]; linarith)
-      (by dsimp [lam]; linarith) (fun s => by
-        change _ - (1 - lam) * _ ≤ B_sup
-        rw [show 1 - lam = 2 - Real.logb 2 3 by dsimp [lam]; ring]
-        exact hsup s) t
-    rw [show 1 + lam = Real.logb 2 3 by dsimp [lam]; ring] at heff
-    have hstate_rpow :
-        ((2 ^ (D.singleCut t).ncard * 3 ^ (D.actPairs t).ncard : ℕ) : ℝ) ≤
-          (2 : ℝ) ^ (B_sup + 6 * Nat.log 2 (Nat.card (Vertex c))) := by
-      have h3eq : ((3 : ℝ) ^ (D.actPairs t).ncard) =
-          (2 : ℝ) ^ (Real.logb 2 3 * (D.actPairs t).ncard) := by
-        rw [Real.rpow_mul (by norm_num), Real.rpow_logb (by norm_num) (by norm_num) (by norm_num),
-          Real.rpow_natCast]
-      push_cast
-      rw [h3eq, ← Real.rpow_natCast (2 : ℝ), ← Real.rpow_add (by norm_num)]
-      exact Real.rpow_le_rpow_of_exponent_le (by norm_num) heff
-    have hmul_le : correlation {x | BitString.quadForm Q x} T ^ 2 *
-        2 ^ (Q + Qᵀ).cutRank (P₁.revealed t) ≤
-          (2 : ℝ) ^ (1 + B_sup + 6 * Nat.log 2 (Nat.card (Vertex c))) := by
-      calc correlation {x | BitString.quadForm Q x} T ^ 2 *
-            2 ^ (Q + Qᵀ).cutRank (P₁.revealed t)
-          ≤ ((range msg).ncard : ℝ) := H
-        _ ≤ 2 * ((2 ^ (D.singleCut t).ncard * 3 ^ (D.actPairs t).ncard : ℕ) : ℝ) := by
-            exact_mod_cast hcount
-        _ ≤ 2 * (2 : ℝ) ^ (B_sup + 6 * Nat.log 2 (Nat.card (Vertex c))) := by gcongr
-        _ = (2 : ℝ) ^ (1 + B_sup + 6 * Nat.log 2 (Nat.card (Vertex c))) := by
-            symm
-            rw [add_assoc 1 B_sup _, Real.rpow_add (by norm_num), Real.rpow_one]
-    have hpos : (0 : ℝ) < 2 ^ (Q + Qᵀ).cutRank (P₁.revealed t) := by positivity
-    have hdiv : correlation {x | BitString.quadForm Q x} T ^ 2 ≤
-        (2 : ℝ) ^ (1 + B_sup + 6 * Nat.log 2 (Nat.card (Vertex c)) -
-          (Q + Qᵀ).cutRank (P₁.revealed t)) := by
-      rw [Real.rpow_sub (by norm_num), Real.rpow_natCast]
-      exact (le_div_iff₀ hpos).mpr hmul_le
-    have hcut_rk := hQ (P₁.revealed t) hX
-    have hhalf : (n : ℝ) / 2 - 1 / 2 ≤ ((n / 2 : ℕ) : ℝ) := by
-      have : (n : ℝ) ≤ 2 * ((n / 2 : ℕ) : ℝ) + 1 := by
-        exact_mod_cast (show n ≤ 2 * (n / 2) + 1 by omega)
-      linarith
-    exact hdiv.trans (Real.rpow_le_rpow_of_exponent_le (by norm_num)
-      (by linarith only [hcut_rk, hhalf]))
-  · have hex_rect {Y X : Set (Fin n)} (h : Y = X) (A : Set (Y → Bool))
-        (B : Set (↥Yᶜ → Bool)) : ∃ A' B', rectangle Y A B = rectangle X A' B' :=
-      h ▸ ⟨A, B, rfl⟩
-    by_cases hx : x ∈ T
-    · rw [hclass₁ hx, (D.unambiguous_branchingProgram N₁ rfl hclean₁
-        fun _ _ _ => satisfies_unique).peers_eq_rectangle htP₁ x]
-      exact ⟨_, _, rfl⟩
-    · rw [hclass₀ hx, (D.unambiguous_branchingProgram N₀ rfl hclean₀
-        fun _ _ _ => satisfies_unique).peers_eq_rectangle htP₀ x]
-      exact hex_rect hrev_eq _ _
+  have H := sq_correlation_quadForm_mul_le_of_branchingPrograms Q T P₁ P₀
+    (D.unambiguous_branchingProgram N₁ rfl (hclean Acc) fun _ _ _ => satisfies_unique)
+    (D.unambiguous_branchingProgram N₀ rfl (hclean Accᶜ) fun _ _ _ => satisfies_unique)
+    hT₁ hT₀ htP₁ htP₀ rfl hrev_eq
+  have hpath (A : Set Bool) (htN : t ≤ (D.branchingProgram (network c I fun _ => A)).length) :
+      ((fun x => (D.branchingProgram (network c I fun _ => A)).path x t) ''
+        (D.branchingProgram (network c I fun _ => A)).accepted).ncard ≤
+        2 ^ (D.singleCut t).ncard * 3 ^ (D.actPairs t).ncard := by
+    rw [D.accepted_branchingProgram _ rfl (hclean A)]
+    exact D.ncard_image_path_le _ rfl (hclean A) htN
+  have hcount : ((fun x => P₁.path x t) '' P₁.accepted).ncard +
+      ((fun x => P₀.path x t) '' P₀.accepted).ncard ≤
+      2 * (2 ^ (D.singleCut t).ncard * 3 ^ (D.actPairs t).ncard) :=
+    (Nat.add_le_add (hpath Acc htP₁) (hpath Accᶜ htP₀)).trans_eq (two_mul _).symm
+  have hmul_le : correlation {x | BitString.quadForm Q x} T ^ 2 *
+      2 ^ (Q + Qᵀ).cutRank (P₁.revealed t) ≤
+        (2 : ℝ) ^ (1 + B_sup + 6 * Nat.log 2 (Nat.card (Vertex c))) :=
+    calc correlation {x | BitString.quadForm Q x} T ^ 2 *
+          2 ^ (Q + Qᵀ).cutRank (P₁.revealed t)
+        ≤ 2 * ((2 ^ (D.singleCut t).ncard * 3 ^ (D.actPairs t).ncard : ℕ) : ℝ) :=
+          H.trans (by exact_mod_cast hcount)
+      _ ≤ 2 * (2 : ℝ) ^ (B_sup + 6 * Nat.log 2 (Nat.card (Vertex c))) :=
+          mul_le_mul_of_nonneg_left (D.state_count_le_rpow hsup t) (by norm_num)
+      _ = (2 : ℝ) ^ (1 + B_sup + 6 * Nat.log 2 (Nat.card (Vertex c))) := by
+          rw [add_assoc 1 B_sup _, Real.rpow_add (by norm_num) 1, Real.rpow_one]
+  have hpos : (0 : ℝ) < 2 ^ (Q + Qᵀ).cutRank (P₁.revealed t) := by positivity
+  have hdiv : correlation {x | BitString.quadForm Q x} T ^ 2 ≤
+      (2 : ℝ) ^ (1 + B_sup + 6 * Nat.log 2 (Nat.card (Vertex c)) -
+        (Q + Qᵀ).cutRank (P₁.revealed t)) := by
+    rw [Real.rpow_sub (by norm_num), Real.rpow_natCast]
+    exact (le_div_iff₀ hpos).mpr hmul_le
+  have hcut_rk := hQ (P₁.revealed t) hX
+  exact hdiv.trans (Real.rpow_le_rpow_of_exponent_le (by norm_num)
+    (by cast_linarith [hcut_rk, show n ≤ 2 * (n / 2) + 1 by omega]))
 
 end U2PairData
 

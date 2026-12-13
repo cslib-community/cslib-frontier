@@ -544,14 +544,14 @@ private theorem exists_subset_pairwise_not {α : Type*} (r : α → α → Prop)
       ∃ S ⊆ U, (∀ u ∈ S, ∀ u' ∈ S, u ≠ u' → ¬r u u') ∧ #U ≤ K * #S := by
   classical
   intro U
-  induction hU : #U using Nat.strong_induction_on generalizing U with
-  | _ m ih =>
+  induction U using (_root_.measure Finset.card).wf.induction with
+  | h U ih =>
     intro hK
     rcases U.eq_empty_or_nonempty with rfl | ⟨u, hu⟩
-    · exact ⟨∅, empty_subset _, by simp, by simp at hU; omega⟩
+    · exact ⟨∅, empty_subset _, by simp, by simp⟩
     set U' := U.filter fun v => ¬r u v
-    have hlt : #U' < m := hU ▸ card_lt_card (filter_ssubset.mpr ⟨u, hu, not_not.mpr (hrefl u)⟩)
-    obtain ⟨S, hSU, hS, hcard⟩ := ih _ hlt U' rfl fun v hv =>
+    have hlt : #U' < #U := card_lt_card (filter_ssubset.mpr ⟨u, hu, not_not.mpr (hrefl u)⟩)
+    obtain ⟨S, hSU, hS, hcard⟩ := ih U' hlt fun v hv =>
       (card_le_card (filter_subset_filter _ (filter_subset _ U))).trans
         (hK v (filter_subset _ U hv))
     have huS : u ∉ S := fun h => (mem_filter.mp (hSU h)).2 (hrefl u)
@@ -671,20 +671,20 @@ theorem le_card_of_isCover {γ : ℝ} (hG : IsBalancedCutExpander M.toSimpleGrap
     _ = k := by rw [mul_left_comm, hinv, mul_one]
 
 /-- **[ArenasBroadrickLiewVanDenBroeck2026, Theorem 5.3], the cover number.** For a balanced-cut
-`γ`-edge expander on at least two vertices, `(48/47)^(γ |V| / 126) ≤ Cov^m_0(f_G) ≤ 2^|V|`. -/
+`γ`-edge expander on at least two vertices,
+`⌈(48/47)^(γ |V| / 126)⌉ ≤ Cov^m_0(f_G) ≤ 2^|V|`. -/
 theorem le_coverNumberFun {γ : ℝ} (hG : IsBalancedCutExpander M.toSimpleGraph γ)
     (hn : 2 ≤ Fintype.card V) :
-    (48 / 47 : ℝ) ^ (γ * Fintype.card V / 126) ≤
+    (Nat.ceil ((48 / 47 : ℝ) ^ (γ * Fintype.card V / 126)) : ℕ∞) ≤
         Communication.MultiPartition.coverNumberFun false M.someButNotAllColors ∧
       Communication.MultiPartition.coverNumberFun false M.someButNotAllColors ≤
-        2 ^ Fintype.card V := by
+        (2 ^ Fintype.card V : ℕ) := by
   classical
   obtain ⟨R, hR⟩ := Communication.MultiPartition.exists_isCover_card hn
     (M.someButNotAllColors ⁻¹' {false})
-  refine ⟨?_, hR.coverNumber_le.trans ((card_filter_le _ _).trans (by simp))⟩
-  obtain ⟨R', hR'⟩ := Nat.sInf_mem (s := {k | ∃ R : Fin k → Set (V → Bool),
-    Communication.MultiPartition.IsCover (M.someButNotAllColors ⁻¹' {false}) R}) ⟨_, R, hR⟩
-  exact le_card_of_isCover hG hR'
+  refine ⟨Communication.MultiPartition.le_coverNumber_iff.mpr fun k R' hR' =>
+    Nat.cast_le.mpr (Nat.ceil_le.mpr (le_card_of_isCover hG hR')), ?_⟩
+  exact hR.coverNumber_le.trans (by exact_mod_cast (card_filter_le _ _).trans (by simp))
 
 /-- **[ArenasBroadrickLiewVanDenBroeck2026, Theorem 5.3], DNNF size.** For a balanced-cut
 `γ`-edge expander on at least two vertices, every DNNF computing `¬f_G` has at least

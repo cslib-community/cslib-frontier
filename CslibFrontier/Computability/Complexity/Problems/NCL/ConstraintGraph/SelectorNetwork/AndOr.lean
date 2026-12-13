@@ -126,8 +126,7 @@ private theorem source_row (u : U) (s : Edge C R → Bool) :
       (polarity N A (.inl u) + s) (port N A (.inl u) (.inl i)) =
         s (.inl (input (rowInputs N A u) i)) := by
     have hc := (of_decide_eq_true (List.mem_filter.mp (input_mem (rowInputs N A u) i)).2).2
-    dsimp only [input] at hc ⊢
-    simp only [List.get_eq_getElem, Fin.val_cast] at hc
+    simp only [input, List.get_eq_getElem, Fin.val_cast] at hc ⊢
     simp [port, polarity, hc, Pi.add_apply, Bool.add_eq_xor]
   have ho : (polarity N A (.inl u) + s) (port N A (.inl u) (.inr 0)) =
       !(s (.inl (A.character u))) := by simp [port, polarity, Pi.add_apply, Bool.add_eq_xor]
@@ -209,7 +208,7 @@ abbrev TargetVertex := (v : Vert U C R) × (cell N A v).diagram.Vtx Prim.interp
   ConstraintGraph.Replacement.graph (localGraph N A)
 
 private def localRealizes (v : Vert U C R) :
-    Realizes (ConstraintGraph.Replacement.component (localGraph N A v)) (N.graph v) := by
+    Realizes (ConstraintGraph.Replacement.component (localGraph N A v)) (N.graph v) :=
   let mask := polarity N A v
   have hm (s : Edge C R → Bool) : mask + (mask + s) = s := by
     funext e
@@ -224,11 +223,10 @@ private def localRealizes (v : Vert U C R) :
   have hsat (s : Edge C R → Bool) :
       (((N.graph v).reorient mask).reorient mask).Sat s ↔ (N.graph v).Sat s := by
     rw [Vertex.sat_reorient, Vertex.sat_reorient, hm]
-  exact
-    { canon := impl.canon
-      sound := fun hs => (hsat _).mp (impl.sound hs)
-      legal_canon := fun hs => impl.legal_canon ((hsat _).mpr hs)
-      move := fun e hs ht => impl.move e ((hsat _).mpr hs) ((hsat _).mpr ht) }
+  { canon := impl.canon
+    sound := fun hs => (hsat _).mp (impl.sound hs)
+    legal_canon := fun hs => impl.legal_canon ((hsat _).mpr hs)
+    move := fun e hs ht => impl.move e ((hsat _).mpr hs) ((hsat _).mpr ht) }
 
 /-- The complete standard graph preserves and reflects the weighted network's dynamics. -/
 def simulation [Fintype U] [Fintype C] [Fintype R] :
@@ -287,14 +285,12 @@ private theorem endpoint_boundary (v : Vert U C R) (x : Boundary N A v) :
   rcases v with u | (c | r)
   · rcases x with i | i
     · have hc := of_decide_eq_true (List.mem_filter.mp (input_mem (rowInputs N A u) i)).2
-      dsimp only [input] at hc
-      simp only [List.get_eq_getElem, Fin.val_cast] at hc
+      simp only [input, List.get_eq_getElem, Fin.val_cast] at hc
       simp [port, direction, polarity, hc.2, endpoints, hc.1]
     · simp [port, direction, polarity, endpoints, A.row_character]
   · rcases x with i | i
     · have hc := of_decide_eq_true (List.mem_filter.mp (input_mem (N.incident c) i)).2
-      dsimp only [input] at hc
-      simp only [List.get_eq_getElem, Fin.val_cast] at hc
+      simp only [input, List.get_eq_getElem, Fin.val_cast] at hc
       simpa [port, direction, polarity, endpoints] using hc
     · rfl
   · rcases x with i | i
@@ -316,11 +312,8 @@ private theorem boundaryEnd_surjective : Function.Surjective (boundaryEnd N A) :
       · exact ⟨⟨.inl (N.row c), .inr 0⟩, by simp [boundaryEnd, port, direction, polarity, ← hc]⟩
       · obtain ⟨i, hi⟩ := exists_input (rowInputs N A (N.row c))
           (List.mem_filter.mpr ⟨N.characters_complete c, decide_eq_true ⟨rfl, hc⟩⟩)
-        refine ⟨⟨.inl (N.row c), .inl i⟩, ?_⟩
-        change (Sum.inl (input (rowInputs N A (N.row c)) i),
-          decide ((Sum.inl (input (rowInputs N A (N.row c)) i) : Edge C R) =
-            .inl (A.character (N.row c))) ^^ true) = (.inl c, true)
-        simp [hi, hc]
+        simp only [input, List.get_eq_getElem, Fin.val_cast] at hi
+        exact ⟨⟨.inl (N.row c), .inl i⟩, by simp [boundaryEnd, port, direction, polarity, hi, hc]⟩
   · cases b
     · cases d
       exacts [⟨⟨.inr (.inr r), .inr 0⟩, rfl⟩, ⟨⟨.inr (.inr r), .inr 1⟩, rfl⟩]

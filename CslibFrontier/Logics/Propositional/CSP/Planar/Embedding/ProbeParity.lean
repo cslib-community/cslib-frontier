@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.BoundaryRotation
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Logics.Propositional.CSP.Occurrence.Positions
+import CslibFrontier.Tactic.FinIndex
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fin.Rev
 
@@ -47,9 +48,10 @@ theorem vertexParity_probeEdgeLabels_body_constraint (F : CSP Rel V) (ports : Li
   have he : (⟨(bodyOccurrence F ports o).1, Fin.cast hlen.symm j⟩ :
       (probeBody F ports).Occurrence) = bodyOccurrence F ports (⟨o.1, j⟩ : F.Occurrence) := by
     apply CSP.Occurrence.eq_of_positions
-    · exact (congrArg Prod.fst (record_bodyOccurrence F ports o)).trans
-        (congrArg Prod.fst (record_bodyOccurrence F ports (⟨o.1, j⟩ : F.Occurrence))).symm
-    · exact (congrArg (fun record : ℕ × ℕ × V => record.2.1)
+    · exact (congrArg CSP.OccurrenceRecord.constraint (record_bodyOccurrence F ports o)).trans
+        (congrArg CSP.OccurrenceRecord.constraint
+          (record_bodyOccurrence F ports (⟨o.1, j⟩ : F.Occurrence))).symm
+    · exact (congrArg CSP.OccurrenceRecord.pos
         (record_bodyOccurrence F ports (⟨o.1, j⟩ : F.Occurrence))).symm
   rw [he, probeEdgeLabels_bodyOccurrence]
 
@@ -148,7 +150,7 @@ theorem vertexParity_probeEdgeLabels_probe_constraint (F : CSP Rel V) (ports : L
       (incidenceDart (probeOccurrence F ports i) true).vertex = (List.ofFn t).sum := by
   rw [vertexParity_eq_sum_scope]
   have hlen := length_scope_probeOccurrence F ports i
-  change (probeBody F ports)[(probeOccurrence F ports i).1.val].2.length = ports.length at hlen
+  change (probeBody F ports)[(probeOccurrence F ports i).1.val].scope.length = ports.length at hlen
   rw [List.ofFn_congr hlen]
   have he (j : Fin ports.length) :
       probeEdgeLabels F ports t x
@@ -159,9 +161,7 @@ theorem vertexParity_probeEdgeLabels_probe_constraint (F : CSP Rel V) (ports : L
       apply CSP.Occurrence.eq_of_positions
       · exact (probeOccurrence_constraint F ports i).trans
           (probeOccurrence_constraint F ports j.rev).symm
-      · rw [probeOccurrence_argument]
-        simp only [Fin.val_cast, Fin.val_rev]
-        omega
+      · fin_index [probeOccurrence_argument]
     rw [hocc, probeEdgeLabels_probeOccurrence]
   rw [congrArg List.ofFn (funext he), List.sum_ofFn, List.sum_ofFn]
   exact Equiv.sum_comp Fin.revPerm t

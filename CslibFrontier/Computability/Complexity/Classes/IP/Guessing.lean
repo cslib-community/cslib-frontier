@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.IP
 public import CslibFrontier.Computability.Probabilistic.PPT
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Sampling
 
@@ -61,7 +62,7 @@ open Cslib.Probability Turing.MultiTapeTM
 /-- One private-coin guessing round: draw a fair secret bit `b` and a message from `message b`,
 send the message, and accept when the first bit of the reply is `b`. -/
 noncomputable def guessingRound (message : Bool → ProbComp (List Bool)) :
-    WordOracleComp Unit Bool := do
+    FunctionOracleComp Unit Bool := do
   let b ← ProbOracleComp.sample (ProbComp.uniform Bool)
   let m ← ProbOracleComp.sample (message b)
   let reply ← List.take 1 <$> ProbOracleComp.query ((), m)
@@ -153,11 +154,11 @@ theorem acceptProb_guessingProver {message : Bool → ProbComp (List Bool)}
       ∑' m, ProbComp.eval (message b) m *
         (guessingProver message).guessProb (guessingProver message).init m b = 1 := by
     rw [← (ProbComp.eval (message b)).tsum_coe]
-    refine tsum_congr fun m => ?_
-    by_cases hm : m ∈ (ProbComp.eval (message b)).support
+    refine (Cslib.Probability.PMF.tsum_mul_congr_support _ (g := fun _ => 1)
+      fun m hm => ?_).trans ?_
     · simp only [Prover.guessProb, guessingProver, StateT.run, hsupp m hm]
       simp
-    · simp [(PMF.apply_eq_zero_iff _ _).2 hm]
+    · simp only [mul_one]
   rw [acceptProb_guessingRound,
     hsum false fun m hm => decide_eq_false (hdisjoint m hm),
     hsum true fun _ hm => decide_eq_true hm,
@@ -166,7 +167,7 @@ theorem acceptProb_guessingProver {message : Bool → ProbComp (List Bool)}
 /-- A guessing round whose messages are sampled by a strict PPT program is strict oracle PPT. -/
 theorem isOraclePPTOn_guessingRound {α : Type} {input : α ↪ List Bool}
     {message : α → Bool → ProbComp (List Bool)}
-    (h : IsPPTOn (encPair input encBool) encBits (fun p => message p.1 p.2)) :
+    (h : IsPPTOn (encProd input encBool) encBits (fun p => message p.1 p.2)) :
     IsOraclePPTOn input encBool (fun a => guessingRound (message a)) := by
   have hbit := (isPPTOn_uniform_bool input).isOraclePPTOn (Operation := Unit)
   have hmessage := h.isOraclePPTOn (Operation := Unit)

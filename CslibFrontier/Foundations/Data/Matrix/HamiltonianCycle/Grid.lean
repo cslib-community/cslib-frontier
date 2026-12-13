@@ -257,8 +257,8 @@ theorem route_reaches [Finite I] (hnext : T.next.IsCycleOn Set.univ) {J : ∀ i,
     have ho : o = ⟨o.1, J o.1⟩ := by
       have h1 : T.port (g, T.side J g) = o := by rw [← e, T.port_slot_symm]
       exact h1 ▸ sel_eq hsel
-    have h := hchain o.1 (hheads o.1) (j : ℕ) (by rw [← ho]; exact j.2.le)
-    rw [← ho, place, dite_eq_left j.2, Fin.eta, e] at h
+    have h := hchain o.1 (hheads o.1) (j : ℕ) (by rw [← ho]; exact j.isLt.le)
+    rw [← ho, place, dite_eq_left j.isLt, Fin.eta, e] at h
     have h2 := hstep _ h
     have e1 : f (.tip g (T.side J g)) = .mid g := by simp [f, route]
     rw [e1] at h2
@@ -420,7 +420,7 @@ theorem exists_selection [Finite I] (hσ : σ.IsCycleOn Set.univ) (he : ∀ p, T
     rw [T.port_slot_symm] at ho
     obtain ⟨i, a⟩ := o
     obtain rfl : a = J i := eq_of_heq (Sigma.mk.inj_iff.1 ho).2
-    exact hchosen i j j.2
+    exact hchosen i j j.isLt
   have hall : ∀ g, T.Sel J (g, d g) := by
     intro g
     let A : Vtx I G → Prop
@@ -519,7 +519,7 @@ end Row
 /-- The segments of a grid: one for every bit of the two families; for every incidence the one that
 chooses the weight, one for each of the two sides and one for each of the four pairs of bits; and
 some for padding. -/
-inductive Seg (N V K P : Type) where
+inductive Seg (N V K P : Type*) where
   | var (a : V)
   | row (b : K)
   | edge (n : N)
@@ -529,7 +529,7 @@ inductive Seg (N V K P : Type) where
   | pad (p : P)
   deriving DecidableEq
 
-variable {N V K P : Type}
+variable {N V K P : Type*}
 
 /-- The segments as a disjoint union. -/
 def Seg.equivSum : Seg N V K P ≃ V ⊕ K ⊕ N ⊕ N ⊕ N ⊕ (N × Bool × Bool) ⊕ P where
@@ -570,7 +570,7 @@ instance (i : Seg N V K P) : Fintype (Opt i) := by cases i <;> infer_instance
 instance (i : Seg N V K P) : DecidableEq (Opt i) := by cases i <;> infer_instance
 
 /-- The ten gadgets of an incidence. -/
-abbrev Gad (N : Type) : Type := N × ((Bool × Bool) ⊕ Option Bool ⊕ Option Bool)
+abbrev Gad (N : Type*) := N × ((Bool × Bool) ⊕ Option Bool ⊕ Option Bool)
 
 /-- The two options of every gadget. -/
 def gridPort (v : N → V) (w : N → K) : Gad N × Bool → Σ i : Seg N V K P, Opt i
@@ -721,7 +721,7 @@ field*][AnthropicVPVNP2026], Proposition prop:hc-grid. In every commutative semi
 surjections `v : N → V` and `w : N → K` of finite types and weights `W n x r`, the grid sum `∑ x, ∑
 r, ∏ n, W n (x (v n)) (r (w n))` is the Hamiltonian cycle sum of an `S × S` matrix, for every `S ≥
 40 * |N|`, whose entries are `0`, `1` and single values `W n x r`. -/
-public theorem exists_hamiltonianCycleSum_eq_gridSum {R : Type*} [CommSemiring R] {N V K : Type}
+public theorem exists_hamiltonianCycleSum_eq_gridSum {R : Type*} [CommSemiring R] {N V K : Type*}
     [Fintype N] [Fintype V] [DecidableEq V] [Fintype K] [DecidableEq K]
     (v : N → V) (w : N → K) (hv : Function.Surjective v) (hw : Function.Surjective w)
     (W : N → Bool → Bool → R) {S : ℕ} (hS : 40 * Fintype.card N ≤ S) :

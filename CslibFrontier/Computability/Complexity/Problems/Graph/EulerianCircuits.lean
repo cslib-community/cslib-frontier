@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Arborescences
 public import CslibFrontier.Foundations.Combinatorics.Multidigraph.BEST
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Factorial
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time Eulerian-circuit counting via the BEST theorem
@@ -43,7 +42,7 @@ algorithm filters to `Graph.activeVertices` before applying the reduced-Laplacia
   `Nat.card {l // Multidigraph.IsEulerianCircuit G.arcSrc G.arcTgt ⟨eIdx, he⟩ l}`.
 * `Cslib.Complexity.Graph.computableInPolyTime_eulerianCircuitCount`,
   `Cslib.Complexity.Graph.computableInPolyTime_natCard_isEulerianCircuit`: polynomial-time
-  computability on `encPair encGraph encNat`.
+  computability on `encProd encGraph encNat`.
 -/
 
 public section
@@ -91,7 +90,7 @@ private theorem card_fin_filter_subtype_eq {xs : List ℕ} {ys : List (ℕ × �
     (hp : ∀ e ∈ ys, p e ∈ xs) (v : {x // x ∈ xs}) :
     (Finset.univ.filter fun i : Fin ys.length =>
       (⟨p ys[i], hp _ (List.getElem_mem i.isLt)⟩ : {x // x ∈ xs}) = v).card =
-      ys.countP fun e => decide (p e = v.1) := by
+      ys.countP fun e => decide (p e = v.val) := by
   rw [List.countP_eq_card_filter_getElem]
   exact congrArg Finset.card (Finset.ext fun _ => by simp [Subtype.ext_iff])
 
@@ -141,10 +140,10 @@ theorem eulerianCircuitCount_eq_natCard (G : Graph) (eIdx : ℕ) :
         rw [card_fin_filter_subtype_eq Prod.fst (fun e h => (harcs e h).1) v,
           card_fin_filter_subtype_eq Prod.snd (fun e h => (harcs e h).2) v]
         simp only [isBalancedBool, List.all_eq_true, decide_eq_true_eq] at hbalB
-        exact hbalB v.1 (List.mem_filter.1 v.2).1
+        exact hbalB v.val (List.mem_filter.1 v.property).1
       have hpos_act (v : {v // v ∈ G.activeVertices}) : ∃ e, srcAct e = v := by
-        have hpos : 0 < G.outdeg v.1 :=
-          Nat.pos_of_ne_zero (of_decide_eq_true (List.mem_filter.1 v.2).2)
+        have hpos : 0 < G.outdeg v.val :=
+          Nat.pos_of_ne_zero (of_decide_eq_true (List.mem_filter.1 v.property).2)
         obtain ⟨e, he_mem, he_fst⟩ := List.countP_pos_iff.1 hpos
         obtain ⟨i, hi, hget⟩ := List.mem_iff_getElem.1 he_mem
         exact ⟨⟨i, hi⟩, Subtype.ext (by simpa [srcAct, hget] using of_decide_eq_true he_fst)⟩
@@ -165,8 +164,8 @@ theorem eulerianCircuitCount_eq_natCard (G : Graph) (eIdx : ℕ) :
     · simp only [eulerianCircuitCount, hbalB, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
       have : IsEmpty {l // Multidigraph.IsEulerianCircuit G.arcSrc G.arcTgt ⟨eIdx, he⟩ l} :=
         ⟨fun ⟨l, hl⟩ => hbalB <| List.all_eq_true.2 fun v hv => decide_eq_true <| by
-          let vSub : {x // x ∈ G.1} := ⟨v, Graph.mem_distinctVertices.1 hv⟩
-          rw [outdeg, indeg, show v = vSub.1 from rfl,
+          let vSub : {x // x ∈ G.vertices} := ⟨v, Graph.mem_distinctVertices.1 hv⟩
+          rw [outdeg, indeg, show v = vSub.val from rfl,
             ← card_fin_filter_subtype_eq Prod.fst (fun _ h => (mem_validArcs.1 h).2.1) vSub,
             ← card_fin_filter_subtype_eq Prod.snd (fun _ h => (mem_validArcs.1 h).2.2) vSub]
           exact hl.card_filter_src_eq vSub⟩
@@ -201,25 +200,20 @@ theorem computableInPolyTime_activeVertices :
     ComputableInPolyTime activeVertices encGraph (encList encNat) := by
   fun_prop [activeVertices]
 
-/-- `Graph.eulerianCircuitCount` is computable in polynomial time on `encPair encGraph encNat`. -/
+/-- `Graph.eulerianCircuitCount` is computable in polynomial time on `encProd encGraph encNat`. -/
 @[fun_prop]
 theorem computableInPolyTime_eulerianCircuitCount :
     ComputableInPolyTime (fun p : Graph × ℕ => p.1.eulerianCircuitCount p.2)
-      (encPair encGraph encNat) encNat := by
+      (encProd encGraph encNat) encNat := by
+  have _ : ComputableInPolyTime (fun p : Graph × ℕ => p.1.validArcs.getD p.2 (0, 0))
+      (encProd encGraph encNat) (encProd encNat encNat) :=
+    ComputableInPolyTime.listGetD_binary (encA := encProd encNat encNat) (0, 0)
+      (by polytime) (by polytime)
   dsimp only [eulerianCircuitCount]
-  have hlt : ComputableInPolyTime (fun p : Graph × ℕ => decide (p.2 < p.1.validArcs.length))
-      (encPair encGraph encNat) encBool :=
-    ComputableInPolyTime.binary_lt' (by fun_prop)
-      (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))
-  have hr : ComputableInPolyTime (fun p : Graph × ℕ => (p.1.validArcs.getD p.2 (0, 0)).1)
-      (encPair encGraph encNat) encNat :=
-    (ComputableInPolyTime.fst encNat encNat).comp
-      (ComputableInPolyTime.listGetD_binary (encA := encPair encNat encNat) (0, 0)
-        (by fun_prop) (by fun_prop))
   fun_prop
 
 /-- The number of Eulerian circuits starting with arc `eIdx` in the multidigraph
-`(G.arcSrc, G.arcTgt)` is computable in polynomial time on `encPair encGraph encNat`. -/
+`(G.arcSrc, G.arcTgt)` is computable in polynomial time on `encProd encGraph encNat`. -/
 theorem computableInPolyTime_natCard_isEulerianCircuit :
     ComputableInPolyTime
       (fun p : Graph × ℕ =>
@@ -227,7 +221,7 @@ theorem computableInPolyTime_natCard_isEulerianCircuit :
           Nat.card {l : List (Fin p.1.validArcs.length) //
             Multidigraph.IsEulerianCircuit p.1.arcSrc p.1.arcTgt ⟨p.2, he⟩ l}
         else 0)
-      (encPair encGraph encNat) encNat := by
+      (encProd encGraph encNat) encNat := by
   refine computableInPolyTime_eulerianCircuitCount.of_enc_eq fun p => ?_
   rw [eulerianCircuitCount_eq_natCard]
 

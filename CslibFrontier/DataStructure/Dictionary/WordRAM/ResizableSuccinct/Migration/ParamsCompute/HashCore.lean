@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute.Primitives
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.KWise
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 
 /-!
 # Runtime Trinomial-Step, Power-of-Three, and `HashParams` Core Evaluators
@@ -46,22 +46,6 @@ private def trinomStepProg : ℕ × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
     let _ ← Memory.read hdrAddr
     if 2 < rem then pure ((rem + 2) / 3, acc + 1) else pure (rem, acc)
 
-private theorem clientState_trinomStepProg (x : ℕ × (ℕ × ℕ)) (s : Memory.State) :
-    (Memory.spec 0).clientState s (trinomStepProg x) = s := by
-  rcases x with ⟨hdrAddr, ⟨rem, acc⟩⟩
-  dsimp only [trinomStepProg]
-  rw [StateTransitionSpec.clientState_bind]
-  split_ifs <;> rfl
-
-private theorem validHistory_trinomStepProg {w hdrAddr rem acc : ℕ} {s : Memory.State}
-    (hfr : hdrAddr < s.frontier) :
-    (Memory.spec w).ValidHistory s
-      ((Memory.spec w).clientHistory s (trinomStepProg (hdrAddr, (rem, acc)))) := by
-  dsimp only [trinomStepProg]
-  rw [validHistory_bind']; refine ⟨⟨hfr, trivial⟩, ?_⟩
-  simp only [StateTransitionSpec.clientState, prog_runClient_state_read]
-  split_ifs <;> trivial
-
 private def TrinomStepPre (w : ℕ) : ℕ × (ℕ × ℕ) → Memory.State → Prop
   | (hdrAddr, (rem, acc)), s =>
     hdrAddr < s.frontier ∧ Fits w (rem + 2) ∧ Fits w (acc + 1) ∧ Fits w 3
@@ -78,21 +62,6 @@ private theorem realizesBounded_trinomStep :
   all_goals try omega
   exact h3.of_le (by omega)
 
-private theorem memoryCost_trinomStep_ge_one (x : ℕ × (ℕ × ℕ)) (s : Memory.State) :
-    1 ≤ memoryCost (trinomStepProg x) s := by
-  rcases x with ⟨hdrAddr, ⟨rem, acc⟩⟩
-  dsimp only [trinomStepProg]
-  rw [Realization.memoryCost_bind', prog_memoryCost_read]
-  split_ifs <;> omega
-
-private theorem memoryCost_trinomStep_le_one (x : ℕ × (ℕ × ℕ)) (s : Memory.State) :
-    memoryCost (trinomStepProg x) s ≤ 1 := by
-  rcases x with ⟨hdrAddr, ⟨rem, acc⟩⟩
-  dsimp only [trinomStepProg]
-  simp only [Realization.memoryCost_bind', prog_memoryCost_read, StateTransitionSpec.clientState,
-    prog_runClient_state_read]
-  split_ifs <;> exact le_rfl
-
 private theorem trinomLoop_spec {w hdrAddr B : ℕ} {s₀ : Memory.State}
     (hfr : hdrAddr < s₀.frontier) (hB2 : Fits w (B + 2)) (h3 : Fits w 3) :
     let prog := iterate trinomStepProg hdrAddr B (B, 0)
@@ -104,36 +73,23 @@ private theorem trinomLoop_spec {w hdrAddr B : ℕ} {s₀ : Memory.State}
   intro prog
   have ht_le : trinomialStepAux B ≤ B :=
     Cslib.DataStructure.HashFamily.WordRAM.KWise.trinomialStepAux_le B
-  let inv (k : ℕ) (st : ℕ × ℕ) (s : Memory.State) : Prop :=
-    s = s₀ ∧ st.1 ≤ B ∧ st.1 ≤ B - k + 2 ∧
-    st.2 + trinomialStepAux st.1 = trinomialStepAux B
-  obtain ⟨hsafe, hv, hcost, _, _, hs_eq, _, hrem_end, hsum_end⟩ :=
-    iterate_spec trinomStepProg TrinomStepPre w hdrAddr 1 B inv (fun _ => False)
-      (fun k hk st s ⟨hs_eq, hle_B, hrem_bd, hsum⟩ => by
-        subst hs_eq
-        rcases st with ⟨rem, acc⟩
-        dsimp only at hle_B hrem_bd hsum
-        have hs' := clientState_trinomStepProg (hdrAddr, (rem, acc)) s
-        have hres : (Memory.spec 0).clientResult s (trinomStepProg (hdrAddr, (rem, acc))) =
-            if 2 < rem then ((rem + 2) / 3, acc + 1) else (rem, acc) := by
-          simp only [trinomStepProg, prog_clientResult_bind, StateTransitionSpec.clientState,
-            prog_runClient_state_read]
-          split_ifs <;> rfl
-        refine ⟨⟨hfr, hB2.of_le (by omega), hB2.of_le (by omega), h3⟩,
-          validHistory_trinomStepProg hfr,
-          memoryCost_trinomStep_le_one _ _,
-          congrArg Memory.State.frontier hs',
-          (fun _ _ => by rw [hs']),
-          hs', ?_⟩
-        rw [hres]
-        split_ifs with h2 <;> dsimp only
-        · rw [trinomialStepAux, ite_eq_right (by omega)] at hsum
-          exact ⟨by omega, by omega, by omega⟩
-        · exact ⟨hle_B, by omega, hsum⟩)
-      (B, 0) s₀ ⟨rfl, le_rfl, by omega, Nat.zero_add _⟩
-  refine ⟨hsafe, hv, by simpa only [one_mul] using hcost, hs_eq, ?_⟩
-  dsimp only [prog] at *
-  rw [trinomialStepAux, ite_eq_left (by omega)] at hsum_end; omega
+  obtain ⟨hsafe, h⟩ := FramedTriple.iterate (w := w) (s := s₀) (c := 1) (S := ∅)
+    (body := trinomStepProg) (safe := TrinomStepPre) (d := hdrAddr) (n := B) (a₀ := (B, 0))
+    (Q := fun r t => r.2 = trinomialStepAux B ∧ t = s₀)
+    (fun k st t => t = s₀ ∧ st.1 ≤ B ∧ st.1 ≤ B - k + 2 ∧
+      st.2 + trinomialStepAux st.1 = trinomialStepAux B) ⟨rfl, le_rfl, by omega, Nat.zero_add _⟩
+    (fun k hk ⟨rem, acc⟩ t ⟨ht, hle_B, hrem_bd, hsum⟩ _ => by
+      subst ht
+      refine ⟨⟨hfr, hB2.of_le (by omega), hB2.of_le (by omega), h3⟩, ?_⟩
+      dsimp only [trinomStepProg] at hle_B hrem_bd hsum ⊢
+      framed_triple
+      dsimp only
+      rw [trinomialStepAux, ite_eq_right (by omega)] at hsum
+      exact ⟨rfl, by omega, by omega, by omega⟩)
+    (fun ⟨rem, acc⟩ t ⟨ht, _, hrem_end, hsum_end⟩ _ => ⟨by
+      rw [trinomialStepAux, ite_eq_left (by omega)] at hsum_end; omega, ht⟩)
+  obtain ⟨hv, hc, -, hres, hst⟩ := framedTriple_iff_realization.mp h
+  exact ⟨hsafe, hv, by simpa only [one_mul] using hc, hst, hres⟩
 
 private def trinomProg : ℕ × ℕ → Memory.Prog ℕ
   | (hdrAddr, B) => do
@@ -147,12 +103,10 @@ private theorem realizesBounded_trinom :
     RealizesBounded .exact trinomProg
       (WordEncoding.encode (α := ℕ × ℕ)) (WordEncoding.encode (α := ℕ))
       TrinomPre (fun _ _ => 0) := by
-  have htr := RealizesBounded.iterate₀ (WordEncoding.encode (α := ℕ))
-    (WordEncoding.encode (α := ℕ × ℕ)) realizesBounded_trinomStep memoryCost_trinomStep_ge_one
-  realize
+  realize [realizesBounded_trinomStep]
   rcases d with ⟨hdrAddr, B⟩
   obtain ⟨hfr, hB2, h3⟩ := h
-  exact (trinomLoop_spec hfr hB2 h3).1
+  exact iterationSafe_imp (trinomLoop_spec hfr hB2 h3).1 (fun _ => rfl) (fun _ _ hs => hs)
 
 private theorem trinomProg_spec {w hdrAddr B : ℕ} {s₀ : Memory.State}
     (hfr : hdrAddr < s₀.frontier) (hB2 : Fits w (B + 2)) (h3 : Fits w 3) :
@@ -172,105 +126,14 @@ private theorem trinomProg_spec {w hdrAddr B : ℕ} {s₀ : Memory.State}
   rw [hp] at hres
   exact ⟨⟨hfr, hB2, h3⟩, ⟨hv, trivial⟩, by dsimp only; rw [memoryCost_pure]; omega, rfl, hres⟩
 
-private def pow3StepProg : ℕ × ℕ → Memory.Prog ℕ
-  | (hdrAddr, acc) => do
-    let _ ← Memory.read hdrAddr
-    pure (acc + acc + acc)
-
-private def Pow3StepPre (w : ℕ) : ℕ × ℕ → Memory.State → Prop
-  | (hdrAddr, acc), s => hdrAddr < s.frontier ∧ Fits w (3 * acc)
-
-private theorem realizesBounded_pow3Step :
-    RealizesBounded .exact pow3StepProg
-      (WordEncoding.encode (α := ℕ × ℕ)) (WordEncoding.encode (α := ℕ))
-      Pow3StepPre (fun _ _ => 0) := by
-  realize
-  rcases d with ⟨hdrAddr, acc⟩
-  obtain ⟨hfr, h3⟩ := h
-  dsimp only at *
-  exact h3.of_le (by omega)
-
-private theorem memoryCost_pow3Step_ge_one (x : ℕ × ℕ) (s : Memory.State) :
-    1 ≤ memoryCost (pow3StepProg x) s := by
-  rcases x with ⟨hdrAddr, acc⟩
-  dsimp only [pow3StepProg]
-  rw [Realization.memoryCost_bind', prog_memoryCost_read]; omega
-
-private theorem pow3Loop_spec {w hdrAddr e : ℕ} {s₀ : Memory.State}
-    (hfr : hdrAddr < s₀.frontier) (hfit : Fits w (3 ^ e)) :
-    let prog := iterate pow3StepProg hdrAddr e 1
-    iterationSafe pow3StepProg Pow3StepPre w hdrAddr e 1 s₀ ∧
-    (Memory.spec w).ValidHistory s₀ ((Memory.spec w).clientHistory s₀ prog) ∧
-    memoryCost prog s₀ ≤ e ∧
-    (Memory.spec 0).clientState s₀ prog = s₀ ∧
-    (Memory.spec 0).clientResult s₀ prog = 3 ^ e := by
-  intro prog
-  let inv (k : ℕ) (acc : ℕ) (s : Memory.State) : Prop := s = s₀ ∧ acc = 3 ^ k
-  obtain ⟨hsafe, hv, hcost, _, _, hs_eq, hres_eq⟩ :=
-    iterate_spec pow3StepProg Pow3StepPre w hdrAddr 1 e inv (fun _ => False)
-      (fun k hk acc s ⟨hs_eq, hacc⟩ => by
-        subst hs_eq hacc
-        have hle : 3 * 3 ^ k ≤ 3 ^ e := by
-          calc 3 * 3 ^ k = 3 ^ (k + 1) := by rw [pow_succ']
-            _ ≤ 3 ^ e := Nat.pow_le_pow_right (by decide) hk
-        refine ⟨⟨hfr, hfit.of_le hle⟩, ⟨hfr, trivial⟩, le_rfl, rfl, (fun _ _ => rfl),
-          rfl, ?_⟩
-        simp only [pow3StepProg, prog_clientResult_bind, prog_clientResult_pure]
-        rw [pow_succ]; ring)
-      1 s₀ ⟨rfl, rfl⟩
-  exact ⟨hsafe, hv, by simpa only [one_mul] using hcost, hs_eq, hres_eq⟩
-
-private def pow3Prog : ℕ × ℕ → Memory.Prog ℕ
-  | (hdrAddr, e) => do
-    let res ← iterate pow3StepProg hdrAddr e 1
-    let z ← pure 0
-    pure (res + z)
-
-private def Pow3Pre (w : ℕ) : ℕ × ℕ → Memory.State → Prop
-  | (hdrAddr, e), s => hdrAddr < s.frontier ∧ Fits w (3 ^ e)
-
-private theorem realizesBounded_pow3 :
-    RealizesBounded .exact pow3Prog
-      (WordEncoding.encode (α := ℕ × ℕ)) (WordEncoding.encode (α := ℕ))
-      Pow3Pre (fun _ _ => 0) := by
-  have hp3 := RealizesBounded.iterate₀ (WordEncoding.encode (α := ℕ))
-    (WordEncoding.encode (α := ℕ)) realizesBounded_pow3Step memoryCost_pow3Step_ge_one
-  realize
-  all_goals (
-    rcases d with ⟨hdrAddr, e⟩
-    obtain ⟨hfr, hfit⟩ := h
-    dsimp only at *
-    first
-    | exact (pow3Loop_spec hfr hfit).1
-    | exact hfit.of_le (Nat.one_le_pow e 3 (by decide))
-    | (rw [(pow3Loop_spec hfr hfit).2.2.2.2]; exact hfit))
-
-private theorem pow3Prog_spec {w hdrAddr e : ℕ} {s₀ : Memory.State}
-    (hfr : hdrAddr < s₀.frontier) (hfit : Fits w (3 ^ e)) :
-    let prog := pow3Prog (hdrAddr, e)
-    Pow3Pre w (hdrAddr, e) s₀ ∧
-    (Memory.spec w).ValidHistory s₀ ((Memory.spec w).clientHistory s₀ prog) ∧
-    memoryCost prog s₀ ≤ e ∧
-    (Memory.spec 0).clientState s₀ prog = s₀ ∧
-    (Memory.spec 0).clientResult s₀ prog = 3 ^ e := by
-  intro prog
-  obtain ⟨_, hv, hc, hst, hres⟩ := pow3Loop_spec hfr hfit
-  dsimp only [prog, pow3Prog]; simp only [pure_bind, Nat.add_zero]
-  rw [validHistory_bind', Realization.memoryCost_bind', StateTransitionSpec.clientState_bind,
-    prog_clientResult_bind, hst, StateTransitionSpec.clientState_pure, prog_clientResult_pure,
-    memoryCost_pure, hres]
-  exact ⟨⟨hfr, hfit⟩, ⟨hv, trivial⟩, by omega, rfl, rfl⟩
-
 /-! ## `computeHashCoreProg` and Arithmetic Invariants -/
 
 private theorem fits_hashShifts {w t : ℕ} (hc_lt : 2 * reducedChunkBits t < w)
     (h225 : Fits w 225) :
     Fits w (3 ^ (t - 3)) ∧ Fits w (3 ^ min t 3) ∧
-      Fits w (min (2 * reducedChunkBits t) (Nat.log 2 (w / (2 * reducedChunkBits t))) + 1) := by
-  have hw_fit : Fits w w := Nat.lt_two_pow_self
-  exact ⟨hw_fit.of_le ((Nat.le_mul_of_pos_left _ two_pos).trans hc_lt.le),
-    h225.of_le ((reducedHalfLimbs_le t).trans (by decide)),
-    hw_fit.of_le (lt_of_le_of_lt (Nat.min_le_left _ _) hc_lt)⟩
+      Fits w (min (2 * reducedChunkBits t) (Nat.log 2 (w / (2 * reducedChunkBits t))) + 1) :=
+  ⟨by fits [show 3 ^ (t - 3) = reducedChunkBits t from rfl],
+    h225.of_le ((reducedHalfLimbs_le t).trans (by decide)), by fits⟩
 
 /-- Pure arithmetic invariants for `computeHashCoreProg` and `writeHashParamsSubProg`. -/
 theorem computeHashCore_arith {w U N dstMetaBase : ℕ}
@@ -371,8 +234,8 @@ private def computeHashShiftsProg : (ℕ × ℕ) × ℕ → Memory.Prog (ℕ × 
   | ((hdrBase, wVal), t) => do
     let tSub3 ← subSatProg (t, 3)
     let minT3 ← minNatProg (t, 3)
-    let c ← pow3Prog (hdrBase, tSub3)
-    let l0 ← pow3Prog (hdrBase, minT3)
+    let c ← powProg 3 tSub3
+    let l0 ← powProg 3 minT3
     let twoC := c + c
     let p ← log2CapProg (hdrBase, (twoC, wVal / twoC))
     pure (c, (l0, p))
@@ -391,13 +254,15 @@ private theorem computeHashShiftsProg_exec {w hdrBase t : ℕ} {s : Memory.State
       (reducedChunkBits t, (reducedHalfLimbs t, reducedPackShift t w)) ∧
     memoryCost (computeHashShiftsProg d) s ≤ t + 2 * reducedChunkBits t + 3 := by
   intro d
-  have hw_fit : Fits w w := Nat.lt_two_pow_self
   obtain ⟨hc_fit, hl0_fit, hp_fit⟩ := fits_hashShifts hc_lt h225
-  obtain ⟨_, hv_p1, hc_p1, hst_p1, hres_p1⟩ := pow3Prog_spec (e := t - 3) hhdr hc_fit
-  obtain ⟨_, hv_p2, hc_p2, hst_p2, hres_p2⟩ := pow3Prog_spec (e := min t 3) hhdr hl0_fit
+  have h0fr : 0 < s.frontier := Nat.zero_lt_of_lt hhdr
+  obtain ⟨hv_p1, hc_p1, -, hres_p1, hst_p1⟩ :=
+    framedTriple_iff_realization.mp (powProg_spec (w := w) (base := 3) (exp := t - 3) h0fr)
+  obtain ⟨hv_p2, hc_p2, -, hres_p2, hst_p2⟩ :=
+    framedTriple_iff_realization.mp (powProg_spec (w := w) (base := 3) (exp := min t 3) h0fr)
   obtain ⟨_, hv_lg, hc_lg, hst_lg, hres_lg⟩ :=
     log2CapProg_spec (K := 2 * reducedChunkBits t) (x₀ := w / (2 * reducedChunkBits t)) hhdr
-      (hw_fit.of_le (Nat.div_le_self _ _)) hp_fit
+      (by fits) hp_fit
   have h2c_sum : 3 ^ (t - 3) + 3 ^ (t - 3) = 2 * reducedChunkBits t := (two_mul _).symm
   dsimp only [d, computeHashShiftsProg]
   iterate 5 (
@@ -420,38 +285,29 @@ private theorem realizesBounded_computeHashShifts :
       ComputeHashShiftsPre (fun _ _ => 0) := by
   have hsub := realizesBounded_subSat
   have hmin := realizesBounded_minNat
-  have hp3 := realizesBounded_pow3
+  have hp3 := realizesBounded_powProg
   have hlg := realizesBounded_log2Cap
   realize
   all_goals (
     rcases d with ⟨⟨hdrBase, wVal⟩, t⟩
     obtain ⟨hw, hwVal, hhdr, hc_lt, h225⟩ := h
     subst wVal
-    try dsimp only at *
-    have hw_fit : Fits w w := Nat.lt_two_pow_self
+    dsimp only at *
     obtain ⟨hc_fit, hl0_fit, hp_fit⟩ := fits_hashShifts hc_lt h225
     repeat rw [clientState_subSatProg]
     repeat rw [clientResult_subSatProg]
     repeat rw [clientState_minNatProg]
-    repeat rw [clientResult_minNatProg])
-  all_goals try exact h225.of_le (by decide)
-  all_goals try exact ⟨hhdr, hc_fit⟩
+    repeat rw [clientResult_minNatProg]
+    repeat rw [powProg_state]
+    repeat rw [powProg_result])
+  all_goals try fits
   all_goals (
-    obtain ⟨_, _, _, hst_p1, hres_p1⟩ := pow3Prog_spec (e := t - 3) hhdr hc_fit
-    repeat rw [hst_p1]
-    repeat rw [hres_p1])
-  all_goals try exact ⟨hhdr, hl0_fit⟩
-  all_goals (
-    obtain ⟨_, _, _, hst_p2, _⟩ := pow3Prog_spec (e := min t 3) hhdr hl0_fit
     have h2c_sum : 3 ^ (t - 3) + 3 ^ (t - 3) = 2 * reducedChunkBits t := (two_mul _).symm
-    repeat rw [hst_p2]
     repeat rw [h2c_sum])
-  all_goals try exact ⟨hhdr, hw_fit.of_le (Nat.div_le_self _ _), hp_fit⟩
-  all_goals (
+  all_goals try exact ⟨hhdr, by fits, hp_fit⟩
+  all_goals
     have hc_pos := reducedChunkBits_pos t
-    first
-    | omega
-    | exact hw_fit.of_le (by omega))
+    first | omega | fits
 
 /-- Read-only core evaluator computing `((w0, minW0), (c, (l0, p)))` for `mkHashParams`. -/
 def computeHashCoreProg :

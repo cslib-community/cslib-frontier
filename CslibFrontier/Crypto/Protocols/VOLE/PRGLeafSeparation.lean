@@ -9,11 +9,13 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.VOLE.ROExtractor
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Separation of PRG-based leaf commitments from plain-ROM leaf extraction
@@ -45,14 +47,16 @@ extractor:
 
 ## Main definitions
 
-* `prgLeafOpenRows`, `prgLeafVerify`, `prgLeafProver`, `prgLeafGame`, `prgLeafProofOfDelta`: local
-  deterministic PRG leaf commitment (`leaf_hash::aes_ctr`-style) verifier, prover, and
-  per-challenge proof formula.
+* `prgLeafOpenRows`, `prgVerifyAt`, `prgLeafVerify`, `prgLeafProver`, `prgLeafGame`,
+  `prgLeafProofOfDelta`: local deterministic PRG leaf commitment (`leaf_hash::aes_ctr`-style)
+  fixed-challenge and oracle verifiers, prover, and per-challenge proof formula.
 
 ## Main results
 
-* `prgLeafProver_leafCost_zero`, `prgLeafGame_leafTrace_eq_nil`, `prgLeafGame_eq_pure_true`: zero
-  `H_leaf` queries and honest completeness for PRG-leaf proofs.
+* `prgLeafProver_leafCost_zero`, `prgLeafProver_runWith_eq_map`, `prgLeafVerify_runWith_of_delta`,
+  `prgLeafGame_leafTrace_eq_nil`, `prgLeafGame_eq_pure_true`: zero `H_leaf` queries, explicit
+  empty-table prover distribution, cached-FS verifier evaluation via `prgVerifyAt`, and honest
+  completeness for PRG-leaf proofs.
 * `extractWitnessFromTrace_nil`: `extractWitnessFromTrace` reduces to `decWit prf.dCorr` on empty
   leaf traces.
 * `exists_valid_prgLeaf_queryLog_fails_Rel_eq_one`: query-log extractor separation
@@ -67,14 +71,14 @@ extractor:
 * Conditional separation step toward #7068 (#4987): demonstrates structural obstructions for
   plain-ROM `H_leaf`-trace, preimage-table, and statement-less extractors on `prgLeaf`
   instantiations. Full almost-injective PRG / post-challenge equivocation reductions
-  ([BaumEtAl2026FAESTer], Definition 27, pp. 17–18, and Lemma 32, pp. 25–26) for unbounded
-  extractors that also inspect `stmt` remain open under #7068 (#4987).
+  ([BaumEtAl2026FAESTer], Figure 4, p. 17; Definition 27, p. 18; and Lemma 32, pp. 25–26) for
+  unbounded extractors that also inspect `stmt` remain open under #7068 (#4987).
 
 ## References
 
 * [C. Baum et al., *Shorter, Tighter, FAESTer: Optimizations and Improved (QROM) Analysis for
-  VOLE-in-the-Head Signatures* (ePrint 2026/164)][BaumEtAl2026FAESTer], Section 3 (Definition 27,
-  pp. 17–18) and Section 3.3 (Lemmas 32–33, pp. 25–26).
+  VOLE-in-the-Head Signatures* (ePrint 2026/164)][BaumEtAl2026FAESTer], Section 3 (Figure 4, p. 17;
+  Definition 27, p. 18) and Section 3.3 (Lemmas 32–33, pp. 25–26).
 * [C. Patton, T. Zhang, *vole-mole* (commit `87af6871f`)][VoleMole2026], `src/act/issue.hpp:121`,
   `src/act/spend.hpp:289`, `src/ihat/circuit.hpp:33`, `src/pomfrit/redeem.hpp:75`.
 -/
@@ -106,8 +110,24 @@ reconstructs `verifierRows` (`0` at `vIdx = 0`). -/
   else
     none
 
+/-- Fixed-challenge deterministic PRG-leaf verifier (`leaf_hash::aes_ctr` style): checks the
+`2 ^ d - 1` non-hidden leaves locally via `prgLeafOpenRows`, converts the revealed columns, and
+evaluates `checkRel` at `delta`. -/
+@[expose] def prgVerifyAt {d sdLen comLen rowLen : ℕ} {Stmt Seed IV PreMsg Chal : Type}
+    (expand : BitString sdLen → BitString rowLen)
+    (prgLeaf : Seed → IV → Fin (2 ^ d) → LeafOutput sdLen comLen)
+    (chalToIdx : Chal → Fin (2 ^ d))
+    (checkRel : Stmt → (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
+    (r : FSQuery d comLen rowLen Stmt IV PreMsg) (delta : Chal)
+    (openKeys : Fin (2 ^ d) → Seed) : Bool :=
+  match prgLeafOpenRows expand prgLeaf r.iv openKeys r.coms (chalToIdx delta) with
+  | none => false
+  | some rows =>
+    let qCols := (FAEST.convertExpandedRows d rows).columns
+    checkRel r.stmt qCols r.dCorr r.preMsg delta
+
 /-- Verifier for PRG-based leaf commitments in `VOLEITHROSpec`: queries only `H_FS` for `Δ` and
-checks all `2 ^ d - 1` non-hidden leaves locally via `prgLeafOpenRows`. -/
+checks all `2 ^ d - 1` non-hidden leaves locally via `prgVerifyAt`. -/
 @[expose] def prgLeafVerify {d sdLen comLen rowLen : ℕ} {Stmt Seed IV PreMsg Chal : Type}
     (expand : BitString sdLen → BitString rowLen)
     (prgLeaf : Seed → IV → Fin (2 ^ d) → LeafOutput sdLen comLen)
@@ -118,12 +138,7 @@ checks all `2 ^ d - 1` non-hidden leaves locally via `prgLeafOpenRows`. -/
   let delta ← OracleComp.liftRight (spec₁ := unifSpec)
     (OracleComp.liftRight (spec₁ := VOLEITHLeafSpec d sdLen comLen Seed IV)
       (OracleComp.query (prf.fsQuery stmt)))
-  let hidden := chalToIdx delta
-  match prgLeafOpenRows expand prgLeaf prf.iv prf.openKeys prf.coms hidden with
-  | none => return false
-  | some rows =>
-    let qCols := (FAEST.convertExpandedRows d rows).columns
-    return checkRel stmt qCols prf.dCorr prf.preMsg delta
+  return prgVerifyAt expand prgLeaf chalToIdx checkRel (prf.fsQuery stmt) delta prf.openKeys
 
 /-- Honest local-PRG prover (`leaf_hash::aes_ctr` style): commits all `2 ^ d` leaves locally via
 `prgLeaf` with `0` queries to `H_leaf`, then queries `H_FS` once for `Δ`. -/
@@ -195,7 +210,10 @@ theorem prgLeafProver_leafCost_zero {d sdLen comLen rowLen : ℕ}
   let openKeys := fun idx => if idx = chalToIdx delta then defaultSeed else keys idx
   ⟨iv, coms, dCorr, preMsg, openKeys⟩
 
-private theorem prgLeafProver_runWith_eq_map {d sdLen comLen rowLen : ℕ}
+/-- Running `prgLeafProver` from empty oracle tables against `voleithMemoize` samples a uniform
+challenge `delta` and pairs `prgLeafProofOfDelta` with an empty leaf trace and the single
+Fiat-Shamir entry `(prf.fsQuery stmt, delta)`. -/
+theorem prgLeafProver_runWith_eq_map {d sdLen comLen rowLen : ℕ}
     {Stmt Seed IV PreMsg Chal Wit : Type}
     [BEq (LeafQuery d Seed IV)] [BEq (FSQuery d comLen rowLen Stmt IV PreMsg)]
     [Fintype Chal] [Nonempty Chal]
@@ -213,26 +231,53 @@ private theorem prgLeafProver_runWith_eq_map {d sdLen comLen rowLen : ℕ}
         let prf := prgLeafProofOfDelta expand prgLeaf encWit chalToIdx mkPreMsg defaultSeed iv
           keys w delta
         (prf, ([], [(prf.fsQuery stmt, delta)])) := by
-  unfold prgLeafProver
-  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith,
-    OracleComp.runWith_sumHandler_liftRight, OracleComp.runWith_eq_run_interpret,
-    OracleComp.liftRight_query, OracleComp.run_interpret_query, voleithMemoize,
-    RandomOracle.memoizeSum_inr, Cslib.memoize_of_none _ _ _ rfl]
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ProbOracleComp.runWith_pure,
-    PMF.bind_bind, PMF.pure_bind, PMF.map, Function.comp_def]
+  simp only [prgLeafProver, runWith_norm]
+  simp only [OracleComp.liftRight_query, OracleComp.runWith_eq_run_interpret,
+    OracleComp.run_interpret_query, voleithMemoize, RandomOracle.memoizeSum_inr, pmf_norm]
+  rw [Cslib.memoize_of_none _ _ _ rfl]
+  simp only [pmf_norm, PMF.map, Function.comp_def]
   rfl
 
-private theorem prgLeafVerify_runWith_of_delta {d sdLen comLen rowLen : ℕ}
-    {Stmt Seed IV PreMsg Chal Wit : Type}
+/-- Evaluating `prgLeafVerify` against `voleithMemoize` when the FS cache already maps
+`prf.fsQuery stmt` to `delta` (`fs.lookup (prf.fsQuery stmt) = some delta`) agrees with
+`prgVerifyAt` without changing either oracle trace. -/
+theorem prgLeafVerify_runWith_of_delta {d sdLen comLen rowLen : ℕ}
+    {Stmt Seed IV PreMsg Chal : Type}
     [BEq (LeafQuery d Seed IV)] [BEq (FSQuery d comLen rowLen Stmt IV PreMsg)]
-    [LawfulBEq (FSQuery d comLen rowLen Stmt IV PreMsg)]
     [Fintype Chal] [Nonempty Chal]
     (expand : BitString sdLen → BitString rowLen)
     (prgLeaf : Seed → IV → Fin (2 ^ d) → LeafOutput sdLen comLen)
-    (encWit : Wit → BitString rowLen) (chalToIdx : Chal → Fin (2 ^ d))
-    (mkPreMsg : (Fin d → BitString rowLen) → BitString rowLen → BitString rowLen → PreMsg)
+    (chalToIdx : Chal → Fin (2 ^ d))
     (checkRel : Stmt → (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
-    (defaultSeed : Seed) (iv : IV) (keys : Fin (2 ^ d) → Seed) (stmt : Stmt) (w : Wit)
+    (stmt : Stmt) (prf : VOLEITHProof d comLen rowLen Seed IV PreMsg)
+    (tr : LeafTrace d sdLen comLen Seed IV)
+    (fs : List (FSQuery d comLen rowLen Stmt IV PreMsg × Chal))
+    (delta : Chal) (hlookup : fs.lookup (prf.fsQuery stmt) = some delta) :
+    ProbOracleComp.runWith
+        (voleithMemoize (d := d) (sdLen := sdLen) (comLen := comLen) (rowLen := rowLen)
+          (Stmt := Stmt) (Seed := Seed) (IV := IV) (PreMsg := PreMsg) (Chal := Chal))
+        (prgLeafVerify expand prgLeaf chalToIdx checkRel stmt prf) (tr, fs) =
+      PMF.pure (prgVerifyAt expand prgLeaf chalToIdx checkRel (prf.fsQuery stmt) delta
+        prf.openKeys, (tr, fs)) := by
+  simp only [prgLeafVerify, runWith_norm]
+  simp only [OracleComp.liftRight_query, OracleComp.runWith_eq_run_interpret,
+    OracleComp.run_interpret_query, voleithMemoize, RandomOracle.memoizeSum_inr, pmf_norm]
+  rw [Cslib.memoize_of_some _ _ _ delta hlookup]
+  simp only [pmf_norm]
+
+section HonestPRGHelpers
+
+variable {d sdLen comLen rowLen : ℕ} {Stmt Seed IV PreMsg Chal Wit : Type}
+  [BEq (LeafQuery d Seed IV)] [BEq (FSQuery d comLen rowLen Stmt IV PreMsg)]
+  [LawfulBEq (FSQuery d comLen rowLen Stmt IV PreMsg)] [Fintype Chal] [Nonempty Chal]
+  (expand : BitString sdLen → BitString rowLen)
+  (prgLeaf : Seed → IV → Fin (2 ^ d) → LeafOutput sdLen comLen)
+  (encWit : Wit → BitString rowLen) (chalToIdx : Chal → Fin (2 ^ d))
+  (mkPreMsg : (Fin d → BitString rowLen) → BitString rowLen → BitString rowLen → PreMsg)
+  (checkRel : Stmt → (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
+  (defaultSeed : Seed) (iv : IV) (keys : Fin (2 ^ d) → Seed) (stmt : Stmt) (w : Wit)
+
+private theorem prgLeafVerify_honest_runWith_of_delta
     (hRel : ∀ (pCols : Fin d → BitString rowLen) (u : BitString rowLen) (delta : Chal),
       checkRel stmt
         (fun j => pCols j + fun k => (BitString.equivFin d).symm (chalToIdx delta) j * u k)
@@ -249,12 +294,6 @@ private theorem prgLeafVerify_runWith_of_delta {d sdLen comLen rowLen : ℕ}
   dsimp only
   let prf := prgLeafProofOfDelta expand prgLeaf encWit chalToIdx mkPreMsg defaultSeed iv keys w
     delta
-  unfold prgLeafVerify
-  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith,
-    OracleComp.runWith_sumHandler_liftRight, OracleComp.runWith_eq_run_interpret,
-    OracleComp.liftRight_query, OracleComp.run_interpret_query, voleithMemoize,
-    RandomOracle.memoizeSum_inr, Cslib.memoize_of_some _ _ _ delta (by simp)]
-  simp only [PMF.monad_pure_eq_pure, PMF.map, PMF.pure_bind, Function.comp_def]
   have hne_chal {vIdx : Fin (2 ^ d)} (hv : vIdx ≠ 0) :
       FAEST.xorIndex vIdx (chalToIdx delta) ≠ chalToIdx delta := fun h =>
     hv (Fin.ext (by
@@ -272,10 +311,56 @@ private theorem prgLeafVerify_runWith_of_delta {d sdLen comLen rowLen : ℕ}
     refine congrArg some (funext fun vIdx => ?_)
     by_cases hv : vIdx = 0 <;>
       simp [FAEST.verifierRows, hv, prf, prgLeafProofOfDelta, hne_chal]
-  rw [hrows]
-  simp only [ProbOracleComp.runWith_pure,
-    funext (FAEST.convertExpandedRows_correlation _ (chalToIdx delta))]
-  exact congrArg PMF.pure (Prod.ext (hRel _ _ delta) rfl)
+  have hverify : prgVerifyAt expand prgLeaf chalToIdx checkRel (prf.fsQuery stmt) delta
+      prf.openKeys = true := by
+    simp only [prgVerifyAt, VOLEITHProof.fsQuery, hrows,
+      funext (FAEST.convertExpandedRows_correlation _ (chalToIdx delta))]
+    exact hRel _ _ delta
+  rw [prgLeafVerify_runWith_of_delta expand prgLeaf chalToIdx checkRel stmt prf []
+    [(prf.fsQuery stmt, delta)] delta (by simp), hverify]
+
+private theorem prgLeafGame_runWith_eq
+    (hRel : ∀ (pCols : Fin d → BitString rowLen) (u : BitString rowLen) (delta : Chal),
+      checkRel stmt
+        (fun j => pCols j + fun k => (BitString.equivFin d).symm (chalToIdx delta) j * u k)
+        (encWit w + u) (mkPreMsg pCols u (encWit w + u)) delta = true) :
+    ProbOracleComp.runWith
+        (voleithMemoize (d := d) (sdLen := sdLen) (comLen := comLen) (rowLen := rowLen)
+          (Stmt := Stmt) (Seed := Seed) (IV := IV) (PreMsg := PreMsg) (Chal := Chal))
+        (prgLeafGame expand prgLeaf encWit chalToIdx mkPreMsg checkRel defaultSeed iv keys stmt w)
+        ([], []) =
+      (PMF.uniformOfFintype Chal).map fun delta =>
+        let prf := prgLeafProofOfDelta expand prgLeaf encWit chalToIdx mkPreMsg defaultSeed iv keys
+          w delta
+        (true, ([], [(prf.fsQuery stmt, delta)])) := by
+  simp only [prgLeafGame, runWith_norm, prgLeafProver_runWith_eq_map, pmf_norm,
+    prgLeafVerify_honest_runWith_of_delta expand prgLeaf encWit chalToIdx mkPreMsg checkRel
+      defaultSeed iv keys stmt w hRel]
+  rfl
+
+private theorem prgLeafProver_then_verify_map {γ : Type}
+    (hRel : ∀ (pCols : Fin d → BitString rowLen) (u : BitString rowLen) (delta : Chal),
+      checkRel stmt
+        (fun j => pCols j + fun k => (BitString.equivFin d).symm (chalToIdx delta) j * u k)
+        (encWit w + u) (mkPreMsg pCols u (encWit w + u)) delta = true)
+    (f : Bool → VOLEITHProof d comLen rowLen Seed IV PreMsg →
+      LeafTrace d sdLen comLen Seed IV → γ) :
+    ((ProbOracleComp.runWith
+      (voleithMemoize (d := d) (sdLen := sdLen) (comLen := comLen) (rowLen := rowLen)
+        (Stmt := Stmt) (Seed := Seed) (IV := IV) (PreMsg := PreMsg) (Chal := Chal))
+      (do
+        let prf ← prgLeafProver expand prgLeaf encWit chalToIdx mkPreMsg defaultSeed iv keys stmt w
+        let ok ← prgLeafVerify expand prgLeaf chalToIdx checkRel stmt prf
+        return (ok, prf)) ([], [])).map fun ((ok, prf), st) => f ok prf st.1) =
+      (PMF.uniformOfFintype Chal).map fun delta =>
+        f true (prgLeafProofOfDelta expand prgLeaf encWit chalToIdx mkPreMsg defaultSeed iv keys
+          w delta) [] := by
+  simp only [runWith_norm, prgLeafProver_runWith_eq_map, pmf_norm,
+    prgLeafVerify_honest_runWith_of_delta expand prgLeaf encWit chalToIdx mkPreMsg checkRel
+      defaultSeed iv keys stmt w hRel]
+  rfl
+
+end HonestPRGHelpers
 
 /-- Every supported run of `prgLeafGame` against `voleithMemoize` records an empty `H_leaf`
 trace `tr₁ = []`. -/
@@ -301,50 +386,9 @@ theorem prgLeafGame_leafTrace_eq_nil {d sdLen comLen rowLen : ℕ}
       (prgLeafGame expand prgLeaf encWit chalToIdx mkPreMsg checkRel defaultSeed iv keys stmt w)
       ([], [])).support) :
     st.1 = [] := by
-  unfold prgLeafGame at hmem
-  rw [ProbOracleComp.runWith_bind, prgLeafProver_runWith_eq_map,
-    PMF.bind_map, PMF.mem_support_bind_iff] at hmem
-  obtain ⟨delta, -, hmem_v⟩ := hmem
-  simp only [Function.comp_apply, prgLeafVerify_runWith_of_delta expand prgLeaf encWit chalToIdx
-    mkPreMsg checkRel defaultSeed iv keys stmt w hRel delta, PMF.mem_support_pure_iff] at hmem_v
-  cases hmem_v
+  supp_cases hmem [prgLeafGame_runWith_eq expand prgLeaf encWit chalToIdx mkPreMsg checkRel
+    defaultSeed iv keys stmt w hRel]
   rfl
-
-private theorem prgLeafProver_then_verify_map {d sdLen comLen rowLen : ℕ}
-    {Stmt Seed IV PreMsg Chal Wit γ : Type}
-    [BEq (LeafQuery d Seed IV)] [BEq (FSQuery d comLen rowLen Stmt IV PreMsg)]
-    [LawfulBEq (FSQuery d comLen rowLen Stmt IV PreMsg)]
-    [Fintype Chal] [Nonempty Chal]
-    (expand : BitString sdLen → BitString rowLen)
-    (prgLeaf : Seed → IV → Fin (2 ^ d) → LeafOutput sdLen comLen)
-    (encWit : Wit → BitString rowLen) (chalToIdx : Chal → Fin (2 ^ d))
-    (mkPreMsg : (Fin d → BitString rowLen) → BitString rowLen → BitString rowLen → PreMsg)
-    (checkRel : Stmt → (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
-    (defaultSeed : Seed) (iv : IV) (keys : Fin (2 ^ d) → Seed) (stmt : Stmt) (w : Wit)
-    (hRel : ∀ (pCols : Fin d → BitString rowLen) (u : BitString rowLen) (delta : Chal),
-      checkRel stmt
-        (fun j => pCols j + fun k => (BitString.equivFin d).symm (chalToIdx delta) j * u k)
-        (encWit w + u) (mkPreMsg pCols u (encWit w + u)) delta = true)
-    (f : Bool → VOLEITHProof d comLen rowLen Seed IV PreMsg →
-      LeafTrace d sdLen comLen Seed IV → γ) :
-    ((ProbOracleComp.runWith
-      (voleithMemoize (d := d) (sdLen := sdLen) (comLen := comLen) (rowLen := rowLen)
-        (Stmt := Stmt) (Seed := Seed) (IV := IV) (PreMsg := PreMsg) (Chal := Chal))
-      (do
-        let prf ← prgLeafProver expand prgLeaf encWit chalToIdx mkPreMsg defaultSeed iv keys stmt w
-        let ok ← prgLeafVerify expand prgLeaf chalToIdx checkRel stmt prf
-        return (ok, prf)) ([], [])).map fun ((ok, prf), st) => f ok prf st.1) =
-      (PMF.uniformOfFintype Chal).map fun delta =>
-        f true (prgLeafProofOfDelta expand prgLeaf encWit chalToIdx mkPreMsg defaultSeed iv keys
-          w delta) [] := by
-  rw [ProbOracleComp.runWith_bind, prgLeafProver_runWith_eq_map,
-    PMF.bind_map, PMF.map_bind]
-  congr 1 with delta : 1
-  dsimp only [Function.comp_apply]
-  rw [ProbOracleComp.runWith_bind, prgLeafVerify_runWith_of_delta expand prgLeaf encWit
-    chalToIdx mkPreMsg checkRel defaultSeed iv keys stmt w hRel delta,
-    PMF.pure_bind, ProbOracleComp.runWith_pure]
-  simp only [PMF.map, PMF.pure_bind, Function.comp_def]
 
 /-- Honest `leaf_hash::aes_ctr`-style PRG commitments pass `prgLeafVerify` with probability `1`
 without touching `H_leaf`. -/
@@ -368,11 +412,9 @@ theorem prgLeafGame_eq_pure_true {d sdLen comLen rowLen : ℕ}
         (Stmt := Stmt) (Seed := Seed) (IV := IV) (PreMsg := PreMsg) (Chal := Chal))
       (prgLeafGame expand prgLeaf encWit chalToIdx mkPreMsg checkRel defaultSeed iv keys stmt w)
       ([], [])).map Prod.fst) = PMF.pure true := by
-  rw [prgLeafGame, ProbOracleComp.runWith_bind, prgLeafProver_runWith_eq_map,
-    PMF.bind_map, PMF.map_bind]
-  simp_rw [Function.comp_apply, prgLeafVerify_runWith_of_delta expand prgLeaf encWit chalToIdx
-    mkPreMsg checkRel defaultSeed iv keys stmt w hRel, PMF.pure_map]
-  exact PMF.bind_const _ _
+  rw [prgLeafGame_runWith_eq expand prgLeaf encWit chalToIdx mkPreMsg checkRel defaultSeed iv keys
+    stmt w hRel, PMF.map_comp]
+  exact PMF.map_const _ true
 
 private theorem convertExpandedRows_zero_u {rowLen : ℕ} :
     ∀ d : ℕ, (FAEST.convertExpandedRows d (fun _ : Fin (2 ^ d) => (0 : BitString rowLen))).u = 0
@@ -394,44 +436,6 @@ theorem extractWitnessFromTrace_nil {d sdLen comLen rowLen : ℕ} {Seed IV PreMs
       prf.iv prf.coms = fun _ => 0 := funext fun _ => by
     simp [extractRowsFromTrace, extractLeafFromTrace]
   simp [extractWitnessFromTrace, extractVOLEFromTrace, hrows, convertExpandedRows_zero_u]
-
-private theorem toOuterMeasure_prgLeaf_queryLog_fails_of_nil_not_rel {d sdLen comLen rowLen : ℕ}
-    {Stmt Seed IV PreMsg Chal Wit : Type}
-    [BEq (LeafQuery d Seed IV)] [BEq (FSQuery d comLen rowLen Stmt IV PreMsg)]
-    [LawfulBEq (FSQuery d comLen rowLen Stmt IV PreMsg)]
-    [Fintype Chal] [Nonempty Chal]
-    (expand : BitString sdLen → BitString rowLen)
-    (prgLeaf : Seed → IV → Fin (2 ^ d) → LeafOutput sdLen comLen)
-    (encWit : Wit → BitString rowLen) (chalToIdx : Chal → Fin (2 ^ d))
-    (mkPreMsg : (Fin d → BitString rowLen) → BitString rowLen → BitString rowLen → PreMsg)
-    (Rel : Stmt → Wit → Bool)
-    (checkRel : Stmt → (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
-    (defaultSeed : Seed) (iv : IV) (keys : Fin (2 ^ d) → Seed) (stmt : Stmt) (w : Wit)
-    (hRel : ∀ (pCols : Fin d → BitString rowLen) (u : BitString rowLen) (delta : Chal),
-      checkRel stmt
-        (fun j => pCols j + fun k => (BitString.equivFin d).symm (chalToIdx delta) j * u k)
-        (encWit w + u) (mkPreMsg pCols u (encWit w + u)) delta = true)
-    (extLog : LeafTrace d sdLen comLen Seed IV → Option Wit)
-    (hbad : (extLog []).elim false (Rel stmt) = false) :
-    ((ProbOracleComp.runWith
-      (voleithMemoize (d := d) (sdLen := sdLen) (comLen := comLen) (rowLen := rowLen)
-        (Stmt := Stmt) (Seed := Seed) (IV := IV) (PreMsg := PreMsg) (Chal := Chal))
-      (prgLeafGame expand prgLeaf encWit chalToIdx mkPreMsg checkRel defaultSeed iv keys stmt w)
-      ([], [])).map fun (b, st) =>
-        decide (b = true ∧ (extLog st.1).elim false (Rel stmt) = false)).toOuterMeasure
-        {true} = 1 := by
-  rw [(PMF.map_eq_pure_iff (b := true)).mpr]
-  · simp
-  · rintro ⟨b, st⟩ hsupp
-    have htr := prgLeafGame_leafTrace_eq_nil expand prgLeaf encWit chalToIdx mkPreMsg
-      checkRel defaultSeed iv keys stmt w hRel hsupp
-    have hb : b ∈ ((ProbOracleComp.runWith voleithMemoize
-        (prgLeafGame expand prgLeaf encWit chalToIdx mkPreMsg checkRel defaultSeed iv keys stmt w)
-        ([], [])).map Prod.fst).support :=
-      (PMF.mem_support_map_iff _ _ _).mpr ⟨(b, st), hsupp, rfl⟩
-    rw [prgLeafGame_eq_pure_true expand prgLeaf encWit chalToIdx mkPreMsg checkRel defaultSeed iv
-      keys stmt w hRel, PMF.support_pure, Set.mem_singleton_iff] at hb
-    simpa only [htr, hb, true_and, decide_eq_true_eq] using hbad
 
 /-- **Disjoint-statement query-log separation for `leaf_hash::aes_ctr`**: given two statements
 `stmt₀, stmt₁` with disjoint `Rel`-witness sets and valid witnesses `(w₀, w₁)`, **every**
@@ -471,17 +475,38 @@ theorem exists_valid_prgLeaf_queryLog_fails_Rel_eq_one {d sdLen comLen rowLen : 
         ([], [])).map fun (b, st) =>
           decide (b = true ∧ (extLog st.1).elim false (Rel stmt) = false)).toOuterMeasure
           {true} = 1 := by
+  have hfail (stmt : Stmt) (w : Wit)
+      (hRel : ∀ (pCols : Fin d → BitString rowLen) (u : BitString rowLen) (delta : Chal),
+        checkRel stmt
+          (fun j => pCols j + fun k => (BitString.equivFin d).symm (chalToIdx delta) j * u k)
+          (encWit w + u) (mkPreMsg pCols u (encWit w + u)) delta = true)
+      (hbad : (extLog []).elim false (Rel stmt) = false) :
+      ((ProbOracleComp.runWith
+        (voleithMemoize (d := d) (sdLen := sdLen) (comLen := comLen) (rowLen := rowLen)
+          (Stmt := Stmt) (Seed := Seed) (IV := IV) (PreMsg := PreMsg) (Chal := Chal))
+        (prgLeafGame expand prgLeaf encWit chalToIdx mkPreMsg checkRel defaultSeed iv keys stmt w)
+        ([], [])).map fun (b, st) =>
+          decide (b = true ∧ (extLog st.1).elim false (Rel stmt) = false)).toOuterMeasure
+          {true} = 1 := by
+    rw [prgLeafGame_runWith_eq expand prgLeaf encWit chalToIdx mkPreMsg checkRel defaultSeed iv keys
+      stmt w hRel, PMF.map_comp]
+    have hconst : ((fun p : Bool × VOLEITHTraceState d sdLen comLen rowLen Stmt Seed IV PreMsg
+        Chal => decide (p.1 = true ∧ (extLog p.2.1).elim false (Rel stmt) = false)) ∘
+        fun delta =>
+          let prf := prgLeafProofOfDelta expand prgLeaf encWit chalToIdx mkPreMsg defaultSeed iv
+            keys w delta
+          (true, ([], [(prf.fsQuery stmt, delta)]))) = Function.const Chal true :=
+      funext fun _ => by simp [hbad]
+    rw [hconst, PMF.map_const]
+    simp
   by_cases h0 : (extLog []).elim false (Rel stmt₀) = true
-  · refine ⟨stmt₁, w₁, hValid₁, toOuterMeasure_prgLeaf_queryLog_fails_of_nil_not_rel expand
-      prgLeaf encWit chalToIdx mkPreMsg Rel checkRel defaultSeed iv keys stmt₁ w₁ hRel₁ extLog ?_⟩
+  · refine ⟨stmt₁, w₁, hValid₁, hfail stmt₁ w₁ hRel₁ ?_⟩
     cases hext : extLog [] with
     | none => simp [hext] at h0
     | some w' =>
       simp only [hext, Option.elim_some] at h0 ⊢
       exact Bool.eq_false_iff.mpr fun h1 => hDisj w' ⟨h0, h1⟩
-  · exact ⟨stmt₀, w₀, hValid₀, toOuterMeasure_prgLeaf_queryLog_fails_of_nil_not_rel expand prgLeaf
-      encWit chalToIdx mkPreMsg Rel checkRel defaultSeed iv keys stmt₀ w₀ hRel₀ extLog
-      (Bool.eq_false_iff.mpr h0)⟩
+  · exact ⟨stmt₀, w₀, hValid₀, hfail stmt₀ w₀ hRel₀ (Bool.eq_false_iff.mpr h0)⟩
 
 /-- Helper showing when two colliding PRG executions emit the exact same `VOLEITHProof` at a
 fixed challenge `delta*`. -/
@@ -521,59 +546,6 @@ theorem prgLeafProofOfDelta_eq_of {d sdLen comLen rowLen : ℕ} {Seed IV PreMsg 
   simp only [prgLeafProofOfDelta]
   rw [funext hcom, hpre, hdCorr, hkeys]
 
-private theorem prgLeaf_preimage_extractor_fails_of_not_rel {d sdLen comLen rowLen : ℕ}
-    {Stmt Seed IV PreMsg Chal Wit : Type}
-    [BEq (LeafQuery d Seed IV)] [BEq (FSQuery d comLen rowLen Stmt IV PreMsg)]
-    [LawfulBEq (FSQuery d comLen rowLen Stmt IV PreMsg)]
-    [Fintype Chal] [Nonempty Chal]
-    (expand : BitString sdLen → BitString rowLen)
-    (prgLeaf : Seed → IV → Fin (2 ^ d) → LeafOutput sdLen comLen)
-    (encWit : Wit → BitString rowLen) (decWit : BitString rowLen → Wit)
-    (chalToIdx : Chal → Fin (2 ^ d))
-    (mkPreMsg : (Fin d → BitString rowLen) → BitString rowLen → BitString rowLen → PreMsg)
-    (Rel : Stmt → Wit → Bool)
-    (checkRel : Stmt → (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
-    (extPre : (Fin (2 ^ d) → BitString comLen) → IV → Fin (2 ^ d) → Seed)
-    (defaultSeed : Seed) (iv : IV) (keys : Fin (2 ^ d) → Seed) (stmt : Stmt) (w : Wit)
-    (hValid : Rel stmt w = true)
-    (hRel : ∀ (pCols : Fin d → BitString rowLen) (u : BitString rowLen) (delta : Chal),
-      checkRel stmt
-        (fun j => pCols j + fun k => (BitString.equivFin d).symm (chalToIdx delta) j * u k)
-        (encWit w + u) (mkPreMsg pCols u (encWit w + u)) delta = true)
-    (hExtFail :
-      Rel stmt (decWit
-        ((encWit w +
-          (FAEST.convertExpandedRows d
-            (fun idx => expand (prgLeaf (keys idx) iv idx).seedOut)).u) +
-        (FAEST.convertExpandedRows d
-          (fun idx => expand (prgLeaf
-            (extPre (fun j => (prgLeaf (keys j) iv j).com) iv idx) iv idx).seedOut)).u)) =
-        false) :
-    Rel stmt w = true ∧
-      ((ProbOracleComp.runWith
-        (voleithMemoize (d := d) (sdLen := sdLen) (comLen := comLen) (rowLen := rowLen)
-          (Stmt := Stmt) (Seed := Seed) (IV := IV) (PreMsg := PreMsg) (Chal := Chal))
-        (do
-          let prf ← prgLeafProver expand prgLeaf encWit chalToIdx mkPreMsg defaultSeed iv keys
-            stmt w
-          let ok ← prgLeafVerify expand prgLeaf chalToIdx checkRel stmt prf
-          return (ok, prf)) ([], [])).map fun ((ok, prf), _) =>
-            let wExt := decWit (prf.dCorr +
-              (FAEST.convertExpandedRows d
-                (fun idx => expand (prgLeaf (extPre prf.coms prf.iv idx) prf.iv idx).seedOut)).u)
-            decide (ok = true ∧ Rel stmt wExt = false)).toOuterMeasure {true} = 1 := by
-  refine ⟨hValid, ?_⟩
-  rw [prgLeafProver_then_verify_map expand prgLeaf encWit chalToIdx mkPreMsg checkRel
-    defaultSeed iv keys stmt w hRel (fun ok prf _ =>
-      let wExt := decWit (prf.dCorr +
-        (FAEST.convertExpandedRows d
-          (fun idx => expand (prgLeaf (extPre prf.coms prf.iv idx) prf.iv idx).seedOut)).u)
-      decide (ok = true ∧ Rel stmt wExt = false))]
-  simp only [prgLeafProofOfDelta, true_and, hExtFail, decide_true]
-  change ((PMF.uniformOfFintype Chal).map (Function.const Chal true)).toOuterMeasure {true} = 1
-  simp [PMF.map_const]
-
-
 /-- Conditional step toward a pre-challenge preimage-table separation (#7068, #4987), not the
 cited equivocation result: conditional on two valid executions `(stmt₀, w₀, keys₀)` and
 `(stmt₁, w₁, keys₁)` with disjoint `Rel`-witness sets (`hDisj`), an injective witness encoding
@@ -581,8 +553,8 @@ cited equivocation result: conditional on two valid executions `(stmt₀, w₀, 
 `d_corr` (`hdCorrEq`), the key vectors must differ (`keys₀ ≠ keys₁`, forcing a PRG commitment
 collision; unsatisfiable for any injective `prgLeaf`) and every deterministic preimage-table seed
 extractor `extPre : coms → iv → idx → Seed` fails `Rel` with probability `1` on at least one of
-the two executions. Full post-challenge equivocation reductions ([BaumEtAl2026FAESTer],
-Definition 27, pp. 17–18, and Lemma 32, pp. 25–26) for extractors with `stmt` remain open under
+the two executions. Full post-challenge equivocation reductions ([BaumEtAl2026FAESTer], Figure 4,
+p. 17; Definition 27, p. 18; and Lemma 32, pp. 25–26) for extractors with `stmt` remain open under
 #7068 (#4987). -/
 theorem prgLeaf_preimage_extractor_fails {d sdLen comLen rowLen : ℕ}
     {Stmt Seed IV PreMsg Chal Wit : Type}
@@ -637,6 +609,38 @@ theorem prgLeaf_preimage_extractor_fails {d sdLen comLen rowLen : ℕ}
     rintro rfl
     exact hDisj w₀ ⟨hValid₀, hEncInj (add_right_cancel hdCorrEq) ▸ hValid₁⟩
   refine ⟨hkeys_ne, fun extPre => ?_⟩
+  have hfail (stmt : Stmt) (w : Wit) (keys : Fin (2 ^ d) → Seed)
+      (hRel : ∀ (pCols : Fin d → BitString rowLen) (u : BitString rowLen) (delta : Chal),
+        checkRel stmt
+          (fun j => pCols j + fun k => (BitString.equivFin d).symm (chalToIdx delta) j * u k)
+          (encWit w + u) (mkPreMsg pCols u (encWit w + u)) delta = true)
+      (hExtFail : Rel stmt (decWit
+        ((encWit w + (FAEST.convertExpandedRows d
+            (fun idx => expand (prgLeaf (keys idx) iv idx).seedOut)).u) +
+          (FAEST.convertExpandedRows d (fun idx => expand
+            (prgLeaf (extPre (fun j => (prgLeaf (keys j) iv j).com) iv idx) iv idx).seedOut)).u)) =
+        false) :
+      ((ProbOracleComp.runWith
+        (voleithMemoize (d := d) (sdLen := sdLen) (comLen := comLen) (rowLen := rowLen)
+          (Stmt := Stmt) (Seed := Seed) (IV := IV) (PreMsg := PreMsg) (Chal := Chal))
+        (do
+          let prf ← prgLeafProver expand prgLeaf encWit chalToIdx mkPreMsg defaultSeed iv keys
+            stmt w
+          let ok ← prgLeafVerify expand prgLeaf chalToIdx checkRel stmt prf
+          return (ok, prf)) ([], [])).map fun ((ok, prf), _) =>
+            let wExt := decWit (prf.dCorr +
+              (FAEST.convertExpandedRows d (fun idx => expand
+                (prgLeaf (extPre prf.coms prf.iv idx) prf.iv idx).seedOut)).u)
+            decide (ok = true ∧ Rel stmt wExt = false)).toOuterMeasure {true} = 1 := by
+    rw [prgLeafProver_then_verify_map expand prgLeaf encWit chalToIdx mkPreMsg checkRel
+      defaultSeed iv keys stmt w hRel (fun ok prf _ =>
+        let wExt := decWit (prf.dCorr +
+          (FAEST.convertExpandedRows d (fun idx => expand
+            (prgLeaf (extPre prf.coms prf.iv idx) prf.iv idx).seedOut)).u)
+        decide (ok = true ∧ Rel stmt wExt = false))]
+    simp only [prgLeafProofOfDelta, true_and, hExtFail, decide_true]
+    change ((PMF.uniformOfFintype Chal).map (Function.const Chal true)).toOuterMeasure {true} = 1
+    simp [PMF.map_const]
   let coms₀ : Fin (2 ^ d) → BitString comLen := fun j => (prgLeaf (keys₀ j) iv j).com
   let coms₁ : Fin (2 ^ d) → BitString comLen := fun j => (prgLeaf (keys₁ j) iv j).com
   have hcoms : coms₀ = coms₁ := funext hComEq
@@ -645,18 +649,14 @@ theorem prgLeaf_preimage_extractor_fails {d sdLen comLen rowLen : ℕ}
     (FAEST.convertExpandedRows d
       (fun idx => expand (prgLeaf (extPre coms₀ iv idx) iv idx).seedOut)).u)
   by_cases h0 : Rel stmt₀ wExt = true
-  · refine ⟨stmt₁, w₁, keys₁, prgLeaf_preimage_extractor_fails_of_not_rel expand prgLeaf encWit
-      decWit chalToIdx mkPreMsg Rel checkRel extPre defaultSeed iv keys₁ stmt₁ w₁ hValid₁ hRel₁
-      ?_⟩
+  · refine ⟨stmt₁, w₁, keys₁, hValid₁, hfail stmt₁ w₁ keys₁ hRel₁ ?_⟩
     change Rel stmt₁ (decWit ((encWit w₁ +
       (FAEST.convertExpandedRows d (fun idx => expand (prgLeaf (keys₁ idx) iv idx).seedOut)).u) +
       (FAEST.convertExpandedRows d
         (fun idx => expand (prgLeaf (extPre coms₁ iv idx) iv idx).seedOut)).u)) = false
     rw [← hdCorrEq, ← hcoms]
     exact Bool.eq_false_iff.mpr fun h1 => hDisj wExt ⟨h0, h1⟩
-  · exact ⟨stmt₀, w₀, keys₀, prgLeaf_preimage_extractor_fails_of_not_rel expand prgLeaf encWit
-      decWit chalToIdx mkPreMsg Rel checkRel extPre defaultSeed iv keys₀ stmt₀ w₀ hValid₀ hRel₀
-      (Bool.eq_false_iff.mpr h0)⟩
+  · exact ⟨stmt₀, w₀, keys₀, hValid₀, hfail stmt₀ w₀ keys₀ hRel₀ (Bool.eq_false_iff.mpr h0)⟩
 
 
 /-- Conditional proof-only extraction separation step for arbitrary `d : ℕ` (#7068, #4987):

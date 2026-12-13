@@ -47,6 +47,8 @@ This module completes the structural characterizations of Section 2 of Monderer 
 
 ## Main definitions
 
+* `Cslib.GameTheory.CostGame.sweepProfile`, `Cslib.GameTheory.CostGame.sweepCost`: the profile
+  and accumulated unilateral cost of a coordinate sweep in a supplied player order.
 * `Cslib.GameTheory.CostGame.IsWeightedPotential`: `w`-potential function ([MondererShapley1996],
   equation (2.2), p. 127).
 * `Cslib.GameTheory.CostGame.IsCoordination`, `Cslib.GameTheory.CostGame.IsDummy`: common-cost
@@ -358,18 +360,19 @@ private theorem fourCycleZero_of_simpleClosed_four {G : CostGame ι S}
   linarith
 
 /-- Intermediate profile obtained by replacing coordinates in `L` of `cur` with `target`. -/
-private def sweepProfile : List ι → (∀ i, S i) → (∀ i, S i) → ∀ i, S i
+@[expose] def sweepProfile : List ι → (∀ i, S i) → (∀ i, S i) → ∀ i, S i
   | [], cur, _ => cur
   | i :: L, cur, target => sweepProfile L (update cur i (target i)) target
 
 /-- Unilateral cost sum accumulated when sweeping coordinates in `L` from `cur` to `target`. -/
-private def sweepCost (G : CostGame ι S) : List ι → (∀ i, S i) → (∀ i, S i) → ℝ
+@[expose] def sweepCost (G : CostGame ι S) : List ι → (∀ i, S i) → (∀ i, S i) → ℝ
   | [], _, _ => 0
   | i :: L, cur, target =>
       (G.cost i (update cur i (target i)) - G.cost i cur) +
         sweepCost G L (update cur i (target i)) target
 
-private theorem sweepProfile_apply (L : List ι) (cur target : ∀ i, S i) (k : ι) :
+/-- Sweeping replaces exactly the coordinates occurring in the supplied list. -/
+theorem sweepProfile_apply (L : List ι) (cur target : ∀ i, S i) (k : ι) :
     sweepProfile L cur target k = if k ∈ L then target k else cur k := by
   induction L generalizing cur with
   | nil => simp only [sweepProfile, List.not_mem_nil, ↓reduceIte]
@@ -384,7 +387,8 @@ private theorem sweepCost_append (G : CostGame ι S) (L₁ L₂ : List ι) (cur 
   | nil => simp only [List.nil_append, sweepCost, sweepProfile, zero_add]
   | cons i L₁ ih => simp only [List.cons_append, sweepCost, sweepProfile, ih]; ring
 
-private theorem sweepCost_congr_of_notMem (G : CostGame ι S) {i : ι} :
+/-- Changing a target coordinate absent from the sweep does not change its cost sum. -/
+theorem sweepCost_congr_of_notMem (G : CostGame ι S) {i : ι} :
     ∀ {L : List ι}, i ∉ L → ∀ (cur s : ∀ k, S k) (a : S i),
       sweepCost G L cur (update s i a) = sweepCost G L cur s
   | [], _, _, _, _ => rfl
@@ -517,7 +521,7 @@ theorem mixedPotential_def (Φ : (∀ i, S i) → ℝ) (p : ∀ i, S i → ℝ) 
 `{ q : S i → ℝ // IsMixedStrategy q }` of mixed strategies, with expected cost `G.expectedCost`. -/
 @[expose] def mixedExtension (G : CostGame ι S) :
     CostGame ι (fun i => { q : S i → ℝ // IsMixedStrategy q }) where
-  cost i p := G.expectedCost (fun j => (p j).1) i
+  cost i p := G.expectedCost (fun j => (p j).val) i
 
 private theorem expectedCost_update_sub_eq (H : CostGame ι S) {p : ∀ i, S i → ℝ}
     (hp : ∀ j, ∑ a, p j a = 1) (i : ι) {q : S i → ℝ} (hq : ∑ a, q a = 1) :
@@ -551,10 +555,10 @@ theorem IsWeightedPotential.expectedCost_update_sub {G : CostGame ι S} {w : ι 
 `w`-potential for `G.mixedExtension` ([MondererShapley1996], equation (2.4), p. 132). -/
 theorem IsWeightedPotential.mixedExtension {G : CostGame ι S} {w : ι → ℝ} {Φ : (∀ i, S i) → ℝ}
     (hΦ : G.IsWeightedPotential w Φ) :
-    G.mixedExtension.IsWeightedPotential w (fun p => mixedPotential Φ (fun j => (p j).1)) := by
+    G.mixedExtension.IsWeightedPotential w (fun p => mixedPotential Φ (fun j => (p j).val)) := by
   intro p i q
   simp only [CostGame.mixedExtension, funext (apply_update (fun _ => Subtype.val) p i q)]
-  exact hΦ.expectedCost_update_sub (fun j => (p j).2.sum_eq_one) i q.2.sum_eq_one
+  exact hΦ.expectedCost_update_sub (fun j => (p j).property.sum_eq_one) i q.property.sum_eq_one
 
 /-- **[MondererShapley1996], Lemma 2.10 (pp. 131–132)**: a finite game `G` is a `w`-potential game
 if and only if its mixed extension `G.mixedExtension` is a `w`-potential game. -/

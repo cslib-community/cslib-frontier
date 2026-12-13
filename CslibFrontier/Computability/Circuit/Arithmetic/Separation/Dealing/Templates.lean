@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.Tables
+import CslibFrontier.Foundations.Data.List.FilterMap
 
 /-!
 # The templates of the scripts
@@ -80,12 +81,6 @@ theorem toList_expand_ifTm (σ : List Bool → Tree) (p : List Bool) (t : Tree) 
   rw [ifTm, Tm.expand]
   split_ifs <;> rfl
 
-private theorem flatMap_ite {α β : Type*} (l : List α) (p : α → Prop) [DecidablePred p]
-    (f : α → List β) : (l.flatMap fun a => if p a then f a else []) = (l.filter p).flatMap f := by
-  induction l with
-  | nil => rfl
-  | cons a l ih => by_cases h : p a <;> simp [h, ih]
-
 end Lists
 
 section Templates
@@ -129,9 +124,9 @@ of roles of laws. -/
 @[expose] noncomputable def roleTm (tg : M.Role → ℕ) (hD : 1 < D) (r : M.Role) : Tm :=
   .cons (.c (num (4 + tg r))) (.cons (C.valueTm (.count r.1)) (.cons
     (listTm ((univ : Finset ((M.law r.1).SlotAt r.2)).toList.map fun e =>
-      C.slotTm tab hD ⟨r.1, e.1⟩ (M.roleParty r)))
+      C.slotTm tab hD ⟨r.1, e.val⟩ (M.roleParty r)))
     (listTm ((univ : Finset ((M.law r.1).ChannelAt r.2)).toList.map fun ν =>
-      C.valueTm (.newKeys ⟨r.1, ν.1⟩ (decide ((M.law r.1).channelEnd ν.1 false ≠ r.2)))))))
+      C.valueTm (.newKeys ⟨r.1, ν.val⟩ (decide ((M.law r.1).channelEnd ν.val false ≠ r.2)))))))
 
 /-- The template of the comparison of the contents at the key `k` with the contents of the
 unit `u`. -/
@@ -208,7 +203,7 @@ private theorem digitTree_eq_one (C : Codes S M U0 U1 D pS) {d : Fin D} {p : Pro
 
 /-- The party of a role is at the end `decide (channelEnd ν false ≠ r.2)` of its channel `ν`. -/
 private theorem channelParty_decide (r : M.Role) (ν : (M.law r.1).ChannelAt r.2) :
-    M.channelParty ⟨r.1, ν.1⟩ (decide ((M.law r.1).channelEnd ν.1 false ≠ r.2)) =
+    M.channelParty ⟨r.1, ν.val⟩ (decide ((M.law r.1).channelEnd ν.val false ≠ r.2)) =
       M.roleParty r := by
   obtain ⟨x, p⟩ := r
   obtain ⟨ν, d, hd⟩ := ν
@@ -253,7 +248,7 @@ private theorem expand_slotTm (z : M.Slot) (a : Fin (K + K + A')) :
       wordsEnc (((P.ids n o z).map fun u => C.key ⟨a, u⟩).reverse) := by
   rw [Codes.slotTm, expand_catTm, List.flatMap_map]
   simp only [toList_expand_ifTm, gate_eq h,
-    digitTree_eq_one C (tab.fn_givenGate z _ ⟨n, o⟩), Tm.expand, toList_listT, flatMap_ite]
+    digitTree_eq_one C (tab.fn_givenGate z _ ⟨n, o⟩), Tm.expand, toList_listT, List.flatMap_ite]
   simp [List.filter_reverse, Plan.ids, wordsEnc, Function.comp_def, ← List.map_eq_flatMap]
 
 omit [Fintype S] in
@@ -297,10 +292,10 @@ theorem expand_scriptTm {cb : Option Γ → Fin c → Bool} {x : Fin K → List 
   congr 3
   · simp only [toList_expand_ifTm, gate_eq h, digitTree_group_iff, expand_basesTm h hpt,
       toList_listT]
-    rw [flatMap_ite, baseParties_eq_filter, List.map_flatMap]
+    rw [List.flatMap_ite, baseParties_eq_filter, List.map_flatMap]
   · simp only [toList_expand_ifTm, gate_eq h, digitTree_group_iff, expand_listTm, List.map_cons,
       List.map_nil, expand_roleTm h, toList_listT]
-    rw [flatMap_ite, groupRoles_eq_filter, ← List.map_eq_flatMap, List.map_map]
+    rw [List.flatMap_ite, groupRoles_eq_filter, ← List.map_eq_flatMap, List.map_map]
     rfl
 
 end Expand

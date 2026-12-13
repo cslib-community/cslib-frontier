@@ -62,6 +62,8 @@ With closure under reductions, `NP encBits ⊆ PPolyOn encBits` is equivalent to
 
 ## Main results
 
+* `Cslib.Complexity.KarpLipton.exists_symmetric_verifier`: symmetric polynomial-time advice
+  verifier for `Π₂` under `SAT ∈ P/poly`, shared by both the `Σ₂` and `S₂P` collapses.
 * `Cslib.Complexity.PiP_two_subset_SigmaP_two_of_SAT`: if `SAT` has circuits of polynomial size,
   then `Π₂ ⊆ Σ₂`.
 * `Cslib.Complexity.PiP_two_eq_SigmaP_two_of_SAT`: under the same hypothesis, `Π₂ = Σ₂`.
@@ -79,6 +81,7 @@ With closure under reductions, `NP encBits ⊆ PPolyOn encBits` is equivalent to
 
 * [R. M. Karp, R. J. Lipton, *Some connections between nonuniform and uniform complexity
   classes*][KarpLipton1980]
+* [J.-Y. Cai, *$S_2^p \subseteq \mathrm{ZPP}^{\mathrm{NP}}$*][Cai2007]
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Section 6.4][AroraBarak09]
 -/
 
@@ -113,27 +116,36 @@ private theorem verifier_append {f : α × List Bool → CNF ℕ} {S W P : Polyn
   rw [verifier, ← hw₁, List.drop_left, List.take_left]
 
 private theorem computableInPolyTime_verifier {f : α × List Bool → CNF ℕ}
-    (hf : ComputableInPolyTime f (encPair enc encBits) encCNF) (S W P : Polynomial ℕ) :
-    ComputableInPolyTime (verifier enc f S W P) (encPair enc encBits) encBool := by
+    (hf : ComputableInPolyTime f (encProd enc encBits) encCNF) (S W P : Polynomial ℕ) :
+    ComputableInPolyTime (verifier enc f S W P) (encProd enc encBits) encBool := by
   have hn : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length)
-      (encPair enc encBits) encUnary := by fun_prop
+      (encProd enc encBits) encUnary := by fun_prop
   have hφ : ComputableInPolyTime (fun x : α × List Bool =>
-      f (x.1, x.2.drop (P.eval (enc x.1).length))) (encPair enc encBits) encCNF := by fun_prop
+      f (x.1, x.2.drop (P.eval (enc x.1).length))) (encProd enc encBits) encCNF := by fun_prop
   have hD : ComputableInPolyTime (fun p : (α × List Bool) × CNF ℕ =>
       evalAdvice (S.eval (enc p.1.1).length) (W.eval (enc p.1.1).length)
         (p.1.2.take (P.eval (enc p.1.1).length)) (encCNF p.2))
-      (encPair (encPair enc encBits) encCNF) encBool := by fun_prop
+      (encProd (encProd enc encBits) encCNF) encBool := by fun_prop
   exact SAT.computableInPolyTime_verifier.comp (hφ.prod (SAT.computableInPolyTime_search hD hφ))
 
 end KarpLipton
 
-/-! ### `Π₂ ⊆ Σ₂` -/
+/-! ### Symmetric verifier and `Π₂ ⊆ Σ₂` -/
 
-/-- **Karp–Lipton, `Π₂ ⊆ Σ₂`.** If some language in `P/poly` contains exactly the encodings of the
-satisfiable formulas, then `Π₂ ⊆ Σ₂`, for every encoding of instances. -/
-theorem PiP_two_subset_SigmaP_two_of_SAT (hSAT : SAT ∈ PPolyOn encCNF)
-    (enc : α ↪ List Bool) : PiP 2 enc ⊆ SigmaP 2 enc := by
-  rintro A ⟨ps, V, hlen, hV, hA⟩
+/-- **Symmetric Karp–Lipton / Sengupta verifier.** If some language in `P/poly` contains exactly
+the encodings of the satisfiable formulas, then every problem `A ∈ Π₂` has a polynomial-time
+verifier `V` (running `SAT.search` with advice circuits encoded in the first block `w`) such that
+members admit one advice string `w` accepted against every `u`, while non-members admit one
+refuting `u` rejected against every advice string `w` [KarpLipton1980], [Cai2007]. -/
+theorem KarpLipton.exists_symmetric_verifier (hSAT : SAT ∈ PPolyOn encCNF) {A : Set α}
+    (hA : A ∈ PiP 2 enc) :
+    ∃ (P p : Polynomial ℕ) (V : α × List Bool → Bool),
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧ ∀ a,
+        (a ∈ A → ∃ w, w.length = P.eval (enc a).length ∧
+          ∀ u, u.length = p.eval (enc a).length → V (a, w ++ u) = true) ∧
+        (a ∉ A → ∃ u, u.length = p.eval (enc a).length ∧
+          ∀ w, w.length = P.eval (enc a).length → V (a, w ++ u) = false) := by
+  rcases hA with ⟨ps, V, hlen, hV, hA⟩
   obtain ⟨p, q, rfl⟩ := List.length_eq_two.1 hlen
   obtain ⟨f, hf, hfB⟩ := CookLevin.SAT_npHard _ _ (mem_NP_setOf_exists_append hV q)
   obtain ⟨L, hL, hSAT⟩ := hSAT
@@ -146,29 +158,42 @@ theorem PiP_two_subset_SigmaP_two_of_SAT (hSAT : SAT ∈ PPolyOn encCNF)
   have hF (a : α) (u : List Bool) (hu : u.length = p.eval (enc a).length) :
       (encCNF (f (a, u))).length ≤ F.eval (enc a).length := by
     refine (hf' (a, u)).trans (le_of_eq ?_)
-    simp only [length_encPair, encBits_apply, hu, F, Polynomial.eval_mul, Polynomial.eval_C,
+    simp only [length_encProd, encBits_apply, hu, F, Polynomial.eval_mul, Polynomial.eval_C,
       Polynomial.eval_pow, Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_ofNat]
     ring
   have hN (n : ℕ) : N.eval n = SAT.queryBound (F.eval n) := by
     simp [N, SAT.queryBound, Polynomial.eval_add, Polynomial.eval_mul]
-  refine ⟨[P, p], KarpLipton.verifier enc f S W P, rfl,
+  refine ⟨P, p, KarpLipton.verifier enc f S W P,
     KarpLipton.computableInPolyTime_verifier hf S W P, fun a => ?_⟩
   set n := (enc a).length
-  -- membership in `A` through `SAT`
   have hA' : a ∈ A ↔ ∀ u : List Bool, u.length = p.eval n → f (a, u) ∈ SAT := by
     rw [hA a]
     simp only [List.map_cons, List.map_nil, alternation_false_cons, alternation_true_cons,
       alternation_nil, List.append_nil]
     exact forall₂_congr fun u _ => hfB (a, u)
-  rw [hA']
+  refine ⟨fun ha => ⟨α_adv n, hlen_α n, fun u hu => ?_⟩, fun hna => ?_⟩
+  · rw [KarpLipton.verifier_append a (hlen_α n)]
+    refine SAT.verifier_search (fun ψ hψ => ?_) (hA'.1 ha u hu)
+    exact (h_eval n (encCNF ψ) ((hN n).symm ▸ hψ.trans (SAT.queryBound_mono (hF a u hu)))).trans
+      (hSAT ψ).symm
+  · have ⟨u, hu, hunsat⟩ : ∃ u, u.length = p.eval n ∧ f (a, u) ∉ SAT := by
+      simpa [hA'] using hna
+    refine ⟨u, hu, fun w₁ hw₁ => ?_⟩
+    rw [KarpLipton.verifier_append a hw₁, Bool.eq_false_iff]
+    exact fun htrue => hunsat ⟨_, htrue⟩
+
+/-- **Karp–Lipton, `Π₂ ⊆ Σ₂`.** If some language in `P/poly` contains exactly the encodings of the
+satisfiable formulas, then `Π₂ ⊆ Σ₂`, for every encoding of instances. -/
+theorem PiP_two_subset_SigmaP_two_of_SAT (hSAT : SAT ∈ PPolyOn encCNF)
+    (enc : α ↪ List Bool) : PiP 2 enc ⊆ SigmaP 2 enc := by
+  intro A hA
+  obtain ⟨P, p, V, hV, hsym⟩ := KarpLipton.exists_symmetric_verifier hSAT hA
+  refine ⟨[P, p], V, rfl, hV, fun a => ?_⟩
   simp only [List.map_cons, List.map_nil, alternation_true_cons, alternation_false_cons,
     alternation_nil, List.append_nil]
-  refine ⟨fun h => ⟨α_adv n, hlen_α n, fun u hu => ?_⟩,
-    fun ⟨w₁, hw₁, h⟩ u hu => ⟨_, KarpLipton.verifier_append a hw₁ u ▸ h u hu⟩⟩
-  rw [KarpLipton.verifier_append a (hlen_α n)]
-  refine SAT.verifier_search (fun ψ hψ => ?_) (h u hu)
-  exact (h_eval n (encCNF ψ) ((hN n).symm ▸ hψ.trans (SAT.queryBound_mono (hF a u hu)))).trans
-    (hSAT ψ).symm
+  exact ⟨(hsym a).1, fun ⟨w, hw, h⟩ => by_contra fun hna =>
+    let ⟨u, hu, hfalse⟩ := (hsym a).2 hna
+    Bool.false_ne_true ((hfalse w hw).symm.trans (h u hu))⟩
 
 /-- **Karp–Lipton, `Π₂ = Σ₂`.** If some language in `P/poly` contains exactly the encodings of the
 satisfiable formulas, then `Π₂ = Σ₂`, for every encoding of instances. -/

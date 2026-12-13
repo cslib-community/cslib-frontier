@@ -245,13 +245,12 @@ theorem tsum_ite_exists_le_le {U : ℕ → ℕ} (hU : Monotone U) :
           simp [h, hM]
         · simp [h]
     _ = (((range N).filter fun k => k ≤ U M).card : ℝ≥0∞) := by
-        rw [sum_ite, sum_const_zero, add_zero, sum_const, nsmul_one]
-    _ ≤ ((range (U M + 1)).card : ℝ≥0∞) := by
-        gcongr
-        intro k hk
-        simp only [mem_filter, mem_range] at hk ⊢
-        omega
-    _ = 1 + (U M : ℝ≥0∞) := by rw [card_range, Nat.cast_add, Nat.cast_one, add_comm]
+        exact sum_boole _ _
+    _ ≤ (U M + 1 : ℕ) := by
+        have hsub : ((range N).filter fun k => k ≤ U M) ⊆ range (U M + 1) :=
+          fun k hk => mem_range.mpr (Nat.lt_succ_of_le (mem_filter.mp hk).2)
+        exact_mod_cast (card_range (U M + 1) ▸ card_le_card hsub)
+    _ = 1 + (U M : ℝ≥0∞) := by rw [Nat.cast_add, Nat.cast_one, add_comm]
     _ ≤ 1 + ⨆ n, (U n : ℝ≥0∞) := by
         gcongr
         exact le_iSup (fun n => (U n : ℝ≥0∞)) M
@@ -262,15 +261,8 @@ theorem le_weight_of_exp_mul_le (d : ℕ) {p : ℝ} (hp : Real.exp 1 * p * (d + 
     p ≤ 1 / (d + 2) * (1 - 1 / (d + 2)) ^ d := by
   have hd1 : (0 : ℝ) < d + 1 := by positivity
   have hkey : (1 + 1 / (d + 1 : ℝ)) ^ (d + 1) ≤ Real.exp 1 := by
-    calc (1 + 1 / (d + 1 : ℝ)) ^ (d + 1) ≤ Real.exp (1 / (d + 1)) ^ (d + 1) := by
-          gcongr
-          rw [add_comm]
-          exact Real.add_one_le_exp _
-      _ = Real.exp 1 := by
-          rw [← Real.exp_nat_mul]
-          congr 1
-          push_cast
-          field_simp
+    simpa only [Nat.cast_add, Nat.cast_one] using
+      Real.one_add_div_pow_le_exp (m := d + 1) (x := 1) (by linarith)
   have hform : 1 / (d + 2 : ℝ) * (1 - 1 / (d + 2)) ^ d =
       1 / (d + 1) * ((1 + 1 / (d + 1 : ℝ)) ^ (d + 1))⁻¹ := by
     rw [show (1 : ℝ) - 1 / (d + 2) = (d + 1) / (d + 2) by field_simp; ring,

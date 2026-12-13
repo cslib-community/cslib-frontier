@@ -143,16 +143,19 @@ theorem advance_eq_nextLen {α : Type*} [DecidableEq α]
     {p : Array α} {pi : Array ℕ} {k : ℕ} (c : α)
     (htab : IsPrefixTableFor p pi) (hkpi : k ≤ pi.size) (hkp : k < p.size) :
     advance p pi k c = nextLen p.toList k c := by
-  induction k using Nat.strongRecOn with
-  | ind k ih =>
-    have hklist : k < p.toList.length := by simpa only [Array.length_toList] using hkp
-    rw [advance, nextLen]
-    simp only [hkp, hklist, ↓reduceDIte, (Array.getElem_toList hkp).symm]
-    split_ifs with hmatch hk0 hpi hlt <;> try first | rfl | omega
-    · have hval := Nat.sub_add_cancel (Nat.one_le_iff_ne_zero.2 hk0) ▸ htab.2 (k - 1) hpi
-      exact hval ▸ ih _ hlt (by omega) (by omega)
-    · have hval := Nat.sub_add_cancel (Nat.one_le_iff_ne_zero.2 hk0) ▸ htab.2 (k - 1) hpi
-      exact (hlt (hval ▸ borderLen_lt (by omega) (by grind))).elim
+  have hklist : k < p.toList.length := by simpa only [Array.length_toList] using hkp
+  have hentry (hk0 : k ≠ 0) (hpi : k - 1 < pi.size) :
+      pi[k - 1]'hpi = borderLen p.toList k :=
+    (htab.2 (k - 1) hpi).trans
+      (congrArg (borderLen p.toList) (Nat.sub_add_cancel (Nat.one_le_iff_ne_zero.2 hk0)))
+  rw [advance, nextLen]
+  simp only [hkp, hklist, ↓reduceDIte, (Array.getElem_toList hkp).symm]
+  split_ifs with hmatch hk0 hpi hlt <;> try first | rfl | omega
+  · rw [← hentry hk0 hpi]
+    exact advance_eq_nextLen c htab (by omega) (by omega)
+  · exact (hlt (hentry hk0 hpi ▸ borderLen_lt (by omega) (by grind))).elim
+termination_by k
+decreasing_by exact hlt
 
 /-! ## Failure-table construction (`computePrefix`) -/
 
@@ -293,9 +296,8 @@ private theorem kmpSearchLoop_spec {α : Type*} [DecidableEq α]
     have hfull_max : maxPrefixSuffixUpTo p.toList (t.toList.take (i + 1)) p.toList.length =
         p.toList.length := by
       simpa only [Array.length_toList, hadv_eq.symm] using hfull
-    have hpsuf : p.toList <:+ t.toList.take (i + 1) := by
-      simpa only [hfull_max, List.take_length] using
-        take_maxPrefixSuffixUpTo_isSuffix p.toList (t.toList.take (i + 1)) p.toList.length
+    have hpsuf : p.toList <:+ t.toList.take (i + 1) :=
+      (maxPrefixSuffixUpTo_eq_length_iff p.toList (t.toList.take (i + 1))).mp hfull_max
     obtain ⟨hple_i1, hmatch_here⟩ := (toList_isSuffix_take_iff_isMatchAt hilt).mp hpsuf
     have hpi_idx : p.size - 1 < pi.size := by omega
     have hp_pred : p.size - 1 + 1 = p.toList.length := by rw [Array.length_toList]; omega
@@ -325,8 +327,7 @@ private theorem kmpSearchLoop_spec {α : Type*} [DecidableEq α]
     by_contra hlt
     obtain rfl : s = i + 1 - p.size := by omega
     have hsuf := (toList_isSuffix_take_iff_isMatchAt hilt).mpr ⟨by omega, hm⟩
-    have := le_maxPrefixSuffixUpTo (B := p.toList.length) le_rfl le_rfl
-      (by simpa only [List.take_length] using hsuf)
+    have := (maxPrefixSuffixUpTo_eq_length_iff p.toList (t.toList.take (i + 1))).mpr hsuf
     omega
 
 theorem kmpSearchWithPrefix_spec {α : Type*} [DecidableEq α]
@@ -339,10 +340,8 @@ theorem kmpSearchWithPrefix_spec {α : Type*} [DecidableEq α]
   · obtain rfl : p = #[] := Array.eq_empty_of_size_eq_zero hp0
     refine ⟨fun s => ?_, List.pairwise_lt_range⟩
     simp [IsMatchAt, Nat.lt_succ_iff, Array.extract_empty_of_stop_le_start]
-  · have hk0 : 0 = maxPrefixSuffixUpTo p.toList (t.toList.take 0) (p.size - 1) := by
-      have := (take_maxPrefixSuffixUpTo_isSuffix p.toList [] (p.size - 1)).length_le
-      simp only [List.take_zero, List.length_take, Array.length_toList, List.length_nil] at *; omega
-    obtain ⟨hmem, hpw⟩ := kmpSearchLoop_spec (by omega) hsize htab (Nat.zero_le _) hk0
+  · obtain ⟨hmem, hpw⟩ := kmpSearchLoop_spec (by omega) hsize htab (Nat.zero_le _)
+      (k := 0) (by simp only [List.take_zero, maxPrefixSuffixUpTo_nil])
     exact ⟨fun s => (hmem s).trans ⟨And.right, fun hm => ⟨by omega, hm⟩⟩, hpw⟩
 
 /-- Unconditional soundness and completeness of `kmpMatches` (`[KnuthMorrisPratt1977]`,

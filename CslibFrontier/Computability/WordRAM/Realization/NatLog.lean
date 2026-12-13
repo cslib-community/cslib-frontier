@@ -61,9 +61,8 @@ private theorem natLog2_loop_spec (w fuel a b : ℕ) (hfuel : Nat.log 2 a ≤ fu
       have hpos : 0 < Nat.log 2 a := Nat.log_pos (by decide) hlt
       omega
     have hlog : Nat.log 2 a = 0 := Nat.log_eq_zero_iff.mpr (Or.inl (by omega))
-    simp only [boundedWhile, StateTransitionSpec.clientResult_pure, memoryCost_pure, hlog,
-      Nat.add_zero]
-    exact ⟨trivial, trivial, rfl, trivial⟩
+    simp only [boundedWhile, client_simps, hlog, Nat.add_zero, StateTransitionSpec.validHistory_nil,
+      and_self]
   | succ fuel ih =>
     by_cases ha : 1 < a
     · have hdiv : a >>> 1 = a / 2 := by rw [Nat.shiftRight_eq_div_pow]
@@ -81,9 +80,8 @@ private theorem natLog2_loop_spec (w fuel a b : ℕ) (hfuel : Nat.log 2 a ≤ fu
       rw [hrec.2.1, hlog]
       omega
     · have hlog : Nat.log 2 a = 0 := Nat.log_eq_zero_iff.mpr (Or.inl (by omega))
-      simp only [boundedWhile, ha, ↓reduceIte, StateTransitionSpec.clientResult_pure,
-        memoryCost_pure, hlog, Nat.add_zero]
-      exact ⟨trivial, trivial, rfl, trivial⟩
+      simp only [boundedWhile, ha, ↓reduceIte, client_simps, hlog, Nat.add_zero,
+        StateTransitionSpec.validHistory_nil, and_self]
 
 /-- Framed specification for `natLog2Prog`: returns `Nat.log 2 x` in `memoryCost = 0` and leaves
 memory unchanged (`s' = s`). -/
@@ -202,28 +200,16 @@ private theorem iterLog_work_le (x k a : ℕ) (ha : a ≤ x) (s : Memory.State) 
 theorem realizes_iterLogProg :
     Realizes .exact (fun (k, x) => iterLogProg k x) WordEncoding.encode WordEncoding.encode
       (fun w _ _ => Fits w 1) (fun (k, x) _ => k * (Nat.log 2 x + 3)) := by
-  have hraw : Realizes .exact (fun d : ℕ × ℕ => iterLogProg d.1 d.2)
-      WordEncoding.encode WordEncoding.encode
-      (fun w d s =>
-        iterationSafe (fun q : (ℕ × ℕ) × ℕ => natLog2Prog q.2)
-          (fun w _ _ => Fits w 1) w d d.1 d.2 s)
-      (fun d s =>
-        iterationWork (fun (q : Unit × ℕ) => natLog2Prog q.2)
-          (fun q _ => Nat.log 2 q.2 + 2) () d.1 d.2 s) := by
-    unfold iterLogProg
-    realize [realizes_natLog2Prog]
-    exact iterationSafe_imp h (fun _ => rfl) (fun _ _ hs => hs)
-  refine (hraw.congr (fun ⟨_, _⟩ => rfl)).consequence_work
-    (fun w d s _ _ _ h1 => ?_) (fun _ d s _ _ _ _ => ?_)
+  realize [realizes_natLog2Prog]
   · rcases d with ⟨k, x⟩
     have hsafe : ∀ n a t,
-        iterationSafe (fun q : (ℕ × ℕ) × ℕ => natLog2Prog q.2)
-          (fun w _ _ => Fits w 1) w (k, x) n a t := by
+        iterationSafe (fun q : Unit × ℕ => natLog2Prog q.2)
+          (fun w _ _ => Fits w 1) w () n a t := by
       intro n
       induction n with
       | zero => intro _ _; trivial
-      | succ n ih => intro _ _; exact ⟨h1, ih _ _⟩
-    exact hsafe k x s
+      | succ n ih => intro _ _; exact ⟨h, ih _ _⟩
+    exact iterationSafe_imp (hsafe k x s) (fun _ => rfl) (fun _ _ hs => hs)
   · rcases d with ⟨k, x⟩
     exact iterLog_work_le x k x le_rfl s
 

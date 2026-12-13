@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Quantum.PhaseGates
-import CslibFrontier.Foundations.Data.Set.Card
+public import CslibFrontier.Foundations.Data.Set.Card
 import Mathlib.Data.Fintype.Sum
 
 /-!
@@ -16,8 +16,8 @@ import Mathlib.Data.Fintype.Sum
 
 Defines the two-qubit gate counter `twoQubitCount`, two-locality `TwoLocal`, and the Schmidt /
 bond-rank-two predicates `HasBondRankTwo` and `AllBondRankTwo` (proving `cnot_hasBondRankTwo` and
-`controlled_hasBondRankTwo`), together with the internal active-qubit decoupling decomposition for
-two-local quantum circuits.
+`controlled_hasBondRankTwo`), together with the active-qubit decoupling decomposition for two-local
+quantum circuits.
 
 ## Main definitions
 
@@ -113,56 +113,63 @@ theorem controlled_hasBondRankTwo (V : Quantum.Gate 1) :
 section ActiveSplit
 
 /-- Every gate of arity at least `2` in `C` acts only on qubits in `A`. -/
-private def TouchingIn {N : ℕ} (A : Set (Fin N)) (C : Quantum.Circuit N) : Prop :=
+def TouchingIn {N : ℕ} (A : Set (Fin N)) (C : Quantum.Circuit N) : Prop :=
   ∀ g ∈ C, 2 ≤ g.arity → ∀ i, g.wires i ∈ A
 
 /-- Active gate of arity `0`, `1`, or `2` on a finite wire type `W`. -/
-private abbrev ActiveGate (W : Type) :=
-  Sigma fun k : Fin 3 => Quantum.Gate k.val × (Fin k.val ↪ W)
+structure ActiveGate (W : Type) where
+  /-- Gate arity (`0`, `1`, or `2`). -/
+  arity : Fin 3
+  /-- Unitary matrix acting on `arity.val` qubits. -/
+  gate : Quantum.Gate arity.val
+  /-- Injection mapping local gate inputs to active wires in `W`. -/
+  wires : Fin arity.val ↪ W
 
 /-- Unitary matrix of an `ActiveGate W` on `W → Bool`. -/
-private noncomputable def placeAct {W : Type} [Fintype W] [DecidableEq W]
+noncomputable def placeAct {W : Type} [Fintype W] [DecidableEq W]
     (g : ActiveGate W) : unitaryGroup (W → Bool) ℂ :=
-  ⟨((g.2.1 : Matrix _ _ ℂ) ⊗ₖ
-      (1 : Matrix ({q : W // q ∉ Set.range g.2.2} → Bool) _ ℂ)).submatrix
-      ((Equiv.piEquivPiSubtypeProd (· ∈ Set.range g.2.2) fun _ => Bool).trans
+  ⟨((g.gate : Matrix _ _ ℂ) ⊗ₖ
+      (1 : Matrix ({q : W // q ∉ Set.range g.wires} → Bool) _ ℂ)).submatrix
+      ((Equiv.piEquivPiSubtypeProd (· ∈ Set.range g.wires) fun _ => Bool).trans
         (Equiv.prodCongr
-          (Equiv.arrowCongr (Equiv.ofInjective g.2.2 g.2.2.injective).symm (Equiv.refl _))
+          (Equiv.arrowCongr (Equiv.ofInjective g.wires g.wires.injective).symm (Equiv.refl _))
           (Equiv.refl _)))
-      ((Equiv.piEquivPiSubtypeProd (· ∈ Set.range g.2.2) fun _ => Bool).trans
+      ((Equiv.piEquivPiSubtypeProd (· ∈ Set.range g.wires) fun _ => Bool).trans
         (Equiv.prodCongr
-          (Equiv.arrowCongr (Equiv.ofInjective g.2.2 g.2.2.injective).symm (Equiv.refl _))
+          (Equiv.arrowCongr (Equiv.ofInjective g.wires g.wires.injective).symm (Equiv.refl _))
           (Equiv.refl _))),
-    Matrix.submatrix_equiv_mem_unitary.mpr (Matrix.kronecker_mem_unitary g.2.1.2 (one_mem _))⟩
+    Matrix.submatrix_equiv_mem_unitary.mpr
+      (Matrix.kronecker_mem_unitary g.gate.property (one_mem _))⟩
 
-private theorem placeAct_apply {W : Type} [Fintype W] [DecidableEq W]
+/-- Entrywise formula for `placeAct g`. -/
+theorem placeAct_apply {W : Type} [Fintype W] [DecidableEq W]
     (g : ActiveGate W) (y x : W → Bool) :
     (placeAct g : Matrix (W → Bool) (W → Bool) ℂ) y x =
-      if ∀ q : W, (¬∃ i, g.2.2 i = q) → y q = x q then
-        (g.2.1 : Matrix _ _ ℂ) (y ∘ g.2.2) (x ∘ g.2.2)
+      if ∀ q : W, (¬∃ i, g.wires i = q) → y q = x q then
+        (g.gate : Matrix _ _ ℂ) (y ∘ g.wires) (x ∘ g.wires)
       else 0 := by
   have hcomp (z : W → Bool) :
-      Equiv.arrowCongr (Equiv.ofInjective g.2.2 g.2.2.injective).symm (Equiv.refl Bool)
-        (fun q : Set.range g.2.2 => z q.1) = z ∘ g.2.2 := by
+      Equiv.arrowCongr (Equiv.ofInjective g.wires g.wires.injective).symm (Equiv.refl Bool)
+        (fun q : Set.range g.wires => z q.val) = z ∘ g.wires := by
     ext i
     simp [Equiv.ofInjective_apply]
-  change (placeAct g).1 y x = _
+  change (placeAct g).val y x = _
   simp only [placeAct, Matrix.submatrix_apply, Matrix.kroneckerMap_apply, Equiv.trans_apply,
     Equiv.piEquivPiSubtypeProd_apply, Equiv.prodCongr_apply, Prod.map_apply, Equiv.refl_apply,
     Matrix.one_apply, hcomp]
-  have hiff : ((fun a : {q // q ∉ Set.range g.2.2} => y a.1) = fun a => x a.1) ↔
-      ∀ q : W, (¬∃ i, g.2.2 i = q) → y q = x q := by
+  have hiff : ((fun a : {q // q ∉ Set.range g.wires} => y a.val) = fun a => x a.val) ↔
+      ∀ q : W, (¬∃ i, g.wires i = q) → y q = x q := by
     simp only [funext_iff, Subtype.forall, Set.mem_range]
   rw [if_congr hiff rfl rfl]
   split_ifs <;> simp
 
 /-- Sequential unitary matrix of a list of active gates, applied first to last. -/
-private noncomputable def evalAct {W : Type} [Fintype W] [DecidableEq W] :
+@[expose] noncomputable def evalAct {W : Type} [Fintype W] [DecidableEq W] :
     List (ActiveGate W) → unitaryGroup (W → Bool) ℂ
   | [] => 1
   | g :: L => evalAct L * placeAct g
 
-private theorem evalAct_append {W : Type} [Fintype W] [DecidableEq W]
+theorem evalAct_append {W : Type} [Fintype W] [DecidableEq W]
     (L₁ L₂ : List (ActiveGate W)) :
     evalAct (L₁ ++ L₂) = evalAct L₂ * evalAct L₁ := by
   induction L₁ with
@@ -173,27 +180,27 @@ open Classical in
 /-- **Active-wire decoupling.** Every two-local circuit `C` whose two-qubit gates lie in `A`
 tensors into an active unitary `evalAct L` on `↥A → Bool` (with the same two-qubit gate count and
 bond-rank-two property) times single-qubit unitaries on `{q // q ∉ A}`. -/
-private theorem exists_active_split {N : ℕ} (A : Set (Fin N)) (C : Quantum.Circuit N)
+theorem exists_active_split {N : ℕ} (A : Set (Fin N)) (C : Quantum.Circuit N)
     (htwo : TwoLocal C) (htouch : TouchingIn A C) :
     ∃ (L : List (ActiveGate ↥A)) (inactU : {q : Fin N // q ∉ A} → unitaryGroup Bool ℂ),
-      (L.filter fun g => decide (g.1.val = 2)).length = twoQubitCount C ∧
-      (AllBondRankTwo C → ∀ g ∈ L, ∀ h : g.1.val = 2, HasBondRankTwo (h ▸ g.2.1)) ∧
+      (L.filter fun g => decide (g.arity.val = 2)).length = twoQubitCount C ∧
+      (AllBondRankTwo C → ∀ g ∈ L, ∀ h : g.arity.val = 2, HasBondRankTwo (h ▸ g.gate)) ∧
       ∀ y x : Fin N → Bool,
         (C.matrix : Matrix (Fin N → Bool) (Fin N → Bool) ℂ) y x =
           (evalAct L : Matrix (↥A → Bool) (↥A → Bool) ℂ) (A.domRestrict y) (A.domRestrict x) *
-            ∏ q : {q : Fin N // q ∉ A}, (inactU q : Matrix Bool Bool ℂ) (y q.1) (x q.1) := by
+            ∏ q : {q : Fin N // q ∉ A}, (inactU q : Matrix Bool Bool ℂ) (y q.val) (x q.val) := by
   induction C with
   | nil =>
     refine ⟨[], fun _ => 1, rfl, fun _ g hg => absurd hg (List.not_mem_nil), fun y x => ?_⟩
     simp only [Quantum.Circuit.matrix_nil, evalAct, Submonoid.coe_one, Matrix.one_apply,
       Fintype.prod_boole]
     have hsplit : (y = x) ↔
-        (A.domRestrict y = A.domRestrict x ∧ ∀ q : {q : Fin N // q ∉ A}, y q.1 = x q.1) := by
+        (A.domRestrict y = A.domRestrict x ∧ ∀ q : {q : Fin N // q ∉ A}, y q.val = x q.val) := by
       refine ⟨fun h => h ▸ ⟨rfl, fun _ => rfl⟩, fun ⟨hA, hAc⟩ => funext fun j => ?_⟩
       exact if hj : j ∈ A then congrFun hA ⟨j, hj⟩ else hAc ⟨j, hj⟩
     rw [if_congr hsplit rfl rfl]
     by_cases hA : A.domRestrict y = A.domRestrict x <;>
-      by_cases hAc : ∀ q : {q : Fin N // q ∉ A}, y q.1 = x q.1 <;> simp [hA, hAc]
+      by_cases hAc : ∀ q : {q : Fin N // q ∉ A}, y q.val = x q.val <;> simp [hA, hAc]
   | cons g C ih =>
     have htwo_g : g.arity ≤ 2 := htwo g List.mem_cons_self
     obtain ⟨L, inactU, hlen, hbondL, hmatC⟩ :=
@@ -202,12 +209,12 @@ private theorem exists_active_split {N : ℕ} (A : Set (Fin N)) (C : Quantum.Cir
     -- Express the single gate `g` as `(L_g, inact_g)` and compose with `(L, inactU)`.
     suffices hstep : ∃ (Lg : List (ActiveGate ↥A))
         (inactG : {q : Fin N // q ∉ A} → unitaryGroup Bool ℂ),
-        (Lg.filter fun a => decide (a.1.val = 2)).length = (if g.arity = 2 then 1 else 0) ∧
-        (AllBondRankTwo (g :: C) → ∀ a ∈ Lg, ∀ h : a.1.val = 2, HasBondRankTwo (h ▸ a.2.1)) ∧
+        (Lg.filter fun a => decide (a.arity.val = 2)).length = (if g.arity = 2 then 1 else 0) ∧
+        (AllBondRankTwo (g :: C) → ∀ a ∈ Lg, ∀ h : a.arity.val = 2, HasBondRankTwo (h ▸ a.gate)) ∧
         ∀ z x : Fin N → Bool,
           (g.matrix : Matrix (Fin N → Bool) (Fin N → Bool) ℂ) z x =
             (evalAct Lg : Matrix (↥A → Bool) (↥A → Bool) ℂ) (A.domRestrict z) (A.domRestrict x) *
-              ∏ q : {q : Fin N // q ∉ A}, (inactG q : Matrix Bool Bool ℂ) (z q.1) (x q.1) by
+              ∏ q : {q : Fin N // q ∉ A}, (inactG q : Matrix Bool Bool ℂ) (z q.val) (x q.val) by
       obtain ⟨Lg, inactG, hlenG, hbondG, hmatG⟩ := hstep
       refine ⟨Lg ++ L, fun q => inactU q * inactG q, ?_, ?_, fun y x => ?_⟩
       · rw [List.filter_append, List.length_append, hlenG, hlen, twoQubitCount_cons]
@@ -218,16 +225,16 @@ private theorem exists_active_split {N : ℕ} (A : Set (Fin N)) (C : Quantum.Cir
         simp_rw [hmatC, hmatG]
         have hsum_eq : (∑ z : Fin N → Bool,
             ((evalAct L : Matrix _ _ ℂ) (A.domRestrict y) (A.domRestrict z) *
-              ∏ q : {q : Fin N // q ∉ A}, (inactU q : Matrix _ _ ℂ) (y q.1) (z q.1)) *
+              ∏ q : {q : Fin N // q ∉ A}, (inactU q : Matrix _ _ ℂ) (y q.val) (z q.val)) *
             ((evalAct Lg : Matrix _ _ ℂ) (A.domRestrict z) (A.domRestrict x) *
-              ∏ q : {q : Fin N // q ∉ A}, (inactG q : Matrix _ _ ℂ) (z q.1) (x q.1))) =
+              ∏ q : {q : Fin N // q ∉ A}, (inactG q : Matrix _ _ ℂ) (z q.val) (x q.val))) =
             (∑ zA : ↥A → Bool,
               (evalAct L : Matrix _ _ ℂ) (A.domRestrict y) zA *
                 (evalAct Lg : Matrix _ _ ℂ) zA (A.domRestrict x)) *
             ∑ zAc : ↥Aᶜ → Bool,
               ∏ q : {q : Fin N // q ∉ A},
-                (inactU q : Matrix _ _ ℂ) (y q.1) (zAc ⟨q.1, q.2⟩) *
-                  (inactG q : Matrix _ _ ℂ) (zAc ⟨q.1, q.2⟩) (x q.1) := by
+                (inactU q : Matrix _ _ ℂ) (y q.val) (zAc ⟨q.val, q.property⟩) *
+                  (inactG q : Matrix _ _ ℂ) (zAc ⟨q.val, q.property⟩) (x q.val) := by
           rw [Finset.sum_mul_sum, ← Fintype.sum_prod_type']
           refine Fintype.sum_equiv (Equiv.piEquivPiSubtypeProd (· ∈ A) fun _ => Bool) _ _
             fun z => ?_
@@ -238,7 +245,7 @@ private theorem exists_active_split {N : ℕ} (A : Set (Fin N)) (C : Quantum.Cir
         let eqvAc : (↥Aᶜ → Bool) ≃ ({q : Fin N // q ∉ A} → Bool) :=
           Equiv.arrowCongr (Equiv.subtypeEquivRight fun _ => Iff.rfl) (Equiv.refl Bool)
         let fProd (q : {q : Fin N // q ∉ A}) (b : Bool) : ℂ :=
-          (inactU q : Matrix Bool Bool ℂ) (y q.1) b * (inactG q : Matrix Bool Bool ℂ) b (x q.1)
+          (inactU q : Matrix Bool Bool ℂ) (y q.val) b * (inactG q : Matrix Bool Bool ℂ) b (x q.val)
         refine (Fintype.sum_equiv eqvAc _ (fun w => ∏ q, fProd q (w q)) fun _ => rfl).trans ?_
         refine (Fintype.prod_sum fProd).symm.trans (Finset.prod_congr rfl fun q _ => ?_)
         simp only [fProd, Submonoid.coe_mul, Matrix.mul_apply]
@@ -247,7 +254,7 @@ private theorem exists_active_split {N : ℕ} (A : Set (Fin N)) (C : Quantum.Cir
     · let k3 : Fin 3 := ⟨g.arity, by omega⟩
       let wA : Fin k3.val ↪ ↥A :=
         ⟨fun i => ⟨g.wires i, hallA i⟩, fun i j hij => g.wires.injective (congrArg Subtype.val hij)⟩
-      let actG : ActiveGate ↥A := ⟨k3, (g.gate, wA)⟩
+      let actG : ActiveGate ↥A := ⟨k3, g.gate, wA⟩
       refine ⟨[actG], fun _ => 1, ?_, ?_, fun z x => ?_⟩
       · simp only [actG, k3, List.filter_cons, List.filter_nil, decide_eq_true_eq]
         split_ifs <;> rfl
@@ -260,14 +267,14 @@ private theorem exists_active_split {N : ℕ} (A : Set (Fin N)) (C : Quantum.Cir
         dsimp only [actG]
         have hoff : (∀ j : Fin N, (¬∃ i, g.wires i = j) → z j = x j) ↔
             ((∀ q : ↥A, (¬∃ i, wA i = q) → A.domRestrict z q = A.domRestrict x q) ∧
-              ∀ q : {q : Fin N // q ∉ A}, z q.1 = x q.1) :=
-          ⟨fun h => ⟨fun q hq => h q.1 fun ⟨i, hi⟩ => hq ⟨i, Subtype.ext hi⟩,
-              fun q => h q.1 fun ⟨i, hi⟩ => q.2 (hi ▸ hallA i)⟩,
+              ∀ q : {q : Fin N // q ∉ A}, z q.val = x q.val) :=
+          ⟨fun h => ⟨fun q hq => h q.val fun ⟨i, hi⟩ => hq ⟨i, Subtype.ext hi⟩,
+              fun q => h q.val fun ⟨i, hi⟩ => q.property (hi ▸ hallA i)⟩,
             fun ⟨hA, hAc⟩ j hj => if hjA : j ∈ A
               then hA ⟨j, hjA⟩ fun ⟨i, hi⟩ => hj ⟨i, congrArg Subtype.val hi⟩ else hAc ⟨j, hjA⟩⟩
         rw [if_congr hoff rfl rfl]
         by_cases hA_cond : ∀ q : ↥A, (¬∃ i, wA i = q) → A.domRestrict z q = A.domRestrict x q
-        · by_cases hAc : ∀ q : {q : Fin N // q ∉ A}, z q.1 = x q.1
+        · by_cases hAc : ∀ q : {q : Fin N // q ∉ A}, z q.val = x q.val
           · rw [ite_eq_left ⟨hA_cond, hAc⟩, ite_eq_left hA_cond, ite_eq_left hAc, mul_one]; rfl
           · rw [ite_eq_right (fun h => hAc h.2), ite_eq_right hAc, mul_zero]
         · rw [ite_eq_right (fun h => hA_cond h.1), ite_eq_right hA_cond, zero_mul]
@@ -285,26 +292,26 @@ private theorem exists_active_split {N : ℕ} (A : Set (Fin N)) (C : Quantum.Cir
       let u1 : unitaryGroup Bool ℂ :=
         ⟨(gate : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ).submatrix
             (Equiv.funUnique (Fin 1) Bool).symm (Equiv.funUnique (Fin 1) Bool).symm,
-          Matrix.submatrix_equiv_mem_unitary.mpr gate.2⟩
+          Matrix.submatrix_equiv_mem_unitary.mpr gate.property⟩
       refine ⟨[], fun q => if q = q₀ then u1 else 1, by simp,
         fun _ a ha => absurd ha List.not_mem_nil, fun z x => ?_⟩
       rw [Quantum.PlacedGate.matrix_apply]
       simp only [evalAct, Submonoid.coe_one, Matrix.one_apply]
       have hoff : (∀ j : Fin N, (¬∃ i : Fin 1, wires i = j) → z j = x j) ↔
           (A.domRestrict z = A.domRestrict x ∧
-            ∀ q : {q : Fin N // q ∉ A}, q ≠ q₀ → z q.1 = x q.1) :=
-        ⟨fun h => ⟨funext fun q => h q.1 fun ⟨i, hi⟩ =>
-            hq₀_notA (by rw [← Fin.eq_zero i, hi]; exact q.2),
-            fun q hq => h q.1 fun ⟨i, hi⟩ => hq (Subtype.ext (by rw [← hi, Fin.eq_zero i]))⟩,
+            ∀ q : {q : Fin N // q ∉ A}, q ≠ q₀ → z q.val = x q.val) :=
+        ⟨fun h => ⟨funext fun q => h q.val fun ⟨i, hi⟩ =>
+            hq₀_notA (by rw [← Fin.eq_zero i, hi]; exact q.property),
+            fun q hq => h q.val fun ⟨i, hi⟩ => hq (Subtype.ext (by rw [← hi, Fin.eq_zero i]))⟩,
           fun ⟨hA, hAc⟩ j hj => if hjA : j ∈ A then congrFun hA ⟨j, hjA⟩
             else hAc ⟨j, hjA⟩ fun h => hj ⟨0, congrArg Subtype.val h.symm⟩⟩
       rw [if_congr hoff rfl rfl]
       by_cases hA_eq : A.domRestrict z = A.domRestrict x
       · rw [ite_eq_left hA_eq, one_mul]
-        by_cases hAc_eq : ∀ q : {q : Fin N // q ∉ A}, q ≠ q₀ → z q.1 = x q.1
+        by_cases hAc_eq : ∀ q : {q : Fin N // q ∉ A}, q ≠ q₀ → z q.val = x q.val
         · have hrest : (∏ q ∈ Finset.univ.erase q₀,
               ((if q = q₀ then u1 else 1 : unitaryGroup Bool ℂ) : Matrix Bool Bool ℂ)
-                (z q.1) (x q.1)) = 1 :=
+                (z q.val) (x q.val)) = 1 :=
             Finset.prod_eq_one fun q hq => by
               have hne := (Finset.mem_erase.mp hq).1
               simp [hne, hAc_eq q hne]
@@ -322,23 +329,23 @@ private theorem exists_active_split {N : ℕ} (A : Set (Fin N)) (C : Quantum.Cir
 
 /-- The active qubit set of `C` together with embedded data qubits `e : Fin n ↪ Fin N` and an
 optional output qubit `q_extra : Fin N`. -/
-private def activeSet {n N : ℕ} (e : Fin n ↪ Fin N) (q_extra : Fin N) (C : Quantum.Circuit N) :
+def activeSet {n N : ℕ} (e : Fin n ↪ Fin N) (q_extra : Fin N) (C : Quantum.Circuit N) :
     Set (Fin N) :=
   insert q_extra (Set.range e ∪ {q | ∃ g ∈ C, 2 ≤ g.arity ∧ ∃ i, g.wires i = q})
 
-private theorem range_subset_activeSet {n N : ℕ} (e : Fin n ↪ Fin N) (q_extra : Fin N)
+theorem range_subset_activeSet {n N : ℕ} (e : Fin n ↪ Fin N) (q_extra : Fin N)
     (C : Quantum.Circuit N) : Set.range e ⊆ activeSet e q_extra C :=
   fun _ hx => Set.mem_insert_of_mem _ (Or.inl hx)
 
-private theorem mem_activeSet_extra {n N : ℕ} (e : Fin n ↪ Fin N) (q_extra : Fin N)
+theorem mem_activeSet_extra {n N : ℕ} (e : Fin n ↪ Fin N) (q_extra : Fin N)
     (C : Quantum.Circuit N) : q_extra ∈ activeSet e q_extra C :=
   Set.mem_insert _ _
 
-private theorem touchingIn_activeSet {n N : ℕ} (e : Fin n ↪ Fin N) (q_extra : Fin N)
+theorem touchingIn_activeSet {n N : ℕ} (e : Fin n ↪ Fin N) (q_extra : Fin N)
     (C : Quantum.Circuit N) : TouchingIn (activeSet e q_extra C) C :=
   fun g hg h2 i => Set.mem_insert_of_mem _ (Or.inr ⟨g, hg, h2, i, rfl⟩)
 
-private theorem ncard_activeSet_le {n N : ℕ} (e : Fin n ↪ Fin N) (q_extra : Fin N)
+theorem ncard_activeSet_le {n N : ℕ} (e : Fin n ↪ Fin N) (q_extra : Fin N)
     {C : Quantum.Circuit N} (htwo : TwoLocal C) :
     (activeSet e q_extra C).ncard ≤ n + 2 * twoQubitCount C + 1 := by
   have hgate : {q : Fin N | ∃ g ∈ C, 2 ≤ g.arity ∧ ∃ i, g.wires i = q}.ncard ≤

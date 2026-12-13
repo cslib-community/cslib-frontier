@@ -10,12 +10,14 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.Conditioning
 public import CslibFrontier.Probability.MinEntropy
-public import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -110,9 +112,7 @@ theorem minEntropy_map_conditionalSnd_ge_of_apply_ge [Fintype L] (J : PMF (L × 
     refine (tsum_congr fun a => ?_).trans_le
       (le_tsum (f := fun l : L => ∑' a : α, if y = f a then J (l, a) else 0) ℓ)
     split_ifs <;> simp only [marginal_mul_conditionalSnd, mul_zero]
-  have hreal : ((J.map Prod.fst) ℓ).toReal * (((conditionalSnd J ℓ).map f) y).toReal ≤
-      (((J.map Prod.snd).map f) y).toReal :=
-    ENNReal.toReal_mul ▸ ENNReal.toReal_mono (PMF.apply_ne_top _ _) henn
+  ennreal_to_real at henn
   have hdiv : (((conditionalSnd J ℓ).map f) y).toReal ≤
       2 ^ (-k) / (δ / Fintype.card L) := by
     calc (((conditionalSnd J ℓ).map f) y).toReal
@@ -153,17 +153,14 @@ theorem dist_bind_pair_le_of_compl_le [Fintype L] [Fintype β] (μ : PMF L) (p q
   classical
   rw [dist_bind_pair]
   calc ∑ ℓ, (μ ℓ).toReal * dist (p ℓ) (q ℓ)
-      ≤ ∑ ℓ, ((if ℓ ∈ Gᶜ then (μ ℓ).toReal else 0) + (μ ℓ).toReal * ε) := by
-        refine Finset.sum_le_sum fun ℓ _ => ?_
-        have h0 : 0 ≤ (μ ℓ).toReal := ENNReal.toReal_nonneg
+      ≤ ∑ ℓ, (μ ℓ).toReal * ((if ℓ ∈ Gᶜ then 1 else 0) + ε) := by
+        refine sum_toReal_mul_mono_support μ fun ℓ hsupp => ?_
         by_cases hG : ℓ ∈ G
-        · rw [ite_eq_right (Set.notMem_compl_iff.mpr hG), zero_add]
-          by_cases hsupp : ℓ ∈ μ.support
-          · exact mul_le_mul_of_nonneg_left (hgood ℓ hG hsupp) h0
-          · simp [(μ.apply_eq_zero_iff ℓ).mpr hsupp]
+        · simpa only [ite_eq_right (Set.notMem_compl_iff.mpr hG), zero_add] using hgood ℓ hG hsupp
         · rw [ite_eq_left (Set.mem_compl hG)]
-          nlinarith [dist_le_one (p ℓ) (q ℓ), mul_nonneg h0 hε]
+          linarith [dist_le_one (p ℓ) (q ℓ)]
     _ = (μ.toOuterMeasure Gᶜ).toReal + ε := by
+        simp_rw [mul_add, mul_ite, mul_one, mul_zero]
         rw [Finset.sum_add_distrib, ← Finset.sum_mul, sum_toReal, one_mul,
           toOuterMeasure_apply_toReal]
         exact congrArg (· + ε) (Finset.sum_congr rfl fun ℓ _ => by by_cases h : ℓ ∈ Gᶜ <;> simp [h])
@@ -200,8 +197,6 @@ theorem exists_dist_le_and_le_minEntropy_map_of_dist_uniform [Fintype α] [Finty
   have hcard_pos : (0 : ℝ) < Fintype.card β := by exact_mod_cast Fintype.card_pos
   set u : ℝ := (Fintype.card β : ℝ)⁻¹
   have hu_pos : 0 < u := inv_pos.mpr hcard_pos
-  have hu_eq (y : β) : (PMF.uniformOfFintype β y).toReal = u := by
-    simp [u, PMF.uniformOfFintype_apply]
   -- Rescale each fiber `f⁻¹(y)` by `min 1 (u / (A.map f y).toReal)` so its total mass is
   -- `min ((A.map f y).toReal) u`.
   let w : α → ℝ := fun a =>
@@ -235,7 +230,7 @@ theorem exists_dist_le_and_le_minEntropy_map_of_dist_uniform [Fintype α] [Finty
       _ = ∑ y : β, ∑ a, if y = f a then w a else 0 := Finset.sum_comm
       _ = ∑ y : β, min (((A.map f) y).toReal) u := Finset.sum_congr rfl fun y _ => hfiber y
       _ = ∑ y : β, min (((A.map f) y).toReal) ((PMF.uniformOfFintype β) y).toReal := by
-          simp_rw [hu_eq]
+          simp only [PMF.uniformOfFintype_apply_toReal, u]
       _ = 1 - d := sum_min_toReal (A.map f) (PMF.uniformOfFintype β)
   let A' : PMF α := PMF.ofFintype (fun a => ENNReal.ofReal (w a / (1 - d))) (by
     rw [← ENNReal.ofReal_sum_of_nonneg fun a _ => div_nonneg (hw_nonneg a) hd1.le,

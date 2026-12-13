@@ -505,10 +505,6 @@ private theorem northPort_eq_southPort (N : ℕ) (P S : ℕ → ℕ) (X Y : ℕ)
   · simp only [↓reduceIte]
     split_ifs <;> first | rfl | omega
 
-private theorem westPort_zero (N : ℕ) (P S : ℕ → ℕ) (Y : ℕ) :
-    westPort N P S 0 Y = .none := by
-  simp [westPort]
-
 private theorem eastPort_top (N : ℕ) (P S : ℕ → ℕ) (Y : ℕ) (hY : Y < N) :
     eastPort N P S (N - 1) Y = .none := by
   unfold eastPort
@@ -612,8 +608,8 @@ private theorem graphColor_west_edge {N : ℕ} {P S : ℕ → ℕ} {M y : ℕ}
     graphColor N P S M (16, y) = 0 := by
   have hbnd : 16 < 16 * (N + 1) ∧ y / 16 - 1 < N := by omega
   rw [graphColor_eq_tile hM le_rfl hbnd.1 hy0 hy1, tileColor_west (Nat.mod_lt y (by decide)),
-    tilePorts_tileKind hN hbnd.2, westPort_zero]
-  rfl
+    tilePorts_tileKind hN hbnd.2]
+  simp [westPort, portColor]
 
 private theorem graphColor_south_edge {N : ℕ} {P S : ℕ → ℕ} {M x : ℕ}
     (hN : 1 ≤ N) (hM : 16 * (N + 1) ≤ M) (hx0 : 16 ≤ x) (hx1 : x < 16 * (N + 1)) :
@@ -1136,7 +1132,7 @@ private def colorFun (p : (ℕ × CircuitCode × CircuitCode) × List Bool) : Li
   colorToBits (graphInteriorColor (2 ^ n) (evalNat n pCode) (evalNat n sCode) x y)
 
 private theorem computableInPolyTime_colorFun :
-    ComputableInPolyTime colorFun (encPair encEndOfLine encBits) encBits := by
+    ComputableInPolyTime colorFun (encProd encEndOfLine encBits) encBits := by
   unfold colorFun graphInteriorColor tileKind marginTailColor
   dsimp only
   fun_prop
@@ -1146,7 +1142,7 @@ private def decodeSol (p : (ℕ × CircuitCode × CircuitCode) × List Bool) : L
   if t.x < 16 ∨ t.y < 16 then zeroVertex p.1.1 else lowBits p.1.1 (t.x / 16 - 1)
 
 private theorem computableInPolyTime_decodeSol :
-    ComputableInPolyTime decodeSol (encPair encEndOfLine encBits) encBits := by
+    ComputableInPolyTime decodeSol (encProd encEndOfLine encBits) encBits := by
   unfold decodeSol Sperner2D.decodeTriangle
   dsimp only
   fun_prop

@@ -154,23 +154,21 @@ theorem length_pos_of_unsatVal_pos {φ : CNF V} (h : 0 < φ.unsatVal) : 0 < φ.l
 
 end CNF
 
-/-- **From a clause-count guarantee to an approximation ratio**: an assignment that falsifies at
-most `2 ^ -k` of the clauses satisfies at least `1 - 2 ^ -k` times the largest proportion of the
-clauses that an assignment satisfies, `1 - φ.unsatVal`. -/
+/-- **From a clause-count guarantee to an approximation ratio**: on a nonempty formula `φ ≠ []`,
+an assignment that falsifies at most `2 ^ -k` of the clauses satisfies at least `1 - 2 ^ -k` times
+the largest proportion of the clauses that an assignment satisfies, `1 - φ.unsatVal`. -/
 theorem CNF.one_sub_inv_two_pow_mul_le_of_two_pow_mul_countUnsat_le {k : ℕ} {φ : CNF V}
-    {σ : V → Bool} (hσ : 2 ^ k * φ.countUnsat σ ≤ φ.length) :
+    (hφne : φ ≠ []) {σ : V → Bool} (hσ : 2 ^ k * φ.countUnsat σ ≤ φ.length) :
     (1 - (2 : ℝ)⁻¹ ^ k) * (1 - φ.unsatVal) ≤ 1 - (φ.countUnsat σ : ℝ) / φ.length := by
   have h : ((2 ^ k * φ.countUnsat σ : ℕ) : ℝ) ≤ φ.length := by exact_mod_cast hσ
   push_cast at h
   have hval := φ.unsatVal_nonneg
   have hpow : (2 : ℝ)⁻¹ ^ k ≤ 1 := pow_le_one₀ (by norm_num) (by norm_num)
+  have hpos : 0 < φ.length := List.length_pos_iff.mpr hφne
   have hdiv : (φ.countUnsat σ : ℝ) / φ.length ≤ (2 : ℝ)⁻¹ ^ k := by
-    rcases Nat.eq_zero_or_pos φ.length with h0 | hpos
-    · rw [h0, Nat.cast_zero, div_zero]
-      positivity
-    · rw [div_le_iff₀ (by exact_mod_cast hpos), inv_pow, ← div_eq_inv_mul,
-        le_div_iff₀ (by positivity)]
-      linarith
+    rw [div_le_iff₀ (by exact_mod_cast hpos), inv_pow, ← div_eq_inv_mul,
+      le_div_iff₀ (by positivity)]
+    linarith
   nlinarith [mul_nonneg (sub_nonneg.2 hpow) hval]
 
 /-! ### Exact 3-clauses with distinct variables and the `7 / 8` random assignment bound -/
@@ -197,7 +195,7 @@ variable [Fintype ι] [DecidableEq ι]
 private theorem expect_signVal_eval (v : ι) : (𝔼 σ : ι → Bool, signVal (σ v)) = 0 := by
   have h : (fun σ : ι → Bool => signVal (σ v)) = chi ℝ {v} :=
     funext fun σ => (chi_singleton v σ).symm
-  rw [h, expect_chi, ite_eq_right_iff.2 fun h0 => absurd h0 (singleton_ne_empty v)]
+  rw [h, expect_chi, ite_eq_right_iff.2 fun h0 => absurd h0 (singleton_nonempty v).ne_empty]
 
 /-- Over a uniform random assignment `σ : ι → Bool`, two distinct variables have uncorrelated
 signs. -/
@@ -217,7 +215,7 @@ private theorem expect_signVal_mul_three_of_ne {v₁ v₂ v₃ : ι} (h12 : v₁
       chi ℝ ({v₁, v₂, v₃} : Finset ι) := funext fun σ => by
     rw [chi_eq_prod_signVal, prod_insert (by simp [h12, h13]), prod_insert (by simp [h23]),
       prod_singleton, mul_assoc]
-  rw [hchi, expect_chi, ite_eq_right_iff.2 fun h0 => absurd h0 (insert_ne_empty _ _)]
+  rw [hchi, expect_chi, ite_eq_right_iff.2 fun h0 => absurd h0 (insert_nonempty _ _).ne_empty]
 
 /-- **A uniform random assignment falsifies any 3-clause on three distinct variables with
 probability `1 / 8`.** -/

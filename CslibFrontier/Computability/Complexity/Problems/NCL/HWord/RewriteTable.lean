@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.RewriteGadget
 public import Mathlib.Data.Set.Finite.Basic
+import CslibFrontier.Foundations.Relation.Transport
+import Mathlib.Logic.Equiv.List
 
 /-!
 # Finite rule tables over arbitrary finite alphabets
@@ -61,20 +63,17 @@ private theorem exists_encoded_rule (d : Domino Γ)
 /-- Enumerate a finite source family whose rules have length two and retain a context letter. -/
 noncomputable def RuleTable.ofFinite (hfinite : {d | R d}.Finite)
     (hshape : ∀ d, R d →
-      ∃ a b c e, d.top = [a, b] ∧ d.bottom = [c, e] ∧ (a = c ∨ b = e)) : RuleTable R := by
+      ∃ a b c e, d.top = [a, b] ∧ d.bottom = [c, e] ∧ (a = c ∨ b = e)) : RuleTable R :=
   letI : Fintype {d // R d} := hfinite.fintype
   let select (d : {d // R d}) :=
     Classical.choose (exists_encoded_rule d.val (hshape d.val d.property))
   have hselect (d : {d // R d}) : (select d).domino =
       ⟨d.val.top.map (Fintype.equivFin Γ), d.val.bottom.map (Fintype.equivFin Γ)⟩ :=
     Classical.choose_spec (exists_encoded_rule d.val (hshape d.val d.property))
-  refine ⟨Fintype.card {d // R d}, fun i => select ((Fintype.equivFin _).symm i), ?_, ?_⟩
-  · intro i
-    rw [hselect]
-    simpa using ((Fintype.equivFin {d // R d}).symm i).property
-  · intro d hd
-    refine ⟨Fintype.equivFin {d // R d} ⟨d, hd⟩, ?_⟩
-    simpa only [Equiv.symm_apply_apply] using hselect ⟨d, hd⟩
+  ⟨Fintype.card {d // R d}, fun i => select ((Fintype.equivFin _).symm i),
+    fun i => by rw [hselect]; simpa using ((Fintype.equivFin {d // R d}).symm i).property,
+    fun d hd => ⟨Fintype.equivFin {d // R d} ⟨d, hd⟩, by
+      simpa only [Equiv.symm_apply_apply] using hselect ⟨d, hd⟩⟩⟩
 
 variable {R} (T : RuleTable R)
 
@@ -119,13 +118,10 @@ theorem RuleTable.reachable_iff (s t : List Γ) :
     Relation.ReflTransGen (Rewrites (fun d => R d ∨ R ⟨d.bottom, d.top⟩)) s t ↔
       Relation.ReflTransGen (Rewrites (RuleSet T.entries))
         (s.map (Fintype.equivFin Γ)) (t.map (Fintype.equivFin Γ)) := by
-  constructor
-  · exact fun h => h.lift (List.map (Fintype.equivFin Γ)) (fun _ _ => encode_step T)
-  · intro h
-    have hd := h.lift (List.map (Fintype.equivFin Γ).symm) (fun _ _ => decode_step T)
-    change Relation.ReflTransGen (Rewrites (fun d => R d ∨ R ⟨d.bottom, d.top⟩))
-      ((s.map (Fintype.equivFin Γ)).map (Fintype.equivFin Γ).symm)
-      ((t.map (Fintype.equivFin Γ)).map (Fintype.equivFin Γ).symm) at hd
-    simpa using hd
+  let e := Equiv.listEquivOfEquiv (Fintype.equivFin Γ)
+  refine Relation.reflTransGen_equiv_iff e (fun a b => ⟨encode_step T, ?_⟩) s t
+  intro h
+  have hd : Rewrites _ (e.symm (e a)) (e.symm (e b)) := decode_step T h
+  simpa only [e.symm_apply_apply] using hd
 
 end Cslib.Complexity.NCL.HWord.RewriteGadget

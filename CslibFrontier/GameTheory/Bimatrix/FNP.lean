@@ -11,8 +11,6 @@ public import CslibFrontier.GameTheory.Bimatrix.Basic
 public import CslibFrontier.Computability.Complexity.Classes.TFNP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
@@ -23,6 +21,8 @@ import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.List.OfFnGetD
+import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.List.GetD
 
 /-!
@@ -82,7 +82,7 @@ open Turing.MultiTapeTM ComputableInPolyTime
 /-- Encoding of a pair of lists of raw `(ℤ, ℕ)` rational numerator-denominator pairs: the first
 framed list of `encRatData` pairs followed by the second unframed list of `encRatData` pairs. -/
 private abbrev encWitnessPairs : (List (ℤ × ℕ) × List (ℤ × ℕ)) ↪ List Bool :=
-  encPair (encList encRatData) (encList encRatData)
+  encProd (encList encRatData) (encList encRatData)
 
 /-- A pair of rational mixed strategy lists `(x, y)` for players 1 and 2. -/
 @[ext]
@@ -137,11 +137,11 @@ theorem wellFormed_iff_wellFormedB (c : BimatrixCode) : c.WellFormed ↔ c.wellF
 
 /-- Player 1's rational payoff matrix extracted from `c`. -/
 @[expose] def toMatA (c : BimatrixCode) : Matrix (Fin c.rows) (Fin c.cols) ℚ :=
-  fun i j => (c.matA.getD i.1 []).getD j.1 0
+  fun i j => (c.matA.getD i.val []).getD j.val 0
 
 /-- Player 2's rational payoff matrix extracted from `c`. -/
 @[expose] def toMatB (c : BimatrixCode) : Matrix (Fin c.rows) (Fin c.cols) ℚ :=
-  fun i j => (c.matB.getD i.1 []).getD j.1 0
+  fun i j => (c.matB.getD i.val []).getD j.val 0
 
 /-- The `BimatrixGame` induced by a `BimatrixCode`. -/
 @[expose] noncomputable def toGame (c : BimatrixCode) : BimatrixGame (Fin c.rows) (Fin c.cols) :=
@@ -152,7 +152,7 @@ nonempty, square (`rows = cols`), and with player 2's payoff matrix equal to the
 player 1's (`B = Aᵀ`). -/
 @[expose] def IsSymmetric (c : BimatrixCode) : Prop :=
   c.WellFormed ∧ c.rows = c.cols ∧
-    ∀ i j : Fin c.rows, (c.matB.getD i.1 []).getD j.1 0 = (c.matA.getD j.1 []).getD i.1 0
+    ∀ i j : Fin c.rows, (c.matB.getD i.val []).getD j.val 0 = (c.matA.getD j.val []).getD i.val 0
 
 /-- The symmetric two-player game `⟨A, Aᵀ⟩` on `Fin c.rows` extracted from player 1's payoff
 matrix `c.matA`. When `c.IsSymmetric`, this coincides with `c.toGame` up to casting
@@ -160,15 +160,15 @@ matrix `c.matA`. When `c.IsSymmetric`, this coincides with `c.toGame` up to cast
 @[expose] noncomputable def toSymGame (c : BimatrixCode) :
     BimatrixGame (Fin c.rows) (Fin c.rows) :=
   let A : Matrix (Fin c.rows) (Fin c.rows) ℝ :=
-    fun i j => ((c.matA.getD i.1 []).getD j.1 0 : ℝ)
+    fun i j => ((c.matA.getD i.val []).getD j.val 0 : ℝ)
   ⟨A, Aᵀ⟩
 
 /-- The real strategy vector `Fin n → ℝ` of a rational strategy list, padded with zeros. -/
-@[expose] def strategyVec {n : ℕ} (x : List ℚ) : Fin n → ℝ := fun i => (x.getD i.1 0 : ℝ)
+@[expose] def strategyVec {n : ℕ} (x : List ℚ) : Fin n → ℝ := fun i => (x.getD i.val 0 : ℝ)
 
 @[simp]
 theorem strategyVec_apply {n : ℕ} (x : List ℚ) (i : Fin n) :
-    strategyVec x i = (x.getD i.1 0 : ℝ) :=
+    strategyVec x i = (x.getD i.val 0 : ℝ) :=
   rfl
 
 /-- Pure rational Nash condition on strategy lists `x` (length `c.rows`) and `y`
@@ -178,11 +178,11 @@ theorem strategyVec_apply {n : ℕ} (x : List ℚ) (i : Fin n) :
     (∀ q ∈ x, 0 ≤ q) ∧ x.sum = 1 ∧
     (∀ q ∈ y, 0 ≤ q) ∧ y.sum = 1 ∧
     (∀ i : Fin c.rows,
-      (∑ j : Fin c.cols, c.toMatA i j * y.getD j.1 0) ≤
-        ∑ a : Fin c.rows, ∑ j : Fin c.cols, x.getD a.1 0 * c.toMatA a j * y.getD j.1 0) ∧
+      (∑ j : Fin c.cols, c.toMatA i j * y.getD j.val 0) ≤
+        ∑ a : Fin c.rows, ∑ j : Fin c.cols, x.getD a.val 0 * c.toMatA a j * y.getD j.val 0) ∧
     (∀ j : Fin c.cols,
-      (∑ i : Fin c.rows, x.getD i.1 0 * c.toMatB i j) ≤
-        ∑ i : Fin c.rows, ∑ b : Fin c.cols, x.getD i.1 0 * c.toMatB i b * y.getD b.1 0)
+      (∑ i : Fin c.rows, x.getD i.val 0 * c.toMatB i j) ≤
+        ∑ i : Fin c.rows, ∑ b : Fin c.cols, x.getD i.val 0 * c.toMatB i b * y.getD b.val 0)
 
 /-- A nonnegative rational list of length `n` summing to `1` is a mixed strategy on `Fin n`. -/
 theorem isMixedStrategy_strategyVec {n : ℕ} {x : List ℚ} (hlen : x.length = n)
@@ -269,48 +269,22 @@ private theorem clearMat_polytime {α : Type} {encIn : α ↪ List Bool}
     (hD : ComputableInPolyTime D encIn encIntBin)
     (hM : ComputableInPolyTime M encIn (encList (encList encRat))) :
     ComputableInPolyTime (fun x => clearMat (D x) (M x)) encIn encIntTable := by
-  unfold clearMat
-  refine mapWithInput (encA := encList encRat) hM ?_
-  refine mapWithInput (encA := encRat) (snd _ _) ?_
-  exact scaledEntry_polytime (hD.comp ((fst _ _).comp (fst _ _))) (snd _ _)
-
-@[local fun_prop]
-private theorem codeFst_polytime :
-    ComputableInPolyTime (fun c : BimatrixCode => c.matA) encBimatrix
-      (encList (encList encRat)) :=
-  encBimatrix_matA_polyTime .id'
-
-@[local fun_prop]
-private theorem codeSnd_polytime :
-    ComputableInPolyTime (fun c : BimatrixCode => c.matB) encBimatrix
-      (encList (encList encRat)) :=
-  encBimatrix_matB_polyTime .id'
+  polytime [clearMat, encIntTable]
 
 @[fun_prop]
 theorem codeRows_polytime :
     ComputableInPolyTime rows encBimatrix encUnary := by
-  unfold rows
-  exact (length_list _).comp codeFst_polytime
+  polytime [rows]
 
 @[fun_prop]
 theorem codeCols_polytime :
     ComputableInPolyTime cols encBimatrix encUnary := by
-  unfold cols
-  exact (length_list _).comp ((headD (encA := encList encRat) []).comp codeFst_polytime)
+  polytime [cols]
 
 @[fun_prop]
 theorem wellFormedB_polytime :
     ComputableInPolyTime wellFormedB encBimatrix encBool := by
-  have hallCols : ∀ {M : BimatrixCode → List (List ℚ)},
-      ComputableInPolyTime M encBimatrix (encList (encList encRat)) →
-      ComputableInPolyTime (fun c : BimatrixCode => (M c).all fun r => decide (r.length = c.cols))
-        encBimatrix encBool := fun hM =>
-    allWithInput (encA := encList encRat) hM
-      (decide_eq' ((length_list encRat).comp (snd _ _)) (codeCols_polytime.comp (fst _ _)))
-  have ha1 := hallCols codeFst_polytime
-  have ha2 := hallCols codeSnd_polytime
-  unfold wellFormedB
-  fun_prop
+  polytime [wellFormedB]
 
 /-! ### Section 3: Exact FNP verifier -/
 
@@ -410,11 +384,8 @@ private theorem scaleVecNum_polytime {α : Type} {encIn : α ↪ List Bool}
     (hD : ComputableInPolyTime D encIn encIntBin)
     (hv : ComputableInPolyTime v encIn (encList encRatData)) :
     ComputableInPolyTime (fun x => scaleVecNum (D x) (v x)) encIn (encList encIntBin) := by
-  unfold scaleVecNum
-  refine mapWithInput (encA := encRatData) hv ?_
-  exact intBin_mul' ((fst encIntBin encNat).comp (snd _ _))
-    (intBin_tdiv' (hD.comp (fst _ _))
-      (intBin_natCast.comp ((snd encIntBin encNat).comp (snd _ _))))
+  have := intBin_natCast
+  polytime [scaleVecNum]
 
 @[local fun_prop]
 private theorem transposeRows_polytime {α : Type} {encIn : α ↪ List Bool}
@@ -423,11 +394,7 @@ private theorem transposeRows_polytime {α : Type} {encIn : α ↪ List Bool}
     (hn : ComputableInPolyTime n encIn encUnary)
     (hM : ComputableInPolyTime M encIn encIntTable) :
     ComputableInPolyTime (fun x => transposeRows (m x) (n x) (M x)) encIn encIntTable := by
-  unfold transposeRows
-  refine mapWithInput (encA := encUnary) (range.comp hn) ?_
-  refine mapWithInput (encA := encUnary) (range.comp (hm.comp (fst _ _))) ?_
-  exact computableInPolyTime_rowEntry (hM.comp ((fst _ _).comp (fst _ _)))
-    (snd _ _) ((snd _ _).comp (fst _ _))
+  polytime [transposeRows, encIntTable]
 
 @[local fun_prop]
 private theorem rowPayoffs_polytime {α : Type} {encIn : α ↪ List Bool}
@@ -436,21 +403,18 @@ private theorem rowPayoffs_polytime {α : Type} {encIn : α ↪ List Bool}
     (hk : ComputableInPolyTime k encIn encUnary)
     (hv : ComputableInPolyTime v encIn (encList encIntBin)) :
     ComputableInPolyTime (fun x => rowPayoffs (M x) (k x) (v x)) encIn (encList encIntBin) := by
-  unfold rowPayoffs
-  refine mapWithInput (encA := encList encIntBin) hM ?_
-  exact listDotProduct.comp ((hk.comp (fst _ _)).prod ((snd _ _).prod (hv.comp (fst _ _))))
+  have := listDotProduct
+  polytime [rowPayoffs]
 
 @[local fun_prop]
 private theorem clearMatA_polytime :
     ComputableInPolyTime clearMatA encBimatrix encIntTable := by
-  unfold clearMatA
-  exact clearMat_polytime clearScale_polytime codeFst_polytime
+  polytime [clearMatA]
 
 @[local fun_prop]
 private theorem clearMatB_polytime :
     ComputableInPolyTime clearMatB encBimatrix encIntTable := by
-  unfold clearMatB
-  exact clearMat_polytime clearScale_polytime codeSnd_polytime
+  polytime [clearMatB]
 
 @[local fun_prop]
 private theorem pay1Vec_polytime {α : Type} {encIn : α ↪ List Bool}
@@ -458,9 +422,7 @@ private theorem pay1Vec_polytime {α : Type} {encIn : α ↪ List Bool}
     (hc : ComputableInPolyTime c encIn encBimatrix)
     (hyl : ComputableInPolyTime yl encIn (encList encRatData)) :
     ComputableInPolyTime (fun x => pay1Vec (c x) (yl x)) encIn (encList encIntBin) := by
-  unfold pay1Vec
-  exact rowPayoffs_polytime (clearMatA_polytime.comp hc) (codeCols_polytime.comp hc)
-    (scaleVecNum_polytime (vecProdDen_polytime hyl) hyl)
+  polytime [pay1Vec]
 
 @[local fun_prop]
 private theorem pay2Vec_polytime {α : Type} {encIn : α ↪ List Bool}
@@ -468,12 +430,7 @@ private theorem pay2Vec_polytime {α : Type} {encIn : α ↪ List Bool}
     (hc : ComputableInPolyTime c encIn encBimatrix)
     (hxl : ComputableInPolyTime xl encIn (encList encRatData)) :
     ComputableInPolyTime (fun x => pay2Vec (c x) (xl x)) encIn (encList encIntBin) := by
-  unfold pay2Vec
-  exact rowPayoffs_polytime
-    (transposeRows_polytime (codeRows_polytime.comp hc) (codeCols_polytime.comp hc)
-      (clearMatB_polytime.comp hc))
-    (codeRows_polytime.comp hc)
-    (scaleVecNum_polytime (vecProdDen_polytime hxl) hxl)
+  polytime [pay2Vec]
 
 @[local fun_prop]
 private theorem brCheck_polytime {α : Type} {encIn : α ↪ List Bool}
@@ -482,9 +439,7 @@ private theorem brCheck_polytime {α : Type} {encIn : α ↪ List Bool}
     (hmix : ComputableInPolyTime mix encIn encIntBin)
     (hpays : ComputableInPolyTime pays encIn (encList encIntBin)) :
     ComputableInPolyTime (fun x => brCheck (D x) (mix x) (pays x)) encIn encBool := by
-  unfold brCheck
-  refine allWithInput (encA := encIntBin) hpays ?_
-  exact intBin_le' (intBin_mul' (hD.comp (fst _ _)) (snd _ _)) (hmix.comp (fst _ _))
+  polytime [brCheck]
 
 private theorem verifiesDecoded_polytime {α : Type} {encIn : α ↪ List Bool}
     {c : α → BimatrixCode} {w : α → List Bool} {dec : α → List (ℤ × ℕ) × List (ℤ × ℕ)}
@@ -492,50 +447,32 @@ private theorem verifiesDecoded_polytime {α : Type} {encIn : α ↪ List Bool}
     (hw : ComputableInPolyTime w encIn encBits)
     (hdec : ComputableInPolyTime dec encIn encWitnessPairs) :
     ComputableInPolyTime (fun x => verifiesDecoded (c x) (w x) (dec x)) encIn encBool := by
-  have hreenc : ComputableInPolyTime (fun x => encWitnessPairs (dec x)) encIn encBits :=
+  have _ : ComputableInPolyTime (fun x => encWitnessPairs (dec x)) encIn encBits :=
     (of_eq (f := fun z => encWitnessPairs z) (encIn := encWitnessPairs)
       (encOut := encBits) fun _ => rfl).comp hdec
-  have hxl : ComputableInPolyTime (fun x => (dec x).1) encIn (encList encRatData) :=
-    (fst _ _).comp hdec
-  have hyl : ComputableInPolyTime (fun x => (dec x).2) encIn (encList encRatData) :=
-    (snd _ _).comp hdec
-  have hDx := vecProdDen_polytime hxl
-  have hDy := vecProdDen_polytime hyl
-  have hxs := scaleVecNum_polytime hDx hxl
-  have hys := scaleVecNum_polytime hDy hyl
-  have hp1 := pay1Vec_polytime hc hyl
-  have hp2 := pay2Vec_polytime hc hxl
-  have hm1 : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun x => ListMatrix.dotProduct (c x).rows
         (scaleVecNum (vecProdDen (dec x).1) (dec x).1) (pay1Vec (c x) (dec x).2))
-      encIn encIntBin := listDotProduct.comp ((codeRows_polytime.comp hc).prod (hxs.prod hp1))
-  have hm2 : ComputableInPolyTime
+      encIn encIntBin :=
+    listDotProduct.comp (by polytime : ComputableInPolyTime
+      (fun x => ((c x).rows, scaleVecNum (vecProdDen (dec x).1) (dec x).1,
+        pay1Vec (c x) (dec x).2))
+      encIn (encProd encUnary (encProd (encList encIntBin) (encList encIntBin))))
+  have _ : ComputableInPolyTime
       (fun x => ListMatrix.dotProduct (c x).cols
         (scaleVecNum (vecProdDen (dec x).2) (dec x).2) (pay2Vec (c x) (dec x).1))
-      encIn encIntBin := listDotProduct.comp ((codeCols_polytime.comp hc).prod (hys.prod hp2))
-  have hallCanon : ∀ {v : α → List (ℤ × ℕ)},
-      ComputableInPolyTime v encIn (encList encRatData) →
-      ComputableInPolyTime (fun x => (v x).all isCanonicalNonnegPair) encIn encBool := fun hv =>
-    allWithInput (encA := encRatData) hv (isCanonicalNonnegPair_polytime.comp (snd _ _))
-  unfold verifiesDecoded
-  refine bool_and' ?_ (brCheck_polytime hDy hm2 hp2)
-  refine bool_and' ?_ (brCheck_polytime hDx hm1 hp1)
-  refine bool_and' ?_ (decide_eq' (intBin_sum.comp hys) hDy)
-  refine bool_and' ?_ (decide_eq' (intBin_sum.comp hxs) hDx)
-  refine bool_and' ?_ (hallCanon hyl)
-  refine bool_and' ?_ (hallCanon hxl)
-  refine bool_and' ?_ (decide_eq' ((length_list encRatData).comp hyl) (codeCols_polytime.comp hc))
-  exact bool_and' (decide_eq' hreenc hw)
-    (decide_eq' ((length_list encRatData).comp hxl) (codeRows_polytime.comp hc))
+      encIn encIntBin :=
+    listDotProduct.comp (by polytime : ComputableInPolyTime
+      (fun x => ((c x).cols, scaleVecNum (vecProdDen (dec x).2) (dec x).2,
+        pay2Vec (c x) (dec x).1))
+      encIn (encProd encUnary (encProd (encList encIntBin) (encList encIntBin))))
+  polytime [verifiesDecoded]
 
 private theorem verifiesBimatrixNash_polytime :
-    ComputableInPolyTime verifiesBimatrixNash (encPair encBimatrix encBits) encBool := by
-  have hdec := verifiesDecoded_polytime (fst encBimatrix encBits) (snd encBimatrix encBits)
+    ComputableInPolyTime verifiesBimatrixNash (encProd encBimatrix encBits) encBool := by
+  have := verifiesDecoded_polytime (fst encBimatrix encBits) (snd encBimatrix encBits)
     (witnessDecoder_polytime.comp (snd encBimatrix encBits))
-  have hi := ite' (bool_not.comp (wellFormedB_polytime.comp (fst encBimatrix encBits)))
-    (bitsIsEmpty.comp (snd encBimatrix encBits)) hdec
-  exact hi.of_enc_eq (encD := encBool) fun p => by
-    simp only [verifiesBimatrixNash, Function.comp_apply]
+  polytime [verifiesBimatrixNash]
 
 private lemma encWitness_eq_pairs (x y : List ℚ) :
     encWitness ⟨x, y⟩ =
@@ -545,7 +482,7 @@ private lemma encWitness_eq_pairs (x y : List ℚ) :
     induction l with
     | nil => rfl
     | cons _ _ ih => simp only [encList_cons, List.map_cons, ih, encRat_apply]
-  simp only [encWitness_apply, encPair_apply, hmap]
+  simp only [encWitness_apply, encProd_apply, hmap]
 
 theorem clearScale_pos (c : BimatrixCode) : 0 < clearScale c := by
   have hprod (M : List (List ℚ)) :
@@ -576,16 +513,16 @@ theorem scaledEntry_cast {D : ℤ} {q : ℚ} (hdvd : (q.den : ℤ) ∣ D) :
 
 private lemma clearMat_getD_cast {c : BimatrixCode} (hc : c.WellFormed)
     (i : Fin c.rows) (j : Fin c.cols) :
-    (((clearMatA c).getD i.1 []).getD j.1 0 : ℚ) = (clearScale c : ℚ) * c.toMatA i j ∧
-      (((clearMatB c).getD i.1 []).getD j.1 0 : ℚ) = (clearScale c : ℚ) * c.toMatB i j := by
+    (((clearMatA c).getD i.val []).getD j.val 0 : ℚ) = (clearScale c : ℚ) * c.toMatA i j ∧
+      (((clearMatB c).getD i.val []).getD j.val 0 : ℚ) = (clearScale c : ℚ) * c.toMatB i j := by
   obtain ⟨_, _, hl2, hr1, hr2⟩ := hc
   have aux (M : List (List ℚ)) (hM : M = c.matA ∨ M = c.matB)
       (hlen : M.length = c.rows) (hrows : ∀ r ∈ M, r.length = c.cols) :
-      (((clearMat (clearScale c) M).getD i.1 []).getD j.1 0 : ℚ) =
-        (clearScale c : ℚ) * (M.getD i.1 []).getD j.1 0 := by
-    have hi : i.1 < M.length := by omega
-    have hrmem : M.getD i.1 [] ∈ M := List.getD_mem [] hi
-    have hj : j.1 < (M.getD i.1 []).length := by have := hrows _ hrmem; omega
+      (((clearMat (clearScale c) M).getD i.val []).getD j.val 0 : ℚ) =
+        (clearScale c : ℚ) * (M.getD i.val []).getD j.val 0 := by
+    have hi : i.val < M.length := by omega
+    have hrmem : M.getD i.val [] ∈ M := List.getD_mem [] hi
+    have hj : j.val < (M.getD i.val []).length := by have := hrows _ hrmem; omega
     rw [clearMat, List.getD_map_of_lt _ M [] [] hi, List.getD_map_of_lt _ _ 0 0 hj]
     exact scaledEntry_cast (den_dvd_clearScale hM hrmem (List.getD_mem 0 hj))
   exact ⟨aux c.matA (Or.inl rfl) rfl hr1, aux c.matB (Or.inr rfl) hl2 hr2⟩
@@ -603,15 +540,15 @@ private lemma den_dvd_vecProdDen {v : List (ℤ × ℕ)} {pq : ℤ × ℕ} (hpq 
 
 private lemma scaleVecNum_getD_cast {v : List (ℤ × ℕ)} (hv : v.all isCanonicalNonnegPair = true)
     {k : ℕ} (hk : v.length = k) (i : Fin k) :
-    ((scaleVecNum (vecProdDen v) v).getD i.1 0 : ℚ) =
-      (vecProdDen v : ℚ) * (v.map mkRatOfPair).getD i.1 0 := by
-  have hi : i.1 < v.length := by omega
-  have hpq : v.getD i.1 (0, 0) ∈ v := List.getD_mem (0, 0) hi
+    ((scaleVecNum (vecProdDen v) v).getD i.val 0 : ℚ) =
+      (vecProdDen v : ℚ) * (v.map mkRatOfPair).getD i.val 0 := by
+  have hi : i.val < v.length := by omega
+  have hpq : v.getD i.val (0, 0) ∈ v := List.getD_mem (0, 0) hi
   have hmem := (List.all_eq_true.1 hv) _ hpq
   simp only [isCanonicalNonnegPair, Bool.and_eq_true, decide_eq_true_eq] at hmem
   rcases den_dvd_vecProdDen hpq with ⟨t, ht⟩
-  have hneZ : ((v.getD i.1 (0, 0)).2 : ℤ) ≠ 0 := by omega
-  have hneQ : ((v.getD i.1 (0, 0)).2 : ℚ) ≠ 0 := Nat.cast_ne_zero.2 (by omega)
+  have hneZ : ((v.getD i.val (0, 0)).2 : ℤ) ≠ 0 := by omega
+  have hneQ : ((v.getD i.val (0, 0)).2 : ℚ) ≠ 0 := Nat.cast_ne_zero.2 (by omega)
   rw [scaleVecNum, List.getD_map_of_lt _ v (0, 0) 0 hi,
     List.getD_map_of_lt mkRatOfPair v (0, 0) 0 hi, ht, Int.mul_tdiv_cancel_left t hneZ]
   simp only [mkRatOfPair, Int.cast_mul, Int.cast_natCast]
@@ -619,52 +556,51 @@ private lemma scaleVecNum_getD_cast {v : List (ℤ × ℕ)} (hv : v.all isCanoni
 
 private lemma rowPayoffs_scaleVecNum_getD_cast {m n : ℕ} {M_int : List (List ℤ)}
     (hM_len : M_int.length = m) {C : ℚ} {entry : Fin m → Fin n → ℚ}
-    (hentry : ∀ (i : Fin m) (j : Fin n), ((M_int.getD i.1 []).getD j.1 0 : ℚ) = C * entry i j)
+    (hentry : ∀ (i : Fin m) (j : Fin n), ((M_int.getD i.val []).getD j.val 0 : ℚ) = C * entry i j)
     {vl : List (ℤ × ℕ)} (hvl_c : vl.all isCanonicalNonnegPair = true) (hvl_len : vl.length = n)
     (i : Fin m) :
-    ((rowPayoffs M_int n (scaleVecNum (vecProdDen vl) vl)).getD i.1 0 : ℚ) =
-      C * (vecProdDen vl : ℚ) * ∑ j : Fin n, entry i j * (vl.map mkRatOfPair).getD j.1 0 := by
-  have hi : i.1 < M_int.length := hM_len ▸ i.2
+    ((rowPayoffs M_int n (scaleVecNum (vecProdDen vl) vl)).getD i.val 0 : ℚ) =
+      C * (vecProdDen vl : ℚ) * ∑ j : Fin n, entry i j * (vl.map mkRatOfPair).getD j.val 0 := by
+  have hi : i.val < M_int.length := hM_len ▸ i.isLt
   rw [rowPayoffs, List.getD_map_of_lt _ M_int [] 0 hi,
     ListMatrix.dotProduct_eq_sum_map_range, List.sum_map_range]
   push_cast
   calc
-    ∑ j : Fin n, ((M_int.getD i.1 []).getD j.1 0 : ℚ) *
-        ((scaleVecNum (vecProdDen vl) vl).getD j.1 0 : ℚ)
+    ∑ j : Fin n, ((M_int.getD i.val []).getD j.val 0 : ℚ) *
+        ((scaleVecNum (vecProdDen vl) vl).getD j.val 0 : ℚ)
       = ∑ j : Fin n, (C * entry i j) *
-          ((vecProdDen vl : ℚ) * (vl.map mkRatOfPair).getD j.1 0) :=
+          ((vecProdDen vl : ℚ) * (vl.map mkRatOfPair).getD j.val 0) :=
         Finset.sum_congr rfl fun j _ => by
           rw [hentry i j, scaleVecNum_getD_cast hvl_c hvl_len j]
-    _ = C * (vecProdDen vl : ℚ) * ∑ j : Fin n, entry i j * (vl.map mkRatOfPair).getD j.1 0 := by
-        rw [Finset.mul_sum]
-        exact Finset.sum_congr rfl fun j _ => by ring
+    _ = C * (vecProdDen vl : ℚ) * ∑ j : Fin n, entry i j * (vl.map mkRatOfPair).getD j.val 0 := by
+        sum_ring
 
 private lemma pay1Vec_getD_cast {c : BimatrixCode} (hc : c.WellFormed)
     {yl : List (ℤ × ℕ)} (hyl_c : yl.all isCanonicalNonnegPair = true) (hyl_len : yl.length = c.cols)
     (i : Fin c.rows) :
-    ((pay1Vec c yl).getD i.1 0 : ℚ) =
+    ((pay1Vec c yl).getD i.val 0 : ℚ) =
       (clearScale c : ℚ) * (vecProdDen yl : ℚ) *
-        ∑ j : Fin c.cols, c.toMatA i j * (yl.map mkRatOfPair).getD j.1 0 :=
+        ∑ j : Fin c.cols, c.toMatA i j * (yl.map mkRatOfPair).getD j.val 0 :=
   rowPayoffs_scaleVecNum_getD_cast (by simp [clearMatA, clearMat, rows])
     (fun a b => (clearMat_getD_cast hc a b).1) hyl_c hyl_len i
 
 private lemma pay2Vec_getD_cast {c : BimatrixCode} (hc : c.WellFormed)
     {xl : List (ℤ × ℕ)} (hxl_c : xl.all isCanonicalNonnegPair = true) (hxl_len : xl.length = c.rows)
     (j : Fin c.cols) :
-    ((pay2Vec c xl).getD j.1 0 : ℚ) =
+    ((pay2Vec c xl).getD j.val 0 : ℚ) =
       (clearScale c : ℚ) * (vecProdDen xl : ℚ) *
-        ∑ i : Fin c.rows, (xl.map mkRatOfPair).getD i.1 0 * c.toMatB i j := by
+        ∑ i : Fin c.rows, (xl.map mkRatOfPair).getD i.val 0 * c.toMatB i j := by
   rw [pay2Vec, rowPayoffs_scaleVecNum_getD_cast (entry := fun b i => c.toMatB i b)
     (by simp [transposeRows])
     (fun b a => by
       simp only [transposeRows]
-      rw [List.getD_map_range _ [] b.2, List.getD_map_range _ 0 a.2]
+      rw [List.getD_map_range _ [] b.isLt, List.getD_map_range _ 0 a.isLt]
       exact (clearMat_getD_cast hc a b).2)
     hxl_c hxl_len j]
   exact congrArg _ (Finset.sum_congr rfl fun _ _ => mul_comm _ _)
 
 private lemma brCheck_iff {D mix : ℤ} {pays : List ℤ} {k : ℕ} (hk : pays.length = k) :
-    brCheck D mix pays = true ↔ ∀ i : Fin k, D * pays.getD i.1 0 ≤ mix := by
+    brCheck D mix pays = true ↔ ∀ i : Fin k, D * pays.getD i.val 0 ≤ mix := by
   simp only [brCheck, List.all_eq_true, decide_eq_true_eq]
   constructor
   · intro h i
@@ -677,26 +613,25 @@ private lemma brCheck_iff {D mix : ℤ} {pays : List ℤ} {k : ℕ} (hk : pays.l
 private lemma bilinear_dotProduct_eq_cast {m n : ℕ} (xl yl : List (ℤ × ℕ)) (pv : List ℤ)
     (C : ℚ) (M : Fin m → Fin n → ℚ)
     (hxl_c : xl.all isCanonicalNonnegPair = true) (hxl_len : xl.length = m)
-    (hpv : ∀ a : Fin m, (pv.getD a.1 0 : ℚ) =
-      C * (vecProdDen yl : ℚ) * ∑ j : Fin n, M a j * (yl.map mkRatOfPair).getD j.1 0) :
+    (hpv : ∀ a : Fin m, (pv.getD a.val 0 : ℚ) =
+      C * (vecProdDen yl : ℚ) * ∑ j : Fin n, M a j * (yl.map mkRatOfPair).getD j.val 0) :
     ((ListMatrix.dotProduct m (scaleVecNum (vecProdDen xl) xl) pv : ℤ) : ℚ) =
       (vecProdDen xl : ℚ) * C * (vecProdDen yl : ℚ) *
         ∑ a : Fin m, ∑ j : Fin n,
-          (xl.map mkRatOfPair).getD a.1 0 * M a j * (yl.map mkRatOfPair).getD j.1 0 := by
+          (xl.map mkRatOfPair).getD a.val 0 * M a j * (yl.map mkRatOfPair).getD j.val 0 := by
   rw [ListMatrix.dotProduct_eq_sum_map_range, List.sum_map_range]
   push_cast
   calc
-    ∑ a : Fin m, ((scaleVecNum (vecProdDen xl) xl).getD a.1 0 : ℚ) * (pv.getD a.1 0 : ℚ)
-      = ∑ a : Fin m, ((vecProdDen xl : ℚ) * (xl.map mkRatOfPair).getD a.1 0) *
+    ∑ a : Fin m, ((scaleVecNum (vecProdDen xl) xl).getD a.val 0 : ℚ) * (pv.getD a.val 0 : ℚ)
+      = ∑ a : Fin m, ((vecProdDen xl : ℚ) * (xl.map mkRatOfPair).getD a.val 0) *
           (C * (vecProdDen yl : ℚ) *
-            ∑ j : Fin n, M a j * (yl.map mkRatOfPair).getD j.1 0) := by
+            ∑ j : Fin n, M a j * (yl.map mkRatOfPair).getD j.val 0) := by
           refine Finset.sum_congr rfl fun a _ => ?_
           rw [scaleVecNum_getD_cast hxl_c hxl_len a, hpv a]
     _ = (vecProdDen xl : ℚ) * C * (vecProdDen yl : ℚ) *
           ∑ a : Fin m, ∑ j : Fin n,
-            (xl.map mkRatOfPair).getD a.1 0 * M a j * (yl.map mkRatOfPair).getD j.1 0 := by
-          simp only [Finset.mul_sum]
-          refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun j _ => by ring
+            (xl.map mkRatOfPair).getD a.val 0 * M a j * (yl.map mkRatOfPair).getD j.val 0 := by
+          sum_ring
 
 private lemma mix1_eq_cast {c : BimatrixCode} (hc : c.WellFormed)
     {xl yl : List (ℤ × ℕ)} (hxl_c : xl.all isCanonicalNonnegPair = true)
@@ -706,7 +641,7 @@ private lemma mix1_eq_cast {c : BimatrixCode} (hc : c.WellFormed)
         (pay1Vec c yl) : ℤ) : ℚ) =
       (vecProdDen xl : ℚ) * (clearScale c : ℚ) * (vecProdDen yl : ℚ) *
         ∑ a : Fin c.rows, ∑ j : Fin c.cols,
-          (xl.map mkRatOfPair).getD a.1 0 * c.toMatA a j * (yl.map mkRatOfPair).getD j.1 0 :=
+          (xl.map mkRatOfPair).getD a.val 0 * c.toMatA a j * (yl.map mkRatOfPair).getD j.val 0 :=
   bilinear_dotProduct_eq_cast xl yl (pay1Vec c yl) (clearScale c) c.toMatA
     hxl_c hxl_len (pay1Vec_getD_cast hc hyl_c hyl_len)
 
@@ -718,13 +653,12 @@ private lemma mix2_eq_cast {c : BimatrixCode} (hc : c.WellFormed)
         (pay2Vec c xl) : ℤ) : ℚ) =
       (vecProdDen yl : ℚ) * (clearScale c : ℚ) * (vecProdDen xl : ℚ) *
         ∑ i : Fin c.rows, ∑ b : Fin c.cols,
-          (xl.map mkRatOfPair).getD i.1 0 * c.toMatB i b * (yl.map mkRatOfPair).getD b.1 0 := by
+          (xl.map mkRatOfPair).getD i.val 0 * c.toMatB i b * (yl.map mkRatOfPair).getD b.val 0 := by
   rw [bilinear_dotProduct_eq_cast yl xl (pay2Vec c xl) (clearScale c) (fun b i => c.toMatB i b)
       hyl_c hyl_len (fun b => by
         rw [pay2Vec_getD_cast hc hxl_c hxl_len b]
-        refine congrArg _ (Finset.sum_congr rfl fun i _ => mul_comm _ _)),
-      Finset.sum_comm]
-  refine congrArg _ (Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun b _ => by ring)
+        sum_ring)]
+  sum_ring
 
 private lemma all_mkRatOfPair_nonneg {l : List (ℤ × ℕ)}
     (hl : l.all isCanonicalNonnegPair = true) : ∀ q ∈ l.map mkRatOfPair, 0 ≤ q := by
@@ -787,7 +721,7 @@ private lemma map_mkRatOfPair_pair_eq (l : List ℚ) :
 private lemma brCheck_dotProduct_iff {m : ℕ} {ul : List (ℤ × ℕ)} {pv : List ℤ}
     {S payMix : ℚ} {payPure : Fin m → ℚ}
     (hpv_len : pv.length = m) (hDu : 0 < (vecProdDen ul : ℚ)) (hS : 0 < S)
-    (hpv : ∀ i : Fin m, (pv.getD i.1 0 : ℚ) = S * payPure i)
+    (hpv : ∀ i : Fin m, (pv.getD i.val 0 : ℚ) = S * payPure i)
     (hmix : ((ListMatrix.dotProduct m (scaleVecNum (vecProdDen ul) ul) pv : ℤ) : ℚ) =
       ((vecProdDen ul : ℚ) * S) * payMix) :
     brCheck (vecProdDen ul)
@@ -819,13 +753,13 @@ private lemma verifiesDecoded_iff {c : BimatrixCode} (hc : c.WellFormed)
       (brCheck (vecProdDen dec.1)
           (ListMatrix.dotProduct c.rows (scaleVecNum (vecProdDen dec.1) dec.1) (pay1Vec c dec.2))
           (pay1Vec c dec.2) = true ↔
-        ∀ i : Fin c.rows, (∑ j : Fin c.cols, c.toMatA i j * y.getD j.1 0) ≤
-          ∑ a : Fin c.rows, ∑ j : Fin c.cols, x.getD a.1 0 * c.toMatA a j * y.getD j.1 0) ∧
+        ∀ i : Fin c.rows, (∑ j : Fin c.cols, c.toMatA i j * y.getD j.val 0) ≤
+          ∑ a : Fin c.rows, ∑ j : Fin c.cols, x.getD a.val 0 * c.toMatA a j * y.getD j.val 0) ∧
       (brCheck (vecProdDen dec.2)
           (ListMatrix.dotProduct c.cols (scaleVecNum (vecProdDen dec.2) dec.2) (pay2Vec c dec.1))
           (pay2Vec c dec.1) = true ↔
-        ∀ j : Fin c.cols, (∑ i : Fin c.rows, x.getD i.1 0 * c.toMatB i j) ≤
-          ∑ i : Fin c.rows, ∑ b : Fin c.cols, x.getD i.1 0 * c.toMatB i b * y.getD b.1 0) := by
+        ∀ j : Fin c.cols, (∑ i : Fin c.rows, x.getD i.val 0 * c.toMatB i j) ≤
+          ∑ i : Fin c.rows, ∑ b : Fin c.cols, x.getD i.val 0 * c.toMatB i b * y.getD b.val 0) := by
     have hDx : (0 : ℚ) < (vecProdDen dec.1 : ℚ) := by exact_mod_cast vecProdDen_pos hcx
     have hDy : (0 : ℚ) < (vecProdDen dec.2 : ℚ) := by exact_mod_cast vecProdDen_pos hcy
     refine ⟨brCheck_dotProduct_iff hlenA hDx (mul_pos hDc hDy) (pay1Vec_getD_cast hc hcy hdy)

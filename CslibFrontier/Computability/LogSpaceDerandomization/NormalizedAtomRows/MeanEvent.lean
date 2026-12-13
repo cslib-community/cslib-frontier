@@ -43,14 +43,10 @@ theorem source_mixed_pair (s t : Fin J) (hst : t ≠ s) (Ls Lt : ℕ)
     (fun A : FrameChannel P 4 1 => frameRetains P 4 Ls A a)
     (fun A : FrameChannel P 4 1 => frameRetains P 4 Lt A b ∧ frameRetains P 4 (side P k) A w)
   have hj := independent s t hst Ls Lt a b
-  have hp := mixed_pair_density t H hk Lt hLt hwb
-  have hc := dens_filter_pi_eval t (fun A : FrameChannel P 4 1 =>
-    frameRetains P 4 Lt A b ∧ frameRetains P 4 (side P k) A w)
-  have hd := dens_filter_pi_eval t (fun A : FrameChannel P 4 1 => frameRetains P 4 Lt A b)
   have hp' : (dens {A : FrameChannel P 4 1 |
       frameRetains P 4 Lt A b ∧ frameRetains P 4 (side P k) A w} : ℝ) ≤
       32 * rate k * dens {A : FrameChannel P 4 1 | frameRetains P 4 Lt A b} := by
-    simpa only [hc, hd, and_comm] using hp
+    simpa only [and_comm] using frame_pair_density H hk Lt hLt hwb
   suffices h : (dens {σ : Environment P J | frameRetains P 4 Ls (σ s) a ∧
       frameRetains P 4 Lt (σ t) b ∧ frameRetains P 4 (side P k) (σ t) w} : ℝ) ≤
       32 * rate k * dens {σ : Environment P J | frameRetains P 4 Ls (σ s) a ∧ frameRetains P 4 Lt
@@ -75,17 +71,20 @@ open Classical in
 
 open Classical in
 /-- This is the actual joint source/usage conditional mean, not a second copy of the environment. -/
-@[expose] noncomputable def genuineMean (s t : Fin J) (Ls Lt : ℕ) (a D : ZMod P)
-    (suffix : List (ZMod P)) (k : ℕ) (G : Matrix (ZMod P) (ZMod P) ℝ) (x y : ZMod P) : ℝ :=
-  rowSliceMean (fun (σ : Environment P J) _ => frameRetains P 4 Ls (σ s) a)
+@[expose] noncomputable def genuineMean (s t : Fin J) (Ls Lt : ℕ) (D : ZMod P)
+    (sourceSuffix suffix : List (ZMod P)) (k : ℕ) (G : Matrix (ZMod P) (ZMod P) ℝ) :
+    Matrix (ZMod P) (ZMod P) ℝ := fun x y =>
+  rowSliceMean (fun (σ : Environment P J) _ => frameRetains P 4 Ls (σ s)
+      (CopyPadding.identifier D sourceSuffix x))
     (fun σ v => frameRetains P 4 Lt (σ t) (CopyPadding.identifier D suffix v))
     (genuinePrep HP t D suffix k G) x y
 
 open Classical in
-lemma genuineMean_range (s t : Fin J) (Ls Lt : ℕ) (a D : ZMod P)
-    (suffix : List (ZMod P)) (k : ℕ) (G : Matrix (ZMod P) (ZMod P) ℝ) (x y : ZMod P) :
-    genuineMean HP s t Ls Lt a D suffix k G x y ∈ Set.Icc 0 1 := by
-  let T : Finset (Environment P J) := {σ | frameRetains P 4 Ls (σ s) a ∧
+lemma genuineMean_range (s t : Fin J) (Ls Lt : ℕ) (D : ZMod P)
+    (sourceSuffix suffix : List (ZMod P)) (k : ℕ) (G : Matrix (ZMod P) (ZMod P) ℝ) (x y : ZMod P) :
+    genuineMean HP s t Ls Lt D sourceSuffix suffix k G x y ∈ Set.Icc 0 1 := by
+  let T : Finset (Environment P J) := {σ |
+    frameRetains P 4 Ls (σ s) (CopyPadding.identifier D sourceSuffix x) ∧
     frameRetains P 4 Lt (σ t) (CopyPadding.identifier D suffix y)}
   change (𝔼 σ ∈ T, genuinePrep HP t D suffix k G σ x y) ∈ Set.Icc 0 1
   refine ⟨expect_nonneg fun _ _ =>
@@ -97,9 +96,10 @@ lemma genuineMean_range (s t : Fin J) (Ls Lt : ℕ) (a D : ZMod P)
         (polynomialPrepCutoff4_le_one _ _)
 
 open Classical in
-lemma genuineMean_zero (s t : Fin J) (Ls Lt : ℕ) (a D : ZMod P)
-    (suffix : List (ZMod P)) (k : ℕ) (G : Matrix (ZMod P) (ZMod P) ℝ) (x y : ZMod P)
-    (hd : G x y / rate k ≤ HP.θ / 2) : genuineMean HP s t Ls Lt a D suffix k G x y = 0 := by
+lemma genuineMean_zero (s t : Fin J) (Ls Lt : ℕ) (D : ZMod P)
+    (sourceSuffix suffix : List (ZMod P)) (k : ℕ) (G : Matrix (ZMod P) (ZMod P) ℝ) (x y : ZMod P)
+    (hd : G x y / rate k ≤ HP.θ / 2) :
+    genuineMean HP s t Ls Lt D sourceSuffix suffix k G x y = 0 := by
   refine expect_eq_zero fun _ _ => ?_
   simp only [genuinePrep, DenseRowRecipe.preparation, atomPrep,
     polynomialPrepCutoff4_eq_zero HP.θ_pos hd, zero_mul]

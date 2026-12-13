@@ -33,14 +33,14 @@ theorem start_sumState {p r m : ℕ} (e : Q ≃ Fin s) (N b σ i chunk stride : 
     (x : Fin (k * 3 + 1) → Fin r → ZMod p) (table : ℕ → ℕ) (j : ℕ) :
     start (k := k) e (QueryGate.sumState
       (QueryGate.gateParams (s := 2 ^ m) (⟨N, b, σ, i, m, chunk, stride⟩ : Context) x) table j) =
-      SupplierChunk.prepare e ((m, chunk),
-        ⟨N, b, σ, i, (2 ^ m) ^ ((k * 3 + 1) * r), j, stride⟩) := by
-  change SupplierChunk.prepare e ((m, chunk),
+      SupplierChunk.prepare e ⟨⟨m, chunk⟩,
+        ⟨N, b, σ, i, (2 ^ m) ^ ((k * 3 + 1) * r), j, stride⟩⟩ := by
+  change SupplierChunk.prepare e ⟨⟨m, chunk⟩,
     ⟨N, b, σ, i, (2 ^ m) ^ ((k * 3 + 1) * r),
       (QueryGate.sumState
         (QueryGate.gateParams (s := 2 ^ m)
             (⟨N, b, σ, i, m, chunk, stride⟩ : Context) x) table j).counter,
-      stride⟩) = _
+      stride⟩⟩ = _
   rw [QueryGate.sumState_counter]
 
 /-- Every actual interpolation assignment is answered by the original-input native supplier.
@@ -83,7 +83,7 @@ theorem exists_runFrom_counterGate {p q r m : ℕ} (M : MultiTapeTM k Bool Q)
     let params := QueryGate.gateParams (s := 2 ^ m)
       (⟨w.length, b, σ, i.val, m, chunk.val, r * m⟩ : Context) x
     ∃ T z, (machine M e).runFrom w (initial params) T =
-        .inl (params, (2 ^ m) ^ ((k * 3 + 1) * r), z) ∧
+        .inl ⟨params, (2 ^ m) ^ ((k * 3 + 1) * r), z⟩ ∧
       (z : ZMod p) = Packed.counterGateExtension (by positivity : 0 < 2 ^ m)
         (Packed.packBits hb) (Packed.unpackBits hb) f x chunk ∧
       (machine M e).halted ((machine M e).runFrom w (initial params) T) = true := by
@@ -112,7 +112,7 @@ theorem exists_runFrom_gateExtension {p q r m : ℕ} [Fact p.Prime]
     let params := QueryGate.gateParams (s := 2 ^ m)
       (⟨w.length, b, σ, i.val, m, chunk.val, r * m⟩ : Context) x
     ∃ T z, (machine M e).runFrom w (initial params) T =
-        .inl (params, (2 ^ m) ^ ((k * 3 + 1) * r), z) ∧
+        .inl ⟨params, (2 ^ m) ^ ((k * 3 + 1) * r), z⟩ ∧
       (z : ZMod p) = Packed.gateExtension h (Packed.packBits hb) (Packed.unpackBits hb)
         f x chunk ∧
       (machine M e).halted ((machine M e).runFrom w (initial params) T) = true := by

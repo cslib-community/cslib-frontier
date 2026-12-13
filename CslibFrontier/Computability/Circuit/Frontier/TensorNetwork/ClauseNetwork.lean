@@ -9,7 +9,10 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ExplicitTables
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount
+import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Boole
+import CslibFrontier.Foundations.Data.List.SumIndicator
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.List.GetD
 
 /-!
@@ -166,12 +169,6 @@ vertices. -/
 theorem occ_eq_getElem {u : ℕ} (hu : u < os.length) : occ os u = os[u] :=
   List.getD_eq_getElem _ _ hu
 
-/-- Listing the occurrences by number gives the occurrence list back. -/
-theorem map_occ_range : (List.range os.length).map (occ os) = os := by
-  refine List.ext_getElem (by simp) fun u h₁ h₂ => ?_
-  simp only [List.getElem_map, List.getElem_range]
-  exact occ_eq_getElem os h₂
-
 /-- The occurrence with a given number, as a member of the list. -/
 theorem occ_mem {u : ℕ} (hu : u < os.length) : occ os u ∈ os := by
   rw [occ_eq_getElem os hu]
@@ -297,10 +294,9 @@ theorem nodup_qPorts (w : ℕ) : (qPorts os w).Nodup := by
 /-- The number of ports of clause `i` is its number of occurrences. -/
 theorem length_clausePorts (i : ℕ) :
     (clausePorts os i).length = (os.map Occurrence.clause).count i := by
-  rw [clausePorts, List.length_map, ← List.countP_eq_length_filter, List.count]
-  conv_rhs => rw [← map_occ_range os]
-  rw [List.map_map, List.countP_map]
-  congr 1
+  simpa only [clausePorts, List.length_map, clauseOf, occ, List.count_eq_length_filter,
+    List.filter_map, Function.comp_def, Bool.beq_eq_decide_eq] using!
+    List.length_filter_range_getD os ⟨0, 0, (0, false)⟩ (fun o => decide (o.clause = i))
 
 private theorem filter_flatMap_zipIdx (φ : CNF ℕ) (s i : ℕ) :
     ((((φ.zipIdx s).flatMap fun c =>
@@ -346,7 +342,7 @@ theorem map_clausePorts_occurrences (φ : CNF ℕ) (i : ℕ) :
     rw [show 3 * u / 3 = u by omega]
     rfl
   rw [hf]
-  conv_rhs => rw [← map_occ_range (occurrences φ)]
+  conv_rhs => rw [← List.map_getD_range (occurrences φ) ⟨0, 0, (0, false)⟩]
   rw [List.filter_map, List.map_map]
   rfl
 
@@ -362,16 +358,9 @@ theorem length_qPorts_le (w : ℕ) : (qPorts os w).length ≤ 4 := by
     simp only [Finset.mem_filter, List.mem_toFinset, l, List.mem_filter, List.mem_range,
       decide_eq_true_eq] at ha hb
     exact eq_of_prev_eq os ha.1.2 hb.1.2 ha.2 hb.2
-  have hl : l.length ≤ 2 := by
-    rw [← List.toFinset_card_of_nodup hnd]
-    calc l.toFinset.card ≤ ({w} ∪ (l.toFinset.filter fun u => u ≠ w)).card :=
-          Finset.card_le_card hsplit
-      _ ≤ ({w} : Finset ℕ).card + (l.toFinset.filter fun u => u ≠ w).card :=
-          Finset.card_union_le _ _
-      _ ≤ 2 := by simp only [Finset.card_singleton]; omega
   have hq : (qPorts os w).length = 2 + l.length := by
     simp only [qPorts, l, List.length_append, List.length_cons, List.length_nil, List.length_map]
-  omega
+  finset_card [List.toFinset_card_of_nodup hnd]
 
 /-! ### The network: sizes and bipartition -/
 
@@ -395,16 +384,9 @@ theorem vertices_network (B m : ℕ) : (network os B m row).2.vertices =
 
 private theorem sum_range_ite (m a : ℕ) (c : Prop) [Decidable c] :
     ((List.range m).map fun i => if c ∧ a = i then 1 else 0).sum = if c ∧ a < m then 1 else 0 := by
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    rw [List.range_succ, List.map_append, List.sum_append, ih]
-    by_cases hc : c
-    · rcases lt_trichotomy a m with h | rfl | h
-      · simp [hc, h, Nat.lt_succ_of_lt h, h.ne]
-      · simp [hc]
-      · simp [hc, show ¬ a < m by omega, show ¬ a < m + 1 by omega, show a ≠ m by omega]
-    · simp [hc]
+  rw [List.sum_map_ite_and]
+  simp only [eq_comm (a := a), List.sum_map_range_ite_eq]
+  by_cases hc : c <;> simp [hc]
 
 private theorem sum_range_ite' (m a : ℕ) :
     ((List.range m).map fun i => if a = i then 1 else 0).sum = if a < m then 1 else 0 := by
@@ -711,7 +693,7 @@ theorem contraction_network (B m : ℕ) (row : ℕ → ℕ → ℕ)
     have := congrFun h ⟨3 * u, by omega⟩
     simpa [edgeAssignment, ext, show 3 * u / 3 = u by omega, hv] using this
   · obtain ⟨σ, rfl⟩ := (consistent_iff os x).mp (Finset.mem_filter.mp hx).2
-    refine ⟨fun v => σ v.1, Finset.mem_univ _, funext fun j => ?_⟩
+    refine ⟨fun v => σ v.val, Finset.mem_univ _, funext fun j => ?_⟩
     simp [edgeAssignment, ext, hmemS _ (show j.val / 3 < os.length by omega)]
   · congr 1
     refine List.map_congr_left fun i _ => congrArg (row i) (congrArg _ ?_)

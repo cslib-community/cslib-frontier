@@ -7,8 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.QueryComplexity.Quantum.AmbainisAdversary.WeightLayers
 public import CslibFrontier.Computability.QueryComplexity.Quantum.ValueQuery
+public import CslibFrontier.Foundations.Data.BitString.Weight
+import CslibFrontier.Computability.QueryComplexity.Quantum.AmbainisAdversary.WeightLayers
 import CslibFrontier.Foundations.Quantum.Measurement.Overlap
 import CslibFrontier.Foundations.Quantum.Measurement.ReadoutOverlap
 
@@ -297,13 +298,6 @@ private def embedSeq {ι α : Type*} {n : ℕ} (e : ι ≃ Fin n) (a₀ a₁ : �
     (b : BitString n) : ι → α :=
   fun i => if b (e i) then a₁ else a₀
 
-private theorem card_filter_comp_equiv {ι : Type*} [Fintype ι] {n : ℕ} (e : ι ≃ Fin n)
-    (b : BitString n) (c : Bool) :
-    #{i : ι | b (e i) = c} = #{j : Fin n | b j = c} :=
-  Finset.card_bij (fun i _ => e i) (fun _ hi => by simp_all)
-    (fun _ _ _ _ h => e.injective h)
-    (fun j hj => ⟨e.symm j, by simp_all, e.apply_symm_apply j⟩)
-
 private theorem card_filter_embedSeq_lt {ι α : Type*} [Fintype ι] [LinearOrder α]
     {n : ℕ} (e : ι ≃ Fin n) {a₀ a₁ : α} (_ha : a₀ < a₁) (b : BitString n) (y : α)
     (hy : a₀ < y) :
@@ -311,8 +305,8 @@ private theorem card_filter_embedSeq_lt {ι α : Type*} [Fintype ι] [LinearOrde
   have hnot := weight_not b
   simp only [Fintype.card_fin] at hnot
   have hcard : #{i : ι | b (e i) = false} = n - weight b := by
-    rw [card_filter_comp_equiv e b false, ← hnot]
-    exact congrArg card (filter_congr fun j _ => by cases hb : b j <;> simp [hb])
+    rw [← hnot, weight]
+    exact card_equiv e fun i => by cases hb : b (e i) <;> simp [hb]
   exact hcard ▸ card_le_card fun i hi =>
     mem_filter.mpr ⟨mem_univ i, by simp [embedSeq, (mem_filter.mp hi).2, hy]⟩
 
@@ -320,9 +314,11 @@ private theorem card_filter_embedSeq_gt {ι α : Type*} [Fintype ι] [LinearOrde
     {n : ℕ} (e : ι ≃ Fin n) {a₀ a₁ : α} (ha : a₀ < a₁) (b : BitString n) (y : α)
     (hy : y ≤ a₀) :
     weight b ≤ #{i : ι | y < embedSeq e a₀ a₁ b i} := by
-  rw [weight, ← card_filter_comp_equiv e b true]
-  exact card_le_card fun i hi =>
-    mem_filter.mpr ⟨mem_univ i, by simp [embedSeq, (mem_filter.mp hi).2, lt_of_le_of_lt hy ha]⟩
+  rw [weight]
+  calc
+    _ = #{i : ι | b (e i) = true} := (card_equiv e fun _ => by simp).symm
+    _ ≤ _ := card_le_card fun i hi => mem_filter.mpr ⟨mem_univ i,
+      by simp [embedSeq, (mem_filter.mp hi).2, lt_of_le_of_lt hy ha]⟩
 
 private theorem measureProb_le_of_sep {ι V W α : Type*} [Fintype ι] [Fintype V] [Fintype W]
     [LinearOrder α]
@@ -388,7 +384,7 @@ private theorem lt_of_card_lt_embedSeq {ι α : Type*} [Fintype ι] [LinearOrder
     (hlt.trans_le (mod_cast card_filter_embedSeq_gt e ha b y hnot)).false
 
 private theorem index_to_value_bound_of_twoValues {ι V W α : Type*}
-    [Fintype ι] [Fintype V] [Fintype W] [LinearOrder α] [Nonempty ι]
+    [Fintype ι] [Fintype V] [Fintype W] [LinearOrder α]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (v₀ : V) (read : V → α) (a₀ a₁ : α)
     (hread₀ : (open Classical in
@@ -414,7 +410,7 @@ private theorem index_to_value_bound_of_twoValues {ι V W α : Type*}
       (hsim X (fun i => by rcases hX i with hi | hi <;> simpa [hi] using ‹_›) (P X)).symm
 
 private theorem perm_index_to_value_bound_of_twoValues {ι V W α : Type*}
-    [Fintype ι] [Fintype V] [Fintype W] [Nonempty ι]
+    [Fintype ι] [Fintype V] [Fintype W]
     (π : α → Equiv.Perm V) (v₀ : V) (a₀ a₁ : α) (hne : π a₀ v₀ ≠ π a₁ v₀)
     (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W) {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1)
     (T : ℕ) (idx : ι × V × W → ι) (P : (ι → α) → α → Prop) {ε L C : ℝ}
@@ -688,7 +684,6 @@ theorem one_sub_mul_kthSmallest_index_le {ι V W α : Type*}
     (1 - 2 * √(ε * (1 - ε))) *
         (√((Fintype.card ι : ℝ) / Δ) + √((k : ℝ) * (Fintype.card ι - k)) / Δ) ≤
       32 * ((T : ℝ) + 1) := by
-  have : Nonempty ι := Fintype.card_pos_iff.mp (by omega)
   exact index_to_value_bound_of_twoValues step v₀ read a₀ a₁ hread₀ hread₁ U hψ₀ T idx
     (fun X y => IsApproxKthSmallestRelaxed X k Δ y) hgood
     fun U' _ hnorm' out' hgood' =>
@@ -731,7 +726,6 @@ theorem one_sub_mul_kthSmallest_perm_index_le {ι V W α : Type*}
     (1 - 2 * √(ε * (1 - ε))) *
         (√((Fintype.card ι : ℝ) / Δ) + √((k : ℝ) * (Fintype.card ι - k)) / Δ) ≤
       32 * ((T : ℝ) + 1) := by
-  have : Nonempty ι := Fintype.card_pos_iff.mp (by omega)
   exact perm_index_to_value_bound_of_twoValues π v₀ a₀ a₁ hne U hψ₀ T idx
     (fun X y => IsApproxKthSmallestRelaxed X k Δ y) hgood
     fun U' _ hnorm' out' hgood' =>
@@ -929,7 +923,6 @@ theorem one_sub_mul_median_index_le {ι V W α : Type*}
         (univ.filter fun p => IsApproxMedian X δ (X (idx p)))))
     (hε : 2 * ε ≤ 1) :
     (1 - 2 * √(ε * (1 - ε))) * min (1 / δ) (Fintype.card ι) ≤ 24 * ((T : ℝ) + 1) := by
-  have : Nonempty ι := Fintype.card_pos_iff.mp (by omega)
   exact index_to_value_bound_of_twoValues step v₀ read a₀ a₁ hread₀ hread₁ U hψ₀ T idx
     (fun X y => IsApproxMedian X δ y) hgood
     fun U' _ hnorm' out' hgood' =>
@@ -968,7 +961,6 @@ theorem one_sub_mul_median_perm_index_le {ι V W α : Type*}
         (univ.filter fun p => IsApproxMedian X δ (X (idx p)))))
     (hε : 2 * ε ≤ 1) :
     (1 - 2 * √(ε * (1 - ε))) * min (1 / δ) (Fintype.card ι) ≤ 24 * ((T : ℝ) + 1) := by
-  have : Nonempty ι := Fintype.card_pos_iff.mp (by omega)
   exact perm_index_to_value_bound_of_twoValues π v₀ a₀ a₁ hne U hψ₀ T idx
     (fun X y => IsApproxMedian X δ y) hgood
     fun U' _ hnorm' out' hgood' =>

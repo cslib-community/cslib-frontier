@@ -65,12 +65,8 @@ private def emitInstance (x : AndOrNCL.Instance) : PlaneWordAndOrNCL.Instance :=
 
 private theorem computableInPolyTime_emitInstance :
     ComputableInPolyTime emitInstance encAndOrNCL encPlaneWordAndOrNCL := by
-  have hi := Emit.computableInPolyTime_program.comp
-    (ComputableInPolyTime.id'.prod (g := AndOrNCL.Instance.initial) (by fun_prop))
-  have ht := Emit.computableInPolyTime_program.comp
-    (ComputableInPolyTime.id'.prod (g := AndOrNCL.Instance.target) (by fun_prop))
-  unfold emitInstance
-  fun_prop
+  have := Emit.computableInPolyTime_program
+  fun_prop [emitInstance]
 
 /-- Compile finite incidence data by sources, canonical adjacent swaps, and edge caps. -/
 def compile (x : Input) : PlaneWordAndOrNCL.Instance := emitInstance x.val

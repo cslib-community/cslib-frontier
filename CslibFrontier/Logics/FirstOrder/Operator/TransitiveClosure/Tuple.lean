@@ -121,7 +121,7 @@ deterministic reduct gives deterministic closure. -/
 @[expose] def closureBy (T : ∀ {β : Type}, (β → β → Prop) → β → β → Prop) {M : Type} :
     Interpretation shape M :=
   fun _ bodies args =>
-    Relation.ReflTransGen (T fun xs ys => bodies (0 : Fin 1) RelEnv.empty (pair xs ys))
+    Relation.ReflTransGen (T fun xs ys => bodies (0 : Fin 1) ScopedEnv.empty (pair xs ys))
       (left args) (right args)
 
 /-- A relation transform `T` commutes with relabelling the vertices along a bijection. -/
@@ -199,9 +199,8 @@ private theorem realize_applyTerms_tc {k : ℕ} (args : Fin (2 * k) → L'.Term 
   rw [Equiv.apply_symm_apply, Equiv.apply_symm_apply] at key
   rw [hXS]
   refine (iff_of_eq ?_).trans key
-  congr 1
-  · exact funext (congrFun (left_pair P Q))
-  · exact funext (congrFun (right_pair P Q))
+  change Relation.ReflTransGen _ (left (pair P Q)) (right (pair P Q)) = _
+  rw [left_pair, right_pair]
 
 include hf hT in
 /-- Full-tuple pullback preserves truth under every transported closure semantics, for arbitrary

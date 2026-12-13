@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Degeneration
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Polynomial
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Combinatorics.Pigeonhole
 
 /-!
@@ -145,13 +146,8 @@ theorem exists_reindex_eq_canonical (a b : ℕ) {m d h : ℕ} (M : Finset (Fin m
     · by_cases hi : w i ∈ M <;> simp [g, P, fullOrMid, hi]
     · by_cases hi : w' i ∈ M <;> simp [g, P, fullOrMid, mid, hi]
   -- exactly `d` positions carry a full product
-  have hle : h ≤ d := by
-    rw [← hw]
-    exact (Finset.card_filter_le _ _).trans (by simp)
-  have hneg : (univ.filter fun i => w i ∉ M).card = d - h := by
-    have := Finset.card_filter_add_card_filter_not (s := univ) (p := fun i => w i ∈ M)
-    rw [hw, Finset.card_univ, Fintype.card_fin] at this
-    omega
+  have hle : h ≤ d := by finset_card
+  have hneg : (univ.filter fun i => w i ∉ M).card = d - h := by finset_card
   have hcard : Fintype.card {p // p ∈ P} = d := by
     rw [Fintype.card_coe, Finset.card_disjSum, hneg, hw']
     omega
@@ -164,10 +160,10 @@ theorem exists_reindex_eq_canonical (a b : ℕ) {m d h : ℕ} (M : Finset (Fin m
       (Fintype.equivFinOfCardEq hcard').symm).trans (Equiv.sumCompl (· ∈ P))
   have hσl : ∀ i, σ (Sum.inl i) ∈ P := fun i => by
     simp only [σ, Equiv.trans_apply, Equiv.sumCongr_apply, Sum.map_inl, Equiv.sumCompl_apply_inl]
-    exact ((Fintype.equivFinOfCardEq hcard).symm i).2
+    exact ((Fintype.equivFinOfCardEq hcard).symm i).property
   have hσr : ∀ i, ¬ σ (Sum.inr i) ∈ P := fun i => by
     simp only [σ, Equiv.trans_apply, Equiv.sumCongr_apply, Sum.map_inr, Equiv.sumCompl_apply_inr]
-    exact ((Fintype.equivFinOfCardEq hcard').symm i).2
+    exact ((Fintype.equivFinOfCardEq hcard').symm i).property
   -- the induced reindexing of the legs
   let e' : (Fin d → Fin (a + b - 1)) × (Fin d → Fin (a + b - 1)) ≃
       (Fin d → Fin (a + b - 1)) × (Fin d → Fin (a + b - 1)) :=

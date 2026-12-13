@@ -113,16 +113,9 @@ theorem card_biased_le {S : Finset ι} (hS : S.Nonempty) {ε : ℝ} (hε : 0 ≤
   have hR : #R = d := by simp [R]
   have hcount : ∀ s : Fin d → ι → Bool, #{j | parityOn S (s j) = true} =
       #{k ∈ R | shear S i₀ (Function.uncurry s) k = true} := fun s => by
-    refine Finset.card_bij (fun j _ => (j, i₀)) (fun j hj => ?_) (fun _ _ _ _ h => ?_)
-      (fun k hk => ?_)
-    · simp only [mem_filter, mem_univ, true_and] at hj
-      simp [R, shear_apply_self, hj, Function.uncurry]
-    · simpa using h
-    · obtain ⟨j, i⟩ := k
-      simp only [R, mem_filter, mem_product, mem_univ, mem_singleton, true_and] at hk
-      obtain ⟨rfl, hk⟩ := hk
-      refine ⟨j, ?_, rfl⟩
-      simpa [shear_apply_self, Function.uncurry] using hk
+    change _ = #((univ ×ˢ {i₀}).filter fun k => shear S i₀ (Function.uncurry s) k = true)
+    rw [Finset.product_singleton, Finset.filter_map, Finset.card_map]
+    simp [shear_apply_self, Function.uncurry]
   set e : (Fin d → ι → Bool) ≃ (Fin d × ι → Bool) :=
     (Equiv.curry (Fin d) ι Bool).symm.trans
       ⟨shear S i₀, shear S i₀, shear_shear hi₀, shear_shear hi₀⟩
@@ -136,15 +129,17 @@ theorem card_biased_le {S : Finset ι} (hS : S.Nonempty) {ε : ℝ} (hε : 0 ≤
       -2 * ((#{k ∈ R | shear S i₀ (Function.uncurry s) k = true} : ℝ) - d / 2) by ring,
       abs_mul, abs_neg, abs_two]
     constructor <;> intro h <;> simp only [t] at * <;> linarith
+  rcases Nat.eq_zero_or_pos d with rfl | hd
+  · simp only [Nat.cast_zero, zero_mul, mul_zero, zero_div, neg_zero, exp_zero, pow_zero, mul_one]
+    exact_mod_cast ((Finset.card_le_univ _).trans_eq (by simp)).trans (by norm_num : 1 ≤ 2)
   rw [hcard]
-  refine (card_filter_le_abs_card_filter_sub_half_le R (by positivity)).trans (le_of_eq ?_)
+  have hRne : R.Nonempty := Finset.card_pos.mp (by omega)
+  refine (card_filter_le_abs_card_filter_sub_half_le R hRne (by positivity)).trans (le_of_eq ?_)
   rw [Fintype.card_prod, Fintype.card_fin, hR]
   congr 2
-  rcases Nat.eq_zero_or_pos d with hd | hd
-  · simp [t, hd]
-  · have : (d : ℝ) ≠ 0 := by positivity
-    simp only [t]
-    field_simp
+  have : (d : ℝ) ≠ 0 := by positivity
+  simp only [t]
+  field_simp
 
 /-- **Short `ε`-biased lists exist**: if `ε ≥ 0` and `2 · 2^|ι| · exp(-ε² d / 2) < 1`, some list
 of `d ≥ 1` bit strings has, at every nonempty set `S`, `|Σⱼ χ_S(sⱼ)| < ε d`; so the uniform
@@ -199,7 +194,7 @@ theorem exp_neg_lt_of_ceil_le {ε : ℝ} (hε : 0 < ε)
         linarith [pow_pos (two_pos : (0 : ℝ) < 2) (Fintype.card ι)]
     _ ≤ exp 2 ^ (Fintype.card ι + 1) := by rw [← pow_succ']; gcongr
     _ ≤ exp (ε ^ 2 * d / 2) := by
-        rw [← Real.exp_nat_mul]
+        rw [← Real.exp_natCast_mul]
         exact exp_le_exp.mpr (by push_cast; linarith)
 
 /-- **Short `ε`-biased lists of size `⌈4 (|ι| + 1) / ε²⌉`**: for `ε > 0` and

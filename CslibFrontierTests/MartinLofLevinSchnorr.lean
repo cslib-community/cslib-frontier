@@ -111,8 +111,35 @@ example :
       mem_prefixCylinderList.mpr fun i => Fin.elim0 i⟩
   have hten := tendsto_reCoverMass Nat.Partrec.Code.zero
   rw [huniv, measure_univ, ENNReal.toReal_one] at hten
-  exact ⟨monotone_reCoverMass _, reCoverMass_nonneg _, reCoverMass_le_one _,
+  refine ⟨monotone_reCoverMass _, reCoverMass_nonneg _, reCoverMass_le_one _,
     reCoverMass_le_coinFlips _, hten⟩
+
+-- Uniform dyadic pair (`reCoverMassNum`, `reCoverMassExp`) is `Primrec₂` and represents
+-- `reCoverMass` exactly on `Code.zero`.
+example :
+    Primrec₂ reCoverMassNum ∧ Primrec₂ reCoverMassExp ∧
+      (∀ e t, reCoverMass e t = (reCoverMassNum e t : ℚ) / 2 ^ reCoverMassExp e t) ∧
+      Tendsto (fun t =>
+          ((reCoverMassNum Nat.Partrec.Code.zero t : ℝ) /
+            ((2 ^ reCoverMassExp Nat.Partrec.Code.zero t : ℕ) : ℝ)))
+        atTop (𝓝 (1 : ℝ)) := by
+  have huniv :
+      (⋃ w ∈ {w : List Bool | (Nat.Partrec.Code.zero.eval (Encodable.encode w)).Dom},
+        prefixCylinderList w) = Set.univ := by
+    ext x
+    simp only [Set.mem_iUnion, Set.mem_ofPred_eq, Set.mem_univ, iff_true]
+    refine ⟨[], Part.dom_iff_mem.mpr ⟨0, by simp [Nat.Partrec.Code.eval, Pure.pure, PFun.pure]⟩,
+      mem_prefixCylinderList.mpr fun i => Fin.elim0 i⟩
+  have hten := tendsto_reCoverMass Nat.Partrec.Code.zero
+  rw [huniv, measure_univ, ENNReal.toReal_one] at hten
+  refine ⟨primrec₂_reCoverMassNum, primrec₂_reCoverMassExp, reCoverMass_eq_div, ?_⟩
+  refine hten.congr fun t => ?_
+  have hdiv : ((reCoverMass Nat.Partrec.Code.zero t : ℚ) : ℝ) =
+      (reCoverMassNum Nat.Partrec.Code.zero t : ℝ) /
+        ((2 ^ reCoverMassExp Nat.Partrec.Code.zero t : ℕ) : ℝ) := by
+    simpa [Rat.cast_div, Rat.cast_pow, Rat.cast_natCast, Rat.cast_ofNat] using
+      congrArg (Rat.cast (K := ℝ)) (reCoverMass_eq_div Nat.Partrec.Code.zero t)
+  exact hdiv
 
 /-! ### Universal Martin-Löf test and full `coinFlips` measure -/
 
@@ -192,7 +219,7 @@ example (x : ℕ → Bool) :
           exact hbool.to_re.of_eq fun _ => by simp
         tsum_lt_top := by
           let u : ({[false]} : Set (List Bool)) := ⟨[false], rfl⟩
-          have hu : ∀ w : ({[false]} : Set (List Bool)), w = u := fun w => Subtype.ext w.2
+          have hu : ∀ w : ({[false]} : Set (List Bool)), w = u := fun w => Subtype.ext w.property
           rw [(hasSum_fintype _).tsum_eq,
             Finset.sum_eq_single u (fun b _ h => absurd (hu b) h)
               (fun h => absurd (Finset.mem_univ u) h)]
@@ -228,13 +255,13 @@ example :
               decide (wn.1 = List.replicate wn.2 false) :=
             Primrec.eq.decide.comp Primrec.fst (hrep.comp Primrec.snd)
           exact ((Primrec.and.comp h1 h2).of_eq fun _ => rfl).to_comp.computablePred
-        refine (ComputablePred.rePred_exists hpred).of_eq fun w => ?_
+        refine (Cslib.ForMathlib.ComputablePred.rePred_exists hpred).of_eq fun w => ?_
         simp
       tsum_lt_top := by
         let emb : {w : List Bool // ∃ n : ℕ, 1 ≤ n ∧ w = List.replicate n false} ↪ ℕ :=
-          ⟨fun w => w.1.length, fun a b h => by
-            obtain ⟨na, _, ha⟩ := a.2
-            obtain ⟨nb, _, hb⟩ := b.2
+          ⟨fun w => w.val.length, fun a b h => by
+            obtain ⟨na, _, ha⟩ := a.property
+            obtain ⟨nb, _, hb⟩ := b.property
             have hlen : na = nb := by simpa [ha, hb] using h
             exact Subtype.ext (by simp [ha, hb, hlen])⟩
         have hcomp :

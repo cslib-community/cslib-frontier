@@ -114,7 +114,7 @@ theorem computableInPolyTime_contractionInput (k W : ℕ) (wt : Rel → List Boo
     (hwt : ∀ w : List Bool, w.length ≤ k →
       ComputableInPolyTime (fun R : Rel => wt R w) encRel encNat) :
     ComputableInPolyTime (contractionInput k W wt) (encCSP encRel encNat)
-      (encPair encNat (encPair encNat ExplicitTensorNetwork.encExplicitNetwork)) :=
+      (encProd encNat (encProd encNat ExplicitTensorNetwork.encExplicitNetwork)) :=
   (unary_to_binary.comp (unary_mul' (const (W + 1)) (unary_mul' (const 3)
     (CSP.computableInPolyTime_length_vars encRel encNat)))).prod
     (computableInPolyTime_cspNetwork encRel k wt hwt)
@@ -174,7 +174,7 @@ theorem count_eq (hW : ∀ R w, w.length ≤ k → wt R w ≤ W) {F : CSP Rel �
       simp only [fallback, List.isEmpty_nil, ↓reduceIte, CSP.partitionFunction, CSP.weight,
         List.map_nil, List.prod_nil, Finset.sum_const, smul_eq_mul, Nat.mul_one, Finset.card_univ]
       have hempty (x : (CSP.vars ([] : CSP Rel ℕ)).toFinset) : False := by
-        simpa [CSP.vars] using x.2
+        simpa [CSP.vars] using x.property
       exact (Fintype.card_eq_one_iff.mpr ⟨fun x => (hempty x).elim,
         fun _ => funext fun x => (hempty x).elim⟩).symm
     | cons _ _ => exact absurd (guard_eq_true_iff.mpr ⟨List.cons_ne_nil _ _, hk⟩) hg

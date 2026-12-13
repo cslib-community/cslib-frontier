@@ -51,13 +51,8 @@ is `Cslib.lpNorm 1 f` by `Cslib.lpNorm_one`, from `CslibFrontier.Foundations.Ana
 subfamily `s` of sets, or with weights `c` that are not Fourier coefficients, use
 `BitString.abs_sum_mul_chi_le s c x : |∑ S ∈ s, c S * chi ℝ S x| ≤ ∑ S ∈ s, |c S|`. The checked
 clients in
-[CslibFrontierTests/BooleanAnalysisUncertaintyPrinciple.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisUncertaintyPrinciple.lean)
-show that the character `chi ℝ {0}` on two bits attains the bound (`1 · 1 = 1`, or `4 · 1 = 2 ^ 2`
-in counts), that the function `1 - [x = 0]`, nonzero at three of the four points with all four
-coefficients nonzero, satisfies it strictly (`3/4 · 4 = 3`), and that the zero function violates
-it. They check that `chi ℝ {0}` attains both Exercise 3.9 bounds (with
-`lpNorm 1 (chi ℝ {0}) = 1` and `|chi ℝ {0} x| = 1` at every input), and bound
-`|2 χ_{0} - 3 χ_{1}|` by `5`, attained where the bits differ.
+[CslibFrontierTests/BooleanAnalysis.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysis.lean)
+show that the character `chi ℝ {0}` on two bits attains the bound (`4 · 1 = 2 ^ 2`).
 
 ## References
 

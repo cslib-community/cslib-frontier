@@ -10,8 +10,10 @@ module
 public import CslibFrontier.Computability.PCP.TwoProverGame.TensorStrategy
 import CslibFrontier.Foundations.Quantum.POVM.Postprocessing
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Entangled parallel repetition
@@ -133,16 +135,13 @@ theorem quantumWinProb_pow_succ_le
     exact ENNReal.ofReal_le_ofReal ((G.pow n).quantumWinProb_le_quantumValue (T q₀))
   rw [quantumWinProb, answersWinProb_eq]
   refine ENNReal.toReal_le_of_le_ofReal (G.pow n).quantumValue_nonneg ?_
-  rw [questions_pow_succ, PMF.bind_bind]
-  simp only [PMF.bind_map, Function.comp_def]
+  simp only [questions_pow_succ, pmf_norm]
   change (G.questions.bind rounds).toOuterMeasure _ ≤ _
   rw [PMF.toOuterMeasure_bind_apply]
-  calc
-    _ ≤ ∑' q₀, G.questions q₀ * ENNReal.ofReal (G.pow n).quantumValue := by
-      refine tsum_le_tsum fun q₀ => mul_le_mul' le_rfl (le_trans ?_ (hbound q₀))
-      rw [PMF.toOuterMeasure_map_apply]
-      exact PMF.toOuterMeasure_mono _ fun _ hz i => hz.1 i.succ
-    _ = _ := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  refine Cslib.Probability.PMF.tsum_mul_le_of_forall_le G.questions fun q₀ =>
+    le_trans ?_ (hbound q₀)
+  rw [PMF.toOuterMeasure_map_apply]
+  exact PMF.toOuterMeasure_mono _ fun _ hz i => hz.1 i.succ
 
 /-- Adding a repetition coordinate cannot increase the entangled value. -/
 theorem quantumValue_pow_succ_le (n : ℕ) :
@@ -176,10 +175,9 @@ private theorem quantumValue_le_of_relabel
     let f := fun z : (X × Y) × A × B => (eX.prodCongr eY z.1, Prod.map eA eB z.2)
     have hrounds : (H.questions.bind fun q => (T.answers q.1 q.2).map (q, ·)) =
         (G.questions.bind fun q => (S.answers q.1 q.2).map (q, ·)).map f := by
-      rw [hq, PMF.bind_map, PMF.map_bind]
-      refine congrArg _ (funext fun ⟨x, y⟩ => ?_)
-      simp only [Function.comp_def, Equiv.prodCongr_apply, Prod.map_apply, hab, PMF.map_comp]
-      rfl
+      simp only [hq, pmf_norm]
+      congr 1 with ⟨x, y⟩ : 1
+      simp only [Equiv.prodCongr_apply, Prod.map_apply, hab, pmf_norm, f]
     have hpreimage : f ⁻¹' {z | H.AcceptsRound z} = {z | G.AcceptsRound z} :=
       Set.ext fun ⟨⟨x, y⟩, a, b⟩ => ha x y a b
     rw [quantumWinProb, quantumWinProb, answersWinProb_eq, answersWinProb_eq, hrounds,
@@ -230,11 +228,9 @@ theorem quantumWinProb_pow_cons {ι' κ' : Type*}
   have hrounds : ((G.pow (n + 1)).questions.bind fun q =>
       ((S.cons T).answers q.1 q.2).map (q, ·)) =
       (firstRound.bind fun z => tailRound.map (z, ·)).map consRound := by
-    simp only [questions_pow_succ, firstRound, tailRound, PMF.bind_bind, PMF.map_bind,
-      PMF.bind_map, Function.comp_def, QuantumStrategy.answers_cons, Fin.cons_zero, Fin.tail_cons,
-      PMF.map_comp]
-    congr 1 with q : 1
-    exact PMF.bind_comm _ _ _
+    simp only [questions_pow_succ, firstRound, tailRound, QuantumStrategy.answers_cons,
+      Fin.cons_zero, Fin.tail_cons, pmf_norm]
+    pmf_swap
   have haccept : consRound ⁻¹' {z | (G.pow (n + 1)).AcceptsRound z} =
       {z | G.AcceptsRound z} ×ˢ {z | (G.pow n).AcceptsRound z} := by
     ext ⟨⟨⟨x, y⟩, a, b⟩, ⟨x', y'⟩, a', b'⟩

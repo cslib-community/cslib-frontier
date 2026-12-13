@@ -85,7 +85,7 @@ theorem acceptCount_allFalseVerifier (a : α) (n : ℕ) : acceptCount allFalseVe
 /-- `allFalseVerifier` is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_allFalseVerifier {enc : α ↪ List Bool} :
-    ComputableInPolyTime allFalseVerifier (encPair enc encBits) encBool := by
+    ComputableInPolyTime allFalseVerifier (encProd enc encBits) encBool := by
   unfold allFalseVerifier
   fun_prop
 
@@ -118,9 +118,9 @@ theorem acceptCount_andVerifier_true (k : α → ℕ) (V : α × List Bool → B
 @[fun_prop]
 theorem computableInPolyTime_andVerifier {enc : α ↪ List Bool} {k : α → ℕ}
     {V₁ V₂ : α × List Bool → Bool} (hk : ComputableInPolyTime k enc encUnary)
-    (hV₁ : ComputableInPolyTime V₁ (encPair enc encBits) encBool)
-    (hV₂ : ComputableInPolyTime V₂ (encPair enc encBits) encBool) :
-    ComputableInPolyTime (andVerifier k V₁ V₂) (encPair enc encBits) encBool := by
+    (hV₁ : ComputableInPolyTime V₁ (encProd enc encBits) encBool)
+    (hV₂ : ComputableInPolyTime V₂ (encProd enc encBits) encBool) :
+    ComputableInPolyTime (andVerifier k V₁ V₂) (encProd enc encBits) encBool := by
   unfold andVerifier
   fun_prop
 
@@ -141,8 +141,8 @@ theorem acceptCount_padVerifier_of_le (k : α → ℕ) (V : α × List Bool → 
 @[fun_prop]
 theorem computableInPolyTime_padVerifier {enc : α ↪ List Bool} {k : α → ℕ}
     {V : α × List Bool → Bool} (hk : ComputableInPolyTime k enc encUnary)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) :
-    ComputableInPolyTime (padVerifier k V) (encPair enc encBits) encBool := by
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
+    ComputableInPolyTime (padVerifier k V) (encProd enc encBits) encBool := by
   unfold padVerifier
   fun_prop
 
@@ -168,9 +168,9 @@ theorem acceptCount_orVerifier (k : α → ℕ) (V₁ V₂ : α × List Bool →
 @[fun_prop]
 theorem computableInPolyTime_orVerifier {enc : α ↪ List Bool} {k : α → ℕ}
     {V₁ V₂ : α × List Bool → Bool} (hk : ComputableInPolyTime k enc encUnary)
-    (hV₁ : ComputableInPolyTime V₁ (encPair enc encBits) encBool)
-    (hV₂ : ComputableInPolyTime V₂ (encPair enc encBits) encBool) :
-    ComputableInPolyTime (orVerifier k V₁ V₂) (encPair enc encBits) encBool := by
+    (hV₁ : ComputableInPolyTime V₁ (encProd enc encBits) encBool)
+    (hV₂ : ComputableInPolyTime V₂ (encProd enc encBits) encBool) :
+    ComputableInPolyTime (orVerifier k V₁ V₂) (encProd enc encBits) encBool := by
   unfold orVerifier
   fun_prop
 
@@ -194,9 +194,9 @@ theorem acceptCount_selectVerifier (V₀ V₁ : α × List Bool → Bool) (a : �
 @[fun_prop]
 theorem computableInPolyTime_selectVerifier {enc : α ↪ List Bool}
     {V₀ V₁ : α × List Bool → Bool}
-    (hV₀ : ComputableInPolyTime V₀ (encPair enc encBits) encBool)
-    (hV₁ : ComputableInPolyTime V₁ (encPair enc encBits) encBool) :
-    ComputableInPolyTime (selectVerifier V₀ V₁) (encPair enc encBits) encBool := by
+    (hV₀ : ComputableInPolyTime V₀ (encProd enc encBits) encBool)
+    (hV₁ : ComputableInPolyTime V₁ (encProd enc encBits) encBool) :
+    ComputableInPolyTime (selectVerifier V₀ V₁) (encProd enc encBits) encBool := by
   unfold selectVerifier
   fun_prop
 
@@ -221,9 +221,9 @@ theorem acceptCount_sumVerifier (k₁ k₂ : α → ℕ) (V₁ V₂ : α × List
 theorem computableInPolyTime_sumVerifier {enc : α ↪ List Bool} {k₁ k₂ : α → ℕ}
     {V₁ V₂ : α × List Bool → Bool} (hk₁ : ComputableInPolyTime k₁ enc encUnary)
     (hk₂ : ComputableInPolyTime k₂ enc encUnary)
-    (hV₁ : ComputableInPolyTime V₁ (encPair enc encBits) encBool)
-    (hV₂ : ComputableInPolyTime V₂ (encPair enc encBits) encBool) :
-    ComputableInPolyTime (sumVerifier k₁ k₂ V₁ V₂) (encPair enc encBits) encBool := by
+    (hV₁ : ComputableInPolyTime V₁ (encProd enc encBits) encBool)
+    (hV₂ : ComputableInPolyTime V₂ (encProd enc encBits) encBool) :
+    ComputableInPolyTime (sumVerifier k₁ k₂ V₁ V₂) (encProd enc encBits) encBool := by
   unfold sumVerifier
   fun_prop
 

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.BinPacking.FirstFit
 public import Mathlib.Algebra.Order.Floor.Semiring
 public import Mathlib.Data.Rat.Floor
+import CslibFrontier.Foundations.Data.List.SumBounds
 
 /-!
 # First Fit uses at most `17/10 * OPT + 4/5` bins
@@ -286,18 +287,6 @@ private theorem big_singletons {C : ℕ} :
     simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.mul_succ]
     omega
 
-/-- Two distinct members of a list that is pairwise related are related one way or the other. -/
-private theorem rel_or_rel {α : Type*} {R : α → α → Prop} :
-    ∀ {l : List α}, l.Pairwise R → ∀ {x y : α}, x ∈ l → y ∈ l → x ≠ y → R x y ∨ R y x
-  | [], _, _, _, hx, _, _ => by simp at hx
-  | a :: l, h, x, y, hx, hy, hne => by
-    rw [List.pairwise_cons] at h
-    rcases List.mem_cons.1 hx with hx | hx <;> rcases List.mem_cons.1 hy with hy | hy
-    · exact absurd (hx.trans hy.symm) hne
-    · exact Or.inl (hx ▸ h.1 y hy)
-    · exact Or.inr (hy ▸ h.1 x hx)
-    · exact rel_or_rel h.2 hx hy hne
-
 /-- The single-item bins: all but at most one hold an item larger than half a bin. -/
 private theorem singletons_cases {C : ℕ} {D : List (List ℕ)} (hDp : D.Pairwise (Later C))
     (hD1 : ∀ b ∈ D, ∃ d, b = [d]) :
@@ -383,12 +372,10 @@ private theorem core_split {C : ℕ} {G D : List (List ℕ)}
       left
       have hchain := chain_to' c0 hc0 A hAc hA hA2
       have hb1 := after_bad (hcB b1 List.mem_cons_self) hs0 (hG2 b1 (by simp))
-      have hB' : B'.length * (10 * C) ≤ (B'.map (W C)).sum := by
-        simpa using List.length_nsmul_le_sum (B'.map (W C)) (10 * C) (by
-          intro w hw
-          obtain ⟨b, hb, rfl⟩ := List.mem_map.1 hw
+      have hB' : B'.length * (10 * C) ≤ (B'.map (W C)).sum :=
+        List.length_mul_le_sum_map fun b hb => by
           have := after_bad (hcB b (List.mem_cons_of_mem _ hb)) hs0 (hG2 b (by simp [hb]))
-          omega)
+          omega
       simp only [List.length_append, List.length_cons, List.map_append, List.map_cons,
         List.sum_append, List.sum_cons]
       rcases hD with ⟨hD, -⟩ | ⟨d, k, hd, hd2, hk, hD, -⟩
@@ -446,7 +433,9 @@ private theorem core {C : ℕ} {bins : List (List ℕ)} (hp : bins.Pairwise (Lat
   · rw [List.mem_filter] at hd hg
     have hg2 : 2 ≤ g.length := by simpa using hg.2
     have hne' : g ≠ [d] := fun h => by simp [h] at hg2
-    rcases rel_or_rel hp hg.1 hd.1 hne' with h | h
+    have : Std.Symm (fun b b' => Later C b b' ∨ Later C b' b) := ⟨fun _ _ h => h.symm⟩
+    have hrel : bins.Pairwise (fun b b' => Later C b b' ∨ Later C b' b) := hp.imp Or.inl
+    rcases hrel.forall hg.1 hd.1 hne' with h | h
     · simpa using h d (by simp)
     · match g, hg2, hle g hg.1, h with
       | c :: c' :: _, _, hgle, h =>
@@ -454,12 +443,6 @@ private theorem core {C : ℕ} {bins : List (List ℕ)} (hp : bins.Pairwise (Lat
         have h2 := h c' (by simp)
         simp only [List.sum_cons, List.sum_nil] at h1 h2 hgle
         omega
-
-/-- A weight summed over the items of bins that hold exactly `l` is its sum over `l`. -/
-private theorem sum_map_eq_of_perm {f : ℕ → ℕ} {l : List ℕ} {F : List (List ℕ)}
-    (h : F.flatten ~ l) : (l.map f).sum = (F.map fun b => (b.map f).sum).sum := by
-  rw [← (h.map f).sum_eq, List.map_flatten, List.sum_flatten, List.map_map]
-  rfl
 
 /-- **First Fit uses at most `17/10 * OPT + 4/5` bins**: against any packing `Q` of the same
 items, `10 * FF ≤ 17 * Q.length + 8`. This is the asymptotic `17/10` bound of
@@ -477,7 +460,7 @@ theorem ten_mul_length_firstFit_le {C : ℕ} {l : List ℕ} {Q : List (List ℕ)
       omega
   have hW := hQ.sum_map_le_mul_length (firstFitWeight C) fun b hb => sum_map_firstFitWeight_le hb
   have hB := hQ.sum_map_le_mul_length (bigInd C) fun b hb => sum_map_bigInd_le hb
-  rw [sum_map_eq_of_perm hF.perm] at hW hB
+  rw [hF.sum_map_eq] at hW hB
   rcases core (pairwise_forall_lt_sum_add_firstFit C l) (fun b hb => ne_nil_of_mem_firstFit hb)
     hF.sum_le with h | h
   · rcases Nat.eq_zero_or_pos C with rfl | hC

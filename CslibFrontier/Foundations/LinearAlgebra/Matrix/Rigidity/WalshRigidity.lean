@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.Hadamard
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.WalshBand
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.WalshCounts
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity
+import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
 
 /-!
 # Finite non-rigidity of Sylvester–Hadamard matrices
@@ -33,7 +33,7 @@ namespace Cslib
 open Finset
 
 /-- Correcting exceptional rows and columns costs at most one rank per exceptional index. -/
-private theorem correct_rows_cols {ι K : Type*} [Fintype ι] [DecidableEq ι] [Field K]
+private theorem correct_rows_cols {ι K : Type*} [Finite ι] [DecidableEq ι] [Field K]
     (H A : Matrix ι ι K) (bad : Finset ι) :
     ∃ B : Matrix ι ι K, B.rank ≤ A.rank + 2 * bad.card ∧
       ∀ x y, B x y = if x ∈ bad ∨ y ∈ bad then H x y else A x y := by
@@ -46,8 +46,8 @@ private theorem correct_rows_cols {ι K : Type*} [Fintype ι] [DecidableEq ι] [
     Matrix.rank_le_card_of_support_subset C.transpose bad <|
       Function.support_subset_iff'.2 fun x hx => funext fun y => ite_eq_right (mt And.right hx)
   refine ⟨A + R + C, ?_, fun x y => ?_⟩
-  · have := Matrix.rank_add_le A R
-    have := Matrix.rank_add_le (A + R) C
+  · have := Cslib.ForMathlib.Matrix.rank_add_le A R
+    have := Cslib.ForMathlib.Matrix.rank_add_le (A + R) C
     omega
   · change A x y + R x y + C x y = _
     by_cases hx : x ∈ bad <;> by_cases hy : y ∈ bad <;> simp [R, C, hx, hy]
@@ -134,9 +134,11 @@ private theorem walshBandRowWitness (K : Type*) [Field K] (n lo hi k t edits : �
 
 
 /-- Pulling back a matrix along an equivalence transports a minimum-edit witness. -/
-private theorem rigidity_submatrix_le {ι κ K : Type*} [Fintype ι] [Fintype κ] [Field K]
+private theorem rigidity_submatrix_le {ι κ K : Type*} [Finite ι] [Finite κ] [Field K]
     (A : Matrix ι ι K) (e : κ ≃ ι) (r : ℕ) : (A.submatrix e e).rigidity r ≤ A.rigidity r := by
   classical
+  have := Fintype.ofFinite ι
+  have := Fintype.ofFinite κ
   obtain ⟨B, hr, hdiff⟩ := A.exists_rigidity_eq r
   refine (Matrix.rigidity_le (B := B.submatrix e e) (by simpa using hr)).trans ?_
   rw [← hdiff, Matrix.diffCount_eq_card_filter, Matrix.diffCount_eq_card_filter]

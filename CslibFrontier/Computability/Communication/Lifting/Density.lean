@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Communication.Lifting.Gadget
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Combinatorics.Janson
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -52,7 +51,7 @@ spread `r ≥ 16 #F (D + 1)`, which still allows gadget size polynomial in `n`.
   BPP*][GoosPitassiWatson2017]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication.Lifting
 
@@ -62,7 +61,7 @@ variable {n m : ℕ}
 
 /-- `X` is `τ`-dense on the coordinates `F`: for every nonempty `I ⊆ F` and every assignment `α`,
 at most a `τ ^ (-#I)` fraction of `X` agrees with `α` on `I`. -/
-def IsDense (τ : ℝ) (F : Finset (Fin n)) (X : Finset (Fin n → Fin m)) : Prop :=
+@[expose] def IsDense (τ : ℝ) (F : Finset (Fin n)) (X : Finset (Fin n → Fin m)) : Prop :=
   ∀ I ⊆ F, I.Nonempty → ∀ α : Fin n → Fin m,
     (#(X.filter fun x => ∀ i ∈ I, x i = α i) : ℝ) * τ ^ #I ≤ #X
 
@@ -134,8 +133,8 @@ private theorem card_filter_subset_image_pointerGraph_mul_pow_le {F : Finset (Fi
   have hXh : #Xh = #X := card_image_of_injOn (pointerGraph_injOn hXfix)
   by_cases hex : ∃ x₀ ∈ X, T ⊆ pointerGraph F x₀
   · obtain ⟨x₀, hx₀, hTx₀⟩ := hex
-    set I : Finset (Fin n) := T.image fun p => p.1.1
-    have hIF : I ⊆ F := forall_mem_image.2 fun p _ => p.1.2
+    set I : Finset (Fin n) := T.image fun p => p.1.val
+    have hIF : I ⊆ F := forall_mem_image.2 fun p _ => p.1.property
     have hIT : #I = #T := by
       refine card_image_of_injOn fun p hp q hq h => ?_
       have hp' := mem_pointerGraph.mp (hTx₀ hp)
@@ -194,8 +193,8 @@ theorem exists_forall_eq_of_isDense {F : Finset (Fin n)} {X : Finset (Fin n → 
   have hspread := card_filter_subset_image_pointerGraph_mul_pow_le hr hXfix hdense
   -- the target patterns
   set βh : Finset (F × Fin m) → F × Fin m → Bool := fun s p =>
-    if h : ∃ x ∈ X, pointerGraph F x = s then β h.choose p.1.1 else false
-  have hβh : ∀ x ∈ X, ∀ p, βh (pointerGraph F x) p = β x p.1.1 := by
+    if h : ∃ x ∈ X, pointerGraph F x = s then β h.choose p.1.val else false
+  have hβh : ∀ x ∈ X, ∀ p, βh (pointerGraph F x) p = β x p.1.val := by
     intro x hx p
     have h : ∃ x' ∈ X, pointerGraph F x' = pointerGraph F x := ⟨x, hx, rfl⟩
     simp only [βh]

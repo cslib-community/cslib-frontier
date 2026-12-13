@@ -11,17 +11,10 @@ public import CslibFrontier.GameTheory.LoadBalancing.Basic
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogDivLogLog
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fin.Basic
-import Mathlib.Data.Finset.Max
-import Mathlib.Data.Nat.Factorial.BigOperators
-import Mathlib.Tactic.FieldSimp
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Pure Nash price of anarchy for selfish load balancing
@@ -115,10 +108,10 @@ private theorem IsIdentical.card_mul_load_sub_le_card_mul_optMakespan
     exact hId.sum_weight_le_card_mul_optMakespan
   linarith
 
-/-- **Identical-machine pure price of anarchy** ([FinnHorowitz1979]; [Vocking2007]):
-every pure Nash equilibrium `A` on `m = |M| ≥ 1` identical machines satisfies
-`makespan A ≤ (2 * m / (m + 1)) * optMakespan` (equivalently `(2 - 2 / (m + 1)) * optMakespan`).
--/
+/-- **Identical-machine pure price of anarchy** ([FinnHorowitz1979]; [Vocking2007], §20.2.1,
+Theorem 20.5, pp. 522–523): every pure Nash equilibrium `A` on `m = |M| ≥ 1` identical machines
+satisfies `makespan A ≤ (2 * m / (m + 1)) * optMakespan` (equivalently
+`(2 - 2 / (m + 1)) * optMakespan`). -/
 theorem IsIdentical.makespan_le_of_isPureNash {G : LoadBalancingGame ι M} (hId : G.IsIdentical)
     {A : ι → M} (hA : G.toCostGame.IsPureNash A) :
     G.makespan A ≤
@@ -130,7 +123,7 @@ theorem IsIdentical.makespan_le_of_isPureNash {G : LoadBalancingGame ι M} (hId 
   set S : Finset ι := univ.filter fun i => A i = jstar
   have hload_S : G.load A jstar = ∑ i ∈ S, G.weight i := by
     rw [G.load_eq_sum_div, hId jstar, div_one]
-  by_cases hcard : #S ≤ 1
+  rcases le_or_gt #S 1 with hcard | hcard
   · rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hcard with h0 | h1
     · rw [← hjstar, hload_S, card_eq_zero.mp h0, sum_empty]
       exact mul_nonneg (by positivity) G.optMakespan_nonneg
@@ -142,9 +135,8 @@ theorem IsIdentical.makespan_le_of_isPureNash {G : LoadBalancingGame ι M} (hId 
   · obtain ⟨i₀, hi₀S, hi₀min⟩ := exists_min_image S G.weight (card_pos.mp (by omega))
     -- Since `#S ≥ 2` and `i₀` has minimum weight on `jstar`, `2 * weight i₀ ≤ load A jstar`.
     have h2w : 2 * G.weight i₀ ≤ G.load A jstar := by
-      have h2S : (2 : ℝ) ≤ #S := Nat.ofNat_le_cast.mpr (by omega)
       rw [hload_S]
-      calc 2 * G.weight i₀ ≤ (#S : ℝ) * G.weight i₀ := by nlinarith [G.weight_nonneg i₀]
+      calc 2 * G.weight i₀ ≤ (#S : ℝ) * G.weight i₀ := by cast_nlinarith [G.weight_nonneg i₀]
         _ = ∑ _i ∈ S, G.weight i₀ := by simp
         _ ≤ ∑ i ∈ S, G.weight i := sum_le_sum fun i hi => hi₀min i hi
     have hbound := hId.card_mul_load_sub_le_card_mul_optMakespan hA (mem_filter.mp hi₀S).2
@@ -264,16 +256,17 @@ theorem optMakespan_finnHorowitzTight (m : ℕ) [NeZero m] :
     rw [Fintype.card_fin, hsum] at hvol
     nlinarith [(Nat.cast_pos.mpr hm_pos : (0 : ℝ) < m)]
 
-/-- **Tightness of the `2m / (m + 1)` pure price of anarchy** ([FinnHorowitz1979]; [Vocking2007]):
-for every `m ≥ 1`, `finnHorowitzTightNE m` attains exact equality. -/
+/-- **Tightness of the `2m / (m + 1)` pure price of anarchy** ([FinnHorowitz1979]; [Vocking2007],
+§20.2.1 & Exercise 20.2, pp. 523, 542): for every `m ≥ 1`, `finnHorowitzTightNE m` attains exact
+equality. -/
 theorem makespan_finnHorowitzTightNE_eq_ratio (m : ℕ) [NeZero m] :
     (finnHorowitzTight m).makespan (finnHorowitzTightNE m) =
       (2 * (m : ℝ) / ((m : ℝ) + 1)) * (finnHorowitzTight m).optMakespan := by
   rw [makespan_finnHorowitzTightNE, optMakespan_finnHorowitzTight]
   field_simp
 
-/-- **Three jobs on two identical machines** ([Vocking2007]): every pure Nash
-equilibrium of `3` jobs on `2` identical machines is makespan-optimal. -/
+/-- **Three jobs on two identical machines** ([Vocking2007], Exercise 20.1, p. 542): every pure
+Nash equilibrium of `3` jobs on `2` identical machines is makespan-optimal. -/
 theorem IsIdentical.makespan_eq_opt_of_three_jobs_two_machines
     {G : LoadBalancingGame (Fin 3) (Fin 2)} (hId : G.IsIdentical) {A : Fin 3 → Fin 2}
     (hA : G.toCostGame.IsPureNash A) :
@@ -350,8 +343,8 @@ theorem IsIdentical.makespan_eq_opt_of_three_jobs_two_machines
       rw [hload_jstar]
       rcases hpig with h | h | h <;> linarith [hpair_le (by assumption) h]
 
-/-- **Small-job pure Nash bound on identical machines** ([Vocking2007]): if
-every job has weight at most `B`, then every pure Nash equilibrium `A` satisfies
+/-- **Small-job pure Nash bound on identical machines** ([Vocking2007], Exercise 20.6(a), p. 542):
+if every job has weight at most `B`, then every pure Nash equilibrium `A` satisfies
 `makespan A ≤ optMakespan + (1 - 1 / |M|) * B`. In particular, if `weight i ≤ α * optMakespan`
 with `0 < α` and `0 < optMakespan`, then `makespan A < (1 + α) * optMakespan`. -/
 theorem IsIdentical.makespan_le_optMakespan_add_of_weight_le {G : LoadBalancingGame ι M}
@@ -376,9 +369,9 @@ section TwoRelatedGoldenRatio
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-/-- **Two uniformly related machines: golden-ratio pure price of anarchy** ([Vocking2007], proved
-here for an arbitrary finite number of jobs): every pure Nash equilibrium
-`A` on `2` uniformly related machines satisfies
+/-- **Two uniformly related machines: golden-ratio pure price of anarchy** ([Vocking2007],
+Exercise 20.3(b), p. 542, proved here for an arbitrary finite number of jobs): every pure Nash
+equilibrium `A` on `2` uniformly related machines satisfies
 `makespan A ≤ ((1 + √5) / 2) * optMakespan`. -/
 theorem makespan_le_goldenRatio_mul_optMakespan (G : LoadBalancingGame ι (Fin 2)) {A : ι → Fin 2}
     (hA : G.toCostGame.IsPureNash A) :
@@ -406,7 +399,7 @@ theorem makespan_le_goldenRatio_mul_optMakespan (G : LoadBalancingGame ι (Fin 2
   have hload_S : s * G.load A jstar = ∑ i ∈ S, G.weight i := G.speed_mul_load A jstar
   have hopt_nn : 0 ≤ G.optMakespan := G.optMakespan_nonneg
   rw [← hjstar]
-  by_cases hcard : #S ≤ 1
+  rcases le_or_gt #S 1 with hcard | hcard
   · rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hcard with h0 | h1
     · have hl0 : G.load A jstar = 0 :=
         (mul_eq_zero.mp (by rw [hload_S, card_eq_zero.mp h0, sum_empty])).resolve_left hs.ne'
@@ -441,9 +434,8 @@ theorem makespan_le_goldenRatio_mul_optMakespan (G : LoadBalancingGame ι (Fin 2
     obtain ⟨i₀, hi₀S, hi₀min⟩ := exists_min_image S G.weight (card_pos.mp (by omega))
     have hAi₀ : A i₀ = jstar := (mem_filter.mp hi₀S).2
     have h2w : 2 * G.weight i₀ ≤ s * G.load A jstar := by
-      have h2S : (2 : ℝ) ≤ #S := Nat.ofNat_le_cast.mpr (by omega)
       rw [hload_S]
-      calc 2 * G.weight i₀ ≤ (#S : ℝ) * G.weight i₀ := by nlinarith [G.weight_nonneg i₀]
+      calc 2 * G.weight i₀ ≤ (#S : ℝ) * G.weight i₀ := by cast_nlinarith [G.weight_nonneg i₀]
         _ = ∑ _i ∈ S, G.weight i₀ := by simp
         _ ≤ ∑ i ∈ S, G.weight i := sum_le_sum fun i hi => hi₀min i hi
     have hNE := (G.isPureNash_iff A).mp hA i₀ jother (hAi₀ ▸ hjne)
@@ -454,8 +446,8 @@ theorem makespan_le_goldenRatio_mul_optMakespan (G : LoadBalancingGame ι (Fin 2
       by_cases hst : 2 * t ≤ s <;> nlinarith [G.load_nonneg A jother]
     nlinarith
 
-/-- **Golden-ratio tightness witness** ([Vocking2007]): two jobs of weights
-`1` and `φ = (1 + √5) / 2` on two machines of speeds `1` and `φ`. -/
+/-- **Golden-ratio tightness witness** ([Vocking2007], Exercise 20.3(a), p. 542): two jobs of
+weights `1` and `φ = (1 + √5) / 2` on two machines of speeds `1` and `φ`. -/
 @[expose] noncomputable def goldenRatioTight : LoadBalancingGame (Fin 2) (Fin 2) where
   weight := ![1, (1 + √5) / 2]
   speed := ![1, (1 + √5) / 2]
@@ -568,8 +560,7 @@ theorem card_speedPrefix_step_of_sum_speed_le (G : LoadBalancingGame ι M) (L : 
   by_cases hne : (P (k + 1)).Nonempty
   · have hsub : P (k + 1) ⊆ P k := fun j hj => (hP k j).mpr fun j' hj' => by
       have := (hP (k + 1) j).mp hj j' hj'
-      push_cast at this
-      linarith
+      cast_linarith
     have hsum := hspeed_sum hne
     obtain ⟨jmin, hjmin, hmin⟩ := exists_min_image (P (k + 1)) G.speed hne
     set smin : ℝ := G.speed jmin
@@ -590,8 +581,7 @@ theorem card_speedPrefix_step_of_sum_speed_le (G : LoadBalancingGame ι M) (L : 
         _ = (#(P k \ P (k + 1)) : ℝ) * smin := by simp
     have hnat : k * #(P (k + 1)) ≤ #(P k \ P (k + 1)) := by
       rw [hsplit_sum] at hsum
-      push_cast at hsum
-      exact_mod_cast (by nlinarith [Nat.cast_nonneg (α := ℝ) k] :
+      exact_mod_cast (by cast_nlinarith :
         (k : ℝ) * (#(P (k + 1)) : ℝ) ≤ (#(P k \ P (k + 1)) : ℝ))
     rw [card_sdiff_of_subset hsub] at hnat
     rw [Nat.succ_mul]
@@ -651,12 +641,12 @@ theorem mem_prefix_of_nash_load_ge (G : LoadBalancingGame ι M) {Aopt : ι → M
   intro j' hj'
   have hdiv : G.weight i / G.speed j' ≤ G.weight i / G.speed (Aopt i) :=
     div_le_div_of_nonneg_left (G.weight_nonneg i) (G.speed_pos (Aopt i)) hj'
-  push_cast at hge
-  linarith [hNE j', hAopt ▸ G.weight_div_speed_le_makespan Aopt i]
+  cast_linarith [hNE j', hAopt ▸ G.weight_div_speed_le_makespan Aopt i]
 
-/-- **Prefix-list inclusion lemma** ([CzumajVocking2002]; [Vocking2007]): if `A` is a
-pure Nash equilibrium and `Aopt` is an optimal assignment, then any job whose `A`-machine has load
-at least `(k + 1) * optMakespan` is assigned by `Aopt` to a machine in `speedPrefix G A k`. -/
+/-- **Prefix-list inclusion lemma** ([CzumajVocking2002]; [Vocking2007], §20.3.1, Lemma 20.8,
+p. 526): if `A` is a pure Nash equilibrium and `Aopt` is an optimal assignment, then any job whose
+`A`-machine has load at least `(k + 1) * optMakespan` is assigned by `Aopt` to a machine in
+`speedPrefix G A k`. -/
 theorem mem_speedPrefix_of_load_ge (G : LoadBalancingGame ι M) {A Aopt : ι → M}
     (hA : G.toCostGame.IsPureNash A) (hAopt : G.makespan Aopt = G.optMakespan)
     {k : ℕ} {i : ι} (hi : ((k + 1 : ℕ) : ℝ) * G.optMakespan ≤ G.load A (A i)) :
@@ -728,14 +718,15 @@ theorem le_log_div_log_log_add_three_mul_of_factorial_le {m : ℕ} (hm : 3 ≤ m
     (hopt : 0 < opt) (hval : 0 ≤ val)
     (hfac : ∀ c : ℕ, ((c + 1 : ℕ) : ℝ) * opt ≤ val → c.factorial ≤ m) :
     val ≤ (4 * Real.log (m : ℝ) / Real.log (Real.log (m : ℝ)) + 3) * opt := by
-  have hlogm_gt1 : 1 < Real.log (m : ℝ) := Real.one_lt_log_of_three_le (by exact_mod_cast hm)
+  have hlogm_gt1 : 1 < Real.log (m : ℝ) :=
+    Cslib.ForMathlib.Real.one_lt_log_of_three_le (by exact_mod_cast hm)
   have hloglog_pos : 0 < Real.log (Real.log (m : ℝ)) := Real.log_pos hlogm_gt1
   have hratio_pos : 0 < 4 * Real.log (m : ℝ) / Real.log (Real.log (m : ℝ)) := by positivity
   by_cases hsmall : val ≤ 2 * opt
   · nlinarith
   · set q : ℕ := ⌊val / opt⌋₊
     have hq_ge2 : 2 ≤ q := (Nat.le_floor_iff (div_nonneg hval hopt.le)).mpr
-      ((le_div_iff₀ hopt).mpr (by push_cast; linarith))
+      ((le_div_iff₀ hopt).mpr (by cast_linarith))
     set c : ℕ := q - 1
     have hge : ((c + 1 : ℕ) : ℝ) * opt ≤ val :=
       Nat.sub_add_cancel (one_le_two.trans hq_ge2) ▸
@@ -754,8 +745,7 @@ theorem le_log_div_log_log_add_three_mul_of_factorial_le {m : ℕ} (hm : 3 ≤ m
       have hr_gt_sqrt : √x < (r : ℝ) := hsqrt_lt.trans_le hge_r
       have hsqrt_gt1 : 1 < √x := Real.sqrt_one ▸ Real.sqrt_lt_sqrt (by norm_num) hlogm_gt1
       have hr_pos : (0 : ℝ) < r := by linarith
-      have hlogr_gt : Real.log x / 2 < Real.log (r : ℝ) :=
-        Real.log_sqrt hx_pos.le ▸ Real.log_lt_log (zero_lt_one.trans hsqrt_gt1) hr_gt_sqrt
+      have hlogr_gt : Real.log x / 2 < Real.log (r : ℝ) := by real_log [hr_gt_sqrt]
       have hmul_gt : x < (r : ℝ) * Real.log (r : ℝ) := by
         have h1 : (2 * x / Real.log x) * (Real.log x / 2) = x := by field_simp [hloglog_pos.ne']
         linarith [mul_le_mul_of_nonneg_right hge_r (half_pos hloglog_pos).le,
@@ -763,14 +753,13 @@ theorem le_log_div_log_log_add_three_mul_of_factorial_le {m : ℕ} (hm : 3 ≤ m
       have hlog_pow : (r : ℝ) * Real.log (r : ℝ) ≤ x :=
         Real.log_pow (r : ℝ) r ▸ Real.log_le_log (pow_pos hr_pos r) (by exact_mod_cast hpow)
       linarith
-    have hq_real : (q : ℝ) ≤ 2 * (r : ℝ) + 2 := by exact_mod_cast (by omega : q ≤ 2 * r + 2)
     have hval_lt : val < ((q : ℝ) + 1) * opt := (div_lt_iff₀ hopt).mp (Nat.lt_floor_add_one _)
     rw [mul_div_assoc] at hr_lt ⊢
-    nlinarith
+    cast_nlinarith [show q ≤ 2 * r + 2 by omega]
 
-/-- **Asymptotic pure PoA for uniformly related machines** ([CzumajVocking2002]; [Vocking2007]):
-for every load-balancing game on `m = |M| ≥ 3` uniformly related machines and every
-pure Nash equilibrium `A`,
+/-- **Asymptotic pure PoA for uniformly related machines** ([CzumajVocking2002]; [Vocking2007],
+§20.3.1, Theorem 20.7, pp. 525–527): for every load-balancing game on `m = |M| ≥ 3` uniformly
+related machines and every pure Nash equilibrium `A`,
 `makespan A ≤ (4 * log m / log (log m) + 3) * optMakespan = O(log m / log log m) * optMakespan`.
 -/
 theorem makespan_le_log_div_log_log_mul_optMakespan (G : LoadBalancingGame ι M)

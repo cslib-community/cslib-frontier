@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.Query.Select.Defs
 public import CslibFrontier.Foundations.Data.List.OrderStatistic
 public import Cslib.Algorithms.Lean.Query.Sort.Merge.Lemmas
+import Mathlib.Tactic.FinCases
 
 /-!
 # Correctness of deterministic selection
@@ -99,49 +100,61 @@ theorem le_countP_of_rel_eval_groupMedian (r : α → α → Prop) [DecidableRel
 @[simp] theorem length_eval_medians (oracle : {ι : Type} → LEQuery α ι → ι) (xs : List α) :
     ((medians xs).eval oracle).length = (xs.length + 4) / 5 := by
   fun_induction medians xs with
-  | case1 => simp -- []
-  | case2 x xs ih =>
-    simp only [FreeM.eval_bind, FreeM.eval_pure, List.length_cons, ih, List.length_drop]
-    omega
+  | case1 a b c d e rest ih =>
+    simp only [FreeM.eval_bind, FreeM.eval_pure, List.length_cons, ih]; omega
+  | case2 x xs hn =>
+    rcases xs with _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, rest⟩⟩⟩⟩ <;>
+      first | exact (hn _ _ _ _ _ rfl).elim | simp
+  | case3 => simp
 
 /-- Every group median is an element of the input, for every oracle. -/
 theorem mem_of_mem_eval_medians (oracle : {ι : Type} → LEQuery α ι → ι) {xs : List α} {m : α}
     (hm : m ∈ (medians xs).eval oracle) : m ∈ xs := by
   fun_induction medians xs with
-  | case1 => simp at hm -- []
-  | case2 x xs ih =>
+  | case1 a b c d e rest ih =>
     simp only [FreeM.eval_bind, FreeM.eval_pure, List.mem_cons] at hm
-    rcases hm with rfl | hm
-    · exact (List.cons_sublist_cons.mpr (List.take_sublist 4 xs)).subset
-        (eval_groupMedian_mem oracle x (xs.take 4))
-    · exact List.mem_cons_of_mem x ((List.drop_sublist 4 xs).subset (ih hm))
+    rcases hm with rfl | h
+    · obtain ⟨i, hi⟩ := eval_medianFive_mem_range oracle ![a, b, c, d, e]
+      rw [← hi]
+      fin_cases i <;> simp
+    · exact List.mem_append_right [a, b, c, d, e] (ih h)
+  | case2 x xs _ =>
+    simp only [FreeM.eval_bind, FreeM.eval_pure, List.mem_singleton] at hm
+    exact hm ▸ eval_groupMedian_mem oracle x xs
+  | case3 => simp at hm
 
-/-- Each group median satisfying `P` contributes `3` elements of its group satisfying `P`, up to
-the partial last group. -/
-private theorem three_mul_countP_eval_medians_le (oracle : {ι : Type} → LEQuery α ι → ι)
+/-- Each full group whose median satisfies `P` contributes three elements satisfying `P`.
+The last partial group can fall short by two. -/
+private theorem three_mul_countP_eval_medians_le (r : α → α → Prop) [DecidableRel r] [Std.Total r]
+    [IsTrans α r] (oracle : {ι : Type} → LEQuery α ι → ι)
+    (horacle : ∀ a b, oracle (.le a b) = decide (r a b))
     (P : α → Prop) [DecidablePred P]
     (hgroup : ∀ x xs, P ((groupMedian x xs).eval oracle) →
       (xs.length + 2) / 2 ≤ (x :: xs).countP (fun y => P y))
     (xs : List α) :
     3 * ((medians xs).eval oracle).countP (fun y => P y) ≤ xs.countP (fun y => P y) + 2 := by
   fun_induction medians xs with
-  | case1 => simp -- []
-  | case2 x xs ih =>
-    simp only [FreeM.eval_bind, FreeM.eval_pure]
-    have hsplit : (x :: xs).countP (fun y => P y) =
-        (x :: xs.take 4).countP (fun y => P y) + (xs.drop 4).countP (fun y => P y) := by
-      conv_lhs => rw [← List.take_append_drop 4 xs]
-      rw [← List.cons_append, List.countP_append]
-    rw [List.countP_cons (l := (medians (xs.drop 4)).eval oracle), hsplit]
-    have hg := hgroup x (xs.take 4)
-    rw [List.length_take] at hg
-    -- the last group may be partial, but then no medians follow it
-    have hms := ((medians (xs.drop 4)).eval oracle).countP_le_length (p := fun y => P y)
-    rw [length_eval_medians, List.length_drop] at hms
-    by_cases hP : P ((groupMedian x (xs.take 4)).eval oracle)
-    · have := hg hP
-      simp only [hP, decide_true, ↓reduceIte]; omega
-    · simp only [hP, decide_false, Bool.false_eq_true, ↓reduceIte]; omega
+  | case1 a b c d e rest ih =>
+    have he : (medianFive ![a, b, c, d, e]).eval oracle =
+        (groupMedian a [b, c, d, e]).eval oracle := by
+      simp [eval_medianFive r oracle horacle]
+    simp only [FreeM.eval_bind, FreeM.eval_pure, he]
+    change 3 * (_ :: _).countP _ ≤ ([a, b, c, d, e] ++ rest).countP _ + 2
+    rw [List.countP_append, List.countP_cons]
+    by_cases h : P ((groupMedian a [b, c, d, e]).eval oracle)
+    · have bound : 3 ≤ [a, b, c, d, e].countP (fun y => decide (P y)) := by
+        simpa only [List.length_cons, List.length_nil, Nat.reduceAdd, Nat.reduceDiv] using
+          hgroup a [b, c, d, e] h
+      simp only [h, decide_true, ↓reduceIte]; omega
+    · simp only [h, decide_false, Bool.false_eq_true, ↓reduceIte]; omega
+  | case2 x xs _ =>
+    simp only [FreeM.eval_bind, FreeM.eval_pure, List.countP_cons, List.countP_nil]
+    by_cases h : P ((groupMedian x xs).eval oracle)
+    · have hg := hgroup x xs h
+      simp only [List.countP_cons] at hg
+      simp only [h, decide_true, ↓reduceIte]; omega
+    · simp only [h, decide_false, Bool.false_eq_true, ↓reduceIte]; omega
+  | case3 => simp
 
 /-- Each group median at or above `p` contributes three elements of its group at or above `p`:
 `3 * #{medians ≥ p} ≤ #{xs ≥ p} + 2`. -/
@@ -149,7 +162,7 @@ theorem three_mul_countP_eval_medians_rel_le (r : α → α → Prop) [Decidable
     [IsTrans α r] (oracle : {ι : Type} → LEQuery α ι → ι)
     (horacle : ∀ a b, oracle (.le a b) = decide (r a b)) (p : α) (xs : List α) :
     3 * ((medians xs).eval oracle).countP (fun y => r p y) ≤ xs.countP (fun y => r p y) + 2 :=
-  three_mul_countP_eval_medians_le oracle (fun y => r p y)
+  three_mul_countP_eval_medians_le r oracle horacle (fun y => r p y)
     (fun x xs => (le_countP_of_rel_eval_groupMedian r oracle horacle x xs p).1) xs
 
 /-- Each group median at or below `p` contributes three elements of its group at or below `p`:
@@ -158,7 +171,7 @@ theorem three_mul_countP_eval_medians_rel_le' (r : α → α → Prop) [Decidabl
     [IsTrans α r] (oracle : {ι : Type} → LEQuery α ι → ι)
     (horacle : ∀ a b, oracle (.le a b) = decide (r a b)) (p : α) (xs : List α) :
     3 * ((medians xs).eval oracle).countP (fun y => r y p) ≤ xs.countP (fun y => r y p) + 2 :=
-  three_mul_countP_eval_medians_le oracle (fun y => r y p)
+  three_mul_countP_eval_medians_le r oracle horacle (fun y => r y p)
     (fun x xs => (le_countP_of_rel_eval_groupMedian r oracle horacle x xs p).2) xs
 
 /-- The three-way partition, as filters by the oracle's answers. -/
@@ -258,16 +271,14 @@ private theorem eval_select_of_lt (oracle : {ι : Type} → LEQuery α ι → ι
   rw [dite_eq_left hL, dite_eq_left hG]
   split_ifs <;> rfl
 
-/-- The correctness invariant of `select`, by strong induction on the length of the list. -/
+/-- The correctness invariant of `select`, by induction on the length of the list. -/
 private theorem select_correct (r : α → α → Prop) [DecidableRel r] [Std.Total r] [IsTrans α r]
     (oracle : {ι : Type} → LEQuery α ι → ι) (horacle : ∀ a b, oracle (.le a b) = decide (r a b))
-    (n : ℕ) : ∀ (k : ℕ) (xs : List α), xs.length = n →
-      (k < xs.length → ∃ y, (select k xs).eval oracle = some y ∧ xs.IsOrderStatistic r k y) ∧
-      (xs.length ≤ k → (select k xs).eval oracle = none) := by
-  induction n using Nat.strong_induction_on with
-  | _ n ih =>
-  intro k xs hn
-  subst hn
+    (k : ℕ) (xs : List α) :
+    (k < xs.length → ∃ y, (select k xs).eval oracle = some y ∧ xs.IsOrderStatistic r k y) ∧
+    (xs.length ≤ k → (select k xs).eval oracle = none) := by
+  induction xs using (measure (List.length : List α → ℕ)).wf.induction generalizing k with
+  | h xs ih =>
   by_cases hsmall : xs.length ≤ selectCutoff
   · rw [eval_select_of_le oracle k hsmall]
     have hperm := mergeSort_perm oracle xs
@@ -280,10 +291,10 @@ private theorem select_correct (r : α → α → Prop) [DecidableRel r] [Std.To
         List.isOrderStatistic_getElem_of_perm hperm hsorted hk'⟩
     · rwa [List.getElem?_eq_none_iff, hperm.length_eq]
   -- The pivot is an order statistic of the medians, by induction.
-  have hMlen : ((medians xs).eval oracle).length = (xs.length + 4) / 5 :=
-    length_eval_medians oracle xs
-  obtain ⟨p, hp, hpos⟩ := (ih _ (by simp only [selectCutoff] at hsmall; omega)
-    ((((medians xs).eval oracle).length - 1) / 2) ((medians xs).eval oracle) rfl).1
+  let ms := (medians xs).eval oracle
+  have hMlen : ms.length = (xs.length + 4) / 5 := length_eval_medians oracle xs
+  have hMlt : ms.length < xs.length := by simp only [selectCutoff] at hsmall; omega
+  obtain ⟨p, hp, hpos⟩ := (ih ms hMlt ((ms.length - 1) / 2)).1
     (by simp only [selectCutoff] at hsmall; omega)
   rw [hMlen] at hpos
   have hL := length_filter_lt_le_selectSideBound r oracle horacle hpos
@@ -313,7 +324,7 @@ private theorem select_correct (r : α → α → Prop) [DecidableRel r] [Std.To
   split_ifs with hkL hkE
   · -- Rank `k` lies strictly below the pivot.
     refine ⟨fun _ => ?_, fun hk => by omega⟩
-    obtain ⟨y, hy, hyos⟩ := (ih _ hLlt k L rfl).1 hkL
+    obtain ⟨y, hy, hyos⟩ := (ih L hLlt k).1 hkL
     refine ⟨y, hy, hyos.of_filter fun x _ hyx hpx => hyx ?_⟩
     have hpy : ¬ r p y := of_decide_eq_true (List.mem_filter.mp hyos.mem).2
     exact _root_.trans ((Std.Total.total y p).resolve_right hpy) hpx
@@ -321,7 +332,7 @@ private theorem select_correct (r : α → α → Prop) [DecidableRel r] [Std.To
     exact ⟨fun _ => ⟨p, rfl, mem_of_mem_eval_medians oracle hpos.mem, by omega, by omega⟩,
       fun hk => by omega⟩
   · -- Rank `k` lies strictly above the pivot.
-    obtain ⟨h1, h2⟩ := ih _ hGlt (k - L.length - E.length) G rfl
+    obtain ⟨h1, h2⟩ := ih G hGlt (k - L.length - E.length)
     refine ⟨fun hk => ?_, fun hk => h2 (by omega)⟩
     obtain ⟨y, hy, hyos⟩ := h1 (by omega)
     refine ⟨y, hy, ?_⟩
@@ -336,14 +347,14 @@ theorem select_isOrderStatistic (r : α → α → Prop) [DecidableRel r] [Std.T
     (oracle : {ι : Type} → LEQuery α ι → ι) (horacle : ∀ a b, oracle (.le a b) = decide (r a b))
     {k : ℕ} {xs : List α} (hk : k < xs.length) :
     ∃ y, (select k xs).eval oracle = some y ∧ xs.IsOrderStatistic r k y :=
-  (select_correct r oracle horacle xs.length k xs rfl).1 hk
+  (select_correct r oracle horacle k xs).1 hk
 
 /-- Against an oracle implementing a total preorder, `select k xs` returns `none` when
 `xs.length ≤ k`. -/
 theorem eval_select_eq_none (r : α → α → Prop) [DecidableRel r] [Std.Total r] [IsTrans α r]
     (oracle : {ι : Type} → LEQuery α ι → ι) (horacle : ∀ a b, oracle (.le a b) = decide (r a b))
     {k : ℕ} {xs : List α} (hk : xs.length ≤ k) : (select k xs).eval oracle = none :=
-  (select_correct r oracle horacle xs.length k xs rfl).2 hk
+  (select_correct r oracle horacle k xs).2 hk
 
 /-- **Correctness of selection in a linear order.** Against the oracle answering `a ≤ b`,
 `select k xs` returns the `k`-th entry of `xs.mergeSort`, or `none` when `xs.length ≤ k`. -/

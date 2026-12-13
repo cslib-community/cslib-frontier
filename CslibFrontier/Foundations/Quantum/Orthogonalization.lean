@@ -7,11 +7,12 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Quantum.Algebra.Orthogonalization
+public import CslibFrontier.Foundations.Quantum.Algebra.Consistency
 public import CslibFrontier.Foundations.Quantum.Algebra.FamApprox
 public import CslibFrontier.Foundations.Quantum.Algebra.CharacterFamily
 import CslibFrontier.Foundations.Algebra.BigOperators.Selection
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Polar
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 
 /-!
 # Orthogonalization of measurements
@@ -59,7 +60,7 @@ The proof follows §3 of the paper, with its two lemmas made explicit in finite 
 * [M. de la Salle, *Orthogonalization of positive operator valued measures*][delaSalle2022]
 -/
 
-@[expose] public section
+public section
 
 open Matrix Finset
 open scoped MatrixOrder ComplexOrder BigOperators
@@ -76,12 +77,8 @@ variable {U : Matrix ι ι ℂ}
 
 private theorem conjDiag_mul (hU : Uᴴ * U = 1) (f g : ι → ℝ) :
     conjDiag U f * conjDiag U g = conjDiag U (f * g) := by
-  simp only [conjDiag, Matrix.mul_assoc]
-  rw [← Matrix.mul_assoc Uᴴ U, hU, Matrix.one_mul, ← Matrix.mul_assoc (diagonal _),
-    diagonal_mul_diagonal]
-  congr 3
-  ext k
-  simp
+  rw [conjDiag, conjDiag, isometry_mul_conjTranspose_mul hU, diagonal_mul_diagonal]
+  exact congrArg (fun d => U * diagonal d * Uᴴ) (funext fun k => (Complex.ofReal_mul _ _).symm)
 
 private theorem conjDiag_sub (f g : ι → ℝ) : conjDiag U (f - g) = conjDiag U f - conjDiag U g := by
   simp only [conjDiag, ← Matrix.mul_sub, ← Matrix.sub_mul, diagonal_sub]
@@ -109,25 +106,6 @@ private theorem conjDiag_eq_sum (f : ι → ℝ) :
       simp [Matrix.sum_apply, Pi.single_apply, apply_ite]
     · simp [Matrix.sum_apply, hij]
   simp only [conjDiag, this, Matrix.mul_sum, Matrix.sum_mul, Matrix.mul_smul, Matrix.smul_mul]
-
-private theorem trace_conjDiag (hU : Uᴴ * U = 1) (f : ι → ℝ) :
-    (conjDiag U f).trace = ∑ k, (f k : ℂ) := by
-  rw [conjDiag, trace_mul_comm, ← Matrix.mul_assoc, hU, Matrix.one_mul, trace_diagonal]
-
-
-/-- A real-diagonal matrix bounded by `1` has diagonal entries at most `1`. -/
-private theorem le_one_of_conjDiag_le_one (hU : Uᴴ * U = 1) {f : ι → ℝ}
-    (h : conjDiag U f ≤ 1) (k : ι) : f k ≤ 1 := by
-  have hd := (Matrix.le_iff.mp h).conjTranspose_mul_mul_same U
-  have e : Uᴴ * (1 - conjDiag U f) * U = 1 - diagonal (fun k => (f k : ℂ)) := by
-    simp only [conjDiag, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, hU, ← Matrix.mul_assoc,
-      Matrix.one_mul]
-    rw [Matrix.mul_assoc, hU, Matrix.mul_one]
-  rw [e] at hd
-  have := hd.diag_nonneg (i := k)
-  rw [Matrix.sub_apply, one_apply_eq, diagonal_apply_eq] at this
-  have h' : ((1 - f k : ℝ) : ℂ) ≥ 0 := by push_cast; exact this
-  linarith [Complex.zero_le_real.mp h']
 
 private theorem conjDiag_apply (f : ι → ℝ) (j j' : ι) :
     conjDiag U f j j' = ∑ k, U j k * (f k : ℂ) * star (U j' k) := by
@@ -161,16 +139,15 @@ theorem exists_isProjective_sum_norm_sub_sq_le (φ : AlgState (Matrix ι ι ℂ)
   have hU1 : ∀ a, (U a)ᴴ * U a = 1 := fun a => by
     rw [← star_eq_conjTranspose]; exact Unitary.coe_star_mul_self _
   set lam : α → ι → ℝ := fun a => (hpsd a).1.eigenvalues
-  have hM : ∀ a, M.effect a = conjDiag (U a) (lam a) := fun a => by
-    conv_lhs => rw [(hpsd a).1.spectral_theorem]
-    simp [conjDiag, U, lam, Unitary.conjStarAlgAut_apply, star_eq_conjTranspose, Function.comp_def]
+  have hM : ∀ a, M.effect a = conjDiag (U a) (lam a) := fun a => (hpsd a).1.spectral_theorem
   have hl0 : ∀ a k, 0 ≤ lam a k := fun a => (hpsd a).eigenvalues_nonneg
   have hl1 : ∀ a k, lam a k ≤ 1 := fun a =>
-    le_one_of_conjDiag_le_one (hU1 a) (hM a ▸ M.effect_le_one a)
+    (hpsd a).1.le_smul_one_iff_eigenvalues_le.mp (by simpa only [one_smul] using M.effect_le_one a)
   -- The eigenvalues of all effects sum to the dimension.
   have hsum : ∑ p : α × ι, lam p.1 p.2 = Fintype.card ι := by
     have h := congrArg (fun A : Matrix ι ι ℂ => A.trace) M.sum_effect
-    simp only [trace_sum, hM, trace_conjDiag (hU1 _), trace_one] at h
+    simp only [trace_sum, hM, conjDiag, trace_isometry_mul_conjTranspose (hU1 _), trace_diagonal,
+      trace_one] at h
     rw [Fintype.sum_prod_type]
     exact_mod_cast h
   -- Select the `|ι|` largest weights.
@@ -201,23 +178,27 @@ theorem exists_isProjective_sum_norm_sub_sq_le (φ : AlgState (Matrix ι ι ℂ)
     rw [e1, e2]
     exact hSw
   -- The square matrix `y` with rows `√λ_{a,k} e_{a,k}ᴴ` over the selection.
-  let y : Matrix S ι ℂ := Matrix.of fun s j => (√(lam s.1.1 s.1.2) : ℂ) * star (U s.1.1 j s.1.2)
-  have hyT : ∀ t : α → ℝ, yᴴ * diagonal (fun s : S => (t s.1.1 : ℂ)) * y =
+  let y : Matrix S ι ℂ :=
+    Matrix.of fun s j => (√(lam s.val.1 s.val.2) : ℂ) * star (U s.val.1 j s.val.2)
+  have hyT : ∀ t : α → ℝ, yᴴ * diagonal (fun s : S => (t s.val.1 : ℂ)) * y =
       ∑ a, (t a : ℂ) • (q a * M.effect a) := fun t => by
     ext j j'
     simp only [Matrix.mul_apply, conjTranspose_apply, diagonal_apply, y, Matrix.of_apply,
       Matrix.sum_apply, Matrix.smul_apply, hqM, conjDiag_apply, smul_eq_mul, mul_sum]
-    have hsq : ∀ s : S, star ((√(lam s.1.1 s.1.2) : ℂ) * star (U s.1.1 j s.1.2)) *
-        (√(lam s.1.1 s.1.2) : ℂ) = (lam s.1.1 s.1.2 : ℂ) * U s.1.1 j s.1.2 := fun s => by
-      have e : (√(lam s.1.1 s.1.2) : ℂ) * (√(lam s.1.1 s.1.2) : ℂ) = lam s.1.1 s.1.2 := by
+    have hsq : ∀ s : S, star ((√(lam s.val.1 s.val.2) : ℂ) * star (U s.val.1 j s.val.2)) *
+        (√(lam s.val.1 s.val.2) : ℂ) =
+          (lam s.val.1 s.val.2 : ℂ) * U s.val.1 j s.val.2 := fun s => by
+      have e :
+          (√(lam s.val.1 s.val.2) : ℂ) * (√(lam s.val.1 s.val.2) : ℂ) = lam s.val.1 s.val.2 := by
         rw [← Complex.ofReal_mul, Real.mul_self_sqrt (hl0 _ _)]
       rw [star_mul', star_star, Complex.star_def, Complex.conj_ofReal]
-      linear_combination (U s.1.1 j s.1.2) * e
+      linear_combination (U s.val.1 j s.val.2) * e
     simp only [mul_ite, mul_zero, sum_ite_eq', mem_univ, ite_true]
     let F : α × ι → ℂ := fun p =>
       (t p.1 : ℂ) * ((lam p.1 p.2 : ℂ) * U p.1 j p.2) * star (U p.1 j' p.2)
-    have hl : ∀ x : S, star ((√(lam x.1.1 x.1.2) : ℂ) * star (U x.1.1 j x.1.2)) * (t x.1.1 : ℂ) *
-        ((√(lam x.1.1 x.1.2) : ℂ) * star (U x.1.1 j' x.1.2)) = F x.1 := fun x => by
+    have hl : ∀ x : S,
+        star ((√(lam x.val.1 x.val.2) : ℂ) * star (U x.val.1 j x.val.2)) * (t x.val.1 : ℂ) *
+        ((√(lam x.val.1 x.val.2) : ℂ) * star (U x.val.1 j' x.val.2)) = F x.val := fun x => by
       simp only [F]
       rw [← hsq x]
       ring
@@ -230,7 +211,7 @@ theorem exists_isProjective_sum_norm_sub_sq_le (φ : AlgState (Matrix ι ι ℂ)
     simpa [show diagonal (fun _ : S => (1 : ℂ)) = 1 from rfl] using hyT 1
   -- Indicator of the outcome `a` on the selection.
   let T : α → Matrix S S ℂ := fun a =>
-    diagonal fun s : S => (((fun a' : α => if a' = a then (1 : ℝ) else 0) s.1.1 : ℝ) : ℂ)
+    diagonal fun s : S => (((fun a' : α => if a' = a then (1 : ℝ) else 0) s.val.1 : ℝ) : ℂ)
   have hyTa : ∀ a, yᴴ * T a * y = q a * M.effect a := fun a => by
     simpa using hyT (fun a' => if a' = a then (1 : ℝ) else 0)
   have hTT : ∀ a, T a * T a = T a := fun a => by

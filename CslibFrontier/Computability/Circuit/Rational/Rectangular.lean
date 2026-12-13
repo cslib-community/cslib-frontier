@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Rational.SmallExpansion
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Rectangular kernels of block evaluations
@@ -85,7 +86,7 @@ lemma no_shrunk_subspace {w q e : ℕ} (he : 0 < e)
     (hVW : ∀ i, V.map (A i).mulVecLin ≤ W) : finrank F V ≤ finrank F W := by
   let g : (Fin e → V) →ₗ[F] (Fin e → W) :=
     { toFun := fun v β => ⟨∑ i, ∑ δ, X i β δ • (A i).mulVec (v δ),
-        W.sum_mem fun i _ => W.sum_mem fun δ _ => W.smul_mem _ (hVW i ⟨v δ, (v δ).2, rfl⟩)⟩
+        W.sum_mem fun i _ => W.sum_mem fun δ _ => W.smul_mem _ (hVW i ⟨v δ, (v δ).property, rfl⟩)⟩
       map_add' := fun v u => funext fun β => Subtype.ext <| by
         simp only [Submodule.coe_add, Pi.add_apply, Matrix.mulVec_add, smul_add,
           Finset.sum_add_distrib]
@@ -127,7 +128,7 @@ private lemma rank_coefficientMatrix {q k : ℕ} (f : Fin q → P)
   have hh := congrArg (Submodule.map b.equivFun.toLinearMap) (span_component_top f)
   rw [Submodule.map_span, ← Set.range_comp, Submodule.map_top,
     LinearMap.range_eq_top.mpr b.equivFun.surjective] at hh
-  rw [Matrix.rank_eq_finrank_span_row]
+  rw [← Matrix.finrank_span_range_row]
   change finrank F (Submodule.span F (Set.range (b.equivFun.toLinearMap ∘ component f))) = k
   rw [hh]
   simp
@@ -174,7 +175,7 @@ private lemma rank_concat_lt {w q k : ℕ}
   have hle : Submodule.span F (Set.range (concatMatrix A (coefficientMatrix f b)).row) ≤ H.ker :=
     Submodule.span_le.mpr fun _ ⟨α, h⟩ => h ▸ concat_row_relation A T f b hker α
   have hr := Submodule.finrank_mono hle
-  rw [← Matrix.rank_eq_finrank_span_row] at hr
+  rw [Matrix.finrank_span_range_row] at hr
   have hd := H.finrank_range_add_finrank_ker
   simp only [Module.finrank_pi, Fintype.card_prod, Fintype.card_fin] at hd
   have hw' : (w - 1) * k + k = w * k := by rw [← Nat.add_one_mul, Nat.sub_add_cancel hw]
@@ -218,7 +219,7 @@ theorem kernel_impossible {w q k e : ℕ} (hw : 1 ≤ w) (he : 0 < e)
     (Submodule.span F (Set.range (coefficientMatrix f b).col))
     (Submodule.span F (Set.range (concatMatrix A (coefficientMatrix f b)).col))
     (coefficient_image_le_concat A (coefficientMatrix f b))
-  rw [← Matrix.rank_eq_finrank_span_cols, ← Matrix.rank_eq_finrank_span_cols,
+  rw [Matrix.finrank_span_range_col, Matrix.finrank_span_range_col,
     rank_coefficientMatrix f b] at hd
   exact absurd (rank_concat_lt A T f b hker hex hw) (by omega)
 
@@ -232,16 +233,9 @@ private lemma blockMatrix_mulVec {w q e : ℕ} (A : Fin w → Matrix (Fin q) (Fi
     (α : Fin q) (β : Fin e) :
     (blockMatrix A X).mulVec (fun j => v j.2 j.1) (α, β) = blockEval A X v β α := by
   classical
-  simp only [blockMatrix, Matrix.mulVec, dotProduct, Matrix.sum_apply,
-    Matrix.kronecker_apply, Finset.sum_mul, Fintype.sum_prod_type,
-    blockEval, LinearMap.coe_mk, AddHom.coe_mk, Finset.sum_apply,
+  sum_ring [blockMatrix, Matrix.mulVec, dotProduct, Matrix.sum_apply, Matrix.kronecker_apply,
+    Fintype.sum_prod_type, blockEval, LinearMap.coe_mk, AddHom.coe_mk, Finset.sum_apply,
     Pi.smul_apply, smul_eq_mul]
-  simp_rw [Finset.mul_sum]
-  rw [Finset.sum_comm]
-  conv_lhs => arg 2; ext δ; rw [Finset.sum_comm]
-  rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-    Finset.sum_congr rfl fun _ _ => by ring
 
 /-- If `blockMatrix A X` is a unit, then `blockEval A X` is injective. -/
 lemma blockEval_injective_of_isUnit {w q e : ℕ}

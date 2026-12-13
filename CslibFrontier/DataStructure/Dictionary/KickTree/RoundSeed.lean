@@ -25,6 +25,7 @@ import CslibFrontier.Probability.StatisticalDistance.Coupling
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 public import CslibFrontier.Tactic.WramOmega.Init
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.WramOmega
 
@@ -150,7 +151,7 @@ theorem dens_not_injOn_caseAQuot_le {ι₀ : Type*} [Fintype ι₀] [Nonempty ι
     (hma : m ≤ a) {h₀ : ι₀ → Fin (2 ^ m) → Fin (2 ^ (a - m))}
     (S : Finset (Fin (2 ^ a)))
     (hh₀ : IsPairwiseIndependentHash
-      (fun s₀ (x : S.image fun u => (bitDomainEquiv hma u).1) => h₀ s₀ x.1)) :
+      (fun s₀ (x : S.image fun u => (bitDomainEquiv hma u).1) => h₀ s₀ x.val)) :
     (dens {s₀ : ι₀ | ¬ Set.InjOn (caseAQuot hma (h₀ s₀)) (S : Set (Fin (2 ^ a)))} : ℝ) ≤
       ((#S * (#S - 1) : ℕ) : ℝ) / (2 * (2 ^ (a - m) : ℝ)) := by
   classical
@@ -167,7 +168,7 @@ theorem dens_not_injOn_caseAQuot_le {ι₀ : Type*} [Fintype ι₀] [Nonempty ι
   have hd := dens_not_injOn_feistelHead_le hh₀ S_pair
   have hiff (s₀ : ι₀) :
       Set.InjOn (caseAQuot hma (h₀ s₀)) (S : Set (Fin (2 ^ a))) ↔
-        Set.InjOn (feistelHead (fun x : S_L => h₀ s₀ x.1)) (S_pair : Set _) := by
+        Set.InjOn (feistelHead (fun x : S_L => h₀ s₀ x.val)) (S_pair : Set _) := by
     constructor
     · intro h p₁ hp₁ p₂ hp₂ heq
       rcases mem_map.mp hp₁ with ⟨⟨u₁, hu₁⟩, _, rfl⟩
@@ -183,17 +184,17 @@ theorem isKWiseIndependentHash_caseABucketAux_of_comp {ι₁ : Type*} [Fintype �
     {a m b_aux κ : ℕ} (hma : m ≤ a) {g₀ : Fin (2 ^ m) → Fin (2 ^ (a - m))}
     {S : Finset (Fin (2 ^ a))}
     {h₁₂ : ι₁ → Fin (2 ^ (a - m)) → Fin (2 ^ (m + b_aux))}
-    (hcomp : IsKWiseIndependentHash κ (fun s₁ (u : S) => h₁₂ s₁ (caseAQuot hma g₀ u.1))) :
-    IsKWiseIndependentHash κ (fun s₁ (u : S) => caseABucketAux hma g₀ (h₁₂ s₁) u.1) := by
+    (hcomp : IsKWiseIndependentHash κ (fun s₁ (u : S) => h₁₂ s₁ (caseAQuot hma g₀ u.val))) :
+    IsKWiseIndependentHash κ (fun s₁ (u : S) => caseABucketAux hma g₀ (h₁₂ s₁) u.val) := by
   classical
   refine ⟨fun {I} hI vals => ?_⟩
   let vals' : I → Fin (2 ^ (m + b_aux)) := fun u =>
     (splitBucketAuxEquiv m b_aux).symm
-      ((bitDomainEquiv hma u.1.1).1 ^^^ (vals u).1, (vals u).2)
+      ((bitDomainEquiv hma u.val.val).1 ^^^ (vals u).1, (vals u).2)
   have hfilt : (univ.filter fun s₁ : ι₁ =>
-      I.restrict (fun u : S => caseABucketAux hma g₀ (h₁₂ s₁) u.1) = vals) =
+      I.restrict (fun u : S => caseABucketAux hma g₀ (h₁₂ s₁) u.val) = vals) =
       (univ.filter fun s₁ : ι₁ =>
-        I.restrict (fun u : S => h₁₂ s₁ (caseAQuot hma g₀ u.1)) = vals') := by
+        I.restrict (fun u : S => h₁₂ s₁ (caseAQuot hma g₀ u.val)) = vals') := by
     ext s₁
     simp only [mem_filter, mem_univ, true_and, funext_iff, restrict, caseABucketAux,
       caseAEquiv_apply]
@@ -215,11 +216,11 @@ theorem isKWiseIndependentHash_caseABucketAux_of_injOn {ι₁ : Type*} [Fintype 
     {a m b_aux κ : ℕ} (hma : m ≤ a) {g₀ : Fin (2 ^ m) → Fin (2 ^ (a - m))}
     {S : Finset (Fin (2 ^ a))} (hinj : Set.InjOn (caseAQuot hma g₀) (S : Set (Fin (2 ^ a))))
     {h₁₂ : ι₁ → Fin (2 ^ (a - m)) → Fin (2 ^ (m + b_aux))}
-    (hh₁₂ : IsKWiseIndependentHash κ (fun s₁ (q : S.image (caseAQuot hma g₀)) => h₁₂ s₁ q.1)) :
-    IsKWiseIndependentHash κ (fun s₁ (u : S) => caseABucketAux hma g₀ (h₁₂ s₁) u.1) :=
+    (hh₁₂ : IsKWiseIndependentHash κ (fun s₁ (q : S.image (caseAQuot hma g₀)) => h₁₂ s₁ q.val)) :
+    IsKWiseIndependentHash κ (fun s₁ (u : S) => caseABucketAux hma g₀ (h₁₂ s₁) u.val) :=
   isKWiseIndependentHash_caseABucketAux_of_comp hma
-    (hh₁₂.comp (e := fun u : S => ⟨caseAQuot hma g₀ u.1, mem_image_of_mem _ u.2⟩)
-      fun u₁ u₂ h => Subtype.ext (hinj u₁.2 u₂.2 (congrArg Subtype.val h)))
+    (hh₁₂.comp (e := fun u : S => ⟨caseAQuot hma g₀ u.val, mem_image_of_mem _ u.property⟩)
+      fun u₁ u₂ h => Subtype.ext (hinj u₁.property u₂.property (congrArg Subtype.val h)))
 
 /-- **Abstract Case A distributional transfer**: over a three-stage seed `(τ, s₀, s₁)` where
 `τ ∈ GoodTop` (failure probability `≤ δ_top`) makes `h₀ τ` pairwise independent on the active
@@ -235,16 +236,16 @@ theorem dist_caseA_restrict_le {Top ι₀ ι₁ : Type*}
     (GoodTop : Set Top) {δ_top δ₁ : ℝ} (hδ₁ : 0 ≤ δ₁)
     (hδ_top : ((PMF.uniformOfFintype Top).toOuterMeasure GoodTopᶜ).toReal ≤ δ_top)
     (hgood₀ : ∀ τ ∈ GoodTop, IsPairwiseIndependentHash
-      (fun s₀ (x : S.image fun u => (bitDomainEquiv hma u).1) => h₀ τ s₀ x.1))
+      (fun s₀ (x : S.image fun u => (bitDomainEquiv hma u).1) => h₀ τ s₀ x.val))
     (hgood₁₂ : ∀ τ ∈ GoodTop, ∀ s₀ : ι₀,
       Set.InjOn (caseAQuot hma (h₀ τ s₀)) (S : Set (Fin (2 ^ a))) →
       dist ((PMF.uniformOfFintype ι₁).map fun s₁ (u : T) =>
-          caseABucketAux hma (h₀ τ s₀) (h₁₂ τ s₁) u.1)
+          caseABucketAux hma (h₀ τ s₀) (h₁₂ τ s₁) u.val)
         (PMF.uniformOfFintype (T → Fin (2 ^ m) × Fin (2 ^ b_aux))) ≤ δ₁) :
     dist (((PMF.uniformOfFintype Top).bind fun τ =>
         (PMF.uniformOfFintype ι₀).bind fun s₀ =>
           (PMF.uniformOfFintype ι₁).map fun s₁ (u : T) =>
-            caseABucketAux hma (h₀ τ s₀) (h₁₂ τ s₁) u.1))
+            caseABucketAux hma (h₀ τ s₀) (h₁₂ τ s₁) u.val))
       (PMF.uniformOfFintype (T → Fin (2 ^ m) × Fin (2 ^ b_aux))) ≤
       δ_top + ((#S * (#S - 1) : ℕ) : ℝ) / (2 * (2 ^ (a - m) : ℝ)) + δ₁ := by
   classical
@@ -252,7 +253,7 @@ theorem dist_caseA_restrict_le {Top ι₀ ι₁ : Type*}
   have hgood_τ (τ : Top) (hτ : τ ∈ GoodTop) :
       dist ((PMF.uniformOfFintype ι₀).bind fun s₀ =>
           (PMF.uniformOfFintype ι₁).map fun s₁ (u : T) =>
-            caseABucketAux hma (h₀ τ s₀) (h₁₂ τ s₁) u.1) U_target ≤
+            caseABucketAux hma (h₀ τ s₀) (h₁₂ τ s₁) u.val) U_target ≤
         ((#S * (#S - 1) : ℕ) : ℝ) / (2 * (2 ^ (a - m) : ℝ)) + δ₁ := by
     let Good₀ : Set ι₀ := {s₀ | Set.InjOn (caseAQuot hma (h₀ τ s₀)) (S : Set (Fin (2 ^ a)))}
     refine (dist_bind_of_good _ _ U_target Good₀ hδ₁ (hgood₁₂ τ hτ)).trans ?_
@@ -336,9 +337,8 @@ private theorem one_le_quotientPermMinB (c : ℕ) : 1 ≤ quotientPermMinB c := 
 /-- The concrete threshold satisfies `4 ≤ quotientPermThreshold c` for every `c`. -/
 theorem four_le_quotientPermThreshold (c : ℕ) : 4 ≤ quotientPermThreshold c := by
   unfold quotientPermThreshold
-  have hpos := one_le_quotientPermMinB c
-  calc 4 = 2 ^ 2 := by decide
-    _ ≤ 2 ^ (4 * quotientPermMinB c) := Nat.pow_le_pow_right (by decide) (by omega)
+  have := one_le_quotientPermMinB c
+  nat_log
 
 /-- Bit-width reduction `Fin (2 ^ s_in) → Fin (2 ^ min s_in R)` via `multiplyShiftReduced`. -/
 @[expose] def reduceBits (s_in R : ℕ) (α : Fin (2 ^ (s_in - 1))) (x : Fin (2 ^ s_in)) :
@@ -370,12 +370,9 @@ private theorem clog_max_le_eight_mul_charBits_aux {c n : ℕ} (hn : quotientPer
   have hb_min : quotientPermMinB c ≤ quotientPermCharBits n := by wram_omega
   have h4n : 4 ≤ n := (four_le_quotientPermThreshold c).trans hn
   have hlog_ub : Nat.log 2 n + 1 ≤ 8 * quotientPermCharBits n := by wram_omega
-  have hn_pow : max n 4 ≤ 2 ^ (8 * quotientPermCharBits n) := by
+  have hclog : Nat.clog 2 (max n 4) ≤ 8 * quotientPermCharBits n := by
     rw [max_eq_left h4n]
-    exact (Nat.lt_pow_succ_log_self (by decide) n).le.trans
-      (Nat.pow_le_pow_right (by decide) hlog_ub)
-  have hclog : Nat.clog 2 (max n 4) ≤ 8 * quotientPermCharBits n :=
-    Nat.clog_le_of_le_pow hn_pow
+    nat_log
   refine ⟨hb_min, hclog, ?_⟩
   calc quotientPermRedBits c n = (c + 5) * Nat.clog 2 (max n 4) := rfl
     _ ≤ (c + 5) * (8 * quotientPermCharBits n) := Nat.mul_le_mul_left _ hclog
@@ -422,7 +419,7 @@ private theorem mul_chars_le_charBits {c n : ℕ} (hn : quotientPermThreshold c 
 
 private theorem mul_sq_le_two_pow {a κ m : ℕ} (ha : a ≤ m) (hκ : κ ≤ m ^ 2)
     (hm : 4 * 5 ^ 2 ≤ m) : a * κ ^ 2 ≤ 2 ^ m :=
-  calc a * κ ^ 2 ≤ m * (m ^ 2) ^ 2 := Nat.mul_le_mul ha (Nat.pow_le_pow_left hκ 2)
+  calc a * κ ^ 2 ≤ m * (m ^ 2) ^ 2 := by gcongr
     _ = m ^ 5 := by ring
     _ ≤ 2 ^ m := Nat.pow_le_two_pow (by decide) hm
 
@@ -458,16 +455,14 @@ theorem prob_not_isKUnique_quotientPerm_le {c n : ℕ} (hn : quotientPermThresho
       _ ≤ b_char ^ 2 := by rw [sq b_char]; exact Nat.mul_le_mul_right _ hb_c2
   have hinner : (c_tab * κ) ^ (2 * c_tab) * (2 * q_tab * c_tab) ≤ b_char ^ (4 * c_tab + 1) := by
     calc (c_tab * κ) ^ (2 * c_tab) * (2 * q_tab * c_tab)
-        ≤ (b_char ^ 2) ^ (2 * c_tab) * b_char :=
-          Nat.mul_le_mul (Nat.pow_le_pow_left hcκ _) hb_d
+        ≤ (b_char ^ 2) ^ (2 * c_tab) * b_char := by gcongr
       _ = b_char ^ (4 * c_tab + 1) := by
           rw [← pow_mul, ← pow_succ]; exact congrArg (b_char ^ ·) (by omega)
   have h4B : 4 * doubleTabCodeBound c_tab (2 * q_tab * c_tab) q_tab κ ≤ 2 ^ b_char := by
     calc 4 * doubleTabCodeBound c_tab (2 * q_tab * c_tab) q_tab κ
         = (4 * c_tab) * ((c_tab * κ) ^ (2 * c_tab) * (2 * q_tab * c_tab)) ^ q_tab := by
           unfold doubleTabCodeBound; rw [← Nat.mul_assoc]
-      _ ≤ b_char * (b_char ^ (4 * c_tab + 1)) ^ q_tab :=
-          Nat.mul_le_mul hb_4c (Nat.pow_le_pow_left hinner _)
+      _ ≤ b_char * (b_char ^ (4 * c_tab + 1)) ^ q_tab := by gcongr
       _ = b_char ^ D := by
           rw [← pow_mul, ← pow_succ']; exact congrArg (b_char ^ ·) (by omega)
       _ ≤ 2 ^ b_char := Nat.pow_le_two_pow (by omega) hb_D
@@ -477,20 +472,16 @@ theorem prob_not_isKUnique_quotientPerm_le {c n : ℕ} (hn : quotientPermThresho
     calc 4 * (c + 2) * b_char + b_char = (4 * (c + 2) + 1) * b_char := by ring
       _ ≤ (q_tab - 1) * b_char := Nat.mul_le_mul_right b_char hq1
   have hWB : 4 * 2 ^ (4 * (c + 2) * b_char) * B ≤ W := by
-    calc 4 * 2 ^ (4 * (c + 2) * b_char) * B
-        = 2 ^ (4 * (c + 2) * b_char) * (4 * B) := by ring
-      _ ≤ 2 ^ (4 * (c + 2) * b_char) * 2 ^ b_char := Nat.mul_le_mul_left _ h4B
-      _ = 2 ^ (4 * (c + 2) * b_char + b_char) := (pow_add _ _ _).symm
-      _ ≤ W := Nat.pow_le_pow_right (by decide) hexp_W
+    rw [show 4 * 2 ^ (4 * (c + 2) * b_char) * B = 2 ^ (4 * (c + 2) * b_char) * (4 * B) by ring]
+    nat_log
   have h2B : 2 * B ≤ W :=
     (Nat.mul_le_mul_right B (by have := @Nat.one_le_two_pow (4 * (c + 2) * b_char); omega)).trans
       hWB
   have hcard := card_not_isKUnique_le (c := c_tab) (d := 2 * q_tab * c_tab) (b := b_char)
     (q := q_tab) (k := κ) (by omega) (by omega) rfl h2B
   have hnpow_c : n ^ (c + 2) ≤ (2 ^ (4 * (c + 2) * b_char)) ^ 2 := by
-    calc n ^ (c + 2) ≤ (2 ^ (8 * b_char)) ^ (c + 2) := Nat.pow_le_pow_left hn_pow _
-      _ = (2 ^ (4 * (c + 2) * b_char)) ^ 2 := by
-          rw [← pow_mul, ← pow_mul]; exact congrArg (2 ^ ·) (by ring)
+    have : 8 * b_char * (c + 2) = 4 * (c + 2) * b_char * 2 := by ring
+    nat_log
   have hB_pos : 0 < B := by
     have : 0 < 2 * q_tab * c_tab := by positivity
     unfold B doubleTabCodeBound; positivity
@@ -538,13 +529,10 @@ theorem prob_not_injOn_reduceBits_le {c n s_in : ℕ} (hn : quotientPermThreshol
     have hn_clog : n ≤ 2 ^ Nat.clog 2 (max n 4) :=
       (le_max_left n 4).trans (Nat.le_pow_clog (by decide) _)
     have hR_pow : 16 * n ^ (c + 1) * n ^ 2 ≤ 2 ^ quotientPermRedBits c n := by
-      calc 16 * n ^ (c + 1) * n ^ 2
-          ≤ n ^ 2 * n ^ (c + 1) * n ^ 2 :=
-            Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Nat.pow_le_pow_left h4n 2))
-        _ = n ^ (c + 5) := by ring
-        _ ≤ (2 ^ Nat.clog 2 (max n 4)) ^ (c + 5) := Nat.pow_le_pow_left hn_clog _
-        _ = 2 ^ quotientPermRedBits c n := by
-            unfold quotientPermRedBits; rw [← pow_mul, Nat.mul_comm]
+      have : 2 ≤ Nat.clog 2 (max n 4) := by nat_log
+      have : 4 + Nat.clog 2 (max n 4) * (c + 1) + Nat.clog 2 (max n 4) * 2 ≤
+          quotientPermRedBits c n := by unfold quotientPermRedBits; nlinarith
+      nat_log
     set Bad := univ \ reducedGoodTop (2 ^ s_in) s_in (quotientPermRedBits c n) X
     have hmul : 16 * n ^ (c + 1) * #Bad ≤ Fintype.card (Fin (2 ^ (s_in - 1))) := by
       refine Fintype.card_fin _ ▸ Nat.le_of_mul_le_mul_left ?_ (by positivity : 0 < n ^ 2)
@@ -597,8 +585,7 @@ theorem nr_contraction_quotientPerm_le {c n a' : ℕ} (hn : quotientPermThreshol
       _ = h_char * (18 * (c + 2)) := by ring
   have hden_nat : 4 * n ^ (c + 2) ≤ 2 ^ (h_char * nrRounds c) := by
     calc 4 * n ^ (c + 2)
-        ≤ 2 ^ 2 * (2 ^ (8 * b_char)) ^ (c + 2) :=
-          Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left hn_pow _)
+        ≤ 2 ^ 2 * (2 ^ (8 * b_char)) ^ (c + 2) := by gcongr; decide
       _ = 2 ^ (8 * (c + 2) * b_char + 2) := by
           rw [← pow_mul, ← pow_add]; exact congrArg (2 ^ ·) (by ring)
       _ ≤ 2 ^ (h_char * nrRounds c) := Nat.pow_le_pow_right (by decide) hexp
@@ -668,13 +655,13 @@ theorem isKWise_reducedDoubleTab_of_injOn {c n s_in s_out k : ℕ}
     {α : Fin (2 ^ (s_in - 1))} {X : Finset (Fin (2 ^ s_in))}
     (hinj : Set.InjOn (reduceBits s_in (quotientPermRedBits c n) α) (X : Set _)) :
     IsKWiseIndependentHash k (fun bot (x : X) =>
-      reducedDoubleTab c n s_in s_out α τ bot x.1) := by
+      reducedDoubleTab c n s_in s_out α τ bot x.val) := by
   have hmin : min s_in (quotientPermRedBits c n) ≤ quotientPermChars c * quotientPermCharBits n :=
     (min_le_right _ _).trans (clog_max_le_eight_mul_charBits hn).2
   have hdt := isKWise_doubleTab_pow_of_le (s_out := s_out) hmin hτ
   have hinj_sub : Function.Injective
-      (fun x : X => reduceBits s_in (quotientPermRedBits c n) α x.1) :=
-    fun x₁ x₂ h => Subtype.ext (hinj x₁.2 x₂.2 h)
+      (fun x : X => reduceBits s_in (quotientPermRedBits c n) α x.val) :=
+    fun x₁ x₂ h => Subtype.ext (hinj x₁.property x₂.property h)
   exact hdt.comp hinj_sub
 
 /-- Concrete 4-stage Case A statistical-distance bound for `caseABucketAux` instantiated with
@@ -697,7 +684,7 @@ theorem dist_caseA_reducedDoubleTab_le {a m b_aux c n : ℕ}
                       (m + b_aux))).map
                   fun botA₁₂ (u : T) =>
                     caseABucketAux hma (reducedDoubleTab c n m (a - m) α₀ τ botA₀)
-                      (reducedDoubleTab c n (a - m) (m + b_aux) α₁ τ botA₁₂) u.1)
+                      (reducedDoubleTab c n (a - m) (m + b_aux) α₁ τ botA₁₂) u.val)
       (PMF.uniformOfFintype (T → Fin (2 ^ m) × Fin (2 ^ b_aux))) ≤
       1 / (n : ℝ) ^ (c + 1) := by
   classical
@@ -737,12 +724,12 @@ theorem dist_caseA_reducedDoubleTab_le {a m b_aux c n : ℕ}
           (PMF.uniformOfFintype (Fin (2 ^ (a - m - 1)))).bind fun α₁ =>
             (PMF.uniformOfFintype BotA₁₂).map fun botA₁₂ (u : T) =>
               caseABucketAux hma (reducedDoubleTab c n m (a - m) α₀ τ botA₀)
-                (reducedDoubleTab c n (a - m) (m + b_aux) α₁ τ botA₁₂) u.1) =
+                (reducedDoubleTab c n (a - m) (m + b_aux) α₁ τ botA₁₂) u.val) =
       (PMF.uniformOfFintype (Top × Fin (2 ^ (m - 1)))).bind fun p =>
         (PMF.uniformOfFintype BotA₀).bind fun botA₀ =>
           (PMF.uniformOfFintype (Fin (2 ^ (a - m - 1)) × BotA₁₂)).map fun q (u : T) =>
             caseABucketAux hma (reducedDoubleTab c n m (a - m) p.2 p.1 botA₀)
-              (reducedDoubleTab c n (a - m) (m + b_aux) q.1 p.1 q.2) u.1 := by
+              (reducedDoubleTab c n (a - m) (m + b_aux) q.1 p.1 q.2) u.val := by
     relabel_uniform (Equiv.prodAssoc Top (Fin (2 ^ (m - 1)))
       (BotA₀ × Fin (2 ^ (a - m - 1)) × BotA₁₂)).symm
   rw [hgroup]
@@ -782,11 +769,11 @@ theorem dist_caseA_reducedDoubleTab_le {a m b_aux c n : ℕ}
       let T_Q : Finset (Fin (2 ^ (a - m))) := T.image (caseAQuot hma g₀)
       have hTQ : #T_Q ≤ n := card_image_le.trans ((card_le_card hTS).trans hS)
       have hprod_map : ((PMF.uniformOfFintype (Fin (2 ^ (a - m - 1)) × BotA₁₂)).map fun q (u : T) =>
-          caseABucketAux hma g₀ (reducedDoubleTab c n (a - m) (m + b_aux) q.1 p.1 q.2) u.1) =
+          caseABucketAux hma g₀ (reducedDoubleTab c n (a - m) (m + b_aux) q.1 p.1 q.2) u.val) =
           (PMF.uniformOfFintype (Fin (2 ^ (a - m - 1)))).bind fun α₁ =>
             (PMF.uniformOfFintype BotA₁₂).map fun botA₁₂ (u : T) =>
               caseABucketAux hma g₀
-                (reducedDoubleTab c n (a - m) (m + b_aux) α₁ p.1 botA₁₂) u.1 := by
+                (reducedDoubleTab c n (a - m) (m + b_aux) α₁ p.1 botA₁₂) u.val := by
         relabel_uniform (Equiv.refl (Fin (2 ^ (a - m - 1)) × BotA₁₂))
       rw [hprod_map]
       let Goodα₁ : Set (Fin (2 ^ (a - m - 1))) :=

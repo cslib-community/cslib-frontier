@@ -10,12 +10,8 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ReductionLift
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.VertexDesc
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Recursion
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListLookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
-import CslibFrontier.Computability.PolyTime.GaloisRingUnits
-import CslibFrontier.Foundations.NumberTheory.Padics.AdjoinRootDigitLift
+import CslibFrontier.Foundations.NumberTheory.Padics.AdjoinRootValuation
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.Sort
 
@@ -113,7 +109,7 @@ theorem reduction_rootO (p : ℕ) :
 /-- **Reducing a lift modulo `2 ^ p` gives the value in `A_p`.** -/
 theorem reduction_liftO (p : ℕ) (c : List ℕ) :
     reduction (monic_monicOf fl) hirr p (liftO hirr c) = val p fl c := by
-  simp only [liftO, val, map_sum, map_mul, map_natCast, map_pow, reduction_rootO]
+  simp only [liftO, val, modVal, map_sum, map_mul, map_natCast, map_pow, reduction_rootO]
 
 /-- **The class of a lift modulo `2 ^ p`** is the image of the value in `A_p`. -/
 theorem mk_liftO (p : ℕ) (c : List ℕ) :
@@ -167,9 +163,9 @@ theorem pairwise_isUnit_liftO_sub_digits {n : ℕ} (hn : n ≤ 2 ^ fl.length) :
         liftO hirr (((List.range n).map fun k =>
           (List.range fl.length).map fun j => if k.testBit j then 1 else 0).getD j [])) := by
   intro i j hij
-  have hi : (i : ℕ) < n := by simpa using i.2
-  have hj : (j : ℕ) < n := by simpa using j.2
-  rw [List.getD_eq_getElem _ _ i.2, List.getD_eq_getElem _ _ j.2, List.getElem_map,
+  have hi : (i : ℕ) < n := by simpa using i.isLt
+  have hj : (j : ℕ) < n := by simpa using j.isLt
+  rw [List.getD_eq_getElem _ _ i.isLt, List.getD_eq_getElem _ _ j.isLt, List.getElem_map,
     List.getElem_map, List.getElem_range, List.getElem_range]
   have hbin (k b : ℕ) (hb : b < fl.length) :
       ((List.range fl.length).map fun j => if k.testBit j then 1 else 0).getD b 0 < 2 := by
@@ -315,12 +311,12 @@ theorem getD_incident_one_lt {r : ℕ} (hD : D.IsRowsFirstBipartite r) {j : ℕ}
 /-- The row of an edge of a rows-first network. -/
 @[expose] def srcFin {r : ℕ} (hD : D.IsRowsFirstBipartite r) (j : Fin D.numEdges) :
     Fin D.vertices.length :=
-  ⟨(D.incident j).getD 0 0, getD_incident_zero_lt hD j.2⟩
+  ⟨(D.incident j).getD 0 0, getD_incident_zero_lt hD j.isLt⟩
 
 /-- The column of an edge of a rows-first network. -/
 @[expose] def tgtFin {r : ℕ} (hD : D.IsRowsFirstBipartite r) (j : Fin D.numEdges) :
     Fin D.vertices.length :=
-  ⟨(D.incident j).getD 1 0, getD_incident_one_lt hD j.2⟩
+  ⟨(D.incident j).getD 1 0, getD_incident_one_lt hD j.isLt⟩
 
 /-- **The network of a rows-first described network**, on `Fin k` vertices and `Fin m` edges: the
 edge `j` runs from its row to its column, and the tensor of a vertex is the evaluator at its
@@ -338,7 +334,7 @@ descriptor and the bits on its ports. -/
     obtain ⟨s, t, hs, ht, -, -, -, -, hinc⟩ := incident_eq hD hi'
     have hv : (v : ℕ) ∈ D.incident i := by
       simp only [incident, List.mem_filter, List.mem_range, decide_eq_true_eq]
-      exact ⟨v.2, by rw [getD_map_fst _ v.2]; exact hi⟩
+      exact ⟨v.isLt, by rw [getD_map_fst _ v.isLt]; exact hi⟩
     rw [List.getD_eq_getElem _ _ (by simpa using hi'),
       List.getD_eq_getElem _ _ (by simpa using hi'),
       List.getElem_ofFn, List.getElem_ofFn]
@@ -361,22 +357,22 @@ variable {r : ℕ} (hD : D.IsRowsFirstBipartite r)
 
 /-- The edges run from the rows. -/
 theorem srcFin_lt (j : Fin D.numEdges) : (D.srcFin hD j : ℕ) < r := by
-  obtain ⟨s, t, -, -, hsr, -, -, -, h⟩ := incident_eq hD j.2
+  obtain ⟨s, t, -, -, hsr, -, -, -, h⟩ := incident_eq hD j.isLt
   simp [srcFin, h, hsr]
 
 /-- The edges end at the columns. -/
 theorem le_tgtFin (j : Fin D.numEdges) : r ≤ (D.tgtFin hD j : ℕ) := by
-  obtain ⟨s, t, -, -, -, hrt, -, -, h⟩ := incident_eq hD j.2
+  obtain ⟨s, t, -, -, -, hrt, -, -, h⟩ := incident_eq hD j.isLt
   simp [tgtFin, h, hrt]
 
 /-- A vertex has an edge among its ports exactly when it is an end of the edge. -/
 theorem mem_ports_iff (v : Fin D.vertices.length) (j : Fin D.numEdges) :
     (j : ℕ) ∈ D.vertices[v].1 ↔ D.srcFin hD j = v ∨ D.tgtFin hD j = v := by
-  obtain ⟨s, t, hs, ht, -, -, hsc, htc, hinc⟩ := incident_eq hD j.2
+  obtain ⟨s, t, hs, ht, -, -, hsc, htc, hinc⟩ := incident_eq hD j.isLt
   have hmem : (v : ℕ) ∈ D.incident j ↔ (j : ℕ) ∈ D.vertices[v].1 := by
     simp only [incident, List.mem_filter, List.mem_range, decide_eq_true_eq]
-    rw [getD_map_fst _ v.2]
-    exact ⟨fun h => h.2, fun h => ⟨v.2, h⟩⟩
+    rw [getD_map_fst _ v.isLt]
+    exact ⟨fun h => h.2, fun h => ⟨v.isLt, h⟩⟩
   rw [← hmem, hinc]
   simp only [List.mem_cons, List.not_mem_nil, or_false, Fin.ext_iff, srcFin, tgtFin, hinc,
     List.getD_cons_zero, List.getD_cons_succ]
@@ -422,47 +418,24 @@ open Turing.MultiTapeTM
 variable {T : Type} (encT : T ↪ List Bool)
 
 /-- **The vertices at an edge are polynomial-time**, with the edge in unary. -/
-theorem computableInPolyTime_incident :
+@[fun_prop] theorem computableInPolyTime_incident :
     ComputableInPolyTime (fun q : DescribedNetwork T × ℕ => q.1.incident q.2)
-      (encPair (encDescribed encT) encUnary) (encList encUnary) := by
-  have hV : ComputableInPolyTime (fun q : DescribedNetwork T × ℕ => q.1.vertices)
-      (encPair (encDescribed encT) encUnary) (encList (encPair (encList encNat) encT)) :=
-    vertices_polyTime.comp (ComputableInPolyTime.fst _ _)
-  have hP : ComputableInPolyTime (fun q : DescribedNetwork T × ℕ => q.1.vertices.map Prod.fst)
-      (encPair (encDescribed encT) encUnary) (encList (encList encNat)) :=
-    ComputableInPolyTime.mapWithInput (f := fun _ v => v.1) hV
-      ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _))
-  have hrange : ComputableInPolyTime (fun q : DescribedNetwork T × ℕ =>
-      List.range q.1.vertices.length) (encPair (encDescribed encT) encUnary) (encList encUnary) :=
-    ComputableInPolyTime.range.comp ((ComputableInPolyTime.length_list _).comp hV)
-  have hports : ComputableInPolyTime (fun z : (DescribedNetwork T × ℕ) × ℕ =>
-      (z.1.1.vertices.map Prod.fst).getD z.2 [])
-      (encPair (encPair (encDescribed encT) encUnary) encUnary) (encList encNat) :=
-    (ComputableInPolyTime.listGetD (encA := encList encNat) []).comp
-      ((hP.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _))
-  have hj : ComputableInPolyTime (fun z : (DescribedNetwork T × ℕ) × ℕ => z.1.2)
-      (encPair (encPair (encDescribed encT) encUnary) encUnary) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp
-      ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _))
-  exact ComputableInPolyTime.filterWithInput
-    (test := fun q v => decide (q.2 ∈ (q.1.vertices.map Prod.fst).getD v [])) hrange
-    (ComputableInPolyTime.decide_mem hports hj)
+      (encProd (encDescribed encT) encUnary) (encList encUnary) := by
+  have : ComputableInPolyTime (fun z : (DescribedNetwork T × ℕ) × ℕ => z.1.2)
+      (encProd (encProd (encDescribed encT) encUnary) encUnary) encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (by polytime)
+  polytime [incident]
 
 /-- **The ends of the edges are polynomial-time.** -/
-theorem computableInPolyTime_edgeEnds :
+@[fun_prop] theorem computableInPolyTime_edgeEnds :
     ComputableInPolyTime (fun D : DescribedNetwork T => D.edgeEnds) (encDescribed encT)
-      (encList (encPair encNat encNat)) := by
-  have hinc : ComputableInPolyTime (fun q : DescribedNetwork T × ℕ => q.1.incident q.2)
-      (encPair (encDescribed encT) encUnary) (encList encUnary) :=
-    computableInPolyTime_incident encT
+      (encList (encProd encNat encNat)) := by
   have hget (i : ℕ) : ComputableInPolyTime (fun q : DescribedNetwork T × ℕ =>
-      (q.1.incident q.2).getD i 0) (encPair (encDescribed encT) encUnary) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp
-      ((ComputableInPolyTime.listGetD (encA := encUnary) 0).comp
-        (hinc.prod (ComputableInPolyTime.const i)))
-  exact ComputableInPolyTime.mapWithInput
-    (f := fun D j => ((D.incident j).getD 0 0, (D.incident j).getD 1 0))
-    (ComputableInPolyTime.range.comp numEdges_polyTime) ((hget 0).prod (hget 1))
+      (q.1.incident q.2).getD i 0) (encProd (encDescribed encT) encUnary) encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (by polytime)
+  have := hget 0
+  have := hget 1
+  polytime [edgeEnds]
 
 end PolyTime
 

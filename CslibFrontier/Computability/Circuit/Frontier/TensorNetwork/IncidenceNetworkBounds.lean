@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetwork
 public import CslibFrontier.Foundations.Data.Nat.Choose.Vandermonde
+import CslibFrontier.Foundations.Data.List.SumBounds
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Choose.Bounds
 
@@ -89,9 +90,9 @@ theorem sum_length_pairInc_row (hJ : 0 < J) (g : ℕ) :
 /-- **The incidences of all pairs** are the incidences of the system. -/
 theorem sum_sum_length_pairInc (hJ : 0 < J) :
     ∑ g ∈ range J, ∑ h ∈ range J, (pairInc J sys g h).length = numInc sys := by
-  rw [Finset.sum_congr rfl fun g _ => sum_length_pairInc_row hJ g, List.sum_residueClass hJ, numInc]
-  conv_rhs => rw [← List.map_getD_range sys [], List.map_map]
-  rfl
+  rw [Finset.sum_congr rfl fun g _ => sum_length_pairInc_row hJ g, List.sum_residueClass hJ,
+    List.sum_map_range_eq_sum_range,
+    List.sum_range_getD_eq_sum_map sys [] (fun eq => (equationVars eq).length), numInc]
 
 /-- **The incidences of a variable group**, test by test. -/
 theorem sum_length_pairInc_col (hJ : 0 < J) (h : ℕ) :
@@ -102,6 +103,22 @@ theorem sum_length_pairInc_col (hJ : 0 < J) (h : ℕ) :
 
 /-! ### Degrees -/
 
+/-- Total incidences on a test-group row before choosing the subset in each pair. This bounds
+both the number of row ports and the exponent in the time to evaluate its descriptor. -/
+theorem sum_length_pairInc_row_le (hJ : 0 < J) (g : ℕ) {S : ℕ}
+    (hS : ∀ eq ∈ sys, (equationVars eq).length ≤ S) :
+    ∑ h ∈ range J, (pairInc J sys g h).length ≤ (sys.length / J + 1) * S := by
+  calc ∑ h ∈ range J, (pairInc J sys g h).length = ((List.residueClass J sys.length g).map fun i =>
+          (equationVars (sys.getD i [])).length).sum :=
+        sum_length_pairInc_row hJ g
+    _ ≤ (List.residueClass J sys.length g).length * S :=
+        List.sum_map_le_length_mul fun i hi => by
+          have hi' : i < sys.length := List.mem_range.mp (List.mem_filter.mp hi).1
+          rw [List.getD_eq_getElem _ _ hi']
+          exact hS _ (List.getElem_mem hi')
+    _ ≤ (sys.length / J + 1) * S :=
+        Nat.mul_le_mul_right _ (List.length_residueClass_le hJ sys.length g)
+
 /-- **The degree of a test group**: at most `(a / J + 1) S` for `a` tests, if every scope has at
 most `S` variables. -/
 theorem length_rowPorts_le (hJ : 0 < J) (g : ℕ) {S : ℕ}
@@ -110,26 +127,16 @@ theorem length_rowPorts_le (hJ : 0 < J) (g : ℕ) {S : ℕ}
   rw [length_rowPorts]
   calc ∑ h ∈ range J, width J sys d g h ≤ ∑ h ∈ range J, (pairInc J sys g h).length :=
         Finset.sum_le_sum fun h _ => width_le g h
-    _ = ((List.residueClass J sys.length g).map fun i =>
-          (equationVars (sys.getD i [])).length).sum :=
-        sum_length_pairInc_row hJ g
-    _ ≤ (List.residueClass J sys.length g).length * S := by
-        refine (List.sum_le_length_nsmul _ S fun x hx => ?_).trans (by simp)
-        obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hx
-        have hi' : i < sys.length := List.mem_range.mp (List.mem_filter.mp hi).1
-        rw [List.getD_eq_getElem _ _ hi']
-        exact hS _ (List.getElem_mem hi')
-    _ ≤ (sys.length / J + 1) * S :=
-        Nat.mul_le_mul_right _ (List.length_residueClass_le J sys.length g)
+    _ ≤ _ := sum_length_pairInc_row_le hJ g hS
 
 /-- The number of scopes containing a variable, as a sum over the tests. -/
 theorem varDegree_eq_sum (v : ℕ) :
     varDegree v sys = ((List.range sys.length).map fun i =>
       if v ∈ equationVars (sys.getD i []) then 1 else 0).sum := by
-  rw [varDegree]
-  conv_lhs => rw [← List.map_getD_range sys []]
-  rw [List.countP_map, List.countP_eq_length_filter, List.length_filter_eq_sum]
-  simp
+  rw [varDegree, List.countP_eq_length_filter, List.length_filter_eq_sum,
+    List.sum_map_range_eq_sum_range,
+    List.sum_range_getD_eq_sum_map sys [] (fun eq => if v ∈ equationVars eq then 1 else 0)]
+  simp only [decide_eq_true_eq]
 
 /-- **The degree of a variable group** `h < J`: at most `(n / J + 1) D` if every variable is
 below `n` and lies in at most `D` scopes. -/
@@ -158,11 +165,9 @@ theorem length_colPorts_le (hJ : 0 < J) {h : ℕ} (hh : h < J) {n D : ℕ}
         simp only [List.length_filter_eq_sum, decide_eq_true_eq]
         rw [List.sum_map_range_eq_sum_range, Finset.sum_list_sum_comm]
         simp only [varDegree_eq_sum, List.sum_map_range_eq_sum_range]
-    _ ≤ (List.residueClass J n h).length * D := by
-        refine (List.sum_le_length_nsmul _ D fun x hx => ?_).trans (by simp)
-        obtain ⟨v, hv, rfl⟩ := List.mem_map.mp hx
-        exact hD v (List.mem_range.mp (List.mem_filter.mp hv).1)
-    _ ≤ (n / J + 1) * D := Nat.mul_le_mul_right _ (List.length_residueClass_le J n h)
+    _ ≤ (List.residueClass J n h).length * D :=
+        List.sum_map_le_length_mul fun v hv => hD v (List.mem_range.mp (List.mem_filter.mp hv).1)
+    _ ≤ (n / J + 1) * D := Nat.mul_le_mul_right _ (List.length_residueClass_le hJ n h)
 
 /-! ### The wire bound (D.3) -/
 
@@ -176,7 +181,7 @@ theorem two_pow_clog_choose_le (N d : ℕ) :
           = 2 * 2 ^ (Nat.clog 2 (N.choose d)).pred := by
             conv_lhs => rw [← Nat.succ_pred_eq_of_pos (Nat.clog_pos one_lt_two h1), pow_succ']
         _ ≤ 2 * N.choose d :=
-            Nat.mul_le_mul_left 2 (Nat.pow_pred_clog_lt_self one_lt_two h1).le
+            Nat.mul_le_mul_left 2 (Nat.pow_pred_clog_lt_self 2 h1).le
     · rw [Nat.le_antisymm h1 (Nat.choose_pos hd)]
       simp
   · rw [Nat.choose_eq_zero_of_lt (by omega)]

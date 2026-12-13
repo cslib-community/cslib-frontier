@@ -12,7 +12,6 @@ public import Mathlib.Probability.ProbabilityMassFunction.Monad
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF
 
 /-!
 # Identical until bad
@@ -57,7 +56,7 @@ reaching one.
   Version 0.6][BonehShoup2023], Theorem 4.7.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.OracleComp
 
@@ -80,19 +79,9 @@ structure IdenticalUntilBad (first second : (q : ι) → StateT σ PMF (spec q))
 theorem bad_of_mem_support_run {handler : (q : ι) → StateT σ PMF (spec q)} {bad : σ → Prop}
     (habsorb : ∀ q s, bad s → ∀ x ∈ (handler q s).support, bad x.2)
     (program : OracleComp spec α) {s : σ} (hs : bad s) :
-    ∀ x ∈ ((interpret handler program).run s).support, bad x.2 := by
-  induction program using OracleComp.induction generalizing s with
-  | pure a =>
-    intro x hx
-    simp only [run_interpret_pure, Probability.PMF.monad_pure_eq_pure,
-      PMF.mem_support_pure_iff] at hx
-    exact hx ▸ hs
-  | query_bind q cont ih =>
-    intro x hx
-    simp only [PFunctor.FreeM.bind_eq_bind, interp_norm, Probability.PMF.monad_bind_eq_bind,
-      PMF.mem_support_bind_iff] at hx
-    obtain ⟨y, hy, hxy⟩ := hx
-    exact ih y.1 (habsorb q s hs y hy) x hxy
+    ∀ x ∈ ((interpret handler program).run s).support, bad x.2 :=
+  fun x hx => run_interpret_invariant handler bad
+    (fun q t ht a t' h => habsorb q t ht (a, t') h) program s hs x.1 x.2 hx
 
 namespace IdenticalUntilBad
 
@@ -138,7 +127,9 @@ theorem bind_apply_le (h : IdenticalUntilBad first second bad) (program : Oracle
     calc ((interpret first program).run s) x * next x b
         ≤ ((interpret first program).run s) x * 1 :=
           mul_le_mul_of_nonneg_left (PMF.coe_le_one _ _) zero_le
-      _ ≤ _ := by rw [mul_one]; exact le_add_self
+      _ ≤ _ := by
+        rw [mul_one]
+        exact le_add_self
   · have hgood : x ∉ {x : α × σ | bad x.2} := hx
     rw [Set.indicator_of_notMem hgood, add_zero, show x = (x.1, x.2) from rfl,
       h.run_apply program s x.1 x.2 hx]

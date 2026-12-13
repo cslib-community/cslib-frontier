@@ -9,12 +9,11 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.ExactThreeSAT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import CslibFrontier.Logics.Propositional.MaxSAT
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Logics.Propositional.CNF.Eval
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Logics.Propositional.CNF.Eval
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # MAX 2-SAT is NP-complete
@@ -22,7 +21,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 `MaxTwoSAT` consists of instances `x : MaxTwoSATInstance` (`Cslib.Complexity.encMaxTwoSAT`) pairing
 a formula `x.formula` in conjunctive normal form with at most two literals per clause and a target
 `x.target` such that some assignment satisfies at least `x.target` clauses of `x.formula`, counted
-with multiplicity. Garey, Johnson and Stockmeyer proved it `NP`-complete
+with multiplicity (for the propositional MaxSAT definition, see `Cslib.Logic.PL.MaxSAT`,
+bridged in `mem_maxTwoSAT_iff_hasSatisfiedWeightAtLeast`). Garey, Johnson and Stockmeyer proved it
+`NP`-complete
 [Garey, Johnson and Stockmeyer][GareyJohnsonStockmeyer1976] (attribution from secondary sources;
 the theorem number is not checked against the paper), although 2-satisfiability itself is in `NL`
 (`Cslib.Complexity.TwoSAT.mem_NL`).
@@ -59,6 +60,10 @@ formula with a clause of another width becomes a fixed no-instance. Composed wit
   `Cslib.Complexity.polyTimeReducible_ThreeSAT_MaxTwoSAT`: `ExactThreeSAT` and `ThreeSAT` reduce
   to `MaxTwoSAT`.
 * `Cslib.Complexity.MaxTwoSAT_npComplete`: `MaxTwoSAT` is `NP`-complete.
+* `Cslib.Complexity.mem_maxTwoSAT_iff_hasSatisfiedWeightAtLeast`,
+  `Cslib.Complexity.mem_maxTwoSAT_iff_maxSatisfiedWeight`,
+  `Cslib.Complexity.mem_maxTwoSAT_iff_optimum`: bridges to propositional MaxSAT
+  (`Cslib.Logic.PL.MaxSAT`).
 
 ## References
 
@@ -74,7 +79,7 @@ public section
 
 namespace Cslib.Complexity
 
-open Cslib.Logic.PL Turing.MultiTapeTM ComputableInPolyTime
+open Cslib.Logic.PL Turing.MultiTapeTM
 
 /-- An instance `(formula, target)` of **MAX 2-SAT**. -/
 @[ext]
@@ -92,6 +97,8 @@ enc_structure encMaxTwoSAT : MaxTwoSATInstance where
 
 attribute [fun_prop] encMaxTwoSAT_formula_polyTime encMaxTwoSAT_target_polyTime
   encMaxTwoSAT_mk_polyTime
+
+attribute [local program_certificate] encMaxTwoSAT_mk_polyTime
 
 /-- Maximum 2-satisfiability: the instances `x : MaxTwoSATInstance` such that every clause of
 `x.formula` has at most two literals and some assignment satisfies at least `x.target` clauses of
@@ -122,13 +129,15 @@ def verifier (x : MaxTwoSATInstance × List Bool) : Bool :=
 
 /-- `MaxTwoSAT.verifier` verifies `MaxTwoSAT` with certificates as long as the encoded instance:
 the certificate lists the values of the variables in order of first occurrence. -/
-theorem isVerifier : IsVerifier encMaxTwoSAT Polynomial.X verifier MaxTwoSAT := by
-  refine IsVerifier.of_padding (fun x w _ h => ?_) fun x ⟨hlen, σ, hσ⟩ => ?_
+theorem isVerifier : ∀ a, a ∈ MaxTwoSAT ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encMaxTwoSAT a).length ∧
+    verifier (a, w) = true := by
+  refine mem_iff_exists_certificate_of_padding (fun x w _ h => ?_) fun x ⟨hlen, σ, hσ⟩ => ?_
   · simp only [verifier, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at h
     exact ⟨h.1, _, h.2⟩
   · refine ⟨x.formula.vars.map σ, ?_, fun k => ?_⟩
     · simpa [encMaxTwoSAT_apply] using (SAT.length_vars_le x.formula).trans
-        (length_le_encPair_left encCNF encNat (x.formula, x.target))
+        (length_le_encProd_left encCNF encNat (x.formula, x.target))
     · simp only [verifier, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq]
       exact ⟨hlen, hσ.trans (CNF.countP_eval_congr fun v hv =>
         (SAT.assignment_vars_map_append _ σ _ hv).symm).le⟩
@@ -137,18 +146,16 @@ theorem isVerifier : IsVerifier encMaxTwoSAT Polynomial.X verifier MaxTwoSAT := 
 is computed in unary and compared with the binary target. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encMaxTwoSAT encBits) encBool := by
-  have hφ : ComputableInPolyTime (fun x : MaxTwoSATInstance × List Bool => x.1.formula)
-      (encPair encMaxTwoSAT encBits) (encList (encList (encPair encNat encBool))) :=
-    encMaxTwoSAT_formula_polyTime (fst _ _)
-  exact bool_and' ((computableInPolyTime_all_length_le 2).comp hφ)
-    (binary_le' (encMaxTwoSAT_target_polyTime (fst _ _))
-      (unary_to_binary.comp (countPWithInput hφ (SAT.computableInPolyTime_clause.comp
-        (((hφ.comp (fst _ _)).prod ((snd _ _).comp (fst _ _))).prod (snd _ _))))))
+    ComputableInPolyTime verifier (encProd encMaxTwoSAT encBits) encBool := by
+  have _ := computableInPolyTime_all_length_le 2
+  have _ := SAT.computableInPolyTime_clause
+  unfold verifier
+  exact ComputableInPolyTime.bool_and' (by polytime)
+    (ComputableInPolyTime.binary_le' (by polytime) (by polytime))
 
 /-- `MaxTwoSAT` belongs to `NP`. -/
 theorem mem_NP : MaxTwoSAT ∈ NP encMaxTwoSAT :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 /-! ### The gadget -/
 
@@ -277,7 +284,7 @@ theorem mem_MaxTwoSAT_toMaxTwoSAT_iff (φ : CNF ℕ) :
             exact (gadgetScore_false_le _).trans_lt (by decide)⟩
     · rintro ⟨-, τ, hτ⟩
       refine ⟨fun d hd => ?_, fun n => if n % 2 = 0 then τ (n / 2) else
-        majority (Literal.eval τ ((φ.getD (n / 2) []).headD (0, true)))
+        MaxTwoSAT.majority (Literal.eval τ ((φ.getD (n / 2) []).headD (0, true)))
           (Literal.eval τ ((φ.getD (n / 2) []).tail.headD (0, true)))
           (Literal.eval τ ((φ.getD (n / 2) []).tail.tail.headD (0, true))), le_of_eq ?_⟩
       · obtain ⟨_, _, hd⟩ := List.mem_flatMap.1 hd
@@ -301,57 +308,11 @@ theorem mem_MaxTwoSAT_toMaxTwoSAT_iff (φ : CNF ℕ) :
 
 /-! ### Polynomial time -/
 
-/-- Doubling the variable of a literal is polynomial-time. -/
-private theorem computableInPolyTime_doubleLiteral :
-    ComputableInPolyTime doubleLiteral (encPair encNat encBool) (encPair encNat encBool) := by
-  unfold doubleLiteral
-  fun_prop
-
-/-- Negating a literal is polynomial-time. -/
-private theorem computableInPolyTime_negate :
-    ComputableInPolyTime (Std.Sat.Literal.negate (α := ℕ)) (encPair encNat encBool)
-      (encPair encNat encBool) := by
-  unfold Std.Sat.Literal.negate
-  fun_prop
-
-/-- The gadget of a numbered clause, with the number in unary, is polynomial-time. -/
-private theorem computableInPolyTime_clauseGadget :
-    ComputableInPolyTime (fun p : CNF ℕ × Clause ℕ × ℕ => clauseGadget p.2.1 p.2.2)
-      (encPair encCNF (encPair (encList (encPair encNat encBool)) encUnary)) encCNF := by
-  have hodd : ComputableInPolyTime (fun i : ℕ => 2 * i + 1) encUnary encNat :=
-    unary_to_binary.comp (by fun_prop)
-  have hd := computableInPolyTime_doubleLiteral
-  have hn := computableInPolyTime_negate
-  unfold clauseGadget gadget encCNF
-  fun_prop
-
-private theorem computableInPolyTime_zipIdx_cnf :
-    ComputableInPolyTime (List.zipIdx (α := Clause ℕ)) encCNF
-      (encList (encPair (encList (encPair encNat encBool)) encUnary)) := by
-  unfold encCNF
-  fun_prop
-
-private theorem computableInPolyTime_allThree :
-    ComputableInPolyTime (fun φ : CNF ℕ => φ.all fun c => c.length == 3) encCNF encBool := by
-  unfold encCNF
-  fun_prop
-
-private theorem computableInPolyTime_target :
-    ComputableInPolyTime (fun φ : CNF ℕ => 7 * φ.length) encCNF encNat :=
-  unary_to_binary.comp (by fun_prop)
-
-private theorem computableInPolyTime_gadgets :
-    ComputableInPolyTime (fun φ : CNF ℕ => φ.zipIdx.flatMap fun c => clauseGadget c.1 c.2) encCNF
-      encCNF :=
-  flatMapWithInput computableInPolyTime_zipIdx_cnf computableInPolyTime_clauseGadget
-
 /-- The reduction `toMaxTwoSAT` is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_toMaxTwoSAT :
-    ComputableInPolyTime toMaxTwoSAT encCNF encMaxTwoSAT :=
-  ite' computableInPolyTime_allThree
-    (encMaxTwoSAT_mk_polyTime computableInPolyTime_gadgets computableInPolyTime_target)
-    (const _)
+    ComputableInPolyTime toMaxTwoSAT encCNF encMaxTwoSAT := by
+  polytime [toMaxTwoSAT, clauseGadget, gadget, doubleLiteral, Std.Sat.Literal.negate, encCNF]
 
 /-- `ExactThreeSAT` reduces to `MaxTwoSAT` in polynomial time via `toMaxTwoSAT`. -/
 theorem polyTimeReducible_ExactThreeSAT_MaxTwoSAT :
@@ -374,5 +335,39 @@ theorem MaxTwoSAT_npHard : NPHard encMaxTwoSAT MaxTwoSAT :=
 allowed. -/
 theorem MaxTwoSAT_npComplete : NPComplete encMaxTwoSAT MaxTwoSAT :=
   ⟨MaxTwoSAT.mem_NP, MaxTwoSAT_npHard⟩
+
+/-! ### Bridge to propositional MaxSAT -/
+
+/-- `x ∈ MaxTwoSAT` iff every clause has width at most `2` and the unweighted logic MaxSAT
+instance of `x.formula` admits an assignment with satisfied weight at least `x.target`. -/
+theorem mem_maxTwoSAT_iff_hasSatisfiedWeightAtLeast (x : MaxTwoSATInstance) :
+    x ∈ MaxTwoSAT ↔
+      (∀ c ∈ x.formula, c.length ≤ 2) ∧
+        (Cslib.Logic.PL.MaxSAT.unweighted x.formula).HasSatisfiedWeightAtLeast x.target := by
+  simp only [MaxTwoSAT, Set.mem_ofPred_eq, Cslib.Logic.PL.MaxSAT.HasSatisfiedWeightAtLeast,
+    Cslib.Logic.PL.MaxSAT.feasible_unweighted, Cslib.Logic.PL.MaxSAT.satisfiedWeight_unweighted,
+    true_and]
+
+/-- `x ∈ MaxTwoSAT` iff every clause has width at most `2` and `x.target` is at most the
+maximum satisfied weight of `Cslib.Logic.PL.MaxSAT.unweighted x.formula`. -/
+theorem mem_maxTwoSAT_iff_maxSatisfiedWeight (x : MaxTwoSATInstance) :
+    x ∈ MaxTwoSAT ↔
+      (∀ c ∈ x.formula, c.length ≤ 2) ∧
+        (x.target : WithBot ℕ) ≤
+          (Cslib.Logic.PL.MaxSAT.unweighted x.formula).maxSatisfiedWeight := by
+  rw [mem_maxTwoSAT_iff_hasSatisfiedWeightAtLeast,
+    ← Cslib.Logic.PL.MaxSAT.le_maxSatisfiedWeight_iff]
+
+/-- `x ∈ MaxTwoSAT` in cost-optimum form via `Cslib.Logic.PL.MaxSAT.unweighted`. -/
+theorem mem_maxTwoSAT_iff_optimum (x : MaxTwoSATInstance) :
+    x ∈ MaxTwoSAT ↔
+      (∀ c ∈ x.formula, c.length ≤ 2) ∧
+        x.target ≤ x.formula.length ∧
+          (Cslib.Logic.PL.MaxSAT.unweighted x.formula).optimum ≤
+            ((x.formula.length - x.target : ℕ) : WithTop ℕ) := by
+  rw [mem_maxTwoSAT_iff_hasSatisfiedWeightAtLeast,
+    Cslib.Logic.PL.MaxSAT.hasSatisfiedWeightAtLeast_iff,
+    Cslib.Logic.PL.MaxSAT.totalWeight_unweighted,
+    Cslib.Logic.PL.MaxSAT.hasCostAtMost_iff_optimum_le]
 
 end Cslib.Complexity

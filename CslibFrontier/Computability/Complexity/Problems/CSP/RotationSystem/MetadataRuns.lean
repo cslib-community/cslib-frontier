@@ -65,6 +65,11 @@ private def pull (keys : List ℕ) (I : State Rel) : ℕ → ℕ → ℕ
   | 0 => id
   | s+1 => collapse keys (stage keys I s) ∘ pull keys I s
 
+/-- The relabeling performed by `closeMetadataRuns`. Each run is identified with its first
+port in the current state. Mismatched metadata leaves each label fixed. -/
+def closeMetadataRunsRelabel (I : State Rel) (keys : List ℕ) : ℕ → ℕ :=
+  if keys.length = I.ports.length then pull keys I keys.length else id
+
 private theorem stage_iterate (keys : List ℕ) (I : State Rel) (s : ℕ) :
     stage keys I s = (step keys)^[s] I := by
   induction s with
@@ -175,14 +180,6 @@ private theorem stage_fields (keys : List ℕ) (I : State Rel)
             I.body.occurrences.length + (step keys J).ports.length := by omega
         rwa [← heq, step, he]
 
-private theorem pull_range (keys : List ℕ) (I : State Rel) (s : ℕ) :
-    pull keys I s = (List.range s).foldl
-      (fun f n => collapse keys (stage keys I n) ∘ f) id := by
-  induction s with
-  | zero => rfl
-  | succ s ih => simp only [pull,ih,List.range_succ,List.foldl_append,
-      List.foldl_cons,List.foldl_nil]
-
 /-- Mismatch and empty metadata preserve the entire raw input, including surplus or huge
 malformed successor entries. Nonempty aligned metadata is not an identity claim. -/
 theorem closeMetadataRuns_eq_self (I : State Rel) (keys : List ℕ)
@@ -191,41 +188,27 @@ theorem closeMetadataRuns_eq_self (I : State Rel) (keys : List ℕ)
   · simp only [closeMetadataRuns,ite_eq_left h]
   · simp [closeMetadataRuns]
 
-/-- Complete consumption and global relabeling by the actual prefix collapses. The map is
-specified from executed prefix states, rather than supplied by the caller. A nonempty
-aligned run sequence emits the literal final body-sized table with bounded entries. -/
+/-- Closing aligned runs consumes the ports and relabels the body. A nonempty run sequence
+emits a body-sized rotation table with bounded entries. -/
 theorem fields_closeMetadataRuns (I : State Rel) (keys : List ℕ)
     (hl : keys.length = I.ports.length) :
-    let states := fun s => (fun J : State Rel => closeFirstMetadataRun J
-      (keys.drop (keys.length-J.ports.length)))^[s] I
-    let Phi := (List.range keys.length).foldl (fun f s => fun z =>
-      if f z ∈ (states s).ports.take
-          ((keys.drop (keys.length-(states s).ports.length)).takeWhile
-            (fun b => decide (b = (keys.drop (keys.length-(states s).ports.length)).headD
-              0))).length
-      then (states s).ports.headD 0 else f z) id
     let K := closeMetadataRuns I keys
-    K.body = I.body.relabel Phi ∧ K.ports = [] ∧
+    K.body = I.body.relabel (closeMetadataRunsRelabel I keys) ∧ K.ports = [] ∧
       (keys ≠ [] → K.rotation.successor.length = 2*I.body.occurrences.length ∧
         ∀ v ∈ K.rotation.successor, v < 2*I.body.occurrences.length) := by
   have hf := stage_fields keys I hl keys.length
   have hp : (stage keys I keys.length).ports = [] :=
     List.length_eq_zero_iff.mp (by have := hf.1; omega)
-  rw [aligned_output I keys hl]
-  change (stage keys I keys.length).body=I.body.relabel
-      ((List.range keys.length).foldl (fun f s => collapse keys ((step keys)^[s] I) ∘ f) id) ∧ _
-  simp_rw [← stage_iterate]
-  rw [← pull_range]
+  rw [aligned_output I keys hl, closeMetadataRunsRelabel, ite_eq_left hl]
   refine ⟨hf.2.1, hp, fun hn => ?_⟩
   have hi : I.ports ≠ [] := fun h =>
     hn (List.length_eq_zero_iff.mp (hl.trans (congrArg List.length h)))
   simpa only [hp, List.length_nil, Nat.add_zero] using hf.2.2.2 (List.length_pos_iff.mpr hn) hi
 
 private theorem fold_accepted (keys fuel : List ℕ) (I : State Rel) (hI : I.Accepted) :
-    (fuel.foldl (fun J _ => step keys J) I).Accepted := by
-  induction fuel generalizing I with
-  | nil => exact hI
-  | cons a fuel ih => exact ih _ (accepted_closeFirstMetadataRun I _ hI)
+    (fuel.foldl (fun J _ => step keys J) I).Accepted :=
+  fuel.foldlRecOn (motive := State.Accepted) _ hI fun J hJ _ _ =>
+    accepted_closeFirstMetadataRun J _ hJ
 
 /-- Every executed first-run closure preserves the complete checker internally. -/
 theorem accepted_closeMetadataRuns (I : State Rel) (keys : List ℕ) (hI : I.Accepted) :
@@ -235,10 +218,9 @@ theorem accepted_closeMetadataRuns (I : State Rel) (keys : List ℕ) (hI : I.Acc
   exacts [hI, fold_accepted keys keys I hI]
 
 private theorem fold_arity (ar : Rel → ℕ) (keys fuel : List ℕ) (I : State Rel) :
-    (fuel.foldl (fun J _ => step keys J) I).body.WellFormed ar ↔ I.body.WellFormed ar := by
-  induction fuel generalizing I with
-  | nil => rfl
-  | cons a fuel ih => exact (ih _).trans (wellFormed_closeFirstMetadataRun_iff ar I _)
+    (fuel.foldl (fun J _ => step keys J) I).body.WellFormed ar ↔ I.body.WellFormed ar :=
+  fuel.foldlRecOn (motive := fun J : State Rel => J.body.WellFormed ar ↔ I.body.WellFormed ar)
+    _ Iff.rfl fun J hJ _ _ => (wellFormed_closeFirstMetadataRun_iff ar J _).trans hJ
 
 /-- Exact arity iff on every raw input. Semantic truth does not replace the arity guard. -/
 theorem wellFormed_closeMetadataRuns_iff (ar : Rel → ℕ) (I : State Rel) (keys : List ℕ) :
@@ -633,25 +615,15 @@ No source checker, arity, distinctness or disjoint-name premise is used. -/
 theorem recover_closeMetadataRuns (sem : Rel → List Bool → Bool) (I : State Rel)
     (keys : List ℕ) (hl : keys.length = I.ports.length) (τ : ℕ → Bool)
     (ht : (closeMetadataRuns I keys).body.eval sem τ = true) :
-    let states := fun s => (fun J : State Rel => closeFirstMetadataRun J
-      (keys.drop (keys.length-J.ports.length)))^[s] I
-    let Phi := (List.range keys.length).foldl (fun f s => fun z =>
-      if f z ∈ (states s).ports.take
-          ((keys.drop (keys.length-(states s).ports.length)).takeWhile
-            (fun b => decide (b = (keys.drop (keys.length-(states s).ports.length)).headD
-              0))).length
-      then (states s).ports.headD 0 else f z) id
-    I.body.eval sem (τ ∘ Phi) = true ∧
-      (keys.zip (I.ports.map (τ ∘ Phi))).IsChain
+    let relabel := closeMetadataRunsRelabel I keys
+    I.body.eval sem (τ ∘ relabel) = true ∧
+      (keys.zip (I.ports.map (τ ∘ relabel))).IsChain
         (fun a b => a.1 = b.1 → a.2 = b.2) := by
-  change I.body.eval sem (τ ∘ ((List.range keys.length).foldl
-    (fun f s => collapse keys ((step keys)^[s] I) ∘ f) id))=true ∧
-    (keys.zip (I.ports.map (τ ∘ ((List.range keys.length).foldl
-      (fun f s => collapse keys ((step keys)^[s] I) ∘ f) id)))).IsChain _
-  simp_rw [← stage_iterate, ← pull_range]
   have hr := recover_fuel keys keys.length I hl.ge hl.ge sem τ
     (by rwa [← aligned_output I keys hl])
-  simpa only [pending,hl,Nat.sub_self,List.drop_zero] using hr
+  dsimp only
+  rw [closeMetadataRunsRelabel, ite_eq_left hl]
+  simpa only [pending, hl, Nat.sub_self, List.drop_zero] using hr
 
 /-- A source assignment already constant within each consecutive metadata run satisfies
 the final body UNCHANGED on every natural name, including unused names. This does not infer

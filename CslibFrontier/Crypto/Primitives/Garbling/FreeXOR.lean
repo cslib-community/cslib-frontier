@@ -13,7 +13,9 @@ public import CslibFrontier.Crypto.Primitives.Garbling.CircularCorrelationRobust
 public import CslibFrontier.Languages.Probabilistic.Oracle.Tabulate
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Free-XOR garbling
@@ -50,22 +52,32 @@ free (`card_garbledRow`).
 * `Cslib.Crypto.Garbling.FreeXOR.Garbled.run_garbleWith`: correctness.
 * `Cslib.Crypto.Garbling.FreeXOR.isTweakUnique_reduction`: when distinct slots have distinct
   tweaks, the reduction asks every tweak at most once (`CCR.IsTweakUnique`).
-* `Cslib.Crypto.Garbling.FreeXOR.advantage_realGame_simGame`: privacy. The advantage of every
-  distinguisher between the real and the simulated view equals the circular correlation
-  robustness advantage of the reduction, which asks one query per slot of the garbled table
-  (`isQueryBounded_reduction`), with the slot's tweak (`reductionQuery_tweak`). The assumption is
-  the key-only instance `CCR.advantage H id (·, true)` of `Cslib.Crypto.Garbling.CCR`: the hash
-  reads only the key, which is shifted by `δ`, and the answer is shifted by the label `(δ, true)`.
+* `Cslib.Crypto.Garbling.FreeXOR.advantage_realGame_simGame`: the per-instance concrete reduction
+  identity (a step, not an asymptotic privacy theorem; see
+  `Cslib.Crypto.CircularCorrelationRobust.prvSim_freeXOR` and `prvSimUniversal_freeXOR` in
+  `CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.PrvSim` for the asymptotic `prv.sim`
+  theorems). The advantage of every distinguisher between the real and the simulated view equals
+  the circular correlation robustness advantage of the reduction, which asks one query per slot of
+  the garbled table (`isQueryBounded_reduction`), with the slot's tweak (`reductionQuery_tweak`).
+  The right-hand side is the key-only instance `CCR.advantage H id (·, true)` of
+  `Cslib.Crypto.Garbling.CCR`: the hash reads only the key, which is shifted by `δ`, and the
+  answer is shifted by the label `(δ, true)`.
 
 ## Implementation notes
 
-The proof of privacy is one exact step, with no hybrids. With the circular oracle, the reduction
-builds the real view: shifting the base labels by the offset on the wires that carry the bit
-`true` is a bijection, and after the shift every inactive label is an oracle answer. In a row
-whose colours are not all active, the first slot whose colour flips asks the oracle with its bit
-set to the row's output bit. With a random function the answers are uniform and independent, so
-every such row is uniform: this is the simulated view. As in `Cslib.Crypto.Garbling.Privacy`,
-the circuit, the input and the distinguisher are fixed, and running time is not tracked.
+The per-instance reduction identity is one exact step, with no hybrids. With the circular oracle,
+the reduction builds the real view: shifting the base labels by the offset on the wires that carry
+the bit `true` is a bijection, and after the shift every inactive label is an oracle answer. In a
+row whose colours are not all active, the first slot whose colour flips asks the oracle with its
+bit set to the row's output bit. With a random function the answers are uniform and independent,
+so every such row is uniform: this is the simulated view. As in `Cslib.Crypto.Garbling.Privacy`,
+this is a fixed-instance concrete reduction step: the circuit, the input, the hash and the
+distinguisher are fixed, no hardness assumption is applied, and running time is not tracked. For
+the word-level reduction (reusing `realGame_reduction` and `idealGame_reduction`) and asymptotic
+`prv.sim` security of Free-XOR garbling, see
+`CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.Reduction` and
+`Cslib.Crypto.CircularCorrelationRobust.prvSim_freeXOR` / `prvSimUniversal_freeXOR` in
+`CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.PrvSim`.
 
 ## References
 
@@ -92,12 +104,12 @@ variable {σ : Signature.{v}} {n m s : ℕ} {K T : Type}
 /-- The rows of a Free-XOR garbled table: one for each colour vector of the arguments of each
 gate that is not free. -/
 abbrev GarbledRow (τ : Circuit.Topology n m s) (free : Fin s → Bool) : Type :=
-  Σ g : {g : Fin s // free g = false}, Fin (τ.arity g.1) → Bool
+  Σ g : {g : Fin s // free g = false}, Fin (τ.arity g.val) → Bool
 
 /-- The gate of a row. -/
 abbrev GarbledRow.gate {τ : Circuit.Topology n m s} {free : Fin s → Bool}
     (r : GarbledRow τ free) : Fin s :=
-  r.1.1
+  r.1.val
 
 /-- The argument slots of the rows of a Free-XOR garbled table. -/
 abbrev GarbledSlot (τ : Circuit.Topology n m s) (free : Fin s → Bool) : Type :=
@@ -138,14 +150,19 @@ bits. -/
   input := encode G.encoding x
   decoding := G.decoding
 
-private theorem bool_add_add_self (a b : Bool) : a + b + a = b := by revert a b; decide
+private theorem bool_add_add_self (a b : Bool) : a + b + a = b := by
+  revert a b
+  decide
 
-private theorem bool_add_add_cancel (a b : Bool) : a + (b + a) = b := by revert a b; decide
+private theorem bool_add_add_cancel (a b : Bool) : a + (b + a) = b := by
+  revert a b
+  decide
 
 private theorem bool_false_add (b : Bool) : false + b = b := by cases b <;> rfl
 
 private theorem bool_add_eq_true_of_ne {a b : Bool} (h : a ≠ b) : a + b = true := by
-  revert a b; decide
+  revert a b
+  decide
 
 /-- The colour flips of a row against a labelling: slot `k` flips when the row's colour differs
 from the colour of the label of its argument. -/
@@ -575,7 +592,9 @@ private theorem reductionTable_active {τ : Circuit.Topology n m s} {free : Fin 
     (O : GarbledSlot τ free → K × Bool) :
     reductionTable H tw A O r = A (.gate r.gate) + ∑ k, H (A (τ.wires r.gate k)).1 (tw ⟨r, k⟩) :=
   congrArg (A (.gate r.gate) + ·) (Finset.sum_congr rfl fun k _ =>
-    ite_eq_right (by rw [flipped_eq_false_of_eq h k]; exact Bool.false_ne_true))
+    ite_eq_right (by
+      rw [flipped_eq_false_of_eq h k]
+      exact Bool.false_ne_true))
 
 /-- The oracle shift that moves each row with a flipped slot by `c`: on the query of the first
 flipped slot of a row it is that row's shift. -/
@@ -672,30 +691,26 @@ run `D` on it. -/
 
 /-- The reduction asks at most one query per slot of the garbled table. -/
 theorem isQueryBounded_reduction :
-    (reduction C I H tw x D).IsQueryBounded (Fintype.card (GarbledSlot C.topology free)) := by
-  simpa only [reduction, Finset.length_toList, Finset.card_univ, Nat.zero_add, Nat.add_zero] using
-    (ProbOracleComp.IsQueryBounded.sample (spec := fun _ : CCR.Query K T => K × Bool)
-      (ProbComp.uniform (Wire n C.size → K × Bool))).bind fun base =>
+    (reduction C I H tw x D).IsQueryBounded (Fintype.card (GarbledSlot C.topology free)) :=
+  ProbOracleComp.isCostBounded_sample_bind fun base => by
+    simpa only [Finset.length_toList, Finset.card_univ] using
       (ProbOracleComp.isQueryBounded_tabulate (R := K × Bool)
         (reductionQuery C I tw x (propagate C.topology free base))
-        (Finset.univ : Finset (GarbledSlot C.topology free)).toList).bind fun O =>
-      ProbOracleComp.IsQueryBounded.sample (D (reductionView C.topology H tw (C.eval I x)
-        (propagate C.topology free base) O))
+        (Finset.univ : Finset (GarbledSlot C.topology free)).toList).bind_zero_right fun O =>
+        ProbOracleComp.IsQueryBounded.sample (D (reductionView C.topology H tw (C.eval I x)
+          (propagate C.topology free base) O))
 
 /-- When distinct slots have distinct tweaks, the reduction makes at most one query with each
 tweak. -/
 theorem isTweakUnique_reduction [DecidableEq T] (htw : Function.Injective tw) :
-    CCR.IsTweakUnique (reduction C I H tw x D) := fun t => by
-  have h := (ProbOracleComp.isCostBounded_sample _
-    (ProbComp.uniform (Wire n C.size → K × Bool))).bind fun base =>
+    CCR.IsTweakUnique (reduction C I H tw x D) := fun t =>
+  ProbOracleComp.isCostBounded_sample_bind fun base =>
     (ProbOracleComp.isCostBounded_tabulate_le_one (R := K × Bool) CCR.Query.tweak
       (reductionQuery C I tw x (propagate C.topology free base))
       (Finset.univ : Finset (GarbledSlot C.topology free)).nodup_toList
-      (by simpa [Function.comp_def, reductionQuery_tweak] using htw) t).bind fun O =>
-    ProbOracleComp.isCostBounded_sample _
-      (D (reductionView C.topology H tw (C.eval I x)
-        (propagate C.topology free base) O))
-  simpa only [reduction, Nat.zero_add, Nat.add_zero] using h
+      (by simpa [Function.comp_def, reductionQuery_tweak] using htw) t).bind_zero_right fun O =>
+      ProbOracleComp.isCostBounded_sample _
+        (D (reductionView C.topology H tw (C.eval I x) (propagate C.topology free base) O))
 
 /-- Library infrastructure (no cited result): evaluation of `reduction` against a fixed oracle
 `f` samples uniform base labels and applies `D` to `reductionView` on the resulting answers. -/
@@ -728,11 +743,9 @@ the simulated experiment, when distinct slots have distinct tweaks. -/
 theorem idealGame_reduction [DecidableEq K] [Fintype T] [DecidableEq T]
     (htw : Function.Injective tw) :
     ProbComp.eval (PRF.idealExperiment (reduction C I H tw x D)) = simGame C I H tw x D := by
-  simp only [PRF.idealExperiment, simGame, simulate, ProbComp.eval_bind, ProbComp.eval_uniform,
-    eval_run_reduction, bind_assoc, pure_bind,
-    PMF.bind_comm (PMF.uniformOfFintype (CCR.Query K T → K × Bool))
-      (PMF.uniformOfFintype (Wire n C.size → K × Bool))]
-  congr 1 with base : 1
+  simp only [PRF.idealExperiment, simGame, simulate, ProbComp.eval_uniform,
+    eval_run_reduction, bind_assoc, pure_bind, pmf_norm]
+  pmf_swap with base
   let A := propagate C.topology free base
   let Ω := (CCR.Query K T → K × Bool) × (GarbledRow C.topology free → K × Bool)
   let G (R : GarbledRow C.topology free → K × Bool) :=
@@ -742,8 +755,7 @@ theorem idealGame_reduction [DecidableEq K] [Fintype T] [DecidableEq T]
         fun p => f (reductionQuery C I tw x A p)))) =
       ((PMF.uniformOfFintype Ω).map (mixTable C I H tw x A)).bind G := by
     rw [PMF.bind_map, ← Cslib.Probability.PMF.uniformOfFintype_prod]
-    simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def, G, simulateWith_mixTable,
-      PMF.bind_const]
+    simp only [pmf_norm, G, simulateWith_mixTable, PMF.bind_const]
   rw [hL, Cslib.Probability.PMF.uniformOfFintype_map_of_shift fun c =>
     ⟨Equiv.addRight (shiftOracle C I tw x A c, c), fun ω => funext fun r => ?_⟩]
   by_cases h : r.2 = fun k => (A (C.topology.wires r.gate k)).2
@@ -751,11 +763,16 @@ theorem idealGame_reduction [DecidableEq K] [Fintype T] [DecidableEq T]
   · simp only [mixTable, Equiv.coe_addRight, Pi.add_apply, Prod.fst_add, ite_eq_right h]
     exact reductionTable_shift C I H tw x htw A ω.1 c r (exists_flipped_of_ne h)
 
-/-- **Privacy of Free-XOR garbling.** If the free gates compute XOR, keys have characteristic
-two and distinct slots have distinct tweaks, then the advantage of every distinguisher `D`
-between the real and the simulated view equals the circular correlation robustness advantage of
-`reduction C I H tw x D` against `H`, which asks one query per slot of the garbled table
-(`isQueryBounded_reduction`), with the slot's tweak (`reductionQuery_tweak`). -/
+/-- **Per-instance concrete reduction identity for Free-XOR garbling**: a step, not an asymptotic
+privacy theorem, since the circuit `C`, input `x`, hash `H` and distinguisher `D` are fixed, no
+hardness assumption is applied, and running time is not tracked; for the asymptotic `prv.sim`
+theorems of Free-XOR garbling, see `Cslib.Crypto.CircularCorrelationRobust.prvSim_freeXOR` and
+`prvSimUniversal_freeXOR` in `CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.PrvSim`. If the
+free gates compute XOR, keys have characteristic two and distinct slots have distinct tweaks, then
+the advantage of every distinguisher `D` between the real and the simulated view equals the
+circular correlation robustness advantage of `reduction C I H tw x D` against `H`, which asks one
+query per slot of the garbled table (`isQueryBounded_reduction`), with the slot's tweak
+(`reductionQuery_tweak`). -/
 theorem advantage_realGame_simGame [DecidableEq K] [Fintype T] [DecidableEq T]
     (hfree : ∀ g, free g = true → ∀ v, I (C.program.lines g).op v = ∑ k, v k)
     (hK : ∀ k : K, k + k = 0) (htw : Function.Injective tw) :

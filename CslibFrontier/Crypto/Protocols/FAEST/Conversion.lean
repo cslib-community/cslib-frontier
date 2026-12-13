@@ -75,9 +75,6 @@ private theorem pairEquiv_apply {d : Nat} (i : Fin (2 ^ d)) (b : Bool) :
   Fin.ext <| by
     cases b <;> simp [pairIndex, pairEquiv, finProdFinEquiv, finTwoEquiv, Nat.bit_val, Nat.add_comm]
 
-private theorem pairIndex_val {d : Nat} (i : Fin (2 ^ d)) (b : Bool) :
-    (pairIndex i b : Nat) = Nat.bit b i := rfl
-
 private theorem testBit_pairIndex_zero {d : Nat} (i : Fin (2 ^ d)) (b : Bool) :
     (pairIndex i b : Nat).testBit 0 = b :=
   Nat.testBit_bit_zero _ _
@@ -112,7 +109,7 @@ to zero before calling this same conversion. -/
         columns := Fin.cases (oddColumn rows) tail.columns }
 
 /-- Closed-form xor of all rows, used to state the invariant of Figure 5.6. -/
-private def allRows {d outputLength : Nat}
+@[expose] def allRows {d outputLength : Nat}
     (rows : Fin (2 ^ d) → BitString outputLength) : BitString outputLength :=
   ∑ i, rows i
 
@@ -129,7 +126,8 @@ private theorem sum_pairIndex {d : Nat} {A : Type*} [AddCommMonoid A]
     _ = ∑ i : Fin (2 ^ d), (f (pairIndex i false) + f (pairIndex i true)) := by
       simp only [Fintype.sum_prod_type, Fintype.sum_bool, pairEquiv_apply, add_comm]
 
-private theorem convertExpandedRows_u {d outputLength : Nat}
+/-- Figure 5.6's output `u` equals the xor sum `allRows rows` of all expanded rows. -/
+theorem convertExpandedRows_u {d outputLength : Nat}
     (rows : Fin (2 ^ d) → BitString outputLength) :
     (convertExpandedRows d rows).u = allRows rows := by
   induction d with

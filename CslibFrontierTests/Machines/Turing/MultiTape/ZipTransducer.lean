@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Christian Reitwiessner
+Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 module
 -- upstream: local-only (test driver)
@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.ZipTransducer
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryAddition
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelTakeDropUnary
 
 /-! Zip transducers: semantics on concrete words, the machine bound on a concrete input, and the
 linear comparison, equality, addition and disjunction certificates instantiated on concrete
@@ -48,12 +49,12 @@ example : longerZip.run false [true, true, true] [false] = [true, true, true, fa
 example : longerZip.run false [] [false, true] = [false, false] := by
   simp [longerZip]
 
--- The machine on `frame [true, false] ++ [false, false, true]`: the input has length `8`, so the
+-- The machine on `delimit [true, false] ++ [false, false, true]`: the input has length `8`, so the
 -- run takes at most `25` steps, and the work head visits the four cells `-1, 0, 1, 2`.
-example : orZip.toTM.ComputesInTimeAndSpace (frame [true, false] ++ [false, false, true])
+example : orZip.toTM.ComputesInTimeAndSpace (delimit [true, false] ++ [false, false, true])
     [true, false, true] 25 4 := by
   have h := orZip.computesInTimeAndSpace_toTM [true, false] [false, false, true]
-  simp only [List.length_append, length_frame, List.length_cons, List.length_nil] at h
+  simp only [List.length_append, length_delimit, List.length_cons, List.length_nil] at h
   simpa [orZip] using h
 
 theorem bits_five : Nat.bits 5 = [true, false, true] := by
@@ -64,44 +65,44 @@ theorem bits_six : Nat.bits 6 = [false, true, true] := by
   rw [show 6 = Nat.bit false 3 from rfl, Nat.bits_append_bit _ _ (by simp),
     show 3 = Nat.bit true 1 from rfl, Nat.bits_append_bit _ _ (by simp), Nat.one_bits]
 
--- The linear comparison certificate on `(5, 6)`: `encPair encNat encNat (5, 6)` has length
+-- The linear comparison certificate on `(5, 6)`: `encProd encNat encNat (5, 6)` has length
 -- `2 * 3 + 1 + 3 = 10`, so some machine outputs `[true]` within `31` steps and `5` cells.
 example : ∃ (k : ℕ) (Q : Type) (_ : Finite Q) (tm : Turing.MultiTapeTM k Bool Q),
-    tm.ComputesInTimeAndSpace (encPair encNat encNat (5, 6)) [true] 31 5 := by
+    tm.ComputesInTimeAndSpace (encProd encNat encNat (5, 6)) [true] 31 5 := by
   obtain ⟨k, Q, hQ, tm, h⟩ := computableInTimeAndSpace_natLt
   refine ⟨k, Q, hQ, tm, ?_⟩
-  simpa [encNat_apply, encBool_apply, bits_five, bits_six, length_frame] using h (5, 6)
+  simpa [encNat_apply, encBool_apply, bits_five, bits_six, length_delimit] using h (5, 6)
 
 -- The comparison is correct on both sides, including equal operands.
 example : ∃ (k : ℕ) (Q : Type) (_ : Finite Q) (tm : Turing.MultiTapeTM k Bool Q),
-    tm.Computes (encPair encNat encNat (6, 5)) [false] ∧
-      tm.Computes (encPair encNat encNat (6, 6)) [false] ∧
-      tm.Computes (encPair encNat encNat (0, 1)) [true] := by
+    tm.Computes (encProd encNat encNat (6, 5)) [false] ∧
+      tm.Computes (encProd encNat encNat (6, 6)) [false] ∧
+      tm.Computes (encProd encNat encNat (0, 1)) [true] := by
   obtain ⟨k, Q, hQ, tm, h⟩ := computableInTimeAndSpace_natLt
   exact ⟨k, Q, hQ, tm, (h (6, 5)).1, (h (6, 6)).1, (h (0, 1)).1⟩
 
 -- Non-strict comparison and equality, within the same `31` steps and `5` cells on `(5, 6)`.
 example : ∃ (k : ℕ) (Q : Type) (_ : Finite Q) (tm : Turing.MultiTapeTM k Bool Q),
-    tm.ComputesInTimeAndSpace (encPair encNat encNat (5, 6)) [true] 31 5 ∧
-      tm.Computes (encPair encNat encNat (6, 6)) [true] ∧
-      tm.Computes (encPair encNat encNat (6, 5)) [false] := by
+    tm.ComputesInTimeAndSpace (encProd encNat encNat (5, 6)) [true] 31 5 ∧
+      tm.Computes (encProd encNat encNat (6, 6)) [true] ∧
+      tm.Computes (encProd encNat encNat (6, 5)) [false] := by
   obtain ⟨k, Q, hQ, tm, h⟩ := computableInTimeAndSpace_natLe
   refine ⟨k, Q, hQ, tm, ?_, (h (6, 6)).1, (h (6, 5)).1⟩
-  simpa [encNat_apply, encBool_apply, bits_five, bits_six, length_frame] using h (5, 6)
+  simpa [encNat_apply, encBool_apply, bits_five, bits_six, length_delimit] using h (5, 6)
 
 example : ∃ (k : ℕ) (Q : Type) (_ : Finite Q) (tm : Turing.MultiTapeTM k Bool Q),
-    tm.ComputesInTimeAndSpace (encPair encNat encNat (5, 6)) [false] 31 5 ∧
-      tm.Computes (encPair encNat encNat (6, 6)) [true] ∧
-      tm.Computes (encPair encNat encNat (0, 0)) [true] := by
+    tm.ComputesInTimeAndSpace (encProd encNat encNat (5, 6)) [false] 31 5 ∧
+      tm.Computes (encProd encNat encNat (6, 6)) [true] ∧
+      tm.Computes (encProd encNat encNat (0, 0)) [true] := by
   obtain ⟨k, Q, hQ, tm, h⟩ := computableInTimeAndSpace_natEq
   refine ⟨k, Q, hQ, tm, ?_, (h (6, 6)).1, (h (0, 0)).1⟩
-  simpa [encNat_apply, encBool_apply, bits_five, bits_six, length_frame] using h (5, 6)
+  simpa [encNat_apply, encBool_apply, bits_five, bits_six, length_delimit] using h (5, 6)
 
 -- Addition: `5 + 6 = 11 = 0b1011` within `31` steps and `5` cells; the final carry of `3 + 1`
 -- adds a digit.
 example : ∃ (k : ℕ) (Q : Type) (_ : Finite Q) (tm : Turing.MultiTapeTM k Bool Q),
-    tm.ComputesInTimeAndSpace (encPair encNat encNat (5, 6)) [true, true, false, true] 31 5 ∧
-      tm.Computes (encPair encNat encNat (3, 1)) [false, false, true] := by
+    tm.ComputesInTimeAndSpace (encProd encNat encNat (5, 6)) [true, true, false, true] 31 5 ∧
+      tm.Computes (encProd encNat encNat (3, 1)) [false, false, true] := by
   obtain ⟨k, Q, hQ, tm, h⟩ := computableInTimeAndSpace_natAdd
   have h11 : Nat.bits 11 = [true, true, false, true] := by
     rw [show 11 = Nat.bit true 5 from rfl, Nat.bits_append_bit _ _ (by simp), bits_five]
@@ -109,16 +110,25 @@ example : ∃ (k : ℕ) (Q : Type) (_ : Finite Q) (tm : Turing.MultiTapeTM k Boo
     rw [show 4 = Nat.bit false 2 from rfl, Nat.bits_append_bit _ _ (by simp),
       show 2 = Nat.bit false 1 from rfl, Nat.bits_append_bit _ _ (by simp), Nat.one_bits]
   refine ⟨k, Q, hQ, tm, ?_, by simpa [encNat_apply, h4] using (h (3, 1)).1⟩
-  simpa [encNat_apply, bits_five, bits_six, h11, length_frame] using h (5, 6)
+  simpa [encNat_apply, bits_five, bits_six, h11, length_delimit] using h (5, 6)
 
 -- Disjunction: `5 ||| 6 = 7 = 0b111` within `31` steps and `5` cells.
 example : ∃ (k : ℕ) (Q : Type) (_ : Finite Q) (tm : Turing.MultiTapeTM k Bool Q),
-    tm.ComputesInTimeAndSpace (encPair encNat encNat (5, 6)) [true, true, true] 31 5 := by
+    tm.ComputesInTimeAndSpace (encProd encNat encNat (5, 6)) [true, true, true] 31 5 := by
   obtain ⟨k, Q, hQ, tm, h⟩ := computableInTimeAndSpace_natOr
   have h7 : Nat.bits 7 = [true, true, true] := by
     rw [show 7 = Nat.bit true 3 from rfl, Nat.bits_append_bit _ _ (by simp),
       show 3 = Nat.bit true 1 from rfl, Nat.bits_append_bit _ _ (by simp), Nat.one_bits]
   refine ⟨k, Q, hQ, tm, ?_⟩
-  simpa [encNat_apply, bits_five, bits_six, h7, length_frame] using h (5, 6)
+  simpa [encNat_apply, bits_five, bits_six, h7, length_delimit] using h (5, 6)
+
+-- Streaming take/drop semantics on an encoded list including an empty element.
+example :
+    TakeDropUnary.stream true false 2 (encList encUnary [2, 0, 1]) = encList encUnary [2, 0] ∧
+    TakeDropUnary.stream false false 2 (encList encUnary [2, 0, 1]) = encList encUnary [1] ∧
+    TakeDropUnary.stream true false 5 (encList encUnary [2, 0, 1]) = encList encUnary [2, 0, 1] ∧
+    TakeDropUnary.stream false false 0 (encList encUnary [2, 0, 1]) =
+      encList encUnary [2, 0, 1] := by
+  decide
 
 end CslibFrontierTests.ZipTransducer

@@ -186,7 +186,7 @@ theorem card_le_pow_of_isImplicationMinimal {r k : ℕ} (hr : 2 ≤ r) {F : Fins
           congr 2
           omega
       _ ≤ r ^ (k - D.card) * r ^ D.card :=
-          Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (Nat.sub_le _ _) _)
+          Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (Nat.sub_le r 1) _)
       _ = r ^ k := by rw [← pow_add, Nat.sub_add_cancel hDk]
 
 end Cslib

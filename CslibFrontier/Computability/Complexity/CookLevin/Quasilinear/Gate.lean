@@ -235,7 +235,7 @@ private theorem bitsVal_succ (f : ℕ → Bool) (k : ℕ) :
 /-- The number written by the first `k` digits depends only on those digits. -/
 theorem bitsVal_congr {f g : ℕ → Bool} {k : ℕ} (h : ∀ j < k, f j = g j) :
     bitsVal f k = bitsVal g k :=
-  congrArg Nat.ofBits (funext fun i => h i i.2)
+  congrArg Nat.ofBits (funext fun i => h i i.isLt)
 
 /-- Splitting the digits of a number at `a`. -/
 theorem bitsVal_add (f : ℕ → Bool) (a b : ℕ) :
@@ -528,6 +528,16 @@ def addOut (β tt m : ℕ) : ℕ := if m = 0 then tt else β + 9 * m - 1
 /-- The digit `addGadget` expects at position `i`. -/
 def addTarget (P Q : Bool) (f : ℕ → Bool) (i : ℕ) : Bool :=
   cond P (incDigit f i) (cond Q (decDigit f i) (f i))
+
+/-- The target of an increment depends only on the digits up to its position. -/
+theorem addTarget_congr {P Q : Bool} {f f' : ℕ → Bool} {i : ℕ} (h : ∀ j ≤ i, f j = f' j) :
+    addTarget P Q f i = addTarget P Q f' i := by
+  unfold addTarget incDigit decDigit
+  have h1 : (∀ j < i, f j = true) ↔ (∀ j < i, f' j = true) :=
+    ⟨fun h' j hj => (h j hj.le) ▸ h' j hj, fun h' j hj => (h j hj.le).symm ▸ h' j hj⟩
+  have h2 : (∀ j < i, f j = false) ↔ (∀ j < i, f' j = false) :=
+    ⟨fun h' j hj => (h j hj.le) ▸ h' j hj, fun h' j hj => (h j hj.le).symm ▸ h' j hj⟩
+  simp only [h i le_rfl, decide_eq_decide.2 h1, decide_eq_decide.2 h2]
 
 /-- One step of the addition chain: the outputs of position `i` from those below. -/
 private theorem addGadget_step {β tt P Q : ℕ} {ps : List (ℕ × ℕ)}

@@ -10,9 +10,11 @@ module
 public import CslibFrontier.GameTheory.Mechanism.SingleParameter
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Max
+import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -158,18 +160,6 @@ private def IsClearedAndExhausted (m : ℝ) (v B : ι → ℝ) (o : Outcome ι) 
   ((∃ i, 0 < v i) → ∑ i, o.alloc i = m ∧ ∀ i, v i = 0 → o.alloc i = 0) ∧
     (∀ i j, 0 < o.alloc i → v i < v j → o.payment j = B j)
 
-private theorem sum_update_eq [DecidableEq ι] (f : ι → ℝ) (i : ι) (a : ℝ) :
-    ∑ k, Function.update f i a k = ∑ k, f k + (a - f i) := by
-  rw [← Finset.add_sum_erase Finset.univ (Function.update f i a) (Finset.mem_univ i),
-    Function.update_self, Finset.sum_congr rfl fun k hk =>
-      Function.update_of_ne (Finset.ne_of_mem_erase hk) a f]
-  linarith [Finset.add_sum_erase Finset.univ f (Finset.mem_univ i)]
-
-private theorem sum_update_transfer [DecidableEq ι] (f : ι → ℝ) {i j : ι} (hij : i ≠ j) (δ : ℝ) :
-    ∑ k, Function.update (Function.update f i (f i - δ)) j (f j + δ) k = ∑ k, f k := by
-  rw [sum_update_eq, Function.update_of_ne hij.symm, sum_update_eq]
-  ring
-
 private theorem eq_of_le_of_sum_le {f g : ι → ℝ} (hle : ∀ i, f i ≤ g i)
     (hsum : ∑ i, g i ≤ ∑ i, f i) (i : ι) : f i = g i := by
   exact (Finset.sum_eq_sum_iff_of_le fun k _ => hle k).mp
@@ -185,7 +175,9 @@ private theorem isClearedAndExhausted_of_isParetoOptimal
     fun i j hxi hvij => by_contra fun hne => ?_⟩
   · have hδ : 0 < m - ∑ i, o.alloc i := sub_pos.mpr (lt_of_le_of_ne hsum hne)
     let o' : Outcome ι := ⟨Function.update o.alloc j (o.alloc j + (m - ∑ i, o.alloc i)), o.payment⟩
-    refine hnd o' ⟨⟨fun i => ?_, by simp only [o', sum_update_eq]; linarith⟩, hbf, fun i => ?_,
+    refine hnd o' ⟨⟨fun i => ?_, by
+        rw [Finset.sum_apply_update_eq_add_sub_of_mem (Finset.mem_univ j) (fun _ x => x)]
+        linarith⟩, hbf, fun i => ?_,
       le_rfl, Or.inl ⟨j, by simp only [utility, o', Function.update_self]; nlinarith⟩⟩
     · simp only [o', Function.update_apply]
       split_ifs <;> linarith [hnn i, hnn j]
@@ -197,7 +189,7 @@ private theorem isClearedAndExhausted_of_isParetoOptimal
     let o' : Outcome ι :=
       ⟨Function.update (Function.update o.alloc i (o.alloc i - o.alloc i)) j
         (o.alloc j + o.alloc i), o.payment⟩
-    have hsum_eq := sum_update_transfer o.alloc hij (o.alloc i)
+    have hsum_eq := Fintype.sum_update_sub_add_eq o.alloc hij (o.alloc i)
     refine hnd o' ⟨⟨fun k => ?_, by dsimp only [o']; linarith⟩, hbf, fun k => ?_, le_rfl,
       Or.inl ⟨j, by simp only [utility, o', Function.update_self]; nlinarith⟩⟩
     · simp only [o', Function.update_apply]
@@ -222,8 +214,9 @@ private theorem isClearedAndExhausted_of_isParetoOptimal
       { alloc := Function.update (Function.update o.alloc i (o.alloc i - δ)) j (o.alloc j + δ)
         payment := Function.update (Function.update o.payment i (o.payment i - t)) j
           (o.payment j + t) }
-    have hsum_alloc : ∑ k, o'.alloc k = ∑ k, o.alloc k := sum_update_transfer o.alloc hij δ
-    have hsum_pay : o'.revenue = o.revenue := sum_update_transfer o.payment hij t
+    have hsum_alloc : ∑ k, o'.alloc k = ∑ k, o.alloc k :=
+      Fintype.sum_update_sub_add_eq o.alloc hij δ
+    have hsum_pay : o'.revenue = o.revenue := Fintype.sum_update_sub_add_eq o.payment hij t
     have hgap : 0 < (v j - v i) / 2 * δ := by nlinarith
     have hutil_i : o.utility v i < o'.utility v i := by
       simp only [utility, o', Function.update_of_ne hij, Function.update_self, t, mid]; linarith

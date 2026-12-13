@@ -11,16 +11,17 @@ public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumEn
 public import CslibFrontier.Foundations.Quantum.POVM.Density
 public import CslibFrontier.Probability.MutualInformation
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefKernel
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Quantum.DensityMatrix.PartialTracePairing
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyDataProcessing
 import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyDomination
 import CslibFrontier.Probability.Divergence
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Data.Matrix.Block
 import Mathlib.LinearAlgebra.Lagrange
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Von Neumann entropy, Holevo's bound, and superdense-coding optimality
@@ -183,12 +184,7 @@ private theorem supportLE_conj_isometry_iff {V : Matrix κ ι ℂ} (hV : Vᴴ * 
 omit [DecidableEq κ] in
 private theorem trace_conj_isometry_mul {V : Matrix κ ι ℂ} (hV : Vᴴ * V = 1)
     (A B : Matrix ι ι ℂ) : ((V * A * Vᴴ) * (V * B * Vᴴ)).trace = (A * B).trace := by
-  calc
-    ((V * A * Vᴴ) * (V * B * Vᴴ)).trace
-        = (V * (A * (Vᴴ * V) * B) * Vᴴ).trace := by simp only [Matrix.mul_assoc]
-    _ = (Vᴴ * (V * (A * (Vᴴ * V) * B))).trace := trace_mul_comm _ Vᴴ
-    _ = ((Vᴴ * V) * (A * (Vᴴ * V) * B)).trace := by rw [← Matrix.mul_assoc Vᴴ V]
-    _ = (A * B).trace := by rw [hV, Matrix.one_mul, Matrix.mul_one]
+  rw [isometry_mul_conjTranspose_mul hV, trace_isometry_mul_conjTranspose hV]
 
 private theorem relativeEntropyReal_conj_isometry {V : Matrix κ ι ℂ} (hV : Vᴴ * V = 1)
     {ρ σ : Matrix ι ι ℂ} (hρ : ρ.IsHermitian) (hσ : σ.IsHermitian) :
@@ -217,13 +213,13 @@ theorem relativeEntropy_kraus_le [Fintype ι'] [DecidableEq ι']
     relativeEntropy (∑ a ∈ s, K a * ρ * (K a)ᴴ) (∑ a ∈ s, K a * σ * (K a)ᴴ) ≤
       relativeEntropy ρ σ := by
   classical
-  let V : Matrix (ι' × ↥s) ι ℂ := Matrix.of fun p j => K p.2.1 p.1 j
+  let V : Matrix (ι' × ↥s) ι ℂ := Matrix.of fun p j => K p.2.val p.1 j
   have hV : Vᴴ * V = 1 := by
     ext i j
     rw [Matrix.mul_apply, Fintype.sum_prod_type_right]
     calc
       ∑ a : ↥s, ∑ i' : ι', Vᴴ i (i', a) * V (i', a) j
-          = ∑ a : ↥s, ((K a.1)ᴴ * K a.1) i j := by
+          = ∑ a : ↥s, ((K a.val)ᴴ * K a.val) i j := by
             refine sum_congr rfl fun a _ => ?_
             simp only [Matrix.mul_apply, conjTranspose_apply, V, of_apply]
       _ = (∑ a ∈ s, (K a)ᴴ * K a) i j := by
@@ -293,13 +289,8 @@ private theorem cfc_diagonal_real (f : ℝ → ℝ) (d : ι → ℝ) :
 theorem vonNeumannEntropy_diagonal (d : ι → ℝ) :
     vonNeumannEntropy (diagonal fun i => (d i : ℂ)) =
       (∑ i, Real.negMulLog (d i)) / Real.log 2 := by
-  unfold vonNeumannEntropy
-  rw [cfc_diagonal_real Real.log d, diagonal_mul_diagonal, trace_diagonal, Complex.re_sum]
-  congr 1
-  rw [← Finset.sum_neg_distrib]
-  refine sum_congr rfl fun i _ => ?_
-  rw [← Complex.ofReal_mul, Complex.ofReal_re, Real.negMulLog]
-  ring
+  sum_ring [vonNeumannEntropy, cfc_diagonal_real Real.log d, diagonal_mul_diagonal, trace_diagonal,
+    Complex.re_sum, ← Complex.ofReal_mul, Complex.ofReal_re, Real.negMulLog]
 
 /-- Rectangular isometries preserve von Neumann entropy. -/
 theorem vonNeumannEntropy_conj_isometry {V : Matrix κ ι ℂ} (hV : Vᴴ * V = 1)
@@ -327,14 +318,17 @@ private noncomputable def eigenvaluePMF {ρ : Matrix ι ι ℂ} (hρ : IsDensity
     rw [← ENNReal.ofReal_sum_of_nonneg (fun i _ => hρ.posSemidef.eigenvalues_nonneg i), hsum,
       ENNReal.ofReal_one]
 
+private theorem eigenvaluePMF_apply_toReal {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ) (i : ι) :
+    (eigenvaluePMF hρ i).toReal = hρ.posSemidef.isHermitian.eigenvalues i :=
+  ENNReal.toReal_ofReal (hρ.posSemidef.eigenvalues_nonneg i)
+
 private theorem vonNeumannEntropy_eq_entropy_eigenvaluePMF {ρ : Matrix ι ι ℂ}
     (hρ : IsDensityMatrix ρ) :
     vonNeumannEntropy ρ = entropy (eigenvaluePMF hρ) := by
   rw [vonNeumannEntropy_eq_sum_eigenvalues hρ.posSemidef.isHermitian, entropy_eq_sum]
   congr 1
   refine sum_congr rfl fun i _ => ?_
-  rw [eigenvaluePMF, PMF.ofFintype_apply,
-    ENNReal.toReal_ofReal (hρ.posSemidef.eigenvalues_nonneg i)]
+  rw [eigenvaluePMF_apply_toReal]
 
 /-- Von Neumann entropy of a density matrix is nonnegative. -/
 theorem vonNeumannEntropy_nonneg {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ) :
@@ -414,10 +408,7 @@ theorem vonNeumannEntropy_kronecker {ρ : Matrix ι ι ℂ} {σ : Matrix κ κ �
   rw [← entropy_prod (eigenvaluePMF hρ) (eigenvaluePMF hσ), entropy_eq_sum]
   congr 1
   refine sum_congr rfl fun ⟨i, k⟩ _ => ?_
-  rw [bind_map_prodMk_apply, ENNReal.toReal_mul, eigenvaluePMF, eigenvaluePMF,
-    PMF.ofFintype_apply, PMF.ofFintype_apply,
-    ENNReal.toReal_ofReal (hρ.posSemidef.eigenvalues_nonneg i),
-    ENNReal.toReal_ofReal (hσ.posSemidef.eigenvalues_nonneg k)]
+  simp only [bind_map_prodMk_apply, ENNReal.toReal_mul, eigenvaluePMF_apply_toReal]
 
 private theorem vonNeumannEntropy_transpose {ρ : Matrix ι ι ℂ} (hρ : ρ.IsHermitian) :
     vonNeumannEntropy ρᵀ = vonNeumannEntropy ρ := by
@@ -600,13 +591,9 @@ private theorem conjTranspose_eigenvectorUnitary_mul {μ : Type*} [Fintype μ] [
     {M : Matrix μ μ ℂ} (hM : M.IsHermitian) :
     (hM.eigenvectorUnitary : Matrix μ μ ℂ)ᴴ * M * (hM.eigenvectorUnitary : Matrix μ μ ℂ) =
       diagonal fun j => (hM.eigenvalues j : ℂ) := by
-  let Z : Matrix μ μ ℂ := hM.eigenvectorUnitary
-  have hZZ : Zᴴ * Z = 1 := Unitary.coe_star_mul_self hM.eigenvectorUnitary
-  change Zᴴ * M * Z = _
-  conv_lhs => rw [show M = Z * diagonal (fun j => (hM.eigenvalues j : ℂ)) * Zᴴ from
-    hM.spectral_theorem]
-  simp only [← Matrix.mul_assoc, hZZ, Matrix.one_mul]
-  rw [Matrix.mul_assoc, hZZ, Matrix.mul_one]
+  simpa only [Unitary.conjStarAlgAut_apply, Unitary.coe_star, star_star, star_eq_conjTranspose,
+    conjTranspose_conjTranspose, Function.comp_def, RCLike.ofReal_eq_complex_ofReal] using
+    hM.conjStarAlgAut_star_eigenvectorUnitary
 
 /-- **Subadditivity of von Neumann entropy** ([Watrous][Watrous2018], Theorem 5.24):
 `S(ρ_{AB}) ≤ S(ρ_A) + S(ρ_B)` for every bipartite density matrix `ρ`. -/
@@ -618,8 +605,8 @@ theorem vonNeumannEntropy_subadditivity {ρ : Matrix (ι × κ) (ι × κ) ℂ}
   let hB := hρ.partialTraceLeft.posSemidef.isHermitian
   let U : Matrix ι ι ℂ := hA.eigenvectorUnitary
   let W : Matrix κ κ ℂ := hB.eigenvectorUnitary
-  have hU_mem : Uᴴ ∈ unitaryGroup ι ℂ := Unitary.star_mem hA.eigenvectorUnitary.2
-  have hW_mem : Wᴴ ∈ unitaryGroup κ ℂ := Unitary.star_mem hB.eigenvectorUnitary.2
+  have hU_mem : Uᴴ ∈ unitaryGroup ι ℂ := Unitary.star_mem hA.eigenvectorUnitary.property
+  have hW_mem : Wᴴ ∈ unitaryGroup κ ℂ := Unitary.star_mem hB.eigenvectorUnitary.property
   have hV_mem : (Uᴴ ⊗ₖ Wᴴ) ∈ unitaryGroup (ι × κ) ℂ := kronecker_mem_unitary hU_mem hW_mem
   let σ : Matrix (ι × κ) (ι × κ) ℂ := (Uᴴ ⊗ₖ Wᴴ) * ρ * (Uᴴ ⊗ₖ Wᴴ)ᴴ
   have hσ : IsDensityMatrix σ := hρ.conj_unitary hV_mem
@@ -871,17 +858,8 @@ theorem holevoInformation_kraus_le [Fintype X] [Fintype ι'] [DecidableEq ι']
   have hΦ_avg : partialTraceRight (classicalQuantumState p (fun x => Φ (ρ x))) =
       Φ (partialTraceRight (classicalQuantumState p ρ)) := by
     rw [partialTraceRight_classicalQuantumState, partialTraceRight_classicalQuantumState]
-    dsimp only [Φ]
-    simp only [Finset.smul_sum]
-    rw [Finset.sum_comm]
-    refine sum_congr rfl fun a _ => ?_
     ext i' j'
-    simp only [Matrix.sum_apply, Matrix.smul_apply, Matrix.mul_apply, Complex.real_smul,
-      Finset.mul_sum, Finset.sum_mul]
-    rw [Finset.sum_comm]
-    refine sum_congr rfl fun _ _ => ?_
-    rw [Finset.sum_comm]
-    exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by ring
+    sum_ring [Φ, Matrix.sum_apply, Matrix.smul_apply, Matrix.mul_apply, Complex.real_smul]
   refine le_of_mul_le_mul_left ?_ (Real.log_pos (by norm_num : (1 : ℝ) < 2))
   rw [log_two_mul_holevoInformation_eq_sum p hΦ_dens, log_two_mul_holevoInformation_eq_sum p hρ]
   refine Finset.sum_le_sum fun x _ => ?_
@@ -974,12 +952,9 @@ theorem mutualInfo_measureDensity_le_holevoInformation [Fintype X] [Fintype Y]
     ext y₁ y₂
     by_cases hy : y₁ = y₂
     · subst hy
-      rw [Matrix.sum_apply, diagonal_apply_eq, PMF.bind_apply, tsum_fintype,
-        ENNReal.toReal_sum
-          (fun x _ => ENNReal.mul_ne_top (p.apply_ne_top x) ((q x).apply_ne_top _))]
+      rw [Matrix.sum_apply, diagonal_apply_eq, bind_apply_toReal]
       push_cast
-      refine sum_congr rfl fun x _ => ?_
-      simp [Complex.real_smul, ENNReal.toReal_mul, hq_toReal]
+      exact sum_congr rfl fun x _ => by simp [Complex.real_smul, hq_toReal]
     · simp [hy]
   have hmut : mutualInfo joint =
       entropy (joint.map Prod.fst) + entropy (joint.map Prod.snd) - entropy joint := by
@@ -1146,12 +1121,12 @@ theorem mutualInfo_unitary_onFirst_le [Fintype κ] [DecidableEq κ] [Finite X] [
       (M.measureDensity
         (((U x : Matrix ι ι ℂ) ⊗ₖ (1 : Matrix κ κ ℂ)) * σ *
           ((U x : Matrix ι ι ℂ) ⊗ₖ (1 : Matrix κ κ ℂ))ᴴ)
-        (hσ.conj_unitary (kronecker_mem_unitary (U x).2 (one_mem _)))).map (x, ·)) ≤
+        (hσ.conj_unitary (kronecker_mem_unitary (U x).property (one_mem _)))).map (x, ·)) ≤
       2 * Real.logb 2 (Fintype.card ι) := by
   have hK (x : X) :
       ∑ _j ∈ ({()} : Finset Unit), ((U x : Matrix ι ι ℂ))ᴴ * (U x : Matrix ι ι ℂ) = 1 := by
     rw [Finset.sum_singleton]
-    exact (mem_unitaryGroup_iff').mp (U x).2
+    exact (mem_unitaryGroup_iff').mp (U x).property
   have h := mutualInfo_entanglementAssisted_le ({()} : Finset Unit)
     (fun x _ => (U x : Matrix ι ι ℂ)) hK p hσ M
   simpa only [Finset.sum_singleton] using h

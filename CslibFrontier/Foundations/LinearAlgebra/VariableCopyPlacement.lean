@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffNorm1
 public import CslibFrontier.Foundations.LinearAlgebra.ExchangeReplacement
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Ring.Abs
 import Mathlib.Data.Nat.Factorial.BigOperators
@@ -301,10 +302,8 @@ theorem natDegree_varReplacementRow_le {A : Type*} [Fintype A] (Q r A₀ R : ℕ
     (place : A → Fin h × AuxLabel Q r) (varOf : A → Fin n) (e : A) (v : Fin n) :
     (varReplacementRow Q r A₀ R place varOf e v).natDegree ≤ R - 1 := by
   unfold varReplacementRow
-  refine (Polynomial.natDegree_sum_le _ _).trans ?_
-  rw [Finset.fold_max_le]
-  exact ⟨Nat.zero_le _,
-    fun e' _ => natDegree_auxReplacementRow_le Q r A₀ R (place e).2 (place e').2⟩
+  have (e' : A) := natDegree_auxReplacementRow_le Q r A₀ R (place e).2 (place e').2
+  nat_degree
 
 /-- When `place` is injective, `varReplacementRow` evaluates at `T = 0` to `δ_{varOf e}`
 (Section 4.5, p. 32). -/
@@ -389,7 +388,7 @@ def groupMeasurementMatrix {A : Type*} [Fintype A] (Q r A₀ R : ℕ) {n h : ℕ
     (K : Type*) [CommRing K] (place : A → Fin h × AuxLabel Q r) (varOf : A → Fin n)
     (a : Fin n → Fin Q → Fin r) (t : Fin Q) (g : Fin r) :
     Matrix (Fin h × measurementIndices Q r A₀ R) (varGroup a t g) K :=
-  fun p v => varMeasurementMatrix Q r A₀ R K place varOf p v.1
+  fun p v => varMeasurementMatrix Q r A₀ R K place varOf p v.val
 
 /-- **Equation (4.16) row count identity (p. 32)**: each of the `r` matrices `C_{t,g}` has
 `h * #(measurementIndices Q r A₀ R)` rows, so their total row count across `g : Fin r` is
@@ -450,29 +449,33 @@ theorem sum_varMeasurementMatrix_mulVec_varGroupRestrict {A : Type*} [Fintype A]
   refine sum_congr rfl fun v _ => ?_
   rw [← mul_sum, hsum v]
 
-/-- If `(place e').2.1 = a (varOf e')` for all `e' : A` and `ξ : Fin n → K` vanishes outside
-`varGroup a t g`, then for every copy `c : Fin h`, `copyProj c (copyEmbed place varOf ξ)` vanishes
-outside `auxGroup t g` (Section 4.5, p. 32). -/
+/-- If the variable schedule in `place e'` agrees with `a (varOf e')` for all `e' : A` and
+`ξ : Fin n → K` vanishes outside `varGroup a t g`, then for every copy `c : Fin h`,
+`copyProj c (copyEmbed place varOf ξ)` vanishes outside `auxGroup t g` (Section 4.5, p. 32). -/
 theorem copyProj_copyEmbed_eq_zero_of_not_mem_auxGroup {A : Type*} [Fintype A]
     {n h Q r : ℕ} {K : Type*} [AddCommMonoid K]
     (place : A → Fin h × AuxLabel Q r) (varOf : A → Fin n) (a : Fin n → Fin Q → Fin r)
-    (hcompat : ∀ e' : A, (place e').2.1 = a (varOf e'))
+    (hcompat : ∀ e' : A, let (_, varSched, _) := place e'; varSched = a (varOf e'))
     (t : Fin Q) (g : Fin r) (ξ : Fin n → K)
     (hsupp : ∀ v, v ∉ varGroup a t g → ξ v = 0)
     (c : Fin h) {y : AuxLabel Q r} (hy : y ∉ auxGroup t g) :
     copyProj c (copyEmbed place varOf ξ) y = 0 := by
   unfold copyProj copyEmbed
   refine sum_eq_zero fun e' he' => hsupp (varOf e') fun hvg => hy ?_
-  rw [mem_auxGroup, ← (Prod.mk.inj (mem_filter.1 he').2).2, hcompat e', mem_varGroup.1 hvg]
+  have hc : (place e').2.1 = a (varOf e') := hcompat e'
+  rw [mem_auxGroup, ← (Prod.mk.inj (mem_filter.1 he').2).2, hc, mem_varGroup.1 hvg]
 
-/-- **Definition 3.1 kernel separation on `Fin n` (Section 4.5, p. 32)**: when
-`(place e').2.1 = a (varOf e')` for all `e' : A`, if `g ≠ (place e).2.2 t`, `ξ : Fin n → ℚ` is
-supported on `varGroup a t g`, and `(varMeasurementMatrix Q r A₀ R ℚ place varOf).mulVec ξ = 0`,
-then `evalVarReplacementRow Q r A₀ R place varOf e (nodePoint t) ξ = 0`. -/
+/-- **Definition 3.1 kernel separation on `Fin n` (Section 4.5, p. 32)**: when the variable
+schedule in `place e'` agrees with `a (varOf e')` for all `e' : A`, if `g` differs from the
+assigned factor group of `place e` at `t`, `ξ : Fin n → ℚ` is supported on `varGroup a t g`, and
+`(varMeasurementMatrix Q r A₀ R ℚ place varOf).mulVec ξ = 0`, then
+`evalVarReplacementRow Q r A₀ R place varOf e (nodePoint t) ξ = 0`. -/
 theorem evalVarReplacementRow_nodePoint_eq_zero_of_kernel {A : Type*} [Fintype A]
     (Q r A₀ R : ℕ) {n h : ℕ} (place : A → Fin h × AuxLabel Q r) (varOf : A → Fin n)
-    (a : Fin n → Fin Q → Fin r) (hcompat : ∀ e' : A, (place e').2.1 = a (varOf e'))
-    (e : A) (t : Fin Q) (g : Fin r) (hg : g ≠ (place e).2.2 t)
+    (a : Fin n → Fin Q → Fin r)
+    (hcompat : ∀ e' : A, let (_, varSched, _) := place e'; varSched = a (varOf e'))
+    (e : A) (t : Fin Q) (g : Fin r)
+    (hg : let (_, _, factorSched) := place e; g ≠ factorSched t)
     (ξ : Fin n → ℚ) (hsupp : ∀ v, v ∉ varGroup a t g → ξ v = 0)
     (hker : (varMeasurementMatrix Q r A₀ R ℚ place varOf).mulVec ξ = 0) :
     evalVarReplacementRow Q r A₀ R place varOf e (nodePoint t) ξ = 0 := by
@@ -487,13 +490,16 @@ theorem evalVarReplacementRow_nodePoint_eq_zero_of_kernel {A : Type*} [Fintype A
     hker_c
 
 /-- **Determination by assigned variable group and measurements (Section 4.5, p. 32)**: at
-`T = nodePoint t`, `⟨P⃗_e(nodePoint t), x⟩` depends only on `x` restricted to
-`varGroup a t ((place e).2.2 t)` and `(varMeasurementMatrix Q r A₀ R ℚ place varOf).mulVec x`. -/
+`T = nodePoint t`, `⟨P⃗_e(nodePoint t), x⟩` depends only on `x` restricted to the assigned variable
+group `varGroup a t (factorSched t)` and
+`(varMeasurementMatrix Q r A₀ R ℚ place varOf).mulVec x`. -/
 theorem evalVarReplacementRow_nodePoint_eq_of_eq_on_varGroup {A : Type*} [Fintype A]
     (Q r A₀ R : ℕ) {n h : ℕ} (place : A → Fin h × AuxLabel Q r) (varOf : A → Fin n)
-    (a : Fin n → Fin Q → Fin r) (hcompat : ∀ e' : A, (place e').2.1 = a (varOf e'))
+    (a : Fin n → Fin Q → Fin r)
+    (hcompat : ∀ e' : A, let (_, varSched, _) := place e'; varSched = a (varOf e'))
     (e : A) (t : Fin Q) (x₁ x₂ : Fin n → ℚ)
-    (hgroup : ∀ v ∈ varGroup a t ((place e).2.2 t), x₁ v = x₂ v)
+    (hgroup : let (_, _, factorSched) := place e;
+      ∀ v ∈ varGroup a t (factorSched t), x₁ v = x₂ v)
     (hmeas : (varMeasurementMatrix Q r A₀ R ℚ place varOf).mulVec x₁ =
       (varMeasurementMatrix Q r A₀ R ℚ place varOf).mulVec x₂) :
     evalVarReplacementRow Q r A₀ R place varOf e (nodePoint t) x₁ =
@@ -504,7 +510,8 @@ theorem evalVarReplacementRow_nodePoint_eq_of_eq_on_varGroup {A : Type*} [Fintyp
   · intro y hy
     unfold copyProj copyEmbed
     refine sum_congr rfl fun e' he' => hgroup (varOf e') ?_
-    rw [mem_varGroup, ← hcompat e', (Prod.mk.inj (mem_filter.1 he').2).2, mem_auxGroup.1 hy]
+    have hc : (place e').2.1 = a (varOf e') := hcompat e'
+    rw [mem_varGroup, ← hc, (Prod.mk.inj (mem_filter.1 he').2).2, mem_auxGroup.1 hy]
   · ext β
     rw [← varMeasurementMatrix_mulVec, ← varMeasurementMatrix_mulVec, hmeas]
 
@@ -518,7 +525,7 @@ theorem sum_abs_varMeasurementMatrix_le {A : Type*} [Fintype A] (Q r A₀ R : �
   refine (sum_le_sum fun v _ => abs_sum_le_sum_abs _ _).trans ?_
   rw [sum_filter_and_fiber]
   refine (sum_filter_place_fst_le hinj p.1 fun _ => abs_nonneg _).trans ?_
-  refine (sum_le_sum fun y _ => abs_eigenvecInt_le_one p.2.1 y).trans_eq ?_
+  refine (sum_le_sum fun y _ => abs_eigenvecInt_le_one p.2.val y).trans_eq ?_
   rw [sum_const, card_univ, card_auxLabel]
   simp
 
@@ -542,18 +549,18 @@ theorem abs_varMeasurementMatrix_mulVec_le_of_zero_one {A : Type*} [Fintype A]
 /-! ### 4. Explicit `ℓ₁`-coefficient norm bounds (Lemma 4.6, p. 33) -/
 
 private theorem coeffNorm1_prod_C_sub_X_le {Q : ℕ} (E : Finset (Fin Q)) :
-    (∏ s ∈ E, (C ((s.1 : ℤ) + 1) - X)).coeffNorm1 ≤ ∏ s ∈ E, ((s.1 + 1) + 1) := by
+    (∏ s ∈ E, (C ((s.val : ℤ) + 1) - X)).coeffNorm1 ≤ ∏ s ∈ E, ((s.val + 1) + 1) := by
   classical
   induction E using Finset.induction_on with
   | empty => simp
   | insert s E hs ih =>
     rw [prod_insert hs, prod_insert hs]
     refine (coeffNorm1_C_sub_X_mul_le _ _).trans ?_
-    rw [show ((s.1 : ℤ) + 1).natAbs = s.1 + 1 by omega]
+    rw [show ((s.val : ℤ) + 1).natAbs = s.val + 1 by omega]
     gcongr
 
 private theorem prod_add_one_add_one_le {Q : ℕ} (E : Finset (Fin Q)) :
-    (∏ s ∈ E, ((s.1 + 1) + 1)) ≤ ∏ s ∈ E, (2 * (s.1 + 1)) := by
+    (∏ s ∈ E, ((s.val + 1) + 1)) ≤ ∏ s ∈ E, (2 * (s.val + 1)) := by
   classical
   induction E using Finset.induction_on with
   | empty => simp
@@ -567,27 +574,27 @@ theorem coeffNorm1_mismatchAnnihilatorScaledInt_le {Q r : ℕ} (u y : AuxLabel Q
     (mismatchAnnihilatorScaledInt u y).coeffNorm1 ≤ Q.factorial * 2 ^ Q := by
   unfold mismatchAnnihilatorScaledInt
   have hnat :
-      (∏ s ∈ (mismatchSet u y)ᶜ, ((s.1 : ℤ) + 1)).natAbs =
-        ∏ s ∈ (mismatchSet u y)ᶜ, (s.1 + 1) := by
+      (∏ s ∈ (mismatchSet u y)ᶜ, ((s.val : ℤ) + 1)).natAbs =
+        ∏ s ∈ (mismatchSet u y)ᶜ, (s.val + 1) := by
     rw [Int.natAbs_prod]; exact prod_congr rfl fun _ _ => by omega
   calc
-    (C (∏ s ∈ (mismatchSet u y)ᶜ, ((s.1 : ℤ) + 1)) *
-        ∏ s ∈ mismatchSet u y, (C ((s.1 : ℤ) + 1) - X)).coeffNorm1 ≤
-      (∏ s ∈ (mismatchSet u y)ᶜ, ((s.1 : ℤ) + 1)).natAbs *
-        (∏ s ∈ mismatchSet u y, (C ((s.1 : ℤ) + 1) - X)).coeffNorm1 :=
+    (C (∏ s ∈ (mismatchSet u y)ᶜ, ((s.val : ℤ) + 1)) *
+        ∏ s ∈ mismatchSet u y, (C ((s.val : ℤ) + 1) - X)).coeffNorm1 ≤
+      (∏ s ∈ (mismatchSet u y)ᶜ, ((s.val : ℤ) + 1)).natAbs *
+        (∏ s ∈ mismatchSet u y, (C ((s.val : ℤ) + 1) - X)).coeffNorm1 :=
       coeffNorm1_C_mul_le _ _
-    _ = (∏ s ∈ (mismatchSet u y)ᶜ, (s.1 + 1)) *
-        (∏ s ∈ mismatchSet u y, (C ((s.1 : ℤ) + 1) - X)).coeffNorm1 := by
+    _ = (∏ s ∈ (mismatchSet u y)ᶜ, (s.val + 1)) *
+        (∏ s ∈ mismatchSet u y, (C ((s.val : ℤ) + 1) - X)).coeffNorm1 := by
       rw [hnat]
-    _ ≤ (∏ s ∈ (mismatchSet u y)ᶜ, (s.1 + 1)) *
-        ∏ s ∈ mismatchSet u y, ((s.1 + 1) + 1) :=
+    _ ≤ (∏ s ∈ (mismatchSet u y)ᶜ, (s.val + 1)) *
+        ∏ s ∈ mismatchSet u y, ((s.val + 1) + 1) :=
       Nat.mul_le_mul_left _ (coeffNorm1_prod_C_sub_X_le _)
-    _ ≤ (∏ s ∈ (mismatchSet u y)ᶜ, (s.1 + 1)) *
-        ∏ s ∈ mismatchSet u y, (2 * (s.1 + 1)) :=
+    _ ≤ (∏ s ∈ (mismatchSet u y)ᶜ, (s.val + 1)) *
+        ∏ s ∈ mismatchSet u y, (2 * (s.val + 1)) :=
       Nat.mul_le_mul_left _ (prod_add_one_add_one_le _)
     _ = 2 ^ #(mismatchSet u y) * Q.factorial := by
       rw [prod_mul_distrib, prod_const, ← mul_assoc,
-        mul_comm (∏ s ∈ (mismatchSet u y)ᶜ, (s.1 + 1)) (2 ^ #(mismatchSet u y)),
+        mul_comm (∏ s ∈ (mismatchSet u y)ᶜ, (s.val + 1)) (2 ^ #(mismatchSet u y)),
         mul_assoc, prod_compl_mul_prod,
         Fin.prod_univ_eq_prod_range (fun i => i + 1) Q,
         Finset.prod_range_add_one_eq_factorial]

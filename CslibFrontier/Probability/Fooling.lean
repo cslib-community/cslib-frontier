@@ -77,10 +77,7 @@ no coordinates the bias condition is vacuous. The uniform distribution is `0`-bi
 seeds give small bias by the powering construction (`exists_isSmallBias_uniformOfFintype_map` in
 `CslibFrontier.Probability.SmallBias.Powering`). For a sample space `g : σ → ι → Bool` with
 uniform seeds, `Cslib.Probability.PMF.sum_uniformOfFintype_map_mul` turns the expectation under
-`(PMF.uniformOfFintype σ).map g` into the average `𝔼 s, F (g s)`. The checked clients in
-[CslibFrontierTests/BooleanAnalysisSpectralNorm.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisSpectralNorm.lean)
-show that an `ε`-biased distribution `ε`-fools the square of a character, and that a point mass,
-only `1`-biased, `4`-fools the square of `χ_{0} + χ_{1}`. The sharper bounds of
+`(PMF.uniformOfFintype σ).map g` into the average `𝔼 s, F (g s)`. The sharper bounds of
 [O'Donnell, Exercise 6.32][ODonnell2014] are not formalized.
 
 ## References
@@ -163,7 +160,7 @@ theorem IsSmallBias.fools {ε : ℝ} (hε : 0 ≤ ε) {X : PMF (ι → Bool)} (h
         (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun S hS => by
           rw [abs_mul]
           exact mul_le_mul_of_nonneg_left
-            (hX S (nonempty_iff_ne_empty.2 (ne_of_mem_erase hS))) (abs_nonneg _))
+            (hX S (ne_empty_iff_nonempty.1 (ne_of_mem_erase hS))) (abs_nonneg _))
     _ ≤ ∑ S, |fourierCoeff f S| * ε :=
         sum_le_sum_of_subset_of_nonneg (erase_subset _ _) fun _ _ _ => by positivity
     _ = (∑ S, |fourierCoeff f S|) * ε := (sum_mul _ _ _).symm
@@ -192,7 +189,7 @@ theorem sum_mul_eq_expect_of_mem_lowDegree (hX : IsKWiseIndependent k X)
   · rw [bias_empty, mul_one]
   · intro S _ hS
     by_cases hk : #S ≤ k
-    · rw [abs_nonpos_iff.1 (hX S (nonempty_iff_ne_empty.2 hS) hk), mul_zero]
+    · rw [abs_nonpos_iff.1 (hX S (ne_empty_iff_nonempty.1 hS) hk), mul_zero]
     · rw [fourierCoeff_eq_zero_of_mem_lowDegree hP (not_le.1 hk), zero_mul]
   · exact fun h => absurd (mem_univ _) h
 

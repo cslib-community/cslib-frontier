@@ -12,6 +12,7 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migratio
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute.HashParams
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute.Scales
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute.CompParams
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 
 /-!
 # Top-Level 63-Word Active Epoch Parameter Writer (`writeEpochParamsGenProg`)
@@ -47,6 +48,8 @@ open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.ParamsComputeAux
 attribute [local simp] Realization.memoryCost_bind'
 attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
 attribute [local simp] prog_runClient_state_pure
+
+attribute [local wram_arith] offHashParams offCompParams offScratch
 
 /-- Populate the 8-word root header, 19-word `HashParams`, and 36-word `CompParams` at
 `[dstMetaBase, dstMetaBase + 63)` from `[srcHdrBase, srcHdrBase + 5)` and `(N, n_cur, n_init_new)`,
@@ -118,30 +121,23 @@ theorem writeEpochParamsGenProg_spec
     (writeCompParamsSubProg ((dstMetaBase, (w, N)),
       ((quotientBits U N, valBits V),
         (Nat.log 2 N, (Dynamic.logLogFactor N, epochHashSpace U w N)))))
-  have hrun : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s prog) ∧ s' = s3 ∧
-      (Memory.spec 0).clientResult s prog = (offCompItems U w N, epochHashSpace U w N) ∧
-      memoryCost prog s ≤ 11 * N + 100 := by
-    dsimp only [s', prog, d, writeEpochParamsGenProg]
-    rw [validHistory_bind', StateTransitionSpec.clientState_bind, prog_clientResult_bind,
-      Realization.memoryCost_bind', hres_r]
-    dsimp only
-    rw [validHistory_bind', StateTransitionSpec.clientState_bind, prog_clientResult_bind,
-      Realization.memoryCost_bind', hst_ls, hres_ls]
-    dsimp only
-    rw [validHistory_bind', StateTransitionSpec.clientState_bind, prog_clientResult_bind,
-      Realization.memoryCost_bind', hres_hp, validHistory_bind',
-      StateTransitionSpec.clientState_bind, prog_clientResult_bind, Realization.memoryCost_bind',
-      hres_cp, StateTransitionSpec.clientState_pure, prog_clientResult_pure, memoryCost_pure]
-    refine ⟨⟨hv_r, hv_ls, hv_hp, hv_cp, trivial⟩, rfl, rfl, ?_⟩
-    dsimp only [s1, s2] at hc_ls hc_hp hc_cp ⊢; omega
-  obtain ⟨hv, hs'_eq, hres, hc⟩ := hrun
+  have h1 := FramedTriple.of_realization (S := Set.univ) hv_r hfr_r fun _ _ => trivial
+  have h3 := FramedTriple.of_realization (S := Set.univ) hv_hp hfr_hp fun _ _ => trivial
+  have h4 := FramedTriple.of_realization (S := Set.univ) hv_cp hfr_cp fun _ _ => trivial
+  rw [hres_r] at h1; rw [hres_hp] at h3; rw [hres_cp] at h4
+  have h2 := FramedTriple.of_readOnly hv_ls hst_ls hres_ls hc_ls
+  obtain ⟨hv, hc, -, hres, hs'_eq⟩ := framedTriple_iff_realization.mp (show
+    FramedTriple w s prog (11 * N + 100) Set.univ fun r t =>
+      r = (offCompItems U w N, epochHashSpace U w N) ∧ t = s3 by
+    dsimp only [prog, d, writeEpochParamsGenProg]
+    framed_triple)
+  change s' = s3 at hs'_eq
   refine ⟨⟨U, V, N_old, n_old, n_init_old, hw, hN, hNU, hV, hfit_ncur, hfit_ninit, hhdr,
       hsrc_fr, hdst_fr, hfit_dst⟩, hv, hres, ?_, ?_, ?_, ?_, hc⟩
   · rw [hs'_eq, hfr_cp, hfr_hp, hfr_r]
   · rw [hs'_eq]
     have h0_7 : ∀ j < 8, s3.mem (dstMetaBase + j) = s1.mem (dstMetaBase + j) := fun j hj => by
-      rw [hframe_cp _ (by unfold offCompParams offScratch; omega),
-        hframe_hp _ (by unfold offHashParams offCompParams; omega)]
+      rw [hframe_cp _ (by wram_omega), hframe_hp _ (by wram_omega)]
     exact ⟨hhdr_r.fits_U, hhdr_r.pos_U, hhdr_r.pos_V,
       by simpa using (h0_7 0 (by decide)).trans hhdr_r.hdr_U,
       (h0_7 1 (by decide)).trans hhdr_r.hdr_V,
@@ -152,13 +148,10 @@ theorem writeEpochParamsGenProg_spec
       (h0_7 6 (by decide)).trans hhdr_r.hdr_n,
       (h0_7 7 (by decide)).trans hhdr_r.hdr_n_init⟩
   · rw [hs'_eq]
-    refine ⟨fun i => ?_, hmem_cp⟩
-    rw [hframe_cp _ (by have := i.isLt; unfold offHashParams offCompParams offScratch; omega)]
-    exact hmem_hp i
+    exact ⟨fun i => (hframe_cp _ (by wram_omega [i.isLt])).trans (hmem_hp i), hmem_cp⟩
   · intro a ha
-    rw [hs'_eq, hframe_cp a (by unfold offCompParams offScratch at *; omega),
-      hframe_hp a (by unfold offHashParams offCompParams offScratch at *; omega),
-      hframe_r a (by unfold offScratch at ha; omega)]
+    rw [hs'_eq, hframe_cp a (by wram_omega), hframe_hp a (by wram_omega),
+      hframe_r a (by wram_omega)]
 
 /-- `writeEpochParamsGenProg` compiles via `RealizesBounded .exact`. -/
 theorem realizesBounded_writeEpochParamsGen :

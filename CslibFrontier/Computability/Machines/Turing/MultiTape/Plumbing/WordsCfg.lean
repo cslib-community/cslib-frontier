@@ -13,7 +13,12 @@ public import Cslib.Foundations.Data.Fin.Tuple
 public import Mathlib.Data.Fin.VecNotation
 
 /-!
-# Appended tape words in `wordsCfg`
+# Work-tape words in `wordsCfg`
+
+`Turing.tapeOfList_injective` recovers a word from its tape.
+
+`Turing.update_tapeOfList_take` writes the next symbol of a word onto a tape that holds a prefix of
+it.
 
 `Turing.wordsCfg_append_words` writes out `Turing.wordsCfg` when the work-tape words end with an
 input word `w` and a blank flag tape `[]`, the layout in which virtual-input wrappers start and
@@ -25,6 +30,17 @@ public section
 namespace Turing
 
 variable {k : ℕ} {State Symbol : Type*}
+
+/-- `tapeOfList` is injective on words. -/
+theorem tapeOfList_injective : Function.Injective (@tapeOfList Symbol) := by
+  intro u v h
+  exact List.ext_getElem? fun n => congrFun h n
+
+/-- Writing the next symbol of `w` after its first `i` symbols lengthens that prefix by one. -/
+lemma update_tapeOfList_take (w : List Symbol) {i : ℕ} (hi : i < w.length) :
+    Function.update (tapeOfList (w.take i)) (i : ℤ) (some w[i]) = tapeOfList (w.take (i + 1)) := by
+  rw [List.take_add_one, List.getElem?_eq_getElem hi, Option.toList_some,
+    tapeOfList_append_single, List.length_take, min_eq_left hi.le]
 
 /-- A `wordsCfg` configuration whose last two words are `w` and the empty word, written out. -/
 lemma wordsCfg_append_words {outer : List Symbol} (q : Option State)

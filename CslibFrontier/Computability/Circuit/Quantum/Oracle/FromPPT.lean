@@ -56,7 +56,7 @@ namespace Cslib.Quantum.UniformOracleCircuitFamily
 open Turing.MultiTapeTM
 
 /-- A uniform circuit family viewed as a zero-query oracle family. At parameter `n` and challenge
-length `ℓ`, the circuit receives the complete word `encPair encUnary encBits (n, challenge)`.
+length `ℓ`, the circuit receives the complete word `encProd encUnary encBits (n, challenge)`.
 It has no quantum input, returns its decision qubit, and embeds every ordinary gate as a
 non-phase oracle-circuit instruction. -/
 def ofCircuitFamily (F : UniformCircuitFamily) : UniformOracleCircuitFamily where
@@ -66,15 +66,11 @@ def ofCircuitFamily (F : UniformCircuitFamily) : UniformOracleCircuitFamily wher
       responseWidth := 0
       quantumInputWidth := 0
       outputWidth := 1
-      instructions := (F.gates (2 * n + 1 + ℓ)).map fun g => .gate (false, g) }
+      instructions := (F.gates (2 * n + 1 + ℓ)).map fun g => .gate ⟨false, g⟩ }
   computableInPolyTime_description := by
     open scoped OracleInputSize OracleCircuitDescription in
     have hw := F.computableInPolyTime_width
     have hg := F.computableInPolyTime_gates
-    have hphase : ComputableInPolyTime (fun g : GateCode => (false, g))
-        encGateCode encPhaseGateCode := by
-      unfold encPhaseGateCode
-      fun_prop
     fun_prop
   wellFormed n ℓ := by
     refine ⟨?_, ?_, ?_, ?_⟩
@@ -86,7 +82,7 @@ def ofCircuitFamily (F : UniformCircuitFamily) : UniformOracleCircuitFamily wher
       exact F.width_pos _
     intro instruction hinstruction
     change instruction ∈ (F.gates (2 * n + 1 + ℓ)).map
-      (fun g => OracleGateCode.gate (false, g)) at hinstruction
+      (fun g => OracleGateCode.gate ⟨false, g⟩) at hinstruction
     obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hinstruction
     exact F.wellFormed _ g hg
 
@@ -109,9 +105,9 @@ theorem within_resources_ofCircuitFamily (F : UniformCircuitFamily) (n ℓ : ℕ
           (F.gates (2 * n + 1 + ℓ)).length ∧
         OracleCircuit.queryCount ((ofCircuitFamily F).description n ℓ).instructions = 0 := by
     change OracleCircuit.gateCount
-        ((F.gates (2 * n + 1 + ℓ)).map fun g => OracleGateCode.gate (false, g)) = _ ∧
+        ((F.gates (2 * n + 1 + ℓ)).map fun g => OracleGateCode.gate ⟨false, g⟩) = _ ∧
       OracleCircuit.queryCount
-        ((F.gates (2 * n + 1 + ℓ)).map fun g => OracleGateCode.gate (false, g)) = _
+        ((F.gates (2 * n + 1 + ℓ)).map fun g => OracleGateCode.gate ⟨false, g⟩) = _
     simp [OracleCircuit.gateCount, OracleCircuit.queryCount,
       OracleGateCode.isQuery, List.countP_map, Function.comp_def]
   rw [OracleCircuit.Within, hcounts.1, hcounts.2]
@@ -123,8 +119,8 @@ private theorem decisionLaw_ofCircuitFamily_apply_true (F : UniformCircuitFamily
       Fin ((ofCircuitFamily F).description n x.length).responseWidth → Bool) :
     (((ofCircuitFamily F).output n x H (ket fun _ => false) (norm_ket _)).map
       fun output => output.headD false) true =
-        ENNReal.ofReal (F.acceptProb (encPair encUnary encBits (n, x))) := by
-  let word := encPair encUnary encBits (n, x)
+        ENNReal.ofReal (F.acceptProb (encProd encUnary encBits (n, x))) := by
+  let word := encProd encUnary encBits (n, x)
   have hword : word.length = 2 * n + 1 + x.length := by
     simp [word, encUnary_apply]
   have hrun :
@@ -137,13 +133,13 @@ private theorem decisionLaw_ofCircuitFamily_apply_true (F : UniformCircuitFamily
     change Circuit.eval
       (OracleCircuit.toCircuit (F.width (2 * n + 1 + x.length)) H
         ((F.gates (2 * n + 1 + x.length)).map
-          fun g => OracleGateCode.gate (false, g)))
+          fun g => OracleGateCode.gate ⟨false, g⟩))
       (ket (inputState (F.width (2 * n + 1 + x.length))
         (word ++ List.ofFn fun _ : Fin 0 => false))) = _
     rw [List.ofFn_zero, List.append_nil]
     rw [show ((F.gates (2 * n + 1 + x.length)).map
-          fun g => OracleGateCode.gate (false, g)) =
-        ((F.gates (2 * n + 1 + x.length)).map fun g => (false, g)).map
+          fun g => OracleGateCode.gate ⟨false, g⟩) =
+        ((F.gates (2 * n + 1 + x.length)).map fun g => ⟨false, g⟩).map
           OracleGateCode.gate by simp only [List.map_map]; rfl,
       OracleCircuit.toCircuit_map_gate, Circuit.ofPhaseCodes_map]
     rfl
@@ -184,7 +180,7 @@ theorem decisionLaw_ofCircuitFamily (F : UniformCircuitFamily) (n : ℕ) (x : Li
     ((ofCircuitFamily F).output n x H (ket fun _ => false) (norm_ket _)).map
         (fun output => output.headD false) =
       Cslib.Probability.PMF.coin
-        ⟨F.acceptProb (encPair encUnary encBits (n, x)),
+        ⟨F.acceptProb (encProd encUnary encBits (n, x)),
           F.acceptProb_nonneg _, F.acceptProb_le_one _⟩ := by
   apply Cslib.Probability.PMF.ext_bool
   rw [decisionLaw_ofCircuitFamily_apply_true, Cslib.Probability.PMF.coin_apply]
@@ -206,7 +202,7 @@ theorem IsPPTOn.exists_uniformOracleCircuitFamily {program : List Bool → ProbC
       (∀ n x,
         (family.output n x (fun _ _ => false) (ket fun _ => false) (norm_ket _)).map
             (fun output => output.headD false) =
-          ProbComp.eval (program (encPair encUnary encBits (n, x)))) ∧
+          ProbComp.eval (program (encProd encUnary encBits (n, x)))) ∧
       (∀ n ℓ,
         OracleCircuit.Within (family.description n ℓ).instructions
           (family.description n ℓ).width
@@ -228,7 +224,7 @@ theorem IsPPTOn.exists_uniformOracleCircuitFamily {program : List Bool → ProbC
       (univ.filter fun r : Fin (p.eval word.length) → Bool =>
         evaluate word (List.ofFn r)).card / 2 ^ p.eval word.length :=
     UniformVerifierFamily.acceptProb_ofMA_zeroWitness F p word (evaluate word)
-      fun w _ => by simpa only [encPair_apply, encBits_apply] using hF (word, w)
+      fun w _ => by simpa only [encProd_apply, encBits_apply] using hF (word, w)
   refine ⟨family, certificate, fun n x => ?_, fun n ℓ => ?_⟩
   · rw [UniformOracleCircuitFamily.decisionLaw_ofCircuitFamily]
     apply Cslib.Probability.PMF.ext_bool

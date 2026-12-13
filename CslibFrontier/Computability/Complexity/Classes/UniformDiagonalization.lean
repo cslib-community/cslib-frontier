@@ -14,13 +14,10 @@ public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Clocked
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partrec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.CourseOfValues
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import Mathlib.Data.Set.Finite.List
 
 /-!
@@ -112,7 +109,7 @@ def approxA (T : List ℕ) (w : List Bool) (t : ℕ) : Option Bool :=
 /-- The clocked answer, within `t` steps, for membership of `w` in the set diagonalized at stage
 `k`. -/
 def approxF (k : ℕ) (w : List Bool) (t : ℕ) : Option Bool :=
-  runBool (dF (side k)) (encPair encUnary encBits (k / 2, w)) t
+  runBool (dF (side k)) (encProd encUnary encBits (k / 2, w)) t
 
 /-- Two clocked answers that are both present and differ. -/
 def disagree (u v : Option Bool) : Bool :=
@@ -186,10 +183,10 @@ and eventually completely. -/
 structure Spec (A : Bool → Set (List Bool)) (F : Bool → ℕ → Set (List Bool)) : Prop where
   soundA : ∀ b w t c, runBool (dA b) w t = some c → (c = true ↔ w ∈ A b)
   completeA : ∀ b w, ∃ T, ∀ t, T ≤ t → ∃ c, runBool (dA b) w t = some c
-  soundF : ∀ b i w t c, runBool (dF b) (encPair encUnary encBits (i, w)) t = some c →
+  soundF : ∀ b i w t c, runBool (dF b) (encProd encUnary encBits (i, w)) t = some c →
     (c = true ↔ w ∈ F b i)
   completeF : ∀ b i w, ∃ T, ∀ t, T ≤ t →
-    ∃ c, runBool (dF b) (encPair encUnary encBits (i, w)) t = some c
+    ∃ c, runBool (dF b) (encProd encUnary encBits (i, w)) t = some c
 
 /-- The mixed set: a word of length `n` is decided by the side of the stage at `n`. -/
 def D (A : Bool → Set (List Bool)) : Set (List Bool) :=
@@ -258,20 +255,15 @@ theorem D_ne (hS : Spec dA dF A F) (hinf : ∀ b i, (A b ∆ F b i).Infinite) (b
   obtain ⟨k, hside, hhalf⟩ : ∃ k, side k = b ∧ k / 2 = i :=
     ⟨2 * i + cond b 0 1, by cases b <;> simp [side], by cases b <;> simp; omega⟩
   obtain ⟨n, hn⟩ := exists_stage_eq hS hinf (k + 1)
-  have hex : ∃ m, k + 1 ≤ stage dA dF m := ⟨n, hn.ge⟩
   -- the first stage beyond `k` is reached from stage `k` through a witness
-  obtain ⟨m, hm, hmin⟩ : ∃ m, k + 1 ≤ stage dA dF m ∧ ∀ m' < m, stage dA dF m' < k + 1 :=
-    ⟨Nat.find hex, Nat.find_spec hex, fun m' hm' => not_le.mp (Nat.find_min hex hm')⟩
-  cases m with
-  | zero => rw [stage_zero] at hm; omega
-  | succ m =>
-    have hkm : stage dA dF m = k := Nat.le_antisymm
-      (Nat.lt_succ_iff.mp (hmin m (Nat.lt_succ_self m))) (by linarith [stage_succ_le dA dF m])
-    rw [stage_succ, hkm] at hm
-    split_ifs at hm with hw
-    · obtain ⟨w, hsep⟩ := witness_sound hS hw
-      exact hsep (by rw [hside, hhalf, ← heq])
-    · omega
+  obtain ⟨m, -, -, hm0, hm⟩ := Nat.exists_not_and_succ (P := fun m => k + 1 ≤ stage dA dF m)
+    (Nat.zero_le n) (by simp [stage_zero]) hn.ge
+  have hkm : stage dA dF m = k := Nat.le_antisymm (by omega) (by linarith [stage_succ_le dA dF m])
+  rw [stage_succ, hkm] at hm
+  split_ifs at hm with hw
+  · obtain ⟨w, hsep⟩ := witness_sound hS hw
+    exact hsep (by rw [hside, hhalf, ← heq])
+  · omega
 
 end Spec
 
@@ -282,14 +274,14 @@ theorem computableInPolyTime_side : ComputableInPolyTime side encUnary encBool :
 
 private theorem computableInPolyTime_disagree :
     ComputableInPolyTime (fun p : Option Bool × Option Bool => disagree p.1 p.2)
-      (encPair (encOption encBool) (encOption encBool)) encBool := by
+      (encProd (encSilentOption encBool) (encSilentOption encBool)) encBool := by
   fun_prop [disagree]
 
 private theorem computableInPolyTime_witnessAt :
     ComputableInPolyTime (fun p : (List ℕ × ℕ) × ℕ =>
         disagree (approxA dA p.1.1 (word p.2) p.1.1.length)
           (approxF dF p.1.2 (word p.2) p.1.1.length))
-      (encPair (encPair (encList encUnary) encUnary) encUnary) encBool := by
+      (encProd (encProd (encList encUnary) encUnary) encUnary) encBool := by
   have hdA : ComputableInPolyTime dA encBool eDesc := .of_finite dA
   have hdF : ComputableInPolyTime dF encBool eDesc := .of_finite dF
   have hside := computableInPolyTime_side
@@ -300,7 +292,7 @@ private theorem computableInPolyTime_stageStep :
     ComputableInPolyTime (stageStep dA dF) (encList encUnary) encUnary := by
   have ha := computableInPolyTime_witnessAt dA dF
   have hw : ComputableInPolyTime (fun p : List ℕ × ℕ => witness dA dF p.1 p.2)
-      (encPair (encList encUnary) encUnary) encBool := by
+      (encProd (encList encUnary) encUnary) encBool := by
     fun_prop [witness]
   fun_prop [stageStep]
 
@@ -335,8 +327,8 @@ of `F₁` and `A₂` from every member of `F₂`. Some `G ∈ P` makes the set a
 and with `A₂` off `G` differ from every member of both families. -/
 theorem exists_mem_P_forall_ite_ne {A₁ A₂ : Set (List Bool)} (hA₁ : IsDecidable A₁ encBits)
     (hA₂ : IsDecidable A₂ encBits) {F₁ F₂ : ℕ × List Bool → Bool}
-    (hF₁ : IsComputable F₁ (encPair encUnary encBits) encBool)
-    (hF₂ : IsComputable F₂ (encPair encUnary encBits) encBool)
+    (hF₁ : IsComputable F₁ (encProd encUnary encBits) encBool)
+    (hF₂ : IsComputable F₂ (encProd encUnary encBits) encBool)
     (h₁ : ∀ i, (A₁ ∆ {w | F₁ (i, w) = true}).Infinite)
     (h₂ : ∀ i, (A₂ ∆ {w | F₂ (i, w) = true}).Infinite) :
     ∃ G ∈ P encBits, ∀ i, G.ite A₁ A₂ ≠ {w | F₁ (i, w) = true} ∧
@@ -348,7 +340,7 @@ theorem exists_mem_P_forall_ite_ne {A₁ A₂ : Set (List Bool)} (hA₁ : IsDeci
     (Bool.rec (motive := fun b => IsDecidable (A b) encBits) hA₂ hA₁ b).exists_isComputable
   choose dA sa ca using fun b => (hf b).exists_runBool
   choose dF se ce using fun b =>
-    (Bool.rec (motive := fun b => IsComputable (Fp b) (encPair encUnary encBits) encBool)
+    (Bool.rec (motive := fun b => IsComputable (Fp b) (encProd encUnary encBits) encBool)
       hF₂ hF₁ b).exists_runBool
   have hS : Spec dA dF A F :=
     { soundA := fun b w t c h => sa b w t c h ▸ (hA' b w).symm

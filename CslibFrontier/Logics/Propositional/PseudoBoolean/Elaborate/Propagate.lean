@@ -21,13 +21,20 @@ VeriPB [Bogaerts, Gocht, McCreesh and Nordström][BogaertsGochtMcCreeshNordstrom
 hinted `rup C : hints;` of the kernel format (§5.2.1 of the VeriPB/CakePB documentation,
 22 June 2026 edition).
 
-The engine is untrusted: it has no correctness theorem, and the hints it returns are checked by
-the kernel checker (`Cslib.Logic.PL.VeriPB.rup`). It is written for compiled execution: its state
-is one value, private to this module, held by a mutable reference in `ST` and updated in place by
-pure functions while it is uniquely referenced, and the kernel cannot evaluate it. The engine's
-interface is `Cslib.Logic.PL.VeriPB.Elab.Engine.new` and the operations `add`, `kill`, `rupHints`
-and `extend`. Its loops are total: those over arrays by well-founded recursion, and the
-processing of the trail and the conflict analysis with fuel above the length the trail can reach.
+The kernel checker (`Cslib.Logic.PL.VeriPB.rup`) checks the hints that appear in the emitted
+kernel proof, but not all do: the elaborator trims the top-level `pol` and `rup` steps that the
+rest of the proof does not use, and a hintless `rup` so trimmed is accepted only because the
+engine reported a conflict. So a faithfulness theorem for the elaborator (`elaborate_faithful`,
+#8782) needs the soundness of the engine's hints. That a conflict it reports is one is proved in
+`CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.PropagateSound`
+(`Cslib.Logic.PL.VeriPB.Elab.Engine.Built.rupHints_sound`): the negation and the constraints of the
+engine then reach a conflict by the kernel's propagation, along some list of hints. Its
+completeness is not proved. It is written for compiled execution: its state
+(`Cslib.Logic.PL.VeriPB.Elab.EState`) is one value, updated in place by pure functions while it is
+uniquely referenced. The engine's interface is `Cslib.Logic.PL.VeriPB.Elab.Engine.new` and the
+operations `add`, `kill`, `rupHints` and `extend`, pure functions too. Its loops are total: those
+over arrays by well-founded recursion, and the processing of the trail and the conflict analysis
+with fuel above the length the trail can reach.
 
 **Data.** A constraint is stored as its literal codes (`2 i` for the `i`-th variable met, `2 i + 1`
 for its negation) and coefficients, sorted by decreasing coefficient, in two arrays shared by all
@@ -63,7 +70,7 @@ namespace Cslib.Logic.PL.VeriPB.Elab
 (literal codes and coefficients, sorted by decreasing coefficient; a clause's first two literals
 are its watches), their number, the degree, the slack of the empty assignment, whether it
 propagates as a clause, and the kernel hint that names it. -/
-private structure CRec where
+structure CRec where
   /-- The position of the first term. -/
   start : Nat
   /-- The number of terms. -/
@@ -77,10 +84,10 @@ private structure CRec where
   /-- The kernel hint naming the constraint. -/
   hint : Hint
 
-private instance : Inhabited CRec := ⟨⟨0, 0, 0, 0, false, .neg⟩⟩
+instance : Inhabited CRec := ⟨⟨0, 0, 0, 0, false, .neg⟩⟩
 
 /-- The assignment of the engine. -/
-private structure Asg where
+structure Asg where
   /-- The value of each literal code: `0` unassigned, `1` true, `2` false. -/
   value : ByteArray := .empty
   /-- The reason of each assigned variable. -/
@@ -90,10 +97,10 @@ private structure Asg where
   /-- The true literals, in order of assignment. -/
   trail : Array ℕ := #[]
 
-private instance : Inhabited Asg := ⟨{}⟩
+instance : Inhabited Asg := ⟨{}⟩
 
 /-- The state of the propagation engine. -/
-private structure EState where
+structure EState where
   /-- The index of each variable met. -/
   varIdx : Std.HashMap ℕ ℕ := {}
   /-- The variable of each index. -/
@@ -133,20 +140,18 @@ private structure EState where
   /-- Marks on variables, for the conflict analysis; all clear between analyses. -/
   seen : ByteArray := .empty
 
-/-- The propagation engine: its state, as a mutable reference. The state and its transitions are
-private; the engine is used through `new`, `add`, `kill`, `rupHints` and `extend`. -/
--- `structureInType` cannot read a private field from outside this module and fails on it.
-@[nolint structureInType]
-structure Engine (σ : Type) where
-  private mk ::
+/-- The propagation engine: its state, a value updated in place while it is uniquely referenced.
+External callers use the engine through `new`, `add`, `kill`, `rupHints` and `extend`; its state
+and transitions are exposed for `Elaborate.PropagateSound`. -/
+structure Engine where
   /-- The state. -/
-  private st : ST.Ref σ EState
+  st : EState
 
 /-- The value of a literal code: `0` unassigned, `1` true, `2` false. -/
-@[inline] private def litVal (value : ByteArray) (code : ℕ) : UInt8 := value.get! code
+@[inline, expose] def litVal (value : ByteArray) (code : ℕ) : UInt8 := value.get! code
 
 /-- Make the literal `code` true with the reason `r`. -/
-@[inline] private def Asg.assign (a : Asg) (code r : ℕ) : Asg :=
+@[inline, expose] def Asg.assign (a : Asg) (code r : ℕ) : Asg :=
   match a with
   | ⟨value, reason, tpos, trail⟩ =>
     let v := code / 2
@@ -155,7 +160,7 @@ structure Engine (σ : Type) where
 
 /-- Propagate the non-clause constraint `c` with slack `sl` on the assignment `a`: make true every
 unassigned term whose coefficient exceeds `sl`. -/
-private def propagatePB (cons : Array CRec) (lits coeffs : Array ℕ) (c : ℕ) (sl : ℤ) (a : Asg) :
+@[expose] def propagatePB (cons : Array CRec) (lits coeffs : Array ℕ) (c : ℕ) (sl : ℤ) (a : Asg) :
     Asg :=
   let r := cons[c]!
   go (r.start + r.size) r.start a
@@ -171,24 +176,33 @@ where
 
 /-- The results of the hot loops: a conflict, if any, the changed arrays, and the assignment,
 whose parts are passed separately so that no structure is rebuilt per step. -/
-private structure Hot where
+structure Hot where
+  /-- Conflicting constraint index, if any. -/
   confl : Option ℕ
+  /-- Compacted occurrence or watch list returned by the loop. -/
   arr : Array ℕ
+  /-- Updated literal code array. -/
   lits : Array ℕ
+  /-- Updated watch lists. -/
   watches : Array (Array ℕ)
+  /-- Updated slack counters. -/
   slack : Array ℤ
+  /-- Updated literal value byte array. -/
   value : ByteArray
+  /-- Updated variable reason array. -/
   reason : Array ℕ
+  /-- Updated variable trail-position array. -/
   tpos : Array ℕ
+  /-- Updated assignment trail. -/
   trail : Array ℕ
 
-private instance : Inhabited Hot := ⟨⟨none, #[], #[], #[], #[], .empty, #[], #[], #[]⟩⟩
+instance : Inhabited Hot := ⟨⟨none, #[], #[], #[], #[], .empty, #[], #[], #[]⟩⟩
 
 /-- The non-clause part of processing a falsified literal: the pairs `os` of constraint and
 coefficient from `i` on, the live ones written back from `j`. Every live slack is updated, so that
 backtracking can undo it; the first constraint whose slack becomes negative is the conflict. The
 result carries `os` as `arr`. -/
-private def pbLoop (cons : Array CRec) (alive : ByteArray) (lits coeffs : Array ℕ)
+@[expose] def pbLoop (cons : Array CRec) (alive : ByteArray) (lits coeffs : Array ℕ)
     (watches : Array (Array ℕ)) (os : Array ℕ) (i j : ℕ) (confl : Option ℕ) (slack : Array ℤ)
     (value : ByteArray) (reason tpos trail : Array ℕ) : Hot :=
   if i + 1 < os.size then
@@ -212,30 +226,36 @@ private def pbLoop (cons : Array CRec) (alive : ByteArray) (lits coeffs : Array 
         pbLoop cons alive lits coeffs watches os (i + 2) (j + 2) confl slack value reason tpos trail
   else ⟨confl, os.shrink j, lits, watches, slack, value, reason, tpos, trail⟩
 termination_by os.size - i
-decreasing_by all_goals ((try simp only [Array.set!, Array.size_setIfInBounds]); omega)
+decreasing_by
+  all_goals
+    try simp only [Array.set!, Array.size_setIfInBounds]
+    omega
 
 /-- The first position from `k` below `e` whose literal is not false, or `e`. -/
-private def nonFalse (lits : Array ℕ) (value : ByteArray) (k e : ℕ) : ℕ :=
+@[expose] def nonFalse (lits : Array ℕ) (value : ByteArray) (k e : ℕ) : ℕ :=
   if k < e then if litVal value lits[k]! != 2 then k else nonFalse lits value (k + 1) e
   else e
 termination_by e - k
 
 /-- Copy the live entries of `ws` from `i` on to `j` on. -/
-private def keepLive (alive : ByteArray) (ws : Array ℕ) (i j : ℕ) : Array ℕ :=
+@[expose] def keepLive (alive : ByteArray) (ws : Array ℕ) (i j : ℕ) : Array ℕ :=
   if i < ws.size then
     let c := ws[i]!
     if alive.get! c == 0 then keepLive alive ws (i + 1) j
     else keepLive alive (ws.set! j c) (i + 1) (j + 1)
   else ws.shrink j
 termination_by ws.size - i
-decreasing_by all_goals ((try simp only [Array.set!, Array.size_setIfInBounds]); omega)
+decreasing_by
+  all_goals
+    try simp only [Array.set!, Array.size_setIfInBounds]
+    omega
 
 /-- The clause part of processing the falsified literal `f`: the clauses `ws` watched by `f` from
 `i` on, those still watched by `f` written back from `j`. A clause whose other watch is true stays;
 else its watch moves to a literal that is not false, or else the other watch is propagated or the
 clause conflicts. After a conflict, the remaining live clauses stay. The result carries `ws` as
 `arr`. -/
-private def watchLoop (cpos : Array ℕ) (alive : ByteArray) (f : ℕ) (ws : Array ℕ)
+@[expose] def watchLoop (cpos : Array ℕ) (alive : ByteArray) (f : ℕ) (ws : Array ℕ)
     (i j : ℕ) (lits : Array ℕ) (watches : Array (Array ℕ)) (slack : Array ℤ) (value : ByteArray)
     (reason tpos trail : Array ℕ) : Hot :=
   if i < ws.size then
@@ -271,7 +291,10 @@ private def watchLoop (cpos : Array ℕ) (alive : ByteArray) (f : ℕ) (ws : Arr
               trail⟩
   else ⟨none, ws.shrink j, lits, watches, slack, value, reason, tpos, trail⟩
 termination_by ws.size - i
-decreasing_by all_goals ((try simp only [Array.set!, Array.size_setIfInBounds]); omega)
+decreasing_by
+  all_goals
+    try simp only [Array.set!, Array.size_setIfInBounds]
+    omega
 
 /-- Process the trail from `qhead` until a conflict or until every entry is processed: for each
 entry, the slacks of the non-clause constraints containing its negation, then the clauses
@@ -279,7 +302,7 @@ watching it. The slack updates of an entry are always completed, so that backtra
 them. Returns the new `qhead` and the occurrence lists with the other results. The number of
 entries processed is bounded by `fuel`, which the caller takes above the number of literal codes,
 a bound on the length of the trail: with the fuel spent, the entries left are not processed. -/
-private def propLoop (cons : Array CRec) (cpos : Array ℕ) (alive : ByteArray)
+@[expose] def propLoop (cons : Array CRec) (cpos : Array ℕ) (alive : ByteArray)
     (coeffs : Array ℕ) (fuel : ℕ)
     (qhead : ℕ) (lits : Array ℕ) (watches occ : Array (Array ℕ)) (slack : Array ℤ)
     (value : ByteArray) (reason tpos trail : Array ℕ) : ℕ × Array (Array ℕ) × Hot :=
@@ -309,11 +332,11 @@ private def propLoop (cons : Array CRec) (cpos : Array ℕ) (alive : ByteArray)
 namespace EState
 
 /-- Set the byte `i` to `v`, or push it if `i` is the size. -/
-@[inline] private def setPush (b : ByteArray) (i : ℕ) (v : UInt8) : ByteArray :=
+@[inline, expose] def setPush (b : ByteArray) (i : ℕ) (v : UInt8) : ByteArray :=
   if i < b.size then b.set! i v else b.push v
 
 /-- The code of a literal, registering its variable if it is new. -/
-private def litCode (s : EState) (l : Literal ℕ) : EState × ℕ :=
+@[expose] def litCode (s : EState) (l : Literal ℕ) : EState × ℕ :=
   let sign := if l.2 then 0 else 1
   match s.varIdx[l.1]? with
   | some i => (s, 2 * i + sign)
@@ -330,7 +353,7 @@ private def litCode (s : EState) (l : Literal ℕ) : EState × ℕ :=
 
 /-- The terms of `c` with positive coefficients, as coefficients and literal codes, sorted by
 decreasing coefficient. -/
-private def codes (s : EState) (c : PBConstr) : EState × Array (ℕ × ℕ) := Id.run do
+@[expose] def codes (s : EState) (c : PBConstr) : EState × Array (ℕ × ℕ) := Id.run do
   let mut s := s
   let mut ts : Array (ℕ × ℕ) := #[]
   for t in c.terms do
@@ -341,14 +364,14 @@ private def codes (s : EState) (c : PBConstr) : EState × Array (ℕ × ℕ) := 
   return (s, ts.qsort (fun a b => a.1 > b.1))
 
 /-- Make the literal `code` true with the reason `r`. -/
-private def assign (s : EState) (code r : ℕ) : EState := { s with asg := s.asg.assign code r }
+@[expose] def assign (s : EState) (code r : ℕ) : EState := { s with asg := s.asg.assign code r }
 
 /-- Propagate the non-clause constraint `c` with slack `sl`. -/
-private def propagatePB (s : EState) (c : ℕ) (sl : ℤ) : EState :=
+@[expose] def propagatePB (s : EState) (c : ℕ) (sl : ℤ) : EState :=
   { s with asg := Elab.propagatePB s.cons s.lits s.coeffs c sl s.asg }
 
 /-- Process the trail until a conflict or until every entry is processed. -/
-private def propagate (s : EState) : EState × Option ℕ :=
+@[expose] def propagate (s : EState) : EState × Option ℕ :=
   match s with
   | ⟨varIdx, vars, cons, cpos, alive, lits, coeffs, watches, occ, roots,
       ⟨value, reason, tpos, trail⟩, qhead, slack, rootReason, rootLen, rootConflict, dirty, seen⟩ =>
@@ -361,7 +384,7 @@ private def propagate (s : EState) : EState × Option ℕ :=
 
 /-- Undo the trail from position `i` down to length `n`, restoring the slacks of the entries
 below `q`, which were processed. -/
-private def undo (occ : Array (Array ℕ)) (q n i : ℕ) (slack : Array ℤ) (a : Asg) :
+@[expose] def undo (occ : Array (Array ℕ)) (q n i : ℕ) (slack : Array ℤ) (a : Asg) :
     Array ℤ × Asg :=
   if n < i then
     let i := i - 1
@@ -377,7 +400,7 @@ where
   termination_by os.size - k
 
 /-- Undo the trail down to length `n`, restoring the slacks of the processed entries. -/
-private def backtrack (s : EState) (n : ℕ) : EState :=
+@[expose] def backtrack (s : EState) (n : ℕ) : EState :=
   match s with
   | ⟨varIdx, vars, cons, cpos, alive, lits, coeffs, watches, occ, roots, asg, qhead, slack,
       rootReason, rootLen, rootConflict, dirty, seen⟩ =>
@@ -387,7 +410,7 @@ private def backtrack (s : EState) (n : ℕ) : EState :=
       rootReason, rootLen, rootConflict, dirty, seen⟩
 
 /-- Mark the reasons of the trail entries from `n` as root reasons. -/
-private def markRootReasons (s : EState) (n : ℕ) : EState := Id.run do
+@[expose] def markRootReasons (s : EState) (n : ℕ) : EState := Id.run do
   let mut s := s
   for i in [n:s.asg.trail.size] do
     let r := s.asg.reason[s.asg.trail[i]! / 2]!
@@ -396,7 +419,7 @@ private def markRootReasons (s : EState) (n : ℕ) : EState := Id.run do
 
 /-- The slack of the terms at positions `[p, p + m)` with degree `d` under the processed part of
 the trail: a literal counts as false only once its falsification has been processed. -/
-private def freshSlack (s : EState) (p m d : ℕ) : ℤ := Id.run do
+@[expose] def freshSlack (s : EState) (p m d : ℕ) : ℤ := Id.run do
   let mut sl : ℤ := -(d : ℤ)
   for k in [p:p + m] do
     let l := s.lits[k]!
@@ -406,7 +429,7 @@ private def freshSlack (s : EState) (p m d : ℕ) : ℤ := Id.run do
 /-- Propagate the constraint `c`, just added at the root level or checked during a rebuild,
 from scratch: its slack under the current assignment, then a conflict or its propagations. The
 processed part of the trail must be the whole trail. -/
-private def checkFresh (s : EState) (c : ℕ) : EState × Option ℕ := Id.run do
+@[expose] def checkFresh (s : EState) (c : ℕ) : EState × Option ℕ := Id.run do
   let r := s.cons[c]!
   let p := r.start
   let sl := s.freshSlack p r.size r.degree
@@ -429,9 +452,16 @@ private def checkFresh (s : EState) (c : ℕ) : EState × Option ℕ := Id.run d
     if sl < 0 then return (s, some c)
     return (s.propagatePB c sl, none)
 
+/-- Propagate the constraint `c` from scratch (`checkFresh`), then, without a conflict, the
+rest of the database. -/
+@[expose] def propagateFresh (s : EState) (c : ℕ) : EState × Option ℕ :=
+  match s.checkFresh c with
+  | (s, some k) => (s, some k)
+  | (s, none) => s.propagate
+
 /-- Push a constraint with the sorted terms `ts`, the degree `d` and the hint `h`, whether it
 propagates as a clause; returns its engine index. -/
-private def pushCons (s : EState) (ts : Array (ℕ × ℕ)) (d : ℕ) (slack0 : ℤ) (clause : Bool)
+@[expose] def pushCons (s : EState) (ts : Array (ℕ × ℕ)) (d : ℕ) (slack0 : ℤ) (clause : Bool)
     (h : Hint) : EState × ℕ := Id.run do
   let i := s.cons.size
   let start := s.lits.size
@@ -448,43 +478,51 @@ private def pushCons (s : EState) (ts : Array (ℕ × ℕ)) (d : ℕ) (slack0 : 
       s := { s with occ := s.occ.modify l (·.push i |>.push a) }
   return (s, i)
 
+/-- Record that the root level is to be rebuilt if it is in conflict. -/
+@[expose] def markDirty (s : EState) : EState :=
+  if s.rootConflict.isSome then { s with dirty := true } else s
+
+/-- Finish adding constraint `i` (clause flag `clause`) after it has been pushed and registered
+as a root: record its slack or watches if the root level is dirty or already in conflict, or
+propagate it at the root level otherwise. -/
+@[expose] def addTail (s : EState) (clause : Bool) (i : ℕ) : EState × ℕ :=
+  if s.dirty || s.rootConflict.isSome then
+    -- The root level is rebuilt or already in conflict; only record the slack.
+    let r := s.cons[i]!
+    let s := if !clause then
+        { s with slack := s.slack.set! i (s.freshSlack r.start r.size r.degree) }
+      else
+        let w₀ := s.lits[r.start]!
+        let w₁ := s.lits[r.start + 1]!
+        { s with watches := (s.watches.modify w₀ (·.push i)).modify w₁ (·.push i) }
+    (s.markDirty, i)
+  else
+    let n := s.asg.trail.size
+    let (s', confl) := s.propagateFresh i
+    let s' := s'.markRootReasons n
+    ({ s' with
+      rootLen := s'.asg.trail.size
+      rootConflict := if confl.isSome then confl else s'.rootConflict }, i)
+
 /-- Add a constraint at the root level, named by the kernel hint `h`; returns its engine
 index. -/
-private def add (s : EState) (c : PBConstr) (h : Hint) : EState × ℕ := Id.run do
+@[expose] def add (s : EState) (c : PBConstr) (h : Hint) : EState × ℕ :=
   let (s, ts) := s.codes c
   let total : ℕ := ts.foldl (fun t x => t + x.1) 0
   let clause := 2 ≤ ts.size && 0 < c.degree && ts.all (c.degree ≤ ·.1)
   let (s, i) := s.pushCons ts c.degree ((total : ℤ) - c.degree) clause h
-  let mut s := s
-  if (total : ℤ) - c.degree < (((ts[0]?.map (·.1)).getD 0 : ℕ) : ℤ) || total < c.degree then
-    s := { s with roots := s.roots.push i }
-  if s.dirty || s.rootConflict.isSome then
-    -- The root level is rebuilt or already in conflict; only record the slack.
-    let r := s.cons[i]!
-    if !clause then s := { s with slack := s.slack.set! i (s.freshSlack r.start r.size r.degree) }
-    else
-      let w₀ := s.lits[r.start]!
-      let w₁ := s.lits[r.start + 1]!
-      s := { s with watches := (s.watches.modify w₀ (·.push i)).modify w₁ (·.push i) }
-    if s.rootConflict.isSome then s := { s with dirty := true }
-    return (s, i)
-  let n := s.asg.trail.size
-  let (s', confl) := match s.checkFresh i with
-    | (s, some k) => (s, some k)
-    | (s, none) => s.propagate
-  s := s'.markRootReasons n
-  s := { s with rootLen := s.asg.trail.size }
-  if confl.isSome then s := { s with rootConflict := confl }
-  return (s, i)
+  let s := if (total : ℤ) - c.degree < (((ts[0]?.map (·.1)).getD 0 : ℕ) : ℤ) || total < c.degree
+    then { s with roots := s.roots.push i } else s
+  s.addTail clause i
 
 /-- Delete the constraint with engine index `i`. -/
-private def kill (s : EState) (i : ℕ) : EState :=
+@[expose] def kill (s : EState) (i : ℕ) : EState :=
   let s := { s with alive := s.alive.set! i 0 }
   if s.rootReason.get! i != 0 || s.rootConflict == some i then { s with dirty := true } else s
 
 /-- Rebuild the root level: undo it, and propagate the constraints that propagate on the empty
 assignment. -/
-private def rebuild (s : EState) : EState := Id.run do
+@[expose] def rebuild (s : EState) : EState := Id.run do
   let mut s := s.backtrack 0
   s := { s with rootConflict := none }
   s := { s with rootReason := ⟨.replicate s.rootReason.size 0⟩ }
@@ -522,7 +560,9 @@ private def siftDown (h : Array ℕ) (i : ℕ) : Array ℕ :=
   let m := if r < h.size && h[m]! < h[r]! then r else m
   if _hm : m == i then h else siftDown (h.swapIfInBounds i m) m
 termination_by h.size - i
-decreasing_by simp only [Array.size_swapIfInBounds]; grind
+decreasing_by
+  simp only [Array.size_swapIfInBounds]
+  grind
 
 /-- Mark the variables of the false literals at positions `[q, e)` of `lits` assigned below the
 trail position `lim` and not marked yet (`seen`), pushing their trail positions onto the
@@ -563,7 +603,7 @@ private def collect (cons : Array CRec) (lits tpos reason trail : Array ℕ)
 trail order, a reason repeated on consecutive needed literals given once, then `k`. A literal is
 needed when it falsifies a term of `k`, or of the reason of a needed literal, earlier on the
 trail. The marks (`seen`) are clear again afterwards. -/
-private def analyze (s : EState) (k : ℕ) : EState × Array Hint :=
+def analyze (s : EState) (k : ℕ) : EState × Array Hint :=
   let seen := s.seen
   let s := { s with seen := .empty }
   let seen := if seen.size < s.vars.size then
@@ -576,28 +616,15 @@ private def analyze (s : EState) (k : ℕ) : EState × Array Hint :=
     collect s.cons s.lits a.tpos a.reason a.trail a.value (a.trail.size + 1) seen heap #[]
   ({ s with seen := seen }, (out.reverse.map (s.cons[·]!.hint)).push rk.hint)
 
-/-- **The hints of `rup C`**, given the negation `neg` of `C`: propagate the database and `neg`,
-and on a conflict return its hints (`analyze`), `neg` being
-named `~`. Returns `none` when propagation reaches no conflict. The negation is removed again. -/
-private def rupHints (s : EState) (neg : PBConstr) : EState × Option (Array Hint) := Id.run do
-  let s := if s.dirty then s.rebuild else s
-  if let some k := s.rootConflict then
-    let (s, h) := s.analyze k
-    return (s, some h)
-  let rl := s.rootLen
-  -- The negation, as a non-clause constraint of its own, the last one.
-  let (s, ts) := s.codes neg
-  let (s, i) := s.pushCons ts neg.degree 0 false .neg
-  let start := s.cons[i]!.start
-  let (s, confl) := match s.checkFresh i with
-    | (s, some k) => (s, some k)
-    | (s, none) => s.propagate
-  let (s, res) := match confl with
-    | some k => let (s, h) := s.analyze k; (s, some h)
-    | none => (s, none)
-  let mut s := s.backtrack rl
-  -- Remove the negation: its occurrences are the last pair of each of its lists.
-  if 0 < neg.degree then
+/-- The analysis of a conflict changes only the `seen` mark array of the engine state. -/
+theorem analyze_fst (s : EState) (k : ℕ) : ∃ seen, (s.analyze k).1 = { s with seen } := ⟨_, rfl⟩
+
+/-- Remove the temporary negation constraint `i` (with terms `ts`, degree `d`, and term slice
+starting at `start`) from `s` after backtracking, returning `res`. -/
+@[expose] def removeTail (s : EState) (ts : Array (ℕ × ℕ)) (d i start : ℕ)
+    (res : Option (Array Hint)) : EState × Option (Array Hint) := Id.run do
+  let mut s := s
+  if 0 < d then
     for (_, l) in ts do
       s := { s with occ := s.occ.modify l (·.pop.pop) }
   s := { s with cons := s.cons.pop }
@@ -608,10 +635,32 @@ private def rupHints (s : EState) (neg : PBConstr) : EState × Option (Array Hin
   s := { s with coeffs := s.coeffs.shrink start }
   return (s, res)
 
+/-- **The hints of `rup C`**, given the negation `neg` of `C`: propagate the database and `neg`,
+and on a conflict return its hints (`analyze`), `neg` being
+named `~`. Returns `none` when propagation reaches no conflict. The negation is removed again. -/
+@[expose] def rupHints (s : EState) (neg : PBConstr) : EState × Option (Array Hint) := Id.run do
+  let s := if s.dirty then s.rebuild else s
+  if let some k := s.rootConflict then
+    let (s, h) := s.analyze k
+    return (s, some h)
+  let rl := s.rootLen
+  -- The negation, as a non-clause constraint of its own, the last one.
+  let (s, ts) := s.codes neg
+  let (s, i) := s.pushCons ts neg.degree 0 false .neg
+  let start := s.cons[i]!.start
+  let (s, confl) := s.propagateFresh i
+  let (s, res) := match confl with
+    | some k =>
+      let (s, h) := s.analyze k
+      (s, some h)
+    | none => (s, none)
+  let s := s.backtrack rl
+  return s.removeTail ts neg.degree i start res
+
 /-- **Extend a partial assignment by propagation**, as VeriPB does for a logged solution
 (§5.8.1): make the literals `ls` true, propagate the database, and return every assigned
 literal; `none` on a conflict. -/
-private def extend (s : EState) (ls : List (Literal ℕ)) :
+@[expose] def extend (s : EState) (ls : List (Literal ℕ)) :
     EState × Option (Array (Literal ℕ)) := Id.run do
   let s := if s.dirty then s.rebuild else s
   if s.rootConflict.isSome then return (s, none)
@@ -635,32 +684,33 @@ end EState
 
 namespace Engine
 
-variable {σ : Type}
-
 /-- A new empty engine. -/
-def new : ST σ (Engine σ) := return ⟨← ST.mkRef {}⟩
+@[expose] def new : Engine := ⟨{}⟩
 
 /-- Add a constraint at the root level, named by the kernel hint `h`, and propagate it there;
 returns its engine index. -/
-def add (e : Engine σ) (c : PBConstr) (h : Hint) : ST σ ℕ :=
-  e.st.modifyGet fun s => let (s, i) := s.add c h; (i, s)
+@[expose] def add (e : Engine) (c : PBConstr) (h : Hint) : Engine × ℕ :=
+  let (s, i) := e.st.add c h
+  (⟨s⟩, i)
 
 /-- Delete the constraint with engine index `i`; the root level is rebuilt before the next
 step if the constraint was the reason of a root propagation or a root conflict. -/
-def kill (e : Engine σ) (i : ℕ) : ST σ Unit := e.st.modify (·.kill i)
+@[expose] def kill (e : Engine) (i : ℕ) : Engine := ⟨e.st.kill i⟩
 
 /-- **The hints of `rup C`**, given the negation `neg` of `C`: propagate the database and `neg`,
 and on a conflict return the reasons of the literals the conflict needs, in trail order, then
 the conflicting constraint, `neg` being named `~`. Returns `none` when propagation reaches no
 conflict. The negation is removed again. -/
-def rupHints (e : Engine σ) (neg : PBConstr) : ST σ (Option (Array Hint)) :=
-  e.st.modifyGet fun s => let (s, r) := s.rupHints neg; (r, s)
+@[expose] def rupHints (e : Engine) (neg : PBConstr) : Engine × Option (Array Hint) :=
+  let (s, r) := e.st.rupHints neg
+  (⟨s⟩, r)
 
 /-- **Extend a partial assignment by propagation**, as VeriPB does for a logged solution
 (§5.8.1): make the literals `ls` true, propagate the database, and return every assigned
 literal; `none` on a conflict. -/
-def extend (e : Engine σ) (ls : List (Literal ℕ)) : ST σ (Option (Array (Literal ℕ))) :=
-  e.st.modifyGet fun s => let (s, r) := s.extend ls; (r, s)
+@[expose] def extend (e : Engine) (ls : List (Literal ℕ)) : Engine × Option (Array (Literal ℕ)) :=
+  let (s, r) := e.st.extend ls
+  (⟨s⟩, r)
 
 end Engine
 

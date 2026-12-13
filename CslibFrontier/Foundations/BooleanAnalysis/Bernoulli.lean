@@ -15,8 +15,10 @@ public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Order.UpperLower.Basic
 public import Mathlib.Algebra.Order.Group.Indicator
 import CslibFrontier.Foundations.Data.BitString.Flip
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Order.UpperLower
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Bool.Basic
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.FieldSimp
@@ -387,20 +389,16 @@ theorem sum_prod_erase_mul_ite_mul_eq_bernoulliAverage (q a b : ℝ) (i : ι)
     ∑ x, (∏ j ∈ univ.erase i, if x j then q else 1 - q) * (if x i then b else a) * g x =
       bernoulliAverage q fun x =>
         a * g (Function.update x i false) + b * g (Function.update x i true) := by
-  have hR (x : ι → Bool) (β : Bool) :
-      ∏ j ∈ univ.erase i, (if Function.update x i β j then q else 1 - q) =
-        ∏ j ∈ univ.erase i, if x j then q else 1 - q :=
-    prod_congr rfl fun j hj => by rw [Function.update_of_ne (ne_of_mem_erase hj)]
+  have hR := prod_apply_update_of_notMem (notMem_erase i univ)
+    (fun _ (b : Bool) => if b then q else 1 - q)
   have hW (x : ι → Bool) : bernoulliWeight q x =
       (if x i then q else 1 - q) * ∏ j ∈ univ.erase i, if x j then q else 1 - q :=
     (mul_prod_erase univ _ (mem_univ i)).symm
   refine mul_left_cancel₀ (two_ne_zero (α := ℝ)) ?_
   rw [two_mul, two_mul, bernoulliAverage, ← sum_update_false_add_update_true i,
     ← sum_update_false_add_update_true i]
-  refine sum_congr rfl fun x _ => ?_
-  simp only [hW, hR, Function.update_self, Function.update_idem, Bool.false_eq_true, ite_false,
+  sum_ring [hW, hR, Function.update_self, Function.update_idem, Bool.false_eq_true, ite_false,
     ite_true]
-  ring
 
 /-- **Conditioning on one coordinate**: the expectation of `g` is the expectation of its average
 over bit `i`, which is `false` with probability `1 - p` and `true` with probability `p`. -/
@@ -442,13 +440,10 @@ theorem bernoulliAverage_weight (p : ℝ) :
     bernoulliAverage p (fun P : ι → Bool => (BitString.weight P : ℝ)) = Fintype.card ι * p := by
   have he (P : ι → Bool) : (BitString.weight P : ℝ) = ∑ i, if P i then (1 : ℝ) else 0 := by
     simp [BitString.weight]
-  unfold bernoulliAverage
-  simp_rw [he, mul_sum]
-  rw [sum_comm]
-  have hc (i : ι) := bernoulliAverage_coordinate p i
-  simp only [bernoulliAverage] at hc
-  simp_rw [hc]
-  simp
+  calc bernoulliAverage p (fun P : ι → Bool => (BitString.weight P : ℝ))
+      = ∑ i : ι, bernoulliAverage p (fun P : ι → Bool => if P i then (1 : ℝ) else 0) := by
+          sum_ring [bernoulliAverage, he]
+    _ = Fintype.card ι * p := by simp [bernoulliAverage_coordinate]
 
 /-- The weight of a mask of rate `p` is binomially distributed: the expectation of a function of
 the weight is its average against `C(n, k) p ^ k (1 - p) ^ (n - k)`, where `n = |ι|`. -/

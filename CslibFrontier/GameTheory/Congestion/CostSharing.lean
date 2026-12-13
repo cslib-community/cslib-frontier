@@ -396,21 +396,23 @@ theorem optOut_def : optOut k ε = fairCostSharing (optOutResources k) (optOutCo
 /-- For `ε ≥ 0` the resource costs of the opt-out game are nonnegative, the hypothesis of the
 `H k` bounds for fair cost-sharing games. -/
 theorem optOutCost_nonneg (hε : 0 ≤ ε) : ∀ e, 0 ≤ optOutCost k ε e
-  | some _ => by rw [optOutCost]; positivity
-  | none => by rw [optOutCost]; linarith
+  | some _ => by
+      rw [optOutCost]
+      positivity
+  | none => by
+      rw [optOutCost]
+      linarith
 
 private theorem optOut_resources (i : Fin k) (b : Bool) :
     (optOut k ε).resources i b = if b then {some i} else {none} := by
   cases b <;> rfl
 
-private theorem optOut_latency (e : Option (Fin k)) (n : ℕ) :
-    (optOut k ε).latency e n = optOutCost k ε e / n := rfl
-
 /-- The private resource of player `j` has load `1` if `j` opts out and `0` otherwise. -/
 private theorem optOut_load_some (s : Fin k → Bool) (j : Fin k) :
     (optOut k ε).load s (some j) = if s j then 1 else 0 := by
   have hmem (i : Fin k) : some j ∈ (optOut k ε).resources i (s i) ↔ i = j ∧ s j = true := by
-    simp only [optOut_resources]; grind
+    simp only [optOut_resources]
+    grind
   unfold load
   rw [Finset.filter_congr fun i _ => hmem i]
   cases s j <;> simp [Finset.filter_eq']
@@ -429,7 +431,9 @@ theorem optOut_cost (s : Fin k → Bool) (i : Fin k) :
       = if s i then 1 / ((i : ℕ) + 1 : ℝ)
         else (1 + ε) / (Finset.univ.filter fun j => s j = false).card := by
   rw [toCostGame_cost, optOut_resources]
-  cases hi : s i <;> simp [optOut_latency, optOut_load_none, optOut_load_some, hi, optOutCost]
+  cases hi : s i <;>
+    simp only [hi, Bool.false_eq_true, ↓reduceIte, Finset.sum_singleton,
+      optOut_load_none, optOut_load_some] <;> simp [optOut_def, optOutCost]
 
 /-- **Some sharing player pays more than its private cost**: for `ε > 0`, if not every player opts
 out, then among the players that share, the one with the largest index `j` pays at least
@@ -503,7 +507,9 @@ theorem exists_forall_isPureNash_optOut_mul_lt (hk : k ≠ 0) {r : ℝ} (hr : r 
   have hm0 : 0 < m := lt_max_of_lt_right (half_pos hH)
   have hm1 : m < harmonic k := max_lt hr (half_lt_self hH)
   have hε : 0 < (harmonic k - m) / (2 * m) := div_pos (sub_pos.2 hm1) (mul_pos zero_lt_two hm0)
-  have hmid : m * (1 + (harmonic k - m) / (2 * m)) = (m + harmonic k) / 2 := by field_simp; ring
+  have hmid : m * (1 + (harmonic k - m) / (2 * m)) = (m + harmonic k) / 2 := by
+    field_simp
+    ring
   exact ⟨_, hε, fun s hs => by
     rw [(isPureNash_optOut_iff hε s).1 hs, socialCost_optOut_true, socialCost_optOut_false hk]
     nlinarith [le_max_left r (harmonic k / 2)]⟩

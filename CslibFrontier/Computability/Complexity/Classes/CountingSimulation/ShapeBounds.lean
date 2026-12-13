@@ -61,7 +61,7 @@ theorem Shape.length_le_pow (ev : T → List Bool → List ℕ) (h₀s : x₀.sc
     (encCall encT x).length ≤ 2 ^ 55 * Y ^ 24 ∧
       (encValue (x.depth, value ev nativeMk x)).length ≤ 2 ^ 55 * Y ^ 24 ∧
       (active x = true → ∀ vals c,
-        (encPair (encCall encT) encFrame (x, frameAt x vals c)).length ≤ 2 ^ 55 * Y ^ 24) := by
+        (encProd (encCall encT) encFrame (x, frameAt x vals c)).length ≤ 2 ^ 55 * Y ^ 24) := by
   set Z := 2 ^ 14 * Y ^ 8 with hZ
   have hY1 : 1 ≤ Y := by omega
   have hY2 : Y ≤ Y ^ 2 := Nat.le_self_pow (by norm_num) _

@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Unique
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.Internal
+import CslibFrontier.Foundations.Data.Finset.CardCover
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Algebra.GroupWithZero.Units.Fintype
 import Mathlib.FieldTheory.Finiteness
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
@@ -109,12 +111,10 @@ private theorem all_close_dir_of_line_correlatedAgreement
       Nat.lt_of_mul_lt_mul_left (a := Fintype.card F) <| by
         rwa [mul_left_comm, ← pow_succ', Nat.sub_add_cancel hm_pos]
     let H := Finset.univ.filter fun z : Fin m → F => z j₀ = 0
-    have hsum_lt : (∑ _z ∈ H, B_line) <
-        ∑ z ∈ H, ((Finset.univ : Finset F).filter fun t => z + t • d ∈ T).card := by
-      rw [hyperplane_shift_filter_card hj₀ T, Finset.sum_const, smul_eq_mul,
-        card_filter_coord_eq_zero j₀, Nat.mul_comm]
-      exact hT_gt
-    obtain ⟨z, _, hz_gt⟩ := Finset.exists_lt_of_sum_lt hsum_lt
+    obtain ⟨z, _, hz_gt⟩ := Finset.exists_lt_of_card_mul_lt_sum (s := H) (c := B_line)
+      (f := fun z => ((Finset.univ : Finset F).filter fun t => z + t • d ∈ T).card) <| by
+        rw [hyperplane_shift_filter_card hj₀ T, card_filter_coord_eq_zero j₀, Nat.mul_comm]
+        exact hT_gt
     obtain ⟨D', hD'_ge, _, _, w₁, hw₁C, hag⟩ :=
       hline (u₀ + ∑ j : Fin m, z j • u j) (∑ j : Fin m, d j • u j)
         ((Finset.univ : Finset F).filter fun t => z + t • d ∈ T) hz_gt fun t ht => by
@@ -266,16 +266,15 @@ private theorem exists_submodule_eq_top_of_cover {F : Type*} [Field F] [Fintype 
     exact Finset.card_bij (fun z hz => (⟨z - z_star, (mem_filter.1 hz).2⟩ : K c))
       (fun _ _ => mem_univ _)
       (fun _ _ _ _ h => sub_left_inj.1 (Subtype.ext_iff.1 h))
-      fun d _ => ⟨d.1 + z_star, mem_filter.2 ⟨mem_univ _, by rw [add_sub_cancel_right]; exact d.2⟩,
+      fun d _ => ⟨d.val + z_star,
+        mem_filter.2 ⟨mem_univ _, by rw [add_sub_cancel_right]; exact d.property⟩,
         Subtype.ext (add_sub_cancel_right _ _)⟩
   have hpigeon : (Fintype.card F) ^ ℓ ≤ L * (U c).card := calc
     (Fintype.card F) ^ ℓ = (Finset.univ : Finset (Fin ℓ → F)).card := by
         rw [Finset.card_univ, Fintype.card_fun, Fintype.card_fin]
-    _ ≤ (L_star.biUnion U).card := Finset.card_le_card fun z _ =>
-        let ⟨a, ha, hm⟩ := hcover z; mem_biUnion.2 ⟨a, ha, mem_filter.2 ⟨mem_univ z, hm⟩⟩
-    _ ≤ ∑ a ∈ L_star, (U a).card := Finset.card_biUnion_le
-    _ ≤ L_star.card * (U c).card :=
-        (Finset.sum_le_sum fun a ha => hmax a ha).trans_eq (by simp)
+    _ ≤ L_star.card * (U c).card := Finset.card_le_card_mul_of_forall_exists U
+        (fun z _ => (hcover z).imp fun _ ⟨ha, hm⟩ => ⟨ha, mem_filter.2 ⟨mem_univ z, hm⟩⟩)
+        fun a ha => hmax a ha
     _ ≤ L * (U c).card := Nat.mul_le_mul_right _ hLcard
   have hpow : (Fintype.card F) ^ ℓ = Fintype.card F * (Fintype.card F) ^ (ℓ - 1) := by
     conv_lhs => rw [← Nat.sub_add_cancel hℓ, pow_succ, Nat.mul_comm]
@@ -347,14 +346,14 @@ theorem exists_weighted_correlatedAgreement_affine_of_divergence
     let C_fin := Finset.univ.filter fun c : ι → F => c ∈ C
     have hC_ne : C_fin.Nonempty := ⟨0, mem_filter.2 ⟨mem_univ 0, C.zero_mem⟩⟩
     let score (z : Fin (ℓ' + 2) → F) := C_fin.sup' hC_ne fun c => agreeW (u_aff z) c
-    obtain ⟨z_star, _, hz_min⟩ := Finset.exists_min_image Finset.univ score ⟨0, mem_univ 0⟩
+    obtain ⟨z_star, hz_min⟩ := Finite.exists_min score
     set B_star := score z_star; set u_star := u_aff z_star
     have hBW_le_Bstar : B_W ≤ B_star :=
       let ⟨c₀, hc₀, hge⟩ := hall z_star
       hge.trans (Finset.le_sup' (fun c => agreeW u_star c) (mem_filter.2 ⟨mem_univ c₀, hc₀⟩))
     have hall_Bstar (z : Fin (ℓ' + 2) → F) : ∃ c ∈ C, B_star ≤ agreeW (u_aff z) c :=
       let ⟨c, hc, hce⟩ := Finset.exists_mem_eq_sup' hC_ne fun c => agreeW (u_aff z) c
-      ⟨c, (mem_filter.1 hc).2, hce ▸ hz_min z (mem_univ z)⟩
+      ⟨c, (mem_filter.1 hc).2, hce ▸ hz_min z⟩
     obtain ⟨Lraw, hLraw_card, hLraw_mem⟩ := hlist u_star
     let L_star := Lraw.filter fun c => c ∈ C ∧ B_star ≤ agreeW u_star c
     have hLstar_ne : L_star.Nonempty := let ⟨c, hc, hge⟩ := hall_Bstar z_star

@@ -10,15 +10,18 @@ module
 public import CslibFrontier.Computability.Interactive.Efficient
 public import CslibFrontier.Computability.Interactive.Plain
 public import CslibFrontier.Computability.Interactive.ThreeMove
+public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Composition
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Sigma protocols as public-coin interactive reductions
@@ -44,13 +47,16 @@ This module proves that the Sigma-protocol security notions transfer across the 
 * **Completeness** (`Complete.toInteractiveReduction`): `P.Complete R` and
   `P.CommitRealizedBy sampleCommit` imply perfect completeness
   `(P.toInteractiveReduction sampleCommit).Complete World.plain (Function.swap R) Accept 0`.
-* **Round-by-round soundness and soundness** (`SpecialSoundness.rbrSound`,
-  `SpecialSoundness.sound`): `P.SpecialSoundness R extract` implies round-by-round soundness
-  `P.toInteractiveVerifier.RbrSound (language (Function.swap R)) langOut (1 / |C|, ())` and
-  plain-model soundness with error `1 / |C|`. At the commitment prefix `some (t, none)`, a prefix
-  is doomed unless two distinct challenges have accepting responses; by 2-special soundness, no
-  false statement can reach a non-doomed commitment, and from a doomed commitment at most one
-  challenge in `C` has an accepting response.
+* **Round-by-round soundness, soundness, and concrete soundness** (`SpecialSoundness.rbrSound`,
+  `SpecialSoundness.sound`, `SpecialSoundness.succWithin_soundGame`): `P.SpecialSoundness R extract`
+  implies round-by-round soundness `P.toInteractiveVerifier.RbrSound (language (Function.swap R))
+  langOut (1 / |C|, ())`, plain-model soundness with error `1 / |C|`, and concrete soundness
+  `Game.SuccWithin (P.soundGame y) Within (fun _ _ => (Fintype.card C : ℝ≥0)⁻¹)` for every false
+  statement `y ∉ language (Function.swap R)` and any resource predicate `Within`.
+  A commitment prefix `some (t, none)` is doomed unless
+  two distinct challenges have accepting responses; by 2-special soundness, no false statement can
+  reach a non-doomed commitment, and from a doomed commitment at most one challenge in `C` has an
+  accepting response.
 * **Honest-verifier zero knowledge** (`SpecialHVZK.hvzk`, `SpecialHVZK.hvzk_zero`,
   `EfficientSpecialHVZK.efficientHVZK`): `P.SpecialHVZK R simulate` and a `ProbComp` simulator
   `simComp` within `ε` of `simulate` give `(P.toInteractiveReduction sampleCommit).HVZK
@@ -78,6 +84,8 @@ rewinding extractor, built for indexed families in
 * `SigmaProtocol.toInteractiveVerifier`, `SigmaProtocol.toInteractiveProver`,
   `SigmaProtocol.toInteractiveReduction`: the interactive verifier, prover and reduction.
 * `SigmaProtocol.rbrState`: the round-by-round state function on prefixes of `P.interactiveSpec`.
+* `SigmaProtocol.soundGame`: concrete plain-model soundness experiment for
+  `P.toInteractiveVerifier`.
 * `SigmaProtocol.interactiveSim`: the interactive transcript simulator induced by a
   challenge-conditioned simulator.
 * `SigmaProtocol.Encoding.toInteractiveEncoding`: interactive word encodings induced by a
@@ -86,11 +94,12 @@ rewinding extractor, built for indexed families in
 ## Main results
 
 * `SigmaProtocol.eval_toInteractiveReduction_run`,
-  `SigmaProtocol.map_fst_eval_toInteractiveReduction_run`: the plain-model execution and transcript
-  laws of `P.toInteractiveReduction`.
+  `SigmaProtocol.map_transcript_eval_toInteractiveReduction_run`: the plain-model execution and
+  transcript laws of `P.toInteractiveReduction`.
 * `SigmaProtocol.Complete.toInteractiveReduction`: completeness transfer.
-* `SigmaProtocol.SpecialSoundness.rbrSound`, `SigmaProtocol.SpecialSoundness.sound`:
-  round-by-round soundness and plain-model soundness with error `1 / |C|`.
+* `SigmaProtocol.SpecialSoundness.rbrSound`, `SigmaProtocol.SpecialSoundness.sound`,
+  `SigmaProtocol.SpecialSoundness.succWithin_soundGame`: round-by-round, plain-model, and concrete
+  `1 / |C|` soundness transfers.
 * `SigmaProtocol.SpecialHVZK.hvzk`, `SigmaProtocol.SpecialHVZK.hvzk_zero`,
   `SigmaProtocol.EfficientSpecialHVZK.efficientHVZK`: HVZK and efficient HVZK transfer.
 -/
@@ -252,18 +261,18 @@ theorem eval_toInteractiveReduction_run
     (hcommit : P.CommitRealizedBy sampleCommit) (y : Y) (x : X) :
     World.plain.eval ((P.toInteractiveReduction sampleCommit).run y x) =
       (P.conversation x y).map fun (t, c, z) =>
-        (P.transcriptOfConversation (t, c, z),
-          if P.verify y t c z then some () else none, ((), ())) := by
+        ⟨P.transcriptOfConversation (t, c, z),
+          if P.verify y t c z then some () else none, ((), ())⟩ := by
   rw [Interactive.Reduction.run, toInteractiveReduction, World.plain_eval_execute,
     P.plainLaw_toInteractiveProver_runStrategy hcommit y x, PMF.map_comp]
   rfl
 
 /-- The transcript marginal of an honest plain-model run of `P.toInteractiveReduction` is
 `(P.conversation x y).map P.transcriptOfConversation`. -/
-theorem map_fst_eval_toInteractiveReduction_run
+theorem map_transcript_eval_toInteractiveReduction_run
     {sampleCommit : X → Y → ProbComp (T × P.State)}
     (hcommit : P.CommitRealizedBy sampleCommit) (y : Y) (x : X) :
-    (World.plain.eval ((P.toInteractiveReduction sampleCommit).run y x)).map Prod.fst =
+    (World.plain.eval ((P.toInteractiveReduction sampleCommit).run y x)).map Execution.transcript =
       (P.conversation x y).map P.transcriptOfConversation := by
   rw [P.eval_toInteractiveReduction_run hcommit y x, PMF.map_comp]
   rfl
@@ -349,6 +358,60 @@ theorem SpecialSoundness.sound {W : Type} {R : W → Y → Prop}
   simpa only [PerChallenge.sum, interactiveSpec, threeMoveSpec, add_zero] using
     (SpecialSoundness.rbrSound h langOut).sound
 
+section SoundGame
+
+open scoped NNReal
+
+/-- Concrete plain-model soundness experiment for `P.toInteractiveVerifier` at statement `y`: run
+prover strategy `pr n` against `P.toInteractiveVerifier` in `World.plain` and return `true` iff
+the verifier accepts (`some ()`). -/
+noncomputable def soundGame (y : Y)
+    (pr : ℕ → ProbOracleComp OracleSpec.empty
+      (ProverStrategy (ProbOracleComp OracleSpec.empty) P.interactiveSpec Unit))
+    (n : ℕ) : Cslib.Crypto.Game :=
+  (World.plain.eval (P.toInteractiveVerifier.execute (oP := OracleSpec.empty) y (pr n))).map
+    (fun res => res.output.isSome)
+
+/-- As an `ℝ≥0∞`, the success probability of `P.soundGame y pr n` equals the outer measure of
+plain-model executions whose verifier output lies in `Set.univ`. -/
+theorem toOuterMeasure_soundGame_eq (y : Y)
+    (pr : ℕ → ProbOracleComp OracleSpec.empty
+      (ProverStrategy (ProbOracleComp OracleSpec.empty) P.interactiveSpec Unit))
+    (n : ℕ) :
+    (Cslib.Crypto.Game.succProbability (P.soundGame y pr n) : ℝ≥0∞) =
+      (World.plain.eval
+        (P.toInteractiveVerifier.execute (oP := OracleSpec.empty) y (pr n))).toOuterMeasure
+        {r | ∃ x' ∈ (Set.univ : Set Unit), r.output = some x'} := by
+  rw [Cslib.Crypto.Game.coe_succProbability_ennreal,
+    ← PMF.toOuterMeasure_apply_singleton, soundGame, PMF.toOuterMeasure_map_apply]
+  congr 1
+  ext res
+  simp only [Set.mem_preimage, Set.mem_singleton_iff, Set.mem_ofPred_eq, Set.mem_univ,
+    true_and, Option.isSome_iff_exists]
+
+/-- **Concrete soundness transfer**: 2-special soundness of `P` implies concrete plain-model
+soundness `Cslib.Crypto.Game.SuccWithin (P.soundGame y) Within` with error
+`fun _ _ => (Fintype.card C : ℝ≥0)⁻¹` for every false statement `y ∉ language (Function.swap R)`
+and arbitrary resource predicate `Within`. -/
+theorem SpecialSoundness.succWithin_soundGame {W : Type} {Resource : Type*} {R : W → Y → Prop}
+    {extract : Y → T → C → Z → C → Z → W}
+    (h : P.SpecialSoundness R extract)
+    {Within : ℕ → Resource → (ℕ → ProbOracleComp OracleSpec.empty
+      (ProverStrategy (ProbOracleComp OracleSpec.empty) P.interactiveSpec Unit)) → Prop}
+    {y : Y} (hy : y ∉ language (Function.swap R)) :
+    Cslib.Crypto.Game.SuccWithin (P.soundGame y) Within
+      (fun _ _ => (Fintype.card C : ℝ≥0)⁻¹) := by
+  intro n _ pr _
+  have hsound := h.sound Set.univ y hy Unit (pr n)
+  rw [← P.toOuterMeasure_soundGame_eq y pr n] at hsound
+  have hcast : 1 / (Fintype.card C : ℝ≥0∞) =
+      (((Fintype.card C : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
+    rw [one_div, ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast]
+  rw [hcast] at hsound
+  exact ENNReal.coe_le_coe.mp hsound
+
+end SoundGame
+
 /-! ### Honest-verifier zero knowledge transfer -/
 
 /-- The interactive transcript simulator induced by a challenge-conditioned `ProbComp` simulator
@@ -380,7 +443,7 @@ theorem SpecialHVZK.hvzk {R : X → Y → Prop} {simulate : Y → C → PMF (T �
     (P.toInteractiveReduction sampleCommit).HVZK (Function.swap R)
       (P.interactiveSim simComp) ε := by
   intro y x hyx
-  rw [P.map_fst_eval_toInteractiveReduction_run hcommit y x, h.conversation_eq hyx,
+  rw [P.map_transcript_eval_toInteractiveReduction_run hcommit y x, h.conversation_eq hyx,
     P.eval_interactiveSim simComp y]
   simp only [pmf_norm, transcriptOfConversation, interactiveTranscript]
   exact CloseTo.bind_right (PMF.uniformOfFintype C) fun c _ =>
@@ -412,20 +475,20 @@ def Encoding.toInteractiveEncoding (enc : Encoding I YF TF CF ZF) :
   index := enc.index
   statement := enc.statement
   transcript i :=
-    ⟨fun τ => encPair (enc.commitment i) (encPair (enc.challenge i) (enc.response i))
+    ⟨fun τ => encProd (enc.commitment i) (encProd (enc.challenge i) (enc.response i))
       ((PF i).conversationOfTranscript τ),
-     (encPair (enc.commitment i) (encPair (enc.challenge i) (enc.response i))).injective.comp
+     (encProd (enc.commitment i) (encProd (enc.challenge i) (enc.response i))).injective.comp
       (PF i).conversationOfTranscript_injective⟩
 
 theorem Encoding.toInteractiveEncoding_transcript_apply
     (enc : Encoding I YF TF CF ZF) (i : I) (τ : Transcript (PF i).interactiveSpec) :
     (enc.toInteractiveEncoding PF).transcript i τ =
-      encPair encBits (encPair encBits encBits)
+      encProd encBits (encProd encBits encBits)
         (enc.commitment i ((PF i).commitOfTranscript τ),
           (enc.challenge i ((PF i).challengeOfTranscript τ),
             enc.response i ((PF i).responseOfTranscript τ))) := by
   simp only [toInteractiveEncoding, conversationOfTranscript, commitOfTranscript,
-    challengeOfTranscript, responseOfTranscript, Function.Embedding.coeFn_mk, encPair_apply,
+    challengeOfTranscript, responseOfTranscript, Function.Embedding.coeFn_mk, encProd_apply,
     encBits, Function.Embedding.coe_refl, id_eq]
 
 /-- Combine a challenge sampler `sampleChallenge` with a word-level Sigma-protocol simulator
@@ -436,7 +499,7 @@ def interactiveSimWord (enc : Encoding I YF TF CF ZF)
     (sampleChallenge : ∀ i, ProbComp (CF i)) :
     I × List Bool → ProbComp (List Bool) :=
   fun p =>
-    encPair encBits (encPair encBits encBits) <$> do
+    encProd encBits (encProd encBits encBits) <$> do
       let cBits ← enc.challenge p.1 <$> sampleChallenge p.1
       (fun tzBits => (tzBits.1, (cBits, tzBits.2))) <$> program (p.1, p.2, cBits)
 
@@ -445,17 +508,11 @@ def interactiveSimWord (enc : Encoding I YF TF CF ZF)
 theorem isPPTOn_interactiveSimWord {enc : Encoding I YF TF CF ZF}
     {program : I × List Bool × List Bool → ProbComp (List Bool × List Bool)}
     {sampleChallenge : ∀ i, ProbComp (CF i)}
-    (hprog : IsPPTOn (encSimulatorWordInput enc.index) (encPair encBits encBits) program)
+    (hprog : IsPPTOn (encSimulatorWordInput enc.index) (encProd encBits encBits) program)
     (hchal : IsPPTOn enc.index encBits fun i => enc.challenge i <$> sampleChallenge i) :
-    IsPPTOn (encPair enc.index encBits) encBits
+    IsPPTOn (encProd enc.index encBits) encBits
       (interactiveSimWord enc program sampleChallenge) := by
-  have h1 := hchal.preprocess (input := encPair enc.index encBits) (prepare := Prod.fst)
-    (by fun_prop)
-  have h2 := hprog.preprocess (input := encPair (encPair enc.index encBits) encBits)
-    (prepare := fun q : (I × List Bool) × List Bool => (q.1.1, q.1.2, q.2)) (by fun_prop)
-  exact isPPTOn_iff_encoded.mp (h1.bind_with
-    (h2.map_with (right := encPair encBits (encPair encBits encBits))
-      (f := fun q tzBits => (tzBits.1, (q.2, tzBits.2))) (by fun_prop)))
+  realize_ppt [interactiveSimWord]
 
 variable [∀ i, Fintype (CF i)] [∀ i, Nonempty (CF i)]
 
@@ -479,7 +536,7 @@ theorem simulatorRealizedBy_interactiveSimWord
       (fun i => δC i + δ i) := by
   intro i y
   let pack (cBits : List Bool) (tzBits : List Bool × List Bool) : List Bool :=
-    encPair encBits (encPair encBits encBits) (tzBits.1, (cBits, tzBits.2))
+    encProd encBits (encProd encBits encBits) (tzBits.1, (cBits, tzBits.2))
   have hlhs :
       (ProbComp.eval ((PF i).interactiveSim (simComp i) y)).map
           ((enc.toInteractiveEncoding PF).transcript i) =

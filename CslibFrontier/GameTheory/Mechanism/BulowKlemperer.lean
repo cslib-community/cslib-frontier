@@ -17,12 +17,13 @@ import Mathlib.Tactic.Linarith
 # The Bulow–Klemperer theorem
 
 For a single item and i.i.d. bidders drawn from a regular distribution `μ` with density `f` on
-`[0, h]`, the **Bulow–Klemperer theorem** ([BulowKlemperer1996]; [Roughgarden2016], Theorem 5.6;
-[Hartline2021], Theorem 5.1.1; locators not re-verified against primary PDF) states that the
-expected revenue of the second-price (Vickrey) auction with **no reserve price** and `n + 1`
-bidders is at least the expected revenue of Myerson's optimal auction with `n` bidders (and hence
-at least that of every DSIC, IR—or Bayes–Nash equilibrium with nonpositive zero-type payments—
-single-item mechanism with `n` bidders).
+`[0, h]`, the **Bulow–Klemperer theorem** ([BulowKlemperer1996], Corollary on p. 189;
+[Roughgarden2016], Theorem 6.5; [Hartline2021], Theorem 5.2.1, p. 165) states that the expected
+revenue of the second-price (Vickrey) auction with **no reserve price** and `n + 1` bidders is at
+least the expected revenue of Myerson's optimal auction with `n` bidders (and hence at least that
+of every DSIC, IR—or pure-strategy Bayes–Nash equilibrium with nonpositive zero-type payments—
+`n`-bidder single-item mechanism, possibly randomizing its allocation in
+`Vickrey.singleItemSimplex`).
 
 The proof follows the standard virtual-welfare argument:
 
@@ -108,15 +109,12 @@ private theorem measurePreserving_comp_castSucc (μ : Measure ℝ) [IsProbabilit
     refine Measure.pi_eq fun s hs => ?_
     rw [Measure.map_apply (measurable_pi_iff.2 fun j => measurable_pi_apply j.castSucc)
       (MeasurableSet.univ_pi hs)]
-    let s' : Fin (n + 1) → Set ℝ := Fin.snoc s Set.univ
     have hpre : (fun (v : Fin (n + 1) → ℝ) (j : Fin n) => v j.castSucc) ⁻¹' Set.univ.pi s =
-        Set.univ.pi s' := by
+        Set.univ.pi (Fin.snoc s Set.univ) := by
       ext v
-      simp only [Set.mem_preimage, Set.mem_univ_pi]
-      exact ⟨fun hv i => Fin.lastCases (by simp [s']) (fun j => by simpa [s'] using hv j) i,
-        fun hv j => by simpa [s'] using hv j.castSucc⟩
+      simp [Fin.forall_fin_succ']
     rw [hpre, Measure.pi_pi, Fin.prod_univ_castSucc]
-    simp only [s', Fin.snoc_castSucc, Fin.snoc_last, measure_univ, mul_one]
+    simp only [Fin.snoc_castSucc, Fin.snoc_last, measure_univ, mul_one]
 
 private theorem measurable_auxAllocation {n : ℕ} {φ : ℝ → ℝ} (hφ : Measurable φ)
     (i : Fin (n + 1)) : Measurable fun v : Fin (n + 1) → ℝ => auxAllocation φ v i := by
@@ -144,10 +142,10 @@ private theorem ae_pos {ι : Type*} [Fintype ι] {μ : Measure ℝ} [IsProbabili
   exact lt_of_le_of_ne hx.1 hne.symm
 
 /-- **Bulow–Klemperer theorem (Myerson reserve vs. Vickrey with one extra bidder)**
-([BulowKlemperer1996]; [Roughgarden2016], Theorem 5.6; [Hartline2021], Theorem 5.1.1; locators not
-re-verified against primary PDF): for i.i.d. regular bidders drawn from `μ`, the expected revenue
-of Myerson's optimal `n`-bidder reserve auction is at most the expected revenue of the
-`(n + 1)`-bidder Vickrey auction with no reserve price. -/
+([BulowKlemperer1996], Corollary on p. 189; [Roughgarden2016], Theorem 6.5; [Hartline2021],
+Theorem 5.2.1, p. 165): for i.i.d. regular bidders drawn from `μ`, the expected revenue of
+Myerson's optimal `n`-bidder reserve auction is at most the expected revenue of the `(n + 1)`-bidder
+Vickrey auction with no reserve price. -/
 theorem integral_sum_payment_reserve_le_vickrey_succ
     {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : ℝ → NNReal} {h : ℝ}
     (hμ : HasValueDensity μ f h) (hreg : IsRegular μ f h) (n : ℕ) :
@@ -179,10 +177,8 @@ theorem integral_sum_payment_reserve_le_vickrey_succ
     let Φ : (Fin (n + 1) → ℝ) → ℝ → ℝ := fun v z => φ z * auxAllocation φ v (Fin.last n)
     have hΦ (v : Fin (n + 1) → ℝ) (z : ℝ) : Φ (Function.update v (Fin.last n) z) = Φ v := by
       funext w
-      have hproj : (fun j : Fin n => Function.update v (Fin.last n) z j.castSucc) =
-          fun j : Fin n => v j.castSucc :=
-        funext fun j => Function.update_of_ne (Fin.castSucc_lt_last j).ne _ _
-      simp only [Φ, auxAllocation, Fin.snoc_last, hproj]
+      simp only [Φ, auxAllocation, Fin.snoc_last,
+        Function.update_of_ne (Fin.castSucc_lt_last _).ne]
     rw [integral_apply_eval_eq_integral_integral (μ := fun _ : Fin (n + 1) => μ) hΦ
       (haux_int (Fin.last n))]
     simp [Φ, φ, integral_mul_const, hμ.integral_virtualValue_eq_zero]
@@ -224,15 +220,16 @@ theorem integral_sum_payment_reserve_le_vickrey_succ
             (fun h => absurd (Finset.mem_univ w) h),
             allocation_eq_one_iff.2 hw, mul_one]
 
-/-- **Bulow–Klemperer theorem (DSIC form)** ([BulowKlemperer1996]; [Roughgarden2016], Theorem 5.6;
-locators not re-verified against primary PDF): for i.i.d. regular bidders drawn from `μ`, every
-DSIC, individually rational `n`-bidder single-item mechanism has expected revenue at most that of
-the `(n + 1)`-bidder Vickrey auction with no reserve price. -/
+/-- **Bulow–Klemperer theorem (DSIC form)** ([BulowKlemperer1996], Corollary on p. 189;
+[Roughgarden2016], Theorem 6.5; [Hartline2021], Theorem 5.2.1, p. 165): for i.i.d. regular bidders
+drawn from `μ`, every DSIC, individually rational `n`-bidder single-item mechanism (which may
+randomize its allocation in `singleItemSimplex`) has expected revenue at most that of the
+`(n + 1)`-bidder Vickrey auction with no reserve price. -/
 theorem integral_sum_payment_le_vickrey_succ
     {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : ℝ → NNReal} {h : ℝ}
     (hμ : HasValueDensity μ f h) (hreg : IsRegular μ f h) {n : ℕ}
     {M : Mechanism (Fin n)} (hM : M.IsDSIC) (hIR : M.IsIR)
-    (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ singleItemFeasible)
+    (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ singleItemSimplex)
     (hMm : ∀ i, Measurable fun v => M.allocation v i) :
     ∫ v, ∑ i : Fin n, M.payment v i ∂Measure.pi (fun _ : Fin n => μ) ≤
       ∫ v, ∑ i : Fin (n + 1), (Vickrey.mechanism (ι := Fin (n + 1))).payment v i
@@ -240,18 +237,19 @@ theorem integral_sum_payment_le_vickrey_succ
   (integral_sum_payment_le_reserve hμ hreg hM hIR hMX hMm).trans
     (integral_sum_payment_reserve_le_vickrey_succ hμ hreg n)
 
-/-- **Bulow–Klemperer theorem (Bayes–Nash / BIC form)** ([BulowKlemperer1996]; [Hartline2021],
-Theorem 5.1.1; locators not re-verified against primary PDF): for i.i.d. regular bidders drawn from
-`μ`, every Bayes–Nash equilibrium `β` of an `n`-bidder single-item mechanism with nonpositive
-zero-type interim payments has expected revenue at most that of the `(n + 1)`-bidder Vickrey
-auction with no reserve price. -/
+/-- **Bulow–Klemperer theorem (Bayes–Nash / BIC form)** ([BulowKlemperer1996], Corollary on p. 189;
+[Hartline2021], Theorem 5.2.1, p. 165): for i.i.d. regular bidders drawn from `μ`, every
+pure-strategy Bayes–Nash equilibrium `β : Fin n → ℝ → ℝ` of an `n`-bidder single-item mechanism
+(which may randomize its allocation in `singleItemSimplex`) with nonpositive zero-type interim
+payments, measurable composed allocations, and jointly integrable payments under `Measure.pi` has
+expected revenue at most that of the `(n + 1)`-bidder Vickrey auction with no reserve price. -/
 theorem integral_sum_payment_le_vickrey_succ_of_isBayesNash
     {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : ℝ → NNReal} {h : ℝ}
     (hμ : HasValueDensity μ f h) (hreg : IsRegular μ f h) {n : ℕ}
     {M : Mechanism (Fin n)} {β : Fin n → ℝ → ℝ}
     (hBN : M.IsBayesNash (fun _ => μ) (fun _ => h) β)
     (h0 : ∀ i, M.interimPayment (fun _ => μ) β i (β i 0) ≤ 0)
-    (hMX : ∀ b, 0 ≤ b → M.allocation b ∈ singleItemFeasible)
+    (hMX : ∀ b, 0 ≤ b → M.allocation b ∈ singleItemSimplex)
     (hp : ∀ i, Integrable (fun v => M.payment (fun j => β j (v j)) i)
       (Measure.pi fun _ : Fin n => μ))
     (hx : ∀ i, Measurable fun v : Fin n → ℝ => M.allocation (fun j => β j (v j)) i) :
@@ -259,8 +257,8 @@ theorem integral_sum_payment_le_vickrey_succ_of_isBayesNash
       ∫ v, ∑ i : Fin (n + 1), (Vickrey.mechanism (ι := Fin (n + 1))).payment v i
         ∂Measure.pi (fun _ : Fin (n + 1) => μ) := by
   set φ := virtualValue μ f
-  have hB : ∀ b : Fin n → ℝ, 0 ≤ b → ∀ i, |M.allocation b i| ≤ 1 := fun b hb i => by
-    rcases (hMX b hb).1 i with h | h <;> rw [h] <;> norm_num
+  have hB : ∀ b : Fin n → ℝ, 0 ≤ b → ∀ i, |M.allocation b i| ≤ 1 :=
+    fun b hb => abs_le_one_of_mem_singleItemSimplex (hMX b hb)
   have hB_res : ∀ v : Fin n → ℝ, 0 ≤ v → ∀ i, |reserveAllocation φ v i| ≤ 1 := fun v _ i => by
     rcases reserveAllocation_binary φ v i with h | h <;> rw [h] <;> norm_num
   have hvw_le : ∫ v, ∑ i : Fin n, φ (v i) * M.allocation (fun j => β j (v j)) i

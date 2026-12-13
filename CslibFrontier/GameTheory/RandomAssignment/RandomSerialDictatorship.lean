@@ -101,21 +101,21 @@ private def sdPrefix {n : ℕ} (p : Profile n) (σ : Equiv.Perm (Fin n)) :
   | 0, _ => ⟨∅, by simp⟩
   | t + 1, ht =>
     let prev := sdPrefix p σ t (by omega)
-    let hne := exists_avail_of_card_lt (p (σ ⟨t, by omega⟩)) prev.1 (by rw [prev.2]; omega)
-    let o := bestRemaining (p (σ ⟨t, by omega⟩)) prev.1 hne
-    ⟨insert o prev.1, by
-      rw [Finset.card_insert_of_notMem (bestRemaining_not_mem _ _ hne), prev.2]⟩
+    let hne := exists_avail_of_card_lt (p (σ ⟨t, by omega⟩)) prev.val (by rw [prev.property]; omega)
+    let o := bestRemaining (p (σ ⟨t, by omega⟩)) prev.val hne
+    ⟨insert o prev.val, by
+      rw [Finset.card_insert_of_notMem (bestRemaining_not_mem _ _ hne), prev.property]⟩
 
 /-- The object picked at turn `t : Fin n` (by agent `σ t`). -/
 private def serialDictPick {n : ℕ} (p : Profile n) (σ : Equiv.Perm (Fin n)) (t : Fin n) : Fin n :=
   let prev := sdPrefix p σ t.val (by omega)
-  bestRemaining (p (σ t)) prev.1
-    (exists_avail_of_card_lt (p (σ t)) prev.1 (by rw [prev.2]; exact t.isLt))
+  bestRemaining (p (σ t)) prev.val
+    (exists_avail_of_card_lt (p (σ t)) prev.val (by rw [prev.property]; exact t.isLt))
 
 /-- The set of objects already claimed strictly before turn `t : Fin n`. -/
 private def serialDictTaken {n : ℕ} (p : Profile n) (σ : Equiv.Perm (Fin n)) (t : ℕ)
     (ht : t ≤ n) : Finset (Fin n) :=
-  (sdPrefix p σ t ht).1
+  (sdPrefix p σ t ht).val
 
 private lemma serialDictTaken_succ {n : ℕ} (p : Profile n) (σ : Equiv.Perm (Fin n))
     (t : ℕ) (ht : t < n) :
@@ -224,38 +224,29 @@ private lemma serialDictatorship_rank_lt_of_lt {n : ℕ} (p : Profile n) (σ : E
 theorem serialDictatorship_isParetoEfficient {n : ℕ} (p : Profile n) (σ : Equiv.Perm (Fin n)) :
     IsParetoEfficientPerm p (serialDictatorship p σ) := by
   rintro ⟨ν, hweak, i₀, hstrict⟩
-  have heq : ∀ t : ℕ, (ht : t < n) →
-      ν (σ ⟨t, ht⟩) = serialDictatorship p σ (σ ⟨t, ht⟩) := by
-    intro t
-    induction t using Nat.strongRecOn with
-    | ind t ih =>
-      intro ht
-      set i := σ ⟨t, ht⟩
-      have hnot : ν i ∉ serialDictTaken p σ t (by omega) := by
+  have heq (t : Fin n) : ν (σ t) = serialDictatorship p σ (σ t) := by
+    induction t using (measure (Fin.val : Fin n → ℕ)).wf.induction with
+    | h t ih =>
+      set i := σ t
+      have hnot : ν i ∉ serialDictTaken p σ t.val t.isLt.le := by
         rw [mem_serialDictTaken_iff]
         rintro ⟨s, hs, hs_eq⟩
-        have hprev := ih s.val hs s.isLt
-        have hi_ne : i ≠ σ s := fun h => by
-          have : (⟨t, ht⟩ : Fin n) = s := σ.injective h
-          have hv : t = s.val := congrArg Fin.val this
-          omega
+        have hprev := ih s hs
+        have hi_ne : i ≠ σ s := fun h => hs.ne (congrArg Fin.val (σ.injective h).symm)
         have hν : ν i = ν (σ s) := by
           rw [hprev, serialDictatorship_apply]
           simp only [serialDictFun, Equiv.symm_apply_apply]
           exact hs_eq.symm
         exact hi_ne (ν.injective hν)
-      have hopt : (p i).symm (serialDictPick p σ ⟨t, ht⟩) ≤ (p i).symm (ν i) :=
-        serialDictPick_optimal p σ ⟨t, ht⟩ hnot
-      have hsd : serialDictatorship p σ i = serialDictPick p σ ⟨t, ht⟩ := by
+      have hopt : (p i).symm (serialDictPick p σ t) ≤ (p i).symm (ν i) :=
+        serialDictPick_optimal p σ t hnot
+      have hsd : serialDictatorship p σ i = serialDictPick p σ t := by
         rw [serialDictatorship_apply, serialDictFun, Equiv.symm_apply_apply]
       have hle : (p i).symm (ν i) ≤ (p i).symm (serialDictatorship p σ i) := hweak i
       rw [hsd] at hle
       exact ((p i).symm.injective (le_antisymm hle hopt)).trans hsd.symm
-  have hi₀ := heq (σ.symm i₀).val (σ.symm i₀).isLt
-  have hinv : σ ⟨(σ.symm i₀).val, (σ.symm i₀).isLt⟩ = i₀ := by
-    have : (⟨(σ.symm i₀).val, (σ.symm i₀).isLt⟩ : Fin n) = σ.symm i₀ := rfl
-    rw [this, Equiv.apply_symm_apply]
-  rw [hinv] at hi₀
+  have hi₀ := heq (σ.symm i₀)
+  rw [Equiv.apply_symm_apply] at hi₀
   rw [hi₀] at hstrict
   exact lt_irrefl _ hstrict
 
@@ -276,8 +267,8 @@ private lemma sdPrefix_update_of_le {n : ℕ} (p : Profile n) (σ : Equiv.Perm (
     have hpick : serialDictPick (Function.update p i π') σ ⟨t, by omega⟩ =
         serialDictPick p σ ⟨t, by omega⟩ := by
       unfold serialDictPick
-      have hset : (sdPrefix (Function.update p i π') σ t (by omega)).1 =
-          (sdPrefix p σ t (by omega)).1 := hprev
+      have hset : (sdPrefix (Function.update p i π') σ t (by omega)).val =
+          (sdPrefix p σ t (by omega)).val := hprev
       simp only [Function.update_of_ne hne, hset]
     rw [serialDictTaken_succ _ σ t (by omega), serialDictTaken_succ _ σ t (by omega),
       hpick, hprev]
@@ -309,8 +300,8 @@ private lemma serialDictTaken_comp {n : ℕ} (p : Profile n) (τ σ : Equiv.Perm
     have hpick : serialDictPick (p ∘ τ) (τ⁻¹ * σ) ⟨t, by omega⟩ =
         serialDictPick p σ ⟨t, by omega⟩ := by
       unfold serialDictPick
-      have hset : (sdPrefix (p ∘ τ) (τ⁻¹ * σ) t (by omega)).1 =
-          (sdPrefix p σ t (by omega)).1 := hprev
+      have hset : (sdPrefix (p ∘ τ) (τ⁻¹ * σ) t (by omega)).val =
+          (sdPrefix p σ t (by omega)).val := hprev
       simp only [hcomp, hset]
     rw [serialDictTaken_succ _ _ t (by omega), serialDictTaken_succ _ _ t (by omega),
       hpick, hprev]
@@ -321,8 +312,8 @@ lemma serialDictatorship_comp {n : ℕ} (p : Profile n) (τ σ : Equiv.Perm (Fin
   have hidx : (τ⁻¹ * σ).symm i = σ.symm (τ i) := by
     rw [Equiv.symm_apply_eq]
     simp [Equiv.Perm.mul_apply]
-  have hset : (sdPrefix (p ∘ τ) (τ⁻¹ * σ) (σ.symm (τ i)).val (by omega)).1 =
-      (sdPrefix p σ (σ.symm (τ i)).val (by omega)).1 :=
+  have hset : (sdPrefix (p ∘ τ) (τ⁻¹ * σ) (σ.symm (τ i)).val (by omega)).val =
+      (sdPrefix p σ (σ.symm (τ i)).val (by omega)).val :=
     serialDictTaken_comp p τ σ (σ.symm (τ i)).val (by omega)
   have hpref : (p ∘ τ) ((τ⁻¹ * σ) (σ.symm (τ i))) = p (σ (σ.symm (τ i))) := by
     simp [Function.comp_apply, Equiv.Perm.mul_apply]
@@ -452,19 +443,19 @@ theorem rsd_isEqualTreatmentOfEquals {n : ℕ} (p : Profile n) :
 
 /-- `rsd` is strongly `sd`-strategy-proof. -/
 theorem rsd_isSDStrategyProof {n : ℕ} : IsSDStrategyProof (rsd (n := n)) := by
-  intro p i π' k
+  intro p i π' a
   have heval : ∀ (q : Profile n),
-      upperContourSum (p i) (rsd q i) k =
+      SocialChoice.upperMass (SocialChoice.Ranking.ofPerm (p i)) (rsd q i) a =
         (Nat.factorial n : ℝ)⁻¹ *
           ∑ σ : Equiv.Perm (Fin n),
-            if (p i).symm (serialDictatorship q σ i) ≤ k then (1 : ℝ) else 0 := by
+            if (p i).symm (serialDictatorship q σ i) ≤ (p i).symm a then (1 : ℝ) else 0 := by
     intro q
-    rw [upperContourSum_eq_sum_filter]
+    rw [SocialChoice.upperMass_ofPerm]
     simp_rw [rsd_apply, ← Finset.mul_sum]
     congr 1
     rw [Finset.sum_comm]
     refine Finset.sum_congr rfl fun σ _ => ?_
-    by_cases hk : (p i).symm (serialDictatorship q σ i) ≤ k
+    by_cases hk : (p i).symm (serialDictatorship q σ i) ≤ (p i).symm a
     · simp only [hk, ↓reduceIte]
       rw [Finset.sum_eq_single (serialDictatorship q σ i)]
       · simp
@@ -480,7 +471,7 @@ theorem rsd_isSDStrategyProof {n : ℕ} : IsSDStrategyProof (rsd (n := n)) := by
   refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun σ _ => ?_)
     (inv_nonneg.mpr (Nat.cast_nonneg _))
   have hle := serialDictatorship_strategyProof p σ i π'
-  by_cases h : (p i).symm (serialDictatorship (Function.update p i π') σ i) ≤ k
+  by_cases h : (p i).symm (serialDictatorship (Function.update p i π') σ i) ≤ (p i).symm a
   · simp [h, hle.trans h]
   · simp only [h, ↓reduceIte]; split_ifs <;> norm_num
 
@@ -772,9 +763,11 @@ theorem not_isSDEnvyFree_rsd_three :
   obtain ⟨r00, r01, _⟩ := rsd_profileThree_row0
   obtain ⟨r20, r21, _⟩ := rsd_profileThree_row2
   have hs : ∀ x : Fin 3 → ℝ,
-      upperContourSum (profileThree 0) x 1 = x 0 + x 1 := by
+      SocialChoice.upperMass (SocialChoice.Ranking.ofPerm (profileThree 0)) x 1 = x 0 + x 1 := by
     intro x
-    simp only [upperContourSum, profileThree, Matrix.cons_val_zero, Equiv.refl_apply]
+    have h1 : (1 : Fin 3) = profileThree 0 1 := rfl
+    rw [h1, SocialChoice.upperMass_ofPerm_apply]
+    simp only [profileThree, Matrix.cons_val_zero, Equiv.refl_apply]
     have hiic : Finset.Iic (1 : Fin 3) = {0, 1} := by decide
     rw [hiic, Finset.sum_pair (by decide)]
   rw [hs, hs, r00, r01, r20, r21] at h02
@@ -818,19 +811,22 @@ theorem rsd_ineffProfileFour_strictly_dominated :
     · fin_cases i <;> simp [Q, Fin.sum_univ_four] <;> norm_num
     · fin_cases o <;> simp [Q, Fin.sum_univ_four] <;> norm_num
   · intro i
-    have hsum0 : ∀ (π : Equiv.Perm (Fin 4)) (x : Fin 4 → ℝ),
-        upperContourSum π x 0 = x (π 0) := fun π x => by
-      simp [upperContourSum, show Finset.Iic (0 : Fin 4) = {0} by decide]
+    have hQ : ∀ j o : Fin 4, Q j o =
+        if j.val < 2 then (if o.val = 0 ∨ o.val = 2 then 1 / 2 else 0)
+        else (if o.val = 1 ∨ o.val = 3 then 1 / 2 else 0) := fun _ _ => rfl
     have hdom_row : ∀ (i k : Fin 4),
-        upperContourSum (rsdIneffProfileFour i) (rsd rsdIneffProfileFour i) k ≤
-          upperContourSum (rsdIneffProfileFour i) (Q i) k := by
+        SocialChoice.upperMass (SocialChoice.Ranking.ofPerm (rsdIneffProfileFour i))
+          (rsd rsdIneffProfileFour i) (rsdIneffProfileFour i k) ≤
+        SocialChoice.upperMass (SocialChoice.Ranking.ofPerm (rsdIneffProfileFour i))
+          (Q i) (rsdIneffProfileFour i k) := by
       intro i k
       have hval : ∀ (j k : Fin 4),
           (rsdIneffProfileFour j k).val =
             (if j.val < 2 then k.val
              else ![1, 0, 3, 2] k) := by decide
       have heval : ∀ (x : Fin 4 → ℝ),
-          upperContourSum (rsdIneffProfileFour i) x k =
+          SocialChoice.upperMass (SocialChoice.Ranking.ofPerm (rsdIneffProfileFour i)) x
+              (rsdIneffProfileFour i k) =
             (if (0 : Fin 4) ≤ k then x (rsdIneffProfileFour i 0) else 0) +
             (if (1 : Fin 4) ≤ k then x (rsdIneffProfileFour i 1) else 0) +
             (if (2 : Fin 4) ≤ k then x (rsdIneffProfileFour i 2) else 0) +
@@ -838,25 +834,23 @@ theorem rsd_ineffProfileFour_strictly_dominated :
         intro x
         have hf : Finset.Iic k = Finset.univ.filter fun r : Fin 4 => r ≤ k := by
           ext r; simp
-        rw [upperContourSum, hf, Finset.sum_filter, Fin.sum_univ_four]
-      have hQ : ∀ j o : Fin 4, Q j o =
-          if j.val < 2 then (if o.val = 0 ∨ o.val = 2 then 1 / 2 else 0)
-          else (if o.val = 1 ∨ o.val = 3 then 1 / 2 else 0) := fun _ _ => rfl
+        rw [SocialChoice.upperMass_ofPerm_apply, hf, Finset.sum_filter, Fin.sum_univ_four]
       rw [heval, heval]
       simp_rw [hQ, rsd_ineffProfileFour_apply, hval]
       fin_cases i <;> fin_cases k <;> norm_num
-    have hstrict_row : ∀ i : Fin 4,
-        upperContourSum (rsdIneffProfileFour i) (rsd rsdIneffProfileFour i) 0 <
-          upperContourSum (rsdIneffProfileFour i) (Q i) 0 := by
-      intro i
-      rw [hsum0, hsum0]
-      have hQ : ∀ j o : Fin 4, Q j o =
-          if j.val < 2 then (if o.val = 0 ∨ o.val = 2 then 1 / 2 else 0)
-          else (if o.val = 1 ∨ o.val = 3 then 1 / 2 else 0) := fun _ _ => rfl
+    have hstrict_row :
+        SocialChoice.upperMass (SocialChoice.Ranking.ofPerm (rsdIneffProfileFour i))
+          (rsd rsdIneffProfileFour i) (rsdIneffProfileFour i 0) <
+        SocialChoice.upperMass (SocialChoice.Ranking.ofPerm (rsdIneffProfileFour i))
+          (Q i) (rsdIneffProfileFour i 0) := by
+      rw [SocialChoice.upperMass_ofPerm_apply, SocialChoice.upperMass_ofPerm_apply,
+        show Finset.Iic (0 : Fin 4) = {0} by decide, Finset.sum_singleton, Finset.sum_singleton]
       have hval0 : ∀ j : Fin 4, (rsdIneffProfileFour j 0).val = if j.val < 2 then 0 else 1 := by
         decide
       rw [hQ, rsd_ineffProfileFour_apply, hval0]
       fin_cases i <;> norm_num
-    exact ⟨hdom_row i, 0, hstrict_row i⟩
+    refine ⟨fun a => ?_, rsdIneffProfileFour i 0, hstrict_row⟩
+    obtain ⟨k, rfl⟩ := (rsdIneffProfileFour i).surjective a
+    exact hdom_row i k
 
 end Cslib.GameTheory.RandomAssignment

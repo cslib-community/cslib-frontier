@@ -50,6 +50,11 @@ Unlike `[Berge1963]`'s Hausdorff convention on compact sets, the theorems here h
 * `Cslib.Berge.isClosed_graph_of_upperHemicontinuousOn`,
   `Cslib.Berge.upperHemicontinuousOn_of_isClosed_graph`: closed-graph and upper-hemicontinuity
   equivalences for correspondences.
+* `Cslib.Berge.isClosed_graph_argmaxSet_const`: closed graph of the maximizer correspondence over
+  a fixed closed constraint set.
+* `Cslib.Berge.upperHemicontinuousOn_image`, `Cslib.Berge.upperHemicontinuousOn_prod`,
+  `Cslib.Berge.upperHemicontinuousOn_pi`: closure of `UpperHemicontinuousOn` under continuous
+  images, compact-valued binary products, and compact-valued finite products.
 
 ## References
 
@@ -141,7 +146,7 @@ theorem argmaxSet_isCompact {x : X} (hcomp : IsCompact (Γ x)) (hu : ContinuousO
     have : CompactSpace (Γ x) := isCompact_iff_compactSpace.mp hcomp
     have hclosed : IsClosed ((fun y : Γ x => u x y) ⁻¹' Ici (maxValue Γ u x)) :=
       isClosed_Ici.preimage hu.domRestrict
-    exact hclosed.isCompact.image continuous_subtype_val
+    exact hclosed.isCompact.image continuous_subtypeVal
   · rw [not_nonempty_iff_eq_empty] at hne
     have hempty : argmaxSet Γ u x = ∅ := by
       ext y
@@ -208,8 +213,8 @@ theorem upperSemicontinuousOn_maxValue
   have hcover : ∀ y : Γ x₀, ∃ U V, IsOpen U ∧ IsOpen V ∧ x₀ ∈ U ∧ (y : Y) ∈ V ∧
       ∀ x ∈ U ∩ s, ∀ z ∈ V ∩ Γ x, u x z < b := by
     intro y
-    have hyb : u x₀ y < b := (le_maxValue_of_mem (hcomp x₀ hx₀) hu₀ y.2).trans_lt hb
-    exact nhds_prod_basis_of_continuousOn x₀ (y : Y) hx₀ y.2 hu (isOpen_Iio.mem_nhds hyb)
+    have hyb : u x₀ y < b := (le_maxValue_of_mem (hcomp x₀ hx₀) hu₀ y.property).trans_lt hb
+    exact nhds_prod_basis_of_continuousOn x₀ (y : Y) hx₀ y.property hu (isOpen_Iio.mem_nhds hyb)
   choose U V hU hV hxU hyV hUV using hcover
   have hcov : Γ x₀ ⊆ ⋃ y : Γ x₀, V y := fun y hy => mem_iUnion.mpr ⟨⟨y, hy⟩, hyV ⟨y, hy⟩⟩
   obtain ⟨t, ht_cov⟩ := (hcomp x₀ hx₀).elim_finite_subcover V hV hcov
@@ -257,12 +262,13 @@ theorem upperHemicontinuousOn_argmaxSet
   have hu₀ : ContinuousOn (u x₀) (Γ x₀) :=
     hu.comp (continuous_const.prodMk continuous_id).continuousOn fun _ hy => ⟨hx₀, hy⟩
   have hsub_lt : ∀ y : K, u x₀ y < maxValue Γ u x₀ := fun y =>
-    lt_maxValue_of_notMem_argmaxSet (hcomp x₀ hx₀) hu₀ y.2.1 fun hyarg => y.2.2 (hsub hyarg)
+    lt_maxValue_of_notMem_argmaxSet (hcomp x₀ hx₀) hu₀ y.property.1 fun hyarg =>
+      y.property.2 (hsub hyarg)
   have hcover : ∀ y : K, ∃ U V, IsOpen U ∧ IsOpen V ∧ x₀ ∈ U ∧ (y : Y) ∈ V ∧
       ∀ x ∈ U ∩ s, ∀ z ∈ V ∩ Γ x, u x z < (u x₀ y + maxValue Γ u x₀) / 2 := by
     intro y
     have hlt : u x₀ y < (u x₀ y + maxValue Γ u x₀) / 2 := by linarith [hsub_lt y]
-    exact nhds_prod_basis_of_continuousOn x₀ (y : Y) hx₀ y.2.1 hu (isOpen_Iio.mem_nhds hlt)
+    exact nhds_prod_basis_of_continuousOn x₀ (y : Y) hx₀ y.property.1 hu (isOpen_Iio.mem_nhds hlt)
   choose U V hU hV hxU hyV hUV using hcover
   have hcov : K ⊆ ⋃ y : K, V y := fun y hy => mem_iUnion.mpr ⟨⟨y, hy⟩, hyV ⟨y, hy⟩⟩
   obtain ⟨t, ht_cov⟩ := hK_comp.elim_finite_subcover V hV hcov
@@ -350,17 +356,17 @@ theorem isClosed_graph_of_upperHemicontinuousOn
   have : l.NeBot := Filter.comap_neBot fun {U} hU => by
     obtain ⟨p, hpU, hpG⟩ := clusterPt_principal_iff.mp hcl U hU
     exact ⟨⟨p, hpG⟩, hpU⟩
-  have hx_lim : Tendsto (fun p : G => p.1.1) l (𝓝 x₀) :=
+  have hx_lim : Tendsto (fun p : G => p.val.1) l (𝓝 x₀) :=
     continuous_fst.continuousAt.tendsto.comp tendsto_comap
-  have hy_lim : Tendsto (fun p : G => p.1.2) l (𝓝 y₀) :=
+  have hy_lim : Tendsto (fun p : G => p.val.2) l (𝓝 y₀) :=
     continuous_snd.continuousAt.tendsto.comp tendsto_comap
-  have hx₀ : x₀ ∈ s := hs.mem_of_tendsto hx_lim (Eventually.of_forall fun p => p.2.1)
-  have hsub_lim : Tendsto (fun p : G => (⟨p.1.1, p.2.1⟩ : s)) l (𝓝 (⟨x₀, hx₀⟩ : s)) :=
+  have hx₀ : x₀ ∈ s := hs.mem_of_tendsto hx_lim (Eventually.of_forall fun p => p.property.1)
+  have hsub_lim : Tendsto (fun p : G => (⟨p.val.1, p.property.1⟩ : s)) l (𝓝 (⟨x₀, hx₀⟩ : s)) :=
     tendsto_subtype_rng.mpr hx_lim
   have huhc : UpperHemicontinuousAt (s.domRestrict F) ⟨x₀, hx₀⟩ :=
     upperHemicontinuousOn_iff_restrict.mpr hF_uhc ⟨x₀, hx₀⟩
   have hy₀ : y₀ ∈ F x₀ := huhc.mem_of_tendsto (hF_closed x₀ hx₀) hsub_lim
-    (Eventually.of_forall fun p : G => p.2.2).frequently hy_lim
+    (Eventually.of_forall fun p : G => p.property.2).frequently hy_lim
   exact ⟨hx₀, hy₀⟩
 
 /-- A correspondence with closed graph over `s` taking values in a sequentially compact set `K`
@@ -374,15 +380,125 @@ theorem upperHemicontinuousOn_of_isClosed_graph
   rw [← upperHemicontinuousOn_iff_restrict]
   intro ⟨x₀, hx₀⟩
   refine UpperHemicontinuousAt.of_sequences (K := K) hK
-    (Eventually.of_forall fun x => hsub x.1 x.2) ?_
+    (Eventually.of_forall fun x => hsub x.val x.property) ?_
   intro x hx y hy y₀ hy₀
   have hlim_prod : Tendsto (fun n => ((x n : X), y n)) atTop (𝓝 (x₀, y₀)) :=
-    (continuousAt_subtype_val.tendsto.comp hx).prodMk_nhds hy₀
+    (continuousAt_subtypeVal.tendsto.comp hx).prodMk_nhds hy₀
   have hmem : ∀ n, ((x n : X), y n) ∈ {p : X × Y | p.1 ∈ s ∧ p.2 ∈ F p.1} :=
-    fun n => ⟨(x n).2, hy n⟩
+    fun n => ⟨(x n).property, hy n⟩
   exact (hgraph.mem_of_tendsto hlim_prod (Eventually.of_forall hmem)).2
 
+/-- For a fixed closed constraint set `C` and an objective `u` continuous on `s ×ˢ C`, the
+maximizer correspondence `argmaxSet (fun _ => C) u` has a closed graph over a closed set `s`. -/
+theorem isClosed_graph_argmaxSet_const {X Y : Type*} [TopologicalSpace X] [TopologicalSpace Y]
+    {s : Set X} {C : Set Y} {u : X → Y → ℝ} (hs : IsClosed s) (hC : IsClosed C)
+    (hu : ContinuousOn (fun p : X × Y => u p.1 p.2) (s ×ˢ C)) :
+    IsClosed {p : X × Y | p.1 ∈ s ∧ p.2 ∈ argmaxSet (fun _ => C) u p.1} := by
+  have hsC := hs.prod hC
+  have heq : {p : X × Y | p.1 ∈ s ∧ p.2 ∈ argmaxSet (fun _ => C) u p.1} = (s ×ˢ C) ∩
+      ⋂ z ∈ C, (s ×ˢ C) ∩ (fun p : X × Y => (u p.1 z, u p.1 p.2)) ⁻¹' {r | r.1 ≤ r.2} := by
+    ext p
+    simp only [mem_argmaxSet, mem_ofPred_eq, mem_inter_iff, mem_prod, mem_iInter₂, mem_preimage]
+    grind
+  rw [heq]
+  exact hsC.inter <| isClosed_biInter fun z hz =>
+    ((hu.comp (continuous_fst.prodMk continuous_const).continuousOn
+      fun _ (hp : _ ∈ s ×ˢ C) => ⟨hp.1, hz⟩).prodMk hu).preimage_isClosed_of_isClosed hsC
+        (isClosed_le continuous_fst continuous_snd)
+
 end ClosedGraph
+
+section UHCClosure
+
+/-- The continuous image `x ↦ g '' F x` of an upper hemicontinuous correspondence `F` on `s` is
+upper hemicontinuous on `s`. -/
+theorem upperHemicontinuousOn_image {X Y Z : Type*} [TopologicalSpace X]
+    [TopologicalSpace Y] [TopologicalSpace Z] {s : Set X} {F : X → Set Y}
+    (hF : UpperHemicontinuousOn F s) {g : Y → Z} (hg : Continuous g) :
+    UpperHemicontinuousOn (fun x => g '' F x) s := by
+  rw [upperHemicontinuousOn_iff_forall_isOpen] at hF ⊢
+  intro x hx U hU hsub
+  filter_upwards [hF x hx (g ⁻¹' U) (hU.preimage hg) (image_subset_iff.mp hsub)] with x' hx'
+  exact image_subset_iff.mpr hx'
+
+/-- The binary product `x ↦ F x ×ˢ G x` of compact-valued upper hemicontinuous correspondences
+`F` and `G` on `s` is upper hemicontinuous on `s`. -/
+theorem upperHemicontinuousOn_prod {X Y Z : Type*} [TopologicalSpace X]
+    [TopologicalSpace Y] [TopologicalSpace Z] {s : Set X} {F : X → Set Y} {G : X → Set Z}
+    (hF_comp : ∀ x ∈ s, IsCompact (F x)) (hG_comp : ∀ x ∈ s, IsCompact (G x))
+    (hF_uhc : UpperHemicontinuousOn F s) (hG_uhc : UpperHemicontinuousOn G s) :
+    UpperHemicontinuousOn (fun x => F x ×ˢ G x) s := by
+  rw [upperHemicontinuousOn_iff_forall_isOpen] at hF_uhc hG_uhc ⊢
+  intro x hx W hW hsub
+  obtain ⟨U, V, hU, hV, hFU, hGV, hUV⟩ :=
+    generalized_tube_lemma (hF_comp x hx) (hG_comp x hx) hW hsub
+  filter_upwards [hF_uhc x hx U hU hFU, hG_uhc x hx V hV hGV] with x' hxF hxG
+  exact (prod_mono hxF hxG).trans hUV
+
+private theorem upperHemicontinuousOn_pi_fin {X : Type*} [TopologicalSpace X] :
+    ∀ {n : ℕ} {Y : Fin n → Type*} [∀ i, TopologicalSpace (Y i)]
+      {s : Set X} {F : ∀ i, X → Set (Y i)},
+      (∀ i, ∀ x ∈ s, IsCompact (F i x)) →
+      (∀ i, UpperHemicontinuousOn (F i) s) →
+      UpperHemicontinuousOn (fun x => Set.univ.pi fun i => F i x) s
+  | 0, Y, _, s, F, _, _ => by
+    have hconst : (fun x => Set.univ.pi fun i : Fin 0 => F i x) = fun _ => Set.univ := by
+      ext x f
+      simp
+    rw [hconst]
+    exact UpperHemicontinuousOn.const
+  | n + 1, Y, _, s, F, hcomp, huhc => by
+    let tail : X → Set (∀ j : Fin n, Y j.succ) :=
+      fun x => Set.univ.pi fun j => F j.succ x
+    have htail_comp : ∀ x ∈ s, IsCompact (tail x) := fun x hx =>
+      isCompact_univ_pi fun j => hcomp j.succ x hx
+    have htail_uhc : UpperHemicontinuousOn tail s :=
+      upperHemicontinuousOn_pi_fin (fun j => hcomp j.succ) (fun j => huhc j.succ)
+    let g : Y 0 × (∀ j : Fin n, Y j.succ) → ∀ i : Fin (n + 1), Y i :=
+      fun p => Fin.cons p.1 p.2
+    have hg_cont : Continuous g := continuous_fst.finCons continuous_snd
+    have hEq : (fun x => Set.univ.pi fun i : Fin (n + 1) => F i x) =
+        fun x => g '' (F 0 x ×ˢ tail x) := by
+      ext x f
+      refine ⟨fun hf => ⟨(f 0, Fin.tail f),
+          ⟨hf 0 trivial, fun j _ => hf j.succ trivial⟩, Fin.cons_self_tail f⟩, ?_⟩
+      rintro ⟨⟨y₀, y_tail⟩, ⟨hy₀, hytail⟩, rfl⟩ i _
+      exact Fin.cases hy₀ (fun j => hytail j trivial) i
+    rw [hEq]
+    exact upperHemicontinuousOn_image
+      (upperHemicontinuousOn_prod (hcomp 0) htail_comp (huhc 0) htail_uhc) hg_cont
+
+/-- The finite product `x ↦ Set.univ.pi fun i => F i x` of compact-valued upper hemicontinuous
+correspondences on `s` is upper hemicontinuous on `s`. -/
+theorem upperHemicontinuousOn_pi {ι X : Type*} {Y : ι → Type*} [Finite ι]
+    [TopologicalSpace X] [∀ i, TopologicalSpace (Y i)]
+    {s : Set X} {F : ∀ i, X → Set (Y i)}
+    (hF_comp : ∀ i, ∀ x ∈ s, IsCompact (F i x))
+    (hF_uhc : ∀ i, UpperHemicontinuousOn (F i) s) :
+    UpperHemicontinuousOn (fun x => Set.univ.pi fun i => F i x) s := by
+  classical
+  have : Fintype ι := Fintype.ofFinite ι
+  let e : Fin (Fintype.card ι) ≃ ι := (Fintype.equivFin ι).symm
+  let φ : (∀ j : Fin (Fintype.card ι), Y (e j)) → ∀ i : ι, Y i := Equiv.piCongrLeft Y e
+  have hφ_cont : Continuous φ := continuous_pi fun i => by
+    obtain ⟨j, rfl⟩ := e.surjective i
+    simpa only [φ, Equiv.piCongrLeft_apply_apply] using continuous_apply j
+  have hEq : (fun x => Set.univ.pi fun i => F i x) =
+      fun x => φ '' Set.univ.pi fun j => F (e j) x := by
+    ext x f
+    refine ⟨fun hf => ⟨(Equiv.piCongrLeft Y e).symm f, ?_,
+        (Equiv.piCongrLeft Y e).apply_symm_apply f⟩, ?_⟩
+    · intro j _
+      rw [Equiv.piCongrLeft_symm_apply]
+      exact hf (e j) trivial
+    · rintro ⟨g, hg, rfl⟩ i _
+      obtain ⟨j, rfl⟩ := e.surjective i
+      simpa only [φ, Equiv.piCongrLeft_apply_apply] using hg j trivial
+  rw [hEq]
+  exact upperHemicontinuousOn_image
+    (upperHemicontinuousOn_pi_fin (fun j => hF_comp (e j)) (fun j => hF_uhc (e j))) hφ_cont
+
+end UHCClosure
 
 section Convex
 

@@ -10,12 +10,11 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.OneInThreeSAT.Reduction
 public import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 public import CslibFrontier.Computability.Complexity.Problems.SetCover
+import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Counting
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Foundations.Data.List.Filter
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -96,12 +95,12 @@ def ThreeExactCover : Set (List (List ℕ)) :=
 namespace ThreeExactCover
 
 /-- A set of three distinct elements. -/
-private def isTriple (S : List ℕ) : Bool :=
+def isTriple (S : List ℕ) : Bool :=
   (S.length == 3) && (S.getD 0 0 != S.getD 1 0) && (S.getD 0 0 != S.getD 2 0) &&
     (S.getD 1 0 != S.getD 2 0)
 
 /-- `isTriple` checks for three distinct elements. -/
-private theorem isTriple_iff (S : List ℕ) : isTriple S = true ↔ S.length = 3 ∧ S.Nodup := by
+theorem isTriple_iff (S : List ℕ) : isTriple S = true ↔ S.length = 3 ∧ S.Nodup := by
   rcases S with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨e, t⟩⟩⟩⟩
   all_goals simp [isTriple, List.getD, List.nodup_cons, and_assoc, and_left_comm, and_comm]
 
@@ -131,7 +130,7 @@ def gadget (m : ℕ) (O : List ℕ) : List (List ℕ) :=
 open ComputableInPolyTime
 
 private theorem computableInPolyTime_windows :
-    ComputableInPolyTime (fun p : ℕ × ℕ => windows p.1 p.2) (encPair encUnary encUnary)
+    ComputableInPolyTime (fun p : ℕ × ℕ => windows p.1 p.2) (encProd encUnary encUnary)
       (encList (encList encNat)) := by
   unfold windows
   fun_prop
@@ -139,30 +138,27 @@ private theorem computableInPolyTime_windows :
 attribute [local fun_prop] computableInPolyTime_windows
 
 private theorem computableInPolyTime_occ_unary :
-    ComputableInPolyTime (fun p : CNF ℕ × ℕ => occ p.1 p.2) (encPair encCNF encNat)
+    ComputableInPolyTime (fun p : CNF ℕ × ℕ => occ p.1 p.2) (encProd encCNF encNat)
       (encList encUnary) := by
-  unfold occ
-  have h1 : ComputableInPolyTime (fun q : (CNF ℕ × ℕ) × ℕ => (q.1.1.getD q.2 []).map Prod.fst)
-      (encPair (encPair encCNF encNat) encUnary) (encList encNat) := by
-    unfold encCNF
-    fun_prop
-  exact ComputableInPolyTime.filterWithInput (encA := encUnary) (by fun_prop) (by fun_prop)
+  polytime [occ, encCNF]
 
-private theorem computableInPolyTime_occ :
-    ComputableInPolyTime (fun p : CNF ℕ × ℕ => occ p.1 p.2) (encPair encCNF encNat)
+/-- Listing the clause indices in which a variable occurs is computable in polynomial time. -/
+theorem computableInPolyTime_occ :
+    ComputableInPolyTime (fun p : CNF ℕ × ℕ => occ p.1 p.2) (encProd encCNF encNat)
       (encList encNat) := by
   simpa using (ComputableInPolyTime.map ComputableInPolyTime.unary_to_binary).comp
     computableInPolyTime_occ_unary
 
 private theorem computableInPolyTime_gadget :
-    ComputableInPolyTime (fun p : ℕ × List ℕ => gadget p.1 p.2) (encPair encUnary (encList encNat))
+    ComputableInPolyTime (fun p : ℕ × List ℕ => gadget p.1 p.2) (encProd encUnary (encList encNat))
       (encList (encList encNat)) := by
   unfold gadget
   fun_prop
 
 attribute [local fun_prop] computableInPolyTime_gadget computableInPolyTime_occ
 
-private theorem computableInPolyTime_isTriple :
+/-- Checking whether a list has three distinct elements is computable in polynomial time. -/
+theorem computableInPolyTime_isTriple :
     ComputableInPolyTime isTriple (encList encNat) encBool := by
   unfold isTriple
   fun_prop
@@ -171,7 +167,7 @@ attribute [local fun_prop] computableInPolyTime_isTriple
 
 /-- The verifier's check is computable in polynomial time. -/
 private theorem computableInPolyTime_check :
-    ComputableInPolyTime check (encPair encNatSetList encNatSetList) encBool := by
+    ComputableInPolyTime check (encProd encNatSetList encNatSetList) encBool := by
   unfold check
   fun_prop
 
@@ -213,11 +209,13 @@ private theorem window_props {m k i : ℕ} (h : i + k ≤ 2 * m) :
   refine ⟨by simp, List.nodup_range.map fun a b hab => by simpa using hab,
     List.forall_mem_map.mpr fun a ha => by have := List.mem_range.mp ha; omega⟩
 
-private theorem mem_occ {φ : CNF ℕ} {v j : ℕ} :
+/-- `j` belongs to `occ φ v` iff `j` is a valid clause index whose clause contains `v`. -/
+theorem mem_occ {φ : CNF ℕ} {v j : ℕ} :
     j ∈ occ φ v ↔ j < φ.length ∧ v ∈ (φ.getD j []).map Prod.fst := by
   simp [occ]
 
-private theorem nodup_occ (φ : CNF ℕ) (v : ℕ) : (occ φ v).Nodup :=
+/-- The clause-occurrence list `occ φ v` has no duplicates. -/
+theorem nodup_occ (φ : CNF ℕ) (v : ℕ) : (occ φ v).Nodup :=
   List.nodup_range.filter _
 
 /-- A set of the gadget of `O` is `O` padded by distinct dummy elements to three elements. -/
@@ -248,33 +246,14 @@ private theorem append_range_mem_gadget {m off : ℕ} {O : List ℕ} (h₁ : 1 �
 
 /-! ### Occurrences under the syntax guard -/
 
-private theorem length_filter_range_getD {α : Type*} (l : List α) (d : α) (p : α → Bool) :
-    ((List.range l.length).filter fun j => p (l.getD j d)).length = l.countP p := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    rw [List.length_cons, List.range_succ_eq_map, List.filter_cons, List.filter_map,
-      List.countP_cons, ← ih]
-    by_cases hp : p a <;> simp [hp, Function.comp_def]
-
-private theorem vars_cons (c : Clause ℕ) (φ : CNF ℕ) :
-    CNF.vars (c :: φ) = c.map Prod.fst ++ φ.vars := by
-  simp [CNF.vars]
-
 private theorem mem_vars {φ : CNF ℕ} {v : ℕ} : v ∈ φ.vars ↔ ∃ c ∈ φ, v ∈ c.map Prod.fst := by
   simp [CNF.mem_vars]
 
 /-- A variable occurs in at most as many clauses as it has occurrences. -/
 private theorem length_occ_le_count (φ : CNF ℕ) (v : ℕ) : (occ φ v).length ≤ φ.vars.count v := by
-  rw [occ, length_filter_range_getD φ [] fun c => decide (v ∈ c.map Prod.fst)]
-  induction φ with
-  | nil => simp
-  | cons c φ ih =>
-    rw [List.countP_cons, vars_cons, List.count_append]
-    split_ifs with h
-    · have := List.count_pos_iff.mpr (of_decide_eq_true h)
-      omega
-    · omega
+  rw [occ, List.length_filter_range_getD φ [] (fun c => decide (v ∈ c.map Prod.fst)),
+    ← List.countP_eq_length_filter, CNF.vars, List.map_flatten, List.count_flatten, List.map_map]
+  exact List.countP_le_sum_map fun _ _ h => List.count_pos_iff.mpr (of_decide_eq_true h)
 
 private theorem mem_occ_of_mem {φ : CNF ℕ} {v j : ℕ} (hj : j < φ.length)
     (hv : v ∈ φ[j].map Prod.fst) :
@@ -319,21 +298,6 @@ private theorem isTriple_of_mem_reduce (φ : CNF ℕ) {S : List ℕ} (hS : S ∈
 
 /-! ### Correctness of the reduction -/
 
-/-- Under positive literals, the true literal occurrences of a clause are its true variables. -/
-private theorem countP_eval_eq {σ : ℕ → Bool} {c : Clause ℕ} (hpos : ∀ l ∈ c, l.2 = true) :
-    c.countP (Literal.eval σ) = (c.map Prod.fst).countP σ := by
-  rw [List.countP_map]
-  refine List.countP_congr fun l hl => ?_
-  simp [Literal.eval, hpos l hl]
-
-private theorem countP_eq_one_of_unique {l : List ℕ} {p : ℕ → Bool} {a : ℕ} (hl : l.Nodup)
-    (ha : a ∈ l) (hpa : p a = true) (huniq : ∀ b ∈ l, p b = true → b = a) : l.countP p = 1 := by
-  classical
-  rw [List.countP_eq_length_filter, ← List.toFinset_card_of_nodup (hl.filter p)]
-  refine Finset.card_eq_one.mpr ⟨a, Finset.ext fun b => ?_⟩
-  simp only [List.mem_toFinset, List.mem_filter, Finset.mem_singleton]
-  exact ⟨fun ⟨hb, hpb⟩ => huniq b hb hpb, fun h => h ▸ ⟨ha, hpa⟩⟩
-
 /-- If the sets of `L` have no common element, each element of a set of `L` lies in exactly one
 of them. -/
 private theorem card_filter_toFinset_eq_one {L : List (List ℕ)} (hL : L.flatten.Nodup) {u : ℕ}
@@ -377,7 +341,7 @@ theorem oneSatisfiable_of_mem {φ : CNF ℕ}
   refine ⟨σ, ?_⟩
   simp only [CNF.evalOne, List.all_eq_true, Clause.evalOne, beq_iff_eq]
   intro c hc
-  rw [countP_eval_eq (hpos c hc)]
+  rw [OneSAT.countP_eval_eq (hpos c hc)]
   obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hc
   have hvars : ∀ v ∈ φ[j].map Prod.fst, v ∈ φ.vars := fun v hv => mem_vars.mpr ⟨_, hc, hv⟩
   -- the clause index `j` is covered by exactly one set `S₀` of the cover
@@ -402,7 +366,7 @@ theorem oneSatisfiable_of_mem {φ : CNF ℕ}
     (congrArg (j ∈ ·) (hvocc.trans hS₀occ.symm)).mpr (List.mem_filter.mpr ⟨hjS₀, decide_eq_true hj⟩)
   have hvj : Nat.find hP ∈ φ[j].map Prod.fst :=
     List.getD_eq_getElem φ [] hj ▸ (mem_occ.mp hjocc).2
-  refine countP_eq_one_of_unique (hcl _ hc).2 hvj
+  refine List.countP_eq_one_of_unique (hcl _ hc).2 hvj
     (decide_eq_true ⟨S₀, hS₀D, hS₀occ.trans hvocc.symm, fun u hu hocc =>
       Nat.find_min' hP ⟨hu, hocc.trans hvocc⟩⟩) fun v hv hσv => ?_
   · obtain ⟨S, hSD, hSocc, hmin⟩ := of_decide_eq_true hσv
@@ -482,7 +446,7 @@ theorem mem_of_oneSatisfiable {φ : CNF ℕ}
   set m := φ.length with hm
   -- every clause has exactly one true variable
   have hone : ∀ j (hj : j < m), (φ[j].map Prod.fst).countP σ = 1 := fun j hj => by
-    simpa [Clause.evalOne, countP_eval_eq (hpos _ (List.getElem_mem hj))] using
+    simpa [Clause.evalOne, OneSAT.countP_eval_eq (hpos _ (List.getElem_mem hj))] using
       List.all_eq_true.mp hσ _ (List.getElem_mem hj)
   let T := φ.vars.dedup.filter fun v => σ v
   have hT : ∀ v, v ∈ T ↔ v ∈ φ.vars ∧ σ v = true := fun v => by simp [T]

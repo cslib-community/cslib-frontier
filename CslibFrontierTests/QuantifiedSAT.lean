@@ -36,24 +36,27 @@ example : QBF.ex 0 (.var 1) ∉ SigmaSAT 1 := by decide
 example : QBF.ex 0 (.all 1 (.top)) ∉ SigmaSAT 1 := by decide
 example : QBF.and (.ex 0 (.var 0)) .top ∉ SigmaSAT 2 := by decide
 
--- Zero levels and empty-block padding have explicit behavior.
+-- Zero levels and empty-block padding allow fewer effective quantifier blocks
+-- (`SigmaSAT_mono`, `PiSAT_mono`, `PiSAT_subset_SigmaSAT_succ`, `SigmaSAT_subset_PiSAT_succ`).
 example : (QBF.top : QBF ℕ) ∈ SigmaSAT 0 := by decide
 example : (QBF.bot : QBF ℕ) ∉ PiSAT 0 := by decide
 example : (QBF.top : QBF ℕ) ∈ SigmaSAT 3 := by decide
-example : QBF.all 0 (.or (.var 0) (.not (.var 0))) ∉ SigmaSAT 2 := by decide
+example : QBF.all 0 (.or (.var 0) (.not (.var 0))) ∉ SigmaSAT 1 := by decide
+example : QBF.all 0 (.or (.var 0) (.not (.var 0))) ∈ SigmaSAT 2 := by decide
+example : QBF.ex 0 (.var 0) ∈ PiSAT 2 := by decide
 
 -- Parsing and the record encoding retain the actual syntax and declared field layout.
 example : PrenexQBF.parse true 2 (.ex 7 (.all 9 (.or (.var 7) (.var 9)))) =
     ⟨[[7], [9]], .or (.var 7) (.var 9)⟩ := rfl
 example (a : PrenexQBF) : encPrenexQBF a =
-    Turing.MultiTapeTM.encPair
+    Cslib.Encoding.encProd
       (Turing.MultiTapeTM.encList (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat))
       encQBF (a.blocks, a.matrix) := rfl
 
 -- The shared scan accepts input-dependent predicates without domain-specific proof plumbing.
 example : Turing.MultiTapeTM.ComputableInPolyTime
     (fun p : List ℕ × ℕ => p.1.takeWhile (fun n => n < p.2))
-    (Turing.MultiTapeTM.encPair (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat)
+    (Cslib.Encoding.encProd (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat)
       Turing.MultiTapeTM.encNat) (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat) := by
   fun_prop
 

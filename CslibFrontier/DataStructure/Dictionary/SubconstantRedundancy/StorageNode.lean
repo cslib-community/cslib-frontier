@@ -9,6 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.NodeSeeds
+import CslibFrontier.Foundations.Data.Finset.CardCover
+import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -106,32 +109,20 @@ def lookup (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur)) :
     Option (Fin (2 ^ I_prev)) :=
   (w.entries.find? fun p => p.1 == k).map Prod.snd
 
+/-- Unfold `WaitingList.lookup` in terms of `List.find?`. -/
+theorem lookup_eq_find? (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur)) :
+    w.lookup k = (w.entries.find? fun p => p.1 == k).map Prod.snd := by
+  rfl
+
 @[simp]
 theorem lookup_empty (k : Fin (2 ^ I_cur)) :
     (empty I_cur I_prev cap).lookup k = none := by rfl
 
-private theorem lookup_list_of_nodup :
-    ∀ {l : List (Fin (2 ^ I_cur) × Fin (2 ^ I_prev))},
-      (l.map Prod.fst).Nodup →
-      ∀ {p : Fin (2 ^ I_cur) × Fin (2 ^ I_prev)}, p ∈ l →
-        ((l.find? fun q => q.1 == p.1).map Prod.snd) = some p.2
-  | [], _, _, hp => nomatch hp
-  | q :: qs, hnd, p, hp => by
-    rw [List.map_cons, List.nodup_cons] at hnd
-    rcases List.mem_cons.mp hp with rfl | hmem
-    · simp [List.find?]
-    · have hne : (q.1 == p.1) = false :=
-        beq_eq_false_iff_ne.mpr fun h => hnd.1 (h ▸ List.mem_map_of_mem hmem)
-      simp only [List.find?, hne, Option.map]
-      exact lookup_list_of_nodup hnd.2 hmem
-
 theorem lookup_eq_some_iff (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur))
     (v : Fin (2 ^ I_prev)) :
     w.lookup k = some v ↔ (k, v) ∈ w.entries := by
-  refine ⟨fun h => ?_, lookup_list_of_nodup w.nodup_fst⟩
-  dsimp only [lookup] at h
-  obtain ⟨⟨k', v⟩, hfind, rfl⟩ := Option.map_eq_some_iff.mp h
-  exact eq_of_beq (List.find?_eq_some_iff_append.mp hfind).1 ▸ List.mem_of_find?_eq_some hfind
+  simp only [lookup, BEq.comm (b := k), ← List.lookup_eq_map_find?]
+  exact List.lookup_eq_some_iff_mem w.nodup_fst
 
 theorem isSome_lookup_iff (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur)) :
     (w.lookup k).isSome ↔ k ∈ w.dom := by
@@ -147,6 +138,12 @@ def push (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur)) (prev : Fin (2
   nodup_fst := by
     rw [List.map_cons, List.nodup_cons]
     exact ⟨mt (w.mem_dom_iff k).mpr hk, w.nodup_fst⟩
+
+/-- `WaitingList.push` prepends `(k, prev)` to `entries`. -/
+theorem entries_push (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur))
+    (prev : Fin (2 ^ I_prev)) (hlen : w.entries.length + 1 ≤ cap) (hk : k ∉ w.dom) :
+    (w.push k prev hlen hk).entries = (k, prev) :: w.entries := by
+  rfl
 
 @[simp]
 theorem dom_push (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur))
@@ -179,6 +176,11 @@ def remove (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur)) :
       (List.filter_sublist).map Prod.fst
     exact w.nodup_fst.sublist hsub
 
+/-- `WaitingList.remove` filters out entries with first component `k`. -/
+theorem entries_remove (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur)) :
+    (w.remove k).entries = w.entries.filter fun p => p.1 != k := by
+  rfl
+
 @[simp]
 theorem dom_remove (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur)) :
     (w.remove k).dom = w.dom.erase k := by
@@ -207,6 +209,18 @@ def pop (w : WaitingList I_cur I_prev cap) (hne : w.dom.Nonempty) :
     cases hx
   let hd := w.entries.head hlen
   (hd, w.remove hd.1)
+
+/-- A waiting list has empty `entries` iff its domain `dom` is empty. -/
+theorem entries_eq_nil_iff_dom_empty (w : WaitingList I_cur I_prev cap) :
+    w.entries = [] ↔ w.dom = ∅ := by
+  rw [← Finset.card_eq_zero, w.card_dom, List.length_eq_zero_iff]
+
+/-- `WaitingList.pop` returns the head entry and removes its key. -/
+theorem pop_eq_head_remove (w : WaitingList I_cur I_prev cap) (hne : w.dom.Nonempty) :
+    w.pop hne =
+      let hd := w.entries.head (mt w.entries_eq_nil_iff_dom_empty.mp hne.ne_empty)
+      (hd, w.remove hd.1) := by
+  rfl
 
 /-- Popped `(currentId, parentId)` pair returned by `w.pop hne`. -/
 abbrev popEntry (w : WaitingList I_cur I_prev cap) (hne : w.dom.Nonempty) :
@@ -314,14 +328,12 @@ theorem isSome_locateSlot_iff (tm : StorageTableMeta I m) (k : Fin (2 ^ I)) :
   simp [dom]
 
 theorem card_dom_le (tm : StorageTableMeta I m) : tm.dom.card ≤ m :=
-  calc tm.dom.card
-      ≤ (univ.biUnion fun i : Fin m => (tm.slots i).toFinset).card :=
-        card_le_card fun k hk =>
-          let ⟨i, hi⟩ := (tm.mem_dom_iff k).mp hk
-          mem_biUnion.mpr ⟨i, mem_univ i, Option.mem_toFinset.mpr hi⟩
-    _ ≤ ∑ i : Fin m, (tm.slots i).toFinset.card := card_biUnion_le
-    _ ≤ ∑ _i : Fin m, 1 := sum_le_sum fun i _ => by cases tm.slots i <;> simp
-    _ = m := by simp
+  (card_le_card_mul_of_forall_exists (t := (univ : Finset (Fin m))) (n := 1)
+    (fun i => (tm.slots i).toFinset)
+    (fun k hk =>
+      let ⟨i, hi⟩ := (tm.mem_dom_iff k).mp hk
+      ⟨i, mem_univ i, Option.mem_toFinset.mpr hi⟩)
+    fun i _ => by cases tm.slots i <;> simp).trans_eq (by simp)
 
 theorem exists_free_slot (tm : StorageTableMeta I m) (hlt : tm.dom.card < m) :
     ∃ i : Fin m, tm.slots i = none := by
@@ -339,6 +351,10 @@ theorem exists_free_slot (tm : StorageTableMeta I m) (hlt : tm.dom.card < m) :
 def empty (I m : ℕ) : StorageTableMeta I m where
   slots := fun _ => none
   inj_slots := fun _ _ _ h => nomatch h
+
+/-- Every slot of `StorageTableMeta.empty` is `none`. -/
+@[simp]
+theorem slots_empty (i : Fin m) : (empty I m).slots i = none := by rfl
 
 @[simp]
 theorem dom_empty : (empty I m).dom = ∅ := by
@@ -369,6 +385,11 @@ variable {I m Q V : ℕ}
 payload-slot read. -/
 def query (tbl : StorageTable I m Q V) (k : Fin (2 ^ I)) : Option (Fin Q × Fin V) :=
   (tbl.tableMeta.locateSlot k).map tbl.payload
+
+/-- Unfold `StorageTable.query` in terms of `locateSlot` and `payload`. -/
+theorem query_eq_map_payload (tbl : StorageTable I m Q V) (k : Fin (2 ^ I)) :
+    tbl.query k = (tbl.tableMeta.locateSlot k).map tbl.payload := by
+  rfl
 
 theorem isSome_query_iff (tbl : StorageTable I m Q V) (k : Fin (2 ^ I)) :
     (tbl.query k).isSome ↔ k ∈ tbl.tableMeta.dom := by
@@ -401,6 +422,15 @@ def overwrite (tbl : StorageTable I m Q V) (k : Fin (2 ^ I)) (qv : Fin Q × Fin 
 theorem tableMeta_overwrite (tbl : StorageTable I m Q V) (k : Fin (2 ^ I))
     (qv : Fin Q × Fin V) (hk : k ∈ tbl.tableMeta.dom) :
     (tbl.overwrite k qv hk).tableMeta = tbl.tableMeta := by rfl
+
+/-- `StorageTable.overwrite` updates `payload` only at `locateSlot k`. -/
+theorem payload_overwrite (tbl : StorageTable I m Q V) (k : Fin (2 ^ I))
+    (qv : Fin Q × Fin V) (hk : k ∈ tbl.tableMeta.dom) :
+    (tbl.overwrite k qv hk).payload =
+      Function.update tbl.payload
+        ((tbl.tableMeta.locateSlot k).get (tbl.tableMeta.isSome_locateSlot_iff k |>.mpr hk))
+        qv := by
+  rfl
 
 private theorem storageTable_query_eq_some_iff (tbl : StorageTable I m Q V) (k : Fin (2 ^ I))
     (qv : Fin Q × Fin V) :
@@ -586,6 +616,28 @@ def replace (tbl : StorageTable I m Q V) (k_old k_new : Fin (2 ^ I)) (qv_new : F
             exact tbl.tableMeta.inj_slots i j k' hi hj }
     payload := Function.update tbl.payload i₀ qv_new }
 
+/-- `StorageTable.replace` updates `tableMeta.slots` only at `locateSlot k_old`. -/
+theorem slots_replace (tbl : StorageTable I m Q V) (k_old k_new : Fin (2 ^ I))
+    (qv_new : Fin Q × Fin V) (hold : k_old ∈ tbl.tableMeta.dom)
+    (hnew : k_new ∉ tbl.tableMeta.dom.erase k_old) :
+    (tbl.replace k_old k_new qv_new hold hnew).tableMeta.slots =
+      Function.update tbl.tableMeta.slots
+        ((tbl.tableMeta.locateSlot k_old).get
+          (tbl.tableMeta.isSome_locateSlot_iff k_old |>.mpr hold))
+        (some k_new) := by
+  rfl
+
+/-- `StorageTable.replace` updates `payload` only at `locateSlot k_old`. -/
+theorem payload_replace (tbl : StorageTable I m Q V) (k_old k_new : Fin (2 ^ I))
+    (qv_new : Fin Q × Fin V) (hold : k_old ∈ tbl.tableMeta.dom)
+    (hnew : k_new ∉ tbl.tableMeta.dom.erase k_old) :
+    (tbl.replace k_old k_new qv_new hold hnew).payload =
+      Function.update tbl.payload
+        ((tbl.tableMeta.locateSlot k_old).get
+          (tbl.tableMeta.isSome_locateSlot_iff k_old |>.mpr hold))
+        qv_new := by
+  rfl
+
 @[simp]
 theorem dom_replace (tbl : StorageTable I m Q V) (k_old k_new : Fin (2 ^ I))
     (qv_new : Fin Q × Fin V) (hold : k_old ∈ tbl.tableMeta.dom)
@@ -654,7 +706,7 @@ noncomputable def ofFinset (S : Finset (Fin (2 ^ I)))
     (hQ : 1 ≤ Q) (hV : 1 ≤ V) (f : Fin (2 ^ I) → Fin Q × Fin V) : StorageTable I m Q V :=
   let iso := S.orderIsoOfFin rfl
   { tableMeta :=
-      { slots := fun i => if hi : i.val < S.card then some (iso ⟨i.val, hi⟩).1 else none
+      { slots := fun i => if hi : i.val < S.card then some (iso ⟨i.val, hi⟩).val else none
         inj_slots := fun i j k hi hj => by
           split_ifs at hi with hlt_i
           split_ifs at hj with hlt_j
@@ -662,7 +714,7 @@ noncomputable def ofFinset (S : Finset (Fin (2 ^ I)))
           have heq := iso.injective (Subtype.ext hk_eq)
           exact Fin.ext (congrArg (fun x : Fin S.card => x.val) heq) }
     payload := fun i =>
-      if hi : i.val < S.card then f (iso ⟨i.val, hi⟩).1 else (⟨0, hQ⟩, ⟨0, hV⟩) }
+      if hi : i.val < S.card then f (iso ⟨i.val, hi⟩).val else (⟨0, hQ⟩, ⟨0, hV⟩) }
 
 @[simp]
 theorem dom_ofFinset (S : Finset (Fin (2 ^ I))) (hS : S.card ≤ m)
@@ -674,7 +726,7 @@ theorem dom_ofFinset (S : Finset (Fin (2 ^ I))) (hS : S.card ≤ m)
   constructor
   · rintro ⟨i, hi⟩
     split_ifs at hi with hlt
-    exact (Option.some.inj hi) ▸ ((S.orderIsoOfFin rfl) ⟨i.val, hlt⟩).2
+    exact (Option.some.inj hi) ▸ ((S.orderIsoOfFin rfl) ⟨i.val, hlt⟩).property
   · intro hk
     let idx := (S.orderIsoOfFin rfl).symm ⟨k, hk⟩
     refine ⟨⟨idx.val, idx.isLt.trans_le hS⟩, ?_⟩

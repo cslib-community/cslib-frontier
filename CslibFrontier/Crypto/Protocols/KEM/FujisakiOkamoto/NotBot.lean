@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Hybrids
-import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Challenge
 import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Fallback
 import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Lazy
@@ -135,27 +134,13 @@ theorem indCcaRomAdvantage_le [Fintype M] [Nonempty M] [Finite R] [Finite CT] [F
         (2 * qH + 2 * (qG + qH)) / Fintype.card M + 2 * ((qG + qH + 1 : ℕ) : ℝ) * δ := by
   have : Fintype CT := Fintype.ofFinite CT
   have hδ0 : 0 ≤ δ := ENNReal.toReal_nonneg.trans hδ
-  set e : ℝ := 2 * (qH / Fintype.card M) + 2 * ((qG + qH + 1 : ℕ) : ℝ) * δ with he
-  have he0 : 0 ≤ e := by positivity
-  have hcoin (ω : A.Coins) :
-      (Experiment.advantage (S.roIndCcaGame (A.run ω) false) (S.roIndCcaGame (A.run ω) true) :
-        ℝ) ≤ e + 2 * Pr[S.simFilterOwExperiment (fun _ _ _ => true) (A.run ω)] := by
-    have hF := S.advantage_eagerIndCcaGame_coupledGame_le (A.run ω) (hq ω) hmsg false
-    have hT := S.advantage_eagerIndCcaGame_coupledGame_le (A.run ω) (hq ω) hmsg true
-    have hcpl := S.advantage_coupledGame_le (A.run ω) (hq ω) hδ
-    simp only [Experiment.advantage, eval_roIndCcaGame_eq_eagerIndCcaGame]
-    calc _ ≤ _ := Game.advantage_four_le (S.eagerIndCcaGame (A.run ω))
-          (fun b => ProbComp.eval (S.coupledGame (A.run ω) b)) hF hcpl hT
-      _ = _ := by rw [he]; ring
-  have hmix := A.advantage_play_le S.roIndCcaGame (S.simFilterOwExperiment fun _ _ _ => true)
-    he0 hcoin
-  have how := S.succProbability_simFilterOwExperiment_le (fun _ _ _ => true) A hq hmsg
-  have hcard : (0 : ℝ) < Fintype.card M := by exact_mod_cast Fintype.card_pos
-  calc (S.indCcaRomAdvantage A : ℝ)
-      ≤ e + 2 * ((S.pke.cpaAdvantage (S.romCpaReduction A) : ℝ) +
-          ((qG : ℝ) + qH) / Fintype.card M) := by
-        rw [indCcaRomAdvantage, romCpaReduction]; linarith
-    _ = _ := by rw [he]; field_simp; ring
+  refine (S.indCcaAdvantage_le_of_simFilter S.roIndCcaGame
+    (fun B b => ProbComp.eval (S.coupledGame B b)) (fun _ _ _ => true) A hq hmsg
+    (fun ω b => S.eval_roIndCcaGame_eq_eagerIndCcaGame (A.run ω) b ▸
+      S.advantage_eagerIndCcaGame_coupledGame_le (A.run ω) (hq ω) hmsg b)
+    (fun ω => (S.advantage_coupledGame_le (A.run ω) (hq ω) hδ).trans_eq (add_comm _ _))
+    (by positivity)).trans_eq ?_
+  rw [romCpaReduction]; ring
 
 end Scheme
 

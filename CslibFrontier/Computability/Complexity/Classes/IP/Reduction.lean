@@ -38,7 +38,7 @@ open Cslib.Probability
 variable {Operation α β : Type}
 
 /-- An interactive proof for `B` gives one for every `A` that `f` maps into `B` exactly. -/
-theorem IsInteractiveProof.comp {verifier : β → WordOracleComp Operation Bool} {A : Set α}
+theorem IsInteractiveProof.comp {verifier : β → FunctionOracleComp Operation Bool} {A : Set α}
     {B : Set β} {c s : ENNReal} (h : IsInteractiveProof verifier B c s) {f : α → β}
     (hf : ∀ a, a ∈ A ↔ f a ∈ B) : IsInteractiveProof (fun a => verifier (f a)) A c s where
   complete a ha := h.complete (f a) ((hf a).1 ha)

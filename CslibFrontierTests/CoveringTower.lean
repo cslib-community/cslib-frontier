@@ -5,7 +5,6 @@ Authors: Anthropic, Christian Reitwiessner
 -/
 
 import CslibFrontier.Foundations.Combinatorics.CoveringTower.Defs
-import CslibFrontier.Foundations.Combinatorics.CoveringTower.Path
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.FinCases
 
@@ -38,13 +37,13 @@ abbrev twoChambers : Tower 1 2 1 0 1 where
   dN := Empty.elim
   n_ne := fun ν => ν.elim
   nr _ i := {
-    toFun := fun e => absurd (Subsingleton.elim (α := Fin 1) _ i) e.2
+    toFun := fun e => absurd (Subsingleton.elim (α := Fin 1) _ i) e.property
     invFun := fun p => p.2.elim
-    left_inv := fun e => absurd (Subsingleton.elim (α := Fin 1) _ i) e.2
+    left_inv := fun e => absurd (Subsingleton.elim (α := Fin 1) _ i) e.property
     right_inv := fun p => p.2.elim }
-  nr_vx0 _ i e := absurd (Subsingleton.elim (α := Fin 1) _ i) e.2
-  nr_vx1 _ i e := absurd (Subsingleton.elim (α := Fin 1) _ i) e.2
-  nr_co _ i e := absurd (Subsingleton.elim (α := Fin 1) _ i) e.2
+  nr_vx0 _ i e := absurd (Subsingleton.elim (α := Fin 1) _ i) e.property
+  nr_vx1 _ i e := absurd (Subsingleton.elim (α := Fin 1) _ i) e.property
+  nr_co _ i e := absurd (Subsingleton.elim (α := Fin 1) _ i) e.property
   π c := c
   πE e := e
   πV v := v
@@ -89,7 +88,7 @@ example : IsEmpty (Routes twoChambers 1 1) := by
   have := hcount _ h10
   omega
 
-/-! ### The route API of `CoveringTower.Path` -/
+/-! ### The route API of `CoveringTower.Defs` -/
 
 /-- Reversing a route gives a walk back. -/
 example : twoChambers.Walk (1 : Fin 2) (twoChambersRoutes.rt 0 1).reverse 0 :=

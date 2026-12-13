@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.IndependentSetFPT
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.Scan
 import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.MaskOps
-import CslibFrontier.Foundations.Data.List.FoldMax
+import CslibFrontier.Computability.WordRAM.Realization.ForRange
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import Mathlib.Data.List.OfFn
 
@@ -130,46 +132,28 @@ structure ParentPassArgs where
   /-- Base memory address of the scratch `best` array of length `2 ^ |LP|`. -/
   bestPtr : ℕ
 
-/-- Tuple equivalence encoding `ParentPassArgs` into Word-RAM registers. -/
-@[expose] def ParentPassArgs.equiv :
-    ParentPassArgs ≃ (((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a :=
-    ((((((a.bagBPtr, a.bagBLen), a.bagPPtr), a.bagPLen), a.tblPPtr), a.tblPLen), a.bestPtr)
-  invFun := fun ((((((bbp, bbl), bpp), bpl), tpp), tpl), bp) => ⟨bbp, bbl, bpp, bpl, tpp, tpl, bp⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful seven-word encoding of `ParentPassArgs`. -/
+word_enc_structure encParentPassArgs : ParentPassArgs where
+  bagBPtr : wordWords, bagBLen : wordWords, bagPPtr : wordWords, bagPLen : wordWords,
+  tblPPtr : wordWords, tblPLen : wordWords, bestPtr : wordWords
 
-instance : WordEncoding ParentPassArgs := .ofEquiv ParentPassArgs.equiv
+instance : WordEncoding ParentPassArgs := ⟨7, encParentPassArgs⟩
 
-private def parentPassStep (p : ParentPassArgs × ℕ) : Memory.Prog ℕ := do
-  let a := p.1
-  let curS := p.2
-  let oldVal ← Memory.read (a.tblPPtr + curS)
-  let rKey ← restrictMaskProg ⟨a.bagBPtr, a.bagBLen, a.bagPPtr, a.bagPLen, curS⟩
-  let bestVal ← Memory.read (a.bestPtr + rKey)
-  Memory.write (a.tblPPtr + curS) (oldVal + bestVal)
-  pure (curS + 1)
+private def parentPassBody (p : ParentPassArgs × ℕ) : Memory.Prog Unit := do
+  let oldVal ← Memory.read (p.1.tblPPtr + p.2)
+  let rKey ← restrictMaskProg ⟨p.1.bagBPtr, p.1.bagBLen, p.1.bagPPtr, p.1.bagPLen, p.2⟩
+  let bestVal ← Memory.read (p.1.bestPtr + rKey)
+  Memory.write (p.1.tblPPtr + p.2) (oldVal + bestVal)
 
 /-- Accumulate `best[restrictMask LB LP s]` into `tblP[s]` in-place across `0 .. tblPLen - 1`. -/
-def parentPassProg (args : ParentPassArgs) : Memory.Prog Unit := do
-  let _ ← iterate parentPassStep args args.tblPLen 0
-  pure ()
+def parentPassProg (args : ParentPassArgs) : Memory.Prog Unit :=
+  forRangeProg parentPassBody args args.tblPLen
 
-private theorem parentPassStep_eval (a : ParentPassArgs) (curS : ℕ) (t : Memory.State) :
-    let oldVal := t.mem (a.tblPPtr + curS)
-    let rKey := (Memory.spec 0).clientResult t
-      (restrictMaskProg ⟨a.bagBPtr, a.bagBLen, a.bagPPtr, a.bagPLen, curS⟩)
-    let bestVal := t.mem (a.bestPtr + rKey)
-    (Memory.spec 0).clientState t (parentPassStep (a, curS)) =
-      ⟨Function.update t.mem (a.tblPPtr + curS) (oldVal + bestVal), t.frontier⟩ ∧
-    (Memory.spec 0).clientResult t (parentPassStep (a, curS)) = curS + 1 := by
-  unfold parentPassStep
-  dsimp only
-  rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind,
-    StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind,
-    restrictMaskProg_state,
-    StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind]
-  exact ⟨rfl, rfl⟩
+/-- A represented list outside the modified set survives a `Memory.Modifies` frame. -/
+private theorem holdsIn_of_modifies {base : ℕ} {xs : List ℕ} {S : Set ℕ} {s t : Memory.State}
+    (h : HoldsIn base xs s) (hmod : Memory.Modifies S s t)
+    (hS : ∀ a, base ≤ a → a < base + xs.length → a ∉ S) : HoldsIn base xs t :=
+  ⟨h.1.trans hmod.1, h.2.frame fun a h1 h2 => hmod.2 a (by have := h.1; omega) (hS a h1 h2)⟩
 
 /-- Correctness, outside-table framing, and memory-cost bound for `parentPassProg`. -/
 theorem parentPassProg_spec {w : ℕ} (args : ParentPassArgs)
@@ -192,101 +176,51 @@ theorem parentPassProg_spec {w : ℕ} (args : ParentPassArgs)
       ((Memory.spec 0).clientState s (parentPassProg args)) ∧
     memoryCost (parentPassProg args) s ≤
       args.tblPLen * (args.bagPLen * (args.bagBLen + 1) + 3) := by
-  let stepCost := args.bagPLen * (args.bagBLen + 1) + 3
-  suffices ∀ rem curS st,
-      curS + rem = args.tblPLen →
-      st.frontier = s.frontier →
-      (∀ addr, (addr < args.tblPPtr ∨ args.tblPPtr + args.tblPLen ≤ addr) →
-        st.mem addr = s.mem addr) →
-      HoldsIn args.tblPPtr (parentPassPrefix LB LP oldL bestL curS) st →
-      (Memory.spec w).ValidHistory st
-        ((Memory.spec w).clientHistory st (iterate parentPassStep args rem curS)) ∧
-      ((Memory.spec 0).clientState st (iterate parentPassStep args rem curS)).frontier =
-        s.frontier ∧
-      (∀ addr, (addr < args.tblPPtr ∨ args.tblPPtr + args.tblPLen ≤ addr) →
-        ((Memory.spec 0).clientState st (iterate parentPassStep args rem curS)).mem addr =
-          s.mem addr) ∧
-      HoldsIn args.tblPPtr (parentPassPrefix LB LP oldL bestL (curS + rem))
-        ((Memory.spec 0).clientState st (iterate parentPassStep args rem curS)) ∧
-      memoryCost (iterate parentPassStep args rem curS) st ≤ rem * stepCost by
-    obtain ⟨hv_run, hfr_run, hout_run, hpfx_run, hc_run⟩ :=
-      this args.tblPLen 0 s (Nat.zero_add _) rfl (fun _ _ => rfl)
-        (by rwa [parentPassPrefix_zero])
-    rw [Nat.zero_add] at hpfx_run
-    unfold parentPassProg
-    refine ⟨validHistory_bind_step hv_run (validHistory_pure w _ ()), ?_, ?_, ?_,
-      by simpa only [memoryCost_bind', memoryCost_pure, Nat.add_zero] using hc_run⟩
-    all_goals rwa [StateTransitionSpec.clientState_bind]
-  intro rem
-  induction rem with
-  | zero =>
-    intro curS st _ hfr hout hcur_st
-    dsimp only [iterate, Nat.add_zero]
-    exact ⟨validHistory_pure w st curS, hfr, hout, hcur_st, by simp [memoryCost_pure]⟩
-  | succ rem ih =>
-    intro curS st hsum hfr hout hcur_st
-    have hcur_lt : curS < oldL.length := by omega
-    have hLB_st : HoldsIn args.bagBPtr LB st :=
-      ⟨hfr ▸ hLB.1, hLB.2.frame fun a _ ha => hout a (.inl (by omega))⟩
-    have hLP_st : HoldsIn args.bagPPtr LP st :=
-      ⟨hfr ▸ hLP.1, hLP.2.frame fun a _ ha => hout a (.inl (by omega))⟩
-    have hbest_st : HoldsIn args.bestPtr bestL st :=
-      ⟨hfr ▸ hbest.1, hbest.2.frame fun a ha _ => hout a (.inr (by omega))⟩
-    obtain ⟨hv_rk, hst_rk, hr_rk, hc_rk⟩ :=
-      restrictMaskProg_spec (w := w)
-        ⟨args.bagBPtr, args.bagBLen, args.bagPPtr, args.bagPLen, curS⟩
-        hLB_st hlenB hLP_st hlenP
-    dsimp only at hr_rk hc_rk
-    let rKey := restrictMask LB LP curS
-    have hrk_lt : rKey < bestL.length := hbest_len ▸ restrictMask_lt_two_pow LB LP curS
-    have hcur_pfx_lt : curS < (parentPassPrefix LB LP oldL bestL curS).length :=
-      (length_parentPassPrefix LB LP oldL bestL curS).symm ▸ hcur_lt
-    have hold_addr_lt : args.tblPPtr + curS < st.frontier := by have := hcur_st.1; omega
-    have hbest_addr_lt : args.bestPtr + rKey < st.frontier := by have := hbest_st.1; omega
-    have holdVal_eq : st.mem (args.tblPPtr + curS) = oldL[curS] := by
-      simpa [parentPassPrefix] using hcur_st.get curS hcur_pfx_lt
-    have hbestVal_eq : st.mem (args.bestPtr + rKey) = bestL.getD rKey 0 := by
-      simp [hbest_st.get rKey hrk_lt, List.getD_eq_getElem?_getD, hrk_lt]
-    have hnew_fit : Fits w (st.mem (args.tblPPtr + curS) + st.mem (args.bestPtr + rKey)) := by
-      rw [holdVal_eq, hbest_st.get rKey hrk_lt]
-      exact hfit_sum.of_le (Nat.add_le_add (hold_le _ (List.getElem_mem hcur_lt))
-        (hbest_le _ (List.getElem_mem hrk_lt)))
-    let newVal := st.mem (args.tblPPtr + curS) + st.mem (args.bestPtr + rKey)
-    let st₁ : Memory.State := ⟨Function.update st.mem (args.tblPPtr + curS) newVal, st.frontier⟩
-    obtain ⟨hst_step, hres_step⟩ := parentPassStep_eval args curS st
-    rw [hr_rk] at hst_step
-    have hv_step : (Memory.spec w).ValidHistory st
-        ((Memory.spec w).clientHistory st (parentPassStep (args, curS))) := by
-      unfold parentPassStep
-      dsimp only
-      refine validHistory_read_bind hold_addr_lt (validHistory_bind_step hv_rk ?_)
-      rw [hst_rk, hr_rk]
-      exact validHistory_read_bind hbest_addr_lt
-        (validHistory_write_bind hold_addr_lt hnew_fit (validHistory_pure w st₁ _))
-    have hout₁ : ∀ addr, (addr < args.tblPPtr ∨ args.tblPPtr + args.tblPLen ≤ addr) →
-        st₁.mem addr = s.mem addr := fun addr haddr =>
-      (Function.update_of_ne (by omega) _ _).trans (hout addr haddr)
-    have hpfx_next : HoldsIn args.tblPPtr (parentPassPrefix LB LP oldL bestL (curS + 1)) st₁ := by
-      rw [← parentPassPrefix_step LB LP oldL bestL hcur_lt]
-      dsimp only [st₁, newVal, rKey]
-      rw [holdVal_eq, hbestVal_eq]
-      exact holdsIn_set hcur_st
-    have hc_step : memoryCost (parentPassStep (args, curS)) st ≤ stepCost := by
-      have hr_s (x : ℕ) : (Memory.spec 0).clientState st (Memory.read x) = st := rfl
-      have hr_r (x : ℕ) : (Memory.spec 0).clientResult st (Memory.read x) = st.mem x := rfl
-      simp only [parentPassStep, memoryCost_bind', memoryCost_read, hr_s, hr_r, hst_rk, hr_rk,
-        memoryCost_write, memoryCost_pure, stepCost]
-      omega
-    obtain ⟨hv_rem, hfr_rem, hout_rem, hpfx_rem, hc_rem⟩ :=
-      ih (curS + 1) st₁ (by omega) hfr hout₁ hpfx_next
-    dsimp only [iterate]
-    rw [StateTransitionSpec.clientState_bind, memoryCost_bind', hst_step, hres_step]
-    refine ⟨validHistory_bind_step hv_step (by rwa [hst_step, hres_step]), hfr_rem, hout_rem,
-      by rwa [← Nat.add_assoc, Nat.add_right_comm curS rem 1], ?_⟩
-    calc memoryCost (parentPassStep (args, curS)) st +
-          memoryCost (iterate parentPassStep args rem (curS + 1)) st₁
-        ≤ stepCost + rem * stepCost := Nat.add_le_add hc_step hc_rem
-      _ = (rem + 1) * stepCost := by ring
+  have hloop := forRangeProg_framed_triple (w := w) (s := s) (body := parentPassBody)
+    (c := args.bagPLen * (args.bagBLen + 1) + 3)
+    (S := Set.Ico args.tblPPtr (args.tblPPtr + args.tblPLen))
+    (env := args) (n := args.tblPLen)
+    (Q := fun t => t.frontier = s.frontier ∧
+      HoldsIn args.tblPPtr (parentPassPrefix LB LP oldL bestL args.tblPLen) t)
+    (fun k t => t.frontier = s.frontier ∧
+      HoldsIn args.tblPPtr (parentPassPrefix LB LP oldL bestL k) t)
+    ⟨rfl, by rwa [parentPassPrefix_zero]⟩
+    (fun k hk t ⟨hfr, hcur_st⟩ hmod => by
+      have hLB_st := holdsIn_of_modifies hLB hmod fun _ _ _ => by region_omega
+      have hLP_st := holdsIn_of_modifies hLP hmod fun _ _ _ => by region_omega
+      have hbest_st := holdsIn_of_modifies hbest hmod fun _ _ _ => by region_omega
+      obtain ⟨hv_rk, hst_rk, hr_rk, hc_rk⟩ :=
+        restrictMaskProg_spec (w := w) ⟨args.bagBPtr, args.bagBLen, args.bagPPtr, args.bagPLen, k⟩
+          hLB_st hlenB hLP_st hlenP
+      dsimp only at hr_rk hc_rk
+      have hrk := Memory.FramedTriple.of_readOnly hv_rk hst_rk hr_rk hc_rk
+      have hcur_lt : k < oldL.length := by omega
+      have hrk_lt : restrictMask LB LP k < bestL.length :=
+        hbest_len ▸ restrictMask_lt_two_pow LB LP k
+      have hcur_pfx_lt : k < (parentPassPrefix LB LP oldL bestL k).length :=
+        (length_parentPassPrefix LB LP oldL bestL k).symm ▸ hcur_lt
+      have hcf := hcur_st.1
+      have hbf := hbest_st.1
+      have holdVal_eq : t.mem (args.tblPPtr + k) = oldL[k] := by
+        simpa [parentPassPrefix] using hcur_st.get k hcur_pfx_lt
+      have hbestVal_eq : t.mem (args.bestPtr + restrictMask LB LP k) =
+          bestL.getD (restrictMask LB LP k) 0 := by
+        simp [hbest_st.get _ hrk_lt, List.getD_eq_getElem?_getD, hrk_lt]
+      have hnew_fit : Fits w (t.mem (args.tblPPtr + k) +
+          t.mem (args.bestPtr + restrictMask LB LP k)) := by
+        rw [holdVal_eq, hbest_st.get _ hrk_lt]
+        exact hfit_sum.of_le (Nat.add_le_add (hold_le _ (List.getElem_mem hcur_lt))
+          (hbest_le _ (List.getElem_mem hrk_lt)))
+      unfold parentPassBody
+      framed_walk
+      refine ⟨hfr, ?_⟩
+      rw [← parentPassPrefix_step LB LP oldL bestL hcur_lt, holdVal_eq, hbestVal_eq]
+      exact holdsIn_set hcur_st)
+    fun _ h _ => h
+  obtain ⟨hv, hc, hfr, hS, hpfx⟩ := Memory.FramedTriple.realization_of_frontier_eq
+    (hloop.mono (by rw [Nat.mul_comm]) fun _ _ h => h)
+  exact ⟨hv, hfr, fun addr haddr => by_contra fun hne => by
+    have := hS addr hne; simp only [Set.mem_Ico] at this; omega, hpfx, hc⟩
 
 /-- Exact-basis Word-RAM realization certificate for `parentPassProg`. -/
 theorem parentPassProg_realizes :
@@ -307,56 +241,31 @@ theorem parentPassProg_realizes :
           Fits w (args.tblPPtr + args.tblPLen) ∧ Fits w (2 ^ args.bagPLen) ∧
           Fits w (args.bestPtr + 2 ^ args.bagPLen) ∧ Fits w (capO + capB))
       (fun _ _ => 0) := by
+  have hloop : Realizes .exact (fun (a, n) => forRangeProg parentPassBody a n)
+      WordEncoding.encode WordEncoding.encode
+      (fun w (a, _) _ => Fits w 2 ∧ Fits w (a.bagBPtr + a.bagBLen) ∧
+        Fits w (a.bagPPtr + a.bagPLen) ∧ Fits w (2 ^ a.bagPLen)) (fun _ _ => 0) :=
+    realizes_forRangeProg_stateless
+      (bodySafe := fun w (a, _) _ => Fits w 2 ∧ Fits w (a.bagBPtr + a.bagBLen) ∧
+        Fits w (a.bagPPtr + a.bagPLen) ∧ Fits w (2 ^ a.bagPLen))
+      (by
+        unfold parentPassBody
+        realize [restrictMaskProg_realizes] with hv
+        all_goals
+          rcases hv with ⟨h_rd1, hv1⟩
+          obtain ⟨_, hv2⟩ := (validHistory_bind' w (restrictMaskProg _) _ s).mp hv1
+          rw [restrictMaskProg_state] at hv2
+          try rw [restrictMaskProg_state]
+          rcases hv2 with ⟨h_rd2, ⟨_, h_fit⟩, _⟩
+          dsimp only [Memory.valid] at h_rd1 h_rd2
+          fits [hmem.frontier_fits])
+      (fun _ _ => by rw [parentPassBody, memoryCost_bind']; exact Nat.le_add_right 1 _)
+      fun _ _ _ _ _ hpre _ _ _ => hpre
   unfold parentPassProg
-  realize [restrictMaskProg_realizes]
-  obtain ⟨h2, LB, LP, oldL, bestL, capO, capB,
-    hLB_h, hLB_len, hLB_disj, hLP_h, hLP_len, hLP_disj,
-    hold_h, hold_len, htblP_pow, hbest_disj, hbest_h, hbest_len,
-    hold_cap, hbest_cap,
-    hfit_bagB, hfit_bagP, hfit_tblP, hfit_powP, hfit_best, hfit_sum⟩ := h
-  refine iterationSafe_of_stepInv _ _ w _
-    (fun (j : ℕ) (curS : ℕ) (t : Memory.State) =>
-      j ≤ d.tblPLen ∧ curS + j = d.tblPLen ∧
-      t.frontier = s.frontier ∧
-      (∀ addr, (addr < d.tblPPtr ∨ d.tblPPtr + d.tblPLen ≤ addr) → t.mem addr = s.mem addr) ∧
-      HoldsIn d.tblPPtr (parentPassPrefix LB LP oldL bestL curS) t)
-    (fun j curS t ⟨hj_le, hcur, hfr, hout, hpfx_t⟩ => ?_)
-    ⟨le_rfl, Nat.zero_add _, rfl, fun _ _ => rfl, (parentPassPrefix_zero _ _ _ _).symm ▸ hold_h⟩
-  have hLB_t : HoldsIn d.bagBPtr LB t :=
-    ⟨hfr.symm ▸ hLB_h.1, hLB_h.2.frame fun a _ ha => hout a (.inl (by omega))⟩
-  have hLP_t : HoldsIn d.bagPPtr LP t :=
-    ⟨hfr.symm ▸ hLP_h.1, hLP_h.2.frame fun a _ ha => hout a (.inl (by omega))⟩
-  have hbest_t : HoldsIn d.bestPtr bestL t :=
-    ⟨hfr.symm ▸ hbest_h.1, hbest_h.2.frame fun a ha _ => hout a (.inr (by omega))⟩
-  obtain ⟨_, _, hr_rk, _⟩ :=
-    restrictMaskProg_spec (w := w) ⟨d.bagBPtr, d.bagBLen, d.bagPPtr, d.bagPLen, curS⟩
-      hLB_t hLB_len hLP_t hLP_len
-  dsimp only at hr_rk
-  have hrk_lt : restrictMask LB LP curS < bestL.length := by
-    simpa only [hbest_len, ← hLP_len] using restrictMask_lt_two_pow LB LP curS
-  have hcur_lt : curS < oldL.length := by omega
-  have hold_val : t.mem (d.tblPPtr + curS) = oldL[curS] := by
-    simpa [parentPassPrefix] using
-      hpfx_t.get curS ((length_parentPassPrefix LB LP oldL bestL curS).symm ▸ hcur_lt)
-  have hold_le : t.mem (d.tblPPtr + curS) ≤ capO :=
-    hold_val ▸ (List.mem_le_foldl_max (List.getElem_mem hcur_lt)).trans hold_cap
-  have hbest_le : t.mem (d.bestPtr + restrictMask LB LP curS) ≤ capB :=
-    hbest_t.get _ hrk_lt ▸ (List.mem_le_foldl_max (List.getElem_mem hrk_lt)).trans hbest_cap
-  have hfit_old_addr : Fits w (d.tblPPtr + curS) := hfit_tblP.of_le (by omega)
-  have hfit_best_addr : Fits w (d.bestPtr + restrictMask LB LP curS) := hfit_best.of_le (by omega)
-  have hfit_new : Fits w (t.mem (d.tblPPtr + curS) + t.mem (d.bestPtr + restrictMask LB LP curS)) :=
-    hfit_sum.of_le (Nat.add_le_add hold_le hbest_le)
-  have hfit_cur1 : Fits w (curS + 1) := hfit_tblP.of_le (by omega)
-  obtain ⟨hst_ev, hres_ev⟩ := parentPassStep_eval d curS t
-  rw [hr_rk] at hst_ev
-  refine ⟨?_, Nat.le_of_succ_le hj_le, by rw [hres_ev]; omega, hst_ev ▸ hfr, ?_, ?_⟩
-  · dsimp only [parentPassStep]
-    rw [restrictMaskProg_state, hr_rk]
-    repeat (first | assumption | refine And.intro ?_ ?_)
-  · exact hst_ev ▸ fun addr haddr => (Function.update_of_ne (by omega) _ _).trans (hout addr haddr)
-  · rw [hst_ev, hres_ev, ← parentPassPrefix_step LB LP oldL bestL hcur_lt,
-      List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hrk_lt, Option.getD_some,
-      ← hold_val, ← hbest_t.get _ hrk_lt]
-    exact holdsIn_set hpfx_t
+  realize [hloop]
+  all_goals
+    obtain ⟨h2, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      hB, hP, _, hpow, _, _⟩ := h
+    first | exact h2 | exact hB | exact hP | exact hpow
 
 end Cslib.Algorithms.WordRAM.TreeDecomposition

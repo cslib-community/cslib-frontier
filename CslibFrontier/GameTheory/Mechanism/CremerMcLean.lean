@@ -13,6 +13,7 @@ public import Mathlib.Analysis.Convex.Independent
 public import Mathlib.LinearAlgebra.LinearIndependent.Defs
 public import Mathlib.LinearAlgebra.Matrix.ToLin
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Convex.Combination
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -33,9 +34,8 @@ For a finite set of agents `ι`, finite type spaces `T : ι → Type*`, an outco
 quasilinear valuations `val : ∀ i, T i → Ω → ℝ`, and a common prior `P : CorrelatedPrior ι T` with
 strictly positive marginals (`P.marginal_pos`), each agent `i` has conditional belief matrix
 `P.condBelief i : Matrix (T i) (OppProfile T i) ℝ`. Direct-revelation mechanisms on `∀ i, T i` are
-represented by `IndirectMechanism ι T Ω` (`CslibFrontier.GameTheory.Mechanism.Indirect`), bridged
-to valuation-profile mechanisms `Mechanism ι Ω` (`CslibFrontier.GameTheory.Mechanism.VCG`) via
-`Mechanism.toDirectMechanism`.
+represented by `IndirectMechanism ι T Ω` (`CslibFrontier.GameTheory.Mechanism.VCG`), using
+`IndirectMechanism.groves` as the ex-post efficient truthful baseline.
 
 We establish both full-surplus-extraction characterizations of [CremerMcLean1988] together with
 their converses and the independent-prior impossibility corollary (internal page, equation, and
@@ -74,8 +74,8 @@ not claimed):
 
 * `OppProfile`, `oppProj`, `extendProfile`, `profileEquiv`: opponent type profiles `t₋ᵢ` and
   recombination `(tᵢ, t₋ᵢ) ≃ ∀ j, T j`.
-* `Mechanism.toDirectMechanism`, `IndirectMechanism.withOpponentTransfer`: pullback of a
-  valuation-domain `Mechanism ι Ω` to `IndirectMechanism ι T Ω` and opponent-only payment shifts.
+* `IndirectMechanism.withOpponentTransfer`: opponent-only payment shifts on
+  `IndirectMechanism ι T Ω`.
 * `IndirectMechanism.IsExPostEfficient`: ex-post welfare maximization on `∀ i, T i`.
 * `CorrelatedPrior`, `CorrelatedPrior.marginal`, `CorrelatedPrior.condBelief`,
   `CorrelatedPrior.product`: correlated common priors with positive marginals, conditional belief
@@ -139,11 +139,11 @@ abbrev OppProfile {ι : Type*} (T : ι → Type*) (i : ι) : Type _ :=
 
 /-- Project a full type profile `t` onto the opponents `j ≠ i` of agent `i`. -/
 def oppProj {ι : Type*} {T : ι → Type*} (i : ι) (t : ∀ j, T j) : OppProfile T i :=
-  fun j => t j.1
+  fun j => t j.val
 
 @[simp]
 theorem oppProj_apply {ι : Type*} {T : ι → Type*} (i : ι) (t : ∀ j, T j)
-    (j : {j : ι // j ≠ i}) : oppProj i t j = t j.1 := by
+    (j : {j : ι // j ≠ i}) : oppProj i t j = t j.val := by
   rfl
 
 /-- Updating agent `i`'s own coordinate leaves `oppProj i` unchanged. -/
@@ -151,7 +151,7 @@ theorem oppProj_apply {ι : Type*} {T : ι → Type*} (i : ι) (t : ∀ j, T j)
 theorem oppProj_update {ι : Type*} {T : ι → Type*} [DecidableEq ι] (i : ι) (t : ∀ j, T j)
     (ti' : T i) : oppProj i (Function.update t i ti') = oppProj i t := by
   funext j
-  simp only [oppProj_apply, Function.update_of_ne j.2]
+  simp only [oppProj_apply, Function.update_of_ne j.property]
 
 /-- Combine agent `i`'s type `ti` with an opponent profile `t_opp : OppProfile T i` into a full
 type profile `∀ j, T j`. -/
@@ -173,7 +173,7 @@ theorem extendProfile_of_ne {ι : Type*} {T : ι → Type*} [DecidableEq ι] {i 
 theorem oppProj_extendProfile {ι : Type*} {T : ι → Type*} [DecidableEq ι] (i : ι) (ti : T i)
     (t_opp : OppProfile T i) : oppProj i (extendProfile i ti t_opp) = t_opp := by
   funext j
-  exact extendProfile_of_ne j.2 ti t_opp
+  exact extendProfile_of_ne j.property ti t_opp
 
 @[simp]
 theorem extendProfile_oppProj {ι : Type*} {T : ι → Type*} [DecidableEq ι] (i : ι)
@@ -223,30 +223,7 @@ theorem sum_profile_eq {ι : Type*} {T : ι → Type*} [Fintype ι] [DecidableEq
   rw [← Fintype.sum_equiv (profileEquiv T i) (fun p => g (extendProfile i p.1 p.2)) g
     (fun _ => rfl), Fintype.sum_prod_type]
 
-/-! ### Direct mechanisms, VCG pullback, and opponent-only transfers -/
-
-namespace Mechanism
-
-/-- Pull a valuation-domain direct mechanism `M : Mechanism ι Ω` back along agent valuations
-`val : ∀ i, T i → Ω → ℝ` to a type-indexed direct mechanism `IndirectMechanism ι T Ω`. -/
-def toDirectMechanism {ι Ω : Type*} {T : ι → Type*} (M : Mechanism ι Ω)
-    (val : ∀ i, T i → Ω → ℝ) : IndirectMechanism ι T Ω where
-  outcome t := M.outcome fun j => val j (t j)
-  payment t := M.payment fun j => val j (t j)
-
-@[simp]
-theorem toDirectMechanism_outcome {ι Ω : Type*} {T : ι → Type*} (M : Mechanism ι Ω)
-    (val : ∀ i, T i → Ω → ℝ) (t : ∀ i, T i) :
-    (M.toDirectMechanism val).outcome t = M.outcome fun j => val j (t j) := by
-  rfl
-
-@[simp]
-theorem toDirectMechanism_payment {ι Ω : Type*} {T : ι → Type*} (M : Mechanism ι Ω)
-    (val : ∀ i, T i → Ω → ℝ) (t : ∀ i, T i) :
-    (M.toDirectMechanism val).payment t = M.payment fun j => val j (t j) := by
-  rfl
-
-end Mechanism
+/-! ### Direct mechanisms and opponent-only transfers -/
 
 namespace IndirectMechanism
 
@@ -339,30 +316,6 @@ private theorem exists_singleAgentVal [Fintype ι] [DecidableEq Ω] (i₀ : ι)
     linarith [hv₀ (t i₀)]
 
 end IndirectMechanism
-
-namespace Mechanism
-
-/-- Pulling back a welfare-maximizing `Mechanism ι Ω` gives an `IsExPostEfficient` direct
-mechanism. -/
-theorem isExPostEfficient_toDirectMechanism {ι Ω : Type*} {T : ι → Type*} [Fintype ι]
-    {M : Mechanism ι Ω} (hM : IsWelfareMaximizing M.outcome) (val : ∀ i, T i → Ω → ℝ) :
-    (M.toDirectMechanism val).IsExPostEfficient val :=
-  fun t ω => hM (fun j => val j (t j)) ω
-
-/-- Pulling back a DSIC `Mechanism ι Ω` gives an `IsTruthful` direct mechanism. -/
-theorem IsDSIC.isTruthful_toDirectMechanism {ι Ω : Type*} {T : ι → Type*} [DecidableEq ι]
-    {M : Mechanism ι Ω} (hM : M.IsDSIC) (val : ∀ i, T i → Ω → ℝ) :
-    (M.toDirectMechanism val).IsTruthful val := by
-  rw [IndirectMechanism.isTruthful_iff]
-  intro t i ti'
-  have hupd : (fun j => val j (Function.update t i ti' j)) =
-      Function.update (fun j => val j (t j)) i (val i ti') :=
-    funext (Function.apply_update val t i ti')
-  simpa only [utility, toDirectMechanism_outcome, toDirectMechanism_payment, hupd,
-    Function.update_idem, Function.update_eq_self] using
-    hM i (Function.update (fun j => val j (t j)) i (val i ti')) (val i (t i))
-
-end Mechanism
 
 /-! ### Correlated common priors and conditional belief matrices -/
 
@@ -480,10 +433,8 @@ theorem interimUtility_withOpponentTransfer (P : CorrelatedPrior ι T) (val : �
     (D : IndirectMechanism ι T Ω) (g : ∀ i, OppProfile T i → ℝ) (i : ι) (ti ti' : T i) :
     P.interimUtility val (D.withOpponentTransfer g) i ti ti' =
       P.interimUtility val D i ti ti' - (P.condBelief i *ᵥ g i) ti := by
-  simp only [interimUtility_apply, IndirectMechanism.withOpponentTransfer_outcome,
+  sum_ring [interimUtility_apply, IndirectMechanism.withOpponentTransfer_outcome,
     IndirectMechanism.withOpponentTransfer_payment, oppProj_extendProfile, mulVec, dotProduct]
-  rw [← sum_sub_distrib]
-  exact sum_congr rfl fun _ _ => by ring
 
 /-- **Bayesian incentive compatibility (`IsBIC`)**: for every agent `i` and true type `ti`,
 truthful reporting `ti' = ti` maximizes `P.interimUtility val D i ti`. -/
@@ -633,9 +584,9 @@ theorem exists_withOpponentTransfer_extractsFullSurplus {P : CorrelatedPrior ι 
 
 /-- **Crémer–McLean dominant-strategy full surplus extraction** ([CremerMcLean1988]): under
 `P.HasFullBeliefRank`, for any nonempty finite outcome space `Ω` and arbitrary valuations `val`,
-adding opponent-only transfers to a VCG baseline yields a direct mechanism that is simultaneously
-ex-post efficient, dominant-strategy truthful (`IsTruthful`), interim individually rational, and
-extracts the full surplus. -/
+adding opponent-only transfers to a type-indexed Groves baseline yields a direct mechanism that is
+simultaneously ex-post efficient, dominant-strategy truthful (`IsTruthful`), interim individually
+rational, and extracts the full surplus. -/
 theorem exists_isTruthful_interimIR_extractsFullSurplus {P : CorrelatedPrior ι T}
     (hP : P.HasFullBeliefRank) {Ω : Type*} [Finite Ω] [Nonempty Ω]
     (val : ∀ i, T i → Ω → ℝ) :
@@ -645,15 +596,15 @@ theorem exists_isTruthful_interimIR_extractsFullSurplus {P : CorrelatedPrior ι 
       P.IsInterimIR val D ∧
       P.ExtractsFullSurplus val D ∧
       ∀ i (ti : T i), P.interimUtility val D i ti ti = 0 := by
-  have := Fintype.ofFinite Ω
-  obtain ⟨f, hf⟩ := Mechanism.exists_isWelfareMaximizing (ι := ι) (Ω := Ω)
-  let D₀ : IndirectMechanism ι T Ω := (Mechanism.vcg f).toDirectMechanism val
+  choose f hf using fun t : ∀ i, T i => Finite.exists_max fun ω => ∑ i, val i (t i) ω
+  let D₀ : IndirectMechanism ι T Ω := IndirectMechanism.groves val f fun _ _ => 0
   obtain ⟨g, hzero, hIR, hExt⟩ := hP.exists_withOpponentTransfer_extractsFullSurplus val D₀
   exact ⟨D₀.withOpponentTransfer g,
-    (IndirectMechanism.isExPostEfficient_withOpponentTransfer D₀ g val).2
-      (Mechanism.isExPostEfficient_toDirectMechanism hf val),
+    (IndirectMechanism.isExPostEfficient_withOpponentTransfer D₀ g val).2 hf,
     (IndirectMechanism.isTruthful_withOpponentTransfer D₀ g val).2
-      ((Mechanism.vcg_isDSIC hf).isTruthful_toDirectMechanism val), hIR, hExt, hzero⟩
+      (IndirectMechanism.isTruthful_iff_isDSICOn_univ.2 <|
+        IndirectMechanism.groves_isDSICOn (fun t _ ω => hf t ω) fun _ _ _ _ _ => rfl),
+    hIR, hExt, hzero⟩
 
 end HasFullBeliefRank
 
@@ -758,7 +709,7 @@ theorem condBelief_mem_convexHull_iff (P : CorrelatedPrior ι T) (i : ι) [Decid
         convexHull ℝ ((fun ti' => P.condBelief i ti') '' {ti' : T i | ti' ≠ ti}) ↔
       ∃ w : {ti' : T i // ti' ≠ ti} → ℝ,
         IsMixedStrategy w ∧
-        ∑ ti' : {ti' : T i // ti' ≠ ti}, w ti' • P.condBelief i ti'.1 = P.condBelief i ti := by
+        ∑ ti' : {ti' : T i // ti' ≠ ti}, w ti' • P.condBelief i ti'.val = P.condBelief i ti := by
   classical
   constructor
   · intro hmem
@@ -772,20 +723,20 @@ theorem condBelief_mem_convexHull_iff (P : CorrelatedPrior ι T) (i : ι) [Decid
       rw [sum_fiberwise_of_maps_to (fun _ _ => mem_univ _), hw'1]
     · simp only [w]
       calc ∑ ti' : {ti' : T i // ti' ≠ ti},
-            (∑ k ∈ univ.filter (fun k => idx k = ti'), w' k) • P.condBelief i ti'.1
+            (∑ k ∈ univ.filter (fun k => idx k = ti'), w' k) • P.condBelief i ti'.val
           = ∑ ti' : {ti' : T i // ti' ≠ ti},
               ∑ k ∈ univ.filter (fun k => idx k = ti'), w' k • z k := by
               refine sum_congr rfl fun ti' _ => ?_
               rw [sum_smul]
               refine sum_congr rfl fun k hk => ?_
-              have hk' : ti'.1 = τ k := congrArg Subtype.val (mem_filter.1 hk).2.symm
+              have hk' : ti'.val = τ k := congrArg Subtype.val (mem_filter.1 hk).2.symm
               exact congrArg (w' k • ·)
                 ((congrArg (fun x => P.condBelief i x) hk').trans (hτ_eq k))
         _ = ∑ k : κ, w' k • z k := sum_fiberwise_of_maps_to (fun _ _ => mem_univ _) _
         _ = P.condBelief i ti := hsum
   · rintro ⟨w, hw, hsum⟩
-    exact mem_convexHull_of_exists_fintype w (fun ti' => P.condBelief i ti'.1)
-      hw.nonneg hw.sum_eq_one (fun ti' => ⟨ti'.1, ti'.2, rfl⟩) hsum
+    exact mem_convexHull_of_exists_fintype w (fun ti' => P.condBelief i ti'.val)
+      hw.nonneg hw.sum_eq_one (fun ti' => ⟨ti'.val, ti'.property, rfl⟩) hsum
 
 /-- **Farkas separating-lottery characterization** ([CremerMcLean1988]): type `ti`'s conditional
 belief lies outside the convex hull of `{P.condBelief i ti' | ti' ≠ ti}` if and only if there is a
@@ -801,12 +752,12 @@ theorem condBelief_notMem_convexHull_iff_exists_separating_lottery (P : Correlat
   let _ := Classical.decEq (T i)
   rw [P.condBelief_mem_convexHull_iff i ti]
   let A : Matrix (OppProfile T i) {ti' : T i // ti' ≠ ti} ℝ :=
-    Matrix.of fun t_opp ti' => P.condBelief i ti'.1 t_opp
+    Matrix.of fun t_opp ti' => P.condBelief i ti'.val t_opp
   constructor
   · intro hnot
     have hnoA : ¬ ∃ w : {ti' : T i // ti' ≠ ti} → ℝ, 0 ≤ w ∧ A *ᵥ w = P.condBelief i ti := by
       rintro ⟨w, hw0, hwA⟩
-      have hcomb : ∑ ti' : {ti' : T i // ti' ≠ ti}, w ti' • P.condBelief i ti'.1 =
+      have hcomb : ∑ ti' : {ti' : T i // ti' ≠ ti}, w ti' • P.condBelief i ti'.val =
           P.condBelief i ti := funext fun t_opp => by
         simpa only [A, mulVec, dotProduct, Matrix.of_apply, Finset.sum_apply, Pi.smul_apply,
           smul_eq_mul, mul_comm] using congr_fun hwA t_opp
@@ -828,7 +779,8 @@ theorem condBelief_notMem_convexHull_iff_exists_separating_lottery (P : Correlat
           hyA ⟨ti', hne⟩
       linarith [hyb]
   · rintro ⟨h, h0, hpos⟩ ⟨w, hw, hcomb⟩
-    have hdot_pos := hw.dotProduct_pos fun ti' : {ti' : T i // ti' ≠ ti} => hpos ti'.1 ti'.2
+    have hdot_pos :=
+      hw.dotProduct_pos fun ti' : {ti' : T i // ti' ≠ ti} => hpos ti'.val ti'.property
     have hcomb_dot := congrArg (· ⬝ᵥ h) hcomb
     simp only [dotProduct, Finset.sum_apply, Pi.smul_apply, smul_eq_mul, sum_mul, mul_assoc]
       at hcomb_dot
@@ -888,9 +840,8 @@ theorem exists_outcome_eq_isBIC_extractsFullSurplus {P : CorrelatedPrior ι T}
   have hinterim : ∀ (i : ι) (ti r : T i),
       P.interimUtility val D i ti r =
         gain i ti r - scale i r * (P.condBelief i *ᵥ h i r) ti := fun i ti r => by
-    simp only [interimUtility_apply, D, extendProfile_self, oppProj_extendProfile, gain, mulVec,
-      dotProduct, mul_sum, ← sum_sub_distrib]
-    exact sum_congr rfl fun _ _ => by ring
+    sum_ring [interimUtility_apply, D, extendProfile_self, oppProj_extendProfile, gain, mulVec,
+      dotProduct]
   have hzero : ∀ i (ti : T i), P.interimUtility val D i ti ti = 0 := fun i ti => by
     rw [hinterim, (hh i ti).1, mul_zero, sub_zero]
     simp only [gain, sub_self, mul_zero, sum_const_zero]
@@ -947,36 +898,21 @@ theorem le_interimUtility_add_sum_of_convexComb (P : CorrelatedPrior ι T) {Ω :
     {val : ∀ i, T i → Ω → ℝ} {D : IndirectMechanism ι T Ω} (hBIC : P.IsBIC val D)
     {i₀ : ι} [DecidableEq (T i₀)] {ti₀ : T i₀} {w : {ti' : T i₀ // ti' ≠ ti₀} → ℝ}
     (hw : ∀ ti', 0 ≤ w ti')
-    (hcomb : ∑ ti' : {ti' : T i₀ // ti' ≠ ti₀}, w ti' • P.condBelief i₀ ti'.1 =
+    (hcomb : ∑ ti' : {ti' : T i₀ // ti' ≠ ti₀}, w ti' • P.condBelief i₀ ti'.val =
       P.condBelief i₀ ti₀) :
     P.interimUtility val D i₀ ti₀ ti₀ +
         (∑ ti' : {ti' : T i₀ // ti' ≠ ti₀}, w ti' *
-          ∑ t_opp : OppProfile T i₀, P.condBelief i₀ ti'.1 t_opp *
-            (val i₀ ti'.1 (D.outcome (extendProfile i₀ ti₀ t_opp)) -
+          ∑ t_opp : OppProfile T i₀, P.condBelief i₀ ti'.val t_opp *
+            (val i₀ ti'.val (D.outcome (extendProfile i₀ ti₀ t_opp)) -
               val i₀ ti₀ (D.outcome (extendProfile i₀ ti₀ t_opp)))) ≤
-      ∑ ti' : {ti' : T i₀ // ti' ≠ ti₀}, w ti' * P.interimUtility val D i₀ ti'.1 ti'.1 := by
+      ∑ ti' : {ti' : T i₀ // ti' ≠ ti₀}, w ti' * P.interimUtility val D i₀ ti'.val ti'.val := by
   have hcomb_pt (t_opp : OppProfile T i₀) :
-      ∑ ti' : {ti' : T i₀ // ti' ≠ ti₀}, w ti' * P.condBelief i₀ ti'.1 t_opp =
+      ∑ ti' : {ti' : T i₀ // ti' ≠ ti₀}, w ti' * P.condBelief i₀ ti'.val t_opp =
         P.condBelief i₀ ti₀ t_opp := by
     simpa only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul] using congr_fun hcomb t_opp
   refine le_of_eq_of_le ?_
-    (sum_le_sum fun ti' _ => mul_le_mul_of_nonneg_left (hBIC i₀ ti'.1 ti₀) (hw ti'))
-  simp only [interimUtility_apply]
-  have hti₀_expand :
-      ∑ t_opp : OppProfile T i₀, P.condBelief i₀ ti₀ t_opp *
-          (val i₀ ti₀ (D.outcome (extendProfile i₀ ti₀ t_opp)) -
-            D.payment (extendProfile i₀ ti₀ t_opp) i₀) =
-        ∑ ti' : {ti' : T i₀ // ti' ≠ ti₀}, w ti' *
-          ∑ t_opp : OppProfile T i₀, P.condBelief i₀ ti'.1 t_opp *
-            (val i₀ ti₀ (D.outcome (extendProfile i₀ ti₀ t_opp)) -
-              D.payment (extendProfile i₀ ti₀ t_opp) i₀) := by
-    simp_rw [← hcomb_pt, sum_mul]
-    rw [sum_comm]
-    simp_rw [mul_assoc, ← mul_sum]
-  rw [hti₀_expand, ← sum_add_distrib]
-  refine sum_congr rfl fun ti' _ => ?_
-  rw [← mul_add, ← sum_add_distrib]
-  exact congrArg (w ti' * ·) (sum_congr rfl fun _ _ => by ring)
+    (sum_le_sum fun ti' _ => mul_le_mul_of_nonneg_left (hBIC i₀ ti'.val ti₀) (hw ti'))
+  sum_ring [interimUtility_apply, ← hcomb_pt]
 
 /-- **Converse to Crémer–McLean Bayesian extraction**: if `P.HasConvexIndependentBeliefs` fails and
 `Ω` has at least two outcomes, there exists a nonnegative valuation profile (normalized to `0` on
@@ -1008,14 +944,14 @@ theorem exists_nonneg_val_not_exists_isBIC_of_not_hasConvexIndependentBeliefs
   simp only [hzero, mul_zero, sum_const_zero, zero_add, hout_of_eff D hEff, hval_i₀,
     ↓reduceIte] at hrent
   have h1 : (∑ ti' : {ti' : T i₀ // ti' ≠ ti₀}, w ti' *
-      ∑ t_opp : OppProfile T i₀, P.condBelief i₀ ti'.1 t_opp *
-        ((if ti'.1 = ti₀ then (1 : ℝ) else 2) - 1)) = 1 :=
+      ∑ t_opp : OppProfile T i₀, P.condBelief i₀ ti'.val t_opp *
+        ((if ti'.val = ti₀ then (1 : ℝ) else 2) - 1)) = 1 :=
     calc ∑ ti' : {ti' : T i₀ // ti' ≠ ti₀}, w ti' *
-          ∑ t_opp : OppProfile T i₀, P.condBelief i₀ ti'.1 t_opp *
-            ((if ti'.1 = ti₀ then (1 : ℝ) else 2) - 1)
+          ∑ t_opp : OppProfile T i₀, P.condBelief i₀ ti'.val t_opp *
+            ((if ti'.val = ti₀ then (1 : ℝ) else 2) - 1)
         = ∑ ti' : {ti' : T i₀ // ti' ≠ ti₀}, w ti' *
-            ∑ t_opp : OppProfile T i₀, P.condBelief i₀ ti'.1 t_opp :=
-          sum_congr rfl fun ti' _ => by rw [ite_eq_right ti'.2]; norm_num
+            ∑ t_opp : OppProfile T i₀, P.condBelief i₀ ti'.val t_opp :=
+          sum_congr rfl fun ti' _ => by rw [ite_eq_right ti'.property]; norm_num
       _ = ∑ ti' : {ti' : T i₀ // ti' ≠ ti₀}, w ti' := by
           simp only [P.sum_condBelief_eq_one, mul_one]
       _ = 1 := hw.sum_eq_one
@@ -1046,17 +982,17 @@ omit [∀ i, Fintype (T i)] in
 private theorem prod_extendProfile (μ : ∀ i, T i → ℝ) (i : ι) (ti : T i)
     (t_opp : OppProfile T i) :
     (∏ j, μ j (extendProfile i ti t_opp j)) =
-      μ i ti * ∏ j : {j : ι // j ≠ i}, μ j.1 (t_opp j) := by
+      μ i ti * ∏ j : {j : ι // j ≠ i}, μ j.val (t_opp j) := by
   rw [← mul_prod_erase _ _ (mem_univ i), extendProfile_self,
     prod_subtype (p := fun j => j ≠ i) (univ.erase i) fun _ => by simp]
   exact congrArg (μ i ti * ·)
-    (prod_congr rfl fun j _ => congrArg (μ j.1) (extendProfile_of_ne j.2 _ _))
+    (prod_congr rfl fun j _ => congrArg (μ j.val) (extendProfile_of_ne j.property _ _))
 
 private theorem sum_oppProfile_prod {μ : ∀ i, T i → ℝ} (hμ : ∀ i, IsMixedStrategy (μ i))
     (i : ι) (ti : T i) :
     ∑ t_opp : OppProfile T i, (∏ j, μ j (extendProfile i ti t_opp j)) = μ i ti := by
   simp_rw [prod_extendProfile, ← mul_sum,
-    ← Fintype.prod_sum (fun j : {j : ι // j ≠ i} => μ j.1), (hμ _).sum_eq_one, prod_const_one,
+    ← Fintype.prod_sum (fun j : {j : ι // j ≠ i} => μ j.val), (hμ _).sum_eq_one, prod_const_one,
     mul_one]
 
 /-- The independent product prior `∏ i, μ i (t i)` formed from strictly positive individual type
@@ -1090,7 +1026,7 @@ depend on `i`'s own type `ti`. -/
 theorem product_condBelief (μ : ∀ i, T i → ℝ) (hμ : ∀ i, IsMixedStrategy (μ i))
     (hpos : ∀ i (ti : T i), 0 < μ i ti) (i : ι) (ti : T i) (t_opp : OppProfile T i) :
     (product μ hμ hpos).condBelief i ti t_opp =
-      ∏ j : {j : ι // j ≠ i}, μ j.1 (t_opp j) := by
+      ∏ j : {j : ι // j ≠ i}, μ j.val (t_opp j) := by
   rw [condBelief_apply, product_marginal, product_prob, prod_extendProfile,
     mul_div_cancel_left₀ _ (hpos i ti).ne']
 

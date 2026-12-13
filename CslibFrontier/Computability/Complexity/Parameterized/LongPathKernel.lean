@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Parameterized.CrossComposition
 public import CslibFrontier.Computability.Complexity.Problems.LongPath.Hardness
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Undirected
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # k-Path has no polynomial kernel unless `coNP ⊆ NP/poly`
@@ -102,19 +100,8 @@ def toLongPath (l : List PathInstance) : LongPathInstance :=
 /-- The cross-composition `toLongPath` is polynomial-time. -/
 theorem computableInPolyTime_toLongPath :
     ComputableInPolyTime toLongPath (encList encPathInstance) encLongPath := by
-  have hz := ComputableInPolyTime.zipIdx encPathInstance
-  have hc := computableInPolyTime_pendantCopy
-  have hU := encGraph_mk_polyTime
-    (flatMapWithInput (f := fun _ p => (pendantCopy p.1 p.2).vertices) hz
-      ((encGraph_vertices_polyTime hc).comp (snd _ _)))
-    (flatMapWithInput (f := fun _ p => (pendantCopy p.1 p.2).edges) hz
-      ((encGraph_edges_polyTime hc).comp (snd _ _)))
-  have hn : ComputableInPolyTime
-      (fun l : List PathInstance => (l.headD default).graph.distinctVertices.length)
-      (encList encPathInstance) encUnary :=
-    (length_list encNat).comp (Graph.computableInPolyTime_distinctVertices.comp
-      (encPathInstance_graph_polyTime (headD (encA := encPathInstance) default)))
-  exact encLongPath_mk_polyTime hU (unary_to_binary.comp (by fun_prop))
+  have _ := computableInPolyTime_pendantCopy
+  polytime [toLongPath, pendantUnion]
 
 /-! ### The disjoint union -/
 
@@ -176,13 +163,13 @@ private theorem pendantUnion_mem_LongPath_iff {l : List PathInstance} {k : ℕ} 
         (fun _ => unpair_of_mem_pendantCopy_fst hw)
     exact ⟨x, i, hx, w :: q', ⟨hnd,
       fun v hv => (mem_pendantUnion_fst_iff hx (hi v hv)).1 (hV v hv),
-      (List.IsChain.iff_mem.1 hch).imp fun a b h =>
-        (adj_pendantUnion_iff hx (hi a h.1) (hi b h.2.1)).1 h.2.2⟩, hlen⟩
+      hch.imp_of_mem_imp fun a b ha hb hab =>
+        (adj_pendantUnion_iff hx (hi a ha) (hi b hb)).1 hab⟩, hlen⟩
   · rintro ⟨x, i, hx, q, ⟨hnd, hV, hch⟩, hlen⟩
     exact ⟨q, ⟨hnd, fun v hv => mem_pendantUnion_fst.2 ⟨x, i, hx, hV v hv⟩,
-      (List.IsChain.iff_mem.1 hch).imp fun a b h => (adj_pendantUnion_iff hx
-        (unpair_of_mem_pendantCopy_fst (hV a h.1))
-        (unpair_of_mem_pendantCopy_fst (hV b h.2.1))).2 h.2.2⟩, hlen⟩
+      hch.imp_of_mem_imp fun a b ha hb hab => (adj_pendantUnion_iff hx
+        (unpair_of_mem_pendantCopy_fst (hV a ha))
+        (unpair_of_mem_pendantCopy_fst (hV b hb))).2 hab⟩, hlen⟩
 
 /-- **Correctness of the cross-composition**: on a nonempty list of instances whose graphs have
 equally many distinct vertices, `toLongPath` gives a yes-instance of `LongPath` exactly when some
@@ -223,7 +210,7 @@ theorem HamPath.orCrossComposes_LongPath :
   have h1 := Graph.length_distinctVertices_le y.graph
   have h2 : (encGraph y.graph).length ≤ (encPathInstance y).length := by
     rw [encPathInstance_apply]
-    exact length_le_encPair_left encGraph (encPair encNat encNat) (y.graph, y.source, y.target)
+    exact length_le_encProd_left encGraph (encProd encNat encNat) (y.graph, y.source, y.target)
   have h3 := hlen y List.mem_cons_self
   change y.graph.distinctVertices.length + 2 ≤ n + Nat.log 2 (l'.length + 1) + 2
   omega

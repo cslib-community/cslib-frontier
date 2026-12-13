@@ -69,12 +69,7 @@ lemma `fourierCoeff_lowDegreePart`, and pass `lowDegreePart_mem_lowDegree k f` t
 functions of degree at most `k`. `lpNorm_lowDegreePart_le hq k f` bounds `‖f^{≤k}‖_q` for
 `hq : 2 ≤ q`, and `lpNorm_lowDegreePart_le_of_le_two hq hq2 k f` for `1 < q ≤ 2`; at `q = 4` the
 factor `√(4 - 1) ^ k` normalizes to `√3 ^ k` by `norm_num`.
-`lpNorm_lowDegreePart_le_noiseOp hq hρ hρ1 k f` compares with `T_ρ f` instead. The checked clients
-in
-[CslibFrontierTests/BooleanAnalysisLowDegreePart.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisLowDegreePart.lean)
-compute the low-degree parts of a character and of the two-bit function `χ_{0} + χ_{0, 1}`,
-compare `L¹` and `L²` norms, and instantiate Proposition 10.37 at `q = 4` and `q = 3 / 2` and
-Lemma 10.38 at `q = 4`.
+`lpNorm_lowDegreePart_le_noiseOp hq hρ hρ1 k f` compares with `T_ρ f` instead.
 
 ## References
 
@@ -137,8 +132,8 @@ theorem lowDegreePart_of_card_le {k : ℕ} (hk : Fintype.card ι ≤ k) (f : (ι
 theorem lpNorm_two_lowDegreePart_sq (k : ℕ) (f : (ι → Bool) → ℝ) :
     lpNorm 2 (lowDegreePart k f) ^ 2 = ∑ S with #S ≤ k, fourierCoeff f S ^ 2 := by
   rw [lpNorm_two_sq, expect_sq_eq_sum_fourierCoeff_sq]
-  simp only [fourierCoeff_lowDegreePart, ite_pow, zero_pow two_ne_zero, sum_ite, sum_const_zero,
-    add_zero]
+  rw [sum_filter]
+  simp only [fourierCoeff_lowDegreePart, ite_pow, zero_pow two_ne_zero]
 
 /-- Taking the low-degree part does not increase the `L²` norm. -/
 theorem lpNorm_two_lowDegreePart_le (k : ℕ) (f : (ι → Bool) → ℝ) :

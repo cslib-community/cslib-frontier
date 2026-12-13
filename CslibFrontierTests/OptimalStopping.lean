@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Probability.OptimalStopping.Prophet
 import CslibFrontier.Probability.OptimalStopping.ProphetIID
 import CslibFrontier.Probability.OptimalStopping.Secretary
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-! Checks for optimal stopping: exact secretary success probabilities for small `n`, the optimal
 cutoff for three candidates and the resulting optimal success probability `1/2`, a rule that never
@@ -31,12 +32,12 @@ open Cslib.Probability.OptimalStopping.Secretary
 /-- With three candidates, skipping the first and hiring the next best-so-far wins with
 probability `1/2`. -/
 theorem successProb_cutoffRule_two_three : successProb (cutoffRule 2) 3 = 1 / 2 := by
-  rw [successProb_cutoffRule (le_refl 2)]
+  rw [successProb_cutoffRule (le_refl 2) (by decide)]
   norm_num [Finset.sum_Icc_succ_top]
 
 /-- With one candidate, hiring it always wins. -/
 example : successProb (cutoffRule 1) 1 = 1 := by
-  rw [successProb_cutoffRule_one]
+  rw [successProb_cutoffRule_one le_rfl]
   norm_num
 
 /-- The optimal cutoff for three candidates is `2`: `1/2 ≤ 1 < 1 + 1/2`. -/
@@ -66,7 +67,7 @@ example (n : ℕ) (hn : 1 ≤ n) :
       successProb (cutoffRule (optimalCutoff n)) n ≤ Real.exp (-1) + 1 / n :=
   ⟨(exp_neg_one_sub_le_successProb_floor hn).trans
       (successProb_le_successProb_optimalCutoff _ n),
-    successProb_le_exp_neg_one_add _ n⟩
+    successProb_le_exp_neg_one_add _ hn⟩
 
 end Secretary
 
@@ -99,7 +100,8 @@ theorem median_tightLaws_one :
       1 / 2 ≤ (jointLaw (tightLaws 1)).toOuterMeasure {xs | listMax xs ≤ 1} := by
   classical
   constructor <;>
-  · rw [toOuterMeasure_eq_tsum, tightLaws_eq, tsum_jointLaw_cons_mul, tsum_pure_mul,
+  · rw [toOuterMeasure_eq_tsum, tightLaws_eq, tsum_jointLaw_cons_mul,
+    Cslib.Probability.PMF.tsum_pure_mul,
       tsum_jointLaw_cons_mul, tsum_longShot_mul]
     simp only [tsum_jointLaw_nil_mul, Set.mem_ofPred_eq, listMax]
     norm_num
@@ -155,7 +157,7 @@ example (k : ℕ) : valueFrom reward (tightLaws k) [] = 1 := by
     refine le_iSup_of_le (fun _ => true) (le_of_eq ?_)
     rw [tightLaws_eq, tsum_jointLaw_cons_mul]
     simp only [payoff_cons, ite_true, reward]
-    simp [tsum_pmf_mul_const]
+    simp [Cslib.Probability.PMF.tsum_mul_const]
 
 end Prophet
 
@@ -286,7 +288,8 @@ theorem coin_needed :
       (1 - (1 - ((2 : ℕ) : ℝ≥0∞)⁻¹) ^ 2) * expectedMax [fiveOrOne, fiveOrOne] ≤
         tieExpectedReward 1 threeEighths [fiveOrOne, fiveOrOne] := by
   refine ⟨fun a => (expectedReward_acceptRule_le a).trans_lt ?_,
-    one_sub_pow_mul_expectedMax_le (n := 2) fiveOrOne 1 threeEighths acceptProb_fiveOrOne⟩
+    one_sub_pow_mul_expectedMax_le (n := 2) (by decide) fiveOrOne 1 threeEighths
+      acceptProb_fiveOrOne⟩
   rw [Nat.cast_ofNat, one_sub_one_sub_inv_two_sq, expectedMax_fiveOrOne]
   have h4 : (4 : ℝ≥0∞)⁻¹ = ((4⁻¹ : ℝ≥0) : ℝ≥0∞) := by
     rw [ENNReal.coe_inv (by norm_num), ENNReal.coe_ofNat]
@@ -298,20 +301,21 @@ theorem coin_needed :
   push_cast
   norm_num
 
-/-- Some threshold and coin attain `1 - (1 - 1/n)ⁿ` and `1 - 1/e` for every law and `n`. -/
-example (μ : PMF ℝ≥0) (n : ℕ) : ∃ (τ : ℝ≥0) (coin : PMF Bool),
+/-- Some threshold and coin attain `1 - (1 - 1/n)ⁿ` and `1 - 1/e` for every law and `n ≥ 1`. -/
+example (μ : PMF ℝ≥0) (n : ℕ) (hn : 1 ≤ n) : ∃ (τ : ℝ≥0) (coin : PMF Bool),
     (1 - (1 - (n : ℝ≥0∞)⁻¹) ^ n) * expectedMax (List.replicate n μ) ≤
       tieExpectedReward τ coin (List.replicate n μ) ∧
     ENNReal.ofReal (1 - Real.exp (-1)) * expectedMax (List.replicate n μ) ≤
       tieExpectedReward τ coin (List.replicate n μ) :=
-  exists_one_sub_pow_mul_expectedMax_le μ n
+  exists_one_sub_pow_mul_expectedMax_le μ hn
 
 /-- The optimal deterministic gambler on two values `fiveOrOne` collects at least
 `3/4 · 61/25 = 183/100`, more than any memoryless rule. -/
 example : 3 / 4 * (61 / 25 : ℝ≥0∞) ≤
     expectedReward (optimalRule reward (List.replicate 2 fiveOrOne))
       (List.replicate 2 fiveOrOne) := by
-  have h := (one_sub_pow_mul_expectedMax_le_expectedReward_optimalRule fiveOrOne 2).1
+  have h := (one_sub_pow_mul_expectedMax_le_expectedReward_optimalRule fiveOrOne
+    (n := 2) (by decide)).1
   rwa [Nat.cast_ofNat, one_sub_one_sub_inv_two_sq, List.replicate_succ, List.replicate_one,
     expectedMax_fiveOrOne] at h
 

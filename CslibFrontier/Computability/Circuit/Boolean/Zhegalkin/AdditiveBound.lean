@@ -68,7 +68,7 @@ private theorem mul_sum_hasFullCol_le_activeSquare (A : Matrix (Fin m) (Fin n) B
         #{q : Fin (n / s) | (fullRowPattern A s r q).Nonempty} := by
     let activeQ := univ.filter fun q : Fin (n / s) => (fullRowPattern A s r q).Nonempty
     let φ : {q : Fin (n / s) // q ∈ activeQ} → FullCol n s :=
-      fun q => (q.1, ⟨fullRowPattern A s r q.1, (mem_filter.mp q.2).2⟩)
+      fun q => (q.val, ⟨fullRowPattern A s r q.val, (mem_filter.mp q.property).2⟩)
     have hφ_inj : Function.Injective φ := fun q₁ q₂ h =>
       Subtype.ext (congrArg Prod.fst h)
     have himg : univ.filter (fun c : FullCol n s => hasFullCol A s r c = true) =
@@ -130,7 +130,7 @@ private theorem mul_sum_hasFullCol_le_activeSquare (A : Matrix (Fin m) (Fin n) B
   obtain ⟨a₀, ha₀⟩ := (mem_filter.mp hq).2
   have hA₀ := (mem_filter.mp ha₀).2
   refine mem_filter.mpr ⟨mem_univ _, fullBlockEmb q a₀, hA₀, ?_⟩
-  change Nat.dist (q.1 * s + a.1) (q.1 * s + a₀.1) ≤ Nat.log 2 m
+  change Nat.dist (q.val * s + a.val) (q.val * s + a₀.val) ≤ Nat.log 2 m
   unfold Nat.dist
   have := a.isLt
   have := a₀.isLt
@@ -138,8 +138,8 @@ private theorem mul_sum_hasFullCol_le_activeSquare (A : Matrix (Fin m) (Fin n) B
 
 
 private def matrixPairVal (A : Matrix (Fin m) (Fin n) Bool) (s p : ℕ)
-    (up : ℕ × (Fin m × Fin m)) (x : Fin n → G) : G :=
-  ∑ c ∈ pairedCols (hasFullCol A s) p up.1 up.2.1 up.2.2, fullColVal c x
+    (up : SectionPeer m) (x : Fin n → G) : G :=
+  ∑ c ∈ pairedCols (hasFullCol A s) p up.sec up.row₁ up.row₂, fullColVal c x
 
 private def matrixOddVal (A : Matrix (Fin m) (Fin n) Bool) (s p : ℕ)
     (r : Fin m) (x : Fin n → G) : G :=
@@ -149,14 +149,14 @@ private def matrixOddVal (A : Matrix (Fin m) (Fin n) Bool) (s p : ℕ)
 private def matrixRowParts (A : Matrix (Fin m) (Fin n) Bool) (s p : ℕ) (r : Fin m) :
     Finset (Fin m ⊕ Bool) :=
   ((sectionPeers p r).filter fun r' =>
-      (pairedCols (hasFullCol A s) p (r.1 / p) (min r r') (max r r')).Nonempty).map
+      (pairedCols (hasFullCol A s) p (r.val / p) (min r r') (max r r')).Nonempty).map
         Function.Embedding.inl ∪
     (if (oddCols (hasFullCol A s) p r).Nonempty then {Sum.inr false} else ∅) ∪
     (if (matrixTailSet A s r).Nonempty then {Sum.inr true} else ∅)
 
 private def matrixPartVal (A : Matrix (Fin m) (Fin n) Bool) (s p : ℕ) (r : Fin m) :
     Fin m ⊕ Bool → (Fin n → G) → G
-  | .inl r' => matrixPairVal A s p (r.1 / p, (min r r', max r r'))
+  | .inl r' => matrixPairVal A s p ⟨r.val / p, min r r', max r r'⟩
   | .inr false => matrixOddVal A s p r
   | .inr true => fun x => ∑ j ∈ matrixTailSet A s r, x j
 
@@ -212,9 +212,9 @@ theorem exists_circuit_matrix_le_bound (G : Type*) [AddCommMonoid G]
     (fun j (x : Fin n → G) => x j) (fun j => ⟨j, rfl⟩)
   set groupSet : Set ((Fin n → G) → G) :=
     {f | ∃ (q : ℕ) (T : Finset (Fin n)),
-      T.Nonempty ∧ (∀ j ∈ T, j.1 / s = q) ∧ f = fun x => ∑ j ∈ T, x j}
+      T.Nonempty ∧ (∀ j ∈ T, j.val / s = q) ∧ f = fun x => ∑ j ∈ T, x j}
   have hcolVal_mem (c : FullCol n s) : fullColVal c ∈ inputs n ∪ groupSet := by
-    refine Or.inr ⟨c.1.1, c.2.1.map (fullBlockEmb c.1), c.2.2.map, ?_, ?_⟩
+    refine Or.inr ⟨c.1.val, c.2.val.map (fullBlockEmb c.1), c.2.property.map, ?_, ?_⟩
     · intro j hj
       obtain ⟨a, _, rfl⟩ := mem_map.mp hj
       exact fullBlockEmb_div c.1 a
@@ -222,28 +222,21 @@ theorem exists_circuit_matrix_le_bound (G : Type*) [AddCommMonoid G]
       rw [sum_map]
       rfl
   -- Step 2: Nonempty paired sums.
-  set pairIdx : Finset (ℕ × (Fin m × Fin m)) :=
-    ((range (m ⌈/⌉ p)).product univ).filter fun up =>
-      (pairedCols (hasFullCol A s) p up.1 up.2.1 up.2.2).Nonempty
-  have hpair_step (up : ℕ × (Fin m × Fin m)) (hup : up ∈ pairIdx) :
+  set pairIdx : Finset (SectionPeer m) :=
+    (sectionPeerFinset m p).filter fun up =>
+      (pairedCols (hasFullCol A s) p up.sec up.row₁ up.row₂).Nonempty
+  have hpair_step (up : SectionPeer m) (hup : up ∈ pairIdx) :
       CostSynthesis I w0 (inputs n ∪ groupSet) {matrixPairVal A s p up}
-        (#(pairedCols (hasFullCol A s) p up.1 up.2.1 up.2.2) - 1) 0 :=
+        (#(pairedCols (hasFullCol A s) p up.sec up.row₁ up.row₂) - 1) 0 :=
     nonempty_sum_of_mem hArity hEval hZeroW _ (mem_filter.mp hup).2 fullColVal
       fun c _ => hcolVal_mem c
   have hpairs := CostSynthesis.biUnion pairIdx (fun up => {matrixPairVal A s p up})
-    (fun up => #(pairedCols (hasFullCol A s) p up.1 up.2.1 up.2.2) - 1) (fun _ => 0) hpair_step
+    (fun up => #(pairedCols (hasFullCol A s) p up.sec up.row₁ up.row₂) - 1) (fun _ => 0) hpair_step
   have hpairs_cost :
-      ∑ up ∈ pairIdx, (#(pairedCols (hasFullCol A s) p up.1 up.2.1 up.2.2) - 1) ≤
-        A.activeSquare / (2 * s) := by
-    have h₁ : ∑ up ∈ pairIdx, (#(pairedCols (hasFullCol A s) p up.1 up.2.1 up.2.2) - 1) ≤
-        ∑ u ∈ range (m ⌈/⌉ p), ∑ pair : Fin m × Fin m,
-          #(pairedCols (hasFullCol A s) p u pair.1 pair.2) :=
-      ((sum_le_sum_of_subset (filter_subset _ _)).trans
-        (sum_le_sum fun _ _ => Nat.sub_le _ _)).trans_eq (sum_product _ _ _)
-    apply (Nat.le_div_iff_mul_le (Nat.mul_pos two_pos hs)).mpr
-    have h₂ := two_mul_sum_card_pairedCols_le (hasFullCol A s) hp
-    have h₃ := mul_sum_hasFullCol_le_activeSquare A hs_log
-    nlinarith only [h₁, h₂, h₃]
+      ∑ up ∈ pairIdx, (#(pairedCols (hasFullCol A s) p up.sec up.row₁ up.row₂) - 1) ≤
+        A.activeSquare / (2 * s) :=
+    sum_card_pairedCols_sub_one_le_div (hasFullCol A s) hs
+      (mul_sum_hasFullCol_le_activeSquare A hs_log)
   -- Step 3: Nonempty odd-one sums.
   set oddIdx : Finset (Fin m) :=
     univ.filter fun r : Fin m => (oddCols (hasFullCol A s) p r).Nonempty
@@ -284,9 +277,8 @@ theorem exists_circuit_matrix_le_bound (G : Type*) [AddCommMonoid G]
         have hne := (mem_filter.mp hr').2
         refine Or.inr (Or.inr (Or.inl ?_))
         rw [Set.mem_iUnion₂]
-        exact ⟨(r.1 / p, (min r r', max r r')),
-          mem_filter.mpr ⟨mem_product.mpr ⟨mem_range.mpr (div_lt_ceilDiv r.isLt hp), mem_univ _⟩,
-            hne⟩, rfl⟩
+        exact ⟨⟨r.val / p, min r r', max r r'⟩,
+          mem_filter.mpr ⟨mem_sectionPeerFinset.mpr (div_lt_ceilDiv r.isLt hp), hne⟩, rfl⟩
       · split_ifs at hkodd with hne
         · rw [mem_singleton.mp hkodd]
           refine Or.inr (Or.inr (Or.inr ?_))

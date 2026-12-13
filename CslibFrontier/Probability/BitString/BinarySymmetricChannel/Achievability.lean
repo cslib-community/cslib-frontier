@@ -13,11 +13,13 @@ public import Mathlib.Order.Filter.AtTopBot.Defs
 import CslibFrontier.Foundations.Combinatorics.BinomialTail
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Order.Filter.AtTopBot.Archimedean
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
@@ -97,7 +99,7 @@ private noncomputable def ballBound [Fintype M] [DecidableEq M] (p : I) (r : ℕ
 /-- The probability of an event under the noise of `BSC_p` is nonnegative. -/
 private theorem bernoulliAverage_ite_nonneg (p : I) (P : (ι → Bool) → Prop) [DecidablePred P] :
     0 ≤ bernoulliAverage p (fun e => if P e then (1 : ℝ) else 0) := by
-  simpa only [bernoulliAverage_const] using bernoulliAverage_mono p.2.1 p.2.2
+  simpa only [bernoulliAverage_const] using bernoulliAverage_mono p.property.1 p.property.2
     (f := fun _ => 0) (g := fun e => if P e then (1 : ℝ) else 0)
     fun e => by split_ifs <;> norm_num
 
@@ -115,7 +117,7 @@ private theorem decodingError_le_ballBound {E : M → ι → Bool} {D : (ι → 
     decodingError p E D m ≤ ballBound p r E m := by
   rw [decodingError_eq_bernoulliAverage, ballBound, ← bernoulliAverage_sum,
     ← bernoulliAverage_add]
-  refine bernoulliAverage_mono p.2.1 p.2.2 fun e => ?_
+  refine bernoulliAverage_mono p.property.1 p.property.2 fun e => ?_
   have hnn : 0 ≤ ∑ m' ∈ univ.erase m,
       (if hammingDist (E m') (E m + e) ≤ r then (1 : ℝ) else 0) :=
     sum_nonneg fun _ _ => by split_ifs <;> norm_num
@@ -259,22 +261,17 @@ theorem exists_code_decodingError_le (p : I) (r K : ℕ) :
       ((Fintype.card ι).choose j : ℝ) * p ^ j * (1 - p) ^ (Fintype.card ι - j) +
     (2 * K - 1 : ℕ) * (∑ j ∈ range (r + 1), ((Fintype.card ι).choose j : ℝ)) /
       2 ^ Fintype.card ι with hβ
-  have hp0 : (0 : ℝ) ≤ p := p.2.1
-  have hp1 : (0 : ℝ) ≤ 1 - p := sub_nonneg.mpr p.2.2
+  have hp0 : (0 : ℝ) ≤ p := p.property.1
+  have hp1 : (0 : ℝ) ≤ 1 - p := sub_nonneg.mpr p.property.2
   have hβ0 : 0 ≤ β := add_nonneg (sum_nonneg fun j _ => by positivity) (by positivity)
   -- Markov: at most `K` messages have union bound above `2 β`
   set B : Finset (Fin (2 * K)) := {m | 2 * β < ballBound p r E m} with hB
   have hBK : #B ≤ K := by
-    by_contra hlt
-    rw [not_le] at hlt
-    have h1 : ∑ m ∈ B, 2 * β < ∑ m ∈ B, ballBound p r E m :=
-      sum_lt_sum_of_nonempty (card_pos.mp (by omega)) fun m hm => (mem_filter.mp hm).2
-    have h2 : ∑ m ∈ B, ballBound p r E m ≤ ∑ m, ballBound p r E m :=
-      sum_le_sum_of_subset_of_nonneg (subset_univ _) fun m _ _ => ballBound_nonneg p r E m
-    rw [sum_const, nsmul_eq_mul] at h1
-    have h3 : (K + 1 : ℝ) ≤ #B := by exact_mod_cast hlt
-    push_cast at hE
-    nlinarith
+    by_contra! hlt
+    have h1 : (#B : ℝ) * (2 * β) < ∑ m ∈ B, ballBound p r E m :=
+      card_mul_lt_sum (card_pos.mp (by omega)) fun m hm => (mem_filter.mp hm).2
+    have h2 := sum_le_sum_of_subset_of_nonneg (subset_univ B) fun m _ _ => ballBound_nonneg p r E m
+    cast_nlinarith only [hlt, hE, h1, h2, hβ0]
   set G : Finset (Fin (2 * K)) := {m | ballBound p r E m ≤ 2 * β} with hG
   have hGK : K ≤ #G := by
     have := card_filter_add_card_filter_not (s := univ) (fun m : Fin (2 * K) =>
@@ -325,18 +322,20 @@ private theorem sum_filter_lt_choose_mul_pow_le {n r : ℕ} (p : I) {ρ : ℝ} (
     (hr : ρ * n < r + 1) :
     ∑ k ∈ range (n + 1) with r < k, (n.choose k : ℝ) * p ^ k * (1 - p) ^ (n - k) ≤
       Real.exp (-(2 * (ρ - p) ^ 2 * n)) := by
-  have hp0 : (0 : ℝ) ≤ p := p.2.1
-  have hp1 : (0 : ℝ) ≤ 1 - p := sub_nonneg.mpr p.2.2
+  have hp0 : (0 : ℝ) ≤ p := p.property.1
+  have hp1 : (0 : ℝ) ≤ 1 - p := sub_nonneg.mpr p.property.2
   have h0 : 0 ≤ (ρ - p) * n := mul_nonneg (by linarith) n.cast_nonneg
-  refine (sum_le_sum_of_subset_of_nonneg (fun k hk => ?_) fun k _ _ => by positivity).trans
-    ((sum_filter_le_sub_choose_mul_pow_le n p.2.1 p.2.2 h0).trans_eq ?_)
-  · obtain ⟨hk, hrk⟩ := mem_filter.mp hk
-    refine mem_filter.mpr ⟨hk, ?_⟩
-    have : (r + 1 : ℝ) ≤ k := by exact_mod_cast hrk
-    linarith
-  · rcases eq_or_ne (n : ℝ) 0 with hn | hn
-    · rw [hn, mul_zero, mul_zero, zero_pow two_ne_zero, mul_zero, zero_div, neg_zero]
-    · congr 1
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp only [Nat.cast_zero, mul_zero, neg_zero, Real.exp_zero]
+    exact (sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ =>
+      by positivity).trans_eq (sum_choose_mul_pow_eq_one 0 p)
+  · refine (sum_le_sum_of_subset_of_nonneg (fun k hk => ?_) fun k _ _ => by positivity).trans
+      ((sum_filter_le_sub_choose_mul_pow_le n hn p.property.1 p.property.2 h0).trans_eq ?_)
+    · obtain ⟨hk, hrk⟩ := mem_filter.mp hk
+      refine mem_filter.mpr ⟨hk, ?_⟩
+      cast_linarith only [hrk, hr]
+    · have hn_ne : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hn.ne'
+      congr 1
       field_simp
 
 open Filter Topology in
@@ -352,7 +351,7 @@ theorem exists_pos_forall_exists_code_decodingError_le_exp (p : I) (hp : (p : �
     ∃ δ > 0, ∀ n : ℕ, ∃ E : Fin (2 ^ ⌈R * n⌉₊) → BitString n, ∀ D, IsNearestDecoder E D →
       ∀ k, decodingError p E D k ≤ 10 * Real.exp (-(δ * n)) := by
   have hL : 0 < Real.log 2 := Real.log_pos one_lt_two
-  have hp0 : (0 : ℝ) ≤ p := p.2.1
+  have hp0 : (0 : ℝ) ≤ p := p.property.1
   -- work with a nonnegative rate
   have hcap : 0 < 1 - Real.binEntropy p / Real.log 2 := by
     rw [sub_pos, div_lt_one hL]
@@ -389,25 +388,14 @@ theorem exists_pos_forall_exists_code_decodingError_le_exp (p : I) (hp : (p : �
     have h2 : (⌈R * n⌉₊ : ℝ) ≤ R' * n + 1 :=
       (Nat.cast_le.2 (Nat.ceil_mono (by nlinarith [le_max_left R 0]))).trans
         (Nat.ceil_lt_add_one (mul_nonneg (le_max_right R 0) hn)).le
-    have h4 : (2 : ℝ) ^ ⌈R * n⌉₊ ≤ 2 * Real.exp (R' * n * Real.log 2) := by
-      rw [← Real.exp_log (by positivity : (0 : ℝ) < 2 ^ ⌈R * n⌉₊), Real.log_pow]
-      calc _ ≤ Real.exp ((R' * n + 1) * Real.log 2) :=
-            Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_right h2 hL.le)
-        _ = _ := by rw [add_mul, one_mul, Real.exp_add, Real.exp_log two_pos, mul_comm]
+    have h4 : (2 : ℝ) ^ ⌈R * n⌉₊ ≤ 2 * Real.exp (R' * n * Real.log 2) := by real_log
     linarith
-  have h2n : (2 : ℝ) ^ n = Real.exp (n * Real.log 2) := by
-    rw [← Real.log_pow, Real.exp_log (by positivity)]
   have hsecond : ((2 * 2 ^ ⌈R * n⌉₊ - 1 : ℕ) : ℝ) *
       (∑ j ∈ range (⌊ρ * n⌋₊ + 1), (n.choose j : ℝ)) / 2 ^ n ≤
         4 * Real.exp (-(((1 - R') * Real.log 2 - Real.binEntropy ρ) * n)) := by
-    rw [div_le_iff₀ (by positivity), h2n]
-    calc _ ≤ 4 * Real.exp (R' * n * Real.log 2) * Real.exp (n * Real.binEntropy ρ) :=
-          mul_le_mul hK hV (sum_nonneg fun _ _ => by positivity) (by positivity)
-      _ = 4 * Real.exp (-(((1 - R') * Real.log 2 - Real.binEntropy ρ) * n)) *
-            Real.exp (n * Real.log 2) := by
-          simp only [mul_assoc, ← Real.exp_add]
-          congr 2
-          ring
+    rw [div_le_iff₀ (by positivity)]
+    exact (mul_le_mul hK hV (sum_nonneg fun _ _ => by positivity) (by positivity)).trans_eq
+      (by real_log)
   have hd1 : Real.exp (-(2 * (ρ - p) ^ 2 * n)) ≤ Real.exp (-(min (2 * (ρ - p) ^ 2)
       ((1 - R') * Real.log 2 - Real.binEntropy ρ) * n)) :=
     Real.exp_le_exp.mpr (neg_le_neg (mul_le_mul_of_nonneg_right (min_le_left _ _) hn))

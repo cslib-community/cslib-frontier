@@ -11,11 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Query.Submodular.ValueQuery
 public import CslibFrontier.Algorithms.Lean.Submodular.Queyranne
 public import Cslib.Algorithms.Lean.Query.Bounds
--- Reads private `eraseBlock` and block-partition helpers (`nodup_of_pairwise_disjoint_nonempty`,
--- `mergeBlocks_nonempty_disjoint`, `length_mergeBlocks`, `mem_eraseBlock_iff`, `length_eraseBlock`,
--- `nodup_fst_eraseBlock`) from `Algorithms.Lean.Submodular.Queyranne`.
-import all CslibFrontier.Algorithms.Lean.Submodular.Queyranne
 import CslibFrontier.Foundations.Data.List.EraseDups
+import CslibFrontier.Foundations.Data.List.PairwiseDisjoint
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -242,10 +239,10 @@ private theorem countQueries_queyranneRecM_eq
     simp [queyranneRecM]
   | steps + 1, blocks, hne, hdisj, hlen => by
     rcases blocks with _ | ⟨b₀, _ | ⟨b₁, bs⟩⟩ <;> simp at hlen
-    have hnd := nodup_of_pairwise_disjoint_nonempty hne hdisj
+    have hnd := hdisj.nodup_of_notMem_bot fun h => (hne ∅ h).ne_empty rfl
     have hsearch := eval_qSearchM_mem oracle hnd
     set sr := (qSearchM ValueQuery.ask b₀ b₁ bs).eval oracle
-    have hmerge := mergeBlocks_nonempty_disjoint hne hdisj hsearch.1 hsearch.2.1 hsearch.2.2
+    have hmerge := mergeBlocks_nonempty_disjoint hne hdisj hsearch.1 hsearch.2.1
     have hlen' : (mergeBlocks sr.fst sr.snd (b₀ :: b₁ :: bs)).length = steps + 2 := by
       have hm := length_mergeBlocks hsearch.1 hsearch.2.1 hsearch.2.2
       simp only [List.length_cons] at hm
@@ -269,7 +266,7 @@ theorem countQueries_queyranneQuery_eq
   have hne : ∀ b ∈ vs.eraseDups.map ({·} : V → Finset V), b.Nonempty :=
     List.forall_mem_map.mpr fun v _ => Finset.singleton_nonempty v
   have hdisj : (vs.eraseDups.map ({·} : V → Finset V)).Pairwise Disjoint :=
-    List.pairwise_map.mpr ((List.nodup_eraseDups vs).imp Finset.disjoint_singleton.mpr)
+    List.pairwise_map.mpr ((List.nodup_eraseDups (l := vs)).imp Finset.disjoint_singleton.mpr)
   have hm : vs.toFinset.card = (vs.eraseDups.length - 2) + 2 := by omega
   rw [hm]
   exact countQueries_queyranneRecM_eq oracle (vs.eraseDups.length - 2) _ hne hdisj

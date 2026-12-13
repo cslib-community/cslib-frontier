@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.MachineLearning.PACLearning.Compression.Basic
 public import Mathlib.Analysis.Real.Sqrt
-import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import CslibFrontier.MachineLearning.PACLearning.UniformConvergence
 import CslibFrontier.Probability.Chernoff
 import CslibFrontier.Probability.PMF.Event
@@ -263,8 +262,7 @@ theorem measure_pi_bernstein_single_le (D : Measure (α × β)) [IsProbabilityMe
   have hδ0 : 0 ≤ δ := Real.sqrt_nonneg _
   have hcount (S : LabeledSample α β n) :
       (empiricalMiscount h S : ℝ) = ∑ i : Fin n, score i (f (S i)) := by
-    simp only [empiricalMiscount, score, f, Finset.card_filter, Nat.cast_sum, Nat.cast_ite,
-      Nat.cast_one, Nat.cast_zero, decide_eq_true_eq]
+    simp only [empiricalMiscount, score, f, ← Finset.sum_boole, decide_eq_true_eq]
   have hnR : (0 : ℝ) < n := Nat.cast_pos.2 hn
   have hsub : {S : LabeledSample α β n |
         (empiricalMiscount h S : ℝ) / n + c +
@@ -327,9 +325,7 @@ private theorem measurable_heldOutMiscount {m : ℕ} (J : Finset (Fin m))
     Measurable fun S : LabeledSample α β m => (heldOutMiscount J (g S) S : ℝ) := by
   have heq : (fun S : LabeledSample α β m => (heldOutMiscount J (g S) S : ℝ)) =
       fun S => ∑ i ∈ Jᶜ, if g S (S i).1 ≠ (S i).2 then (1 : ℝ) else 0 := by
-    funext S
-    simp only [heldOutMiscount, Finset.card_filter, Nat.cast_sum, Nat.cast_ite, Nat.cast_one,
-      Nat.cast_zero]
+    simp only [heldOutMiscount, ← Finset.sum_boole]
   rw [heq]
   refine Finset.measurable_sum _ fun i _ => ?_
   have hset : MeasurableSet {S : LabeledSample α β m | g S (S i).1 ≠ (S i).2} :=
@@ -400,8 +396,8 @@ private theorem measure_pi_holdout_of_pred (D : Measure (α × β)) [IsProbabili
         simpa only [Function.comp_apply, Equiv.apply_symm_apply] using this
       · intro j hj
         simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj
-        refine ⟨(eqv j).1, Finset.mem_filter.2 ⟨Finset.mem_compl.2 (eqv j).2, ?_⟩, ?_⟩
-        · simpa only [e, MeasurableEquiv.piEquivPiSubtypeProd_symm_apply, (eqv j).2,
+        refine ⟨(eqv j).val, Finset.mem_filter.2 ⟨Finset.mem_compl.2 (eqv j).property, ?_⟩, ?_⟩
+        · simpa only [e, MeasurableEquiv.piEquivPiSubtypeProd_symm_apply, (eqv j).property,
             dite_false, Subtype.coe_eta] using hj
         · exact eqv.symm_apply_apply j
     let reidx : ((i : {i // i ∉ J}) → α × β) ≃ᵐ LabeledSample α β (m - J.card) :=
@@ -458,7 +454,7 @@ private theorem measure_pi_union_compression_le (D : Measure (α × β))
       ⋃ ι, B ι := by
     intro S hS
     let j : Fin (k + 1) := ⟨(κ.compress S).length, Nat.lt_succ_of_le (κ.length_compress_le S)⟩
-    let r : Fin j → Fin m := fun t => (κ.compress S)[t.1]
+    let r : Fin j → Fin m := fun t => (κ.compress S)[t.val]
     refine Set.mem_iUnion.2 ⟨⟨j, r⟩, ?_⟩
     have hlist : List.ofFn (S ∘ r) = (κ.compress S).map S :=
       List.ext_getElem (by simp [j]) fun t _ _ => by simp [r]
@@ -467,30 +463,20 @@ private theorem measure_pi_union_compression_le (D : Measure (α × β))
       simp only [J, GeneralCompressionScheme.keptSet, Finset.mem_image, Finset.mem_univ, true_and,
         List.mem_toFinset, List.mem_iff_getElem]
       constructor
-      · rintro ⟨t, rfl⟩; exact ⟨t.1, t.2, rfl⟩
+      · rintro ⟨t, rfl⟩; exact ⟨t.val, t.isLt, rfl⟩
       · rintro ⟨t, ht, rfl⟩; exact ⟨⟨t, ht⟩, rfl⟩
     change P (heldOutError (J ⟨j, r⟩) (g ⟨j, r⟩ S) S) (error D (g ⟨j, r⟩ S)).toReal
     have hg_eq : g ⟨j, r⟩ S = κ.learner S := by
       simp only [g, GeneralCompressionScheme.learner, hlist]
     rw [hset_eq, hg_eq]
     exact hS
-  have hcard : Fintype.card (Σ j : Fin (k + 1), Fin j → Fin m) ≤ (m + 1) ^ k := by
-    simp only [Fintype.card_sigma, Fintype.card_fun, Fintype.card_fin]
-    rw [Fin.sum_univ_eq_sum_range (fun j => m ^ j)]
-    exact Cslib.sum_range_pow_le_add_one_pow m k
-  calc μ {S | P (heldOutError (κ.keptSet S) (κ.learner S) S) (error D (κ.learner S)).toReal}
-      ≤ μ (⋃ ι, B ι) := measure_mono hsub
-    _ ≤ ∑ ι, μ (B ι) := measure_iUnion_fintype_le μ B
-    _ ≤ ∑ _ι : Σ j : Fin (k + 1), Fin j → Fin m, bound := Finset.sum_le_sum fun ι _ => hstep ι
-    _ = Fintype.card (Σ j : Fin (k + 1), Fin j → Fin m) * bound := by
-        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-    _ ≤ ((m + 1) ^ k : ℕ) * bound := by gcongr
+  exact (measure_mono hsub).trans (SampleCompressionScheme.measure_iUnion_indexLists_le μ B hstep)
 
 private theorem card_image_le_k {k m : ℕ} (ι : Σ j : Fin (k + 1), Fin j → Fin m) :
     (Finset.univ.image ι.2).card ≤ k :=
   (Finset.card_image_le).trans (by
     rw [Finset.card_univ, Fintype.card_fin]
-    exact Nat.lt_succ_iff.1 ι.1.2)
+    exact Nat.lt_succ_iff.1 ι.1.isLt)
 
 omit [MeasurableSpace α] [MeasurableSpace β] [DecidableEq β] in
 private theorem dependsOn_ofFn {m j : ℕ} (ρ : List (α × β) → α → β) (r : Fin j → Fin m) :
@@ -552,7 +538,7 @@ private theorem pow_add_one_mul_exp_neg_le (m k : ℕ) {a δ : ℝ} (ha : 0 < a)
     rw [← ENNReal.ofReal_natCast]; push_cast; rfl
   rw [hcast, ← ENNReal.ofReal_mul (by positivity)]
   refine ENNReal.ofReal_le_ofReal (le_of_eq ?_)
-  rw [neg_add, Real.exp_add, Real.exp_neg, Real.exp_neg, Real.exp_nat_mul,
+  rw [neg_add, Real.exp_add, Real.exp_neg, Real.exp_neg, Real.exp_natCast_mul,
     Real.exp_log (by positivity : (0 : ℝ) < (m : ℝ) + 1), Real.exp_log (div_pos ha hδ)]
   have hmp : (m : ℝ) + 1 ≠ 0 := by positivity
   field_simp

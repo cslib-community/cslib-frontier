@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Separator
 public import Mathlib.Combinatorics.SimpleGraph.Bipartite
 public import Mathlib.Data.Finset.Card
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
 import Mathlib.Combinatorics.SimpleGraph.Coloring.Constructions
 import Mathlib.Combinatorics.SimpleGraph.Walk.Maps
 import Mathlib.Combinatorics.SimpleGraph.Walk.Operations
@@ -86,6 +87,8 @@ public section
 
 namespace SimpleGraph
 
+open Cslib.ForMathlib.SimpleGraph (IsSeparator)
+
 variable {V : Type*} (G : SimpleGraph V)
 
 /-- `S` is an *odd cycle transversal* of `G`: the subgraph induced on the complement of `S` is
@@ -110,7 +113,7 @@ theorem isOddCycleTransversal_iff_exists_bool :
   classical
   exact ⟨fun ⟨c, hc⟩ => ⟨fun v => if h : v ∈ S then false else c ⟨v, h⟩,
     fun u v huv hu hv => by simpa [hu, hv] using hc (u := ⟨u, hu⟩) (v := ⟨v, hv⟩) huv⟩,
-    fun ⟨c, hc⟩ => ⟨fun v => c v, fun u v huv => hc huv u.2 v.2⟩⟩
+    fun ⟨c, hc⟩ => ⟨fun v => c v, fun u v huv => hc huv u.property v.property⟩⟩
 
 /-- `S` is an odd cycle transversal exactly when every closed walk of odd length visits `S`. -/
 theorem isOddCycleTransversal_iff_forall_odd_walk :
@@ -120,17 +123,15 @@ theorem isOddCycleTransversal_iff_forall_odd_walk :
   · rintro ⟨C⟩ u p hodd
     by_contra! hp
     let c : (G.induce Sᶜ).Coloring Bool := recolorOfEquiv _ finTwoEquiv C
-    have hlen : (p.induce Sᶜ hp).length = p.length :=
-      (Walk.length_map _ _).symm.trans (congrArg Walk.length (Walk.map_induce p hp))
-    exact iff_not_self ((c.odd_length_iff_not_congr (p.induce Sᶜ hp)).mp (hlen ▸ hodd)).symm
+    have hodd' : Odd (p.induce Sᶜ hp).length := by simpa only [Walk.length_induce] using hodd
+    exact iff_not_self ((c.odd_length_iff_not_congr (p.induce Sᶜ hp)).mp hodd').symm
   · intro h
     rw [IsOddCycleTransversal, isBipartite_iff_forall_walk_even_length]
     intro u p
     by_contra hp
     obtain ⟨_, hx, hxS⟩ := h _ (p.map (Embedding.induce Sᶜ).toHom)
       ((Walk.length_map _ p).symm ▸ Nat.not_even_iff_odd.mp hp)
-    obtain ⟨y, -, rfl⟩ := List.mem_map.mp ((Walk.support_map _ p) ▸ hx)
-    exact y.2 hxS
+    exact p.mem_of_mem_support_map_induce hx hxS
 
 theorem IsOddCycleTransversal.mono (h : G.IsOddCycleTransversal S) (hST : S ⊆ T) :
     G.IsOddCycleTransversal T := by
@@ -184,7 +185,7 @@ theorem isSeparator_of_proper {W : Set V} {c₀ c σ : V → Bool}
     (hc₀ : ∀ ⦃u v⦄, G.Adj u v → u ∉ W → v ∉ W → c₀ u ≠ c₀ v)
     (hc : ∀ ⦃u v⦄, G.Adj u v → u ∉ S → v ∉ S → c u ≠ c v)
     (hσ : ∀ w ∈ W, w ∉ S → σ w = c w) :
-    G.IsSeparator (keepTerminals G W (S ∩ W) σ c₀) (flipTerminals G W (S ∩ W) σ c₀) (W ∪ S) := by
+    IsSeparator G (keepTerminals G W (S ∩ W) σ c₀) (flipTerminals G W (S ∩ W) σ c₀) (W ∪ S) := by
   refine isSeparator_of_forall_adj (fun v => c v == c₀ v) (fun u v huv hu hv => ?_) ?_ ?_
   · simp only [Set.mem_union, not_or] at hu hv
     rw [Bool.eq_not_iff.mpr (hc huv hu.2 hv.2), Bool.eq_not_iff.mpr (hc₀ huv hu.1 hv.1)]
@@ -241,7 +242,7 @@ theorem proper_of_side {W D X : Set V} {c₀ σ side c : V → Bool}
 /-- The canonical side labelling of a separator: reachability from the keep terminals in
 `G - (W ∪ X)`. -/
 private theorem exists_side_of_isSeparator {W D X : Set V} {σ c₀ : V → Bool}
-    (hX : G.IsSeparator (keepTerminals G W D σ c₀) (flipTerminals G W D σ c₀) (W ∪ X)) :
+    (hX : IsSeparator G (keepTerminals G W D σ c₀) (flipTerminals G W D σ c₀) (W ∪ X)) :
     ∃ side : V → Bool,
       (∀ ⦃u v⦄, G.Adj u v → u ∉ W → v ∉ W → u ∉ X → v ∉ X → side u = side v) ∧
       (∀ v ∈ keepTerminals G W D σ c₀, v ∉ X → side v = true) ∧
@@ -268,7 +269,7 @@ theorem _root_.SimpleGraph.exists_isOddCycleTransversal_card_le_iff {W : Finset 
     (∃ S : Finset V, G.IsOddCycleTransversal S ∧ S.card ≤ k) ↔
       ∃ (D X : Finset V) (σ : V → Bool), D ⊆ W ∧ Disjoint X W ∧
         (∀ ⦃u v⦄, G.Adj u v → u ∈ W → v ∈ W → u ∉ D → v ∉ D → σ u ≠ σ v) ∧
-        G.IsSeparator (keepTerminals G W D σ c₀) (flipTerminals G W D σ c₀) (↑W ∪ ↑X) ∧
+        IsSeparator G (keepTerminals G W D σ c₀) (flipTerminals G W D σ c₀) (↑W ∪ ↑X) ∧
         D.card + X.card ≤ k := by
   classical
   constructor

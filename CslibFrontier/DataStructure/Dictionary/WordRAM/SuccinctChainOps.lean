@@ -7,8 +7,7 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSearch
-import CslibFrontier.Tactic.Realize
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctMicroChain
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
@@ -21,8 +20,8 @@ dictionary operations (`insertBodyProg`, `deletePrepProg`, `deleteFinishProg`):
 * `AllChainsValid`: global doubly-linked chain invariant across all `(b, m)` pairs;
 * `prependIfIndexedProg` and `unlinkIfIndexedProg`: conditional micro-chain updates when a logical
   slot index `j` is in the indexed prefix `j < effBucketCap n_max`;
-* `readTotalSlotsProg`: `O(1)` reader for `totalSlots` (`readBucketCountProg` for `bCount` lives in
-  `SuccinctProg.lean`);
+* `readTotalSlotsProg`: `O(1)` reader for `totalSlots` (`gmReadBucketCountProg` for `bCount` lives
+  in `SuccinctGmOps.lean`);
 * `copyLastPayloadProg`: `O(1)` payload copy from the last logical slot of bucket `b` to `phys_del`.
 
 ## Main definitions
@@ -194,13 +193,13 @@ theorem lmUnlinkProg_allChainsValid {U V w n_max h_space base b m j_del : ℕ}
           (fun x hx => ?_) (fun x hx => ?_)
         · rw [hprev b' hb' x (hchain.lt_cap_of_mem hx), ite_eq_left rfl]
           split_ifs with hn_pos
-          · have hn_mem := ((hvalid.1 b' hb' m hm).2.next_sub_one_mem hmem hn_pos).1
+          · have hn_mem := ((hvalid.1 b' hb' m hm).aux.next_sub_one_mem hmem hn_pos).1
             rw [Function.update_of_ne (fun heq : x = _ =>
               hm_ne (hvalid.2 b' hb' m' hm' m hm x hx (heq ▸ hn_mem)))]
           · rfl
         · rw [hnext b' hb' x (hchain.lt_cap_of_mem hx), ite_eq_left rfl]
           split_ifs with hp_pos
-          · rcases (hvalid.1 b' hb' m hm).2.prev_sub_one_mem hmem hp_pos with hp0 | hp_mem
+          · rcases (hvalid.1 b' hb' m hm).aux.prev_sub_one_mem hmem hp_pos with hp0 | hp_mem
             · omega
             · rw [Function.update_of_ne (fun heq : x = _ =>
                 hm_ne (hvalid.2 b' hb' m' hm' m hm x hx (heq ▸ hp_mem)))]
@@ -228,19 +227,20 @@ theorem lmUnlinkProg_allChainsValid {U V w n_max h_space base b m j_del : ℕ}
 
 /-! ## Section 2: `prependIfIndexedProg`, `unlinkIfIndexedProg`, and bucket readers -/
 
-/-- Parameter-free `Memory.Prog` operation prepending `j_new = d.2` to micro-bucket chain
-`(b, m) = (d.1.2.1.2, d.1.2.2)` at `base = d.1.2.1.1` when
-`j_new < min n_max (effBucketCap n_max)`. -/
+/-- Parameter-free `Memory.Prog` operation prepending `j_new` to micro-bucket chain `(b, m)` at
+`base` when `j_new < min n_max (effBucketCap n_max)`. -/
 @[expose]
-def prependIfIndexedGenProg (d : (DictParams × ((ℕ × ℕ) × ℕ)) × ℕ) : Memory.Prog Unit := do
-  let cap ← pure (dpMinCap d.1.1)
-  if d.2 < cap then
-    lmPrependGenProg (d.1.1, (d.1.2, d.2))
-  else
-    pure ()
+def prependIfIndexedGenProg : (DictParams × ((ℕ × ℕ) × ℕ)) × ℕ → Memory.Prog Unit
+  | ((dp, arg), j_new) => do
+    let cap ← pure (dpMinCap dp)
+    if j_new < cap then
+      lmPrependGenProg (dp, (arg, j_new))
+    else
+      pure ()
 
 /-- `Memory.Prog` operation prepending `j_new = d.2` to micro-bucket chain
-`(b, m) = (d.1.1.2, d.1.2)` at `base = d.1.1.1` when `j_new < min n_max (effBucketCap n_max)`. -/
+`(b, m) = (lmEntryBucket d, lmEntryIdx d)` at `base = lmEntryBase d` when
+`j_new < min n_max (effBucketCap n_max)`. -/
 @[expose]
 def prependIfIndexedProg (U V w n_max h_space : ℕ) (d : ((ℕ × ℕ) × ℕ) × ℕ) : Memory.Prog Unit :=
   prependIfIndexedGenProg ((mkDictParams U V w n_max h_space, d.1), d.2)
@@ -261,27 +261,26 @@ theorem memoryCost_prependIfIndexedProg_le (U V w n_max h_space : ℕ)
 @[expose]
 def PrependIfIndexedPre (U V w₀ n_max h_space w : ℕ)
     (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) : Prop :=
-  DictEnvGen w (mkDictParams U V w₀ n_max h_space) d.1.1.1 ∧
-  d.1.1.2 < numBuckets n_max ∧
-  d.1.2 < numMicroPerBucket n_max ∧
-  lmHead n_max (lmAt d.1.1.1 U V w₀ n_max h_space s.mem) d.1.1.2 d.1.2 ≤ effBucketCap n_max
+  DictEnvGen w (mkDictParams U V w₀ n_max h_space) (lmEntryBase d) ∧
+  lmEntryBucket d < numBuckets n_max ∧
+  lmEntryIdx d < numMicroPerBucket n_max ∧
+  lmHead n_max (lmAt (lmEntryBase d) U V w₀ n_max h_space s.mem)
+    (lmEntryBucket d) (lmEntryIdx d) ≤ effBucketCap n_max
 
 /-- Parameter-free precondition for `prependIfIndexedGenProg`. -/
 @[expose]
-def PrependIfIndexedGenPre (w : ℕ)
-    (d : (DictParams × ((ℕ × ℕ) × ℕ)) × ℕ) (s : Memory.State) : Prop :=
-  DictEnvGen w d.1.1 d.1.2.1.1 ∧
-  d.1.2.1.2 < numBuckets (dpNMax d.1.1) ∧
-  d.1.2.2 < numMicroPerBucket (dpNMax d.1.1) ∧
-  lmHead (dpNMax d.1.1)
-    (lmAt d.1.2.1.1 (dpU d.1.1) (dpV d.1.1) (dpW d.1.1) (dpNMax d.1.1) (dpHSpace d.1.1) s.mem)
-    d.1.2.1.2 d.1.2.2 ≤ effBucketCap (dpNMax d.1.1)
+def PrependIfIndexedGenPre (w : ℕ) :
+    (DictParams × ((ℕ × ℕ) × ℕ)) × ℕ → Memory.State → Prop
+  | ((dp, arg), j_new), s =>
+    DictEnvGen w dp (dictArgBase arg) ∧
+    PrependIfIndexedPre (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) w (arg, j_new) s
 
 @[simp]
 theorem prependIfIndexedGenPre_mk (U V w₀ n_max h_space w : ℕ)
     (d1 : (ℕ × ℕ) × ℕ) (d2 : ℕ) (s : Memory.State) :
     PrependIfIndexedGenPre w ((mkDictParams U V w₀ n_max h_space, d1), d2) s ↔
-      PrependIfIndexedPre U V w₀ n_max h_space w (d1, d2) s := Iff.rfl
+      PrependIfIndexedPre U V w₀ n_max h_space w (d1, d2) s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 theorem realizes_prependIfIndexedGen :
     Realizes .exact prependIfIndexedGenProg
@@ -291,10 +290,10 @@ theorem realizes_prependIfIndexedGen :
       (fun _ _ => 0) := by
   realize [realizes_lmPrependGen]
   (
-    rcases d with ⟨⟨dp, d1⟩, d2⟩
+    rcases d with ⟨⟨dp, ⟨base, b⟩, m⟩, d2⟩
     obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1
     simpDictParamsWith [prependIfIndexedGenPre_mk, PrependIfIndexedPre, prependIfIndexedGenProg_mk,
-      lmPrependGenPre_mk, LMPrependPre, lmPrependGenProg_mk]
+      lmPrependGenPre_mk, lmPrependGenProg_mk]
   )
   · exact ⟨h.1, h.2.1, h.2.2.1, by omega, by omega, h.2.2.2⟩
 
@@ -344,19 +343,20 @@ theorem prependIfIndexedProg_allChainsValid {U V w n_max h_space base b m j_new 
     exact ⟨rfl, fun _ _ => rfl, rfl, rfl, rfl, L, hvalid, fun b' _ m' _ j =>
       ⟨Or.inl, fun h => h.elim id fun h => absurd h.2.2.2 hj_not_cap⟩⟩
 
-/-- Parameter-free `Memory.Prog` operation unlinking `j_del = d.2` from micro-bucket chain
-`(b, m) = (d.1.2.1.2, d.1.2.2)` at `base = d.1.2.1.1` when
-`j_del < min n_max (effBucketCap n_max)`. -/
+/-- Parameter-free `Memory.Prog` operation unlinking `j_del` from micro-bucket chain `(b, m)` at
+`base` when `j_del < min n_max (effBucketCap n_max)`. -/
 @[expose]
-def unlinkIfIndexedGenProg (d : (DictParams × ((ℕ × ℕ) × ℕ)) × ℕ) : Memory.Prog Unit := do
-  let cap ← pure (dpMinCap d.1.1)
-  if d.2 < cap then
-    lmUnlinkGenProg (d.1.1, (d.1.2, d.2))
-  else
-    pure ()
+def unlinkIfIndexedGenProg : (DictParams × ((ℕ × ℕ) × ℕ)) × ℕ → Memory.Prog Unit
+  | ((dp, arg), j_del) => do
+    let cap ← pure (dpMinCap dp)
+    if j_del < cap then
+      lmUnlinkGenProg (dp, (arg, j_del))
+    else
+      pure ()
 
 /-- `Memory.Prog` operation unlinking `j_del = d.2` from micro-bucket chain
-`(b, m) = (d.1.1.2, d.1.2)` at `base = d.1.1.1` when `j_del < min n_max (effBucketCap n_max)`. -/
+`(b, m) = (lmEntryBucket d, lmEntryIdx d)` at `base = lmEntryBase d` when
+`j_del < min n_max (effBucketCap n_max)`. -/
 @[expose]
 def unlinkIfIndexedProg (U V w n_max h_space : ℕ) (d : ((ℕ × ℕ) × ℕ) × ℕ) : Memory.Prog Unit :=
   unlinkIfIndexedGenProg ((mkDictParams U V w n_max h_space, d.1), d.2)
@@ -377,30 +377,29 @@ theorem memoryCost_unlinkIfIndexedProg_le (U V w n_max h_space : ℕ)
 @[expose]
 def UnlinkIfIndexedPre (U V w₀ n_max h_space w : ℕ)
     (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) : Prop :=
-  DictEnvGen w (mkDictParams U V w₀ n_max h_space) d.1.1.1 ∧
-  d.1.1.2 < numBuckets n_max ∧
-  d.1.2 < numMicroPerBucket n_max ∧
+  DictEnvGen w (mkDictParams U V w₀ n_max h_space) (lmEntryBase d) ∧
+  lmEntryBucket d < numBuckets n_max ∧
+  lmEntryIdx d < numMicroPerBucket n_max ∧
   (d.2 < effBucketCap n_max →
-    lmPrev n_max (lmAt d.1.1.1 U V w₀ n_max h_space s.mem) d.1.1.2 d.2 ≤ effBucketCap n_max ∧
-    lmNext n_max (lmAt d.1.1.1 U V w₀ n_max h_space s.mem) d.1.1.2 d.2 ≤ effBucketCap n_max)
+    lmPrev n_max (lmAt (lmEntryBase d) U V w₀ n_max h_space s.mem) (lmEntryBucket d) d.2 ≤
+      effBucketCap n_max ∧
+    lmNext n_max (lmAt (lmEntryBase d) U V w₀ n_max h_space s.mem) (lmEntryBucket d) d.2 ≤
+      effBucketCap n_max)
 
 /-- Parameter-free precondition for `unlinkIfIndexedGenProg`. -/
 @[expose]
-def UnlinkIfIndexedGenPre (w : ℕ)
-    (d : (DictParams × ((ℕ × ℕ) × ℕ)) × ℕ) (s : Memory.State) : Prop :=
-  let lm := lmAt d.1.2.1.1 (dpU d.1.1) (dpV d.1.1) (dpW d.1.1) (dpNMax d.1.1) (dpHSpace d.1.1) s.mem
-  DictEnvGen w d.1.1 d.1.2.1.1 ∧
-  d.1.2.1.2 < numBuckets (dpNMax d.1.1) ∧
-  d.1.2.2 < numMicroPerBucket (dpNMax d.1.1) ∧
-  (d.2 < effBucketCap (dpNMax d.1.1) →
-    lmPrev (dpNMax d.1.1) lm d.1.2.1.2 d.2 ≤ effBucketCap (dpNMax d.1.1) ∧
-    lmNext (dpNMax d.1.1) lm d.1.2.1.2 d.2 ≤ effBucketCap (dpNMax d.1.1))
+def UnlinkIfIndexedGenPre (w : ℕ) :
+    (DictParams × ((ℕ × ℕ) × ℕ)) × ℕ → Memory.State → Prop
+  | ((dp, arg), j_del), s =>
+    DictEnvGen w dp (dictArgBase arg) ∧
+    UnlinkIfIndexedPre (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) w (arg, j_del) s
 
 @[simp]
 theorem unlinkIfIndexedGenPre_mk (U V w₀ n_max h_space w : ℕ)
     (d1 : (ℕ × ℕ) × ℕ) (d2 : ℕ) (s : Memory.State) :
     UnlinkIfIndexedGenPre w ((mkDictParams U V w₀ n_max h_space, d1), d2) s ↔
-      UnlinkIfIndexedPre U V w₀ n_max h_space w (d1, d2) s := Iff.rfl
+      UnlinkIfIndexedPre U V w₀ n_max h_space w (d1, d2) s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 theorem realizes_unlinkIfIndexedGen :
     Realizes .exact unlinkIfIndexedGenProg
@@ -410,10 +409,10 @@ theorem realizes_unlinkIfIndexedGen :
       (fun _ _ => 0) := by
   realize [realizes_lmUnlinkGen]
   (
-    rcases d with ⟨⟨dp, d1⟩, d2⟩
+    rcases d with ⟨⟨dp, ⟨base, b⟩, m⟩, d2⟩
     obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1
     simpDictParamsWith [unlinkIfIndexedGenPre_mk, UnlinkIfIndexedPre, unlinkIfIndexedGenProg_mk,
-      lmUnlinkGenPre_mk, LMUnlinkPre, lmUnlinkGenProg_mk]
+      lmUnlinkGenPre_mk, lmUnlinkGenProg_mk]
   )
   · have hj_cap : d2 < effBucketCap n_max := by omega
     exact ⟨h.1, h.2.1, h.2.2.1, hj_cap, (h.2.2.2 hj_cap).1, (h.2.2.2 hj_cap).2⟩
@@ -525,22 +524,26 @@ theorem realizes_readTotalSlotsGen :
     have h1_lt : 1 < globalMetaLen n_max := by wram_omega
     rw [clientState_readGMProg, clientResult_readGMProg s h0_lt,
       clientResult_readGMProg s h1_lt]
-    exact fits_of_le_max_n_one h.1 hw hnU hU
+    exact fits_of_le_max_n_one h.1
       (le_trans (h.2.multi_total_le (Nat.pos_of_ne_zero hc)) (le_max_left _ _))
 
 /-- Parameter-free `Memory.Prog` helper copying `(quotAt, valAt)` from the last logical slot
-`lastSlotOfGenProg (dp, (base, b))` of bucket `b = d.2.1.2` (`base = d.2.1.1`) into
-`phys_del = d.2.2`. -/
+`gmLastSlotOfProg ((dpToGmParams dp, base), b)` of bucket `b = dictWriteIdx d`
+(`base = dictWriteBase d`) into `phys_del = dictWriteVal d`. -/
 @[expose]
 def copyLastPayloadGenProg (d : DictParams × ((ℕ × ℕ) × ℕ)) : Memory.Prog Unit := do
-  let phys_last ← lastSlotOfGenProg (d.1, d.2.1)
-  let q_last ← readQuotGenProg (d.1, (d.2.1.1, phys_last))
-  let v_last ← readValGenProg (d.1, (d.2.1.1, phys_last))
-  writeQuotGenProg (d.1, ((d.2.1.1, d.2.2), q_last))
-  writeValGenProg (d.1, ((d.2.1.1, d.2.2), v_last))
+  let base := dictWriteBase d
+  let b := dictWriteIdx d
+  let phys_del := dictWriteVal d
+  let phys_last ← gmLastSlotOfProg ((dpToGmParams d.1, base), b)
+  let q_last ← readQuotGenProg (d.1, (base, phys_last))
+  let v_last ← readValGenProg (d.1, (base, phys_last))
+  writeQuotGenProg (d.1, ((base, phys_del), q_last))
+  writeValGenProg (d.1, ((base, phys_del), v_last))
 
 /-- `Memory.Prog` helper copying `(quotAt, valAt)` from the last logical slot
-`lastSlotOfProg (base, b)` of bucket `b = d.1.2` (`base = d.1.1`) into `phys_del = d.2`. -/
+`gmLastSlotOfProg` of bucket `b = dictArgIdx d` (`base = dictArgBase d`) into
+`phys_del = d.2`. -/
 @[expose]
 def copyLastPayloadProg (U V w n_max h_space : ℕ) (d : (ℕ × ℕ) × ℕ) : Memory.Prog Unit :=
   copyLastPayloadGenProg (mkDictParams U V w n_max h_space, d)
@@ -553,9 +556,10 @@ theorem copyLastPayloadGenProg_mk (U V w n_max h_space : ℕ) (d : (ℕ × ℕ) 
 theorem memoryCost_copyLastPayloadProg_le (U V w n_max h_space : ℕ)
     (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (copyLastPayloadProg U V w n_max h_space d) s ≤ 20 := by
-  simp only [copyLastPayloadProg, copyLastPayloadGenProg, lastSlotOfGenProg_mk, readQuotGenProg_mk,
-    readValGenProg_mk, writeQuotGenProg_mk, writeValGenProg_mk]
-  have := memoryCost_lastSlotOfProg_le U V w n_max h_space d.1 s
+  simp only [copyLastPayloadProg, copyLastPayloadGenProg, succinct_param_simps,
+    readQuotGenProg_mk, readValGenProg_mk, writeQuotGenProg_mk, writeValGenProg_mk]
+  have := memoryCost_gmLastSlotOfProg_le
+    ((mkGmParams w n_max (offGM U V w n_max h_space), d.1.1), d.1.2) s
   prog_cost [memoryCost_readQuotProg, memoryCost_readValProg,
     memoryCost_writeQuotProg, memoryCost_writeValProg]
 
@@ -563,28 +567,25 @@ theorem memoryCost_copyLastPayloadProg_le (U V w n_max h_space : ℕ)
 @[expose]
 def CopyLastPayloadPre (U V w₀ n_max h_space w : ℕ)
     (d : (ℕ × ℕ) × ℕ) (s : Memory.State) : Prop :=
-  DictEnvGen w (mkDictParams U V w₀ n_max h_space) d.1.1 ∧
-  SlotStoreInv n_max (gmAt d.1.1 U V w₀ n_max h_space s.mem) ∧
-  d.1.2 < numBuckets n_max ∧
-  1 ≤ bCount n_max (gmAt d.1.1 U V w₀ n_max h_space s.mem) d.1.2 ∧
+  DictEnvGen w (mkDictParams U V w₀ n_max h_space) (dictArgBase d) ∧
+  SlotStoreInv n_max (gmAt (dictArgBase d) U V w₀ n_max h_space s.mem) ∧
+  dictArgIdx d < numBuckets n_max ∧
+  1 ≤ bCount n_max (gmAt (dictArgBase d) U V w₀ n_max h_space s.mem) (dictArgIdx d) ∧
   d.2 < n_max
 
 /-- Parameter-free precondition for `copyLastPayloadGenProg`. -/
 @[expose]
 def CopyLastPayloadGenPre (w : ℕ)
     (d : DictParams × ((ℕ × ℕ) × ℕ)) (s : Memory.State) : Prop :=
-  let gm := gmAt d.2.1.1 (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem
-  DictEnvGen w d.1 d.2.1.1 ∧
-  SlotStoreInv (dpNMax d.1) gm ∧
-  d.2.1.2 < numBuckets (dpNMax d.1) ∧
-  1 ≤ bCount (dpNMax d.1) gm d.2.1.2 ∧
-  d.2.2 < dpNMax d.1
+  DictEnvGen w d.1 (dictWriteBase d) ∧
+  CopyLastPayloadPre (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) w d.2 s
 
 @[simp]
 theorem copyLastPayloadGenPre_mk (U V w₀ n_max h_space w : ℕ)
     (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
     CopyLastPayloadGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
-      CopyLastPayloadPre U V w₀ n_max h_space w d s := Iff.rfl
+      CopyLastPayloadPre U V w₀ n_max h_space w d s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 theorem realizes_copyLastPayloadGen :
     Realizes .exact copyLastPayloadGenProg
@@ -592,14 +593,16 @@ theorem realizes_copyLastPayloadGen :
       (WordEncoding.encode (α := Unit))
       CopyLastPayloadGenPre
       (fun _ _ => 0) := by
-  realizeDictWith [copyLastPayloadGenPre_mk, CopyLastPayloadPre,
-    lastSlotOfGenPre_mk, lastSlotOfGenProg_mk] using
-    [realizes_lastSlotOfGen, realizes_readQuotGen, realizes_readValGen, realizes_writeQuotGen,
-      realizes_writeValGen]
-  · exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩
+  realizeDictWith [copyLastPayloadGenPre_mk, CopyLastPayloadPre] using
+    [realizesBounded_gmLastSlotOf.toRealizes, realizes_readQuotGen, realizes_readValGen,
+      realizes_writeQuotGen, realizes_writeValGen]
+  · exact h.1.toGmEnv
+  · exact h.2.1
+  · exact h.2.2.1
+  · exact h.2.2.2.1
   · exact h.1
-  · rw [clientResult_lastSlotOfProg d.1 s h.2.1 h.2.2.1 h.2.2.2.1]
-    exact (slotOf_lt_and_injective h.2.1).1 d.1.2 h.2.2.1 _ (by have := h.2.2.2.1; omega)
+  · rw [clientResult_gmLastSlotOfProg s h.2.1 h.2.2.1 h.2.2.2.1]
+    exact (slotOf_lt_and_injective h.2.1).1 d.1.2 h.2.2.1 _ (Nat.sub_lt h.2.2.2.1 Nat.one_pos)
   · exact h.2.2.2.2
 
 /-- Pure state effect of `copyLastPayloadProg`. -/
@@ -638,10 +641,10 @@ theorem copyLastPayloadProg_effect {U V w n_max h_space base b phys_del : ℕ}
   have hs' : s' = (Memory.spec 0).clientState s₁
       (writeValProg U V w n_max h_space ((base, phys_del), v_last)) := by
     simp only [s', s₁, q_last, v_last, phys_last, gm, copyLastPayloadProg, copyLastPayloadGenProg,
-      lastSlotOfGenProg_mk, readQuotGenProg_mk, readValGenProg_mk, writeQuotGenProg_mk,
+      succinct_param_simps, readQuotGenProg_mk, readValGenProg_mk, writeQuotGenProg_mk,
       writeValGenProg_mk]
-    rw [StateTransitionSpec.clientState_bind, clientState_lastSlotOfProg,
-      clientResult_lastSlotOfProg (base, b) s hinv hb hbc,
+    rw [StateTransitionSpec.clientState_bind, clientState_gmLastSlotOfProg,
+      clientResult_gmLastSlotOfProg s hinv hb hbc, gmSliceAt_dict_eq,
       StateTransitionSpec.clientState_bind, clientState_readQuotProg,
       clientResult_readQuotProg s hphys_last,
       StateTransitionSpec.clientState_bind, clientState_readValProg,

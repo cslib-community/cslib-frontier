@@ -115,7 +115,7 @@ private lemma lt_maxMinEval_iff (E : MoulinScheme ι a b) (x : ι → Set.Icc a 
   refine ⟨fun hy => ?_, fun hy => ?_⟩
   · rw [maxMinEval, Finset.lt_fold_max] at hy
     rcases hy with hy_a | ⟨S, _, hS⟩
-    · linarith [y.2.1]
+    · linarith [y.property.1]
     · refine (lt_of_lt_of_le hS (min_le_left _ _)).trans_le (E.antitone fun i hi => ?_)
       rw [Finset.mem_compl]
       intro hiS
@@ -141,12 +141,10 @@ theorem eval_eq_maxMinEval (E : MoulinScheme ι a b) (x : ι → Set.Icc a b) :
 /-- A `MoulinScheme` always evaluates within the convex hull of the reported peaks. -/
 theorem eval_mem_peaks_bounds [Nonempty ι] (E : MoulinScheme ι a b) (x : ι → Set.Icc a b) :
     (∃ i : ι, (x i : ℝ) ≤ E.eval x) ∧ (∃ j : ι, (E.eval x : ℝ) ≤ x j) := by
-  obtain ⟨i, _, hi⟩ :=
-    Finset.exists_min_image Finset.univ (fun k => (x k : ℝ)) Finset.univ_nonempty
-  obtain ⟨j, _, hj⟩ :=
-    Finset.exists_max_image Finset.univ (fun k => (x k : ℝ)) Finset.univ_nonempty
-  exact ⟨⟨i, by simpa only [E.eval_const] using E.eval_mono fun k => hi k (Finset.mem_univ k)⟩,
-    ⟨j, by simpa only [E.eval_const] using E.eval_mono fun k => hj k (Finset.mem_univ k)⟩⟩
+  obtain ⟨i, hi⟩ := Finite.exists_min (fun k => (x k : ℝ))
+  obtain ⟨j, hj⟩ := Finite.exists_max (fun k => (x k : ℝ))
+  exact ⟨⟨i, by simpa only [E.eval_const] using E.eval_mono hi⟩,
+    ⟨j, by simpa only [E.eval_const] using E.eval_mono hj⟩⟩
 
 end MoulinDuality
 
@@ -228,33 +226,21 @@ theorem isStrategyProof_and_surjective_iff_exists_moulinScheme [Nonempty ι] (ha
   classical
   constructor
   · rintro ⟨hf_sp, hf_onto⟩
-    have hf_po : f.IsPeaksOnly := hf_sp.isPeaksOnly_of_surjective hf_onto
+    have hf_po : f.IsPeaksOnly := Rule.IsStrategyProof.isPeaksOnly_of_surjective hf_sp hf_onto
     let g : (ι → Set.Icc a b) → Set.Icc a b := fun x => f (fun i => Preference.symmetric (x i))
-    have hg_eq : ∀ P : Profile ι a b, f P = g (fun i => (P i).peak) := fun P =>
-      hf_po P (fun i => Preference.symmetric (P i).peak) fun i =>
-        (Preference.symmetric_peak (P i).peak).symm
+    have hg_eq := hf_po.eq_comp_embed Preference.symmetric Preference.symmetric_peak
     let _ : MeasurableSpace (Set.Icc a b) := borel (Set.Icc a b)
     have _ : OpensMeasurableSpace (Set.Icc a b) := ⟨le_rfl⟩
-    have hg_sp : (Mechanism.deterministic g).IsStrategyProof := by
-      rw [Mechanism.isStrategyProof_deterministic_iff]
-      intro x i z
-      have hsp := hf_sp.atLeast_update (fun j => Preference.symmetric (x j)) i
-        (Preference.symmetric z)
-      have hupd : Function.update (fun j => Preference.symmetric (x j)) i (Preference.symmetric z) =
-          fun j => Preference.symmetric (Function.update x i z j) :=
-        funext fun j => (Function.apply_update (fun _ => Preference.symmetric) x i z j).symm
-      rw [hupd] at hsp
-      simpa only [g, Preference.symmetric_atLeast_iff, Subtype.dist_eq, Real.dist_eq,
-        abs_sub_comm] using hsp
-    have hg_onto : Function.Surjective g := fun y => by
-      obtain ⟨P, hP⟩ := hf_onto y
-      exact ⟨fun i => (P i).peak, (hg_eq P).symm.trans hP⟩
+    have hg_sp : (Mechanism.deterministic g).IsStrategyProof :=
+      (Mechanism.isStrategyProof_deterministic_iff _).mpr fun x i z => by
+        simpa only [g, Preference.symmetric_atLeast_iff, Subtype.dist_eq, Real.dist_eq,
+          abs_sub_comm] using hf_sp.atLeast_comp_embed Preference.symmetric x i z
+    have hg_onto : Function.Surjective g :=
+      hf_po.surjective_comp_embed hf_onto Preference.symmetric Preference.symmetric_peak
     obtain ⟨E, hE⟩ :=
       (FacilityLocation.isStrategyProof_and_surjective_iff_exists_moulinScheme hab g).mp
         ⟨hg_sp, hg_onto⟩
-    refine ⟨E, funext fun P => ?_⟩
-    rw [hg_eq P, hE]
-    rfl
+    exact ⟨E, funext fun P => (hg_eq P).trans (congrFun hE (fun i => (P i).peak))⟩
   · rintro ⟨E, rfl⟩
     exact ⟨ofMoulinScheme_isStrategyProof E, ofMoulinScheme_surjective E⟩
 
@@ -359,12 +345,12 @@ theorem minPeakScheme_eval [Nonempty ι] (hab : a ≤ b) (x : ι → Set.Icc a b
   obtain ⟨i₀, _, hi₀⟩ :=
     Finset.exists_min_image Finset.univ (fun i => (x i : ℝ)) Finset.univ_nonempty
   have hm_mem : m ∈ Set.Icc a b :=
-    ⟨(Finset.le_inf'_iff _ _).mpr fun i _ => (x i).2.1,
-      (Finset.inf'_le (fun i => (x i : ℝ)) (Finset.mem_univ i₀)).trans (x i₀).2.2⟩
+    ⟨(Finset.le_inf'_iff _ _).mpr fun i _ => (x i).property.1,
+      (Finset.inf'_le (fun i => (x i : ℝ)) (Finset.mem_univ i₀)).trans (x i₀).property.2⟩
   refine le_antisymm (not_lt.mp fun hlt => ?_) ?_
   · have hlt' := ((minPeakScheme (ι := ι) hab).lt_eval_iff x ⟨m, hm_mem⟩).mp hlt
     have hne : (Finset.univ.filter fun i => (x i : ℝ) ≤ m) ≠ ∅ :=
-      Finset.nonempty_iff_ne_empty.mp
+      Finset.ne_empty_iff_nonempty.mpr
         ⟨i₀, Finset.mem_filter.mpr ⟨Finset.mem_univ i₀, (Finset.le_inf'_iff _ _).mpr hi₀⟩⟩
     simp only [minPeakScheme, hne, ↓reduceIte] at hlt'
     exact hlt'.not_ge hm_mem.1
@@ -380,8 +366,8 @@ theorem maxPeakScheme_eval [Nonempty ι] (hab : a ≤ b) (x : ι → Set.Icc a b
   obtain ⟨j₀, _, hj₀⟩ :=
     Finset.exists_max_image Finset.univ (fun i => (x i : ℝ)) Finset.univ_nonempty
   have hm_mem : m ∈ Set.Icc a b :=
-    ⟨(x j₀).2.1.trans (Finset.le_sup' (fun i => (x i : ℝ)) (Finset.mem_univ j₀)),
-      (Finset.sup'_le_iff _ _).mpr fun i _ => (x i).2.2⟩
+    ⟨(x j₀).property.1.trans (Finset.le_sup' (fun i => (x i : ℝ)) (Finset.mem_univ j₀)),
+      (Finset.sup'_le_iff _ _).mpr fun i _ => (x i).property.2⟩
   refine le_antisymm ?_ (not_lt.mp fun hlt => ?_)
   · obtain ⟨_, ⟨j, hj⟩⟩ := eval_mem_peaks_bounds (maxPeakScheme (ι := ι) hab) x
     exact hj.trans (Finset.le_sup' (fun k => (x k : ℝ)) (Finset.mem_univ j))
@@ -429,7 +415,7 @@ theorem isStrategyProof_surjective_isIR_left_iff [Nonempty ι]
       by_cases hT : T = ∅
       · subst hT; simp only [boundary_empty, ↓reduceIte]
       · simp only [hT, ↓reduceIte]
-        obtain ⟨i₀, hi₀⟩ := Finset.nonempty_iff_ne_empty.mpr hT
+        obtain ⟨i₀, hi₀⟩ := Finset.ne_empty_iff_nonempty.mp hT
         have hi₀' : i₀ ∉ Tᶜ := Finset.notMem_compl.mpr hi₀
         let E₀ : MoulinScheme ι a b := ⟨alpha, mem_Icc, antitone, boundary_empty, boundary_univ⟩
         have hir := hf_ir
@@ -439,7 +425,7 @@ theorem isStrategyProof_surjective_isIR_left_iff [Nonempty ι]
         exact le_antisymm hir (mem_Icc T).1
   · rintro rfl
     refine ⟨ofMoulinScheme_isStrategyProof _, ofMoulinScheme_surjective _, fun P i => ?_⟩
-    refine (P i).atLeast_of_between_left (ofMoulinScheme (minPeakScheme hab) P).2.1 ?_
+    refine (P i).atLeast_of_between_left (ofMoulinScheme (minPeakScheme hab) P).property.1 ?_
     rw [ofMoulinScheme, minPeakScheme_eval]
     exact Finset.inf'_le (fun k => ((P k).peak : ℝ)) (Finset.mem_univ i)
 
@@ -464,7 +450,7 @@ theorem isStrategyProof_surjective_isIR_right_iff [Nonempty ι]
       by_cases hT : T = Finset.univ
       · subst hT; simp only [boundary_univ, ↓reduceIte]
       · simp only [hT, ↓reduceIte]
-        obtain ⟨i₀, hi₀⟩ := Finset.nonempty_iff_ne_empty.mpr fun (h : Tᶜ = ∅) =>
+        obtain ⟨i₀, hi₀⟩ := Finset.ne_empty_iff_nonempty.mp fun (h : Tᶜ = ∅) =>
           hT (by simpa only [compl_compl, Finset.compl_empty] using congrArg compl h)
         let E₀ : MoulinScheme ι a b := ⟨alpha, mem_Icc, antitone, boundary_empty, boundary_univ⟩
         have hir := hf_ir
@@ -474,7 +460,7 @@ theorem isStrategyProof_surjective_isIR_right_iff [Nonempty ι]
         exact le_antisymm (mem_Icc T).2 hir
   · rintro rfl
     refine ⟨ofMoulinScheme_isStrategyProof _, ofMoulinScheme_surjective _, fun P i => ?_⟩
-    refine (P i).atLeast_of_between_right ?_ (ofMoulinScheme (maxPeakScheme hab) P).2.2
+    refine (P i).atLeast_of_between_right ?_ (ofMoulinScheme (maxPeakScheme hab) P).property.2
     rw [ofMoulinScheme, maxPeakScheme_eval]
     exact Finset.le_sup' (fun k => ((P k).peak : ℝ)) (Finset.mem_univ i)
 

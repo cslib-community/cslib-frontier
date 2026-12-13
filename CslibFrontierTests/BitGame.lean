@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitGame
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.IterateUntil
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString
 
 /-!
@@ -62,26 +63,29 @@ example : lastBit 3 = true := by decide
 /-- The game is evaluated within space linear in `n`, although its tree has `2 ^ n` leaves. -/
 theorem lastBit_inSpace :
     ComputableInSpace lastBit encNat encBool fun n => n + (encNat n).length := by
-  set S : ℕ × List Bool → ℕ := fun p => (encPair encNat encBits p).length
-  have hid := ComputableInSpace.budget_id (enc := encPair encNat encBits) (S := S) (.refl _)
+  set S : ℕ × List Bool → ℕ := fun p => (encProd encNat encBits p).length
+  have hid := ComputableInSpace.budget_id (enc := encProd encNat encBits) (S := S) (.refl _)
   have hbits : ComputableInSpace (fun l : List Bool => l) encBits (encList encBool)
       fun l => (encBits l).length :=
     ComputableInSpace.of_inO ComputableInDegree.bitsToList.inO_one
   have hu := ComputableInSpace.budget_comp_linear hbits hid.snd'
   have hlen := ComputableInSpace.budget_length hu
-  have hL : ComputableInSpace leaf (encPair encNat encBits) encBool S :=
+  have hL : ComputableInSpace leaf (encProd encNat encBits) encBool S :=
     ComputableInSpace.budget_natEq hlen hid.fst'
-  have hV : ComputableInSpace last (encPair encNat encBits) encBool S :=
+  have hV : ComputableInSpace last (encProd encNat encBits) encBool S :=
     ComputableInSpace.budget_headD false hu
-  have hP : ComputableInSpace even (encPair encNat encBits) encBool S :=
+  have hP : ComputableInSpace even (encProd encNat encBits) encBool S :=
     ComputableInSpace.budget_natEq
       (ComputableInSpace.budget_natMod hlen (ComputableInSpace.budget_const 2))
       (ComputableInSpace.budget_const 0)
   refine (ComputableInSpace.bitGame_value hL hV hP (m := fun n => n)
     (Q := fun n => 3 * (2 * (encNat n).length + 1 + n))
     (fun n u hu => by simp [leaf, hu]) fun n u hu => ?_).weaken
-      ⟨8, fun n => by dsimp only; omega⟩
-  simp only [S, length_encPair, encBits, Function.Embedding.refl_apply] at hu ⊢
+      ⟨8, fun n => by
+        have := Nat.log2_le_self (encNat n).length
+        dsimp only
+        omega⟩
+  simp only [S, length_encProd, encBits, Function.Embedding.refl_apply] at hu ⊢
   omega
 
 end CslibFrontierTests.BitGame

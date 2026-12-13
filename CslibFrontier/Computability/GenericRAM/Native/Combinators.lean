@@ -93,7 +93,7 @@ def const (b : β) : NativeCertificate (fun _ : α => b) ei em :=
 
 /-- Construct a framed pair, adding the two producer bounds. -/
 def prod (c : NativeCertificate f ei em) (d : NativeCertificate g ei eo) :
-    NativeCertificate (fun a => (f a, g a)) ei (encPair em eo) :=
+    NativeCertificate (fun a => (f a, g a)) ei (encProd em eo) :=
   ⟨fun a => c.time a + d.time a, fun a => c.space a + d.space a,
     c.computes.prod d.computes⟩
 
@@ -143,9 +143,9 @@ def branch {condition : α → Bool} {f g : α → β}
 
 /-- Retain the original input across option elimination; charge duplication and selected branch. -/
 def option {value : α → Option β} {fallback : α → γ} {body : α × β → γ}
-    (c : NativeCertificate value ei (encOption em))
+    (c : NativeCertificate value ei (encSilentOption em))
     (no : NativeCertificate fallback ei eo)
-    (yes : NativeCertificate body (encPair ei em) eo) :
+    (yes : NativeCertificate body (encProd ei em) eo) :
     NativeCertificate (fun a => (value a).elim (fallback a) (fun b => body (a, b))) ei eo :=
   ⟨fun a => 2 * c.time a + (ei a).length +
       (value a).elim (no.time a) (fun b => yes.time (a, b)),
@@ -155,44 +155,44 @@ def option {value : α → Option β} {fallback : α → γ} {body : α × β �
       yes.computes⟩
 
 @[simp] theorem option_time {value : α → Option β} {fallback : α → γ} {body : α × β → γ}
-    (c : NativeCertificate value ei (encOption em))
+    (c : NativeCertificate value ei (encSilentOption em))
     (no : NativeCertificate fallback ei eo)
-    (yes : NativeCertificate body (encPair ei em) eo) (a : α) :
+    (yes : NativeCertificate body (encProd ei em) eo) (a : α) :
     (option c no yes).time a = 2 * c.time a + (ei a).length +
       (value a).elim (no.time a) (fun b => yes.time (a, b)) := rfl
 
 @[simp] theorem option_space {value : α → Option β} {fallback : α → γ} {body : α × β → γ}
-    (c : NativeCertificate value ei (encOption em))
+    (c : NativeCertificate value ei (encSilentOption em))
     (no : NativeCertificate fallback ei eo)
-    (yes : NativeCertificate body (encPair ei em) eo) (a : α) :
+    (yes : NativeCertificate body (encProd ei em) eo) (a : α) :
     (option c no yes).space a = 2 * c.space a + (ei a).length +
       (value a).elim (no.space a) (fun b => yes.space (a, b)) := rfl
 
 /-- Project the first field, absorbing linear work in the producer bounds. -/
-def fst {f : α → β × γ} (c : NativeCertificate f ei (encPair em eo)) :
+def fst {f : α → β × γ} (c : NativeCertificate f ei (encProd em eo)) :
     NativeCertificate (fun a => (f a).1) ei em :=
   post c (ComputableInO.fst em eo)
 
-@[simp] theorem fst_time {f : α → β × γ} (c : NativeCertificate f ei (encPair em eo)) :
+@[simp] theorem fst_time {f : α → β × γ} (c : NativeCertificate f ei (encProd em eo)) :
     (fst c).time = c.time := rfl
 
-@[simp] theorem fst_space {f : α → β × γ} (c : NativeCertificate f ei (encPair em eo)) :
+@[simp] theorem fst_space {f : α → β × γ} (c : NativeCertificate f ei (encProd em eo)) :
     (fst c).space = c.space := rfl
 
 /-- Project the second field, absorbing linear work in the producer bounds. -/
-def snd {f : α → β × γ} (c : NativeCertificate f ei (encPair em eo)) :
+def snd {f : α → β × γ} (c : NativeCertificate f ei (encProd em eo)) :
     NativeCertificate (fun a => (f a).2) ei eo :=
   post c (ComputableInO.snd em eo)
 
-@[simp] theorem snd_time {f : α → β × γ} (c : NativeCertificate f ei (encPair em eo)) :
+@[simp] theorem snd_time {f : α → β × γ} (c : NativeCertificate f ei (encProd em eo)) :
     (snd c).time = c.time := rfl
 
-@[simp] theorem snd_space {f : α → β × γ} (c : NativeCertificate f ei (encPair em eo)) :
+@[simp] theorem snd_space {f : α → β × γ} (c : NativeCertificate f ei (encProd em eo)) :
     (snd c).space = c.space := rfl
 
 /-- Add an option tag, absorbing linear work in the producer bounds. -/
 def some (c : NativeCertificate f ei em) :
-    NativeCertificate (fun a => Option.some (f a)) ei (encOption em) :=
+    NativeCertificate (fun a => Option.some (f a)) ei (encSilentOption em) :=
   post c ComputableInDegree.optionSome.inO_one
 
 @[simp] theorem some_time (c : NativeCertificate f ei em) :
@@ -244,25 +244,25 @@ def congr {g : α → β} (c : NativeCertificate f ei em) (h : ∀ a, f a = g a)
 
 /-- Retain a producer on the first component of an extended input. -/
 def pull (c : NativeCertificate f ei em) (other : δ ↪ List Bool) :
-    NativeCertificate (fun a : α × δ => f a.1) (encPair ei other) em :=
+    NativeCertificate (fun a : α × δ => f a.1) (encProd ei other) em :=
   c.comp (linear (ComputableInO.fst ei other))
 
 @[simp] theorem pull_time (c : NativeCertificate f ei em) (other : δ ↪ List Bool) (a : α × δ) :
-    (pull c other).time a = (encPair ei other a).length + c.time a.1 := rfl
+    (pull c other).time a = (encProd ei other a).length + c.time a.1 := rfl
 
 @[simp] theorem pull_space (c : NativeCertificate f ei em) (other : δ ↪ List Bool) (a : α × δ) :
-    (pull c other).space a = (encPair ei other a).length + c.space a.1 := rfl
+    (pull c other).space a = (encProd ei other a).length + c.space a.1 := rfl
 
 /-- Extract a retained-input continuation payload in linear time and space. -/
 def payload (input : α ↪ List Bool) (out : β ↪ List Bool) :
-    NativeCertificate (fun a : α × β => a.2) (encPair input out) out :=
+    NativeCertificate (fun a : α × β => a.2) (encProd input out) out :=
   linear (ComputableInO.snd input out)
 
 @[simp] theorem payload_time (input : α ↪ List Bool) (out : β ↪ List Bool) (a : α × β) :
-    (payload input out).time a = (encPair input out a).length := rfl
+    (payload input out).time a = (encProd input out a).length := rfl
 
 @[simp] theorem payload_space (input : α ↪ List Bool) (out : β ↪ List Bool) (a : α × β) :
-    (payload input out).space a = (encPair input out a).length := rfl
+    (payload input out).space a = (encProd input out a).length := rfl
 
 /-! ## Clocked iteration and polynomiality combinators for `NativeCertificate` -/
 
@@ -359,19 +359,20 @@ theorem polyBounded_pow_of_polyBounded {size u : α → ℕ} (hu : PolyBounded s
 /-- Eliminating an option whose encoded length is polynomially bounded preserves polynomial bounds
 across the `none` branch and the input-retaining `some` branch. -/
 theorem polyBounded_optionElim {value : α → Option β} {u : α → ℕ} {v : α × β → ℕ}
-    (hval : PolyBounded (fun a => (ei a).length) (fun a => (encOption eb (value a)).length))
+    (hval : PolyBounded (fun a => (ei a).length) (fun a => (encSilentOption eb (value a)).length))
     (hu : PolyBounded (fun a => (ei a).length) u)
-    (hv : PolyBounded (fun p => (encPair ei eb p).length) v) :
+    (hv : PolyBounded (fun p => (encProd ei eb p).length) v) :
     PolyBounded (fun a => (ei a).length)
       (fun a => (value a).elim (u a) (fun b => v (a, b))) := by
   obtain ⟨c, d, hcd⟩ := hv.exists_le
   refine (hu.add (by growth_poly : PolyBounded _
-    fun a => c * (2 * (ei a).length + (encOption eb (value a)).length + 1) ^ d)).mono fun a => ?_
+    fun a => c * (2 * (ei a).length + (encSilentOption eb (value a)).length + 1) ^ d)).mono fun a =>
+      ?_
   cases value a with
   | none => exact Nat.le_add_right _ _
   | some b =>
     have hb := hcd (a, b)
-    simp only [length_encPair, encOption_some, List.length_cons, Option.elim_some] at hb ⊢
+    simp only [length_encProd, encSilentOption_some, List.length_cons, Option.elim_some] at hb ⊢
     rw [show 2 * (ei a).length + 1 + (eb b).length =
       2 * (ei a).length + ((eb b).length + 1) by omega] at hb
     omega
@@ -397,11 +398,11 @@ theorem post_isPolynomial {f : α → β} {g : β → γ}
     (post c h).IsPolynomial := hc
 
 theorem fst_isPolynomial {f : α → β × γ}
-    (c : NativeCertificate f ei (encPair eb eo)) (hc : c.IsPolynomial) :
+    (c : NativeCertificate f ei (encProd eb eo)) (hc : c.IsPolynomial) :
     (fst c).IsPolynomial := hc
 
 theorem snd_isPolynomial {f : α → β × γ}
-    (c : NativeCertificate f ei (encPair eb eo)) (hc : c.IsPolynomial) :
+    (c : NativeCertificate f ei (encProd eb eo)) (hc : c.IsPolynomial) :
     (snd c).IsPolynomial := hc
 
 theorem some_isPolynomial {f : α → β}
@@ -437,9 +438,9 @@ theorem branch_isPolynomial {condition : α → Bool} {f g : α → β}
   ⟨by growth_poly, by growth_poly⟩
 
 theorem option_isPolynomial {value : α → Option β} {fallback : α → γ} {body : α × β → γ}
-    (c : NativeCertificate value ei (encOption eb))
+    (c : NativeCertificate value ei (encSilentOption eb))
     (no : NativeCertificate fallback ei eo)
-    (yes : NativeCertificate body (encPair ei eb) eo)
+    (yes : NativeCertificate body (encProd ei eb) eo)
     (hc : c.IsPolynomial) (hno : no.IsPolynomial) (hyes : yes.IsPolynomial) :
     (option c no yes).IsPolynomial := by
   have hlen := (c.polyTime hc).polyBounded_length

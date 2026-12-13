@@ -89,11 +89,6 @@ private theorem GapClose.neg {P x y : ℤ} (h : GapClose P x y) : GapClose P (-x
 private theorem GapClose.symm {P x y : ℤ} (h : GapClose P x y) : GapClose P y x := by
   unfold GapClose at *; omega
 
-private theorem GapClose.add {P x y x' y' : ℤ} (hx : 0 ≤ x) (hy : 0 ≤ y) (hx' : 0 ≤ x')
-    (hy' : 0 ≤ y') (h : GapClose P x y) (h' : GapClose P x' y') :
-    GapClose P (x + x') (y + y') := by
-  unfold GapClose at *; omega
-
 /-- **Splitting a gap.** If two positive gaps `G` and `H` are indistinguishable at threshold `2P`,
 then every split of `G` into two positive parts is matched by a split of `H` into two positive
 parts, part by part indistinguishable at threshold `P`. -/
@@ -135,7 +130,7 @@ private theorem Coords.nonempty [Finite M] : Nonempty (Coords M (Nat.card M)) :=
   have := Fintype.ofFinite M
   let e := Fintype.orderIsoFinOfCardEq M (Nat.card_eq_fintype_card (α := M)).symm
   refine ⟨⟨fun x => ((e.symm x : Fin _) : ℕ), fun x y => ?_, fun x => by positivity,
-    fun x => by exact_mod_cast (e.symm x).2, fun z hz hzm => ?_⟩⟩
+    fun x => by exact_mod_cast (e.symm x).isLt, fun z hz hzm => ?_⟩⟩
   · rw [Nat.cast_lt, Fin.val_fin_lt, e.symm.lt_iff_lt]
   · refine ⟨e ⟨z.toNat, by omega⟩, ?_⟩
     simp only [OrderIso.symm_apply_apply]

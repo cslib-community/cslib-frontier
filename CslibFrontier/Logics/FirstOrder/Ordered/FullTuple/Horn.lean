@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple
 public import CslibFrontier.Logics.SecondOrder.Horn
-import CslibFrontier.Logics.FirstOrder.Operator.Tuple
+public import CslibFrontier.Logics.FirstOrder.Operator.Tuple
 
 /-!
 # Ordered full-tuple interpretations pull back SO∃-Horn sentences
@@ -26,6 +26,8 @@ canonical rank universe `Fin (n ^ k)`.
 
 ## Main definitions
 
+* `Cslib.Logic.FO.Ordered.FullTupleInterpretation.scaleAtom`: scale a relation-variable atom's
+  arity and variable width by `k`.
 * `Cslib.Logic.FO.Ordered.FullTupleInterpretation.onHornClause`: pull back a Horn clause, scaling
   its variable width and relation arities by `k`.
 * `Cslib.Logic.FO.Ordered.FullTupleInterpretation.onHornSentence`: pull back an SO∃-Horn sentence
@@ -33,6 +35,8 @@ canonical rank universe `Fin (n ^ k)`.
 
 ## Main results
 
+* `Cslib.Logic.FO.Ordered.FullTupleInterpretation.holds_scaleAtom`: scaling a relation-variable
+  atom preserves satisfaction under `Operator.Tuple.blockEquiv lexEquiv`.
 * `Cslib.Logic.FO.Ordered.FullTupleInterpretation.realize_onHornSentence`: the sentence pullback
   preserves truth on the canonical lexicographically ranked universe `Fin (n ^ k)`.
 
@@ -64,7 +68,9 @@ private theorem blockEquiv_comp_scaleArgs {M N : Type*} (e : (Fin k → M) ≃ N
   simp only [Operator.Tuple.blockEquiv_apply, Function.comp_apply, scaleArgs,
     Equiv.symm_apply_apply, Prod.map_apply, id_eq]
 
-private def scaleAtom {V : Type} {arity : V → ℕ} {w : ℕ}
+/-- Scale a relation-variable atom by tuple dimension `k`, multiplying every relation arity and the
+clause variable width by `k`. -/
+def scaleAtom {V : Type} {arity : V → ℕ} {w : ℕ}
     (a : ESO.Horn.Atom arity (Fin w)) :
     ESO.Horn.Atom (fun i => arity i * k) (Fin (w * k)) where
   rel := a.rel
@@ -88,7 +94,9 @@ noncomputable def onHornSentence (Φ : ESO.Horn.Sentence (language L')) :
   arity i := Φ.arity i * k
   clauses := Φ.clauses.map I.onHornClause
 
-private theorem holds_scaleAtom {n : ℕ} {V : Type} {arity : V → ℕ} {w : ℕ}
+/-- Scaling a relation-variable atom preserves satisfaction under the block bijection
+`Operator.Tuple.blockEquiv lexEquiv`. -/
+theorem holds_scaleAtom {n : ℕ} {V : Type} {arity : V → ℕ} {w : ℕ}
     (a : ESO.Horn.Atom arity (Fin w))
     {Rs : ∀ i, Set (Fin (arity i * k) → Fin n)}
     {Rt : ∀ i, Set (Fin (arity i) → Fin (n ^ k))}
@@ -131,16 +139,16 @@ theorem realize_onHornSentence (hk : 0 < k) (Φ : ESO.Horn.Sentence (language L'
       Φ.Realize (Fin (n ^ k)) := by
   let := I.inputStructure (n := n)
   let : Fact (2 ≤ n ^ k) := ⟨two_le_pow (n := n) hk⟩
-  refine ⟨fun ⟨Rs, hRs⟩ => ?_, fun ⟨Rt, hRt⟩ => ?_⟩
-  · have hrel (i : Φ.Var) (xs : Fin (Φ.arity i * k) → Fin n) : xs ∈ Rs i ↔
-        Operator.Tuple.blockEquiv lexEquiv (Φ.arity i) xs ∈
-          {ys | (Operator.Tuple.blockEquiv lexEquiv (Φ.arity i)).symm ys ∈ Rs i} :=
-      iff_of_eq <| congrArg (· ∈ Rs i)
-        ((Operator.Tuple.blockEquiv lexEquiv (Φ.arity i)).symm_apply_apply xs).symm
-    exact ⟨_, fun C hC => (I.holds_onHornClause hk C hrel).mp (hRs _ (List.mem_map_of_mem hC))⟩
-  · refine ⟨fun i => {xs | Operator.Tuple.blockEquiv lexEquiv (Φ.arity i) xs ∈ Rt i},
-      fun C' hC' => ?_⟩
-    obtain ⟨C, hC, rfl⟩ := List.mem_map.mp hC'
-    exact (I.holds_onHornClause hk C fun _ _ => Iff.rfl).mpr (hRt C hC)
+  let e (i : Φ.Var) := Operator.Tuple.blockEquiv (lexEquiv (n := n) (k := k)) (Φ.arity i)
+  let E := Equiv.piCongrRight fun i => (e i).setCongr
+  refine E.exists_congr fun Rs => ?_
+  change (∀ C ∈ Φ.clauses.map I.onHornClause, C.Holds Rs) ↔
+    ∀ C ∈ Φ.clauses, C.Holds (E Rs)
+  rw [List.forall_mem_map]
+  refine forall₂_congr fun C _ => I.holds_onHornClause hk C ?_
+  intro i xs
+  change xs ∈ Rs i ↔ e i xs ∈ (e i).setCongr (Rs i)
+  simp only [Equiv.setCongr_apply, Equiv.image_eq_preimage_symm, Set.mem_preimage,
+    Equiv.symm_apply_apply]
 
 end Cslib.Logic.FO.Ordered.FullTupleInterpretation

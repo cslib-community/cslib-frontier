@@ -11,7 +11,9 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli
 public import CslibFrontier.Foundations.BooleanAnalysis.Influence
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Hamming
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Ring.Pow
+import Mathlib.Data.Fintype.Lattice
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -106,10 +108,7 @@ minimum, so the convention that `false` reads as `1` does not matter. The book a
 the bound of Exercise 2.42 is nonpositive. The same distance is the `ε` of Proposition 1.15 in
 `CslibFrontier.Foundations.BooleanAnalysis.Variance`, so
 `(noiseSensitivity_le_two_mul_min hδ f).trans (two_mul_min_le_expect_sub_expect_sq_signVal f)`
-bounds the noise sensitivity by the variance of `F`. The checked clients in
-[CslibFrontierTests/BooleanAnalysisNearlyConstant.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisNearlyConstant.lean)
-apply both bounds to the conjunction of two bits, show that the bound is attained there at
-`δ = 1`, and chain the bound with Proposition 1.15.
+bounds the noise sensitivity by the variance of `F`.
 
 ## References
 
@@ -214,14 +213,20 @@ theorem noiseOp_zero (f : (ι → Bool) → ℝ) (x : ι → Bool) : noiseOp 0 f
 @[simp] theorem noiseOp_const (ρ c : ℝ) (x : ι → Bool) : noiseOp ρ (fun _ => c) x = c :=
   bernoulliAverage_const _ c
 
+/-- The noise operator preserves expectations: `𝔼 (T_ρ f) = 𝔼 f`. -/
+theorem expect_noiseOp (ρ : ℝ) (f : (ι → Bool) → ℝ) :
+    𝔼 x, noiseOp ρ f x = 𝔼 x, f x := by
+  rw [← fourierCoeff_empty, fourierCoeff_noiseOp, card_empty, pow_zero, one_mul,
+    fourierCoeff_empty]
+
 /-- For `|ρ| ≤ 1`, the noise operator maps positive functions to positive functions. -/
 theorem noiseOp_pos {ρ : ℝ} (hρ : -1 ≤ ρ) (hρ' : ρ ≤ 1) {g : (ι → Bool) → ℝ}
     (hg : ∀ x, 0 < g x) (x : ι → Bool) : 0 < noiseOp ρ g x := by
-  obtain ⟨y, -, hy⟩ := exists_min_image univ g univ_nonempty
+  obtain ⟨y, hy⟩ := Finite.exists_min g
   calc 0 < g y := hg y
     _ = bernoulliAverage ((1 - ρ) / 2) fun _ => g y := (bernoulliAverage_const _ _).symm
     _ ≤ noiseOp ρ g x :=
-        bernoulliAverage_mono (by linarith) (by linarith) fun P => hy _ (mem_univ _)
+        bernoulliAverage_mono (by linarith) (by linarith) fun P => hy _
 
 /-- For `|ρ| ≤ 1`, the noise operator maps nonnegative functions to nonnegative functions. -/
 theorem noiseOp_nonneg {ρ : ℝ} (hρ : -1 ≤ ρ) (hρ' : ρ ≤ 1) {g : (ι → Bool) → ℝ}
@@ -395,11 +400,9 @@ theorem noiseSensitivity_eq_noiseStability (δ : ℝ) (f : (ι → Bool) → Boo
 theorem noiseSensitivity_eq_sum (δ : ℝ) (f : (ι → Bool) → Bool) :
     noiseSensitivity δ f =
       ∑ S, (1 - (1 - 2 * δ) ^ #S) / 2 * fourierCoeff (fun x => signVal (f x)) S ^ 2 := by
-  have h (S : Finset ι) (c : ℝ) : (1 - (1 - 2 * δ) ^ #S) / 2 * c ^ 2 =
-      1 / 2 * c ^ 2 - 1 / 2 * ((1 - 2 * δ) ^ #S * c ^ 2) := by
-    ring
-  simp only [noiseSensitivity_eq_noiseStability, noiseStability_eq_sum, h, sum_sub_distrib,
-    ← mul_sum, sum_fourierCoeff_sq_signVal, mul_one]
+  rw [noiseSensitivity_eq_noiseStability, noiseStability_eq_sum]
+  nth_rw 1 [← sum_fourierCoeff_sq_signVal f]
+  sum_ring
 
 /-- With no noise, `f` never changes. -/
 @[simp] theorem noiseSensitivity_zero (f : (ι → Bool) → Bool) : noiseSensitivity 0 f = 0 := by

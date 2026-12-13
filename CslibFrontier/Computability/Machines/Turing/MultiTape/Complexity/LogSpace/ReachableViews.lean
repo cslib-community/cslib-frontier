@@ -8,12 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Reachability
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.IterateWhile
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # The reachable views within exponential time
@@ -68,16 +64,15 @@ variable (ntm : MultiTapeNTM k Bool State) in
 `input`, until a round finds no new view. -/
 noncomputable def reachableViews (input : List Bool) : List (FiniteCfg k Bool State) :=
   Cslib.Reachability.search ntm.viewSucc
-    (Cslib.Reachability.closingRound ntm.viewSucc (ntm.initView input)) (ntm.initView input)
+    (Cslib.Reachability.closingRound ntm.viewSucc (ntm.initView input)).toNat (ntm.initView input)
 
 variable {ntm : MultiTapeNTM k Bool State}
 
 open scoped Classical in
-/-- Under a space bound `s`, the search closes within `2 ^ (2 * coreLengthBound k State n s + 1)`
-rounds, the number of views that can be reachable. -/
+/-- Under space bound `s`, the search closes within `viewCountBound k State n s` rounds. -/
 private theorem expand_search_eq_of_runsInSpace {input : List Bool} {s rounds : ℕ}
     (hs : ntm.RunsInSpace input s)
-    (hrounds : 2 ^ (2 * coreLengthBound k State input.length s + 1) ≤ rounds) :
+    (hrounds : viewCountBound k State input.length s ≤ rounds) :
     Cslib.Reachability.expand ntm.viewSucc
         (Cslib.Reachability.search ntm.viewSucc rounds (ntm.initView input)) =
       Cslib.Reachability.search ntm.viewSucc rounds (ntm.initView input) :=
@@ -87,12 +82,13 @@ private theorem expand_search_eq_of_runsInSpace {input : List Bool} {s rounds : 
 
 open scoped Classical in
 /-- Under a space bound `s`, the search closes, and its closing round is at most
-`2 ^ (2 * coreLengthBound k State n s + 1)`. -/
+`viewCountBound k State n s`. -/
 private theorem closingRound_le_of_runsInSpace {input : List Bool} {s : ℕ}
     (hs : ntm.RunsInSpace input s) :
-    Cslib.Reachability.closingRound ntm.viewSucc (ntm.initView input) ≤
-      2 ^ (2 * coreLengthBound k State input.length s + 1) :=
-  Cslib.Reachability.closingRound_le (expand_search_eq_of_runsInSpace hs le_rfl)
+    (Cslib.Reachability.closingRound ntm.viewSucc (ntm.initView input)).toNat ≤
+      viewCountBound k State input.length s :=
+  ENat.toNat_le_of_le_natCast
+    (Cslib.Reachability.closingRound_le (expand_search_eq_of_runsInSpace hs le_rfl))
 
 open scoped Classical in
 /-- Under a space bound, the search is closed after its closing round. -/
@@ -117,7 +113,7 @@ theorem head?_reachableViews (input : List Bool) :
     (ntm.reachableViews input).head? = some (ntm.initView input) := by
   classical
   obtain ⟨rest, hrest⟩ := Cslib.Reachability.prefix_search (succ := ntm.viewSucc)
-    (Nat.zero_le (Cslib.Reachability.closingRound ntm.viewSucc (ntm.initView input)))
+    (Nat.zero_le (Cslib.Reachability.closingRound ntm.viewSucc (ntm.initView input)).toNat)
     (ntm.initView input)
   rw [reachableViews, ← hrest]
   rfl
@@ -134,23 +130,26 @@ private noncomputable def closeStep (found : List (FiniteCfg k Bool State)) :
 open scoped Classical in
 /-- Before the closing round, the rounds of `closeStep` are those of the search. -/
 private theorem closeStep_iterate {input : List Bool} {n : ℕ}
-    (hn : n ≤ Cslib.Reachability.closingRound ntm.viewSucc (ntm.initView input)) :
+    (hn : (n : ℕ∞) ≤ Cslib.Reachability.closingRound ntm.viewSucc (ntm.initView input)) :
     (closeStep (ntm := ntm))^[n] [ntm.initView input] =
       Cslib.Reachability.search ntm.viewSucc n (ntm.initView input) := by
   induction n with
   | zero => rfl
   | succ n ih =>
-    rw [Function.iterate_succ_apply', ih (by omega), closeStep,
-      ite_eq_right (Cslib.Reachability.expand_search_ne_of_lt_closingRound (by omega)),
+    have hlt : (n : ℕ∞) < Cslib.Reachability.closingRound ntm.viewSucc (ntm.initView input) :=
+      lt_of_lt_of_le (ENat.natCast_lt_natCast.mpr (Nat.lt_succ_self n)) hn
+    rw [Function.iterate_succ_apply', ih hlt.le, closeStep,
+      ite_eq_right (Cslib.Reachability.expand_search_ne_of_lt_closingRound hlt),
       Cslib.Reachability.search_succ]
 
 open scoped Classical in
 /-- After the closing round, `closeStep` gives the empty list. -/
 private theorem closeStep_iterate_closingRound {input : List Bool} {s : ℕ}
     (hs : ntm.RunsInSpace input s) :
-    (closeStep (ntm := ntm))^[Cslib.Reachability.closingRound ntm.viewSucc (ntm.initView input) + 1]
+    (closeStep (ntm := ntm))^[(Cslib.Reachability.closingRound ntm.viewSucc
+        (ntm.initView input)).toNat + 1]
       [ntm.initView input] = [] := by
-  rw [Function.iterate_succ_apply', closeStep_iterate le_rfl, closeStep,
+  rw [Function.iterate_succ_apply', closeStep_iterate (ENat.natCast_toNat_le_self _), closeStep,
     ite_eq_left (Cslib.Reachability.expand_search_closingRound
       (expand_search_eq_of_runsInSpace hs le_rfl))]
 
@@ -165,10 +164,10 @@ private theorem computableInPolyTime_closeStep :
 
 /-- Polynomials in the number of views and the size of a view are bounded by `2 ^ O(log₂ n + s)`. -/
 private theorem time_le_two_pow (B B' c d n s r l : ℕ)
-    (hr : r ≤ 2 ^ (2 * (B * (Nat.log2 n + s + 1)) + 1))
-    (hl : l ≤ 2 ^ (2 * (B * (Nat.log2 n + s + 1)) + 1) * (2 * (B' * (n + s + 1)) + 1)) :
+    (hr : r ≤ 2 ^ (B * (Nat.log2 n + s + 1) + 1))
+    (hl : l ≤ 2 ^ (B * (Nat.log2 n + s + 1) + 1) * (2 * (B' * (n + s + 1)) + 1)) :
     c * (r + 1) * (l + n + 1) ^ d ≤
-      2 ^ ((c + 2 * B + 2 + d * (2 * B + 2 * B' + 5)) * (Nat.log2 n + s + 1)) := by
+      2 ^ ((c + B + 2 + d * (B + 2 * B' + 5)) * (Nat.log2 n + s + 1)) := by
   set X := Nat.log2 n + s + 1
   have hX : 1 ≤ X := by omega
   have hn : n + 1 ≤ 2 ^ X :=
@@ -177,8 +176,8 @@ private theorem time_le_two_pow (B B' c d n s r l : ℕ)
     Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right (by omega) (by omega))
   have hσ : 1 ≤ 2 ^ X := Nat.one_le_two_pow
   -- the number of rounds
-  have hr' : r + 1 ≤ 2 ^ (2 * (B * X) + 2) := by
-    have : 1 ≤ 2 ^ (2 * (B * X) + 1) := Nat.one_le_two_pow
+  have hr' : r + 1 ≤ 2 ^ (B * X + 2) := by
+    have : 1 ≤ 2 ^ (B * X + 1) := Nat.one_le_two_pow
     rw [pow_succ]; omega
   -- the size of a view
   have hns : n + s + 1 ≤ 2 ^ (2 * X) := by
@@ -193,9 +192,9 @@ private theorem time_le_two_pow (B B' c d n s r l : ℕ)
       _ ≤ 2 ^ ((2 * B' + 1) * X) * 2 ^ (2 * X) := Nat.mul_le_mul h2 hns
       _ = _ := (pow_add _ _ _).symm
   -- the length of the list of views
-  obtain ⟨E, hE⟩ : ∃ E, (2 * B + 2 * B' + 5) * X = E + 1 :=
-    ⟨(2 * B + 2 * B' + 5) * X - 1, by
-      have : 1 ≤ (2 * B + 2 * B' + 5) * X := Nat.one_le_iff_ne_zero.mpr (by positivity)
+  obtain ⟨E, hE⟩ : ∃ E, (B + 2 * B' + 5) * X = E + 1 :=
+    ⟨(B + 2 * B' + 5) * X - 1, by
+      have : 1 ≤ (B + 2 * B' + 5) * X := Nat.one_le_iff_ne_zero.mpr (by positivity)
       omega⟩
   have hBX := Nat.zero_le (B * X)
   have hB'X := Nat.zero_le (B' * X)
@@ -210,8 +209,8 @@ private theorem time_le_two_pow (B B' c d n s r l : ℕ)
   have hc : c ≤ 2 ^ (c * X) :=
     Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_right (by omega) (Nat.le_mul_of_pos_right _ hX))
   calc c * (r + 1) * (l + n + 1) ^ d
-      ≤ 2 ^ (c * X) * 2 ^ (2 * (B * X) + 2) * (2 ^ (E + 1)) ^ d := by gcongr
-    _ = 2 ^ (c * X + (2 * (B * X) + 2) + (E + 1) * d) := by
+      ≤ 2 ^ (c * X) * 2 ^ (B * X + 2) * (2 ^ (E + 1)) ^ d := by gcongr
+    _ = 2 ^ (c * X + (B * X + 2) + (E + 1) * d) := by
         rw [← pow_mul, ← pow_add, ← pow_add]
     _ ≤ _ := by
         refine Nat.pow_le_pow_right (by omega) ?_
@@ -221,9 +220,10 @@ private theorem time_le_two_pow (B B' c d n s r l : ℕ)
 open scoped Classical in
 /-- `closeStep` stops at the reachable views. -/
 private theorem closeStep_iterate_eq_reachableViews (input : List Bool) :
-    (closeStep (ntm := ntm))^[Cslib.Reachability.closingRound ntm.viewSucc (ntm.initView input)]
+    (closeStep (ntm := ntm))^[(Cslib.Reachability.closingRound ntm.viewSucc
+        (ntm.initView input)).toNat]
       [ntm.initView input] = ntm.reachableViews input :=
-  closeStep_iterate le_rfl
+  closeStep_iterate (ENat.natCast_toNat_le_self _)
 
 open scoped Classical in
 /-- **A polynomial-time function of the reachable views is computable within exponential time**:
@@ -242,27 +242,33 @@ theorem exists_computableInTimeAndSpace_reachableViews {α γ : Type} {enc : α 
   have hinit : ComputableInPolyTime (fun a => [ntm.initView (enc a)]) enc (encList encFiniteCfg) :=
     ComputableInPolyTime.cons' (computableInPolyTime_initView enc) (ComputableInPolyTime.const [])
   -- the rounds of the search, and a bound on the found views
-  have hl : ∀ a, ∀ n ≤ Cslib.Reachability.closingRound ntm.viewSucc (ntm.initView (enc a)),
+  have hl : ∀ a, ∀ n ≤ (Cslib.Reachability.closingRound ntm.viewSucc (ntm.initView (enc a))).toNat,
       (encList encFiniteCfg ((closeStep (ntm := ntm))^[n] [ntm.initView (enc a)])).length ≤
-        2 ^ (2 * coreLengthBound k State (enc a).length (s a) + 1) *
+        viewCountBound k State (enc a).length (s a) *
           (2 * viewLengthBound k State (enc a).length (s a) + 1) := fun a n hn => by
-    simpa only [closeStep_iterate hn] using length_encList_search_le (hs a) n
-  have hne : ∀ a, ∀ n < Cslib.Reachability.closingRound ntm.viewSucc (ntm.initView (enc a)),
+    have hn' : (n : ℕ∞) ≤ Cslib.Reachability.closingRound ntm.viewSucc (ntm.initView (enc a)) :=
+      (ENat.natCast_le_natCast.mpr hn).trans (ENat.natCast_toNat_le_self _)
+    simpa only [closeStep_iterate hn'] using length_encList_search_le (hs a) n
+  have hne : ∀ a, ∀ n < (Cslib.Reachability.closingRound ntm.viewSucc (ntm.initView (enc a))).toNat,
       encList encFiniteCfg ((closeStep (ntm := ntm))^[n + 1] [ntm.initView (enc a)]) ≠ [] := by
     intro a n hn hnil
-    rw [closeStep_iterate hn] at hnil
+    have hn' : ((n + 1 : ℕ) : ℕ∞) ≤
+        Cslib.Reachability.closingRound ntm.viewSucc (ntm.initView (enc a)) :=
+      (ENat.natCast_le_natCast.mpr hn).trans (ENat.natCast_toNat_le_self _)
+    rw [closeStep_iterate hn'] at hnil
     exact List.ne_nil_of_mem (Cslib.Reachability.start_mem_search (succ := ntm.viewSucc) (n + 1)
-      (ntm.initView (enc a))) ((encList encFiniteCfg).injective (hnil.trans encList_nil.symm))
+      (ntm.initView (enc a))) ((encList encFiniteCfg).injective (hnil.trans (encList_nil _).symm))
   have hnil (a : α) : encList encFiniteCfg ((closeStep (ntm := ntm))^[
-      Cslib.Reachability.closingRound ntm.viewSucc (ntm.initView (enc a)) + 1]
+      (Cslib.Reachability.closingRound ntm.viewSucc (ntm.initView (enc a))).toNat + 1]
         [ntm.initView (enc a)]) = [] := by
     rw [closeStep_iterate_closingRound (hs a), encList_nil]
   obtain ⟨c, d, h⟩ := exists_computableInTimeAndSpace_iterateWhile hinit
     computableInPolyTime_closeStep hg hl hne hnil
   simp only [closeStep_iterate_eq_reachableViews] at h
-  refine ⟨c + 2 * B + 2 + d * (2 * B + 2 * B' + 5), h.mono (fun a => ?_) (fun a => ?_)⟩ <;>
+  refine ⟨c + B + 2 + d * (B + 2 * B' + 5), h.mono (fun a => ?_) (fun a => ?_)⟩ <;>
   · refine le_trans ?_ (time_le_two_pow B B' c d (enc a).length (s a) _ _
-      (closingRound_le_of_runsInSpace (hs a)) le_rfl)
+      ((closingRound_le_of_runsInSpace (hs a)).trans (Nat.sub_le _ 1))
+      (Nat.mul_le_mul_right _ (Nat.sub_le _ 1)))
     first
       | exact le_rfl
       | exact Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))

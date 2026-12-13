@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.SSP.Basic
 public import CslibFrontier.Crypto.Protocols.UC.Reactive
 public import CslibFrontier.Languages.Probabilistic.Iteration
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 
 /-!
@@ -28,10 +29,11 @@ conventions:
 - `pushRun` returns `Option Bool`, yielding `none` if the initial node has not halted within
   `fuel` steps; `pushExec` reads `none` as `false`.
 
-Relating this push execution to the pull-style execution of
-`CslibFrontier.Crypto.Protocols.UC.Execution`, as well as bounding running time rather than
-scheduler steps and oracle call counts (computational polynomial-time UC execution), remain open
-under `#6043`.
+A three-node, query-bounded, sufficient-fuel pull-to-push bridge proving output-distribution
+equality with `CslibFrontier.Crypto.Protocols.UC.Execution` lives in
+`CslibFrontier.Crypto.Protocols.UC.PushProperties` (`Push.eval_pushExec_ucPushSystem`); arbitrary
+push systems, converse simulation, timing, and computational running-time bounds (rather than
+scheduler steps and oracle call counts) remain open under `#6043`.
 
 ## Main definitions
 
@@ -111,12 +113,15 @@ network once and applies `TokenState.next`. -/
 /-- Library construction (no cited definition): the single-token execution of a push system, in
 this library's push reading of [Canetti2020], §3.1.2 (JACM pp. 28:23–28:24) and §3.3.2, "Deleting
 ITIs" (JACM p. 28:33), narrower in having a fixed node set initialized eagerly, nodes addressed by
-index, every write forced and sender-revealing, a control function over the delivered log, and an
-activation that ends without a write returning control to the initial node (a library convention).
-The result is the initial node's output bit, or `none` if it has not halted within `fuel` steps
-(a library convention, where `fuel` counts scheduler steps rather than running time). Relating this
-push execution to `CslibFrontier.Crypto.Protocols.UC.Execution` and bounding computational running
-time remain open under `#6043`. -/
+index, every write forced and sender-revealing, a control function over the allowed-write log, and
+an activation that ends without a write returning control to the initial node (a library
+convention). The result is the initial node's output bit, or `none` if it has not halted within
+`fuel` steps (a library convention, where `fuel` counts scheduler steps rather than running time).
+A three-node, query-bounded, sufficient-fuel pull-to-push bridge proving Boolean
+output-distribution equality with `CslibFrontier.Crypto.Protocols.UC.Execution` is proved in
+`CslibFrontier.Crypto.Protocols.UC.PushProperties` (`Push.eval_pushExec_ucPushSystem`); arbitrary
+push systems, converse simulation, timing, and computational running-time bounds remain open under
+`#6043`. -/
 @[expose] def pushRun (S : PushSystem m Msg) (κ : ℕ) (z : List Bool) (fuel : ℕ) :
     ProbComp (Option Bool) :=
   TokenState.output <$>
@@ -172,9 +177,8 @@ theorem runFrom_iterate_step_succ_of_not_mem_halted (S : PushSystem m Msg) (κ f
       (((S.node κ ts.target).handle ts.delivery).run (s ts.target)) >>= fun x =>
         (SSP.parFin (S.node κ)).runFrom (OracleComp.iterate f (step S) (ts.next S x.1))
           (Function.update s ts.target x.2) := by
-  rw [OracleComp.iterate_succ_bind, step_of_not_mem_halted S ho hh, bind_assoc]
-  simp only [pure_bind, Machine.runFrom_bind, Machine.runFrom_query, SSP.parFin_handle,
-    bind_map_left]
+  rw [OracleComp.iterate_succ_bind, step_of_not_mem_halted S ho hh]
+  uc_norm [SSP.parFin_handle]
 
 /-- Library infrastructure (no cited result): when `ts.target`'s handler on `ts.delivery`
 deterministically returns `(out, v)`, one active scheduler step against `SSP.parFin` continues
@@ -223,9 +227,7 @@ theorem eval_pushRun (S : PushSystem m Msg) (κ : ℕ) (z : List Bool) (fuel : �
           Machine.closeProgram
             ((SSP.parFin (S.node κ)).runFrom
               (OracleComp.iterate fuel (step S) (TokenState.initialFor S.initial z)) s₀)).eval := by
-  simp only [pushRun, Machine.run, Machine.link, map_bind, Functor.map_map,
-    Machine.closeProgram_bind, Machine.closeProgram_sample, Machine.closeProgram_map,
-    ProbComp.eval_bind, Function.comp_def]
+  uc_norm [pushRun, Machine.eval_run_eq_bind_closeEval, Machine.closeEval]
 
 /-- Library infrastructure (no cited result): when every node of `S` at security parameter `κ`
 initializes deterministically to `s₀ j`, `pushRun` runs directly from the joint state `s₀`. -/
@@ -244,9 +246,6 @@ theorem eval_pushRun_of_init_pure (S : PushSystem m Msg) (κ : ℕ) (z : List Bo
 (node initial states are sampled and discarded). -/
 theorem eval_pushRun_zero (S : PushSystem m Msg) (κ : ℕ) (z : List Bool) :
     (pushRun S κ z 0).eval = PMF.pure none := by
-  simp only [eval_pushRun, OracleComp.iterate_zero, Machine.runFrom_pure,
-    Machine.closeProgram_pure, map_pure, Function.comp_apply, TokenState.initialFor,
-    ProbComp.eval_pure]
-  exact PMF.bind_const _ _
+  uc_norm [eval_pushRun, OracleComp.iterate_zero, TokenState.initialFor, PMF.bind_const]
 
 end Cslib.Crypto.Protocols.UC.Push

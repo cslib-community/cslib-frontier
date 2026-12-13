@@ -66,6 +66,7 @@ rank of a closed set `W` is `|E(W)| + 1 - |W|`, where `E(W)` are the edges with 
   `Cslib.Circuits.Frontier.Multigraph.coe_edgeCut_ends`,
   `Cslib.Circuits.Frontier.Multigraph.coe_incidence_ends`: the simple graph, edge cuts and
   incidences of the multigraph given by the ends.
+* `Cslib.Circuits.Frontier.Multigraph.filter_incident_vertices`: the vertices incident to an edge.
 * `Cslib.Circuits.Frontier.Multigraph.card_le_card_add_one_of_connected`: a connected graph has
   at least `|V| - 1` edges, so its cycle rank `|E| + 1 - |V|` involves no truncation.
 * `Cslib.Circuits.Frontier.Multigraph.edgeCut_union_of_edgeCut_eq_empty`: closed sets do not
@@ -77,6 +78,8 @@ rank of a closed set `W` is `|E(W)| + 1 - |W|`, where `E(W)` are the edges with 
   `W` has at least `|W| - 1` edges.
 * `Cslib.Circuits.Frontier.Multigraph.frontier_succ_subset`: consecutive frontiers differ only
   at the edges of the vertex processed in between.
+  `Cslib.Circuits.Frontier.Multigraph.ncard_frontier_union_succ_le` bounds their combined size
+  using the degree of that vertex.
 -/
 
 @[expose] public section
@@ -142,6 +145,14 @@ variable {G}
 
 theorem mem_incidenceSet {v : V} {e : E} : e ∈ G.incidenceSet v ↔ G.src e = v ∨ G.tgt e = v :=
   Iff.rfl
+
+variable (G) in
+open Classical in
+/-- The vertices incident to an edge are its endpoints. -/
+theorem filter_incident_vertices [Fintype V] (e : E) :
+    (Finset.univ.filter fun v => e ∈ G.incidenceSet v) = {G.src e, G.tgt e} := by
+  ext v
+  simp [mem_incidenceSet, eq_comm]
 
 theorem mem_edgeCut {L : Set V} {e : E} : e ∈ G.edgeCut L ↔ ¬(G.src e ∈ L ↔ G.tgt e ∈ L) :=
   Iff.rfl
@@ -287,8 +298,8 @@ theorem edgeCut_component (v : V) : G.edgeCut (G.component v) = ∅ :=
 
 /-- The subgraph induced on a set of vertices `W`: the edges with both endpoints in `W`. -/
 def induce (W : Set V) : Multigraph W {e // G.src e ∈ W ∧ G.tgt e ∈ W} where
-  src e := ⟨G.src e, e.2.1⟩
-  tgt e := ⟨G.tgt e, e.2.2⟩
+  src e := ⟨G.src e, e.property.1⟩
+  tgt e := ⟨G.tgt e, e.property.2⟩
 
 variable {G} in
 /-- Induced subgraphs of loopless graphs are loopless. -/
@@ -310,13 +321,13 @@ theorem toSimpleGraph_induce (W : Set V) :
   simp only [toSimpleGraph_adj, SimpleGraph.comap_adj, Function.Embedding.subtype_apply, ne_eq,
     Subtype.ext_iff]
   refine and_congr_right fun _ => ⟨fun ⟨e, he⟩ =>
-    ⟨e.1, by simpa [ends, induce, Sym2.map_mk] using congrArg (Sym2.map Subtype.val) he⟩,
+    ⟨e.val, by simpa [ends, induce, Sym2.map_mk] using congrArg (Sym2.map Subtype.val) he⟩,
     fun ⟨e, he⟩ => ?_⟩
   -- An edge between two vertices of `W` is an edge of the induced subgraph.
   rcases Sym2.eq_iff.1 (he : s(G.src e, G.tgt e) = s((u : V), v)) with ⟨h₁, h₂⟩ | ⟨h₁, h₂⟩
-  · exact ⟨⟨e, h₁.symm ▸ u.2, h₂.symm ▸ v.2⟩,
+  · exact ⟨⟨e, h₁.symm ▸ u.property, h₂.symm ▸ v.property⟩,
       Sym2.eq_iff.2 (Or.inl ⟨Subtype.ext h₁, Subtype.ext h₂⟩)⟩
-  · exact ⟨⟨e, h₁.symm ▸ v.2, h₂.symm ▸ u.2⟩,
+  · exact ⟨⟨e, h₁.symm ▸ v.property, h₂.symm ▸ u.property⟩,
       Sym2.eq_iff.2 (Or.inr ⟨Subtype.ext h₁, Subtype.ext h₂⟩)⟩
 
 /-- **Components are connected.** -/
@@ -345,7 +356,7 @@ theorem ncard_component_le_ncard_touching_add_one [Finite E] (v : V) :
 theorem edgeCut_image_val {W : Set V} (hW : G.edgeCut W = ∅) (S : Set W) :
     G.edgeCut (Subtype.val '' S) = Subtype.val '' (G.induce W).edgeCut S := by
   have key (e : {e // G.src e ∈ W ∧ G.tgt e ∈ W}) :
-      e.1 ∈ G.edgeCut (Subtype.val '' S) ↔ e ∈ (G.induce W).edgeCut S := by
+      e.val ∈ G.edgeCut (Subtype.val '' S) ↔ e ∈ (G.induce W).edgeCut S := by
     change ¬(((G.induce W).src e : V) ∈ _ ↔ ((G.induce W).tgt e : V) ∈ _) ↔ _
     rw [Subtype.val_injective.mem_set_image, Subtype.val_injective.mem_set_image]
     rfl
@@ -436,6 +447,14 @@ theorem frontier_succ_subset {t : ℕ} (ht : t < Nat.card V) :
     G.frontier π (t + 1) ⊆ G.frontier π t ∪ G.incidenceSet (π.symm ⟨t, ht⟩) := by
   rw [frontier, π.initial_succ ht]
   exact G.edgeCut_insert_subset _ _
+
+/-- The union of consecutive frontiers has size at most the size of the first frontier plus
+a degree bound for the vertex processed in that step. -/
+theorem ncard_frontier_union_succ_le [Finite E] {d t : ℕ} (ht : t < Nat.card V)
+    (hd : (G.incidenceSet (π.symm ⟨t, ht⟩)).ncard ≤ d) :
+    (G.frontier π t ∪ G.frontier π (t + 1)).ncard ≤ (G.frontier π t).ncard + d :=
+  (ncard_le_ncard (union_subset subset_union_left (G.frontier_succ_subset π ht)) (toFinite _)).trans
+    ((ncard_union_le _ _).trans (Nat.add_le_add_left hd _))
 
 theorem ncard_frontier_le_width [Finite E] (t : ℕ) : (G.frontier π t).ncard ≤ G.width π := by
   rcases lt_or_ge t (Nat.card V) with ht | ht

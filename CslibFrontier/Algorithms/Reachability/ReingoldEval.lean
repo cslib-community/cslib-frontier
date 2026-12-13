@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Combinatorics.Expander.Reingold
+public import Mathlib.Data.FinEnum
 
 /-!
 # Evaluating Reingold's rotation maps in place
@@ -92,6 +93,11 @@ instance : Fintype ReingoldPc where
   elems := {.zig₀, .call₀, .zag₀, .zig₁, .call₁, .zag₁, .finish}
   complete x := by cases x <;> simp
 
+/-- Concrete enumeration of the program counters. -/
+instance : FinEnum ReingoldPc :=
+  FinEnum.ofList [.zig₀, .call₀, .zag₀, .zig₁, .call₁, .zag₁, .finish]
+    fun x => by cases x <;> decide
+
 /-- **The steps of `H`** on the label `b` below a frame and the label `a` of the frame, which
 packs the four labels `e a = ![(i₀, j₀), (i₁, j₁)]` of `H` used by a step of the transformation:
 each takes the step of `H` from `b` along one of them and stores the label at the far end in its
@@ -128,7 +134,8 @@ theorem reingoldStep_rot {V : Type*} (G : RotationMap V B) (y : V) (c a : B) :
       ((r₂.1, s₄.1), reingoldFinish e s₄.2) := by
   simp only [reingoldStep, rot_relabel, reingoldHStep, reingoldFinish, Equiv.apply_symm_apply]
   change Prod.map id e.symm (powRot (G.zigzag H).rot 2 ((y, c), e.symm.symm a)) = _
-  simp only [powRot, Equiv.symm_symm, zigzagRot, Fin.tail, Prod.map_apply, id_eq]
+  simp only [powRot, Equiv.symm_symm, zigzagRot, Function.uncurry_apply_pair, Fin.tail,
+    Prod.map_apply, id_eq]
   refine Prod.ext rfl (congrArg e.symm (funext fun i ↦ ?_))
   fin_cases i <;> simp [Matrix.cons_val_zero, Matrix.cons_val_one, Fin.snoc]
 
@@ -216,11 +223,10 @@ theorem iterate_reingoldEvalStep_mapVertex {V W : Type*} (φ : V → W) {rotG : 
     (N : ℕ) (s : ReingoldEvalState V B) :
     (reingoldEvalStep H e rotG')^[N] (s.mapVertex φ) =
       ((reingoldEvalStep H e rotG)^[N] s).mapVertex φ := by
-  induction N generalizing s with
-  | zero => rfl
-  | succ N ih =>
-    rw [Function.iterate_succ_apply, Function.iterate_succ_apply,
-      reingoldEvalStep_mapVertex H e φ h, ih]
+  have hm : Function.Semiconj (ReingoldEvalState.mapVertex φ)
+      (reingoldEvalStep H e rotG) (reingoldEvalStep H e rotG') :=
+    fun t => (reingoldEvalStep_mapVertex H e φ h t).symm
+  exact (hm.iterate_right N s).symm
 
 /-- A step of the evaluation keeps the total number of labels below and in the frames. -/
 theorem length_lower_add_length_frames_reingoldEvalStep {V : Type*} (rotG : V × B → V × B)
@@ -231,6 +237,12 @@ theorem length_lower_add_length_frames_reingoldEvalStep {V : Type*} (rotG : V ×
   all_goals try rfl
   cases pc <;> by_cases hl : l = [] <;>
     simp only [reingoldEvalStep, hl, ↓reduceIte, List.length_cons, List.length_nil] <;> omega
+
+/-- The evaluation stays put when no frame is left. -/
+theorem reingoldEvalStep_of_frames_eq_nil {V : Type*} (rotG : V × B → V × B)
+    (s : ReingoldEvalState V B) (h : s.frames = []) :
+    reingoldEvalStep H e rotG s = s := by
+  obtain ⟨v, _ | ⟨b, l⟩, frames⟩ := s <;> subst h <;> rfl
 
 /-- A step of the evaluation keeps a property of the vertex that the steps of the original graph
 keep. -/

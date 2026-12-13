@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Karger.Graph
-public import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Foundations.Analysis.ENNRealOneSubInvPow
 
@@ -260,7 +259,8 @@ theorem two_mul_pow_fastCutDepth_le_pot {k : ℕ} (hk : 7 ≤ k) :
         _ ≤ 2 * (fastCutThreshold k - 4) ^ 2 := Nat.mul_le_mul_left 2 (ih ht7)
         _ ≤ (k - 4) ^ 2 := two_mul_pot_threshold_le h
     · rw [fastCutDepth_of_lt_seven (by omega)]
-      exact (Nat.pow_le_pow_left (by omega : 3 ≤ k - 4) 2).trans' (by decide)
+      change (2 : ℕ) ^ 2 ≤ (k - 4) ^ 2
+      gcongr; omega
   | case2 k h => omega
 
 /-- The recursion depth of `FastCut` on `k` vertices is at most `2 * Nat.log 2 k`. -/
@@ -440,9 +440,9 @@ theorem fastCutNodeTime_le {n : ℕ} (hn : 2 ≤ n) :
   · calc
       fastCutNodeTime n ≤ (1200 * fastCutDepth n + 2700) * (n - 4) ^ 2 :=
         fastCutNodeTime_le_pot hn7
-      _ ≤ (1200 * (2 * Nat.log 2 n) + 4800) * n ^ 2 :=
-        Nat.mul_le_mul (by have := fastCutDepth_le_two_mul_log n; omega)
-          (Nat.pow_le_pow_left (Nat.sub_le n 4) 2)
+      _ ≤ (1200 * (2 * Nat.log 2 n) + 4800) * n ^ 2 := by
+        have := fastCutDepth_le_two_mul_log n
+        gcongr <;> omega
       _ = 2400 * n ^ 2 * (Nat.log 2 n + 2) := by ring
   · rw [fastCutNodeTime_of_lt_seven (by omega)]
     exact ((Nat.mul_le_mul_left 2400 (Nat.pow_le_pow_left hn 2)).trans' (by decide)).trans
@@ -497,20 +497,13 @@ theorem fastCutTrials_pos (n : ℕ) :
     1 ≤ fastCutTrials n :=
   Nat.mul_pos (by omega) (by omega)
 
-/-- Elementary failure probability bound for `fastCutTrials n` independent `FastCut` trees:
-`(1 - 1 / (Nat.log 2 n + 15)) ^ fastCutTrials n ≤ 1 / (2 * n)`. -/
-theorem fastCutHighProb_failure_le (n : ℕ) :
+/-- Elementary failure probability bound for `fastCutTrials n` independent `FastCut` trees
+(`1 ≤ n`): `(1 - 1 / (Nat.log 2 n + 15)) ^ fastCutTrials n ≤ 1 / (2 * n)`. -/
+theorem fastCutHighProb_failure_le {n : ℕ} (hn : 1 ≤ n) :
     ((1 : ℝ≥0∞) - (1 : ℝ≥0∞) / ((Nat.log 2 n + 15 : ℕ) : ℝ≥0∞)) ^ fastCutTrials n ≤
       (1 : ℝ≥0∞) / ((2 * n : ℕ) : ℝ≥0∞) := by
   have hround := ENNReal.one_sub_inv_pow_le_inv_two (k := Nat.log 2 n + 15) (by omega)
   rw [fastCutTrials, pow_mul]
-  exact pow_log_two_add_two_le_inv_two_mul (by simpa only [one_div] using hround) n
-
-/-- Weakened failure probability bound `(1 - 1 / (Nat.log 2 n + 15)) ^ fastCutTrials n ≤ 1 / n`. -/
-theorem fastCutHighProb_failure_le_inv_n (n : ℕ) :
-    ((1 : ℝ≥0∞) - (1 : ℝ≥0∞) / ((Nat.log 2 n + 15 : ℕ) : ℝ≥0∞)) ^ fastCutTrials n ≤
-      (1 : ℝ≥0∞) / (n : ℝ≥0∞) :=
-  (fastCutHighProb_failure_le n).trans
-    (ENNReal.div_le_div_left (Nat.cast_le.mpr (Nat.le_mul_of_pos_left n two_pos)) _)
+  exact pow_log_two_add_two_le_inv_two_mul (by simpa only [one_div] using hround) hn
 
 end Cslib.Algorithms.Karger

@@ -15,6 +15,7 @@ import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Convex.Jensen
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 import CslibFrontier.Foundations.BooleanAnalysis.StableInfluenceBound
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # The Kahn–Kalai–Linial theorem and Talagrand's inequality
@@ -106,10 +107,7 @@ coordinate `i` with `exp (-(10 * I / V)) ≤ fourierCoeff (fun x => signVal (f x
 `I = totalInfluence (fun x => signVal (f x))` and `V` is the variance. Both hypotheses are
 needed: a constant function has `V = 0`, so the bound reads `exp 0 = 1`, while every degree-one
 coefficient is `0`; the parity of two bits is nonconstant and has no nonzero degree-one
-coefficient. The checked client
-[CslibFrontierTests/BooleanAnalysisMonotoneCoefficient.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisMonotoneCoefficient.lean)
-applies it to the conjunction of two bits, with `V = 3 / 4` and `I ≤ 2`, and gets a squared
-degree-one coefficient of at least `exp(-27)`.
+coefficient.
 
 ## References
 
@@ -193,8 +191,8 @@ theorem exists_nine_div_sq_mul_one_ninth_rpow_le_influence (f : (ι → Bool) �
   set I := totalInfluence F
   have hI : 0 < I := hV.trans_le (expect_sub_expect_sq_le_totalInfluence F)
   -- a nonconstant function has a coordinate, hence a most influential one
-  obtain ⟨i, -, hi⟩ :=
-    exists_max_image univ (fun i => influence i F) (nonempty_of_sum_ne_zero hI.ne')
+  have : Nonempty ι := univ_nonempty_iff.1 (nonempty_of_sum_ne_zero hI.ne')
+  obtain ⟨i, hi⟩ := Finite.exists_max (fun i => influence i F)
   refine ⟨i, ?_⟩
   set M := influence i F
   set a := (1 / 3 : ℝ) ^ (I / V)
@@ -207,7 +205,7 @@ theorem exists_nine_div_sq_mul_one_ninth_rpow_le_influence (f : (ι → Bool) �
           refine sum_le_sum fun S _ => ?_
           split_ifs with h
           · exact le_mul_of_one_le_left (by positivity)
-              (Nat.one_le_cast.2 (card_pos.2 (nonempty_iff_ne_empty.2 h)))
+              (Nat.one_le_cast.2 (card_pos.2 (ne_empty_iff_nonempty.1 h)))
           · positivity
       _ = ∑ j, ∑ S with j ∈ S, (1 / 3 : ℝ) ^ #S * fourierCoeff F S ^ 2 :=
           (sum_sum_filter_mem _).symm
@@ -215,7 +213,7 @@ theorem exists_nine_div_sq_mul_one_ninth_rpow_le_influence (f : (ι → Bool) �
           (sum_filter_mem_one_third_pow_mul_fourierCoeff_sq_le f j).trans <| by
             have := influence_nonneg j F
             gcongr
-            exact hi j (mem_univ j)
+            exact hi j
       _ = √M * I / 3 := by rw [← sum_div, ← sum_mul, mul_comm]; rfl
   have h3 : 3 * V * a / I ≤ √M := by rw [div_le_iff₀ hI]; linarith
   calc 9 / (I / V) ^ 2 * (1 / 9 : ℝ) ^ (I / V) = (3 * V * a / I) ^ 2 := by
@@ -257,14 +255,14 @@ theorem exists_expect_sub_expect_sq_mul_log_card_div_le_influence [Nonempty ι]
   set I := totalInfluence F
   set n : ℝ := (Fintype.card ι : ℝ)
   set L := log n
-  obtain ⟨i, -, hi⟩ := exists_max_image univ (fun i => influence i F) univ_nonempty
+  obtain ⟨i, hi⟩ := Finite.exists_max (fun i => influence i F)
   refine ⟨i, ?_⟩
   set M := influence i F
   have hn0 : 0 < n := Nat.cast_pos.2 Fintype.card_pos
   have hL : 0 ≤ L := log_nonneg (Nat.one_le_cast.2 Fintype.card_pos)
   have hV1 : V ≤ 1 := expect_sub_expect_sq_signVal_le_one f
   have hIM : I ≤ n * M :=
-    (sum_le_sum fun j _ => hi j (mem_univ j)).trans_eq (by rw [sum_const, card_univ, nsmul_eq_mul])
+    (sum_le_sum fun j _ => hi j).trans_eq (by rw [sum_const, card_univ, nsmul_eq_mul])
   rw [div_le_iff₀ (by positivity)]
   have hV0 : 0 ≤ V := expect_nonneg fun _ _ => sq_nonneg _
   rcases hV0.eq_or_lt with hV | hV
@@ -275,7 +273,7 @@ theorem exists_expect_sub_expect_sq_mul_log_card_div_le_influence [Nonempty ι]
     nlinarith
   · -- `Ĩ < L / 4`: the edge-isoperimetric bound `M ≥ 144 / L² · n^{-log 9 / 4}`
     obtain ⟨j, hj⟩ := exists_nine_div_sq_mul_one_ninth_rpow_le_influence f hV
-    have hjM : influence j F ≤ M := hi j (mem_univ j)
+    have hjM : influence j F ≤ M := hi j
     set T := I / V
     have hT1 : 1 ≤ T := (one_le_div hV).2 (expect_sub_expect_sq_le_totalInfluence F)
     have hTL : T ≤ L / 4 := by rw [div_le_iff₀ hV]; linarith
@@ -289,9 +287,7 @@ theorem exists_expect_sub_expect_sq_mul_log_card_div_le_influence [Nonempty ι]
     have hM : 144 / L ^ 2 * exp (-(L * log 9 / 4)) ≤ M :=
       (mul_le_mul hsq hpow (exp_pos _).le (by positivity)).trans (hj.trans hjM)
     have hkey := pow_three_le_mul_exp hL0.le
-    have hnL : n = exp L := (exp_log hn0).symm
-    have hsplit : exp (L - L * log 9 / 4) = n * exp (-(L * log 9 / 4)) := by
-      rw [hnL, ← exp_add]; ring_nf
+    have hsplit : exp (L - L * log 9 / 4) = n * exp (-(L * log 9 / 4)) := by real_log [L]
     rw [hsplit] at hkey
     -- `V L ≤ L = L³ / L² ≤ 576 n 9^{-L/4} / L² ≤ 4 n M`
     have : L ≤ 4 * n * (144 / L ^ 2 * exp (-(L * log 9 / 4))) := by
@@ -305,18 +301,11 @@ theorem exists_expect_sub_expect_sq_mul_log_card_div_le_influence [Nonempty ι]
 /-- `exp (-5 t) ≤ (9 / t²) 9^{-t}` for `t > 0`, since `log t ≤ t - 1` and `log 9 < 3`. -/
 private theorem exp_neg_five_mul_le_nine_div_sq_mul {t : ℝ} (ht : 0 < t) :
     exp (-(5 * t)) ≤ 9 / t ^ 2 * (1 / 9 : ℝ) ^ t := by
-  rw [← le_log_iff_exp_le (by positivity), log_mul (by positivity) (by positivity),
-    log_div (by norm_num) (by positivity), log_pow, log_rpow (by norm_num), one_div, log_inv]
-  have h9 : log 9 < 3 := by
-    have h3 := log_three_lt_d9
-    norm_num at h3
-    rw [show (9 : ℝ) = 3 ^ 2 by norm_num, log_pow]
-    push_cast
-    linarith
-  have h90 : 0 < log 9 := log_pos (by norm_num)
+  have h3 := log_three_lt_d9
+  have h9 : log 9 < 3 := by real_log
+  have h9t : t * log 9 ≤ 3 * t := by nlinarith
   have := log_le_sub_one_of_pos ht
-  push_cast
-  nlinarith
+  real_log
 
 /-- **A monotone function has a large degree-one coefficient** [O'Donnell][ODonnell2014],
 Exercise 9.33: a nonconstant monotone Boolean function read as signs `F` has a coordinate `i`
@@ -338,7 +327,7 @@ theorem exists_exp_neg_le_fourierCoeff_singleton_sq_of_monotone {f : (ι → Boo
   obtain ⟨i, hi⟩ := exists_nine_div_sq_mul_one_ninth_rpow_le_influence f hV
   refine ⟨i, ?_⟩
   have h : exp (-(10 * I / V)) = exp (-(5 * (I / V))) ^ 2 := by
-    rw [← exp_nat_mul]
+    rw [← exp_natCast_mul]
     congr 1
     push_cast
     ring
@@ -354,7 +343,7 @@ private theorem sum_sum_filter_mem_fourierCoeff_sq_div_card (f : (ι → Bool) �
   rw [expect_sub_expect_sq_eq_sum_fourierCoeff_sq, sum_sum_filter_mem, sum_filter]
   refine sum_congr rfl fun S _ => ?_
   split_ifs with hS
-  · rw [mul_div_cancel₀ _ (Nat.cast_ne_zero.2 (card_ne_zero.2 (nonempty_iff_ne_empty.2 hS)))]
+  · rw [mul_div_cancel₀ _ (Nat.cast_ne_zero.2 (card_ne_zero.2 (ne_empty_iff_nonempty.1 hS)))]
   · simp [not_not.1 hS]
 
 /-- The weight `∑_{S ∋ i} f̂(S) ^ 2 / |S|` is at most the influence of `i`. -/

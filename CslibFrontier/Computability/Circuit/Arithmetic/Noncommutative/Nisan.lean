@@ -37,13 +37,17 @@ recovers `coeff u f`.
   `∑_{k ≤ d} rank M_k(f)`, the number of vertices, as in Nisan's Theorem 1. The displayed
   statement of the survey's Theorem 11.2 leaves out the final term `rank M_d(f)`, which is `1`.
 
-**Scope.** The ABPs are homogeneous and layered: every edge is labelled by a homogeneous linear
-form. The model is `NoncommABP`. The reduction from general non-commutative ABPs, with
-`s · poly(d)` blow-up ([Saptharishi2026Survey], Exercise 11.1), is not formalized. The degree
-`d = 0` is excluded: a degree-`0` ABP computes the constant `1`, not an arbitrary nonzero scalar.
-`f = 0` is excluded because exactness fails there: every Nisan matrix of `0` has rank `0`, while
-`width_zero` and `width_deg` force a source and a sink, so every ABP of positive degree has size
-at least `2`. ABPs computing `0` exist, for instance with an empty middle layer or zero edge
+**Scope.** The ABPs of this file are homogeneous and layered (`NoncommABP`): every edge is
+labelled by a homogeneous linear form. General non-commutative ABPs, directed acyclic graphs with
+affine forms on their edges, are treated in
+`CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.GeneralABP`: for the same `f` the
+sum `∑_{k ≤ d} rank M_k(f)` is also the least number of vertices of a general ABP computing `f`
+(`Cslib.BranchingPrograms.LabelledBP.isLeast_nodes_value_eq`), so passing to homogeneous ABPs
+costs no vertices ([Saptharishi2026Survey], Exercise 11.1, allows an `s · poly(d)` blow-up). The
+degree `d = 0` is excluded: a degree-`0` ABP computes the constant `1`, not an arbitrary nonzero
+scalar. `f = 0` is excluded because exactness fails there: every Nisan matrix of `0` has rank `0`,
+while `width_zero` and `width_deg` force a source and a sink, so every ABP of positive degree has
+size at least `2`. ABPs computing `0` exist, for instance with an empty middle layer or zero edge
 labels; the lower bound holds for them.
 
 ## Main definitions
@@ -54,6 +58,8 @@ labels; the lower bound holds for them.
 
 * `Cslib.Circuits.Arithmetic.rank_nisanMatrix_eq_finrank_nisanRowSpace`: `rank M_k(f)` is the
   dimension of the row space.
+* `Cslib.Circuits.Arithmetic.sum_rank_nisanMatrix_le_finrank`: a space containing every row of a
+  homogeneous `f` has dimension at least `∑_{k ≤ d} rank M_k(f)`.
 * `Cslib.Circuits.Arithmetic.one_le_rank_nisanMatrix`: `rank M_k(f) ≥ 1` for nonzero homogeneous
   `f`.
 * `Cslib.Circuits.Arithmetic.rank_nisanMatrix_zero_left`,
@@ -83,6 +89,11 @@ variable {K : Type*} [Field K] {X : Type*}
 /-- The row of the word `u` in Nisan's matrices: the function `v ↦ coeff (u v) f`. -/
 noncomputable def nisanRow (f : FreeAlgebra K X) (u : FreeMonoid X) : FreeMonoid X → K :=
   fun v => coeff (u * v) f
+
+/-- The entry of the row of `u` at the word `v` is the coefficient of `u v`. -/
+@[simp] theorem nisanRow_apply (f : FreeAlgebra K X) (u v : FreeMonoid X) :
+    nisanRow f u v = coeff (u * v) f := by
+  simp [nisanRow]
 
 /-- The span of the rows of the words of length `k`. -/
 noncomputable def nisanRowSpace (f : FreeAlgebra K X) (k : ℕ) :
@@ -120,7 +131,7 @@ theorem apply_eq_zero_of_mem_nisanRowSpace {f : FreeAlgebra K X} {d k : ℕ}
 
 /-- For `f` homogeneous of degree `k + m`, `rank M_k(f)` is the dimension of the span of the rows
 of the words of length `k`. -/
-theorem rank_nisanMatrix_eq_finrank_nisanRowSpace [Fintype X] {f : FreeAlgebra K X}
+theorem rank_nisanMatrix_eq_finrank_nisanRowSpace [Finite X] {f : FreeAlgebra K X}
     {k m : ℕ} (hf : f.IsHomogeneous (k + m)) :
     (nisanMatrix k m f).rank = Module.finrank K (nisanRowSpace f k) := by
   let restr : (FreeMonoid X → K) →ₗ[K] ((Fin m → X) → K) :=
@@ -134,8 +145,8 @@ theorem rank_nisanMatrix_eq_finrank_nisanRowSpace [Fintype X] {f : FreeAlgebra K
     (injective_iff_map_eq_zero _).mpr fun g hg => Subtype.ext <| funext fun v =>
       if hv : v.toList.length = m then
         (FreeMonoid.exists_ofFn_eq v hv).elim fun u hu => hu ▸ congrFun hg u
-      else apply_eq_zero_of_mem_nisanRowSpace hf g.2 (by omega)
-  rw [Matrix.rank_eq_finrank_span_row, hrow, Submodule.span_image,
+      else apply_eq_zero_of_mem_nisanRowSpace hf g.property (by omega)
+  rw [← Matrix.finrank_span_range_row, hrow, Submodule.span_image,
     ← LinearMap.finrank_range_of_inj hinj, LinearMap.range_comp, Submodule.range_subtype]
   rfl
 
@@ -156,6 +167,39 @@ theorem finrank_nisanRowSpace_zero {f : FreeAlgebra K X} (hf : f ≠ 0) :
 instance [Finite X] (f : FreeAlgebra K X) (k : ℕ) : FiniteDimensional K (nisanRowSpace f k) :=
   FiniteDimensional.span_of_finite K (Set.finite_range _)
 
+/-- The row spaces of different layers of a homogeneous `f` are independent: they are supported on
+words of different lengths. -/
+private theorem iSupIndep_nisanRowSpace {f : FreeAlgebra K X} {d : ℕ} (hf : f.IsHomogeneous d) :
+    iSupIndep (nisanRowSpace f) := fun k =>
+  Submodule.disjoint_def.mpr fun _ hk hg => funext fun v =>
+    if hv : k + v.toList.length = d then
+      (iSup₂_le fun _ hj _ hg => apply_eq_zero_of_mem_nisanRowSpace hf hg (by omega) :
+        ⨆ (j) (_ : j ≠ k), nisanRowSpace f j ≤ LinearMap.ker (LinearMap.proj v)) hg
+    else apply_eq_zero_of_mem_nisanRowSpace hf hk hv
+
+/-- For `f` homogeneous of degree `d`, a finite-dimensional space containing every row of `f` has
+dimension at least `∑_{k ≤ d} rank M_k(f)`. -/
+theorem sum_rank_nisanMatrix_le_finrank [Finite X] {f : FreeAlgebra K X} {d : ℕ}
+    (hf : f.IsHomogeneous d) (V : Submodule K (FreeMonoid X → K)) [FiniteDimensional K V]
+    (hV : ∀ u, nisanRow f u ∈ V) :
+    ∑ k ∈ Finset.range (d + 1), (nisanMatrix k (d - k) f).rank ≤ Module.finrank K V := by
+  classical
+  have hind : iSupIndep fun k : Fin (d + 1) => nisanRowSpace f k :=
+    (iSupIndep_nisanRowSpace hf).comp Fin.val_injective
+  calc ∑ k ∈ Finset.range (d + 1), (nisanMatrix k (d - k) f).rank
+      = ∑ k : Fin (d + 1), Module.finrank K (nisanRowSpace f k) := by
+        rw [Finset.sum_range]
+        exact Finset.sum_congr rfl fun k _ =>
+          rank_nisanMatrix_eq_finrank_nisanRowSpace (by rwa [Nat.add_sub_cancel' k.is_le])
+    _ = Module.finrank K (⨆ k : Fin (d + 1), nisanRowSpace f k : Submodule K _) := by
+        rw [Submodule.iSup_eq_range_dfinsupp_lsum,
+          LinearMap.finrank_range_of_inj hind.dfinsupp_lsum_injective]
+        exact (Module.finrank_directSum K _).symm
+    _ ≤ Module.finrank K V :=
+        Submodule.finrank_mono <| iSup_le fun _ => Submodule.span_le.mpr <| by
+          rintro _ ⟨u, rfl⟩
+          exact hV _
+
 /-- For nonzero `f` homogeneous of degree `d`, the row space of layer `d` is a line:
 `rank M_d(f) = 1`. -/
 theorem finrank_nisanRowSpace_deg [Finite X] {f : FreeAlgebra K X} {d : ℕ}
@@ -172,7 +216,7 @@ theorem finrank_nisanRowSpace_deg [Finite X] {f : FreeAlgebra K X} {d : ℕ}
 
 /-- For nonzero `f` homogeneous of degree `k + m`, `rank M_k(f) ≥ 1`: the row of the first `k`
 letters of a word with nonzero coefficient is nonzero. -/
-theorem one_le_rank_nisanMatrix [Fintype X] {f : FreeAlgebra K X} {k m : ℕ}
+theorem one_le_rank_nisanMatrix [Finite X] {f : FreeAlgebra K X} {k m : ℕ}
     (hf : f.IsHomogeneous (k + m)) (hf0 : f ≠ 0) : 1 ≤ (nisanMatrix k m f).rank := by
   rw [rank_nisanMatrix_eq_finrank_nisanRowSpace hf]
   refine Nat.one_le_iff_ne_zero.mpr (Module.finrank_pos_iff_exists_ne_zero.mpr ?_).ne'
@@ -185,15 +229,17 @@ theorem one_le_rank_nisanMatrix [Fintype X] {f : FreeAlgebra K X} {k m : ℕ}
 
 /-- For nonzero `f` homogeneous of degree `d`, the first Nisan matrix has rank `1`:
 `rank M_0(f) = 1`. -/
-theorem rank_nisanMatrix_zero_left [Fintype X] {f : FreeAlgebra K X} {d : ℕ}
+theorem rank_nisanMatrix_zero_left [Finite X] {f : FreeAlgebra K X} {d : ℕ}
     (hd : f.IsHomogeneous d) (hf : f ≠ 0) : (nisanMatrix 0 d f).rank = 1 :=
+  have := Fintype.ofFinite X
   le_antisymm ((Matrix.rank_le_card_height _).trans (by simp))
     (one_le_rank_nisanMatrix (by rwa [zero_add]) hf)
 
 /-- For nonzero `f` homogeneous of degree `d`, the last Nisan matrix has rank `1`:
 `rank M_d(f) = 1`. -/
-theorem rank_nisanMatrix_zero_right [Fintype X] {f : FreeAlgebra K X} {d : ℕ}
+theorem rank_nisanMatrix_zero_right [Finite X] {f : FreeAlgebra K X} {d : ℕ}
     (hd : f.IsHomogeneous d) (hf : f ≠ 0) : (nisanMatrix d 0 f).rank = 1 :=
+  have := Fintype.ofFinite X
   le_antisymm ((Matrix.rank_le_card_width _).trans (by simp)) (one_le_rank_nisanMatrix hd hf)
 
 /-- The row space of layer `0` is spanned by the row of the empty word. -/
@@ -240,7 +286,7 @@ private theorem rowBasis_apply_one_ne_zero {f : FreeAlgebra K X} {d : ℕ}
     (rowBasis f d i : FreeMonoid X → K) 1 ≠ 0 := fun h =>
   (rowBasis f d).ne_zero i <| Subtype.ext <| funext fun v =>
     if hv : v.toList.length = 0 then FreeMonoid.ext (List.length_eq_zero_iff.mp hv) ▸ h
-    else apply_eq_zero_of_mem_nisanRowSpace hd (rowBasis f d i).2 (by omega)
+    else apply_eq_zero_of_mem_nisanRowSpace hd (rowBasis f d i).property (by omega)
 
 private theorem rowScale_ne_zero {f : FreeAlgebra K X} {d : ℕ} (hd : f.IsHomogeneous d)
     (hf : f ≠ 0) (k : ℕ) (i : Fin (Module.finrank K (nisanRowSpace f k))) :
@@ -249,7 +295,7 @@ private theorem rowScale_ne_zero {f : FreeAlgebra K X} {d : ℕ} (hd : f.IsHomog
   split_ifs with hk hkd
   · subst hk
     exact div_ne_zero (by simpa [nisanRow] using coeff_witness hf)
-      (smul_eq_nisanRow_one hf (rowBasis f 0 i).2
+      (smul_eq_nisanRow_one hf (rowBasis f 0 i).property
         fun h => (rowBasis f 0).ne_zero i (Subtype.ext h)).1
   · subst hkd
     exact inv_ne_zero (rowBasis_apply_one_ne_zero hd i)
@@ -295,7 +341,7 @@ private theorem shiftBy_srow {f : FreeAlgebra K X} {d : ℕ} (hd : f.IsHomogeneo
 private theorem srow_zero {f : FreeAlgebra K X} {d : ℕ} (hf : f ≠ 0)
     (i : Fin (Module.finrank K (nisanRowSpace f 0))) : srow f d 0 i = nisanRow f 1 := by
   rw [srow, rowScale, ite_eq_left rfl]
-  exact (smul_eq_nisanRow_one hf (rowBasis f 0 i).2 fun h =>
+  exact (smul_eq_nisanRow_one hf (rowBasis f 0 i).property fun h =>
     (rowBasis f 0).ne_zero i (Subtype.ext h)).2
 
 private theorem srow_deg_apply_one {f : FreeAlgebra K X} {d : ℕ} (hd : f.IsHomogeneous d)

@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.CorrDigraph
 import Mathlib.Combinatorics.SimpleGraph.Maps
 import Mathlib.Data.Nat.Sqrt
-import Mathlib.Tactic.FinCases
 
 /-!
 # Exponential extension-complexity lower bound for TSP polytopes
@@ -142,9 +141,9 @@ private theorem extensionComplexity_tspPolytope_inter_map_congr
     {V₁ V₂ : Type*} [Fintype V₁] [Fintype V₂] [DecidableEq V₁] [DecidableEq V₂]
     (e : V₁ ≃ V₂) (G : SimpleGraph V₁)
     [DecidableRel G.Adj] [DecidableRel (G.map e.toEmbedding).Adj] :
-    let c₁ : ↥(⊤ : SimpleGraph V₁).edgeSet → K := fun a => if a.1 ∈ G.edgeSet then 0 else -1
+    let c₁ : ↥(⊤ : SimpleGraph V₁).edgeSet → K := fun a => if a.val ∈ G.edgeSet then 0 else -1
     let c₂ : ↥(⊤ : SimpleGraph V₂).edgeSet → K :=
-      fun b => if b.1 ∈ (G.map e.toEmbedding).edgeSet then 0 else -1
+      fun b => if b.val ∈ (G.map e.toEmbedding).edgeSet then 0 else -1
     extensionComplexity (tspPolytope K V₁ ∩ {x | c₁ ⬝ᵥ x = 0}) =
       extensionComplexity (tspPolytope K V₂ ∩ {x | c₂ ⬝ᵥ x = 0}) := by
   intro c₁ c₂
@@ -216,7 +215,7 @@ private theorem extensionComplexity_corrPolytope_le_splitV_face
     [DecidableRel (paddedSplitGraph v₀ pad (corrDigraphAdj p hp)).Adj] :
     let W := SplitV (CorrDigraphV p) v₀ pad
     let c : ↥(⊤ : SimpleGraph W).edgeSet → K :=
-      fun e => if e.1 ∈ (paddedSplitGraph v₀ pad (corrDigraphAdj p hp)).edgeSet then 0 else -1
+      fun e => if e.val ∈ (paddedSplitGraph v₀ pad (corrDigraphAdj p hp)).edgeSet then 0 else -1
     extensionComplexity (corrPolytope K (Fin p)) ≤
       extensionComplexity (tspPolytope K W ∩ {x | c ⬝ᵥ x = 0}) := by
   classical
@@ -271,12 +270,12 @@ private noncomputable def tspSplitEquiv (V : Type*) [Fintype V]
     let hp : 1 ≤ p := Nat.sqrt_pos.2 (by omega)
     let v₀ : CorrDigraphV p := .gate (.diag ⟨0, hp⟩)
     let pad := n - 3 * Fintype.card (CorrDigraphV p)
-    SplitV (CorrDigraphV p) v₀ pad ≃ V := by
-  intro p hp v₀ pad
-  have hsq : p ^ 2 ≤ n / 69 := Nat.sqrt_le' (n / 69)
-  have hcardV : Fintype.card (CorrDigraphV p) ≤ 23 * p ^ 2 := card_corrDigraphV_le hp
-  have hle : 3 * Fintype.card (CorrDigraphV p) ≤ n := by omega
-  exact Fintype.equivOfCardEq (by rw [card_splitV]; omega)
+    SplitV (CorrDigraphV p) v₀ pad ≃ V :=
+  Fintype.equivOfCardEq <| by
+    have hsq := Nat.sqrt_le' (n / 69)
+    have hcardV := card_corrDigraphV_le (Nat.sqrt_pos.2 (by omega) : 1 ≤ Nat.sqrt (n / 69))
+    rw [card_splitV]
+    omega
 
 /-- An explicit `m`-vertex graph (`m ≥ 69`) obtained by transporting the 3-split correlation graph
 with padding onto `Fin m` [FioriniMassarPokuttaTiwaryDeWolf2015, Lemma 11 and Theorem 12]. -/
@@ -298,7 +297,7 @@ theorem extensionComplexity_corrPolytope_le_tspHardGraph_face
     {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
     (m : ℕ) (hm : 69 ≤ m) [DecidableRel (tspHardGraph m).Adj] :
     let c : ↥(⊤ : SimpleGraph (Fin m)).edgeSet → K :=
-      fun e => if e.1 ∈ (tspHardGraph m).edgeSet then 0 else -1
+      fun e => if e.val ∈ (tspHardGraph m).edgeSet then 0 else -1
     extensionComplexity (corrPolytope K (Fin (Nat.sqrt (m / 69)))) ≤
       extensionComplexity (tspPolytope K (Fin m) ∩ {x | c ⬝ᵥ x = 0}) := by
   classical
@@ -312,7 +311,7 @@ theorem extensionComplexity_corrPolytope_le_tspHardGraph_face
   let G : SimpleGraph (SplitV (CorrDigraphV p) v₀ pad) :=
     paddedSplitGraph v₀ pad (corrDigraphAdj p hp)
   have hmap : tspHardGraph m = G.map e.toEmbedding := by rw [tspHardGraph, dite_eq_left hm]
-  have hc_eq : c = fun b => if b.1 ∈ (G.map e.toEmbedding).edgeSet then (0 : K) else -1 :=
+  have hc_eq : c = fun b => if b.val ∈ (G.map e.toEmbedding).edgeSet then (0 : K) else -1 :=
     funext fun b => if_congr (by rw [hmap]) rfl rfl
   rw [hc_eq, ← extensionComplexity_tspPolytope_inter_map_congr (K := K) e G]
   exact extensionComplexity_corrPolytope_le_splitV_face p hp v₀ pad

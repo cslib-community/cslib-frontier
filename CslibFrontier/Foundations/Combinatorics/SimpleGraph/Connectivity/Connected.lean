@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Combinatorics.SimpleGraph.Acyclic
+import Mathlib.Data.Fintype.Lattice
 
 /-!
 # Empty cuts of disconnected graphs
@@ -20,6 +22,9 @@ A graph on a nonempty finite vertex set that is not connected has a vertex set `
 or its complement, whichever is smaller. This is the combinatorial step of the union bound over
 cuts for the connectivity of random graphs. A graph homomorphism also carries reachability
 within a component to the induced graph on its image.
+
+Projecting an induced walk back into the ambient graph keeps its support in the inducing set
+(`SimpleGraph.Walk.mem_of_mem_support_map_induce`).
 -/
 
 public section
@@ -30,6 +35,29 @@ open scoped Finset
 namespace SimpleGraph
 
 variable {V : Type*}
+
+/-- A vertex reachable from a different vertex is reachable from one of its neighbors
+after deleting the starting vertex. -/
+theorem Reachable.exists_adj_reachable_after_delete {G : SimpleGraph V} {v x : V}
+    (h : G.Reachable v x) (hx : x ≠ v) :
+    ∃ w : {w : V // w ≠ v}, G.Adj v w.val ∧
+      (G.induce {w | w ≠ v}).Reachable w ⟨x, hx⟩ := by
+  obtain ⟨p, hp⟩ := h.exists_isPath
+  cases p with
+  | nil => exact (hx rfl).elim
+  | @cons _ w _ hadj q =>
+    have hn : v ∉ q.support := (List.nodup_cons.mp hp.support_nodup).1
+    have haway (u : V) (hu : u ∈ q.support) : u ∈ {a | a ≠ v} :=
+      fun he => hn (he ▸ hu)
+    exact ⟨⟨w, hadj.ne.symm⟩, hadj, ⟨q.induce _ haway⟩⟩
+
+/-- Projecting a walk from an induced graph leaves every vertex of its support in the
+inducing set. -/
+theorem Walk.mem_of_mem_support_map_induce {G : SimpleGraph V} {s : Set V} {u v : s}
+    (p : (G.induce s).Walk u v) {x : V}
+    (hx : x ∈ (p.map (Embedding.induce s).toHom).support) : x ∈ s := by
+  obtain ⟨y, _, rfl⟩ := List.mem_map.mp (Walk.support_map _ p ▸ hx)
+  exact y.property
 
 /-- Any two vertices in the image of a connected component are reachable within that
 image, even if the homomorphism identifies vertices. -/
@@ -56,10 +84,9 @@ theorem exists_forall_not_adj_of_not_connected [Fintype V] [Nonempty V]
   have hclosed (a b : V) (hab : G.Adj a b) : a ∈ C ↔ b ∈ C := by
     simp only [hC, mem_filter, mem_univ, true_and]
     exact ⟨(·.trans hab.reachable), (·.trans hab.symm.reachable)⟩
-  have hsum : #C + #Cᶜ = Fintype.card V := card_add_card_compl C
   by_cases h : 2 * #C ≤ Fintype.card V
   · exact ⟨C, card_pos.2 ⟨u, by simp [hC]⟩, h, fun a ha b hb hab => hb ((hclosed a b hab).1 ha)⟩
-  · refine ⟨Cᶜ, card_pos.2 ⟨v, mem_compl.2 (by simpa [hC] using huv)⟩, by omega,
+  · refine ⟨Cᶜ, card_pos.2 ⟨v, mem_compl.2 (by simpa [hC] using huv)⟩, by finset_card,
       fun a ha b hb hab => ?_⟩
     rw [mem_compl] at ha hb
     exact ha ((hclosed a b hab).2 (not_not.1 hb))
@@ -74,31 +101,16 @@ theorem exists_connected_induce_forall_not_adj_of_not_connected {V : Type*} [Fin
   classical
   let K (u : V) : Finset V := Finset.univ.filter fun w => G.Reachable u w
   have hK_mem (u w : V) : w ∈ K u ↔ G.Reachable u w := by simp [K]
-  obtain ⟨u₀, _, hu₀min⟩ :=
-    Finset.exists_min_image Finset.univ (fun u => #(K u)) Finset.univ_nonempty
+  obtain ⟨u₀, hu₀min⟩ := Finite.exists_min (fun u => #(K u))
   have ⟨v₀, hv₀⟩ : ∃ v₀ : V, v₀ ∉ K u₀ := by
     by_contra! hall
     exact hnc ⟨fun a b => ((hK_mem u₀ a).mp (hall a)).symm.trans ((hK_mem u₀ b).mp (hall b))⟩
   have hdisj : Disjoint (K u₀) (K v₀) := Finset.disjoint_left.mpr fun w hwu hwv =>
     hv₀ ((hK_mem u₀ v₀).mpr (((hK_mem u₀ w).mp hwu).trans ((hK_mem v₀ w).mp hwv).symm))
-  have hsum_card : #(K u₀) + #(K v₀) ≤ Fintype.card V :=
-    Finset.card_union_of_disjoint hdisj ▸ Finset.card_le_univ _
-  have hle_half : 2 * #(K u₀) ≤ Fintype.card V := by
-    have := hu₀min v₀ (Finset.mem_univ v₀)
-    omega
+  have hle_half : 2 * #(K u₀) ≤ Fintype.card V := by finset_card [hu₀min v₀]
   have hcard_ge_two : 2 ≤ #(K u₀) := by
-    by_contra! hlt
-    have hK_eq : K u₀ = {u₀} := Finset.eq_singleton_iff_unique_mem.mpr
-      ⟨(hK_mem u₀ u₀).mpr Reachable.rfl, fun w hw => by
-        by_contra hne
-        have h2 := Finset.card_le_card (s := {u₀, w}) (t := K u₀) fun x hx => by
-          rcases Finset.mem_insert.mp hx with hx | hx
-          · exact hx ▸ (hK_mem u₀ u₀).mpr Reachable.rfl
-          · exact Finset.mem_singleton.mp hx ▸ hw
-        rw [Finset.card_pair (Ne.symm hne)] at h2; omega⟩
-    exact hni u₀ fun w hadj => hadj.ne <| by
-      have hw := (hK_mem u₀ w).mpr hadj.reachable
-      rwa [hK_eq, Finset.mem_singleton, eq_comm] at hw
+    have ⟨w, hadj⟩ : ∃ w, G.Adj u₀ w := by by_contra! hall; exact hni u₀ hall
+    finset_card [(hK_mem u₀ u₀).mpr Reachable.rfl, (hK_mem u₀ w).mpr hadj.reachable, hadj.ne]
   have hind_conn : (G.induce (K u₀ : Set V)).Connected := by
     have hsupp : (K u₀ : Set V) = (G.connectedComponentMk u₀).supp := by
       ext

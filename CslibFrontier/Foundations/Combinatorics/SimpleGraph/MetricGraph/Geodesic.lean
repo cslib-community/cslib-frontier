@@ -94,7 +94,8 @@ variable [Finite V] {x y : MetricGraph W} {γ : ℝ → MetricGraph W}
 
 theorem isometry (h : IsGeodesic x y γ) :
     Isometry (fun t : Set.Icc 0 (dist x y) => γ t) :=
-  Isometry.of_dist_eq fun s t => by rw [Subtype.dist_eq, Real.dist_eq, h.dist_eq s.2 t.2]
+  Isometry.of_dist_eq fun s t => by
+    rw [Subtype.dist_eq, Real.dist_eq, h.dist_eq s.property t.property]
 
 theorem continuousOn (h : IsGeodesic x y γ) : ContinuousOn γ (Set.Icc 0 (dist x y)) :=
   continuousOn_iff_continuous_domRestrict.mpr h.isometry.continuous
@@ -105,9 +106,9 @@ noncomputable def toPath (h : IsGeodesic x y γ) : _root_.Path x y where
   continuous_toFun := by
     have hcont : Continuous (fun t : unitInterval =>
         (⟨(t : ℝ) * dist x y,
-          mul_nonneg t.2.1 dist_nonneg,
-          mul_le_of_le_one_left dist_nonneg t.2.2⟩ : Set.Icc 0 (dist x y))) :=
-      Continuous.subtype_mk (continuous_subtype_val.mul continuous_const) _
+          mul_nonneg t.property.1 dist_nonneg,
+          mul_le_of_le_one_left dist_nonneg t.property.2⟩ : Set.Icc 0 (dist x y))) :=
+      Continuous.subtype_mk (continuous_subtypeVal.mul continuous_const) _
     exact h.isometry.continuous.comp hcont
   source' := by simp [h.map_zero]
   target' := by simp [h.map_dist]
@@ -278,11 +279,13 @@ private theorem walkCurve_lip [Finite V] (W : WeightedGraph V) {u v : V} (p : W.
 private theorem exists_isGeodesic_vertex_vertex [Finite V] (u v : V) :
     ∃ γ : ℝ → MetricGraph W, IsGeodesic (vertex u : MetricGraph W) (vertex v) γ := by
   obtain ⟨p, -, hp⟩ := exists_isPath_walkLength_eq_vertexDist W.weight_nonneg (W.connected u v)
+  have hlen : walkLength W.weight p = (vertexDist W.graph W.weight u v).toReal := by
+    rw [← hp, ENNReal.toReal_ofReal (walkLength_nonneg W.weight W.weight_nonneg p)]
   refine ⟨walkCurve W p, isGeodesic_of_lip (walkCurve_zero W p) ?_ ?_⟩
-  · rw [dist_vertex, ← hp]
+  · rw [dist_vertex, ← hlen]
     exact walkCurve_end W p
   · intro s t hs hst ht
-    rw [dist_vertex, ← hp] at ht
+    rw [dist_vertex, ← hlen] at ht
     exact walkCurve_lip W p hs hst ht
 
 private noncomputable def dartToEndCurve (W : WeightedGraph V) (d : W.graph.Dart)
@@ -293,7 +296,7 @@ private theorem endOffset_nonneg (W : WeightedGraph V) (d : W.graph.Dart)
     (t : unitInterval) (b : Bool) :
     0 ≤ if b then (1 - (t : ℝ)) * W.weight d.edge else (t : ℝ) * W.weight d.edge := by
   cases b <;> simp only [Bool.false_eq_true, ↓reduceIte]
-  · exact mul_nonneg t.2.1 (W.dart_weight_nonneg d)
+  · exact mul_nonneg t.property.1 (W.dart_weight_nonneg d)
   · exact mul_nonneg (unitInterval.one_sub_nonneg t) (W.dart_weight_nonneg d)
 
 private theorem dartToEndCurve_end (W : WeightedGraph V) (d : W.graph.Dart)
@@ -339,16 +342,17 @@ private theorem exists_isGeodesic_vertex_edgePoint [Finite V] (u : V) (d : W.gra
   have hd := dist_vertex_edgePoint u d t (W := W)
   have branch (b : Bool)
       (hb : dist (vertex u : MetricGraph W) (edgePoint d t) =
-        vertexDist W.graph W.weight u (if b then d.snd else d.fst) +
+        (vertexDist W.graph W.weight u (if b then d.snd else d.fst)).toReal +
           (if b then (1 - (t : ℝ)) * W.weight d.edge else (t : ℝ) * W.weight d.edge)) :
       ∃ γ : ℝ → MetricGraph W, IsGeodesic (vertex u : MetricGraph W) (edgePoint d t) γ := by
     obtain ⟨γ₁, hγ₁⟩ := exists_isGeodesic_vertex_vertex (W := W) u (if b then d.snd else d.fst)
-    exact ⟨_, isGeodesic_splice (vertexDist_nonneg W.weight_nonneg _ _) (endOffset_nonneg W d t b)
+    exact ⟨_, isGeodesic_splice ENNReal.toReal_nonneg (endOffset_nonneg W d t b)
       hγ₁.map_zero (by rw [← dist_vertex, hγ₁.map_dist, endToDartCurve_zero])
       (endToDartCurve_end W d t b) hb (hγ₁.dist_le_sub (dist_vertex _ _))
       fun _ _ _ hst _ => dartRay_dist_le W d _ (!b) hst⟩
-  rcases min_choice (vertexDist W.graph W.weight u d.fst + (t : ℝ) * W.weight d.edge)
-      (vertexDist W.graph W.weight u d.snd + (1 - (t : ℝ)) * W.weight d.edge) with hmin | hmin
+  rcases min_choice ((vertexDist W.graph W.weight u d.fst).toReal + (t : ℝ) * W.weight d.edge)
+      ((vertexDist W.graph W.weight u d.snd).toReal + (1 - (t : ℝ)) * W.weight d.edge) with
+    hmin | hmin
   · exact branch false (by simpa only [Bool.false_eq_true, ↓reduceIte] using hd.trans hmin)
   · exact branch true (by simpa only [↓reduceIte] using hd.trans hmin)
 
@@ -357,19 +361,20 @@ private theorem exists_isGeodesic_via_endpoints [Finite V]
     (a b : Bool)
     (hdist : dist (edgePoint d₁ t₁ : MetricGraph W) (edgePoint d₂ t₂) =
       (if a then (1 - (t₁ : ℝ)) * W.weight d₁.edge else (t₁ : ℝ) * W.weight d₁.edge) +
-      vertexDist W.graph W.weight (if a then d₁.snd else d₁.fst) (if b then d₂.snd else d₂.fst) +
+      (vertexDist W.graph W.weight (if a then d₁.snd else d₁.fst)
+        (if b then d₂.snd else d₂.fst)).toReal +
       (if b then (1 - (t₂ : ℝ)) * W.weight d₂.edge else (t₂ : ℝ) * W.weight d₂.edge)) :
     ∃ γ : ℝ → MetricGraph W, IsGeodesic (edgePoint d₁ t₁ : MetricGraph W) (edgePoint d₂ t₂) γ := by
   let u₁ : V := if a then d₁.snd else d₁.fst
-  have hL₂ : 0 ≤ vertexDist W.graph W.weight u₁ (if b then d₂.snd else d₂.fst) :=
-    vertexDist_nonneg W.weight_nonneg _ _
+  have hL₂ : 0 ≤ (vertexDist W.graph W.weight u₁ (if b then d₂.snd else d₂.fst)).toReal :=
+    ENNReal.toReal_nonneg
   have hL₃ := endOffset_nonneg W d₂ t₂ b
   obtain ⟨γ₂, hγ₂⟩ := exists_isGeodesic_vertex_vertex (W := W) u₁ (if b then d₂.snd else d₂.fst)
-  have hjoin23 : γ₂ (vertexDist W.graph W.weight u₁ (if b then d₂.snd else d₂.fst)) =
+  have hjoin23 : γ₂ (vertexDist W.graph W.weight u₁ (if b then d₂.snd else d₂.fst)).toReal =
       endToDartCurve W d₂ b 0 := by rw [← dist_vertex, hγ₂.map_dist, endToDartCurve_zero]
   have hjoin12 : dartRay W d₁ t₁ a
       (if a then (1 - (t₁ : ℝ)) * W.weight d₁.edge else (t₁ : ℝ) * W.weight d₁.edge) =
-      splice (vertexDist W.graph W.weight u₁ (if b then d₂.snd else d₂.fst)) γ₂
+      splice (vertexDist W.graph W.weight u₁ (if b then d₂.snd else d₂.fst)).toReal γ₂
         (endToDartCurve W d₂ b) 0 := by
     rw [splice_zero hL₂, hγ₂.map_zero]
     exact dartToEndCurve_end W d₁ t₁ a
@@ -397,13 +402,15 @@ private theorem exists_isGeodesic_of_min_four [Finite V]
     (d₁ : W.graph.Dart) (t₁ : unitInterval) (d₂ : W.graph.Dart) (t₂ : unitInterval)
     (hd : dist (edgePoint d₁ t₁ : MetricGraph W) (edgePoint d₂ t₂) =
       min
-        (min ((t₁ : ℝ) * W.weight d₁.edge + vertexDist W.graph W.weight d₁.fst d₂.fst +
+        (min ((t₁ : ℝ) * W.weight d₁.edge + (vertexDist W.graph W.weight d₁.fst d₂.fst).toReal +
                 (t₂ : ℝ) * W.weight d₂.edge)
-             ((t₁ : ℝ) * W.weight d₁.edge + vertexDist W.graph W.weight d₁.fst d₂.snd +
+             ((t₁ : ℝ) * W.weight d₁.edge + (vertexDist W.graph W.weight d₁.fst d₂.snd).toReal +
                 (1 - (t₂ : ℝ)) * W.weight d₂.edge))
-        (min ((1 - (t₁ : ℝ)) * W.weight d₁.edge + vertexDist W.graph W.weight d₁.snd d₂.fst +
+        (min ((1 - (t₁ : ℝ)) * W.weight d₁.edge +
+                (vertexDist W.graph W.weight d₁.snd d₂.fst).toReal +
                 (t₂ : ℝ) * W.weight d₂.edge)
-             ((1 - (t₁ : ℝ)) * W.weight d₁.edge + vertexDist W.graph W.weight d₁.snd d₂.snd +
+             ((1 - (t₁ : ℝ)) * W.weight d₁.edge +
+                (vertexDist W.graph W.weight d₁.snd d₂.snd).toReal +
                 (1 - (t₂ : ℝ)) * W.weight d₂.edge))) :
     ∃ γ : ℝ → MetricGraph W, IsGeodesic (edgePoint d₁ t₁ : MetricGraph W) (edgePoint d₂ t₂) γ := by
   rcases min_choice _ (_ : ℝ) with hmin1 | hmin1 <;> rw [hmin1] at hd <;>
@@ -551,12 +558,12 @@ theorem dist_edgePoint_eq_min_same [Finite V] (d : W.graph.Dart) (s t : unitInte
 theorem dist_edgePoint_edgePoint_of_abs_sub_le_half [Finite V] (d : W.graph.Dart)
     {s t : unitInterval} (hst : |(s : ℝ) - t| ≤ 1 / 2) :
     dist (edgePoint d s : MetricGraph W) (edgePoint d t) = |(s : ℝ) - t| * W.weight d.edge := by
-  rw [dist_edgePoint_edgePoint_same, vertexDist_self W.weight_nonneg,
-    vertexDist_self W.weight_nonneg]
+  rw [dist_edgePoint_edgePoint_same, vertexDist_self, vertexDist_self, ENNReal.toReal_zero]
   have hw := W.dart_weight_nonneg d
-  have h₁ := vertexDist_nonneg W.weight_nonneg (G := W.graph) d.fst d.snd
-  have h₂ := vertexDist_nonneg W.weight_nonneg (G := W.graph) d.snd d.fst
-  have hs0 := s.2.1; have hs1 := s.2.2; have ht0 := t.2.1; have ht1 := t.2.2
+  have h₁ : 0 ≤ (vertexDist W.graph W.weight d.fst d.snd).toReal := ENNReal.toReal_nonneg
+  have h₂ : 0 ≤ (vertexDist W.graph W.weight d.snd d.fst).toReal := ENNReal.toReal_nonneg
+  have hs0 := s.property.1; have hs1 := s.property.2
+  have ht0 := t.property.1; have ht1 := t.property.2
   obtain ⟨hlo, hhi⟩ := abs_le.mp hst
   have key : ∀ k : ℝ, |(s : ℝ) - t| ≤ k →
       |(s : ℝ) - t| * W.weight d.edge ≤ k * W.weight d.edge :=
@@ -574,12 +581,12 @@ theorem dist_edgePoint_edgePoint_of_fst_eq [Finite V] {d₁ d₂ : W.graph.Dart}
     (ht₁ : (t₁ : ℝ) ≤ 1 / 2) (ht₂ : (t₂ : ℝ) ≤ 1 / 2) :
     dist (edgePoint d₁ t₁ : MetricGraph W) (edgePoint d₂ t₂) =
       t₁ * W.weight d₁.edge + t₂ * W.weight d₂.edge := by
-  rw [dist_edgePoint_edgePoint_of_edge_ne hne, hfst, vertexDist_self W.weight_nonneg, add_zero]
+  rw [dist_edgePoint_edgePoint_of_edge_ne hne, hfst, vertexDist_self, ENNReal.toReal_zero, add_zero]
   have hw₁ := W.dart_weight_nonneg d₁
   have hw₂ := W.dart_weight_nonneg d₂
-  have h₁ := vertexDist_nonneg W.weight_nonneg (G := W.graph) d₂.fst d₂.snd
-  have h₂ := vertexDist_nonneg W.weight_nonneg (G := W.graph) d₁.snd d₂.fst
-  have h₃ := vertexDist_nonneg W.weight_nonneg (G := W.graph) d₁.snd d₂.snd
+  have h₁ : 0 ≤ (vertexDist W.graph W.weight d₂.fst d₂.snd).toReal := ENNReal.toReal_nonneg
+  have h₂ : 0 ≤ (vertexDist W.graph W.weight d₁.snd d₂.fst).toReal := ENNReal.toReal_nonneg
+  have h₃ : 0 ≤ (vertexDist W.graph W.weight d₁.snd d₂.snd).toReal := ENNReal.toReal_nonneg
   have e₁ := mul_le_mul_of_nonneg_right (show (t₁ : ℝ) ≤ 1 - t₁ by linarith) hw₁
   have e₂ := mul_le_mul_of_nonneg_right (show (t₂ : ℝ) ≤ 1 - t₂ by linarith) hw₂
   exact le_antisymm ((min_le_left _ _).trans (min_le_left _ _))
@@ -595,7 +602,7 @@ theorem edgePoint_mem_interval_of_fst [Finite V] {x : MetricGraph W} {d : W.grap
     gcongr
     rw [← edgePoint_zero d]
     refine (dist_edgePoint_self_le d 0 s).trans_eq ?_
-    rw [Set.Icc.coe_zero, zero_sub, abs_neg, abs_of_nonneg s.2.1, mul_comm]
+    rw [Set.Icc.coe_zero, zero_sub, abs_neg, abs_of_nonneg s.property.1, mul_comm]
   have h2 : dist (edgePoint d s) (edgePoint d t) ≤ ((t : ℝ) - s) * W.weight d.edge := by
     refine (dist_edgePoint_self_le d s t).trans_eq ?_
     rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr hst), mul_comm]

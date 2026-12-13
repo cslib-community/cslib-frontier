@@ -163,14 +163,19 @@ private noncomputable def liftFiberIsoAt {P A B : Type*} [Fintype P] [Fintype A]
     EuclideanSpace ℂ P →ₗᵢ[ℂ] EuclideanSpace ℂ P :=
   liftFiberIso e fun a => if a = a₀ then f else .id
 
-private def fiberEmb {P A B : Type*} (e : P ≃ A × B) (a₀ : A) : B ↪ P where
+/-- Embed the `a₀`-fiber `B` into `P` along a product equivalence `e : P ≃ A × B`. -/
+def fiberEmb {P A B : Type*} (e : P ≃ A × B) (a₀ : A) : B ↪ P where
   toFun b := e.symm (a₀, b)
   inj' _ _ h := (Prod.ext_iff.mp (e.symm.injective h)).2
 
-@[simp] private theorem fiberEmb_apply {P A B : Type*} (e : P ≃ A × B) (a₀ : A) (b : B) :
-    fiberEmb e a₀ b = e.symm (a₀, b) := rfl
+/-- Evaluation formula for `fiberEmb`. -/
+@[simp] theorem fiberEmb_apply {P A B : Type*} (e : P ≃ A × B) (a₀ : A) (b : B) :
+    fiberEmb e a₀ b = e.symm (a₀, b) := by
+  rfl
 
-private theorem piLpExtendByZero_fiberEmb_apply {P A B : Type*} [Fintype P] [Fintype B]
+/-- Coordinate evaluation of extending a `ℂ^B` vector by zero into `ℂ^P` along the `a₀`-fiber
+embedding `fiberEmb e a₀`. -/
+theorem piLpExtendByZero_fiberEmb_apply {P A B : Type*} [Fintype P] [Fintype B]
     [DecidableEq A] (e : P ≃ A × B) (a₀ : A) (ψ : EuclideanSpace ℂ B) (p : P) :
     (LinearIsometry.piLpExtendByZero 2 ℂ ℂ (fiberEmb e a₀) ψ).ofLp p =
       if (e p).1 = a₀ then ψ.ofLp (e p).2 else 0 := by
@@ -272,18 +277,17 @@ theorem addStep_ket [DecidableEq V] [AddGroup V] (a v : V) :
 
 /-- When every element of `V` has order dividing `2` (such as `BitString m`), the relative step
 `(addStep a₀).symm.trans (addStep a₁)` is an involution. -/
-theorem addStep_rel_involutive [AddCommGroup V] (h2 : ∀ v : V, v + v = 0) (a₀ a₁ : V)
+theorem addStep_rel_involutive [AddGroup V] (h2 : ∀ v : V, v + v = 0) (a₀ a₁ : V)
     (φ : EuclideanSpace ℂ V) :
     ((addStep a₀).symm.trans (addStep a₁))
       (((addStep a₀).symm.trans (addStep a₁)) φ) = φ := by
-  have hneg : ∀ x : V, -x = x := fun x => neg_eq_iff_add_eq_zero.mpr (h2 x)
   ext v
   simp only [LinearIsometryEquiv.trans_apply, addStep_apply, addStep_symm_apply]
   refine congrArg φ.ofLp ?_
-  rw [sub_eq_add_neg, sub_eq_add_neg, hneg a₁]
+  rw [sub_eq_add_neg, sub_eq_add_neg]
   calc
-    v + a₁ + a₀ + a₁ + a₀ = v + (a₁ + a₁) + (a₀ + a₀) := by abel
-    _ = v := by rw [h2 a₁, h2 a₀, add_zero, add_zero]
+    v + -a₁ + a₀ + -a₁ + a₀ = v + ((-a₁ + a₀) + (-a₁ + a₀)) := by simp only [add_assoc]
+    _ = v := by rw [h2 (-a₁ + a₀), add_zero]
 
 /-- Diagonal phase unitary on a `Bool` response qubit: `|b⟩ ↦ (-1)^{b && bit} |b⟩`.
 Specializing `valueOracle` and `runValue` to `phaseStep` on `State N W = ValueState (Fin N) Bool W`
@@ -736,18 +740,14 @@ theorem exists_sim_involution {N : ℕ}
   classical
   let R := (step a₀).symm.trans (step a₁)
   let G := invBoolV R
-  have hstep : ∀ (b : Fin N → Bool) (y : ValueState ι V W),
-      liftBoolV G (phaseOracle b (liftBoolV G (liftValueIso e
-        (valueOracle step fun _ => a₀).toLinearIsometry (embedState e y)))) =
-        embedState e (valueOracle step (fun i => if b (e i) then a₁ else a₀) y) := fun b y => by
-    refine eq_embedState_of_bvSlice e _ _ fun j w => ?_
-    rw [bvSlice_liftBoolV, bvSlice_phaseOracle, bvSlice_liftBoolV,
-      bvSlice_liftValueIso_valueOracle, invBoolV_ctrlZ_invBoolV R hR]
-    congr 1
-    ext v
-    exact step_rel_ite_apply e step a₀ a₁ b y j v w
   simpa only [one_mul] using exists_sim_stride e step a₀ a₁ U ψ₀ T 1 Nat.one_pos G G
-    LinearIsometry.id fun b y => by simpa using hstep b y
+    LinearIsometry.id fun b y => by
+      refine eq_embedState_of_bvSlice e _ _ fun j w => ?_
+      rw [Function.iterate_zero_apply, bvSlice_liftBoolV, bvSlice_phaseOracle, bvSlice_liftBoolV,
+        bvSlice_liftValueIso_valueOracle, invBoolV_ctrlZ_invBoolV R hR]
+      congr 1
+      ext v
+      exact step_rel_ite_apply e step a₀ a₁ b y j v w
 
 /-! #### 2-query simulation for arbitrary unitary relative step -/
 
@@ -922,19 +922,15 @@ theorem exists_sim_value {N : ℕ}
           PiLp.smul_apply, EuclideanSpace.single, PiLp.single_apply, smul_eq_mul]
         simp [mul_comm]
     rw [hQ, hRbas, ← liftBasis_embedBoolFalse bas.repr, LinearIsometryEquiv.symm_apply_apply]
-  have hstep : ∀ (b : Fin N → Bool) (y : ValueState ι V W),
-      liftBoolV Gpost (phaseOracle b ((liftBoolV Gmid).toLinearIsometry (phaseOracle b
-        (liftBoolV Gpre (liftValueIso e (valueOracle step fun _ => a₀).toLinearIsometry
-          (embedState e y)))))) =
-        embedState e (valueOracle step (fun i => if b (e i) then a₁ else a₀) y) := fun b y => by
-    refine eq_embedState_of_bvSlice e _ _ fun j w => ?_
-    simp only [LinearIsometryEquiv.coe_toLinearIsometry, bvSlice_liftBoolV, bvSlice_phaseOracle]
-    rw [bvSlice_liftValueIso_valueOracle, hgadget]
-    congr 1
-    ext v
-    exact step_rel_ite_apply e step a₀ a₁ b y j v w
-  exact exists_sim_stride e step a₀ a₁ U ψ₀ T 2 (by omega) Gpre Gpost
-    (liftBoolV Gmid).toLinearIsometry hstep
+  refine exists_sim_stride e step a₀ a₁ U ψ₀ T 2 (by omega) Gpre Gpost
+    (liftBoolV Gmid).toLinearIsometry fun b y => ?_
+  refine eq_embedState_of_bvSlice e _ _ fun j w => ?_
+  simp only [Nat.reduceSub, Function.iterate_one, LinearIsometryEquiv.coe_toLinearIsometry,
+    bvSlice_liftBoolV, bvSlice_phaseOracle]
+  rw [bvSlice_liftValueIso_valueOracle, hgadget]
+  congr 1
+  ext v
+  exact step_rel_ite_apply e step a₀ a₁ b y j v w
 
 end TwoValueSim
 
@@ -1005,11 +1001,10 @@ private theorem liftFalse_embedFalse {ι V W : Type*} [Fintype ι] [Fintype V] [
 
 /-- **Index-to-value `(T + 1)`-query simulation**: given a `T`-query value-query algorithm
 `(U, ψ₀)` returning a query index `idx : ι × V × W → ι`, a basis state `ket v₀` and readout
-`read : V → α` such that querying `step (X i)` prepares `read v = X i` with probability `1`
+`read : V → α` such that querying `step (X i)` prepares `read v = X i` with probability `1`,
 turn it into a `(T + 1)`-query value-returning algorithm with the exact same outcome
 distribution. -/
 theorem exists_sim_index_to_value {ι V W α : Type*} [Fintype ι] [Fintype V] [Fintype W]
-    [Nonempty ι]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (v₀ : V) (read : V → α)
     (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W)
@@ -1024,7 +1019,15 @@ theorem exists_sim_index_to_value {ι V W α : Type*} [Fintype ι] [Fintype V] [
           measureProb (runValue step U' ψ₀' X (T + 1)) (univ.filter fun q => Pred (out' q)) =
             measureProb (runValue step U ψ₀ X T) (univ.filter fun p => Pred (X (idx p))) := by
   classical
-  let i₀ : ι := Classical.arbitrary ι
+  by_cases hι : IsEmpty ι
+  · have hψ₀ : ψ₀ = 0 := by
+      ext ⟨i, _⟩
+      exact isEmptyElim i
+    refine ⟨fun _ => LinearIsometry.id, 0, fun p => isEmptyElim p.1,
+      by rw [hψ₀, norm_zero, norm_zero], fun X _ Pred _ => ?_⟩
+    rw [measureProb, measureProb, sum_eq_zero (fun q _ => isEmptyElim q.1),
+      sum_eq_zero (fun p _ => isEmptyElim p.1)]
+  obtain ⟨i₀⟩ := not_isEmpty_iff.mp hι
   let route : ValueState ι V (Bool × V × W × ι) ≃ₗᵢ[ℂ] ValueState ι V (Bool × V × W × ι) :=
     LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ (indexRoutePerm idx v₀ i₀)
   let U' : ℕ → ValueState ι V (Bool × V × W × ι) →ₗᵢ[ℂ] ValueState ι V (Bool × V × W × ι) :=
@@ -1081,9 +1084,7 @@ theorem exists_sim_index_to_value {ι V W α : Type*} [Fintype ι] [Fintype V] [
       (route (embedFalse v₀ i₀ ψT)).ofLp (j, v', b, v, w, i) =
         if b = true ∧ v' = v₀ ∧ idx (i, v, w) = j then ψT.ofLp (i, v, w) else 0 := by
     change (embedFalse v₀ i₀ ψT).ofLp (indexRouteFun idx v₀ i₀ (j, v', b, v, w, i)) = _
-    cases b <;> dsimp only [indexRouteFun]
-    · by_cases h : v = v₀ ∧ i = i₀ <;> simp [h]
-    · by_cases h : v' = v₀ ∧ idx (i, v, w) = j <;> simp [h]
+    cases b <;> dsimp only [indexRouteFun] <;> split_ifs <;> simp_all
   have hslice (j : ι) (b : Bool) (v : V) (w : W) (i : ι) :
       (WithLp.toLp 2 fun v' => (route (embedFalse v₀ i₀ ψT)).ofLp (j, v', b, v, w, i)) =
         if b = true ∧ idx (i, v, w) = j then ψT.ofLp (i, v, w) • ket v₀ else 0 := by
@@ -1126,7 +1127,6 @@ theorem exists_sim_index_to_value {ι V W α : Type*} [Fintype ι] [Fintype V] [
 /-- Index-to-value `(T + 1)`-query simulation specialized to a permutation oracle `permStep π` on
 two values `a₀, a₁` distinguished at `v₀ : V`. -/
 theorem exists_sim_index_to_value_perm {ι V W α : Type*} [Fintype ι] [Fintype V] [Fintype W]
-    [Nonempty ι]
     (π : α → Equiv.Perm V) (v₀ : V) (a₀ a₁ : α) (hne : π a₀ v₀ ≠ π a₁ v₀)
     (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W)
     (ψ₀ : ValueState ι V W) (T : ℕ) (idx : ι × V × W → ι) :

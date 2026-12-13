@@ -141,31 +141,43 @@ open Classical in
 /-- The error probability of the correction at each point is at most `2ε`. -/
 theorem correction_error (f : G → H) {φ : G → H} (hφ : IsPlurality f φ) (x : G) :
     (𝔼 y, if φ x ≠ vote f x y then (1 : ℝ) else 0) ≤ 2 * rejection f := by
-  have h := concentration f hφ x
   have he : (𝔼 y, if φ x ≠ vote f x y then (1 : ℝ) else 0) =
       1 - 𝔼 y, if vote f x y = φ x then (1 : ℝ) else 0 := by
     rw [← Fintype.expect_const (ι := G) (1 : ℝ), ← expect_sub_distrib]
     exact expect_congr rfl fun y _ => by split_ifs <;> simp_all
-  linarith
+  linarith [concentration f hφ x]
 
 open Classical in
-/-- Below rejection `1/6`, every plurality correction preserves addition. -/
-theorem plurality_add (f : G → H) {φ : G → H} (hφ : IsPlurality f φ)
-    (hε : rejection f < 1 / 6) (x y : G) : φ (x + y) = φ x + φ y := by
+/-- If every point `x` receives vote mass strictly above `2 / 3` for `φ x`, then `φ` preserves
+addition. -/
+theorem add_of_two_thirds_lt_vote_mass (f φ : G → H)
+    (hp : ∀ x : G, (2 / 3 : ℝ) < 𝔼 y, if vote f x y = φ x then 1 else 0) (x y : G) :
+    φ (x + y) = φ x + φ y := by
   let e (z r : G) : ℝ := if φ z ≠ vote f z r then 1 else 0
+  have herr (z : G) : (𝔼 r, e z r) < 1 / 3 := by
+    have hcomp : (𝔼 r, e z r) = 1 - 𝔼 r, if vote f z r = φ z then (1 : ℝ) else 0 := by
+      rw [← Fintype.expect_const (ι := G) (1 : ℝ), ← expect_sub_distrib]
+      exact expect_congr rfl fun r _ => by dsimp only [e]; split_ifs <;> simp_all
+    linarith [hp z]
   have shift (z : G) : (𝔼 r, e z (r - y)) = 𝔼 r, e z r :=
     Fintype.expect_equiv (Equiv.subRight y) _ _ fun _ => rfl
   have ht : (𝔼 r, (e x r + e y (r - y) + e (x + y) (r - y))) < 1 := by
     rw [expect_add_distrib, expect_add_distrib, shift, shift]
-    dsimp [e]
-    linarith [correction_error f hφ x, correction_error f hφ y, correction_error f hφ (x + y)]
+    linarith [herr x, herr y, herr (x + y)]
   obtain ⟨r, -, hr⟩ := exists_lt_of_expect_lt univ_nonempty ht
   have ⟨hx, hy, hxy⟩ : φ x = vote f x r ∧ φ y = vote f y (r - y) ∧
       φ (x + y) = vote f (x + y) (r - y) := by
     dsimp [e] at hr
     split_ifs at hr <;> simp_all
     all_goals norm_num at hr
-  simp only [hx, hy, hxy, vote, add_assoc, add_sub_cancel]; abel
+  simp only [hx, hy, hxy, vote, add_assoc, add_sub_cancel]
+  abel
+
+open Classical in
+/-- Below rejection `1/6`, every plurality correction preserves addition. -/
+theorem plurality_add (f : G → H) {φ : G → H} (hφ : IsPlurality f φ)
+    (hε : rejection f < 1 / 6) (x y : G) : φ (x + y) = φ x + φ y :=
+  add_of_two_thirds_lt_vote_mass f φ (fun z => by linarith [concentration f hφ z]) x y
 
 open Classical in
 /-- The plurality correction bundled as an additive homomorphism. -/
@@ -174,28 +186,37 @@ open Classical in
   AddMonoidHom.mk' φ (plurality_add f hφ hε)
 
 open Classical in
-/-- Below rejection `1/6`, the plurality correction differs on at most `2ε` of the domain. -/
-theorem closeness (f : G → H) {φ : G → H} (hφ : IsPlurality f φ)
-    (hε : rejection f < 1 / 6) :
-    (hammingDist f φ : ℝ) / Fintype.card G ≤ 2 * rejection f := by
+/-- If every point `x` receives vote mass at least `c` for `φ x`, then `c` times the normalized
+disagreement between `f` and `φ` is bounded by `rejection f`. -/
+theorem mul_disagreement_le_rejection_of_le_vote_mass (f φ : G → H) {c : ℝ}
+    (hp : ∀ x : G, c ≤ 𝔼 y, if vote f x y = φ x then 1 else 0) :
+    c * ((hammingDist f φ : ℝ) / Fintype.card G) ≤ rejection f := by
   have point (x : G) :
-      (1 / 2 : ℝ) * (if f x ≠ φ x then 1 else 0) ≤
+      c * (if f x ≠ φ x then 1 else 0) ≤
         𝔼 y, if f x + f y ≠ f (x + y) then (1 : ℝ) else 0 := by
     by_cases hx : f x = φ x
     · simp only [hx, ne_eq, not_true_eq_false, ite_false, mul_zero]
       exact expect_nonneg fun _ _ => by positivity
-    · have hc := concentration f hφ x
-      have hm : (𝔼 y, if vote f x y = φ x then (1 : ℝ) else 0) ≤
+    · have hm : (𝔼 y, if vote f x y = φ x then (1 : ℝ) else 0) ≤
           𝔼 y, if f x + f y ≠ f (x + y) then (1 : ℝ) else 0 :=
         expect_le_expect fun y _ => by
           by_cases hv : vote f x y = φ x
           · rw [ite_eq_left hv, ite_eq_left fun he =>
               hx (by rw [← hv, vote, ← he, add_sub_cancel_right])]
-          · rw [ite_eq_right hv]; positivity
+          · rw [ite_eq_right hv]
+            positivity
       simp only [hx, ne_eq, not_false_eq_true, ite_true, mul_one]
-      linarith
+      exact (hp x).trans hm
   have h := expect_le_expect (s := univ) fun x _ => point x
-  rw [← mul_expect, ← hammingDist_div_eq_expect, ← rejection_eq_expect] at h
+  rwa [← mul_expect, ← hammingDist_div_eq_expect, ← rejection_eq_expect] at h
+
+open Classical in
+/-- Below rejection `1/6`, the plurality correction differs on at most `2ε` of the domain. -/
+theorem closeness (f : G → H) {φ : G → H} (hφ : IsPlurality f φ)
+    (hε : rejection f < 1 / 6) :
+    (hammingDist f φ : ℝ) / Fintype.card G ≤ 2 * rejection f := by
+  have h := mul_disagreement_le_rejection_of_le_vote_mass f φ (c := 1 / 2)
+    (fun z => by linarith [concentration f hφ z])
   linarith
 
 open Classical in
@@ -239,9 +260,8 @@ theorem disagreement_sub_two_sq_le_onlyFirst (f : G → H) (h : G →+ H) :
       if OnlyFirstDisagreement f h x y then 1 else 0 by
         dsimp [OnlyFirstDisagreement]
         split_ifs <;> simp_all
-  simp only [expect_sub_distrib] at hp
   dsimp only at ha hab hac ⊢
-  rw [ha, hab, hac] at hp
+  simp only [expect_sub_distrib, ha, hab, hac] at hp
   linarith
 
 open Classical in
@@ -292,11 +312,9 @@ theorem exists_closest [Finite H] (f : G → H) : ∃ h : G →+ H,
     ∀ k : G →+ H, hammingDist f h ≤ hammingDist f k := by
   classical
   let := Fintype.ofFinite H
-  let : Fintype (G →+ H) := Fintype.ofInjective (fun h : G →+ H => (h : G → H))
-    DFunLike.coe_injective
-  obtain ⟨h, -, hh⟩ := univ.exists_min_image (fun h : G →+ H => hammingDist f h)
-    (show (univ : Finset (G →+ H)).Nonempty from ⟨0, mem_univ _⟩)
-  exact ⟨h, fun k => hh k (mem_univ _)⟩
+  let : Fintype (G →+ H) := Fintype.ofInjective _ DFunLike.coe_injective
+  exact (univ.exists_min_image (fun h : G →+ H => hammingDist f h) univ_nonempty).imp fun _ h k =>
+    h.2 k (mem_univ _)
 
 open Classical in
 /-- Minimum normalized disagreement with an additive homomorphism. -/

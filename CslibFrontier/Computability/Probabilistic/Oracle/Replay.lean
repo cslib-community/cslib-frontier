@@ -45,7 +45,7 @@ open Cslib Cslib.Probability MultiTapeTM
 @[fun_prop] theorem isOraclePPTOn_runCoins {k : ℕ} {Control Operation : Type}
     [Finite Control] [Finite Operation] [DecidableEq Operation]
     (machine : MultiTapePTM k Bool Control Operation) :
-    IsOraclePPTOn (encPair encBits encBits) encBits
+    IsOraclePPTOn (encProd encBits encBits) encBits
       (fun p : List Bool × List Bool =>
         machine.runCoins (fun op word => ProbOracleComp.query (op, word)) p.1 p.2) := by
   obtain ⟨k', Control', hfinite, target, c, ht⟩ := machine.exists_oracleReplay
@@ -70,10 +70,10 @@ polynomial length in the original encoded input. Replay fixes one coin per nativ
 performs only the original external requests; averaging retains both output and handler state. -/
 theorem IsOraclePPTOn.exists_savedCoins {Operation α β : Type} [DecidableEq Operation]
     {input : α ↪ List Bool} {output : β ↪ List Bool}
-    {program : α → WordOracleComp Operation β} (h : IsOraclePPTOn input output program) :
+    {program : α → FunctionOracleComp Operation β} (h : IsOraclePPTOn input output program) :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
       (machine : MultiTapePTM k Bool Control Operation) (c d : ℕ),
-      IsOraclePPTOn (encPair encBits encBits) encBits
+      IsOraclePPTOn (encProd encBits encBits) encBits
         (fun p : List Bool × List Bool =>
           machine.runCoins (fun op word => ProbOracleComp.query (op, word)) p.1 p.2) ∧
       ∀ a (Store : Type) (oracle : Operation × List Bool → StateT Store PMF (List Bool)) s,

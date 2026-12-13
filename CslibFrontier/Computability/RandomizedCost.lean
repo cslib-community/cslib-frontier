@@ -12,9 +12,8 @@ public import CslibFrontier.Probability.IID
 public import CslibFrontier.Probability.Minimax
 public import Mathlib.Basic.NNReal.Basic
 import CslibFrontier.Foundations.Data.ENat.IInf
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.ToReal
 
 /-!
@@ -42,9 +41,9 @@ This module provides that model-independent library infrastructure once (backgro
   `ε ≤ 1 / 2` to `(4 ε (1 - ε)) ^ r` at `2 r` times the cost (`Solves.amplify`,
   `ecomplexity_le_two_mul_mul`).
 * **Finitely supported mixtures (`StdSimplex`):** `C.simplexComplexity` and
-  `C.simplexDistributionalComplexity` package `ℕ`-valued worst-case complexity over
-  `Convexity.StdSimplex` together with attainment and minimax equality
-  (`simplexComplexity_eq_iSup_simplexDistributionalComplexity`,
+  `C.simplexDistributionalComplexity` package `ℕ∞`-valued worst-case complexity over
+  `Convexity.StdSimplex` (returning `⊤` on infeasible instances) together with attainment and
+  minimax equality (`simplexComplexity_eq_iSup_simplexDistributionalComplexity`,
   `exists_simplexDistributionalComplexity_eq_simplexComplexity`).
 * **Zero-error coin-fixing expectation:** when a randomized execution on input `x` decomposes as
   `μ.bind fun m => PMF.pure (evalOut m x, costAt m x)`, expected cost equals the `μ`-average of
@@ -65,7 +64,7 @@ This module provides that model-independent library infrastructure once (backgro
   promise correctness, and complexity in `ℕ∞`.
 * `Cslib.RandomizedCost.amplify`: strict majority of `2 r` independent draws combined by `runAll`.
 * `Cslib.RandomizedCost.simplexComplexity`, `Cslib.RandomizedCost.simplexDistributionalComplexity`:
-  `ℕ`-valued randomized and distributional complexity over `Convexity.StdSimplex`.
+  `ℕ∞`-valued randomized and distributional complexity over `Convexity.StdSimplex`.
 
 ## Main results
 
@@ -125,7 +124,7 @@ variable {M : Type u} {X : Type v} {Z : Type w}
 /-- Least cost in `ℕ∞` of a deterministic strategy solving `R` on `A`, or `⊤` if none exists. -/
 @[expose] noncomputable def detComplexity (C : RandomizedCost M X Z) (R : X → Z → Prop)
     (A : Set X) : ℕ∞ :=
-  ⨅ m : {m : M // C.DetSolves m R A}, (C.cost m.1 : ℕ∞)
+  ⨅ m : {m : M // C.DetSolves m R A}, (C.cost m.val : ℕ∞)
 
 /-- Probability that deterministic strategy `m` errs against `R` on an input drawn from `ν`. -/
 @[expose] noncomputable def distributionalError (C : RandomizedCost M X Z) (m : M) (ν : PMF X)
@@ -135,7 +134,7 @@ variable {M : Type u} {X : Type v} {Z : Type w}
 /-- Least cost in `ℕ∞` of a deterministic strategy erring with probability at most `ε` under `ν`. -/
 @[expose] noncomputable def distributionalComplexity (C : RandomizedCost M X Z) (ε : ℝ)
     (R : X → Z → Prop) (ν : PMF X) : ℕ∞ :=
-  ⨅ m : {m : M // C.distributionalError m ν R ≤ ε}, (C.cost m.1 : ℕ∞)
+  ⨅ m : {m : M // C.distributionalError m ν R ≤ ε}, (C.cost m.val : ℕ∞)
 
 /-- Probability that a strategy drawn from `μ` errs against `R` on input `x`. -/
 @[expose] noncomputable def errorProb (C : RandomizedCost M X Z) (μ : PMF M) (R : X → Z → Prop)
@@ -151,7 +150,7 @@ variable {M : Type u} {X : Type v} {Z : Type w}
 `ε`, or `⊤` if none exists. -/
 @[expose] noncomputable def ecomplexity (C : RandomizedCost M X Z) (ε : ℝ) (R : X → Z → Prop)
     (A : Set X) : ℕ∞ :=
-  ⨅ μ : {μ : PMF M // C.Solves μ ε R A}, PMF.maxCost C.cost μ.1
+  ⨅ μ : {μ : PMF M // C.Solves μ ε R A}, PMF.maxCost C.cost μ.val
 
 /-- Public-coin complexity of computing a total function `f : X → Z` with error `ε`. -/
 @[expose] noncomputable def ecomplexityFun (C : RandomizedCost M X Z) (ε : ℝ) (f : X → Z) : ℕ∞ :=
@@ -328,8 +327,9 @@ theorem maxCost_amplify_le
       (∀ i, C.cost (ms i) ≤ d) → C.cost (runAll ms g) ≤ k * d)
     {c : ℕ} (hμ : PMF.maxCost C.cost μ ≤ c) (r : ℕ) :
     PMF.maxCost C.cost (C.amplify runAll μ r) ≤ 2 * r * c := by
-  refine PMF.maxCost_le_iff.mpr fun m hm => ?_
-  obtain ⟨ms, hms, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hm
+  refine PMF.maxCost_le_iff.mpr ?_
+  rw [amplify, PMF.support_map, Set.forall_mem_image]
+  intro ms hms
   exact_mod_cast hcost fun i => by
     exact_mod_cast (PMF.le_maxCost ((PMF.mem_support_iid_iff _ _).mp hms i)).trans hμ
 
@@ -404,98 +404,135 @@ theorem ecomplexityFun_le_two_mul_mul_one_third
 
 end Amplification
 
-/-! ### Finitely supported mixtures (`StdSimplex`) and `ℕ`-valued Yao minimax -/
+/-! ### Finitely supported mixtures (`StdSimplex`) and `ℕ∞`-valued Yao minimax -/
 
 section StdSimplex
 
 variable {M : Type u} {X : Type v} {Z : Type w}
 
-/-- Least worst-case support cost in `ℕ` of a finitely supported mixture (`StdSimplex ℝ M`)
-solving `R` on all inputs with nonnegative error budget `ε`. -/
+/-- Least worst-case support cost in `ℕ∞` of a finitely supported mixture (`StdSimplex ℝ M`)
+solving `R` on all inputs with nonnegative error budget `ε`, or `⊤` if none exists. -/
 @[expose] noncomputable def simplexComplexity (C : RandomizedCost M X Z) (ε : ℝ≥0)
-    (R : X → Z → Prop) : ℕ :=
-  sInf {d | ∃ μ : StdSimplex ℝ M,
-    (∀ x, μ.errorProb (fun m => R x (C.eval m x)) ≤ ε) ∧ μ.maxCost C.cost ≤ d}
+    (R : X → Z → Prop) : ℕ∞ :=
+  ⨅ μ : {μ : StdSimplex ℝ M // ∀ x, μ.errorProb (fun m => R x (C.eval m x)) ≤ ε},
+    (μ.val.maxCost C.cost : ℕ∞)
 
-/-- Least cost in `ℕ` of a deterministic strategy erring with probability at most `ε` under a
-finitely supported input distribution `ν : StdSimplex ℝ X`. -/
+/-- Least cost in `ℕ∞` of a deterministic strategy erring with probability at most `ε` under a
+finitely supported input distribution `ν : StdSimplex ℝ X`, or `⊤` if none exists. -/
 @[expose] noncomputable def simplexDistributionalComplexity (C : RandomizedCost M X Z) (ε : ℝ≥0)
-    (ν : StdSimplex ℝ X) (R : X → Z → Prop) : ℕ :=
-  sInf {d | ∃ m : M, ν.errorProb (fun x => R x (C.eval m x)) ≤ ε ∧ C.cost m ≤ d}
+    (ν : StdSimplex ℝ X) (R : X → Z → Prop) : ℕ∞ :=
+  ⨅ m : {m : M // ν.errorProb (fun x => R x (C.eval m x)) ≤ ε}, (C.cost m.val : ℕ∞)
 
 variable {C : RandomizedCost M X Z} {R : X → Z → Prop} {ν : StdSimplex ℝ X} {ε : ℝ≥0} {d : ℕ}
 
 theorem simplexComplexity_le_maxCost {μ : StdSimplex ℝ M}
     (h : ∀ x, μ.errorProb (fun m => R x (C.eval m x)) ≤ ε) :
     C.simplexComplexity ε R ≤ μ.maxCost C.cost :=
-  Nat.sInf_le_of_le h
+  ENat.iInf_subtype_natCast_le h
+
+theorem le_simplexComplexity_iff {k : ℕ∞} :
+    k ≤ C.simplexComplexity ε R ↔
+      ∀ μ : StdSimplex ℝ M, (∀ x, μ.errorProb (fun m => R x (C.eval m x)) ≤ ε) →
+        k ≤ μ.maxCost C.cost :=
+  ENat.le_iInf_subtype_natCast_iff
+
+theorem simplexComplexity_le_iff :
+    C.simplexComplexity ε R ≤ d ↔
+      ∃ μ : StdSimplex ℝ M,
+        (∀ x, μ.errorProb (fun m => R x (C.eval m x)) ≤ ε) ∧ μ.maxCost C.cost ≤ d :=
+  ENat.iInf_subtype_natCast_le_natCast_iff
 
 theorem simplexDistributionalComplexity_le_cost {m : M}
     (h : ν.errorProb (fun x => R x (C.eval m x)) ≤ ε) :
     C.simplexDistributionalComplexity ε ν R ≤ C.cost m :=
-  Nat.sInf_le_of_le h
+  ENat.iInf_subtype_natCast_le h
 
-/-- When some deterministic strategy solves `R` everywhere, `simplexComplexity` is attained. -/
-theorem exists_simplexComplexity_eq (hex : ∃ m : M, ∀ x, R x (C.eval m x)) :
+theorem simplexDistributionalComplexity_le_iff :
+    C.simplexDistributionalComplexity ε ν R ≤ d ↔
+      ∃ m : M, ν.errorProb (fun x => R x (C.eval m x)) ≤ ε ∧ C.cost m ≤ d :=
+  ENat.iInf_subtype_natCast_le_natCast_iff
+
+/-- When `simplexComplexity` is finite, some finitely supported mixture attains it. -/
+theorem exists_simplexComplexity_eq (hfin : C.simplexComplexity ε R ≠ ⊤) :
     ∃ μ : StdSimplex ℝ M,
       (∀ x, μ.errorProb (fun m => R x (C.eval m x)) ≤ ε) ∧
-        μ.maxCost C.cost = C.simplexComplexity ε R := by
-  obtain ⟨m₀, hm₀⟩ := hex
-  exact Nat.exists_eq_sInf_of_exists (StdSimplex.maxCost C.cost)
-    ⟨StdSimplex.single m₀, fun x =>
-      (StdSimplex.errorProb_single_of_pos (Acc := fun m => R x (C.eval m x)) (hm₀ x)).trans_le
-        ε.coe_nonneg⟩
+        (μ.maxCost C.cost : ℕ∞) = C.simplexComplexity ε R :=
+  ENat.exists_eq_iInf_subtype_natCast (ENat.iInf_subtype_natCast_ne_top_iff.mp hfin)
 
-/-- When some deterministic strategy solves `R` everywhere, `simplexDistributionalComplexity` is
-attained. -/
+/-- When `simplexDistributionalComplexity` is finite, some deterministic strategy attains it. -/
 theorem exists_simplexDistributionalComplexity_eq (ν : StdSimplex ℝ X)
-    (hex : ∃ m : M, ∀ x, R x (C.eval m x)) :
+    (hfin : C.simplexDistributionalComplexity ε ν R ≠ ⊤) :
     ∃ m : M, ν.errorProb (fun x => R x (C.eval m x)) ≤ ε ∧
-      C.cost m = C.simplexDistributionalComplexity ε ν R := by
-  obtain ⟨m₀, hm₀⟩ := hex
-  exact Nat.exists_eq_sInf_of_exists C.cost
-    ⟨m₀, (StdSimplex.errorProb_eq_zero_iff.mpr fun x _ => hm₀ x).trans_le ε.coe_nonneg⟩
+      (C.cost m : ℕ∞) = C.simplexDistributionalComplexity ε ν R :=
+  ENat.exists_eq_iInf_subtype_natCast (ENat.iInf_subtype_natCast_ne_top_iff.mp hfin)
 
 /-- Averaging lower bound on `StdSimplex`: distributional complexity under any `ν` is at most
 randomized complexity. -/
-theorem simplexDistributionalComplexity_le_simplexComplexity (ν : StdSimplex ℝ X)
-    (hex : ∃ m : M, ∀ x, R x (C.eval m x)) :
-    C.simplexDistributionalComplexity ε ν R ≤ C.simplexComplexity ε R := by
-  obtain ⟨μ, hμ, hd⟩ := exists_simplexComplexity_eq (C := C) (ε := ε) hex
-  obtain ⟨m, hm, herr⟩ := StdSimplex.exists_errorProb_le (fun m x => R x (C.eval m x)) μ ν hμ
-  exact (simplexDistributionalComplexity_le_cost herr).trans
-    ((StdSimplex.le_maxCost hm).trans_eq hd)
+theorem simplexDistributionalComplexity_le_simplexComplexity (ν : StdSimplex ℝ X) :
+    C.simplexDistributionalComplexity ε ν R ≤ C.simplexComplexity ε R :=
+  le_simplexComplexity_iff.mpr fun μ hμ => by
+    obtain ⟨m, hm, herr⟩ := StdSimplex.exists_errorProb_le (fun m x => R x (C.eval m x)) μ ν hμ
+    exact (simplexDistributionalComplexity_le_cost herr).trans
+      (ENat.natCast_le_natCast.mpr (StdSimplex.le_maxCost hm))
 
 /-- Budget-`d` minimax equivalence on `StdSimplex` over a finite nonempty input space. -/
-theorem simplexComplexity_le_iff_forall_simplexDistributionalComplexity_le [Finite X] [Nonempty X]
-    (hex : ∃ m : M, ∀ x, R x (C.eval m x)) :
+theorem simplexComplexity_le_iff_forall_simplexDistributionalComplexity_le [Finite X] [Nonempty X] :
     C.simplexComplexity ε R ≤ d ↔
       ∀ ν : StdSimplex ℝ X, C.simplexDistributionalComplexity ε ν R ≤ d := by
-  refine ⟨fun h ν => (simplexDistributionalComplexity_le_simplexComplexity ν hex).trans h,
+  refine ⟨fun h ν => (simplexDistributionalComplexity_le_simplexComplexity ν).trans h,
     fun h => ?_⟩
   obtain ⟨μ, hμ, hd⟩ := StdSimplex.exists_maxCost_le_and_forall_errorProb_le C.cost
     (fun m x => R x (C.eval m x)) (d := d) (ε := ε) fun ν =>
-      let ⟨m, herr, hm⟩ :=
-        exists_simplexDistributionalComplexity_eq (C := C) (ε := ε) ν hex
-      ⟨m, hm.trans_le (h ν), herr⟩
-  exact (simplexComplexity_le_maxCost hμ).trans hd
+      let ⟨m, herr, hm⟩ := simplexDistributionalComplexity_le_iff.mp (h ν)
+      ⟨m, hm, herr⟩
+  exact (simplexComplexity_le_maxCost hμ).trans (ENat.natCast_le_natCast.mpr hd)
 
 /-- Minimax supremum characterization on `StdSimplex`: randomized complexity equals the supremum of
 distributional complexities over input distributions. -/
-theorem simplexComplexity_eq_iSup_simplexDistributionalComplexity [Finite X] [Nonempty X]
-    (hex : ∃ m : M, ∀ x, R x (C.eval m x)) :
+theorem simplexComplexity_eq_iSup_simplexDistributionalComplexity [Finite X] [Nonempty X] :
     C.simplexComplexity ε R =
-      ⨆ ν : StdSimplex ℝ X, C.simplexDistributionalComplexity ε ν R :=
-  Nat.eq_ciSup_of_le_iff fun _ =>
-    simplexComplexity_le_iff_forall_simplexDistributionalComplexity_le hex
+      ⨆ ν : StdSimplex ℝ X, C.simplexDistributionalComplexity ε ν R := by
+  have h := ENat.eq_iSup₂_of_le_natCast_iff (P := fun _ : StdSimplex ℝ X => True)
+    (x := C.simplexComplexity ε R) (f := fun ν => C.simplexDistributionalComplexity ε ν R)
+    fun d => by
+      simpa only [true_implies] using
+        simplexComplexity_le_iff_forall_simplexDistributionalComplexity_le (C := C) (R := R)
+          (ε := ε) (d := d)
+  simpa only [iSup_pos] using h
 
 /-- Attainment of a hardest input distribution on `StdSimplex`. -/
-theorem exists_simplexDistributionalComplexity_eq_simplexComplexity [Finite X] [Nonempty X]
-    (hex : ∃ m : M, ∀ x, R x (C.eval m x)) :
+theorem exists_simplexDistributionalComplexity_eq_simplexComplexity [Finite X] [Nonempty X] :
     ∃ ν : StdSimplex ℝ X,
-      C.simplexDistributionalComplexity ε ν R = C.simplexComplexity ε R :=
-  Nat.exists_eq_of_le_iff fun _ =>
-    simplexComplexity_le_iff_forall_simplexDistributionalComplexity_le hex
+      C.simplexDistributionalComplexity ε ν R = C.simplexComplexity ε R := by
+  by_cases hfin : C.simplexComplexity ε R = ⊤
+  · classical
+    by_contra h
+    push Not at h
+    let r : M → Set X := fun m => {x | R x (C.eval m x)}
+    have : Fintype (Set.range r) := Fintype.ofFinite (Set.range r)
+    let rep (s : Set.range r) : M := s.property.choose
+    let D : ℕ := Finset.univ.sup fun s : Set.range r => C.cost (rep s)
+    have hle : ∀ ν : StdSimplex ℝ X, C.simplexDistributionalComplexity ε ν R ≤ D := fun ν => by
+      obtain ⟨m, hm⟩ := ENat.iInf_subtype_natCast_ne_top_iff.mp (hfin ▸ h ν)
+      let s : Set.range r := ⟨r m, m, rfl⟩
+      have hpred : (fun x => R x (C.eval (rep s) x)) = fun x => R x (C.eval m x) :=
+        funext fun x => propext (Set.ext_iff.mp s.property.choose_spec x)
+      exact (simplexDistributionalComplexity_le_cost (hpred ▸ hm)).trans <|
+        ENat.natCast_le_natCast.mpr
+          (Finset.le_sup (f := fun s => C.cost (rep s)) (Finset.mem_univ s))
+    have htop := simplexComplexity_le_iff_forall_simplexDistributionalComplexity_le.mpr hle
+    exact ENat.natCast_ne_top D (top_unique (hfin ▸ htop))
+  · have hcoe (ν : StdSimplex ℝ X) :
+        ((C.simplexDistributionalComplexity ε ν R).toNat : ℕ∞) =
+          C.simplexDistributionalComplexity ε ν R :=
+      ENat.natCast_toNat <|
+        ne_top_of_le_ne_top hfin (simplexDistributionalComplexity_le_simplexComplexity ν)
+    obtain ⟨ν, hν⟩ := Nat.exists_eq_of_le_iff
+      (x := (C.simplexComplexity ε R).toNat)
+      (f := fun ν => (C.simplexDistributionalComplexity ε ν R).toNat) fun d => by
+        simp_rw [← ENat.natCast_le_natCast, ENat.natCast_toNat hfin, hcoe]
+        exact simplexComplexity_le_iff_forall_simplexDistributionalComplexity_le
+    exact ⟨ν, (hcoe ν).symm.trans ((congrArg Nat.cast hν).trans (ENat.natCast_toNat hfin))⟩
 
 end StdSimplex
 
@@ -505,19 +542,12 @@ section CoinFixing
 
 variable {M : Type u} {X : Type v} {Y : Type w}
 
-/-- Expected second component of a point-mass `(output, cost)` law `PMF.pure p`. -/
-theorem tsum_pure_snd_natCast (p : Y × ℕ) :
-    (∑' z : Y × ℕ, (PMF.pure p) z * (z.2 : ℝ≥0∞)) = (p.2 : ℝ≥0∞) := by
-  rw [tsum_eq_single p fun z hz => by simp [PMF.pure_apply, hz]]
-  simp
-
 /-- When a joint `(output, cost)` law `run` is a mixture `μ.bind fun m => PMF.pure (out m, c m)`
 of deterministic outcomes, its expected cost is the `μ`-average of `c`. -/
 theorem tsum_snd_eq_of_bind_pure (μ : PMF M) (out : M → Y) (c : M → ℕ) {run : PMF (Y × ℕ)}
     (hrun : run = μ.bind fun m => PMF.pure (out m, c m)) :
     (∑' z : Y × ℕ, run z * (z.2 : ℝ≥0∞)) = ∑' m, μ m * (c m : ℝ≥0∞) := by
-  rw [hrun, PMF.tsum_bind_mul]
-  exact tsum_congr fun _ => congrArg (_ * ·) (tsum_pure_snd_natCast _)
+  simp only [hrun, PMF.tsum_bind_mul, PMF.tsum_pure_mul]
 
 /-- Every strategy in the support of a coin-fixing law `μ` inherits any zero-error output property
 `Good` satisfied across the supported outputs of `run x`. -/
@@ -566,11 +596,7 @@ theorem exists_mem_support_tsum_mul_le_of_coinFixing (μ : PMF M) (ν : PMF X)
       (∑' x, ν x * (costAt m x : ℝ≥0∞)) ≤ ε := by
   obtain ⟨m, hm, hgood, hle⟩ :=
     exists_mem_support_of_coinFixing μ ν run evalOut costAt A Good hcorr hlawA hlawν
-  refine ⟨m, hm, hgood, hle.trans ((tsum_le_tsum (g := fun x => ν x * ε) fun x => ?_).trans ?_)⟩
-  · by_cases hx : x ∈ ν.support
-    · exact mul_le_mul_right (hε x hx) (ν x)
-    · simp [(PMF.apply_eq_zero_iff ν x).mpr hx]
-  · rw [ENNReal.tsum_mul_right, ν.tsum_coe, one_mul]
+  exact ⟨m, hm, hgood, hle.trans (Probability.PMF.tsum_mul_le_of_support ν hε)⟩
 
 end CoinFixing
 

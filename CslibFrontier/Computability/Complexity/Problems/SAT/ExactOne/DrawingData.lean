@@ -66,7 +66,7 @@ def routes {φ : CNF V} (a : FormulaDrawing φ) : List Route :=
 
 /-- Finite drawing data for the actual listed incidence graph. -/
 def drawing {φ : CNF V} (a : FormulaDrawing φ) : Graph.OrthogonalDrawing :=
-  (a.positions, a.routes)
+  ⟨a.positions, a.routes⟩
 
 /-- Geometric replacement certificates are stated on actual literal occurrences, including
 repeated literals and repeated clause records. All intersections concern full real supports. -/
@@ -119,7 +119,7 @@ theorem drawingPosition_clause {φ : CNF V} (a : FormulaDrawing φ) (_ha : a.Val
 
 /-- The occurrence at an edge-list index is the same occurrence used to build its route. -/
 theorem indexed_route {φ : CNF V} (a : FormulaDrawing φ) {i : ℕ}
-    (hi : i < (SAT.incidenceGraph φ).2.length) :
+    (hi : i < (SAT.incidenceGraph φ).edges.length) :
     a.routes.getD i [] = a.incidenceRoute
       ((Cslib.Logic.PL.occurrences φ)[i]'(by simpa [SAT.incidenceGraph] using hi)) := by
   rw [routes, List.getD_eq_getElem _ _ (by simpa [SAT.incidenceGraph] using hi),
@@ -128,10 +128,10 @@ theorem indexed_route {φ : CNF V} (a : FormulaDrawing φ) {i : ℕ}
 /-- Local occurrence-indexed certificates give a drawing of the actual formula incidence graph. -/
 theorem isPlanarOrthogonalDrawing {φ : CNF V} (a : FormulaDrawing φ) (ha : a.Valid) :
     Graph.IsPlanarOrthogonalDrawing (SAT.incidenceGraph φ) a.drawing := by
-  have hlen : (SAT.incidenceGraph φ).2.length = (Cslib.Logic.PL.occurrences φ).length := by
+  have hlen : (SAT.incidenceGraph φ).edges.length = (Cslib.Logic.PL.occurrences φ).length := by
     simp [SAT.incidenceGraph]
-  have hei (i : ℕ) (hi : i < (SAT.incidenceGraph φ).2.length) :
-      (SAT.incidenceGraph φ).2[i] =
+  have hei (i : ℕ) (hi : i < (SAT.incidenceGraph φ).edges.length) :
+      (SAT.incidenceGraph φ).edges[i] =
         (φ.distinctVars.idxOf ((Cslib.Logic.PL.occurrences φ)[i]'(hlen ▸ hi)).lit.1,
         φ.distinctVars.length + ((Cslib.Logic.PL.occurrences φ)[i]'(hlen ▸ hi)).clause) := by
     simp only [SAT.incidenceGraph, List.getElem_map]
@@ -151,7 +151,7 @@ theorem isPlanarOrthogonalDrawing {φ : CNF V} (a : FormulaDrawing φ) (ha : a.V
   · simpa only [drawing, indexed_route a hi] using ha.simple _ (List.getElem_mem _)
   · let o := (Cslib.Logic.PL.occurrences φ)[i]'(hlen ▸ hi)
     have ho : o ∈ Cslib.Logic.PL.occurrences φ := List.getElem_mem _
-    rw [show a.drawing.2 = a.routes from rfl, indexed_route a hi] at hp
+    rw [show a.drawing.routes = a.routes from rfl, indexed_route a hi] at hp
     rw [hei i hi]
     have hv' : v < φ.distinctVars.length + φ.length := by simpa [SAT.incidenceGraph] using hv
     by_cases hvar : v < φ.distinctVars.length
@@ -170,8 +170,8 @@ theorem isPlanarOrthogonalDrawing {φ : CNF V} (a : FormulaDrawing φ) (ha : a.V
     have ho : o ∈ Cslib.Logic.PL.occurrences φ := List.getElem_mem _
     have ht : t ∈ Cslib.Logic.PL.occurrences φ := List.getElem_mem _
     have hot : o ≠ t := fun h => hij ((Cslib.Logic.PL.occurrences_nodup φ).getElem_inj_iff.mp h)
-    rw [show a.drawing.2 = a.routes from rfl, indexed_route a hi] at hp
-    rw [show a.drawing.2 = a.routes from rfl, indexed_route a hj] at hq
+    rw [show a.drawing.routes = a.routes from rfl, indexed_route a hi] at hp
+    rw [show a.drawing.routes = a.routes from rfl, indexed_route a hj] at hq
     rw [hei i hi, hei j hj]
     rcases ha.contacts o ho t ht hot p hp hq with ⟨he, hp⟩ | ⟨he, hp⟩
     · have hidx := List.idxOf_lt_length_of_mem

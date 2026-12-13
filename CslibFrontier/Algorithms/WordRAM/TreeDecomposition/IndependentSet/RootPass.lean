@@ -11,7 +11,10 @@ public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.Scan
 import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.IndepScan
 import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.WeightScan
+import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.FoldMax
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -60,73 +63,47 @@ structure RootPassArgs where
   /-- Length `2 ^ |L₀|` of root DP table `tbl₀`. -/
   tbl0Len : ℕ
 
-/-- Tuple equivalence encoding `RootPassArgs` into Word-RAM registers. -/
-@[expose] def RootPassArgs.equiv :
-    RootPassArgs ≃ (((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a := ((((((a.numVerts, a.adjPtr), a.wtPtr), a.bag0Ptr), a.bag0Len), a.tbl0Ptr), a.tbl0Len)
-  invFun := fun ((((((nv, ap), wp), b0p), b0l), t0p), t0l) => ⟨nv, ap, wp, b0p, b0l, t0p, t0l⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful seven-word encoding of `RootPassArgs`. -/
+word_enc_structure encRootPassArgs : RootPassArgs where
+  numVerts : wordWords, adjPtr : wordWords, wtPtr : wordWords, bag0Ptr : wordWords,
+  bag0Len : wordWords, tbl0Ptr : wordWords, tbl0Len : wordWords
 
-instance : WordEncoding RootPassArgs := .ofEquiv RootPassArgs.equiv
+instance : WordEncoding RootPassArgs := ⟨7, encRootPassArgs⟩
 
-private structure RootState where
-  curC : ℕ
-  best : ℕ
-
-private def RootState.equiv : RootState ≃ ℕ × ℕ where
-  toFun s := (s.curC, s.best)
-  invFun := fun (c, b) => ⟨c, b⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
-
-private instance : WordEncoding RootState := .ofEquiv RootState.equiv
-
-private def rootPassStep (p : RootPassArgs × RootState) : Memory.Prog RootState := do
-  let a := p.1
-  let st := p.2
-  let fc ← Memory.read (a.tbl0Ptr + st.curC)
-  let ind ← indepBagProg ⟨a.numVerts, a.adjPtr, a.bag0Ptr, a.bag0Len, st.curC⟩
-  let fw ← forgetWeightProg ⟨a.wtPtr, a.bag0Ptr, 0, a.bag0Ptr, a.bag0Len, st.curC⟩
+private def rootPassBody (p : (RootPassArgs × ℕ) × ℕ) : Memory.Prog ℕ := do
+  let ((a, curC), best) := p
+  let fc ← Memory.read (a.tbl0Ptr + curC)
+  let ind ← indepBagProg ⟨a.numVerts, a.adjPtr, a.bag0Ptr, a.bag0Len, curC⟩
+  let fw ← forgetWeightProg ⟨a.wtPtr, a.bag0Ptr, 0, a.bag0Ptr, a.bag0Len, curC⟩
   let cand := fw + fc
-  let upd := if st.best < cand then cand else st.best
-  let best' := if ind = 1 then upd else st.best
-  pure ⟨st.curC + 1, best'⟩
+  let upd := if best < cand then cand else best
+  pure (if ind = 1 then upd else best)
 
 /-- Maximize `forgetWeight wt [] L₀ c + tbl₀[c]` over independent root masks `c < tbl0Len`. -/
-def rootPassProg (args : RootPassArgs) : Memory.Prog ℕ := do
-  let res ← iterate rootPassStep args args.tbl0Len ⟨0, 0⟩
-  pure res.best
+def rootPassProg (args : RootPassArgs) : Memory.Prog ℕ :=
+  forRangeFoldProg rootPassBody args args.tbl0Len 0
 
-private theorem rootPassStep_eval (a : RootPassArgs) (st : RootState) (t : Memory.State) :
-    let fc := t.mem (a.tbl0Ptr + st.curC)
+private theorem rootPassBody_eval (a : RootPassArgs) (curC best : ℕ) (t : Memory.State) :
+    let fc := t.mem (a.tbl0Ptr + curC)
     let ind := (Memory.spec 0).clientResult t
-      (indepBagProg ⟨a.numVerts, a.adjPtr, a.bag0Ptr, a.bag0Len, st.curC⟩)
+      (indepBagProg ⟨a.numVerts, a.adjPtr, a.bag0Ptr, a.bag0Len, curC⟩)
     let fw := (Memory.spec 0).clientResult t
-      (forgetWeightProg ⟨a.wtPtr, a.bag0Ptr, 0, a.bag0Ptr, a.bag0Len, st.curC⟩)
+      (forgetWeightProg ⟨a.wtPtr, a.bag0Ptr, 0, a.bag0Ptr, a.bag0Len, curC⟩)
     let cand := fw + fc
-    let best' := if ind = 1 then (if st.best < cand then cand else st.best) else st.best
-    (Memory.spec 0).clientState t (rootPassStep (a, st)) = t ∧
-    (Memory.spec 0).clientResult t (rootPassStep (a, st)) = ⟨st.curC + 1, best'⟩ := by
-  have hr_st (x : ℕ) : (Memory.spec 0).clientState t (Memory.read x) = t := rfl
-  have hr_res (x : ℕ) : (Memory.spec 0).clientResult t (Memory.read x) = t.mem x := rfl
-  unfold rootPassStep
-  dsimp only
-  rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind,
-    hr_st, hr_res,
-    StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind,
-    indepBagProg_state,
-    StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind,
-    forgetWeightProg_state]
+    (Memory.spec 0).clientState t (rootPassBody ((a, curC), best)) = t ∧
+    (Memory.spec 0).clientResult t (rootPassBody ((a, curC), best)) =
+      if ind = 1 then (if best < cand then cand else best) else best := by
+  unfold rootPassBody
+  rw [clientState_bind_read, clientResult_bind_read, StateTransitionSpec.clientState_bind,
+    StateTransitionSpec.clientResult_bind, indepBagProg_state, StateTransitionSpec.clientState_bind,
+    StateTransitionSpec.clientResult_bind, forgetWeightProg_state]
   exact ⟨rfl, rfl⟩
 
 /-- `rootPassProg` is read-only and leaves memory unchanged. -/
 theorem rootPassProg_state (args : RootPassArgs) (s : Memory.State) :
-    (Memory.spec 0).clientState s (rootPassProg args) = s := by
-  unfold rootPassProg
-  rw [StateTransitionSpec.clientState_bind]
-  exact clientState_iterate_eq_of rootPassStep args
-    (fun st m => (rootPassStep_eval args st m).1) args.tbl0Len ⟨0, 0⟩ s
+    (Memory.spec 0).clientState s (rootPassProg args) = s :=
+  forRangeFoldProg_state
+    (fun curC best t => (rootPassBody_eval args curC best t).1) args.tbl0Len 0 s
 
 /-- Correctness against `rootPassInst` and memory-cost bound for `rootPassProg`. -/
 theorem rootPassProg_spec {w : ℕ} (args : RootPassArgs) {inst : MWISInstance}
@@ -144,85 +121,37 @@ theorem rootPassProg_spec {w : ℕ} (args : RootPassArgs) {inst : MWISInstance}
       rootPassInst inst.adj inst.wt L0 arr0 args.tbl0Len ∧
     memoryCost (rootPassProg args) s ≤
       args.tbl0Len * (args.bag0Len * (2 * args.bag0Len + 1) + args.bag0Len * 2 + 1) := by
-  let stepCost := args.bag0Len * (2 * args.bag0Len + 1) + args.bag0Len * 2 + 1
   have hnil : HoldsIn args.bag0Ptr [] s := HoldsIn.nil (by have := hL0.1; omega)
   have hL0_lt_wt : ∀ u ∈ L0, u < inst.weights.length := inst.weights_len.symm ▸ hL0_lt
-  suffices ∀ rem curC,
-      curC + rem = args.tbl0Len →
-      (Memory.spec w).ValidHistory s
-        ((Memory.spec w).clientHistory s
-          (iterate rootPassStep args rem ⟨curC, rootPassInst inst.adj inst.wt L0 arr0 curC⟩)) ∧
-      ((Memory.spec 0).clientResult s
-        (iterate rootPassStep args rem ⟨curC, rootPassInst inst.adj inst.wt L0 arr0 curC⟩)).best =
-        rootPassInst inst.adj inst.wt L0 arr0 (curC + rem) ∧
-      memoryCost
-        (iterate rootPassStep args rem ⟨curC, rootPassInst inst.adj inst.wt L0 arr0 curC⟩) s ≤
-        rem * stepCost by
-    obtain ⟨hv_run, hr_run, hc_run⟩ := this args.tbl0Len 0 (Nat.zero_add _)
-    rw [Nat.zero_add] at hr_run
-    unfold rootPassProg
-    exact ⟨validHistory_bind_step hv_run (validHistory_pure w _ _), rootPassProg_state args s,
-      by rwa [StateTransitionSpec.clientResult_bind],
-      by rwa [memoryCost_bind', memoryCost_pure, Nat.add_zero]⟩
-  intro rem curC hsum
-  induction rem generalizing curC with
-  | zero => exact ⟨validHistory_pure w s _, rfl, by simp [iterate, memoryCost_pure]⟩
-  | succ rem ih =>
-    let bCur := rootPassInst inst.adj inst.wt L0 arr0 curC
-    have hcur_lt : curC < args.tbl0Len := by omega
-    have hcur_tbl : curC < tbl0.length := by omega
-    obtain ⟨hv_ind, hst_ind, hr_ind, hc_ind⟩ :=
-      indepBagProg_spec (w := w) ⟨args.numVerts, args.adjPtr, args.bag0Ptr, args.bag0Len, curC⟩
-        hadj inst.adjMatrix_len hnv hL0 hlen0 hL0_lt
-    obtain ⟨hv_fw, hst_fw, hr_fw, hc_fw⟩ :=
-      forgetWeightProg_spec (w := w)
-        ⟨args.wtPtr, args.bag0Ptr, 0, args.bag0Ptr, args.bag0Len, curC⟩
-        hwt hnil rfl hL0 hlen0 hL0_lt_wt
-    dsimp only at hr_ind hc_ind hr_fw hc_fw
-    have hfc_addr : args.tbl0Ptr + curC < s.frontier := by have := htbl0.1; omega
-    have hfc_eq : s.mem (args.tbl0Ptr + curC) = arr0.getD curC 0 := by
-      rw [htbl0.get curC hcur_tbl, ← harr0 curC hcur_lt, List.getD_eq_getElem?_getD,
-        List.getElem?_eq_getElem hcur_tbl, Option.getD_some]
-    obtain ⟨hst_step, hres_step⟩ := rootPassStep_eval args ⟨curC, bCur⟩ s
-    have hb_next : (if (if indepInst inst.adj L0 curC then 1 else 0) = 1 then
-          if bCur < forgetWeight inst.wt [] L0 curC + s.mem (args.tbl0Ptr + curC) then
-            forgetWeight inst.wt [] L0 curC + s.mem (args.tbl0Ptr + curC)
-          else bCur
-        else bCur) = rootPassInst inst.adj inst.wt L0 arr0 (curC + 1) := by
-      dsimp only [rootPassInst, bCur]
+  have htf := htbl0.1
+  have hft := (forRangeFoldProg_framed_triple (w := w) (s := s) (body := rootPassBody)
+    (c := args.bag0Len * (2 * args.bag0Len + 1) + args.bag0Len * 2 + 1) (S := ∅)
+    (env := args) (n := args.tbl0Len) (init := 0)
+    (fun k best t => t = s ∧ best = rootPassInst inst.adj inst.wt L0 arr0 k) ⟨rfl, rfl⟩
+    (fun k hk best t ⟨ht, hbest⟩ _ => by
+      subst t hbest
+      obtain ⟨hv_ind, hst_ind, hr_ind, hc_ind⟩ :=
+        indepBagProg_spec (w := w) ⟨args.numVerts, args.adjPtr, args.bag0Ptr, args.bag0Len, k⟩
+          hadj inst.adjMatrix_len hnv hL0 hlen0 hL0_lt
+      have hind := Memory.FramedTriple.of_readOnly hv_ind hst_ind hr_ind hc_ind
+      obtain ⟨hv_fw, hst_fw, hr_fw, hc_fw⟩ := forgetWeightProg_spec (w := w)
+        ⟨args.wtPtr, args.bag0Ptr, 0, args.bag0Ptr, args.bag0Len, k⟩ hwt hnil rfl hL0 hlen0
+        hL0_lt_wt
+      have hfw := Memory.FramedTriple.of_readOnly hv_fw hst_fw hr_fw hc_fw
+      unfold rootPassBody
+      framed_triple
+      have hfc_eq : s.mem (args.tbl0Ptr + k) = arr0.getD k 0 := by
+        rw [htbl0.get k (by omega), ← harr0 k hk, List.getD_eq_getElem?_getD,
+          List.getElem?_eq_getElem (by omega), Option.getD_some]
+      refine ⟨rfl, ?_⟩
+      dsimp only [rootPassInst]
+      unfold MWISInstance.adj MWISInstance.wt
       rw [hfc_eq]
-      cases indepInst inst.adj L0 curC <;> simp [Nat.max_def]
-      split_ifs <;> omega
-    unfold MWISInstance.adj MWISInstance.wt at hb_next
-    dsimp only at hres_step
-    rw [hr_ind, hr_fw, hb_next] at hres_step
-    have hv_step : (Memory.spec w).ValidHistory s
-        ((Memory.spec w).clientHistory s (rootPassStep (args, ⟨curC, bCur⟩))) := by
-      unfold rootPassStep
-      dsimp only
-      refine validHistory_read_bind hfc_addr (validHistory_bind_step hv_ind ?_)
-      rw [hst_ind, hr_ind]
-      exact validHistory_bind_step hv_fw (validHistory_pure w _ _)
-    have hc_step : memoryCost (rootPassStep (args, ⟨curC, bCur⟩)) s ≤ stepCost := by
-      unfold rootPassStep
-      dsimp only
-      rw [memoryCost_bind', memoryCost_read]
-      change 1 + memoryCost _ s ≤ stepCost
-      rw [memoryCost_bind', hst_ind, hr_ind, memoryCost_bind', hst_fw, memoryCost_pure]
-      omega
-    obtain ⟨hv_rem, hr_rem, hc_rem⟩ := ih (curC + 1) (by omega)
-    dsimp only [iterate]
-    refine ⟨validHistory_bind_step hv_step (by rwa [hst_step, hres_step]), ?_, ?_⟩
-    · rw [StateTransitionSpec.clientResult_bind, hst_step, hres_step, ← Nat.add_assoc,
-        Nat.add_right_comm]
-      exact hr_rem
-    · rw [memoryCost_bind', hst_step, hres_step]
-      calc memoryCost (rootPassStep (args, ⟨curC, bCur⟩)) s +
-            memoryCost
-              (iterate rootPassStep args rem
-                ⟨curC + 1, rootPassInst inst.adj inst.wt L0 arr0 (curC + 1)⟩) s
-          ≤ stepCost + rem * stepCost := Nat.add_le_add hc_step hc_rem
-        _ = (rem + 1) * stepCost := by rw [Nat.succ_mul, Nat.add_comm]
+      cases indepInst _ L0 k <;> simp [Nat.max_def]
+      split_ifs <;> omega)
+    fun _ _ h _ => h.2).mono (Nat.mul_comm _ _).le fun _ _ => id
+  obtain ⟨hv, hc, -, hres⟩ := framedTriple_iff_realization.mp hft
+  exact ⟨hv, rootPassProg_state args s, hres, hc⟩
 
 /-- Exact-basis Word-RAM realization certificate for `rootPassProg`. -/
 theorem rootPassProg_realizes :
@@ -239,46 +168,54 @@ theorem rootPassProg_realizes :
           Fits w (args.bag0Ptr + args.bag0Len) ∧ Fits w (args.tbl0Ptr + args.tbl0Len) ∧
           Fits w cap)
       (fun _ _ => 0) := by
+  have hbody : Realizes .exact rootPassBody WordEncoding.encode WordEncoding.encode
+      (fun w ((a, curC), _) t =>
+        Fits w (a.tbl0Ptr + curC) ∧
+        (Fits w 2 ∧ ∃ m adjL L0, adjL.length = m * m ∧ a.numVerts = m ∧
+          HoldsIn a.adjPtr adjL t ∧ HoldsIn a.bag0Ptr L0 t ∧ L0.length = a.bag0Len ∧
+          (∀ u ∈ L0, u < m) ∧ Fits w (a.adjPtr + m * m) ∧ Fits w (a.bag0Ptr + a.bag0Len)) ∧
+        (Fits w 2 ∧ ∃ wtL L0, HoldsIn a.wtPtr wtL t ∧ HoldsIn a.bag0Ptr L0 t ∧
+          L0.length = a.bag0Len ∧ (∀ u ∈ L0, u < wtL.length) ∧ Fits w (a.wtPtr + wtL.length) ∧
+          Fits w a.bag0Ptr ∧ Fits w (a.bag0Ptr + a.bag0Len) ∧
+          Fits w (a.bag0Len * wtL.foldl max 0)) ∧
+        Fits w ((Memory.spec 0).clientResult t
+          (forgetWeightProg ⟨a.wtPtr, a.bag0Ptr, 0, a.bag0Ptr, a.bag0Len, curC⟩) +
+          t.mem (a.tbl0Ptr + curC)))
+      (fun _ _ => 0) := by
+    unfold rootPassBody
+    realize [indepBagProg_realizes, forgetWeightProg_realizes]
+    all_goals
+      obtain ⟨hft, hind, hfw, hcand⟩ := h
+      try rw [indepBagProg_state]
+      first
+      | exact hft
+      | exact hind.1
+      | exact hind.2
+      | exact hfw.2
+      | exact hcand
+      | exact Nat.lt_trans (by decide : 1 < 2) hind.1
+  have hloop := realizes_forRangeFoldProg hbody fun ⟨⟨_, _⟩, _⟩ _ => by
+    rw [rootPassBody, memoryCost_bind']
+    exact Nat.le_add_right 1 _
   unfold rootPassProg
-  realize [indepBagProg_realizes, forgetWeightProg_realizes]
+  realize [hloop]
   obtain ⟨h2, m, adjL, wtL, L0, tbl0, cap,
     hadjL_len, hwtL_len, hnv, hadj_h, hwt_h,
     hL0_h, hL0_len, hL0_lt, htbl0_h, htbl0_len, hcap_bound,
     hfit_adj, hfit_wt, hfit_bag0, hfit_tbl0, hfit_cap⟩ := h
-  have h1 : Fits w 1 := h2.of_le (by decide)
-  refine iterationSafe_of_stepInv _ _ w _
-    (fun (j : ℕ) (st : RootState) (t : Memory.State) =>
-      j ≤ d.tbl0Len ∧ st.curC + j = d.tbl0Len ∧ st.best ≤ cap ∧
-      HoldsIn d.adjPtr adjL t ∧ HoldsIn d.wtPtr wtL t ∧
-      HoldsIn d.bag0Ptr L0 t ∧ HoldsIn d.tbl0Ptr tbl0 t)
-    (fun j st t ⟨hj_le, hcur, hbest_le, hadj_t, hwt_t, hL0_t, htbl0_t⟩ => ?_)
-    ⟨le_rfl, Nat.zero_add _, Nat.zero_le _, hadj_h, hwt_h, hL0_h, htbl0_h⟩
+  refine forRangeFoldSafe_of_inv (fun _ _ t => t = s) rfl fun k hk best t ht => ?_
+  subst t
   have hL0_lt_wt : ∀ u ∈ L0, u < wtL.length := hwtL_len ▸ hL0_lt
-  have hnil_t : HoldsIn d.bag0Ptr [] t := HoldsIn.nil (by have := hL0_t.1; omega)
+  have hnil : HoldsIn d.bag0Ptr [] s := HoldsIn.nil (Nat.le_of_add_right_le hL0_h.1)
   have hfw_le := forgetWeightProg_result_le
-    ⟨d.wtPtr, d.bag0Ptr, 0, d.bag0Ptr, d.bag0Len, st.curC⟩
-    hwt_t hnil_t rfl hL0_t hL0_len hL0_lt_wt
-  have hcur_tbl : st.curC < tbl0.length := by omega
-  have hfc_le : t.mem (d.tbl0Ptr + st.curC) ≤ tbl0.foldl max 0 :=
-    htbl0_t.get st.curC hcur_tbl ▸ List.mem_le_foldl_max (List.getElem_mem hcur_tbl)
-  have hcand_le : (Memory.spec 0).clientResult t
-      (forgetWeightProg ⟨d.wtPtr, d.bag0Ptr, 0, d.bag0Ptr, d.bag0Len, st.curC⟩) +
-      t.mem (d.tbl0Ptr + st.curC) ≤ cap := by dsimp only at hfw_le; omega
-  have hfit_tbl_addr : Fits w (d.tbl0Ptr + st.curC) := hfit_tbl0.of_le (by omega)
-  have hfit_cand := hfit_cap.of_le hcand_le
-  have hfit_cur1 : Fits w (st.curC + 1) := hfit_tbl0.of_le (by omega)
-  obtain ⟨hst_ev, hres_ev⟩ := rootPassStep_eval d st t
-  refine ⟨?_, Nat.le_of_succ_le hj_le, ?_, ?_,
-    by rwa [hst_ev], by rwa [hst_ev], by rwa [hst_ev], by rwa [hst_ev]⟩
-  · dsimp only [rootPassStep]
-    rw [indepBagProg_state]
-    refine ⟨hfit_tbl_addr,
-      ⟨h2, m, adjL, L0, hadjL_len, hnv, hadj_t, hL0_t, hL0_len, hL0_lt, hfit_adj, hfit_bag0⟩,
-      ⟨h2, wtL, L0, hwt_t, hL0_t, hL0_len, hL0_lt_wt, hwtL_len ▸ hfit_wt,
-        hfit_bag0.of_le (by omega), hfit_bag0, hfit_cap.of_le (by omega)⟩, ?_⟩
-    repeat (first | split | assumption | refine And.intro ?_ ?_)
-  · simp only [hres_ev]; omega
-  · simp only [hres_ev]
-    split_ifs <;> omega
+    ⟨d.wtPtr, d.bag0Ptr, 0, d.bag0Ptr, d.bag0Len, k⟩ hwt_h hnil rfl hL0_h hL0_len hL0_lt_wt
+  have hfc_le : s.mem (d.tbl0Ptr + k) ≤ tbl0.foldl max 0 :=
+    htbl0_h.get k (by omega) ▸ List.mem_le_foldl_max (List.getElem_mem (by omega))
+  dsimp only at hfw_le ⊢
+  exact ⟨⟨by fits,
+    ⟨h2, m, adjL, L0, hadjL_len, hnv, hadj_h, hL0_h, hL0_len, hL0_lt, hfit_adj, hfit_bag0⟩,
+    ⟨h2, wtL, L0, hwt_h, hL0_h, hL0_len, hL0_lt_wt, hwtL_len ▸ hfit_wt, by fits, hfit_bag0,
+      by fits⟩,
+    by fits⟩, (rootPassBody_eval d k best s).1⟩
 
 end Cslib.Algorithms.WordRAM.TreeDecomposition

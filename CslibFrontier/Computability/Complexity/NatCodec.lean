@@ -7,11 +7,15 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import Mathlib.Data.Nat.Pairing
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryPair
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Composable natural-number index codecs for hardness reductions
@@ -71,16 +75,14 @@ namespace Nat
 /-- Pairing two natural numbers of binary length at most `m` uses at most `2 m` binary digits. -/
 theorem size_pair_le (a b : ℕ) : (Nat.pair a b).size ≤ 2 * max a.size b.size := by
   set m := max a.size b.size
-  have ha : a + 1 ≤ 2 ^ m :=
-    (Nat.lt_size_self a).trans_le (Nat.pow_le_pow_right two_pos (le_max_left _ _))
-  have hb : b + 1 ≤ 2 ^ m :=
-    (Nat.lt_size_self b).trans_le (Nat.pow_le_pow_right two_pos (le_max_right _ _))
-  refine Nat.size_le.2 ?_
-  rw [Nat.two_mul, Nat.pow_add, Nat.pair]
+  rw [Nat.pair]
   split
-  · exact lt_of_lt_of_le (show b * b + a < (b + 1) * (b + 1) by nlinarith) (Nat.mul_le_mul hb hb)
-  · exact lt_of_lt_of_le (show a * a + a + b < (a + 1) * (a + 1) by nlinarith)
-      (Nat.mul_le_mul ha ha)
+  · have : b + 1 ≤ 2 ^ b.size := Nat.lt_size_self b
+    have : b * b + a < (b + 1) * (b + 1) := by nlinarith
+    nat_log
+  · have : a + 1 ≤ 2 ^ a.size := Nat.lt_size_self a
+    have : a * a + a + b < (a + 1) * (a + 1) := by nlinarith
+    nat_log
 
 end Nat
 
@@ -167,20 +169,20 @@ theorem nat_apply (n : ℕ) : nat n = n :=
 /-- Canonical codec for `Fin k` onto `{0, …, k - 1}`. -/
 @[expose]
 def fin (k : ℕ) : NatCodec (Fin k) where
-  encode i := i.1
+  encode i := i.val
   decode? n := if h : n < k then some ⟨n, h⟩ else none
-  decode?_encode i := by simp [i.2]
+  decode?_encode i := by simp [i.isLt]
   encode_of_decode? {n _} h := by
     split at h
     · exact congrArg Fin.val (Option.some.inj h).symm
     · cases h
 
 @[simp]
-theorem fin_apply (k : ℕ) (i : Fin k) : fin k i = i.1 :=
+theorem fin_apply (k : ℕ) (i : Fin k) : fin k i = i.val :=
   rfl
 
 theorem fin_lt (k : ℕ) (i : Fin k) : fin k i < k :=
-  i.2
+  i.isLt
 
 /-- Shift every index of `c` upward by `k`. -/
 @[expose]
@@ -209,7 +211,7 @@ def finSum {β : Type*} (k : ℕ) (c : NatCodec β) : NatCodec (Fin k ⊕ β) wh
   encode := Sum.elim (fin k) (c.shift k)
   decode? n := if h : n < k then some (.inl ⟨n, h⟩) else ((c.shift k).decode? n).map .inr
   decode?_encode
-    | .inl i => by simp [i.2]
+    | .inl i => by simp [i.isLt]
     | .inr b => by
       have hlt : ¬c b + k < k := Nat.not_lt.mpr (le_shift k c b)
       simp only [Sum.elim_inr, shift_apply, hlt, ↓reduceDIte, Option.map_eq_some_iff]
@@ -223,7 +225,7 @@ def finSum {β : Type*} (k : ℕ) (c : NatCodec β) : NatCodec (Fin k ⊕ β) wh
 
 @[simp]
 theorem finSum_inl {β : Type*} (k : ℕ) (c : NatCodec β) (i : Fin k) :
-    c.finSum k (.inl i) = i.1 :=
+    c.finSum k (.inl i) = i.val :=
   rfl
 
 @[simp]
@@ -327,7 +329,7 @@ section SizeBounds
 variable {α β : Type*}
 
 theorem size_fin_le (k : ℕ) (i : Fin k) : (fin k i).size ≤ k.size :=
-  Nat.size_le_size i.2.le
+  Nat.size_le_size i.isLt.le
 
 theorem size_shift_le (k : ℕ) (c : NatCodec α) (a : α) :
     (c.shift k a).size ≤ max (c a).size k.size + 1 :=
@@ -343,9 +345,8 @@ theorem size_finSum_le (k : ℕ) (c : NatCodec β) (x : Fin k ⊕ β) :
 
 theorem size_sum_inl_le (c₁ : NatCodec α) (c₂ : NatCodec β) (a : α) :
     (c₁.sum c₂ (.inl a)).size ≤ (c₁ a).size + 1 := by
-  refine Nat.size_le.2 ?_
-  rw [sum_inl, Nat.pow_succ']
-  exact Nat.mul_lt_mul_of_pos_left (Nat.lt_size_self (c₁ a)) two_pos
+  rw [sum_inl]
+  nat_log
 
 theorem size_sum_inr_eq (c₁ : NatCodec α) (c₂ : NatCodec β) (b : β) :
     (c₁.sum c₂ (.inr b)).size = (c₂ b).size + 1 := by
@@ -409,7 +410,7 @@ theorem computableInPolyTime_pair {α β : Type} {encA : α ↪ List Bool} {encB
     {c₁ : NatCodec α} {c₂ : NatCodec β}
     (hc₁ : ComputableInPolyTime (fun a => c₁ a) encA encNat)
     (hc₂ : ComputableInPolyTime (fun b => c₂ b) encB encNat) :
-    ComputableInPolyTime (fun p => c₁.pair c₂ p) (encPair encA encB) encNat :=
+    ComputableInPolyTime (fun p => c₁.pair c₂ p) (encProd encA encB) encNat :=
   binary_pair' (hc₁.comp (fst encA encB)) (hc₂.comp (snd encA encB))
 
 end PolyTime

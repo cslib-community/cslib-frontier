@@ -9,11 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Lattice.Basic
-public import Mathlib.Data.Finset.Union
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Order.Defs.PartialOrder
 public import Mathlib.Order.RelClasses
-import Mathlib.Data.List.TakeDrop
+import CslibFrontier.Foundations.Relation.Transport
 
 /-!
 # Asynchronous message-passing executions, happens-before causality, and consistent cuts
@@ -168,16 +167,8 @@ variable {P : Type u}
 /-- Communication-free execution consisting solely of internal steps on `procs`. -/
 @[expose] def ofInternal (procs : List P) : Execution P where
   steps := procs.map Step.internal
-  recv_valid := by
-    intro ⟨i, hi⟩ _ _ h
-    change (procs.map Step.internal)[i] = _ at h
-    rw [List.getElem_map] at h
-    cases h
-  recv_injective := by
-    intro ⟨i, hi⟩ _ _ _ _ h _
-    change (procs.map Step.internal)[i] = _ at h
-    rw [List.getElem_map] at h
-    cases h
+  recv_valid := fun ⟨_, _⟩ _ _ h => by simp at h
+  recv_injective := fun ⟨_, _⟩ _ _ _ _ h _ => by simp at h
 
 /-- Per-index causal well-formedness check on `steps : List (Step P)`. -/
 @[expose] def isValidStepAt [DecidableEq P] (steps : List (Step P))
@@ -201,32 +192,41 @@ variable {P : Type u}
 @[expose] def IsValidSteps [DecidableEq P] (steps : List (Step P)) : Bool :=
   (List.finRange steps.length).all (isValidStepAt steps)
 
+private theorem ofValidSteps_aux [DecidableEq P] {steps : List (Step P)}
+    (h : IsValidSteps steps = true) {i : Fin steps.length} {p : P} {sIdx : ℕ}
+    (hrecv : steps[i] = .recv p sIdx) :
+    ∃ hs : sIdx < i.val,
+      (match steps[sIdx]'(hs.trans i.isLt) with
+        | .send _ dest => decide (dest = p)
+        | _ => false) = true ∧
+      ∀ j : Fin steps.length,
+        (match steps[j] with
+          | .recv _ sIdx' => decide (sIdx' = sIdx → i = j)
+          | _ => true) = true := by
+  have hi := List.all_eq_true.mp h i (List.mem_finRange i)
+  simp only [isValidStepAt, hrecv] at hi
+  by_cases hs : sIdx < i.val
+  · simp only [hs, ↓reduceDIte, Bool.and_eq_true] at hi
+    exact ⟨hs, hi.1, fun j => List.all_eq_true.mp hi.2 j (List.mem_finRange j)⟩
+  · simp [hs] at hi
+
 /-- Construct an `Execution P` from a step list certified by `IsValidSteps steps = true`. -/
 @[expose] def ofValidSteps [DecidableEq P] (steps : List (Step P))
     (h : IsValidSteps steps = true) : Execution P where
   steps := steps
   recv_valid := by
     intro i p sIdx hrecv
-    have hi := List.all_eq_true.mp h i (List.mem_finRange i)
-    simp only [isValidStepAt, hrecv] at hi
-    by_cases hs : sIdx < i.val
-    · simp only [hs, ↓reduceDIte, Bool.and_eq_true] at hi
-      obtain ⟨hsend_ok, _⟩ := hi
-      cases hst : steps[sIdx]'(hs.trans i.isLt) <;>
-        simp only [hst, decide_eq_true_eq, Bool.false_eq_true] at hsend_ok
-      subst hsend_ok
-      exact ⟨hs, _, hst⟩
-    · simp [hs] at hi
+    obtain ⟨hs, hsend_ok, _⟩ := ofValidSteps_aux h hrecv
+    cases hst : steps[sIdx]'(hs.trans i.isLt) <;>
+      simp only [hst, decide_eq_true_eq, Bool.false_eq_true] at hsend_ok
+    subst hsend_ok
+    exact ⟨hs, _, hst⟩
   recv_injective := by
     intro i j p₁ p₂ sIdx hi_eq hj_eq
-    have hi := List.all_eq_true.mp h i (List.mem_finRange i)
-    simp only [isValidStepAt, hi_eq] at hi
-    by_cases hs : sIdx < i.val
-    · simp only [hs, ↓reduceDIte, Bool.and_eq_true] at hi
-      have hj := List.all_eq_true.mp hi.2 j (List.mem_finRange j)
-      simp only [hj_eq, decide_eq_true_eq] at hj
-      exact hj trivial
-    · simp [hs] at hi
+    obtain ⟨_, _, hall⟩ := ofValidSteps_aux h hi_eq
+    have hj := hall j
+    simp only [hj_eq, decide_eq_true_eq] at hj
+    exact hj trivial
 
 @[simp] theorem steps_ofValidSteps [DecidableEq P] (steps : List (Step P))
     (h : IsValidSteps steps = true) : (ofValidSteps steps h).steps = steps := rfl
@@ -320,9 +320,9 @@ theorem causalStep_idx_lt {E : Execution P} {e₁ e₂ : E.Event} (h : E.CausalS
 acyclicity of happens-before in every well-formed execution. -/
 theorem happensBefore_idx_lt {E : Execution P} {e₁ e₂ : E.Event} (h : E.HappensBefore e₁ e₂) :
     e₁.idx < e₂.idx := by
-  induction h with
-  | single hs => exact causalStep_idx_lt hs
-  | tail _ hs ih => exact ih.trans (causalStep_idx_lt hs)
+  simpa only [Relation.transGen_eq_self] using
+    Relation.TransGen.lift (r := E.CausalStep) (p := (· < ·)) Event.idx
+      (fun _ _ hs => causalStep_idx_lt hs) e₁ e₂ h
 
 /-- Reflexive causal precedence implies non-strict trace-index ordering. -/
 theorem happensBeforeLe_idx_le {E : Execution P} {e₁ e₂ : E.Event} (h : E.HappensBeforeLe e₁ e₂) :
@@ -551,14 +551,13 @@ private theorem causalPastLists_getElem?_lt [DecidableEq P] (E : Execution P) {i
       exact ih hik' hlt.le
     · rfl
 
-private theorem contains_causalPastLists_iff [DecidableEq P] (E : Execution P) :
-    ∀ (j : ℕ) (hj : j < E.steps.length) (x : E.Event),
-      (((E.causalPastLists (j + 1))[j]?.getD []).contains x.idx.val = true) ↔
-        E.HappensBeforeLe x ⟨⟨j, hj⟩⟩ := by
-  intro j
-  induction j using Nat.strong_induction_on with
-  | ind j ih =>
-    intro hj x
+private theorem contains_causalPastLists_iff [DecidableEq P] (E : Execution P)
+    (j : Fin E.steps.length) (x : E.Event) :
+    (((E.causalPastLists (j.val + 1))[j.val]?.getD []).contains x.idx.val = true) ↔
+      E.HappensBeforeLe x ⟨j⟩ := by
+  induction j using (measure (Fin.val : Fin E.steps.length → ℕ)).wf.induction with
+  | h j ih =>
+    have hj := j.isLt
     have hlen : (E.causalPastLists j).length = j := E.length_causalPastLists hj.le
     rw [E.causalPastLists_succ_of_lt hj, causalPastStep, List.getElem?_append_right hlen.le, hlen,
       Nat.sub_self, List.getElem?_cons_zero, Option.getD_some, List.contains_eq_mem,
@@ -570,7 +569,7 @@ private theorem contains_causalPastLists_iff [DecidableEq P] (E : Execution P) :
       · have hmj : m < j := List.mem_range.mp hm_mem
         simp only [hmj, ↓reduceDIte, Bool.and_eq_true, decide_eq_true_eq] at hm_ok
         rw [E.causalPastLists_getElem?_lt hmj hj.le] at hm_ok
-        exact .inr (.tail' ((ih m hmj (hmj.trans hj) x).mp hm_ok.2) hm_ok.1)
+        exact .inr (.tail' ((ih ⟨m, hmj.trans hj⟩ hmj).mp hm_ok.2) hm_ok.1)
     · rintro (rfl | hhb)
       · exact .inl rfl
       · obtain ⟨em, hxem, hcstep⟩ := Relation.TransGen.tail'_iff.mp hhb
@@ -578,7 +577,7 @@ private theorem contains_causalPastLists_iff [DecidableEq P] (E : Execution P) :
         refine .inr ⟨Nat.lt_of_le_of_lt (E.happensBeforeLe_idx_le hxem) hmj, em.idx.val,
           List.mem_range.mpr hmj, ?_⟩
         simpa only [hmj, ↓reduceDIte, hcstep, decide_true, Bool.true_and,
-          E.causalPastLists_getElem?_lt hmj hj.le] using (ih em.idx.val hmj em.idx.isLt x).mpr hxem
+          E.causalPastLists_getElem?_lt hmj hj.le] using (ih em.idx hmj).mpr hxem
 
 /-- Executable Boolean decision procedure for `E.HappensBeforeLe e₁ e₂`. -/
 @[expose] def decideHappensBeforeLe [DecidableEq P] (E : Execution P) (e₁ e₂ : E.Event) : Bool :=
@@ -588,7 +587,7 @@ private theorem contains_causalPastLists_iff [DecidableEq P] (E : Execution P) :
 theorem decideHappensBeforeLe_eq_true_iff [DecidableEq P] (E : Execution P)
     {e₁ e₂ : E.Event} :
     E.decideHappensBeforeLe e₁ e₂ = true ↔ E.HappensBeforeLe e₁ e₂ :=
-  E.contains_causalPastLists_iff e₂.idx.val e₂.idx.isLt e₁
+  E.contains_causalPastLists_iff e₂.idx e₁
 
 /-- The computable `Finset` of events in the reflexive causal past of `e` (`{x | x ≼ e}`). -/
 @[expose] def causalPastLe [DecidableEq P] (E : Execution P) (e : E.Event) : Finset E.Event :=
@@ -745,11 +744,10 @@ private theorem map_causalStep_iff {Q : Type*} {f : P → Q} (hf : Function.Inje
 theorem map_happensBeforeLe_iff {Q : Type*} {f : P → Q} (hf : Function.Injective f)
     {E : Execution P} {e₁ e₂ : E.Event} :
     (E.map f).HappensBeforeLe (E.mapEvent f e₁) (E.mapEvent f e₂) ↔
-      E.HappensBeforeLe e₁ e₂ :=
-  ⟨fun h => Relation.ReflTransGen.lift (r := (E.map f).CausalStep) (E.unmapEvent f)
-      (fun _ _ h => (map_causalStep_iff hf).mp h) _ _ h,
-    fun h => Relation.ReflTransGen.lift (E.mapEvent f)
-      (fun _ _ h => (map_causalStep_iff hf).mpr h) _ _ h⟩
+      E.HappensBeforeLe e₁ e₂ := by
+  let e : E.Event ≃ (E.map f).Event :=
+    ⟨E.mapEvent f, E.unmapEvent f, fun _ => rfl, fun _ => rfl⟩
+  exact (Relation.reflTransGen_equiv_iff e (fun _ _ => (map_causalStep_iff hf).symm) e₁ e₂).symm
 
 end Execution
 

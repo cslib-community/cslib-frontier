@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseEquations
 public import CslibFrontier.Foundations.Data.Polynomial.ParityAmplifierDegree
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Data.Finset.Sum
 import Mathlib.Data.Fintype.Pi
 
@@ -158,12 +159,8 @@ theorem eval_zero_univariateMonomialSumPoly [CommRing R] {q : ι → Polynomial 
 theorem natDegree_univariateMonomialPoly_le [CommSemiring R] {q : ι → Polynomial R}
     {M : Finset ι} {k d₀ : ℕ} (hk : #M ≤ k) (hd : ∀ v ∈ M, (q v).natDegree ≤ d₀) :
     (univariateMonomialPoly R q M).natDegree ≤ k * d₀ := by
-  calc
-    (∏ v ∈ M, q v).natDegree
-      ≤ ∑ v ∈ M, (q v).natDegree := Polynomial.natDegree_prod_le M q
-    _ ≤ ∑ _v ∈ M, d₀ := sum_le_sum hd
-    _ = #M * d₀ := by rw [sum_const, smul_eq_mul]
-    _ ≤ k * d₀ := Nat.mul_le_mul_right d₀ hk
+  nat_degree [univariateMonomialPoly]
+  exact Nat.mul_le_mul_right d₀ hk
 
 /-- If every monomial `M ∈ 𝓜` has `#M ≤ k` and every `q v` has `natDegree ≤ d₀`, then
 `univariateMonomialSumPoly R q 𝓜` has `natDegree ≤ k * d₀`. -/
@@ -171,9 +168,8 @@ theorem natDegree_univariateMonomialSumPoly_le [CommSemiring R] {q : ι → Poly
     {𝓜 : Finset (Finset ι)} {k d₀ : ℕ} (hk : ∀ M ∈ 𝓜, #M ≤ k)
     (hd : ∀ M ∈ 𝓜, ∀ v ∈ M, (q v).natDegree ≤ d₀) :
     (univariateMonomialSumPoly R q 𝓜).natDegree ≤ k * d₀ := by
-  refine (Polynomial.natDegree_sum_le 𝓜 (univariateMonomialPoly R q)).trans ?_
-  rw [Finset.fold_max_le]
-  exact ⟨Nat.zero_le _, fun M hM => natDegree_univariateMonomialPoly_le (hk M hM) (hd M hM)⟩
+  nat_degree [univariateMonomialSumPoly]
+  exact natDegree_univariateMonomialPoly_le (hk _ ‹_›) (hd _ ‹_›)
 
 end UnivariateReplacement
 
@@ -246,11 +242,9 @@ theorem natDegree_univariateParityCoord_le [Fintype ι] [DecidableEq ι] [CommRi
     (hq : ∀ x : ι → Bool, ∀ i ∈ I, ∀ M ∈ P i, ∀ v ∈ M, (q x i v).natDegree ≤ R_deg)
     {s : ℕ} (hs : s < ℓ) :
     (univariateParityCoord I P ℓ q s).natDegree ≤ (k * R_deg) * (#I + 2 * (ℓ - 1)) := by
-  rw [univariateParityCoord_eq_sum]
-  refine (Polynomial.natDegree_sum_le _ _).trans ?_
-  rw [Finset.fold_max_le]
-  exact ⟨Nat.zero_le _, fun x _ => Polynomial.natDegree_coeff_prod_parityFactor_le_of_lt I ℓ _
-    (fun i hi => natDegree_univariateMonomialSumPoly_le (hk i hi) (hq x i hi)) hs⟩
+  nat_degree [univariateParityCoord_eq_sum]
+  exact Polynomial.natDegree_coeff_prod_parityFactor_le_of_lt I ℓ _
+    (fun i hi => natDegree_univariateMonomialSumPoly_le (hk i hi) (hq _ i hi)) hs
 
 /-- **§5.3, eq. (5.5a) ($\deg_T S_\ell(H(T)) \le k R_{\mathrm{deg}} (\#I + 2(\ell - 1))$)**: if
 every equation has degree at most `k` and every replacement polynomial `q x i v` has
@@ -262,11 +256,8 @@ theorem natDegree_univariateParityTruncatedSum_le [Fintype ι] [DecidableEq ι] 
     (hk : ∀ i ∈ I, ∀ M ∈ P i, #M ≤ k)
     (hq : ∀ x : ι → Bool, ∀ i ∈ I, ∀ M ∈ P i, ∀ v ∈ M, (q x i v).natDegree ≤ R_deg) :
     (univariateParityTruncatedSum I P ℓ q).natDegree ≤ (k * R_deg) * (#I + 2 * (ℓ - 1)) := by
-  rw [univariateParityTruncatedSum_eq_sum_coord]
-  refine (Polynomial.natDegree_sum_le _ _).trans ?_
-  rw [Finset.fold_max_le]
-  exact ⟨Nat.zero_le _, fun _ hs =>
-    natDegree_univariateParityCoord_le I P ℓ q hk hq (mem_range.mp hs)⟩
+  nat_degree [univariateParityTruncatedSum_eq_sum_coord]
+  exact natDegree_univariateParityCoord_le I P ℓ q hk hq (mem_range.mp ‹_›)
 
 /-- **§5.3, eq. (5.5b) (evaluation restoration at `T = 0`)**: when every replacement polynomial
 `q x i v` restores `bitVal R (x v)` at `T = 0`, evaluating `univariateParityTruncatedSum` at `0`
@@ -336,14 +327,15 @@ def extendFreeAssignment [Fintype ι] [DecidableEq ι] (S : Finset ι) (e : ↥(
 /-- Restricting an assignment `z : ι → Bool` to `ι'` along `e : ↥(univ \ S) ≃ ι'`. -/
 def restrictToFreeVars [Fintype ι] [DecidableEq ι] (S : Finset ι) (e : ↥(univ \ S) ≃ ι')
     (z : ι → Bool) (w : ι') : Bool :=
-  z (e.symm w).1
+  z (e.symm w).val
 
 @[simp]
 theorem restrictToFreeVars_extendFreeAssignment [Fintype ι] [DecidableEq ι] (S : Finset ι)
     (e : ↥(univ \ S) ≃ ι') (y : ι' → Bool) :
     restrictToFreeVars S e (extendFreeAssignment S e y) = y := by
   ext w
-  simp only [restrictToFreeVars, extendFreeAssignment, (e.symm w).2, ↓reduceDIte, Subtype.coe_eta,
+  simp only [restrictToFreeVars, extendFreeAssignment, (e.symm w).property, ↓reduceDIte,
+    Subtype.coe_eta,
     Equiv.apply_symm_apply]
 
 theorem extendFreeAssignment_mem_subproblemAssignments [Fintype ι] [DecidableEq ι]
@@ -417,7 +409,7 @@ theorem monomialSum_relabelRestrictedMonomials [Fintype ι] [DecidableEq ι] [De
     Subtype.val_injective.injOn
     (fun v hv => ⟨⟨v, hsub hv⟩, mem_coe.mpr (mem_subtype.mpr hv), rfl⟩)
     (fun x _ => ?_)
-  simp only [extendFreeAssignment, x.2, ↓reduceDIte]
+  simp only [extendFreeAssignment, x.property, ↓reduceDIte]
 
 /-- **§5.5–5.6 (Theorem 2.2 additive branch decomposition on the relabeled free-variable cube
 `ι' → Bool`)**: for any branch variable set `S` and equivalence `e : ↥(univ \ S) ≃ ι'`, the
@@ -451,7 +443,7 @@ private theorem symm_mem_equationScope_restrictMonomials [Fintype ι] [Decidable
     [DecidableEq ι'] {S : Finset ι} {e : ↥(univ \ S) ≃ ι'} {b : ι → Bool}
     {𝓜 : Finset (Finset ι)} {w : ι'}
     (hw : w ∈ equationScope (relabelRestrictedMonomials S e b 𝓜)) :
-    (e.symm w).1 ∈ equationScope (restrictMonomials S b 𝓜) := by
+    (e.symm w).val ∈ equationScope (restrictMonomials S b 𝓜) := by
   rcases mem_biUnion.mp hw with ⟨_, hM', hwM'⟩
   rcases mem_image.mp hM' with ⟨M, hM, rfl⟩
   rcases mem_image.mp hwM' with ⟨v, hv, rfl⟩
@@ -483,13 +475,13 @@ theorem varIncidence_relabelRestrictedMonomials_heavyVars_le [Fintype ι] [Decid
   let S := heavyVars univ F (fun i => equationScope (P i)) b₀
   calc
     varIncidence I (fun i => equationScope (relabelRestrictedMonomials S e b (P i))) w
-      ≤ varIncidence F (fun i => equationScope (restrictMonomials S b (P i))) (e.symm w).1 :=
+      ≤ varIncidence F (fun i => equationScope (restrictMonomials S b (P i))) (e.symm w).val :=
         card_le_card fun i hi => mem_filter.mpr
           ⟨hIF (mem_filter.mp hi).1,
             symm_mem_equationScope_restrictMonomials (mem_filter.mp hi).2⟩
     _ ≤ b₀ :=
         varIncidence_equationScope_restrictMonomials_heavyVars_le univ F P b₀
-          (fun _ _ => subset_univ _) b (e.symm w).1
+          (fun _ _ => subset_univ _) b (e.symm w).val
 
 end BranchRelabeling
 

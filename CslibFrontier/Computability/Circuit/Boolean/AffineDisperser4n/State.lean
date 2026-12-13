@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperserCore.State
+import CslibFrontier.Tactic.UpdateSimp
+import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 
 /-!
 # States of `4n - 9d` gate elimination with zero-locus pair semantics
@@ -384,18 +386,14 @@ private theorem Valid.exists_affine_subspace_const_of_erased {n d : ℕ} {S : St
       (hrhs_aff (S.isAffine_locusAssign rep F' hF'))
   have hlocus : ∀ u pr, pr ∈ S.pairs → pr.Holds (σ u) := fun u pr hpr =>
     ZeroPair.holds_of_eq_bias (hrep pr hpr) (by
-      dsimp only [σ]
-      rw [Function.update_of_ne (hrepz pr hpr)]
-      exact hbase_rep u pr hpr)
+      update_simp [σ, hrepz pr hpr] using hbase_rep u pr hpr)
   refine Valid.exists_affine_subspace_const_of_family hS σ hσaff hlocus
     (fun u v h => eq_of_spread hF' fun i hi => ?_) (by omega)
     fun u val hcons hval => ?_
   · have hi' := h i (hF'p hi)
-    have hiz : i ≠ z := Finset.ne_of_mem_erase hi
-    dsimp only [σ, base] at hi'
-    rw [Function.update_of_ne hiz, Function.update_of_ne hiz,
-      S.locusAssign_of_mem hF' hF'disj u hi,
-      S.locusAssign_of_mem hF' hF'disj v hi] at hi'
+    update_simp [σ, Finset.ne_of_mem_erase hi] at hi'
+    dsimp only [base] at hi'
+    rw [S.locusAssign_of_mem hF' hF'disj u hi, S.locusAssign_of_mem hF' hF'disj v hi] at hi'
     exact hi'
   · refine hout val hcons (fun pr hpr => ?_) ?_
     · exact (ZeroPair.holds_congr (hval _ (hS.pair_mem pr hpr).1)
@@ -438,12 +436,8 @@ theorem Valid.exists_affine_subspace_const_of_fix {f : BooleanFunction n} {d : �
       (fun hg => isAffine_const_add_sum hg _ _) fun g hgrep => ?_
     have hrepx : rep pr₀ = x := by simp [rep, hx0]
     have hgx : Function.update g y ((c ^^ pr₀.bias x) + ∑ j ∈ R.erase y, g j) x = pr₀.bias x := by
-      rw [Function.update_of_ne hyx.symm, ← hrepx]
-      exact hgrep pr₀ hpr₀
-    have hsum : ∑ j ∈ R.erase y, Function.update g y
-        ((c ^^ pr₀.bias x) + ∑ j ∈ R.erase y, g j) j = ∑ j ∈ R.erase y, g j :=
-      Finset.sum_congr rfl fun j hj => Function.update_of_ne (Finset.ne_of_mem_erase hj) _ _
-    rw [← Finset.add_sum_erase R _ hyR, Function.update_self, hgx, hsum]
+      update_simp using hrepx ▸ hgrep pr₀ hpr₀
+    rw [Finset.sum_update_of_mem hyR, Finset.sdiff_singleton_eq_erase, hgx]
     cases c <;> cases pr₀.bias x <;> cases ∑ j ∈ R.erase y, g j <;> rfl
   · push Not at hcase
     let rep : ZeroPair → ℕ := fun pr => if pr.Contains x then pr.partner x else pr.fst
@@ -483,7 +477,7 @@ theorem Valid.out_not_affine {f : BooleanFunction n} {d : ℕ} (hS : S.Valid f)
     ¬ ∀ val, S.Consistent val → S.Locus val → S.out.eval val = c + ∑ j ∈ T, val j :=
   Valid.out_not_affine_of (fun hx c R hR hxR b hout =>
       Valid.false_of_fix hS hf ha hx c R hR hxR b hout)
-    (Finset.nonempty_iff_ne_empty.2 fun h => by simp [a, m, h] at ha) c hT
+    (Finset.ne_empty_iff_nonempty.1 fun h => by simp [a, m, h] at ha) c hT
 
 end State
 

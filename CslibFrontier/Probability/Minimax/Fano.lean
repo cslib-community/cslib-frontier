@@ -10,11 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.Divergence.Pi
 public import CslibFrontier.Probability.Entropy.Fano
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Generalized Fano minimax lower-bound framework
@@ -69,13 +69,9 @@ private theorem joint_error_eq_avg [Nonempty V] (P : V → PMF X) (ψ : X → V)
         ∑ v : V, ((P v).toOuterMeasure {x : X | ψ x ≠ v}).toReal := by
   classical
   let _ := Fintype.ofFinite X
-  rw [toOuterMeasure_apply_toReal, Fintype.sum_prod_type, Finset.sum_comm, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun v _ => ?_
-  rw [toOuterMeasure_apply_toReal, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  simp only [Set.mem_ofPred_eq, toReal_bind_map_prodMk_apply, uniformOfFintype_apply,
-    ENNReal.toReal_inv, ENNReal.toReal_natCast]
-  split_ifs <;> ring
+  sum_ring [toOuterMeasure_apply_toReal, Fintype.sum_prod_type, Set.mem_ofPred_eq,
+    toReal_bind_map_prodMk_apply, uniformOfFintype_apply, ENNReal.toReal_inv,
+    ENNReal.toReal_natCast, Finset.mul_sum, mul_ite, mul_zero]
 
 /-- **Sharp binary-entropy Fano bound** under a uniform prior on `V`: for a channel `P : V → PMF X`
 and decoder `ψ : X → V` with average error probability `Pe`,
@@ -179,14 +175,9 @@ private theorem exists_decoder_err_imp_ge [Finite V] [Nonempty V] {loss : T → 
     {Δ : ℝ} (hpack : ∀ t, ∀ v w, v ≠ w → 2 * Δ ≤ loss t (θ v) + loss t (θ w)) (est : X → T) :
     ∃ ψ : X → V, ∀ x v, ψ x ≠ v → Δ ≤ loss (est x) (θ v) := by
   classical
-  let _ := Fintype.ofFinite V
-  let ψ : X → V := fun x =>
-    (Finset.exists_min_image Finset.univ (fun v => loss (est x) (θ v)) Finset.univ_nonempty).choose
+  choose ψ hψ using fun x => Finite.exists_min (fun v => loss (est x) (θ v))
   refine ⟨ψ, fun x v hne => ?_⟩
-  have hspec : loss (est x) (θ (ψ x)) ≤ loss (est x) (θ v) :=
-    (Finset.exists_min_image Finset.univ (fun v => loss (est x) (θ v))
-      Finset.univ_nonempty).choose_spec.2 v (Finset.mem_univ v)
-  linarith [hpack (est x) (ψ x) v hne]
+  linarith [hψ x v, hpack (est x) (ψ x) v hne]
 
 private theorem exists_mem_ge_of_avg_ge [Fintype V] [Nonempty V] {f : V → ℝ} {c : ℝ}
     (h : c ≤ (Fintype.card V : ℝ)⁻¹ * ∑ v : V, f v) :
@@ -217,8 +208,7 @@ theorem fano_minimax_prob_ge_of_klDiv_center [Finite X] [MeasurableSpace X]
   obtain ⟨ψ, hψ⟩ := exists_decoder_err_imp_ge hpack est
   obtain ⟨v, hv⟩ := exists_mem_ge_of_avg_ge
     (fano_avg_testing_error_ge_of_klDiv_center hV P hQ hβ ψ)
-  exact ⟨v, hv.trans (ENNReal.toReal_mono (toOuterMeasure_ne_top _ _)
-    ((P v).toOuterMeasure.mono fun x hx => hψ x v hx))⟩
+  exact ⟨v, hv.trans (toOuterMeasure_toReal_mono (P v) fun x hx => hψ x v hx)⟩
 
 private theorem minimax_risk_ge_of_avg_testing_error [Fintype X] [Nonempty V]
     (P : V → PMF X) {c : ℝ}
@@ -274,14 +264,10 @@ theorem fano_randomized_minimax_risk_ge_of_klDiv_center [Fintype X] [Fintype T]
       ∑ x : X, (P v x).toReal * ∑ t : T, (est x t).toReal * loss t (θ v) := by
   refine fano_minimax_risk_ge_of_klDiv_center hV P hQ hβ hΔ
     (loss := fun (q : PMF T) θ' => ∑ t : T, (q t).toReal * loss t θ')
-    (fun q v => Finset.sum_nonneg fun t _ => mul_nonneg ENNReal.toReal_nonneg (hloss t v))
+    (fun q v => sum_toReal_mul_nonneg q fun t _ => hloss t v)
     (fun q v w hne => ?_) est
-  rw [← Finset.sum_add_distrib]
-  calc 2 * Δ = ∑ t : T, (q t).toReal * (2 * Δ) := by
-        rw [← Finset.sum_mul, sum_toReal, one_mul]
-    _ ≤ ∑ t : T, ((q t).toReal * loss t (θ v) + (q t).toReal * loss t (θ w)) :=
-        Finset.sum_le_sum fun t _ =>
-          (mul_le_mul_of_nonneg_left (hpack t v w hne) ENNReal.toReal_nonneg).trans_eq (mul_add ..)
+  simpa only [mul_add, Finset.sum_add_distrib] using
+    le_sum_toReal_mul_of_support q fun t _ => hpack t v w hne
 
 /-- **Expected-risk pairwise KL-Fano minimax lower bound**: if `(P v).support ⊆ (P w).support` and
 `(|V| : ℝ)⁻² · ∑ v, ∑ w, D(P v ‖ P w) ≤ β`, then for every estimator `est : X → T` some `v : V` has

@@ -7,12 +7,10 @@ Authors: Anthropic, PBC, Aviv Bar Natan
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Window
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TwoCases.Basic
-public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Main
-public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Walk
-import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Exchange
-import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Num
 import CslibFrontier.Foundations.Data.Finset.DisjointCard
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Contracting length functions on unitriangular groups
@@ -98,7 +96,7 @@ private theorem le_grow {D : ℕ → ℝ} {μ k : ℕ} {s : ℝ} (hμ : 2 ≤ μ
     have hlin : ∀ t ≤ k, D t ≤ t * D 1 := fun t ht => by
       induction t with
       | zero => simp [h0]
-      | succ t ih => push_cast; linarith [hadd t 1 ht, ih (by omega)]
+      | succ t ih => cast_linarith [hadd t 1 ht, ih (by omega)]
     exact (hlin r hr).trans (mul_le_mul_of_nonneg_right (by exact_mod_cast hrm.le) h1)
   · have hdiv := le_grow hμ hs h0 h1 hadd hmul ((Nat.div_le_self r μ).trans hr)
     have hmod := le_grow hμ hs h0 h1 hadd hmul ((Nat.mod_le r μ).trans hr)
@@ -156,7 +154,7 @@ supported before `k` and `φ` from `k` on has length at most `18 ∑_j |x_j|`. L
 index with `u a ≠ 0`; Lemma `Flag.lead_le` treats `φ` with `φ (a + 1) = 1`, and otherwise
 `φ = (φ + e_{a+1}) + e_{a+1}` gives a product of two such elements. -/
 private theorem len_le_of_vecMulVec {n : ℕ} (l : Len (U n)) (k : ℕ) {u φ : Fin n → F2}
-    (hu : ∀ i, u i ≠ 0 → i.1 < k) (hφ : ∀ j, φ j ≠ 0 → k ≤ j.1) (A : U n)
+    (hu : ∀ i, u i ≠ 0 → i.val < k) (hφ : ∀ j, φ j ≠ 0 → k ≤ j.val) (A : U n)
     (hA : mat A = 1 + vecMulVec u φ) : l A ≤ 18 * l.S := by
   have f2 : ∀ c : F2, c ≠ 0 → c = 1 := by decide
   have hS := l.S_nonneg
@@ -173,7 +171,7 @@ private theorem len_le_of_vecMulVec {n : ℕ} (l : Len (U n)) (k : ℕ) {u φ : 
   have ha0 : u a ≠ 0 := (mem_filter.1 ha).2
   have hak := hu a ha0
   have hjk := hφ j0 hj0
-  set j : Fin (n - 1) := ⟨a.1, by omega⟩
+  set j : Fin (n - 1) := ⟨a.val, by omega⟩
   have hu' : ∀ i, lo j < i → u i = 0 := fun i hi =>
     by_contra fun h => absurd (hmax i (by simpa using h)) hi.not_ge
   have hz : ∀ (ψ : Fin n → F2), (∀ i, i < hi j → ψ i = 0) → ∀ i c, c ≤ i → u i * ψ c = 0 :=
@@ -184,7 +182,7 @@ private theorem len_le_of_vecMulVec {n : ℕ} (l : Len (U n)) (k : ℕ) {u φ : 
           (Cslib.SLTower.lo_lt_hi j))), mul_zero]
   have hφ' : ∀ i, i < hi j → φ i = 0 := fun i hlt => by
     by_contra h
-    exact absurd (hφ i h) (by have : i.1 < a.1 + 1 := Fin.lt_def.1 hlt; omega)
+    exact absurd (hφ i h) (by have : i.val < a.val + 1 := Fin.lt_def.1 hlt; omega)
   -- `1 + u ψᵀ` is an element of length at most `9 ∑_j |x_j|`
   have key : ∀ ψ : Fin n → F2, (∀ i, i < hi j → ψ i = 0) → ψ (hi j) = 1 →
       ∃ B : U n, mat B = 1 + vecMulVec u ψ ∧ l B ≤ 9 * l.S := fun ψ h1 h2 =>
@@ -321,8 +319,7 @@ theorem bd_kappa (hμ : 2 ≤ μ) (hs : 1 ≤ s) (n : ℕ) : Bd μ s n (kappa μ
       intro l hl
       refine (h l hl).trans (mul_le_mul_of_nonneg_right ?_ l.S_nonneg)
       have hgrow := grow_mono μ hs (Nat.pow_le_pow_right (n := 2) (by norm_num) (Nat.le_succ i))
-      push_cast
-      linarith [mul_le_mul_of_nonneg_left hgrow (by positivity : (0 : ℝ) ≤ 18 * i)]
+      cast_linarith [mul_le_mul_of_nonneg_left hgrow (by positivity : (0 : ℝ) ≤ 18 * i)]
   exact bd_mono (Nat.le_pow_clog one_lt_two n)
     (by have := grow_nonneg μ hs (2 ^ Nat.clog 2 n); unfold kappa; positivity) (hpow _)
 
@@ -345,7 +342,7 @@ theorem exists_kappa_le (hμ : 2 ≤ μ) (hs : 1 ≤ s) (hsm : s ^ 2 < μ) :
   have hni : n ≤ 2 ^ i := Nat.le_pow_clog one_lt_two n
   have hi2 : 2 ^ i ≤ 2 * n := by
     have hi0 : 0 < i := Nat.clog_pos one_lt_two (by omega)
-    have h : 2 ^ i.pred < n := Nat.pow_pred_clog_lt_self one_lt_two (by omega)
+    have h : 2 ^ i.pred < n := Nat.pow_pred_clog_lt_self 2 (by omega)
     rw [← Nat.succ_pred_eq_of_pos hi0, pow_succ']; omega
   have hLL : L₀ ≤ L := Nat.le_log_of_pow_le (by omega) (by omega)
   have hiL : (i : ℝ) ≤ μ * ((L : ℝ) + 1) := by
@@ -369,10 +366,9 @@ theorem exists_kappa_le (hμ : 2 ≤ μ) (hs : 1 ≤ s) (hsm : s ^ 2 < μ) :
       _ ≤ 648 * (μ : ℝ) ^ 4 * ε * n := by gcongr; exact hL₀ L hLL
       _ = 648 / 2 ^ 30 * n := by simp only [ε]; field_simp
   set u : ℝ := ((μ ^ L₀ + 2 : ℕ) : ℝ)
-  have hu : 2 ≤ u := by simp only [u]; exact_mod_cast (by omega : 2 ≤ μ ^ L₀ + 2)
   calc 4 * (kappa μ s n ^ 2 * (n : ℝ))
       ≤ 4 * (648 / 2 ^ 30 * n * n) := by gcongr
     _ = 23328 / 2 ^ 30 * u ^ 2 := by simp only [n, u, Nat.cast_mul, Nat.cast_ofNat]; ring
-    _ ≤ (1 / 32) ^ 2 * (u - 1) ^ 2 := by linarith [sq_nonneg (u - 2)]
+    _ ≤ (1 / 32) ^ 2 * (u - 1) ^ 2 := by dsimp only [u]; cast_nlinarith [Nat.zero_le (μ ^ L₀)]
 
 end Cslib.Circuits.Arithmetic.Separation.Poincare

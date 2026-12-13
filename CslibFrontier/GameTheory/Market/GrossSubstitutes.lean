@@ -9,11 +9,15 @@ module
 
 public import CslibFrontier.GameTheory.Market.Basic
 public import Mathlib.Analysis.Convex.Basic
+public import Mathlib.Analysis.Convex.Function
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Analysis.ReverseHolder
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.WeightedGeomMean
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.MeanInequalities
+import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
 import Mathlib.Data.Fin.Tuple.Sort
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -81,6 +85,10 @@ Exercises 6.1–6.3:
   **Lemma 6.4** (Arrow–Block–Hurwicz / Arrow–Hurwicz separating hyperplane under WGS).
 * `Cslib.GameTheory.Market.IsWeakGrossSubstitutes.convex_setOf_isWalrasianEquilibrium`:
   **Exercise 6.3** (convexity of the set of positive equilibrium price vectors under WGS).
+* `Cslib.GameTheory.Market.continuous_cobbDouglasUtility`,
+  `Cslib.GameTheory.Market.concaveOn_cobbDouglasUtility`,
+  `Cslib.GameTheory.Market.isLocallyNonsatiated_cobbDouglasUtility`: continuity, concavity, and
+  local nonsatiation of Cobb–Douglas utilities.
 * `Cslib.GameTheory.Market.cobbDouglasDemand_mem_demandSet`,
   `Cslib.GameTheory.Market.demandSet_cobbDouglasUtility_eq`: **Exercise 6.1 (Cobb–Douglas)**
   optimality and uniqueness of Marshallian demand.
@@ -210,12 +218,12 @@ theorem IsGrossSubstitutes.eq_smul_of_isWalrasianEquilibrium [Fintype G] [Nonemp
     (hGS : IsGrossSubstitutes Z) {p p' : G → ℝ}
     (hp : IsWalrasianEquilibrium Z p) (hp' : IsWalrasianEquilibrium Z p') :
     ∃ c : ℝ, 0 < c ∧ p' = c • p := by
-  obtain ⟨g₀, -, hg₀_max⟩ := exists_max_image univ (fun g => p' g / p g) univ_nonempty
+  obtain ⟨g₀, hg₀_max⟩ := Finite.exists_max (fun g => p' g / p g)
   set c : ℝ := p' g₀ / p g₀
   have hc : 0 < c := div_pos (hp'.1 g₀) (hp.1 g₀)
   refine ⟨c, hc, ?_⟩
   have hle : ∀ g, p' g ≤ (c • p) g := fun g =>
-    (div_le_iff₀ (hp.1 g)).1 (hg₀_max g (mem_univ g))
+    (div_le_iff₀ (hp.1 g)).1 (hg₀_max g)
   have hfix : (c • p) g₀ = p' g₀ := div_mul_cancel₀ (p' g₀) (hp.1 g₀).ne'
   by_contra hne
   obtain ⟨j, hj⟩ := Function.ne_iff.1 hne
@@ -388,21 +396,8 @@ private theorem hybridPrice_step_identity {Z : (G → ℝ) → G → ℝ} (hW : 
       rw [hybridPrice_sorted_of_ge (p := p) hpHat hs't,
         hybridPrice_sorted_of_ge (p := p) hpHat hst.le]
   rw [hhead, htail] at hdiff0
-  have hhead_sub :
-      (∑ t ∈ univ.filter (· ≤ s), α s' * (pHat (σ t) * (Z (q s') (σ t) - Z (q s) (σ t)))) -
-      (∑ t ∈ univ.filter (· ≤ s), p (σ t) * (Z (q s') (σ t) - Z (q s) (σ t))) =
-      ∑ t ∈ univ.filter (· ≤ s),
-        (α s' * pHat (σ t) - p (σ t)) * (Z (q s') (σ t) - Z (q s) (σ t)) := by
-    rw [← sum_sub_distrib]
-    exact sum_congr rfl fun _ _ => by ring
-  have htail_sub :
-      (∑ t ∈ univ.filter (s < ·), α s' * (pHat (σ t) * (Z (q s') (σ t) - Z (q s) (σ t)))) -
-      (∑ t ∈ univ.filter (s < ·),
-        (α s' * pHat (σ t) * Z (q s') (σ t) - α s * pHat (σ t) * Z (q s) (σ t))) =
-      - (∑ t ∈ univ.filter (s < ·), (α s' - α s) * pHat (σ t) * Z (q s) (σ t)) := by
-    rw [← sum_neg_distrib, ← sum_sub_distrib]
-    exact sum_congr rfl fun _ _ => by ring
-  linarith
+  rw [← sub_zero ((∑ t ∈ _, _) + _), ← hdiff0]
+  sum_ring
 
 /-- **Equation `(6.5)`** of [CodenottiVaradarajan2007], Lemma 6.7, p. 145: for consecutive sorted
 indices `s` and `s'` (`s'.val = s.val + 1`),
@@ -469,13 +464,6 @@ theorem expenditure_hybridPrice_step_nonneg {Z : (G → ℝ) → G → ℝ}
       (sub_nonneg.2 (excessDemand_hybridPrice_le_succ_of_le hWGS heq.1 hp hss' (mem_filter.1 ht).2))
   exact le_trans (mul_nonneg h1 h2) (expenditure_hybridPrice_step_ge hH hW hWGS heq hp hsucc)
 
-private theorem telescope_nat_diff (f : ℕ → ℝ) :
-    ∀ m : ℕ, (∑ k ∈ range m, (f (k + 1) - f k)) = f m - f 0
-  | 0 => by simp
-  | m + 1 => by
-    rw [sum_range_succ, telescope_nat_diff f m]
-    ring
-
 /-- Telescoping decomposition of `expenditure pHat (Z p)` along the sorted hybrid chain `q^0, …,
 q^{n-1}` ([CodenottiVaradarajan2007], Lemma 6.7 proof, p. 146). -/
 theorem expenditure_eq_sum_hybridPrice_steps {Z : (G → ℝ) → G → ℝ}
@@ -500,7 +488,7 @@ theorem expenditure_eq_sum_hybridPrice_steps {Z : (G → ℝ) → G → ℝ}
     refine sum_congr rfl fun k _ => ?_
     have hk1 : k.val + 1 < Fintype.card G := by omega
     simp [F, hk1, Nat.lt_of_succ_lt hk1]
-  rw [hsum, telescope_nat_diff F (Fintype.card G - 1)]
+  rw [hsum, sum_range_sub F (Fintype.card G - 1)]
   have hF0 : F 0 = 0 := by
     simp only [F, q, α, σ, h0, ↓reduceDIte, hybridPrice_zero_eq_smul heq.1 h0]
     rw [hH (div_pos (hp _) (heq.1 _)) heq.1, hW.eq_zero_of_isWalrasianEquilibrium heq,
@@ -672,8 +660,126 @@ theorem cobbDouglasUtility_smul {α b : G → ℝ} (hα_sum : ∑ g : G, α g = 
     (hb : ∀ g, 0 ≤ b g) {c : ℝ} (hc : 0 < c) :
     cobbDouglasUtility α (c • b) = c * cobbDouglasUtility α b := by
   simp only [cobbDouglasUtility, Pi.smul_apply, smul_eq_mul]
-  simp_rw [fun g => Real.mul_rpow hc.le (hb g), prod_mul_distrib, ← Real.rpow_sum_of_pos hc,
-    hα_sum, Real.rpow_one]
+  exact Real.prod_mul_rpow_of_sum_eq_one_of_pos hα_sum hc fun g _ => hb g
+
+/-- Continuity of Cobb–Douglas utility `∏ g, b g ^ α g` on `G → ℝ` when `∀ g, 0 ≤ α g`. -/
+theorem continuous_cobbDouglasUtility {α : G → ℝ} (hα : ∀ g, 0 ≤ α g) :
+    Continuous (cobbDouglasUtility α) := by
+  have heq : cobbDouglasUtility α = fun b => ∏ g : G, (b g) ^ (α g) :=
+    funext fun b => cobbDouglasUtility_eq_prod α b
+  rw [heq]
+  exact continuous_finsetProd Finset.univ fun g _ =>
+    (continuous_apply g).rpow_const fun _ => Or.inr (hα g)
+
+private lemma concaveOn_cobbDouglasUtility_zero {α : G → ℝ} {g₀ : G} (hα₀ : 0 < α g₀)
+    {x y : G → ℝ} (hx : ∀ g, 0 ≤ x g) (hy : ∀ g, 0 ≤ y g)
+    {a c : ℝ} (ha : 0 ≤ a) (hc : 0 ≤ c) (hg₀ : a * x g₀ + c * y g₀ = 0) :
+    a * cobbDouglasUtility α x + c * cobbDouglasUtility α y ≤
+      cobbDouglasUtility α (a • x + c • y) := by
+  have hterm_zero : ∀ {t : ℝ} {z : G → ℝ}, t * z g₀ = 0 →
+      t * cobbDouglasUtility α z = 0 := by
+    intro t z htz
+    rcases mul_eq_zero.mp htz with rfl | hz0
+    · exact zero_mul _
+    · rw [cobbDouglasUtility_eq_prod,
+        prod_eq_zero (mem_univ g₀) (by rw [hz0, Real.zero_rpow hα₀.ne']), mul_zero]
+  have hax0 : a * x g₀ = 0 := by linarith [mul_nonneg ha (hx g₀), mul_nonneg hc (hy g₀)]
+  have hcy0 : c * y g₀ = 0 := by linarith [mul_nonneg ha (hx g₀), mul_nonneg hc (hy g₀)]
+  rw [hterm_zero hax0, hterm_zero hcy0, add_zero]
+  exact cobbDouglasUtility_nonneg (α := α) fun g =>
+    add_nonneg (mul_nonneg ha (hx g)) (mul_nonneg hc (hy g))
+
+/-- Concavity of Cobb–Douglas utility `∏ g, b g ^ α g` on the nonnegative orthant when
+`α g ≥ 0` and `∑ g, α g = 1`. -/
+theorem concaveOn_cobbDouglasUtility {α : G → ℝ}
+    (hα_nn : ∀ g, 0 ≤ α g) (hα_sum : ∑ g : G, α g = 1) :
+    ConcaveOn ℝ {b : G → ℝ | ∀ g, 0 ≤ b g} (cobbDouglasUtility α) := by
+  classical
+  refine ⟨fun x hx y hy a c ha hc _ g => add_nonneg (mul_nonneg ha (hx g)) (mul_nonneg hc (hy g)),
+    fun x hx y hy a c ha hc _hac => ?_⟩
+  set S : Finset G := univ.filter (fun g => 0 < α g)
+  have hS_sum : ∑ g ∈ S, α g = 1 := by
+    rw [← hα_sum, ← sum_filter_add_sum_filter_not univ (fun g => 0 < α g) α,
+      sum_eq_zero fun g hg => le_antisymm (not_lt.1 (mem_filter.1 hg).2) (hα_nn g), add_zero]
+  have hprod_eq : ∀ z : G → ℝ, cobbDouglasUtility α z = ∏ g ∈ S, (z g) ^ (α g) := fun z => by
+    rw [cobbDouglasUtility_eq_prod, ← prod_filter_mul_prod_filter_not univ (fun g => 0 < α g),
+      prod_eq_one (s := univ.filter fun g => ¬ 0 < α g) fun g hg => by
+        rw [le_antisymm (not_lt.1 (mem_filter.1 hg).2) (hα_nn g), Real.rpow_zero], mul_one]
+  let w : G → ℝ := a • x + c • y
+  have hw_nn : ∀ g, 0 ≤ w g := fun g => add_nonneg (mul_nonneg ha (hx g)) (mul_nonneg hc (hy g))
+  by_cases hzero : ∃ g₀ ∈ S, w g₀ = 0
+  · obtain ⟨g₀, hg₀S, hg₀⟩ := hzero
+    simpa only [smul_eq_mul] using
+      concaveOn_cobbDouglasUtility_zero (mem_filter.1 hg₀S).2 hx hy ha hc hg₀
+  · push Not at hzero
+    have hw_pos : ∀ g ∈ S, 0 < w g := fun g hg => lt_of_le_of_ne (hw_nn g) (Ne.symm (hzero g hg))
+    have hW_pos : 0 < cobbDouglasUtility α w := by
+      rw [hprod_eq w]
+      exact prod_pos fun g hg => Real.rpow_pos_of_pos (hw_pos g hg) (α g)
+    have hle_div : ∀ {z : G → ℝ}, (∀ g, 0 ≤ z g) →
+        cobbDouglasUtility α z / cobbDouglasUtility α w ≤ ∑ g ∈ S, α g * (z g / w g) :=
+      fun {z} hz => by
+        have hgm := Real.geom_mean_le_arith_mean_weighted S α (fun g => z g / w g)
+          (fun g _ => hα_nn g) hS_sum fun g hg => div_nonneg (hz g) (hw_pos g hg).le
+        have hprod : ∏ g ∈ S, (z g / w g) ^ α g =
+            cobbDouglasUtility α z / cobbDouglasUtility α w := by
+          rw [hprod_eq z, hprod_eq w]
+          exact Real.prod_div_rpow (fun g _ => hz g) fun g hg => (hw_pos g hg).le
+        exact hprod ▸ hgm
+    have hle_sum : a * (cobbDouglasUtility α x / cobbDouglasUtility α w) +
+        c * (cobbDouglasUtility α y / cobbDouglasUtility α w) ≤ 1 := by
+      calc a * (cobbDouglasUtility α x / cobbDouglasUtility α w) +
+            c * (cobbDouglasUtility α y / cobbDouglasUtility α w)
+          ≤ a * ∑ g ∈ S, α g * (x g / w g) + c * ∑ g ∈ S, α g * (y g / w g) :=
+              add_le_add (mul_le_mul_of_nonneg_left (hle_div hx) ha)
+                (mul_le_mul_of_nonneg_left (hle_div hy) hc)
+        _ = ∑ g ∈ S, α g * ((a * x g + c * y g) / w g) := by
+            simp only [mul_sum, ← sum_add_distrib]
+            exact sum_congr rfl fun g _ => by ring
+        _ = ∑ g ∈ S, α g * 1 := sum_congr rfl fun g hg => by
+            rw [show (a * x g + c * y g) / w g = w g / w g from rfl, div_self (hw_pos g hg).ne']
+        _ = 1 := by simpa only [mul_one] using hS_sum
+    have hmul := (mul_le_mul_iff_left₀ hW_pos).mpr hle_sum
+    have hdiv_eq : cobbDouglasUtility α w *
+        (a * (cobbDouglasUtility α x / cobbDouglasUtility α w) +
+          c * (cobbDouglasUtility α y / cobbDouglasUtility α w)) =
+        a * cobbDouglasUtility α x + c * cobbDouglasUtility α y := by
+      field_simp [hW_pos.ne']
+    rw [mul_comm _ (cobbDouglasUtility α w), hdiv_eq, one_mul] at hmul
+    simpa only [smul_eq_mul] using hmul
+
+/-- Local nonsatiation of Cobb–Douglas utility `∏ g, b g ^ α g` when `∀ g, 0 ≤ α g` and at least
+one good has strictly positive exponent (`∃ g, 0 < α g`). -/
+theorem isLocallyNonsatiated_cobbDouglasUtility {α : G → ℝ}
+    (hα : ∀ g, 0 ≤ α g) (hpos : ∃ g : G, 0 < α g) :
+    IsLocallyNonsatiated (cobbDouglasUtility α) := by
+  classical
+  obtain ⟨g₀, hg₀⟩ := hpos
+  intro b hb ε hε
+  let b' : G → ℝ := fun g => b g + ε / 2
+  have hb'_nn : ∀ g, 0 ≤ b' g := fun g => add_nonneg (hb g) (half_pos hε).le
+  have hle_coord : ∀ g, b g ^ α g ≤ b' g ^ α g := fun g =>
+    Real.rpow_le_rpow (hb g) (lt_add_of_pos_right (b g) (half_pos hε)).le (hα g)
+  have hlt_g₀ : b g₀ ^ α g₀ < b' g₀ ^ α g₀ :=
+    Real.rpow_lt_rpow (hb g₀) (lt_add_of_pos_right (b g₀) (half_pos hε)) hg₀
+  have hlt_prod : cobbDouglasUtility α b < cobbDouglasUtility α b' := by
+    simp only [cobbDouglasUtility_eq_prod]
+    rw [← mul_prod_erase univ (fun g => b g ^ α g) (mem_univ g₀),
+      ← mul_prod_erase univ (fun g => b' g ^ α g) (mem_univ g₀)]
+    have hprod_le : ∏ g ∈ univ.erase g₀, b g ^ α g ≤ ∏ g ∈ univ.erase g₀, b' g ^ α g :=
+      Finset.prod_le_prod₀ (fun k _ => Real.rpow_nonneg (hb k) (α k))
+        fun k _ => hle_coord k
+    calc b g₀ ^ α g₀ * ∏ g ∈ univ.erase g₀, b g ^ α g
+        ≤ b g₀ ^ α g₀ * ∏ g ∈ univ.erase g₀, b' g ^ α g :=
+          mul_le_mul_of_nonneg_left hprod_le (Real.rpow_nonneg (hb g₀) (α g₀))
+      _ < b' g₀ ^ α g₀ * ∏ g ∈ univ.erase g₀, b' g ^ α g :=
+          mul_lt_mul_of_pos_right hlt_g₀
+            (prod_pos fun g _ =>
+              Real.rpow_pos_of_pos (add_pos_of_nonneg_of_pos (hb g) (half_pos hε)) _)
+  refine ⟨b', hb'_nn, fun g => ?_, hlt_prod⟩
+  dsimp [b']
+  rw [add_sub_cancel_left, abs_of_pos (half_pos hε)]
+  exact half_lt_self hε
 
 /-- Explicit **Cobb–Douglas Marshallian demand** `α g * m / p g` ([CodenottiVaradarajan2007],
 Section 6.1.5, p. 139; Exercise 6.1, p. 158): a Cobb–Douglas consumer spends fraction `α g` of
@@ -750,9 +856,8 @@ theorem cobbDouglasDemand_mem_demandSet {α p : G → ℝ} {m : ℝ}
             fun g _ _ => mul_nonneg (hp g).le (hb.1 g)
         exact (div_le_one hm_pos).2 (hsub.trans hb.2)
       have hprod_z : ∏ g ∈ S, (z g) ^ (α g) =
-          (∏ g ∈ S, (b g) ^ (α g)) / (∏ g ∈ S, (xStar g) ^ (α g)) := by
-        rw [← prod_div_distrib]
-        exact prod_congr rfl fun g hg => Real.div_rpow (hb.1 g) (hx_pos g hg).le (α g)
+          (∏ g ∈ S, (b g) ^ (α g)) / (∏ g ∈ S, (xStar g) ^ (α g)) :=
+        Real.prod_div_rpow (fun g _ => hb.1 g) fun g hg => (hx_pos g hg).le
       have hden_pos : 0 < ∏ g ∈ S, (xStar g) ^ (α g) :=
         prod_pos fun g hg => Real.rpow_pos_of_pos (hx_pos g hg) (α g)
       rw [hprod_eq b, hprod_eq xStar]
@@ -784,8 +889,8 @@ theorem demandSet_cobbDouglasUtility_eq {α p : G → ℝ} {m : ℝ}
         fun g _ => div_nonneg (hb.1.1 g) (hx_pos g).le
       have hprod_z : ∏ g : G, (z g) ^ (α g) =
           cobbDouglasUtility α b / cobbDouglasUtility α xStar := by
-        simp only [cobbDouglasUtility_eq_prod, ← prod_div_distrib]
-        exact prod_congr rfl fun g _ => Real.div_rpow (hb.1.1 g) (hx_pos g).le (α g)
+        simp only [cobbDouglasUtility_eq_prod]
+        exact Real.prod_div_rpow (fun g _ => hb.1.1 g) fun g _ => (hx_pos g).le
       have h1_le_gm : 1 ≤ ∏ g : G, (z g) ^ (α g) := hprod_z ▸ (one_le_div hux_pos).2 hge_x
       have hgm_le_am := Real.geom_mean_le_arith_mean_weighted univ α z
         (fun g _ => hα_nn g) hα_sum hz_nn

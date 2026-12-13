@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.CoveringTower.Defs
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Data.Finset.Sym
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.InnerProductSpace.PiL2
 
@@ -269,13 +270,15 @@ private theorem alg {C N y k : ℝ} (hC : 0 ≤ C) (hN : 0 ≤ N) (hy : 0 ≤ y)
   rw [e1, e2]
   linarith
 
+private theorem mul_sub_one_div_two_nonneg {b : ℕ} (hb : 0 < b) :
+    (0 : ℝ) ≤ (b : ℝ) * (b - 1) / 2 := by
+  have : (0 : ℝ) ≤ b - 1 := by cast_linarith only [hb]
+  positivity
+
 theorem NN2_nonneg (hb : 0 < b) (m : Sym2 T.Fl → ℕ) : 0 ≤ T.NN2 m := by
-  have hb1 : (1 : ℝ) ≤ b := by exact_mod_cast hb
   unfold NN2
-  refine mul_nonneg ?_ (Finset.sum_nonneg fun q _ => ?_)
-  · have : (0 : ℝ) ≤ b - 1 := by linarith
-    positivity
-  · split_ifs <;> positivity
+  refine mul_nonneg (mul_sub_one_div_two_nonneg hb) (Finset.sum_nonneg fun q _ => ?_)
+  split_ifs <;> positivity
 
 /-- The norms of the loads of end segments. -/
 theorem end_norm {j : ℕ} (hj : j < J) (hb : 0 < b) (hbD : b ≤ 2 * D) {i : Fin h} {n : T.Ed j → ℕ} :
@@ -283,7 +286,6 @@ theorem end_norm {j : ℕ} (hj : j < J) (hb : 0 < b) (hbD : b ≤ 2 * D) {i : Fi
       8 * ((r : ℝ) * Fintype.card (T.X j) / 2 * ∑ e ∈ univ.filter (fun e => T.ty e = i),
           (n e : ℝ) ^ 2) := by
   have hbR : (0 : ℝ) < b := by exact_mod_cast hb
-  have hb1 : (1 : ℝ) ≤ b := by exact_mod_cast hb
   have hDb : (b : ℝ) ≤ 2 * D := by exact_mod_cast hbD
   have hcX : (Fintype.card (T.X j) : ℝ) = D * Fintype.card (T.X (j + 1)) :=
       by exact_mod_cast T.card_X j hj
@@ -307,11 +309,8 @@ theorem end_norm {j : ℕ} (hj : j < J) (hb : 0 < b) (hbD : b ≤ 2 * D) {i : Fi
     have h3 : (0 : ℝ) ≤ ∑ q : Sym2 T.Fl,
         (T.nEnd i n ω q : ℝ) ^ 2 := Finset.sum_nonneg fun q _ => sq_nonneg _
     have h4 : (b : ℝ) * (b - 1) / 2 ≤ (b : ℝ) ^ 2 / 2 := by linarith
-    have h5 : (0 : ℝ) ≤ (b : ℝ) * (b - 1) / 2 := by
-      have : (0 : ℝ) ≤ b - 1 := by linarith
-      positivity
     calc _ ≤ (b : ℝ) * (b - 1) / 2 * ∑ q : Sym2 T.Fl, (T.nEnd i n ω q : ℝ) ^ 2 :=
-          mul_le_mul_of_nonneg_left h2 h5
+          mul_le_mul_of_nonneg_left h2 (mul_sub_one_div_two_nonneg hb)
       _ ≤ _ := mul_le_mul_of_nonneg_right h4 h3
   have hrP : (0 : ℝ) ≤ r * x * Pn := by positivity
   calc x / b * ∑ ω, √(T.NN2 (T.nEnd i n ω)) ^ 2 ≤
@@ -333,7 +332,7 @@ theorem other_le {j : ℕ} (hj : j < J) (hr : 0 < r) (hb : 0 < b) (hbD : b ≤ 2
         (n e : ℝ) ^ 2)
     (t : T.V (j + 1) i → ℕ)
     (hal : ∀ ω, (r : ℝ) * b / 2 * ∑ ν,
-        (n' ((T.nr (Nat.succ_le_of_lt hj) i).symm (ω, ν)).1 : ℝ) ^ 2 ≤
+        (n' ((T.nr (Nat.succ_le_of_lt hj) i).symm (ω, ν)).val : ℝ) ^ 2 ≤
       C₁ * a₁ ^ 2 * (t ω : ℝ) ^ 2)
     (ht : ∀ ω, a₁ * t ω ≤ √(T.NN2 (T.nEnd i n ω)) + a₁) :
     (r : ℝ) * Fintype.card (T.X (j + 1)) / 2 * ∑ e' ∈ univ.filter (fun e' => ¬ T.ty e' = i),
@@ -352,28 +351,28 @@ theorem other_le {j : ℕ} (hj : j < J) (hr : 0 < r) (hb : 0 < b) (hbD : b ≤ 2
   set f : T.V (j + 1) i → ℝ := fun ω => √(T.NN2 (T.nEnd i n ω)) with hf
   have hf0 : ∀ ω, 0 ≤ f ω := fun ω => Real.sqrt_nonneg _
   have e1 : ∑ e' ∈ univ.filter (fun e' : T.Ed (j + 1) => ¬ T.ty e' = i), (n' e' : ℝ) ^ 2 =
-      ∑ ω, ∑ ν, (n' ((T.nr hj' i).symm (ω, ν)).1 : ℝ) ^ 2 := by
-    rw [← Fintype.sum_prod_type' (f := fun ω ν => (n' ((T.nr hj' i).symm (ω, ν)).1 : ℝ) ^ 2)]
-    rw [← Equiv.sum_comp (T.nr hj' i) (fun p => (n' ((T.nr hj' i).symm p).1 : ℝ) ^ 2)]
+      ∑ ω, ∑ ν, (n' ((T.nr hj' i).symm (ω, ν)).val : ℝ) ^ 2 := by
+    rw [← Fintype.sum_prod_type' (f := fun ω ν => (n' ((T.nr hj' i).symm (ω, ν)).val : ℝ) ^ 2)]
+    rw [← Equiv.sum_comp (T.nr hj' i) (fun p => (n' ((T.nr hj' i).symm p).val : ℝ) ^ 2)]
     simp only [Equiv.symm_apply_apply]
     exact (Finset.sum_subtype (univ.filter fun e' : T.Ed (j + 1) => ¬ T.ty e' = i)
         (p := fun e' => T.ty e' ≠ i)
       (by simp) fun e' => (n' e' : ℝ) ^ 2)
   rw [e1]
   have h1 : ∀ ω, (r : ℝ) * b / 2 * ∑ ν,
-      (n' ((T.nr hj' i).symm (ω, ν)).1 : ℝ) ^ 2 ≤ C₁ * (f ω + a₁) ^ 2 := by
+      (n' ((T.nr hj' i).symm (ω, ν)).val : ℝ) ^ 2 ≤ C₁ * (f ω + a₁) ^ 2 := by
     intro ω
     refine (hal ω).trans ?_
     have h2 : (a₁ * (t ω : ℝ)) ^ 2 ≤ (f ω + a₁) ^ 2 :=
       pow_le_pow_left₀ (mul_nonneg ha (Nat.cast_nonneg _)) (ht ω) 2
     calc C₁ * a₁ ^ 2 * (t ω : ℝ) ^ 2 = C₁ * (a₁ * (t ω : ℝ)) ^ 2 := by ring
       _ ≤ _ := mul_le_mul_of_nonneg_left h2 hC
-  have h3 : (r : ℝ) * x / 2 * ∑ ω, ∑ ν, (n' ((T.nr hj' i).symm (ω, ν)).1 : ℝ) ^ 2 =
-      x / b * ∑ ω, (r : ℝ) * b / 2 * ∑ ν, (n' ((T.nr hj' i).symm (ω, ν)).1 : ℝ) ^ 2 := by
+  have h3 : (r : ℝ) * x / 2 * ∑ ω, ∑ ν, (n' ((T.nr hj' i).symm (ω, ν)).val : ℝ) ^ 2 =
+      x / b * ∑ ω, (r : ℝ) * b / 2 * ∑ ν, (n' ((T.nr hj' i).symm (ω, ν)).val : ℝ) ^ 2 := by
     rw [← Finset.mul_sum]
     field_simp
   rw [h3]
-  have h4 : x / b * ∑ ω, (r : ℝ) * b / 2 * ∑ ν, (n' ((T.nr hj' i).symm (ω, ν)).1 : ℝ) ^ 2 ≤
+  have h4 : x / b * ∑ ω, (r : ℝ) * b / 2 * ∑ ν, (n' ((T.nr hj' i).symm (ω, ν)).val : ℝ) ^ 2 ≤
       C₁ * (x / b * ∑ ω, (f ω + a₁) ^ 2) := by
     calc _ ≤ x / b * ∑ ω, C₁ * (f ω + a₁) ^ 2 :=
           mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun ω _ => h1 ω) hxb
@@ -405,7 +404,7 @@ theorem kap_le_of_stage {j : ℕ} (hj : j < J) (hr : 0 < r) (hb : 0 < b) (hbD : 
     (hmid : ∀ e', T.ty e' = i → n' e' ≤ ∑ e ∈ univ.filter (fun e => T.πE e = e'), n e)
     (t : T.V (j + 1) i → ℕ)
     (hal : ∀ ω, (r : ℝ) * b / 2 * ∑ ν,
-        (n' ((T.nr (Nat.succ_le_of_lt hj) i).symm (ω, ν)).1 : ℝ) ^ 2 ≤
+        (n' ((T.nr (Nat.succ_le_of_lt hj) i).symm (ω, ν)).val : ℝ) ^ 2 ≤
       C₁ * a₁ ^ 2 * (t ω : ℝ) ^ 2)
     (ht : ∀ ω, a₁ * t ω ≤ √(T.NN2 (T.nEnd i n ω)) + a₁) :
     T.kap n' ≤ ρ * T.kap n + √C₁ * a₁ / b * Fintype.card (T.X (j + 1)) := by

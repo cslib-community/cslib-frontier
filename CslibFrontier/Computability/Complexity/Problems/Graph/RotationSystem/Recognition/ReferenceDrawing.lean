@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Frame
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing
 public import CslibFrontier.Foundations.Geometry.Polygonal.Segment
-public import CslibFrontier.Foundations.Geometry.Polygonal.ParabolaChord
+public import CslibFrontier.Foundations.Geometry.Polygonal.SlopeDetour
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Certificate
-import CslibFrontier.Foundations.Geometry.Polygonal.LineEnds
 import Mathlib.Data.Bool.Basic
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.Basic
@@ -80,12 +79,12 @@ theorem subdivide_source_ne_target {I : FixedRotationInput} (hI : Valid I)
   obtain ⟨entry, he, hs⟩ := List.mem_flatMap.mp hs
   obtain ⟨hi, hv⟩ := List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp he)
   have hb := hI.edge_endpoints_lt (hv ▸ List.getElem_mem hi)
-  change s ∈ [((entry.1.1, I.graph.vertices.length + 2 * entry.2), _),
-    ((I.graph.vertices.length + 2 * entry.2, I.graph.vertices.length + 2 * entry.2 + 1), false),
-    ((I.graph.vertices.length + 2 * entry.2 + 1, entry.1.2), _)] at hs
+  change s ∈ [⟨(entry.1.1, I.graph.vertices.length + 2 * entry.2), _⟩,
+    ⟨(I.graph.vertices.length + 2 * entry.2, I.graph.vertices.length + 2 * entry.2 + 1), false⟩,
+    ⟨(I.graph.vertices.length + 2 * entry.2 + 1, entry.1.2), _⟩] at hs
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hs
   rcases hs with rfl | rfl | rfl <;>
-    dsimp only [Segment.source, Segment.target, Segment.endpoints] <;> omega
+    dsimp only [Segment.source, Segment.target] <;> omega
 
 /-- Every incidence of a valid input's twice subdivision has a declared vertex. -/
 theorem subdivisionGraph_endpoints_declared {I : FixedRotationInput} (hI : Valid I) :
@@ -118,6 +117,23 @@ theorem referenceDrawing_vertices_injective {I : FixedRotationInput} (hI : Valid
     Set.InjOn (referenceDrawing I).vertex {v | v ∈ (subdivisionGraph I).vertices} := by
   intro u hu v _ h
   exact rankPoint_inj (((referenceOrder_enumerates hI).2 u).mpr hu) h
+
+/-- The imaginary coordinates of the ends of each reference segment are distinct. -/
+theorem referenceDrawing_segment_im_ne {I : FixedRotationInput} (hI : Valid I)
+    (e : Fin (subdivisionGraph I).edges.length)
+    (i : Fin ((referenceDrawing I).route e).segments) :
+    (((referenceDrawing I).route e).point i.castSucc).im ≠
+      (((referenceDrawing I).route e).point i.succ).im := by
+  have hi : i = (0 : Fin 1) := Fin.eq_zero i
+  subst i
+  have hs := subdivision_endpoint_spec hI e
+  intro h
+  let s := (referenceOrder I).idxOf (Dart.vertex (e, false))
+  let t := (referenceOrder I).idxOf (Dart.vertex (e, true))
+  change (s : ℝ) ^ 2 = (t : ℝ) ^ 2 at h
+  have he := (pow_left_inj₀ (Nat.cast_nonneg s : 0 ≤ (s : ℝ))
+    (Nat.cast_nonneg t : 0 ≤ (t : ℝ)) (by decide : (2 : ℕ) ≠ 0)).mp h
+  exact hs.2 ((List.idxOf_inj (hs.1 false)).mp (Nat.cast_injective he))
 
 /-- Each indexed subdivision occurrence has a nondegenerate, simple one-segment route. -/
 theorem referenceDrawing_simple {I : FixedRotationInput} (hI : Valid I)

@@ -7,32 +7,34 @@ Authors: Richard Dodson
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient
+import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient
+import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Regular
+import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Submersion
+import CslibFrontier.MachineLearning.SingularLearning.ModularAddition.Problem
 import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
-public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
+import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
+import Mathlib.Analysis.Calculus.Deriv.Add
+import Mathlib.Analysis.Calculus.Deriv.Pow
+import Mathlib.Analysis.Calculus.Deriv.Mul
 
 /-!
-# Tests for the local learning coefficient
+# Tests for the local learning coefficient and regular minima
 
-Two extreme cases of
-`CslibFrontier/MachineLearning/SingularLearning/LearningCoefficient.lean`:
-
-* a function bounded below by a positive constant has no small sublevel sets, so its
-  coefficient is `⊤` everywhere;
-* the zero function on the real line has every ball as its sublevel set, so its volume exponent
-  in a ball is not positive;
-* the square on the real line has coefficient `1 / 2` at the origin, the value at a
-  nondegenerate minimum in one dimension. This checks the normalization of the definition.
+Boundary witnesses for `LearningCoefficient`, `LearningCoefficient.Regular` and
+`LearningCoefficient.Submersion`:
+* a function bounded below by a positive constant has coefficient `⊤`;
+* the zero function on `ℝ` has volume exponent at most `0` in the unit ball;
+* `x ^ 2 + x ^ 3` has coefficient `1 / 2` at its zero critical point `0`;
+* `(x + y) ^ 2` on the plane has coefficient `1 / 2` at `0`, a zero that is not isolated.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.LearningCoefficient
 
-open Cslib.MachineLearning Filter MeasureTheory
-open scoped ENNReal Topology
+open Cslib.MachineLearning Filter MeasureTheory Module
+open scoped Topology
 
-/-- A function bounded below by a positive constant has coefficient `⊤` at every point. -/
 example {E : Type*} [PseudoMetricSpace E] [MeasureSpace E] (K : E → ℝ) {δ : ℝ} (hδ : 0 < δ)
     (hK : ∀ x, δ ≤ K x) (w : E) : learningCoeff K w = ⊤ := by
   refine top_le_iff.1 (le_trans ?_ (volumeExponent_le_learningCoeff K w one_pos))
@@ -44,8 +46,6 @@ example {E : Type*} [PseudoMetricSpace E] [MeasureSpace E] (K : E → ℝ) {δ :
   rw [sublevelVolume, hempty, measure_empty]
   exact zero_le
 
-/-- The zero function on the real line has volume exponent at most `0` in the unit ball: the
-sublevel set is the whole ball, whose length does not shrink. -/
 example : volumeExponent (fun _ : ℝ => (0 : ℝ)) 0 1 ≤ 0 := by
   refine not_lt.1 fun h => ?_
   obtain ⟨b, hb, hev⟩ := lt_volumeExponent_iff.1 (by exact_mod_cast h)
@@ -62,63 +62,51 @@ example : volumeExponent (fun _ : ℝ => (0 : ℝ)) 0 1 ≤ 0 := by
     zero_lt_two).2 hε2)
   simp at this
 
-private theorem tendsto_rpow_zero {c : ℝ} (hc : 0 < c) :
-    Tendsto (fun ε : ℝ => ε ^ c) (𝓝[>] 0) (𝓝 0) := by
-  have h := ((Real.continuousAt_rpow_const 0 c (Or.inr hc.le)).tendsto).mono_left
-    (nhdsWithin_le_nhds (s := Set.Ioi 0))
-  rwa [Real.zero_rpow hc.ne'] at h
+example : learningCoeff (fun x : ℝ => x ^ 2 + x ^ 3) 0 = ((1 / 2 : ℝ) : EReal) := by
+  have hK (x : ℝ) : HasFDerivAt (fun x : ℝ => x ^ 2 + x ^ 3)
+      ((2 * x + 3 * x ^ 2) • (1 : ℝ →L[ℝ] ℝ)) x := by
+    have h : HasDerivAt (fun x : ℝ => x ^ 2 + x ^ 3) (2 * x + 3 * x ^ 2) x := by
+      convert HasDerivAt.add (hasDerivAt_pow 2 x) (hasDerivAt_pow 3 x) using 1
+      norm_num
+    refine HasFDerivAt.congr_fderiv h ?_
+    ext
+    simp
+  have hg : HasDerivAt (fun x : ℝ => 2 * x + 3 * x ^ 2) 2 0 := by
+    convert HasDerivAt.add (HasDerivAt.const_mul 2 (hasDerivAt_id' (0 : ℝ)))
+      (HasDerivAt.const_mul 3 (hasDerivAt_pow 2 (0 : ℝ))) using 1
+    norm_num
+  rw [learningCoeff_eq_of_hasFDerivAt (Eventually.of_forall hK)
+    (HasDerivAt.smul_const hg (1 : ℝ →L[ℝ] ℝ))
+    (by norm_num) (by simp) ?_, finrank_self]
+  · norm_num
+  · intro v hv
+    have hv2 := mul_self_pos.2 hv
+    simp
+    nlinarith
 
-/-- The square on the real line has local learning coefficient `1 / 2` at the origin: the part
-of a ball where `x ^ 2 ≤ ε` is the interval of length `2 √ε`. -/
-theorem learningCoeff_sq : learningCoeff (fun x : ℝ => x ^ 2) 0 = ((1 / 2 : ℝ) : EReal) := by
-  have hupper : ∀ r ε : ℝ, sublevelVolume (fun x : ℝ => x ^ 2) 0 r ε ≤
-      ENNReal.ofReal (2 * ε ^ (1 / 2 : ℝ)) := by
-    intro r ε
-    refine (measure_mono (fun x hx => ?_ : _ ⊆ Set.Icc (-√ε) (√ε))).trans_eq ?_
-    · exact abs_le.1 (Real.abs_le_sqrt hx.2)
-    · rw [Real.volume_Icc, Real.sqrt_eq_rpow]
-      congr 1
-      ring
-  have hlower : ∀ r ε : ℝ, 0 < ε → ε ^ (1 / 2 : ℝ) < r →
-      ENNReal.ofReal (2 * ε ^ (1 / 2 : ℝ)) ≤ sublevelVolume (fun x : ℝ => x ^ 2) 0 r ε := by
-    intro r ε hε hr
-    rw [← Real.sqrt_eq_rpow] at hr ⊢
-    refine (le_of_eq ?_).trans (measure_mono (fun x hx => ?_ : Set.Icc (-√ε) (√ε) ⊆ _))
-    · rw [Real.volume_Icc]
-      congr 1
-      ring
-    · refine ⟨?_, (Real.sq_le hε.le).2 hx⟩
-      rw [Metric.mem_ball, Real.dist_eq, sub_zero]
-      exact (abs_le.2 hx).trans_lt hr
-  refine le_antisymm (learningCoeff_le_iff.2 fun r hr0 => not_lt.1 fun h => ?_) ?_
-  · -- An exponent above `1 / 2` would put `2 √ε` below `ε ^ b` with `b > 1 / 2`.
-    obtain ⟨b, hb, hev⟩ := lt_volumeExponent_iff.1 h
-    have hr : ∀ᶠ ε in 𝓝[>] (0 : ℝ), ε ^ (1 / 2 : ℝ) < r :=
-      (tendsto_rpow_zero (by norm_num)).eventually (Iio_mem_nhds hr0)
-    have hone : ∀ᶠ ε in 𝓝[>] (0 : ℝ), ε < 1 := nhdsWithin_le_nhds (Iio_mem_nhds zero_lt_one)
-    have hmem : ∀ᶠ ε in 𝓝[>] (0 : ℝ), 0 < ε := self_mem_nhdsWithin
-    obtain ⟨ε, hε, hεr, hε1, hpos⟩ := (hev.and (hr.and (hone.and hmem))).exists
-    have hpos' : (0 : ℝ) < ε := hpos
-    have hlt := (hlower r ε hpos' hεr).trans_lt hε
-    rw [ENNReal.ofReal_lt_ofReal_iff (Real.rpow_pos_of_pos hpos' b)] at hlt
-    have hle : ε ^ b ≤ ε ^ (1 / 2 : ℝ) :=
-      Real.rpow_le_rpow_of_exponent_ge hpos' (le_of_lt hε1) hb.le
-    linarith [Real.rpow_pos_of_pos hpos' (1 / 2 : ℝ)]
-  · -- Below `1 / 2`, the length `2 √ε` is eventually at most `ε ^ a`.
-    refine le_trans ?_ (volumeExponent_le_learningCoeff _ 0 one_pos)
-    refine EReal.ge_of_forall_gt_iff_ge.1 fun a ha => ?_
-    have ha' : a < 1 / 2 := EReal.coe_lt_coe_iff.1 ha
-    refine le_volumeExponent_of_eventually_le ?_
-    have hsmall : ∀ᶠ ε in 𝓝[>] (0 : ℝ), 2 * ε ^ (1 / 2 - a) ≤ 1 := by
-      have h0 := (tendsto_rpow_zero (sub_pos.2 ha')).const_mul 2
-      rw [mul_zero] at h0
-      exact h0.eventually (Iic_mem_nhds zero_lt_one)
-    filter_upwards [hsmall, self_mem_nhdsWithin] with ε hε hpos
-    have hpos' : (0 : ℝ) < ε := hpos
-    refine (hupper 1 ε).trans (ENNReal.ofReal_le_ofReal ?_)
-    calc 2 * ε ^ (1 / 2 : ℝ) = 2 * ε ^ (1 / 2 - a) * ε ^ a := by
-          rw [mul_assoc, ← Real.rpow_add hpos', sub_add_cancel]
-      _ ≤ 1 * ε ^ a := by gcongr
-      _ = ε ^ a := one_mul _
+example : learningCoeff (fun v : EuclideanSpace ℝ (Fin 2) => (v 0 + v 1) ^ 2) 0 =
+    ((1 / 2 : ℝ) : EReal) := by
+  let L : EuclideanSpace ℝ (Fin 2) →L[ℝ] ℝ := EuclideanSpace.proj 0 + EuclideanSpace.proj 1
+  have hL : Function.Surjective L := fun t => ⟨EuclideanSpace.single 0 t, by simp [L]⟩
+  simpa [L] using learningCoeff_norm_sub_sq_of_hasStrictFDerivAt (L.hasStrictFDerivAt (x := 0)) hL
 
 end CslibFrontierTests.LearningCoefficient
+
+/-! ## ModularAddition.lean (non-vacuity and active-neuron witnesses) -/
+
+namespace CslibFrontierTests.ModularAddition
+
+open Cslib.MachineLearning Cslib.MachineLearning.ModularAddition
+
+example : ∃ w ∈ exactFitsInBall 5 9 (fourierRadius 5),
+    IsMinOn (learningCoeff loss) (exactFitsInBall 5 9 (fourierRadius 5)) w :=
+  exists_isMinOn_exactFitsInBall (by decide) (by norm_num)
+
+example (l r : Fin 2 → ZMod 5 → ℝ) (j : Fin 2) : ¬ IsActive (Params.mk l r 0) j :=
+  (not_isActive_iff _ j).2 (Or.inl rfl)
+
+example : IsActive (Params.mk (fun (_ : Fin 1) (_ : ZMod 5) => (1 : ℝ)) (fun _ _ => 1)
+    (fun _ _ => 1)) 0 :=
+  ⟨0, 0, 0, by norm_num [contribution]⟩
+
+end CslibFrontierTests.ModularAddition

@@ -103,10 +103,10 @@ def IsMerlinArthurZeroVerifier (enc : α ↪ List Bool) (q p : Polynomial ℕ)
 soundness error `0` (`MA^{(1)}` in [Goldreich, Exercise 6.12(1)][Goldreich2007Draft]). -/
 def MAZero (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (q p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧ IsMerlinArthurZeroVerifier enc q p V A}
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧ IsMerlinArthurZeroVerifier enc q p V A}
 
 theorem mem_MAZero : A ∈ MAZero enc ↔ ∃ (q p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧
       IsMerlinArthurZeroVerifier enc q p V A :=
   Iff.rfl
 
@@ -114,7 +114,8 @@ theorem mem_MAZero : A ∈ MAZero enc ↔ ∃ (q p : Polynomial ℕ) (V : α × 
 `NP` verifier when the proof and random string are read together as one certificate of length
 `q + p`. -/
 theorem IsMerlinArthurZeroVerifier.isVerifier {q p : Polynomial ℕ} {V : α × List Bool → Bool}
-    (h : IsMerlinArthurZeroVerifier enc q p V A) : IsVerifier enc (q + p) V A := fun a => by
+    (h : IsMerlinArthurZeroVerifier enc q p V A) : ∀ a, a ∈ A ↔
+      ∃ w : List Bool, w.length = (q + p).eval (enc a).length ∧ V (a, w) = true := fun a => by
   refine ⟨fun ha => ?_, fun ⟨w, hw, hVw⟩ => by_contra fun ha => ?_⟩
   · obtain ⟨y, hy⟩ := (h a).1 ha
     obtain ⟨r, hr⟩ := card_pos.1 (Nat.pos_of_mul_pos_left ((Nat.two_pow_pos _).trans_le hy))
@@ -128,8 +129,9 @@ theorem IsMerlinArthurZeroVerifier.isVerifier {q p : Polynomial ℕ} {V : α × 
 
 /-- A deterministic `NP` verifier is a Merlin–Arthur verifier with completeness `1 / 2` and
 perfect soundness that flips no coins. -/
-theorem IsVerifier.isMerlinArthurZeroVerifier {q : Polynomial ℕ} {V : α × List Bool → Bool}
-    (h : IsVerifier enc q V A) : IsMerlinArthurZeroVerifier enc q 0 V A := fun a => by
+theorem IsMerlinArthurZeroVerifier.of_verifier {q : Polynomial ℕ} {V : α × List Bool → Bool}
+    (h : ∀ a, a ∈ A ↔ ∃ w : List Bool, w.length = q.eval (enc a).length ∧
+      V (a, w) = true) : IsMerlinArthurZeroVerifier enc q 0 V A := fun a => by
   refine ⟨fun ha => ?_, fun ha y r => ?_⟩
   · obtain ⟨w, hw, hVw⟩ := (h a).1 ha
     exact ⟨BitString.ofList _ w, by simp [BitString.ofFn_ofList hw, hVw]⟩
@@ -138,11 +140,13 @@ theorem IsVerifier.isMerlinArthurZeroVerifier {q : Polynomial ℕ} {V : α × Li
 
 /-- **`MAZero ⊆ NP`**: absorb the verifier's coins into Merlin's certificate. -/
 theorem MAZero_subset_NP : MAZero enc ⊆ NP enc :=
-  fun _ ⟨q, p, V, hV, h⟩ => ⟨q + p, V, hV, h.isVerifier⟩
+  fun _ ⟨q, p, V, hV, h⟩ => mem_NP.2 ⟨q + p, V, hV, h.isVerifier⟩
 
 /-- **`NP ⊆ MAZero`**: an `NP` verifier flips no coins. -/
 theorem NP_subset_MAZero : NP enc ⊆ MAZero enc :=
-  fun _ ⟨q, V, hV, h⟩ => ⟨q, 0, V, hV, h.isMerlinArthurZeroVerifier⟩
+  fun _ hA =>
+    let ⟨q, V, hV, h⟩ := mem_NP.1 hA
+    ⟨q, 0, V, hV, .of_verifier h⟩
 
 /-- **`MA^{(1)} = NP`** [Goldreich, Exercise 6.12(1)][Goldreich2007Draft]: Merlin–Arthur proof
 systems with completeness `1 / 2` and perfect soundness (`0`) characterize `NP`. -/
@@ -169,10 +173,10 @@ def IsMerlinArthurOneVerifier (enc : α ↪ List Bool) (q p : Polynomial ℕ)
 soundness error `1 / 2` (`MA` in [Goldreich, Chapter 6, Footnote 7][Goldreich2007Draft]). -/
 def MAOne (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (q p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧ IsMerlinArthurOneVerifier enc q p V A}
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧ IsMerlinArthurOneVerifier enc q p V A}
 
 theorem mem_MAOne : A ∈ MAOne enc ↔ ∃ (q p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧
       IsMerlinArthurOneVerifier enc q p V A :=
   Iff.rfl
 
@@ -194,10 +198,10 @@ soundness error `1 / 2` ([Goldreich, Exercise 9.8(2)][Goldreich2007DraftR5]; Fü
 Mansour, Sipser and Zachos). -/
 def AMOne (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (p q : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧ IsArthurMerlinOneVerifier enc p q V A}
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧ IsArthurMerlinOneVerifier enc p q V A}
 
 theorem mem_AMOne : A ∈ AMOne enc ↔ ∃ (p q : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧
       IsArthurMerlinOneVerifier enc p q V A :=
   Iff.rfl
 
@@ -248,10 +252,8 @@ theorem IsMerlinArthurOneVerifier.merlinArthurRepeat_one {q p : Polynomial ℕ}
             V (a, List.ofFn y ++ List.ofFn (BitString.block x i)) = true}) := by
     rw [merlinArthurRepeat, List.take_left' List.length_ofFn, List.drop_left' List.length_ofFn,
       repeatMajority_ofFn]
-  refine ⟨fun ha => ?_, fun ha y => ?_⟩
-  · obtain ⟨y, hy⟩ := (h a).1 ha
-    refine ⟨y, ?_⟩
-    rw [BoundedErrorAt, hlen]
+  refine ⟨fun ha => ((h a).1 ha).imp fun y hy => ?_, fun ha y => ?_⟩
+  · rw [BoundedErrorAt, hlen]
     simpa only [hrep y, decide_eq_true_iff] using
       two_mul_two_pow_le_three_mul_card_two_trials_of_forall Polynomial.eval_one _ hy
   · rw [BoundedErrorAt, hlen]
@@ -337,16 +339,14 @@ theorem isMerlinArthurOneVerifier_sigmaTwoVerifier {e q k p : Polynomial ℕ}
       simp [Polynomial.eval_add, Polynomial.eval_mul]
     set y : BitString (q.eval (enc a).length) :=
       BitString.ofList _ ((List.ofFn w).take (q.eval (enc a).length))
-    set u : Fin (k.eval (enc a).length) → BitString (p.eval (enc a).length) :=
-      BitString.block (BitString.ofList _ ((List.ofFn w).drop (q.eval (enc a).length)))
-    have hy : List.ofFn y = (List.ofFn w).take (q.eval (enc a).length) :=
-      BitString.ofFn_ofList (by simp)
     set S : Finset (BitString (p.eval (enc a).length)) :=
       univ.filter fun z => W (a, List.ofFn y ++ List.ofFn z) = true
     refine (Nat.mul_le_mul_left 2 (card_le_card fun r hr => ?_)).trans
-      (BitString.two_mul_card_filter_exists_add_mem_le S ((h a).2 ha y) (hshifts _) u)
+      (BitString.two_mul_card_filter_exists_add_mem_le S ((h a).2 ha y) (hshifts _)
+        (BitString.block (BitString.ofList _ ((List.ofFn w).drop (q.eval (enc a).length)))))
     obtain ⟨i, hi⟩ := (sigmaTwoVerifier_append_ofFn hw r).1 (mem_filter.1 hr).2
-    exact mem_filter.2 ⟨mem_univ _, i, mem_filter.2 ⟨mem_univ _, by rwa [hy]⟩⟩
+    refine mem_filter.2 ⟨mem_univ _, i, mem_filter.2 ⟨mem_univ _, ?_⟩⟩
+    rwa [BitString.ofFn_ofList (List.length_take_of_le ((Nat.le_add_right _ _).trans_eq hw.symm))]
 
 /-- **Perfect completeness for `AM` via Lautemann's shifts**
 ([Goldreich, Exercise 9.8(2)][Goldreich2007DraftR5]; Fürer, Goldreich, Mansour, Sipser and Zachos):
@@ -372,9 +372,7 @@ theorem isArthurMerlinOneVerifier_piTwoVerifier {e k p q : Polynomial ℕ}
       ∃ y : BitString (q.eval (enc a).length), W (a, List.ofFn z ++ List.ofFn y) = true
     have hbij : #{u : BitString (K * m) | ∃ r : BitString m, ∀ i, r + BitString.block u i ∈ S} =
         #{u : Fin K → BitString m | ∃ r : BitString m, ∀ i, r + u i ∈ S} :=
-      card_nbij' BitString.blocksEquiv BitString.blocksEquiv.symm
-        (fun _ hu => by simpa using hu) (fun _ hu => by simpa using hu)
-        (fun _ _ => by simp) (fun _ _ => by simp)
+      card_equiv BitString.blocksEquiv fun _ => by simp
     rw [Polynomial.eval_mul]
     refine (Nat.mul_le_mul_left 2 (card_le_card fun u hu => ?_)).trans
       (hbij.symm ▸ BitString.two_mul_card_filter_exists_forall_add_mem_le S ((h a).2 ha) (hcover _))

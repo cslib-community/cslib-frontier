@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Separator
 public import Mathlib.SetTheory.Cardinal.Finite
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Combinatorics.SimpleGraph.Connectivity.Subgraph
 import Mathlib.Combinatorics.SimpleGraph.Walk.Maps
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Set.Card
 
 /-!
@@ -22,8 +21,8 @@ Pure graph-theoretic notions and structural facts for vertex connectivity and Me
 `SimpleGraph V`:
 
 * `SimpleGraph.InternallyDisjoint`: pairwise internally vertex-disjoint `u`–`v` walks.
-* `SimpleGraph.IsVertexConnected`: `k`-vertex-connectedness (`|V| > k` and `G - X` is connected
-  whenever `|X| < k`; [Diestel2025], §1.4).
+* `Cslib.ForMathlib.SimpleGraph.IsVertexConnected`: `k`-vertex-connectedness (`|V| > k` and `G - X`
+  is connected whenever `|X| < k`; [Diestel2025], §1.4).
 * Weak duality for vertex-disjoint `A`–`B` paths and internally disjoint `u`–`v` paths.
 * Equivalence between `IsVertexConnected k` and having no `u`–`v` vertex separator of fewer than
   `k` vertices (together with `|V| > k`), and the path-to-connectivity half of global Menger's
@@ -33,15 +32,15 @@ Pure graph-theoretic notions and structural facts for vertex connectivity and Me
 ## Main definitions
 
 * `SimpleGraph.InternallyDisjoint`: pairwise internally vertex-disjoint `u`–`v` walks.
-* `SimpleGraph.IsVertexConnected`: `k`-vertex-connected simple graphs.
+* `Cslib.ForMathlib.SimpleGraph.IsVertexConnected`: `k`-vertex-connected simple graphs.
 
 ## Main results
 
 * `SimpleGraph.card_le_card_of_disjoint_of_isSeparator`,
   `SimpleGraph.card_le_card_of_internallyDisjoint_of_isVertexSeparator`: weak duality for `A`–`B`
   paths and `u`–`v` paths.
-* `SimpleGraph.isVertexConnected_zero`, `SimpleGraph.isVertexConnected_one`: `0`- and
-  `1`-connectivity.
+* `Cslib.ForMathlib.SimpleGraph.isVertexConnected_zero`,
+  `Cslib.ForMathlib.SimpleGraph.isVertexConnected_one`: `0`- and `1`-connectivity.
 * `SimpleGraph.isVertexConnected_iff_forall_isVertexSeparator`: characterization by minimum vertex
   separator size.
 * `SimpleGraph.card_gt_of_injective_internallyDisjoint`,
@@ -60,6 +59,8 @@ public section
 
 namespace SimpleGraph
 
+open Cslib.ForMathlib.SimpleGraph
+
 variable {V : Type*}
 
 /-- A family `W` of `u`–`v` walks is pairwise *internally disjoint* if distinct walks share no
@@ -74,7 +75,7 @@ theorem card_le_card_of_disjoint_of_isSeparator {G : SimpleGraph V} {A B : Set V
     {a b : Fin k → V} (ha : ∀ i, a i ∈ A) (hb : ∀ i, b i ∈ B)
     (W : ∀ i, G.Walk (a i) (b i))
     (hdisj : Pairwise fun i j => (W i).support.Disjoint (W j).support)
-    {Y : Finset V} (hY : G.IsSeparator A B ↑Y) : k ≤ Y.card := by
+    {Y : Finset V} (hY : IsSeparator G A B ↑Y) : k ≤ Y.card := by
   choose v hv hvY using fun i => hY.exists_mem_support (ha i) (hb i) (W i)
   have hinj : Function.Injective fun i => (⟨v i, Finset.mem_coe.mp (hvY i)⟩ : Y) := by
     intro i j hij
@@ -99,6 +100,12 @@ theorem card_le_card_of_internallyDisjoint_of_isVertexSeparator {G : SimpleGraph
     · exact hT.2.1 (h ▸ hxT i)
   simpa using Fintype.card_le_of_injective _ hinj
 
+end SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
+
+variable {V : Type*}
+
 /-- A graph `G` is `k`-vertex-connected (`k : ℕ`) if it has more than `k` vertices and `G - X` is
 connected for every vertex set `X` with fewer than `k` vertices ([Diestel2025], §1.4). -/
 @[expose] def IsVertexConnected (G : SimpleGraph V) (k : ℕ) : Prop :=
@@ -106,55 +113,60 @@ connected for every vertex set `X` with fewer than `k` vertices ([Diestel2025], 
 
 namespace IsVertexConnected
 
-theorem card_gt {G : SimpleGraph V} {k : ℕ} (h : G.IsVertexConnected k) :
+theorem card_gt {G : SimpleGraph V} {k : ℕ} (h : IsVertexConnected G k) :
     (k : ℕ∞) < ENat.card V :=
   h.1
 
-theorem nonempty {G : SimpleGraph V} {k : ℕ} (h : G.IsVertexConnected k) : Nonempty V := by
+theorem nonempty {G : SimpleGraph V} {k : ℕ} (h : IsVertexConnected G k) : Nonempty V := by
   rw [← not_isEmpty_iff, ← ENat.card_eq_zero_iff_empty, ← ne_eq, ← pos_iff_ne_zero]
   exact lt_of_le_of_lt zero_le h.1
 
-theorem nontrivial {G : SimpleGraph V} {k : ℕ} (hk : 1 ≤ k) (h : G.IsVertexConnected k) :
+theorem nontrivial {G : SimpleGraph V} {k : ℕ} (hk : 1 ≤ k) (h : IsVertexConnected G k) :
     Nontrivial V := by
   rw [← ENat.one_lt_card_iff_nontrivial]
   exact lt_of_le_of_lt (by exact_mod_cast hk) h.1
 
-theorem connected {G : SimpleGraph V} {k : ℕ} (hk : 1 ≤ k) (h : G.IsVertexConnected k) :
+theorem connected {G : SimpleGraph V} {k : ℕ} (hk : 1 ≤ k) (h : IsVertexConnected G k) :
     G.Connected := by
-  have hconn := h.2 ∅ (by simpa using show 0 < k by omega)
-  refine { preconnected := fun u v => ?_, nonempty := h.nonempty }
-  have hreach := hconn.preconnected ⟨u, Set.notMem_empty u⟩ ⟨v, Set.notMem_empty v⟩
-  exact hreach.map ⟨Subtype.val, id⟩
+  have hconn := h.2 ∅ (by simpa using show 0 < k from hk)
+  rw [Set.compl_empty] at hconn
+  exact G.induceUnivIso.connected_iff.mp hconn
 
-theorem anti {G : SimpleGraph V} {k l : ℕ} (hkl : k ≤ l) (h : G.IsVertexConnected l) :
-    G.IsVertexConnected k :=
+theorem anti {G : SimpleGraph V} {k l : ℕ} (hkl : k ≤ l) (h : IsVertexConnected G l) :
+    IsVertexConnected G k :=
   ⟨lt_of_le_of_lt (by exact_mod_cast hkl) h.1,
     fun X hX => h.2 X (lt_of_lt_of_le hX (by exact_mod_cast hkl))⟩
 
-theorem mono {G H : SimpleGraph V} (hGH : G ≤ H) {k : ℕ} (h : G.IsVertexConnected k) :
-    H.IsVertexConnected k :=
+theorem mono {G H : SimpleGraph V} (hGH : G ≤ H) {k : ℕ} (h : IsVertexConnected G k) :
+    IsVertexConnected H k :=
   ⟨h.1, fun X hX => (h.2 X hX).mono fun _ _ hadj => hGH hadj⟩
 
 end IsVertexConnected
 
 @[simp]
-theorem isVertexConnected_zero {G : SimpleGraph V} : G.IsVertexConnected 0 ↔ Nonempty V := by
+theorem isVertexConnected_zero {G : SimpleGraph V} : IsVertexConnected G 0 ↔ Nonempty V := by
   simp [IsVertexConnected, pos_iff_ne_zero, ENat.card_eq_zero_iff_empty, not_isEmpty_iff]
 
 theorem isVertexConnected_one {G : SimpleGraph V} :
-    G.IsVertexConnected 1 ↔ Nontrivial V ∧ G.Connected := by
+    IsVertexConnected G 1 ↔ Nontrivial V ∧ G.Connected := by
   refine ⟨fun h => ⟨h.nontrivial le_rfl, h.connected le_rfl⟩,
     fun ⟨hn, hc⟩ => ⟨by simp, fun X hX => ?_⟩⟩
   obtain rfl : X = ∅ := by simpa [Order.lt_one_iff] using hX
-  have : Nonempty (∅ᶜ : Set V) := ⟨⟨Classical.arbitrary V, Set.notMem_empty _⟩⟩
-  refine ⟨fun ⟨u, _⟩ ⟨v, _⟩ => ?_⟩
-  obtain ⟨w⟩ := hc.preconnected u v
-  exact ⟨w.induce _ fun _ _ => id⟩
+  rw [Set.compl_empty]
+  exact G.induceUnivIso.connected_iff.mpr hc
+
+end Cslib.ForMathlib.SimpleGraph
+
+namespace SimpleGraph
+
+open Cslib.ForMathlib.SimpleGraph
+
+variable {V : Type*}
 
 /-- A graph `G` is `k`-vertex-connected iff `|V| > k` and no two distinct vertices are separated
 by fewer than `k` vertices. -/
 theorem isVertexConnected_iff_forall_isVertexSeparator {G : SimpleGraph V} {k : ℕ} :
-    G.IsVertexConnected k ↔
+    IsVertexConnected G k ↔
       (k : ℕ∞) < ENat.card V ∧
         ∀ ⦃u v : V⦄, u ≠ v → ∀ T : Finset V, G.IsVertexSeparator u v T → k ≤ T.card := by
   refine ⟨fun h => ⟨h.1, fun u v _ T hT => by_contra fun hTk => ?_⟩,
@@ -169,14 +181,14 @@ theorem isVertexConnected_iff_forall_isVertexSeparator {G : SimpleGraph V} {k : 
     have hTcard : T.card < k := mod_cast
       (by simpa [← Set.encard_coe_eq_coe_finsetCard, hTX] using hX :
       (T.card : ℕ∞) < k)
-    have : Nonempty (Xᶜ : Set V) := (Set.nonempty_iff_ne_empty.mpr fun h =>
+    have : Nonempty (Xᶜ : Set V) := (Set.ne_empty_iff_nonempty.mp fun h =>
       lt_irrefl _ ((Set.encard_univ V ▸ Set.compl_empty_iff.mp h ▸ hX).trans hcard)).to_subtype
     refine ⟨fun ⟨u, hu⟩ ⟨v, hv⟩ => ?_⟩
     by_cases huv : u = v
     · subst huv
       exact .rfl
     · by_contra hnr
-      let f : G.induce (T : Set V)ᶜ →g G.induce Xᶜ := ⟨fun y => ⟨y.1, hTX ▸ y.2⟩, id⟩
+      let f : G.induce (T : Set V)ᶜ →g G.induce Xᶜ := ⟨fun y => ⟨y.val, hTX ▸ y.property⟩, id⟩
       exact not_le_of_gt hTcard <| hsep huv T <| isVertexSeparator_iff_not_reachable_induce.mpr
         ⟨fun h => hu (hTX ▸ h), fun h => hv (hTX ▸ h), fun hr => hnr (hr.map f)⟩
 
@@ -212,23 +224,18 @@ theorem card_gt_of_injective_internallyDisjoint {G : SimpleGraph V} {u v : V} (h
       simp only [I, Finset.mem_sdiff, Finset.mem_univ, Finset.mem_filter, true_and,
         not_not] at hi hj
       exact hinj (Walk.ext_support (hi.trans hj.symm))
-    have hle : I.card ≤ k := by
-      simpa [Finset.card_univ, Fintype.card_fin] using Finset.card_le_univ I
-    rw [Finset.card_sdiff_of_subset (Finset.subset_univ I), Finset.card_univ,
-      Fintype.card_fin] at hsub
-    omega
+    finset_card
   choose x hxm hxu hxv using fun i (hi : i ∈ I) =>
     exists_internal_mem_support_of_support_ne huv (hW i) (Finset.mem_filter.mp hi).2
-  let S : Finset V := insert u (insert v (I.attach.image fun i => x i.1 i.2))
-  have hxinj : Function.Injective fun i : I => x i.1 i.2 := by
+  let S : Finset V := insert u (insert v (I.attach.image fun i => x i.val i.property))
+  have hxinj : Function.Injective fun i : I => x i.val i.property := by
     rintro ⟨i, hi⟩ ⟨j, hj⟩ (hij : x i hi = x j hj)
     exact by_contra fun hne => (hdisj (fun h => hne (Subtype.ext h)) _ (hxm i hi)
       (hij ▸ hxm j hj)).elim (hxu i hi) (hxv i hi)
   have hScard : k < S.card := by
-    rw [Finset.card_insert_of_notMem (by simp [huv, hxu]),
-      Finset.card_insert_of_notMem (by simp [hxv]),
-      Finset.card_image_of_injective _ hxinj, Finset.card_attach]
-    omega
+    finset_card [Finset.card_image_of_injective _ hxinj, I.card_attach,
+      (by simp [hxu] : u ∉ I.attach.image fun i => x i.val i.property),
+      (by simp [hxv] : v ∉ I.attach.image fun i => x i.val i.property)]
   exact (mod_cast hScard : (k : ℕ∞) < S.card).trans_le
     (Set.encard_coe_eq_coe_finsetCard S ▸ Set.encard_le_card)
 
@@ -238,7 +245,7 @@ theorem isVertexConnected_of_forall_exists_internallyDisjoint {G : SimpleGraph V
     (hcard : (k : ℕ∞) < ENat.card V)
     (hpaths : ∀ ⦃u v : V⦄, u ≠ v →
       ∃ W : Fin k → G.Walk u v, (∀ i, (W i).IsPath) ∧ InternallyDisjoint W) :
-    G.IsVertexConnected k := by
+    IsVertexConnected G k := by
   refine isVertexConnected_iff_forall_isVertexSeparator.mpr ⟨hcard, fun u v huv T hT => ?_⟩
   obtain ⟨W, _, hdisj⟩ := hpaths huv
   exact card_le_card_of_internallyDisjoint_of_isVertexSeparator hdisj hT
@@ -250,7 +257,7 @@ theorem isVertexConnected_of_nontrivial_of_forall_exists_injective_internallyDis
     (hpaths : ∀ ⦃u v : V⦄, u ≠ v →
       ∃ W : Fin k → G.Walk u v,
         Function.Injective W ∧ (∀ i, (W i).IsPath) ∧ InternallyDisjoint W) :
-    G.IsVertexConnected k := by
+    IsVertexConnected G k := by
   obtain ⟨u, v, huv⟩ := exists_pair_ne V
   obtain ⟨W, hinj, hW, hdisj⟩ := hpaths huv
   exact isVertexConnected_of_forall_exists_internallyDisjoint
@@ -300,9 +307,9 @@ theorem exists_injective_internallyDisjoint_iff_exists_finset {G : SimpleGraph V
       exact hdisj (fun h => hne (congrArg W h))
   · rintro ⟨P, hPcard, hW, hdisj⟩
     let e := (P.equivFinOfCardEq hPcard).symm
-    refine ⟨fun i => (e i).1, fun i j hij => e.injective (Subtype.ext hij),
-      fun i => hW _ (e i).2, fun i j hij => ?_⟩
-    exact hdisj (e i).2 (e j).2 fun h => hij (e.injective (Subtype.ext h))
+    refine ⟨fun i => (e i).val, fun i j hij => e.injective (Subtype.ext hij),
+      fun i => hW _ (e i).property, fun i j hij => ?_⟩
+    exact hdisj (e i).property (e j).property fun h => hij (e.injective (Subtype.ext h))
 
 /-- A simple `u`–`v` path containing the edge `s(u, v)` must be the single-edge walk `[u, v]`. -/
 theorem support_eq_pair_of_mem_edges_of_isPath {G : SimpleGraph V} {u v : V} {w : G.Walk u v}

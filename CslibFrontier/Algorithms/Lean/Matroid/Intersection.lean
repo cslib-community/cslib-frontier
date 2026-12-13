@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.Matroid.Rank.ENat
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Combinatorics.Matroid.Circuit
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Set.Card
@@ -39,6 +40,8 @@ ground set recovers [Schrijver2017], Theorem 10.9 verbatim (`iSup_encard_eq_iInf
 * `Cslib.Algorithms.Lean.Matroid.IsExchArc`, `IsExchWalk`, `IsExchAugWalk`,
   `IsShortestExchAugWalk`: arcs and walks of the exchange digraph `H(M₁, M₂, I)` on `E`, and
   (shortest) walks from `X₁(I)` to `X₂(I)`.
+* `Cslib.Algorithms.Lean.Matroid.unitPartitionMatroid`: the unit-capacity partition matroid of a
+  map `f : α → β`, in which a set is independent when `f` is injective on it.
 
 ## Main results
 
@@ -192,9 +195,7 @@ private theorem card_exchange {I : Finset α} {y₀ : α} {k : ℕ} {x y : Fin k
     rw [Finset.card_image_of_injective _ hx_inj, Finset.card_fin]
   have hY_card : (Finset.univ.image y).card = k := by
     rw [Finset.card_image_of_injective _ hy_inj, Finset.card_fin]
-  have hk_le := hX_card ▸ Finset.card_le_card hX_sub
-  rw [Finset.card_union_of_disjoint hdisj, Finset.card_sdiff_of_subset hX_sub, hX_card, hY_card]
-  omega
+  finset_card
 
 /-- **Chordless exchange sequences preserve independence.** Let `insert y₀ I` be independent in `M`,
 and let `x, y : Fin k → α` be injective families with `x i ∈ I` and `y i ∉ insert y₀ I` such that
@@ -606,8 +607,8 @@ private theorem IsShortestExchAugWalk.indep_left_symmDiff {M₁ M₂ : Matroid �
   obtain ⟨k, hlen, hpar⟩ := hshort.length_eq
   obtain ⟨hne, hX1, -, hmemE, hchain⟩ := hshort.1
   let y₀ : α := p[0]'(by omega)
-  let x : Fin k → α := fun i => p[2 * i.1 + 1]'(by omega)
-  let y : Fin k → α := fun i => p[2 * i.1 + 2]'(by omega)
+  let x : Fin k → α := fun i => p[2 * i.val + 1]'(by omega)
+  let y : Fin k → α := fun i => p[2 * i.val + 2]'(by omega)
   have hy₀ : IsExchSource M₁ E I y₀ := by
     rw [show y₀ = p.head hne from (List.head_eq_getElem hne).symm]
     exact hX1
@@ -626,14 +627,14 @@ private theorem IsShortestExchAugWalk.indep_left_symmDiff {M₁ M₂ : Matroid �
     have := hshort.eq_zero_of_isExchSource _ ⟨hy_E i, hind⟩
     omega
   have hdiag : ∀ i, M₁.Indep ((insert (y i) (I.erase (x i)) : Finset α) : Set α) := fun i => by
-    rcases (List.IsChain.getElem hchain (2 * i.1 + 1) (by omega) :
+    rcases (List.IsChain.getElem hchain (2 * i.val + 1) (by omega) :
         IsExchArc M₁ M₂ E I (x i) (y i)) with ⟨_, _, hind⟩ | ⟨hx_not_I, _, _⟩
     exacts [hind, absurd (hx_mem i) (Finset.mem_sdiff.mp hx_not_I).2]
   have hno_chord : ∀ i j : Fin k, i < j →
       ¬ M₁.Indep ((insert (y j) (I.erase (x i)) : Finset α) : Set α) := fun i j hij hind => by
-    have := hshort.le_succ_of_isExchArc (i := 2 * i.1 + 1) (j := 2 * j.1 + 2) (by omega)
+    have := hshort.le_succ_of_isExchArc (i := 2 * i.val + 1) (j := 2 * j.val + 2) (by omega)
       (by omega) (.inl ⟨hx_mem i, hy_E j, hind⟩)
-    have hij' : i.1 < j.1 := hij
+    have hij' : i.val < j.val := hij
     omega
   -- The vertices of `p` are `y₀`, the `x i` and the `y i`, so `I ∆ p` is
   -- `(insert y₀ I \ {x i}) ∪ {y i}`.
@@ -835,5 +836,30 @@ theorem iSup_encard_eq_iInf_eRk_add_eRk (M₁ M₂ : Matroid α) {X : Set α} (h
         (I : Set α) ⟨hIX, hmax.2.1.indep_left, hmax.2.1.indep_right⟩
 
 end ExchangeWalkAugmentation
+
+/-! ### Unit-capacity partition matroids -/
+
+section PartitionMatroid
+
+variable {α β : Type*}
+
+/-- The unit-capacity partition matroid of `f : α → β`: its ground set is all of `α`, and a set `I`
+is independent exactly when `f` is injective on `I`, so each fibre of `f` is a block of capacity
+one. It is the free matroid on `β` pulled back along `f`. -/
+def unitPartitionMatroid (f : α → β) : Matroid α :=
+  (Matroid.freeOn Set.univ).comap f
+
+/-- A set `I` is independent in `unitPartitionMatroid f` iff `f` is injective on `I`. -/
+theorem unitPartitionMatroid_indep_iff {f : α → β} {I : Set α} :
+    (unitPartitionMatroid f).Indep I ↔ Set.InjOn f I := by
+  simp [unitPartitionMatroid]
+
+/-- The rank of `X` in the unit-capacity partition matroid of `f` is the number of blocks that
+`X` meets. -/
+theorem unitPartitionMatroid_eRk (f : α → β) (X : Set α) :
+    (unitPartitionMatroid f).eRk X = (f '' X).encard := by
+  rw [unitPartitionMatroid, Matroid.eRk_comap, Matroid.eRk_freeOn (Set.subset_univ _)]
+
+end PartitionMatroid
 
 end Cslib.Algorithms.Lean.Matroid

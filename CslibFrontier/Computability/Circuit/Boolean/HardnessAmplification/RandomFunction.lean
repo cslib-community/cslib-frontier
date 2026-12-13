@@ -11,9 +11,11 @@ public import Cslib.Computability.Circuit.Boolean.Complexity
 public import CslibFrontier.Computability.Circuit.Boolean.CountingBound
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Circuit.Counting
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Random functions are hard on average
@@ -27,15 +29,13 @@ inputs (`exists_forall_complexity_le_card_agree_lt`).
 The proof is the counting argument the exercise asks for. A fixed `g` agrees with a uniformly
 random `f` on a binomially distributed number of inputs, so by Hoeffding's inequality at most a
 `exp (-2 · 2 ^ n / S ^ 2)` fraction of the functions `f` agree with `g` on at least
-`2 ^ n / 2 + 2 ^ n / S` inputs (`card_filter_add_le_card_agree_le`). At most
+`2 ^ n / 2 + 2 ^ n / S` inputs (`Cslib.BitString.card_filter_add_le_card_agree_le`). At most
 `2 ^ O(S log (n + S))` functions have circuit complexity at most `S`
 (`card_computableFunctions_le_two_pow`), and with `S ≈ 2 ^ (n / 10)` the union bound over them
 leaves a function that none of them approximates.
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.card_filter_add_le_card_agree_le`: Hoeffding's inequality for the
-  agreement of a uniformly random function with a fixed one.
 * `Cslib.Circuits.Boolean.exists_forall_complexity_le_card_agree_lt`: Arora and Barak,
   Exercise 16.3.
 
@@ -50,39 +50,6 @@ public section
 namespace Cslib.Circuits.Boolean
 
 open Finset Real
-
-variable {n : ℕ}
-
-/-- **Agreement with a random function concentrates.** For a fixed `g` and `t ≥ 0`, at most an
-`exp (-2 t² / 2 ^ n)` fraction of the functions `f` on `n` bits agree with `g` on at least
-`2 ^ n / 2 + t` inputs. The agreement count is that of the false coordinates of `f xor g`, a
-uniformly random bit string of length `2 ^ n`, so this is Hoeffding's inequality
-(`Cslib.BitString.card_filter_le_card_filter_sub_half_le`). -/
-theorem card_filter_add_le_card_agree_le (g : BooleanFunction n) {t : ℝ} (ht : 0 ≤ t) :
-    (#{f : BooleanFunction n | (2 : ℝ) ^ n / 2 + t ≤ #{x | g x = f x}} : ℝ) ≤
-      2 ^ 2 ^ n * exp (-(2 * t ^ 2 / 2 ^ n)) := by
-  have h := BitString.card_filter_le_card_filter_sub_half_le (ι := BitString n) univ false ht
-  let e : BooleanFunction n ≃ BooleanFunction n :=
-    { toFun := fun f x => f x ^^ g x
-      invFun := fun f x => f x ^^ g x
-      left_inv := fun f => by funext x; simp
-      right_inv := fun f => by funext x; simp }
-  have hagree (f : BooleanFunction n) :
-      #{x | g x = f x} = #{x ∈ (univ : Finset (BitString n)) | e f x = false} := by
-    refine congrArg _ (filter_congr fun x _ => ?_)
-    change g x = f x ↔ (f x ^^ g x) = false
-    cases f x <;> cases g x <;> simp
-  have hcard : #{f : BooleanFunction n | (2 : ℝ) ^ n / 2 + t ≤ #{x | g x = f x}} =
-      #{y : BitString n → Bool |
-        t ≤ (#{x ∈ (univ : Finset (BitString n)) | y x = false} : ℝ) -
-          #(univ : Finset (BitString n)) / 2} := by
-    refine card_equiv e fun f => ?_
-    simp only [mem_filter, mem_univ, true_and, hagree, card_univ, BitString, Fintype.card_fun,
-      Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
-    constructor <;> intro h <;> linarith
-  rw [hcard]
-  simpa only [card_univ, BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-    Nat.cast_pow, Nat.cast_ofNat] using h
 
 /-- The arithmetic of the union bound: for `16 ≤ S`, `9 S ^ 4 < 2 (S - 1) ^ 10`. -/
 private theorem nine_mul_pow_four_lt {S : ℕ} (hS : 16 ≤ S) : 9 * S ^ 4 < 2 * (S - 1) ^ 10 := by
@@ -120,17 +87,24 @@ theorem exists_forall_complexity_le_card_agree_lt {n : ℕ} (hn : 400 ≤ n) :
   have hpos : (0 : ℝ) < 2 ^ ((n : ℝ) / 10) := by positivity
   have hS₁ : (2 : ℝ) ^ ((n : ℝ) / 10) ≤ S := Nat.le_ceil _
   have hS₂ : (S : ℝ) < 2 ^ ((n : ℝ) / 10) + 1 := Nat.ceil_lt_add_one hpos.le
-  have hpow : ((2 : ℝ) ^ ((n : ℝ) / 10)) ^ 10 = 2 ^ n := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
-    norm_num
+  have hpow : ((2 : ℝ) ^ ((n : ℝ) / 10)) ^ 10 = 2 ^ n := by real_log
   -- `2 ^ n ≤ S ^ 10` and `(S - 1) ^ 10 < 2 ^ n`
-  have hlow : 2 ^ n ≤ S ^ 10 := by exact_mod_cast hpow ▸ pow_le_pow_left₀ hpos.le hS₁ 10
-  have hS1 : 1 ≤ S := Nat.one_le_iff_ne_zero.mpr fun h => by simp [h] at hlow
+  have hlow : 2 ^ n ≤ S ^ 10 := by
+    have h := pow_le_pow_left₀ hpos.le hS₁ 10
+    rw [hpow] at h
+    exact_mod_cast h
+  have hS1 : 1 ≤ S := by
+    by_contra h
+    have h0 : S = 0 := by omega
+    rw [h0] at hlow
+    simp at hlow
   have hhigh : (S - 1) ^ 10 < 2 ^ n := by
     have h1 : ((S - 1 : ℕ) : ℝ) < 2 ^ ((n : ℝ) / 10) := by
       rw [Nat.cast_sub hS1, Nat.cast_one]
       linarith
-    exact_mod_cast hpow ▸ pow_lt_pow_left₀ h1 (Nat.cast_nonneg _) (by norm_num : (10 : ℕ) ≠ 0)
+    have h := pow_lt_pow_left₀ h1 (Nat.cast_nonneg _) (by norm_num : (10 : ℕ) ≠ 0)
+    rw [hpow] at h
+    exact_mod_cast h
   -- `n ≤ S` and `16 ≤ S`, from `n ^ 10 ≤ 2 ^ n` for `n ≥ 400`
   have hn10 : n ^ 10 ≤ 2 ^ n := Nat.pow_le_two_pow (by norm_num) (by omega)
   have hnS : n ≤ S := by
@@ -155,28 +129,23 @@ theorem exists_forall_complexity_le_card_agree_lt {n : ℕ} (hn : 400 ≤ n) :
         field_simp
       rw [heq, lt_div_iff₀ (by positivity)]
       cast_nlinarith [hL, hkey]
-    calc (2 : ℝ) ^ L * exp (-(2 * t ^ 2 / 2 ^ n))
-        ≤ exp L * exp (-(2 * t ^ 2 / 2 ^ n)) := by
-          gcongr
-          calc (2 : ℝ) ^ L ≤ exp 1 ^ L := by
-                gcongr
-                exact (by norm_num : (2 : ℝ) ≤ 1 + 1).trans (add_one_le_exp 1)
-            _ = exp L := by rw [← exp_nat_mul, mul_one]
-      _ = exp (L - 2 * t ^ 2 / 2 ^ n) := by rw [← exp_add]; ring_nf
-      _ < exp 0 := exp_lt_exp.mpr (by linarith)
-      _ = 1 := exp_zero
-  let bad : Finset (BooleanFunction n) := (computableFunctions n S).biUnion fun g =>
+    have h2 := Real.two_pow_le_exp L
+    real_log [h2]
+  have hfin := (computableFunctions n S).toFinite
+  let bad : Finset (BooleanFunction n) := hfin.toFinset.biUnion fun g =>
     {f | (2 : ℝ) ^ n / 2 + t ≤ #{x | g x = f x}}
   have hbad : (#bad : ℝ) < 2 ^ 2 ^ n := by
-    have hU : #bad ≤ ∑ g ∈ computableFunctions n S,
+    have hU : #bad ≤ ∑ g ∈ hfin.toFinset,
         #{f : BooleanFunction n | (2 : ℝ) ^ n / 2 + t ≤ #{x | g x = f x}} := card_biUnion_le
-    calc (#bad : ℝ) ≤ ∑ g ∈ computableFunctions n S,
+    calc (#bad : ℝ) ≤ ∑ g ∈ hfin.toFinset,
           (#{f : BooleanFunction n | (2 : ℝ) ^ n / 2 + t ≤ #{x | g x = f x}} : ℝ) := by
           exact_mod_cast hU
-      _ ≤ ∑ _g ∈ computableFunctions n S, (2 : ℝ) ^ 2 ^ n * exp (-(2 * t ^ 2 / 2 ^ n)) :=
-          sum_le_sum fun g _ => card_filter_add_le_card_agree_le g ht
-      _ = (#(computableFunctions n S) : ℝ) * (2 ^ 2 ^ n * exp (-(2 * t ^ 2 / 2 ^ n))) := by
-          rw [sum_const, nsmul_eq_mul]
+      _ ≤ ∑ _g ∈ hfin.toFinset, (2 : ℝ) ^ 2 ^ n * exp (-(2 * t ^ 2 / 2 ^ n)) :=
+          sum_le_sum fun g _ => by
+            simpa only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+              Nat.cast_pow, Nat.cast_ofNat] using BitString.card_filter_add_le_card_agree_le g ht
+      _ = ((computableFunctions n S).ncard : ℝ) * (2 ^ 2 ^ n * exp (-(2 * t ^ 2 / 2 ^ n))) := by
+          rw [sum_const, nsmul_eq_mul, Set.ncard_eq_toFinset_card _ hfin]
       _ ≤ (2 : ℝ) ^ L * (2 ^ 2 ^ n * exp (-(2 * t ^ 2 / 2 ^ n))) := by
           gcongr
           exact_mod_cast card_computableFunctions_le_two_pow n S
@@ -190,11 +159,15 @@ theorem exists_forall_complexity_le_card_agree_lt {n : ℕ} (hn : 400 ≤ n) :
     exact_mod_cast hbad
   obtain ⟨f, -, hf⟩ := exists_mem_notMem_of_card_lt_card hlt
   refine ⟨f, S, hS₁, fun g hg => ?_⟩
+  have hgmem : g ∈ hfin.toFinset :=
+    hfin.mem_toFinset.mpr (mem_computableFunctions_iff_complexity_le.mpr hg)
+  have hnot : ¬ (2 : ℝ) ^ n / 2 + t ≤ #{x | g x = f x} := fun h =>
+    hf (mem_biUnion.mpr ⟨g, hgmem, by simpa using h⟩)
+  rw [div_lt_iff₀ hN]
   have : (1 / 2 + 1 / (S : ℝ)) * 2 ^ n = 2 ^ n / 2 + t := by
     simp only [t]
     ring
-  rw [div_lt_iff₀ hN, this]
-  exact lt_of_not_ge fun h => hf (mem_biUnion.mpr
-    ⟨g, mem_computableFunctions_iff_complexity_le.mpr hg, by simpa using h⟩)
+  rw [this]
+  exact lt_of_not_ge hnot
 
 end Cslib.Circuits.Boolean

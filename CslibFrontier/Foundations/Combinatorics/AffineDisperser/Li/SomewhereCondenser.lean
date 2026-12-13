@@ -12,9 +12,9 @@ public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.AffineS
 public import CslibFrontier.Foundations.Data.BitString.LinearEquiv
 import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -87,11 +87,11 @@ splits `x ∈ BitString (m + m)` into `(x₁, x₂)` and outputs the `2 * d + 2`
     BitString (m + m) →ₗ[Bool] (Fin (2 * d + 2) → BitString m) where
   toFun x idx :=
     let p := (appendLinearEquiv m m).symm x
-    if h0 : idx.1 = 0 then p.1
-    else if h1 : idx.1 = 1 then p.2
+    if h0 : idx.val = 0 then p.1
+    else if h1 : idx.val = 1 then p.2
     else
-      if (idx.1 - 2) % 2 = 0 then p.1 + T ⟨(idx.1 - 2) / 2, by have := idx.2; omega⟩ p.2
-      else p.2 + T ⟨(idx.1 - 2) / 2, by have := idx.2; omega⟩ p.1
+      if (idx.val - 2) % 2 = 0 then p.1 + T ⟨(idx.val - 2) / 2, by have := idx.isLt; omega⟩ p.2
+      else p.2 + T ⟨(idx.val - 2) / 2, by have := idx.isLt; omega⟩ p.1
   map_add' x y := by
     funext idx
     have hxy : (appendLinearEquiv m m).symm (x + y) =
@@ -100,9 +100,9 @@ splits `x ∈ BitString (m + m)` into `(x₁, x₂)` and outputs the `2 * d + 2`
       rw [map_add]; rfl
     dsimp only
     rw [hxy]
-    by_cases h0 : idx.1 = 0
+    by_cases h0 : idx.val = 0
     · simp only [h0, ↓reduceDIte, Pi.add_apply]
-    · by_cases h1 : idx.1 = 1
+    · by_cases h1 : idx.val = 1
       · simp only [h1, one_ne_zero, ↓reduceDIte, Pi.add_apply]
       · simp only [h0, h1, ↓reduceDIte, Pi.add_apply]
         split_ifs <;> simp only [map_add] <;> abel
@@ -113,9 +113,9 @@ splits `x ∈ BitString (m + m)` into `(x₁, x₂)` and outputs the `2 * d + 2`
       rw [map_smul]; rfl
     dsimp only
     rw [hsmul]
-    by_cases h0 : idx.1 = 0
+    by_cases h0 : idx.val = 0
     · simp only [h0, ↓reduceDIte, RingHom.id_apply, Pi.smul_apply]
-    · by_cases h1 : idx.1 = 1
+    · by_cases h1 : idx.val = 1
       · simp only [h1, one_ne_zero, ↓reduceDIte, RingHom.id_apply, Pi.smul_apply]
       · simp only [h0, h1, ↓reduceDIte, RingHom.id_apply, Pi.smul_apply]
         split_ifs <;> simp only [map_smul, smul_add]
@@ -134,7 +134,7 @@ private theorem basicCond_one {m d : ℕ} (T : Fin d → BitString m →ₗ[Bool
 
 private theorem basicCond_even {m d : ℕ} (T : Fin d → BitString m →ₗ[Bool] BitString m)
     (x : BitString (m + m)) (i : Fin d) :
-    basicCond T x ⟨2 + 2 * i.1, by omega⟩ = projLeft m x + T i (projRight m x) := by
+    basicCond T x ⟨2 + 2 * i.val, by omega⟩ = projLeft m x + T i (projRight m x) := by
   simp only [basicCond, projLeft, projRight, LinearMap.coe_mk, AddHom.coe_mk]
   rw [dite_eq_right_of_eq_false (eq_false (by omega)),
     dite_eq_right_of_eq_false (eq_false (by omega))]
@@ -145,7 +145,7 @@ private theorem basicCond_even {m d : ℕ} (T : Fin d → BitString m →ₗ[Boo
 
 private theorem basicCond_odd {m d : ℕ} (T : Fin d → BitString m →ₗ[Bool] BitString m)
     (x : BitString (m + m)) (i : Fin d) :
-    basicCond T x ⟨2 + 2 * i.1 + 1, by omega⟩ = projRight m x + T i (projLeft m x) := by
+    basicCond T x ⟨2 + 2 * i.val + 1, by omega⟩ = projRight m x + T i (projLeft m x) := by
   simp only [basicCond, projLeft, projRight, LinearMap.coe_mk, AddHom.coe_mk]
   rw [dite_eq_right_of_eq_false (eq_false (by omega)),
     dite_eq_right_of_eq_false (eq_false (by omega))]
@@ -225,11 +225,10 @@ private theorem basicCond_rate_algebra {d : ℕ} (hd : 3 ≤ d) {α : ℝ} (hα0
     (ht : t ≤ α / (4 * (d : ℝ)) * k)
     (hexp : (1 + α) * x ≤ y + (d : ℝ) * (M + t - y)) :
     (1 / 2 + α / (8 * (d : ℝ))) * k ≤ M := by
-  have hd_real : (3 : ℝ) ≤ d := by exact_mod_cast hd
-  have hd_pos : (0 : ℝ) < d := by linarith
+  have hd_pos : (0 : ℝ) < d := by cast_linarith
   have h1 : (1 + α) * x + ((d : ℝ) - 1) * y = ((d : ℝ) - 1) * k + (2 + α - (d : ℝ)) * x := by
     rw [← hxy]; ring
-  have hneg : 2 + α - (d : ℝ) ≤ 0 := by linarith
+  have hneg : 2 + α - (d : ℝ) ≤ 0 := by cast_linarith
   have h3 : (2 + α - (d : ℝ)) * (k / 2) ≤ (2 + α - (d : ℝ)) * x := by nlinarith
   have hmul : (d : ℝ) * ((1 / 2 + 4 * (α / (8 * (d : ℝ)))) * k) =
       ((d : ℝ) - 1) * k + (2 + α - (d : ℝ)) * (k / 2) := by field_simp; ring
@@ -284,7 +283,7 @@ private theorem basicCond_subspace_boost_case1 {m d : ℕ} (hd : 3 ≤ d) {α : 
   have hexpand := hT A' hm_bound
   obtain ⟨i, hi_pig⟩ := exists_finrank_sup_ge_of_finrank_iSup (by omega : 0 < d) B
     (fun j => A'.map (T j))
-  let idx : Fin (2 * d + 2) := ⟨2 + 2 * i.1 + 1, by omega⟩
+  let idx : Fin (2 * d + 2) := ⟨2 + 2 * i.val + 1, by omega⟩
   let M : Submodule Bool (BitString m) := V.map (basicCondAt T idx)
   have hB_le_M : B ≤ M := by
     rw [hB_eq]
@@ -328,7 +327,7 @@ private theorem basicCond_subspace_boost_case2 {m d : ℕ} (hd : 3 ≤ d) {α : 
   have hexpand := hT B hm_bound
   obtain ⟨i, hi_pig⟩ := exists_finrank_sup_ge_of_finrank_iSup (by omega : 0 < d) A'
     (fun j => B.map (T j))
-  let idx : Fin (2 * d + 2) := ⟨2 + 2 * i.1, by omega⟩
+  let idx : Fin (2 * d + 2) := ⟨2 + 2 * i.val, by omega⟩
   let M : Submodule Bool (BitString m) := V.map (basicCondAt T idx)
   have hTB_le_M : B.map (T i) ≤ M := by
     rw [hB_eq]
@@ -418,9 +417,7 @@ private theorem basicCond_subspace_boost {m d : ℕ} (hm : 0 < m) (hd : 3 ≤ d)
     rwa [hmap1]
   push Not at hP2_big
   have ht_lt : (t : ℝ) ≤ α / (4 * (d : ℝ)) * (k : ℝ) := by
-    have hsr_r : (s : ℝ) + (r : ℝ) = k := by exact_mod_cast hsr
-    have hP2_r : (finrank Bool P2 : ℝ) = (r : ℝ) + (t : ℝ) := by exact_mod_cast hP2_dim
-    linarith [show α / (4 * (d : ℝ)) * k = 2 * (α / (8 * (d : ℝ)) * k) by ring]
+    cast_linarith [show α / (4 * (d : ℝ)) * k = 2 * (α / (8 * (d : ℝ)) * k) by ring]
   have hP2_eq : V.map (projRight m) = B ⊔ C := hC_sup.symm.trans (sup_comm C B)
   rcases le_or_gt (2 * s) k with hs_half | hr_half
   · obtain ⟨idx, hidx⟩ := basicCond_subspace_boost_case1 hd hα0 hα1 hT V B C rfl hP2_eq
@@ -454,7 +451,7 @@ theorem isAffineSomewhereCondenser_basicCond {m d : ℕ} (hd : 3 ≤ d) {α δ :
       obtain ⟨V', hV'_le, hV'_dim⟩ :=
         exists_submodule_finrank_eq_bool A.direction m hk_le.le
       have hge' : δ * ((m + m : ℕ) : ℝ) ≤ finrank Bool V' := by
-        rw [hV'_dim]; push_cast; nlinarith [(Nat.cast_nonneg m : (0 : ℝ) ≤ m)]
+        rw [hV'_dim]; cast_nlinarith
       obtain ⟨idx, hidx⟩ := basicCond_subspace_boost hm hd hα0 hα1 hδ0 hδhalf hT V'
         hV'_dim.le hge'
       exact ⟨idx, hidx.trans (by exact_mod_cast Submodule.finrank_mono (Submodule.map_mono hV'_le))⟩
@@ -560,7 +557,7 @@ private theorem isAffineSomewhereCondenser_sCond_aux {d : ℕ} (hd : 3 ≤ d) {�
       have hcast : idx.cast (@Nat.pow_succ' (2 * d + 2) h) = finProdFinEquiv (i₁, i₂) := by
         ext; simp only [idx, Fin.val_cast]
       simp only [sCond, LinearMap.coe_mk, AddHom.coe_mk, LinearMap.comp_apply,
-        LinearEquiv.coe_coe, hcast, finProdFinEquiv.symm_apply_apply]
+        LinearEquiv.coe_toLinearMap, hcast, finProdFinEquiv.symm_apply_apply]
       rfl
     rw [hmap]
     exact hX₂

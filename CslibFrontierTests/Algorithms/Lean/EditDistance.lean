@@ -7,18 +7,21 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
+import CslibFrontier.Algorithms.Lean.EditDistance.Hirschberg
 public import CslibFrontier.Algorithms.Lean.EditDistance.LCS
+public import CslibFrontier.Algorithms.Lean.EditDistance.Unit
 public import CslibFrontier.Algorithms.WordRAM.EditDistance
+meta import CslibFrontier.Algorithms.Lean.EditDistance.Hirschberg
 
 /-!
-# Edit distance and longest common subsequence: worked examples
+# Edit distance, longest common subsequence, and Hirschberg alignment: worked examples
 
-Kernel-checked examples (`decide`, no `native_decide`) for the Wagner–Fischer edit distance, its
-traceback, the longest-common-subsequence table and its traceback, and the Word-RAM programs and
-running-time certificates of `CslibFrontier.Algorithms.WordRAM.EditDistance`. The examples include
-the textbook pairs kitten/sitting and flaw/lawn, the strings of the running example of
-[CLRS, Section 15.4][CLRS2009], empty words, and letter costs that are neither unit nor symmetric.
+Kernel-checked examples (`decide`, no `native_decide`) for Wagner–Fischer edit distance, LCS,
+Word-RAM edit-distance programs, and compiled `#guard` / kernel checks for divide-and-conquer
+Hirschberg alignment and LCS.
 -/
+
+set_option linter.hashCommand false
 
 public section
 
@@ -58,6 +61,18 @@ example (s : EditScript Char) (hs : s.src = kitten) (ht : s.tgt = sitting) :
     3 ≤ s.cost Costs.unit := by
   have h := (isLeast_editDist Costs.unit kitten sitting).2 ⟨s, hs, ht, rfl⟩
   rwa [show editDist Costs.unit kitten sitting = 3 by decide] at h
+
+-- Edit the newly inserted letter at an interior position and then delete it.
+example : Relation.RelatesInSteps SingleEdit [1, 3] [1, 3] 3 := by
+  have ins : SingleEdit [1, 3] [1, 2, 3] := .cons 1 (.ins 2 [3])
+  have sub : SingleEdit [1, 2, 3] [1, 4, 3] := .cons 1 (.sub (by decide) [3])
+  have del : SingleEdit [1, 4, 3] [1, 3] := .cons 1 (.del 4 [3])
+  exact ((Relation.RelatesInSteps.single ins).tail _ _ _ _ sub).tail _ _ _ _ del
+
+-- Even sequences that revisit positions need at least three edits from kitten to sitting.
+example {n : ℕ} (h : Relation.RelatesInSteps SingleEdit kitten sitting n) : 3 ≤ n := by
+  have bound := (isLeast_editDist_unit kitten sitting).2 h
+  rwa [show editDist Costs.unit kitten sitting = 3 by decide] at bound
 
 /-! ### Empty words -/
 
@@ -278,5 +293,43 @@ example : ∃ n ≤ 28 * 2 * 2,
     decide
   rw [hval] at hexec
   exact ⟨n, hle, hexec, run_mono hexec.run_eq hle⟩
+
+/-! ### Divide-and-conquer Hirschberg alignment and LCS -/
+
+section Hirschberg
+
+@[expose] def directionalCosts : Costs Bool where
+  del _ := 4
+  ins _ := 1
+  sub a b := if a == b || !a then 0 else 8
+
+-- Swapping the two words changes the true optimum. The first case transposes the DP orientation.
+#guard
+  let s := hirschbergAlign directionalCosts [false] [true, true, true]
+  s.src == [false] && s.tgt == [true, true, true] && s.cost directionalCosts == 2
+
+#guard
+  let s := hirschbergAlign directionalCosts [true, true, true] [false]
+  s.src == [true, true, true] && s.tgt == [false] && s.cost directionalCosts == 13
+
+example :
+    (hirschbergAlign directionalCosts [false] [true, true, true]).cost directionalCosts = 2 := by
+  rw [(hirschbergAlign_spec _ _ _).2.2]
+  decide
+
+-- Width zero and a long single-column alignment exercise the degenerate subproblems.
+#guard hirschbergAlign directionalCosts [] [true, false] == [.ins true, .ins false]
+#guard
+  let s := hirschbergAlign directionalCosts (List.replicate 32 false) [true]
+  s.src.length == 32 && s.tgt == [true] && s.cost directionalCosts == 124
+
+-- Either tied solution is acceptable. A repeated match must still be used at most once.
+example : (hirschbergLCS [0, 1, 0] [1, 0, 1]).length = 2 := by
+  rw [(hirschbergLCS_spec _ _).2.2]
+  decide
+
+#guard hirschbergLCS [0, 1, 0] [1, 0, 1] == [1, 0] || hirschbergLCS [0, 1, 0] [1, 0, 1] == [0, 1]
+
+end Hirschberg
 
 end CslibFrontierTests.EditDistance

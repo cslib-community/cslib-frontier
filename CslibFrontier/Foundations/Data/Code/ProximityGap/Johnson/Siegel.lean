@@ -11,8 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Bounds
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DegZ
 import CslibFrontier.Foundations.Data.Code.GuruswamiSudan
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
 /-!
 # Step 1: Zero-Denominator Siegel Interpolation Along Parameterized Curves
@@ -38,7 +39,7 @@ variable {F : Type*} [Field F]
 private noncomputable def polyOfTable (M : Finset (ℕ × ℕ)) (B : ℕ)
     (c : (M × Fin (B + 1)) → F) : F[X][X][X] :=
   ∑ p ∈ M.attach,
-    C (C (∑ t : Fin (B + 1), C (c (p, t)) * X ^ (t : ℕ)) * X ^ p.1.1) * X ^ p.1.2
+    C (C (∑ t : Fin (B + 1), C (c (p, t)) * X ^ (t : ℕ)) * X ^ p.val.1) * X ^ p.val.2
 
 private theorem coeff_coeff_coeff_polyOfTable (M : Finset (ℕ × ℕ)) (B : ℕ)
     (c : (M × Fin (B + 1)) → F) (a b t : ℕ) :
@@ -48,10 +49,10 @@ private theorem coeff_coeff_coeff_polyOfTable (M : Finset (ℕ × ℕ)) (B : ℕ
       else 0 := by
   rw [polyOfTable, finsetSum_coeff, finsetSum_coeff, finsetSum_coeff]
   have hterm (p : M) :
-      (((C (C (∑ u : Fin (B + 1), C (c (p, u)) * X ^ (u : ℕ)) * X ^ p.1.1) *
-          X ^ p.1.2).coeff b).coeff a).coeff t =
-        if p.1 = (a, b) then if ht : t < B + 1 then c (p, ⟨t, ht⟩) else 0 else 0 := by
-    by_cases hpe : p.1 = (a, b)
+      (((C (C (∑ u : Fin (B + 1), C (c (p, u)) * X ^ (u : ℕ)) * X ^ p.val.1) *
+          X ^ p.val.2).coeff b).coeff a).coeff t =
+        if p.val = (a, b) then if ht : t < B + 1 then c (p, ⟨t, ht⟩) else 0 else 0 := by
+    by_cases hpe : p.val = (a, b)
     · simp only [hpe, ↓reduceIte, coeff_C_mul_X_pow, finsetSum_coeff]
       by_cases ht : t < B + 1
       · rw [dite_eq_left ht, Finset.sum_eq_single ⟨t, ht⟩
@@ -70,7 +71,7 @@ private theorem coeff_coeff_coeff_polyOfTable (M : Finset (ℕ × ℕ)) (B : ℕ
       (fun _ _ hne => ite_eq_right fun h => hne (Subtype.ext h)) (absurd (mem_attach M _))]
     simp
   · rw [dite_eq_right hab]
-    exact Finset.sum_eq_zero fun p _ => ite_eq_right fun h : p.1 = (a, b) => hab (h ▸ p.2)
+    exact Finset.sum_eq_zero fun p _ => ite_eq_right fun h : p.val = (a, b) => hab (h ▸ p.property)
 
 private theorem polyOfTable_eq_zero_iff (M : Finset (ℕ × ℕ)) (B : ℕ)
     (c : (M × Fin (B + 1)) → F) :
@@ -115,19 +116,13 @@ private theorem natDegree_coeff_shift_polyOfTable_le {d D B r : ℕ}
   rw [polyOfTable, map_sum, finsetSum_coeff, finsetSum_coeff]
   refine (natDegree_sum_le _ _).trans (Finset.sup_le fun p _ => ?_)
   set cz : F[X] := ∑ t : Fin (B + 1), C (c (p, t)) * X ^ (t : ℕ)
-  have hcz_deg : cz.natDegree ≤ B := (natDegree_sum_le _ _).trans (Finset.sup_le fun t _ =>
-    (natDegree_C_mul_X_pow_le _ _).trans (by omega))
-  change ((((shift (C x) w (C (C cz * X ^ p.1.1) * X ^ p.1.2)).coeff v).coeff u).natDegree) ≤ _
+  have hcz_deg : cz.natDegree ≤ B := by nat_degree
+  change ((((shift (C x) w (C (C cz * X ^ p.val.1) * X ^ p.val.2)).coeff v).coeff u).natDegree) ≤ _
   rw [C_mul_X_pow_eq_monomial, C_mul_X_pow_eq_monomial, coeff_coeff_shift_monomial]
-  refine natDegree_mul_le.trans (Nat.add_le_add ?_ (natDegree_pow_le.trans ?_))
-  · have hre : (p.1.1.choose u : F[X]) * (p.1.2.choose v : F[X]) * cz * (C x) ^ (p.1.1 - u) =
-        C ((p.1.1.choose u : F) * (p.1.2.choose v : F) * x ^ (p.1.1 - u)) * cz := by
-      simp only [map_mul, map_pow, map_natCast]
-      ring
-    exact hre ▸ (natDegree_C_mul_le _ _).trans hcz_deg
-  · calc (p.1.2 - v) * w.natDegree ≤ p.1.2 * r := Nat.mul_le_mul (Nat.sub_le _ _) hw
-      _ ≤ r * maxYDeg d D :=
-        mul_comm _ r ▸ Nat.mul_le_mul_right r (Finset.le_sup (f := Prod.snd) p.2)
+  have hp2 : p.val.2 - v ≤ maxYDeg d D :=
+    (Nat.sub_le _ _).trans (Finset.le_sup (f := Prod.snd) p.property)
+  nat_degree
+  nlinarith
 
 /-- Step 1 (Siegel interpolation in `F[Z][X][Y]`): zero-denominator multiplicity-`m` interpolant
 with explicit `Z`-degree bound `siegelZDeg n m d D r`. -/
@@ -147,23 +142,23 @@ theorem exists_siegel_interpolant [DecidableEq F] {ι : Type*} [Fintype ι] (α 
   set R_eq := Fintype.card ι * (m * (m + 1) / 2)
   let entry : (M × Fin (B + 1)) → (ι × multPairs m × Fin (B + r * D_Y + 1)) → F := fun pt eq =>
     (((shift (C (α eq.1)) (curveWord u eq.1)
-        (C (C (X ^ (pt.2 : ℕ)) * X ^ pt.1.1.1) * X ^ pt.1.1.2)).coeff eq.2.1.1.2).coeff
-      eq.2.1.1.1).coeff (eq.2.2 : ℕ)
+        (C (C (X ^ (pt.2 : ℕ)) * X ^ pt.1.val.1) * X ^ pt.1.val.2)).coeff eq.2.1.val.2).coeff
+      eq.2.1.val.1).coeff (eq.2.2 : ℕ)
   let Φ : ((M × Fin (B + 1)) → F) →ₗ[F] ((ι × multPairs m × Fin (B + r * D_Y + 1)) → F) :=
     { toFun := fun c eq => ∑ pt : M × Fin (B + 1), c pt * entry pt eq
       map_add' := fun _ _ => funext fun _ => by simp [add_mul, Finset.sum_add_distrib]
       map_smul' := fun _ _ => funext fun _ => by simp [smul_eq_mul, mul_assoc, Finset.mul_sum] }
   have hΦ_eq : ∀ c eq, Φ c eq =
-      (((shift (C (α eq.1)) (curveWord u eq.1) (polyOfTable M B c)).coeff eq.2.1.1.2).coeff
-        eq.2.1.1.1).coeff (eq.2.2 : ℕ) := fun c eq => by
+      (((shift (C (α eq.1)) (curveWord u eq.1) (polyOfTable M B c)).coeff eq.2.1.val.2).coeff
+        eq.2.1.val.1).coeff (eq.2.2 : ℕ) := fun c eq => by
     change ∑ pt : M × Fin (B + 1), c pt * entry pt eq = _
     rw [polyOfTable, map_sum, finsetSum_coeff, finsetSum_coeff, finsetSum_coeff,
       Fintype.sum_prod_type]
     refine Finset.sum_congr rfl fun p _ => ?_
     have hsplit :
-        C (C (∑ t : Fin (B + 1), C (c (p, t)) * X ^ (t : ℕ)) * X ^ p.1.1) * X ^ p.1.2 =
+        C (C (∑ t : Fin (B + 1), C (c (p, t)) * X ^ (t : ℕ)) * X ^ p.val.1) * X ^ p.val.2 =
         ∑ t : Fin (B + 1),
-          C (C (C (c (p, t)))) * (C (C (X ^ (t : ℕ)) * X ^ p.1.1) * X ^ p.1.2) := by
+          C (C (C (c (p, t)))) * (C (C (X ^ (t : ℕ)) * X ^ p.val.1) * X ^ p.val.2) := by
       simp only [map_sum, Finset.sum_mul, map_mul, mul_assoc]
     rw [hsplit, map_sum, finsetSum_coeff, finsetSum_coeff, finsetSum_coeff]
     refine Finset.sum_congr rfl fun t _ => ?_
@@ -184,16 +179,13 @@ theorem exists_siegel_interpolant [DecidableEq F] {ι : Type*} [Fintype ι] (α 
     have h2 : #M * (B + 1) = R_eq * (B + 1) + (#M - R_eq) * (B + 1) := by
       rw [← add_mul, Nat.add_sub_of_le hinterp.le]
     omega
-  obtain ⟨c, hc_mem, hc_ne⟩ := (Submodule.ne_bot_iff _).1 <|
-    LinearMap.ker_ne_bot_of_finrank_lt (f := Φ) (by
-      simpa only [Module.finrank_fintype_fun_eq_card] using hcard_lt)
+  obtain ⟨c, hc_ne, hc_mem⟩ := LinearMap.exists_ne_zero_map_eq_zero_of_card_lt Φ hcard_lt
   refine ⟨polyOfTable M B c, (not_iff_not.2 (polyOfTable_eq_zero_iff M B c)).2 hc_ne,
     weightedDegree_polyOfTable_le d D B c, natDegree_polyOfTable_le d D B c,
     degZ_polyOfTable_le M B c, fun i u₀ v₀ huv => ?_⟩
   ext t; rw [coeff_zero]
   by_cases ht : t < B + r * D_Y + 1
-  · exact (hΦ_eq c (i, ⟨(u₀, v₀), mem_multPairs.2 huv⟩, ⟨t, ht⟩)).symm.trans
-      (congrFun (LinearMap.mem_ker.1 hc_mem) _)
+  · exact (hΦ_eq c (i, ⟨(u₀, v₀), mem_multPairs.2 huv⟩, ⟨t, ht⟩)).symm.trans (congrFun hc_mem _)
   · have hdeg := natDegree_coeff_shift_polyOfTable_le c (α i) (curveWord u i)
       (Nat.le_of_lt_succ (Polynomial.ofFn_natDegree_lt (Nat.succ_pos r) _)) u₀ v₀
     exact coeff_eq_zero_of_natDegree_lt (by dsimp only [M, B, D_Y] at *; omega)

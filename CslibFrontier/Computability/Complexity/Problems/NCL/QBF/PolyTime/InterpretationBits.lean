@@ -46,9 +46,9 @@ theorem computableInPolyTime_configurationBits (B : Diagram.BitMap Gate) (record
   have hb : ComputableInPolyTime (opcodeBits B recorded) encOpcode (encList encBool) :=
     ComputableInPolyTime.of_finite _
   have hi : ComputableInPolyTime (fun p : Program × (ℕ × Opcode) => p.2.2)
-      (encPair encProgram (encPair encUnary encOpcode)) encOpcode := by fun_prop
+      (encProd encProgram (encProd encUnary encOpcode)) encOpcode := by fun_prop
   have hl : ComputableInPolyTime (id : Program → Program) encProgram
-      (encList (encPair encUnary encOpcode)) := ComputableInPolyTime.of_eq (fun _ => rfl)
+      (encList (encProd encUnary encOpcode)) := ComputableInPolyTime.of_eq (fun _ => rfl)
   unfold configurationBits
   exact ComputableInPolyTime.flatMapWithInput
     (f := fun (_ : Program) (i : ℕ × Opcode) => opcodeBits B recorded i.2) hl (hb.comp hi)

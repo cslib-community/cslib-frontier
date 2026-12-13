@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.BitString.Sign
 public import CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeUpdate
 public import Cslib.MachineLearning.PACLearning.VersionSpace
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # AdaBoost
@@ -208,15 +209,11 @@ theorem sum_mul_exp_pointLoss {S : Fin m → α × Bool} {D : Fin m → ℝ} {h 
   rw [sum_congr rfl fun i _ => hterm i, sum_ite, ← sum_mul, ← sum_mul,
     show ∑ i with h (S i).1 ≠ (S i).2, D i = weightedError S D h from rfl, hright]
   generalize weightedError S D h = ε at *
-  have ha0 : 0 < exp (voteWeight ε) := exp_pos _
-  have ha2 : exp (voteWeight ε) * exp (voteWeight ε) = (1 - ε) / ε := by
-    rw [← exp_add, voteWeight, add_halves, exp_log (div_pos (by linarith) hε₀)]
-  generalize exp (voteWeight ε) = a at *
-  have h1 : 1 - ε = ε * (a * a) := by rw [ha2]; field_simp
-  have hsq : √(ε * (1 - ε)) = ε * a := by
-    rw [sqrt_eq_iff_mul_self_eq (by nlinarith) (by positivity), h1]; ring
-  rw [hsq, h1]
-  field_simp; ring
+  have h1 : 0 < 1 - ε := by linarith
+  have ha : exp (voteWeight ε) = √((1 - ε) / ε) := by real_log [voteWeight]
+  have h1e : ε * √((1 - ε) / ε) = √(ε * (1 - ε)) := by real_log
+  have h2e : (1 - ε) * (√((1 - ε) / ε))⁻¹ = √(ε * (1 - ε)) := by real_log
+  rw [ha, h1e, h2e]; ring
 
 /-- The weighted vote of the first `T` rounds at `x`: the total vote weight of the hypotheses
 predicting `true` minus that of the hypotheses predicting `false` (`signVal true = -1`). -/
@@ -288,11 +285,11 @@ multiplicative update, since each such point has weight at least `1`. -/
 theorem empiricalMiscount_le_potential (T : ℕ) :
     (empiricalMiscount (fun x => decide (0 < score S A T x)) S : ℝ) ≤
       potential exp (lossSeq S A) T := by
-  rw [empiricalMiscount, card_filter, Nat.cast_sum, potential]
+  rw [empiricalMiscount, ← sum_boole, potential]
   refine sum_le_sum fun i _ => ?_
   split_ifs with hi
-  · simpa only [Nat.cast_one, weight, ← exp_sum] using one_le_exp (sum_lossSeq_nonneg S A hi)
-  · simpa only [Nat.cast_zero] using (weight_pos (fun _ _ _ => exp_pos _) i).le
+  · simpa only [weight, ← exp_sum] using one_le_exp (sum_lossSeq_nonneg S A hi)
+  · exact (weight_pos (fun _ _ _ => exp_pos _) i).le
 
 /-- The weighted error of every round is nonnegative. -/
 theorem rounds_error_nonneg (t : ℕ) : 0 ≤ (rounds S A t).error S := by
@@ -342,9 +339,7 @@ theorem empiricalMiscount_adaBoost_le_prod {T : ℕ} (hlt : ∀ t < T, (rounds S
 /-- The AdaBoost factor of an error `ε` is at most `exp (-2 (1/2 - ε)²)`, since
 `4 ε (1 - ε) = 1 - 4 (1/2 - ε)²`. -/
 theorem two_mul_sqrt_le_exp (ε : ℝ) : 2 * √(ε * (1 - ε)) ≤ exp (-(2 * (1 / 2 - ε) ^ 2)) := by
-  have hsq : exp (-(2 * (1 / 2 - ε) ^ 2)) ^ 2 = exp (-(4 * (1 / 2 - ε) ^ 2)) := by
-    rw [← exp_nat_mul]
-    exact congrArg exp (by push_cast; ring)
+  have hsq : exp (-(2 * (1 / 2 - ε) ^ 2)) ^ 2 = exp (-(4 * (1 / 2 - ε) ^ 2)) := by real_log
   have hsqrt : √(ε * (1 - ε)) ≤ exp (-(2 * (1 / 2 - ε) ^ 2)) / 2 := by
     rw [sqrt_le_left (by positivity), div_pow, hsq]
     nlinarith [add_one_le_exp (-(4 * (1 / 2 - ε) ^ 2))]
@@ -401,10 +396,9 @@ theorem empiricalMiscount_adaBoost_eq_zero (hA : IsWeakLearner S A γ) (hγ : 0 
   · rw [empiricalMiscount, univ_eq_empty, filter_empty, card_empty]
   have : NeZero m := ⟨hm.ne'⟩
   have hmR : (0 : ℝ) < m := Nat.cast_pos.mpr hm
-  have hlt : (empiricalMiscount (adaBoost S A T) S : ℝ) / m < 1 / m := by
-    refine (empiricalMiscount_adaBoost_le_exp S A hγ fun t _ => hA.rounds_error_le t).trans_lt ?_
-    rw [one_div, ← exp_log hmR, ← exp_neg]
-    exact exp_lt_exp.mpr (by linarith)
+  have hlt : (empiricalMiscount (adaBoost S A T) S : ℝ) / m < 1 / m :=
+    (empiricalMiscount_adaBoost_le_exp S A hγ fun t _ => hA.rounds_error_le t).trans_lt
+      (by real_log [hT])
   exact Nat.lt_one_iff.mp (by exact_mod_cast (div_lt_div_iff_of_pos_right hmR).mp hlt)
 
 /-- Under the hypotheses of `empiricalMiscount_adaBoost_eq_zero`, the output labels every sample

@@ -9,7 +9,12 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.InstDP
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.Scan
+import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
+import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Pairwise bag-independence Word-RAM scan (`indepBagProg`)
@@ -54,64 +59,44 @@ private structure NoAdjArgs where
   len : ℕ
   mask : ℕ
 
-private def NoAdjArgs.equiv : NoAdjArgs ≃ ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a := (((((a.numVerts, a.adjPtr), a.x), a.ptr), a.len), a.mask)
-  invFun := fun (((((nv, ap), x), ptr), len), mask) => ⟨nv, ap, x, ptr, len, mask⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encNoAdjArgs : NoAdjArgs where
+  numVerts : wordWords, adjPtr : wordWords, x : wordWords, ptr : wordWords, len : wordWords,
+  mask : wordWords
 
-private instance : WordEncoding NoAdjArgs := .ofEquiv NoAdjArgs.equiv
+private instance : WordEncoding NoAdjArgs := ⟨6, encNoAdjArgs⟩
 
 private structure NoAdjEnv where
   numVerts : ℕ
   adjPtr : ℕ
   x : ℕ
 
-private def NoAdjEnv.equiv : NoAdjEnv ≃ (ℕ × ℕ) × ℕ where
-  toFun e := ((e.numVerts, e.adjPtr), e.x)
-  invFun := fun ((nv, ap), x) => ⟨nv, ap, x⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encNoAdjEnv : NoAdjEnv where
+  numVerts : wordWords, adjPtr : wordWords, x : wordWords
 
-private instance : WordEncoding NoAdjEnv := .ofEquiv NoAdjEnv.equiv
+private instance : WordEncoding NoAdjEnv := ⟨3, encNoAdjEnv⟩
 
-private structure NoAdjState where
-  cur : ℕ
-  curM : ℕ
-  ok : ℕ
-
-private def NoAdjState.equiv : NoAdjState ≃ (ℕ × ℕ) × ℕ where
-  toFun s := ((s.cur, s.curM), s.ok)
-  invFun := fun ((cur, curM), ok) => ⟨cur, curM, ok⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
-
-private instance : WordEncoding NoAdjState := .ofEquiv NoAdjState.equiv
-
-private def noAdjStep (p : NoAdjEnv × NoAdjState) : Memory.Prog NoAdjState := do
-  let env := p.1
-  let st := p.2
-  let u ← Memory.read st.cur
-  let entry ← Memory.read (env.adjPtr + env.x * env.numVerts + u)
-  let bit := st.curM % 2
-  let ok' := if st.ok = 1 then
+private def noAdjStep (p : (NoAdjEnv × (ℕ × ℕ)) × ℕ) : Memory.Prog (ℕ × ℕ) := do
+  let env := p.1.1
+  let (curM, ok) := p.1.2
+  let entry ← Memory.read (env.adjPtr + env.x * env.numVerts + p.2)
+  let bit := curM % 2
+  let ok' := if ok = 1 then
       if bit = 1 then
         if entry = 0 then 1 else 0
       else 1
     else 0
-  pure ⟨st.cur + 1, st.curM / 2, ok'⟩
+  pure (curM / 2, ok')
 
 private def noAdjScanProg (args : NoAdjArgs) : Memory.Prog ℕ := do
-  let res ← iterate noAdjStep ⟨args.numVerts, args.adjPtr, args.x⟩ args.len
-    ⟨args.ptr, args.mask, 1⟩
-  pure res.ok
+  let res ← arrayFoldProg noAdjStep ⟨args.numVerts, args.adjPtr, args.x⟩ args.ptr args.len
+    (args.mask, 1)
+  pure res.2
 
 private theorem noAdjScanProg_state (args : NoAdjArgs) (s : Memory.State) :
     (Memory.spec 0).clientState s (noAdjScanProg args) = s := by
   unfold noAdjScanProg
-  rw [StateTransitionSpec.clientState_bind]
-  exact clientState_iterate_eq_of noAdjStep ⟨args.numVerts, args.adjPtr, args.x⟩
-    (fun _ _ => rfl) args.len ⟨args.ptr, args.mask, 1⟩ s
+  rw [StateTransitionSpec.clientState_bind, arrayFoldProg_state (fun _ _ => rfl),
+    StateTransitionSpec.clientState_pure]
 
 private theorem noAdjScanProg_spec {w m : ℕ} (args : NoAdjArgs) {adjL xs : List ℕ}
     {s : Memory.State}
@@ -120,89 +105,47 @@ private theorem noAdjScanProg_spec {w m : ℕ} (args : NoAdjArgs) {adjL xs : Lis
     (hxs : HoldsIn args.ptr xs s) (hlen : xs.length = args.len)
     (hxs_lt : ∀ u ∈ xs, u < m) :
     let adj := fun u v => decide (adjL.getD (u * m + v) 0 ≠ 0)
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (noAdjScanProg args)) ∧
-    (Memory.spec 0).clientState s (noAdjScanProg args) = s ∧
-    (Memory.spec 0).clientResult s (noAdjScanProg args) =
-      (if noAdjInst adj args.x xs args.mask then 1 else 0) ∧
-    memoryCost (noAdjScanProg args) s ≤ 2 * args.len := by
-  let adj := fun u v => decide (adjL.getD (u * m + v) 0 ≠ 0)
-  let env : NoAdjEnv := ⟨args.numVerts, args.adjPtr, args.x⟩
-  have hcost : memoryCost (noAdjScanProg args) s ≤ 2 * args.len := by
-    rw [noAdjScanProg, memoryCost_bind', memoryCost_pure, Nat.add_zero]
-    exact memoryCost_iterate_le_of noAdjStep 2 env (fun _ _ => le_rfl)
-      args.len ⟨args.ptr, args.mask, 1⟩ s
-  suffices ∀ ys cur curM ok, HoldsIn cur ys s → (∀ u ∈ ys, u < m) →
-      (ok = 0 ∨ ok = 1) →
-      (Memory.spec w).ValidHistory s
-        ((Memory.spec w).clientHistory s (iterate noAdjStep env ys.length ⟨cur, curM, ok⟩)) ∧
-      ((Memory.spec 0).clientResult s
-        (iterate noAdjStep env ys.length ⟨cur, curM, ok⟩)).ok =
-        if ok = 1 ∧ noAdjInst adj args.x ys curM = true then 1 else 0 by
-    have hrun := hlen ▸ this xs args.ptr args.mask 1 hxs hxs_lt (.inr rfl)
-    refine ⟨validHistory_bind_step hrun.1 (validHistory_pure w _ _), noAdjScanProg_state args s,
-      ?_, hcost⟩
-    rw [noAdjScanProg, StateTransitionSpec.clientResult_bind]
-    exact hrun.2.trans (by cases noAdjInst adj args.x xs args.mask <;> rfl)
-  intro ys
-  induction ys with
-  | nil =>
-    rintro cur curM _ _ _ (rfl | rfl) <;> exact ⟨validHistory_pure w s _, rfl⟩
-  | cons u rest ih =>
-    intro cur curM ok hcur hus hok
-    obtain ⟨hb, hmem_u, hrest⟩ := HoldsIn.cons_iff.mp hcur
-    have hu_lt : u < m := hus u List.mem_cons_self
-    have hidx_lt : args.x * m + u < adjL.length := by
-      rw [hadj_len]
-      calc args.x * m + u
-          < args.x * m + m := Nat.add_lt_add_left hu_lt _
-        _ = (args.x + 1) * m := by rw [Nat.succ_mul]
-        _ ≤ m * m := Nat.mul_le_mul_right _ hx
-    have hadj_addr_lt : args.adjPtr + args.x * args.numVerts + u < s.frontier := by
-      have := hadj.1
-      rw [hnv, Nat.add_assoc]
-      omega
-    have hadj_read : s.mem (args.adjPtr + args.x * args.numVerts + u) =
-        adjL.getD (args.x * m + u) 0 := by
-      rw [hnv, Nat.add_assoc, hadj.get _ hidx_lt,
-        List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hidx_lt, Option.getD_some]
-    let entry := s.mem (args.adjPtr + args.x * args.numVerts + u)
-    let ok' := if ok = 1 then (if curM % 2 = 1 then (if entry = 0 then 1 else 0) else 1) else 0
-    have hok' : ok' = 0 ∨ ok' = 1 := by
-      dsimp only [ok']
-      split_ifs <;> simp
-    obtain ⟨hv_rest, hr_rest⟩ :=
-      ih (cur + 1) (curM / 2) ok' hrest (fun v hv => hus v (List.mem_cons_of_mem u hv)) hok'
-    have hv_step : (Memory.spec w).ValidHistory s
-        ((Memory.spec w).clientHistory s (noAdjStep (env, ⟨cur, curM, ok⟩))) := by
-      dsimp only [noAdjStep, env]
-      refine validHistory_read_bind (by omega) ?_
-      rw [hmem_u]
-      exact validHistory_read_bind hadj_addr_lt (validHistory_pure w s _)
-    have hst_step : (Memory.spec 0).clientState s (noAdjStep (env, ⟨cur, curM, ok⟩)) = s := rfl
-    have hres_step : (Memory.spec 0).clientResult s (noAdjStep (env, ⟨cur, curM, ok⟩)) =
-        ⟨cur + 1, curM / 2, ok'⟩ := by
-      dsimp only [noAdjStep, env, ok', entry]
-      change (⟨cur + 1, curM / 2, _⟩ : NoAdjState) = _
-      rw [hmem_u]
-    simp only [List.length_cons]
-    dsimp only [iterate]
-    refine ⟨validHistory_bind_step hv_step (by rwa [hst_step, hres_step]), ?_⟩
-    rw [StateTransitionSpec.clientResult_bind, hst_step, hres_step, hr_rest]
-    simp only [ok', entry, hadj_read, noAdjInst]
-    rcases hok with rfl | rfl
-    · simp
-    · by_cases hbit : curM % 2 = 1 <;> simp [hbit, adj, and_comm]
-
-private theorem holdsIn_drop_step {m len j cur : ℕ} {xs : List ℕ} {t : Memory.State}
-    (hlen : xs.length = len) (hj : j + 1 ≤ len) (hxs_lt : ∀ u ∈ xs, u < m)
-    (hrem : HoldsIn cur (xs.drop (len - (j + 1))) t) :
-    t.mem cur < m ∧ HoldsIn (cur + 1) (xs.drop (len - j)) t := by
-  have hj_lt : len - (j + 1) < xs.length := by omega
-  have hdrop_eq : xs.drop (len - (j + 1)) = xs[len - (j + 1)] :: xs.drop (len - j) := by
-    rw [show len - j = (len - (j + 1)) + 1 by omega]
-    exact List.drop_eq_getElem_cons hj_lt
-  rw [hdrop_eq, HoldsIn.cons_iff] at hrem
-  exact ⟨hrem.2.1 ▸ hxs_lt _ (List.getElem_mem hj_lt), hrem.2.2⟩
+    Memory.FramedTriple w s (noAdjScanProg args) (2 * args.len) ∅ fun r t =>
+      r = (if noAdjInst adj args.x xs args.mask then 1 else 0) ∧ t = s := by
+  intro adj
+  have hfold := arrayFoldProg_framed (w := w) (c := 1) (step := noAdjStep)
+    (env := ⟨args.numVerts, args.adjPtr, args.x⟩) (base := args.ptr) (len := args.len)
+    (init := (args.mask, 1)) (s := s)
+    (fun k st => (st.2 = 0 ∨ st.2 = 1) ∧
+      (st.2 = 1 ∧ noAdjInst adj args.x (xs.drop k) st.1 = true ↔
+        noAdjInst adj args.x xs args.mask = true))
+    (hlen ▸ hxs.1) ⟨.inr rfl, by simp⟩ fun k hk ⟨curM, ok⟩ ⟨hok, hiff⟩ => by
+      have hu_lt : s.mem (args.ptr + k) < m := by
+        rw [hxs.get k (by omega)]
+        exact hxs_lt _ (List.getElem_mem _)
+      have hidx_lt : args.x * m + s.mem (args.ptr + k) < adjL.length := by
+        rw [hadj_len]
+        calc args.x * m + s.mem (args.ptr + k)
+            < args.x * m + m := Nat.add_lt_add_left hu_lt _
+          _ = (args.x + 1) * m := by rw [Nat.succ_mul]
+          _ ≤ m * m := Nat.mul_le_mul_right _ hx
+      have haddr : args.adjPtr + args.x * args.numVerts + s.mem (args.ptr + k) < s.frontier := by
+        have := hadj.1
+        rw [hnv, Nat.add_assoc]
+        omega
+      have hentry : s.mem (args.adjPtr + args.x * args.numVerts + s.mem (args.ptr + k)) =
+          adjL.getD (args.x * m + s.mem (args.ptr + k)) 0 := by
+        rw [hnv, Nat.add_assoc, hadj.get _ hidx_lt, List.getElem_eq_getD 0]
+      dsimp only [noAdjStep]
+      framed_triple
+      refine ⟨⟨by split_ifs <;> omega, ?_⟩, rfl⟩
+      dsimp only
+      rw [← hiff, hentry, hxs.get k (by omega), List.drop_eq_getElem_cons (i := k) (by omega)]
+      dsimp only [noAdjInst]
+      rcases hok with rfl | rfl
+      · simp
+      · by_cases hbit : curM % 2 = 1 <;> simp [hbit, adj, and_comm]
+  unfold noAdjScanProg
+  framed_triple
+  obtain ⟨⟨hok, hiff⟩, ht⟩ := (framedTriple_iff_realization.mp hfold).2.2.2
+  rw [List.drop_of_length_le hlen.le] at hiff
+  refine ⟨?_, ht⟩
+  rcases hok with h | h <;> simp [h, noAdjInst] at hiff ⊢ <;> simp [hiff]
 
 private theorem noAdjScanProg_realizes :
     Realizes .exact noAdjScanProg WordEncoding.encode WordEncoding.encode
@@ -214,40 +157,36 @@ private theorem noAdjScanProg_realizes :
           (∀ u ∈ xs, u < m) ∧
           Fits w (args.adjPtr + m * m) ∧ Fits w (args.ptr + args.len))
       (fun _ _ => 0) := by
+  have hstep : Realizes .exact noAdjStep WordEncoding.encode WordEncoding.encode
+      (fun w ((env, _), u) _ =>
+        Fits w 2 ∧ Fits w (env.adjPtr + env.x * env.numVerts + u)) (fun _ _ => 0) := by
+    unfold noAdjStep
+    realize
+    all_goals first | decide | exact h.1 | exact h.1.of_le (by decide) | exact h.2
+  have hfold := realizes_arrayFoldProg (Env := NoAdjEnv) (Acc := ℕ × ℕ)
+    (pre := fun w (((env, base), len), _) s =>
+      Fits w 2 ∧
+      ∃ m adjL xs,
+        adjL.length = m * m ∧ env.numVerts = m ∧ env.x < m ∧
+        HoldsIn env.adjPtr adjL s ∧ HoldsIn base xs s ∧ xs.length = len ∧
+        (∀ u ∈ xs, u < m) ∧
+        Fits w (env.adjPtr + m * m) ∧ Fits w (base + len))
+    hstep fun w env base len init s _ ⟨h2, m, adjL, xs, hadjL_len, hnv, hx_lt, hadj_h, hxs_h,
+      hxs_len, hxs_lt, hadj_fit, hptr_fit⟩ => by
+      refine ⟨hptr_fit, fun _ _ => True, trivial, fun k hk _ _ => ?_⟩
+      have hu_lt : s.mem (base + k) < m := by
+        rw [hxs_h.get k (by omega)]
+        exact hxs_lt _ (List.getElem_mem _)
+      have hprod_lt : env.x * m + s.mem (base + k) < m * m := by
+        calc env.x * m + s.mem (base + k) < env.x * m + m := Nat.add_lt_add_left hu_lt _
+          _ = (env.x + 1) * m := by rw [Nat.succ_mul]
+          _ ≤ m * m := Nat.mul_le_mul_right m hx_lt
+      exact ⟨⟨h2, by rw [hnv]; fits⟩, rfl, trivial⟩
   unfold noAdjScanProg
-  realize
+  realize [hfold]
   · exact h.1.of_le (by decide)
-  · obtain ⟨h2, m, adjL, xs, hadjL_len, hnv, hx_lt, hadj_h, hxs_h, hxs_len, hxs_lt,
-      hadj_fit, hptr_fit⟩ := h
-    have h1 : Fits w 1 := h2.of_le (by decide)
-    refine iterationSafe_of_stepInv _ _ w _
-      (fun (j : ℕ) (st : NoAdjState) (t : Memory.State) =>
-        j ≤ d.len ∧ st.cur + j = d.ptr + d.len ∧ st.ok ≤ 1 ∧
-        HoldsIn d.adjPtr adjL t ∧ HoldsIn st.cur (xs.drop (d.len - j)) t)
-      (fun j st t ⟨hj_le, hcur, hok, hadj_t, hrem⟩ => ?_)
-      ⟨le_rfl, rfl, le_rfl, hadj_h, by simpa only [Nat.sub_self, List.drop_zero] using hxs_h⟩
-    dsimp only [noAdjStep]
-    obtain ⟨hu_lt, hrem_next⟩ := holdsIn_drop_step hxs_len hj_le hxs_lt hrem
-    have hprod_lt : d.x * m + t.mem st.cur < m * m := by
-      calc d.x * m + t.mem st.cur < d.x * m + m := Nat.add_lt_add_left hu_lt _
-        _ = (d.x + 1) * m := by rw [Nat.succ_mul]
-        _ ≤ m * m := Nat.mul_le_mul_right m hx_lt
-    have hcur_fit : Fits w (st.cur + 1) := hptr_fit.of_le (by omega)
-    have hmul_fit : Fits w (d.x * d.numVerts) := hnv ▸ hadj_fit.of_le (by omega)
-    have hsum1_fit : Fits w (d.adjPtr + d.x * d.numVerts) := hnv ▸ hadj_fit.of_le (by omega)
-    have hsum2_fit : Fits w (d.adjPtr + d.x * d.numVerts + t.mem st.cur) :=
-      hnv ▸ hadj_fit.of_le (by omega)
-    have h2_ne : 2 ≠ 0 := by decide
-    refine ⟨?_, Nat.le_of_succ_le hj_le, ?_, ?_, hadj_t, hrem_next⟩
-    · repeat (first | split | assumption | refine And.intro ?_ ?_)
-    · change (st.cur + 1) + j = d.ptr + d.len
-      omega
-    · change (if st.ok = 1 then
-          if st.curM % 2 = 1 then
-            if t.mem (d.adjPtr + d.x * d.numVerts + t.mem st.cur) = 0 then 1 else 0
-          else 1
-        else 0) ≤ 1
-      split_ifs <;> omega
+  · exact h.1
+  · exact h.2
 
 /-! ### Pairwise bag-independence scan (`indepBagProg`) -/
 
@@ -264,75 +203,40 @@ structure IndepBagArgs where
   /-- Subset bit mask over the bag vertex list. -/
   mask : ℕ
 
-/-- Tuple equivalence encoding `IndepBagArgs` into Word-RAM registers. -/
-@[expose] def IndepBagArgs.equiv : IndepBagArgs ≃ (((ℕ × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a := ((((a.numVerts, a.adjPtr), a.bagPtr), a.bagLen), a.mask)
-  invFun := fun ((((nv, ap), bp), bl), m) => ⟨nv, ap, bp, bl, m⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful five-word encoding of `IndepBagArgs`. -/
+word_enc_structure encIndepBagArgs : IndepBagArgs where
+  numVerts : wordWords, adjPtr : wordWords, bagPtr : wordWords, bagLen : wordWords, mask : wordWords
 
-instance : WordEncoding IndepBagArgs := .ofEquiv IndepBagArgs.equiv
+instance : WordEncoding IndepBagArgs := ⟨5, encIndepBagArgs⟩
 
-private structure IndepBagEnv where
-  numVerts : ℕ
-  adjPtr : ℕ
-
-private def IndepBagEnv.equiv : IndepBagEnv ≃ ℕ × ℕ where
-  toFun e := (e.numVerts, e.adjPtr)
-  invFun := fun (nv, ap) => ⟨nv, ap⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
-
-private instance : WordEncoding IndepBagEnv := .ofEquiv IndepBagEnv.equiv
-
-private structure IndepBagState where
-  cur : ℕ
-  remLen : ℕ
-  curM : ℕ
-  ok : ℕ
-
-private def IndepBagState.equiv : IndepBagState ≃ ((ℕ × ℕ) × ℕ) × ℕ where
-  toFun s := (((s.cur, s.remLen), s.curM), s.ok)
-  invFun := fun (((cur, rem), curM), ok) => ⟨cur, rem, curM, ok⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
-
-private instance : WordEncoding IndepBagState := .ofEquiv IndepBagState.equiv
-
-private def indepBagStep (p : IndepBagEnv × IndepBagState) : Memory.Prog IndepBagState := do
-  let env := p.1
-  let st := p.2
-  let u ← Memory.read st.cur
-  let remLen' := st.remLen - 1
-  let bit := st.curM % 2
-  let nextM := st.curM / 2
+private def indepBagBody (p : (IndepBagArgs × ℕ) × (ℕ × ℕ)) : Memory.Prog (ℕ × ℕ) := do
+  let ((args, k), (curM, ok)) := p
+  let u ← Memory.read (args.bagPtr + k)
+  let bit := curM % 2
+  let nextM := curM / 2
   let na ← if bit = 1 then
-      noAdjScanProg ⟨env.numVerts, env.adjPtr, u, st.cur + 1, remLen', nextM⟩
+      noAdjScanProg ⟨args.numVerts, args.adjPtr, u, args.bagPtr + k + 1, args.bagLen - 1 - k, nextM⟩
     else
       pure 1
-  let ok' := if st.ok = 1 then na else 0
-  pure ⟨st.cur + 1, remLen', nextM, ok'⟩
+  pure (nextM, if ok = 1 then na else 0)
 
 /-- Return `1` if the subset of the bag slice selected by `args.mask` is pairwise independent
 under the row-major adjacency matrix at `args.adjPtr`, else `0`. -/
 def indepBagProg (args : IndepBagArgs) : Memory.Prog ℕ := do
-  let res ← iterate indepBagStep ⟨args.numVerts, args.adjPtr⟩ args.bagLen
-    ⟨args.bagPtr, args.bagLen, args.mask, 1⟩
-  pure res.ok
+  let res ← forRangeFoldProg indepBagBody args args.bagLen (args.mask, 1)
+  pure res.2
 
-private theorem indepBagStep_eval (env : IndepBagEnv) (st : IndepBagState) (t : Memory.State) :
-    let na := if st.curM % 2 = 1 then
+private theorem indepBagBody_eval (args : IndepBagArgs) (k curM ok : ℕ) (t : Memory.State) :
+    let na := if curM % 2 = 1 then
       (Memory.spec 0).clientResult t
-        (noAdjScanProg ⟨env.numVerts, env.adjPtr, t.mem st.cur, st.cur + 1, st.remLen - 1,
-          st.curM / 2⟩)
+        (noAdjScanProg ⟨args.numVerts, args.adjPtr, t.mem (args.bagPtr + k),
+          args.bagPtr + k + 1, args.bagLen - 1 - k, curM / 2⟩)
     else 1
-    (Memory.spec 0).clientState t (indepBagStep (env, st)) = t ∧
-    (Memory.spec 0).clientResult t (indepBagStep (env, st)) =
-      ⟨st.cur + 1, st.remLen - 1, st.curM / 2, if st.ok = 1 then na else 0⟩ := by
-  have hr_st (a : ℕ) : (Memory.spec 0).clientState t (Memory.read a) = t := rfl
-  have hr_res (a : ℕ) : (Memory.spec 0).clientResult t (Memory.read a) = t.mem a := rfl
-  unfold indepBagStep
-  rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind, hr_st, hr_res]
+    (Memory.spec 0).clientState t (indepBagBody ((args, k), (curM, ok))) = t ∧
+    (Memory.spec 0).clientResult t (indepBagBody ((args, k), (curM, ok))) =
+      (curM / 2, if ok = 1 then na else 0) := by
+  unfold indepBagBody
+  rw [clientState_bind_read, clientResult_bind_read]
   dsimp only
   split
   · rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind,
@@ -344,10 +248,9 @@ private theorem indepBagStep_eval (env : IndepBagEnv) (st : IndepBagState) (t : 
 theorem indepBagProg_state (args : IndepBagArgs) (s : Memory.State) :
     (Memory.spec 0).clientState s (indepBagProg args) = s := by
   unfold indepBagProg
-  rw [StateTransitionSpec.clientState_bind]
-  exact clientState_iterate_eq_of indepBagStep ⟨args.numVerts, args.adjPtr⟩
-    (fun st m => (indepBagStep_eval _ st m).1) args.bagLen
-    ⟨args.bagPtr, args.bagLen, args.mask, 1⟩ s
+  rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_pure]
+  exact forRangeFoldProg_state (fun k st m => (indepBagBody_eval args k st.1 st.2 m).1)
+    args.bagLen (args.mask, 1) s
 
 /-- Correctness and `bagLen * (2 * bagLen + 1)` memory-cost bound for `indepBagProg`. -/
 theorem indepBagProg_spec {w m : ℕ} (args : IndepBagArgs) {adjL xs : List ℕ}
@@ -362,82 +265,47 @@ theorem indepBagProg_spec {w m : ℕ} (args : IndepBagArgs) {adjL xs : List ℕ}
     (Memory.spec 0).clientResult s (indepBagProg args) =
       (if indepInst adj xs args.mask then 1 else 0) ∧
     memoryCost (indepBagProg args) s ≤ args.bagLen * (2 * args.bagLen + 1) := by
-  let adj := fun u v => decide (adjL.getD (u * m + v) 0 ≠ 0)
-  let env : IndepBagEnv := ⟨args.numVerts, args.adjPtr⟩
-  suffices ∀ ys cur curM ok, HoldsIn cur ys s → (∀ u ∈ ys, u < m) →
-      (ok = 0 ∨ ok = 1) →
-      (Memory.spec w).ValidHistory s
-        ((Memory.spec w).clientHistory s
-          (iterate indepBagStep env ys.length ⟨cur, ys.length, curM, ok⟩)) ∧
-      ((Memory.spec 0).clientResult s
-        (iterate indepBagStep env ys.length ⟨cur, ys.length, curM, ok⟩)).ok =
-        (if ok = 1 ∧ indepInst adj ys curM = true then 1 else 0) ∧
-      memoryCost (iterate indepBagStep env ys.length ⟨cur, ys.length, curM, ok⟩) s ≤
-        ys.length * (2 * ys.length + 1) by
-    have hrun := hlen ▸ this xs args.bagPtr args.mask 1 hxs hxs_lt (.inr rfl)
-    refine ⟨validHistory_bind_step hrun.1 (validHistory_pure w _ _), indepBagProg_state args s,
-      ?_, by simpa only [indepBagProg, memoryCost_bind', memoryCost_pure, Nat.add_zero] using
-        hrun.2.2⟩
-    rw [indepBagProg, StateTransitionSpec.clientResult_bind]
-    exact hrun.2.1.trans (by cases indepInst adj xs args.mask <;> rfl)
-  intro ys cur curM ok hcur hus hok
-  induction ys generalizing cur curM ok with
-  | nil =>
-    rcases hok with rfl | rfl <;>
-      exact ⟨validHistory_pure w s _, rfl, by simp [iterate, memoryCost_pure]⟩
-  | cons u rest ih =>
-    obtain ⟨hb, hmem_u, hrest⟩ := HoldsIn.cons_iff.mp hcur
-    have hu_lt : u < m := hus u List.mem_cons_self
-    have hrest_lt : ∀ v ∈ rest, v < m := fun v hv => hus v (List.mem_cons_of_mem u hv)
-    let naPure : ℕ :=
-      if curM % 2 = 1 then
-        if noAdjInst adj u rest (curM / 2) then 1 else 0
-      else 1
-    let ok' : ℕ := if ok = 1 then naPure else 0
-    have hok' : ok' = 0 ∨ ok' = 1 := by
-      dsimp only [ok', naPure]
-      split_ifs <;> simp
-    obtain ⟨hv_rest, hr_rest, hc_rest⟩ := ih (cur + 1) (curM / 2) ok' hrest hrest_lt hok'
-    obtain ⟨hv_na, hst_na, hr_na, hc_na⟩ :=
-      noAdjScanProg_spec (w := w)
-        ⟨args.numVerts, args.adjPtr, u, cur + 1, rest.length, curM / 2⟩
-        hadj hadj_len hnv hu_lt hrest rfl hrest_lt
-    dsimp only at hr_na hc_na
-    simp only [List.length_cons]
-    obtain ⟨hst_step, hres_step⟩ := indepBagStep_eval env ⟨cur, rest.length + 1, curM, ok⟩ s
-    simp only [env, hmem_u, Nat.add_sub_cancel, hr_na] at hres_step
-    have hv_step : (Memory.spec w).ValidHistory s
-        ((Memory.spec w).clientHistory s
-          (indepBagStep (env, ⟨cur, rest.length + 1, curM, ok⟩))) := by
-      unfold indepBagStep
-      simp only [env, Nat.add_sub_cancel]
-      refine validHistory_read_bind (by omega) ?_
-      rw [hmem_u]
-      split
-      · exact validHistory_bind_step hv_na (validHistory_pure w _ _)
-      · exact validHistory_pure w s _
-    have hc_step : memoryCost (indepBagStep (env, ⟨cur, rest.length + 1, curM, ok⟩)) s ≤
-        2 * rest.length + 1 := by
-      unfold indepBagStep
-      rw [memoryCost_bind', memoryCost_read, clientState_read, clientResult_read, hmem_u]
-      simp only [env, Nat.add_sub_cancel]
-      split
-      · rw [memoryCost_bind', hst_na, memoryCost_pure, Nat.add_zero]; omega
-      · simp [memoryCost_pure]
-    dsimp only [iterate]
-    refine ⟨validHistory_bind_step hv_step (by rwa [hst_step, hres_step]), ?_, ?_⟩
-    · rw [StateTransitionSpec.clientResult_bind, hst_step, hres_step, hr_rest]
-      dsimp only [ok', naPure, indepInst]
-      rcases hok with rfl | rfl
-      · simp
-      · by_cases hbit : curM % 2 = 1 <;> simp [hbit, and_comm]
-    · rw [memoryCost_bind', hst_step, hres_step]
-      calc memoryCost (indepBagStep (env, ⟨cur, rest.length + 1, curM, ok⟩)) s +
-            memoryCost
-              (iterate indepBagStep env rest.length ⟨cur + 1, rest.length, curM / 2, ok'⟩) s
-          ≤ (2 * rest.length + 1) + rest.length * (2 * rest.length + 1) :=
-            Nat.add_le_add hc_step hc_rest
-        _ ≤ (rest.length + 1) * (2 * (rest.length + 1) + 1) := by nlinarith
+  intro adj
+  have hxf := hxs.1
+  have hloop := forRangeFoldProg_framed_triple (w := w) (s := s) (body := indepBagBody)
+    (c := 2 * args.bagLen + 1) (S := ∅) (env := args) (n := args.bagLen) (init := (args.mask, 1))
+    (Q := fun st _ => st.2 = if indepInst adj xs args.mask then 1 else 0)
+    (fun k st t => t = s ∧ (st.2 = 0 ∨ st.2 = 1) ∧
+      (st.2 = 1 ∧ indepInst adj (xs.drop k) st.1 = true ↔ indepInst adj xs args.mask = true))
+    ⟨rfl, .inr rfl, by simp⟩
+    (fun k hk ⟨curM, ok⟩ t ⟨ht, hok, hiff⟩ _ => by
+      subst t
+      dsimp only at hok hiff
+      have hu_lt : s.mem (args.bagPtr + k) < m := by
+        rw [hxs.get k (by omega)]; exact hxs_lt _ (List.getElem_mem _)
+      have hrest : HoldsIn (args.bagPtr + k + 1) (xs.drop (k + 1)) s := by
+        rw [Nat.add_assoc]; exact hxs.drop (k + 1) (by omega)
+      have hna := noAdjScanProg_spec (w := w)
+        ⟨args.numVerts, args.adjPtr, s.mem (args.bagPtr + k),
+          args.bagPtr + k + 1, args.bagLen - 1 - k, curM / 2⟩
+        hadj hadj_len hnv hu_lt hrest (by simp only [List.length_drop]; omega)
+        fun v hv => hxs_lt v (List.mem_of_mem_drop hv)
+      dsimp only at hna
+      unfold indepBagBody
+      framed_walk
+      all_goals
+        refine ⟨rfl, by dsimp only; split_ifs <;> omega, ?_⟩
+        rw [← hiff, List.drop_eq_getElem_cons (i := k) (by omega)]
+        simp only [hxs.get k (by omega)]
+        dsimp only [indepInst]
+        rename_i hbit
+        rcases hok with h | h
+        · simp [h]
+        · simp [h, hbit, and_comm, adj])
+    fun st t ⟨_, hok, hiff⟩ _ => by
+      rw [← hlen, List.drop_length] at hiff
+      rcases hok with h | h <;> simp [h, indepInst] at hiff ⊢ <;> simp [hiff]
+  have hft : Memory.FramedTriple w s (indepBagProg args) (args.bagLen * (2 * args.bagLen + 1)) ∅
+      fun r _ => r = if indepInst adj xs args.mask then 1 else 0 :=
+    Memory.FramedTriple.mono (Memory.FramedTriple.call (c₂ := 0) hloop subset_rfl
+      fun st _ h _ => Memory.FramedTriple.pure h) (by rw [Nat.mul_comm]; omega) fun _ _ => id
+  obtain ⟨hv, hc, -, hres⟩ := framedTriple_iff_realization.mp hft
+  exact ⟨hv, indepBagProg_state args s, hres, hc⟩
 
 /-- Exact-basis Word-RAM realization certificate for `indepBagProg`. -/
 theorem indepBagProg_realizes :
@@ -450,44 +318,37 @@ theorem indepBagProg_realizes :
           (∀ u ∈ xs, u < m) ∧
           Fits w (args.adjPtr + m * m) ∧ Fits w (args.bagPtr + args.bagLen))
       (fun _ _ => 0) := by
+  have hbody : Realizes .exact indepBagBody WordEncoding.encode WordEncoding.encode
+      (fun w ((a, k), _) t =>
+        Fits w 2 ∧ k < a.bagLen ∧ Fits w (a.bagPtr + a.bagLen) ∧
+        ∃ m adjL xs, adjL.length = m * m ∧ a.numVerts = m ∧
+          HoldsIn a.adjPtr adjL t ∧ HoldsIn a.bagPtr xs t ∧ xs.length = a.bagLen ∧
+          (∀ u ∈ xs, u < m) ∧ Fits w (a.adjPtr + m * m))
+      (fun _ _ => 0) := by
+    unfold indepBagBody
+    realize [noAdjScanProg_realizes]
+    all_goals
+      rcases d with ⟨⟨a, k⟩, curM, ok⟩
+      obtain ⟨h2, hk, hptr, m, adjL, xs, hadj_l, hnv, hadj_h, hxs_h, hxs_l, hxs_lt, hadj_f⟩ := h
+      dsimp only at *
+      first
+      | exact h2
+      | fits
+      | omega
+      | exact ⟨m, adjL, xs.drop (k + 1), hadj_l, hnv,
+          hxs_h.get k (by omega) ▸ hxs_lt _ (List.getElem_mem _), hadj_h,
+          Nat.add_assoc a.bagPtr k 1 ▸ hxs_h.drop (k + 1) (by omega),
+          by simp only [List.length_drop]; omega, fun v hv => hxs_lt v (List.mem_of_mem_drop hv),
+          hadj_f, by wram_omega⟩
+  have hloop := realizes_forRangeFoldProg hbody fun ⟨⟨_, _⟩, _, _⟩ _ => by
+    rw [indepBagBody, memoryCost_bind']
+    exact Nat.le_add_right 1 _
   unfold indepBagProg
-  realize [noAdjScanProg_realizes]
-  · exact h.1.of_le (by decide)
-  · obtain ⟨h2, m, adjL, xs, hadjL_len, hnv, hadj_h, hxs_h, hxs_len, hxs_lt,
-      hadj_fit, hptr_fit⟩ := h
-    have h1 : Fits w 1 := h2.of_le (by decide)
-    have h2_ne : 2 ≠ 0 := by decide
-    refine iterationSafe_of_stepInv _ _ w _
-      (fun (j : ℕ) (st : IndepBagState) (t : Memory.State) =>
-        j ≤ d.bagLen ∧ st.remLen = j ∧ st.cur + j = d.bagPtr + d.bagLen ∧ st.ok ≤ 1 ∧
-        HoldsIn d.adjPtr adjL t ∧ HoldsIn st.cur (xs.drop (d.bagLen - j)) t)
-      (fun j st t ⟨hj_le, hrem_eq, hcur, hok, hadj_t, hrem⟩ => ?_)
-      ⟨le_rfl, rfl, rfl, le_rfl, hadj_h,
-        by simpa only [Nat.sub_self, List.drop_zero] using hxs_h⟩
-    obtain ⟨hu_lt, hrem_next⟩ := holdsIn_drop_step hxs_len hj_le hxs_lt hrem
-    have hcur_fit : Fits w (st.cur + 1) := hptr_fit.of_le (by omega)
-    have hrem_ge1 : 1 ≤ st.remLen := by omega
-    have htail_len : (xs.drop (d.bagLen - j)).length = st.remLen - 1 := by
-      rw [List.length_drop]; omega
-    have htail_lt : ∀ v ∈ xs.drop (d.bagLen - j), v < m :=
-      fun v hv => hxs_lt v (List.mem_of_mem_drop hv)
-    obtain ⟨hst_ev, hres_ev⟩ := indepBagStep_eval ⟨d.numVerts, d.adjPtr⟩ st t
-    have hr_na := (noAdjScanProg_spec (w := 0)
-      ⟨d.numVerts, d.adjPtr, t.mem st.cur, st.cur + 1, st.remLen - 1, st.curM / 2⟩
-      hadj_t hadjL_len hnv hu_lt hrem_next htail_len htail_lt).2.2.1
-    dsimp only at hr_na
-    refine ⟨?_, Nat.le_of_succ_le hj_le,
-      (congrArg IndepBagState.remLen hres_ev).trans (by rw [hrem_eq, Nat.add_sub_cancel]),
-      by simp only [hres_ev]; omega, ?_, hst_ev.symm ▸ hadj_t,
-      hst_ev.symm ▸ (congrArg IndepBagState.cur hres_ev).symm ▸ hrem_next⟩
-    · dsimp only
-      repeat (first
-        | split
-        | exact ⟨h2, m, adjL, xs.drop (d.bagLen - j), hadjL_len, hnv, hu_lt, hadj_t, hrem_next,
-            htail_len, htail_lt, hadj_fit, hptr_fit.of_le (by omega)⟩
-        | assumption
-        | refine And.intro ?_ ?_)
-    · simp only [hres_ev, hr_na]
-      split_ifs <;> omega
+  realize [hloop]
+  · have := h.1; fits
+  · obtain ⟨h2, m, adjL, xs, hadj_l, hnv, hadj_h, hxs_h, hxs_l, hxs_lt, hadj_f, hptr_f⟩ := h
+    exact forRangeFoldSafe_of_inv (fun _ _ t => t = s) rfl fun k hk st t ht =>
+      ⟨⟨h2, hk, hptr_f, m, adjL, xs, hadj_l, hnv, ht ▸ hadj_h, ht ▸ hxs_h, hxs_l, hxs_lt, hadj_f⟩,
+        (indepBagBody_eval d k st.1 st.2 t).1.trans ht⟩
 
 end Cslib.Algorithms.WordRAM.TreeDecomposition

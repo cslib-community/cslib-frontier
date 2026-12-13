@@ -13,14 +13,15 @@ public import Mathlib.Algebra.Field.Defs
 public import Mathlib.Algebra.Order.Group.Abs
 public import Mathlib.Algebra.Order.Ring.Defs
 public import Mathlib.Data.Finset.Card
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Field.Rat
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Rat.Cast.Order
-import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -98,22 +99,11 @@ private theorem card_activeSets_lt {ι κ : Type*} [Fintype ι] [DecidableEq κ]
     #(activeSets A t F) < #F := by
   classical
   set S := activeSets A t F
-  have hcount : ∑ i ∈ S, #(A i ∩ F) = ∑ v ∈ F, #(S.filter fun i => v ∈ A i) := by
-    have hcard (i : ι) : #(A i ∩ F) = ∑ v ∈ F, if v ∈ A i then 1 else 0 := by
-      rw [inter_comm, ← filter_mem_eq_inter, card_filter]
-    rw [sum_congr rfl fun i _ => hcard i, sum_comm]
-    refine sum_congr rfl fun v _ => ?_
-    rw [← card_filter]
-  have hlow : #S * (t + 1) ≤ ∑ i ∈ S, #(A i ∩ F) := by
-    calc #S * (t + 1) = ∑ _i ∈ S, (t + 1) := by rw [sum_const, smul_eq_mul]
-      _ ≤ ∑ i ∈ S, #(A i ∩ F) :=
-        sum_le_sum fun i hi => Nat.succ_le_of_lt (mem_activeSets_iff.1 hi)
-  have hupp : ∑ v ∈ F, #(S.filter fun i => v ∈ A i) ≤ #F * t := by
-    calc ∑ v ∈ F, #(S.filter fun i => v ∈ A i)
-        ≤ ∑ v ∈ F, #{i : ι | v ∈ A i} :=
-          sum_le_sum fun v _ => card_le_card (filter_subset_filter _ (subset_univ _))
-      _ ≤ ∑ _v ∈ F, t := sum_le_sum fun v _ => hdeg v
-      _ = #F * t := by rw [sum_const, smul_eq_mul]
+  have hcount : #S * (t + 1) ≤ #F * t := by
+    refine card_mul_le_card_mul (fun i v => v ∈ A i) (fun i hi => ?_) (fun v _ => ?_)
+    · rw [bipartiteAbove, filter_mem_eq_inter, inter_comm]
+      exact Nat.succ_le_of_lt (mem_activeSets_iff.1 hi)
+    · exact (card_le_card (filter_subset_filter _ (subset_univ S))).trans (hdeg v)
   have hpos : 0 < #F := hF.card_pos
   nlinarith
 
@@ -139,11 +129,9 @@ private theorem exists_kernel_step {ι κ 𝕜 : Type*} [Fintype ι] [DecidableE
         simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, Finset.mul_sum]
         refine Finset.sum_congr rfl fun v _ => ?_
         split_ifs <;> ring }
-  have hlt : Module.finrank 𝕜 (S → 𝕜) < Module.finrank 𝕜 (F → 𝕜) := by
-    rw [Module.finrank_pi, Module.finrank_pi, Fintype.card_coe, Fintype.card_coe]
-    exact card_activeSets_lt A hdeg hF
-  obtain ⟨y, hy_ker, hy_ne⟩ :=
-    (Submodule.ne_bot_iff _).1 (LinearMap.ker_ne_bot_of_finrank_lt (f := L) hlt)
+  obtain ⟨y, hy_ne, hy_ker⟩ := LinearMap.exists_ne_zero_map_eq_zero_of_card_lt L (by
+    rw [Fintype.card_coe, Fintype.card_coe]
+    exact card_activeSets_lt A hdeg hF)
   let d : κ → 𝕜 := fun v => if hv : v ∈ F then y ⟨v, hv⟩ else 0
   refine ⟨d, ?_, ?_, ?_⟩
   · intro hd
@@ -154,7 +142,7 @@ private theorem exists_kernel_step {ι κ 𝕜 : Type*} [Fintype ι] [DecidableE
   · intro v hv
     simp [d, hv]
   · intro i hi
-    have hyi : L y ⟨i, hi⟩ = 0 := congrFun (LinearMap.mem_ker.1 hy_ker) ⟨i, hi⟩
+    have hyi : L y ⟨i, hi⟩ = 0 := congrFun hy_ker ⟨i, hi⟩
     have hsum1 : ∑ v ∈ A i, d v = ∑ v ∈ F, if v ∈ A i then d v else 0 := by
       have hsub : ∑ v ∈ A i, d v = ∑ v ∈ A i ∩ F, d v :=
         (sum_subset inter_subset_left fun v _ hv => by
@@ -164,7 +152,7 @@ private theorem exists_kernel_step {ι κ 𝕜 : Type*} [Fintype ι] [DecidableE
     have hsum2 : ∑ v ∈ F, (if v ∈ A i then d v else 0) = L y ⟨i, hi⟩ := by
       rw [← sum_coe_sort F]
       refine sum_congr rfl fun v _ => ?_
-      simp [d, v.2]
+      simp [d, v.property]
     rw [hsum1, hsum2, hyi]
 
 private theorem beckFiala_rounding_aux {ι κ 𝕜 : Type*} [Fintype ι] [DecidableEq κ]
@@ -346,9 +334,7 @@ theorem beckFiala {ι κ : Type*} [Fintype ι] [DecidableEq κ]
     · have hsum_q :
           ((∑ v ∈ A i, (2 * χ₀ v - 1) : ℤ) : ℚ) =
             2 * ∑ v ∈ A i, ((χ₀ v : ℚ) - 1 / 2) := by
-        push_cast
-        rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun v _ => by ring
+        sum_ring [Int.cast_sum, Int.cast_sub, Int.cast_mul, Int.cast_ofNat, Int.cast_one]
       have habs_q : |((∑ v ∈ A i, (2 * χ₀ v - 1) : ℤ) : ℚ)| < (2 * t : ℚ) := by
         rw [hsum_q, abs_mul, abs_of_pos (by norm_num : (0 : ℚ) < 2)]
         have hi := hbound i

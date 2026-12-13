@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -11,15 +11,16 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.AffineSource
 public import CslibFrontier.Probability.Extractor.TwoSource
 public import CslibFrontier.Probability.SmallBias
+import CslibFrontier.Probability.StatisticalDistance.BoolBias
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Probability.MinEntropy.ChainRule
 import CslibFrontier.Probability.MinEntropy.Flat
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -46,8 +47,9 @@ frontier circuit bounds (#7793):
    Instantiating this with the explicit inner-product bent function `splitDotProduct n` yields an
    unconditional `(k₁, k₂, 2 ^ ((n + n % 2 - k₁ - k₂) / 2) / 2)` sumset extractor for every length
    `n` (`isSumsetExtractor_splitDotProduct`), extracting whenever `k₁ + k₂ > n + n % 2` (so
-   `k₁ + k₂ > n` for every even `n`). On even length `n = 2 * r`, this threshold is exact:
-   `splitDotProduct (2 * r)` fails to extract at `k₁ = k₂ = r`
+   `k₁ + k₂ > n` for every even `n`), hence is an affine disperser for dimension `m + 1` on even
+   length `2 * m` (`isAffineDisperser_splitDotProduct_even`). On even length `n = 2 * r`, this
+   threshold is exact: `splitDotProduct (2 * r)` fails to extract at `k₁ = k₂ = r`
    (`not_isSumsetExtractor_splitDotProduct_half`).
 
 This module does **not** formalize [Li2023], ECCC TR23-023 revision 1, Theorem 7.13 (which achieves
@@ -73,8 +75,10 @@ logarithmic min-entropy `c(ε) log n`); that explicit low-entropy construction r
   extraction bound.
 * `Cslib.AffineDisperser.Li.abs_fourierCoeff_splitDotProduct_le`,
   `Cslib.AffineDisperser.Li.isSumsetExtractor_splitDotProduct`,
-  `Cslib.AffineDisperser.Li.not_isSumsetExtractor_splitDotProduct_half`: unconditional explicit
-  high-entropy sumset extractor and exactness of its `k₁ + k₂ > n` threshold.
+  `Cslib.AffineDisperser.Li.not_isSumsetExtractor_splitDotProduct_half`,
+  `Cslib.AffineDisperser.Li.isAffineDisperser_splitDotProduct_even`: unconditional explicit
+  high-entropy sumset extractor, exactness of its `k₁ + k₂ > n` threshold, and its `(2 * m, m + 1)`
+  affine-disperser corollary.
 
 ## References
 
@@ -189,23 +193,23 @@ theorem isSumsetExtractor_iff_flat :
     obtain ⟨mixA, rfl⟩ := exists_eq_bind_uniformOfFinset_of_le_minEntropy A hA
     obtain ⟨mixB, rfl⟩ := exists_eq_bind_uniformOfFinset_of_le_minEntropy B hB
     have hrew :
-        (((mixA.bind fun S₁ => PMF.uniformOfFinset S₁.1
-            (card_ne_zero.mp (S₁.2.trans_ne (pow_ne_zero k₁ two_ne_zero)))).bind
-          fun a => (mixB.bind fun S₂ => PMF.uniformOfFinset S₂.1
-            (card_ne_zero.mp (S₂.2.trans_ne (pow_ne_zero k₂ two_ne_zero)))).map
+        (((mixA.bind fun S₁ => PMF.uniformOfFinset S₁.val
+            (card_ne_zero.mp (S₁.property.trans_ne (pow_ne_zero k₁ two_ne_zero)))).bind
+          fun a => (mixB.bind fun S₂ => PMF.uniformOfFinset S₂.val
+            (card_ne_zero.mp (S₂.property.trans_ne (pow_ne_zero k₂ two_ne_zero)))).map
             fun b => a + b).map ext) =
         mixA.bind fun S₁ => mixB.bind fun S₂ =>
-          ((PMF.uniformOfFinset S₁.1
-              (card_ne_zero.mp (S₁.2.trans_ne (pow_ne_zero k₁ two_ne_zero)))).bind
-            fun a => (PMF.uniformOfFinset S₂.1
-              (card_ne_zero.mp (S₂.2.trans_ne (pow_ne_zero k₂ two_ne_zero)))).map
+          ((PMF.uniformOfFinset S₁.val
+              (card_ne_zero.mp (S₁.property.trans_ne (pow_ne_zero k₁ two_ne_zero)))).bind
+            fun a => (PMF.uniformOfFinset S₂.val
+              (card_ne_zero.mp (S₂.property.trans_ne (pow_ne_zero k₂ two_ne_zero)))).map
               fun b => a + b).map ext := by
       simp only [PMF.bind_bind, PMF.map_bind]
       refine congrArg (mixA.bind ·) (funext fun S₁ => ?_)
       rw [PMF.bind_comm]
     rw [hrew]
     refine dist_bind_left_le_of_le mixA _ _ fun S₁ _ =>
-      dist_bind_left_le_of_le mixB _ _ fun S₂ _ => hflat S₁.1 S₂.1 S₁.2 S₂.2
+      dist_bind_left_le_of_le mixB _ _ fun S₂ _ => hflat S₁.val S₂.val S₁.property S₂.property
 
 /-- Adding an independent source on `BitString n` never decreases min-entropy. -/
 theorem max_le_minEntropy_sumset (A B : PMF (BitString n)) :
@@ -254,16 +258,7 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 independent distributions equals the product of their biases. -/
 theorem bias_sumset (A B : PMF (ι → Bool)) (S : Finset ι) :
     bias (A.bind fun a => B.map fun b => a + b) S = bias A S * bias B S := by
-  rw [bias, sum_bind_mul]
-  simp only [sum_map_mul, chi_add]
-  calc ∑ a, (A a).toReal * ∑ b, (B b).toReal * (chi ℝ S a * chi ℝ S b)
-      = ∑ a, (A a).toReal * (chi ℝ S a * ∑ b, (B b).toReal * chi ℝ S b) :=
-        Finset.sum_congr rfl fun a _ => congrArg ((A a).toReal * ·) (by
-          rw [Finset.mul_sum]
-          exact Finset.sum_congr rfl fun b _ => by ring)
-    _ = (∑ a, (A a).toReal * chi ℝ S a) * ∑ b, (B b).toReal * chi ℝ S b := by
-        rw [Finset.sum_mul]
-        exact Finset.sum_congr rfl fun a _ => by ring
+  sum_ring [bias, sum_bind_mul, sum_map_mul, chi_add]
 
 /-- **Fourier-spectrum bound for sumset extraction**: if every Fourier coefficient of
 `fun x => signVal (f x)` has magnitude at most `β`, then for independent sources `A, B` of
@@ -283,9 +278,7 @@ theorem dist_map_sumset_bool_le_of_fourierCoeff_le (f : (ι → Bool) → Bool) 
         = ∑ x, (P x).toReal * ∑ S, fourierCoeff (fun y => signVal (f y)) S * chi ℝ S x :=
           Finset.sum_congr rfl fun x _ => by rw [sum_fourierCoeff_mul_chi]
       _ = ∑ S, fourierCoeff (fun y => signVal (f y)) S * ∑ x, (P x).toReal * chi ℝ S x := by
-          simp_rw [Finset.mul_sum]
-          rw [Finset.sum_comm]
-          exact Finset.sum_congr rfl fun S _ => Finset.sum_congr rfl fun x _ => by ring
+          sum_ring
       _ = ∑ S, fourierCoeff (fun y => signVal (f y)) S * (bias A S * bias B S) :=
           Finset.sum_congr rfl fun S _ => by rw [← bias, bias_sumset]
   rw [hexp]
@@ -331,37 +324,37 @@ section SplitDotProduct
 inner product `∑ i : Fin r, x i * x (r + i)` of the two halves; on odd length `n = 2 * r + 1`, the
 same inner product XORed with the final bit `x (2 * r)`. -/
 @[expose] def splitDotProduct (n : ℕ) (x : BitString n) : Bool :=
-  (∑ i : Fin (n / 2), x ⟨i.1, by omega⟩ * x ⟨n / 2 + i.1, by omega⟩) +
+  (∑ i : Fin (n / 2), x ⟨i.val, by omega⟩ * x ⟨n / 2 + i.val, by omega⟩) +
     if h : n % 2 = 1 then x ⟨2 * (n / 2), by omega⟩ else false
 
 /-- Split `Fin n` into `Fin (n / 2) ⊕ Fin (n / 2) ⊕ Fin (n % 2)`. -/
 private def splitFinEquiv (n : ℕ) :
     Fin n ≃ (Fin (n / 2) ⊕ Fin (n / 2)) ⊕ Fin (n % 2) where
   toFun i :=
-    if h1 : i.1 < n / 2 then Sum.inl (Sum.inl ⟨i.1, h1⟩)
-    else if h2 : i.1 < 2 * (n / 2) then Sum.inl (Sum.inr ⟨i.1 - n / 2, by omega⟩)
-    else Sum.inr ⟨i.1 - 2 * (n / 2), by omega⟩
+    if h1 : i.val < n / 2 then Sum.inl (Sum.inl ⟨i.val, h1⟩)
+    else if h2 : i.val < 2 * (n / 2) then Sum.inl (Sum.inr ⟨i.val - n / 2, by omega⟩)
+    else Sum.inr ⟨i.val - 2 * (n / 2), by omega⟩
   invFun
-    | Sum.inl (Sum.inl j) => ⟨j.1, by omega⟩
-    | Sum.inl (Sum.inr j) => ⟨n / 2 + j.1, by omega⟩
-    | Sum.inr k => ⟨2 * (n / 2) + k.1, by omega⟩
+    | Sum.inl (Sum.inl j) => ⟨j.val, by omega⟩
+    | Sum.inl (Sum.inr j) => ⟨n / 2 + j.val, by omega⟩
+    | Sum.inr k => ⟨2 * (n / 2) + k.val, by omega⟩
   left_inv i := by
-    by_cases h1 : i.1 < n / 2
+    by_cases h1 : i.val < n / 2
     · simp only [h1, ↓reduceDIte]
-    · by_cases h2 : i.1 < 2 * (n / 2)
+    · by_cases h2 : i.val < 2 * (n / 2)
       · simp only [h1, h2, ↓reduceDIte]
         ext; dsimp only; omega
       · simp only [h1, h2, ↓reduceDIte]
         ext; dsimp only; omega
   right_inv x := by
     rcases x with (j | j) | k
-    · simp [j.2]
-    · have h1 : ¬ n / 2 + j.1 < n / 2 := by omega
-      have h2 : n / 2 + j.1 < 2 * (n / 2) := by have := j.2; omega
+    · simp [j.isLt]
+    · have h1 : ¬ n / 2 + j.val < n / 2 := by omega
+      have h2 : n / 2 + j.val < 2 * (n / 2) := by have := j.isLt; omega
       simp only [h1, h2, ↓reduceDIte]
       congr 2; ext; dsimp only; omega
-    · have h1 : ¬ 2 * (n / 2) + k.1 < n / 2 := by omega
-      have h2 : ¬ 2 * (n / 2) + k.1 < 2 * (n / 2) := by omega
+    · have h1 : ¬ 2 * (n / 2) + k.val < n / 2 := by omega
+      have h2 : ¬ 2 * (n / 2) + k.val < 2 * (n / 2) := by omega
       simp only [h1, h2, ↓reduceDIte]
       congr 1; ext; dsimp only; omega
 
@@ -374,23 +367,23 @@ private def splitBitEquiv (n : ℕ) :
 
 private theorem splitBitEquiv_symm_left (n : ℕ)
     (a b : BitString (n / 2)) (c : BitString (n % 2)) (i : Fin (n / 2)) :
-    (splitBitEquiv n).symm ((a, b), c) ⟨i.1, by omega⟩ = a i := by
-  have heq : (⟨i.1, by omega⟩ : Fin n) = (splitFinEquiv n).symm (Sum.inl (Sum.inl i)) := rfl
+    (splitBitEquiv n).symm ((a, b), c) ⟨i.val, by omega⟩ = a i := by
+  have heq : (⟨i.val, by omega⟩ : Fin n) = (splitFinEquiv n).symm (Sum.inl (Sum.inl i)) := rfl
   rw [heq]
   simp [splitBitEquiv]
 
 private theorem splitBitEquiv_symm_right (n : ℕ)
     (a b : BitString (n / 2)) (c : BitString (n % 2)) (i : Fin (n / 2)) :
-    (splitBitEquiv n).symm ((a, b), c) ⟨n / 2 + i.1, by omega⟩ = b i := by
+    (splitBitEquiv n).symm ((a, b), c) ⟨n / 2 + i.val, by omega⟩ = b i := by
   have heq :
-      (⟨n / 2 + i.1, by omega⟩ : Fin n) = (splitFinEquiv n).symm (Sum.inl (Sum.inr i)) := rfl
+      (⟨n / 2 + i.val, by omega⟩ : Fin n) = (splitFinEquiv n).symm (Sum.inl (Sum.inr i)) := rfl
   rw [heq]
   simp [splitBitEquiv]
 
 private theorem splitBitEquiv_symm_rem (n : ℕ)
     (a b : BitString (n / 2)) (c : BitString (n % 2)) (k : Fin (n % 2)) :
-    (splitBitEquiv n).symm ((a, b), c) ⟨2 * (n / 2) + k.1, by omega⟩ = c k := by
-  have heq : (⟨2 * (n / 2) + k.1, by omega⟩ : Fin n) = (splitFinEquiv n).symm (Sum.inr k) := rfl
+    (splitBitEquiv n).symm ((a, b), c) ⟨2 * (n / 2) + k.val, by omega⟩ = c k := by
+  have heq : (⟨2 * (n / 2) + k.val, by omega⟩ : Fin n) = (splitFinEquiv n).symm (Sum.inr k) := rfl
   rw [heq]
   simp [splitBitEquiv]
 
@@ -452,11 +445,11 @@ private theorem abs_sum_signVal_dotProduct_mul_chi (r : ℕ) (S₁ S₂ : Finset
 bent function). -/
 theorem abs_fourierCoeff_splitDotProduct_le (n : ℕ) (S : Finset (Fin n)) :
     |fourierCoeff (fun x => signVal (splitDotProduct n x)) S| ≤ (2⁻¹ : ℝ) ^ (n / 2) := by
-  let S₁ : Finset (Fin (n / 2)) := Finset.univ.filter fun j => (⟨j.1, by omega⟩ : Fin n) ∈ S
+  let S₁ : Finset (Fin (n / 2)) := Finset.univ.filter fun j => (⟨j.val, by omega⟩ : Fin n) ∈ S
   let S₂ : Finset (Fin (n / 2)) :=
-    Finset.univ.filter fun j => (⟨n / 2 + j.1, by omega⟩ : Fin n) ∈ S
+    Finset.univ.filter fun j => (⟨n / 2 + j.val, by omega⟩ : Fin n) ∈ S
   let S₃ : Finset (Fin (n % 2)) :=
-    Finset.univ.filter fun k => (⟨2 * (n / 2) + k.1, by omega⟩ : Fin n) ∈ S
+    Finset.univ.filter fun k => (⟨2 * (n / 2) + k.val, by omega⟩ : Fin n) ∈ S
   have hchi (a b : BitString (n / 2)) (c : BitString (n % 2)) :
       chi ℝ S ((splitBitEquiv n).symm ((a, b), c)) =
         (chi ℝ S₁ a * chi ℝ S₂ b) * chi ℝ S₃ c := by
@@ -501,12 +494,8 @@ theorem abs_fourierCoeff_splitDotProduct_le (n : ℕ) (S : Finset (Fin n)) :
         signVal (p.1 ⬝ᵥ p.2) * (chi ℝ S₁ p.1 * chi ℝ S₂ p.2)) *
       (∑ c : BitString (n % 2),
         signVal (if h : n % 2 = 1 then c ⟨0, by omega⟩ else false) * chi ℝ S₃ c) := by
-    rw [Finset.sum_mul]
-    refine Finset.sum_congr rfl fun p _ => ?_
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun c _ => ?_
-    rw [splitDotProduct_splitBitEquiv_symm, hchi, Bool.add_eq_xor, signVal_xor]
-    ring
+    simp only [Fintype.sum_prod_type]
+    sum_ring [splitDotProduct_splitBitEquiv_symm, hchi, Bool.add_eq_xor, signVal_xor]
   rw [hfactor, abs_div, abs_mul, abs_sum_signVal_dotProduct_mul_chi,
     abs_of_nonneg (by positivity : (0 : ℝ) ≤ 2 ^ n)]
   have htail : |∑ c : BitString (n % 2),
@@ -551,10 +540,7 @@ theorem isSumsetExtractor_splitDotProduct (n k₁ k₂ : ℕ) :
   rw [inv_pow, ← Real.rpow_natCast (2 : ℝ) (n / 2), ← Real.rpow_neg zero_le_two,
     ← Real.rpow_add two_pos]
   congr 1
-  have hdiv : (n : ℝ) = 2 * (n / 2 : ℕ) + (n % 2 : ℕ) := by
-    exact_mod_cast (Nat.div_add_mod n 2).symm
-  push_cast
-  linarith
+  cast_linarith [(Nat.div_add_mod n 2).symm]
 
 /-- **Exactness of the `k₁ + k₂ > n` threshold for `splitDotProduct`**: on even length `2 * r`,
 two independent copies of the uniform distribution on strings supported on the first `r` bits each
@@ -565,10 +551,10 @@ theorem not_isSumsetExtractor_splitDotProduct_half (r : ℕ) {ε : ℝ} (hε : �
       r r ε := by
   intro hext
   let pad : BitString r → BitString (2 * r) := fun u i =>
-    if h : i.1 < r then u ⟨i.1, h⟩ else false
+    if h : i.val < r then u ⟨i.val, h⟩ else false
   have hpad_inj : Function.Injective pad := fun u₁ u₂ h => funext fun j => by
-    have := congrFun h ⟨j.1, by omega⟩
-    simpa only [pad, j.2, ↓reduceDIte] using this
+    have := congrFun h ⟨j.val, by omega⟩
+    simpa only [pad, j.isLt, ↓reduceDIte] using this
   let A : PMF (BitString (2 * r)) := (PMF.uniformOfFintype (BitString r)).map pad
   have hminA : (r : ℝ) ≤ minEntropy A := le_minEntropy_map_of_injOn _ hpad_inj.injOn
     (minEntropy_uniformOfFintype.trans (BitString.logb_card r)).ge
@@ -577,7 +563,7 @@ theorem not_isSumsetExtractor_splitDotProduct_half (r : ℕ) {ε : ℝ} (hε : �
     have hmod : ¬ (2 * r) % 2 = 1 := by omega
     rw [dite_eq_right hmod, ← Bool.zero_eq_false, add_zero]
     refine Finset.sum_eq_zero fun i _ => ?_
-    have hge : ¬ (2 * r) / 2 + i.1 < r := by omega
+    have hge : ¬ (2 * r) / 2 + i.val < r := by omega
     simp only [Pi.add_apply, pad, dite_eq_right hge, ← Bool.zero_eq_false, add_zero, mul_zero]
   have hconst : ((A.bind fun a => A.map fun b => a + b).map
       fun x : BitString (2 * r) => fun _ : Fin 1 => splitDotProduct (2 * r) x) =
@@ -602,6 +588,22 @@ theorem not_isSumsetExtractor_splitDotProduct_half (r : ℕ) {ε : ℝ} (hε : �
   rw [hfalse] at h1
   norm_num at h1
   linarith
+
+/-- `splitDotProduct (2 * m)` is an affine disperser for dimension `m + 1`. -/
+theorem isAffineDisperser_splitDotProduct_even (m : ℕ) :
+    IsAffineDisperser (splitDotProduct (2 * m)) (m + 1) := by
+  have hε :
+      (2 : ℝ) ^ (((2 * m + (2 * m) % 2 : ℕ) - ((m + 1 : ℕ) : ℝ) - ((m + 1 : ℕ) : ℝ)) / 2) / 2 <
+        1 / 2 := by
+    have hexp :
+        (((2 * m + (2 * m) % 2 : ℕ) - ((m + 1 : ℕ) : ℝ) - ((m + 1 : ℕ) : ℝ)) / 2) = (-1 : ℝ) := by
+      rw [Nat.mul_mod_right, add_zero]
+      push_cast
+      ring
+    rw [hexp, Real.rpow_neg_one]
+    norm_num
+  exact isAffineDisperser_of_isSumsetExtractor one_pos hε le_rfl le_rfl
+    (isSumsetExtractor_splitDotProduct (2 * m) (m + 1) (m + 1))
 
 end SplitDotProduct
 

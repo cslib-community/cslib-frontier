@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Nat.Bits
 public import Batteries.Data.Nat.Basic
 public import Mathlib.Algebra.BigOperators.Ring.Finset
+import CslibFrontier.Foundations.Data.Nat.Radix
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -76,9 +77,11 @@ def readPackedBit {B : ℕ} (h : ℕ) (w : Fin B → ℕ) (a : ℕ) : Bool :=
   decide (∃ r : Fin B, ∃ b : Fin h, r.val * h + b.val = a ∧ (w r).testBit b.val = true)
 
 /-- An in-range packed bit is the corresponding bit of its containing word. -/
-theorem readPackedBit_eq_word {B h a : ℕ} (hh : 0 < h) (w : Fin B → ℕ) (ha : a < B * h) :
+theorem readPackedBit_eq_word {B h a : ℕ} (w : Fin B → ℕ) (ha : a < B * h) :
     readPackedBit h w a =
-      (w ⟨a / h, (Nat.div_lt_iff_lt_mul hh).mpr ha⟩).testBit (a % h) := by
+      (w ⟨a / h, (Nat.div_lt_iff_lt_mul
+        (Nat.pos_of_mul_pos_left (Nat.zero_lt_of_lt ha))).mpr ha⟩).testBit (a % h) := by
+  have hh : 0 < h := Nat.pos_of_mul_pos_left (Nat.zero_lt_of_lt ha)
   apply Bool.eq_iff_iff.mpr
   simp only [readPackedBit, decide_eq_true_eq]
   refine ⟨?_, fun hbit => ⟨⟨a / h, (Nat.div_lt_iff_lt_mul hh).mpr ha⟩, ⟨a % h, Nat.mod_lt _ hh⟩,
@@ -108,7 +111,7 @@ theorem readPackedBit_eq_readPackedBitImpl : @readPackedBit = @readPackedBitImpl
   unfold readPackedBitImpl
   dsimp only
   split_ifs with hh hr
-  · exact readPackedBit_eq_word hh w ((Nat.div_lt_iff_lt_mul hh).mp hr)
+  · exact readPackedBit_eq_word w ((Nat.div_lt_iff_lt_mul hh).mp hr)
   · simp only [readPackedBit, decide_eq_false_iff_not, not_exists, not_and]
     intro r b heq _
     have hdiv : a / h = r.val := by
@@ -164,30 +167,32 @@ theorem readPackedField_packWords (f : ℕ → Bool) {h B a s z : ℕ}
       (Nat.pow_le_pow_right (by decide) (show s ≤ b by lia)))).symm
 
 /-- Consecutive fixed-width fields can be packed and decoded without overlap. -/
-theorem readPackedField_fields (v : ℕ → ℕ) {h B q s : ℕ} (hs : 0 < s)
+theorem readPackedField_fields (v : ℕ → ℕ) {h B q s : ℕ}
     (ha : q * s + s ≤ B * h) (hv : v q < 2 ^ s) :
     readPackedField h (packWords (fun a => (v (a / s)).testBit (a % s)) h B)
       (q * s) s = v q := by
   apply readPackedField_packWords _ ha hv
   intro b hb
+  have hs : 0 < s := Nat.zero_lt_of_lt hb
   rw [Nat.mul_comm q s, Nat.mul_add_div hs, Nat.div_eq_of_lt hb, Nat.add_zero,
     Nat.mul_add_mod_self_left, Nat.mod_eq_of_lt hb]
 
 /-- Splitting bounded words into consecutive fields and repacking those fields recovers every
 word, including when a field crosses a word boundary. -/
-theorem packWords_readPackedField {h B s : ℕ} (hh : 0 < h) (hs : 0 < s)
+theorem packWords_readPackedField {h B s : ℕ} (hs : 0 < s)
     (w : Fin B → ℕ) (hw : ∀ r, w r < 2 ^ h) :
     packWords
         (fun a => (readPackedField h w (a / s * s) s).testBit (a % s)) h B = w := by
   funext r
   refine Nat.eq_of_testBit_eq fun b => ?_
   by_cases hb : b < h
-  · have ha : r.val * h + b < B * h := (Nat.add_lt_add_left hb _).trans_le
+  · have hh : 0 < h := Nat.zero_lt_of_lt hb
+    have ha : r.val * h + b < B * h := (Nat.add_lt_add_left hb _).trans_le
       (Nat.succ_mul r.val h ▸ Nat.mul_le_mul_right h r.isLt)
     have haddress : (r.val * h + b) / s * s + (r.val * h + b) % s = r.val * h + b := by
       simpa only [Nat.mul_comm] using Nat.div_add_mod (r.val * h + b) s
     rw [packWords, Nat.testBit_ofBits_lt _ _ hb, readPackedField,
-      Nat.testBit_ofBits_lt _ _ (Nat.mod_lt _ hs), haddress, readPackedBit_eq_word hh w ha]
+      Nat.testBit_ofBits_lt _ _ (Nat.mod_lt _ hs), haddress, readPackedBit_eq_word w ha]
     have hdiv : (r.val * h + b) / h = r.val := by
       rw [Nat.mul_comm, Nat.mul_add_div hh, Nat.div_eq_of_lt hb, Nat.add_zero]
     have hmod : (r.val * h + b) % h = b := by
@@ -201,34 +206,21 @@ theorem packWords_readPackedField {h B s : ℕ} (hh : 0 < h) (hs : 0 < s)
 def packRadix (base n : ℕ) (f : ℕ → ℕ) : ℕ :=
   ∑ i ∈ Finset.range n, f i * base ^ i
 
-private theorem packRadix_succ (base n : ℕ) (f : ℕ → ℕ) :
-    packRadix base (n + 1) f = f 0 + base * packRadix base n (fun i => f (i + 1)) := by
-  simp only [packRadix, Finset.sum_range_succ', pow_succ, pow_zero, mul_one, Finset.mul_sum]
-  exact (add_comm _ _).trans (congrArg (f 0 + ·) (Finset.sum_congr rfl fun _ _ => by ring))
-
 /-- Bounded fields fit the total radix capacity, including the empty tuple. -/
 theorem packRadix_lt {base n : ℕ} (f : ℕ → ℕ)
     (hf : ∀ i < n, f i < base) : packRadix base n f < base ^ n := by
-  induction n with
-  | zero => simp [packRadix]
-  | succ n ih =>
-    rw [packRadix, Finset.sum_range_succ, ← packRadix, pow_succ]
-    nlinarith [ih fun i hi => hf i (by omega), hf n (Nat.lt_succ_self n)]
+  have h := (finFunctionFinEquiv (fun i : Fin n => (⟨f i, hf i i.isLt⟩ : Fin base))).isLt
+  rw [finFunctionFinEquiv_apply] at h
+  rw [packRadix, ← Fin.sum_univ_eq_sum_range (fun i => f i * base ^ i)]
+  exact h
 
 /-- Reading a radix field recovers its entire value, with no contributions from other fields. -/
-theorem packRadix_field {base n i : ℕ} (hb : 0 < base) (f : ℕ → ℕ)
+theorem packRadix_field {base n i : ℕ} (f : ℕ → ℕ)
     (hf : ∀ j < n, f j < base) (hi : i < n) :
     packRadix base n f / base ^ i % base = f i := by
-  induction n generalizing i f with
-  | zero => omega
-  | succ n ih =>
-    rw [packRadix_succ]
-    have h0 := hf 0 (by omega)
-    cases i with
-    | zero => simp [Nat.add_mod, Nat.mod_eq_of_lt h0]
-    | succ i =>
-      rw [pow_succ, Nat.mul_comm (base ^ i) base, ← Nat.div_div_eq_div_mul,
-        Nat.add_mul_div_left _ _ hb, Nat.div_eq_of_lt h0, zero_add]
-      exact ih _ (fun j hj => hf (j + 1) (by omega)) (by omega)
+  have h := Cslib.Radix.digit_ofDigits (List.ofFn fun j : Fin n => f j)
+    (by simpa using fun j : Fin n => hf j j.isLt) i (by simpa using hi)
+  simpa only [Cslib.Radix.digit_eq_div_pow_mod, Nat.ofDigits_ofFn_eq_sum,
+    Fin.sum_univ_eq_sum_range (fun j => f j * base ^ j), List.getElem_ofFn, packRadix] using h
 
 end Cslib.BitString

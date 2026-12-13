@@ -13,7 +13,6 @@ public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Data.Finset.Sort
 public import Mathlib.Data.Fintype.Prod
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Tactic.Ring
 
 /-!
 # Internal horizontal-section column-pairing combinatorics
@@ -24,13 +23,15 @@ Internal partition of row-section active columns into consecutive pairs and odd 
 
 ## Main definitions
 
-* `Cslib.Circuits.blockIndices`, `activeRows`, `pairedCols`, `oddCols`, `sectionPeers`:
-  horizontal-section blocks and column-pairing partition.
+* `Cslib.Circuits.SectionPeer`, `sectionPeerFinset`, `blockIndices`, `activeRows`, `pairedCols`,
+  `oddCols`, `sectionPeers`: horizontal-section blocks, section-peer triples, and column-pairing
+  partition.
 
 ## Main results
 
 * `Cslib.Circuits.sum_filter_hasCol_eq`, `two_mul_sum_card_pairedCols_le`,
-  `sum_card_oddCols_le`: monoid partition identity and double-counting bounds.
+  `sum_card_pairedCols_sub_one_le_div`, `sum_card_oddCols_le`: monoid partition identity and
+  double-counting bounds.
 -/
 
 public section
@@ -47,73 +48,91 @@ theorem div_lt_ceilDiv {j m p : ℕ} (hj : j < m) (hp : 0 < p) :
 
 /-- Block `q` of width `width` in `Fin k`. -/
 @[expose] def blockIndices (k width q : ℕ) : Finset (Fin k) :=
-  univ.filter fun j : Fin k => j.1 / width = q
+  univ.filter fun j : Fin k => j.val / width = q
 
 theorem sum_card_blockIndices (k width : ℕ) (hw : 0 < width) :
     ∑ q ∈ range (k ⌈/⌉ width), #(blockIndices k width q) = k := by
   simpa only [blockIndices, card_univ, Fintype.card_fin] using
     (card_eq_sum_card_fiberwise (s := univ) (t := range (k ⌈/⌉ width))
-      (f := fun j : Fin k => j.1 / width) fun j _ =>
+      (f := fun j : Fin k => j.val / width) fun j _ =>
         mem_range.mpr (div_lt_ceilDiv j.isLt hw)).symm
 
 theorem card_blockIndices_le (k width q : ℕ) (hw : 0 < width) :
     #(blockIndices k width q) ≤ width := by
-  have hinj : Set.InjOn (fun j : Fin k => (⟨j.1 % width, Nat.mod_lt _ hw⟩ : Fin width))
+  have hinj : Set.InjOn (fun j : Fin k => (⟨j.val % width, Nat.mod_lt _ hw⟩ : Fin width))
       (blockIndices k width q) := by
     intro j₁ hj₁ j₂ hj₂ heq
-    have hq₁ : j₁.1 / width = q := (mem_filter.mp hj₁).2
-    have hq₂ : j₂.1 / width = q := (mem_filter.mp hj₂).2
-    have hm : j₁.1 % width = j₂.1 % width := congrArg Fin.val heq
+    have hq₁ : j₁.val / width = q := (mem_filter.mp hj₁).2
+    have hq₂ : j₂.val / width = q := (mem_filter.mp hj₂).2
+    have hm : j₁.val % width = j₂.val % width := congrArg Fin.val heq
     apply Fin.ext
-    rw [← Nat.div_add_mod j₁.1 width, ← Nat.div_add_mod j₂.1 width, hq₁, hq₂, hm]
+    rw [← Nat.div_add_mod j₁.val width, ← Nat.div_add_mod j₂.val width, hq₁, hq₂, hm]
   exact (card_le_card_of_injOn _ (fun _ _ => mem_univ _) hinj).trans_eq (by simp)
 
 
 section SectionPairing
 
-/-- Horizontal section index and peer row pair `(u, (r₁, r₂))`. -/
-abbrev SectionPeer (m : ℕ) := ℕ × (Fin m × Fin m)
+/-- Horizontal section index and peer row pair `(sec, row₁, row₂)`. -/
+@[ext]
+structure SectionPeer (m : ℕ) where
+  /-- Horizontal section index `u`. -/
+  sec : ℕ
+  /-- First row index `r₁`. -/
+  row₁ : Fin m
+  /-- Second row index `r₂`. -/
+  row₂ : Fin m
 
-/-- Horizontal section index `u` of a section-peer tuple. -/
-abbrev SectionPeer.sec {m : ℕ} (up : SectionPeer m) : ℕ := up.1
+instance {m : ℕ} : DecidableEq (SectionPeer m) :=
+  fun a b =>
+    decidable_of_iff (a.sec = b.sec ∧ a.row₁ = b.row₁ ∧ a.row₂ = b.row₂)
+      ⟨fun ⟨h₁, h₂, h₃⟩ => SectionPeer.ext h₁ h₂ h₃, fun h => h ▸ ⟨rfl, rfl, rfl⟩⟩
 
-/-- First row index `r₁` of a section-peer tuple. -/
-abbrev SectionPeer.row₁ {m : ℕ} (up : SectionPeer m) : Fin m := up.2.1
+/-- All candidate section-peer triples `(sec, row₁, row₂)` across the `m ⌈/⌉ p` horizontal
+sections of height `p`. -/
+@[expose] def sectionPeerFinset (m p : ℕ) : Finset (SectionPeer m) :=
+  (range (m ⌈/⌉ p)).biUnion fun u =>
+    (univ : Finset (Fin m × Fin m)).map
+      ⟨fun pair => ⟨u, pair.1, pair.2⟩,
+        fun _ _ h => Prod.ext (congrArg SectionPeer.row₁ h) (congrArg SectionPeer.row₂ h)⟩
 
-/-- Second row index `r₂` of a section-peer tuple. -/
-abbrev SectionPeer.row₂ {m : ℕ} (up : SectionPeer m) : Fin m := up.2.2
+/-- A section-peer triple lies in `sectionPeerFinset m p` iff its section index is below
+`m ⌈/⌉ p`. -/
+theorem mem_sectionPeerFinset {m p : ℕ} {up : SectionPeer m} :
+    up ∈ sectionPeerFinset m p ↔ up.sec < m ⌈/⌉ p := by
+  simp only [sectionPeerFinset, mem_biUnion, mem_range, mem_map, mem_univ, true_and]
+  exact ⟨fun ⟨_, hu, _, h⟩ => h ▸ hu, fun hu => ⟨up.sec, hu, (up.row₁, up.row₂), rfl⟩⟩
 
 variable {Col : Type*} [Fintype Col] {m : ℕ}
 
 /-- Rows in horizontal section `u` that have `true` in column `c`. -/
 @[expose] def activeRows (hasCol : Fin m → Col → Bool) (p u : ℕ) (c : Col) : Finset (Fin m) :=
-  univ.filter fun r : Fin m => r.1 / p = u ∧ hasCol r c = true
+  univ.filter fun r : Fin m => r.val / p = u ∧ hasCol r c = true
 
 /-- Columns in which rows `r₁ < r₂` of section `u` form one of the consecutive pairs of `1`s. -/
 @[expose] def pairedCols (hasCol : Fin m → Col → Bool) (p u : ℕ) (r₁ r₂ : Fin m) : Finset Col :=
   univ.filter fun c : Col =>
     ∃ t : Fin (#(activeRows hasCol p u c) / 2),
       (activeRows hasCol p u c).orderEmbOfFin rfl
-        ⟨2 * t.1, by have := t.isLt; omega⟩ = r₁ ∧
+        ⟨2 * t.val, by have := t.isLt; omega⟩ = r₁ ∧
       (activeRows hasCol p u c).orderEmbOfFin rfl
-        ⟨2 * t.1 + 1, by have := t.isLt; omega⟩ = r₂
+        ⟨2 * t.val + 1, by have := t.isLt; omega⟩ = r₂
 
 /-- Columns in which row `r` is the unique unpaired leftover `1` in its section `r.1 / p`. -/
 @[expose] def oddCols (hasCol : Fin m → Col → Bool) (p : ℕ) (r : Fin m) : Finset Col :=
   univ.filter fun c : Col =>
-    ∃ h : 2 * (#(activeRows hasCol p (r.1 / p) c) / 2) < #(activeRows hasCol p (r.1 / p) c),
-      (activeRows hasCol p (r.1 / p) c).orderEmbOfFin rfl
-        ⟨2 * (#(activeRows hasCol p (r.1 / p) c) / 2), h⟩ = r
+    ∃ h : 2 * (#(activeRows hasCol p (r.val / p) c) / 2) < #(activeRows hasCol p (r.val / p) c),
+      (activeRows hasCol p (r.val / p) c).orderEmbOfFin rfl
+        ⟨2 * (#(activeRows hasCol p (r.val / p) c) / 2), h⟩ = r
 
 theorem mem_pairedCols_imp {hasCol : Fin m → Col → Bool} {p u : ℕ} {r₁ r₂ : Fin m}
     {c : Col} (hc : c ∈ pairedCols hasCol p u r₁ r₂) :
-    r₁ < r₂ ∧ r₁.1 / p = u ∧ r₂.1 / p = u ∧ hasCol r₁ c = true ∧ hasCol r₂ c = true := by
+    r₁ < r₂ ∧ r₁.val / p = u ∧ r₂.val / p = u ∧ hasCol r₁ c = true ∧ hasCol r₂ c = true := by
   unfold pairedCols at hc
   rw [mem_filter] at hc
   obtain ⟨_, t, hr₁, hr₂⟩ := hc
   let S := activeRows hasCol p u c
-  have ht_lt : t.1 < #S / 2 := t.isLt
-  have hlt : (⟨2 * t.1, by omega⟩ : Fin #S) < ⟨2 * t.1 + 1, by omega⟩ := by simp
+  have ht_lt : t.val < #S / 2 := t.isLt
+  have hlt : (⟨2 * t.val, by omega⟩ : Fin #S) < ⟨2 * t.val + 1, by omega⟩ := by simp
   have hord : r₁ < r₂ := hr₁ ▸ hr₂ ▸ (S.orderEmbOfFin rfl).strictMono hlt
   have hm₁ : r₁ ∈ S := hr₁ ▸ S.orderEmbOfFin_mem rfl _
   have hm₂ : r₂ ∈ S := hr₂ ▸ S.orderEmbOfFin_mem rfl _
@@ -124,24 +143,24 @@ theorem mem_pairedCols_imp {hasCol : Fin m → Col → Bool} {p u : ℕ} {r₁ r
 theorem mem_oddCols_imp {hasCol : Fin m → Col → Bool} {p : ℕ} {r : Fin m} {c : Col}
     (hc : c ∈ oddCols hasCol p r) : hasCol r c = true := by
   obtain ⟨_, h, hr⟩ := mem_filter.mp hc
-  set S := activeRows hasCol p (r.1 / p) c
+  set S := activeRows hasCol p (r.val / p) c
   have hm : S.orderEmbOfFin rfl ⟨2 * (#S / 2), h⟩ ∈ S := S.orderEmbOfFin_mem rfl _
   rw [hr] at hm
   exact (mem_filter.mp hm).2.2
 
 /-- Other rows in the same horizontal section of height `p` as row `r`. -/
 @[expose] def sectionPeers (p : ℕ) (r : Fin m) : Finset (Fin m) :=
-  univ.filter fun r' : Fin m => r'.1 / p = r.1 / p ∧ r' ≠ r
+  univ.filter fun r' : Fin m => r'.val / p = r.val / p ∧ r' ≠ r
 
 theorem card_sectionPeers_le {p : ℕ} (hp : 0 < p) (r : Fin m) :
     #(sectionPeers p r) ≤ p - 1 := by
-  have hpeers_eq : sectionPeers p r = (blockIndices m p (r.1 / p)).erase r := by
+  have hpeers_eq : sectionPeers p r = (blockIndices m p (r.val / p)).erase r := by
     ext r'
     simp only [sectionPeers, blockIndices, mem_filter, mem_univ, true_and, mem_erase]
     tauto
-  have hr_mem : r ∈ blockIndices m p (r.1 / p) := mem_filter.mpr ⟨mem_univ r, rfl⟩
+  have hr_mem : r ∈ blockIndices m p (r.val / p) := mem_filter.mpr ⟨mem_univ r, rfl⟩
   rw [hpeers_eq, card_erase_of_mem hr_mem]
-  exact Nat.sub_le_sub_right (card_blockIndices_le m p (r.1 / p) hp) 1
+  exact Nat.sub_le_sub_right (card_blockIndices_le m p (r.val / p) hp) 1
 
 /-- Every row's active columns partition into its paired columns with peers in the same section and
 its odd-leftover columns. This holds in any additive commutative monoid, without cancellation. -/
@@ -149,20 +168,20 @@ theorem sum_filter_hasCol_eq {G : Type*} [AddCommMonoid G]
     (hasCol : Fin m → Col → Bool) (p : ℕ) (val : Col → G) (r : Fin m) :
     (∑ c with hasCol r c = true, val c) =
       (∑ r' ∈ sectionPeers p r,
-        ∑ c ∈ pairedCols hasCol p (r.1 / p) (min r r') (max r r'), val c) +
+        ∑ c ∈ pairedCols hasCol p (r.val / p) (min r r') (max r r'), val c) +
       ∑ c ∈ oddCols hasCol p r, val c := by
   classical
   let peerSet (r' : Fin m) : Finset Col :=
-    pairedCols hasCol p (r.1 / p) (min r r') (max r r')
+    pairedCols hasCol p (r.val / p) (min r r') (max r r')
   -- `r` is the smaller or the larger row of every pair it belongs to.
   have hr (r' : Fin m) : min r r' = r ∨ max r r' = r :=
     (le_total r r').imp min_eq_left max_eq_left
   -- Rows of the sorted active rows of a column determine their positions.
-  have hpos {c : Col} {i j : ℕ} {hi : i < #(activeRows hasCol p (r.1 / p) c)}
-      {hj : j < #(activeRows hasCol p (r.1 / p) c)}
-      (h : (activeRows hasCol p (r.1 / p) c).orderEmbOfFin rfl ⟨i, hi⟩ =
-        (activeRows hasCol p (r.1 / p) c).orderEmbOfFin rfl ⟨j, hj⟩) : i = j :=
-    congrArg Fin.val (((activeRows hasCol p (r.1 / p) c).orderEmbOfFin rfl).injective h)
+  have hpos {c : Col} {i j : ℕ} {hi : i < #(activeRows hasCol p (r.val / p) c)}
+      {hj : j < #(activeRows hasCol p (r.val / p) c)}
+      (h : (activeRows hasCol p (r.val / p) c).orderEmbOfFin rfl ⟨i, hi⟩ =
+        (activeRows hasCol p (r.val / p) c).orderEmbOfFin rfl ⟨j, hj⟩) : i = j :=
+    congrArg Fin.val (((activeRows hasCol p (r.val / p) c).orderEmbOfFin rfl).injective h)
   have hdisj_peers : (sectionPeers p r : Set (Fin m)).PairwiseDisjoint peerSet := by
     intro r₁ _ r₂ _ hne
     refine Finset.disjoint_left.mpr fun c hc₁ hc₂ => hne ?_
@@ -187,18 +206,18 @@ theorem sum_filter_hasCol_eq {G : Type*} [AddCommMonoid G]
   refine sum_congr (ext fun c => ?_) fun _ _ => rfl
   simp only [mem_filter, mem_univ, true_and, mem_union, mem_biUnion]
   refine ⟨fun hc => ?_, ?_⟩
-  · set S := activeRows hasCol p (r.1 / p) c
+  · set S := activeRows hasCol p (r.val / p) c
     let emb := S.orderEmbOfFin rfl
     obtain ⟨idx, hidx⟩ : r ∈ Set.range emb := by
       rw [range_orderEmbOfFin]
       exact mem_filter.mpr ⟨mem_univ r, rfl, hc⟩
     have := idx.isLt
-    by_cases hlt : idx.1 < 2 * (#S / 2)
+    by_cases hlt : idx.val < 2 * (#S / 2)
     · -- `r` is paired with the other row `emb j` of its consecutive pair of active rows.
-      let j : Fin #S := ⟨4 * (idx.1 / 2) + 1 - idx.1, by omega⟩
-      have hj : idx.1 ≠ j.1 := by dsimp only [j]; omega
-      have h₀ : 2 * (idx.1 / 2) < #S := by omega
-      have h₁ : 2 * (idx.1 / 2) + 1 < #S := by omega
+      let j : Fin #S := ⟨4 * (idx.val / 2) + 1 - idx.val, by omega⟩
+      have hj : idx.val ≠ j.val := by dsimp only [j]; omega
+      have h₀ : 2 * (idx.val / 2) < #S := by omega
+      have h₁ : 2 * (idx.val / 2) + 1 < #S := by omega
       have hmin : emb ⟨_, h₀⟩ = min r (emb j) := by
         rw [← hidx, ← emb.monotone.map_min]
         exact congrArg emb (Fin.ext (by simp only [j, Fin.val_min]; omega))
@@ -208,10 +227,10 @@ theorem sum_filter_hasCol_eq {G : Type*} [AddCommMonoid G]
       exact Or.inl ⟨emb j, mem_filter.mpr ⟨mem_univ _,
         (mem_filter.mp (S.orderEmbOfFin_mem rfl j)).2.1,
         fun h => hj (congrArg Fin.val (emb.injective (hidx.trans h.symm)))⟩,
-        mem_filter.mpr ⟨mem_univ c, (⟨idx.1 / 2, by omega⟩ : Fin (#S / 2)), hmin, hmax⟩⟩
+        mem_filter.mpr ⟨mem_univ c, (⟨idx.val / 2, by omega⟩ : Fin (#S / 2)), hmin, hmax⟩⟩
     · have hodd : 2 * (#S / 2) < #S := by omega
       exact Or.inr (mem_filter.mpr ⟨mem_univ c, hodd,
-        (congrArg emb (Fin.ext (by omega : 2 * (#S / 2) = idx.1) :
+        (congrArg emb (Fin.ext (by omega : 2 * (#S / 2) = idx.val) :
           (⟨_, hodd⟩ : Fin #S) = idx)).trans hidx⟩)
   · rintro (⟨r', -, hc⟩ | hc)
     · obtain ⟨-, -, -, hc₁, hc₂⟩ := mem_pairedCols_imp hc
@@ -233,8 +252,8 @@ theorem two_mul_sum_card_pairedCols_le (hasCol : Fin m → Col → Bool) {p : �
     refine sum_congr rfl fun c _ => ?_
     set S := activeRows hasCol p u c
     let f : Fin (#S / 2) → Fin m × Fin m := fun t =>
-      (S.orderEmbOfFin rfl ⟨2 * t.1, by have := t.isLt; omega⟩,
-        S.orderEmbOfFin rfl ⟨2 * t.1 + 1, by have := t.isLt; omega⟩)
+      (S.orderEmbOfFin rfl ⟨2 * t.val, by have := t.isLt; omega⟩,
+        S.orderEmbOfFin rfl ⟨2 * t.val + 1, by have := t.isLt; omega⟩)
     have hf_inj : Function.Injective f := by
       intro t₁ t₂ heq
       have h₁ := congrArg Prod.fst heq
@@ -245,8 +264,8 @@ theorem two_mul_sum_card_pairedCols_le (hasCol : Fin m → Col → Bool) {p : �
     have hsum_img :
         (∑ pair : Fin m × Fin m,
           if ∃ t : Fin (#S / 2),
-            S.orderEmbOfFin rfl ⟨2 * t.1, by have := t.isLt; omega⟩ = pair.1 ∧
-            S.orderEmbOfFin rfl ⟨2 * t.1 + 1, by have := t.isLt; omega⟩ = pair.2
+            S.orderEmbOfFin rfl ⟨2 * t.val, by have := t.isLt; omega⟩ = pair.1 ∧
+            S.orderEmbOfFin rfl ⟨2 * t.val + 1, by have := t.isLt; omega⟩ = pair.2
           then 1 else 0) = #(univ.image f) := by
       rw [sum_boole, Nat.cast_id]
       congr 1
@@ -267,7 +286,7 @@ theorem two_mul_sum_card_pairedCols_le (hasCol : Fin m → Col → Bool) {p : �
         refine sum_congr rfl fun c _ => ?_
         have hpart := card_eq_sum_card_fiberwise
           (s := univ.filter fun r : Fin m => hasCol r c = true)
-          (t := range (m ⌈/⌉ p)) (f := fun r : Fin m => r.1 / p)
+          (t := range (m ⌈/⌉ p)) (f := fun r : Fin m => r.val / p)
           fun r _ => mem_range.mpr (div_lt_ceilDiv r.isLt hp)
         rw [hpart]
         refine sum_congr rfl fun u _ => congrArg card ?_
@@ -278,34 +297,71 @@ theorem two_mul_sum_card_pairedCols_le (hasCol : Fin m → Col → Bool) {p : �
         simp only [card_filter]
         exact sum_comm
 
+/-- The sum of `#(pairedCols hasCol p up.sec up.row₁ up.row₂) - 1` over any finset
+`S : Finset (SectionPeer m)` is at most `W / (2 * s)` whenever `0 < s` and `s` times the weight of
+`hasCol` is at most `W`. -/
+theorem sum_card_pairedCols_sub_one_le_div (hasCol : Fin m → Col → Bool) {s p W : ℕ}
+    (hs : 0 < s) (hW : s * ∑ r : Fin m, #{c : Col | hasCol r c = true} ≤ W)
+    {S : Finset (SectionPeer m)} :
+    ∑ up ∈ S, (#(pairedCols hasCol p up.sec up.row₁ up.row₂) - 1) ≤ W / (2 * s) := by
+  suffices hpos : ∀ {q : ℕ}, 0 < q →
+      ∑ up ∈ S, (#(pairedCols hasCol q up.sec up.row₁ up.row₂) - 1) ≤ W / (2 * s) by
+    rcases Nat.eq_zero_or_pos p with rfl | hp
+    · refine (sum_congr rfl fun up _ => congrArg (fun T => #T - 1) (filter_congr fun c _ =>
+        Eq.to_iff <| congrArg (fun T : Finset (Fin m) =>
+            ∃ t : Fin (#T / 2),
+              T.orderEmbOfFin rfl ⟨2 * t.val, by have := t.isLt; omega⟩ = up.row₁ ∧
+              T.orderEmbOfFin rfl ⟨2 * t.val + 1, by have := t.isLt; omega⟩ = up.row₂)
+          (filter_congr fun r _ => by
+            rw [Nat.div_zero, Nat.div_eq_of_lt (Nat.lt_succ_of_lt r.isLt)]))).trans_le
+        (hpos (Nat.succ_pos m))
+    · exact hpos hp
+  intro q hq
+  have hsum : ∑ up ∈ S, (#(pairedCols hasCol q up.sec up.row₁ up.row₂) - 1) ≤
+      ∑ u ∈ range (m ⌈/⌉ q), ∑ pair : Fin m × Fin m, #(pairedCols hasCol q u pair.1 pair.2) := by
+    rw [← sum_filter_of_ne (p := (· ∈ sectionPeerFinset m q)) fun up _ hne =>
+      let ⟨c, hc⟩ := card_pos.mp (by omega : 0 < #(pairedCols hasCol q up.sec up.row₁ up.row₂))
+      mem_sectionPeerFinset.mpr ((mem_pairedCols_imp hc).2.1 ▸ div_lt_ceilDiv up.row₁.isLt hq)]
+    exact ((sum_le_sum_of_subset fun _ h => (mem_filter.mp h).2).trans
+      (sum_le_sum fun _ _ => Nat.sub_le _ _)).trans_eq <|
+      (sum_biUnion fun _ _ _ _ hne => Finset.disjoint_left.mpr fun _ h₁ h₂ =>
+        let ⟨_, _, e₁⟩ := mem_map.mp h₁
+        let ⟨_, _, e₂⟩ := mem_map.mp h₂
+        hne (congrArg SectionPeer.sec (e₁.trans e₂.symm))).trans
+        (sum_congr rfl fun _ _ => sum_map _ _ _)
+  refine (Nat.le_div_iff_mul_le (Nat.mul_pos two_pos hs)).mpr ?_
+  rw [mul_comm, mul_assoc, mul_left_comm]
+  exact (Nat.mul_le_mul_left s ((Nat.mul_le_mul_left 2 hsum).trans
+    (two_mul_sum_card_pairedCols_le hasCol hq))).trans hW
+
 /-- The total number of odd-leftover columns across all rows is at most `(m ⌈/⌉ p) * |Col|`. -/
 theorem sum_card_oddCols_le (hasCol : Fin m → Col → Bool) {p : ℕ} (hp : 0 < p) :
     (∑ r : Fin m, #(oddCols hasCol p r)) ≤ (m ⌈/⌉ p) * Fintype.card Col := by
   rw [← sum_fiberwise_of_maps_to (t := range (m ⌈/⌉ p))
     fun r _ => mem_range.mpr (div_lt_ceilDiv r.isLt hp)]
   calc ∑ u ∈ range (m ⌈/⌉ p),
-        ∑ r ∈ univ.filter (fun r : Fin m => r.1 / p = u), #(oddCols hasCol p r)
+        ∑ r ∈ univ.filter (fun r : Fin m => r.val / p = u), #(oddCols hasCol p r)
       ≤ ∑ _u ∈ range (m ⌈/⌉ p), Fintype.card Col := by
         refine sum_le_sum fun u _ => ?_
         simp only [oddCols, card_filter]
         rw [sum_comm]
-        calc ∑ c : Col, ∑ r ∈ univ.filter (fun r : Fin m => r.1 / p = u),
-              (if ∃ h : 2 * (#(activeRows hasCol p (r.1 / p) c) / 2) <
-                  #(activeRows hasCol p (r.1 / p) c),
-                (activeRows hasCol p (r.1 / p) c).orderEmbOfFin rfl ⟨_, h⟩ = r then 1 else 0)
+        calc ∑ c : Col, ∑ r ∈ univ.filter (fun r : Fin m => r.val / p = u),
+              (if ∃ h : 2 * (#(activeRows hasCol p (r.val / p) c) / 2) <
+                  #(activeRows hasCol p (r.val / p) c),
+                (activeRows hasCol p (r.val / p) c).orderEmbOfFin rfl ⟨_, h⟩ = r then 1 else 0)
             ≤ ∑ _c : Col, 1 := by
               refine sum_le_sum fun c _ => ?_
               let S := activeRows hasCol p u c
               by_cases hlt : 2 * (#S / 2) < #S
               · let r₀ := S.orderEmbOfFin rfl ⟨2 * (#S / 2), hlt⟩
-                have hr₀_sec : r₀.1 / p = u := (mem_filter.mp (S.orderEmbOfFin_mem rfl _)).2.1
+                have hr₀_sec : r₀.val / p = u := (mem_filter.mp (S.orderEmbOfFin_mem rfl _)).2.1
                 rw [sum_eq_single r₀]
                 · simp only [hr₀_sec]
                   split_ifs
                   · exact le_rfl
                   · exact Nat.zero_le 1
                 · intro r hr hne
-                  have hr_u : r.1 / p = u := (mem_filter.mp hr).2
+                  have hr_u : r.val / p = u := (mem_filter.mp hr).2
                   rw [ite_eq_right]
                   rintro ⟨h', heq⟩
                   simp only [hr_u] at h' heq
@@ -315,7 +371,7 @@ theorem sum_card_oddCols_le (hasCol : Fin m → Col → Bool) {p : ℕ} (hp : 0 
               · rw [sum_eq_zero]
                 · exact Nat.zero_le 1
                 · intro r hr
-                  have hr_u : r.1 / p = u := (mem_filter.mp hr).2
+                  have hr_u : r.val / p = u := (mem_filter.mp hr).2
                   rw [ite_eq_right]
                   rintro ⟨h', _⟩
                   simp only [hr_u] at h'

@@ -29,8 +29,8 @@ def compare (p : ℕ × List Bool) : Bool := decide (p.2.length < 2 * p.1)
 word. -/
 abbrev budget (p : ℕ × List Bool) : ℕ := (encNat p.1).length + Nat.log2 (encBits p.2).length
 
-theorem compare_inSpace : ComputableInSpace compare (encPair encNat encBits) encBool budget := by
-  have hlen : ComputableInSpace (fun p : ℕ × List Bool => p.2.length) (encPair encNat encBits)
+theorem compare_inSpace : ComputableInSpace compare (encProd encNat encBits) encBool budget := by
+  have hlen : ComputableInSpace (fun p : ℕ × List Bool => p.2.length) (encProd encNat encBits)
       encNat budget := ComputableInSpace.budget_inputLength (.refl _)
   space [compare]
 

@@ -49,7 +49,7 @@ variable {ι X A : Type*} [DecidableEq ι]
 
 /-- A bipartite vector with squared Schmidt coefficients `d`, in its Schmidt basis. -/
 noncomputable def schmidtVector (d : ι → ℝ) : EuclideanSpace ℂ (ι × ι) :=
-  WithLp.toLp 2 fun p => if p.1 = p.2 then (Real.sqrt (d p.1) : ℂ) else 0
+  WithLp.toLp 2 fun (i, j) => if i = j then (Real.sqrt (d i) : ℂ) else 0
 
 @[simp] theorem schmidtVector_apply (d : ι → ℝ) (i j : ι) :
     (schmidtVector d).ofLp (i, j) = if i = j then (Real.sqrt (d i) : ℂ) else 0 := by
@@ -98,8 +98,7 @@ private theorem schmidtVector_kronecker_expectation (d : ι → ℝ) (P Q : Matr
   simp only [Pi.star_apply]
   refine sum_congr rfl fun i _ => ?_
   rw [sum_eq_single i]
-  · rw [schmidtVector_apply, ite_eq_left rfl]
-    rw [show star (↑(Real.sqrt (d i)) : ℂ) = ↑(Real.sqrt (d i)) by simp]
+  · rw [schmidtVector_apply, ite_eq_left rfl, Complex.star_def, Complex.conj_ofReal]
     rw [Matrix.mulVec_apply, dotProduct, Fintype.sum_prod_type, mul_sum]
     refine sum_congr rfl fun j _ => ?_
     rw [sum_eq_single j]
@@ -140,11 +139,7 @@ theorem prob_ofSchmidt_const (r : ℝ) (hr : 0 ≤ r) (htrace : ∑ _ : ι, r = 
     Finset.mul_sum]
   refine sum_congr rfl fun i _ => sum_congr rfl fun j _ => ?_
   have he (z : ℂ) : (Real.sqrt r : ℂ) * z * (Real.sqrt r : ℂ) = (r : ℂ) * z := by
-    calc
-      _ = ((Real.sqrt r * Real.sqrt r : ℝ) : ℂ) * z := by
-        rw [Complex.ofReal_mul]
-        ring
-      _ = _ := by rw [Real.mul_self_sqrt hr]
+    rw [mul_right_comm, ← Complex.ofReal_mul, Real.mul_self_sqrt hr]
   rw [he]
   simp [Complex.mul_re]
 

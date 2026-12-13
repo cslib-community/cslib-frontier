@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.Nat.SqrtLog
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Algebra.Order.Ring.GeomSum
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -88,15 +88,8 @@ theorem recursionBound_le (b : ℕ → ℕ) (k d : ℕ) :
 
 /-- **Halving excess exponents**: `∑ j < D, x / 2 ^ j ≤ 2 x`. -/
 theorem sum_div_two_pow_le (x D : ℕ) : ∑ j ∈ range D, x / 2 ^ j ≤ 2 * x := by
-  induction D generalizing x with
-  | zero => simp
-  | succ D ih =>
-    have h : ∑ j ∈ range D, x / 2 ^ (j + 1) = ∑ j ∈ range D, x / 2 / 2 ^ j :=
-      sum_congr rfl fun j _ => by rw [pow_succ, Nat.mul_comm, Nat.div_div_eq_div_mul]
-    rw [sum_range_succ', h, pow_zero, Nat.div_one]
-    have := ih (x / 2)
-    have := Nat.div_mul_le_self x 2
-    omega
+  simpa only [Nat.reduceSub, Nat.div_one, mul_comm x 2] using
+    Nat.geom_sum_le (b := 2) (by decide) x D
 
 /-- `L ^ 3 ≤ 8 * 2 ^ L`. -/
 private theorem cube_le_eight_mul_two_pow (L : ℕ) : L ^ 3 ≤ 8 * 2 ^ L := by
@@ -129,13 +122,13 @@ theorem log_two_sq_le_div_sqrt_log_two {n : ℕ} (hn : 2 ≤ n) :
 
 /-- **Recursion trees of size `2 ^ O(n / √⌊log₂ n⌋)`**, with the constant `1 + 16 c + E`. From
 `n = 2` on: if a call at depth `j < D` has at most `2 ^ (c ⌊log₂ n⌋ + e j)` children,
-`D ≤ ⌊log₂ n⌋`, and `∑ j < D, e j ≤ E (n / √⌊log₂ n⌋)`, then
+`D ≤ ⌊log₂ n⌋`, and `∑ j < D, e j ≤ E n / √⌊log₂ n⌋`, then
 `(D + 1) ∏ j < D, max 1 (b j) ≤ 2 ^ ((1 + 16 c + E) n / √⌊log₂ n⌋)`, which bounds the nodes of the
 recursion tree by `recursionBound_le`. The constant is linear in `E`, so a single clock serves a
 family of excess budgets growing linearly in a parameter. -/
 theorem mul_prod_le_two_pow_div_sqrt_log_two (c E : ℕ) {n D : ℕ} {b e : ℕ → ℕ} (hn : 2 ≤ n)
     (hD : D ≤ log 2 n) (hb : ∀ j < D, b j ≤ 2 ^ (c * log 2 n + e j))
-    (he : ∑ j ∈ range D, e j ≤ E * (n / sqrt (log 2 n))) :
+    (he : ∑ j ∈ range D, e j ≤ E * n / sqrt (log 2 n)) :
     (D + 1) * ∏ j ∈ range D, max 1 (b j) ≤ 2 ^ ((1 + 16 * c + E) * n / sqrt (log 2 n)) := by
   set L := log 2 n
   set S := n / sqrt L
@@ -155,8 +148,13 @@ theorem mul_prod_le_two_pow_div_sqrt_log_two (c E : ℕ) {n D : ℕ} {b e : ℕ 
       ≤ 2 ^ L * 2 ^ (D * (c * L) + ∑ j ∈ range D, e j) :=
         Nat.mul_le_mul ((Nat.add_le_add_right hD 1).trans Nat.lt_two_pow_self) hprod
     _ = 2 ^ (L + (D * (c * L) + ∑ j ∈ range D, e j)) := (pow_add _ _ _).symm
-    _ ≤ 2 ^ ((1 + 16 * c + E) * S) := Nat.pow_le_pow_right (by norm_num) (by nlinarith)
-    _ ≤ 2 ^ ((1 + 16 * c + E) * n / sqrt L) :=
-        Nat.pow_le_pow_right (by norm_num) (mul_div_le_mul_div_assoc _ _ _)
+    _ ≤ 2 ^ ((1 + 16 * c + E) * n / sqrt L) := by
+        refine Nat.pow_le_pow_right (by norm_num)
+          ((Nat.le_div_iff_mul_le (one_le_sqrt_log_two hn)).2 ?_)
+        have he' : (∑ j ∈ range D, e j) * sqrt L ≤ E * n :=
+          (Nat.le_div_iff_mul_le (one_le_sqrt_log_two hn)).1 he
+        have hS : S * sqrt L ≤ n := Nat.div_mul_le_self n (sqrt L)
+        have hbase : L + D * (c * L) ≤ (1 + 16 * c) * S := by nlinarith
+        nlinarith
 
 end Nat

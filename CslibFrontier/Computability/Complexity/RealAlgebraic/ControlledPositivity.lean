@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledCoordinateLift
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListBinaryLookup
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Analysis.Real.Sqrt
 
 /-!
@@ -52,7 +53,7 @@ private noncomputable def controlledCoordinateOrZero {α : Type} {n i : α → �
   cutoff_computable := .const 0
   evaluate := fun (w, p, z) => (if i w < n w then z.getD (i w) 0 else 0) % p
   evaluate_mem := by
-    let args := encPair encNat (encList encNat)
+    let args := encProd encNat (encList encNat)
     have hw := fst enc args
     have hargs := snd enc args
     have hp := (fst encNat (encList encNat)).comp hargs
@@ -88,10 +89,7 @@ theorem positivityEquation_of_le {n k j : ℕ} (Q : MvPolynomial (Fin n) ℤ) (h
 /-- An auxiliary equation adds at most two to the original total degree. -/
 theorem totalDegree_positivityEquation_le {n : ℕ} (Q : MvPolynomial (Fin n) ℤ) (k j : ℕ) :
     (positivityEquation Q k j).totalDegree ≤ Q.totalDegree + 2 := by
-  unfold positivityEquation
-  refine (totalDegree_add _ _).trans (max_le ?_ (by simp))
-  exact (totalDegree_mul _ _).trans (Nat.add_le_add (totalDegree_rename_le _ _)
-    ((totalDegree_pow _ _).trans (Nat.mul_le_mul_left 2 (coordinateOrZero_bounds _ _).1)))
+  total_degree [positivityEquation, coordinateOrZero]
 
 /-- An auxiliary equation adds at most one to the original coefficient norm. -/
 theorem coeffNorm1_positivityEquation_le {n : ℕ} (Q : MvPolynomial (Fin n) ℤ) (k j : ℕ) :
@@ -107,10 +105,10 @@ theorem coeffNorm1_positivityEquation_le {n : ℕ} (Q : MvPolynomial (Fin n) ℤ
 in-range index. The modular evaluator preserves the input counting level. -/
 noncomputable def Controlled.positivityEquations {α : Type} {n : α → ℕ}
     {enc : α ↪ List Bool} {a : ℕ} {Q : (q : α × ℕ) → MvPolynomial (Fin (n q.1)) ℤ}
-    (CQ : Controlled Q (encPair enc encNat) a)
+    (CQ : Controlled Q (encProd enc encNat) a)
     (k : α → ℕ) (hk : ComputableInPolyTime k enc encUnary) :
     Controlled (fun q : α × ℕ => positivityEquation (Q q) (k q.1) q.2)
-      (encPair enc encNat) a :=
+      (encProd enc encNat) a :=
   let hw := fst enc encNat
   let hi := binary_add' (unary_to_binary.comp CQ.arity_computable) (snd enc encNat)
   let CQ' := CQ.appendVariables (fun q => k q.1) (hk.comp hw)
@@ -122,7 +120,7 @@ section PositivityBounds
 
 variable {α : Type} {n : α → ℕ} {enc : α ↪ List Bool} {a : ℕ}
   {Q : (q : α × ℕ) → MvPolynomial (Fin (n q.1)) ℤ}
-  (CQ : Controlled Q (encPair enc encNat) a) (k : α → ℕ)
+  (CQ : Controlled Q (encProd enc encNat) a) (k : α → ℕ)
   (hk : ComputableInPolyTime k enc encUnary)
 
 /-- The controlled equations increase the certified degree bound by two. -/

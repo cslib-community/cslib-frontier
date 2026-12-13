@@ -47,6 +47,7 @@ The support point (`SpectralPoint.support`) has wire exponents `0`, and the powe
 * `Cslib.PartyTensor.SpectralPoint.unitExponent_le_sum_of_isTree`: the tree bound.
 * `Cslib.PartyTensor.SpectralPoint.apply_push_le`: moving legs.
 * `Cslib.PartyTensor.SpectralPoint.pull_wireExponent`,
+  `Cslib.PartyTensor.SpectralPoint.wireExponent_comapScalars`,
   `Cslib.PartyTensor.SpectralPoint.wireExponent_support`,
   `Cslib.PartyTensor.SpectralPoint.wireExponent_rpow`.
 * `Cslib.PartyTensor.UpperFunctional.push_const_le`: a tensor with all legs at one party.
@@ -69,7 +70,7 @@ variable {I J A : Type} [Fintype I] [DecidableEq I] [Fintype J] [DecidableEq J] 
 
 section CommSemiring
 
-variable {K : Type} [CommSemiring K]
+variable {K : Type*} [CommSemiring K]
 
 /-- A unit tensor whose legs `π` follow a connected graph (with edges from `a e` to `b e`) is a
 restriction of the product of the wires on the edges. Of the graph only connectedness is used: a
@@ -146,6 +147,11 @@ theorem unitExponent_pair (p q : I) :
     fin_cases i <;> rfl
   rw [this]
 
+/-- Pulling back a spectral point along a coefficient homomorphism preserves wire exponents. -/
+@[simp] theorem wireExponent_comapScalars {L : Type*} [CommSemiring L] (G : SpectralPoint L I)
+    (φ : K →+* L) (p q : I) : (G.comapScalars φ).wireExponent p q = G.wireExponent p q := by
+  simp only [wireExponent, comapScalars_apply, mapEntries_wire]
+
 /-- The power `F ^ s` of a spectral point, for `0 < s ≤ 1` (the last example after Definition
 A.1). -/
 noncomputable def rpow (s : ℝ) (h0 : 0 < s) (h1 : s ≤ 1) : SpectralPoint K I where
@@ -181,7 +187,7 @@ end CommSemiring
 
 section Field
 
-variable {K : Type} [Field K]
+variable {K : Type*} [Field K]
 
 namespace SpectralPoint
 
@@ -248,16 +254,18 @@ theorem wireExponent_triangle (p q r : I) :
 
 /-- The unit exponent of the legs of a connected graph is at most the sum of the wire exponents
 along its edges. -/
-theorem unitExponent_le_sum_wireExponent [Nonempty I] {E : Type} [Fintype E] [Nonempty A]
+theorem unitExponent_le_sum_wireExponent [Nonempty I] {E : Type*} [Fintype E] [Nonempty A]
     (π : A → I) (a b : E → A)
     (hconn : ∀ f : A → Fin 2, (∀ e, f (a e) = f (b e)) → ∀ p p', f p = f p') :
     F.unitExponent π ≤ ∑ e, F.wireExponent (π (a e)) (π (b e)) := by
   classical
+  let eE := Fintype.equivFin E
   rw [unitExponent, Real.logb_le_iff_le_rpow (by norm_num)
     (zero_lt_one.trans_le (F.one_le_unit π (by norm_num)))]
-  refine (F.le_prod (push_unit_le_prod_wire 2 π a b hconn)).trans_eq ?_
+  refine (F.le_prod (push_unit_le_prod_wire 2 π (a ∘ eE.symm) (b ∘ eE.symm) fun f hf =>
+    hconn f fun e => by simpa using hf (eE e))).trans_eq ?_
   rw [Real.rpow_sum_of_pos (by norm_num : (0 : ℝ) < 2)]
-  exact Finset.prod_congr rfl fun _ _ => F.apply_wire_two _ _
+  exact (Fintype.prod_equiv eE _ _ fun e => by simp [F.apply_wire_two]).symm
 
 /-- **Paper: Lemma A.2**, the tree bound: the unit exponent of a set `P` of parties is at most the
 sum of the wire exponents along the edges of any tree on `P`. -/
@@ -268,9 +276,9 @@ theorem unitExponent_le_sum_of_isTree (P : Finset I) (G : SimpleGraph P) [Decida
         (e.map Subtype.val) := by
   classical
   have : Nonempty P := hT.connected.nonempty
-  have : Nonempty I := ⟨(Classical.arbitrary P).1⟩
+  have : Nonempty I := ⟨(Classical.arbitrary P).val⟩
   refine (F.unitExponent_le_sum_wireExponent (Subtype.val : P → I) (E := G.edgeFinset)
-    (fun e => e.1.out.1) (fun e => e.1.out.2) fun f hf p q => ?_).trans_eq ?_
+    (fun e => e.val.out.1) (fun e => e.val.out.2) fun f hf p q => ?_).trans_eq ?_
   · obtain ⟨w⟩ := hT.connected.preconnected p q
     induction w with
     | nil => rfl
@@ -283,7 +291,7 @@ theorem unitExponent_le_sum_of_isTree (P : Finset I) (G : SimpleGraph P) [Decida
       exacts [h1.trans ih, h1.symm.trans ih]
   · rw [← Finset.sum_coe_sort G.edgeFinset]
     refine Finset.sum_congr rfl fun e _ => ?_
-    conv_rhs => rw [← Quot.out_eq e.1]
+    conv_rhs => rw [← Quot.out_eq e.val]
     rfl
 
 /-- Moving legs: if the leg `j` moves from `π' j` to `π j`, the value grows at most by the values

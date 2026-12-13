@@ -13,14 +13,10 @@ public import CslibFrontier.Crypto.Computational.LWE.KeyGen
 public import CslibFrontier.Crypto.Computational.LWE.Regev
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 public import CslibFrontier.Languages.Probabilistic.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Probabilistic.Adaptive
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Generated-key Regev security from decision LWE
@@ -53,10 +49,10 @@ uniform strict PPT whenever `Q` is polynomial-time computable (`isPPT_lorDisting
 * `Regev.typedAdversary`: a word-level adversary at one parameter, as a typed two-stage adversary
   on public matrices and ciphertexts through their canonical encodings.
 * `Regev.hidingError`: the explicit statistical term.
-* `Regev.typedLoRAdversary`, `Regev.lorStepSerialized`, `Regev.lorRunSerialized`,
-  `Regev.lorDistinguisherSerialized`, `Regev.lorLweDistinguisher`, `Regev.lorGameSerialized`,
-  `Regev.LoRINDCPA`: word-level adaptive `Q`-query left-or-right experiments, `DecisionLWE`
-  reductions, and asymptotic security notion over `Encryption.LoRAdversary`.
+* `Regev.typedLoRAdversary`, `Regev.lorDistinguisherSerialized`, `Regev.lorLweDistinguisher`,
+  `Regev.lorGameSerialized`, `Regev.LoRINDCPA`: word-level adaptive `Q`-query left-or-right
+  experiments, `DecisionLWE` reductions, and asymptotic security notion over
+  `Encryption.LoRAdversary`.
 
 ## Main results
 
@@ -84,7 +80,7 @@ uniform strict PPT whenever `Q` is polynomial-time computable (`isPPT_lorDisting
 
 namespace Cslib.Crypto.Regev
 
-open Probability BitString Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
+open Probability BitString Turing.MultiTapeTM
 open scoped BigOperators NNReal
 
 /-- Canonical ciphertext words: `n + 1` residues, `w` low-order-first bits each. -/
@@ -178,9 +174,7 @@ theorem length_of_mem_support_encryptSerialized {n m w : ℕ} {publicWord : List
     {message : Bool} {c : List Bool}
     (hc : c ∈ (ProbComp.eval (encryptSerialized n m w publicWord message)).support) :
     c.length = (n + 1) * w := by
-  simp only [encryptSerialized, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hc
-  obtain ⟨coins, -, rfl⟩ := hc
+  supp_cases hc [encryptSerialized] with ⟨coins, -, rfl⟩
   exact length_encryptWithCoinsSerialized n m w publicWord message coins
 
 /-- Compute the canonical residue of `c ⬝ᵥ (1, -t)` modulo `2 ^ w` from raw secret and ciphertext
@@ -228,10 +222,9 @@ theorem keyGenSerialized_encryptSerialized_correct {n m w η : ℕ} (hw : 0 < w)
     {ciphertext : List Bool}
     (hc : ciphertext ∈ (ProbComp.eval (encryptSerialized n m w keys.1 μ)).support) :
     decryptSerialized n w keys.2 ciphertext = μ := by
-  rw [LWE.eval_keyGenSerialized, PMF.mem_support_map_iff] at hkeys
-  obtain ⟨typedKeys, htypedKeys, rfl⟩ := hkeys
-  rw [LWE.serializePublicMatrix, eval_encryptSerialized_toBinary, PMF.mem_support_map_iff] at hc
-  obtain ⟨typedCiphertext, htypedCiphertext, rfl⟩ := hc
+  supp_cases hkeys [LWE.eval_keyGenSerialized] with ⟨typedKeys, htypedKeys, rfl⟩
+  supp_cases hc [LWE.serializePublicMatrix, eval_encryptSerialized_toBinary] with
+    ⟨typedCiphertext, htypedCiphertext, rfl⟩
   rw [decryptSerialized_serialize]
   exact keyGen_encrypt_correct hw hmargin htypedKeys μ htypedCiphertext
 
@@ -251,25 +244,7 @@ theorem computableInPolyTime_encryptEntry
     ComputableInPolyTime
       (fun a => encryptEntry (n a) (m a) (w a) (publicWord a) (message a) (coins a) (j a))
       input encNat := by
-  unfold encryptEntry
-  have hterm : ComputableInPolyTime
-      (fun p : α × ℕ => if (coins p.1).getD p.2 false
-        then Cslib.Matrix.binaryEntry (n p.1 + 1) (w p.1) (publicWord p.1) p.2 (j p.1) else 0)
-      (encPair input encUnary) encNat :=
-    ((bitsGetD false).comp ((hcoins.comp (fst input encUnary)).prod (snd input encUnary))).ite'
-      (matrixBinaryEntry (by fun_prop) (by fun_prop) (by fun_prop)
-        (snd input encUnary) (by fun_prop)) (const 0)
-  have hsum := (show ComputableInPolyTime List.sum (encList encNat) encNat by fun_prop).comp
-    (mapWithInput
-      (f := fun a r => if (coins a).getD r false
-        then Cslib.Matrix.binaryEntry (n a + 1) (w a) (publicWord a) r (j a) else 0)
-      (range.comp hm) hterm)
-  have hmsg : ComputableInPolyTime
-      (fun a => if j a = 0 then (message a).toNat * 2 ^ (w a - 1) else 0) input encNat := by
-    simpa only [Function.comp_apply, beq_iff_eq] using (beq hj (const 0)).ite'
-      (binary_mul' (unary_to_binary.comp ((of_finite Bool.toNat).comp hmessage))
-        (binary_pow' (const 2) (by fun_prop))) (const 0)
-  exact binary_mod.comp ((binary_add.comp (hsum.prod hmsg)).prod (binary_pow' (const 2) hw))
+  realize_ppt [encryptEntry]
 
 /-- The word encryption is polynomial-time on arbitrary public words and coins, charging the
 complete ciphertext output. -/
@@ -285,9 +260,7 @@ theorem computableInPolyTime_encryptWithCoinsSerialized
     ComputableInPolyTime
       (fun a => encryptWithCoinsSerialized (n a) (m a) (w a) (publicWord a) (message a)
         (coins a)) input encBits := by
-  unfold encryptWithCoinsSerialized
-  exact flatMapToBitsWithInput (range.comp (by fun_prop))
-    (by fun_prop)
+  realize_ppt [encryptWithCoinsSerialized]
 
 /-- The complete encryption program is strict PPT on arbitrary public words and messages. -/
 @[fun_prop]
@@ -299,9 +272,7 @@ theorem isPPTOn_encryptSerialized {publicWord : α → List Bool} {message : α 
     (hmessage : ComputableInPolyTime message input encBool) :
     IsPPTOn input encBits
       (fun a => encryptSerialized (n a) (m a) (w a) (publicWord a) (message a)) := by
-  have hsample := (isPPTOn_uniform_bool input).replicate_bool hm
-  unfold encryptSerialized
-  ppt
+  realize_ppt [encryptSerialized]
 
 /-- Compute the Regev decryption residue `c ⬝ᵥ (1, -t)` modulo `2 ^ w` in polynomial time. -/
 @[fun_prop]
@@ -345,10 +316,8 @@ theorem isPPT_lweDistinguisher {n m w : ℕ → ℕ} {adversary : Encryption.Adv
     (hn : ComputableInPolyTime n encUnary encUnary)
     (hm : ComputableInPolyTime m encUnary encUnary)
     (hw : ComputableInPolyTime w encUnary encUnary)
-    (hadversary : adversary.IsPPT) : IsPPT encBool (lweDistinguisher n m w adversary) := by
-  apply Encryption.isPPT_keyDistinguisher ?_ hadversary
-  exact isPPTOn_encryptSerialized (hn.comp (by fun_prop)) (hm.comp (by fun_prop))
-    (hw.comp (by fun_prop)) (by fun_prop) (by fun_prop)
+    (hadversary : adversary.IsPPT) : IsPPT encBool (lweDistinguisher n m w adversary) :=
+  Encryption.isPPT_keyDistinguisher (by realize_ppt) hadversary
 
 /-- The word-level adversary at parameter `security` as a typed two-stage adversary: it reads the
 public matrix through `Matrix.toBinary` and the challenge ciphertext through
@@ -439,22 +408,6 @@ noncomputable def typedLoRAdversary {n m w : ℕ} (adversary : Encryption.LoRAdv
   receive st c := (st.1, serializeCiphertext c :: st.2)
   guess st := ProbComp.eval (adversary.guess security st.1 st.2)
 
-/-- One adaptive query step: ask `adversary.query` on the current state word and reverse
-ciphertext transcript, encrypt the selected bit under `publicWord`, and return the updated state
-word paired with the extended ciphertext transcript. -/
-noncomputable abbrev lorStepSerialized (n m w : ℕ → ℕ) (adversary : Encryption.LoRAdversary)
-    (security : ℕ) (publicWord : List Bool) (bit : Bool)
-    (loopState : List Bool × List (List Bool)) : ProbComp (List Bool × List (List Bool)) :=
-  Encryption.lorStep (fun k => encryptSerialized (n k) (m k) (w k)) adversary
-    security publicWord bit loopState
-
-/-- Answer `q` adaptive queries starting from `loopState = (state, transcript)`. -/
-noncomputable abbrev lorRunSerialized (n m w : ℕ → ℕ) (adversary : Encryption.LoRAdversary)
-    (security : ℕ) (publicWord : List Bool) (bit : Bool) (q : ℕ)
-    (loopState : List Bool × List (List Bool)) : ProbComp (List Bool × List (List Bool)) :=
-  Encryption.lorRun (fun k => encryptSerialized (n k) (m k) (w k)) adversary
-    security publicWord bit q loopState
-
 /-- The serialized `Q`-query decision-LWE distinguisher for challenge bit `bit`, directly realizing
 `Regev.lorDistinguisher`. -/
 noncomputable abbrev lorDistinguisherSerialized (n m w Q : ℕ → ℕ)
@@ -474,20 +427,19 @@ noncomputable abbrev lorGameSerialized (n m w η Q : ℕ → ℕ)
   Encryption.lorGame (fun k => LWE.keyGenSerialized (n k) (m k) (w k) (η k))
     (fun k => encryptSerialized (n k) (m k) (w k)) Q adversary bit security
 
-/-- On canonical public-matrix words, `lorRunSerialized` has the exact distribution of typed
-`Regev.lorRun` on `typedLoRAdversary`. -/
-theorem eval_lorRunSerialized_toBinary (n m w : ℕ → ℕ) (adversary : Encryption.LoRAdversary)
-    (security : ℕ) (A : PublicKey (n security) (m security) (w security)) (bit : Bool) (q : ℕ)
+private theorem eval_lorRun_encryptSerialized_toBinary (n m w : ℕ → ℕ)
+    (adversary : Encryption.LoRAdversary) (security : ℕ)
+    (A : PublicKey (n security) (m security) (w security)) (bit : Bool) (q : ℕ)
     (loopState : List Bool × List (List Bool)) :
-    ProbComp.eval (lorRunSerialized n m w adversary security (Cslib.Matrix.toBinary A)
-        bit q loopState) =
+    ProbComp.eval (Encryption.lorRun (fun k => encryptSerialized (n k) (m k) (w k))
+        adversary security (Cslib.Matrix.toBinary A) bit q loopState) =
       lorRun (m := m security) (fun μ => ProbComp.eval (encrypt A μ))
         (typedLoRAdversary adversary security) bit q loopState := by
   induction q generalizing loopState with
   | zero =>
-    simp [lorRunSerialized, Encryption.lorRun, Encryption.lorRunOn, lorRun]
+    simp [Encryption.lorRun, Encryption.lorRunOn, lorRun]
   | succ q ih =>
-    unfold lorRunSerialized Encryption.lorRun Encryption.lorRunOn
+    unfold Encryption.lorRun Encryption.lorRunOn
     rw [OracleComp.iterate_succ_bind]
     simp only [Encryption.lorStepOn, ↓reduceIte, lorRun, typedLoRAdversary,
       bind_assoc, ProbComp.eval_bind, ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.bind_map,
@@ -505,7 +457,7 @@ theorem eval_lorDistinguisherSerialized_toBinary (n m w Q : ℕ → ℕ)
         (Cslib.Matrix.toBinary A)) =
       lorDistinguisher (Q security) (typedLoRAdversary adversary security) bit A := by
   simp [lorDistinguisherSerialized, Encryption.lorDistinguisher, Encryption.lorDistinguisherOn,
-    eval_lorRunSerialized_toBinary, lorDistinguisher, lorGame, typedLoRAdversary,
+    eval_lorRun_encryptSerialized_toBinary, lorDistinguisher, lorGame, typedLoRAdversary,
     PMF.bind_map, Function.comp_def]
 
 /-- On canonical public-matrix words, the hidden-bit reduction `lorLweDistinguisher` draws a fair
@@ -555,24 +507,14 @@ theorem eval_lorGameSerialized (n m w η Q : ℕ → ℕ) (adversary : Encryptio
     distinguishingGame_realEnsemble_lorDistinguisherSerialized,
     ← lorGame_eq_bind_lorDistinguisher]
 
-private theorem polynomiallyBounded_ciphertextLength {n w : ℕ → ℕ}
-    (hn : ComputableInPolyTime n encUnary encUnary)
-    (hw : ComputableInPolyTime w encUnary encUnary) :
-    Cslib.PolynomiallyBounded (fun k => (n k + 1) * w k) := by
-  have h : ComputableInPolyTime (fun k => (n k + 1) * w k) encUnary encUnary := by fun_prop
-  have hp : PolyBounded (fun x => x) (fun k => (n k + 1) * w k) := by
-    simpa only [encUnary_apply, List.length_replicate] using h.polyBounded
-  exact PolyBounded.polynomiallyBounded hp
-
 private theorem isPPTOn_encryptSerialized_keyed {n m w : ℕ → ℕ}
     (hn : ComputableInPolyTime n encUnary encUnary)
     (hm : ComputableInPolyTime m encUnary encUnary)
     (hw : ComputableInPolyTime w encUnary encUnary) :
     IsPPTOn (encKeyedInput encBool) encBits
       (fun ⟨security, pk, msg⟩ =>
-        encryptSerialized (n security) (m security) (w security) pk msg) :=
-  isPPTOn_encryptSerialized (hn.comp (by fun_prop)) (hm.comp (by fun_prop))
-    (hw.comp (by fun_prop)) (by fun_prop) (by fun_prop)
+        encryptSerialized (n security) (m security) (w security) pk msg) := by
+  realize_ppt
 
 /-- Parameterized strict PPT certificate for `lorDistinguisherSerialized` with a computed challenge
 bit. -/
@@ -591,8 +533,6 @@ theorem isPPTOn_lorDistinguisherSerialized {n m w Q : ℕ → ℕ} {adversary : 
         (security a) (publicWord a)) :=
   Encryption.isPPTOn_lorDistinguisher
     (isPPTOn_encryptSerialized_keyed hn hm hw)
-    (polynomiallyBounded_ciphertextLength hn hw)
-    (fun _ _ _ _ hc => le_of_eq (length_of_mem_support_encryptSerialized hc))
     hQ hadversary hsecurity hpublicWord hbit
 
 /-- Efficient dimension and query-count schedules make `lorDistinguisherSerialized` one uniform
@@ -606,8 +546,6 @@ theorem isPPT_lorDistinguisherSerialized {n m w Q : ℕ → ℕ} {adversary : En
     IsPPT encBool (lorDistinguisherSerialized n m w Q adversary bit) :=
   Encryption.isPPT_lorDistinguisher
     (isPPTOn_encryptSerialized_keyed hn hm hw)
-    (polynomiallyBounded_ciphertextLength hn hw)
-    (fun _ _ _ _ hc => le_of_eq (length_of_mem_support_encryptSerialized hc))
     hQ hadversary bit
 
 /-- Efficient dimension and query-count schedules make `lorLweDistinguisher` one uniform strict PPT
@@ -621,8 +559,6 @@ theorem isPPT_lorLweDistinguisher {n m w Q : ℕ → ℕ} {adversary : Encryptio
     IsPPT encBool (lorLweDistinguisher n m w Q adversary) :=
   Encryption.isPPT_lorKeyDistinguisher
     (isPPTOn_encryptSerialized_keyed hn hm hw)
-    (polynomiallyBounded_ciphertextLength hn hw)
-    (fun _ _ _ _ hc => le_of_eq (length_of_mem_support_encryptSerialized hc))
     hQ hadversary
 
 /-- Concrete adaptive `Q`-query left-or-right security for `lorGameSerialized`: the advantage is at

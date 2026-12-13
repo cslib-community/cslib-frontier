@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Kruskal.Basic
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MinimumSpanningTree
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
+import CslibFrontier.Foundations.Data.List.NodupFlatMap
 
 /-!
 # SimpleGraph Bridge for Kruskal's Algorithm
@@ -138,17 +139,12 @@ theorem rel_edgePartition_iff_reachable {n : ℕ} {W : Type}
     (es : List (WeightedEdge n W)) (x y : Fin n) :
     (edgePartition es).rel x y = true ↔ (toSimpleGraph es).Reachable x y := by
   rw [rel_edgePartition_iff_eqvGen]
-  refine ⟨fun h => ?_, ?_⟩
-  · induction h with
-    | rel u v huv =>
-      obtain ⟨e, he, rfl, rfl⟩ := huv
-      rcases eq_or_ne e.u e.v with heq | hne
-      · rw [heq]
-      · exact SimpleGraph.Adj.reachable ((toSimpleGraph_adj es e.u e.v).mpr
-          ⟨List.mem_map_of_mem he, hne⟩)
-    | refl _ => exact SimpleGraph.Reachable.rfl
-    | symm _ _ _ ih => exact ih.symm
-    | trans _ _ _ _ _ ih₁ ih₂ => exact ih₁.trans ih₂
+  refine ⟨fun h => (SimpleGraph.reachable_is_equivalence _).eqvGen_iff.mp (h.mono ?_), ?_⟩
+  · rintro _ _ ⟨e, he, rfl, rfl⟩
+    rcases eq_or_ne e.u e.v with heq | hne
+    · rw [heq]
+    · exact SimpleGraph.Adj.reachable ((toSimpleGraph_adj es e.u e.v).mpr
+        ⟨List.mem_map_of_mem he, hne⟩)
   · rintro ⟨w⟩
     induction w with
     | nil => exact .refl _
@@ -321,12 +317,10 @@ theorem mem_graphEdges {n : ℕ} {W : Type} (G : SimpleGraph (Fin n)) [Decidable
 /-- `(graphEdges G w)` contains no duplicate edges. -/
 theorem nodup_graphEdges {n : ℕ} {W : Type} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     (w : Sym2 (Fin n) → W) : (graphEdges G w).Nodup := by
-  refine List.nodup_flatMap.mpr
-    ⟨fun u _ => ((List.nodup_finRange n).filter _).map fun _ _ => congrArg WeightedEdge.v,
-      (List.nodup_finRange n).imp fun hne e he₁ he₂ => ?_⟩
-  obtain ⟨_, _, rfl⟩ := List.mem_map.mp he₁
-  obtain ⟨_, _, heq₂⟩ := List.mem_map.mp he₂
-  exact hne (congrArg WeightedEdge.u heq₂).symm
+  unfold graphEdges
+  exact List.nodup_flatMap_map (List.nodup_finRange n)
+    (fun _ => (List.nodup_finRange n).filter _)
+    (fun _ _ _ _ h => ⟨congrArg WeightedEdge.u h, congrArg WeightedEdge.v h⟩)
 
 /-- Unordered endpoint pairs in `graphEdges G w` have no duplicates. -/
 theorem nodup_map_sym2_graphEdges {n : ℕ} {W : Type} (G : SimpleGraph (Fin n))

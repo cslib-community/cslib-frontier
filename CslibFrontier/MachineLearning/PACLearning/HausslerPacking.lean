@@ -11,8 +11,8 @@ public import CslibFrontier.MachineLearning.PACLearning.DualVCDimension
 public import CslibFrontier.MachineLearning.PACLearning.GrowthFunction
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.MachineLearning.PACLearning.Packing
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -91,6 +91,12 @@ noncomputable def hypercubeEdgeMinSum [DecidableEq ι] [Fintype ι] (μ : (ι �
   ∑ i : ι, ∑ f : ι → Bool,
     if f i = false then min (μ f) (μ (Function.update f i true)) else 0
 
+/-- The edge-minimum sum counts each edge at its endpoint with coordinate `i` equal to `false`. -/
+theorem hypercubeEdgeMinSum_eq_sum [DecidableEq ι] [Fintype ι] (μ : (ι → Bool) → ℝ) :
+    hypercubeEdgeMinSum μ = ∑ i : ι, ∑ f : ι → Bool,
+      if f i = false then min (μ f) (μ (Function.update f i true)) else 0 := by
+  rw [hypercubeEdgeMinSum]
+
 private theorem min_add_min_le_min_max_add_min_min (a₀ a₁ b₀ b₁ : ℝ) :
     min a₀ b₀ + min a₁ b₁ ≤ min (max a₀ a₁) (max b₀ b₁) + min (min a₀ a₁) (min b₀ b₁) := by
   rcases le_total a₀ a₁ with ha | ha <;> rcases le_total b₀ b₁ with hb | hb
@@ -114,24 +120,6 @@ private theorem sum_fin_succ_bool {n : ℕ} (Φ : (Fin (n + 1) → Bool) → ℝ
     Fintype.sum_bool]
   simp only [Fin.consEquiv_apply, sum_add_distrib]
   exact add_comm _ _
-
-private theorem setShatters_tail_image {n : ℕ} {S : Set (Fin (n + 1) → Bool)} {W : Set (Fin n)}
-    (hW : SetShatters (Fin.tail '' S) W) : SetShatters S (Fin.succ '' W) := by
-  intro T hT
-  obtain ⟨_, ⟨c, hc, rfl⟩, hcT⟩ := hW (Fin.succ ⁻¹' T) fun i hi => by
-    obtain ⟨j, hj, hji⟩ := hT hi
-    rwa [Fin.succ_inj.mp hji] at hj
-  refine ⟨c, hc, Set.ext fun x => ?_⟩
-  simp only [Set.mem_inter_iff, Set.mem_preimage, Set.mem_singleton_iff]
-  constructor
-  · rintro ⟨hcx, i, hiW, rfl⟩
-    have hmem : i ∈ Fin.tail c ⁻¹' {true} ∩ W := ⟨hcx, hiW⟩
-    rw [hcT] at hmem
-    exact hmem
-  · intro hxT
-    obtain ⟨i, hiW, rfl⟩ := hT hxT
-    have hmem : i ∈ Fin.tail c ⁻¹' {true} ∩ W := hcT ▸ hxT
-    exact ⟨hmem.1, i, hiW, rfl⟩
 
 private theorem setShatters_cons_both {n : ℕ} {S : Set (Fin (n + 1) → Bool)} {W : Set (Fin n)}
     (hW : SetShatters {g | Fin.cons false g ∈ S ∧ Fin.cons true g ∈ S} W) :
@@ -186,11 +174,8 @@ private theorem sum_min_update_fin_le :
         ∑ g : Fin n → Bool, μ_min g := by
       rw [sum_fin_succ_bool]
       refine sum_congr rfl fun g _ => ?_
-      have hupd : Function.update (Fin.cons false g : Fin (n + 1) → Bool) 0 true =
-          Fin.cons true g := by
-        ext k
-        rcases Fin.eq_zero_or_eq_succ k with rfl | ⟨j, rfl⟩ <;> simp
-      simp only [Fin.cons_zero, ↓reduceIte, Bool.true_eq_false, add_zero, hupd, μ_min]
+      simp only [Fin.cons_zero, Fin.update_cons_zero, ↓reduceIte, Bool.true_eq_false, add_zero,
+        μ_min]
     have hedges_succ : (∑ j : Fin n, ∑ f : Fin (n + 1) → Bool,
         if f j.succ = false then min (μ f) (μ (Function.update f j.succ true)) else 0) ≤
         hypercubeEdgeMinSum μ_max + hypercubeEdgeMinSum μ_min := by
@@ -199,15 +184,7 @@ private theorem sum_min_update_fin_le :
       refine sum_le_sum fun j _ => ?_
       rw [sum_fin_succ_bool, ← sum_add_distrib]
       refine sum_le_sum fun g _ => ?_
-      have hupd_b : ∀ b : Bool, Function.update (Fin.cons b g : Fin (n + 1) → Bool) j.succ true =
-          Fin.cons b (Function.update g j true) := fun b => by
-        ext k
-        rcases Fin.eq_zero_or_eq_succ k with rfl | ⟨k', rfl⟩
-        · simp [(Fin.succ_ne_zero j).symm]
-        · by_cases hkj : k' = j
-          · subst hkj; simp
-          · simp [hkj]
-      simp only [Fin.cons_succ, hupd_b false, hupd_b true]
+      simp only [Fin.cons_succ, ← Fin.cons_update]
       by_cases hgj : g j = false
       · simp only [hgj, ↓reduceIte, μ_max, μ_min]
         exact min_add_min_le_min_max_add_min_min _ _ _ _
@@ -228,10 +205,7 @@ private theorem sum_min_update_fin_le :
         rcases lt_max_iff.mp (show 0 < μ_max g from hg) with hg0 | hg1
         · exact ⟨Fin.cons false g, hg0, by simp [Fin.tail_cons]⟩
         · exact ⟨Fin.cons true g, hg1, by simp [Fin.tail_cons]⟩
-      have hsh' : SetShatters {f : Fin (n + 1) → Bool | 0 < μ f} ↑(W.map (Fin.succEmb n)) := by
-        rw [coe_map]
-        exact setShatters_tail_image (hW.superset hsub)
-      simpa only [card_map] using hsh _ hsh'
+      exact (hW.superset hsub).card_le_of_comp hsh
     have hsh_min : ∀ W : Finset (Fin n),
         SetShatters {g : Fin n → Bool | 0 < μ_min g} ↑W → W.card + 1 ≤ d := by
       intro W hW
@@ -264,13 +238,11 @@ private theorem sum_min_update_fin_le :
       have he_min : hypercubeEdgeMinSum μ_min = 0 := by
         simp [hypercubeEdgeMinSum, hmin_zero]
       have hs_min : (∑ g : Fin n → Bool, μ_min g) = 0 := by simp [hmin_zero]
-      push_cast at ih_max ⊢
-      linarith [hsplit, hedge0, hedges_succ]
+      cast_linarith [hsplit, hedge0, hedges_succ]
     · have ih_max := sum_min_update_fin_le (d := d + 1) hmax_nonneg hsh_max
       have ih_min := sum_min_update_fin_le (d := d) hmin_nonneg fun W hW => by
         have := hsh_min W hW; omega
-      push_cast at ih_max ⊢
-      nlinarith [hsplit, hedge0, hedges_succ, hsum_total]
+      cast_nlinarith [hsplit, hedge0, hedges_succ, hsum_total]
 
 /-- **Weighted hypercube edge-density inequality** (a weighted coordinate-shifting strengthening of
 the edge-density lemma in [Haussler1995]): if `μ : (ι → Bool) → ℝ` is nonnegative and its support
@@ -477,11 +449,7 @@ private theorem sum_coordHarmonic_zero_ge {m r : ℕ} (P : Finset (Fin m → Boo
           (fiberCount P (Fin.cons i s) (Fin.cons false w) +
             fiberCount P (Fin.cons i s) (Fin.cons true w)) := by
       intro w
-      have hupd : Function.update (Fin.cons false w : Fin (r + 1) → Bool) 0 true =
-          Fin.cons true w := by
-        ext k
-        rcases Fin.eq_zero_or_eq_succ k with rfl | ⟨j, rfl⟩ <;> simp
-      simp only [Fin.cons_zero, ↓reduceIte, Bool.true_eq_false, add_zero, hupd]
+      simp only [Fin.cons_zero, Fin.update_cons_zero, ↓reduceIte, Bool.true_eq_false, add_zero]
     simp_rw [hterm]
     refine sum_le_univ_sum_of_nonneg fun w => ?_
     unfold fiberCount
@@ -663,7 +631,7 @@ theorem card_le_exp_mul_add_one_mul_pow_of_setShatters {m d : ℕ} {P : Finset (
     (P.card : ℝ) ≤ Real.exp 1 * (d + 1) * (2 * Real.exp 1 / ε) ^ d := by
   have hone : (1 : ℝ) ≤ Real.exp 1 * (d + 1) * (2 * Real.exp 1 / ε) ^ d := by
     have he1 : (1 : ℝ) ≤ Real.exp 1 := Real.one_le_exp zero_le_one
-    have hd1 : (1 : ℝ) ≤ d + 1 := by linarith [Nat.cast_nonneg (α := ℝ) d]
+    have hd1 : (1 : ℝ) ≤ d + 1 := by cast_linarith
     have hpow : (1 : ℝ) ≤ (2 * Real.exp 1 / ε) ^ d :=
       one_le_pow₀ (by rw [le_div_iff₀ hε]; linarith)
     calc (1 : ℝ) = 1 * 1 * 1 := by norm_num
@@ -704,7 +672,8 @@ theorem card_le_exp_mul_add_one_mul_pow_of_setShatters {m d : ℕ} {P : Finset (
         ≤ Real.exp (r / T) * T ^ d := hgf
       _ ≤ Real.exp ((d : ℝ) + 1) * T ^ d := by gcongr
       _ = Real.exp 1 * (Real.exp 1 ^ d * T ^ d) := by
-          rw [add_comm, Real.exp_add, show (d : ℝ) = (d : ℕ) * (1 : ℝ) by simp, Real.exp_nat_mul]
+          rw [add_comm, Real.exp_add, show (d : ℝ) = (d : ℕ) * (1 : ℝ) by simp,
+            Real.exp_natCast_mul]
           ring
       _ = Real.exp 1 * (2 * Real.exp 1 / ε) ^ d := by
           rw [← mul_pow]
@@ -724,9 +693,7 @@ theorem card_le_exp_mul_add_one_mul_pow_of_setShatters {m d : ℕ} {P : Finset (
   have hgap := mul_sub_expect_card_image_le hm hsh hP r
   set x : ℝ := ((r : ℝ) + 1) * ε
   have hx_sub_pos : 0 < x - 2 * d := by linarith
-  have hx_ratio : x ≤ ((d : ℝ) + 1) * (x - 2 * d) := by
-    have hd_nonneg : (0 : ℝ) ≤ d := Nat.cast_nonneg d
-    nlinarith
+  have hx_ratio : x ≤ ((d : ℝ) + 1) * (x - 2 * d) := by cast_nlinarith
   have hP_mul : (x - 2 * d) * P.card ≤ x * (Real.exp 1 * (2 * Real.exp 1 / ε) ^ d) :=
     hgap.trans (mul_le_mul_of_nonneg_left havg_le (by positivity))
   have hB_nonneg : 0 ≤ Real.exp 1 * (2 * Real.exp 1 / ε) ^ d := by positivity

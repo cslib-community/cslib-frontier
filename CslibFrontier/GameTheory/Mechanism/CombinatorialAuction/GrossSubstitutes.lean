@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.Walrasian
 public import CslibFrontier.Algorithms.Lean.Submodular.Basic
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.Analysis.SpecificLimits.Basic
@@ -16,8 +17,6 @@ import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Pigeonhole
 import Mathlib.Data.Set.Countable
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -164,19 +163,14 @@ private theorem exists_isDemand_max_inter {M : Type*} [Finite M] [DecidableEq M]
 theorem IsDemand.price_le_sub_erase {M : Type*} [DecidableEq M] {v : Finset M → ℝ}
     {p : M → ℝ} {A : Finset M} (hA : IsDemand v p A) {j : M} (hj : j ∈ A) :
     p j ≤ v A - v (A.erase j) := by
-  have h := hA (A.erase j)
-  have hsum : ∑ x ∈ A, p x = p j + ∑ x ∈ A.erase j, p x :=
-    (add_sum_erase _ _ hj).symm
-  linarith
+  linarith [hA (A.erase j), add_sum_erase A p hj]
 
 /-- Marginal-price lower bound outside a demanded bundle: if `IsDemand v p A` and `j ∉ A`, then
 `v (insert j A) - v A ≤ p j`. -/
 theorem IsDemand.sub_insert_le_price {M : Type*} [DecidableEq M] {v : Finset M → ℝ}
     {p : M → ℝ} {A : Finset M} (hA : IsDemand v p A) {j : M} (hj : j ∉ A) :
     v (insert j A) - v A ≤ p j := by
-  have h := hA (insert j A)
-  rw [sum_insert hj] at h
-  linarith
+  linarith [hA (insert j A), sum_insert (f := p) hj]
 
 /-- **Additive valuation** `S ↦ ∑ j ∈ S, w j` ([BlumrosenNisan2007], Definition 11.17, p. 280),
 reducible alias of `Cslib.Algorithms.Lean.Submodular.modularSum`. -/
@@ -202,24 +196,14 @@ theorem isGrossSubstitutes_additiveValuation {M : Type*} [Finite M] (w : M → �
   have hD_pos : ∀ j ∈ D, 0 ≤ w j - q j := by
     intro j hj
     rcases (mem_filter.1 hj).2 with ⟨hjA, hpq_eq⟩ | hpos
-    · rw [← hpq_eq]
-      exact hA_nonneg j hjA
+    · exact hpq_eq ▸ hA_nonneg j hjA
     · exact hpos.le
-  have hD_nonpos : ∀ j, j ∉ D → w j - q j ≤ 0 := by
-    intro j hj
-    have hnot : ¬ ((j ∈ A ∧ p j = q j) ∨ 0 < w j - q j) := fun h =>
-      hj (mem_filter.2 ⟨mem_univ j, h⟩)
-    push Not at hnot
-    exact hnot.2
+  have hD_nonpos : ∀ j, j ∉ D → w j - q j ≤ 0 := fun j hj =>
+    not_lt.1 fun h => hj (mem_filter.2 ⟨mem_univ j, Or.inr h⟩)
   refine ⟨D, fun S => ?_, fun j hjA hpq_eq => mem_filter.2 ⟨mem_univ j, Or.inl ⟨hjA, hpq_eq⟩⟩⟩
   simp only [Cslib.Algorithms.Lean.Submodular.modularSum]
-  rw [← sum_sub_distrib, ← sum_sub_distrib]
-  have hsplit_S : ∑ j ∈ S, (w j - q j) =
-      ∑ j ∈ S \ D, (w j - q j) + ∑ j ∈ S ∩ D, (w j - q j) := by
-    rw [← sum_union (disjoint_sdiff_inter S D), sdiff_union_inter]
-  have hsplit_D : ∑ j ∈ D, (w j - q j) =
-      ∑ j ∈ D \ S, (w j - q j) + ∑ j ∈ S ∩ D, (w j - q j) := by
-    rw [inter_comm, ← sum_union (disjoint_sdiff_inter D S), sdiff_union_inter]
+  rw [← sum_sub_distrib, ← sum_sub_distrib, ← sum_inter_add_sum_sdiff S D,
+    ← sum_inter_add_sum_sdiff D S, inter_comm D S]
   have hsdiff_le : ∑ j ∈ S \ D, (w j - q j) ≤ 0 :=
     sum_nonpos fun j hj => hD_nonpos j (mem_sdiff.1 hj).2
   have hds_ge : 0 ≤ ∑ j ∈ D \ S, (w j - q j) :=
@@ -317,10 +301,8 @@ theorem isGrossSubstitutes_unitDemandValuation {M : Type*} [Finite M] {w : M →
     let D' := insert j₀ D₀
     have hD'_dem : IsDemand (unitDemandValuation w) q D' := by
       intro S
-      have hv_le : unitDemandValuation w D₀ ≤ unitDemandValuation w D' :=
-        unitDemandValuation_monotone w (subset_insert j₀ D₀)
-      have hsum_eq : ∑ x ∈ D', q x = q j₀ + ∑ x ∈ D₀, q x := sum_insert hj₀D₀
-      linarith [hD₀ S]
+      rw [sum_insert hj₀D₀]
+      linarith [hD₀ S, unitDemandValuation_monotone w (subset_insert j₀ D₀)]
     exact (card_inter_lt_of_subset_of_mem hj₀S₀ hj₀D₀ (mem_insert_self j₀ D₀)
       fun x hx => mem_insert_of_mem (mem_inter.1 hx).1).not_ge (hD₀_max D' hD'_dem)
   · -- Positive price `0 < p j₀ = q j₀`: `j₀` uniquely attains `unitDemandValuation w A = w j₀`.
@@ -328,10 +310,8 @@ theorem isGrossSubstitutes_unitDemandValuation {M : Type*} [Finite M] {w : M →
     have herase_le : unitDemandValuation w (A.erase j₀) ≤ unitDemandValuation w A - p j₀ := by
       linarith [hA.price_le_sub_erase hj₀A]
     have hvA_eq : unitDemandValuation w A = w j₀ := by
-      have hins : insert j₀ (A.erase j₀) = A := insert_erase hj₀A
       have hmax : unitDemandValuation w A = max (w j₀) (unitDemandValuation w (A.erase j₀)) := by
-        conv_lhs => rw [← hins]
-        rw [unitDemandValuation_insert]
+        rw [← unitDemandValuation_insert, insert_erase hj₀A]
       rcases max_choice (w j₀) (unitDemandValuation w (A.erase j₀)) with h1 | h2
       · exact hmax.trans h1
       · linarith [hmax.trans h2]
@@ -372,9 +352,7 @@ theorem isGrossSubstitutes_unitDemandValuation {M : Type*} [Finite M] {w : M →
         have hswap_A := hA (insert m (A.erase j₀))
         have hwm_le_ins : w m ≤ unitDemandValuation w (insert m (A.erase j₀)) :=
           le_unitDemandValuation w (mem_insert_self m _)
-        have hsum_A : ∑ x ∈ A, p x = p j₀ + ∑ x ∈ A.erase j₀, p x :=
-          (add_sum_erase _ _ hj₀A).symm
-        rw [sum_insert hm_not_erase, hvA_eq, hsum_A] at hswap_A
+        rw [sum_insert hm_not_erase, hvA_eq, ← add_sum_erase A p hj₀A] at hswap_A
         have hwm_pm : w m - p m ≤ w j₀ - p j₀ := by linarith
         have hwm_qm : w m - q m ≤ w j₀ - q j₀ := by linarith [hpq m]
         let D' := insert j₀ (D₀.erase m)
@@ -383,16 +361,11 @@ theorem isGrossSubstitutes_unitDemandValuation {M : Type*} [Finite M] {w : M →
           intro S
           have hwj₀_le : w j₀ ≤ unitDemandValuation w D' :=
             le_unitDemandValuation w (mem_insert_self j₀ _)
-          have hsum_D₀ : ∑ x ∈ D₀, q x = q m + ∑ x ∈ D₀.erase m, q x :=
-            (add_sum_erase _ _ hmD₀).symm
           rw [sum_insert hj₀_not_erase]
-          linarith [hD₀ S, hm_eq, hsum_D₀]
-        have hsub : ∀ x ∈ D₀ ∩ S₀, x ∈ D' := by
-          intro x hx
-          have hxD₀ : x ∈ D₀ := (mem_inter.1 hx).1
+          linarith [hD₀ S, hm_eq, add_sum_erase D₀ q hmD₀]
+        have hsub : ∀ x ∈ D₀ ∩ S₀, x ∈ D' := fun x hx =>
           have hxA : x ∈ A := (mem_filter.1 (mem_inter.1 hx).2).1
-          have hxm : x ≠ m := fun h => hmA (h ▸ hxA)
-          exact mem_insert_of_mem (mem_erase.2 ⟨hxm, hxD₀⟩)
+          mem_insert_of_mem (mem_erase.2 ⟨fun h => hmA (h ▸ hxA), (mem_inter.1 hx).1⟩)
         exact (card_inter_lt_of_subset_of_mem hj₀S₀ hj₀D₀ (mem_insert_self j₀ _) hsub).not_ge
           (hD₀_max D' hD'_dem)
 
@@ -420,8 +393,7 @@ theorem isGrossSubstitutes_downwardSlopingValuation {M : Type*} [Finite M] {w : 
   · -- `D₀ ⊆ A` and `j₀ ∈ A \ D₀`, so `D₀.card ≤ A.card - 1` and `q j₀ = p j₀ ≤ w (A.card - 1) ≤
     -- w D₀.card`: inserting `j₀` into `D₀` preserves optimality at `q`!
     have hlt_card : D₀.card < A.card := card_lt_card ⟨hsubA, fun hrev => hj₀D₀ (hrev hj₀A)⟩
-    have hcard_pos : 1 ≤ A.card := Nat.one_le_iff_ne_zero.2 (Nat.pos_of_ne_zero
-      (by intro h0; rw [h0] at hlt_card; exact Nat.not_lt_zero _ hlt_card)).ne'
+    have hcard_pos : 1 ≤ A.card := by omega
     have hpj₀_le : p j₀ ≤ w (A.card - 1) := by
       have h := hA.price_le_sub_erase hj₀A
       have hcard_er : (A.erase j₀).card = A.card - 1 := card_erase_of_mem hj₀A
@@ -453,9 +425,7 @@ theorem isGrossSubstitutes_downwardSlopingValuation {M : Type*} [Finite M] {w : 
     have hv_eqA : downwardSlopingValuation w (insert b (A.erase j₀)) =
         downwardSlopingValuation w A := by
       simp [downwardSlopingValuation, hcard_swapA]
-    have hsum_A : ∑ x ∈ A, p x = p j₀ + ∑ x ∈ A.erase j₀, p x :=
-      (add_sum_erase _ _ hj₀A).symm
-    rw [hv_eqA, sum_insert hb_not_er, hsum_A] at hswapA
+    rw [hv_eqA, sum_insert hb_not_er, ← add_sum_erase A p hj₀A] at hswapA
     have hqj₀_le_qb : q j₀ ≤ q b := by linarith [hpq b]
     let D' := insert j₀ (D₀.erase b)
     have hj₀_not_er : j₀ ∉ D₀.erase b := fun h => hj₀D₀ (mem_of_mem_erase h)
@@ -466,234 +436,15 @@ theorem isGrossSubstitutes_downwardSlopingValuation {M : Type*} [Finite M] {w : 
       intro S
       have hv_eqD : downwardSlopingValuation w D' = downwardSlopingValuation w D₀ := by
         simp [downwardSlopingValuation, hcard_swapD]
-      have hsum_D₀ : ∑ x ∈ D₀, q x = q b + ∑ x ∈ D₀.erase b, q x :=
-        (add_sum_erase _ _ hbD₀).symm
       rw [hv_eqD, sum_insert hj₀_not_er]
-      linarith [hD₀ S, hsum_D₀]
-    have hsub : ∀ x ∈ D₀ ∩ S₀, x ∈ D' := by
-      intro x hx
-      have hxD₀ : x ∈ D₀ := (mem_inter.1 hx).1
+      linarith [hD₀ S, add_sum_erase D₀ q hbD₀]
+    have hsub : ∀ x ∈ D₀ ∩ S₀, x ∈ D' := fun x hx =>
       have hxA : x ∈ A := (mem_filter.1 (mem_inter.1 hx).2).1
-      exact mem_insert_of_mem (mem_erase.2 ⟨fun h => hbA (h ▸ hxA), hxD₀⟩)
+      mem_insert_of_mem (mem_erase.2 ⟨fun h => hbA (h ▸ hxA), (mem_inter.1 hx).1⟩)
     exact (card_inter_lt_of_subset_of_mem hj₀S₀ hj₀D₀ (mem_insert_self j₀ _) hsub).not_ge
       (hD₀_max D' hD'_dem)
 
 /-! ### Exercise 11.6 (Gul–Stacchetti): every gross-substitutes valuation is submodular -/
-
-/-- Two-item marginal diminishing returns for gross-substitutes valuations ([GulStacchetti1999];
-[BlumrosenNisan2007], Exercise 11.6, p. 299). -/
-theorem IsGrossSubstitutes.insert_insert_add_le {M : Type*} [Finite M] [DecidableEq M]
-    {v : Finset M → ℝ} (hgs : IsGrossSubstitutes v)
-    (S : Finset M) {x y : M} (hxy : x ≠ y) (hxS : x ∉ S) (hyS : y ∉ S) :
-    v (insert x (insert y S)) + v S ≤ v (insert x S) + v (insert y S) := by
-  have := Fintype.ofFinite M
-  by_contra hlt
-  push Not at hlt
-  set Sx := insert x S
-  set Sy := insert y S
-  set Sxy := insert x (insert y S)
-  set δ : ℝ := v Sxy + v S - (v Sx + v Sy)
-  have hδ_pos : 0 < δ := sub_pos.2 hlt
-  set V : ℝ := ∑ T : Finset M, |v T|
-  have hV_nn : 0 ≤ V := sum_nonneg fun _ _ => abs_nonneg _
-  have habs_v : ∀ B : Finset M, |v B| ≤ V := fun B =>
-    single_le_sum (fun T _ => abs_nonneg (v T)) (mem_univ B)
-  set K : ℝ := 20 * V + 1
-  let px : ℝ := v Sx - v S + δ / 2
-  let py : ℝ := v Sy - v S + δ / 2
-  let p : M → ℝ := fun j =>
-    if j ∈ S then -K else if j = x then px else if j = y then py else K
-  let q : M → ℝ := fun j =>
-    if j ∈ S then -K else if j = x then px else if j = y then py + δ else K
-  have hpq : ∀ j : M, p j ≤ q j := by
-    intro j
-    dsimp only [p, q]
-    split_ifs <;> linarith
-  have hδ_le : δ ≤ 4 * V := by
-    have h1 := le_abs_self (v Sxy)
-    have h2 := le_abs_self (v S)
-    have h3 := neg_le_abs (v Sx)
-    have h4 := neg_le_abs (v Sy)
-    linarith [habs_v Sxy, habs_v S, habs_v Sx, habs_v Sy]
-  have hpx_abs : |px| ≤ 4 * V := by
-    dsimp only [px]
-    rw [abs_le]
-    have h1 := le_abs_self (v Sx); have h2 := neg_le_abs (v Sx)
-    have h3 := le_abs_self (v S); have h4 := neg_le_abs (v S)
-    constructor <;> linarith [habs_v Sx, habs_v S]
-  have hpy_abs : |py| ≤ 4 * V := by
-    dsimp only [py]
-    rw [abs_le]
-    have h1 := le_abs_self (v Sy); have h2 := neg_le_abs (v Sy)
-    have h3 := le_abs_self (v S); have h4 := neg_le_abs (v S)
-    constructor <;> linarith [habs_v Sy, habs_v S]
-  -- Penalty lemma: for both `r = p` and `r = q`, any bundle `B` violating `S ⊆ B ∧ B ⊆ Sxy`
-  -- is strictly dominated by `S`.
-  have houtside : ∀ (r : M → ℝ),
-      (∀ j ∈ S, r j = -K) → (∀ j, j ∉ Sxy → r j = K) →
-      |r x| ≤ 4 * V → |r y| ≤ 8 * V →
-      ∀ B : Finset M, ¬ (S ⊆ B ∧ B ⊆ Sxy) →
-        v B - ∑ j ∈ B, r j < v S - ∑ j ∈ S, r j := by
-    intro r hrS hrOut hrx hry B hnot
-    have hsum_S : ∑ j ∈ S, r j = -(S.card : ℝ) * K := by
-      rw [sum_congr rfl fun j hj => hrS j hj, sum_const, nsmul_eq_mul]
-      ring
-    -- Partition `B` into `B ∩ S`, `B ∩ {x, y}`, and `B \ Sxy`.
-    have hB_split1 : B = (B \ S) ∪ (B ∩ S) := (sdiff_union_inter B S).symm
-    let Bmid := (B \ S) ∩ {x, y}
-    let Bout := (B \ S) \ {x, y}
-    have hB_split2 : B \ S = Bout ∪ Bmid := (sdiff_union_inter (B \ S) {x, y}).symm
-    have hBout_out : ∀ j ∈ Bout, j ∉ Sxy := by
-      intro j hj hmem
-      rcases mem_insert.1 hmem with rfl | hmem'
-      · exact (mem_sdiff.1 hj).2 (by simp)
-      · rcases mem_insert.1 hmem' with rfl | hjS
-        · exact (mem_sdiff.1 hj).2 (by simp)
-        · exact (mem_sdiff.1 (mem_sdiff.1 hj).1).2 hjS
-    have hsum_BS : ∑ j ∈ B ∩ S, r j = -((B ∩ S).card : ℝ) * K := by
-      rw [sum_congr rfl fun j hj => hrS j (mem_inter.1 hj).2, sum_const, nsmul_eq_mul]
-      ring
-    have hsum_Bout : ∑ j ∈ Bout, r j = (Bout.card : ℝ) * K := by
-      rw [sum_congr rfl fun j hj => hrOut j (hBout_out j hj), sum_const, nsmul_eq_mul]
-    have hsum_Bmid : -12 * V ≤ ∑ j ∈ Bmid, r j := by
-      have hsub_xy : Bmid ⊆ ({x, y} : Finset M) := inter_subset_right
-      calc
-        -12 * V ≤ -(∑ j ∈ ({x, y} : Finset M), |r j|) := by
-          rw [sum_pair hxy]
-          linarith
-        _ ≤ -(∑ j ∈ Bmid, |r j|) :=
-          neg_le_neg (sum_le_sum_of_subset_of_nonneg hsub_xy fun j _ _ => abs_nonneg (r j))
-        _ = ∑ j ∈ Bmid, -|r j| := (sum_neg_distrib _).symm
-        _ ≤ ∑ j ∈ Bmid, r j := sum_le_sum fun j _ => neg_abs_le (r j)
-    have hsum_B : ∑ j ∈ B, r j =
-        (∑ j ∈ Bout, r j + ∑ j ∈ Bmid, r j) + ∑ j ∈ B ∩ S, r j := by
-      conv_lhs => rw [hB_split1]
-      rw [sum_union (disjoint_sdiff_inter B S)]
-      congr 1
-      rw [hB_split2, sum_union (disjoint_sdiff_inter (B \ S) {x, y})]
-    have hcard_BS : (B ∩ S).card ≤ S.card := card_le_card inter_subset_right
-    have hpen_ge_one : 1 ≤ (S.card - (B ∩ S).card) + Bout.card := by
-      by_contra hzero
-      have h0 : (S.card - (B ∩ S).card) + Bout.card = 0 := Nat.eq_zero_of_not_pos hzero
-      have hSB : S ⊆ B := by
-        have hcard_eq : (B ∩ S).card = S.card := by omega
-        have heq := eq_of_subset_of_card_le inter_subset_right hcard_eq.ge
-        intro j hj
-        rw [← heq] at hj
-        exact (mem_inter.1 hj).1
-      have hBout_empty : Bout = ∅ := card_eq_zero.1 (by omega)
-      have hBSxy : B ⊆ Sxy := by
-        intro j hj
-        by_cases hjS : j ∈ S
-        · exact mem_insert_of_mem (mem_insert_of_mem hjS)
-        · have hjBS : j ∈ B \ S := mem_sdiff.2 ⟨hj, hjS⟩
-          rw [hB_split2, hBout_empty, empty_union] at hjBS
-          rcases mem_insert.1 (mem_inter.1 hjBS).2 with hjx | hjy
-          · rw [hjx]
-            exact mem_insert_self x _
-          · rw [mem_singleton.1 hjy]
-            exact mem_insert_of_mem (mem_insert_self y S)
-      exact hnot ⟨hSB, hBSxy⟩
-    have hK_pos : 0 < K := by positivity
-    have hpen_real : K ≤ ((S.card : ℝ) - ((B ∩ S).card : ℝ) + (Bout.card : ℝ)) * K := by
-      have hcast : (1 : ℝ) ≤ (S.card : ℝ) - ((B ∩ S).card : ℝ) + (Bout.card : ℝ) := by
-        have : (1 : ℝ) ≤ (((S.card - (B ∩ S).card) + Bout.card : ℕ) : ℝ) := by
-          exact_mod_cast hpen_ge_one
-        rwa [Nat.cast_add, Nat.cast_sub hcard_BS] at this
-      nlinarith
-    have hv_diff : -2 * V ≤ v S - v B := by
-      have h1 := neg_le_abs (v S)
-      have h2 := le_abs_self (v B)
-      linarith [habs_v S, habs_v B]
-    rw [hsum_B, hsum_BS, hsum_Bout, hsum_S]
-    dsimp only [K] at hpen_real ⊢
-    linarith
-  -- Evaluate the 4 candidate subsets `B` satisfying `S ⊆ B ⊆ Sxy`!
-  have hfour : ∀ B : Finset M, S ⊆ B → B ⊆ Sxy → B = S ∨ B = Sx ∨ B = Sy ∨ B = Sxy := by
-    intro B hSB hBSxy
-    have hSB' : S ⊆ B.erase x := fun j hj => mem_erase.2 ⟨ne_of_mem_of_not_mem hj hxS, hSB hj⟩
-    have hC : B.erase x = S ∨ B.erase x = insert y S := by
-      by_cases hy : y ∈ B.erase x
-      · exact Or.inr ((subset_insert_iff.1 hBSxy).antisymm (insert_subset hy hSB'))
-      · exact Or.inl
-          (((subset_insert_iff_of_notMem hy).1 (subset_insert_iff.1 hBSxy)).antisymm hSB')
-    by_cases hxB : x ∈ B
-    · rw [← insert_erase hxB]
-      rcases hC with hC | hC <;> rw [hC]
-      · exact Or.inr (Or.inl rfl)
-      · exact Or.inr (Or.inr (Or.inr rfl))
-    · rw [← erase_eq_of_notMem hxB]
-      rcases hC with hC | hC <;> rw [hC]
-      · exact Or.inl rfl
-      · exact Or.inr (Or.inr (Or.inl rfl))
-  have hpx_val : p x = px := by simp [p, hxS]
-  have hpy_val : p y = py := by simp [p, hyS, hxy.symm]
-  have hqx_val : q x = px := by simp [q, hxS]
-  have hqy_val : q y = py + δ := by simp [q, hyS, hxy.symm]
-  have hxSy : x ∉ Sy := by simp [Sy, hxy, hxS]
-  have hout : ∀ j, j ∉ Sxy → j ∉ S ∧ j ≠ x ∧ j ≠ y := fun j hj =>
-    ⟨fun h => hj (mem_insert_of_mem (mem_insert_of_mem h)), fun h => hj (h ▸ mem_insert_self x _),
-      fun h => hj (h ▸ mem_insert_of_mem (mem_insert_self y S))⟩
-  -- Check `IsDemand v p Sxy`!
-  have hSxy_p : v Sxy - ∑ j ∈ Sxy, p j = v S - ∑ j ∈ S, p j := by
-    change v Sxy - ∑ j ∈ insert x Sy, p j = v S - ∑ j ∈ S, p j
-    rw [sum_insert hxSy, sum_insert hyS, hpx_val, hpy_val]
-    dsimp only [px, py, δ]
-    ring
-  have hSx_p : v Sx - ∑ j ∈ Sx, p j = v S - ∑ j ∈ S, p j - δ / 2 := by
-    dsimp only [Sx]
-    rw [sum_insert hxS, hpx_val]
-    dsimp only [px]
-    ring
-  have hSy_p : v Sy - ∑ j ∈ Sy, p j = v S - ∑ j ∈ S, p j - δ / 2 := by
-    dsimp only [Sy]
-    rw [sum_insert hyS, hpy_val]
-    dsimp only [py]
-    ring
-  have hdem_p : IsDemand v p Sxy := by
-    intro B
-    rw [hSxy_p]
-    by_cases hSB : S ⊆ B ∧ B ⊆ Sxy
-    · rcases hfour B hSB.1 hSB.2 with rfl | rfl | rfl | rfl
-      · exact le_rfl
-      · rw [hSx_p]; linarith
-      · rw [hSy_p]; linarith
-      · rw [hSxy_p]
-    · exact (houtside p (fun j hj => by simp [p, hj]) (fun j hj => by simp [p, hout j hj])
-        (by rwa [hpx_val]) (by rw [hpy_val]; linarith) B hSB).le
-  -- Apply `IsGrossSubstitutes v` from `p` to `q`: `D` must contain `S` and `x` (`p x = q x`)!
-  obtain ⟨D, hD_dem, hD_keep⟩ := hgs hpq hdem_p
-  have hSD : S ⊆ D := fun j hj =>
-    hD_keep j (mem_insert_of_mem (mem_insert_of_mem hj)) (by simp [p, q, hj])
-  have hxD : x ∈ D := hD_keep x (mem_insert_self x _) (by rw [hpx_val, hqx_val])
-  have hDSxy : D ⊆ Sxy := by
-    by_contra hnot_sub
-    have hlt_S := houtside q (fun j hj => by simp [q, hj]) (fun j hj => by simp [q, hout j hj])
-      (by rwa [hqx_val])
-      (by
-        rw [hqy_val]
-        have h1 := le_abs_self py; have h2 := neg_le_abs py
-        rw [abs_le]; constructor <;> linarith [abs_le.1 hpy_abs])
-      D (fun h => hnot_sub h.2)
-    linarith [hD_dem S]
-  -- Since `S ⊆ D ⊆ Sxy` and `x ∈ D`, `D` is `Sx` or `Sxy`, both strictly beaten by `S` at `q`!
-  have hSx_q : v Sx - ∑ j ∈ Sx, q j = v S - ∑ j ∈ S, q j - δ / 2 := by
-    dsimp only [Sx]
-    rw [sum_insert hxS, hqx_val]
-    dsimp only [px]
-    ring
-  have hSxy_q : v Sxy - ∑ j ∈ Sxy, q j = v S - ∑ j ∈ S, q j - δ := by
-    change v Sxy - ∑ j ∈ insert x Sy, q j = v S - ∑ j ∈ S, q j - δ
-    rw [sum_insert hxSy, sum_insert hyS, hqx_val, hqy_val]
-    dsimp only [px, py, δ]
-    ring
-  rcases hfour D hSD hDSxy with rfl | rfl | rfl | rfl
-  · exact hxS hxD
-  · have := hD_dem S
-    linarith [hSx_q]
-  · exact hxSy hxD
-  · have := hD_dem S
-    linarith [hSxy_q]
 
 /-- Antitone marginal values for gross-substitutes valuations: for `S ⊆ T` and `x ∉ T`,
 `v (insert x T) - v T ≤ v (insert x S) - v S`. -/
@@ -701,32 +452,66 @@ theorem IsGrossSubstitutes.marginal_le_of_subset {M : Type*} [Finite M] [Decidab
     {v : Finset M → ℝ} (hgs : IsGrossSubstitutes v)
     {S T : Finset M} (hST : S ⊆ T) {x : M} (hxT : x ∉ T) :
     v (insert x T) - v T ≤ v (insert x S) - v S := by
-  suffices h : ∀ (K R : Finset M), Disjoint R K → x ∉ R ∪ K →
-      v (insert x (R ∪ K)) - v (R ∪ K) ≤ v (insert x R) - v R by
-    simpa only [union_sdiff_of_subset hST] using
-      h (T \ S) S disjoint_sdiff_self_right (by rwa [union_sdiff_of_subset hST])
-  intro K
-  induction K using Finset.induction with
-  | empty =>
-    intro R _ _
-    simp
-  | insert y K hyK ih =>
-    intro R hRK hxRK
-    rw [union_insert] at hxRK ⊢
-    have hxy : x ≠ y := fun h => hxRK (h ▸ mem_insert_self x _)
-    have hx_rest : x ∉ R ∪ K := fun h => hxRK (mem_insert_of_mem h)
-    have hyR : y ∉ R := Finset.disjoint_right.1 hRK (mem_insert_self y K)
-    have hRK' : Disjoint (insert y R) K := by
-      rw [disjoint_insert_left]
-      exact ⟨hyK, disjoint_of_subset_right (subset_insert y K) hRK⟩
-    have hstep1 : v (insert x (insert y R ∪ K)) - v (insert y R ∪ K) ≤
-        v (insert x (insert y R)) - v (insert y R) :=
-      ih (insert y R) hRK' (by rwa [insert_union])
-    have hxR : x ∉ R := fun h => hx_rest (mem_union_left K h)
-    have hstep2 : v (insert x (insert y R)) - v (insert y R) ≤ v (insert x R) - v R := by
-      linarith [hgs.insert_insert_add_le R hxy hxR hyR]
-    rw [insert_union] at hstep1
-    exact hstep1.trans hstep2
+  by_contra! hlt
+  have := Fintype.ofFinite M
+  obtain ⟨B, hB⟩ := Finite.exists_max (fun A : Finset M => |v A|)
+  let K := 2 * |v B| + 1
+  have hK₀ : 0 ≤ K := by positivity
+  have hK (A C : Finset M) : v A - v C < K := by
+    dsimp only [K]
+    linarith [(abs_le.mp (hB A)).2, (abs_le.mp (hB C)).1]
+  -- Keep x at the midpoint of its marginal values. Every other item is subsidized or priced out.
+  let a := ((v (insert x T) - v T) + (v (insert x S) - v S)) / 2
+  let price (U : Finset M) (j : M) := if j = x then a else if j ∈ U then -K else K
+  have erase_eq {U D : Finset M} (hxU : x ∉ U) (hD : IsDemand v (price U) D) : D.erase x = U := by
+    ext j
+    by_cases hj : j = x
+    · subst j
+      simp [hxU]
+    constructor
+    · intro hjD
+      by_contra hjU
+      have h := hD.price_le_sub_erase (mem_of_mem_erase hjD)
+      simp only [price, ite_eq_right hj, ite_eq_right hjU] at h
+      exact (hK D (D.erase j)).not_ge h
+    · intro hjU
+      apply mem_erase_of_ne_of_mem hj
+      by_contra hjD
+      have h := hD.sub_insert_le_price hjD
+      simp only [price, ite_eq_right hj, ite_eq_left hjU] at h
+      linarith [hK D (insert j D)]
+  have hpq (j : M) : price T j ≤ price S j := by
+    by_cases hj : j = x
+    · simp [price, hj]
+    by_cases hjS : j ∈ S
+    · simp [price, hj, hjS, hST hjS]
+    by_cases hjT : j ∈ T <;> simp [price, hj, hjS, hjT, hK₀]
+  obtain ⟨A, hA⟩ := exists_isDemand v (price T)
+  have hxA : x ∈ A := by
+    by_contra hmiss
+    have hAT := erase_eq hxT hA
+    rw [erase_eq_of_notMem hmiss] at hAT
+    have h := hA.sub_insert_le_price hmiss
+    rw [hAT] at h
+    simp only [price, ↓reduceIte, a] at h
+    linarith
+  -- Gross substitutes retains x, although its fixed price now exceeds its marginal value.
+  obtain ⟨D, hD, hkeep⟩ := hgs hpq hA
+  have hxD := hkeep x hxA (by simp [price])
+  have hDS := erase_eq (fun h => hxT (hST h)) hD
+  have h := hD.price_le_sub_erase hxD
+  rw [hDS, ← insert_erase hxD, hDS] at h
+  simp only [price, ↓reduceIte, a] at h
+  linarith
+
+/-- Two-item marginal diminishing returns for gross-substitutes valuations ([GulStacchetti1999];
+[BlumrosenNisan2007], Exercise 11.6, p. 299). -/
+theorem IsGrossSubstitutes.insert_insert_add_le {M : Type*} [Finite M] [DecidableEq M]
+    {v : Finset M → ℝ} (hgs : IsGrossSubstitutes v)
+    (S : Finset M) {x y : M} (hxy : x ≠ y) (hxS : x ∉ S) (hyS : y ∉ S) :
+    v (insert x (insert y S)) + v S ≤ v (insert x S) + v (insert y S) := by
+  have h := hgs.marginal_le_of_subset (ssubset_insert hyS).le (x := x) (by simp [hxy, hxS])
+  linarith
 
 /-- **Exercise 11.6 ([BlumrosenNisan2007], p. 299; [GulStacchetti1999]):** every gross-substitutes
 valuation on a finite item set is **submodular**. -/
@@ -781,9 +566,8 @@ structure IsEpsWalrasianEquilibrium {N M : Type*} [DecidableEq M]
 theorem isEpsWalrasianEquilibrium_zero_iff {N M : Type*} [DecidableEq M]
     (v : N → Finset M → ℝ) (p : M → ℝ) (a : Allocation N M) :
     IsEpsWalrasianEquilibrium v 0 p a ↔ IsWalrasianEquilibrium v p a := by
-  have hp_eq : ∀ S : Finset M, personalizedPrice 0 p S = p := fun S => by
-    funext j
-    simp [personalizedPrice]
+  have hp_eq : ∀ S : Finset M, personalizedPrice 0 p S = p := fun S =>
+    funext fun j => by simp [personalizedPrice]
   constructor
   · rintro ⟨hp, hdem, hunalloc⟩
     exact ⟨hp, fun i => hp_eq (a.bundle i) ▸ hdem i, hunalloc⟩
@@ -838,11 +622,8 @@ theorem IsEpsWalrasianEquilibrium.welfare_le {N M : Type*} [Fintype N] [Fintype 
     welfare v b - (Fintype.card M : ℝ) * ε ≤ welfare v a := by
   have hdisj_b : Set.PairwiseDisjoint (univ : Finset N) b.bundle :=
     fun i₁ _ i₂ _ hne => b.disjoint hne
-  have hcard_le : (∑ i : N, ((b.bundle i).card : ℝ)) ≤ (Fintype.card M : ℝ) := by
-    exact_mod_cast (card_biUnion hdisj_b).symm.le.trans (card_le_univ (univ.biUnion b.bundle))
-  have herr_le : (∑ i : N, ((b.bundle i).card : ℝ)) * ε ≤ (Fintype.card M : ℝ) * ε :=
-    mul_le_mul_of_nonneg_right hcard_le hε
-  linarith [heq.welfare_sub_sum_card_le hε b]
+  cast_nlinarith [heq.welfare_sub_sum_card_le hε b,
+    (card_biUnion hdisj_b).symm.le.trans (card_le_univ (univ.biUnion b.bundle))]
 
 /-- When comparing against an allocation `b` that assigns each bidder at most one item
 (`∀ i, (b.bundle i).card ≤ 1`, as in unit-demand environments), the `|N| * ε` bound printed in
@@ -856,9 +637,7 @@ theorem IsEpsWalrasianEquilibrium.welfare_le_of_card_le_one {N M : Type*} [Finty
     calc (∑ i : N, ((b.bundle i).card : ℝ))
         ≤ ∑ _i : N, (1 : ℝ) := sum_le_sum fun i _ => Nat.cast_le_one.2 (hb i)
       _ = (Fintype.card N : ℝ) := by simp
-  have herr_le : (∑ i : N, ((b.bundle i).card : ℝ)) * ε ≤ (Fintype.card N : ℝ) * ε :=
-    mul_le_mul_of_nonneg_right hcard_le hε
-  linarith [heq.welfare_sub_sum_card_le hε b]
+  linarith [heq.welfare_sub_sum_card_le hε b, mul_le_mul_of_nonneg_right hcard_le hε]
 
 /-- Aggregate valuation bound `∑ i, ∑ S, |v i S|` bounding every item's price throughout the
 Kelso–Crawford ascending auction without requiring monotonicity or `[Nonempty]` hypotheses. -/
@@ -986,8 +765,7 @@ theorem AuctionState.IsValid.kelsoCrawfordUpdate {N M : Type*} [Fintype N] [Fint
           mem_sdiff] at hk
         exact hk ⟨hjSk, hjD⟩
     have hj_not_sdiff : j ∉ D \ st.alloc.bundle i := fun h => hjD (mem_sdiff.1 h).1
-    dsimp only [st', CombinatorialAuction.kelsoCrawfordUpdate]
-    simp only [hj_not_sdiff, ↓reduceIte, hst.unallocated_price_zero j hj_old]
+    exact (ite_eq_right hj_not_sdiff).trans (hst.unallocated_price_zero j hj_old)
   · -- `exists_superset_demand` (Claim 11.31!)
     intro k
     by_cases hki : k = i
@@ -997,11 +775,8 @@ theorem AuctionState.IsValid.kelsoCrawfordUpdate {N M : Type*} [Fintype N] [Fint
         funext j
         dsimp only [st', CombinatorialAuction.kelsoCrawfordUpdate, personalizedPrice]
         simp only [↓reduceIte, mem_sdiff]
-        by_cases hjD : j ∈ D <;> by_cases hjS : j ∈ st.alloc.bundle k
-        · simp [hjD, hjS]
-        · simp [hjD, hjS]
-        · exact (hjD (hSD hjS)).elim
-        · simp [hjD, hjS]
+        by_cases hjD : j ∈ D <;> by_cases hjS : j ∈ st.alloc.bundle k <;>
+          first | exact (hjD (hSD hjS)).elim | simp [hjD, hjS]
       have hbundle_i : st'.alloc.bundle k = D := by
         simp [st', CombinatorialAuction.kelsoCrawfordUpdate]
       exact ⟨D, hq_eq ▸ hD_dem, hbundle_i.le⟩
@@ -1036,18 +811,14 @@ theorem AuctionState.IsValid.kelsoCrawfordUpdate {N M : Type*} [Fintype N] [Fint
     dsimp only [st', CombinatorialAuction.kelsoCrawfordUpdate]
     split_ifs with hjsdiff
     · obtain ⟨hjD, hjSi⟩ := mem_sdiff.1 hjsdiff
-      have hqj : personalizedPrice ε st.price (st.alloc.bundle i) j = st.price j + ε := by
-        simp [personalizedPrice, hjSi]
       have hle_diff := hD_dem.price_le_sub_erase hjD
-      rw [hqj] at hle_diff
+      rw [personalizedPrice_of_notMem ε st.price hjSi] at hle_diff
       exact hle_diff.trans (sub_erase_le_valuationBound v i hjD)
     · exact hst.price_le j
   · -- Strict total-price increase `∑ j, st.price j + ε ≤ ∑ j, st'.price j`
     obtain ⟨j₀, hj₀⟩ := hsdiff_ne
     rw [← add_sum_erase univ st.price (mem_univ j₀), ← add_sum_erase univ st'.price (mem_univ j₀)]
-    have hj₀_eq : st'.price j₀ = st.price j₀ + ε := by
-      dsimp only [st', CombinatorialAuction.kelsoCrawfordUpdate]
-      simp only [hj₀, ↓reduceIte]
+    have hj₀_eq : st'.price j₀ = st.price j₀ + ε := ite_eq_left hj₀
     have hrest_le : ∑ j ∈ univ.erase j₀, st.price j ≤ ∑ j ∈ univ.erase j₀, st'.price j := by
       refine sum_le_sum fun j _ => ?_
       dsimp only [st', CombinatorialAuction.kelsoCrawfordUpdate]
@@ -1098,12 +869,7 @@ private theorem kelsoCrawfordLoop_eq_self {N M : Type*} [Fintype N] [Fintype M]
   cases fuel with
   | zero => rfl
   | succ fuel =>
-    have hex : ¬ ∃ i : N,
-        ¬ IsDemand (v i) (personalizedPrice ε st.price (st.alloc.bundle i))
-          (st.alloc.bundle i) := by
-      rintro ⟨i, hi⟩
-      exact hi (hdem i)
-    simp only [kelsoCrawfordLoop, hex, ↓reduceDIte]
+    simp [kelsoCrawfordLoop, hdem]
 
 /-- When `∅` is already a demand bundle for every bidder at uniform surcharge prices `fun _ => ε`,
 `kelsoCrawford v ε` halts immediately at `kelsoCrawfordInit N M`. -/
@@ -1112,9 +878,8 @@ theorem kelsoCrawford_eq_init {N M : Type*} [Fintype N] [Fintype M]
     (hdem : ∀ i : N, IsDemand (v i) (fun _ => ε) ∅) :
     kelsoCrawford v ε = kelsoCrawfordInit N M := by
   refine kelsoCrawfordLoop_eq_self (kelsoCrawfordFuel v ε) fun i => ?_
-  have hp : personalizedPrice ε (kelsoCrawfordInit N M).price (∅ : Finset M) = fun _ => ε := by
-    funext j
-    simp [personalizedPrice]
+  have hp : personalizedPrice ε (kelsoCrawfordInit N M).price (∅ : Finset M) = fun _ => ε :=
+    funext fun j => by simp [personalizedPrice]
   rw [kelsoCrawfordInit_bundle, hp]
   exact hdem i
 
@@ -1161,12 +926,9 @@ private theorem kelsoCrawfordLoop_terminates {N M : Type*} [Fintype N] [Fintype 
         exact hi_not hD_dem
       obtain ⟨hst', hinc⟩ := hst.kelsoCrawfordUpdate hgs hε hD_dem hSD hne
       refine ih _ hst' ?_
-      push_cast at hlt
-      linarith
-    · have hstep_eq : kelsoCrawfordLoop v ε (fuel + 1) st = st := by
-        simp only [kelsoCrawfordLoop, hex, ↓reduceDIte]
-      rw [hstep_eq]
-      push Not at hex
+      cast_linarith
+    · push Not at hex
+      rw [kelsoCrawfordLoop_eq_self _ hex]
       exact ⟨⟨hst.price_nonneg, hex, hst.unallocated_price_zero⟩, hst.price_le⟩
 
 /-- **Theorem 11.30 ([BlumrosenNisan2007], p. 291; [KelsoCrawford1982]):** for any profile of
@@ -1211,8 +973,6 @@ theorem exists_isWalrasianEquilibrium_of_isGrossSubstitutes {N M : Type*} [Finit
       IsEpsWalrasianEquilibrium v (ε k) (run k).price (run k).alloc ∧
         ∀ j : M, (run k).price j ≤ valuationBound v :=
     fun k => kelsoCrawford_isEpsWalrasianEquilibrium hgs (hε_pos k)
-  have hfin : Finite (Allocation N M) :=
-    Finite.of_injective Allocation.bundle fun _ _ h => Allocation.ext h
   obtain ⟨a, ha_inf⟩ := Finite.exists_infinite_fiber fun k : ℕ => (run k).alloc
   have ha_set_inf : Set.Infinite ((fun k : ℕ => (run k).alloc) ⁻¹' {a}) :=
     Set.infinite_coe_iff.1 ha_inf
@@ -1243,43 +1003,28 @@ theorem exists_isWalrasianEquilibrium_of_isGrossSubstitutes {N M : Type*} [Finit
   · -- Pass `IsDemand` at `personalizedPrice (ε (φ n))` to the `n → ∞` limit!
     have hstep : ∀ n : ℕ,
         v i S - ∑ j ∈ S, personalizedPrice (ε (φ n)) (run (φ n)).price (a.bundle i) j ≤
-          v i (a.bundle i) - ∑ j ∈ a.bundle i, (run (φ n)).price j := by
-      intro n
-      have hd := (hrun (φ n)).1.demand i S
-      rwa [ha_eq n, sum_personalizedPrice_self] at hd
+          v i (a.bundle i) - ∑ j ∈ a.bundle i, (run (φ n)).price j := fun n => by
+      simpa only [ha_eq n, sum_personalizedPrice_self] using (hrun (φ n)).1.demand i S
     have hq_coord : ∀ j : M,
         Filter.Tendsto (fun n => personalizedPrice (ε (φ n)) (run (φ n)).price (a.bundle i) j)
           Filter.atTop (𝓝 (p j)) := by
       intro j
-      by_cases hj : j ∈ a.bundle i
-      · simp only [personalizedPrice, hj, ↓reduceIte]
-        exact hp_coord j
-      · simp only [personalizedPrice, hj, ↓reduceIte]
-        simpa only [add_zero] using (hp_coord j).add hε_lim
-    have hsum_tendsto : ∀ (T : Finset M) (g : ℕ → M → ℝ) (g₀ : M → ℝ),
-        (∀ j ∈ T, Filter.Tendsto (fun n => g n j) Filter.atTop (𝓝 (g₀ j))) →
-          Filter.Tendsto (fun n => ∑ j ∈ T, g n j) Filter.atTop (𝓝 (∑ j ∈ T, g₀ j)) := by
-      intro T g g₀ hg
-      induction T using Finset.induction with
-      | empty => simpa only [sum_empty] using tendsto_const_nhds
-      | insert j T hjT ih =>
-        simp only [sum_insert hjT]
-        exact (hg j (mem_insert_self j T)).add (ih fun k hk => hg k (mem_insert_of_mem hk))
+      by_cases hj : j ∈ a.bundle i <;> simp only [personalizedPrice, hj, ↓reduceIte]
+      · exact hp_coord j
+      · simpa only [add_zero] using (hp_coord j).add hε_lim
     have hL : Filter.Tendsto
         (fun n => v i S - ∑ j ∈ S, personalizedPrice (ε (φ n)) (run (φ n)).price (a.bundle i) j)
         Filter.atTop (𝓝 (v i S - ∑ j ∈ S, p j)) :=
-      tendsto_const_nhds.sub (hsum_tendsto S _ _ fun j _ => hq_coord j)
+      tendsto_const_nhds.sub (tendsto_finsetSum S fun j _ => hq_coord j)
     have hR : Filter.Tendsto
         (fun n => v i (a.bundle i) - ∑ j ∈ a.bundle i, (run (φ n)).price j)
         Filter.atTop (𝓝 (v i (a.bundle i) - ∑ j ∈ a.bundle i, p j)) :=
-      tendsto_const_nhds.sub (hsum_tendsto (a.bundle i) _ _ fun j _ => hp_coord j)
+      tendsto_const_nhds.sub (tendsto_finsetSum (a.bundle i) fun j _ => hp_coord j)
     exact le_of_tendsto_of_tendsto hL hR (Filter.Eventually.of_forall hstep)
   · -- Unallocated item has `p_{φ n} j = 0` for all `n`, hence `p j = 0`.
     have hzero_n : ∀ n : ℕ, (run (φ n)).price j = 0 := fun n =>
       (hrun (φ n)).1.unallocated_price_zero j (by rw [ha_eq n]; exact hj_none)
-    exact tendsto_nhds_unique (hp_coord j)
-      (by simpa only [hzero_n] using
-        (tendsto_const_nhds : Filter.Tendsto (fun _ : ℕ => (0 : ℝ)) _ _))
+    exact tendsto_nhds_unique (hp_coord j) (by simp only [hzero_n]; exact tendsto_const_nhds)
 
 /-- **Zero `LPR` integrality gap for gross-substitutes valuations**
 ([BlumrosenNisan2007], Corollary 11.16 and §11.7.1, pp. 279, 290–291): whenever `∀ i, 0 ≤ v i ∅`
@@ -1326,16 +1071,12 @@ theorem demandReductionVal_truthful_equilibrium :
     · simp
     · obtain ⟨b, -, hb_eq⟩ := exists_mem_unitDemandValuation_eq
         (w := fun _ : Bool => (4 : ℝ)) (fun _ => by norm_num) hS
-      have hcard : (1 : ℝ) ≤ (S.card : ℝ) := by exact_mod_cast Finset.card_pos.2 hS
       rw [hb_eq, sum_const, nsmul_eq_mul]
-      linarith
+      cast_linarith only [Finset.card_pos.2 hS]
   · -- Bob (`true`): `5 * |S| - 4 * |S| = |S| ≤ 2 = 10 - 8`.
     simp only [demandReductionVal, ↓reduceIte, Cslib.Algorithms.Lean.Submodular.modularSum,
       sum_const, nsmul_eq_mul]
-    have hcard : (S.card : ℝ) ≤ ((univ : Finset Bool).card : ℝ) := by
-      exact_mod_cast card_le_univ S
-    have huniv : ((univ : Finset Bool).card : ℝ) = 2 := by simp
-    linarith
+    cast_linarith only [Finset.card_le_card (subset_univ S)]
 
 /-- Stronger Example 11.32 property: in **every** truthful Walrasian equilibrium `(p, a)` of
 `demandReductionVal`, Bob's quasilinear payoff is **at most `2`** (`p false ≥ 4` and `p true ≥ 4`),
@@ -1359,11 +1100,10 @@ theorem demandReduction_manipulation :
         cases i₁ <;> cases i₂ <;> first | exact (hne rfl).elim | decide⟩
     have hw_ge := heq.welfare_le aOpt
     have hwOpt : welfare demandReductionVal aOpt = 10 := by
-      simp [welfare, aOpt, demandReductionVal, Cslib.Algorithms.Lean.Submodular.modularSum]
-      norm_num
+      norm_num [welfare, aOpt, demandReductionVal, Cslib.Algorithms.Lean.Submodular.modularSum]
     have ha_empty : a.bundle false = ∅ := by
       by_contra hne_emp
-      obtain ⟨j, hj⟩ := nonempty_iff_ne_empty.2 hne_emp
+      obtain ⟨j, hj⟩ := ne_empty_iff_nonempty.1 hne_emp
       have hd_ab : Disjoint (a.bundle false) (a.bundle true) := a.disjoint Bool.false_ne_true
       have hj_not_bob : j ∉ a.bundle true := Finset.disjoint_left.1 hd_ab hj
       have hbob_le : (a.bundle true).card ≤ 1 := by
@@ -1377,8 +1117,7 @@ theorem demandReduction_manipulation :
       have hbob_val : demandReductionVal true (a.bundle true) ≤ 5 := by
         simp only [demandReductionVal, ↓reduceIte, Cslib.Algorithms.Lean.Submodular.modularSum,
           sum_const, nsmul_eq_mul]
-        have : ((a.bundle true).card : ℝ) ≤ 1 := by exact_mod_cast hbob_le
-        linarith
+        cast_linarith only [hbob_le]
       rw [hwOpt] at hw_ge
       unfold welfare at hw_ge
       rw [Fintype.sum_bool, halice_val] at hw_ge
@@ -1387,9 +1126,7 @@ theorem demandReduction_manipulation :
       intro j
       have hd := heq.demand false {j}
       rw [ha_empty] at hd
-      simp only [demandReductionVal, Bool.false_eq_true, ↓reduceIte, unitDemandValuation_singleton,
-        unitDemandValuation_empty, sum_singleton, sum_empty, sub_zero] at hd
-      norm_num at hd
+      norm_num [demandReductionVal] at hd
       exact hd
     by_cases hb_univ : a.bundle true = univ
     · rw [hb_univ, Fintype.sum_bool]

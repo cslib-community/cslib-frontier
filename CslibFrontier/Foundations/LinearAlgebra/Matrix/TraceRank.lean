@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Matrix.Spectrum
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.LinearAlgebra.Matrix.PosDef
 
@@ -44,15 +45,10 @@ theorem sq_trace_le_rank_mul_trace_sq (A : Matrix m n ℝ) :
     (Aᵀ * A).trace ^ 2 ≤ A.rank * ((Aᵀ * A) * (Aᵀ * A)).trace := by
   classical
   have hH : (Aᵀ * A).IsHermitian := by simpa using isHermitian_conjTranspose_mul_self A
-  have hconj (X : Matrix n n ℝ) :
-      (Unitary.conjStarAlgAut ℝ _ hH.eigenvectorUnitary X).trace = X.trace := by
-    rw [Unitary.conjStarAlgAut_apply, trace_mul_cycle, Unitary.coe_star_mul_self, Matrix.one_mul]
   have h₁ : (Aᵀ * A).trace = ∑ i, hH.eigenvalues i := by
     simpa using hH.trace_eq_sum_eigenvalues
-  have h₂ : ((Aᵀ * A) * (Aᵀ * A)).trace = ∑ i, hH.eigenvalues i ^ 2 := by
-    conv_lhs => rw [hH.spectral_theorem, ← map_mul]
-    rw [hconj, diagonal_mul_diagonal, trace_diagonal]
-    simp [sq]
+  have h₂ : ((Aᵀ * A) * (Aᵀ * A)).trace = ∑ i, hH.eigenvalues i ^ 2 :=
+    hH.re_trace_mul_self_eq_sum_eigenvalues_sq
   have hr : A.rank = (Finset.univ.filter fun i => hH.eigenvalues i ≠ 0).card := by
     rw [← rank_transpose_mul_self, hH.rank_eq_card_non_zero_eigs, Fintype.card_subtype]
   rw [h₁, h₂, hr, ← Finset.sum_filter_ne_zero]

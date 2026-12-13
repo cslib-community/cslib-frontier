@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.Mechanism.FirstPrice
 public import CslibFrontier.GameTheory.Strategic.SmoothHierarchy
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 import Mathlib.Algebra.BigOperators.Finsupp.Basic
+import Mathlib.Geometry.Convex.ConvexSpace.Barycenter
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.Exponential
@@ -21,6 +22,7 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import Mathlib.Algebra.BigOperators.Intervals
 
 /-!
 # Smooth mechanisms and the price of anarchy of first- and second-price auctions
@@ -516,45 +518,19 @@ theorem utility_eq_sub_of_highestOtherBid_lt (b : ι → ℝ) (i : ι) (v : ℝ)
   simp only [Mechanism.utility, FirstPrice.mechanism, update_self,
     Vickrey.allocation_eq_one_iff.2 (Vickrey.wins_update_of_lt hlt), mul_one]
 
-private theorem finsupp_sum_finset_nonneg {K : ℕ} (s : Finset (Fin K)) (f : Fin K → ℝ≥0)
-    (c : ℝ) (hc : 0 ≤ c) (z : ℝ≥0) :
-    0 ≤ (∑ k ∈ s, Finsupp.single (f k) c) z := by
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert k s hk ih =>
-    rw [Finset.sum_insert hk, Finsupp.add_apply, Finsupp.single_apply]
-    split_ifs <;> linarith
-
-private theorem finsupp_sum_finset_linear {K : ℕ} (s : Finset (Fin K)) (f : Fin K → ℝ≥0)
-    (c : ℝ) (g : ℝ≥0 → ℝ) :
-    (∑ k ∈ s, Finsupp.single (f k) c).sum (fun z w => w * g z) =
-      ∑ k ∈ s, c * g (f k) := by
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert k s hk ih =>
-    rw [Finset.sum_insert hk, Finset.sum_insert hk,
-      Finsupp.sum_add_index' (fun _ => zero_mul _) (fun _ _ _ => add_mul _ _ _),
-      Finsupp.sum_single_index (zero_mul _), ih]
-
-/-- Uniform finitely supported probability distribution over `K` points `f : Fin K → ℝ≥0`
-(`1 ≤ K`), handling repeated values cleanly by summing `Finsupp.single` masses. -/
+/-- Draw a uniform index from `Fin K` and return its image under `f`. Repeated images receive
+the sum of the masses of their indices. -/
 private noncomputable def uniformSimplex {K : ℕ} (hK : 1 ≤ K) (f : Fin K → ℝ≥0) :
-    Convexity.StdSimplex ℝ ℝ≥0 where
-  weights := ∑ k : Fin K, Finsupp.single (f k) (1 / (K : ℝ))
-  nonneg z := finsupp_sum_finset_nonneg univ f (1 / (K : ℝ)) (by positivity) z
-  total := by
-    have hK0 : (K : ℝ) ≠ 0 := by
-      have : 0 < K := by omega
-      positivity
-    have h := finsupp_sum_finset_linear univ f (1 / (K : ℝ)) (fun _ => 1)
-    simp only [mul_one, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at h
-    rw [h]
-    field_simp
+    Convexity.StdSimplex ℝ ℝ≥0 :=
+  letI : Nonempty (Fin K) := ⟨⟨0, hK⟩⟩
+  Convexity.StdSimplex.map f (Convexity.StdSimplex.barycenter (K := ℝ))
 
 private theorem uniformSimplex_sum {K : ℕ} (hK : 1 ≤ K) (f : Fin K → ℝ≥0) (g : ℝ≥0 → ℝ) :
     (uniformSimplex hK f).weights.sum (fun z w => w * g z) =
-      ∑ k : Fin K, 1 / (K : ℝ) * g (f k) :=
-  finsupp_sum_finset_linear univ f (1 / (K : ℝ)) g
+      ∑ k : Fin K, 1 / (K : ℝ) * g (f k) := by
+  have : Nonempty (Fin K) := ⟨⟨0, hK⟩⟩
+  simp [uniformSimplex, Finsupp.sum_mapDomain_index, add_mul, Finsupp.sum_fintype,
+    Convexity.StdSimplex.weights_barycenter_apply]
 
 omit [LinearOrder ι] in
 theorem singleItemFeasible_cases {x : ι → ℝ}
@@ -633,7 +609,7 @@ theorem isSmoothMechanism_grid {K : ℕ} (hK : 1 ≤ K) :
   have hq_pos : 0 < q := Real.exp_pos _
   have hq_lt1 : q < 1 := Real.exp_lt_one_iff.2 (div_neg_of_neg_of_pos neg_one_lt_zero hK_pos)
   have hqK : q ^ K = Real.exp (-1) := by
-    rw [← Real.exp_nat_mul]
+    rw [← Real.exp_natCast_mul]
     exact congrArg Real.exp (by field_simp)
   have h1q_le : 1 - q ≤ 1 / (K : ℝ) := by
     dsimp only [q]
@@ -698,19 +674,12 @@ theorem isSmoothMechanism_grid {K : ℕ} (hK : 1 ≤ K) :
               mul_nonneg (by positivity) (utility_nonneg_of_le b i₀ (hgrid_le k))
     have hico_eq : ∑ k ∈ univ.filter (fun k : Fin K => k₀.val ≤ k.val),
           1 / (K : ℝ) * (v i₀ * q ^ (k.val + 1)) =
-        ∑ m ∈ Ico k₀.val K, 1 / (K : ℝ) * (v i₀ * q ^ (m + 1)) :=
-      sum_bij (fun k _ => k.val) (fun k hk => mem_Ico.2 ⟨(mem_filter.1 hk).2, k.isLt⟩)
-        (fun _ _ _ _ h => Fin.ext h)
-        (fun m hm => ⟨⟨m, (mem_Ico.1 hm).2⟩,
-          mem_filter.2 ⟨Finset.mem_univ _, (mem_Ico.1 hm).1⟩, rfl⟩)
-        fun _ _ => rfl
+        ∑ m ∈ Ico k₀.val K, 1 / (K : ℝ) * (v i₀ * q ^ (m + 1)) := by
+      rw [← Fin.map_valEmbedding_Ici, Finset.sum_map, ← Finset.filter_le_eq_Ici]
+      rfl
     have hsum_sub : ∑ m ∈ Ico k₀.val K, (q ^ m - q ^ (m + 1)) = q ^ k₀.val - q ^ K := by
-      suffices ∀ n, k₀.val ≤ n → ∑ m ∈ Ico k₀.val n, (q ^ m - q ^ (m + 1)) = q ^ k₀.val - q ^ n from
-        this K k₀.isLt.le
-      intro n hn
-      induction hn with
-      | refl => simp
-      | @step m hkm ih => rw [Finset.sum_Ico_succ_top hkm, ih, pow_succ]; ring
+      simpa only [neg_sub_neg] using
+        (Finset.sum_Ico_sub (fun m => -(q ^ m)) k₀.isLt.le)
     have htele : q * v i₀ * (q ^ k₀.val - q ^ K) ≤
         ∑ m ∈ Ico k₀.val K, 1 / (K : ℝ) * (v i₀ * q ^ (m + 1)) :=
       calc q * v i₀ * (q ^ k₀.val - q ^ K)

@@ -12,10 +12,12 @@ public import CslibFrontier.Foundations.Data.BitString.Sign
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.BitString.Rademacher
 import CslibFrontier.Probability.KWiseIndependent
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.Order.BigOperators.Expect
@@ -115,11 +117,11 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 /-! ### Scalar inequalities -/
 
 /-- The per-row factor of the upper tail: `√(1 + ε) exp (-ε / 2) ≤ exp (-(ε² / 4 - ε³ / 6))`. -/
-private theorem sqrt_one_add_mul_exp_neg_le {ε : ℝ} (hε : 0 ≤ ε) :
+private theorem sqrt_one_add_mul_exp_neg_le (ε : ℝ) :
     √(1 + ε) * exp (-(ε / 2)) ≤ exp (-(ε ^ 2 / 4 - ε ^ 3 / 6)) := by
   have hsq : √(1 + ε) ≤ exp ((ε - ε ^ 2 / 2 + ε ^ 3 / 3) / 2) := by
-    rw [Real.sqrt_le_left (exp_pos _).le, ← exp_nat_mul]
-    convert one_add_le_exp_sub_sq_div_two_add_cube_div_three hε using 2
+    rw [Real.sqrt_le_left (exp_pos _).le, ← exp_natCast_mul]
+    convert one_add_le_exp_sub_sq_div_two_add_cube_div_three ε using 2
     push_cast
     ring
   calc √(1 + ε) * exp (-(ε / 2))
@@ -251,13 +253,13 @@ theorem dens_mul_lt_sum_sq_sum_mul_signVal_le (a : ι → ℝ) (k : ℕ) {ε : �
         rw [← mul_sum]
         exact mul_le_mul_of_nonneg_left (mem_filter.1 hb).2.le ht0
     _ = (√(1 + ε) * exp (-(ε / 2))) ^ k := by
-        rw [h2, h1, Real.sqrt_inv, inv_inv, exp_nat_mul, mul_pow, div_eq_mul_inv, ← inv_pow,
+        rw [h2, h1, Real.sqrt_inv, inv_inv, exp_natCast_mul, mul_pow, div_eq_mul_inv, ← inv_pow,
           ← exp_neg]
     _ ≤ (exp (-(ε ^ 2 / 4 - ε ^ 3 / 6))) ^ k := by
       gcongr
-      exact sqrt_one_add_mul_exp_neg_le hε
+      exact sqrt_one_add_mul_exp_neg_le ε
     _ = exp (-(k / 2) * (ε ^ 2 / 2 - ε ^ 3 / 3)) := by
-      rw [← exp_nat_mul]
+      rw [← exp_natCast_mul]
       congr 1
       ring
 
@@ -321,11 +323,11 @@ theorem dens_sum_sq_sum_mul_signVal_lt_mul_le (a : ι → ℝ) (k : ℕ) {ε : �
           rw [sum_neg_distrib, ← mul_sum]
           exact neg_le_neg (mul_le_mul_of_nonneg_left (mem_filter.1 hb).2.le ht0)) hrow
     _ = ((1 - τ + 3 / 2 * τ ^ 2) * exp (τ * (1 - ε))) ^ k := by
-        rw [h2, exp_neg, div_inv_eq_mul, exp_nat_mul, mul_pow]
+        rw [h2, exp_neg, div_inv_eq_mul, exp_natCast_mul, mul_pow]
     _ ≤ (exp (-(ε ^ 2 / 4 - ε ^ 3 / 6))) ^ k :=
         pow_le_pow_left₀ (mul_nonneg hA (exp_pos _).le) (lower_tail_factor_le hε hε1.le) k
     _ = exp (-(k / 2) * (ε ^ 2 / 2 - ε ^ 3 / 3)) := by
-      rw [← exp_nat_mul]
+      rw [← exp_natCast_mul]
       congr 1
       ring
 
@@ -345,12 +347,19 @@ theorem signProjection_apply {k : ℕ} (b : Fin k → ι → Bool) (x : Euclidea
     Matrix.of_apply, mul_sum]
   exact sum_congr rfl fun i _ => by ring
 
-/-- `‖signProjection b x‖² = (1 / k) ∑ j, (∑ i, x i signVal (b j i))²`. -/
-theorem norm_signProjection_sq {k : ℕ} (b : Fin k → ι → Bool) (x : EuclideanSpace ℝ ι) :
+/-- `‖signProjection b x‖² = (1 / k) ∑ j, (∑ i, x i signVal (b j i))²` for `k > 0`. -/
+theorem norm_signProjection_sq {k : ℕ} (hk : 0 < k) (b : Fin k → ι → Bool)
+    (x : EuclideanSpace ℝ ι) :
     ‖signProjection b x‖ ^ 2 = (∑ j, (∑ i, x i * signVal (b j i)) ^ 2) / k := by
   rw [EuclideanSpace.real_norm_sq_eq]
-  simp only [signProjection_apply, mul_pow, inv_pow, Real.sq_sqrt (Nat.cast_nonneg k), ← mul_sum]
+  simp only [signProjection_apply, mul_pow, inv_pow, Real.sq_sqrt (Nat.cast_pos.2 hk).le,
+    ← mul_sum]
   rw [inv_mul_eq_div]
+
+private lemma cast_dens_le_exp_neg_zero_mul {α : Type*} [Fintype α] (s : Finset α) (c : ℝ) :
+    (dens s : ℝ) ≤ exp (-(((0 : ℕ) : ℝ) / 2) * c) := by
+  simp only [CharP.cast_eq_zero, zero_div, neg_zero, zero_mul, exp_zero]
+  exact_mod_cast dens_le_one
 
 /-- **Upper tail for a vector** [Achlioptas2003]: for `0 ≤ ε`,
 `Pr[(1 + ε) ‖x‖² < ‖signProjection b x‖²] ≤ exp (-(k / 2) (ε² / 2 - ε³ / 3))`. -/
@@ -359,12 +368,11 @@ theorem dens_lt_norm_signProjection_sq_le (k : ℕ) (x : EuclideanSpace ℝ ι) 
     (dens ({b | (1 + ε) * ‖x‖ ^ 2 < ‖signProjection b x‖ ^ 2} : Finset (Fin k → ι → Bool)) : ℝ) ≤
       exp (-(k / 2) * (ε ^ 2 / 2 - ε ^ 3 / 3)) := by
   rcases eq_or_ne k 0 with rfl | hk
-  · simp only [CharP.cast_eq_zero, zero_div, neg_zero, zero_mul, exp_zero]
-    exact_mod_cast dens_le_one
+  · exact cast_dens_le_exp_neg_zero_mul _ _
   refine le_trans ?_ (dens_mul_lt_sum_sq_sum_mul_signVal_le (fun i => x i) k hε)
   refine NNRat.cast_le.2 (dens_le_dens fun b hb => ?_)
   simp only [mem_filter, mem_univ, true_and] at hb ⊢
-  rw [norm_signProjection_sq, EuclideanSpace.real_norm_sq_eq,
+  rw [norm_signProjection_sq (Nat.pos_of_ne_zero hk), EuclideanSpace.real_norm_sq_eq,
     lt_div_iff₀ (by positivity : (0 : ℝ) < k)] at hb
   linarith
 
@@ -375,12 +383,11 @@ theorem dens_norm_signProjection_sq_lt_le (k : ℕ) (x : EuclideanSpace ℝ ι) 
     (dens ({b | ‖signProjection b x‖ ^ 2 < (1 - ε) * ‖x‖ ^ 2} : Finset (Fin k → ι → Bool)) : ℝ) ≤
       exp (-(k / 2) * (ε ^ 2 / 2 - ε ^ 3 / 3)) := by
   rcases eq_or_ne k 0 with rfl | hk
-  · simp only [CharP.cast_eq_zero, zero_div, neg_zero, zero_mul, exp_zero]
-    exact_mod_cast dens_le_one
+  · exact cast_dens_le_exp_neg_zero_mul _ _
   refine le_trans ?_ (dens_sum_sq_sum_mul_signVal_lt_mul_le (fun i => x i) k hε)
   refine NNRat.cast_le.2 (dens_le_dens fun b hb => ?_)
   simp only [mem_filter, mem_univ, true_and] at hb ⊢
-  rw [norm_signProjection_sq, EuclideanSpace.real_norm_sq_eq,
+  rw [norm_signProjection_sq (Nat.pos_of_ne_zero hk), EuclideanSpace.real_norm_sq_eq,
     div_lt_iff₀ (by positivity : (0 : ℝ) < k)] at hb
   linarith
 
@@ -420,11 +427,9 @@ private theorem sum_card_Ioi_mul_two (n : ℕ) :
   rw [Fin.sum_univ_eq_sum_range (fun i => n - 1 - i) n, sum_range_reflect (fun i => i) n]
   rcases n with _ | n
   · simp
-  · have h : ((∑ j ∈ range (n + 1), j : ℕ) : ℝ) * 2 = ((n + 1) * n : ℕ) := by
-      exact_mod_cast (Nat.add_sub_cancel n 1 ▸ sum_range_id_mul_two (n + 1))
-    rw [h]
-    push_cast
-    ring
+  · rw [Nat.cast_sum, sum_range_succ']
+    simp only [Nat.cast_zero, add_zero, Nat.cast_succ, add_sub_cancel_right]
+    rw [mul_comm _ (2 : ℝ), Finset.two_mul_sum_range_natCast_succ, mul_comm]
 
 /-- **The Johnson–Lindenstrauss union bound** [Achlioptas2003]: for `n` points and `0 ≤ ε`, a
 random sign projection keeps every squared pairwise distance in `[1 - ε, 1 + ε]` times its original
@@ -471,10 +476,8 @@ theorem one_sub_le_dens_forall_norm_signProjection_sq_mem_Icc {n : ℕ}
           have hassoc : ((∑ i : Fin n, #(Ioi i) : ℕ) : ℝ) * (2 * e) =
               ((∑ i : Fin n, #(Ioi i) : ℕ) : ℝ) * 2 * e := by ring
           rw [← sum_mul, ← Nat.cast_sum, hassoc, sum_card_Ioi_mul_two]
-  have h1' : (1 : ℝ) ≤ dens (univ \ B) + dens B := by
-    exact_mod_cast (dens_univ (α := Fin k → ι → Bool)).symm.trans_le dens_le_dens_sdiff_add_dens
-  have h2 : (dens (univ \ B) : ℝ) ≤ dens G := by exact_mod_cast dens_le_dens hsub
-  linarith
+  cast_linarith only [hB, dens_le_dens hsub,
+    (dens_univ (α := Fin k → ι → Bool)).symm.trans_le (dens_le_dens_sdiff_add_dens (t := B))]
 
 /-- The choice of `k`: `(4 + 2β) log n ≤ k (ε² / 2 - ε³ / 3)` gives
 `exp (-(k / 2) (ε² / 2 - ε³ / 3)) ≤ exp (-(2 + β) log n) = n^(-(2 + β))`. -/
@@ -486,11 +489,11 @@ private theorem exp_le_exp_neg_mul_log {n k : ℕ} {ε β : ℝ} (hε : 0 < ε) 
   rw [div_mul_eq_mul_div, div_le_iff₀ hD] at hk
   exact exp_le_exp.2 (by linarith)
 
-/-- **Achlioptas's theorem for sign matrices** [Achlioptas2003, Theorem 1.1]: for `n` points,
+/-- **Achlioptas's theorem for sign matrices** [Achlioptas2003, Theorem 1.1]: for `n ≥ 1` points,
 `0 < ε < 3 / 2`, any real `β` and `k ≥ (4 + 2β) / (ε² / 2 - ε³ / 3) · log n`, a random sign
 projection keeps every squared pairwise distance in `[1 - ε, 1 + ε]` times its original value with
 probability at least `1 - n^(-β)`. The statement is informative for `β > 0`. -/
-theorem one_sub_rpow_le_dens_forall_norm_signProjection_sq_mem_Icc {n : ℕ}
+theorem one_sub_rpow_le_dens_forall_norm_signProjection_sq_mem_Icc {n : ℕ} (hn : 1 ≤ n)
     (p : Fin n → EuclideanSpace ℝ ι) {k : ℕ} {ε β : ℝ} (hε : 0 < ε) (hε' : ε < 3 / 2)
     (hk : (4 + 2 * β) / (ε ^ 2 / 2 - ε ^ 3 / 3) * log n ≤ k) :
     1 - (n : ℝ) ^ (-β) ≤
@@ -498,11 +501,8 @@ theorem one_sub_rpow_le_dens_forall_norm_signProjection_sq_mem_Icc {n : ℕ}
           Set.Icc ((1 - ε) * ‖p i - p j‖ ^ 2) ((1 + ε) * ‖p i - p j‖ ^ 2)} :
         Finset (Fin k → ι → Bool)) : ℝ) := by
   refine le_trans ?_ (one_sub_le_dens_forall_norm_signProjection_sq_mem_Icc p k hε.le)
-  rcases eq_or_ne n 0 with rfl | hn
-  · simp only [CharP.cast_eq_zero, zero_mul, sub_zero]
-    linarith [rpow_nonneg (le_refl (0 : ℝ)) (-β)]
-  have hn' : (0 : ℝ) < n := by positivity
-  have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast Nat.one_le_iff_ne_zero.2 hn
+  have hn' : (0 : ℝ) < n := Nat.cast_pos.2 hn
+  have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast hn
   have he := exp_le_exp_neg_mul_log hε hε' hk
   have h2 : (n : ℝ) ^ (-β) = exp (log n) * exp (log n) * exp (-((2 + β) * log n)) := by
     rw [rpow_def_of_pos hn', ← exp_add, ← exp_add]
@@ -514,20 +514,18 @@ theorem one_sub_rpow_le_dens_forall_norm_signProjection_sq_mem_Icc {n : ℕ}
   linarith
 
 /-- **The Johnson–Lindenstrauss lemma with sign matrices** [Achlioptas2003]
-[DasguptaGupta2003]: for `n` points, `0 < ε < 3 / 2` and `k ≥ 4 log n / (ε² / 2 - ε³ / 3)`, some
-sign projection keeps every squared pairwise distance in `[1 - ε, 1 + ε]` times its original value.
--/
-theorem exists_signProjection_forall_norm_sq_mem_Icc {n : ℕ} (p : Fin n → EuclideanSpace ℝ ι)
-    {k : ℕ} {ε : ℝ} (hε : 0 < ε) (hε' : ε < 3 / 2)
+[DasguptaGupta2003]: for `n ≥ 1` points, `0 < ε < 3 / 2` and `k ≥ 4 log n / (ε² / 2 - ε³ / 3)`,
+some sign projection keeps every squared pairwise distance in `[1 - ε, 1 + ε]` times its original
+value. -/
+theorem exists_signProjection_forall_norm_sq_mem_Icc {n : ℕ} (hn : 1 ≤ n)
+    (p : Fin n → EuclideanSpace ℝ ι) {k : ℕ} {ε : ℝ} (hε : 0 < ε) (hε' : ε < 3 / 2)
     (hk : 4 / (ε ^ 2 / 2 - ε ^ 3 / 3) * log n ≤ k) :
     ∃ b : Fin k → ι → Bool, ∀ i j, ‖signProjection b (p i - p j)‖ ^ 2 ∈
       Set.Icc ((1 - ε) * ‖p i - p j‖ ^ 2) ((1 + ε) * ‖p i - p j‖ ^ 2) := by
   have h := one_sub_le_dens_forall_norm_signProjection_sq_mem_Icc p k hε.le
   have hpos : (0 : ℝ) < 1 - n * (n - 1) * exp (-(k / 2) * (ε ^ 2 / 2 - ε ^ 3 / 3)) := by
-    rcases eq_or_ne n 0 with rfl | hn
-    · simp
-    have hn' : (0 : ℝ) < n := by positivity
-    have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast Nat.one_le_iff_ne_zero.2 hn
+    have hn' : (0 : ℝ) < n := Nat.cast_pos.2 hn
+    have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast hn
     have he := exp_le_exp_neg_mul_log (β := 0) hε hε' (by rwa [mul_zero, add_zero])
     rw [add_zero] at he
     have h1 : (n : ℝ) * n * exp (-(2 * log n)) = 1 := by
@@ -543,12 +541,13 @@ theorem exists_signProjection_forall_norm_sq_mem_Icc {n : ℕ} (p : Fin n → Eu
   exact ⟨b, (mem_filter.1 hb).2⟩
 
 omit [DecidableEq ι] in
-/-- **The Johnson–Lindenstrauss lemma** [JohnsonLindenstrauss1984] [DasguptaGupta2003]: for `n`
-points of `EuclideanSpace ℝ ι`, `0 < ε ≤ 1` and `k ≥ 24 log n / ε²`, some linear map into
+/-- **The Johnson–Lindenstrauss lemma** [JohnsonLindenstrauss1984] [DasguptaGupta2003]: for
+`n ≥ 1` points of `EuclideanSpace ℝ ι`, `0 < ε ≤ 1` and `k ≥ 24 log n / ε²`, some linear map into
 `EuclideanSpace ℝ (Fin k)` keeps every squared pairwise distance in `[1 - ε, 1 + ε]` times its
 original value. -/
-theorem exists_linearMap_forall_norm_sq_mem_Icc {n : ℕ} (p : Fin n → EuclideanSpace ℝ ι) {k : ℕ}
-    {ε : ℝ} (hε : 0 < ε) (hε1 : ε ≤ 1) (hk : 24 / ε ^ 2 * log n ≤ k) :
+theorem exists_linearMap_forall_norm_sq_mem_Icc {n : ℕ} (hn : 1 ≤ n)
+    (p : Fin n → EuclideanSpace ℝ ι) {k : ℕ} {ε : ℝ} (hε : 0 < ε) (hε1 : ε ≤ 1)
+    (hk : 24 / ε ^ 2 * log n ≤ k) :
     ∃ f : EuclideanSpace ℝ ι →ₗ[ℝ] EuclideanSpace ℝ (Fin k), ∀ i j,
       ‖f (p i) - f (p j)‖ ^ 2 ∈
         Set.Icc ((1 - ε) * ‖p i - p j‖ ^ 2) ((1 + ε) * ‖p i - p j‖ ^ 2) := by
@@ -560,7 +559,7 @@ theorem exists_linearMap_forall_norm_sq_mem_Icc {n : ℕ} (p : Fin n → Euclide
     refine le_trans (mul_le_mul_of_nonneg_right ?_ (log_natCast_nonneg n)) hk
     rw [div_le_div_iff₀ hD (by positivity)]
     nlinarith [mul_le_mul_of_nonneg_left hε1 (sq_nonneg ε)]
-  obtain ⟨b, hb⟩ := exists_signProjection_forall_norm_sq_mem_Icc p hε (by linarith) hk'
+  obtain ⟨b, hb⟩ := exists_signProjection_forall_norm_sq_mem_Icc hn p hε (by linarith) hk'
   exact ⟨signProjection b, fun i j => by rw [← map_sub]; exact hb i j⟩
 
 end Cslib.Probability

@@ -14,12 +14,14 @@ public import Mathlib.Data.Set.Card
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.EdgePattern
+import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Probability.Chernoff
 import CslibFrontier.Probability.PMF.Coin
+import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Data.Sym.Card
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -86,11 +88,11 @@ variable {V : Type*}
 /-- Classical edge-presence indicator on a finite set `S` of vertex pairs. -/
 private noncomputable def edgeIndicator (S : Finset (Sym2 V)) (G : SimpleGraph V)
     (e : {e : Sym2 V // e ∈ S}) : Bool :=
-  open Classical in decide (e.1 ∈ G.edgeSet)
+  open Classical in decide (e.val ∈ G.edgeSet)
 
 private theorem edgeIndicator_eq_true_iff (S : Finset (Sym2 V)) (G : SimpleGraph V)
     (e : {e : Sym2 V // e ∈ S}) :
-    edgeIndicator S G e = true ↔ e.1 ∈ G.edgeSet := by
+    edgeIndicator S G e = true ↔ e.val ∈ G.edgeSet := by
   classical
   simp [edgeIndicator]
 
@@ -105,11 +107,11 @@ private theorem binomialRandom_real_edgeEvent_eq_pi [Finite V] (p : I) (S : Fins
   let ι := {e : Sym2 V // e ∈ S}
   let μ := Cslib.Probability.PMF.pi (fun _ : ι => Cslib.Probability.PMF.coin p)
   let pat : (ι → Bool) → Set (SimpleGraph V) :=
-    fun b => {G | ∀ e : ι, (e.1 ∈ G.edgeSet ↔ b e = true)}
+    fun b => {G | ∀ e : ι, (e.val ∈ G.edgeSet ↔ b e = true)}
   let A : Finset (ι → Bool) := univ.filter P
   have hpat (b : ι → Bool) : G(V, p).real (pat b) = (μ b).toReal := by
     rw [binomialRandom_real_edgePattern_of_injective p Subtype.val_injective
-      (fun e => hS e.1 e.2) b]
+      (fun e => hS e.val e.property) b]
     simp only [μ, Cslib.Probability.PMF.pi_apply, ENNReal.toReal_prod]
     exact Finset.prod_congr rfl fun e _ => (Cslib.Probability.PMF.coin_apply_toReal p (b e)).symm
   have hset : {G : SimpleGraph V | P (edgeIndicator S G)} = ⋃ b ∈ A, pat b := by
@@ -154,7 +156,7 @@ private theorem ncard_inter_edgeSet_eq_sum (S : Finset (Sym2 V)) (G : SimpleGrap
   classical
   rw [ncard_inter_edgeSet_eq_card_filter, Finset.card_filter, Nat.cast_sum, ← Finset.sum_attach S]
   refine Finset.sum_congr rfl fun e _ => ?_
-  by_cases he : e.1 ∈ G.edgeSet
+  by_cases he : e.val ∈ G.edgeSet
   · simp [he, (edgeIndicator_eq_true_iff S G e).2 he]
   · have hne : edgeIndicator S G e ≠ true := fun h => he ((edgeIndicator_eq_true_iff S G e).1 h)
     simp [he, hne]
@@ -372,39 +374,29 @@ private theorem sum_ncard_inter_self_eq_two_mul [DecidableEq V] (K : Finset V) (
     ∑ u ∈ K, ((K : Set V) ∩ G.neighborSet u).ncard =
       2 * ((internalPairs K : Set (Sym2 V)) ∩ G.edgeSet).ncard := by
   classical
-  let E : Finset (V × V) := K.offDiag.filter fun q => G.Adj q.1 q.2
-  have hE_lhs : ∑ u ∈ K, ((K : Set V) ∩ G.neighborSet u).ncard = #E := by
-    have hE_eq : E = (K ×ˢ K).filter fun q => G.Adj q.1 q.2 := by
-      ext ⟨u, v⟩
-      simp only [E, Finset.mem_filter, Finset.mem_offDiag, Finset.mem_product]
-      exact ⟨fun ⟨⟨hu, hv, _⟩, hadj⟩ => ⟨⟨hu, hv⟩, hadj⟩,
-        fun ⟨⟨hu, hv⟩, hadj⟩ => ⟨⟨hu, hv, hadj.ne⟩, hadj⟩⟩
-    rw [hE_eq]
-    exact (card_filter_adj_product K K G).symm
-  have hE_img : E.image Sym2.mk.uncurry = (internalPairs K).filter (· ∈ G.edgeSet) := by
-    rw [internalPairs, Finset.filter_image]
-    rfl
-  have hfib : ∀ e ∈ E.image Sym2.mk.uncurry, #(E.filter fun q => Sym2.mk.uncurry q = e) = 2 := by
-    intro e he
-    obtain ⟨⟨u, v⟩, huv, rfl⟩ := Finset.mem_image.1 he
-    have huv' := Finset.mem_filter.1 huv
-    have hoff := Finset.mem_offDiag.1 huv'.1
-    have hset :
-        E.filter (fun q => Sym2.mk.uncurry q = Sym2.mk.uncurry (u, v)) = {(u, v), (v, u)} := by
-      ext ⟨x, y⟩
-      simp only [Finset.mem_filter, Finset.mem_insert, Finset.mem_singleton, Prod.mk.injEq]
-      constructor
-      · rintro ⟨_, hxy⟩
-        exact Sym2.eq_iff.1 hxy
-      · rintro (⟨rfl, rfl⟩ | ⟨rfl, rfl⟩)
-        · exact ⟨huv, rfl⟩
-        · exact ⟨Finset.mem_filter.2
-            ⟨Finset.mem_offDiag.2 ⟨hoff.2.1, hoff.1, hoff.2.2.symm⟩, huv'.2.symm⟩, Sym2.eq_swap⟩
-    rw [hset, Finset.card_pair (fun h => hoff.2.2 (congrArg Prod.fst h))]
-  have hcardE : #E = 2 * #(E.image Sym2.mk.uncurry) := by
-    rw [Finset.card_eq_sum_card_image Sym2.mk.uncurry E, Finset.sum_congr rfl hfib,
-      Finset.sum_const, smul_eq_mul, mul_comm]
-  rw [hE_lhs, hcardE, hE_img, ncard_inter_edgeSet_eq_card_filter]
+  let H := G.induce (K : Set V)
+  have hrange : Set.range (Sym2.map (Subtype.val : ↥(K : Set V) → V)) = (K : Set V).sym2 := by
+    rw [← Set.image_univ, ← Set.sym2_univ, ← Set.sym2_image, Set.image_univ, Subtype.range_coe]
+  have hmap : Sym2.map (Subtype.val : ↥(K : Set V) → V) '' H.edgeSet =
+      (internalPairs K : Set (Sym2 V)) ∩ G.edgeSet := by
+    change Sym2.map Subtype.val '' (G.induce (K : Set V)).edgeSet = _
+    rw [edgeSet_induce, Set.image_preimage_eq_inter_range, hrange, internalPairs,
+      ← Sym2.filter_image_mk_not_isDiag, ← Finset.sym2_eq_image]
+    ext e
+    have hmem : e ∈ K.sym2 ↔ e ∈ (K : Set V).sym2 := by rw [← Finset.coe_sym2, Finset.mem_coe]
+    simp only [Finset.coe_filter, Set.mem_inter_iff, Set.mem_ofPred_eq, hmem]
+    exact ⟨fun ⟨he, hk⟩ => ⟨⟨hk, G.not_isDiag_of_mem_edgeSet he⟩, he⟩,
+      fun ⟨⟨hk, _⟩, he⟩ => ⟨he, hk⟩⟩
+  have hedge : #H.edgeFinset = ((internalPairs K : Set (Sym2 V)) ∩ G.edgeSet).ncard := by
+    rw [← Set.ncard_coe_finset, H.coe_edgeFinset, ← hmap,
+      Set.ncard_image_of_injective _ (Sym2.map.injective Subtype.val_injective)]
+  rw [Finset.sum_subtype (p := (· ∈ (K : Set V))) K (fun _ => Iff.rfl),
+    ← hedge, ← H.sum_degrees_eq_twice_card_edges]
+  refine sum_congr rfl fun v _ => ?_
+  rw [← H.ncard_neighborSet]
+  change _ = (Subtype.val ⁻¹' G.neighborSet v).ncard
+  rw [← Set.ncard_image_of_injective _ Subtype.val_injective, Set.image_preimage_eq_inter_range,
+    Subtype.range_coe, Set.inter_comm]
 
 /-- Decompose `∑ u ∈ K, |N(u) ∩ A|` into bipartite edges `e(K, A \ K)` plus internal edges inside
 `K`. -/
@@ -456,9 +448,7 @@ private theorem binomialRandom_real_sum_degreeInto_bad_le [Finite V] (p : I)
   have hcard_le : (#(A \ K) : ℝ) ≤ (#A : ℝ) := by
     exact_mod_cast Finset.card_le_card Finset.sdiff_subset
   have hcard_ge : (1 - η / 4) * (#A : ℝ) ≤ (#(A \ K) : ℝ) := by
-    have hreal : (#A : ℝ) ≤ (#(A \ K) : ℝ) + (#K : ℝ) := by
-      exact_mod_cast Finset.card_le_card_sdiff_add_card (s := A) (t := K)
-    linarith
+    cast_linarith [Finset.card_le_card_sdiff_add_card (s := A) (t := K)]
   -- Lower tail via `e(K, A \ K)`.
   have hlow : G(V, p).real {G | ∑ u ∈ K, (((A : Set V) ∩ G.neighborSet u).ncard : ℝ) ≤
       (1 - η) * ((#K : ℝ) * (#A : ℝ) * (p : ℝ))} ≤
@@ -515,11 +505,8 @@ private theorem binomialRandom_real_sum_degreeInto_bad_le [Finite V] (p : I)
     have hE₂ : G(V, p).real E₂ ≤ Real.exp (-(η ^ 2 * (#K : ℝ) * (#A : ℝ) * (p : ℝ) / 24)) := by
       have hμ₂ : (#(internalPairs K) : ℝ) * (p : ℝ) ≤
           η / 8 * ((#K : ℝ) * (#A : ℝ) * (p : ℝ)) := by
-        have hci : 2 * (#(internalPairs K) : ℝ) ≤ (#K : ℝ) * (#K : ℝ) := by
-          exact_mod_cast card_internalPairs_le K
-        have hkk : (#K : ℝ) * (#K : ℝ) ≤ η / 4 * ((#K : ℝ) * (#A : ℝ)) := by
-          nlinarith [show (0 : ℝ) ≤ (#K : ℝ) by positivity]
-        nlinarith
+        have hkk : (#K : ℝ) * (#K : ℝ) ≤ η / 4 * ((#K : ℝ) * (#A : ℝ)) := by cast_nlinarith
+        cast_nlinarith [card_internalPairs_le K]
       refine (binomialRandom_real_edgeCount_ge_one_add_mul_of_le_one p (internalPairs K)
         (fun _ => not_isDiag_of_mem_internalPairs) hμ₂ (δ := 1) zero_le_one le_rfl).trans ?_
       rw [Real.exp_le_exp, neg_le_neg_iff]
@@ -550,12 +537,9 @@ theorem binomialRandom_real_exists_many_badDegree_le [Fintype V] (p : I) {η : �
       ∑ u ∈ K, (((A : Set V) ∩ G.neighborSet u).ncard : ℝ)}
   let As : Finset (Finset V) := (univ : Finset (Finset V)).filter fun A => a₀ ≤ #A
   let Ks : Finset (Finset V) := powersetCard k (univ : Finset V)
-  have hsub : {G : SimpleGraph V | ∃ A : Finset V, a₀ ≤ #A ∧
-      2 * k ≤ ({u : V | η * ((#A : ℝ) * (p : ℝ)) <
-        |(((A : Set V) ∩ G.neighborSet u).ncard : ℝ) - (#A : ℝ) * (p : ℝ)|} : Set V).ncard} ⊆
-      ⋃ A ∈ As, ⋃ K ∈ Ks, badPair A K := by
-    intro G hG
-    rcases hG with ⟨A, hA, hbad⟩
+  refine (measureReal_le_card_mul G(V, p) (As ×ˢ Ks) (fun p => badPair p.1 p.2)
+    (c := 3 * Real.exp (-(η ^ 2 * (k : ℝ) * (a₀ : ℝ) * (p : ℝ) / 24))) ?_ ?_).trans ?_
+  · intro G ⟨A, hA, hbad⟩
     let B : Finset V := univ.filter fun u =>
       η * ((#A : ℝ) * (p : ℝ)) <
         |(((A : Set V) ∩ G.neighborSet u).ncard : ℝ) - (#A : ℝ) * (p : ℝ)|
@@ -575,14 +559,11 @@ theorem binomialRandom_real_exists_many_badDegree_le [Fintype V] (p : I) {η : �
       rcases lt_abs.1 hu with hpos | hneg
       · exact Or.inr (by linarith)
       · exact Or.inl (by linarith)
-    have hsplit : k ≤ #B₁ ∨ k ≤ #B₂ := by
-      have := (Finset.card_le_card hB_sub).trans (Finset.card_union_le B₁ B₂)
-      omega
-    simp only [Set.mem_iUnion, exists_prop, As, Ks, Finset.mem_filter, mem_univ, true_and,
-      Finset.mem_powersetCard, subset_univ]
+    have hsplit : k ≤ #B₁ ∨ k ≤ #B₂ := by finset_card
     rcases hsplit with h1 | h2
     · obtain ⟨K, hKB, hKc⟩ := Finset.exists_subset_card_eq h1
-      refine ⟨A, hA, K, hKc, Or.inl ?_⟩
+      refine ⟨(A, K), mem_product.2 ⟨mem_filter.2 ⟨mem_univ _, hA⟩,
+        mem_powersetCard.2 ⟨subset_univ _, hKc⟩⟩, Or.inl ?_⟩
       simp only [Set.mem_ofPred_eq]
       calc ∑ u ∈ K, (((A : Set V) ∩ G.neighborSet u).ncard : ℝ)
           ≤ ∑ _u ∈ K, (1 - η) * ((#A : ℝ) * (p : ℝ)) :=
@@ -590,50 +571,35 @@ theorem binomialRandom_real_exists_many_badDegree_le [Fintype V] (p : I) {η : �
         _ = (1 - η) * ((#K : ℝ) * (#A : ℝ) * (p : ℝ)) := by
             rw [Finset.sum_const, nsmul_eq_mul]; ring
     · obtain ⟨K, hKB, hKc⟩ := Finset.exists_subset_card_eq h2
-      refine ⟨A, hA, K, hKc, Or.inr ?_⟩
+      refine ⟨(A, K), mem_product.2 ⟨mem_filter.2 ⟨mem_univ _, hA⟩,
+        mem_powersetCard.2 ⟨subset_univ _, hKc⟩⟩, Or.inr ?_⟩
       simp only [Set.mem_ofPred_eq]
       calc (1 + η) * ((#K : ℝ) * (#A : ℝ) * (p : ℝ))
           = ∑ _u ∈ K, (1 + η) * ((#A : ℝ) * (p : ℝ)) := by
             rw [Finset.sum_const, nsmul_eq_mul]; ring
         _ ≤ ∑ u ∈ K, (((A : Set V) ∩ G.neighborSet u).ncard : ℝ) :=
             Finset.sum_le_sum fun u hu => (Finset.mem_filter.1 (hKB hu)).2
-  have hterm : ∀ A ∈ As, ∀ K ∈ Ks,
-      G(V, p).real (badPair A K) ≤
-        3 * Real.exp (-(η ^ 2 * (k : ℝ) * (a₀ : ℝ) * (p : ℝ) / 24)) := by
-    intro A hA K hK
+  · rintro ⟨A, K⟩ hAK
+    obtain ⟨hA, hK⟩ := mem_product.1 hAK
     have hA' : a₀ ≤ #A := (Finset.mem_filter.1 hA).2
     have hK' : #K = k := (Finset.mem_powersetCard.1 hK).2
     have hKA : 4 * (#K : ℝ) ≤ η * (#A : ℝ) := by
-      have hA_real : (a₀ : ℝ) ≤ (#A : ℝ) := by exact_mod_cast hA'
       rw [hK']
-      nlinarith
+      cast_nlinarith
     refine (binomialRandom_real_sum_degreeInto_bad_le p K A hη0 hη1 hKA).trans ?_
     rw [hK']
     gcongr
-  refine (measureReal_mono hsub (measure_ne_top _ _)).trans ?_
-  refine (measureReal_biUnion_finset_le _ _).trans ?_
-  calc ∑ A ∈ As, G(V, p).real (⋃ K ∈ Ks, badPair A K)
-      ≤ ∑ A ∈ As, ∑ K ∈ Ks, G(V, p).real (badPair A K) :=
-        Finset.sum_le_sum fun A _ => measureReal_biUnion_finset_le _ _
-    _ ≤ ∑ _A ∈ As, ∑ _K ∈ Ks,
-          3 * Real.exp (-(η ^ 2 * (k : ℝ) * (a₀ : ℝ) * (p : ℝ) / 24)) :=
-        Finset.sum_le_sum fun A hA => Finset.sum_le_sum fun K hK => hterm A hA K hK
-    _ = (#As : ℝ) * (#Ks : ℝ) *
-          (3 * Real.exp (-(η ^ 2 * (k : ℝ) * (a₀ : ℝ) * (p : ℝ) / 24))) := by
-        simp only [Finset.sum_const, nsmul_eq_mul]; ring
-    _ ≤ ((2 : ℝ) ^ Fintype.card V) * ((2 : ℝ) ^ Fintype.card V) *
-          (3 * Real.exp (-(η ^ 2 * (k : ℝ) * (a₀ : ℝ) * (p : ℝ) / 24))) := by
-        have hcard (T : Finset (Finset V)) : (#T : ℝ) ≤ (2 : ℝ) ^ Fintype.card V := by
-          have : #T ≤ Fintype.card (Finset V) := Finset.card_le_univ T
-          rw [Fintype.card_finset] at this
-          exact_mod_cast this
-        have hAs := hcard As
-        have hKs := hcard Ks
-        gcongr
-    _ = 3 * (4 : ℝ) ^ Fintype.card V *
-          Real.exp (-(η ^ 2 * (k : ℝ) * (a₀ : ℝ) * (p : ℝ) / 24)) := by
-        rw [← mul_pow, show (2 : ℝ) * 2 = 4 by norm_num]
-        ring
+  · have hcard (T : Finset (Finset V)) : (#T : ℝ) ≤ (2 : ℝ) ^ Fintype.card V := by
+      have : #T ≤ Fintype.card (Finset V) := Finset.card_le_univ T
+      rw [Fintype.card_finset] at this
+      exact_mod_cast this
+    calc (#(As ×ˢ Ks) : ℝ) * (3 * Real.exp (-(η ^ 2 * (k : ℝ) * (a₀ : ℝ) * (p : ℝ) / 24)))
+        ≤ ((2 : ℝ) ^ Fintype.card V * (2 : ℝ) ^ Fintype.card V) *
+            (3 * Real.exp (-(η ^ 2 * (k : ℝ) * (a₀ : ℝ) * (p : ℝ) / 24))) := by
+          rw [card_product, Nat.cast_mul]; gcongr; exacts [hcard As, hcard Ks]
+      _ = 3 * (4 : ℝ) ^ Fintype.card V *
+            Real.exp (-(η ^ 2 * (k : ℝ) * (a₀ : ℝ) * (p : ℝ) / 24)) := by
+          rw [← mul_pow, show (2 : ℝ) * 2 = 4 by norm_num]; ring
 
 /-! ### Bollobás Theorem 2.15 / NRTV Theorem 29.18 -/
 
@@ -664,67 +630,54 @@ theorem binomialRandom_real_exists_large_nonNeighborhood_le [Fintype V]
     (powersetCard t (univ : Finset V)).filter (Disjoint U)
   let noEdge (U T : Finset V) : Set (SimpleGraph V) :=
     {G | Disjoint ((bipartitePairs U T : Finset (Sym2 V)) : Set (Sym2 V)) G.edgeSet}
-  have hsub : {G : SimpleGraph V | ∃ U : Finset V, u ≤ #U ∧
+  have hbound : G(V, p).real {G | ∃ U : Finset V, u ≤ #U ∧
       δ * (n : ℝ) ≤
-        ({x : V | x ∉ U ∧ Disjoint (G.neighborSet x) (U : Set V)} : Set V).ncard} ⊆
-      ⋃ U ∈ Us, ⋃ T ∈ Ts U, noEdge U T := by
-    intro G ⟨U, huU, hTU⟩
-    obtain ⟨U', hU'sub, hU'card⟩ := Finset.exists_subset_card_eq huU
-    let N : Finset V := univ.filter fun x => x ∉ U ∧ Disjoint (G.neighborSet x) (U : Set V)
-    have hN_card : t ≤ #N := by
-      have hcoe : ({x : V | x ∉ U ∧ Disjoint (G.neighborSet x) (U : Set V)} : Set V) =
-          (N : Set V) := by
-        ext x; simp [N]
-      rw [hcoe, Set.ncard_coe_finset] at hTU
-      exact Nat.ceil_le.2 hTU
-    obtain ⟨T, hTN, hTcard⟩ := Finset.exists_subset_card_eq hN_card
-    have hdisj : Disjoint U' T := Finset.disjoint_left.2 fun x hxU' hxT =>
-      (Finset.mem_filter.1 (hTN hxT)).2.1 (hU'sub hxU')
-    simp only [Set.mem_iUnion, exists_prop, Us, Ts, Finset.mem_powersetCard, subset_univ, true_and,
-      Finset.mem_filter]
-    refine ⟨U', hU'card, T, ⟨hTcard, hdisj⟩, ?_⟩
-    simp only [noEdge, Set.mem_ofPred_eq, Set.disjoint_left, Finset.mem_coe, bipartitePairs,
-      Finset.mem_image, Finset.mem_product]
-    rintro _ ⟨⟨w, x⟩, ⟨hw, hx⟩, rfl⟩ hwx
-    exact Set.disjoint_left.1 (Finset.mem_filter.1 (hTN hx)).2.2
-      ((G.mem_neighborSet x w).2 hwx.symm) (hU'sub hw)
-  have hnoEdge : ∀ U ∈ Us, ∀ T ∈ Ts U, G(V, p).real (noEdge U T) = (1 - (p : ℝ)) ^ (u * t) := by
-    intro U hU T hT
-    have hUc : #U = u := (Finset.mem_powersetCard.1 hU).2
-    have hT' := Finset.mem_filter.1 hT
-    have hTc : #T = t := (Finset.mem_powersetCard.1 hT'.1).2
-    rw [binomialRandom_real_disjoint_edgeSet p (bipartitePairs U T)
-      (fun _ => not_isDiag_of_mem_bipartitePairs hT'.2), card_bipartitePairs hT'.2, hUc, hTc]
-  have hbound : G(V, p).real (⋃ U ∈ Us, ⋃ T ∈ Ts U, noEdge U T) ≤
+        ({x : V | x ∉ U ∧ Disjoint (G.neighborSet x) (U : Set V)} : Set V).ncard} ≤
       (n.choose u : ℝ) * (n.choose t : ℝ) * (1 - (p : ℝ)) ^ (u * t) := by
-    refine (measureReal_biUnion_finset_le _ _).trans ?_
-    calc ∑ U ∈ Us, G(V, p).real (⋃ T ∈ Ts U, noEdge U T)
-        ≤ ∑ U ∈ Us, ∑ T ∈ Ts U, G(V, p).real (noEdge U T) :=
-          Finset.sum_le_sum fun U _ => measureReal_biUnion_finset_le _ _
-      _ = ∑ U ∈ Us, (#(Ts U) : ℝ) * (1 - (p : ℝ)) ^ (u * t) := by
-          refine Finset.sum_congr rfl fun U hU => ?_
-          rw [Finset.sum_congr rfl fun T hT => hnoEdge U hU T hT, Finset.sum_const, nsmul_eq_mul]
-      _ ≤ ∑ _U ∈ Us, (n.choose t : ℝ) * (1 - (p : ℝ)) ^ (u * t) := by
-          refine Finset.sum_le_sum fun U _ => ?_
-          have hTs_le : (#(Ts U) : ℝ) ≤ (n.choose t : ℝ) := by
-            have := Finset.card_le_card (Finset.filter_subset (Disjoint U)
-              (powersetCard t (univ : Finset V)))
-            rw [Finset.card_powersetCard, Finset.card_univ] at this
-            exact_mod_cast this
-          have hq : 0 ≤ (1 - (p : ℝ)) ^ (u * t) :=
-            pow_nonneg (sub_nonneg.2 (unitInterval.le_one p)) _
-          exact mul_le_mul_of_nonneg_right hTs_le hq
-      _ = (n.choose u : ℝ) * (n.choose t : ℝ) * (1 - (p : ℝ)) ^ (u * t) := by
-          rw [Finset.sum_const, nsmul_eq_mul, Finset.card_powersetCard, Finset.card_univ]
-          ring
-  refine (measureReal_mono hsub (measure_ne_top _ _)).trans (hbound.trans ?_)
+    refine (measureReal_le_card_mul G(V, p) (Us.sigma Ts) (fun p => noEdge p.1 p.2)
+      (c := (1 - (p : ℝ)) ^ (u * t)) ?_ ?_).trans ?_
+    · intro G ⟨U, huU, hTU⟩
+      obtain ⟨U', hU'sub, hU'card⟩ := Finset.exists_subset_card_eq huU
+      let N : Finset V := univ.filter fun x => x ∉ U ∧ Disjoint (G.neighborSet x) (U : Set V)
+      have hN_card : t ≤ #N := by
+        have hcoe : ({x : V | x ∉ U ∧ Disjoint (G.neighborSet x) (U : Set V)} : Set V) =
+            (N : Set V) := by
+          ext x; simp [N]
+        rw [hcoe, Set.ncard_coe_finset] at hTU
+        exact Nat.ceil_le.2 hTU
+      obtain ⟨T, hTN, hTcard⟩ := Finset.exists_subset_card_eq hN_card
+      have hdisj : Disjoint U' T := Finset.disjoint_left.2 fun x hxU' hxT =>
+        (Finset.mem_filter.1 (hTN hxT)).2.1 (hU'sub hxU')
+      refine ⟨⟨U', T⟩, mem_sigma.2 ⟨mem_powersetCard.2 ⟨subset_univ _, hU'card⟩,
+        mem_filter.2 ⟨mem_powersetCard.2 ⟨subset_univ _, hTcard⟩, hdisj⟩⟩, ?_⟩
+      simp only [noEdge, Set.mem_ofPred_eq, Set.disjoint_left, Finset.mem_coe, bipartitePairs,
+        Finset.mem_image, Finset.mem_product]
+      rintro _ ⟨⟨w, x⟩, ⟨hw, hx⟩, rfl⟩ hwx
+      exact Set.disjoint_left.1 (Finset.mem_filter.1 (hTN hx)).2.2
+        ((G.mem_neighborSet x w).2 hwx.symm) (hU'sub hw)
+    · rintro ⟨U, T⟩ hUT
+      obtain ⟨hU, hT⟩ := mem_sigma.1 hUT
+      have hT' := Finset.mem_filter.1 hT
+      rw [binomialRandom_real_disjoint_edgeSet p (bipartitePairs U T)
+        (fun _ => not_isDiag_of_mem_bipartitePairs hT'.2), card_bipartitePairs hT'.2,
+        (Finset.mem_powersetCard.1 hU).2, (Finset.mem_powersetCard.1 hT'.1).2]
+    · have hcard : #(Us.sigma Ts) ≤ n.choose u * n.choose t := by
+        rw [card_sigma]
+        refine (Finset.sum_le_card_nsmul Us _ (n.choose t) fun U _ => ?_).trans_eq ?_
+        · exact (Finset.card_le_card (Finset.filter_subset _ _)).trans_eq
+            (by rw [Finset.card_powersetCard, Finset.card_univ])
+        · rw [smul_eq_mul, Finset.card_powersetCard, Finset.card_univ]
+      have hq : 0 ≤ (1 - (p : ℝ)) ^ (u * t) :=
+        pow_nonneg (sub_nonneg.2 (unitInterval.le_one p)) _
+      exact mul_le_mul_of_nonneg_right (by exact_mod_cast hcard) hq
+  refine hbound.trans ?_
   -- Bound each of the three factors by an exponential.
   have h1 : (n.choose u : ℝ) ≤ Real.exp ((u : ℝ) * Real.log n) := by
     have hpow_nat : n.choose u ≤ n ^ u := Nat.choose_le_pow n u
     have hpow : (n.choose u : ℝ) ≤ (n : ℝ) ^ u := by exact_mod_cast hpow_nat
     calc (n.choose u : ℝ) ≤ (n : ℝ) ^ u := hpow
       _ = (Real.exp (Real.log n)) ^ u := by rw [Real.exp_log hn_pos]
-      _ = Real.exp ((u : ℝ) * Real.log n) := by rw [← Real.exp_nat_mul]
+      _ = Real.exp ((u : ℝ) * Real.log n) := by rw [← Real.exp_natCast_mul]
   have h2 : (n.choose t : ℝ) ≤ Real.exp ((t : ℝ) * Real.log (Real.exp 1 / δ)) := by
     have hdiv : Real.exp 1 * (n : ℝ) / (t : ℝ) ≤ Real.exp 1 / δ := by
       rw [div_le_div_iff₀ ht_pos hδ]
@@ -735,9 +688,9 @@ theorem binomialRandom_real_exists_large_nonNeighborhood_le [Fintype V]
           Nat.choose_le_exp_mul_div_pow n t
       _ ≤ (Real.exp 1 / δ) ^ t := pow_le_pow_left₀ (by positivity) hdiv t
       _ = (Real.exp (Real.log (Real.exp 1 / δ))) ^ t := by rw [Real.exp_log (by positivity)]
-      _ = Real.exp ((t : ℝ) * Real.log (Real.exp 1 / δ)) := by rw [← Real.exp_nat_mul]
+      _ = Real.exp ((t : ℝ) * Real.log (Real.exp 1 / δ)) := by rw [← Real.exp_natCast_mul]
   have h3 : (1 - (p : ℝ)) ^ (u * t) ≤ Real.exp (-((u : ℝ) * (t : ℝ) * (p : ℝ))) :=
-    Real.one_sub_pow_le_exp (unitInterval.le_one p) (by push_cast; linarith)
+    Real.one_sub_pow_le_exp (unitInterval.le_one p) (by cast_linarith)
   calc (n.choose u : ℝ) * (n.choose t : ℝ) * (1 - (p : ℝ)) ^ (u * t)
       ≤ Real.exp ((u : ℝ) * Real.log n) * Real.exp ((t : ℝ) * Real.log (Real.exp 1 / δ)) *
           Real.exp (-((u : ℝ) * (t : ℝ) * (p : ℝ))) := by
@@ -756,8 +709,7 @@ theorem binomialRandom_real_exists_large_nonNeighborhood_le [Fintype V]
             linarith
           linarith
         have hterm1 : (u : ℝ) * Real.log n ≤ (u : ℝ) * (t : ℝ) * (p : ℝ) / 3 := by
-          have := mul_le_mul_of_nonneg_left hpt (Nat.cast_nonneg u)
-          linarith
+          cast_nlinarith
         have hterm2 : (t : ℝ) * Real.log (Real.exp 1 / δ) ≤ (u : ℝ) * (t : ℝ) * (p : ℝ) / 3 := by
           have := mul_le_mul_of_nonneg_left (hClog.trans hCu) ht_pos.le
           linarith

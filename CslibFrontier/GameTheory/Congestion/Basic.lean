@@ -10,7 +10,6 @@ module
 public import CslibFrontier.GameTheory.Strategic.Potential
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Finset.Card
-public import Mathlib.Data.Fintype.Pi
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Basic.Finite.Prod
 import Mathlib.Data.Fintype.EquivFin
@@ -105,7 +104,7 @@ theorem rosenthalPotential_def [Fintype E] (s : ∀ i, S i) :
 counts each resource `e` with multiplicity `load s e`. -/
 theorem sum_sum_resources_eq_sum_load_mul [Fintype E] (s : ∀ i, S i) (f : E → ℝ) :
     ∑ i, ∑ e ∈ C.resources i (s i), f e = ∑ e, (C.load s e : ℝ) * f e := by
-  simp only [load, Finset.card_filter, Nat.cast_sum, Nat.cast_ite, Nat.cast_one, Nat.cast_zero,
+  simp only [load, ← Finset.sum_boole,
     Finset.sum_mul, ite_mul, one_mul, zero_mul]
   rw [Finset.sum_comm]
   exact Finset.sum_congr rfl fun i _ => by rw [Finset.sum_ite_mem, Finset.univ_inter]
@@ -138,6 +137,17 @@ theorem load_update_le (s : ∀ i, S i) (i : ι) (a : S i) (e : E) :
   rw [C.load_eq (Function.update s i a) i e, loadExcept_update, C.load_eq s i e]
   split_ifs <;> omega
 
+/-- With nondecreasing latencies, summing every player's unilateral deviation cost to `s'` is at
+most `∑ e, load s' e * latency e (load s e + 1)`. -/
+theorem sum_cost_update_le [Fintype E] (hmono : ∀ e, Monotone (C.latency e))
+    (s s' : ∀ i, S i) :
+    ∑ i, C.toCostGame.cost i (Function.update s i (s' i))
+      ≤ ∑ e, (C.load s' e : ℝ) * C.latency e (C.load s e + 1) :=
+  (Finset.sum_le_sum fun i _ => by
+    rw [toCostGame_cost, Function.update_self]
+    exact Finset.sum_le_sum fun e _ => hmono e (C.load_update_le s i (s' i) e)).trans_eq
+    (C.sum_sum_resources_eq_sum_load_mul s' fun e => C.latency e (C.load s e + 1))
+
 private theorem rosenthalPotential_sub_cost [Fintype E] (s : ∀ i, S i) (i : ι) :
     C.rosenthalPotential s - C.toCostGame.cost i s
       = ∑ e, ∑ k ∈ Finset.range (C.loadExcept s i e), C.latency e (k + 1) := by
@@ -146,7 +156,8 @@ private theorem rosenthalPotential_sub_cost [Fintype E] (s : ∀ i, S i) (i : ι
   refine Finset.sum_congr rfl fun e _ => ?_
   rw [C.load_eq s i e]
   split_ifs
-  · rw [Finset.sum_range_succ]; ring
+  · rw [Finset.sum_range_succ]
+    ring
   · rw [add_zero, sub_zero]
 
 /-- **Rosenthal's theorem** ([Rosenthal1973]; [MondererShapley1996], Theorem 3.1): Rosenthal's

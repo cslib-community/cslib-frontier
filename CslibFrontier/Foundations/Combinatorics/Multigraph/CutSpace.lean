@@ -110,7 +110,7 @@ theorem edgeCut_symmDiff [DecidableEq E] (S T : Finset V) :
 /-- The edges leaving a single vertex are the edges at it other than self-loops. -/
 theorem edgeCut_singleton (v : V) : edgeCut ends {v} = incidence ends v := by
   ext e
-  rcases Sym2.ind (f := fun z => ∃ a b, z = s(a, b)) (⟨·, ·, rfl⟩) (ends e) with ⟨a, b, hab⟩
+  rcases Sym2.ind (motive := fun z => ∃ a b, z = s(a, b)) (⟨·, ·, rfl⟩) (ends e) with ⟨a, b, hab⟩
   rw [mem_edgeCut_of_ends_eq hab, mem_incidence_of_ends_eq hab, mem_singleton, mem_singleton]
   by_cases ha : a = v <;> by_cases hb : b = v <;> subst_vars <;> simp_all [eq_comm]
 
@@ -123,13 +123,15 @@ theorem eq_empty_or_eq_univ_of_edgeCut_eq_empty (hG : (toSimpleGraph ends).Conne
   by_contra! h
   exact absurd (hS ▸ ((connected_toSimpleGraph_iff ends).1 hG).2 S h.1 h.2) (by simp)
 
-/-- **The expansion dichotomy.** A set of at most two thirds of the vertices that fewer than
-`e(G)` edges leave has fewer than a third of the vertices. -/
-theorem three_mul_card_lt_of_card_edgeCut_lt {S : Finset V}
-    (hS : #(edgeCut ends S) < minBalancedCut ends) (h₂ : 3 * #S ≤ 2 * Fintype.card V) :
+/-- **The expansion dichotomy.** On a nonempty vertex set, a set of at most two thirds of the
+vertices that fewer than `e(G)` edges leave has fewer than a third of the vertices. -/
+theorem three_mul_card_lt_of_card_edgeCut_lt [Nonempty V] {S : Finset V}
+    (hS : (#(edgeCut ends S) : ℕ∞) < minBalancedCut ends) (h₂ : 3 * #S ≤ 2 * Fintype.card V) :
     3 * #S < Fintype.card V := by
   by_contra! h₁
-  exact hS.not_ge (minBalancedCut_le_card_edgeCut ends h₁ h₂)
+  have hpos := Fintype.card_pos (α := V)
+  have hne : S.Nonempty := card_pos.mp (by omega)
+  exact hS.not_ge (minBalancedCut_le_card_edgeCut ends hne h₁ h₂)
 
 end Combinatorial
 
@@ -263,7 +265,8 @@ theorem finrank_cutSpace_add_one {V E : Type*} [Fintype V] [Finite E] [Decidable
       have hval (x : V) : s x = if x ∈ S then 1 else 0 := congrFun (zmod_two_eq_indicator s) x
       rcases eq_empty_or_eq_univ_of_edgeCut_eq_empty hG hempty with hS | hS <;>
         simp [hval a, hval b, hS]
-  rwa [← incidenceMatrix_eq_endpointIncidence ends hends, ← rank_transpose] at hrank
+  rw [← incidenceMatrix_eq_endpointIncidence ends hends, ← rank_transpose] at hrank
+  rwa [cutSpace, Matrix.finrank_range_mulVecLin]
 
 /-- The orthogonal complement of `cutSpace ends` under `dotProduct` is the cycle (even-degree)
 space `LinearMap.ker (incidenceMatrix ends).mulVecLin`. -/

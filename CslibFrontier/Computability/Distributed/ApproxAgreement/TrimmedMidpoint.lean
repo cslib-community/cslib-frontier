@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Field.Basic
 public import Mathlib.Algebra.Order.Ring.Abs
 public import Mathlib.Data.Fintype.Card
-public import Mathlib.Data.List.Sort
+public import CslibFrontier.Foundations.Data.List.Sort
+import CslibFrontier.Foundations.Data.List.OrderStatistic
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Data.Multiset.Filter
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -62,8 +62,8 @@ and a uniform contraction factor of `1 / 2` per round.
 
 To ensure kernel reduction (`decide +kernel`) works inside `module` clients (where Lean's
 well-founded `List.mergeSort` and Mathlib's unexposed `List.insertionSort` do not unfold), sorting
-is implemented structurally by `sortLE` (`@[expose]`) and equated to `List.mergeSort (· ≤ ·)` in
-`sortLE_eq_mergeSort`.
+is implemented structurally by `sortLE` (`@[expose]`, folding `List.insertSorted`) and equated to
+`List.mergeSort (· ≤ ·)` in `sortLE_eq_mergeSort`.
 
 ## Main definitions
 
@@ -100,25 +100,17 @@ section LinearOrder
 
 variable {K : Type*} [LinearOrder K]
 
-/-- Insert `a` into a sorted list `l` in nondecreasing order. Marked `@[expose]` so kernel
-evaluation (`decide +kernel`) unfolds `trimmed` and `midTrim` in downstream `module` clients. -/
-@[expose] def insertSorted (a : K) : List K → List K
-  | [] => [a]
-  | b :: l => if a ≤ b then a :: b :: l else b :: insertSorted a l
-
 /-- Structural insertion sort on `List K`, equal to `List.mergeSort (· ≤ ·)` (`sortLE_eq_mergeSort`)
 and marked `@[expose]` for kernel reduction. -/
 @[expose] def sortLE (xs : List K) : List K :=
-  xs.foldr insertSorted []
+  xs.foldr List.insertSorted []
 
 private theorem sortLE_eq_insertionSort (xs : List K) : sortLE xs = xs.insertionSort (· ≤ ·) := by
   induction xs with
   | nil => simp only [sortLE, List.foldr_nil, List.insertionSort_nil]
   | cons a xs ih =>
-    rw [sortLE, List.foldr_cons, List.insertionSort_cons, ← ih, ← sortLE]
-    induction sortLE xs with
-    | nil => simp only [insertSorted, List.orderedInsert_nil]
-    | cons b l ihl => simp only [insertSorted, List.orderedInsert_cons, ihl]
+    rw [sortLE, List.foldr_cons, List.insertionSort_cons, ← ih, ← sortLE,
+      List.insertSorted_eq_orderedInsert]
 
 theorem sortLE_eq_mergeSort (xs : List K) : sortLE xs = xs.mergeSort (· ≤ ·) := by
   rw [sortLE_eq_insertionSort, ← List.mergeSort_eq_insertionSort]
@@ -161,28 +153,16 @@ theorem trimmed_eq_of_perm {xs ys : List K} (h : xs.Perm ys) (t : ℕ) :
 
 /-! ### Order-statistic bounds on `sortLE` -/
 
-/-- If no entry of `l.take m` satisfies `p`, then at most `l.length - m` entries of `l` do. -/
-private lemma countP_le_of_take {α : Type*} {l : List α} {p : α → Bool} {m : ℕ}
-    (h : ∀ x ∈ l.take m, ¬p x) : l.countP p ≤ l.length - m := by
-  have h1 : l.countP p = (l.take m).countP p + (l.drop m).countP p := by
-    rw [← List.countP_append, List.take_append_drop]
-  rw [h1, List.countP_eq_zero.mpr h, zero_add]
-  simpa only [List.length_drop] using List.countP_le_length (l := l.drop m) (p := p)
-
 /-- If at least `xs.length - k` entries of `xs` are `≥ v`, then `(sortLE xs)[k] ≥ v`. -/
 private lemma le_sortLE_getElem {xs : List K} {k : ℕ} {v : K}
     (hk : k < (sortLE xs).length)
     (hcnt : xs.length - k ≤ xs.countP (fun x => decide (v ≤ x))) :
     v ≤ (sortLE xs)[k] := by
-  by_contra! hlt
-  have h := countP_le_of_take (l := sortLE xs) (p := fun x => decide (v ≤ x)) (m := k + 1)
-    fun x hx => by
-      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
-      rw [List.length_take] at hi
-      simp only [List.getElem_take, decide_eq_true_eq, not_le]
-      exact ((sortedLE_sortLE xs).getElem_le_getElem_of_le (by omega)).trans_lt hlt
-  rw [(perm_sortLE xs).countP_eq, length_sortLE] at h
-  rw [length_sortLE] at hk
+  refine le_of_not_gt fun hlt => ?_
+  have hrank := ((sortedLE_sortLE xs).pairwise.getElem_lt_iff_lt_countP hk).mp hlt
+  rw [(perm_sortLE xs).countP_eq] at hrank
+  have hsplit : xs.length = xs.countP (· < v) + xs.countP (v ≤ ·) := by
+    simpa only [decide_eq_true_eq, not_lt] using xs.length_eq_countP_add_countP (· < v)
   omega
 
 /-- If at least `k + 1` entries of `xs` are `≤ v`, then `(sortLE xs)[k] ≤ v`. -/
@@ -190,15 +170,15 @@ private lemma sortLE_getElem_le {xs : List K} {k : ℕ} {v : K}
     (hk : k < (sortLE xs).length)
     (hcnt : k + 1 ≤ xs.countP (fun x => decide (x ≤ v))) :
     (sortLE xs)[k] ≤ v := by
-  by_contra! hgt
-  have hdrop : ((sortLE xs).drop k).countP (fun x => decide (x ≤ v)) = 0 :=
-    List.countP_eq_zero.mpr fun x hx => by
-      obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hx
-      simpa using hgt.trans_le ((sortedLE_sortLE xs).getElem_le_getElem_of_le (by omega))
-  rw [← (perm_sortLE xs).countP_eq, ← List.take_append_drop k (sortLE xs), List.countP_append,
-    hdrop, add_zero] at hcnt
-  have := (List.countP_le_length (p := fun x => decide (x ≤ v))).trans
-    (List.length_take_le k (sortLE xs))
+  refine le_of_not_gt fun hgt => ?_
+  have hstat := List.isOrderStatistic_getElem_of_perm (perm_sortLE xs)
+    (sortedLE_sortLE xs).pairwise hk
+  have hrank := hstat.countP_lt_le
+  have hle : xs.countP (· ≤ v) ≤ xs.countP (· < (sortLE xs)[k]) :=
+    List.countP_mono_left fun x _ => by
+      simp only [decide_eq_true_eq]
+      exact fun hx => hx.trans_lt hgt
+  simp only [not_le] at hrank
   omega
 
 /-- Every surviving entry of `trimmed t xs` lies between `(sortLE xs)[t]` and
@@ -337,13 +317,14 @@ private lemma sortLE_min_le_max_of_inter {t : ℕ} {xs ys : List K}
   -- At most `t` elements of `ys` strictly exceed `b₂`, so at least `t + 1` elements of
   -- `xs ∩ ys ≤ xs` satisfy `x ≤ b₂`.
   have hys_gt : (Multiset.ofList ys).countP (fun x => b₂ < x) ≤ t := by
-    rw [Multiset.coe_countP, ← (perm_sortLE ys).countP_eq]
-    refine (countP_le_of_take (m := ys.length - t) fun x hx => ?_).trans
-      (by rw [length_sortLE]; omega)
-    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
-    rw [List.length_take, length_sortLE] at hi
-    simp only [List.getElem_take, decide_eq_true_eq, not_lt]
-    exact (sortedLE_sortLE ys).getElem_le_getElem_of_le (by omega)
+    rw [Multiset.coe_countP]
+    have hb : ys.length - 1 - t < (sortLE ys).length := by rw [length_sortLE]; omega
+    have hrank := (List.isOrderStatistic_getElem_of_perm (perm_sortLE ys)
+      (sortedLE_sortLE ys).pairwise hb).lt_countP_le
+    change ys.length - 1 - t < ys.countP (· ≤ b₂) at hrank
+    have hsplit := ys.length_eq_countP_add_countP (· ≤ b₂)
+    simp only [decide_eq_true_eq, not_le] at hsplit
+    omega
   have hM := Multiset.card_eq_countP_add_countP (fun x => x ≤ b₂)
     (Multiset.ofList xs ∩ Multiset.ofList ys)
   simp only [not_le] at hM
@@ -404,7 +385,7 @@ theorem multisetMidTrim_map_mem_Icc {P : Type*}
   have hlen : (S.val.map f).card = S.card := Multiset.card_map _ _
   generalize S.val.map f = s at hcnt hlen ⊢
   obtain ⟨xs, rfl⟩ := Quot.exists_rep s
-  simp only [Multiset.quot_mk_to_coe'', Multiset.coe_card, Multiset.coe_countP] at hcnt hlen
+  simp only [Multiset.quot_mk_to_coe', Multiset.coe_card, Multiset.coe_countP] at hcnt hlen
   exact midTrim_mem_Icc (by omega) hcnt
 
 /-- **Sender-multiset contraction:** suppose `F.card ≤ t`, two recipients collect values `f₁`, `f₂`
@@ -443,7 +424,7 @@ theorem abs_multisetMidTrim_map_sub_le {P : Type*} [Fintype P]
   generalize S₂.val.map f₂ = s₂ at hinter hcnt₂ ⊢
   obtain ⟨xs, rfl⟩ := Quot.exists_rep s₁
   obtain ⟨ys, rfl⟩ := Quot.exists_rep s₂
-  simp only [Multiset.quot_mk_to_coe'', Multiset.coe_card,
+  simp only [Multiset.quot_mk_to_coe', Multiset.coe_card,
     Multiset.coe_countP] at hinter hcnt₁ hcnt₂
   exact abs_midTrim_sub_le hinter hcnt₁ hcnt₂
 

@@ -92,7 +92,8 @@ private theorem prefixCharPoly_goldenRatio_neg {k : ℕ} (hk : 2 ≤ k) :
   exact neg_of_mul_neg_right (htel.trans_lt (by linarith [Real.goldenRatio_lt_two]))
     (sub_nonneg.mpr Real.one_lt_goldenRatio.le)
 
-private theorem prefixCharPoly_three_halves_pos {k : ℕ} (hk : 3 ≤ k) :
+/-- For all `k ≥ 3`, `prefixCharPoly k (3 / 2)` is strictly positive. -/
+theorem prefixCharPoly_three_halves_pos {k : ℕ} (hk : 3 ≤ k) :
     0 < prefixCharPoly k (3 / 2) := by
   have htel := sub_one_mul_prefixCharPoly (by omega : 2 ≤ k) (3 / 2)
   have hpow : (3 / 2 : ℝ) ^ 2 ≤ (3 / 2 : ℝ) ^ (k - 1) :=
@@ -251,23 +252,20 @@ theorem tendsto_alphaRoot_atTop :
       (lt_alphaRoot_of_pos_of_prefixCharPoly_pos hk2 (by linarith) hc_poly_pos)
   · exact Filter.eventually_atTop.mpr ⟨2, fun k hk => (alphaRoot_lt_goldenRatio hk).trans hb⟩
 
-private theorem pow_recurrence_sub {k D : ℕ} (hk : 2 ≤ k) (hD : k ≤ D) (x : ℝ) :
+/-- Expresses the order-`k` power recurrence residual in terms of `prefixCharPoly k x`. -/
+theorem pow_recurrence_sub {k D : ℕ} (hD : k ≤ D) (x : ℝ) :
     x ^ D - (∑ j ∈ Finset.Ico 2 k, x ^ (D - j)) - 2 * x ^ (D - k) =
       -x ^ (D - k) * prefixCharPoly k x := by
   unfold prefixCharPoly
   have hsum : ∑ j ∈ Finset.Ico 2 k, x ^ (D - j) =
       x ^ (D - k) * ∑ i ∈ Finset.Ico 1 (k - 1), x ^ i := by
     rw [Finset.mul_sum]
-    refine Finset.sum_bij (fun j _ => k - j) ?_ ?_ ?_ ?_
-    · intro j hj; simp only [Finset.mem_Ico] at hj ⊢; omega
-    · intro j₁ hj₁ j₂ hj₂ heq; simp only [Finset.mem_Ico] at hj₁ hj₂; omega
-    · intro i hi
-      simp only [Finset.mem_Ico] at hi
-      exact ⟨k - i, by simp only [Finset.mem_Ico]; omega, by omega⟩
-    · intro j hj
-      simp only [Finset.mem_Ico] at hj
-      have hsub : D - k + (k - j) = D - j := by omega
-      rw [← pow_add, hsub]
+    have href := Finset.sum_Ico_reflect (fun i => x ^ (D - k) * x ^ i) 2
+      (m := k) (n := k) (Nat.le_succ k)
+    rw [show k + 1 - k = 1 by omega, show k + 1 - 2 = k - 1 by omega] at href
+    rw [← href]
+    refine Finset.sum_congr rfl fun j hj => ?_
+    rw [← pow_add, show D - k + (k - j) = D - j by have := (Finset.mem_Ico.mp hj).2; omega]
   have hpow : x ^ D = x ^ (D - k) * x ^ k := by
     rw [← pow_add, Nat.sub_add_cancel hD]
   rw [hsum, hpow]

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ComputedWithin
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.Line
 public import Mathlib.RingTheory.PowerSeries.Basic
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.LowDegree.Chains
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Low degree is fast: the quadratic equations of the series
@@ -62,30 +63,30 @@ theorem exists_series [Fintype σ] {p : MvPolynomial σ F} {M : ℕ}
   obtain ⟨l, hl, k, hk, rfl⟩ := hp.exists_steps
   obtain ⟨κ, lam, left, right, H⟩ := lem_lowdeg_chains l hl
   refine ⟨fun g a b => if h : g < s then ∑ j,
-      if (left j).1 = a ∧ (right j).1 = b then κ ⟨g, h⟩ j else 0 else 0,
+      if (left j).val = a ∧ (right j).val = b then κ ⟨g, h⟩ j else 0 else 0,
     fun g => if h : g < s then lam ⟨g, h⟩ else 0, fun g => if g < s then l g else 0, k,
         hk.trans_le hs,
     ite_eq_left hk, fun u g => ?_⟩
   by_cases hg : g < s
   · simp only [dite_eq_left hg, ite_eq_left hg]
     have h1 : ∑ a ∈ range (2 ^ M), ∑ b ∈ range (2 ^ M),
-        PowerSeries.C (∑ j, if (left j).1 = a ∧ (right j).1 = b then κ ⟨g, hg⟩ j else 0) *
+        PowerSeries.C (∑ j, if (left j).val = a ∧ (right j).val = b then κ ⟨g, hg⟩ j else 0) *
           (ser u (if a < s then l a else 0) * ser u (if b < s then l b else 0)) =
         ∑ j, PowerSeries.C (κ ⟨g, hg⟩ j) * (ser u (l (left j)) * ser u (l (right j))) := by
       simp only [map_sum, Finset.sum_mul]
       rw [Finset.sum_congr rfl fun a _ => Finset.sum_comm, Finset.sum_comm]
       refine Finset.sum_congr rfl fun j _ => ?_
-      rw [Finset.sum_eq_single (left j).1, Finset.sum_eq_single (right j).1]
+      rw [Finset.sum_eq_single (left j).val, Finset.sum_eq_single (right j).val]
       · simp
       · intro b _ hb
         rw [ite_eq_right fun h => hb h.2.symm, map_zero, zero_mul]
       · intro h
-        exact absurd (Finset.mem_range.2 ((right j).2.trans_le hs)) h
+        exact absurd (Finset.mem_range.2 ((right j).isLt.trans_le hs)) h
       · intro a _ ha
         refine Finset.sum_eq_zero fun b _ => ?_
         rw [ite_eq_right fun h => ha h.1.symm, map_zero, zero_mul]
       · intro h
-        exact absurd (Finset.mem_range.2 ((left j).2.trans_le hs)) h
+        exact absurd (Finset.mem_range.2 ((left j).isLt.trans_le hs)) h
     rw [h1]
     ext m
     have h2 := H ⟨g, hg⟩ u m
@@ -129,13 +130,7 @@ theorem W_cons {E : ℕ → PowerSeries F} {g : ℕ} {a : F} {n : ℕ} {κ : ℕ
     (b : ℕ) (gs : List ℕ) : W E b (g :: gs) = a * W E b gs + Wi E n κ gs b := by
   have h1 : (List.map E (g :: gs)).prod = PowerSeries.C a * (gs.map E).prod + PowerSeries.X *
       ∑ l ∈ range n, ∑ r ∈ range n, PowerSeries.C (κ l r) * (List.map E (l :: r :: gs)).prod := by
-    rw [List.map_cons, List.prod_cons, h, add_mul, mul_assoc, Finset.sum_mul]
-    congr 2
-    refine Finset.sum_congr rfl fun l _ => ?_
-    rw [Finset.sum_mul]
-    refine Finset.sum_congr rfl fun r _ => ?_
-    simp only [List.map_cons, List.prod_cons]
-    ring
+    sum_ring [List.map_cons, List.prod_cons, h]
   unfold W
   simp only [h1, map_add, PowerSeries.coeff_C_mul, Finset.sum_add_distrib, ← Finset.mul_sum]
   congr 1
@@ -144,12 +139,7 @@ theorem W_cons {E : ℕ → PowerSeries F} {g : ℕ} {a : F} {n : ℕ} {κ : ℕ
   cases b with
   | zero => simp [Wi]
   | succ b =>
-    simp only [map_sum, PowerSeries.coeff_C_mul, Wi, W]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun l _ => ?_
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun r _ => ?_
-    rw [Finset.mul_sum]
+    sum_ring [map_sum, PowerSeries.coeff_C_mul, Wi, W]
 
 /-- The parts of degree at most `N`. -/
 theorem sum_coeff_line (u : σ → F) (P : ℕ → MvPolynomial σ F) (out N : ℕ) (hN : 0 < N) :

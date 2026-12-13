@@ -12,6 +12,7 @@ public import Mathlib.GroupTheory.Perm.Cycle.Factors
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 import Mathlib.Data.Fintype.Pigeonhole
 import Mathlib.Data.Nat.Choose.Sum
+import Mathlib.Algebra.Module.BigOperators
 
 /-!
 # Rectangular permanents and the Binet–Minc identity
@@ -254,9 +255,8 @@ theorem rectPermSurj_eq_sum_sign_prod_sameCycle (Z : Finset n) (b : Matrix m n R
     have hpi : piFinset (fun _ : m => Yᶜ) = univ.filter (fun f : m → n => ∀ r, f r ∉ Y) := by
       ext
       simp
-    rw [hpi, filter_filter, sum_filter, sum_filter]
-    exact sum_congr rfl fun f _ => by
-      by_cases hi : Function.Injective f <;> by_cases hY : ∀ r, f r ∉ Y <;> simp [hi, hY]
+    simp only [hpi, ← sum_filter, filter_filter]
+    exact sum_congr (filter_congr fun _ _ => and_comm) fun _ _ => rfl
   have h2 (f : m → n) :
       ∑ Y ∈ Z.powerset with ∀ r, f r ∉ Y, (-1 : R) ^ #Y = if Z ⊆ univ.image f then 1 else 0 := by
     have hY : {Y ∈ Z.powerset | ∀ r, f r ∉ Y} = (Z \ univ.image f).powerset := by

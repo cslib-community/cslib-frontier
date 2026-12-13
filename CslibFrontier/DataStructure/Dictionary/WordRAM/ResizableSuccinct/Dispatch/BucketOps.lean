@@ -74,7 +74,7 @@ open Cslib.DataStructure
 
 @[simp] theorem runClient_state_compFeistelCoordsProg
     (d : CompParams × (ℕ × ℕ)) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compFeistelCoordsProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (compFeistelCoordsProg d)) = s :=
   clientState_compFeistelCoordsProg d s
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

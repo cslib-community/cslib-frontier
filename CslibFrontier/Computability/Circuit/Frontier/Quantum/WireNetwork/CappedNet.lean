@@ -8,15 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
--- `import all`: reads private `ActiveGate`, `placeAct`, `evalAct` from `ActiveSplit`, private
--- `OpenState` / `CappedWireNet` from `OpenState`, and private 2-qubit splice steps from
--- `SpliceTwo`.
-import all CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.ActiveSplit
-import all CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.OpenState
-import all CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.SpliceTwo
-import CslibFrontier.Computability.Circuit.Frontier.Layouts.Basic
-import CslibFrontier.Computability.Circuit.Quantum.PhaseGates
-import CslibFrontier.Foundations.Data.Set.Card
+public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.ActiveSplit
+public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.OpenState
+import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.SpliceTwo
 import Mathlib.Data.Fintype.Sum
 
 /-!
@@ -27,22 +21,19 @@ output leaves and component cycle-rank inequality (`OpenState.toCappedWireNet`),
 arbitrary active gate lists (`exists_cappedWireNet`).
 -/
 
--- This proof-only companion is intentionally private; sibling WireNetwork modules use import all.
-set_option linter.privateModule false
+public section
 
 namespace Cslib.Circuits.Frontier
 
 open Set Matrix
 open scoped Finset Kronecker
 
-attribute [local instance] OpenState.instFV OpenState.instDV OpenState.instFE OpenState.instDE
-
 private theorem OpenState.sum_comp_eq {d : ℕ} {W : Type} [Fintype W] [DecidableEq W]
     {M : Matrix (W → Bool) (W → Bool) ℂ} {s : ℕ} (S : OpenState d W M s)
     (Comp : Set (S.V ⊕ W)) [DecidablePred (· ∈ Comp)] [Fintype Comp]
     (hreach_mem : ∀ q : W, (.inl (S.inVert q) : S.V ⊕ W) ∈ Comp ↔ (.inr q : S.V ⊕ W) ∈ Comp)
     (f : S.V ⊕ W → ℕ) :
-    (∑ w : Comp, f w.1) =
+    (∑ w : Comp, f w.val) =
       (∑ q ∈ Finset.univ.filter (fun q : W => (.inl (S.inVert q) : S.V ⊕ W) ∈ Comp),
         f (.inl (S.inVert q))) +
       (∑ q ∈ Finset.univ.filter (fun q : W => (.inl (S.inVert q) : S.V ⊕ W) ∈ Comp),
@@ -54,7 +45,7 @@ private theorem OpenState.sum_comp_eq {d : ℕ} {W : Type} [Fintype W] [Decidabl
   let outV : W ↪ S.V ⊕ W := ⟨Sum.inr, Sum.inr_injective⟩
   set FW := Finset.univ.filter (fun q : W => (.inl (S.inVert q) : S.V ⊕ W) ∈ Comp)
   set FI := Finset.univ.filter (fun u : S.V => (.inl u : S.V ⊕ W) ∈ Comp ∧ u ∉ Set.range S.inVert)
-  have hsub : (∑ w : Comp, f w.1) = ∑ v ∈ Finset.univ.filter (· ∈ Comp), f v :=
+  have hsub : (∑ w : Comp, f w.val) = ∑ v ∈ Finset.univ.filter (· ∈ Comp), f v :=
     (Finset.sum_subtype (Finset.univ.filter (· ∈ Comp))
       (fun _ => Finset.mem_filter.trans (and_iff_right (Finset.mem_univ _))) f).symm
   rw [hsub]
@@ -147,16 +138,16 @@ private theorem OpenState.toCappedWireNet {d : ℕ} (hd : d = 3 ∨ d = 4) {W : 
     have hloopless_ind : (G_fin.induce Comp).Loopless :=
       (capGraph_loopless S.loopless S.tip).induce Comp
     have hinc_eq (w : Comp) :
-        ((G_fin.induce Comp).incidenceSet w).ncard = (G_fin.incidenceSet w.1).ncard := by
-      have himg : G_fin.incidenceSet w.1 = Subtype.val '' (G_fin.induce Comp).incidenceSet w := by
+        ((G_fin.induce Comp).incidenceSet w).ncard = (G_fin.incidenceSet w.val).ncard := by
+      have himg : G_fin.incidenceSet w.val = Subtype.val '' (G_fin.induce Comp).incidenceSet w := by
         ext e
         constructor
         · intro he
           have hboth : G_fin.src e ∈ Comp ∧ G_fin.tgt e ∈ Comp := by
             have hce := G_fin.edgeCut_eq_empty_iff.mp hComp_cut e
             rcases he with hs | ht
-            · exact ⟨hs ▸ w.2, hce.mp (hs ▸ w.2)⟩
-            · exact ⟨hce.mpr (ht ▸ w.2), ht ▸ w.2⟩
+            · exact ⟨hs ▸ w.property, hce.mp (hs ▸ w.property)⟩
+            · exact ⟨hce.mpr (ht ▸ w.property), ht ▸ w.property⟩
           refine ⟨⟨e, hboth⟩, ?_, rfl⟩
           exact he.imp Subtype.ext Subtype.ext
         · rintro ⟨e', he', rfl⟩
@@ -181,7 +172,7 @@ private theorem OpenState.toCappedWireNet {d : ℕ} (hd : d = 3 ∨ d = 4) {W : 
       rw [← ncard_coe_finset]; congr 1; ext q; simp
     have hcardI : (Finset.univ.filter (· ∈ I_gate)).card = I_gate.ncard := by
       rw [← ncard_coe_finset]; congr 1; ext u; simp
-    have hsum_deg : (∑ w : Comp, (G_fin.incidenceSet w.1).ncard) =
+    have hsum_deg : (∑ w : Comp, (G_fin.incidenceSet w.val).ncard) =
         2 * W_in.ncard + d * I_gate.ncard := by
       rw [S.sum_comp_eq Comp hreach_mem (fun w => (G_fin.incidenceSet w).ncard)]
       change (∑ q ∈ Finset.univ.filter (· ∈ W_in), (G_fin.incidenceSet (inV q)).ncard) +
@@ -231,23 +222,25 @@ private theorem OpenState.toCappedWireNet {d : ℕ} (hd : d = 3 ∨ d = 4) {W : 
 
 /-- Every list of active gates compiles into a `CappedWireNet 4 W` (`d = 4`), and into a
 `CappedWireNet 3 W` (`d = 3`) when all arity-two gates satisfy `HasBondRankTwo`. -/
-private theorem exists_cappedWireNet {W : Type} [Fintype W] [DecidableEq W] [Nonempty W]
+theorem exists_cappedWireNet {W : Type} [Fintype W] [DecidableEq W] [Nonempty W]
     (L : List (ActiveGate W)) :
-    CappedWireNet 4 W (evalAct L) (L.filter fun g => decide (g.1.val = 2)).length ∧
-      ((∀ g ∈ L, ∀ h : g.1.val = 2, HasBondRankTwo (h ▸ g.2.1)) →
-        CappedWireNet 3 W (evalAct L) (L.filter fun g => decide (g.1.val = 2)).length) := by
+    CappedWireNet 4 W (evalAct L) (L.filter fun g => decide (g.arity.val = 2)).length ∧
+      ((∀ g ∈ L, ∀ h : g.arity.val = 2, HasBondRankTwo (h ▸ g.gate)) →
+        CappedWireNet 3 W (evalAct L) (L.filter fun g => decide (g.arity.val = 2)).length) := by
   suffices hopen :
-      Nonempty (OpenState 4 W (evalAct L) (L.filter fun g => decide (g.1.val = 2)).length) ∧
-        ((∀ g ∈ L, ∀ h : g.1.val = 2, HasBondRankTwo (h ▸ g.2.1)) →
-          Nonempty (OpenState 3 W (evalAct L) (L.filter fun g => decide (g.1.val = 2)).length)) by
+      Nonempty (OpenState 4 W (evalAct L) (L.filter fun g => decide (g.arity.val = 2)).length) ∧
+        ((∀ g ∈ L, ∀ h : g.arity.val = 2, HasBondRankTwo (h ▸ g.gate)) →
+          Nonempty (OpenState 3 W (evalAct L)
+            (L.filter fun g => decide (g.arity.val = 2)).length)) by
     exact ⟨let ⟨S₄⟩ := hopen.1; S₄.toCappedWireNet (Or.inr rfl),
       fun hb => let ⟨S₃⟩ := hopen.2 hb; S₃.toCappedWireNet (Or.inl rfl)⟩
   induction L using List.reverseRecOn with
   | nil =>
     exact ⟨⟨openStateNil 4 W⟩, fun _ => ⟨openStateNil 3 W⟩⟩
   | append_singleton L g ih =>
-    have hlen_app : ((L ++ [g]).filter fun a => decide (a.1.val = 2)).length =
-        (L.filter fun a => decide (a.1.val = 2)).length + (if g.1.val = 2 then 1 else 0) := by
+    have hlen_app : ((L ++ [g]).filter fun a => decide (a.arity.val = 2)).length =
+        (L.filter fun a => decide (a.arity.val = 2)).length +
+          (if g.arity.val = 2 then 1 else 0) := by
       simp only [List.filter_append, List.filter_cons, List.filter_nil, List.length_append,
         decide_eq_true_eq]
       split_ifs <;> rfl
@@ -257,7 +250,7 @@ private theorem exists_cappedWireNet {W : Type} [Fintype W] [DecidableEq W] [Non
       simp only [evalAct, one_mul, Submonoid.coe_mul]
     rw [hlen_app, heval_app]
     obtain ⟨⟨S₄⟩, h₃⟩ := ih
-    rcases (by omega : g.1.val = 0 ∨ g.1.val = 1 ∨ g.1.val = 2) with h0 | h1 | h2
+    rcases (by omega : g.arity.val = 0 ∨ g.arity.val = 1 ∨ g.arity.val = 2) with h0 | h1 | h2
     · simp only [h0, (by decide : (0 : ℕ) ≠ 2), ↓reduceIte, add_zero]
       exact ⟨⟨openStateZero S₄ g h0⟩, fun hb =>
         let ⟨S₃⟩ := h₃ fun a ha => hb a (List.mem_append_left _ ha)

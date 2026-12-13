@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.CodeComposition
 public import CslibFrontier.Computability.Circuit.Boolean.Substitution
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -74,14 +73,14 @@ private theorem toNat_outputs_substituteCircuit {n N : ℕ}
       (ρ i).elim Fin.val (fun b => n + if b then 1 else 0) := by
   cases h : ρ i with
   | inl j =>
-    simp only [substituteCircuit, Circuit.comp, Circuit.wiring, Function.comp_apply, h,
-      Sum.elim_inl, Program.appendedWire_input, Circuit.append]
+    simp only [substituteCircuit, projectionCircuit, Circuit.comp, Circuit.wiring,
+      Function.comp_apply, h, Sum.elim_inl, Program.appendedWire_input, Circuit.append]
     rw [Fin.append_left]
     rfl
   | inr b =>
     cases b <;>
-    · simp only [substituteCircuit, Circuit.comp, Circuit.wiring, Function.comp_apply,
-        h, Sum.elim_inr, Program.appendedWire_input, Circuit.append]
+    · simp only [substituteCircuit, projectionCircuit, constIndex, Circuit.comp, Circuit.wiring,
+        Function.comp_apply, h, Sum.elim_inr, Program.appendedWire_input, Circuit.append]
       rw [Fin.append_right]
       rfl
 
@@ -157,6 +156,12 @@ theorem evalOutputs_prefixCode {n m : ℕ} (r : List Bool)
     (c : Circuit signature (r.length + n) m) : (prefixCircuit r c).size = 2 + c.size := by
   simp [prefixCircuit]
 
+/-- Hardwiring a prefix adds at most one layer of depth for the shared constant gates. -/
+theorem depth_prefixCircuit_le {n m : ℕ} (r : List Bool)
+    (c : Circuit signature (r.length + n) m) : (prefixCircuit r c).depth ≤ c.depth + 1 := by
+  have := depth_substituteCircuit_le (prefixInputs r n)
+  circuit_bound [prefixCircuit]
+
 /-- Hardwiring adds two gates and retains every designated output. -/
 @[simp] theorem length_prefixCode (r : List Bool) (n : ℕ)
     (code : List (Op × List ℕ) × List ℕ) :
@@ -173,12 +178,9 @@ open Turing.MultiTapeTM ComputableInPolyTime
     (hn : ComputableInPolyTime n encIn encNat)
     (hi : ComputableInPolyTime i encIn encNat) :
     ComputableInPolyTime (fun a => prefixWire (r a) (n a) (i a)) encIn encNat := by
-  have hlen : ComputableInPolyTime (fun a => (r a).length) encIn encNat :=
-    unary_to_binary.comp (length_bits.comp hr)
-  have hbit : ComputableInPolyTime (fun a => (r a).getD (i a) false) encIn encBool :=
+  have _ : ComputableInPolyTime (fun a => (r a).getD (i a) false) encIn encBool :=
     listGetD_binary false hr hi
-  unfold prefixWire
-  fun_prop
+  polytime [prefixWire]
 
 /-- Construct hardwired raw codes in polynomial time, with binary live-input and wire counts. -/
 @[fun_prop] theorem computableInPolyTime_prefixCode {α : Type}

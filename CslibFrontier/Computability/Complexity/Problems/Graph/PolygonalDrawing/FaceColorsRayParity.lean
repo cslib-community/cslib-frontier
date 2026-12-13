@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CycleSpace
-public import CslibFrontier.Foundations.Geometry.Polygonal.RayParityDirection
-public import CslibFrontier.Foundations.Geometry.Polygonal.RayParityEven
+public import CslibFrontier.Foundations.Geometry.Polygonal.RayParity
 import CslibFrontier.Foundations.Geometry.Polygonal.RouteParity
 import Mathlib.Algebra.BigOperators.Fin
 
@@ -38,17 +37,17 @@ variable {G : Graph} (D : PolygonalDrawing G)
 Both loop ends and repeated edge occurrences are retained. Internal bends contribute twice,
 including when different listed bends have coincident coordinates. No endpoint-declaration,
 simplicity, connectedness, degree or coordinate assumption is needed for this identity. -/
-theorem segment_endpoints_even (x : Fin G.2.length → Bool) (hx : G.VertexEven x)
+theorem segment_endpoints_even (x : Fin G.edges.length → Bool) (hx : G.VertexEven x)
     (u p : ℂ) :
-    (∑ s : D.SegmentIndex, ((if u * D.segmentStart s = p then x s.1 else 0) +
-      (if u * D.segmentFinish s = p then x s.1 else 0))) = false := by
+    (∑ s : D.SegmentIndex, ((if u * D.segmentStart s = p then x s.edge else 0) +
+      (if u * D.segmentFinish s = p then x s.edge else 0))) = false := by
   classical
-  rw [Fintype.sum_sigma]
+  rw [D.sum_segmentIndex]
   change (∑ e, ∑ i : Fin (D.route e).segments,
     ((if u * (D.route e).point i.castSucc = p then x e else 0) +
       (if u * (D.route e).point i.succ = p then x e else 0))) = false
   simp only [Polygonal.Route.sum_segment_endpoint_incidence]
-  have hends (e : Fin G.2.length) :
+  have hends (e : Fin G.edges.length) :
       (if u * (D.route e).start = p then x e else 0) +
         (if u * (D.route e).finish = p then x e else 0) =
       (∑ b : Bool, if u * D.vertex (Dart.vertex (e, b)) = p then x e else 0) := by
@@ -85,21 +84,21 @@ The multiplier is chosen from the drawing alone, before the edge label or observ
 This is a local geometric theorem, not yet transport along the right side of a face walk. -/
 theorem IsEmbedding.exists_rayParity_locally_constant {D : PolygonalDrawing G}
     (hD : D.IsEmbedding) :
-    ∃ u : ℂ, u ≠ 0 ∧ ∀ x : Fin G.2.length → Bool, G.VertexEven x →
-      ∀ z : ℂ, (∀ s : D.SegmentIndex, x s.1 = true →
+    ∃ u : ℂ, u ≠ 0 ∧ ∀ x : Fin G.edges.length → Bool, G.VertexEven x →
+      ∀ z : ℂ, (∀ s : D.SegmentIndex, x s.edge = true →
         z ∉ segment ℝ (u * D.segmentStart s) (u * D.segmentFinish s)) →
       ∀ᶠ w in nhds z,
         Polygonal.rayParity (fun s => u * D.segmentStart s)
-          (fun s => u * D.segmentFinish s) (fun s => x s.1) w =
+          (fun s => u * D.segmentFinish s) (fun s => x s.edge) w =
         Polygonal.rayParity (fun s => u * D.segmentStart s)
-          (fun s => u * D.segmentFinish s) (fun s => x s.1) z := by
+          (fun s => u * D.segmentFinish s) (fun s => x s.edge) z := by
   classical
   let s := Finset.univ.image D.segmentStart ∪ Finset.univ.image D.segmentFinish
   obtain ⟨u, hu, hinj⟩ := Polygonal.exists_mul_im_injOn s
   refine ⟨u, hu, fun x hx z hz => ?_⟩
   apply Polygonal.eventually_rayParity_eq_of_even
   · intro i heq
-    exact (hD.simple i.1).segment_ne i.2 (hinj
+    exact (hD.simple i.edge).segment_ne i.segment (hinj
       (Finset.mem_union_left _ (Finset.mem_image_of_mem _ (Finset.mem_univ i)))
       (Finset.mem_union_right _ (Finset.mem_image_of_mem _ (Finset.mem_univ i))) heq)
   · exact D.segment_endpoints_even x hx u

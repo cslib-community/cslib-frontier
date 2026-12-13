@@ -14,8 +14,11 @@ public import CslibFrontier.MachineLearning.PACLearning.EpsilonNet
 public import CslibFrontier.MachineLearning.PACLearning.FundamentalTheorem
 import CslibFrontier.MachineLearning.PACLearning.Compression.Shattering
 import CslibFrontier.MachineLearning.PACLearning.Compression.VCDimension
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Logic.Equiv.Fin.Basic
+import Mathlib.MeasureTheory.Measure.Real
 import Mathlib.Tactic.TFAE
 
 /-!
@@ -131,32 +134,22 @@ Assouad's dual VC bound `d* ≤ 2 ^ (d + 1) - 1` (`O(d · 2 ^ d)`). -/
 
 private theorem exp_five_gt_144 : (144 : ℝ) < Real.exp 5 := by
   have he : (2.718 : ℝ) < Real.exp 1 := lt_trans (by norm_num) Real.exp_one_gt_d9
-  calc (144 : ℝ) < (2.718 : ℝ) ^ 5 := by norm_num
-    _ < (Real.exp 1) ^ 5 := by gcongr
-    _ = Real.exp (5 : ℝ) := by rw [← Real.exp_nat_mul]; norm_num
+  have h144 : (144 : ℝ) < (2.718 : ℝ) ^ 5 := by norm_num
+  real_log [h144, he]
 
-private theorem log_144_lt_five : Real.log 144 < 5 := by
-  rw [← Real.log_exp (5 : ℝ)]
-  exact Real.log_lt_log (by norm_num) exp_five_gt_144
+private theorem log_144_lt_five : Real.log 144 < 5 := by real_log [exp_five_gt_144]
 
 private theorem log_lt_half_of_sq_lt_exp {a : ℝ} (n : ℕ) (ha : 0 < a)
     (h : a ^ 2 < Real.exp (n : ℝ)) : Real.log a < (n : ℝ) / 2 := by
-  have hlog : Real.log (a ^ 2) < n := by
-    rw [← Real.log_exp (n : ℝ)]
-    exact Real.log_lt_log (pow_pos ha 2) h
-  rw [Real.log_pow] at hlog
-  push_cast at hlog
-  linarith
+  real_log [h]
 
 private theorem log_8_lt_five_div_two : Real.log 8 < 5 / 2 :=
-  log_lt_half_of_sq_lt_exp 5 (by norm_num) (by push_cast; linarith [exp_five_gt_144])
+  log_lt_half_of_sq_lt_exp 5 (by norm_num) (by cast_linarith [exp_five_gt_144])
 
 private theorem log_60_lt_nine_div_two : Real.log 60 < 9 / 2 := by
   have he : (2.718 : ℝ) < Real.exp 1 := lt_trans (by norm_num) Real.exp_one_gt_d9
-  refine log_lt_half_of_sq_lt_exp 9 (by norm_num) ?_
-  calc (60 : ℝ) ^ 2 < (2.718 : ℝ) ^ 9 := by norm_num
-    _ < (Real.exp 1) ^ 9 := by gcongr
-    _ = Real.exp ((9 : ℕ) : ℝ) := by rw [← Real.exp_nat_mul]; norm_num
+  have h60 : (60 : ℝ) ^ 2 < (2.718 : ℝ) ^ 9 := by norm_num
+  real_log [h60, he]
 
 private theorem vcSampleSize_one_third_half_pos (d : ℕ) :
     0 < vcSampleSize d (1 / 3) (1 / 2) := by
@@ -193,11 +186,7 @@ theorem moranYehudayoffSubsampleSize_le (d : ℕ) :
   have h8 : (4 : ℝ) / (1 / 2) = 8 := by norm_num
   have h24 : (8 : ℝ) / (1 / 3) = 24 := by norm_num
   rw [h144, h8, h24]
-  push_cast
-  have hd : (0 : ℝ) ≤ d := Nat.cast_nonneg d
-  have hmul : (d : ℝ) * Real.log 144 ≤ (d : ℝ) * 5 :=
-    mul_le_mul_of_nonneg_left log_144_lt_five.le hd
-  linarith [log_8_lt_five_div_two]
+  cast_nlinarith [log_144_lt_five, log_8_lt_five_div_two]
 
 /-- Explicit linear bound `moranYehudayoffMajoritySize dStar ≤ 5184 * dStar + 1440`. -/
 theorem moranYehudayoffMajoritySize_le (dStar : ℕ) :
@@ -208,11 +197,7 @@ theorem moranYehudayoffMajoritySize_le (dStar : ℕ) :
   have h8 : (4 : ℝ) / (1 / 2) = 8 := by norm_num
   have h576 : (16 : ℝ) / (1 / 6) ^ 2 = 576 := by norm_num
   rw [h60, h8, h576]
-  push_cast
-  have hd : (0 : ℝ) ≤ dStar := Nat.cast_nonneg dStar
-  have hmul : 2 * (dStar : ℝ) * Real.log 60 ≤ 2 * (dStar : ℝ) * (9 / 2) :=
-    mul_le_mul_of_nonneg_left log_60_lt_nine_div_two.le (by positivity)
-  linarith [log_8_lt_five_div_two]
+  cast_nlinarith [log_60_lt_nine_div_two, log_8_lt_five_div_two]
 
 /-- Explicit bilinear bound `moranYehudayoffCompressionSize d dStar = O(d* · d)`. -/
 theorem moranYehudayoffCompressionSize_le (d dStar : ℕ) :
@@ -250,7 +235,7 @@ private def majorityReconstruct {s : ℕ} (A : Learner α Bool s) (t : ℕ)
     (xs : List (α × Bool)) (x : α) : Bool :=
   if h : xs.length = t * s then
     let sub : Fin t → LabeledSample α Bool s := fun j u =>
-      xs[(finProdFinEquiv (j, u)).1]'(by rw [h]; exact (finProdFinEquiv (j, u)).2)
+      xs[(finProdFinEquiv (j, u)).val]'(by rw [h]; exact (finProdFinEquiv (j, u)).isLt)
     decide (t < 2 * (Finset.univ.filter fun j : Fin t => A (sub j) x = true).card)
   else
     false
@@ -264,8 +249,8 @@ private theorem majorityReconstruct_map_flattenSubsamples {m t s : ℕ}
   unfold majorityReconstruct
   rw [dite_eq_left_of_eq_true (eq_true hlen)]
   have hsub : ∀ j : Fin t,
-      (fun u : Fin s => ((flattenSubsamples B).map S)[(finProdFinEquiv (j, u)).1]'(by
-        rw [hlen]; exact (finProdFinEquiv (j, u)).2)) = S ∘ B j := fun j => funext fun u => by
+      (fun u : Fin s => ((flattenSubsamples B).map S)[(finProdFinEquiv (j, u)).val]'(by
+        rw [hlen]; exact (finProdFinEquiv (j, u)).isLt)) = S ∘ B j := fun j => funext fun u => by
     simp only [flattenSubsamples, List.getElem_map, List.getElem_ofFn, Function.comp_apply,
       Fin.eta, Equiv.symm_apply_apply]
   refine congrArg (fun n => decide (t < 2 * n)) (congrArg Finset.card ?_)
@@ -356,12 +341,10 @@ theorem exists_majority_subsamples_of_dualVCDim {C : ConceptClass α Bool} {d dS
     have hcompl : {b : Fin s → Fin m | g b = true} =
         ({b | A (S ∘ b) (S i).1 ≠ (S i).2})ᶜ := by
       ext b; simp [g, φ, hy]
-    have hmeas_err : μ.toMeasure {b | A (S ∘ b) (S i).1 ≠ (S i).2} ≠ ⊤ :=
-      measure_ne_top _ _
     have hcompl_eq : (μ.toMeasure {b | g b = true}).toReal =
         1 - (μ.toMeasure {b | A (S ∘ b) (S i).1 ≠ (S i).2}).toReal := by
-      rw [hcompl, measure_compl (Set.toFinite _).measurableSet hmeas_err, measure_univ,
-        ENNReal.toReal_sub_of_le (prob_le_one) ENNReal.one_ne_top, ENNReal.toReal_one]
+      rw [hcompl, ← measureReal_def, measureReal_compl (Set.toFinite _).measurableSet,
+        probReal_univ, measureReal_def]
     have hgt := (lt_div_iff₀ htpos).1 (by linarith [happrox.1] : 1 / 2 < (c : ℝ) / t)
     have hlt_nat : t < 2 * c := by exact_mod_cast (by linarith : (t : ℝ) < 2 * c)
     simpa only [hc, g, φ, Function.comp_apply] using hlt_nat
@@ -387,7 +370,7 @@ private noncomputable def finsetSideReconstruct {s : ℕ} (A : Learner α Bool s
   if h : 0 < T.card then
     let e : T ≃ Fin T.card := Fintype.equivFinOfCardEq (Fintype.card_coe T)
     let sub : Fin t → LabeledSample α Bool s := fun j u =>
-      (e.symm ⟨(info j u).1 % T.card, Nat.mod_lt _ h⟩).1
+      (e.symm ⟨(info j u).val % T.card, Nat.mod_lt _ h⟩).val
     decide (t < 2 * (Finset.univ.filter fun j : Fin t => A (sub j) x = true).card)
   else
     false
@@ -437,13 +420,13 @@ theorem exists_finset_compression_of_dualVCDim {C : ConceptClass α Bool} {d dSt
       Finset.card_pos.2 ⟨S (B ⟨0, ht_pos⟩ ⟨0, hs_pos⟩), hmem _ _⟩
     let e : T ≃ Fin T.card := Fintype.equivFinOfCardEq (Fintype.card_coe T)
     let info : Fin t → Fin s → Fin (t * s) := fun j u =>
-      ⟨(e ⟨S (B j u), hmem j u⟩).1, lt_of_lt_of_le (e ⟨S (B j u), hmem j u⟩).2 hT_card⟩
+      ⟨(e ⟨S (B j u), hmem j u⟩).val, lt_of_lt_of_le (e ⟨S (B j u), hmem j u⟩).isLt hT_card⟩
     refine ⟨T, info, hT_sub, hT_card, fun i => ?_⟩
     have hsub : ∀ j : Fin t,
-        (fun u : Fin s => (e.symm ⟨(info j u).1 % T.card, Nat.mod_lt _ hT_pos⟩).1) =
+        (fun u : Fin s => (e.symm ⟨(info j u).val % T.card, Nat.mod_lt _ hT_pos⟩).val) =
           S ∘ B j := fun j => funext fun u => by
-      have hfin : (⟨(info j u).1 % T.card, Nat.mod_lt _ hT_pos⟩ : Fin T.card) =
-          e ⟨S (B j u), hmem j u⟩ := Fin.ext (Nat.mod_eq_of_lt (e ⟨S (B j u), hmem j u⟩).2)
+      have hfin : (⟨(info j u).val % T.card, Nat.mod_lt _ hT_pos⟩ : Fin T.card) =
+          e ⟨S (B j u), hmem j u⟩ := Fin.ext (Nat.mod_eq_of_lt (e ⟨S (B j u), hmem j u⟩).isLt)
       rw [hfin, Equiv.symm_apply_apply]
       rfl
     have heval : finsetSideReconstruct A t T info (S i).1 =

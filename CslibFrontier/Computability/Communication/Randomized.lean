@@ -13,9 +13,6 @@ public import Cslib.Foundations.Data.BitString
 public import Cslib.Probability.PMF
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.ENat.IInf
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.PMF
 
 /-!
 # Randomized communication protocols
@@ -75,7 +72,7 @@ on randomized ones.
 * [A. C.-C. Yao, *Probabilistic computations: toward a unified measure of complexity*][Yao1977]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication
 
@@ -90,14 +87,14 @@ abbrev PublicCoin (X Y Z : Type*) : Type _ :=
 
 /-- Deterministic two-party protocols as a `RandomizedCost` model on `X × Y` with evaluation
 `fun p q => p.run q.1 q.2` and worst-case cost `Protocol.depth`. -/
-def Protocol.randomizedCost (X Y Z : Type*) :
+@[expose] def Protocol.randomizedCost (X Y Z : Type*) :
     RandomizedCost (Protocol X Y Z) (X × Y) Z where
   eval p q := p.run q.1 q.2
   cost := Protocol.depth
 
 /-- The error of a deterministic protocol on inputs drawn from `ν`: the probability that its output
 on a pair of inputs drawn from `ν` is not related to them by `R`. -/
-noncomputable def Protocol.distributionalError (p : Protocol X Y Z) (ν : PMF (X × Y))
+@[expose] noncomputable def Protocol.distributionalError (p : Protocol X Y Z) (ν : PMF (X × Y))
     (R : X → Y → Z → Prop) : ℝ :=
   PMF.errorProb (fun q (p : Protocol X Y Z) => R q.1 q.2 (p.run q.1 q.2)) ν p
 
@@ -105,27 +102,29 @@ namespace PublicCoin
 
 /-- The supremum of the tree depths of protocols in the support, or `⊤` if these depths are
 unbounded. Each tree's depth counts even branches unreachable by any input. -/
-noncomputable def depth (μ : PublicCoin X Y Z) : ℕ∞ :=
+@[expose] noncomputable def depth (μ : PublicCoin X Y Z) : ℕ∞ :=
   PMF.maxCost Protocol.depth μ
 
 /-- The probability that the protocol drawn from `μ` gives an output on `x` and `y` that is not
 related to them by `R`. -/
+@[expose]
 noncomputable def errorProb (μ : PublicCoin X Y Z) (R : X → Y → Z → Prop) (x : X) (y : Y) : ℝ :=
   PMF.errorProb (fun (p : Protocol X Y Z) (q : X × Y) => R q.1 q.2 (p.run q.1 q.2)) μ (x, y)
 
 /-- A public-coin protocol `μ` solves `R` on `A × B` with error `ε` when on every pair of inputs
 from `A × B` its output is not related to them with probability at most `ε`. -/
+@[expose]
 def Solves (μ : PublicCoin X Y Z) (ε : ℝ) (R : X → Y → Z → Prop) (A : Set X) (B : Set Y) : Prop :=
   ∀ x ∈ A, ∀ y ∈ B, μ.errorProb R x y ≤ ε
 
 /-- The public-coin communication complexity of `R` on `A × B` with error `ε`: the least cost of
 a public-coin protocol solving it with error `ε`, or `⊤` if there is none. -/
 noncomputable def ecomplexity (ε : ℝ) (R : X → Y → Z → Prop) (A : Set X) (B : Set Y) : ℕ∞ :=
-  ⨅ μ : {μ : PublicCoin X Y Z // μ.Solves ε R A B}, μ.1.depth
+  ⨅ μ : {μ : PublicCoin X Y Z // μ.Solves ε R A B}, μ.val.depth
 
 /-- The public-coin communication complexity of computing `f` with error `ε`: `ecomplexity` of the
 relation `f x y = z` on all inputs. -/
-noncomputable def ecomplexityFun (ε : ℝ) (f : X → Y → Z) : ℕ∞ :=
+@[expose] noncomputable def ecomplexityFun (ε : ℝ) (f : X → Y → Z) : ℕ∞ :=
   ecomplexity ε (fun x y z => f x y = z) Set.univ Set.univ
 
 variable {μ : PublicCoin X Y Z} {p : Protocol X Y Z} {R : X → Y → Z → Prop} {A A' : Set X}
@@ -199,6 +198,13 @@ theorem ecomplexity_eq_randomizedCost (ε : ℝ) (R : X → Y → Z → Prop) (A
     (le_ecomplexity_iff.mpr fun _ hμ =>
       RandomizedCost.ecomplexity_le_maxCost (solves_iff_randomizedCost.mp hμ))
 
+/-- Two-party `ecomplexityFun` agrees with `RandomizedCost.ecomplexityFun`. -/
+theorem ecomplexityFun_eq_randomizedCost (ε : ℝ) (f : X → Y → Z) :
+    ecomplexityFun ε f =
+      (Protocol.randomizedCost X Y Z).ecomplexityFun ε fun q => f q.1 q.2 := by
+  simp only [ecomplexityFun, ecomplexity_eq_randomizedCost, Set.univ_prod_univ,
+    RandomizedCost.ecomplexityFun]
+
 /-- Allowing more error makes a relation easier. -/
 theorem ecomplexity_anti (hε : ε ≤ ε') : ecomplexity ε' R A B ≤ ecomplexity ε R A B := by
   simpa only [ecomplexity_eq_randomizedCost] using RandomizedCost.ecomplexity_anti hε
@@ -217,7 +223,7 @@ theorem ecomplexity_le_protocol (hε : 0 ≤ ε) :
   refine le_iInf fun p => ENat.iInf_subtype_natCast_le
     (P := fun p' => (Protocol.randomizedCost X Y Z).DetSolves p' (fun q z => R q.1 q.2 z) (A ×ˢ B))
     (d := Protocol.depth) ?_
-  exact fun ⟨x, y⟩ ⟨hx, hy⟩ => p.2 x hx y hy
+  exact fun ⟨x, y⟩ ⟨hx, hy⟩ => p.property x hx y hy
 
 theorem ecomplexityFun_le_protocol {f : X → Y → Z} (hε : 0 ≤ ε) :
     ecomplexityFun ε f ≤ Protocol.ecomplexityFun f :=
@@ -249,7 +255,7 @@ variable {a b : ℕ}
 
 /-- The deterministic protocol obtained by fixing Alice's random bits to `r.1` and Bob's to
 `r.2`. -/
-def fix (P : PrivateCoin a b X Y Z) (r : BitString a × BitString b) : Protocol X Y Z :=
+@[expose] def fix (P : PrivateCoin a b X Y Z) (r : BitString a × BitString b) : Protocol X Y Z :=
   Protocol.comap (fun x => (x, r.1)) (fun y => (y, r.2)) P
 
 @[simp] theorem run_fix (P : PrivateCoin a b X Y Z) (r : BitString a × BitString b) (x : X)
@@ -262,6 +268,7 @@ def fix (P : PrivateCoin a b X Y Z) (r : BitString a × BitString b) : Protocol 
 
 /-- The probability, over both players' random bits, that the output of `P` on `x` and `y` is not
 related to them by `R`. -/
+@[expose]
 noncomputable def errorProb (P : PrivateCoin a b X Y Z) (R : X → Y → Z → Prop) (x : X) (y : Y) :
     ℝ :=
   ((PMF.uniformOfFintype (BitString a × BitString b)).toOuterMeasure
@@ -269,6 +276,7 @@ noncomputable def errorProb (P : PrivateCoin a b X Y Z) (R : X → Y → Z → P
 
 /-- A private-coin protocol `P` solves `R` on `A × B` with error `ε` when on every pair of inputs
 from `A × B` its output is not related to them with probability at most `ε`. -/
+@[expose]
 def Solves (P : PrivateCoin a b X Y Z) (ε : ℝ) (R : X → Y → Z → Prop) (A : Set X) (B : Set Y) :
     Prop :=
   ∀ x ∈ A, ∀ y ∈ B, P.errorProb R x y ≤ ε
@@ -277,11 +285,11 @@ def Solves (P : PrivateCoin a b X Y Z) (ε : ℝ) (R : X → Y → Z → Prop) (
 of a private-coin protocol solving it with error `ε`, with any numbers of random bits, or `⊤` if
 there is none. -/
 noncomputable def ecomplexity (ε : ℝ) (R : X → Y → Z → Prop) (A : Set X) (B : Set Y) : ℕ∞ :=
-  ⨅ (a : ℕ) (b : ℕ) (P : {P : PrivateCoin a b X Y Z // P.Solves ε R A B}), (P.1.depth : ℕ∞)
+  ⨅ (a : ℕ) (b : ℕ) (P : {P : PrivateCoin a b X Y Z // P.Solves ε R A B}), (P.val.depth : ℕ∞)
 
 /-- The private-coin communication complexity of computing `f` with error `ε`: `ecomplexity` of
 the relation `f x y = z` on all inputs. -/
-noncomputable def ecomplexityFun (ε : ℝ) (f : X → Y → Z) : ℕ∞ :=
+@[expose] noncomputable def ecomplexityFun (ε : ℝ) (f : X → Y → Z) : ℕ∞ :=
   ecomplexity ε (fun x y z => f x y = z) Set.univ Set.univ
 
 /-- The public-coin protocol in which the players draw the random bits of `P` from shared coins:
@@ -343,7 +351,7 @@ theorem ecomplexity_mono (hA : A' ⊆ A) (hB : B' ⊆ B) :
 /-- Private-coin protocols with nonnegative error are at least as good as deterministic ones. -/
 theorem ecomplexity_le_protocol (hε : 0 ≤ ε) :
     ecomplexity ε R A B ≤ Protocol.ecomplexity R A B :=
-  le_iInf fun p => (ecomplexity_le_depth (a := 0) (b := 0) (solves_comap p.2 hε)).trans_eq
+  le_iInf fun p => (ecomplexity_le_depth (a := 0) (b := 0) (solves_comap p.property hε)).trans_eq
     (by rw [Protocol.depth_comap])
 
 theorem ecomplexityFun_le_protocol {f : X → Y → Z} (hε : 0 ≤ ε) :

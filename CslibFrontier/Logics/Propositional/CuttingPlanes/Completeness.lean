@@ -171,7 +171,7 @@ private theorem derivableInSize_excl {I : Ineq V} {S : Finset V} (hS : I.coeff.s
     simp only [J, bound_add, bound_sum, bound_nsmul, nsmul_eq_mul]
   have hJK : J.lhs σ = M * (K.bound - 1) := hlhsK ▸ lhs_of_coeff_eq_smul σ hcoeff
   have hdiv : J.div M = K := by
-    refine div_eq_of hM0 hcoeff ?_ ?_ <;> linarith
+    refine div_eq_of hcoeff ?_ ?_ <;> linarith
   exact hdiv ▸ hJ.div M hM0 fun v => ⟨K.coeff v, by simp [hcoeff]⟩
 
 /-! ### Eliminating variables by a decision tree -/
@@ -202,7 +202,7 @@ private theorem exists_derivableInSize_merge [DecidableEq V] {I : Ineq V} {T : F
   have hcoeff : (2 • L - contra).coeff = ((2 : ℕ) : ℤ) • L.coeff := by simp [two_smul]
   have := (ht.add ht').div 2 two_pos fun v =>
     ⟨L.coeff v, by rw [hsum, hcoeff, Finsupp.smul_apply, smul_eq_mul]⟩
-  rw [hsum, div_eq_of two_pos hcoeff (by simp; omega) (by simp)] at this
+  rw [hsum, div_eq_of hcoeff (by simp; omega) (by simp)] at this
   exact ⟨_, this⟩
 
 /-- **Eliminating the variables of `W`**: if `I + ∑_{v ∈ W} ℓᵥ` is derivable for every
@@ -259,15 +259,15 @@ theorem exists_refutableInSize_of_not_exists_holds (h : ¬ ∃ σ : V → Bool, 
     ∃ s, RefutableInSize Γ s := by
   classical
   obtain ⟨u, hu⟩ := isCompact_univ.elim_finite_subfamily_closed
-    (fun I : Γ => {σ : V → Bool | I.1.Holds σ}) (fun I => isClosed_setOf_holds I.1)
+    (fun I : Γ => {σ : V → Bool | I.val.Holds σ}) (fun I => isClosed_setOf_holds I.val)
     (Set.disjoint_left.2 fun σ _ hσ => h ⟨σ, fun I hI => Set.mem_iInter.1 hσ ⟨I, hI⟩⟩)
   obtain ⟨s, ls, hls, hc, hlen⟩ := exists_refutableInSize_of_finite
     (u.image Subtype.val).finite_toSet fun ⟨σ, hσ⟩ =>
       Set.disjoint_left.1 hu (Set.mem_univ σ)
-        (Set.mem_iInter₂.2 fun I hI => hσ I.1 (mem_coe.2 (mem_image_of_mem _ hI)))
+        (Set.mem_iInter₂.2 fun I hI => hσ I.val (mem_coe.2 (mem_image_of_mem _ hI)))
   refine ⟨s, ls, hls.mono fun _ hI => ?_, hc, hlen⟩
   obtain ⟨J, -, rfl⟩ := mem_image.1 (mem_coe.1 hI)
-  exact J.2
+  exact J.property
 
 /-- **Cutting planes refute exactly the systems with no 0/1 solution.** -/
 theorem exists_refutableInSize_iff_not_exists_holds :
@@ -330,7 +330,7 @@ private theorem exists_derivableInSize_leaf {A : V →₀ ℤ} {c : ℤ} {S : Fi
     simp only [K, bound_add, bound_sum]
   have hJK : J.lhs τ = d * K.lhs τ := lhs_of_coeff_eq_smul τ hcoeff
   have hdiv : J.div d = K := by
-    refine div_eq_of (by omega) hcoeff ?_ ?_ <;> rw [hd1] at hlhsJ hboundJ <;> nlinarith
+    refine div_eq_of hcoeff ?_ ?_ <;> rw [hd1] at hlhsJ hboundJ <;> nlinarith
   exact ⟨_, hdiv ▸ hJ.div d (by omega) fun v => ⟨K.coeff v, by simp [hcoeff]⟩⟩
 
 /-- **The inductive step** `A ≥ c ⟹ A ≥ c + 1` for `c` below every value of `A` at the 0/1

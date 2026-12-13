@@ -49,6 +49,7 @@ estimator [Karp, Luby and Madras][KarpLubyMadras1989], [Mitzenmacher and Upfal, 
 
 * `Cslib.Logic.PL.Term.consistent`, `Cslib.Logic.PL.Term.force`, `Cslib.Logic.PL.Term.width`:
   consistency, forcing the literals of a term, and its number of distinct variables.
+* `Cslib.Logic.PL.DNF.clean`: drops inconsistent terms and deduplicates literals in each term.
 * `Cslib.Logic.PL.DNF.modelCount`: the number of satisfying assignments.
 * `Cslib.Logic.PL.wordAssignment`: the assignment reading the variables of a list from a word.
 
@@ -60,6 +61,9 @@ estimator [Karp, Luby and Madras][KarpLubyMadras1989], [Mitzenmacher and Upfal, 
   repeated literals keeps the value, and leaves a consistent term with `t.width` literals.
 * `Cslib.Logic.PL.Term.isTautClause_negate`: the negation of a term is a tautological clause
   exactly when the term is inconsistent.
+* `Cslib.Logic.PL.DNF.length_clean_le`, `Cslib.Logic.PL.DNF.eval_clean`,
+  `Cslib.Logic.PL.DNF.nodup_map_fst_of_mem_clean`: cleaning preserves evaluation and leaves terms
+  with distinct variables without increasing the number of terms.
 * `Cslib.Logic.PL.DNF.eval_congr`: a formula only depends on its variables.
 * `Cslib.Logic.PL.DNF.modelCount_eq_card_filter`: the count over words of `CNF.numVars φ` bits.
 * `Cslib.Logic.PL.DNF.card_filter_eval_eq_sum`: the partition by the first satisfied term.
@@ -196,6 +200,35 @@ exactly when the term is inconsistent, containing a variable with both signs. -/
 
 /-! ### Formulas -/
 
+/-- Drop inconsistent terms and deduplicate literals inside each term of a DNF formula. -/
+def DNF.clean (φ : DNF V) : DNF V :=
+  (φ.filter Term.consistent).map List.dedup
+
+/-- Cleaning a DNF formula does not increase its number of terms. -/
+theorem DNF.length_clean_le (φ : DNF V) : (DNF.clean φ).length ≤ φ.length :=
+  (List.length_map _).trans_le (List.length_filter_le _ _)
+
+/-- Cleaning a DNF formula preserves its value on every assignment. -/
+@[simp] theorem DNF.eval_clean (σ : V → Bool) (φ : DNF V) :
+    (DNF.clean φ).eval σ = φ.eval σ := by
+  rw [Bool.eq_iff_iff, DNF.eval_eq_true_iff, DNF.eval_eq_true_iff]
+  constructor
+  · rintro ⟨t', ht', htx⟩
+    obtain ⟨t, ht, rfl⟩ := List.mem_map.1 ht'
+    exact ⟨t, (List.mem_filter.1 ht).1, by rwa [Term.eval_dedup] at htx⟩
+  · rintro ⟨t, ht, htx⟩
+    exact ⟨t.dedup, List.mem_map.2 ⟨t, List.mem_filter.2 ⟨ht, Term.consistent_of_eval htx⟩, rfl⟩,
+      by rwa [Term.eval_dedup]⟩
+
+/-- Every term of a cleaned DNF formula mentions each variable at most once. -/
+theorem DNF.nodup_map_fst_of_mem_clean {φ : DNF V} {t : Term V} (ht : t ∈ DNF.clean φ) :
+    (t.map Prod.fst).Nodup := by
+  obtain ⟨s, hs, rfl⟩ := List.mem_map.1 ht
+  obtain ⟨σ, hσ⟩ := Term.consistent_iff_exists_eval.1 (List.mem_filter.1 hs).2
+  have hlit := (Term.eval_eq_true_iff σ s).1 hσ
+  exact (List.nodup_dedup s).map_on fun l hl l' hl' hvar =>
+    Prod.ext hvar (by rw [← hlit l (List.mem_dedup.1 hl), ← hlit l' (List.mem_dedup.1 hl'), hvar])
+
 omit [DecidableEq V] in
 /-- A formula in disjunctive normal form only depends on the variables occurring in it. -/
 theorem DNF.eval_congr {σ τ : V → Bool} {φ : DNF V} (h : ∀ v ∈ CNF.vars φ, σ v = τ v) :
@@ -238,11 +271,11 @@ theorem DNF.modelCount_eq_card_filter (φ : DNF V) :
   have hnd : vs.Nodup := CNF.nodup_distinctVars φ
   have hlen : vs.length = CNF.numVars φ := CNF.length_distinctVars φ
   let e : Fin (CNF.numVars φ) ≃ (CNF.vars φ).toFinset :=
-    { toFun := fun i => ⟨vs[i.1]'(by rw [hlen]; exact i.2), by
+    { toFun := fun i => ⟨vs[i.val]'(by rw [hlen]; exact i.isLt), by
         rw [← CNF.distinctVars_toFinset, List.mem_toFinset]; exact List.getElem_mem _⟩
-      invFun := fun v => ⟨vs.idxOf v.1, by
+      invFun := fun v => ⟨vs.idxOf v.val, by
         rw [← hlen]; apply List.idxOf_lt_length_of_mem
-        rw [← List.mem_toFinset, CNF.distinctVars_toFinset]; exact v.2⟩
+        rw [← List.mem_toFinset, CNF.distinctVars_toFinset]; exact v.property⟩
       left_inv := fun i => by
         ext; exact hnd.idxOf_getElem _ _
       right_inv := fun v => by
@@ -322,13 +355,14 @@ private theorem card_filter_override {ι : Type*} [Fintype ι] [DecidableEq ι] 
     Fintype.card_coe, nsmul_eq_mul, Nat.cast_id]
   congr 1
   symm
-  rw [Finset.sum_eq_single (fun i : {i // i ∈ J} => c i.1)]
+  rw [Finset.sum_eq_single (fun i : {i // i ∈ J} => c i.val)]
   · refine Finset.sum_congr rfl fun b _ =>
       if_congr ⟨fun h => h.2, fun h => ⟨fun i hi => ?_, h⟩⟩ rfl rfl
     simp only [e, Equiv.piEquivPiSubtypeProd_symm_apply, hi, dite_true]
   · refine fun a _ ha => Finset.sum_eq_zero fun b _ => ite_eq_right_iff.2 fun h => absurd ?_ ha
     funext i
-    simpa only [e, Equiv.piEquivPiSubtypeProd_symm_apply, i.2, dite_true] using h.1 i.1 i.2
+    simpa only [e, Equiv.piEquivPiSubtypeProd_symm_apply, i.property, dite_true] using
+      h.1 i.val i.property
   · exact fun h => absurd (Finset.mem_univ _) h
 
 /-- **Forcing a term is `2 ^ t.width`-to-one.** Reading the variables of a nodup list `vs` from
@@ -345,8 +379,8 @@ theorem card_filter_force {vs : List V} (hnd : vs.Nodup) {t : Term V}
   classical
   simp only [wordAssignment_ofFn]
   set n := vs.length
-  let J : Finset (Fin n) := Finset.univ.filter fun i => t.any (fun l => l.1 == vs[i.1])
-  let c : Fin n → Bool := fun i => t.any (fun l => l.1 == vs[i.1] && l.2)
+  let J : Finset (Fin n) := Finset.univ.filter fun i => t.any (fun l => l.1 == vs[i.val])
+  let c : Fin n → Bool := fun i => t.any (fun l => l.1 == vs[i.val] && l.2)
   have hglue (x : Fin n → Bool) : t.force (indexAssignment vs x) =
       indexAssignment vs (fun i => if i ∈ J then c i else x i) := by
     funext v
@@ -365,7 +399,7 @@ theorem card_filter_force {vs : List V} (hnd : vs.Nodup) {t : Term V}
     Q (indexAssignment vs z))]
   have hJ : J.card = t.width := by
     rw [Term.width]
-    refine Finset.card_bij (fun i _ => vs[i.1]) (fun i hi => ?_) (fun i _ j _ h => ?_)
+    refine Finset.card_bij (fun i _ => vs[i.val]) (fun i hi => ?_) (fun i _ j _ h => ?_)
       (fun v hv => ?_)
     · simp only [J, Finset.mem_filter, Finset.mem_univ, true_and, List.any_eq_true,
         beq_iff_eq] at hi
@@ -383,11 +417,11 @@ theorem card_filter_force {vs : List V} (hnd : vs.Nodup) {t : Term V}
   ext y
   simp only [Finset.mem_filter, Finset.mem_univ, true_and]
   refine ⟨fun h => h.2, fun h => ⟨fun i hi => ?_, h⟩⟩
-  have hf := congrFun (Term.force_eq_of_eval h.1) vs[i.1]
-  have hiJ : t.any (fun l => l.1 == vs[i.1]) = true := by
+  have hf := congrFun (Term.force_eq_of_eval h.1) vs[i.val]
+  have hiJ : t.any (fun l => l.1 == vs[i.val]) = true := by
     simpa only [J, Finset.mem_filter, Finset.mem_univ, true_and] using hi
-  have hidx : vs.idxOf vs[i.1] = i.1 := hnd.idxOf_getElem _ _
-  simp only [Term.force, hiJ, ite_true, indexAssignment, hidx, i.2, dite_true] at hf
+  have hidx : vs.idxOf vs[i.val] = i.val := hnd.idxOf_getElem _ _
+  simp only [Term.force, hiJ, ite_true, indexAssignment, hidx, i.isLt, dite_true] at hf
   exact hf.symm
 
 /-- A term on the variables of a nodup list `vs` has at most `|vs|` variables. -/

@@ -101,7 +101,7 @@ private theorem exists_pcpVerifier_of_gap {Input : Type} (input : Input ↪ List
     (hwellFormed : ∀ x, (graph x).WellFormed)
     (hcomplete : ∀ x ∈ A, ((graph x).toGraph id).Satisfiable)
     (hsound : ∀ x ∉ A, gap ≤ ((graph x).toGraph id).unsatVal)
-    (hproof : ComputableInPolyTime proof (encPair input encBits) encBits)
+    (hproof : ComputableInPolyTime proof (encProd input encBits) encBits)
     (hproof_eq : ∀ x w, W x w → ∃ labels : List SelectedAlphabet,
       labels.length = (graph x).vertices ∧
       proof (x, w) = Graph.proofOfLabels (FinEnum.card (Fin 6) + 1) (graph x).vertices
@@ -110,7 +110,7 @@ private theorem exists_pcpVerifier_of_gap {Input : Type} (input : Input ↪ List
     ∃ (V : PCPVerifier Input) (compile : Input × List Bool → List Bool) (c d : ℕ),
       V.PolyTime input ∧
       IsPCPVerifier input (fun n => c * (Nat.log 2 n + 1)) (fun _ => d) V A ∧
-      ComputableInPolyTime compile (encPair input encBits) encBits ∧
+      ComputableInPolyTime compile (encProd input encBits) encBits ∧
       (∀ x w, W x w → V.tableVerifier (x, compile (x, w)) = true) := by
   obtain ⟨repeats, hrepeats⟩ := exists_pow_lt_of_lt_one (by norm_num : (0 : ℝ) < 1 / 2)
     (by linarith [gap_pos] : 1 - gap / 2 < 1)
@@ -124,10 +124,10 @@ private theorem exists_pcpVerifier_of_gap {Input : Type} (input : Input ↪ List
   have heval : ComputableInPolyTime
       (fun p : (SelectedAlphabet → SelectedAlphabet → Bool) ×
         SelectedAlphabet × SelectedAlphabet => p.1 p.2.1 p.2.2)
-      (encPair (encPi (encPi encBool))
-        (encPair (encPair encBool (encPi encBool)) (encPair encBool (encPi encBool))))
+      (encProd (encPi (encPi encBool))
+        (encProd (encProd encBool (encPi encBool)) (encProd encBool (encPi encBool))))
       encBool :=
-    Graph.isPolyTime_constraintTableEval (encPair encBool (encPi encBool))
+    Graph.isPolyTime_constraintTableEval (encProd encBool (encPi encBool))
   have hV : V.PolyTime input :=
     Graph.polyTime_reductionVerifier width repeats decodeLabel hgraph heval
   have hcoins (x : Input) : V.coins x ≤ repeats * constant * (Nat.log 2 (input x).length + 1) := by
@@ -177,7 +177,7 @@ theorem exists_pcpVerifier_of_npRelation {Input : Type} (input : Input ↪ List 
     ∃ (V : PCPVerifier Input) (compile : Input × List Bool → List Bool) (c d : ℕ),
       V.PolyTime input ∧
       IsPCPVerifier input (fun n => c * (Nat.log 2 n + 1)) (fun _ => d) V R.language ∧
-      ComputableInPolyTime compile (encPair input encBits) encBits ∧
+      ComputableInPolyTime compile (encProd input encBits) encBits ∧
       (∀ x w, R.IsWitness x w → V.tableVerifier (x, compile (x, w)) = true) := by
   obtain ⟨lev⟩ := CookLevin.SAT_levinHard input R
   have hmem (x : Input) : x ∈ R.language ↔ (lev.toFun x).Satisfiable := by
@@ -185,7 +185,7 @@ theorem exists_pcpVerifier_of_npRelation {Input : Type} (input : Input ↪ List 
   let labels : Input × List Bool → List SelectedAlphabet :=
     fun p => gapGraphLabels (lev.toFun p.1) (lev.forwardWitness p)
   have hlabels :
-      ComputableInPolyTime labels (encPair input encBits) (encList encSelectedAlphabet) :=
+      ComputableInPolyTime labels (encProd input encBits) (encList encSelectedAlphabet) :=
     isPolyTime_gapGraphLabels
       (lev.computableInPolyTime_toFun.comp (ComputableInPolyTime.fst input encBits))
       lev.computableInPolyTime_forwardWitness

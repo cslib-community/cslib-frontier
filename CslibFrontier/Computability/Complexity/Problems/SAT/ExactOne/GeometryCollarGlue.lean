@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryCollar
-public import CslibFrontier.Foundations.Geometry.Orthogonal.Join
-public import CslibFrontier.Foundations.Geometry.Orthogonal.Mirror
-public import CslibFrontier.Foundations.Geometry.Orthogonal.Reverse
+public import CslibFrontier.Foundations.Geometry.Orthogonal
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Macrocell
+import CslibFrontier.Foundations.Geometry.Orthogonal.Trim
+import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -116,8 +116,7 @@ theorem wireLength_collarRoute (reflected : Bool) (r : Route) :
 /-- Placement preserves the listed segment count. -/
 theorem consecutivePairs_length_collarRoute (reflected : Bool) (r : Route) :
     (collarRoute reflected r).consecutivePairs.length = r.consecutivePairs.length := by
-  simp only [collarRoute_eq_map, List.consecutivePairs, List.length_zip, List.length_tail,
-    List.length_map]
+  simp only [collarRoute_eq_map, List.length_consecutivePairs, List.length_map]
 
 /-- The fixed north, west and east ports of an unplaced inner template: the midpoints of its
 `y = 0`, `x = 0` and `x = 180000` edges. North is thus the `y = 0` side, which `collarOuterPort`
@@ -339,10 +338,10 @@ def collaredPrefixGeometry (g : LocalGeometry) (s : PortAssignment) : LocalGeome
     else collarPoint (collarReflected s) pi.1
   clausePositions := g.clausePositions.map (collarPoint (collarReflected s))
   incidenceRoutes := g.incidenceRoutes.map fun e =>
-    (e.clauseIndex, e.variableIndex,
+    ⟨e.clauseIndex, e.variableIndex,
       if e.variableIndex ∈ g.terminalVariables then
         collarPrefixRoute s (terminalIndex g e.variableIndex) e.route
-      else collarRoute (collarReflected s) e.route)
+      else collarRoute (collarReflected s) e.route⟩
   terminalVariables := g.terminalVariables
   boundaryPorts := g.terminalVariables.zipIdx.map fun vi =>
     collarOuterPort (s.side ⟨vi.2 % 3, Nat.mod_lt _ (by decide)⟩)

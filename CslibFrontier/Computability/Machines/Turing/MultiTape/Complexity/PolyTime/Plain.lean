@@ -7,17 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 
 /-!
 # Plain polynomial-time closure and deciders
 
 Decidability can be stated using any Boolean decider. Captured projections and conditionals
 compose the direct plain providers, retaining their encodings and independent resource bounds.
-A polynomial time bound on a machine also supplies a polynomial space bound via its real run.
 -/
 
 public section
@@ -33,8 +29,13 @@ theorem indicator_eq_iff {A : Set α} {g : α → Bool} :
     indicator A = g ↔ ∀ a, a ∈ A ↔ g a = true := by
   refine ⟨fun h a => ?_, fun h => funext fun a => ?_⟩
   · subst h
-    by_cases ha : a ∈ A <;> simp [indicator, ha]
-  · rcases hg : g a <;> simp [indicator, h a, hg]
+    by_cases ha : a ∈ A
+    · simp only [indicator, ha, ↓reduceIte]
+    · simp only [indicator, ha, ↓reduceIte, Bool.false_eq_true]
+  · by_cases ha : a ∈ A
+    · simp only [indicator, ha, ↓reduceIte, (h a).mp ha]
+    · have hg : g a = false := Bool.eq_false_iff.mpr fun ht => ha ((h a).mpr ht)
+      simp only [indicator, ha, ↓reduceIte, hg]
 
 -- upstream: candidate (after crei/tidy-universal lands)
 
@@ -66,7 +67,7 @@ determines the source encoding before automation searches for the conversion cer
 @[fun_prop]
 theorem fstWithEncoding {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {encC : γ ↪ List Bool} {output : α ↪ List Bool} {f : γ → α × β}
-    (hf : ComputableInPolyTime f encC (encPair encA encB))
+    (hf : ComputableInPolyTime f encC (encProd encA encB))
     (h : ComputableInPolyTime (fun a => a) encA output) :
     ComputableInPolyTime (fun p => (f p).1) encC output :=
   h.comp hf.fst'
@@ -76,7 +77,7 @@ encoding; the conversion certificate supplies the efficient change of representa
 @[fun_prop]
 theorem sndWithEncoding {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {encC : γ ↪ List Bool} {output : β ↪ List Bool} {f : γ → α × β}
-    (hf : ComputableInPolyTime f encC (encPair encA encB))
+    (hf : ComputableInPolyTime f encC (encProd encA encB))
     (h : ComputableInPolyTime (fun a => a) encB output) :
     ComputableInPolyTime (fun p => (f p).2) encC output :=
   h.comp hf.snd'

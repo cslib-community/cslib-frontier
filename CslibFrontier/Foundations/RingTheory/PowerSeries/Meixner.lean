@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.RingTheory.PowerSeries.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
 
@@ -160,11 +161,10 @@ theorem pow_mul_meixnerC_of_mul_eq_one {y z : R} (h : y * z = 1) (r n : ℕ) : y
 /-- A telescoping sum. -/
 private theorem sum_range_pow_mul_sub (y : R) (u v : ℕ → R) (N : ℕ) (h : ∀ r, v (r + 1) = u r) :
     ∑ r ∈ Finset.range N, y ^ r * (v r - y * u r) = v 0 - y ^ N * v N := by
-  induction N with
-  | zero => simp
-  | succ N ih =>
-    rw [Finset.sum_range_succ, ih, h]
-    ring
+  calc
+    _ = ∑ r ∈ Finset.range N, (y ^ r * v r - y ^ (r + 1) * v (r + 1)) :=
+      Finset.sum_congr rfl fun r _ => by rw [h, pow_succ, mul_sub, mul_assoc]
+    _ = _ := by rw [Finset.sum_range_sub', pow_zero, one_mul]
 
 /-- The first family against `1`: `(1 - y) ∑_{r<N} y^r B(r, k + 1) ≡ 0` modulo `y^N`. -/
 private theorem pow_dvd_sum_meixnerB_succ (y : R) (N k : ℕ) :
@@ -173,12 +173,10 @@ private theorem pow_dvd_sum_meixnerB_succ (y : R) (N k : ℕ) :
       (fun r => meixnerB y r (k + 1) + y * meixnerB y r k) N
     (fun r => by rw [meixnerB_succ]; ring)
   refine ⟨-(meixnerB y N (k + 1) + y * meixnerB y N k), ?_⟩
-  simp only [meixnerB_zero] at this
-  have e (r : ℕ) : (1 - y) * (y ^ r * meixnerB y r (k + 1)) =
-      y ^ r * (meixnerB y r (k + 1) + y * meixnerB y r k -
-        y * (meixnerB y r (k + 1) + meixnerB y r k)) := by ring
-  simp_rw [Finset.mul_sum, e, this]
-  ring
+  have h0 : (-y) ^ (k + 1) + y * (-y) ^ k - y ^ N * (meixnerB y N (k + 1) + y * meixnerB y N k) =
+      y ^ N * -(meixnerB y N (k + 1) + y * meixnerB y N k) := by ring
+  simp only [meixnerB_zero, h0] at this
+  sum_ring [← this]
 
 /-- Orthogonality modulo `y^N`: `(1 - y) ∑_{r<N} y^r B(r, i) B(r, j) ≡ [i = j] y^i`, where
 `B = meixnerB y`, for any element `y` of any commutative ring (the display (B.1) (eq:orth) in the
@@ -216,8 +214,7 @@ theorem pow_dvd_meixnerB_orthogonality (y : R) (N i j : ℕ) :
                 (meixnerB y r (j + 1) + meixnerB y r j))) =
           (1 - y) * ∑ r ∈ Finset.range N, y ^ r * (meixnerB y r (i + 1) * meixnerB y r (j + 1))
           - y * ((1 - y) * ∑ r ∈ Finset.range N, y ^ r * (meixnerB y r i * meixnerB y r j)) := by
-        simp only [Finset.mul_sum, ← Finset.sum_sub_distrib]
-        exact Finset.sum_congr rfl fun r _ => by ring
+        sum_ring
       have z0 : meixnerB y 0 (i + 1) + y * meixnerB y 0 i = 0 := by simp only [meixnerB_zero]; ring
       have z1 : (if i + 1 = j + 1 then y ^ (i + 1) else 0) = y * if i = j then y ^ i else 0 := by
         by_cases hmn : i = j <;> simp [hmn, pow_succ, mul_comm]

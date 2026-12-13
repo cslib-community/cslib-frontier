@@ -10,8 +10,11 @@ module
 public import CslibFrontier.Computability.Interactive.Security
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Crypto.Game.UniformGuess
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Bridging Boolean game advantage and all-events statistical closeness
@@ -31,7 +34,7 @@ This module connects the two interfaces in both directions:
 
 Unlike `CslibFrontier.Crypto.Game.Statistical`, which identifies `Game.advantage` with the
 finite-PMF
-metric `nndist`, these bridges require no `Fintype` instance on `α` and apply directly to word
+metric `nnDist`, these bridges require no `Fintype` instance on `α` and apply directly to word
 ensembles `PMF (List Bool)` and protocol transcripts.
 
 ## Main results
@@ -43,6 +46,8 @@ ensembles `PMF (List Bool)` and protocol transcripts.
   `Cslib.Crypto.Game.coe_advantage_bind_le_of_closeTo`,
   `Cslib.Crypto.Game.advantage_bind_le_of_closeTo`: postprocessing `CloseTo` by a deterministic or
   randomized Boolean distinguisher bounds `Game.advantage`.
+* `Cslib.Crypto.Game.advantage_bind_uniformOfFintype_of_notMem_le`: uniform first-stage agreement
+  outside a finite bad set bounds `Game.advantage`.
 * `Cslib.Crypto.Game.closeTo_advantage_map_decide_lt`: the deterministic likelihood test bounds
   `CloseTo` without finiteness ([BonehShoup2023], Theorem 3.10, p. 83).
 * `Cslib.Crypto.Game.closeTo_of_coe_advantage_decide_le`,
@@ -54,6 +59,8 @@ ensembles `PMF (List Bool)` and protocol transcripts.
   `CloseTo` via deterministic and randomized Boolean distinguishers.
 * `Cslib.Probability.CloseTo.bind_right_tsum`: input-dependent error bounds on mixtures
   under `CloseTo`.
+* `Cslib.Crypto.Game.succProbability_uniform_bind_le_of_closeTo`: uniform-secret guessing
+  probability under a secret-independent `CloseTo` approximation.
 
 ## References
 
@@ -77,7 +84,7 @@ theorem closeTo_iff_coe_advantage_le {game1 game2 : Game} {ε : ℝ≥0∞} :
     CloseTo game1 game2 ε ↔ (advantage game1 game2 : ℝ≥0∞) ≤ ε := by
   have hadv : (advantage game1 game2 : ℝ≥0∞) =
       max (game1 true - game2 true) (game2 true - game1 true) := by
-    rw [advantage, NNReal.nndist_eq, ENNReal.coe_max, ENNReal.coe_sub, ENNReal.coe_sub,
+    rw [advantage, NNReal.nnDist_eq, ENNReal.coe_max, ENNReal.coe_sub, ENNReal.coe_sub,
       coe_succProbability_ennreal, coe_succProbability_ennreal]
   constructor
   · intro h
@@ -218,14 +225,84 @@ theorem CloseTo.bind_right_tsum {α β : Type} (μ : PMF α) {f g : α → PMF �
     (h : ∀ a ∈ μ.support, CloseTo (f a) (g a) (err a)) :
     CloseTo (μ.bind f) (μ.bind g) (∑' a, μ a * err a) := fun event => by
   rw [PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_bind_apply]
-  calc
-    ∑' a, μ a * (f a).toOuterMeasure event
-      ≤ ∑' a, μ a * ((g a).toOuterMeasure event + err a) := by
-        refine tsum_le_tsum fun a => ?_
-        by_cases ha : a ∈ μ.support
-        · exact mul_le_mul_of_nonneg_left (h a ha event) zero_le
-        · simp [(PMF.apply_eq_zero_iff μ a).mpr ha]
-    _ = ∑' a, μ a * (g a).toOuterMeasure event + ∑' a, μ a * err a := by
-        simp only [mul_add, tsum_add]
+  exact (PMF.tsum_mul_mono_support μ fun a ha => h a ha event).trans_eq
+    (by simp only [mul_add, tsum_add])
 
 end Cslib.Probability
+
+namespace Cslib.Crypto.Game
+
+open Probability
+open scoped ENNReal NNReal
+
+/-- If two families of games `g₁, g₂ : α → Game` agree outside a finite set `bad : Finset α`,
+averaging them over `PMF.uniformOfFintype α` differs in advantage by at most
+`bad.card / Fintype.card α`. -/
+theorem advantage_bind_uniformOfFintype_of_notMem_le {α : Type} [Fintype α] [Nonempty α]
+    (bad : Finset α) (g₁ g₂ : α → Game) (hagree : ∀ a, a ∉ bad → g₁ a = g₂ a) :
+    advantage ((PMF.uniformOfFintype α).bind g₁)
+      ((PMF.uniformOfFintype α).bind g₂) ≤ (bad.card : ℝ≥0) / Fintype.card α := by
+  classical
+  have hclose : CloseTo ((PMF.uniformOfFintype α).bind g₁)
+      ((PMF.uniformOfFintype α).bind g₂)
+      (∑' a : α, (PMF.uniformOfFintype α) a * if a ∈ bad then (1 : ℝ≥0∞) else 0) := by
+    refine CloseTo.bind_right_tsum (PMF.uniformOfFintype α) fun a _ => ?_
+    by_cases ha : a ∈ bad
+    · simp only [ha, ↓reduceIte]
+      exact closeTo_iff_advantage_le.mpr (advantage_le_one (g₁ a) (g₂ a))
+    · simp only [ha, ↓reduceIte, hagree a ha, CloseTo.refl]
+  have hsum : (∑' a : α, (PMF.uniformOfFintype α) a * if a ∈ bad then (1 : ℝ≥0∞) else 0) =
+      (((bad.card : ℝ≥0) / Fintype.card α : ℝ≥0) : ℝ≥0∞) := by
+    rw [tsum_fintype]
+    simp only [PMF.uniformOfFintype_apply, mul_ite, mul_one, mul_zero,
+      Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul]
+    rw [ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero),
+      ENNReal.coe_natCast, ENNReal.coe_natCast, div_eq_mul_inv, mul_comm]
+  rw [hsum] at hclose
+  exact closeTo_iff_advantage_le.mp hclose
+
+/-- If `viewDist s` is `ε`-close in `CloseTo` to a secret-independent distribution `ref` for every
+`s : α`, then any predictor given `v ← viewDist s` guesses a uniform `s ← PMF.uniformOfFintype α`
+with probability at most `(Fintype.card α : ℝ≥0)⁻¹ + ε`. -/
+theorem succProbability_uniform_bind_le_of_closeTo {α β : Type} [Fintype α] [Nonempty α]
+    [DecidableEq α] (viewDist : α → PMF β) (ref : PMF β) {ε : ℝ≥0}
+    (hclose : ∀ s : α, CloseTo (viewDist s) ref ε) (A : β → PMF α) :
+    succProbability
+      ((PMF.uniformOfFintype α).bind fun s =>
+        (viewDist s).bind fun v => (A v).map fun s' => decide (s' = s)) ≤
+      (Fintype.card α : ℝ≥0)⁻¹ + ε := by
+  let realJoint := (PMF.uniformOfFintype α).bind fun s => (viewDist s).map fun v => (s, v)
+  let idealJoint := (PMF.uniformOfFintype α).bind fun s => ref.map fun v => (s, v)
+  have hjoint : CloseTo realJoint idealJoint (ε : ℝ≥0∞) :=
+    CloseTo.bind_right (PMF.uniformOfFintype α) fun s _ => (hclose s).map fun v => (s, v)
+  let test : α × β → Game := fun ⟨s, v⟩ => (A v).map fun s' => decide (s' = s)
+  have hreal :
+      ((PMF.uniformOfFintype α).bind fun s =>
+          (viewDist s).bind fun v => (A v).map fun s' => decide (s' = s)) =
+        realJoint.bind test := by
+    simp only [realJoint, test, pmf_norm]
+  have hideal :
+      idealJoint.bind test =
+        (PMF.uniformOfFintype α).bind fun s =>
+          ref.bind fun v => (A v).map fun s' => decide (s' = s) := by
+    simp only [idealJoint, test, pmf_norm]
+  have hadv := advantage_bind_le_of_closeTo hjoint test
+  rw [← hreal, hideal] at hadv
+  calc succProbability
+        ((PMF.uniformOfFintype α).bind fun s =>
+          (viewDist s).bind fun v => (A v).map fun s' => decide (s' = s))
+      ≤ succProbability (idealJoint.bind test) +
+          advantage ((PMF.uniformOfFintype α).bind fun s =>
+            (viewDist s).bind fun v => (A v).map fun s' => decide (s' = s))
+            (idealJoint.bind test) := by
+        rw [← NNReal.coe_le_coe, NNReal.coe_add, coe_advantage]
+        exact sub_le_iff_le_add'.mp (le_abs_self _)
+    _ ≤ (Fintype.card α : ℝ≥0)⁻¹ + ε := by
+        have hguess : succProbability ((PMF.uniformOfFintype α).bind fun s =>
+            ref.bind fun v => (A v).map fun s' => decide (s' = s)) =
+            (Fintype.card α : ℝ≥0)⁻¹ := by
+          rw [PMF.bind_comm, succProbability_bind_uniformOfFintype_decide_eq]
+        rw [hideal, hguess]
+        exact add_le_add le_rfl hadv
+
+end Cslib.Crypto.Game

@@ -13,8 +13,11 @@ public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Data.Finset.Max
 public import Mathlib.Data.Fintype.Powerset
 public import Mathlib.Order.Interval.Finset.Nat
+import CslibFrontier.Foundations.Data.Finset.CardFilter
+import CslibFrontier.Foundations.Data.Finset.Update
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Tactic.Linarith
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Tactic.Ring
 
 /-!
@@ -248,10 +251,7 @@ theorem singlePriceProfitOn_eq_sup_orderStatistic [Fintype ι] [Nonempty ι] {m 
       have hc_le_n : c ≤ n := by
         simpa only [card_univ] using card_filter_le (univ : Finset ι) (fun i => b j ≤ b i)
       have hlt_card : (univ.filter fun i => b i < b j).card = n - c := by
-        have hcomp := card_filter_add_card_filter_not (s := univ) (p := fun i => b j ≤ b i)
-        rw [filter_congr fun _ _ => not_le, card_univ] at hcomp
-        dsimp only [n, c] at hc_le_n ⊢
-        omega
+        simpa only [not_le, card_univ] using card_filter_not (univ : Finset ι) (fun i => b j ≤ b i)
       set y := Fintype.orderStatistic b (n - c)
       have hos := Fintype.orderStatistic_isOrderStatistic b (k := n - c) (by omega)
       have hbj_le_y : b j ≤ y := by
@@ -455,19 +455,13 @@ private theorem card_filter_update_erase [DecidableEq ι] (s : Finset ι) (b : �
     (s.filter fun j => p ≤ Function.update b i z j).card =
       ((s.erase i).filter fun j => p ≤ b j).card + (if p ≤ z then 1 else 0) := by
   classical
-  have hcong : ((s.erase i).filter fun j => p ≤ Function.update b i z j) =
-      (s.erase i).filter fun j => p ≤ b j :=
-    filter_congr fun j hj => by rw [Function.update_of_ne (mem_erase.1 hj).1]
-  have hni : i ∉ (s.erase i).filter fun j => p ≤ Function.update b i z j := fun hm =>
-    (mem_erase.1 (mem_filter.1 hm).1).1 rfl
-  calc (s.filter fun j => p ≤ Function.update b i z j).card
-      = ((insert i (s.erase i)).filter fun j => p ≤ Function.update b i z j).card := by
-          rw [insert_erase hi]
-    _ = _ := by
-          rw [filter_insert, Function.update_self]
-          split_ifs with hpz
-          · rw [card_insert_of_notMem hni, hcong]
-          · rw [hcong, add_zero]
+  by_cases hpz : p ≤ z
+  · rw [Finset.filter_apply_update_of_pos hi (fun _ x => p ≤ x) b z hpz, ite_eq_left hpz,
+      show insert i (s.filter fun j => p ≤ b j) = insert i ((s.erase i).filter fun j => p ≤ b j) by
+        ext j; rcases eq_or_ne j i with rfl | hj <;> simp_all,
+      card_insert_of_notMem (by simp)]
+  · rw [Finset.filter_apply_update_of_neg s (fun _ x => p ≤ x) b z hpz, ← Finset.filter_erase,
+      ite_eq_right hpz, add_zero]
 
 private theorem le_otherThresholdSize_of_mem [DecidableEq ι] {s : Finset ι} {R : ℝ} {b : ι → ℝ}
     {i : ι} (hi : i ∈ s) {z : ℝ} {k : ℕ}
@@ -821,18 +815,17 @@ private theorem mul_le_pred_mul_min {a c k : ℕ} (h : a + c = k) :
 private theorem four_mul_sum_inter_mul_sdiff {W : Finset ι} (hW : 2 ≤ W.card) :
     4 * ∑ s : Finset ι, (W ∩ s).card * (W \ s).card =
       W.card * (W.card - 1) * 2 ^ Fintype.card ι := by
-  have hsum_term : ∀ s : Finset ι, (W ∩ s).card * (W \ s).card =
-      ∑ i ∈ W, ∑ j ∈ W, if i ∈ s ∧ j ∉ s then 1 else 0 := by
-    intro s
-    rw [← filter_mem_eq_inter, sdiff_eq_filter, card_filter, card_filter, sum_mul_sum]
-    refine sum_congr rfl fun i _ => sum_congr rfl fun j _ => ?_
-    by_cases hi : i ∈ s <;> by_cases hj : j ∈ s <;> simp only [hi, hj, not_true_eq_false,
-      not_false_eq_true, and_true, and_false, ↓reduceIte, mul_one, mul_zero]
   have hswap : ∑ s : Finset ι, (W ∩ s).card * (W \ s).card =
       ∑ i ∈ W, ∑ j ∈ W, ((univ : Finset (Finset ι)).filter fun s => i ∈ s ∧ j ∉ s).card := by
-    simp_rw [hsum_term, card_filter]
-    rw [sum_comm]
-    refine sum_congr rfl fun i _ => sum_comm
+    calc
+      _ = ∑ s : Finset ι, #((W ×ˢ W).bipartiteAbove (fun s p => p.1 ∈ s ∧ p.2 ∉ s) s) := by
+        refine sum_congr rfl fun s _ => ?_
+        rw [bipartiteAbove, filter_product (· ∈ s) (· ∉ s), card_product,
+          filter_mem_eq_inter, filter_notMem_eq_sdiff]
+      _ = _ := by
+        simpa only [bipartiteBelow, sum_product] using
+          sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow
+            (s := univ) (t := W ×ˢ W) (fun s p => p.1 ∈ s ∧ p.2 ∉ s)
   have hcardι : 2 ≤ Fintype.card ι := hW.trans (card_le_univ W)
   have hpow : 4 * 2 ^ (Fintype.card ι - 2) = 2 ^ Fintype.card ι :=
     (Nat.pow_add 2 2 (Fintype.card ι - 2)).symm.trans (congrArg (2 ^ ·) (by omega))
@@ -952,10 +945,8 @@ private theorem optimalProfitOn_two_bid {i₀ i₁ : ι} (hne : i₀ ≠ i₁) (
           have hbi := (mem_filter.1 hi).2
           dsimp only [b] at hbi
           split_ifs at hbi with h0 h1 <;> first | exact mem_singleton.2 h1 | linarith
-        have hcard : ((s.filter fun i => (2 : ℝ) ≤ b i).card : ℝ) ≤ 1 := by
-          exact_mod_cast (card_le_card hsub).trans (by rw [card_singleton])
         simp only [hj1 ▸ hj, ↓reduceIte]
-        linarith
+        cast_linarith [(card_le_card hsub).trans (by rw [card_singleton])]
       · simp only [b, hj0, hj1, ↓reduceIte, zero_mul]
         split_ifs <;> norm_num
   · have hsingle {x : ι} (hx : x ∈ s) : b x ≤ optimalProfitOn s b := by

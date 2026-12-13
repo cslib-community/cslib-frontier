@@ -52,10 +52,7 @@ isoperimetric function `U = φ ∘ Φ⁻¹` (Definition 5.26); that form is not 
 The limits are `Tendsto … atTop (𝓝 _)` in `n` for `fₙ` written exactly as above. The book writes
 the limit of the mean as the complementary cdf `Φ̄(t)` (Notation 5.14), which is `1 - Φ(t)` here.
 For another function invariant under permutations of the coordinates, apply
-`levelWeight_one_eq_sq_expect_mul_of_comp_perm` directly. The checked clients in
-[CslibFrontierTests/BooleanAnalysisHammingBallWeight.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisHammingBallWeight.lean)
-evaluate the exact identity at `n = 2`, `t = 0` against the two degree-one coefficients, and
-specialize the limits at `t = 0` and `t = 1`.
+`levelWeight_one_eq_sq_expect_mul_of_comp_perm` directly.
 
 ## References
 
@@ -114,16 +111,7 @@ theorem tendsto_levelWeight_one_hammingBall (t : ℝ) :
     measurableSet_Ioi (by simp)
   have hval : ∫ z, max (z - t) 0 ∂gaussianReal 0 1 + t * (gaussianReal 0 1).real (Set.Ioi t) =
       gaussianPDFReal 0 1 t := by
-    have hmax : (fun z => max (z - t) 0) = (Set.Ioi t).indicator fun z => z - t := by
-      ext z
-      by_cases hz : t < z
-      · simp [hz, hz.le]
-      · simp [hz, not_lt.1 hz]
-    have hint : IntegrableOn (fun z => z) (Set.Ioi t) (gaussianReal 0 1) :=
-      (memLp_id_gaussianReal 1).integrable le_rfl |>.integrableOn
-    rw [hmax, integral_indicator measurableSet_Ioi, integral_sub hint (integrable_const t),
-      setIntegral_const, setIntegral_Ioi_id_gaussianReal, smul_eq_mul]
-    ring
+    rw [integral_max_sub_gaussianReal]; ring
   rw [← hval]
   refine ((hpos.add (hind.const_mul t)).pow 2).congr fun n => ?_
   rw [levelWeight_one_hammingBall, mul_expect, ← expect_add_distrib]

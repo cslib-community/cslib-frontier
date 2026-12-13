@@ -253,9 +253,8 @@ theorem sum_lintegral_error_prefixHypothesis_le [MeasurableEq β] [DecidableEq �
         have hcount : ∑ t : Fin (m + 1),
             {S : LabeledSample α β (m + 1) | prefixHypothesis A S t (S t).1 ≠ (S t).2}.indicator
               1 S = (mistakes A (List.ofFn S) : ℝ≥0∞) := by
-          rw [mistakes_ofFn_eq_card, Finset.card_filter, Nat.cast_sum]
-          exact Finset.sum_congr rfl fun t _ => by
-            by_cases h : prefixHypothesis A S t (S t).1 ≠ (S t).2 <;> simp [h]
+          simp only [mistakes_ofFn_eq_card, ← Finset.sum_boole, Set.indicator,
+            Set.mem_ofPred_eq, Pi.one_apply]
         rw [hcount]
         exact_mod_cast (mistakes_le_mistakeBound (realizable_ofFn hS)).trans hM
     _ = M := by simp
@@ -304,9 +303,7 @@ private theorem mul_error_prefixMajority_le {A : OnlineLearner α Bool} (hA : Is
     have hcard : ∑ t : Fin (m + 1), {z : α × Bool | prefixHypothesis A S t z.1 ≠ z.2}.indicator 1 z
         = ((Finset.univ.filter fun t : Fin (m + 1) => prefixHypothesis A S t z.1 ≠ z.2).card :
           ℝ≥0∞) := by
-      rw [Finset.card_filter, Nat.cast_sum]
-      exact Finset.sum_congr rfl fun t _ => by
-        by_cases ht : prefixHypothesis A S t z.1 ≠ z.2 <;> simp [ht]
+      simp only [← Finset.sum_boole, Set.indicator, Set.mem_ofPred_eq, Pi.one_apply]
     simp only [mem_ofPred_eq, f, hcard]
     exact_mod_cast le_two_mul_card_of_prefixMajority_ne A S hz
   calc (m + 1 : ℝ≥0∞) * error D (prefixMajority A S)
@@ -341,7 +338,7 @@ theorem isPACLearnerFor_prefixMajority {A : OnlineLearner α Bool} (hA : IsMeasu
   refine ⟨prefixMajority A, fun D _ hD => ?_⟩
   rw [IsRealizableBy.optimalError_eq_zero hD, zero_add]
   set μ := Measure.pi (fun _ : Fin m => D)
-  have hε : (ε.val : ℝ≥0∞) ≠ 0 := by simpa using ε.2.1.ne'
+  have hε : (ε.val : ℝ≥0∞) ≠ 0 := by simpa using ε.property.1.ne'
   have hpos : ((m + 1 : ℝ≥0∞)) ≠ 0 := by positivity
   have hmeas := (hA.measurable_sum_error_prefix D m).const_mul 2
   have hint := lintegral_two_mul_sum_error_prefix_le hA hM hD m
@@ -375,7 +372,7 @@ theorem isPACLearnable_of_mistakeBound_le {A : OnlineLearner α Bool} (hA : IsMe
     IsPACLearnable C (realizableDistributions C) := by
   intro ε δ
   refine ⟨⌈2 * (M : ℝ≥0) / (ε.val * δ.val)⌉₊, isPACLearnerFor_prefixMajority hA hM ?_⟩
-  have hεδ : 0 < ε.val * δ.val := mul_pos ε.2.1 δ.2.1
+  have hεδ : 0 < ε.val * δ.val := mul_pos ε.property.1 δ.property.1
   have h := Nat.le_ceil (2 * (M : ℝ≥0) / (ε.val * δ.val))
   rw [div_le_iff₀' hεδ] at h
   exact h.trans (by gcongr; exact le_self_add)

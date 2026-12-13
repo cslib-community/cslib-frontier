@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Unique
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.Internal
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.GroupWithZero.Units.Fintype
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 
 /-!
 # Generic Affine-Space-to-Curve and Line-to-Affine Reductions
@@ -77,9 +79,7 @@ theorem exists_correlatedAgreement_affine_of_curve
       (Finset.sum_congr rfl fun j _ => card_filter_coord_eq_zero j).trans <| by
         simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
   have hT_nz : B_curve * (Fintype.card F) ^ (ℓ - 1) < T_nz.card := by
-    have : (T \ T_nz).card + T_nz.card = T.card :=
-      Finset.card_sdiff_add_card_eq_card (Finset.filter_subset _ T)
-    rw [Nat.add_mul] at hT; omega
+    rw [Nat.add_mul] at hT; finset_card
   have hT_nz_units : B_curve * (Fintype.card Fˣ) ^ ℓ < Fintype.card Fˣ * T_nz.card := by
     rw [← mul_pow_sub_one (by omega : ℓ ≠ 0), mul_left_comm]
     refine Nat.mul_lt_mul_of_pos_left (lt_of_le_of_lt ?_ hT_nz) Fintype.card_pos
@@ -100,9 +100,9 @@ theorem exists_correlatedAgreement_affine_of_curve
         ⟨a, mem_filter.2 ⟨mem_univ a, hphi.symm ▸ hz⟩, hphi⟩
   have hsum_lt : (∑ _a : Fin ℓ → Fˣ, B_curve) <
       ∑ a : Fin ℓ → Fˣ, (Finset.univ.filter fun t : Fˣ => phi a t ∈ T_nz).card := by
-    simp_rw [Finset.card_filter]
-    rw [Finset.sum_comm]
-    simpa only [← Finset.card_filter, hfiber, Finset.sum_const, Finset.card_univ,
+    change _ < ∑ a, (Finset.univ.bipartiteAbove (fun a t => phi a t ∈ T_nz) a).card
+    rw [Finset.sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow]
+    simpa only [Finset.bipartiteBelow, hfiber, Finset.sum_const, Finset.card_univ,
       Fintype.card_fun, Fintype.card_fin, smul_eq_mul,
       mul_comm (Fintype.card Fˣ ^ ℓ) B_curve] using hT_nz_units
   obtain ⟨a, _, ha_gt⟩ := Finset.exists_lt_of_sum_lt hsum_lt
