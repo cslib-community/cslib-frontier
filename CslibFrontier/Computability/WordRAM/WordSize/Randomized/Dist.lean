@@ -515,7 +515,10 @@ private theorem multiDist_sim_core (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
 
 end MultiDist
 
-private theorem compileCodeRand_execCodeDistBounded_core {isExact : Bool} {C a r base S w₁ w₂ : ℕ}
+/-- Full-`Code` (including `Code.loopUntil` and unbounded `ExecCodeDistBounded.loop_geometric`)
+tight frontier-bounded compositional `ExecCodeDistBounded` lifting for `compileCodeRand` at
+address limit `L = base + packedWords S w₁ w₂`, preserving memory outside `[base, L)`. -/
+theorem compileCodeRand_execCodeDistBounded {isExact : Bool} {C a r base S w₁ w₂ : ℕ}
     (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hfit : base + packedWords S w₁ w₂ ≤ 2 ^ w₂)
     {c : Code (wordBasis isExact) r} {src : Data r} {tgt : Data (randBidirRegs r C a)}
     {μ_src : PMF (Data r)} {T_src : ℝ≥0∞} (htb : tgt.Bounded w₂)
@@ -597,7 +600,7 @@ theorem compileCodeRand_execRCodeDist {isExact : Bool} {C a r base S w₁ w₂ :
           (z.toData.comap (Fin.castAdd r))) ∧
       μ.map (fun z => decodeMultiData r D base S w₁ w₂ src.mem (z.toData.comap (Fin.castAdd r))) =
         μ_src := by
-  obtain ⟨μ, hcd, hs, hm⟩ := compileCodeRand_execCodeDistBounded_core hw₂ hC hfit htb hrel h
+  obtain ⟨μ, hcd, hs, hm⟩ := compileCodeRand_execCodeDistBounded hw₂ hC hfit htb hrel h
   refine ⟨μ.map fun y => ⟨y.regs, y.mem, base + packedWords S w₁ w₂⟩,
     ExecRCodeDist.of_execCodeDistBounded (x := ⟨tgt.regs, tgt.mem, base + packedWords S w₁ w₂⟩)
       le_rfl le_rfl hcd, fun z hz => ?_, by
@@ -606,33 +609,6 @@ theorem compileCodeRand_execRCodeDist {isExact : Bool} {C a r base S w₁ w₂ :
   supp_cases hz with ⟨y, hy, rfl⟩
   obtain ⟨hyb, hlo, -, hyr⟩ := hs y hy
   exact ⟨rfl, hyb, hlo, hyr⟩
-
-/-- Tight frontier-bounded compositional `ExecCodeDistBounded` lifting for `compileCodeRand` at
-address limit `L = base + packedWords S w₁ w₂`, preserving memory outside `[base, L)`.
-Temporarily retains its legacy `ExecRandBounded` signature for fixed-memory data-structure wrapper
-compatibility until `CslibFrontier.DataStructure.WordRAM.WordSizeRand` migrates to
-`ExecCodeDistBounded` (`#13297`). -/
-theorem compileCodeRand_execCodeDistBounded {isExact : Bool} {C a r base S w₁ w₂ : ℕ}
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hfit : base + packedWords S w₁ w₂ ≤ 2 ^ w₂)
-    {c : Code (wordBasis isExact) r} (_hlf : w₂ < w₁ → IsLoopUntilFree c) {src : Data r}
-    {tgt : Data (randBidirRegs r C a)} {m : ProbComp (Data r × ℕ)} (htb : tgt.Bounded w₂)
-    (hrel : MultiRel r (3 * oversampleCap C a) base S w₁ w₂ src (tgt.comap (Fin.castAdd r)))
-    (h : ExecRandBounded w₁ S c src m) :
-    let D := 3 * oversampleCap C a
-    let L := base + packedWords S w₁ w₂
-    let T_tgt : ℝ≥0∞ := if w₁ ≤ w₂ then
-        singleStepFactor * ProbComp.expect m (fun z => (z.2 : ℝ≥0∞)) + randBidirOverhead r C a
-      else randMultiStepFactor C a (maxConstBits c) * ProbComp.expect m (fun z => (z.2 : ℝ≥0∞)) + 2
-    ∃ μ, ExecCodeDistBounded w₂ L (compileCodeRand isExact C a c) tgt μ T_tgt ∧
-      (∀ z ∈ μ.support, z.Bounded w₂ ∧
-        (∀ addr < base, z.mem addr = tgt.mem addr) ∧
-        (∀ addr, L ≤ addr → z.mem addr = tgt.mem addr) ∧
-        MultiRel r D base S w₁ w₂
-          (decodeMultiData r D base S w₁ w₂ src.mem (z.comap (Fin.castAdd r)))
-          (z.comap (Fin.castAdd r))) ∧
-      μ.map (fun z => decodeMultiData r D base S w₁ w₂ src.mem (z.comap (Fin.castAdd r))) =
-        (Prod.fst <$> m).eval :=
-  compileCodeRand_execCodeDistBounded_core hw₂ hC hfit htb hrel (.of_execRandBounded h)
 
 /-- Full-`Code` (including `Code.loopUntil` and unbounded `ExecCodeDistBounded.loop_geometric`)
 compositional `ExecCodeDist` lifting for `compileCodeRand` across both growing (`w₁ ≤ w₂`) and
@@ -654,7 +630,7 @@ theorem compileCodeRand_execCodeDist {isExact : Bool} {C a r base S w₁ w₂ : 
           (z.comap (Fin.castAdd r))) ∧
       μ.map (fun z => decodeMultiData r D base S w₁ w₂ src.mem (z.comap (Fin.castAdd r))) =
         μ_src :=
-  let ⟨μ, hcd, hs, hm⟩ := compileCodeRand_execCodeDistBounded_core hw₂ hC hfit htb hrel h
+  let ⟨μ, hcd, hs, hm⟩ := compileCodeRand_execCodeDistBounded hw₂ hC hfit htb hrel h
   ⟨μ, hcd.toExecCodeDist, fun z hz =>
     let ⟨h1, h2, _, h3⟩ := hs z hz
     ⟨h1, h2, h3⟩, hm⟩

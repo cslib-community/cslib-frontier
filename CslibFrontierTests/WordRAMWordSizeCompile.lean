@@ -24,7 +24,7 @@ instead of `w₂`; `Basis.standard` truncating subtraction underflow and divisio
 growing and shrinking; `compileRCodeSingle` native `RCode.rand` with a nonzero bound (`regs 0 = 5`);
 `standalonePackedCode` and `compileBakeWidthCode` decode; `extractOutputCode`; `packInputCode`;
 flat randomized `compileCodeRand_program` and `compileCodeRand_execCodeDist` (including shrinking
-`Code.loopUntil` where `¬IsLoopUntilFree`, `a = 0` exact halting-fiber equality, growing
+`Code.loopUntil`, `a = 0` exact halting-fiber equality, growing
 `compileCodeRandExpected`, and unbounded Las Vegas `ExecCodeDistBounded.loop_geometric` retry loops
 in both shrinking and growing regimes);
 adaptive-adversary resizable `compileRCodeRand_program` / `compileRCodeRandExpected` on a
@@ -561,8 +561,7 @@ private theorem exec_constLoopUntilRandBody :
 example (out : Fin (randBidirRegs 2 2 1)) :
     let c := constLoopUntilRandCode
     let tgt := initBidir 2 (oversampleCap 2 1) 1 5
-    ¬IsLoopUntilFree c ∧
-      AlmostSurelyHalts 3 ((compileCodeRand false 2 1 c).program out) ⟨0, tgt⟩ ∧
+    AlmostSurelyHalts 3 ((compileCodeRand false 2 1 c).program out) ⟨0, tgt⟩ ∧
       PeakFrontierLe 3 5 ((RCode.ofCode (compileCodeRand false 2 1 c)).program out)
         ⟨0, ⟨tgt.regs, tgt.mem, 5⟩⟩ := by
   let x₁ := (zeroData 2).set 0 2
@@ -585,7 +584,7 @@ example (out : Fin (randBidirRegs 2 2 1)) :
     (w₂ := 3) (by omega) (by omega) (by decide) out
     (zero_bidirBounded (by decide) (by decide)) (zero_bidirRel (by omega) (by decide) (by decide))
     (.of_execRandBounded h)
-  exact ⟨fun hfree => hfree.2, hhalt, hfr⟩
+  exact ⟨hhalt, hfr⟩
 
 example (out : Fin (randBidirRegs 2 2 0)) (y : Data 2) :
     let c := constRandCode false 2
@@ -612,15 +611,14 @@ example (out : Fin (randBidirRegs 2 1 1)) :
     (.of_execRandBounded (exec_constRand false (w₁ := 2) (S := 2) (b := 2) (by decide)))).1
 
 /-- Shrinking-regime (`w₁ = 5 → w₂ = 3`) `ExecCodeDistBounded.loopUntil_iter` derivation lifted
-directly through `compileCodeRand_execCodeDist` with no `IsLoopUntilFree` restriction. -/
+directly through `compileCodeRand_execCodeDist`. -/
 example :
     let c := constLoopUntilRandCode
     let tgt := initBidir 2 (oversampleCap 2 0) 1 5
-    ¬IsLoopUntilFree c ∧
-      ∃ μ, ExecCodeDist 3 (compileCodeRand false 2 0 c) tgt μ
-          (randMultiStepFactor 2 0 (maxConstBits c) * 6 + 2) ∧
-        μ.map (fun z => decodeMultiData 2 (3 * oversampleCap 2 0) 1 2 5 3 (fun _ => 0)
-          (z.comap (Fin.castAdd 2))) = PMF.pure (zeroData 2) := by
+    ∃ μ, ExecCodeDist 3 (compileCodeRand false 2 0 c) tgt μ
+        (randMultiStepFactor 2 0 (maxConstBits c) * 6 + 2) ∧
+      μ.map (fun z => decodeMultiData 2 (3 * oversampleCap 2 0) 1 2 5 3 (fun _ => 0)
+        (z.comap (Fin.castAdd 2))) = PMF.pure (zeroData 2) := by
   let x₁ := (zeroData 2).set 0 2
   have hop : ExecCodeDistBounded (B := wordBasis false) 5 2 (.op (.const 0 2)) (zeroData 2)
       (PMF.pure x₁) 1 := by
@@ -647,7 +645,7 @@ example :
   obtain ⟨μ, hμ, -, hmap⟩ := compileCodeRand_execCodeDist (C := 2) (a := 0) (base := 1) (w₂ := 3)
     (by omega) (by omega) (by decide) (zero_bidirBounded (by decide) (by decide))
     (zero_bidirRel (by omega) (by decide) (by decide)) h
-  exact ⟨fun hfree => hfree.2, μ, by simpa using hμ, hmap⟩
+  exact ⟨μ, by simpa using hμ, hmap⟩
 
 /-- Unbounded Las Vegas geometric retry loop: initialize `regs 1 := 1`, `regs 0 := 1`, then draw
 `regs 0 ← Uniform({0, 1})` until `regs 0 ≠ regs 1`. Terminates almost surely in expected time 10

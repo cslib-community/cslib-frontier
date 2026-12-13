@@ -26,7 +26,7 @@ of the scratch-embedded multi-limb oversampling gadget `multiRandCode`, dependin
 
 * `Cslib.WordRAM.WordSize.oversampleCap`, `randBidirRegs`, `multiRandFirstTrySteps`,
   `multiRandExpectedSteps`, `randMultiFirstTryFactor`, `randMultiStepFactor`,
-  `randBidirOverhead`, `decodeMultiData`, `bidirHaltedFiber`, `IsLoopUntilFree`,
+  `randBidirOverhead`, `decodeMultiData`, `bidirHaltedFiber`,
   `multiRandCode`, `compileCodeRand`, `compileCodeRandExpected`, `compileCodeRandPow2`.
 
 ## Main results
@@ -92,13 +92,6 @@ abbrev randBidirOverhead (r C a : ℕ) : ℕ :=
     MultiRel r (3 * oversampleCap C a) base S w₁ w₂ y (d.comap (Fin.castAdd r)) ∧
     (∀ addr, S ≤ addr → y.mem addr = srcMem addr) ∧
     ∀ addr < base, d.mem addr = tgtMem addr}
-
-/-- Structural predicate asserting that `c : Code B r` contains no `Code.loopUntil` node. -/
-@[expose] def IsLoopUntilFree {B : Basis} {r : ℕ} : Code B r → Prop
-  | .skip | .op _ | .rand _ _ => True
-  | .seq c₁ c₂ | .branch _ c₁ c₂ => IsLoopUntilFree c₁ ∧ IsLoopUntilFree c₂
-  | .loop _ body => IsLoopUntilFree body
-  | .loopUntil _ _ => False
 
 /-- Scratch offset of the `oversampleCode` input window. -/
 abbrev osInOff (C a : ℕ) : ℕ :=
