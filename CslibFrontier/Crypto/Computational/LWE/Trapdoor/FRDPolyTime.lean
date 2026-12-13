@@ -170,23 +170,25 @@ theorem ofBinary_frdMatrixWord {n w : ℕ} {f : (ZMod 2)[X]} (hn : f.natDegree =
     Cslib.Matrix.ofBinary n n w (frdMatrixWord n w polyBits tag) =
       frdMatrix w f (fun i : Fin n => ((tag.getD i.val false).toNat : ZMod 2)) := by
   have hcomp : Cslib.Matrix.ofBinary n n w (companionWord n w polyBits) =
-      (companionMatrix f n).map fun x => (x.val : ZMod (2 ^ w)) := by
+      _root_.Matrix.of fun r c : Fin n =>
+        if c.val + 1 = n then ((f.coeff r.val).val : ZMod (2 ^ w))
+        else if r.val = c.val + 1 then 1 else 0 := by
     ext i j
     rw [companionWord, Cslib.Matrix.ofBinary_buildBinary, _root_.Matrix.of_apply,
-      _root_.Matrix.map_apply, companionMatrix]
-    by_cases hij : j.val + 1 = i.val
-    · simp [hij, ZMod.val_one]
-    · by_cases hjn : j.val + 1 = n
-      · have hni : n ≠ i.val := by omega
-        simp only [hjn, hni, beq_iff_eq, ↓reduceIte, ← hpoly i]
-        cases polyBits.getD i.val false <;> simp [ZMod.val_one]
-      · simp [hij, hjn, ZMod.val_zero]
+      _root_.Matrix.of_apply]
+    by_cases hjn : j.val + 1 = n
+    · have hni : n ≠ i.val := Nat.ne_of_gt i.isLt
+      simp only [hjn, hni, beq_iff_eq, ↓reduceIte, ← hpoly i]
+      cases polyBits.getD i.val false <;> simp [ZMod.val_one]
+    · by_cases hij : j.val + 1 = i.val
+      · simp [hij, i.isLt.ne]
+      · simp [hjn, hij, Ne.symm hij]
   have hfrd : frdMatrixWord n w polyBits tag =
       (((List.range n).map fun i => tag.getD i false).foldl
         (frdStep n w (companionWord n w polyBits))
         (matIdWord n w, List.replicate (n * n * w) false)).2 := rfl
   rw [hfrd, (ofBinary_frdStep_fold n w _ _ _).2, ofBinary_replicate_false, zero_add,
-    ofBinary_matIdWord, hcomp, frdMatrix_eq_sum_companionMatrix hn]
+    ofBinary_matIdWord, hcomp, frdMatrix_eq_sum_pow hn]
   have hlen : ((List.range n).map fun i => tag.getD i false).length = n := by simp
   rw [← Equiv.sum_comp (finCongr hlen.symm)]
   refine Finset.sum_congr rfl fun i _ => ?_

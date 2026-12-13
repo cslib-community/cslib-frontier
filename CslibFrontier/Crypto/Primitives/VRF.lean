@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
-import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
 
@@ -143,7 +142,8 @@ private theorem runGuard_pure [DecidableEq X] {R α : Type} (forbid : X)
     (O : {x : X // x ≠ forbid} → ProbComp R) (a : α) :
     runGuard forbid O (pure a) = pure (some a) := rfl
 
-private theorem runGuard_bind [DecidableEq X] {R α β : Type} (forbid : X)
+/-- Binding a continuation after a guarded oracle run short-circuits on `none`. -/
+theorem runGuard_bind [DecidableEq X] {R α β : Type} (forbid : X)
     (O : {x : X // x ≠ forbid} → ProbComp R)
     (prog : ProbOracleComp (fun _ : X => R) α)
     (next : α → ProbOracleComp (fun _ : X => R) β) :
@@ -156,7 +156,8 @@ private theorem runGuard_bind [DecidableEq X] {R α β : Type} (forbid : X)
   funext o
   cases o <;> rfl
 
-private theorem runGuard_sample_unifFin_bind [DecidableEq X] {R α : Type} (forbid : X)
+/-- A guarded oracle run commutes with uniform sampling steps. -/
+theorem runGuard_sample_unifFin_bind [DecidableEq X] {R α : Type} (forbid : X)
     (O : {x : X // x ≠ forbid} → ProbComp R) (n : ℕ)
     (cont : Fin (n + 1) → ProbOracleComp (fun _ : X => R) α) :
     runGuard forbid O (ProbOracleComp.sample (ProbComp.unifFin n) >>= cont) =
@@ -165,7 +166,8 @@ private theorem runGuard_sample_unifFin_bind [DecidableEq X] {R α : Type} (forb
   simp only [runGuard, ProbOracleComp.sample_unifFin, OracleComp.interpret_query,
     OptionT.run_lift, bind_assoc, pure_bind]
 
-private theorem runGuard_query_bind [DecidableEq X] {R α : Type} (forbid : X)
+/-- A guarded oracle run returns `none` if `x = forbid` and otherwise queries `O ⟨x, h⟩`. -/
+theorem runGuard_query_bind [DecidableEq X] {R α : Type} (forbid : X)
     (O : {x : X // x ≠ forbid} → ProbComp R) (x : X)
     (cont : R → ProbOracleComp (fun _ : X => R) α) :
     runGuard forbid O (ProbOracleComp.query x >>= cont) =
@@ -217,7 +219,8 @@ private theorem eval_runLogged_guard_eq_runGuard [DecidableEq X] {R α : Type} (
       · have hnotmem : forbid ∉ x :: qs := by simp [hqs, Ne.symm hx]
         simp [hx, hnotmem]
 
-private theorem eval_runLogged_filter_eq_runWithout [DecidableEq X] {R : Type} (forbid : X)
+/-- Post-filtering a query-logged run against `forbid ∉ log` agrees with `runWithout forbid`. -/
+theorem eval_runLogged_filter_eq_runWithout [DecidableEq X] {R : Type} (forbid : X)
     (O : X → R) (prog : ProbOracleComp (fun _ : X => R) Bool) (qs : List X) :
     (ProbComp.eval (runLogged O prog qs)).bind
         (fun ⟨b, log⟩ => PMF.pure (b && decide (forbid ∉ log))) =

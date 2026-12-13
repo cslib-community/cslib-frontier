@@ -47,7 +47,7 @@ namespace Cslib.Crypto.Protocols.MPC
 /-- Synchronous broadcast step combinator: each party `s` broadcasts `payload s (st s)` to every
 party, and each party `i` computes `finish i (st i) msgs` from the vector `msgs : Fin m → Msg` of
 all broadcast values. -/
-def broadcastSteps (m : ℕ) {spec : MultiOracleSpec} {Msg : Type} [AddCommMonoid Msg]
+@[expose] def broadcastSteps (m : ℕ) {spec : MultiOracleSpec} {Msg : Type} [AddCommMonoid Msg]
     {State Out : Fin m → Type} (payload : (i : Fin m) → State i → Msg)
     (finish : (i : Fin m) → State i → (Fin m → Msg) → Out i) :
     Steps State Out (allToAllSchedule m (spec := spec) Msg) :=
@@ -90,7 +90,7 @@ assembling its input `x_i`, oracle answer `ans_i`, and received broadcast vector
 /-- Deterministic (unit-coin) synchronous protocol performing one full-participation oracle call
 `op` along `Function.Embedding.refl` followed by one all-to-all broadcast round
 (`broadcastSteps`). -/
-def oracleBroadcastProtocol {spec : MultiOracleSpec} (op : spec.Op)
+@[expose] def oracleBroadcastProtocol {spec : MultiOracleSpec} (op : spec.Op)
     {Input Msg Out : Type} [AddCommMonoid Msg]
     (query : (i : Fin (spec.arity op)) → Input → spec.Query op i)
     (payload : (i : Fin (spec.arity op)) → Input → spec.Answer op i → Msg)

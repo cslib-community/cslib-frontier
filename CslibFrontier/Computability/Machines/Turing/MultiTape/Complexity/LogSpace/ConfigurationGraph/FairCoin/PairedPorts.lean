@@ -1073,7 +1073,7 @@ theorem evalPredRecipe_getD_inSpace (machine : MultiTapePTM k Bool State)
       enc encNat fun a => (enc a).length :=
   dispatch (predRecipes machine) .self
     (fun rec a => evalPredRecipe rec (B a) (v a))
-    (fun rec => evalPredRecipe_budget rec hB hv) hidx
+    (fun rec _ => evalPredRecipe_budget rec hB hv) hidx
 
 /-- Evaluate `coinInSourcesWithSymbols` within a common space budget when the `inPortBound machine`
 queried input symbols are supplied by a family of functions `symAt i`. -/

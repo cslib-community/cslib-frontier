@@ -41,5 +41,19 @@ theorem totalDegree_pderiv_le (p : MvPolynomial ι R) (i : ι) :
   simp only [Finsupp.sum_single_index] at hd
   omega
 
-
 end Cslib.ForMathlib.MvPolynomial
+
+namespace MvPolynomial
+
+variable {ι R : Type*} [CommSemiring R]
+
+/-- A nonzero formal partial derivative strictly decreases `totalDegree`. -/
+theorem totalDegree_pderiv_lt {g : MvPolynomial ι R} {i : ι} (hp : pderiv i g ≠ 0) :
+    (pderiv i g).totalDegree < g.totalDegree := by
+  have hpos : 0 < g.totalDegree := Nat.pos_of_ne_zero fun h0 => by
+    rw [totalDegree_eq_zero_iff_eq_C] at h0
+    exact hp (by rw [h0, pderiv_C])
+  exact Nat.lt_of_le_of_lt (Cslib.ForMathlib.MvPolynomial.totalDegree_pderiv_le g i)
+    (Nat.sub_lt hpos Nat.one_pos)
+
+end MvPolynomial

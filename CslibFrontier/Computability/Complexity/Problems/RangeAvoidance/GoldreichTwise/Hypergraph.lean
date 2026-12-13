@@ -18,7 +18,6 @@ public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
-import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FieldSimp

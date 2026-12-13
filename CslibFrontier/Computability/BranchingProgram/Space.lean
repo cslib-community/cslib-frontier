@@ -11,9 +11,9 @@ public import CslibFrontier.Computability.BranchingProgram.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Space.Basic
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace
 public import CslibFrontier.Computability.Languages.Slice
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.ConfigBound
 public import Mathlib.Data.Fintype.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
-import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -65,9 +65,6 @@ model difference).
 
 ## Main definitions
 
-* `Turing.Storage.init`, `Turing.Storage.ofBounded`, `Turing.Action.applyStorage`: initial
-  storage, reconstruction of a `Storage` from a `BoundedStorage`, and action application on
-  storages.
 * `Turing.MultiTapeTM.SpaceConfigNode`: a timed bounded configuration core of a space-bounded
   machine.
 * `Turing.MultiTapeTM.spaceConfigGraph`, `Turing.MultiTapeTM.toBranchingProgram`: the graph on
@@ -78,8 +75,6 @@ model difference).
 
 ## Main results
 
-* `Turing.Storage.ofBounded_toBounded`: reconstructing a storage that fits in a window from its
-  bounded restriction is the identity.
 * `Turing.MultiTapeTM.fitsIn_runFrom`: every step of a visited-space-`s` run fits in the uniform
   window `[-s, s]`.
 * `Turing.MultiTapeTM.eval_toBranchingProgram`: the branching program computes the first output
@@ -108,53 +103,6 @@ model difference).
 namespace Turing
 
 variable {k : ℕ} {Symbol State : Type*}
-
-/-- The initial storage of a machine starting in state `q₀`: all work tapes blank and all work
-heads at `0`. -/
-def Storage.init (q₀ : State) : Storage Symbol State k where
-  state := some q₀
-  workTapes _ _ := none
-  workTapePos _ := 0
-
-/-- Reconstruct a `Storage` from a `BoundedStorage` on windows `w`, padding cells outside
-`[-(w j), w j]` with `none`. -/
-def Storage.ofBounded {w : Fin k → ℕ} :
-    BoundedStorage Symbol State w → Storage Symbol State k
-  | (state, workTapes, workTapePos) =>
-    { state := state
-      workTapes := fun j z => if hz : z ∈ window (w j) then workTapes j ⟨z, hz⟩ else none
-      workTapePos := fun j => (workTapePos j).val }
-
-/-- Reconstructing a storage that fits in the windows `w` from its bounded restriction recovers
-the original storage. -/
-theorem Storage.ofBounded_toBounded {x : Storage Symbol State k} {w : Fin k → ℕ}
-    (hx : x.FitsIn w) : Storage.ofBounded (x.toBounded w) = x := by
-  refine Storage.ext rfl (funext fun j => funext fun z => ?_) (funext fun j => ?_)
-  · simp only [ofBounded, toBounded]
-    split_ifs with hz
-    · rfl
-    · exact Classical.byContradiction fun hne => hz (mem_window.mpr (hx.cell_le j z (Ne.symm hne)))
-  · simp only [ofBounded, toBounded, dite_eq_left (mem_window.mpr (hx.pos_le j))]
-
-/-- The initial storage fits in every window `w`. -/
-theorem Storage.fitsIn_init (q₀ : State) (w : Fin k → ℕ) :
-    (Storage.init q₀ : Storage Symbol State k).FitsIn w :=
-  ⟨fun _ => Nat.zero_le _, fun _ _ h => absurd rfl h⟩
-
-/-- The effect of a machine `Action` on the state and work-tape `Storage`. -/
-def Action.applyStorage (action : Action k Symbol State) (st : Storage Symbol State k) :
-    Storage Symbol State k where
-  state := action.state
-  workTapes i := match (action.workTapes i).1 with
-    | none => st.workTapes i
-    | some s => Function.update (st.workTapes i) (st.workTapePos i) s
-  workTapePos i := st.workTapePos i + (action.workTapes i).2
-
-@[simp]
-theorem Action.storage_apply {input : List Symbol} (action : Action k Symbol State)
-    (cfg : Cfg k Symbol State input) :
-    (action.apply cfg).storage = action.applyStorage cfg.storage :=
-  rfl
 
 namespace MultiTapeTM
 
