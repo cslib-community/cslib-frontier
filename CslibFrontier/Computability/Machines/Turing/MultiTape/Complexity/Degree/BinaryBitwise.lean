@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-public import Mathlib.Data.Nat.Bitwise
+import Mathlib.Data.Nat.Bitwise
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
@@ -32,40 +32,47 @@ namespace Turing.MultiTapeTM.ComputableInDegree
 
 private def bitwiseZip (op : Bool → Bool → Bool) : ZipTransducer Unit where
   q₀ := ()
-  step _ x := ((), [op (x.1.getD false) (x.2.getD false)])
+  step _ x := ((), [match x with
+    | (some a, some b) => op a b
+    | (some a, none) => a && op true false
+    | (none, some b) => b && op false true
+    | (none, none) => false])
   final _ := []
   length_step_le _ _ := by simp
   length_final_le _ := by simp
 
-private theorem bitwiseZip_value (op : Bool → Bool → Bool) (hz : op false false = false)
-    (u v : List Bool) :
-    ofBits ((bitwiseZip op).run () u v) = Nat.bitwise op (ofBits u) (ofBits v) := by
-  induction u generalizing v with
-  | nil =>
+private theorem bitwiseZip_value (op : Bool → Bool → Bool) (m n : ℕ) :
+    ofBits ((bitwiseZip op).run () m.bits n.bits) = Nat.bitwise op m n := by
+  have left (v : List Bool) : ofBits ((bitwiseZip op).run () [] v) =
+      if op false true then ofBits v else 0 := by
     induction v with
-    | nil => rw [ZipTransducer.run_nil_nil]; exact Nat.bitwise_zero.symm
+    | nil => simp [ofBits, bitwiseZip]
     | cons b v ih =>
       rw [ZipTransducer.run_nil_cons]
-      change Nat.bit (op false b) (ofBits ((bitwiseZip op).run () [] v)) =
-        Nat.bitwise op (Nat.bit false 0) (Nat.bit b (ofBits v))
-      rw [ih, Nat.bitwise_bit hz]
-      rfl
-  | cons a u ih =>
-    cases v with
-    | nil =>
+      change Nat.bit (b && op false true) (ofBits ((bitwiseZip op).run () [] v)) = _
+      rw [ih]
+      cases op false true <;> simp [ofBits]
+  have right (u : List Bool) : ofBits ((bitwiseZip op).run () u []) =
+      if op true false then ofBits u else 0 := by
+    induction u with
+    | nil => simp [ofBits, bitwiseZip]
+    | cons a u ih =>
       rw [ZipTransducer.run_cons_nil]
-      change Nat.bit (op a false) (ofBits ((bitwiseZip op).run () u [])) =
-        Nat.bitwise op (Nat.bit a (ofBits u)) (Nat.bit false 0)
-      rw [ih, Nat.bitwise_bit hz]
-      rfl
-    | cons b v =>
-      rw [ZipTransducer.run_cons_cons]
-      change Nat.bit (op a b) (ofBits ((bitwiseZip op).run () u v)) =
-        Nat.bitwise op (Nat.bit a (ofBits u)) (Nat.bit b (ofBits v))
-      rw [ih, Nat.bitwise_bit hz]
+      change Nat.bit (a && op true false) (ofBits ((bitwiseZip op).run () u [])) = _
+      rw [ih]
+      cases op true false <;> simp [ofBits]
+  induction m using Nat.binaryRec' generalizing n with
+  | zero => rw [Nat.bitwise_zero_left, Nat.zero_bits, left, ofBits, Nat.foldr_bit_bits]
+  | bit a m hm ih =>
+    induction n using Nat.binaryRec' with
+    | zero => rw [Nat.bitwise_zero_right, Nat.zero_bits, right, ofBits, Nat.foldr_bit_bits]
+    | bit b n hn _ =>
+      rw [Nat.bits_append_bit _ _ hm, Nat.bits_append_bit _ _ hn, ZipTransducer.run_cons_cons,
+        Nat.bitwise_bit' _ _ _ _ hm hn]
+      exact congrArg (Nat.bit (op a b)) (ih n)
 
-/-- Binary conjunction, disjunction and XOR are instances of a linear digitwise operation. -/
-theorem natBitwise (op : Bool → Bool → Bool) (hz : op false false = false) :
+/-- Any binary Boolean operation gives a linear-time natural-number bitwise operation. -/
+theorem natBitwise (op : Bool → Bool → Bool) :
     ComputableInDegree (fun p : ℕ × ℕ => Nat.bitwise op p.1 p.2)
       (encProd encNat encNat) encNat 1 1 := by
   have hraw := (bitwiseZip op).computableInDegree
@@ -76,20 +83,19 @@ theorem natBitwise (op : Bool → Bool → Bool) (hz : op false false = false) :
   refine ((hnormalize.comp hraw).mono (d' := 1) (e' := 1)).of_enc_eq fun p => ?_
   change encNat (Nat.bitwise op p.1 p.2) =
     encNat (ofBits ((bitwiseZip op).run () p.1.bits p.2.bits))
-  rw [bitwiseZip_value op hz]
-  simp only [ofBits, Nat.foldr_bit_bits]
+  rw [bitwiseZip_value]
 
 /-- Bitwise conjunction has linear time and output length. -/
 theorem natAnd :
     ComputableInDegree (fun p : ℕ × ℕ => p.1 &&& p.2) (encProd encNat encNat) encNat 1 1 :=
-  (natBitwise and rfl).of_enc_eq fun p =>
+  (natBitwise and).of_enc_eq fun p =>
     congrArg encNat <| Nat.eq_of_testBit_eq fun i => by
       rw [Nat.testBit_bitwise rfl, Nat.testBit_and]
 
 /-- Bitwise XOR has linear time and output length. -/
 theorem natXor :
     ComputableInDegree (fun p : ℕ × ℕ => p.1 ^^^ p.2) (encProd encNat encNat) encNat 1 1 :=
-  (natBitwise xor rfl).of_enc_eq fun p =>
+  (natBitwise xor).of_enc_eq fun p =>
     congrArg encNat <| Nat.eq_of_testBit_eq fun i => by
       rw [Nat.testBit_bitwise rfl, Nat.testBit_xor]
 
