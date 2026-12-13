@@ -9,12 +9,9 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.CopyStage
 public import CslibFrontier.Computability.LogSpaceDerandomization.DenseRowRecipes
-import CslibFrontier.Foundations.Analysis.RootError
-import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-!
 # Entry functions of compressed rows
@@ -35,7 +32,7 @@ depend on the bin or the scale (`Matrix.exists_copyBin_rowEntry`).
 * `Matrix.exists_copyBin_rowEntry`: the bins of the copies are entry functions with one constant.
 -/
 
-@[expose] public section
+public section
 
 open Cslib
 
@@ -87,6 +84,27 @@ private theorem mul_dist {u v u' v' A B : ℝ} (hu : |u| ≤ A) (hv : |v'| ≤ B
   · exact mul_le_mul_of_nonneg_right hu (abs_nonneg _)
   · exact mul_le_mul_of_nonneg_right hv (abs_nonneg _)
 
+private theorem rpow_quarter_le_one_add {x B : ℝ} (hx0 : 0 ≤ x) (hxB : x ≤ B) :
+    x ^ (4⁻¹ : ℝ) ≤ 1 + B := by
+  by_contra hlt
+  have h1 : 1 ≤ x ^ (4⁻¹ : ℝ) := by linarith
+  have := le_self_pow₀ h1 (n := 4) (by norm_num)
+  rw [root_pow hx0] at this
+  linarith
+
+private theorem rpow_mul_dist {u v u' v' : ℝ}
+    (hu0 : 0 ≤ u) (hu1 : u ≤ 1) (hv0 : 0 ≤ v) (hv'0 : 0 ≤ v') (hv'1 : v' ≤ 1) (hu'0 : 0 ≤ u') :
+    |(u * v) ^ (4⁻¹ : ℝ) - (u' * v') ^ (4⁻¹ : ℝ)| ≤
+      |v ^ (4⁻¹ : ℝ) - v' ^ (4⁻¹ : ℝ)| + |u ^ (4⁻¹ : ℝ) - u' ^ (4⁻¹ : ℝ)| := by
+  rw [Real.mul_rpow hu0 hv0, Real.mul_rpow hu'0 hv'0]
+  simpa only [one_mul] using mul_dist (A := 1) (B := 1)
+    (by
+      rw [abs_of_nonneg (Real.rpow_nonneg hu0 _)]
+      exact Real.rpow_le_one hu0 hu1 (by norm_num))
+    (by
+      rw [abs_of_nonneg (Real.rpow_nonneg hv'0 _)]
+      exact Real.rpow_le_one hv'0 hv'1 (by norm_num))
+
 /-- The share of a copy has a Lipschitz fourth root: that of the primary copy is at least
 `1 / (m + 1)`, and the others are multiples of the copy cutoff. -/
 theorem exists_copyFraction_root_dist {χ : ℝ → ℝ} (h0 : ∀ t, 0 ≤ χ t) (h1 : ∀ t, χ t ≤ 1)
@@ -137,48 +155,40 @@ private theorem entry_root_dist {B : ℝ} (hB : 1 / 2 ≤ B) {w r : ℝ → ℝ}
     (hs : B < s → w s = 0) (ht : B < t → w t = 0) :
     |(s * w s * r s) ^ (4⁻¹ : ℝ) - (t * w t * r t) ^ (4⁻¹ : ℝ)| ≤
       ((1 + B) * (Kw + Kr) + 2) * |s - t| := by
-  have hB0 : 0 < B := by linarith
   have hKw : 0 ≤ Kw * |s - t| := (abs_nonneg _).trans (hw s t)
   have hKr : 0 ≤ Kr * |s - t| := (abs_nonneg _).trans (hr s t)
   let e (d : ℝ) : ℝ := max (1 / 2) (min B d)
   have he (d : ℝ) : 1 / 2 ≤ e d := le_max_left _ _
   have heB (d : ℝ) : e d ≤ B := max_le hB (min_le_left _ _)
-  have hW0 (d : ℝ) : 0 ≤ w d ^ (4⁻¹ : ℝ) := Real.rpow_nonneg (hw0 d) _
-  have hW1 (d : ℝ) : w d ^ (4⁻¹ : ℝ) ≤ 1 := Real.rpow_le_one (hw0 d) (hw1 d) (by norm_num)
-  have hR0 (d : ℝ) : 0 ≤ r d ^ (4⁻¹ : ℝ) := Real.rpow_nonneg (hr0 d) _
-  have hR1 (d : ℝ) : r d ^ (4⁻¹ : ℝ) ≤ 1 := Real.rpow_le_one (hr0 d) (hr1 d) (by norm_num)
   have hE0 (d : ℝ) : 0 ≤ e d ^ (4⁻¹ : ℝ) := Real.rpow_nonneg (by linarith [he d]) _
-  have hEB (d : ℝ) : e d ^ (4⁻¹ : ℝ) ≤ 1 + B := by
-    have h := root_pow (show 0 ≤ e d by linarith [he d])
-    by_contra hlt
-    have h1 : 1 ≤ e d ^ (4⁻¹ : ℝ) := by linarith
-    have := le_self_pow₀ h1 (n := 4) (by norm_num)
-    linarith [heB d]
+  have hEB (d : ℝ) : e d ^ (4⁻¹ : ℝ) ≤ 1 + B :=
+    rpow_quarter_le_one_add (by linarith [he d]) (heB d)
   have hroot (d : ℝ) (hd : B < d → w d = 0) : (d * w d * r d) ^ (4⁻¹ : ℝ) =
-      e d ^ (4⁻¹ : ℝ) * (w d ^ (4⁻¹ : ℝ) * r d ^ (4⁻¹ : ℝ)) := by
+      e d ^ (4⁻¹ : ℝ) * (w d * r d) ^ (4⁻¹ : ℝ) := by
     by_cases hwd : w d = 0
     · simp [hwd]
     have h₁ : 1 / 2 < d := not_le.1 fun h => hwd (hlow d h)
     have h₂ : d ≤ B := not_lt.1 fun h => hwd (hd h)
     have hed : e d = d := by simp only [e, min_eq_right h₂, max_eq_right h₁.le]
-    rw [hed, mul_assoc, Real.mul_rpow (by linarith) (mul_nonneg (hw0 d) (hr0 d)),
-      Real.mul_rpow (hw0 d) (hr0 d)]
+    rw [hed, mul_assoc, Real.mul_rpow (by linarith) (mul_nonneg (hw0 d) (hr0 d))]
   have hed : |e s - e t| ≤ |s - t| := by
     refine (abs_max_sub_max_le_max _ _ _ _).trans (max_le (by simp) ?_)
     exact (abs_min_sub_min_le_max _ _ _ _).trans (by simp)
-  have hconst : ((1 / 2 : ℝ) ^ (4⁻¹ : ℝ))⁻¹ ^ 3 ≤ 2 := by real_log
+  have hconst : ((1 / 2 : ℝ) ^ (4⁻¹ : ℝ))⁻¹ ^ 3 ≤ 2 := by
+    have h4 : (((1 / 2 : ℝ) ^ (4⁻¹ : ℝ))⁻¹ ^ 3) ^ 4 ≤ (2 : ℝ) ^ 4 := by
+      rw [← pow_mul, mul_comm 3 4, pow_mul, inv_pow, root_pow (by norm_num)]
+      norm_num
+    exact le_of_pow_le_pow_left₀ four_ne_zero (by norm_num) h4
   have hE : |e s ^ (4⁻¹ : ℝ) - e t ^ (4⁻¹ : ℝ)| ≤ 2 * |s - t| :=
     (rpow_root_dist (by norm_num) (he s) (he t)).trans
       (mul_le_mul hconst hed (abs_nonneg _) (by norm_num))
-  have hWR := mul_dist (u := w s ^ (4⁻¹ : ℝ)) (v := r s ^ (4⁻¹ : ℝ)) (u' := w t ^ (4⁻¹ : ℝ))
-    (v' := r t ^ (4⁻¹ : ℝ)) (A := 1) (B := 1) (by rw [abs_of_nonneg (hW0 s)]; exact hW1 s)
-    (by rw [abs_of_nonneg (hR0 t)]; exact hR1 t)
+  have hWR := rpow_mul_dist (hw0 s) (hw1 s) (hr0 s) (hr0 t) (hr1 t) (hw0 t)
   rw [hroot s hs, hroot t ht]
   refine (mul_dist (A := 1 + B) (B := 1) (by rw [abs_of_nonneg (hE0 s)]; exact hEB s) ?_).trans ?_
-  · rw [abs_of_nonneg (mul_nonneg (hW0 t) (hR0 t))]
-    exact (mul_le_of_le_one_right (hW0 t) (hR1 t)).trans (hW1 t)
-  · have hbase := hWR.trans (by linarith [hw s t, hr s t] :
-      _ ≤ (Kw + Kr) * |s - t|)
+  · rw [abs_of_nonneg (Real.rpow_nonneg (mul_nonneg (hw0 t) (hr0 t)) _)]
+    exact Real.rpow_le_one (mul_nonneg (hw0 t) (hr0 t))
+      ((mul_le_of_le_one_right (hw0 t) (hr1 t)).trans (hw1 t)) (by norm_num)
+  · have hbase := hWR.trans (by linarith [hw s t, hr s t] : _ ≤ (Kw + Kr) * |s - t|)
     have := mul_le_mul_of_nonneg_left hbase (by linarith : (0 : ℝ) ≤ 1 + B)
     nlinarith
 
@@ -243,52 +253,33 @@ theorem boundedRoutedBinCutoff_rowEntry {χ route : ℝ → ℝ} {b : ℕ → �
         fun s t hs ht => ?_, fun d => ?_⟩
       · have : 1 ≤ d / q := by rw [le_div_iff₀ hq0]; linarith [show B < d from hd]
         simp [hχ1 _ this]
-      · rw [Real.mul_rpow (h0 s) (hcomp s), Real.mul_rpow (h0 t) (hcomp t)]
-        have h₁ := mul_dist (u := χ s ^ (4⁻¹ : ℝ)) (v := (1 - χ (s / q)) ^ (4⁻¹ : ℝ))
-          (u' := χ t ^ (4⁻¹ : ℝ)) (v' := (1 - χ (t / q)) ^ (4⁻¹ : ℝ)) (A := 1) (B := 1)
-          (by rw [abs_of_nonneg (Real.rpow_nonneg (h0 s) _)]
-              exact Real.rpow_le_one (h0 s) (h1 s) (by norm_num))
-          (by rw [abs_of_nonneg (Real.rpow_nonneg (hcomp t) _)]
-              exact Real.rpow_le_one (hcomp t) (hcomp1 t) (by norm_num))
+      · have h₁ := rpow_mul_dist (h0 s) (h1 s) (hcomp s) (hcomp t) (hcomp1 t) (h0 t)
         have h₂ : |s / q - t / q| ≤ |s - t| := by
           rw [← sub_div, abs_div, abs_of_pos hq0]
           exact div_le_self (abs_nonneg _) (by linarith)
         have h₃ := (hroot' (s / q) (t / q)).trans (mul_le_mul_of_nonneg_left h₂ hK)
-        have h₄ := hroot s t
-        linarith
+        linarith [hroot s t]
       · have e {d : ℝ} (hd : B ≤ d) : 1 - χ (d / q) = 0 := by
           rw [hχ1 _ (by rw [le_div_iff₀ hq0]; linarith)]; ring
         simp [e hs, e ht]
       · by_cases hd : d < 0
         · simp [boundedRoutedBinCutoff, hd, hχ0 d (by linarith)]
         · simp only [boundedRoutedBinCutoff, Nat.succ_ne_zero, ↓reduceIte, hd, id, hbin]
-  have hnonneg (d : ℝ) : 0 ≤ boundedRoutedBinCutoff χ b cap i route d := by
+  have hmem (d : ℝ) : boundedRoutedBinCutoff χ b cap i route d ∈ Set.Icc 0 B := by
+    rw [hH]
     by_cases hwd : w (c d) = 0
-    · simp [hH, hwd]
-    · have : 1 / 2 < c d := not_le.1 fun h => hwd (hlow _ h)
-      rw [hH]
-      exact mul_nonneg (mul_nonneg (by linarith) (hw0 _)) (hr0 _)
-  refine ⟨hnonneg, hzero, fun d d' hd hd' => ?_, fun d => ?_, fun d d' => ?_⟩
-  · rw [hH, hH, hsat d d' hd hd']
-  · have hle : boundedRoutedBinCutoff χ b cap i route d ≤ B := by
-      rw [hH]
-      by_cases hwd : w (c d) = 0
-      · simp only [hwd, mul_zero, zero_mul]; linarith
-      · have h₁ : 1 / 2 < c d := not_le.1 fun h => hwd (hlow _ h)
-        have h₂ : c d ≤ B := not_lt.1 fun h => hwd (hhigh d h)
-        exact (mul_le_of_le_one_right (mul_nonneg (by linarith) (hw0 _)) (hr1 _)).trans
-          ((mul_le_of_le_one_right (by linarith) (hw1 _)).trans h₂)
-    by_contra hlt
-    have h₁ : 1 ≤ boundedRoutedBinCutoff χ b cap i route d ^ (4⁻¹ : ℝ) := by linarith
-    have := le_self_pow₀ h₁ (n := 4) (by norm_num)
-    rw [root_pow (hnonneg d)] at this
-    linarith
-  · rw [hH, hH]
-    refine (entry_root_dist (B := B) (by linarith) hw0 hw1 (fun _ => hr0 _) (fun _ => hr1 _) hlow
-      hw hroute _ _ (hhigh d) (hhigh d')).trans
-      (mul_le_mul_of_nonneg_left (hc d d') ?_)
-    have : 0 ≤ 1 + B := by linarith
-    positivity
+    · simp only [hwd, mul_zero, zero_mul]; exact ⟨le_rfl, by linarith⟩
+    · have h₁ : 1 / 2 < c d := not_le.1 fun h => hwd (hlow _ h)
+      have h₂ : c d ≤ B := not_lt.1 fun h => hwd (hhigh d h)
+      exact ⟨mul_nonneg (mul_nonneg (by linarith) (hw0 _)) (hr0 _),
+        (mul_le_of_le_one_right (mul_nonneg (by linarith) (hw0 _)) (hr1 _)).trans
+          ((mul_le_of_le_one_right (by linarith) (hw1 _)).trans h₂)⟩
+  refine ⟨fun d => (hmem d).1, hzero, fun d d' hd hd' => by rw [hH, hH, hsat d d' hd hd'],
+    fun d => rpow_quarter_le_one_add (hmem d).1 (hmem d).2, fun d d' => ?_⟩
+  rw [hH, hH]
+  have hB0 : 0 ≤ B := by linarith
+  refine (entry_root_dist (B := B) (by linarith) hw0 hw1 (fun _ => hr0 _) (fun _ => hr1 _) hlow
+    hw hroute _ _ (hhigh d) (hhigh d')).trans (mul_le_mul_of_nonneg_left (hc d d') (by positivity))
 
 /-- **The bins of a copy of a hierarchy matrix are entry functions with one constant.** The copy
 share at rate `f` is evaluated on bins of scale at most `Λ` times the rate, and the scales

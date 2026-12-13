@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
-public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.PlotkinCentroid
-public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.SpielmanConstants
+import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.SpielmanConstants
 import CslibFrontier.Foundations.Data.ZMod.Two
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.BigOperators
@@ -42,7 +41,7 @@ namespace Cslib.Circuits.Linear.MatroidGirthLB
 /-- Every vector over `ZMod 2` satisfies `v + v = 0`. -/
 theorem zmod2_vec_add_self {n : ℕ} (v : Fin n → ZMod 2) : v + v = 0 := by
   ext j
-  exact zmod2_add_self (v j)
+  exact CharTwo.add_self_eq_zero (v j)
 
 /-- An input wire `w < n` computes the `w`-th standard basis vector. -/
 theorem wireVec_input {n : ℕ} (C : XORCircuit n) (w : Fin (n + C.size)) (h : w.val < n) :
@@ -151,9 +150,12 @@ private lemma CircuitExtends.refl {n : ℕ} (C : XORCircuit n) : CircuitExtends 
 private lemma CircuitExtends.trans {n : ℕ} {C₁ C₂ C₃ : XORCircuit n}
     (h12 : CircuitExtends C₁ C₂) (h23 : CircuitExtends C₂ C₃) : CircuitExtends C₁ C₃ where
   size_le := le_trans h12.size_le h23.size_le
-  wireVec_eq w := (h23.wireVec_eq ⟨w.val, by have := h12.size_le; omega⟩).trans (h12.wireVec_eq w)
+  wireVec_eq w :=
+    (h23.wireVec_eq ⟨w.val, Nat.lt_of_lt_of_le w.isLt (Nat.add_le_add_left h12.size_le n)⟩).trans
+      (h12.wireVec_eq w)
   wireDepth_eq w :=
-    (h23.wireDepth_eq ⟨w.val, by have := h12.size_le; omega⟩).trans (h12.wireDepth_eq w)
+    (h23.wireDepth_eq ⟨w.val, Nat.lt_of_lt_of_le w.isLt (Nat.add_le_add_left h12.size_le n)⟩).trans
+      (h12.wireDepth_eq w)
 
 private lemma snocCircuit_extends {n : ℕ} (C : XORCircuit n) (g : XORGate n C.size) :
     CircuitExtends C (snocCircuit C g) := by
@@ -177,9 +179,13 @@ private lemma snocCircuit_extends {n : ℕ} (C : XORCircuit n) (g : XORGate n C.
         have hR : ((snocCircuit C g).gates ⟨k - n, by dsimp only [snocCircuit]; omega⟩).right.val =
             (C.gates ⟨k - n, hlt_s⟩).right.val := by rw [hgate]
         have hl : (C.gates ⟨k - n, hlt_s⟩).left.val < k := by
-          have := (C.gates ⟨k - n, hlt_s⟩).left.isLt; dsimp only at this; omega
+          have := (C.gates ⟨k - n, hlt_s⟩).left.isLt
+          dsimp only at this
+          omega
         have hr : (C.gates ⟨k - n, hlt_s⟩).right.val < k := by
-          have := (C.gates ⟨k - n, hlt_s⟩).right.isLt; dsimp only at this; omega
+          have := (C.gates ⟨k - n, hlt_s⟩).right.isLt
+          dsimp only at this
+          omega
         obtain ⟨hvl, hdl⟩ := ih _ hl (by omega)
         obtain ⟨hvr, hdr⟩ := ih _ hr (by omega)
         refine ⟨?_, ?_⟩
@@ -200,8 +206,12 @@ private lemma snocCircuit_new_spec {n : ℕ} (C : XORCircuit n) (g : XORGate n C
   let t : Fin (snocCircuit C g).size := ⟨C.size, by dsimp only [snocCircuit]; omega⟩
   have hgate : (snocCircuit C g).gates t = castGate rfl g := by
     simp only [snocCircuit, t, lt_self_iff_false, ↓reduceDIte]
-  have hL : ((snocCircuit C g).gates t).left.val = g.left.val := by rw [hgate]; rfl
-  have hR : ((snocCircuit C g).gates t).right.val = g.right.val := by rw [hgate]; rfl
+  have hL : ((snocCircuit C g).gates t).left.val = g.left.val := by
+    rw [hgate]
+    rfl
+  have hR : ((snocCircuit C g).gates t).right.val = g.right.val := by
+    rw [hgate]
+    rfl
   refine ⟨?_, ?_⟩
   · rw [wireVec_gate_at (snocCircuit C g) t]
     simp only [hL, hR]
@@ -363,7 +373,8 @@ private lemma exists_balancedTree {n : ℕ} (d : ℕ) :
     obtain ⟨C₃, r₃, hext₃, hsize₃, hvec₃, hdep₃, hCdep₃, hnil₃⟩ :=
       exists_addOpt C₂ (liftOpt hext₂ r₁) r₂
     have hdep_r₁ : optDepth C₂ (liftOpt hext₂ r₁) ≤ d₀ + d := by
-      rw [optDepth_liftOpt]; exact hdep₁
+      rw [optDepth_liftOpt]
+      exact hdep₁
     have hadd1 : (if (liftOpt hext₂ r₁).isSome ∧ r₂.isSome then 1 else 0) ≤ 1 := by
       split_ifs <;> omega
     refine ⟨C₃, r₃, (hext₁.trans hext₂).trans hext₃, ?_, ?_, by omega, by omega, ?_⟩
@@ -381,7 +392,7 @@ private lemma exists_balancedTree {n : ℕ} (d : ℕ) :
           push Not at hlt
           exact h2nil (List.drop_eq_nil_of_le (le_of_lt hlt))
         have h1eq : L₁.length = 2 ^ d := List.length_take_of_le hgt
-        have h1pos : 1 ≤ L₁.length := by rw [h1eq]; exact Nat.one_le_two_pow
+        have h1pos : 1 ≤ L₁.length := h1eq ▸ Nat.one_le_two_pow
         omega
     · have hmap2 : L₂'.map (optVec C₁) = L₂.map (optVec C) := by
         simp only [L₂', List.map_map]
@@ -438,7 +449,8 @@ theorem exists_ofSparseMatrix {m n : ℕ} (M : Matrix (Fin m) (Fin n) (ZMod 2)) 
     | zero =>
       intro _
       refine ⟨emptyCircuit n, fun i hi => by omega, by simp [emptyCircuit], ?_⟩
-      rw [emptyCircuit_depth]; exact Nat.zero_le _
+      rw [emptyCircuit_depth]
+      exact Nat.zero_le _
     | succ k ih =>
       intro hk
       obtain ⟨C, hcomp, hsize, hdep⟩ := ih (by omega)
@@ -446,13 +458,14 @@ theorem exists_ofSparseMatrix {m n : ℕ} (M : Matrix (Fin m) (Fin n) (ZMod 2)) 
       let S : Finset (Fin n) := Finset.univ.filter (fun j : Fin n => M i₀ j ≠ 0)
       have hScard : S.card = hammingWeight (M i₀) := by
         unfold hammingWeight
-        congr 1; ext j
+        congr 1
+        ext j
         simp only [S, Finset.mem_filter, Finset.mem_univ, true_and]
       let L : List (Option (Fin (n + C.size))) :=
         S.toList.map (fun j => some ⟨j.val, by omega⟩)
       have hLlen : L.length = hammingWeight (M i₀) := by
         simp only [L, List.length_map, Finset.length_toList, hScard]
-      have hLle : L.length ≤ 2 ^ d := by rw [hLlen]; exact hrow i₀
+      have hLle : L.length ≤ 2 ^ d := hLlen ▸ hrow i₀
       have hLdep : ∀ x ∈ L, optDepth C x ≤ 0 := by
         intro x hx
         rcases List.mem_map.mp hx with ⟨j, _, rfl⟩
@@ -464,7 +477,9 @@ theorem exists_ofSparseMatrix {m n : ℕ} (M : Matrix (Fin m) (Fin n) (ZMod 2)) 
         by_cases hlt : i.val < k
         · rcases hcomp i hlt with h0 | ⟨w, hw⟩
           · exact Or.inl h0
-          · exact Or.inr ⟨⟨w.val, by have := hext.size_le; omega⟩, (hext.wireVec_eq w).trans hw⟩
+          · exact Or.inr
+              ⟨⟨w.val, Nat.lt_of_lt_of_le w.isLt (Nat.add_le_add_left hext.size_le n)⟩,
+                (hext.wireVec_eq w).trans hw⟩
         · have hi_eq : i = i₀ := Fin.ext (by dsimp only [i₀]; omega)
           rw [hi_eq]
           have hopt : optVec C' res = M i₀ := by
@@ -493,7 +508,8 @@ theorem exists_ofSparseMatrix {m n : ℕ} (M : Matrix (Fin m) (Fin n) (ZMod 2)) 
   obtain ⟨C, hcomp, hsize, hdep⟩ := hrec m (le_refl m)
   refine ⟨C, fun i => hcomp i i.isLt, ?_, hdep⟩
   have hfilt : Finset.univ.filter (fun i : Fin m => i.val < m) = Finset.univ := by
-    ext i; simp only [Finset.mem_filter, Finset.mem_univ, true_and, i.isLt]
+    ext i
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, i.isLt]
   rwa [hfilt] at hsize
 
 /-- Sparse-matrix compilation with total gate count bounded by `matrixNNZ M`. -/
@@ -512,7 +528,7 @@ theorem exists_zeroGateCircuit {m n : ℕ} (M : Matrix (Fin m) (Fin n) (ZMod 2))
     ∃ C : XORCircuit n, C.Computes M ∧ C.size = 0 ∧ C.depth = 0 := by
   obtain ⟨C, hcomp, hsize, hdep⟩ := exists_ofSparseMatrix M 0 (by simpa only [pow_zero] using hrow)
   have hzero : ∑ i : Fin m, (hammingWeight (M i) - 1) = 0 :=
-    Finset.sum_eq_zero fun i _ => by have := hrow i; omega
+    Finset.sum_eq_zero fun i _ => Nat.sub_eq_zero_of_le (hrow i)
   exact ⟨C, hcomp, by omega, by omega⟩
 
 /-- If every row of `M₂` is zero, a standard basis vector, or a row of `M₁`, then any circuit
@@ -527,7 +543,8 @@ theorem computes_of_rows_in {m₁ m₂ n : ℕ} {C : XORCircuit n}
   rcases hrows i with h0 | ⟨j, hj⟩ | ⟨i₀, hi₀⟩
   · exact Or.inl h0
   · exact Or.inr ⟨⟨j.val, by omega⟩, by rw [wireVec_input _ _ j.isLt, hj]⟩
-  · rw [hi₀]; exact h₁ i₀
+  · rw [hi₀]
+    exact h₁ i₀
 
 private lemma matrix_mul_row_eq_transpose_mulVec {m k n : ℕ}
     (M₂ : Matrix (Fin m) (Fin k) (ZMod 2)) (M₁ : Matrix (Fin k) (Fin n) (ZMod 2)) (i : Fin m) :
@@ -611,12 +628,19 @@ theorem exists_wireFoldingCompose {m k n : ℕ}
   intro i
   rw [matrix_mul_row_eq_transpose_mulVec]
   rcases h₂ i with h0 | ⟨w, hw⟩
-  · left; rw [h0, Matrix.mulVec_zero]
+  · left
+    rw [h0, Matrix.mulVec_zero]
   · have hopt := (hinv w).1
     rw [hw] at hopt
     cases h : env w with
-    | none => left; rw [h] at hopt; exact hopt.symm
-    | some w' => right; rw [h] at hopt; exact ⟨w', hopt⟩
+    | none =>
+      left
+      rw [h] at hopt
+      exact hopt.symm
+    | some w' =>
+      right
+      rw [h] at hopt
+      exact ⟨w', hopt⟩
 
 end Cslib.Circuits.Linear.MatroidGirthLB
 

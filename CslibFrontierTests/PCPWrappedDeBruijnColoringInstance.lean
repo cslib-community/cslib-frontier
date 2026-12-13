@@ -335,37 +335,94 @@ private theorem compiled_affine_verifier_constant_predicate (accept : Bool) :
         (1 : ℝ≥0∞) / (380 * 32 ^ 10) ≤
           (ProbComp.eval (verifier.run (fun x => pure (reply x)))) false) := by
   intro verifier Reply
-  let clockTail := wrappedDeBruijnClockTail 3
   let alphabet := [[true]]
-  obtain ⟨hlen, _, g, hg, hfull, horder, _, _⟩ := wrappedDeBruijnClockTail_spec 3
-  let input := wrappedDeBruijnCompiledAffineInput clockTail 0 (orderOf g) alphabet
-    (fun _ _ _ => accept) 8 9
-  have hprepare : threeLayerRequestInput accept = input := by
-    simp only [threeLayerRequestInput, input, clockTail, alphabet, horder]
+  let input := threeLayerRequestInput accept
   have hinj : Function.Injective (fun j : Fin alphabet.length =>
       BinaryField.fieldOfBits (BinaryField.modulusBasis input.modulusTail) (alphabet.getD j [])) :=
     fun a b _ => @Subsingleton.elim (Fin 1) _ a b
-  have h := wrappedDeBruijnCompiledAffineVerifier_correct threeLayerRequestInput (fun _ => 1)
-    accept g hg hfull (k := 0) alphabet (fun _ _ _ => accept) hprepare rfl hinj
+  obtain ⟨hcomplete, hreject⟩ := wrappedDeBruijnCompiledAffineVerifier_selectedClock_correct
+    (fun _ : Bool => 3) (fun _ => 0) (fun _ => alphabet) (fun b _ _ _ => b) accept 8 9 hinj
   refine ⟨?_, ?_, ?_⟩
-  · rw [← horder, hfull, hlen]
+  · obtain ⟨hlen, _, _, _, hfull, horder, _, _⟩ := wrappedDeBruijnClockTail_spec 3
+    rw [← horder, hfull, hlen]
     decide
   · intro haccept
-    exact h.1 ⟨fun _ => 0, fun _ => haccept⟩
-  · intro hreject reply
-    have hbound := wrappedDeBruijnCompiledAffineInput_rejectionBound_le clockTail 0 (orderOf g)
-      alphabet (fun _ _ _ => accept) 8 9
-    dsimp only at hbound
-    have hlog : Nat.log 2 (100 * (18 * alphabet.length + 1) *
-        (2 ^ (clockTail.length + 0 + 2) - 1)) + 2 = 16 := by
-      dsimp only [clockTail, alphabet]
-      rw [hlen]
-      decide
+    exact hcomplete ⟨fun _ => 0, fun _ => haccept⟩
+  · intro hfalse reply
+    have hbound := hreject (by
+      rintro ⟨color, hcolor⟩
+      have haccept : accept = true := hcolor (fun _ => 0, 0)
+      rw [hfalse] at haccept
+      contradiction) reply
+    let threshold := 100 * (18 * alphabet.length + 1) * (2 ^ (Nat.clog 2 3 + 0 + 2) - 1)
+    change (1 : ℝ≥0∞) / (380 * (2 * ((Nat.log 2 threshold + 2 : ℕ) : ℝ≥0∞)) ^ 10) ≤ _ at hbound
+    have hlog : Nat.log 2 threshold + 2 = 16 := by decide
     rw [hlog, show (2 : ℝ≥0∞) * (16 : ℕ) = 32 by norm_num] at hbound
-    refine hbound.trans (h.2 ?_ reply)
-    rintro ⟨color, hcolor⟩
-    have haccept : accept = true := (hcolor (fun _ => 0, 0))
-    rw [hreject] at haccept
-    contradiction
+    exact hbound
+
+/-- External `module` runtime checks (without `import all`) for the exposed wrapped de Bruijn
+clock/target/shift words, the `p = polyOfCode (wrappedDeBruijnClockCode layers)` link in
+`wrappedDeBruijnClockTail_spec`, `polyOfCode_wrappedDeBruijnTargetCode`, and the coefficient and
+coordinate lemmas for `wrappedDeBruijnPolynomial` and `wrappedDeBruijnShiftIndex`. -/
+example :
+    wrappedDeBruijnClockOrder 3 = 3 ∧
+    wrappedDeBruijnVertexWord [true, true] 3 [false, true] = [true, true, false, true] ∧
+    wrappedDeBruijnLayerIndex? [true, true] 3 [true, true, false, true] = some 3 ∧
+    wrappedDeBruijnShiftWord [true, true] 2 [false, true, false, false] =
+      [true, true, true, false, false, false] ∧
+    wrappedDeBruijnCorrectionBits 2 3 2 [false, true, true, false] true =
+      [false, true, true, false] ∧
+    wrappedDeBruijnNeighborWord [true, true] 3 2 [false, true, true, false] true =
+      [true, true, true, true] := by
+  decide
+
+open Cslib.BinaryField Polynomial in
+/-- Boundary, coefficient, and coordinate checks on `wrappedDeBruijnTargetCode`,
+`wrappedDeBruijnVerifierFieldCode`, `wrappedDeBruijnVerifierModulusTail`,
+`wrappedDeBruijnPolynomial`, and `wrappedDeBruijnShiftIndex`, together with
+`wrappedDeBruijnClockTail_spec`'s polynomial equality and `polyOfCode_wrappedDeBruijnTargetCode`. -/
+example :
+    wrappedDeBruijnTargetCode 0 = 0 ∧
+    (∀ queries degree points : ℕ, points ≤ 1 →
+      wrappedDeBruijnVerifierFieldCode queries degree points = 0 ∧
+      wrappedDeBruijnVerifierModulusTail queries degree points = []) ∧
+    (wrappedDeBruijnVerifierFieldCode 1 1 2 =
+      wrappedDeBruijnTargetCode (100 * (1 * 1 + 1) * (2 - 1))) ∧
+    (wrappedDeBruijnVerifierModulusTail 1 1 2 =
+      (wrappedDeBruijnVerifierFieldCode 1 1 2).bits.dropLast) ∧
+    (wrappedDeBruijnClockTail 3 = (wrappedDeBruijnClockCode 3).bits.dropLast) ∧
+    let tail := wrappedDeBruijnClockTail 3
+    let p := polyOfBits (tail ++ [true])
+    p = polyOfCode (wrappedDeBruijnClockCode 3) ∧
+    polyOfCode (wrappedDeBruijnTargetCode 4) = leastIrreducible (Nat.log 2 4 + 1) ∧
+    ∃ _ : Fact (Irreducible p), ∃ g : (AdjoinRoot p)ˣ,
+      (g : AdjoinRoot p) = AdjoinRoot.root p ∧
+      let w : Fin 2 → ZMod 2 := ![1, 0]
+      (wrappedDeBruijnPolynomial g (w, 0)).coeff (p.natDegree + 0) = 1 ∧
+      (wrappedDeBruijnPolynomial g (w, 0)).coeff (p.natDegree + 1) = 0 ∧
+      (wrappedDeBruijnPolynomial g (w, 0)).coeff 0 = (layerPolynomial g 0).coeff 0 ∧
+      (wrappedDeBruijnPolynomial g (w, 0)).coeff (p.natDegree + 2) = 0 ∧
+      wrappedDeBruijnShiftIndex g w 0 1 0 = 1 ∧
+      wrappedDeBruijnShiftIndex g w 0 1 1 =
+        (wrappedDeBruijnPolynomial g (w, 0)).coeff (p.natDegree - 1) ∧
+      wrappedDeBruijnShiftIndex g w 0 1 2 = 1 ∧
+      wrappedDeBruijnShiftIndex g w 0 1 3 = 0 := by
+  refine ⟨wrappedDeBruijnTargetCode_zero, fun _ _ _ hp =>
+    ⟨wrappedDeBruijnVerifierFieldCode_of_le_one hp,
+      wrappedDeBruijnVerifierModulusTail_of_le_one hp⟩, rfl, rfl, rfl, ?_⟩
+  intro tail p
+  obtain ⟨_, hirr, g, hg, _, _, _, _, hpoly⟩ := wrappedDeBruijnClockTail_spec 3
+  let _ : Fact (Irreducible p) := ⟨hirr⟩
+  refine ⟨hpoly, polyOfCode_wrappedDeBruijnTargetCode (by decide), inferInstance, g, hg, ?_⟩
+  intro w
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simpa [w] using coeff_wrappedDeBruijnPolynomial_payload g w 0 0
+  · simpa [w] using coeff_wrappedDeBruijnPolynomial_payload g w 0 1
+  · exact coeff_wrappedDeBruijnPolynomial_layer g w 0 hirr.natDegree_pos
+  · exact coeff_wrappedDeBruijnPolynomial_of_ge g w 0 (le_refl _)
+  · simp [wrappedDeBruijnShiftIndex_zero]
+  · exact wrappedDeBruijnShiftIndex_one g w 0 1
+  · simp [wrappedDeBruijnShiftIndex_two, w]
+  · simp [wrappedDeBruijnShiftIndex_three, w]
 
 end CslibFrontierTests.PCPWrappedDeBruijnColoringInstance

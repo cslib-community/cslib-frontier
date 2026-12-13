@@ -26,8 +26,8 @@ This module formalizes `k`-ary term absorption (`IsAbsorbingInBy`, `IsAbsorbingB
 binary and ternary absorption-freeness (`IsBinAbsFree`, `IsAbsFree23`), relational powers and
 linkedness (`relPow`, `IsSubdirect`, `IsLinked`, built on Mathlib's `SetRel.comp`, `SetRel.inv`,
 and `SetRel.id`), linkedness congruences (`linkedCongL`, `linkedCongR`), and the Barto–Kozik
-Absorption Theorem for finite idempotent algebras carrying totally symmetric operations of every
-positive arity (`SymAlg`) [Barto and Kozik][BartoKozik2012].
+Absorption Theorem for finite idempotent algebras carrying symmetric (permutation-invariant)
+operations of every positive arity (`SymAlg`) [Barto and Kozik][BartoKozik2012].
 
 For arbitrary Taylor varieties, a proper linked subdirect subuniverse yields an absorbing
 subuniverse of some positive arity [Barto and Kozik][BartoKozik2012]. In the variety of `SymAlg`s

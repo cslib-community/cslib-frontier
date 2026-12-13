@@ -8,6 +8,7 @@ module
 
 import CslibFrontier.Computability.Communication.Amplification
 import CslibFrontier.Computability.Communication.Disjointness
+import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Probability.PMF
 
 /-!

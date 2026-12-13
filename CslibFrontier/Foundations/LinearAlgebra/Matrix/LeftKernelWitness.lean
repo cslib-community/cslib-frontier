@@ -75,13 +75,13 @@ theorem check_eq_true_iff [Semiring K] [DecidableEq K] {M : Matrix (Fin w) (Fin 
   simp [check, List.sum_ofFn, funext_iff, vecMul, dotProduct]
 
 /-- **One observed value is a function of the others**: for `v ≠ 0` with `v ᵥ* M = 0`, there is
-a position `i₀` such that for every seed `s` the value at `i₀` is the fixed linear combination
-`-(v i₀)⁻¹ ∑_{i ≠ i₀} vᵢ (M *ᵥ s)ᵢ` of the other observed values. -/
+a position `i₀` with `v i₀ ≠ 0` such that for every seed `s` the value at `i₀` is the fixed linear
+combination `-(v i₀)⁻¹ ∑_{i ≠ i₀} vᵢ (M *ᵥ s)ᵢ` of the other observed values. -/
 theorem exists_eq_neg_inv_mul_sum [Field K] {M : Matrix (Fin w) (Fin n) K} {v : Fin w → K}
-    (hv : v ≠ 0) (hvM : v ᵥ* M = 0) : ∃ i₀, ∀ s : Fin n → K,
+    (hv : v ≠ 0) (hvM : v ᵥ* M = 0) : ∃ i₀, v i₀ ≠ 0 ∧ ∀ s : Fin n → K,
     (M *ᵥ s) i₀ = -(v i₀)⁻¹ * ∑ i ∈ Finset.univ.erase i₀, v i * (M *ᵥ s) i := by
   obtain ⟨i₀, hi₀⟩ := Function.ne_iff.1 hv
-  refine ⟨i₀, fun s => ?_⟩
+  refine ⟨i₀, hi₀, fun s => ?_⟩
   have e : v ⬝ᵥ (M *ᵥ s) = 0 := by rw [dotProduct_mulVec, hvM, zero_dotProduct]
   rw [dotProduct, ← Finset.add_sum_erase _ _ (Finset.mem_univ i₀)] at e
   rw [eq_comm, neg_mul, neg_eq_iff_eq_neg, inv_mul_eq_iff_eq_mul₀ hi₀]
