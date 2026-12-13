@@ -17,8 +17,6 @@ import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -581,6 +579,48 @@ theorem isOraclePPT_watersZeroForger (P : DecodablePairingGroupFamily)
     (hDesc.comp (ComputableInPolyTime.fst encUnary encBits))
   realize_ppt [watersZeroForger]
 
+private theorem watersZeroForger_tail_zero (P : DecodablePairingGroupFamily)
+    (hSym : P.G₁ = P.G₀.self) (description : ℕ → P.G₀.Desc) (n : ℕ) :
+    ((ProbComp.eval (P.G₀.sampleExp n (description n))).bind fun b =>
+      (ProbComp.eval (P.G₀.sampleExp n (description n))).bind fun α' =>
+        (PMF.iid (ProbComp.eval (P.G₀.sampleExp n (description n))) n).bind fun αs =>
+          let pk := (watersKeyPairOfExps P n (description n) 0 b α' (List.ofFn αs)).1
+          PMF.pure (watersVerify P description pk (List.replicate n false)
+            (encWatersSig ⟨P.G₀.encode (description n) 0,
+              P.G₀.encode (description n) 0⟩))) = PMF.pure true := by
+  let d := description n
+  let p := P.G₀.order d
+  let g := P.G₀.generator d
+  let gZero := P.G₀.encode d 0
+  refine (PMF.bind_congr_on_support _ _ _ fun b _ => ?_).trans (PMF.bind_const _ _)
+  refine (PMF.bind_congr_on_support _ _ _ fun α' _ => ?_).trans (PMF.bind_const _ _)
+  refine (PMF.bind_congr_on_support _ _ _ fun αs _ => ?_).trans (PMF.bind_const _ _)
+  have hus : ((List.ofFn αs).map fun αi => P.G₀.smul (d, αi, P.G₀.encode d g)) =
+      ((List.ofFn αs).map fun αi : ℕ => (αi : ZMod p) • g).map (P.G₀.encode d) := by
+    rw [List.map_map]
+    exact List.map_congr_left fun αi _ => P.G₀.smul_encode d αi g
+  have hpk :
+      (watersKeyPairOfExps P n d 0 b α' (List.ofFn αs)).1 =
+        encWatersPK ⟨n, P.G₀.encode d ((0 : ZMod p) • g),
+          P.G₀.encode d ((b : ZMod p) • g), P.G₀.encode d ((α' : ZMod p) • g),
+          ((List.ofFn αs).map fun αi : ℕ => (αi : ZMod p) • g).map (P.G₀.encode d)⟩ := by
+    dsimp only [watersKeyPairOfExps]
+    rw [P.G₀.smul_encode, P.G₀.smul_encode, P.G₀.smul_encode, hus]
+    simp only [Nat.cast_zero, g]
+  change PMF.pure (watersVerify P description
+    (watersKeyPairOfExps P n d 0 b α' (List.ofFn αs)).1
+    (List.replicate n false) (encWatersSig ⟨gZero, gZero⟩)) = PMF.pure true
+  rw [hpk]
+  refine congrArg PMF.pure ((watersVerify_eq_true_iff P hSym description n
+    ((0 : ZMod p) • g) ((b : ZMod p) • g) ((α' : ZMod p) • g)
+    ((List.ofFn αs).map fun αi : ℕ => (αi : ZMod p) • g)
+    (List.replicate n false) (encWatersSig ⟨gZero, gZero⟩)).mpr ?_)
+  obtain ⟨sg₀, hsg₀⟩ := P.G₀.smul_generator_surjective d
+    (watersHashElem P d ((α' : ZMod p) • g)
+      ((List.ofFn αs).map fun αi : ℕ => (αi : ZMod p) • g) (List.replicate n false))
+  refine ⟨by simp, 0, 0, rfl, 0, b, sg₀, rfl, rfl, hsg₀.symm, 0, 0,
+    by simp, by simp, by ring⟩
+
 /-- **`0`-query lower bound on `watersSignatureScheme`:** `watersZeroForger` wins
 `watersSignatureScheme.eufCmaGame` whenever the sampled secret exponent `a` vanishes modulo
 `P.G₀.order (description n)`, achieving probability at least
@@ -594,15 +634,13 @@ theorem inv_order_sub_le_succProbability_watersZeroForger (P : DecodablePairingG
           (watersZeroForger P description) n)) := by
   let d := description n
   let p := P.G₀.order d
-  let g := P.G₀.generator d
-  let gZero := P.G₀.encode d 0
   let tail (a : ZMod p) : Game :=
     (ProbComp.eval (P.G₀.sampleExp n d)).bind fun b =>
       (ProbComp.eval (P.G₀.sampleExp n d)).bind fun α' =>
         (PMF.iid (ProbComp.eval (P.G₀.sampleExp n d)) n).bind fun αs =>
           let pk := (watersKeyPairOfExps P n d a.val b α' (List.ofFn αs)).1
           PMF.pure (watersVerify P description pk (List.replicate n false)
-            (encWatersSig ⟨gZero, gZero⟩))
+            (encWatersSig ⟨P.G₀.encode d 0, P.G₀.encode d 0⟩))
   have hgame :
       ProbComp.eval ((watersSignatureScheme P hSym description hDesc).eufCmaGame
           (watersZeroForger P description) n) =
@@ -613,15 +651,13 @@ theorem inv_order_sub_le_succProbability_watersZeroForger (P : DecodablePairingG
       ProbComp.eval_replicate_iid, List.contains_nil, List.length_replicate, beq_self_eq_true,
       Bool.not_false, Bool.true_and, pmf_norm]
     refine PMF.bind_congr_on_support _ _ _ fun a ha => ?_
-    have haLt : a < p := P.G₀.lt_order_of_mem_support_sampleExp ha
     have haVal : ((a : ZMod p)).val = a := by
-      rw [ZMod.val_natCast, Nat.mod_eq_of_lt haLt]
-    simp only [tail, haVal, gZero, d]
+      rw [ZMod.val_natCast, Nat.mod_eq_of_lt (P.G₀.lt_order_of_mem_support_sampleExp ha)]
+    simp only [tail, haVal, d]
   have hpPos : 0 < p := P.G₀.prime_order d |>.pos
   have hunif :
       (p : ℝ≥0)⁻¹ ≤
-        Game.succProbability
-          ((PMF.uniformOfFintype (ZMod p)).bind fun a => tail a) := by
+        Game.succProbability ((PMF.uniformOfFintype (ZMod p)).bind fun a => tail a) := by
     refine Game.le_succProbability_iff_le_apply_true.mpr ?_
     rw [PMF.bind_apply, ENNReal.coe_inv (Nat.cast_ne_zero.mpr hpPos.ne'), ENNReal.coe_natCast]
     have h0 :
@@ -629,41 +665,13 @@ theorem inv_order_sub_le_succProbability_watersZeroForger (P : DecodablePairingG
           ∑' a : ZMod p, PMF.uniformOfFintype (ZMod p) a * tail a true :=
       le_tsum (f := fun a : ZMod p => PMF.uniformOfFintype (ZMod p) a * tail a true) 0
     refine le_trans ?_ h0
-    have htail0 : tail 0 true = 1 := by
-      have ht : tail 0 = PMF.pure true := by
-        dsimp only [tail]
-        refine (PMF.bind_congr_on_support _ _ _ fun b _ => ?_).trans (PMF.bind_const _ _)
-        refine (PMF.bind_congr_on_support _ _ _ fun α' _ => ?_).trans (PMF.bind_const _ _)
-        refine (PMF.bind_congr_on_support _ _ _ fun αs _ => ?_).trans (PMF.bind_const _ _)
-        have hus : ((List.ofFn αs).map fun αi => P.G₀.smul (d, αi, P.G₀.encode d g)) =
-            ((List.ofFn αs).map fun αi : ℕ => (αi : ZMod p) • g).map (P.G₀.encode d) := by
-          rw [List.map_map]
-          exact List.map_congr_left fun αi _ => P.G₀.smul_encode d αi g
-        have hpk :
-            (watersKeyPairOfExps P n d (0 : ZMod p).val b α' (List.ofFn αs)).1 =
-              encWatersPK ⟨n, P.G₀.encode d ((0 : ZMod p) • g),
-                P.G₀.encode d ((b : ZMod p) • g), P.G₀.encode d ((α' : ZMod p) • g),
-                ((List.ofFn αs).map fun αi : ℕ => (αi : ZMod p) • g).map (P.G₀.encode d)⟩ := by
-          dsimp only [watersKeyPairOfExps]
-          rw [ZMod.val_zero, P.G₀.smul_encode, P.G₀.smul_encode, P.G₀.smul_encode, hus]
-          simp only [Nat.cast_zero, g]
-        rw [hpk]
-        refine congrArg PMF.pure ((watersVerify_eq_true_iff P hSym description n
-          ((0 : ZMod p) • g) ((b : ZMod p) • g) ((α' : ZMod p) • g)
-          ((List.ofFn αs).map fun αi : ℕ => (αi : ZMod p) • g)
-          (List.replicate n false) (encWatersSig ⟨gZero, gZero⟩)).mpr ?_)
-        obtain ⟨sg₀, hsg₀⟩ := P.G₀.smul_generator_surjective d
-          (watersHashElem P d ((α' : ZMod p) • g)
-            ((List.ofFn αs).map fun αi : ℕ => (αi : ZMod p) • g) (List.replicate n false))
-        refine ⟨by simp, 0, 0, rfl, 0, b, sg₀, rfl, rfl, hsg₀.symm, 0, 0,
-          by simp, by simp, by ring⟩
-      simp [ht]
+    have htail0 : tail 0 = PMF.pure true := by
+      simpa only [tail, ZMod.val_zero] using watersZeroForger_tail_zero P hSym description n
     simp [htail0, PMF.uniformOfFintype_apply, ZMod.card]
   have hadv := P.G₀.advantage_bind_sampleExp_le n d tail
   rw [← hgame, Game.advantage_comm] at hadv
-  have hle := Game.succProbability_le_add_of_advantage_le hadv
   rw [tsub_le_iff_right]
-  exact hunif.trans hle
+  exact hunif.trans (Game.succProbability_le_add_of_advantage_le hadv)
 
 /-- **Concrete `WithinWatersSigControl` refutation:** whenever `P.G₀.order (description n) ≤ M`,
 `watersZeroForger` refutes every `Game.SuccWithin` bound strictly below

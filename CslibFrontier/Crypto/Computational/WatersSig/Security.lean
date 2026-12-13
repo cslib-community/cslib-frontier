@@ -614,9 +614,7 @@ public noncomputable def watersCDHWordAdversary (P : DecodablePairingGroupFamily
     (cCoins degCoins cEnc kEnc : ℕ) :
     ℕ → P.G₀.Desc × List Bool × List Bool → ProbComp (List Bool) :=
   fun n input => do
-    let d := input.1
-    let uWord := input.2.1
-    let vWord := input.2.2
+    let (d, uWord, vWord) := input
     let Q := watersQueryBudget cCoins degCoins cEnc kEnc n (P.G₀.encDesc (description n)).length
     let m := dyadicSize (2 * Q)
     let k ← ProbComp.sampleDyadicIndex n
