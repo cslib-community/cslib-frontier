@@ -82,17 +82,23 @@ example :
       fun u => if u = v then some (fun a b => a && !b) else none
     let asymSwap : WrappedDeBruijnVertex 0 1 → Option (Bool → Bool → Bool) :=
       fun u => if u = v then some (fun a b => b && !a) else none
-    (wrappedDeBruijnWireGateInstance 0 1 wire0 orGate).Valid color v ∧
-      ¬ (wrappedDeBruijnWireGateInstance 0 1 wire0 andGate).Valid color v ∧
-      ¬ (wrappedDeBruijnWireGateInstance 0 1 wire1 orGate).Valid color v ∧
+    (wrappedDeBruijnCNFOfClauses (wrappedDeBruijnWireGateClauses [v] wire0 orGate)).eval color =
+        true ∧
+      ¬ (wrappedDeBruijnCNFOfClauses
+        (wrappedDeBruijnWireGateClauses [v] wire0 andGate)).eval color = true ∧
+      ¬ (wrappedDeBruijnCNFOfClauses
+        (wrappedDeBruijnWireGateClauses [v] wire1 orGate)).eval color = true ∧
       (wrappedDeBruijnWireGateInstance 0 1 wire0 noGate).Valid color v ∧
       (wrappedDeBruijnWireGateInstance 0 1 noWire asym).Valid color v ∧
       ¬ (wrappedDeBruijnWireGateInstance 0 1 noWire asymSwap).Valid color v := by
   intro v color orGate andGate wire0 wire1 noGate noWire asym asymSwap
+  simp only [eval_wrappedDeBruijnWireGateClauses_iff]
   have hsucc0 : wrappedDeBruijnSuccessor 0 v = (![0], 1) := by decide
   have hsucc1 : wrappedDeBruijnSuccessor 1 v = (![1], 1) := by decide
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · unfold WrappedDeBruijnColoringInstance.Valid wrappedDeBruijnWireGateInstance
+  · intro u hu
+    obtain rfl := List.mem_singleton.mp hu
+    unfold WrappedDeBruijnColoringInstance.Valid wrappedDeBruijnWireGateInstance
     refine ⟨?_, ?_⟩
     · intro d hd
       simp only [wire0, v, ↓reduceIte, Option.some.injEq] at hd
@@ -105,13 +111,15 @@ example :
       rw [hsucc0, hsucc1]
       decide
   · intro h
-    unfold WrappedDeBruijnColoringInstance.Valid wrappedDeBruijnWireGateInstance at h
-    have hf := h.2 (fun a b => a && b) (by simp only [andGate, v, ↓reduceIte])
+    have hv := h v (List.mem_singleton_self _)
+    unfold WrappedDeBruijnColoringInstance.Valid wrappedDeBruijnWireGateInstance at hv
+    have hf := hv.2 (fun a b => a && b) (by simp only [andGate, v, ↓reduceIte])
     rw [hsucc0, hsucc1] at hf
     exact absurd hf (by decide)
   · intro h
-    unfold WrappedDeBruijnColoringInstance.Valid wrappedDeBruijnWireGateInstance at h
-    have hwire := (valid_wrappedDeBruijnWireInstance_iff.mp h.1) 1
+    have hv := h v (List.mem_singleton_self _)
+    unfold WrappedDeBruijnColoringInstance.Valid wrappedDeBruijnWireGateInstance at hv
+    have hwire := (valid_wrappedDeBruijnWireInstance_iff.mp hv.1) 1
       (by simp only [wire1, v, ↓reduceIte])
     rw [hsucc1] at hwire
     exact absurd hwire (by decide)

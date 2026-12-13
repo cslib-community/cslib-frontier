@@ -7,29 +7,18 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
--- `import all`: the kernel evaluates `certify` and its private helpers (`order`, `step`,
--- `bound`, `Pref`, …), whose bodies are not exposed.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.IntervalScheduling
-import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackDP
--- `import all`: the kernel evaluates `propagate` and its private helpers (`Inst.run`,
--- `Inst.emit`, `Inst.backAll`, `Inst.remAll`, …), whose bodies are not exposed.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackPropagator
--- `import all`: the kernel evaluates `Inst.propagate` and its private helpers (`Inst.emit`,
--- `Inst.forward`, `Inst.backAll`, `Inst.remAll`, …), whose bodies are not exposed.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackTrick
+public import CslibFrontier.Logics.Propositional.PseudoBoolean.IntervalScheduling
+public import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackPropagator
+public import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackTrick
+public import CslibFrontier.Logics.Propositional.PseudoBoolean.LongestPath
 import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackTrickProof
--- `import all`: the kernel evaluates `certify` and its private helpers (`visit`, `live`,
--- `dead`, `longest`, `Ctx`, `Run`, …), whose bodies are not exposed.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.LongestPath
 import Mathlib.Data.Fin.VecNotation
 
 /-! # Kernel-decided VeriPB dynamic programming and knapsack propagator clients -/
 
-set_option linter.privateModule false
-
 /-! ## Logics/Propositional/VeriPBIntervalSchedulingDecide.lean -/
 
-section
+public section
 namespace CslibFrontierTests.Logics.Propositional.VeriPBIntervalSchedulingDecide
 
 open Cslib.Logic.PL.VeriPB Cslib.Logic.PL.VeriPB.Graph
@@ -69,7 +58,7 @@ end
 
 /-! ## Logics/Propositional/VeriPBLongestPathDecide.lean -/
 
-section
+public section
 namespace CslibFrontierTests.Logics.Propositional.VeriPBLongestPathDecide
 
 open Cslib.Logic.PL.VeriPB Cslib.Logic.PL.VeriPB.LongestPath
@@ -115,7 +104,7 @@ end
 
 /-! ## Logics/Propositional/VeriPBKnapsackPropagatorDecide.lean -/
 
-section
+public section
 namespace CslibFrontierTests.Logics.Propositional.VeriPBKnapsackPropagatorDecide
 
 open Cslib.Logic.PL Cslib.Logic.PL.VeriPB Cslib.Logic.PL.VeriPB.Knapsack
@@ -165,7 +154,7 @@ end
 
 /-! ## Logics/Propositional/VeriPBKnapsackTrickDecide.lean -/
 
-section
+public section
 namespace CslibFrontierTests.Logics.Propositional.VeriPBKnapsackTrickDecide
 
 open Cslib.Logic.PL Cslib.Logic.PL.VeriPB Cslib.Logic.PL.VeriPB.Knapsack.Trick

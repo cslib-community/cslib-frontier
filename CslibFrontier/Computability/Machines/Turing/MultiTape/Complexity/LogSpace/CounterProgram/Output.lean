@@ -446,12 +446,10 @@ theorem computableInLogSpace_of_reachesOut (P : CounterProgram) {α β : Type}
   choose s out fin hs using h
   choose t ht hpre hout using fun a => (hs a).1
   have hrun (a : α) (u : ℕ) : P.run (enc a) u = (P.step (enc a))^[u] P.init := rfl
-  refine P.computableInLogSpace t (fun a => ?_) (fun a u hu => ?_) (fun a => ?_)
+  refine P.computableInLogSpace t (fun a => ?_) (fun a => ?_)
     ⟨d, fun a u hu => ?_⟩
   · rw [hrun, ht, halted, (hs a).2.1]
     rfl
-  · rw [hrun]
-    exact (hpre a u hu).1
   · rw [(hs a).2.2.1,
       P.toQueryMachine.output_eq_of_not_halted _ (fun i hi => (hpre a i hi).1), hout a]
     change _ = _ ++ P.finish ((P.step (enc a))^[t a] P.init)

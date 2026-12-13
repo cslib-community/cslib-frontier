@@ -46,6 +46,8 @@ method and Håstad's switching lemma.
 * `Cslib.BitString.PartialAssignment.card_extensions`,
   `Cslib.BitString.PartialAssignment.card_withFree`,
   `Cslib.BitString.PartialAssignment.card_filter_extensions_free_subset`,
+  `Cslib.BitString.PartialAssignment.card_filter_extensions_subset_free`,
+  `Cslib.BitString.PartialAssignment.card_filter_extensions_mem_free`,
   `Cslib.BitString.PartialAssignment.card_extensions_le_two_mul_card_filter_forall_nonempty`:
   counting partial assignments by their free coordinates and union-bounding block survival.
 * `Cslib.BitString.PartialAssignment.two_pow_mul_le_card_extensions`: the counting bound of the
@@ -176,6 +178,51 @@ theorem card_filter_extensions_not_nonempty_inter (ρ₀ : PartialAssignment ι)
       simp [not_nonempty_iff_eq_empty, ← disjoint_iff_inter_eq_empty, subset_sdiff,
         (mem_extensions.1 hρ).1.free_subset]
   rw [heq, card_filter_extensions_free_subset ρ₀ ℓ sdiff_subset, card_sdiff_of_subset hB]
+
+/-- The number of extensions in `ρ₀.extensions ℓ` leaving every coordinate of `S ⊆ ρ₀.free` free is
+`C(#ρ₀.free - |S|, ℓ - |S|) * 2 ^ (#ρ₀.free - ℓ)` when `|S| ≤ ℓ`. -/
+theorem card_filter_extensions_subset_free (ρ₀ : PartialAssignment ι) (ℓ : ℕ)
+    {S : Finset ι} (hS : S ⊆ ρ₀.free) (hSℓ : #S ≤ ℓ) :
+    #{ρ ∈ ρ₀.extensions ℓ | S ⊆ ρ.free} =
+      (#ρ₀.free - #S).choose (ℓ - #S) * 2 ^ (#ρ₀.free - ℓ) := by
+  let T := (ρ₀.free.powersetCard ℓ).filter (S ⊆ ·)
+  rw [card_eq_sum_card_fiberwise (f := free) (t := T) fun ρ hρ => by
+    obtain ⟨hE, hSub⟩ := mem_filter.1 hρ
+    obtain ⟨hext, hcard⟩ := mem_extensions.1 hE
+    exact mem_filter.2 ⟨mem_powersetCard.2 ⟨hext.free_subset, hcard⟩, hSub⟩]
+  rw [sum_congr rfl (g := fun _ => 2 ^ (#ρ₀.free - ℓ)), sum_const, smul_eq_mul,
+    card_filter_powersetCard_subset S ρ₀.free ℓ hS hSℓ]
+  intro F hF
+  obtain ⟨hFp, hSF⟩ := mem_filter.1 hF
+  rw [filter_filter, filter_congr fun ρ _ => and_iff_right_of_imp fun h => h ▸ hSF]
+  exact card_filter_extensions_free_eq ρ₀ ℓ hFp
+
+/-- Among `ρ₀.extensions ℓ`, the fraction of extensions leaving a given `i ∈ ρ₀.free` free is
+`ℓ / #ρ₀.free` (cleared of denominators). -/
+theorem card_filter_extensions_mem_free (ρ₀ : PartialAssignment ι) (ℓ : ℕ)
+    {i : ι} (hi : i ∈ ρ₀.free) :
+    #{ρ ∈ ρ₀.extensions ℓ | i ∈ ρ.free} * #ρ₀.free = ℓ * #(ρ₀.extensions ℓ) := by
+  cases ℓ with
+  | zero =>
+    have h0 : {ρ ∈ ρ₀.extensions 0 | i ∈ ρ.free} = ∅ :=
+      filter_eq_empty_iff.2 fun ρ hρ hi' => by
+        have := (mem_extensions.1 hρ).2
+        have := card_pos.2 ⟨i, hi'⟩
+        omega
+    rw [h0, card_empty, zero_mul, zero_mul]
+  | succ k =>
+    have hsub : {ρ ∈ ρ₀.extensions (k + 1) | i ∈ ρ.free} =
+        {ρ ∈ ρ₀.extensions (k + 1) | {i} ⊆ ρ.free} :=
+      filter_congr fun _ _ => singleton_subset_iff.symm
+    rw [hsub, card_filter_extensions_subset_free ρ₀ (k + 1) (singleton_subset_iff.2 hi)
+      (by simp), card_extensions, card_singleton, Nat.add_sub_cancel]
+    obtain ⟨m, hm⟩ := Nat.exists_eq_succ_of_ne_zero (card_pos.2 ⟨i, hi⟩).ne'
+    rw [hm, Nat.succ_eq_add_one, Nat.add_sub_cancel]
+    calc m.choose k * 2 ^ (m + 1 - (k + 1)) * (m + 1)
+        = (m + 1) * m.choose k * 2 ^ (m + 1 - (k + 1)) := by ring
+      _ = (m + 1).choose (k + 1) * (k + 1) * 2 ^ (m + 1 - (k + 1)) := by
+          rw [Nat.add_one_mul_choose_eq]
+      _ = (k + 1) * ((m + 1).choose (k + 1) * 2 ^ (m + 1 - (k + 1))) := by ring
 
 variable (ι) in
 /-- The partial assignments leaving exactly `ℓ` coordinates free: the extensions of the one fixing

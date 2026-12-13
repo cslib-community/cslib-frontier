@@ -87,7 +87,7 @@ verified. CakePB's own end-to-end theorem also covers its compiled machine code.
   Verification for Subgraph Solving*][GochtMcCreeshMyreenNordstromOertelTan2024]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.PL.VeriPB.Graph
 
@@ -99,17 +99,17 @@ variable {n : ℕ}
 
 /-- The constraints of the encoding: `~x + ~y ≥ 1` for each pair `x < y` of vertices that are not
 adjacent, ordered by `x` and then `y` (CakePB's `mk_constraint`). -/
-def cliqueConstraints (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] : List PBConstr :=
+@[expose] def cliqueConstraints (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] : List PBConstr :=
   (List.finRange n).flatMap fun x =>
     ((List.finRange n).filter fun y => decide (x < y ∧ ¬ G.Adj x y)).map fun y =>
       ⟨[(1, (x.val, false)), (1, (y.val, false))], 1⟩
 
 /-- The objective of the encoding: the number `∑ᵥ ~xᵥ = ∑ᵥ -xᵥ + n` of vertices not chosen. -/
-def cliqueObjective (n : ℕ) : Objective := ⟨(List.finRange n).map fun v => (v.val, -1), n⟩
+@[expose] def cliqueObjective (n : ℕ) : Objective := ⟨(List.finRange n).map fun v => (v.val, -1), n⟩
 
 /-- **The maximum clique encoding** of a graph on `Fin n`: the constraints
 `Cslib.Logic.PL.VeriPB.Graph.cliqueConstraints`, minimizing the number of vertices not chosen. -/
-def encodeClique (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] : Instance :=
+@[expose] def encodeClique (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] : Instance :=
   ⟨cliqueConstraints G, some (cliqueObjective n), none⟩
 
 /-! ### Correctness -/
@@ -166,20 +166,20 @@ theorem eval_cliqueObjective (σ : ℕ → Bool) :
 /-- **Bounds on clique sizes from a conclusion**, as CakePB's `conv_concl`: `BOUNDS lb : q ub`
 gives the bounds `(l, u)` with `u = n - lb` (`0` for `lb = INF`; `n` for `lb ≤ 0`) and
 `l = n - |ub|` (`0` for `ub = INF`). Other conclusions give nothing. -/
-def convConcl (n : ℕ) : Conclusion → Option (ℕ × ℕ)
+@[expose] def convConcl (n : ℕ) : Conclusion → Option (ℕ × ℕ)
   | .bounds lb _ ub _ =>
     some ((ub.map fun u => n - u.natAbs).getD 0, (lb.map fun l => n - l.toNat).getD 0)
   | _ => none
 
 /-- **The clique checker for a graph built in Lean**: check the proof `pbp` against the printed
 OPB text of the encoding of `G`, and read the bounds on clique sizes off its conclusion. -/
-def checkCliqueGraph (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] (pbp : String) :
+@[expose] def checkCliqueGraph (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] (pbp : String) :
     Option (ℕ × ℕ) :=
   ((checkOPBOutput (printOPB (encodeClique G)) pbp).map (·.1)).bind (convConcl n)
 
 /-- **The clique checker for a DIMACS graph**: read the graph, then check the proof `pbp` against
 its encoding (`Cslib.Logic.PL.VeriPB.Graph.checkCliqueGraph`). -/
-def checkClique (graph pbp : String) : Option (ℕ × ℕ) :=
+@[expose] def checkClique (graph pbp : String) : Option (ℕ × ℕ) :=
   (parseDIMACSGraph graph).bind fun g => checkCliqueGraph g.graph pbp
 
 /-- **Clique bounds from an accepted proof** (CakePB's `full_encode_sem_concl`): if the checker
@@ -204,7 +204,8 @@ theorem clique_bounds_of_checkCliqueGraph {G : SimpleGraph (Fin n)} [DecidableRe
       obtain ⟨l', rfl, hle⟩ := hlb σ ((forall_holds_cliqueConstraints_iff G σ).2 hs)
       rw [eval_cliqueObjective] at hle
       have := hcard σ
-      simp only [Option.map_some, Option.getD_some]; omega
+      simp only [Option.map_some, Option.getD_some]
+      omega
     · cases ub with
       | none => exact ⟨∅, by simp, by simp⟩
       | some u' =>
@@ -212,7 +213,8 @@ theorem clique_bounds_of_checkCliqueGraph {G : SimpleGraph (Fin n)} [DecidableRe
         refine ⟨chosen n σ, (forall_holds_cliqueConstraints_iff G σ).1 hσ, ?_⟩
         rw [eval_cliqueObjective] at hle
         have := hcard σ
-        simp only [Option.map_some, Option.getD_some]; omega
+        simp only [Option.map_some, Option.getD_some]
+        omega
   | _ => simp [convConcl] at hconv
 
 /-- **The clique number from an accepted proof** (CakePB's `full_encode_sem_concl_check`): if the

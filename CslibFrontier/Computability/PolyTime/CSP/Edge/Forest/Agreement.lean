@@ -102,14 +102,11 @@ theorem partners_eq (input : Input) (a : Occurrence input.body)
   rw [occurrences_eq_map_incidenceList, List.filter_map]
   congr 2
   funext b
-  have hf := EdgeAugmenting.labeling_flip input.labels [a, b] hw
-  simp only [List.map_cons, List.map_nil, List.toFinset_cons, List.toFinset_nil,
-    Finset.insert_empty] at hf
   dsimp only [Function.comp_def, Occurrence.record]
   rw [← occurrences_eq_map_incidenceList]
   have hrec (o : Occurrence input.body) := EdgeAugmenting.record_index o
   simp only [Occurrence.record] at hrec
-  simp only [hrec, EdgeAugmenting.valid_eq, hf]
+  simp only [hrec, EdgeAugmenting.valid_eq, EdgeAugmenting.labeling_flip_pair input.labels a b hw]
   by_cases hv : a.var = b.var
   · simp [hv]
   · rw [DAG.pairFlip_eq _ fun h => hv (congrArg Occurrence.var h)]
@@ -213,48 +210,30 @@ private theorem iterate_agrees (input : Input)
     conv_rhs => rw [Forest.run]
     cases hn : rem.find? (fun a => decide (es.Visited rs a.var)) with
     | none =>
-      have hs : step input ⟨workLog es, rem.map Occurrence.record, none⟩ =
-          ⟨workLog es, rem.map Occurrence.record, some none⟩ := by
-        simp only [step, Option.isSome_none, Bool.false_eq_true, ite_false, roots_eq, hfind, hn,
-          Option.map_none, Option.elim_none]
-      rw [hs, step_stopped, finish_exhausted]
+      simp only [step, Option.isSome_none, Bool.false_eq_true, ite_false, roots_eq, hfind, hn,
+        Option.map_none, Option.elim_none, step_stopped, finish_exhausted]
     | some a =>
-      have ha : a.record ∈ CSP.occurrences input.body :=
-        occurrences_eq_map_incidenceList input.body ▸ List.mem_map.mpr ⟨a, mem_incidenceList a, rfl⟩
       have hs := scan_eq (Forest.roots (labeling input.body input.labels)) es a []
         (Forest.partners Table.sem (labeling input.body input.labels) a)
       rw [List.map_nil] at hs
+      simp only [step, Option.isSome_none, Bool.false_eq_true, ite_false, hfind, hn,
+        Option.map_some, Option.elim_some, CSP.mem_occurrences.mpr ⟨a, rfl⟩, ite_true,
+        partners_eq input a hw, roots_eq, hs]
       cases hc : Forest.scan (Forest.roots (labeling input.body input.labels)) es a []
           (Forest.partners Table.sem (labeling input.body input.labels) a) with
       | continued os =>
-        have hstep : step input ⟨workLog es, rem.map Occurrence.record, none⟩ =
-            ⟨workLog ((⟨a, os⟩ : Forest.Expansion input.body) :: es),
-              (((rem.erase a).filter fun b => decide (b ∉ Forest.Log.used
-                ((⟨a, os⟩ : Forest.Expansion input.body) :: es))).map Occurrence.record),
-              none⟩ := by
-          simp only [hc] at hs
-          simp only [step, Option.isSome_none, Bool.false_eq_true, ite_false, hfind, hn,
-            Option.map_some, Option.elim_some, ha, ite_true, partners_eq input a hw, roots_eq, hs,
-            Option.elim_none]
-          exact congrArg (fun r =>
-            (⟨workLog ((⟨a, os⟩ : Forest.Expansion input.body) :: es), r, none⟩ : State))
-              (filter_remaining es a os rem)
-        rw [hstep]
+        simp only [Option.elim_none]
+        rw [show (⟨a.record, os.map Occurrence.record⟩ : WorkExpansion) :: workLog es =
+            workLog ((⟨a, os⟩ : Forest.Expansion input.body) :: es) from rfl,
+          filter_remaining es a os rem]
         have hlen' : ((rem.erase a).filter fun b => decide (b ∉ Forest.Log.used
             ((⟨a, os⟩ : Forest.Expansion input.body) :: es))).length < n :=
           (List.length_filter_le _ _).trans_lt (by
             have := List.length_erase_add_one (List.mem_of_find?_eq_some hn)
             omega)
-        simpa only [hn, hc] using ih ((⟨a, os⟩ : Forest.Expansion input.body) :: es) _ hlen'
+        exact ih ((⟨a, os⟩ : Forest.Expansion input.body) :: es) _ hlen'
       | meeting os b =>
-        have hstep : step input ⟨workLog es, rem.map Occurrence.record, none⟩ =
-            ⟨workLog es, rem.map Occurrence.record,
-              some (some ⟨a.record, os.map Occurrence.record, b.record⟩)⟩ := by
-          simp only [hc] at hs
-          simp only [step, Option.isSome_none, Bool.false_eq_true, ite_false, hfind, hn,
-            Option.map_some, Option.elim_some, ha, ite_true, partners_eq input a hw, roots_eq, hs]
-        rw [hstep, step_stopped, finish_meeting]
-        simp only [hc]
+        simp only [Option.elim_some, step_stopped, finish_meeting]
 
 /-- Exact compilation of the existing chronological forest search on every raw explicit-table
 CSP. Correct buffer width alone suffices; the finite clock never fails on such an input. -/
