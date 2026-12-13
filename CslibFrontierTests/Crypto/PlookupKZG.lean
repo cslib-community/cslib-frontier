@@ -28,7 +28,10 @@ of unity, SRS degree `4`, trapdoor `τ = 3`):
 3. **Forged verifying proof and explicit extraction**: a `plookupKZGVerify`-accepting proof against
    honest commitments to the all-zero tuple with forged claim `Z(0) = 1`, on which
    `plookupKZGExtract` returns the shifted trapdoor `(0, 3⁻¹ • g₀)`.
-4. **Input-reading admitted adversary**: `genTranscriptAdv P` reads `inp.desc` over an arbitrary
+4. **Non-trivial escape-probability bound**: `plookupKZG_escape_prob_le` at prime `p = 37`
+   (`d = 1`, `ω = 10`, SRS degree `4`) for `fPoly = C 2` against the constant table `tPoly = C 1`,
+   giving the bound `24 / 37 < 1`.
+5. **Input-reading admitted adversary**: `genTranscriptAdv P` reads `inp.desc` over an arbitrary
    `P : PairingGroupFamily` and satisfies `PlookupKZGTranscriptBindAdversary.IsPPT` (#11067), and
    `isPPT_plookupTranscriptToQSDH` applies to it.
 -/
@@ -37,12 +40,18 @@ set_option linter.privateModule false
 
 open Polynomial Finset Cslib Cslib.Crypto Cslib.Crypto.BonehBoyenSig
 open Cslib.Crypto.Protocols.KZG Cslib.Crypto.Protocols.Plookup
+open Cslib.Crypto.Protocols.PolynomialIOP (GrandProdChallenges)
 open Cslib.Probability Turing.MultiTapeTM
 open CslibFrontierTests.Crypto.PrimeFieldGroups CslibFrontierTests.Crypto.KZG
+open scoped ENNReal
 
 private abbrev p7 : PrimeDesc := ⟨7, by decide⟩
 
 private instance : Fact (Nat.Prime 7) := ⟨by decide⟩
+
+private abbrev p37 : PrimeDesc := ⟨37, by decide⟩
+
+private instance : Fact (Nat.Prime 37) := ⟨by decide⟩
 
 private theorem kzgVerifySingle_zero_forge_p7 :
     kzgVerifySingle (KZGSRS.setup testPairing p7 4 (3 : ZMod 7))
@@ -165,6 +174,38 @@ example :
     simp [plookupCheckEq, plookupCheckLHS]
   · simp [plookupKZGExtract, plookupForgedSlotExtract, z0, evals, opens, kzgOpenSingle,
       kzgQuotient, kzgCommit_zero, kzgExtractTrapdoor]
+
+/-- Non-trivial escape-probability witness over `testPairing` at `p = 37` (`d = 1`, `ω = 10`,
+`tSrs = 4`, `τ = 3`): for `fPoly = C 2` against the constant table `tPoly = C 1` (`2 ≠ 1`), zero
+strategies and all-zero proofs, `plookupKZG_escape_prob_le` bounds the escape probability by
+`24 / 37 < 1`. -/
+example :
+    let ev0 : PlookupEvaluations (ZMod 37) := ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, 0⟩
+    let op0 : PlookupOpenings (ZMod 37) := ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, 0⟩
+    (PMF.uniformOfFintype (GrandProdChallenges (ZMod 37))).toOuterMeasure
+        {ch | plookupKZGEscape (P := testPairing) (desc := p37) 4 (3 : ZMod 37) 1 10
+          (C 2) (C 1) 0 0 (fun _ _ => 0) (fun _ _ _ => 0) (fun _ => ev0) (fun _ => op0) ch} <
+      1 := by
+  intro ev0 op0
+  have hω : IsPrimitiveRoot (10 : ZMod 37) 3 :=
+    IsPrimitiveRoot.mk_of_lt (10 : ZMod 37) (by decide) (by decide) fun l hl1 hl2 => by
+      interval_cases l <;> decide
+  have hbad : ∃ i : Fin 2, (C 2 : (ZMod 37)[X]).eval ((10 : ZMod 37) ^ i.val) ∉
+      Set.range fun k : Fin 3 => (C 1 : (ZMod 37)[X]).eval ((10 : ZMod 37) ^ k.val) := by
+    refine ⟨0, ?_⟩
+    rintro ⟨k, hk⟩
+    simp only [eval_C] at hk
+    exact absurd hk (by decide)
+  have hesc := plookupKZG_escape_prob_le (P := testPairing) (desc := p37) (tSrs := 4)
+    (fPoly := C 2) (tPoly := C 1) (h₁Poly := 0) (h₂Poly := 0)
+    (3 : ZMod 37) hω (by decide) (by simp) (by simp) (by simp) (by simp)
+    (fun _ _ => 0) (fun _ _ => by simp) (fun _ _ _ => 0) (fun _ _ _ => by simp)
+    (fun _ => ev0) (fun _ => op0) hbad
+  have hlt : ((24 : ℕ) : ℝ≥0∞) / (37 : ℕ) < 1 :=
+    (ENNReal.div_lt_iff (Or.inl (by norm_num)) (Or.inl (ENNReal.natCast_ne_top 37))).mpr (by
+      rw [one_mul]
+      exact_mod_cast (by decide : 24 < 37))
+  exact lt_of_le_of_lt hesc hlt
 
 /-- Input-reading Plookup transcript-binding adversary over any `P`: every commitment and opening
 proof is the encoded generator of the received description `inp.desc`. -/

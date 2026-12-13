@@ -8,9 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
-import CslibFrontier.Crypto.Computational.NaorReingold
 import CslibFrontier.Crypto.Computational.NaorReingold.PRF
-import CslibFrontier.Crypto.Computational.NaorReingold.Security
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -165,5 +163,43 @@ example (n : ℕ) :
       change (4 : ℝ≥0) / (2 : ℝ≥0) ^ (n + (schnorrGroups.encDesc d).length) ≤ 4 / (2 : ℝ≥0) ^ n
       exact div_le_div_of_nonneg_left (by positivity) (by positivity)
         (pow_le_pow_right₀ (by norm_num) (Nat.le_add_right _ _)))
+
+/-- External `module` clients can unfold all six remaining Naor–Reingold sampler, cache-encoding,
+frontier-oracle, and DDH-reduction definitions in `NaorReingold/Security.lean` directly by
+definitional equality. -/
+example (F : PrimeOrderGroupFamily) (n m k : ℕ) (d : F.Desc) (u v w query : List Bool)
+    (αs : List ℕ) (cache : PrimeOrderGroupFamily.NaorReingoldCache) (inLen : ℕ → ℕ)
+    (adv : ℕ → F.Desc → FunctionOracleComp Unit Bool) (dist : OracleDistinguisher)
+    (gu gv gw : F.Carrier d) :
+    (F.sampleNaorReingoldExp n d = F.sampleExp (n + (F.encDesc d).length) d) ∧
+      (PrimeOrderGroupFamily.naorReingoldCacheEncoding =
+        encList (encProd encBits (encProd encBits encBits))) ∧
+      (F.sampleNaorReingoldPair n d u v w =
+        (do
+          let σ ← F.sampleNaorReingoldExp n d
+          let τ ← F.sampleNaorReingoldExp n d
+          return F.ddhFixedUWordRerandomize d u v w σ τ)) ∧
+      (F.naorReingoldFrontierOracle n m k d u v w αs query cache =
+        if query.length = m then do
+          let (vw, cache') ← memoize (fun _ : List Bool => F.sampleNaorReingoldPair n d u v w)
+            (query.take k) cache
+          let child := if query.getD k false then vw.2 else vw.1
+          return (F.naorReingoldWordSuffix d child αs (query.drop (k + 1)), cache')
+        else pure ([], cache)) ∧
+      (F.naorReingoldDescToDDHDistinguisher inLen adv n d gu gv gw =
+        (do
+          let m' := inLen n
+          let k' ← ProbComp.sampleDyadicIndex m'
+          if k' < m' then do
+            let αs' ← OracleComp.replicate (m' - (k' + 1)) (F.sampleNaorReingoldExp n d)
+            Prod.fst <$> (OracleComp.interpret
+              (OracleComp.sumHandler (fun r => StateT.lift (ProbComp.unifFin r))
+                (fun request => F.naorReingoldFrontierOracle n m' k' d
+                  (F.encode d gu) (F.encode d gv) (F.encode d gw) αs' request.2))
+              (adv n d)).run []
+          else pure false)) ∧
+      (F.naorReingoldToDDHDistinguisher inLen dist =
+        F.naorReingoldDescToDDHDistinguisher inLen fun j d' => dist j (F.encDesc d')) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end CslibFrontierTests.Crypto.NaorReingold

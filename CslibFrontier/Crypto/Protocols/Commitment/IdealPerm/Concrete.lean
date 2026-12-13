@@ -190,7 +190,7 @@ theorem permComHiding_indistinguishableWithin_family
   fun n Q A hQ => permComHiding_indistinguishableWithin (spec n) (m₀ n) (m₁ n) n Q (A n) hQ
 
 /-- Concrete-to-asymptotic static hiding bridge for fixed messages `m₀, m₁`: if every adversary in
-`Admissible` obeys a polynomially bounded per-digest query count schedule under
+`Admissible` eventually obeys a polynomially bounded per-digest query count schedule under
 `HidingFamilyWithinQueries`, and both `|Opening n|⁻¹` and `|Tail n|⁻¹` are negligible, then
 `permComHidingWorld` is asymptotically `Indistinguishable` against `Admissible`. -/
 theorem permComHiding_indistinguishable_of_queryBounded
@@ -201,7 +201,8 @@ theorem permComHiding_indistinguishable_of_queryBounded
     (m₀ m₁ : ∀ n, Msg n)
     {Admissible : (∀ n, Digest n → ProbOracleComp (PermOracleSpec (State n)) Bool) → Prop}
     (hsched : ∀ A, Admissible A →
-      ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧ ∀ n, HidingFamilyWithinQueries n (Q n) A)
+      ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧
+        ∀ᶠ n in Filter.atTop, HidingFamilyWithinQueries n (Q n) A)
     (hopen : Negligible fun n => (Fintype.card (Opening n) : ℝ≥0)⁻¹)
     (htail : Negligible fun n => (Fintype.card (Tail n) : ℝ≥0)⁻¹) :
     Game.Indistinguishable
@@ -209,9 +210,7 @@ theorem permComHiding_indistinguishable_of_queryBounded
       (fun A n => permComHidingWorld (spec n) (m₁ n) (A n))
       Admissible := by
   refine (permComHiding_indistinguishableWithin_family spec m₀ m₁).indistinguishable
-    PolynomiallyBounded
-    (fun A hA => let ⟨Q, hQ, hW⟩ := hsched A hA; ⟨Q, hQ, Filter.Eventually.of_forall hW⟩)
-    fun _ _ => by negligible
+    PolynomiallyBounded hsched fun _ _ => by negligible
 
 /-- Nonnegative real (`ℝ≥0`) fixed-target preimage success bound clamping at `1` once
 `qFwd + qInv + 1` reaches `stateCard`. -/
@@ -353,8 +352,8 @@ private theorem eventually_le_half_of_negligible_inv
   omega
 
 /-- Concrete-to-asymptotic fixed-target preimage binding bridge: if every adversary in `Admissible`
-obeys a polynomially bounded forward/inverse query count schedule `(qFwd, qInv)`, and both
-`|Tail n| / |State n|` and `|Valid n| / |State n|` are negligible on nonempty `State n`, then
+eventually obeys a polynomially bounded forward/inverse query count schedule `(qFwd, qInv)`, and
+both `|Tail n| / |State n|` and `|Valid n| / |State n|` are negligible on nonempty `State n`, then
 `permComTargetPreimageGame` against fixed targets `cStar n` is asymptotically indistinguishable from
 `PMF.pure false` against `Admissible`. -/
 theorem permComTargetPreimage_indistinguishable_pure_false_of_queryBounded
@@ -367,7 +366,7 @@ theorem permComTargetPreimage_indistinguishable_pure_false_of_queryBounded
     (hsched : ∀ A, Admissible A →
       ∃ r : ℕ → ℕ × ℕ,
         (PolynomiallyBounded (fun n => (r n).1) ∧ PolynomiallyBounded (fun n => (r n).2)) ∧
-          ∀ n, TargetPreimageFamilyWithinQueries n (r n) A)
+          ∀ᶠ n in Filter.atTop, TargetPreimageFamilyWithinQueries n (r n) A)
     (htail : Negligible fun n => (Fintype.card (Tail n) : ℝ≥0) / (Fintype.card (State n) : ℝ≥0))
     (hvalid : Negligible fun n => ((Valid n).card : ℝ≥0) / (Fintype.card (State n) : ℝ≥0)) :
     Game.Indistinguishable
@@ -379,10 +378,10 @@ theorem permComTargetPreimage_indistinguishable_pure_false_of_queryBounded
     have h1 : (1 : ℝ≥0) ≤ (Fintype.card (Tail n) : ℝ≥0) := by exact_mod_cast Fintype.card_pos
     rw [← one_div]
     exact div_le_div_of_nonneg_right h1 zero_le
-  refine
-    (permComTargetPreimage_succWithin_family stateEquiv Valid cStar).indistinguishable_pure_false
+  refine ((Game.indistinguishableWithin_pure_false_iff _ _ _).mpr
+    (permComTargetPreimage_succWithin_family stateEquiv Valid cStar)).indistinguishable
       (fun r => PolynomiallyBounded (fun n => (r n).1) ∧ PolynomiallyBounded (fun n => (r n).2))
-    hsched fun r ⟨hfwd, hinv⟩ => ?_
+      hsched fun r ⟨hfwd, hinv⟩ => ?_
   have heventuallyHalf := eventually_le_half_of_negligible_inv ((hfwd.add hinv).add (.const 1))
     hstate
   clear hstate

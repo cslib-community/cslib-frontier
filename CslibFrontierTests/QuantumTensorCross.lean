@@ -133,4 +133,26 @@ example (index : Fin 2 ≃ (Empty → Bool) × (Unit → Bool)) :
   · exact absurd hrank
       (not_lt_of_ge (by simpa using rank_le_card_height oneSidedNetwork.boundaryMatrix))
 
+-- Starting from the empty minor on the rank-2 NAND matrix, `2` stages and `13` retries per stage
+-- bound the adaptive error strictly below `1 / 20`.
+example (index : Fin 4 ≃ (Unit → Bool) × (Unit → Bool)) :
+    nandNetwork.crossPivotError index 13 2 Fin.elim0 Fin.elim0 < 1 / 20 := by
+  have hrank : nandNetwork.boundaryMatrix.rank ≤ 0 + 2 := by
+    simpa using rank_le_card_height nandNetwork.boundaryMatrix
+  have hle := nandNetwork.crossPivotError_le index 13 2 Fin.elim0 Fin.elim0 (by simp) hrank
+  have hcast : ((nandNetwork.boundaryMatrix.rank - 0 : ℕ) : ℝ) ≤ 2 := by
+    exact_mod_cast hrank
+  calc nandNetwork.crossPivotError index 13 2 Fin.elim0 Fin.elim0
+      ≤ ((nandNetwork.boundaryMatrix.rank - 0 : ℕ) : ℝ) * (3 / 4) ^ 13 := hle
+    _ ≤ 2 * (3 / 4) ^ 13 := by gcongr
+    _ < 1 / 20 := by norm_num
+
+-- With zero remaining stages on a non-exact minor, stopping fails with probability `1`.
+example (index : Fin 4 ≃ (Unit → Bool) × (Unit → Bool)) :
+    nandNetwork.crossPivotError index 13 0 selected selected = 1 := by
+  have hne : crossInterpolation nandNetwork.boundaryMatrix selected selected ≠
+      nandNetwork.boundaryMatrix := fun h =>
+    missing_pivot (congrFun (congrFun h (fun _ => true)) (fun _ => true)).symm
+  simp [OpenBitNetwork.crossPivotError, hne]
+
 end CslibFrontierTests.QuantumTensorCross

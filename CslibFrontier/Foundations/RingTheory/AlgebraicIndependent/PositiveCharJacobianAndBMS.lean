@@ -20,11 +20,11 @@ import CslibFrontier.Foundations.Data.MvPolynomial.PDerivConst
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Foundations.Data.MvPolynomial.Units
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.Field.Subfield.Defs
 import Mathlib.Algebra.MvPolynomial.Eval
-import Mathlib.Algebra.MvPolynomial.Nilpotent
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Algebra.MvPolynomial.Rename
 import Mathlib.Data.Nat.Choose.Basic
@@ -124,14 +124,6 @@ private theorem totalDegree_pow_of_ne_zero {σ R : Type*} [CommRing R] [IsDomain
   | succ k ih =>
     rw [pow_succ', totalDegree_mul_of_isDomain hp (pow_ne_zero k hp), ih]
     ring
-
-private theorem isUnit_iff_totalDegree_eq_zero_of_ne_zero {σ F : Type*} [Field F]
-    {p : MvPolynomial σ F} (hp : p ≠ 0) :
-    IsUnit p ↔ p.totalDegree = 0 := by
-  rw [isUnit_iff_totalDegree_of_isReduced]
-  exact ⟨And.right, fun hdeg =>
-    ⟨(isUnit_iff_ne_zero.mpr fun h0 =>
-      hp (by rw [totalDegree_eq_zero_iff_eq_C.mp hdeg, h0, map_zero])), hdeg⟩⟩
 
 private theorem totalDegree_eq_of_associated {σ F : Type*} [Field F]
     {p q : MvPolynomial σ F} (h : Associated p q) :

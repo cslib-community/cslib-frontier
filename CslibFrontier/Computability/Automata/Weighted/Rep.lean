@@ -11,8 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Matrix.Block
 public import Mathlib.Data.Matrix.Mul
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
-import Mathlib.Data.Fintype.Sum
 
 /-!
 # Linear representations of series on words
@@ -27,13 +25,15 @@ From *VP ≠ VNP over every field* [AnthropicVPVNP2026], module `Nc.Tape.Rep`.
 ## Main definitions
 
 * `Cslib.Automata.Weighted.Series`, `Series.mul`, `Series.one`, `Series.kstar`.
-* `Cslib.Automata.Weighted.Rep`, `Rep.tail`, `Rep.series`, `Rep.add`, `Rep.mul`, `Rep.star`.
+* `Cslib.Automata.Weighted.Rep`, `Rep.tail`, `Rep.series`, `Rep.add`, `Rep.smul`, `Rep.comap`,
+  `Rep.shift`, `Rep.mul`, `Rep.star`.
 
 ## Main results
 
 * `Rep.tail_append`: the weights along a concatenation of words.
-* `Rep.add_series`, `Rep.mul_series`, `Rep.star_series`: closure of linear
-  representations under sum, Cauchy product, and Kleene star over non-empty factors.
+* `Rep.add_series`, `Rep.smul_series`, `Rep.comap_series`, `Rep.shift_series`, `Rep.mul_series`,
+  `Rep.star_series`: closure of linear representations under sum, scalar multiplication, alphabet
+  comap, left word shift, Cauchy product, and Kleene star over non-empty factors.
 -/
 
 public section
@@ -126,6 +126,62 @@ theorem add_series (r₁ : Rep F Ω Q₁) (r₂ : Rep F Ω Q₂) (o : List Ω) :
     (r₁.add r₂).series o = r₁.series o + r₂.series o := by
   rw [series, add_tail]
   simp [series, add]
+
+/-- Scalar multiple of a linear representation. -/
+@[expose] def smul (c : F) (r : Rep F Ω Q) : Rep F Ω Q where
+  lam := c • r.lam
+  mu := r.mu
+  gam := r.gam
+
+theorem smul_tail (c : F) (r : Rep F Ω Q) (o : List Ω) :
+    (r.smul c).tail o = r.tail o := by
+  induction o with
+  | nil => rfl
+  | cons a o ih => rw [tail, ih]; rfl
+
+theorem smul_series (c : F) (r : Rep F Ω Q) (o : List Ω) :
+    (r.smul c).series o = c * r.series o := by
+  rw [series, smul_tail]
+  simp [series, smul]
+
+/-- Pull back a linear representation along a map of alphabets. -/
+@[expose] def comap {Ω' : Type*} (f : Ω' → Ω) (r : Rep F Ω Q) : Rep F Ω' Q where
+  lam := r.lam
+  mu a := r.mu (f a)
+  gam := r.gam
+
+theorem comap_tail {Ω' : Type*} (f : Ω' → Ω) (r : Rep F Ω Q) (o : List Ω') :
+    (r.comap f).tail o = r.tail (o.map f) := by
+  induction o with
+  | nil => rfl
+  | cons a o ih => rw [tail, ih]; rfl
+
+theorem comap_series {Ω' : Type*} (f : Ω' → Ω) (r : Rep F Ω Q) (o : List Ω') :
+    (r.comap f).series o = r.series (o.map f) := by
+  rw [series, comap_tail]
+  rfl
+
+/-- Left word shift (Brzozowski derivative) of a linear representation by a prefix `u`. -/
+@[expose] def shift (u : List Ω) (r : Rep F Ω Q) : Rep F Ω Q where
+  lam := u.foldl (fun v a => v ᵥ* r.mu a) r.lam
+  mu := r.mu
+  gam := r.gam
+
+theorem shift_tail (u : List Ω) (r : Rep F Ω Q) (o : List Ω) :
+    (r.shift u).tail o = r.tail o := by
+  induction o with
+  | nil => rfl
+  | cons a o ih => rw [tail, ih]; rfl
+
+theorem shift_series (u : List Ω) (r : Rep F Ω Q) (o : List Ω) :
+    (r.shift u).series o = r.series (u ++ o) := by
+  rw [series, shift_tail, shift]
+  change u.foldl (fun v a => v ᵥ* r.mu a) r.lam ⬝ᵥ r.tail o = r.lam ⬝ᵥ r.tail (u ++ o)
+  generalize r.lam = v
+  induction u generalizing v with
+  | nil => rfl
+  | cons a u ih =>
+    simpa [List.foldl_cons, tail, Matrix.dotProduct_mulVec] using ih (v ᵥ* r.mu a)
 
 /-- Cauchy product of two linear representations. -/
 @[expose] def mul (r₁ : Rep F Ω Q₁) (r₂ : Rep F Ω Q₂) : Rep F Ω (Q₁ ⊕ Q₂) where

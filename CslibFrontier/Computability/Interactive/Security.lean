@@ -163,6 +163,6 @@ def Reduction.HVZK (R : Reduction OracleSpec.empty OracleSpec.empty s StmtIn Wit
     (relIn : StmtIn → WitIn → Prop) (Sim : StmtIn → ProbComp (Transcript s)) (ε : ℝ≥0∞) :
     Prop :=
   ∀ x w, relIn x w →
-    CloseTo ((World.plain.eval (R.run x w)).map Prod.fst) (ProbComp.eval (Sim x)) ε
+    CloseTo ((World.plain.eval (R.run x w)).map Execution.transcript) (ProbComp.eval (Sim x)) ε
 
 end Cslib.Interactive

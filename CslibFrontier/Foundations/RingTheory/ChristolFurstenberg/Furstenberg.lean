@@ -20,7 +20,7 @@ import Mathlib.FieldTheory.Finite.Basic
 Pure-algebra (`assert_not_exists Real`, `assert_not_exists Complex`) closure properties of
 algebraic and rational formal power series: H. Furstenberg's (1967) finite-field Hadamard-product
 and pointwise-combiner closure via Christol's automaton product, unary Cartier section closure,
-arbitrary-field ring closure (`AlgebraicSeriesRingClosure`), general-ring rationality implies
+arbitrary-field ring closure (`AlgebraicSeriesRingClosure`), integral-domain rationality implies
 algebraicity (`isAlgebraicSeries_of_isRationalSeries`), and the characterization of rational
 formal power series over finite fields as eventually periodic sequences
 (`isRationalSeries_iff_eventuallyPeriodic`).
@@ -30,7 +30,8 @@ formal power series over finite fields as eventually periodic sequences
 * `Cslib.RingTheory.ChristolAutomaticSeries.hadamardMul`: Coefficientwise Hadamard product.
 * `Cslib.RingTheory.ChristolAutomaticSeries.AlgebraicSeriesRingClosure`: Bundled ring closure
   of algebraic formal power series under polynomials, addition, negation, and Cauchy product.
-* `Cslib.RingTheory.ChristolAutomaticSeries.IsRationalSeries`: Rationality over `R[X]`.
+* `Cslib.RingTheory.ChristolAutomaticSeries.IsRationalSeries`: Rationality over `R[X]` for an
+  integral domain `R`.
 * `Cslib.RingTheory.ChristolAutomaticSeries.IsEventuallyPeriodicSeq`: Eventual periodicity.
 
 ## Main results
@@ -42,7 +43,7 @@ formal power series over finite fields as eventually periodic sequences
 * `Cslib.RingTheory.ChristolAutomaticSeries.isAlgebraicSeries_ring_closure`: Ring closure of
   algebraic power series over any field `F`.
 * `Cslib.RingTheory.ChristolAutomaticSeries.isAlgebraicSeries_of_isRationalSeries`: Every
-  rational formal power series over any commutative ring `R` is algebraic over `R[X]`.
+  rational formal power series over any integral domain `R` is algebraic over `R[X]`.
 * `Cslib.RingTheory.ChristolAutomaticSeries.isRationalSeries_iff_eventuallyPeriodic`: Over every
   finite field, a formal power series is rational iff its coefficient sequence is eventually
   periodic.
@@ -51,9 +52,10 @@ formal power series over finite fields as eventually periodic sequences
 
 * `Christol` is imported privately because none of the public statements in this module mention
   automata, base-`q` digits, or fraction fields.
-* `isAlgebraicSeries_of_isRationalSeries` is stated over an arbitrary `[CommRing R]` (dropping the
-  unnecessary `[Field F] [Finite F]` assumptions), while `isRationalSeries_iff_eventuallyPeriodic`
-  is a standalone `↔` equivalence suitable for direct rewriting.
+* `isAlgebraicSeries_of_isRationalSeries` is stated over an arbitrary `[CommRing R] [IsDomain R]`
+  (dropping the unnecessary `[Field F] [Finite F]` assumptions while excluding zero-divisor rings
+  where `B ≠ 0` collapses), while `isRationalSeries_iff_eventuallyPeriodic` is a standalone `↔`
+  equivalence suitable for direct rewriting.
 * `AlgebraicSeriesRingClosure.neg` drops the extraneous second series parameter and closes `-f`
   directly from `IsAlgebraicSeries f`.
 
@@ -300,17 +302,20 @@ end RingClosure
 
 /-! ### Rational series and eventual periodicity -/
 
-/-- `f ∈ R[[X]]` is rational over `R[X]` if `B(X) * f(X) = A(X)` for some `A, B ∈ R[X]`, `B ≠ 0`. -/
-@[expose] def IsRationalSeries {R : Type u} [CommRing R] (f : FormalSeries R) : Prop :=
+/-- `f ∈ R[[X]]` over an integral domain `R` is rational over `R[X]` if `B(X) * f(X) = A(X)` for
+some `A, B ∈ R[X]`, `B ≠ 0`. -/
+-- Integral-domain restriction prevents collapse on rings with zero divisors.
+@[expose, nolint unusedArguments] def IsRationalSeries {R : Type u} [CommRing R] [IsDomain R]
+    (f : FormalSeries R) : Prop :=
   ∃ A B : Polynomial R, B ≠ 0 ∧ polyToSeries B * f = polyToSeries A
 
 /-- Eventual periodicity of a sequence `a : ℕ → α` (`∀ n ≥ N, a (n + p) = a n` with `p ≥ 1`). -/
 @[expose] def IsEventuallyPeriodicSeq {α : Type u} (a : ℕ → α) : Prop :=
   ∃ N p : ℕ, 1 ≤ p ∧ ∀ n : ℕ, N ≤ n → a (n + p) = a n
 
-/-- Every rational formal power series over any commutative ring `R` is algebraic over `R[X]`. -/
-theorem isAlgebraicSeries_of_isRationalSeries {R : Type u} [CommRing R] {f : FormalSeries R}
-    (hf : IsRationalSeries f) : IsAlgebraicSeries f := by
+/-- Every rational formal power series over any integral domain `R` is algebraic over `R[X]`. -/
+theorem isAlgebraicSeries_of_isRationalSeries {R : Type u} [CommRing R] [IsDomain R]
+    {f : FormalSeries R} (hf : IsRationalSeries f) : IsAlgebraicSeries f := by
   rcases hf with ⟨A, B, hB_ne, hBA⟩
   let P : Polynomial (Polynomial R) := Polynomial.C B * Polynomial.X - Polynomial.C A
   have hP_ne : P ≠ 0 := fun h0 => by

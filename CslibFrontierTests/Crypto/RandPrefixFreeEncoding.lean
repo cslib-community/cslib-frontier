@@ -7,13 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
-import CslibFrontier.Crypto.Computational.CMAC
 import CslibFrontier.Crypto.Computational.CMAC.Cascade
+import CslibFrontier.Crypto.Computational.CMAC.SingleMaskConcrete
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.List.Last
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomizedPrefixFree
-import Mathlib.Probability.ProbabilityMassFunction.Basic
 
 /-!
 # Tests for randomized prefix-free encodings
@@ -136,5 +133,36 @@ example :
         (BitString.uniformList 1).map (fun key => k ++ key == [true, false])) := by
   simp [randomizedPrecompositionRealGame, queryRepeatedEncoding, ProbComp.eval_bind,
     ProbOracleComp.run_bind, ProbOracleComp.run_query, PMF.map, Function.comp_def]
+
+/-! ### External-`module` transparency for `cmacSingleMaskCollisionAdv` -/
+
+/-- Through a plain `import`, an external `module` can unfold `cmacSingleMaskCollisionAdv`
+definitionally and inspect its two queries `[]` and `true :: List.replicate (n - 1) false`. -/
+example (n : ℕ) (aux : List Bool) :
+    cmacSingleMaskCollisionAdv n aux = (do
+      let t₀ ← List.take n <$> ProbOracleComp.query ((), [])
+      let t₁ ← List.take n <$> ProbOracleComp.query ((), true :: List.replicate (n - 1) false)
+      return t₀ == t₁) :=
+  rfl
+
+/-- Through a plain `import`, an external `module` recovers the real (`1`) and ideal (`2 ^ (-n)`)
+acceptance probabilities of `cmacSingleMaskCollisionAdv`, both in the positive regime (`n = 2`)
+and at the `n = 0` boundary. -/
+example :
+    ProbComp.eval (randomizedPrecompositionRealGame BitString.sampleList
+      (boundedBitWordValid id (fun _ => 1)) cmacSingleMaskWord
+      (cbcMacFamily fun _ m => m) cmacSingleMaskCollisionAdv 2) true = 1 ∧
+    ProbComp.eval (prfIdealGameOn (boundedBitWordValid id (fun _ => 1)) id
+      cmacSingleMaskCollisionAdv 2) true = ((2 : ℝ≥0∞) ^ 2)⁻¹ ∧
+    ProbComp.eval (randomizedPrecompositionRealGame BitString.sampleList
+      (boundedBitWordValid id (fun _ => 1)) cmacSingleMaskWord
+      (cbcMacFamily fun _ m => m) cmacSingleMaskCollisionAdv 0) true = 1 ∧
+    ProbComp.eval (prfIdealGameOn (boundedBitWordValid id (fun _ => 1)) id
+      cmacSingleMaskCollisionAdv 0) true = 1 := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simp [eval_cmacSingleMaskRealGame_collisionAdv (fun _ => 1) le_rfl]
+  · exact eval_prfIdealGameOn_cmacSingleMaskCollisionAdv_true (fun _ => 1) le_rfl
+  · simp [eval_cmacSingleMaskRealGame_collisionAdv (fun _ => 1) le_rfl]
+  · simp [eval_prfIdealGameOn_cmacSingleMaskCollisionAdv_true (fun _ => 1) le_rfl]
 
 end Cslib.Tests.RandPrefixFreeEncoding

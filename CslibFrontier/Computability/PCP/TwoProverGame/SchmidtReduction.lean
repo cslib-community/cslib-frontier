@@ -46,6 +46,15 @@ noncomputable def swap (S : QuantumStrategy X Y A B ι κ) : QuantumStrategy Y X
   unfold swap
   rfl
 
+@[simp] theorem swap_bob (S : QuantumStrategy X Y A B ι κ) : S.swap.bob = S.alice := by
+  unfold swap
+  rfl
+
+theorem swap_state (S : QuantumStrategy X Y A B ι κ) :
+    S.swap.state = WithLp.toLp 2 (S.state.ofLp ∘ Equiv.prodComm κ ι) := by
+  unfold swap
+  rfl
+
 @[simp] theorem prob_swap (S : QuantumStrategy X Y A B ι κ) (x : X) (y : Y) (a : A) (b : B) :
     S.swap.prob y x b a = S.prob x y a b := by
   rw [prob_eq, prob_eq]

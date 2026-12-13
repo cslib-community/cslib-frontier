@@ -46,8 +46,12 @@ noncomputable instance (d : ℕ) : Fintype (PolynomialFunction F d) := by
   exact Fintype.ofFinite _
 
 /-- Evaluate the polynomial function at an ambient point. -/
-def PolynomialFunction.eval {d : ℕ} (f : PolynomialFunction F d) (u : Point F 1) : F :=
+@[expose] def PolynomialFunction.eval {d : ℕ} (f : PolynomialFunction F d) (u : Point F 1) : F :=
   f.val ⟨u, mem_univ u⟩
+
+/-- Unfolding equation for `PolynomialFunction.eval` into the underlying subtype value. -/
+theorem PolynomialFunction.eval_eq {d : ℕ} (f : PolynomialFunction F d) (u : Point F 1) :
+    f.eval u = f.val ⟨u, mem_univ u⟩ := rfl
 
 omit [Fintype F] [DecidableEq F] in
 private theorem zero_add_smul_single (u : Point F 1) :
@@ -74,7 +78,7 @@ theorem PolynomialFunction.exists_polynomial {d : ℕ} (f : PolynomialFunction F
   simpa only [PolynomialFunction.eval, zero_add_smul_single x] using he (x 0)
 
 /-- Evaluate a univariate polynomial function at a field element. -/
-def PolynomialFunction.value {d : ℕ} (p : PolynomialFunction F d) (t : F) : F :=
+@[expose] def PolynomialFunction.value {d : ℕ} (p : PolynomialFunction F d) (t : F) : F :=
   p.eval (fun _ => t)
 
 theorem PolynomialFunction.value_eq_eval {d : ℕ} (p : PolynomialFunction F d) (t : F) :
@@ -105,10 +109,15 @@ theorem PolynomialFunction.value_eq_of_degree_zero (f : PolynomialFunction F 0) 
     Polynomial.eval_C, Polynomial.eval_C]
 
 /-- Represent the evaluations of a degree-bounded univariate polynomial. -/
-noncomputable def PolynomialFunction.ofPolynomial {d : ℕ} (p : Polynomial F)
+@[expose] noncomputable def PolynomialFunction.ofPolynomial {d : ℕ} (p : Polynomial F)
     (hp : p.natDegree ≤ d) : PolynomialFunction F d :=
   ⟨fun u => p.eval (u.val 0), 0, Pi.single 0 1, linePoints_single_eq_univ 0 0, p, hp,
     fun t => by simp [Pi.smul_apply, smul_eq_mul]⟩
+
+/-- Underlying function value of `PolynomialFunction.ofPolynomial` on the full line. -/
+theorem PolynomialFunction.val_ofPolynomial {d : ℕ} (p : Polynomial F)
+    (hp : p.natDegree ≤ d) (u : ↥(univ : Finset (Point F 1))) :
+    (ofPolynomial p hp).val u = p.eval (u.val 0) := rfl
 
 @[simp] theorem PolynomialFunction.eval_ofPolynomial {d : ℕ} (p : Polynomial F)
     (hp : p.natDegree ≤ d) (u : Point F 1) : (ofPolynomial p hp).eval u = p.eval (u 0) := by
@@ -131,8 +140,50 @@ noncomputable def decodeAffinePolynomial {m : ℕ} (d : ℕ) (u v : Point F m)
       else z
     else z
 
+/-- Point answers decode under `decodeAffinePolynomial` to the zero polynomial. -/
+@[simp] theorem decodeAffinePolynomial_inl {m : ℕ} (d : ℕ) (u v : Point F m) (z : F) :
+    decodeAffinePolynomial d u v (.inl z) = .ofPolynomial 0 (by simp) := by
+  unfold decodeAffinePolynomial
+  rfl
+
+/-- Malformed line answers with the wrong domain decode to the zero polynomial. -/
+theorem decodeAffinePolynomial_inr_of_ne {m : ℕ} (d : ℕ) (u v : Point F m)
+    {L : Finset (Point F m)} (f : L → F) (hL : linePoints u v ≠ L) :
+    decodeAffinePolynomial d u v (.inr ⟨L, f⟩) = .ofPolynomial 0 (by simp) := by
+  classical
+  unfold decodeAffinePolynomial
+  dsimp only
+  split_ifs with hL' _
+  · exact absurd hL' hL
+  · rfl
+  · rfl
+
+/-- Line answers exceeding the degree bound decode to the zero polynomial. -/
+theorem decodeAffinePolynomial_inr_of_not_degree {m : ℕ} (d : ℕ) (u v : Point F m)
+    {L : Finset (Point F m)} (f : L → F) (hf : ¬ LineHasDegree f d) :
+    decodeAffinePolynomial d u v (.inr ⟨L, f⟩) = .ofPolynomial 0 (by simp) := by
+  classical
+  unfold decodeAffinePolynomial
+  dsimp only
+  split_ifs
+  · rfl
+  · rfl
+
+/-- On a legal line answer `(L, f)`, `decodeAffinePolynomial` evaluates at `z` (`z 0 = t`) to
+`f (u + t • v)`. -/
+theorem decodeAffinePolynomial_inr_eval {m d : ℕ} (u v : Point F m) {L : Finset (Point F m)}
+    (f : L → F) (hL : linePoints u v = L) (hf : LineHasDegree f d) (t : F) (z : Point F 1)
+    (hz : z 0 = t) :
+    (decodeAffinePolynomial d u v (.inr ⟨L, f⟩)).eval z =
+      f ⟨u + t • v, hL ▸ mem_linePoints u v t⟩ := by
+  classical
+  subst L
+  unfold decodeAffinePolynomial
+  simp only [dite_true, dite_eq_left hf, PolynomialFunction.eval_ofPolynomial, hz]
+  exact ((Classical.choose_spec (polynomial_of_affine_answer u v _ f rfl hf)).2 t).symm
+
 /-- Read the point answer, using zero for a line answer sent to a point question. -/
-def decodePoint {m : ℕ} : Answer F m → F
+@[expose] def decodePoint {m : ℕ} : Answer F m → F
   | .inl z => z
   | .inr _ => 0
 
@@ -154,18 +205,17 @@ theorem decodeAffinePolynomial_agrees {m d : ℕ} (u v : Point F m) (t : F) (z :
     (hz : z 0 = t) :
     (decodeAffinePolynomial d u v a).eval z =
       decodePoint b := by
-  classical
-  obtain ⟨⟨L, f⟩, c, rfl, rfl, hL, hf, ⟨_, he⟩⟩ :=
+  obtain ⟨⟨L, f⟩, _, rfl, rfl, hL, hf, ⟨_, he⟩⟩ :=
     exists_legal_of_accepts_axis_point d _ _ a b h
-  change L = linePoints u v at hL
-  subst L
-  unfold decodeAffinePolynomial
-  simp only [dite_true, dite_eq_left hf, PolynomialFunction.eval_ofPolynomial, hz, decodePoint]
-  exact ((Classical.choose_spec (polynomial_of_affine_answer u v _ f rfl hf)).2 t).symm.trans he
+  exact (decodeAffinePolynomial_inr_eval u v f hL.symm hf t z hz).trans he
 
 /-- Read a legal full-line answer in the sole coordinate. -/
-noncomputable def decodePolynomial (d : ℕ) (a : Answer F 1) : PolynomialFunction F d :=
+@[expose] noncomputable def decodePolynomial (d : ℕ) (a : Answer F 1) : PolynomialFunction F d :=
   decodeAffinePolynomial d 0 (Pi.single 0 1) a
+
+/-- Unfolding equation expressing `decodePolynomial` in terms of `decodeAffinePolynomial`. -/
+theorem decodePolynomial_eq (d : ℕ) (a : Answer F 1) :
+    decodePolynomial d a = decodeAffinePolynomial d 0 (Pi.single 0 1) a := rfl
 
 theorem decodePolynomial_agrees {d : ℕ} {u : Point F 1} {a b : Answer F 1}
     (h : accepts d (.axis univ) (.point u) a b) :
