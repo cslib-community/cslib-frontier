@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Communication.Operations
 public import CslibFrontier.Computability.Communication.Randomized
+import CslibFrontier.Computability.Communication.Operations
 
 /-!
 # Amplification of public-coin protocols
@@ -40,7 +40,7 @@ module instantiates the generic majority-amplification kernel of `Cslib.Randomiz
 * [E. Kushilevitz and N. Nisan, *Communication Complexity*][KushilevitzNisan1997]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication
 
@@ -54,6 +54,11 @@ noncomputable def amplify (μ : PublicCoin X Y Bool) (r : ℕ) : PublicCoin X Y 
 
 variable {μ : PublicCoin X Y Bool} {f : X → Y → Bool} {A : Set X} {B : Set Y} {ε : ℝ}
 
+private theorem run_runAll_prod {k : ℕ} (ps : Fin k → Protocol X Y Bool)
+    (g : (Fin k → Bool) → Bool) (q : X × Y) :
+    (Protocol.runAll ps g).run q.1 q.2 = g fun i => (ps i).run q.1 q.2 :=
+  Protocol.run_runAll ps g q.1 q.2
+
 /-- The majority of `2 r` runs sends at most `2 r` times as many bits. -/
 theorem depth_amplify_le {c : ℕ} (hμ : μ.depth ≤ c) (r : ℕ) : (μ.amplify r).depth ≤ 2 * r * c :=
   (Protocol.randomizedCost X Y Bool).maxCost_amplify_le Protocol.depth_runAll_le hμ r
@@ -64,8 +69,7 @@ theorem Solves.amplify (hμ : μ.Solves ε (fun x y b => f x y = b) A B) (hε : 
     (r : ℕ) : (μ.amplify r).Solves ((4 * ε * (1 - ε)) ^ r) (fun x y b => f x y = b) A B :=
   solves_iff_randomizedCost.mpr <|
     RandomizedCost.Solves.amplify
-      (f := fun q : X × Y => f q.1 q.2)
-      (fun ps g q => Protocol.run_runAll ps g q.1 q.2)
+      (f := fun q : X × Y => f q.1 q.2) run_runAll_prod
       (solves_iff_randomizedCost.mp hμ) hε r
 
 /-- **Amplification** of public-coin protocols: for error `ε ≤ 1 / 2`, computing a Boolean function
@@ -75,8 +79,7 @@ theorem ecomplexity_le_two_mul_mul (hε : ε ≤ 1 / 2) (r : ℕ) :
       2 * r * ecomplexity ε (fun x y b => f x y = b) A B := by
   simpa only [ecomplexity_eq_randomizedCost] using
     (Protocol.randomizedCost X Y Bool).ecomplexity_le_two_mul_mul
-      (f := fun q : X × Y => f q.1 q.2)
-      (fun ps g q => Protocol.run_runAll ps g q.1 q.2)
+      (f := fun q : X × Y => f q.1 q.2) run_runAll_prod
       Protocol.depth_runAll_le ⟨.output true, rfl⟩ hε r
 
 /-- **Amplification** of public-coin protocols for Boolean functions: for error `ε ≤ 1 / 2`,
@@ -89,11 +92,9 @@ theorem ecomplexityFun_le_two_mul_mul (hε : ε ≤ 1 / 2) (r : ℕ) :
 /-- **Amplification** from error `1 / 3`: `2 r` runs reduce the error to `(8 / 9) ^ r`. -/
 theorem ecomplexityFun_le_two_mul_mul_one_third (r : ℕ) :
     ecomplexityFun ((8 / 9) ^ r) f ≤ 2 * r * ecomplexityFun (1 / 3) f := by
-  simpa only [ecomplexityFun, ecomplexity_eq_randomizedCost, Set.univ_prod_univ,
-    RandomizedCost.ecomplexityFun] using
+  simpa only [ecomplexityFun_eq_randomizedCost] using
     (Protocol.randomizedCost X Y Bool).ecomplexityFun_le_two_mul_mul_one_third
-      (f := fun q : X × Y => f q.1 q.2)
-      (fun ps g q => Protocol.run_runAll ps g q.1 q.2)
+      (f := fun q : X × Y => f q.1 q.2) run_runAll_prod
       Protocol.depth_runAll_le ⟨.output true, rfl⟩ r
 
 end PublicCoin

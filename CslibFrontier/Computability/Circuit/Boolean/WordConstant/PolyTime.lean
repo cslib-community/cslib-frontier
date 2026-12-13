@@ -11,9 +11,8 @@ public import CslibFrontier.Computability.Circuit.Boolean.WordConstant
 public import CslibFrontier.Computability.Circuit.Boolean.CodeComposition
 public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native generation of Boolean constant words
@@ -74,11 +73,7 @@ theorem wordConstCode_eq (n w : ℕ) (q : Fin (2 ^ w)) :
 theorem computableInPolyTime_wordConstCode {α : Type} {enc : α ↪ List Bool}
     {n w q : α → ℕ} (hn : ComputableInPolyTime n enc encNat)
     (hw : ComputableInPolyTime w enc encUnary) (hq : ComputableInPolyTime q enc encNat) :
-    ComputableInPolyTime (fun a => wordConstCode (n a) (w a) (q a)) enc encCode :=
-  let hn' := hn.comp (fst enc encUnary)
-  (const (encOut := encList encGate) [(Op.const false, []), (Op.const true, [])]).prod <|
-    mapWithInput (range.comp hw) <|
-      (binary_testBit (hq.comp (fst enc encUnary)) (snd enc encUnary)).ite'
-        (binary_add.comp (hn'.prod (const 1))) hn'
+    ComputableInPolyTime (fun a => wordConstCode (n a) (w a) (q a)) enc encCode := by
+  polytime [wordConstCode]
 
 end Cslib.Circuits.Boolean

@@ -33,10 +33,16 @@ def setUpModule() -> None:
     # `main` reads review records over REST on every run; tests that do not exercise them see a
     # PR without any, and never reach the network. ReviewRecordTests patch their own.
     # Likewise for the changed files, which `main` reads once review records are required.
-    for target, value in (("fetch_review_posts", []), ("changes_library", False)):
+    # Nor do they see a queue freeze, which `main` reads from labelled issues.
+    for target, value in (("fetch_review_posts", []), ("changes_library", False),
+                          ("freeze_check", (None, False))):
         patcher = patch.object(queue_pr, target, return_value=value)
         patcher.start()
         unittest.addModuleCleanup(patcher.stop)
+    # Nor do they see `Depends-on:` lines in the description (scripts/test_queue_depends.py).
+    depends = patch.object(queue_pr, "dependency_refusal", return_value=None)
+    depends.start()
+    unittest.addModuleCleanup(depends.stop)
 
 
 def check_run(name: str = "ci-checks", status: str = "COMPLETED",
@@ -689,6 +695,132 @@ class ReviewRecordTests(unittest.TestCase):
                      "2026-11-25T04:50:00Z")
         self.assertEqual(self.check(approve(), after)[0], [])
 
+    def test_commonmark_fences_handle_nesting_lengths_inline_code_and_indentation(self) -> None:
+        hold = "HOLD owner=rev-b until=2026-11-25T08:00Z reason=live"
+        # 4-backtick outer fence containing a 3-backtick inner block must not leak a quoted HOLD.
+        nested_bt = (
+            "Example:\n````markdown\n```lean\nsome code\n```\n"
+            f"{hold}\n````\n"
+        )
+        self.assertEqual(queue_pr._unfenced_lines(nested_bt), ["Example:"])
+        self.assertEqual(self.check(approve(), post(nested_bt, "2026-11-25T04:50:00Z"))[0], [])
+
+        # Line-leading inline triple-backtick code span is not an opening fence; live HOLD counts.
+        inline_bt = f"```foo``` is clean.\n{hold}\n"
+        self.assertEqual(queue_pr._unfenced_lines(inline_bt), ["```foo``` is clean.", hold])
+        self.assertRefused(self.check(approve(), post(inline_bt, "2026-11-25T04:50:00Z")),
+                           "HOLD owner=rev-b", "live")
+        # Backtick anywhere in info string disqualifies a backtick opening fence.
+        info_bt = f"```lean`\n{hold}\n"
+        self.assertEqual(queue_pr._unfenced_lines(info_bt), ["```lean`", hold])
+
+        # Empty fence, longer closing fence, and closing fence with trailing spaces/tabs all close.
+        for fenced in (
+                f"```\n```\n{hold}\n",
+                f"```lean\nHOLD owner=rev-c until=2026-11-25T08:00Z reason=quoted\n````\n{hold}\n",
+                f"   ```text\nHOLD owner=rev-c until=2026-11-25T08:00Z reason=quoted\n   ``` \t \n"
+                f"{hold}\n",
+                f"~~~~markdown\n~~~text\n```\nHOLD owner=rev-c until=2026-11-25T08:00Z reason=q\n"
+                f"~~~~~\n{hold}\n"):
+            with self.subTest(fenced=fenced.splitlines()[0]):
+                self.assertEqual(queue_pr._unfenced_lines(fenced), [hold])
+                self.assertRefused(self.check(approve(), post(fenced, "2026-11-25T04:50:00Z")),
+                                   "HOLD owner=rev-b", "live")
+
+        # Closing fence with trailing text, wrong char, or 4+ spaces does not close the block.
+        for still_fenced in (
+                f"```\n```lean\n{hold}\n```\n",
+                f"```\n``` trailing\n{hold}\n```\n",
+                f"```\n~~~\n{hold}\n```\n",
+                f"```\n    ```\n{hold}\n```\n",
+                f"~~~\n```\n{hold}\n~~~\n",
+                f"~~~\n~~~ trailing\n{hold}\n~~~\n"):
+            with self.subTest(still_fenced=still_fenced.splitlines()[1]):
+                self.assertEqual(queue_pr._unfenced_lines(still_fenced), [])
+                self.assertEqual(self.check(approve(), post(still_fenced, "2026-11-25T04:50:00Z"))[0],
+                                 [])
+
+        # 4-space indented or tab-indented backticks/tildes do not open a fenced block.
+        for not_opener in (f"    ```\n{hold}\n", f"\t```\n{hold}\n", f"    ~~~\n{hold}\n"):
+            with self.subTest(not_opener=not_opener.splitlines()[0]):
+                self.assertEqual(queue_pr._unfenced_lines(not_opener)[-1], hold)
+                self.assertRefused(self.check(approve(), post(not_opener, "2026-11-25T04:50:00Z")),
+                                   "HOLD owner=rev-b", "live")
+
+        # Linear-time smoke check on pathological repeated fence characters.
+        long_inline = "`" * 100_000 + "a`\n" + hold + "\n"
+        self.assertEqual(queue_pr._unfenced_lines(long_inline)[-1], hold)
+        long_tilde = "~" * 100_000 + "\nquoted\n" + "~" * 100_000 + "\n" + hold + "\n"
+        self.assertEqual(queue_pr._unfenced_lines(long_tilde), [hold])
+
+    def test_list_item_fenced_blocks_at_four_plus_spaces_stay_fenced(self) -> None:
+        live_hold = post("HOLD owner=rev-b until=2026-11-25T08:00Z reason=real blocker",
+                         "2026-11-25T03:30:00Z", "hold")
+        # 5-space fenced HOLD-RELEASED inside a nested list item must NOT release a live hold.
+        quoted_release = post(
+            "1. Note:\n"
+            "   - To release later, post:\n"
+            "     ```text\n"
+            "     HOLD-RELEASED by=rev-b reason=example\n"
+            "     ```\n",
+            "2026-11-25T04:30:00Z",
+            "example-release",
+        )
+        self.assertRefused(self.check(live_hold, approve(), quoted_release),
+                           "HOLD owner=rev-b", "real blocker")
+
+        # 5-space fenced Supersedes inside a nested list item must NOT clear REQUEST_CHANGES.
+        changes = post(f"**REQUEST_CHANGES** at {SHA} by rev-b\n\nNeeds fix.",
+                       "2026-11-25T04:10:00Z", "rc")
+        quoted_supersedes = post(
+            f"**APPROVE** at {SHA} by rev-a\n\n"
+            "1. Note:\n"
+            "   - Format example:\n"
+            "     ```\n"
+            "     Supersedes: rev-b — example\n"
+            "     ```\n",
+            "2026-11-25T04:20:00Z",
+            "app-quoted",
+        )
+        self.assertRefused(self.check(changes, quoted_supersedes), "(rc)", "rev-b")
+
+        # 4- and 5-space fenced HOLD inside list items (including same-line `- ``` `) must NOT
+        # trigger a false blocking hold, while a live HOLD after dedenting an unclosed list-item
+        # fence MUST still fire.
+        for quoted_hold in (
+                "10. Example:\n    ```text\n    HOLD owner=rev-c until=2026-11-25T08:00Z reason=q\n    ```\n",
+                "1. Note:\n   - Example:\n\n     ```text\n     HOLD owner=rev-c until=2026-11-25T08:00Z reason=q\n     ```\n",
+                "- ```text\n  HOLD owner=rev-c until=2026-11-25T08:00Z reason=q\n  ```\n"):
+            with self.subTest(quoted_hold=quoted_hold.splitlines()[0]):
+                self.assertEqual(self.check(approve(), post(quoted_hold, "2026-11-25T04:50:00Z"))[0], [])
+
+        unclosed_list_fence = (
+            "1. Note:\n"
+            "   - Example:\n"
+            "     ```text\n"
+            "     HOLD owner=rev-c until=2026-11-25T08:00Z reason=quoted\n"
+            "HOLD owner=rev-d until=2026-11-25T08:00Z reason=real\n"
+        )
+        refusals = self.check(approve(), post(unclosed_list_fence, "2026-11-25T04:50:00Z"))[0]
+        self.assertEqual(len(refusals), 1, refusals)
+        self.assertIn("HOLD owner=rev-d", refusals[0])
+
+        # Quoted review-record lines inside a 5-space list-item fenced block are not parsed.
+        quoted_record = (
+            f"**APPROVE** at {SHA} by rev-a\n\n"
+            "1. Template:\n"
+            "   - Format:\n"
+            "     ```text\n"
+            "     Scope: whole\n"
+            "     Callers: fake\n"
+            "     Nearest results: fake\n"
+            "     Strength: fake\n"
+            "     Proofs: fake\n"
+            "     Removals: fake\n"
+            "     ```\n"
+        )
+        self.assertEqual(queue_pr._record_fields(quoted_record), {})
+
     def test_unexpired_claim_of_another_reviewer_without_a_verdict_refuses(self) -> None:
         claim = post(f"CLAIM review head={SHA} by=rev-b until=2026-11-25T05:30Z",
                      "2026-11-25T04:50:00Z", "claim")
@@ -1079,6 +1211,73 @@ class RecordRefusalTests(unittest.TestCase):
                 ("**{}:** a", "**{}**: a", "- {}: a", "1. **{}:** a", "{}:\n- a"),
                 queue_pr.RECORD_LABELS))
         self.assertIsNone(self.check(self.verdict(SHA, text)))
+        # Multi-line nested sub-bullets under a bulleted label and numbered lists under a plain
+        # label both stay attached to their field.
+        nested = (
+            "Scope: whole\n"
+            "- Callers: ok\n"
+            "- Nearest results: ok\n"
+            "- Strength: ok\n"
+            "- Proofs:\n"
+            "  - `Foo.bar` (70 lines): induction\n"
+            "\t- `Foo.baz` (65 lines): direct\n"
+            "- Removals: none\n"
+        )
+        self.assertIsNone(self.check(self.verdict(SHA, nested)))
+        fields = queue_pr._record_fields(nested)
+        self.assertIn("Foo.bar", fields["Proofs"])
+        self.assertIn("Foo.baz", fields["Proofs"])
+
+    def test_trailing_prose_headings_rules_controls_and_sibling_bullets_end_a_field(self) -> None:
+        late = "2026-12-14T00:00:00Z"
+        base_answers = (
+            "- Scope: whole\n"
+            "- Callers: ok\n"
+            "- Nearest results: ok\n"
+            "- Strength: ok\n"
+            "- Removals: none\n"
+            "- Proofs:\n"
+        )
+        # Blank line, ATX heading, horizontal rule, control line, or sibling bullet must not
+        # populate an empty `Proofs:` field or supply a missing long-proof name.
+        trailers = (
+            "\nNote: I did not check foo_long_theorem yet, will follow up.\n",
+            "### Notes\nDid not check foo_long_theorem yet.\n",
+            "---\nNote: foo_long_theorem pending.\n",
+            "* * *\nNote: foo_long_theorem pending.\n",
+            "HOLD owner=rev-a until=2026-12-20T00:00Z reason=foo_long_theorem\n",
+            "Supersedes: rev-b — foo_long_theorem\n",
+            "- Limits: did not check foo_long_theorem yet.\n",
+        )
+        for trailer in trailers:
+            with self.subTest(trailer=trailer.splitlines()[0] or "<blank>"):
+                verdict = self.verdict(SHA, base_answers + trailer, posted=late)
+                self.assertEqual(queue_pr._record_fields(verdict.body)["Proofs"], "")
+                refusal = self.check(verdict)
+                self.assertIsNotNone(refusal)
+                self.assertIn("does not answer Proofs", refusal)
+
+        # Even when `Proofs:` is non-empty, trailing prose after a blank line cannot satisfy the
+        # missing long-proof name check.
+        partial = self.verdict(
+            SHA,
+            base_answers.replace("- Proofs:\n", "- Proofs: checked `bar_ok`.\n\n"
+                                 "Note: I did not check `foo_long_theorem` yet.\n"),
+            posted=late,
+        )
+        problem, answers = queue_pr.read_record([partial], SHA)
+        self.assertIsNone(problem)
+        assert answers is not None
+        rows = [{"full_name": "N.foo_long_theorem", "body_lines": 70}]
+        with patch.object(queue_pr, "pr_long_proofs", return_value=rows):
+            refusal = queue_pr.unnamed_proofs_refusal("o", "r", 12, SHA, answers)
+        self.assertIsNotNone(refusal)
+        assert refusal is not None
+        self.assertIn("does not name `N.foo_long_theorem`", refusal)
+
+        # Linear-time smoke check on `RECORD_SECTION_BREAK` against repeated rule characters.
+        long_non_rule = "- " * 50_000 + "x"
+        self.assertIsNone(queue_pr.RECORD_SECTION_BREAK.match(long_non_rule))
 
     def test_fenced_examples_and_unapproved_heads_do_not_count(self) -> None:
         fenced = self.verdict(SHA, f"```\nScope: whole\n{self.ANSWERS}\n```")
@@ -1281,6 +1480,44 @@ class FetchReviewPostsTests(unittest.TestCase):
             ["gh", "api", "repos/o/r/collaborators/app%5Bbot%5D/permission"],
             ["gh", "api", "repos/o/r/collaborators/reader/permission"],
             ["gh", "api", "repos/o/r/collaborators/writer/permission"]])
+
+    def test_github_bot_accounts_skip_permission_lookup_while_non_bots_fail_closed(self) -> None:
+        comments = [
+            {"id": 1, "html_url": "u1", "created_at": "2026-11-25T04:10:00Z", "body": "ok",
+             "user": {"login": "writer", "type": "User"}},
+            {"id": 2, "html_url": "u2", "created_at": "2026-11-25T04:15:00Z", "body": "bot note",
+             "user": {"login": "Copilot", "type": "Bot"}},
+        ]
+        reviews = [
+            {"id": 3, "html_url": "u3", "submitted_at": "2026-11-25T04:05:00Z",
+             "state": "COMMENTED", "body": "review",
+             "user": {"login": "Copilot", "type": "Bot"}},
+            {"id": 4, "html_url": "u4", "submitted_at": "2026-11-25T04:20:00Z",
+             "state": "COMMENTED", "body": "legacy", "user": {"login": "app[bot]"}},
+        ]
+        with patch.object(queue_pr.subprocess, "run", side_effect=[
+                subprocess.CompletedProcess([], 0, json.dumps(comments), ""),
+                subprocess.CompletedProcess([], 0, json.dumps(reviews), ""),
+                permission("none"), permission("write")]) as run:
+            posts = REAL_FETCH_REVIEW_POSTS("o", "r", 12)
+        self.assertEqual(posts, [
+            queue_pr.ReviewPost("u3", "2026-11-25T04:05:00Z", "review", "Copilot", False),
+            queue_pr.ReviewPost("u1", "2026-11-25T04:10:00Z", "ok", "writer", True),
+            queue_pr.ReviewPost("u2", "2026-11-25T04:15:00Z", "bot note", "Copilot", False),
+            queue_pr.ReviewPost("u4", "2026-11-25T04:20:00Z", "legacy", "app[bot]", False)])
+        self.assertEqual([c.args[0] for c in run.call_args_list], [
+            ["gh", "api", "--paginate", "repos/o/r/issues/12/comments?per_page=100"],
+            ["gh", "api", "--paginate", "repos/o/r/pulls/12/reviews?per_page=100"],
+            ["gh", "api", "repos/o/r/collaborators/app%5Bbot%5D/permission"],
+            ["gh", "api", "repos/o/r/collaborators/writer/permission"]])
+        # Without type == "Bot", a 404 still fails closed.
+        for user in ({"login": "Copilot", "type": "User"}, {"login": "Copilot"}):
+            with self.subTest(user=user), patch.object(queue_pr.subprocess, "run", side_effect=[
+                    subprocess.CompletedProcess([], 0, "[]", ""),
+                    subprocess.CompletedProcess([], 0, json.dumps([
+                        {**reviews[0], "user": user}]), ""),
+                    NOT_A_USER]), self.assertRaises(queue_pr.GhError):
+                REAL_FETCH_REVIEW_POSTS("o", "r", 12)
 
     def test_an_unreadable_permission_is_an_error_not_a_refusal_to_count(self) -> None:
         # A 404 is no exception: it does not show that the account is gone, so its records must
@@ -1589,6 +1826,7 @@ class QueuePrefixTests(unittest.TestCase):
         out = io.StringIO()
         err = io.StringIO()
         with patch.object(cli_mod, "fetch_pr", return_value=ready_pr), \
+             patch.object(cli_mod, "freeze_check", return_value=(None, False)), \
              patch.object(queue_status, "prefix",
                           side_effect=queue_pr.GhError("prefix API failed")), \
              patch.object(cli_mod, "gh_graphql") as api, \
@@ -1612,6 +1850,9 @@ class QueuePrefixTests(unittest.TestCase):
                 "    fh.write(joined + '\\n')\n"
                 "if 'enqueuePullRequest' in joined:\n"
                 "    sys.exit(99)\n"
+                "if 'labels=queue-freeze' in joined:\n"
+                "    sys.stdout.write('[]')\n"
+                "    sys.exit(0)\n"
                 "if 'mergeQueue { entries' in joined:\n"
                 "    sys.stderr.write('HTTP 502 from GitHub\\n')\n"
                 "    sys.exit(1)\n"

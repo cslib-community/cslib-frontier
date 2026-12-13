@@ -14,9 +14,11 @@ public import Mathlib.Combinatorics.SimpleGraph.Copy
 public import Mathlib.Combinatorics.SimpleGraph.Maps
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.SymmDiff
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.RandomPermutation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Uniform
 
@@ -208,8 +210,8 @@ theorem isQueryBounded_queryRow {n : ℕ} (v : Fin n) (m : ℕ) (w : Fin m → F
   | zero => exact .pure _ _
   | succ m ih =>
     rw [queryRow]
-    refine ((isQueryBounded_queryAdj (w 0) v).bind fun b =>
-      (ih (fun i => w i.succ)).bind (m := 0) fun r => .pure _ 0).mono (by omega)
+    exact ((isQueryBounded_queryAdj (w 0) v).bind fun _ =>
+      (ih (fun i => w i.succ)).bind_pure).mono (by omega)
 
 theorem isQueryBounded_queryInduced {n : ℕ} (m : ℕ) (w : Fin m → Fin n) :
     ProbOracleComp.IsQueryBounded (queryInduced m w) (m.choose 2) := by
@@ -217,9 +219,8 @@ theorem isQueryBounded_queryInduced {n : ℕ} (m : ℕ) (w : Fin m → Fin n) :
   | zero => exact .pure _ _
   | succ m ih =>
     rw [queryInduced]
-    refine ((ih (fun i => w i.castSucc)).bind fun K =>
-      (isQueryBounded_queryRow (w (Fin.last m)) m (fun i => w i.castSucc)).bind (m := 0)
-        fun r => .pure _ 0).mono ?_
+    refine ((ih (fun i => w i.castSucc)).bind fun _ =>
+      (isQueryBounded_queryRow (w (Fin.last m)) m (fun i => w i.castSucc)).bind_pure).mono ?_
     rw [show (2 : ℕ) = 1 + 1 from rfl, Nat.choose_succ_succ', Nat.choose_one_right]
     omega
 
@@ -287,12 +288,9 @@ noncomputable def canonicalTester (n s : ℕ) (hs : s ≤ n) (D : SimpleGraph (F
 /-- A canonical tester with `s` sample vertices makes `s.choose 2` queries. -/
 theorem isQueryBounded_canonicalTester (n s : ℕ) (hs : s ≤ n) (D : SimpleGraph (Fin s) → Prop)
     [DecidablePred D] :
-    ProbOracleComp.IsQueryBounded (canonicalTester n s hs D) (s.choose 2) := by
-  rw [canonicalTester]
-  exact ((ProbOracleComp.IsQueryBounded.sample (spec := pairSpec (Fin n))
-    (ProbComp.uniform (Equiv.Perm (Fin n)))).bind
-    fun σ => (isQueryBounded_queryInduced s fun i => σ (Fin.castLE hs i)).bind (m := 0)
-      fun K => .pure _ 0).mono (by omega)
+    ProbOracleComp.IsQueryBounded (canonicalTester n s hs D) (s.choose 2) :=
+  ProbOracleComp.isCostBounded_sample_bind fun σ =>
+    (isQueryBounded_queryInduced s fun i => σ (Fin.castLE hs i)).bind_pure
 
 /-- The acceptance probability of a canonical tester is the probability that the induced subgraph
 on the first `s` positions of a uniform permutation has the decision property. -/
@@ -309,10 +307,7 @@ theorem acceptProb_canonicalTester (n s : ℕ) (hs : s ≤ n) (D : SimpleGraph (
       PMF.pure (decide (D (G.comap fun i => σ (Fin.castLE hs i))))) =
       (PMF.uniformOfFintype (Equiv.Perm (Fin n))).map
         fun σ => decide (D (G.comap fun i => σ (Fin.castLE hs i))) := rfl
-  rw [h, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  congr 2
-  ext σ
-  simp
+  rw [h, Probability.PMF.map_decide_apply_true]
 
 /-- Every injection `Fin s ↪ Fin n` extends a permutation of `Fin n` along `Fin.castLE`. -/
 private theorem exists_perm_extend {n s : ℕ} (hs : s ≤ n) (φ : Fin s ↪ Fin n) :
@@ -468,15 +463,14 @@ private theorem mem_support_answer_forward [Nonempty (Fin n)] {c : Cache (Fin n)
     (hc : CacheValid c) {u x : Fin n} {c' : Cache (Fin n)}
     (h : (x, c') ∈ (answer (.forward u) c).support) :
     CacheValid c' ∧ (u, x) ∈ c' ∧ (∀ e ∈ c, e ∈ c') ∧ c'.length ≤ c.length + 1 := by
-  dsimp [answer] at h
   cases hu : c.lookup u with
   | some y =>
-    rw [hu, PMF.mem_support_pure_iff] at h
+    rw [answer_forward_of_some hu, PMF.mem_support_pure_iff] at h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
     exact ⟨hc, mem_of_lookup_eq_some hu, fun e he => he, by omega⟩
   | none =>
     have hne := hc.1.unusedRange_nonempty hu
-    rw [hu, dite_eq_left hne, PMF.mem_support_map_iff] at h
+    rw [answer_forward_of_none hu, dite_eq_left hne, PMF.mem_support_map_iff] at h
     obtain ⟨y, hy, heq⟩ := h
     rw [PMF.mem_support_uniformOfFinset_iff, mem_unusedRange_iff] at hy
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
@@ -504,7 +498,7 @@ private theorem answer_bind_complete_posCache [NeZero n] {c : Cache (Fin n)} (hc
     (answer (.forward u) c).bind (fun p => complete (posCache p.2)) = complete (posCache c) := by
   cases hu : c.lookup u with
   | some y =>
-    simp only [answer, hu, PMF.pure_bind]
+    rw [answer_forward_of_some hu, PMF.pure_bind]
   | none =>
     have hne := hc.1.unusedRange_nonempty hu
     have hlen : c.length < n := by
@@ -514,8 +508,9 @@ private theorem answer_bind_complete_posCache [NeZero n] {c : Cache (Fin n)} (hc
     have hk := lookup_posCache_eq_none hlen
     have h := answer_bind_complete (.forward ⟨c.length % n, Nat.mod_lt _ (NeZero.pos n)⟩)
       (posCache c) (isPartialBijection_posCache hc)
-    rw [← h]
-    simp only [answer, hu, hk, unusedRange_posCache, dite_eq_left hne, PMF.bind_map]
+    rw [← h, answer_forward_of_none hu, answer_forward_of_none hk,
+      dite_eq_left hne]
+    simp only [unusedRange_posCache, dite_eq_left hne, PMF.bind_map]
     rfl
 
 end Lazy
@@ -593,9 +588,8 @@ private theorem toOuterMeasure_good_le [NeZero n] {P : SimpleGraph (Fin n) → P
     | true => exact (Probability.PMF.toOuterMeasure_le_one _ _).trans (by simp)
     | false =>
       simp only [Bool.true_eq_false, ite_false]
-      refine le_of_eq ((PMF.toOuterMeasure_apply_eq_zero_iff _ _).2 ?_)
-      rw [Set.disjoint_left]
-      rintro σ hσ ⟨H, hH, hadj⟩
+      refine le_of_eq (Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _
+        fun σ hσ ⟨H, hH, hadj⟩ => ?_)
       have hlen := hc.length_le
       have hσc := mem_support_complete (isPartialBijection_posCache hc) hσ
       obtain ⟨π, hπ⟩ := hc.1

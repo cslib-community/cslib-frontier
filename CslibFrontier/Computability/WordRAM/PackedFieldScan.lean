@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Structured
 public import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
@@ -221,6 +222,52 @@ theorem exec_encoded {w length : ℕ} (base : ℕ) (mem : ℕ → ℕ) (field : 
   intro i hi
   rw [hRead ⟨i, hi⟩]
   exact Nat.lt_succ_of_le (Bool.toNat_le _)
+
+private abbrev writeBank : Fin 8 → Fin 9 := Fin.castAdd 1
+private abbrev destinationReg : Fin 9 := 8
+
+/-- Read a physical field and store its unsigned value into one designated scratch cell. -/
+def writeCode : Code .exact 9 :=
+  .seq (code.rename writeBank) (.op (.store destinationReg (writeBank value)))
+
+/-- Place the reader registers beside the destination scratch address. -/
+@[expose] def writeInitial (base length destination : ℕ) (mem : ℕ → ℕ) : Data 9 :=
+  ⟨fun i => Fin.addCases (initial base length mem).regs (fun _ : Fin 1 => destination) i, mem⟩
+
+/-- Store the result of the same physical read with one further instruction.
+The only changed cell is the specified destination. -/
+theorem write_of_exec {w base length destination T result : ℕ} {mem : ℕ → ℕ}
+    (read : ∃ y, ExecWithin w code (initial base length mem) y T ∧
+      y.mem = mem ∧ y.regs value = result) :
+    ∃ y, ExecWithin w writeCode (writeInitial base length destination mem) y (T + 1) ∧
+      y.mem = Function.update mem destination result := by
+  let x := writeInitial base length destination mem
+  have hi := Fin.castAdd_injective 8 1
+  have hView : x.comap writeBank = initial base length mem := by
+    apply Data.ext
+    · funext j
+      simp only [x, writeInitial, Data.comap_regs, Fin.addCases_left]
+    · rfl
+  rw [← hView] at read
+  obtain ⟨a, hRead, ⟨hm, hv⟩, hFrame⟩ := ExecWithin.rename_post hi read
+  have hDest : a.regs destinationReg = destination := by
+    rw [hFrame _ (fun j he => by
+      have he' : j.val = 8 := congrArg Fin.val he
+      have := j.isLt
+      omega)]
+    change x.regs (Fin.natAdd 8 (0 : Fin 1)) = _
+    simp only [x, writeInitial, Fin.addCases_right]
+  change a.regs (writeBank value) = result at hv
+  change a.mem = mem at hm
+  let y := a.write destination result
+  have hStore : ExecWithin w (Code.op (B := .exact)
+      (.store destinationReg (writeBank value))) a y 1 := by
+    apply ExecWithin.op (o := .store destinationReg (writeBank value))
+    change some (a.write (a.regs destinationReg) (a.regs (writeBank value))) = some y
+    rw [hDest, hv]
+  refine ⟨y, hRead.seq hStore, ?_⟩
+  change Function.update a.mem destination result = _
+  rw [hm]
 
 end Cslib.WordRAM.PackedFieldScan
 

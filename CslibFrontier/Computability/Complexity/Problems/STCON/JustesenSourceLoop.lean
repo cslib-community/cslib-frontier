@@ -82,7 +82,7 @@ theorem justesenSourceLoop_parts_inSpace (ntm : MultiTapeNTM k Bool State) (c : 
     ComputableInSpace M.query E encNat (fun s => (E s).length) ∧
       ComputableInSpace M.next encStep E (fun p => (encStep p).length) ∧
       ComputableInSpace M.halted E encBool (fun s => (E s).length) ∧
-      ComputableInSpace SourceRoundLoop.reply E (encOption SourceRoundLoop.encVerdict)
+      ComputableInSpace SourceRoundLoop.reply E (encSilentOption SourceRoundLoop.encVerdict)
         (fun s => (E s).length) := by
   intro E encStep M
   let initial := SourceRoundLoop.start context limit

@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankEnvironment
 import CslibFrontier.Foundations.Data.List.OfFn
-import CslibFrontier.Probability.PairwiseIndependentHash.SliceGap
-import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Codes of environments
@@ -86,7 +84,8 @@ theorem environmentCode_injective [NeZero P] :
 @[expose] def ValidCoords (w : ℕ → ZMod P) : Prop :=
   ∀ j : Fin 3, (fun i : Fin 4 => w (8 * j + 4 + i)) ≠ 0
 
-instance (w : ℕ → ZMod P) : Decidable (ValidCoords w) := by unfold ValidCoords; infer_instance
+instance (w : ℕ → ZMod P) : Decidable (ValidCoords w) :=
+  inferInstanceAs (Decidable (∀ j : Fin 3, (fun i : Fin 4 => w (8 * j + 4 + i)) ≠ 0))
 
 variable [Fact P.Prime]
 

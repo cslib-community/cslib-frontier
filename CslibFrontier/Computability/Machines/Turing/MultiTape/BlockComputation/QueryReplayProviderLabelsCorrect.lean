@@ -26,15 +26,15 @@ variable {k s : ℕ} {Q : Type}
 /-- Every successful checked combination supplies the canonical buffers needed by native replay. -/
 theorem canonical_of_combine_some (e : Q ≃ Fin s) (b : ℕ) (ports : PortMap k)
     (previousWord : List Bool) (providerWords : ProviderWords k) (raw : RawResult k Q)
-    (hcombined : combine e (b, ports, previousWord, providerWords) = some raw) :
+    (hcombined : combine e ⟨b, ports, previousWord, providerWords⟩ = some raw) :
     Load.CanonicalWindows b raw := by
   classical
   let previous := Encoding.NativeChecked.parse (k := k) e (b, previousWord)
   let providers := fun h δ => Encoding.NativeChecked.parse (k := k) e (b, providerWords h δ)
   let empty : RawResult k Q := (none, fun _ => 0, .empty, fun _ => [])
   change (if previous.isSome && decide (∀ h δ, (providers h δ).isSome = true) then
-    some (Providers.combine (b, ports, previous.getD empty,
-      fun h δ => (providers h δ).getD empty)) else none) = some raw at hcombined
+    some (Providers.combine ⟨b, ports, previous.getD empty,
+      fun h δ => (providers h δ).getD empty⟩) else none) = some raw at hcombined
   split at hcombined
   next hguard =>
     obtain ⟨hprevSome, hprovSome⟩ :
@@ -56,7 +56,7 @@ theorem canonical_of_combine_some (e : Q ≃ Fin s) (b : ℕ) (ports : PortMap k
 port map ignores that provider's window. No default value turns failure into success. -/
 theorem combine_eq_none_iff (e : Q ≃ Fin s) (b : ℕ) (ports : PortMap k)
     (previousWord : List Bool) (providerWords : ProviderWords k) :
-    combine e (b, ports, previousWord, providerWords) = none ↔
+    combine e ⟨b, ports, previousWord, providerWords⟩ = none ↔
       Encoding.NativeChecked.parse (k := k) e (b, previousWord) = none ∨
         ∃ h δ, Encoding.NativeChecked.parse (k := k) e (b, providerWords h δ) = none := by
   classical

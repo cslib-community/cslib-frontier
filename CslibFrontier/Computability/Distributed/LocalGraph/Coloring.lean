@@ -43,8 +43,9 @@ Three reusable building blocks are provided on `BroadcastProtocol` (and hence al
    reduction rounds fold the slot colorings into a single proper `Fin (Δ + 1)`-coloring within
    `deltaPlusOneRounds Δ C = 1 + Nat.logStar C + 5 * Δ * (Δ + 1)` rounds (`O(log* C + Δ²)`, hence
    `O(Δ log* C + Δ²)`), stabilizing for all later rounds (`deltaPlusOneColoring_isProperColoring`).
-   Polynomial cover-free set-system reduction (`O(log* C + Δ log Δ)`) and linear-in-`Δ` coloring
-   remain open under `#7505`.
+   Polynomial cover-free set-system reduction (`O(log* C + Δ log Δ)`) is formalized in
+   `CslibFrontier.Computability.Distributed.LocalGraph.LinialColoring`, while linear-in-`Δ`
+   coloring remains open under `#7505`.
 
 ## Main definitions
 
@@ -750,7 +751,7 @@ theorem deltaPlusOneColoring_isProperColoring {Δ C : ℕ} (hΔ : G.maxDegree �
   have hval := congrArg Fin.val heq
   rw [deltaPlusOneColoring_run_eq, deltaPlusOneColoring_run_eq,
     deltaPlusOneColoring_state_add G Δ C x t u, deltaPlusOneColoring_state_add G Δ C x t v,
-    Fin.coe_clamp, Fin.coe_clamp, Nat.min_eq_left (Nat.le_of_lt_succ (hlt u)),
+    Fin.val_clamp, Fin.val_clamp, Nat.min_eq_left (Nat.le_of_lt_succ (hlt u)),
     Nat.min_eq_left (Nat.le_of_lt_succ (hlt v))] at hval
   exact hprop u v ((partialGraph_eq_self G hΔ hx).2 huv) hval
 

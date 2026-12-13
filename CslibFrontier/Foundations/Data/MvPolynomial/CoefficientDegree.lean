@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 public import Mathlib.Algebra.MvPolynomial.Eval
 public import Mathlib.Algebra.Polynomial.Coeff
 public import Mathlib.Algebra.Polynomial.Eval.Coeff
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # Multivariate degree bounds for polynomial coefficients
@@ -53,8 +54,7 @@ public theorem totalDegree_coeff_eval₂_le (p : MvPolynomial κ R)
     exact totalDegree_add_le (hp j) (hq j)
   | mul_X p v hp =>
     rw [eval₂_mul, eval₂_X, Polynomial.coeff_mul]
-    exact totalDegree_finsetSum_le fun ab hab =>
-      (totalDegree_mul_le (hp ab.1) (hQ v ab.2)).trans_eq (Finset.mem_antidiagonal.mp hab)
+    total_degree
 
 /-- Every formal-variable occurrence in this correction carries a positive power of the outer
 variable: the scalar polynomial's constant coefficient must be zero. Higher outer powers are
@@ -65,7 +65,6 @@ public theorem totalDegree_coeff_X_mul_map_le (i : ι) (delta : Polynomial R)
   rw [Polynomial.coeff_C_mul, Polynomial.coeff_map]
   by_cases hj : j = 0
   · simp [hj, hzero]
-  · rw [mul_comm]
-    exact (totalDegree_C_mul_le ..).trans ((totalDegree_X_le i).trans (by omega))
+  · total_degree
 
 end MvPolynomial

@@ -13,12 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.ContractionCall
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Model counting by tensor contraction: the fixed-density bound of Theorem 1.1
@@ -44,11 +39,12 @@ size `s` and the contraction takes `2 ^ O(s / √log s)` steps; since `n + 2 ≤
 exponent is `O_k(m / √log n)`. Formulas that are empty, have an empty clause or have a clause
 longer than `k` are answered directly.
 
-This does not prove the arbitrary-density bound `2 ^ O_k(n log log n / √log n)` of Theorem 1.1,
-which Appendix D.3 obtains from Theorem D.1 with truncation order `ℓ = n + 1`; the contraction
-algorithm here has `ℓ = 1`. For dense formulas the exponent above exceeds `n`; the
-interpolation-scale counter `CountingNativeEndpoint.exists_modelCounter` remains the bound for
-them.
+This module is the contraction at truncation `ℓ = 1`, not Theorem 1.1. Appendix D.3 obtains
+the arbitrary-density bound from Theorem D.1 at truncation `ℓ = n + 1`. The declared-variable
+statement of Theorem 1.1 (both the arbitrary- and bounded-density bounds) is
+`Theorem11BoundedDensity.exists_theorem11Counter_boundedDensity`. For dense formulas the
+exponent above exceeds `n`; the interpolation-scale counter
+`CountingNativeEndpoint.exists_modelCounter` remains a bound for occurring variables.
 
 ## Main results
 
@@ -95,11 +91,9 @@ theorem computableInPolyTime_guard (k : ℕ) : ComputableInPolyTime (guard k) en
 
 theorem computableInPolyTime_contractionInput (k : ℕ) :
     ComputableInPolyTime (contractionInput k) encCNF
-      (encProd encNat (encProd encNat ExplicitTensorNetwork.encExplicitNetwork)) :=
-  (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.unary_mul'
-    (ComputableInPolyTime.const 3)
-    (SAT.computableInPolyTime_vars_length (ComputableInPolyTime.id' (encIn := encCNF))))).prod
-    (computableInPolyTime_clauseNetwork k)
+      (encProd encNat (encProd encNat ExplicitTensorNetwork.encExplicitNetwork)) := by
+  have _ := computableInPolyTime_clauseNetwork k
+  polytime [contractionInput]
 
 theorem computableInPolyTime_fallback : ComputableInPolyTime fallback encCNF encNat := by
   unfold fallback

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.DecisionTree.Basic
 public import CslibFrontier.Foundations.Data.BitString.Threshold
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 
 /-!
 # Decision trees for symmetric functions
@@ -129,18 +130,6 @@ theorem card_le_depth_of_eval_eq_comp_card_filter (t : DecisionTree ι β) (S : 
         have := ih₁ S a g m (fun x hx => by simpa [eval_node, hx i hi, hai] using ht x hx) hm hg
         omega
 
-/-- A function `g : ℕ → Bool` taking different values at two points `≤ n` changes between two
-consecutive points `≤ n`. -/
-private theorem exists_add_one_le_ne {g : ℕ → Bool} {n u v : ℕ} (hu : u ≤ n) (hv : v ≤ n)
-    (h : g u ≠ g v) : ∃ m, m + 1 ≤ n ∧ g m ≠ g (m + 1) := by
-  by_contra hc
-  push Not at hc
-  have key (k : ℕ) (hk : k ≤ n) : g k = g 0 := by
-    induction k with
-    | zero => rfl
-    | succ k ih => rw [← hc k hk, ih (by omega)]
-  exact h ((key u hu).trans (key v hv).symm)
-
 variable {n : ℕ}
 
 /-- **Nonconstant symmetric functions are evasive**: every decision tree computing a nonconstant
@@ -153,11 +142,15 @@ theorem complexity_eq_card_of_isSymmetric {f : BooleanFunction n} (hf : f.IsSymm
     by_contra h
     push Not at h
     exact hnc h
-  obtain ⟨m, hm, hgm⟩ := exists_add_one_le_ne (g := g) (weight_le_length x) (weight_le_length y)
-    (by rwa [hg, hg])
+  wlog hle : weight x ≤ weight y generalizing x y
+  · exact this y x hxy.symm (le_of_not_ge hle)
+  obtain ⟨m, -, hm, h1, h2⟩ := Nat.exists_and_not_succ (P := (g · = g (weight x))) hle rfl
+    (Ne.symm (hg x ▸ hg y ▸ hxy))
   refine le_complexity_iff.2 fun t ht => ?_
   simpa using card_le_depth_of_eval_eq_comp_card_filter t univ (fun _ => false) g m
-    (fun z _ => by rw [ht z, ← hg z]; rfl) (by simpa using hm) hgm
+    (fun z _ => (ht z).trans (hg z).symm)
+    (by simpa using Nat.lt_of_lt_of_le hm (weight_le_length y))
+    fun h => h2 (h.symm.trans h1)
 
 /-- **Threshold functions are evasive**: `D(Th^n_j) = n` for `1 ≤ j ≤ n`. -/
 theorem complexity_threshold {j : ℕ} (hj : 1 ≤ j) (hjn : j ≤ n) :

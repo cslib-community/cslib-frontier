@@ -7,8 +7,13 @@ Authors: Xuyang Peng
 import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.BoundedReduction
 import CslibFrontier.Computability.Complexity.Problems.NCL.Instance.Incidence
 import CslibFrontier.Computability.Complexity.Problems.NCL.Instance.Bandwidth
+import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Metadata.PolyTime
+import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.AndOr
+import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Template
 
-/-! Parallel edges, stable sorting with tied rows, and an actual accepted reduction image. -/
+/-! # NCL bandwidth, HWord selector-network, and emission encoding tests -/
+
+namespace CslibFrontierTests.NCLBandwidth
 
 open Cslib.Complexity.NCL
 
@@ -64,7 +69,7 @@ example : ConstraintGraph.RowOrder.indices [2, 0, 2, 1] = [1, 3, 0, 2] := by dec
 
 private def compatibility : Digraph (Fin 2) := ⟨fun _ _ => True⟩
 
-private instance : DecidableRel compatibility.Adj := fun _ _ => isTrue trivial
+local instance : DecidableRel compatibility.Adj := fun _ _ => isTrue trivial
 
 private def wordInput : HWord.Instance 2 := ⟨[0], [1]⟩
 
@@ -81,7 +86,7 @@ example : HWord.Planarized.reduceGraph compatibility (by decide +kernel) wordInp
 -- Two-letter inputs exercise an actual forbidden-pair clause in the compiler.
 private def restrictedCompatibility : Digraph (Fin 2) := ⟨fun a b => a = 0 ∨ b = 0⟩
 
-private instance : DecidableRel restrictedCompatibility.Adj :=
+local instance : DecidableRel restrictedCompatibility.Adj :=
   fun a b => inferInstanceAs (Decidable (a = 0 ∨ b = 0))
 
 private def pairInput : HWord.Instance 2 := ⟨[0, 0], [1, 0]⟩
@@ -105,3 +110,46 @@ example : HWord.Planarized.reduceGraph restrictedCompatibility (by decide +kerne
   rintro ⟨hs, hr⟩
   exact (by decide +kernel : ¬HWord.Legal restrictedCompatibility (fun _ : Fin 2 => 1))
     (hr.legal hs)
+
+end CslibFrontierTests.NCLBandwidth
+
+namespace CslibFrontierTests.NCLSelectorEmission
+
+open Cslib.Complexity Cslib.Complexity.NCL Turing.MultiTapeTM
+open SelectorNetwork.AndOr
+
+example (r : WireRef) : encWireRef r = encProd encBool encUnary (r.boundary, r.index) := rfl
+
+example (C : TemplateContext) : encTemplateContext C =
+    encProd (encList encUnary) (encProd encUnary (encProd encBool encUnary))
+      (C.boundaryNames, C.privateBase, C.reverse, C.anchor) := rfl
+
+example {q : ℕ} (H : Digraph (Fin q)) [DecidableRel H.Adj] (hq : 0 < q) :
+    ComputableInPolyTime (fun n => AndOrGraph.ofFinite (HWord.Planarized.finiteGraph (n := n) H hq))
+      encUnary encAndOrGraph := by
+  have h := (Program.computableInPolyTime_graph (3 * q)).comp
+    (HWord.Metadata.computableInPolyTime_blocks H hq)
+  simpa only [Function.comp_def, HWord.Metadata.graph_blocks_eq] using h
+
+end CslibFrontierTests.NCLSelectorEmission
+
+namespace CslibFrontierTests.NCLSelectorNetwork
+
+open Cslib.Complexity.NCL
+
+private def compatibility : Digraph (Fin 2) := ⟨fun _ _ => True⟩
+
+local instance : DecidableRel compatibility.Adj := fun _ _ => isTrue trivial
+
+example : (HWord.AndOr.graph (n := 0) compatibility (by decide)).WellFormed :=
+  HWord.AndOr.wellFormed compatibility (by decide)
+
+example :
+    (HWord.AndOr.graph (n := 1) compatibility (by decide)).Reachable
+      (HWord.AndOr.orientation compatibility (by decide) (fun _ => 0))
+      (HWord.AndOr.orientation compatibility (by decide) (fun _ => 1)) := by
+  apply (HWord.AndOr.reachable_orientation_iff compatibility (by decide) _ _).mpr
+  exact HWord.reachable_of_eq_off (fun _ _ _ => trivial) (fun _ _ _ => trivial) 0
+    (fun j hj => False.elim (hj (Fin.eq_zero j)))
+
+end CslibFrontierTests.NCLSelectorNetwork

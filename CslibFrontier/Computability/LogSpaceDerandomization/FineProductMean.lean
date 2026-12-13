@@ -13,6 +13,8 @@ import Mathlib.Analysis.MeanInequalitiesPow
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Slices
+import CslibFrontier.Computability.LogSpaceDerandomization.TrueSampleMeans
 
 /-!
 # Fine-bin conditional product comparison

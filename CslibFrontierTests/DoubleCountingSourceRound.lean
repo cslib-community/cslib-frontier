@@ -57,18 +57,18 @@ open ComputableInSpace NondeterministicQueryMachine in
 /-- The round's native transition combines the two steps using the same read and selector. -/
 example
     (hentry : ComputableInSpace (fun q : State => mixedStart q.context (request q)) encState
-      (encSum (encOption encBool) encBool) fun q => (encState q).length) :
-    let encCallback := encSum (encOption encBool) encBool
+      (encSum (encSilentOption encBool) encBool) fun q => (encState q).length) :
+    let encCallback := encSum (encSilentOption encBool) encBool
     let encStep := encProd (encMachineState (Option Bool ⊕ Bool) encCallback) encReadChoice
     ComputableInSpace tieRound.next encStep (encMachineState (Option Bool ⊕ Bool) encCallback)
       fun p => (encStep p).length := by
-  have hfinish := sumElim (of_inO (ComputableInDegree.id' (enc := encOption encBool)).inO_one)
+  have hfinish := sumElim (of_inO (ComputableInDegree.id' (enc := encSilentOption encBool)).inO_one)
     (budget_optionSome (of_inO (ComputableInDegree.id' (enc := encBool)).inO_one))
   have hhalt := sumElim (encE := encBool)
-    (budget_const (encIn := encOption encBool) true)
+    (budget_const (encIn := encSilentOption encBool) true)
     (budget_const (encIn := encBool) true)
-  have hnext := reply.dispatch_next_inSpace membershipReply (encOption encBool) encBool
-    (fst (encOption encBool) encReadChoice) (fst encBool encReadChoice)
+  have hnext := reply.dispatch_next_inSpace membershipReply (encSilentOption encBool) encBool
+    (fst (encSilentOption encBool) encReadChoice) (fst encBool encReadChoice)
   exact machine_next_inSpace _ context mixedReply mixedStart mixedFinish hentry hfinish hhalt hnext
 
 -- The first two vertices are already in the round. Both reach the third vertex.
@@ -198,14 +198,14 @@ example (choices : List Bool) :
 
 /-- The encoded prefix includes the full suspended caller and optional callee. -/
 example (choices : List Bool) :
-    (encMachineState (Option Bool) (encOption encBool) (scalarRound.run [] choices)).length ≤
+    (encMachineState (Option Bool) (encSilentOption encBool) (scalarRound.run [] choices)).length ≤
       roundStateBound context 2 := by
   have hcallee (req : Request) (_ : req.InRange context.size) (bits : List Bool) :
-      (encOption encBool (reply.replay [] bits (start context req))).length ≤ 2 := by
+      (encSilentOption encBool (reply.replay [] bits (start context req))).length ≤ 2 := by
     cases reply.replay [] bits (start context req) with
     | none => decide
     | some flag => cases flag <;> decide
-  exact length_encMachineState_run_le (encOption encBool) context reply start id
+  exact length_encMachineState_run_le (encSilentOption encBool) context reply start id
     [] choices 2 hcallee
 
 /-- The common clock covers wrong routing selectors as well as valid calls. -/
@@ -214,14 +214,15 @@ example : scalarRound.HaltsWithin [] (roundClock context.size 0) :=
 
 example :
     ComputableInSpace (entry (τ := Option Bool)) encContext
-      (encMachineState (Option Bool) (encOption encBool)) (fun ctx => (encContext ctx).length) :=
+      (encMachineState (Option Bool) (encSilentOption encBool))
+        (fun ctx => (encContext ctx).length) :=
   entry_inSpace _
 
 example :
     ComputableInSpace (answer (τ := Option Bool))
-      (encMachineState (Option Bool) (encOption encBool))
-      (encOption Turing.DoubleCounting.encRoundUpdate)
-      (fun q => (encMachineState (Option Bool) (encOption encBool) q).length) :=
+      (encMachineState (Option Bool) (encSilentOption encBool))
+      (encSilentOption Turing.DoubleCounting.encRoundUpdate)
+      (fun q => (encMachineState (Option Bool) (encSilentOption encBool) q).length) :=
   answer_inSpace _
 
 /-- Successful callback traces give a full round replay with no selectors left over. -/
@@ -240,16 +241,16 @@ private theorem nativeRoutines :
     Nonempty (NondeterministicQueryMachine.Routines (machine context reply allMembers id)
       (fun _ : Bool => entry context) encBool (fun _ => 1)) := by
   open ComputableInSpace in
-  refine exists_routines encBool (encOption encBool) context reply allMembers id
+  refine exists_routines encBool (encSilentOption encBool) context reply allMembers id
     (fun _ => context) (fun _ => 1) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   · exact constZero context |>.mono_le (fun _ => by decide)
   · intro b
     cases b <;> decide
   · exact (budget_const (some true)).of_enc_eq fun _ => rfl
-  · exact of_inO (ComputableInDegree.id' (enc := encOption encBool)).inO_one
+  · exact of_inO (ComputableInDegree.id' (enc := encSilentOption encBool)).inO_one
   · exact (budget_const 0).of_enc_eq fun _ => rfl
   · exact (budget_const true).of_enc_eq fun _ => rfl
-  · exact (fst (encOption encBool) NondeterministicQueryMachine.encReadChoice).of_enc_eq
+  · exact (fst (encSilentOption encBool) NondeterministicQueryMachine.encReadChoice).of_enc_eq
       fun _ => rfl
   · refine ⟨roundStateBound context 2, fun a bits => ?_⟩
     rw [Nat.mul_one]

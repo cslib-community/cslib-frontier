@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Broadcast
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.SyncSig
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
 # Dolev–Strong `n`-party authenticated broadcast in the `fsyncSig`-hybrid UC model
@@ -933,17 +935,16 @@ theorem closeEval_real_party (sender : Fin n) (t κ : ℕ) (C : Finset (Fin n)) 
       else PMF.pure (match x with
         | .broadcast m => (none, (stH.recordSenderInput sender i m, stS))
         | .poll => ((stH.decided t i).map .delivered, (stH, stS))) := by
-  by_cases hi : i ∈ C
-  · simp only [hi, ↓reduceIte]
-    erw [corruptRouter_handle_inl_of_mem C _ hi]; exact Machine.closeEval_pure _
-  · simp only [hi, ↓reduceIte]
-    erw [corruptRouter_handle_inl_of_notMem C _ hi]
-    cases x <;>
-      change Machine.closeEval (Equiv.prodAssoc _ _ _ <$>
-        (corruptRouter C ((fsyncSig n sender (t + 1) M).toProtocol κ C)).runFrom
-          (liftParty (if i ∈ C then pure (none, stH) else pure _)) stS) = _ <;>
-      simp only [hi, ↓reduceIte] <;>
-      (erw [liftParty_pure, Machine.runFrom_pure, map_pure, Machine.closeEval_pure]; rfl)
+  dsimp only [dsProtocol]
+  cases x with
+  | broadcast m =>
+    exact closeEval_corruptRouter_compose_party_pure (dsHybrid n sender t M)
+      (fsyncSig n sender (t + 1) M).toProtocol κ C i (.broadcast m) stH
+      (stH.recordSenderInput sender i m) stS none fun hi => by simp [dsHybrid, StateT.run, hi]
+  | poll =>
+    exact closeEval_corruptRouter_compose_party_pure (dsHybrid n sender t M)
+      (fsyncSig n sender (t + 1) M).toProtocol κ C i .poll stH stH stS
+      ((stH.decided t i).map .delivered) fun hi => by simp [dsHybrid, StateT.run, hi]
 
 /-- Closed evaluation of `corruptRouter C (dsProtocol ...)` on an adversary-routed party query
 `.inr (.inl (i, x))` always returns `.inl none` without changing state. -/
@@ -951,14 +952,10 @@ theorem closeEval_real_routed_party (sender : Fin n) (t κ : ℕ) (C : Finset (F
     (x : BroadcastInput M) (stH : DSHybridState n M) (stS : SyncSigState n M) :
     Machine.closeEval (((corruptRouter C (dsProtocol n sender t M κ C)).handle
       (.inr (.inl (i, x)))).run (stH, stS)) = PMF.pure (.inl none, (stH, stS)) := by
-  by_cases hi : i ∈ C
-  · erw [closeEval_corruptRouter_inr_inl_mem C _ hi]
-    change (Machine.closeEval (Equiv.prodAssoc _ _ _ <$>
-      (corruptRouter C ((fsyncSig n sender (t + 1) M).toProtocol κ C)).runFrom
-        (liftParty (if i ∈ C then pure (none, stH) else _)) stS)).map _ = _
-    simp only [hi, ↓reduceIte]
-    erw [liftParty_pure, Machine.runFrom_pure, map_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
-  · exact closeEval_corruptRouter_inr_inl_notMem C _ hi _ _
+  dsimp only [dsProtocol]
+  exact closeEval_corruptRouter_compose_routed_party (dsHybrid n sender t M)
+    (fsyncSig n sender (t + 1) M).toProtocol κ C i x stH stS fun hi => by
+      simp [dsHybrid, StateT.run, hi]
 
 /-- Closed evaluation of `corruptRouter C (dsProtocol ...)` on `stepParty i` (for any `i : Fin n`):
 a no-op when `i ∈ C`, and the pure step `stepHonestParty` when `i ∉ C`. -/
@@ -968,38 +965,40 @@ theorem closeEval_real_stepParty (sender : Fin n) (t κ : ℕ) (C : Finset (Fin 
       (.inr (.inr (.inl (.stepParty i))))).run (stH, stS)) =
       PMF.pure (.inr (.inl .ack),
         if i ∈ C then (stH, stS) else stepHonestParty sender t i stH stS) := by
-  set P := corruptRouter C ((fsyncSig n sender (t + 1) M).toProtocol κ C)
-  erw [closeEval_corruptRouter_inr_inr]
-  change (Machine.closeEval (Equiv.prodAssoc _ _ _ <$> P.runFrom
-    (liftParty ((Sum.inl <$> ((dsHybrid n sender t M κ C).handle (.inr (.stepParty i)))).run stH))
-    stS)).map _ = _
-  erw [StateT.run_map, liftParty_map, Machine.runFrom_map]
-  dsimp only [dsHybrid, StateT.run]
+  dsimp only [dsProtocol]
   by_cases hi : i ∈ C
   · simp only [hi, ↓reduceIte]
-    erw [liftParty_pure, Machine.runFrom_pure, map_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
-  · have hread : P.runFrom (ProbOracleComp.query (Sum.inl (i, .readInbox))) stS =
+    refine closeEval_corruptRouter_compose_hybridNet_pure (dsHybrid n sender t M)
+      (fsyncSig n sender (t + 1) M).toProtocol κ C (.stepParty i) stH stH stS stS .ack ?_
+    dsimp only [dsHybrid, StateT.run]; simp only [hi, ↓reduceIte]
+    erw [liftParty_pure, Machine.runFrom_pure]; rfl
+  · simp only [hi, ↓reduceIte]
+    refine closeEval_corruptRouter_compose_hybridNet_pure (dsHybrid n sender t M)
+      (fsyncSig n sender (t + 1) M).toProtocol κ C (.stepParty i) stH
+      (stepHonestParty sender t i stH stS).1 stS (stepHonestParty sender t i stH stS).2 .ack ?_
+    dsimp only [dsHybrid, StateT.run]
+    have hread : (corruptRouter C ((fsyncSig n sender (t + 1) M).toProtocol κ C)).runFrom
+        (queryParty i (.readInbox : SyncSigIn n M)) stS =
         pure (some (.inbox stS.currentRound
-          (if stS.currentRound = 0 then [] else stS.delivered (stS.currentRound - 1) i)), stS) := by
-      erw [Machine.runFrom_query, corruptRouter_handle_inl_of_notMem C _ hi]; rfl
+          (if stS.currentRound = 0 then [] else stS.delivered (stS.currentRound - 1) i)), stS) :=
+      runFrom_corruptRouter_toProtocol_queryParty_pure (fsyncSig n sender (t + 1) M) κ C
+        hi _ _ _ rfl
     have hsend : ∀ r chains,
-        P.runFrom (ProbOracleComp.query (Sum.inl (i, .sendRound r chains))) stS =
+        (corruptRouter C ((fsyncSig n sender (t + 1) M).toProtocol κ C)).runFrom
+          (queryParty i (.sendRound r chains : SyncSigIn n M)) stS =
         pure (some .ack, (stS.onInput sender (t + 1) i (.sendRound r chains)).2) := fun r ch => by
-      erw [Machine.runFrom_query, corruptRouter_handle_inl_of_notMem C _ hi]
-      simp only [fsyncSig, IdealFunctionality.toProtocol, StateT.run, ProbOracleComp.sample_pure,
-        SyncSigState.onInput]; split_ifs <;> rfl
+      erw [runFrom_corruptRouter_toProtocol_queryParty_pure (fsyncSig n sender (t + 1) M) κ C
+        hi _ _ _ rfl]
+      simp only [SyncSigState.onInput]; split_ifs <;> rfl
     simp only [hi, ↓reduceIte, liftParty_bind, liftParty_query]
     erw [Machine.runFrom_bind, hread, pure_bind]
     dsimp only [stepHonestParty]
     cases hto : (dsRoundCompute sender t i stS.currentRound
         (if stS.currentRound = 0 then [] else stS.delivered (stS.currentRound - 1) i) stH).2 with
-    | none =>
-      erw [liftParty_pure, Machine.runFrom_pure, map_pure, Machine.closeEval_pure, PMF.pure_map]
-      rfl
+    | none => erw [liftParty_pure, Machine.runFrom_pure]; rfl
     | some chains =>
       simp only [liftParty_bind, liftParty_query]
-      erw [Machine.runFrom_bind, hsend, pure_bind, liftParty_pure, Machine.runFrom_pure, map_pure,
-        Machine.closeEval_pure, PMF.pure_map]; rfl
+      erw [Machine.runFrom_bind, hsend, pure_bind, liftParty_pure, Machine.runFrom_pure]; rfl
 
 /-- Closed evaluation of `corruptRouter C (dsProtocol ...)` on a direct `fsyncSig` routed-network
 query `subQ` equals `SyncSigState.stepRouted`. -/
@@ -1010,24 +1009,9 @@ theorem closeEval_real_syncSig (sender : Fin n) (t κ : ℕ) (C : Finset (Fin n)
       (.inr (.inr (.inr subQ)))).run (stH, stS)) =
       PMF.pure (.inr (.inr (stS.stepRouted sender (t + 1) C subQ).1),
         (stH, (stS.stepRouted sender (t + 1) C subQ).2)) := by
-  set P := corruptRouter C ((fsyncSig n sender (t + 1) M).toProtocol κ C)
-  have hq : P.runFrom (queryAdv subQ) stS = pure (stS.stepRouted sender (t + 1) C subQ) := by
-    erw [Machine.runFrom_query]
-    rcases subQ with ⟨i, sx⟩ | bq
-    · by_cases hi : i ∈ C
-      · erw [corruptRouter_handle_inr_inl_of_mem C _ hi]
-        simp only [fsyncSig, IdealFunctionality.toProtocol, StateT.run, ProbOracleComp.sample_pure,
-          SyncSigState.stepRouted, routedPure, routeNet, hi, ↓reduceIte]; rfl
-      · erw [corruptRouter_handle_inr_inl_of_notMem C _ hi]
-        simp only [SyncSigState.stepRouted, routedPure, routeNet, hi, ↓reduceIte]; rfl
-    · erw [corruptRouter_handle_inr_inr]
-      simp only [fsyncSig, IdealFunctionality.toProtocol, StateT.run, ProbOracleComp.sample_pure,
-        SyncSigState.stepRouted, routedPure, routeNet]; rfl
-  erw [closeEval_corruptRouter_inr_inr]
-  change (Machine.closeEval (Equiv.prodAssoc _ _ _ <$> P.runFrom
-    ((StateT.lift (Sum.inr <$> queryAdv subQ)).run stH) stS)).map _ = _
-  erw [StateT.run_lift, bind_pure_comp, Functor.map_map, Machine.runFrom_map, hq, map_pure,
-    Machine.closeEval_pure, PMF.pure_map]; rfl
+  dsimp only [dsProtocol]
+  exact closeEval_corruptRouter_compose_subNet_routedPure (dsHybrid n sender t M)
+    (fsyncSig n sender (t + 1) M) κ C _ _ (fun _ _ _ => rfl) (fun _ _ => rfl) subQ stH stS
 
 /-! ### Reachable-state agreement and validity of `dsProtocol` -/
 
@@ -1271,8 +1255,7 @@ private theorem closeEval_stepPartiesProg (sender : Fin n) (t κ : ℕ) (ps : Li
             (.inr (.inr (.inl (.stepParty i))))).run (stH, stS)) =
             PMF.pure (.inr (.inl .ack), res) := by
         rw [closeEval_real_stepParty sender t κ ∅ i]; simp only [hhi, ↓reduceIte]; rfl
-      erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind, hstep,
-        PMF.pure_bind]
+      erw [Machine.closeEval_runFrom_query_bind, hstep, PMF.pure_bind]
       exact heval
     · intro p hp
       rcases List.mem_cons.mp hp with rfl | hpr
@@ -1314,10 +1297,9 @@ private theorem closeEval_runRoundsProg (sender : Fin n) (t κ : ℕ) :
       closeEval_runRoundsProg sender t κ k stH₁ stS₂ (hinv₁.stepRouted (.inr .advanceRound))
         (hsub₁ ▸ hinp) (by omega) fun i => by rw [hnr₁ i (List.mem_finRange i), hcr₂]
     refine ⟨stH', stS', ?_, hinv', by omega, hsub'.trans hsub₁, fun i => by rw [hnr' i]; omega⟩
-    dsimp only [runRoundsProg]
-    erw [Machine.runFrom_bind, Machine.closeEval_bind, heval₁, PMF.pure_bind,
-      Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind,
-      closeEval_real_syncSig sender t κ ∅ (.inr .advanceRound), PMF.pure_bind]
+    uc_norm [runRoundsProg]
+    erw [heval₁, PMF.pure_bind, closeEval_real_syncSig sender t κ ∅ (.inr .advanceRound),
+      PMF.pure_bind]
     exact heval₂
 
 private theorem closeEval_checkAllDeliveredProg (sender : Fin n) (t κ : ℕ) (m : M)
@@ -1327,7 +1309,7 @@ private theorem closeEval_checkAllDeliveredProg (sender : Fin n) (t κ : ℕ) (m
       ((corruptRouter ∅ (dsProtocol n sender t M κ ∅)).runFrom (checkAllDeliveredProg m ps)
         (stH, stS)) = PMF.pure (true, (stH, stS)) := by
   induction ps with
-  | nil => rw [checkAllDeliveredProg]; erw [Machine.runFrom_pure, Machine.closeEval_pure]; rfl
+  | nil => uc_norm [checkAllDeliveredProg]
   | cons i rest ih =>
     dsimp only [checkAllDeliveredProg]
     have hhi : i ∉ (∅ : Finset (Fin n)) := Finset.notMem_empty i
@@ -1335,11 +1317,9 @@ private theorem closeEval_checkAllDeliveredProg (sender : Fin n) (t κ : ℕ) (m
         (.inl (i, .poll))).run (stH, stS)) = PMF.pure (some (.delivered (some m)), (stH, stS)) := by
       rw [closeEval_real_party sender t κ ∅ i .poll]
       simp only [hhi, ↓reduceIte, hdec i (List.mem_cons_self ..)]; rfl
-    erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind, hpoll, PMF.pure_bind,
-      Machine.runFrom_bind, Machine.closeEval_bind,
-      ih fun p hp => hdec p (List.mem_cons_of_mem i hp), PMF.pure_bind,
-      Machine.runFrom_pure, Machine.closeEval_pure]
-    simp only [decide_true, Bool.and_self]; rfl
+    uc_norm
+    erw [hpoll, PMF.pure_bind, ih fun p hp => hdec p (List.mem_cons_of_mem i hp)]
+    uc_norm [decide_true, Bool.and_self]
 
 /-- **Honest completeness of `dsProtocol`:** with no corruptions (`C = ∅`), executing
 `honestBroadcastEnv n sender t M m` against `dsProtocol n sender t M` and `dummyAdversary` outputs
@@ -1373,16 +1353,12 @@ theorem eval_exec_dolevStrong_honest_complete (sender : Fin n) (t : ℕ) (m : M)
       PMF.pure (none, (stH₀, stS₀)) := by
     rw [closeEval_real_party sender t κ ∅ sender (.broadcast m)]
     simp only [Finset.notMem_empty, ↓reduceIte]; rfl
-  change Machine.closeEval (M₀.link (honestBroadcastEnv n sender t M m κ z)) = PMF.pure true
-  simp only [Machine.link, Machine.closeEval_bind, Machine.closeEval_sample, Machine.closeEval_map]
   have hinit : M₀.init.eval = PMF.pure ({}, stS₀) := by
     simp only [M₀, corruptRouter, dsProtocol, compose, Machine.comp, hybridWrap, dsHybrid,
       fsyncSig, IdealFunctionality.toProtocol, pure_bind, ProbComp.eval_pure]; rfl
-  erw [hinit, PMF.pure_bind]
-  dsimp only [honestBroadcastEnv]
-  erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind, hbc, PMF.pure_bind,
-    Machine.runFrom_bind, Machine.closeEval_bind, heval₁, PMF.pure_bind,
-    Machine.runFrom_bind, Machine.closeEval_bind, heval₂, PMF.pure_bind,
+  rw [Machine.eval_run_of_init_pure _ _ hinit]
+  uc_norm [honestBroadcastEnv]
+  erw [hbc, PMF.pure_bind, heval₁, PMF.pure_bind, heval₂, PMF.pure_bind,
     closeEval_checkAllDeliveredProg sender t κ m (List.finRange n) stH₂ stS₂ hdec, PMF.pure_map]
 
 end Theory

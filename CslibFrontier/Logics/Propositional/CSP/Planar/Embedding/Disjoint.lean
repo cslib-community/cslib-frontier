@@ -11,6 +11,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Append
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.DisjointGenus
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.OccurrenceTransport
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Certificate
+import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.VertexFibers
 
 /-!
 # Appending actual CSP bodies with disjoint variable supports
@@ -61,12 +62,12 @@ theorem appendDartEquiv_inr (F H : CSP Rel V) (o : H.Occurrence) (side : Bool) :
 omit [DecidableEq V] in
 private theorem append_var_inl (F H : CSP Rel V) (o : F.Occurrence) :
     (appendOccurrenceEquiv F H (Sum.inl o)).var = o.var :=
-  congrArg (fun record => record.2.2) (record_appendOccurrenceEquiv_inl F H o)
+  congrArg OccurrenceRecord.var (record_appendOccurrenceEquiv_inl F H o)
 
 omit [DecidableEq V] in
 private theorem append_var_inr (F H : CSP Rel V) (o : H.Occurrence) :
     (appendOccurrenceEquiv F H (Sum.inr o)).var = o.var :=
-  congrArg (fun record => record.2.2) (record_appendOccurrenceEquiv_inr F H o)
+  congrArg OccurrenceRecord.var (record_appendOccurrenceEquiv_inr F H o)
 
 private theorem appendDartEquiv_vertex_eq_iff_inl_inr (F H : CSP Rel V)
     (hd : List.Disjoint F.vars H.vars)

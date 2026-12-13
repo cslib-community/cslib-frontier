@@ -4,11 +4,15 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.ScalarActivity
 import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.TranscriptTree
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.NormNum
 
-/-! Native scalar-stage clients: composition, sparse padding, ties and repeated wires. -/
+/-! Native scalar-stage and ordered query-activity capacity clients: composition, sparse padding,
+ties, repeated wires, and obstructions. -/
+
+namespace CslibFrontierTests.ScalarStage
 
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean.WeightedThreshold
 
@@ -164,3 +168,65 @@ example : (ScalarStage.append (Program.empty : Program signature 1 0)
       (fun _ => 1) (fun _ => 2) 3).eval interpretation
         (fun _ => true) (Fin.last 2) = true := by
   rw [ScalarStage.eval_append_last]; norm_num [Fin.sum_univ_two, funext_iff]
+
+section Capacity
+
+private def tiedIndex (x : Fin 2 → Bool) : ℕ :=
+  (x 0).toNat + (x 1).toNat
+
+private def tiedTree : DecisionTree ℝ ℕ :=
+  .node 2 (.node 1 (.leaf 0) (.leaf 1)) (.leaf 2)
+
+example : tiedTree.leafCount = 3 ∧ tiedTree.depth = 2 ∧ tiedTree.energy = 1 := by
+  decide
+
+open scoped Classical in
+example (x : Fin 2 → Bool) :
+    tiedTree.eval (fun θ => decide (θ ≤ weightedSum (fun _ => 1) x)) = tiedIndex x := by
+  cases h0 : x 0 <;> cases h1 : x 1 <;>
+    norm_num [tiedTree, DecisionTree.eval, weightedSum, Fin.sum_univ_two, tiedIndex, h0, h1]
+
+private noncomputable def signedWeight (i : Fin 2) : ℝ :=
+  if i = 0 then -1 else 1 / 2
+
+private def signedIndex (x : Fin 2 → Bool) : ℕ :=
+  2 * (!x 0).toNat + (x 1).toNat
+
+private theorem signedIndex_bound (x : Fin 2 → Bool) : signedIndex x < 4 := by
+  cases h0 : x 0 <;> cases h1 : x 1 <;> simp [signedIndex, h0, h1]
+
+private theorem signedScore_eq (x : Fin 2 → Bool) :
+    weightedSum signedWeight x = (signedIndex x : ℝ) / 2 - 1 := by
+  cases h0 : x 0 <;> cases h1 : x 1 <;>
+    norm_num [weightedSum, Fin.sum_univ_two, signedWeight, signedIndex, h0, h1]
+
+private theorem signedIndex_order (x y : Fin 2 → Bool) (h : signedIndex x < signedIndex y) :
+    weightedSum signedWeight x < weightedSum signedWeight y := by
+  have hcast : (signedIndex x : ℝ) < (signedIndex y : ℝ) := by exact_mod_cast h
+  simp only [signedScore_eq]
+  linarith
+
+-- Two queries with energy one have capacity three, not four.
+open scoped Classical in
+example : ¬∃ t : DecisionTree ℝ ℕ,
+    t.leafCount = 4 ∧ t.depth ≤ 2 ∧ t.energy ≤ 1 ∧
+      ∀ x, t.eval (fun θ => decide (θ ≤ weightedSum signedWeight x)) = signedIndex x := by
+  intro h
+  have hcap := (exists_scalarComparisonTree_iff signedWeight signedIndex 2 1 4
+    signedIndex_bound signedIndex_order).mp h
+  exact (by decide : ¬(0 < 4 ∧ 4 ≤ BitString.ballSize 2 1)) hcap
+
+-- Equal scores cannot carry different labels, regardless of the tree's resource bounds.
+open scoped Classical in
+example : ¬∃ t : DecisionTree ℝ ℕ, ∀ x : Fin 1 → Bool,
+    t.eval (fun θ => decide (θ ≤ weightedSum (fun _ => 0) x)) = (x 0).toNat := by
+  rintro ⟨t, ht⟩
+  have hfalse := ht (fun _ => false)
+  have htrue := ht (fun _ => true)
+  simp only [weightedSum, zero_mul, Finset.sum_const_zero, Bool.toNat_false, Bool.toNat_true]
+    at hfalse htrue
+  omega
+
+end Capacity
+
+end CslibFrontierTests.ScalarStage

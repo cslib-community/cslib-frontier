@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Graphical.TreeNash
 public import Mathlib.Combinatorics.SimpleGraph.CycleGraph
-import Mathlib.Algebra.BigOperators.Finsupp.Basic
+import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -32,7 +32,8 @@ Concrete witnesses and counterexamples exercising `CslibFrontier.GameTheory.Grap
    Nash equilibrium that is *not* an exact Nash equilibrium, together with `ApproximateTreeNash`.
 4. **Local neighborhood equivalence (Lemmas 7.9 & 7.10)**: correlated vs anti-correlated pairs on
    the edgeless 2-player graph `⊥` (`σ ≠ τ` with `LocalNeighborhoodEquiv ⊥ σ τ`, preserving
-   expected payoffs and correlated equilibria) vs separation on `⊤`.
+   expected payoffs and correlated equilibria in every graphical game on `⊥`, instantiated
+   concretely on `botPreferTrueGame`) vs non-equivalence and `{0, 1}`-payoff separation on `⊤`.
 5. **Cyclic counterexamples on `C₄` (`0 — 1 — 2 — 3 — 0`)**:
    * *Naive spanning-tree `TreeNash` failure*: dropping back-edge `{3, 0}` yields a tree `P₄` on
      which `TreeNash` accepts `(true, true, true, true)`, whereas on the cyclic `C₄` game player `3`
@@ -342,21 +343,6 @@ theorem thirdTreeGame_degree_le : ∀ i : Fin 2, thirdTreeGame.graph.degree i �
   intro i
   fin_cases i <;> decide
 
-private theorem sum_fin2_bool (f : (Fin 2 → Bool) → ℝ) :
-    ∑ s : Fin 2 → Bool, f s =
-      f ![false, false] + f ![false, true] + f ![true, false] + f ![true, true] := by
-  have huniv : (univ : Finset (Fin 2 → Bool)) =
-      {![false, false], ![false, true], ![true, false], ![true, true]} := by
-    ext s
-    simp only [mem_univ, mem_insert, mem_singleton, true_iff]
-    cases hs0 : s 0 <;> cases hs1 : s 1
-    · left; ext k; fin_cases k <;> simp [hs0, hs1]
-    · right; left; ext k; fin_cases k <;> simp [hs0, hs1]
-    · right; right; left; ext k; fin_cases k <;> simp [hs0, hs1]
-    · right; right; right; ext k; fin_cases k <;> simp [hs0, hs1]
-  rw [huniv, sum_insert (by decide), sum_insert (by decide), sum_insert (by decide), sum_singleton]
-  ring
-
 /-- `thirdProfile` (`p i false = 1 / 3, p i true = 2 / 3`) is an exact mixed Nash equilibrium of
 `thirdTreeGame`, and does not lie on `binaryTauGrid 2`. -/
 theorem thirdTreeGame_isMixedNash_thirdProfile :
@@ -368,8 +354,8 @@ theorem thirdTreeGame_isMixedNash_thirdProfile :
       norm_num [thirdProfile]⟩
   refine ⟨⟨hmix, fun i a => ?_⟩, ?_⟩
   · simp only [GraphicalGame.toCostGame_expectedCost, GraphicalGame.toCostGame_deviationCost,
-      GraphicalGame.expectedPayoff_def, GraphicalGame.deviationPayoff_def, sum_fin2_bool,
-      productWeight_def, Fin.prod_univ_two]
+      GraphicalGame.expectedPayoff_def, GraphicalGame.deviationPayoff_def,
+      Fin.sum_univ_cons_bool, Fintype.sum_unique, productWeight_def, Fin.prod_univ_two]
     fin_cases i <;> cases a <;>
       simp [thirdTreeGame, thirdProfile, update] <;> norm_num
   · rintro ⟨_, k, hk_le, hk_eq⟩
@@ -401,9 +387,9 @@ theorem thirdTreeGame_rounded_approx_not_exact :
   · intro hexact
     have h0 := hexact.2 0 false
     simp only [GraphicalGame.toCostGame_expectedCost, GraphicalGame.toCostGame_deviationCost,
-      GraphicalGame.expectedPayoff_def, GraphicalGame.deviationPayoff_def, sum_fin2_bool,
-      productWeight_def, Fin.prod_univ_two] at h0
-    simp only [Matrix.cons_val_zero, Matrix.cons_val_one,
+      GraphicalGame.expectedPayoff_def, GraphicalGame.deviationPayoff_def,
+      Fin.sum_univ_cons_bool, Fintype.sum_unique, productWeight_def, Fin.prod_univ_two] at h0
+    simp only [Fin.cons_zero, Fin.cons_one,
       (hq_vals 0).1, (hq_vals 0).2, (hq_vals 1).1, (hq_vals 1).2, thirdTreeGame,
       GraphicalGame.payoff_eq_localPayoff, update] at h0
     norm_num at h0
@@ -422,7 +408,7 @@ example :
     thirdTreeGame_payoff_bounds thirdTreeGame_degree_le
     thirdTreeGame_isMixedNash_thirdProfile.1
 
-/-! ### 4. Local neighborhood equivalence vs expected payoff equivalence (Lemmas 7.9 & 7.10) -/
+/-! ### 4. Local neighborhood equivalence, payoffs, and correlated equilibria (Lemmas 7.9 & 7.10) -/
 
 /-- Joint distribution `σ` on `Fin 2 → Bool`: equal mixture of `![false, false]` and
 `![true, true]`. -/
@@ -451,28 +437,34 @@ private theorem corrDiff_sum (f : (Fin 2 → Bool) → ℝ) :
     Finsupp.sum_single_index (zero_mul _)]
 
 /-- On the empty graph `⊥`, `corrSame` and `corrDiff` are distinct distributions yet
-local-neighborhood equivalent (`corrSame ≡_LN corrDiff`), so they give equal expected payoffs and
-identical correlated-equilibrium status in every graphical game on `⊥`; on `⊤`, they are *not*
-local-neighborhood equivalent and are separated by a `{0, 1}` graphical game (Lemma 7.9). -/
+local-neighborhood equivalent (`corrSame ≡_LN corrDiff`), so they give equal expected payoffs
+(Lemma 7.9) and identical correlated-equilibrium status (Lemma 7.10) in every graphical game on
+`⊥`; on `⊤`, they are *not* local-neighborhood equivalent and are separated by a `{0, 1}`
+graphical game (Lemma 7.9). -/
 theorem corrSame_corrDiff_localNeighborhood :
     corrSame ≠ corrDiff ∧
       LocalNeighborhoodEquiv (⊥ : SimpleGraph (Fin 2)) corrSame corrDiff ∧
+      (∀ M : GraphicalGame (Fin 2) (fun _ => Bool), M.graph = ⊥ →
+        M.ExpectedPayoffEquiv corrSame corrDiff ∧
+          (M.toCostGame.IsCorrelatedEquilibrium corrSame ↔
+            M.toCostGame.IsCorrelatedEquilibrium corrDiff)) ∧
+      ¬ LocalNeighborhoodEquiv (⊤ : SimpleGraph (Fin 2)) corrSame corrDiff ∧
       ∃ M : GraphicalGame (Fin 2) (fun _ => Bool),
-        M.graph = ⊤ ∧ ¬ M.ExpectedPayoffEquiv corrSame corrDiff := by
+        M.graph = ⊤ ∧ (∀ i u, M.localPayoff i u = 0 ∨ M.localPayoff i u = 1) ∧
+          ¬ M.ExpectedPayoffEquiv corrSame corrDiff := by
   have hrew : ∀ (ρ : Convexity.StdSimplex ℝ (Fin 2 → Bool)) (P : (Fin 2 → Bool) → Prop)
       [DecidablePred P],
       ρ.weights.sum (fun s w => if P s then w else 0) =
         ρ.weights.sum (fun s w => w * if P s then 1 else 0) :=
     fun ρ P _ => Finsupp.sum_congr fun _ _ => by split_ifs <;> ring
+  have hft : (![false, true] : Fin 2 → Bool) ≠ ![false, false] := by decide
+  have htf : (![true, false] : Fin 2 → Bool) ≠ ![false, false] := by decide
+  have htt : (![true, true] : Fin 2 → Bool) ≠ ![false, false] := by decide
   have hne : corrSame ≠ corrDiff := by
     intro h
     have hw := congrArg (fun d : Convexity.StdSimplex ℝ (Fin 2 → Bool) =>
       d.weights.sum fun s w => w * if s = ![false, false] then (1 : ℝ) else 0) h
-    simp only [corrSame_sum, corrDiff_sum] at hw
-    have hft : (![false, true] : Fin 2 → Bool) ≠ ![false, false] := by decide
-    have htf : (![true, false] : Fin 2 → Bool) ≠ ![false, false] := by decide
-    have htt : (![true, true] : Fin 2 → Bool) ≠ ![false, false] := by decide
-    simp only [↓reduceIte, hft, htf, htt] at hw
+    simp only [corrSame_sum, corrDiff_sum, ↓reduceIte, hft, htf, htt] at hw
     norm_num at hw
   have hln_bot : LocalNeighborhoodEquiv (⊥ : SimpleGraph (Fin 2)) corrSame corrDiff := by
     intro i u
@@ -512,13 +504,44 @@ theorem corrSame_corrDiff_localNeighborhood :
       · rintro rfl
         ext ⟨k, _⟩
         fin_cases k <;> rfl
-    simp only [hcond] at h0
-    have hft : (![false, true] : Fin 2 → Bool) ≠ ![false, false] := by decide
-    have htf : (![true, false] : Fin 2 → Bool) ≠ ![false, false] := by decide
-    have htt : (![true, true] : Fin 2 → Bool) ≠ ![false, false] := by decide
-    simp only [↓reduceIte, hft, htf, htt] at h0
+    simp only [hcond, ↓reduceIte, hft, htf, htt] at h0
     norm_num at h0
-  exact ⟨hne, hln_bot, exists_graphicalGame_not_expectedPayoffEquiv hnot_top⟩
+  refine ⟨hne, hln_bot, fun M hG => ?_, hnot_top,
+    exists_graphicalGame_not_expectedPayoffEquiv hnot_top⟩
+  have hln : LocalNeighborhoodEquiv M.graph corrSame corrDiff := hG.symm ▸ hln_bot
+  exact ⟨hln.expectedPayoffEquiv, hln.isCorrelatedEquilibrium_iff⟩
+
+/-- Concrete graphical game on the empty graph `⊥` in which each player strictly prefers `true`
+to `false`. -/
+abbrev botPreferTrueGame : GraphicalGame (Fin 2) (fun _ => Bool) where
+  graph := ⊥
+  localPayoff i u := if u ⟨i, Or.inl rfl⟩ then 1 else 0
+
+/-- Concrete instantiation of Lemmas 7.9 and 7.10 on `botPreferTrueGame`: `corrSame` and `corrDiff`
+are expected-payoff equivalent (each player has expected payoff `1 / 2` under both) and share the
+same correlated-equilibrium status (neither is a correlated equilibrium). -/
+theorem botPreferTrueGame_corrSame_corrDiff :
+    botPreferTrueGame.ExpectedPayoffEquiv corrSame corrDiff ∧
+      (∀ i, corrSame.weights.sum (fun s w => w * botPreferTrueGame.payoff i s) = 1 / 2) ∧
+      (botPreferTrueGame.toCostGame.IsCorrelatedEquilibrium corrSame ↔
+        botPreferTrueGame.toCostGame.IsCorrelatedEquilibrium corrDiff) ∧
+      ¬ botPreferTrueGame.toCostGame.IsCorrelatedEquilibrium corrSame ∧
+      ¬ botPreferTrueGame.toCostGame.IsCorrelatedEquilibrium corrDiff := by
+  have hln : LocalNeighborhoodEquiv botPreferTrueGame.graph corrSame corrDiff :=
+    corrSame_corrDiff_localNeighborhood.2.1
+  have hce_iff := hln.isCorrelatedEquilibrium_iff
+  have hpay : ∀ i,
+      corrSame.weights.sum (fun s w => w * botPreferTrueGame.payoff i s) = 1 / 2 := by
+    intro i
+    rw [corrSame_sum]
+    fin_cases i <;> simp [GraphicalGame.payoff_eq_localPayoff, botPreferTrueGame]
+  have hnot_same : ¬ botPreferTrueGame.toCostGame.IsCorrelatedEquilibrium corrSame := by
+    intro hce
+    have h0 := hce 0 (fun _ => true)
+    simp only [GraphicalGame.toCostGame_cost, GraphicalGame.payoff_eq_localPayoff,
+      botPreferTrueGame, corrSame_sum, update_self] at h0
+    norm_num at h0
+  exact ⟨hln.expectedPayoffEquiv, hpay, hce_iff, hnot_same, mt hce_iff.mpr hnot_same⟩
 
 /-! ### 5. Cyclic counterexamples on `C₄` (`0 — 1 — 2 — 3 — 0`) -/
 

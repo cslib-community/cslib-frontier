@@ -11,11 +11,13 @@ public import CslibFrontier.Probability.MarkovChain.Spectral
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Quantile
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Data.Finset.Max
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Conductance and the Lawler–Sokal Cheeger inequality
@@ -165,12 +167,10 @@ theorem edgeFlow_le_sum (P : MarkovChain S) (π : PMF S) (A B : Finset S) :
 theorem edgeFlow_lazy_of_disjoint (P : MarkovChain S) (π : PMF S) {A B : Finset S}
     (hAB : Disjoint A B) :
     P.lazy.edgeFlow π A B = P.edgeFlow π A B / 2 := by
-  rw [edgeFlow_eq_sum, edgeFlow_eq_sum, sum_div]
-  refine sum_congr rfl fun x hx => ?_
-  rw [sum_div]
-  refine sum_congr rfl fun y hy => ?_
-  have hxy : x ≠ y := fun h => Finset.disjoint_left.1 hAB hx (h ▸ hy)
-  rw [lazy_apply_of_ne P hxy, ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_ofNat]
+  simp only [edgeFlow_eq_sum, sum_div]
+  refine sum_congr rfl fun x hx => sum_congr rfl fun y hy => ?_
+  rw [lazy_apply_of_ne P (Finset.disjoint_iff_ne.1 hAB x hx y hy)]
+  ennreal_to_real
   ring
 
 variable [Fintype S]
@@ -531,33 +531,14 @@ private theorem IsReversible.four_mul_sq_mul_sum_sq_le [DecidableEq S] {P : Mark
       _ = w (x, y) * |φ x ^ 2 - φ y ^ 2| := by rw [Real.sq_sqrt (hw_nn _), hfact]
   have hR1 : (∑ p : S × S, (Real.sqrt (w p) * |φ p.1 - φ p.2|) ^ 2) =
       2 * P.dirichletForm π φ := by
-    rw [Fintype.sum_prod_type, dirichletForm_eq_sum, ← mul_assoc,
-      show (2 : ℝ) * (1 / 2) = 1 by norm_num, one_mul]
-    refine sum_congr rfl fun x _ => sum_congr rfl fun y _ => ?_
-    rw [mul_pow, Real.sq_sqrt (hw_nn _), sq_abs]
+    sum_ring [Fintype.sum_prod_type, dirichletForm_eq_sum, mul_pow, Real.sq_sqrt (hw_nn _), sq_abs]
   have hR2 : (∑ p : S × S, (Real.sqrt (w p) * (φ p.1 + φ p.2)) ^ 2) =
       4 * (∑ x, (π x).toReal * φ x ^ 2) - 2 * P.dirichletForm π φ := by
-    have hcross : ∑ x, ∑ y, (π x).toReal * (P x y).toReal * (4 * φ x * φ y) =
-        4 * ∑ x, (π x).toReal * φ x * P.stepOp φ x := by
-      rw [mul_sum]
-      refine sum_congr rfl fun x _ => ?_
-      rw [stepOp_apply, mul_sum, mul_sum]
-      exact sum_congr rfl fun y _ => by ring
-    have hE : ∑ x, ∑ y, (π x).toReal * (P x y).toReal * (φ x - φ y) ^ 2 =
-        2 * P.dirichletForm π φ := by
-      rw [dirichletForm_eq_sum]; ring
-    calc ∑ p : S × S, (Real.sqrt (w p) * (φ p.1 + φ p.2)) ^ 2
-        = ∑ x, ∑ y, ((π x).toReal * (P x y).toReal * (φ x - φ y) ^ 2 +
-            (π x).toReal * (P x y).toReal * (4 * φ x * φ y)) := by
-          rw [Fintype.sum_prod_type]
-          refine sum_congr rfl fun x _ => sum_congr rfl fun y _ => ?_
-          rw [mul_pow, Real.sq_sqrt (hw_nn _)]
-          ring
-      _ = 2 * P.dirichletForm π φ + 4 * ∑ x, (π x).toReal * φ x * P.stepOp φ x := by
-          simp_rw [sum_add_distrib]
-          rw [hE, hcross]
-      _ = 4 * (∑ x, (π x).toReal * φ x ^ 2) - 2 * P.dirichletForm π φ := by
-          linarith [hrev.dirichletForm_eq_sub φ]
+    have hstep : (∑ p : S × S, (Real.sqrt (w p) * (φ p.1 + φ p.2)) ^ 2) =
+        2 * P.dirichletForm π φ + 4 * ∑ x, (π x).toReal * φ x * P.stepOp φ x := by
+      sum_ring [Fintype.sum_prod_type, dirichletForm_eq_sum, stepOp_apply, mul_pow,
+        Real.sq_sqrt (hw_nn _)]
+    linarith [hstep, hrev.dirichletForm_eq_sub φ]
   rw [hL, hR1, hR2] at hcs
   have hco_nn : 0 ≤ 2 * c * ∑ x, (π x).toReal * φ x ^ 2 :=
     mul_nonneg (mul_nonneg zero_le_two hc₀)
@@ -692,8 +673,7 @@ private theorem exists_half_rayleigh_le {P : MarkovChain S} {π : PMF S} {f : S 
     have h2 : ∑ x, (π x).toReal * (f x - m) ^ 2 =
         (∑ x, (π x).toReal * f x ^ 2) - 2 * m * (∑ x, (π x).toReal * f x) +
           m ^ 2 * ∑ x, (π x).toReal := by
-      rw [mul_sum, mul_sum, ← sum_sub_distrib, ← sum_add_distrib]
-      exact sum_congr rfl fun _ _ => by ring
+      sum_ring
     rw [h1, h2, horth, sum_toReal]
     nlinarith [sq_nonneg m]
   have hE_sum : P.dirichletForm π g_pos + P.dirichletForm π g_neg ≤ P.dirichletForm π f := by
@@ -922,11 +902,8 @@ theorem isReversible_ofSymmetricWeights [DecidableEq S]
   intro x y
   rcases eq_or_ne x y with rfl | hxy
   · rfl
-  · refine (ENNReal.toReal_eq_toReal_iff'
-      (ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _))
-      (ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _))).1 ?_
-    rw [ENNReal.toReal_mul, ENNReal.toReal_mul,
-      toReal_mul_ofSymmetricWeights_of_ne c w hc_nn hw hW hxy,
+  · ennreal_to_real
+    rw [toReal_mul_ofSymmetricWeights_of_ne c w hc_nn hw hW hxy,
       toReal_mul_ofSymmetricWeights_of_ne c w hc_nn hw hW hxy.symm, hc_symm x y]
 
 /-- Edge flow of `ofSymmetricWeights c w` between disjoint sets `A` and `B` equals

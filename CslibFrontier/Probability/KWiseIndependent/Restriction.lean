@@ -8,10 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.KWiseIndependent
+import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Positivity
+import CslibFrontier.Foundations.Data.BitString.Prefix
 
 /-!
 # Restriction-Fiber Cardinalities and Conditioning for `k`-Wise Independent Hash Families
@@ -23,6 +25,10 @@ This module provides exact natural-number fiber-cardinality identities for restr
 
 ## Main results
 
+* `Cslib.Probability.IsKWiseIndependentHash.curry`: currying a `(k * Fintype.card J)`-wise
+  independent family on `X × J → Y` yields a `k`-wise independent family on `X → (J → Y)`.
+* `Cslib.Probability.IsKWiseIndependentHash.mod_two_pow`: projecting a `k`-wise independent family
+  into `Fin (2 ^ m)` onto its low `b ≤ m` bits preserves `k`-wise independence.
 * `Cslib.Probability.IsKWiseIndependentHash.card_filter_restrict_eq`: for `#T ≤ k` and `y : T → Y`
   with `[Nonempty Y]`,
   `Fintype.card Y ^ #T * #{i : ι | T.restrict (h i) = y} = Fintype.card ι`.
@@ -36,6 +42,8 @@ This module provides exact natural-number fiber-cardinality identities for restr
   `{z : X // z ≠ x}`.
 * `Cslib.Probability.IsKWiseIndependentHash.expect_eq_expect_fiber`: law of total expectation
   `(𝔼 s, f s) = 𝔼 a : Y, 𝔼 s : {s // h s x = a}, f s.val` across single-point hash fibers.
+* `Cslib.Probability.IsKWiseIndependentHash.pi_sigma`: dependent product of `k`-wise
+  independent hash families over disjoint index fibers `Σ j, W j`.
 * `Cslib.Probability.dens_le_of_hash_fiber`: uniform fiber-wise upper bound on `(dens {θ | Bad θ})`
   under `(k + 1)`-wise independence by conditioning on `h θ x = v₀`.
 -/
@@ -45,6 +53,38 @@ public section
 namespace Cslib.Probability.IsKWiseIndependentHash
 
 open Finset Fintype
+
+/-- Currying a `(k * Fintype.card J)`-wise independent hash family on `X × J → Y` (with finite
+index type `J`) yields a `k`-wise independent hash family on `X → (J → Y)`. -/
+theorem curry {ι X J Y : Type*} [Fintype ι] [Fintype J] [DecidableEq J] [Fintype Y]
+    [DecidableEq Y] {k : ℕ} {h : ι → X × J → Y}
+    (hh : IsKWiseIndependentHash (k * Fintype.card J) h) :
+    IsKWiseIndependentHash k (fun θ x j => h θ (x, j)) where
+  dens_filter_restrict_eq {T} hT y := by
+    let Tp : Finset (X × J) := T ×ˢ (univ : Finset J)
+    let yp : Tp → Y := fun ⟨p, hp⟩ => y ⟨p.1, (mem_product.mp hp).1⟩ p.2
+    have hset : ({θ : ι | T.restrict (fun x j => h θ (x, j)) = y} : Finset ι) =
+        ({θ : ι | Tp.restrict (h θ) = yp} : Finset ι) := by
+      ext θ
+      simp only [mem_filter, mem_univ, true_and, funext_iff, Finset.restrict]
+      exact ⟨fun hθ ⟨⟨x, j⟩, hp⟩ => hθ ⟨x, (mem_product.mp hp).1⟩ j,
+        fun hθ ⟨x, hx⟩ j => hθ ⟨(x, j), mem_product.mpr ⟨hx, mem_univ j⟩⟩⟩
+    have hc : #Tp = #T * Fintype.card J := by simp [Tp]
+    rw [hset, hh.dens_filter_restrict_eq (hc ▸ Nat.mul_le_mul_right _ hT) yp,
+      hc, mul_comm #T, pow_mul, Fintype.card_fun, Nat.cast_pow]
+
+/-- Projecting a `k`-wise independent hash family into `Fin (2 ^ m)` onto its low `b ≤ m` bits
+(`· % 2 ^ b`) preserves `k`-wise independence. -/
+theorem mod_two_pow {ι X : Type*} [Fintype ι] {k b m : ℕ} (hbm : b ≤ m)
+    {h : ι → X → Fin (2 ^ m)} (hh : IsKWiseIndependentHash k h) :
+    IsKWiseIndependentHash k
+      (fun i x => (⟨(h i x).val % 2 ^ b, Nat.mod_lt _ (Nat.two_pow_pos b)⟩ : Fin (2 ^ b))) := by
+  have hproj := ((hh.map_equiv (BitString.equivFin m).symm).comp_surjective_addMonoidHom
+    (BitString.restrictBitsAddHom hbm)
+    (BitString.restrictBitsAddHom_surjective hbm)).map_equiv (BitString.equivFin b)
+  convert hproj using 1
+  ext i x
+  simp [BitString.val_equivFin_restrictBitsAddHom hbm]
 
 variable {ι X Y : Type*} [Fintype ι] [Fintype Y] [DecidableEq Y] [Nonempty Y]
 
@@ -149,6 +189,37 @@ theorem expect_eq_expect_fiber {𝕜 : Type*} [Semifield 𝕜] [CharZero 𝕜] {
   have : Nonempty Y := ⟨a⟩
   simp only [Equiv.sigmaFiberEquiv_apply, div_div]
   rw [mul_comm, ← Nat.cast_mul, hh.card_fiber_eq x a]
+
+omit [Nonempty Y] in
+/-- Dependent product of `k`-wise independent hash families on disjoint index fibers `W j`:
+evaluating `(θ, ⟨j, w⟩) ↦ H j (θ j) w` across `Σ j, W j` is `k`-wise independent. -/
+theorem pi_sigma {J : Type*} [Fintype J] [DecidableEq J]
+    {Bot : Type*} [Fintype Bot] {W : J → Type*}
+    {k : ℕ} {H : ∀ j : J, Bot → W j → Y} (hh : ∀ j, IsKWiseIndependentHash k (H j)) :
+    IsKWiseIndependentHash k
+      (fun (θ : J → Bot) (p : Σ j : J, W j) => H p.1 (θ p.1) p.2) where
+  dens_filter_restrict_eq {T} hT y := by
+    classical
+    let Tj (j : J) : Finset (W j) := T.preimage (Sigma.mk j) sigma_mk_injective.injOn
+    let yj (j : J) (w : Tj j) : Y := y ⟨⟨j, w.val⟩, Finset.mem_preimage.mp w.property⟩
+    have hcard_sum : ∑ j : J, #(Tj j) = #T := by
+      rw [← Finset.card_sigma, T.sigma_preimage_mk_of_subset (Finset.subset_univ _)]
+    have hset : ({θ : J → Bot | T.restrict (fun p => H p.1 (θ p.1) p.2) = y} :
+          Finset (J → Bot)) =
+        piFinset fun j => {b : Bot | (Tj j).restrict (H j b) = yj j} := by
+      ext θ
+      simp only [mem_filter, mem_univ, true_and, mem_piFinset, funext_iff, Finset.restrict]
+      exact ⟨fun hθ j ⟨w, hw⟩ => hθ ⟨⟨j, w⟩, Finset.mem_preimage.mp hw⟩,
+        fun hθ ⟨⟨j, w⟩, hmem⟩ => hθ j ⟨w, Finset.mem_preimage.mpr hmem⟩⟩
+    rw [hset, Fintype.dens_piFinset]
+    have hprod :
+        ∏ j : J, (Finset.dens {b : Bot | (Tj j).restrict (H j b) = yj j} : ℚ≥0) =
+          ∏ j : J, ((card Y : ℚ≥0) ^ #(Tj j))⁻¹ :=
+      prod_congr rfl fun j _ =>
+        (hh j).dens_filter_restrict_eq
+          ((single_le_sum (fun _ _ => Nat.zero_le _) (mem_univ j)).trans (hcard_sum ▸ hT))
+          (yj j)
+    rw [hprod, prod_inv_distrib, prod_pow_eq_pow_sum, hcard_sum]
 
 end Cslib.Probability.IsKWiseIndependentHash
 
