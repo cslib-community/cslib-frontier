@@ -45,15 +45,16 @@ independent of randomized execution imports.
   `Cslib.WordRAM.AddressSpace.Code.rename_ofCode`,
   `Cslib.WordRAM.AddressSpace.Code.mapPort_ofCode`: syntax invariants and functoriality of
   `Code.ofCode`.
+* `Cslib.WordRAM.AddressSpace.Data.bounded_embedWordRAM_iff`: sharp characterization of boundedness
+  after `Data.embedWordRAM`.
 * `Cslib.WordRAM.AddressSpace.liftSingleOp_eval`,
   `Cslib.WordRAM.AddressSpace.eval_fits_of_boundedAccess`: single-op bounded evaluation bridge and
   fit-invariant preservation below `L`.
 * `Cslib.WordRAM.AddressSpace.CodeExecPeak.of_execBoundedExact`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.of_execBounded`,
-  `Cslib.WordRAM.AddressSpace.Data.Bounded.embedWordRAM_of_execBoundedExact`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.of_execWithin_regOnly`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.of_realizesBounded`: zero-overhead deterministic lifting
-  into `CodeExecPeak` with exact initial frontier peaks and embedded boundedness preservation.
+  into `CodeExecPeak` with exact initial frontier peaks.
 -/
 
 public section
@@ -217,31 +218,28 @@ theorem Bounded.toWordRAMData {w : ℕ} {t : ι} {x : Data ι r} (hx : x.Bounded
     (hw : (x.addressSpaces t).width ≤ w) : (x.toWordRAMData t).Bounded w :=
   ⟨hx.1, fun a => ((hx.2 t).mem_fits a).mono hw⟩
 
-/-- Embedding `y` into a bounded state at a port `t` of width at least `w` preserves boundedness
-when registers and in-frontier cells of `y` fit `w` bits and `y.mem` is zero at and above `t`'s
-frontier. -/
-theorem Bounded.embedWordRAM [DecidableEq ι] {w : ℕ} {t : ι} {x : Data ι r} {y : WordRAM.Data r}
-    (hx : x.Bounded w) (hw : w ≤ (x.addressSpaces t).width)
-    (hregs : ∀ i, Fits w (y.regs i))
-    (hmem : ∀ a < (x.addressSpaces t).frontier, Fits w (y.mem a))
-    (hzero : ∀ a, (x.addressSpaces t).frontier ≤ a → y.mem a = 0) :
-    (x.embedWordRAM t y).Bounded w :=
-  Bounded.setAddressSpace (x := ⟨y.regs, x.addressSpaces⟩) ⟨hregs, hx.2⟩
-    ⟨fun a ha => (hmem a ha).mono hw, hzero⟩
-
-/-- Tail-agreement form of `Bounded.embedWordRAM` for `L ≤ frontier`, as produced by frontier-
-bounded executions that fit below `L` and leave addresses `≥ L` unchanged. -/
-theorem Bounded.embedWordRAM_of_eq_ge [DecidableEq ι] {w L : ℕ} {t : ι} {x : Data ι r}
-    {y : WordRAM.Data r} (hx : x.Bounded w) (hw : w ≤ (x.addressSpaces t).width)
-    (hL : L ≤ (x.addressSpaces t).frontier)
-    (hregs : ∀ i, Fits w (y.regs i)) (hmem : ∀ a < L, Fits w (y.mem a))
-    (htail : ∀ a, L ≤ a → y.mem a = (x.addressSpaces t).mem a) :
-    (x.embedWordRAM t y).Bounded w := by
-  refine Bounded.setAddressSpace (x := ⟨y.regs, x.addressSpaces⟩) ⟨hregs, hx.2⟩
-    ⟨fun a ha => ?_, fun a ha => (htail a (hL.trans ha)).trans ((hx.2 t).2 a ha)⟩
-  by_cases haL : a < L
-  · exact (hmem a haL).mono hw
-  · simpa only [htail a (Nat.le_of_not_lt haL)] using (hx.2 t).1 a ha
+/-- Embedding `y` into `x` at port `t` is bounded iff `y`'s registers fit `w` bits, every other
+port `i ≠ t` of `x` is bounded, and `y.mem` fits `t`'s width below `t`'s frontier and is zero at and
+above it. -/
+theorem bounded_embedWordRAM_iff [DecidableEq ι] {w : ℕ} {t : ι} {x : Data ι r}
+    {y : WordRAM.Data r} :
+    (x.embedWordRAM t y).Bounded w ↔
+      (∀ i, Fits w (y.regs i)) ∧
+        (∀ i, i ≠ t → (x.addressSpaces i).Bounded) ∧
+        (∀ a < (x.addressSpaces t).frontier, Fits (x.addressSpaces t).width (y.mem a)) ∧
+        ∀ a, (x.addressSpaces t).frontier ≤ a → y.mem a = 0 := by
+  constructor
+  · intro ⟨hregs, hst⟩
+    have ht : ((x.embedWordRAM t y).addressSpaces t).Bounded := hst t
+    rw [embedWordRAM_addressSpaces_self] at ht
+    exact ⟨hregs, fun i hi => embedWordRAM_addressSpaces_ne hi x y ▸ hst i, ht.1, ht.2⟩
+  · rintro ⟨hregs, hother, hmem, hzero⟩
+    refine ⟨hregs, fun i => ?_⟩
+    rcases eq_or_ne i t with rfl | hi
+    · rw [embedWordRAM_addressSpaces_self]
+      exact ⟨hmem, hzero⟩
+    · rw [embedWordRAM_addressSpaces_ne hi]
+      exact hother i hi
 
 end Data
 
@@ -388,18 +386,6 @@ theorem CodeExecPeak.of_execBounded [DecidableEq ι] {w L T : ℕ}
       (fun z peak => z = x.embedWordRAM t y ∧ ∀ i, peak i = (x.addressSpaces i).frontier) T :=
   let ⟨_, hn, hex⟩ := h
   (of_execBoundedExact ht hw hL hregs hmem hex).mono (fun _ _ hp => hp) hn
-
-/-- Embedding the post-state of an `ExecBoundedExact` derivation at a width-`w` port with
-`L ≤ frontier` preserves `Data.Bounded w`. -/
-theorem Data.Bounded.embedWordRAM_of_execBoundedExact [DecidableEq ι] {w L n : ℕ} {t : ι}
-    {c : WordRAM.Code B r} {x : Data ι r} {y : WordRAM.Data r}
-    (hx : x.Bounded w) (hw : (x.addressSpaces t).width = w)
-    (hL : L ≤ (x.addressSpaces t).frontier)
-    (h : ExecBoundedExact w L c (x.toWordRAMData t) y n) :
-    (x.embedWordRAM t y).Bounded w := by
-  have hby : y.Bounded w := h.bounded (hx.toWordRAMData hw.le)
-  exact hx.embedWordRAM_of_eq_ge hw.ge hL hby.1 (fun a _ => hby.2 a)
-    (fun _ ha => h.mem_eq_of_ge ha)
 
 /-- Lift any register-only `ExecWithin` execution on `x.toWordRAMData t` into `CodeExecPeak` on
 `Code.ofCode t ht c`, requiring no width or fit assumptions on address spaces since `c` never loads

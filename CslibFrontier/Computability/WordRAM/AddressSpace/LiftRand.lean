@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.WordRAM.AddressSpace.CodeDist
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Lift
 public import CslibFrontier.Computability.WordRAM.Randomized.Bounded
 public import CslibFrontier.Computability.WordRAM.Randomized.BoundedDist
-import CslibFrontier.Computability.WordRAM.AddressSpace.RandomizedRename
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.SuppCases
 
@@ -28,10 +27,8 @@ are universe-polymorphic over `ι : Type*`.
 
 ## Main results
 
-* `Cslib.WordRAM.AddressSpace.CodeExecDist.of_execRandBounded`,
-  `Cslib.WordRAM.AddressSpace.CodeExecDist.of_execRandBounded_rename`,
-  `Cslib.WordRAM.AddressSpace.CodeExecDist.of_execRandBounded_rename_le`: lifting of
-  `ExecRandBounded` and renamed/worst-case-bounded variants into `CodeExecDist`.
+* `Cslib.WordRAM.AddressSpace.CodeExecDist.of_execRandBounded`: lifting of `ExecRandBounded` into
+  `CodeExecDist`.
 * `Cslib.WordRAM.AddressSpace.CodeExecDist.of_execCodeDistBounded`: lifting of
   `ExecCodeDistBounded` into `CodeExecDist` via `lift_bind` and `loop_geometric_map`.
 -/
@@ -179,46 +176,6 @@ theorem of_execRandBounded [DecidableEq ι] {w L : ℕ}
           ((cond_holds_congr_mem _ _ _).mpr hc) hcont).congr_dist hμ hT.le
       | exact ((ih₁ hfr hw hL hregs hmem rfl).loopUntil_iter
           (mt (cond_holds_congr_mem _ _ _).mp hc) hcont).congr_dist hμ hT.le
-
-/-- Lift a frontier-bounded randomized execution through an injective register embedding `f` and
-port `t` into `CodeExecDist` on `Code.ofCode t ht (c.rename f)`. Only `f`-image registers need to
-fit `w` bits on entry. -/
-theorem of_execRandBounded_rename [DecidableEq ι] {r' w L : ℕ}
-    {t : ι} (ht : (σ t).canWrite = true) {f : Fin r → Fin r'} (hf : f.Injective)
-    {c : WordRAM.Code B r} {x : Data ι r'} {peakBound : ι → ℕ}
-    {m : ProbComp (WordRAM.Data r × ℕ)}
-    (hfr : ∀ i, (x.addressSpaces i).frontier ≤ peakBound i)
-    (hw : w ≤ (x.addressSpaces t).width)
-    (hL : L ≤ (x.addressSpaces t).frontier)
-    (hregs : ∀ i : Fin r, Fits w (x.regs (f i)))
-    (hmem : ∀ a < L, Fits w ((x.addressSpaces t).mem a))
-    (h : ExecRandBounded w L c ((x.toWordRAMData t).comap f) m) :
-    CodeExecDist w (Code.ofCode t ht (c.rename f)) x peakBound
-      (ProbComp.expect m fun z => (z.2 : ℝ≥0∞))
-      (m.eval.map fun z => x.embedWordRAM t (z.1.extend f (x.toWordRAMData t))) := by
-  rw [← Code.rename_ofCode]
-  refine ((of_execRandBounded (x := x.comap f) ht hfr hw hL hregs hmem h).rename hf).congr_dist ?_
-    le_rfl
-  rw [PMF.map_comp]
-  rfl
-
-/-- Worst-case step-bound specialization of `CodeExecDist.of_execRandBounded_rename`. -/
-theorem of_execRandBounded_rename_le [DecidableEq ι] {r' w L T : ℕ}
-    {t : ι} (ht : (σ t).canWrite = true) {f : Fin r → Fin r'} (hf : f.Injective)
-    {c : WordRAM.Code B r} {x : Data ι r'} {peakBound : ι → ℕ}
-    {m : ProbComp (WordRAM.Data r × ℕ)}
-    (hfr : ∀ i, (x.addressSpaces i).frontier ≤ peakBound i)
-    (hw : w ≤ (x.addressSpaces t).width)
-    (hL : L ≤ (x.addressSpaces t).frontier)
-    (hregs : ∀ i : Fin r, Fits w (x.regs (f i)))
-    (hmem : ∀ a < L, Fits w ((x.addressSpaces t).mem a))
-    (h : ExecRandBounded w L c ((x.toWordRAMData t).comap f) m)
-    (hT : ∀ z ∈ m.support, z.2 ≤ T) :
-    CodeExecDist w (Code.ofCode t ht (c.rename f)) x peakBound (T : ℝ≥0∞)
-      (m.eval.map fun z => x.embedWordRAM t (z.1.extend f (x.toWordRAMData t))) :=
-  (of_execRandBounded_rename ht hf hfr hw hL hregs hmem h).mono <|
-    (ProbComp.expect_mono_on_support fun z hz => Nat.cast_le.mpr (hT z hz)).trans_eq
-      (ProbComp.expect_const m T)
 
 private theorem of_execCodeDistBounded_aux [DecidableEq ι] {w L : ℕ}
     {t : ι} (ht : (σ t).canWrite = true) {c : WordRAM.Code B r}

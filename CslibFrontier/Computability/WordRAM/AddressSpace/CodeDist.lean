@@ -208,13 +208,10 @@ theorem frontier_le (h : CodeExecDist w c x peakBound T μ) :
 theorem post_frontier_le (h : CodeExecDist w c x peakBound T μ) :
     ∀ z ∈ μ.support, ∀ t, (z.addressSpaces t).frontier ≤ peakBound t := by
   induction h with
-  | @of_codeExecPeak c₀ _ _ _ _ hd =>
+  | of_codeExecPeak hd =>
+    obtain ⟨_, _, ⟨rfl, hpk⟩, hle⟩ := hd.frontier_le.exists_post
     intro z hz t
-    obtain ⟨k, _, _, _, ⟨rfl, hpk⟩, hrun, hsteps⟩ :=
-      hd.runRand_pure_of_adv (p := c₀.assemble 0) ⟨[], [], by simp, rfl⟩ (fun _ _ _ => 0)
-    obtain ⟨_, hs, hy⟩ := hsteps k le_rfl
-    cases (PFunctor.FreeM.pure_inj _ _).mp (hs.symm.trans hrun)
-    exact (PMF.mem_support_pure_iff _ _).mp hz ▸ (hy t).trans (hpk t)
+    exact (PMF.mem_support_pure_iff _ _).mp hz ▸ (hle t).trans (hpk t)
   | rand hfr _ =>
     intro z hz t
     obtain ⟨_, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hz
