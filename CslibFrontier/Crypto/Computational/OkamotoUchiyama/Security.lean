@@ -6,60 +6,72 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.OkamotoUchiyama.KeyGen
-public import CslibFrontier.Crypto.Computational.Factoring
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Computational.Encryption.PolyTime
-public import CslibFrontier.Crypto.Game.FourHop
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+public import CslibFrontier.Crypto.Computational.Factoring
+public import CslibFrontier.Crypto.Computational.OkamotoUchiyama.KeyGen
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Computational.Encryption.PublicKeyReplacement
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.StatisticalDistance.TotalVariation
-import CslibFrontier.Probability.StatisticalDistance.UniformMod
+import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# Cryptographic Security of the Okamoto–Uchiyama Cryptosystem
+# Cryptographic Security Steps for Okamoto–Uchiyama under `PSubgroupHard`
 
-This file formalizes the computational security reductions for the Okamoto–Uchiyama public-key
-cryptosystem over `N = p ^ 2 * q` under the `p`-subgroup indistinguishability assumption
-`PSubgroupHard`.
+This module defines the library's novel `p`-subgroup indistinguishability assumption
+`PSubgroupHard` over `N = p ^ 2 * q` (comparing a uniform element of `⟨h⟩` against a uniform
+element of `⟨g⟩` for uniform valid bases `g ∈ validBaseUnits d.p d.q` and `h = g ^ N`), proves
+that the Jacobi symbol `(x / N)` has identical distribution in both games
+(`map_jacobiSym_pSubgroupReal_eq_ideal`), shows that `PSubgroupHard` implies
+`ModulusFactoringHard` on the induced `p ^ 2 * q` modulus distribution
+(`PSubgroupHard.modulusFactoringHard`), and proves an IND-CPA security step for
+`(keyGenFromModulus gen, encrypt)` on `validMessages` under `PSubgroupHard`
+(`PSubgroupHard.indcpaOn`).
 
 ## Main definitions
 
-* `Cslib.Crypto.OkamotoUchiyama.PSubgroupChallenge`
-* `Cslib.Crypto.OkamotoUchiyama.encPSubgroupChallenge`
-* `Cslib.Crypto.OkamotoUchiyama.pSubgroupChallengeOf`
-* `Cslib.Crypto.OkamotoUchiyama.pSubgroupRealGame`
-* `Cslib.Crypto.OkamotoUchiyama.pSubgroupIdealGame`
-* `Cslib.Crypto.OkamotoUchiyama.PSubgroupHard`
-* `Cslib.Crypto.OkamotoUchiyama.extractPrimeP`
-* `Cslib.Crypto.OkamotoUchiyama.psEulerTest`
-* `Cslib.Crypto.OkamotoUchiyama.factorToPS`
-* `Cslib.Crypto.OkamotoUchiyama.ouDistinguisher`
+* `Cslib.Crypto.OkamotoUchiyama.PSubgroupChallenge`,
+  `Cslib.Crypto.OkamotoUchiyama.encPSubgroupChallenge`,
+  `Cslib.Crypto.OkamotoUchiyama.pSubgroupChallengeOf`: `p`-subgroup challenge record, its
+  `enc_structure` bitstring encoding, and constructor.
+* `Cslib.Crypto.OkamotoUchiyama.pSubgroupRealGame`,
+  `Cslib.Crypto.OkamotoUchiyama.pSubgroupIdealGame`,
+  `Cslib.Crypto.OkamotoUchiyama.PSubgroupHard`: the real (`⟨h⟩`) and ideal (`⟨g⟩`) subgroup
+  games and the novel `p`-subgroup indistinguishability assumption.
+* `Cslib.Crypto.OkamotoUchiyama.extractPrimeP`, `Cslib.Crypto.OkamotoUchiyama.psEulerTest`,
+  `Cslib.Crypto.OkamotoUchiyama.factorToPS`: explicit uniform strict-PPT reduction from factoring
+  `N = p ^ 2 * q` to `PSubgroupHard`.
+* `Cslib.Crypto.OkamotoUchiyama.ouDistinguisher`: explicit uniform strict-PPT reduction from
+  IND-CPA distinguishing against `(keyGenFromModulus gen, encrypt)` to `PSubgroupHard`.
 
-## Main theorems
+## Main results
 
-* `Cslib.Crypto.OkamotoUchiyama.extractPrimeP_eq_p`
-* `Cslib.Crypto.OkamotoUchiyama.PSubgroupHard.modulusFactoringHard`
-* `Cslib.Crypto.OkamotoUchiyama.advantage_ouGameOn_le_pSubgroup`
-* `Cslib.Crypto.OkamotoUchiyama.PSubgroupHard.indcpaOn`
+* `Cslib.Crypto.OkamotoUchiyama.map_jacobiSym_pSubgroupReal_eq_ideal`: the Jacobi symbol
+  `jacobiSym x N` has the exact same distribution on `⟨h⟩` and `⟨g⟩` for every modulus `d` and
+  valid base `g`.
+* `Cslib.Crypto.OkamotoUchiyama.extractPrimeP_eq_p`: `extractPrimeP` recovers `d.p` from any
+  nontrivial factorization of `modulus d.p d.q`.
+* `Cslib.Crypto.OkamotoUchiyama.PSubgroupHard.modulusFactoringHard`: `PSubgroupHard` implies
+  `ModulusFactoringHard` on the induced `p ^ 2 * q` modulus law.
+* `Cslib.Crypto.OkamotoUchiyama.advantage_ouGameOn_le_pSubgroup`,
+  `Cslib.Crypto.OkamotoUchiyama.PSubgroupHard.indcpaOn`: concrete and asymptotic IND-CPA security
+  steps for Okamoto–Uchiyama encryption under `PSubgroupHard`.
 
 ## References
 
 * Tatsuaki Okamoto and Shigenori Uchiyama, *A new public-key cryptosystem as secure as factoring*,
-  EUROCRYPT 1998.
+  EUROCRYPT 1998 (background motivation for the `p`-subgroup assumption; `PSubgroupHard` is novel to
+  this library and no source locator is claimed).
 -/
 
 open scoped ENNReal NNReal Cslib.Probability.PMF
@@ -69,24 +81,11 @@ public section
 
 namespace Cslib.Crypto.OkamotoUchiyama
 
-private lemma modulus_pos (d : ModulusDesc) : 0 < modulus d.p d.q := by
-  have := d.prime_p.pos
-  have := d.prime_q.pos
-  unfold modulus
-  positivity
-
 private lemma modulus_one_lt (d : ModulusDesc) : 1 < modulus d.p d.q := by
   have hp := d.two_lt_p
   have hq := d.two_lt_q
   unfold modulus
   nlinarith
-
-private lemma map_equiv_uniform {α β : Type*} [Fintype α] [Nonempty α]
-    [Fintype β] [Nonempty β] (e : α ≃ β) :
-    (PMF.uniformOfFintype α).map e = PMF.uniformOfFintype β := by
-  ext b
-  rw [Probability.PMF.map_equiv_apply, PMF.uniformOfFintype_apply,
-    PMF.uniformOfFintype_apply, Fintype.card_congr e]
 
 /-! ### The `p`-Subgroup Indistinguishability Assumption -/
 
@@ -94,28 +93,20 @@ private lemma map_equiv_uniform {α β : Type*} [Fintype α] [Nonempty α]
 structure PSubgroupChallenge where
   /-- The public modulus `N = p ^ 2 * q`. -/
   nMod : ℕ
-  /-- The generator `g` of full order modulo `N`. -/
+  /-- The valid unit generator `g` modulo `N`. -/
   baseG : ℕ
   /-- The subgroup generator `h = g ^ N mod N`. -/
   baseH : ℕ
-  /-- The challenge element `x ∈ (ZMod N)ˣ`. -/
+  /-- The challenge element `x ∈ ⟨g⟩ ≤ (ZMod N)ˣ`. -/
   elemX : ℕ
   deriving DecidableEq, Repr
 
-/-- Canonical embedding of `PSubgroupChallenge` into nested natural number tuples. -/
-@[expose] def PSubgroupChallenge.toTuple : PSubgroupChallenge ↪ ℕ × ℕ × ℕ × ℕ where
-  toFun c := (c.nMod, c.baseG, c.baseH, c.elemX)
-  inj' a b h := by
-    rcases a with ⟨n1, g1, h1, x1⟩
-    rcases b with ⟨n2, g2, h2, x2⟩
-    simp only [Prod.mk.injEq] at h
-    rcases h with ⟨rfl, rfl, rfl, rfl⟩
-    rfl
-
-/-- Bitstring encoding of `PSubgroupChallenge`. -/
-@[expose] def encPSubgroupChallenge : PSubgroupChallenge ↪ List Bool :=
-  PSubgroupChallenge.toTuple.trans
-    (encProd encNat (encProd encNat (encProd encNat encNat)))
+/-- Bitstring encoding of `PSubgroupChallenge` as `(nMod, baseG, baseH, elemX)`. -/
+enc_structure encPSubgroupChallenge : PSubgroupChallenge where
+  nMod : encNat,
+  baseG : encNat,
+  baseH : encNat,
+  elemX : encNat
 
 /-- Extract the serialized public key `(N, g, h)` from a `p`-subgroup challenge. -/
 @[expose] def PSubgroupChallenge.toPublicKey (c : PSubgroupChallenge) : List Bool :=
@@ -129,7 +120,7 @@ noncomputable def pSubgroupChallengeOf (d : ModulusDesc) (g : validBaseUnits d.p
   baseH := ((publicHUnit d.p d.q g.val).val : ZMod (modulus d.p d.q)).val
   elemX := (x.val : ZMod (modulus d.p d.q)).val
 
-/-- The real `p`-subgroup game, where `x` is sampled uniformly from the `p`-subgroup `⟨h⟩`. -/
+/-- The real `p`-subgroup game, where `x` is sampled uniformly from the subgroup `⟨h⟩`. -/
 noncomputable def pSubgroupRealGame (setup : ℕ → PMF ModulusDesc)
     (D : ℕ → PSubgroupChallenge → ProbComp Bool) (n : ℕ) : Game := do
   let d ← setup n
@@ -137,55 +128,123 @@ noncomputable def pSubgroupRealGame (setup : ℕ → PMF ModulusDesc)
   let x ← PMF.uniformOfFintype (Subgroup.zpowers (publicHUnit d.p d.q g.val))
   ProbComp.eval (D n (pSubgroupChallengeOf d g x.val))
 
-/-- The ideal `p`-subgroup game, where `x` is sampled uniformly from `(ZMod N)ˣ`. -/
+/-- The ideal `p`-subgroup game, where `x` is sampled uniformly from the cyclic subgroup `⟨g⟩`. -/
 noncomputable def pSubgroupIdealGame (setup : ℕ → PMF ModulusDesc)
     (D : ℕ → PSubgroupChallenge → ProbComp Bool) (n : ℕ) : Game := do
   let d ← setup n
   let g ← PMF.uniformOfFintype (validBaseUnits d.p d.q)
-  let x ← PMF.uniformOfFintype (ZMod (modulus d.p d.q))ˣ
-  ProbComp.eval (D n (pSubgroupChallengeOf d g x))
+  let x ← PMF.uniformOfFintype (Subgroup.zpowers g.val)
+  ProbComp.eval (D n (pSubgroupChallengeOf d g x.val))
 
 /-- The `p`-subgroup indistinguishability assumption for an Okamoto–Uchiyama modulus generator.
 
-This computational assumption is novel to this library. It formalizes the subgroup decision
-problem introduced by Tatsuaki Okamoto and Shigenori Uchiyama (*A new public-key cryptosystem as
-secure as factoring*, EUROCRYPT 1998): no uniform strict-PPT distinguisher can distinguish a
-uniform element of the `p`-subgroup `⟨h⟩` from a uniform unit in `(ZMod N)ˣ` given `(N, g, h)`.
-Below we prove both its hardness relative to factoring `N = p ^ 2 * q` (`modulusFactoringHard`)
-and the resulting IND-CPA security of Okamoto–Uchiyama encryption (`indcpaOn`). -/
+This computational assumption is novel to this library; no local cited source in `references.bib`
+states this exact `(N, g, h, x)` distinguishing game over an arbitrary `setup : ℕ → PMF ModulusDesc`
+law. Motivated by the informal `p`-subgroup problem of Okamoto and Uchiyama (EUROCRYPT 1998), it
+asserts that no uniform strict-PPT distinguisher can distinguish a uniform element of `⟨h⟩`
+(`h = g ^ N`) from a uniform element of the ambient cyclic subgroup `⟨g⟩` given `(N, g, h)` for
+uniform valid bases `g ∈ validBaseUnits d.p d.q`.
+
+Relation and plausibility: `PSubgroupHard` implies `ModulusFactoringHard` on the induced
+`p ^ 2 * q` modulus distribution (`PSubgroupHard.modulusFactoringHard`). For hard modulus
+generators with large primes (such as balanced `n`-bit primes), `⟨h⟩ ≤ ⟨g⟩` has index dividing
+`N = p ^ 2 * q` (exactly `p` whenever `gcd(N, (p - 1) * (q - 1)) = 1`), so `⟨h⟩` and `⟨g⟩` have
+identical `ℓ`-primary structure for every prime `ℓ ∉ {p, q}`—and in particular identical Jacobi
+symbol distribution `jacobiSym x N` (`map_jacobiSym_pSubgroupReal_eq_ideal`)—leaving no known
+polynomial-time distinguisher without factoring `N`. -/
 @[expose] def PSubgroupHard (setup : ℕ → PMF ModulusDesc) : Prop :=
   ∀ D : ℕ → PSubgroupChallenge → ProbComp Bool,
     IsPPTOn (encProd encUnary encPSubgroupChallenge) encBool (fun p => D p.1 p.2) →
     Negligible fun n =>
       Game.advantage (pSubgroupRealGame setup D n) (pSubgroupIdealGame setup D n)
 
-/-! ### Polynomial-Time Helpers for Challenge Projections -/
+/-! ### Jacobi-Symbol Invariance between `⟨h⟩` and `⟨g⟩` -/
 
-private theorem computableInPolyTime_toTuple :
-    ComputableInPolyTime PSubgroupChallenge.toTuple encPSubgroupChallenge
-      (encProd encNat (encProd encNat (encProd encNat encNat))) :=
-  ComputableInPolyTime.of_eq fun _ => rfl
+private theorem modulus_odd (d : ModulusDesc) : Odd (modulus d.p d.q) := by
+  have hp : Odd d.p := d.prime_p.odd_of_ne_two (by have := d.two_lt_p; omega)
+  have hq : Odd d.q := d.prime_q.odd_of_ne_two (by have := d.two_lt_q; omega)
+  exact (hp.pow).mul hq
 
-private theorem computableInPolyTime_nMod :
-    ComputableInPolyTime PSubgroupChallenge.nMod encPSubgroupChallenge encNat :=
-  computableInPolyTime_toTuple.fst'
+private theorem jacobiSym_unit_cases (d : ModulusDesc) (u : (ZMod (modulus d.p d.q))ˣ) :
+    jacobiSym ((u.val : ZMod (modulus d.p d.q)).val : ℤ) (modulus d.p d.q) = 1 ∨
+      jacobiSym ((u.val : ZMod (modulus d.p d.q)).val : ℤ) (modulus d.p d.q) = -1 :=
+  jacobiSym.eq_one_or_neg_one
+    ((Int.gcd_natCast_natCast _ _).trans (ZMod.val_coe_unit_coprime u))
 
-private theorem computableInPolyTime_baseG :
-    ComputableInPolyTime PSubgroupChallenge.baseG encPSubgroupChallenge encNat :=
-  computableInPolyTime_toTuple.snd'.fst'
+private def jacobiUnitsHom (d : ModulusDesc) : (ZMod (modulus d.p d.q))ˣ →* ℤˣ where
+  toFun u := if jacobiSym ((u.val : ZMod (modulus d.p d.q)).val : ℤ) (modulus d.p d.q) = 1
+    then 1 else -1
+  map_one' := by
+    have : Fact (1 < modulus d.p d.q) := ⟨modulus_one_lt d⟩
+    simp [ZMod.val_one]
+  map_mul' u v := by
+    let N := modulus d.p d.q
+    have hmul : jacobiSym (((u * v).val : ZMod N).val : ℤ) N =
+        jacobiSym ((u.val : ZMod N).val : ℤ) N * jacobiSym ((v.val : ZMod N).val : ℤ) N := by
+      have hval : ((u * v).val : ZMod N).val = ((u.val : ZMod N).val * (v.val : ZMod N).val) % N :=
+        ZMod.val_mul u.val v.val
+      rw [hval, Int.natCast_emod, ← jacobiSym.mod_left, Nat.cast_mul, jacobiSym.mul_left]
+    change (if jacobiSym (((u * v).val : ZMod N).val : ℤ) N = 1 then (1 : ℤˣ) else -1) =
+      (if jacobiSym ((u.val : ZMod N).val : ℤ) N = 1 then (1 : ℤˣ) else -1) *
+      (if jacobiSym ((v.val : ZMod N).val : ℤ) N = 1 then (1 : ℤˣ) else -1)
+    rw [hmul]
+    rcases jacobiSym_unit_cases d u with hu | hu <;>
+      rcases jacobiSym_unit_cases d v with hv | hv <;>
+      simp only [N, hu, hv] <;> decide
 
-private theorem computableInPolyTime_baseH :
-    ComputableInPolyTime PSubgroupChallenge.baseH encPSubgroupChallenge encNat :=
-  computableInPolyTime_toTuple.snd'.snd'.fst'
+private theorem coe_jacobiUnitsHom (d : ModulusDesc) (u : (ZMod (modulus d.p d.q))ˣ) :
+    ((jacobiUnitsHom d u : ℤˣ) : ℤ) =
+      jacobiSym ((u.val : ZMod (modulus d.p d.q)).val : ℤ) (modulus d.p d.q) := by
+  change ((if jacobiSym ((u.val : ZMod (modulus d.p d.q)).val : ℤ) (modulus d.p d.q) = 1
+      then (1 : ℤˣ) else -1 : ℤˣ) : ℤ) = _
+  rcases jacobiSym_unit_cases d u with hu | hu <;> simp only [hu] <;> decide
 
-private theorem computableInPolyTime_elemX :
-    ComputableInPolyTime PSubgroupChallenge.elemX encPSubgroupChallenge encNat :=
-  computableInPolyTime_toTuple.snd'.snd'.snd'
+private theorem map_jacobiUnitsHom_zpowers (d : ModulusDesc) (u : (ZMod (modulus d.p d.q))ˣ) :
+    (PMF.uniformOfFintype (Subgroup.zpowers u)).map (fun x => jacobiUnitsHom d x.val) =
+      if jacobiUnitsHom d u = 1 then PMF.pure 1 else PMF.uniformOfFintype ℤˣ := by
+  let χ : Subgroup.zpowers u →* ℤˣ := (jacobiUnitsHom d).comp (Subgroup.zpowers u).subtype
+  change (PMF.uniformOfFintype (Subgroup.zpowers u)).map χ = _
+  split_ifs with h1
+  · have hconst : ∀ x : Subgroup.zpowers u, χ x = 1 := by
+      intro x
+      rcases Subgroup.mem_zpowers_iff.mp x.property with ⟨k, hk⟩
+      change jacobiUnitsHom d x.val = 1
+      rw [← hk, map_zpow, h1, one_zpow]
+    rw [show (⇑χ : Subgroup.zpowers u → ℤˣ) = Function.const _ 1 from funext hconst]
+    exact PMF.map_const _ _
+  · have hneg : jacobiUnitsHom d u = -1 := by
+      rcases Int.units_eq_one_or (jacobiUnitsHom d u) with h | h
+      · exact False.elim (h1 h)
+      · exact h
+    have hsurj : Function.Surjective χ := fun z => by
+      rcases Int.units_eq_one_or z with rfl | rfl
+      · exact ⟨1, map_one χ⟩
+      · exact ⟨⟨u, Subgroup.mem_zpowers u⟩, hneg⟩
+    exact Probability.PMF.uniformOfFintype_map_monoidHom χ hsurj
 
-private theorem computableInPolyTime_toPublicKey :
-    ComputableInPolyTime PSubgroupChallenge.toPublicKey encPSubgroupChallenge encBits :=
-  (computableInPolyTime_nMod.prod
-    (computableInPolyTime_baseG.prod computableInPolyTime_baseH)).encoding_comp
+/-- The Jacobi symbol `(x / N)` has the exact same distribution on `⟨h⟩` and on `⟨g⟩` for every
+modulus `d : ModulusDesc` and valid base `g : validBaseUnits d.p d.q`. -/
+theorem map_jacobiSym_pSubgroupReal_eq_ideal (d : ModulusDesc) (g : validBaseUnits d.p d.q) :
+    (PMF.uniformOfFintype (Subgroup.zpowers (publicHUnit d.p d.q g.val))).map
+        (fun x => jacobiSym ((x.val.val : ZMod (modulus d.p d.q)).val : ℤ) (modulus d.p d.q)) =
+      (PMF.uniformOfFintype (Subgroup.zpowers g.val)).map
+        (fun x => jacobiSym ((x.val.val : ZMod (modulus d.p d.q)).val : ℤ) (modulus d.p d.q)) := by
+  have hodd : Odd (modulus d.p d.q) := modulus_odd d
+  have hh : jacobiUnitsHom d (publicHUnit d.p d.q g.val) = jacobiUnitsHom d g.val := by
+    rw [publicHUnit, map_pow]
+    rcases Int.units_eq_one_or (jacobiUnitsHom d g.val) with h | h
+    · rw [h, one_pow]
+    · rw [h, hodd.neg_one_pow]
+  have hreal : (fun x : Subgroup.zpowers (publicHUnit d.p d.q g.val) =>
+      jacobiSym ((x.val.val : ZMod (modulus d.p d.q)).val : ℤ) (modulus d.p d.q)) =
+      (fun z : ℤˣ => (z : ℤ)) ∘ (fun x => jacobiUnitsHom d x.val) :=
+    funext fun x => (coe_jacobiUnitsHom d x.val).symm
+  have hideal : (fun x : Subgroup.zpowers g.val =>
+      jacobiSym ((x.val.val : ZMod (modulus d.p d.q)).val : ℤ) (modulus d.p d.q)) =
+      (fun z : ℤˣ => (z : ℤ)) ∘ (fun x => jacobiUnitsHom d x.val) :=
+    funext fun x => (coe_jacobiUnitsHom d x.val).symm
+  rw [hreal, hideal, ← PMF.map_comp, ← PMF.map_comp, map_jacobiUnitsHom_zpowers,
+    map_jacobiUnitsHom_zpowers, hh]
 
 /-! ### Reduction from Factoring `N = p ^ 2 * q` to `PSubgroupHard` -/
 
@@ -193,10 +252,6 @@ private theorem computableInPolyTime_toPublicKey :
 @[expose] def extractPrimeP (a b : ℕ) : ℕ :=
   let g := Nat.gcd a b
   if 1 < g then g else if a.sqrt ^ 2 = a then a.sqrt else b.sqrt
-
-private theorem coprime_p_sq_q (d : ModulusDesc) : Nat.Coprime (d.p ^ 2) d.q :=
-  (d.prime_p.coprime_iff_not_dvd.mpr fun h =>
-    d.ne_pq ((Nat.prime_dvd_prime_iff_eq d.prime_p d.prime_q).mp h)).pow_left 2
 
 private theorem prime_sqrt_sq_ne {q : ℕ} (hq : q.Prime) : q.sqrt ^ 2 ≠ q := by
   intro h
@@ -217,30 +272,26 @@ private theorem factor_cases_modulusDesc (d : ModulusDesc) {a b : ℕ}
   rcases (Nat.dvd_prime d.prime_q).mp hv with rfl | rfl
   · interval_cases i
     · simp at ha
-    · left
-      refine ⟨by ring, ?_⟩
+    · refine Or.inl ⟨by ring, ?_⟩
       have hmul : d.p * b = d.p * (d.p * d.q) := by
         calc d.p * b = d.p ^ 1 * 1 * b := by ring
           _ = modulus d.p d.q := hab
           _ = d.p * (d.p * d.q) := by unfold modulus; ring
       exact Nat.eq_of_mul_eq_mul_left d.prime_p.pos hmul
-    · right; right; left
-      refine ⟨by ring, ?_⟩
+    · refine Or.inr (Or.inr (Or.inl ⟨by ring, ?_⟩))
       have hmul : d.p ^ 2 * b = d.p ^ 2 * d.q := by
         calc d.p ^ 2 * b = d.p ^ 2 * 1 * b := by ring
           _ = modulus d.p d.q := hab
           _ = d.p ^ 2 * d.q := rfl
       exact Nat.eq_of_mul_eq_mul_left (pow_pos d.prime_p.pos 2) hmul
   · interval_cases i
-    · right; right; right
-      refine ⟨by ring, ?_⟩
+    · refine Or.inr (Or.inr (Or.inr ⟨by ring, ?_⟩))
       have hmul : d.q * b = d.q * d.p ^ 2 := by
         calc d.q * b = d.p ^ 0 * d.q * b := by ring
           _ = modulus d.p d.q := hab
           _ = d.q * d.p ^ 2 := by unfold modulus; ring
       exact Nat.eq_of_mul_eq_mul_left d.prime_q.pos hmul
-    · right; left
-      refine ⟨by ring, ?_⟩
+    · refine Or.inr (Or.inl ⟨by ring, ?_⟩)
       have hmul : d.p * d.q * b = d.p * d.q * d.p := by
         calc d.p * d.q * b = d.p ^ 1 * d.q * b := by ring
           _ = modulus d.p d.q := hab
@@ -265,9 +316,9 @@ theorem extractPrimeP_eq_p (d : ModulusDesc) {a b : ℕ}
     simp only [extractPrimeP, hg, d.prime_p.one_lt, ↓reduceIte]
   · have hg : Nat.gcd (d.p * d.q) d.p = d.p := Nat.gcd_eq_right (dvd_mul_right d.p d.q)
     simp only [extractPrimeP, hg, d.prime_p.one_lt, ↓reduceIte]
-  · have hg : Nat.gcd (d.p ^ 2) d.q = 1 := (coprime_p_sq_q d).gcd_eq_one
+  · have hg : Nat.gcd (d.p ^ 2) d.q = 1 := (modulus_coprime_parts d).gcd_eq_one
     simp only [extractPrimeP, hg, lt_irrefl, ↓reduceIte, hsq]
-  · have hg : Nat.gcd d.q (d.p ^ 2) = 1 := (coprime_p_sq_q d).symm.gcd_eq_one
+  · have hg : Nat.gcd d.q (d.p ^ 2) = 1 := (modulus_coprime_parts d).symm.gcd_eq_one
     simp only [extractPrimeP, hg, lt_irrefl, ↓reduceIte, prime_sqrt_sq_ne d.prime_q, hsq]
 
 /-- Decision test checking whether `(a, b)` factors `N` and `x ^ (p - 1) ≡ 1 (mod p ^ 2)`. -/
@@ -281,92 +332,24 @@ noncomputable def factorToPS (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) (n : �
   let ab ← F n c.nMod
   return psEulerTest c.nMod c.elemX ab.1 ab.2
 
-private theorem computableInPolyTime_extractPrimeP :
-    ComputableInPolyTime (fun p => extractPrimeP p.1 p.2) (encProd encNat encNat) encNat := by
-  let h := ComputableInPolyTime.id' (encIn := encProd encNat encNat)
-  have hg := ComputableInPolyTime.binary_gcd' h.fst' h.snd'
-  have hc1 := ComputableInPolyTime.binary_lt' (.const 1) hg
-  have hs1 := ComputableInPolyTime.binary_sqrt' h.fst'
-  have hs2 := ComputableInPolyTime.binary_sqrt' h.snd'
-  have hs1sq : ComputableInPolyTime (fun p : ℕ × ℕ => p.1.sqrt ^ 2)
-      (encProd encNat encNat) encNat := by
-    simpa only [sq] using ComputableInPolyTime.binary_mul' hs1 hs1
-  have hc2 : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1.sqrt ^ 2 = p.1))
-      (encProd encNat encNat) encBool :=
-    ComputableInPolyTime.decide_eq' hs1sq h.fst'
-  exact (hc1.ite' hg (hc2.ite' hs1 hs2)).of_enc_eq fun p => congrArg encNat (by
-    simp only [extractPrimeP, decide_eq_true_eq])
-
-private theorem computableInPolyTime_psEulerTest :
-    ComputableInPolyTime
-      (fun t => match t with | ((N, x), (a, b)) => psEulerTest N x a b)
-      (encProd (encProd encNat encNat) (encProd encNat encNat)) encBool := by
-  let encIn := encProd (encProd encNat encNat) (encProd encNat encNat)
-  let h := ComputableInPolyTime.id' (encIn := encIn)
-  have hN := h.fst'.fst'
-  have hx := h.fst'.snd'
-  have ha := h.snd'.fst'
-  have hb := h.snd'.snd'
-  have hp := computableInPolyTime_extractPrimeP.comp h.snd'
-  have hpsq : ComputableInPolyTime (fun t => extractPrimeP t.2.1 t.2.2 ^ 2) encIn encNat := by
-    simpa only [sq, Function.comp_apply] using ComputableInPolyTime.binary_mul' hp hp
-  have h1 := ComputableInPolyTime.binary_lt' (.const 1) ha
-  have h2 := ComputableInPolyTime.binary_lt' (.const 1) hb
-  have h3 := ComputableInPolyTime.decide_eq' (ComputableInPolyTime.binary_mul' ha hb) hN
-  have hpow := computableInPolyTime_powMod hpsq hx
-    (ComputableInPolyTime.binary_sub' hp (.const 1))
-  have h4 := ComputableInPolyTime.decide_eq' hpow (.const 1)
-  have hall := ((h1.bool_and' h2).bool_and' h3).bool_and' h4
-  exact hall.of_enc_eq fun ⟨⟨N, x⟩, ⟨a, b⟩⟩ => congrArg encBool (by
-    simp [psEulerTest, Bool.decide_and, Bool.and_assoc])
+attribute [local fun_prop] computableInPolyTime_powMod ComputableInPolyTime.binary_sqrt'
 
 private theorem isPPTOn_factorToPS {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
     (hF : IsPPTOn (encProd encUnary encNat) (encProd encNat encNat) (fun p => F p.1 p.2)) :
     IsPPTOn (encProd encUnary encPSubgroupChallenge) encBool
       (fun p => factorToPS F p.1 p.2) := by
-  let encChallengeIn := encProd encUnary encPSubgroupChallenge
-  have hPairIn := ComputableInPolyTime.id' (encIn := encChallengeIn)
-  have hPrep : ComputableInPolyTime (fun p : ℕ × PSubgroupChallenge => (p.1, p.2.nMod))
-      encChallengeIn (encProd encUnary encNat) :=
-    hPairIn.fst'.prod (computableInPolyTime_nMod.comp hPairIn.snd')
-  have hCall : IsPPTOn encChallengeIn (encProd encNat encNat) (fun p => F p.1 p.2.nMod) :=
-    hF.preprocess hPrep
-  let encStep := encProd encChallengeIn (encProd encNat encNat)
-  have hPair := ComputableInPolyTime.id' (encIn := encStep)
-  have hc := hPair.fst'.snd'
-  have hArgs : ComputableInPolyTime
-      (fun t : (ℕ × PSubgroupChallenge) × (ℕ × ℕ) => ((t.1.2.nMod, t.1.2.elemX), t.2))
-      encStep (encProd (encProd encNat encNat) (encProd encNat encNat)) :=
-    ((computableInPolyTime_nMod.comp hc).prod (computableInPolyTime_elemX.comp hc)).prod
-      hPair.snd'
-  have hTest : ComputableInPolyTime
-      (fun t : (ℕ × PSubgroupChallenge) × (ℕ × ℕ) =>
-        psEulerTest t.1.2.nMod t.1.2.elemX t.2.1 t.2.2)
-      encStep encBool :=
-    computableInPolyTime_psEulerTest.comp hArgs
-  exact hCall.bind_with hTest.isPPTOn
+  have _ : ComputableInPolyTime (fun p : ℕ × ℕ => Nat.gcd p.1 p.2) (encProd encNat encNat) encNat :=
+    ComputableInPolyTime.binary_gcd' (.fst _ _) (.snd _ _)
+  have hsq : ∀ m : ℕ, m ^ 2 = m * m := sq
+  unfold factorToPS
+  simp only [psEulerTest, extractPrimeP, hsq]
+  realize_ppt
 
-private theorem powMod_p_sq_eq_one_iff (d : ModulusDesc) (u : (ZMod (modulus d.p d.q))ˣ) :
+private theorem powMod_unit_psq_eq_one_iff (d : ModulusDesc) (u : (ZMod (modulus d.p d.q))ˣ) :
     powMod (d.p ^ 2) (u.val : ZMod (modulus d.p d.q)).val (d.p - 1) = 1 ↔
       (reducePSq d.p d.q u.val) ^ (d.p - 1) = 1 := by
-  have hp2 : 1 < d.p ^ 2 := one_lt_pow₀ d.prime_p.one_lt two_ne_zero
-  have : Fact (1 < d.p ^ 2) := ⟨hp2⟩
-  have hcast : ((u.val : ZMod (modulus d.p d.q)).val : ZMod (d.p ^ 2)) =
-      reducePSq d.p d.q u.val := by
-    conv_rhs => rw [← ZMod.natCast_zmod_val u.val]
-    exact (map_natCast (reducePSq d.p d.q) _).symm
-  rw [powMod_of_ne_zero (by omega)]
-  constructor
-  · intro h
-    have h1 : (((u.val : ZMod (modulus d.p d.q)).val ^ (d.p - 1) % d.p ^ 2 : ℕ) :
-        ZMod (d.p ^ 2)) = 1 := by
-      rw [h, Nat.cast_one]
-    rw [ZMod.natCast_mod, Nat.cast_pow, hcast] at h1
-    exact h1
-  · intro h
-    have hlt : (u.val : ZMod (modulus d.p d.q)).val ^ (d.p - 1) % d.p ^ 2 < d.p ^ 2 :=
-      Nat.mod_lt _ (by omega)
-    rw [← ZMod.val_natCast_of_lt hlt, ZMod.natCast_mod, Nat.cast_pow, hcast, h, ZMod.val_one]
+  rw [powMod_psq_eq_one_iff d.prime_p.one_lt, ← map_natCast (reducePSq d.p d.q),
+    ZMod.natCast_zmod_val]
 
 private theorem reducePSq_zpowers_pow_sub_one (d : ModulusDesc) (g : validBaseUnits d.p d.q)
     (x : Subgroup.zpowers (publicHUnit d.p d.q g.val)) :
@@ -416,7 +399,7 @@ private theorem pSubgroupRealGame_factorToPS (setup : ℕ → PMF ModulusDesc)
     · rcases hfac with ⟨ha, hb, hab⟩
       have hpow1 : powMod (extractPrimeP a b ^ 2) (x.val.val : ZMod (modulus d.p d.q)).val
           (extractPrimeP a b - 1) = 1 := by
-        rw [extractPrimeP_eq_p d ha hb hab, powMod_p_sq_eq_one_iff]
+        rw [extractPrimeP_eq_p d ha hb hab, powMod_unit_psq_eq_one_iff]
         exact reducePSq_zpowers_pow_sub_one d g x
       simp [ha, hb, hab, hpow1]
     · have hneg : ¬ (1 < a ∧ 1 < b ∧ a * b = modulus d.p d.q ∧
@@ -426,105 +409,69 @@ private theorem pSubgroupRealGame_factorToPS (setup : ℕ → PMF ModulusDesc)
       simp [hfac, hneg]
   simp_rw [hinner, PMF.bind_const]
 
-private theorem mem_validBaseUnits_iff_pow_sub_one_ne (d : ModulusDesc)
-    (u : (ZMod (modulus d.p d.q))ˣ) :
-    u ∈ validBaseUnits d.p d.q ↔ (reducePSq d.p d.q u.val) ^ (d.p - 1) ≠ 1 := by
-  rw [mem_validBaseUnits_iff_isValidBase d.prime_p.one_lt d.prime_q.pos, isValidBase_iff]
-  have hlt : (u.val : ZMod (modulus d.p d.q)).val < modulus d.p d.q := ZMod.val_lt _
-  have hu_unit : IsUnit ((u.val : ZMod (modulus d.p d.q)).val : ZMod (modulus d.p d.q)) := by
-    rw [ZMod.natCast_zmod_val]
-    exact u.isUnit
-  have hgcd : Nat.gcd (u.val : ZMod (modulus d.p d.q)).val (modulus d.p d.q) = 1 :=
-    ((ZMod.isUnit_iff_coprime _ _).mp hu_unit).gcd_eq_one
-  have : Fact (1 < modulus d.p d.q) := ⟨modulus_one_lt d⟩
-  constructor
-  · rintro ⟨_, _, _, hpow⟩
-    exact (powMod_p_sq_eq_one_iff d u).not.mp hpow
-  · intro hpow
-    have hne1 : (u.val : ZMod (modulus d.p d.q)).val ≠ 1 := by
-      intro h1
-      apply hpow
-      have hu1 : u.val = 1 := ZMod.val_injective _ (by rw [h1, ZMod.val_one])
-      rw [hu1, map_one, one_pow]
-    have hne0 : (u.val : ZMod (modulus d.p d.q)).val ≠ 0 := by
-      intro h0
-      exact u.ne_zero (ZMod.val_injective _ (by rw [h0, ZMod.val_zero]))
-    exact ⟨by omega, hlt, hgcd, (powMod_p_sq_eq_one_iff d u).not.mpr hpow⟩
+private theorem validBaseLeftHom_zpowers_surjective (d : ModulusDesc) (g : validBaseUnits d.p d.q) :
+    Function.Surjective ((validBaseLeftHom d).comp (Subgroup.zpowers g.val).subtype) := by
+  have : Fact d.p.Prime := ⟨d.prime_p⟩
+  let ψ := (validBaseLeftHom d).comp (Subgroup.zpowers g.val).subtype
+  have hg_ne : validBaseLeftHom d g.val ≠ 1 := by
+    have hmem : (reducePSq d.p d.q g.val.val) ^ (d.p - 1) ≠ 1 :=
+      (Finset.mem_filter.mp g.property).2
+    exact (reducePSq_pow_eq_one_iff d g.val).not.mp hmem
+  have ha_ne : Multiplicative.toAdd (validBaseLeftHom d g.val) ≠ 0 :=
+    fun h0 => hg_ne (Multiplicative.toAdd.injective h0)
+  intro y
+  let k : ℕ := (Multiplicative.toAdd y * (Multiplicative.toAdd (validBaseLeftHom d g.val))⁻¹).val
+  refine ⟨⟨g.val, Subgroup.mem_zpowers g.val⟩ ^ k, ?_⟩
+  rw [map_pow]
+  apply Multiplicative.toAdd.injective
+  change (k : ℕ) • Multiplicative.toAdd (validBaseLeftHom d g.val) = Multiplicative.toAdd y
+  rw [nsmul_eq_mul, ZMod.natCast_zmod_val, mul_assoc, inv_mul_cancel₀ ha_ne, mul_one]
 
-private theorem three_mul_card_filter_pow_sub_one_le (d : ModulusDesc) :
-    3 * (Finset.univ.filter fun u : (ZMod (modulus d.p d.q))ˣ =>
-      (reducePSq d.p d.q u.val) ^ (d.p - 1) = 1).card ≤
-      Fintype.card (ZMod (modulus d.p d.q))ˣ := by
-  have : NeZero d.p := ⟨d.prime_p.ne_zero⟩
-  have : NeZero d.q := ⟨d.prime_q.ne_zero⟩
-  have htot : Fintype.card (ZMod (modulus d.p d.q))ˣ = d.p * (d.p - 1) * (d.q - 1) := by
-    rw [Fintype.card_congr (validBaseEquiv d).toEquiv, Fintype.card_prod, Fintype.card_prod,
-      Fintype.card_multiplicative, ZMod.card, ZMod.card_units_eq_totient,
-      ZMod.card_units_eq_totient, Nat.totient_prime d.prime_p, Nat.totient_prime d.prime_q]
-  have hsplit := (Finset.univ : Finset (ZMod (modulus d.p d.q))ˣ).card_filter_add_card_filter_not
-    (p := fun u => (reducePSq d.p d.q u.val) ^ (d.p - 1) = 1)
-  have hvalid : (Finset.univ.filter fun u : (ZMod (modulus d.p d.q))ˣ =>
-      ¬ (reducePSq d.p d.q u.val) ^ (d.p - 1) = 1).card = (d.p - 1) ^ 2 * (d.q - 1) := by
-    have heq : Finset.univ.filter (fun u : (ZMod (modulus d.p d.q))ˣ =>
-        ¬ (reducePSq d.p d.q u.val) ^ (d.p - 1) = 1) = validBaseUnits d.p d.q := by
-      ext u
-      simp [mem_validBaseUnits_iff_pow_sub_one_ne]
-    rw [heq, card_validBaseUnits d]
-    ring
-  rw [Finset.card_univ, hvalid, htot] at hsplit
-  have hbad : (Finset.univ.filter fun u : (ZMod (modulus d.p d.q))ˣ =>
-      (reducePSq d.p d.q u.val) ^ (d.p - 1) = 1).card = (d.p - 1) * (d.q - 1) := by
-    have hp1 : 1 ≤ d.p := d.prime_p.pos
-    zify [hp1] at hsplit ⊢
-    linarith
-  rw [hbad, htot]
-  have hp3 : 3 ≤ d.p := d.two_lt_p
-  calc 3 * ((d.p - 1) * (d.q - 1)) ≤ d.p * ((d.p - 1) * (d.q - 1)) :=
-        Nat.mul_le_mul_right _ hp3
-    _ = d.p * (d.p - 1) * (d.q - 1) := by ring
-
-private theorem uniform_psEulerTest_le_third (d : ModulusDesc) (a b : ℕ) :
-    3 * (((PMF.uniformOfFintype (ZMod (modulus d.p d.q))ˣ).bind fun x =>
+private theorem uniform_psEulerTest_le_third (d : ModulusDesc) (g : validBaseUnits d.p d.q)
+    (a b : ℕ) :
+    3 * (((PMF.uniformOfFintype (Subgroup.zpowers g.val)).bind fun x =>
       PMF.pure (psEulerTest (modulus d.p d.q)
-        (x.val : ZMod (modulus d.p d.q)).val a b)) true) ≤
+        (x.val.val : ZMod (modulus d.p d.q)).val a b)) true) ≤
       (PMF.pure (decide (1 < a ∧ 1 < b ∧ a * b = modulus d.p d.q)) true) := by
+  have : NeZero d.p := ⟨d.prime_p.ne_zero⟩
   by_cases hfac : 1 < a ∧ 1 < b ∧ a * b = modulus d.p d.q
   · rcases hfac with ⟨ha, hb, hab⟩
     simp only [ha, hb, hab, and_self, decide_true, PMF.pure_apply, ↓reduceIte]
-    have hpred : ∀ x : (ZMod (modulus d.p d.q))ˣ,
-        psEulerTest (modulus d.p d.q) (x.val : ZMod (modulus d.p d.q)).val a b =
-          decide ((reducePSq d.p d.q x.val) ^ (d.p - 1) = 1) := by
+    let ψ := (validBaseLeftHom d).comp (Subgroup.zpowers g.val).subtype
+    have hpred : ∀ x : Subgroup.zpowers g.val,
+        psEulerTest (modulus d.p d.q) (x.val.val : ZMod (modulus d.p d.q)).val a b =
+          decide (ψ x = 1) := by
       intro x
       simp only [psEulerTest, decide_eq_decide]
       refine ⟨fun ⟨_, _, _, hp⟩ => ?_, fun hp => ⟨ha, hb, hab, ?_⟩⟩
-      · rwa [extractPrimeP_eq_p d ha hb hab, powMod_p_sq_eq_one_iff] at hp
-      · rwa [extractPrimeP_eq_p d ha hb hab, powMod_p_sq_eq_one_iff]
+      · rw [extractPrimeP_eq_p d ha hb hab, powMod_unit_psq_eq_one_iff,
+          reducePSq_pow_eq_one_iff] at hp
+        exact hp
+      · rw [extractPrimeP_eq_p d ha hb hab, powMod_unit_psq_eq_one_iff,
+          reducePSq_pow_eq_one_iff]
+        exact hp
+    have hmap : ((PMF.uniformOfFintype (Subgroup.zpowers g.val)).bind fun x =>
+        PMF.pure (decide (ψ x = 1))) true =
+        ((PMF.uniformOfFintype (Subgroup.zpowers g.val)).map ψ) 1 := by
+      rw [PMF.bind_apply, PMF.map_apply]
+      refine tsum_congr fun x => ?_
+      by_cases hx : ψ x = 1
+      · simp [hx]
+      · simp [hx, Ne.symm hx]
     simp_rw [hpred]
-    rw [PMF.bind_apply, tsum_fintype]
-    have hfilt : (Finset.univ.filter fun u : (ZMod (modulus d.p d.q))ˣ =>
-        (true = decide ((reducePSq d.p d.q u.val) ^ (d.p - 1) = 1))) =
-        (Finset.univ.filter fun u : (ZMod (modulus d.p d.q))ˣ =>
-          (reducePSq d.p d.q u.val) ^ (d.p - 1) = 1) := by
-      ext u
-      simp [eq_comm]
-    have hsum : ∑ x : (ZMod (modulus d.p d.q))ˣ,
-        PMF.uniformOfFintype (ZMod (modulus d.p d.q))ˣ x *
-          PMF.pure (decide ((reducePSq d.p d.q x.val) ^ (d.p - 1) = 1)) true =
-        ((Finset.univ.filter fun u : (ZMod (modulus d.p d.q))ˣ =>
-          (reducePSq d.p d.q u.val) ^ (d.p - 1) = 1).card : ℝ≥0∞) /
-          (Fintype.card (ZMod (modulus d.p d.q))ˣ : ℝ≥0∞) := by
-      simp only [PMF.uniformOfFintype_apply, PMF.pure_apply, mul_ite, mul_one, mul_zero,
-        ← Finset.sum_filter, hfilt, Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
-    rw [hsum]
-    have hcard_pos : (0 : ℝ≥0∞) < Fintype.card (ZMod (modulus d.p d.q))ˣ :=
-      Nat.cast_pos.mpr Fintype.card_pos
-    rw [← mul_div_assoc, ENNReal.div_le_iff hcard_pos.ne' (ENNReal.natCast_ne_top _), one_mul]
-    exact_mod_cast three_mul_card_filter_pow_sub_one_le d
-  · have hfalse : ∀ x : (ZMod (modulus d.p d.q))ˣ,
-        psEulerTest (modulus d.p d.q) (x.val : ZMod (modulus d.p d.q)).val a b = false := by
+    rw [hmap, Probability.PMF.uniformOfFintype_map_monoidHom ψ
+        (validBaseLeftHom_zpowers_surjective d g),
+      PMF.uniformOfFintype_apply, Fintype.card_multiplicative, ZMod.card]
+    have hp3 : (3 : ℝ≥0∞) ≤ d.p := by exact_mod_cast (show 3 ≤ d.p from d.two_lt_p)
+    calc (3 : ℝ≥0∞) * (d.p : ℝ≥0∞)⁻¹
+        ≤ (d.p : ℝ≥0∞) * (d.p : ℝ≥0∞)⁻¹ := mul_le_mul_of_nonneg_right hp3 zero_le
+      _ = 1 := ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr d.prime_p.ne_zero)
+          (ENNReal.natCast_ne_top _)
+  · have hfalse : ∀ x : Subgroup.zpowers g.val,
+        psEulerTest (modulus d.p d.q) (x.val.val : ZMod (modulus d.p d.q)).val a b = false := by
       intro x
       have hneg : ¬ (1 < a ∧ 1 < b ∧ a * b = modulus d.p d.q ∧
-          powMod (extractPrimeP a b ^ 2) (x.val : ZMod (modulus d.p d.q)).val
+          powMod (extractPrimeP a b ^ 2) (x.val.val : ZMod (modulus d.p d.q)).val
             (extractPrimeP a b - 1) = 1) :=
         fun hx => hfac ⟨hx.1, hx.2.1, hx.2.2.1⟩
       simp [psEulerTest, hneg]
@@ -535,64 +482,55 @@ private theorem three_mul_succProbability_pSubgroupIdealGame_factorToPS_le
     3 * Game.succProbability (pSubgroupIdealGame setup (factorToPS F) n) ≤
       Game.succProbability
         (modulusFactoringGame (fun k => (setup k).map fun d => modulus d.p d.q) F n) := by
-  have hne_top : (modulusFactoringGame (fun k => (setup k).map fun d => modulus d.p d.q) F n)
-      true ≠ ⊤ :=
-    PMF.apply_ne_top _ _
-  simp only [modulusFactoringGame, pmf_norm] at hne_top
-  simp only [Game.succProbability, pSubgroupIdealGame, factorToPS, modulusFactoringGame,
-    pmf_norm, PMF.bind_apply]
-  rw [← ENNReal.toNNReal_ofNat (n := 3), ← ENNReal.toNNReal_mul]
-  refine ENNReal.toNNReal_mono hne_top ?_
-  rw [← ENNReal.tsum_mul_left]
-  refine tsum_le_tsum fun d => ?_
-  have hsumg : (∑' g : validBaseUnits d.p d.q,
-      PMF.uniformOfFintype (validBaseUnits d.p d.q) g) = 1 :=
-    PMF.tsum_coe _
-  calc (3 : ℝ≥0∞) * (setup n d * ∑' g : validBaseUnits d.p d.q,
-        PMF.uniformOfFintype (validBaseUnits d.p d.q) g *
-        ∑' x : (ZMod (modulus d.p d.q))ˣ,
-          PMF.uniformOfFintype (ZMod (modulus d.p d.q))ˣ x *
-          ∑' ab : ℕ × ℕ, ProbComp.eval (F n (modulus d.p d.q)) ab *
-            PMF.pure (psEulerTest (modulus d.p d.q)
-              (x.val : ZMod (modulus d.p d.q)).val ab.1 ab.2) true)
-      = setup n d * ∑' g : validBaseUnits d.p d.q,
-          PMF.uniformOfFintype (validBaseUnits d.p d.q) g *
-          ∑' ab : ℕ × ℕ, ProbComp.eval (F n (modulus d.p d.q)) ab *
-            ((3 : ℝ≥0∞) * (((PMF.uniformOfFintype (ZMod (modulus d.p d.q))ˣ).bind fun x =>
+  have hswap : pSubgroupIdealGame setup (factorToPS F) n =
+      (setup n).bind fun d =>
+        (PMF.uniformOfFintype (validBaseUnits d.p d.q)).bind fun g =>
+          (ProbComp.eval (F n (modulus d.p d.q))).bind fun ab =>
+            (PMF.uniformOfFintype (Subgroup.zpowers g.val)).bind fun x =>
               PMF.pure (psEulerTest (modulus d.p d.q)
-                (x.val : ZMod (modulus d.p d.q)).val ab.1 ab.2)) true)) := by
-          rw [mul_left_comm, ← ENNReal.tsum_mul_left]
-          congr 1
-          refine tsum_congr fun g => ?_
-          rw [mul_left_comm, ← ENNReal.tsum_mul_left]
-          congr 1
-          have hswap : (∑' x : (ZMod (modulus d.p d.q))ˣ,
-                PMF.uniformOfFintype (ZMod (modulus d.p d.q))ˣ x *
-                  ∑' ab : ℕ × ℕ, ProbComp.eval (F n (modulus d.p d.q)) ab *
-                    PMF.pure (psEulerTest (modulus d.p d.q)
-                      (x.val : ZMod (modulus d.p d.q)).val ab.1 ab.2) true) =
-              ∑' ab : ℕ × ℕ, ∑' x : (ZMod (modulus d.p d.q))ˣ,
-                PMF.uniformOfFintype (ZMod (modulus d.p d.q))ˣ x *
-                  (ProbComp.eval (F n (modulus d.p d.q)) ab *
-                    PMF.pure (psEulerTest (modulus d.p d.q)
-                      (x.val : ZMod (modulus d.p d.q)).val ab.1 ab.2) true) := by
-            simp_rw [← ENNReal.tsum_mul_left]
-            exact tsum_comm
-          rw [ENNReal.tsum_mul_left, hswap, ← ENNReal.tsum_mul_left]
-          refine tsum_congr fun ab => ?_
-          simp only [PMF.bind_apply, ← ENNReal.tsum_mul_left]
-          refine tsum_congr fun x => ?_
-          ring
-    _ ≤ setup n d * ∑' g : validBaseUnits d.p d.q,
+                (x.val.val : ZMod (modulus d.p d.q)).val ab.1 ab.2) := by
+    simp only [pSubgroupIdealGame, factorToPS, pSubgroupChallengeOf, pmf_norm]
+    pmf_swap with d g ab
+    rfl
+  have hle : (3 : ℝ≥0∞) * pSubgroupIdealGame setup (factorToPS F) n true ≤
+      modulusFactoringGame (fun k => (setup k).map fun d => modulus d.p d.q) F n true := by
+    rw [hswap]
+    simp only [modulusFactoringGame, pmf_norm]
+    rw [PMF.bind_apply, PMF.bind_apply, ← ENNReal.tsum_mul_left]
+    refine tsum_le_tsum fun d => ?_
+    simp only [PMF.bind_apply]
+    have hsumg : (∑' g : validBaseUnits d.p d.q,
+        PMF.uniformOfFintype (validBaseUnits d.p d.q) g) = 1 := PMF.tsum_coe _
+    calc (3 : ℝ≥0∞) * (setup n d * ∑' g : validBaseUnits d.p d.q,
           PMF.uniformOfFintype (validBaseUnits d.p d.q) g *
           ∑' ab : ℕ × ℕ, ProbComp.eval (F n (modulus d.p d.q)) ab *
+            ∑' x : Subgroup.zpowers g.val,
+              PMF.uniformOfFintype (Subgroup.zpowers g.val) x *
+              PMF.pure (psEulerTest (modulus d.p d.q)
+                (x.val.val : ZMod (modulus d.p d.q)).val ab.1 ab.2) true)
+        = setup n d * ∑' g : validBaseUnits d.p d.q,
+            PMF.uniformOfFintype (validBaseUnits d.p d.q) g *
+            ∑' ab : ℕ × ℕ, ProbComp.eval (F n (modulus d.p d.q)) ab *
+              (3 * (((PMF.uniformOfFintype (Subgroup.zpowers g.val)).bind fun x =>
+                PMF.pure (psEulerTest (modulus d.p d.q)
+                  (x.val.val : ZMod (modulus d.p d.q)).val ab.1 ab.2)) true)) := by
+            rw [mul_left_comm, ← ENNReal.tsum_mul_left]
+            congr 1; refine tsum_congr fun g => ?_
+            rw [mul_left_comm, ← ENNReal.tsum_mul_left]
+            congr 1; refine tsum_congr fun ab => ?_
+            rw [PMF.bind_apply]
+            ring
+      _ ≤ setup n d * ∑' g : validBaseUnits d.p d.q,
+            PMF.uniformOfFintype (validBaseUnits d.p d.q) g *
+            ∑' ab : ℕ × ℕ, ProbComp.eval (F n (modulus d.p d.q)) ab *
+              PMF.pure (decide (1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = modulus d.p d.q)) true := by
+            refine mul_le_mul_of_nonneg_left (tsum_le_tsum fun g => ?_) zero_le
+            refine mul_le_mul_of_nonneg_left (tsum_le_tsum fun ab => ?_) zero_le
+            exact mul_le_mul_of_nonneg_left (uniform_psEulerTest_le_third d g ab.1 ab.2) zero_le
+      _ = setup n d * ∑' ab : ℕ × ℕ, ProbComp.eval (F n (modulus d.p d.q)) ab *
             PMF.pure (decide (1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = modulus d.p d.q)) true := by
-          refine mul_le_mul_of_nonneg_left (tsum_le_tsum fun g => ?_) zero_le
-          refine mul_le_mul_of_nonneg_left (tsum_le_tsum fun ab => ?_) zero_le
-          exact mul_le_mul_of_nonneg_left (uniform_psEulerTest_le_third d ab.1 ab.2) zero_le
-    _ = setup n d * ∑' ab : ℕ × ℕ, ProbComp.eval (F n (modulus d.p d.q)) ab *
-          PMF.pure (decide (1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = modulus d.p d.q)) true := by
-          rw [ENNReal.tsum_mul_right, hsumg, one_mul]
+            rw [ENNReal.tsum_mul_right, hsumg, one_mul]
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 private theorem succProbability_modulusFactoringGame_le_mul_advantage_pSubgroup
     (setup : ℕ → PMF ModulusDesc) (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) (n : ℕ) :
@@ -619,14 +557,12 @@ private theorem succProbability_modulusFactoringGame_le_mul_advantage_pSubgroup
     _ ≤ (3 / 2 : ℝ≥0) * (pR - pI) := by
         gcongr
         rw [← NNReal.coe_le_coe, NNReal.coe_sub hle_pi]
-        have h3r : (3 : ℝ) * (pI : ℝ) ≤ (pR : ℝ) := by exact_mod_cast h3
-        push_cast
-        linarith
+        cast_linarith [h3]
     _ ≤ (3 / 2 : ℝ≥0) * Game.advantage (pSubgroupRealGame setup (factorToPS F) n)
           (pSubgroupIdealGame setup (factorToPS F) n) := by
         gcongr
 
-/-- Step toward factoring hardness from the `p`-subgroup indistinguishability assumption:
+/-- Step toward factoring hardness from the novel `p`-subgroup indistinguishability assumption:
 if `PSubgroupHard setup` holds, then factoring the induced modulus distribution `N = p ^ 2 * q`
 is hard for all uniform strict-PPT factoring algorithms. -/
 theorem PSubgroupHard.modulusFactoringHard {setup : ℕ → PMF ModulusDesc}
@@ -650,105 +586,32 @@ noncomputable def ouDistinguisher (adversary : Encryption.AdversaryOf ℕ) (bit 
   else
     return false
 
-private theorem computableInPolyTime_choiceOut_msg₀ :
-    ComputableInPolyTime Encryption.ChoiceOut.msg₀ (Encryption.encChoiceOut encNat) encNat :=
-  (ComputableInPolyTime.id' (encIn := Encryption.encChoiceOut encNat)).fst'.fst'
-
-private theorem computableInPolyTime_choiceOut_msg₁ :
-    ComputableInPolyTime Encryption.ChoiceOut.msg₁ (Encryption.encChoiceOut encNat) encNat :=
-  (ComputableInPolyTime.id' (encIn := Encryption.encChoiceOut encNat)).fst'.snd'
-
-private theorem computableInPolyTime_choiceOut_state :
-    ComputableInPolyTime Encryption.ChoiceOut.state (Encryption.encChoiceOut encNat) encBits :=
-  (ComputableInPolyTime.id' (encIn := Encryption.encChoiceOut encNat)).snd'
-
-private theorem computableInPolyTime_ouChallengeCt (bit : Bool) :
-    ComputableInPolyTime
-      (fun p =>
-        let (nc, choice) := p
-        let (_, c) := nc
-        let m := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
-        encNat ((powMod c.nMod c.baseG m * c.elemX) % c.nMod))
-      (encProd (encProd encUnary encPSubgroupChallenge) (Encryption.encChoiceOut encNat))
-      encBits := by
-  let encStep := encProd (encProd encUnary encPSubgroupChallenge) (Encryption.encChoiceOut encNat)
-  let h := ComputableInPolyTime.id' (encIn := encStep)
-  have hc := h.fst'.snd'
-  have hm : ComputableInPolyTime
-      (fun p : (ℕ × PSubgroupChallenge) × Encryption.ChoiceOut ℕ =>
-        if bit then Encryption.ChoiceOut.msg₁ p.2 else Encryption.ChoiceOut.msg₀ p.2)
-      encStep encNat := by
-    cases bit
-    · exact computableInPolyTime_choiceOut_msg₀.comp h.snd'
-    · exact computableInPolyTime_choiceOut_msg₁.comp h.snd'
-  have hN := computableInPolyTime_nMod.comp hc
-  have hg := computableInPolyTime_baseG.comp hc
-  have hx := computableInPolyTime_elemX.comp hc
-  have hpow := computableInPolyTime_powMod hN hg hm
-  have hmod := ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' hpow hx) hN
-  exact hmod.encoding_comp
-
 private theorem isPPTOn_ouDistinguisher {adversary : Encryption.AdversaryOf ℕ}
     (hadv : adversary.IsPPT encNat) (bit : Bool) :
     IsPPTOn (encProd encUnary encPSubgroupChallenge) encBool
       (fun p => ouDistinguisher adversary bit p.1 p.2) := by
-  let encChallengeIn := encProd encUnary encPSubgroupChallenge
-  let encStep := encProd encChallengeIn (Encryption.encChoiceOut encNat)
-  have hPairIn := ComputableInPolyTime.id' (encIn := encChallengeIn)
-  have hChooseIn : ComputableInPolyTime
-      (fun p : ℕ × PSubgroupChallenge => (p.1, p.2.toPublicKey))
-      encChallengeIn (encProd encUnary encBits) :=
-    hPairIn.fst'.prod (computableInPolyTime_toPublicKey.comp hPairIn.snd')
-  have hChoose : IsPPTOn encChallengeIn (Encryption.encChoiceOut encNat)
-      (fun p => adversary.choose p.1 p.2.toPublicKey) :=
-    hadv.choose.on.preprocess hChooseIn
-  let h := ComputableInPolyTime.id' (encIn := encStep)
-  have hCondIn : ComputableInPolyTime
-      (fun p : (ℕ × PSubgroupChallenge) × Encryption.ChoiceOut ℕ =>
-        (p.1.1, p.1.2.toPublicKey,
-          (Encryption.ChoiceOut.msg₀ p.2, Encryption.ChoiceOut.msg₁ p.2)))
-      encStep (encProd encUnary (encProd encBits (encProd encNat encNat))) :=
-    h.fst'.fst'.prod ((computableInPolyTime_toPublicKey.comp h.fst'.snd').prod
-      ((computableInPolyTime_choiceOut_msg₀.comp h.snd').prod
-        (computableInPolyTime_choiceOut_msg₁.comp h.snd')))
-  have hCond := computableInPolyTime_validMessages.comp hCondIn
-  have hGuessIn : ComputableInPolyTime
-      (fun p : (ℕ × PSubgroupChallenge) × Encryption.ChoiceOut ℕ =>
-        let m := if bit then Encryption.ChoiceOut.msg₁ p.2 else Encryption.ChoiceOut.msg₀ p.2
-        (p.1.1, (Encryption.ChoiceOut.state p.2,
-          encNat ((powMod p.1.2.nMod p.1.2.baseG m * p.1.2.elemX) % p.1.2.nMod))))
-      encStep Encryption.encGuessInput :=
-    h.fst'.fst'.prod
-      ((computableInPolyTime_choiceOut_state.comp h.snd').prod
-        (computableInPolyTime_ouChallengeCt bit))
-  have hYes : IsPPTOn encStep encBool
-      (fun p : (ℕ × PSubgroupChallenge) × Encryption.ChoiceOut ℕ =>
-        let m := if bit then Encryption.ChoiceOut.msg₁ p.2 else Encryption.ChoiceOut.msg₀ p.2
-        adversary.guess p.1.1 (Encryption.ChoiceOut.state p.2)
-          (encNat ((powMod p.1.2.nMod p.1.2.baseG m * p.1.2.elemX) % p.1.2.nMod))) :=
-    hadv.guess.preprocess hGuessIn
-  exact hChoose.bind_with (IsPPTOn.cond hCond hYes (ComputableInPolyTime.const false).isPPTOn)
+  have _ : ComputableInPolyTime (fun (n, pk, m₀, m₁) => validMessages n pk m₀ m₁)
+      (encProd encUnary (encProd encBits (encProd encNat encNat))) encBool :=
+    computableInPolyTime_validMessages
+  dsimp only [ouDistinguisher, PSubgroupChallenge.toPublicKey, publicKeyOf]
+  cases bit <;> realize_ppt
 
-private theorem closeTo_pow_publicHUnit_zpowers (d : ModulusDesc) (g : validBaseUnits d.p d.q) :
-    dist ((PMF.uniformOfFintype (ZMod (modulus d.p d.q))).map
-      fun r : ZMod (modulus d.p d.q) => publicHUnit d.p d.q g.val ^ r.val)
-      ((PMF.uniformOfFintype (Subgroup.zpowers (publicHUnit d.p d.q g.val))).map Subtype.val) ≤
-      1 / (d.p : ℝ≥0) := by
-  let N := modulus d.p d.q
-  let u := publicHUnit d.p d.q g.val
+/-- Raising an element `u` of a finite group to a uniform exponent in `ZMod N` is within total
+variation distance `orderOf u / N` of uniform over `Subgroup.zpowers u`. -/
+private theorem dist_map_pow_uniformOfFintype_zpowers_le_div {G : Type*} [Group G] [Fintype G]
+    (u : G) (N : ℕ) [NeZero N] :
+    dist ((PMF.uniformOfFintype (ZMod N)).map fun r : ZMod N => u ^ r.val)
+      ((PMF.uniformOfFintype (Subgroup.zpowers u)).map Subtype.val) ≤
+      (orderOf u : ℝ) / (N : ℝ) := by
+  classical
   let k := orderOf u
-  have hN_pos : 0 < N := modulus_pos d
-  have : NeZero N := ⟨hN_pos.ne'⟩
   have hk_pos : 0 < k := orderOf_pos u
   have : NeZero k := ⟨hk_pos.ne'⟩
-  have : Fact d.p.Prime := ⟨d.prime_p⟩
-  have : Fact d.q.Prime := ⟨d.prime_q⟩
   let f : ZMod k → Subgroup.zpowers u := fun a =>
     ⟨u ^ a.val, Subgroup.mem_zpowers_iff.mpr ⟨a.val, zpow_natCast u a.val⟩⟩
-  have hf_inj : Function.Injective f := by
-    intro a b hab
-    have hval : u ^ a.val = u ^ b.val := congrArg Subtype.val hab
-    exact ZMod.val_injective k (pow_injOn_Iio_orderOf (ZMod.val_lt a) (ZMod.val_lt b) hval)
+  have hf_inj : Function.Injective f := fun a b hab =>
+    ZMod.val_injective k (pow_injOn_Iio_orderOf (ZMod.val_lt a) (ZMod.val_lt b)
+      (congrArg Subtype.val hab))
   have hf_card : Fintype.card (ZMod k) = Fintype.card (Subgroup.zpowers u) := by
     rw [ZMod.card, Fintype.card_zpowers]
   let e : ZMod k ≃ Subgroup.zpowers u :=
@@ -765,38 +628,44 @@ private theorem closeTo_pow_publicHUnit_zpowers (d : ModulusDesc) (g : validBase
       (Probability.PMF.uniformOfFintype_fin_bind N (fun m => PMF.pure (m : ZMod k))).symm
   have hunif : (PMF.uniformOfFintype (Subgroup.zpowers u)).map Subtype.val =
       (PMF.uniformOfFintype (ZMod k)).map (Subtype.val ∘ e) := by
-    rw [← PMF.map_comp, map_equiv_uniform e]
-  have hk_dvd : k ∣ (d.p - 1) * (d.q - 1) := orderOf_publicHUnit_dvd d.ne_pq g.val
+    rw [← PMF.map_comp]
+    relabel_uniform e.symm
+    simp
+  rw [hfactor, ← PMF.map_comp, hunif, hfin]
+  exact (Probability.PMF.dist_map_le _ _ _).trans
+    (Probability.PMF.dist_map_natCast_uniformOfFintype_le_div N k)
+
+private theorem closeTo_pow_publicHUnit_zpowers (d : ModulusDesc) (g : validBaseUnits d.p d.q) :
+    dist ((PMF.uniformOfFintype (ZMod (modulus d.p d.q))).map
+      fun r : ZMod (modulus d.p d.q) => publicHUnit d.p d.q g.val ^ r.val)
+      ((PMF.uniformOfFintype (Subgroup.zpowers (publicHUnit d.p d.q g.val))).map Subtype.val) ≤
+      1 / (d.p : ℝ≥0) := by
+  let N := modulus d.p d.q
+  let u := publicHUnit d.p d.q g.val
+  have hN_pos : 0 < N := modulus_pos d.prime_p.pos d.prime_q.pos
+  have : NeZero N := ⟨hN_pos.ne'⟩
+  have : Fact d.p.Prime := ⟨d.prime_p⟩
+  have : Fact d.q.Prime := ⟨d.prime_q⟩
+  have hk_dvd : orderOf u ∣ (d.p - 1) * (d.q - 1) := orderOf_publicHUnit_dvd d.ne_pq g.val
   have hphi_pos : 0 < (d.p - 1) * (d.q - 1) :=
     mul_pos (Nat.sub_pos_of_lt d.prime_p.one_lt) (Nat.sub_pos_of_lt d.prime_q.one_lt)
-  have hk_le : k ≤ d.p * d.q := (Nat.le_of_dvd hphi_pos hk_dvd).trans
+  have hk_le : orderOf u ≤ d.p * d.q := (Nat.le_of_dvd hphi_pos hk_dvd).trans
     (Nat.mul_le_mul (Nat.sub_le _ _) (Nat.sub_le _ _))
-  have hk_le_nn : (k : ℝ≥0) / (N : ℝ≥0) ≤ 1 / (d.p : ℝ≥0) := by
+  have hk_le_nn : (orderOf u : ℝ≥0) / (N : ℝ≥0) ≤ 1 / (d.p : ℝ≥0) := by
     have hp_pos : (0 : ℝ≥0) < d.p := Nat.cast_pos.mpr d.prime_p.pos
     have hN_posR : (0 : ℝ≥0) < N := Nat.cast_pos.mpr hN_pos
     rw [div_le_div_iff₀ hN_posR hp_pos, one_mul]
-    have hk_leR : (k : ℝ≥0) ≤ d.p * d.q := by exact_mod_cast hk_le
-    calc (k : ℝ≥0) * d.p ≤ (d.p * d.q) * d.p := mul_le_mul_of_nonneg_right hk_leR (by positivity)
+    have hk_leR : (orderOf u : ℝ≥0) ≤ d.p * d.q := by exact_mod_cast hk_le
+    calc (orderOf u : ℝ≥0) * d.p ≤ (d.p * d.q) * d.p :=
+          mul_le_mul_of_nonneg_right hk_leR (by positivity)
       _ = N := by unfold N modulus; push_cast; ring
-  have hdist_div : dist ((PMF.uniformOfFintype (Fin N)).map (fun i : Fin N => (i.val : ZMod k)))
-      (PMF.uniformOfFintype (ZMod k)) ≤ ((k : ℝ≥0) / (N : ℝ≥0) : ℝ) := by
-    simpa only [NNReal.coe_div, NNReal.coe_natCast] using
-      Probability.PMF.dist_map_natCast_uniformOfFintype_le_div N k
-  rw [hfactor, ← PMF.map_comp, hunif, hfin]
-  calc dist (((PMF.uniformOfFintype (Fin N)).map (fun i : Fin N => (i.val : ZMod k))).map
-        (Subtype.val ∘ e)) ((PMF.uniformOfFintype (ZMod k)).map (Subtype.val ∘ e))
-      ≤ dist ((PMF.uniformOfFintype (Fin N)).map (fun i : Fin N => (i.val : ZMod k)))
-          (PMF.uniformOfFintype (ZMod k)) := Probability.PMF.dist_map_le _ _ _
-    _ ≤ ((k : ℝ≥0) / (N : ℝ≥0) : ℝ) := hdist_div
-    _ ≤ ((1 / (d.p : ℝ≥0) : ℝ≥0) : ℝ) := NNReal.coe_le_coe.mpr hk_le_nn
+  exact (dist_map_pow_uniformOfFintype_zpowers_le_div u N).trans
+    (by exact_mod_cast hk_le_nn)
 
 private theorem inv_prime_le_two_div_two_pow {p n : ℕ} (hp : 0 < p) (hsize : n ≤ p.size) :
     1 / (p : ℝ≥0) ≤ 2 / (2 : ℝ≥0) ^ n := by
-  have hpow_size : 2 ^ (p.size - 1) ≤ p := by
-    by_contra hlt
-    have hle := Nat.size_le.mpr (not_le.mp hlt)
-    have hpos := Nat.size_pos.mpr hp
-    omega
+  have hpow_size : 2 ^ (p.size - 1) ≤ p :=
+    Nat.lt_size.mp (Nat.sub_lt (Nat.size_pos.mpr hp) Nat.one_pos)
   have hpow_le : 2 ^ (n - 1) ≤ p :=
     (Nat.pow_le_pow_right (by omega : 1 ≤ 2) (Nat.sub_le_sub_right hsize 1)).trans hpow_size
   have hp_pos : (0 : ℝ≥0) < p := Nat.cast_pos.mpr hp
@@ -811,15 +680,14 @@ private theorem inv_prime_le_two_div_two_pow {p n : ℕ} (hp : 0 < p) (hsize : n
     have hpow_le' : 2 ^ m ≤ p := by simpa only [Nat.add_sub_cancel] using hpow_le
     rw [← NNReal.coe_le_coe]
     push_cast
-    have hpowR : (2 : ℝ) ^ m ≤ (p : ℝ) := by exact_mod_cast hpow_le'
     rw [pow_succ']
-    nlinarith
+    cast_nlinarith [hpow_le']
 
 private lemma powMod_unit_val (d : ModulusDesc) (u : (ZMod (modulus d.p d.q))ˣ) (r : ℕ) :
     powMod (modulus d.p d.q) (u.val : ZMod (modulus d.p d.q)).val r =
       ((u ^ r).val : ZMod (modulus d.p d.q)).val := by
   let N := modulus d.p d.q
-  have hN_pos : 0 < N := modulus_pos d
+  have hN_pos : 0 < N := modulus_pos d.prime_p.pos d.prime_q.pos
   have : NeZero N := ⟨hN_pos.ne'⟩
   have : Fact (1 < N) := ⟨modulus_one_lt d⟩
   rw [powMod_of_ne_zero hN_pos.ne', ← ZMod.val_natCast_of_lt (Nat.mod_lt _ hN_pos),
@@ -830,7 +698,7 @@ private lemma mul_powMod_unit_val (d : ModulusDesc) (u x : (ZMod (modulus d.p d.
       (x.val : ZMod (modulus d.p d.q)).val) % modulus d.p d.q =
       ((u ^ m * x).val : ZMod (modulus d.p d.q)).val := by
   let N := modulus d.p d.q
-  have hN_pos : 0 < N := modulus_pos d
+  have hN_pos : 0 < N := modulus_pos d.prime_p.pos d.prime_q.pos
   have : NeZero N := ⟨hN_pos.ne'⟩
   have : Fact (1 < N) := ⟨modulus_one_lt d⟩
   rw [powMod_of_ne_zero hN_pos.ne']
@@ -840,10 +708,10 @@ private lemma mul_powMod_unit_val (d : ModulusDesc) (u x : (ZMod (modulus d.p d.
     Nat.cast_pow, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val, Units.val_mul,
     Units.val_pow_eq_pow_val]
 
-private theorem closeTo_encryptMsg_uniformZMod (d : ModulusDesc) (g : validBaseUnits d.p d.q)
+private theorem closeTo_encrypt_uniformZMod (d : ModulusDesc) (g : validBaseUnits d.p d.q)
     (n m : ℕ) :
     CloseTo
-      (ProbComp.eval (encryptMsg n
+      (ProbComp.eval (encrypt n
         (publicKeyOf (modulus d.p d.q) (g.val.val : ZMod (modulus d.p d.q)).val
           ((publicHUnit d.p d.q g.val).val : ZMod (modulus d.p d.q)).val) m))
       ((PMF.uniformOfFintype (ZMod (modulus d.p d.q))).map fun r =>
@@ -855,12 +723,14 @@ private theorem closeTo_encryptMsg_uniformZMod (d : ModulusDesc) (g : validBaseU
   let gVal := (g.val.val : ZMod N).val
   let hVal := ((publicHUnit d.p d.q g.val).val : ZMod N).val
   let f : ℕ → List Bool := fun r => encNat ((powMod N gVal m * powMod N hVal r) % N)
-  have hN_pos : 0 < N := modulus_pos d
+  have hN_pos : 0 < N := modulus_pos d.prime_p.pos d.prime_q.pos
   have : NeZero N := ⟨hN_pos.ne'⟩
   have hsamp := (closeTo_uniform_sampleModNat (n + (encNat N).length) N).symm
   have hlt_nn : (N : ℝ≥0) / (2 : ℝ≥0) ^ (n + (encNat N).length) ≤ 1 / (2 : ℝ≥0) ^ n := by
     have hN_lt : (N : ℝ) < (2 : ℝ) ^ (encNat N).length := by
-      exact_mod_cast (width_bounds hN_pos).1
+      have hlt : N < 2 ^ (encNat N).length := by
+        simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.lt_size_self N
+      exact_mod_cast hlt
     rw [← NNReal.coe_le_coe]
     push_cast
     rw [pow_add, div_le_div_iff₀ (mul_pos (pow_pos (by norm_num) n) (pow_pos (by norm_num) _))
@@ -870,22 +740,26 @@ private theorem closeTo_encryptMsg_uniformZMod (d : ModulusDesc) (g : validBaseU
     simpa [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_pow, ENNReal.coe_ofNat] using
       ENNReal.coe_le_coe.mpr hlt_nn
   have hmap := (hsamp.mono hlt).map (f ∘ ZMod.val)
+  have heval : ProbComp.eval (encrypt n (publicKeyOf N gVal hVal) m) =
+      (ProbComp.eval (ProbComp.sampleModNat (n + (encNat N).length) N)).map f := by
+    simp only [encrypt, publicKeyOf, undelimit_encProd, dropDelimited_encProd, ofBits_encNat,
+      ProbComp.eval_bind, ProbComp.eval_pure]
+    exact PMF.bind_pure_comp _ _
   have hcongr : ((ProbComp.eval (ProbComp.sampleModNat (n + (encNat N).length) N)).map
       (Nat.cast : ℕ → ZMod N)).map (f ∘ ZMod.val) =
-      ProbComp.eval (encryptMsg n (publicKeyOf N gVal hVal) m) := by
-    rw [eval_encryptMsg, PMF.map_comp, pkModulus_publicKeyOf, pkBaseG_publicKeyOf,
-      pkBaseH_publicKeyOf]
+      ProbComp.eval (encrypt n (publicKeyOf N gVal hVal) m) := by
+    rw [heval, PMF.map_comp]
     refine Probability.PMF.map_congr_on_support _ _ _ fun r hr => ?_
     rw [ProbComp.eval_sampleModNat, PMF.mem_support_map_iff] at hr
     obtain ⟨i, _, rfl⟩ := hr
-    simp [Function.comp_def, ZMod.val_natCast, f, encryptNat]
+    simp [Function.comp_def, ZMod.val_natCast, f]
   rw [hcongr] at hmap
   exact hmap
 
-private theorem closeTo_encryptMsg_subgroup (d : ModulusDesc) (g : validBaseUnits d.p d.q)
+private theorem closeTo_encrypt_subgroup (d : ModulusDesc) (g : validBaseUnits d.p d.q)
     {n : ℕ} (hsize : n ≤ d.p.size) (m : ℕ) :
     CloseTo
-      (ProbComp.eval (encryptMsg n
+      (ProbComp.eval (encrypt n
         (publicKeyOf (modulus d.p d.q) (g.val.val : ZMod (modulus d.p d.q)).val
           ((publicHUnit d.p d.q g.val).val : ZMod (modulus d.p d.q)).val) m))
       ((PMF.uniformOfFintype (Subgroup.zpowers (publicHUnit d.p d.q g.val))).map fun x =>
@@ -895,7 +769,7 @@ private theorem closeTo_encryptMsg_subgroup (d : ModulusDesc) (g : validBaseUnit
       (3 / (2 : ℝ≥0∞) ^ n) := by
   let N := modulus d.p d.q
   let gVal := (g.val.val : ZMod N).val
-  have h1 := closeTo_encryptMsg_uniformZMod d g n m
+  have h1 := closeTo_encrypt_uniformZMod d g n m
   have hfactor2 :
       (fun r : ZMod N => encNat ((powMod N gVal m *
           powMod N ((publicHUnit d.p d.q g.val).val : ZMod N).val r.val) % N)) =
@@ -933,18 +807,18 @@ private theorem closeTo_encryptMsg_subgroup (d : ModulusDesc) (g : validBaseUnit
 
 private theorem pSubgroupIdealGame_ouDistinguisher_inner (d : ModulusDesc)
     (g : validBaseUnits d.p d.q) (adversary : Encryption.AdversaryOf ℕ) (n : ℕ) (b : Bool) :
-    ((PMF.uniformOfFintype (ZMod (modulus d.p d.q))ˣ).bind fun x =>
-      (ProbComp.eval (adversary.choose n (pSubgroupChallengeOf d g x).toPublicKey)).bind
+    ((PMF.uniformOfFintype (Subgroup.zpowers g.val)).bind fun x =>
+      (ProbComp.eval (adversary.choose n (pSubgroupChallengeOf d g x.val).toPublicKey)).bind
         fun choice =>
-          ProbComp.eval (if validMessages n (pSubgroupChallengeOf d g x).toPublicKey
+          ProbComp.eval (if validMessages n (pSubgroupChallengeOf d g x.val).toPublicKey
               (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice) then
             let m := if b then Encryption.ChoiceOut.msg₁ choice
               else Encryption.ChoiceOut.msg₀ choice
             adversary.guess n (Encryption.ChoiceOut.state choice)
-              (encNat ((powMod (pSubgroupChallengeOf d g x).nMod
-                (pSubgroupChallengeOf d g x).baseG m *
-                (pSubgroupChallengeOf d g x).elemX) %
-                (pSubgroupChallengeOf d g x).nMod))
+              (encNat ((powMod (pSubgroupChallengeOf d g x.val).nMod
+                (pSubgroupChallengeOf d g x.val).baseG m *
+                (pSubgroupChallengeOf d g x.val).elemX) %
+                (pSubgroupChallengeOf d g x.val).nMod))
           else
             return false)) =
     (ProbComp.eval (adversary.choose n
@@ -954,44 +828,30 @@ private theorem pSubgroupIdealGame_ouDistinguisher_inner (d : ModulusDesc)
           (publicKeyOf (modulus d.p d.q) (g.val.val : ZMod (modulus d.p d.q)).val
             ((publicHUnit d.p d.q g.val).val : ZMod (modulus d.p d.q)).val)
           (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice) then
-        ((PMF.uniformOfFintype (ZMod (modulus d.p d.q))ˣ).map fun y : (ZMod (modulus d.p d.q))ˣ =>
-          encNat (y.val : ZMod (modulus d.p d.q)).val).bind fun ct =>
+        ((PMF.uniformOfFintype (Subgroup.zpowers g.val)).map
+          fun y : Subgroup.zpowers g.val =>
+            encNat (y.val.val : ZMod (modulus d.p d.q)).val).bind fun ct =>
           ProbComp.eval (adversary.guess n (Encryption.ChoiceOut.state choice) ct)
       else
         PMF.pure false := by
-  have hpk : ∀ x : (ZMod (modulus d.p d.q))ˣ,
-      (pSubgroupChallengeOf d g x).toPublicKey =
+  have hpk : ∀ x : Subgroup.zpowers g.val,
+      (pSubgroupChallengeOf d g x.val).toPublicKey =
         publicKeyOf (modulus d.p d.q) (g.val.val : ZMod (modulus d.p d.q)).val
           ((publicHUnit d.p d.q g.val).val : ZMod (modulus d.p d.q)).val := fun _ => rfl
   simp_rw [hpk]
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun choice => ?_)
+  pmf_swap with choice
   by_cases hvalid : validMessages n
       (publicKeyOf (modulus d.p d.q) (g.val.val : ZMod (modulus d.p d.q)).val
         ((publicHUnit d.p d.q g.val).val : ZMod (modulus d.p d.q)).val)
       (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice) = true
   · let m := if b then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
-    have hrelabel :
-        (PMF.uniformOfFintype (ZMod (modulus d.p d.q))ˣ).map (fun x => g.val ^ m * x) =
-          PMF.uniformOfFintype (ZMod (modulus d.p d.q))ˣ :=
-      map_equiv_uniform (Equiv.mulLeft (g.val ^ m))
+    let gMem : Subgroup.zpowers g.val := ⟨g.val, Subgroup.mem_zpowers g.val⟩
     simp only [hvalid, ↓reduceIte, pSubgroupChallengeOf]
     simp_rw [show (if b = true then Encryption.ChoiceOut.msg₁ choice
       else Encryption.ChoiceOut.msg₀ choice) = m from rfl]
     simp_rw [mul_powMod_unit_val d g.val _ m]
-    have hbind :
-        ((PMF.uniformOfFintype (ZMod (modulus d.p d.q))ˣ).bind
-          fun a : (ZMod (modulus d.p d.q))ˣ =>
-            ProbComp.eval (adversary.guess n (Encryption.ChoiceOut.state choice)
-              (encNat ((g.val ^ m * a).val : ZMod (modulus d.p d.q)).val))) =
-        ((PMF.uniformOfFintype (ZMod (modulus d.p d.q))ˣ).map
-          (fun x => g.val ^ m * x)).bind fun y : (ZMod (modulus d.p d.q))ˣ =>
-            ProbComp.eval (adversary.guess n (Encryption.ChoiceOut.state choice)
-              (encNat (y.val : ZMod (modulus d.p d.q)).val)) := by
-      rw [PMF.bind_map]
-      rfl
-    rw [hbind, hrelabel, eq_comm, PMF.bind_map]
-    rfl
+    rw [PMF.bind_map]
+    relabel_uniform (Equiv.mulLeft (gMem ^ m)) with x
   · simp only [Bool.eq_false_iff.mpr hvalid, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
       PMF.bind_const]
 
@@ -1010,22 +870,14 @@ private theorem publicKeyGameOn_publicKeyLaw_closeTo_pSubgroupReal
     (adversary : Encryption.AdversaryOf ℕ) (bit : Bool) :
     CloseTo
       (Encryption.publicKeyGameOn validMessages (publicKeyLaw (fun k => ProbComp.eval (gen k)) n)
-        encryptMsg adversary bit n)
+        encrypt adversary bit n)
       (pSubgroupRealGame (fun k => ProbComp.eval (gen k)) (ouDistinguisher adversary bit) n)
       (3 / (2 : ℝ≥0∞) ^ n) := by
-  simp only [Encryption.publicKeyGameOn, publicKeyLaw_eq, pSubgroupRealGame, ouDistinguisher,
-    pmf_norm]
-  refine CloseTo.bind_right _ fun d hd => ?_
-  refine CloseTo.bind_right _ fun g _ => ?_
+  simp only [Encryption.publicKeyGameOn, publicKeyLaw, pSubgroupRealGame, ouDistinguisher, pmf_norm]
+  peel_binds d g
   have hH_eq : powMod (modulus d.p d.q) (g.val.val : ZMod (modulus d.p d.q)).val (modulus d.p d.q) =
-      ((publicHUnit d.p d.q g.val).val : ZMod (modulus d.p d.q)).val := by
-    rw [powMod_of_ne_zero (modulus_pos d).ne']
-    have hlt_mod : (g.val.val : ZMod (modulus d.p d.q)).val ^ modulus d.p d.q % modulus d.p d.q <
-        modulus d.p d.q :=
-      Nat.mod_lt _ (modulus_pos d)
-    have : Fact (1 < modulus d.p d.q) := ⟨modulus_one_lt d⟩
-    rw [← ZMod.val_natCast_of_lt hlt_mod, ZMod.natCast_mod, Nat.cast_pow, ZMod.natCast_zmod_val]
-    rfl
+      ((publicHUnit d.p d.q g.val).val : ZMod (modulus d.p d.q)).val :=
+    powMod_unit_val d g.val (modulus d.p d.q)
   have hpk : ∀ x : Subgroup.zpowers (publicHUnit d.p d.q g.val),
       (pSubgroupChallengeOf d g x.val).toPublicKey =
         publicKeyOf (modulus d.p d.q) (g.val.val : ZMod (modulus d.p d.q)).val
@@ -1043,7 +895,7 @@ private theorem publicKeyGameOn_publicKeyLaw_closeTo_pSubgroupReal
   · simp only [hvalid, ↓reduceIte]
     let m := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
     simpa only [← hH_eq, pSubgroupChallengeOf, PMF.bind_map, Function.comp_def] using
-      (closeTo_encryptMsg_subgroup d g (hsize d hd) m).bind_left
+      (closeTo_encrypt_subgroup d g (hsize d d_mem) m).bind_left
         (fun ct => ProbComp.eval (adversary.guess n (Encryption.ChoiceOut.state choice) ct))
   · simp only [Bool.eq_false_iff.mpr hvalid, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
       PMF.bind_const]
@@ -1054,7 +906,8 @@ distinguishing advantages on challenge bits `false` and `true`. -/
 theorem advantage_ouGameOn_le_pSubgroup {gen : ℕ → ProbComp ModulusDesc} {n : ℕ}
     (hsize : ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size)
     (adversary : Encryption.AdversaryOf ℕ) :
-    Encryption.advantage (Encryption.gameOn validMessages (keyGen gen) encryptMsg adversary) n ≤
+    Encryption.advantage
+        (Encryption.gameOn validMessages (keyGenFromModulus gen) encrypt adversary) n ≤
       Game.advantage
         (pSubgroupRealGame (fun k => ProbComp.eval (gen k)) (ouDistinguisher adversary false) n)
         (pSubgroupIdealGame (fun k => ProbComp.eval (gen k)) (ouDistinguisher adversary false) n) +
@@ -1062,19 +915,19 @@ theorem advantage_ouGameOn_le_pSubgroup {gen : ℕ → ProbComp ModulusDesc} {n 
         (pSubgroupRealGame (fun k => ProbComp.eval (gen k)) (ouDistinguisher adversary true) n)
         (pSubgroupIdealGame (fun k => ProbComp.eval (gen k)) (ouDistinguisher adversary true) n) +
       7 / (2 : ℝ≥0) ^ n := by
-  let pkReal := (ProbComp.eval (keyGen gen n)).map Prod.fst
+  let pkReal := (ProbComp.eval (keyGenFromModulus gen n)).map Prod.fst
   let pkIdeal := publicKeyLaw (fun k => ProbComp.eval (gen k)) n
   let G := fun b =>
-    Encryption.publicKeyGameOn validMessages pkReal encryptMsg adversary b n
+    Encryption.publicKeyGameOn validMessages pkReal encrypt adversary b n
   let H := fun b =>
-    Encryption.publicKeyGameOn validMessages pkIdeal encryptMsg adversary b n
+    Encryption.publicKeyGameOn validMessages pkIdeal encrypt adversary b n
   let R := fun b =>
     pSubgroupRealGame (fun k => ProbComp.eval (gen k)) (ouDistinguisher adversary b) n
   let I := fun b =>
     pSubgroupIdealGame (fun k => ProbComp.eval (gen k)) (ouDistinguisher adversary b) n
   have hpk : CloseTo pkReal pkIdeal (1 / (2 : ℝ≥0) ^ (n + 1) : ℝ≥0) := by
     simpa [pkReal, pkIdeal, ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_pow,
-      ENNReal.coe_ofNat] using closeTo_keyGen_publicKeyLaw gen n
+      ENNReal.coe_ofNat] using closeTo_keyGenFromModulus_publicKeyLaw gen n
   have hGH (b : Bool) : Game.advantage (G b) (H b) ≤ 1 / (2 : ℝ≥0) ^ (n + 1) :=
     Game.advantage_bind_le_of_closeTo hpk _
   have hHR (b : Bool) : Game.advantage (H b) (R b) ≤ 3 / (2 : ℝ≥0) ^ n := by
@@ -1083,33 +936,26 @@ theorem advantage_ouGameOn_le_pSubgroup {gen : ℕ → ProbComp ModulusDesc} {n 
         ENNReal.coe_ofNat] using
           publicKeyGameOn_publicKeyLaw_closeTo_pSubgroupReal hsize adversary b
     exact Game.closeTo_iff_advantage_le.mp hc
-  have hGI (b : Bool) :
-      Game.advantage (G b) (I b) ≤
-        1 / (2 : ℝ≥0) ^ (n + 1) + 3 / (2 : ℝ≥0) ^ n + Game.advantage (R b) (I b) :=
-    calc Game.advantage (G b) (I b)
-        ≤ Game.advantage (G b) (H b) + Game.advantage (H b) (I b) :=
-          Game.advantage_triangle _ _ _
-      _ ≤ Game.advantage (G b) (H b) + (Game.advantage (H b) (R b) + Game.advantage (R b) (I b)) :=
-          add_le_add le_rfl (Game.advantage_triangle _ _ _)
-      _ ≤ 1 / (2 : ℝ≥0) ^ (n + 1) + (3 / (2 : ℝ≥0) ^ n + Game.advantage (R b) (I b)) :=
-          add_le_add (hGH b) (add_le_add (hHR b) le_rfl)
-      _ = 1 / (2 : ℝ≥0) ^ (n + 1) + 3 / (2 : ℝ≥0) ^ n + Game.advantage (R b) (I b) := by ring
   have hI01 : I false = I true := pSubgroupIdealGame_ouDistinguisher_indep _ adversary n
+  have hbound : Game.advantage (G false) (G true) ≤
+      1 / (2 : ℝ≥0) ^ (n + 1) + 3 / (2 : ℝ≥0) ^ n + Game.advantage (R false) (I false) +
+      Game.advantage (R true) (I true) + 3 / (2 : ℝ≥0) ^ n + 1 / (2 : ℝ≥0) ^ (n + 1) := by
+    have hRI : Game.advantage (I false) (R true) = Game.advantage (R true) (I true) := by
+      rw [hI01, Game.advantage_comm]
+    game_trans [H false, R false, I false, R true, H true]
+      using [hGH false, hHR false, le_rfl, hRI.le, hHR true, hGH true]
   have hpow : 1 / (2 : ℝ≥0) ^ (n + 1) + 1 / (2 : ℝ≥0) ^ (n + 1) = 1 / (2 : ℝ≥0) ^ n := by
     rw [pow_succ']
     ring
   change Game.advantage
-    (ProbComp.eval (Encryption.gameOn validMessages (keyGen gen) encryptMsg adversary false n))
-    (ProbComp.eval (Encryption.gameOn validMessages (keyGen gen) encryptMsg adversary true n)) ≤ _
+    (ProbComp.eval (Encryption.gameOn validMessages (keyGenFromModulus gen) encrypt adversary
+      false n))
+    (ProbComp.eval (Encryption.gameOn validMessages (keyGenFromModulus gen) encrypt adversary
+      true n)) ≤ _
   rw [Encryption.eval_gameOn_eq_publicKeyGameOn, Encryption.eval_gameOn_eq_publicKeyGameOn]
   calc Game.advantage (G false) (G true)
-      ≤ Game.advantage (G false) (I false) + Game.advantage (I true) (G true) := by
-        simpa [hI01] using Game.advantage_triangle (G false) (I false) (G true)
-    _ = Game.advantage (G false) (I false) + Game.advantage (G true) (I true) := by
-        rw [Game.advantage_comm (I true) (G true)]
-    _ ≤ (1 / (2 : ℝ≥0) ^ (n + 1) + 3 / (2 : ℝ≥0) ^ n + Game.advantage (R false) (I false)) +
-        (1 / (2 : ℝ≥0) ^ (n + 1) + 3 / (2 : ℝ≥0) ^ n + Game.advantage (R true) (I true)) :=
-        add_le_add (hGI false) (hGI true)
+      ≤ 1 / (2 : ℝ≥0) ^ (n + 1) + 3 / (2 : ℝ≥0) ^ n + Game.advantage (R false) (I false) +
+          Game.advantage (R true) (I true) + 3 / (2 : ℝ≥0) ^ n + 1 / (2 : ℝ≥0) ^ (n + 1) := hbound
     _ = Game.advantage (R false) (I false) + Game.advantage (R true) (I true) +
         (1 / (2 : ℝ≥0) ^ (n + 1) + 1 / (2 : ℝ≥0) ^ (n + 1)) +
         3 / (2 : ℝ≥0) ^ n + 3 / (2 : ℝ≥0) ^ n := by ring
@@ -1118,13 +964,14 @@ theorem advantage_ouGameOn_le_pSubgroup {gen : ℕ → ProbComp ModulusDesc} {n 
         rw [hpow]
         ring
 
-/-- Step toward IND-CPA security of Okamoto–Uchiyama encryption from the `p`-subgroup
+/-- Step toward IND-CPA security of Okamoto–Uchiyama encryption from the novel `p`-subgroup
 indistinguishability assumption: if `PSubgroupHard` holds and `gen n` samples primes `p` of
-bit-length at least `n`, then Okamoto–Uchiyama encryption is IND-CPA secure on `validMessages`. -/
+bit-length at least `n`, then `(keyGenFromModulus gen, encrypt)` is IND-CPA secure on
+`validMessages`. -/
 theorem PSubgroupHard.indcpaOn {gen : ℕ → ProbComp ModulusDesc}
     (h : PSubgroupHard fun n => ProbComp.eval (gen n))
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size) :
-    Encryption.INDCPAOn validMessages encNat (keyGen gen) encryptMsg := by
+    Encryption.INDCPAOn validMessages encNat (keyGenFromModulus gen) encrypt := by
   intro adversary hadv
   have hneg0 := h (ouDistinguisher adversary false) (isPPTOn_ouDistinguisher hadv false)
   have hneg1 := h (ouDistinguisher adversary true) (isPPTOn_ouDistinguisher hadv true)

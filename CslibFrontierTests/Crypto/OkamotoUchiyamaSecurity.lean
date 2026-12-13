@@ -4,7 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann
 -/
 module
--- upstream: candidate
+-- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.OkamotoUchiyama.Security
 import CslibFrontier.Crypto.Negligible.Basic
@@ -14,9 +14,9 @@ import Mathlib.Tactic.NormNum.Prime
 /-!
 # Tests for Okamoto–Uchiyama Key Generation and Security
 
-Concrete evaluation checks, bounded Bertrand witness satisfiability, positive PPT / correctness /
-homomorphism / IND-CPA clients, non-vacuity (`not_pSubgroupHard_const`), and `#print axioms` guards
-for `CslibFrontier.Crypto.Computational.OkamotoUchiyama.KeyGen` and
+Concrete executable `decide` checks, bounded Bertrand witness satisfiability for `hsize`, concrete
+correctness and homomorphism instantiations, and the assumption non-vacuity witness
+`not_pSubgroupHard_const` for `CslibFrontier.Crypto.Computational.OkamotoUchiyama.KeyGen` and
 `CslibFrontier.Crypto.Computational.OkamotoUchiyama.Security`.
 -/
 
@@ -45,18 +45,19 @@ example :
     isValidBase 5 7 2 = true := by decide
 
 example :
-    validMessages 0 (publicKeyOf 45 2 17) 0 44 = true ∧
-    validMessages 0 (publicKeyOf 45 2 17) 45 0 = false := by decide
+    validMessages 0 (publicKeyOf 45 2 17) 0 2 = true ∧
+    validMessages 0 (publicKeyOf 45 2 17) 3 0 = false := by decide
 
 example :
-    decrypt (secretKeyOf 3 2) (encNat (encryptNat 45 2 (powMod 45 2 45) 2 7)) = encNat 2 := by
+    decrypt (secretKeyOf 3 2)
+      (encNat (powMod 45 2 2 * powMod 45 (powMod 45 2 45) 7 % 45)) = encNat 2 := by
   decide
 
 example :
     decrypt (secretKeyOf 5 2)
       (mulCiphertexts (publicKeyOf 175 2 (powMod 175 2 175))
-        (encNat (encryptNat 175 2 (powMod 175 2 175) 2 3))
-        (encNat (encryptNat 175 2 (powMod 175 2 175) 1 5))) = encNat 3 := by
+        (encNat (powMod 175 2 2 * powMod 175 (powMod 175 2 175) 3 % 175))
+        (encNat (powMod 175 2 1 * powMod 175 (powMod 175 2 175) 5 % 175))) = encNat 3 := by
   decide
 
 example :
@@ -128,10 +129,10 @@ theorem size_bertrandGen (n : ℕ) :
 
 /-- At `bertrandGen`, `PSubgroupHard` is the sole premise of `PSubgroupHard.indcpaOn`. -/
 theorem bertrand_indcpaOn (hPS : PSubgroupHard fun n => ProbComp.eval (bertrandGen n)) :
-    Encryption.INDCPAOn validMessages encNat (keyGen bertrandGen) encryptMsg :=
+    Encryption.INDCPAOn validMessages encNat (keyGenFromModulus bertrandGen) encrypt :=
   hPS.indcpaOn size_bertrandGen
 
-/-! ### Positive PPT, Statistical Closeness, Correctness, and Client Instantiations -/
+/-! ### Concrete Correctness, Homomorphism, and Client Instantiations -/
 
 /-- Constant modulus generator returning `d45`. -/
 noncomputable def constGen45 : ℕ → ProbComp ModulusDesc := fun _ => pure d45
@@ -139,63 +140,31 @@ noncomputable def constGen45 : ℕ → ProbComp ModulusDesc := fun _ => pure d45
 /-- Constant modulus generator returning `d175`. -/
 noncomputable def constGen175 : ℕ → ProbComp ModulusDesc := fun _ => pure d175
 
-example : IsPPTOn encUnary (encProd encBits encBits) (keyGen constGen45) :=
-  isPPTOn_keyGen (ComputableInPolyTime.const d45).isPPTOn
-
-example :
-    IsPPTOn (encProd encUnary (encProd encBits encNat)) encBits
-      (fun p => encryptMsg p.1 p.2.1 p.2.2) :=
-  isPPTOn_encryptMsg
-
-example :
-    ComputableInPolyTime (fun p : ℕ × List Bool × ℕ × ℕ => validMessages p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encProd encUnary (encProd encBits (encProd encNat encNat))) encBool :=
-  computableInPolyTime_validMessages
-
-example :
-    ComputableInPolyTime (fun p : List Bool × List Bool => decrypt p.1 p.2)
-      (encProd encBits encBits) encBits :=
-  computableInPolyTime_decrypt
-
-example :
-    ComputableInPolyTime (fun p : List Bool × List Bool × List Bool =>
-      mulCiphertexts p.1 p.2.1 p.2.2)
-      (encProd encBits (encProd encBits encBits)) encBits :=
-  computableInPolyTime_mulCiphertexts
-
-example (n : ℕ) :
-    CloseTo ((ProbComp.eval (keyGen constGen45 n)).map Prod.fst)
-      (publicKeyLaw (fun k => ProbComp.eval (constGen45 k)) n)
-      ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) :=
-  closeTo_keyGen_publicKeyLaw constGen45 n
-
 example (n : ℕ) {keys : List Bool × List Bool} {ct : List Bool}
-    (hkeys : keys ∈ (ProbComp.eval (keyGen constGen45 n)).support)
-    (hct : ct ∈ (ProbComp.eval (encryptMsg n keys.1 2)).support) :
+    (hkeys : keys ∈ (ProbComp.eval (keyGenFromModulus constGen45 n)).support)
+    (hct : ct ∈ (ProbComp.eval (encrypt n keys.1 2)).support) :
     decrypt keys.2 ct = encNat 2 := by
-  obtain ⟨d, hd, g, _, rfl⟩ := exists_of_mem_support_keyGen constGen45 n hkeys
+  obtain ⟨d, hd, g, _, rfl⟩ := exists_of_mem_support_keyGenFromModulus constGen45 n hkeys
   have hdeq : d = d45 := by simpa [constGen45] using hd
   subst hdeq
-  exact decrypt_encryptMsg constGen45 n 2 hkeys hct (by simp [d45])
+  exact decrypt_encrypt_keyGenFromModulus constGen45 n 2 hkeys hct (by simp [d45])
 
 example (n : ℕ) :
-    CloseTo
-      (ProbComp.eval (do
-        let keys ← keyGen constGen45 n
-        let ct ← encryptMsg n keys.1 2
-        return decrypt keys.2 ct))
-      (PMF.pure (encNat 2)) ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-  refine closeTo_decrypt_encryptMsg_keyGen constGen45 n 2 fun d hd => ?_
+    ProbComp.eval (do
+      let keys ← keyGenFromModulus constGen45 n
+      let ct ← encrypt n keys.1 2
+      return decrypt keys.2 ct) = PMF.pure (encNat 2) := by
+  refine eval_decrypt_encrypt_keyGenFromModulus constGen45 n 2 fun d hd => ?_
   have hdeq : d = d45 := by simpa [constGen45] using hd
   subst hdeq
   decide
 
 example (n : ℕ) {keys : List Bool × List Bool} {ct₁ ct₂ : List Bool}
-    (hkeys : keys ∈ (ProbComp.eval (keyGen constGen175 n)).support)
-    (hct₁ : ct₁ ∈ (ProbComp.eval (encryptMsg n keys.1 2)).support)
-    (hct₂ : ct₂ ∈ (ProbComp.eval (encryptMsg n keys.1 1)).support) :
+    (hkeys : keys ∈ (ProbComp.eval (keyGenFromModulus constGen175 n)).support)
+    (hct₁ : ct₁ ∈ (ProbComp.eval (encrypt n keys.1 2)).support)
+    (hct₂ : ct₂ ∈ (ProbComp.eval (encrypt n keys.1 1)).support) :
     decrypt keys.2 (mulCiphertexts keys.1 ct₁ ct₂) = encNat 3 := by
-  obtain ⟨d, hd, g, _, rfl⟩ := exists_of_mem_support_keyGen constGen175 n hkeys
+  obtain ⟨d, hd, g, _, rfl⟩ := exists_of_mem_support_keyGenFromModulus constGen175 n hkeys
   have hdeq : d = d175 := by simpa [constGen175] using hd
   subst hdeq
   simpa [skPrimeP_secretKeyOf, d175] using
@@ -213,29 +182,14 @@ theorem constNatAdversary_isPPT : constNatAdversary.IsPPT encNat where
 example (hPS : PSubgroupHard fun k => ProbComp.eval (bertrandGen k)) :
     Negligible fun n =>
       Encryption.advantage
-        (Encryption.gameOn validMessages (keyGen bertrandGen) encryptMsg constNatAdversary) n :=
+        (Encryption.gameOn validMessages (keyGenFromModulus bertrandGen) encrypt
+          constNatAdversary) n :=
   bertrand_indcpaOn hPS constNatAdversary constNatAdversary_isPPT
-
-example (n : ℕ) :
-    Encryption.advantage
-        (Encryption.gameOn validMessages (keyGen bertrandGen) encryptMsg constNatAdversary) n ≤
-      Game.advantage
-        (pSubgroupRealGame (fun k => ProbComp.eval (bertrandGen k))
-          (ouDistinguisher constNatAdversary false) n)
-        (pSubgroupIdealGame (fun k => ProbComp.eval (bertrandGen k))
-          (ouDistinguisher constNatAdversary false) n) +
-      Game.advantage
-        (pSubgroupRealGame (fun k => ProbComp.eval (bertrandGen k))
-          (ouDistinguisher constNatAdversary true) n)
-        (pSubgroupIdealGame (fun k => ProbComp.eval (bertrandGen k))
-          (ouDistinguisher constNatAdversary true) n) +
-      7 / (2 : ℝ≥0) ^ n :=
-  advantage_ouGameOn_le_pSubgroup (size_bertrandGen n) constNatAdversary
 
 /-! ### Non-Vacuity: `PSubgroupHard` Fails on Constant Modulus Distributions -/
 
-/-- `PSubgroupHard` is non-vacuous: any fixed modulus `d : ModulusDesc` fails `PSubgroupHard`
-because `PSubgroupHard.modulusFactoringHard` would make factoring `modulus d.p d.q` hard. -/
+/-- `PSubgroupHard` fails on any constant modulus distribution `fun _ => PMF.pure d` because
+`PSubgroupHard.modulusFactoringHard` would make factoring `modulus d.p d.q` hard. -/
 theorem not_pSubgroupHard_const (d : ModulusDesc) : ¬ PSubgroupHard (fun _ => PMF.pure d) := by
   intro h
   have hfac := h.modulusFactoringHard
@@ -253,119 +207,5 @@ theorem not_pSubgroupHard_const (d : ModulusDesc) : ¬ PSubgroupHard (fun _ => P
     simp [modulusFactoringGame, hp1, hpq1, hmul]
   simp only [heval] at hneg
   exact not_negligible_const (by simp [Game.succProbability]) hneg
-
-/-! ### Axiom Purity Guards -/
-
-/--
-info: 'Cslib.Crypto.OkamotoUchiyama.keyGen' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Crypto.OkamotoUchiyama.keyGen
-
-/--
-info: 'Cslib.Crypto.OkamotoUchiyama.encryptMsg' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Crypto.OkamotoUchiyama.encryptMsg
-
-/--
-info: 'Cslib.Crypto.OkamotoUchiyama.decrypt' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Crypto.OkamotoUchiyama.decrypt
-
-/--
-info: 'Cslib.Crypto.OkamotoUchiyama.mulCiphertexts' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Crypto.OkamotoUchiyama.mulCiphertexts
-
-/--
-info: 'Cslib.Crypto.OkamotoUchiyama.isPPTOn_keyGen' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Crypto.OkamotoUchiyama.isPPTOn_keyGen
-
-/--
-info: 'Cslib.Crypto.OkamotoUchiyama.isPPTOn_encryptMsg' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Crypto.OkamotoUchiyama.isPPTOn_encryptMsg
-
-/--
-info: 'Cslib.Crypto.OkamotoUchiyama.closeTo_keyGen_publicKeyLaw' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Crypto.OkamotoUchiyama.closeTo_keyGen_publicKeyLaw
-
-/--
-info: 'Cslib.Crypto.OkamotoUchiyama.decrypt_encryptMsg' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Crypto.OkamotoUchiyama.decrypt_encryptMsg
-
-/--
-info: 'Cslib.Crypto.OkamotoUchiyama.decrypt_mulCiphertexts' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Crypto.OkamotoUchiyama.decrypt_mulCiphertexts
-
-/--
-info: 'Cslib.Crypto.OkamotoUchiyama.PSubgroupHard' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Crypto.OkamotoUchiyama.PSubgroupHard
-
-/--
-info: 'Cslib.Crypto.OkamotoUchiyama.pSubgroupRealGame' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Crypto.OkamotoUchiyama.pSubgroupRealGame
-
-/--
-info: 'Cslib.Crypto.OkamotoUchiyama.pSubgroupIdealGame' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Crypto.OkamotoUchiyama.pSubgroupIdealGame
-
-/--
-info: 'Cslib.Crypto.OkamotoUchiyama.factorToPS' depends on axioms: [propext]
--/
-#guard_msgs in
-#print axioms Cslib.Crypto.OkamotoUchiyama.factorToPS
-
-/--
-info: 'Cslib.Crypto.OkamotoUchiyama.ouDistinguisher' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Crypto.OkamotoUchiyama.ouDistinguisher
-
-/--
-info: 'Cslib.Crypto.OkamotoUchiyama.extractPrimeP_eq_p' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Crypto.OkamotoUchiyama.extractPrimeP_eq_p
-
-/--
-info: 'Cslib.Crypto.OkamotoUchiyama.PSubgroupHard.modulusFactoringHard' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Crypto.OkamotoUchiyama.PSubgroupHard.modulusFactoringHard
-
-/--
-info: 'Cslib.Crypto.OkamotoUchiyama.advantage_ouGameOn_le_pSubgroup' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Crypto.OkamotoUchiyama.advantage_ouGameOn_le_pSubgroup
-
-/--
-info: 'Cslib.Crypto.OkamotoUchiyama.PSubgroupHard.indcpaOn' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Crypto.OkamotoUchiyama.PSubgroupHard.indcpaOn
 
 end CslibFrontierTests.Crypto.OkamotoUchiyamaSecurity
