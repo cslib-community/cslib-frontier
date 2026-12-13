@@ -426,7 +426,7 @@ private theorem acceptsFrom_derivationTreesTopDownDFTA_iff {T : Type u} [Fintype
       rw [isDerivationTree_leaf_iff, derivationTreesTopDownDFTA_delta_inr]
       split_ifs with h
       · exact ⟨fun _ => h, fun _ => ⟨Fin.elim0, rfl, fun i => i.elim0⟩⟩
-      · exact ⟨fun ⟨_, hsome, _⟩ => Option.noConfusion hsome, fun h' => absurd h' h⟩
+      · exact ⟨fun ⟨_, hsome, _⟩ => hsome.elim, fun h' => absurd h' h⟩
     | inl r =>
       rw [isDerivationTree_rule_iff, derivationTreesTopDownDFTA_delta_inl]
       split_ifs with h
@@ -441,7 +441,7 @@ private theorem acceptsFrom_derivationTreesTopDownDFTA_iff {T : Type u} [Fintype
           refine ⟨_, rfl, fun i => (ih i _).mpr ?_⟩
           rw [Equiv.symm_apply_apply]
           exact hch i
-      · exact ⟨fun ⟨_, hsome, _⟩ => Option.noConfusion hsome, fun ⟨h', _⟩ => absurd h' h⟩
+      · exact ⟨fun ⟨_, hsome, _⟩ => hsome.elim, fun ⟨h', _⟩ => absurd h' h⟩
 
 /-- The deterministic top-down finite tree automaton `derivationTreesTopDownDFTA g` recognizes
 `derivationTrees g` [GecsegSteinby1997]. -/
