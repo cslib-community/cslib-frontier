@@ -27,7 +27,9 @@ Two canonical designated-value choices give distinct consequence relations on `T
   `Formula.Valid ι`)**: when `ι` is empty this collapses to classical two-valued logic; when
   `ι = Unit` it agrees on the `{neg, conj, disj}` fragment with Kleene's strong three-valued matrix
   `K₃` [Kleene1952, Section 64], extending it with `top`, classical two-valued equality `eqv`
-  (which defines classical negation `eqv p bot` and truth-determinacy `box`/`detOp`), and `iff`.
+  (which defines truth-determinacy `box`/`detOp`, determinate falsity `eqv p bot`, and
+  classical/exclusion negation `neg (box p)`, equivalently `eqv (box p) bot`, none expressible in
+  `K₃`), and `iff`.
   At the semantic consequence level (`LogicalMatrix.Entails`), this matrix is **explosive** for
   every `ι` (`{p, ¬p} ⊨ q` and `{p ∧ ¬p} ⊨ q` hold vacuously) and **paracomplete** whenever `ι` is
   nonempty (`a ∨ ¬a` is not valid). Although the object-language implication formulas
@@ -723,9 +725,10 @@ def Entails (ℳ : LogicalMatrix M) (Γ : Set (Formula α)) (φ : Formula α) : 
 `{.det true}` and the built-in `TruthValue` connective operations. At `ι = Unit`, this agrees on
 the `{neg, conj, disj}` fragment with Kleene's strong three-valued matrix `K₃`
 [Kleene1952, Section 64], extending it with `top`, classical two-valued equality `eqv` (which
-defines classical negation `eqv p bot` and truth-determinacy `box`/`detOp`), and `iff`. At the
-consequence level (`Entails`), this matrix is explosive for every `ι` and paracomplete for every
-nonempty `ι`; see `paraconsistentTruthValue` for the genuinely paraconsistent matrix whose
+defines truth-determinacy `box`/`detOp`, determinate falsity `eqv p bot`, and classical/exclusion
+negation `neg (box p)`, equivalently `eqv (box p) bot`, none expressible in `K₃`), and `iff`. At
+the consequence level (`Entails`), this matrix is explosive for every `ι` and paracomplete for
+every nonempty `ι`; see `paraconsistentTruthValue` for the genuinely paraconsistent matrix whose
 `{neg, conj, disj}` fragment at `ι = Unit` agrees with Priest's `LP` [Priest1979, Section III]. -/
 def truthValue (ι : Type v) [DecidableEq ι] : LogicalMatrix (TruthValue ι) where
   designated := {.det true}
