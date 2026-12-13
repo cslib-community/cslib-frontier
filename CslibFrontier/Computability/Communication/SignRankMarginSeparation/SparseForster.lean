@@ -340,8 +340,10 @@ private theorem bad_rect_sum_lower_bound {X Y : Type*} [Fintype X] [Fintype Y]
       rw [bad_fiber_sum_eq (fun x => gridColor hm₀ (a x)) badY (fun _ _ => (1 : ℝ))]
       refine sum_le_sum fun x _ => sum_le_sum fun y _ => ?_
       by_cases hbad : y ∈ badY (gridColor hm₀ (a x))
-      · have hft : f x y = true :=
-          (hbadY _ _).1 hbad x (by rw [hcellX_eq]; exact mem_filter.2 ⟨mem_univ _, rfl⟩)
+      · have hft : f x y = true := by
+          refine (hbadY _ _).1 hbad x ?_
+          rw [hcellX_eq]
+          exact mem_filter.2 ⟨mem_univ _, rfl⟩
         simp only [hbad, hft, ↓reduceIte, le_rfl]
       · simp only [hbad, ↓reduceIte]
         split_ifs <;> norm_num

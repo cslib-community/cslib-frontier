@@ -429,9 +429,13 @@ private theorem tensorPow_sparse_mass_ub {X Y : Type*} [Fintype X] [Fintype Y]
       ≤ μ ^ k * ((k : ℝ) * ((#{p : X × Y | f p.1 p.2 = true} : ℝ) / N) * N ^ k) :=
         mul_le_mul_of_nonneg_left (card_orCompose_true_real_ub f hk) (pow_nonneg hμ k)
     _ = (μ ^ k * (√N) ^ k) * ((k : ℝ) * ((#{p : X × Y | f p.1 p.2 = true} : ℝ) / N)) *
-          (√N) ^ k := by rw [hNk]; ring
+          (√N) ^ k := by
+        rw [hNk]
+        ring
     _ = ((μ * √N / lam) ^ k * ((k : ℝ) * ((#{p : X × Y | f p.1 p.2 = true} : ℝ) / N))) *
-          (lam ^ k * (√N) ^ k) := by rw [hμ_eq]; ring
+          (lam ^ k * (√N) ^ k) := by
+        rw [hμ_eq]
+        ring
     _ ≤ 1 * (lam ^ k * (√N) ^ k) := mul_le_mul_of_nonneg_right hsparse_mass (by positivity)
     _ = lam ^ k * (√N) ^ k := one_mul _
 
