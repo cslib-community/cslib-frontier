@@ -57,7 +57,7 @@ jobs:
         if: >-
           steps.select.outputs.lean == 'true' &&
           (github.event_name == 'pull_request' && github.base_ref != 'bump/next' &&
-             (!github.event.pull_request.draft && github.base_ref == 'main' ||
+             (!github.event.pull_request.draft ||
               contains(github.event.pull_request.labels.*.name, 'run-ci')) ||
            github.event_name == 'merge_group') &&
           vars.DISABLE_COLD_CACHE_GATE != 'true' && vars.DISABLE_COLD_CACHE_GATE != '1' &&
@@ -213,15 +213,17 @@ jobs:
   # group waits as long as the merge queue's check timeout allows, counted from the creation of
   # this run; the script reads the timeout from the rules of `main`. Set DISABLE_COLD_CACHE_GATE to
   # `1` or `true` to skip the job. A pull request into `bump/next` is on pins for which `main`
-  # saves no snapshot, so it is not held; a stacked pull request into any other branch waits like
-  # one into `main`, because it follows `main`'s pins and can use the snapshot once it is saved.
+  # saves no snapshot, so it is not held; a non-draft stacked pull request into any other branch
+  # waits like one into `main`, because it follows `main`'s pins and can use the snapshot once it
+  # is saved. Draft pull requests skip both this gate and `lean-checks` unless labeled `run-ci`
+  # (adding the label after a push takes effect on the next push or close/reopen, not a re-run).
   cold-cache-gate:
     needs: select-checks
     if: >-
       needs.select-checks.outputs.lean == 'true' &&
       needs.select-checks.outputs.cold_cache != 'false' &&
       (github.event_name == 'pull_request' && github.base_ref != 'bump/next' &&
-         (!github.event.pull_request.draft && github.base_ref == 'main' ||
+         (!github.event.pull_request.draft ||
           contains(github.event.pull_request.labels.*.name, 'run-ci')) ||
        github.event_name == 'merge_group') &&
       vars.DISABLE_COLD_CACHE_GATE != 'true' && vars.DISABLE_COLD_CACHE_GATE != '1' &&
@@ -247,16 +249,17 @@ jobs:
 
   lean-checks:
     needs: [select-checks, cold-cache-gate]
-    # Draft and stacked (base != main, bump/next) PRs skip `lean-checks` unless labeled `run-ci`;
-    # `source-checks` and `pr-notices` still run, and `ci-checks` stays fail-closed until a
-    # `ready_for_review` or `main`-targeting run completes `lean-checks`.
+    # Draft PRs skip `lean-checks` unless labeled `run-ci`; non-draft stacked PRs keep running so
+    # stacked-chain reviews retain `lean-advisory-notices` (policy/review.md#stacked-chains).
+    # `source-checks` and `pr-notices` still run on drafts, and `ci-checks` stays fail-closed until
+    # `lean-checks` succeeds (triggered by `ready_for_review`, or a new push / close-and-reopen
+    # after adding `run-ci`; manual re-runs replay the original event payload).
     if: >-
       ${{ !cancelled() &&
           needs.select-checks.result == 'success' &&
           needs.select-checks.outputs.lean == 'true' &&
           (github.event_name != 'pull_request' ||
-           (!github.event.pull_request.draft &&
-            (github.base_ref == 'main' || github.base_ref == 'bump/next')) ||
+           !github.event.pull_request.draft ||
            contains(github.event.pull_request.labels.*.name, 'run-ci')) }}
     # Pushes to `main` run on MAIN_BUILD_RUNNER, merge groups on MERGE_GROUP_RUNNER, pull requests
     # from branches of this repository on PR_BUILD_RUNNER, and `workflow_dispatch` runs on
@@ -511,14 +514,27 @@ jobs:
         env:
           COMPLEXITYLIB_CACHE_BASE_FIRST: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' }}
           COMPLEXITYLIB_CACHE_EXTRA_URLS: ${{ vars.BUMP_CACHE_BUCKET != '' && (github.ref == 'refs/heads/bump/next' || github.event_name == 'pull_request' && github.base_ref == 'bump/next') && format('https://storage.googleapis.com/{0}', vars.BUMP_CACHE_BUCKET) || '' }}
-        run: scripts/cache/get-missing.sh
-      # Only a cold hosted PR whose ordinary mirrors all missed needs this last resort.
-      # Keep GH_TOKEN out of the network cache reader. A normal miss leaves the build unchanged.
+        run: |
+          status=0
+          scripts/cache/get-missing.sh || status=$?
+          echo "exit-status=$status" >> "$GITHUB_OUTPUT"
+          exit "$status"
+      - name: Stop after an unconfirmed remote-cache shutdown
+        if: steps.remote-cache.outputs.exit-status == '125'
+        run: |
+          echo "::error title=Unconfirmed cache process shutdown::The remote-cache download may still be running; rerun the job."
+          exit 125
+      # Only a cold hosted PR whose ordinary mirrors missed or failed (excluding exit 125 above)
+      # needs this last resort. Keep GH_TOKEN out of the network cache reader. A normal miss leaves
+      # the build unchanged.
       - name: Recover a cold PR from the main publication
         id: pr-publication
         if: >-
           github.event_name == 'pull_request' && github.base_ref == 'main' &&
-          runner.environment == 'github-hosted' && steps.remote-cache.outputs.miss == 'true' &&
+          runner.environment == 'github-hosted' &&
+          (steps.remote-cache.outputs.miss == 'true' ||
+           (steps.remote-cache.outcome == 'failure' &&
+            steps.remote-cache.outputs.exit-status != '125')) &&
           vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
           vars.DISABLE_BUILD_HANDOFF != 'true' && vars.DISABLE_BUILD_HANDOFF != '1' &&
           vars.DISABLE_PR_BUILD_HANDOFF != 'true' && vars.DISABLE_PR_BUILD_HANDOFF != '1'
@@ -528,11 +544,14 @@ jobs:
           DISABLE_BUILD_HANDOFF: ${{ vars.DISABLE_BUILD_HANDOFF }}
           DISABLE_PR_BUILD_HANDOFF: ${{ vars.DISABLE_PR_BUILD_HANDOFF }}
         run: python3 -B scripts/cache_handoff.py restore --pr-publication
-      # Stop a same-repo hosted PR before a multi-hour cold build when every cache source
-      # (pr-handoff, Actions snapshot, remote mirrors, and main publication) missed on pins that
-      # already have a cached `.lake/packages` entry. Pin-bump PRs (packages-cache miss),
-      # `bump/next` PRs, fork PRs (which do not receive repository variables), pushes, and merge
-      # groups are excluded. Set ALLOW_COLD_PR_BUILD=true to override.
+      # Stop a same-repo hosted PR before a multi-hour cold build when no cache source completed
+      # restoration (pr-handoff, Actions snapshot, remote mirrors, and main publication all missed,
+      # failed, or were disabled) on pins that already have a cached `.lake/packages` entry. Note
+      # that partial `lake cache get` downloads from a failed remote restore live in Lake's default
+      # cache under `~/.elan` and intentionally do not satisfy this check. Pin-bump PRs
+      # (packages-cache miss), `bump/next` PRs, fork PRs (which do not receive repository
+      # variables), pushes, and merge groups are excluded. Set ALLOW_COLD_PR_BUILD=true (or 1) to
+      # override.
       - name: Fail fast on total PR cache miss
         if: >-
           github.event_name == 'pull_request' && github.base_ref == 'main' &&
@@ -547,7 +566,7 @@ jobs:
           if [ -d .lake/build/lib/lean/CslibFrontier ] || { [ -n "${LAKE_CACHE_DIR:-}" ] && [ -d "$LAKE_CACHE_DIR" ]; }; then
             exit 0
           fi
-          echo "::error title=PR build cache unavailable::No root build outputs or main publication cache were restored; stopping before a multi-hour cold build. Re-run once a cache source recovers, or set ALLOW_COLD_PR_BUILD=true."
+          echo "::error title=PR build cache unavailable::No complete root build cache or main publication cache was restored (sources missed, failed, or were disabled); stopping before a multi-hour cold build. Re-run once a cache source recovers, or set ALLOW_COLD_PR_BUILD=true."
           exit 1
       # The first build of `main` on new pins has no snapshot, and the commit that landed the bump
       # is a new revision, so none of its ancestors has outputs on those pins anywhere. CI on
@@ -1082,10 +1101,18 @@ jobs:
           EXPECTED_LEAN: ${{ github.event_name == 'pull_request' && needs.select-checks.outputs.lean == 'false' && 'skipped' || 'success' }}
           SOURCE_RESULT: ${{ needs.source-checks.result }}
           LEAN_RESULT: ${{ needs.lean-checks.result }}
+          PR_DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft || 'false' }}
         run: |
           test "$SELECTION_RESULT" = success
           test "$SOURCE_RESULT" = success
-          test "$LEAN_RESULT" = "$EXPECTED_LEAN"
+          if [ "$LEAN_RESULT" != "$EXPECTED_LEAN" ]; then
+            if [ "${PR_DRAFT:-false}" = true ] && [ "$LEAN_RESULT" = skipped ]; then
+              echo "::notice title=lean-checks deferred for draft PR::lean-checks is skipped on draft PRs without the run-ci label, so ci-checks stays red until Lean validation runs. Mark the PR ready for review, or add the run-ci label and push (or close/reopen; a manual re-run replays the original event payload)."
+            else
+              echo "::error title=Lean validation result mismatch::Expected lean-checks=$EXPECTED_LEAN, got $LEAN_RESULT."
+            fi
+            exit 1
+          fi
 
   publish-gcs-cache:
     needs: ci-checks

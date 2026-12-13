@@ -563,7 +563,7 @@ class AggregatorTests(unittest.TestCase):
                 with self.subTest(expected=expected, selection=selection, source=source, lean=lean):
                     result = subprocess.run(["bash", "-e", "-c", script], env={
                         **os.environ, "SELECTION_RESULT": selection, "SOURCE_RESULT": source,
-                        "EXPECTED_LEAN": expected, "LEAN_RESULT": lean})
+                        "EXPECTED_LEAN": expected, "LEAN_RESULT": lean}, capture_output=True)
                     self.assertEqual(result.returncode == 0,
                                      selection == source == "success" and lean == expected)
 
@@ -591,7 +591,7 @@ class HandoffOrderingTests(unittest.TestCase):
         self.assertIn("steps.main-handoff.outputs.restored != 'true'", remote_step["if"])
         self.assertNotIn("steps.ancestor-handoff", remote_step["if"])
 
-    def test_draft_and_stacked_prs_gate_lean_checks_and_cold_miss_fails_fast(self):
+    def test_draft_prs_gate_lean_checks_and_cold_miss_fails_fast(self):
         text = WORKFLOW.read_text()
         trigger = "\n".join(
             line for line in text.split("jobs:\n", 1)[0].splitlines()
@@ -601,26 +601,53 @@ class HandoffOrderingTests(unittest.TestCase):
         self.assertNotIn("labeled", trigger)
         self.assertNotIn("edited", trigger)
 
+        # Draft gate (with `run-ci` opt-in) matches across select-checks probe, cold-cache-gate,
+        # and lean-checks, while leaving non-draft stacked PRs enabled.
+        probe = next(s for s in job_steps(text, "select-checks") if s.get("id") == "cold-cache")
+        gate_lines = job_lines(text, "cold-cache-gate")
+        gate_header = " ".join(
+            line.strip() for line in gate_lines[:gate_lines.index("    steps:")]
+            if not line.lstrip().startswith("#")
+        )
         lean_lines = job_lines(text, "lean-checks")
         lean_header = " ".join(
             line.strip() for line in lean_lines[:lean_lines.index("    steps:")]
             if not line.lstrip().startswith("#")
         )
-        for fragment in (
-            "github.event_name != 'pull_request'",
-            "!github.event.pull_request.draft",
-            "github.base_ref == 'main' || github.base_ref == 'bump/next'",
-            "contains(github.event.pull_request.labels.*.name, 'run-ci')",
-        ):
-            self.assertIn(fragment, lean_header)
+        for clause in (probe["if"], gate_header, lean_header):
+            self.assertIn("!github.event.pull_request.draft", clause)
+            self.assertIn("contains(github.event.pull_request.labels.*.name, 'run-ci')", clause)
+        self.assertIn("github.event_name != 'pull_request'", lean_header)
+        self.assertNotIn("github.base_ref == 'main'", lean_header)
 
+        # `remote-cache` records exit-status, stops on 125 before `pr-publication`, and lets
+        # `pr-publication` recover on non-125 failures before the fail-fast guard runs.
         steps = job_steps(text, "lean-checks")
         names = [step.get("name") for step in steps]
+        remote_idx = names.index("Restore build outputs from the remote cache")
+        stop_idx = names.index("Stop after an unconfirmed remote-cache shutdown")
         pub_idx = names.index("Recover a cold PR from the main publication")
         guard_idx = names.index("Fail fast on total PR cache miss")
         build_idx = names.index("lake build")
+        self.assertEqual(stop_idx, remote_idx + 1)
+        self.assertLess(stop_idx, pub_idx)
         self.assertLess(pub_idx, guard_idx)
         self.assertLess(guard_idx, build_idx)
+
+        self.assertIn('echo "exit-status=$status" >> "$GITHUB_OUTPUT"', steps[remote_idx]["run"])
+        stop = steps[stop_idx]
+        self.assertEqual(set(stop), {"name", "if", "run"})
+        self.assertEqual(stop["if"], "steps.remote-cache.outputs.exit-status == '125'")
+        self.assertIn("exit 125", stop["run"])
+
+        pub_if = steps[pub_idx]["if"]
+        for fragment in (
+            "steps.remote-cache.outputs.miss == 'true'",
+            "steps.remote-cache.outcome == 'failure'",
+            "steps.remote-cache.outputs.exit-status != '125'",
+        ):
+            self.assertIn(fragment, pub_if)
+
         guard = steps[guard_idx]
         self.assertNotIn("continue-on-error", guard)
         for fragment in (
@@ -633,6 +660,7 @@ class HandoffOrderingTests(unittest.TestCase):
             "steps.remote-cache.outputs.miss == 'true'",
             "steps.remote-cache.outcome == 'failure'",
             "vars.ALLOW_COLD_PR_BUILD != 'true'",
+            "vars.ALLOW_COLD_PR_BUILD != '1'",
         ):
             self.assertIn(fragment, guard["if"])
 
@@ -662,6 +690,18 @@ class HandoffOrderingTests(unittest.TestCase):
                 cwd=root, env=base_env, capture_output=True, text=True,
             )
             self.assertEqual(build_hit.returncode, 0, build_hit.stdout + build_hit.stderr)
+
+        # `ci-checks` stays fail-closed on a skipped draft PR and prints a clear diagnostic.
+        agg_step = job_steps(text, AGGREGATOR_JOB)[0]
+        draft_res = subprocess.run(
+            ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", agg_step["run"]],
+            env={**os.environ, "SELECTION_RESULT": "success", "SOURCE_RESULT": "success",
+                 "EXPECTED_LEAN": "success", "LEAN_RESULT": "skipped", "PR_DRAFT": "true"},
+            capture_output=True, text=True,
+        )
+        self.assertEqual(draft_res.returncode, 1)
+        self.assertIn("::notice title=lean-checks deferred for draft PR::", draft_res.stdout)
+        self.assertIn("run-ci", draft_res.stdout)
 
 
 class SplitLakeRestoreTests(unittest.TestCase):

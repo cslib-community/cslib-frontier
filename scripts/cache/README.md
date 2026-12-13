@@ -48,7 +48,10 @@ for the next origin. A GitHub-hosted Lean CI pull request into `main` with no
 It retries the first transport failure, HTTP 429 or 5xx mapping lookup, or origin timeout,
 after a random 10–30 seconds. It skips the retry if time runs short and bounds it by the first
 nine minutes of the ten-minute restore step. An unpublished revision alone gets no retry.
-If restoration fails, the normal build compiles the remainder.
+If restoration fails, the normal build compiles the remainder (except on same-repo GitHub-hosted
+pull requests into `main` with a `.lake/packages` cache hit, which fail fast after the `main`
+publication fallback also misses unless `ALLOW_COLD_PR_BUILD` is set; see
+[Pull requests targeting main](#pull-requests-targeting-main)).
 This wrapper uses the native Lake reader and mapping/archive format. CI can override the same
 ordered list through the repository variable `COMPLEXITYLIB_CACHE_URLS`; this setting does not
 enable publication. GCS remains the preferred origin. MIT fallback is enabled so a GCS budget
@@ -435,7 +438,9 @@ producer just as a main push does. A miss leaves the snapshot in place. The PR b
 all validation and compiles its changes. Stacked PRs targeting another branch skip this step.
 Set the repository variable `DISABLE_PR_BUILD_HANDOFF=1` to disable only this consumer.
 
-After a miss on every ordinary mirror, a GitHub-hosted PR with no local Frontier library
+After a miss or non-`125` failure/timeout on the ordinary mirrors (an exit `125` unconfirmed
+shutdown stops the job immediately via *Stop after an unconfirmed remote-cache shutdown*, matching
+the ancestor-handoff and `bump/next` guards), a GitHub-hosted PR with no local Frontier library
 can recover from the per-module publication that a successful push to `main` already uploaded.
 This path needs no extra upload. It considers the nearest of up to 100 first-parent revisions
 of the PR base found among the 100 most recent successful pushes in the Lean workflow.
@@ -445,9 +450,30 @@ successful attempt and artifact identity, then rechecks the source after the dow
 The download is limited to one artifact of at most 4 GiB and 180 seconds. The reader verifies
 the inventory, SHA-256 digests and mapping before giving `lake cache unstage` up to 120 seconds
 to populate a private cache without the GitHub token. Only a successful import sets
-`LAKE_CACHE_DIR` for later steps. The ordinary build and checks still run on a hit or a miss.
-The same disable switches apply, including `DISABLE_PR_BUILD_HANDOFF`. Publications carry no
-recovery generation, so this path runs only at generation zero.
+`LAKE_CACHE_DIR` for later steps. The same disable switches apply, including
+`DISABLE_PR_BUILD_HANDOFF`. Publications carry no recovery generation, so this path runs only at
+generation zero. On a hit, the ordinary build and checks run against the restored cache. When
+every cache source missed, failed, or was disabled—leaving neither
+`.lake/build/lib/lean/CslibFrontier` nor a `LAKE_CACHE_DIR` directory from the publication
+fallback—a same-repo, GitHub-hosted PR into `main` whose `.lake/packages` cache hit stops early at
+*Fail fast on total PR cache miss* instead of spending hours on a cold build (partial
+`lake cache get` downloads left under `~/.elan` from an incomplete remote restore intentionally do
+not satisfy this check). Pin-bump PRs (`.lake/packages` cache miss), `bump/next` PRs, fork PRs
+(which do not receive repository variables), `push`, and `merge_group` runs are excluded and still
+compile from source. Set the repository variable `ALLOW_COLD_PR_BUILD` to `true` or `1`
+(`gh variable set ALLOW_COLD_PR_BUILD --body true`) to allow cold hosted PR builds without a
+commit.
+
+**Draft pull requests (`run-ci` label).** Draft PRs skip `cold-cache-gate` and `lean-checks` to
+save runner capacity while keeping `source-checks` and `pr-notices` active; `ci-checks` stays
+fail-closed (red, with a notice explaining why `lean-checks` was deferred) until `lean-checks`
+succeeds. Non-draft stacked PRs continue to run `lean-checks` so stacked-chain reviews keep their
+`lean-advisory-notices`. Marking a draft ready for review automatically triggers a full run
+(`ready_for_review`). To run `lean-checks` while a PR is still a draft, add the `run-ci` label
+before pushing (or, if added after a push, push a new commit or close and reopen the PR—a manual
+workflow re-run replays the original `pull_request` event payload and will not see a newly added
+label). `labeled` and `edited` are intentionally omitted from `pull_request.types` so unrelated
+labels (such as `queue-freeze`) and description edits do not cancel an active PR build.
 
 ### Later merge groups
 
