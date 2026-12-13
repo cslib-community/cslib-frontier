@@ -6801,6 +6801,7 @@ public import CslibFrontier.Computability.Circuit.Rational.BlockDivision
 public import CslibFrontier.Foundations.Data.Finset.Update
 public import CslibFrontier.Algorithms.WordRAM.HopcroftKarp
 public import CslibFrontier.Foundations.Data.Matrix.Permanent.Grid
+public import CslibFrontier.Computability.PCP.TwoProverGame.XORGame.Core
 public import CslibFrontier.Computability.PropertyTesting.Monotonicity.LowerBound
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.FoldedWronskian
 public import CslibFrontier.Computability.Complexity.Classes.ParityP.Closure
@@ -7937,6 +7938,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Privat
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSign
 public import CslibFrontier.Computability.WordRAM.Randomized.LoopSegmentLaw
 public import CslibFrontier.Probability.OptimalStopping.ProphetIID
+public import CslibFrontier.Computability.PCP.TwoProverGame.XORGame.TsirelsonVectors
 public import CslibFrontier.Probability.KWiseIndependent.Polynomial
 public import CslibFrontier.Foundations.LinearAlgebra.CubeSum
 public import CslibFrontier.Logics.FirstOrder.Interpretation.Tagged
