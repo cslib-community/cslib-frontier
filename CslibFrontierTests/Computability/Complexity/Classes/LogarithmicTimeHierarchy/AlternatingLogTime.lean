@@ -142,8 +142,8 @@ example :
       simp only [List.nil_append, RandomAccessAltMachine.next, M, testGuessMachine, cfgFwd,
         RandomAccessAltMachine.initCfg, SignType.coe_zero, add_zero, Function.update_eq_self]
       congr 1; funext _ z; by_cases hz : z = 0
-      · subst hz; simp only [Function.update_self, ↓reduceIte]
-      · simp only [Function.update_of_ne hz, hz, ↓reduceIte]
+      · subst hz; simp only [Function.update_self, eq_self, ↓reduceIte]
+      · rw [Function.update_of_ne hz, ite_eq_right hz]
     · intro bs hbs
       rcases bs with _ | ⟨b, _ | _⟩
       · simp only [List.length_nil] at hbs; omega
@@ -154,15 +154,15 @@ example :
             show decide (0 ≠ 0) = false from rfl,
             SignType.coe_zero, add_zero, Function.update_eq_self]
           congr 1; funext _ z; by_cases hz : z = 0
-          · subst hz; simp only [Function.update_self, ↓reduceIte]
-          · simp only [Function.update_of_ne hz, hz, ↓reduceIte]
+          · subst hz; simp only [Function.update_self, eq_self, ↓reduceIte]
+          · rw [Function.update_of_ne hz, ite_eq_right hz]
         · simp only [RandomAccessAltMachine.next, M, testGuessMachine, cfgFwd, cfgEnd,
-            lsbValue_singleton, Bool.toNat_true, ↓reduceIte, eq_false Nat.one_ne_zero,
+            lsbValue_singleton, Bool.toNat_true, ↓reduceIte, eq_self, eq_false Nat.one_ne_zero,
             show decide (1 ≠ 0) = true from rfl,
             SignType.coe_zero, add_zero, Function.update_eq_self]
           congr 1; funext _ z; by_cases hz : z = 0
-          · subst hz; simp only [Function.update_self, ↓reduceIte]
-          · simp only [Function.update_of_ne hz, hz, ↓reduceIte]
+          · subst hz; simp only [Function.update_self, eq_self, ↓reduceIte]
+          · rw [Function.update_of_ne hz, ite_eq_right hz]
       · simp only [List.length_cons] at hbs; omega
     · intro v hv
       rcases Nat.lt_succ_iff_lt_or_eq.mp (by simpa only [pow_one] using hv : v < 2 ^ 1) with
@@ -207,9 +207,15 @@ example :
       (.inr true) (.inr false) (.inr true) :=
     ⟨rfl, fun _ => rfl, rfl, rfl, fun _ _ _ _ _ => rfl⟩
   obtain ⟨hrunsS, haccS⟩ := findMax_short hfm (w := [false]) (Ttot := 2) le_rfl (by decide)
-  have hpre := findMax_prefix hfm (w := [true, false, true]) (by decide)
-  have h16 : 6 * Nat.size ([true, false, true].length - 1) + 4 = 16 := by decide
-  have hf := (h16 ▸ hpre).finish_halt le_rfl (Or.inl rfl) ⟨fun _ => trivial, fun _ => rfl⟩
+  have hpre : DetExRun (testFindMax false false true) [true, false, true] 16
+      (testFindMax false false true).initCfg
+      (findMaxExitCfg (.inr true) 0 (Nat.size ([true, false, true].length - 1)) 3 16) := by
+    have h16 : 6 * Nat.size ([true, false, true].length - 1) + 4 = 16 := by decide
+    have h := findMax_prefix hfm (w := [true, false, true]) (by decide)
+    dsimp only at h
+    rw [h16] at h
+    exact h
+  have hf := hpre.finish_halt le_rfl (Or.inl rfl) ⟨fun _ => trivial, fun _ => rfl⟩
   exact ⟨hrunsS, fun h => by cases (haccS.mp h), hf.2.mpr trivial⟩
 
 end CslibFrontierTests.Computability.Complexity.Classes.LogarithmicTimeHierarchy.AltLogTime
