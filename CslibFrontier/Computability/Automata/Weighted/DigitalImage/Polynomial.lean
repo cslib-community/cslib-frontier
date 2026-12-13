@@ -47,8 +47,9 @@ picture languages [GiammarresiRestivo1997]:
 
 ## Main definitions
 
-* `Cslib.Automata.Weighted.DigitalImage.PolyState`, `PolyState.equivSubtype`: total-degree `≤ d`
-  bivariate monomial state space of cardinality `(d + 1) * (d + 2) / 2`.
+* `Cslib.Automata.Weighted.DigitalImage.PolyState`, `PolyState.equivSubtype`,
+  `PolyState.equivSigma`: total-degree `≤ d` bivariate monomial state space of cardinality
+  `(d + 1) * (d + 2) / 2` and its subtype and triangular sigma equivalences.
 * `Cslib.Automata.Weighted.DigitalImage.monomialAvg`: exact 1D dyadic monomial average.
 * `Cslib.Automata.Weighted.DigitalImage.polyRep`, `monomialRep`: Culik–Kari arbitrary-degree
   bivariate polynomial and monomial WFAs.
@@ -56,7 +57,7 @@ picture languages [GiammarresiRestivo1997]:
   quadtree node `s : GridState k`.
 * `Cslib.Automata.Weighted.DigitalImage.gridOfPicture`, `pictureOfGrid`, `squarePictureEquivGrid`,
   `pictureRep`, `pictureIndicatorRep`: exact bridge from `2 ^ k × 2 ^ k` `Cslib.Picture` arrays to
-  average-preserving digital-image WFAs.
+  digital-image WFAs (average-preserving when `char(K) ≠ 2`).
 
 ## Main results
 
@@ -84,6 +85,8 @@ picture languages [GiammarresiRestivo1997]:
 * [K. Culik II and J. Kari, *Digital Images and Formal Languages*][CulikKari1997],
   Vol. 3, Ch. 10, pp. 599–616.
 * [D. Giammarresi and A. Restivo, *Two-Dimensional Languages*][GiammarresiRestivo1997], §2.
+* [M. Fliess, *Matrices de Hankel*][Fliess1974], *Journal de Mathématiques Pures et Appliquées*,
+  Neuvième Série, 53 (1974), 197–222.
 * [N. Fijalkow, G. Lagarde and P. Ohlmann, *Tight bounds using Hankel matrix for arithmetic
   circuits with unique parse trees*][FijalkowLagardeOhlmann2018], §2, Theorem 7.
 -/
@@ -774,15 +777,15 @@ theorem gridOfPicture_rectangleToPicture {τ : List WangTile} {k : ℕ}
   congr 1
   exact Fin.ext (Nat.sub_sub_self (Nat.le_sub_one_of_lt hylt))
 
-/-- Average-preserving quadtree WFA realizing a `2 ^ k × 2 ^ k` `Cslib.Picture Γ` under scalar
-pixel weights `w : Γ → K`. -/
+/-- Quadtree WFA realizing a `2 ^ k × 2 ^ k` `Cslib.Picture Γ` under scalar pixel weights
+`w : Γ → K` (average-preserving when `char(K) ≠ 2`). -/
 @[expose] def pictureRep [Field K] {k : ℕ} (p : Picture Γ)
     (hrows : p.rows = 2 ^ k) (hcols : p.cols = 2 ^ k) (w : Γ → K) :
     Rep K Quadrant (GridState k) :=
   repOfGrid k (fun x y => w (gridOfPicture p hrows hcols x y))
 
-/-- Average-preserving `{0, 1}` indicator WFA marking all pixels of a `2 ^ k × 2 ^ k`
-`Cslib.Picture Γ` carrying symbol `a : Γ`. -/
+/-- `{0, 1}` indicator WFA marking all pixels of a `2 ^ k × 2 ^ k` `Cslib.Picture Γ` carrying
+symbol `a : Γ` (average-preserving when `char(K) ≠ 2`). -/
 @[expose] def pictureIndicatorRep [Field K] [DecidableEq Γ] {k : ℕ} (p : Picture Γ)
     (hrows : p.rows = 2 ^ k) (hcols : p.cols = 2 ^ k) (a : Γ) :
     Rep K Quadrant (GridState k) :=

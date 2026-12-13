@@ -44,6 +44,8 @@ series all belong to `f.hankelRowSpace`.
 
 ## References
 
+* [M. Fliess, *Matrices de Hankel*][Fliess1974], *Journal de Mathématiques Pures et Appliquées*,
+  Neuvième Série, 53 (1974), 197–222.
 * [N. Fijalkow, G. Lagarde and P. Ohlmann, *Tight bounds using Hankel matrix for arithmetic
   circuits with unique parse trees*][FijalkowLagardeOhlmann2018], §2, Theorem 7.
 -/
@@ -245,11 +247,11 @@ theorem Series.hankelRank_eq_finrank_of_finiteDimensional (f : Series K Ω)
   have hfin : f.hankelRank ≠ ⊤ := ne_top_of_le_ne_top (ENat.natCast_ne_top _) hle
   exact (Series.hankelRank_eq_finrank_hankelRowSpace hfin).2
 
-/-- **Fliess's theorem (minimal linear representation)** ([FijalkowLagardeOhlmann2018], Theorem 7):
-if `f : Series K Ω` over a field `K` has finite Hankel rank `n`, then there exists an `n`-state
-linear representation `r : Rep K Ω (Fin n)` realizing `f` whose state count is minimal among all
-finite-state linear representations of `f`, and whose state suffix series `fun w => r.tail w i`
-all belong to `f.hankelRowSpace`. -/
+/-- **Fliess's theorem (minimal linear representation)** ([Fliess1974]; see also
+[FijalkowLagardeOhlmann2018], Theorem 7): if `f : Series K Ω` over a field `K` has finite Hankel
+rank `n`, then there exists an `n`-state linear representation `r : Rep K Ω (Fin n)` realizing `f`
+whose state count is minimal among all finite-state linear representations of `f`, and whose state
+suffix series `fun w => r.tail w i` all belong to `f.hankelRowSpace`. -/
 theorem Series.exists_minimal_rep {f : Series K Ω} {n : ℕ} (hrank : f.hankelRank = n) :
     ∃ r : Rep K Ω (Fin n),
       r.series = f ∧

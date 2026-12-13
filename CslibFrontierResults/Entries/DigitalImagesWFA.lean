@@ -13,7 +13,7 @@ import CslibFrontier.Computability.Automata.Weighted.DigitalImage
 import CslibFrontier.Computability.Automata.Weighted.DigitalImage.Polynomial
 
 /-!
-# Collected results: Digital images via weighted finite automata and transducers
+# Collected results: Minimal Hankel-rank WFAs, transducers, and digital images
 -/
 
 register_result "culik-kari-wft-closure-and-composition" where
@@ -120,6 +120,9 @@ register_result "fliess-minimal-linear-representation" where
   title := "Fliess's minimal linear representation theorem from finite Hankel rank"
   topic := "automata theory"
   sources := [
+    { paper := Fliess1974,
+      theorem := unverified,
+      locator := unverified },
     { paper := FijalkowLagardeOhlmann2018,
       theorem := unverified,
       locator := unverified }
@@ -133,13 +136,15 @@ register_result "fliess-minimal-linear-representation" where
     Cslib.Automata.Weighted.Rep.hankelRank_le,
     Cslib.Automata.Weighted.Series.hankelRank_eq_finrank_of_finiteDimensional
   ]
-  scope := "Completes Fliess's theorem over any field `K` and arbitrary alphabet `Ω` (extending \
-    `Rep.cRank_hankel_le`): a series `f : List Ω → K` has finite Hankel rank `n` (in `ℕ∞`, via \
-    `Matrix.eRank`) if and only if it is realized by a finite-state linear representation, its \
-    Hankel row space (spanned by all left shifts) has finite dimension `n`, and choosing a basis \
-    constructs an `n`-state minimal linear representation realizing `f` whose state suffix series \
-    all belong to `f.hankelRowSpace`. Primary PDF pagination was not locally inspected in this \
-    change, so internal locators remain unverified."
+  scope := "Completes Fliess's theorem (Fliess1974) over any field `K` and arbitrary alphabet `Ω` \
+    (extending `Rep.cRank_hankel_le`): a series `f : List Ω → K` has finite Hankel rank `n` (in \
+    `ℕ∞`, via `Matrix.eRank`) if and only if it is realized by a finite-state linear \
+    representation, its Hankel row space (spanned by all left shifts) has finite dimension `n`, \
+    and choosing a basis constructs an `n`-state minimal linear representation realizing `f` \
+    whose state suffix series all belong to `f.hankelRowSpace`. FijalkowLagardeOhlmann2018 is \
+    retained as a secondary expository source reflecting the proof structure. Primary PDFs for \
+    Fliess1974 and FijalkowLagardeOhlmann2018 were not locally inspected in this change, so \
+    internal theorem numbers and locators remain unverified."
 
 register_result "culik-kari-minimal-hankel-digital-image-wfa" where
   title := "Minimal Hankel-rank average-preserving WFA realization for digital images and \
@@ -161,6 +166,7 @@ register_result "culik-kari-minimal-hankel-digital-image-wfa" where
     Cslib.Automata.Weighted.DigitalImage.hankelRank_rampX,
     Cslib.Automata.Weighted.DigitalImage.hankelRank_rampY,
     Cslib.Automata.Weighted.DigitalImage.card_gridState,
+    Cslib.Automata.Weighted.DigitalImage.gridOfPicture_rectangleToPicture,
     Cslib.Automata.Weighted.DigitalImage.pictureOfGrid_render_pictureRep,
     Cslib.Automata.Weighted.DigitalImage.render_pictureRep_flipV,
     Cslib.Automata.Weighted.DigitalImage.pictureRep_series_eq_sum_indicator
@@ -169,11 +175,13 @@ register_result "culik-kari-minimal-hankel-digital-image-wfa" where
     images over a field `K`: shows that minimal Hankel-rank representations of average-preserving \
     series are automatically average-preserving (`exists_minimal_averagePreserving_rep`), \
     identifies the Hankel row space of `gridSeries k P` with the span of its quadtree subblock \
-    shifts, and yields a minimal-state average-preserving WFA realizing every `2 ^ k × 2 ^ k` \
-    finite picture `P` with exact state count `hankelRank (gridSeries k P) ≤ \
-    Fintype.card (GridState k)`. Proves exact Hankel rank `1` for nonzero constant images and `2` \
-    for `rampX`/`rampY` (strictly separating minimal WFAs from `repOfGrid` for `k ≥ 1`), and \
+    shifts, and under `[NeZero (2 : K)]` yields a minimal-state average-preserving WFA realizing \
+    every `2 ^ k × 2 ^ k` finite picture `P` (`exists_minimal_averagePreserving_rep_grid`) with \
+    exact state count `hankelRank (gridSeries k P) ≤ Fintype.card (GridState k)`. Under \
+    `[NeZero (2 : K)]`, proves exact Hankel rank `1` for nonzero constant images \
+    (`hankelRank_gridSeries_const_eq_one`) and `2` for `rampX`/`rampY` (`hankelRank_rampX`, \
+    `hankelRank_rampY`), strictly separating minimal WFAs from `repOfGrid` for `k ≥ 1`, and \
     establishes the exact coordinate-reversing bijection and indicator-WFA recovery bridge to \
-    `Cslib.Picture` and `Cslib.WangTile.Rectangle`. Primary Springer PDF pagination and internal \
-    theorem numbering of CulikKari1997 (pp. 599–616) were not locally inspected, so internal \
-    locators remain unverified."
+    `Cslib.Picture` and `Cslib.WangTile.Rectangle` (`gridOfPicture_rectangleToPicture`). Primary \
+    Springer PDF pagination and internal theorem numbering of CulikKari1997 (pp. 599–616) were \
+    not locally inspected, so internal locators remain unverified."
