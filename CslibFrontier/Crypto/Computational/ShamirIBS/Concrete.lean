@@ -13,9 +13,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.SupportTsum
-import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete Security Bounds, Finite-Control Transfers, and Separations for RSA Shamir IBS
@@ -34,7 +32,7 @@ recovery, and concrete attack separations for word-level RSA Shamir identity-bas
   both `shamirToRSAInverter` in `rsaUnitInversionGame` and `unitRSAToRSA (shamirToRSAInverter ...)`
   in standard `rsaInversionGame` (via `succProbability_rsaUnitInversionGame_le`).
 * **Finite-control RSA bounds & asymptotic recovery (`WithinRSAInversionControl`):** Certifies
-  polynomially bounded `ControlProfile` realizations for both reductions (`#5285`), transfers
+  polynomially bounded `ControlProfile` realizations for both reductions, transfers
   finite-control `RSAUnitOneWay`/`RSAOneWay` assumptions to `shamirIBSEufIdCmaGame` bounds, and
   recovers asymptotic `RSAUnitOneWay`, `RSAOneWay`, and `ShamirIBS.EUFIDCMA`.
 * **Sharpness & refutation witnesses (`zeroQueryOneForger`, `signReplayForger`, `eOneForger`):**
@@ -463,7 +461,6 @@ private theorem verifyWord_encodeSig_one_one (desc : RSADesc) (u : (ZMod desc.mo
   have h1 : 1 < desc.modulus := desc.modulus_gt_one
   have hN0 : desc.modulus ≠ 0 := desc.modulus_pos.ne'
   have : NeZero desc.modulus := ⟨hN0⟩
-  have hcop1 : Nat.Coprime 1 desc.modulus := Nat.coprime_one_left _
   have hu_lt : zmodUnitToNat u < desc.modulus := zmodUnitToNat_lt u
   have : Fact (1 < desc.modulus) := ⟨h1⟩
   simp only [verifyWord, decodeSig_encodeSig, desc.modulus_pos, decide_true, h1,
