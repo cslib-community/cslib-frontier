@@ -10923,6 +10923,11 @@ public import CslibFrontier.Computability.Communication.Conical.Tensor
 public import CslibFrontier.Computability.Communication.Conical.Local
 public import CslibFrontier.Computability.Communication.Conical.Certificate
 public import CslibFrontier.Computability.Communication.Conical.Lifting
+public import CslibFrontier.Computability.Communication.Conical.Partition
+public import CslibFrontier.Computability.Communication.Conical.Rank
+public import CslibFrontier.Computability.Communication.Conical.SheraliAdams
+public import CslibFrontier.Computability.Communication.Conical.BalancedIndex
+public import CslibFrontier.Computability.Communication.Conical.Replication
 public import CslibFrontier.Computability.Communication.Corruption
 public import CslibFrontier.Computability.Distributed.Transport.OrderedByteStream
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Credit
