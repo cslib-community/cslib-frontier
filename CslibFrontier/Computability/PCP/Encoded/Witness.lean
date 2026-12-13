@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.PCP.Encoded.GapTheorem
 public import CslibFrontier.Computability.PCP.Encoded.Verifier
 public import CslibFrontier.Computability.PCP.Encoded.Witness.Amplify
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT.Levin
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.RotationMap.Family
 import CslibFrontier.Logics.Propositional.CNF.ThreeCNF.PolyTime
 import CslibFrontier.Tactic.PolyTime
 
@@ -81,8 +80,10 @@ theorem satisfies_ofCompactCNFLabels {φ : CNF ℕ} {w : List Bool}
   have hceval : ψ.compact.eval τc = true :=
     (CNF.eval_compact ψ τ).trans
       (CNF.eval_to3CNF_to3CNFAssignment (SAT.eval_assignment_of_isWitness hw))
-  have hc3 : ∀ c ∈ ψ.compact, c.length ≤ 3 := fun _ hc =>
-    CNF.length_le_of_mem_compact ψ (fun _ h => CNF.length_le_three_of_mem_to3CNF h) hc
+  have hc3 : ∀ c ∈ ψ.compact, c.length ≤ 3 := by
+    intro c hc
+    obtain ⟨κ, hκ, rfl⟩ := List.mem_map.mp hc
+    exact (Clause.length_relabel _ κ).trans_le (CNF.length_le_three_of_mem_to3CNF hκ)
   have hsatMath : ∀ edge,
       (ConstraintGraph.ofCNF ψ.compact).Satisfies
         (ConstraintGraph.cnfLabelling ψ.compact τc) edge := by

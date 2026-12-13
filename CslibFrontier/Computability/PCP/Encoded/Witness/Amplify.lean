@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.RotationMap.Family
 public import CslibFrontier.Computability.PCP.Encoded.Amplification.Iteration
 public import CslibFrontier.Computability.PCP.Encoded.Witness.Compose
 import CslibFrontier.Computability.PCP.Encoded.Iteration
@@ -51,10 +52,6 @@ namespace Encoded
 noncomputable abbrev encAmplifyState :
     Graph (SelectedAlphabet → SelectedAlphabet → Bool) × List SelectedAlphabet ↪ List Bool :=
   encProd (Graph.encoding encConstraintTable) (encList encSelectedAlphabet)
-
-/-- Encoding of a rotation-map query `(n, (v, d))` with unary sizes and label `d`. -/
-abbrev encRotationQuery {D : Type} (label : D ↪ List Bool) : ℕ × (ℕ × D) ↪ List Bool :=
-  encProd encUnary (encProd encUnary label)
 
 end Encoded
 
@@ -171,7 +168,7 @@ theorem isPolyTime_powerPreprocessLabels [Fintype D] [Finite α]
     (hgraph : ComputableInPolyTime graph input (encoding enc))
     (hlabels : ComputableInPolyTime labels input (encList alphabet))
     (hrotate : ComputableInPolyTime rotate
-      (encRotationQuery labelEncoding) (encProd encUnary labelEncoding))
+      (Cslib.RotationMap.encRotationQuery labelEncoding) (encProd encUnary labelEncoding))
     (fallback : C) (default : α) (T : ℕ) :
     ComputableInPolyTime
       (fun x => powerPreprocessLabels fallback default rotate T (graph x) (labels x))
@@ -240,7 +237,7 @@ theorem isPolyTime_amplifyLabels {Input : Type} {input : Input ↪ List Bool}
     (hgraph : ComputableInPolyTime graph input (Graph.encoding encConstraintTable))
     (hlabels : ComputableInPolyTime labels input (encList encSelectedAlphabet))
     (hrotate : ComputableInPolyTime rotate
-      (encRotationQuery labelEncoding) (encProd encUnary labelEncoding))
+      (Cslib.RotationMap.encRotationQuery labelEncoding) (encProd encUnary labelEncoding))
     (fallback : Constraint) (T q : ℕ) [NeZero q] :
     ComputableInPolyTime (fun x => amplifyLabels fallback rotate T q (graph x) (labels x))
       input (encList encSelectedAlphabet) := by
@@ -252,7 +249,8 @@ theorem isPolyTime_amplifyLabels {Input : Type} {input : Input ↪ List Bool}
     (isPolyTime_powerPreprocessLabels hgraph hlabels hrotate fallback defaultSelectedAlphabet T)
 
 /-- Joint graph-and-label step for `amplifyIter`. -/
-@[nospecialize, noinline] def amplifyIterStep (fallback : Constraint) (rotate : ℕ × (ℕ × D) → ℕ × D)
+@[expose, nospecialize, noinline]
+def amplifyIterStep (fallback : Constraint) (rotate : ℕ × (ℕ × D) → ℕ × D)
     (T q : ℕ) [NeZero q] :
     Graph Constraint × List SelectedAlphabet → Graph Constraint × List SelectedAlphabet
   | (g, labels) =>
@@ -350,7 +348,7 @@ theorem isPolyTime_amplifyIterLabels_clog {Input : Type} {input : Input ↪ List
     (hrotate : ∀ n (v : Fin n) d, rotate (n, v.val, d) =
       (((family n).rot (v, d)).1.val, ((family n).rot (v, d)).2))
     (hcost : ComputableInPolyTime rotate
-      (encRotationQuery labelEncoding) (encProd encUnary labelEncoding))
+      (Cslib.RotationMap.encRotationQuery labelEncoding) (encProd encUnary labelEncoding))
     (fallback : Constraint) (T q : ℕ) [NeZero q] :
     ComputableInPolyTime
       (fun x => amplifyIterLabels fallback rotate T q

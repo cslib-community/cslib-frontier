@@ -64,13 +64,6 @@ theorem mem_vars_compact_lt (φ : CNF V) {v : ℕ} (hv : v ∈ φ.compact.vars) 
   exact List.idxOf_lt_length_of_mem
     (List.mem_map.2 ⟨l, List.mem_flatten.2 ⟨c, hclause, hl⟩, rfl⟩)
 
-/-- If every clause of `φ` has length at most `k`, every clause of `φ.compact` also has length
-at most `k`. -/
-theorem length_le_of_mem_compact (φ : CNF V) {k : ℕ} (hk : ∀ κ ∈ φ, κ.length ≤ k)
-    {c : Clause ℕ} (hc : c ∈ φ.compact) : c.length ≤ k := by
-  obtain ⟨κ, hκ, rfl⟩ := List.mem_map.mp hc
-  exact (Clause.length_relabel _ κ).trans_le (hk κ hκ)
-
 /-- Renaming each variable by its position in a list `l` containing all variables of `φ` is undone
 by reading the names back from `l`. -/
 theorem eval_relabel_idxOf (φ : CNF V) {l : List V} (hl : ∀ v ∈ φ.vars, v ∈ l) (σ : V → Bool) :

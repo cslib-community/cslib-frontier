@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.Amplification
-public import CslibFrontier.Computability.PCP.Amplifier
 public import CslibFrontier.Computability.PCP.ThreeSAT
 
 /-!

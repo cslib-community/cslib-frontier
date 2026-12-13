@@ -88,6 +88,25 @@ def trivialVerifier : UniformUnitaryOracleVerifierFamily where
 
 example : (trivialVerifier.description 3).width = 4 := rfl
 
+-- Ordinary-import `decide` checks for `Decidable` well-formedness instances and
+-- `decohereWitness` width / query-count preservation `@[simp]` lemmas.
+example :
+    (⟨false, none, [0, 1]⟩ : UnitaryOracleQueryCode).WellFormed 2 ∧
+    (⟨true, some 2, [0, 1]⟩ : UnitaryOracleQueryCode).WellFormed 3 ∧
+    ¬(⟨false, some 0, [0, 1]⟩ : UnitaryOracleQueryCode).WellFormed 3 ∧
+    (UnitaryOracleGateCode.query ⟨false, none, [0, 1]⟩).WellFormed 2 ∧
+    ¬(UnitaryOracleGateCode.query ⟨false, none, [0, 0]⟩).WellFormed 2 ∧
+    (UnitaryOracleGateCode.gate ⟨false, ⟨false, 0, []⟩⟩).WellFormed 2 ∧
+    ¬(UnitaryOracleGateCode.gate ⟨false, ⟨false, 2, []⟩⟩).WellFormed 2 := by
+  decide
+
+example (n ℓ : ℕ) :
+    (trivialVerifier.decohereWitness.description ℓ).width = ℓ + 1 ∧
+    (trivialVerifier.decohereWitness.description ℓ).instructions.queryCount = 0 ∧
+    (trivialVerifier.decohereWitness.description ℓ).instructions.queryCountAt n = 0 := by
+  simp
+  simp [trivialVerifier, UnitaryOracleCircuit.queryCount, UnitaryOracleCircuit.queryCountAt]
+
 end CslibFrontierTests.OracleQMAUnitaryOracle
 
 namespace CslibFrontierTests.OracleQMAReflection
@@ -182,6 +201,30 @@ example :
     unitaryMarkedLanguage oneQubitReflectionOracle ∈
       QMAWithUnitaryOracle oneQubitReflectionOracle encBits :=
   unitaryMarkedLanguage_mem_QMAWithUnitaryOracle isReflectionOracle_oneQubit
+
+-- Ordinary-import client witness (#14272): casts a concrete `ψ : Qubits 2` via
+-- `markedStateVerifier_witnessLength 2` to supply to `markedStateVerifier_acceptProb_no_of_one`,
+-- alongside boundary `width`/`queryCountAt` (`ℓ = 0`, `ℓ = 2`) and forward-only checks.
+example :
+    (markedStateVerifier.description 0).width = 1 ∧
+    (markedStateVerifier.description 2).width = 9 ∧
+    (markedStateVerifier.description 0).instructions.queryCountAt 0 = 0 ∧
+    (markedStateVerifier.description 2).instructions.queryCountAt 2 = 1 ∧
+    (markedStateVerifier.description 2).instructions.queryCountAt 1 = 0 ∧
+    (∀ q, UnitaryOracleGateCode.query q ∈ (markedStateVerifier.description 2).instructions →
+      q.inv = false) ∧
+    (let ψ : Qubits 2 := phaseState fun _ => false
+    let w : Qubits (markedStateVerifier.description 2).witnessLength :=
+      WithLp.toLp 2 fun z => ψ.ofLp (z ∘ Fin.cast (markedStateVerifier_witnessLength 2).symm)
+    markedStateVerifier.acceptProb oneQubitReflectionOracle [true, true] w = 0) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, fun _ hq => markedStateVerifier_query_inv hq, ?_⟩
+  · simp only [markedStateVerifier_width]; decide
+  · simp only [markedStateVerifier_width]; decide
+  · simp only [markedStateVerifier_queryCountAt]; decide
+  · simp only [markedStateVerifier_queryCountAt]; decide
+  · simp only [markedStateVerifier_queryCountAt]; decide
+  · exact markedStateVerifier_acceptProb_no_of_one [true, true]
+      (plantReflection_ne _ _ _ (by decide)) _
 
 end CslibFrontierTests.OracleQMAMarkedVerifier
 

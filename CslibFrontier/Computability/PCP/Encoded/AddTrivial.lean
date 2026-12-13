@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.Encoded.Basic
-public import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # Adding trivial edges to encoded constraint graphs

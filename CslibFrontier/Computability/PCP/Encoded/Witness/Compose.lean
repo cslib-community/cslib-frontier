@@ -83,7 +83,7 @@ open Encoded Encoded.Graph
 variable {α I P R Q Γ : Type} {width : ℕ}
 
 /-- Compute the composed alphabet label of one slot inside owner block `owner`. -/
-@[nospecialize, noinline] def composeSlotLabel (encode : α → I → Γ)
+@[expose, nospecialize, noinline] def composeSlotLabel (encode : α → I → Γ)
     (aux : (α → α → Bool) → (Fin 2 → α) → P → Γ)
     (query : (α → α → Bool) → R → Q → ((Fin 2 × I) ⊕ P)) (γ : Γ)
     (c : α → α → Bool) (vLabel srcLabel dstLabel : α) : ComposeSlot I P R → Γ × (Q → Γ)

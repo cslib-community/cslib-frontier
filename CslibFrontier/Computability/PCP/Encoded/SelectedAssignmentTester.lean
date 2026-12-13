@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.PCP.Encoded.AssignmentTester
 public import CslibFrontier.Computability.PCP.AssignmentTester.Selection
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 
 /-!
 # Executable six-query assignment testing
@@ -67,8 +66,8 @@ instance decidableAccepts (constraint : α → α → Bool) (coins : Fin 5 × Ra
   | ⟨⟨1, _⟩, _⟩ => inferInstanceAs (Decidable ((answers 0 ^^ answers 1) = answers 2))
   | ⟨⟨2, _⟩, _⟩ => inferInstanceAs (Decidable
       ((answers 0 ^^ answers 1) = ((answers 2 ^^ answers 3) && (answers 4 ^^ answers 5))))
-  | ⟨⟨3, _⟩, coins⟩ => inferInstanceAs (Decidable
-      ((answers 0 ^^ answers 1) = BitString.hadamardCode coins.2.2.2.1.1 equationRhs))
+  | ⟨⟨3, _⟩, (_, _, _, (r, _), _)⟩ => inferInstanceAs (Decidable
+      ((answers 0 ^^ answers 1) = BitString.hadamardCode r equationRhs))
   | ⟨⟨4, _⟩, _⟩ => inferInstanceAs (Decidable (answers 0 = (answers 1 ^^ answers 2)))
 
 /-- Decide the selected check, ignoring padding answers. -/
@@ -77,6 +76,7 @@ instance decidableAccepts (constraint : α → α → Bool) (coins : Fin 5 × Ra
   decide ((localTest constraint).Accepts coins answers)
 
 /-- Computed queries agree with the selected mathematical tester. -/
+@[simp]
 theorem query_eq (constraint : α → α → Bool) (coins : Fin 5 × Rand α) (i : Fin 6) :
     query constraint coins i =
       (selectedHadamardTester (fun a b ↦ constraint a b = true)).query coins i := by

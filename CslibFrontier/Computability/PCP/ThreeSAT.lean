@@ -106,7 +106,7 @@ variable {φ}
 
 /-- The assignment of the variables read off from a labelling of the vertices of `ofCNF φ`: the
 value of a variable is the first bit of its label. -/
-def cnfAssignment (A : V ⊕ Fin φ.length → Fin 3 → Bool) (x : V) : Bool :=
+@[expose] def cnfAssignment (A : V ⊕ Fin φ.length → Fin 3 → Bool) (x : V) : Bool :=
   A (.inl x) 0
 
 /-- A labelling satisfies the three edges of a clause only if the assignment it induces satisfies

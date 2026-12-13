@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.PCP.DegreeReduction
 public import CslibFrontier.Foundations.Combinatorics.Expander.Family
-public import CslibFrontier.Foundations.Combinatorics.Expander.Loops
 
 /-!
 # Preprocessing

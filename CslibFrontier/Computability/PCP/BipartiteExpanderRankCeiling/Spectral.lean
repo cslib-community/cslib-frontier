@@ -15,7 +15,6 @@ import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.MeanInequalities
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Normalized `L₂` norms and second singular value of bi-regular bipartite families

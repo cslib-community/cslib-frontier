@@ -168,7 +168,7 @@ section Size
 
 /-- The size `K ^ (∑ ℓ ≤ T, 242 ^ ℓ)` of the alphabet of the powered constraint graph in an
 amplification round with walks of length `T`, over an alphabet of size `K`. -/
-def amplifyAlphabetCard (K T : ℕ) : ℕ :=
+@[expose] def amplifyAlphabetCard (K T : ℕ) : ℕ :=
   Amplification.alphabetCard 120 K T
 
 /-- The number of vertices of an amplification round per edge of the original graph, for an

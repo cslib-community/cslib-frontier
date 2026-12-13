@@ -53,7 +53,7 @@ variable {P V W D α : Type*}
 
 /-- Runtime graph input, a killed walk, and its two endpoint opinions. -/
 abbrev PowerInput (P W D α : Type*) (T q : ℕ) :=
-  P × (KilledDart W D T q ×
+  P × ((W × KilledLabel D T q) ×
     ((WalkLabels D T → α) × (WalkLabels D T → α)))
 
 /-- Check every used step. Unused steps accept, and each endpoint opinion is read at the exact
@@ -61,14 +61,14 @@ forward or reverse prefix specified by the mathematical powered constraint. -/
 def powerRelationWithInput (rotate : P × (W × D) → W × D)
     (rel : P × ((W × D) × (α × α)) → Bool) (T q : ℕ) [NeZero q] :
     PowerInput P W D α T q → Bool
-  | (input, dart, a, b) =>
-    let returned := killedPowRotWithInput rotate T q (input, dart)
+  | (input, (v, lbl), a, b) =>
+    let returned := killedPowRotWithInput rotate T q (input, v, lbl)
     (List.finRange T).all fun i =>
-      if i.val < killTime dart.signals then
-        rel (input, (walkAtWithInput rotate (input, dart.vertex, dart.labels) i.val, dart.labels i),
-          a (.take i.val i.isLt.le dart.labels),
-          b (.take (killTime dart.signals - (i.val + 1))
-            ((Nat.sub_le _ _).trans (killTime_le _)) returned.labels))
+      if i.val < killTime lbl.signals then
+        rel (input, (walkAtWithInput rotate (input, v, lbl.labels) i.val, lbl.labels i),
+          a (.take i.val i.isLt.le lbl.labels),
+          b (.take (killTime lbl.signals - (i.val + 1))
+            ((Nat.sub_le _ _).trans (killTime_le _)) returned.2.labels))
       else true
 
 /-- Valid encoded trajectories and original constraints give exactly the mathematical powered
@@ -81,8 +81,8 @@ theorem powerRelationWithInput_eq_true
     (hrel : ∀ v d a b, rel (input, (encode v, d), a, b) = true ↔ R.rel (v, d) a b)
     (T q : ℕ) [NeZero q] (v : V) (k : Fin T → D) (c : Fin T → Fin q)
     (a b : WalkLabels D T → α) :
-    powerRelationWithInput rotate rel T q (input, (encode v, k, c), a, b) = true ↔
-      (R.power T q).rel (v, k, c) a b := by
+    powerRelationWithInput rotate rel T q (input, (encode v, ⟨k, c⟩), a, b) = true ↔
+      (R.power T q).rel (v, ⟨k, c⟩) a b := by
   simp only [powerRelationWithInput, killedPowRotWithInput_eq rotate input R.graph encode hrotate,
     List.all_eq_true, List.mem_finRange, forall_const,
     walkAtWithInput_eq rotate input R.graph encode hrotate]
@@ -109,7 +109,7 @@ variable [Fintype D]
 @[expose] noncomputable def powerInputEncoding (input : P ↪ List Bool) (vertex : W ↪ List Bool)
     (label : D ↪ List Bool) (alphabet : α ↪ List Bool) (T q : ℕ)
     (signal : Fin q ↪ List Bool) : PowerInput P W D α T q ↪ List Bool :=
-  encProd input (encProd (encProd vertex (encProd (encPi label) (encPi signal)))
+  encProd input (encProd (encProd vertex (encKilledLabel label signal))
     (encProd (encPi alphabet) (encPi alphabet)))
 
 /-- Every original relation call, intermediate walk vertex, reverse-label table and opinion
@@ -124,41 +124,36 @@ theorem isPolyTime_powerRelationWithInput
     ComputableInPolyTime (powerRelationWithInput rotate rel T q)
       (powerInputEncoding input vertex label alphabet T q signal) encBool := by
   let enc := powerInputEncoding input vertex label alphabet T q signal
-  have hbranch (s : (Fin T → D) × (Fin T → Fin q)) : ComputableInPolyTime
+  have hbranch (s : KilledLabel D T q) : ComputableInPolyTime
       (fun p : PowerInput P W D α T q =>
         powerRelationWithInput rotate rel T q (p.1, (p.2.1.1, s), p.2.2)) enc encBool := by
     have hreturned : ComputableInPolyTime
         (fun p : PowerInput P W D α T q => killedPowRotWithInput rotate T q (p.1, p.2.1.1, s))
-        enc (encProd vertex (encProd (encPi label) (encPi signal))) := by
+        enc (encProd vertex (encKilledLabel label signal)) := by
       have := rotationMap_killedPowRotWithInput hrotate T q signal
       polytime [enc, powerInputEncoding]
+    dsimp only [powerRelationWithInput]
     let check (p : PowerInput P W D α T q) (i : Fin T) : Bool :=
-      if i.val < killTime s.2 then
-        rel (p.1, (walkAtWithInput rotate (p.1, p.2.1.1, s.1) i.val, s.1 i),
-          p.2.2.1 (.take i.val i.isLt.le s.1),
-          p.2.2.2 (.take (killTime s.2 - (i.val + 1)) ((Nat.sub_le _ _).trans (killTime_le _))
-            (killedPowRotWithInput rotate T q (p.1, p.2.1.1, s)).2.1))
+      if i.val < killTime s.signals then
+        rel (p.1, (walkAtWithInput rotate (p.1, p.2.1.1, s.labels) i.val, s.labels i),
+          p.2.2.1 (.take i.val i.isLt.le s.labels),
+          p.2.2.2 (.take (killTime s.signals - (i.val + 1)) ((Nat.sub_le _ _).trans (killTime_le _))
+            (killedPowRotWithInput rotate T q (p.1, p.2.1.1, s)).2.labels))
       else true
-    have hcheck (i : Fin T) : ComputableInPolyTime (fun p => check p i) enc encBool := by
-      by_cases hi : i.val < killTime s.2
-      · have := rotationMap_walkAtWithInput hrotate T i.val
-        have hleft : ComputableInPolyTime
-            (fun p : PowerInput P W D α T q => p.2.2.1 (.take i.val i.isLt.le s.1))
-            enc alphabet := (pi_apply alphabet _).comp ((snd _ _).snd'.fst')
-        have hprefix : ComputableInPolyTime
-            (fun k : Fin T → D => WalkLabels.take (killTime s.2 - (i.val + 1))
-              ((Nat.sub_le _ _).trans (killTime_le _)) k)
-            (encPi label) (encFinite (WalkLabels D T)) := .of_finite _
-        have hright := ((snd _ _).snd'.snd').pi_apply' (hprefix.comp hreturned.snd'.fst')
-        simp only [check, ite_eq_left hi]
-        polytime [enc, powerInputEncoding]
-      · simpa only [check, ite_eq_right hi] using (const (encIn := enc) true)
-    rw [show (fun p : PowerInput P W D α T q =>
-        powerRelationWithInput rotate rel T q (p.1, (p.2.1.1, s), p.2.2)) =
-        fun p => (List.finRange T).all (check p) from
-      funext fun ⟨_, _, _, _⟩ => rfl]
-    exact allWithInput (encA := encFinEnum (Fin T)) (const (List.finRange T))
-      ((snd _ _).finite_cases fun i => (hcheck i).comp (fst _ _))
+    refine allWithInput (encA := encFinEnum (Fin T)) (const (List.finRange T))
+      ((snd _ _).finite_cases (branch := fun i p => check p.1 i) fun i => ?_)
+    refine (?_ : ComputableInPolyTime (fun p => check p i) enc encBool).comp (fst _ _)
+    by_cases hi : i.val < killTime s.signals
+    · have := rotationMap_walkAtWithInput hrotate T i.val
+      have hprefix : ComputableInPolyTime
+          (fun k : Fin T → D => WalkLabels.take (killTime s.signals - (i.val + 1))
+            ((Nat.sub_le _ _).trans (killTime_le _)) k)
+          (encPi label) (encFinite (WalkLabels D T)) := .of_finite _
+      have hright := ((snd _ _).snd'.snd').pi_apply'
+        (hprefix.comp (encKilledLabel_labels_polyTime label signal hreturned.snd'))
+      simp only [check, ite_eq_left hi]
+      polytime [enc, powerInputEncoding]
+    · simpa only [check, ite_eq_right hi] using (const (encIn := enc) true)
   exact ((snd _ _).fst'.snd').finite_cases hbranch
 
 end Cslib.PCP.RegularConstraintGraph

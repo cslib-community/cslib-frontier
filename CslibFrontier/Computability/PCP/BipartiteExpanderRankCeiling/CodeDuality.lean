@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
 public import Mathlib.Algebra.Module.Submodule.Basic
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Finset.Card
@@ -49,17 +50,17 @@ section LinearCodeDuality
 variable {F V : Type*} [Field F]
 
 /-- Restriction linear map `c ↦ (c_v)_{v ∈ S}` from a linear code `C ≤ (V → F)` to `S → F`. -/
-def codeRestrictMap (C : Submodule F (V → F)) (S : Finset V) : C →ₗ[F] (S → F) where
+@[expose] def codeRestrictMap (C : Submodule F (V → F)) (S : Finset V) : C →ₗ[F] (S → F) where
   toFun c v := c.val v.val
   map_add' _ _ := rfl
   map_smul' _ _ := rfl
 
 /-- Restricted code `C|_S := {(c_v)_{v ∈ S} : c ∈ C} ≤ (S → F)`. -/
-def codeRestrict (C : Submodule F (V → F)) (S : Finset V) : Submodule F (S → F) :=
+@[expose] def codeRestrict (C : Submodule F (V → F)) (S : Finset V) : Submodule F (S → F) :=
   LinearMap.range (codeRestrictMap C S)
 
 /-- Coordinate evaluation linear functional `ev_v : C →ₗ[F] F` given by `c ↦ c v`. -/
-def codeEval (C : Submodule F (V → F)) (v : V) : Module.Dual F C where
+@[expose] def codeEval (C : Submodule F (V → F)) (v : V) : Module.Dual F C where
   toFun c := c.val v
   map_add' _ _ := rfl
   map_smul' _ _ := rfl
@@ -70,7 +71,7 @@ def codeEvalSpan (C : Submodule F (V → F)) (S : Finset V) : Submodule F (Modul
   Submodule.span F (codeEval C '' (S : Set V))
 
 /-- Hamming weight `|{i : w i ≠ 0}|` of a vector `w : I → F`. -/
-def hammingWeight {I : Type*} [Fintype I] [DecidableEq F] (w : I → F) : ℕ :=
+@[expose] def hammingWeight {I : Type*} [Fintype I] [DecidableEq F] (w : I → F) : ℕ :=
   (Finset.univ.filter fun i : I => w i ≠ 0).card
 
 theorem codeEvalSpan_mono (C : Submodule F (V → F)) {S T : Finset V} (h : S ⊆ T) :

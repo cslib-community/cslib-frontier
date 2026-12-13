@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.PCP.ThreeSAT
 public import CslibFrontier.Logics.Propositional.CNF.Compact
 public import CslibFrontier.Logics.Propositional.CNF.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Tactic.PolyTime
 
@@ -238,7 +237,9 @@ theorem satisfiable_ofCompactCNF_iff {V : Type} [DecidableEq V] (φ : CNF V)
     (h3 : ∀ c ∈ φ, c.length ≤ 3) :
     ((ofCompactCNF φ).toGraph id).Satisfiable ↔ φ.Satisfiable := by
   rw [ofCompactCNF, satisfiable_ofCNF_iff, CNF.satisfiable_compact]
-  exact fun _ => CNF.length_le_of_mem_compact φ h3
+  intro c hc
+  obtain ⟨κ, hκ, rfl⟩ := List.mem_map.mp hc
+  exact (Clause.length_relabel _ κ).trans_le (h3 κ hκ)
 
 /-- An unsatisfiable input supplies the inverse-polynomial starting gap for amplification. -/
 theorem inv_edges_le_unsatVal_ofCompactCNF {V : Type} [DecidableEq V] (φ : CNF V)

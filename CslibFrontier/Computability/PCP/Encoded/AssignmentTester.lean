@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.PCP.AssignmentTester
 public import CslibFrontier.Computability.PCP.Encoded.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 
 /-!
 # Executable Hadamard assignment testing

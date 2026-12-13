@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.NP.Relation
 public import CslibFrontier.Computability.Complexity.Classes.PCP.NP
-public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Probability
 import CslibFrontier.Computability.Complexity.CookLevin.Levin
 import CslibFrontier.Computability.PCP.Encoded.Witness

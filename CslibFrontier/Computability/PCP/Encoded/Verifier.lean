@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.PCP.Encoded.Basic
 public import CslibFrontier.Computability.Complexity.Classes.PCP
-public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Tactic.PolyTime
 
