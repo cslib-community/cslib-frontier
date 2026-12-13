@@ -806,11 +806,13 @@ private theorem hybridShareGame_of_le (C : Circuit σ n m) (I : Interpretation �
 
 variable [Fintype T] [DecidableEq T]
 
-/-- **Output-key-aware per-instance hybrid bound**: when `C`'s output wires are pairwise distinct
-(`hOutInj`) and terminal (`hOutTerm`, never read by any gate), the distinguishing advantage between
-the real garbled view + output wire keys (`realShareGame`) and the simulated view + independent
-inactive output keys (`simShareGame`) is at most the sum of the `n + C.size` PRF advantages of
-`reductionWithOut`. Terminal output wires contribute zero advantage because no gate reads them. -/
+/-- Concrete per-instance output-key-aware hybrid reduction step (a fixed-`(C, x, D)` lemma, not an
+asymptotic security theorem; PPT certification and asymptotic lift are tracked in #13261 and #5293):
+when `C`'s output wires are pairwise distinct (`hOutInj`) and terminal (`hOutTerm`, never read by
+any gate), the distinguishing advantage between the real garbled view + output wire keys
+(`realShareGame`) and the simulated view + independent inactive output keys (`simShareGame`) is at
+most the sum of the `n + C.size` PRF advantages of `reductionWithOut`. Terminal output wires
+contribute zero advantage because no gate reads them. -/
 theorem advantage_realShareGame_simShareGame_le (C : Circuit σ n m) (I : Interpretation σ Bool)
     (F : K → T → K × Bool) (tw : Slot C.topology → T) (htw : Function.Injective tw)
     (hOutInj : Function.Injective C.outputs)
